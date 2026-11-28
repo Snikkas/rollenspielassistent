@@ -978,7 +978,14 @@ export async function syncCloudRegistry(push=false){
             const rRev=toInt(rIn.rev,0), lRev=toInt(lIn.rev,0);
             const rTs=toInt(rIn.updatedAtMs,0), lTs=toInt(lIn.updatedAtMs,0);
             const pickLoc=(lRev!==rRev)?(lRev>rRev):((lTs>rTs)||(lTs===rTs&&push));
-            mergedInitiatives[cid]=normalizeInitiativeState(pickLoc?lIn:rIn);
+            let chosen=pickLoc?lIn:rIn;
+            const lWipe=toInt(lIn.wipedAt,0), rWipe=toInt(rIn.wipedAt,0);
+            if(lWipe && lWipe>=toInt(rIn.updatedAtMs,0) && lWipe>=rWipe) chosen=lIn;
+            else if(rWipe && rWipe>=toInt(lIn.updatedAtMs,0) && rWipe>lWipe) chosen=rIn;
+            const live=CLOUD.registry?.initiatives?.[cid];
+            if(live && (toInt(live.rev,0)>toInt(chosen.rev,0) || (toInt(live.wipedAt,0) && toInt(live.wipedAt,0)>=toInt(chosen.updatedAtMs,0) && !(chosen.entries||[]).length===false && toInt(live.wipedAt,0)>=toInt(chosen.wipedAt,0)))) chosen=live;
+            mergedInitiatives[cid]=normalizeInitiativeState(chosen);
+
           }
         });
         CLOUD.registry={

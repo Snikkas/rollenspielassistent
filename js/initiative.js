@@ -159,6 +159,7 @@ function buildLightweightInitiativeBroadcastState(state){
     round: Math.max(1, toInt(state.round, 1)),
     activeEntryId: String(state.activeEntryId || ''),
     rev: Math.max(0, toInt(state.rev, 0)),
+    wipedAt: Math.max(0, toInt(state.wipedAt, 0)),
     updatedAtMs: Math.max(0, toInt(state.updatedAtMs, 0)),
     entries: (Array.isArray(state.entries) ? state.entries : []).map(e => ({
       id: e.id,
@@ -222,6 +223,16 @@ export function commitInitiativeChange(campId, nextState, { broadcast = true, pu
   return clean;
 }
 
+function wipeInitiativeContents(cur){
+  cur.entries = [];
+  cur.requests = [];
+  cur.activeEntryId = '';
+  cur.atPhaseEnd = false;
+  cur.active = false;
+  cur.round = 1;
+  cur.wipedAt = Date.now();
+  iniOpen.clear();
+}
 export async function toggleCampaignInitiativeActive(campId = getActiveInitiativeCampaignId()){
   const cid = String(campId || 'default').trim() || 'default';
   if(!canManageCampaign(cid)){
@@ -230,8 +241,15 @@ export async function toggleCampaignInitiativeActive(campId = getActiveInitiativ
   }
   const cur = getCampaignInitiative(cid);
   const nextActive = !cur.active;
-  cur.active = nextActive;
-  if(nextActive && !cur.entries.length){
+  if(!nextActive){
+    wipeInitiativeContents(cur);
+    commitInitiativeChange(cid, cur);
+    toast('Initiative beendet. Die Liste bleibt leer, bis du neu startest.');
+    return;
+  }
+  cur.active = true;
+  cur.wipedAt = 0;
+  if(!cur.entries.length){
     const heroes = (CLOUD.list || []).filter(c => c && c.id && !isEnemySheet(c.id) && getCharCampaignId(c.id) === cid);
     heroes.forEach(ch => {
       cur.entries.push(buildEntryFromCharMeta(ch, null, { isEnemyForce: false }));
@@ -239,15 +257,13 @@ export async function toggleCampaignInitiativeActive(campId = getActiveInitiativ
     const sorted = getSortedInitiativeEntries(cur, true);
     if(sorted.length) cur.activeEntryId = sorted[0].id;
     cur.round = 1;
-  }else if(nextActive && !cur.activeEntryId && cur.entries.length){
+  }else if(!cur.activeEntryId){
     const sorted = getSortedInitiativeEntries(cur, true);
     if(sorted.length) cur.activeEntryId = sorted[0].id;
   }
   commitInitiativeChange(cid, cur);
-  toast(nextActive ? '⚡ Initiative-Reihenfolge für die Kampagne aktiviert!' : 'Initiative-Reihenfolge beendet.');
-  if(nextActive){
-    refreshAllInitiativeEntries(cid, { silent: true });
-  }
+  toast('⚡ Initiative-Reihenfolge für die Kampagne aktiviert!');
+  refreshAllInitiativeEntries(cid, { silent: true });
 }
 
 export async function loadCampaignHeroesIntoInitiative(campId = getActiveInitiativeCampaignId()){
@@ -853,12 +869,9 @@ export function clearInitiativeEntries(campId = getActiveInitiativeCampaignId())
   const cid = String(campId || 'default').trim() || 'default';
   if(!canManageCampaign(cid)) return;
   const cur = getCampaignInitiative(cid);
-  cur.entries = [];
-  cur.activeEntryId = '';
-  cur.round = 1;
-  cur.atPhaseEnd = false;
+  wipeInitiativeContents(cur);
   commitInitiativeChange(cid, cur);
-  toast('Initiative-Liste geleert.');
+  toast('Initiative geleert. Sie bleibt leer, bis du neu startest.');
 }
 
 let lastOwnIniSyncSig = '';
@@ -956,6 +969,7 @@ export function handleInitiativeLiveEvent(rawObj, isRealtimePush = false){
     const prevRev = toInt(prev.rev, 0), incRev = toInt(inc.rev, 0);
     if(incRev > 0 && prevRev > 0 && incRev < prevRev) return;
     if(incRev === prevRev && inc.updatedAtMs && prev.updatedAtMs && inc.updatedAtMs < prev.updatedAtMs) return;
+    if(toInt(prev.wipedAt,0) && inc.entries.length && toInt(prev.wipedAt,0) >= toInt(inc.wipedAt,0) && toInt(prev.wipedAt,0) >= toInt(inc.updatedAtMs,0)) return;
     // Gestrippte Avatare lokal wieder aus prev / CLOUD.list / S ergänzen
     const prevAvById = new Map((prev.entries || []).filter(e => e && e.avatar).map(e => [e.id, e.avatar]));
     const prevAvByChar = new Map((prev.entries || []).filter(e => e && e.charId && e.avatar).map(e => [e.charId, e.avatar]));
@@ -1081,7 +1095,7 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
                 : isOwn
                   ? 'border border-sky-400/55 bg-sky-500/10'
                   : 'border bdr-line bg-black/20';
-          return `<div class="rounded-xl p-2 ${rowCls} flex flex-col gap-1.5 min-w-0 max-w-full overflow-hidden tabular transition-colors">
+          return `<div class="rounded-xl p-2 ${rowCls} flex flex-col gap-1.5 min-w-0 max-w-full tabular transition-colors">
             <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-w-0">
             <div class="flex items-center gap-2 min-w-0 flex-1">
               ${isGm
@@ -1116,7 +1130,7 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
               <button type="button" data-action="ini-remove" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Aus Initiative entfernen" class="btn w-7 h-7 p-0 text-xs hover:text-rose-400">✕</button>` : ''}
             </div>
             </div>
-            ${iniOpen.has(e.id) ? `<div class="w-full flex flex-wrap gap-1 pt-1.5 border-t bdr-line">${(() => { const v = e.charId === S.charId ? sheetVitals(S) : e.vitals; if(!v) return '<span class="text-[10px] t-mut">Noch keine Werte synchronisiert.</span>'; const pools=[['LP',v.lp],['mLP',v.mlp],['AP',v.ap],['mAP',v.map]].map(([l,n])=>`<span class="px-1.5 py-0.5 rounded border bdr-line text-[10px] font-bold tabular" data-tip="${l} aktuell">${l} ${n}</span>`).join(''); const st=(v.status||[]).map(s=>`<span class="px-1.5 py-0.5 rounded border border-amber-400/40 text-[10px] text-amber-200" data-tip="${esc(s)}">${esc(s)}</span>`).join(''); return pools+(st||'<span class="text-[10px] t-mut" data-tip="Aktive Statuseffekte">Keine Statuseffekte</span>'); })()}</div>` : ''}
+            ${iniOpen.has(e.id) ? `<div class="ini-detail">${(() => { const v = e.charId === S.charId ? sheetVitals(S) : e.vitals; if(!v) return '<span class="text-[10px] t-mut">Noch keine Werte synchronisiert.</span>'; const pools=[['LP',v.lp],['mLP',v.mlp],['AP',v.ap],['mAP',v.map]].map(([l,n])=>`<span class="px-1.5 py-0.5 rounded border bdr-line text-[10px] font-bold tabular" data-tip="${l} aktuell">${l} ${n}</span>`).join(''); const st=(v.status||[]).map(s=>`<span class="px-1.5 py-0.5 rounded border border-amber-400/40 text-[10px] text-amber-200" data-tip="${esc(s)}">${esc(s)}</span>`).join(''); return pools+(st||'<span class="text-[10px] t-mut" data-tip="Aktive Statuseffekte">Keine Statuseffekte</span>'); })()}</div>` : ''}
           </div>`;
         }).join('')}${sorted.length?`<button type="button" data-action="ini-set-phase-end" data-camp="${esc(cid)}" class="w-full rounded-xl border ${st.atPhaseEnd?'border-amber-400 bg-amber-500/15':'border-dashed bdr-line'} px-2 py-1.5 text-xs font-black text-amber-200">Phasenende${st.atPhaseEnd?' · aktiv':''}</button>`:''}</div>`;
 
@@ -1271,6 +1285,23 @@ export function renderInitiativeWindow(){
     ${!mobFlow && !isCollapsed ? renderWinResizeHandles('ini') : ''}
   </div>`;
   if(snap) restoreScrollState(mount, snap, { preserveWindow: false });
+  if(iniOpen.size && !mobFlow){
+    const vw=window.innerWidth, vh=window.innerHeight;
+    const rect=mount.getBoundingClientRect();
+    const card=mount.querySelector('.card');
+    const need=card?card.scrollHeight:rect.height;
+    const maxH=Math.max(220, vh-Math.max(8, rect.top)-8);
+    const nextH=Math.min(maxH, Math.max(rect.height, Math.min(need+12, maxH)));
+    const roomRight=Math.max(0, vw-8-rect.right);
+    const grow=Math.min(240, roomRight);
+    const nextW=Math.min(vw-16, rect.width+grow);
+    mount.style.maxWidth='calc(100vw - 1rem)';
+    mount.style.width=`${Math.max(rect.width, nextW)}px`;
+    mount.style.height=`${nextH}px`;
+    mount.style.maxHeight=`${maxH}px`;
+    mount.style.overflow='hidden';
+    if(rect.left+nextW>vw-8) mount.style.left=`${Math.max(8, vw-8-nextW)}px`;
+  }
 }
 
 export function updateInitiativeUI(){

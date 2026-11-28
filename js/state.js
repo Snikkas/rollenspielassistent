@@ -1041,6 +1041,7 @@ export function normalizeInitiativeState(raw){
     activeEntryId:entries.some(e=>e.id===activeEntryId)?activeEntryId:'',
     atPhaseEnd:Boolean(src.atPhaseEnd),
     rev:Math.max(0,toInt(src.rev,0)),
+    wipedAt:Math.max(0,toInt(src.wipedAt,0)),
     updatedAtMs:Math.max(0,toInt(src.updatedAtMs,0)),
     entries,
     requests:Array.isArray(src.requests)?src.requests.filter(r=>r&&r.id&&r.toCharId).map(r=>({id:String(r.id),fromCharId:String(r.fromCharId||''),fromName:String(r.fromName||''),toCharId:String(r.toCharId),toName:String(r.toName||''),kind:r.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(r.n,1)),scope:['all','hit','attr','skill','vsHit'].includes(r.scope)?r.scope:'all',attrKey:String(r.attrKey||''),skillId:String(r.skillId||''),skillName:String(r.skillName||''),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(r.mode)?r.mode:'phases',left:Math.max(1,toInt(r.left,1)),powerName:String(r.powerName||''),powerId:String(r.powerId||'')})) :[]

@@ -205,7 +205,8 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 .win-mobile-frame{padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);background:var(--surf)}
 #hdrMount header{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
 #toast{max-width:calc(100vw - 1.5rem);text-align:center;bottom:max(1.25rem,calc(.75rem + env(safe-area-inset-bottom,0px)))}
-.ini-floating-overlay{box-shadow:0 18px 48px rgba(0,0,0,.55),0 0 0 1px rgba(251,191,36,.24)}
+ .ini-floating-overlay{box-shadow:0 18px 48px rgba(0,0,0,.55),0 0 0 1px rgba(251,191,36,.24)}
+ .ini-detail{display:flex;flex-wrap:wrap;gap:.25rem;width:100%;clear:both;position:static;margin-top:.35rem;padding-top:.4rem;border-top:1px solid var(--line, rgba(255,255,255,.12))}
 .ini-overlay-card{background:color-mix(in srgb,var(--surf) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 
 
