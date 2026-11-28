@@ -594,7 +594,8 @@ export function calculateCombatDamage(hitOrIdx = 0){
     : null;
 
   const eg = Math.max(0, toInt(hit.eg, 0));
-  const isCrit = Boolean(hit.isCrit);
+  const isCrit = Boolean(hit.isCrit) || (!hit.isBlocked && /^kopf\b/i.test(zoneName) && (()=>{ const r=toInt(hit.rollVal,0); if(r===100||r<1) return false; const ed=r%10; return ed===1||ed===2||ed===3; })());
+  const headCrit = isCrit && !hit.isCrit && !hit.isBlocked;
   const critBonus = isCrit ? 2 : 0;
   const weaponDmg = toInt(selOpt.val, 0);
   const powerDmgBonus = powerMeta ? toInt(powerMeta.dmgBonusVal, 0) : 0;
@@ -611,8 +612,16 @@ export function calculateCombatDamage(hitOrIdx = 0){
 
   const blockRed = (hit.isBlocked && !blockShield && hit.blockItemRed) ? 2 : 0;
   const afterBlock = Math.max(0, rawDmg - blockRed);
-
+  const itemBlocks = Boolean(hit.isBlocked && (blockShield || blockRed));
   const armor = getTargetZoneArmor(targetSheet, targetM, zoneName, selOpt, pool, subZoneName, subZones, blockShield, hit.armorMod);
+  if(itemBlocks && armor.globalMod){
+    armor.total = Math.max(0, armor.total - armor.globalMod);
+    armor.globalMod = 0;
+    armor.standardSkipped = true;
+  }else if(hit.isBlocked && armor.globalMod){
+    armor.standardBlock = true;
+
+  }
   const afterArmor = Math.max(0, afterBlock - armor.total);
 
   const durchschlagApplied = Boolean(hit.isBlocked && durchschlagX > 0 && afterArmor === 0);
@@ -623,7 +632,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
   const finalDmg = dmgCapped ? maxDmgCap : uncappedDmg;
 
   const parts = [`${eg} EG`];
-  if(critBonus) parts.push(`+ ${critBonus} Krit`);
+  if(critBonus) parts.push(headCrit ? `+ ${critBonus} Krit (Kopf)` : `+ ${critBonus} Krit`);
   if(weaponDmg) parts.push(`+ ${weaponDmg} ${atkShield ? 'Schild' : `Waffe${ammo ? '/Mun.' : ''}`}`);
   if(powerDmgBonus) parts.push(`+ ${powerDmgBonus} ${String(activePower?.name || '').trim() || (COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft')}`);
   activeDmgParts(S).forEach(p => { if(!isLob && p.val) parts.push(`+ ${p.val} ${p.name}`); });
@@ -640,7 +649,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
         ? `− ${armor.total} ${armorBaseLbl} (${baseArmor} + ${armor.shieldBlockTotal} Schild)`
         : `− ${armor.total} Schild-Rüstung`);
     }else{
-      parts.push(`− ${armor.total} ${armorBaseLbl}`);
+      parts.push(`− ${armor.total} ${armor.standardBlock ? 'Standard-Blockreduktion' : armorBaseLbl}`);
     }
   }
   const poolLbl = pool === 'mlp' ? 'mLP' : 'LP';
@@ -698,6 +707,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
     partialArmors,
     eg,
     isCrit,
+    headCrit,
     critBonus,
     weaponDmg,
     verheerendX,
@@ -944,6 +954,13 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
         const subHit = matchHitZoneByRoll(subZones, subRoll) || subZones[0];
         lastSubHzRoll = subRoll;
         subZoneName = subHit ? String(subHit.zone || '').trim() : '';
+      }
+    }
+    if(!rh.isBlocked && /^kopf\b/i.test(zoneName)){
+      const rv=toInt(rh.rollVal,0), ed=rv%10;
+      if(rv!==100 && rv>=1 && (ed===1||ed===2||ed===3)){
+        const src=(res||[])[rh.rollIdx-1];
+        if(src&&src.ok) src.crit=true;
       }
     }
     return {
@@ -1875,13 +1892,13 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
   const blockToggleHtml = hitEntry.isBlocked
     ? `<div class="flex flex-wrap items-center gap-1.5">
         ${shieldBlockBtnsHtml}
-        <button type="button" data-action="combat-toggle-block-red" ${hiAttr} class="btn py-1 px-2.5 text-[11px] font-extrabold ${(hitEntry.blockItemRed && !calc.blockShield) ? 'border-amber-400 bg-amber-500/20 text-amber-200' : 'opacity-80'}">${(hitEntry.blockItemRed && !calc.blockShield) ? '☑' : '☐'} ⚔️ Blockfähige Waffe (−2 Schaden)</button>
+        <button type="button" data-action="combat-toggle-block-red" ${hiAttr} data-tip="Schadensreduktion der blockfähigen Waffe. Ersetzt die Standard-Blockreduktion und wird nicht zusätzlich addiert." class="btn py-1 px-2.5 text-[11px] font-extrabold ${(hitEntry.blockItemRed && !calc.blockShield) ? 'border-amber-400 bg-amber-500/20 text-amber-200' : 'opacity-80'}">${(hitEntry.blockItemRed && !calc.blockShield) ? '☑' : '☐'} ⚔️ Blockfähige Waffe (−2 Schaden)</button>
         ${calc.durchschlagX ? `<span class="px-2 py-1 rounded-lg border text-[10px] font-black tabular ${calc.durchschlagApplied ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200' : 'border-cyan-400/35 bg-cyan-500/10 text-cyan-300/80'}">⚡ Durchschlag (${calc.durchschlagX})${calc.durchschlagApplied ? ' AKTIV!' : ''}</span>` : ''}
       </div>`
     : '';
 
   const critBannerHtml = calc.isCrit
-    ? `<div class="text-[11px] font-black px-2.5 py-1 rounded-lg border border-amber-400/75 bg-amber-500/20 text-amber-200 tabular">★ Kritischer Erfolg beim Trefferwurf: +${calc.critBonus} Extraschaden aktiv!</div>`
+    ? `<div class="text-[11px] font-black px-2.5 py-1 rounded-lg border border-amber-400/75 bg-amber-500/20 text-amber-200 tabular">★ ${calc.headCrit?'Kopf: kritische Ziffer 3 (Endziffer 1–3). ':'Kritischer Erfolg beim Trefferwurf: '}+${calc.critBonus} Extraschaden aktiv!</div>`
     : '';
 
   const blockedBannerHtml = hitEntry.isBlocked
@@ -1921,7 +1938,8 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
           <span class="${isMlpPool ? 'text-indigo-300' : 'text-emerald-300'} tabular">Gesamt: ${calc.armor.total}</span>
         </div>
         ${armorRowsHtml}
-        ${calc.armor.globalMod ? `<div class="flex items-center justify-between gap-2 text-[11px] tabular"><span class="t-mut">Aktive Effekte (${isMlpPool ? 'Mentale Rüstung' : 'Rüstungsschutz'})</span><span class="font-bold ${isMlpPool ? 'text-indigo-300' : 'text-emerald-300'}">${fmtSign(calc.armor.globalMod)}</span></div>` : ''}
+        ${calc.armor.globalMod ? `<div class="flex items-center justify-between gap-2 text-[11px] tabular"><span class="t-mut" data-tip="${hitEntry.isBlocked ? 'Standardwert für Schadensreduktion durch blockfähige Gegenstände. Gilt nur, wenn keine blockfähige Waffe und kein Schild mit Rüstungswert verrechnet wird.' : 'Rüstungsschutz aus Effekten'}">${hitEntry.isBlocked ? 'Standard-Blockreduktion' : `Aktive Effekte (${isMlpPool ? 'Mentale Rüstung' : 'Rüstungsschutz'})`}</span><span class="font-bold ${isMlpPool ? 'text-indigo-300' : 'text-emerald-300'}">${fmtSign(calc.armor.globalMod)}</span></div>` : ''}
+        ${calc.armor.standardSkipped ? `<div class="text-[10px] t-mut">Standard-Blockreduktion entfällt, weil bereits ein blockfähiger Gegenstand verrechnet wird.</div>` : ''}
         ${calc.armor.manualMod ? `<div class="flex items-center justify-between gap-2 text-[11px] tabular"><span class="t-mut">Manueller Rüstungs-Mod</span><span class="font-bold">${fmtSign(calc.armor.manualMod)}</span></div>` : ''}
       </div>`;
 
