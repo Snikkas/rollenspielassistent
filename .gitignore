@@ -1,0 +1,8 @@
+# Lokale Agenten-Aufträge. Unversioniert, damit die Datei geleert,
+# umbenannt oder an einen anderen Ort gelegt werden kann, ohne den Stand zu ändern.
+feedback.txt
+Feedback.txt
+Feeedback.txt
+
+# Installierte Abhängigkeiten
+node_modules/
