@@ -644,8 +644,8 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
             return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border bg-black/25 tabular" style="border-color:color-mix(in srgb,${esc(rCol)} 55%,var(--bdr))">
               <input data-pw-ucost-amt="${kind}:${it.id}:${cIdx}" type="text" inputmode="numeric" value="${esc(uc.amt)}" class="inp !py-0 !px-1 w-10 h-6 text-center font-black text-xs tabular"/>
               <span class="text-xs font-extrabold px-0.5" style="color:${esc(rCol)}">${esc(getResLabel(uc.res))}</span>
-              <button type="button" data-action="toggle-pw-burn" data-kind="${kind}" data-id="${it.id}" data-cidx="${cIdx}" data-tip="Ausbrennen: Pause stellt diese Kosten nicht wieder her, nur eine erholsame Rast" class="text-[10px] font-black px-0.5 ${uc.burn?'text-rose-300':'t-mut'}">${uc.burn?'🔥':'○'}</button>
               <button type="button" data-action="rm-pw-ucost" data-kind="${kind}" data-id="${it.id}" data-cidx="${cIdx}" data-tip="Kosten-Ressource entfernen" class="t-mut hover:text-rose-400 font-black text-xs px-0.5">✕</button>
+
             </span>`;
           }).join('')}
           <select data-add-pw-ucost="${kind}:${it.id}" class="inp py-1 px-2 text-xs font-bold ${uCosts.length?'w-auto max-w-full':'flex-1 min-w-0 sm:min-w-[130px] max-w-full'}">
@@ -653,7 +653,7 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
             ${getAvailableUseResources().map(r=>`<option value="${esc(r.res)}">${esc(r.label)}</option>`).join('')}
           </select>
           <button type="button" data-action="spend-pw" data-kind="${kind}" data-id="${it.id}" ${!canSpendPw?'disabled':''} class="btn btn-pri py-1.5 px-2.5 text-xs shrink-0">⚡ ${hasUseCost?esc(costSummary):'Einsetzen'}</button>
-          <button type="button" data-action="toggle-reserve-pw" data-kind="${kind}" data-id="${it.id}" ${!isReserved&&reservableCosts.length===0?'disabled':''} data-tip="${isReserved?'Reservierung aufheben (verbrauchte Kosten werden nicht wiederhergestellt)':'Zieht reservierbare Einsatzkosten sofort ab und sperrt den Betrag vom Maximum'}" class="btn py-1.5 px-2.5 text-xs shrink-0 ${isReserved?'bg-amber-500/25 border-amber-400 text-amber-300 font-black':''}">${isReserved?`🔒 Reserviert (${esc(resTxt)}) • Aufheben`:'🔒 Reservieren'}</button>
+          <button type="button" data-action="toggle-reserve-pw" data-kind="${kind}" data-id="${it.id}" ${!isReserved&&reservableCosts.length===0?'disabled':''} data-tip="${isReserved?'Aktive Reservierung aufheben. Verbrauchte Kosten kommen nicht zurück.':it.reserveOnUse?'Beim Einsetzen werden die Kosten reserviert. Nochmal klicken schaltet das aus.':'Kosten erst beim Einsetzen reservieren, nicht jetzt.'}" class="btn py-1.5 px-2.5 text-xs shrink-0 ${isReserved||it.reserveOnUse?'bg-amber-500/25 border-amber-400 text-amber-300 font-black':''}">${isReserved?`🔒 Reserviert (${esc(resTxt)})`:(it.reserveOnUse?'🔒 beim Einsatz':'🔒 Reservieren')}</button>
         </div>
       </div>
     </div>

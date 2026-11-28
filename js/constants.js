@@ -69,15 +69,16 @@ export const DEF_SEC_COLS={lp:'#f43f5e',ini:'#f59e0b',mlp:'#818cf8',ap:'#fde047'
 export const SEC_META={lp:'LP • Lebenspunkte',ini:'Ini • Initiative',mlp:'mLP • Mentale LP',ap:'AP • Ausdauerpunkte',map:'mAP • Mentale Ausdauerpunkte',cres:'Benutzerdefinierte Ressource'};
 export const DEF_MAIN_ARTS=['Freiaktion','Schnellaktion','Grundaktion','Einsatz'];
 export const DEF_ACTION_SUBS=['Kraftaktion','Reaktion','Sofortaktion'];
-export const DEF_PW_TAGS=['Abwehr','Angriff','Berührungsangriff','Bewegung','Eigenschaft','Unterstützung','Wurfmanipulation','Zauber'];
+export const DEF_PW_TAGS=['Abwehr','Angriff','Ausbrennen','Berührungsangriff','Bewegung','Eigenschaft','Unterstützung','Wurfmanipulation','Zauber'];
 export const PW_ACTION_TIPS={
   'Freiaktion':'Du kannst während deines Zuges beliebig viele Freiaktionen einsetzen.',
   'Schnellaktion':'Deine erste Schnellaktion pro Phase ist eine Freiaktion, alle weiteren deiner Schnellaktionen sind Grundaktionen.',
   'Grundaktion':'Du kannst pro Phase nur eine Grundaktion einsetzen.',
   'Einsatz':'Diese Aktion braucht so viel Zeit, dass sie üblicherweise nur außerhalb des Kampfes eingesetzt werden kann.',
   'Eigenschaft':'Dies ist eine passive Befähigung.',
-  'Kraftaktion':'Diese Aktion kann nur innerhalb einer Flutphase eingesetzt werden. Tust du dies, so ist deine nächste Phase eine Ebbephase.',
+  'Kraftaktion':'Nur in der Flutphase. Wurde sie eingesetzt, wechselt der Charakter erst beim Phasenende in die Ebbephase.',
   'Reaktion':'Diese Aktion kann unter bestimmten Umständen außerhalb deines Zuges eingesetzt werden, um auf eine andere Aktion zu reagieren.',
+  'Ausbrennen':'Einsatzkosten werden ausgebrannt. Eine Pause stellt sie nicht wieder her, nur eine erholsame Rast.',
   'Sofortaktion':'Du kannst diese Aktion jederzeit - auch als Reaktion auf eine beliebige Aktion - einsetzen, solange du nicht handlungsunfähig bist.'
 };
 export const DEF_USERES=['ap','map'];
@@ -96,7 +97,7 @@ export const DEF_HZ=[
   {id:'hz5',range:'75 - 87',zone:'Bein links',size:'normal',armor:'',subZones:[{id:'hz5_s1',range:'01 - 40',zone:'Oberschenkel'},{id:'hz5_s2',range:'41 - 55',zone:'Knie'},{id:'hz5_s3',range:'56 - 85',zone:'Unterschenkel'},{id:'hz5_s4',range:'86 - 100',zone:'Fuß'}]},
   {id:'hz6',range:'88 - 100',zone:'Bein rechts',size:'normal',armor:'',subZones:[{id:'hz6_s1',range:'01 - 40',zone:'Oberschenkel'},{id:'hz6_s2',range:'41 - 55',zone:'Knie'},{id:'hz6_s3',range:'56 - 85',zone:'Unterschenkel'},{id:'hz6_s4',range:'86 - 100',zone:'Fuß'}]}
 ];
-export const TABS=[{id:'attributes',icon:'⚡',short:'Attr.',l:'1. Attribute & Status'},{id:'skills',icon:'🎯',short:'Fert.',l:'2. Fertigkeiten'},{id:'powers',icon:'✨',short:'Kräfte',l:'3. Kräfte & Augmente'},{id:'chronicle',icon:'📜',short:'Chronik',l:'4. Steigerungschronik & Log'},{id:'equipment',icon:'🎒',short:'Ausr.',l:'5. Ausrüstung & Bio'}];
+export const TABS=[{id:'attributes',icon:'⚡',short:'Attr.',l:'1. Attribute & Status'},{id:'skills',icon:'🎯',short:'Fert.',l:'2. Fertigkeiten'},{id:'powers',icon:'✨',short:'Kräfte',l:'3. Kräfte & Augmente'},{id:'equipment',icon:'🎒',short:'Ausr.',l:'4. Ausrüstung & Bio'},{id:'chronicle',icon:'📜',short:'Chronik',l:'5. Steigerungschronik & Log'}];
 export const QTABS=[{k:'bestehen',l:'Testen / Bestehen',ph:'Notizen zu Proben, Vorteilen & Bestehen...'},{k:'schaden',l:'Schaden',ph:'Waffenschaden, Schadenscodes & Effekte...'},{k:'ruestung',l:'Rüstung / Widerstände',ph:'Rüstungsschutz, Resistenzen & Immunitäten...'}];
 export const BIO_FIELDS=[{k:'aussehen',l:'Aussehen'},{k:'persoenlichkeit',l:'Persönlichkeit'},{k:'faehigkeiten',l:'Fähigkeiten & Volksmerkmale'},{k:'persoenlicheDaten',l:'Persönliche Daten'},{k:'geschichte',l:'Geschichte'},{k:'notizen',l:'Allgemeine Notizen'}];
 export const COL_PRESETS=['#ffffff','#000000','#d97777','#f43f5e','#fb923c','#f59e0b','#fde047','#6eb888','#34d399','#22d3ee','#38bdf8','#6aa3d8','#818cf8','#a58ad6','#c084fc','#f472b6','#e2d9c5','#94a3b8'];

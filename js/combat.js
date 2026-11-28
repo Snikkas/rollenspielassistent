@@ -23,7 +23,7 @@ import {
   hasActiveMagazines, getEffectiveWeaponAmmo, getWeaponNextShotInfo, fireWeaponMagazineShot
 } from './magazines.js';
 import {
-  activeDmgBonus
+  activeDmgBonus, activeDmgParts
 } from './fx.js';
 
 export function getWeaponAllTags(weapon, ammo = null){
@@ -598,7 +598,8 @@ export function calculateCombatDamage(hitOrIdx = 0){
   const critBonus = isCrit ? 2 : 0;
   const weaponDmg = toInt(selOpt.val, 0);
   const powerDmgBonus = powerMeta ? toInt(powerMeta.dmgBonusVal, 0) : 0;
-  const fxDmgBonus = isLob ? 0 : activeDmgBonus(S);
+  const fxParts = isLob ? [] : activeDmgParts(S);
+  const fxDmgBonus = fxParts.reduce((s, p) => s + p.val, 0);
   const verheerendX = findTagNumericVal(tags, /^verheerend\b/i);
   const verheerendBonus = (verheerendX > 0 && eg >= 5) ? verheerendX : 0;
   const mehrfachschussX = findTagNumericVal(tags, /^mehrfachschuss\b/i);
@@ -624,8 +625,9 @@ export function calculateCombatDamage(hitOrIdx = 0){
   const parts = [`${eg} EG`];
   if(critBonus) parts.push(`+ ${critBonus} Krit`);
   if(weaponDmg) parts.push(`+ ${weaponDmg} ${atkShield ? 'Schild' : `Waffe${ammo ? '/Mun.' : ''}`}`);
-  if(powerDmgBonus) parts.push(`${powerDmgBonus > 0 ? '+' : '−'} ${Math.abs(powerDmgBonus)} ${COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft'}`);
-  if(fxDmgBonus) parts.push(`+ ${fxDmgBonus} Effekt`);
+  if(powerDmgBonus) parts.push(`+ ${powerDmgBonus} ${String(activePower?.name || '').trim() || (COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft')}`);
+  activeDmgParts(S).forEach(p => { if(!isLob && p.val) parts.push(`+ ${p.val} ${p.name}`); });
+
   if(verheerendBonus) parts.push(`+ ${verheerendBonus} Verheerend`);
   if(mehrfachschussBonus) parts.push(`+ ${mehrfachschussBonus} Mehrfachschuss (${mehrfachschussX})`);
   if(dmgMod) parts.push(`${dmgMod > 0 ? '+' : '−'} ${Math.abs(dmgMod)} Mod`);
@@ -670,6 +672,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
     powerMeta,
     powerDmgBonus,
     fxDmgBonus,
+    fxParts,
     rawWeapon,
     rawShield,
     weaponApplies,
@@ -1125,8 +1128,8 @@ function buildHiddenEnemyDmgFormula(calc){
   const parts = [`${calc.eg} EG`];
   if(calc.critBonus) parts.push(`+ ${calc.critBonus} Krit`);
   if(calc.weaponDmg) parts.push(`+ ${calc.weaponDmg} ${calc.atkShield ? 'Schild' : `Waffe${calc.ammo ? '/Mun.' : ''}`}`);
-  if(calc.powerDmgBonus) parts.push(`${calc.powerDmgBonus > 0 ? '+' : '−'} ${Math.abs(calc.powerDmgBonus)} ${COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft'}`);
-  if(calc.fxDmgBonus) parts.push(`+ ${calc.fxDmgBonus} Effekt`);
+  if(calc.powerDmgBonus) parts.push(`+ ${calc.powerDmgBonus} ${String(calc.activePower?.name || '').trim() || (COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft')}`);
+  (calc.fxParts || []).forEach(p => { if(p.val) parts.push(`+ ${p.val} ${p.name}`); });
   if(calc.verheerendBonus) parts.push(`+ ${calc.verheerendBonus} Verheerend`);
   if(calc.mehrfachschussBonus) parts.push(`+ ${calc.mehrfachschussBonus} Mehrfachschuss (${calc.mehrfachschussX})`);
   if(calc.dmgMod) parts.push(`${calc.dmgMod > 0 ? '+' : '−'} ${Math.abs(calc.dmgMod)} Mod`);
@@ -1991,7 +1994,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
     <div class="text-[11px] t-mut flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular">
       <span>${calc.activePower ? '' : (isMlpPool ? '🧠 ' : (calc.atkShield ? '🛡️ ' : '🗡️ '))}<strong>${esc(calc.weaponName)}</strong>${calc.ammoName ? ` + 🎯 ${esc(calc.ammoName)}` : ''}</span>
       <span>•</span>
-      <span>Grundschaden: <strong class="text-emerald-300">${calc.eg} EG</strong>${calc.powerDmgBonus ? ` <strong class="text-acc">${calc.powerDmgBonus > 0 ? `+ ${calc.powerDmgBonus}` : `− ${Math.abs(calc.powerDmgBonus)}`} ${COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft'}</strong>` : ''}${calc.isCrit ? ' <strong class="text-amber-300">+ 2 Krit</strong>' : ''}${hitEntry.isBlocked ? ' <span class="text-amber-300">(Geblockt • kein Krit)</span>' : ''}</span>
+      <span>Grundschaden: <strong class="text-emerald-300">${calc.eg} EG</strong>${calc.powerDmgBonus ? ` <strong class="text-acc">${calc.powerDmgBonus > 0 ? `+ ${calc.powerDmgBonus}` : `− ${Math.abs(calc.powerDmgBonus)}`} ${esc(String(calc.activePower?.name || '').trim() || (COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft'))}</strong>` : ''}${(calc.fxParts||[]).map(p=>` <strong class="text-amber-200">+ ${p.val} ${esc(p.name)}</strong>`).join('')}${calc.isCrit ? ' <strong class="text-amber-300">+ 2 Krit</strong>' : ''}${hitEntry.isBlocked ? ' <span class="text-amber-300">(Geblockt • kein Krit)</span>' : ''}</span>
     </div>
     ${critBannerHtml}
     ${blockedBannerHtml}

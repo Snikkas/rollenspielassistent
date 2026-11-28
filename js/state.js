@@ -1025,7 +1025,8 @@ export function normalizeInitiativeEntry(raw){
     note:String(raw.note||'').trim(),
     tide:raw.tide==='ebbe'?'ebbe':'flut',
     usedKraft:Boolean(raw.usedKraft),
-    fx:Array.isArray(raw.fx)?raw.fx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),dmg:toInt(f.dmg,0)})):[]
+    fx:Array.isArray(raw.fx)?raw.fx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),dmg:toInt(f.dmg,0)})):[],
+    vitals:(raw.vitals&&typeof raw.vitals==='object')?{lp:toInt(raw.vitals.lp,0),mlp:toInt(raw.vitals.mlp,0),ap:toInt(raw.vitals.ap,0),map:toInt(raw.vitals.map,0),status:Array.isArray(raw.vitals.status)?raw.vitals.status.map(s=>String(s||'').trim()).filter(Boolean).slice(0,12):[]}:null
   };
 }
 export function normalizeInitiativeState(raw){
@@ -1036,6 +1037,7 @@ export function normalizeInitiativeState(raw){
     active:Boolean(src.active),
     round:Math.max(1,toInt(src.round,1)),
     activeEntryId:entries.some(e=>e.id===activeEntryId)?activeEntryId:'',
+    atPhaseEnd:Boolean(src.atPhaseEnd),
     rev:Math.max(0,toInt(src.rev,0)),
     updatedAtMs:Math.max(0,toInt(src.updatedAtMs,0)),
     entries,

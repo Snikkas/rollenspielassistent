@@ -31,7 +31,7 @@ import {
 import {
   getActiveInitiativeCampaignId, toggleCampaignInitiativeActive, loadCampaignHeroesIntoInitiative, addCharacterOrEnemyToInitiative, addAllCampaignEnemiesToInitiative, openInitiativePopout, addCustomInitiativeEntry, openInitiativeAddEnemyPicker, refreshAllInitiativeEntries, stepInitiativeTurn, setInitiativeActiveEntry, resetInitiativeRound, adjustInitiativeEntryMod, resetInitiativeEntryMod, toggleInitiativeEntryHidden, removeInitiativeEntry, clearInitiativeEntries, syncOwnCharToInitiative, handleInitiativeLiveEvent, renderInitiativeWindow, updateInitiativeUI
 } from './initiative.js';
-import { listFxRequests } from './initiative.js';
+import { listFxRequests, toggleIniExpand, focusPhaseEnd } from './initiative.js';
 import {
   applyRtfCommand, syncPatchnoteAutogrowBox, autoSizeAllTextareas, ensureCampNotesStructure, syncPublicNotesAfterChange, renderCampNotes, getCaretRangeAtPoint, syncPwFieldCursorState, saveEffRangeIfActive, insertTokenAtCursor, placeCaretAtStart, indentRtfLi, outdentRtfLi, RTF_STATE, getOrderedCampNoteFolders
 } from './notes.js';
@@ -54,7 +54,7 @@ import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned
+  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
@@ -948,7 +948,7 @@ document.addEventListener('click',async e=>{
     }
     case 'roll-weapon': openWeaponRoll(el.dataset.id,el.dataset.wcat); break;
     case 'roll-shield': openShieldRoll(el.dataset.id,el.dataset.wcat); break;
-    case 'roll-power': openPowerRoll(el.dataset.kind,el.dataset.id); break;
+    case 'roll-power': {const it=findPwItem(el.dataset.kind,el.dataset.id); if(it) maybeReserveOnUse(it); openPowerRoll(el.dataset.kind,el.dataset.id); break;}
     case 'dice-clear-power': selectDicePower('__none__'); break;
     case 'set-dice-dw-ovr': {
       const ovr=['auto','off','main','offhand'].includes(el.dataset.ovr)?el.dataset.ovr:'auto';
@@ -1527,37 +1527,18 @@ document.addEventListener('click',async e=>{
       const kind=el.dataset.kind==='augment'?'augment':'power', it=findPwItem(kind,el.dataset.id);
       if(!it) break;
       const nm=String(it.name||'').trim()||(kind==='augment'?'Augment':'Kraft');
-      if(!it.reserved){
-        const costs=getReservablePwCosts(it);
-        if(!costs.length){
-          toast('⚠️ Bitte zuerst AP, mAP, LP oder mLP als Einsatzkosten eintragen.');
-          break;
-        }
-        costs.forEach(c=>{
-          if(c.res==='ap') S.secondary.apCurrent=toInt(S.secondary.apCurrent)-c.amt;
-          else if(c.res==='map') S.secondary.mapCurrent=toInt(S.secondary.mapCurrent)-c.amt;
-          else if(c.res==='lp') S.secondary.lpCurrent=toInt(S.secondary.lpCurrent)-c.amt;
-          else if(c.res==='mlp') S.secondary.mlpCurrent=toInt(S.secondary.mlpCurrent)-c.amt;
-          else if(c.res==='cres') S.customRes.current=toInt(S.customRes.current)-c.amt;
-          else if(String(c.res||'').startsWith('ex_')){
-            const ex=(S.extraSecList||[]).find(x=>'ex_'+x.id===c.res);
-            if(ex) ex.current=toInt(ex.current)-c.amt;
-          }
-        });
-        it.reserved=true;
-        it.reservedCosts=clone(costs);
-        const resTxt=costs.map(c=>`${c.amt} ${getResLabel(c.res)}`).join(' + ');
-        logChron(`🔒 Reserviert (${kind==='augment'?'Augment':'Kraft'}): ${nm} (${resTxt}).`);
-        save(); renderHeader(); renderMain();
-        toast(`🔒 Reserviert: ${nm} (${resTxt})`);
-      }else{
-        const prevCosts=(Array.isArray(it.reservedCosts)&&it.reservedCosts.length)?it.reservedCosts:getReservablePwCosts(it);
-        const resTxt=prevCosts.map(c=>`${c.amt} ${getResLabel(c.res)}`).join(' + ');
+      if(it.reserved){
         it.reserved=false;
         it.reservedCosts=[];
-        logChron(`🔓 Reservierung aufgehoben (${kind==='augment'?'Augment':'Kraft'}): ${nm}${resTxt?` (${resTxt})`:''} – verbrauchte Kosten nicht wiederhergestellt.`);
+        logChron(`🔓 Reservierung aufgehoben (${kind==='augment'?'Augment':'Kraft'}): ${nm}. Verbrauchte Kosten bleiben verbraucht.`);
         save(); renderHeader(); renderMain();
-        toast('🔓 Reservierung aufgehoben (verbrauchte Kosten werden nicht wiederhergestellt).');
+        toast('🔓 Reservierung aufgehoben. Verbrauchte Kosten kommen nicht zurück.');
+      }else{
+        const costs=getReservablePwCosts(it);
+        if(!costs.length){ toast('⚠️ Bitte zuerst AP, mAP, LP oder mLP als Einsatzkosten eintragen.'); break; }
+        it.reserveOnUse=!it.reserveOnUse;
+        save(); renderMain();
+        toast(it.reserveOnUse?`🔒 „${nm}“ reserviert beim Einsetzen.`:'Reservieren beim Einsetzen aus.');
       }
       break;
     }
@@ -2085,6 +2066,8 @@ document.addEventListener('click',async e=>{
     case 'ini-refresh-all': await refreshAllInitiativeEntries(el.dataset.camp||getActiveInitiativeCampaignId()); break;
     case 'ini-clear': clearInitiativeEntries(el.dataset.camp||getActiveInitiativeCampaignId()); break;
     case 'ini-step': stepInitiativeTurn(el.dataset.camp||getActiveInitiativeCampaignId(),Number(el.dataset.delta||1)); break;
+    case 'ini-expand': toggleIniExpand(el.dataset.id); break;
+    case 'ini-set-phase-end': focusPhaseEnd(el.dataset.camp||getActiveInitiativeCampaignId()); break;
     case 'ini-set-active': setInitiativeActiveEntry(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-reset-round': resetInitiativeRound(el.dataset.camp||getActiveInitiativeCampaignId()); break;
     case 'ini-mod-step': adjustInitiativeEntryMod(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||'',Number(el.dataset.delta||0)); break;
