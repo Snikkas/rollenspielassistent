@@ -1081,8 +1081,9 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
                 : isOwn
                   ? 'border border-sky-400/55 bg-sky-500/10'
                   : 'border bdr-line bg-black/20';
-          return `<div class="rounded-xl p-2 ${rowCls} flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 min-w-0 tabular transition-colors">
-            <div class="flex items-center gap-2 min-w-0 flex-1 basis-[180px]">
+          return `<div class="rounded-xl p-2 ${rowCls} flex flex-col gap-1.5 min-w-0 max-w-full overflow-hidden tabular transition-colors">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-w-0">
+            <div class="flex items-center gap-2 min-w-0 flex-1">
               ${isGm
                 ? `<button type="button" data-action="ini-set-active" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Als aktiven Zug setzen" class="w-7 h-7 rounded-lg font-black text-xs shrink-0 flex items-center justify-center cursor-pointer ${isCur ? 'bg-amber-500 text-slate-950 shadow' : 'bg-black/30 border bdr-line t-mut hover:text-white'}">${isCur ? '▶' : (idx + 1)}</button>`
                 : `<span class="w-7 h-7 rounded-lg font-black text-xs shrink-0 flex items-center justify-center ${isCur ? 'bg-amber-500 text-slate-950 shadow' : 'bg-black/30 border bdr-line t-mut'}">${isCur ? '▶' : (idx + 1)}</span>`}
@@ -1104,7 +1105,7 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
                 </div>
               </div>
             </div>
-            <div class="flex items-center gap-1 shrink-0 ml-auto">
+            <div class="flex flex-wrap items-center justify-end gap-1 ml-auto">
               ${!hideVal
                 ? `<span class="px-2 py-1 rounded-lg bg-black/35 border ${e.statusIni ? 'border-amber-400/55 text-amber-300' : 'bdr-line text-acc'} text-xs sm:text-sm font-black min-w-[42px] text-center" data-tip="${esc(breakParts.join(' • '))}">${fmtSign(tot)}</span>`
                 : `<span class="px-2 py-1 rounded-lg bg-black/30 border bdr-line text-[11px] font-black t-mut">🔒</span>`}
@@ -1114,14 +1115,15 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
               ${isGm ? `<button type="button" data-action="ini-toggle-hidden" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="${e.hidden ? 'Für Spieler sichtbar schalten' : 'Vor Spielern verbergen'}" class="btn w-7 h-7 p-0 text-xs">${e.hidden ? '🙈' : '👁️'}</button>
               <button type="button" data-action="ini-remove" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Aus Initiative entfernen" class="btn w-7 h-7 p-0 text-xs hover:text-rose-400">✕</button>` : ''}
             </div>
-            ${iniOpen.has(e.id) ? `<div class="basis-full flex flex-wrap gap-1 pt-1">${(() => { const v = e.charId === S.charId ? sheetVitals(S) : e.vitals; if(!v) return '<span class="text-[10px] t-mut">Noch keine Werte synchronisiert.</span>'; const pools=[['LP',v.lp],['mLP',v.mlp],['AP',v.ap],['mAP',v.map]].map(([l,n])=>`<span class="px-1.5 py-0.5 rounded border bdr-line text-[10px] font-bold tabular" data-tip="${l} aktuell">${l} ${n}</span>`).join(''); const st=(v.status||[]).map(s=>`<span class="px-1.5 py-0.5 rounded border border-amber-400/40 text-[10px] text-amber-200" data-tip="${esc(s)}">${esc(s)}</span>`).join(''); return pools+(st||'<span class="text-[10px] t-mut" data-tip="Aktive Statuseffekte">Keine Statuseffekte</span>'); })()}</div>` : ''}
+            </div>
+            ${iniOpen.has(e.id) ? `<div class="w-full flex flex-wrap gap-1 pt-1.5 border-t bdr-line">${(() => { const v = e.charId === S.charId ? sheetVitals(S) : e.vitals; if(!v) return '<span class="text-[10px] t-mut">Noch keine Werte synchronisiert.</span>'; const pools=[['LP',v.lp],['mLP',v.mlp],['AP',v.ap],['mAP',v.map]].map(([l,n])=>`<span class="px-1.5 py-0.5 rounded border bdr-line text-[10px] font-bold tabular" data-tip="${l} aktuell">${l} ${n}</span>`).join(''); const st=(v.status||[]).map(s=>`<span class="px-1.5 py-0.5 rounded border border-amber-400/40 text-[10px] text-amber-200" data-tip="${esc(s)}">${esc(s)}</span>`).join(''); return pools+(st||'<span class="text-[10px] t-mut" data-tip="Aktive Statuseffekte">Keine Statuseffekte</span>'); })()}</div>` : ''}
           </div>`;
         }).join('')}${sorted.length?`<button type="button" data-action="ini-set-phase-end" data-camp="${esc(cid)}" class="w-full rounded-xl border ${st.atPhaseEnd?'border-amber-400 bg-amber-500/15':'border-dashed bdr-line'} px-2 py-1.5 text-xs font-black text-amber-200">Phasenende${st.atPhaseEnd?' · aktiv':''}</button>`:''}</div>`;
 
   const statusHintHtml = `<div class="text-[10px] t-mut pt-1">Statuseffekte kommen vom Bogen. Ebbe/Flut wechselt erst bei Phasenende.</div>`;
   const listWrapCls = inWindow
-    ? (isMobileLayout() ? 'min-w-0' : 'flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5')
-    : (isMobileLayout() ? 'min-w-0' : 'max-h-[420px] overflow-y-auto overscroll-contain pr-0.5');
+    ? (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'flex-1 min-h-0 min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5')
+    : (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'max-h-[min(420px,70vh)] min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5');
 
   return `${gmControlsHtml}<div data-scroll-key="iniList" class="${listWrapCls}">${rowsHtml}</div>${statusHintHtml}`;
 }
