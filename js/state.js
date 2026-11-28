@@ -130,7 +130,8 @@ export const makeDefaultActionRoll=()=>({
   hasTargetMod:false,
   targetModKind:'dis',
   targetModVal:1,
-  useWeapon:false
+  useWeapon:false,
+  weaponId:''
 });
 export const normActionRoll=raw=>{
   const def=makeDefaultActionRoll();
@@ -159,7 +160,8 @@ export const normActionRoll=raw=>{
     hasTargetMod:Boolean(raw.hasTargetMod),
     targetModKind:raw.targetModKind==='adv'?'adv':'dis',
     targetModVal:Math.max(1,Math.min(10,Math.abs(toInt(raw.targetModVal,1))||1)),
-    useWeapon:Boolean(raw.useWeapon)
+    useWeapon:Boolean(raw.useWeapon),
+    weaponId:String(raw.weaponId||'')
   };
 };
 export const isWeaponMassiv=w=>Array.isArray(w?.tags)&&w.tags.some(t=>String(t?.name??t??'').trim().toLowerCase()==='massiv');
@@ -1041,7 +1043,7 @@ export function normalizeInitiativeState(raw){
     rev:Math.max(0,toInt(src.rev,0)),
     updatedAtMs:Math.max(0,toInt(src.updatedAtMs,0)),
     entries,
-    requests:Array.isArray(src.requests)?src.requests.filter(r=>r&&r.id&&r.toCharId).map(r=>({id:String(r.id),fromCharId:String(r.fromCharId||''),fromName:String(r.fromName||''),toCharId:String(r.toCharId),toName:String(r.toName||''),kind:r.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(r.n,1)),scope:'hit',mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(r.mode)?r.mode:'phases',left:Math.max(1,toInt(r.left,1)),powerName:String(r.powerName||'')})) :[]
+    requests:Array.isArray(src.requests)?src.requests.filter(r=>r&&r.id&&r.toCharId).map(r=>({id:String(r.id),fromCharId:String(r.fromCharId||''),fromName:String(r.fromName||''),toCharId:String(r.toCharId),toName:String(r.toName||''),kind:r.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(r.n,1)),scope:['all','attr','skill','vsHit'].includes(r.scope)?r.scope:'all',attrKey:String(r.attrKey||''),skillId:String(r.skillId||''),skillName:String(r.skillName||''),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(r.mode)?r.mode:'phases',left:Math.max(1,toInt(r.left,1)),powerName:String(r.powerName||'')})) :[]
   };
 }
 export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,currentUser:'',isAdmin:false,showAdminBar:false,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:{users:{},claims:{},charCampaigns:{},enemyMeta:{},initiatives:{},publicNotes:{},campaignSharedNotes:{},deletedCharIds:[],campaigns:[{id:'default',name:'Ohne Kampagne / Allgemein',allowedUsers:[],gmUsers:[],img:'',archived:false,archivedAt:'',archivedAtMs:0}],gmUsers:[],lobbyLogo:'',adminHash:'',diceFeed:[],diceClearedAt:0,diceClearedByCamp:{}}};
@@ -1803,8 +1805,9 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
     ];
   }
   if(!sheet.campaignNotes.some(n=>n.id===sheet.activeCampNoteId)) sheet.activeCampNoteId=sheet.campaignNotes[0].id;
-  sheet.activeFx=Array.isArray(raw.activeFx)?raw.activeFx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),dmg:toInt(f.dmg,0),fromIni:Boolean(f.fromIni),adv:f.adv&&typeof f.adv==='object'?{kind:f.adv.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(f.adv.n,1)),scope:'hit',label:String(f.adv.label||'Trefferwürfe')}:null})).filter(f=>f.left>0):[];
+  sheet.activeFx=Array.isArray(raw.activeFx)?raw.activeFx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),dmg:toInt(f.dmg,0),dmgName:String(f.dmgName||''),fromIni:Boolean(f.fromIni),adv:f.adv&&typeof f.adv==='object'?{kind:f.adv.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(f.adv.n,1)),scope:['all','attr','skill','hit','vsHit'].includes(f.adv.scope)?f.adv.scope:'hit',attrKey:String(f.adv.attrKey||''),skillId:String(f.adv.skillId||''),skillName:String(f.adv.skillName||''),label:String(f.adv.label||'')}:null})).filter(f=>f.left>0):[];
   sheet.burned=(raw.burned&&typeof raw.burned==='object')?Object.fromEntries(Object.entries(raw.burned).filter(([,n])=>toInt(n,0)>0).map(([k,n])=>[String(k),toInt(n,0)])):{};
+  sheet.burnedWhy=(raw.burnedWhy&&typeof raw.burnedWhy==='object')?Object.fromEntries(Object.entries(raw.burnedWhy).map(([k,v])=>[String(k),Array.isArray(v)?v.map(x=>String(x||'').trim()).filter(Boolean).slice(-6):[]]).filter(([,v])=>v.length)):{};
   return { sheet, sheetFallbackAppearance, sheetFallbackPalettes };
 }
 

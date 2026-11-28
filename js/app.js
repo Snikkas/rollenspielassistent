@@ -54,7 +54,7 @@ import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse
+  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
@@ -1513,9 +1513,10 @@ document.addEventListener('click',async e=>{
     case 'toggle-fx-flag': {const it=findPwItem(el.dataset.kind, el.dataset.id); const flag=el.dataset.flag; if(it&&flag){it[flag]=!it[flag]; renderMain(); save();} break;}
     case 'toggle-pw-burn': {const it=findPwItem(el.dataset.kind, el.dataset.id); const idx=+el.dataset.cidx; if(it&&Array.isArray(it.useCosts)&&it.useCosts[idx]){it.useCosts[idx].burn=!it.useCosts[idx].burn; syncPwUseCostsLegacy(it); renderMain(); save();} break;}
     case 'toggle-wp-ammo-base': {const w=S.weapons.find(x=>x.id===el.dataset.id); if(w){w.dmgFromAmmo=!w.dmgFromAmmo; renderMain(); save();} break;}
-    case 'clear-burn': restoreBurned(el.dataset.res); renderAll(); break;
-    case 'fx-accept': {const req=listFxRequests().find(r=>r.id===el.dataset.id); if(req) acceptFxRequest(req); break;}
     case 'fx-decline': declineFxRequest(el.dataset.id); break;
+    case 'fx-end': endActiveFx(el.dataset.kind, el.dataset.id); break;
+    case 'fx-accept': {const req=listFxRequests().find(r=>r.id===el.dataset.id); if(req) acceptFxRequest(req); break;}
+
     case 'goto-log': {
       const kind=el.dataset.kind==='skill'?'skills':(el.dataset.kind==='augment'||el.dataset.kind==='power')?'powers':S.activeTab;
       S.activeTab=kind; UI.pwMode='view'; renderAll(false);
@@ -5042,6 +5043,8 @@ document.addEventListener('change',e=>{
     return;
   }
   if(el.dataset.dicePowerSel){selectDicePower(el.value);return;}
+  if(el.dataset.chrLogQ!==undefined){ UI.chrLogQ=el.value; renderMain(); return; }
+  if(el.dataset.chrLogKind!==undefined){ UI.chrLogKind=el.value; renderMain(); return; }
   if(el.dataset.pwArInp){renderMain();if(D.open)renderDice();save();return;}
   if(el.dataset.pwArSel){
     const [kind,id,f]=el.dataset.pwArSel.split(':'), it=findPwItem(kind,id);
@@ -5065,6 +5068,9 @@ document.addEventListener('change',e=>{
         ar.dmgType=v.trim();
       }else if(f==='targetModKind'){
         ar.targetModKind=v==='adv'?'adv':'dis';
+      }else if(f==='weaponId'){
+        ar.weaponId=v;
+        if(D.powerId===it.id) D.weaponId=v||null;
       }
       it.actionRoll=ar;
       syncDiceFromSheet();
