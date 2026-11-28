@@ -5,7 +5,7 @@ import {
   S, UI, CLOUD, toast, logChron, save
 } from './state.js';
 import {
-  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens
+  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts
 } from './calc.js';
 
 export const DUR_MODES = [
@@ -115,8 +115,14 @@ export function listActiveFx(sheet = S){
   return sheet.activeFx.filter(fx => fx && toInt(fx.left, 0) > 0);
 }
 
+export function activeDmgParts(sheet = S){
+  return listActiveFx(sheet).filter(fx => toInt(fx.dmg, 0)).map(fx => ({
+    val: toInt(fx.dmg, 0),
+    name: String(fx.dmgName || '').trim() || fx.name || 'Effekt'
+  }));
+}
 export function activeDmgBonus(sheet = S){
-  return listActiveFx(sheet).reduce((s, fx) => s + toInt(fx.dmg, 0), 0);
+  return activeDmgParts(sheet).reduce((s, p) => s + p.val, 0);
 }
 
 export function upsertActiveFx(entry, sheet = S){
@@ -193,7 +199,7 @@ function isKraft(it){
   return Array.isArray(it?.actionSubs) && it.actionSubs.includes('Kraftaktion');
 }
 
-function spendCosts(it, overrides){
+function spendCosts(it, overrides, skip){
   const costs = getActivePwUseCosts(it);
   const grouped = new Map();
   costs.forEach(c => {
@@ -201,19 +207,35 @@ function spendCosts(it, overrides){
     grouped.set(c.res, (grouped.get(c.res) || 0) + amt);
   });
   for(const [res, amt] of grouped){
+    if(skip && skip.has(res)) continue;
     const cur = poolCurrent(res);
     if(cur !== null && cur < amt) return { ok:false, msg:`Nicht genügend ${getResLabel(res)} (braucht ${amt}, hat ${cur}).` };
   }
   const parts = [];
   for(const [res, amt] of grouped){
-    if(!amt) continue;
+    if(!amt || (skip && skip.has(res))) continue;
     const cur = poolCurrent(res);
     if(cur !== null) setPool(res, cur - amt);
-    const burned = costs.some(c => c.res === res && c.burn);
+    const burnTag = Array.isArray(it.tags) && it.tags.some(t => String(t).toLowerCase() === 'ausbrennen');
+    const burned = burnTag || costs.some(c => c.res === res && c.burn);
     if(burned) addBurn(res, amt);
     parts.push(`−${amt} ${getResLabel(res)}${burned ? ' ausgebrannt' : ''}`);
   }
   return { ok:true, parts };
+}
+
+export function maybeReserveOnUse(it){
+  if(!it || !it.reserveOnUse || it.reserved) return null;
+  const costs = getReservablePwCosts(it);
+  if(!costs.length) return null;
+  for(const c of costs){
+    const cur = poolCurrent(c.res);
+    if(cur !== null && cur < c.amt){ toast(`⚠️ Nicht genügend ${getResLabel(c.res)} zum Reservieren.`); return null; }
+  }
+  costs.forEach(c => { const cur = poolCurrent(c.res); if(cur !== null) setPool(c.res, cur - c.amt); });
+  it.reserved = true;
+  it.reservedCosts = costs.map(c => ({ res:c.res, amt:c.amt }));
+  return new Set(costs.map(c => c.res));
 }
 
 export function needsDeployPrompt(it){
@@ -259,21 +281,24 @@ export function finishDeploy(kind, id, opts = {}){
   if(!it) return { ok:false };
   UI.fxPrompt = null;
   const nm = String(it.name || '').trim() || (kind === 'augment' ? 'Augment' : 'Kraft');
-  const spent = spendCosts(it, opts.res || null);
+  const reservedNow = maybeReserveOnUse(it);
+  const spent = spendCosts(it, opts.res || null, reservedNow);
+
   if(!spent.ok){ toast(`⚠️ ${spent.msg}`); hooks.renderFxPrompt?.(); return { ok:false }; }
   const mode = it.fxDurOn ? normDurMode(it.fxDurMode) : '';
   const dmg = Math.max(0, toInt(opts.dmg !== undefined ? opts.dmg : it.fxDmg, 0));
+  const dmgName = String(it.fxDmgName || '').trim();
   const parts = [...spent.parts];
   if(mode){
     const left = startLeft(mode, it.fxDurN);
     upsertActiveFx({
-      id: uid(), powerId: it.id, kind, name: nm, mode, left, dmg, fromIni: true,
+      id: uid(), powerId: it.id, kind, name: nm, mode, left, dmg, dmgName, fromIni: true,
       adv: null
     }, S);
     parts.push(durLabel(mode, left));
     if(dmg) parts.push(`+${dmg} Schaden`);
   }else if(dmg){
-    upsertActiveFx({ id: uid(), powerId: it.id, kind, name: nm, mode:'phases', left: 1, dmg, fromIni: true, adv: null }, S);
+    upsertActiveFx({ id: uid(), powerId: it.id, kind, name: nm, mode:'phases', left: 1, dmg, dmgName, fromIni: true, adv: null }, S);
     parts.push(`+${dmg} Schaden diese Phase`);
   }
   if(it.fxXferOn && opts.targetId){
@@ -392,6 +417,7 @@ export function renderPwFxEditor(kind, it){
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
       <label class="flex items-center gap-1 text-xs">Schaden +<input data-pwf="${kind}:${it.id}:fxDmg" type="number" value="${esc(it.fxDmg || 0)}" class="inp w-16 text-center font-black py-1 text-xs"></label>
+      <input data-pwf="${kind}:${it.id}:fxDmgName" type="text" value="${esc(it.fxDmgName || '')}" placeholder="Name, sonst Kraftname" class="inp text-xs py-1">
       <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAskDmg" ${it.fxAskDmg ? 'checked' : ''}> Bonus vor dem Wurf fragen</label>
       <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAskRes" ${it.fxAskRes ? 'checked' : ''}> Ressourcenmenge vor dem Einsatz fragen</label>
     </div>
