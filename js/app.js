@@ -377,6 +377,7 @@ document.addEventListener('click',async e=>{
     }
     case 'prep-add':{
       if(!Array.isArray(S.preparations)) S.preparations=[];
+      const prepN=()=>Math.max(0,Math.min(10,toInt(($('inpPrepN')||{}).value ?? UI.prepDraftN,2)));
       const kind=['attr','skill','action'].includes(UI.prepDraftKind)?UI.prepDraftKind:'attr';
       if(kind==='attr'){
         const sel=$('selPrepAttr');
@@ -387,8 +388,8 @@ document.addEventListener('click',async e=>{
           toast(`ℹ️ Attribut (${ak}) ist bereits vorbereitet.`);
           break;
         }
-        S.preparations.push({id:uid(),kind:'attr',attrKey:ak,skillId:'',skillName:'',actionText:''});
-        toast(`🎯 Vorbereitung aktiv: Attribut (${ak}) (+2 Vorteile)`);
+        S.preparations.push({id:uid(),kind:'attr',attrKey:ak,skillId:'',skillName:'',actionText:'',n:prepN()});
+        toast(`🎯 Vorbereitung aktiv: Attribut (${ak}) (+${prepN()} Vorteile)`);
       }else if(kind==='skill'){
         const sel=$('selPrepSkill');
         const sid=sel?sel.value:UI.prepDraftSkillId;
@@ -399,14 +400,14 @@ document.addEventListener('click',async e=>{
           toast(`ℹ️ Fertigkeit (${sk.name}) ist bereits vorbereitet.`);
           break;
         }
-        S.preparations.push({id:uid(),kind:'skill',attrKey:'',skillId:sk.id,skillName:String(sk.name||'').trim(),actionText:''});
-        toast(`🎯 Vorbereitung aktiv: Fertigkeit (${sk.name}) (+2 Vorteile)`);
+        S.preparations.push({id:uid(),kind:'skill',attrKey:'',skillId:sk.id,skillName:String(sk.name||'').trim(),actionText:'',n:prepN()});
+        toast(`🎯 Vorbereitung aktiv: Fertigkeit (${sk.name}) (+${prepN()} Vorteile)`);
       }else{
         const inp=$('inpPrepAction');
         const txt=String(inp?inp.value:UI.prepDraftAction).trim().slice(0,120);
-        S.preparations.push({id:uid(),kind:'action',attrKey:'',skillId:'',skillName:'',actionText:txt});
+        S.preparations.push({id:uid(),kind:'action',attrKey:'',skillId:'',skillName:'',actionText:txt,n:prepN()});
         UI.prepDraftAction='';
-        toast(`🎯 Vorbereitung aktiv: ${txt?`Aktion (${txt})`:'Aktion'} (+2 Vorteile)`);
+        toast(`🎯 Vorbereitung aktiv: ${txt?`Aktion (${txt})`:'Aktion'} (+${prepN()} Vorteile)`);
       }
       D.prepPaused=false;
       invalidateModsCache(); syncDiceFromSheet(); renderMain(); renderDice(); save();
@@ -4813,6 +4814,12 @@ document.addEventListener('change',e=>{
     if(dk==='attr') UI.prepDraftAttr=String(e.target.value||'PR');
     else if(dk==='skill') UI.prepDraftSkillId=String(e.target.value||'');
     else if(dk==='action') UI.prepDraftAction=String(e.target.value||'');
+    else if(dk==='n') UI.prepDraftN=Math.max(0,Math.min(10,toInt(e.target.value,2)));
+    return;
+  }
+  if(e.target&&e.target.dataset?.prepN){
+    const p=(S.preparations||[]).find(x=>x&&x.id===e.target.dataset.prepN);
+    if(p){ p.n=Math.max(0,Math.min(10,toInt(e.target.value,2))); invalidateModsCache(); syncDiceFromSheet(); if(D.open) renderDice(); save(); }
     return;
   }
   if(e.target&&e.target.dataset?.inspInp){renderMain();save();return;}

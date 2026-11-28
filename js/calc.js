@@ -1357,9 +1357,10 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
       pausedPrep=prepCandidate;
     }else{
       matchedPrep=prepCandidate;
-      autoAdv+=2;
+      const prepN=Math.max(0,Math.min(10,toInt(prepCandidate.prep?.n,2)));
+      autoAdv+=prepN;
       src.push({
-        val:2,
+        val:prepN,
         kind:'adv',
         scope:prepCandidate.scope,
         attrKey:prepCandidate.prep.kind==='attr'?prepCandidate.prep.attrKey:'',
