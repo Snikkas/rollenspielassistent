@@ -1275,6 +1275,7 @@ export function renderWeaponCard(w,idx,len){
         </div>
         <button type="button" data-action="add-weapon-dmg" data-id="${w.id}" data-tip="Benutzerdefinierten Schadenswert hinzufügen (z.B. Energie, Feuer)" class="btn py-0.5 px-2 text-[11px]">+ Wert</button>
       </div>
+      ${isRng?`<div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><label class="text-[11px] font-bold">Grundschaden <input data-wpf="${w.id}:baseDmg" type="text" value="${esc(w.baseDmg||'0')}" class="inp w-full text-center font-black py-1 text-xs" data-tip="Typloser Grundschaden. Der Schadenstyp kommt von der gewählten Munition."></label><label class="flex items-center gap-2 text-[11px] font-bold"><input type="checkbox" data-action="toggle-wp-ammo-base" data-id="${w.id}" ${w.dmgFromAmmo?'checked':''}> Typ nur durch Munition</label></div>`:''}
       ${isRng?renderDmgTypePickerBar('weapon',w,w.customDmg):''}
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 tabular">
         <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5" data-tip="Schnittschaden-Bonus (Ganze Zahl oder - für nicht möglich)">Schnitt</label><input data-wpf="${w.id}:dmgCut" type="text" value="${esc(w.dmgCut)}" placeholder="-" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>

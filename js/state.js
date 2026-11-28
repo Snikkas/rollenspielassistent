@@ -175,12 +175,12 @@ export const makeBaseSection=(parentSectionId='',extra={})=>({id:uid(),name:'Neu
 export const makeSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{filterArt:''});
 export const makeSkSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{filterAttr:''});
 export const makeInvSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{name:'Neuer Beutel'});
-export const makePower=(secId='')=>({id:uid(),templateId:'',name:'',color:'',bgColor:'',sectionId:secId,collapsed:false,req:'',tier:'marginal',manualCost:false,sp:1,msp:0,showManual:false,art:'Grundaktion',artManual:false,actionSubs:[],tags:[],useCosts:[],useAmt:0,useRes:'',reserved:false,reservedCosts:[],desc:'',effects:'',rules:'',applyMods:true,bldAmt:'+1',bldStat:'LP-Max',bldMode:'stat',bldSkCnt:'1',bldSkKind:'adv',bldSkId:'',bldDynVar:'WA',bldDynFactor:'/2',bldDynRound:'',bldDynTarget:'desc',actionRoll:makeDefaultActionRoll(),boxH:{desc:0,effects:0,rules:0}});
+export const makePower=(secId='')=>({id:uid(),templateId:'',name:'',color:'',bgColor:'',sectionId:secId,collapsed:false,req:'',tier:'marginal',manualCost:false,sp:1,msp:0,showManual:false,art:'Grundaktion',artManual:false,actionSubs:[],tags:[],useCosts:[],useAmt:0,useRes:'',reserved:false,reservedCosts:[],desc:'',effects:'',rules:'',applyMods:true,bldAmt:'+1',bldStat:'LP-Max',bldMode:'stat',bldSkCnt:'1',bldSkKind:'adv',bldSkId:'',bldDynVar:'WA',bldDynFactor:'/2',bldDynRound:'',bldDynTarget:'desc',actionRoll:makeDefaultActionRoll(),boxH:{desc:0,effects:0,rules:0},fxDurOn:false,fxDurMode:'phases',fxDurN:1,fxDmg:'0',fxAskDmg:false,fxAskRes:false,fxXferOn:false,fxXferKind:'adv',fxXferN:1});
 export const makeAugment=(pid='',secId='')=>({...makePower(pid?'':String(secId||'')),id:uid(),parentPowerId:String(pid||''),art:'',actionSubs:[],tags:['Eigenschaft'],useCosts:[],useAmt:0,useRes:'',actionRoll:makeDefaultActionRoll()});
 export function syncPwUseCostsLegacy(it){
   if(!it) return;
   if(!Array.isArray(it.useCosts)) it.useCosts=[];
-  it.useCosts=it.useCosts.filter(c=>c&&String(c.res||'').trim()).map(c=>({res:String(c.res).trim(),amt:Math.max(0,toInt(c.amt,0))}));
+  it.useCosts=it.useCosts.filter(c=>c&&String(c.res||'').trim()).map(c=>({res:String(c.res).trim(),amt:Math.max(0,toInt(c.amt,0)),burn:Boolean(c.burn)}));
   const first=it.useCosts[0];
   it.useRes=first?first.res:'';
   it.useAmt=first?first.amt:0;
@@ -728,6 +728,7 @@ export const loadPwMode=()=>{try{return localStorage.getItem(PW_MODE_KEY)==='edi
 export const pwQuickKey=(kind,id)=>`${kind==='augment'?'augment':'power'}:${id}`;
 export let UI={inLobby:true,sheetLoaded:false,modal:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,infoTab:'dice',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelSecId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',lastRollHtml:'',lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
 export function setPwMode(mode){
+  const prev=UI.pwMode==='edit'?'edit':'view';
   const m=mode==='edit'?'edit':'view';
   UI.pwMode=m;
   if(UI.pwQuickEditIds instanceof Set) UI.pwQuickEditIds.clear();
@@ -735,6 +736,7 @@ export function setPwMode(mode){
   try{localStorage.setItem(PW_MODE_KEY,m);}catch(e){}
   closePwDropdown();
   closeCtxMenu();
+  hooks.onPwMode?.(prev, m);
   hooks.renderMain?.();
 }
 export const LIVE_TAB_ID=uid();
@@ -1020,7 +1022,10 @@ export function normalizeInitiativeEntry(raw){
     statusNote:String(raw.statusNote||'').trim(),
     manualMod:toInt(raw.manualMod,0),
     avatar:String(raw.avatar||''),
-    note:String(raw.note||'').trim()
+    note:String(raw.note||'').trim(),
+    tide:raw.tide==='ebbe'?'ebbe':'flut',
+    usedKraft:Boolean(raw.usedKraft),
+    fx:Array.isArray(raw.fx)?raw.fx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),dmg:toInt(f.dmg,0)})):[]
   };
 }
 export function normalizeInitiativeState(raw){
@@ -1033,7 +1038,8 @@ export function normalizeInitiativeState(raw){
     activeEntryId:entries.some(e=>e.id===activeEntryId)?activeEntryId:'',
     rev:Math.max(0,toInt(src.rev,0)),
     updatedAtMs:Math.max(0,toInt(src.updatedAtMs,0)),
-    entries
+    entries,
+    requests:Array.isArray(src.requests)?src.requests.filter(r=>r&&r.id&&r.toCharId).map(r=>({id:String(r.id),fromCharId:String(r.fromCharId||''),fromName:String(r.fromName||''),toCharId:String(r.toCharId),toName:String(r.toName||''),kind:r.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(r.n,1)),scope:'hit',mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(r.mode)?r.mode:'phases',left:Math.max(1,toInt(r.left,1)),powerName:String(r.powerName||'')})) :[]
   };
 }
 export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,currentUser:'',isAdmin:false,showAdminBar:false,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:{users:{},claims:{},charCampaigns:{},enemyMeta:{},initiatives:{},publicNotes:{},campaignSharedNotes:{},deletedCharIds:[],campaigns:[{id:'default',name:'Ohne Kampagne / Allgemein',allowedUsers:[],gmUsers:[],img:'',archived:false,archivedAt:'',archivedAtMs:0}],gmUsers:[],lobbyLogo:'',adminHash:'',diceFeed:[],diceClearedAt:0,diceClearedByCamp:{}}};
@@ -1455,7 +1461,7 @@ export function triggerNiceEasterEgg(){
   document.body.appendChild(el);
   setTimeout(()=>el.remove(),2050);
 }
-export function logChron(text){S.chronicleLog.unshift({id:uid(),ts:stamp(),text});if(S.chronicleLog.length>300)S.chronicleLog.length=300;}
+export function logChron(text, meta){const e={id:uid(),ts:stamp(),text:String(text||'')};if(meta&&typeof meta==='object'){if(meta.kind)e.kind=String(meta.kind);if(meta.refId)e.refId=String(meta.refId);if(meta.name)e.name=String(meta.name);}S.chronicleLog.unshift(e);if(S.chronicleLog.length>300)S.chronicleLog.length=300;}
 export function normPwEntry(raw,isAug){
   const isLegacyBasis=!isAug&&raw?.sectionId==='umwf0mc44chn1'&&raw?.tier==='marginal'&&raw?.manualCost&&toInt(raw?.sp,0)===0&&toInt(raw?.msp,0)===0; const base=isAug?makeAugment():makePower(), tier=isLegacyBasis?'basisaktion':(PW_TIERS[raw?.tier]?raw.tier:'marginal'), def=PW_TIERS[tier], manual=isLegacyBasis?false:Boolean(raw?.manualCost);
   let useAmt=raw?.useAmt!==undefined?toInt(raw.useAmt,0):0, useRes=raw?.useRes!==undefined?String(raw.useRes):'';
@@ -1463,7 +1469,7 @@ export function normPwEntry(raw,isAug){
   if(!useRes) useAmt=0;
   let useCosts=[];
   if(Array.isArray(raw?.useCosts)){
-    useCosts=raw.useCosts.filter(c=>c&&String(c.res||'').trim()).map(c=>({res:String(c.res).trim(),amt:Math.max(0,toInt(c.amt,0))}));
+    useCosts=raw.useCosts.filter(c=>c&&String(c.res||'').trim()).map(c=>({res:String(c.res).trim(),amt:Math.max(0,toInt(c.amt,0)),burn:Boolean(c.burn)}));
   }else if(useRes&&toInt(useAmt,0)>0){
     useCosts=[{res:String(useRes).trim(),amt:Math.max(0,toInt(useAmt,1))}];
   }
@@ -1795,6 +1801,8 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
     ];
   }
   if(!sheet.campaignNotes.some(n=>n.id===sheet.activeCampNoteId)) sheet.activeCampNoteId=sheet.campaignNotes[0].id;
+  sheet.activeFx=Array.isArray(raw.activeFx)?raw.activeFx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),dmg:toInt(f.dmg,0),fromIni:Boolean(f.fromIni),adv:f.adv&&typeof f.adv==='object'?{kind:f.adv.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(f.adv.n,1)),scope:'hit',label:String(f.adv.label||'Trefferwürfe')}:null})).filter(f=>f.left>0):[];
+  sheet.burned=(raw.burned&&typeof raw.burned==='object')?Object.fromEntries(Object.entries(raw.burned).filter(([,n])=>toInt(n,0)>0).map(([k,n])=>[String(k),toInt(n,0)])):{};
   return { sheet, sheetFallbackAppearance, sheetFallbackPalettes };
 }
 

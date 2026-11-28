@@ -31,6 +31,7 @@ import {
 import {
   getActiveInitiativeCampaignId, toggleCampaignInitiativeActive, loadCampaignHeroesIntoInitiative, addCharacterOrEnemyToInitiative, addAllCampaignEnemiesToInitiative, openInitiativePopout, addCustomInitiativeEntry, openInitiativeAddEnemyPicker, refreshAllInitiativeEntries, stepInitiativeTurn, setInitiativeActiveEntry, resetInitiativeRound, adjustInitiativeEntryMod, resetInitiativeEntryMod, toggleInitiativeEntryHidden, removeInitiativeEntry, clearInitiativeEntries, syncOwnCharToInitiative, handleInitiativeLiveEvent, renderInitiativeWindow, updateInitiativeUI
 } from './initiative.js';
+import { listFxRequests } from './initiative.js';
 import {
   applyRtfCommand, syncPatchnoteAutogrowBox, autoSizeAllTextareas, ensureCampNotesStructure, syncPublicNotesAfterChange, renderCampNotes, getCaretRangeAtPoint, syncPwFieldCursorState, saveEffRangeIfActive, insertTokenAtCursor, placeCaretAtStart, indentRtfLi, outdentRtfLi, RTF_STATE, getOrderedCampNoteFolders
 } from './notes.js';
@@ -52,6 +53,9 @@ import {
 import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
+import {
+  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned
+} from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
 } from './modals.js';
@@ -84,7 +88,8 @@ function renderMain(){
   if(UI.openPwMenu) repositionOpenPwMenus();
 }
 
-function renderAll(userSave=true){applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderModal(true);syncOwnCharToInitiative();save(userSave);}
+function renderAll(userSave=true){applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);}
+function renderFxPrompt(){let mount=$('fxPromptMount');if(!mount){mount=document.createElement('div');mount.id='fxPromptMount';document.body.appendChild(mount);}mount.innerHTML=renderFxPromptHtml();}
 
 const updateCalcDOM=()=>syncLiveCalculations();
 function syncLiveCalculations(deferSave=false){
@@ -1225,9 +1230,9 @@ document.addEventListener('click',async e=>{
       closePwDropdown(); closeCtxMenu(); renderMain();
       break;
     }
-    case 'add-power': {const np=makePower(el.dataset.sec||''); S.powers.push(np); if(UI.pwMode!=='edit'){if(!(UI.pwQuickEditIds instanceof Set))UI.pwQuickEditIds=new Set();UI.pwQuickEditIds.add(pwQuickKey('power',np.id));} logChron('Neue Kraft angelegt.'); renderAll(); break;}
-    case 'add-augment': {const secId=getValidPwSecId(el.dataset.sec||''); const na=makeAugment('',secId); S.augments.push(na); if(secId){const sec=S.powerSections.find(s=>s.id===secId);if(sec)sec.collapsed=false;} if(UI.pwMode!=='edit'){if(!(UI.pwQuickEditIds instanceof Set))UI.pwQuickEditIds=new Set();UI.pwQuickEditIds.add(pwQuickKey('augment',na.id));} logChron(secId?'Neues freies Augment in Sektion angelegt.':'Neues freies Augment angelegt.'); renderAll(); break;}
-    case 'new-linked-aug': if(getLinkedAugs(el.dataset.pid).length<3){const na=makeAugment(el.dataset.pid); S.augments.push(na); if(UI.pwMode!=='edit'){if(!(UI.pwQuickEditIds instanceof Set))UI.pwQuickEditIds=new Set();UI.pwQuickEditIds.add(pwQuickKey('augment',na.id));} logChron('Neues Augment in Kraft-Slot angelegt.'); renderAll();} break;
+    case 'add-power': {const np=makePower(el.dataset.sec||''); S.powers.push(np); if(UI.pwMode!=='edit'){if(!(UI.pwQuickEditIds instanceof Set))UI.pwQuickEditIds=new Set();UI.pwQuickEditIds.add(pwQuickKey('power',np.id)); logChron(`Kraft angelegt: „${np.name||'Unbenannt'}“.`, {kind:'power', refId:np.id, name:np.name||'Unbenannt'});} renderAll(); break;}
+    case 'add-augment': {const secId=getValidPwSecId(el.dataset.sec||''); const na=makeAugment('',secId); S.augments.push(na); if(secId){const sec=S.powerSections.find(s=>s.id===secId);if(sec)sec.collapsed=false;} if(UI.pwMode!=='edit'){if(!(UI.pwQuickEditIds instanceof Set))UI.pwQuickEditIds=new Set();UI.pwQuickEditIds.add(pwQuickKey('augment',na.id)); logChron(`Augment angelegt: „${na.name||'Unbenannt'}“.`, {kind:'augment', refId:na.id, name:na.name||'Unbenannt'});} renderAll(); break;}
+    case 'new-linked-aug': if(getLinkedAugs(el.dataset.pid).length<3){const na=makeAugment(el.dataset.pid); S.augments.push(na); if(UI.pwMode!=='edit'){if(!(UI.pwQuickEditIds instanceof Set))UI.pwQuickEditIds=new Set();UI.pwQuickEditIds.add(pwQuickKey('augment',na.id)); logChron(`Augment angelegt: „${na.name||'Unbenannt'}“.`, {kind:'augment', refId:na.id, name:na.name||'Unbenannt'});} renderAll();} break;
     case 'dup-pw': {
       const kind=el.dataset.kind==='augment'?'augment':'power', id=String(el.dataset.id||''), it=findPwItem(kind,id);
       if(!it) break;
@@ -1289,7 +1294,7 @@ document.addEventListener('click',async e=>{
     }
     case 'reset-pw-filter': UI.pwFilterTypes=[]; UI.pwFilterArts=[]; UI.pwFilterActionSubs=[]; UI.pwFilterTiers=[]; UI.pwFilterTags=[]; renderMain(); toast('Kräfte-Filter zurückgesetzt'); break;
     case 'collapse-all-pw': {const v=el.dataset.val==='1';[...S.powers,...S.augments,...S.powerSections].forEach(it=>{it.collapsed=v;});renderMain();save(false);break;}
-    case 'ask-del-pw': UI.confirmDelId=el.dataset.id; renderMain(); break;
+    case 'ask-del-pw': UI.confirmDelId=el.dataset.id; if(document.activeElement) document.activeElement.blur(); renderMain(); break;
     case 'cancel-del-pw': UI.confirmDelId=null; renderMain(); break;
     case 'confirm-del-pw': {
       const id=el.dataset.id, isAug=el.dataset.kind==='augment'; UI.confirmDelId=null;
@@ -1493,7 +1498,31 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'toggle-apply-mods': {const it=findPwItem(el.dataset.kind,el.dataset.id);if(it){withPoolSync(()=>{it.applyMods=!it.applyMods;});syncDiceFromSheet();renderAll();toast(it.applyMods?'Effekt-Bausteine auf Charakterbogen aktiv!':'Effekt-Bausteine deaktiviert');}break;}
-    case 'spend-pw': spendResource(el.dataset.kind,el.dataset.id); break;
+    case 'spend-pw': beginDeploy(el.dataset.kind, el.dataset.id); break;
+    case 'fx-prompt-cancel': UI.fxPrompt=null; renderFxPrompt(); break;
+    case 'fx-prompt-ok': {
+      const p=UI.fxPrompt; if(!p) break;
+      const res={};
+      document.querySelectorAll('[data-fx-res]').forEach(inp=>{res[inp.dataset.fxRes]=inp.value;});
+      const dmg=document.querySelector('[data-fx-dmg]')?.value;
+      const targetId=document.querySelector('[data-fx-target]')?.value||'';
+      finishDeploy(p.kind, p.id, {res, dmg, targetId});
+      break;
+    }
+    case 'toggle-fx-dur': {const it=findPwItem(el.dataset.kind, el.dataset.id); if(it){it.fxDurOn=!it.fxDurOn; renderMain(); save();} break;}
+    case 'toggle-fx-flag': {const it=findPwItem(el.dataset.kind, el.dataset.id); const flag=el.dataset.flag; if(it&&flag){it[flag]=!it[flag]; renderMain(); save();} break;}
+    case 'toggle-pw-burn': {const it=findPwItem(el.dataset.kind, el.dataset.id); const idx=+el.dataset.cidx; if(it&&Array.isArray(it.useCosts)&&it.useCosts[idx]){it.useCosts[idx].burn=!it.useCosts[idx].burn; syncPwUseCostsLegacy(it); renderMain(); save();} break;}
+    case 'toggle-wp-ammo-base': {const w=S.weapons.find(x=>x.id===el.dataset.id); if(w){w.dmgFromAmmo=!w.dmgFromAmmo; renderMain(); save();} break;}
+    case 'clear-burn': restoreBurned(el.dataset.res); renderAll(); break;
+    case 'fx-accept': {const req=listFxRequests().find(r=>r.id===el.dataset.id); if(req) acceptFxRequest(req); break;}
+    case 'fx-decline': declineFxRequest(el.dataset.id); break;
+    case 'goto-log': {
+      const kind=el.dataset.kind==='skill'?'skills':(el.dataset.kind==='augment'||el.dataset.kind==='power')?'powers':S.activeTab;
+      S.activeTab=kind; UI.pwMode='view'; renderAll(false);
+      const anchor=document.querySelector(`[data-fx-anchor="${el.dataset.kind}:${el.dataset.id}"]`)||document.getElementById(el.dataset.kind==='skill'?`sk_${el.dataset.id}`:'');
+      anchor?.scrollIntoView({block:'center'});
+      break;
+    }
     case 'toggle-reserve-pw': {
       const kind=el.dataset.kind==='augment'?'augment':'power', it=findPwItem(kind,el.dataset.id);
       if(!it) break;
@@ -6808,6 +6837,9 @@ registerHooks({
   renderFbAdminWin,
   renderLiveDice,
   renderInitiativeWindow,
+  afterDeploy(info){ if(info) openPowerRoll(info.kind, info.id); renderAll(); },
+  onPwMode(prev, next){ if(next==='edit') notePwBaseline(); if(prev==='edit'&&next==='view') flushPwEditLog(); },
+  renderFxPrompt,
   updateInitiativeUI,
   handleInitiativeLiveEvent,
   buildTokBarInnerHtml,

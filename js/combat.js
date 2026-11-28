@@ -22,6 +22,9 @@ import {
 import {
   hasActiveMagazines, getEffectiveWeaponAmmo, getWeaponNextShotInfo, fireWeaponMagazineShot
 } from './magazines.js';
+import {
+  activeDmgBonus
+} from './fx.js';
 
 export function getWeaponAllTags(weapon, ammo = null){
   return [
@@ -54,10 +57,27 @@ export function hasTagMatch(tags, regex){
 }
 
 export function getWeaponDamageOptions(weapon, ammo = null){
-  const cut = toInt(weapon?.dmgCut, 0) + toInt(ammo?.dmgCut, 0);
-  const pierce = toInt(weapon?.dmgPierce, 0) + toInt(ammo?.dmgPierce, 0);
-  const impact = toInt(weapon?.dmgImpact, 0) + toInt(ammo?.dmgImpact, 0);
   const tags = getWeaponAllTags(weapon, ammo);
+  const twoHand = weapon?.grip === '2h' || weapon?.hand === 'both';
+  const vielseitig = twoHand ? findTagNumericVal(tags, /^vielseitig\b/i) : 0;
+  const ammoType = normDmgType(ammo?.dmgType);
+  const fromAmmo = Boolean(weapon?.dmgFromAmmo);
+  let cut = toInt(weapon?.dmgCut, 0) + toInt(ammo?.dmgCut, 0);
+  let pierce = toInt(weapon?.dmgPierce, 0) + toInt(ammo?.dmgPierce, 0);
+  let impact = toInt(weapon?.dmgImpact, 0) + toInt(ammo?.dmgImpact, 0);
+  if(fromAmmo){
+    const base = Math.max(0, toInt(weapon?.baseDmg, 0));
+    cut = ammoType === 'cut' ? base + toInt(ammo?.dmgCut, 0) : toInt(ammo?.dmgCut, 0);
+    pierce = ammoType === 'pierce' ? base + toInt(ammo?.dmgPierce, 0) : toInt(ammo?.dmgPierce, 0);
+    impact = ammoType === 'impact' ? base + toInt(ammo?.dmgImpact, 0) : toInt(ammo?.dmgImpact, 0);
+  }else if(ammoType === 'cut' || ammoType === 'pierce' || ammoType === 'impact'){
+    const moved = toInt(weapon?.dmgCut, 0) + toInt(weapon?.dmgPierce, 0) + toInt(weapon?.dmgImpact, 0);
+    cut = ammoType === 'cut' ? moved + toInt(ammo?.dmgCut, 0) : toInt(ammo?.dmgCut, 0);
+    pierce = ammoType === 'pierce' ? moved + toInt(ammo?.dmgPierce, 0) : toInt(ammo?.dmgPierce, 0);
+    impact = ammoType === 'impact' ? moved + toInt(ammo?.dmgImpact, 0) : toInt(ammo?.dmgImpact, 0);
+  }
+  pierce += vielseitig;
+
   const hasWuchtklinge = hasTagMatch(tags, /^wuchtklinge\b/i);
   const hasWuchtpieke = hasTagMatch(tags, /^wuchtpieke\b/i);
 
@@ -578,6 +598,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
   const critBonus = isCrit ? 2 : 0;
   const weaponDmg = toInt(selOpt.val, 0);
   const powerDmgBonus = powerMeta ? toInt(powerMeta.dmgBonusVal, 0) : 0;
+  const fxDmgBonus = isLob ? 0 : activeDmgBonus(S);
   const verheerendX = findTagNumericVal(tags, /^verheerend\b/i);
   const verheerendBonus = (verheerendX > 0 && eg >= 5) ? verheerendX : 0;
   const mehrfachschussX = findTagNumericVal(tags, /^mehrfachschuss\b/i);
@@ -585,7 +606,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
   const durchschlagX = findTagNumericVal(tags, /^durchschlag\b/i);
   const nichtParierbar = hasTagMatch(tags, /^nicht\s+parierbar\b/i);
   const dmgMod = toInt(hit.dmgMod, 0);
-  const rawDmg = Math.max(0, eg + critBonus + weaponDmg + powerDmgBonus + verheerendBonus + mehrfachschussBonus + dmgMod);
+  const rawDmg = Math.max(0, eg + critBonus + weaponDmg + powerDmgBonus + fxDmgBonus + verheerendBonus + mehrfachschussBonus + dmgMod);
 
   const blockRed = (hit.isBlocked && !blockShield && hit.blockItemRed) ? 2 : 0;
   const afterBlock = Math.max(0, rawDmg - blockRed);
@@ -604,6 +625,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
   if(critBonus) parts.push(`+ ${critBonus} Krit`);
   if(weaponDmg) parts.push(`+ ${weaponDmg} ${atkShield ? 'Schild' : `Waffe${ammo ? '/Mun.' : ''}`}`);
   if(powerDmgBonus) parts.push(`${powerDmgBonus > 0 ? '+' : '−'} ${Math.abs(powerDmgBonus)} ${COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft'}`);
+  if(fxDmgBonus) parts.push(`+ ${fxDmgBonus} Effekt`);
   if(verheerendBonus) parts.push(`+ ${verheerendBonus} Verheerend`);
   if(mehrfachschussBonus) parts.push(`+ ${mehrfachschussBonus} Mehrfachschuss (${mehrfachschussX})`);
   if(dmgMod) parts.push(`${dmgMod > 0 ? '+' : '−'} ${Math.abs(dmgMod)} Mod`);
@@ -647,6 +669,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
     activePower,
     powerMeta,
     powerDmgBonus,
+    fxDmgBonus,
     rawWeapon,
     rawShield,
     weaponApplies,
@@ -1103,6 +1126,7 @@ function buildHiddenEnemyDmgFormula(calc){
   if(calc.critBonus) parts.push(`+ ${calc.critBonus} Krit`);
   if(calc.weaponDmg) parts.push(`+ ${calc.weaponDmg} ${calc.atkShield ? 'Schild' : `Waffe${calc.ammo ? '/Mun.' : ''}`}`);
   if(calc.powerDmgBonus) parts.push(`${calc.powerDmgBonus > 0 ? '+' : '−'} ${Math.abs(calc.powerDmgBonus)} ${COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft'}`);
+  if(calc.fxDmgBonus) parts.push(`+ ${calc.fxDmgBonus} Effekt`);
   if(calc.verheerendBonus) parts.push(`+ ${calc.verheerendBonus} Verheerend`);
   if(calc.mehrfachschussBonus) parts.push(`+ ${calc.mehrfachschussBonus} Mehrfachschuss (${calc.mehrfachschussX})`);
   if(calc.dmgMod) parts.push(`${calc.dmgMod > 0 ? '+' : '−'} ${Math.abs(calc.dmgMod)} Mod`);

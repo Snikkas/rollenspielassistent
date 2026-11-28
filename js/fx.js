@@ -1,0 +1,457 @@
+import { PW_TIERS, SK_RANKS, STATUS_DEFS } from './constants.js';
+import { uid, esc, toInt } from './utils.js';
+import { hooks } from './ui-hooks.js';
+import {
+  S, UI, CLOUD, toast, logChron, save
+} from './state.js';
+import {
+  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens
+} from './calc.js';
+
+export const DUR_MODES = [
+  { k:'phaseEnd', l:'Bis Phasenende' },
+  { k:'phases', l:'X Phasen' },
+  { k:'turns', l:'X eigene Züge' },
+  { k:'nextOwnTurn', l:'Bis Ende des nächsten eigenen Zuges' }
+];
+
+export function normDurMode(raw){
+  const m = String(raw || '').trim();
+  return DUR_MODES.some(d => d.k === m) ? m : 'phases';
+}
+
+export function ensureFxState(sheet = S){
+  if(!sheet || typeof sheet !== 'object') return sheet;
+  if(!Array.isArray(sheet.activeFx)) sheet.activeFx = [];
+  if(!sheet.burned || typeof sheet.burned !== 'object') sheet.burned = {};
+  return sheet;
+}
+
+export function getBurned(res, sheet = S){
+  ensureFxState(sheet);
+  return Math.max(0, toInt(sheet.burned[res], 0));
+}
+
+export function burnedCap(res, fullMax, sheet = S){
+  return Math.max(0, toInt(fullMax, 0) - getBurned(res, sheet));
+}
+
+function poolCurrent(res, sheet = S){
+  if(res === 'ap') return toInt(sheet.secondary?.apCurrent, 0);
+  if(res === 'map') return toInt(sheet.secondary?.mapCurrent, 0);
+  if(res === 'lp') return toInt(sheet.secondary?.lpCurrent, 0);
+  if(res === 'mlp') return toInt(sheet.secondary?.mlpCurrent, 0);
+  if(res === 'cres') return toInt(sheet.customRes?.current, 0);
+  if(res === 'bst') return toInt(sheet.bst, 0);
+  if(String(res).startsWith('ex_')){
+    const ex = (sheet.extraSecList || []).find(x => 'ex_' + x.id === res);
+    return ex ? toInt(ex.current, 0) : 0;
+  }
+  return null;
+}
+
+function setPool(res, val, sheet = S){
+  const n = Math.max(0, toInt(val, 0));
+  if(res === 'ap') sheet.secondary.apCurrent = n;
+  else if(res === 'map') sheet.secondary.mapCurrent = n;
+  else if(res === 'lp') sheet.secondary.lpCurrent = n;
+  else if(res === 'mlp') sheet.secondary.mlpCurrent = n;
+  else if(res === 'cres') sheet.customRes.current = n;
+  else if(res === 'bst'){ sheet.bst = n; sheet.bstOvr = String(n); }
+  else if(String(res).startsWith('ex_')){
+    const ex = (sheet.extraSecList || []).find(x => 'ex_' + x.id === res);
+    if(ex) ex.current = n;
+  }
+}
+
+export function addBurn(res, amt, sheet = S){
+  ensureFxState(sheet);
+  const add = Math.max(0, toInt(amt, 0));
+  if(!add) return;
+  sheet.burned[res] = getBurned(res, sheet) + add;
+}
+
+export function clearBurn(res = '', sheet = S){
+  ensureFxState(sheet);
+  if(!res){ sheet.burned = {}; return; }
+  delete sheet.burned[res];
+}
+
+export function restoreBurned(res, sheet = S){
+  const burned = getBurned(res, sheet);
+  if(!burned) return 0;
+  clearBurn(res, sheet);
+  const cap = getEffectivePoolCap(res, null, sheet);
+  const cur = poolCurrent(res, sheet);
+  if(cur !== null) setPool(res, Math.min(cap.effMax, cur + burned), sheet);
+  return burned;
+}
+
+export function durLabel(mode, n){
+  const c = Math.max(1, toInt(n, 1));
+  if(mode === 'phaseEnd') return 'bis Phasenende';
+  if(mode === 'nextOwnTurn') return 'bis Ende des nächsten eigenen Zuges';
+  if(mode === 'turns') return c === 1 ? '1 eigener Zug' : `${c} eigene Züge`;
+  return c === 1 ? '1 Phase' : `${c} Phasen`;
+}
+
+export function fxLeftLabel(fx){
+  if(!fx) return '';
+  if(fx.mode === 'phaseEnd') return fx.left > 0 ? 'bis Phasenende' : 'beendet';
+  if(fx.mode === 'nextOwnTurn') return fx.left > 1 ? 'nächster Zug' : 'dieser Zug';
+  if(fx.mode === 'turns') return `${Math.max(0, toInt(fx.left, 0))} Zug/Züge`;
+  return `${Math.max(0, toInt(fx.left, 0))} Phase(n)`;
+}
+
+function startLeft(mode, n){
+  const c = Math.max(1, toInt(n, 1));
+  if(mode === 'phaseEnd') return 1;
+  if(mode === 'nextOwnTurn') return 2;
+  return c;
+}
+
+export function listActiveFx(sheet = S){
+  ensureFxState(sheet);
+  return sheet.activeFx.filter(fx => fx && toInt(fx.left, 0) > 0);
+}
+
+export function activeDmgBonus(sheet = S){
+  return listActiveFx(sheet).reduce((s, fx) => s + toInt(fx.dmg, 0), 0);
+}
+
+export function upsertActiveFx(entry, sheet = S){
+  ensureFxState(sheet);
+  const idx = sheet.activeFx.findIndex(fx => fx && fx.powerId === entry.powerId && fx.kind === entry.kind);
+  if(idx >= 0) sheet.activeFx[idx] = { ...sheet.activeFx[idx], ...entry, id: sheet.activeFx[idx].id || entry.id };
+  else sheet.activeFx.unshift(entry);
+  sheet.activeFx = sheet.activeFx.filter(fx => fx && toInt(fx.left, 0) > 0).slice(0, 40);
+  invalidateModsCache(sheet);
+}
+
+function tickList(list, kind){
+  const ended = [];
+  (list || []).forEach(fx => {
+    if(!fx || toInt(fx.left, 0) <= 0) return;
+    const phaseLike = fx.mode === 'phases' || fx.mode === 'phaseEnd';
+    const turnLike = fx.mode === 'turns' || fx.mode === 'nextOwnTurn';
+    if(kind === 'phase' && phaseLike) fx.left = toInt(fx.left, 0) - 1;
+    if(kind === 'turn' && turnLike) fx.left = toInt(fx.left, 0) - 1;
+    if(toInt(fx.left, 0) <= 0) ended.push(fx.name || 'Effekt');
+  });
+  return ended;
+}
+
+export function tickSheet(kind, sheet = S){
+  ensureFxState(sheet);
+  const ended = tickList(sheet.activeFx, kind);
+  sheet.activeFx = sheet.activeFx.filter(fx => fx && toInt(fx.left, 0) > 0);
+  if(ended.length) invalidateModsCache(sheet);
+  return ended;
+}
+
+export function tickEntryFx(entry, kind){
+  if(!entry) return [];
+  if(!Array.isArray(entry.fx)) entry.fx = [];
+  const ended = tickList(entry.fx, kind);
+  entry.fx = entry.fx.filter(fx => fx && toInt(fx.left, 0) > 0);
+  return ended;
+}
+
+export function cycleEntryTide(entry){
+  if(!entry) return;
+  const tide = entry.tide === 'ebbe' ? 'ebbe' : 'flut';
+  if(tide === 'ebbe') entry.tide = 'flut';
+  else if(entry.usedKraft) entry.tide = 'ebbe';
+  entry.usedKraft = false;
+}
+
+export function mirrorEntryFx(entry, sheet = S){
+  if(!entry || entry.charId !== sheet.charId) return;
+  ensureFxState(sheet);
+  const remote = Array.isArray(entry.fx) ? entry.fx : [];
+  remote.forEach(fx => {
+    const hit = sheet.activeFx.find(x => x && x.powerId === fx.powerId && x.kind === fx.kind);
+    if(hit) hit.left = toInt(fx.left, 0);
+  });
+  const ids = new Set(remote.map(fx => `${fx.kind}:${fx.powerId}`));
+  sheet.activeFx = sheet.activeFx.filter(fx => !ids.size || ids.has(`${fx.kind}:${fx.powerId}`) || !fx.fromIni);
+  if(entry.tide === 'ebbe' || entry.tide === 'flut') sheet.phase = entry.tide;
+  invalidateModsCache(sheet);
+}
+
+function sheetFxPayload(sheet = S){
+  return listActiveFx(sheet).map(fx => ({
+    id: fx.id, powerId: fx.powerId, kind: fx.kind, name: fx.name, mode: fx.mode, left: fx.left, dmg: toInt(fx.dmg, 0)
+  }));
+}
+
+export function pushFxToIni(sheet = S){
+  hooks.syncFxToIni?.(sheet.charId, sheetFxPayload(sheet), sheet.phase);
+}
+
+function isKraft(it){
+  return Array.isArray(it?.actionSubs) && it.actionSubs.includes('Kraftaktion');
+}
+
+function spendCosts(it, overrides){
+  const costs = getActivePwUseCosts(it);
+  const grouped = new Map();
+  costs.forEach(c => {
+    const amt = overrides && overrides[c.res] !== undefined ? Math.max(0, toInt(overrides[c.res], c.amt)) : c.amt;
+    grouped.set(c.res, (grouped.get(c.res) || 0) + amt);
+  });
+  for(const [res, amt] of grouped){
+    const cur = poolCurrent(res);
+    if(cur !== null && cur < amt) return { ok:false, msg:`Nicht genügend ${getResLabel(res)} (braucht ${amt}, hat ${cur}).` };
+  }
+  const parts = [];
+  for(const [res, amt] of grouped){
+    if(!amt) continue;
+    const cur = poolCurrent(res);
+    if(cur !== null) setPool(res, cur - amt);
+    const burned = costs.some(c => c.res === res && c.burn);
+    if(burned) addBurn(res, amt);
+    parts.push(`−${amt} ${getResLabel(res)}${burned ? ' ausgebrannt' : ''}`);
+  }
+  return { ok:true, parts };
+}
+
+export function needsDeployPrompt(it){
+  if(!it) return false;
+  return Boolean(it.fxAskDmg || it.fxAskRes || it.fxXferOn);
+}
+
+export function campaignTargets(){
+  const camp = String(S.campaignId || 'default');
+  const out = [];
+  (CLOUD.list || []).forEach(ch => {
+    if(!ch || ch.id === S.charId) return;
+    const cid = String(ch.campaignId || ch._summary?.campaignId || CLOUD.registry?.charCampaigns?.[ch.id] || '');
+    const enemy = ch.sheetType === 'enemy' || ch._summary?.sheetType === 'enemy' || Boolean(CLOUD.registry?.enemyMeta?.[ch.id]);
+    const meta = CLOUD.registry?.enemyMeta?.[ch.id] || {};
+    const inCamp = cid === camp || (Array.isArray(meta.campaignIds) && meta.campaignIds.includes(camp));
+    if(!inCamp && camp !== 'default') return;
+    if(enemy && meta.diceVisibleByCamp && meta.diceVisibleByCamp[camp] === false) return;
+    out.push({ id:ch.id, name:String(ch.name || ch.profile?.name || ch._summary?.name || 'Charakter'), enemy });
+  });
+  return out;
+}
+
+export function beginDeploy(kind, id){
+  const it = findPwItem(kind, id);
+  if(!it) return { ok:false };
+  if(needsDeployPrompt(it)){
+    UI.fxPrompt = {
+      kind, id,
+      dmg: String(it.fxDmg || '0'),
+      res: {},
+      targetId: ''
+    };
+    getActivePwUseCosts(it).forEach(c => { UI.fxPrompt.res[c.res] = String(c.amt); });
+    hooks.renderFxPrompt?.();
+    return { ok:true, prompted:true };
+  }
+  return finishDeploy(kind, id, {});
+}
+
+export function finishDeploy(kind, id, opts = {}){
+  const it = findPwItem(kind, id);
+  if(!it) return { ok:false };
+  UI.fxPrompt = null;
+  const nm = String(it.name || '').trim() || (kind === 'augment' ? 'Augment' : 'Kraft');
+  const spent = spendCosts(it, opts.res || null);
+  if(!spent.ok){ toast(`⚠️ ${spent.msg}`); hooks.renderFxPrompt?.(); return { ok:false }; }
+  const mode = it.fxDurOn ? normDurMode(it.fxDurMode) : '';
+  const dmg = Math.max(0, toInt(opts.dmg !== undefined ? opts.dmg : it.fxDmg, 0));
+  const parts = [...spent.parts];
+  if(mode){
+    const left = startLeft(mode, it.fxDurN);
+    upsertActiveFx({
+      id: uid(), powerId: it.id, kind, name: nm, mode, left, dmg, fromIni: true,
+      adv: null
+    }, S);
+    parts.push(durLabel(mode, left));
+    if(dmg) parts.push(`+${dmg} Schaden`);
+  }else if(dmg){
+    upsertActiveFx({ id: uid(), powerId: it.id, kind, name: nm, mode:'phases', left: 1, dmg, fromIni: true, adv: null }, S);
+    parts.push(`+${dmg} Schaden diese Phase`);
+  }
+  if(it.fxXferOn && opts.targetId){
+    const tgt = campaignTargets().find(t => t.id === opts.targetId);
+    hooks.pushFxRequest?.({
+      id: uid(),
+      fromCharId: S.charId,
+      fromName: String(S.profile?.name || '').trim() || 'Charakter',
+      toCharId: opts.targetId,
+      toName: tgt?.name || 'Ziel',
+      kind: it.fxXferKind === 'dis' ? 'dis' : 'adv',
+      n: Math.max(1, toInt(it.fxXferN, 1)),
+      scope: 'hit',
+      mode: mode || 'phases',
+      left: startLeft(mode || 'phases', it.fxDurN || it.fxXferN || 1),
+      powerName: nm
+    });
+    parts.push(`Anfrage an ${tgt?.name || 'Ziel'}`);
+  }
+  if(isKraft(it)) hooks.markKraftaktion?.(S.charId);
+  pushFxToIni(S);
+  const stToks = parseStatusTokens(it.effects) || [];
+  if(stToks.length){
+    withPoolSync(() => {
+      stToks.forEach(tk => {
+        const def = STATUS_DEFS.find(d => d.k === tk.statusKey);
+        if(!def) return;
+        if(!S.statusEffects[def.k]) S.statusEffects[def.k] = { active:false, stacks:1, iniDir:def.k === 'abgelenkt' ? -1 : 1, statOvr:'', advOvr:'' };
+        S.statusEffects[def.k].active = true;
+        S.statusEffects[def.k].stacks = Math.max(1, toInt(tk.stacks, 1));
+      });
+    });
+  }
+  logChron(`Einsatz „${nm}“${parts.length ? `: ${parts.join(' • ')}` : ''}.`, { kind, refId: it.id, name: nm });
+  save();
+  toast(`⚡ „${nm}“ eingesetzt${parts.length ? ` (${parts.join(', ')})` : ''}.`);
+  const openDice = Boolean(it.actionRoll?.enabled);
+  hooks.afterDeploy?.(openDice ? { kind, id } : null);
+  return { ok:true, openDice };
+}
+
+export function acceptFxRequest(req){
+  if(!req || req.toCharId !== S.charId) return;
+  const n = Math.max(1, toInt(req.n, 1));
+  const word = req.kind === 'dis' ? (n === 1 ? 'Nachteil' : 'Nachteile') : (n === 1 ? 'Vorteil' : 'Vorteile');
+  upsertActiveFx({
+    id: req.id || uid(),
+    powerId: `xfer:${req.id}`,
+    kind: 'xfer',
+    name: `${n} ${word} von ${req.fromName || 'jemand'}`,
+    mode: normDurMode(req.mode),
+    left: Math.max(1, toInt(req.left, 1)),
+    dmg: 0,
+    fromIni: true,
+    adv: { kind: req.kind === 'dis' ? 'dis' : 'adv', n, scope: 'hit', label: 'Trefferwürfe' }
+  }, S);
+  pushFxToIni(S);
+  hooks.dropFxRequest?.(req.id);
+  logChron(`Effekt angenommen: ${n} ${word} auf Trefferwürfe (${durLabel(req.mode, req.left)}).`, { kind:'xfer', refId:req.id, name:req.fromName || '' });
+  save();
+  toast(`✓ ${n} ${word} auf Trefferwürfe aktiv.`);
+  hooks.renderHeader?.();
+  hooks.renderMain?.();
+}
+
+export function declineFxRequest(id){
+  hooks.dropFxRequest?.(id);
+  toast('Anfrage abgelehnt.');
+  hooks.renderMain?.();
+}
+
+export function renderFxPromptHtml(){
+  const p = UI.fxPrompt;
+  if(!p) return '';
+  const it = findPwItem(p.kind, p.id);
+  if(!it) return '';
+  const costs = getActivePwUseCosts(it);
+  const targets = it.fxXferOn ? campaignTargets() : [];
+  return `<div class="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-3 bg-black/55" data-fx-prompt="1">
+    <form class="w-full max-w-md rounded-2xl border bdr-line bg-[var(--surf)] p-3 space-y-3 shadow-2xl" data-action="noop">
+      <div class="font-black text-sm">Einsetzen: ${esc(it.name || 'Kraft')}</div>
+      ${it.fxAskRes && costs.length ? `<div class="space-y-1">${costs.map(c => `<label class="flex items-center justify-between gap-2 text-xs"><span>${esc(getResLabel(c.res))}</span><input data-fx-res="${esc(c.res)}" type="number" min="0" value="${esc(p.res[c.res] ?? c.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')}</div>` : ''}
+      ${it.fxAskDmg ? `<label class="flex items-center justify-between gap-2 text-xs"><span>Schadensbonus</span><input data-fx-dmg="1" type="number" value="${esc(p.dmg || '0')}" class="inp w-20 text-center font-black py-1 text-xs"></label>` : ''}
+      ${it.fxXferOn ? `<label class="block text-xs font-bold">Ziel<select data-fx-target="1" class="inp w-full mt-1 text-xs font-bold"><option value="">— Ziel wählen —</option>${targets.map(t => `<option value="${esc(t.id)}" ${p.targetId === t.id ? 'selected' : ''}>${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}</select></label>` : ''}
+      <div class="flex justify-end gap-2">
+        <button type="button" data-action="fx-prompt-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
+        <button type="button" data-action="fx-prompt-ok" class="btn btn-pri py-1.5 px-3 text-xs font-black">Einsetzen</button>
+      </div>
+    </form>
+  </div>`;
+}
+
+export function renderActiveFxStrip(){
+  ensureFxState(S);
+  const fx = listActiveFx(S);
+  const burned = Object.entries(S.burned || {}).filter(([, n]) => toInt(n, 0) > 0);
+  const reqs = hooks.listFxRequests?.() || [];
+  if(!fx.length && !burned.length && !reqs.length) return '';
+  return `<section class="card space-y-2 border border-amber-400/50 bg-amber-500/10">
+    <div class="text-xs font-black text-amber-300">Aktive Effekte</div>
+    ${fx.length ? `<div class="flex flex-wrap gap-1.5">${fx.map(f => `<span class="px-2 py-0.5 rounded-md border border-amber-400/50 bg-black/25 text-[11px] font-bold">${esc(f.name)} · ${esc(fxLeftLabel(f))}${toInt(f.dmg, 0) ? ` · +${toInt(f.dmg, 0)} Schaden` : ''}</span>`).join('')}</div>` : ''}
+    ${burned.length ? `<div class="flex flex-wrap gap-1.5">${burned.map(([res, n]) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-rose-400/50 text-[11px] font-bold text-rose-200">${esc(getResLabel(res))} ausgebrannt: ${toInt(n, 0)} <button type="button" data-action="clear-burn" data-res="${esc(res)}" class="btn py-0 px-1.5 text-[10px]">zurück</button></span>`).join('')}</div>` : ''}
+    ${reqs.map(r => `<div class="flex flex-wrap items-center justify-between gap-2 text-xs"><span>${esc(r.fromName || 'Jemand')} gibt dir ${toInt(r.n, 1)} ${r.kind === 'dis' ? 'Nachteil' : 'Vorteil'} auf Trefferwürfe (${esc(durLabel(r.mode, r.left))}).</span><span class="inline-flex gap-1"><button type="button" data-action="fx-accept" data-id="${esc(r.id)}" class="btn btn-ok py-0.5 px-2 text-[11px]">Annehmen</button><button type="button" data-action="fx-decline" data-id="${esc(r.id)}" class="btn py-0.5 px-2 text-[11px]">Ablehnen</button></span></div>`).join('')}
+  </section>`;
+}
+
+export function renderPwFxEditor(kind, it){
+  const mode = normDurMode(it.fxDurMode);
+  const on = Boolean(it.fxDurOn);
+  return `<div class="rounded-xl border-2 border-amber-400/55 bg-amber-500/10 p-2.5 space-y-2">
+    <div class="text-[11px] font-black uppercase tracking-wide text-amber-300">Dauer, Schaden &amp; Übergabe</div>
+    <label class="flex items-center gap-2 text-xs font-bold"><input type="checkbox" data-action="toggle-fx-dur" data-kind="${kind}" data-id="${it.id}" ${on ? 'checked' : ''}> Timer beim Einsetzen</label>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 ${on ? '' : 'opacity-60'}">
+      <select data-pw-sel="${kind}:${it.id}:fxDurMode" class="inp text-xs font-bold py-1">${DUR_MODES.map(d => `<option value="${d.k}" ${mode === d.k ? 'selected' : ''}>${d.l}</option>`).join('')}</select>
+      <label class="flex items-center gap-1 text-xs">Anzahl <input data-pwf="${kind}:${it.id}:fxDurN" type="number" min="1" value="${esc(it.fxDurN || 1)}" class="inp w-16 text-center font-black py-1 text-xs"></label>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+      <label class="flex items-center gap-1 text-xs">Schaden +<input data-pwf="${kind}:${it.id}:fxDmg" type="number" value="${esc(it.fxDmg || 0)}" class="inp w-16 text-center font-black py-1 text-xs"></label>
+      <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAskDmg" ${it.fxAskDmg ? 'checked' : ''}> Bonus vor dem Wurf fragen</label>
+      <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAskRes" ${it.fxAskRes ? 'checked' : ''}> Ressourcenmenge vor dem Einsatz fragen</label>
+    </div>
+    <label class="flex items-center gap-2 text-xs font-bold"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxXferOn" ${it.fxXferOn ? 'checked' : ''}> Vorteil/Nachteil an ein Ziel übergeben</label>
+    ${it.fxXferOn ? `<div class="grid grid-cols-2 gap-1.5">
+      <select data-pw-sel="${kind}:${it.id}:fxXferKind" class="inp text-xs font-bold py-1"><option value="adv" ${it.fxXferKind !== 'dis' ? 'selected' : ''}>Vorteil</option><option value="dis" ${it.fxXferKind === 'dis' ? 'selected' : ''}>Nachteil</option></select>
+      <label class="flex items-center gap-1 text-xs">Anzahl <input data-pwf="${kind}:${it.id}:fxXferN" type="number" min="1" value="${esc(it.fxXferN || 1)}" class="inp w-16 text-center font-black py-1 text-xs"></label>
+    </div>` : ''}
+    <p class="text-[10px] t-mut">Erneutes Einsetzen erneuert den Timer, addiert ihn nicht. Phasen- und Zugende zählt die Initiative herunter.</p>
+  </div>`;
+}
+
+export function renderPwFxBadge(it){
+  const fx = listActiveFx().find(f => f.powerId === it.id);
+  if(!fx && !it.fxDurOn) return '';
+  const txt = fx ? `aktiv · ${fxLeftLabel(fx)}` : `Timer: ${durLabel(normDurMode(it.fxDurMode), it.fxDurN)}`;
+  return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[10px] font-black shrink-0">${esc(txt)}</span>`;
+}
+
+let pwSnap = null;
+function pwSig(it){
+  const tier = PW_TIERS[it?.tier] ? it.tier : 'marginal';
+  return `${String(it?.name || '').trim()}|${tier}`;
+}
+export function notePwBaseline(){
+  pwSnap = new Map();
+  [...(S.powers || []), ...(S.augments || [])].forEach(it => { if(it?.id) pwSnap.set(it.id, pwSig(it)); });
+}
+export function flushPwEditLog(){
+  if(!pwSnap) return;
+  const cur = [...(S.powers || []), ...(S.augments || [])];
+  cur.forEach(it => {
+    const prev = pwSnap.get(it.id);
+    const now = pwSig(it);
+    const name = String(it.name || '').trim() || 'Unbenannt';
+    const kind = it.parentPowerId !== undefined && S.augments?.some(a => a.id === it.id) ? 'augment' : 'power';
+    const isAug = (S.augments || []).some(a => a.id === it.id);
+    if(prev === undefined){
+      logChron(`${isAug ? 'Augment' : 'Kraft'} angelegt: „${name}“.`, { kind: isAug ? 'augment' : 'power', refId: it.id, name });
+    }else if(prev !== now){
+      const [oldName, oldTier] = prev.split('|');
+      const tier = PW_TIERS[it.tier];
+      const bits = [];
+      if(oldName !== String(it.name || '').trim()) bits.push(`Name „${name}“`);
+      if(oldTier !== it.tier) bits.push(`Rang ${tier ? tier.l : it.tier}`);
+      if(bits.length) logChron(`${isAug ? 'Augment' : 'Kraft'} gespeichert: ${bits.join(', ')}.`, { kind: isAug ? 'augment' : 'power', refId: it.id, name });
+    }
+    pwSnap.delete(it.id);
+  });
+  pwSnap.forEach((sig, id) => {
+    const name = sig.split('|')[0] || 'Eintrag';
+    logChron(`Kraft/Augment entfernt: „${name}“.`, { kind:'power', refId:id, name });
+  });
+  pwSnap = null;
+}
+
+export function skillLogName(sk){
+  if(!sk) return 'Fertigkeit';
+  const grade = SK_RANKS[sk.rank]?.n || '';
+  return `„${String(sk.name || '').trim() || 'Unbenannt'}“${grade ? ` → ${grade}` : ''}`;
+}
+
+
