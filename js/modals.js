@@ -459,14 +459,14 @@ export function openSheetCtxMenu(anchorEl){
   const lpCap=getEffectivePoolCap('lp',M), mlpCap=getEffectivePoolCap('mlp',M), apCap=getEffectivePoolCap('ap',M), mapCap=getEffectivePoolCap('map',M);
   const fmtHdrRes=(k,cap)=>{if(cap.reserved<=0)return '';const s=getReservedSrcList(k);return `\n• Reserviert: −${cap.reserved} ${getResLabel(k)}${s.length?` (${s.join(', ')})`:''} → Frei max: ${cap.effMax}`;};
   const simpleRestTip=`🔥 Pause ausführen\nStellt AP (${apCap.effMax}${apCap.reserved?` von ${apCap.fullMax}`:''}) und mAP (${mapCap.effMax}${mapCap.reserved?` von ${mapCap.fullMax}`:''}) wieder her.${fmtHdrRes('ap',apCap)}${fmtHdrRes('map',mapCap)}\nHinweis: Ausgebrannte Sekundärattribute (meistens wie AP und mAP) werden durch eine Pause NICHT regeneriert.`;
-  const fullRestTip=`🌙 Erholsame Rast ausführen\nStellt doppelte Regeneration wieder her:\n• +${lpReg*2} LP (2 × ${lpReg} LP-Reg., bis max. ${lpCap.effMax}${lpCap.reserved?` von ${lpCap.fullMax}`:''})${fmtHdrRes('lp',lpCap)}\n• +${mlpReg*2} mLP (2 × ${mlpReg} mLP-Reg., bis max. ${mlpCap.effMax}${mlpCap.reserved?` von ${mlpCap.fullMax}`:''})${fmtHdrRes('mlp',mlpCap)}\n• Stellt zudem AP (${apCap.effMax}${apCap.reserved?` von ${apCap.fullMax}`:''}), mAP (${mapCap.effMax}${mapCap.reserved?` von ${mapCap.fullMax}`:''}) sowie ausgebrannte Sekundärattribute wieder vollständig her.${fmtHdrRes('ap',apCap)}${fmtHdrRes('map',mapCap)}`;
+  const fullRestTip=`🌙 Erholsame Rast ausführen\nStellt einfache Regeneration wieder her:\n• +${lpReg} LP (1 × ${lpReg} LP-Reg., bis max. ${lpCap.effMax}${lpCap.reserved?` von ${lpCap.fullMax}`:''})${fmtHdrRes('lp',lpCap)}\n• +${mlpReg} mLP (1 × ${mlpReg} mLP-Reg., bis max. ${mlpCap.effMax}${mlpCap.reserved?` von ${mlpCap.fullMax}`:''})${fmtHdrRes('mlp',mlpCap)}\n• Stellt zudem AP (${apCap.effMax}${apCap.reserved?` von ${apCap.fullMax}`:''}), mAP (${mapCap.effMax}${mapCap.reserved?` von ${mapCap.fullMax}`:''}) sowie ausgebrannte Ressourcen wieder her.${fmtHdrRes('ap',apCap)}${fmtHdrRes('map',mapCap)}`;
   const iniCampId=getActiveInitiativeCampaignId();
   const iniSt=getCampaignInitiative(iniCampId);
   const iniIsGm=canManageCampaign(iniCampId);
   const items=[
     {type:'label',label:'Rast & Spiel'},
     {icon:'🔥',label:'Pause',sub:`AP (${apCap.effMax}) & mAP (${mapCap.effMax}) auffüllen`,action:'rest-simple',tip:simpleRestTip},
-    {icon:'🌙',label:'Erholsame Rast',sub:`+${lpReg*2} LP, +${mlpReg*2} mLP, AP & mAP`,action:'rest-full',tip:fullRestTip},
+    {icon:'🌙',label:'Erholsame Rast',sub:`+${lpReg} LP, +${mlpReg} mLP, AP & mAP`,action:'rest-full',tip:fullRestTip},
     {icon:'📝',label:'Kampagnennotizen',sub:'Geteilte & private Notizen',action:'toggle-cnotes',active:Boolean(CN.open),badge:CN.open?'Offen':'',tip:'Kampagnennotizen öffnen/schließen (frei andockbar wie der Würfelassistent)'},
     ...(iniSt.active||iniIsGm?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Phase ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`P${iniSt.round}`:(INI.open?'Offen':''),tip:'Initiative-Reihenfolge öffnen/schließen'}]:[]),
     {type:'sep'},

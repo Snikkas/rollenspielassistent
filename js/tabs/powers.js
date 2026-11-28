@@ -479,7 +479,8 @@ export function renderPwActionRollEditor(kind,it,opts={}){
   }
   if(ar.useWeapon){
     activeBlocks.push(`<div class="p-2 rounded-lg border border-cyan-400/45 bg-cyan-500/10 flex items-start justify-between gap-2 text-xs">
-      <span class="font-bold text-cyan-700 dark:text-cyan-200 flex-1 min-w-0">⚔️ <strong>Mit Waffe kombinieren:</strong> Nutzt ausgerüstete Waffe, Waffenschaden &amp; Waffen-Tags zusätzlich im Würfelassistenten.</span>
+      <span class="font-bold text-cyan-700 dark:text-cyan-200 flex-1 min-w-0">⚔️ Mit Waffe</span>
+      <select data-pw-ar-sel="${kind}:${it.id}:weaponId" class="inp py-0.5 text-[11px] font-bold max-w-[180px]"><option value="">Waffe…</option>${(S.weapons||[]).map(w=>`<option value="${esc(w.id)}" ${ar.weaponId===w.id?'selected':''}>${esc(w.name||'Waffe')}</option>`).join('')}</select>
       <button type="button" data-action="pw-ar-rm-block" data-kind="${kind}" data-id="${it.id}" data-block="useWeapon" data-tip="Waffen-Kombination entfernen" class="btn py-0.5 px-1.5 text-[11px] hover:text-rose-400 shrink-0">✕</button>
     </div>`);
   }
@@ -654,6 +655,7 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
           </select>
           <button type="button" data-action="spend-pw" data-kind="${kind}" data-id="${it.id}" ${!canSpendPw?'disabled':''} class="btn btn-pri py-1.5 px-2.5 text-xs shrink-0">⚡ ${hasUseCost?esc(costSummary):'Einsetzen'}</button>
           <button type="button" data-action="toggle-reserve-pw" data-kind="${kind}" data-id="${it.id}" ${!isReserved&&reservableCosts.length===0?'disabled':''} data-tip="${isReserved?'Aktive Reservierung aufheben. Verbrauchte Kosten kommen nicht zurück.':it.reserveOnUse?'Beim Einsetzen werden die Kosten reserviert. Nochmal klicken schaltet das aus.':'Kosten erst beim Einsetzen reservieren, nicht jetzt.'}" class="btn py-1.5 px-2.5 text-xs shrink-0 ${isReserved||it.reserveOnUse?'bg-amber-500/25 border-amber-400 text-amber-300 font-black':''}">${isReserved?`🔒 Reserviert (${esc(resTxt)})`:(it.reserveOnUse?'🔒 beim Einsatz':'🔒 Reservieren')}</button>
+          <button type="button" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxBurn" data-tip="Ausbrennen: Einsatzkosten kommen bei einer Pause nicht zurück, nur bei erholsamer Rast." class="btn py-1.5 px-2.5 text-xs shrink-0 ${it.fxBurn?'bg-rose-500/20 border-rose-400 text-rose-200 font-black':''}">${it.fxBurn?'🔥 Ausbrennen':'Ausbrennen'}</button>
         </div>
       </div>
     </div>
@@ -1253,7 +1255,7 @@ export function spendResource(kind,id){
     });
     if(actNames.length) logParts.push(`Status aktiviert: ${actNames.join(', ')}`);
   }
-  logChron(`Einsatz "${nm}": ${logParts.join(' • ')}.`);
+
   syncDiceFromSheet(); hooks.renderHeader?.(); hooks.renderMain?.(); renderDice(); save();
   const toastCostPart=costMsgs.length?`(${costMsgs.join(', ')})`:'';
   const toastStPart=actNames.length?`• Status ${actNames.join(', ')} aktiv!`:'';

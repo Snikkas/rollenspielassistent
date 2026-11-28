@@ -522,7 +522,7 @@ export function fireWeaponMagazineShot(weaponId, { fromCombat = false } = {}){
   }
   const ammoLabel = firedAmmo ? (String(firedAmmo.name || '').trim() || 'Munition') : 'Patrone';
   const ovrHint = wasOvr ? ' ★' : '';
-  logChron(`🏹 Schuss (${wName} • ${info.mag.name}, Slot ${firedSlot}/${info.cap}): −1 ${ammoLabel}${ovrHint} (Magazin: ${info.mag.count}/${info.cap}).`);
+
   if(fromCombat){
     COMBAT.ammoSpent = true;
   }

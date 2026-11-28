@@ -796,7 +796,10 @@ export function calcActiveMods(sheet=S){
   (target.activeFx||[]).forEach(fx=>{
     if(!fx?.adv||toInt(fx.left,0)<=0) return;
     const n=Math.max(1,toInt(fx.adv.n,1));
-    M.advDis.push({raw:`+${n} ${fx.adv.kind==='dis'?'Nachteil':'Vorteil'} (Trefferwürfe)`,val:n,kind:fx.adv.kind==='dis'?'dis':'adv',scope:'hit',label:'Trefferwürfe',srcName:fx.name||'Effekt',srcKind:'Aktiver Effekt'});
+    if(fx.adv.scope==='vsHit') return;
+    const scope=fx.adv.scope==='attr'?'attr':fx.adv.scope==='skill'?'skill':fx.adv.scope==='all'?'all':'hit';
+    const label=scope==='attr'?(fx.adv.attrKey||'Attribut'):scope==='skill'?(fx.adv.skillName||'Fertigkeit'):scope==='all'?'Alle Tests':'Trefferwürfe';
+    M.advDis.push({raw:`+${n} ${fx.adv.kind==='dis'?'Nachteil':'Vorteil'} (${label})`,val:n,kind:fx.adv.kind==='dis'?'dis':'adv',scope,attrKey:fx.adv.attrKey||'',skillId:fx.adv.skillId||'',skillName:fx.adv.skillName||'',label,srcName:fx.name||'Effekt',srcKind:'Aktiver Effekt'});
   });
   M.statusLp=0; M.statusMlp=0;
   STATUS_DEFS.forEach(def=>{
@@ -1438,11 +1441,11 @@ export function buildSecTip(key,M=null,sheet=S){
   }
   if(key==='lpRegen'){
     const auto=getLpRegenAuto(mods,sheet),tot=getLpRegen(mods,sheet),ovr=hasLpRegenOvr(sheet),sl=fmtSrcLines(mods,'lpRegen');
-    return `LP-Regenerationsrate: ${tot} (Erholsame Rast 2×: +${tot*2} LP)\n• Basiswert: ${LP_REGEN_BASE}${sl?`\n${sl}`:''}${ovr?`\n• Manueller Overwrite aktiv (Automatisch: ${auto})`:''}`;
+    return `LP-Regenerationsrate: ${tot} (Erholsame Rast: +${tot} LP)\n• Basiswert: ${LP_REGEN_BASE}${sl?`\n${sl}`:''}${ovr?`\n• Manueller Overwrite aktiv (Automatisch: ${auto})`:''}`;
   }
   if(key==='mlpRegen'){
     const auto=getMlpRegenAuto(mods,sheet),tot=getMlpRegen(mods,sheet),ovr=hasMlpRegenOvr(sheet),sl=fmtSrcLines(mods,'mlpRegen');
-    return `mLP-Regenerationsrate: ${tot} (Erholsame Rast 2×: +${tot*2} mLP)\n• Basiswert: ${MLP_REGEN_BASE}${sl?`\n${sl}`:''}${ovr?`\n• Manueller Overwrite aktiv (Automatisch: ${auto})`:''}`;
+    return `mLP-Regenerationsrate: ${tot} (Erholsame Rast: +${tot} mLP)\n• Basiswert: ${MLP_REGEN_BASE}${sl?`\n${sl}`:''}${ovr?`\n• Manueller Overwrite aktiv (Automatisch: ${auto})`:''}`;
   }
   if(key==='ini'){
     const wa=getAttrTot('WA',mods,sheet),inV=getAttrTot('IN',mods,sheet),base=wa-inV,mod=toInt(sheet.secondary.iniMod),tot=getIniTot(mods,sheet),sl=fmtSrcLines(mods,'ini');
@@ -2159,8 +2162,9 @@ export function performSimpleRest(){
 }
 export function performFullRest(){
   if(S.burned&&typeof S.burned==='object') S.burned={};
+  if(S.burnedWhy&&typeof S.burnedWhy==='object') S.burnedWhy={};
   const M=calcActiveMods(), lpReg=getLpRegen(M), mlpReg=getMlpRegen(M);
-  const lpHeal=lpReg*2, mlpHeal=mlpReg*2;
+  const lpHeal=lpReg, mlpHeal=mlpReg;
   const lpInfo=getEffectivePoolCap('lp',M), mlpInfo=getEffectivePoolCap('mlp',M), apInfo=getEffectivePoolCap('ap',M), mapInfo=getEffectivePoolCap('map',M);
   const lpCap=lpInfo.effMax, mlpCap=mlpInfo.effMax, apCap=apInfo.effMax, mapCap=mapInfo.effMax;
   const oldLp=toInt(S.secondary.lpCurrent,lpCap), oldMlp=toInt(S.secondary.mlpCurrent,mlpCap);
@@ -2174,7 +2178,7 @@ export function performFullRest(){
   if(apInfo.reserved>0) resNotes.push(`−${apInfo.reserved} AP`);
   if(mapInfo.reserved>0) resNotes.push(`−${mapInfo.reserved} mAP`);
   const resTxt=resNotes.length?` (🔒 blockiert: ${resNotes.join(', ')})`:'';
-  logChron(`🌙 Erholsame Rast: +${lpHeal} LP (2×${lpReg} → ${S.secondary.lpCurrent}/${lpCap}${lpInfo.reserved?` von ${lpInfo.fullMax}`:''}), +${mlpHeal} mLP (2×${mlpReg} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''}) sowie AP (${S.secondary.apCurrent}/${apCap}) & mAP (${S.secondary.mapCurrent}/${mapCap}) wiederhergestellt${resTxt}.`);
+  logChron(`🌙 Erholsame Rast: +${lpHeal} LP (${lpReg} → ${S.secondary.lpCurrent}/${lpCap}${lpInfo.reserved?` von ${lpInfo.fullMax}`:''}), +${mlpHeal} mLP (${mlpReg} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''}) sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}.`);
   save(); hooks.renderHeader?.(); hooks.renderMain?.();
   toast(`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}!`);
 }

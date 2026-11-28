@@ -69,7 +69,7 @@ export const DEF_SEC_COLS={lp:'#f43f5e',ini:'#f59e0b',mlp:'#818cf8',ap:'#fde047'
 export const SEC_META={lp:'LP • Lebenspunkte',ini:'Ini • Initiative',mlp:'mLP • Mentale LP',ap:'AP • Ausdauerpunkte',map:'mAP • Mentale Ausdauerpunkte',cres:'Benutzerdefinierte Ressource'};
 export const DEF_MAIN_ARTS=['Freiaktion','Schnellaktion','Grundaktion','Einsatz'];
 export const DEF_ACTION_SUBS=['Kraftaktion','Reaktion','Sofortaktion'];
-export const DEF_PW_TAGS=['Abwehr','Angriff','Ausbrennen','Berührungsangriff','Bewegung','Eigenschaft','Unterstützung','Wurfmanipulation','Zauber'];
+export const DEF_PW_TAGS=['Abwehr','Angriff','Berührungsangriff','Bewegung','Eigenschaft','Unterstützung','Wurfmanipulation','Zauber'];
 export const PW_ACTION_TIPS={
   'Freiaktion':'Du kannst während deines Zuges beliebig viele Freiaktionen einsetzen.',
   'Schnellaktion':'Deine erste Schnellaktion pro Phase ist eine Freiaktion, alle weiteren deiner Schnellaktionen sind Grundaktionen.',
@@ -78,7 +78,6 @@ export const PW_ACTION_TIPS={
   'Eigenschaft':'Dies ist eine passive Befähigung.',
   'Kraftaktion':'Nur in der Flutphase. Wurde sie eingesetzt, wechselt der Charakter erst beim Phasenende in die Ebbephase.',
   'Reaktion':'Diese Aktion kann unter bestimmten Umständen außerhalb deines Zuges eingesetzt werden, um auf eine andere Aktion zu reagieren.',
-  'Ausbrennen':'Einsatzkosten werden ausgebrannt. Eine Pause stellt sie nicht wieder her, nur eine erholsame Rast.',
   'Sofortaktion':'Du kannst diese Aktion jederzeit - auch als Reaktion auf eine beliebige Aktion - einsetzen, solange du nicht handlungsunfähig bist.'
 };
 export const DEF_USERES=['ap','map'];
@@ -144,7 +143,7 @@ export const GLOSSARY=[
   ["Vorbereiten","🎯 Vorbereitung (+2 Vorteile)","Gibt +2 Vorteile auf ein vorbereitetes Attribut, eine vorbereitete Fertigkeit oder eine angesagte Aktion. Beliebig viele Einträge können vorbereitet sein, aber ein Test profitiert maximal einmal (+2 Vorteile) von Vorbereitung.","Aktionen, Zustände & Ressourcen"],
   ["Inspiration","✨ Inspirations-Stapel","Vor einem Test kann 1 Stapel verbraucht werden für +1 Vorteil auf genau diesen Wurf (max. 1 Stapel pro Wurf).","Aktionen, Zustände & Ressourcen"],
   ["Reservierung","🔒 Gebundene Ressourcen","Kräfte/Augmente können LP, mLP, AP, mAP oder eigene Ressourcen dauerhaft reservieren; das senkt das freie Maximum bei Pause und Rast bis zur Aufhebung.","Aktionen, Zustände & Ressourcen"],
-  ["Pause / Rast","Erholung & Regeneration","Pause stellt AP & mAP wieder her (keine ausgebrannten Sekundärattribute). Erholsame Rast heilt 2× LP- & mLP-Regenerationsrate und stellt AP, mAP sowie ausgebrannte Sekundärattribute wieder her.","Aktionen, Zustände & Ressourcen"],
+  ["Pause / Rast","Erholung & Regeneration","Pause stellt AP & mAP wieder her (keine ausgebrannten Ressourcen). Erholsame Rast heilt 1× LP- & mLP-Regenerationsrate und stellt AP, mAP sowie ausgebrannte Ressourcen wieder her.","Aktionen, Zustände & Ressourcen"],
   ["EP / SP / MsP","Erfahrung, Steigerung & Meisterschaft","100 EP = +1 Stufe (mit Rest-Übertrag). Pro Stufe +5 SP; jede 10. Stufe +1 MsP.","Fortschritt & Kräfte"],
   ["Kräfte / Augm.","Basisaktionen, Kräfte & Augmente","Basisaktionen kosten 0 SP; Kräfte/Augmente kosten Marginal (Options) 1 SP, Fundamental (Core) 2 SP, Exzeptionell (Ace) 3 SP oder Grandios (Game Changer) 3 SP + 1 MsP. Bis zu 3 Augmente pro Kraft, kollektiv max. 1 MsP pro Kraft-Gruppe.","Fortschritt & Kräfte"]
 ];

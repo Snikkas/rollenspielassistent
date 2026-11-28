@@ -508,6 +508,15 @@ export function applyDiceAutoAdvDis(resetManual=false,M=isLobbyNeutralDice()?{te
   const r1=isLobbyNeutralDice()
     ?{autoAdv:0,autoDis:0,rawAutoAdv:0,rawAutoDis:0,src:[],autoCrit:0,critSrc:[],autoRollMod:0,rollModSrc:[],sitOptions:[],matchedPrep:null,pausedPrep:null,powerTargetMod:null}
     :getAdvDisForContext({weaponId:effWeaponId,shieldId:effShieldId,powerKind:effPw?effPw.kind:null,powerId:effPw?effPw.item.id:null,wRollCat:effCat,skillId:D.skillId||null,attrKey:D.attrKey||null,sitActive:D.sitActive||{},dualWieldOvr:D.dualWieldOvr||'auto',includeInspiration:true,includePreparation:true,includeActionPreparation:true,prepPaused:Boolean(D.prepPaused),oppDefenseCat:oppDefCat},M);
+  if(effCat==='Trefferwurf'&&D.oppCharId){
+    const tgt=D.oppCharId===S.charId?S:getCachedForeignSheet(D.oppCharId);
+    (tgt?.activeFx||[]).forEach(fx=>{
+      if(fx?.adv?.scope!=='vsHit'||toInt(fx.left,0)<=0) return;
+      const n=Math.max(1,toInt(fx.adv.n,1));
+      r1.autoDis=(r1.autoDis||0)+n;
+      (r1.src||(r1.src=[])).push({val:n,kind:'dis',label:'Treffer gegen Ziel',srcName:fx.name||'Effekt',srcKind:'Ziel'});
+    });
+  }
   let c1AutoAdv=r1.autoAdv||0;
   let c1AutoDis=r1.autoDis||0;
   let c1RawAutoAdv=r1.rawAutoAdv||0;
@@ -770,6 +779,9 @@ export function openPowerRoll(kind,powerId){
   D.critOff=0;
   D.sitActive={};
   if(pm.useWeapon){
+    const picked=it.actionRoll?.weaponId?(S.weapons||[]).find(x=>x.id===it.actionRoll.weaponId):null;
+    if(picked){ D.weaponId=picked.id; D.shieldId=null; }
+    else {
     const curW=D.weaponId?(S.weapons||[]).find(x=>x.id===D.weaponId):null;
     const curSh=D.shieldId?(S.armors||[]).find(a=>a&&a.id===D.shieldId&&isArmorShield(a)):null;
     if(!curW&&!curSh){
@@ -778,6 +790,7 @@ export function openPowerRoll(kind,powerId){
       const eqW=skMatchW||allW.find(x=>x&&x.equipped!==false)||allW[0]||null;
       D.weaponId=eqW?eqW.id:null;
       D.shieldId=null;
+    }
     }
   }else{
     D.weaponId=null;

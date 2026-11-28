@@ -1473,7 +1473,8 @@ export async function acceptCombatDamageOffer(offerId){
     prevVal = toInt(S.secondary?.[resKey], 8);
     newVal = prevVal - amt;
     S.secondary[resKey] = newVal;
-    logChron(logText);
+
+
     save();
     hooks.syncLiveCalculations?.(false);
     hooks.renderMain?.();
