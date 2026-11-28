@@ -184,18 +184,25 @@ export function mirrorEntryFx(entry, sheet = S){
   ensureFxState(sheet);
   const remote = Array.isArray(entry.fx) ? entry.fx : [];
   remote.forEach(fx => {
-    const hit = sheet.activeFx.find(x => x && x.powerId === fx.powerId && x.kind === fx.kind);
-    if(hit) hit.left = toInt(fx.left, 0);
+    if(!fx) return;
+    const hit = sheet.activeFx.find(x => x && x.powerId === fx.powerId && x.kind === fx.kind && Boolean(x.xfer) === Boolean(fx.xfer));
+    if(hit){
+      hit.left = toInt(fx.left, 0);
+      if(fx.adv) hit.adv = fx.adv;
+    }else if(fx.xfer && fx.adv){
+      sheet.activeFx.unshift({ ...fx, fromIni: true });
+    }
   });
-  const ids = new Set(remote.map(fx => `${fx.kind}:${fx.powerId}`));
-  sheet.activeFx = sheet.activeFx.filter(fx => !ids.size || ids.has(`${fx.kind}:${fx.powerId}`) || !fx.fromIni);
+  const ids = new Set(remote.map(fx => `${fx.xfer ? 1 : 0}:${fx.kind}:${fx.powerId}`));
+  sheet.activeFx = sheet.activeFx.filter(fx => !ids.size || ids.has(`${fx.xfer ? 1 : 0}:${fx.kind}:${fx.powerId}`) || !fx.fromIni);
   if(entry.tide === 'ebbe' || entry.tide === 'flut') sheet.phase = entry.tide;
   invalidateModsCache(sheet);
 }
 
 function sheetFxPayload(sheet = S){
   return listActiveFx(sheet).map(fx => ({
-    id: fx.id, powerId: fx.powerId, kind: fx.kind, name: fx.name, mode: fx.mode, left: fx.left, dmg: toInt(fx.dmg, 0)
+    id: fx.id, powerId: fx.powerId, kind: fx.kind, name: fx.name, mode: fx.mode, left: fx.left,
+    dmg: toInt(fx.dmg, 0), dmgName: String(fx.dmgName || ''), xfer: Boolean(fx.xfer), adv: fx.adv || null
   }));
 }
 
@@ -310,23 +317,32 @@ export function finishDeploy(kind, id, opts = {}){
   }
   if(it.fxXferOn && opts.targetId){
     const tgt = campaignTargets().find(t => t.id === opts.targetId);
-    hooks.pushFxRequest?.({
-      id: uid(),
-      fromCharId: S.charId,
-      fromName: String(S.profile?.name || '').trim() || 'Charakter',
-      toCharId: opts.targetId,
-      toName: tgt?.name || 'Ziel',
+    const scope = ['all','hit','attr','skill','vsHit'].includes(it.fxXferScope) ? it.fxXferScope : 'all';
+    const skillName = String((S.skills||[]).find(s => s.id === it.fxXferSkillId)?.name || '');
+    const adv = {
       kind: it.fxXferKind === 'dis' ? 'dis' : 'adv',
       n: Math.max(1, toInt(it.fxXferN, 1)),
-      scope: ['all','attr','skill','vsHit'].includes(it.fxXferScope) ? it.fxXferScope : 'all',
+      scope,
       attrKey: String(it.fxXferAttr || ''),
       skillId: String(it.fxXferSkillId || ''),
-      skillName: String((S.skills||[]).find(s => s.id === it.fxXferSkillId)?.name || ''),
-      mode: mode || 'phases',
+      skillName,
+      label: scope === 'vsHit' ? 'Treffer gegen das Ziel' : scope === 'hit' ? 'Trefferwürfe' : scope === 'attr' ? (it.fxXferAttr || 'Attribut') : scope === 'skill' ? (skillName || 'Fertigkeit') : 'Alle Tests'
+    };
+    const placed = {
+      id: uid(), powerId: it.id, kind, name: nm, mode: mode || 'phases',
       left: startLeft(mode || 'phases', it.fxDurN || it.fxXferN || 1),
-      powerName: nm
-    });
-    parts.push(`Anfrage an ${tgt?.name || 'Ziel'}`);
+      dmg: 0, fromIni: true, xfer: true, adv
+    };
+    if(opts.targetId === S.charId) upsertActiveFx(placed, S);
+    const placedOk = hooks.placeFxOnChar?.(opts.targetId, placed);
+    if(!placedOk){
+      hooks.pushFxRequest?.({
+        id: placed.id, fromCharId: S.charId, fromName: String(S.profile?.name || '').trim() || 'Charakter',
+        toCharId: opts.targetId, toName: tgt?.name || 'Ziel', kind: adv.kind, n: adv.n, scope, attrKey: adv.attrKey,
+        skillId: adv.skillId, skillName, mode: placed.mode, left: placed.left, powerName: nm, powerId: it.id
+      });
+      parts.push(`${tgt?.name || 'Ziel'} fehlt in der Initiative`);
+    }else parts.push(scope === 'vsHit' ? `Gegen ${tgt?.name || 'Ziel'}` : `Auf ${tgt?.name || 'Ziel'}`);
   }
   if(isKraft(it)) hooks.markKraftaktion?.(S.charId);
   pushFxToIni(S);
@@ -405,6 +421,7 @@ export function renderFxPromptHtml(){
 export function endActiveFx(kind, id){
   ensureFxState(S);
   S.activeFx = S.activeFx.filter(fx => !(String(fx.powerId) === String(id) && (!kind || fx.kind === kind)));
+  hooks.clearPlacedFx?.(id, kind);
   pushFxToIni(S);
   invalidateModsCache(S);
   save();
@@ -441,13 +458,13 @@ export function renderPwFxEditor(kind, it){
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
       <label class="flex items-center gap-1 text-xs">Schaden +<input data-pwf="${kind}:${it.id}:fxDmg" type="number" value="${esc(it.fxDmg || 0)}" class="inp w-16 text-center font-black py-1 text-xs"></label>
       <input data-pwf="${kind}:${it.id}:fxDmgName" type="text" value="${esc(it.fxDmgName || '')}" placeholder="Name, sonst Kraftname" class="inp text-xs py-1">
-      <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAskDmg" ${it.fxAskDmg ? 'checked' : ''}> Bonus vor dem Wurf fragen</label>
+      <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAskDmg" ${it.fxAskDmg ? 'checked' : ''}> Schadensbonus vor dem Wurf fragen</label>
       <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAskRes" ${it.fxAskRes ? 'checked' : ''}> Ressourcenmenge vor dem Einsatz fragen</label>
     </div>
     <label class="flex items-center gap-2 text-xs font-bold"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxXferOn" ${it.fxXferOn ? 'checked' : ''}> Vorteil/Nachteil an ein Ziel übergeben</label>
     ${it.fxXferOn ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
       <select data-pw-sel="${kind}:${it.id}:fxXferKind" class="inp text-xs font-bold py-1"><option value="adv" ${it.fxXferKind !== 'dis' ? 'selected' : ''}>Vorteil</option><option value="dis" ${it.fxXferKind === 'dis' ? 'selected' : ''}>Nachteil</option></select>
-      <select data-pw-sel="${kind}:${it.id}:fxXferScope" class="inp text-xs font-bold py-1"><option value="all" ${!it.fxXferScope||it.fxXferScope==='all'?'selected':''}>Alle Tests</option><option value="attr" ${it.fxXferScope==='attr'?'selected':''}>Attribut</option><option value="skill" ${it.fxXferScope==='skill'?'selected':''}>Fertigkeit</option><option value="vsHit" ${it.fxXferScope==='vsHit'?'selected':''}>Treffer gegen das Ziel</option></select>
+      <select data-pw-sel="${kind}:${it.id}:fxXferScope" class="inp text-xs font-bold py-1"><option value="all" ${!it.fxXferScope||it.fxXferScope==='all'?'selected':''}>Alle Tests</option><option value="hit" ${it.fxXferScope==='hit'?'selected':''}>Trefferwürfe des Ziels</option><option value="attr" ${it.fxXferScope==='attr'?'selected':''}>Attribut</option><option value="skill" ${it.fxXferScope==='skill'?'selected':''}>Fertigkeit</option><option value="vsHit" ${it.fxXferScope==='vsHit'?'selected':''}>Treffer gegen das Ziel</option></select>
       ${it.fxXferScope==='attr'?`<select data-pw-sel="${kind}:${it.id}:fxXferAttr" class="inp text-xs font-bold py-1">${ATTRS.map(a=>`<option value="${a.k}" ${it.fxXferAttr===a.k?'selected':''}>${a.k}</option>`).join('')}</select>`:''}
       ${it.fxXferScope==='skill'?`<select data-pw-sel="${kind}:${it.id}:fxXferSkillId" class="inp text-xs font-bold py-1">${(S.skills||[]).filter(s=>s&&s.name).map(s=>`<option value="${esc(s.id)}" ${it.fxXferSkillId===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`:''}
       <label class="flex items-center gap-1 text-xs">Anzahl <input data-pwf="${kind}:${it.id}:fxXferN" type="number" min="1" value="${esc(it.fxXferN || 1)}" class="inp w-16 text-center font-black py-1 text-xs"></label>
@@ -458,10 +475,10 @@ export function renderPwFxEditor(kind, it){
 }
 
 export function renderPwFxBadge(it){
-  const fx = listActiveFx().find(f => f.powerId === it.id);
+  const fx = listActiveFx().find(f => f.powerId === it.id && !f.xfer);
   if(!fx && !it.fxDurOn) return '';
-  const txt = fx ? `aktiv · ${fxLeftLabel(fx)}` : `Timer: ${durLabel(normDurMode(it.fxDurMode), it.fxDurN)}`;
-  return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[10px] font-black shrink-0">${esc(txt)}</span>`;
+  if(!fx) return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[10px] font-black shrink-0">Timer: ${esc(durLabel(normDurMode(it.fxDurMode), it.fxDurN))}</span>`;
+  return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[10px] font-black shrink-0">aktiv · ${esc(fxLeftLabel(fx))}<button type="button" data-action="fx-end" data-kind="${esc(fx.kind)}" data-id="${esc(fx.powerId)}" class="btn py-0 px-1.5 text-[10px] font-black border-rose-400/70 text-rose-100">Aktion abbrechen</button></span>`;
 }
 
 let pwSnap = null;

@@ -171,8 +171,13 @@ function buildLightweightInitiativeBroadcastState(state){
       statusNote: e.statusNote || '',
       manualMod: toInt(e.manualMod, 0),
       avatar: (e.avatar && !String(e.avatar).startsWith('data:') && String(e.avatar).length <= 240) ? e.avatar : '',
-      note: e.note || ''
-    }))
+      note: e.note || '',
+      tide: e.tide === 'ebbe' ? 'ebbe' : 'flut',
+      usedKraft: Boolean(e.usedKraft),
+      fx: Array.isArray(e.fx) ? e.fx.map(f => ({ id:f.id, powerId:f.powerId, kind:f.kind, name:f.name, mode:f.mode, left:toInt(f.left,0), dmg:toInt(f.dmg,0), xfer:Boolean(f.xfer), adv:f.adv||null })) : []
+    })),
+    requests: Array.isArray(state.requests) ? state.requests : []
+
   };
 }
 
@@ -746,6 +751,41 @@ export function pushFxRequest(req){
   cur.requests.push(req);
   if(canManageCampaign(cid)) commitInitiativeChange(cid, cur);
   else { saveRegistryLocal(); updateInitiativeUI(); sendLiveBroadcast({ type:'initiative_live', campaignId:cid, state:cur, senderTabId:LIVE_TAB_ID, rev:cur.rev }); }
+
+}
+function publishInitiative(cid, cur){
+  if(canManageCampaign(cid)) commitInitiativeChange(cid, cur);
+  else { saveRegistryLocal(); updateInitiativeUI(); sendLiveBroadcast({ type:'initiative_live', campaignId:cid, state:cur, senderTabId:LIVE_TAB_ID, rev:cur.rev }); }
+}
+export function placeFxOnChar(charId, fx){
+  const cid = getActiveInitiativeCampaignId();
+  const cur = getCampaignInitiative(cid);
+  let hit = false;
+  cur.entries.forEach(e => {
+    if(!e || e.charId !== charId) return;
+    if(!Array.isArray(e.fx)) e.fx = [];
+    const idx = e.fx.findIndex(x => x && x.powerId === fx.powerId && x.kind === fx.kind && Boolean(x.xfer) === Boolean(fx.xfer));
+    if(idx >= 0) e.fx[idx] = { ...e.fx[idx], ...fx, id: e.fx[idx].id || fx.id };
+    else e.fx.unshift(fx);
+    e.fx = e.fx.filter(x => x && toInt(x.left, 0) > 0).slice(0, 40);
+    hit = true;
+  });
+  if(!hit) return false;
+  publishInitiative(cid, cur);
+  return true;
+}
+export function clearPlacedFx(powerId, kind){
+  const cid = getActiveInitiativeCampaignId();
+  const cur = getCampaignInitiative(cid);
+  let changed = false;
+  cur.entries.forEach(e => {
+    if(!e || e.charId === S.charId) return;
+    const next = (e.fx || []).filter(fx => !(fx && fx.xfer && fx.powerId === powerId && (!kind || fx.kind === kind)));
+    if(next.length !== (e.fx || []).length){ e.fx = next; changed = true; }
+  });
+  const reqs = (cur.requests || []).filter(r => r.powerId !== powerId);
+  if(reqs.length !== (cur.requests || []).length){ cur.requests = reqs; changed = true; }
+  if(changed) publishInitiative(cid, cur);
 }
 
 export function dropFxRequest(id){
@@ -766,6 +806,8 @@ hooks.syncFxToIni = syncFxToIni;
 hooks.pushFxRequest = pushFxRequest;
 hooks.dropFxRequest = dropFxRequest;
 hooks.listFxRequests = listFxRequests;
+hooks.placeFxOnChar = placeFxOnChar;
+hooks.clearPlacedFx = clearPlacedFx;
 
 export function adjustInitiativeEntryMod(campId, entryId, delta){
   const cid = String(campId || getActiveInitiativeCampaignId() || 'default').trim() || 'default';

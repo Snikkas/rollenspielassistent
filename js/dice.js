@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, S, D, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
 } from './state.js';
 import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta
@@ -19,7 +19,8 @@ import {
 import {
   renderDiceMagazineStripHtml, getEffectiveWeaponAmmo
 } from './magazines.js';
-
+import { getCampaignInitiative, getActiveInitiativeCampaignId } from './initiative.js';
+import { mirrorEntryFx } from './fx.js';
 export const getCSkVal=()=>D.cSkill==='custom'?toInt(D.cCustom):toInt(D.cSkill);
 export const getDSkVal=()=>D.dSkill==='custom'?toInt(D.dCustom):toInt(D.dSkill);
 export const getEffC=()=>D.cMode==='direct'?toInt(D.cDirect):toInt(D.cAttr)+getCSkVal();
@@ -505,17 +506,33 @@ export function applyDiceAutoAdvDis(resetManual=false,M=isLobbyNeutralDice()?{te
   const effShieldId=(effPw&&!effPw.meta.useWeapon)?null:getEffectiveDiceShieldId();
   const opp=D.dMode==='character'?resolveOpponentComparison(effCat):null;
   const oppDefCat=(opp&&opp.ready)?opp.oppRollCat:'';
+  if(!isLobbyNeutralDice()){
+    const iniNow=getCampaignInitiative(getActiveInitiativeCampaignId());
+    (iniNow.entries||[]).forEach(e=>{ if(e&&e.charId===S.charId) mirrorEntryFx(e,S); });
+  }
   const r1=isLobbyNeutralDice()
     ?{autoAdv:0,autoDis:0,rawAutoAdv:0,rawAutoDis:0,src:[],autoCrit:0,critSrc:[],autoRollMod:0,rollModSrc:[],sitOptions:[],matchedPrep:null,pausedPrep:null,powerTargetMod:null}
     :getAdvDisForContext({weaponId:effWeaponId,shieldId:effShieldId,powerKind:effPw?effPw.kind:null,powerId:effPw?effPw.item.id:null,wRollCat:effCat,skillId:D.skillId||null,attrKey:D.attrKey||null,sitActive:D.sitActive||{},dualWieldOvr:D.dualWieldOvr||'auto',includeInspiration:true,includePreparation:true,includeActionPreparation:true,prepPaused:Boolean(D.prepPaused),oppDefenseCat:oppDefCat},M);
-  if(effCat==='Trefferwurf'&&D.oppCharId){
-    const tgt=D.oppCharId===S.charId?S:getCachedForeignSheet(D.oppCharId);
-    (tgt?.activeFx||[]).forEach(fx=>{
-      if(fx?.adv?.scope!=='vsHit'||toInt(fx.left,0)<=0) return;
-      const n=Math.max(1,toInt(fx.adv.n,1));
-      r1.autoDis=(r1.autoDis||0)+n;
-      (r1.src||(r1.src=[])).push({val:n,kind:'dis',label:'Treffer gegen Ziel',srcName:fx.name||'Effekt',srcKind:'Ziel'});
-    });
+  if(effCat==='Trefferwurf'){
+    const vsId=(D.dMode==='character'&&D.oppCharId)?D.oppCharId:(COMBAT.targetCharId||'');
+    if(vsId){
+      const seen=new Set();
+      const add=fx=>{
+        if(!fx?.adv||fx.adv.scope!=='vsHit'||toInt(fx.left,0)<=0) return;
+        const key=String(fx.id||`${fx.kind}:${fx.powerId}`);
+        if(seen.has(key)) return;
+        seen.add(key);
+        const n=Math.max(1,toInt(fx.adv.n,1));
+        const dis=fx.adv.kind!=='adv';
+        if(dis){ r1.autoDis=(r1.autoDis||0)+n; r1.rawAutoDis=(r1.rawAutoDis||0)+n; }
+        else { r1.autoAdv=(r1.autoAdv||0)+n; r1.rawAutoAdv=(r1.rawAutoAdv||0)+n; }
+        (r1.src||(r1.src=[])).push({val:n,kind:dis?'dis':'adv',scope:'hit',label:'Treffer gegen Ziel',srcName:fx.name||'Effekt',srcKind:'Ziel'});
+      };
+      const cur=getCampaignInitiative(getActiveInitiativeCampaignId());
+      (cur.entries||[]).forEach(e=>{ if(e&&e.charId===vsId) (e.fx||[]).forEach(add); });
+      const tgt=vsId===S.charId?S:getCachedForeignSheet(vsId);
+      (tgt?.activeFx||[]).forEach(add);
+    }
   }
   let c1AutoAdv=r1.autoAdv||0;
   let c1AutoDis=r1.autoDis||0;
@@ -1629,8 +1646,8 @@ export function renderDice(){
     </div>
 
     <div data-dice-scroll-body="1" class="p-3 space-y-2.5 min-w-0 flex-1 min-h-0 overflow-y-auto overscroll-contain${mob?' safe-pb':''}">
-      ${(!isNeutral&&T.matchedPrep)?`<div class="subcard py-1.5 px-2.5 border border-cyan-400/75 bg-cyan-500/15 flex flex-wrap items-center justify-between gap-2 min-w-0"><span class="text-xs font-black text-cyan-200 min-w-0 break-words">🎯 Vorbereitung aktiv (+2V • ${esc(T.matchedPrep.label)})</span><div class="flex items-center gap-1 shrink-0"><button type="button" data-action="dice-toggle-prep-pause" data-tip="Vorbereitung nur für diesen Wurf pausieren (z. B. bei anderer Handlung)" class="btn py-0.5 px-2 text-[10px] border-cyan-400/50 text-cyan-200">⏸️ Pausieren</button><button type="button" data-action="dice-consume-prep" data-id="${esc(T.matchedPrep.prep.id)}" data-tip="Diese Vorbereitung vom Charakterbogen verbrauchen / entfernen" class="btn btn-ok py-0.5 px-2 text-[10px] font-black">✓ Verbrauchen</button></div></div>`:''}
-      ${(!isNeutral&&!T.matchedPrep&&T.pausedPrep)?`<div class="subcard py-1.5 px-2.5 border bdr-line bg-black/25 flex flex-wrap items-center justify-between gap-2 min-w-0"><span class="text-xs font-bold t-mut min-w-0 break-words">🎯 Vorbereitung pausiert (${esc(T.pausedPrep.label)})</span><button type="button" data-action="dice-toggle-prep-pause" class="btn py-0.5 px-2 text-[10px] border-cyan-400/60 bg-cyan-500/15 text-cyan-200 font-extrabold shrink-0">▶ Aktivieren (+2V)</button></div>`:''}
+      ${(!isNeutral&&T.matchedPrep)?`<div class="subcard py-1.5 px-2.5 border border-cyan-400/75 bg-cyan-500/15 flex flex-wrap items-center justify-between gap-2 min-w-0"><span class="text-xs font-black text-cyan-200 min-w-0 break-words">🎯 Vorbereitung aktiv (+${Math.max(0,toInt(T.matchedPrep.prep?.n,2))}V • ${esc(T.matchedPrep.label)})</span><div class="flex items-center gap-1 shrink-0"><button type="button" data-action="dice-toggle-prep-pause" data-tip="Vorbereitung nur für diesen Wurf pausieren (z. B. bei anderer Handlung)" class="btn py-0.5 px-2 text-[10px] border-cyan-400/50 text-cyan-200">⏸️ Pausieren</button><button type="button" data-action="dice-consume-prep" data-id="${esc(T.matchedPrep.prep.id)}" data-tip="Diese Vorbereitung vom Charakterbogen verbrauchen / entfernen" class="btn btn-ok py-0.5 px-2 text-[10px] font-black">✓ Verbrauchen</button></div></div>`:''}
+      ${(!isNeutral&&!T.matchedPrep&&T.pausedPrep)?`<div class="subcard py-1.5 px-2.5 border bdr-line bg-black/25 flex flex-wrap items-center justify-between gap-2 min-w-0"><span class="text-xs font-bold t-mut min-w-0 break-words">🎯 Vorbereitung pausiert (${esc(T.pausedPrep.label)})</span><button type="button" data-action="dice-toggle-prep-pause" class="btn py-0.5 px-2 text-[10px] border-cyan-400/60 bg-cyan-500/15 text-cyan-200 font-extrabold shrink-0">▶ Aktivieren (+${Math.max(0,toInt(T.pausedPrep.prep?.n,2))}V)</button></div>`:''}
       ${(!isNeutral&&S.inspirationActive)?`<div class="subcard py-1.5 px-2.5 border border-amber-400 bg-amber-500/15 flex items-center justify-between gap-2"><span class="text-xs font-black text-amber-300">✨ Inspiration aktiv (+1 Vorteil für diesen Wurf)</span><button type="button" data-action="cancel-inspiration" class="btn py-0.5 px-2 text-[10px] border-amber-400/60 text-amber-200 shrink-0">↺ Zurück</button></div>`:''}
 
       ${renderContextCard()}

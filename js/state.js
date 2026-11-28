@@ -1027,7 +1027,7 @@ export function normalizeInitiativeEntry(raw){
     note:String(raw.note||'').trim(),
     tide:raw.tide==='ebbe'?'ebbe':'flut',
     usedKraft:Boolean(raw.usedKraft),
-    fx:Array.isArray(raw.fx)?raw.fx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),dmg:toInt(f.dmg,0)})):[],
+    fx:Array.isArray(raw.fx)?raw.fx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),dmg:toInt(f.dmg,0),xfer:Boolean(f.xfer),adv:f.adv&&typeof f.adv==='object'?{kind:f.adv.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(f.adv.n,1)),scope:['all','attr','skill','hit','vsHit'].includes(f.adv.scope)?f.adv.scope:'hit',attrKey:String(f.adv.attrKey||''),skillId:String(f.adv.skillId||''),skillName:String(f.adv.skillName||''),label:String(f.adv.label||'')}:null})):[],
     vitals:(raw.vitals&&typeof raw.vitals==='object')?{lp:toInt(raw.vitals.lp,0),mlp:toInt(raw.vitals.mlp,0),ap:toInt(raw.vitals.ap,0),map:toInt(raw.vitals.map,0),status:Array.isArray(raw.vitals.status)?raw.vitals.status.map(s=>String(s||'').trim()).filter(Boolean).slice(0,12):[]}:null
   };
 }
@@ -1043,7 +1043,7 @@ export function normalizeInitiativeState(raw){
     rev:Math.max(0,toInt(src.rev,0)),
     updatedAtMs:Math.max(0,toInt(src.updatedAtMs,0)),
     entries,
-    requests:Array.isArray(src.requests)?src.requests.filter(r=>r&&r.id&&r.toCharId).map(r=>({id:String(r.id),fromCharId:String(r.fromCharId||''),fromName:String(r.fromName||''),toCharId:String(r.toCharId),toName:String(r.toName||''),kind:r.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(r.n,1)),scope:['all','attr','skill','vsHit'].includes(r.scope)?r.scope:'all',attrKey:String(r.attrKey||''),skillId:String(r.skillId||''),skillName:String(r.skillName||''),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(r.mode)?r.mode:'phases',left:Math.max(1,toInt(r.left,1)),powerName:String(r.powerName||'')})) :[]
+    requests:Array.isArray(src.requests)?src.requests.filter(r=>r&&r.id&&r.toCharId).map(r=>({id:String(r.id),fromCharId:String(r.fromCharId||''),fromName:String(r.fromName||''),toCharId:String(r.toCharId),toName:String(r.toName||''),kind:r.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(r.n,1)),scope:['all','hit','attr','skill','vsHit'].includes(r.scope)?r.scope:'all',attrKey:String(r.attrKey||''),skillId:String(r.skillId||''),skillName:String(r.skillName||''),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(r.mode)?r.mode:'phases',left:Math.max(1,toInt(r.left,1)),powerName:String(r.powerName||''),powerId:String(r.powerId||'')})) :[]
   };
 }
 export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,currentUser:'',isAdmin:false,showAdminBar:false,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:{users:{},claims:{},charCampaigns:{},enemyMeta:{},initiatives:{},publicNotes:{},campaignSharedNotes:{},deletedCharIds:[],campaigns:[{id:'default',name:'Ohne Kampagne / Allgemein',allowedUsers:[],gmUsers:[],img:'',archived:false,archivedAt:'',archivedAtMs:0}],gmUsers:[],lobbyLogo:'',adminHash:'',diceFeed:[],diceClearedAt:0,diceClearedByCamp:{}}};
@@ -1568,7 +1568,7 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
         const skillId=kind==='skill'?String(p.skillId||'').trim():'';
         const skillName=kind==='skill'?String(p.skillName||'').trim():'';
         const actionText=kind==='action'?String(p.actionText||'').trim().slice(0,120):'';
-        return {id:String(p.id||'').trim()||uid(),kind,attrKey,skillId,skillName,actionText};
+        return {id:String(p.id||'').trim()||uid(),kind,attrKey,skillId,skillName,actionText,n:Math.max(0,Math.min(10,toInt(p.n,2)))};
       }).filter(p=>p.kind==='action'||(p.kind==='attr'&&p.attrKey)||(p.kind==='skill'&&(p.skillId||p.skillName)))
     :[];
   if(!isHex(sheet.customRes.color)) sheet.customRes.color='#c084fc';

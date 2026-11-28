@@ -113,10 +113,10 @@ export function renderPreparationSection(){
       <div class="flex flex-wrap items-center gap-2 min-w-0">
         <button type="button" data-action="toggle-t1-sec" data-sec="prep" aria-expanded="${!isCol}" data-tip="${isCol?'Vorbereiten ausklappen':'Vorbereiten einklappen'}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${isCol?'▸':'▾'}</button>
         <button type="button" data-action="toggle-t1-sec" data-sec="prep" class="t1-hdr-title">
-          <h3 class="text-sm sm:text-base font-extrabold text-cyan-300 cursor-pointer" data-tip="Vorbereiten: Gibt +2 Vorteile auf ein vorbereitetes Attribut, eine vorbereitete Fertigkeit oder eine angesagte Aktion. Pro Test zählt Vorbereitung maximal einmal (+2 Vorteile).">🎯 Vorbereiten</h3>
+          <h3 class="text-sm sm:text-base font-extrabold text-cyan-300 cursor-pointer" data-tip="Vorbereiten: Standard sind 2 Vorteile. Die Zahl lässt sich pro Eintrag überschreiben. Pro Test zählt höchstens eine Vorbereitung.">🎯 Vorbereiten</h3>
         </button>
         <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular ${hasAct?'border-cyan-400/60 bg-cyan-500/15 text-cyan-200':''}">${list.length} aktiv</span>
-        ${isCol&&hasAct?list.slice(0,2).map(p=>`<span class="px-1.5 py-0.5 rounded-md border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 text-[10px] font-extrabold truncate max-w-[140px]">+2V ${esc(formatPreparationLabel(p))}</span>`).join('')+(list.length>2?`<span class="text-[10px] font-bold text-cyan-300">+${list.length-2}</span>`:''):''}
+        ${isCol&&hasAct?list.slice(0,2).map(p=>`<span class="px-1.5 py-0.5 rounded-md border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 text-[10px] font-extrabold truncate max-w-[140px]">+${Math.max(0,toInt(p.n,2))}V ${esc(formatPreparationLabel(p))}</span>`).join('')+(list.length>2?`<span class="text-[10px] font-bold text-cyan-300">+${list.length-2}</span>`:''):''}
       </div>
       ${!isCol&&list.length>1?`<button type="button" data-action="prep-clear-all" data-tip="Alle aktiven Vorbereitungen entfernen" class="btn btn-err py-0.5 px-2 text-[10px] font-extrabold shrink-0">↺ Alle</button>`:''}
     </div>
@@ -134,7 +134,8 @@ export function renderPreparationSection(){
               ?`<select id="selPrepSkill" data-prep-draft="skill" aria-label="Fertigkeit zum Vorbereiten" class="inp flex-1 min-w-0 py-1.5 px-2 text-xs font-bold">${sortedSkills.map(sk=>`<option value="${esc(sk.id)}" ${selSkillId===sk.id?'selected':''}>${esc(sk.name)} (${sk.linkedAttr})</option>`).join('')}</select>`
               :`<div class="flex-1 min-w-0 text-[11px] t-mut italic px-2 py-1">Keine Fertigkeiten im Tab 2 vorhanden.</div>`)
             :`<input id="inpPrepAction" data-prep-draft="action" type="text" value="${esc(actVal)}" placeholder="Angesagte Aktion (optional)..." class="inp flex-1 min-w-0 py-1.5 px-2 text-xs font-bold"/>`}
-        <button type="button" data-action="prep-add" ${(kind==='skill'&&!sortedSkills.length)?'disabled':''} data-tip="Vorbereitung aktivieren (+2 Vorteile im Würfelassistenten)" class="btn btn-pri py-1.5 px-2.5 text-xs font-black shrink-0">+ +2V</button>
+        <label class="flex items-center gap-1 text-[11px] font-bold shrink-0">V<input id="inpPrepN" data-prep-draft="n" type="number" min="0" max="10" value="${Math.max(0,Math.min(10,toInt(UI.prepDraftN,2)))}" class="inp w-12 text-center font-black py-1 text-xs" data-tip="Vorteile dieser Vorbereitung. Standard 2."></label>
+        <button type="button" data-action="prep-add" ${(kind==='skill'&&!sortedSkills.length)?'disabled':''} data-tip="Vorbereitung mit der eingetragenen Vorteilzahl aktivieren" class="btn btn-pri py-1.5 px-2.5 text-xs font-black shrink-0">+ Setzen</button>
       </div>
       ${hasAct
         ?`<div class="space-y-1.5">
@@ -143,14 +144,14 @@ export function renderPreparationSection(){
               const icon=p.kind==='attr'?'⚡':p.kind==='skill'?'🎯':'🎬';
               return `<div class="subcard p-2 flex items-center justify-between gap-2 border border-cyan-400/45 bg-cyan-500/10 min-w-0">
                 <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                  <span class="px-1.5 py-0.5 rounded bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 text-[10px] font-black tabular shrink-0">+2V</span>
+                  <input data-prep-n="${esc(p.id)}" type="number" min="0" max="10" value="${Math.max(0,toInt(p.n,2))}" class="inp w-12 text-center font-black py-1 text-xs shrink-0" data-tip="Vorteile überschreiben">
                   <span class="text-xs font-extrabold truncate min-w-0" data-tip="${esc(lbl)}">${icon} ${esc(lbl)}</span>
                 </div>
                 <button type="button" data-action="prep-remove" data-id="${esc(p.id)}" aria-label="Vorbereitung entfernen" data-tip="Vorbereitung verbrauchen / entfernen" class="btn btn-err w-7 h-7 p-0 text-xs font-black shrink-0">✕</button>
               </div>`;
             }).join('')}
           </div>`
-        :`<div class="subcard p-2.5 text-[11px] t-mut leading-relaxed">Gibt <strong class="text-cyan-300">+2 Vorteile</strong> auf ein vorbereitetes Attribut, eine Fertigkeit oder eine angesagte <strong>Aktion</strong> (bei Aktion +2V im Würfelassistenten auf alle Tests zur freien Interpretation).</div>`}
+        :`<div class="subcard p-2.5 text-[11px] t-mut leading-relaxed">Standard sind <strong class="text-cyan-300">2 Vorteile</strong>. Die Zahl lässt sich pro Eintrag überschreiben. Pro Test zählt höchstens eine Vorbereitung.</div>`}
     </div>`:''}
   </section>`;
 }
