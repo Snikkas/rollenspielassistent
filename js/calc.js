@@ -48,11 +48,11 @@ export function getAvailableUseResources(sheet=S){
 }
 export function getActivePwUseCosts(it){
   const raw=Array.isArray(it?.useCosts)?it.useCosts:(it?.useRes&&toInt(it?.useAmt,0)>0?[{res:it.useRes,amt:toInt(it.useAmt,0)}]:[]);
-  return raw.filter(c=>c&&String(c.res||'').trim()&&toInt(c.amt,0)>0).map(c=>({res:String(c.res).trim(),amt:Math.max(0,toInt(c.amt,0))}));
+  return raw.filter(c=>c&&String(c.res||'').trim()&&toInt(c.amt,0)>0).map(c=>({res:String(c.res).trim(),amt:Math.max(0,toInt(c.amt,0)),burn:Boolean(c.burn)}));
 }
 export function formatPwUseCosts(it,sheet=S){
   const act=getActivePwUseCosts(it);
-  return act.map(c=>`${c.amt} ${getResLabel(c.res,sheet)}`).join(' + ');
+  return act.map(c=>`${c.amt} ${getResLabel(c.res,sheet)}${c.burn?' ausgebrannt':''}`).join(' + ');
 }
 export function isReservableResKey(k){
   const key=String(k||'').trim();
@@ -95,7 +95,8 @@ export function getEffectivePoolCap(resKey,M=null,sheet=S){
   }
   const R=getReservedTotals(sheet);
   const reserved=R.byRes[key]||0;
-  return {fullMax,reserved,effMax:Math.max(0,fullMax-reserved)};
+  const burned=Math.max(0,toInt(sheet.burned?.[key],0));
+  return {fullMax,reserved,burned,effMax:Math.max(0,fullMax-reserved-burned)};
 }
 export function getReservedSrcList(resKey,sheet=S){
   const R=getReservedTotals(sheet), out=[];
@@ -176,8 +177,18 @@ export function getPwBuilderToken(it,sortedSkillsOpt=null,M=null,sheet=S){
   const digits=String(it.bldSkCnt??'').replace(/\D/g,'');
   const parsed=digits?parseInt(digits,10):0;
   const n=parsed>=1?parsed:1;
+  const wort=it.bldSkKind==='dis'?(n===1?'Nachteil':'Nachteile'):(n===1?'Vorteil':'Vorteile');
+  if(String(it.bldSkId||'').startsWith('attr:')){
+    const ak=String(it.bldSkId).slice(5);
+    const attr=ATTRS.find(a=>a.k===ak);
+    return attr?`[+${n} ${wort} (${attr.k})]`: '';
+  }
   const hasPreSorted=Array.isArray(sortedSkillsOpt);
   const namedSkills=hasPreSorted?sortedSkillsOpt:(sheet.skills||[]).filter(s=>s&&String(s.name||'').trim());
+  if(!namedSkills.length){
+    const attr=ATTRS[0];
+    return attr?`[+${n} ${wort} (${attr.k})]`: '';
+  }
   if(!namedSkills.length) return '';
   let sk=it.bldSkId?namedSkills.find(s=>s.id===it.bldSkId):null;
   if(!sk){
@@ -185,7 +196,6 @@ export function getPwBuilderToken(it,sortedSkillsOpt=null,M=null,sheet=S){
   }
   if(!sk) return '';
   const skName=String(sk.name).trim();
-  const wort=it.bldSkKind==='dis'?(n===1?'Nachteil':'Nachteile'):(n===1?'Vorteil':'Vorteile');
   return `[+${n} ${wort} (${skName})]`;
 }
 export function resolveStatusDefByName(rawName){
@@ -783,6 +793,11 @@ export function calcActiveMods(sheet=S){
   };
   (target.powers||[]).forEach(p=>proc(p,false));
   (target.augments||[]).forEach(a=>proc(a,true));
+  (target.activeFx||[]).forEach(fx=>{
+    if(!fx?.adv||toInt(fx.left,0)<=0) return;
+    const n=Math.max(1,toInt(fx.adv.n,1));
+    M.advDis.push({raw:`+${n} ${fx.adv.kind==='dis'?'Nachteil':'Vorteil'} (Trefferwürfe)`,val:n,kind:fx.adv.kind==='dis'?'dis':'adv',scope:'hit',label:'Trefferwürfe',srcName:fx.name||'Effekt',srcKind:'Aktiver Effekt'});
+  });
   M.statusLp=0; M.statusMlp=0;
   STATUS_DEFS.forEach(def=>{
     const v=getStatusEffValues(def.k,target);
@@ -2143,6 +2158,7 @@ export function performSimpleRest(){
   toast(`🔥 Pause: AP (${S.secondary.apCurrent}) & mAP (${S.secondary.mapCurrent}) wiederhergestellt${resTxt}!`);
 }
 export function performFullRest(){
+  if(S.burned&&typeof S.burned==='object') S.burned={};
   const M=calcActiveMods(), lpReg=getLpRegen(M), mlpReg=getMlpRegen(M);
   const lpHeal=lpReg*2, mlpHeal=mlpReg*2;
   const lpInfo=getEffectivePoolCap('lp',M), mlpInfo=getEffectivePoolCap('mlp',M), apInfo=getEffectivePoolCap('ap',M), mapInfo=getEffectivePoolCap('map',M);

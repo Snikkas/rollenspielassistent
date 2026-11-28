@@ -13,6 +13,7 @@ import {
 import {
   renderRtfToolbarHtml
 } from '../notes.js';
+import { renderActiveFxStrip } from '../fx.js';
 
 export const renderTrPairs=(ak,n,src)=>{
   const tr=S.attributes[ak].tr;
@@ -405,7 +406,7 @@ export function tplAttributes(){
   const hitHzObj=S.lastHzRoll!==null?S.hitZones.find(z=>{const m=String(z.range||'').match(/\d+/g);return m&&S.lastHzRoll>=Math.min(+m[0],+(m[1]??m[0]))&&S.lastHzRoll<=Math.max(+m[0],+(m[1]??m[0]));}):null;
   const activeQTabObj=QTABS.find(q=>q.k===S.quickTab)||QTABS[0];
 
-  return `<section class="card t1-card">
+  return `${renderActiveFxStrip()}<section class="card t1-card">
     <div class="flex flex-wrap items-center justify-between gap-2 ${attrsCol?'mb-2.5':'mb-3'}">
       <div class="flex flex-wrap items-center gap-2 min-w-0">
         <button type="button" data-action="toggle-t1-sec" data-sec="attrs" aria-expanded="${!attrsCol}" data-tip="${attrsCol?'Attribut-Details (Vw, Pot, Tr, Mod) öffnen':'Auf kompakte 4×2-Schnellleiste einklappen'}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${attrsCol?'▸':'▾'}</button>

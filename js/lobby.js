@@ -1300,8 +1300,7 @@ export function tplLobbyScreen(){
     <!-- Sektion 2b: Aufklappbare Gegner-Vorlagen-Werkstatt -->
     ${renderLobbyTemplatesSectionHtml(activeCamp)}
 
-    <!-- Sektion 2c: Kampagnen-Initiative (SL-gesteuert, live synchronisiert) -->
-    <div id="lobbyIniMount">${renderLobbyInitiativeCardHtml(getActiveLiveCampaignId())}</div>
+    <!-- Initiative bleibt über den Kopf-Button und das Menü erreichbar. -->
 
     <!-- Sektion 3: Live-Würfel-Bereich am Ende der Lobby -->
     <div id="lobbyLiveDiceMount" data-last-camp-id="${esc(getActiveLiveCampaignId())}">${renderLobbyLiveDiceHtml()}</div>
