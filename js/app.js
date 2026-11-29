@@ -307,7 +307,13 @@ document.addEventListener('click',async e=>{
         if(!keepOpen){
           queueMicrotask(()=>{if(CTX_MENU.open&&CTX_MENU.id===curMenuId)closeCtxMenu();});
         }
-        if(!ctxItem.dataset.action) return;
+        if(!ctxItem.dataset.action){
+          if(isHrefLink){
+            const href=ctxItem.getAttribute('href');
+            if(href) location.href=href;
+          }
+          return;
+        }
       }
     }
   }
