@@ -10,10 +10,13 @@ const MAX_IMAGE = 450000;
 const MAX_MAPS = 24;
 const MAX_TOKENS = 80;
 const MAX_STROKES = 180;
-const MAX_IMAGES = 24;
-const MAX_POINTS = 100;
-const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "setActive"]);
-const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "move", "del", "putStroke", "putImage"]);
+const MAX_IMAGES = 40;
+const MAX_SHAPES = 80;
+const MAX_TEXTS = 80;
+const MAX_POINTS = 240;
+const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "setActive", "setPlayerMap", "setCharAccess", "galleryRename", "galleryOrder"]);
+const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText"]);
+const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
@@ -38,6 +41,7 @@ const idOk = (v) => /^[a-z][a-z0-9_]{1,48}$/i.test(String(v || ""));
 const hexOk = (v) => /^#[0-9a-fA-F]{6}$/.test(String(v || ""));
 const keyOk = (v) => /^[A-Za-z0-9_-]{1,80}$/.test(String(v || ""));
 const charOk = (v) => v === "" || /^[A-Za-z0-9_-]{1,80}$/.test(String(v || ""));
+const cleanName = (v, fb) => String(v || fb || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 48) || fb;
 
 async function loadReg(st) {
   try {
@@ -64,52 +68,38 @@ function authFor(reg, body, campId) {
   const isGlobalGm = Boolean(actor && globalGms.includes(actor));
   const campGms = Array.isArray(camp?.gmUsers) ? camp.gmUsers.map(low).filter(Boolean) : [];
   const isCampGm = Boolean(isGlobalGm && camp && camp.id !== "default" && campGms.includes(actor));
-  const allowed = Array.isArray(camp?.allowedUsers) ? camp.allowedUsers.map(low).filter(Boolean) : [];
-  const isMember = Boolean(actor && allowed.includes(actor));
+  const allowed = Array.isArray(camp?.allowedUsers) ? camp.allowedUsers.map((u) => String(u || "").trim()).filter(Boolean) : [];
+  const isMember = Boolean(actor && allowed.some((u) => low(u) === actor));
   const canControl = Boolean(isAdmin || isCampGm);
   const canEnter = Boolean(canControl || isMember);
   const archived = Boolean(camp?.archived);
-  return { actor, isAdmin, canControl, canEnter, camp, archived };
+  return { actor, isAdmin, canControl, canEnter, camp, archived, allowed };
 }
 
+const blankBag = () => ({ tokens: [], strokes: [], images: [], shapes: [], texts: [] });
 const blankScene = () => ({
   rev: 0,
   updatedAtMs: 0,
-  settings: { gridOn: false, metersPerCell: 1.5, bgImageId: "", bgW: 0, bgH: 0 },
-  play: { tokens: [], strokes: [], images: [] },
-  map: { tokens: [], strokes: [], images: [] }
+  settings: { gridOn: false, metersPerCell: 1.5, bgImageId: "", bgW: 0, bgH: 0, bgColor: "#d4d4d8", gridColor: "#64748b", cols: 40, rows: 28 },
+  play: blankBag(),
+  map: blankBag()
 });
-const blankGm = () => ({ rev: 0, updatedAtMs: 0, tokens: [], strokes: [], images: [] });
-const blankIndex = () => ({ rev: 0, activeMapId: "", maps: [] });
+const blankGm = () => ({ rev: 0, updatedAtMs: 0, ...blankBag() });
+const blankIndex = () => ({ rev: 0, activeMapId: "", maps: [], playerMaps: {}, charAccess: {}, gallery: [] });
 const idxKey = (campId) => `_mapidx_${campId}`;
 const sceneKey = (campId, mapId) => `_mapscene_${campId}_${mapId}`;
 const gmKey = (campId, mapId) => `_mapgm_${campId}_${mapId}`;
 const imgKey = (id) => `_mapimg_${id}`;
 
-function bagOf(doc, layer) {
-  if (!doc) return null;
-  if (layer === "gm") return doc;
-  if (layer === "play" || layer === "map") return doc[layer];
-  return null;
-}
 function ensureBag(doc, layer) {
-  if (layer === "gm") {
-    if (!Array.isArray(doc.tokens)) doc.tokens = [];
-    if (!Array.isArray(doc.strokes)) doc.strokes = [];
-    if (!Array.isArray(doc.images)) doc.images = [];
-    return doc;
-  }
-  if (!doc[layer] || typeof doc[layer] !== "object") doc[layer] = { tokens: [], strokes: [], images: [] };
-  const bag = doc[layer];
-  if (!Array.isArray(bag.tokens)) bag.tokens = [];
-  if (!Array.isArray(bag.strokes)) bag.strokes = [];
-  if (!Array.isArray(bag.images)) bag.images = [];
+  const bag = layer === "gm" ? doc : (doc[layer] && typeof doc[layer] === "object" ? doc[layer] : (doc[layer] = blankBag()));
+  for (const key of BAG_KEYS) if (!Array.isArray(bag[key])) bag[key] = [];
   return bag;
 }
 
 function publicToken(t) {
   const bars = Array.isArray(t?.bars) ? t.bars.map((x) => String(x || "")).filter((x) => /^(?:lp|mlp|ap|map|cres|[A-Za-z0-9_-]{1,40})$/.test(x)).slice(0, 8) : ["lp", "mlp"];
-  return {
+  const out = {
     id: String(t?.id || ""),
     owner: low(t?.owner),
     x: clamp(num(t?.x, 0), -20000, 20000),
@@ -120,6 +110,11 @@ function publicToken(t) {
     bars: bars.length ? bars : ["lp", "mlp"],
     seq: int(t?.seq, 0)
   };
+  if (t?.w) {
+    out.w = clamp(int(t.w, 64), 16, 4096);
+    out.h = clamp(int(t.h, out.w), 16, 4096);
+  }
+  return out;
 }
 function publicStroke(s) {
   const pts = Array.isArray(s?.points) ? s.points.slice(0, MAX_POINTS).map((p) => [
@@ -141,9 +136,38 @@ function publicImage(im) {
     imgId: idOk(im?.imgId) ? im.imgId : "",
     x: clamp(num(im?.x, 0), -20000, 20000),
     y: clamp(num(im?.y, 0), -20000, 20000),
-    w: clamp(int(im?.w, 128), 16, 4096),
-    h: clamp(int(im?.h, 128), 16, 4096),
+    w: clamp(int(im?.w, 128), 16, 8192),
+    h: clamp(int(im?.h, 128), 16, 8192),
     seq: int(im?.seq, 0)
+  };
+}
+function publicShape(s) {
+  return {
+    id: String(s?.id || ""),
+    owner: low(s?.owner),
+    x: clamp(num(s?.x, 0), -20000, 20000),
+    y: clamp(num(s?.y, 0), -20000, 20000),
+    w: clamp(int(s?.w, 64), 8, 8192),
+    h: clamp(int(s?.h, 64), 8, 8192),
+    color: hexOk(s?.color) ? s.color : "#38bdf8",
+    seq: int(s?.seq, 0)
+  };
+}
+function publicText(t) {
+  return {
+    id: String(t?.id || ""),
+    owner: low(t?.owner),
+    x: clamp(num(t?.x, 0), -20000, 20000),
+    y: clamp(num(t?.y, 0), -20000, 20000),
+    w: clamp(int(t?.w, 180), 32, 4096),
+    h: clamp(int(t?.h, 48), 24, 2048),
+    text: String(t?.text || "").replace(/[\u0000-\u0008]/g, "").slice(0, 400),
+    size: clamp(int(t?.size, 18), 10, 96),
+    bold: Boolean(t?.bold),
+    italic: Boolean(t?.italic),
+    underline: Boolean(t?.underline),
+    color: hexOk(t?.color) ? t.color : "#0f172a",
+    seq: int(t?.seq, 0)
   };
 }
 function publicBag(bag) {
@@ -151,7 +175,9 @@ function publicBag(bag) {
   return {
     tokens: (Array.isArray(b.tokens) ? b.tokens : []).map(publicToken),
     strokes: (Array.isArray(b.strokes) ? b.strokes : []).map(publicStroke),
-    images: (Array.isArray(b.images) ? b.images : []).map(publicImage)
+    images: (Array.isArray(b.images) ? b.images : []).map(publicImage),
+    shapes: (Array.isArray(b.shapes) ? b.shapes : []).map(publicShape),
+    texts: (Array.isArray(b.texts) ? b.texts : []).map(publicText)
   };
 }
 function publicScene(scene) {
@@ -165,7 +191,11 @@ function publicScene(scene) {
       metersPerCell: clamp(num(bg.metersPerCell, 1.5), 0.1, 100),
       bgImageId: idOk(bg.bgImageId) ? bg.bgImageId : "",
       bgW: clamp(int(bg.bgW, 0), 0, 8192),
-      bgH: clamp(int(bg.bgH, 0), 0, 8192)
+      bgH: clamp(int(bg.bgH, 0), 0, 8192),
+      bgColor: hexOk(bg.bgColor) ? bg.bgColor : "#d4d4d8",
+      gridColor: hexOk(bg.gridColor) ? bg.gridColor : "#64748b",
+      cols: clamp(int(bg.cols, 40), 4, 200),
+      rows: clamp(int(bg.rows, 28), 4, 200)
     },
     play: publicBag(s.play),
     map: publicBag(s.map)
@@ -173,16 +203,31 @@ function publicScene(scene) {
 }
 function publicGm(gm) {
   if (!gm) return null;
-  const bag = publicBag(gm);
-  return { rev: int(gm.rev, 0), updatedAtMs: int(gm.updatedAtMs, 0), ...bag };
+  return { rev: int(gm.rev, 0), updatedAtMs: int(gm.updatedAtMs, 0), ...publicBag(gm) };
 }
-function publicIndex(index, canControl) {
+function assignedMapId(index, actor) {
+  const id = String(index?.playerMaps?.[actor] || "");
+  return (index?.maps || []).some((m) => m && m.id === id) ? id : "";
+}
+function publicIndex(index, auth, visibleMapId) {
   const active = String(index?.activeMapId || "");
   const maps = Array.isArray(index?.maps) ? index.maps : [];
   const slim = (m) => ({ id: m.id, name: String(m.name || "Karte").slice(0, 48), updatedAtMs: int(m.updatedAtMs, 0) });
-  if (canControl) return { rev: int(index?.rev, 0), activeMapId: active, maps: maps.filter((m) => m && m.id).map(slim) };
-  const one = maps.find((m) => m && m.id === active);
-  return { rev: int(index?.rev, 0), activeMapId: active, maps: one ? [slim(one)] : [] };
+  if (auth.canControl) {
+    return {
+      rev: int(index?.rev, 0),
+      activeMapId: active,
+      maps: maps.filter((m) => m && m.id).map(slim),
+      playerMaps: index?.playerMaps && typeof index.playerMaps === "object" ? index.playerMaps : {},
+      charAccess: index?.charAccess && typeof index.charAccess === "object" ? index.charAccess : {},
+      gallery: Array.isArray(index?.gallery) ? index.gallery.map((g) => ({ id: String(g.id || ""), name: cleanName(g.name, "Bild") })).filter((g) => idOk(g.id)) : [],
+      players: auth.allowed || []
+    };
+  }
+  const one = maps.find((m) => m && m.id === visibleMapId);
+  const access = index?.charAccess && typeof index.charAccess === "object" ? index.charAccess : {};
+  const shown = Object.entries(access).filter(([, v]) => v && v.show).map(([id, v]) => ({ id, link: Boolean(v.link) }));
+  return { rev: int(index?.rev, 0), activeMapId: visibleMapId || "", maps: one ? [slim(one)] : [], access: shown };
 }
 
 function refsOf(scene, gm) {
@@ -199,13 +244,11 @@ function refsOf(scene, gm) {
   if (gm) take(gm);
   return ids;
 }
-
 function roleOf(auth) {
   if (auth.isAdmin) return "admin";
   if (auth.canControl) return "gm";
   return "player";
 }
-
 function deny(auth, campId) {
   if (!keyOk(campId) || campId === "default") return json({ error: "Keine Kampagne." }, 400);
   if (!auth.camp) return json({ error: "Kampagne nicht gefunden." }, 404);
@@ -213,20 +256,21 @@ function deny(auth, campId) {
   if (!auth.canEnter) return json({ error: "Kein Zugriff auf diese Kampagne." }, 403);
   return null;
 }
-
 async function readIndex(st, campId) {
   return (await loadJson(st, idxKey(campId))) || blankIndex();
 }
-
 function payloadFor(auth, index, scene, gm, mapId) {
   return {
     ok: true,
     role: roleOf(auth),
     mapId: mapId || "",
-    index: publicIndex(index, auth.canControl),
+    index: publicIndex(index, auth, mapId),
     scene: scene ? publicScene(scene) : null,
     gm: auth.canControl ? publicGm(gm) : null
   };
+}
+function playerVisibleMap(index, auth) {
+  return assignedMapId(index, auth.actor) || String(index.activeMapId || "");
 }
 
 async function handleLoad(chars, maps, body, auth) {
@@ -235,12 +279,10 @@ async function handleLoad(chars, maps, body, auth) {
   if (denied) return denied;
   const index = await readIndex(maps, campId);
   let mapId = String(body.mapId || "");
-  if (!auth.canControl) mapId = String(index.activeMapId || "");
+  if (!auth.canControl) mapId = playerVisibleMap(index, auth);
   else if (!mapId) mapId = String(index.activeMapId || "");
   const known = (index.maps || []).some((m) => m && m.id === mapId);
-  if (!mapId || !known) {
-    return json(payloadFor(auth, index, null, null, ""));
-  }
+  if (!mapId || !known) return json(payloadFor(auth, index, null, null, ""));
   const scene = (await loadJson(maps, sceneKey(campId, mapId))) || blankScene();
   const gm = auth.canControl ? ((await loadJson(maps, gmKey(campId, mapId))) || blankGm()) : null;
   return json(payloadFor(auth, index, scene, gm, mapId));
@@ -254,9 +296,10 @@ async function handleImage(maps, body, auth) {
   if (!idOk(imgId)) return json({ error: "Bild nicht gefunden." }, 404);
   const index = await readIndex(maps, campId);
   const ids = new Set();
+  if (auth.canControl) (index.gallery || []).forEach((g) => { if (idOk(g?.id)) ids.add(g.id); });
   const mapsToScan = auth.canControl
     ? (index.maps || []).map((m) => m.id)
-    : [String(index.activeMapId || "")].filter(Boolean);
+    : [playerVisibleMap(index, auth)].filter(Boolean);
   for (const mapId of mapsToScan) {
     const scene = await loadJson(maps, sceneKey(campId, mapId));
     const gm = auth.canControl ? await loadJson(maps, gmKey(campId, mapId)) : null;
@@ -265,20 +308,27 @@ async function handleImage(maps, body, auth) {
   if (!ids.has(imgId)) return json({ error: "Bild nicht gefunden." }, 404);
   const rec = await loadJson(maps, imgKey(imgId));
   if (!rec || typeof rec.dataUrl !== "string") return json({ error: "Bild nicht gefunden." }, 404);
-  return json({ ok: true, imgId, dataUrl: rec.dataUrl });
+  return json({ ok: true, imgId, dataUrl: rec.dataUrl, name: cleanName(rec.name, "Bild") });
 }
 
 async function handleUpload(maps, body, auth) {
   const campId = String(body.campId || "");
   const denied = deny(auth, campId);
   if (denied) return denied;
+  if (!auth.canControl) return json({ error: "Nur Spielleitung lädt Bilder in die Galerie." }, 403);
   const dataUrl = String(body.dataUrl || "");
   if (!/^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(dataUrl) || dataUrl.length > MAX_IMAGE) {
     return json({ error: "Bild zu groß oder kein JPEG/WebP. Vor dem Upload verkleinern." }, 400);
   }
   const imgId = idOk(body.imgId) ? body.imgId : ("im_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
-  await maps.setJSON(imgKey(imgId), { dataUrl, owner: auth.actor, at: Date.now() });
-  return json({ ok: true, imgId });
+  const name = cleanName(body.name, "Bild");
+  await maps.setJSON(imgKey(imgId), { dataUrl, owner: auth.actor, at: Date.now(), name });
+  const index = await readIndex(maps, campId);
+  if (!Array.isArray(index.gallery)) index.gallery = [];
+  if (!index.gallery.some((g) => g && g.id === imgId)) index.gallery.push({ id: imgId, name });
+  index.rev = int(index.rev, 0) + 1;
+  await maps.setJSON(idxKey(campId), index);
+  return json({ ok: true, imgId, name, index: publicIndex(index, auth, "") });
 }
 
 function owns(obj, auth) {
@@ -288,14 +338,16 @@ function canWriteLayer(layer, auth) {
   if (layer === "play") return auth.canEnter;
   return auth.canControl && (layer === "map" || layer === "gm");
 }
-
 function findHit(bag, id) {
   if (!bag) return null;
-  for (const key of ["tokens", "strokes", "images"]) {
+  for (const key of BAG_KEYS) {
     const i = (bag[key] || []).findIndex((x) => x && x.id === id);
     if (i >= 0) return { key, i, obj: bag[key][i] };
   }
   return null;
+}
+function knownMap(index, id) {
+  return (index.maps || []).some((m) => m && m.id === id);
 }
 
 async function handleMutate(maps, body, auth) {
@@ -309,17 +361,15 @@ async function handleMutate(maps, body, auth) {
     return json({ error: "Nur Spielleitung." }, 403);
   }
   const layer = String(op.layer || "");
-  if (SCENE_KINDS.has(kind) && kind !== "settings" && kind !== "setBg" && kind !== "clearBg") {
+  if (SCENE_KINDS.has(kind) && !["settings", "setBg", "clearBg"].includes(kind)) {
     if (!canWriteLayer(layer, auth)) return json({ error: "Diese Ebene ist gesperrt." }, 403);
   }
   const index = await readIndex(maps, campId);
   const baseRev = body.baseRev === undefined || body.baseRev === null || body.baseRev === "" ? null : int(body.baseRev, -1);
   if (INDEX_KINDS.has(kind)) return mutateIndex(maps, campId, auth, index, op, kind, baseRev);
-  const mapId = String(body.mapId || index.activeMapId || "");
-  if (!keyOk(mapId) || !(index.maps || []).some((m) => m && m.id === mapId)) {
-    return json({ error: "Karte nicht gefunden." }, 404);
-  }
-  if (!auth.canControl && mapId !== index.activeMapId) return json({ error: "Nur die aktive Karte." }, 403);
+  const mapId = String(body.mapId || (auth.canControl ? index.activeMapId : playerVisibleMap(index, auth)) || "");
+  if (!keyOk(mapId) || !knownMap(index, mapId)) return json({ error: "Karte nicht gefunden." }, 404);
+  if (!auth.canControl && mapId !== playerVisibleMap(index, auth)) return json({ error: "Nur die zugewiesene Karte." }, 403);
   if (layer === "gm") return mutateGm(maps, campId, auth, index, mapId, op, kind, baseRev);
   return mutateScene(maps, campId, auth, index, mapId, op, kind, layer, baseRev);
 }
@@ -330,40 +380,66 @@ function conflict(auth, index, scene, gm, mapId) {
 
 async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
   if (baseRev !== null && int(index.rev, 0) !== baseRev) return conflict(auth, index, null, null, "");
-  const mapsArr = Array.isArray(index.maps) ? index.maps : [];
-  index.maps = mapsArr;
+  if (!Array.isArray(index.maps)) index.maps = [];
+  if (!index.playerMaps || typeof index.playerMaps !== "object") index.playerMaps = {};
+  if (!index.charAccess || typeof index.charAccess !== "object") index.charAccess = {};
+  if (!Array.isArray(index.gallery)) index.gallery = [];
   if (kind === "createMap") {
     const id = idOk(op.id) ? op.id : ("map_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     if (!index.maps.some((m) => m && m.id === id)) {
       if (index.maps.length >= MAX_MAPS) return json({ error: "Zu viele Karten." }, 400);
-      const name = String(op.name || "Karte").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 48) || "Karte";
-      index.maps.push({ id, name, updatedAtMs: Date.now() });
+      index.maps.push({ id, name: cleanName(op.name, "Karte"), updatedAtMs: Date.now() });
       if (!index.activeMapId) index.activeMapId = id;
     }
   } else if (kind === "renameMap") {
-    const id = String(op.mapId || "");
-    const hit = index.maps.find((m) => m && m.id === id);
+    const hit = index.maps.find((m) => m && m.id === String(op.mapId || ""));
     if (!hit) return json({ error: "Karte nicht gefunden." }, 404);
-    hit.name = String(op.name || hit.name || "Karte").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 48) || "Karte";
+    hit.name = cleanName(op.name, hit.name || "Karte");
     hit.updatedAtMs = Date.now();
   } else if (kind === "deleteMap") {
     const id = String(op.mapId || "");
-    if (!index.maps.some((m) => m && m.id === id)) return json({ error: "Karte nicht gefunden." }, 404);
+    if (!knownMap(index, id)) return json({ error: "Karte nicht gefunden." }, 404);
     index.maps = index.maps.filter((m) => m && m.id !== id);
     if (index.activeMapId === id) index.activeMapId = index.maps[0]?.id || "";
+    for (const [user, mid] of Object.entries(index.playerMaps)) if (mid === id) delete index.playerMaps[user];
     try { await maps.delete(sceneKey(campId, id)); } catch (e) {}
     try { await maps.delete(gmKey(campId, id)); } catch (e) {}
   } else if (kind === "setActive") {
     const id = String(op.mapId || "");
-    if (!index.maps.some((m) => m && m.id === id)) return json({ error: "Karte nicht gefunden." }, 404);
+    if (!knownMap(index, id)) return json({ error: "Karte nicht gefunden." }, 404);
     index.activeMapId = id;
+  } else if (kind === "setPlayerMap") {
+    const user = low(op.user);
+    const id = String(op.mapId || "");
+    if (!user || !auth.allowed.some((u) => low(u) === user)) return json({ error: "Spieler nicht in der Kampagne." }, 400);
+    if (id && !knownMap(index, id)) return json({ error: "Karte nicht gefunden." }, 404);
+    if (!id) delete index.playerMaps[user];
+    else index.playerMaps[user] = id;
+  } else if (kind === "setCharAccess") {
+    const charId = String(op.charId || "");
+    if (!charOk(charId) || !charId) return json({ error: "Kein Charakter." }, 400);
+    index.charAccess[charId] = { show: Boolean(op.show), link: Boolean(op.link) };
+  } else if (kind === "galleryRename") {
+    const hit = index.gallery.find((g) => g && g.id === String(op.imgId || ""));
+    if (!hit) return json({ error: "Bild nicht in der Galerie." }, 404);
+    hit.name = cleanName(op.name, hit.name || "Bild");
+  } else if (kind === "galleryOrder") {
+    const ids = Array.isArray(op.ids) ? op.ids.map(String) : [];
+    const byId = new Map(index.gallery.filter((g) => g && g.id).map((g) => [g.id, g]));
+    const next = [];
+    ids.forEach((id) => { if (byId.has(id)) { next.push(byId.get(id)); byId.delete(id); } });
+    byId.forEach((g) => next.push(g));
+    index.gallery = next;
   }
   index.rev = int(index.rev, 0) + 1;
   await maps.setJSON(idxKey(campId), index);
-  const mapId = String(index.activeMapId || "");
-  const scene = mapId ? ((await loadJson(maps, sceneKey(campId, mapId))) || blankScene()) : null;
+  const mapId = auth.canControl ? String(bodyMap(op) || index.activeMapId || "") : playerVisibleMap(index, auth);
+  const scene = mapId && knownMap(index, mapId) ? ((await loadJson(maps, sceneKey(campId, mapId))) || blankScene()) : null;
   const gm = auth.canControl && mapId ? ((await loadJson(maps, gmKey(campId, mapId))) || blankGm()) : null;
-  return json(payloadFor(auth, index, scene, gm, mapId));
+  return json(payloadFor(auth, index, scene, gm, mapId && knownMap(index, mapId) ? mapId : ""));
+}
+function bodyMap(op) {
+  return String(op?.mapId || "");
 }
 
 async function mutateScene(maps, campId, auth, index, mapId, op, kind, layer, baseRev) {
@@ -381,7 +457,6 @@ async function mutateScene(maps, campId, auth, index, mapId, op, kind, layer, ba
   const gm = auth.canControl ? ((await loadJson(maps, gmKey(campId, mapId))) || blankGm()) : null;
   return json(payloadFor(auth, index, scene, gm, mapId));
 }
-
 async function mutateGm(maps, campId, auth, index, mapId, op, kind, baseRev) {
   const key = gmKey(campId, mapId);
   const gm = (await loadJson(maps, key)) || blankGm();
@@ -403,6 +478,10 @@ function applySceneOp(scene, op, kind, layer, auth) {
   if (kind === "settings") {
     if (op.gridOn !== undefined) scene.settings.gridOn = Boolean(op.gridOn);
     if (op.metersPerCell !== undefined) scene.settings.metersPerCell = clamp(num(op.metersPerCell, 1.5), 0.1, 100);
+    if (hexOk(op.bgColor)) scene.settings.bgColor = op.bgColor;
+    if (hexOk(op.gridColor)) scene.settings.gridColor = op.gridColor;
+    if (op.cols !== undefined) scene.settings.cols = clamp(int(op.cols, 40), 4, 200);
+    if (op.rows !== undefined) scene.settings.rows = clamp(int(op.rows, 28), 4, 200);
     return null;
   }
   if (kind === "setBg") {
@@ -418,23 +497,38 @@ function applySceneOp(scene, op, kind, layer, auth) {
     scene.settings.bgH = 0;
     return null;
   }
-  const bag = ensureBag(scene, layer);
-  return applyBagOp(bag, op, kind, auth);
+  return applyBagOp(ensureBag(scene, layer), op, kind, auth);
 }
-
 function applyGmOp(gm, op, kind, auth) {
-  ensureBag(gm, "gm");
-  return applyBagOp(gm, op, kind, auth);
+  return applyBagOp(ensureBag(gm, "gm"), op, kind, auth);
 }
-
+function putCapped(arr, item, max, auth, label) {
+  const i = arr.findIndex((x) => x && x.id === item.id);
+  if (i >= 0) {
+    if (!owns(arr[i], auth)) return json({ error: `Dieses ${label} gehört jemand anderem.` }, 403);
+    item.owner = low(arr[i].owner);
+    if (int(item.seq, 0) < int(arr[i].seq, 0)) item.seq = arr[i].seq;
+    arr[i] = item;
+  } else {
+    if (arr.length >= max) return json({ error: `Zu viele ${label}.` }, 400);
+    item.owner = auth.actor;
+    arr.push(item);
+  }
+  return null;
+}
 function applyBagOp(bag, op, kind, auth) {
-  if (kind === "move") {
+  if (kind === "move" || kind === "resize") {
     const hit = findHit(bag, String(op.id || ""));
-    if (!hit || (hit.key !== "tokens" && hit.key !== "images")) return json({ error: "Objekt nicht gefunden." }, 404);
+    if (!hit) return json({ error: "Objekt nicht gefunden." }, 404);
     const seq = int(op.seq, 0);
     if (seq < int(hit.obj.seq, 0)) return null;
     hit.obj.x = clamp(num(op.x, hit.obj.x), -20000, 20000);
     hit.obj.y = clamp(num(op.y, hit.obj.y), -20000, 20000);
+    if (kind === "resize") {
+      hit.obj.w = clamp(int(op.w, hit.obj.w || 64), 8, 8192);
+      hit.obj.h = clamp(int(op.h, hit.obj.h || 64), 8, 8192);
+      if (Array.isArray(op.points) && hit.key === "strokes") hit.obj.points = publicStroke({ points: op.points }).points;
+    }
     hit.obj.seq = seq;
     return null;
   }
@@ -445,52 +539,37 @@ function applyBagOp(bag, op, kind, auth) {
     bag[hit.key].splice(hit.i, 1);
     return null;
   }
+  if (kind === "erase") {
+    const ids = new Set(Array.isArray(op.ids) ? op.ids.map(String) : []);
+    for (const key of ["strokes", "shapes", "texts"]) {
+      bag[key] = (bag[key] || []).filter((x) => !x || !ids.has(x.id) || !owns(x, auth));
+    }
+    return null;
+  }
   if (kind === "putToken") {
     const t = publicToken(op.token || {});
     if (!idOk(t.id)) return json({ error: "Ungültiges Token." }, 400);
-    const i = bag.tokens.findIndex((x) => x && x.id === t.id);
-    if (i >= 0) {
-      if (!owns(bag.tokens[i], auth)) return json({ error: "Dieses Token gehört jemand anderem." }, 403);
-      t.owner = low(bag.tokens[i].owner);
-      if (int(t.seq, 0) < int(bag.tokens[i].seq, 0)) t.seq = bag.tokens[i].seq;
-      bag.tokens[i] = t;
-    } else {
-      if (bag.tokens.length >= MAX_TOKENS) return json({ error: "Zu viele Tokens." }, 400);
-      t.owner = auth.actor;
-      bag.tokens.push(t);
-    }
-    return null;
+    return putCapped(bag.tokens, t, MAX_TOKENS, auth, "Token");
   }
   if (kind === "putStroke") {
     const s = publicStroke(op.stroke || {});
     if (!idOk(s.id) || s.points.length < 2) return json({ error: "Strich zu kurz." }, 400);
-    const i = bag.strokes.findIndex((x) => x && x.id === s.id);
-    if (i >= 0) {
-      if (!owns(bag.strokes[i], auth)) return json({ error: "Dieser Strich gehört jemand anderem." }, 403);
-      s.owner = low(bag.strokes[i].owner);
-      bag.strokes[i] = s;
-    } else {
-      if (bag.strokes.length >= MAX_STROKES) return json({ error: "Zu viele Striche." }, 400);
-      s.owner = auth.actor;
-      bag.strokes.push(s);
-    }
-    return null;
+    return putCapped(bag.strokes, s, MAX_STROKES, auth, "Striche");
   }
   if (kind === "putImage") {
     const im = publicImage(op.image || {});
     if (!idOk(im.id) || !idOk(im.imgId)) return json({ error: "Ungültiges Bild." }, 400);
-    const i = bag.images.findIndex((x) => x && x.id === im.id);
-    if (i >= 0) {
-      if (!owns(bag.images[i], auth)) return json({ error: "Dieses Bild gehört jemand anderem." }, 403);
-      im.owner = low(bag.images[i].owner);
-      if (int(im.seq, 0) < int(bag.images[i].seq, 0)) im.seq = bag.images[i].seq;
-      bag.images[i] = im;
-    } else {
-      if (bag.images.length >= MAX_IMAGES) return json({ error: "Zu viele Bilder." }, 400);
-      im.owner = auth.actor;
-      bag.images.push(im);
-    }
-    return null;
+    return putCapped(bag.images, im, MAX_IMAGES, auth, "Bilder");
+  }
+  if (kind === "putShape") {
+    const s = publicShape(op.shape || {});
+    if (!idOk(s.id)) return json({ error: "Ungültige Form." }, 400);
+    return putCapped(bag.shapes, s, MAX_SHAPES, auth, "Formen");
+  }
+  if (kind === "putText") {
+    const t = publicText(op.text || {});
+    if (!idOk(t.id)) return json({ error: "Ungültiger Text." }, 400);
+    return putCapped(bag.texts, t, MAX_TEXTS, auth, "Texte");
   }
   return json({ error: "Unbekannte Aktion." }, 400);
 }
