@@ -1,5 +1,5 @@
 import { $, esc, toInt, uid } from './utils.js';
-import { CLOUD, S, LIVE_TAB_ID, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, toast } from './state.js';
+import { CLOUD, S, LIVE_TAB_ID, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast } from './state.js';
 import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList } from './cloud.js';
 import { compressImg } from './modals.js';
 
@@ -30,6 +30,8 @@ const M = {
   cam: { x: 40, y: 40, s: 1 },
   fitted: false,
   sideOpen: false,
+  charsOpen: true,
+  folderOpen: true,
   live: false,
   banner: ''
 };
@@ -157,12 +159,14 @@ function campChars() {
   const cid = M.campId;
   return (CLOUD.list || []).filter((ch) => {
     if (!ch?.id) return false;
-    if (isEnemySheet(ch.id)) {
-      if (!canControl()) return false;
-      const meta = getEnemyMeta(ch.id);
-      return Boolean(meta?.campaignIds?.includes(cid));
-    }
-    return getCharCampaignId(ch.id) === cid;
+    const enemy = isEnemySheet(ch.id);
+    const inCamp = enemy
+      ? Boolean(getEnemyMeta(ch.id)?.campaignIds?.includes(cid))
+      : getCharCampaignId(ch.id) === cid;
+    if (!inCamp) return false;
+    if (canControl()) return true;
+    if (enemy) return false;
+    return canManageChar(ch.id);
   });
 }
 function collectImgIds() {
@@ -210,8 +214,17 @@ function pickerHtml(camps) {
   return `<div class="map-empty"><h2>Kampagne wählen</h2><p class="map-note">Jede Kampagne hat ein eigenes Karten-Set. Spieler sehen nur die aktive Szene.</p><div class="map-list">${buttons || '<p>Keine Kampagne frei.</p>'}</div><a class="btn" href="?lobby=1">Zur Lobby</a></div>`;
 }
 
+function icon(name) {
+  const p = {
+    select: '<path d="M5 3.2 12.8 20.2l2.1-6.2 6.2-2.1L5 3.2z"/>',
+    paint: '<path d="M14.2 3.8 20.2 9.8 11 19H6v-5L14.2 3.8z"/><path d="M4.4 20.2c.9 0 1.7-.8 1.7-1.7S5.3 16.8 4.4 16.8 2.7 17.6 2.7 18.5s.8 1.7 1.7 1.7z"/>',
+    measure: '<path d="M3.6 16.6 16.4 3.8l3.8 3.8L7.4 20.4H3.6V16.6z"/>',
+    image: '<rect x="3.2" y="5" width="17.6" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.6" cy="10" r="1.5"/><path d="M5.4 16.6 9.2 12.8l2.7 2.7 2.1-2.1 3.6 3.2" fill="none" stroke="currentColor" stroke-width="1.7"/>'
+  };
+  return `<svg class="map-ico" viewBox="0 0 24 24" aria-hidden="true">${p[name] || ''}</svg>`;
+}
 function toolBtn(id, label, tip) {
-  return `<button type="button" class="btn ${M.tool === id ? 'on' : ''}" data-map="tool" data-tool="${id}" aria-pressed="${M.tool === id ? 'true' : 'false'}" data-tip="${esc(tip)}">${label}</button>`;
+  return `<button type="button" class="btn map-tool ${M.tool === id ? 'on' : ''}" data-map="tool" data-tool="${id}" aria-pressed="${M.tool === id ? 'true' : 'false'}" aria-label="${esc(label)}" data-tip="${esc(tip)}">${icon(id)}<span>${label}</span></button>`;
 }
 function headerHtml() {
   const camps = accessibleCamps();
@@ -230,20 +243,15 @@ function headerHtml() {
     ${activeBtn}
     <span class="map-live ${M.live ? 'on' : ''}" id="mapLive" data-tip="${M.live ? 'Live-Kanal verbunden' : 'Wartet auf Sync'}"></span>`;
 }
-function tabsHtml() {
-  if (!canControl()) return `<div class="map-tabs"><span class="map-tab on">Spielbereich</span></div>`;
+function layersHtml() {
+  if (!canControl()) return '';
   const tab = (id, label, cls = '') => `<button type="button" class="map-tab ${cls} ${M.layer === id ? 'on' : ''}" data-map="layer" data-layer="${id}">${label}</button>`;
-  return `<div class="map-tabs">${tab('play', 'Spielbereich')}${tab('map', 'Karte')}${tab('gm', 'Spielleiter', 'gm')}</div>`;
+  return `<div class="map-layers"><span class="map-layers-h">Layers</span>${tab('play', 'Token')}${tab('map', 'Map')}${tab('gm', 'GM', 'gm')}</div>`;
 }
 function footHtml() {
   const swatches = COLORS.map((c) => `<button type="button" class="map-swatch ${M.color === c ? 'on' : ''}" style="background:${c}" data-map="color" data-color="${c}" aria-label="Farbe ${c}"></button>`).join('');
   const widths = WIDTHS.map((w) => `<button type="button" class="btn ${M.width === w ? 'on' : ''}" data-map="width" data-width="${w}">${w}</button>`).join('');
-  const meters = M.scene?.settings?.metersPerCell ?? 1.5;
-  const gridOn = Boolean(M.scene?.settings?.gridOn);
-  const grid = canControl()
-    ? `<button type="button" class="btn ${gridOn ? 'on' : ''}" data-map="grid">${gridOn ? 'Raster an' : 'Raster aus'}</button><label class="map-note">Zelle <input id="mapMeters" class="inp" inputmode="decimal" value="${String(meters).replace('.', ',')}" style="width:5.2rem"> m</label>`
-    : `<span class="map-note">${gridOn ? 'Raster an' : 'Raster aus'} · ${String(meters).replace('.', ',')} m</span>`;
-  return `${swatches}<span class="map-note">Stärke</span>${widths}${grid}<button type="button" class="btn" data-map="fit">Einpassen</button><button type="button" class="btn" data-map="side">Szene</button>`;
+  return `${swatches}<span class="map-note">Stärke</span>${widths}<button type="button" class="btn" data-map="fit">Einpassen</button>`;
 }
 function shellHtml() {
   if (!M.scene) {
@@ -253,25 +261,32 @@ function shellHtml() {
     return `<div class="map-top">${headerHtml()}</div><div class="map-empty"><h2>Keine Szene</h2>${create}<a class="btn" href="?lobby=1">Zur Lobby</a></div>`;
   }
   const inactive = canControl() && M.mapId && M.index?.activeMapId !== M.mapId;
+  const zoom = Math.round(M.cam.s * 100);
   return `<div class="map-top">${headerHtml()}</div>
-    ${tabsHtml()}
     ${inactive ? '<div class="map-banner">Nicht die aktive Szene. Spieler sehen sie nicht, und nichts davon geht auf den Live-Kanal.</div>' : ''}
     ${M.banner ? `<div class="map-banner">${esc(M.banner)}</div>` : ''}
     <div class="map-body">
-      <div class="map-tools" role="toolbar" aria-label="Werkzeuge">
-        ${toolBtn('select', 'Wahl', 'Verschieben und auswählen. Ziehen auf leerer Fläche schwenkt.')}
-        ${toolBtn('paint', 'Malen', 'Freihand auf der aktiven Ebene.')}
-        ${toolBtn('measure', 'Maß', 'Distanz in Metern, auch bei unsichtbarem Raster.')}
-        ${toolBtn('token', 'Token', 'Charaktertoken setzen.')}
-        ${toolBtn('image', 'Bild', 'Bild importieren.')}
+      <div class="map-rail">
+        <div class="map-tools" role="toolbar" aria-label="Werkzeuge">
+          ${toolBtn('select', 'Wahl', 'Tokens und Bilder verschieben. Leere Fläche schwenkt die Karte.')}
+          ${toolBtn('paint', 'Malen', 'Pinsel auf der aktiven Ebene. Ziehen hält den Strich.')}
+          ${toolBtn('measure', 'Maß', 'Distanz in Metern, auch bei unsichtbarem Raster.')}
+          ${toolBtn('image', 'Bild', 'Bild importieren.')}
+        </div>
+        <label class="map-zoom" title="Zoom">
+          <span id="mapZoomLbl">${zoom}%</span>
+          <input id="mapZoom" type="range" min="20" max="300" value="${zoom}" aria-label="Zoom">
+        </label>
+        ${layersHtml()}
       </div>
       <div class="map-stage-wrap">
-        <div id="mapStage" class="map-stage tool-${M.tool}" data-tool="${M.tool}">
+        <div id="mapStage" class="map-stage tool-${M.tool}" data-tool="${M.tool}" data-layer="${M.layer}">
+          <div id="mapGrid" class="map-grid" ${M.scene.settings?.gridOn ? '' : 'hidden'}></div>
           <div id="mapWorld" class="map-world"></div>
           <div id="mapMeasure" class="map-measure" hidden></div>
         </div>
       </div>
-      <aside id="mapSide" class="map-side ${M.sideOpen ? 'open' : ''}" aria-label="Szene"></aside>
+      <aside id="mapSide" class="map-side ${M.charsOpen ? 'open' : ''}" aria-label="Charakterübersicht"></aside>
     </div>
     <div class="map-foot">${footHtml()}</div>
     <input id="mapFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>`;
@@ -281,7 +296,7 @@ function strokeSvg(strokes) {
   return (strokes || []).map((s) => {
     const pts = (s.points || []).map((p) => `${Math.round(p[0])},${Math.round(p[1])}`).join(' ');
     const color = hexOk(s.color) ? s.color : '#f43f5e';
-    return `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="${clamp(toInt(s.width, 4), 1, 48)}" stroke-linecap="round" stroke-linejoin="round"></polyline>`;
+    return `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="${clamp(toInt(s.width, 4), 1, 48)}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`;
   }).join('');
 }
 function tokenHtml(t, layer) {
@@ -312,10 +327,8 @@ function fillWorld() {
   world.style.height = h + 'px';
   const bgId = M.scene.settings?.bgImageId || '';
   const bgSrc = bgId ? (M.images.get(bgId) || '') : '';
-  const gridOn = Boolean(M.scene.settings?.gridOn);
   const gm = canControl() ? M.gm : null;
   world.innerHTML = `${bgSrc ? `<img class="map-bg" alt="" src="${esc(bgSrc)}" width="${w}" height="${h}">` : ''}
-    <div class="map-grid" ${gridOn ? '' : 'hidden'}></div>
     <svg class="map-svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
       <g>${strokeSvg(M.scene.map?.strokes)}</g>
       <g>${strokeSvg(M.scene.play?.strokes)}</g>
@@ -349,22 +362,45 @@ function inspectorHtml() {
   }).join('');
   return `<div class="map-list">${boxes}</div>`;
 }
+function mapFolderHtml() {
+  if (!canControl()) {
+    const meters = M.scene?.settings?.metersPerCell ?? 1.5;
+    const gridOn = Boolean(M.scene?.settings?.gridOn);
+    return `<section><h2>Karte</h2><p class="map-note">${gridOn ? 'Raster an' : 'Raster aus'} · ${String(meters).replace('.', ',')} m</p></section>`;
+  }
+  const maps = M.index?.maps || [];
+  const rows = maps.map((m) => {
+    const open = M.folderOpen && m.id === M.mapId;
+    const active = m.id === M.index?.activeMapId;
+    const meters = M.scene?.settings?.metersPerCell ?? 1.5;
+    const gridOn = Boolean(M.scene?.settings?.gridOn);
+    const body = open ? `<div class="map-folder-body">
+      <label class="map-note">Name <input id="mapName" class="inp" maxlength="48" value="${esc(m.name || '')}"></label>
+      <button type="button" class="btn ${gridOn ? 'on' : ''}" data-map="grid">${gridOn ? 'Raster an' : 'Raster aus'}</button>
+      <label class="map-note">Zelle <input id="mapMeters" class="inp" inputmode="decimal" value="${String(meters).replace('.', ',')}" style="width:5.5rem"> m</label>
+      <button type="button" class="btn" data-map="activate" ${active ? 'disabled' : ''}>Für Spieler aktiv</button>
+      ${M.place?.kind === 'image' ? '<button type="button" class="btn btn-pri" data-map="bg">Als Hintergrund</button>' : ''}
+      ${M.scene?.settings?.bgImageId ? '<button type="button" class="btn" data-map="clear-bg">Hintergrund weg</button>' : ''}
+      <button type="button" class="btn btn-err" data-map="del-map">Karte löschen</button>
+    </div>` : '';
+    return `<div class="map-folder"><button type="button" class="map-row ${open ? 'on' : ''}" data-map="folder" data-id="${esc(m.id)}"><span>${esc(m.name || 'Karte')}</span>${active ? '<i class="map-note">aktiv</i>' : ''}</button>${body}</div>`;
+  }).join('');
+  return `<section><h2>Karten</h2>${rows}<label class="map-note">Neue Karte <input id="mapNewName" class="inp" maxlength="48" placeholder="Name"></label><button type="button" class="btn" data-map="create">Anlegen</button></section>`;
+}
 function fillSide() {
   const side = $('mapSide');
   if (!side) return;
-  const rename = canControl() && M.mapId
-    ? `<label class="map-note">Name <input id="mapName" class="inp" maxlength="48" value="${esc((M.index?.maps || []).find((m) => m.id === M.mapId)?.name || '')}"></label>`
-    : '';
-  const create = canControl()
-    ? `<label class="map-note">Neue Karte <input id="mapNewName" class="inp" maxlength="48" placeholder="Name"></label><button type="button" class="btn" data-map="create">Anlegen</button><button type="button" class="btn btn-err" data-map="del-map">Karte löschen</button>`
-    : '';
-  const bgBtn = canControl() && M.place?.kind === 'image'
-    ? `<button type="button" class="btn btn-pri" data-map="bg">Als Kartenhintergrund</button>`
-    : '';
-  const picker = M.tool === 'token'
-    ? `<h2>Token setzen</h2><button type="button" class="btn" data-map="marker">Marker ohne Bogen</button><div class="map-list">${campChars().map((ch) => `<button type="button" class="map-row" data-map="pick-char" data-id="${esc(ch.id)}"><span>${esc(ch.name || 'Charakter')}</span></button>`).join('') || '<p class="map-note">Keine Charaktere in dieser Kampagne.</p>'}</div>`
-    : '';
-  side.innerHTML = `${rename}${create}${bgBtn}${picker}<h2>${M.layer === 'gm' ? 'Spielleiter' : M.layer === 'map' ? 'Karte' : 'Spielbereich'}</h2>${objectRows(M.layer)}${inspectorHtml()}<p class="map-note">Löschen: Besitzer oder Spielleitung. Schieben: alle auf dem Spielbereich.</p>`;
+  side.classList.toggle('open', M.charsOpen);
+  const list = campChars().map((ch) => `<button type="button" class="map-row ${M.place?.charId === ch.id ? 'on' : ''}" data-map="pick-char" data-id="${esc(ch.id)}"><span>${esc(ch.name || 'Charakter')}</span></button>`).join('');
+  side.innerHTML = `<button type="button" class="map-side-toggle" data-map="toggle-chars" aria-expanded="${M.charsOpen ? 'true' : 'false'}">${M.charsOpen ? 'Charakterübersicht' : 'Charaktere'}</button>
+    <div class="map-side-body" ${M.charsOpen ? '' : 'hidden'}>
+      ${mapFolderHtml()}
+      <h2>Charakterübersicht</h2>
+      <div class="map-list">${list || '<p class="map-note">Keine freigegebenen Charaktere.</p>'}</div>
+      <button type="button" class="btn" data-map="marker">Marker ohne Bogen</button>
+      ${M.place ? `<p class="map-note">Tippen auf die Karte setzt ${esc(M.place.label || 'das Token')}.</p>` : ''}
+      ${inspectorHtml()}
+    </div>`;
 }
 function paint(full, fitCam = false) {
   if (!mount) return;
@@ -378,10 +414,30 @@ function paint(full, fitCam = false) {
   const live = $('mapLive');
   if (live) live.classList.toggle('on', M.live);
 }
+function syncGrid() {
+  const el = $('mapGrid');
+  if (!el) return;
+  const on = Boolean(M.scene?.settings?.gridOn);
+  el.hidden = !on;
+  if (!on) return;
+  const cell = CELL * M.cam.s;
+  const ox = ((M.cam.x % cell) + cell) % cell;
+  const oy = ((M.cam.y % cell) + cell) % cell;
+  el.style.backgroundSize = cell + 'px ' + cell + 'px';
+  el.style.backgroundPosition = ox + 'px ' + oy + 'px';
+}
+function syncZoomUi() {
+  const z = String(Math.round(clamp(M.cam.s, 0.2, 3) * 100));
+  const el = $('mapZoom');
+  if (el && document.activeElement !== el) el.value = z;
+  const lbl = $('mapZoomLbl');
+  if (lbl) lbl.textContent = z + '%';
+}
 function applyCam() {
   const world = $('mapWorld');
-  if (!world) return;
-  world.style.transform = `translate(${M.cam.x}px, ${M.cam.y}px) scale(${M.cam.s})`;
+  if (world) world.style.transform = `translate(${M.cam.x}px, ${M.cam.y}px) scale(${M.cam.s})`;
+  syncGrid();
+  syncZoomUi();
 }
 function stageBox() {
   return $('mapStage')?.getBoundingClientRect() || null;
@@ -565,12 +621,12 @@ function placeToken(charId, label, at) {
     seq: 1,
     owner: low(CLOUD.currentUser)
   };
-  addLocal(M.layer, 'tokens', token);
+  addLocal('play', 'tokens', token);
   M.place = null;
   M.tool = 'select';
   M.selectedId = token.id;
   fillWorld();
-  commit({ kind: 'putToken', layer: M.layer, token });
+  commit({ kind: 'putToken', layer: 'play', token });
 }
 function placeImage(at) {
   const pending = M.place;
@@ -668,8 +724,12 @@ function previewLine(points, color, width) {
   const g = $('mapPreview');
   if (!g) return;
   if (!points || points.length < 2) { g.innerHTML = ''; return; }
-  const pts = points.map((p) => `${Math.round(p[0])},${Math.round(p[1])}`).join(' ');
-  g.innerHTML = `<polyline points="${pts}" fill="none" stroke="${hexOk(color) ? color : '#f43f5e'}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"></polyline>`;
+  const pts = points.map((p) => {
+    const x = Array.isArray(p) ? p[0] : p.x;
+    const y = Array.isArray(p) ? p[1] : p.y;
+    return `${Math.round(x)},${Math.round(y)}`;
+  }).join(' ');
+  g.innerHTML = `<polyline points="${pts}" fill="none" stroke="${hexOk(color) ? color : '#f43f5e'}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`;
 }
 function showMeasure(a, b) {
   const el = $('mapMeasure');
@@ -700,19 +760,44 @@ function positionHit(id, obj, kind) {
   }
 }
 
+function hitAt(world) {
+  const inside = (obj, kind) => kind === 'token'
+    ? world.x >= obj.x - 42 && world.x <= obj.x + 42 && world.y >= obj.y - 42 && world.y <= obj.y + 58
+    : world.x >= obj.x && world.x <= obj.x + (obj.w || 0) && world.y >= obj.y && world.y <= obj.y + (obj.h || 0);
+  const scan = (layer, kinds) => {
+    const bag = layerDoc(layer);
+    if (!bag) return null;
+    if (kinds.includes('token')) {
+      const arr = bag.tokens || [];
+      for (let i = arr.length - 1; i >= 0; i--) if (inside(arr[i], 'token')) return { kind: 'token', obj: arr[i], layer };
+    }
+    if (kinds.includes('image')) {
+      const arr = bag.images || [];
+      for (let i = arr.length - 1; i >= 0; i--) if (inside(arr[i], 'image')) return { kind: 'image', obj: arr[i], layer };
+    }
+    return null;
+  };
+  if (M.layer === 'gm') {
+    const g = scan('gm', ['token', 'image']);
+    if (g) return g;
+  }
+  const tok = scan('play', ['token']);
+  if (tok) return tok;
+  if (M.layer === 'map') return scan('map', ['token', 'image']);
+  return scan('play', ['image']);
+}
 function startSingle(e) {
   const world = eventToWorld(e);
-  const hit = e.target.closest?.('.map-hit');
-  const layerOk = hit && hit.dataset.layer === M.layer && M.tool === 'select';
-  if (layerOk) {
-    const found = findObj(hit.dataset.layer, hit.dataset.id);
-    if (!found) return;
-    gesture = { type: 'drag', id: found.obj.id, kind: found.kind, layer: found.layer, start: world, origin: { x: found.obj.x, y: found.obj.y }, moved: false, pointerId: e.pointerId };
-    M.selectedId = found.obj.id;
-    return;
+  if (M.tool === 'select') {
+    const found = hitAt(world);
+    if (found) {
+      gesture = { type: 'drag', id: found.obj.id, kind: found.kind, layer: found.layer, start: world, origin: { x: found.obj.x, y: found.obj.y }, moved: false, pointerId: e.pointerId };
+      M.selectedId = found.obj.id;
+      return;
+    }
   }
   if (M.tool === 'paint') {
-    gesture = { type: 'paint', pointerId: e.pointerId, points: [world], moved: false };
+    gesture = { type: 'paint', pointerId: e.pointerId, points: [[world.x, world.y]], moved: false };
     return;
   }
   if (M.tool === 'measure') {
@@ -856,8 +941,8 @@ function onClick(e) {
     return;
   }
   if (act === 'layer') { M.layer = b.dataset.layer; M.selectedId = ''; paint(true, false); return; }
-  if (act === 'color') { M.color = b.dataset.color; paint(false); return; }
-  if (act === 'width') { M.width = toInt(b.dataset.width, 4); paint(false); return; }
+  if (act === 'color') { M.color = b.dataset.color; paint(true, false); return; }
+  if (act === 'width') { M.width = toInt(b.dataset.width, 4); paint(true, false); return; }
   if (act === 'fit') { fit(); return; }
   if (act === 'side') { M.sideOpen = !M.sideOpen; $('mapSide')?.classList.toggle('open', M.sideOpen); return; }
   if (act === 'grid') { saveSettings({ gridOn: !M.scene?.settings?.gridOn }); return; }
@@ -875,6 +960,25 @@ function onClick(e) {
   if (act === 'select-obj') { M.selectedId = b.dataset.id; M.layer = b.dataset.layer || M.layer; fillSide(); fillWorld(); return; }
   if (act === 'del') { deleteObj(b.dataset.id, b.dataset.layer || M.layer); return; }
   if (act === 'bg') { setBackground(); return; }
+  if (act === 'clear-bg') {
+    if (!M.scene) return;
+    M.scene.settings.bgImageId = '';
+    M.scene.settings.bgW = 0;
+    M.scene.settings.bgH = 0;
+    commit({ kind: 'clearBg' }).then(() => paint(true, true));
+    return;
+  }
+  if (act === 'folder') {
+    const id = b.dataset.id;
+    if (id === M.mapId) { M.folderOpen = !M.folderOpen; fillSide(); return; }
+    M.mapId = id;
+    M.folderOpen = true;
+    M.fitted = false;
+    M.selectedId = '';
+    reload({ fitCam: true });
+    return;
+  }
+  if (act === 'toggle-chars') { M.charsOpen = !M.charsOpen; fillSide(); return; }
 }
 function onChange(e) {
   if (e.target.id === 'mapCamp') {
@@ -950,6 +1054,12 @@ function bind() {
   mount.addEventListener('click', onClick);
   mount.addEventListener('change', onChange);
   mount.addEventListener('change', (e) => { if (e.target.id === 'mapFile') { onFile(e.target.files?.[0]); e.target.value = ''; } });
+  mount.addEventListener('input', (e) => {
+    if (e.target.id !== 'mapZoom') return;
+    const box = stageBox();
+    if (!box || !M.cam.s) return;
+    zoomAt(box.left + box.width / 2, box.top + box.height / 2, (toInt(e.target.value, 100) / 100) / M.cam.s);
+  });
   document.addEventListener('keydown', onKey);
   offLive = onLiveMapEvent(onLive);
   pollTimer = setInterval(() => { if (!document.hidden && !gesture) reload({ quiet: true }); }, 5000);
