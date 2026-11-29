@@ -90,6 +90,32 @@ function resolveAuthContext(reg, sheet, charId, body) {
   return { actorLow, isAdmin, sheetOwner, isOwner, campId, isGlobalGm, isCampaignGm };
 }
 
+function buildExtraBars(d) {
+  const out = [];
+  const cr = d && d.customRes;
+  if (cr && typeof cr === "object" && String(cr.name || "").trim()) {
+    out.push({
+      id: "cres",
+      name: String(cr.name).slice(0, 40),
+      current: toIntSafe(cr.current, 0),
+      max: toIntSafe(cr.max, 0),
+      color: /^#[0-9a-fA-F]{6}$/.test(String(cr.color || "")) ? String(cr.color) : "#c084fc"
+    });
+  }
+  const list = Array.isArray(d?.extraSecList) ? d.extraSecList : [];
+  for (const x of list.slice(0, 8)) {
+    if (!x || typeof x !== "object" || !x.id) continue;
+    out.push({
+      id: String(x.id).slice(0, 40),
+      name: String(x.name || "Ressource").slice(0, 40),
+      current: toIntSafe(x.current, 0),
+      max: toIntSafe(x.max, 0),
+      color: /^#[0-9a-fA-F]{6}$/.test(String(x.color || "")) ? String(x.color) : "#34d399"
+    });
+  }
+  return out;
+}
+
 function buildSheetSummaryItem(key, d) {
   const isEnemy = d.sheetType === "enemy" || d._summary?.sheetType === "enemy";
   return {
@@ -111,6 +137,7 @@ function buildSheetSummaryItem(key, d) {
     apMax: d._summary?.apMax ?? 3,
     mapCurrent: d.secondary?.mapCurrent ?? 3,
     mapMax: d._summary?.mapMax ?? 3,
+    extraBars: buildExtraBars(d),
     ini: d._summary?.ini ?? 0,
     hasPin: false,
     updatedAt: d._summary?.updatedAt || "",
