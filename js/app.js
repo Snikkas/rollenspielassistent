@@ -70,6 +70,7 @@ let dragMouseY=null, dragScrollRaf=null;
   }
 }
 function renderMain(){
+  if(UI.mapOpen) return;
   const mainEl=$('mainMount');
   if(!mainEl) return;
   const viewKey=UI.inLobby?'lobby':('sheet:'+S.activeTab);
@@ -88,7 +89,7 @@ function renderMain(){
   if(UI.openPwMenu) repositionOpenPwMenus();
 }
 
-function renderAll(userSave=true){applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);}
+function renderAll(userSave=true){if(UI.mapOpen)return;applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);}
 function renderFxPrompt(){let mount=$('fxPromptMount');if(!mount){mount=document.createElement('div');mount.id='fxPromptMount';document.body.appendChild(mount);}mount.innerHTML=renderFxPromptHtml();}
 
 const updateCalcDOM=()=>syncLiveCalculations();
@@ -6861,7 +6862,14 @@ const reqViewOnly=params.get('view')==='1';
 const reqNotes=params.get('notes')==='1';
 const forceSheet=params.get('sheet')==='1';
 const forceLobby=params.get('lobby')==='1';
-if(reqCharId){
+const forceMap=params.get('karte')==='1';
+if(forceMap){
+  UI.mapOpen=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null;
+  document.body.classList.add('map-mode');
+  applySessionTheme({allowSheetFallback:false});
+  fetchLobbyList(true);
+  import('./map.js').then((m)=>m.bootMap(params)).catch(()=>toast('Karte konnte nicht geladen werden.'));
+}else if(reqCharId){
   UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null;
   exitLobbyNeutralDice();
   renderAll(false);
