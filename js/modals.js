@@ -488,6 +488,7 @@ export function openSheetCtxMenu(anchorEl){
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},
     {icon:'📖',label:'Regeln & News',sub:'Regel-Wiki, Glossar & Patchnotes',action:'open-info',tip:'Regel-Wiki (Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen'},
+    {icon:'🗺️',label:'Offline-Karten',sub:'Karten bauen ohne Spielleitung',action:'open-offline-map',tip:'Eigenen Karten-Editor öffnen, exportieren und später importieren'},
     {icon:'💬',label:'Feedback',sub:'Nachricht an Admin & eigenes Log',action:'open-feedback',tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen'},
     {icon:'⚙️',label:'Optionen & Design',sub:'Export/Import, Themen & Hintergrund',action:'open-settings',tip:'Optionen & Design (JSON Export/Import, Themen, Hintergrund)'}
   );
@@ -527,6 +528,7 @@ export function openLobbyCtxMenu(anchorEl){
     {icon:'🛠️',label:'Lokalen Bogen öffnen',sub:'Lokal gespeicherten Bogen direkt öffnen / testen',action:'open-local-sheet',href:'?sheet=1',tip:'Öffnet den lokal gespeicherten Charakterbogen (oder einen Test-Bogen) direkt ohne Cloud-Zwang (Mittelklick = neuer Tab)'},
     {icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Eigenständiges Live-Würfel-Fenster öffnen/schließen'},
     {icon:'🗺️',label:'Kampagnenkarte',sub:'Tokens, Paint und Maß',href:mapPageHref(),tip:'Öffnet die Kampagnenkarte als eigene Seite. Mittelklick öffnet einen neuen Tab.'},
+    {icon:'🗺️',label:'Offline-Karten',sub:'Karten bauen ohne Spielleitung',action:'open-offline-map',tip:'Eigenen Karten-Editor öffnen, exportieren und später importieren'},
     ...(iniSt.active||iniIsGm?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Phase ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`P${iniSt.round}`:(INI.open?'Offen':''),tip:'Eigenständiges Initiative-Fenster öffnen/schließen'}]:[]),
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},

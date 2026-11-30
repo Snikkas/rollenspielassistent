@@ -2045,6 +2045,7 @@ document.addEventListener('click',async e=>{
     case 'close-livedice': LD.open=false; renderHeader(); renderDice(); renderLiveDice(); break;
     case 'dock-livedice':
     case 'toggle-dock-livedice': LD.docked=!LD.docked; if(LD.docked&&LD.floating){LD.floating=false;saveWinPref('livedice');} renderDice(); renderLiveDice(); break;
+    case 'open-offline-map': location.href = '?karte=1&offline=1'; break;
     case 'toggle-ini': INI.open=!INI.open; if(INI.open){INI.collapsed=false;syncCloudRegistry(false);} renderHeader(); renderInitiativeWindow(); break;
     case 'close-ini': INI.open=false; renderHeader(); renderInitiativeWindow(); break;
     case 'ini-popout': {

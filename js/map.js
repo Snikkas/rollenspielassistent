@@ -52,7 +52,8 @@ const M = {
   clip: [],
   pointer: { x: 0, y: 0 },
   charImgId: '',
-  editText: ''
+  editText: '',
+  offline: false
 };
 
 let mount = null;
@@ -81,6 +82,7 @@ function authBody() {
   };
 }
 async function post(body) {
+  if (M.offline) return offlinePost(body);
   try {
     const res = await fetch(endpoint(), {
       method: 'POST',
@@ -94,6 +96,115 @@ async function post(body) {
   } catch (e) {
     return { ok: false, error: 'Karten-Server nicht erreichbar.' };
   }
+}
+let offlineDbPromise = null;
+function offlineDb() {
+  if (!offlineDbPromise) offlineDbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open('scherbensturm-offline-maps', 1);
+    req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('packs')) req.result.createObjectStore('packs'); };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return offlineDbPromise;
+}
+function idbGet(key) {
+  return offlineDb().then((db) => new Promise((resolve, reject) => {
+    const req = db.transaction('packs').objectStore('packs').get(key);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  }));
+}
+function idbPut(key, value) {
+  return offlineDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction('packs', 'readwrite');
+    tx.objectStore('packs').put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  }));
+}
+function idbDel(key) {
+  return offlineDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction('packs', 'readwrite');
+    tx.objectStore('packs').delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  }));
+}
+function emptyBags() { return { tokens: [], strokes: [], images: [], shapes: [], texts: [] }; }
+function emptyPack(name) {
+  return { name: name || 'Karte', rev: 1, settings: { gridOn: true, metersPerCell: 1.5, cols: 40, rows: 28, bgColor: '#d4d4d8', gridColor: '#64748b', bgImageId: '', bgW: 0, bgH: 0 }, play: emptyBags(), map: emptyBags(), gm: { rev: 1, ...emptyBags() }, images: {}, gallery: [], actors: [], sections: [], resColors: {}, tokenDefaults: {}, charImages: {} };
+}
+async function offlinePayload(mapId) {
+  const indexRec = (await idbGet('index')) || { maps: [], activeMapId: '' };
+  const id = mapId || indexRec.activeMapId || indexRec.maps[0]?.id || '';
+  const pack = id ? await idbGet(id) : null;
+  if (pack?.images) Object.entries(pack.images).forEach(([imgId, url]) => { if (url) M.images.set(imgId, url); });
+  return { ok: true, role: 'gm', mapId: id, index: { rev: 1, activeMapId: indexRec.activeMapId || id, maps: indexRec.maps || [], playerMaps: {}, gallery: pack?.gallery || [], actors: pack?.actors || [], sections: pack?.sections || [], charImages: pack?.charImages || {}, resColors: pack?.resColors || {}, tokenDefaults: pack?.tokenDefaults || {} }, scene: pack ? { rev: pack.rev || 1, settings: pack.settings, play: pack.play, map: pack.map } : null, gm: pack?.gm || blankGm() };
+}
+async function saveOffline(op) {
+  if (!M.mapId) return;
+  const pack = (await idbGet(M.mapId)) || emptyPack('Karte');
+  if (M.scene) { pack.settings = M.scene.settings || pack.settings; pack.play = M.scene.play || pack.play; pack.map = M.scene.map || pack.map; pack.rev = (M.scene.rev || 0) + 1; M.scene.rev = pack.rev; }
+  pack.gm = M.gm || pack.gm;
+  if (op?.kind === 'setSections') pack.sections = op.sections || [];
+  if (op?.kind === 'putActor') {
+    pack.actors = pack.actors || [];
+    const rec = { id: op.id, name: op.name || 'Token', imgId: op.imgId || '', show: op.show !== false };
+    const i = pack.actors.findIndex((a) => a.id === op.id);
+    if (i >= 0) pack.actors[i] = { ...pack.actors[i], ...rec }; else pack.actors.push(rec);
+  }
+  if (op?.kind === 'delActor') pack.actors = (pack.actors || []).filter((a) => a.id !== op.id);
+  if (op?.kind === 'setResColors') pack.resColors = { ...(pack.resColors || {}), lp: op.lp, mlp: op.mlp, ap: op.ap, map: op.map };
+  if (op?.kind === 'setTokenDefault') { pack.tokenDefaults = pack.tokenDefaults || {}; if (op.reset) delete pack.tokenDefaults[op.id]; else pack.tokenDefaults[op.id] = { w: op.w, h: op.h, bars: op.bars }; }
+  if (op?.kind === 'setCharImage') { pack.charImages = pack.charImages || {}; if (op.imgId) pack.charImages[op.charId] = op.imgId; else delete pack.charImages[op.charId]; }
+  pack.images = pack.images || {};
+  M.images.forEach((url, imgId) => { pack.images[imgId] = url; });
+  pack.gallery = M.index?.gallery || pack.gallery || [];
+  await idbPut(M.mapId, pack);
+}
+async function offlinePost(body) {
+  const kind = body.op?.kind;
+  if (body.action === 'load') return offlinePayload(body.mapId || M.mapId);
+  if (body.action === 'image') {
+    const pack = await idbGet(M.mapId);
+    const url = pack?.images?.[body.imgId] || M.images.get(body.imgId) || '';
+    return url ? { ok: true, imgId: body.imgId, dataUrl: url } : { ok: false, error: 'Bild nicht gefunden.' };
+  }
+  if (body.action === 'upload') {
+    const pack = (await idbGet(M.mapId)) || emptyPack('Karte');
+    pack.images = pack.images || {};
+    pack.images[body.imgId] = body.dataUrl;
+    pack.gallery = pack.gallery || [];
+    if (!pack.gallery.some((g) => g.id === body.imgId)) pack.gallery.push({ id: body.imgId, name: 'Bild' });
+    await idbPut(M.mapId, pack);
+    M.images.set(body.imgId, body.dataUrl);
+    const data = await offlinePayload(M.mapId);
+    return { ok: true, imgId: body.imgId, index: data.index };
+  }
+  if (body.action !== 'mutate') return { ok: false, error: 'Offline nicht verfügbar.' };
+  const indexRec = (await idbGet('index')) || { maps: [], activeMapId: '' };
+  if (kind === 'createMap') {
+    if (!indexRec.maps.some((m) => m.id === body.op.id)) indexRec.maps.push({ id: body.op.id, name: body.op.name || 'Karte' });
+    if (!indexRec.activeMapId) indexRec.activeMapId = body.op.id;
+    await idbPut('index', indexRec);
+    await idbPut(body.op.id, emptyPack(body.op.name || 'Karte'));
+    return offlinePayload(body.op.id);
+  }
+  if (kind === 'renameMap') {
+    indexRec.maps.forEach((m) => { if (m.id === body.op.mapId) m.name = body.op.name; });
+    await idbPut('index', indexRec);
+    return offlinePayload(M.mapId);
+  }
+  if (kind === 'deleteMap') {
+    indexRec.maps = indexRec.maps.filter((m) => m.id !== body.op.mapId);
+    if (indexRec.activeMapId === body.op.mapId) indexRec.activeMapId = indexRec.maps[0]?.id || '';
+    await idbPut('index', indexRec);
+    await idbDel(body.op.mapId);
+    return offlinePayload(indexRec.activeMapId);
+  }
+  if (kind === 'setActive') { indexRec.activeMapId = body.op.mapId; await idbPut('index', indexRec); return offlinePayload(M.mapId); }
+  await saveOffline(body.op);
+  return offlinePayload(M.mapId);
 }
 
 function accessibleCamps() {
@@ -261,7 +372,7 @@ function deniedHtml(text) {
 }
 function pickerHtml(camps) {
   const buttons = camps.map((c) => `<a class="btn" href="?karte=1&amp;camp=${esc(c.id)}">${esc(c.name || 'Kampagne')}</a>`).join('');
-  return `<div class="map-empty"><h2>Kampagne wählen</h2><p class="map-note">Jede Kampagne hat ein eigenes Karten-Set. Spieler sehen nur die aktive Szene.</p><div class="map-list">${buttons || '<p>Keine Kampagne frei.</p>'}</div><a class="btn" href="?lobby=1">Zur Lobby</a></div>`;
+  return `<div class="map-empty"><h2>Kampagne wählen</h2><p class="map-note">Jede Kampagne hat ein eigenes Karten-Set. Spieler sehen nur die aktive Szene.</p><div class="map-list">${buttons || '<p>Keine Kampagne frei.</p>'}</div><a class="btn" href="?karte=1&amp;offline=1">Offline-Editor</a><a class="btn" href="?lobby=1">Zur Lobby</a></div>`;
 }
 
 function icon(name) {
@@ -291,12 +402,15 @@ function headerHtml() {
   const activeBtn = canControl() && M.mapId && !active
     ? `<button type="button" class="btn btn-pri" data-map="activate">Für Spieler aktiv</button>`
     : (canControl() && active ? `<span class="map-note">Aktiv</span>` : '');
+  const tools = `<button type="button" class="btn" data-map="export-map">Export</button><button type="button" class="btn" data-map="import-map">Import</button><a class="btn" href="?karte=1&amp;offline=1">Offline</a>`;
+  if (M.offline) return `<a class="btn" href="?lobby=1">Lobby</a><strong>Offline-Editor</strong>${mapCtrl}${tools}`;
   return `<a class="btn" href="?lobby=1">Lobby</a>
     <select id="mapCamp" class="inp" aria-label="Kampagne">${campOpts}</select>
     ${mapCtrl}
     ${activeBtn}
     <button type="button" class="btn" data-action="lobby-open-dice">Würfel</button>
-    <button type="button" class="btn" data-map="ini">Initiative</button>`;
+    <button type="button" class="btn" data-map="ini">Initiative</button>
+    ${tools}`;
 }
 function layersHtml() {
   if (!canControl()) return '';
@@ -349,7 +463,7 @@ function shellHtml() {
       </div>
       <aside id="mapSide" class="map-side ${M.charsOpen ? 'open' : ''}" aria-label="Seitenleiste"></aside>
     </div>
-    <input id="mapFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>`;
+    <input id="mapFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden><input id="mapImport" type="file" accept="application/json,.json" hidden>`;
 }
 
 function strokeSvg(strokes) {
@@ -372,21 +486,22 @@ function tokenHtml(t, layer) {
   const box = tokenBox(t);
   const src = tokenSrc(t);
   const face = src ? `<img src="${esc(src)}" alt="">` : `<span>${esc((t.label || '?').slice(0, 2))}</span>`;
-  return `<div class="map-hit ${picked(t.id) ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="token" data-layer="${layer}" style="left:${box.x}px;top:${box.y}px;width:${Math.max(32, box.w)}px;height:${Math.max(32, box.h)}px;z-index:${toInt(t.z, 0)};transform:rotate(${nnum(t.rot)}deg);display:flex;flex-direction:column">
+  const barPlace = ['above', 'over-top', 'over-bottom', 'below'].includes(t.barPlace) ? t.barPlace : 'below';
+  const namePlace = t.namePlace === 'above' ? 'above' : 'below';
+  return `<div class="map-hit map-token ${picked(t.id) ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="token" data-layer="${layer}" style="left:${box.x}px;top:${box.y}px;width:${Math.max(32, box.w)}px;height:${Math.max(32, box.h)}px;z-index:${toInt(t.z, 0)};transform:rotate(${nnum(t.rot)}deg)">
     <div class="map-tok-face">${face}</div>
-    <div class="map-tok-bars">${barsHtml(t.charId, t.bars)}</div>
-    <span class="map-tok-name">${esc(t.label || '')}</span>
+    <div class="map-tok-bars place-${barPlace}">${barsHtml(t.charId, t.bars)}</div>
+    <span class="map-tok-name place-${namePlace}">${esc(t.label || '')}</span>
   </div>`;
 }
 function imageHtml(im, layer) {
   const src = M.images.get(im.imgId) || '';
-  const live = M.tool === 'select' && M.layer === layer ? '1' : '0';
-  return `<div class="map-hit map-img ${M.selectedId === im.id ? 'on' : ''}" data-id="${esc(im.id)}" data-kind="image" data-layer="${layer}" data-live="${live}" style="left:${im.x}px;top:${im.y}px;width:${im.w}px;height:${im.h}px">${src ? `<img src="${esc(src)}" alt="">` : ''}</div>`;
+  return `<div class="map-hit map-img ${picked(im.id) ? 'on' : ''}" data-id="${esc(im.id)}" data-kind="image" data-layer="${layer}" style="left:${im.x}px;top:${im.y}px;width:${im.w}px;height:${im.h}px">${src ? `<img src="${esc(src)}" alt="">` : ''}</div>`;
 }
 function shapeHtml(s, layer) {
   const stroke = hexOk(s.color) ? s.color : 'transparent';
   const fill = hexOk(s.fill) ? s.fill : 'transparent';
-  return `<div class="map-hit map-shape ${s.kind === 'circle' ? 'circle' : ''} ${M.selectedId === s.id ? 'on' : ''}" data-id="${esc(s.id)}" data-kind="shape" data-layer="${layer}" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;background:${fill};border:${toInt(s.width, 3)}px solid ${stroke};z-index:${toInt(s.z, 0)};transform:rotate(${nnum(s.rot)}deg)"></div>`;
+  return `<div class="map-hit map-shape ${s.kind === 'circle' ? 'circle' : ''} ${picked(s.id) ? 'on' : ''}" data-id="${esc(s.id)}" data-kind="shape" data-layer="${layer}" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;background:${fill};border:${toInt(s.width, 3)}px solid ${stroke};z-index:${toInt(s.z, 0)};transform:rotate(${nnum(s.rot)}deg)"></div>`;
 }
 function textHtml(t, layer) {
   const editing = M.editText === t.id;
@@ -398,7 +513,7 @@ function strokeHitHtml(s, layer) {
   const b = boxOf(s, 'stroke');
   const pts = (s.points || []).map((p) => `${Math.round(p[0] - b.x)},${Math.round(p[1] - b.y)}`).join(' ');
   const color = hexOk(s.color) ? s.color : '#f43f5e';
-  return `<div class="map-hit map-stroke ${M.selectedId === s.id ? 'on' : ''}" data-id="${esc(s.id)}" data-kind="stroke" data-layer="${layer}" style="left:${b.x}px;top:${b.y}px;width:${Math.max(12, b.w)}px;height:${Math.max(12, b.h)}px;z-index:${toInt(s.z, 0)};transform:rotate(${nnum(s.rot)}deg)"><svg viewBox="0 0 ${Math.max(12, b.w)} ${Math.max(12, b.h)}" width="100%" height="100%"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="${clamp(toInt(s.width, 4), 1, 48)}" stroke-linecap="round" stroke-linejoin="round"></polyline></svg></div>`;
+  return `<div class="map-hit map-stroke ${picked(s.id) ? 'on' : ''}" data-id="${esc(s.id)}" data-kind="stroke" data-layer="${layer}" style="left:${b.x}px;top:${b.y}px;width:${Math.max(12, b.w)}px;height:${Math.max(12, b.h)}px;z-index:${toInt(s.z, 0)};transform:rotate(${nnum(s.rot)}deg)"><svg viewBox="0 0 ${Math.max(12, b.w)} ${Math.max(12, b.h)}" width="100%" height="100%"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="${clamp(toInt(s.width, 4), 1, 48)}" stroke-linecap="round" stroke-linejoin="round"></polyline></svg></div>`;
 }
 function propsHtml(bag, layer) {
   if (!bag) return '';
@@ -876,13 +991,71 @@ async function renameMap(name) {
 }
 async function deleteMap() {
   if (!M.mapId) return;
-  if (M.banner !== 'Löschen bestätigen') { M.banner = 'Löschen bestätigen'; paint(true, false); return; }
+  if (!window.confirm('Diese Karte wirklich löschen?')) return;
+  if (!window.confirm('Endgültig löschen? Das kann nicht rückgängig gemacht werden.')) return;
   M.banner = '';
   const data = await commitIndex({ kind: 'deleteMap', mapId: M.mapId });
   if (!data) return;
   M.mapId = data.mapId || '';
   M.fitted = false;
   await reload({ fitCam: true });
+}
+function downloadPack(pack) {
+  const blob = new Blob([JSON.stringify(pack)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = String(pack.name || 'karte').replace(/[^\w\-]+/g, '_') + '.karte.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+async function exportMap() {
+  if (!M.scene) { toast('Keine Karte offen.'); return; }
+  await ensureImages();
+  const images = {};
+  collectImgIds().forEach((id) => { const url = M.images.get(id); if (url) images[id] = url; });
+  const name = (M.index?.maps || []).find((m) => m.id === M.mapId)?.name || 'Karte';
+  downloadPack({ v: 1, name, settings: M.scene.settings, play: M.scene.play, map: M.scene.map, gm: canControl() ? M.gm : null, images });
+}
+function rewriteBag(bag, ids) {
+  const next = JSON.parse(JSON.stringify(bag || emptyBags()));
+  (next.tokens || []).forEach((t) => { if (ids[t.imgId]) t.imgId = ids[t.imgId]; });
+  (next.images || []).forEach((im) => { if (ids[im.imgId]) im.imgId = ids[im.imgId]; });
+  return next;
+}
+async function importPack(pack) {
+  if (!pack || pack.v !== 1) { toast('Keine gültige Kartendatei.'); return; }
+  if (M.offline) {
+    const id = newId('map_');
+    const indexRec = (await idbGet('index')) || { maps: [], activeMapId: '' };
+    indexRec.maps.push({ id, name: pack.name || 'Import' });
+    indexRec.activeMapId = id;
+    await idbPut('index', indexRec);
+    await idbPut(id, { ...emptyPack(pack.name), settings: pack.settings, play: pack.play || emptyBags(), map: pack.map || emptyBags(), gm: pack.gm || blankGm(), images: pack.images || {} });
+    M.mapId = id;
+    await reload({ fitCam: true });
+    return;
+  }
+  if (!canControl()) { toast('In eine Kampagne importiert nur die Spielleitung. Im Offline-Editor kann jeder importieren.'); return; }
+  const id = newId('map_');
+  if (!await commitIndex({ kind: 'createMap', id, name: pack.name || 'Import' })) return;
+  M.mapId = id;
+  await reload();
+  const ids = {};
+  for (const [oldId, url] of Object.entries(pack.images || {})) {
+    if (!url) continue;
+    const imgId = newId('im_');
+    const data = await post({ action: 'upload', imgId, dataUrl: url });
+    if (data?.ok) { ids[oldId] = data.imgId; M.images.set(data.imgId, url); }
+  }
+  const settings = { ...(pack.settings || {}) };
+  if (ids[settings.bgImageId]) settings.bgImageId = ids[settings.bgImageId];
+  await commit({ kind: 'importScene', layer: 'play', settings, play: rewriteBag(pack.play, ids), map: rewriteBag(pack.map, ids), gm: pack.gm ? rewriteBag(pack.gm, ids) : null });
+  M.fitted = false;
+  await reload({ fitCam: true });
+}
+async function importMapFile(file) {
+  if (!file) return;
+  try { await importPack(JSON.parse(await file.text())); } catch (e) { toast('Datei nicht lesbar.'); }
 }
 async function saveText() {
   const hit = selected();
@@ -1035,20 +1208,28 @@ function measureUrl(url) {
     im.src = url;
   });
 }
+async function deleteMany(pairs) {
+  hideFloats();
+  const by = {};
+  pairs.forEach(({ id, layer }) => {
+    const bag = layerDoc(layer);
+    if (!bag) return;
+    ['tokens', 'strokes', 'images', 'shapes', 'texts'].forEach((key) => {
+      if (Array.isArray(bag[key])) bag[key] = bag[key].filter((x) => x && x.id !== id);
+    });
+    (by[layer] = by[layer] || []).push(id);
+  });
+  M.selectedId = '';
+  M.sel = [];
+  fillWorld();
+  syncMask();
+  fillSide();
+  for (const [layer, ids] of Object.entries(by)) await commit({ kind: 'del', layer, ids });
+}
 async function deleteObj(id, layer) {
   const hit = findObj(layer, id);
   if (!hit || !canDelete(hit.obj)) return;
-  const bag = layerDoc(layer);
-  if (bag) {
-    for (const key of ['tokens', 'strokes', 'images', 'shapes', 'texts']) {
-      if (!Array.isArray(bag[key])) continue;
-      bag[key] = bag[key].filter((x) => x && x.id !== id);
-    }
-  }
-  if (M.selectedId === id) M.selectedId = '';
-  fillWorld();
-  fillSide();
-  await commit({ kind: 'del', layer, id });
+  await deleteMany([{ id, layer }]);
 }
 async function toggleBar(id, key, on) {
   const hit = findObj(M.layer, id) || selected();
@@ -1112,6 +1293,18 @@ function positionHit(id, obj, kind) {
   el.style.height = b.h + 'px';
 }
 
+function selectionHits() {
+  const ids = new Set([M.selectedId, ...(M.sel || [])].filter(Boolean));
+  const out = [];
+  ['play', 'map', 'gm'].forEach((layer) => {
+    const bag = layerDoc(layer);
+    if (!bag) return;
+    [['tokens', 'token'], ['shapes', 'shape'], ['texts', 'text'], ['images', 'image'], ['strokes', 'stroke']].forEach(([key, kind]) => {
+      (bag[key] || []).forEach((obj) => { if (obj && ids.has(obj.id)) out.push({ obj, kind }); });
+    });
+  });
+  return out;
+}
 function syncMask() {
   const stage = $('mapStage');
   if (!stage) return;
@@ -1123,16 +1316,38 @@ function syncMask() {
     mask.innerHTML = '<i data-h="nw" style="left:0;top:0"></i><i data-h="n" style="left:50%;top:0"></i><i data-h="ne" style="left:100%;top:0"></i><i data-h="e" style="left:100%;top:50%"></i><i data-h="se" style="left:100%;top:100%"></i><i data-h="s" style="left:50%;top:100%"></i><i data-h="sw" style="left:0;top:100%"></i><i data-h="w" style="left:0;top:50%"></i><i data-h="rot"></i>';
     stage.appendChild(mask);
   }
+  let group = $('mapGroup');
+  if (!group) {
+    group = document.createElement('div');
+    group.id = 'mapGroup';
+    group.className = 'map-group';
+    stage.appendChild(group);
+  }
+  const hits = selectionHits();
   const hit = selected();
   mask.classList.toggle('on', Boolean(hit));
-  if (!hit) return;
-  const b = boxOf(hit.obj, hit.kind);
-  const tl = worldToScreen(b.x, b.y);
-  mask.style.left = tl.x + 'px';
-  mask.style.top = tl.y + 'px';
-  mask.style.width = Math.max(12, b.w * M.cam.s) + 'px';
-  mask.style.height = Math.max(12, b.h * M.cam.s) + 'px';
-  mask.style.transform = `rotate(${nnum(hit.obj.rot)}deg)`;
+  if (hit) {
+    const b = boxOf(hit.obj, hit.kind);
+    const tl = worldToScreen(b.x, b.y);
+    mask.style.left = tl.x + 'px';
+    mask.style.top = tl.y + 'px';
+    mask.style.width = Math.max(12, b.w * M.cam.s) + 'px';
+    mask.style.height = Math.max(12, b.h * M.cam.s) + 'px';
+    mask.style.transform = `rotate(${nnum(hit.obj.rot)}deg)`;
+  }
+  if (hits.length < 2) { group.classList.remove('on'); return; }
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  hits.forEach((h) => {
+    const b = boxOf(h.obj, h.kind);
+    x1 = Math.min(x1, b.x); y1 = Math.min(y1, b.y); x2 = Math.max(x2, b.x + b.w); y2 = Math.max(y2, b.y + b.h);
+  });
+  const tl = worldToScreen(x1, y1);
+  const br = worldToScreen(x2, y2);
+  group.classList.add('on');
+  group.style.left = tl.x + 'px';
+  group.style.top = tl.y + 'px';
+  group.style.width = Math.max(12, br.x - tl.x) + 'px';
+  group.style.height = Math.max(12, br.y - tl.y) + 'px';
 }
 
 function previewShape(a, b) {
@@ -1173,7 +1388,12 @@ function syncPop() {
     const labels = { lp: 'LP', mlp: 'mLP', ap: 'AP', map: 'mAP' };
     const keys = ['lp', 'mlp', 'ap', 'map', ...extraBars(hit.obj.charId).map((x) => x.id)];
     const on = new Set(hit.obj.bars || ['lp', 'mlp']);
+    const barPlace = hit.obj.barPlace || 'below';
+    const namePlace = hit.obj.namePlace === 'above' ? 'above' : 'below';
+    const placeBtn = (act, id, label, on) => `<button type="button" class="btn ${on ? 'on' : ''}" data-map="${act}" data-place="${id}">${label}</button>`;
     pop.innerHTML = keys.map((k) => `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(hit.obj.id)}" data-bar="${k}" ${on.has(k) ? 'checked' : ''}>${esc(labels[k] || extraBars(hit.obj.charId).find((x) => x.id === k)?.name || k)}</label>`).join('')
+      + `<p class="map-note">Balken</p>${placeBtn('bar-place', 'below', 'Unter dem Token', barPlace === 'below')}${placeBtn('bar-place', 'above', 'Über dem Token', barPlace === 'above')}${placeBtn('bar-place', 'over-top', 'Oben überlappend', barPlace === 'over-top')}${placeBtn('bar-place', 'over-bottom', 'Unten überlappend', barPlace === 'over-bottom')}`
+      + `<p class="map-note">Name</p>${placeBtn('name-place', 'below', 'Name unten', namePlace === 'below')}${placeBtn('name-place', 'above', 'Name oben', namePlace === 'above')}`
       + `<button type="button" class="btn" data-map="save-default" data-id="${esc(hit.obj.id)}">Default-Token aktualisieren</button><button type="button" class="btn btn-reset" data-map="reset-default" data-id="${esc(hit.obj.actorId || hit.obj.charId || hit.obj.id)}">${M.resetArm === (hit.obj.actorId || hit.obj.charId || hit.obj.id) ? 'Wirklich zurücksetzen?' : 'Reset'}</button>`;
     return;
   }
@@ -1243,9 +1463,47 @@ function hitAt(world) {
   }
   return null;
 }
+let holdTimer = 0;
+function clearHold() { clearTimeout(holdTimer); holdTimer = 0; }
+function showPing(x, y) {
+  const stage = $('mapStage');
+  if (!stage) return;
+  const p = worldToScreen(x, y);
+  const node = document.createElement('div');
+  node.className = 'map-ping-set';
+  node.style.left = p.x + 'px';
+  node.style.top = p.y + 'px';
+  node.innerHTML = '<i class="map-ping"></i><i class="map-ping b"></i><i class="map-ping c"></i>';
+  stage.appendChild(node);
+  setTimeout(() => node.remove(), 1300);
+}
+function centerOn(x, y) {
+  const box = stageBox();
+  if (!box) return;
+  M.cam.x = box.width / 2 - x * M.cam.s;
+  M.cam.y = box.height / 2 - y * M.cam.s;
+  applyCam();
+}
+function armHold(e, world) {
+  clearHold();
+  M.holdPinged = false;
+  if (M.tool !== 'select' && M.tool !== 'nav') return;
+  const shift = e.shiftKey;
+  holdTimer = setTimeout(() => {
+    M.holdPinged = true;
+    gesture = null;
+    const band = $('mapBand');
+    if (band) band.hidden = true;
+    $('mapStage')?.classList.remove('panning');
+    showPing(world.x, world.y);
+    if (!M.offline) broadcast({ kind: 'ping', x: world.x, y: world.y, cam: Boolean(shift && canControl()) }, { ephemeral: true });
+    if (shift && canControl()) centerOn(world.x, world.y);
+  }, 2000);
+}
 function startSingle(e) {
   const world = eventToWorld(e);
   M.pointer = world;
+  armHold(e, world);
   if (M.tool === 'nav') {
     gesture = { type: 'pan', pointerId: e.pointerId, start: world, sx: e.clientX, sy: e.clientY, ox: M.cam.x, oy: M.cam.y, moved: false };
     $('mapStage')?.classList.add('panning');
@@ -1335,6 +1593,7 @@ function onPointerMove(e) {
   if (!gesture || gesture.pointerId !== e.pointerId) return;
   const world = eventToWorld(e);
   M.pointer = world;
+  if (holdTimer && gesture?.start && Math.hypot(world.x - gesture.start.x, world.y - gesture.start.y) > 8) { gesture.moved = true; clearHold(); }
   if (gesture.type === 'pan') {
     const dx = e.clientX - gesture.sx;
     const dy = e.clientY - gesture.sy;
@@ -1538,6 +1797,8 @@ function placeText(at) {
 
 function finishPointer(e) {
   pointers.delete(e.pointerId);
+  clearHold();
+  if (M.holdPinged) { M.holdPinged = false; gesture = null; return; }
   if (gesture?.type === 'pinch') {
     if (pointers.size < 2) gesture = null;
     return;
@@ -1823,6 +2084,18 @@ function onClick(e) {
   if (act === 'create') { createMap(); return; }
   if (act === 'activate') { activate(); return; }
   if (act === 'del-map') { deleteMap(); return; }
+  if (act === 'export-map') { exportMap(); return; }
+  if (act === 'import-map') { $('mapImport')?.click(); return; }
+  if (act === 'bar-place' || act === 'name-place') {
+    const hit = selected();
+    if (!hit || hit.kind !== 'token') return;
+    if (act === 'bar-place') hit.obj.barPlace = b.dataset.place;
+    else hit.obj.namePlace = b.dataset.place;
+    M.gearDirty = true;
+    fillWorld();
+    commit({ kind: 'putToken', layer: hit.layer, token: hit.obj });
+    return;
+  }
   if (act === 'opt-toggle') { M.optShut = !M.optShut; syncChrome(); return; }
   if (act === 'assign-all') { assignAll(); return; }
   if (act === 'char-sheet-img') { commitIndex({ kind: 'setCharImage', charId: b.dataset.id, imgId: '' }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); fillWorld(); }); return; }
@@ -1940,14 +2213,13 @@ function onKey(e) {
   if (!e.ctrlKey && !e.metaKey && key === 'c') { M.tool = 'select'; syncChrome(); return; }
   if (!e.ctrlKey && !e.metaKey && key === 'v') { M.tool = 'nav'; syncChrome(); return; }
   if (e.key === 'Delete' || e.key === 'Backspace') {
-    const ids = [...new Set([M.selectedId, ...(M.sel || [])].filter(Boolean))];
-    if (!ids.length) return;
-    e.preventDefault();
-    hideFloats();
-    ids.forEach((id) => {
+    const pairs = [...new Set([M.selectedId, ...(M.sel || [])].filter(Boolean))].map((id) => {
       const hit = ['play', 'map', 'gm'].map((layer) => findObj(layer, id)).find(Boolean);
-      if (hit) deleteObj(hit.obj.id, hit.layer);
-    });
+      return hit ? { id: hit.obj.id, layer: hit.layer } : null;
+    }).filter(Boolean);
+    if (!pairs.length) return;
+    e.preventDefault();
+    deleteMany(pairs);
   }
 }
 function onLive(msg) {
@@ -1981,6 +2253,7 @@ function onLive(msg) {
     return;
   }
   if (msg.type !== 'map_op' || msg.mapId !== M.mapId) return;
+  if (msg.ephemeral && msg.op?.kind === 'ping') { showPing(msg.op.x, msg.op.y); if (msg.op.cam) centerOn(msg.op.x, msg.op.y); return; }
   if (msg.ephemeral && msg.op?.kind === 'measure') {
     if (msg.op.clear) showMeasure(null, null);
     else showMeasure(msg.op.a, msg.op.b, msg.op.mode, msg.op.angle);
@@ -2107,7 +2380,7 @@ function bind() {
     commit({ kind: 'putText', layer: hit.layer, text: hit.obj }).then(() => fillWorld());
   });
   mount.addEventListener('change', onChange);
-  mount.addEventListener('change', (e) => { if (e.target.id === 'mapFile') { onFile(e.target.files?.[0]); e.target.value = ''; } });
+  mount.addEventListener('change', (e) => { if (e.target.id === 'mapFile') { onFile(e.target.files?.[0]); e.target.value = ''; } if (e.target.id === 'mapImport') { importMapFile(e.target.files?.[0]); e.target.value = ''; } });
   mount.addEventListener('input', (e) => {
     if (e.target.id !== 'mapZoom') return;
     const box = stageBox();
@@ -2139,6 +2412,14 @@ export async function bootMap(params) {
   mount.className = 'map-app';
   document.body.appendChild(mount);
   mount.innerHTML = '<div class="map-empty"><p>Lade Karte…</p></div>';
+  if (params.get('offline') === '1') {
+    M.offline = true;
+    M.role = 'gm';
+    M.campId = 'offline';
+    bind();
+    await reload({ fitCam: true });
+    return;
+  }
   await fetchLobbyList(true);
   if (!CLOUD.currentUser && !CLOUD.isAdmin) {
     mount.innerHTML = deniedHtml('Melde dich in der Lobby an, dann öffne die Karte erneut.');
