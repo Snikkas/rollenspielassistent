@@ -14,8 +14,8 @@ const MAX_IMAGES = 40;
 const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
-const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "setActive", "setPlayerMap", "setCharAccess", "galleryRename", "galleryOrder"]);
-const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText"]);
+const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "setActive", "setPlayerMap", "setCharAccess", "galleryRename", "galleryOrder", "putActor", "delActor", "setResColors"]);
+const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -85,7 +85,7 @@ const blankScene = () => ({
   map: blankBag()
 });
 const blankGm = () => ({ rev: 0, updatedAtMs: 0, ...blankBag() });
-const blankIndex = () => ({ rev: 0, activeMapId: "", maps: [], playerMaps: {}, charAccess: {}, gallery: [] });
+const blankIndex = () => ({ rev: 0, activeMapId: "", maps: [], playerMaps: {}, charAccess: {}, gallery: [], actors: [], resColors: {} });
 const idxKey = (campId) => `_mapidx_${campId}`;
 const sceneKey = (campId, mapId) => `_mapscene_${campId}_${mapId}`;
 const gmKey = (campId, mapId) => `_mapgm_${campId}_${mapId}`;
@@ -95,6 +95,21 @@ function ensureBag(doc, layer) {
   const bag = layer === "gm" ? doc : (doc[layer] && typeof doc[layer] === "object" ? doc[layer] : (doc[layer] = blankBag()));
   for (const key of BAG_KEYS) if (!Array.isArray(bag[key])) bag[key] = [];
   return bag;
+}
+
+function valueMap(raw) {
+  const values = {};
+  if (!raw || typeof raw !== "object") return values;
+  for (const [k, v] of Object.entries(raw)) {
+    if (/^(?:lp|mlp|ap|map|cres|[A-Za-z0-9_-]{1,40})$/.test(k)) values[k] = clamp(int(v, 0), -9999, 9999);
+  }
+  return values;
+}
+function colorMap(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const k of ["lp", "mlp", "ap", "map", "cres"]) if (hexOk(raw[k])) out[k] = raw[k];
+  return out;
 }
 
 function publicToken(t) {
@@ -108,6 +123,10 @@ function publicToken(t) {
     label: String(t?.label || "").replace(/[\u0000-\u001f]/g, "").slice(0, 40),
     imgId: idOk(t?.imgId) ? t.imgId : "",
     bars: bars.length ? bars : ["lp", "mlp"],
+    values: valueMap(t?.values),
+    actorId: idOk(t?.actorId) ? t.actorId : "",
+    z: clamp(int(t?.z, 0), -100000, 100000),
+    rot: clamp(Math.round(num(t?.rot, 0)), -360, 360),
     seq: int(t?.seq, 0)
   };
   if (t?.w) {
@@ -126,7 +145,10 @@ function publicStroke(s) {
     owner: low(s?.owner),
     color: hexOk(s?.color) ? s.color : "#f43f5e",
     width: clamp(int(s?.width, 4), 1, 48),
-    points: pts
+    points: pts,
+    z: clamp(int(s?.z, 0), -100000, 100000),
+    rot: clamp(Math.round(num(s?.rot, 0)), -360, 360),
+    seq: int(s?.seq, 0)
   };
 }
 function publicImage(im) {
@@ -138,7 +160,9 @@ function publicImage(im) {
     y: clamp(num(im?.y, 0), -20000, 20000),
     w: clamp(int(im?.w, 128), 16, 8192),
     h: clamp(int(im?.h, 128), 16, 8192),
-    seq: int(im?.seq, 0)
+    seq: int(im?.seq, 0),
+    z: clamp(int(im?.z, 0), -100000, 100000),
+    rot: clamp(Math.round(num(im?.rot, 0)), -360, 360)
   };
 }
 function publicShape(s) {
@@ -150,6 +174,11 @@ function publicShape(s) {
     w: clamp(int(s?.w, 64), 8, 8192),
     h: clamp(int(s?.h, 64), 8, 8192),
     color: hexOk(s?.color) ? s.color : "#38bdf8",
+    fill: hexOk(s?.fill) ? s.fill : "",
+    kind: s?.kind === "circle" ? "circle" : "rect",
+    width: clamp(int(s?.width, 3), 1, 48),
+    z: clamp(int(s?.z, 0), -100000, 100000),
+    rot: clamp(Math.round(num(s?.rot, 0)), -360, 360),
     seq: int(s?.seq, 0)
   };
 }
@@ -167,38 +196,72 @@ function publicText(t) {
     italic: Boolean(t?.italic),
     underline: Boolean(t?.underline),
     color: hexOk(t?.color) ? t.color : "#0f172a",
+    z: clamp(int(t?.z, 0), -100000, 100000),
+    rot: clamp(Math.round(num(t?.rot, 0)), -360, 360),
     seq: int(t?.seq, 0)
   };
 }
-function publicBag(bag) {
+function onBoard(obj, kind, clip) {
+  if (!clip) return true;
+  let x = num(obj?.x, 0);
+  let y = num(obj?.y, 0);
+  let w = num(obj?.w, 64);
+  let h = num(obj?.h, 64);
+  if (kind === "stroke") {
+    const pts = obj?.points || [];
+    if (!pts.length) return false;
+    x = pts[0][0];
+    y = pts[0][1];
+    let maxX = x;
+    let maxY = y;
+    for (const p of pts) {
+      x = Math.min(x, p[0]);
+      y = Math.min(y, p[1]);
+      maxX = Math.max(maxX, p[0]);
+      maxY = Math.max(maxY, p[1]);
+    }
+    w = maxX - x;
+    h = maxY - y;
+  } else if (kind === "token" && !obj?.w) {
+    x -= 32;
+    y -= 32;
+    w = 72;
+    h = 96;
+  }
+  return x < clip.cols * 64 && y < clip.rows * 64 && x + w > 0 && y + h > 0;
+}
+function publicBag(bag, clip) {
   const b = bag && typeof bag === "object" ? bag : {};
+  const keep = (arr, kind, map) => (Array.isArray(arr) ? arr : []).map(map).filter((o) => onBoard(o, kind, clip));
   return {
-    tokens: (Array.isArray(b.tokens) ? b.tokens : []).map(publicToken),
-    strokes: (Array.isArray(b.strokes) ? b.strokes : []).map(publicStroke),
-    images: (Array.isArray(b.images) ? b.images : []).map(publicImage),
-    shapes: (Array.isArray(b.shapes) ? b.shapes : []).map(publicShape),
-    texts: (Array.isArray(b.texts) ? b.texts : []).map(publicText)
+    tokens: keep(b.tokens, "token", publicToken),
+    strokes: keep(b.strokes, "stroke", publicStroke),
+    images: keep(b.images, "image", publicImage),
+    shapes: keep(b.shapes, "shape", publicShape),
+    texts: keep(b.texts, "text", publicText)
   };
 }
-function publicScene(scene) {
+function publicScene(scene, hideOffGrid) {
   const s = scene || blankScene();
   const bg = s.settings || {};
+  const settings = {
+    gridOn: Boolean(bg.gridOn),
+    metersPerCell: clamp(num(bg.metersPerCell, 1.5), 0.1, 100),
+    bgImageId: idOk(bg.bgImageId) ? bg.bgImageId : "",
+    bgW: clamp(int(bg.bgW, 0), 0, 8192),
+    bgH: clamp(int(bg.bgH, 0), 0, 8192),
+    bgColor: hexOk(bg.bgColor) ? bg.bgColor : "#d4d4d8",
+    gridColor: hexOk(bg.gridColor) ? bg.gridColor : "#64748b",
+    cols: clamp(int(bg.cols, 40), 4, 200),
+    rows: clamp(int(bg.rows, 28), 4, 200)
+  };
+  const clip = hideOffGrid ? settings : null;
   return {
     rev: int(s.rev, 0),
     updatedAtMs: int(s.updatedAtMs, 0),
-    settings: {
-      gridOn: Boolean(bg.gridOn),
-      metersPerCell: clamp(num(bg.metersPerCell, 1.5), 0.1, 100),
-      bgImageId: idOk(bg.bgImageId) ? bg.bgImageId : "",
-      bgW: clamp(int(bg.bgW, 0), 0, 8192),
-      bgH: clamp(int(bg.bgH, 0), 0, 8192),
-      bgColor: hexOk(bg.bgColor) ? bg.bgColor : "#d4d4d8",
-      gridColor: hexOk(bg.gridColor) ? bg.gridColor : "#64748b",
-      cols: clamp(int(bg.cols, 40), 4, 200),
-      rows: clamp(int(bg.rows, 28), 4, 200)
-    },
-    play: publicBag(s.play),
-    map: publicBag(s.map)
+    settings,
+    play: publicBag(s.play, clip),
+    map: publicBag(s.map, clip)
   };
 }
 function publicGm(gm) {
@@ -221,13 +284,15 @@ function publicIndex(index, auth, visibleMapId) {
       playerMaps: index?.playerMaps && typeof index.playerMaps === "object" ? index.playerMaps : {},
       charAccess: index?.charAccess && typeof index.charAccess === "object" ? index.charAccess : {},
       gallery: Array.isArray(index?.gallery) ? index.gallery.map((g) => ({ id: String(g.id || ""), name: cleanName(g.name, "Bild") })).filter((g) => idOk(g.id)) : [],
+      actors: Array.isArray(index?.actors) ? index.actors.filter((a) => a && idOk(a.id)).map((a) => ({ id: a.id, name: cleanName(a.name, "Figur"), imgId: idOk(a.imgId) ? a.imgId : "" })) : [],
+      resColors: colorMap(index?.resColors),
       players: auth.allowed || []
     };
   }
   const one = maps.find((m) => m && m.id === visibleMapId);
   const access = index?.charAccess && typeof index.charAccess === "object" ? index.charAccess : {};
   const shown = Object.entries(access).filter(([, v]) => v && v.show).map(([id, v]) => ({ id, link: Boolean(v.link) }));
-  return { rev: int(index?.rev, 0), activeMapId: visibleMapId || "", maps: one ? [slim(one)] : [], access: shown };
+  return { rev: int(index?.rev, 0), activeMapId: visibleMapId || "", maps: one ? [slim(one)] : [], access: shown, resColors: colorMap(index?.resColors) };
 }
 
 function refsOf(scene, gm) {
@@ -265,7 +330,7 @@ function payloadFor(auth, index, scene, gm, mapId) {
     role: roleOf(auth),
     mapId: mapId || "",
     index: publicIndex(index, auth, mapId),
-    scene: scene ? publicScene(scene) : null,
+    scene: scene ? publicScene(scene, !auth.canControl) : null,
     gm: auth.canControl ? publicGm(gm) : null
   };
 }
@@ -361,7 +426,11 @@ async function handleMutate(maps, body, auth) {
     return json({ error: "Nur Spielleitung." }, 403);
   }
   const layer = String(op.layer || "");
-  if (SCENE_KINDS.has(kind) && !["settings", "setBg", "clearBg"].includes(kind)) {
+  if (kind === "setLayer") {
+    const from = String(op.from || "");
+    const to = String(op.to || "");
+    if (!auth.canControl && (from !== "play" || to !== "play")) return json({ error: "Nur Spielleitung." }, 403);
+  } else if (SCENE_KINDS.has(kind) && !["settings", "setBg", "clearBg"].includes(kind)) {
     if (!canWriteLayer(layer, auth)) return json({ error: "Diese Ebene ist gesperrt." }, 403);
   }
   const index = await readIndex(maps, campId);
@@ -370,9 +439,37 @@ async function handleMutate(maps, body, auth) {
   const mapId = String(body.mapId || (auth.canControl ? index.activeMapId : playerVisibleMap(index, auth)) || "");
   if (!keyOk(mapId) || !knownMap(index, mapId)) return json({ error: "Karte nicht gefunden." }, 404);
   if (!auth.canControl && mapId !== playerVisibleMap(index, auth)) return json({ error: "Nur die zugewiesene Karte." }, 403);
+  if (kind === "setLayer") return moveLayer(maps, campId, auth, index, mapId, op);
   if (layer === "gm") return mutateGm(maps, campId, auth, index, mapId, op, kind, baseRev);
   return mutateScene(maps, campId, auth, index, mapId, op, kind, layer, baseRev);
 }
+async function moveLayer(maps, campId, auth, index, mapId, op) {
+  const from = String(op.from || "");
+  const to = String(op.to || "");
+  const layers = new Set(["play", "map", "gm"]);
+  if (!layers.has(from) || !layers.has(to) || from === to) return json({ error: "Ebene ungültig." }, 400);
+  const scene = (await loadJson(maps, sceneKey(campId, mapId))) || blankScene();
+  const gm = (await loadJson(maps, gmKey(campId, mapId))) || blankGm();
+  if (from !== "gm") ensureBag(scene, from);
+  if (to !== "gm") ensureBag(scene, to);
+  const src = from === "gm" ? gm : scene[from];
+  const hit = findHit(src, String(op.id || ""));
+  if (!hit) return json({ error: "Objekt nicht gefunden." }, 404);
+  if (!owns(hit.obj, auth)) return json({ error: "Nur der Besitzer oder die Spielleitung kann das verschieben." }, 403);
+  src[hit.key].splice(hit.i, 1);
+  const dest = to === "gm" ? gm : ensureBag(scene, to);
+  if (!Array.isArray(dest[hit.key])) dest[hit.key] = [];
+  const zs = BAG_KEYS.flatMap((k) => (dest[k] || []).map((o) => int(o?.z, 0)));
+  hit.obj.z = (zs.length ? Math.max(...zs) : 0) + 1;
+  hit.obj.seq = int(hit.obj.seq, 0) + 1;
+  dest[hit.key].push(hit.obj);
+  scene.rev = int(scene.rev, 0) + 1;
+  gm.rev = int(gm.rev, 0) + 1;
+  await maps.setJSON(sceneKey(campId, mapId), scene);
+  await maps.setJSON(gmKey(campId, mapId), gm);
+  return json(payloadFor(auth, index, scene, gm, mapId));
+}
+
 
 function conflict(auth, index, scene, gm, mapId) {
   return json({ ...payloadFor(auth, index, scene, gm, mapId), conflict: true, error: "Konflikt" }, 409);
@@ -430,6 +527,20 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
     ids.forEach((id) => { if (byId.has(id)) { next.push(byId.get(id)); byId.delete(id); } });
     byId.forEach((g) => next.push(g));
     index.gallery = next;
+  } else if (kind === "putActor") {
+    if (!Array.isArray(index.actors)) index.actors = [];
+    const id = idOk(op.id) ? op.id : ("act_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+    const hit = index.actors.find((a) => a && a.id === id);
+    const rec = { id, name: cleanName(op.name, "Figur"), imgId: idOk(op.imgId) ? op.imgId : (hit?.imgId || "") };
+    if (hit) Object.assign(hit, rec);
+    else {
+      if (index.actors.length >= 80) return json({ error: "Zu viele Figuren." }, 400);
+      index.actors.push(rec);
+    }
+  } else if (kind === "delActor") {
+    index.actors = (index.actors || []).filter((a) => a && a.id !== String(op.id || ""));
+  } else if (kind === "setResColors") {
+    index.resColors = { ...colorMap(index.resColors), ...colorMap(op) };
   }
   index.rev = int(index.rev, 0) + 1;
   await maps.setJSON(idxKey(campId), index);
@@ -524,6 +635,8 @@ function applyBagOp(bag, op, kind, auth) {
     if (seq < int(hit.obj.seq, 0)) return null;
     hit.obj.x = clamp(num(op.x, hit.obj.x), -20000, 20000);
     hit.obj.y = clamp(num(op.y, hit.obj.y), -20000, 20000);
+    if (op.rot !== undefined) hit.obj.rot = clamp(Math.round(num(op.rot, 0)), -360, 360);
+    if (op.z !== undefined) hit.obj.z = clamp(int(op.z, 0), -100000, 100000);
     if (kind === "resize") {
       hit.obj.w = clamp(int(op.w, hit.obj.w || 64), 8, 8192);
       hit.obj.h = clamp(int(op.h, hit.obj.h || 64), 8, 8192);

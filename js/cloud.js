@@ -19,7 +19,7 @@ let pwLibFetchPromise=null;
 const LIVE_EVENT_TYPES=new Set([
   'campnote_live','clear_dice','duel_challenge','duel_response','duel_cancel',
   'combat_damage_offer','combat_damage_applied','initiative_live','initiative_live_ping','initiative_char_sync',
-  'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active'
+  'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active','resource_live'
 ]);
 const liveMapListeners=new Set();
 export function onLiveMapEvent(fn){
@@ -2366,6 +2366,7 @@ export async function applyCloudResourceDelta(charId,deltas={},logText=''){
     }else if(UI.inLobby){
       hooks.renderMain?.();
     }
+    sendLiveBroadcast({ type:'resource_live', charId:id, secondary:sec, senderTabId:LIVE_TAB_ID, tsMs:Date.now() });
     return {ok:true,...data};
   }catch(err){
     return {ok:false,error:'Cloud-Endpunkt nicht erreichbar (Direkt-Abzug fehlgeschlagen).'};

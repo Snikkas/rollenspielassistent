@@ -168,21 +168,44 @@ async function handleDeltaResource(store, body) {
 
   const rawDeltas = (body?.deltas && typeof body.deltas === "object") ? body.deltas : {};
   const appliedDeltas = {};
+  const before = {};
+  const after = {};
   for (const k of ALLOWED_DELTA_KEYS) {
     if (rawDeltas[k] !== undefined && rawDeltas[k] !== null && rawDeltas[k] !== "") {
       const d = toIntSafe(rawDeltas[k], 0);
       if (d !== 0) appliedDeltas[k] = d;
     }
   }
-  if (!Object.keys(appliedDeltas).length) {
+  if (rawDeltas.cres !== undefined && rawDeltas.cres !== null && rawDeltas.cres !== "") {
+    const d = toIntSafe(rawDeltas.cres, 0);
+    if (d) {
+      if (!sheet.customRes || typeof sheet.customRes !== "object") sheet.customRes = { name: "Ressource", current: 0, max: 0 };
+      const prev = toIntSafe(sheet.customRes.current, 0);
+      sheet.customRes.current = prev + d;
+      before.cres = prev;
+      after.cres = sheet.customRes.current;
+    }
+  }
+  const extraIn = rawDeltas.extra && typeof rawDeltas.extra === "object" ? rawDeltas.extra : {};
+  const extraOut = {};
+  if (Array.isArray(sheet.extraSecList)) {
+    for (const [id, raw] of Object.entries(extraIn)) {
+      const d = toIntSafe(raw, 0);
+      if (!d) continue;
+      const row = sheet.extraSecList.find((x) => x && String(x.id) === id);
+      if (!row) continue;
+      const prev = toIntSafe(row.current, 0);
+      row.current = prev + d;
+      extraOut[id] = row.current;
+    }
+  }
+  if (!Object.keys(appliedDeltas).length && !Object.keys(before).length && !Object.keys(extraOut).length) {
     return jsonResp({ error: "Keine gültigen Ressourcen-Änderungen angegeben." }, 400);
   }
 
   if (!sheet.secondary || typeof sheet.secondary !== "object") {
     sheet.secondary = { lpCurrent: 8, mlpCurrent: 8, apCurrent: 3, mapCurrent: 3 };
   }
-  const before = {};
-  const after = {};
   for (const [k, d] of Object.entries(appliedDeltas)) {
     const defVal = (k === "apCurrent" || k === "mapCurrent") ? 3 : 8;
     const prev = toIntSafe(sheet.secondary[k], defVal);
@@ -222,8 +245,10 @@ async function handleDeltaResource(store, body) {
       lpCurrent: toIntSafe(sheet.secondary.lpCurrent, 8),
       mlpCurrent: toIntSafe(sheet.secondary.mlpCurrent, 8),
       apCurrent: toIntSafe(sheet.secondary.apCurrent, 3),
-      mapCurrent: toIntSafe(sheet.secondary.mapCurrent, 3)
+      mapCurrent: toIntSafe(sheet.secondary.mapCurrent, 3),
+      cres: sheet.customRes ? toIntSafe(sheet.customRes.current, 0) : undefined
     },
+    extra: extraOut,
     updatedAt: ts
   });
 }

@@ -1,7 +1,8 @@
 import { $, esc, toInt, uid } from './utils.js';
 import { CLOUD, S, LIVE_TAB_ID, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast } from './state.js';
-import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList } from './cloud.js';
+import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta } from './cloud.js';
 import { compressImg } from './modals.js';
+import { sideMarkup, charListMarkup, mapSettingsMarkup, optMarkup } from './map-face.js';
 
 const CELL = 64;
 const COLORS = ['#f43f5e','#fb7185','#f59e0b','#facc15','#84cc16','#22c55e','#14b8a6','#38bdf8','#2563eb','#6366f1','#a78bfa','#e879f9','#f8fafc','#94a3b8','#0f172a','#7c2d12'];
@@ -31,6 +32,17 @@ const M = {
   fitted: false,
   sideOpen: false,
   charsOpen: true,
+  sideTab: 'chars',
+  railOpen: true,
+  shapeKind: 'rect',
+  fill: '',
+  font: 18,
+  bold: false,
+  italic: false,
+  underline: false,
+  measureMode: 'line',
+  measureAngle: 45,
+  stickyMeasure: null,
   folderOpen: true,
   live: false,
   banner: ''
@@ -301,33 +313,32 @@ function shellHtml() {
   return `<div class="map-top">${headerHtml()}</div>
     ${inactive ? '<div class="map-banner">Nicht die aktive Szene. Spieler sehen sie nicht, und nichts davon geht auf den Live-Kanal.</div>' : ''}
     ${M.banner ? `<div class="map-banner">${esc(M.banner)}</div>` : ''}
-    <div class="map-body">
-      <div class="map-rail">
+    <div class="map-body ${M.charsOpen ? 'side-open' : ''}">
+      <div class="map-rail ${M.railOpen ? '' : 'shut'}">
+        <button type="button" class="btn" data-map="rail" aria-label="Werkzeuge ein- oder ausklappen">${M.railOpen ? '‹' : '›'}</button>
         <div class="map-tools" role="toolbar" aria-label="Werkzeuge">
-          ${toolBtn('select', 'Wahl', 'Auswählen und verschieben. Alt lässt das Raster los.')}
-          ${toolBtn('paint', 'Malen', 'Pinsel. Ziehen hält den Strich.')}
-          ${toolBtn('shape', 'Form', 'Rechteck in der gewählten Farbe.')}
-          ${toolBtn('erase', 'Erase', 'Ziehen radiert nur gemalte Dinge.')}
-          ${toolBtn('text', 'Text', 'Textfeld setzen. Nochmal klicken bearbeitet.')}
-          ${toolBtn('measure', 'Lineal', 'Distanz in Metern.')}
-          ${toolBtn('image', 'Bild', 'Bild importieren oder auf die Karte ziehen.')}
+          ${toolBtn('select', 'Wahl', 'Auswählen, verschieben, skalieren. Alt lässt das Raster los.')}
+          ${toolBtn('paint', 'Malen', 'Pinsel.')}
+          ${toolBtn('shape', 'Form', 'Quadrat oder Kreis.')}
+          ${toolBtn('erase', 'Erase', 'Radiert gemalte Dinge.')}
+          ${toolBtn('text', 'Text', 'Textfeld. Doppelklick bearbeitet.')}
+          ${toolBtn('measure', 'Lineal', 'Distanz, Winkel oder Kreis.')}
+          ${toolBtn('image', 'Bild', 'Bild importieren.')}
         </div>
-        <label class="map-zoom" title="Zoom">
-          <span id="mapZoomLbl">${zoom}%</span>
-          <input id="mapZoom" type="range" min="20" max="300" value="${zoom}" aria-label="Zoom">
-        </label>
+        ${optMarkup({ tool: M.tool, colors: COLORS, color: M.color, widths: WIDTHS, width: M.width, shapeKind: M.shapeKind, fill: M.fill, strokeClear: M.color === 'transparent', measureMode: M.measureMode, measureAngle: M.measureAngle, font: M.font, bold: M.bold, italic: M.italic, underline: M.underline })}
         ${layersHtml()}
       </div>
       <div class="map-stage-wrap">
         <div id="mapStage" class="map-stage tool-${M.tool}" data-tool="${M.tool}" data-layer="${M.layer}">
-          <div id="mapGrid" class="map-grid" ${M.scene.settings?.gridOn ? '' : 'hidden'}></div>
           <div id="mapWorld" class="map-world"></div>
           <div id="mapMeasure" class="map-measure" hidden></div>
+          <div id="mapPop" class="map-pop" hidden></div>
+          <div id="mapMenu" class="map-menu" hidden></div>
+          <div class="map-zoom-dock"><span id="mapZoomLbl">${zoom}%</span><input id="mapZoom" type="range" min="20" max="300" value="${zoom}" aria-label="Zoom"></div>
         </div>
       </div>
-      <aside id="mapSide" class="map-side ${M.charsOpen ? 'open' : ''}" aria-label="Charakterübersicht"></aside>
+      <aside id="mapSide" class="map-side ${M.charsOpen ? 'open' : ''}" aria-label="Seitenleiste"></aside>
     </div>
-    <div class="map-foot">${footHtml()}</div>
     <input id="mapFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>`;
 }
 
@@ -355,36 +366,64 @@ function imageHtml(im, layer) {
   return `<div class="map-hit map-img ${M.selectedId === im.id ? 'on' : ''}" data-id="${esc(im.id)}" data-kind="image" data-layer="${layer}" data-live="${live}" style="left:${im.x}px;top:${im.y}px;width:${im.w}px;height:${im.h}px">${src ? `<img src="${esc(src)}" alt="">` : ''}</div>`;
 }
 function shapeHtml(s, layer) {
-  const col = hexOk(s.color) ? s.color : '#38bdf8';
-  return `<div class="map-hit map-shape ${M.selectedId === s.id ? 'on' : ''}" data-id="${esc(s.id)}" data-kind="shape" data-layer="${layer}" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;background:${col}"></div>`;
+  const stroke = hexOk(s.color) ? s.color : 'transparent';
+  const fill = hexOk(s.fill) ? s.fill : 'transparent';
+  return `<div class="map-hit map-shape ${s.kind === 'circle' ? 'circle' : ''} ${M.selectedId === s.id ? 'on' : ''}" data-id="${esc(s.id)}" data-kind="shape" data-layer="${layer}" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;background:${fill};border:${toInt(s.width, 3)}px solid ${stroke};z-index:${toInt(s.z, 0)};transform:rotate(${nnum(s.rot)}deg)"></div>`;
 }
 function textHtml(t, layer) {
-  const style = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;color:${hexOk(t.color) ? t.color : '#0f172a'};font-size:${toInt(t.size, 18)}px;font-weight:${t.bold ? 800 : 500};font-style:${t.italic ? 'italic' : 'normal'};text-decoration:${t.underline ? 'underline' : 'none'}`;
-  return `<div class="map-hit map-text ${M.selectedId === t.id ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="text" data-layer="${layer}" style="${style}">${esc(t.text || 'Text')}</div>`;
+  const editing = M.selectedId === t.id && M.tool === 'text';
+  const style = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;color:${hexOk(t.color) ? t.color : '#0f172a'};font-size:${toInt(t.size, 18)}px;font-weight:${t.bold ? 800 : 500};font-style:${t.italic ? 'italic' : 'normal'};text-decoration:${t.underline ? 'underline' : 'none'};z-index:${toInt(t.z, 2)};transform:rotate(${nnum(t.rot)}deg)`;
+  const inner = editing ? `<textarea class="map-text-edit" data-id="${esc(t.id)}">${esc(t.text || '')}</textarea>` : esc(t.text || 'Text');
+  return `<div class="map-hit map-text ${M.selectedId === t.id ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="text" data-layer="${layer}" style="${style}">${inner}</div>`;
+}
+function strokeHitHtml(s, layer) {
+  const b = boxOf(s, 'stroke');
+  const pts = (s.points || []).map((p) => `${Math.round(p[0] - b.x)},${Math.round(p[1] - b.y)}`).join(' ');
+  const color = hexOk(s.color) ? s.color : '#f43f5e';
+  return `<div class="map-hit map-stroke ${M.selectedId === s.id ? 'on' : ''}" data-id="${esc(s.id)}" data-kind="stroke" data-layer="${layer}" style="left:${b.x}px;top:${b.y}px;width:${Math.max(12, b.w)}px;height:${Math.max(12, b.h)}px;z-index:${toInt(s.z, 0)};transform:rotate(${nnum(s.rot)}deg)"><svg viewBox="0 0 ${Math.max(12, b.w)} ${Math.max(12, b.h)}" width="100%" height="100%"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="${clamp(toInt(s.width, 4), 1, 48)}" stroke-linecap="round" stroke-linejoin="round"></polyline></svg></div>`;
 }
 function propsHtml(bag, layer) {
   if (!bag) return '';
-  return `${(bag.images || []).map((im) => imageHtml(im, layer)).join('')}${(bag.shapes || []).map((s) => shapeHtml(s, layer)).join('')}${(bag.tokens || []).map((t) => tokenHtml(t, layer)).join('')}${(bag.texts || []).map((t) => textHtml(t, layer)).join('')}`;
+  const items = [
+    ...(bag.images || []).map((im) => ({ z: toInt(im.z, 0), html: imageHtml(im, layer) })),
+    ...(bag.shapes || []).map((s) => ({ z: toInt(s.z, 0), html: shapeHtml(s, layer) })),
+    ...(bag.strokes || []).map((s) => ({ z: toInt(s.z, 0), html: strokeHitHtml(s, layer) })),
+    ...(bag.tokens || []).map((t) => ({ z: toInt(t.z, 1), html: tokenHtml(t, layer) })),
+    ...(bag.texts || []).map((t) => ({ z: toInt(t.z, 2), html: textHtml(t, layer) }))
+  ];
+  return items.sort((a, b) => a.z - b.z).map((x) => x.html).join('');
+}
+function visibleBag(bag) {
+  if (!bag || canControl()) return bag;
+  const { w, h } = worldSize();
+  const keep = (arr, kind) => (arr || []).filter((o) => {
+    const b = boxOf(o, kind);
+    return b.x < w && b.y < h && b.x + b.w > 0 && b.y + b.h > 0;
+  });
+  return {
+    tokens: keep(bag.tokens, 'token'),
+    strokes: keep(bag.strokes, 'stroke'),
+    images: keep(bag.images, 'image'),
+    shapes: keep(bag.shapes, 'shape'),
+    texts: keep(bag.texts, 'text')
+  };
 }
 function fillWorld() {
   const world = $('mapWorld');
   if (!world || !M.scene) return;
+  if (document.activeElement?.classList?.contains('map-text-edit')) return;
   const { w, h } = worldSize();
+  const g = gridSpec();
   world.style.width = w + 'px';
   world.style.height = h + 'px';
-  world.style.background = gridSpec().bg;
+  world.style.background = g.bg;
   const bgId = M.scene.settings?.bgImageId || '';
   const bgSrc = bgId ? (M.images.get(bgId) || '') : '';
   const gm = canControl() ? M.gm : null;
-  world.innerHTML = `${bgSrc ? `<img class="map-bg" alt="" src="${esc(bgSrc)}" width="${w}" height="${h}">` : ''}
-    <svg class="map-svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
-      <g>${strokeSvg(M.scene.map?.strokes)}</g>
-      <g>${strokeSvg(M.scene.play?.strokes)}</g>
-      <g id="mapPreview"></g>
-    </svg>
-    <div class="map-props">${propsHtml(M.scene.map, 'map')}${propsHtml(M.scene.play, 'play')}</div>
-    ${gm ? `<div class="map-gm-wrap"><svg class="map-svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${strokeSvg(gm.strokes)}</svg><div class="map-props">${propsHtml(gm, 'gm')}</div></div>` : ''}`;
+  const grid = M.scene.settings?.gridOn ? `<div class="map-grid-world" style="width:${w}px;height:${h}px;background-image:linear-gradient(to right, ${g.grid} 1px, transparent 1px),linear-gradient(to bottom, ${g.grid} 1px, transparent 1px);background-size:${CELL}px ${CELL}px"></div>` : '';
+  world.innerHTML = `${bgSrc ? `<img class="map-bg" alt="" src="${esc(bgSrc)}" width="${w}" height="${h}">` : ''}${grid}<svg class="map-svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><g id="mapPreview"></g></svg><div class="map-props">${propsHtml(visibleBag(M.scene.map), 'map')}${propsHtml(visibleBag(M.scene.play), 'play')}</div>${gm ? `<div class="map-gm-wrap"><div class="map-props">${propsHtml(M.gm, 'gm')}</div></div>` : ''}`;
   applyCam();
+  syncPop();
 }
 function objectRows(layer) {
   const bag = layerDoc(layer);
@@ -466,21 +505,49 @@ function mapFolderHtml() {
 function fillSide() {
   const side = $('mapSide');
   if (!side) return;
+  const prev = $('mapSideBody');
+  const top = prev ? prev.scrollTop : (M.sideScroll || 0);
+  const active = document.activeElement;
+  if (active && prev?.contains(active) && active.matches('input,textarea')) return;
   side.classList.toggle('open', M.charsOpen);
-  const list = campChars().map((ch) => {
-    const acc = accessOf(ch.id) || {};
-    const toggles = canControl() ? `<label class="map-check"><input type="checkbox" data-map="access" data-id="${esc(ch.id)}" data-flag="show" ${acc.show ? 'checked' : ''}> sichtbar</label><label class="map-check"><input type="checkbox" data-map="access" data-id="${esc(ch.id)}" data-flag="link" ${acc.link ? 'checked' : ''}> Bogen</label>` : '';
-    return `<div class="map-row"><button type="button" data-map="pick-char" data-id="${esc(ch.id)}"><span>${esc(ch.name || 'Charakter')}</span></button>${toggles}</div>`;
-  }).join('');
-  side.innerHTML = `<button type="button" class="map-side-toggle" data-map="toggle-chars" aria-expanded="${M.charsOpen ? 'true' : 'false'}">${M.charsOpen ? 'Charakterübersicht' : 'Charaktere'}</button>
-    <div class="map-side-body" ${M.charsOpen ? '' : 'hidden'}>
-      ${mapFolderHtml()}
-      <h2>Charakterübersicht</h2>
-      <div class="map-list">${list || '<p class="map-note">Keine freigegebenen Charaktere.</p>'}</div>
-      <button type="button" class="btn" data-map="marker">Marker ohne Bogen</button>
-      ${M.place ? `<p class="map-note">Tippen auf die Karte setzt ${esc(M.place.label || 'das Token')}.</p>` : ''}
-      ${inspectorHtml()}
-    </div>`;
+  const g = gridSpec();
+  const maps = M.index?.maps || [];
+  const current = maps.find((m) => m.id === M.mapId);
+  const objects = [];
+  const take = (layer) => {
+    const bag = layerDoc(layer);
+    if (!bag) return;
+    (bag.tokens || []).forEach((t) => objects.push({ id: t.id, layer, label: t.label || 'Token' }));
+    (bag.shapes || []).forEach((t) => objects.push({ id: t.id, layer, label: t.kind === 'circle' ? 'Kreis' : 'Quadrat' }));
+    (bag.texts || []).forEach((t) => objects.push({ id: t.id, layer, label: t.text || 'Text' }));
+    (bag.images || []).forEach((t) => objects.push({ id: t.id, layer, label: 'Bild' }));
+    (bag.strokes || []).forEach((t) => objects.push({ id: t.id, layer, label: 'Strich' }));
+  };
+  take('map'); take('play'); if (canControl()) take('gm');
+  const html = sideMarkup({
+    gm: canControl(),
+    sideTab: M.sideTab,
+    open: M.charsOpen,
+    esc,
+    chars: charListMarkup({ gm: canControl(), esc, chars: campChars(), actors: M.index?.actors || [], access: accessOf }),
+    maps: mapSettingsMarkup({
+      esc,
+      mapId: M.mapId,
+      settings: { name: current?.name || '', gridOn: Boolean(M.scene?.settings?.gridOn), meters: g.meters, cols: g.cols, rows: g.rows, bg: g.bg, grid: g.grid, active: M.index?.activeMapId === M.mapId },
+      users: campUsers(),
+      playerMaps: M.index?.playerMaps || {},
+      resColors: M.index?.resColors || {},
+      fallback: { lp: '#f43f5e', mlp: '#818cf8', ap: '#fbbf24', map: '#38bdf8', cres: '#34d399' },
+      objects,
+      selectedId: M.selectedId
+    })
+  });
+  if (side.dataset.sig === html) return;
+  side.dataset.sig = html;
+  side.innerHTML = html;
+  const body = $('mapSideBody');
+  if (body) body.scrollTop = top;
+  M.sideScroll = top;
 }
 function paint(full, fitCam = false) {
   if (!mount) return;
@@ -520,6 +587,7 @@ function applyCam() {
   if (world) world.style.transform = `translate(${M.cam.x}px, ${M.cam.y}px) scale(${M.cam.s})`;
   syncGrid();
   syncZoomUi();
+  syncMask();
 }
 function stageBox() {
   return $('mapStage')?.getBoundingClientRect() || null;
@@ -723,7 +791,8 @@ function placeToken(charId, label, at) {
     h: 64,
     charId: charId || '',
     label: label || ch?.name || 'Token',
-    imgId: '',
+    imgId: M.place?.imgId || '',
+    actorId: M.place?.actorId || '',
     bars: ['lp', 'mlp'],
     seq: 1,
     owner: low(CLOUD.currentUser)
@@ -844,19 +913,33 @@ function previewLine(points, color, width) {
   }).join(' ');
   g.innerHTML = `<polyline points="${pts}" fill="none" stroke="${hexOk(color) ? color : '#f43f5e'}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`;
 }
-function showMeasure(a, b) {
+function showMeasure(a, b, mode = M.measureMode, angle = M.measureAngle) {
   const el = $('mapMeasure');
+  const g = $('mapPreview');
   if (!el) return;
-  if (!a || !b) { el.hidden = true; previewLine(null); return; }
+  if (!a || !b) { el.hidden = true; if (g) g.innerHTML = ''; return; }
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  const meters = Math.hypot(dx, dy) / CELL * (M.scene?.settings?.metersPerCell || 1.5);
+  const r = Math.hypot(dx, dy);
+  const meters = r / CELL * (M.scene?.settings?.metersPerCell || 1.5);
   const mid = worldToScreen((a.x + b.x) / 2, (a.y + b.y) / 2);
   el.hidden = false;
   el.style.left = mid.x + 'px';
   el.style.top = mid.y + 'px';
   el.textContent = meters.toFixed(1).replace('.', ',') + ' m';
-  previewLine([a, b], '#38bdf8', 2);
+  if (!g) return;
+  const color = hexOk(M.color) ? M.color : '#38bdf8';
+  const line = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${color}" stroke-width="${M.width}"/>`;
+  if (mode === 'radius') g.innerHTML = `<circle cx="${a.x}" cy="${a.y}" r="${r}" fill="none" stroke="${color}" stroke-width="${M.width}" opacity="0.45"/>${line}`;
+  else if (mode === 'angle') {
+    const dir = Math.atan2(dy, dx);
+    const half = (angle || 45) * Math.PI / 360;
+    const p1x = a.x + Math.cos(dir - half) * r;
+    const p1y = a.y + Math.sin(dir - half) * r;
+    const p2x = a.x + Math.cos(dir + half) * r;
+    const p2y = a.y + Math.sin(dir + half) * r;
+    g.innerHTML = `<path d="M ${a.x} ${a.y} L ${p1x} ${p1y} A ${r} ${r} 0 0 1 ${p2x} ${p2y} Z" fill="${color}" opacity="0.18"/>${line}`;
+  } else g.innerHTML = line;
 }
 function worldToScreen(x, y) {
   return { x: M.cam.x + x * M.cam.s, y: M.cam.y + y * M.cam.s };
@@ -871,6 +954,77 @@ function positionHit(id, obj, kind) {
   el.style.height = b.h + 'px';
 }
 
+function syncMask() {
+  const stage = $('mapStage');
+  if (!stage) return;
+  let mask = $('mapMask');
+  if (!mask) {
+    mask = document.createElement('div');
+    mask.id = 'mapMask';
+    mask.className = 'map-mask';
+    mask.innerHTML = '<i data-h="nw" style="left:0;top:0"></i><i data-h="n" style="left:50%;top:0"></i><i data-h="ne" style="left:100%;top:0"></i><i data-h="e" style="left:100%;top:50%"></i><i data-h="se" style="left:100%;top:100%"></i><i data-h="s" style="left:50%;top:100%"></i><i data-h="sw" style="left:0;top:100%"></i><i data-h="w" style="left:0;top:50%"></i><i data-h="rot"></i>';
+    stage.appendChild(mask);
+  }
+  const hit = selected();
+  if (!hit || M.tool !== 'select') { mask.hidden = true; return; }
+  const b = boxOf(hit.obj, hit.kind);
+  const tl = worldToScreen(b.x, b.y);
+  mask.hidden = false;
+  mask.style.left = tl.x + 'px';
+  mask.style.top = tl.y + 'px';
+  mask.style.width = Math.max(12, b.w * M.cam.s) + 'px';
+  mask.style.height = Math.max(12, b.h * M.cam.s) + 'px';
+  mask.style.transform = `rotate(${nnum(hit.obj.rot)}deg)`;
+}
+
+function previewShape(a, b) {
+  const g = $('mapPreview');
+  if (!g) return;
+  const side = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), 1);
+  const x = b.x < a.x ? a.x - side : a.x;
+  const y = b.y < a.y ? a.y - side : a.y;
+  const fill = hexOk(M.fill) ? M.fill : 'none';
+  const stroke = hexOk(M.color) ? M.color : '#38bdf8';
+  g.innerHTML = M.shapeKind === 'circle'
+    ? `<ellipse cx="${x + side / 2}" cy="${y + side / 2}" rx="${side / 2}" ry="${side / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${M.width}"/>`
+    : `<rect x="${x}" y="${y}" width="${side}" height="${side}" fill="${fill}" stroke="${stroke}" stroke-width="${M.width}"/>`;
+}
+function syncPop() {
+  const pop = $('mapPop');
+  if (!pop) return;
+  const hit = selected();
+  if (!hit || hit.kind !== 'token' || M.tool !== 'select') { pop.hidden = true; return; }
+  const b = boxOf(hit.obj, 'token');
+  const screen = worldToScreen(b.x + b.w / 2, b.y);
+  pop.hidden = false;
+  pop.style.left = screen.x + 'px';
+  pop.style.top = Math.max(8, screen.y - 52) + 'px';
+  if (pop.dataset.id === hit.obj.id && pop.querySelector('input')) return;
+  pop.dataset.id = hit.obj.id;
+  const keys = hit.obj.bars || ['lp', 'mlp'];
+  pop.innerHTML = keys.map((k) => {
+    const info = hit.obj.charId ? barInfo(hit.obj.charId, k) : { current: toInt(hit.obj.values?.[k], 0), color: M.index?.resColors?.[k] || '#38bdf8' };
+    if (!info) return '';
+    return `<button type="button" class="map-pip" style="--c:${info.color}" data-map="pip" data-key="${esc(k)}" data-id="${esc(hit.obj.id)}">${info.current}</button>`;
+  }).join('') + '<button type="button" class="btn" data-map="gear" aria-label="Ressourcen wählen">⚙</button>';
+}
+async function applyPip(id, key, delta) {
+  const hit = findObj('play', id) || selected();
+  if (!hit || !Number.isFinite(delta) || !delta) return;
+  if (hit.obj.charId) {
+    const deltas = key === 'cres' ? { cres: delta } : { [key + 'Current']: delta };
+    const data = await applyCloudResourceDelta(hit.obj.charId, deltas, 'Karte');
+    if (!data?.ok) toast(data?.error || 'Nicht gespeichert.');
+    else fillWorld();
+    return;
+  }
+  hit.obj.values = hit.obj.values || {};
+  hit.obj.values[key] = toInt(hit.obj.values[key], 0) + delta;
+  hit.obj.seq = (hit.obj.seq || 0) + 1;
+  await commit({ kind: 'putToken', layer: hit.layer, token: hit.obj });
+  fillWorld();
+}
+
 function hitAt(world) {
   const slop = 14;
   const inside = (obj, kind) => {
@@ -880,14 +1034,16 @@ function hitAt(world) {
   const scan = (layer) => {
     const bag = layerDoc(layer);
     if (!bag) return null;
-    const order = [['texts', 'text'], ['tokens', 'token'], ['shapes', 'shape'], ['images', 'image']];
+    const order = [['texts', 'text'], ['tokens', 'token'], ['shapes', 'shape'], ['strokes', 'stroke'], ['images', 'image']];
+    const hits = [];
     for (const [key, kind] of order) {
       const arr = bag[key] || [];
-      for (let i = arr.length - 1; i >= 0; i--) if (inside(arr[i], kind)) return { kind, obj: arr[i], layer };
+      for (let i = arr.length - 1; i >= 0; i--) if (inside(arr[i], kind)) hits.push({ kind, obj: arr[i], layer, z: toInt(arr[i].z, 0) });
     }
-    return null;
+    hits.sort((a, b) => b.z - a.z);
+    return hits[0] || null;
   };
-  const layers = M.layer === 'gm' ? ['gm', 'play'] : ['play', M.layer];
+  const layers = canControl() ? ['gm', 'play', 'map'] : ['play', 'map'];
   const seen = new Set();
   for (const layer of layers) {
     if (seen.has(layer)) continue;
@@ -943,6 +1099,14 @@ function startPinch() {
 function onPointerDown(e) {
   if (!e.target.closest('#mapStage')) return;
   if (e.target.closest('button,a,input,select,textarea')) return;
+  const handle = e.target.closest('[data-h]');
+  if (handle && selected()) {
+    e.preventDefault();
+    const hit = selected();
+    gesture = { type: handle.dataset.h === 'rot' ? 'rotate' : 'resize', handle: handle.dataset.h, pointerId: e.pointerId, id: hit.obj.id, layer: hit.layer, kind: hit.kind, box: boxOf(hit.obj, hit.kind) };
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    return;
+  }
   e.preventDefault();
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   try { mount.setPointerCapture(e.pointerId); } catch (err) {}
@@ -976,6 +1140,27 @@ function onPointerMove(e) {
     applyCam();
     return;
   }
+  if (gesture.type === 'rotate' || gesture.type === 'resize') {
+    const found = findObj(gesture.layer, gesture.id);
+    if (!found) return;
+    const b = gesture.box;
+    if (gesture.type === 'rotate') {
+      const cx = b.x + b.w / 2;
+      const cy = b.y + b.h / 2;
+      found.obj.rot = Math.round(Math.atan2(world.y - cy, world.x - cx) * 180 / Math.PI + 90);
+    } else {
+      const uniform = gesture.handle.length === 2;
+      const w = Math.max(16, Math.abs(world.x - b.x));
+      const h = uniform ? w : Math.max(16, Math.abs(world.y - b.y));
+      found.obj.x = Math.min(b.x, world.x);
+      found.obj.y = Math.min(b.y, world.y);
+      found.obj.w = w;
+      found.obj.h = h;
+    }
+    gesture.moved = true;
+    syncMask();
+    return;
+  }
   if (gesture.type === 'drag') {
     const dx = world.x - gesture.start.x;
     const dy = world.y - gesture.start.y;
@@ -987,7 +1172,7 @@ function onPointerMove(e) {
     found.obj.seq = (found.obj.seq || 0) + (gesture.moved ? 0 : 0);
     positionHit(gesture.id, found.obj, gesture.kind);
     const now = Date.now();
-    if (gesture.moved && now - moveSendAt > 400) {
+    if (gesture.moved && now - moveSendAt > 50) {
       moveSendAt = now;
       found.obj.seq = (found.obj.seq || 0) + 1;
       broadcast({ kind: 'move', layer: gesture.layer, id: gesture.id, x: found.obj.x, y: found.obj.y, seq: found.obj.seq }, { ephemeral: true });
@@ -1007,12 +1192,13 @@ function onPointerMove(e) {
   }
   if (gesture.type === 'shape') {
     gesture.moved = true;
-    previewLine([[gesture.start.x, gesture.start.y], [world.x, world.y]], M.color, 2);
+    previewShape(gesture.start, world);
     return;
   }
   if (gesture.type === 'measure') {
     gesture.moved = true;
     showMeasure(gesture.start, world);
+    if (Date.now() - moveSendAt > 80) { moveSendAt = Date.now(); broadcast({ kind: 'measure', a: gesture.start, b: world, color: M.color, mode: M.measureMode, angle: M.measureAngle }, { ephemeral: true }); }
   }
 }
 function snapBox(box, free) {
@@ -1084,10 +1270,12 @@ function eraseAlong(g) {
   fillWorld();
 }
 function placeShape(a, b) {
-  const raw = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
-  if (raw.w < 8 || raw.h < 8) return;
-  const box = snapBox(raw, false);
-  const shape = { id: newId('shp_'), x: box.x, y: box.y, w: box.w, h: box.h, color: M.color, owner: low(CLOUD.currentUser), seq: 1 };
+  const side = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+  const raw = { x: b.x < a.x ? a.x - side : a.x, y: b.y < a.y ? a.y - side : a.y, w: side, h: side };
+  if (raw.w < 8) return;
+  const free = !M.scene?.settings?.gridOn;
+  const box = snapBox(raw, free);
+  const shape = { id: newId('shp_'), kind: M.shapeKind === 'circle' ? 'circle' : 'rect', x: box.x, y: box.y, w: box.w, h: box.h, color: M.color, fill: M.fill, width: M.width, owner: low(CLOUD.currentUser), seq: 1, z: 0, rot: 0 };
   addLocal(M.layer, 'shapes', shape);
   M.selectedId = shape.id;
   fillWorld();
@@ -1120,7 +1308,7 @@ function finishPointer(e) {
   } else if (g.type === 'drag') {
     const found = findObj(g.layer, g.id);
     if (found && g.moved) {
-      const box = snapBox(boxOf(found.obj, found.kind), e.altKey);
+      const box = snapBox(boxOf(found.obj, found.kind), e.altKey || !M.scene?.settings?.gridOn);
       writeBox(found.obj, found.kind, box);
       found.obj.seq = (found.obj.seq || 0) + 1;
       positionHit(found.obj.id, found.obj, found.kind);
@@ -1141,6 +1329,23 @@ function finishPointer(e) {
   } else if (g.type === 'shape' && g.moved) {
     placeShape(g.start, world);
     previewLine(null);
+  } else if (g.type === 'rotate' || g.type === 'resize') {
+    const found = findObj(g.layer, g.id);
+    if (found && g.moved) {
+      if (g.type === 'resize') writeBox(found.obj, found.kind, snapBox(boxOf(found.obj, found.kind), e.altKey || !M.scene?.settings?.gridOn));
+      found.obj.seq = (found.obj.seq || 0) + 1;
+      commit({ kind: 'resize', layer: g.layer, id: found.obj.id, x: found.obj.x, y: found.obj.y, w: found.obj.w || 64, h: found.obj.h || 64, rot: found.obj.rot || 0, seq: found.obj.seq });
+      fillWorld();
+    }
+  } else if (g.type === 'measure') {
+    if (!g.moved || !e.shiftKey) {
+      M.stickyMeasure = null;
+      showMeasure(null, null);
+      broadcast({ kind: 'measure', clear: true }, { ephemeral: true });
+    } else {
+      M.stickyMeasure = { a: g.start, b: world, color: M.color };
+      broadcast({ kind: 'measure', a: g.start, b: world, color: M.color, sticky: true }, { ephemeral: true });
+    }
   } else if (g.type === 'pan' && !g.moved && M.tool === 'select') {
     M.selectedId = '';
     fillSide();
@@ -1156,6 +1361,68 @@ function onClick(e) {
   const b = e.target.closest('[data-map]');
   if (!b || !mount.contains(b)) return;
   const act = b.dataset.map;
+  if (act === 'toggle-chars') { M.charsOpen = !M.charsOpen; $('mapSide').dataset.sig = ''; fillSide(); paint(false); return; }
+  if (act === 'side-tab') { M.sideTab = b.dataset.tab; $('mapSide').dataset.sig = ''; fillSide(); return; }
+  if (act === 'rail') { M.railOpen = !M.railOpen; paint(false); return; }
+  if (act === 'shape-kind') { M.shapeKind = b.dataset.kind; paint(false); return; }
+  if (act === 'measure-mode') { M.measureMode = b.dataset.mode; paint(false); return; }
+  if (act === 'measure-angle') { M.measureAngle = toInt(b.dataset.angle, 45); paint(false); return; }
+  if (act === 'pip') {
+    const input = document.createElement('input');
+    input.className = 'inp';
+    input.value = b.textContent;
+    const key = b.dataset.key;
+    const id = b.dataset.id;
+    const prev = toInt(b.textContent, 0);
+    b.replaceWith(input);
+    input.focus();
+    input.select();
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter') return;
+      const raw = input.value.trim();
+      const m = raw.match(/^([+-])\s*(\d+)$/);
+      const delta = m ? (m[1] === '-' ? -Number(m[2]) : Number(m[2])) : Number(raw) - prev;
+      applyPip(id, key, delta);
+    });
+    return;
+  }
+  if (act === 'gear') {
+    const hit = selected();
+    if (!hit) return;
+    const keys = ['lp', 'mlp', 'ap', 'map', 'cres'];
+    const on = new Set(hit.obj.bars || ['lp', 'mlp']);
+    $('mapPop').innerHTML = keys.map((k) => `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(hit.obj.id)}" data-bar="${k}" ${on.has(k) ? 'checked' : ''}>${k}</label>`).join('');
+    $('mapPop').dataset.id = '';
+    return;
+  }
+  if (act === 'actor-add') {
+    const name = $('mapActorName')?.value || 'Figur';
+    commitIndex({ kind: 'putActor', name, id: newId('act_') }).then(() => fillSide());
+    return;
+  }
+  if (act === 'pick-actor') {
+    const actor = (M.index?.actors || []).find((a) => a.id === b.dataset.id);
+    M.place = { kind: 'token', charId: '', label: actor?.name || 'Figur', actorId: actor?.id || '', imgId: actor?.imgId || '' };
+    M.banner = 'Tippen setzt die Figur.';
+    paint(true, false);
+    return;
+  }
+  if (act === 'layer-set') {
+    commit({ kind: 'setLayer', id: b.dataset.id, from: b.dataset.from, to: b.dataset.layer, layer: b.dataset.layer }).then(() => { $('mapMenu').hidden = true; fillWorld(); });
+    return;
+  }
+  if (act === 'z-front' || act === 'z-back') {
+    const hit = findObj(b.dataset.layer, b.dataset.id);
+    if (!hit) return;
+    const bag = layerDoc(hit.layer);
+    const zs = ['tokens', 'shapes', 'images', 'texts', 'strokes'].flatMap((k) => (bag?.[k] || []).map((o) => toInt(o?.z, 0)));
+    hit.obj.z = act === 'z-front' ? Math.max(0, ...zs) + 1 : Math.min(0, ...zs) - 1;
+    hit.obj.seq = (hit.obj.seq || 0) + 1;
+    commit({ kind: 'resize', layer: hit.layer, id: hit.obj.id, x: hit.obj.x, y: hit.obj.y, w: hit.obj.w || 64, h: hit.obj.h || 64, z: hit.obj.z, seq: hit.obj.seq });
+    $('mapMenu').hidden = true;
+    fillWorld();
+    return;
+  }
   if (act === 'tool') {
     M.tool = b.dataset.tool;
     if (M.tool !== 'token' && M.tool !== 'image') M.place = null;
@@ -1245,6 +1512,9 @@ function onChange(e) {
     commitIndex({ kind: 'setPlayerMap', user: e.target.dataset.user, mapId: e.target.checked ? M.mapId : '' }).then(() => fillSide());
   }
   if (e.target.dataset.map === 'bar') toggleBar(e.target.dataset.id, e.target.dataset.bar, e.target.checked);
+  if (e.target.dataset.map === 'fill') M.fill = e.target.value;
+  if (e.target.dataset.map === 'fill-clear') { M.fill = e.target.checked ? '' : (M.fill || '#38bdf8'); paint(false); }
+  if (e.target.dataset.map === 'res-color') commitIndex({ kind: 'setResColors', [e.target.dataset.key]: e.target.value }).then(() => fillWorld());
 }
 function onKey(e) {
   if (!mount || e.target.closest('input,textarea,select')) return;
@@ -1255,6 +1525,17 @@ function onKey(e) {
   }
 }
 function onLive(msg) {
+  if (msg?.type === 'resource_live' && msg.charId) {
+    const li = (CLOUD.list || []).find((c) => c && c.id === msg.charId);
+    if (li && msg.secondary) {
+      if (msg.secondary.lpCurrent !== undefined) li.lpCurrent = msg.secondary.lpCurrent;
+      if (msg.secondary.mlpCurrent !== undefined) li.mlpCurrent = msg.secondary.mlpCurrent;
+      if (msg.secondary.apCurrent !== undefined) li.apCurrent = msg.secondary.apCurrent;
+      if (msg.secondary.mapCurrent !== undefined) li.mapCurrent = msg.secondary.mapCurrent;
+    }
+    if (msg.senderTabId !== LIVE_TAB_ID) fillWorld();
+    return;
+  }
   if (!msg || msg.campaignId !== M.campId) return;
   if (msg.senderTabId === LIVE_TAB_ID) { M.live = true; return; }
   M.live = true;
@@ -1268,6 +1549,11 @@ function onLive(msg) {
     return;
   }
   if (msg.type !== 'map_op' || msg.mapId !== M.mapId) return;
+  if (msg.ephemeral && msg.op?.kind === 'measure') {
+    if (msg.op.clear) showMeasure(null, null);
+    else showMeasure(msg.op.a, msg.op.b, msg.op.mode, msg.op.angle);
+    return;
+  }
   if (msg.ephemeral && msg.op?.kind === 'move') {
     const op = msg.op;
     const found = findObj(op.layer, op.id);
@@ -1302,7 +1588,7 @@ function bind() {
   mount.addEventListener('pointercancel', finishPointer);
   mount.addEventListener('wheel', onWheel, { passive: false });
   mount.addEventListener('click', onClick);
-  mount.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+  mount.addEventListener('dragover', (e) => { if (e.target.closest('#mapStage') || [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
   mount.addEventListener('drop', (e) => {
     const file = e.dataTransfer?.files?.[0];
     if (!file || !/^image\/(?:png|jpeg|webp|gif)/.test(file.type)) return;
@@ -1313,6 +1599,43 @@ function bind() {
     let box = $('mapDrop');
     if (!box) { box = document.createElement('div'); box.id = 'mapDrop'; box.className = 'map-drop'; stage.appendChild(box); }
     box.innerHTML = '<p>Bild ablegen</p><button type="button" data-map="drop-keep">Auflösung behalten</button><button type="button" data-map="drop-grid">Aufs Raster strecken</button><button type="button" data-map="drop-cancel">Abbrechen</button>';
+  });
+  mount.addEventListener('dragstart', (e) => {
+    const row = e.target.closest('[data-drag-kind]');
+    if (!row) return;
+    e.dataTransfer.setData('application/x-map-token', JSON.stringify({ id: row.dataset.id, label: row.dataset.label, kind: row.dataset.dragKind }));
+  });
+  mount.addEventListener('drop', (e) => {
+    const raw = e.dataTransfer?.getData('application/x-map-token');
+    if (!raw || !e.target.closest('#mapStage')) return;
+    e.preventDefault();
+    let data = null;
+    try { data = JSON.parse(raw); } catch (err) { return; }
+    const actor = data.kind === 'actor' ? (M.index?.actors || []).find((a) => a.id === data.id) : null;
+    M.place = { kind: 'token', charId: data.kind === 'actor' ? '' : data.id, label: data.label, actorId: actor?.id || '', imgId: actor?.imgId || '' };
+    placeToken(M.place.charId, M.place.label, eventToWorld(e));
+  });
+  mount.addEventListener('contextmenu', (e) => {
+    if (!e.target.closest('#mapStage')) return;
+    e.preventDefault();
+    const hit = hitAt(eventToWorld(e));
+    const menu = $('mapMenu');
+    if (!hit || !menu) return;
+    M.selectedId = hit.obj.id;
+    const screen = worldToScreen(eventToWorld(e).x, eventToWorld(e).y);
+    menu.hidden = false;
+    menu.style.left = screen.x + 'px';
+    menu.style.top = screen.y + 'px';
+    const layers = canControl() ? [['play', 'Token'], ['map', 'Map'], ['gm', 'GM']] : [['play', 'Token']];
+    menu.innerHTML = layers.map(([id, label]) => `<button type="button" data-map="layer-set" data-id="${esc(hit.obj.id)}" data-from="${hit.layer}" data-layer="${id}">${label}</button>`).join('') + `<button type="button" data-map="z-front" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach vorne</button><button type="button" data-map="z-back" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach hinten</button><button type="button" data-map="del" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Löschen</button>`;
+  });
+  mount.addEventListener('focusout', (e) => {
+    if (!e.target.classList?.contains('map-text-edit')) return;
+    const hit = selected();
+    if (!hit || hit.kind !== 'text') return;
+    hit.obj.text = e.target.value;
+    hit.obj.seq = (hit.obj.seq || 0) + 1;
+    commit({ kind: 'putText', layer: hit.layer, text: hit.obj });
   });
   mount.addEventListener('change', onChange);
   mount.addEventListener('change', (e) => { if (e.target.id === 'mapFile') { onFile(e.target.files?.[0]); e.target.value = ''; } });
