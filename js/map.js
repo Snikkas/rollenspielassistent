@@ -2,7 +2,7 @@ import { $, esc, toInt, uid } from './utils.js';
  import { CLOUD, S, LIVE_TAB_ID, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName } from './state.js';
  import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync } from './cloud.js';
  import { compressImg } from './modals.js';
- import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, optMarkup } from './map-face.js';
+import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, optMarkup, deckMarkup } from './map-face.js';
  import { chatHtml, optionsHtml, mapPref, diceLine } from './map-chat.js';
  import { PALETTES } from './constants.js';
  import { hooks } from './ui-hooks.js';
@@ -56,7 +56,12 @@ const M = {
   pointer: { x: 0, y: 0 },
   charImgId: '',
   editText: '',
-  offline: false
+  offline: false,
+  deckOpen: false,
+  deckGear: '',
+  deckArm: '',
+  secEdit: '',
+  thumbFor: ''
 };
 
 let mount = null;
@@ -68,7 +73,8 @@ let pointers = new Map();
 let reloadQueued = false;
 let loading = false;
 let loadAgain = false;
-let moveSendAt = 0;
+let holdLoads = 0;
+const gone = new Set();
 let booted = false;
 
 const low = (v) => String(v || '').trim().toLowerCase();
@@ -206,6 +212,11 @@ async function offlinePost(body) {
     return offlinePayload(indexRec.activeMapId);
   }
   if (kind === 'setActive') { indexRec.activeMapId = body.op.mapId; await idbPut('index', indexRec); return offlinePayload(M.mapId); }
+  if (kind === 'setMapThumb') {
+    const hit = (indexRec.maps || []).find((m) => m && m.id === body.op.mapId);
+    if (hit) { if (body.op.imgId) hit.thumbId = body.op.imgId; else delete hit.thumbId; await idbPut('index', indexRec); }
+    return offlinePayload(M.mapId);
+  }
   await saveOffline(body.op);
   return offlinePayload(M.mapId);
 }
@@ -262,6 +273,29 @@ function findObj(layer, id) {
     if (obj) return { kind: kindOf[key], obj, layer };
   }
   return null;
+}
+function moveLocal(id, from, to) {
+  if (!id || !from || !to || from === to) return false;
+  const src = layerDoc(from);
+  if (!src) return false;
+  const keys = ['tokens', 'strokes', 'images', 'shapes', 'texts'];
+  let moved = null;
+  let key = '';
+  for (const k of keys) {
+    const i = (src[k] || []).findIndex((x) => x && x.id === id);
+    if (i >= 0) { moved = src[k].splice(i, 1)[0]; key = k; break; }
+  }
+  if (!moved || !key) return false;
+  const dest = localBag(to);
+  if (!dest) return false;
+  const arr = dest[key] || (dest[key] = []);
+  const zs = keys.flatMap((k) => (dest[k] || []).map((o) => toInt(o?.z, 0)));
+  moved.z = (zs.length ? Math.max(...zs) : 0) + 1;
+  moved.seq = (moved.seq || 0) + 1;
+  arr.push(moved);
+  M.layer = to;
+  M.selectedId = id;
+  return true;
 }
 function selected() {
   if (!M.selectedId) return null;
@@ -345,6 +379,7 @@ function collectImgIds() {
   (M.index?.actors || []).forEach((a) => { if (a?.imgId) ids.add(a.imgId); });
   (M.index?.gallery || []).forEach((g) => { if (g?.id) ids.add(g.id); });
   Object.values(M.index?.charImages || {}).forEach((id) => { if (id) ids.add(id); });
+  (M.index?.maps || []).forEach((m) => { if (m?.thumbId) ids.add(m.thumbId); });
   return [...ids];
 }
 async function ensureImages() {
@@ -364,6 +399,8 @@ function adopt(data) {
   M.scene = data.scene || null;
   M.gm = canControl() ? (data.gm || blankGm()) : null;
   if (M.scene && !M.mapId) M.mapId = data.mapId || M.index?.activeMapId || '';
+  stripGone(M.scene);
+  stripGone(M.gm);
 }
 function shellKey() {
   const maps = (M.index?.maps || []).map((m) => m.id).join(',');
@@ -394,22 +431,31 @@ function icon(name) {
 function toolBtn(id, label, tip) {
   return `<button type="button" class="btn map-tool ${M.tool === id ? 'on' : ''}" data-map="tool" data-tool="${id}" aria-pressed="${M.tool === id ? 'true' : 'false'}" aria-label="${esc(label)}" data-tip="${esc(tip)}">${icon(id)}<span>${label}</span></button>`;
 }
+function stripGone(doc) {
+  if (!doc || !gone.size) return;
+  if (doc.play || doc.map) { stripGone(doc.play); stripGone(doc.map); return; }
+  ['tokens', 'strokes', 'images', 'shapes', 'texts'].forEach((key) => {
+    if (Array.isArray(doc[key])) doc[key] = doc[key].filter((x) => x && !gone.has(x.id));
+  });
+}
+function forgetGone(id) { if (id) gone.delete(id); }
+function deckShell() {
+  return canControl() ? `<div id="mapDeck" class="map-deck ${M.deckOpen ? 'open' : ''}"></div>` : '';
+}
 function headerHtml() {
   const camps = accessibleCamps();
   const campOpts = camps.map((c) => `<option value="${esc(c.id)}" ${c.id === M.campId ? 'selected' : ''}>${esc(c.name || 'Kampagne')}</option>`).join('');
   const maps = M.index?.maps || [];
-  const mapCtrl = canControl()
-    ? `<select id="mapPick" class="inp" aria-label="Karte">${maps.map((m) => `<option value="${esc(m.id)}" ${m.id === M.mapId ? 'selected' : ''}>${esc(m.name || 'Karte')}</option>`).join('')}</select>`
-    : `<strong>${esc(maps[0]?.name || 'Keine aktive Karte')}</strong>`;
-  const active = M.index?.activeMapId === M.mapId;
-  const activeBtn = canControl() && M.mapId && !active
-    ? `<button type="button" class="btn btn-pri" data-map="activate">Für Spieler aktiv</button>`
-    : (canControl() && active ? `<span class="map-note">Aktiv</span>` : '');
-  if (M.offline) return `<a class="btn" href="?lobby=1">Zur Lobby</a><strong>Karten-Editor</strong><span class="map-note">Eigene Seite, nicht die Kampagnenkarte</span>${mapCtrl}<button type="button" class="btn" data-map="export-map">Export</button><button type="button" class="btn" data-map="import-map">Import</button>`;
+  const name = maps.find((m) => m.id === M.mapId)?.name || (maps[0]?.name || 'Karte');
+  const deckBtn = canControl() ? `<button type="button" class="btn ${M.deckOpen ? 'on' : ''}" data-map="deck-toggle" aria-expanded="${M.deckOpen ? 'true' : 'false'}">Karten</button>` : '';
+  if (!canControl()) {
+    return `<a class="btn" href="?lobby=1">Lobby</a><strong>${esc(camps.find((c) => c.id === M.campId)?.name || 'Kampagne')}</strong><span class="map-note">${esc(name)}</span><button type="button" class="btn" data-action="lobby-open-dice">Würfel</button><button type="button" class="btn" data-map="ini">Initiative</button>`;
+  }
+  if (M.offline) return `<a class="btn" href="?lobby=1">Zur Lobby</a><strong>Karten-Editor</strong>${deckBtn}<strong class="map-now">${esc(name)}</strong><button type="button" class="btn" data-map="export-map">Export</button><button type="button" class="btn" data-map="import-map">Import</button>`;
   return `<a class="btn" href="?lobby=1">Lobby</a>
     <select id="mapCamp" class="inp" aria-label="Kampagne">${campOpts}</select>
-    ${mapCtrl}
-    ${activeBtn}
+    ${deckBtn}
+    <strong class="map-now">${esc(name)}</strong>
     <button type="button" class="btn" data-action="lobby-open-dice">Würfel</button>
     <button type="button" class="btn" data-map="ini">Initiative</button>`;
 }
@@ -428,12 +474,13 @@ function shellHtml() {
     const create = canControl()
       ? `<label class="map-note">Neue Karte <input id="mapNewName" class="inp" maxlength="48" placeholder="Hafen"></label><button type="button" class="btn btn-pri" data-map="create">Anlegen</button>`
       : `<p>Der Spielleiter hat noch keine Karte aktiviert.</p>`;
-    return `<div class="map-top">${headerHtml()}</div><div class="map-empty"><h2>Keine Szene</h2>${create}<a class="btn" href="?lobby=1">Zur Lobby</a></div>`;
+    return `<div class="map-top">${headerHtml()}</div>${deckShell()}<div class="map-empty"><h2>Keine Szene</h2>${create}<a class="btn" href="?lobby=1">Zur Lobby</a></div>`;
   }
   const inactive = canControl() && M.mapId && M.index?.activeMapId !== M.mapId;
   const zoom = Math.round(M.cam.s * 100);
   return `<div class="map-top">${headerHtml()}</div>
-    ${inactive ? '<div class="map-banner">Nicht die aktive Szene. Spieler sehen sie nicht, und nichts davon geht auf den Live-Kanal.</div>' : ''}
+    ${deckShell()}
+    ${inactive ? '<div class="map-banner map-inactive">Nicht die aktive Szene. Spieler sehen sie nicht, und nichts davon geht auf den Live-Kanal.</div>' : ''}
     ${M.banner ? `<div class="map-banner">${esc(M.banner)}</div>` : ''}
     <div class="map-body ${M.charsOpen ? 'side-open' : ''}">
       <div class="map-rail ${M.railOpen ? '' : 'shut'}">
@@ -455,6 +502,7 @@ function shellHtml() {
         <div id="mapStage" class="map-stage tool-${M.tool}" data-tool="${M.tool}" data-layer="${M.layer}">
           <div id="mapGrid" class="map-grid" hidden></div>
           <div id="mapWorld" class="map-world"></div>
+          <div id="mapOverlay" class="map-overlay"></div>
           <div id="mapBand" class="map-band" hidden></div>
           <div id="mapMeasure" class="map-measure" hidden></div>
           <div id="mapPop" class="map-pop" hidden></div>
@@ -555,7 +603,7 @@ function fillWorld() {
   const bgId = M.scene.settings?.bgImageId || '';
   const bgSrc = bgId ? (M.images.get(bgId) || '') : '';
   const gm = canControl() ? M.gm : null;
-  world.innerHTML = `${bgSrc ? `<img class="map-bg" alt="" src="${esc(bgSrc)}" width="${w}" height="${h}">` : ''}<svg class="map-svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><g id="mapPreview"></g></svg><div class="map-props">${propsHtml(visibleBag(M.scene.map), 'map')}${propsHtml(visibleBag(M.scene.play), 'play')}</div>${gm ? `<div class="map-gm-wrap"><div class="map-props">${propsHtml(M.gm, 'gm')}</div></div>` : ''}`;
+  world.innerHTML = `${bgSrc ? `<img class="map-bg" alt="" src="${esc(bgSrc)}" width="${w}" height="${h}">` : ''}<div class="map-props">${propsHtml(visibleBag(M.scene.map), 'map')}${propsHtml(visibleBag(M.scene.play), 'play')}</div>${gm ? `<div class="map-gm-wrap"><div class="map-props">${propsHtml(M.gm, 'gm')}</div></div>` : ''}`;
   applyCam();
   syncPop();
 }
@@ -640,7 +688,8 @@ function fillSide() {
       portrait,
       image: (id) => M.images.get(id) || '',
       charImage: (id) => M.index?.charImages?.[id] || '',
-      own: (id) => low(getCharOwner(id)) === low(CLOUD.currentUser)
+      own: (id) => low(getCharOwner(id)) === low(CLOUD.currentUser),
+      secEdit: canControl() ? M.secEdit : ''
     }),
     gallery: galleryMarkup({ esc, items: M.index?.gallery || [], image: (id) => M.images.get(id) || '' }),
     maps: mapSettingsMarkup({
@@ -664,6 +713,137 @@ function fillSide() {
   const body = $('mapSideBody');
   if (body) body.scrollTop = top;
   M.sideScroll = top;
+}
+function playerFace(user) {
+  const chars = campChars().filter((ch) => low(getCharOwner(ch.id)) === low(user) && !isEnemySheet(ch.id));
+  const ch = chars[0];
+  const name = ch?.name || user;
+  const letter = String(name || '?').slice(0, 1).toUpperCase();
+  if (!ch) return { user, name, img: '', letter };
+  const over = M.index?.charImages?.[ch.id];
+  return { user, name, img: (over && M.images.get(over)) || portrait(ch.id) || '', letter };
+}
+function mapOfUser(user) {
+  const id = M.index?.playerMaps?.[low(user)];
+  const maps = M.index?.maps || [];
+  if (id && maps.some((m) => m.id === id)) return id;
+  return M.index?.activeMapId || M.mapId || '';
+}
+function sceneObjects() {
+  const objects = [];
+  const take = (layer) => {
+    const bag = layerDoc(layer);
+    if (!bag) return;
+    (bag.tokens || []).forEach((t) => objects.push({ id: t.id, layer, label: t.label || 'Token', z: toInt(t.z, 1) }));
+    (bag.shapes || []).forEach((t) => objects.push({ id: t.id, layer, label: t.kind === 'circle' ? 'Kreis' : 'Quadrat', z: toInt(t.z, 0) }));
+    (bag.texts || []).forEach((t) => objects.push({ id: t.id, layer, label: t.text || 'Text', z: toInt(t.z, 0) }));
+    (bag.images || []).forEach((t) => objects.push({ id: t.id, layer, label: 'Bild', z: toInt(t.z, 0) }));
+    (bag.strokes || []).forEach((t) => objects.push({ id: t.id, layer, label: 'Strich', z: toInt(t.z, 0) }));
+  };
+  take('map'); take('play'); if (canControl()) take('gm');
+  return objects.sort((a, b) => b.z - a.z);
+}
+function syncInactive() {
+  const show = canControl() && M.mapId && M.index?.activeMapId && M.index.activeMapId !== M.mapId;
+  const el = mount?.querySelector('.map-inactive');
+  if (show && !el) {
+    const deck = $('mapDeck');
+    if (deck) deck.insertAdjacentHTML('afterend', '<div class="map-banner map-inactive">Nicht die aktive Szene. Spieler sehen sie nicht, und nichts davon geht auf den Live-Kanal.</div>');
+  } else if (!show && el) el.remove();
+}
+function fillDeck() {
+  const deck = $('mapDeck');
+  if (!deck || !canControl()) return;
+  deck.classList.toggle('open', Boolean(M.deckOpen));
+  const active = document.activeElement;
+  if (active && deck.contains(active) && active.matches('input,textarea,select')) return;
+  const maps = M.index?.maps || [];
+  const players = campUsers().map(playerFace);
+  const badges = {};
+  players.forEach((p) => {
+    const id = mapOfUser(p.user);
+    if (!id) return;
+    (badges[id] = badges[id] || []).push(p);
+  });
+  const allMap = players.length ? maps.find((m) => (badges[m.id] || []).length === players.length) : null;
+  const g = gridSpec();
+  const current = maps.find((m) => m.id === M.mapId);
+  const showGear = Boolean(M.deckOpen && M.deckGear && M.deckGear === M.mapId && M.scene);
+  const settingsHtml = showGear ? mapSettingsMarkup({
+    esc,
+    settings: { name: current?.name || '', gridOn: Boolean(M.scene?.settings?.gridOn), meters: g.meters, cols: g.cols, rows: g.rows, bg: g.bg, grid: g.grid },
+    resColors: M.index?.resColors || {},
+    fallback: { lp: '#f43f5e', mlp: '#818cf8', ap: '#fbbf24', map: '#38bdf8' },
+    objects: sceneObjects(),
+    objOpen: Boolean(M.objOpen),
+    thumb: current?.thumbId ? (M.images.get(current.thumbId) || '') : ''
+  }) : '';
+  const html = deckMarkup({
+    gm: true,
+    esc,
+    maps,
+    mapId: M.mapId,
+    activeMapId: M.index?.activeMapId || '',
+    image: (id) => M.images.get(id) || '',
+    players,
+    badges,
+    allOn: allMap?.id || '',
+    arm: M.deckArm || '',
+    gearId: showGear ? M.deckGear : '',
+    settingsHtml
+  });
+  if (deck.dataset.sig === html) return;
+  deck.dataset.sig = html;
+  deck.innerHTML = html;
+}
+function assignUser(user, mapId) {
+  if (!canControl() || !user || !mapId || !M.index) return;
+  M.index.playerMaps = { ...(M.index.playerMaps || {}), [low(user)]: mapId };
+  M.deckArm = '';
+  fillDeck();
+  commitIndex({ kind: 'setPlayerMap', user, mapId }).then((data) => {
+    if (!data) { reload({ quiet: true }); return; }
+    sendLiveBroadcast({ type: 'map_assign', campaignId: M.campId, user, mapId, senderTabId: LIVE_TAB_ID });
+    fillDeck();
+  });
+}
+function assignEveryone(mapId) {
+  if (!canControl() || !mapId || !M.index) return;
+  M.index.playerMaps = { ...(M.index.playerMaps || {}) };
+  campUsers().forEach((user) => { M.index.playerMaps[low(user)] = mapId; });
+  M.index.activeMapId = mapId;
+  M.deckArm = '';
+  syncInactive();
+  fillDeck();
+  commitIndex({ kind: 'assignAll', mapId }).then((data) => {
+    if (!data) { reload({ quiet: true }); return; }
+    sendLiveBroadcast({ type: 'map_active', campaignId: M.campId, mapId, senderTabId: LIVE_TAB_ID });
+    campUsers().forEach((user) => sendLiveBroadcast({ type: 'map_assign', campaignId: M.campId, user, mapId, senderTabId: LIVE_TAB_ID }));
+    fillDeck();
+    paint(false);
+  });
+}
+function openMap(id) {
+  if (!canControl() || !id) return;
+  if (id === M.mapId) { fillDeck(); return; }
+  M.mapId = id;
+  M.fitted = false;
+  M.selectedId = '';
+  M.sel = [];
+  hideFloats();
+  reload({ fitCam: true });
+}
+function saveSectionName(id, raw) {
+  if (!canControl()) return;
+  const name = String(raw || '').trim();
+  if (!name) return;
+  const sections = sectionsState().map((s) => s.id === id ? { ...s, name } : s);
+  M.secEdit = '';
+  if (M.index) M.index.sections = sections;
+  const side = $('mapSide');
+  if (side) side.dataset.sig = '';
+  fillSide();
+  commitIndex({ kind: 'setSections', sections });
 }
 function customColors() {
   try { return JSON.parse(localStorage.getItem('mapCustomColors') || '[]').filter((c) => hexOk(c)); } catch (e) { return []; }
@@ -697,6 +877,7 @@ function syncChrome() {
 function paint(full, fitCam = false) {
   if (!mount) return;
   mount.dataset.layer = M.layer;
+  mount.dataset.gm = canControl() ? '1' : '';
   const nameEl = $('mapNewName');
   const typing = nameEl && document.activeElement === nameEl;
   if ((full || !$('mapStage')) && !typing) {
@@ -705,6 +886,7 @@ function paint(full, fitCam = false) {
   }
   fillWorld();
   fillSide();
+  fillDeck();
   const live = $('mapLive');
   if (live) live.classList.toggle('on', M.live);
 }
@@ -736,11 +918,15 @@ function syncZoomUi() {
   if (lbl) lbl.textContent = z + '%';
 }
 function applyCam() {
+  const t = `translate(${M.cam.x}px, ${M.cam.y}px) scale(${M.cam.s})`;
   const world = $('mapWorld');
-  if (world) world.style.transform = `translate(${M.cam.x}px, ${M.cam.y}px) scale(${M.cam.s})`;
+  const overlay = $('mapOverlay');
+  if (world) world.style.transform = t;
+  if (overlay) overlay.style.transform = t;
   syncGrid();
   syncZoomUi();
   syncMask();
+  anchorFloats();
 }
 function stageBox() {
   return $('mapStage')?.getBoundingClientRect() || null;
@@ -795,22 +981,31 @@ function baseRevFor(op) {
   return M.scene?.rev || 0;
 }
 async function commit(op, retry = true) {
-  const data = await post({ action: 'mutate', mapId: M.mapId, baseRev: baseRevFor(op), op });
-  if (data?.conflict && retry) {
+  holdLoads += 1;
+  try {
+    const data = await post({ action: 'mutate', mapId: M.mapId, baseRev: baseRevFor(op), op });
+    if (data?.conflict && retry) {
+      if (gesture) {
+        if (data.scene && M.scene) M.scene.rev = data.scene.rev;
+        if (data.gm && M.gm) M.gm.rev = data.gm.rev;
+      } else adopt(data);
+      return commit(op, false);
+    }
+    if (!data?.ok) {
+      if (op.kind === 'del') (Array.isArray(op.ids) ? op.ids : [op.id]).forEach((id) => forgetGone(id));
+      toast(data?.error || 'Nicht gespeichert.');
+      await reload({ quiet: true });
+      return null;
+    }
     adopt(data);
-    return commit(op, false);
+    M.live = true;
+    broadcast(op);
+    return data;
+  } finally {
+    holdLoads = Math.max(0, holdLoads - 1);
+    if (!holdLoads && loadAgain && !gesture) { loadAgain = false; reload({ quiet: true }); }
   }
-  if (!data?.ok) {
-    toast(data?.error || 'Nicht gespeichert.');
-    await reload({ quiet: true });
-    return null;
-  }
-  adopt(data);
-  M.live = true;
-  if (op.kind !== 'move') broadcast(op);
-  else broadcast(op);
-  return data;
- }
+}
  const undoStack = [];
  let undoing = false;
  function cloneJson(v) { return v == null ? null : JSON.parse(JSON.stringify(v)); }
@@ -835,7 +1030,8 @@ async function commit(op, retry = true) {
          const field = { token: 'token', shape: 'shape', text: 'text', image: 'image', stroke: 'stroke' }[m.kind];
          const kind = { token: 'putToken', shape: 'putShape', text: 'putText', image: 'putImage', stroke: 'putStroke' }[m.kind];
          if (!kind || !field) continue;
-         addLocal(m.layer, field + 's', m.obj);
+        forgetGone(m.id);
+        addLocal(m.layer, field + 's', m.obj);
          await commit({ kind, layer: m.layer, [field]: m.obj });
        }
      }
@@ -954,18 +1150,22 @@ function addLocal(layer, key, obj) {
 
 async function reload({ quiet = false, fitCam = false } = {}) {
   if (!M.campId) return;
-  if (loading) { loadAgain = true; return; }
+  if (loading || holdLoads || gesture) { loadAgain = true; return; }
   loading = true;
   const prev = shellKey();
+  const sceneRev = M.scene?.rev || 0;
+  const gmRev = M.gm?.rev || 0;
   try {
     const data = await post({ action: 'load', mapId: canControl() ? (M.mapId || '') : '' });
+    if (holdLoads || gesture) { loadAgain = true; return; }
     if (!data?.ok) {
-      if (!quiet) {
-        mount.innerHTML = deniedHtml(data?.error || 'Karte nicht geladen.');
-      }
+      if (!quiet) mount.innerHTML = deniedHtml(data?.error || 'Karte nicht geladen.');
       return;
     }
-    if (quiet && data.scene && M.scene && data.scene.rev === M.scene.rev && data.index?.rev === M.index?.rev) {
+    if (quiet && data.scene && sceneRev && data.scene.rev < sceneRev) return;
+    if (quiet && data.scene && M.scene && data.scene.rev < M.scene.rev) return;
+    if (quiet && data.gm && gmRev && data.gm.rev < gmRev) return;
+    if (quiet && data.scene && M.scene && data.scene.rev === M.scene.rev && data.index?.rev === M.index?.rev && (!data.gm || !M.gm || data.gm.rev === M.gm.rev)) {
       M.live = true;
       return;
     }
@@ -981,10 +1181,20 @@ async function reload({ quiet = false, fitCam = false } = {}) {
     if (!full) {
       fillWorld();
       fillSide();
+      fillDeck();
+    }
+    if (canControl() && !M.deckBooted) {
+      M.deckBooted = true;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        M.deckOpen = true;
+        $('mapDeck')?.classList.add('open');
+        mount?.querySelector('[data-map="deck-toggle"]')?.classList.add('on');
+        fillDeck();
+      }));
     }
   } finally {
     loading = false;
-    if (loadAgain) { loadAgain = false; reload({ quiet: true }); }
+    if (loadAgain && !holdLoads && !gesture) { loadAgain = false; reload({ quiet: true }); }
   }
 }
 
@@ -1181,12 +1391,14 @@ function placeToken(charId, label, at, extra = {}) {
   const key = extra.actorId || charId;
   const w = M.index?.tokenDefaults?.[key]?.w || 64;
   const h = M.index?.tokenDefaults?.[key]?.h || 64;
+  const raw = { x: at.x - w / 2, y: at.y - h / 2, w, h };
+  const box = snapBox(raw, !M.scene?.settings?.gridOn);
   const token = {
     id: newId('tok_'),
-    x: at.x - w / 2,
-    y: at.y - h / 2,
-    w,
-    h,
+    x: box.x,
+    y: box.y,
+    w: box.w,
+    h: box.h,
     charId: charId || '',
     label: label || charRow(charId)?.name || 'Token',
     imgId: extra.imgId || (charId && M.index?.charImages?.[charId]) || '',
@@ -1253,10 +1465,17 @@ async function uploadImage(dataUrl) {
     return;
   }
   const imgId = newId('im_');
-  const data = await post({ action: 'upload', imgId, dataUrl, tokenFor: M.charImgId || '' });
+  const thumbFor = M.thumbFor;
+  const data = await post({ action: 'upload', imgId, dataUrl, tokenFor: thumbFor ? '' : (M.charImgId || ''), skipGallery: Boolean(thumbFor), name: thumbFor ? 'Thumbnail' : 'Bild' });
   if (!data?.ok) { toast(data?.error || 'Upload fehlgeschlagen.'); return; }
   M.images.set(data.imgId, dataUrl);
   if (data.index) M.index = data.index;
+  if (thumbFor) {
+    M.thumbFor = '';
+    await commitIndex({ kind: 'setMapThumb', mapId: thumbFor, imgId: data.imgId });
+    fillDeck();
+    return;
+  }
   if (M.charImgId) {
     if (!M.index?.charImages?.[M.charImgId]) await commitIndex({ kind: 'setCharImage', charId: M.charImgId, imgId: data.imgId });
     M.charImgId = '';
@@ -1293,23 +1512,30 @@ function measureUrl(url) {
   });
 }
 async function deleteMany(pairs) {
-   hideFloats();
-   pushUndo(pairs.map(({ id, layer }) => rememberExisting(layer, id)).filter(Boolean));
-  const by = {};
-  pairs.forEach(({ id, layer }) => {
-    const bag = layerDoc(layer);
-    if (!bag) return;
-    ['tokens', 'strokes', 'images', 'shapes', 'texts'].forEach((key) => {
-      if (Array.isArray(bag[key])) bag[key] = bag[key].filter((x) => x && x.id !== id);
+  holdLoads += 1;
+  try {
+    pairs.forEach(({ id }) => gone.add(id));
+    hideFloats();
+    pushUndo(pairs.map(({ id, layer }) => rememberExisting(layer, id)).filter(Boolean));
+    const by = {};
+    pairs.forEach(({ id, layer }) => {
+      const bag = layerDoc(layer);
+      if (!bag) return;
+      ['tokens', 'strokes', 'images', 'shapes', 'texts'].forEach((key) => {
+        if (Array.isArray(bag[key])) bag[key] = bag[key].filter((x) => x && x.id !== id);
+      });
+      (by[layer] = by[layer] || []).push(id);
     });
-    (by[layer] = by[layer] || []).push(id);
-  });
-  M.selectedId = '';
-  M.sel = [];
-  fillWorld();
-  syncMask();
-  fillSide();
-  for (const [layer, ids] of Object.entries(by)) await commit({ kind: 'del', layer, ids });
+    M.selectedId = '';
+    M.sel = [];
+    fillWorld();
+    syncMask();
+    fillSide();
+    for (const [layer, ids] of Object.entries(by)) await commit({ kind: 'del', layer, ids });
+  } finally {
+    holdLoads = Math.max(0, holdLoads - 1);
+    if (!holdLoads && loadAgain && !gesture) { loadAgain = false; reload({ quiet: true }); }
+  }
 }
 async function deleteObj(id, layer) {
   const hit = findObj(layer, id);
@@ -1326,8 +1552,31 @@ async function toggleBar(id, key, on) {
   await commit({ kind: 'putToken', layer: hit.layer, token: hit.obj });
 }
 
+function previewHost() {
+  const overlay = $('mapOverlay');
+  if (!overlay) return null;
+  let svg = $('mapLiveSvg');
+  if (!svg) {
+    svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.id = 'mapLiveSvg';
+    svg.setAttribute('class', 'map-live-svg');
+    overlay.appendChild(svg);
+  }
+  const { w, h } = worldSize();
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.style.width = w + 'px';
+  svg.style.height = h + 'px';
+  let g = $('mapPreview');
+  if (!g || g.parentNode !== svg) {
+    if (g) g.remove();
+    g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.id = 'mapPreview';
+    svg.appendChild(g);
+  }
+  return g;
+}
 function previewLine(points, color, width) {
-  const g = $('mapPreview');
+  const g = previewHost();
   if (!g) return;
   if (!points || points.length < 2) { g.innerHTML = ''; return; }
   const pts = points.map((p) => {
@@ -1335,11 +1584,11 @@ function previewLine(points, color, width) {
     const y = Array.isArray(p) ? p[1] : p.y;
     return `${Math.round(x)},${Math.round(y)}`;
   }).join(' ');
-  g.innerHTML = `<polyline points="${pts}" fill="none" stroke="${hexOk(color) ? color : '#f43f5e'}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`;
+  g.innerHTML = `<polyline points="${pts}" fill="none" stroke="${hexOk(color) ? color : '#f43f5e'}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"></polyline>`;
 }
 function showMeasure(a, b, mode = M.measureMode, angle = M.measureAngle) {
   const el = $('mapMeasure');
-  const g = $('mapPreview');
+  const g = previewHost();
   if (!el) return;
   if (!a || !b) { el.hidden = true; if (g) g.innerHTML = ''; return; }
   const dx = b.x - a.x;
@@ -1376,6 +1625,7 @@ function positionHit(id, obj, kind) {
   el.style.top = b.y + 'px';
   el.style.width = b.w + 'px';
   el.style.height = b.h + 'px';
+  el.style.transform = `rotate(${nnum(obj?.rot)}deg)`;
 }
 
 function selectionHits() {
@@ -1391,33 +1641,37 @@ function selectionHits() {
   return out;
 }
 function syncMask() {
-  const stage = $('mapStage');
-  if (!stage) return;
+  const overlay = $('mapOverlay');
+  if (!overlay) return;
   let mask = $('mapMask');
-  if (!mask) {
+  if (!mask || mask.parentElement !== overlay) {
+    mask?.remove();
     mask = document.createElement('div');
     mask.id = 'mapMask';
     mask.className = 'map-mask';
     mask.innerHTML = '<i data-h="nw" style="left:0;top:0"></i><i data-h="n" style="left:50%;top:0"></i><i data-h="ne" style="left:100%;top:0"></i><i data-h="e" style="left:100%;top:50%"></i><i data-h="se" style="left:100%;top:100%"></i><i data-h="s" style="left:50%;top:100%"></i><i data-h="sw" style="left:0;top:100%"></i><i data-h="w" style="left:0;top:50%"></i><i data-h="rot"></i>';
-    stage.appendChild(mask);
+    overlay.appendChild(mask);
   }
   let group = $('mapGroup');
-  if (!group) {
+  if (!group || group.parentElement !== overlay) {
+    group?.remove();
     group = document.createElement('div');
     group.id = 'mapGroup';
     group.className = 'map-group';
-    stage.appendChild(group);
+    overlay.appendChild(group);
   }
-  const hits = selectionHits();
-  const hit = selected();
+  const inv = M.cam.s ? String(1 / M.cam.s) : '1';
+  mask.style.setProperty('--inv', inv);
+  group.style.setProperty('--inv', inv);
+  const hits = selectionHits().filter((h) => findObj(M.layer, h.obj.id));
+  const hit = findObj(M.layer, M.selectedId) ? selected() : null;
   mask.classList.toggle('on', Boolean(hit));
   if (hit) {
     const b = boxOf(hit.obj, hit.kind);
-    const tl = worldToScreen(b.x, b.y);
-    mask.style.left = tl.x + 'px';
-    mask.style.top = tl.y + 'px';
-    mask.style.width = Math.max(12, b.w * M.cam.s) + 'px';
-    mask.style.height = Math.max(12, b.h * M.cam.s) + 'px';
+    mask.style.left = b.x + 'px';
+    mask.style.top = b.y + 'px';
+    mask.style.width = b.w + 'px';
+    mask.style.height = b.h + 'px';
     mask.style.transform = `rotate(${nnum(hit.obj.rot)}deg)`;
   }
   if (hits.length < 2) { group.classList.remove('on'); return; }
@@ -1426,17 +1680,15 @@ function syncMask() {
     const b = boxOf(h.obj, h.kind);
     x1 = Math.min(x1, b.x); y1 = Math.min(y1, b.y); x2 = Math.max(x2, b.x + b.w); y2 = Math.max(y2, b.y + b.h);
   });
-  const tl = worldToScreen(x1, y1);
-  const br = worldToScreen(x2, y2);
   group.classList.add('on');
-  group.style.left = tl.x + 'px';
-  group.style.top = tl.y + 'px';
-  group.style.width = Math.max(12, br.x - tl.x) + 'px';
-  group.style.height = Math.max(12, br.y - tl.y) + 'px';
+  group.style.left = x1 + 'px';
+  group.style.top = y1 + 'px';
+  group.style.width = Math.max(1, x2 - x1) + 'px';
+  group.style.height = Math.max(1, y2 - y1) + 'px';
 }
 
 function previewShape(a, b) {
-  const g = $('mapPreview');
+  const g = previewHost();
   if (!g) return;
   const side = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), 1);
   const x = b.x < a.x ? a.x - side : a.x;
@@ -1447,11 +1699,47 @@ function previewShape(a, b) {
     ? `<ellipse cx="${x + side / 2}" cy="${y + side / 2}" rx="${side / 2}" ry="${side / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${M.width}"/>`
     : `<rect x="${x}" y="${y}" width="${side}" height="${side}" fill="${fill}" stroke="${stroke}" stroke-width="${M.width}"/>`;
 }
+function parkFloat(el) {
+  const stage = $('mapStage');
+  if (stage && el && el.parentElement !== stage) stage.appendChild(el);
+  if (el) el.style.position = 'absolute';
+}
+function anchorPop(pop, hit) {
+  if (!pop || pop.hidden || !hit) return;
+  parkFloat(pop);
+  const b = boxOf(hit.obj, 'token');
+  const w = pop.offsetWidth || 220;
+  const h = pop.offsetHeight || 44;
+  if (M.gear) {
+    const bottom = worldToScreen(b.x + b.w / 2, b.y + b.h);
+    pop.style.left = Math.round(bottom.x - w / 2) + 'px';
+    pop.style.top = Math.round(bottom.y + 8) + 'px';
+    return;
+  }
+  const top = worldToScreen(b.x + b.w / 2, b.y);
+  pop.style.left = Math.round(top.x - w / 2) + 'px';
+  pop.style.top = Math.round(top.y - h - 10) + 'px';
+}
+function anchorMenu() {
+  const menu = $('mapMenu');
+  if (!menu || menu.hidden || !M.menuAt) return;
+  parkFloat(menu);
+  const p = worldToScreen(M.menuAt.x, M.menuAt.y);
+  menu.style.left = Math.round(p.x) + 'px';
+  menu.style.top = Math.round(p.y) + 'px';
+}
+function anchorFloats() {
+  const pop = $('mapPop');
+  const hit = selected();
+  if (pop && !pop.hidden && hit && hit.kind === 'token') anchorPop(pop, hit);
+  anchorMenu();
+}
 function hideFloats() {
   const pop = $('mapPop');
   const menu = $('mapMenu');
   if (pop) { pop.hidden = true; pop.innerHTML = ''; pop.dataset.id = ''; }
   if (menu) { menu.hidden = true; menu.innerHTML = ''; }
+  M.menuAt = null;
 }
 
 function syncPop() {
@@ -1459,23 +1747,14 @@ function syncPop() {
   if (!pop) return;
   const hit = selected();
   if (!hit || hit.kind !== 'token') { pop.hidden = true; pop.innerHTML = ''; pop.dataset.id = ''; M.gear = false; return; }
-  const b = boxOf(hit.obj, 'token');
-   const screen = worldToScreen(b.x + b.w / 2, b.y);
-   const same = !pop.hidden && pop.dataset.id === hit.obj.id;
-   const scroll = pop.scrollTop;
-   pop.hidden = false;
-   if (!same) {
-     const node = document.querySelector(`.map-token[data-id="${CSS.escape(hit.obj.id)}"]`);
-     const rect = node?.getBoundingClientRect();
-     if (pop.parentElement !== mount) mount.appendChild(pop);
-     pop.style.position = 'fixed';
-     const x = rect ? rect.left : screen.x;
-     const y = rect ? rect.bottom + 8 : screen.y + 8;
-     pop.style.left = Math.max(8, Math.min(x, window.innerWidth - 248)) + 'px';
-     pop.style.top = Math.max(8, Math.min(y, window.innerHeight - 180)) + 'px';
-   }
-   if (pop.querySelector('input:focus')) return;
-   if (same && pop.dataset.gear === (M.gear ? '1' : '0') && !M.gearDirty) return;
+  parkFloat(pop);
+  const same = !pop.hidden && pop.dataset.id === hit.obj.id;
+  const scroll = pop.scrollTop;
+  pop.hidden = false;
+  if (pop.querySelector('input:focus') || (same && pop.dataset.gear === (M.gear ? '1' : '0') && !M.gearDirty)) {
+    anchorPop(pop, hit);
+    return;
+  }
    pop.dataset.id = hit.obj.id;
    pop.dataset.gear = M.gear ? '1' : '0';
    M.gearDirty = false;
@@ -1490,15 +1769,17 @@ function syncPop() {
        + `<h3>Balken</h3>${placeBtn('bar-place', 'below', 'Unter dem Token', barPlace === 'below')}${placeBtn('bar-place', 'above', 'Über dem Token', barPlace === 'above')}${placeBtn('bar-place', 'over-top', 'Oben überlappend', barPlace === 'over-top')}${placeBtn('bar-place', 'over-bottom', 'Unten überlappend', barPlace === 'over-bottom')}`
        + `<h3>Name</h3>${placeBtn('name-place', 'below', 'Name unten', namePlace === 'below')}${placeBtn('name-place', 'above', 'Name oben', namePlace === 'above')}`
        + `<h3>Token</h3><button type="button" class="btn" data-map="save-default" data-id="${esc(hit.obj.id)}">Default-Token aktualisieren</button><button type="button" class="btn btn-reset" data-map="reset-default" data-id="${esc(hit.obj.actorId || hit.obj.charId || hit.obj.id)}">${M.resetArm === (hit.obj.actorId || hit.obj.charId || hit.obj.id) ? 'Wirklich zurücksetzen?' : 'Reset'}</button>`;
-     pop.scrollTop = scroll;
-     return;
+    pop.scrollTop = scroll;
+    anchorPop(pop, hit);
+    return;
    }
    const keys = hit.obj.bars || ['lp', 'mlp'];
    pop.innerHTML = `<div class="map-pips">${keys.map((k) => {
      const info = hit.obj.charId ? barInfo(hit.obj.charId, k) : { current: toInt(hit.obj.values?.[k], 0), color: M.index?.resColors?.[k] || '#38bdf8' };
      if (!info) return '';
      return `<button type="button" class="map-pip" style="--c:${info.color}" data-map="pip" data-key="${esc(k)}" data-id="${esc(hit.obj.id)}">${info.current}</button>`;
-   }).join('')}<button type="button" class="btn" data-map="gear" aria-label="Token-Einstellungen">⚙</button></div>`;
+  }).join('')}<button type="button" class="btn" data-map="gear" aria-label="Token-Einstellungen">⚙</button></div>`;
+  anchorPop(pop, hit);
 }
 async function applyPip(id, key, delta) {
   const hit = findObj('play', id) || selected();
@@ -1549,15 +1830,7 @@ function hitAt(world) {
     hits.sort((a, b) => b.z - a.z);
     return hits[0] || null;
   };
-  const layers = canControl() ? ['gm', 'play', 'map'] : ['play', 'map'];
-  const seen = new Set();
-  for (const layer of layers) {
-    if (seen.has(layer)) continue;
-    seen.add(layer);
-    const hit = scan(layer);
-    if (hit) return hit;
-  }
-  return null;
+  return scan(M.layer);
 }
 let holdTimer = 0;
 function clearHold() { clearTimeout(holdTimer); holdTimer = 0; }
@@ -1655,10 +1928,19 @@ function startPinch() {
     midY: (arr[0].y + arr[1].y) / 2
   };
 }
+function beginPan(e) {
+  e.preventDefault();
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  try { mount.setPointerCapture(e.pointerId); } catch (err) {}
+  gesture = { type: 'pan', pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, ox: M.cam.x, oy: M.cam.y, moved: false, start: eventToWorld(e) };
+  $('mapStage')?.classList.add('panning');
+}
 function onPointerDown(e) {
-   if (!e.target.closest('#mapStage')) return;
-   if (e.target.closest('.map-pop,.map-menu,.map-ask')) return;
-   if (e.target.closest('button,a,input,select,textarea')) return;
+  if (!e.target.closest('#mapStage')) return;
+  if (e.button === 1) { beginPan(e); return; }
+  if (e.button !== 0) return;
+  if (e.target.closest('.map-pop,.map-menu,.map-ask')) return;
+  if (e.target.closest('button,a,input,select,textarea')) return;
   const handle = e.target.closest('[data-h]');
   if (handle && selected()) {
     e.preventDefault();
@@ -1778,7 +2060,6 @@ function onPointerMove(e) {
       gesture.moved = true;
       if (gesture.type === 'paint') previewLine(gesture.points, M.color, M.width);
       if (gesture.type === 'erase') eraseAlong(gesture);
-      if (gesture.type === 'paint' && gesture.points.length >= 70) commitStrokeChunk(gesture);
     }
     return;
   }
@@ -1815,13 +2096,23 @@ function writeBox(obj, kind, box) {
     obj.h = box.h;
   }
 }
-function commitStrokeChunk(g) {
-  if (!g || g.points.length < 2) return;
-  const stroke = { id: newId('stk_'), color: M.color, width: M.width, points: g.points.slice(), owner: low(CLOUD.currentUser), seq: 1 };
-  addLocal(g.layer || M.layer, 'strokes', stroke);
-   commit({ kind: 'putStroke', layer: g.layer || M.layer, stroke });
-   rememberNew(g.layer || M.layer, stroke.id, 'stroke');
-  g.points = [g.points[g.points.length - 1]];
+function commitPaint(points, layer) {
+  const strokes = [];
+  for (let i = 0; i < points.length - 1;) {
+    const end = Math.min(points.length, i + 200);
+    const slice = points.slice(i, end);
+    if (slice.length >= 2) {
+      const stroke = { id: newId('stk_'), color: M.color, width: M.width, points: slice, owner: low(CLOUD.currentUser), seq: 1, z: 0, rot: 0 };
+      addLocal(layer, 'strokes', stroke);
+      strokes.push(stroke);
+    }
+    if (end >= points.length) break;
+    i = end - 1;
+  }
+  if (strokes.length) pushUndo(strokes.map((stroke) => ({ layer, id: stroke.id, kind: 'stroke', obj: null })));
+  fillWorld();
+  previewLine(null);
+  strokes.forEach((stroke) => commit({ kind: 'putStroke', layer, stroke }));
 }
 function pointNearStroke(stroke, p) {
   const pts = stroke.points || [];
@@ -1920,6 +2211,8 @@ function finishPointer(e) {
       writeBox(found.obj, found.kind, box);
       found.obj.seq = (found.obj.seq || 0) + 1;
       positionHit(found.obj.id, found.obj, found.kind);
+      syncMask();
+      syncPop();
        if (g.before) pushUndo([{ layer: g.layer, id: g.id, kind: g.kind, obj: g.before }]);
        commit({ kind: 'resize', layer: g.layer, id: g.id, x: found.obj.x, y: found.obj.y, w: found.obj.w || box.w, h: found.obj.h || box.h, seq: found.obj.seq });
     } else if (found) {
@@ -1951,16 +2244,14 @@ function finishPointer(e) {
           });
         });
       };
-      (canControl() ? ['play', 'map', 'gm'] : ['play', 'map']).forEach(scan);
+      scan(M.layer);
     }
     M.sel = hits;
     M.selectedId = hits[0] || '';
     fillWorld();
     syncMask();
   } else if (g.type === 'paint' && g.points.length >= 2) {
-    commitStrokeChunk(g);
-    previewLine(null);
-    fillWorld();
+    commitPaint(g.points, g.layer || M.layer);
   } else if (g.type === 'erase') {
     const ids = [...(g.ids || [])];
     previewLine(null);
@@ -1990,13 +2281,16 @@ function finishPointer(e) {
     M.selectedId = '';
     fillSide();
   }
-  if (reloadQueued) { reloadQueued = false; reload({ quiet: true }); }
+  if (reloadQueued && !holdLoads) { reloadQueued = false; reload({ quiet: true }); }
+  syncMask();
+  anchorFloats();
 }
 function onWheel(e) {
-   if (!e.target.closest('#mapStage') || e.target.closest('.map-pop,.map-menu,.map-ask')) return;
+  if (!e.target.closest('#mapStage') || e.target.closest('.map-pop,.map-menu,.map-ask')) return;
   e.preventDefault();
-  if (e.ctrlKey || e.shiftKey) zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.08 : 0.92);
-  else { M.cam.x -= e.deltaX || 0; M.cam.y -= e.deltaY || 0; applyCam(); }
+  if (e.ctrlKey || e.altKey) zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.08 : 0.92);
+  else if (e.shiftKey) { M.cam.x -= e.deltaY || e.deltaX || 0; applyCam(); }
+  else { M.cam.y -= e.deltaY || 0; M.cam.x -= e.deltaX || 0; applyCam(); }
 }
 function sectionsState() {
   const list = M.index?.sections || [];
@@ -2128,7 +2422,14 @@ function onClick(e) {
     return;
   }
   if (act === 'layer-set') {
-    commit({ kind: 'setLayer', id: b.dataset.id, from: b.dataset.from, to: b.dataset.layer, layer: b.dataset.layer }).then(() => { $('mapMenu').hidden = true; fillWorld(); });
+    const from = b.dataset.from;
+    const to = b.dataset.layer;
+    $('mapMenu').hidden = true;
+    M.menuAt = null;
+    if (!from || !to || from === to) return;
+    moveLocal(b.dataset.id, from, to);
+    fillWorld();
+    commit({ kind: 'setLayer', id: b.dataset.id, from, to, layer: to }).then((data) => { if (data) fillWorld(); });
     return;
   }
   if (act === 'z-front' || act === 'z-back') {
@@ -2150,7 +2451,74 @@ function onClick(e) {
     if (M.tool === 'image') $('mapFile')?.click();
     return;
   }
-  if (act === 'layer') { M.layer = b.dataset.layer; syncChrome(); paint(false); return; }
+  if (act === 'layer') {
+    M.layer = b.dataset.layer;
+    if (!findObj(M.layer, M.selectedId)) { M.selectedId = ''; M.sel = (M.sel || []).filter((id) => findObj(M.layer, id)); hideFloats(); }
+    syncChrome();
+    syncMask();
+    paint(false);
+    return;
+  }
+  if (act === 'deck-toggle') {
+    if (!canControl()) return;
+    M.deckOpen = !M.deckOpen;
+    if (!M.deckOpen) M.deckArm = '';
+    $('mapDeck')?.classList.toggle('open', M.deckOpen);
+    mount.querySelectorAll('[data-map="deck-toggle"]').forEach((el) => el.classList.toggle('on', M.deckOpen));
+    fillDeck();
+    return;
+  }
+  if (act === 'deck-arm') {
+    if (!canControl()) return;
+    M.deckArm = M.deckArm === b.dataset.id ? '' : b.dataset.id;
+    fillDeck();
+    return;
+  }
+  if (act === 'deck-open') {
+    if (!canControl() || M.deckDropped) return;
+    const id = b.dataset.id;
+    if (M.deckArm === 'all') { assignEveryone(id); return; }
+    if (M.deckArm) { assignUser(M.deckArm, id); return; }
+    openMap(id);
+    return;
+  }
+  if (act === 'deck-gear') {
+    if (!canControl()) return;
+    const id = b.dataset.id;
+    if (id !== M.mapId) { M.deckGear = id; M.deckOpen = true; openMap(id); return; }
+    M.deckGear = M.deckGear === id ? '' : id;
+    fillDeck();
+    return;
+  }
+  if (act === 'deck-create') {
+    if (!canControl()) return;
+    askName('Neue Karte', (name) => {
+      const id = newId('map_');
+      commitIndex({ kind: 'createMap', id, name }).then((data) => {
+        if (!data) return;
+        M.mapId = id;
+        M.fitted = false;
+        M.deckOpen = true;
+        reload({ fitCam: true });
+      });
+    });
+    return;
+  }
+  if (act === 'thumb-pick') { if (!canControl()) return; M.thumbFor = M.mapId; M.charImgId = ''; M.actorImgId = ''; $('mapFile')?.click(); return; }
+  if (act === 'thumb-clear') { if (!canControl()) return; commitIndex({ kind: 'setMapThumb', mapId: M.mapId, imgId: '' }).then(() => fillDeck()); return; }
+  if (act === 'sec-edit') {
+    if (!canControl()) return;
+    M.secEdit = b.dataset.id;
+    $('mapSide').dataset.sig = '';
+    fillSide();
+    requestAnimationFrame(() => mount.querySelector('[data-map="sec-name"]')?.focus());
+    return;
+  }
+  if (act === 'sec-save') {
+    const input = [...mount.querySelectorAll('[data-map="sec-name"]')].find((el) => el.dataset.id === b.dataset.id);
+    saveSectionName(b.dataset.id, input?.value || '');
+    return;
+  }
   if (act === 'color') {
      rememberColor(b.dataset.color);
      writeMapUi('accent', b.dataset.color);
@@ -2289,12 +2657,6 @@ function onChange(e) {
     rememberColor(value);
     syncChrome();
   }
-  if (e.target.dataset.map === 'sec-name') {
-    const name = e.target.value.trim();
-    if (!name) return;
-    const sections = sectionsState().map((s) => s.id === e.target.dataset.id ? { ...s, name } : s);
-    commitIndex({ kind: 'setSections', sections });
-  }
   if (e.target.dataset.map === 'sec-move') {
     const key = e.target.dataset.key;
     const id = e.target.value;
@@ -2303,6 +2665,12 @@ function onChange(e) {
   }
 }
 function onKey(e) {
+  if (e.target?.dataset?.map === 'sec-name' && (e.key === 'Enter' || e.key === 'Escape')) {
+    e.preventDefault();
+    if (e.key === 'Enter') saveSectionName(e.target.dataset.id, e.target.value);
+    else { M.secEdit = ''; $('mapSide').dataset.sig = ''; fillSide(); }
+    return;
+  }
   if (e.key === 'Escape') {
     M.gear = false;
     hideFloats();
@@ -2398,6 +2766,7 @@ function bind() {
   if (booted) return;
   booted = true;
   mount.addEventListener('pointerdown', onPointerDown);
+  mount.addEventListener('mousedown', (e) => { if (e.button === 1 && e.target.closest('#mapStage')) e.preventDefault(); });
   mount.addEventListener('pointermove', onPointerMove);
   mount.addEventListener('pointerup', finishPointer);
   mount.addEventListener('pointercancel', finishPointer);
@@ -2427,7 +2796,17 @@ function bind() {
      sendChat(text, { kind: 'dice', id: 'd' + String(raw.id || Date.now()).replace(/[^\w-]/g, '').slice(0, 40), charId, charName: raw.charName || CLOUD.currentUser });
    };
    setInterval(() => { if (!M.offline && M.sideTab === 'chat' && document.visibilityState === 'visible') loadChat(); }, 12000);
-  mount.addEventListener('dragover', (e) => { if (e.target.closest('#mapStage') || [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+  mount.addEventListener('dragover', (e) => {
+    const card = e.target.closest('.map-deck-card[data-id]');
+    if (card) {
+      e.preventDefault();
+      mount.querySelectorAll('.map-deck-card.drop').forEach((el) => { if (el !== card) el.classList.remove('drop'); });
+      card.classList.add('drop');
+      return;
+    }
+    mount.querySelectorAll('.map-deck-card.drop').forEach((el) => el.classList.remove('drop'));
+    if (e.target.closest('#mapStage') || [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault();
+  });
   mount.addEventListener('pointermove', (e) => { if (e.target.closest('#mapStage')) M.pointer = eventToWorld(e); });
   mount.addEventListener('drop', (e) => {
     if ([...(e.dataTransfer?.types || [])].includes('application/x-map-token')) return;
@@ -2447,8 +2826,22 @@ function bind() {
     e.dataTransfer.setData('application/x-map-token', JSON.stringify({ id: row.dataset.id, label: row.dataset.label, kind: row.dataset.dragKind, imgId: row.dataset.img || '' }));
     e.dataTransfer.effectAllowed = 'copy';
   });
+  mount.addEventListener('dragend', () => { mount.querySelectorAll('.map-deck-card.drop').forEach((el) => el.classList.remove('drop')); });
   mount.addEventListener('drop', async (e) => {
+    const card = e.target.closest('.map-deck-card[data-id]');
     const raw = e.dataTransfer?.getData('application/x-map-token');
+    if (card && raw) {
+      e.preventDefault();
+      e.stopPropagation();
+      card.classList.remove('drop');
+      M.deckDropped = true;
+      setTimeout(() => { M.deckDropped = false; }, 0);
+      let dropped = null;
+      try { dropped = JSON.parse(raw); } catch (err) { return; }
+      if (dropped.kind === 'players-all') assignEveryone(card.dataset.id);
+      else if (dropped.kind === 'player') assignUser(dropped.id, card.dataset.id);
+      return;
+    }
     if (!raw || !e.target.closest('#mapStage')) return;
     e.preventDefault();
     e.stopPropagation();
@@ -2487,14 +2880,13 @@ function bind() {
     const menu = $('mapMenu');
     if (!hit || !menu) return;
     M.selectedId = hit.obj.id;
-    const screen = worldToScreen(eventToWorld(e).x, eventToWorld(e).y);
-     menu.hidden = false;
-     if (menu.parentElement !== mount) mount.appendChild(menu);
-     menu.style.position = 'fixed';
-     menu.style.left = Math.max(8, Math.min(e.clientX, window.innerWidth - 248)) + 'px';
-     menu.style.top = Math.max(8, Math.min(e.clientY, window.innerHeight - 160)) + 'px';
+    M.menuAt = eventToWorld(e);
+    menu.hidden = false;
+    parkFloat(menu);
+    anchorMenu();
     const layers = canControl() ? [['play', 'Token'], ['map', 'Map'], ['gm', 'GM']] : [['play', 'Token']];
-    menu.innerHTML = `<h3>Layer</h3>${layers.map(([id, label]) => `<button type="button" data-map="layer-set" data-id="${esc(hit.obj.id)}" data-from="${hit.layer}" data-layer="${id}">${label}</button>`).join('')}<h3>Reihenfolge</h3><button type="button" data-map="z-front" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach vorne</button><button type="button" data-map="z-back" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach hinten</button><h3>Objekt</h3><button type="button" data-map="del" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Löschen</button>`;
+    menu.innerHTML = `<h3>Layer</h3>${layers.map(([id, label]) => `<button type="button" data-map="layer-set" data-id="${esc(hit.obj.id)}" data-from="${hit.layer}" data-layer="${id}" ${id === hit.layer ? 'disabled' : ''}>${label}</button>`).join('')}<h3>Reihenfolge</h3><button type="button" data-map="z-front" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach vorne</button><button type="button" data-map="z-back" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach hinten</button><h3>Objekt</h3><button type="button" data-map="del" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Löschen</button>`;
+    anchorMenu();
   });
   mount.addEventListener('dblclick', (e) => {
     if (!e.target.closest('#mapStage') || M.tool !== 'select') return;

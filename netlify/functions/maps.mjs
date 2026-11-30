@@ -14,7 +14,7 @@ const MAX_IMAGES = 40;
 const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
-const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections"]);
+const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
 const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "importScene"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
@@ -316,7 +316,7 @@ function publicDefaults(index) {
 function publicIndex(index, auth, visibleMapId) {
   const active = String(index?.activeMapId || "");
   const maps = Array.isArray(index?.maps) ? index.maps : [];
-  const slim = (m) => ({ id: m.id, name: String(m.name || "Karte").slice(0, 48), updatedAtMs: int(m.updatedAtMs, 0) });
+  const slim = (m) => ({ id: m.id, name: String(m.name || "Karte").slice(0, 48), updatedAtMs: int(m.updatedAtMs, 0), thumbId: idOk(m.thumbId) ? m.thumbId : "" });
   if (auth.canControl) {
     return {
       rev: int(index?.rev, 0),
@@ -405,6 +405,7 @@ async function handleImage(maps, body, auth) {
   if (!idOk(imgId)) return json({ error: "Bild nicht gefunden." }, 404);
   const index = await readIndex(maps, campId);
   const ids = new Set();
+  (index.maps || []).forEach((m) => { if (idOk(m?.thumbId)) ids.add(m.thumbId); });
   if (auth.canControl) (index.gallery || []).forEach((g) => { if (idOk(g?.id)) ids.add(g.id); });
   (index.actors || []).forEach((a) => { if (idOk(a?.imgId) && (auth.canControl || a.show)) ids.add(a.imgId); });
   Object.values(imageMap(index?.charImages)).forEach((id) => ids.add(id));
@@ -437,7 +438,7 @@ async function handleUpload(maps, body, auth) {
   await maps.setJSON(imgKey(imgId), { dataUrl, owner: auth.actor, at: Date.now(), name });
   const index = await readIndex(maps, campId);
   if (!Array.isArray(index.gallery)) index.gallery = [];
-  if (!index.gallery.some((g) => g && g.id === imgId)) index.gallery.push({ id: imgId, name });
+  if (!body.skipGallery && !index.gallery.some((g) => g && g.id === imgId)) index.gallery.push({ id: imgId, name });
   if (tokenFor) {
     if (!index.charImages || typeof index.charImages !== "object") index.charImages = {};
     index.charImages[tokenFor] = imgId;
@@ -492,6 +493,7 @@ async function handleMutate(maps, body, auth) {
   const mapId = String(body.mapId || (auth.canControl ? index.activeMapId : playerVisibleMap(index, auth)) || "");
   if (!keyOk(mapId) || !knownMap(index, mapId)) return json({ error: "Karte nicht gefunden." }, 404);
   if (!auth.canControl && mapId !== playerVisibleMap(index, auth)) return json({ error: "Nur die zugewiesene Karte." }, 403);
+  if (kind === "setLayer") return moveLayer(maps, campId, auth, index, mapId, op);
   if (kind === "importScene") return writeImportedScene(maps, campId, auth, index, mapId, op);
   if (layer === "gm") return mutateGm(maps, campId, auth, index, mapId, op, kind, baseRev);
   return mutateScene(maps, campId, auth, index, mapId, op, kind, layer, baseRev);
@@ -642,6 +644,14 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
     if (!id) return json({ error: "Kein Token." }, 400);
     if (op.reset) delete index.tokenDefaults[id];
     else index.tokenDefaults[id] = { w: clamp(int(op.w, 64), 16, 512), h: clamp(int(op.h, 64), 16, 512), bars: Array.isArray(op.bars) ? op.bars.map((x) => String(x || "")).filter(Boolean).slice(0, 8) : ["lp", "mlp"] };
+  } else if (kind === "setMapThumb") {
+    const hit = index.maps.find((m) => m && m.id === String(op.mapId || ""));
+    if (!hit) return json({ error: "Karte nicht gefunden." }, 404);
+    const imgId = String(op.imgId || "");
+    if (imgId && !idOk(imgId)) return json({ error: "Kein Bild." }, 400);
+    if (imgId) hit.thumbId = imgId;
+    else delete hit.thumbId;
+    hit.updatedAtMs = Date.now();
   } else if (kind === "setSections") {
     index.sections = publicSections({ sections: op.sections });
   }
