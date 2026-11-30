@@ -1,0 +1,177 @@
+export function sideMarkup(c) {
+  const tab = (id, label) => `<button type="button" class="map-tab ${c.sideTab === id ? 'on' : ''}" data-map="side-tab" data-tab="${id}">${label}</button>`;
+  const tabs = `<div class="map-side-tabs">${tab('chars', 'Charaktere')}${c.gm ? tab('maps', 'Karte') : ''}${c.gm ? tab('gallery', 'Galerie') : ''}</div>`;
+  const body = c.sideTab === 'gallery' && c.gm ? c.gallery : (c.sideTab === 'maps' && c.gm ? c.maps : c.chars);
+  return `<button type="button" class="map-side-arrow" data-map="toggle-chars" aria-expanded="${c.open ? 'true' : 'false'}" aria-label="${c.open ? 'Seitenleiste zuklappen' : 'Seitenleiste aufklappen'}">${c.open ? '›' : '‹'}</button>
+    <div class="map-side-main" ${c.open ? '' : 'hidden'}>${tabs}<div id="mapSideBody" class="map-side-body">${body}</div></div>`;
+}
+
+function person(c, item) {
+  const thumb = item.img
+    ? `<img class="map-avatar" draggable="false" src="${c.esc(item.img)}" alt="">`
+    : `<span class="map-avatar" draggable="false"></span>`;
+  const link = item.href ? `<a class="btn map-sheet" href="${c.esc(item.href)}">Bogen</a>` : '';
+  return `<article class="map-person">
+    <div class="map-row" draggable="true" data-drag-kind="${item.drag}" data-id="${c.esc(item.id)}" data-label="${c.esc(item.name)}" data-img="${c.esc(item.imgId || '')}">
+      <span class="map-drag" aria-hidden="true">⠿</span>
+      ${thumb}
+      <span class="map-name">${c.esc(item.name)}</span>
+      ${link}
+    </div>
+    ${item.extra || ''}
+  </article>`;
+}
+
+export function charListMarkup(c) {
+  const sections = c.sections.length ? c.sections : [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }];
+  const placed = new Set(sections.flatMap((s) => s.members || []));
+  const loose = [];
+  c.chars.forEach((ch) => { if (!placed.has('char:' + ch.id)) loose.push('char:' + ch.id); });
+  const actors = c.gm ? c.actors : c.actors.filter((a) => a.show);
+  actors.forEach((a) => { if (!placed.has('actor:' + a.id)) loose.push('actor:' + a.id); });
+  const std = sections.find((s) => s.id === 'sec_std') || sections[0];
+  const blocks = sections.map((s, i) => sectionBlock(c, s, i, sections.length, s.id === std.id ? [...(s.members || []), ...loose.filter((k) => !(s.members || []).includes(k))] : s.members));
+  const add = c.gm ? `<button type="button" class="btn" data-map="sec-add">Abschnitt erstellen</button><button type="button" class="btn" data-map="actor-add">Token erstellen</button>` : '';
+  return `${blocks.join('')}${add}`;
+}
+
+function sectionBlock(c, s, i, n, members) {
+  const body = (members || []).map((key) => lookup(c, key)).filter(Boolean).map((item) => person(c, item)).join('');
+  const title = c.gm
+    ? `<input class="inp" data-map="sec-name" data-id="${c.esc(s.id)}" value="${c.esc(s.name || 'Standardordner')}" maxlength="40">`
+    : `<strong>${c.esc(s.name || 'Standardordner')}</strong>`;
+  const tools = c.gm ? `<div class="map-sec-tools">
+      <button type="button" class="btn" data-map="sec-order" data-id="${c.esc(s.id)}" data-dir="-1" ${i ? '' : 'disabled'} aria-label="Nach oben">↑</button>
+      <button type="button" class="btn" data-map="sec-order" data-id="${c.esc(s.id)}" data-dir="1" ${i < n - 1 ? '' : 'disabled'} aria-label="Nach unten">↓</button>
+      <button type="button" class="btn" data-map="sec-del" data-id="${c.esc(s.id)}">Löschen</button>
+    </div>` : '';
+  return `<section class="map-sec">
+    <div class="map-sec-title">
+      <button type="button" class="btn" data-map="sec-toggle" data-id="${c.esc(s.id)}" aria-label="${s.open === false ? 'Aufklappen' : 'Zuklappen'}">${s.open === false ? '▸' : '▾'}</button>
+      ${title}
+    </div>
+    ${tools}
+    <div ${s.open === false ? 'hidden' : ''}>${body || '<p class="map-note">Leer.</p>'}</div>
+  </section>`;
+}
+
+function lookup(c, key) {
+  const [kind, id] = String(key).split(':');
+  if (kind === 'char') {
+    const ch = c.chars.find((x) => x.id === id);
+    if (!ch) return null;
+    const mine = c.gm || c.own(ch.id);
+    const opts = (c.sections || []).map((s) => `<option value="${c.esc(s.id)}" ${memberOf(c, 'char:' + ch.id) === s.id ? 'selected' : ''}>${c.esc(s.name)}</option>`).join('');
+    const extra = mine ? `<details class="map-more"><summary>Tokenbild</summary>
+        <button type="button" class="btn" data-map="char-sheet-img" data-id="${c.esc(ch.id)}">Charakterbogen-Bild</button>
+        <button type="button" class="btn" data-map="char-own-img" data-id="${c.esc(ch.id)}">Eigenes Bild</button>
+        ${c.gm ? `<label class="map-note">Abschnitt<select class="inp" data-map="sec-move" data-key="char:${c.esc(ch.id)}">${opts}</select></label>` : ''}
+      </details>` : '';
+    const imgId = c.charImage(ch.id);
+    return { id: ch.id, name: ch.name || 'Charakter', img: imgId ? c.image(imgId) : c.portrait(ch.id), imgId, drag: 'token', href: `?char=${encodeURIComponent(ch.id)}`, extra };
+  }
+  const a = c.actors.find((x) => x.id === id);
+  if (!a || (!c.gm && !a.show)) return null;
+  const extra = c.gm ? `<details class="map-more"><summary>Token</summary>
+      <input class="inp" data-map="actor-name" data-id="${c.esc(a.id)}" value="${c.esc(a.name || '')}" maxlength="40">
+      <button type="button" class="btn map-img-btn" data-map="actor-img" data-id="${c.esc(a.id)}" aria-label="Bild">${imgIcon()} Bild</button>
+      <label class="map-check"><input type="checkbox" data-map="actor-show" data-id="${c.esc(a.id)}" ${a.show ? 'checked' : ''}>Spieler</label>
+      <button type="button" class="btn" data-map="actor-del" data-id="${c.esc(a.id)}">Löschen</button>
+    </details>` : '';
+  return { id: a.id, name: a.name || 'Token', img: a.imgId && c.image ? c.image(a.imgId) : '', imgId: a.imgId || '', drag: 'actor', extra };
+}
+
+function memberOf(c, key) {
+  return (c.sections || []).find((s) => (s.members || []).includes(key))?.id || 'sec_std';
+}
+
+function imgIcon() {
+  return `<svg class="map-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="10" r="1.6" fill="currentColor"/><path d="M4 16.5 9 12l3 2.5 3-2 5 4" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+}
+
+export function galleryMarkup(c) {
+  const items = (c.items || []).map((g) => `<div class="map-row" draggable="true" data-drag-kind="gallery" data-id="${c.esc(g.id)}" data-label="${c.esc(g.name || 'Bild')}">
+      ${c.image(g.id) ? `<img class="map-avatar" draggable="false" src="${c.esc(c.image(g.id))}" alt="">` : `<span class="map-avatar"></span>`}
+      <span class="map-name">${c.esc(g.name || 'Bild')}</span>
+    </div>`).join('');
+  return `<p class="map-note">Jedes hochgeladene Bild dieser Kampagne.</p><div class="map-list">${items || '<p class="map-note">Noch keine Bilder.</p>'}</div><button type="button" class="btn" data-map="gallery-add">Bild laden</button>`;
+}
+
+export function mapSettingsMarkup(c) {
+  const s = c.settings;
+  const rows = c.users.map((u) => {
+    const cur = c.playerMaps[String(u).toLowerCase()] || c.activeMapId || c.mapId;
+    const opts = (c.mapList || []).map((m) => `<option value="${c.esc(m.id)}" ${m.id === cur ? 'selected' : ''}>${c.esc(m.name || 'Karte')}</option>`).join('');
+    return `<label class="map-note">${c.esc(u)} <select class="inp" data-map="player-map" data-user="${c.esc(u)}">${opts}</select></label>`;
+  }).join('');
+  const colors = ['lp', 'mlp', 'ap', 'map'].map((k) => {
+    const label = { lp: 'LP', mlp: 'mLP', ap: 'AP', map: 'mAP' }[k];
+    return `<label class="map-note">${label} <input type="color" data-map="res-color" data-key="${k}" value="${c.resColors[k] || c.fallback[k]}"></label>`;
+  }).join('');
+  const objs = c.objects.map((o) => `<div class="map-row">
+    <button type="button" data-map="z-step" data-dir="-1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach hinten">↑</button>
+    <button type="button" data-map="z-step" data-dir="1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach vorne">↓</button>
+    <button type="button" data-map="select-obj" data-id="${c.esc(o.id)}" data-layer="${o.layer}"><span>${c.esc(o.label)}</span></button>
+    <button type="button" class="btn" data-map="del" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Löschen">✕</button>
+  </div>`).join('');
+  return `<label class="map-note">Name <input id="mapName" class="inp" maxlength="48" value="${c.esc(s.name)}"></label>
+    <button type="button" class="btn ${s.gridOn ? 'on' : ''}" data-map="grid">${s.gridOn ? 'Raster an' : 'Raster aus'}</button>
+    <label class="map-note">Meter/Zelle <input id="mapMeters" class="inp" inputmode="decimal" value="${String(s.meters).replace('.', ',')}"></label>
+    <label class="map-note">Breite <input id="mapCols" class="inp" inputmode="numeric" value="${s.cols}"></label>
+    <label class="map-note">Höhe <input id="mapRows" class="inp" inputmode="numeric" value="${s.rows}"></label>
+    <label class="map-note">Hintergrund <input id="mapBgColor" type="color" value="${s.bg}"></label>
+    <label class="map-note">Rasterfarbe <input id="mapGridColor" type="color" value="${s.grid}"></label>
+    <h2>Ressourcenfarben</h2><div class="map-color-grid">${colors}</div>
+    <h2>Wer sieht welche Karte</h2>
+    <p class="map-note">Ein Spieler ist immer auf genau einer Karte.</p>
+    <div class="map-list">${rows || '<p class="map-note">Keine Spieler.</p>'}</div>
+    <button type="button" class="btn btn-pri" data-map="assign-all">Für alle aktiv</button>
+    <section class="map-sec"><button type="button" class="btn" data-map="obj-folder">${c.objOpen ? '▾' : '▸'} Objekte</button>
+      <div class="map-list" ${c.objOpen ? '' : 'hidden'}>${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div></section>`;
+}
+
+export function optMarkup(c) {
+  const tool = c.optTool || c.tool;
+  if (!tool || tool === 'select' || tool === 'nav' || tool === 'image' || tool === 'erase') {
+    if (tool === 'erase') return optShell(`<p class="map-note">Radierer</p><div class="map-widths">${widths(c)}</div>`);
+    return '';
+  }
+  const colors = colorRow(c);
+  if (tool === 'measure') {
+    const modes = [['line', 'Linie'], ['angle', 'Winkel'], ['radius', 'Kreis']].map(([id, label]) => `<button type="button" class="btn ${c.measureMode === id ? 'on' : ''}" data-map="measure-mode" data-mode="${id}">${label}</button>`).join('');
+    const angles = [30, 45, 60, 90].map((n) => `<button type="button" class="btn ${c.measureAngle === n ? 'on' : ''}" data-map="measure-angle" data-angle="${n}">${n}°</button>`).join('');
+    return optShell(`<p class="map-note">Lineal</p>${colors}<div class="map-widths">${widths(c)}</div><div class="map-widths">${modes}</div>${c.measureMode === 'angle' ? `<div class="map-widths">${angles}</div><label class="map-note">Eigener Winkel <input id="mapAngle" class="inp" inputmode="decimal" value="${c.measureAngle}" maxlength="3">°</label>` : ''}<p class="map-note">Shift hält die Kette. Rechtsklick setzt den nächsten Punkt.</p>`);
+  }
+  if (tool === 'shape') {
+    return optShell(`<p class="map-note">Form</p>
+      <div class="map-widths"><button type="button" class="btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect">Quadrat</button><button type="button" class="btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle">Kreis</button></div>
+      <p class="map-note">Rand</p>${colors}
+      <label class="map-check"><input type="checkbox" data-map="stroke-clear" ${c.strokeClear ? 'checked' : ''}>Rand transparent</label>
+      <p class="map-note">Füllung</p><input type="color" data-map="fill" value="${c.fill || '#ffffff'}"><label class="map-check"><input type="checkbox" data-map="fill-clear" ${c.fill ? '' : 'checked'}>Füllung transparent</label>
+      <div class="map-widths">${widths(c)}</div>`);
+  }
+  if (tool === 'text') {
+    return optShell(`<p class="map-note">Text</p>${colors}
+      <label class="map-note">Größe <input id="mapFont" class="inp" inputmode="numeric" value="${c.font}"></label>
+      <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="bold" ${c.bold ? 'checked' : ''}>Fett</label>
+      <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="italic" ${c.italic ? 'checked' : ''}>Kursiv</label>
+      <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="underline" ${c.underline ? 'checked' : ''}>Unterstrichen</label>`);
+  }
+  if (tool === 'paint') return optShell(`<p class="map-note">Malen</p>${colors}<div class="map-widths">${widths(c)}</div>`);
+  return '';
+}
+
+function optShell(inner) {
+  return `<div class="map-opt" id="mapOpt"><button type="button" class="map-opt-x" data-map="opt-toggle" aria-label="Einklappen">‹</button>${inner}</div>`;
+}
+
+function widths(c) {
+  return c.widths.map((w) => `<button type="button" class="btn ${c.width === w ? 'on' : ''}" data-map="width" data-width="${w}">${w}</button>`).join('');
+}
+
+function colorRow(c) {
+  const swatches = c.colors.map((col) => `<button type="button" class="map-swatch ${c.color === col ? 'on' : ''}" style="background:${col}" data-map="color" data-color="${col}" aria-label="Farbe ${col}"></button>${c.custom.includes(col) ? `<button type="button" class="btn" data-map="color-del" data-color="${col}" aria-label="Farbe entfernen">×</button>` : ''}`).join('');
+  return `<div class="map-swatches">${swatches}</div>
+    <label class="map-note">Farbe <input type="color" data-map="color-pick" value="${/^#[0-9a-fA-F]{6}$/.test(c.color) ? c.color : '#000000'}"></label>
+    <label class="map-note">Hex <input class="inp" data-map="color-hex" value="${c.color}" maxlength="7" placeholder="#000000"></label>`;
+}

@@ -90,6 +90,32 @@ function resolveAuthContext(reg, sheet, charId, body) {
   return { actorLow, isAdmin, sheetOwner, isOwner, campId, isGlobalGm, isCampaignGm };
 }
 
+function buildExtraBars(d) {
+  const out = [];
+  const cr = d && d.customRes;
+  if (cr && typeof cr === "object" && String(cr.name || "").trim()) {
+    out.push({
+      id: "cres",
+      name: String(cr.name).slice(0, 40),
+      current: toIntSafe(cr.current, 0),
+      max: toIntSafe(cr.max, 0),
+      color: /^#[0-9a-fA-F]{6}$/.test(String(cr.color || "")) ? String(cr.color) : "#c084fc"
+    });
+  }
+  const list = Array.isArray(d?.extraSecList) ? d.extraSecList : [];
+  for (const x of list.slice(0, 8)) {
+    if (!x || typeof x !== "object" || !x.id) continue;
+    out.push({
+      id: String(x.id).slice(0, 40),
+      name: String(x.name || "Ressource").slice(0, 40),
+      current: toIntSafe(x.current, 0),
+      max: toIntSafe(x.max, 0),
+      color: /^#[0-9a-fA-F]{6}$/.test(String(x.color || "")) ? String(x.color) : "#34d399"
+    });
+  }
+  return out;
+}
+
 function buildSheetSummaryItem(key, d) {
   const isEnemy = d.sheetType === "enemy" || d._summary?.sheetType === "enemy";
   return {
@@ -111,6 +137,7 @@ function buildSheetSummaryItem(key, d) {
     apMax: d._summary?.apMax ?? 3,
     mapCurrent: d.secondary?.mapCurrent ?? 3,
     mapMax: d._summary?.mapMax ?? 3,
+    extraBars: buildExtraBars(d),
     ini: d._summary?.ini ?? 0,
     hasPin: false,
     updatedAt: d._summary?.updatedAt || "",
@@ -141,21 +168,44 @@ async function handleDeltaResource(store, body) {
 
   const rawDeltas = (body?.deltas && typeof body.deltas === "object") ? body.deltas : {};
   const appliedDeltas = {};
+  const before = {};
+  const after = {};
   for (const k of ALLOWED_DELTA_KEYS) {
     if (rawDeltas[k] !== undefined && rawDeltas[k] !== null && rawDeltas[k] !== "") {
       const d = toIntSafe(rawDeltas[k], 0);
       if (d !== 0) appliedDeltas[k] = d;
     }
   }
-  if (!Object.keys(appliedDeltas).length) {
+  if (rawDeltas.cres !== undefined && rawDeltas.cres !== null && rawDeltas.cres !== "") {
+    const d = toIntSafe(rawDeltas.cres, 0);
+    if (d) {
+      if (!sheet.customRes || typeof sheet.customRes !== "object") sheet.customRes = { name: "Ressource", current: 0, max: 0 };
+      const prev = toIntSafe(sheet.customRes.current, 0);
+      sheet.customRes.current = prev + d;
+      before.cres = prev;
+      after.cres = sheet.customRes.current;
+    }
+  }
+  const extraIn = rawDeltas.extra && typeof rawDeltas.extra === "object" ? rawDeltas.extra : {};
+  const extraOut = {};
+  if (Array.isArray(sheet.extraSecList)) {
+    for (const [id, raw] of Object.entries(extraIn)) {
+      const d = toIntSafe(raw, 0);
+      if (!d) continue;
+      const row = sheet.extraSecList.find((x) => x && String(x.id) === id);
+      if (!row) continue;
+      const prev = toIntSafe(row.current, 0);
+      row.current = prev + d;
+      extraOut[id] = row.current;
+    }
+  }
+  if (!Object.keys(appliedDeltas).length && !Object.keys(before).length && !Object.keys(extraOut).length) {
     return jsonResp({ error: "Keine gültigen Ressourcen-Änderungen angegeben." }, 400);
   }
 
   if (!sheet.secondary || typeof sheet.secondary !== "object") {
     sheet.secondary = { lpCurrent: 8, mlpCurrent: 8, apCurrent: 3, mapCurrent: 3 };
   }
-  const before = {};
-  const after = {};
   for (const [k, d] of Object.entries(appliedDeltas)) {
     const defVal = (k === "apCurrent" || k === "mapCurrent") ? 3 : 8;
     const prev = toIntSafe(sheet.secondary[k], defVal);
@@ -195,8 +245,10 @@ async function handleDeltaResource(store, body) {
       lpCurrent: toIntSafe(sheet.secondary.lpCurrent, 8),
       mlpCurrent: toIntSafe(sheet.secondary.mlpCurrent, 8),
       apCurrent: toIntSafe(sheet.secondary.apCurrent, 3),
-      mapCurrent: toIntSafe(sheet.secondary.mapCurrent, 3)
+      mapCurrent: toIntSafe(sheet.secondary.mapCurrent, 3),
+      cres: sheet.customRes ? toIntSafe(sheet.customRes.current, 0) : undefined
     },
+    extra: extraOut,
     updatedAt: ts
   });
 }

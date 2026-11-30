@@ -19,8 +19,17 @@ let pwLibFetchPromise=null;
 const LIVE_EVENT_TYPES=new Set([
   'campnote_live','clear_dice','duel_challenge','duel_response','duel_cancel',
   'combat_damage_offer','combat_damage_applied','initiative_live','initiative_live_ping','initiative_char_sync',
-  'enemy_meta_live','sheet_trash_live','campaigns_live'
+  'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active','resource_live'
 ]);
+const liveMapListeners=new Set();
+export function onLiveMapEvent(fn){
+  if(typeof fn!=='function') return ()=>{};
+  liveMapListeners.add(fn);
+  return ()=>liveMapListeners.delete(fn);
+}
+function emitLiveMap(raw){
+  liveMapListeners.forEach(fn=>{try{fn(raw);}catch(e){}});
+}
 const TRASH_OVERRIDE_TTL_MS=25000;
 const recentTrashOverrides=new Map();
 const fetchJsonNoStore=(url,opts={})=>fetch(url,{cache:'no-store',...opts,headers:{'Accept':'application/json',...(opts.headers||{})}});
@@ -296,6 +305,7 @@ export function updateLobbyLiveDiceDOM(){
 }
 export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
   if(!rawObj||typeof rawObj!=='object') return;
+  if(rawObj.type==='map_op'||rawObj.type==='map_active'){emitLiveMap(rawObj);return;}
   if(rawObj.type==='campnote_live'){
     if(rawObj.senderTabId===LIVE_TAB_ID) return;
     const pgPayload=(rawObj.page&&typeof rawObj.page==='object')?rawObj.page:rawObj;
@@ -2356,6 +2366,7 @@ export async function applyCloudResourceDelta(charId,deltas={},logText=''){
     }else if(UI.inLobby){
       hooks.renderMain?.();
     }
+    sendLiveBroadcast({ type:'resource_live', charId:id, secondary:sec, senderTabId:LIVE_TAB_ID, tsMs:Date.now() });
     return {ok:true,...data};
   }catch(err){
     return {ok:false,error:'Cloud-Endpunkt nicht erreichbar (Direkt-Abzug fehlgeschlagen).'};
