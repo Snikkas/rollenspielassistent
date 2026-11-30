@@ -14,7 +14,7 @@ const MAX_IMAGES = 40;
 const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
-const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "setActive", "setPlayerMap", "setCharAccess", "galleryRename", "galleryOrder", "putActor", "delActor", "setResColors"]);
+const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "setActive", "setPlayerMap", "setCharAccess", "galleryRename", "galleryOrder", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections"]);
 const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
@@ -272,6 +272,34 @@ function assignedMapId(index, actor) {
   const id = String(index?.playerMaps?.[actor] || "");
   return (index?.maps || []).some((m) => m && m.id === id) ? id : "";
 }
+function publicActors(index, gm) {
+  return (Array.isArray(index?.actors) ? index.actors : []).filter((a) => a && idOk(a.id) && (gm || a.show)).map((a) => ({
+    id: a.id,
+    name: cleanName(a.name, "Figur"),
+    imgId: idOk(a.imgId) ? a.imgId : "",
+    show: Boolean(a.show),
+    section: String(a.section || "").slice(0, 40)
+  }));
+}
+function publicSections(index) {
+  const raw = Array.isArray(index?.sections) ? index.sections : [];
+  return raw.slice(0, 40).map((s) => ({
+    id: idOk(s?.id) ? s.id : "",
+    name: cleanName(s?.name, "Abschnitt"),
+    open: s?.open !== false,
+    members: Array.isArray(s?.members) ? s.members.map((m) => String(m || "")).filter(Boolean).slice(0, 80) : []
+  })).filter((s) => s.id);
+}
+function publicDefaults(index) {
+  const raw = index?.tokenDefaults && typeof index.tokenDefaults === "object" ? index.tokenDefaults : {};
+  const out = {};
+  for (const [id, box] of Object.entries(raw)) {
+    if (!id) continue;
+    out[id] = { w: clamp(int(box?.w, 64), 16, 512), h: clamp(int(box?.h, 64), 16, 512) };
+  }
+  return out;
+}
+
 function publicIndex(index, auth, visibleMapId) {
   const active = String(index?.activeMapId || "");
   const maps = Array.isArray(index?.maps) ? index.maps : [];
@@ -284,7 +312,9 @@ function publicIndex(index, auth, visibleMapId) {
       playerMaps: index?.playerMaps && typeof index.playerMaps === "object" ? index.playerMaps : {},
       charAccess: index?.charAccess && typeof index.charAccess === "object" ? index.charAccess : {},
       gallery: Array.isArray(index?.gallery) ? index.gallery.map((g) => ({ id: String(g.id || ""), name: cleanName(g.name, "Bild") })).filter((g) => idOk(g.id)) : [],
-      actors: Array.isArray(index?.actors) ? index.actors.filter((a) => a && idOk(a.id)).map((a) => ({ id: a.id, name: cleanName(a.name, "Figur"), imgId: idOk(a.imgId) ? a.imgId : "" })) : [],
+      actors: publicActors(index, true),
+      sections: publicSections(index),
+      tokenDefaults: publicDefaults(index),
       resColors: colorMap(index?.resColors),
       players: auth.allowed || []
     };
@@ -292,7 +322,7 @@ function publicIndex(index, auth, visibleMapId) {
   const one = maps.find((m) => m && m.id === visibleMapId);
   const access = index?.charAccess && typeof index.charAccess === "object" ? index.charAccess : {};
   const shown = Object.entries(access).filter(([, v]) => v && v.show).map(([id, v]) => ({ id, link: Boolean(v.link) }));
-  return { rev: int(index?.rev, 0), activeMapId: visibleMapId || "", maps: one ? [slim(one)] : [], access: shown, resColors: colorMap(index?.resColors) };
+  return { rev: int(index?.rev, 0), activeMapId: visibleMapId || "", maps: one ? [slim(one)] : [], access: shown, actors: publicActors(index, false), sections: publicSections(index), tokenDefaults: publicDefaults(index), resColors: colorMap(index?.resColors) };
 }
 
 function refsOf(scene, gm) {
@@ -531,7 +561,7 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
     if (!Array.isArray(index.actors)) index.actors = [];
     const id = idOk(op.id) ? op.id : ("act_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     const hit = index.actors.find((a) => a && a.id === id);
-    const rec = { id, name: cleanName(op.name, "Figur"), imgId: idOk(op.imgId) ? op.imgId : (hit?.imgId || "") };
+    const rec = { id, name: cleanName(op.name, hit?.name || "Figur"), imgId: idOk(op.imgId) ? op.imgId : (hit?.imgId || ""), show: op.show === undefined ? Boolean(hit?.show) : Boolean(op.show), section: String(op.section || hit?.section || "") };
     if (hit) Object.assign(hit, rec);
     else {
       if (index.actors.length >= 80) return json({ error: "Zu viele Figuren." }, 400);
@@ -541,6 +571,14 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
     index.actors = (index.actors || []).filter((a) => a && a.id !== String(op.id || ""));
   } else if (kind === "setResColors") {
     index.resColors = { ...colorMap(index.resColors), ...colorMap(op) };
+  } else if (kind === "setTokenDefault") {
+    if (!index.tokenDefaults || typeof index.tokenDefaults !== "object") index.tokenDefaults = {};
+    const id = String(op.id || "");
+    if (!id) return json({ error: "Kein Token." }, 400);
+    if (op.reset) delete index.tokenDefaults[id];
+    else index.tokenDefaults[id] = { w: clamp(int(op.w, 64), 16, 512), h: clamp(int(op.h, 64), 16, 512) };
+  } else if (kind === "setSections") {
+    index.sections = publicSections({ sections: op.sections });
   }
   index.rev = int(index.rev, 0) + 1;
   await maps.setJSON(idxKey(campId), index);

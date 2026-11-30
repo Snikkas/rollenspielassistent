@@ -211,8 +211,7 @@ function campChars() {
       ? Boolean(getEnemyMeta(ch.id)?.campaignIds?.includes(cid))
       : getCharCampaignId(ch.id) === cid;
     if (canControl()) return inCamp;
-    if (canManageChar(ch.id) && inCamp && !enemy) return true;
-    return Boolean(accessOf(ch.id)?.show);
+    return inCamp && !enemy;
   });
 }
 function collectImgIds() {
@@ -517,11 +516,11 @@ function fillSide() {
   const take = (layer) => {
     const bag = layerDoc(layer);
     if (!bag) return;
-    (bag.tokens || []).forEach((t) => objects.push({ id: t.id, layer, label: t.label || 'Token' }));
-    (bag.shapes || []).forEach((t) => objects.push({ id: t.id, layer, label: t.kind === 'circle' ? 'Kreis' : 'Quadrat' }));
-    (bag.texts || []).forEach((t) => objects.push({ id: t.id, layer, label: t.text || 'Text' }));
-    (bag.images || []).forEach((t) => objects.push({ id: t.id, layer, label: 'Bild' }));
-    (bag.strokes || []).forEach((t) => objects.push({ id: t.id, layer, label: 'Strich' }));
+    (bag.tokens || []).forEach((t) => objects.push({ id: t.id, layer, label: t.label || 'Token', z: toInt(t.z, 1) }));
+    (bag.shapes || []).forEach((t) => objects.push({ id: t.id, layer, label: t.kind === 'circle' ? 'Kreis' : 'Quadrat', z: toInt(t.z, 0) }));
+    (bag.texts || []).forEach((t) => objects.push({ id: t.id, layer, label: t.text || 'Text', z: toInt(t.z, 0) }));
+    (bag.images || []).forEach((t) => objects.push({ id: t.id, layer, label: 'Bild', z: toInt(t.z, 0) }));
+    (bag.strokes || []).forEach((t) => objects.push({ id: t.id, layer, label: 'Strich', z: toInt(t.z, 0) }));
   };
   take('map'); take('play'); if (canControl()) take('gm');
   const html = sideMarkup({
@@ -529,7 +528,7 @@ function fillSide() {
     sideTab: M.sideTab,
     open: M.charsOpen,
     esc,
-    chars: charListMarkup({ gm: canControl(), esc, chars: campChars(), actors: M.index?.actors || [], access: accessOf }),
+    chars: charListMarkup({ gm: canControl(), esc, chars: campChars(), actors: M.index?.actors || [], sections: M.index?.sections || [], portrait, image: (id) => M.images.get(id) || '' }),
     maps: mapSettingsMarkup({
       esc,
       mapId: M.mapId,
@@ -538,7 +537,8 @@ function fillSide() {
       playerMaps: M.index?.playerMaps || {},
       resColors: M.index?.resColors || {},
       fallback: { lp: '#f43f5e', mlp: '#818cf8', ap: '#fbbf24', map: '#38bdf8', cres: '#34d399' },
-      objects,
+      objects: objects.sort((a, b) => b.z - a.z),
+      objOpen: Boolean(M.objOpen),
       selectedId: M.selectedId
     })
   });
@@ -548,6 +548,16 @@ function fillSide() {
   const body = $('mapSideBody');
   if (body) body.scrollTop = top;
   M.sideScroll = top;
+}
+function syncChrome() {
+  const rail = mount?.querySelector('.map-rail');
+  if (rail) rail.classList.toggle('shut', !M.railOpen);
+  const stage = $('mapStage');
+  if (stage) { stage.dataset.tool = M.tool; stage.className = `map-stage tool-${M.tool}`; }
+  const old = $('mapOpt');
+  const html = optMarkup({ tool: M.tool, colors: COLORS, color: M.color, widths: WIDTHS, width: M.width, shapeKind: M.shapeKind, fill: M.fill, strokeClear: !hexOk(M.color), measureMode: M.measureMode, measureAngle: M.measureAngle, font: M.font, bold: M.bold, italic: M.italic, underline: M.underline });
+  if (old) old.remove();
+  if (html && rail) rail.insertAdjacentHTML('beforeend', html);
 }
 function paint(full, fitCam = false) {
   if (!mount) return;
@@ -693,6 +703,10 @@ async function reload({ quiet = false, fitCam = false } = {}) {
       }
       return;
     }
+    if (quiet && data.scene && M.scene && data.scene.rev === M.scene.rev && data.index?.rev === M.index?.rev) {
+      M.live = true;
+      return;
+    }
     adopt(data);
     await ensureImages();
     M.live = true;
@@ -787,8 +801,8 @@ function placeToken(charId, label, at) {
     id: newId('tok_'),
     x: at.x,
     y: at.y,
-    w: 64,
-    h: 64,
+    w: M.index?.tokenDefaults?.[M.place?.actorId || charId]?.w || 64,
+    h: M.index?.tokenDefaults?.[M.place?.actorId || charId]?.h || 64,
     charId: charId || '',
     label: label || ch?.name || 'Token',
     imgId: M.place?.imgId || '',
@@ -855,6 +869,13 @@ async function uploadImage(dataUrl) {
   const data = await post({ action: 'upload', imgId, dataUrl });
   if (!data?.ok) { toast(data?.error || 'Upload fehlgeschlagen.'); return; }
   M.images.set(data.imgId, dataUrl);
+  if (M.actorImgId) {
+    await commitIndex({ kind: 'putActor', id: M.actorImgId, imgId: data.imgId });
+    M.actorImgId = '';
+    $('mapSide').dataset.sig = '';
+    fillSide();
+    return;
+  }
   if (data.index) M.index = data.index;
   const dim = await measureUrl(dataUrl);
   const long = Math.max(dim.w, dim.h, 1);
@@ -966,10 +987,10 @@ function syncMask() {
     stage.appendChild(mask);
   }
   const hit = selected();
-  if (!hit || M.tool !== 'select') { mask.hidden = true; return; }
+  mask.classList.toggle('on', Boolean(hit));
+  if (!hit) return;
   const b = boxOf(hit.obj, hit.kind);
   const tl = worldToScreen(b.x, b.y);
-  mask.hidden = false;
   mask.style.left = tl.x + 'px';
   mask.style.top = tl.y + 'px';
   mask.style.width = Math.max(12, b.w * M.cam.s) + 'px';
@@ -993,20 +1014,30 @@ function syncPop() {
   const pop = $('mapPop');
   if (!pop) return;
   const hit = selected();
-  if (!hit || hit.kind !== 'token' || M.tool !== 'select') { pop.hidden = true; return; }
+  if (!hit || hit.kind !== 'token') { pop.hidden = true; pop.innerHTML = ''; pop.dataset.id = ''; M.gear = false; return; }
   const b = boxOf(hit.obj, 'token');
   const screen = worldToScreen(b.x + b.w / 2, b.y);
   pop.hidden = false;
   pop.style.left = screen.x + 'px';
-  pop.style.top = Math.max(8, screen.y - 52) + 'px';
-  if (pop.dataset.id === hit.obj.id && pop.querySelector('input')) return;
+  pop.style.top = Math.max(8, screen.y - 56) + 'px';
+  if (pop.querySelector('input:focus')) return;
+  if (pop.dataset.id === hit.obj.id && pop.dataset.gear === (M.gear ? '1' : '0') && !M.gearDirty) return;
   pop.dataset.id = hit.obj.id;
+  pop.dataset.gear = M.gear ? '1' : '0';
+  M.gearDirty = false;
+  if (M.gear) {
+    const keys = ['lp', 'mlp', 'ap', 'map', 'cres'];
+    const on = new Set(hit.obj.bars || ['lp', 'mlp']);
+    pop.innerHTML = keys.map((k) => `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(hit.obj.id)}" data-bar="${k}" ${on.has(k) ? 'checked' : ''}>${k}</label>`).join('')
+      + `<button type="button" class="btn" data-map="save-default" data-id="${esc(hit.obj.id)}">Größe merken</button><button type="button" class="btn" data-map="reset-default" data-id="${esc(hit.obj.id)}">Standard zurück</button>`;
+    return;
+  }
   const keys = hit.obj.bars || ['lp', 'mlp'];
   pop.innerHTML = keys.map((k) => {
     const info = hit.obj.charId ? barInfo(hit.obj.charId, k) : { current: toInt(hit.obj.values?.[k], 0), color: M.index?.resColors?.[k] || '#38bdf8' };
     if (!info) return '';
     return `<button type="button" class="map-pip" style="--c:${info.color}" data-map="pip" data-key="${esc(k)}" data-id="${esc(hit.obj.id)}">${info.current}</button>`;
-  }).join('') + '<button type="button" class="btn" data-map="gear" aria-label="Ressourcen wählen">⚙</button>';
+  }).join('') + '<button type="button" class="btn" data-map="gear" aria-label="Token-Einstellungen">⚙</button>';
 }
 async function applyPip(id, key, delta) {
   const hit = findObj('play', id) || selected();
@@ -1027,10 +1058,24 @@ async function applyPip(id, key, delta) {
 
 function hitAt(world) {
   const slop = 14;
-  const inside = (obj, kind) => {
+  const nearStroke = (obj) => {
+    const pts = obj.points || [];
+    const r = (Number(obj.width) || 4) + 10;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((world.x - a[0]) * dx + (world.y - a[1]) * dy) / len2));
+      if (Math.hypot(world.x - (a[0] + dx * t), world.y - (a[1] + dy * t)) <= r) return true;
+    }
+    return false;
+  };
+  const inside = (obj, kind) => kind === 'stroke' ? nearStroke(obj) : (() => {
     const b = boxOf(obj, kind);
     return world.x >= b.x - slop && world.x <= b.x + b.w + slop && world.y >= b.y - slop && world.y <= b.y + b.h + slop;
-  };
+  })();
   const scan = (layer) => {
     const bag = layerDoc(layer);
     if (!bag) return null;
@@ -1060,6 +1105,8 @@ function startSingle(e) {
     if (found) {
       gesture = { type: 'drag', id: found.obj.id, kind: found.kind, layer: found.layer, start: world, origin: { x: found.obj.x, y: found.obj.y }, moved: false, pointerId: e.pointerId };
       M.selectedId = found.obj.id;
+      syncMask();
+      syncPop();
       return;
     }
   }
@@ -1147,7 +1194,9 @@ function onPointerMove(e) {
     if (gesture.type === 'rotate') {
       const cx = b.x + b.w / 2;
       const cy = b.y + b.h / 2;
-      found.obj.rot = Math.round(Math.atan2(world.y - cy, world.x - cx) * 180 / Math.PI + 90);
+      let deg = Math.round(Math.atan2(world.y - cy, world.x - cx) * 180 / Math.PI + 90);
+      if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+      found.obj.rot = deg;
     } else {
       const uniform = gesture.handle.length === 2;
       const w = Math.max(16, Math.abs(world.x - b.x));
@@ -1171,6 +1220,8 @@ function onPointerMove(e) {
     found.obj.y = gesture.origin.y + dy;
     found.obj.seq = (found.obj.seq || 0) + (gesture.moved ? 0 : 0);
     positionHit(gesture.id, found.obj, gesture.kind);
+    syncMask();
+    syncPop();
     const now = Date.now();
     if (gesture.moved && now - moveSendAt > 50) {
       moveSendAt = now;
@@ -1315,6 +1366,8 @@ function finishPointer(e) {
       commit({ kind: 'resize', layer: g.layer, id: g.id, x: found.obj.x, y: found.obj.y, w: found.obj.w || box.w, h: found.obj.h || box.h, seq: found.obj.seq });
     } else if (found) {
       M.selectedId = found.obj.id;
+      syncMask();
+      syncPop();
       fillSide();
     }
   } else if (g.type === 'paint' && g.points.length >= 2) {
@@ -1363,9 +1416,9 @@ function onClick(e) {
   const act = b.dataset.map;
   if (act === 'toggle-chars') { M.charsOpen = !M.charsOpen; $('mapSide').dataset.sig = ''; fillSide(); paint(false); return; }
   if (act === 'side-tab') { M.sideTab = b.dataset.tab; $('mapSide').dataset.sig = ''; fillSide(); return; }
-  if (act === 'rail') { M.railOpen = !M.railOpen; paint(false); return; }
-  if (act === 'shape-kind') { M.shapeKind = b.dataset.kind; paint(false); return; }
-  if (act === 'measure-mode') { M.measureMode = b.dataset.mode; paint(false); return; }
+  if (act === 'rail') { M.railOpen = !M.railOpen; syncChrome(); return; }
+  if (act === 'shape-kind') { M.shapeKind = b.dataset.kind; syncChrome(); return; }
+  if (act === 'measure-mode') { M.measureMode = b.dataset.mode; syncChrome(); return; }
   if (act === 'measure-angle') { M.measureAngle = toInt(b.dataset.angle, 45); paint(false); return; }
   if (act === 'pip') {
     const input = document.createElement('input');
@@ -1386,18 +1439,50 @@ function onClick(e) {
     });
     return;
   }
-  if (act === 'gear') {
+  if (act === 'gear') { M.gear = !M.gear; M.gearDirty = true; syncPop(); return; }
+  if (act === 'save-default') {
     const hit = selected();
     if (!hit) return;
-    const keys = ['lp', 'mlp', 'ap', 'map', 'cres'];
-    const on = new Set(hit.obj.bars || ['lp', 'mlp']);
-    $('mapPop').innerHTML = keys.map((k) => `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(hit.obj.id)}" data-bar="${k}" ${on.has(k) ? 'checked' : ''}>${k}</label>`).join('');
-    $('mapPop').dataset.id = '';
+    const id = hit.obj.actorId || hit.obj.charId || hit.obj.id;
+    const box = boxOf(hit.obj, 'token');
+    commitIndex({ kind: 'setTokenDefault', id, w: Math.round(box.w), h: Math.round(box.h) }).then(() => toast('Tokengröße gemerkt.'));
+    return;
+  }
+  if (act === 'reset-default') {
+    if (M.resetArm !== b.dataset.id) { M.resetArm = b.dataset.id; toast('Nochmal klicken setzt die Standardgröße zurück.'); return; }
+    M.resetArm = '';
+    commitIndex({ kind: 'setTokenDefault', id: b.dataset.id, reset: true }).then(() => toast('Standardgröße zurückgesetzt.'));
     return;
   }
   if (act === 'actor-add') {
     const name = $('mapActorName')?.value || 'Figur';
-    commitIndex({ kind: 'putActor', name, id: newId('act_') }).then(() => fillSide());
+    commitIndex({ kind: 'putActor', name, id: newId('act_') }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); });
+    return;
+  }
+  if (act === 'sec-add') {
+    const sections = [...(M.index?.sections || []), { id: newId('sec_'), name: $('mapSecName')?.value || 'Abschnitt', open: true, members: [] }];
+    commitIndex({ kind: 'setSections', sections }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); });
+    return;
+  }
+  if (act === 'sec-toggle') {
+    const sections = (M.index?.sections || []).map((s) => s.id === b.dataset.id ? { ...s, open: s.open === false } : s);
+    if (M.index) M.index.sections = sections;
+    $('mapSide').dataset.sig = '';
+    fillSide();
+    commitIndex({ kind: 'setSections', sections });
+    return;
+  }
+  if (act === 'obj-folder') { M.objOpen = !M.objOpen; $('mapSide').dataset.sig = ''; fillSide(); return; }
+  if (act === 'actor-img') { M.actorImgId = b.dataset.id; $('mapFile')?.click(); return; }
+  if (act === 'z-step') {
+    const hit = findObj(b.dataset.layer, b.dataset.id);
+    if (!hit) return;
+    hit.obj.z = toInt(hit.obj.z, 0) + toInt(b.dataset.dir, 1);
+    hit.obj.seq = (hit.obj.seq || 0) + 1;
+    commit({ kind: 'resize', layer: hit.layer, id: hit.obj.id, x: hit.obj.x, y: hit.obj.y, w: hit.obj.w || 64, h: hit.obj.h || 64, z: hit.obj.z, seq: hit.obj.seq });
+    fillWorld();
+    $('mapSide').dataset.sig = '';
+    fillSide();
     return;
   }
   if (act === 'pick-actor') {
@@ -1425,14 +1510,26 @@ function onClick(e) {
   }
   if (act === 'tool') {
     M.tool = b.dataset.tool;
-    if (M.tool !== 'token' && M.tool !== 'image') M.place = null;
-    paint(true, false);
+    if (M.tool !== 'select') { M.selectedId = ''; syncMask(); syncPop(); }
+    syncChrome();
     if (M.tool === 'image') $('mapFile')?.click();
     return;
   }
-  if (act === 'layer') { M.layer = b.dataset.layer; M.selectedId = ''; paint(true, false); return; }
-  if (act === 'color') { M.color = b.dataset.color; paint(true, false); return; }
-  if (act === 'width') { M.width = toInt(b.dataset.width, 4); paint(true, false); return; }
+  if (act === 'layer') { M.layer = b.dataset.layer; M.selectedId = ''; syncMask(); paint(false); return; }
+  if (act === 'color') {
+    M.color = b.dataset.color;
+    const picked = selected();
+    if (picked && ['shape', 'text', 'stroke'].includes(picked.kind)) {
+      picked.obj.color = M.color;
+      const key = picked.kind === 'shape' ? 'shape' : picked.kind === 'text' ? 'text' : 'stroke';
+      const kind = key === 'shape' ? 'putShape' : key === 'text' ? 'putText' : 'putStroke';
+      commit({ kind, layer: picked.layer, [key]: picked.obj });
+      fillWorld();
+    }
+    syncChrome();
+    return;
+  }
+  if (act === 'width') { M.width = toInt(b.dataset.width, 4); syncChrome(); return; }
   if (act === 'fit') { fit(); return; }
   if (act === 'side') { M.sideOpen = !M.sideOpen; $('mapSide')?.classList.toggle('open', M.sideOpen); return; }
   if (act === 'grid') { saveSettings({ gridOn: !M.scene?.settings?.gridOn }); return; }
@@ -1515,10 +1612,18 @@ function onChange(e) {
   if (e.target.dataset.map === 'fill') M.fill = e.target.value;
   if (e.target.dataset.map === 'fill-clear') { M.fill = e.target.checked ? '' : (M.fill || '#38bdf8'); paint(false); }
   if (e.target.dataset.map === 'res-color') commitIndex({ kind: 'setResColors', [e.target.dataset.key]: e.target.value }).then(() => fillWorld());
+  if (e.target.dataset.map === 'actor-name') commitIndex({ kind: 'putActor', id: e.target.dataset.id, name: e.target.value });
+  if (e.target.dataset.map === 'actor-show') commitIndex({ kind: 'putActor', id: e.target.dataset.id, show: e.target.checked });
 }
 function onKey(e) {
+  if (e.key === 'Escape') {
+    M.gear = false;
+    const pop = $('mapPop');
+    if (pop) { pop.hidden = true; pop.innerHTML = ''; pop.dataset.id = ''; }
+    M.place = null; M.banner = ''; M.selectedId = ''; syncMask(); paint(false);
+    return;
+  }
   if (!mount || e.target.closest('input,textarea,select')) return;
-  if (e.key === 'Escape') { M.place = null; M.banner = ''; M.selectedId = ''; paint(true, false); }
   if (e.key === 'Delete' || e.key === 'Backspace') {
     const hit = selected();
     if (hit) { e.preventDefault(); deleteObj(hit.obj.id, hit.layer); }
@@ -1616,6 +1721,14 @@ function bind() {
     placeToken(M.place.charId, M.place.label, eventToWorld(e));
   });
   mount.addEventListener('contextmenu', (e) => {
+    if (M.tool === 'measure' && e.shiftKey && e.target.closest('#mapStage')) {
+      e.preventDefault();
+      const world = eventToWorld(e);
+      M.rulerPts = [...(M.rulerPts || []), [world.x, world.y]];
+      previewLine(M.rulerPts, M.color, M.width);
+      broadcast({ kind: 'measure', points: M.rulerPts, color: M.color, mode: 'line' }, { ephemeral: true });
+      return;
+    }
     if (!e.target.closest('#mapStage')) return;
     e.preventDefault();
     const hit = hitAt(eventToWorld(e));

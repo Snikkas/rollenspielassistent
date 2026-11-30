@@ -9,21 +9,56 @@ export function sideMarkup(c) {
     </div>`;
 }
 
+function row(c, item) {
+  const thumb = item.img ? `<img class="map-avatar" src="${c.esc(item.img)}" alt="">` : `<span class="map-avatar"></span>`;
+  const link = item.href ? `<a class="btn" href="${c.esc(item.href)}">Bogen</a>` : '';
+  const extra = item.extra || '';
+  return `<div class="map-row">
+    <span class="map-drag" draggable="true" data-drag-kind="${item.drag}" data-id="${c.esc(item.id)}" data-label="${c.esc(item.name)}" title="Auf die Karte ziehen">⠿</span>
+    ${thumb}
+    <button type="button" data-map="${item.pick}" data-id="${c.esc(item.id)}"><span>${c.esc(item.name)}</span></button>
+    ${extra}${link}
+  </div>`;
+}
+
 export function charListMarkup(c) {
-  const row = (id, name, extra) => `<div class="map-row" draggable="true" data-drag-kind="token" data-id="${c.esc(id)}" data-label="${c.esc(name)}">
-      <button type="button" data-map="pick-char" data-id="${c.esc(id)}"><span>${c.esc(name)}</span></button>${extra}</div>`;
-  const chars = c.chars.map((ch) => {
-    const acc = c.access(ch.id) || {};
-    const toggles = c.gm ? `<label class="map-check"><input type="checkbox" data-map="access" data-id="${c.esc(ch.id)}" data-flag="show" ${acc.show ? 'checked' : ''}>sichtbar</label><label class="map-check"><input type="checkbox" data-map="access" data-id="${c.esc(ch.id)}" data-flag="link" ${acc.link ? 'checked' : ''}>Bogen</label>` : '';
-    return row(ch.id, ch.name || 'Charakter', toggles);
-  }).join('');
-  const actors = c.gm ? c.actors.map((a) => `<div class="map-row" draggable="true" data-drag-kind="actor" data-id="${c.esc(a.id)}" data-label="${c.esc(a.name || 'Figur')}">
-      <button type="button" data-map="pick-actor" data-id="${c.esc(a.id)}"><span>${c.esc(a.name || 'Figur')}</span></button>
-      <button type="button" class="btn" data-map="actor-img" data-id="${c.esc(a.id)}">Bild</button>
-      <button type="button" class="btn" data-map="actor-del" data-id="${c.esc(a.id)}" aria-label="Figur löschen">✕</button>
-    </div>`).join('') : '';
-  const add = c.gm ? `<label class="map-note">Neue Figur <input id="mapActorName" class="inp" maxlength="40" placeholder="Name"></label><button type="button" class="btn" data-map="actor-add">Anlegen</button>` : '';
-  return `<p class="map-note">Ziehen oder antippen, dann auf die Karte setzen.</p><div class="map-list">${chars || '<p class="map-note">Keine freigegebenen Charaktere.</p>'}</div>${c.gm ? `<h2>Figuren</h2><div class="map-list">${actors || '<p class="map-note">Noch keine eigenen Figuren.</p>'}</div>${add}` : ''}`;
+  const sections = Array.isArray(c.sections) ? c.sections : [];
+  const placed = new Set(sections.flatMap((s) => s.members || []));
+  const loose = [];
+  c.chars.forEach((ch) => { if (!placed.has('char:' + ch.id)) loose.push({ key: 'char:' + ch.id, item: charItem(c, ch) }); });
+  (c.gm ? c.actors : c.actors.filter((a) => a.show)).forEach((a) => { if (!placed.has('actor:' + a.id)) loose.push({ key: 'actor:' + a.id, item: actorItem(c, a) }); });
+  const block = (title, open, id, members) => {
+    const body = members.map((m) => m.item || lookup(c, m)).filter(Boolean).map((item) => row(c, item)).join('');
+    return `<section class="map-sec">
+      <div class="map-sec-h"><button type="button" class="btn" data-map="sec-toggle" data-id="${c.esc(id)}">${open ? '▾' : '▸'}</button><span>${c.esc(title)}</span></div>
+      <div ${open ? '' : 'hidden'}>${body || '<p class="map-note">Leer.</p>'}</div>
+    </section>`;
+  };
+  const folders = sections.map((s) => block(s.name, s.open !== false, s.id, (s.members || []).map((key) => ({ key, item: lookup(c, key) })).filter((m) => m.item)));
+  const add = c.gm ? `<label class="map-note">Abschnitt <input id="mapSecName" class="inp" maxlength="40" placeholder="Name"></label><button type="button" class="btn" data-map="sec-add">Abschnitt anlegen</button>
+    <label class="map-note">Neue Figur <input id="mapActorName" class="inp" maxlength="40" placeholder="Name"></label><button type="button" class="btn" data-map="actor-add">Figur anlegen</button>` : '';
+  return `${folders.join('')}${block('Ohne Abschnitt', true, '', loose)}${add}`;
+}
+
+function charItem(c, ch) {
+  return { id: ch.id, name: ch.name || 'Charakter', img: c.portrait(ch.id), drag: 'token', pick: 'pick-char', href: `?char=${encodeURIComponent(ch.id)}` };
+}
+function actorItem(c, a) {
+  const extra = c.gm ? `<input class="inp" data-map="actor-name" data-id="${c.esc(a.id)}" value="${c.esc(a.name || '')}" maxlength="40">
+    <button type="button" class="btn" data-map="actor-img" data-id="${c.esc(a.id)}">Bild</button>
+    <label class="map-check"><input type="checkbox" data-map="actor-show" data-id="${c.esc(a.id)}" ${a.show ? 'checked' : ''}>Spieler</label>
+    <button type="button" class="btn" data-map="actor-del" data-id="${c.esc(a.id)}" aria-label="Löschen">✕</button>` : '';
+  return { id: a.id, name: a.name || 'Figur', img: a.imgId && c.image ? c.image(a.imgId) : '', drag: 'actor', pick: 'pick-actor', extra };
+}
+function lookup(c, key) {
+  const [kind, id] = String(key).split(':');
+  if (kind === 'char') {
+    const ch = c.chars.find((x) => x.id === id);
+    return ch ? charItem(c, ch) : null;
+  }
+  const a = c.actors.find((x) => x.id === id);
+  if (!a || (!c.gm && !a.show)) return null;
+  return actorItem(c, a);
 }
 
 export function mapSettingsMarkup(c) {
@@ -34,10 +69,15 @@ export function mapSettingsMarkup(c) {
   }).join('');
   const colors = ['lp', 'mlp', 'ap', 'map', 'cres'].map((k) => {
     const label = { lp: 'LP', mlp: 'mLP', ap: 'AP', map: 'mAP', cres: 'Eigene' }[k];
-    const val = c.resColors[k] || c.fallback[k];
-    return `<label class="map-note">${label} <input type="color" data-map="res-color" data-key="${k}" value="${val}"></label>`;
+    return `<label class="map-note">${label} <input type="color" data-map="res-color" data-key="${k}" value="${c.resColors[k] || c.fallback[k]}"></label>`;
   }).join('');
-  const objs = c.objects.map((o) => `<div class="map-row ${c.selectedId === o.id ? 'on' : ''}"><button type="button" data-map="select-obj" data-id="${c.esc(o.id)}" data-layer="${o.layer}"><span>${c.esc(o.label)}</span></button><span class="map-note">${c.esc(o.layer)}</span><button type="button" class="btn" data-map="del" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Löschen">✕</button></div>`).join('');
+  const objs = c.objects.map((o, i) => `<div class="map-row ${c.selectedId === o.id ? 'on' : ''}">
+    <button type="button" data-map="z-step" data-dir="-1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach hinten">↑</button>
+    <button type="button" data-map="z-step" data-dir="1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach vorne">↓</button>
+    <button type="button" data-map="select-obj" data-id="${c.esc(o.id)}" data-layer="${o.layer}"><span>${c.esc(o.label)}</span></button>
+    <span class="map-note">${c.esc(o.layer)}</span>
+    <button type="button" class="btn" data-map="del" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Löschen">✕</button>
+  </div>`).join('');
   return `<label class="map-note">Name <input id="mapName" class="inp" maxlength="48" value="${c.esc(s.name)}"></label>
     <button type="button" class="btn ${s.gridOn ? 'on' : ''}" data-map="grid">${s.gridOn ? 'Raster an' : 'Raster aus'}</button>
     <label class="map-note">Meter/Zelle <input id="mapMeters" class="inp" inputmode="decimal" value="${String(s.meters).replace('.', ',')}"></label>
@@ -48,23 +88,22 @@ export function mapSettingsMarkup(c) {
     <h2>Ressourcenfarben</h2><div class="map-color-grid">${colors}</div>
     <h2>Spieler auf dieser Karte</h2><div class="map-list">${users || '<p class="map-note">Keine Spieler.</p>'}</div>
     <button type="button" class="btn" data-map="activate" ${s.active ? 'disabled' : ''}>Für alle aktiv</button>
-    <h2>Objekte</h2><div class="map-list">${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div>
-    <p class="map-note">Alte, nicht anklickbare Token stehen hier und lassen sich löschen.</p>`;
+    <section class="map-sec"><button type="button" class="btn" data-map="obj-folder">${c.objOpen ? '▾' : '▸'} Objekte</button>
+      <div class="map-list" ${c.objOpen ? '' : 'hidden'}>${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div>
+    </section>`;
 }
 
 export function optMarkup(c) {
-  if (c.tool === 'select' || c.tool === 'measure') {
-    if (c.tool !== 'measure') return '';
-  }
+  if (!c.tool || c.tool === 'select' || c.tool === 'image') return '';
   const swatches = c.colors.map((col) => `<button type="button" class="map-swatch ${c.color === col ? 'on' : ''}" style="background:${col}" data-map="color" data-color="${col}" aria-label="Farbe ${col}"></button>`).join('');
   const widths = c.widths.map((w) => `<button type="button" class="btn ${c.width === w ? 'on' : ''}" data-map="width" data-width="${w}">${w}</button>`).join('');
   if (c.tool === 'measure') {
     const modes = [['line', 'Linie'], ['angle', 'Winkel'], ['radius', 'Kreis']].map(([id, label]) => `<button type="button" class="btn ${c.measureMode === id ? 'on' : ''}" data-map="measure-mode" data-mode="${id}">${label}</button>`).join('');
     const angles = [30, 45, 60, 90].map((n) => `<button type="button" class="btn ${c.measureAngle === n ? 'on' : ''}" data-map="measure-angle" data-angle="${n}">${n}°</button>`).join('');
-    return `<div class="map-opt"><p class="map-note">Lineal</p><div class="map-swatches">${swatches}</div><div class="map-widths">${widths}</div>${modes}${c.measureMode === 'angle' ? `<div class="map-widths">${angles}</div>` : ''}<p class="map-note">Shift hält die Linie. Rechtsklick setzt einen Knick.</p></div>`;
+    return `<div class="map-opt" id="mapOpt"><p class="map-note">Lineal</p><div class="map-swatches">${swatches}</div><div class="map-widths">${widths}</div><div class="map-widths">${modes}</div>${c.measureMode === 'angle' ? `<div class="map-widths">${angles}</div>` : ''}<p class="map-note">Shift hält die Kette. Rechtsklick setzt den nächsten Punkt.</p></div>`;
   }
   if (c.tool === 'shape') {
-    return `<div class="map-opt"><p class="map-note">Form</p>
+    return `<div class="map-opt" id="mapOpt"><p class="map-note">Form</p>
       <div class="map-widths"><button type="button" class="btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect">Quadrat</button><button type="button" class="btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle">Kreis</button></div>
       <p class="map-note">Rand</p><div class="map-swatches">${swatches}</div>
       <label class="map-check"><input type="checkbox" data-map="stroke-clear" ${c.strokeClear ? 'checked' : ''}>Rand transparent</label>
@@ -73,14 +112,12 @@ export function optMarkup(c) {
       <div class="map-widths">${widths}</div></div>`;
   }
   if (c.tool === 'text') {
-    return `<div class="map-opt"><p class="map-note">Text</p><div class="map-swatches">${swatches}</div>
+    return `<div class="map-opt" id="mapOpt"><p class="map-note">Text</p><div class="map-swatches">${swatches}</div>
       <label class="map-note">Größe <input id="mapFont" class="inp" inputmode="numeric" value="${c.font}"></label>
       <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="bold" ${c.bold ? 'checked' : ''}>Fett</label>
       <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="italic" ${c.italic ? 'checked' : ''}>Kursiv</label>
       <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="underline" ${c.underline ? 'checked' : ''}>Unterstrichen</label></div>`;
   }
-  if (c.tool === 'paint' || c.tool === 'erase') {
-    return `<div class="map-opt"><p class="map-note">${c.tool === 'erase' ? 'Radierer' : 'Malen'}</p><div class="map-swatches">${swatches}</div><div class="map-widths">${widths}</div></div>`;
-  }
+  if (c.tool === 'paint' || c.tool === 'erase') return `<div class="map-opt" id="mapOpt"><p class="map-note">${c.tool === 'erase' ? 'Radierer' : 'Malen'}</p><div class="map-swatches">${swatches}</div><div class="map-widths">${widths}</div></div>`;
   return '';
 }
