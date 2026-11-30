@@ -197,23 +197,21 @@ export function deckMarkup(c) {
     const img = m.thumbId ? c.image(m.thumbId) : '';
     const face = img ? `<img src="${c.esc(img)}" alt="">` : mapIcon();
     const list = c.badges[m.id] || [];
-    const badges = list.slice(0, 8).map((b) => faceHtml(c, b, 'map-deck-badge')).join('');
-    const more = list.length > 8 ? `<i class="map-deck-badge more">+${list.length - 8}</i>` : '';
+    const badges = list.slice(0, 5).map((b) => faceHtml(c, b, 'map-deck-badge')).join('');
+    const more = list.length > 5 ? `<i class="map-deck-badge more">+${list.length - 5}</i>` : '';
     const all = c.allOn === m.id ? `<span class="map-deck-all">Alle</span>` : '';
     const active = m.id === c.activeMapId ? `<span class="map-deck-flag">Aktiv</span>` : '';
     return `<article class="map-deck-card ${m.id === c.mapId ? 'on' : ''} ${m.id === c.activeMapId ? 'live' : ''} ${arm ? 'arm-target' : ''}" data-id="${c.esc(m.id)}">
-      <button type="button" class="map-deck-face" data-map="deck-open" data-id="${c.esc(m.id)}" aria-label="${c.esc(m.name || 'Karte')} öffnen">${face}${active}${all}<span class="map-deck-badges">${badges}${more}</span></button>
+      <button type="button" class="map-deck-face" data-map="deck-open" data-id="${c.esc(m.id)}" aria-label="${c.esc(m.name || 'Karte')} öffnen">${face}${active}<span class="map-deck-badges">${all}${badges}${more}</span></button>
       <button type="button" class="map-deck-gear ${c.gearId === m.id ? 'on' : ''}" data-map="deck-gear" data-id="${c.esc(m.id)}" aria-label="Einstellungen ${c.esc(m.name || 'Karte')}">⚙</button>
       <strong>${c.esc(m.name || 'Karte')}</strong>
     </article>`;
   }).join('');
-  const settings = c.gearId && c.settingsHtml ? `<div class="map-deck-settings"><h2>Einstellungen</h2>${c.settingsHtml}</div>` : '';
   return `<div class="map-deck-head"><strong>Karten</strong><button type="button" class="btn" data-map="deck-toggle" aria-label="Kartenleiste schließen">✕</button></div>
     <div class="map-deck-players">
       <button type="button" class="map-deck-player all ${arm === 'all' ? 'arm' : ''}" draggable="true" data-drag-kind="players-all" data-map="deck-arm" data-id="all" data-label="Alle Spieler"><span class="map-deck-ava all">Alle</span><em>Alle Spieler</em><small>Normalfall</small></button>
       ${players || '<p class="map-note">Keine Spieler in der Kampagne.</p>'}
     </div>
     <p class="map-deck-hint">${c.esc(hint)}</p>
-    <div class="map-deck-grid">${cards}<button type="button" class="map-deck-card add" data-map="deck-create" aria-label="Neue Karte"><span>+</span><strong>Karte</strong></button></div>
-    ${settings}`;
+    <div class="map-deck-grid">${cards}<button type="button" class="map-deck-card add" data-map="deck-create" aria-label="Neue Karte"><span>+</span><strong>Karte</strong></button></div>`;
 }

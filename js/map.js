@@ -260,6 +260,38 @@ function boxOf(obj, kind) {
   }
   return { x: nnum(obj?.x), y: nnum(obj?.y), w: nnum(obj?.w, 64), h: nnum(obj?.h, 64) };
 }
+function copyPts(pts) {
+  return (pts || []).map((p) => [Number(p[0]) || 0, Number(p[1]) || 0]);
+}
+function shiftStroke(obj, points0, dx, dy) {
+  obj.points = (points0 || []).map((p) => [p[0] + dx, p[1] + dy]);
+}
+function fitStroke(obj, points0, box) {
+  if (!points0?.length) return;
+  let minX = points0[0][0], maxX = points0[0][0], minY = points0[0][1], maxY = points0[0][1];
+  points0.forEach((p) => { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); });
+  const fw = Math.max(1, maxX - minX);
+  const fh = Math.max(1, maxY - minY);
+  const tw = Math.max(1, box.w - 16);
+  const th = Math.max(1, box.h - 16);
+  obj.points = points0.map((p) => [box.x + 8 + ((p[0] - minX) / fw) * tw, box.y + 8 + ((p[1] - minY) / fh) * th]);
+}
+function paintStrokeEl(obj) {
+  const el = mount?.querySelector(`.map-stroke[data-id="${CSS.escape(obj.id)}"]`);
+  if (!el) return;
+  const b = boxOf(obj, 'stroke');
+  const w = Math.max(12, b.w);
+  const h = Math.max(12, b.h);
+  el.style.left = b.x + 'px';
+  el.style.top = b.y + 'px';
+  el.style.width = w + 'px';
+  el.style.height = h + 'px';
+  el.style.transform = `rotate(${nnum(obj.rot)}deg)`;
+  const svg = el.querySelector('svg');
+  const line = el.querySelector('polyline');
+  if (svg) svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  if (line) line.setAttribute('points', (obj.points || []).map((p) => `${Math.round(p[0] - b.x)},${Math.round(p[1] - b.y)}`).join(' '));
+}
 function layerDoc(layer) {
   if (layer === 'gm') return M.gm;
   return M.scene ? M.scene[layer] : null;
@@ -512,6 +544,7 @@ function shellHtml() {
       </div>
       <aside id="mapSide" class="map-side ${M.charsOpen ? 'open' : ''}" aria-label="Seitenleiste"></aside>
     </div>
+    <div id="mapGearDlg" class="map-gear-dlg" hidden></div>
     <input id="mapFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden><input id="mapImport" type="file" accept="application/json,.json" hidden>`;
 }
 
@@ -766,18 +799,7 @@ function fillDeck() {
     (badges[id] = badges[id] || []).push(p);
   });
   const allMap = players.length ? maps.find((m) => (badges[m.id] || []).length === players.length) : null;
-  const g = gridSpec();
-  const current = maps.find((m) => m.id === M.mapId);
-  const showGear = Boolean(M.deckOpen && M.deckGear && M.deckGear === M.mapId && M.scene);
-  const settingsHtml = showGear ? mapSettingsMarkup({
-    esc,
-    settings: { name: current?.name || '', gridOn: Boolean(M.scene?.settings?.gridOn), meters: g.meters, cols: g.cols, rows: g.rows, bg: g.bg, grid: g.grid },
-    resColors: M.index?.resColors || {},
-    fallback: { lp: '#f43f5e', mlp: '#818cf8', ap: '#fbbf24', map: '#38bdf8' },
-    objects: sceneObjects(),
-    objOpen: Boolean(M.objOpen),
-    thumb: current?.thumbId ? (M.images.get(current.thumbId) || '') : ''
-  }) : '';
+  const gearOn = Boolean(M.deckGear && M.deckGear === M.mapId);
   const html = deckMarkup({
     gm: true,
     esc,
@@ -789,12 +811,35 @@ function fillDeck() {
     badges,
     allOn: allMap?.id || '',
     arm: M.deckArm || '',
-    gearId: showGear ? M.deckGear : '',
-    settingsHtml
+    gearId: gearOn ? M.deckGear : ''
   });
   if (deck.dataset.sig === html) return;
   deck.dataset.sig = html;
   deck.innerHTML = html;
+}
+function fillGear() {
+  const dlg = $('mapGearDlg');
+  if (!dlg) return;
+  const open = Boolean(canControl() && M.deckGear && M.deckGear === M.mapId && M.scene);
+  if (!open) { dlg.hidden = true; dlg.innerHTML = ''; dlg.dataset.sig = ''; return; }
+  const active = document.activeElement;
+  if (active && dlg.contains(active) && active.matches('input,textarea,select')) return;
+  const maps = M.index?.maps || [];
+  const current = maps.find((m) => m.id === M.mapId);
+  const g = gridSpec();
+  const html = `<div class="map-gear-head"><h2>${esc(current?.name || 'Karte')}</h2><button type="button" class="btn" data-map="gear-close" aria-label="Schließen">✕</button></div>` + mapSettingsMarkup({
+    esc,
+    settings: { name: current?.name || '', gridOn: Boolean(M.scene?.settings?.gridOn), meters: g.meters, cols: g.cols, rows: g.rows, bg: g.bg, grid: g.grid },
+    resColors: M.index?.resColors || {},
+    fallback: { lp: '#f43f5e', mlp: '#818cf8', ap: '#fbbf24', map: '#38bdf8' },
+    objects: sceneObjects(),
+    objOpen: Boolean(M.objOpen),
+    thumb: current?.thumbId ? (M.images.get(current.thumbId) || '') : ''
+  });
+  if (dlg.dataset.sig === html && !dlg.hidden) return;
+  dlg.dataset.sig = html;
+  dlg.hidden = false;
+  dlg.innerHTML = html;
 }
 function assignUser(user, mapId) {
   if (!canControl() || !user || !mapId || !M.index) return;
@@ -887,6 +932,7 @@ function paint(full, fitCam = false) {
   fillWorld();
   fillSide();
   fillDeck();
+  fillGear();
   const live = $('mapLive');
   if (live) live.classList.toggle('on', M.live);
 }
@@ -1883,7 +1929,7 @@ function startSingle(e) {
   if (M.tool === 'select') {
     const found = hitAt(world);
     if (found) {
-       gesture = { type: 'drag', id: found.obj.id, kind: found.kind, layer: found.layer, start: world, origin: { x: found.obj.x, y: found.obj.y }, before: cloneJson(found.obj), moved: false, pointerId: e.pointerId };
+      gesture = { type: 'drag', id: found.obj.id, kind: found.kind, layer: found.layer, start: world, origin: { x: found.obj.x, y: found.obj.y }, points0: found.kind === 'stroke' ? copyPts(found.obj.points) : null, before: cloneJson(found.obj), moved: false, pointerId: e.pointerId };
       M.selectedId = found.obj.id;
       M.sel = e.shiftKey ? [...new Set([...(M.sel || []), found.obj.id])] : [found.obj.id];
       syncMask();
@@ -1945,7 +1991,7 @@ function onPointerDown(e) {
   if (handle && selected()) {
     e.preventDefault();
     const hit = selected();
-    gesture = { type: handle.dataset.h === 'rot' ? 'rotate' : 'resize', handle: handle.dataset.h, pointerId: e.pointerId, id: hit.obj.id, layer: hit.layer, kind: hit.kind, box: boxOf(hit.obj, hit.kind) };
+    gesture = { type: handle.dataset.h === 'rot' ? 'rotate' : 'resize', handle: handle.dataset.h, pointerId: e.pointerId, id: hit.obj.id, layer: hit.layer, kind: hit.kind, box: boxOf(hit.obj, hit.kind), points0: hit.kind === 'stroke' ? copyPts(hit.obj.points) : null };
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     return;
   }
@@ -2006,6 +2052,8 @@ function onPointerMove(e) {
       let deg = Math.round(Math.atan2(world.y - cy, world.x - cx) * 180 / Math.PI + 90);
       if (e.shiftKey) deg = Math.round(deg / 15) * 15;
       found.obj.rot = deg;
+      if (found.kind === 'stroke') paintStrokeEl(found.obj);
+      else positionHit(found.obj.id, found.obj, found.kind);
     } else {
       const handle = gesture.handle;
       let x = b.x;
@@ -2023,11 +2071,10 @@ function onPointerMove(e) {
         w = side;
         h = side;
       }
-      found.obj.x = x;
-      found.obj.y = y;
-      found.obj.w = w;
-      found.obj.h = h;
-      positionHit(found.obj.id, found.obj, found.kind);
+      if (found.kind === 'stroke' && gesture.points0) fitStroke(found.obj, gesture.points0, { x, y, w, h });
+      else { found.obj.x = x; found.obj.y = y; found.obj.w = w; found.obj.h = h; }
+      if (found.kind === 'stroke') paintStrokeEl(found.obj);
+      else positionHit(found.obj.id, found.obj, found.kind);
     }
     gesture.moved = true;
     syncMask();
@@ -2039,10 +2086,11 @@ function onPointerMove(e) {
     if (Math.hypot(dx, dy) > 3) gesture.moved = true;
     const found = findObj(gesture.layer, gesture.id);
     if (!found) return;
-    found.obj.x = gesture.origin.x + dx;
-    found.obj.y = gesture.origin.y + dy;
+    if (found.kind === 'stroke' && gesture.points0) shiftStroke(found.obj, gesture.points0, dx, dy);
+    else { found.obj.x = gesture.origin.x + dx; found.obj.y = gesture.origin.y + dy; }
     found.obj.seq = (found.obj.seq || 0) + (gesture.moved ? 0 : 0);
-    positionHit(gesture.id, found.obj, gesture.kind);
+    if (found.kind === 'stroke') paintStrokeEl(found.obj);
+    else positionHit(gesture.id, found.obj, gesture.kind);
     syncMask();
     syncPop();
     const now = Date.now();
@@ -2206,15 +2254,27 @@ function finishPointer(e) {
     else if (M.place.kind === 'image') placeImage(world);
   } else if (g.type === 'drag') {
     const found = findObj(g.layer, g.id);
-    if (found && g.moved) {
+    if (found && g.moved && found.kind === 'stroke' && g.points0) {
+      const live = boxOf(found.obj, 'stroke');
+      const free = e.altKey || !M.scene?.settings?.gridOn;
+      const sx = free ? live.x : Math.round(live.x / CELL) * CELL;
+      const sy = free ? live.y : Math.round(live.y / CELL) * CELL;
+      shiftStroke(found.obj, found.obj.points, sx - live.x, sy - live.y);
+      found.obj.seq = (found.obj.seq || 0) + 1;
+      paintStrokeEl(found.obj);
+      syncMask();
+      if (g.before) pushUndo([{ layer: g.layer, id: g.id, kind: g.kind, obj: g.before }]);
+      const box = boxOf(found.obj, 'stroke');
+      commit({ kind: 'resize', layer: g.layer, id: g.id, x: box.x, y: box.y, w: box.w, h: box.h, points: found.obj.points, seq: found.obj.seq });
+    } else if (found && g.moved) {
       const box = snapBox(boxOf(found.obj, found.kind), e.altKey || !M.scene?.settings?.gridOn);
       writeBox(found.obj, found.kind, box);
       found.obj.seq = (found.obj.seq || 0) + 1;
       positionHit(found.obj.id, found.obj, found.kind);
       syncMask();
       syncPop();
-       if (g.before) pushUndo([{ layer: g.layer, id: g.id, kind: g.kind, obj: g.before }]);
-       commit({ kind: 'resize', layer: g.layer, id: g.id, x: found.obj.x, y: found.obj.y, w: found.obj.w || box.w, h: found.obj.h || box.h, seq: found.obj.seq });
+      if (g.before) pushUndo([{ layer: g.layer, id: g.id, kind: g.kind, obj: g.before }]);
+      commit({ kind: 'resize', layer: g.layer, id: g.id, x: found.obj.x, y: found.obj.y, w: found.obj.w || box.w, h: found.obj.h || box.h, seq: found.obj.seq });
     } else if (found) {
       const now = Date.now();
       if (found.kind === 'text' && M.lastTextId === found.obj.id && now - (M.lastTextAt || 0) < 450) beginTextEdit(found.obj.id);
@@ -2263,9 +2323,13 @@ function finishPointer(e) {
   } else if (g.type === 'rotate' || g.type === 'resize') {
     const found = findObj(g.layer, g.id);
     if (found && g.moved) {
-      if (g.type === 'resize') writeBox(found.obj, found.kind, snapBox(boxOf(found.obj, found.kind), e.altKey || !M.scene?.settings?.gridOn));
+      if (g.type === 'resize' && found.kind === 'stroke' && g.points0) {
+        const live = boxOf(found.obj, 'stroke');
+        fitStroke(found.obj, g.points0, snapBox(live, e.altKey || !M.scene?.settings?.gridOn));
+      } else if (g.type === 'resize') writeBox(found.obj, found.kind, snapBox(boxOf(found.obj, found.kind), e.altKey || !M.scene?.settings?.gridOn));
       found.obj.seq = (found.obj.seq || 0) + 1;
-      commit({ kind: 'resize', layer: g.layer, id: found.obj.id, x: found.obj.x, y: found.obj.y, w: found.obj.w || 64, h: found.obj.h || 64, rot: found.obj.rot || 0, seq: found.obj.seq });
+      const box = boxOf(found.obj, found.kind);
+      commit({ kind: 'resize', layer: g.layer, id: found.obj.id, x: found.obj.x || box.x, y: found.obj.y || box.y, w: found.obj.w || box.w, h: found.obj.h || box.h, rot: found.obj.rot || 0, points: found.kind === 'stroke' ? found.obj.points : undefined, seq: found.obj.seq });
       fillWorld();
     }
   } else if (g.type === 'measure') {
@@ -2485,11 +2549,14 @@ function onClick(e) {
   if (act === 'deck-gear') {
     if (!canControl()) return;
     const id = b.dataset.id;
-    if (id !== M.mapId) { M.deckGear = id; M.deckOpen = true; openMap(id); return; }
-    M.deckGear = M.deckGear === id ? '' : id;
+    if (M.deckGear === id && id === M.mapId) { M.deckGear = ''; fillGear(); fillDeck(); return; }
+    M.deckGear = id;
+    if (id !== M.mapId) { openMap(id); return; }
+    fillGear();
     fillDeck();
     return;
   }
+  if (act === 'gear-close') { M.deckGear = ''; fillGear(); fillDeck(); return; }
   if (act === 'deck-create') {
     if (!canControl()) return;
     askName('Neue Karte', (name) => {
@@ -2672,6 +2739,8 @@ function onKey(e) {
     return;
   }
   if (e.key === 'Escape') {
+    M.deckGear = '';
+    fillGear();
     M.gear = false;
     hideFloats();
     M.place = null;
