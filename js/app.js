@@ -2045,7 +2045,7 @@ document.addEventListener('click',async e=>{
     case 'close-livedice': LD.open=false; renderHeader(); renderDice(); renderLiveDice(); break;
     case 'dock-livedice':
     case 'toggle-dock-livedice': LD.docked=!LD.docked; if(LD.docked&&LD.floating){LD.floating=false;saveWinPref('livedice');} renderDice(); renderLiveDice(); break;
-    case 'open-offline-map': location.href = '?karte=1&offline=1'; break;
+    case 'open-offline-map': location.href = '?editor=1'; break;
     case 'toggle-ini': INI.open=!INI.open; if(INI.open){INI.collapsed=false;syncCloudRegistry(false);} renderHeader(); renderInitiativeWindow(); break;
     case 'close-ini': INI.open=false; renderHeader(); renderInitiativeWindow(); break;
     case 'ini-popout': {
@@ -6870,12 +6870,13 @@ const reqNotes=params.get('notes')==='1';
 const forceSheet=params.get('sheet')==='1';
 const forceLobby=params.get('lobby')==='1';
 const forceMap=params.get('karte')==='1';
-if(forceMap){
+const forceEditor=params.get('editor')==='1';
+if(forceMap||forceEditor){
   UI.mapOpen=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null;
   document.body.classList.add('map-mode');
   applySessionTheme({allowSheetFallback:false});
-  fetchLobbyList(true);
-  import('./map.js').then((m)=>m.bootMap(params)).catch(()=>toast('Karte konnte nicht geladen werden.'));
+  if(!forceEditor) fetchLobbyList(true);
+  import('./map.js').then((m)=>m.bootMap(params)).catch(()=>toast(forceEditor?'Editor konnte nicht geladen werden.':'Karte konnte nicht geladen werden.'));
 }else if(reqCharId){
   UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null;
   exitLobbyNeutralDice();

@@ -372,7 +372,7 @@ function deniedHtml(text) {
 }
 function pickerHtml(camps) {
   const buttons = camps.map((c) => `<a class="btn" href="?karte=1&amp;camp=${esc(c.id)}">${esc(c.name || 'Kampagne')}</a>`).join('');
-  return `<div class="map-empty"><h2>Kampagne wählen</h2><p class="map-note">Jede Kampagne hat ein eigenes Karten-Set. Spieler sehen nur die aktive Szene.</p><div class="map-list">${buttons || '<p>Keine Kampagne frei.</p>'}</div><a class="btn" href="?karte=1&amp;offline=1">Offline-Editor</a><a class="btn" href="?lobby=1">Zur Lobby</a></div>`;
+  return `<div class="map-empty"><h2>Kampagne wählen</h2><p class="map-note">Jede Kampagne hat ein eigenes Karten-Set. Spieler sehen nur die aktive Szene.</p><div class="map-list">${buttons || '<p>Keine Kampagne frei.</p>'}</div><a class="btn" href="?lobby=1">Zur Lobby</a></div>`;
 }
 
 function icon(name) {
@@ -402,15 +402,13 @@ function headerHtml() {
   const activeBtn = canControl() && M.mapId && !active
     ? `<button type="button" class="btn btn-pri" data-map="activate">Für Spieler aktiv</button>`
     : (canControl() && active ? `<span class="map-note">Aktiv</span>` : '');
-  const tools = `<button type="button" class="btn" data-map="export-map">Export</button><button type="button" class="btn" data-map="import-map">Import</button><a class="btn" href="?karte=1&amp;offline=1">Offline</a>`;
-  if (M.offline) return `<a class="btn" href="?lobby=1">Lobby</a><strong>Offline-Editor</strong>${mapCtrl}${tools}`;
+  if (M.offline) return `<a class="btn" href="?lobby=1">Zur Lobby</a><strong>Karten-Editor</strong><span class="map-note">Eigene Seite, nicht die Kampagnenkarte</span>${mapCtrl}<button type="button" class="btn" data-map="export-map">Export</button><button type="button" class="btn" data-map="import-map">Import</button>`;
   return `<a class="btn" href="?lobby=1">Lobby</a>
     <select id="mapCamp" class="inp" aria-label="Kampagne">${campOpts}</select>
     ${mapCtrl}
     ${activeBtn}
     <button type="button" class="btn" data-action="lobby-open-dice">Würfel</button>
-    <button type="button" class="btn" data-map="ini">Initiative</button>
-    ${tools}`;
+    <button type="button" class="btn" data-map="ini">Initiative</button>`;
 }
 function layersHtml() {
   if (!canControl()) return '';
@@ -2406,13 +2404,14 @@ export async function bootMap(params) {
   ensureCss();
   liftFloats();
   document.body.classList.add('map-mode');
-  document.title = 'Karte – Scherbensturm';
+  const editor = params.get('editor') === '1' || params.get('offline') === '1';
+  document.title = editor ? 'Karten-Editor – Scherbensturm' : 'Karte – Scherbensturm';
   mount = document.createElement('div');
   mount.id = 'mapApp';
-  mount.className = 'map-app';
+  mount.className = editor ? 'map-app map-editor' : 'map-app';
   document.body.appendChild(mount);
-  mount.innerHTML = '<div class="map-empty"><p>Lade Karte…</p></div>';
-  if (params.get('offline') === '1') {
+  mount.innerHTML = `<div class="map-empty"><p>${editor ? 'Lade Editor…' : 'Lade Karte…'}</p></div>`;
+  if (editor) {
     M.offline = true;
     M.role = 'gm';
     M.campId = 'offline';
