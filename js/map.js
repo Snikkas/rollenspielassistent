@@ -1,11 +1,11 @@
 import { $, esc, toInt, uid } from './utils.js';
 import { CLOUD, S, LIVE_TAB_ID, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast } from './state.js';
-import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta } from './cloud.js';
+import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet } from './cloud.js';
 import { compressImg } from './modals.js';
 import { sideMarkup, charListMarkup, mapSettingsMarkup, optMarkup } from './map-face.js';
 
 const CELL = 64;
-const COLORS = ['#f43f5e','#fb7185','#f59e0b','#facc15','#84cc16','#22c55e','#14b8a6','#38bdf8','#2563eb','#6366f1','#a78bfa','#e879f9','#f8fafc','#94a3b8','#0f172a','#7c2d12'];
+const COLORS = ['#000000','#ffffff','#f43f5e','#fb7185','#f59e0b','#facc15','#84cc16','#22c55e','#14b8a6','#38bdf8','#2563eb','#6366f1','#a78bfa','#e879f9','#94a3b8','#7c2d12'];
 const WIDTHS = [2, 4, 8, 14];
 const CORE = {
   lp: { label: 'LP', color: '#f43f5e' },
@@ -155,16 +155,11 @@ function charRow(id) {
   return (CLOUD.list || []).find((c) => c && c.id === id) || null;
 }
 function extraBars(id) {
-  const ch = charRow(id);
-  if (Array.isArray(ch?.extraBars) && ch.extraBars.length) return ch.extraBars;
-  if (S.charId !== id) return [];
+  const sheet = getCachedForeignSheet(id) || (S.charId === id ? S : null);
   const out = [];
-  if (S.customRes && String(S.customRes.name || '').trim()) {
-    out.push({ id: 'cres', name: S.customRes.name, current: S.customRes.current, max: S.customRes.max, color: S.customRes.color });
-  }
-  (S.extraSecList || []).forEach((x) => {
-    if (x && x.id) out.push({ id: x.id, name: x.name, current: x.current, max: x.max, color: x.color });
-  });
+  const custom = sheet?.customRes;
+  if (custom && String(custom.name || '').trim()) out.push({ id: 'cres', name: custom.name, current: custom.current, color: custom.color });
+  (sheet?.extraSecList || []).forEach((x) => { if (x && x.id) out.push({ id: x.id, name: x.name, current: x.current, color: x.color }); });
   return out;
 }
 function barInfo(charId, key) {
@@ -288,7 +283,7 @@ function headerHtml() {
     <select id="mapCamp" class="inp" aria-label="Kampagne">${campOpts}</select>
     ${mapCtrl}
     ${activeBtn}
-    <span class="map-live ${M.live ? 'on' : ''}" id="mapLive" data-tip="${M.live ? 'Live-Kanal verbunden' : 'Wartet auf Sync'}"></span>`;
+    <span class="map-live ${M.live ? 'on' : ''}" id="mapLive">${M.live ? 'Live' : ''}</span>`;
 }
 function layersHtml() {
   if (!canControl()) return '';
@@ -333,7 +328,7 @@ function shellHtml() {
           <div id="mapMeasure" class="map-measure" hidden></div>
           <div id="mapPop" class="map-pop" hidden></div>
           <div id="mapMenu" class="map-menu" hidden></div>
-          <div class="map-zoom-dock"><span id="mapZoomLbl">${zoom}%</span><input id="mapZoom" type="range" min="20" max="300" value="${zoom}" aria-label="Zoom"></div>
+          <div class="map-zoom-dock"><input id="mapZoom" type="range" min="2" max="300" value="${zoom}" aria-label="Zoom"></div>
         </div>
       </div>
       <aside id="mapSide" class="map-side ${M.charsOpen ? 'open' : ''}" aria-label="Seitenleiste"></aside>
@@ -353,7 +348,7 @@ function tokenHtml(t, layer) {
   const face = t.imgId && M.images.get(t.imgId)
     ? `<img src="${esc(M.images.get(t.imgId))}" alt="">`
     : (portrait(t.charId) ? `<img src="${esc(portrait(t.charId))}" alt="">` : `<span>${esc((t.label || '?').slice(0, 2))}</span>`);
-  return `<div class="map-hit ${M.selectedId === t.id ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="token" data-layer="${layer}" style="left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px">
+  return `<div class="map-hit ${M.selectedId === t.id ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="token" data-layer="${layer}" style="left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px;z-index:${toInt(t.z, 0)};transform:rotate(${nnum(t.rot)}deg);display:flex;flex-direction:column">
     <div class="map-tok-face">${face}</div>
     <div class="map-tok-bars">${barsHtml(t.charId, t.bars)}</div>
     <span class="map-tok-name">${esc(t.label || '')}</span>
@@ -370,7 +365,7 @@ function shapeHtml(s, layer) {
   return `<div class="map-hit map-shape ${s.kind === 'circle' ? 'circle' : ''} ${M.selectedId === s.id ? 'on' : ''}" data-id="${esc(s.id)}" data-kind="shape" data-layer="${layer}" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;background:${fill};border:${toInt(s.width, 3)}px solid ${stroke};z-index:${toInt(s.z, 0)};transform:rotate(${nnum(s.rot)}deg)"></div>`;
 }
 function textHtml(t, layer) {
-  const editing = M.selectedId === t.id && M.tool === 'text';
+  const editing = M.editText === t.id;
   const style = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;color:${hexOk(t.color) ? t.color : '#0f172a'};font-size:${toInt(t.size, 18)}px;font-weight:${t.bold ? 800 : 500};font-style:${t.italic ? 'italic' : 'normal'};text-decoration:${t.underline ? 'underline' : 'none'};z-index:${toInt(t.z, 2)};transform:rotate(${nnum(t.rot)}deg)`;
   const inner = editing ? `<textarea class="map-text-edit" data-id="${esc(t.id)}">${esc(t.text || '')}</textarea>` : esc(t.text || 'Text');
   return `<div class="map-hit map-text ${M.selectedId === t.id ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="text" data-layer="${layer}" style="${style}">${inner}</div>`;
@@ -528,7 +523,7 @@ function fillSide() {
     sideTab: M.sideTab,
     open: M.charsOpen,
     esc,
-    chars: charListMarkup({ gm: canControl(), esc, chars: campChars(), actors: M.index?.actors || [], sections: M.index?.sections || [], portrait, image: (id) => M.images.get(id) || '' }),
+    chars: charListMarkup({ gm: canControl(), esc, chars: campChars(), actors: M.index?.actors || [], sections: sectionsState(), portrait, image: (id) => M.images.get(id) || '' }),
     maps: mapSettingsMarkup({
       esc,
       mapId: M.mapId,
@@ -549,13 +544,30 @@ function fillSide() {
   if (body) body.scrollTop = top;
   M.sideScroll = top;
 }
+function customColors() {
+  try { return JSON.parse(localStorage.getItem('mapCustomColors') || '[]').filter((c) => hexOk(c)); } catch (e) { return []; }
+}
+function palette() {
+  return [...COLORS, ...customColors().filter((c) => !COLORS.includes(c))];
+}
+function rememberColor(color) {
+  M.color = color;
+  const bag = JSON.parse(localStorage.getItem('mapToolColor') || '{}');
+  bag[M.tool] = color;
+  localStorage.setItem('mapToolColor', JSON.stringify(bag));
+}
+
 function syncChrome() {
   const rail = mount?.querySelector('.map-rail');
   if (rail) rail.classList.toggle('shut', !M.railOpen);
+  mount?.querySelectorAll('[data-map="tool"]').forEach((el) => el.classList.toggle('on', el.dataset.tool === M.tool));
+  mount?.querySelectorAll('[data-map="layer"]').forEach((el) => el.classList.toggle('on', el.dataset.layer === M.layer));
   const stage = $('mapStage');
   if (stage) { stage.dataset.tool = M.tool; stage.className = `map-stage tool-${M.tool}`; }
   const old = $('mapOpt');
-  const html = optMarkup({ tool: M.tool, colors: COLORS, color: M.color, widths: WIDTHS, width: M.width, shapeKind: M.shapeKind, fill: M.fill, strokeClear: !hexOk(M.color), measureMode: M.measureMode, measureAngle: M.measureAngle, font: M.font, bold: M.bold, italic: M.italic, underline: M.underline });
+  const hit = selected();
+  const optTool = M.tool === 'select' && hit && (hit.kind === 'text' || hit.kind === 'shape') ? hit.kind : M.tool;
+  const html = optMarkup({ tool: M.tool, optTool, colors: palette(), custom: customColors(), color: M.color, widths: WIDTHS, width: M.width, shapeKind: M.shapeKind, fill: M.fill, strokeClear: !hexOk(M.color), measureMode: M.measureMode, measureAngle: M.measureAngle, font: M.font, bold: M.bold, italic: M.italic, underline: M.underline });
   if (old) old.remove();
   if (html && rail) rail.insertAdjacentHTML('beforeend', html);
 }
@@ -607,6 +619,12 @@ function eventToWorld(e) {
   if (!box) return { x: 0, y: 0 };
   return { x: (e.clientX - box.left - M.cam.x) / M.cam.s, y: (e.clientY - box.top - M.cam.y) / M.cam.s };
 }
+function minZoom() {
+  const box = stageBox();
+  const { w, h } = worldSize();
+  if (!box || w < 1 || h < 1) return 0.02;
+  return Math.max(0.02, Math.min(0.2, (box.width - 16) / w, (box.height - 16) / h));
+}
 function zoomAt(clientX, clientY, factor) {
   const box = stageBox();
   if (!box) return;
@@ -614,7 +632,7 @@ function zoomAt(clientX, clientY, factor) {
   const sy = clientY - box.top;
   const wx = (sx - M.cam.x) / M.cam.s;
   const wy = (sy - M.cam.y) / M.cam.s;
-  M.cam.s = clamp(M.cam.s * factor, 0.2, 3);
+  M.cam.s = clamp(M.cam.s * factor, minZoom(), 3);
   M.cam.x = sx - wx * M.cam.s;
   M.cam.y = sy - wy * M.cam.s;
   applyCam();
@@ -623,7 +641,7 @@ function fit() {
   const box = stageBox();
   if (!box || box.width < 20) return;
   const { w, h } = worldSize();
-  const s = clamp(Math.min(box.width / w, box.height / h), 0.2, 1);
+  const s = clamp(Math.min((box.width - 16) / w, (box.height - 16) / h), minZoom(), 1);
   M.cam.s = s;
   M.cam.x = (box.width - w * s) / 2;
   M.cam.y = (box.height - h * s) / 2;
@@ -807,7 +825,7 @@ function placeToken(charId, label, at) {
     label: label || ch?.name || 'Token',
     imgId: M.place?.imgId || '',
     actorId: M.place?.actorId || '',
-    bars: ['lp', 'mlp'],
+    bars: M.index?.tokenDefaults?.[M.place?.actorId || charId]?.bars || ['lp', 'mlp'],
     seq: 1,
     owner: low(CLOUD.currentUser)
   };
@@ -903,7 +921,7 @@ async function deleteObj(id, layer) {
   if (!hit || !canDelete(hit.obj)) return;
   const bag = layerDoc(layer);
   if (bag) {
-    for (const key of ['tokens', 'strokes', 'images']) {
+    for (const key of ['tokens', 'strokes', 'images', 'shapes', 'texts']) {
       if (!Array.isArray(bag[key])) continue;
       bag[key] = bag[key].filter((x) => x && x.id !== id);
     }
@@ -950,8 +968,8 @@ function showMeasure(a, b, mode = M.measureMode, angle = M.measureAngle) {
   el.textContent = meters.toFixed(1).replace('.', ',') + ' m';
   if (!g) return;
   const color = hexOk(M.color) ? M.color : '#38bdf8';
-  const line = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${color}" stroke-width="${M.width}"/>`;
-  if (mode === 'radius') g.innerHTML = `<circle cx="${a.x}" cy="${a.y}" r="${r}" fill="none" stroke="${color}" stroke-width="${M.width}" opacity="0.45"/>${line}`;
+  const line = `<defs><marker id="mapArrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0 0 L8 3 L0 6 Z" fill="${color}"/></marker></defs><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${color}" stroke-width="${M.width}" marker-end="url(#mapArrow)"/>`;
+  if (mode === 'radius') g.innerHTML = `<circle cx="${a.x}" cy="${a.y}" r="${r}" fill="${color}" fill-opacity="0.12" stroke="${color}" stroke-width="${M.width}"/>${line}`;
   else if (mode === 'angle') {
     const dir = Math.atan2(dy, dx);
     const half = (angle || 45) * Math.PI / 360;
@@ -1010,6 +1028,13 @@ function previewShape(a, b) {
     ? `<ellipse cx="${x + side / 2}" cy="${y + side / 2}" rx="${side / 2}" ry="${side / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${M.width}"/>`
     : `<rect x="${x}" y="${y}" width="${side}" height="${side}" fill="${fill}" stroke="${stroke}" stroke-width="${M.width}"/>`;
 }
+function hideFloats() {
+  const pop = $('mapPop');
+  const menu = $('mapMenu');
+  if (pop) { pop.hidden = true; pop.innerHTML = ''; pop.dataset.id = ''; }
+  if (menu) { menu.hidden = true; menu.innerHTML = ''; }
+}
+
 function syncPop() {
   const pop = $('mapPop');
   if (!pop) return;
@@ -1026,10 +1051,11 @@ function syncPop() {
   pop.dataset.gear = M.gear ? '1' : '0';
   M.gearDirty = false;
   if (M.gear) {
-    const keys = ['lp', 'mlp', 'ap', 'map', 'cres'];
+    const labels = { lp: 'LP', mlp: 'mLP', ap: 'AP', map: 'mAP' };
+    const keys = ['lp', 'mlp', 'ap', 'map', ...extraBars(hit.obj.charId).map((x) => x.id)];
     const on = new Set(hit.obj.bars || ['lp', 'mlp']);
-    pop.innerHTML = keys.map((k) => `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(hit.obj.id)}" data-bar="${k}" ${on.has(k) ? 'checked' : ''}>${k}</label>`).join('')
-      + `<button type="button" class="btn" data-map="save-default" data-id="${esc(hit.obj.id)}">Größe merken</button><button type="button" class="btn" data-map="reset-default" data-id="${esc(hit.obj.id)}">Standard zurück</button>`;
+    pop.innerHTML = keys.map((k) => `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(hit.obj.id)}" data-bar="${k}" ${on.has(k) ? 'checked' : ''}>${esc(labels[k] || extraBars(hit.obj.charId).find((x) => x.id === k)?.name || k)}</label>`).join('')
+      + `<button type="button" class="btn" data-map="save-default" data-id="${esc(hit.obj.id)}">Default-Token aktualisieren</button><button type="button" class="btn btn-reset" data-map="reset-default" data-id="${esc(hit.obj.actorId || hit.obj.charId || hit.obj.id)}">${M.resetArm === (hit.obj.actorId || hit.obj.charId || hit.obj.id) ? 'Wirklich zurücksetzen?' : 'Reset'}</button>`;
     return;
   }
   const keys = hit.obj.bars || ['lp', 'mlp'];
@@ -1127,6 +1153,7 @@ function startSingle(e) {
     showMeasure(world, world);
     return;
   }
+  if (M.tool === 'select') { M.selectedId = ''; M.gear = false; hideFloats(); syncMask(); }
   gesture = { type: M.place ? 'place' : 'pan', pointerId: e.pointerId, start: world, sx: e.clientX, sy: e.clientY, ox: M.cam.x, oy: M.cam.y, moved: false };
   $('mapStage')?.classList.add('panning');
 }
@@ -1198,13 +1225,27 @@ function onPointerMove(e) {
       if (e.shiftKey) deg = Math.round(deg / 15) * 15;
       found.obj.rot = deg;
     } else {
-      const uniform = gesture.handle.length === 2;
-      const w = Math.max(16, Math.abs(world.x - b.x));
-      const h = uniform ? w : Math.max(16, Math.abs(world.y - b.y));
-      found.obj.x = Math.min(b.x, world.x);
-      found.obj.y = Math.min(b.y, world.y);
+      const handle = gesture.handle;
+      let x = b.x;
+      let y = b.y;
+      let w = b.w;
+      let h = b.h;
+      if (handle.includes('e')) w = Math.max(16, world.x - b.x);
+      if (handle.includes('s')) h = Math.max(16, world.y - b.y);
+      if (handle.includes('w')) { w = Math.max(16, b.x + b.w - world.x); x = b.x + b.w - w; }
+      if (handle.includes('n')) { h = Math.max(16, b.y + b.h - world.y); y = b.y + b.h - h; }
+      if (handle.length === 2) {
+        const side = Math.max(w, h);
+        if (handle.includes('w')) x = b.x + b.w - side;
+        if (handle.includes('n')) y = b.y + b.h - side;
+        w = side;
+        h = side;
+      }
+      found.obj.x = x;
+      found.obj.y = y;
       found.obj.w = w;
       found.obj.h = h;
+      positionHit(found.obj.id, found.obj, found.kind);
     }
     gesture.moved = true;
     syncMask();
@@ -1320,11 +1361,11 @@ function eraseAlong(g) {
   for (const key of ['strokes', 'shapes', 'texts']) bag[key] = (bag[key] || []).filter((x) => !x || !g.ids.has(x.id));
   fillWorld();
 }
-function placeShape(a, b) {
+function placeShape(a, b, alt) {
   const side = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
   const raw = { x: b.x < a.x ? a.x - side : a.x, y: b.y < a.y ? a.y - side : a.y, w: side, h: side };
   if (raw.w < 8) return;
-  const free = !M.scene?.settings?.gridOn;
+  const free = Boolean(alt) || !M.scene?.settings?.gridOn;
   const box = snapBox(raw, free);
   const shape = { id: newId('shp_'), kind: M.shapeKind === 'circle' ? 'circle' : 'rect', x: box.x, y: box.y, w: box.w, h: box.h, color: M.color, fill: M.fill, width: M.width, owner: low(CLOUD.currentUser), seq: 1, z: 0, rot: 0 };
   addLocal(M.layer, 'shapes', shape);
@@ -1380,7 +1421,7 @@ function finishPointer(e) {
     if (ids.length) commit({ kind: 'erase', layer: g.layer, ids });
     fillWorld();
   } else if (g.type === 'shape' && g.moved) {
-    placeShape(g.start, world);
+    placeShape(g.start, world, e.altKey);
     previewLine(null);
   } else if (g.type === 'rotate' || g.type === 'resize') {
     const found = findObj(g.layer, g.id);
@@ -1408,9 +1449,35 @@ function finishPointer(e) {
 function onWheel(e) {
   if (!e.target.closest('#mapStage')) return;
   e.preventDefault();
-  zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.08 : 0.92);
+  if (e.ctrlKey || e.shiftKey) zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.08 : 0.92);
+  else { M.cam.x -= e.deltaX || 0; M.cam.y -= e.deltaY || 0; applyCam(); }
 }
+function sectionsState() {
+  const list = M.index?.sections || [];
+  if (list.some((s) => s.id === 'sec_std')) return list;
+  return [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }, ...list];
+}
+function askName(title, done) {
+  const old = $('mapAsk');
+  if (old) old.remove();
+  const box = document.createElement('form');
+  box.id = 'mapAsk';
+  box.className = 'map-ask';
+  box.innerHTML = `<p>${esc(title)}</p><input name="nm" class="inp" maxlength="40"><p class="map-note" hidden>Name fehlt.</p><button type="submit" class="btn btn-pri">Bestätigen</button><button type="button" class="btn" data-cancel>Abbrechen</button>`;
+  mount.appendChild(box);
+  box.nm.focus();
+  box.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const name = box.nm.value.trim();
+    if (!name) { box.querySelector('.map-note').hidden = false; return; }
+    box.remove();
+    done(name);
+  });
+  box.querySelector('[data-cancel]').addEventListener('click', () => box.remove());
+}
+
 function onClick(e) {
+  if (!e.target.closest('#mapMenu')) { const menu = $('mapMenu'); if (menu) menu.hidden = true; }
   const b = e.target.closest('[data-map]');
   if (!b || !mount.contains(b)) return;
   const act = b.dataset.map;
@@ -1439,37 +1506,56 @@ function onClick(e) {
     });
     return;
   }
-  if (act === 'gear') { M.gear = !M.gear; M.gearDirty = true; syncPop(); return; }
+  if (act === 'gear') { M.gear = !M.gear; M.gearDirty = true; const hit = selected(); if (M.gear && hit?.obj?.charId) fetchForeignCharacterSheet(hit.obj.charId).then(() => { M.gearDirty = true; syncPop(); }); syncPop(); return; }
   if (act === 'save-default') {
     const hit = selected();
     if (!hit) return;
     const id = hit.obj.actorId || hit.obj.charId || hit.obj.id;
     const box = boxOf(hit.obj, 'token');
-    commitIndex({ kind: 'setTokenDefault', id, w: Math.round(box.w), h: Math.round(box.h) }).then(() => toast('Tokengröße gemerkt.'));
+    commitIndex({ kind: 'setTokenDefault', id, w: Math.round(box.w), h: Math.round(box.h), bars: hit.obj.bars || ['lp', 'mlp'] });
     return;
   }
   if (act === 'reset-default') {
-    if (M.resetArm !== b.dataset.id) { M.resetArm = b.dataset.id; toast('Nochmal klicken setzt die Standardgröße zurück.'); return; }
+    const id = b.dataset.id;
+    if (M.resetArm !== id) { M.resetArm = id; M.gearDirty = true; syncPop(); return; }
     M.resetArm = '';
-    commitIndex({ kind: 'setTokenDefault', id: b.dataset.id, reset: true }).then(() => toast('Standardgröße zurückgesetzt.'));
+    const hit = selected();
+    if (hit && hit.kind === 'token') {
+      hit.obj.w = 64; hit.obj.h = 64; hit.obj.bars = ['lp', 'mlp'];
+      hit.obj.seq = (hit.obj.seq || 0) + 1;
+      commit({ kind: 'putToken', layer: hit.layer, token: hit.obj });
+      fillWorld();
+    }
+    commitIndex({ kind: 'setTokenDefault', id, reset: true });
+    M.gearDirty = true;
+    syncPop();
     return;
   }
-  if (act === 'actor-add') {
-    const name = $('mapActorName')?.value || 'Figur';
-    commitIndex({ kind: 'putActor', name, id: newId('act_') }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); });
-    return;
-  }
-  if (act === 'sec-add') {
-    const sections = [...(M.index?.sections || []), { id: newId('sec_'), name: $('mapSecName')?.value || 'Abschnitt', open: true, members: [] }];
-    commitIndex({ kind: 'setSections', sections }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); });
-    return;
-  }
+  if (act === 'actor-add') { askName('Token', (name) => commitIndex({ kind: 'putActor', name, id: newId('act_') }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); })); return; }
+  if (act === 'sec-add') { askName('Abschnitt', (name) => { const sections = sectionsState().concat([{ id: newId('sec_'), name, open: true, members: [] }]); commitIndex({ kind: 'setSections', sections }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); }); }); return; }
   if (act === 'sec-toggle') {
-    const sections = (M.index?.sections || []).map((s) => s.id === b.dataset.id ? { ...s, open: s.open === false } : s);
+    const sections = sectionsState().map((s) => s.id === b.dataset.id ? { ...s, open: s.open === false } : s);
     if (M.index) M.index.sections = sections;
     $('mapSide').dataset.sig = '';
     fillSide();
     commitIndex({ kind: 'setSections', sections });
+    return;
+  }
+  if (act === 'sec-order') {
+    const list = sectionsState();
+    const i = list.findIndex((s) => s.id === b.dataset.id);
+    const j = i + toInt(b.dataset.dir, 0);
+    if (i < 0 || j < 0 || j >= list.length) return;
+    const next = list.slice();
+    const [row] = next.splice(i, 1);
+    next.splice(j, 0, row);
+    commitIndex({ kind: 'setSections', sections: next }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); });
+    return;
+  }
+  if (act === 'sec-del') {
+    if (M.resetArm !== 'sec:' + b.dataset.id) { M.resetArm = 'sec:' + b.dataset.id; b.textContent = 'Wirklich löschen?'; return; }
+    const sections = sectionsState().filter((s) => s.id !== b.dataset.id);
+    commitIndex({ kind: 'setSections', sections: sections.length ? sections : [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }] }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); });
     return;
   }
   if (act === 'obj-folder') { M.objOpen = !M.objOpen; $('mapSide').dataset.sig = ''; fillSide(); return; }
@@ -1515,9 +1601,9 @@ function onClick(e) {
     if (M.tool === 'image') $('mapFile')?.click();
     return;
   }
-  if (act === 'layer') { M.layer = b.dataset.layer; M.selectedId = ''; syncMask(); paint(false); return; }
+  if (act === 'layer') { M.layer = b.dataset.layer; syncChrome(); paint(false); return; }
   if (act === 'color') {
-    M.color = b.dataset.color;
+    rememberColor(b.dataset.color);
     const picked = selected();
     if (picked && ['shape', 'text', 'stroke'].includes(picked.kind)) {
       picked.obj.color = M.color;
@@ -1527,6 +1613,23 @@ function onClick(e) {
       fillWorld();
     }
     syncChrome();
+    return;
+  }
+  if (act === 'color-del') {
+    const next = customColors().filter((c) => c !== b.dataset.color);
+    localStorage.setItem('mapCustomColors', JSON.stringify(next));
+    syncChrome();
+    return;
+  }
+  if (act === 'color-pick' || act === 'color-hex') {
+    const value = String(b.value || b.dataset.color || '').trim();
+    if (!hexOk(value)) return;
+    const next = customColors();
+    if (!COLORS.includes(value) && !next.includes(value)) next.push(value);
+    localStorage.setItem('mapCustomColors', JSON.stringify(next));
+    rememberColor(value);
+    syncChrome();
+    return;
     return;
   }
   if (act === 'width') { M.width = toInt(b.dataset.width, 4); syncChrome(); return; }
@@ -1614,6 +1717,22 @@ function onChange(e) {
   if (e.target.dataset.map === 'res-color') commitIndex({ kind: 'setResColors', [e.target.dataset.key]: e.target.value }).then(() => fillWorld());
   if (e.target.dataset.map === 'actor-name') commitIndex({ kind: 'putActor', id: e.target.dataset.id, name: e.target.value });
   if (e.target.dataset.map === 'actor-show') commitIndex({ kind: 'putActor', id: e.target.dataset.id, show: e.target.checked });
+  if (e.target.dataset.map === 'color-pick' || e.target.dataset.map === 'color-hex' || e.target.id === 'mapAngle') {
+    if (e.target.id === 'mapAngle') { M.measureAngle = Math.max(1, Math.min(179, toInt(e.target.value, 45))); syncChrome(); return; }
+    const value = String(e.target.value || '').trim();
+    if (!hexOk(value)) return;
+    const next = customColors();
+    if (!COLORS.includes(value) && !next.includes(value)) next.push(value);
+    localStorage.setItem('mapCustomColors', JSON.stringify(next));
+    rememberColor(value);
+    syncChrome();
+  }
+  if (e.target.dataset.map === 'sec-name') {
+    const name = e.target.value.trim();
+    if (!name) return;
+    const sections = sectionsState().map((s) => s.id === e.target.dataset.id ? { ...s, name } : s);
+    commitIndex({ kind: 'setSections', sections });
+  }
   if (e.target.dataset.map === 'sec-move') {
     const key = e.target.dataset.key;
     const id = e.target.value;
@@ -1624,15 +1743,20 @@ function onChange(e) {
 function onKey(e) {
   if (e.key === 'Escape') {
     M.gear = false;
-    const pop = $('mapPop');
-    if (pop) { pop.hidden = true; pop.innerHTML = ''; pop.dataset.id = ''; }
-    M.place = null; M.banner = ''; M.selectedId = ''; syncMask(); paint(false);
+    hideFloats();
+    M.place = null;
+    M.banner = '';
+    M.selectedId = '';
+    syncMask();
     return;
   }
-  if (!mount || e.target.closest('input,textarea,select')) return;
+  if (!mount || e.target.closest('input,textarea')) return;
   if (e.key === 'Delete' || e.key === 'Backspace') {
     const hit = selected();
-    if (hit) { e.preventDefault(); deleteObj(hit.obj.id, hit.layer); }
+    if (!hit) return;
+    e.preventDefault();
+    hideFloats();
+    deleteObj(hit.obj.id, hit.layer);
   }
 }
 function onLive(msg) {
@@ -1746,8 +1870,18 @@ function bind() {
     menu.style.left = screen.x + 'px';
     menu.style.top = screen.y + 'px';
     const layers = canControl() ? [['play', 'Token'], ['map', 'Map'], ['gm', 'GM']] : [['play', 'Token']];
-    menu.innerHTML = layers.map(([id, label]) => `<button type="button" data-map="layer-set" data-id="${esc(hit.obj.id)}" data-from="${hit.layer}" data-layer="${id}">${label}</button>`).join('') + `<button type="button" data-map="z-front" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach vorne</button><button type="button" data-map="z-back" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach hinten</button><button type="button" data-map="del" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Löschen</button>`;
+    menu.innerHTML = `<h3>Layer</h3>${layers.map(([id, label]) => `<button type="button" data-map="layer-set" data-id="${esc(hit.obj.id)}" data-from="${hit.layer}" data-layer="${id}">${label}</button>`).join('')}<h3>Reihenfolge</h3><button type="button" data-map="z-front" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach vorne</button><button type="button" data-map="z-back" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach hinten</button><h3>Objekt</h3><button type="button" data-map="del" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Löschen</button>`;
   });
+  mount.addEventListener('dblclick', (e) => {
+    if (!e.target.closest('#mapStage') || M.tool !== 'select') return;
+    const hit = hitAt(eventToWorld(e));
+    if (!hit || hit.kind !== 'text') return;
+    M.editText = hit.obj.id;
+    M.selectedId = hit.obj.id;
+    fillWorld();
+    requestAnimationFrame(() => mount.querySelector('.map-text-edit')?.focus());
+  });
+
   mount.addEventListener('focusout', (e) => {
     if (!e.target.classList?.contains('map-text-edit')) return;
     const hit = selected();

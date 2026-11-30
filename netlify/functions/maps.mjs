@@ -295,7 +295,7 @@ function publicDefaults(index) {
   const out = {};
   for (const [id, box] of Object.entries(raw)) {
     if (!id) continue;
-    out[id] = { w: clamp(int(box?.w, 64), 16, 512), h: clamp(int(box?.h, 64), 16, 512) };
+    out[id] = { w: clamp(int(box?.w, 64), 16, 512), h: clamp(int(box?.h, 64), 16, 512), bars: Array.isArray(box?.bars) ? box.bars.map((x) => String(x || "")).slice(0, 8) : ["lp", "mlp"] };
   }
   return out;
 }
@@ -576,7 +576,7 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
     const id = String(op.id || "");
     if (!id) return json({ error: "Kein Token." }, 400);
     if (op.reset) delete index.tokenDefaults[id];
-    else index.tokenDefaults[id] = { w: clamp(int(op.w, 64), 16, 512), h: clamp(int(op.h, 64), 16, 512) };
+    else index.tokenDefaults[id] = { w: clamp(int(op.w, 64), 16, 512), h: clamp(int(op.h, 64), 16, 512), bars: Array.isArray(op.bars) ? op.bars.map((x) => String(x || "")).filter(Boolean).slice(0, 8) : ["lp", "mlp"] };
   } else if (kind === "setSections") {
     index.sections = publicSections({ sections: op.sections });
   }
