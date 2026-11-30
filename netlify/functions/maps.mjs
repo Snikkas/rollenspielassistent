@@ -788,6 +788,36 @@ function applyBagOp(bag, op, kind, auth) {
   return json({ error: "Unbekannte Aktion." }, 400);
 }
 
+const CHAT_MAX = 80;
+function chatKey(campId) { return "chat:" + campId; }
+async function handleChat(maps, chars, body, auth) {
+  if (!auth.actor) return json({ error: "Nicht angemeldet." }, 403);
+  if (!auth.canEnter || auth.archived) return json({ error: "Kein Zugriff." }, 403);
+  const cur = await loadJson(maps, chatKey(body.campId)) || { msgs: [] };
+  const msgs = Array.isArray(cur.msgs) ? cur.msgs : [];
+  if (String(body.op || "load") === "load") return json({ ok: true, msgs: msgs.slice(-CHAT_MAX) });
+  if (String(body.op || "") !== "send") return json({ error: "Ungültig." }, 400);
+  const kind = body.kind === "dice" ? "dice" : "say";
+  const text = String(body.text || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, kind === "dice" ? 240 : 400);
+  if (!text) return json({ error: "Leer." }, 400);
+  const charId = String(body.charId || "").trim();
+  if (charId) {
+    const reg = await loadReg(chars);
+    const enemyCamps = reg.enemyMeta?.[charId]?.campaignIds;
+    const inCamp = String(reg.charCampaigns?.[charId] || "") === String(body.campId) || (Array.isArray(enemyCamps) && enemyCamps.includes(body.campId));
+    if (!inCamp) return json({ error: "Charakter nicht in der Kampagne." }, 403);
+    const owner = low(await claimOwner(charId));
+    if (!auth.canControl && owner && owner !== auth.actor) return json({ error: "Kein Recht auf diesen Charakter." }, 403);
+  }
+  const id = String(body.id || "").replace(/[^\w-]/g, "").slice(0, 48);
+  if (!id) return json({ error: "Ungültig." }, 400);
+  if (msgs.some((m) => m && m.id === id)) return json({ ok: true, msgs: msgs.slice(-CHAT_MAX) });
+  const msg = { id, at: Date.now(), user: auth.actor, charId, charName: cleanName(body.charName, auth.actor).slice(0, 40), text, kind };
+  const next = msgs.concat(msg).slice(-CHAT_MAX);
+  await maps.setJSON(chatKey(body.campId), { msgs: next });
+  return json({ ok: true, msg, msgs: next });
+}
+
 export default async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
@@ -803,6 +833,7 @@ export default async (req) => {
     if (action === "image") return await handleImage(maps, body, auth);
     if (action === "upload") return await handleUpload(maps, body, auth);
     if (action === "mutate") return await handleMutate(maps, body, auth);
+    if (action === "chat") return await handleChat(maps, chars, body, auth);
     return json({ error: "Ungültige Anfrage." }, 400);
   } catch (err) {
     return json({ error: "Serverfehler: " + (err?.message || String(err)) }, 500);

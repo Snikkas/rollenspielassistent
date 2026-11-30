@@ -1,9 +1,12 @@
 import { $, esc, toInt, uid } from './utils.js';
-import { CLOUD, S, LIVE_TAB_ID, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner } from './state.js';
-import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet } from './cloud.js';
-import { compressImg } from './modals.js';
-import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, optMarkup } from './map-face.js';
-import { openInitiativePopout } from './initiative.js';
+ import { CLOUD, S, LIVE_TAB_ID, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName } from './state.js';
+ import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync } from './cloud.js';
+ import { compressImg } from './modals.js';
+ import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, optMarkup } from './map-face.js';
+ import { chatHtml, optionsHtml, mapPref, diceLine } from './map-chat.js';
+ import { PALETTES } from './constants.js';
+ import { hooks } from './ui-hooks.js';
+ import { openInitiativePopout } from './initiative.js';
 
 const CELL = 64;
 const COLORS = ['#000000','#ffffff','#f43f5e','#fb7185','#f59e0b','#facc15','#84cc16','#22c55e','#14b8a6','#38bdf8','#2563eb','#6366f1','#a78bfa','#e879f9','#94a3b8','#7c2d12'];
@@ -596,46 +599,10 @@ function galleryHtml() {
   const items = (M.index?.gallery || []).map((g) => `<button type="button" class="map-row" data-map="gallery-place" data-id="${esc(g.id)}"><span>${esc(g.name || 'Bild')}</span></button>`).join('');
   return `<section><h2>Galerie</h2><div class="map-list">${items || '<p class="map-note">Noch keine Bilder.</p>'}</div><button type="button" class="btn" data-map="gallery-add">Bild laden</button></section>`;
 }
-function mapFolderHtml() {
-  if (!canControl()) {
-    const meters = M.scene?.settings?.metersPerCell ?? 1.5;
-    const gridOn = Boolean(M.scene?.settings?.gridOn);
-    return `<section><h2>Karte</h2><p class="map-note">${gridOn ? 'Raster an' : 'Raster aus'} · ${String(meters).replace('.', ',')} m</p></section>`;
-  }
-  const maps = M.index?.maps || [];
-  const rows = maps.map((m) => {
-    const open = M.folderOpen && m.id === M.mapId;
-    const active = m.id === M.index?.activeMapId;
-    const s = M.scene?.settings || {};
-    const meters = s.metersPerCell ?? 1.5;
-    const gridOn = Boolean(s.gridOn);
-    const users = campUsers().map((u) => {
-      const on = M.index?.playerMaps?.[String(u).toLowerCase()] === m.id;
-      return `<label class="map-check"><input type="checkbox" data-map="player-map" data-user="${esc(u)}" ${on ? 'checked' : ''}> ${esc(u)}</label>`;
-    }).join('');
-    const body = open ? `<div class="map-folder-body">
-      <label class="map-note">Name <input id="mapName" class="inp" maxlength="48" value="${esc(m.name || '')}"></label>
-      <button type="button" class="btn ${gridOn ? 'on' : ''}" data-map="grid">${gridOn ? 'Raster an' : 'Raster aus'}</button>
-      <label class="map-note">Meter/Zelle <input id="mapMeters" class="inp" inputmode="decimal" value="${String(meters).replace('.', ',')}"></label>
-      <label class="map-note">Spalten <input id="mapCols" class="inp" inputmode="numeric" value="${toInt(s.cols, 40)}"></label>
-      <label class="map-note">Zeilen <input id="mapRows" class="inp" inputmode="numeric" value="${toInt(s.rows, 28)}"></label>
-      <label class="map-note">Hintergrund <input id="mapBgColor" type="color" value="${hexOk(s.bgColor) ? s.bgColor : '#d4d4d8'}"></label>
-      <label class="map-note">Rasterfarbe <input id="mapGridColor" type="color" value="${hexOk(s.gridColor) ? s.gridColor : '#64748b'}"></label>
-      <div class="map-note">Spieler auf dieser Karte</div>
-      <div class="map-list">${users || '<p class="map-note">Keine Spieler in der Kampagne.</p>'}</div>
-      <button type="button" class="btn" data-map="activate" ${active ? 'disabled' : ''}>Für alle aktiv</button>
-      ${M.place?.kind === 'image' ? '<button type="button" class="btn btn-pri" data-map="bg">Als Hintergrund</button>' : ''}
-      ${s.bgImageId ? '<button type="button" class="btn" data-map="clear-bg">Hintergrund weg</button>' : ''}
-      <button type="button" class="btn btn-err" data-map="del-map">Karte löschen</button>
-    </div>` : '';
-    return `<div class="map-folder"><button type="button" class="map-row ${open ? 'on' : ''}" data-map="folder" data-id="${esc(m.id)}"><span>${esc(m.name || 'Karte')}</span>${active ? '<i class="map-note">aktiv</i>' : ''}</button>${body}</div>`;
-  }).join('');
-  return `<section><h2>Karten</h2>${rows}<label class="map-note">Neue Karte <input id="mapNewName" class="inp" maxlength="48" placeholder="Name"></label><button type="button" class="btn" data-map="create">Anlegen</button></section>${galleryHtml()}`;
-}
 function fillSide() {
   const side = $('mapSide');
   if (!side) return;
-  const prev = $('mapSideBody');
+   const prev = $('mapSideBody');
   const top = prev ? prev.scrollTop : (M.sideScroll || 0);
   const active = document.activeElement;
   if (active && prev?.contains(active) && active.matches('input,textarea')) return;
@@ -655,7 +622,11 @@ function fillSide() {
   };
   take('map'); take('play'); if (canControl()) take('gm');
   const html = sideMarkup({
-    gm: canControl(),
+     gm: canControl(),
+     chat: !M.offline && Boolean(CLOUD.currentUser),
+     chatBody: chatHtml({ esc, speakers: chatSpeakers(), speaker: M.speaker || '', diceOn: diceFeedOn(), msgs: M.chat || [], me: CLOUD.currentUser }),
+     options: optionsHtml({ esc, palettes: schemeList(), scheme: M.scheme || '', accent: accentColor(), diceOn: diceFeedOn(), live: !M.offline, canExport: Boolean(M.offline || canControl()) }),
+     opts: Boolean(M.optsOpen),
     sideTab: M.sideTab,
     open: M.charsOpen,
     esc,
@@ -838,7 +809,117 @@ async function commit(op, retry = true) {
   if (op.kind !== 'move') broadcast(op);
   else broadcast(op);
   return data;
-}
+ }
+ const undoStack = [];
+ let undoing = false;
+ function cloneJson(v) { return v == null ? null : JSON.parse(JSON.stringify(v)); }
+ function pushUndo(marks) {
+   if (undoing || !marks?.length) return;
+   undoStack.push(marks);
+   if (undoStack.length > 16) undoStack.shift();
+ }
+ function rememberExisting(layer, id) {
+   const hit = findObj(layer, id);
+   return hit ? { layer: hit.layer, id: hit.obj.id, kind: hit.kind, obj: cloneJson(hit.obj) } : null;
+ }
+ function rememberNew(layer, id, kind) { pushUndo([{ layer, id, kind, obj: null }]); }
+ async function undoLast() {
+   const marks = undoStack.pop();
+   if (!marks) { toast('Nichts zum Rückgängigmachen.'); return; }
+   undoing = true;
+   try {
+     for (const m of marks) {
+       if (!m.obj) await commit({ kind: 'del', layer: m.layer, ids: [m.id] });
+       else {
+         const field = { token: 'token', shape: 'shape', text: 'text', image: 'image', stroke: 'stroke' }[m.kind];
+         const kind = { token: 'putToken', shape: 'putShape', text: 'putText', image: 'putImage', stroke: 'putStroke' }[m.kind];
+         if (!kind || !field) continue;
+         addLocal(m.layer, field + 's', m.obj);
+         await commit({ kind, layer: m.layer, [field]: m.obj });
+       }
+     }
+   } finally { undoing = false; }
+   fillWorld();
+   fillSide();
+ }
+ function accentColor() { return hexOk(M.color) ? M.color : '#f43f5e'; }
+ function writeMapUi(name, value) {
+   mapPref(name, value);
+   const uk = findUserKeyByName?.(CLOUD.currentUser);
+   const rec = uk && CLOUD.registry?.users ? CLOUD.registry.users[uk] : null;
+   if (!rec) return;
+   rec.mapUi = rec.mapUi && typeof rec.mapUi === 'object' ? rec.mapUi : {};
+   rec.mapUi[name] = value;
+   saveRegistryLocal();
+   scheduleCloudSync();
+ }
+ function readMapUi(name, fb) {
+   const uk = findUserKeyByName?.(CLOUD.currentUser);
+   const saved = uk && CLOUD.registry?.users?.[uk]?.mapUi?.[name];
+   if (saved != null && saved !== '') return saved;
+   const local = mapPref(name);
+   return local == null || local === '' ? fb : local;
+ }
+ function diceFeedOn() { return readMapUi('dice', '1') !== '0'; }
+ function schemeList() {
+   const builtin = Object.entries(PALETTES).map(([id, p]) => ({ id, name: p[0], acc: p[2][1] }));
+   return builtin.concat((S.customPalettes || []).map((p) => ({ id: p.id, name: p.name || 'Eigen', acc: p.acc || '#38bdf8' })));
+ }
+ function applyScheme(id) {
+   const pal = PALETTES[id];
+   const custom = (S.customPalettes || []).find((p) => p.id === id);
+   const colors = pal ? pal[3] : (custom ? [custom.isLt ? 1 : 0, custom.bg, custom.acc, custom.acc2, custom.txt, custom.mut, custom.btnTxt] : null);
+   const root = document.getElementById('mapApp');
+   if (!colors || !root) return;
+   const [isLt, bg, acc, acc2, txt, mut] = colors;
+   root.style.setProperty('--bg', bg);
+   root.style.setProperty('--txt', txt);
+   root.style.setProperty('--mut', mut);
+   root.style.setProperty('--acc', acc);
+   root.style.setProperty('--acc2', acc2);
+   root.style.setProperty('--surf', isLt ? `color-mix(in srgb,#fff 92%,${bg})` : `color-mix(in srgb,${bg} 88%,${txt})`);
+   root.style.setProperty('--bdr', `color-mix(in srgb,${acc} 28%,${bg})`);
+   M.scheme = id;
+ }
+ function chatSpeakers() {
+   return campChars().filter((ch) => canManageChar(ch.id)).map((ch) => ({ id: ch.id, name: ch.name || 'Charakter' }));
+ }
+ function noteChat(msg) {
+   if (!msg?.id) return;
+   M.chat = M.chat || [];
+   if (M.chat.some((m) => m.id === msg.id)) return;
+   M.chat.push(msg);
+   if (M.chat.length > 80) M.chat = M.chat.slice(-80);
+   const typing = document.activeElement && document.activeElement.id === 'mapChatText';
+   if (typing) {
+     const log = $('mapChatLog');
+     if (log) log.insertAdjacentHTML('beforeend', `<article class="map-chat-line ${msg.kind === 'dice' ? 'dice' : ''}"><strong>${esc(msg.charName || msg.user || '')}</strong><p>${esc(msg.text || '')}</p></article>`);
+     return;
+   }
+   const side = $('mapSide');
+   if (side) side.dataset.sig = '';
+   if (M.sideTab === 'chat' && !M.optsOpen) fillSide();
+ }
+ async function loadChat() {
+   if (M.offline || !CLOUD.currentUser) return;
+   const data = await post({ action: 'chat', op: 'load' });
+   if (!data?.ok) return;
+   M.chat = data.msgs || [];
+   const side = $('mapSide');
+   if (side) side.dataset.sig = '';
+   if (M.sideTab === 'chat') fillSide();
+ }
+ async function sendChat(text, extra = {}) {
+   const body = String(text || '').trim();
+   if (!body || M.offline) return;
+   const speaker = chatSpeakers().find((s) => s.id === (extra.charId || M.speaker));
+   const charId = extra.charId === '' ? '' : (speaker?.id || '');
+   const id = extra.id || ('c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+   const data = await post({ action: 'chat', op: 'send', id, text: body, kind: extra.kind || 'say', charId, charName: extra.charName || speaker?.name || CLOUD.currentUser });
+   if (!data?.ok) { toast(data?.error || 'Nicht gesendet.'); return; }
+   noteChat(data.msg || { id, text: body, user: CLOUD.currentUser, charId, charName: extra.charName || speaker?.name || CLOUD.currentUser, kind: extra.kind || 'say' });
+   broadcast({ kind: 'chat', msg: data.msg }, { ephemeral: true });
+ }
 async function commitIndex(op) {
   const data = await post({ action: 'mutate', mapId: M.mapId, baseRev: M.index?.rev || 0, op });
   if (!data?.ok) {
@@ -1117,7 +1198,8 @@ function placeToken(charId, label, at, extra = {}) {
   M.selectedId = token.id;
   M.sel = [token.id];
   fillWorld();
-  commit({ kind: 'putToken', layer: 'play', token });
+   commit({ kind: 'putToken', layer: 'play', token });
+   rememberNew('play', token.id, 'token');
 }
 function placeImage(at) {
   const pending = M.place;
@@ -1207,7 +1289,8 @@ function measureUrl(url) {
   });
 }
 async function deleteMany(pairs) {
-  hideFloats();
+   hideFloats();
+   pushUndo(pairs.map(({ id, layer }) => rememberExisting(layer, id)).filter(Boolean));
   const by = {};
   pairs.forEach(({ id, layer }) => {
     const bag = layerDoc(layer);
@@ -1389,10 +1472,10 @@ function syncPop() {
     const barPlace = hit.obj.barPlace || 'below';
     const namePlace = hit.obj.namePlace === 'above' ? 'above' : 'below';
     const placeBtn = (act, id, label, on) => `<button type="button" class="btn ${on ? 'on' : ''}" data-map="${act}" data-place="${id}">${label}</button>`;
-    pop.innerHTML = keys.map((k) => `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(hit.obj.id)}" data-bar="${k}" ${on.has(k) ? 'checked' : ''}>${esc(labels[k] || extraBars(hit.obj.charId).find((x) => x.id === k)?.name || k)}</label>`).join('')
-      + `<p class="map-note">Balken</p>${placeBtn('bar-place', 'below', 'Unter dem Token', barPlace === 'below')}${placeBtn('bar-place', 'above', 'Über dem Token', barPlace === 'above')}${placeBtn('bar-place', 'over-top', 'Oben überlappend', barPlace === 'over-top')}${placeBtn('bar-place', 'over-bottom', 'Unten überlappend', barPlace === 'over-bottom')}`
-      + `<p class="map-note">Name</p>${placeBtn('name-place', 'below', 'Name unten', namePlace === 'below')}${placeBtn('name-place', 'above', 'Name oben', namePlace === 'above')}`
-      + `<button type="button" class="btn" data-map="save-default" data-id="${esc(hit.obj.id)}">Default-Token aktualisieren</button><button type="button" class="btn btn-reset" data-map="reset-default" data-id="${esc(hit.obj.actorId || hit.obj.charId || hit.obj.id)}">${M.resetArm === (hit.obj.actorId || hit.obj.charId || hit.obj.id) ? 'Wirklich zurücksetzen?' : 'Reset'}</button>`;
+     pop.innerHTML = `<h3>Balken zeigen</h3>` + keys.map((k) => `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(hit.obj.id)}" data-bar="${k}" ${on.has(k) ? 'checked' : ''}>${esc(labels[k] || extraBars(hit.obj.charId).find((x) => x.id === k)?.name || k)}</label>`).join('')
+       + `<h3>Balken</h3>${placeBtn('bar-place', 'below', 'Unter dem Token', barPlace === 'below')}${placeBtn('bar-place', 'above', 'Über dem Token', barPlace === 'above')}${placeBtn('bar-place', 'over-top', 'Oben überlappend', barPlace === 'over-top')}${placeBtn('bar-place', 'over-bottom', 'Unten überlappend', barPlace === 'over-bottom')}`
+       + `<h3>Name</h3>${placeBtn('name-place', 'below', 'Name unten', namePlace === 'below')}${placeBtn('name-place', 'above', 'Name oben', namePlace === 'above')}`
+       + `<h3>Token</h3><button type="button" class="btn" data-map="save-default" data-id="${esc(hit.obj.id)}">Default-Token aktualisieren</button><button type="button" class="btn btn-reset" data-map="reset-default" data-id="${esc(hit.obj.actorId || hit.obj.charId || hit.obj.id)}">${M.resetArm === (hit.obj.actorId || hit.obj.charId || hit.obj.id) ? 'Wirklich zurücksetzen?' : 'Reset'}</button>`;
     return;
   }
   const keys = hit.obj.bars || ['lp', 'mlp'];
@@ -1463,41 +1546,43 @@ function hitAt(world) {
 }
 let holdTimer = 0;
 function clearHold() { clearTimeout(holdTimer); holdTimer = 0; }
-function showPing(x, y) {
-  const stage = $('mapStage');
-  if (!stage) return;
-  const p = worldToScreen(x, y);
-  const node = document.createElement('div');
-  node.className = 'map-ping-set';
-  node.style.left = p.x + 'px';
-  node.style.top = p.y + 'px';
-  node.innerHTML = '<i class="map-ping"></i><i class="map-ping b"></i><i class="map-ping c"></i>';
-  stage.appendChild(node);
-  setTimeout(() => node.remove(), 1300);
-}
-function centerOn(x, y) {
-  const box = stageBox();
-  if (!box) return;
-  M.cam.x = box.width / 2 - x * M.cam.s;
-  M.cam.y = box.height / 2 - y * M.cam.s;
-  applyCam();
-}
-function armHold(e, world) {
-  clearHold();
-  M.holdPinged = false;
-  if (M.tool !== 'select' && M.tool !== 'nav') return;
-  const shift = e.shiftKey;
-  holdTimer = setTimeout(() => {
-    M.holdPinged = true;
-    gesture = null;
-    const band = $('mapBand');
-    if (band) band.hidden = true;
-    $('mapStage')?.classList.remove('panning');
-    showPing(world.x, world.y);
-    if (!M.offline) broadcast({ kind: 'ping', x: world.x, y: world.y, cam: Boolean(shift && canControl()) }, { ephemeral: true });
-    if (shift && canControl()) centerOn(world.x, world.y);
-  }, 2000);
-}
+ function showPing(x, y, color) {
+   const stage = $('mapStage');
+   if (!stage) return;
+   const p = worldToScreen(x, y);
+   const node = document.createElement('div');
+   node.className = 'map-ping-set';
+   node.style.left = p.x + 'px';
+   node.style.top = p.y + 'px';
+   node.style.color = hexOk(color) ? color : accentColor();
+   node.innerHTML = '<i class="map-ping"></i><i class="map-ping b"></i><i class="map-ping c"></i>';
+   stage.appendChild(node);
+   setTimeout(() => node.remove(), 1100);
+ }
+ function centerOn(x, y) {
+   const box = stageBox();
+   if (!box) return;
+   M.cam.x = box.width / 2 - x * M.cam.s;
+   M.cam.y = box.height / 2 - y * M.cam.s;
+   applyCam();
+ }
+ function armHold(e, world) {
+   clearHold();
+   M.holdPinged = false;
+   if (M.tool !== 'select' && M.tool !== 'nav') return;
+   const shift = e.shiftKey;
+   holdTimer = setTimeout(() => {
+     M.holdPinged = true;
+     gesture = null;
+     const band = $('mapBand');
+     if (band) band.hidden = true;
+     $('mapStage')?.classList.remove('panning');
+     showPing(world.x, world.y, accentColor());
+     if (!M.offline) broadcast({ kind: 'ping', x: world.x, y: world.y, color: accentColor(), cam: Boolean(shift && canControl()) }, { ephemeral: true });
+     if (shift && canControl()) centerOn(world.x, world.y);
+   }, 1500);
+ }
+ 
 function startSingle(e) {
   const world = eventToWorld(e);
   M.pointer = world;
@@ -1510,7 +1595,7 @@ function startSingle(e) {
   if (M.tool === 'select') {
     const found = hitAt(world);
     if (found) {
-      gesture = { type: 'drag', id: found.obj.id, kind: found.kind, layer: found.layer, start: world, origin: { x: found.obj.x, y: found.obj.y }, moved: false, pointerId: e.pointerId };
+       gesture = { type: 'drag', id: found.obj.id, kind: found.kind, layer: found.layer, start: world, origin: { x: found.obj.x, y: found.obj.y }, before: cloneJson(found.obj), moved: false, pointerId: e.pointerId };
       M.selectedId = found.obj.id;
       M.sel = e.shiftKey ? [...new Set([...(M.sel || []), found.obj.id])] : [found.obj.id];
       syncMask();
@@ -1718,7 +1803,8 @@ function commitStrokeChunk(g) {
   if (!g || g.points.length < 2) return;
   const stroke = { id: newId('stk_'), color: M.color, width: M.width, points: g.points.slice(), owner: low(CLOUD.currentUser), seq: 1 };
   addLocal(g.layer || M.layer, 'strokes', stroke);
-  commit({ kind: 'putStroke', layer: g.layer || M.layer, stroke });
+   commit({ kind: 'putStroke', layer: g.layer || M.layer, stroke });
+   rememberNew(g.layer || M.layer, stroke.id, 'stroke');
   g.points = [g.points[g.points.length - 1]];
 }
 function pointNearStroke(stroke, p) {
@@ -1770,7 +1856,8 @@ function placeShape(a, b, alt) {
   addLocal(M.layer, 'shapes', shape);
   M.selectedId = shape.id;
   fillWorld();
-  commit({ kind: 'putShape', layer: M.layer, shape });
+   commit({ kind: 'putShape', layer: M.layer, shape });
+   rememberNew(M.layer, shape.id, 'shape');
 }
 function beginTextEdit(id) {
   M.editText = id;
@@ -1817,7 +1904,8 @@ function finishPointer(e) {
       writeBox(found.obj, found.kind, box);
       found.obj.seq = (found.obj.seq || 0) + 1;
       positionHit(found.obj.id, found.obj, found.kind);
-      commit({ kind: 'resize', layer: g.layer, id: g.id, x: found.obj.x, y: found.obj.y, w: found.obj.w || box.w, h: found.obj.h || box.h, seq: found.obj.seq });
+       if (g.before) pushUndo([{ layer: g.layer, id: g.id, kind: g.kind, obj: g.before }]);
+       commit({ kind: 'resize', layer: g.layer, id: g.id, x: found.obj.x, y: found.obj.y, w: found.obj.w || box.w, h: found.obj.h || box.h, seq: found.obj.seq });
     } else if (found) {
       const now = Date.now();
       if (found.kind === 'text' && M.lastTextId === found.obj.id && now - (M.lastTextAt || 0) < 450) beginTextEdit(found.obj.id);
@@ -1924,7 +2012,9 @@ function onClick(e) {
   if (!b || !mount.contains(b)) return;
   const act = b.dataset.map;
   if (act === 'toggle-chars') { M.charsOpen = !M.charsOpen; $('mapSide').dataset.sig = ''; fillSide(); paint(false); return; }
-  if (act === 'side-tab') { M.sideTab = b.dataset.tab; $('mapSide').dataset.sig = ''; fillSide(); return; }
+   if (act === 'side-tab') { M.optsOpen = false; M.sideTab = b.dataset.tab; if (b.dataset.tab === 'chat') loadChat(); $('mapSide').dataset.sig = ''; fillSide(); return; }
+   if (act === 'map-opts') { M.optsOpen = !M.optsOpen; M.charsOpen = true; $('mapSide').dataset.sig = ''; fillSide(); return; }
+   if (act === 'scheme') { writeMapUi('scheme', b.dataset.id); applyScheme(b.dataset.id); $('mapSide').dataset.sig = ''; fillSide(); return; }
   if (act === 'rail') { M.railOpen = !M.railOpen; syncChrome(); return; }
   if (act === 'shape-kind') { M.shapeKind = b.dataset.kind; syncChrome(); return; }
   if (act === 'measure-mode') { M.measureMode = b.dataset.mode; syncChrome(); return; }
@@ -2046,7 +2136,8 @@ function onClick(e) {
   }
   if (act === 'layer') { M.layer = b.dataset.layer; syncChrome(); paint(false); return; }
   if (act === 'color') {
-    rememberColor(b.dataset.color);
+     rememberColor(b.dataset.color);
+     writeMapUi('accent', b.dataset.color);
     const picked = selected();
     if (picked && ['shape', 'text', 'stroke'].includes(picked.kind)) {
       picked.obj.color = M.color;
@@ -2133,7 +2224,10 @@ function onClick(e) {
   if (act === 'gallery-place') return;
 }
 function onChange(e) {
-  if (e.target.id === 'mapCamp') {
+   if (e.target.id === 'mapAccent') { M.color = e.target.value; writeMapUi('accent', e.target.value); return; }
+   if (e.target.dataset.map === 'dice-feed') { writeMapUi('dice', e.target.checked ? '1' : '0'); $('mapSide').dataset.sig = ''; fillSide(); return; }
+   if (e.target.id === 'mapChatWho') { M.speaker = e.target.value; writeMapUi('speaker', M.speaker); return; }
+   if (e.target.id === 'mapCamp') {
     location.href = '?karte=1&camp=' + encodeURIComponent(e.target.value);
     return;
   }
@@ -2204,7 +2298,8 @@ function onKey(e) {
     syncMask();
     return;
   }
-  if (!mount || e.target.closest('input,textarea,select')) return;
+   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && String(e.key).toLowerCase() === 'z') { if (e.target.closest('input,textarea,select')) return; e.preventDefault(); undoLast(); return; }
+   if (!mount || e.target.closest('input,textarea,select')) return;
   const key = String(e.key || '').toLowerCase();
   if ((e.ctrlKey || e.metaKey) && key === 'c') { e.preventDefault(); copySel(); return; }
   if ((e.ctrlKey || e.metaKey) && key === 'v') { e.preventDefault(); pasteAt(M.pointer); return; }
@@ -2251,7 +2346,8 @@ function onLive(msg) {
     return;
   }
   if (msg.type !== 'map_op' || msg.mapId !== M.mapId) return;
-  if (msg.ephemeral && msg.op?.kind === 'ping') { showPing(msg.op.x, msg.op.y); if (msg.op.cam) centerOn(msg.op.x, msg.op.y); return; }
+   if (msg.ephemeral && msg.op?.kind === 'ping') { showPing(msg.op.x, msg.op.y, msg.op.color); if (msg.op.cam) centerOn(msg.op.x, msg.op.y); return; }
+   if (msg.ephemeral && msg.op?.kind === 'chat') { noteChat(msg.op.msg); return; }
   if (msg.ephemeral && msg.op?.kind === 'measure') {
     if (msg.op.clear) showMeasure(null, null);
     else showMeasure(msg.op.a, msg.op.b, msg.op.mode, msg.op.angle);
@@ -2290,7 +2386,26 @@ function bind() {
   mount.addEventListener('pointerup', finishPointer);
   mount.addEventListener('pointercancel', finishPointer);
   mount.addEventListener('wheel', onWheel, { passive: false });
-  mount.addEventListener('click', onClick);
+   mount.addEventListener('click', onClick);
+   mount.addEventListener('submit', (e) => {
+     if (!e.target.closest('[data-map="chat-send"]')) return;
+     e.preventDefault();
+     const input = $('mapChatText');
+     const who = $('mapChatWho');
+     M.speaker = who?.value || '';
+     writeMapUi('speaker', M.speaker);
+     sendChat(input?.value || '');
+     if (input) input.value = '';
+   });
+   hooks.onDiceRoll = (raw) => {
+     if (M.offline || !M.campId || raw?.senderTabId !== LIVE_TAB_ID || raw?.wasSecret) return;
+     if (!getRollVisibleCampaignIds(raw).includes(M.campId)) return;
+     const text = diceLine(raw);
+     if (!text) return;
+     const charId = raw.charId && canManageChar(raw.charId) ? raw.charId : '';
+     sendChat(text, { kind: 'dice', id: 'd' + String(raw.id || Date.now()).replace(/[^\w-]/g, '').slice(0, 40), charId, charName: raw.charName || CLOUD.currentUser });
+   };
+   setInterval(() => { if (!M.offline && M.sideTab === 'chat' && document.visibilityState === 'visible') loadChat(); }, 12000);
   mount.addEventListener('dragover', (e) => { if (e.target.closest('#mapStage') || [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
   mount.addEventListener('pointermove', (e) => { if (e.target.closest('#mapStage')) M.pointer = eventToWorld(e); });
   mount.addEventListener('drop', (e) => {
@@ -2400,7 +2515,14 @@ function ensureCss() {
   document.head.appendChild(link);
 }
 
-export async function bootMap(params) {
+ function loadMapPrefs() {
+   const accent = readMapUi('accent', '');
+   if (hexOk(accent)) M.color = accent;
+   const scheme = readMapUi('scheme', '');
+   if (scheme) applyScheme(scheme);
+   M.speaker = readMapUi('speaker', chatSpeakers()[0]?.id || '');
+ }
+ export async function bootMap(params) {
   ensureCss();
   liftFloats();
   document.body.classList.add('map-mode');
@@ -2415,11 +2537,13 @@ export async function bootMap(params) {
     M.offline = true;
     M.role = 'gm';
     M.campId = 'offline';
-    bind();
-    await reload({ fitCam: true });
-    return;
+     bind();
+     loadMapPrefs();
+     await reload({ fitCam: true });
+     return;
   }
-  await fetchLobbyList(true);
+   await fetchLobbyList(true);
+   loadMapPrefs();
   if (!CLOUD.currentUser && !CLOUD.isAdmin) {
     mount.innerHTML = deniedHtml('Melde dich in der Lobby an, dann öffne die Karte erneut.');
     return;
