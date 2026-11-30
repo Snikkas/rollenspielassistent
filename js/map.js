@@ -1614,6 +1614,12 @@ function onChange(e) {
   if (e.target.dataset.map === 'res-color') commitIndex({ kind: 'setResColors', [e.target.dataset.key]: e.target.value }).then(() => fillWorld());
   if (e.target.dataset.map === 'actor-name') commitIndex({ kind: 'putActor', id: e.target.dataset.id, name: e.target.value });
   if (e.target.dataset.map === 'actor-show') commitIndex({ kind: 'putActor', id: e.target.dataset.id, show: e.target.checked });
+  if (e.target.dataset.map === 'sec-move') {
+    const key = e.target.dataset.key;
+    const id = e.target.value;
+    const sections = (M.index?.sections || []).map((s) => ({ ...s, members: (s.members || []).filter((m) => m !== key).concat(s.id === id ? [key] : []) }));
+    commitIndex({ kind: 'setSections', sections }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); });
+  }
 }
 function onKey(e) {
   if (e.key === 'Escape') {

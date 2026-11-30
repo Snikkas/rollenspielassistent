@@ -39,9 +39,10 @@ export function charListMarkup(c) {
     <label class="map-note">Neue Figur <input id="mapActorName" class="inp" maxlength="40" placeholder="Name"></label><button type="button" class="btn" data-map="actor-add">Figur anlegen</button>` : '';
   return `${folders.join('')}${block('Ohne Abschnitt', true, '', loose)}${add}`;
 }
-
 function charItem(c, ch) {
-  return { id: ch.id, name: ch.name || 'Charakter', img: c.portrait(ch.id), drag: 'token', pick: 'pick-char', href: `?char=${encodeURIComponent(ch.id)}` };
+  const secs = (c.sections || []).map((s) => `<option value="${c.esc(s.id)}">${c.esc(s.name)}</option>`).join('');
+  const extra = c.gm && secs ? `<select class="inp" data-map="sec-move" data-key="char:${c.esc(ch.id)}"><option value="">Abschnitt</option>${secs}</select>` : '';
+  return { id: ch.id, name: ch.name || 'Charakter', img: c.portrait(ch.id), drag: 'token', pick: 'pick-char', href: `?char=${encodeURIComponent(ch.id)}`, extra };
 }
 function actorItem(c, a) {
   const extra = c.gm ? `<input class="inp" data-map="actor-name" data-id="${c.esc(a.id)}" value="${c.esc(a.name || '')}" maxlength="40">
