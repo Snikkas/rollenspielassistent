@@ -127,7 +127,10 @@ export function mapSettingsMarkup(c) {
     <div class="map-list">${rows || '<p class="map-note">Keine Spieler.</p>'}</div>
     <button type="button" class="btn btn-pri" data-map="assign-all">Für alle aktiv</button>
     <section class="map-sec"><button type="button" class="btn" data-map="obj-folder">${c.objOpen ? '▾' : '▸'} Objekte</button>
-      <div class="map-list" ${c.objOpen ? '' : 'hidden'}>${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div></section>`;
+      <div class="map-list" ${c.objOpen ? '' : 'hidden'}>${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div></section>
+    <button type="button" class="btn" data-map="export-map">Karte exportieren</button>
+    <button type="button" class="btn" data-map="import-map">Karte importieren</button>
+    <button type="button" class="btn btn-reset" data-map="del-map">Karte löschen</button>`;
 }
 
 export function optMarkup(c) {
