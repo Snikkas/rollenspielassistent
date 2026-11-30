@@ -609,8 +609,9 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
     const sumTxt=rawObj.isDamage?`💥 ${toInt(rawObj.finalDmg,0)} ${rawObj.pool==='mlp'?'mLP':'LP'}${rawObj.hzZone?` (${rawObj.hzZone})`:''}${rawObj.thresholdLabel?` • ${rawObj.thresholdLabel}`:''}`:rawObj.isHz?`W100 = ${r0?.r} (${rawObj.hzZone||'Zone'})`:rawObj.isCustomDice?`${rawObj.customFormula} = ${rawObj.customTotal}`:rawObj.res.length===1
       ?`${r0.r} (${r0.crit?'★ KRIT! ':''}${r0.ok?('EG '+r0.eg):'MEG '+r0.meg})`
       :`${rawObj.res.filter(x=>x.ok).length}/${rawObj.res.length} Erfolge`;
-    toast(`${rawObj.wasSecret?'🕵️ Enthüllt – ':''}🎲 Live-Wurf (${rawObj.charName||'Spieler'}): ${rawObj.label||'Probe'} → ${sumTxt}`);
-  }
+     toast(`${rawObj.wasSecret?'🕵️ Enthüllt – ':''}🎲 Live-Wurf (${rawObj.charName||'Spieler'}): ${rawObj.label||'Probe'} → ${sumTxt}`);
+   }
+   hooks.onDiceRoll?.(rawObj);
 }
 function hasAnyRelevantActiveInitiative(){
   const map=CLOUD.registry?.initiatives;
@@ -745,10 +746,11 @@ export function publishLiveRoll(entry, forcePublic = false){
     if(D.open) hooks.renderDice?.();
     return;
   }
-  if(!forcePublic) UI.lastSecretRollId='';
-  mergeDiceFeeds([entry]);
-  updateLobbyLiveDiceDOM();
-  sendLiveBroadcast(entry);
+   if(!forcePublic) UI.lastSecretRollId='';
+   mergeDiceFeeds([entry]);
+   updateLobbyLiveDiceDOM();
+   hooks.onDiceRoll?.(entry);
+   sendLiveBroadcast(entry);
   syncCloudRegistry(true);
 }
 export function formatSecretRollSummary(r){

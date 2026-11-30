@@ -1,7 +1,7 @@
 export function sideMarkup(c) {
-  const tab = (id, label) => `<button type="button" class="map-tab ${c.sideTab === id ? 'on' : ''}" data-map="side-tab" data-tab="${id}">${label}</button>`;
-  const tabs = `<div class="map-side-tabs">${tab('chars', 'Charaktere')}${c.gm ? tab('maps', 'Karte') : ''}${c.gm ? tab('gallery', 'Galerie') : ''}</div>`;
-  const body = c.sideTab === 'gallery' && c.gm ? c.gallery : (c.sideTab === 'maps' && c.gm ? c.maps : c.chars);
+  const tab = (id, label) => `<button type="button" class="map-tab ${!c.opts && c.sideTab === id ? 'on' : ''}" data-map="side-tab" data-tab="${id}">${label}</button>`;
+  const tabs = `<div class="map-side-tabs">${c.chat ? tab('chat', 'Chat') : ''}${tab('chars', 'Charaktere')}${c.gm ? tab('maps', 'Karte') : ''}${c.gm ? tab('gallery', 'Galerie') : ''}<button type="button" class="map-tab map-gear-tab ${c.opts ? 'on' : ''}" data-map="map-opts" aria-label="Kartenoptionen" data-tip="Farbschema, Standardfarbe, Würfelfeed">⚙</button></div>`;
+  const body = c.opts ? c.options : (c.sideTab === 'chat' && c.chat ? c.chatBody : (c.sideTab === 'gallery' && c.gm ? c.gallery : (c.sideTab === 'maps' && c.gm ? c.maps : c.chars)));
   return `<button type="button" class="map-side-arrow" data-map="toggle-chars" aria-expanded="${c.open ? 'true' : 'false'}" aria-label="${c.open ? 'Seitenleiste zuklappen' : 'Seitenleiste aufklappen'}">${c.open ? '›' : '‹'}</button>
     <div class="map-side-main" ${c.open ? '' : 'hidden'}>${tabs}<div id="mapSideBody" class="map-side-body">${body}</div></div>`;
 }
@@ -127,7 +127,8 @@ export function mapSettingsMarkup(c) {
     <div class="map-list">${rows || '<p class="map-note">Keine Spieler.</p>'}</div>
     <button type="button" class="btn btn-pri" data-map="assign-all">Für alle aktiv</button>
     <section class="map-sec"><button type="button" class="btn" data-map="obj-folder">${c.objOpen ? '▾' : '▸'} Objekte</button>
-      <div class="map-list" ${c.objOpen ? '' : 'hidden'}>${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div></section>`;
+      <div class="map-list" ${c.objOpen ? '' : 'hidden'}>${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div></section>
+    <button type="button" class="btn btn-reset" data-map="del-map">Karte löschen</button>`;
 }
 
 export function optMarkup(c) {
