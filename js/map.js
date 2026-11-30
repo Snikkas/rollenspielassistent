@@ -1465,11 +1465,14 @@ function syncPop() {
    const scroll = pop.scrollTop;
    pop.hidden = false;
    if (!same) {
-     const stage = $('mapStage');
-     const maxX = Math.max(8, (stage?.clientWidth || 800) - 240);
-     const maxY = Math.max(8, (stage?.clientHeight || 600) - 160);
-     pop.style.left = Math.max(8, Math.min(screen.x, maxX)) + 'px';
-     pop.style.top = Math.max(8, Math.min(screen.y + 8, maxY)) + 'px';
+     const node = document.querySelector(`.map-token[data-id="${CSS.escape(hit.obj.id)}"]`);
+     const rect = node?.getBoundingClientRect();
+     if (pop.parentElement !== mount) mount.appendChild(pop);
+     pop.style.position = 'fixed';
+     const x = rect ? rect.left : screen.x;
+     const y = rect ? rect.bottom + 8 : screen.y + 8;
+     pop.style.left = Math.max(8, Math.min(x, window.innerWidth - 248)) + 'px';
+     pop.style.top = Math.max(8, Math.min(y, window.innerHeight - 180)) + 'px';
    }
    if (pop.querySelector('input:focus')) return;
    if (same && pop.dataset.gear === (M.gear ? '1' : '0') && !M.gearDirty) return;
@@ -2485,9 +2488,11 @@ function bind() {
     if (!hit || !menu) return;
     M.selectedId = hit.obj.id;
     const screen = worldToScreen(eventToWorld(e).x, eventToWorld(e).y);
-    menu.hidden = false;
-    menu.style.left = screen.x + 'px';
-    menu.style.top = screen.y + 'px';
+     menu.hidden = false;
+     if (menu.parentElement !== mount) mount.appendChild(menu);
+     menu.style.position = 'fixed';
+     menu.style.left = Math.max(8, Math.min(e.clientX, window.innerWidth - 248)) + 'px';
+     menu.style.top = Math.max(8, Math.min(e.clientY, window.innerHeight - 160)) + 'px';
     const layers = canControl() ? [['play', 'Token'], ['map', 'Map'], ['gm', 'GM']] : [['play', 'Token']];
     menu.innerHTML = `<h3>Layer</h3>${layers.map(([id, label]) => `<button type="button" data-map="layer-set" data-id="${esc(hit.obj.id)}" data-from="${hit.layer}" data-layer="${id}">${label}</button>`).join('')}<h3>Reihenfolge</h3><button type="button" data-map="z-front" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach vorne</button><button type="button" data-map="z-back" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach hinten</button><h3>Objekt</h3><button type="button" data-map="del" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Löschen</button>`;
   });
