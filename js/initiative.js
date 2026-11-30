@@ -28,6 +28,7 @@ import {
 } from './fx.js';
 
 export function getActiveInitiativeCampaignId(){
+  if(document.body.classList.contains('map-mode') && CLOUD.activeCampaignId) return CLOUD.activeCampaignId;
   if(UI.inLobby) return getActiveLiveCampaignId();
   const charId = String(S?.charId || '').trim();
   if(isEnemySheet(S)){

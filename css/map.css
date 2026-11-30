@@ -126,3 +126,22 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
 .map-sec-h .inp{flex:1;min-width:0}
 .btn-reset{color:#b91c1c;border-color:#f43f5e}
 
+.map-avatar{width:28px;height:28px;max-width:28px;max-height:28px;flex:none;object-fit:cover;border-radius:6px;background:var(--surf);display:block}
+.map-drag{flex:none;width:22px;font-size:18px;line-height:1;cursor:grab;text-align:center}
+.map-row .map-drag{flex:none}
+.map-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map-sec-title{display:flex;gap:4px;align-items:center;min-width:0}
+.map-sec-title .inp,.map-sec-title strong{flex:1;min-width:0}
+.map-sec-tools{display:flex;gap:4px;margin:4px 0}
+.map-more{margin:0 0 8px 28px}
+.map-more summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--mut)}
+.map-more .btn,.map-more .inp{margin-top:4px}
+.map-img-btn{display:inline-flex;align-items:center;gap:4px}
+.map-rail.shut{overflow:hidden}
+.map-rail.shut .map-tool{width:32px;min-height:32px;padding:2px;overflow:hidden}
+.map-rail.shut .map-opt,.map-rail.shut .map-layers,.map-rail.shut .map-opt-tab{display:none}
+.map-opt-x,.map-opt-tab{align-self:flex-start;min-height:28px;width:28px;padding:0}
+.map-text{border:none;background:transparent;box-shadow:none}
+.map-grid{position:absolute;z-index:2;pointer-events:none;background-repeat:repeat;inset:auto}
+.map-band{position:absolute;z-index:7;border:1px solid var(--acc);background:color-mix(in srgb,var(--acc) 16%,transparent);pointer-events:none}
+.map-world{transition:opacity .4s ease}

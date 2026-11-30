@@ -1,8 +1,9 @@
 import { $, esc, toInt, uid } from './utils.js';
-import { CLOUD, S, LIVE_TAB_ID, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast } from './state.js';
+import { CLOUD, S, LIVE_TAB_ID, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner } from './state.js';
 import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet } from './cloud.js';
 import { compressImg } from './modals.js';
-import { sideMarkup, charListMarkup, mapSettingsMarkup, optMarkup } from './map-face.js';
+import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, optMarkup } from './map-face.js';
+import { openInitiativePopout } from './initiative.js';
 
 const CELL = 64;
 const COLORS = ['#000000','#ffffff','#f43f5e','#fb7185','#f59e0b','#facc15','#84cc16','#22c55e','#14b8a6','#38bdf8','#2563eb','#6366f1','#a78bfa','#e879f9','#94a3b8','#7c2d12'];
@@ -45,7 +46,13 @@ const M = {
   stickyMeasure: null,
   folderOpen: true,
   live: false,
-  banner: ''
+  banner: '',
+  optShut: false,
+  sel: [],
+  clip: [],
+  pointer: { x: 0, y: 0 },
+  charImgId: '',
+  editText: ''
 };
 
 let mount = null;
@@ -221,6 +228,9 @@ function collectImgIds() {
     take(M.scene.map);
   }
   if (canControl()) take(M.gm);
+  (M.index?.actors || []).forEach((a) => { if (a?.imgId) ids.add(a.imgId); });
+  (M.index?.gallery || []).forEach((g) => { if (g?.id) ids.add(g.id); });
+  Object.values(M.index?.charImages || {}).forEach((id) => { if (id) ids.add(id); });
   return [...ids];
 }
 async function ensureImages() {
@@ -256,12 +266,14 @@ function pickerHtml(camps) {
 
 function icon(name) {
   const p = {
+    nav: '<path d="M12 3v18M3 12h18" fill="none" stroke="currentColor" stroke-width="2"/><path d="m12 3-2.4 2.4M12 3l2.4 2.4M12 21l-2.4-2.4M12 21l2.4-2.4M3 12l2.4-2.4M3 12l2.4 2.4M21 12l-2.4-2.4M21 12l-2.4 2.4" fill="none" stroke="currentColor" stroke-width="1.6"/>',
     select: '<path d="M5 3.2 12.8 20.2l2.1-6.2 6.2-2.1L5 3.2z"/>',
     paint: '<path d="M14.2 3.8 20.2 9.8 11 19H6v-5L14.2 3.8z"/><path d="M4.4 20.2c.9 0 1.7-.8 1.7-1.7S5.3 16.8 4.4 16.8 2.7 17.6 2.7 18.5s.8 1.7 1.7 1.7z"/>',
     measure: '<path d="M3.6 16.6 16.4 3.8l3.8 3.8L7.4 20.4H3.6V16.6z"/>',
     shape: '<rect x="4" y="4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"/>',
     erase: '<path d="M4 16l8-8 6 6-8 8H4z" fill="currentColor"/>',
     text: '<path d="M5 5h14M12 5v14M8 19h8" fill="none" stroke="currentColor" stroke-width="2"/>',
+    image: '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="10" r="1.6" fill="currentColor"/><path d="M4 16.5 9 12l3 2.5 3-2 5 4" fill="none" stroke="currentColor" stroke-width="2"/>'
   };
   return `<svg class="map-ico" viewBox="0 0 24 24" aria-hidden="true">${p[name] || ''}</svg>`;
 }
@@ -283,7 +295,8 @@ function headerHtml() {
     <select id="mapCamp" class="inp" aria-label="Kampagne">${campOpts}</select>
     ${mapCtrl}
     ${activeBtn}
-    <span class="map-live ${M.live ? 'on' : ''}" id="mapLive">${M.live ? 'Live' : ''}</span>`;
+    <button type="button" class="btn" data-action="lobby-open-dice">Würfel</button>
+    <button type="button" class="btn" data-map="ini">Initiative</button>`;
 }
 function layersHtml() {
   if (!canControl()) return '';
@@ -311,20 +324,23 @@ function shellHtml() {
       <div class="map-rail ${M.railOpen ? '' : 'shut'}">
         <button type="button" class="btn" data-map="rail" aria-label="Werkzeuge ein- oder ausklappen">${M.railOpen ? '‹' : '›'}</button>
         <div class="map-tools" role="toolbar" aria-label="Werkzeuge">
-          ${toolBtn('select', 'Wahl', 'Auswählen, verschieben, skalieren. Alt lässt das Raster los.')}
+          ${toolBtn('nav', 'Nav', 'Karte verschieben. Taste V.')}
+          ${toolBtn('select', 'Wahl', 'Auswählen und Bereich aufziehen. Taste C.')}
           ${toolBtn('paint', 'Malen', 'Pinsel.')}
           ${toolBtn('shape', 'Form', 'Quadrat oder Kreis.')}
           ${toolBtn('erase', 'Erase', 'Radiert gemalte Dinge.')}
-          ${toolBtn('text', 'Text', 'Textfeld. Doppelklick bearbeitet.')}
+          ${toolBtn('text', 'Text', 'Textfeld. Doppelklick schreibt.')}
           ${toolBtn('measure', 'Lineal', 'Distanz, Winkel oder Kreis.')}
-          ${toolBtn('image', 'Bild', 'Bild importieren.')}
+          ${canControl() ? toolBtn('image', 'Bild', 'Bild importieren.') : ''}
         </div>
         ${optMarkup({ tool: M.tool, colors: COLORS, color: M.color, widths: WIDTHS, width: M.width, shapeKind: M.shapeKind, fill: M.fill, strokeClear: M.color === 'transparent', measureMode: M.measureMode, measureAngle: M.measureAngle, font: M.font, bold: M.bold, italic: M.italic, underline: M.underline })}
         ${layersHtml()}
       </div>
       <div class="map-stage-wrap">
         <div id="mapStage" class="map-stage tool-${M.tool}" data-tool="${M.tool}" data-layer="${M.layer}">
+          <div id="mapGrid" class="map-grid" hidden></div>
           <div id="mapWorld" class="map-world"></div>
+          <div id="mapBand" class="map-band" hidden></div>
           <div id="mapMeasure" class="map-measure" hidden></div>
           <div id="mapPop" class="map-pop" hidden></div>
           <div id="mapMenu" class="map-menu" hidden></div>
@@ -343,12 +359,20 @@ function strokeSvg(strokes) {
     return `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="${clamp(toInt(s.width, 4), 1, 48)}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`;
   }).join('');
 }
+function picked(id) {
+  return M.selectedId === id || (M.sel || []).includes(id);
+}
+function tokenSrc(t) {
+  if (t.imgId && M.images.get(t.imgId)) return M.images.get(t.imgId);
+  const over = t.charId && M.index?.charImages?.[t.charId];
+  if (over && M.images.get(over)) return M.images.get(over);
+  return portrait(t.charId);
+}
 function tokenHtml(t, layer) {
   const box = tokenBox(t);
-  const face = t.imgId && M.images.get(t.imgId)
-    ? `<img src="${esc(M.images.get(t.imgId))}" alt="">`
-    : (portrait(t.charId) ? `<img src="${esc(portrait(t.charId))}" alt="">` : `<span>${esc((t.label || '?').slice(0, 2))}</span>`);
-  return `<div class="map-hit ${M.selectedId === t.id ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="token" data-layer="${layer}" style="left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px;z-index:${toInt(t.z, 0)};transform:rotate(${nnum(t.rot)}deg);display:flex;flex-direction:column">
+  const src = tokenSrc(t);
+  const face = src ? `<img src="${esc(src)}" alt="">` : `<span>${esc((t.label || '?').slice(0, 2))}</span>`;
+  return `<div class="map-hit ${picked(t.id) ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="token" data-layer="${layer}" style="left:${box.x}px;top:${box.y}px;width:${Math.max(32, box.w)}px;height:${Math.max(32, box.h)}px;z-index:${toInt(t.z, 0)};transform:rotate(${nnum(t.rot)}deg);display:flex;flex-direction:column">
     <div class="map-tok-face">${face}</div>
     <div class="map-tok-bars">${barsHtml(t.charId, t.bars)}</div>
     <span class="map-tok-name">${esc(t.label || '')}</span>
@@ -366,9 +390,9 @@ function shapeHtml(s, layer) {
 }
 function textHtml(t, layer) {
   const editing = M.editText === t.id;
-  const style = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;color:${hexOk(t.color) ? t.color : '#0f172a'};font-size:${toInt(t.size, 18)}px;font-weight:${t.bold ? 800 : 500};font-style:${t.italic ? 'italic' : 'normal'};text-decoration:${t.underline ? 'underline' : 'none'};z-index:${toInt(t.z, 2)};transform:rotate(${nnum(t.rot)}deg)`;
-  const inner = editing ? `<textarea class="map-text-edit" data-id="${esc(t.id)}">${esc(t.text || '')}</textarea>` : esc(t.text || 'Text');
-  return `<div class="map-hit map-text ${M.selectedId === t.id ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="text" data-layer="${layer}" style="${style}">${inner}</div>`;
+  const style = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;color:${hexOk(t.color) ? t.color : '#0f172a'};font-size:${toInt(t.size, 18)}px;font-weight:${t.bold ? 800 : 500};font-style:${t.italic ? 'italic' : 'normal'};text-decoration:${t.underline ? 'underline' : 'none'};z-index:${toInt(t.z, 2)};transform:rotate(${nnum(t.rot)}deg);border:none;background:transparent`;
+  const inner = editing ? `<textarea class="map-text-edit" data-id="${esc(t.id)}" data-layer="${layer}">${esc(t.text || '')}</textarea>` : esc(t.text || '');
+  return `<div class="map-hit map-text ${picked(t.id) ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="text" data-layer="${layer}" style="${style}">${inner}</div>`;
 }
 function strokeHitHtml(s, layer) {
   const b = boxOf(s, 'stroke');
@@ -414,8 +438,7 @@ function fillWorld() {
   const bgId = M.scene.settings?.bgImageId || '';
   const bgSrc = bgId ? (M.images.get(bgId) || '') : '';
   const gm = canControl() ? M.gm : null;
-  const grid = M.scene.settings?.gridOn ? `<div class="map-grid-world" style="width:${w}px;height:${h}px;background-image:linear-gradient(to right, ${g.grid} 1px, transparent 1px),linear-gradient(to bottom, ${g.grid} 1px, transparent 1px);background-size:${CELL}px ${CELL}px"></div>` : '';
-  world.innerHTML = `${bgSrc ? `<img class="map-bg" alt="" src="${esc(bgSrc)}" width="${w}" height="${h}">` : ''}${grid}<svg class="map-svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><g id="mapPreview"></g></svg><div class="map-props">${propsHtml(visibleBag(M.scene.map), 'map')}${propsHtml(visibleBag(M.scene.play), 'play')}</div>${gm ? `<div class="map-gm-wrap"><div class="map-props">${propsHtml(M.gm, 'gm')}</div></div>` : ''}`;
+  world.innerHTML = `${bgSrc ? `<img class="map-bg" alt="" src="${esc(bgSrc)}" width="${w}" height="${h}">` : ''}<svg class="map-svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><g id="mapPreview"></g></svg><div class="map-props">${propsHtml(visibleBag(M.scene.map), 'map')}${propsHtml(visibleBag(M.scene.play), 'play')}</div>${gm ? `<div class="map-gm-wrap"><div class="map-props">${propsHtml(M.gm, 'gm')}</div></div>` : ''}`;
   applyCam();
   syncPop();
 }
@@ -523,10 +546,23 @@ function fillSide() {
     sideTab: M.sideTab,
     open: M.charsOpen,
     esc,
-    chars: charListMarkup({ gm: canControl(), esc, chars: campChars(), actors: M.index?.actors || [], sections: sectionsState(), portrait, image: (id) => M.images.get(id) || '' }),
+    chars: charListMarkup({
+      gm: canControl(),
+      esc,
+      chars: campChars(),
+      actors: M.index?.actors || [],
+      sections: sectionsState(),
+      portrait,
+      image: (id) => M.images.get(id) || '',
+      charImage: (id) => M.index?.charImages?.[id] || '',
+      own: (id) => low(getCharOwner(id)) === low(CLOUD.currentUser)
+    }),
+    gallery: galleryMarkup({ esc, items: M.index?.gallery || [], image: (id) => M.images.get(id) || '' }),
     maps: mapSettingsMarkup({
       esc,
       mapId: M.mapId,
+      activeMapId: M.index?.activeMapId || '',
+      mapList: M.index?.maps || [],
       settings: { name: current?.name || '', gridOn: Boolean(M.scene?.settings?.gridOn), meters: g.meters, cols: g.cols, rows: g.rows, bg: g.bg, grid: g.grid, active: M.index?.activeMapId === M.mapId },
       users: campUsers(),
       playerMaps: M.index?.playerMaps || {},
@@ -568,13 +604,17 @@ function syncChrome() {
   const hit = selected();
   const optTool = M.tool === 'select' && hit && (hit.kind === 'text' || hit.kind === 'shape') ? hit.kind : M.tool;
   const html = optMarkup({ tool: M.tool, optTool, colors: palette(), custom: customColors(), color: M.color, widths: WIDTHS, width: M.width, shapeKind: M.shapeKind, fill: M.fill, strokeClear: !hexOk(M.color), measureMode: M.measureMode, measureAngle: M.measureAngle, font: M.font, bold: M.bold, italic: M.italic, underline: M.underline });
+  mount?.querySelector('.map-opt-tab')?.remove();
   if (old) old.remove();
-  if (html && rail) rail.insertAdjacentHTML('beforeend', html);
+  if (M.optShut && html && rail) rail.insertAdjacentHTML('beforeend', '<button type="button" class="btn map-opt-tab" data-map="opt-toggle" aria-label="Werkzeugfenster">›</button>');
+  else if (html && rail) rail.insertAdjacentHTML('beforeend', html);
 }
 function paint(full, fitCam = false) {
   if (!mount) return;
   mount.dataset.layer = M.layer;
-  if (full || !$('mapStage')) {
+  const nameEl = $('mapNewName');
+  const typing = nameEl && document.activeElement === nameEl;
+  if ((full || !$('mapStage')) && !typing) {
     mount.innerHTML = shellHtml();
     if (fitCam || !M.fitted) requestAnimationFrame(() => { fit(); M.fitted = true; });
   }
@@ -585,15 +625,21 @@ function paint(full, fitCam = false) {
 }
 function syncGrid() {
   const el = $('mapGrid');
-  if (!el) return;
-  const on = Boolean(M.scene?.settings?.gridOn);
+  if (!el || !M.scene) return;
+  const on = Boolean(M.scene.settings?.gridOn);
   el.hidden = !on;
   if (!on) return;
-  const cell = CELL * M.cam.s;
-  const ox = ((M.cam.x % cell) + cell) % cell;
-  const oy = ((M.cam.y % cell) + cell) % cell;
+  const { w, h } = worldSize();
+  const tl = worldToScreen(0, 0);
+  let step = 1;
+  let cell = CELL * M.cam.s;
+  while (cell < 14 && step < 16) { step *= 2; cell = CELL * step * M.cam.s; }
+  el.style.left = tl.x + 'px';
+  el.style.top = tl.y + 'px';
+  el.style.width = Math.max(0, w * M.cam.s) + 'px';
+  el.style.height = Math.max(0, h * M.cam.s) + 'px';
   el.style.backgroundSize = cell + 'px ' + cell + 'px';
-  el.style.backgroundPosition = ox + 'px ' + oy + 'px';
+  el.style.backgroundPosition = '0 0';
   const color = gridSpec().grid;
   el.style.backgroundImage = `linear-gradient(to right, ${color} 1px, transparent 1px), linear-gradient(to bottom, ${color} 1px, transparent 1px)`;
 }
@@ -725,6 +771,10 @@ async function reload({ quiet = false, fitCam = false } = {}) {
       M.live = true;
       return;
     }
+    if (quiet && !data.scene && !M.scene && (data.index?.rev || 0) === (M.index?.rev || 0)) {
+      M.live = true;
+      return;
+    }
     adopt(data);
     await ensureImages();
     M.live = true;
@@ -759,6 +809,64 @@ async function activate() {
   sendLiveBroadcast({ type: 'map_active', campaignId: M.campId, mapId: M.mapId, senderTabId: LIVE_TAB_ID });
   paint(true, false);
   toast('Karte ist für die Spieler aktiv.');
+}
+async function assignAll() {
+  if (!M.mapId) return;
+  const data = await commitIndex({ kind: 'assignAll', mapId: M.mapId });
+  if (!data) return;
+  sendLiveBroadcast({ type: 'map_active', campaignId: M.campId, mapId: M.mapId, senderTabId: LIVE_TAB_ID });
+  fillSide();
+  toast('Alle Spieler sind auf dieser Karte.');
+}
+function fadeWorld() {
+  const world = $('mapWorld');
+  if (!world) return;
+  world.style.opacity = '0';
+  requestAnimationFrame(() => { world.style.opacity = '1'; });
+}
+function liftFloats() {
+  ['iniBackdrop', 'iniMount', 'diceBackdrop', 'diceMount', 'liveDiceBackdrop', 'liveDiceMount'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    document.body.appendChild(el);
+    el.style.zIndex = '80';
+  });
+}
+function copySel() {
+  const ids = new Set([M.selectedId, ...(M.sel || [])].filter(Boolean));
+  const out = [];
+  ['play', 'map', 'gm'].forEach((layer) => {
+    const bag = layerDoc(layer);
+    if (!bag) return;
+    [['tokens', 'token'], ['shapes', 'shape'], ['texts', 'text'], ['images', 'image'], ['strokes', 'stroke']].forEach(([key, kind]) => {
+      (bag[key] || []).forEach((obj) => { if (obj && ids.has(obj.id)) out.push({ layer, key, kind, obj: JSON.parse(JSON.stringify(obj)) }); });
+    });
+  });
+  if (out.length) M.clip = out;
+}
+function pasteAt(at) {
+  if (!M.clip?.length || !at) return;
+  let minX = Infinity;
+  let minY = Infinity;
+  M.clip.forEach((row) => { const b = boxOf(row.obj, row.kind); minX = Math.min(minX, b.x); minY = Math.min(minY, b.y); });
+  const dx = at.x - minX;
+  const dy = at.y - minY;
+  const ids = [];
+  M.clip.forEach((row) => {
+    const obj = JSON.parse(JSON.stringify(row.obj));
+    obj.id = newId(row.key === 'tokens' ? 'tok_' : row.key === 'shapes' ? 'shp_' : row.key === 'texts' ? 'txt_' : row.key === 'images' ? 'imo_' : 'stk_');
+    obj.seq = 1;
+    obj.owner = low(CLOUD.currentUser);
+    if (row.key === 'strokes') obj.points = (obj.points || []).map((p) => [p[0] + dx, p[1] + dy]);
+    else { obj.x = nnum(obj.x) + dx; obj.y = nnum(obj.y) + dy; }
+    addLocal(row.layer, row.key, obj);
+    const field = row.key === 'tokens' ? 'token' : row.key === 'shapes' ? 'shape' : row.key === 'texts' ? 'text' : row.key === 'images' ? 'image' : 'stroke';
+    commit({ kind: 'put' + field[0].toUpperCase() + field.slice(1), layer: row.layer, [field]: obj });
+    ids.push(obj.id);
+  });
+  M.sel = ids;
+  M.selectedId = ids[0] || '';
+  fillWorld();
 }
 async function renameMap(name) {
   const clean = String(name || '').trim();
@@ -813,26 +921,30 @@ async function saveSettings(partial) {
   await commit(op);
   paint(false);
 }
-function placeToken(charId, label, at) {
-  const ch = charId ? charRow(charId) : null;
+function placeToken(charId, label, at, extra = {}) {
+  const key = extra.actorId || charId;
+  const w = M.index?.tokenDefaults?.[key]?.w || 64;
+  const h = M.index?.tokenDefaults?.[key]?.h || 64;
   const token = {
     id: newId('tok_'),
-    x: at.x,
-    y: at.y,
-    w: M.index?.tokenDefaults?.[M.place?.actorId || charId]?.w || 64,
-    h: M.index?.tokenDefaults?.[M.place?.actorId || charId]?.h || 64,
+    x: at.x - w / 2,
+    y: at.y - h / 2,
+    w,
+    h,
     charId: charId || '',
-    label: label || ch?.name || 'Token',
-    imgId: M.place?.imgId || '',
-    actorId: M.place?.actorId || '',
-    bars: M.index?.tokenDefaults?.[M.place?.actorId || charId]?.bars || ['lp', 'mlp'],
+    label: label || charRow(charId)?.name || 'Token',
+    imgId: extra.imgId || (charId && M.index?.charImages?.[charId]) || '',
+    actorId: extra.actorId || '',
+    bars: M.index?.tokenDefaults?.[key]?.bars || ['lp', 'mlp'],
     seq: 1,
     owner: low(CLOUD.currentUser)
   };
   addLocal('play', 'tokens', token);
   M.place = null;
+  M.banner = '';
   M.tool = 'select';
   M.selectedId = token.id;
+  M.sel = [token.id];
   fillWorld();
   commit({ kind: 'putToken', layer: 'play', token });
 }
@@ -884,9 +996,17 @@ async function uploadImage(dataUrl) {
     return;
   }
   const imgId = newId('im_');
-  const data = await post({ action: 'upload', imgId, dataUrl });
+  const data = await post({ action: 'upload', imgId, dataUrl, tokenFor: M.charImgId || '' });
   if (!data?.ok) { toast(data?.error || 'Upload fehlgeschlagen.'); return; }
   M.images.set(data.imgId, dataUrl);
+  if (data.index) M.index = data.index;
+  if (M.charImgId) {
+    if (!M.index?.charImages?.[M.charImgId]) await commitIndex({ kind: 'setCharImage', charId: M.charImgId, imgId: data.imgId });
+    M.charImgId = '';
+    $('mapSide').dataset.sig = '';
+    fillSide();
+    return;
+  }
   if (M.actorImgId) {
     await commitIndex({ kind: 'putActor', id: M.actorImgId, imgId: data.imgId });
     M.actorImgId = '';
@@ -894,19 +1014,18 @@ async function uploadImage(dataUrl) {
     fillSide();
     return;
   }
-  if (data.index) M.index = data.index;
   const dim = await measureUrl(dataUrl);
   const long = Math.max(dim.w, dim.h, 1);
   const scale = Math.min(1, (8 * CELL) / long);
-  M.place = { kind: 'image', imgId: data.imgId, w: Math.max(32, Math.round(dim.w * scale)), h: Math.max(32, Math.round(dim.h * scale)), natW: dim.w, natH: dim.h };
-  if (M.dropStretch) {
-    M.place.w = Math.max(CELL, Math.round(dim.w / CELL) * CELL);
-    M.place.h = Math.max(CELL, Math.round(dim.h / CELL) * CELL);
-    M.dropStretch = false;
-  }
-  M.tool = 'image';
-  M.banner = canControl() ? 'Tippen setzt das Bild. Als Hintergrund nur auf der Ebene Karte.' : 'Tippen setzt das Bild auf den Spielbereich.';
-  paint(true, false);
+  const w = M.dropStretch ? Math.max(CELL, Math.round(dim.w / CELL) * CELL) : Math.max(32, Math.round(dim.w * scale));
+  const h = M.dropStretch ? Math.max(CELL, Math.round(dim.h / CELL) * CELL) : Math.max(32, Math.round(dim.h * scale));
+  M.dropStretch = false;
+  const box = stageBox();
+  const center = box ? { x: (box.width / 2 - M.cam.x) / M.cam.s, y: (box.height / 2 - M.cam.y) / M.cam.s } : { x: 200, y: 200 };
+  M.place = { kind: 'image', imgId: data.imgId, w, h, natW: dim.w, natH: dim.h };
+  placeImage(center);
+  M.banner = '';
+  M.tool = 'select';
 }
 function measureUrl(url) {
   return new Promise((resolve) => {
@@ -1126,15 +1245,29 @@ function hitAt(world) {
 }
 function startSingle(e) {
   const world = eventToWorld(e);
+  M.pointer = world;
+  if (M.tool === 'nav') {
+    gesture = { type: 'pan', pointerId: e.pointerId, start: world, sx: e.clientX, sy: e.clientY, ox: M.cam.x, oy: M.cam.y, moved: false };
+    $('mapStage')?.classList.add('panning');
+    return;
+  }
   if (M.tool === 'select') {
     const found = hitAt(world);
     if (found) {
       gesture = { type: 'drag', id: found.obj.id, kind: found.kind, layer: found.layer, start: world, origin: { x: found.obj.x, y: found.obj.y }, moved: false, pointerId: e.pointerId };
       M.selectedId = found.obj.id;
+      M.sel = e.shiftKey ? [...new Set([...(M.sel || []), found.obj.id])] : [found.obj.id];
       syncMask();
       syncPop();
       return;
     }
+    M.selectedId = '';
+    M.sel = [];
+    M.gear = false;
+    hideFloats();
+    syncMask();
+    gesture = { type: 'marquee', pointerId: e.pointerId, start: world };
+    return;
   }
   if (M.tool === 'paint' || M.tool === 'erase') {
     gesture = { type: M.tool, pointerId: e.pointerId, points: [[world.x, world.y]], moved: false, layer: M.layer };
@@ -1151,11 +1284,7 @@ function startSingle(e) {
   if (M.tool === 'measure') {
     gesture = { type: 'measure', pointerId: e.pointerId, start: world, moved: false };
     showMeasure(world, world);
-    return;
   }
-  if (M.tool === 'select') { M.selectedId = ''; M.gear = false; hideFloats(); syncMask(); }
-  gesture = { type: M.place ? 'place' : 'pan', pointerId: e.pointerId, start: world, sx: e.clientX, sy: e.clientY, ox: M.cam.x, oy: M.cam.y, moved: false };
-  $('mapStage')?.classList.add('panning');
 }
 function startPinch() {
   const arr = [...pointers.values()];
@@ -1205,13 +1334,26 @@ function onPointerMove(e) {
   }
   if (!gesture || gesture.pointerId !== e.pointerId) return;
   const world = eventToWorld(e);
-  if (gesture.type === 'pan' || gesture.type === 'place') {
+  M.pointer = world;
+  if (gesture.type === 'pan') {
     const dx = e.clientX - gesture.sx;
     const dy = e.clientY - gesture.sy;
     if (Math.hypot(dx, dy) > 5) gesture.moved = true;
     M.cam.x = gesture.ox + dx;
     M.cam.y = gesture.oy + dy;
     applyCam();
+    return;
+  }
+  if (gesture.type === 'marquee') {
+    const band = $('mapBand');
+    if (!band) return;
+    const a = worldToScreen(gesture.start.x, gesture.start.y);
+    const b = worldToScreen(world.x, world.y);
+    band.hidden = false;
+    band.style.left = Math.min(a.x, b.x) + 'px';
+    band.style.top = Math.min(a.y, b.y) + 'px';
+    band.style.width = Math.abs(a.x - b.x) + 'px';
+    band.style.height = Math.abs(a.y - b.y) + 'px';
     return;
   }
   if (gesture.type === 'rotate' || gesture.type === 'resize') {
@@ -1373,13 +1515,25 @@ function placeShape(a, b, alt) {
   fillWorld();
   commit({ kind: 'putShape', layer: M.layer, shape });
 }
-function placeText(at) {
-  const text = { id: newId('txt_'), x: at.x, y: at.y, w: 180, h: 48, text: 'Text', size: 18, bold: false, italic: false, underline: false, color: M.color, owner: low(CLOUD.currentUser), seq: 1 };
-  addLocal(M.layer, 'texts', text);
-  M.selectedId = text.id;
+function beginTextEdit(id) {
+  M.editText = id;
+  M.selectedId = id;
+  M.sel = [id];
   M.tool = 'select';
   fillWorld();
+  requestAnimationFrame(() => {
+    const el = mount?.querySelector('.map-text-edit');
+    if (!el) return;
+    el.focus();
+    const n = el.value.length;
+    try { el.setSelectionRange(n, n); } catch (err) {}
+  });
+}
+function placeText(at) {
+  const text = { id: newId('txt_'), x: at.x, y: at.y, w: 220, h: 72, text: '', size: 18, bold: false, italic: false, underline: false, color: M.color, owner: low(CLOUD.currentUser), seq: 1, z: 2 };
+  addLocal(M.layer, 'texts', text);
   commit({ kind: 'putText', layer: M.layer, text });
+  beginTextEdit(text.id);
 }
 
 function finishPointer(e) {
@@ -1406,11 +1560,40 @@ function finishPointer(e) {
       positionHit(found.obj.id, found.obj, found.kind);
       commit({ kind: 'resize', layer: g.layer, id: g.id, x: found.obj.x, y: found.obj.y, w: found.obj.w || box.w, h: found.obj.h || box.h, seq: found.obj.seq });
     } else if (found) {
+      const now = Date.now();
+      if (found.kind === 'text' && M.lastTextId === found.obj.id && now - (M.lastTextAt || 0) < 450) beginTextEdit(found.obj.id);
+      M.lastTextId = found.obj.id;
+      M.lastTextAt = now;
       M.selectedId = found.obj.id;
       syncMask();
       syncPop();
       fillSide();
     }
+  } else if (g.type === 'marquee') {
+    const band = $('mapBand');
+    if (band) band.hidden = true;
+    const x1 = Math.min(g.start.x, world.x);
+    const y1 = Math.min(g.start.y, world.y);
+    const x2 = Math.max(g.start.x, world.x);
+    const y2 = Math.max(g.start.y, world.y);
+    const hits = [];
+    if (x2 - x1 > 6 || y2 - y1 > 6) {
+      const scan = (layer) => {
+        const bag = layerDoc(layer);
+        if (!bag) return;
+        [['tokens', 'token'], ['shapes', 'shape'], ['texts', 'text'], ['images', 'image'], ['strokes', 'stroke']].forEach(([key, kind]) => {
+          (bag[key] || []).forEach((obj) => {
+            const b = boxOf(obj, kind);
+            if (b.x < x2 && b.x + b.w > x1 && b.y < y2 && b.y + b.h > y1) hits.push(obj.id);
+          });
+        });
+      };
+      (canControl() ? ['play', 'map', 'gm'] : ['play', 'map']).forEach(scan);
+    }
+    M.sel = hits;
+    M.selectedId = hits[0] || '';
+    fillWorld();
+    syncMask();
   } else if (g.type === 'paint' && g.points.length >= 2) {
     commitStrokeChunk(g);
     previewLine(null);
@@ -1571,11 +1754,12 @@ function onClick(e) {
     fillSide();
     return;
   }
-  if (act === 'pick-actor') {
-    const actor = (M.index?.actors || []).find((a) => a.id === b.dataset.id);
-    M.place = { kind: 'token', charId: '', label: actor?.name || 'Figur', actorId: actor?.id || '', imgId: actor?.imgId || '' };
-    M.banner = 'Tippen setzt die Figur.';
-    paint(true, false);
+  if (act === 'ini') {
+    CLOUD.activeCampaignId = M.campId;
+    liftFloats();
+    openInitiativePopout();
+    const bd = document.getElementById('iniBackdrop');
+    if (bd) bd.classList.add('hidden');
     return;
   }
   if (act === 'layer-set') {
@@ -1639,14 +1823,11 @@ function onClick(e) {
   if (act === 'create') { createMap(); return; }
   if (act === 'activate') { activate(); return; }
   if (act === 'del-map') { deleteMap(); return; }
-  if (act === 'marker') { M.place = { kind: 'marker', label: 'X' }; M.banner = 'Tippen setzt den Marker.'; paint(true, false); return; }
-  if (act === 'pick-char') {
-    const ch = charRow(b.dataset.id);
-    M.place = { kind: 'token', charId: b.dataset.id, label: ch?.name || 'Token' };
-    M.banner = 'Tippen setzt das Token.';
-    paint(true, false);
-    return;
-  }
+  if (act === 'opt-toggle') { M.optShut = !M.optShut; syncChrome(); return; }
+  if (act === 'assign-all') { assignAll(); return; }
+  if (act === 'char-sheet-img') { commitIndex({ kind: 'setCharImage', charId: b.dataset.id, imgId: '' }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); fillWorld(); }); return; }
+  if (act === 'char-own-img') { M.charImgId = b.dataset.id; M.actorImgId = ''; $('mapFile')?.click(); return; }
+  if (act === 'side-tab') { M.sideTab = b.dataset.tab || 'chars'; $('mapSide').dataset.sig = ''; fillSide(); return; }
   if (act === 'select-obj') { M.selectedId = b.dataset.id; M.layer = b.dataset.layer || M.layer; fillSide(); fillWorld(); return; }
   if (act === 'del') { deleteObj(b.dataset.id, b.dataset.layer || M.layer); return; }
   if (act === 'bg') { setBackground(); return; }
@@ -1678,12 +1859,7 @@ function onClick(e) {
     if (file) onFile(file);
     return;
   }
-  if (act === 'gallery-place') {
-    M.place = { kind: 'image', imgId: b.dataset.id, w: 256, h: 256 };
-    M.banner = 'Tippen setzt das Bild.';
-    paint(true, false);
-    return;
-  }
+  if (act === 'gallery-place') return;
 }
 function onChange(e) {
   if (e.target.id === 'mapCamp') {
@@ -1709,7 +1885,12 @@ function onChange(e) {
     commitIndex({ kind: 'setCharAccess', charId: id, show: next.show, link: next.link }).then(() => fillSide());
   }
   if (e.target.dataset.map === 'player-map') {
-    commitIndex({ kind: 'setPlayerMap', user: e.target.dataset.user, mapId: e.target.checked ? M.mapId : '' }).then(() => fillSide());
+    const mapId = e.target.value;
+    if (!mapId) return;
+    commitIndex({ kind: 'setPlayerMap', user: e.target.dataset.user, mapId }).then(() => {
+      sendLiveBroadcast({ type: 'map_assign', campaignId: M.campId, user: e.target.dataset.user, mapId, senderTabId: LIVE_TAB_ID });
+      fillSide();
+    });
   }
   if (e.target.dataset.map === 'bar') toggleBar(e.target.dataset.id, e.target.dataset.bar, e.target.checked);
   if (e.target.dataset.map === 'fill') M.fill = e.target.value;
@@ -1747,16 +1928,26 @@ function onKey(e) {
     M.place = null;
     M.banner = '';
     M.selectedId = '';
+    M.sel = [];
+    M.editText = '';
     syncMask();
     return;
   }
-  if (!mount || e.target.closest('input,textarea')) return;
+  if (!mount || e.target.closest('input,textarea,select')) return;
+  const key = String(e.key || '').toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && key === 'c') { e.preventDefault(); copySel(); return; }
+  if ((e.ctrlKey || e.metaKey) && key === 'v') { e.preventDefault(); pasteAt(M.pointer); return; }
+  if (!e.ctrlKey && !e.metaKey && key === 'c') { M.tool = 'select'; syncChrome(); return; }
+  if (!e.ctrlKey && !e.metaKey && key === 'v') { M.tool = 'nav'; syncChrome(); return; }
   if (e.key === 'Delete' || e.key === 'Backspace') {
-    const hit = selected();
-    if (!hit) return;
+    const ids = [...new Set([M.selectedId, ...(M.sel || [])].filter(Boolean))];
+    if (!ids.length) return;
     e.preventDefault();
     hideFloats();
-    deleteObj(hit.obj.id, hit.layer);
+    ids.forEach((id) => {
+      const hit = ['play', 'map', 'gm'].map((layer) => findObj(layer, id)).find(Boolean);
+      if (hit) deleteObj(hit.obj.id, hit.layer);
+    });
   }
 }
 function onLive(msg) {
@@ -1774,12 +1965,18 @@ function onLive(msg) {
   if (!msg || msg.campaignId !== M.campId) return;
   if (msg.senderTabId === LIVE_TAB_ID) { M.live = true; return; }
   M.live = true;
+  if (msg.type === 'map_assign') {
+    if (low(CLOUD.currentUser) === low(msg.user)) { fadeWorld(); requestReload(); }
+    else if (canControl() && M.index) { M.index.playerMaps[low(msg.user)] = msg.mapId; fillSide(); }
+    return;
+  }
   if (msg.type === 'map_active') {
     if (canControl() && M.mapId && M.mapId !== msg.mapId) {
       if (M.index) M.index.activeMapId = msg.mapId;
       paint(false);
       return;
     }
+    if (!canControl()) fadeWorld();
     requestReload();
     return;
   }
@@ -1824,7 +2021,9 @@ function bind() {
   mount.addEventListener('wheel', onWheel, { passive: false });
   mount.addEventListener('click', onClick);
   mount.addEventListener('dragover', (e) => { if (e.target.closest('#mapStage') || [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+  mount.addEventListener('pointermove', (e) => { if (e.target.closest('#mapStage')) M.pointer = eventToWorld(e); });
   mount.addEventListener('drop', (e) => {
+    if ([...(e.dataTransfer?.types || [])].includes('application/x-map-token')) return;
     const file = e.dataTransfer?.files?.[0];
     if (!file || !/^image\/(?:png|jpeg|webp|gif)/.test(file.type)) return;
     e.preventDefault();
@@ -1838,17 +2037,33 @@ function bind() {
   mount.addEventListener('dragstart', (e) => {
     const row = e.target.closest('[data-drag-kind]');
     if (!row) return;
-    e.dataTransfer.setData('application/x-map-token', JSON.stringify({ id: row.dataset.id, label: row.dataset.label, kind: row.dataset.dragKind }));
+    e.dataTransfer.setData('application/x-map-token', JSON.stringify({ id: row.dataset.id, label: row.dataset.label, kind: row.dataset.dragKind, imgId: row.dataset.img || '' }));
+    e.dataTransfer.effectAllowed = 'copy';
   });
-  mount.addEventListener('drop', (e) => {
+  mount.addEventListener('drop', async (e) => {
     const raw = e.dataTransfer?.getData('application/x-map-token');
     if (!raw || !e.target.closest('#mapStage')) return;
     e.preventDefault();
+    e.stopPropagation();
     let data = null;
     try { data = JSON.parse(raw); } catch (err) { return; }
+    const at = eventToWorld(e);
+    if (data.kind === 'gallery') {
+      if (data.id && !M.images.has(data.id)) {
+        const loaded = await post({ action: 'image', imgId: data.id });
+        if (loaded?.ok) M.images.set(data.id, loaded.dataUrl);
+      }
+      M.place = { kind: 'image', imgId: data.id, w: 256, h: 256 };
+      placeImage(at);
+      return;
+    }
     const actor = data.kind === 'actor' ? (M.index?.actors || []).find((a) => a.id === data.id) : null;
-    M.place = { kind: 'token', charId: data.kind === 'actor' ? '' : data.id, label: data.label, actorId: actor?.id || '', imgId: actor?.imgId || '' };
-    placeToken(M.place.charId, M.place.label, eventToWorld(e));
+    const imgId = actor?.imgId || data.imgId || '';
+    if (imgId && !M.images.has(imgId)) {
+      const loaded = await post({ action: 'image', imgId });
+      if (loaded?.ok) M.images.set(imgId, loaded.dataUrl);
+    }
+    placeToken(data.kind === 'actor' ? '' : data.id, data.label, at, { actorId: actor?.id || '', imgId });
   });
   mount.addEventListener('contextmenu', (e) => {
     if (M.tool === 'measure' && e.shiftKey && e.target.closest('#mapStage')) {
@@ -1884,11 +2099,12 @@ function bind() {
 
   mount.addEventListener('focusout', (e) => {
     if (!e.target.classList?.contains('map-text-edit')) return;
-    const hit = selected();
-    if (!hit || hit.kind !== 'text') return;
+    const hit = findObj(e.target.dataset.layer, e.target.dataset.id);
+    if (!hit) return;
     hit.obj.text = e.target.value;
     hit.obj.seq = (hit.obj.seq || 0) + 1;
-    commit({ kind: 'putText', layer: hit.layer, text: hit.obj });
+    M.editText = '';
+    commit({ kind: 'putText', layer: hit.layer, text: hit.obj }).then(() => fillWorld());
   });
   mount.addEventListener('change', onChange);
   mount.addEventListener('change', (e) => { if (e.target.id === 'mapFile') { onFile(e.target.files?.[0]); e.target.value = ''; } });
@@ -1915,6 +2131,7 @@ function ensureCss() {
 
 export async function bootMap(params) {
   ensureCss();
+  liftFloats();
   document.body.classList.add('map-mode');
   document.title = 'Karte – Scherbensturm';
   mount = document.createElement('div');
@@ -1938,6 +2155,7 @@ export async function bootMap(params) {
     return;
   }
   M.campId = asked || camps[0].id;
+  CLOUD.activeCampaignId = M.campId;
   bind();
   await reload({ fitCam: true });
 }

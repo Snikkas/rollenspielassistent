@@ -14,7 +14,7 @@ const MAX_IMAGES = 40;
 const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
-const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "setActive", "setPlayerMap", "setCharAccess", "galleryRename", "galleryOrder", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections"]);
+const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections"]);
 const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
@@ -49,6 +49,10 @@ async function loadReg(st) {
     if (blob && typeof blob === "object" && blob.registry) return blob.registry;
   } catch (e) {}
   return {};
+}
+async function claimOwner(charId) {
+  const reg = await loadReg(openStore("scherbensturm-chars"));
+  return String(reg?.claims?.[charId] || "");
 }
 async function loadJson(st, key) {
   try {
@@ -85,7 +89,7 @@ const blankScene = () => ({
   map: blankBag()
 });
 const blankGm = () => ({ rev: 0, updatedAtMs: 0, ...blankBag() });
-const blankIndex = () => ({ rev: 0, activeMapId: "", maps: [], playerMaps: {}, charAccess: {}, gallery: [], actors: [], resColors: {} });
+const blankIndex = () => ({ rev: 0, activeMapId: "", maps: [], playerMaps: {}, charAccess: {}, charImages: {}, gallery: [], actors: [], resColors: {} });
 const idxKey = (campId) => `_mapidx_${campId}`;
 const sceneKey = (campId, mapId) => `_mapscene_${campId}_${mapId}`;
 const gmKey = (campId, mapId) => `_mapgm_${campId}_${mapId}`;
@@ -109,6 +113,13 @@ function colorMap(raw) {
   const out = {};
   if (!raw || typeof raw !== "object") return out;
   for (const k of ["lp", "mlp", "ap", "map", "cres"]) if (hexOk(raw[k])) out[k] = raw[k];
+  return out;
+
+}
+function imageMap(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [id, img] of Object.entries(raw)) if (charOk(id) && idOk(img)) out[id] = img;
   return out;
 }
 
@@ -316,13 +327,14 @@ function publicIndex(index, auth, visibleMapId) {
       sections: publicSections(index),
       tokenDefaults: publicDefaults(index),
       resColors: colorMap(index?.resColors),
+      charImages: imageMap(index?.charImages),
       players: auth.allowed || []
     };
   }
   const one = maps.find((m) => m && m.id === visibleMapId);
   const access = index?.charAccess && typeof index.charAccess === "object" ? index.charAccess : {};
   const shown = Object.entries(access).filter(([, v]) => v && v.show).map(([id, v]) => ({ id, link: Boolean(v.link) }));
-  return { rev: int(index?.rev, 0), activeMapId: visibleMapId || "", maps: one ? [slim(one)] : [], access: shown, actors: publicActors(index, false), sections: publicSections(index), tokenDefaults: publicDefaults(index), resColors: colorMap(index?.resColors) };
+  return { rev: int(index?.rev, 0), activeMapId: visibleMapId || "", maps: one ? [slim(one)] : [], access: shown, actors: publicActors(index, false), sections: publicSections(index), tokenDefaults: publicDefaults(index), resColors: colorMap(index?.resColors), charImages: imageMap(index?.charImages) };
 }
 
 function refsOf(scene, gm) {
@@ -392,6 +404,8 @@ async function handleImage(maps, body, auth) {
   const index = await readIndex(maps, campId);
   const ids = new Set();
   if (auth.canControl) (index.gallery || []).forEach((g) => { if (idOk(g?.id)) ids.add(g.id); });
+  (index.actors || []).forEach((a) => { if (idOk(a?.imgId) && (auth.canControl || a.show)) ids.add(a.imgId); });
+  Object.values(imageMap(index?.charImages)).forEach((id) => ids.add(id));
   const mapsToScan = auth.canControl
     ? (index.maps || []).map((m) => m.id)
     : [playerVisibleMap(index, auth)].filter(Boolean);
@@ -410,7 +424,8 @@ async function handleUpload(maps, body, auth) {
   const campId = String(body.campId || "");
   const denied = deny(auth, campId);
   if (denied) return denied;
-  if (!auth.canControl) return json({ error: "Nur Spielleitung lädt Bilder in die Galerie." }, 403);
+  const tokenFor = charOk(body.tokenFor) ? String(body.tokenFor || "") : "";
+  if (!auth.canControl && (!tokenFor || low(await claimOwner(tokenFor)) !== auth.actor)) return json({ error: "Nur Spielleitung lädt Bilder in die Galerie." }, 403);
   const dataUrl = String(body.dataUrl || "");
   if (!/^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(dataUrl) || dataUrl.length > MAX_IMAGE) {
     return json({ error: "Bild zu groß oder kein JPEG/WebP. Vor dem Upload verkleinern." }, 400);
@@ -421,6 +436,10 @@ async function handleUpload(maps, body, auth) {
   const index = await readIndex(maps, campId);
   if (!Array.isArray(index.gallery)) index.gallery = [];
   if (!index.gallery.some((g) => g && g.id === imgId)) index.gallery.push({ id: imgId, name });
+  if (tokenFor) {
+    if (!index.charImages || typeof index.charImages !== "object") index.charImages = {};
+    index.charImages[tokenFor] = imgId;
+  }
   index.rev = int(index.rev, 0) + 1;
   await maps.setJSON(idxKey(campId), index);
   return json({ ok: true, imgId, name, index: publicIndex(index, auth, "") });
@@ -452,7 +471,7 @@ async function handleMutate(maps, body, auth) {
   const op = body.op && typeof body.op === "object" ? body.op : null;
   const kind = String(op?.kind || "");
   if (!INDEX_KINDS.has(kind) && !SCENE_KINDS.has(kind)) return json({ error: "Unbekannte Aktion." }, 400);
-  if (!auth.canControl && (INDEX_KINDS.has(kind) || kind === "settings" || kind === "setBg" || kind === "clearBg")) {
+  if (!auth.canControl && kind !== "setCharImage" && (INDEX_KINDS.has(kind) || kind === "settings" || kind === "setBg" || kind === "clearBg")) {
     return json({ error: "Nur Spielleitung." }, 403);
   }
   const layer = String(op.layer || "");
@@ -542,6 +561,20 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
     if (id && !knownMap(index, id)) return json({ error: "Karte nicht gefunden." }, 404);
     if (!id) delete index.playerMaps[user];
     else index.playerMaps[user] = id;
+  } else if (kind === "assignAll") {
+    const id = String(op.mapId || "");
+    if (!knownMap(index, id)) return json({ error: "Karte nicht gefunden." }, 404);
+    index.activeMapId = id;
+    if (!index.playerMaps || typeof index.playerMaps !== "object") index.playerMaps = {};
+    (auth.allowed || []).forEach((user) => { const key = low(user); if (key) index.playerMaps[key] = id; });
+  } else if (kind === "setCharImage") {
+    const charId = String(op.charId || "");
+    if (!charOk(charId) || !charId) return json({ error: "Kein Charakter." }, 400);
+    if (!auth.canControl && low(await claimOwner(charId)) !== auth.actor) return json({ error: "Nur das eigene Token." }, 403);
+    if (!index.charImages || typeof index.charImages !== "object") index.charImages = {};
+    const imgId = String(op.imgId || "");
+    if (imgId && idOk(imgId)) index.charImages[charId] = imgId;
+    else delete index.charImages[charId];
   } else if (kind === "setCharAccess") {
     const charId = String(op.charId || "");
     if (!charOk(charId) || !charId) return json({ error: "Kein Charakter." }, 400);
