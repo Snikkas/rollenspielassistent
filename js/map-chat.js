@@ -29,18 +29,23 @@ export function diceLine(raw) {
 export function chatHtml(c) {
   const speakers = c.speakers || [];
   const opts = speakers.map((s) => `<option value="${esc(s.id)}" ${s.id === c.speaker ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
-  const rows = (c.msgs || []).filter((m) => c.diceOn || m.kind !== 'dice').map((m) => {
-    const who = m.charName || m.user || 'Spieler';
-    const mine = String(m.user || '').toLowerCase() === String(c.me || '').toLowerCase();
-    return `<article class="map-chat-line ${m.kind === 'dice' ? 'dice' : ''} ${mine ? 'mine' : ''}"><strong>${esc(who)}</strong><p>${esc(m.text || '')}</p></article>`;
-  }).join('');
-  return `<div class="map-chat">
-    <div id="mapChatLog" class="map-chat-log">${rows || '<p class="map-note">Noch keine Nachrichten.</p>'}</div>
-    <form class="map-chat-form" data-map="chat-send">
-      <label class="map-note">Charakter<select id="mapChatWho" class="inp">${opts || '<option value="">Kein Charakter in der Kampagne</option>'}</select></label>
-      <div class="map-chat-row"><input id="mapChatText" class="inp" maxlength="400" placeholder="Nachricht" autocomplete="off"><button type="submit" class="btn btn-pri">Senden</button></div>
-    </form>
-  </div>`;
+   const rows = (c.msgs || []).filter((m) => c.diceOn || m.kind !== 'dice').map((m) => {
+     const who = m.charName || m.user || 'Spieler';
+     const mine = String(m.user || '').toLowerCase() === String(c.me || '').toLowerCase();
+     const face = (c.speakers || []).find((s) => s.id && s.id === m.charId);
+     const ava = face?.img ? `<img class="map-chat-ava" src="${esc(face.img)}" alt="">` : '';
+     return `<article class="map-chat-line ${m.kind === 'dice' ? 'dice' : ''} ${mine ? 'mine' : ''}"><span class="map-chat-name">${ava}<strong>${esc(who)}</strong></span><p>${esc(m.text || '')}</p></article>`;
+   }).join('');
+   const picked = (c.speakers || []).find((s) => s.id === c.speaker);
+   const pickAva = picked?.img ? `<img class="map-chat-ava" src="${esc(picked.img)}" alt="">` : '';
+   return `<div class="map-chat">
+     <div id="mapChatLog" class="map-chat-log">${rows || '<p class="map-note">Noch keine Nachrichten.</p>'}</div>
+     <form class="map-chat-form" data-map="chat-send">
+       <label class="map-chat-pick"><span class="map-note">Charakter</span><span class="map-chat-name">${pickAva}<select id="mapChatWho" class="inp">${opts || '<option value="">Kein Charakter in der Kampagne</option>'}</select></span></label>
+       <textarea id="mapChatText" class="inp" rows="3" maxlength="400" placeholder="Nachricht"></textarea>
+       <button type="submit" class="btn btn-pri">Senden</button>
+     </form>
+   </div>`;
 }
 
 export function optionsHtml(c) {
@@ -51,10 +56,11 @@ export function optionsHtml(c) {
   const dice = c.live
     ? `<label class="map-check"><input type="checkbox" data-map="dice-feed" ${c.diceOn ? 'checked' : ''}>Würfelergebnisse im Chat zeigen</label>`
     : '<p class="map-note">Der Würfelfeed gilt in der Kampagnenkarte.</p>';
-  return `<div class="map-options">
-    <h3>Farbschema</h3>
-    <p class="map-note">Dieselben Schemas wie auf dem Charakterbogen, inklusive eigener Paletten des Accounts.</p>
-    <div class="map-schemes">${pals}</div>
+   return `<div class="map-options">
+     <details class="map-fold"><summary>Farbschema</summary>
+       <p class="map-note">Dieselben Schemas wie auf dem Charakterbogen, inklusive eigener Paletten des Accounts.</p>
+       <div class="map-schemes">${pals}</div>
+     </details>
     <h3>Standardfarbe</h3>
     <p class="map-note">Ping und Lineal starten damit. Eine Farbe im Malwerkzeug überschreibt sie.</p>
     <label class="map-note">Farbe <input id="mapAccent" type="color" value="${esc(c.accent)}"></label>

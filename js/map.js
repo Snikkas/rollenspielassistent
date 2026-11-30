@@ -489,10 +489,11 @@ function tokenHtml(t, layer) {
   const face = src ? `<img src="${esc(src)}" alt="">` : `<span>${esc((t.label || '?').slice(0, 2))}</span>`;
   const barPlace = ['above', 'over-top', 'over-bottom', 'below'].includes(t.barPlace) ? t.barPlace : 'below';
   const namePlace = t.namePlace === 'above' ? 'above' : 'below';
-  return `<div class="map-hit map-token ${picked(t.id) ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="token" data-layer="${layer}" style="left:${box.x}px;top:${box.y}px;width:${Math.max(32, box.w)}px;height:${Math.max(32, box.h)}px;z-index:${toInt(t.z, 0)};transform:rotate(${nnum(t.rot)}deg)">
-    <div class="map-tok-face">${face}</div>
-    <div class="map-tok-bars place-${barPlace}">${barsHtml(t.charId, t.bars)}</div>
-    <span class="map-tok-name place-${namePlace}">${esc(t.label || '')}</span>
+   const bars = Array.isArray(t.bars) && t.bars.length ? t.bars : ['lp', 'mlp'];
+   return `<div class="map-hit map-token ${picked(t.id) ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="token" data-layer="${layer}" style="left:${box.x}px;top:${box.y}px;width:${Math.max(32, box.w)}px;height:${Math.max(32, box.h)}px;z-index:${toInt(t.z, 0)};transform:rotate(${nnum(t.rot)}deg);--bars:${barPlace === namePlace ? bars.length : 0}">
+     <div class="map-tok-face">${face}</div>
+     <div class="map-tok-bars place-${barPlace}">${barsHtml(t.charId, bars)}</div>
+     <span class="map-tok-name place-${namePlace}">${esc(t.label || '')}</span>
   </div>`;
 }
 function imageHtml(im, layer) {
@@ -882,7 +883,10 @@ async function commit(op, retry = true) {
    M.scheme = id;
  }
  function chatSpeakers() {
-   return campChars().filter((ch) => canManageChar(ch.id)).map((ch) => ({ id: ch.id, name: ch.name || 'Charakter' }));
+   return campChars().filter((ch) => canManageChar(ch.id)).map((ch) => {
+     const imgId = M.index?.charImages?.[ch.id];
+     return { id: ch.id, name: ch.name || 'Charakter', img: (imgId && M.images.get(imgId)) || portrait(ch.id) || '' };
+   });
  }
  function noteChat(msg) {
    if (!msg?.id) return;
@@ -1456,34 +1460,42 @@ function syncPop() {
   const hit = selected();
   if (!hit || hit.kind !== 'token') { pop.hidden = true; pop.innerHTML = ''; pop.dataset.id = ''; M.gear = false; return; }
   const b = boxOf(hit.obj, 'token');
-  const screen = worldToScreen(b.x + b.w / 2, b.y);
-  pop.hidden = false;
-  pop.style.left = screen.x + 'px';
-  pop.style.top = Math.max(8, screen.y - 56) + 'px';
-  if (pop.querySelector('input:focus')) return;
-  if (pop.dataset.id === hit.obj.id && pop.dataset.gear === (M.gear ? '1' : '0') && !M.gearDirty) return;
-  pop.dataset.id = hit.obj.id;
-  pop.dataset.gear = M.gear ? '1' : '0';
-  M.gearDirty = false;
-  if (M.gear) {
-    const labels = { lp: 'LP', mlp: 'mLP', ap: 'AP', map: 'mAP' };
-    const keys = ['lp', 'mlp', 'ap', 'map', ...extraBars(hit.obj.charId).map((x) => x.id)];
-    const on = new Set(hit.obj.bars || ['lp', 'mlp']);
-    const barPlace = hit.obj.barPlace || 'below';
-    const namePlace = hit.obj.namePlace === 'above' ? 'above' : 'below';
-    const placeBtn = (act, id, label, on) => `<button type="button" class="btn ${on ? 'on' : ''}" data-map="${act}" data-place="${id}">${label}</button>`;
+   const screen = worldToScreen(b.x + b.w / 2, b.y);
+   const same = !pop.hidden && pop.dataset.id === hit.obj.id;
+   const scroll = pop.scrollTop;
+   pop.hidden = false;
+   if (!same) {
+     const stage = $('mapStage');
+     const maxX = Math.max(8, (stage?.clientWidth || 800) - 240);
+     const maxY = Math.max(8, (stage?.clientHeight || 600) - 160);
+     pop.style.left = Math.max(8, Math.min(screen.x, maxX)) + 'px';
+     pop.style.top = Math.max(8, Math.min(screen.y + 8, maxY)) + 'px';
+   }
+   if (pop.querySelector('input:focus')) return;
+   if (same && pop.dataset.gear === (M.gear ? '1' : '0') && !M.gearDirty) return;
+   pop.dataset.id = hit.obj.id;
+   pop.dataset.gear = M.gear ? '1' : '0';
+   M.gearDirty = false;
+   if (M.gear) {
+     const labels = { lp: 'LP', mlp: 'mLP', ap: 'AP', map: 'mAP' };
+     const keys = ['lp', 'mlp', 'ap', 'map', ...extraBars(hit.obj.charId).map((x) => x.id)];
+     const on = new Set(hit.obj.bars || ['lp', 'mlp']);
+     const barPlace = hit.obj.barPlace || 'below';
+     const namePlace = hit.obj.namePlace === 'above' ? 'above' : 'below';
+     const placeBtn = (act, id, label, on) => `<button type="button" class="btn ${on ? 'on' : ''}" data-map="${act}" data-place="${id}">${label}</button>`;
      pop.innerHTML = `<h3>Balken zeigen</h3>` + keys.map((k) => `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(hit.obj.id)}" data-bar="${k}" ${on.has(k) ? 'checked' : ''}>${esc(labels[k] || extraBars(hit.obj.charId).find((x) => x.id === k)?.name || k)}</label>`).join('')
        + `<h3>Balken</h3>${placeBtn('bar-place', 'below', 'Unter dem Token', barPlace === 'below')}${placeBtn('bar-place', 'above', 'Über dem Token', barPlace === 'above')}${placeBtn('bar-place', 'over-top', 'Oben überlappend', barPlace === 'over-top')}${placeBtn('bar-place', 'over-bottom', 'Unten überlappend', barPlace === 'over-bottom')}`
        + `<h3>Name</h3>${placeBtn('name-place', 'below', 'Name unten', namePlace === 'below')}${placeBtn('name-place', 'above', 'Name oben', namePlace === 'above')}`
        + `<h3>Token</h3><button type="button" class="btn" data-map="save-default" data-id="${esc(hit.obj.id)}">Default-Token aktualisieren</button><button type="button" class="btn btn-reset" data-map="reset-default" data-id="${esc(hit.obj.actorId || hit.obj.charId || hit.obj.id)}">${M.resetArm === (hit.obj.actorId || hit.obj.charId || hit.obj.id) ? 'Wirklich zurücksetzen?' : 'Reset'}</button>`;
-    return;
-  }
-  const keys = hit.obj.bars || ['lp', 'mlp'];
-  pop.innerHTML = keys.map((k) => {
-    const info = hit.obj.charId ? barInfo(hit.obj.charId, k) : { current: toInt(hit.obj.values?.[k], 0), color: M.index?.resColors?.[k] || '#38bdf8' };
-    if (!info) return '';
-    return `<button type="button" class="map-pip" style="--c:${info.color}" data-map="pip" data-key="${esc(k)}" data-id="${esc(hit.obj.id)}">${info.current}</button>`;
-  }).join('') + '<button type="button" class="btn" data-map="gear" aria-label="Token-Einstellungen">⚙</button>';
+     pop.scrollTop = scroll;
+     return;
+   }
+   const keys = hit.obj.bars || ['lp', 'mlp'];
+   pop.innerHTML = `<div class="map-pips">${keys.map((k) => {
+     const info = hit.obj.charId ? barInfo(hit.obj.charId, k) : { current: toInt(hit.obj.values?.[k], 0), color: M.index?.resColors?.[k] || '#38bdf8' };
+     if (!info) return '';
+     return `<button type="button" class="map-pip" style="--c:${info.color}" data-map="pip" data-key="${esc(k)}" data-id="${esc(hit.obj.id)}">${info.current}</button>`;
+   }).join('')}<button type="button" class="btn" data-map="gear" aria-label="Token-Einstellungen">⚙</button></div>`;
 }
 async function applyPip(id, key, delta) {
   const hit = findObj('play', id) || selected();
@@ -1641,8 +1653,9 @@ function startPinch() {
   };
 }
 function onPointerDown(e) {
-  if (!e.target.closest('#mapStage')) return;
-  if (e.target.closest('button,a,input,select,textarea')) return;
+   if (!e.target.closest('#mapStage')) return;
+   if (e.target.closest('.map-pop,.map-menu,.map-ask')) return;
+   if (e.target.closest('button,a,input,select,textarea')) return;
   const handle = e.target.closest('[data-h]');
   if (handle && selected()) {
     e.preventDefault();
@@ -1977,7 +1990,7 @@ function finishPointer(e) {
   if (reloadQueued) { reloadQueued = false; reload({ quiet: true }); }
 }
 function onWheel(e) {
-  if (!e.target.closest('#mapStage')) return;
+   if (!e.target.closest('#mapStage') || e.target.closest('.map-pop,.map-menu,.map-ask')) return;
   e.preventDefault();
   if (e.ctrlKey || e.shiftKey) zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.08 : 0.92);
   else { M.cam.x -= e.deltaX || 0; M.cam.y -= e.deltaY || 0; applyCam(); }
@@ -2226,7 +2239,7 @@ function onClick(e) {
 function onChange(e) {
    if (e.target.id === 'mapAccent') { M.color = e.target.value; writeMapUi('accent', e.target.value); return; }
    if (e.target.dataset.map === 'dice-feed') { writeMapUi('dice', e.target.checked ? '1' : '0'); $('mapSide').dataset.sig = ''; fillSide(); return; }
-   if (e.target.id === 'mapChatWho') { M.speaker = e.target.value; writeMapUi('speaker', M.speaker); return; }
+   if (e.target.id === 'mapChatWho') { M.speaker = e.target.value; writeMapUi('speaker', M.speaker); $('mapSide').dataset.sig = ''; fillSide(); return; }
    if (e.target.id === 'mapCamp') {
     location.href = '?karte=1&camp=' + encodeURIComponent(e.target.value);
     return;
@@ -2395,7 +2408,12 @@ function bind() {
      M.speaker = who?.value || '';
      writeMapUi('speaker', M.speaker);
      sendChat(input?.value || '');
-     if (input) input.value = '';
+     if (input) { input.value = ''; input.style.height = '72px'; }
+   });
+   mount.addEventListener('input', (e) => {
+     if (e.target.id !== 'mapChatText') return;
+     e.target.style.height = '72px';
+     e.target.style.height = Math.min(160, e.target.scrollHeight) + 'px';
    });
    hooks.onDiceRoll = (raw) => {
      if (M.offline || !M.campId || raw?.senderTabId !== LIVE_TAB_ID || raw?.wasSecret) return;
