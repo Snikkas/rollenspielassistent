@@ -1,7 +1,7 @@
 export function sideMarkup(c) {
   const tab = (id, label) => `<button type="button" class="map-tab ${!c.opts && c.sideTab === id ? 'on' : ''}" data-map="side-tab" data-tab="${id}">${label}</button>`;
-  const tabs = `<div class="map-side-tabs">${c.chat ? tab('chat', 'Chat') : ''}${tab('chars', 'Charaktere')}${c.gm ? tab('maps', 'Karte') : ''}${c.gm ? tab('gallery', 'Galerie') : ''}<button type="button" class="map-tab map-gear-tab ${c.opts ? 'on' : ''}" data-map="map-opts" aria-label="Kartenoptionen" data-tip="Farbschema, Standardfarbe, Würfelfeed">⚙</button></div>`;
-  const body = c.opts ? c.options : (c.sideTab === 'chat' && c.chat ? c.chatBody : (c.sideTab === 'gallery' && c.gm ? c.gallery : (c.sideTab === 'maps' && c.gm ? c.maps : c.chars)));
+  const tabs = `<div class="map-side-tabs">${c.chat ? tab('chat', 'Chat') : ''}${tab('chars', 'Charaktere')}${c.gm ? tab('gallery', 'Galerie') : ''}<button type="button" class="map-tab map-gear-tab ${c.opts ? 'on' : ''}" data-map="map-opts" aria-label="Darstellung" data-tip="Farbschema, Standardfarbe, Würfelfeed">⚙</button></div>`;
+  const body = c.opts ? c.options : (c.sideTab === 'chat' && c.chat ? c.chatBody : (c.sideTab === 'gallery' && c.gm ? c.gallery : c.chars));
   return `<button type="button" class="map-side-arrow" data-map="toggle-chars" aria-expanded="${c.open ? 'true' : 'false'}" aria-label="${c.open ? 'Seitenleiste zuklappen' : 'Seitenleiste aufklappen'}">${c.open ? '›' : '‹'}</button>
     <div class="map-side-main" ${c.open ? '' : 'hidden'}>${tabs}<div id="mapSideBody" class="map-side-body">${body}</div></div>`;
 }
@@ -35,11 +35,21 @@ export function charListMarkup(c) {
   return `${blocks.join('')}${add}`;
 }
 
+function penIcon() {
+  return `<svg class="map-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18 10l-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="m13 6 4 4" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+}
+function checkIcon() {
+  return `<svg class="map-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+function mapIcon() {
+  return `<svg class="map-deck-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5 3.5 6.2v13.3L9 17.8l6 1.7 5.5-1.7V4.5L15 6.2 9 4.5z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 4.5v13.3M15 6.2v13.3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`;
+}
 function sectionBlock(c, s, i, n, members) {
   const body = (members || []).map((key) => lookup(c, key)).filter(Boolean).map((item) => person(c, item)).join('');
-  const title = c.gm
-    ? `<input class="inp" data-map="sec-name" data-id="${c.esc(s.id)}" value="${c.esc(s.name || 'Standardordner')}" maxlength="40">`
-    : `<strong>${c.esc(s.name || 'Standardordner')}</strong>`;
+  const editing = Boolean(c.gm && c.secEdit === s.id);
+  const title = editing
+    ? `<input class="inp" data-map="sec-name" data-id="${c.esc(s.id)}" value="${c.esc(s.name || 'Standardordner')}" maxlength="40" aria-label="Abschnittsname"><button type="button" class="btn map-sec-pen" data-map="sec-save" data-id="${c.esc(s.id)}" aria-label="Namen speichern">${checkIcon()}</button>`
+    : `<strong>${c.esc(s.name || 'Standardordner')}</strong>${c.gm ? `<button type="button" class="btn map-sec-pen" data-map="sec-edit" data-id="${c.esc(s.id)}" aria-label="Abschnitt umbenennen">${penIcon()}</button>` : ''}`;
   const tools = c.gm ? `<div class="map-sec-tools">
       <button type="button" class="btn" data-map="sec-order" data-id="${c.esc(s.id)}" data-dir="-1" ${i ? '' : 'disabled'} aria-label="Nach oben">↑</button>
       <button type="button" class="btn" data-map="sec-order" data-id="${c.esc(s.id)}" data-dir="1" ${i < n - 1 ? '' : 'disabled'} aria-label="Nach unten">↓</button>
@@ -99,22 +109,19 @@ export function galleryMarkup(c) {
 
 export function mapSettingsMarkup(c) {
   const s = c.settings;
-  const rows = c.users.map((u) => {
-    const cur = c.playerMaps[String(u).toLowerCase()] || c.activeMapId || c.mapId;
-    const opts = (c.mapList || []).map((m) => `<option value="${c.esc(m.id)}" ${m.id === cur ? 'selected' : ''}>${c.esc(m.name || 'Karte')}</option>`).join('');
-    return `<label class="map-note">${c.esc(u)} <select class="inp" data-map="player-map" data-user="${c.esc(u)}">${opts}</select></label>`;
-  }).join('');
   const colors = ['lp', 'mlp', 'ap', 'map'].map((k) => {
     const label = { lp: 'LP', mlp: 'mLP', ap: 'AP', map: 'mAP' }[k];
     return `<label class="map-note">${label} <input type="color" data-map="res-color" data-key="${k}" value="${c.resColors[k] || c.fallback[k]}"></label>`;
   }).join('');
-  const objs = c.objects.map((o) => `<div class="map-row">
+  const objs = (c.objects || []).map((o) => `<div class="map-row">
     <button type="button" data-map="z-step" data-dir="-1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach hinten">↑</button>
     <button type="button" data-map="z-step" data-dir="1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach vorne">↓</button>
     <button type="button" data-map="select-obj" data-id="${c.esc(o.id)}" data-layer="${o.layer}"><span>${c.esc(o.label)}</span></button>
     <button type="button" class="btn" data-map="del" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Löschen">✕</button>
   </div>`).join('');
-  return `<label class="map-note">Name <input id="mapName" class="inp" maxlength="48" value="${c.esc(s.name)}"></label>
+  const face = c.thumb ? `<img src="${c.esc(c.thumb)}" alt="">` : mapIcon();
+  return `<div class="map-thumb-edit">${face}<div><p class="map-note">Thumbnail</p><button type="button" class="btn" data-map="thumb-pick">Bild wählen</button><button type="button" class="btn" data-map="thumb-clear">Standard-Icon</button></div></div>
+    <label class="map-note">Name <input id="mapName" class="inp" maxlength="48" value="${c.esc(s.name)}"></label>
     <button type="button" class="btn ${s.gridOn ? 'on' : ''}" data-map="grid">${s.gridOn ? 'Raster an' : 'Raster aus'}</button>
     <label class="map-note">Meter/Zelle <input id="mapMeters" class="inp" inputmode="decimal" value="${String(s.meters).replace('.', ',')}"></label>
     <label class="map-note">Breite <input id="mapCols" class="inp" inputmode="numeric" value="${s.cols}"></label>
@@ -122,10 +129,7 @@ export function mapSettingsMarkup(c) {
     <label class="map-note">Hintergrund <input id="mapBgColor" type="color" value="${s.bg}"></label>
     <label class="map-note">Rasterfarbe <input id="mapGridColor" type="color" value="${s.grid}"></label>
     <h2>Ressourcenfarben</h2><div class="map-color-grid">${colors}</div>
-    <h2>Wer sieht welche Karte</h2>
-    <p class="map-note">Ein Spieler ist immer auf genau einer Karte.</p>
-    <div class="map-list">${rows || '<p class="map-note">Keine Spieler.</p>'}</div>
-    <button type="button" class="btn btn-pri" data-map="assign-all">Für alle aktiv</button>
+    <p class="map-note">Wer welche Karte sieht, steht oben bei den Spielern. „Alle Spieler“ auf eine Karte ziehen ist der Normalfall.</p>
     <section class="map-sec"><button type="button" class="btn" data-map="obj-folder">${c.objOpen ? '▾' : '▸'} Objekte</button>
       <div class="map-list" ${c.objOpen ? '' : 'hidden'}>${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div></section>
     <button type="button" class="btn btn-reset" data-map="del-map">Karte löschen</button>`;
@@ -175,4 +179,39 @@ function colorRow(c) {
   return `<div class="map-swatches">${swatches}</div>
     <label class="map-note">Farbe <input type="color" data-map="color-pick" value="${/^#[0-9a-fA-F]{6}$/.test(c.color) ? c.color : '#000000'}"></label>
     <label class="map-note">Hex <input class="inp" data-map="color-hex" value="${c.color}" maxlength="7" placeholder="#000000"></label>`;
+}
+
+function faceHtml(c, item, cls) {
+  if (item.img) return `<img class="${cls}" draggable="false" src="${c.esc(item.img)}" alt="">`;
+  return `<span class="${cls}" draggable="false">${c.esc(item.letter || '?')}</span>`;
+}
+export function deckMarkup(c) {
+  if (!c.gm) return '';
+  const arm = c.arm || '';
+  const armedName = (c.players || []).find((p) => p.user === arm)?.name || 'diesen Spieler';
+  const hint = arm === 'all'
+    ? 'Klick jetzt eine Karte. Alle Spieler wechseln dorthin.'
+    : (arm ? `Klick eine Karte für ${armedName}.` : 'Zieh „Alle Spieler“ auf eine Karte. Das ist der Normalfall. Ein einzelner Spieler nur, wenn jemand woanders hin soll.');
+  const players = (c.players || []).map((p) => `<button type="button" class="map-deck-player ${arm === p.user ? 'arm' : ''}" draggable="true" data-drag-kind="player" data-map="deck-arm" data-id="${c.esc(p.user)}" data-label="${c.esc(p.name)}">${faceHtml(c, p, 'map-deck-ava')}<em>${c.esc(p.name)}</em></button>`).join('');
+  const cards = (c.maps || []).map((m) => {
+    const img = m.thumbId ? c.image(m.thumbId) : '';
+    const face = img ? `<img src="${c.esc(img)}" alt="">` : mapIcon();
+    const list = c.badges[m.id] || [];
+    const badges = list.slice(0, 5).map((b) => faceHtml(c, b, 'map-deck-badge')).join('');
+    const more = list.length > 5 ? `<i class="map-deck-badge more">+${list.length - 5}</i>` : '';
+    const all = c.allOn === m.id ? `<span class="map-deck-all">Alle</span>` : '';
+    const active = m.id === c.activeMapId ? `<span class="map-deck-flag">Aktiv</span>` : '';
+    return `<article class="map-deck-card ${m.id === c.mapId ? 'on' : ''} ${m.id === c.activeMapId ? 'live' : ''} ${arm ? 'arm-target' : ''}" data-id="${c.esc(m.id)}">
+      <button type="button" class="map-deck-face" data-map="deck-open" data-id="${c.esc(m.id)}" aria-label="${c.esc(m.name || 'Karte')} öffnen">${face}${active}<span class="map-deck-badges">${all}${badges}${more}</span></button>
+      <button type="button" class="map-deck-gear ${c.gearId === m.id ? 'on' : ''}" data-map="deck-gear" data-id="${c.esc(m.id)}" aria-label="Einstellungen ${c.esc(m.name || 'Karte')}">⚙</button>
+      <strong>${c.esc(m.name || 'Karte')}</strong>
+    </article>`;
+  }).join('');
+  return `<div class="map-deck-head"><strong>Karten</strong><button type="button" class="btn" data-map="deck-toggle" aria-label="Kartenleiste schließen">✕</button></div>
+    <div class="map-deck-players">
+      <button type="button" class="map-deck-player all ${arm === 'all' ? 'arm' : ''}" draggable="true" data-drag-kind="players-all" data-map="deck-arm" data-id="all" data-label="Alle Spieler"><span class="map-deck-ava all">Alle</span><em>Alle Spieler</em><small>Normalfall</small></button>
+      ${players || '<p class="map-note">Keine Spieler in der Kampagne.</p>'}
+    </div>
+    <p class="map-deck-hint">${c.esc(hint)}</p>
+    <div class="map-deck-grid">${cards}<button type="button" class="map-deck-card add" data-map="deck-create" aria-label="Neue Karte"><span>+</span><strong>Karte</strong></button></div>`;
 }
