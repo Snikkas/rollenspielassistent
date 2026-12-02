@@ -701,7 +701,9 @@ export function calculateCombatDamage(hitOrIdx = 0){
   const durchschlagX = findTagNumericVal(tags, /^durchschlag\b/i);
   const nichtParierbar = hasTagMatch(tags, /^nicht\s+parierbar\b/i);
   const dmgMod = toInt(hit.dmgMod, 0);
-  const rawDmg = Math.max(0, eg + critBonus + weaponDmg + powerDmgBonus + fxDmgBonus + verheerendBonus + mehrfachschussBonus + dmgMod);
+  const hasLightningDmg = !isMlp && (/\bblitz\b/i.test(String(selOpt.label || '')) || /\bblitz\b/i.test(String(selOpt.customLabel || '')));
+  const nassLightningBonus = (hasLightningDmg && Boolean(targetSheet?.statusEffects?.nass?.active)) ? 1 : 0;
+  const rawDmg = Math.max(0, eg + critBonus + weaponDmg + powerDmgBonus + fxDmgBonus + verheerendBonus + mehrfachschussBonus + nassLightningBonus + dmgMod);
 
   const blockRed = (!isMlp && hit.isBlocked && !blockShield && hit.blockItemRed) ? 2 : 0;
   const afterBlock = Math.max(0, rawDmg - blockRed);
@@ -731,6 +733,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
 
   if(verheerendBonus) parts.push(`+ ${verheerendBonus} Verheerend`);
   if(mehrfachschussBonus) parts.push(`+ ${mehrfachschussBonus} Mehrfachschuss (${mehrfachschussX})`);
+  if(nassLightningBonus) parts.push(`+ ${nassLightningBonus} Nass (Blitz)`);
   if(dmgMod) parts.push(`${dmgMod > 0 ? '+' : '−'} ${Math.abs(dmgMod)} Mod`);
   if(blockRed) parts.push(`− ${blockRed} Block`);
   if(armor.total){

@@ -194,7 +194,14 @@ function syncLiveCalculations(deferSave=false){
     STATUS_DEFS.forEach(def=>{
       const v=getStatusEffValues(def.k), isPos=def.isPos;
       const sb=$(`stSumBadge_${def.k}`), sr=$(`stStatRst_${def.k}`), ar=$(`stAdvRst_${def.k}`), si=$(`stStatOvr_${def.k}`), ai=$(`stAdvOvr_${def.k}`), ki=$(`stStackInp_${def.k}`);
-      if(sb) sb.textContent=`${fmtSign(v.effStat)} ${def.statLbl} • +${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`;
+      if(sb){
+        if(def.extended){
+          const hasAdv=Array.isArray(def.attrs)&&def.attrs.length>0&&toInt(def.baseAdv,0)>0;
+          sb.textContent=hasAdv?`+${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`:(def.summaryBadge||'');
+        }else{
+          sb.textContent=`${fmtSign(v.effStat)} ${def.statLbl} • +${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`;
+        }
+      }
       if(ki&&document.activeElement!==ki) ki.value=v.stacks;
       if(si){if(document.activeElement!==si)si.value=fmtSign(v.effStat);si.classList.toggle('!border-amber-400',v.hasStatOvr);si.classList.toggle('text-amber-300',v.hasStatOvr);}
       if(ai){if(document.activeElement!==ai)ai.value='+'+v.effAdv;ai.classList.toggle('!border-amber-400',v.hasAdvOvr);ai.classList.toggle('text-amber-300',v.hasAdvOvr);}
@@ -479,6 +486,11 @@ document.addEventListener('click',async e=>{
       const next=!isTab1SecCollapsed('status');
       UI.tab1.status=next;
       if(!isTab1PhoneDefault()){S.statusCollapsed=next; save(false);}
+      renderMain();
+      break;
+    }
+    case 'toggle-status-ext': {
+      UI.statusExtOpen=!UI.statusExtOpen;
       renderMain();
       break;
     }

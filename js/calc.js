@@ -25,14 +25,16 @@ export function getStatusEffValues(k,sheet=S){
   const def=STATUS_DEFS.find(d=>d.k===k);
   if(!def) return {active:false,stacks:1,iniDir:1,autoStat:0,effStat:0,hasStatOvr:false,autoAdv:0,effAdv:0,hasAdvOvr:false};
   const st=sheet.statusEffects?.[k]||{active:false,stacks:1,iniDir:1,statOvr:'',advOvr:''};
-  const stacks=Math.max(1,toInt(st.stacks,1));
+  const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
   const iniDir=toInt(st.iniDir,1)<0?-1:1;
-  const autoStat=(def.hasIniChoice?(Math.abs(def.baseStat)*iniDir):def.baseStat)*stacks;
-  const hasStatOvr=st.statOvr!==undefined&&st.statOvr!==null&&String(st.statOvr).trim()!=='';
-  const effStat=hasStatOvr?toInt(st.statOvr,autoStat):autoStat;
-  const autoAdv=def.baseAdv*stacks;
-  const hasAdvOvr=st.advOvr!==undefined&&st.advOvr!==null&&String(st.advOvr).trim()!=='';
-  const effAdv=Math.max(0,hasAdvOvr?toInt(st.advOvr,autoAdv):autoAdv);
+  const hasStat=Boolean(def.statKey);
+  const autoStat=hasStat?((def.hasIniChoice?(Math.abs(def.baseStat)*iniDir):def.baseStat)*stacks):0;
+  const hasStatOvr=hasStat&&st.statOvr!==undefined&&st.statOvr!==null&&String(st.statOvr).trim()!=='';
+  const effStat=hasStat?(hasStatOvr?toInt(st.statOvr,autoStat):autoStat):0;
+  const hasAdv=Array.isArray(def.attrs)&&def.attrs.length>0&&toInt(def.baseAdv,0)>0;
+  const autoAdv=hasAdv?(def.baseAdv*stacks):0;
+  const hasAdvOvr=hasAdv&&st.advOvr!==undefined&&st.advOvr!==null&&String(st.advOvr).trim()!=='';
+  const effAdv=hasAdv?Math.max(0,hasAdvOvr?toInt(st.advOvr,autoAdv):autoAdv):0;
   return {def,st,active:Boolean(st.active),stacks,iniDir,autoStat,effStat,hasStatOvr,autoAdv,effAdv,hasAdvOvr};
 }
 
@@ -968,7 +970,7 @@ export function calcActiveMods(sheet=S){
         M.src.ini.push({val:v.effStat,name:srcNm,kind:'Statuseffekt'});
       }
     }
-    if(v.effAdv>0){
+    if(v.effAdv>0&&Array.isArray(def.attrs)&&def.attrs.length){
       def.attrs.forEach(ak=>{
         M.advDis.push({
           raw:`${fmtSign(v.effAdv)} ${def.isPos?'Vorteil':'Nachteil'} (${ak})`,
@@ -980,6 +982,22 @@ export function calcActiveMods(sheet=S){
           srcName:srcNm,
           srcKind:'Statuseffekt'
         });
+      });
+    }
+    if(def.k==='nass'){
+      M.customSit.push({
+        raw:'[Status: Nass]',
+        val:1,
+        kind:'dis',
+        sitLabel:'Nass (direkter Blitzeffekt)',
+        scope:'all',
+        label:'Direkter Test durch Blitzeffekt',
+        skillId:null,
+        skillName:'',
+        attrKey:'',
+        srcName:'Nass',
+        srcKind:'Statuseffekt',
+        srcId:'status_nass'
       });
     }
   });
@@ -2345,8 +2363,14 @@ export function performFullRest(){
   const lpInfo=getEffectivePoolCap('lp',M), mlpInfo=getEffectivePoolCap('mlp',M), apInfo=getEffectivePoolCap('ap',M), mapInfo=getEffectivePoolCap('map',M);
   const lpCap=lpInfo.effMax, mlpCap=mlpInfo.effMax, apCap=apInfo.effMax, mapCap=mapInfo.effMax;
   const oldLp=toInt(S.secondary.lpCurrent,lpCap), oldMlp=toInt(S.secondary.mlpCurrent,mlpCap);
+  const hasUnruhe=Boolean(S.statusEffects?.unruhe?.active);
   S.secondary.lpCurrent=oldLp<lpCap?Math.min(lpCap,oldLp+lpHeal):oldLp;
-  S.secondary.mlpCurrent=oldMlp<mlpCap?Math.min(mlpCap,oldMlp+mlpHeal):oldMlp;
+  if(hasUnruhe){
+    S.secondary.mlpCurrent=Math.max(0,oldMlp-2);
+    S.statusEffects.unruhe.active=false;
+  }else{
+    S.secondary.mlpCurrent=oldMlp<mlpCap?Math.min(mlpCap,oldMlp+mlpHeal):oldMlp;
+  }
   if(toInt(S.secondary.apCurrent,apCap)<apCap) S.secondary.apCurrent=apCap;
   if(toInt(S.secondary.mapCurrent,mapCap)<mapCap) S.secondary.mapCurrent=mapCap;
   const resNotes=[];
@@ -2355,9 +2379,14 @@ export function performFullRest(){
   if(apInfo.reserved>0) resNotes.push(`−${apInfo.reserved} AP`);
   if(mapInfo.reserved>0) resNotes.push(`−${mapInfo.reserved} mAP`);
   const resTxt=resNotes.length?` (🔒 blockiert: ${resNotes.join(', ')})`:'';
-  logChron(`🌙 Erholsame Rast: +${lpHeal} LP (${lpReg} → ${S.secondary.lpCurrent}/${lpCap}${lpInfo.reserved?` von ${lpInfo.fullMax}`:''}), +${mlpHeal} mLP (${mlpReg} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''}) sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}.`);
+  const mlpLogPart=hasUnruhe
+    ?`Unruhe aktiv: keine mLP-Regeneration, −2 mLP (→ ${S.secondary.mlpCurrent}/${mlpCap})`
+    :`+${mlpHeal} mLP (${mlpReg} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''})`;
+  logChron(`🌙 Erholsame Rast: +${lpHeal} LP (${lpReg} → ${S.secondary.lpCurrent}/${lpCap}${lpInfo.reserved?` von ${lpInfo.fullMax}`:''}), ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}.`);
   save(); hooks.renderHeader?.(); hooks.renderMain?.();
-  toast(`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}!`);
+  toast(hasUnruhe
+    ?`🌙 Erholsame Rast (Unruhe!): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}!`
+    :`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}!`);
 }
 export const getIniBase=(sheet=S)=>getAttrBase('WA',sheet)-getAttrBase('IN',sheet)+toInt(sheet.secondary.iniMod);
 export const getIniTot=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return getAttrTot('WA',mods,sheet)-getAttrTot('IN',mods,sheet)+toInt(sheet.secondary.iniMod)+mods.ini;};
