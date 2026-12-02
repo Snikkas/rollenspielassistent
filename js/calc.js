@@ -2364,10 +2364,20 @@ export function performFullRest(){
   const lpCap=lpInfo.effMax, mlpCap=mlpInfo.effMax, apCap=apInfo.effMax, mapCap=mapInfo.effMax;
   const oldLp=toInt(S.secondary.lpCurrent,lpCap), oldMlp=toInt(S.secondary.mlpCurrent,mlpCap);
   const hasUnruhe=Boolean(S.statusEffects?.unruhe?.active);
+  const unruheStacksBefore=hasUnruhe?Math.max(1,toInt(S.statusEffects?.unruhe?.stacks,1)):0;
+  let unruheStacksAfter=0;
   S.secondary.lpCurrent=oldLp<lpCap?Math.min(lpCap,oldLp+lpHeal):oldLp;
   if(hasUnruhe){
     S.secondary.mlpCurrent=Math.max(0,oldMlp-2);
-    S.statusEffects.unruhe.active=false;
+    if(unruheStacksBefore>1){
+      unruheStacksAfter=unruheStacksBefore-1;
+      S.statusEffects.unruhe.stacks=unruheStacksAfter;
+      S.statusEffects.unruhe.active=true;
+    }else{
+      unruheStacksAfter=0;
+      S.statusEffects.unruhe.stacks=1;
+      S.statusEffects.unruhe.active=false;
+    }
   }else{
     S.secondary.mlpCurrent=oldMlp<mlpCap?Math.min(mlpCap,oldMlp+mlpHeal):oldMlp;
   }
@@ -2379,13 +2389,16 @@ export function performFullRest(){
   if(apInfo.reserved>0) resNotes.push(`−${apInfo.reserved} AP`);
   if(mapInfo.reserved>0) resNotes.push(`−${mapInfo.reserved} mAP`);
   const resTxt=resNotes.length?` (🔒 blockiert: ${resNotes.join(', ')})`:'';
+  const unruheStatusTxt=unruheStacksAfter>0
+    ?`Unruhe ${unruheStacksBefore}× → ${unruheStacksAfter}×`
+    :`Unruhe (${unruheStacksBefore}×) vollständig abgebaut`;
   const mlpLogPart=hasUnruhe
-    ?`Unruhe aktiv: keine mLP-Regeneration, −2 mLP (→ ${S.secondary.mlpCurrent}/${mlpCap})`
+    ?`${unruheStatusTxt}: keine mLP-Regeneration, −2 mLP (→ ${S.secondary.mlpCurrent}/${mlpCap})`
     :`+${mlpHeal} mLP (${mlpReg} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''})`;
   logChron(`🌙 Erholsame Rast: +${lpHeal} LP (${lpReg} → ${S.secondary.lpCurrent}/${lpCap}${lpInfo.reserved?` von ${lpInfo.fullMax}`:''}), ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}.`);
   save(); hooks.renderHeader?.(); hooks.renderMain?.();
   toast(hasUnruhe
-    ?`🌙 Erholsame Rast (Unruhe!): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}!`
+    ?`🌙 Erholsame Rast (${unruheStatusTxt}): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}!`
     :`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}!`);
 }
 export const getIniBase=(sheet=S)=>getAttrBase('WA',sheet)-getAttrBase('IN',sheet)+toInt(sheet.secondary.iniMod);
