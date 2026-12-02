@@ -15,7 +15,7 @@ const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
 const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMap", "setMapLayout", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
-const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene"]);
+const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "setTokenMarkers", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -147,6 +147,10 @@ function publicToken(t) {
     out.h = clamp(int(t.h, out.w), 16, 4096);
   }
   if (idOk(t?.groupId)) out.groupId = t.groupId;
+  const markers = Array.isArray(t?.markers)
+    ? [...new Set(t.markers.map((x) => String(x || "").trim()).filter((x) => /^[A-Za-z0-9_-]{1,48}$/.test(x)))].slice(0, 16)
+    : [];
+  if (markers.length) out.markers = markers;
   return out;
 }
 function publicStroke(s) {
@@ -792,7 +796,7 @@ async function mutateScene(maps, campId, auth, index, mapId, op, kind, layer, ba
     const gm = auth.canControl ? ((await loadJson(maps, gmKey(campId, mapId))) || blankGm()) : null;
     return conflict(auth, index, scene, gm, mapId);
   }
-  const err = applySceneOp(scene, op, kind, layer, auth);
+  const err = await applySceneOp(scene, op, kind, layer, auth);
   if (err) return err;
   scene.rev = int(scene.rev, 0) + 1;
   scene.updatedAtMs = Date.now();
@@ -807,7 +811,7 @@ async function mutateGm(maps, campId, auth, index, mapId, op, kind, baseRev) {
     const scene = (await loadJson(maps, sceneKey(campId, mapId))) || blankScene();
     return conflict(auth, index, scene, gm, mapId);
   }
-  const err = applyGmOp(gm, op, kind, auth);
+  const err = await applyGmOp(gm, op, kind, auth);
   if (err) return err;
   gm.rev = int(gm.rev, 0) + 1;
   gm.updatedAtMs = Date.now();
@@ -816,7 +820,7 @@ async function mutateGm(maps, campId, auth, index, mapId, op, kind, baseRev) {
   return json(payloadFor(auth, index, scene, gm, mapId));
 }
 
-function applySceneOp(scene, op, kind, layer, auth) {
+async function applySceneOp(scene, op, kind, layer, auth) {
   if (!scene.settings) scene.settings = blankScene().settings;
   if (kind === "settings") {
     if (op.gridOn !== undefined) scene.settings.gridOn = Boolean(op.gridOn);
@@ -840,10 +844,10 @@ function applySceneOp(scene, op, kind, layer, auth) {
     scene.settings.bgH = 0;
     return null;
   }
-  return applyBagOp(ensureBag(scene, layer), op, kind, auth);
+  return await applyBagOp(ensureBag(scene, layer), op, kind, auth);
 }
-function applyGmOp(gm, op, kind, auth) {
-  return applyBagOp(ensureBag(gm, "gm"), op, kind, auth);
+async function applyGmOp(gm, op, kind, auth) {
+  return await applyBagOp(ensureBag(gm, "gm"), op, kind, auth);
 }
 function putCapped(arr, item, max, auth, label) {
   const i = arr.findIndex((x) => x && x.id === item.id);
@@ -859,7 +863,7 @@ function putCapped(arr, item, max, auth, label) {
   }
   return null;
 }
-function applyBagOp(bag, op, kind, auth) {
+async function applyBagOp(bag, op, kind, auth) {
   if (kind === "move" || kind === "resize") {
     const hit = findHit(bag, String(op.id || ""));
     if (!hit) return json({ error: "Objekt nicht gefunden." }, 404);
@@ -875,6 +879,20 @@ function applyBagOp(bag, op, kind, auth) {
       if (Array.isArray(op.points) && hit.key === "strokes") hit.obj.points = publicStroke({ points: op.points }).points;
     }
     hit.obj.seq = seq;
+    return null;
+  }
+  if (kind === "setTokenMarkers") {
+    const tok = (bag.tokens || []).find((x) => x && x.id === String(op.id || ""));
+    if (!tok) return json({ error: "Token nicht gefunden." }, 404);
+    const charOwner = tok.charId ? low(await claimOwner(tok.charId)) : "";
+    const canEdit = Boolean(owns(tok, auth) || (charOwner && auth.actor && charOwner === auth.actor));
+    if (!canEdit) return json({ error: "Nur eigene Tokens oder Spielleitung können Markierungen ändern." }, 403);
+    const markers = Array.isArray(op.markers)
+      ? [...new Set(op.markers.map((x) => String(x || "").trim()).filter((x) => /^[A-Za-z0-9_-]{1,48}$/.test(x)))].slice(0, 16)
+      : [];
+    if (markers.length) tok.markers = markers;
+    else delete tok.markers;
+    tok.seq = int(tok.seq, 0) + 1;
     return null;
   }
   if (kind === "setGroup") {

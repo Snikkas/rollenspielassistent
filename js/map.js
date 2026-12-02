@@ -1,10 +1,10 @@
 import { $, esc, toInt, uid } from './utils.js';
- import { CLOUD, S, LIVE_TAB_ID, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName } from './state.js';
- import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync } from './cloud.js';
+ import { CLOUD, S, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
+ import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers } from './cloud.js';
  import { compressImg } from './modals.js';
 import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, optMarkup, deckMarkup } from './map-face.js';
  import { chatHtml, optionsHtml, mapPref, diceLine } from './map-chat.js';
- import { PALETTES } from './constants.js';
+ import { PALETTES, STATUS_DEFS } from './constants.js';
 import { hooks } from './ui-hooks.js';
 import { openInitiativePopout } from './initiative.js';
 import { getLpMax, getMlpMax, getApMax, getMapMax, getCresMax, getExtraSecMax } from './calc.js';
@@ -70,7 +70,8 @@ const M = {
   deckFolder: '',
   mfldEdit: '',
   mfldDelArm: '',
-  deckDrag: null
+  deckDrag: null,
+  markerDlg: null
 };
 
 let mount = null;
@@ -672,7 +673,125 @@ function shellHtml() {
       <aside id="mapSide" class="map-side ${M.charsOpen ? 'open' : ''}" aria-label="Seitenleiste"></aside>
     </div>
     <div id="mapGearDlg" class="map-gear-dlg" hidden></div>
+    <div id="mapMarkerDlg" class="map-marker-dlg" hidden></div>
     <input id="mapFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden><input id="mapImport" type="file" accept="application/json,.json" hidden>`;
+}
+
+const MARKER_BTN_SVG = `<svg class="map-marker-btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.4" stroke-dasharray="2.4 1.9"/><circle cx="12" cy="12" r="6"/><path d="M12 2.6v3M12 18.4v3M2.6 12h3M18.4 12h3"/><path d="M12 7.1l1.45 3.45L16.9 12l-3.45 1.45L12 16.9l-1.45-3.45L7.1 12l3.45-1.45Z" fill="currentColor" fill-opacity="0.28"/><circle cx="12" cy="12" r="1.45" fill="currentColor" stroke="none"/></svg>`;
+
+function canEditTokenMarkers(t) {
+  if (!t) return false;
+  if (canControl()) return true;
+  const actor = low(CLOUD.currentUser);
+  if (!actor) return false;
+  if (low(t.owner) === actor) return true;
+  if (t.charId && low(getCharOwner(t.charId)) === actor) return true;
+  return false;
+}
+function campVisibleMarkers() {
+  if (M.offline) return Array.isArray(TOKEN_MARKERS?.items) ? TOKEN_MARKERS.items : [];
+  return getVisibleTokenMarkersForCampaign(M.campId);
+}
+function tokenActiveStatuses(charId) {
+  if (!charId) return [];
+  const ch = charRow(charId);
+  if (ch && Array.isArray(ch.activeStatuses)) return ch.activeStatuses;
+  const sheet = S.charId === charId ? S : getCachedForeignSheet(charId);
+  if (sheet?.statusEffects) return getSheetActiveStatuses(sheet);
+  return [];
+}
+function tokenSelectedMarkerIds(t) {
+  const raw = Array.isArray(t?.markers) ? t.markers : [];
+  if (!raw.length) return [];
+  const visibleIds = new Set(campVisibleMarkers().map((m) => m.id));
+  return raw.filter((id) => visibleIds.has(id));
+}
+function tokenBadgesHtml(t) {
+  if (!t) return '';
+  const parts = [];
+  const statuses = tokenActiveStatuses(t.charId);
+  statuses.forEach((st) => {
+    const def = STATUS_DEFS.find((d) => d.k === st.k);
+    if (!def) return;
+    const stacks = Math.max(1, toInt(st.stacks, 1));
+    const cat = def.extended ? 'ext' : (def.positive ? 'pos' : 'neg');
+    const title = `${def.l}${stacks > 1 ? ` (×${stacks})` : ''}`;
+    const hasCustom = Boolean(CUSTOM_ICONS?.icons && CUSTOM_ICONS.icons['status_' + def.k]);
+    const ico = renderSystemIconHtml('status_' + def.k, hasCustom ? 'map-tok-badge-img' : 'map-tok-badge-svg');
+    parts.push(`<span class="map-tok-badge status ${cat}${hasCustom ? ' has-img' : ''}" title="${esc(title)}">${ico}${stacks > 1 ? `<em class="map-tok-badge-stk">${stacks}</em>` : ''}</span>`);
+  });
+  const rawIds = Array.isArray(t.markers) ? t.markers : [];
+  if (rawIds.length) {
+    const selSet = new Set(rawIds);
+    campVisibleMarkers().forEach((mk) => {
+      if (!mk || !selSet.has(mk.id) || !mk.url) return;
+      parts.push(`<span class="map-tok-badge marker has-img" title="${esc(mk.name || 'Markierung')}"><img class="map-tok-badge-img" src="${esc(mk.url)}" alt=""></span>`);
+    });
+  }
+  return parts.join('');
+}
+function fillMarkerDlg() {
+  const dlg = $('mapMarkerDlg');
+  if (!dlg) return;
+  const ref = M.markerDlg;
+  const hit = ref ? findObj(ref.layer || M.layer, ref.id) : null;
+  if (!ref || !hit || hit.kind !== 'token' || !canEditTokenMarkers(hit.obj)) {
+    M.markerDlg = null;
+    dlg.hidden = true;
+    dlg.innerHTML = '';
+    return;
+  }
+  const markers = campVisibleMarkers();
+  const selSet = new Set(Array.isArray(hit.obj.markers) ? hit.obj.markers : []);
+  const activeCount = markers.filter((m) => selSet.has(m.id)).length;
+  const tokLabel = hit.obj.label || charRow(hit.obj.charId)?.name || 'Token';
+  dlg.hidden = false;
+  dlg.innerHTML = `
+    <div class="map-marker-head">
+      <div class="map-marker-title">
+        ${MARKER_BTN_SVG}
+        <div>
+          <h2>Markierungen · ${esc(tokLabel)}</h2>
+          <p class="map-note">Mehrfachauswahl möglich · Erneuter Klick deaktiviert</p>
+        </div>
+      </div>
+      <button type="button" class="btn map-marker-x" data-map="marker-close" aria-label="Schließen">✕</button>
+    </div>
+    ${markers.length ? `
+      <div class="map-marker-grid">
+        ${markers.map((mk) => {
+          const on = selSet.has(mk.id);
+          return `<button type="button" class="map-marker-opt${on ? ' on' : ''}" data-map="marker-toggle" data-tok="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" data-mid="${esc(mk.id)}" aria-pressed="${on ? 'true' : 'false'}" title="${esc(mk.name || 'Markierung')}">
+            <span class="map-marker-thumb"><img src="${esc(mk.url)}" alt=""></span>
+            <span class="map-marker-lbl">${esc(mk.name || 'Markierung')}</span>
+            ${on ? '<span class="map-marker-chk" aria-hidden="true">✓</span>' : ''}
+          </button>`;
+        }).join('')}
+      </div>
+    ` : `<div class="map-marker-empty">Noch keine Markierungen für diese Kampagne vorhanden.<br>Spielleitung oder Admin können Symbole unter <strong>Optionen → Karten-Markierungen</strong> hochladen.</div>`}
+    <div class="map-marker-foot">
+      <span class="map-note">${activeCount} ${activeCount === 1 ? 'Markierung aktiv' : 'Markierungen aktiv'}</span>
+      <div class="map-marker-foot-acts">
+        ${activeCount > 0 ? `<button type="button" class="btn btn-reset" data-map="marker-clear" data-tok="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}">Alle entfernen</button>` : ''}
+        <button type="button" class="btn" data-map="marker-close">Fertig</button>
+      </div>
+    </div>`;
+}
+async function updateTokenMarkers(tokId, layer, nextMarkers) {
+  const hit = findObj(layer || M.layer, tokId);
+  if (!hit || hit.kind !== 'token') return;
+  if (!canEditTokenMarkers(hit.obj)) { toast('🔒 Keine Berechtigung für dieses Token.'); return; }
+  const clean = [...new Set((nextMarkers || []).map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 16);
+  if (clean.length) hit.obj.markers = clean;
+  else delete hit.obj.markers;
+  hit.obj.seq = (hit.obj.seq || 0) + 1;
+  refreshBars();
+  M.gearDirty = true;
+  syncPop();
+  fillMarkerDlg();
+  await commit({ kind: 'setTokenMarkers', layer: hit.layer, id: hit.obj.id, markers: clean });
+  refreshBars();
+  fillMarkerDlg();
 }
 
 function objOpacity(o) {
@@ -704,6 +823,7 @@ function tokenHtml(t, layer) {
    const bars = Array.isArray(t.bars) && t.bars.length ? t.bars : ['lp', 'mlp'];
    return `<div class="map-hit map-token ${picked(t.id) ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="token" data-layer="${layer}" style="left:${box.x}px;top:${box.y}px;width:${Math.max(32, box.w)}px;height:${Math.max(32, box.h)}px;z-index:${toInt(t.z, 0)};transform:rotate(${nnum(t.rot)}deg);--bars:${barPlace === namePlace ? bars.length : 0}">
      <div class="map-tok-face">${face}</div>
+     <div class="map-tok-badges">${tokenBadgesHtml(t)}</div>
      <div class="map-tok-bars place-${barPlace}">${barsHtml(t.charId, bars)}</div>
      <span class="map-tok-name place-${namePlace}">${esc(t.label || '')}</span>
   </div>`;
@@ -770,6 +890,7 @@ function fillWorld() {
   world.innerHTML = `${bgSrc ? `<img class="map-bg" alt="" src="${esc(bgSrc)}" width="${w}" height="${h}">` : ''}<div class="map-props">${propsHtml(visibleBag(M.scene.map), 'map')}${propsHtml(visibleBag(M.scene.play), 'play')}</div>${gm ? `<div class="map-gm-wrap"><div class="map-props">${propsHtml(M.gm, 'gm')}</div></div>` : ''}`;
   applyCam();
   syncPop();
+  if (M.markerDlg) fillMarkerDlg();
 }
 function objectRows(layer) {
   const bag = layerDoc(layer);
@@ -2342,11 +2463,16 @@ function syncPop() {
     return;
    }
    const keys = hit.obj.bars || ['lp', 'mlp'];
+   const canMark = canEditTokenMarkers(hit.obj);
+   const activeMarkCnt = canMark ? tokenSelectedMarkerIds(hit.obj).length : 0;
+   const markBtn = canMark
+     ? `<button type="button" class="map-pip-marker-btn${activeMarkCnt ? ' on' : ''}" data-map="markers" data-id="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" title="Token-Markierungen (${activeMarkCnt} aktiv)" aria-label="Token-Markierungen">${MARKER_BTN_SVG}${activeMarkCnt ? `<em class="map-pip-marker-cnt">${activeMarkCnt}</em>` : ''}</button>`
+     : '';
    pop.innerHTML = `<div class="map-pips">${keys.map((k) => {
      const info = hit.obj.charId ? barInfo(hit.obj.charId, k) : { current: toInt(hit.obj.values?.[k], 0), color: M.index?.resColors?.[k] || '#38bdf8' };
      if (!info) return '';
      return `<button type="button" class="map-pip" style="--c:${info.color}" data-map="pip" data-key="${esc(k)}" data-id="${esc(hit.obj.id)}">${info.current}</button>`;
-  }).join('')}<button type="button" class="btn" data-map="gear" aria-label="Token-Einstellungen">⚙</button></div>`;
+  }).join('')}${markBtn}<button type="button" class="btn" data-map="gear" aria-label="Token-Einstellungen">⚙</button></div>`;
   anchorPop(pop, hit);
 }
 async function applyPip(id, key, delta) {
@@ -3096,6 +3222,47 @@ function onClick(e) {
     return;
   }
   if (act === 'gear') { M.gear = !M.gear; M.gearDirty = true; const hit = selected(); if (M.gear && hit?.obj?.charId) fetchForeignCharacterSheet(hit.obj.charId).then(() => { M.gearDirty = true; syncPop(); }); syncPop(); return; }
+  if (act === 'markers') {
+    const id = b.dataset.id || selected()?.obj?.id || '';
+    const layer = b.dataset.layer || selected()?.layer || M.layer;
+    if (!id) return;
+    if (M.markerDlg && M.markerDlg.id === id && M.markerDlg.layer === layer) {
+      M.markerDlg = null;
+      fillMarkerDlg();
+      return;
+    }
+    M.markerDlg = { id, layer };
+    fillMarkerDlg();
+    if (!M.offline) {
+      fetchTokenMarkers(false).then(() => { fillMarkerDlg(); refreshBars(); M.gearDirty = true; syncPop(); });
+    }
+    return;
+  }
+  if (act === 'marker-toggle') {
+    const tokId = b.dataset.tok || '';
+    const layer = b.dataset.layer || M.layer;
+    const mid = b.dataset.mid || '';
+    const hit = findObj(layer, tokId);
+    if (!hit || hit.kind !== 'token' || !mid) return;
+    const cur = new Set(Array.isArray(hit.obj.markers) ? hit.obj.markers : []);
+    if (cur.has(mid)) cur.delete(mid);
+    else cur.add(mid);
+    const ordered = campVisibleMarkers().map((m) => m.id).filter((id) => cur.has(id));
+    cur.forEach((id) => { if (!ordered.includes(id)) ordered.push(id); });
+    updateTokenMarkers(tokId, layer, ordered);
+    return;
+  }
+  if (act === 'marker-clear') {
+    const tokId = b.dataset.tok || '';
+    const layer = b.dataset.layer || M.layer;
+    updateTokenMarkers(tokId, layer, []);
+    return;
+  }
+  if (act === 'marker-close') {
+    M.markerDlg = null;
+    fillMarkerDlg();
+    return;
+  }
   if (act === 'save-default') {
     const hit = selected();
     if (!hit) return;
@@ -3588,6 +3755,8 @@ function onKey(e) {
   if (e.key === 'Escape') {
     M.deckGear = '';
     fillGear();
+    M.markerDlg = null;
+    fillMarkerDlg();
     M.gear = false;
     hideFloats();
     M.place = null;
@@ -3643,6 +3812,23 @@ function onLive(msg) {
     if (msg.senderTabId !== LIVE_TAB_ID) fillWorld();
     return;
   }
+  if (msg?.type === 'status_live' && msg.charId) {
+    const li = (CLOUD.list || []).find((c) => c && c.id === msg.charId);
+    if (li) li.activeStatuses = Array.isArray(msg.activeStatuses) ? msg.activeStatuses : [];
+    refreshBars();
+    return;
+  }
+  if (msg?.type === 'custom_icons_live') {
+    refreshBars();
+    return;
+  }
+  if (msg?.type === 'token_markers_live') {
+    refreshBars();
+    fillMarkerDlg();
+    M.gearDirty = true;
+    syncPop();
+    return;
+  }
   if (!msg || msg.campaignId !== M.campId) return;
   if (msg.senderTabId === LIVE_TAB_ID) { M.live = true; return; }
   M.live = true;
@@ -3690,8 +3876,11 @@ function refreshBars() {
   if (gesture || !$('mapWorld')) return;
   mount.querySelectorAll('.map-hit[data-kind="token"]').forEach((el) => {
     const found = findObj(el.dataset.layer, el.dataset.id);
+    if (!found) return;
     const box = el.querySelector('.map-tok-bars');
-    if (found && box) box.innerHTML = barsHtml(found.obj.charId, found.obj.bars);
+    if (box) box.innerHTML = barsHtml(found.obj.charId, found.obj.bars);
+    const badges = el.querySelector('.map-tok-badges');
+    if (badges) badges.innerHTML = tokenBadgesHtml(found.obj);
   });
 }
 function bind() {
@@ -4005,6 +4194,14 @@ function bind() {
     zoomAt(box.left + box.width / 2, box.top + box.height / 2, (toInt(e.target.value, 100) / 100) / M.cam.s);
   });
   document.addEventListener('pointerdown', (e) => {
+    if (M.markerDlg) {
+      const mdlg = $('mapMarkerDlg');
+      if (mdlg && !mdlg.hidden && !e.target?.closest?.('#mapMarkerDlg,[data-map="markers"]')) {
+        M.markerDlg = null;
+        M.gearDismissedAt = Date.now();
+        fillMarkerDlg();
+      }
+    }
     if (!M.deckGear) return;
     const dlg = $('mapGearDlg');
     if (!dlg || dlg.hidden) return;
@@ -4042,6 +4239,8 @@ function ensureCss() {
  export async function bootMap(params) {
   ensureCss();
   liftFloats();
+  loadCustomIconsCache();
+  loadTokenMarkersCache();
   document.body.classList.add('map-mode');
   const editor = params.get('editor') === '1' || params.get('offline') === '1';
   document.title = editor ? 'Karten-Editor – Scherbensturm' : 'Karte – Scherbensturm';
@@ -4059,7 +4258,11 @@ function ensureCss() {
      await reload({ fitCam: true });
      return;
   }
-   await fetchLobbyList(true);
+   await Promise.all([
+     fetchLobbyList(true),
+     fetchCustomIcons(false),
+     fetchTokenMarkers(false)
+   ]);
    loadMapPrefs();
   if (!CLOUD.currentUser && !CLOUD.isAdmin) {
     mount.innerHTML = deniedHtml('Melde dich in der Lobby an, dann öffne die Karte erneut.');

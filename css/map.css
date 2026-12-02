@@ -324,3 +324,50 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
    .map-deck-ava{width:30px;height:30px}
    .map-deck-hint{display:none}
  }
+
+/* Token miniature status & custom marker badges (top-right overlapping corner) */
+.map-tok-badges{position:absolute;top:-5px;right:-5px;z-index:5;display:flex;flex-direction:row-reverse;flex-wrap:wrap;justify-content:flex-start;align-content:flex-start;gap:2px;max-width:calc(100% + 10px);pointer-events:none}
+.map-tok-badge{position:relative;width:14px;height:14px;min-width:14px;min-height:14px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgba(15,23,42,.92);border:1.5px solid rgba(248,250,252,.85);box-shadow:0 1px 3px rgba(0,0,0,.85);box-sizing:border-box;overflow:visible;flex:none;color:#f8fafc}
+.map-tok-badge.status.pos{border-color:#34d399;color:#6ee7b7}
+.map-tok-badge.status.neg{border-color:#fb7185;color:#fda4af}
+.map-tok-badge.status.ext{border-color:#fbbf24;color:#fde68a}
+.map-tok-badge.marker{border-color:color-mix(in srgb,var(--acc,#38bdf8) 85%,#ffffff);background:rgba(15,23,42,.95)}
+.map-tok-badge .map-tok-badge-img,.map-hit .map-tok-badge img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;pointer-events:none}
+.map-tok-badge .map-tok-badge-svg{width:9px;height:9px;display:block;pointer-events:none}
+.map-tok-badge-stk{position:absolute;right:-3px;bottom:-3px;min-width:8px;height:8px;padding:0 2px;border-radius:999px;background:#0f172a;border:1px solid currentColor;color:#fff;font-style:normal;font-size:6.5px;line-height:7px;font-weight:900;text-align:center;box-shadow:0 1px 2px rgba(0,0,0,.9);pointer-events:none}
+
+/* Round intricate token marker button next to resource pips */
+.map-pip-marker-btn{position:relative;width:36px;height:36px;min-width:36px;min-height:36px;max-width:36px;flex:none;padding:0;border-radius:50%;border:2px solid color-mix(in srgb,var(--acc,#38bdf8) 72%,var(--bdr));background:color-mix(in srgb,var(--acc,#38bdf8) 18%,var(--surf));color:var(--txt);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .12s ease,box-shadow .15s ease,border-color .15s ease,background .15s ease}
+.map-pip-marker-btn:hover{transform:scale(1.06);border-color:var(--acc,#38bdf8)}
+.map-pip-marker-btn.on{border-color:var(--acc,#38bdf8);background:color-mix(in srgb,var(--acc,#38bdf8) 32%,var(--surf));color:var(--accT,#fff);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc,#38bdf8) 36%,transparent),0 0 10px color-mix(in srgb,var(--acc,#38bdf8) 55%,transparent)}
+.map-marker-btn-ico{width:20px;height:20px;display:block;flex:none}
+.map-pip-marker-cnt{position:absolute;top:-4px;right:-4px;min-width:15px;height:15px;padding:0 3px;border-radius:999px;background:var(--acc,#38bdf8);color:var(--accT,#fff);font-style:normal;font-size:9px;line-height:15px;font-weight:900;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.55);pointer-events:none}
+
+/* Token marker multi-select dialog */
+.map-marker-dlg{position:fixed;z-index:45;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100vw - 24px));max-height:min(80vh,620px);display:flex;flex-direction:column;gap:10px;padding:14px;background:var(--surf);color:var(--txt);border:1px solid var(--bdr);border-radius:16px;box-shadow:0 20px 52px rgba(0,0,0,.52);box-sizing:border-box}
+.map-marker-dlg[hidden]{display:none!important}
+.map-marker-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none;padding-bottom:8px;border-bottom:1px solid var(--bdr)}
+.map-marker-title{display:flex;align-items:center;gap:10px;min-width:0}
+.map-marker-title .map-marker-btn-ico{width:24px;height:24px;color:var(--acc,#38bdf8)}
+.map-marker-title h2{margin:0;font-size:14px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map-marker-title .map-note{margin:2px 0 0}
+.map-marker-x{width:34px;min-width:34px;height:34px;min-height:34px;padding:0;flex:none;justify-content:center}
+.map-marker-grid{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;padding:4px 2px}
+.map-marker-opt{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;padding:8px 6px;border-radius:12px;border:2px solid var(--bdr);background:var(--surf2);color:var(--txt);cursor:pointer;text-align:center;transition:transform .12s ease,border-color .15s ease,box-shadow .15s ease,background .15s ease}
+.map-marker-opt:hover{border-color:color-mix(in srgb,var(--acc,#38bdf8) 60%,var(--bdr));background:color-mix(in srgb,var(--acc,#38bdf8) 10%,var(--surf2))}
+.map-marker-opt.on{border-color:var(--acc,#38bdf8);background:color-mix(in srgb,var(--acc,#38bdf8) 22%,var(--surf2));box-shadow:0 0 0 2px color-mix(in srgb,var(--acc,#38bdf8) 48%,transparent),0 0 16px color-mix(in srgb,var(--acc,#38bdf8) 42%,transparent);transform:translateY(-1px)}
+.map-marker-thumb{width:46px;height:46px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.55);border:1.5px solid color-mix(in srgb,var(--bdr) 80%,transparent);flex:none}
+.map-marker-opt.on .map-marker-thumb{border-color:var(--acc,#38bdf8);box-shadow:0 0 10px color-mix(in srgb,var(--acc,#38bdf8) 55%,transparent)}
+.map-marker-thumb img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.map-marker-lbl{font-size:11px;font-weight:800;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.map-marker-chk{position:absolute;top:5px;right:5px;width:18px;height:18px;border-radius:50%;background:var(--acc,#38bdf8);color:var(--accT,#fff);font-size:11px;font-weight:900;line-height:18px;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.map-marker-empty{padding:18px 12px;border:1px dashed var(--bdr);border-radius:12px;text-align:center;font-size:12px;line-height:1.5;color:var(--mut)}
+.map-marker-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;flex:none;padding-top:8px;border-top:1px solid var(--bdr)}
+.map-marker-foot-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+@media (max-width:800px){
+  .map-marker-dlg{left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-height:none;transform:none}
+  .map-marker-dlg .btn{font-size:16px;min-height:44px}
+  .map-marker-grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+  .map-marker-opt{min-height:92px;padding:10px 6px}
+}
+
