@@ -546,6 +546,16 @@ export function closeCtxMenu(opts={}){
 }
 export function openCtxMenu(opts={}){
   const key=String(opts.key||'');
+  const prevWinX=window.scrollX, prevWinY=window.scrollY;
+  const sameMenuReopen=Boolean(key&&CTX_MENU.open&&CTX_MENU.key===key&&opts.forceOpen);
+  let prevBodyTop=0, prevNearBottom=false;
+  if(sameMenuReopen){
+    const prevBody=document.querySelector('#ctxMenuPanel .ctx-body');
+    if(prevBody){
+      prevBodyTop=prevBody.scrollTop;
+      prevNearBottom=(prevBody.scrollHeight - prevBody.clientHeight - prevBody.scrollTop) <= 24;
+    }
+  }
   if(key&&CTX_MENU.open&&CTX_MENU.key===key&&!opts.forceOpen){
     closeCtxMenu();
     return false;
@@ -574,9 +584,16 @@ export function openCtxMenu(opts={}){
     const panel=$('ctxMenuPanel');
     if(panel) positionFloatingMenu(panel,opts.anchorEl||null,opts);
   }
+  if(sameMenuReopen){
+    const nextBody=document.querySelector('#ctxMenuPanel .ctx-body');
+    if(nextBody){
+      nextBody.scrollTop=prevNearBottom?nextBody.scrollHeight:prevBodyTop;
+    }
+  }
   if(opts.anchorEl&&opts.anchorEl.isConnected) opts.anchorEl.setAttribute('aria-expanded','true');
   hooks.hideTooltip?.();
   syncBodyScrollLock();
+  if(window.scrollY!==prevWinY||window.scrollX!==prevWinX) window.scrollTo(prevWinX,prevWinY);
   return true;
 }
 export function closePwDropdown(){
@@ -779,7 +796,7 @@ export function setModalSwipeCleanup(fn){ modalSwipeCleanup=fn; }
 export function cleanupModalSwipe(){if(typeof modalSwipeCleanup==='function'){try{modalSwipeCleanup();}catch(_){}}modalSwipeCleanup=null;}
 export const loadPwMode=()=>{try{return localStorage.getItem(PW_MODE_KEY)==='edit'?'edit':'view';}catch(e){return 'view';}};
 export const pwQuickKey=(kind,id)=>`${kind==='augment'?'augment':'power'}:${id}`;
-export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,infoTab:'dice',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelSecId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
+export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,infoTab:'dice',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
 export function setPwMode(mode){
   const prev=UI.pwMode==='edit'?'edit':'view';
   const m=mode==='edit'?'edit':'view';

@@ -76,20 +76,43 @@ function renderMain(){
   const viewKey=UI.inLobby?'lobby':('sheet:'+S.activeTab);
   const sameView=mainEl.childElementCount>0&&mainEl.dataset.lastViewKey===viewKey;
   const snap=sameView?captureScrollState(mainEl):null;
+  const prevMinH=sameView?mainEl.style.minHeight:'';
+  if(sameView){
+    const curH=mainEl.offsetHeight;
+    if(curH>0) mainEl.style.minHeight=`${curH}px`;
+  }
   if(UI.inLobby){
     mainEl.innerHTML=tplLobbyScreen();
     mainEl.dataset.lastViewKey=viewKey;
     if(snap) restoreScrollState(mainEl,snap);
+    if(sameView) requestAnimationFrame(()=>{mainEl.style.minHeight=prevMinH;});
     return;
   }
   mainEl.innerHTML=S.activeTab==='attributes'?tplAttributes():S.activeTab==='skills'?tplSkills():S.activeTab==='powers'?tplPowers():S.activeTab==='chronicle'?tplChronicle():tplEquipment();
   mainEl.dataset.lastViewKey=viewKey;
   if(S.activeTab==='powers'||S.activeTab==='equipment') autoSizeAllTextareas();
   if(snap) restoreScrollState(mainEl,snap);
+  if(sameView){
+    requestAnimationFrame(()=>{
+      mainEl.style.minHeight=prevMinH;
+      if(snap&&(window.scrollY!==snap.winY||window.scrollX!==snap.winX)) window.scrollTo(snap.winX,snap.winY);
+    });
+  }
   if(UI.openPwMenu) repositionOpenPwMenus();
 }
 
-function renderAll(userSave=true){if(UI.mapOpen)return;applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);}
+function renderAll(userSave=true){
+  if(UI.mapOpen)return;
+  const mainEl=$('mainMount');
+  const viewKey=UI.inLobby?'lobby':('sheet:'+S.activeTab);
+  const sameView=Boolean(mainEl&&mainEl.childElementCount>0&&mainEl.dataset.lastViewKey===viewKey);
+  const prevWinX=window.scrollX, prevWinY=window.scrollY;
+  applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);
+  if(sameView&&(window.scrollY!==prevWinY||window.scrollX!==prevWinX)){
+    window.scrollTo(prevWinX,prevWinY);
+    requestAnimationFrame(()=>{if(window.scrollY!==prevWinY||window.scrollX!==prevWinX)window.scrollTo(prevWinX,prevWinY);});
+  }
+}
 function renderFxPrompt(){let mount=$('fxPromptMount');if(!mount){mount=document.createElement('div');mount.id='fxPromptMount';document.body.appendChild(mount);}mount.innerHTML=renderFxPromptHtml();}
 
 const updateCalcDOM=()=>syncLiveCalculations();
@@ -1204,6 +1227,36 @@ document.addEventListener('click',async e=>{
       sanitizeSecHierarchy(S.powerSections);
       renderMain(); save(); toast('Sektion entfernt (Kräfte, freie Augmente & Untersektionen wurden behalten)'); break;
     }
+    case 'confirm-del-sec-powers': {
+      const sid=String(el.dataset.id||'').trim();
+      const sec=S.powerSections.find(s=>s.id===sid);
+      UI.confirmDelSecPowersId=null;
+      closeCtxMenu({silent:true});
+      if(!sid||!sec) break;
+      const toDelete=S.powers.filter(p=>p.sectionId===sid);
+      if(!toDelete.length){ toast('Keine Kräfte direkt in dieser Sektion vorhanden.'); break; }
+      const delIds=new Set(toDelete.map(p=>p.id));
+      const prevWinX=window.scrollX, prevWinY=window.scrollY;
+      if(UI.pwQuickEditIds instanceof Set){
+        delIds.forEach(pid=>UI.pwQuickEditIds.delete(pwQuickKey('power',pid)));
+      }
+      withPoolSync(()=>{
+        S.augments.forEach(a=>{
+          if(a.parentPowerId&&delIds.has(a.parentPowerId)){
+            a.parentPowerId='';
+            a.sectionId=sid;
+          }
+        });
+        S.powers=S.powers.filter(p=>!delIds.has(p.id));
+        logChron(`${toDelete.length} ${toDelete.length===1?'Kraft':'Kräfte'} aus Sektion „${sec.name||'Sektion'}“ gelöscht.`);
+      });
+      if(D.powerKind==='power'&&delIds.has(D.powerId)){D.powerKind=null;D.powerId=null;}
+      syncDiceFromSheet(); renderAll();
+      window.scrollTo(prevWinX,prevWinY);
+      requestAnimationFrame(()=>window.scrollTo(prevWinX,prevWinY));
+      toast(`🧹 ${toDelete.length} ${toDelete.length===1?'Kraft':'Kräfte'} aus „${sec.name||'Sektion'}“ gelöscht`);
+      break;
+    }
     case 'ask-sec-pull': {const sec=S.powerSections.find(s=>s.id===el.dataset.id);UI.confirmSecPullId=el.dataset.id;renderMain();if(sec&&sec.filterArt)toast(`⚠️ Sicherheitsabfrage (1/2): Alle Kräfte & freien Augmente mit „${sec.filterArt}“ hierher verschieben? Bitte (2/2) bestätigen.`);break;}
     case 'cancel-sec-pull': UI.confirmSecPullId=null; renderMain(); break;
     case 'confirm-sec-pull': {
@@ -1331,16 +1384,36 @@ document.addEventListener('click',async e=>{
     }
     case 'reset-pw-filter': UI.pwFilterTypes=[]; UI.pwFilterArts=[]; UI.pwFilterActionSubs=[]; UI.pwFilterTiers=[]; UI.pwFilterTags=[]; renderMain(); toast('Kräfte-Filter zurückgesetzt'); break;
     case 'collapse-all-pw': {const v=el.dataset.val==='1';[...S.powers,...S.augments,...S.powerSections].forEach(it=>{it.collapsed=v;});renderMain();save(false);break;}
-    case 'ask-del-pw': UI.confirmDelId=el.dataset.id; if(document.activeElement) document.activeElement.blur(); renderMain(); break;
-    case 'cancel-del-pw': UI.confirmDelId=null; renderMain(); break;
+    case 'ask-del-pw': {
+      const prevWinX=window.scrollX, prevWinY=window.scrollY;
+      UI.confirmDelId=el.dataset.id;
+      if(document.activeElement) document.activeElement.blur();
+      renderMain();
+      window.scrollTo(prevWinX,prevWinY);
+      requestAnimationFrame(()=>window.scrollTo(prevWinX,prevWinY));
+      break;
+    }
+    case 'cancel-del-pw': {
+      const prevWinX=window.scrollX, prevWinY=window.scrollY;
+      UI.confirmDelId=null;
+      renderMain();
+      window.scrollTo(prevWinX,prevWinY);
+      break;
+    }
     case 'confirm-del-pw': {
+      const prevWinX=window.scrollX, prevWinY=window.scrollY;
       const id=el.dataset.id, isAug=el.dataset.kind==='augment'; UI.confirmDelId=null;
+      closeCtxMenu({silent:true});
       if(UI.pwQuickEditIds instanceof Set) UI.pwQuickEditIds.delete(pwQuickKey(isAug?'augment':'power',id));
       withPoolSync(()=>{
         if(isAug){const a=S.augments.find(x=>x.id===id);S.augments=S.augments.filter(x=>x.id!==id);logChron(`Augment gelöscht${a?.name?`: "${a.name}"`:''}.`);}
         else{const p=S.powers.find(x=>x.id===id);const inheritedSec=getValidPwSecId(p?.sectionId);S.augments.forEach(a=>{if(a.parentPowerId===id){a.parentPowerId='';a.sectionId=inheritedSec;}});S.powers=S.powers.filter(x=>x.id!==id);logChron(`Kraft gelöscht${p?.name?`: "${p.name}"`:''}.`);}
       });
-      syncDiceFromSheet(); renderAll(); toast('Eintrag gelöscht'); break;
+      if(D.powerId===id&&(D.powerKind===(isAug?'augment':'power'))){D.powerKind=null;D.powerId=null;}
+      syncDiceFromSheet(); renderAll();
+      window.scrollTo(prevWinX,prevWinY);
+      requestAnimationFrame(()=>window.scrollTo(prevWinX,prevWinY));
+      toast('Eintrag gelöscht'); break;
     }
     case 'move-pw': movePwOrder(el.dataset.id,el.dataset.dir); break;
     case 'move-aug': moveAugOrder(el.dataset.id,el.dataset.dir); break;
