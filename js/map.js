@@ -2465,6 +2465,10 @@ function beginPan(e) {
   $('mapStage')?.classList.add('panning');
 }
 function onPointerDown(e) {
+  if (M.gearDismissedAt && Date.now() - M.gearDismissedAt < 80 && e.target.closest('#mapStage')) {
+    M.gearDismissedAt = 0;
+    return;
+  }
   const deckResizer = e.target.closest('[data-map="deck-resize"]');
   if (deckResizer && canControl() && M.deckOpen && e.button === 0) {
     e.preventDefault();
@@ -3863,6 +3867,18 @@ function bind() {
     if (!box || !M.cam.s) return;
     zoomAt(box.left + box.width / 2, box.top + box.height / 2, (toInt(e.target.value, 100) / 100) / M.cam.s);
   });
+  document.addEventListener('pointerdown', (e) => {
+    if (!M.deckGear) return;
+    const dlg = $('mapGearDlg');
+    if (!dlg || dlg.hidden) return;
+    if (e.target?.closest?.('#mapGearDlg,[data-map="deck-gear"]')) return;
+    const active = document.activeElement;
+    if (active && dlg.contains(active) && typeof active.blur === 'function') active.blur();
+    M.deckGear = '';
+    M.gearDismissedAt = Date.now();
+    fillGear();
+    fillDeck();
+  }, true);
   document.addEventListener('keydown', onKey);
   offLive = onLiveMapEvent(onLive);
   pollTimer = setInterval(() => { if (!document.hidden && !gesture) reload({ quiet: true }); }, 5000);
