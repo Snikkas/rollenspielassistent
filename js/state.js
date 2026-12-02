@@ -221,7 +221,7 @@ export const getEffectiveBlockZoneLabel=item=>String(item?.blockZone||'').trim()
 export const makeWeapon=(wType='melee')=>({id:uid(),name:'',color:'',bgColor:'',collapsed:false,equipped:true,hand:'',img:'',wType:normWeaponType(wType),wAttr:'PR',skillId:'',grip:'',ammoId:'',dmgPool:'lp',dmgType:'',dmgMlpBonus:'0',dmgTypesMlp:[],blockZone:'',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],eqMods:[],notes:''});
 export const makeAmmo=(name='',qty=20)=>({id:uid(),name,color:'',bgColor:'',collapsed:false,img:'',qty:toInt(qty,20),dmgType:'',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],notes:''});
 export const makeArmor=(arType='armor')=>({id:uid(),arType:normArmorType(arType),name:'',color:'',bgColor:'',collapsed:false,equipped:true,img:'',grp:'0',protCut:'0',protPierce:'0',protImpact:'0',mentalProt:'0',customProt:[],zones:[],extraZones:[],blockMod:'0',blockZone:'',wAttr:'ST',skillId:'',dmgPool:'lp',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],eqMods:[],notes:''});
-export const makeInvItem=(secId='')=>({id:uid(),name:'',color:'',bgColor:'',collapsed:false,equipped:false,img:'',category:'Inventar',qty:'1',notes:'',sectionId:String(secId||''),linkedEq:null,eqMods:[]});
+export const makeInvItem=(secId='')=>({id:uid(),name:'',color:'',bgColor:'',collapsed:false,equipped:false,img:'',category:'Inventar',qty:'1',notes:'',sectionId:String(secId||''),linkedEq:null,eqMods:[],consumable:false,charges:1,maxCharges:1,unlimitedCharges:false,consumeOverMax:false,consumeEffects:[]});
 export const makeEqSecMeta=()=>({weapons:{collapsed:false,color:'',bgColor:''},ammos:{collapsed:false,color:'',bgColor:''},armors:{collapsed:false,color:'',bgColor:''},inventory:{collapsed:false,color:'',bgColor:''}});
 export const makeChrSecMeta=()=>({training:{collapsed:false,color:'',bgColor:''},skills:{collapsed:false,color:'',bgColor:''},powers:{collapsed:false,color:'',bgColor:''}});
 export const makeBaseSection=(parentSectionId='',extra={})=>({id:uid(),name:'Neue Sektion',color:'',bgColor:'',collapsed:false,...extra,parentSectionId:String(parentSectionId||'')});
@@ -1859,7 +1859,10 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
     const rawLnk=(it?.linkedEq&&typeof it.linkedEq==='object'&&['weapon','armor','ammo'].includes(it.linkedEq.kind)&&String(it.linkedEq.id||'').trim())
       ?{kind:it.linkedEq.kind,id:String(it.linkedEq.id).trim()}
       :null;
-    return {...makeInvItem(sid),...(it||{}),id:it?.id||uid(),color:isHex(it?.color)?it.color:'',bgColor:isHex(it?.bgColor)?it.bgColor:'',collapsed:Boolean(it?.collapsed),equipped:Boolean(it?.equipped),img:String(it?.img||''),name:String(it?.name||''),category:String(it?.category||'Inventar'),qty:String(it?.qty??'1'),notes:String(it?.notes||''),sectionId:sid,linkedEq:rawLnk,eqMods:normEqMods(it?.eqMods)};
+    const consumeEffects=Array.isArray(it?.consumeEffects)?it.consumeEffects.filter(e=>e&&String(e.res||'').trim()).map(e=>({res:String(e.res).trim(),amt:Math.max(0,toInt(e.amt,0))})):[];
+    const maxCharges=Math.max(1,toInt(it?.maxCharges,Math.max(1,toInt(it?.charges,1))));
+    const charges=Math.max(0,toInt(it?.charges,maxCharges));
+    return {...makeInvItem(sid),...(it||{}),id:it?.id||uid(),color:isHex(it?.color)?it.color:'',bgColor:isHex(it?.bgColor)?it.bgColor:'',collapsed:Boolean(it?.collapsed),equipped:Boolean(it?.equipped),img:String(it?.img||''),name:String(it?.name||''),category:String(it?.category||'Inventar'),qty:String(it?.qty??'1'),notes:String(it?.notes||''),sectionId:sid,linkedEq:rawLnk,eqMods:normEqMods(it?.eqMods),consumable:Boolean(it?.consumable),charges,maxCharges,unlimitedCharges:Boolean(it?.unlimitedCharges),consumeOverMax:Boolean(it?.consumeOverMax),consumeEffects};
   }):def.inventory;
   syncEquipmentToInventory(sheet);
   sheet.bioImages=Array.isArray(raw.bioImages)?raw.bioImages.filter(im=>im&&im.url).map(im=>({id:im.id||uid(),url:String(im.url),caption:String(im.caption||'')})):[];

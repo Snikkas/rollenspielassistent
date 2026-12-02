@@ -54,7 +54,7 @@ import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx
+  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx, applyResourceRestoreLocal
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
@@ -2137,6 +2137,69 @@ document.addEventListener('click',async e=>{
         invalidateModsCache(); syncDiceFromSheet();
         renderHeader(); renderMain(); if(D.open) renderDice(); save();
       }
+      break;
+    }
+    case 'toggle-inv-consumable': {
+      const it=(S.inventory||[]).find(x=>x.id===el.dataset.id);
+      if(it&&!it.linkedEq){
+        it.consumable=!it.consumable;
+        if(it.consumable){
+          if(!Array.isArray(it.consumeEffects)||!it.consumeEffects.length) it.consumeEffects=[{res:'lp',amt:5}];
+          if(!it.maxCharges||toInt(it.maxCharges,0)<=0){
+            const q=Math.max(1,toInt(it.qty,1));
+            it.maxCharges=q;
+            it.charges=q;
+          }
+        }
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'toggle-inv-unlimited': {
+      const it=(S.inventory||[]).find(x=>x.id===el.dataset.id);
+      if(it&&!it.linkedEq){ it.unlimitedCharges=!it.unlimitedCharges; renderMain(); save(); }
+      break;
+    }
+    case 'toggle-inv-overmax': {
+      const it=(S.inventory||[]).find(x=>x.id===el.dataset.id);
+      if(it&&!it.linkedEq){ it.consumeOverMax=!it.consumeOverMax; renderMain(); save(); }
+      break;
+    }
+    case 'step-inv-charges': {
+      const it=(S.inventory||[]).find(x=>x.id===el.dataset.id), d=toInt(el.dataset.d,0);
+      if(it&&!it.linkedEq&&d!==0){
+        const next=Math.max(0,toInt(it.charges,1)+d);
+        it.charges=next;
+        if(next>Math.max(1,toInt(it.maxCharges,1))) it.maxCharges=next;
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'rm-inv-eff': {
+      const it=(S.inventory||[]).find(x=>x.id===el.dataset.id), idx=toInt(el.dataset.eidx,-1);
+      if(it&&Array.isArray(it.consumeEffects)&&idx>=0&&idx<it.consumeEffects.length){
+        it.consumeEffects.splice(idx,1);
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'use-inv-item': {
+      const it=(S.inventory||[]).find(x=>x.id===el.dataset.id);
+      if(!it||it.linkedEq||!it.consumable) break;
+      const effs=(Array.isArray(it.consumeEffects)?it.consumeEffects:[]).filter(e=>e&&String(e.res||'').trim()&&toInt(e.amt,0)>0);
+      if(!effs.length){ toast('⚠️ Bitte zuerst mindestens einen Sekundärattribut-Effekt konfigurieren.'); break; }
+      const unlimited=Boolean(it.unlimitedCharges);
+      const curCh=Math.max(0,toInt(it.charges,0));
+      if(!unlimited&&curCh<=0){ toast('⚠️ Keine Aufladungen mehr übrig!'); break; }
+      const res=applyResourceRestoreLocal(effs,{overMax:Boolean(it.consumeOverMax)},S);
+      if(!unlimited) it.charges=Math.max(0,curCh-1);
+      const nm=String(it.name||'').trim()||'Gegenstand';
+      const maxCh=Math.max(1,toInt(it.maxCharges,1));
+      const chTxt=unlimited?'∞':`${it.charges}/${maxCh}`;
+      const gainTxt=res.parts.length?res.parts.join(', '):'keine Änderung (bereits voll)';
+      logChron(`🧪 „${nm}“ verwendet: ${gainTxt} (Aufladungen: ${chTxt}).`);
+      syncLiveCalculations(); renderHeader(); renderMain(); save();
+      toast(`🧪 „${nm}“ verwendet: ${gainTxt} (${chTxt})`);
       break;
     }
     case 'open-eq-mod-picker': openEqModPicker(el,el.dataset.kind,el.dataset.id); break;
@@ -4752,6 +4815,24 @@ document.addEventListener('input',e=>{
     }
     return;
   }
+  if(el.dataset.invCharge){
+    const [id,fld]=el.dataset.invCharge.split(':'), it=(S.inventory||[]).find(x=>x.id===id);
+    if(it&&(fld==='charges'||fld==='maxCharges')){
+      const val=Math.max(fld==='maxCharges'?1:0,toInt(el.value,fld==='maxCharges'?1:0));
+      it[fld]=val;
+      if(fld==='charges'&&val>Math.max(1,toInt(it.maxCharges,1))) it.maxCharges=val;
+      save();
+    }
+    return;
+  }
+  if(el.dataset.invEffAmt){
+    const [id,eIdx]=el.dataset.invEffAmt.split(':'), it=(S.inventory||[]).find(x=>x.id===id), idx=toInt(eIdx,-1);
+    if(it&&Array.isArray(it.consumeEffects)&&it.consumeEffects[idx]){
+      it.consumeEffects[idx].amt=Math.max(0,toInt(el.value,0));
+      save();
+    }
+    return;
+  }
   if(el.dataset.pwSkcnt){
     const [kind,id]=el.dataset.pwSkcnt.split(':'),it=findPwItem(kind,id);
     if(it){
@@ -5240,7 +5321,17 @@ document.addEventListener('change',e=>{
   }
   if(el.dataset.invSecSel){const it=S.inventory.find(x=>x.id===el.dataset.invSecSel);if(it){it.sectionId=el.value;if(el.value){const par=(S.invSections||[]).find(s=>s.id===el.value);if(par)par.collapsed=false;}renderMain();save();}return;}
   if(el.dataset.pwf?.endsWith(':name')){if(!enforceUniquePwName(el))return;renderMain();save();return;}
-  if(el.dataset.pwUcostAmt||el.dataset.pwf?.endsWith(':useAmt')||el.dataset.pwHealAmt){renderMain();save();return;}
+  if(el.dataset.pwUcostAmt||el.dataset.pwf?.endsWith(':useAmt')||el.dataset.pwHealAmt||el.dataset.invCharge||el.dataset.invEffAmt){renderMain();save();return;}
+  if(el.dataset.addInvEff){
+    const id=el.dataset.addInvEff, it=(S.inventory||[]).find(x=>x.id===id), res=String(el.value||'').trim();
+    if(it&&res){
+      if(!Array.isArray(it.consumeEffects)) it.consumeEffects=[];
+      it.consumeEffects.push({res,amt:5});
+      it.consumable=true;
+      renderMain(); save();
+    }
+    return;
+  }
   if(el.dataset.addPwHeal){
     const [kind,id]=el.dataset.addPwHeal.split(':'), it=findPwItem(kind,id), res=String(el.value||'').trim();
     if(it&&res){
