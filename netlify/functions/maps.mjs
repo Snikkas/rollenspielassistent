@@ -15,7 +15,7 @@ const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
 const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
-const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "importScene"]);
+const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -146,6 +146,7 @@ function publicToken(t) {
     out.w = clamp(int(t.w, 64), 16, 4096);
     out.h = clamp(int(t.h, out.w), 16, 4096);
   }
+  if (idOk(t?.groupId)) out.groupId = t.groupId;
   return out;
 }
 function publicStroke(s) {
@@ -153,7 +154,7 @@ function publicStroke(s) {
     clamp(Math.round(num(p?.[0], 0)), -20000, 20000),
     clamp(Math.round(num(p?.[1], 0)), -20000, 20000)
   ]) : [];
-  return {
+  const out = {
     id: String(s?.id || ""),
     owner: low(s?.owner),
     color: hexOk(s?.color) ? s.color : "#f43f5e",
@@ -163,9 +164,11 @@ function publicStroke(s) {
     rot: clamp(Math.round(num(s?.rot, 0)), -360, 360),
     seq: int(s?.seq, 0)
   };
+  if (idOk(s?.groupId)) out.groupId = s.groupId;
+  return out;
 }
 function publicImage(im) {
-  return {
+  const out = {
     id: String(im?.id || ""),
     owner: low(im?.owner),
     imgId: idOk(im?.imgId) ? im.imgId : "",
@@ -177,9 +180,11 @@ function publicImage(im) {
     z: clamp(int(im?.z, 0), -100000, 100000),
     rot: clamp(Math.round(num(im?.rot, 0)), -360, 360)
   };
+  if (idOk(im?.groupId)) out.groupId = im.groupId;
+  return out;
 }
 function publicShape(s) {
-  return {
+  const out = {
     id: String(s?.id || ""),
     owner: low(s?.owner),
     x: clamp(num(s?.x, 0), -20000, 20000),
@@ -194,9 +199,11 @@ function publicShape(s) {
     rot: clamp(Math.round(num(s?.rot, 0)), -360, 360),
     seq: int(s?.seq, 0)
   };
+  if (idOk(s?.groupId)) out.groupId = s.groupId;
+  return out;
 }
 function publicText(t) {
-  return {
+  const out = {
     id: String(t?.id || ""),
     owner: low(t?.owner),
     x: clamp(num(t?.x, 0), -20000, 20000),
@@ -213,6 +220,8 @@ function publicText(t) {
     rot: clamp(Math.round(num(t?.rot, 0)), -360, 360),
     seq: int(t?.seq, 0)
   };
+  if (idOk(t?.groupId)) out.groupId = t.groupId;
+  return out;
 }
 function onBoard(obj, kind, clip) {
   if (!clip) return true;
@@ -768,6 +777,19 @@ function applyBagOp(bag, op, kind, auth) {
       if (Array.isArray(op.points) && hit.key === "strokes") hit.obj.points = publicStroke({ points: op.points }).points;
     }
     hit.obj.seq = seq;
+    return null;
+  }
+  if (kind === "setGroup") {
+    const ids = new Set(Array.isArray(op.ids) ? op.ids.map(String).filter(Boolean) : []);
+    const gid = idOk(op.groupId) ? String(op.groupId) : "";
+    for (const key of BAG_KEYS) {
+      for (const obj of (bag[key] || [])) {
+        if (!obj || !ids.has(obj.id)) continue;
+        if (gid) obj.groupId = gid;
+        else delete obj.groupId;
+        obj.seq = int(obj.seq, 0) + 1;
+      }
+    }
     return null;
   }
   if (kind === "del") {

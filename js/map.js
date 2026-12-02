@@ -338,9 +338,50 @@ function moveLocal(id, from, to) {
   moved.z = (zs.length ? Math.max(...zs) : 0) + 1;
   moved.seq = (moved.seq || 0) + 1;
   arr.push(moved);
-  M.layer = to;
-  M.selectedId = id;
+  if (to !== M.layer) {
+    M.sel = (M.sel || []).filter((x) => x !== id);
+    if (M.selectedId === id) M.selectedId = M.sel[0] || '';
+  }
   return true;
+}
+function allLayerHits(layer = M.layer) {
+  const bag = layerDoc(layer);
+  if (!bag) return [];
+  const out = [];
+  [['tokens', 'token'], ['shapes', 'shape'], ['texts', 'text'], ['images', 'image'], ['strokes', 'stroke']].forEach(([key, kind]) => {
+    (bag[key] || []).forEach((obj) => { if (obj && obj.id) out.push({ id: obj.id, kind, key, obj, layer }); });
+  });
+  return out;
+}
+function expandGroupIds(ids, layer = M.layer) {
+  const list = [...new Set((ids || []).filter(Boolean))];
+  if (!list.length) return [];
+  const hits = allLayerHits(layer);
+  const byId = new Map(hits.map((h) => [h.id, h]));
+  const groups = new Set();
+  list.forEach((id) => {
+    const g = byId.get(id)?.obj?.groupId;
+    if (g) groups.add(g);
+  });
+  if (!groups.size) return list.filter((id) => byId.has(id));
+  const out = new Set(list.filter((id) => byId.has(id)));
+  hits.forEach((h) => { if (h.obj.groupId && groups.has(h.obj.groupId)) out.add(h.id); });
+  return [...out];
+}
+function applyGroupLocal(layer, ids, groupId) {
+  const set = new Set((ids || []).filter(Boolean));
+  if (!set.size) return;
+  allLayerHits(layer).forEach((h) => {
+    if (!set.has(h.id)) return;
+    if (groupId) h.obj.groupId = groupId;
+    else delete h.obj.groupId;
+    h.obj.seq = (h.obj.seq || 0) + 1;
+  });
+}
+async function commitSequential(ops) {
+  let last = null;
+  for (const op of (ops || [])) last = await commit(op);
+  return last;
 }
 function selected() {
   if (!M.selectedId) return null;
@@ -964,12 +1005,13 @@ function rememberColor(color) {
 }
 
 function syncChrome() {
+  if (mount) mount.dataset.layer = M.layer;
   const rail = mount?.querySelector('.map-rail');
   if (rail) rail.classList.toggle('shut', !M.railOpen);
   mount?.querySelectorAll('[data-map="tool"]').forEach((el) => el.classList.toggle('on', el.dataset.tool === M.tool));
   mount?.querySelectorAll('[data-map="layer"]').forEach((el) => el.classList.toggle('on', el.dataset.layer === M.layer));
   const stage = $('mapStage');
-  if (stage) { stage.dataset.tool = M.tool; stage.className = `map-stage tool-${M.tool}`; }
+  if (stage) { stage.dataset.tool = M.tool; stage.dataset.layer = M.layer; stage.className = `map-stage tool-${M.tool}`; }
   const old = $('mapOpt');
   const hit = selected();
   const optTool = M.tool === 'select' && hit && (hit.kind === 'text' || hit.kind === 'shape') ? hit.kind : M.tool;
@@ -989,6 +1031,9 @@ function paint(full, fitCam = false) {
     mount.innerHTML = shellHtml();
     if (fitCam || !M.fitted) requestAnimationFrame(() => { fit(); M.fitted = true; });
   }
+  mount.querySelectorAll('[data-map="layer"]').forEach((el) => el.classList.toggle('on', el.dataset.layer === M.layer));
+  const stage = $('mapStage');
+  if (stage) stage.dataset.layer = M.layer;
   fillWorld();
   fillSide();
   fillDeck();
@@ -1380,21 +1425,29 @@ function pasteAt(at) {
   const dx = at.x - minX;
   const dy = at.y - minY;
   const ids = [];
+  const ops = [];
+  const grpMap = new Map();
   M.clip.forEach((row) => {
     const obj = JSON.parse(JSON.stringify(row.obj));
     obj.id = newId(row.key === 'tokens' ? 'tok_' : row.key === 'shapes' ? 'shp_' : row.key === 'texts' ? 'txt_' : row.key === 'images' ? 'imo_' : 'stk_');
     obj.seq = 1;
     obj.owner = low(CLOUD.currentUser);
+    if (obj.groupId) {
+      if (!grpMap.has(obj.groupId)) grpMap.set(obj.groupId, newId('grp_'));
+      obj.groupId = grpMap.get(obj.groupId);
+    }
     if (row.key === 'strokes') obj.points = (obj.points || []).map((p) => [p[0] + dx, p[1] + dy]);
     else { obj.x = nnum(obj.x) + dx; obj.y = nnum(obj.y) + dy; }
     addLocal(row.layer, row.key, obj);
     const field = row.key === 'tokens' ? 'token' : row.key === 'shapes' ? 'shape' : row.key === 'texts' ? 'text' : row.key === 'images' ? 'image' : 'stroke';
-    commit({ kind: 'put' + field[0].toUpperCase() + field.slice(1), layer: row.layer, [field]: obj });
+    ops.push({ kind: 'put' + field[0].toUpperCase() + field.slice(1), layer: row.layer, [field]: obj });
     ids.push(obj.id);
   });
   M.sel = ids;
   M.selectedId = ids[0] || '';
   fillWorld();
+  syncMask();
+  commitSequential(ops);
 }
 async function renameMap(name) {
   const clean = String(name || '').trim();
@@ -1787,7 +1840,7 @@ function syncMask() {
   mask.style.setProperty('--inv', inv);
   group.style.setProperty('--inv', inv);
   const hits = selectionHits().filter((h) => findObj(M.layer, h.obj.id));
-  const hit = findObj(M.layer, M.selectedId) ? selected() : null;
+  const hit = hits.length === 1 && findObj(M.layer, M.selectedId) ? selected() : null;
   mask.classList.toggle('on', Boolean(hit));
   if (hit) {
     const b = boxOf(hit.obj, hit.kind);
@@ -1797,13 +1850,15 @@ function syncMask() {
     mask.style.height = b.h + 'px';
     mask.style.transform = `rotate(${nnum(hit.obj.rot)}deg)`;
   }
-  if (hits.length < 2) { group.classList.remove('on'); return; }
+  if (hits.length < 2) { group.classList.remove('on', 'grouped'); return; }
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
   hits.forEach((h) => {
     const b = boxOf(h.obj, h.kind);
     x1 = Math.min(x1, b.x); y1 = Math.min(y1, b.y); x2 = Math.max(x2, b.x + b.w); y2 = Math.max(y2, b.y + b.h);
   });
+  const isGrouped = Boolean(hits[0]?.obj?.groupId) && hits.every((h) => h.obj.groupId === hits[0].obj.groupId);
   group.classList.add('on');
+  group.classList.toggle('grouped', isGrouped);
   group.style.left = x1 + 'px';
   group.style.top = y1 + 'px';
   group.style.width = Math.max(1, x2 - x1) + 'px';
@@ -1868,7 +1923,8 @@ function hideFloats() {
 function syncPop() {
   const pop = $('mapPop');
   if (!pop) return;
-  const hit = selected();
+  const layerSel = selectionHits().filter((h) => findObj(M.layer, h.obj.id));
+  const hit = layerSel.length === 1 ? selected() : null;
   if (!hit || hit.kind !== 'token') { pop.hidden = true; pop.innerHTML = ''; pop.dataset.id = ''; M.gear = false; return; }
   parkFloat(pop);
   const same = !pop.hidden && pop.dataset.id === hit.obj.id;
@@ -1997,6 +2053,7 @@ function clearHold() { clearTimeout(holdTimer); holdTimer = 0; }
 function startSingle(e) {
   const world = eventToWorld(e);
   M.pointer = world;
+  M.stageFocused = true;
   armHold(e, world);
   if (M.tool === 'nav') {
     gesture = { type: 'pan', pointerId: e.pointerId, start: world, sx: e.clientX, sy: e.clientY, ox: M.cam.x, oy: M.cam.y, moved: false };
@@ -2006,9 +2063,42 @@ function startSingle(e) {
   if (M.tool === 'select') {
     const found = hitAt(world);
     if (found) {
-      gesture = { type: 'drag', id: found.obj.id, kind: found.kind, layer: found.layer, start: world, origin: { x: found.obj.x, y: found.obj.y }, points0: found.kind === 'stroke' ? copyPts(found.obj.points) : null, before: cloneJson(found.obj), moved: false, pointerId: e.pointerId };
+      const grpIds = expandGroupIds([found.obj.id], found.layer);
+      const alreadyInMulti = !e.shiftKey && (M.sel || []).length > 1 && (M.sel || []).includes(found.obj.id);
+      if (e.shiftKey) {
+        M.sel = expandGroupIds([...(M.sel || []), ...grpIds], found.layer);
+      } else if (alreadyInMulti) {
+        M.sel = expandGroupIds(M.sel, found.layer);
+      } else {
+        M.sel = grpIds;
+      }
       M.selectedId = found.obj.id;
-      M.sel = e.shiftKey ? [...new Set([...(M.sel || []), found.obj.id])] : [found.obj.id];
+      const items = M.sel.map((id) => {
+        const h = findObj(found.layer, id);
+        if (!h) return null;
+        return {
+          id: h.obj.id,
+          kind: h.kind,
+          layer: h.layer,
+          origin: { x: h.obj.x, y: h.obj.y },
+          points0: h.kind === 'stroke' ? copyPts(h.obj.points) : null,
+          before: cloneJson(h.obj)
+        };
+      }).filter(Boolean);
+      gesture = {
+        type: 'drag',
+        id: found.obj.id,
+        kind: found.kind,
+        layer: found.layer,
+        start: world,
+        origin: { x: found.obj.x, y: found.obj.y },
+        points0: found.kind === 'stroke' ? copyPts(found.obj.points) : null,
+        before: cloneJson(found.obj),
+        items,
+        clickReset: (alreadyInMulti && !found.obj.groupId) ? grpIds : null,
+        moved: false,
+        pointerId: e.pointerId
+      };
       syncMask();
       syncPop();
       return;
@@ -2059,7 +2149,8 @@ function beginPan(e) {
   $('mapStage')?.classList.add('panning');
 }
 function onPointerDown(e) {
-  if (!e.target.closest('#mapStage')) return;
+  if (!e.target.closest('#mapStage')) { M.stageFocused = false; return; }
+  M.stageFocused = true;
   if (e.button === 1) { beginPan(e); return; }
   if (e.button !== 0) return;
   if (e.target.closest('.map-pop,.map-menu,.map-ask')) return;
@@ -2161,20 +2252,28 @@ function onPointerMove(e) {
     const dx = world.x - gesture.start.x;
     const dy = world.y - gesture.start.y;
     if (Math.hypot(dx, dy) > 3) gesture.moved = true;
-    const found = findObj(gesture.layer, gesture.id);
-    if (!found) return;
-    if (found.kind === 'stroke' && gesture.points0) shiftStroke(found.obj, gesture.points0, dx, dy);
-    else { found.obj.x = gesture.origin.x + dx; found.obj.y = gesture.origin.y + dy; }
-    found.obj.seq = (found.obj.seq || 0) + (gesture.moved ? 0 : 0);
-    if (found.kind === 'stroke') paintStrokeEl(found.obj);
-    else positionHit(gesture.id, found.obj, gesture.kind);
+    const list = gesture.items?.length ? gesture.items : [{ id: gesture.id, kind: gesture.kind, layer: gesture.layer, origin: gesture.origin, points0: gesture.points0 }];
+    let primary = null;
+    list.forEach((it) => {
+      const f = findObj(it.layer, it.id);
+      if (!f) return;
+      if (it.id === gesture.id) primary = f;
+      if (f.kind === 'stroke' && it.points0) {
+        shiftStroke(f.obj, it.points0, dx, dy);
+        paintStrokeEl(f.obj);
+      } else {
+        f.obj.x = it.origin.x + dx;
+        f.obj.y = it.origin.y + dy;
+        positionHit(it.id, f.obj, f.kind);
+      }
+    });
     syncMask();
     syncPop();
     const now = Date.now();
-    if (gesture.moved && now - moveSendAt > 50) {
+    if (gesture.moved && primary && list.length === 1 && now - moveSendAt > 50) {
       moveSendAt = now;
-      found.obj.seq = (found.obj.seq || 0) + 1;
-      broadcast({ kind: 'move', layer: gesture.layer, id: gesture.id, x: found.obj.x, y: found.obj.y, seq: found.obj.seq }, { ephemeral: true });
+      primary.obj.seq = (primary.obj.seq || 0) + 1;
+      broadcast({ kind: 'move', layer: gesture.layer, id: gesture.id, x: primary.obj.x, y: primary.obj.y, seq: primary.obj.seq }, { ephemeral: true });
     }
     return;
   }
@@ -2331,7 +2430,39 @@ function finishPointer(e) {
     else if (M.place.kind === 'image') placeImage(world);
   } else if (g.type === 'drag') {
     const found = findObj(g.layer, g.id);
-    if (found && g.moved && found.kind === 'stroke' && g.points0) {
+    const list = g.items?.length ? g.items : (found ? [{ id: g.id, kind: g.kind, layer: g.layer, origin: g.origin, points0: g.points0, before: g.before }] : []);
+    if (found && g.moved && list.length > 1) {
+      const free = e.altKey || !M.scene?.settings?.gridOn;
+      const pLive = boxOf(found.obj, found.kind);
+      const pSnap = free ? pLive : snapBox(pLive, false);
+      const adjX = pSnap.x - pLive.x;
+      const adjY = pSnap.y - pLive.y;
+      const undos = [];
+      const ops = [];
+      list.forEach((it) => {
+        const f = findObj(it.layer, it.id);
+        if (!f) return;
+        if (f.kind === 'stroke' && f.obj.points) {
+          if (adjX || adjY) shiftStroke(f.obj, f.obj.points, adjX, adjY);
+          f.obj.seq = (f.obj.seq || 0) + 1;
+          paintStrokeEl(f.obj);
+          const box = boxOf(f.obj, 'stroke');
+          ops.push({ kind: 'resize', layer: it.layer, id: it.id, x: box.x, y: box.y, w: box.w, h: box.h, points: f.obj.points, seq: f.obj.seq });
+        } else {
+          f.obj.x = nnum(f.obj.x) + adjX;
+          f.obj.y = nnum(f.obj.y) + adjY;
+          f.obj.seq = (f.obj.seq || 0) + 1;
+          positionHit(f.obj.id, f.obj, f.kind);
+          const box = boxOf(f.obj, f.kind);
+          ops.push({ kind: 'resize', layer: it.layer, id: it.id, x: f.obj.x, y: f.obj.y, w: f.obj.w || box.w, h: f.obj.h || box.h, seq: f.obj.seq });
+        }
+        if (it.before) undos.push({ layer: it.layer, id: it.id, kind: it.kind, obj: it.before });
+      });
+      syncMask();
+      syncPop();
+      if (undos.length) pushUndo(undos);
+      commitSequential(ops);
+    } else if (found && g.moved && found.kind === 'stroke' && g.points0) {
       const live = boxOf(found.obj, 'stroke');
       const free = e.altKey || !M.scene?.settings?.gridOn;
       const sx = free ? live.x : Math.round(live.x / CELL) * CELL;
@@ -2354,7 +2485,8 @@ function finishPointer(e) {
       commit({ kind: 'resize', layer: g.layer, id: g.id, x: found.obj.x, y: found.obj.y, w: found.obj.w || box.w, h: found.obj.h || box.h, seq: found.obj.seq });
     } else if (found) {
       const now = Date.now();
-      if (found.kind === 'text' && M.lastTextId === found.obj.id && now - (M.lastTextAt || 0) < 450) beginTextEdit(found.obj.id);
+      if (g.clickReset) M.sel = g.clickReset;
+      if (found.kind === 'text' && M.lastTextId === found.obj.id && now - (M.lastTextAt || 0) < 450 && (M.sel || []).length <= 1) beginTextEdit(found.obj.id);
       M.lastTextId = found.obj.id;
       M.lastTextAt = now;
       M.selectedId = found.obj.id;
@@ -2383,10 +2515,11 @@ function finishPointer(e) {
       };
       scan(M.layer);
     }
-    M.sel = hits;
-    M.selectedId = hits[0] || '';
+    M.sel = expandGroupIds(hits, M.layer);
+    M.selectedId = M.sel[0] || '';
     fillWorld();
     syncMask();
+    syncPop();
   } else if (g.type === 'paint' && g.points.length >= 2) {
     commitPaint(g.points, g.layer || M.layer);
   } else if (g.type === 'erase') {
@@ -2581,9 +2714,55 @@ function onClick(e) {
     $('mapMenu').hidden = true;
     M.menuAt = null;
     if (!from || !to || from === to) return;
-    moveLocal(b.dataset.id, from, to);
+    const curSel = (M.sel || []).includes(b.dataset.id) ? expandGroupIds(M.sel, from) : expandGroupIds([b.dataset.id], from);
+    const ids = curSel.length ? curSel : [b.dataset.id];
+    const ops = [];
+    ids.forEach((oid) => {
+      if (moveLocal(oid, from, to)) ops.push({ kind: 'setLayer', id: oid, from, to, layer: to });
+    });
+    hideFloats();
+    syncChrome();
+    syncMask();
     fillWorld();
-    commit({ kind: 'setLayer', id: b.dataset.id, from, to, layer: to }).then((data) => { if (data) fillWorld(); });
+    fillSide();
+    commitSequential(ops).then((data) => { if (data) { syncChrome(); fillWorld(); fillSide(); } });
+    return;
+  }
+  if (act === 'group-sel') {
+    $('mapMenu').hidden = true;
+    M.menuAt = null;
+    const layer = M.layer;
+    const ids = expandGroupIds([...new Set([M.selectedId, ...(M.sel || [])].filter(Boolean))], layer);
+    if (ids.length < 2) return;
+    const gid = newId('grp_');
+    applyGroupLocal(layer, ids, gid);
+    M.sel = ids;
+    M.selectedId = ids[0] || '';
+    syncMask();
+    syncPop();
+    fillWorld();
+    commit({ kind: 'setGroup', layer, ids, groupId: gid }).then((data) => {
+      if (data?.ok) toast(`✓ ${ids.length} Objekte gruppiert.`);
+    });
+    return;
+  }
+  if (act === 'ungroup-sel') {
+    $('mapMenu').hidden = true;
+    M.menuAt = null;
+    const layer = M.layer;
+    const seed = [...new Set([M.selectedId, ...(M.sel || [])].filter(Boolean))];
+    const ids = expandGroupIds(seed, layer).filter((id) => Boolean(findObj(layer, id)?.obj?.groupId));
+    if (!ids.length) return;
+    applyGroupLocal(layer, ids, '');
+    const anchor = M.selectedId && findObj(layer, M.selectedId) ? M.selectedId : (ids[0] || '');
+    M.sel = anchor ? [anchor] : [];
+    M.selectedId = anchor;
+    syncMask();
+    syncPop();
+    fillWorld();
+    commit({ kind: 'setGroup', layer, ids, groupId: '' }).then((data) => {
+      if (data?.ok) toast('✓ Gruppe aufgelöst.');
+    });
     return;
   }
   if (act === 'z-front' || act === 'z-back') {
@@ -2731,8 +2910,29 @@ function onClick(e) {
   if (act === 'char-sheet-img') { commitIndex({ kind: 'setCharImage', charId: b.dataset.id, imgId: '' }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); fillWorld(); }); return; }
   if (act === 'char-own-img') { M.charImgId = b.dataset.id; M.actorImgId = ''; $('mapFile')?.click(); return; }
   if (act === 'side-tab') { M.sideTab = b.dataset.tab || 'chars'; $('mapSide').dataset.sig = ''; fillSide(); return; }
-  if (act === 'select-obj') { M.selectedId = b.dataset.id; M.layer = b.dataset.layer || M.layer; fillSide(); fillWorld(); return; }
-  if (act === 'del') { deleteObj(b.dataset.id, b.dataset.layer || M.layer); return; }
+  if (act === 'select-obj') {
+    M.layer = b.dataset.layer || M.layer;
+    M.sel = expandGroupIds([b.dataset.id], M.layer);
+    M.selectedId = b.dataset.id;
+    syncChrome();
+    fillSide();
+    fillWorld();
+    syncMask();
+    syncPop();
+    return;
+  }
+  if (act === 'del') {
+    const layer = b.dataset.layer || M.layer;
+    const fromMenu = Boolean(b.closest('#mapMenu'));
+    if (fromMenu) {
+      $('mapMenu').hidden = true;
+      M.menuAt = null;
+      const ids = (M.sel || []).includes(b.dataset.id) ? expandGroupIds(M.sel, layer) : expandGroupIds([b.dataset.id], layer);
+      if (ids.length > 1) { deleteMany(ids.map((id) => ({ id, layer }))); return; }
+    }
+    deleteObj(b.dataset.id, layer);
+    return;
+  }
   if (act === 'bg') { setBackground(); return; }
   if (act === 'clear-bg') {
     if (!M.scene) return;
@@ -2841,9 +3041,24 @@ function onKey(e) {
     syncMask();
     return;
   }
-   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && String(e.key).toLowerCase() === 'z') { if (e.target.closest('input,textarea,select')) return; e.preventDefault(); undoLast(); return; }
-   if (!mount || e.target.closest('input,textarea,select')) return;
+   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && String(e.key).toLowerCase() === 'z') { if (e.target.closest('input,textarea,select,[contenteditable="true"]')) return; e.preventDefault(); undoLast(); return; }
+   if (!mount || !document.body.classList.contains('map-mode') || e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
   const key = String(e.key || '').toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && key === 'a') {
+    if (!M.stageFocused) return;
+    e.preventDefault();
+    const ids = allLayerHits(M.layer).map((h) => h.id);
+    M.tool = 'select';
+    M.sel = ids;
+    M.selectedId = ids[0] || '';
+    M.gear = false;
+    hideFloats();
+    syncChrome();
+    fillWorld();
+    syncMask();
+    syncPop();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && key === 'c') { e.preventDefault(); copySel(); return; }
   if ((e.ctrlKey || e.metaKey) && key === 'v') { e.preventDefault(); pasteAt(M.pointer); return; }
   if (!e.ctrlKey && !e.metaKey && key === 'c') { M.tool = 'select'; syncChrome(); return; }
@@ -3063,16 +3278,28 @@ function bind() {
     }
     if (!e.target.closest('#mapStage')) return;
     e.preventDefault();
+    M.stageFocused = true;
     const hit = hitAt(eventToWorld(e));
     const menu = $('mapMenu');
     if (!hit || !menu) return;
+    if ((M.sel || []).includes(hit.obj.id)) {
+      M.sel = expandGroupIds(M.sel, hit.layer);
+    } else {
+      M.sel = expandGroupIds([hit.obj.id], hit.layer);
+    }
     M.selectedId = hit.obj.id;
+    syncMask();
+    syncPop();
+    const selHits = M.sel.map((id) => findObj(hit.layer, id)).filter(Boolean);
+    const sameGroup = selHits.length >= 2 && Boolean(selHits[0]?.obj?.groupId) && selHits.every((h) => h.obj.groupId === selHits[0].obj.groupId);
+    const canGroup = selHits.length >= 2 && !sameGroup;
+    const canUngroup = selHits.some((h) => Boolean(h.obj.groupId));
     M.menuAt = eventToWorld(e);
     menu.hidden = false;
     parkFloat(menu);
     anchorMenu();
     const layers = canControl() ? [['play', 'Token'], ['map', 'Map'], ['gm', 'GM']] : [['play', 'Token']];
-    menu.innerHTML = `<h3>Layer</h3>${layers.map(([id, label]) => `<button type="button" data-map="layer-set" data-id="${esc(hit.obj.id)}" data-from="${hit.layer}" data-layer="${id}" ${id === hit.layer ? 'disabled' : ''}>${label}</button>`).join('')}<h3>Reihenfolge</h3><button type="button" data-map="z-front" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach vorne</button><button type="button" data-map="z-back" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach hinten</button><h3>Objekt</h3><button type="button" data-map="del" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Löschen</button>`;
+    menu.innerHTML = `<h3>Layer</h3>${layers.map(([id, label]) => `<button type="button" data-map="layer-set" data-id="${esc(hit.obj.id)}" data-from="${hit.layer}" data-layer="${id}" ${id === hit.layer ? 'disabled' : ''}>${label}</button>`).join('')}<h3>Reihenfolge</h3><button type="button" data-map="z-front" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach vorne</button><button type="button" data-map="z-back" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Nach hinten</button><h3>Gruppe</h3><button type="button" data-map="group-sel" ${canGroup ? '' : 'disabled'}>Gruppieren</button><button type="button" data-map="ungroup-sel" ${canUngroup ? '' : 'disabled'}>Auflösen</button><h3>Objekt</h3><button type="button" data-map="del" data-id="${esc(hit.obj.id)}" data-layer="${hit.layer}">Löschen</button>`;
     anchorMenu();
   });
   mount.addEventListener('dblclick', (e) => {
