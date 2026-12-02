@@ -1,5 +1,5 @@
 import {
-  ATTRS, SK_RANKS, BIO_FIELDS, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER
+  ATTRS, STATUS_DEFS, SK_RANKS, BIO_FIELDS, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER
 } from '../constants.js';
 import {
   $, uid, esc, clone, toInt, toFlt, fmtSign, stripHtml, toRtfHtml, cardColorStyle, hasTagX, fmtTagLabel, canSetSecParent
@@ -22,6 +22,9 @@ import {
 import {
   hasActiveMagazines, getWeaponNextShotInfo, getAmmoMagStats, purgeDeletedAmmoFromMagazines, renderWeaponMagazineSectionHtml
 } from '../magazines.js';
+import {
+  renderTimedStatusOptionsHtml, renderTimedStatusChipRowHtml, listActiveFx, fxLeftLabel
+} from '../fx.js';
 
 export function syncLinkedInvDOM(kind,srcId,sourceEl=null){
   const hadInv=Boolean((S.inventory||[]).some(it=>it?.linkedEq&&it.linkedEq.kind===kind&&it.linkedEq.id===srcId));
@@ -1705,19 +1708,22 @@ function renderInvConsumableBlock(it){
   const isCons=Boolean(it.consumable);
   const effList=Array.isArray(it.consumeEffects)?it.consumeEffects:[];
   const activeEffs=effList.filter(e=>e&&String(e.res||'').trim()&&toInt(e.amt,0)>0);
+  const stList=Array.isArray(it.consumeStatuses)?it.consumeStatuses:[];
   const charges=Math.max(0,toInt(it.charges,1));
   const maxCharges=Math.max(1,toInt(it.maxCharges,Math.max(1,charges)));
   const unlimited=Boolean(it.unlimitedCharges);
-  const canUse=isCons&&activeEffs.length>0&&(unlimited||charges>0);
+  const canUse=isCons&&(activeEffs.length>0||stList.length>0)&&(unlimited||charges>0);
   const availRes=getAvailableUseResources();
+  const activeFxForItem=isCons?listActiveFx().filter(f=>String(f.powerId||'').startsWith(`consumable:${it.id}:`)):[];
   return `<div class="p-2.5 rounded-xl border ${isCons?'border-emerald-400/45 bg-emerald-500/8':'bdr-line bg-black/15'} space-y-2 min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <label class="flex items-center gap-2 text-xs font-extrabold ${isCons?'text-emerald-300':'t-mut'} cursor-pointer">
         <input type="checkbox" data-action="toggle-inv-consumable" data-id="${esc(it.id)}" ${isCons?'checked':''}/>
-        <span>🧪 Verbrauchbar / Trank (Sekundärattribute gutschreiben)</span>
+        <span>🧪 Verbrauchbar / Trank / Buff (Werte &amp; Statuseffekte)</span>
       </label>
       ${isCons?`<button type="button" data-action="use-inv-item" data-id="${esc(it.id)}" ${canUse?'':'disabled'} class="btn btn-ok py-1 px-2.5 text-xs font-black shrink-0 ${canUse?'':'opacity-50'}">🧪 Verwenden ${unlimited?'(∞)':`(${charges}/${maxCharges})`}</button>`:''}
     </div>
+    ${activeFxForItem.length?`<div class="flex flex-wrap items-center gap-1.5">${activeFxForItem.map(f=>`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/15 text-sky-200 text-[11px] font-black tabular">✨ aktiv · ${esc(f.name)} · ${esc(fxLeftLabel(f))}<button type="button" data-action="fx-end" data-kind="${esc(f.kind)}" data-id="${esc(f.powerId)}" data-tip="Effekt vorzeitig beenden" class="text-[10px] font-black hover:text-rose-300 ml-0.5">✕</button></span>`).join('')}</div>`:''}
     ${isCons?`<div class="space-y-2 pt-1.5 border-t border-white/10">
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs tabular">
         <div class="flex flex-wrap items-center gap-1.5">
@@ -1748,6 +1754,19 @@ function renderInvConsumableBlock(it){
           ${availRes.map(r=>`<option value="${esc(r.res)}">${esc(r.label)}</option>`).join('')}
         </select>
       </div>
+      <div class="pt-1.5 border-t border-white/10 space-y-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-1">
+          <span class="text-[11px] font-extrabold text-sky-300">✨ Statuseffekte an sich selbst (mit Laufzeit in Phasen)</span>
+          <span class="text-[10px] t-mut">Wird bei „Verwenden“ aktiviert &amp; per Initiative getrackt</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${renderTimedStatusChipRowHtml(stList,{prefix:'inv',itemKey:it.id,rmAction:'rm-inv-status',rmDataAttrs:`data-id="${esc(it.id)}"`})}
+          <select data-add-inv-status="${esc(it.id)}" class="inp py-1 px-2 text-xs font-bold ${stList.length?'w-auto max-w-full':'flex-1 min-w-[170px] max-w-full'}">
+            <option value="">+ Statuseffekt (Buff/Debuff) hinzufügen...</option>
+            ${renderTimedStatusOptionsHtml()}
+          </select>
+        </div>
+      </div>
     </div>`:''}
   </div>`;
 }
@@ -1776,11 +1795,16 @@ export function renderInvItemCard(it,idx,len,invSecs){
   const invEqOn=Boolean(!lnk&&it.equipped===true);
   const isCons=!lnk&&Boolean(it.consumable);
   const consEffs=isCons?(Array.isArray(it.consumeEffects)?it.consumeEffects:[]).filter(e=>e&&String(e.res||'').trim()&&toInt(e.amt,0)>0):[];
+  const consSts=isCons?(Array.isArray(it.consumeStatuses)?it.consumeStatuses:[]).filter(s=>s&&STATUS_DEFS.some(d=>d.k===s.k)):[];
   const consCharges=Math.max(0,toInt(it.charges,1));
   const consMax=Math.max(1,toInt(it.maxCharges,Math.max(1,consCharges)));
   const consUnlimited=Boolean(it.unlimitedCharges);
-  const canUseCons=isCons&&consEffs.length>0&&(consUnlimited||consCharges>0);
-  const consTip=consEffs.length?`Verwenden: ${consEffs.map(e=>`+${e.amt} ${getResLabel(e.res)}`).join(', ')}${consUnlimited?' (unbegrenzt)':` (Aufladungen: ${consCharges}/${consMax})`}`:'Erst Effekt konfigurieren';
+  const canUseCons=isCons&&(consEffs.length>0||consSts.length>0)&&(consUnlimited||consCharges>0);
+  const consTipParts=[
+    ...consEffs.map(e=>`+${e.amt} ${getResLabel(e.res)}`),
+    ...consSts.map(s=>{const d=STATUS_DEFS.find(x=>x.k===s.k);if(!d)return '';const st=d.stackable!==false&&toInt(s.stacks,1)>1?` ×${toInt(s.stacks,1)}`:'';const ph=toInt(s.phases,0)>0?` (${toInt(s.phases,0)} Ph.)`:'';return `${d.name}${st}${ph}`;}).filter(Boolean)
+  ];
+  const consTip=consTipParts.length?`Verwenden: ${consTipParts.join(', ')}${consUnlimited?' (unbegrenzt)':` (Aufladungen: ${consCharges}/${consMax})`}`:'Erst Effekt oder Statuseffekt konfigurieren';
   const useBtnHtml=isCons?`<button type="button" data-action="use-inv-item" data-id="${esc(it.id)}" ${canUseCons?'':'disabled'} data-tip="${esc(consTip)}" class="btn h-8 sm:h-7 px-2 text-[11px] font-black shrink-0 whitespace-nowrap tabular ${canUseCons?'btn-ok':'opacity-50'}">🧪 <span class="hidden sm:inline">Verwenden </span><span class="px-1 py-0.2 rounded bg-black/25 text-[10px]">${consUnlimited?'∞':`${consCharges}/${consMax}`}</span></button>`:'';
   const invEqBtnHtml=!lnk?`<button type="button" data-action="toggle-inv-eq" data-id="${it.id}" data-tip="Gegenstand an-/ablegen (aktiviert dessen Modifikatoren/Nachteile)" class="btn h-8 sm:h-7 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap ${invEqOn?'btn-ok':'opacity-65'}">${invEqOn?'✓<span class="hidden sm:inline"> Angelegt</span>':'○<span class="hidden sm:inline"> Abgelegt</span>'}</button>`:'';
   const namePh=lnk?(lnk.kind==='weapon'?'Waffenname...':lnk.kind==='armor'?(isArmorShield(lnkSrc)?'Schildname...':'Rüstungsname...'):'Munitionsname...'):'Gegenstand...';
@@ -1796,7 +1820,10 @@ export function renderInvItemCard(it,idx,len,invSecs){
     ${renderEqItemMenuBtn('inv',it.id)}
   </div>`;
   const invModsPills=!lnk?renderEqModsSummaryPills(it):'';
-  const consPillsHtml=consEffs.length?consEffs.map(e=>`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-emerald-400/50 bg-emerald-500/15 font-black tabular" style="color:${esc(getSecCol(e.res)||'#34d399')}">🧪 +${e.amt} ${esc(getResLabel(e.res))}</span>`).join(''):'';
+  const consPillsHtml=[
+    ...consEffs.map(e=>`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-emerald-400/50 bg-emerald-500/15 font-black tabular" style="color:${esc(getSecCol(e.res)||'#34d399')}">🧪 +${e.amt} ${esc(getResLabel(e.res))}</span>`),
+    ...consSts.map(s=>{const d=STATUS_DEFS.find(x=>x.k===s.k);if(!d)return '';const st=d.stackable!==false&&toInt(s.stacks,1)>1?` ×${toInt(s.stacks,1)}`:'';const ph=toInt(s.phases,0)>0?` · ⏱ ${toInt(s.phases,0)} Ph.`:'';const cls=d.extended?'border-amber-400/55 bg-amber-500/15 text-amber-200':(d.isPos?'border-emerald-400/55 bg-emerald-500/15 text-emerald-200':'border-rose-400/55 bg-rose-500/15 text-rose-200');return `<span class="pill cursor-default text-[11px] py-0.5 px-2 font-black tabular ${cls}">✨ ${esc(d.name)}${st}${ph}</span>`;})
+  ].join('');
   if(it.collapsed){
     const hasBadges=Boolean((catTxt&&catTxt!=='Inventar'&&!lnk)||curSecObj||noteTxt||invModsPills||consPillsHtml);
     return `<div data-inv-item="${it.id}" class="subcard py-2 px-2.5 sm:px-3 space-y-1.5 min-w-0" ${winStyle}>

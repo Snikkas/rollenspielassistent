@@ -54,7 +54,7 @@ import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx, applyResourceRestoreLocal
+  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx, applyResourceRestoreLocal, applyTimedSelfStatuses
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
@@ -1723,6 +1723,22 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
+    case 'rm-pw-status': {
+      const it=findPwItem(el.dataset.kind, el.dataset.id), idx=toInt(el.dataset.sidx,-1);
+      if(it&&Array.isArray(it.fxSelfStatuses)&&idx>=0&&idx<it.fxSelfStatuses.length){
+        it.fxSelfStatuses.splice(idx,1);
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'pw-st-inidir': {
+      const it=findPwItem(el.dataset.kind, el.dataset.id), idx=toInt(el.dataset.sidx,-1);
+      if(it&&Array.isArray(it.fxSelfStatuses)&&it.fxSelfStatuses[idx]){
+        it.fxSelfStatuses[idx].iniDir=toInt(it.fxSelfStatuses[idx].iniDir,1)<0?1:-1;
+        renderMain(); save();
+      }
+      break;
+    }
     case 'toggle-pw-burn': {const it=findPwItem(el.dataset.kind, el.dataset.id); const idx=+el.dataset.cidx; if(it&&Array.isArray(it.useCosts)&&it.useCosts[idx]){it.useCosts[idx].burn=!it.useCosts[idx].burn; syncPwUseCostsLegacy(it); renderMain(); save();} break;}
     case 'toggle-wp-ammo-base': {const w=S.weapons.find(x=>x.id===el.dataset.id); if(w){w.dmgFromAmmo=!w.dmgFromAmmo; renderMain(); save();} break;}
     case 'fx-decline': declineFxRequest(el.dataset.id); break;
@@ -2218,22 +2234,47 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
+    case 'rm-inv-status': {
+      const it=(S.inventory||[]).find(x=>x.id===el.dataset.id), idx=toInt(el.dataset.sidx,-1);
+      if(it&&Array.isArray(it.consumeStatuses)&&idx>=0&&idx<it.consumeStatuses.length){
+        it.consumeStatuses.splice(idx,1);
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'inv-st-inidir': {
+      const it=(S.inventory||[]).find(x=>x.id===el.dataset.id), idx=toInt(el.dataset.sidx,-1);
+      if(it&&Array.isArray(it.consumeStatuses)&&it.consumeStatuses[idx]){
+        it.consumeStatuses[idx].iniDir=toInt(it.consumeStatuses[idx].iniDir,1)<0?1:-1;
+        renderMain(); save();
+      }
+      break;
+    }
     case 'use-inv-item': {
       const it=(S.inventory||[]).find(x=>x.id===el.dataset.id);
       if(!it||it.linkedEq||!it.consumable) break;
       const effs=(Array.isArray(it.consumeEffects)?it.consumeEffects:[]).filter(e=>e&&String(e.res||'').trim()&&toInt(e.amt,0)>0);
-      if(!effs.length){ toast('⚠️ Bitte zuerst mindestens einen Sekundärattribut-Effekt konfigurieren.'); break; }
+      const sts=(Array.isArray(it.consumeStatuses)?it.consumeStatuses:[]).filter(s=>s&&STATUS_DEFS.some(d=>d.k===s.k));
+      if(!effs.length&&!sts.length){ toast('⚠️ Bitte zuerst mindestens einen Sekundärattribut-Effekt oder Statuseffekt konfigurieren.'); break; }
       const unlimited=Boolean(it.unlimitedCharges);
       const curCh=Math.max(0,toInt(it.charges,0));
       if(!unlimited&&curCh<=0){ toast('⚠️ Keine Aufladungen mehr übrig!'); break; }
-      const res=applyResourceRestoreLocal(effs,{overMax:Boolean(it.consumeOverMax)},S);
-      if(!unlimited) it.charges=Math.max(0,curCh-1);
       const nm=String(it.name||'').trim()||'Gegenstand';
+      const summaryParts=[];
+      if(effs.length){
+        const res=applyResourceRestoreLocal(effs,{overMax:Boolean(it.consumeOverMax)},S);
+        summaryParts.push(res.parts.length?res.parts.join(', '):'Werte bereits voll');
+      }
+      if(sts.length){
+        const stRes=applyTimedSelfStatuses(sts,{srcKind:'consumable',srcId:it.id,srcName:nm,defaultMode:'phases',defaultPhases:1},S);
+        if(stRes.appliedParts.length) summaryParts.push(`✨ ${stRes.appliedParts.join(', ')}`);
+      }
+      if(!unlimited) it.charges=Math.max(0,curCh-1);
       const maxCh=Math.max(1,toInt(it.maxCharges,1));
       const chTxt=unlimited?'∞':`${it.charges}/${maxCh}`;
-      const gainTxt=res.parts.length?res.parts.join(', '):'keine Änderung (bereits voll)';
+      const gainTxt=summaryParts.length?summaryParts.join(' • '):'angewendet';
       logChron(`🧪 „${nm}“ verwendet: ${gainTxt} (Aufladungen: ${chTxt}).`);
-      syncLiveCalculations(); renderHeader(); renderMain(); save();
+      syncLiveCalculations(); renderHeader(); renderMain(); if(D.open) renderDice(); save();
       toast(`🧪 „${nm}“ verwendet: ${gainTxt} (${chTxt})`);
       break;
     }
@@ -4938,6 +4979,28 @@ document.addEventListener('input',e=>{
     }
     return;
   }
+  if(el.dataset.invStStacks||el.dataset.invStPhases){
+    const isPh=Boolean(el.dataset.invStPhases);
+    const [id,sIdx]=String(isPh?el.dataset.invStPhases:el.dataset.invStStacks).split(':');
+    const it=(S.inventory||[]).find(x=>x.id===id), idx=toInt(sIdx,-1);
+    if(it&&Array.isArray(it.consumeStatuses)&&it.consumeStatuses[idx]){
+      if(isPh) it.consumeStatuses[idx].phases=Math.max(0,Math.min(999,toInt(el.value,0)));
+      else it.consumeStatuses[idx].stacks=Math.max(1,Math.min(20,toInt(el.value,1)));
+      save();
+    }
+    return;
+  }
+  if(el.dataset.pwStStacks||el.dataset.pwStPhases){
+    const isPh=Boolean(el.dataset.pwStPhases);
+    const [kind,id,sIdx]=String(isPh?el.dataset.pwStPhases:el.dataset.pwStStacks).split(':');
+    const it=findPwItem(kind,id), idx=toInt(sIdx,-1);
+    if(it&&Array.isArray(it.fxSelfStatuses)&&it.fxSelfStatuses[idx]){
+      if(isPh) it.fxSelfStatuses[idx].phases=Math.max(0,Math.min(999,toInt(el.value,0)));
+      else it.fxSelfStatuses[idx].stacks=Math.max(1,Math.min(20,toInt(el.value,1)));
+      save();
+    }
+    return;
+  }
   if(el.dataset.pwSkcnt){
     const [kind,id]=el.dataset.pwSkcnt.split(':'),it=findPwItem(kind,id);
     if(it){
@@ -5449,13 +5512,35 @@ document.addEventListener('change',e=>{
   }
   if(el.dataset.invSecSel){const it=S.inventory.find(x=>x.id===el.dataset.invSecSel);if(it){it.sectionId=el.value;if(el.value){const par=(S.invSections||[]).find(s=>s.id===el.value);if(par)par.collapsed=false;}renderMain();save();}return;}
   if(el.dataset.pwf?.endsWith(':name')){if(!enforceUniquePwName(el))return;renderMain();save();return;}
-  if(el.dataset.pwUcostAmt||el.dataset.pwf?.endsWith(':useAmt')||el.dataset.pwHealAmt||el.dataset.invCharge||el.dataset.invEffAmt){renderMain();save();return;}
+  if(el.dataset.pwUcostAmt||el.dataset.pwf?.endsWith(':useAmt')||el.dataset.pwHealAmt||el.dataset.invCharge||el.dataset.invEffAmt||el.dataset.invStStacks||el.dataset.invStPhases||el.dataset.pwStStacks||el.dataset.pwStPhases){renderMain();save();return;}
   if(el.dataset.addInvEff){
     const id=el.dataset.addInvEff, it=(S.inventory||[]).find(x=>x.id===id), res=String(el.value||'').trim();
     if(it&&res){
       if(!Array.isArray(it.consumeEffects)) it.consumeEffects=[];
       it.consumeEffects.push({res,amt:5});
       it.consumable=true;
+      renderMain(); save();
+    }
+    return;
+  }
+  if(el.dataset.addInvStatus){
+    const id=el.dataset.addInvStatus, it=(S.inventory||[]).find(x=>x.id===id), k=String(el.value||'').trim();
+    const def=STATUS_DEFS.find(d=>d.k===k);
+    if(it&&def){
+      if(!Array.isArray(it.consumeStatuses)) it.consumeStatuses=[];
+      it.consumeStatuses.push({k:def.k,stacks:1,phases:3,iniDir:def.k==='abgelenkt'?-1:1});
+      it.consumable=true;
+      renderMain(); save();
+    }
+    return;
+  }
+  if(el.dataset.addPwStatus){
+    const [kind,id]=el.dataset.addPwStatus.split(':'), it=findPwItem(kind,id), k=String(el.value||'').trim();
+    const def=STATUS_DEFS.find(d=>d.k===k);
+    if(it&&def){
+      if(!Array.isArray(it.fxSelfStatuses)) it.fxSelfStatuses=[];
+      const defPh=it.fxDurOn?Math.max(1,toInt(it.fxDurN,1)):3;
+      it.fxSelfStatuses.push({k:def.k,stacks:1,phases:defPh,iniDir:def.k==='abgelenkt'?-1:1});
       renderMain(); save();
     }
     return;

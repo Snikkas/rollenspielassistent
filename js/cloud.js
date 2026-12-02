@@ -479,7 +479,7 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
     hooks.handleCombatLiveEvent?.(rawObj,isRealtimePush);
     return;
   }
-  if(rawObj.type==='initiative_live'||rawObj.type==='initiative_live_ping'||rawObj.type==='initiative_char_sync'){
+  if(rawObj.type==='initiative_live'||rawObj.type==='initiative_live_ping'||rawObj.type==='initiative_char_sync'||rawObj.type==='initiative_kraft'||rawObj.type==='initiative_fx_sync'){
     hooks.handleInitiativeLiveEvent?.(rawObj,isRealtimePush);
     return;
   }
