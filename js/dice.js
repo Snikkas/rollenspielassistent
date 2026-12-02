@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
 } from './state.js';
 import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta
@@ -20,7 +20,7 @@ import {
   renderDiceMagazineStripHtml, getEffectiveWeaponAmmo
 } from './magazines.js';
 import { getCampaignInitiative, getActiveInitiativeCampaignId } from './initiative.js';
-import { mirrorEntryFx } from './fx.js';
+import { mirrorEntryFx, applyPowerRollDeployment } from './fx.js';
 export const getCSkVal=()=>D.cSkill==='custom'?toInt(D.cCustom):toInt(D.cSkill);
 export const getDSkVal=()=>D.dSkill==='custom'?toInt(D.dCustom):toInt(D.dSkill);
 export const getEffC=()=>D.cMode==='direct'?toInt(D.cDirect):toInt(D.cAttr)+getCSkVal();
@@ -217,7 +217,7 @@ export function resolveOpponentComparison(c1Cat='Normaler Test'){
   }
   const oppM=calcActiveMods(oppSheet);
   const oppName=String(oppSheet?.profile?.name||'').trim()||fallbackName||'Unbenannter Gegner';
-  const rawKind=['preset','attr','skill'].includes(D.oppKind)?D.oppKind:'preset';
+  const rawKind=['preset','attr','skill','manual'].includes(D.oppKind)?D.oppKind:'preset';
   const oppKind=(hideDetails&&rawKind==='skill')?'preset':rawKind;
   const oppPreset=['dodge','parry','block','attack'].includes(D.oppPreset)?D.oppPreset:'dodge';
   const oppSkills=(oppSheet?.skills||[]).filter(Boolean);
@@ -227,7 +227,12 @@ export function resolveOpponentComparison(c1Cat='Normaler Test'){
   const effOppWeaponId=hideDetails?'':D.oppWeaponId;
   const effOppSkillId=hideDetails?'':D.oppSkillId;
 
-  if(oppKind==='preset'){
+  if(oppKind==='manual'){
+    oppVal=toInt(D.oppManualDiff,40);
+    oppRollCat='Manuell';
+    oppShortLabel=`Schw. ${oppVal} (Manuell)`;
+    oppBreak=`${oppName} • Manuelle Schwierigkeit = ${oppVal}`;
+  }else if(oppKind==='preset'){
     if(oppPreset==='dodge'){
       attrKey='GW';
       attrVal=getAttrTot('GW',oppM,oppSheet);
@@ -318,7 +323,9 @@ export function resolveOpponentComparison(c1Cat='Normaler Test'){
   }
 
   const oppDefForOpp=oppRollCat==='Trefferwurf'?(c1Cat==='Parade'?'Parieren':c1Cat):'';
-  const ad=getAdvDisForContext({
+  const ad=oppKind==='manual'
+    ?{autoAdv:0,autoDis:0,rawAutoAdv:0,rawAutoDis:0,src:[],autoCrit:0,critSrc:[],autoRollMod:0,rollModSrc:[],sitOptions:[],matchedPrep:null,pausedPrep:null,powerTargetMod:null}
+    :getAdvDisForContext({
     weaponId:oppWeapon?.id||null,
     shieldId:oppShield?.id||null,
     wRollCat:oppRollCat,
@@ -584,7 +591,7 @@ export function applyDiceAutoAdvDis(resetManual=false,M=isLobbyNeutralDice()?{te
       }
     }
   }
-  if(opp&&opp.ready&&opp.oppSheet){
+  if(opp&&opp.ready&&opp.oppSheet&&opp.oppKind!=='manual'){
     const selfSheet=isLobbyNeutralDice()?null:S;
     if(effCat==='Trefferwurf'){
       const sz=getRelativeSizeHitMod(selfSheet,opp.oppSheet);
@@ -780,7 +787,7 @@ export function openShieldRoll(armorId,wRollCat='Blocken'){
   D.open=true;
   hooks.renderHeader?.(); renderDice();
 }
-export function openPowerRoll(kind,powerId){
+export function openPowerRoll(kind,powerId,opts={}){
   if(isLobbyNeutralDice()) return;
   const k=kind==='augment'?'augment':'power';
   const it=findPwItem(k,powerId);
@@ -788,6 +795,8 @@ export function openPowerRoll(kind,powerId){
   const pm=getPowerActionRollMeta(it);
   D.powerKind=k;
   D.powerId=it.id;
+  D.autoSpendPwCost=!opts.skipAutoSpend;
+  D.pwCostAlreadySpent=Boolean(opts.skipAutoSpend);
   D.wRollCat=pm.rollCat||'Normaler Test';
   D.atkPool=pm.dealsEgDmg?pm.dmgPool:'lp';
   D.dualWieldOvr='auto';
@@ -821,7 +830,7 @@ export function openPowerRoll(kind,powerId){
   D.attrKey=effAttr||null;
   D.skillId=effSk?effSk.id:null;
   D.cMode='breakdown';
-  if(D.dMode==='character'){
+  if(D.dMode==='character'&&D.oppKind!=='manual'){
     if(D.wRollCat==='Trefferwurf'||pm.dealsEgDmg){
       D.oppKind='preset';
       if(!['dodge','parry','block'].includes(D.oppPreset)) D.oppPreset='dodge';
@@ -1102,8 +1111,10 @@ export function renderDice(){
     const loading=Boolean(opp?.loading||isForeignSheetLoading(D.oppCharId));
     const hideOpp=Boolean(opp?.hideDetails);
     const summaryChip=opp?.ready
-      ?(hideOpp?`<div class="text-[11px] font-bold text-indigo-300 truncate">🔒 ${esc(opp.oppKind==='attr'?opp.attrKey:opp.oppRollCat)} (verborgen)</div>`
-        :`<div class="text-xs font-extrabold text-indigo-300 truncate tabular">${esc(opp.oppShortLabel)}</div>`)
+      ?(opp.oppKind==='manual'
+        ?`<div class="text-xs font-extrabold text-amber-300 truncate tabular">✎ ${esc(opp.oppShortLabel)}</div>`
+        :(hideOpp?`<div class="text-[11px] font-bold text-indigo-300 truncate">🔒 ${esc(opp.oppKind==='attr'?opp.attrKey:opp.oppRollCat)} (verborgen)</div>`
+          :`<div class="text-xs font-extrabold text-indigo-300 truncate tabular">${esc(opp.oppShortLabel)}</div>`))
       :(loading?`<div class="text-[11px] text-acc font-bold">⏳ Lade Ziel...</div>`:`<div class="text-[11px] t-mut">Ziel auswählen</div>`);
     return `<div class="flex items-center gap-1.5 min-w-0">
       <select data-dice-opp="charId" aria-label="Gegner-Charakter wählen" class="inp flex-1 min-w-0 font-bold text-xs py-1">${pickerOptsHtml}</select>
@@ -1134,15 +1145,27 @@ export function renderDice(){
       ?`<div class="inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[11px] shrink-0">
           <button type="button" data-action="dice-opp-kind" data-kind="preset" class="px-2 py-0.5 rounded font-extrabold ${opp.oppKind==='preset'?'bg-indigo-500/35 text-indigo-100':'t-mut'}">🛡️ Abwehr</button>
           <button type="button" data-action="dice-opp-kind" data-kind="attr" class="px-2 py-0.5 rounded font-extrabold ${opp.oppKind==='attr'?'bg-indigo-500/35 text-indigo-100':'t-mut'}">⚡ Attribut</button>
+          <button type="button" data-action="dice-opp-kind" data-kind="manual" data-tip="Manuelle Schwierigkeit (z. B. 40) als Overwrite – Ziel bleibt für Trefferzonen, Rüstung &amp; Schaden aktiv" class="px-2 py-0.5 rounded font-extrabold ${opp.oppKind==='manual'?'bg-amber-500/35 text-amber-100':'t-mut'}">✎ Manuell</button>
         </div>`
       :`<div class="inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[11px] shrink-0">
           <button type="button" data-action="dice-opp-kind" data-kind="preset" class="px-2 py-0.5 rounded font-extrabold ${opp.oppKind==='preset'?'bg-indigo-500/35 text-indigo-100':'t-mut'}">🛡️ Abwehr</button>
           <button type="button" data-action="dice-opp-kind" data-kind="attr" class="px-2 py-0.5 rounded font-extrabold ${opp.oppKind==='attr'?'bg-indigo-500/35 text-indigo-100':'t-mut'}">⚡ Attr.</button>
           <button type="button" data-action="dice-opp-kind" data-kind="skill" class="px-2 py-0.5 rounded font-extrabold ${opp.oppKind==='skill'?'bg-indigo-500/35 text-indigo-100':'t-mut'}">🎯 Fert.</button>
+          <button type="button" data-action="dice-opp-kind" data-kind="manual" data-tip="Manuelle Schwierigkeit (z. B. 40) als Overwrite – Ziel bleibt für Trefferzonen, Rüstung &amp; Schaden aktiv" class="px-2 py-0.5 rounded font-extrabold ${opp.oppKind==='manual'?'bg-amber-500/35 text-amber-100':'t-mut'}">✎ Manuell</button>
         </div>`;
 
     let detailHtml='';
-    if(opp.oppKind==='preset'){
+    if(opp.oppKind==='manual'){
+      const curManDiff=toInt(D.oppManualDiff,40);
+      detailHtml=`<div class="space-y-1.5">
+        <div class="flex items-center gap-2">
+          <label class="text-[11px] font-bold text-amber-200 shrink-0">Schwierigkeit (Overwrite):</label>
+          <input data-dice="oppManualDiff" data-tip="Mausrad drehen für ±1" type="text" inputmode="numeric" value="${curManDiff}" class="inp w-24 text-center text-base font-black tabular py-1 border-amber-400/60"/>
+          <span class="text-[10px] t-mut leading-snug">Unabhängig von Gegner-Werten – Ziel bleibt für Schaden &amp; Rüstung aktiv.</span>
+        </div>
+        <div class="grid grid-cols-7 gap-0.5">${DIFF_PRESETS.map(v=>`<button type="button" data-action="dice-set-opp-manual-diff" data-val="${v}" class="btn py-0.5 px-0 text-[10px] tabular ${curManDiff===v?'btn-pri font-black':'opacity-80 hover:opacity-100'}">${v}</button>`).join('')}</div>
+      </div>`;
+    }else if(opp.oppKind==='preset'){
       const showAtkPreset=Boolean(D.wRollCat==='Parieren'||D.wRollCat==='Blocken'||D.wRollCat==='Ausweichen'||opp.oppPreset==='attack');
       const presetBtns=[
         {k:'dodge',l:'💨 Ausw.',tip:'Ausweichen (GW + Fertigkeit)'},
@@ -1312,12 +1335,20 @@ export function renderDice(){
         }
         const stToks=parseStatusTokens(it.effects);
         const costSum=formatPwUseCosts(it);
-        const canSpend=Boolean(costSum)||stToks.length>0;
-        const spendBtn=canSpend?`<button type="button" data-action="spend-pw" data-kind="${activePw.kind}" data-id="${esc(it.id)}" data-tip="${costSum?`Einsatzkosten (${esc(costSum)}) jetzt abziehen`:'Statuseffekt dieser Kraft aktivieren'}" class="btn btn-pri py-0.5 px-2 text-[10px] font-black shrink-0">⚡ ${costSum?esc(costSum):'Status aktivieren'}</button>`:'';
-        if(pills.length||spendBtn){
+        const isKraftPw=Array.isArray(it.actionSubs)&&it.actionSubs.includes('Kraftaktion');
+        const hasFx=Boolean(it.fxDurOn||toInt(it.fxDmg,0)>0);
+        if(isKraftPw){
+          pills.push(`<span class="px-1.5 py-0.5 rounded border border-sky-400/50 bg-sky-500/15 text-sky-200 text-[10px] font-black" data-tip="Kraftaktion: wechselt den Charakter am Phasenende automatisch in die Ebbephase">🌊 Kraftaktion</span>`);
+        }
+        const hasAutoWork=Boolean(costSum)||stToks.length>0||hasFx;
+        const autoOn=D.autoSpendPwCost!==false;
+        const spendToggleBtn=hasAutoWork
+          ?`<button type="button" data-action="toggle-dice-pw-autospend" aria-pressed="${autoOn?'true':'false'}" data-tip="${autoOn?'Standardmäßig aktiv: Beim Würfeln werden die Einsatzkosten &amp; Kraft-Effekte automatisch abgezogen/ausgelöst. Anklicken, um Kosten für diesen Wurf NICHT abzuziehen.':'Kostenabzug deaktiviert: Beim Würfeln werden aktuell keine Ressourcen abgezogen. Anklicken zum Aktivieren.'}" class="btn py-0.5 px-2 text-[10px] font-black shrink-0 ${autoOn?'btn-ok':'border-amber-400/60 bg-amber-500/15 text-amber-200'}">${autoOn?`☑ ⚡ Auto-Abzug${costSum?` (${esc(costSum)})`:''}`:(D.pwCostAlreadySpent?'✓ Bereits eingesetzt (kein Abzug)':'☐ ⚡ Kosten NICHT abziehen')}</button>`
+          :'';
+        if(pills.length||spendToggleBtn){
           activePwBannerHtml=`<div class="px-2 py-1.5 rounded-lg border bdr-acc bg-acc-soft/20 flex flex-wrap items-center justify-between gap-1.5 min-w-0">
             <div class="flex flex-wrap items-center gap-1 min-w-0">${pills.join('')}</div>
-            ${spendBtn}
+            ${spendToggleBtn}
           </div>`;
         }
       }
@@ -1807,6 +1838,22 @@ export function executeBlockFollowUpRoll(){
 }
 export function executeDiceRoll(opts={}){
   const prevWinY=window.scrollY, prevWinX=window.scrollX;
+  const isLobRoll=Boolean(UI.inLobby);
+  const effPw=isLobRoll?null:getEffectiveDicePower();
+  if(effPw){
+    const dep=applyPowerRollDeployment(effPw.kind,effPw.item.id,{spendResources:D.autoSpendPwCost!==false});
+    if(!dep.ok){
+      toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);
+      return;
+    }
+    if(dep.parts?.length||dep.isKraftaktion){
+      const msgParts=[...(dep.parts||[])];
+      if(dep.isKraftaktion) msgParts.push('Kraftaktion → Ebbe am Phasenende');
+      toast(`⚡ „${dep.name}“: ${msgParts.join(' • ')}`);
+      hooks.renderHeader?.();
+      hooks.renderMain?.();
+    }
+  }
   const T=calcThreshold(), {th}=T, res=[];
   for(let i=0;i<D.cnt;i++){
     const rawR=rollW100(), rollMod=toInt(T.rollMod,0), r=rollMod?Math.max(1,Math.min(100,rawR+rollMod)):rawR, ok=r!==100&&(r===1||r<=T.th);
@@ -1814,8 +1861,6 @@ export function executeDiceRoll(opts={}){
     const eg=ok?Math.ceil(r/10):0, meg=!ok?Math.ceil((101-r)/10):0;
     res.push({r,rawR,rollMod,ok,crit,baseEg:eg,eg,egMult:1,meg});
   }
-  const isLobRoll=Boolean(UI.inLobby);
-  const effPw=isLobRoll?null:getEffectiveDicePower();
   const effWeaponId=(isLobRoll||(effPw&&!effPw.meta.useWeapon))?null:getEffectiveDiceWeaponId();
   const effShieldId=(isLobRoll||(effPw&&!effPw.meta.useWeapon))?null:getEffectiveDiceShieldId();
   const rollerIsEnemy=Boolean(!isLobRoll&&isEnemySheet(S));

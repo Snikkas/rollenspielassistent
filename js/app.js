@@ -961,7 +961,7 @@ document.addEventListener('click',async e=>{
     }
     case 'roll-weapon': openWeaponRoll(el.dataset.id,el.dataset.wcat); break;
     case 'roll-shield': openShieldRoll(el.dataset.id,el.dataset.wcat); break;
-    case 'roll-power': {const it=findPwItem(el.dataset.kind,el.dataset.id); if(it) maybeReserveOnUse(it); openPowerRoll(el.dataset.kind,el.dataset.id); break;}
+    case 'roll-power': openPowerRoll(el.dataset.kind,el.dataset.id); break;
     case 'dice-clear-power': selectDicePower('__none__'); break;
     case 'set-dice-dw-ovr': {
       const ovr=['auto','off','main','offhand'].includes(el.dataset.ovr)?el.dataset.ovr:'auto';
@@ -2597,6 +2597,8 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'dice-opp-kind': {D.oppKind=el.dataset.kind||'preset';D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();break;}
+    case 'dice-set-opp-manual-diff': {D.oppKind='manual';D.oppManualDiff=toInt(el.dataset.val,40);applyDiceAutoAdvDis(false);renderDice();break;}
+    case 'toggle-dice-pw-autospend': {D.autoSpendPwCost=(D.autoSpendPwCost===false);D.pwCostAlreadySpent=false;renderDice();break;}
     case 'dice-opp-preset': {D.oppPreset=el.dataset.preset||'dodge';D.oppWeaponId='';D.oppSkillId='';D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();break;}
     case 'dice-opp-attr': {D.oppAttrKey=el.dataset.attr||'GW';D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();break;}
     case 'toggle-dice-opp-sit': {const sk=el.dataset.sit;if(sk){if(!D.oppSitActive)D.oppSitActive={};D.oppSitActive[sk]=!D.oppSitActive[sk];applyDiceAutoAdvDis(false);renderDice();}break;}
@@ -4870,6 +4872,14 @@ document.addEventListener('input',e=>{
       b.classList.toggle('font-black',act);
       b.classList.toggle('opacity-85',!act);
     });
+    if(el.dataset.dice==='oppManualDiff'){
+      document.querySelectorAll('#diceMount [data-action="dice-set-opp-manual-diff"]').forEach(b=>{
+        const act=D.oppKind==='manual'&&toInt(D.oppManualDiff,40)===toInt(b.dataset.val,0);
+        b.classList.toggle('btn-pri',act);
+        b.classList.toggle('font-black',act);
+        b.classList.toggle('opacity-80',!act);
+      });
+    }
     syncLiveCalculations();return;
   }
   if(el.id==='rngOverlay'){const t=getEditStyleSlot();t.overlay=toInt(el.value,75);if($('bgOvLbl'))$('bgOvLbl').textContent=t.overlay+'%';applyTheme();persistCurrentThemeChange({scope:'auto'});if(!UI.inLobby) saveSoon(300);return;}
@@ -5645,7 +5655,7 @@ document.addEventListener('wheel',ev=>{
   const step=ev.deltaY<0?1:-1;
   const df=inp.dataset.dice;
   let targetField='';
-  if(df==='cAttr'||df==='dAttr'||df==='cCustom'||df==='dCustom'||df==='blockFollowAtk'){
+  if(df==='cAttr'||df==='dAttr'||df==='cCustom'||df==='dCustom'||df==='blockFollowAtk'||df==='oppManualDiff'){
     targetField=df;
   }else if(df==='cDirect'){
     targetField=D.cMode==='direct'?'cDirect':'cAttr';
@@ -5683,6 +5693,14 @@ document.addEventListener('wheel',ev=>{
     b.classList.toggle('font-black',act);
     b.classList.toggle('opacity-85',!act);
   });
+  if(targetField==='oppManualDiff'){
+    diceMount.querySelectorAll('[data-action="dice-set-opp-manual-diff"]').forEach(b=>{
+      const act=D.oppKind==='manual'&&toInt(D.oppManualDiff,40)===toInt(b.dataset.val,0);
+      b.classList.toggle('btn-pri',act);
+      b.classList.toggle('font-black',act);
+      b.classList.toggle('opacity-80',!act);
+    });
+  }
   const dT=calcThreshold();
   if($('diceAdvDisBox')) $('diceAdvDisBox').innerHTML=buildAdvDisInnerHtml(dT);
   if($('diceThBox')) $('diceThBox').innerHTML=buildThresholdInnerHtml(dT);
@@ -7028,7 +7046,7 @@ registerHooks({
   renderFbAdminWin,
   renderLiveDice,
   renderInitiativeWindow,
-  afterDeploy(info){ if(info) openPowerRoll(info.kind, info.id); renderAll(); },
+  afterDeploy(info){ if(info) openPowerRoll(info.kind, info.id, { skipAutoSpend: true }); renderAll(); },
   onPwMode(prev, next){ if(next==='edit') notePwBaseline(); if(prev==='edit'&&next==='view') flushPwEditLog(); },
   renderFxPrompt,
   updateInitiativeUI,
