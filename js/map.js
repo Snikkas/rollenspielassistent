@@ -64,7 +64,11 @@ const M = {
   secEdit: '',
   thumbFor: '',
   chatPinned: true,
-  chatScrollTop: 0
+  chatScrollTop: 0,
+  deckFolder: '',
+  mfldEdit: '',
+  mfldDelArm: '',
+  deckDrag: null
 };
 
 let mount = null;
@@ -147,11 +151,11 @@ function emptyPack(name) {
   return { name: name || 'Karte', rev: 1, settings: { gridOn: true, metersPerCell: 1.5, cols: 40, rows: 28, bgColor: '#d4d4d8', gridColor: '#64748b', bgImageId: '', bgW: 0, bgH: 0 }, play: emptyBags(), map: emptyBags(), gm: { rev: 1, ...emptyBags() }, images: {}, gallery: [], actors: [], sections: [], resColors: {}, tokenDefaults: {}, charImages: {} };
 }
 async function offlinePayload(mapId) {
-  const indexRec = (await idbGet('index')) || { maps: [], activeMapId: '' };
+  const indexRec = (await idbGet('index')) || { maps: [], mapFolders: [], activeMapId: '' };
   const id = mapId || indexRec.activeMapId || indexRec.maps[0]?.id || '';
   const pack = id ? await idbGet(id) : null;
   if (pack?.images) Object.entries(pack.images).forEach(([imgId, url]) => { if (url) M.images.set(imgId, url); });
-  return { ok: true, role: 'gm', mapId: id, index: { rev: 1, activeMapId: indexRec.activeMapId || id, maps: indexRec.maps || [], playerMaps: {}, gallery: pack?.gallery || [], actors: pack?.actors || [], sections: pack?.sections || [], charImages: pack?.charImages || {}, resColors: pack?.resColors || {}, tokenDefaults: pack?.tokenDefaults || {} }, scene: pack ? { rev: pack.rev || 1, settings: pack.settings, play: pack.play, map: pack.map } : null, gm: pack?.gm || blankGm() };
+  return { ok: true, role: 'gm', mapId: id, index: { rev: 1, activeMapId: indexRec.activeMapId || id, maps: indexRec.maps || [], mapFolders: indexRec.mapFolders || [], playerMaps: {}, gallery: pack?.gallery || [], actors: pack?.actors || [], sections: pack?.sections || [], charImages: pack?.charImages || {}, resColors: pack?.resColors || {}, tokenDefaults: pack?.tokenDefaults || {} }, scene: pack ? { rev: pack.rev || 1, settings: pack.settings, play: pack.play, map: pack.map } : null, gm: pack?.gm || blankGm() };
 }
 async function saveOffline(op) {
   if (!M.mapId) return;
@@ -204,13 +208,57 @@ async function offlinePost(body) {
     return { ok: true, imgId: body.imgId, index: data.index };
   }
   if (body.action !== 'mutate') return { ok: false, error: 'Offline nicht verfügbar.' };
-  const indexRec = (await idbGet('index')) || { maps: [], activeMapId: '' };
+  const indexRec = (await idbGet('index')) || { maps: [], mapFolders: [], activeMapId: '' };
   if (kind === 'createMap') {
-    if (!indexRec.maps.some((m) => m.id === body.op.id)) indexRec.maps.push({ id: body.op.id, name: body.op.name || 'Karte' });
+    const entry = { id: body.op.id, name: body.op.name || 'Karte' };
+    if (body.op.folderId) entry.folderId = body.op.folderId;
+    if (!indexRec.maps.some((m) => m.id === body.op.id)) indexRec.maps.push(entry);
     if (!indexRec.activeMapId) indexRec.activeMapId = body.op.id;
     await idbPut('index', indexRec);
     await idbPut(body.op.id, emptyPack(body.op.name || 'Karte'));
     return offlinePayload(body.op.id);
+  }
+  if (kind === 'duplicateMap') {
+    const srcIdx = (indexRec.maps || []).findIndex((m) => m && m.id === body.op.mapId);
+    if (srcIdx < 0) return { ok: false, error: 'Karte nicht gefunden.' };
+    const src = indexRec.maps[srcIdx];
+    const nid = body.op.newId || newId('map_');
+    const copyName = body.op.name || `${src.name || 'Karte'} (Kopie)`;
+    const entry = { id: nid, name: copyName };
+    if (src.thumbId) entry.thumbId = src.thumbId;
+    if (src.folderId) entry.folderId = src.folderId;
+    indexRec.maps.splice(srcIdx + 1, 0, entry);
+    const srcPack = (await idbGet(src.id)) || emptyPack(src.name);
+    const cloned = JSON.parse(JSON.stringify(srcPack));
+    cloned.name = copyName;
+    cloned.rev = 1;
+    await idbPut(nid, cloned);
+    await idbPut('index', indexRec);
+    return offlinePayload(M.mapId);
+  }
+  if (kind === 'setMapLayout') {
+    if (Array.isArray(body.op.mapFolders)) indexRec.mapFolders = body.op.mapFolders;
+    const valid = new Set((indexRec.mapFolders || []).map((f) => f && f.id).filter(Boolean));
+    if (body.op.mapFolderIds && typeof body.op.mapFolderIds === 'object') {
+      (indexRec.maps || []).forEach((m) => {
+        if (!m || !m.id) return;
+        if (Object.prototype.hasOwnProperty.call(body.op.mapFolderIds, m.id)) {
+          const fid = String(body.op.mapFolderIds[m.id] || '');
+          if (fid && valid.has(fid)) m.folderId = fid;
+          else delete m.folderId;
+        }
+      });
+    }
+    (indexRec.maps || []).forEach((m) => { if (m && m.folderId && !valid.has(m.folderId)) delete m.folderId; });
+    if (Array.isArray(body.op.mapOrder) && body.op.mapOrder.length) {
+      const byId = new Map((indexRec.maps || []).map((m) => [m.id, m]));
+      const next = [];
+      body.op.mapOrder.forEach((id) => { const h = byId.get(id); if (h) { next.push(h); byId.delete(id); } });
+      byId.forEach((m) => next.push(m));
+      indexRec.maps = next;
+    }
+    await idbPut('index', indexRec);
+    return offlinePayload(M.mapId);
   }
   if (kind === 'renameMap') {
     indexRec.maps.forEach((m) => { if (m.id === body.op.mapId) m.name = body.op.name; });
@@ -885,6 +933,234 @@ function syncInactive() {
     if (deck) deck.insertAdjacentHTML('afterend', '<div class="map-banner map-inactive">Nicht die aktive Szene. Spieler sehen sie nicht, und nichts davon geht auf den Live-Kanal.</div>');
   } else if (!show && el) el.remove();
 }
+function mapFoldersList() {
+  return Array.isArray(M.index?.mapFolders) ? M.index.mapFolders : [];
+}
+function isFolderDescendant(folders, candidateId, ancestorId) {
+  if (!candidateId || !ancestorId) return false;
+  if (candidateId === ancestorId) return true;
+  const byId = new Map((folders || []).map((f) => [f.id, f]));
+  let cur = byId.get(candidateId)?.parentId || '';
+  const seen = new Set([candidateId]);
+  while (cur && byId.has(cur) && !seen.has(cur)) {
+    if (cur === ancestorId) return true;
+    seen.add(cur);
+    cur = byId.get(cur)?.parentId || '';
+  }
+  return false;
+}
+function buildFolderMeta(folders, maps) {
+  const byId = new Map((folders || []).map((f) => [f.id, f]));
+  const kidsOf = new Map();
+  const rootFolders = [];
+  (folders || []).forEach((f) => {
+    const pid = (f.parentId && byId.has(f.parentId) && f.parentId !== f.id) ? f.parentId : '';
+    if (!pid) rootFolders.push(f);
+    else (kidsOf.get(pid) || (kidsOf.set(pid, []), kidsOf.get(pid))).push(f);
+  });
+  const directCount = new Map();
+  (maps || []).forEach((m) => {
+    const fid = (m?.folderId && byId.has(m.folderId)) ? m.folderId : '';
+    directCount.set(fid, (directCount.get(fid) || 0) + 1);
+  });
+  const totalCache = new Map();
+  const calcTotal = (fid) => {
+    if (totalCache.has(fid)) return totalCache.get(fid);
+    let sum = directCount.get(fid) || 0;
+    (kidsOf.get(fid) || []).forEach((k) => { sum += calcTotal(k.id); });
+    totalCache.set(fid, sum);
+    return sum;
+  };
+  const folderTree = [];
+  const folderOptions = [];
+  const walk = (list, depth, visible) => {
+    list.forEach((f) => {
+      const kids = kidsOf.get(f.id) || [];
+      const open = f.open !== false;
+      const prefix = depth ? `${'↳ '.repeat(depth)}📁 ` : '📁 ';
+      folderOptions.push({ id: f.id, label: `${prefix}${f.name}` });
+      if (visible) {
+        folderTree.push({
+          id: f.id,
+          name: f.name,
+          parentId: f.parentId || '',
+          depth,
+          open,
+          hasKids: kids.length > 0,
+          count: directCount.get(f.id) || 0,
+          totalCount: calcTotal(f.id)
+        });
+      }
+      if (kids.length) walk(kids, depth + 1, visible && open);
+    });
+  };
+  walk(rootFolders, 0, true);
+  return { folderTree, folderOptions, rootCount: directCount.get('') || 0, totalCount: (maps || []).length, byId };
+}
+function buildBreadcrumbs(byId, selectedFolder) {
+  if (selectedFolder === '__all__') return [{ id: '__all__', label: '🗺️ Alle Karten' }];
+  const trail = [];
+  let cur = selectedFolder;
+  const seen = new Set();
+  while (cur && byId.has(cur) && !seen.has(cur)) {
+    seen.add(cur);
+    const f = byId.get(cur);
+    trail.unshift({ id: f.id, label: `📁 ${f.name}` });
+    cur = f.parentId || '';
+  }
+  return [{ id: '', label: '🏠 Hauptebene' }, ...trail];
+}
+function commitMapLayout({ mapOrder, mapFolders, mapFolderIds } = {}) {
+  if (!canControl() || !M.index) return Promise.resolve(null);
+  const folders = Array.isArray(mapFolders) ? mapFolders.map((f) => ({ id: f.id, name: f.name, parentId: f.parentId || '', open: f.open !== false })) : mapFoldersList();
+  const valid = new Set(folders.map((f) => f.id));
+  M.index.mapFolders = folders;
+  if (mapFolderIds && typeof mapFolderIds === 'object') {
+    (M.index.maps || []).forEach((m) => {
+      if (!m || !m.id) return;
+      if (Object.prototype.hasOwnProperty.call(mapFolderIds, m.id)) {
+        const fid = String(mapFolderIds[m.id] || '');
+        if (fid && valid.has(fid)) m.folderId = fid;
+        else m.folderId = '';
+      }
+    });
+  }
+  (M.index.maps || []).forEach((m) => { if (m && m.folderId && !valid.has(m.folderId)) m.folderId = ''; });
+  if (Array.isArray(mapOrder) && mapOrder.length) {
+    const byId = new Map((M.index.maps || []).filter((m) => m && m.id).map((m) => [m.id, m]));
+    const next = [];
+    mapOrder.forEach((id) => { const h = byId.get(id); if (h) { next.push(h); byId.delete(id); } });
+    byId.forEach((m) => next.push(m));
+    M.index.maps = next;
+  }
+  const deck = $('mapDeck');
+  if (deck) deck.dataset.sig = '';
+  const dlg = $('mapGearDlg');
+  if (dlg) dlg.dataset.sig = '';
+  fillDeck();
+  fillGear();
+  const payload = { kind: 'setMapLayout', mapFolders: folders };
+  if (Array.isArray(mapOrder) && mapOrder.length) payload.mapOrder = mapOrder;
+  if (mapFolderIds && typeof mapFolderIds === 'object') payload.mapFolderIds = mapFolderIds;
+  return commitIndex(payload).then((data) => {
+    if (!data) { reload({ quiet: true }); return null; }
+    fillDeck();
+    fillGear();
+    return data;
+  });
+}
+function reorderMapCard(dragId, targetId, after) {
+  if (!dragId || !targetId || dragId === targetId || !M.index) return;
+  const maps = M.index.maps || [];
+  const src = maps.find((m) => m && m.id === dragId);
+  const dst = maps.find((m) => m && m.id === targetId);
+  if (!src || !dst) return;
+  const order = maps.map((m) => m.id).filter((id) => id !== dragId);
+  const idx = order.indexOf(targetId);
+  if (idx < 0) return;
+  order.splice(after ? idx + 1 : idx, 0, dragId);
+  const targetFolder = dst.folderId || '';
+  const folderPatch = (src.folderId || '') !== targetFolder ? { [dragId]: targetFolder } : undefined;
+  commitMapLayout({ mapOrder: order, mapFolderIds: folderPatch });
+}
+function moveMapToFolder(mapId, folderId) {
+  if (!mapId || !M.index) return;
+  const fid = String(folderId || '');
+  const src = (M.index.maps || []).find((m) => m && m.id === mapId);
+  if (!src) return;
+  if ((src.folderId || '') === fid) return;
+  commitMapLayout({ mapFolderIds: { [mapId]: fid } }).then((res) => {
+    if (res?.ok) {
+      const fName = fid ? (mapFoldersList().find((f) => f.id === fid)?.name || 'Ordner') : 'Hauptebene';
+      toast(`✓ „${src.name || 'Karte'}“ nach ${fName} verschoben.`);
+    }
+  });
+}
+function reorderOrNestFolder(dragId, targetId, mode) {
+  if (!dragId || !M.index) return;
+  const folders = mapFoldersList().map((f) => ({ ...f }));
+  const src = folders.find((f) => f.id === dragId);
+  if (!src) return;
+  if (mode === 'into') {
+    const destId = String(targetId || '');
+    if (destId === dragId || (destId && isFolderDescendant(folders, destId, dragId))) {
+      toast('⚠️ Ein Ordner kann nicht in sich selbst verschoben werden.');
+      return;
+    }
+    if ((src.parentId || '') === destId) return;
+    src.parentId = destId;
+    if (destId) {
+      const parent = folders.find((f) => f.id === destId);
+      if (parent) parent.open = true;
+    }
+    commitMapLayout({ mapFolders: folders });
+    return;
+  }
+  if (!targetId || dragId === targetId) return;
+  const dst = folders.find((f) => f.id === targetId);
+  if (!dst) return;
+  const newParent = dst.parentId || '';
+  if (newParent === dragId || (newParent && isFolderDescendant(folders, newParent, dragId))) {
+    toast('⚠️ Ungültige Ordner-Verschachtelung.');
+    return;
+  }
+  const without = folders.filter((f) => f.id !== dragId);
+  const idx = without.findIndex((f) => f.id === targetId);
+  if (idx < 0) return;
+  src.parentId = newParent;
+  without.splice(mode === 'after' ? idx + 1 : idx, 0, src);
+  commitMapLayout({ mapFolders: without });
+}
+function saveMapFolderName(folderId, rawName) {
+  const name = String(rawName || '').trim().slice(0, 40);
+  M.mfldEdit = '';
+  if (!name) { fillDeck(); return; }
+  const folders = mapFoldersList().map((f) => f.id === folderId ? { ...f, name } : { ...f });
+  commitMapLayout({ mapFolders: folders });
+}
+function deleteMapFolder(folderId) {
+  if (!folderId || !M.index) return;
+  const folders = mapFoldersList();
+  const target = folders.find((f) => f.id === folderId);
+  if (!target) return;
+  const parentId = target.parentId || '';
+  const nextFolders = folders
+    .filter((f) => f.id !== folderId)
+    .map((f) => f.parentId === folderId ? { ...f, parentId } : { ...f });
+  const mapFolderIds = {};
+  let movedMaps = 0;
+  (M.index.maps || []).forEach((m) => {
+    if (m && m.folderId === folderId) {
+      mapFolderIds[m.id] = parentId;
+      movedMaps += 1;
+    }
+  });
+  M.mfldDelArm = '';
+  if (M.deckFolder === folderId) M.deckFolder = parentId;
+  if (!nextFolders.length && M.deckFolder === '__all__') M.deckFolder = '';
+  commitMapLayout({ mapFolders: nextFolders, mapFolderIds }).then((res) => {
+    if (res?.ok) {
+      const destName = parentId ? (nextFolders.find((f) => f.id === parentId)?.name || 'übergeordneten Ordner') : 'die Hauptebene';
+      toast(movedMaps
+        ? `✓ Ordner gelöscht – ${movedMaps} ${movedMaps === 1 ? 'Karte wurde' : 'Karten wurden'} sicher in ${destName} verschoben.`
+        : '✓ Ordner gelöscht.');
+    }
+  });
+}
+async function duplicateMap(mapId) {
+  if (!canControl() || !mapId) return;
+  const src = (M.index?.maps || []).find((m) => m && m.id === mapId);
+  if (!src) return;
+  const nid = newId('map_');
+  const data = await commitIndex({ kind: 'duplicateMap', mapId, newId: nid, name: `${src.name || 'Karte'} (Kopie)` });
+  if (!data) return;
+  M.deckOpen = true;
+  const deck = $('mapDeck');
+  if (deck) deck.dataset.sig = '';
+  fillDeck();
+  fillGear();
+  toast(`✓ Karte „${src.name || 'Karte'}“ dupliziert.`);
+}
 function fillDeck() {
   const deck = $('mapDeck');
   if (!deck || !canControl()) return;
@@ -892,6 +1168,13 @@ function fillDeck() {
   const active = document.activeElement;
   if (active && deck.contains(active) && active.matches('input,textarea,select')) return;
   const maps = M.index?.maps || [];
+  const folders = mapFoldersList();
+  const meta = buildFolderMeta(folders, maps);
+  if (M.deckFolder === '__all__' && !folders.length) M.deckFolder = '';
+  if (M.deckFolder && M.deckFolder !== '__all__' && !meta.byId.has(M.deckFolder)) M.deckFolder = '';
+  const visibleMaps = M.deckFolder === '__all__'
+    ? maps
+    : maps.filter((m) => ((m?.folderId && meta.byId.has(m.folderId)) ? m.folderId : '') === (M.deckFolder || ''));
   const players = campUsers().map(playerFace);
   const badges = {};
   players.forEach((p) => {
@@ -904,7 +1187,15 @@ function fillDeck() {
   const html = deckMarkup({
     gm: true,
     esc,
-    maps,
+    maps: visibleMaps,
+    allFolders: folders,
+    folderTree: meta.folderTree,
+    rootCount: meta.rootCount,
+    totalCount: meta.totalCount,
+    selectedFolder: M.deckFolder || '',
+    editingFolderId: M.mfldEdit || '',
+    delArmFolderId: M.mfldDelArm || '',
+    breadcrumbs: buildBreadcrumbs(meta.byId, M.deckFolder || ''),
     mapId: M.mapId,
     activeMapId: M.index?.activeMapId || '',
     image: (id) => M.images.get(id) || '',
@@ -926,8 +1217,11 @@ function fillGear() {
   const active = document.activeElement;
   if (active && dlg.contains(active) && active.matches('input,textarea,select')) return;
   const maps = M.index?.maps || [];
+  const folders = mapFoldersList();
+  const meta = buildFolderMeta(folders, maps);
   const current = maps.find((m) => m.id === M.mapId);
   const g = gridSpec();
+  const curFid = (current?.folderId && meta.byId.has(current.folderId)) ? current.folderId : '';
   const html = `<div class="map-gear-head"><h2>${esc(current?.name || 'Karte')}</h2><button type="button" class="btn" data-map="gear-close" aria-label="Schließen">✕</button></div>` + mapSettingsMarkup({
     esc,
     settings: { name: current?.name || '', gridOn: Boolean(M.scene?.settings?.gridOn), meters: g.meters, cols: g.cols, rows: g.rows, bg: g.bg, grid: g.grid },
@@ -935,7 +1229,9 @@ function fillGear() {
     fallback: { lp: '#f43f5e', mlp: '#818cf8', ap: '#fbbf24', map: '#38bdf8' },
     objects: sceneObjects(),
     objOpen: Boolean(M.objOpen),
-    thumb: current?.thumbId ? (M.images.get(current.thumbId) || '') : ''
+    thumb: current?.thumbId ? (M.images.get(current.thumbId) || '') : '',
+    folderOptions: meta.folderOptions,
+    currentFolderId: curFid
   });
   if (dlg.dataset.sig === html && !dlg.hidden) return;
   dlg.dataset.sig = html;
@@ -2828,9 +3124,10 @@ function onClick(e) {
   if (act === 'gear-close') { M.deckGear = ''; fillGear(); fillDeck(); return; }
   if (act === 'deck-create') {
     if (!canControl()) return;
+    const folderId = (M.deckFolder && M.deckFolder !== '__all__') ? M.deckFolder : '';
     askName('Neue Karte', (name) => {
       const id = newId('map_');
-      commitIndex({ kind: 'createMap', id, name }).then((data) => {
+      commitIndex({ kind: 'createMap', id, name, folderId }).then((data) => {
         if (!data) return;
         M.mapId = id;
         M.fitted = false;
@@ -2838,6 +3135,66 @@ function onClick(e) {
         reload({ fitCam: true });
       });
     });
+    return;
+  }
+  if (act === 'dup-map') { duplicateMap(M.mapId); return; }
+  if (act === 'mfld-select') {
+    if (!canControl()) return;
+    M.deckFolder = b.dataset.id ?? '';
+    M.mfldDelArm = '';
+    const deck = $('mapDeck');
+    if (deck) deck.dataset.sig = '';
+    fillDeck();
+    return;
+  }
+  if (act === 'mfld-toggle') {
+    if (!canControl()) return;
+    const fid = b.dataset.id;
+    const folders = mapFoldersList().map((f) => f.id === fid ? { ...f, open: f.open === false } : { ...f });
+    commitMapLayout({ mapFolders: folders });
+    return;
+  }
+  if (act === 'mfld-add') {
+    if (!canControl()) return;
+    const parentId = (M.deckFolder && M.deckFolder !== '__all__') ? M.deckFolder : '';
+    askName('Neuer Ordner', (name) => {
+      const fid = newId('mfld_');
+      const folders = mapFoldersList().map((f) => f.id === parentId ? { ...f, open: true } : { ...f });
+      folders.push({ id: fid, name, parentId, open: true });
+      M.deckFolder = fid;
+      commitMapLayout({ mapFolders: folders }).then((res) => { if (res?.ok) toast(`✓ Ordner „${name}“ erstellt.`); });
+    });
+    return;
+  }
+  if (act === 'mfld-edit') {
+    if (!canControl()) return;
+    M.mfldEdit = b.dataset.id;
+    M.mfldDelArm = '';
+    const deck = $('mapDeck');
+    if (deck) deck.dataset.sig = '';
+    fillDeck();
+    requestAnimationFrame(() => {
+      const inp = mount.querySelector('[data-map="mfld-name"]');
+      if (inp) { inp.focus(); inp.select(); }
+    });
+    return;
+  }
+  if (act === 'mfld-save') {
+    const inp = [...mount.querySelectorAll('[data-map="mfld-name"]')].find((el) => el.dataset.id === b.dataset.id);
+    saveMapFolderName(b.dataset.id, inp?.value || '');
+    return;
+  }
+  if (act === 'mfld-del') {
+    if (!canControl()) return;
+    const fid = b.dataset.id;
+    if (M.mfldDelArm !== fid) {
+      M.mfldDelArm = fid;
+      const deck = $('mapDeck');
+      if (deck) deck.dataset.sig = '';
+      fillDeck();
+      return;
+    }
+    deleteMapFolder(fid);
     return;
   }
   if (act === 'thumb-pick') { if (!canControl()) return; M.thumbFor = M.mapId; M.charImgId = ''; M.actorImgId = ''; $('mapFile')?.click(); return; }
@@ -3020,8 +3377,17 @@ function onChange(e) {
     const sections = (M.index?.sections || []).map((s) => ({ ...s, members: (s.members || []).filter((m) => m !== key).concat(s.id === id ? [key] : []) }));
     commitIndex({ kind: 'setSections', sections }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); });
   }
+  if (e.target.dataset.map === 'map-folder-pick') {
+    moveMapToFolder(M.mapId, e.target.value);
+  }
 }
 function onKey(e) {
+  if (e.target?.dataset?.map === 'mfld-name' && (e.key === 'Enter' || e.key === 'Escape')) {
+    e.preventDefault();
+    if (e.key === 'Enter') saveMapFolderName(e.target.dataset.id, e.target.value);
+    else { M.mfldEdit = ''; const deck = $('mapDeck'); if (deck) deck.dataset.sig = ''; fillDeck(); }
+    return;
+  }
   if (e.target?.dataset?.map === 'sec-name' && (e.key === 'Enter' || e.key === 'Escape')) {
     e.preventDefault();
     if (e.key === 'Enter') saveSectionName(e.target.dataset.id, e.target.value);
@@ -3198,15 +3564,63 @@ function bind() {
      sendChat(text, { kind: 'dice', id: 'd' + String(raw.id || Date.now()).replace(/[^\w-]/g, '').slice(0, 40), charId, charName: raw.charName || CLOUD.currentUser });
    };
    setInterval(() => { if (!M.offline && M.sideTab === 'chat' && document.visibilityState === 'visible') loadChat(); }, 12000);
+  const clearDeckMarks = () => {
+    mount.querySelectorAll('.map-deck-card.drop,.map-deck-card.drop-before,.map-deck-card.drop-after,.map-fld-row.drop-into,.map-fld-row.drop-before,.map-fld-row.drop-after').forEach((el) => {
+      el.classList.remove('drop', 'drop-before', 'drop-after', 'drop-into');
+    });
+  };
   mount.addEventListener('dragover', (e) => {
+    const dk = M.deckDrag;
+    if (dk?.kind === 'map-card') {
+      const fldRow = e.target.closest('.map-fld-row[data-folder-drop]');
+      if (fldRow) {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        if (!fldRow.classList.contains('drop-into')) { clearDeckMarks(); fldRow.classList.add('drop-into'); }
+        return;
+      }
+      const card = e.target.closest('.map-deck-card[data-id]');
+      if (card && card.dataset.id !== dk.id) {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        const rect = card.getBoundingClientRect();
+        const cls = e.clientX >= rect.left + rect.width / 2 ? 'drop-after' : 'drop-before';
+        if (!card.classList.contains(cls)) { clearDeckMarks(); card.classList.add(cls); }
+        return;
+      }
+      clearDeckMarks();
+      return;
+    }
+    if (dk?.kind === 'map-folder') {
+      const fldRow = e.target.closest('.map-fld-row[data-folder-drop]');
+      if (fldRow) {
+        const fid = fldRow.dataset.folderDrop;
+        if (fid === dk.id || (fid && isFolderDescendant(mapFoldersList(), fid, dk.id))) {
+          clearDeckMarks();
+          return;
+        }
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        let cls = 'drop-into';
+        if (fid) {
+          const rect = fldRow.getBoundingClientRect();
+          const rel = (e.clientY - rect.top) / Math.max(1, rect.height);
+          if (rel < 0.25) cls = 'drop-before';
+          else if (rel > 0.75) cls = 'drop-after';
+        }
+        if (!fldRow.classList.contains(cls)) { clearDeckMarks(); fldRow.classList.add(cls); }
+        return;
+      }
+      clearDeckMarks();
+      return;
+    }
     const card = e.target.closest('.map-deck-card[data-id]');
     if (card) {
       e.preventDefault();
-      mount.querySelectorAll('.map-deck-card.drop').forEach((el) => { if (el !== card) el.classList.remove('drop'); });
-      card.classList.add('drop');
+      if (!card.classList.contains('drop')) { clearDeckMarks(); card.classList.add('drop'); }
       return;
     }
-    mount.querySelectorAll('.map-deck-card.drop').forEach((el) => el.classList.remove('drop'));
+    clearDeckMarks();
     if (e.target.closest('#mapStage') || [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault();
   });
   mount.addEventListener('pointermove', (e) => { if (e.target.closest('#mapStage')) M.pointer = eventToWorld(e); });
@@ -3223,27 +3637,72 @@ function bind() {
     box.innerHTML = '<p>Bild ablegen</p><button type="button" data-map="drop-keep">Auflösung behalten</button><button type="button" data-map="drop-grid">Aufs Raster strecken</button><button type="button" data-map="drop-cancel">Abbrechen</button>';
   });
   mount.addEventListener('dragstart', (e) => {
+    if (e.target.closest('input,textarea,select')) { e.preventDefault(); return; }
     const row = e.target.closest('[data-drag-kind]');
     if (!row) return;
-    e.dataTransfer.setData('application/x-map-token', JSON.stringify({ id: row.dataset.id, label: row.dataset.label, kind: row.dataset.dragKind, imgId: row.dataset.img || '' }));
-    e.dataTransfer.effectAllowed = 'copy';
+    const payload = { id: row.dataset.id, label: row.dataset.label || '', kind: row.dataset.dragKind, imgId: row.dataset.img || '' };
+    M.deckDrag = ['map-card', 'map-folder', 'player', 'players-all'].includes(payload.kind) ? { kind: payload.kind, id: payload.id } : null;
+    e.dataTransfer.setData('application/x-map-token', JSON.stringify(payload));
+    try { e.dataTransfer.setData('text/plain', payload.id || payload.label || 'map'); } catch (err) {}
+    e.dataTransfer.effectAllowed = (payload.kind === 'map-card' || payload.kind === 'map-folder') ? 'move' : 'copy';
+    if (payload.kind === 'map-card' || payload.kind === 'map-folder') row.classList.add('dragging');
   });
-  mount.addEventListener('dragend', () => { mount.querySelectorAll('.map-deck-card.drop').forEach((el) => el.classList.remove('drop')); });
+  mount.addEventListener('dragend', () => {
+    M.deckDrag = null;
+    clearDeckMarks();
+    mount.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
+  });
   mount.addEventListener('drop', async (e) => {
-    const card = e.target.closest('.map-deck-card[data-id]');
     const raw = e.dataTransfer?.getData('application/x-map-token');
-    if (card && raw) {
-      e.preventDefault();
-      e.stopPropagation();
-      card.classList.remove('drop');
-      M.deckDropped = true;
-      setTimeout(() => { M.deckDropped = false; }, 0);
+    const fldRow = e.target.closest('.map-fld-row[data-folder-drop]');
+    const card = e.target.closest('.map-deck-card[data-id]');
+    if ((fldRow || card) && raw) {
       let dropped = null;
-      try { dropped = JSON.parse(raw); } catch (err) { return; }
-      if (dropped.kind === 'players-all') assignEveryone(card.dataset.id);
-      else if (dropped.kind === 'player') assignUser(dropped.id, card.dataset.id);
-      return;
+      try { dropped = JSON.parse(raw); } catch (err) { dropped = null; }
+      if (dropped && ['map-card', 'map-folder', 'player', 'players-all'].includes(dropped.kind)) {
+        e.preventDefault();
+        e.stopPropagation();
+        M.deckDropped = true;
+        setTimeout(() => { M.deckDropped = false; }, 0);
+        if (dropped.kind === 'map-card') {
+          if (fldRow) {
+            clearDeckMarks();
+            M.deckDrag = null;
+            moveMapToFolder(dropped.id, fldRow.dataset.folderDrop);
+          } else if (card && card.dataset.id !== dropped.id) {
+            const rect = card.getBoundingClientRect();
+            const after = e.clientX >= rect.left + rect.width / 2;
+            clearDeckMarks();
+            M.deckDrag = null;
+            reorderMapCard(dropped.id, card.dataset.id, after);
+          }
+          return;
+        }
+        if (dropped.kind === 'map-folder' && fldRow) {
+          const fid = fldRow.dataset.folderDrop;
+          let mode = 'into';
+          if (fid) {
+            const rect = fldRow.getBoundingClientRect();
+            const rel = (e.clientY - rect.top) / Math.max(1, rect.height);
+            if (rel < 0.25) mode = 'before';
+            else if (rel > 0.75) mode = 'after';
+          }
+          clearDeckMarks();
+          M.deckDrag = null;
+          reorderOrNestFolder(dropped.id, fid, mode);
+          return;
+        }
+        if (card) {
+          clearDeckMarks();
+          M.deckDrag = null;
+          if (dropped.kind === 'players-all') assignEveryone(card.dataset.id);
+          else if (dropped.kind === 'player') assignUser(dropped.id, card.dataset.id);
+          return;
+        }
+      }
     }
+    clearDeckMarks();
+    M.deckDrag = null;
     if (!raw || !e.target.closest('#mapStage')) return;
     e.preventDefault();
     e.stopPropagation();

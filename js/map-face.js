@@ -120,8 +120,12 @@ export function mapSettingsMarkup(c) {
     <button type="button" class="btn" data-map="del" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Löschen">✕</button>
   </div>`).join('');
   const face = c.thumb ? `<img src="${c.esc(c.thumb)}" alt="">` : mapIcon();
+  const curFid = String(c.currentFolderId || '');
+  const folderOpts = `<option value="" ${curFid === '' ? 'selected' : ''}>Hauptebene (Kein Ordner)</option>`
+    + (c.folderOptions || []).map((f) => `<option value="${c.esc(f.id)}" ${curFid === f.id ? 'selected' : ''}>${c.esc(f.label)}</option>`).join('');
   return `<div class="map-thumb-edit">${face}<div><p class="map-note">Thumbnail</p><button type="button" class="btn" data-map="thumb-pick">Bild wählen</button><button type="button" class="btn" data-map="thumb-clear">Standard-Icon</button></div></div>
     <label class="map-note">Name <input id="mapName" class="inp" maxlength="48" value="${c.esc(s.name)}"></label>
+    <label class="map-note">Ordner <select id="mapFolderPick" class="inp" data-map="map-folder-pick">${folderOpts}</select></label>
     <button type="button" class="btn ${s.gridOn ? 'on' : ''}" data-map="grid">${s.gridOn ? 'Raster an' : 'Raster aus'}</button>
     <label class="map-note">Meter/Zelle <input id="mapMeters" class="inp" inputmode="decimal" value="${String(s.meters).replace('.', ',')}"></label>
     <label class="map-note">Breite <input id="mapCols" class="inp" inputmode="numeric" value="${s.cols}"></label>
@@ -132,7 +136,10 @@ export function mapSettingsMarkup(c) {
     <p class="map-note">Wer welche Karte sieht, steht oben bei den Spielern. „Alle Spieler“ auf eine Karte ziehen ist der Normalfall.</p>
     <section class="map-sec"><button type="button" class="btn" data-map="obj-folder">${c.objOpen ? '▾' : '▸'} Objekte</button>
       <div class="map-list" ${c.objOpen ? '' : 'hidden'}>${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div></section>
-    <button type="button" class="btn btn-reset" data-map="del-map">Karte löschen</button>`;
+    <div class="map-gear-actions">
+      <button type="button" class="btn" data-map="dup-map">📋 Karte duplizieren</button>
+      <button type="button" class="btn btn-reset" data-map="del-map">Karte löschen</button>
+    </div>`;
 }
 
 export function optMarkup(c) {
@@ -191,27 +198,77 @@ export function deckMarkup(c) {
   const armedName = (c.players || []).find((p) => p.user === arm)?.name || 'diesen Spieler';
   const hint = arm === 'all'
     ? 'Klick jetzt eine Karte. Alle Spieler wechseln dorthin.'
-    : (arm ? `Klick eine Karte für ${armedName}.` : 'Zieh „Alle Spieler“ auf eine Karte. Das ist der Normalfall. Ein einzelner Spieler nur, wenn jemand woanders hin soll.');
+    : (arm ? `Klick eine Karte für ${armedName}.` : 'Zieh „Alle Spieler“ auf eine Karte, oder sortiere Karten & Ordner per Drag & Drop.');
   const players = (c.players || []).map((p) => `<button type="button" class="map-deck-player ${arm === p.user ? 'arm' : ''}" draggable="true" data-drag-kind="player" data-map="deck-arm" data-id="${c.esc(p.user)}" data-label="${c.esc(p.name)}">${faceHtml(c, p, 'map-deck-ava')}<em>${c.esc(p.name)}</em></button>`).join('');
+  const selectedFolder = c.selectedFolder ?? '';
+  const folderRows = (c.folderTree || []).map((f) => {
+    const isEditing = c.editingFolderId === f.id;
+    const isArmedDel = c.delArmFolderId === f.id;
+    const toggleBtn = f.hasKids
+      ? `<button type="button" class="map-fld-exp" data-map="mfld-toggle" data-id="${c.esc(f.id)}" aria-label="${f.open ? 'Zuklappen' : 'Aufklappen'}">${f.open ? '▾' : '▸'}</button>`
+      : `<span class="map-fld-exp empty" aria-hidden="true"></span>`;
+    const main = isEditing
+      ? `<input class="inp map-fld-inp" data-map="mfld-name" data-id="${c.esc(f.id)}" value="${c.esc(f.name)}" maxlength="40" aria-label="Ordnername"><button type="button" class="btn map-fld-act" data-map="mfld-save" data-id="${c.esc(f.id)}" aria-label="Speichern">${checkIcon()}</button>`
+      : `<button type="button" class="map-fld-btn" data-map="mfld-select" data-id="${c.esc(f.id)}"><span class="map-fld-ico" aria-hidden="true">📁</span><span class="map-fld-label">${c.esc(f.name)}</span><span class="map-fld-cnt">${f.totalCount}</span></button>
+         <span class="map-fld-tools">
+           <button type="button" class="map-fld-act" data-map="mfld-edit" data-id="${c.esc(f.id)}" title="Ordner umbenennen" aria-label="Ordner umbenennen">${penIcon()}</button>
+           <button type="button" class="map-fld-act del ${isArmedDel ? 'armed' : ''}" data-map="mfld-del" data-id="${c.esc(f.id)}" title="${isArmedDel ? 'Klick bestätigen: Karten bleiben erhalten!' : 'Ordner löschen (Karten wandern eine Ebene höher)'}" aria-label="Ordner löschen">${isArmedDel ? '✓' : '✕'}</button>
+         </span>`;
+    return `<div class="map-fld-row ${selectedFolder === f.id ? 'on' : ''}" style="--depth:${f.depth}" draggable="${isEditing ? 'false' : 'true'}" data-drag-kind="map-folder" data-id="${c.esc(f.id)}" data-label="${c.esc(f.name)}" data-folder-drop="${c.esc(f.id)}">${toggleBtn}${main}</div>`;
+  }).join('');
+
+  const folderNameById = new Map((c.allFolders || []).map((f) => [f.id, f.name]));
   const cards = (c.maps || []).map((m) => {
     const img = m.thumbId ? c.image(m.thumbId) : '';
-    const face = img ? `<img src="${c.esc(img)}" alt="">` : mapIcon();
+    const face = img ? `<img draggable="false" src="${c.esc(img)}" alt="">` : mapIcon();
     const list = c.badges[m.id] || [];
     const badges = list.slice(0, 5).map((b) => faceHtml(c, b, 'map-deck-badge')).join('');
     const more = list.length > 5 ? `<i class="map-deck-badge more">+${list.length - 5}</i>` : '';
     const all = c.allOn === m.id ? `<span class="map-deck-all">Alle</span>` : '';
     const active = m.id === c.activeMapId ? `<span class="map-deck-flag">Aktiv</span>` : '';
-    return `<article class="map-deck-card ${m.id === c.mapId ? 'on' : ''} ${m.id === c.activeMapId ? 'live' : ''} ${arm ? 'arm-target' : ''}" data-id="${c.esc(m.id)}">
+    const fldTag = selectedFolder === '__all__' && m.folderId && folderNameById.has(m.folderId)
+      ? `<small class="map-deck-card-fld">📁 ${c.esc(folderNameById.get(m.folderId))}</small>`
+      : '';
+    return `<article class="map-deck-card ${m.id === c.mapId ? 'on' : ''} ${m.id === c.activeMapId ? 'live' : ''} ${arm ? 'arm-target' : ''}" draggable="true" data-drag-kind="map-card" data-id="${c.esc(m.id)}" data-label="${c.esc(m.name || 'Karte')}">
       <button type="button" class="map-deck-face" data-map="deck-open" data-id="${c.esc(m.id)}" aria-label="${c.esc(m.name || 'Karte')} öffnen">${face}${active}<span class="map-deck-badges">${all}${badges}${more}</span></button>
       <button type="button" class="map-deck-gear ${c.gearId === m.id ? 'on' : ''}" data-map="deck-gear" data-id="${c.esc(m.id)}" aria-label="Einstellungen ${c.esc(m.name || 'Karte')}">⚙</button>
-      <strong>${c.esc(m.name || 'Karte')}</strong>
+      <strong>${c.esc(m.name || 'Karte')}</strong>${fldTag}
     </article>`;
   }).join('');
+
+  const crumbs = (c.breadcrumbs || []).map((b, i, arr) => `<button type="button" class="map-deck-crumb ${i === arr.length - 1 ? 'cur' : ''}" data-map="mfld-select" data-id="${c.esc(b.id)}">${c.esc(b.label)}</button>`).join('<span class="map-deck-sep" aria-hidden="true">›</span>');
+  const hasFolders = (c.allFolders || []).length > 0;
   return `<div class="map-deck-head"><strong>Karten</strong><button type="button" class="btn" data-map="deck-toggle" aria-label="Kartenleiste schließen">✕</button></div>
     <div class="map-deck-players">
       <button type="button" class="map-deck-player all ${arm === 'all' ? 'arm' : ''}" draggable="true" data-drag-kind="players-all" data-map="deck-arm" data-id="all" data-label="Alle Spieler"><span class="map-deck-ava all">Alle</span><em>Alle Spieler</em><small>Normalfall</small></button>
       ${players || '<p class="map-note">Keine Spieler in der Kampagne.</p>'}
     </div>
     <p class="map-deck-hint">${c.esc(hint)}</p>
-    <div class="map-deck-grid">${cards}<button type="button" class="map-deck-card add" data-map="deck-create" aria-label="Neue Karte"><span>+</span><strong>Karte</strong></button></div>`;
+    <div class="map-deck-split">
+      <aside class="map-deck-folders" aria-label="Kartenordner">
+        <div class="map-deck-folders-head">
+          <span>Ordner</span>
+          <button type="button" class="btn map-fld-add" data-map="mfld-add" title="Neuen Ordner erstellen">+ Ordner</button>
+        </div>
+        <div class="map-deck-tree">
+          <div class="map-fld-row root ${selectedFolder === '' ? 'on' : ''}" style="--depth:0" data-folder-drop="">
+            <span class="map-fld-exp empty" aria-hidden="true"></span>
+            <button type="button" class="map-fld-btn" data-map="mfld-select" data-id=""><span class="map-fld-ico" aria-hidden="true">🏠</span><span class="map-fld-label">Hauptebene</span><span class="map-fld-cnt">${c.rootCount ?? 0}</span></button>
+          </div>
+          ${hasFolders ? `<div class="map-fld-row all ${selectedFolder === '__all__' ? 'on' : ''}" style="--depth:0">
+            <span class="map-fld-exp empty" aria-hidden="true"></span>
+            <button type="button" class="map-fld-btn" data-map="mfld-select" data-id="__all__"><span class="map-fld-ico" aria-hidden="true">🗺️</span><span class="map-fld-label">Alle Karten</span><span class="map-fld-cnt">${c.totalCount ?? 0}</span></button>
+          </div>` : ''}
+          ${folderRows}
+          ${!hasFolders ? '<p class="map-note map-fld-empty">Noch keine Ordner. Erstelle Ordner und ziehe Karten hinein.</p>' : ''}
+        </div>
+      </aside>
+      <div class="map-deck-pane">
+        <div class="map-deck-pane-head">
+          <nav class="map-deck-crumbs" aria-label="Ordnerpfad">${crumbs}</nav>
+          <span class="map-note">${(c.maps || []).length} ${(c.maps || []).length === 1 ? 'Karte' : 'Karten'}</span>
+        </div>
+        <div class="map-deck-grid">${cards}<button type="button" class="map-deck-card add" data-map="deck-create" aria-label="Neue Karte"><span>+</span><strong>Karte</strong></button></div>
+      </div>
+    </div>`;
 }

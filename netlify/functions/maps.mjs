@@ -14,7 +14,7 @@ const MAX_IMAGES = 40;
 const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
-const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
+const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMap", "setMapLayout", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
 const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
@@ -328,15 +328,53 @@ function publicDefaults(index) {
   return out;
 }
 
+function publicMapFolders(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  const seen = new Set();
+  const out = [];
+  for (const f of list.slice(0, 80)) {
+    const id = idOk(f?.id) ? String(f.id) : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name: cleanName(f?.name, "Ordner"),
+      parentId: idOk(f?.parentId) ? String(f.parentId) : "",
+      open: f?.open !== false
+    });
+  }
+  const byId = new Map(out.map((f) => [f.id, f]));
+  out.forEach((f) => {
+    if (!f.parentId || !byId.has(f.parentId) || f.parentId === f.id) { f.parentId = ""; return; }
+    const trail = new Set([f.id]);
+    let cur = f.parentId;
+    while (cur && byId.has(cur)) {
+      if (trail.has(cur)) { f.parentId = ""; break; }
+      trail.add(cur);
+      cur = byId.get(cur).parentId;
+    }
+  });
+  return out;
+}
+
 function publicIndex(index, auth, visibleMapId) {
   const active = String(index?.activeMapId || "");
   const maps = Array.isArray(index?.maps) ? index.maps : [];
-  const slim = (m) => ({ id: m.id, name: String(m.name || "Karte").slice(0, 48), updatedAtMs: int(m.updatedAtMs, 0), thumbId: idOk(m.thumbId) ? m.thumbId : "" });
+  const folders = publicMapFolders(index?.mapFolders);
+  const folderIds = new Set(folders.map((f) => f.id));
+  const slim = (m) => ({
+    id: m.id,
+    name: String(m.name || "Karte").slice(0, 48),
+    updatedAtMs: int(m.updatedAtMs, 0),
+    thumbId: idOk(m.thumbId) ? m.thumbId : "",
+    folderId: (idOk(m.folderId) && folderIds.has(m.folderId)) ? m.folderId : ""
+  });
   if (auth.canControl) {
     return {
       rev: int(index?.rev, 0),
       activeMapId: active,
       maps: maps.filter((m) => m && m.id).map(slim),
+      mapFolders: folders,
       playerMaps: index?.playerMaps && typeof index.playerMaps === "object" ? index.playerMaps : {},
       charAccess: index?.charAccess && typeof index.charAccess === "object" ? index.charAccess : {},
       gallery: Array.isArray(index?.gallery) ? index.gallery.map((g) => ({ id: String(g.id || ""), name: cleanName(g.name, "Bild") })).filter((g) => idOk(g.id)) : [],
@@ -583,8 +621,65 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
     const id = idOk(op.id) ? op.id : ("map_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     if (!index.maps.some((m) => m && m.id === id)) {
       if (index.maps.length >= MAX_MAPS) return json({ error: "Zu viele Karten." }, 400);
-      index.maps.push({ id, name: cleanName(op.name, "Karte"), updatedAtMs: Date.now() });
+      const folders = publicMapFolders(index.mapFolders);
+      const fid = (idOk(op.folderId) && folders.some((f) => f.id === op.folderId)) ? op.folderId : "";
+      const entry = { id, name: cleanName(op.name, "Karte"), updatedAtMs: Date.now() };
+      if (fid) entry.folderId = fid;
+      index.maps.push(entry);
       if (!index.activeMapId) index.activeMapId = id;
+    }
+  } else if (kind === "duplicateMap") {
+    const srcId = String(op.mapId || "");
+    const srcIdx = index.maps.findIndex((m) => m && m.id === srcId);
+    if (srcIdx < 0) return json({ error: "Karte nicht gefunden." }, 404);
+    if (index.maps.length >= MAX_MAPS) return json({ error: "Zu viele Karten." }, 400);
+    const src = index.maps[srcIdx];
+    const newId = idOk(op.newId) && !index.maps.some((m) => m && m.id === op.newId)
+      ? op.newId
+      : ("map_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+    const copyName = cleanName(op.name || ((src.name || "Karte") + " (Kopie)"), "Karte (Kopie)");
+    const entry = { id: newId, name: copyName, updatedAtMs: Date.now() };
+    if (idOk(src.thumbId)) entry.thumbId = src.thumbId;
+    if (idOk(src.folderId)) entry.folderId = src.folderId;
+    index.maps.splice(srcIdx + 1, 0, entry);
+    const srcScene = (await loadJson(maps, sceneKey(campId, srcId))) || blankScene();
+    const srcGm = (await loadJson(maps, gmKey(campId, srcId))) || blankGm();
+    const clonedScene = JSON.parse(JSON.stringify(srcScene));
+    clonedScene.rev = 1;
+    const clonedGm = JSON.parse(JSON.stringify(srcGm));
+    clonedGm.rev = 1;
+    await maps.setJSON(sceneKey(campId, newId), clonedScene);
+    await maps.setJSON(gmKey(campId, newId), clonedGm);
+  } else if (kind === "setMapLayout") {
+    if (Array.isArray(op.mapFolders)) {
+      index.mapFolders = publicMapFolders(op.mapFolders);
+    } else {
+      index.mapFolders = publicMapFolders(index.mapFolders);
+    }
+    const validFolders = new Set(index.mapFolders.map((f) => f.id));
+    if (op.mapFolderIds && typeof op.mapFolderIds === "object") {
+      index.maps.forEach((m) => {
+        if (!m || !m.id) return;
+        if (Object.prototype.hasOwnProperty.call(op.mapFolderIds, m.id)) {
+          const fid = String(op.mapFolderIds[m.id] || "");
+          if (fid && validFolders.has(fid)) m.folderId = fid;
+          else delete m.folderId;
+        }
+      });
+    }
+    // Sicherheit: Verwaiste Ordner-Referenzen niemals verlieren, sondern auf Hauptebene ("") heben
+    index.maps.forEach((m) => {
+      if (m && m.folderId && !validFolders.has(m.folderId)) delete m.folderId;
+    });
+    if (Array.isArray(op.mapOrder) && op.mapOrder.length) {
+      const byId = new Map(index.maps.filter((m) => m && m.id).map((m) => [m.id, m]));
+      const next = [];
+      for (const id of op.mapOrder) {
+        const hit = byId.get(String(id || ""));
+        if (hit) { next.push(hit); byId.delete(hit.id); }
+      }
+      byId.forEach((m) => next.push(m));
+      index.maps = next;
     }
   } else if (kind === "renameMap") {
     const hit = index.maps.find((m) => m && m.id === String(op.mapId || ""));
