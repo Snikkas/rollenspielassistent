@@ -871,7 +871,7 @@ export function tplLobbyScreen(){
 
   return `<div class="space-y-6">
     <!-- Sektion 1: Account- & Willkommens-Zentrale -->
-    <section class="card p-3.5 sm:p-6 space-y-4">
+    <section class="card p-3.5 sm:p-6 space-y-4 relative z-20">
       ${!CLOUD.currentUser?`
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
         <div class="lg:col-span-5 space-y-2.5">
@@ -886,7 +886,7 @@ export function tplLobbyScreen(){
             <button type="button" data-action="open-admin-panel" data-tip="Admin-Fenster (PIN &amp; Verwaltung) öffnen" class="btn py-1.5 px-3 text-xs ${CLOUD.isAdmin?'!border-amber-400 !bg-amber-500/20 text-amber-300':'opacity-85'}">👑 ${CLOUD.isAdmin?'Admin aktiv':'Spielleiter / Admin'}</button>
           </div>
         </div>
-        <div class="lg:col-span-7 relative">
+        <div class="lg:col-span-7 relative z-30">
           <form id="formLobbyAuth" class="subcard p-4 sm:p-5 space-y-3 border-indigo-500/40 bg-indigo-500/10">
             <div class="text-xs font-extrabold text-indigo-300 uppercase tracking-wider">🔑 Spieler-Login &amp; Neuregistrierung</div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -908,7 +908,7 @@ export function tplLobbyScreen(){
               <button type="button" data-action="user-register" data-tip="Neuen Spieler-Account (Name + Passwort) im Backend registrieren" class="btn btn-ok py-2 px-4 text-xs sm:text-sm font-black">✨ Neuen Account registrieren</button>
             </div>
           </form>
-          <div id="lobbyAuthErr" role="alert" aria-live="assertive" data-action="dismiss-lobby-auth-err" title="Klicken zum Schließen" class="${UI.lobbyAuthError?'':'hidden '}mt-2 sm:absolute sm:left-0 sm:right-0 sm:top-full sm:z-30 rounded-xl border-2 border-rose-500/80 bg-rose-950/95 text-rose-100 shadow-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer backdrop-blur-md">
+          <div id="lobbyAuthErr" role="alert" aria-live="assertive" data-action="dismiss-lobby-auth-err" title="Klicken zum Schließen" class="${UI.lobbyAuthError?'':'hidden '}mt-2 relative z-40 sm:absolute sm:left-0 sm:right-0 sm:top-full sm:z-50 rounded-xl border-2 border-rose-500/80 bg-rose-950/95 text-rose-100 shadow-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer backdrop-blur-md">
             <div class="flex items-center gap-2 min-w-0 text-xs sm:text-sm font-bold leading-snug">
               <span class="text-base shrink-0" aria-hidden="true">⚠️</span>
               <span id="lobbyAuthErrMsg" class="break-words">${esc(UI.lobbyAuthError||'')}</span>

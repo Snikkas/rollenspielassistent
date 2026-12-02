@@ -25,14 +25,16 @@ export function getStatusEffValues(k,sheet=S){
   const def=STATUS_DEFS.find(d=>d.k===k);
   if(!def) return {active:false,stacks:1,iniDir:1,autoStat:0,effStat:0,hasStatOvr:false,autoAdv:0,effAdv:0,hasAdvOvr:false};
   const st=sheet.statusEffects?.[k]||{active:false,stacks:1,iniDir:1,statOvr:'',advOvr:''};
-  const stacks=Math.max(1,toInt(st.stacks,1));
+  const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
   const iniDir=toInt(st.iniDir,1)<0?-1:1;
-  const autoStat=(def.hasIniChoice?(Math.abs(def.baseStat)*iniDir):def.baseStat)*stacks;
-  const hasStatOvr=st.statOvr!==undefined&&st.statOvr!==null&&String(st.statOvr).trim()!=='';
-  const effStat=hasStatOvr?toInt(st.statOvr,autoStat):autoStat;
-  const autoAdv=def.baseAdv*stacks;
-  const hasAdvOvr=st.advOvr!==undefined&&st.advOvr!==null&&String(st.advOvr).trim()!=='';
-  const effAdv=Math.max(0,hasAdvOvr?toInt(st.advOvr,autoAdv):autoAdv);
+  const hasStat=Boolean(def.statKey);
+  const autoStat=hasStat?((def.hasIniChoice?(Math.abs(def.baseStat)*iniDir):def.baseStat)*stacks):0;
+  const hasStatOvr=hasStat&&st.statOvr!==undefined&&st.statOvr!==null&&String(st.statOvr).trim()!=='';
+  const effStat=hasStat?(hasStatOvr?toInt(st.statOvr,autoStat):autoStat):0;
+  const hasAdv=Array.isArray(def.attrs)&&def.attrs.length>0&&toInt(def.baseAdv,0)>0;
+  const autoAdv=hasAdv?(def.baseAdv*stacks):0;
+  const hasAdvOvr=hasAdv&&st.advOvr!==undefined&&st.advOvr!==null&&String(st.advOvr).trim()!=='';
+  const effAdv=hasAdv?Math.max(0,hasAdvOvr?toInt(st.advOvr,autoAdv):autoAdv):0;
   return {def,st,active:Boolean(st.active),stacks,iniDir,autoStat,effStat,hasStatOvr,autoAdv,effAdv,hasAdvOvr};
 }
 
@@ -119,7 +121,7 @@ export function getStatGroups(sheet=S){
     ['Attribute',['ST','KO','PR','GW','WA','IN','AU','WK','Alle Attribute']],
     ['Sekundärwerte',['LP-Max','mLP-Max','LP-Regeneration','mLP-Regeneration','Regeneration (LP & mLP)','Ini','AP-Max','mAP-Max',`${cn}-Max`,...exMax,'SP-Mod']],
     ['Schwellenwerte',['Verwundungsschwellen','Alle Verwundungsstufen','Verwundung (leicht)','Verwundung (mittel)','Verwundung (schwer)','Traumaschwellen','Alle Traumastufen','Trauma (leicht)','Trauma (mittel)','Trauma (schwer)']],
-    ['Kampf & Bewegung',['BSt','Basis-Bewegung','Rüstungsschutz','Mentale Rüstung','Testschwelle','Kritische Ziffer (Trefferwürfe)','Kritische Ziffer (Alle Tests)']],
+    ['Kampf & Bewegung',['BSt','Basis-Bewegung','gRP','gmRP','Rüstungsschutz','Mentale Rüstung','Testschwelle','Kritische Ziffer (Trefferwürfe)','Kritische Ziffer (Alle Tests)']],
     ['Vor- & Nachteile',['Vorteile (Trefferwürfe)','Nachteile (Trefferwürfe)','Vorteile (Abwehr/Parieren/Blocken)','Nachteile (Abwehr/Parieren/Blocken)','Vorteile (Parieren)','Nachteile (Parieren)','Vorteile (Blocken)','Nachteile (Blocken)','Vorteile (Ausweichen)','Nachteile (Ausweichen)','Vorteile (Alle Proben)','Nachteile (Alle Proben)']],
     ['Statuseffekte (nur bei ⚡ Einsetzen)',STATUS_DEFS.map(d=>`Status: ${d.name}`)]
   ];
@@ -182,6 +184,17 @@ export function getPwBuilderToken(it,sortedSkillsOpt=null,M=null,sheet=S){
   if(it.bldMode==='dyn'){
     const spec=buildDynFormulaSpec(it,M||calcActiveMods(sheet),sheet);
     return spec.evalRes.ok?spec.token:'';
+  }
+  if(it.bldMode==='armor'){
+    const rawAmt=String(it.bldArmorAmt??'+1').trim().replace(/−/g,'-');
+    const numVal=parseInt(rawAmt,10);
+    if(!Number.isFinite(numVal)||numVal===0) return '';
+    const amtStr=numVal>0?`+${numVal}`:`${numVal}`;
+    if(it.bldArmorKind==='gmrp') return `[${amtStr} gmRP]`;
+    if(it.bldArmorAll!==false) return `[${amtStr} gRP]`;
+    const zones=(Array.isArray(it.bldArmorZones)?it.bldArmorZones:[]).map(z=>String(z||'').replace(/[\[\]()]/g,'').trim()).filter(Boolean);
+    if(!zones.length) return '';
+    return `[${amtStr} gRP (${zones.join(', ')})]`;
   }
   if(it.bldMode==='sit'){
     const lbl=String(it.bldSitLabel||'').replace(/[\[\]()]/g,'').trim();
@@ -792,13 +805,67 @@ export function parseAdvDisTokens(text,sheet=S){
   }
   return out.sort((a,b)=>a.idx-b.idx);
 }
+export const RE_ZONE_ARMOR_BR=/\[([+-]?\d+)\s+(gmRP|gRP)(?:\s*\(([^)\]]+)\))?\]/gi;
+export function parseZoneArmorTokens(text){
+  const plain=maskDynFormulas(stripHtml(text)), out=[];
+  RE_ZONE_ARMOR_BR.lastIndex=0;
+  let m;
+  while((m=RE_ZONE_ARMOR_BR.exec(plain))!==null){
+    const val=parseInt(m[1],10);
+    if(!Number.isFinite(val)||val===0) continue;
+    const kind=String(m[2]||'').toLowerCase()==='gmrp'?'gmrp':'grp';
+    const rawZones=String(m[3]||'').trim();
+    const zones=kind==='gmrp'
+      ?[]
+      :rawZones.split(/[,;]+/).map(s=>s.trim()).filter(Boolean).filter(z=>!/^(?:überall|ueberall|alle|alle\s+körperteile|alle\s+koerperteile|gesamt|körper|koerper|global)$/i.test(z));
+    const isAll=kind==='gmrp'||zones.length===0;
+    out.push({
+      raw:m[0],
+      val,
+      kind,
+      isAll,
+      zones,
+      idx:m.index,
+      len:m[0].length,
+      isBracket:true,
+      isArmorToken:true
+    });
+  }
+  return out;
+}
+export function getZoneArmorModEntries(mods,zoneName,subZoneName=''){
+  const list=Array.isArray(mods?.zoneArmor)?mods.zoneArmor:[];
+  const znLow=String(zoneName||'').trim().toLowerCase();
+  const subClean=String(subZoneName||'').trim();
+  const subLow=subClean.toLowerCase();
+  if(!znLow||!list.length) return {entries:[],total:0};
+  const entries=[];
+  let total=0;
+  list.forEach(entry=>{
+    if(!entry||!entry.val||!Array.isArray(entry.zones)||!entry.zones.length) return;
+    const zList=entry.zones.map(z=>String(z||'').trim().toLowerCase()).filter(Boolean);
+    const coversFull=zList.includes(znLow);
+    const coversSub=Boolean(subLow&&zList.some(z=>z===`${znLow}: ${subLow}`||z===`${znLow}:${subLow}`||z===subLow));
+    if(!coversFull&&!coversSub) return;
+    total+=toInt(entry.val,0);
+    entries.push({
+      val:toInt(entry.val,0),
+      srcName:entry.srcName||'Effekt',
+      srcKind:entry.srcKind||'Kraft',
+      zones:entry.zones,
+      matchType:coversFull?'full':'sub'
+    });
+  });
+  return {entries,total};
+}
 export function getAllParsedEffectChips(text,sheet=S){
   const stToks=parseStatusTokens(text);
   const sitToks=parseSitTokens(text,sheet).map(t=>({...t,chipType:'sit'}));
-  const overlapsSpecial=(s,e)=>stToks.some(k=>s<k.idx+k.len&&e>k.idx)||sitToks.some(k=>s<k.idx+k.len&&e>k.idx);
+  const arToks=parseZoneArmorTokens(text).map(t=>({...t,chipType:'armor'}));
+  const overlapsSpecial=(s,e)=>stToks.some(k=>s<k.idx+k.len&&e>k.idx)||sitToks.some(k=>s<k.idx+k.len&&e>k.idx)||arToks.some(k=>s<k.idx+k.len&&e>k.idx);
   const ad=parseAdvDisTokens(text,sheet).filter(t=>!overlapsSpecial(t.idx,t.idx+t.len)).map(t=>({...t,chipType:t.kind==='dis'?'dis':'adv'}));
   const st=parseEffectTokens(text,sheet).filter(t=>!overlapsSpecial(t.idx,t.idx+t.len)&&!ad.some(a=>t.idx<a.idx+a.len&&t.idx+t.len>a.idx)).map(t=>({...t,chipType:'stat'}));
-  return [...st,...ad,...sitToks,...stToks].sort((a,b)=>a.idx-b.idx);
+  return [...st,...ad,...sitToks,...arToks,...stToks].sort((a,b)=>a.idx-b.idx);
 }
 let _modsCacheMap=new WeakMap(), _modsCacheQueued=false;
 export function invalidateModsCache(sheet=null){
@@ -810,7 +877,7 @@ export function calcActiveMods(sheet=S){
   const cached=_modsCacheMap.get(target);
   if(cached) return cached;
   const keys=['ST','KO','PR','GW','WA','IN','AU','WK','lpMax','mlpMax','lpRegen','mlpRegen','ini','apMax','mapMax','cresMax','spMod','woundLight','woundMedium','woundHeavy','traumaLight','traumaMedium','traumaHeavy','bst','moveBase','armor','mentalArmor','testTh','critHit','critAll'];
-  const M={src:{},extraSec:{},advDis:[],crits:[],customSit:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
+  const M={src:{},extraSec:{},advDis:[],crits:[],customSit:[],zoneArmor:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
   (target.extraSecList||[]).forEach(x=>{M.extraSec[x.id]=0;M.src['ex_'+x.id]=[];});
   const add=(k,v,it,isAug)=>{if(!v)return;M[k]+=v;const nm=String(it.name||'').trim()||(isAug?'Unbenanntes Augment':'Unbenannte Kraft');M.src[k].push({val:v,name:nm,kind:isAug?'Augment':'Kraft'});};
   const cnLow=cresName(target).toLowerCase();
@@ -818,8 +885,19 @@ export function calcActiveMods(sheet=S){
     if(it.applyMods===false) return;
     const srcNm=String(it.name||'').trim()||(isAug?'Unbenanntes Augment':'Unbenannte Kraft'),srcKd=isAug?'Augment':'Kraft';
     parseSitTokens(it.effects,target).forEach(st=>{if(st.val)M.customSit.push({...st,srcName:srcNm,srcKind:srcKd,srcId:it.id||''});});
+    const arToks=parseZoneArmorTokens(it.effects);
+    arToks.forEach(at=>{
+      if(!at.val) return;
+      if(at.kind==='gmrp'){
+        add('mentalArmor',at.val,it,isAug);
+      }else if(at.isAll){
+        add('armor',at.val,it,isAug);
+      }else{
+        M.zoneArmor.push({val:at.val,zones:at.zones,srcName:srcNm,srcKind:srcKd,raw:at.raw});
+      }
+    });
     parseAdvDisTokens(it.effects,target).forEach(ad=>{if(ad.val)M.advDis.push({...ad,srcName:srcNm,srcKind:srcKd});});
-    parseEffectTokens(it.effects,target).forEach(({val,name})=>{
+    parseEffectTokens(it.effects,target).filter(tk=>!arToks.some(a=>tk.idx<a.idx+a.len&&tk.idx+tk.len>a.idx)).forEach(({val,name})=>{
       const nl=name.toLowerCase(), nu=name.toUpperCase();
       if(M[nu]!==undefined&&nu.length===2) add(nu,val,it,isAug);
       else if(nl==='alle attribute') ATTRS.forEach(a=>add(a.k,val,it,isAug));
@@ -842,8 +920,8 @@ export function calcActiveMods(sheet=S){
       else if(nl==='trauma (schwer)') add('traumaHeavy',val,it,isAug);
       else if(nl==='bst') add('bst',val,it,isAug);
       else if(nl==='basis-bewegung') add('moveBase',val,it,isAug);
-      else if(nl==='rüstungsschutz') add('armor',val,it,isAug);
-      else if(nl==='mentale rüstung'||nl==='mentaler rüstungsschutz'||nl==='mentale ruestung'||nl==='mentaler ruestungsschutz'||nl==='mrs') add('mentalArmor',val,it,isAug);
+      else if(nl==='rüstungsschutz'||nl==='ruestungsschutz'||nl==='grp'||nl==='generelle rüstungspunkte'||nl==='generelle ruestungspunkte') add('armor',val,it,isAug);
+      else if(nl==='mentale rüstung'||nl==='mentaler rüstungsschutz'||nl==='mentale ruestung'||nl==='mentaler ruestungsschutz'||nl==='mrs'||nl==='gmrp'||nl==='generelle mentale rüstungspunkte'||nl==='generelle mentale ruestungspunkte') add('mentalArmor',val,it,isAug);
       else if(nl==='testschwelle') add('testTh',val,it,isAug);
       else if(nl==='kritische ziffer (trefferwürfe)'||nl==='kritische ziffer (trefferwuerfe)'||nl==='kritische ziffer (trefferwurf)'){
         add('critHit',val,it,isAug);
@@ -892,7 +970,7 @@ export function calcActiveMods(sheet=S){
         M.src.ini.push({val:v.effStat,name:srcNm,kind:'Statuseffekt'});
       }
     }
-    if(v.effAdv>0){
+    if(v.effAdv>0&&Array.isArray(def.attrs)&&def.attrs.length){
       def.attrs.forEach(ak=>{
         M.advDis.push({
           raw:`${fmtSign(v.effAdv)} ${def.isPos?'Vorteil':'Nachteil'} (${ak})`,
@@ -904,6 +982,22 @@ export function calcActiveMods(sheet=S){
           srcName:srcNm,
           srcKind:'Statuseffekt'
         });
+      });
+    }
+    if(def.k==='nass'){
+      M.customSit.push({
+        raw:'[Status: Nass]',
+        val:1,
+        kind:'dis',
+        sitLabel:'Nass (direkter Blitzeffekt)',
+        scope:'all',
+        label:'Direkter Test durch Blitzeffekt',
+        skillId:null,
+        skillName:'',
+        attrKey:'',
+        srcName:'Nass',
+        srcKind:'Statuseffekt',
+        srcId:'status_nass'
       });
     }
   });
@@ -1592,11 +1686,11 @@ export function getMentalArmorSummary(M=null,sheet=S){
   const modSum=toInt(mods?.mentalArmor,0);
   const modSources=Array.isArray(mods?.src?.mentalArmor)?mods.src.mentalArmor:[];
   const total=Math.max(0,equipSum+modSum);
-  const lines=[`Mentale Rüstung (mRS) Gesamt: ${total}`];
+  const lines=[`Mentale Rüstung (gmRP / mRS) Gesamt: ${total}`];
   equipPieces.forEach(p=>lines.push(`• Ausrüstung: ${p.name} (${fmtSign(p.val)})`));
   modSources.forEach(s=>lines.push(`• ${s.kind}: ${s.name} (${fmtSign(s.val)})`));
   if(!equipPieces.length&&!modSources.length){
-    lines.push('• Kein mentaler Rüstungsschutz aktiv (über Rüstungen in Tab 5 oder Kräfte/Augmente [+X Mentale Rüstung] konfigurierbar)');
+    lines.push('• Kein mentaler Rüstungsschutz aktiv (über Rüstungen in Tab 5 oder Kräfte/Augmente [+X gmRP] konfigurierbar)');
   }
   return {total,equipSum,modSum,equipPieces,modSources,tip:lines.join('\n')};
 }
@@ -2269,8 +2363,14 @@ export function performFullRest(){
   const lpInfo=getEffectivePoolCap('lp',M), mlpInfo=getEffectivePoolCap('mlp',M), apInfo=getEffectivePoolCap('ap',M), mapInfo=getEffectivePoolCap('map',M);
   const lpCap=lpInfo.effMax, mlpCap=mlpInfo.effMax, apCap=apInfo.effMax, mapCap=mapInfo.effMax;
   const oldLp=toInt(S.secondary.lpCurrent,lpCap), oldMlp=toInt(S.secondary.mlpCurrent,mlpCap);
+  const hasUnruhe=Boolean(S.statusEffects?.unruhe?.active);
   S.secondary.lpCurrent=oldLp<lpCap?Math.min(lpCap,oldLp+lpHeal):oldLp;
-  S.secondary.mlpCurrent=oldMlp<mlpCap?Math.min(mlpCap,oldMlp+mlpHeal):oldMlp;
+  if(hasUnruhe){
+    S.secondary.mlpCurrent=Math.max(0,oldMlp-2);
+    S.statusEffects.unruhe.active=false;
+  }else{
+    S.secondary.mlpCurrent=oldMlp<mlpCap?Math.min(mlpCap,oldMlp+mlpHeal):oldMlp;
+  }
   if(toInt(S.secondary.apCurrent,apCap)<apCap) S.secondary.apCurrent=apCap;
   if(toInt(S.secondary.mapCurrent,mapCap)<mapCap) S.secondary.mapCurrent=mapCap;
   const resNotes=[];
@@ -2279,9 +2379,14 @@ export function performFullRest(){
   if(apInfo.reserved>0) resNotes.push(`−${apInfo.reserved} AP`);
   if(mapInfo.reserved>0) resNotes.push(`−${mapInfo.reserved} mAP`);
   const resTxt=resNotes.length?` (🔒 blockiert: ${resNotes.join(', ')})`:'';
-  logChron(`🌙 Erholsame Rast: +${lpHeal} LP (${lpReg} → ${S.secondary.lpCurrent}/${lpCap}${lpInfo.reserved?` von ${lpInfo.fullMax}`:''}), +${mlpHeal} mLP (${mlpReg} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''}) sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}.`);
+  const mlpLogPart=hasUnruhe
+    ?`Unruhe aktiv: keine mLP-Regeneration, −2 mLP (→ ${S.secondary.mlpCurrent}/${mlpCap})`
+    :`+${mlpHeal} mLP (${mlpReg} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''})`;
+  logChron(`🌙 Erholsame Rast: +${lpHeal} LP (${lpReg} → ${S.secondary.lpCurrent}/${lpCap}${lpInfo.reserved?` von ${lpInfo.fullMax}`:''}), ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}.`);
   save(); hooks.renderHeader?.(); hooks.renderMain?.();
-  toast(`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}!`);
+  toast(hasUnruhe
+    ?`🌙 Erholsame Rast (Unruhe!): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}!`
+    :`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}!`);
 }
 export const getIniBase=(sheet=S)=>getAttrBase('WA',sheet)-getAttrBase('IN',sheet)+toInt(sheet.secondary.iniMod);
 export const getIniTot=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return getAttrTot('WA',mods,sheet)-getAttrTot('IN',mods,sheet)+toInt(sheet.secondary.iniMod)+mods.ini;};

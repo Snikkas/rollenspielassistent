@@ -8,7 +8,7 @@ import {
   renderSystemIconHtml, S, isMobileLayout, UI
 } from '../state.js';
 import {
-  getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize
+  getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneArmorModEntries, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize
 } from '../calc.js';
 import {
   renderRtfToolbarHtml
@@ -230,14 +230,56 @@ export function renderReservationsSection(){
         <p class="text-[11px] t-mut italic leading-snug pt-0.5">Aufheben gibt das Maximum wieder frei, stellt verbrauchte Punkte nicht wieder her.</p>`):''}
   </section>`;
 }
+export function renderExtendedStatusEffectCard(def){
+  const v=getStatusEffValues(def.k);
+  const ac=def.accent||S.attrColors?.[def.group]||'#818cf8';
+  const on=v.active;
+  const hasAdv=Array.isArray(def.attrs)&&def.attrs.length>0&&toInt(def.baseAdv,0)>0;
+  const advSummary=hasAdv?`+${v.effAdv} ${def.isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`:(def.summaryBadge||'');
+  const bdrCls=on?'border-rose-500/70 bg-rose-500/10 ring-1 ring-rose-400/30':'bdr-line opacity-90 hover:opacity-100';
+  return `<div id="stCard_${def.k}" class="subcard p-2.5 sm:p-3 flex flex-col justify-between gap-2 border transition-all min-w-0 ${bdrCls}" style="border-left:4px solid ${esc(ac)}">
+    <div class="space-y-2 min-w-0">
+      <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+        <button type="button" data-action="toggle-status-eff" data-key="${def.k}" data-tip="${esc(def.desc+'\nKlicken zum '+(on?'Deaktivieren':'Aktivieren'))}" class="btn py-1.5 sm:py-1 px-2.5 text-xs font-black shrink-0 min-h-[36px] sm:min-h-0 ${on?'bg-rose-600 text-white border-rose-500':''}">
+          <span>${on?'☑':'☐'}</span>
+          ${renderSystemIconHtml('status_' + def.k, 'w-4 h-4')}
+          <span>${esc(def.name)}</span>
+        </button>
+        ${(def.attrs&&def.attrs.length)?`<div class="flex items-center gap-1 shrink-0">${def.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">${ak}</span>`).join('')}</div>`:''}
+      </div>
+      ${advSummary?`<div><span id="stSumBadge_${def.k}" class="inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] font-extrabold max-w-full break-words whitespace-normal leading-snug ${on?'bg-rose-500/20 text-rose-200 border-rose-500/45':'bg-black/20 bdr-line t-mut'}">${esc(advSummary)}</span></div>`:''}
+      <p class="text-[11px] leading-relaxed t-mut break-words">${esc(def.desc)}</p>
+    </div>
+    ${hasAdv?`<div class="flex flex-wrap items-center justify-end gap-2 pt-1.5 border-t border-white/10 text-[11px] tabular">
+      <label class="inline-flex items-center gap-1" data-tip="Manueller Overwrite für Nachteile auf ${def.attrs.join(', ')} (Standard: +${v.autoAdv})">
+        <span class="font-bold text-rose-400">Nacht.:</span>
+        <input id="stAdvOvr_${def.k}" data-st-ovr="${def.k}:adv" type="text" inputmode="numeric" value="+${v.effAdv}" class="inp w-16 md:w-12 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px] ${v.hasAdvOvr?'!border-amber-400 text-amber-300':'text-rose-300'}"/>
+        <button type="button" id="stAdvRst_${def.k}" data-action="reset-status-ovr" data-key="${def.k}" data-field="adv" data-tip="Manueller Overwrite aktiv – Klicken für Standard (+${v.autoAdv})" class="text-[10px] font-black text-amber-400 hover:underline ${v.hasAdvOvr?'':'hidden'}">(+${v.autoAdv})</button>
+      </label>
+    </div>`:''}
+  </div>`;
+}
 export function renderStatusEffectsSection(){
-  const posList=STATUS_DEFS.filter(d=>d.isPos), negList=STATUS_DEFS.filter(d=>!d.isPos);
+  const baseList=STATUS_DEFS.filter(d=>!d.extended);
+  const extList=STATUS_DEFS.filter(d=>d.extended);
+  const posList=baseList.filter(d=>d.isPos), negList=baseList.filter(d=>!d.isPos);
   const actList=STATUS_DEFS.map(d=>getStatusEffValues(d.k)).filter(v=>v.active);
+  const extActCnt=extList.filter(d=>Boolean(S.statusEffects?.[d.k]?.active)).length;
   const isCol=isTab1SecCollapsed('status');
+  const extOpen=Boolean(UI.statusExtOpen);
   const inspStacks=Math.max(0,toInt(S.inspiration,0)), inspAct=Boolean(S.inspirationActive);
   const inspMiniChip=inspAct
     ?`<span class="tag !border-amber-400 !bg-amber-500/25 !text-amber-200 animate-pulse tabular">✨ Insp. aktiv (+1V)${inspStacks>0?` • ${inspStacks}×`:''}</span>`
     :(inspStacks>0?`<span id="t1StatusInspChip" class="tag !border-amber-400/50 !bg-amber-500/15 !text-amber-300 tabular">✨ Insp. ${inspStacks}×</span>`:'');
+  const fmtActiveChip=(v)=>{
+    if(v.def.extended){
+      const hasAdv=Array.isArray(v.def.attrs)&&v.def.attrs.length>0&&v.effAdv>0;
+      const detail=hasAdv?`+${v.effAdv}N (${v.def.attrs.join('/')})`:(v.def.summaryBadge||'');
+      const tip=`${v.def.name}: ${v.def.desc}\nKlicken zum Deaktivieren`;
+      return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(tip)}" class="tag inline-flex items-center gap-1 !border-rose-500/50 !bg-rose-500/15 !text-rose-300 tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${(!isCol&&detail)?`: ${esc(detail)}`:''} ✕</span></button>`;
+    }
+    return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(v.def.name+' ('+v.stacks+'×): '+fmtSign(v.effStat)+' '+v.def.statLbl+', +'+v.effAdv+' '+(v.def.isPos?'Vort.':'Nacht.')+' auf '+v.def.attrs.join('/')+'\nKlicken zum Deaktivieren')}" class="tag inline-flex items-center gap-1 ${v.def.isPos?'!border-emerald-500/50 !bg-emerald-500/15 !text-emerald-300':'!border-rose-500/50 !bg-rose-500/15 !text-rose-300'} tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${v.stacks>1?` ${v.stacks}×`:''}${isCol?'':`: ${fmtSign(v.effStat)} ${v.def.statKey==='lp'?'LP':v.def.statKey==='mlp'?'mLP':v.def.statKey==='bst'?'BSt':'Ini'} | +${v.effAdv}${v.def.isPos?'V':'N'} (${v.def.attrs.join('/')})`} ✕</span></button>`;
+  };
   return `<section id="statusEffectsSec" class="card t1-card space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2 ${isCol?'':'border-b bdr-line pb-2.5'}">
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
@@ -246,10 +288,13 @@ export function renderStatusEffectsSection(){
           <h3 class="text-sm sm:text-base font-extrabold cursor-pointer" data-tip="Positive & negative Standard-Statuseffekte.\n• Stapel-Stufe (1×, 2×, 3×...) skaliert LP/mLP/BSt/Ini und Vor-/Nachteile automatisch.\n• Werte sind jederzeit manuell überschreibbar.\n• Verrechnet live mit aktuellen/maximalen LP & mLP, Initiative, BSt, Tooltips und Würfelassistent.">⚡ Statuseffekte</h3>
         </button>
         <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular ${actList.length?'bdr-acc bg-acc-soft text-acc':''}">${actList.length} aktiv</span>
-        ${actList.map(v=>`<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(v.def.name+' ('+v.stacks+'×): '+fmtSign(v.effStat)+' '+v.def.statLbl+', +'+v.effAdv+' '+(v.def.isPos?'Vort.':'Nacht.')+' auf '+v.def.attrs.join('/')+'\nKlicken zum Deaktivieren')}" class="tag inline-flex items-center gap-1 ${v.def.isPos?'!border-emerald-500/50 !bg-emerald-500/15 !text-emerald-300':'!border-rose-500/50 !bg-rose-500/15 !text-rose-300'} tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${v.stacks>1?` ${v.stacks}×`:''}${isCol?'':`: ${fmtSign(v.effStat)} ${v.def.statKey==='lp'?'LP':v.def.statKey==='mlp'?'mLP':v.def.statKey==='bst'?'BSt':'Ini'} | +${v.effAdv}${v.def.isPos?'V':'N'} (${v.def.attrs.join('/')})`} ✕</span></button>`).join('')}
+        ${actList.map(fmtActiveChip).join('')}
         ${inspMiniChip}
       </div>
-      ${actList.length?`<div class="flex items-center gap-1.5 shrink-0"><button type="button" data-action="reset-all-status" data-tip="Alle aktiven Statuseffekte deaktivieren" class="btn btn-err py-1 px-2 sm:px-2.5 text-xs">↺ <span class="hidden sm:inline">Alle deaktivieren</span></button></div>`:''}
+      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+        <button type="button" data-action="toggle-status-ext" aria-expanded="${extOpen}" data-tip="${extOpen?'Fenster für erweiterte Statuseffekte zuklappen':'Eigenes Fenster für erweiterte Statuseffekte (Unruhe, Nass, Schock, …) öffnen'}" class="btn py-1 px-2.5 text-xs font-extrabold ${extOpen?'btn-pri':(extActCnt?'border-indigo-400/65 bg-indigo-500/15 text-indigo-200':'')}"><span>${extOpen?'▾':'▸'}</span><span>Erweitert</span>${extActCnt?`<span class="px-1.5 py-0 rounded bg-rose-500/30 text-rose-200 text-[10px] font-black tabular">${extActCnt}</span>`:''}</button>
+        ${actList.length?`<button type="button" data-action="reset-all-status" data-tip="Alle aktiven Statuseffekte deaktivieren" class="btn btn-err py-1 px-2 sm:px-2.5 text-xs">↺ <span class="hidden sm:inline">Alle deaktivieren</span></button>`:''}
+      </div>
     </div>
     ${!isCol?`<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <div class="space-y-2.5">
@@ -267,7 +312,20 @@ export function renderStatusEffectsSection(){
         ${negList.map(d=>renderStatusEffectCard(d)).join('')}
       </div>
     </div>`:''}
-  </section>`;
+  </section>${extOpen?`
+  <section id="statusEffectsExtSec" class="card t1-card space-y-3 border border-indigo-400/45 shadow-lg">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
+      <div class="flex flex-wrap items-center gap-2 min-w-0">
+        <button type="button" data-action="toggle-status-ext" aria-expanded="true" data-tip="Erweiterte Statuseffekte einklappen" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">▾</button>
+        <h3 class="text-sm sm:text-base font-extrabold text-indigo-300">🧩 Erweiterte Statuseffekte</h3>
+        <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular ${extActCnt?'border-rose-400/60 bg-rose-500/15 text-rose-200':''}">${extActCnt} aktiv</span>
+      </div>
+      <button type="button" data-action="toggle-status-ext" aria-label="Erweiterte Statuseffekte schließen" class="btn py-1 px-2.5 text-xs shrink-0">✕ Einklappen</button>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+      ${extList.map(d=>renderExtendedStatusEffectCard(d)).join('')}
+    </div>
+  </section>`:''}`;
 }
 
 export function tplAttributes(){
@@ -529,8 +587,8 @@ export function tplAttributes(){
             <h3 class="text-sm sm:text-base font-extrabold cursor-pointer">Trefferzonen</h3>
           </button>
           <button type="button" data-action="toggle-t1-sec" data-sec="size" data-tip="Charaktergröße: ${esc(sizeInfo.formatted)} (Klicken zum Bearbeiten im Attribut-Bereich)" class="tag cursor-pointer tabular ${sizeInfo.level!==0||sizeInfo.hasOvr?'!border-amber-400/65 !bg-amber-500/15 !text-amber-200':''}">📏 ${esc(sizeInfo.formatted)}</button>
-          ${M.armor?`<span class="tag">${fmtSign(M.armor)} RS</span>`:''}
-          <span id="t1Hz_mRs" data-tip="${esc(mRsInfo.tip)}" class="tag !border-indigo-400/55 !bg-indigo-500/15 !text-indigo-300 cursor-help ${mRsInfo.total?'':'hidden'}">🧠 ${mRsInfo.total} mRS</span>
+          ${M.armor?`<span class="tag !border-emerald-400/55 !bg-emerald-500/15 !text-emerald-300 cursor-help" data-tip="${esc(`Generelle Rüstungspunkte (Überall): ${fmtSign(M.armor)} gRP${(M.src?.armor||[]).length?'\n'+fmtSrcLines(M.src.armor):''}`)}">🛡️ ${fmtSign(M.armor)} gRP</span>`:''}
+          <span id="t1Hz_mRs" data-tip="${esc(mRsInfo.tip)}" class="tag !border-indigo-400/55 !bg-indigo-500/15 !text-indigo-300 cursor-help ${mRsInfo.total?'':'hidden'}">🧠 ${mRsInfo.total} gmRP</span>
           ${S.lastHzRoll!==null?`<span class="pill cursor-default text-amber-400 text-xs tabular">W100 = ${S.lastHzRoll}${hitHzObj?` • ${esc(hitHzObj.zone)}`:''}${S.lastSubHzRoll!==null&&S.lastSubHzZone?` → <strong class="text-cyan-300">${esc(S.lastSubHzZone)}</strong> (${S.lastSubHzRoll})`:''}</span>`:''}
         </div>
         <div class="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -545,7 +603,7 @@ export function tplAttributes(){
           <button type="button" data-action="reset-hz" data-tip="Standard-Trefferzonen wiederherstellen (mit doppelter Sicherheitsabfrage)" class="btn py-1 px-2.5 text-xs">Standard</button>
         </div>
       </div>
-      <div class="overflow-x-auto max-w-full min-w-0"><table class="tbl r-tbl md:min-w-[520px] text-sm tabular"><thead><tr><th class="text-left w-24">Wurf</th><th class="text-left">Zone</th><th class="text-left w-36">Größe (Zielen)</th><th class="text-right w-40">Rüstung / Notiz</th><th class="w-16 text-right">Detail</th></tr></thead><tbody>${S.hitZones.map(z=>{const m=String(z.range||'').match(/\d+/g),hit=S.lastHzRoll!==null&&m&&S.lastHzRoll>=Math.min(+m[0],+(m[1]??m[0]))&&S.lastHzRoll<=Math.max(+m[0],+(m[1]??m[0]));const subs=Array.isArray(z.subZones)?z.subZones:[];const subOpen=Boolean(UI.hzSubExp?.[z.id]);const curSz=normHitZoneSize(z.size,z.zone), defSz=getDefaultHitZoneSize(z.zone), isSzOvr=curSz!==defSz;return `<tr class="${hit?'bg-amber-500/20 font-bold':''}"><td data-lbl="Wurf"><input data-hz="${z.id}:range" type="text" value="${esc(z.range)}" class="inp-line w-28 md:w-20 text-right md:text-left font-bold text-xs"/></td><td data-lbl="Zone"><div class="flex items-center justify-end md:justify-start gap-1 min-w-0 flex-1 md:flex-none">${hit?'<span>🎯</span>':''}<input data-hz="${z.id}:zone" type="text" value="${esc(z.zone)}" class="inp-line w-full min-w-0 text-right md:text-left font-bold"/></div></td><td data-lbl="Größe"><div class="inline-flex items-center gap-1 justify-end md:justify-start"><select data-hz="${z.id}:size" aria-label="Körperzonen-Größe für ${esc(z.zone)}" data-tip="Zielen-Modifikator für „${esc(z.zone)}“: Groß = +1 Vorteil, Normal/Mittel = ±0, Klein = +1 Nachteil (Standard: ${defSz})" class="inp !py-1 !px-1.5 text-xs font-bold ${isSzOvr?'!border-amber-400 text-amber-300':''}">${HZ_SIZE_OPTS.map(o=>`<option value="${o.k}" ${curSz===o.k?'selected':''}>${esc(o.short)}</option>`).join('')}</select>${isSzOvr?`<button type="button" data-action="reset-hz-size" data-id="${z.id}" data-tip="Größe auf Standard (${defSz}) zurücksetzen" class="text-[10px] font-black text-amber-400 hover:underline px-0.5 shrink-0">↺</button>`:''}</div></td><td data-lbl="Rüstung / Notiz" class="text-right"><input data-hz="${z.id}:armor" type="text" value="${esc(z.armor)}" placeholder="Notiz" class="inp w-full min-w-0 text-right text-xs py-1"/></td><td class="text-right justify-end"><div class="inline-flex items-center gap-1"><button type="button" data-action="toggle-hz-sub" data-id="${z.id}" data-tip="Detailzonen von „${esc(z.zone)}“ ${subOpen?'einklappen':'bearbeiten'} (${subs.length})" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${subOpen?'btn-pri':''}">🔍 ${subs.length}</button>${S.hitZones.length>1?`<button type="button" data-action="del-hz" data-id="${z.id}" class="t-mut hover:text-rose-500 text-xs font-bold px-1.5 py-1">✕</button>`:''}</div></td></tr>${subOpen?`<tr class="bg-black/20"><td colspan="5" class="!p-2.5"><div class="space-y-1.5"><div class="flex flex-wrap items-center justify-between gap-2"><span class="text-[10px] font-extrabold text-cyan-300 uppercase tracking-wider">🔍 Detailzonen für ${esc(z.zone)} (W100-Unterwurf)</span><button type="button" data-action="add-hz-sub" data-id="${z.id}" class="btn py-0.5 px-2 text-[10px] border-cyan-400/50 text-cyan-300">+ Detailzone</button></div>${subs.length?`<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${subs.map(sz=>{const sm=String(sz.range||'').match(/\d+/g),sHit=hit&&S.lastSubHzRoll!==null&&sm&&S.lastSubHzRoll>=Math.min(+sm[0],+(sm[1]??sm[0]))&&S.lastSubHzRoll<=Math.max(+sm[0],+(sm[1]??sm[0]));return `<div class="flex items-center gap-1.5 px-2 py-1 rounded-lg border ${sHit?'border-cyan-400 bg-cyan-500/20':'bdr-line bg-black/25'}"><input data-hz-sub="${z.id}:${sz.id}:range" type="text" value="${esc(sz.range)}" placeholder="01 - 50" class="inp w-20 text-center text-[11px] font-bold py-0.5 px-1 shrink-0"/><input data-hz-sub="${z.id}:${sz.id}:zone" type="text" value="${esc(sz.zone)}" placeholder="Detailzone..." class="inp-line flex-1 min-w-0 text-xs font-bold"/><button type="button" data-action="del-hz-sub" data-id="${z.id}" data-subid="${sz.id}" data-tip="Detailzone entfernen" class="t-mut hover:text-rose-400 text-xs font-bold px-1 shrink-0">✕</button></div>`;}).join('')}</div>`:`<div class="text-[11px] t-mut">Keine Detailzonen eingetragen. Klicke auf „+ Detailzone“.</div>`}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>`:''}
+      <div class="overflow-x-auto max-w-full min-w-0"><table class="tbl r-tbl md:min-w-[520px] text-sm tabular"><thead><tr><th class="text-left w-24">Wurf</th><th class="text-left">Zone</th><th class="text-left w-36">Größe (Zielen)</th><th class="text-right w-40">Rüstung / Notiz</th><th class="w-16 text-right">Detail</th></tr></thead><tbody>${S.hitZones.map(z=>{const m=String(z.range||'').match(/\d+/g),hit=S.lastHzRoll!==null&&m&&S.lastHzRoll>=Math.min(+m[0],+(m[1]??m[0]))&&S.lastHzRoll<=Math.max(+m[0],+(m[1]??m[0]));const subs=Array.isArray(z.subZones)?z.subZones:[];const subOpen=Boolean(UI.hzSubExp?.[z.id]);const curSz=normHitZoneSize(z.size,z.zone), defSz=getDefaultHitZoneSize(z.zone), isSzOvr=curSz!==defSz;const zMod=getZoneArmorModEntries(M,z.zone);const zModTip=zMod.entries.length?zMod.entries.map(e=>`• ${e.srcKind}: ${e.srcName} (${fmtSign(e.val)} gRP)`).join('\n'):'';const zModBadge=zMod.total?`<span data-tip="${esc(`Zonen-gRP auf ${z.zone}:\n${zModTip}`)}" class="tag !border-emerald-400/60 !bg-emerald-500/15 !text-emerald-300 text-[10px] py-0 px-1.5 cursor-help shrink-0">🛡️ ${fmtSign(zMod.total)} gRP</span>`:'';return `<tr class="${hit?'bg-amber-500/20 font-bold':''}"><td data-lbl="Wurf"><input data-hz="${z.id}:range" type="text" value="${esc(z.range)}" class="inp-line w-28 md:w-20 text-right md:text-left font-bold text-xs"/></td><td data-lbl="Zone"><div class="flex items-center justify-end md:justify-start gap-1 min-w-0 flex-1 md:flex-none">${hit?'<span>🎯</span>':''}<input data-hz="${z.id}:zone" type="text" value="${esc(z.zone)}" class="inp-line w-full min-w-0 text-right md:text-left font-bold"/>${zModBadge}</div></td><td data-lbl="Größe"><div class="inline-flex items-center gap-1 justify-end md:justify-start"><select data-hz="${z.id}:size" aria-label="Körperzonen-Größe für ${esc(z.zone)}" data-tip="Zielen-Modifikator für „${esc(z.zone)}“: Groß = +1 Vorteil, Normal/Mittel = ±0, Klein = +1 Nachteil (Standard: ${defSz})" class="inp !py-1 !px-1.5 text-xs font-bold ${isSzOvr?'!border-amber-400 text-amber-300':''}">${HZ_SIZE_OPTS.map(o=>`<option value="${o.k}" ${curSz===o.k?'selected':''}>${esc(o.short)}</option>`).join('')}</select>${isSzOvr?`<button type="button" data-action="reset-hz-size" data-id="${z.id}" data-tip="Größe auf Standard (${defSz}) zurücksetzen" class="text-[10px] font-black text-amber-400 hover:underline px-0.5 shrink-0">↺</button>`:''}</div></td><td data-lbl="Rüstung / Notiz" class="text-right"><input data-hz="${z.id}:armor" type="text" value="${esc(z.armor)}" placeholder="Notiz" class="inp w-full min-w-0 text-right text-xs py-1"/></td><td class="text-right justify-end"><div class="inline-flex items-center gap-1"><button type="button" data-action="toggle-hz-sub" data-id="${z.id}" data-tip="Detailzonen von „${esc(z.zone)}“ ${subOpen?'einklappen':'bearbeiten'} (${subs.length})" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${subOpen?'btn-pri':''}">🔍 ${subs.length}</button>${S.hitZones.length>1?`<button type="button" data-action="del-hz" data-id="${z.id}" class="t-mut hover:text-rose-500 text-xs font-bold px-1.5 py-1">✕</button>`:''}</div></td></tr>${subOpen?`<tr class="bg-black/20"><td colspan="5" class="!p-2.5"><div class="space-y-1.5"><div class="flex flex-wrap items-center justify-between gap-2"><span class="text-[10px] font-extrabold text-cyan-300 uppercase tracking-wider">🔍 Detailzonen für ${esc(z.zone)} (W100-Unterwurf)</span><button type="button" data-action="add-hz-sub" data-id="${z.id}" class="btn py-0.5 px-2 text-[10px] border-cyan-400/50 text-cyan-300">+ Detailzone</button></div>${subs.length?`<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${subs.map(sz=>{const sm=String(sz.range||'').match(/\d+/g),sHit=hit&&S.lastSubHzRoll!==null&&sm&&S.lastSubHzRoll>=Math.min(+sm[0],+(sm[1]??sm[0]))&&S.lastSubHzRoll<=Math.max(+sm[0],+(sm[1]??sm[0]));return `<div class="flex items-center gap-1.5 px-2 py-1 rounded-lg border ${sHit?'border-cyan-400 bg-cyan-500/20':'bdr-line bg-black/25'}"><input data-hz-sub="${z.id}:${sz.id}:range" type="text" value="${esc(sz.range)}" placeholder="01 - 50" class="inp w-20 text-center text-[11px] font-bold py-0.5 px-1 shrink-0"/><input data-hz-sub="${z.id}:${sz.id}:zone" type="text" value="${esc(sz.zone)}" placeholder="Detailzone..." class="inp-line flex-1 min-w-0 text-xs font-bold"/><button type="button" data-action="del-hz-sub" data-id="${z.id}" data-subid="${sz.id}" data-tip="Detailzone entfernen" class="t-mut hover:text-rose-400 text-xs font-bold px-1 shrink-0">✕</button></div>`;}).join('')}</div>`:`<div class="text-[11px] t-mut">Keine Detailzonen eingetragen. Klicke auf „+ Detailzone“.</div>`}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>`:''}
     </div>
     <div class="lg:col-span-5 card t1-card flex flex-col rtf-wrap min-w-0 space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-1.5 ${qkCol?'':'border-b bdr-line pb-2'}">

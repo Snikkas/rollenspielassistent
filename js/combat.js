@@ -11,7 +11,7 @@ import {
   S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save
 } from './state.js';
 import {
-  calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta
+  calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries
 } from './calc.js';
 import {
   getCachedForeignSheet, publishLiveRoll, sendLiveBroadcast, applyCloudResourceDelta, isSecretRollActive
@@ -312,13 +312,7 @@ export function calcArmorPieceProtection(ar, dmgOpt, pool = 'lp'){
     const subResults = dmgOpt.multiOpts.map(so => calcArmorPieceProtection(ar, so, pool));
     if(pool === 'mlp'){
       const mProt = toInt(ar.mentalProt, 0);
-      const customSpecs = subResults.map((r, i) => ({ val: Math.max(0, r.total - mProt), lbl: dmgOpt.multiOpts[i]?.customLabel || dmgOpt.multiOpts[i]?.label || '' }));
-      const minExtra = Math.min(...customSpecs.map(c => c.val));
-      const total = mProt + minExtra;
-      const specDesc = minExtra > 0
-        ? `Ment. RS ${mProt} + min(${customSpecs.map(c => `${c.lbl} ${c.val}`).join(', ')})`
-        : `Ment. RS ${mProt}`;
-      return { grp: 0, spec: total, specDesc, total };
+      return { grp: 0, spec: mProt, specDesc: `Ment. RS ${mProt}`, total: mProt };
     }
     const grp = toInt(ar.grp, 0);
     const minSpec = Math.min(...subResults.map(r => r.spec));
@@ -327,18 +321,7 @@ export function calcArmorPieceProtection(ar, dmgOpt, pool = 'lp'){
   }
   if(pool === 'mlp'){
     const mProt = toInt(ar.mentalProt, 0);
-    let customSpec = 0;
-    if(dmgOpt?.isCustom){
-      const cLow = String(dmgOpt.customLabel || '').trim().toLowerCase();
-      customSpec = (Array.isArray(ar.customProt) ? ar.customProt : [])
-        .filter(cp => String(cp?.label || '').trim().toLowerCase() === cLow)
-        .reduce((acc, cp) => acc + toInt(cp?.val, 0), 0);
-    }
-    const total = mProt + customSpec;
-    const specDesc = customSpec
-      ? `Ment. RS ${mProt} + ${dmgOpt.customLabel} ${customSpec}`
-      : `Ment. RS ${mProt}`;
-    return { grp: 0, spec: total, specDesc, total };
+    return { grp: 0, spec: mProt, specDesc: `Ment. RS ${mProt}`, total: mProt };
   }
   const grp = toInt(ar.grp, 0);
   let spec = 0;
@@ -421,10 +404,24 @@ export function getTargetZoneArmor(targetSheet, targetM, zoneName, dmgOpt, pool 
           detail: p.grp > 0 ? `${arName}${matchTag} (gRP ${p.grp} + ${p.specDesc} = ${p.total})` : `${arName}${matchTag} (${p.specDesc} = ${p.total})`
         });
       });
+      const zMod = getZoneArmorModEntries(targetM, zoneName, subZoneName);
+      zMod.entries.forEach((ze, idx) => {
+        pieceSum += ze.val;
+        pieces.push({
+          id: `zm_${idx}`,
+          name: `✨ ${ze.srcName} (${ze.srcKind})`,
+          grp: 0,
+          spec: ze.val,
+          specDesc: `gRP (${ze.zones.join(', ')})`,
+          total: ze.val,
+          isPowerMod: true,
+          detail: `${ze.srcName} (${fmtSign(ze.val)} gRP auf ${ze.zones.join(', ')})`
+        });
+      });
     }
   }
-  if(blockShield && isArmorShield(blockShield)){
-    const sp = calcArmorPieceProtection(blockShield, dmgOpt, pool);
+  if(!isMlp && blockShield && isArmorShield(blockShield)){
+    const sp = calcArmorPieceProtection(blockShield, dmgOpt, 'lp');
     shieldBlockName = String(blockShield.name || '').trim() || 'Schild';
     shieldBlockTotal = sp.total;
     pieceSum += sp.total;
@@ -445,9 +442,9 @@ export function getTargetZoneArmor(targetSheet, targetM, zoneName, dmgOpt, pool 
   const manualMod = toInt(manualArmorMod, 0);
   const total = Math.max(0, pieceSum + globalMod + manualMod);
   const detailParts = pieces.map(p => p.detail);
-  if(globalMod) detailParts.push(`${isMlp ? 'Effekte (Ment. RS)' : 'Effekte'} ${fmtSign(globalMod)}`);
+  if(globalMod) detailParts.push(`${isMlp ? 'Effekte (gmRP / Ment. RS)' : 'Effekte (gRP Überall)'} ${fmtSign(globalMod)}`);
   if(manualMod) detailParts.push(`Mod ${fmtSign(manualMod)}`);
-  const fullZoneLbl = subClean ? `${zoneName} → ${subClean}` : zoneName;
+  const fullZoneLbl = isMlp ? 'Geist (mLP)' : (subClean ? `${zoneName} → ${subClean}` : zoneName);
   return {
     isMental: isMlp,
     pieces,
@@ -667,33 +664,34 @@ export function calculateCombatDamage(hitOrIdx = 0){
   const opts = getCombatDamageOptions({ powerMeta, weapon, atkShield, ammo, attrKey: COMBAT.attrKey, tags, pool, extraSelectedKey: hit.dmgType, extraSelectedKeys: hit.dmgTypes });
   const { selOpt, selectedKeys } = buildEffectiveCombatDmgOpt(hit, opts);
 
+  const isMlp = pool === 'mlp';
   const targetSheet = resolveCombatTargetSheet(COMBAT.targetCharId);
   const targetM = targetSheet ? calcActiveMods(targetSheet) : null;
   const hitZones = getTargetHitZones(targetSheet);
-  const rawZone = String(hit.zoneName || '').trim();
-  const matchedZoneObj = rawZone
+  const rawZone = isMlp ? '' : String(hit.zoneName || '').trim();
+  const matchedZoneObj = (!isMlp && rawZone)
     ? hitZones.find(z => String(z.zone || '').trim().toLowerCase() === rawZone.toLowerCase()) || null
     : null;
-  const zoneObj = matchedZoneObj || (!rawZone ? (hitZones[1] || hitZones[0] || null) : null);
-  const zoneName = zoneObj ? String(zoneObj.zone || '').trim() : (rawZone || 'Rumpf');
-  const subZones = getHitZoneSubZones(zoneObj);
-  const rawSub = String(hit.subZoneName || '').trim();
+  const zoneObj = isMlp ? null : (matchedZoneObj || (!rawZone ? (hitZones[1] || hitZones[0] || null) : null));
+  const zoneName = isMlp ? '' : (zoneObj ? String(zoneObj.zone || '').trim() : (rawZone || 'Rumpf'));
+  const subZones = isMlp ? [] : getHitZoneSubZones(zoneObj);
+  const rawSub = isMlp ? '' : String(hit.subZoneName || '').trim();
   const subZoneMatch = rawSub ? subZones.find(sz => String(sz.zone || '').trim().toLowerCase() === rawSub.toLowerCase()) : null;
-  const subZoneName = subZoneMatch ? String(subZoneMatch.zone || '').trim() : (zoneObj ? '' : rawSub);
-  const fullZoneName = subZoneName ? `${zoneName} → ${subZoneName}` : zoneName;
-  const partialArmors = (pool !== 'mlp' && targetSheet) ? getPartialArmorsForMainZone(targetSheet, zoneName, subZones) : [];
+  const subZoneName = isMlp ? '' : (subZoneMatch ? String(subZoneMatch.zone || '').trim() : (zoneObj ? '' : rawSub));
+  const fullZoneName = isMlp ? 'Geist (mLP)' : (subZoneName ? `${zoneName} → ${subZoneName}` : zoneName);
+  const partialArmors = (!isMlp && targetSheet) ? getPartialArmorsForMainZone(targetSheet, zoneName, subZones) : [];
   const targetShields = targetSheet ? getSheetShields(targetSheet) : [];
-  const blockShield = (hit.isBlocked && hit.blockShieldId && targetSheet)
+  const blockShield = (!isMlp && hit.isBlocked && hit.blockShieldId && targetSheet)
     ? (targetSheet.armors || []).find(a => a && a.id === hit.blockShieldId && isArmorShield(a)) || null
     : null;
 
   const eg = Math.max(0, toInt(hit.eg, 0));
-  const isCrit = Boolean(hit.isCrit) || (!hit.isBlocked && /^kopf\b/i.test(zoneName) && (()=>{ const r=toInt(hit.rollVal,0); if(r===100||r<1) return false; const ed=r%10; return ed===1||ed===2||ed===3; })());
-  const headCrit = isCrit && !hit.isCrit && !hit.isBlocked;
+  const isCrit = Boolean(hit.isCrit) || (!isMlp && !hit.isBlocked && /^kopf\b/i.test(zoneName) && (()=>{ const r=toInt(hit.rollVal,0); if(r===100||r<1) return false; const ed=r%10; return ed===1||ed===2||ed===3; })());
+  const headCrit = !isMlp && isCrit && !hit.isCrit && !hit.isBlocked;
   const critBonus = isCrit ? 2 : 0;
-  const weaponMlpBonus = (pool === 'mlp' && weapon) ? toInt(weapon.dmgMlpBonus, 0) : 0;
+  const weaponMlpBonus = (isMlp && weapon) ? toInt(weapon.dmgMlpBonus, 0) : 0;
   const weaponDmg = toInt(selOpt.val, 0) + weaponMlpBonus;
-  const powerDmgBonus = powerMeta ? toInt(pool === 'mlp' ? powerMeta.dmgBonusMlpVal : powerMeta.dmgBonusVal, 0) : 0;
+  const powerDmgBonus = powerMeta ? toInt(isMlp ? powerMeta.dmgBonusMlpVal : powerMeta.dmgBonusVal, 0) : 0;
   const fxParts = isLob ? [] : activeDmgParts(S);
   const fxDmgBonus = fxParts.reduce((s, p) => s + p.val, 0);
   const verheerendX = findTagNumericVal(tags, /^verheerend\b/i);
@@ -703,23 +701,24 @@ export function calculateCombatDamage(hitOrIdx = 0){
   const durchschlagX = findTagNumericVal(tags, /^durchschlag\b/i);
   const nichtParierbar = hasTagMatch(tags, /^nicht\s+parierbar\b/i);
   const dmgMod = toInt(hit.dmgMod, 0);
-  const rawDmg = Math.max(0, eg + critBonus + weaponDmg + powerDmgBonus + fxDmgBonus + verheerendBonus + mehrfachschussBonus + dmgMod);
+  const hasLightningDmg = !isMlp && (/\bblitz\b/i.test(String(selOpt.label || '')) || /\bblitz\b/i.test(String(selOpt.customLabel || '')));
+  const nassLightningBonus = (hasLightningDmg && Boolean(targetSheet?.statusEffects?.nass?.active)) ? 1 : 0;
+  const rawDmg = Math.max(0, eg + critBonus + weaponDmg + powerDmgBonus + fxDmgBonus + verheerendBonus + mehrfachschussBonus + nassLightningBonus + dmgMod);
 
-  const blockRed = (hit.isBlocked && !blockShield && hit.blockItemRed) ? 2 : 0;
+  const blockRed = (!isMlp && hit.isBlocked && !blockShield && hit.blockItemRed) ? 2 : 0;
   const afterBlock = Math.max(0, rawDmg - blockRed);
-  const itemBlocks = Boolean(hit.isBlocked && (blockShield || blockRed));
+  const itemBlocks = Boolean(!isMlp && hit.isBlocked && (blockShield || blockRed));
   const armor = getTargetZoneArmor(targetSheet, targetM, zoneName, selOpt, pool, subZoneName, subZones, blockShield, hit.armorMod);
   if(itemBlocks && armor.globalMod){
     armor.total = Math.max(0, armor.total - armor.globalMod);
     armor.globalMod = 0;
     armor.standardSkipped = true;
-  }else if(hit.isBlocked && armor.globalMod){
+  }else if(!isMlp && hit.isBlocked && armor.globalMod){
     armor.standardBlock = true;
-
   }
   const afterArmor = Math.max(0, afterBlock - armor.total);
 
-  const durchschlagApplied = Boolean(hit.isBlocked && durchschlagX > 0 && afterArmor === 0);
+  const durchschlagApplied = Boolean(!isMlp && hit.isBlocked && durchschlagX > 0 && afterArmor === 0);
   const uncappedDmg = durchschlagApplied ? durchschlagX : afterArmor;
   const threshold = evaluateThresholds(targetSheet, targetM, uncappedDmg, pool);
   const maxDmgCap = Math.max(1, toInt(threshold.heavy, 10));
@@ -734,6 +733,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
 
   if(verheerendBonus) parts.push(`+ ${verheerendBonus} Verheerend`);
   if(mehrfachschussBonus) parts.push(`+ ${mehrfachschussBonus} Mehrfachschuss (${mehrfachschussX})`);
+  if(nassLightningBonus) parts.push(`+ ${nassLightningBonus} Nass (Blitz)`);
   if(dmgMod) parts.push(`${dmgMod > 0 ? '+' : '−'} ${Math.abs(dmgMod)} Mod`);
   if(blockRed) parts.push(`− ${blockRed} Block`);
   if(armor.total){
@@ -1039,6 +1039,7 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
   COMBAT.combinedDirectApplying = false;
   COMBAT.combinedDirectAppliedNote = '';
   const poolsToSpawn = initPool === 'both' ? ['lp', 'mlp'] : [initPool];
+  const needsPhysicalZone = poolsToSpawn.includes('lp');
   const builtHits = [];
   resolvedHits.forEach(rh => {
     let zoneName = '';
@@ -1047,41 +1048,44 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
     let lastSubHzRoll = null;
     let blockZoneUsed = false;
     let blockZoneSource = '';
-    if(rh.isBlocked){
-      const bz = resolveBlockZoneForTarget(defBlockItem, targetSheet);
-      zoneName = bz.zoneName;
-      subZoneName = bz.subZoneName;
-      blockZoneUsed = true;
-      blockZoneSource = defShield
-        ? (String(defShield.name || '').trim() || 'Schild')
-        : (defBlockWeapon ? (String(defBlockWeapon.name || '').trim() || 'Blockfähige Waffe') : 'Block');
-    }else if(aimedZoneMatch){
-      zoneName = aimedZoneMatch;
-    }else{
-      const hzRoll = rollW100();
-      if(hzRoll === 69) triggerNiceEasterEgg();
-      const hzMatch = matchHitZoneByRoll(hitZones, hzRoll) || hitZones[0];
-      zoneName = hzMatch ? String(hzMatch.zone || '').trim() : 'Rumpf';
-      lastHzRoll = hzRoll;
-      const subZones = getHitZoneSubZones(hzMatch);
-      const partialArmors = (initPool !== 'mlp' && targetSheet) ? getPartialArmorsForMainZone(targetSheet, zoneName, subZones) : [];
-      if(partialArmors.length > 0 && subZones.length > 0){
-        const subRoll = rollW100();
-        if(subRoll === 69) triggerNiceEasterEgg();
-        const subHit = matchHitZoneByRoll(subZones, subRoll) || subZones[0];
-        lastSubHzRoll = subRoll;
-        subZoneName = subHit ? String(subHit.zone || '').trim() : '';
+    if(needsPhysicalZone){
+      if(rh.isBlocked){
+        const bz = resolveBlockZoneForTarget(defBlockItem, targetSheet);
+        zoneName = bz.zoneName;
+        subZoneName = bz.subZoneName;
+        blockZoneUsed = true;
+        blockZoneSource = defShield
+          ? (String(defShield.name || '').trim() || 'Schild')
+          : (defBlockWeapon ? (String(defBlockWeapon.name || '').trim() || 'Blockfähige Waffe') : 'Block');
+      }else if(aimedZoneMatch){
+        zoneName = aimedZoneMatch;
+      }else{
+        const hzRoll = rollW100();
+        if(hzRoll === 69) triggerNiceEasterEgg();
+        const hzMatch = matchHitZoneByRoll(hitZones, hzRoll) || hitZones[0];
+        zoneName = hzMatch ? String(hzMatch.zone || '').trim() : 'Rumpf';
+        lastHzRoll = hzRoll;
+        const subZones = getHitZoneSubZones(hzMatch);
+        const partialArmors = targetSheet ? getPartialArmorsForMainZone(targetSheet, zoneName, subZones) : [];
+        if(partialArmors.length > 0 && subZones.length > 0){
+          const subRoll = rollW100();
+          if(subRoll === 69) triggerNiceEasterEgg();
+          const subHit = matchHitZoneByRoll(subZones, subRoll) || subZones[0];
+          lastSubHzRoll = subRoll;
+          subZoneName = subHit ? String(subHit.zone || '').trim() : '';
+        }
       }
-    }
-    if(!rh.isBlocked && /^kopf\b/i.test(zoneName)){
-      const rv=toInt(rh.rollVal,0), ed=rv%10;
-      if(rv!==100 && rv>=1 && (ed===1||ed===2||ed===3)){
-        const src=(res||[])[rh.rollIdx-1];
-        if(src&&src.ok) src.crit=true;
+      if(!rh.isBlocked && /^kopf\b/i.test(zoneName)){
+        const rv=toInt(rh.rollVal,0), ed=rv%10;
+        if(rv!==100 && rv>=1 && (ed===1||ed===2||ed===3)){
+          const src=(res||[])[rh.rollIdx-1];
+          if(src&&src.ok) src.crit=true;
+        }
       }
     }
     poolsToSpawn.forEach(pKey => {
       const pDef = pKey === 'mlp' ? mlpDef : lpDef;
+      const isMlpP = pKey === 'mlp';
       builtHits.push({
         id: 'hit_' + uid(),
         rollIdx: rh.rollIdx,
@@ -1092,21 +1096,21 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
         baseEg: rh.eg,
         isBlocked: rh.isBlocked,
         blockReason: rh.blockReason || '',
-        blockShieldId: rh.blockShieldId || '',
-        blockShieldName: rh.blockShieldName || '',
-        blockItemRed: Boolean(rh.blockItemRed),
-        blockZoneUsed,
-        blockZoneSource,
-        aimedZone: (!rh.isBlocked && aimedZoneMatch) ? aimedZoneMatch : '',
+        blockShieldId: isMlpP ? '' : (rh.blockShieldId || ''),
+        blockShieldName: isMlpP ? '' : (rh.blockShieldName || ''),
+        blockItemRed: isMlpP ? false : Boolean(rh.blockItemRed),
+        blockZoneUsed: isMlpP ? false : blockZoneUsed,
+        blockZoneSource: isMlpP ? '' : blockZoneSource,
+        aimedZone: (!isMlpP && !rh.isBlocked && aimedZoneMatch) ? aimedZoneMatch : '',
         dmgType: pDef.dmgType,
         dmgTypes: [...pDef.dmgTypes],
         multiDmgTypes: Boolean(pDef.multiDmgTypes),
         dmgTypeReason: pDef.dmgTypeReason,
         pool: pKey,
-        zoneName,
-        subZoneName,
-        lastHzRoll,
-        lastSubHzRoll,
+        zoneName: isMlpP ? '' : zoneName,
+        subZoneName: isMlpP ? '' : subZoneName,
+        lastHzRoll: isMlpP ? null : lastHzRoll,
+        lastSubHzRoll: isMlpP ? null : lastSubHzRoll,
         dmgMod: 0,
         armorMod: 0,
         posted: false,
@@ -1128,6 +1132,7 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
 export function rollCombatHitZone(hitIdx = 0, { silentRender = false } = {}){
   if(!COMBAT.active) return null;
   const hitEntry = getCombatHit(hitIdx);
+  if(hitEntry?.pool === 'mlp') return null;
   const hits = getCombatHits();
   const isMulti = hits.length > 1;
   const targetSheet = resolveCombatTargetSheet(COMBAT.targetCharId);
@@ -1197,12 +1202,14 @@ export function rollCombatHitZone(hitIdx = 0, { silentRender = false } = {}){
 export function rollAllCombatHitZones(){
   const hits = getCombatHits();
   if(!COMBAT.active || !hits.length) return;
-  const summaries = hits.map((h, i) => {
+  const summaries = [];
+  hits.forEach((h, i) => {
+    if(h.pool === 'mlp') return;
     const out = rollCombatHitZone(i, { silentRender: true });
-    return `#${h.rollIdx || (i + 1)}: ${out?.hzLabel || h.zoneName}`;
+    summaries.push(`#${h.rollIdx || (i + 1)}: ${out?.hzLabel || h.zoneName}`);
   });
-  if(!isSecretRollActive()){
-    toast(`🎯 Alle ${hits.length} Trefferzonen gewürfelt: ${summaries.join(' • ')}`);
+  if(summaries.length && !isSecretRollActive()){
+    toast(`🎯 ${summaries.length} Trefferzone${summaries.length === 1 ? '' : 'n'} gewürfelt: ${summaries.join(' • ')}`);
   }
   renderDice();
 }
@@ -2063,7 +2070,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
           <span class="${isMlpPool ? 'text-indigo-300' : 'text-emerald-300'} tabular">Gesamt: ${calc.armor.total}</span>
         </div>
         ${armorRowsHtml}
-        ${calc.armor.globalMod ? `<div class="flex items-center justify-between gap-2 text-[11px] tabular"><span class="t-mut" data-tip="${hitEntry.isBlocked ? 'Standardwert für Schadensreduktion durch blockfähige Gegenstände. Gilt nur, wenn keine blockfähige Waffe und kein Schild mit Rüstungswert verrechnet wird.' : 'Rüstungsschutz aus Effekten'}">${hitEntry.isBlocked ? 'Standard-Blockreduktion' : `Aktive Effekte (${isMlpPool ? 'Mentale Rüstung' : 'Rüstungsschutz'})`}</span><span class="font-bold ${isMlpPool ? 'text-indigo-300' : 'text-emerald-300'}">${fmtSign(calc.armor.globalMod)}</span></div>` : ''}
+        ${calc.armor.globalMod ? `<div class="flex items-center justify-between gap-2 text-[11px] tabular"><span class="t-mut" data-tip="${(!isMlpPool && hitEntry.isBlocked) ? 'Standardwert für Schadensreduktion durch blockfähige Gegenstände. Gilt nur, wenn keine blockfähige Waffe und kein Schild mit Rüstungswert verrechnet wird.' : (isMlpPool ? 'Generelle mentale Rüstungspunkte (gmRP / mRS) aus aktiven Kräften & Augmenten' : 'Generelle Rüstungspunkte (gRP Überall) aus aktiven Kräften & Augmenten')}">${(!isMlpPool && hitEntry.isBlocked) ? 'Standard-Blockreduktion' : `Aktive Effekte (${isMlpPool ? 'gmRP / Ment. RS' : 'gRP Überall'})`}</span><span class="font-bold ${isMlpPool ? 'text-indigo-300' : 'text-emerald-300'}">${fmtSign(calc.armor.globalMod)}</span></div>` : ''}
         ${calc.armor.standardSkipped ? `<div class="text-[10px] t-mut">Standard-Blockreduktion entfällt, weil bereits ein blockfähiger Gegenstand verrechnet wird.</div>` : ''}
         ${calc.armor.manualMod ? `<div class="flex items-center justify-between gap-2 text-[11px] tabular"><span class="t-mut">Manueller Rüstungs-Mod</span><span class="font-bold">${fmtSign(calc.armor.manualMod)}</span></div>` : ''}
       </div>`;
@@ -2144,14 +2151,16 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
     ${blockedBannerHtml}
     ${wpMismatchBanner}
 
-    <div class="space-y-1.5 pt-1.5 border-t border-white/10 min-w-0">
+    ${isMlpPool ? `<div class="pt-1.5 border-t border-white/10 min-w-0">
+      <div class="text-[11px] font-bold text-indigo-300/90 flex items-center gap-1.5"><span>🧠</span><span>Mentalschaden (mLP) – keine Trefferzone; es wirkt ausschließlich mentale Rüstung (gmRP / mRS).</span></div>
+    </div>` : `<div class="space-y-1.5 pt-1.5 border-t border-white/10 min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
-        <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">🎯 Trefferzone${hitEntry.isBlocked?` <span class="normal-case px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">🛡️ Blockzone: ${esc(calc.fullZoneName)}${hitEntry.blockZoneSource?` (${esc(hitEntry.blockZoneSource)})`:''}</span>`:(hitEntry.aimedZone?` <span class="normal-case px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">Gezielt: ${esc(hitEntry.aimedZone)}</span>`:'')}${isMlpPool ? ' <span class="font-semibold normal-case text-indigo-300/80">(bei mLP optional – mRS wirkt global)</span>' : ''}${hitEntry.lastHzRoll !== null ? ` • W100 = <strong class="text-amber-300">${hitEntry.lastHzRoll}</strong>` : ''}</span>
+        <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">🎯 Trefferzone${hitEntry.isBlocked?` <span class="normal-case px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">🛡️ Blockzone: ${esc(calc.fullZoneName)}${hitEntry.blockZoneSource?` (${esc(hitEntry.blockZoneSource)})`:''}</span>`:(hitEntry.aimedZone?` <span class="normal-case px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">Gezielt: ${esc(hitEntry.aimedZone)}</span>`:'')}${hitEntry.lastHzRoll !== null ? ` • W100 = <strong class="text-amber-300">${hitEntry.lastHzRoll}</strong>` : ''}</span>
         <button type="button" data-action="combat-roll-hz" ${hiAttr} class="btn py-0.5 px-2 text-[11px] font-extrabold border-amber-400/55 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25">${hitEntry.lastHzRoll !== null ? '🎲 Neu würfeln' : '🎯 Trefferzone auswürfeln'}</button>
       </div>
       <div class="flex flex-wrap gap-1 min-w-0">${zoneBtnsHtml}</div>
       ${subZoneSectionHtml}
-    </div>
+    </div>`}
 
     <div class="space-y-1.5 pt-1.5 border-t border-white/10 min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
@@ -2171,7 +2180,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
       <div class="flex flex-wrap gap-1 min-w-0">${dmgTypeBtnsHtml}</div>
       ${verheerendHtml}
       ${mehrfachschussHtml}
-      ${blockToggleHtml}
+      ${isMlpPool ? '' : blockToggleHtml}
     </div>
 
     <div class="grid ${hideTarget ? 'grid-cols-1' : 'grid-cols-2'} gap-2 pt-1.5 border-t border-white/10 tabular">
@@ -2215,9 +2224,9 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
       <span class="text-xs font-black text-rose-200">Treffer #${hitEntry.rollIdx || (hitIdx + 1)}</span>
       <span class="px-1.5 py-0.2 rounded text-[10px] font-black shrink-0 ${isMlpPool ? 'bg-indigo-500/25 text-indigo-200 border border-indigo-400/50' : 'bg-rose-500/20 text-rose-200 border border-rose-400/45'}">${isMlpPool ? '🧠 mLP' : '❤️ LP'}</span>
       ${rollLbl ? `<span class="text-[10px] font-bold t-mut tabular">(${rollLbl} • ${calc.eg} EG)</span>` : ''}
-      ${hitEntry.isBlocked ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500/25 text-amber-200 border border-amber-400/50 shrink-0">🛡️ GEBLOCKT (3 EG)</span>` : ''}
+      ${!isMlpPool && hitEntry.isBlocked ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500/25 text-amber-200 border border-amber-400/50 shrink-0">🛡️ GEBLOCKT (3 EG)</span>` : ''}
       ${calc.isCrit ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500 text-slate-950 shrink-0">★ KRIT +2</span>` : ''}
-      <span class="text-[10px] font-bold text-acc truncate">🎯 ${esc(calc.fullZoneName)}</span>
+      <span class="text-[10px] font-bold ${isMlpPool ? 'text-indigo-300' : 'text-acc'} truncate">${isMlpPool ? '🧠' : '🎯'} ${esc(calc.fullZoneName)}</span>
     </button>
     <span class="px-2 py-0.5 rounded-md ${isMlpPool ? 'bg-indigo-600/85' : 'bg-rose-600/85'} text-white text-[11px] font-black tabular shrink-0">${calc.finalDmg} ${calc.poolLbl}</span>
   </div>`;
@@ -2273,10 +2282,11 @@ export function renderCombatDamageBox(){
 
   const canDirect = canDirectApplyCombatDamage(COMBAT.targetCharId);
   const sumDmg = lpTotal + mlpTotal;
+  const lpHitCnt = effHits.filter(h => h.pool !== 'mlp').length;
   const multiSummaryBar = `<div class="p-2.5 rounded-xl border border-rose-400/55 bg-rose-500/12 space-y-2 tabular min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="text-xs font-black text-rose-200">💥 Gesamtschaden (${effHits.length} Treffer): <span class="text-base text-rose-300">${totalBadgeTxt}</span></div>
-      <button type="button" data-action="combat-roll-all-hz" class="btn py-1 px-2.5 text-[11px] font-extrabold border-amber-400/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25">🎯 Alle ${effHits.length} Zonen würfeln</button>
+      ${lpHitCnt > 0 ? `<button type="button" data-action="combat-roll-all-hz" class="btn py-1 px-2.5 text-[11px] font-extrabold border-amber-400/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25">🎯 ${lpHitCnt === 1 ? 'LP-Zone würfeln' : `Alle ${lpHitCnt} LP-Zonen würfeln`}</button>` : ''}
     </div>
     <div class="flex flex-wrap gap-1 text-[10px] font-bold">
       ${calcs.map((c, i) => `<span class="px-1.5 py-0.5 rounded border ${c.isCrit ? 'border-amber-400/70 bg-amber-500/20 text-amber-200' : 'bdr-line bg-black/30'}">#${c.hit.rollIdx || (i + 1)}: ${esc(c.fullZoneName)} → <strong class="text-rose-300">${c.finalDmg} ${c.poolLbl}</strong>${c.isCrit ? ' ★' : ''}</span>`).join('')}
@@ -2331,6 +2341,16 @@ export function addParallelPoolToCombatHit(hitIdx = 0){
     ...base,
     id: 'hit_' + uid(),
     pool: otherPool,
+    zoneName: otherPool === 'mlp' ? '' : (base.zoneName || ''),
+    subZoneName: otherPool === 'mlp' ? '' : (base.subZoneName || ''),
+    lastHzRoll: otherPool === 'mlp' ? null : base.lastHzRoll,
+    lastSubHzRoll: otherPool === 'mlp' ? null : base.lastSubHzRoll,
+    aimedZone: otherPool === 'mlp' ? '' : (base.aimedZone || ''),
+    blockShieldId: otherPool === 'mlp' ? '' : (base.blockShieldId || ''),
+    blockShieldName: otherPool === 'mlp' ? '' : (base.blockShieldName || ''),
+    blockItemRed: otherPool === 'mlp' ? false : Boolean(base.blockItemRed),
+    blockZoneUsed: otherPool === 'mlp' ? false : Boolean(base.blockZoneUsed),
+    blockZoneSource: otherPool === 'mlp' ? '' : (base.blockZoneSource || ''),
     dmgType: defKeys[0],
     dmgTypes: [...defKeys],
     multiDmgTypes: defKeys.length > 1,

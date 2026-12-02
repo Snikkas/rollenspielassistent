@@ -194,7 +194,14 @@ function syncLiveCalculations(deferSave=false){
     STATUS_DEFS.forEach(def=>{
       const v=getStatusEffValues(def.k), isPos=def.isPos;
       const sb=$(`stSumBadge_${def.k}`), sr=$(`stStatRst_${def.k}`), ar=$(`stAdvRst_${def.k}`), si=$(`stStatOvr_${def.k}`), ai=$(`stAdvOvr_${def.k}`), ki=$(`stStackInp_${def.k}`);
-      if(sb) sb.textContent=`${fmtSign(v.effStat)} ${def.statLbl} • +${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`;
+      if(sb){
+        if(def.extended){
+          const hasAdv=Array.isArray(def.attrs)&&def.attrs.length>0&&toInt(def.baseAdv,0)>0;
+          sb.textContent=hasAdv?`+${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`:(def.summaryBadge||'');
+        }else{
+          sb.textContent=`${fmtSign(v.effStat)} ${def.statLbl} • +${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`;
+        }
+      }
       if(ki&&document.activeElement!==ki) ki.value=v.stacks;
       if(si){if(document.activeElement!==si)si.value=fmtSign(v.effStat);si.classList.toggle('!border-amber-400',v.hasStatOvr);si.classList.toggle('text-amber-300',v.hasStatOvr);}
       if(ai){if(document.activeElement!==ai)ai.value='+'+v.effAdv;ai.classList.toggle('!border-amber-400',v.hasAdvOvr);ai.classList.toggle('text-amber-300',v.hasAdvOvr);}
@@ -479,6 +486,11 @@ document.addEventListener('click',async e=>{
       const next=!isTab1SecCollapsed('status');
       UI.tab1.status=next;
       if(!isTab1PhoneDefault()){S.statusCollapsed=next; save(false);}
+      renderMain();
+      break;
+    }
+    case 'toggle-status-ext': {
+      UI.statusExtOpen=!UI.statusExtOpen;
       renderMain();
       break;
     }
@@ -1525,7 +1537,7 @@ document.addEventListener('click',async e=>{
       const it=findPwItem(el.dataset.kind,el.dataset.id);
       if(it){
         const rawM=el.dataset.mode;
-        const mode=rawM==='skill'?'skill':(rawM==='dyn'?'dyn':(rawM==='sit'?'sit':(rawM==='stat'?'stat':(it.bldMode==='skill'?'stat':'skill'))));
+        const mode=rawM==='skill'?'skill':(rawM==='dyn'?'dyn':(rawM==='sit'?'sit':(rawM==='armor'?'armor':(rawM==='stat'?'stat':(it.bldMode==='skill'?'stat':'skill')))));
         if(it.bldMode!==mode){
           it.bldMode=mode;
           if(mode==='skill'){
@@ -1537,6 +1549,11 @@ document.addEventListener('click',async e=>{
             if(!String(it.bldSitCnt||'').replace(/\D/g,'').replace(/^0+/,'')) it.bldSitCnt='1';
             if(it.bldSitKind!=='dis') it.bldSitKind='adv';
             if(!String(it.bldSitScope||'').trim()) it.bldSitScope='all';
+          }else if(mode==='armor'){
+            if(it.bldArmorKind!=='gmrp') it.bldArmorKind='grp';
+            if(!String(it.bldArmorAmt||'').trim()) it.bldArmorAmt='+1';
+            if(it.bldArmorAll===undefined) it.bldArmorAll=true;
+            if(!Array.isArray(it.bldArmorZones)) it.bldArmorZones=[];
           }else if(mode==='dyn'){
             if(!String(it.bldDynVar||'').trim()) it.bldDynVar='WA';
             if(it.bldDynFactor===undefined||it.bldDynFactor===null) it.bldDynFactor='/2';
@@ -1545,6 +1562,29 @@ document.addEventListener('click',async e=>{
           }
           renderMain(); save();
         }
+      }
+      break;
+    }
+    case 'pw-bld-armor-scope': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id);
+      if(it){
+        it.bldArmorAll=el.dataset.all==='1';
+        if(!Array.isArray(it.bldArmorZones)) it.bldArmorZones=[];
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'pw-bld-armor-zone': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id);
+      const zn=String(el.dataset.zone||'').trim();
+      if(it&&zn){
+        const cur=Array.isArray(it.bldArmorZones)?[...it.bldArmorZones]:[];
+        const idx=cur.findIndex(z=>String(z||'').toLowerCase()===zn.toLowerCase());
+        if(idx>=0) cur.splice(idx,1);
+        else cur.push(zn);
+        it.bldArmorZones=cur;
+        it.bldArmorAll=false;
+        renderMain(); save();
       }
       break;
     }
@@ -4665,7 +4705,7 @@ document.addEventListener('input',e=>{
       }else{
         it[f]=f==='useAmt'?toInt(el.value,0):val;
         if(f==='useAmt'){if(Array.isArray(it.useCosts)&&it.useCosts[0])it.useCosts[0].amt=Math.max(0,it.useAmt);syncPwUseCostsLegacy(it);}
-        if(f==='bldAmt'||f==='bldDynFactor'||f==='bldSitLabel') updatePwBuilderChipDOM(kind,id);
+        if(f==='bldAmt'||f==='bldDynFactor'||f==='bldSitLabel'||f==='bldArmorAmt') updatePwBuilderChipDOM(kind,id);
         if(f==='desc'||f==='rules') updatePwDynPreviewDOM(kind,id);
         if(f==='useAmt') save();
         else saveSoon();
