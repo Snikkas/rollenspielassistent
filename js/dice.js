@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
 } from './state.js';
 import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta
@@ -1814,12 +1814,30 @@ export function rollW100(){
   try{if(window.crypto?.getRandomValues){const u=new Uint32Array(1);let r;do{window.crypto.getRandomValues(u);r=u[0];}while(r>=4294967200);return(r%100)+1;}}catch(e){}
   return Math.floor(Math.random()*100)+1;
 }
+export function rollShieldBlockZone(shield){
+  const zones=shield&&isArmorShield(shield)?getShieldBlockZones(shield):[];
+  if(zones.length<=1) return null;
+  const idx=Math.floor(Math.random()*zones.length);
+  return {shieldId:shield.id,roll:idx+1,total:zones.length,candidates:[...zones],picked:zones[idx]};
+}
 export function renderBlockFollowUpBox(){
   const activeSh=(!isLobbyNeutralDice()&&D.shieldId)?(S.armors||[]).find(a=>a&&a.id===D.shieldId&&isArmorShield(a)):null;
   const activeBlkWp=(!isLobbyNeutralDice()&&!activeSh&&D.weaponId)?(S.weapons||[]).find(w=>w&&w.id===D.weaponId&&isWeaponBlockable(w)):null;
   const bzLbl=getEffectiveBlockZoneLabel(activeSh||activeBlkWp);
+  const shZones=activeSh?getShieldBlockZones(activeSh):[];
+  const bzRoll=(activeSh&&shZones.length>1&&UI.lastBlockZoneRoll&&UI.lastBlockZoneRoll.shieldId===activeSh.id)?UI.lastBlockZoneRoll:null;
+  const effHitZoneTxt=bzRoll?bzRoll.picked:bzLbl;
+  const rolledZoneHtml=bzRoll
+    ?`<div class="px-2.5 py-2 rounded-lg border-2 border-amber-400/65 bg-amber-500/15 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="min-w-0">
+          <div class="font-black text-amber-200">🎲 Ausgewürfelte Blockzone (bei Durchschlag): <span class="text-white">${esc(bzRoll.picked)}</span></div>
+          <div class="text-[10px] text-amber-200/80 tabular">Wurf ${bzRoll.roll}/${bzRoll.total} aus: ${esc(bzRoll.candidates.join(', '))}</div>
+        </div>
+        <button type="button" data-action="reroll-block-zone" class="btn py-1 px-2 text-[11px] font-extrabold border-amber-400/60 bg-black/25 text-amber-200 shrink-0">🎲 Neu würfeln</button>
+      </div>`
+    :'';
   const blkMitHtml=activeSh
-    ?`<div class="px-2.5 py-1.5 rounded-lg border border-cyan-400/50 bg-cyan-500/12 text-[11px] font-bold text-cyan-200 tabular">🛡️ Schild-Block (<strong>${esc(String(activeSh.name||'').trim()||'Schild')}</strong> • Blockzone: <strong>${esc(bzLbl)}</strong>): gRP <strong>${esc(activeSh.grp)}</strong> • Schnitt ${esc(activeSh.protCut)} / Durchstoß ${esc(activeSh.protPierce)} / Einschlag ${esc(activeSh.protImpact)}${toInt(activeSh.mentalProt,0)?` / mRS ${esc(activeSh.mentalProt)}`:''} — <em>wird zu deiner normalen Zonenrüstung addiert!</em></div>`
+    ?`<div class="px-2.5 py-1.5 rounded-lg border border-cyan-400/50 bg-cyan-500/12 text-[11px] font-bold text-cyan-200 tabular">🛡️ Schild-Block (<strong>${esc(String(activeSh.name||'').trim()||'Schild')}</strong> • Blockzone${shZones.length>1?'n':''}: <strong>${esc(bzLbl)}</strong>): gRP <strong>${esc(activeSh.grp)}</strong> • Schnitt ${esc(activeSh.protCut)} / Durchstoß ${esc(activeSh.protPierce)} / Einschlag ${esc(activeSh.protImpact)}${toInt(activeSh.mentalProt,0)?` / mRS ${esc(activeSh.mentalProt)}`:''} — <em>wird zu deiner normalen Zonenrüstung addiert!</em></div>`
     :(activeBlkWp
       ?`<div class="px-2.5 py-1.5 rounded-lg border border-amber-400/45 bg-amber-500/10 text-[11px] font-bold text-amber-200">🧱 Blockfähige Waffe (<strong>${esc(String(activeBlkWp.name||'').trim()||'Waffe')}</strong> • Blockzone: <strong>${esc(bzLbl)}</strong>): reduziert den erlittenen Schaden um <strong>−2</strong> (+ normale Zonenrüstung).</div>`
       :`<div class="px-2.5 py-1.5 rounded-lg border bdr-line bg-black/20 text-[11px] font-bold t-mut">🛡️ Standard-Blockzone: <strong>${esc(bzLbl)}</strong></div>`);
@@ -1828,7 +1846,8 @@ export function renderBlockFollowUpBox(){
       <span>🛡️ Erfolgreich geblockt!</span>
       <span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-black tabular">Angreifer: statisch 3 EG • kein Krit</span>
     </div>
-    <p class="text-[11px] t-mut leading-relaxed">Der Angriff gilt als mit <strong class="text-amber-200">3 EG</strong> (ohne kritischen Treffer) getroffen — die Trefferzone wird durch die <strong class="text-emerald-200">Blockzone (${esc(bzLbl)})</strong> überschrieben.</p>
+    <p class="text-[11px] t-mut leading-relaxed">Der Angriff gilt als mit <strong class="text-amber-200">3 EG</strong> (ohne kritischen Treffer) getroffen — falls Schaden durchkommt, trifft er die Zone <strong class="text-emerald-200">${esc(effHitZoneTxt)}</strong>.</p>
+    ${rolledZoneHtml}
     ${blkMitHtml}
   </div>`;
 }
@@ -1869,7 +1888,10 @@ export function executeDiceRoll(opts={}){
   const fmtHitZoneSummary=h=>{
     if(!h||!h.zoneName) return '';
     const zFull=h.subZoneName?`${h.zoneName} → ${h.subZoneName}`:h.zoneName;
-    if(h.isBlocked) return `🛡️ Blockzone: ${zFull}${h.blockZoneSource?` (${h.blockZoneSource})`:''}`;
+    if(h.isBlocked){
+      const rollTxt=(h.blockZoneRoll&&h.blockZoneRoll.total>1)?` • 🎲 ${h.blockZoneRoll.roll}/${h.blockZoneRoll.total}`:'';
+      return `🛡️ Blockzone: ${zFull}${rollTxt}${h.blockZoneSource?` (${h.blockZoneSource})`:''}`;
+    }
     if(h.aimedZone) return `🎯 Gezielte Zone: ${zFull}`;
     if(h.lastHzRoll!==null) return `🎯 Trefferzone: ${zFull} (W100 = ${h.lastHzRoll}${h.lastSubHzRoll!==null?`, Detail = ${h.lastSubHzRoll}`:''})`;
     return `🎯 Trefferzone: ${zFull}`;
@@ -1950,10 +1972,12 @@ export function executeDiceRoll(opts={}){
   if(D.wRollCat==='Blocken'&&res.some(x=>x.ok)){
     UI.lastBlockBaseHtml=baseHtml;
     UI.lastBlockFollowRes=null;
+    UI.lastBlockZoneRoll=c1ShObj?rollShieldBlockZone(c1ShObj):null;
     UI.lastRollHtml=baseHtml+renderBlockFollowUpBox();
   }else{
     UI.lastBlockBaseHtml=baseHtml;
     UI.lastBlockFollowRes=null;
+    UI.lastBlockZoneRoll=null;
     UI.lastRollHtml=baseHtml;
   }
   const cs=getCSkVal(), ds=getDSkVal();

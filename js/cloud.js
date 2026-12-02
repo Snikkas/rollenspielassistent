@@ -1,5 +1,5 @@
 import {
-  SYSTEM_ICON_DEFS, REGISTRY_ID, LIBRARY_ID, REPO_LIBRARY_URL, PWLIB_CACHE_KEY, PATCHNOTES_ID, PATCHNOTES_CACHE_KEY, FEEDBACK_ID, FEEDBACK_CACHE_KEY, DEF_FB_FOLDERS, ICON_STORE_ID, CUSTOM_ICONS_CACHE_KEY, CLOUD_SYNC_DEBOUNCE_MS, CLOUD_SYNC_RETRY_DELAYS, CLOUD_SYNC_KEEPALIVE_LIMIT, POWER_PACK_SCHEMA
+  SYSTEM_ICON_DEFS, REGISTRY_ID, LIBRARY_ID, REPO_LIBRARY_URL, PWLIB_CACHE_KEY, PATCHNOTES_ID, PATCHNOTES_CACHE_KEY, FEEDBACK_ID, FEEDBACK_CACHE_KEY, DEF_FB_FOLDERS, ICON_STORE_ID, CUSTOM_ICONS_CACHE_KEY, TOKEN_MARKERS_STORE_ID, TOKEN_MARKERS_CACHE_KEY, CLOUD_SYNC_DEBOUNCE_MS, CLOUD_SYNC_RETRY_DELAYS, CLOUD_SYNC_KEEPALIVE_LIMIT, POWER_PACK_SCHEMA
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, fmtSign, sortAlpha, stripHtml, toRtfHtml, simpleHash, fastHash2
@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  defaultState, setS, normalizeCampaigns, makeDefaultEnemyMeta, normalizeEnemyMeta, normalizeInitiativeState, mergeThemePrefs, migrateUserLocalBgMap, sanitizeThemePrefsForRegistry, getCampaigns, getActiveCampaigns, setActiveCampaign, isGlobalGM, canManageCampaign, getGmManageableCampaigns, isAnyGM, canToggleEnemyStatus, canClearLiveDice, getCreatableCampaigns, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, renderUserNamePill, saveRegistryLocal, saveDiceFeedLocal, saveSecretRollsLocal, getActiveLiveCampaignId, getRollCampaignId, getRollVisibleCampaignIds, getInitiativeCampaignsForChar, isCharInCampaignInitiative, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, hasNiceRoll, triggerNiceEasterEgg, normalizeForeignSheet, mergeLoaded, saveLastActiveTab, getSavedTabForChar, save, flushPendingSave, applySessionTheme, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, S, D, CN, LD, INI, FBW, isMobileLayout, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, canSeeEnemyInDice
+  defaultState, setS, normalizeCampaigns, makeDefaultEnemyMeta, normalizeEnemyMeta, normalizeInitiativeState, mergeThemePrefs, migrateUserLocalBgMap, sanitizeThemePrefsForRegistry, getCampaigns, getActiveCampaigns, setActiveCampaign, isGlobalGM, canManageCampaign, getGmManageableCampaigns, isAnyGM, canManageIconsOrMarkers, canToggleEnemyStatus, canClearLiveDice, getCreatableCampaigns, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, renderUserNamePill, saveRegistryLocal, saveDiceFeedLocal, saveSecretRollsLocal, getActiveLiveCampaignId, getRollCampaignId, getRollVisibleCampaignIds, getInitiativeCampaignsForChar, isCharInCampaignInitiative, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, hasNiceRoll, triggerNiceEasterEgg, normalizeForeignSheet, mergeLoaded, saveLastActiveTab, getSavedTabForChar, save, flushPendingSave, applySessionTheme, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getSheetActiveStatuses, S, D, CN, LD, INI, FBW, isMobileLayout, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, canSeeEnemyInDice
 } from './state.js';
 import {
   invalidateModsCache, calcActiveMods, importPowerPackIntoSheet, getLpMax, getMlpMax, getIniTot, getApMax, getMapMax
@@ -19,7 +19,8 @@ let pwLibFetchPromise=null;
 const LIVE_EVENT_TYPES=new Set([
   'campnote_live','clear_dice','duel_challenge','duel_response','duel_cancel',
   'combat_damage_offer','combat_damage_applied','initiative_live','initiative_live_ping','initiative_char_sync',
-  'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active','resource_live'
+  'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active','resource_live',
+  'status_live','custom_icons_live','token_markers_live'
 ]);
 const liveMapListeners=new Set();
 export function onLiveMapEvent(fn){
@@ -306,6 +307,45 @@ export function updateLobbyLiveDiceDOM(){
 export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
   if(!rawObj||typeof rawObj!=='object') return;
   if(rawObj.type==='map_op'||rawObj.type==='map_active'){emitLiveMap(rawObj);return;}
+  if(rawObj.type==='status_live'){
+    const cid=String(rawObj.charId||'').trim();
+    if(cid&&Array.isArray(rawObj.activeStatuses)){
+      const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
+      if(li) li.activeStatuses=rawObj.activeStatuses;
+      emitLiveMap(rawObj);
+    }
+    return;
+  }
+  if(rawObj.type==='custom_icons_live'){
+    if(rawObj.senderTabId&&rawObj.senderTabId===LIVE_TAB_ID) return;
+    if(rawObj.icons&&typeof rawObj.icons==='object'){
+      CUSTOM_ICONS.icons=normalizeCustomIconsMap(rawObj.icons);
+      CUSTOM_ICONS.loaded=true;
+      CUSTOM_ICONS.lastLoadedTs=stamp();
+      saveCustomIconsCache();
+      hooks.renderHeader?.();
+      if(!UI.inLobby&&S.activeTab==='attributes') hooks.renderMain?.();
+      if(UI.modal==='adminIcons') hooks.renderModal?.();
+      emitLiveMap(rawObj);
+    }else{
+      fetchCustomIcons(true);
+    }
+    return;
+  }
+  if(rawObj.type==='token_markers_live'){
+    if(rawObj.senderTabId&&rawObj.senderTabId===LIVE_TAB_ID) return;
+    if(Array.isArray(rawObj.items)){
+      TOKEN_MARKERS.items=normalizeTokenMarkersList(rawObj.items);
+      TOKEN_MARKERS.loaded=true;
+      TOKEN_MARKERS.lastLoadedTs=stamp();
+      saveTokenMarkersCache();
+      if(UI.modal==='tokenMarkers'||UI.modal==='settings'||UI.modal==='adminPanel') hooks.renderModal?.();
+      emitLiveMap(rawObj);
+    }else{
+      fetchTokenMarkers(true);
+    }
+    return;
+  }
   if(rawObj.type==='campnote_live'){
     if(rawObj.senderTabId===LIVE_TAB_ID) return;
     const pgPayload=(rawObj.page&&typeof rawObj.page==='object')?rawObj.page:rawObj;
@@ -1993,10 +2033,23 @@ export function buildCloudPushSnapshot(opts={}){
     }
   }
   const M=calcActiveMods();
-  const payload={...S,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):undefined,cloudAutoSync:true,campaignId:S.campaignId,_AdminOverride:CLOUD.isAdmin,_summary:{owner:S.owner||'',campaignId:S.campaignId,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):null,lpMax:getLpMax(M),mlpMax:getMlpMax(M),apMax:getApMax(M),mapMax:getMapMax(M),ini:getIniTot(M),publicNote:pubNoteContent,publicPages:pubPages,updatedAt:nowTs}};
+  const activeStatuses=getSheetActiveStatuses(S);
+  const liSelf=(CLOUD.list||[]).find(c=>c&&c.id===S.charId);
+  if(liSelf) liSelf.activeStatuses=activeStatuses;
+  const payload={...S,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):undefined,cloudAutoSync:true,campaignId:S.campaignId,_AdminOverride:CLOUD.isAdmin,_summary:{owner:S.owner||'',campaignId:S.campaignId,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):null,lpMax:getLpMax(M),mlpMax:getMlpMax(M),apMax:getApMax(M),mapMax:getMapMax(M),activeStatuses,ini:getIniTot(M),publicNote:pubNoteContent,publicPages:pubPages,updatedAt:nowTs}};
   const bodyJson=JSON.stringify(payload);
   const byteSize=(typeof Blob!=='undefined')?new Blob([bodyJson]).size:(bodyJson.length*2);
   return {blocked:false,charId:S.charId,charName:S.profile.name||(isEnemy?'Gegner':'Charakter'),metaSig,needRegistryPush,bodyJson,byteSize};
+}
+export function broadcastSheetStatuses(sheet=S){
+  const cid=String(sheet?.charId||'').trim();
+  if(!cid) return;
+  const activeStatuses=getSheetActiveStatuses(sheet);
+  const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
+  if(li) li.activeStatuses=activeStatuses;
+  const ev={type:'status_live',charId:cid,activeStatuses,senderTabId:LIVE_TAB_ID,tsMs:Date.now()};
+  sendLiveBroadcast(ev);
+  emitLiveMap(ev);
 }
 export function sendKeepaliveSnapshot(){
   if(CLOUD.viewingRemote||!canWriteCurrentSheetToCloud()) return false;
@@ -2319,13 +2372,14 @@ export async function fetchForeignCharacterSheet(charId,{force=false,silent=true
   if(D.open) hooks.renderDice?.();
   return req;
 }
-export async function applyCloudResourceDelta(charId,deltas={},logText=''){
+export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={}){
   const id=String(charId||'').trim();
   if(!id) return {ok:false,error:'Keine Ziel-Charakter-ID.'};
   const payload={
     action:'deltaResource',
     charId:id,
     deltas,
+    clampMax:Boolean(opts?.clampMax),
     logText:String(logText||'').trim(),
     ts:stamp(),
     actorUser:String(CLOUD.currentUser||'').trim(),
@@ -2343,21 +2397,46 @@ export async function applyCloudResourceDelta(charId,deltas={},logText=''){
       return {ok:false,error:data?.error||`Fehler (${res.status}) beim Anwenden am Bogen.`};
     }
     const sec=data.secondary||{};
+    const extraOut=data.extra&&typeof data.extra==='object'?data.extra:{};
     const li=(CLOUD.list||[]).find(c=>c&&c.id===id);
     if(li){
       if(sec.lpCurrent!==undefined) li.lpCurrent=sec.lpCurrent;
       if(sec.mlpCurrent!==undefined) li.mlpCurrent=sec.mlpCurrent;
       if(sec.apCurrent!==undefined) li.apCurrent=sec.apCurrent;
       if(sec.mapCurrent!==undefined) li.mapCurrent=sec.mapCurrent;
+      if(Array.isArray(li.extraBars)){
+        if(sec.cres!==undefined){
+          const crBar=li.extraBars.find(b=>b&&b.id==='cres');
+          if(crBar) crBar.current=sec.cres;
+        }
+        Object.entries(extraOut).forEach(([exId,val])=>{
+          const eb=li.extraBars.find(b=>b&&String(b.id)===String(exId));
+          if(eb) eb.current=val;
+        });
+      }
       if(data.updatedAt) li.updatedAt=data.updatedAt;
     }
     const hit=foreignSheetCache.get(id);
     if(hit&&hit.sheet&&hit.sheet.secondary){
       Object.assign(hit.sheet.secondary,sec);
+      if(sec.cres!==undefined&&hit.sheet.customRes) hit.sheet.customRes.current=sec.cres;
+      if(Array.isArray(hit.sheet.extraSecList)){
+        Object.entries(extraOut).forEach(([exId,val])=>{
+          const row=hit.sheet.extraSecList.find(x=>x&&String(x.id)===String(exId));
+          if(row) row.current=val;
+        });
+      }
       hit.ts=Date.now();
     }
     if(!UI.inLobby&&S?.charId&&S.charId===id&&S.secondary){
       Object.assign(S.secondary,sec);
+      if(sec.cres!==undefined&&S.customRes) S.customRes.current=sec.cres;
+      if(Array.isArray(S.extraSecList)){
+        Object.entries(extraOut).forEach(([exId,val])=>{
+          const row=S.extraSecList.find(x=>x&&String(x.id)===String(exId));
+          if(row) row.current=val;
+        });
+      }
       if(payload.logText){
         if(!Array.isArray(S.chronicleLog)) S.chronicleLog=[];
         S.chronicleLog.unshift({id:uid(),ts:data.updatedAt||payload.ts,text:payload.logText});
@@ -2368,10 +2447,10 @@ export async function applyCloudResourceDelta(charId,deltas={},logText=''){
     }else if(UI.inLobby){
       hooks.renderMain?.();
     }
-    sendLiveBroadcast({ type:'resource_live', charId:id, secondary:sec, senderTabId:LIVE_TAB_ID, tsMs:Date.now() });
+    sendLiveBroadcast({ type:'resource_live', charId:id, secondary:sec, extra:extraOut, senderTabId:LIVE_TAB_ID, tsMs:Date.now() });
     return {ok:true,...data};
   }catch(err){
-    return {ok:false,error:'Cloud-Endpunkt nicht erreichbar (Direkt-Abzug fehlgeschlagen).'};
+    return {ok:false,error:'Cloud-Endpunkt nicht erreichbar (Ressourcenänderung fehlgeschlagen).'};
   }
 }
 export async function createNewUserCharacter(opts={}){
@@ -3741,7 +3820,7 @@ export async function fetchCustomIcons(force=false){
   }
 }
 export async function saveCustomIconsToServer(nextIcons, successMsg = ''){
-  if(!CLOUD.isAdmin) { toast('🔒 Nur der Admin kann Standard-Icons ändern.'); return false; }
+  if(!canManageIconsOrMarkers()) { toast('🔒 Nur Spielleiter und Admin können Standard-Icons ändern.'); return false; }
   const cleaned=normalizeCustomIconsMap(nextIcons);
   CUSTOM_ICONS.saving=true;
   CUSTOM_ICONS.error='';
@@ -3766,6 +3845,9 @@ export async function saveCustomIconsToServer(nextIcons, successMsg = ''){
     CUSTOM_ICONS.lastLoadedTs=stamp();
     CUSTOM_ICONS.error='';
     saveCustomIconsCache();
+    const ev={type:'custom_icons_live',icons:cleaned,senderTabId:LIVE_TAB_ID,tsMs:Date.now()};
+    sendLiveBroadcast(ev);
+    emitLiveMap(ev);
     toast(successMsg||'☁️ Standard-Icons auf dem Server gespeichert!');
     return true;
   }catch(err){
@@ -3781,6 +3863,147 @@ export async function saveCustomIconsToServer(nextIcons, successMsg = ''){
     hooks.renderHeader?.();
     if(!UI.inLobby && S.activeTab==='attributes') hooks.renderMain?.();
     if(UI.modal==='adminIcons') hooks.renderModal?.();
+  }
+}
+export function normalizeTokenMarkersList(raw){
+  if(!Array.isArray(raw)) return [];
+  const out=[], seen=new Set();
+  for(const m of raw){
+    if(!m||typeof m!=='object') continue;
+    const id=String(m.id||'').trim().replace(/[^A-Za-z0-9_-]/g,'').slice(0,48);
+    const url=String(m.url||'').trim();
+    if(!id||seen.has(id)||!/^(?:data:image\/|https?:\/\/)/i.test(url)) continue;
+    seen.add(id);
+    const owner=String(m.owner||'').trim().slice(0,64);
+    const scope=(m.scope==='global'||!owner)?'global':'gm';
+    out.push({
+      id,
+      name:String(m.name||'').trim().slice(0,48),
+      url,
+      owner,
+      scope,
+      createdAt:String(m.createdAt||'')
+    });
+    if(out.length>=120) break;
+  }
+  return out;
+}
+export function loadTokenMarkersCache(){
+  try{
+    const raw=localStorage.getItem(TOKEN_MARKERS_CACHE_KEY);
+    if(!raw) return null;
+    const parsed=JSON.parse(raw);
+    if(!parsed||typeof parsed!=='object') return null;
+    return {
+      items:normalizeTokenMarkersList(parsed.items),
+      lastLoadedTs:String(parsed.lastLoadedTs||'')
+    };
+  }catch(e){return null;}
+}
+export function saveTokenMarkersCache(){
+  try{
+    localStorage.setItem(TOKEN_MARKERS_CACHE_KEY,JSON.stringify({
+      items:normalizeTokenMarkersList(TOKEN_MARKERS.items),
+      lastLoadedTs:TOKEN_MARKERS.lastLoadedTs||stamp()
+    }));
+  }catch(e){}
+}
+export async function fetchTokenMarkers(force=false){
+  if((TOKEN_MARKERS.loaded||TOKEN_MARKERS.loading)&&!force) return TOKEN_MARKERS.items;
+  const prevJson=JSON.stringify(TOKEN_MARKERS.items||[]);
+  TOKEN_MARKERS.loading=true;
+  TOKEN_MARKERS.error='';
+  if(UI.modal==='tokenMarkers') hooks.renderModal?.();
+  try{
+    const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(TOKEN_MARKERS_STORE_ID)}`,{headers:{'Accept':'application/json'}});
+    if(res.status===404){
+      TOKEN_MARKERS.items=[];
+      TOKEN_MARKERS.loaded=true;
+      TOKEN_MARKERS.lastLoadedTs=stamp();
+      TOKEN_MARKERS.error='';
+      saveTokenMarkersCache();
+      return TOKEN_MARKERS.items;
+    }
+    if(!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data=await res.json().catch(()=>null);
+    if(data&&data.error&&/not\s*found|nicht\s*gefunden/i.test(String(data.error))){
+      TOKEN_MARKERS.items=[];
+      TOKEN_MARKERS.loaded=true;
+      TOKEN_MARKERS.lastLoadedTs=stamp();
+      TOKEN_MARKERS.error='';
+      saveTokenMarkersCache();
+      return TOKEN_MARKERS.items;
+    }
+    const rawList=Array.isArray(data?.items)?data.items:(Array.isArray(data?.markers)?data.markers:[]);
+    TOKEN_MARKERS.items=normalizeTokenMarkersList(rawList);
+    TOKEN_MARKERS.loaded=true;
+    TOKEN_MARKERS.lastLoadedTs=stamp();
+    TOKEN_MARKERS.error='';
+    saveTokenMarkersCache();
+    return TOKEN_MARKERS.items;
+  }catch(err){
+    const cache=loadTokenMarkersCache();
+    if(cache){
+      TOKEN_MARKERS.items=cache.items;
+      TOKEN_MARKERS.loaded=true;
+      TOKEN_MARKERS.lastLoadedTs=cache.lastLoadedTs||TOKEN_MARKERS.lastLoadedTs;
+      TOKEN_MARKERS.error='Offline-Modus: Lokaler Markierungs-Cache wird angezeigt.';
+    }else{
+      TOKEN_MARKERS.loaded=false;
+      TOKEN_MARKERS.error='Karten-Markierungen derzeit nicht vom Server erreichbar.';
+    }
+    return TOKEN_MARKERS.items;
+  }finally{
+    TOKEN_MARKERS.loading=false;
+    const changed=JSON.stringify(TOKEN_MARKERS.items||[])!==prevJson;
+    if(changed){
+      emitLiveMap({type:'token_markers_live',items:TOKEN_MARKERS.items,senderTabId:LIVE_TAB_ID,tsMs:Date.now()});
+    }
+    if(UI.modal==='tokenMarkers'||UI.modal==='settings'||UI.modal==='adminPanel') hooks.renderModal?.();
+  }
+}
+export async function saveTokenMarkersToServer(nextItems, successMsg = ''){
+  if(!canManageIconsOrMarkers()) { toast('🔒 Nur Spielleiter und Admin können Karten-Markierungen verwalten.'); return false; }
+  const cleaned=normalizeTokenMarkersList(nextItems);
+  TOKEN_MARKERS.saving=true;
+  TOKEN_MARKERS.error='';
+  if(UI.modal==='tokenMarkers') hooks.renderModal?.();
+  try{
+    const payload={
+      charId: TOKEN_MARKERS_STORE_ID,
+      profile: { name: '__TOKEN_MARKERS__' },
+      _AdminOverride: true,
+      items: cleaned,
+      _summary: { updatedAt: stamp() }
+    };
+    const res=await fetch(getCloudEndpoint(),{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload)
+    });
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||data.error) throw new Error(data.error||`HTTP ${res.status}`);
+    TOKEN_MARKERS.items=cleaned;
+    TOKEN_MARKERS.loaded=true;
+    TOKEN_MARKERS.lastLoadedTs=stamp();
+    TOKEN_MARKERS.error='';
+    saveTokenMarkersCache();
+    const ev={type:'token_markers_live',items:cleaned,senderTabId:LIVE_TAB_ID,tsMs:Date.now()};
+    sendLiveBroadcast(ev);
+    emitLiveMap(ev);
+    if(successMsg) toast(successMsg);
+    return true;
+  }catch(err){
+    TOKEN_MARKERS.items=cleaned;
+    TOKEN_MARKERS.loaded=true;
+    TOKEN_MARKERS.lastLoadedTs=stamp();
+    TOKEN_MARKERS.error='Lokal im Cache gespeichert (Server nicht erreichbar).';
+    saveTokenMarkersCache();
+    toast('⚠️ Server nicht erreichbar – Markierungen lokal im Browser-Cache gespeichert.');
+    return true;
+  }finally{
+    TOKEN_MARKERS.saving=false;
+    if(UI.modal==='tokenMarkers'||UI.modal==='settings'||UI.modal==='adminPanel') hooks.renderModal?.();
   }
 }
 export function getNotifSeenKey(user=CLOUD.currentUser){

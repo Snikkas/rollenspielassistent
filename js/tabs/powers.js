@@ -1070,7 +1070,7 @@ export function openPwSecMenu(anchorEl,secId,forceOpen=false){
   const allSecPowers=S.powers.filter(p=>p.sectionId===sec.id);
   const allSecFreeAugs=getUnlinkedAugsInSec(sec.id);
   const curPar=sec.parentSectionId?S.powerSections.find(s=>s.id===sec.parentSectionId):null;
-  const isPullConfirm=UI.confirmSecPullId===secId, isDelConfirm=UI.confirmDelSecId===secId;
+  const isPullConfirm=UI.confirmSecPullId===secId, isDelConfirm=UI.confirmDelSecId===secId, isDelPowersConfirm=UI.confirmDelSecPowersId===secId;
   const items=[
     {type:'label',label:'Reihenfolge'},
     {
@@ -1146,6 +1146,32 @@ export function openPwSecMenu(anchorEl,secId,forceOpen=false){
   items.push({icon:'🪟',label:'Fensterfarbe der Sektion',badge:sec.bgColor?'●':'',action:'open-sec-folder-color',dataset:{id:secId,cmode:'bg'}});
   items.push({icon:sec.collapsed?'▾':'▸',label:sec.collapsed?'Sektion ausklappen':'Sektion einklappen',action:'toggle-sec-collapse',dataset:{id:secId}});
   items.push({sep:true});
+  if(allSecPowers.length>0){
+    if(isDelPowersConfirm){
+      items.push({
+        icon:'⚠️',
+        label:`Alle ${allSecPowers.length} Kräfte wirklich löschen? (2/2)`,
+        sub:`Löscht NUR die ${allSecPowers.length} Kräfte direkt in „${sec.name||'Sektion'}“ (andere Sektionen & Untersektionen bleiben unberührt)`,
+        danger:true,
+        action:'confirm-del-sec-powers',
+        dataset:{id:secId}
+      });
+      items.push({
+        icon:'↩️',
+        label:'Kräfte-Löschen abbrechen',
+        keepOpen:true,
+        onClick:()=>{UI.confirmDelSecPowersId=null;openPwSecMenu(anchorEl,secId,true);}
+      });
+    }else{
+      items.push({
+        icon:'🧹',
+        label:`Alle Kräfte dieser Sektion löschen (${allSecPowers.length})`,
+        danger:true,
+        keepOpen:true,
+        onClick:()=>{UI.confirmDelSecId=null;UI.confirmDelSecPowersId=secId;openPwSecMenu(anchorEl,secId,true);}
+      });
+    }
+  }
   if(isDelConfirm){
     items.push({
       icon:'⚠️',
@@ -1167,7 +1193,7 @@ export function openPwSecMenu(anchorEl,secId,forceOpen=false){
       label:'Sektion entfernen',
       danger:true,
       keepOpen:true,
-      onClick:()=>{UI.confirmDelSecId=secId;openPwSecMenu(anchorEl,secId,true);}
+      onClick:()=>{UI.confirmDelSecPowersId=null;UI.confirmDelSecId=secId;openPwSecMenu(anchorEl,secId,true);}
     });
   }
   openCtxMenu({
@@ -1180,6 +1206,7 @@ export function openPwSecMenu(anchorEl,secId,forceOpen=false){
     items,
     onClose:()=>{
       if(UI.confirmDelSecId===secId)UI.confirmDelSecId=null;
+      if(UI.confirmDelSecPowersId===secId)UI.confirmDelSecPowersId=null;
       if(UI.confirmSecPullId===secId)UI.confirmSecPullId=null;
     }
   });

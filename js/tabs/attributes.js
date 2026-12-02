@@ -234,6 +234,7 @@ export function renderExtendedStatusEffectCard(def){
   const v=getStatusEffValues(def.k);
   const ac=def.accent||S.attrColors?.[def.group]||'#818cf8';
   const on=v.active;
+  const isStackable=def.stackable!==false;
   const hasAdv=Array.isArray(def.attrs)&&def.attrs.length>0&&toInt(def.baseAdv,0)>0;
   const advSummary=hasAdv?`+${v.effAdv} ${def.isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`:(def.summaryBadge||'');
   const bdrCls=on?'border-rose-500/70 bg-rose-500/10 ring-1 ring-rose-400/30':'bdr-line opacity-90 hover:opacity-100';
@@ -244,12 +245,20 @@ export function renderExtendedStatusEffectCard(def){
           <span>${on?'☑':'☐'}</span>
           ${renderSystemIconHtml('status_' + def.k, 'w-4 h-4')}
           <span>${esc(def.name)}</span>
+          ${isStackable&&on&&v.stacks>1?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}×</span>`:''}
         </button>
         ${(def.attrs&&def.attrs.length)?`<div class="flex items-center gap-1 shrink-0">${def.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">${ak}</span>`).join('')}</div>`:''}
       </div>
       ${advSummary?`<div><span id="stSumBadge_${def.k}" class="inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] font-extrabold max-w-full break-words whitespace-normal leading-snug ${on?'bg-rose-500/20 text-rose-200 border-rose-500/45':'bg-black/20 bdr-line t-mut'}">${esc(advSummary)}</span></div>`:''}
       <p class="text-[11px] leading-relaxed t-mut break-words">${esc(def.desc)}</p>
     </div>
+    ${isStackable?`<div class="flex items-center gap-1 flex-wrap pt-1.5 border-t border-white/10 text-[11px] tabular min-w-0">
+      <span class="font-bold t-mut mr-0.5" data-tip="Anzahl der Stapel für ${esc(def.name)}">Stapel:</span>
+      <button type="button" data-action="step-status-stack" data-key="${def.k}" data-d="-1" ${v.stacks<=1?'disabled':''} class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">−</button>
+      ${[1,2,3].map(n=>`<button type="button" data-action="set-status-stack" data-key="${def.k}" data-val="${n}" class="btn min-h-[32px] sm:min-h-0 py-1 sm:py-0.5 px-2 sm:px-1.5 text-[11px] font-black ${v.stacks===n?(on?'btn-pri':'bdr-acc bg-acc-soft text-acc'):'opacity-75'}">${n}×</button>`).join('')}
+      <button type="button" data-action="step-status-stack" data-key="${def.k}" data-d="1" class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">+</button>
+      <input id="stStackInp_${def.k}" data-st-stacks="${def.k}" type="text" inputmode="numeric" value="${v.stacks}" data-tip="Stapel-Anzahl direkt eingeben" class="inp w-14 md:w-10 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px]"/>
+    </div>`:''}
     ${hasAdv?`<div class="flex flex-wrap items-center justify-end gap-2 pt-1.5 border-t border-white/10 text-[11px] tabular">
       <label class="inline-flex items-center gap-1" data-tip="Manueller Overwrite für Nachteile auf ${def.attrs.join(', ')} (Standard: +${v.autoAdv})">
         <span class="font-bold text-rose-400">Nacht.:</span>
@@ -275,8 +284,9 @@ export function renderStatusEffectsSection(){
     if(v.def.extended){
       const hasAdv=Array.isArray(v.def.attrs)&&v.def.attrs.length>0&&v.effAdv>0;
       const detail=hasAdv?`+${v.effAdv}N (${v.def.attrs.join('/')})`:(v.def.summaryBadge||'');
-      const tip=`${v.def.name}: ${v.def.desc}\nKlicken zum Deaktivieren`;
-      return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(tip)}" class="tag inline-flex items-center gap-1 !border-rose-500/50 !bg-rose-500/15 !text-rose-300 tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${(!isCol&&detail)?`: ${esc(detail)}`:''} ✕</span></button>`;
+      const stackTxt=(v.def.stackable!==false&&v.stacks>1)?` ${v.stacks}×`:'';
+      const tip=`${v.def.name}${stackTxt}: ${v.def.desc}\nKlicken zum Deaktivieren`;
+      return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(tip)}" class="tag inline-flex items-center gap-1 !border-rose-500/50 !bg-rose-500/15 !text-rose-300 tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${stackTxt}${(!isCol&&detail)?`: ${esc(detail)}`:''} ✕</span></button>`;
     }
     return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(v.def.name+' ('+v.stacks+'×): '+fmtSign(v.effStat)+' '+v.def.statLbl+', +'+v.effAdv+' '+(v.def.isPos?'Vort.':'Nacht.')+' auf '+v.def.attrs.join('/')+'\nKlicken zum Deaktivieren')}" class="tag inline-flex items-center gap-1 ${v.def.isPos?'!border-emerald-500/50 !bg-emerald-500/15 !text-emerald-300':'!border-rose-500/50 !bg-rose-500/15 !text-rose-300'} tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${v.stacks>1?` ${v.stacks}×`:''}${isCol?'':`: ${fmtSign(v.effStat)} ${v.def.statKey==='lp'?'LP':v.def.statKey==='mlp'?'mLP':v.def.statKey==='bst'?'BSt':'Ini'} | +${v.effAdv}${v.def.isPos?'V':'N'} (${v.def.attrs.join('/')})`} ✕</span></button>`;
   };
@@ -478,7 +488,6 @@ export function tplAttributes(){
       <div class="flex items-center gap-2 shrink-0">
         ${!attrsCol&&!isMob?`<span class="hidden lg:inline text-xs t-mut">Klicke auf ein Attribut oder den Gesamtwert, um den Test zu starten.</span>`:''}
         ${attrsCol?`<span class="hidden sm:inline text-[11px] t-mut">Tippen = Probe würfeln</span>`:''}
-        <button type="button" data-action="toggle-t1-sec" data-sec="attrs" class="btn py-1 px-2.5 text-xs font-extrabold ${attrsCol?'bdr-acc bg-acc-soft text-acc':''}">${attrsCol?'✏️ Bearbeiten':'▴ Kompakt'}</button>
       </div>
     </div>
   ${renderSizePanel()}

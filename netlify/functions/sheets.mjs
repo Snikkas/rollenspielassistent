@@ -116,6 +116,18 @@ function buildExtraBars(d) {
   return out;
 }
 
+function buildActiveStatuses(d) {
+  const se = d && d.statusEffects && typeof d.statusEffects === "object" ? d.statusEffects : null;
+  if (!se) return Array.isArray(d?._summary?.activeStatuses) ? d._summary.activeStatuses : [];
+  const out = [];
+  for (const [k, v] of Object.entries(se)) {
+    if (v && v.active) {
+      out.push({ k: String(k).slice(0, 32), stacks: Math.max(1, toIntSafe(v.stacks, 1)) });
+    }
+  }
+  return out;
+}
+
 function buildSheetSummaryItem(key, d) {
   const isEnemy = d.sheetType === "enemy" || d._summary?.sheetType === "enemy";
   return {
@@ -138,6 +150,7 @@ function buildSheetSummaryItem(key, d) {
     mapCurrent: d.secondary?.mapCurrent ?? 3,
     mapMax: d._summary?.mapMax ?? 3,
     extraBars: buildExtraBars(d),
+    activeStatuses: buildActiveStatuses(d),
     ini: d._summary?.ini ?? 0,
     hasPin: false,
     updatedAt: d._summary?.updatedAt || "",
@@ -160,13 +173,51 @@ async function handleDeltaResource(store, body) {
   }
 
   const reg = await loadRegistryObj(store);
-  const { isAdmin, isOwner, isCampaignGm } = resolveAuthContext(reg, sheet, charId, body);
-
-  if (!isAdmin && !isOwner && !isCampaignGm) {
-    return jsonResp({ error: "Keine Berechtigung für direkten Ressourcenabzug (nur Besitzer, Kampagnen-SL oder Admin)." }, 403);
-  }
+  const { actorLow, isAdmin, isOwner, campId, isCampaignGm } = resolveAuthContext(reg, sheet, charId, body);
 
   const rawDeltas = (body?.deltas && typeof body.deltas === "object") ? body.deltas : {};
+  const extraIn = rawDeltas.extra && typeof rawDeltas.extra === "object" ? rawDeltas.extra : {};
+  const allDeltaVals = [
+    ...ALLOWED_DELTA_KEYS.map((k) => toIntSafe(rawDeltas[k], 0)),
+    toIntSafe(rawDeltas.cres, 0),
+    ...Object.values(extraIn).map((v) => toIntSafe(v, 0))
+  ].filter((v) => v !== 0);
+  const isPositiveOnly = allDeltaVals.length > 0 && allDeltaVals.every((v) => v > 0);
+
+  let isSameCampMember = false;
+  if (isPositiveOnly && actorLow) {
+    if (campId === "default") {
+      isSameCampMember = true;
+    } else {
+      const cObj = Array.isArray(reg.campaigns) ? reg.campaigns.find((c) => c && c.id === campId) : null;
+      const allowed = Array.isArray(cObj?.allowedUsers) ? cObj.allowedUsers.map((u) => String(u || "").trim().toLowerCase()) : [];
+      if (allowed.includes(actorLow)) {
+        isSameCampMember = true;
+      } else {
+        const claims = reg.claims && typeof reg.claims === "object" ? reg.claims : {};
+        const charCamps = reg.charCampaigns && typeof reg.charCampaigns === "object" ? reg.charCampaigns : {};
+        for (const [cid, ownerName] of Object.entries(claims)) {
+          if (String(ownerName || "").trim().toLowerCase() === actorLow && String(charCamps[cid] || "") === campId) {
+            isSameCampMember = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  if (!isAdmin && !isOwner && !isCampaignGm && !(isPositiveOnly && isSameCampMember)) {
+    return jsonResp({ error: "Keine Berechtigung für direkte Ressourcenänderung (nur Besitzer, Kampagnen-SL, Admin oder positive Heilung in derselben Kampagne)." }, 403);
+  }
+
+  const clampMax = Boolean(body?.clampMax);
+  const clampVal = (prev, d, maxVal) => {
+    const rawNext = prev + d;
+    if (clampMax && d > 0 && Number.isFinite(maxVal) && maxVal > 0) {
+      return prev < maxVal ? Math.min(maxVal, rawNext) : prev;
+    }
+    return rawNext;
+  };
   const appliedDeltas = {};
   const before = {};
   const after = {};
@@ -181,22 +232,23 @@ async function handleDeltaResource(store, body) {
     if (d) {
       if (!sheet.customRes || typeof sheet.customRes !== "object") sheet.customRes = { name: "Ressource", current: 0, max: 0 };
       const prev = toIntSafe(sheet.customRes.current, 0);
-      sheet.customRes.current = prev + d;
+      const maxV = toIntSafe(sheet.customRes.max, 0);
+      sheet.customRes.current = clampVal(prev, d, maxV);
       before.cres = prev;
       after.cres = sheet.customRes.current;
     }
   }
-  const extraIn = rawDeltas.extra && typeof rawDeltas.extra === "object" ? rawDeltas.extra : {};
   const extraOut = {};
   if (Array.isArray(sheet.extraSecList)) {
     for (const [id, raw] of Object.entries(extraIn)) {
       const d = toIntSafe(raw, 0);
       if (!d) continue;
-      const row = sheet.extraSecList.find((x) => x && String(x.id) === id);
+      const row = sheet.extraSecList.find((x) => x && (String(x.id) === id || String(x.name || "").trim().toLowerCase() === String(id).trim().toLowerCase()));
       if (!row) continue;
       const prev = toIntSafe(row.current, 0);
-      row.current = prev + d;
-      extraOut[id] = row.current;
+      const maxV = toIntSafe(row.max, 0);
+      row.current = clampVal(prev, d, maxV);
+      extraOut[row.id] = row.current;
     }
   }
   if (!Object.keys(appliedDeltas).length && !Object.keys(before).length && !Object.keys(extraOut).length) {
@@ -206,10 +258,16 @@ async function handleDeltaResource(store, body) {
   if (!sheet.secondary || typeof sheet.secondary !== "object") {
     sheet.secondary = { lpCurrent: 8, mlpCurrent: 8, apCurrent: 3, mapCurrent: 3 };
   }
+  const maxByKey = {
+    lpCurrent: toIntSafe(sheet._summary?.lpMax, 0),
+    mlpCurrent: toIntSafe(sheet._summary?.mlpMax, 0),
+    apCurrent: toIntSafe(sheet._summary?.apMax ?? sheet.secondary?.apMax, 3),
+    mapCurrent: toIntSafe(sheet._summary?.mapMax ?? sheet.secondary?.mapMax, 3)
+  };
   for (const [k, d] of Object.entries(appliedDeltas)) {
     const defVal = (k === "apCurrent" || k === "mapCurrent") ? 3 : 8;
     const prev = toIntSafe(sheet.secondary[k], defVal);
-    let next = prev + d;
+    let next = clampVal(prev, d, maxByKey[k]);
     if (k === "apCurrent" || k === "mapCurrent") next = Math.max(0, next);
     before[k] = prev;
     after[k] = next;

@@ -8,10 +8,10 @@ import {
   hooks
 } from '../ui-hooks.js';
 import {
-  openCtxMenu, toast, save, getWeaponSubtype, isArmorShield, getArmorSubtype, fmtCustomValSummarySuffix, renderLinkedAmmoCustomDmgHtml, isWeaponMassiv, getEffectiveBlockZoneLabel, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, getSheetMlpDmgTypeList, syncEquipmentToInventory, S, D, isMobileLayout, UI
+  openCtxMenu, toast, save, getWeaponSubtype, isArmorShield, getArmorSubtype, fmtCustomValSummarySuffix, renderLinkedAmmoCustomDmgHtml, isWeaponMassiv, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, getSheetMlpDmgTypeList, syncEquipmentToInventory, S, D, isMobileLayout, UI
 } from '../state.js';
 import {
-  invalidateModsCache, calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, getEqModStatOptions, getEqModAdvDisOptions, formatEqModTargetLabel, formatEqModShort, getTagDesc, fmtAdvSrcLines, getAttrTot, getSkBonus, findEqItem, getMentalArmorSummary
+  invalidateModsCache, calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, getEqModStatOptions, getEqModAdvDisOptions, formatEqModTargetLabel, formatEqModShort, getTagDesc, fmtAdvSrcLines, getAttrTot, getSkBonus, findEqItem, getMentalArmorSummary, getAvailableUseResources, getResLabel, getSecCol
 } from '../calc.js';
 import {
   applyDiceAutoAdvDis, syncDiceFromSheet, renderDice
@@ -1189,9 +1189,40 @@ export function renderDmgTypePickerBar(kind,item,customArr=[]){
   </div>`;
 }
 export function renderBlockZoneFieldHtml(kind,item){
+  const isMulti=kind==='armor';
   const cur=String(item?.blockZone||'').trim();
   const eff=getEffectiveBlockZoneLabel(item);
   const inpAttr=kind==='weapon'?`data-wpf="${esc(item.id)}:blockZone"`:`data-arf="${esc(item.id)}:blockZone"`;
+  if(isMulti){
+    const selZones=getShieldBlockZones(item);
+    const selLow=new Set(selZones.map(z=>z.toLowerCase()));
+    const hzZones=(S.hitZones||[]).map(z=>String(z?.zone||'').trim()).filter(Boolean);
+    const basePresets=['Kopf','Rumpf','Arm links','Arm rechts','Arm links: Hand','Arm rechts: Hand','Bein links','Bein rechts'];
+    const presets=[], pSeen=new Set();
+    [...hzZones,...basePresets].forEach(z=>{
+      const low=z.toLowerCase();
+      if(pSeen.has(low)) return;
+      pSeen.add(low);
+      presets.push(z);
+    });
+    return `<div class="p-2 rounded-xl border border-cyan-400/35 bg-cyan-500/8 space-y-1.5 min-w-0">
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
+        <label class="text-[10px] font-extrabold text-cyan-300 uppercase tracking-wider" data-tip="Mehrere Blockzonen gleichzeitig auswählbar. Wenn Schaden durch den Block kommt, wird bei 2+ Zonen automatisch ausgewürfelt, welche Zone getroffen wird. Leer = Standard „Arm / Hand“.">🛡️ Blockzonen <span class="normal-case font-bold text-cyan-200/80">(aktiv: ${esc(eff)})</span></label>
+        <div class="flex items-center gap-1.5">
+          <span class="text-[10px] t-mut">Mehrfachauswahl</span>
+          ${selZones.length?`<button type="button" data-action="set-block-zone" data-kind="armor" data-id="${esc(item.id)}" data-zone="" data-tip="Alle Blockzonen zurücksetzen auf Standard „Arm / Hand“" class="text-[10px] font-extrabold text-amber-300 hover:underline">↺ Std</button>`:''}
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1">
+        ${presets.map(z=>{
+          const isSel=selLow.has(z.toLowerCase());
+          return `<button type="button" data-action="toggle-block-zone" data-kind="armor" data-id="${esc(item.id)}" data-zone="${esc(z)}" class="btn py-0.5 px-2 text-[10px] font-extrabold ${isSel?'btn-pri':'opacity-80 hover:opacity-100'}">${isSel?'☑ ':'☐ '}${esc(z)}</button>`;
+        }).join('')}
+      </div>
+      ${selZones.length>1?`<div class="text-[10px] font-bold text-cyan-200/90 bg-cyan-500/15 border border-cyan-400/35 rounded-lg px-2 py-1">🎲 <strong>${selZones.length} Blockzonen gewählt:</strong> Beim Blocken wird ausgewürfelt, welche dieser Zonen getroffen wird, falls Schaden durchkommt.</div>`:''}
+      <input ${inpAttr} type="text" value="${esc(cur)}" placeholder="Arm / Hand (Standard) oder mehrere per Komma trennen..." class="inp w-full text-xs font-bold py-1 px-2"/>
+    </div>`;
+  }
   const presets=[
     {val:'',lbl:'Arm / Hand (Std)'},
     {val:'Arm links',lbl:'Arm links'},
@@ -1670,6 +1701,57 @@ export function renderInvSecSlot(parentId,beforeSecId){
   return `<div data-inv-sec-slot="${esc(parentId)}" data-before-sec="${esc(beforeSecId||'')}" class="pw-sec-slot"></div>`;
 }
 
+function renderInvConsumableBlock(it){
+  const isCons=Boolean(it.consumable);
+  const effList=Array.isArray(it.consumeEffects)?it.consumeEffects:[];
+  const activeEffs=effList.filter(e=>e&&String(e.res||'').trim()&&toInt(e.amt,0)>0);
+  const charges=Math.max(0,toInt(it.charges,1));
+  const maxCharges=Math.max(1,toInt(it.maxCharges,Math.max(1,charges)));
+  const unlimited=Boolean(it.unlimitedCharges);
+  const canUse=isCons&&activeEffs.length>0&&(unlimited||charges>0);
+  const availRes=getAvailableUseResources();
+  return `<div class="p-2.5 rounded-xl border ${isCons?'border-emerald-400/45 bg-emerald-500/8':'bdr-line bg-black/15'} space-y-2 min-w-0">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <label class="flex items-center gap-2 text-xs font-extrabold ${isCons?'text-emerald-300':'t-mut'} cursor-pointer">
+        <input type="checkbox" data-action="toggle-inv-consumable" data-id="${esc(it.id)}" ${isCons?'checked':''}/>
+        <span>🧪 Verbrauchbar / Trank (Sekundärattribute gutschreiben)</span>
+      </label>
+      ${isCons?`<button type="button" data-action="use-inv-item" data-id="${esc(it.id)}" ${canUse?'':'disabled'} class="btn btn-ok py-1 px-2.5 text-xs font-black shrink-0 ${canUse?'':'opacity-50'}">🧪 Verwenden ${unlimited?'(∞)':`(${charges}/${maxCharges})`}</button>`:''}
+    </div>
+    ${isCons?`<div class="space-y-2 pt-1.5 border-t border-white/10">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs tabular">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">Aufladungen:</span>
+          ${!unlimited?`<button type="button" data-action="step-inv-charges" data-id="${esc(it.id)}" data-d="-1" ${charges<=0?'disabled':''} class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs font-black">−</button>
+          <input data-inv-charge="${esc(it.id)}:charges" type="text" inputmode="numeric" value="${charges}" class="inp w-12 text-center font-black py-0.5 px-1 text-xs"/>
+          <span class="t-mut font-bold">/</span>
+          <input data-inv-charge="${esc(it.id)}:maxCharges" type="text" inputmode="numeric" value="${maxCharges}" data-tip="Maximale Aufladungen" class="inp w-12 text-center font-bold py-0.5 px-1 text-xs t-mut"/>
+          <button type="button" data-action="step-inv-charges" data-id="${esc(it.id)}" data-d="1" class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs font-black">+</button>`:`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-emerald-400/50 bg-emerald-500/15 text-emerald-200 font-black">∞ Unbegrenzt</span>`}
+        </div>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-action="toggle-inv-unlimited" data-id="${esc(it.id)}" ${unlimited?'checked':''}/> Unbegrenzt</label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-action="toggle-inv-overmax" data-id="${esc(it.id)}" ${it.consumeOverMax?'checked':''}/> Über Max erlauben</label>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        ${effList.map((ef,eIdx)=>{
+          const rCol=getSecCol(ef.res)||'#34d399';
+          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border bg-black/25 tabular" style="border-color:color-mix(in srgb,${esc(rCol)} 55%,var(--bdr))">
+            <span class="text-xs font-black text-emerald-300">+</span>
+            <input data-inv-eff-amt="${esc(it.id)}:${eIdx}" type="text" inputmode="numeric" value="${esc(ef.amt)}" class="inp !py-0 !px-1 w-11 h-6 text-center font-black text-xs tabular"/>
+            <span class="text-xs font-extrabold px-0.5" style="color:${esc(rCol)}">${esc(getResLabel(ef.res))}</span>
+            <button type="button" data-action="rm-inv-eff" data-id="${esc(it.id)}" data-eidx="${eIdx}" data-tip="Effekt entfernen" class="t-mut hover:text-rose-400 font-black text-xs px-0.5">✕</button>
+          </span>`;
+        }).join('')}
+        <select data-add-inv-eff="${esc(it.id)}" class="inp py-1 px-2 text-xs font-bold ${effList.length?'w-auto max-w-full':'flex-1 min-w-[160px] max-w-full'}">
+          <option value="">+ Sekundärattribut gutschreiben...</option>
+          ${availRes.map(r=>`<option value="${esc(r.res)}">${esc(r.label)}</option>`).join('')}
+        </select>
+      </div>
+    </div>`:''}
+  </div>`;
+}
+
 export function renderInvItemCard(it,idx,len,invSecs){
   const hasInvSec=invSecs.length>0;
   const curSecId=(it.sectionId&&invSecs.some(s=>s.id===it.sectionId))?it.sectionId:'';
@@ -1692,6 +1774,14 @@ export function renderInvItemCard(it,idx,len,invSecs){
     return `<button type="button" data-action="jump-eq-item" data-kind="${esc(lnk.kind)}" data-id="${esc(lnk.id)}" data-tip="Automatisch mit ${cfg.lbl} verknüpft – klicken zum Springen" class="px-1.5 py-0.5 rounded-md border text-[10px] font-black shrink-0 inline-flex items-center gap-1 cursor-pointer hover:brightness-110 ${cfg.cls}"><span>${cfg.ico}</span><span class="hidden sm:inline">${cfg.lbl}</span><span class="opacity-75">↗</span></button>`;
   })():'';
   const invEqOn=Boolean(!lnk&&it.equipped===true);
+  const isCons=!lnk&&Boolean(it.consumable);
+  const consEffs=isCons?(Array.isArray(it.consumeEffects)?it.consumeEffects:[]).filter(e=>e&&String(e.res||'').trim()&&toInt(e.amt,0)>0):[];
+  const consCharges=Math.max(0,toInt(it.charges,1));
+  const consMax=Math.max(1,toInt(it.maxCharges,Math.max(1,consCharges)));
+  const consUnlimited=Boolean(it.unlimitedCharges);
+  const canUseCons=isCons&&consEffs.length>0&&(consUnlimited||consCharges>0);
+  const consTip=consEffs.length?`Verwenden: ${consEffs.map(e=>`+${e.amt} ${getResLabel(e.res)}`).join(', ')}${consUnlimited?' (unbegrenzt)':` (Aufladungen: ${consCharges}/${consMax})`}`:'Erst Effekt konfigurieren';
+  const useBtnHtml=isCons?`<button type="button" data-action="use-inv-item" data-id="${esc(it.id)}" ${canUseCons?'':'disabled'} data-tip="${esc(consTip)}" class="btn h-8 sm:h-7 px-2 text-[11px] font-black shrink-0 whitespace-nowrap tabular ${canUseCons?'btn-ok':'opacity-50'}">🧪 <span class="hidden sm:inline">Verwenden </span><span class="px-1 py-0.2 rounded bg-black/25 text-[10px]">${consUnlimited?'∞':`${consCharges}/${consMax}`}</span></button>`:'';
   const invEqBtnHtml=!lnk?`<button type="button" data-action="toggle-inv-eq" data-id="${it.id}" data-tip="Gegenstand an-/ablegen (aktiviert dessen Modifikatoren/Nachteile)" class="btn h-8 sm:h-7 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap ${invEqOn?'btn-ok':'opacity-65'}">${invEqOn?'✓<span class="hidden sm:inline"> Angelegt</span>':'○<span class="hidden sm:inline"> Abgelegt</span>'}</button>`:'';
   const namePh=lnk?(lnk.kind==='weapon'?'Waffenname...':lnk.kind==='armor'?(isArmorShield(lnkSrc)?'Schildname...':'Rüstungsname...'):'Munitionsname...'):'Gegenstand...';
   const hdrRow=`<div class="flex items-center gap-1.5 min-w-0">
@@ -1700,18 +1790,21 @@ export function renderInvItemCard(it,idx,len,invSecs){
     ${renderEqMiniThumb('inv',it.id,it.img)}
     <input data-inv="${it.id}:name" type="text" value="${esc(it.name)}" ${colStyle} placeholder="${namePh}" class="inp-line flex-1 min-w-0 text-sm sm:text-base font-extrabold"/>
     ${lnkBadgeHtml}
+    ${useBtnHtml}
     ${invEqBtnHtml}
     ${it.collapsed&&qtyTxt?`<span data-inv-collapsed-qty="${it.id}" class="pill cursor-default text-[11px] py-0.5 px-2 tabular text-acc shrink-0">× ${esc(qtyTxt)}</span>`:''}
     ${renderEqItemMenuBtn('inv',it.id)}
   </div>`;
   const invModsPills=!lnk?renderEqModsSummaryPills(it):'';
+  const consPillsHtml=consEffs.length?consEffs.map(e=>`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-emerald-400/50 bg-emerald-500/15 font-black tabular" style="color:${esc(getSecCol(e.res)||'#34d399')}">🧪 +${e.amt} ${esc(getResLabel(e.res))}</span>`).join(''):'';
   if(it.collapsed){
-    const hasBadges=Boolean((catTxt&&catTxt!=='Inventar'&&!lnk)||curSecObj||noteTxt||invModsPills);
+    const hasBadges=Boolean((catTxt&&catTxt!=='Inventar'&&!lnk)||curSecObj||noteTxt||invModsPills||consPillsHtml);
     return `<div data-inv-item="${it.id}" class="subcard py-2 px-2.5 sm:px-3 space-y-1.5 min-w-0" ${winStyle}>
       ${hdrRow}
       ${hasBadges?`<div class="flex flex-wrap items-center gap-1.5 min-w-0">
         ${catTxt&&catTxt!=='Inventar'&&!lnk?`<span class="pill cursor-default text-[11px] py-0.5 px-2">${esc(catTxt)}</span>`:''}
         ${curSecObj?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc" data-inv-sec-lbl="${curSecObj.id}">🎒 ${esc(curSecObj.name||'Beutel')}</span>`:''}
+        ${consPillsHtml}
         ${invModsPills}
         ${noteTxt?`<span class="text-[11px] t-mut truncate max-w-full">📝 ${esc(noteTxt)}</span>`:''}
       </div>`:''}
@@ -1737,6 +1830,7 @@ export function renderInvItemCard(it,idx,len,invSecs){
         <input data-inv="${it.id}:notes" type="text" value="${esc(it.notes)}" placeholder="Notizen..." class="inp w-full min-w-0 py-1.5 px-2 text-xs"/>
       </div>
     </div>
+    ${!lnk?renderInvConsumableBlock(it):''}
     ${!lnk?renderEqModsBlock('inv',it):''}
   </div>`;
 }
