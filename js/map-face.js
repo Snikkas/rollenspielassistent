@@ -149,27 +149,33 @@ export function optMarkup(c) {
     return '';
   }
   const colors = colorRow(c);
+  const opHtml = opacityRow(c);
+  const editTag = c.editing ? ' bearbeiten' : '';
   if (tool === 'measure') {
     const modes = [['line', 'Linie'], ['angle', 'Winkel'], ['radius', 'Kreis']].map(([id, label]) => `<button type="button" class="btn ${c.measureMode === id ? 'on' : ''}" data-map="measure-mode" data-mode="${id}">${label}</button>`).join('');
     const angles = [30, 45, 60, 90].map((n) => `<button type="button" class="btn ${c.measureAngle === n ? 'on' : ''}" data-map="measure-angle" data-angle="${n}">${n}°</button>`).join('');
     return optShell(`<p class="map-note">Lineal</p>${colors}<div class="map-widths">${widths(c)}</div><div class="map-widths">${modes}</div>${c.measureMode === 'angle' ? `<div class="map-widths">${angles}</div><label class="map-note">Eigener Winkel <input id="mapAngle" class="inp" inputmode="decimal" value="${c.measureAngle}" maxlength="3">°</label>` : ''}<p class="map-note">Shift hält die Kette. Rechtsklick setzt den nächsten Punkt.</p>`);
   }
   if (tool === 'shape') {
-    return optShell(`<p class="map-note">Form</p>
+    return optShell(`<p class="map-note">${c.editing ? '✏️ Form bearbeiten' : 'Form'}</p>
       <div class="map-widths"><button type="button" class="btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect">Quadrat</button><button type="button" class="btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle">Kreis</button></div>
       <p class="map-note">Rand</p>${colors}
       <label class="map-check"><input type="checkbox" data-map="stroke-clear" ${c.strokeClear ? 'checked' : ''}>Rand transparent</label>
       <p class="map-note">Füllung</p><input type="color" data-map="fill" value="${c.fill || '#ffffff'}"><label class="map-check"><input type="checkbox" data-map="fill-clear" ${c.fill ? '' : 'checked'}>Füllung transparent</label>
-      <div class="map-widths">${widths(c)}</div>`);
+      ${opHtml}
+      <p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>`);
   }
   if (tool === 'text') {
-    return optShell(`<p class="map-note">Text</p>${colors}
+    return optShell(`<p class="map-note">${c.editing ? '✏️ Text bearbeiten' : 'Text'}</p>${colors}
+      ${opHtml}
       <label class="map-note">Größe <input id="mapFont" class="inp" inputmode="numeric" value="${c.font}"></label>
       <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="bold" ${c.bold ? 'checked' : ''}>Fett</label>
       <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="italic" ${c.italic ? 'checked' : ''}>Kursiv</label>
       <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="underline" ${c.underline ? 'checked' : ''}>Unterstrichen</label>`);
   }
-  if (tool === 'paint') return optShell(`<p class="map-note">Malen</p>${colors}<div class="map-widths">${widths(c)}</div>`);
+  if (tool === 'paint' || tool === 'stroke') {
+    return optShell(`<p class="map-note">${c.editing ? '✏️ Pinselstrich bearbeiten' : `Malen${editTag}`}</p>${colors}${opHtml}<p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>`);
+  }
   return '';
 }
 
@@ -177,15 +183,21 @@ function optShell(inner) {
   return `<div class="map-opt" id="mapOpt"><button type="button" class="map-opt-x" data-map="opt-toggle" aria-label="Einklappen">‹</button>${inner}</div>`;
 }
 
+function opacityRow(c) {
+  const pct = Math.max(5, Math.min(100, Math.round((Number.isFinite(Number(c.opacity)) ? Number(c.opacity) : 1) * 100)));
+  return `<label class="map-note">Deckkraft <strong id="mapOpacityVal">${pct}%</strong><input type="range" min="5" max="100" step="5" data-map="opacity" value="${pct}" aria-label="Deckkraft / Transparenz"></label>`;
+}
+
 function widths(c) {
   return c.widths.map((w) => `<button type="button" class="btn ${c.width === w ? 'on' : ''}" data-map="width" data-width="${w}">${w}</button>`).join('');
 }
 
 function colorRow(c) {
-  const swatches = c.colors.map((col) => `<button type="button" class="map-swatch ${c.color === col ? 'on' : ''}" style="background:${col}" data-map="color" data-color="${col}" aria-label="Farbe ${col}"></button>${c.custom.includes(col) ? `<button type="button" class="btn" data-map="color-del" data-color="${col}" aria-label="Farbe entfernen">×</button>` : ''}`).join('');
+  const custom = Array.isArray(c.custom) ? c.custom : [];
+  const swatches = c.colors.map((col) => `<button type="button" class="map-swatch ${c.color === col ? 'on' : ''}" style="background:${col}" data-map="color" data-color="${col}" aria-label="Farbe ${col}"></button>${custom.includes(col) ? `<button type="button" class="btn" data-map="color-del" data-color="${col}" aria-label="Farbe entfernen">×</button>` : ''}`).join('');
   return `<div class="map-swatches">${swatches}</div>
     <label class="map-note">Farbe <input type="color" data-map="color-pick" value="${/^#[0-9a-fA-F]{6}$/.test(c.color) ? c.color : '#000000'}"></label>
-    <label class="map-note">Hex <input class="inp" data-map="color-hex" value="${c.color}" maxlength="7" placeholder="#000000"></label>`;
+    <label class="map-note">Hex <input class="inp" data-map="color-hex" value="${/^#[0-9a-fA-F]{6}$/.test(c.color) ? c.color : ''}" maxlength="7" placeholder="#000000"></label>`;
 }
 
 function faceHtml(c, item, cls) {

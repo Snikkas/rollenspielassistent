@@ -159,6 +159,7 @@ function publicStroke(s) {
     owner: low(s?.owner),
     color: hexOk(s?.color) ? s.color : "#f43f5e",
     width: clamp(int(s?.width, 4), 1, 48),
+    opacity: clamp(Math.round(num(s?.opacity, 1) * 100) / 100, 0.05, 1),
     points: pts,
     z: clamp(int(s?.z, 0), -100000, 100000),
     rot: clamp(Math.round(num(s?.rot, 0)), -360, 360),
@@ -191,10 +192,11 @@ function publicShape(s) {
     y: clamp(num(s?.y, 0), -20000, 20000),
     w: clamp(int(s?.w, 64), 8, 8192),
     h: clamp(int(s?.h, 64), 8, 8192),
-    color: hexOk(s?.color) ? s.color : "#38bdf8",
+    color: (s?.color === "" || s?.color === "transparent") ? "transparent" : (hexOk(s?.color) ? s.color : "#38bdf8"),
     fill: hexOk(s?.fill) ? s.fill : "",
     kind: s?.kind === "circle" ? "circle" : "rect",
     width: clamp(int(s?.width, 3), 1, 48),
+    opacity: clamp(Math.round(num(s?.opacity, 1) * 100) / 100, 0.05, 1),
     z: clamp(int(s?.z, 0), -100000, 100000),
     rot: clamp(Math.round(num(s?.rot, 0)), -360, 360),
     seq: int(s?.seq, 0)
@@ -216,6 +218,7 @@ function publicText(t) {
     italic: Boolean(t?.italic),
     underline: Boolean(t?.underline),
     color: hexOk(t?.color) ? t.color : "#0f172a",
+    opacity: clamp(Math.round(num(t?.opacity, 1) * 100) / 100, 0.05, 1),
     z: clamp(int(t?.z, 0), -100000, 100000),
     rot: clamp(Math.round(num(t?.rot, 0)), -360, 360),
     seq: int(t?.seq, 0)
