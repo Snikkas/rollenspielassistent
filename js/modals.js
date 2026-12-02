@@ -2125,7 +2125,7 @@ export function renderModalBody(m,fromRenderAll=false){
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="text-[11px] font-extrabold text-acc">🔄 Basisaktionen abrufen:</span>
               <button type="button" data-action="pwlib-sync-basis" data-mode="skipExisting" ${PWLIB.loading?'disabled':''} data-tip="Lädt das Basisaktionen-Paket vom Server und ergänzt fehlende Basisaktionen ohne deine bestehenden zu überschreiben" class="btn bg-acc-soft bdr-acc text-acc py-1 px-2 text-xs">Fehlende ergänzen</button>
-              <button type="button" data-action="pwlib-sync-basis" data-mode="updateExisting" ${PWLIB.loading?'disabled':''} data-tip="Lädt das Basisaktionen-Paket vom Server und aktualisiert Texte &amp; Regeln vorhandener Basisaktionen" class="btn py-1 px-2 text-xs">Texte aktualisieren</button>
+              <button type="button" data-action="pwlib-sync-basis" data-mode="updateExisting" ${PWLIB.loading?'disabled':''} data-tip="Lädt das Basisaktionen-Paket vom Server, aktualisiert Texte &amp; Regeln vorhandener Basisaktionen und entfernt veraltete Basisaktionen ohne verknüpfte Augmente" class="btn py-1 px-2 text-xs">Texte aktualisieren</button>
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">

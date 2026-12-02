@@ -3053,15 +3053,37 @@ export function loadPowerLibraryCache(){
     };
   }catch(e){return null;}
 }
+const normLibPackName=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
 export function getAllLibraryPacks(){
   const merged=new Map();
+  const repoKeyByName=new Map();
+  let repoBasisKey='';
   (PWLIB.repoPacks||[]).forEach(p=>{
     const norm=normalizeLibraryPack(p,'repo');
-    if(norm) merged.set(norm.id,norm);
+    if(!norm) return;
+    merged.set(norm.id,norm);
+    const nk=normLibPackName(norm.name);
+    if(nk&&!repoKeyByName.has(nk)) repoKeyByName.set(nk,norm.id);
+    if(norm.isBasisPack&&!repoBasisKey) repoBasisKey=norm.id;
   });
   (PWLIB.cloudPacks||[]).forEach(p=>{
     const norm=normalizeLibraryPack(p,'cloud');
-    if(norm) merged.set(norm.id,norm);
+    if(!norm) return;
+    let targetKey=merged.has(norm.id)?norm.id:'';
+    if(!targetKey&&norm.isBasisPack&&repoBasisKey) targetKey=repoBasisKey;
+    if(!targetKey){
+      const nk=normLibPackName(norm.name);
+      if(nk&&repoKeyByName.has(nk)) targetKey=repoKeyByName.get(nk);
+    }
+    if(targetKey){
+      const existing=merged.get(targetKey);
+      const repoMs=parsePatchnoteTsMs(existing?.updatedAt,0);
+      const cloudMs=parsePatchnoteTsMs(norm.updatedAt,0);
+      if(existing&&existing._origin==='repo'&&repoMs>0&&cloudMs<=repoMs) return;
+      merged.set(targetKey,norm);
+      return;
+    }
+    merged.set(norm.id,norm);
   });
   return [...merged.values()];
 }
@@ -4014,23 +4036,72 @@ export function refreshUserNotificationsBg(force=false){
   }
   return Promise.allSettled([fetchPatchnotes(force),fetchFeedback(force)]).then(()=>updateNotifBadges());
 }
+const LEGACY_REMOVED_BASIS_IDS=new Set(['umwf1683vltu4','umwf17kmxnmuu','umwf1czaxv9g8']);
+const LEGACY_REMOVED_BASIS_NAMES=new Set(['bewegen','inspiration','abschütteln']);
 export async function fetchAndSyncBasisPowers(mode='skipExisting',opts={}){
   const silent=Boolean(opts&&opts.silent);
   const targetCharId=S.charId;
   try{
     const packs=await fetchPowerLibrary(!silent);
     const isBasis=p=>Boolean(p&&(p.isBasisPack===true||String(p.id||'').trim().toLowerCase()==='basisaktionen'));
-    const basisPack=packs.find(p=>p._origin==='cloud'&&isBasis(p))||packs.find(isBasis)||null;
+    const basisPack=packs.find(isBasis)||null;
     if(!basisPack){
       if(!silent) toast('ℹ️ Auf dem Server wurde noch kein Basisaktionen-Paket gefunden.');
       return null;
     }
     if(silent&&(CLOUD.viewingRemote||S.charId!==targetCharId)) return null;
     const res=importPowerPackIntoSheet(basisPack,{dedupeMode:mode,silent});
+    let removedObsolete=0, keptObsolete=0;
+    if(mode==='updateExisting'&&Array.isArray(S.powers)){
+      const activeTids=new Set();
+      const activeNames=new Set();
+      (basisPack.powers||[]).forEach(p=>{
+        if(!p) return;
+        const tid=String(p.templateId||p.id||'').trim();
+        if(tid) activeTids.add(tid);
+        const nm=normLibPackName(p.name);
+        if(nm) activeNames.add(nm);
+      });
+      const basisSecIds=new Set((S.powerSections||[]).filter(sec=>{
+        const sn=normLibPackName(sec?.name);
+        return sn==='basisaktionen (immer verfügbar)'||sn==='basisaktionen';
+      }).map(sec=>sec.id));
+      const keptPowers=[];
+      S.powers.forEach(pw=>{
+        if(!pw){return;}
+        const tid=String(pw.templateId||'').trim();
+        const pid=String(pw.id||'').trim();
+        const nm=normLibPackName(pw.name);
+        const isRemovedById=(tid&&LEGACY_REMOVED_BASIS_IDS.has(tid)&&!activeTids.has(tid))||(pid&&LEGACY_REMOVED_BASIS_IDS.has(pid)&&!activeTids.has(pid));
+        const looksLikeBasis=pw.tier==='basisaktion'||basisSecIds.has(pw.sectionId)||(pw.tier==='marginal'&&pw.manualCost&&toInt(pw.sp,0)===0&&toInt(pw.msp,0)===0);
+        const isRemovedByName=looksLikeBasis&&LEGACY_REMOVED_BASIS_NAMES.has(nm)&&!activeNames.has(nm);
+        if(isRemovedById||isRemovedByName){
+          const hasLinkedAugs=(S.augments||[]).some(a=>a&&a.parentPowerId===pw.id);
+          if(hasLinkedAugs){
+            keptObsolete++;
+            keptPowers.push(pw);
+          }else{
+            removedObsolete++;
+          }
+          return;
+        }
+        keptPowers.push(pw);
+      });
+      if(removedObsolete>0){
+        S.powers=keptPowers;
+        invalidateModsCache();
+        hooks.renderMain?.();
+        save();
+      }
+    }
+    res.removedObsolete=removedObsolete;
+    res.keptObsolete=keptObsolete;
     const parts=[];
     if(res.addedPw) parts.push(`${res.addedPw} ergänzt`);
     if(res.updatedPw) parts.push(`${res.updatedPw} aktualisiert`);
     if(res.addedAug) parts.push(`+${res.addedAug} ${res.addedAug===1?'Augment':'Augmente'}`);
+    if(removedObsolete) parts.push(`${removedObsolete} veraltete entfernt`);
+    if(keptObsolete) parts.push(`${keptObsolete} mit Augmenten behalten`);
     if(parts.length){
       toast(`✅ Basisaktionen synchronisiert: ${parts.join(', ')}${res.skipped?` (${res.skipped} unverändert)`:''}.`);
     }else if(!silent){

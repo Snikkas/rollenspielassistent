@@ -1167,6 +1167,25 @@ async function duplicateMap(mapId) {
   fillGear();
   toast(`✓ Karte „${src.name || 'Karte'}“ dupliziert.`);
 }
+function deckHeightBounds(deck) {
+  const vh = window.innerHeight || 720;
+  const top = deck ? Math.max(0, Math.round(deck.getBoundingClientRect().top)) : 56;
+  const avail = Math.max(180, vh - top - 12);
+  const maxH = Math.min(avail, Math.max(240, Math.round(vh * 0.88)));
+  let chromeH = 0;
+  if (deck) {
+    const head = deck.querySelector('.map-deck-head');
+    const players = deck.querySelector('.map-deck-players');
+    const hint = deck.querySelector('.map-deck-hint');
+    const resizer = deck.querySelector('.map-deck-resizer');
+    chromeH = (head?.offsetHeight || 0) + (players?.offsetHeight || 0) + (hint?.offsetHeight || 0) + (resizer?.offsetHeight || 0);
+  }
+  const compact = window.matchMedia?.('(max-width: 800px)')?.matches;
+  const minSplit = compact ? 150 : 130;
+  const minH = Math.min(maxH, Math.max(240, chromeH > 0 ? chromeH + minSplit : 280));
+  const closeH = Math.min(130, Math.max(72, Math.round(minH * 0.48)));
+  return { minH, maxH, closeH };
+}
 function applyDeckHeight() {
   const deck = $('mapDeck');
   if (!deck) return;
@@ -1175,9 +1194,13 @@ function applyDeckHeight() {
     deck.style.maxHeight = '';
     return;
   }
-  const maxH = Math.max(220, Math.round((window.innerHeight || 720) * 0.85));
+  const { minH, maxH } = deckHeightBounds(deck);
   if (M.deckHeight > 0) {
-    const h = clamp(Math.round(M.deckHeight), 150, maxH);
+    const h = clamp(Math.round(M.deckHeight), minH, maxH);
+    if (M.deckHeight < minH) {
+      M.deckHeight = h;
+      try { localStorage.setItem('mapDeckHeight', String(h)); } catch (err) {}
+    }
     deck.style.height = h + 'px';
     deck.style.maxHeight = h + 'px';
   } else {
@@ -1233,6 +1256,7 @@ function fillDeck() {
   if (deck.dataset.sig === html) return;
   deck.dataset.sig = html;
   deck.innerHTML = html;
+  applyDeckHeight();
 }
 function fillGear() {
   const dlg = $('mapGearDlg');
@@ -2525,7 +2549,7 @@ function onPointerDown(e) {
     return;
   }
   const deckResizer = e.target.closest('[data-map="deck-resize"]');
-  if (deckResizer && canControl() && M.deckOpen && e.button === 0) {
+  if (deckResizer && canControl() && M.deckOpen && (e.button === 0 || e.pointerType !== 'mouse')) {
     e.preventDefault();
     const deck = $('mapDeck');
     const startH = deck ? deck.getBoundingClientRect().height : 320;
@@ -2564,13 +2588,16 @@ function onPointerMove(e) {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (gesture?.type === 'deck-resize' && gesture.pointerId === e.pointerId) {
     const dy = e.clientY - gesture.startY;
-    const maxH = Math.max(220, Math.round((window.innerHeight || 720) * 0.85));
-    const nextH = clamp(Math.round(gesture.startH + dy), 84, maxH);
     const deck = $('mapDeck');
+    const { maxH, closeH } = deckHeightBounds(deck);
+    const resizer = deck?.querySelector('.map-deck-resizer');
+    const dragMin = Math.max(48, (resizer?.offsetHeight || 24) + 16);
+    const nextH = clamp(Math.round(gesture.startH + dy), dragMin, maxH);
     if (deck) {
       deck.style.height = nextH + 'px';
       deck.style.maxHeight = nextH + 'px';
     }
+    resizer?.classList.toggle('closing', nextH <= closeH);
     gesture.curH = nextH;
     return;
   }
@@ -2822,10 +2849,12 @@ function finishPointer(e) {
     gesture = null;
     const deck = $('mapDeck');
     deck?.classList.remove('resizing');
-    deck?.querySelector('.map-deck-resizer')?.classList.remove('dragging');
+    const resizer = deck?.querySelector('.map-deck-resizer');
+    resizer?.classList.remove('dragging', 'closing');
     try { mount.releasePointerCapture(e.pointerId); } catch (err) {}
     if (g.curH !== undefined) {
-      if (g.curH <= 115) {
+      const { minH, maxH, closeH } = deckHeightBounds(deck);
+      if (g.curH <= closeH) {
         M.deckOpen = false;
         M.deckArm = '';
         deck?.classList.remove('open');
@@ -2835,7 +2864,7 @@ function finishPointer(e) {
         });
         applyDeckHeight();
       } else {
-        M.deckHeight = Math.max(150, g.curH);
+        M.deckHeight = clamp(Math.round(g.curH), minH, maxH);
         try { localStorage.setItem('mapDeckHeight', String(M.deckHeight)); } catch (err) {}
         applyDeckHeight();
       }
@@ -3988,6 +4017,7 @@ function bind() {
     fillDeck();
   }, true);
   document.addEventListener('keydown', onKey);
+  window.addEventListener('resize', () => { if (M.deckOpen) applyDeckHeight(); });
   offLive = onLiveMapEvent(onLive);
   pollTimer = setInterval(() => { if (!document.hidden && !gesture) reload({ quiet: true }); }, 5000);
   listTimer = setInterval(() => { if (!document.hidden) fetchLobbyList(true).then(refreshBars); }, 8000);
