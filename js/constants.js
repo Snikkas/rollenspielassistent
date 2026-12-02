@@ -82,6 +82,7 @@ export const PW_ACTION_TIPS={
 };
 export const DEF_USERES=['ap','map'];
 export const DEF_DMG_TYPES=['Schnitt','Durchstoß','Einschlag','Blitz','Feuer','Energie','Säure','Explosion'];
+export const DEF_MLP_DMG_TYPES=['Stress','Angst','Seele'];
 export const TR_DEFS=[{i:0,b:5,sp:2,msp:0},{i:1,b:5,sp:2,msp:0},{i:2,b:5,sp:3,msp:0},{i:3,b:5,sp:3,msp:0},{i:4,b:10,sp:5,msp:1}];
 export const SK_CATS={marginal:{l:'Marginal',s:[0,1,1,2,2]},fundamental:{l:'Fundamental',s:[0,2,2,3,3]},grandios:{l:'Grandios',s:[0,3,2,3,4]}};
 export const SK_RANKS=[{r:0,n:'Ungelernt',b:0},{r:1,n:'Novize',b:10},{r:2,n:'Geselle',b:15},{r:3,n:'Experte',b:20},{r:4,n:'Meister',b:30}];

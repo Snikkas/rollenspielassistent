@@ -2516,9 +2516,16 @@ export function getPowerActionRollMeta(it,M=null,sheet=S){
   const attrVal=attrKey?getAttrTot(attrKey,mods,sheet):0;
   const pool=attrVal+skBonus;
   const rollCat=ar.rollCat||'Normaler Test';
-  const dmgPool=ar.dmgPool==='mlp'?'mlp':'lp';
+  const dmgPool=['lp','mlp','both'].includes(ar.dmgPool)?ar.dmgPool:'lp';
   const bonusEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonus,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
-  const dmgOpt=(ar.dealsEgDmg&&ar.replaceDmgType&&ar.dmgType)?dmgTypeLabelToOpt(ar.dmgType,bonusEval.val):null;
+  const bonusMlpEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonusMlp,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
+  const dmgTypes=Array.isArray(ar.dmgTypes)&&ar.dmgTypes.length?ar.dmgTypes:(ar.replaceDmgType&&ar.dmgType?[ar.dmgType]:[]);
+  const dmgTypesMlp=Array.isArray(ar.dmgTypesMlp)?ar.dmgTypesMlp:[];
+  const replaceDmgType=Boolean(ar.dealsEgDmg&&ar.replaceDmgType&&dmgTypes.length);
+  const replaceDmgTypeMlp=Boolean(ar.dealsEgDmg&&ar.replaceDmgTypeMlp&&dmgTypesMlp.length);
+  const dmgTypeStr=dmgTypes.join(' + ')||(ar.dmgType||'');
+  const dmgTypeMlpStr=dmgTypesMlp.join(' + ');
+  const dmgOpt=(replaceDmgType&&dmgTypes[0])?dmgTypeLabelToOpt(dmgTypes[0],bonusEval.val):null;
   const missingSkillName=(!sk&&ar.skillName)?ar.skillName:'';
   return {
     enabled:Boolean(ar.enabled),
@@ -2534,8 +2541,14 @@ export function getPowerActionRollMeta(it,M=null,sheet=S){
     dmgPool,
     dmgBonusVal:bonusEval.val,
     dmgBonusEval:bonusEval,
-    replaceDmgType:Boolean(ar.replaceDmgType&&ar.dealsEgDmg),
-    dmgType:ar.dmgType||'',
+    dmgBonusMlpVal:bonusMlpEval.val,
+    dmgBonusMlpEval:bonusMlpEval,
+    replaceDmgType,
+    dmgType:dmgTypeStr,
+    dmgTypes,
+    replaceDmgTypeMlp,
+    dmgTypeMlp:dmgTypeMlpStr,
+    dmgTypesMlp,
     dmgOpt,
     hasSelfMod:Boolean(ar.hasSelfMod&&ar.selfModVal>0),
     selfModKind:ar.selfModKind,

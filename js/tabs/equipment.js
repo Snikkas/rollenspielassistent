@@ -8,7 +8,7 @@ import {
   hooks
 } from '../ui-hooks.js';
 import {
-  openCtxMenu, toast, save, getWeaponSubtype, isArmorShield, getArmorSubtype, fmtCustomValSummarySuffix, renderLinkedAmmoCustomDmgHtml, isWeaponMassiv, getEffectiveBlockZoneLabel, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, syncEquipmentToInventory, S, D, isMobileLayout, UI
+  openCtxMenu, toast, save, getWeaponSubtype, isArmorShield, getArmorSubtype, fmtCustomValSummarySuffix, renderLinkedAmmoCustomDmgHtml, isWeaponMassiv, getEffectiveBlockZoneLabel, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, getSheetMlpDmgTypeList, syncEquipmentToInventory, S, D, isMobileLayout, UI
 } from '../state.js';
 import {
   invalidateModsCache, calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, getEqModStatOptions, getEqModAdvDisOptions, formatEqModTargetLabel, formatEqModShort, getTagDesc, fmtAdvSrcLines, getAttrTot, getSkBonus, findEqItem, getMentalArmorSummary
@@ -1304,10 +1304,10 @@ export function renderWeaponCard(w,idx,len){
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">Schadenswerte</span>
-          <div class="inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px]" data-tip="Bestimmt, für welchen Schadenspool (LP oder mLP) diese Waffe im Würfelassistenten bei Trefferwürfen greift">
+          <div class="inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px]" data-tip="Bestimmt, ob diese Waffe LP, mLP oder beide Schadensarten parallel verursacht">
             <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="lp" class="px-2 py-0.5 rounded font-black transition-colors ${wPool==='lp'?'bg-rose-500/30 text-rose-200':'t-mut hover:text-white'}">❤️ LP</button>
             <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="mlp" class="px-2 py-0.5 rounded font-black transition-colors ${wPool==='mlp'?'bg-indigo-500/35 text-indigo-200':'t-mut hover:text-white'}">🧠 mLP</button>
-            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="both" class="px-2 py-0.5 rounded font-black transition-colors ${wPool==='both'?'bg-purple-500/35 text-purple-200':'t-mut hover:text-white'}">Beide</button>
+            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="both" data-tip="Verursacht LP- und mLP-Schaden parallel bei jedem Treffer" class="px-2 py-0.5 rounded font-black transition-colors ${wPool==='both'?'bg-purple-500/35 text-purple-200':'t-mut hover:text-white'}">❤️+🧠 Beide</button>
           </div>
         </div>
         <button type="button" data-action="add-weapon-dmg" data-id="${w.id}" data-tip="Benutzerdefinierten Schadenswert hinzufügen (z.B. Energie, Feuer)" class="btn py-0.5 px-2 text-[11px]">+ Wert</button>
@@ -1320,6 +1320,32 @@ export function renderWeaponCard(w,idx,len){
         <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5" data-tip="Einschlagschaden-Bonus (Ganze Zahl oder - für nicht möglich)">Einschlag</label><input data-wpf="${w.id}:dmgImpact" type="text" value="${esc(w.dmgImpact)}" placeholder="-" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
         ${renderEqCustomValBoxes('weapon',w.id,w.customDmg,'del-weapon-dmg')}
       </div>
+      ${(wPool==='mlp'||wPool==='both')?(()=>{
+        const mlpList=getSheetMlpDmgTypeList(S);
+        const selMlp=Array.isArray(w.dmgTypesMlp)?w.dmgTypesMlp:[];
+        const allMlp=[...mlpList];
+        selMlp.forEach(t=>{if(t&&!allMlp.some(x=>x.toLowerCase()===t.toLowerCase()))allMlp.push(t);});
+        const selLow=new Set(selMlp.map(x=>x.toLowerCase()));
+        return `<div class="p-2 rounded-lg border border-indigo-400/40 bg-indigo-500/10 space-y-1.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-black text-indigo-200 text-[11px]">🧠 mLP-Schaden${wPool==='both'?' (parallel zu LP)':''}</span>
+            <div class="flex items-center gap-1.5">
+              <label class="inline-flex items-center gap-1" data-tip="Zusatzschaden auf den mLP-EG-Grundschaden (z. B. +1)">
+                <span class="text-[11px] t-mut font-bold">EG +</span>
+                <input data-wpf="${w.id}:dmgMlpBonus" type="text" value="${esc(w.dmgMlpBonus||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/>
+              </label>
+              <button type="button" data-action="open-list" data-ltype="mlpDmgTypes" data-tip="mLP-Schadenstyp-Liste verwalten (Standard: Stress, Angst, Seele)" class="btn py-0.5 px-1.5 text-xs shrink-0">⚙️</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1">
+            <span class="text-[10px] font-bold t-mut mr-0.5">Typ(en):</span>
+            ${allMlp.map(dt=>{
+              const on=selLow.has(dt.toLowerCase());
+              return `<button type="button" data-action="toggle-wp-mlp-dmgtype" data-id="${w.id}" data-dt="${esc(dt)}" class="btn py-0.5 px-2 text-[11px] font-bold ${on?'border-indigo-400 bg-indigo-500/30 text-indigo-100':'opacity-75 hover:opacity-100'}">${on?'✓ ':''}${esc(dt)}</button>`;
+            }).join('')}
+          </div>
+        </div>`;
+      })():''}
     </div>
     ${isRng?`<div class="p-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 space-y-2 text-xs">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">

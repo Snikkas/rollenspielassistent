@@ -1,5 +1,5 @@
 import {
-  STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, PW_MODE_KEY, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
+  STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, PW_MODE_KEY, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, toFlt, isHex, sortAlpha, simpleHash, sortTagDefs, sanitizeSecHierarchy
@@ -115,6 +115,31 @@ export const getSheetDmgTypeList=(sheet=S)=>{
   });
   return out.length?out:[...DEF_DMG_TYPES];
 };
+export const getSheetMlpDmgTypeList=(sheet=S)=>{
+  const src=Array.isArray(sheet?.mlpDmgTypeList)&&sheet.mlpDmgTypeList.length?sheet.mlpDmgTypeList:DEF_MLP_DMG_TYPES;
+  const out=[], seen=new Set();
+  src.forEach(item=>{
+    const clean=String(item||'').trim();
+    if(!clean) return;
+    const low=clean.toLowerCase();
+    if(seen.has(low)) return;
+    seen.add(low);
+    out.push(clean);
+  });
+  return out.length?out:[...DEF_MLP_DMG_TYPES];
+};
+export const normDmgTypeNameList=arr=>{
+  const out=[], seen=new Set();
+  (Array.isArray(arr)?arr:[]).forEach(item=>{
+    const clean=String(item||'').trim();
+    if(!clean) return;
+    const low=clean.toLowerCase();
+    if(seen.has(low)) return;
+    seen.add(low);
+    out.push(clean);
+  });
+  return out;
+};
 export const makeDefaultActionRoll=()=>({
   enabled:false,
   rollCat:'Normaler Test',
@@ -127,8 +152,12 @@ export const makeDefaultActionRoll=()=>({
   dealsEgDmg:false,
   dmgPool:'lp',
   dmgBonus:'0',
+  dmgBonusMlp:'0',
   replaceDmgType:false,
   dmgType:'Feuer',
+  dmgTypes:[],
+  replaceDmgTypeMlp:false,
+  dmgTypesMlp:[],
   hasTargetMod:false,
   targetModKind:'dis',
   targetModVal:1,
@@ -142,9 +171,25 @@ export const normActionRoll=raw=>{
   const rawCat=raw.rollCat==='Parade'?'Parieren':String(raw.rollCat||'').trim();
   const rollCat=validCats.includes(rawCat)?rawCat:def.rollCat;
   const attrKey=ATTRS.some(a=>a.k===raw.attrKey)?raw.attrKey:'';
-  const dmgPool=raw.dmgPool==='mlp'?'mlp':'lp';
+  const dmgPool=['lp','mlp','both'].includes(raw.dmgPool)?raw.dmgPool:'lp';
   const rawBonus=raw.dmgBonus!==undefined&&raw.dmgBonus!==null?String(raw.dmgBonus).trim():'0';
-  const dmgType=String(raw.dmgType||'').trim()||def.dmgType;
+  const hasExplicitMlpBonus=raw.dmgBonusMlp!==undefined&&raw.dmgBonusMlp!==null;
+  const rawBonusMlp=hasExplicitMlpBonus?String(raw.dmgBonusMlp).trim():(dmgPool==='mlp'?rawBonus:'0');
+  const legacyDmgType=String(raw.dmgType||'').trim();
+  const legacyReplace=Boolean(raw.replaceDmgType);
+  const hasExplicitLpArr=Array.isArray(raw.dmgTypes);
+  const hasExplicitMlpArr=Array.isArray(raw.dmgTypesMlp);
+  let dmgTypes=hasExplicitLpArr?normDmgTypeNameList(raw.dmgTypes):[];
+  let dmgTypesMlp=hasExplicitMlpArr?normDmgTypeNameList(raw.dmgTypesMlp):[];
+  let replaceDmgType=legacyReplace;
+  let replaceDmgTypeMlp=raw.replaceDmgTypeMlp!==undefined?Boolean(raw.replaceDmgTypeMlp):(legacyReplace&&dmgPool==='mlp');
+  if(!hasExplicitLpArr&&replaceDmgType&&dmgPool!=='mlp'&&legacyDmgType) dmgTypes=[legacyDmgType];
+  if(!hasExplicitMlpArr&&replaceDmgTypeMlp&&legacyDmgType) dmgTypesMlp=[legacyDmgType];
+  if(dmgPool==='mlp'&&raw.replaceDmgTypeMlp===undefined&&legacyReplace){
+    replaceDmgType=false;
+    replaceDmgTypeMlp=true;
+  }
+  const dmgType=dmgTypes[0]||legacyDmgType||def.dmgType;
   return {
     enabled:Boolean(raw.enabled),
     rollCat,
@@ -157,8 +202,12 @@ export const normActionRoll=raw=>{
     dealsEgDmg:Boolean(raw.dealsEgDmg),
     dmgPool,
     dmgBonus:rawBonus===''?'0':rawBonus,
-    replaceDmgType:Boolean(raw.replaceDmgType),
+    dmgBonusMlp:rawBonusMlp===''?'0':rawBonusMlp,
+    replaceDmgType,
     dmgType,
+    dmgTypes,
+    replaceDmgTypeMlp,
+    dmgTypesMlp,
     hasTargetMod:Boolean(raw.hasTargetMod),
     targetModKind:raw.targetModKind==='adv'?'adv':'dis',
     targetModVal:Math.max(1,Math.min(10,Math.abs(toInt(raw.targetModVal,1))||1)),
@@ -169,7 +218,7 @@ export const normActionRoll=raw=>{
 export const isWeaponMassiv=w=>Array.isArray(w?.tags)&&w.tags.some(t=>String(t?.name??t??'').trim().toLowerCase()==='massiv');
 export const isWeaponBlockable=w=>Array.isArray(w?.tags)&&w.tags.some(t=>/^blockf[äa]hig\b/i.test(String(t?.name??t??'').trim()));
 export const getEffectiveBlockZoneLabel=item=>String(item?.blockZone||'').trim()||'Arm / Hand';
-export const makeWeapon=(wType='melee')=>({id:uid(),name:'',color:'',bgColor:'',collapsed:false,equipped:true,hand:'',img:'',wType:normWeaponType(wType),wAttr:'PR',skillId:'',grip:'',ammoId:'',dmgPool:'lp',dmgType:'',blockZone:'',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],eqMods:[],notes:''});
+export const makeWeapon=(wType='melee')=>({id:uid(),name:'',color:'',bgColor:'',collapsed:false,equipped:true,hand:'',img:'',wType:normWeaponType(wType),wAttr:'PR',skillId:'',grip:'',ammoId:'',dmgPool:'lp',dmgType:'',dmgMlpBonus:'0',dmgTypesMlp:[],blockZone:'',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],eqMods:[],notes:''});
 export const makeAmmo=(name='',qty=20)=>({id:uid(),name,color:'',bgColor:'',collapsed:false,img:'',qty:toInt(qty,20),dmgType:'',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],notes:''});
 export const makeArmor=(arType='armor')=>({id:uid(),arType:normArmorType(arType),name:'',color:'',bgColor:'',collapsed:false,equipped:true,img:'',grp:'0',protCut:'0',protPierce:'0',protImpact:'0',mentalProt:'0',customProt:[],zones:[],extraZones:[],blockMod:'0',blockZone:'',wAttr:'ST',skillId:'',dmgPool:'lp',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],eqMods:[],notes:''});
 export const makeInvItem=(secId='')=>({id:uid(),name:'',color:'',bgColor:'',collapsed:false,equipped:false,img:'',category:'Inventar',qty:'1',notes:'',sectionId:String(secId||''),linkedEq:null,eqMods:[]});
@@ -249,7 +298,7 @@ export function defaultState(){
     profile:{name:'',ancestry:'',concept:'',avatar:''},
     appearance:{dark:true,lobbyDark:true,mode:'global',editScope:'attributes',global:makeStyleSlot(),lobby:makeStyleSlot(),tabs:tabStyles},
     attrColors:{...DEF_ATTR_COLS},secColors:{...DEF_SEC_COLS},
-    artList:[...DEF_MAIN_ARTS],actionSubList:[...DEF_ACTION_SUBS],pwTagList:[...DEF_PW_TAGS],useResList:[...DEF_USERES],dmgTypeList:[...DEF_DMG_TYPES],customStats:[],
+    artList:[...DEF_MAIN_ARTS],actionSubList:[...DEF_ACTION_SUBS],pwTagList:[...DEF_PW_TAGS],useResList:[...DEF_USERES],dmgTypeList:[...DEF_DMG_TYPES],mlpDmgTypeList:[...DEF_MLP_DMG_TYPES],customStats:[],
     weaponTagList:clone(DEF_WEAPON_TAGS),armorTagList:clone(DEF_ARMOR_TAGS),ammoTagList:[],
     attributes,secondary:{lpCurrent:8,lpMod:0,lpRegenOvr:'',iniMod:0,mlpCurrent:8,mlpMod:0,mlpRegenOvr:'',apCurrent:3,apMax:3,mapCurrent:3,mapMax:3},
     customRes:{name:'Benutzerdefiniert',current:3,max:3,color:'#c084fc'},extraSecList:[],
@@ -1611,6 +1660,12 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
     rawDt.forEach(t=>{const c=String(t||'').trim();if(!c)return;const l=c.toLowerCase();if(!seenDt.has(l)){seenDt.add(l);mergedDt.push(c);}});
     sheet.dmgTypeList=mergedDt.length?mergedDt:[...DEF_DMG_TYPES];
   }
+  {
+    const rawMlpDt=Array.isArray(raw.mlpDmgTypeList)&&raw.mlpDmgTypeList.length?raw.mlpDmgTypeList:DEF_MLP_DMG_TYPES;
+    const seenMlpDt=new Set(), mergedMlpDt=[];
+    rawMlpDt.forEach(t=>{const c=String(t||'').trim();if(!c)return;const l=c.toLowerCase();if(!seenMlpDt.has(l)){seenMlpDt.add(l);mergedMlpDt.push(c);}});
+    sheet.mlpDmgTypeList=mergedMlpDt.length?mergedMlpDt:[...DEF_MLP_DMG_TYPES];
+  }
   sheet.customStats=Array.isArray(raw.customStats)?sortAlpha(raw.customStats):[];
   const mergeDefTags=(rawArr,defArr)=>{const b=Array.isArray(rawArr)?rawArr.filter(t=>t&&String(t.name||'').trim()):[];(defArr||[]).forEach(d=>{if(!b.some(t=>String(t.name).trim().toLowerCase()===d.name.toLowerCase()))b.push({...d});});return sortTagDefs(b);};
   sheet.weaponTagList=mergeDefTags(raw.weaponTagList,DEF_WEAPON_TAGS);
@@ -1665,10 +1720,24 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   sheet.augments.forEach(a=>{if(raw.version<11&&parseChips(a.effects).length)a.applyMods=true;});
   const usedPwTags=[...sheet.powers,...sheet.augments].flatMap(it=>Array.isArray(it.tags)?it.tags:[]).filter(t=>!isReservedPwTerm(t));
   if(usedPwTags.length){sheet.pwTagList=sortAlpha([...sheet.pwTagList,...usedPwTags]);}
-  const usedPwDmgTypes=[...sheet.powers,...sheet.augments].map(it=>it?.actionRoll?.replaceDmgType?String(it.actionRoll.dmgType||'').trim():'').filter(Boolean);
+  const usedPwDmgTypes=[...sheet.powers,...sheet.augments].flatMap(it=>{
+    const ar=it?.actionRoll;
+    if(!ar?.replaceDmgType) return [];
+    const arr=Array.isArray(ar.dmgTypes)&&ar.dmgTypes.length?ar.dmgTypes:(ar.dmgType?[ar.dmgType]:[]);
+    return arr.map(t=>String(t||'').trim()).filter(Boolean);
+  });
   if(usedPwDmgTypes.length){
     const seenDt2=new Set(sheet.dmgTypeList.map(x=>x.toLowerCase()));
     usedPwDmgTypes.forEach(dt=>{if(!seenDt2.has(dt.toLowerCase())){seenDt2.add(dt.toLowerCase());sheet.dmgTypeList.push(dt);}});
+  }
+  const usedMlpDmgTypes=[...sheet.powers,...sheet.augments].flatMap(it=>{
+    const ar=it?.actionRoll;
+    if(!ar?.replaceDmgTypeMlp) return [];
+    return (Array.isArray(ar.dmgTypesMlp)?ar.dmgTypesMlp:[]).map(t=>String(t||'').trim()).filter(Boolean);
+  });
+  if(usedMlpDmgTypes.length){
+    const seenMdt2=new Set(sheet.mlpDmgTypeList.map(x=>x.toLowerCase()));
+    usedMlpDmgTypes.forEach(dt=>{if(!seenMdt2.has(dt.toLowerCase())){seenMdt2.add(dt.toLowerCase());sheet.mlpDmgTypeList.push(dt);}});
   }
   const slotCnt={};
   sheet.augments.forEach(ag=>{
@@ -1713,7 +1782,7 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   sheet.equipSecMeta={};
   DEF_EQ_SEC_ORDER.forEach(k=>{const im=raw.equipSecMeta?.[k]||{};sheet.equipSecMeta[k]={collapsed:Boolean(im.collapsed),color:isHex(im.color)?im.color:'',bgColor:isHex(im.bgColor)?im.bgColor:''};});
   const normTags=arr=>Array.isArray(arr)?arr.filter(t=>t&&(t.name||typeof t==='string')).map(t=>typeof t==='string'?{name:t,x:'1'}:{name:String(t.name),x:String(t.x??'1')}):[];
-  sheet.weapons=Array.isArray(raw.weapons)?raw.weapons.map(w=>{const wTags=normTags(w?.tags),hasMas=isWeaponMassiv({tags:wTags}),wType=normWeaponType(w?.wType),wAttr=hasMas?'ST':(ATTRS.some(a=>a.k===w?.wAttr)?w.wAttr:'PR'),skillId=(w?.skillId&&sheet.skills.some(s=>s.id===w.skillId))?String(w.skillId):'',dmgPool=['lp','mlp','both'].includes(w?.dmgPool)?w.dmgPool:'lp',dmgType=normDmgType(w?.dmgType),blockZone=String(w?.blockZone||'').trim(),grip=w?.grip==='1h'||w?.grip==='2h'?w.grip:'',hand=['main','off','both'].includes(w?.hand)?w.hand:(grip==='2h'?'both':''),equipped=w?.equipped!==undefined?Boolean(w.equipped):true;return {...makeWeapon(wType),...(w||{}),id:w?.id||uid(),color:isHex(w?.color)?w.color:'',bgColor:isHex(w?.bgColor)?w.bgColor:'',collapsed:Boolean(w?.collapsed),equipped,hand,img:String(w?.img||''),wType,wAttr,skillId,grip,ammoId:String(w?.ammoId||''),dmgPool,dmgType,blockZone,dmgCut:String(w?.dmgCut??'0'),dmgPierce:String(w?.dmgPierce??'0'),dmgImpact:String(w?.dmgImpact??'0'),customDmg:normEqCustomVals(w?.customDmg),tags:wTags,eqMods:normEqMods(w?.eqMods),notes:String(w?.notes||'')};}):def.weapons;
+  sheet.weapons=Array.isArray(raw.weapons)?raw.weapons.map(w=>{const wTags=normTags(w?.tags),hasMas=isWeaponMassiv({tags:wTags}),wType=normWeaponType(w?.wType),wAttr=hasMas?'ST':(ATTRS.some(a=>a.k===w?.wAttr)?w.wAttr:'PR'),skillId=(w?.skillId&&sheet.skills.some(s=>s.id===w.skillId))?String(w.skillId):'',dmgPool=['lp','mlp','both'].includes(w?.dmgPool)?w.dmgPool:'lp',dmgType=normDmgType(w?.dmgType),dmgMlpBonus=w?.dmgMlpBonus!==undefined&&w?.dmgMlpBonus!==null?String(w.dmgMlpBonus):'0',dmgTypesMlp=normDmgTypeNameList(w?.dmgTypesMlp),blockZone=String(w?.blockZone||'').trim(),grip=w?.grip==='1h'||w?.grip==='2h'?w.grip:'',hand=['main','off','both'].includes(w?.hand)?w.hand:(grip==='2h'?'both':''),equipped=w?.equipped!==undefined?Boolean(w.equipped):true;return {...makeWeapon(wType),...(w||{}),id:w?.id||uid(),color:isHex(w?.color)?w.color:'',bgColor:isHex(w?.bgColor)?w.bgColor:'',collapsed:Boolean(w?.collapsed),equipped,hand,img:String(w?.img||''),wType,wAttr,skillId,grip,ammoId:String(w?.ammoId||''),dmgPool,dmgType,dmgMlpBonus,dmgTypesMlp,blockZone,dmgCut:String(w?.dmgCut??'0'),dmgPierce:String(w?.dmgPierce??'0'),dmgImpact:String(w?.dmgImpact??'0'),customDmg:normEqCustomVals(w?.customDmg),tags:wTags,eqMods:normEqMods(w?.eqMods),notes:String(w?.notes||'')};}):def.weapons;
   const hzCanon=sheet.hitZones.map(z=>String(z?.zone||'').trim()).filter(Boolean);
   const hzSubCanon=sheet.hitZones.flatMap(z=>(Array.isArray(z?.subZones)?z.subZones:[]).map(sz=>{const zn=String(z?.zone||'').trim(), sn=String(sz?.zone||'').trim();return (zn&&sn)?`${zn}: ${sn}`:'';}).filter(Boolean));
   const canonZone=z=>{const cl=String(z||'').trim();if(!cl)return '';const hit=hzCanon.find(h=>h.toLowerCase()===cl.toLowerCase())||hzSubCanon.find(h=>h.toLowerCase()===cl.toLowerCase());return hit||cl;};

@@ -429,6 +429,7 @@ export const isLobbyNeutralDice=()=>Boolean(UI.inLobby);
 export function doesWeaponApplyToPool(weapon, atkPool = D.atkPool, wRollCat = D.wRollCat){
   if(!weapon) return false;
   if(wRollCat !== 'Trefferwurf') return true;
+  if(atkPool === 'both') return true;
   const wpPool = ['lp','mlp','both'].includes(weapon.dmgPool) ? weapon.dmgPool : 'lp';
   if(wpPool === 'both') return true;
   return wpPool === (atkPool === 'mlp' ? 'mlp' : 'lp');
@@ -682,8 +683,7 @@ export function selectDiceWeapon(itemRef){
       D.skillId=sm.sk?sm.sk.id:null;
       if(D.wRollCat==='Trefferwurf'){
         const shPool=['lp','mlp','both'].includes(sh.dmgPool)?sh.dmgPool:'lp';
-        if(shPool==='mlp') D.atkPool='mlp';
-        else if(shPool==='lp') D.atkPool='lp';
+        D.atkPool=shPool;
       }
       D.cMode='breakdown';
       D.cAttr=sm.attrVal;
@@ -712,8 +712,7 @@ export function selectDiceWeapon(itemRef){
     D.skillId=wm.sk?wm.sk.id:null;
     if(D.wRollCat==='Trefferwurf'){
       const wpPool=['lp','mlp','both'].includes(w.dmgPool)?w.dmgPool:'lp';
-      if(wpPool==='mlp') D.atkPool='mlp';
-      else if(wpPool==='lp') D.atkPool='lp';
+      D.atkPool=wpPool;
     }
     D.cMode='breakdown';
     D.cAttr=wm.attrVal;
@@ -734,7 +733,7 @@ export function openWeaponRoll(weaponId,wRollCat='Trefferwurf'){
   const wm=getWeaponRollMeta(w);
   D.powerKind=null; D.powerId=null;
   D.weaponId=w.id; D.shieldId=null; D.wRollCat=cat; D.dualWieldOvr='auto'; D.prepPaused=false; D.critOff=0; D.sitActive={};
-  D.atkPool=(w.dmgPool==='mlp')?'mlp':'lp';
+  D.atkPool=['lp','mlp','both'].includes(w.dmgPool)?w.dmgPool:'lp';
   D.attrKey=wm.attrKey; D.skillId=wm.sk?wm.sk.id:null;
   if(D.dMode==='character'){
     D.oppKind='preset';
@@ -749,7 +748,7 @@ export function openWeaponRoll(weaponId,wRollCat='Trefferwurf'){
   }else{D.cSkill='0';}
   D.cDirect=wm.pool;
   const wName=String(w.name||'').trim()||getWeaponSubtype(w.wType).label;
-  const poolSfx=(cat==='Trefferwurf'&&D.atkPool==='mlp')?' [mLP]':'';
+  const poolSfx=(cat==='Trefferwurf'?(D.atkPool==='mlp'?' [mLP]':D.atkPool==='both'?' [LP+mLP]':''):'');
   D.label=wm.sk?`${cat}${poolSfx}: ${wName} • ${wm.sk.name} (${fmtSign(wm.skBonus)}) + ${wm.attrKey} (${wm.attrVal})`:`${cat}${poolSfx}: ${wName} • ${wm.attrKey} (${wm.attrVal})`;
   D.open=true;
   hooks.renderHeader?.(); renderDice();
@@ -761,7 +760,7 @@ export function openShieldRoll(armorId,wRollCat='Blocken'){
   const sm=getShieldRollMeta(sh);
   D.powerKind=null; D.powerId=null;
   D.weaponId=null; D.shieldId=sh.id; D.wRollCat=cat; D.dualWieldOvr='auto'; D.prepPaused=false; D.critOff=0; D.sitActive={};
-  D.atkPool=(sh.dmgPool==='mlp')?'mlp':'lp';
+  D.atkPool=['lp','mlp','both'].includes(sh.dmgPool)?sh.dmgPool:'lp';
   D.attrKey=sm.attrKey; D.skillId=sm.sk?sm.sk.id:null;
   if(D.dMode==='character'){
     D.oppKind='preset';
@@ -776,7 +775,7 @@ export function openShieldRoll(armorId,wRollCat='Blocken'){
   }else{D.cSkill='0';}
   D.cDirect=sm.pool;
   const shName=String(sh.name||'').trim()||'Schild';
-  const poolSfx=(cat==='Trefferwurf'&&D.atkPool==='mlp')?' [mLP]':'';
+  const poolSfx=(cat==='Trefferwurf'?(D.atkPool==='mlp'?' [mLP]':D.atkPool==='both'?' [LP+mLP]':''):'');
   D.label=sm.sk?`${cat}${poolSfx}: 🛡️ ${shName} • ${sm.sk.name} (${fmtSign(sm.skBonus)}) + ${sm.attrKey} (${sm.attrVal})`:`${cat}${poolSfx}: 🛡️ ${shName} • ${sm.attrKey} (${sm.attrVal})`;
   D.open=true;
   hooks.renderHeader?.(); renderDice();
@@ -889,7 +888,7 @@ export function syncDiceFromSheet(){
       D.cDirect=av+effSk;
       const pwName=String(pw.name||'').trim()||(k==='augment'?'Augment':'Kraft');
       const wpSfx=wp?` + ${String(wp.name||'').trim()||getWeaponSubtype(wp.wType).label}`:(sh?` + 🛡️ ${String(sh.name||'').trim()||'Schild'}`:'');
-      const poolSfx=((D.wRollCat==='Trefferwurf'||pm.dealsEgDmg)&&D.atkPool==='mlp')?' [mLP]':'';
+      const poolSfx=(D.wRollCat==='Trefferwurf'||pm.dealsEgDmg)?(D.atkPool==='mlp'?' [mLP]':D.atkPool==='both'?' [LP+mLP]':''):'';
       const parts=[];
       if(sk) parts.push(`${sk.name} (${fmtSign(b)})`);
       if(ak) parts.push(`${ak} (${av})`);
@@ -901,7 +900,7 @@ export function syncDiceFromSheet(){
       D.powerId=null;
     }
   }
-  const poolSfx=(D.wRollCat==='Trefferwurf'&&D.atkPool==='mlp')?' [mLP]':'';
+  const poolSfx=(D.wRollCat==='Trefferwurf'?(D.atkPool==='mlp'?' [mLP]':D.atkPool==='both'?' [LP+mLP]':''):'');
   if(D.weaponId){
     const w=S.weapons.find(x=>x.id===D.weaponId);
     if(w){
@@ -1256,7 +1255,7 @@ export function renderDice(){
     const isHitMode=curCat==='Trefferwurf';
     const isDmgCapable=isHitMode||Boolean(activePw?.meta?.dealsEgDmg);
     const isBlockMode=curCat==='Blocken';
-    const atkPool=D.atkPool==='mlp'?'mlp':'lp';
+    const atkPool=['lp','mlp','both'].includes(D.atkPool)?D.atkPool:'lp';
     const showWeaponBar=!isNeutral&&(isHitMode||curCat==='Parieren'||isBlockMode||Boolean(activeItem))&&(!activePw||activePw.meta.useWeapon);
 
     let powerRowHtml='';
@@ -1269,7 +1268,9 @@ export function renderDice(){
         const pBits=[];
         if(pm.sk) pBits.push(pm.sk.name);
         if(pm.attrKey) pBits.push(pm.attrKey);
-        const dmgSfx=pm.dealsEgDmg?(pm.replaceDmgType&&pm.dmgType?` • ${pm.dmgType}`:` • EG${pm.dmgPool==='mlp'?' mLP':''}`):'';
+        const dmgSfx=pm.dealsEgDmg
+          ?(pm.dmgPool==='both'?' • LP+mLP':(pm.dmgPool==='mlp'?(pm.replaceDmgTypeMlp&&pm.dmgTypeMlp?` • ${pm.dmgTypeMlp} (mLP)`:' • EG mLP'):(pm.replaceDmgType&&pm.dmgType?` • ${pm.dmgType}`:' • EG')))
+          :'';
         const parSfx=entry.parentName?` [↳ ${entry.parentName}]`:'';
         return `<option value="${esc(entry.ref)}" ${curPwRef===entry.ref?'selected':''}>${entry.kind==='augment'?'🧩':'✨'} ${esc(entry.name)}${parSfx}${pBits.length?` (${pBits.join('+')} = ${pm.pool})`:''}${dmgSfx}</option>`;
       };
@@ -1285,9 +1286,22 @@ export function renderDice(){
           pills.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-black tabular ${isDis?'border-rose-400/50 bg-rose-500/15 text-rose-200':'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'}">${fmtSign(pm.selfModVal)}${isDis?'N':'V'}</span>`);
         }
         if(pm.dealsEgDmg){
-          const dtTxt=pm.replaceDmgType&&pm.dmgType?pm.dmgType:'Grundschaden';
-          const bonTxt=pm.dmgBonusVal?` ${fmtSign(pm.dmgBonusVal)}`:'';
-          pills.push(`<span class="px-1.5 py-0.5 rounded border border-amber-400/55 bg-amber-500/15 text-amber-200 text-[10px] font-black tabular">💥 EG${esc(bonTxt)} → ${esc(dtTxt)} (${atkPool==='mlp'?'mLP':'LP'})</span>`);
+          if(atkPool==='both'){
+            const lpDt=pm.replaceDmgType&&pm.dmgType?pm.dmgType:'Grundschaden';
+            const lpBon=pm.dmgBonusVal?` ${fmtSign(pm.dmgBonusVal)}`:'';
+            const mlpDt=pm.replaceDmgTypeMlp&&pm.dmgTypeMlp?pm.dmgTypeMlp:'mLP';
+            const mlpBon=pm.dmgBonusMlpVal?` ${fmtSign(pm.dmgBonusMlpVal)}`:'';
+            pills.push(`<span class="px-1.5 py-0.5 rounded border border-rose-400/55 bg-rose-500/15 text-rose-200 text-[10px] font-black tabular">❤️ EG${esc(lpBon)} → ${esc(lpDt)}</span>`);
+            pills.push(`<span class="px-1.5 py-0.5 rounded border border-indigo-400/55 bg-indigo-500/15 text-indigo-200 text-[10px] font-black tabular">🧠 EG${esc(mlpBon)} → ${esc(mlpDt)}</span>`);
+          }else if(atkPool==='mlp'){
+            const mlpDt=pm.replaceDmgTypeMlp&&pm.dmgTypeMlp?pm.dmgTypeMlp:'Grundschaden';
+            const mlpBon=pm.dmgBonusMlpVal?` ${fmtSign(pm.dmgBonusMlpVal)}`:'';
+            pills.push(`<span class="px-1.5 py-0.5 rounded border border-indigo-400/55 bg-indigo-500/15 text-indigo-200 text-[10px] font-black tabular">🧠 EG${esc(mlpBon)} → ${esc(mlpDt)} (mLP)</span>`);
+          }else{
+            const dtTxt=pm.replaceDmgType&&pm.dmgType?pm.dmgType:'Grundschaden';
+            const bonTxt=pm.dmgBonusVal?` ${fmtSign(pm.dmgBonusVal)}`:'';
+            pills.push(`<span class="px-1.5 py-0.5 rounded border border-amber-400/55 bg-amber-500/15 text-amber-200 text-[10px] font-black tabular">💥 EG${esc(bonTxt)} → ${esc(dtTxt)} (LP)</span>`);
+          }
         }
         if(pm.hasTargetMod){
           const tIsDis=pm.targetModKind==='dis';
@@ -1606,9 +1620,10 @@ export function renderDice(){
         ?`<div class="flex items-center justify-between gap-2 text-[11px] font-extrabold text-acc"><span>🏰 Lobby-Modus (Neutral)</span><span class="t-mut font-semibold">${esc(CLOUD.currentUser||'Gast')}</span></div>`
         :`<div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
           <div class="flex flex-wrap items-center gap-1 min-w-0">${modeBtns.map(m=>`<button type="button" data-action="set-dice-wcat" data-wcat="${m.c}" class="btn py-0.5 px-2 text-[11px] font-extrabold ${curCat===m.c?'btn-pri':'opacity-85 hover:opacity-100'}">${m.l}</button>`).join('')}</div>
-          ${isDmgCapable?`<div class="inline-flex rounded-lg p-0.5 bg-black/30 border bdr-line text-[11px] shrink-0" data-tip="Ziel-Pool für Trefferwurf & Schaden: Physische LP oder Mentale mLP (beeinflusst, welche Waffen greifen)">
+          ${isDmgCapable?`<div class="inline-flex rounded-lg p-0.5 bg-black/30 border bdr-line text-[11px] shrink-0" data-tip="Ziel-Pool für Trefferwurf &amp; Schaden: LP, mLP oder beide parallel (manuell überschreibbar)">
             <button type="button" data-action="set-dice-atkpool" data-pool="lp" class="px-2 py-0.5 rounded font-black transition-colors ${atkPool==='lp'?'bg-rose-500/35 text-rose-200':'t-mut hover:text-white'}">❤️ LP</button>
             <button type="button" data-action="set-dice-atkpool" data-pool="mlp" class="px-2 py-0.5 rounded font-black transition-colors ${atkPool==='mlp'?'bg-indigo-500/40 text-indigo-200':'t-mut hover:text-white'}">🧠 mLP</button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="both" class="px-2 py-0.5 rounded font-black transition-colors ${atkPool==='both'?'bg-purple-500/40 text-purple-100':'t-mut hover:text-white'}">❤️+🧠 Beide</button>
           </div>`:''}
         </div>`}
       ${powerRowHtml}
