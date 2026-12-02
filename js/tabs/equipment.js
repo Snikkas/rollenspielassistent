@@ -586,9 +586,9 @@ export function renderEqTagBar(kind,item,tagList,ltype,lbl){
 export function openEqModPicker(anchorEl,kind,itemId){
   const it=findEqItem(kind,itemId);
   if(!it) return;
-  const addMod=(modKind,target,targetLabel,defVal)=>{
+  const addMod=(modKind,target,targetLabel,defVal,extra={})=>{
     if(!Array.isArray(it.eqMods)) it.eqMods=[];
-    it.eqMods.push({id:uid(),kind:modKind,target,targetLabel:String(targetLabel||''),val:String(defVal)});
+    it.eqMods.push({id:uid(),kind:modKind,target,targetLabel:String(targetLabel||''),val:String(defVal),situational:Boolean(extra.situational),sitLabel:String(extra.sitLabel||'').trim()});
     if(kind==='inv'&&!it.linkedEq&&it.equipped!==true) it.equipped=true;
     invalidateModsCache();
     syncDiceFromSheet();
@@ -599,6 +599,37 @@ export function openEqModPicker(anchorEl,kind,itemId){
   const statOpts=getEqModStatOptions(S);
   const advDisOpts=getEqModAdvDisOptions(S);
   const items=[];
+  items.push({type:'label',label:'☑️ Situativ (Checkbox im Würfelassistenten)'});
+  items.push({
+    icon:'☑️',
+    label:'Situativer Vorteil (Trefferwürfe)',
+    badge:'+1V',
+    onClick:()=>addMod('adv','scope:hit','Trefferwürfe','1',{situational:true,sitLabel:'Situativ'})
+  });
+  items.push({
+    icon:'☑️',
+    label:'Situativer Nachteil (Trefferwürfe)',
+    badge:'+1N',
+    onClick:()=>addMod('dis','scope:hit','Trefferwürfe','1',{situational:true,sitLabel:'Situativ'})
+  });
+  items.push({
+    icon:'☑️',
+    label:'Situativer Vorteil (Alle Proben)',
+    badge:'+1V',
+    onClick:()=>addMod('adv','scope:all','Alle Proben','1',{situational:true,sitLabel:'Situativ'})
+  });
+  items.push({
+    icon:'☑️',
+    label:'Situativer Nachteil (Alle Proben)',
+    badge:'+1N',
+    onClick:()=>addMod('dis','scope:all','Alle Proben','1',{situational:true,sitLabel:'Situativ'})
+  });
+  items.push({
+    icon:'☑️',
+    label:'Situativer Vorteil (Abwehr / Parieren / Blocken)',
+    badge:'+1V',
+    onClick:()=>addMod('adv','scope:defense','Abwehr / Parieren / Blocken','1',{situational:true,sitLabel:'Situativ'})
+  });
   const pushGrouped=(list,groupFilter,hdrLabel,modKind,defVal,icon)=>{
     const grp=list.filter(o=>o.group===groupFilter);
     if(!grp.length) return;
@@ -622,10 +653,10 @@ export function openEqModPicker(anchorEl,kind,itemId){
   pushGrouped(advDisOpts,'Kampf & Allgemein','Nachteil / Vorteil im Kampf (umschaltbar)','dis','1','⚔️');
   openCtxMenu({
     key:`eq-mod-picker:${kind}:${itemId}`,
-    title:'Modifikator / Nachteil hinzufügen',
+    title:'Modifikator / Situativ hinzufügen',
     anchorEl,
     align:'left',
-    minWidth:275,
+    minWidth:285,
     showClose:true,
     items
   });
@@ -637,7 +668,9 @@ export function renderEqModsSummaryPills(item){
   return list.map(m=>{
     const txt=formatEqModShort(m,S);
     const isNeg=m.kind==='dis'||(m.kind==='stat'&&(m.target==='moveBase'?toFlt(m.val,0):toInt(m.val,0))<0);
-    const cls=isNeg?'border-rose-500/45 bg-rose-500/15 text-rose-200':'border-emerald-500/45 bg-emerald-500/15 text-emerald-200';
+    const cls=m.situational
+      ?(isNeg?'border-fuchsia-400/50 bg-fuchsia-500/15 text-fuchsia-200':'border-cyan-400/50 bg-cyan-500/15 text-cyan-200')
+      :(isNeg?'border-rose-500/45 bg-rose-500/15 text-rose-200':'border-emerald-500/45 bg-emerald-500/15 text-emerald-200');
     return `<span class="pill cursor-default text-[10px] py-0.5 px-2 font-extrabold tabular ${cls}">${esc(txt)}</span>`;
   }).join('');
 }
@@ -657,19 +690,23 @@ export function renderEqModsBlock(kind,item){
         <button type="button" data-action="rm-eq-mod" data-kind="${kind}" data-id="${item.id}" data-mid="${m.id}" data-tip="Modifikator entfernen" class="hover:text-rose-400 font-black ml-0.5">✕</button>
       </span>`;
     }
-    const isDis=m.kind==='dis';
-    const cls=isDis?'border-rose-500/50 bg-rose-500/12 text-rose-200':'border-emerald-500/50 bg-emerald-500/12 text-emerald-200';
-    return `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs tabular ${cls}">
+    const isDis=m.kind==='dis', isSit=Boolean(m.situational);
+    const cls=isSit
+      ?(isDis?'border-fuchsia-400/55 bg-fuchsia-500/12 text-fuchsia-200':'border-cyan-400/55 bg-cyan-500/12 text-cyan-200')
+      :(isDis?'border-rose-500/50 bg-rose-500/12 text-rose-200':'border-emerald-500/50 bg-emerald-500/12 text-emerald-200');
+    return `<span class="inline-flex flex-wrap items-center gap-1 px-2 py-1 rounded-lg border text-xs tabular ${cls}">
       <input data-eqmod-val="${kind}:${item.id}:${m.id}" type="text" inputmode="numeric" value="${esc(m.val)}" data-tip="Anzahl ${isDis?'Nachteile':'Vorteile'}" class="inp !py-0 !px-1 w-9 text-center text-[11px] font-black"/>
       <button type="button" data-action="toggle-eq-mod-kind" data-kind="${kind}" data-id="${item.id}" data-mid="${m.id}" data-tip="Klicken zum Umschalten zwischen Nachteil und Vorteil" class="px-1.5 py-0.5 rounded font-black text-[10px] cursor-pointer ${isDis?'bg-rose-600/70 text-white':'bg-emerald-600/70 text-white'}">${isDis?'Nachteil':'Vorteil'}</button>
-      <span class="font-bold">${esc(lbl)}</span>
+      <button type="button" data-action="toggle-eq-mod-sit" data-kind="${kind}" data-id="${item.id}" data-mid="${m.id}" data-tip="${isSit?'Situativ aktiv: erscheint als wählbare Checkbox im Würfelassistenten – klicken für dauerhaft aktiv':'Dauerhaft aktiv – klicken, um als situative Checkbox im Würfelassistenten anzubieten'}" class="px-1.5 py-0.5 rounded font-black text-[10px] cursor-pointer border ${isSit?'border-cyan-300/70 bg-cyan-500/30 text-cyan-100':'border-white/15 bg-black/25 opacity-75 hover:opacity-100'}">${isSit?'☑️ Situativ':'☐ Situativ'}</button>
+      ${isSit?`<input data-eqmod-sitlabel="${kind}:${item.id}:${m.id}" type="text" value="${esc(m.sitLabel||'')}" placeholder="Bedingung…" data-tip="Checkbox-Label im Würfelassistenten (z. B. Gegen Untote, Aus Deckung)" class="inp !py-0 !px-1.5 w-28 sm:w-32 text-[11px] font-semibold"/>`:''}
+      <span class="font-bold opacity-85">${esc(lbl)}</span>
       <button type="button" data-action="rm-eq-mod" data-kind="${kind}" data-id="${item.id}" data-mid="${m.id}" data-tip="Modifikator entfernen" class="hover:text-rose-400 font-black ml-0.5">✕</button>
     </span>`;
   }).join('');
   return `<div class="pt-2 border-t bdr-line space-y-1.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <span class="text-[11px] font-bold t-mut">Attribute / Sekundärwerte / Fertigkeits-Modifikatoren ${!isActive&&list.length?'<span class="text-amber-400 font-semibold">(pausiert – abgelegt)</span>':''}</span>
-      <button type="button" data-action="open-eq-mod-picker" data-kind="${kind}" data-id="${item.id}" aria-haspopup="menu" aria-expanded="false" data-tip="Fügt einen Malus/Bonus auf beliebige Attribute, Sekundärattribute (z. B. BEW, BSt, Ini, LP) oder Fertigkeiten hinzu" class="btn py-0.5 px-2 text-[11px] border-rose-400/50 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20">+ Modifikator / Nachteil</button>
+      <span class="text-[11px] font-bold t-mut">Attribute / Sekundärwerte / Fertigkeits- &amp; Situativ-Modifikatoren ${!isActive&&list.length?'<span class="text-amber-400 font-semibold">(pausiert – abgelegt)</span>':''}</span>
+      <button type="button" data-action="open-eq-mod-picker" data-kind="${kind}" data-id="${item.id}" aria-haspopup="menu" aria-expanded="false" data-tip="Fügt einen Malus/Bonus oder eine situative Würfel-Checkbox hinzu" class="btn py-0.5 px-2 text-[11px] border-rose-400/50 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20">+ Modifikator / Situativ</button>
     </div>
     ${list.length?`<div class="flex flex-wrap items-center gap-1.5">${chipsHtml}</div>`:''}
   </div>`;

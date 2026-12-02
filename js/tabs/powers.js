@@ -11,7 +11,7 @@ import {
   openCtxMenu, toast, logChron, save, getPwTermTip, isReservedPwTerm, getPwTierKey, getSheetDmgTypeList, normActionRoll, S, D, isMobileLayout, pwQuickKey, UI
 } from '../state.js';
 import {
-  getStatusEffValues, getAvailableUseResources, getActivePwUseCosts, formatPwUseCosts, getReservablePwCosts, getStatGroups, getDynVarGroups, buildDynFormulaSpec, getDynPresetSelectVal, getPwBuilderToken, evalDynamicFormula, extractDynamicFormulas, renderDynamicRtfHtml, parseStatusTokens, getAllParsedEffectChips, calcActiveMods, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, getGroupMspInfo, calcProg, getPwSecOptionsFlat, getResLabel, getSecCol, getBstBase, getEffBst, findPwItem, getLinkedAugs, getUnlinkedAugs, getValidPwSecId, getUnlinkedAugsInSec, getRootUnlinkedAugs, getPowerActionRollMeta, getAttrTot, getSkBonus
+  getStatusEffValues, getAvailableUseResources, getActivePwUseCosts, formatPwUseCosts, getReservablePwCosts, getStatGroups, getDynVarGroups, buildDynFormulaSpec, getDynPresetSelectVal, getPwBuilderToken, SIT_SCOPE_LABELS, evalDynamicFormula, extractDynamicFormulas, renderDynamicRtfHtml, parseStatusTokens, getAllParsedEffectChips, calcActiveMods, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, getGroupMspInfo, calcProg, getPwSecOptionsFlat, getResLabel, getSecCol, getBstBase, getEffBst, findPwItem, getLinkedAugs, getUnlinkedAugs, getValidPwSecId, getUnlinkedAugsInSec, getRootUnlinkedAugs, getPowerActionRollMeta, getAttrTot, getSkBonus
 } from '../calc.js';
 import {
   syncDiceFromSheet, renderDice
@@ -35,13 +35,13 @@ export function renderPwCostSelect(kind,it){
 export function buildTokBarInnerHtml(kind,it){
   const tokens=getAllParsedEffectChips(it.effects);
   return `<div class="flex flex-wrap items-center gap-1">${tokens.length?tokens.map((tk,ti)=>{
-    const isAdv=tk.chipType==='adv', isDis=tk.chipType==='dis', isSt=tk.chipType==='status';
-    const cls=isSt?'!border-amber-400/60 !bg-amber-500/15 !text-amber-300':isDis?'!border-rose-500/45 !bg-rose-500/15 !text-rose-300':isAdv?'!border-sky-400/50 !bg-sky-500/15 !text-sky-300':'!border-emerald-500/40 !bg-emerald-500/10 !text-emerald-300';
-    const tip=isSt?`data-tip="${esc(`Statuseffekt-Baustein: Aktiviert „${tk.statusName}“ (${tk.stacks}× Stapel) erst beim Klick auf „⚡ Einsetzen“ (nicht passiv dauerhaft).`)}"`:(isAdv||isDis)?`data-tip="${esc(`Erkannter Proben-Effekt: ${fmtSign(tk.val)} ${isDis?'Nachteil(e)':'Vorteil(e)'} → ${tk.label}`)}"`:'';
-    const sub=isSt?`<span class="opacity-85 text-[10px]">⚡ bei Einsetzen</span>`:(isAdv||isDis)&&!tk.isBracket?`<span class="opacity-75 text-[10px]">→ ${esc(tk.label)}</span>`:'';
+    const isAdv=tk.chipType==='adv', isDis=tk.chipType==='dis', isSt=tk.chipType==='status', isSit=tk.chipType==='sit';
+    const cls=isSt?'!border-amber-400/60 !bg-amber-500/15 !text-amber-300':isSit?(tk.kind==='dis'?'!border-fuchsia-400/60 !bg-fuchsia-500/15 !text-fuchsia-200':'!border-cyan-400/60 !bg-cyan-500/15 !text-cyan-200'):isDis?'!border-rose-500/45 !bg-rose-500/15 !text-rose-300':isAdv?'!border-sky-400/50 !bg-sky-500/15 !text-sky-300':'!border-emerald-500/40 !bg-emerald-500/10 !text-emerald-300';
+    const tip=isSt?`data-tip="${esc(`Statuseffekt-Baustein: Aktiviert „${tk.statusName}“ (${tk.stacks}× Stapel) erst beim Klick auf „⚡ Einsetzen“ (nicht passiv dauerhaft).`)}"`:isSit?`data-tip="${esc(`Situative Checkbox im Würfelassistenten: „${tk.sitLabel}“ (${fmtSign(tk.val)} ${tk.kind==='dis'?'Nachteil(e)':'Vorteil(e)'} • ${tk.label||'Alle Proben'}). Aktiv solange „Auf Bogen aktiv“ eingeschaltet ist.`)}"`:(isAdv||isDis)?`data-tip="${esc(`Erkannter Proben-Effekt: ${fmtSign(tk.val)} ${isDis?'Nachteil(e)':'Vorteil(e)'} → ${tk.label}`)}"`:'';
+    const sub=isSt?`<span class="opacity-85 text-[10px]">⚡ bei Einsetzen</span>`:isSit?`<span class="opacity-85 text-[10px]">☑️ Würfel-Option</span>`:(isAdv||isDis)&&!tk.isBracket?`<span class="opacity-75 text-[10px]">→ ${esc(tk.label)}</span>`:'';
     return `<span ${tip} class="tag ${cls} tabular ${tip?'cursor-help':''}"><span>${esc(tk.raw)}</span>${sub}<button type="button" data-action="rm-token" data-kind="${kind}" data-id="${it.id}" data-tidx="${ti}" class="hover:text-rose-400 font-black ml-0.5">✕</button></span>`;
-  }).join(''):`<span class="text-[11px] t-mut">Keine Werte-/Proben-Bausteine erkannt (z.B. [+5 LP-Max], [Status: Gestärkt], [+4 Vorteile (Trefferwürfe)], +2 Vorteil auf Parieren).</span>`}</div>
-  <button type="button" data-action="toggle-apply-mods" data-kind="${kind}" data-id="${it.id}" data-tip="Verrechnet alle Werte- &amp; Vor-/Nachteils-Effekte dieser Karte live mit Bogen und Würfelassistent" class="btn py-1 px-2.5 text-[11px] ${it.applyMods?'btn-ok':'opacity-80'}">${it.applyMods?'✓ Auf Bogen aktiv':'⚡ Auf Bogen anwenden'}</button>`;
+  }).join(''):`<span class="text-[11px] t-mut">Keine Werte-/Proben-Bausteine erkannt (z.B. [+5 LP-Max], [Status: Gestärkt], [Situativ: +1 Vorteil (Im Schatten)], [+4 Vorteile (Trefferwürfe)]).</span>`}</div>
+  <button type="button" data-action="toggle-apply-mods" data-kind="${kind}" data-id="${it.id}" data-tip="Verrechnet alle Werte-, Vor-/Nachteils- &amp; Situativ-Bausteine dieser Karte live mit Bogen und Würfelassistent" class="btn py-1 px-2.5 text-[11px] ${it.applyMods?'btn-ok':'opacity-80'}">${it.applyMods?'✓ Auf Bogen aktiv':'⚡ Auf Bogen anwenden'}</button>`;
 }
 
 export function buildDynPreviewBarInnerHtml(it,M=calcActiveMods()){
@@ -98,7 +98,7 @@ export function refreshTab3DynamicDOM(M=calcActiveMods()){
 
 export function updatePwBuilderChipDOM(kind,id,M=null){
   const it=findPwItem(kind,id); if(!it) return '';
-  const isDyn=it.bldMode==='dyn';
+  const isDyn=it.bldMode==='dyn', isSit=it.bldMode==='sit';
   const dynSpec=isDyn?buildDynFormulaSpec(it,M||calcActiveMods()):null;
   const tok=isDyn?(dynSpec.evalRes.ok?dynSpec.token:''):getPwBuilderToken(it);
   const ch=$(`chip_${id}`);
@@ -110,6 +110,9 @@ export function updatePwBuilderChipDOM(kind,id,M=null){
       ch.dataset.tip=dynSpec.evalRes.ok
         ?`Formel: ${dynSpec.expr}\nRechnung: ${dynSpec.evalRes.breakdown}\nIn Beschreibung, Effekte oder Zusatzinfos ziehen oder Einfüge-Button klicken.`
         :`Ungültige Formel: ${dynSpec.expr}\nFehler: ${dynSpec.evalRes.error||'Syntaxfehler'}`;
+    }else if(isSit){
+      ch.textContent=tok?`⠿ ${tok}`:'⚠ Bedingung / Name eingeben';
+      ch.dataset.tip=tok?'Ins Effektfeld ziehen oder „+ Baustein“ klicken (erscheint als Checkbox im Würfelassistenten, solange „Auf Bogen aktiv“ an ist)':'Bitte zuerst eine kurze Bedingung eingeben (z. B. Im Schatten, Gegen Untote)';
     }else{
       ch.textContent=tok?`⠿ ${tok}`:'⚠ Erst Fertigkeit in Tab 2 anlegen';
       ch.dataset.tip=tok?'Ins Effektfeld ziehen oder „+ Baustein“ klicken':'Erst mindestens eine Fertigkeit in Tab 2 anlegen';
@@ -601,9 +604,10 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
   }
 
   const statGroups=Array.isArray(opts.statGroups)?opts.statGroups:getStatGroups();
-  const isSkBld=it.bldMode==='skill', isDynBld=it.bldMode==='dyn';
+  const isSkBld=it.bldMode==='skill', isDynBld=it.bldMode==='dyn', isSitBld=it.bldMode==='sit';
   const sortedSkills=Array.isArray(opts.sortedSkills)?opts.sortedSkills:[...(S.skills||[])].filter(s=>s&&String(s.name||'').trim()).sort((a,b)=>String(a.name).trim().localeCompare(String(b.name).trim(),'de'));
   const selSkId=(it.bldSkId&&sortedSkills.some(s=>s.id===it.bldSkId))?it.bldSkId:(sortedSkills[0]?.id||'');
+  const selSitScope=String(it.bldSitScope||'all').trim()||'all';
   const dynGroups=isDynBld?getDynVarGroups():null;
   const dynSpec=isDynBld?buildDynFormulaSpec(it,cardM):null;
   const dynPresetVal=isDynBld?getDynPresetSelectVal(it.bldDynFactor):'/2';
@@ -711,9 +715,10 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
             ${renderRtfToolbarHtml(true)}
           </div>
           <div class="grid grid-cols-1 gap-1.5 w-full min-w-0 max-w-full p-2 rounded-lg bg-black/15 border bdr-line md:flex md:flex-wrap md:items-center md:gap-1 md:w-auto md:p-0 md:bg-transparent md:border-0 md:rounded-none">
-            <div class="grid grid-cols-3 md:inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[11px] w-full md:w-auto md:shrink-0 min-w-0 max-w-full" role="group" aria-label="Baukasten-Modus">
-              <button type="button" data-action="set-pw-bld-mode" data-kind="${kind}" data-id="${it.id}" data-mode="stat" data-tip="Werte-Baukasten (Attribute, Sekundärwerte, Status)" class="px-1.5 md:px-2 py-1 md:py-0.5 rounded font-extrabold transition-colors whitespace-nowrap truncate text-center ${!isSkBld&&!isDynBld?'bg-acc-soft text-acc':'t-mut hover:text-acc'}">Werte</button>
+            <div class="grid grid-cols-2 sm:grid-cols-4 md:inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[11px] w-full md:w-auto md:shrink-0 min-w-0 max-w-full" role="group" aria-label="Baukasten-Modus">
+              <button type="button" data-action="set-pw-bld-mode" data-kind="${kind}" data-id="${it.id}" data-mode="stat" data-tip="Werte-Baukasten (Attribute, Sekundärwerte, Status)" class="px-1.5 md:px-2 py-1 md:py-0.5 rounded font-extrabold transition-colors whitespace-nowrap truncate text-center ${!isSkBld&&!isDynBld&&!isSitBld?'bg-acc-soft text-acc':'t-mut hover:text-acc'}">Werte</button>
               <button type="button" data-action="set-pw-bld-mode" data-kind="${kind}" data-id="${it.id}" data-mode="skill" data-tip="Vor- oder Nachteile auf eine konkrete Fertigkeit aus Tab 2 bauen" class="px-1.5 md:px-2 py-1 md:py-0.5 rounded font-extrabold transition-colors whitespace-nowrap truncate text-center ${isSkBld?'bg-acc-soft text-acc':'t-mut hover:text-acc'}"><span class="md:hidden">Fert. V/N</span><span class="hidden md:inline">Fertigkeit V/N</span></button>
+              <button type="button" data-action="set-pw-bld-mode" data-kind="${kind}" data-id="${it.id}" data-mode="sit" data-tip="Situativen Vor- oder Nachteil als auswählbare Checkbox im Würfelassistenten bauen (aktiv solange „Auf Bogen aktiv“ eingeschaltet ist)" class="px-1.5 md:px-2 py-1 md:py-0.5 rounded font-extrabold transition-colors whitespace-nowrap truncate text-center ${isSitBld?'bg-acc-soft text-acc':'t-mut hover:text-acc'}">☑️ Situativ</button>
               <button type="button" data-action="set-pw-bld-mode" data-kind="${kind}" data-id="${it.id}" data-mode="dyn" data-tip="Dynamischer Wert ({{WA/2}} etc.) für Beschreibung, Effekte oder Zusatzinfos – wird live aus den Charakterwerten berechnet" class="px-1.5 md:px-2 py-1 md:py-0.5 rounded font-extrabold transition-colors whitespace-nowrap truncate text-center ${isDynBld?'bg-acc-soft text-acc':'t-mut hover:text-acc'}">🧮 Dyn. Wert</button>
             </div>
             ${isDynBld?`<div class="grid grid-cols-2 md:contents gap-1.5 min-w-0">
@@ -727,6 +732,19 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
               <span id="chip_${it.id}" draggable="${bldToken?'true':'false'}" data-drag-tok="${esc(bldToken)}" data-pw-kind="${kind}" data-pw-id="${it.id}" data-tip="${esc(dynSpec.evalRes.ok?`Formel: ${dynSpec.expr}\nRechnung: ${dynSpec.evalRes.breakdown}\nIn Beschreibung, Effekte oder Zusatzinfos ziehen oder Einfüge-Button klicken.`:`Ungültige Formel: ${dynSpec.expr}\nFehler: ${dynSpec.evalRes.error||'Syntaxfehler'}`).replace(/\n/g,'&#10;')}" class="tag select-none tabular max-w-full min-w-0 break-words ${bldToken?'cursor-grab':'opacity-60 cursor-not-allowed'}">${dynSpec.evalRes.ok?`⠿ ${esc(dynSpec.token)} (= ${esc(dynSpec.evalRes.formatted)})`:`⚠ ${esc(dynSpec.evalRes.error||'Ungültige Formel')}`}</span>
               <button type="button" id="insTok_${it.id}" data-action="ins-token" data-kind="${kind}" data-id="${it.id}" data-bld-mode="dyn" ${bldToken?'':'disabled'} data-tip="${esc(dynSpec.evalRes.ok?`Rechnung: ${dynSpec.evalRes.breakdown}\nFügt ${dynSpec.token} an der letzten Cursor-Position (Beschreibung/Effekte/Zusatzinfos) oder im gewählten Zielfeld ein.\nBeispiel: „Die Reichweite beträgt ${dynSpec.token} Meter.“`:`Ungültige Formel: ${dynSpec.expr}\nFehler: ${dynSpec.evalRes.error||'Syntaxfehler'}`).replace(/\n/g,'&#10;')}" class="btn btn-ok py-1.5 md:py-0.5 px-3 md:px-2 text-xs md:text-[11px] font-extrabold tabular flex-1 md:flex-initial md:shrink-0 min-w-0 max-w-full whitespace-normal text-center">${dynSpec.evalRes.ok?`+ ${esc(dynSpec.token)} (= ${esc(dynSpec.evalRes.formatted)})`:`⚠ ${esc(dynSpec.evalRes.error||'Ungültige Formel')}`}</button>
               <span class="t-mut text-[11px] leading-snug basis-full md:basis-auto cursor-help" data-tip="Du kannst {{...}}-Formeln jederzeit auch direkt per Hand eintippen – z. B. {{WA/2}}, {{floor(LP-Max/4)+1}} oder {{max(ST,GW)}}.">💡 Beispiel: „Die Reichweite beträgt <code class="text-acc font-bold">{{WA/2}}</code> Meter.“ → wird automatisch live berechnet.</span>
+            </div>`:isSitBld?`<div class="grid grid-cols-[minmax(3.75rem,4.5rem)_minmax(0,1fr)] md:contents gap-1.5 min-w-0">
+              <input data-pw-sitcnt="${kind}:${it.id}" type="text" inputmode="numeric" value="${esc(it.bldSitCnt||'1')}" placeholder="1" data-tip="Anzahl Vorteile/Nachteile (nur ganze Zahlen ≥ 1)" class="inp w-full md:w-12 text-center py-1 md:py-0.5 px-1.5 md:px-1 text-xs font-black tabular min-w-0 md:shrink-0"/>
+              <select data-pw-sel="${kind}:${it.id}:bldSitKind" data-tip="Situativer Vorteil oder Nachteil" class="inp w-full md:w-auto py-1 md:py-0.5 px-2 md:px-1.5 text-xs font-bold min-w-0 max-w-full md:shrink-0"><option value="adv" ${it.bldSitKind!=='dis'?'selected':''}>Vorteil(e)</option><option value="dis" ${it.bldSitKind==='dis'?'selected':''}>Nachteil(e)</option></select>
+              <input data-pwf="${kind}:${it.id}:bldSitLabel" type="text" value="${esc(it.bldSitLabel||'')}" placeholder="Bedingung, z.B. Im Schatten…" data-tip="Name der auswählbaren Checkbox im Würfelassistenten" class="inp col-span-2 md:col-span-1 w-full md:w-44 py-1 md:py-0.5 px-2 md:px-1.5 text-xs font-semibold min-w-0 max-w-full"/>
+              <select data-pw-sel="${kind}:${it.id}:bldSitScope" data-tip="Bei welchen Proben soll diese Checkbox im Würfelassistenten auftauchen?" class="inp col-span-2 md:col-span-1 w-full md:w-auto py-1 md:py-0.5 px-2 md:px-1.5 text-xs font-bold min-w-0 max-w-full md:max-w-[180px]">
+                <optgroup label="Allgemein &amp; Kampf">${Object.entries(SIT_SCOPE_LABELS).map(([k,l])=>`<option value="${esc(k)}" ${selSitScope===k?'selected':''}>${esc(l)}</option>`).join('')}</optgroup>
+                <optgroup label="Attribute">${ATTRS.map(a=>`<option value="attr:${a.k}" ${selSitScope==='attr:'+a.k?'selected':''}>${esc(a.k)} (${esc(a.n)})</option>`).join('')}</optgroup>
+                ${sortedSkills.length?`<optgroup label="Fertigkeiten">${sortedSkills.map(sk=>`<option value="skill:${esc(sk.id)}" ${selSitScope==='skill:'+sk.id?'selected':''}>${esc(String(sk.name).trim())}</option>`).join('')}</optgroup>`:''}
+              </select>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 md:contents min-w-0">
+              <span id="chip_${it.id}" draggable="${bldToken?'true':'false'}" data-drag-tok="${esc(bldToken)}" data-pw-kind="${kind}" data-pw-id="${it.id}" data-tip="${bldToken?'Ins Effektfeld ziehen oder „+ Baustein“ klicken (erscheint als Checkbox im Würfelassistenten, solange „Auf Bogen aktiv“ an ist)':'Bitte zuerst eine kurze Bedingung eingeben (z. B. Im Schatten)'}" class="tag select-none tabular max-w-full min-w-0 break-words ${bldToken?'cursor-grab':'opacity-60 cursor-not-allowed'}">${bldToken?`⠿ ${esc(bldToken)}`:'⚠ Bedingung / Name eingeben'}</span>
+              <button type="button" id="insTok_${it.id}" data-action="ins-token" data-kind="${kind}" data-id="${it.id}" data-bld-mode="sit" ${bldToken?'':'disabled'} class="btn btn-ok py-1.5 md:py-0.5 px-3 md:px-2 text-xs md:text-[11px] flex-1 md:flex-initial md:shrink-0">+ Baustein</button>
             </div>`:`<div class="grid grid-cols-[minmax(4.25rem,5rem)_minmax(0,1fr)] md:contents gap-1.5 min-w-0">${isSkBld?`<input data-pw-skcnt="${kind}:${it.id}" type="text" inputmode="numeric" value="${esc(it.bldSkCnt||'1')}" placeholder="1" data-tip="Anzahl Vorteile/Nachteile (nur ganze Zahlen ≥ 1)" class="inp w-full md:w-12 text-center py-1 md:py-0.5 px-1.5 md:px-1 text-xs font-black tabular min-w-0 md:shrink-0"/><select data-pw-sel="${kind}:${it.id}:bldSkKind" data-tip="Vorteil(e) oder Nachteil(e) wählen" class="inp w-full md:w-auto py-1 md:py-0.5 px-2 md:px-1.5 text-xs font-bold min-w-0 max-w-full md:shrink-0"><option value="adv" ${it.bldSkKind!=='dis'?'selected':''}>Vorteil(e)</option><option value="dis" ${it.bldSkKind==='dis'?'selected':''}>Nachteil(e)</option></select><select data-pw-sel="${kind}:${it.id}:bldSkId" data-tip="Fertigkeit oder Attribut wählen" class="inp col-span-2 w-full md:w-auto py-1 md:py-0.5 px-2 md:px-1.5 text-xs font-bold min-w-0 max-w-full md:max-w-[220px]">${ATTRS.map(a=>`<option value="attr:${a.k}" ${selSkId==='attr:'+a.k?'selected':''}>${esc(a.k)} (${esc(a.n)})</option>`).join('')}${sortedSkills.map(sk=>`<option value="${esc(sk.id)}" ${selSkId===sk.id?'selected':''}>${esc(String(sk.name).trim())}</option>`).join('')}</select>`:`<input data-pwf="${kind}:${it.id}:bldAmt" type="text" value="${esc(it.bldAmt||'+1')}" class="inp w-full md:w-12 text-center py-1 md:py-0.5 px-1.5 md:px-1 text-xs font-black tabular min-w-0 md:shrink-0"/><select data-pw-sel="${kind}:${it.id}:bldStat" class="inp w-full md:w-auto py-1 md:py-0.5 px-2 md:px-1.5 text-xs font-bold min-w-0 max-w-full md:max-w-[180px]">${statGroups.map(([gl,arr])=>`<optgroup label="${esc(gl)}">${arr.map(st=>`<option value="${esc(st)}" ${it.bldStat===st?'selected':''}>${esc(st)}</option>`).join('')}</optgroup>`).join('')}</select>`}</div>
             <div class="flex flex-wrap items-center gap-1.5 md:contents min-w-0">
               <span id="chip_${it.id}" draggable="${bldToken?'true':'false'}" data-drag-tok="${esc(bldToken)}" data-pw-kind="${kind}" data-pw-id="${it.id}" data-tip="${bldToken?'Ins Effektfeld ziehen oder „+ Baustein“ klicken':'Erst mindestens eine Fertigkeit in Tab 2 anlegen'}" class="tag select-none tabular max-w-full min-w-0 break-words ${bldToken?'cursor-grab':'opacity-60 cursor-not-allowed'}">${bldToken?`⠿ ${esc(bldToken)}`:'⚠ Erst Fertigkeit in Tab 2 anlegen'}</span>
@@ -806,9 +824,9 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
     const chips=getAllParsedEffectChips(it.effects);
     const modInactive=it.applyMods===false;
     const modBadgesHtml=(chips.length||modInactive)?`<div class="flex flex-wrap items-center gap-1 mt-1">${chips.map(tk=>{
-      const isAdv=tk.chipType==='adv', isDis=tk.chipType==='dis', isSt=tk.chipType==='status';
-      const cls=isSt?'!border-amber-400/60 !bg-amber-500/15 !text-amber-300':isDis?'!border-rose-500/45 !bg-rose-500/15 !text-rose-300':isAdv?'!border-sky-400/50 !bg-sky-500/15 !text-sky-300':'!border-emerald-500/40 !bg-emerald-500/10 !text-emerald-300';
-      const tip=isSt?`data-tip="${esc(`Statuseffekt-Baustein: Aktiviert „${tk.statusName}“ (${tk.stacks}× Stapel) beim Klick auf ⚡`)}"`:(isAdv||isDis)?`data-tip="${esc(`Erkannter Proben-Effekt: ${fmtSign(tk.val)} ${isDis?'Nachteil(e)':'Vorteil(e)'} → ${tk.label}`)}"`:'';
+      const isAdv=tk.chipType==='adv', isDis=tk.chipType==='dis', isSt=tk.chipType==='status', isSit=tk.chipType==='sit';
+      const cls=isSt?'!border-amber-400/60 !bg-amber-500/15 !text-amber-300':isSit?(tk.kind==='dis'?'!border-fuchsia-400/60 !bg-fuchsia-500/15 !text-fuchsia-200':'!border-cyan-400/60 !bg-cyan-500/15 !text-cyan-200'):isDis?'!border-rose-500/45 !bg-rose-500/15 !text-rose-300':isAdv?'!border-sky-400/50 !bg-sky-500/15 !text-sky-300':'!border-emerald-500/40 !bg-emerald-500/10 !text-emerald-300';
+      const tip=isSt?`data-tip="${esc(`Statuseffekt-Baustein: Aktiviert „${tk.statusName}“ (${tk.stacks}× Stapel) beim Klick auf ⚡`)}"`:isSit?`data-tip="${esc(`Situative Checkbox im Würfelassistenten: „${tk.sitLabel}“ (${fmtSign(tk.val)} ${tk.kind==='dis'?'Nachteil(e)':'Vorteil(e)'} • ${tk.label||'Alle Proben'}). Aktiv solange „Auf Bogen aktiv“ eingeschaltet ist.`)}"`:(isAdv||isDis)?`data-tip="${esc(`Erkannter Proben-Effekt: ${fmtSign(tk.val)} ${isDis?'Nachteil(e)':'Vorteil(e)'} → ${tk.label}`)}"`:'';
       return `<span ${tip} class="tag text-[10px] py-0 px-1.5 ${cls} tabular ${modInactive&&!isSt?'opacity-45 line-through':''} ${tip?'cursor-help':''}">${esc(tk.raw)}</span>`;
     }).join('')}${modInactive?`<button type="button" data-action="toggle-apply-mods" data-kind="${kind}" data-id="${it.id}" data-tip="Mods dieser Karte sind derzeit deaktiviert (nicht auf Bogen/Würfelassistent angerechnet) – klicken zum Aktivieren" class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border border-amber-400/60 bg-amber-500/15 text-amber-300 cursor-pointer">⏸️ Mods inaktiv</button>`:''}</div>`:'';
     const prDef=UI.statusIniPromptKey&&stToksInCard.some(t=>t.statusKey===UI.statusIniPromptKey)?STATUS_DEFS.find(d=>d.k===UI.statusIniPromptKey):null;

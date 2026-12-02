@@ -1465,7 +1465,7 @@ document.addEventListener('click',async e=>{
       const it=findPwItem(el.dataset.kind,el.dataset.id);
       if(it){
         const rawM=el.dataset.mode;
-        const mode=rawM==='skill'?'skill':(rawM==='dyn'?'dyn':(rawM==='stat'?'stat':(it.bldMode==='skill'?'stat':'skill')));
+        const mode=rawM==='skill'?'skill':(rawM==='dyn'?'dyn':(rawM==='sit'?'sit':(rawM==='stat'?'stat':(it.bldMode==='skill'?'stat':'skill'))));
         if(it.bldMode!==mode){
           it.bldMode=mode;
           if(mode==='skill'){
@@ -1473,6 +1473,10 @@ document.addEventListener('click',async e=>{
             if(!it.bldSkId||!named.some(s=>s.id===it.bldSkId)) it.bldSkId=named[0]?.id||'';
             if(!String(it.bldSkCnt||'').replace(/\D/g,'').replace(/^0+/,'')) it.bldSkCnt='1';
             if(it.bldSkKind!=='dis') it.bldSkKind='adv';
+          }else if(mode==='sit'){
+            if(!String(it.bldSitCnt||'').replace(/\D/g,'').replace(/^0+/,'')) it.bldSitCnt='1';
+            if(it.bldSitKind!=='dis') it.bldSitKind='adv';
+            if(!String(it.bldSitScope||'').trim()) it.bldSitScope='all';
           }else if(mode==='dyn'){
             if(!String(it.bldDynVar||'').trim()) it.bldDynVar='WA';
             if(it.bldDynFactor===undefined||it.bldDynFactor===null) it.bldDynFactor='/2';
@@ -1957,6 +1961,18 @@ document.addEventListener('click',async e=>{
       const m=(it&&Array.isArray(it.eqMods))?it.eqMods.find(x=>x.id===mid):null;
       if(m&&(m.kind==='adv'||m.kind==='dis')){
         m.kind=m.kind==='dis'?'adv':'dis';
+        invalidateModsCache(); syncDiceFromSheet();
+        renderHeader(); renderMain(); if(D.open) renderDice(); save();
+      }
+      break;
+    }
+    case 'toggle-eq-mod-sit': {
+      const it=findEqItem(el.dataset.kind,el.dataset.id);
+      const mid=el.dataset.mid;
+      const m=(it&&Array.isArray(it.eqMods))?it.eqMods.find(x=>x.id===mid):null;
+      if(m&&(m.kind==='adv'||m.kind==='dis')){
+        m.situational=!m.situational;
+        if(m.situational&&!String(m.sitLabel||'').trim()) m.sitLabel='Situativ';
         invalidateModsCache(); syncDiceFromSheet();
         renderHeader(); renderMain(); if(D.open) renderDice(); save();
       }
@@ -4492,6 +4508,17 @@ document.addEventListener('input',e=>{
     }
     return;
   }
+  if(el.dataset.pwSitcnt){
+    const [kind,id]=el.dataset.pwSitcnt.split(':'),it=findPwItem(kind,id);
+    if(it){
+      const clean=String(el.value||'').replace(/\D/g,'').replace(/^0+/,'');
+      if(el.value!==clean) el.value=clean;
+      it.bldSitCnt=clean;
+      updatePwBuilderChipDOM(kind,id);
+      save();
+    }
+    return;
+  }
   if(el.dataset.pwArInp){
     const [kind,id,f]=el.dataset.pwArInp.split(':'), it=findPwItem(kind,id);
     if(it&&f==='dmgBonus'){
@@ -4526,7 +4553,7 @@ document.addEventListener('input',e=>{
       }else{
         it[f]=f==='useAmt'?toInt(el.value,0):val;
         if(f==='useAmt'){if(Array.isArray(it.useCosts)&&it.useCosts[0])it.useCosts[0].amt=Math.max(0,it.useAmt);syncPwUseCostsLegacy(it);}
-        if(f==='bldAmt'||f==='bldDynFactor') updatePwBuilderChipDOM(kind,id);
+        if(f==='bldAmt'||f==='bldDynFactor'||f==='bldSitLabel') updatePwBuilderChipDOM(kind,id);
         if(f==='desc'||f==='rules') updatePwDynPreviewDOM(kind,id);
         if(f==='useAmt') save();
         else saveSoon();
@@ -4610,6 +4637,18 @@ document.addEventListener('input',e=>{
       invalidateModsCache();
       syncDiceFromSheet();
       renderHeader();
+      if(D.open) renderDice();
+      saveSoon();
+    }
+    return;
+  }
+  if(el.dataset.eqmodSitlabel){
+    const [kind,id,mid]=el.dataset.eqmodSitlabel.split(':'), it=findEqItem(kind,id);
+    const m=(it&&Array.isArray(it.eqMods))?it.eqMods.find(x=>x.id===mid):null;
+    if(m){
+      m.sitLabel=el.value;
+      invalidateModsCache();
+      syncDiceFromSheet();
       if(D.open) renderDice();
       saveSoon();
     }
@@ -4976,6 +5015,18 @@ document.addEventListener('change',e=>{
     }
     return;
   }
+  if(el.dataset.pwSitcnt){
+    const [kind,id]=el.dataset.pwSitcnt.split(':'),it=findPwItem(kind,id);
+    if(it){
+      const clean=String(el.value||'').replace(/\D/g,'').replace(/^0+/,'');
+      const finalVal=clean||'1';
+      if(el.value!==finalVal) el.value=finalVal;
+      it.bldSitCnt=finalVal;
+      updatePwBuilderChipDOM(kind,id);
+      save();
+    }
+    return;
+  }
   if(el.dataset.pwDynPreset){
     const [kind,id]=el.dataset.pwDynPreset.split(':'),it=findPwItem(kind,id);
     if(it&&el.value!=='__custom__'){
@@ -4991,7 +5042,7 @@ document.addEventListener('change',e=>{
     const [kind,id,f]=el.dataset.pwSel.split(':'),it=findPwItem(kind,id);
     if(it){
       it[f]=el.value;
-      if(f==='bldSkKind'||f==='bldSkId'||f==='bldStat'||f==='bldDynVar'||f==='bldDynRound'||f==='bldDynTarget'){
+      if(f==='bldSkKind'||f==='bldSkId'||f==='bldSitKind'||f==='bldSitScope'||f==='bldStat'||f==='bldDynVar'||f==='bldDynRound'||f==='bldDynTarget'){
         if(f==='bldDynTarget'&&['desc','effects','rules'].includes(el.value)){
           lastPwFieldById[id]=el.value;
           if(RTF_STATE.lastActiveRtfEl&&RTF_STATE.lastActiveRtfEl.dataset?.pwf?.startsWith(`${kind}:${id}:`)&&!RTF_STATE.lastActiveRtfEl.dataset.pwf.endsWith(`:${el.value}`)){
@@ -5227,6 +5278,15 @@ document.addEventListener('change',e=>{
       if(m.kind==='stat') m.val=m.target==='moveBase'?String(toFlt(el.value,0)):String(toInt(el.value,0));
       else m.val=String(Math.max(1,Math.abs(toInt(el.value,1))));
       invalidateModsCache(); syncDiceFromSheet(); renderHeader(); renderMain(); if(D.open) renderDice(); save();
+    }
+    return;
+  }
+  if(el.dataset.eqmodSitlabel){
+    const [kind,id,mid]=el.dataset.eqmodSitlabel.split(':'), it=findEqItem(kind,id);
+    const m=(it&&Array.isArray(it.eqMods))?it.eqMods.find(x=>x.id===mid):null;
+    if(m){
+      m.sitLabel=String(el.value||'').trim();
+      invalidateModsCache(); syncDiceFromSheet(); renderMain(); if(D.open) renderDice(); save();
     }
     return;
   }
@@ -6651,6 +6711,17 @@ document.addEventListener('focusout',e=>{
       const finalVal=clean||'1';
       if(inp.value!==finalVal) inp.value=finalVal;
       if(it.bldSkCnt!==finalVal){it.bldSkCnt=finalVal;save();}
+      updatePwBuilderChipDOM(kind,id);
+    }
+    return;
+  }
+  if(inp&&inp.dataset?.pwSitcnt){
+    const [kind,id]=inp.dataset.pwSitcnt.split(':'),it=findPwItem(kind,id);
+    if(it){
+      const clean=String(inp.value||'').replace(/\D/g,'').replace(/^0+/,'');
+      const finalVal=clean||'1';
+      if(inp.value!==finalVal) inp.value=finalVal;
+      if(it.bldSitCnt!==finalVal){it.bldSitCnt=finalVal;save();}
       updatePwBuilderChipDOM(kind,id);
     }
     return;
