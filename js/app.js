@@ -3091,6 +3091,7 @@ document.addEventListener('click',async e=>{
     }
     case 'user-register': performUserRegister(); break;
     case 'user-login': performUserLogin(); break;
+    case 'dismiss-lobby-auth-err': clearLobbyAuthError(); break;
     case 'user-logout': {
       flushThemePrefsSync();
       CLOUD.currentUser=''; CLOUD.filterMine=false; CLOUD.newTemplateOpen=false; CLOUD.newTemplateAsEnemyCampId='';
@@ -5497,12 +5498,48 @@ document.addEventListener('change',e=>{
   if(el.id==='fileImport'&&el.files[0]){const r=new FileReader();r.onload=ev=>{try{mergeLoaded(JSON.parse(ev.target.result)); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:''}); UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; exitLobbyNeutralDice(); renderAll(true);toast('Charakterbogen importiert!');}catch(err){toast('Ungültige JSON-Datei.');}};r.readAsText(el.files[0]);el.value='';}
 });
 
+function showLobbyAuthError(msg){
+  const text=String(msg||'').trim();
+  UI.lobbyAuthError=text;
+  const box=$('lobbyAuthErr'), txt=$('lobbyAuthErrMsg');
+  if(txt) txt.textContent=text;
+  if(box){
+    box.classList.toggle('hidden',!text);
+    if(text){
+      box.classList.remove('ring-2','ring-rose-400');
+      void box.offsetWidth;
+      box.classList.add('ring-2','ring-rose-400');
+    }
+  }
+}
+function clearLobbyAuthError(){
+  UI.lobbyAuthError='';
+  const box=$('lobbyAuthErr'), txt=$('lobbyAuthErrMsg');
+  if(txt) txt.textContent='';
+  if(box) box.classList.add('hidden');
+}
 function performUserRegister(){
   const u=($('inpLobbyUser')?.value||'').trim(), p=($('inpLobbyPass')?.value||'').trim(), p2=($('inpLobbyPass2')?.value||'').trim();
-  if(!u||!p){toast('⚠️ Bitte Spielername und Passwort eingeben.');return;}
-  if(p!==p2){toast('⚠️ Die beiden Passwörter stimmen nicht überein!');return;}
+  if(!u||!p){
+    showLobbyAuthError('Bitte Spielername und Passwort eingeben.');
+    toast('⚠️ Bitte Spielername und Passwort eingeben.');
+    if(u&&!p) $('inpLobbyPass')?.focus();
+    else if(!u) $('inpLobbyUser')?.focus();
+    return;
+  }
+  if(p!==p2){
+    showLobbyAuthError('Die beiden Passwörter stimmen nicht überein.');
+    toast('⚠️ Die beiden Passwörter stimmen nicht überein!');
+    $('inpLobbyPass2')?.focus();
+    return;
+  }
   const exKey=findUserKeyByName(u);
-  if(exKey){toast(`⚠️ Account „${exKey}“ existiert bereits – bitte auf „Anmelden“ klicken.`);return;}
+  if(exKey){
+    showLobbyAuthError(`Account „${exKey}“ existiert bereits – bitte auf „Anmelden“ klicken.`);
+    toast(`⚠️ Account „${exKey}“ existiert bereits – bitte auf „Anmelden“ klicken.`);
+    return;
+  }
+  clearLobbyAuthError();
   cancelThemePrefsSync();
   CLOUD.registry.users[u]={userId:'usr_'+uid(),passHash:simpleHash(p),createdAt:stamp(),avatar:'',nameHistory:[]};
   ensureAllRegistryUsers();
@@ -5518,6 +5555,7 @@ function performUserRegister(){
 function performUserLogin(){
   const u=($('inpLobbyUser')?.value||'').trim(), p=($('inpLobbyPass')?.value||'').trim();
   if(!u||!p){
+    showLobbyAuthError('Bitte Spielername und Passwort eingeben.');
     toast('⚠️ Bitte Spielername und Passwort eingeben.');
     if(u&&!p) $('inpLobbyPass')?.focus();
     else if(!u) $('inpLobbyUser')?.focus();
@@ -5525,10 +5563,20 @@ function performUserLogin(){
   }
   ensureAllRegistryUsers();
   const exKey=findUserKeyByName(u);
-  if(!exKey){toast(`⚠️ Account „${u}“ noch nicht gefunden – klicke auf „Registrieren“, um ihn neu anzulegen.`);return;}
-  if(CLOUD.registry.users[exKey].passHash!==simpleHash(p)&&!(CLOUD.registry.adminHash&&simpleHash(p)===CLOUD.registry.adminHash)){
-    toast('🔒 Passwort stimmt nicht.');return;
+  if(!exKey){
+    showLobbyAuthError(`Benutzername „${u}“ nicht gefunden. Prüfe die Schreibweise oder registriere einen neuen Account.`);
+    toast(`⚠️ Account „${u}“ noch nicht gefunden – klicke auf „Registrieren“, um ihn neu anzulegen.`);
+    $('inpLobbyUser')?.focus();
+    return;
   }
+  if(CLOUD.registry.users[exKey].passHash!==simpleHash(p)&&!(CLOUD.registry.adminHash&&simpleHash(p)===CLOUD.registry.adminHash)){
+    showLobbyAuthError('Login fehlgeschlagen: Benutzername oder Passwort ist falsch.');
+    toast('🔒 Passwort stimmt nicht.');
+    $('inpLobbyPass')?.focus();
+    $('inpLobbyPass')?.select?.();
+    return;
+  }
+  clearLobbyAuthError();
   cancelThemePrefsSync();
   CLOUD.currentUser=exKey;
   try{localStorage.setItem('scherbensturm_cloud_user',exKey);}catch(e){}

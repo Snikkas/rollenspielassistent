@@ -886,27 +886,36 @@ export function tplLobbyScreen(){
             <button type="button" data-action="open-admin-panel" data-tip="Admin-Fenster (PIN &amp; Verwaltung) öffnen" class="btn py-1.5 px-3 text-xs ${CLOUD.isAdmin?'!border-amber-400 !bg-amber-500/20 text-amber-300':'opacity-85'}">👑 ${CLOUD.isAdmin?'Admin aktiv':'Spielleiter / Admin'}</button>
           </div>
         </div>
-        <form id="formLobbyAuth" class="lg:col-span-7 subcard p-4 sm:p-5 space-y-3 border-indigo-500/40 bg-indigo-500/10">
-          <div class="text-xs font-extrabold text-indigo-300 uppercase tracking-wider">🔑 Spieler-Login &amp; Neuregistrierung</div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div>
-              <label for="inpLobbyUser" class="block text-[10px] font-bold t-mut mb-1">SPIELERNAME (ACCOUNT)</label>
-              <input id="inpLobbyUser" type="text" autocomplete="username" enterkeyhint="next" placeholder="Dein Spielername..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-bold"/>
+        <div class="lg:col-span-7 relative">
+          <form id="formLobbyAuth" class="subcard p-4 sm:p-5 space-y-3 border-indigo-500/40 bg-indigo-500/10">
+            <div class="text-xs font-extrabold text-indigo-300 uppercase tracking-wider">🔑 Spieler-Login &amp; Neuregistrierung</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label for="inpLobbyUser" class="block text-[10px] font-bold t-mut mb-1">SPIELERNAME (ACCOUNT)</label>
+                <input id="inpLobbyUser" type="text" autocomplete="username" enterkeyhint="next" placeholder="Dein Spielername..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-bold"/>
+              </div>
+              <div>
+                <label for="inpLobbyPass" class="block text-[10px] font-bold t-mut mb-1">PASSWORT</label>
+                <input id="inpLobbyPass" type="password" autocomplete="current-password" enterkeyhint="go" placeholder="Passwort..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-bold"/>
+              </div>
+              <div>
+                <label for="inpLobbyPass2" class="block text-[10px] font-bold t-mut mb-1">PASSWORT WIEDERHOLEN</label>
+                <input id="inpLobbyPass2" type="password" autocomplete="new-password" enterkeyhint="done" placeholder="Nur bei Registrierung..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-bold"/>
+              </div>
             </div>
-            <div>
-              <label for="inpLobbyPass" class="block text-[10px] font-bold t-mut mb-1">PASSWORT</label>
-              <input id="inpLobbyPass" type="password" autocomplete="current-password" enterkeyhint="go" placeholder="Passwort..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-bold"/>
+            <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button type="submit" class="btn btn-pri py-2 px-4 text-xs sm:text-sm font-black">🔑 Anmelden</button>
+              <button type="button" data-action="user-register" data-tip="Neuen Spieler-Account (Name + Passwort) im Backend registrieren" class="btn btn-ok py-2 px-4 text-xs sm:text-sm font-black">✨ Neuen Account registrieren</button>
             </div>
-            <div>
-              <label for="inpLobbyPass2" class="block text-[10px] font-bold t-mut mb-1">PASSWORT WIEDERHOLEN</label>
-              <input id="inpLobbyPass2" type="password" autocomplete="new-password" enterkeyhint="done" placeholder="Nur bei Registrierung..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-bold"/>
+          </form>
+          <div id="lobbyAuthErr" role="alert" aria-live="assertive" data-action="dismiss-lobby-auth-err" title="Klicken zum Schließen" class="${UI.lobbyAuthError?'':'hidden '}mt-2 sm:absolute sm:left-0 sm:right-0 sm:top-full sm:z-30 rounded-xl border-2 border-rose-500/80 bg-rose-950/95 text-rose-100 shadow-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer backdrop-blur-md">
+            <div class="flex items-center gap-2 min-w-0 text-xs sm:text-sm font-bold leading-snug">
+              <span class="text-base shrink-0" aria-hidden="true">⚠️</span>
+              <span id="lobbyAuthErrMsg" class="break-words">${esc(UI.lobbyAuthError||'')}</span>
             </div>
+            <button type="button" data-action="dismiss-lobby-auth-err" aria-label="Fehlermeldung schließen" class="btn py-1 px-2 text-xs font-black border-rose-400/60 bg-rose-500/20 text-rose-100 shrink-0">✕</button>
           </div>
-          <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
-            <button type="submit" class="btn btn-pri py-2 px-4 text-xs sm:text-sm font-black">🔑 Anmelden</button>
-            <button type="button" data-action="user-register" data-tip="Neuen Spieler-Account (Name + Passwort) im Backend registrieren" class="btn btn-ok py-2 px-4 text-xs sm:text-sm font-black">✨ Neuen Account registrieren</button>
-          </div>
-        </form>
+        </div>
       </div>
       `:`
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
