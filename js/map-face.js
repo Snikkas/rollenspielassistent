@@ -250,7 +250,8 @@ export function deckMarkup(c) {
 
   const crumbs = (c.breadcrumbs || []).map((b, i, arr) => `<button type="button" class="map-deck-crumb ${i === arr.length - 1 ? 'cur' : ''}" data-map="mfld-select" data-id="${c.esc(b.id)}">${c.esc(b.label)}</button>`).join('<span class="map-deck-sep" aria-hidden="true">›</span>');
   const hasFolders = (c.allFolders || []).length > 0;
-  return `<div class="map-deck-head"><strong>Karten</strong><button type="button" class="btn" data-map="deck-toggle" aria-label="Kartenleiste schließen">✕</button></div>
+  return `<div class="map-deck-body">
+    <div class="map-deck-head"><strong>Karten</strong><button type="button" class="btn" data-map="deck-toggle" aria-label="Kartenleiste schließen">✕</button></div>
     <div class="map-deck-players">
       <button type="button" class="map-deck-player all ${arm === 'all' ? 'arm' : ''}" draggable="true" data-drag-kind="players-all" data-map="deck-arm" data-id="all" data-label="Alle Spieler"><span class="map-deck-ava all">Alle</span><em>Alle Spieler</em><small>Normalfall</small></button>
       ${players || '<p class="map-note">Keine Spieler in der Kampagne.</p>'}
@@ -282,6 +283,7 @@ export function deckMarkup(c) {
         </div>
         <div class="map-deck-grid">${cards}<button type="button" class="map-deck-card add" data-map="deck-create" aria-label="Neue Karte"><span>+</span><strong>Karte</strong></button></div>
       </div>
+    </div>
     </div>
     <div class="map-deck-resizer" data-map="deck-resize" role="separator" aria-orientation="horizontal" aria-label="Kartenfenster in der Höhe verstellen" title="Nach oben oder unten ziehen, um die Höhe anzupassen (Doppelklick = Standardhöhe)"><span class="map-deck-grip" aria-hidden="true"></span></div>`;
 }
