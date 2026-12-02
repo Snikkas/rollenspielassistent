@@ -11,7 +11,7 @@ import {
   syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, setPwMode, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canToggleEnemyStatus, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normActionRoll, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
-  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill
+  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
   updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyMetaCloud, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, broadcastSheetStatuses, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive
@@ -48,7 +48,7 @@ import {
   buildPwCatPillsHtml, moveChrSecOrder, moveChrPwOrder, openChrSecMenu, openChrPwMenu, tplChronicle, applyEp
 } from './tabs/chronicle.js';
 import {
-  syncLinkedInvDOM, syncLinkedAmmoDOM, syncInvSecNameDOM, addEqTagToItem, openAddWeaponMenu, openAddArmorMenu, openEqTagPicker, openEqModPicker, openWpTypePicker, openWpAttrPicker, openWpSkillPicker, openWpAmmoPicker, openShieldAttrPicker, openShieldSkillPicker, openArZonePicker, openInvSecPicker, openInvSecParentPicker, isTab5EquipNotesCollapsed, isTab5BioGalleryCollapsed, isTab5BioFieldCollapsed, moveEqSecOrder, moveEqItemOrder, moveInvSecOrder, openEqItemMenu, openEqSecMenu, openInvSecMenu, tplEquipment
+  syncLinkedInvDOM, syncLinkedAmmoDOM, syncInvSecNameDOM, addEqTagToItem, openAddWeaponMenu, openAddArmorMenu, openEqTagPicker, openEqModPicker, openWpTypePicker, openWpAttrPicker, openWpSkillPicker, openWpAmmoPicker, openShieldAttrPicker, openShieldSkillPicker, openArZonePicker, openInvSecPicker, openInvSecParentPicker, isTab5EquipNotesCollapsed, isTab5BioGalleryCollapsed, isTab5BioFieldCollapsed, moveEqSecOrder, moveEqItemOrder, moveInvSecOrder, openEqItemMenu, openEqSecMenu, openInvSecMenu, tplEquipment, parseEqDynPresetFromVal, getArmorDynTargetRawVal
 } from './tabs/equipment.js';
 import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
@@ -945,7 +945,7 @@ document.addEventListener('click',async e=>{
           eqShs.forEach(sh=>{
             const sm=getShieldRollMeta(sh);
             const shNm=String(sh.name||'').trim()||'Schild';
-            const bm=formatBlockModShort(sh.blockMod);
+            const bm=formatBlockModShort(sm.blockMod);
             items.push({
               icon:'🧱',
               label:`Blocken: ${shNm}`,
@@ -1976,12 +1976,95 @@ document.addEventListener('click',async e=>{
     case 'shield-blockmod-step': {
       const ar=(S.armors||[]).find(a=>a.id===el.dataset.id);
       if(ar){
-        const next=Math.max(-10,Math.min(10,toInt(ar.blockMod,0)+Number(el.dataset.d||0)));
+        const curBm=evalEqStatVal(ar.blockMod,null,S,{clampMin:-10,clampMax:10}).val;
+        const next=Math.max(-10,Math.min(10,curBm+Number(el.dataset.d||0)));
         ar.blockMod=String(next);
         invalidateModsCache(); syncDiceFromSheet();
         if(S.activeTab==='equipment') renderMain();
         if(D.open) renderDice();
         save();
+      }
+      break;
+    }
+    case 'open-eq-dyn': {
+      const ar=(S.armors||[]).find(a=>a.id===el.dataset.id);
+      if(ar){
+        if(!UI.eqDynOpen) UI.eqDynOpen={};
+        const field=String(el.dataset.field||'grp');
+        const prev=UI.eqDynOpen[ar.id];
+        if(prev&&prev.target===field&&el.textContent?.includes('Dyn. Skalierung')){
+          delete UI.eqDynOpen[ar.id];
+        }else{
+          const raw=getArmorDynTargetRawVal(ar,field);
+          const parsed=parseEqDynPresetFromVal(raw,'WK');
+          UI.eqDynOpen[ar.id]={target:field,varName:parsed.varName,factor:parsed.factor,round:parsed.round};
+        }
+        renderMain();
+      }
+      break;
+    }
+    case 'close-eq-dyn': {
+      if(UI.eqDynOpen&&el.dataset.id) delete UI.eqDynOpen[el.dataset.id];
+      renderMain();
+      break;
+    }
+    case 'apply-eq-dyn': {
+      const ar=(S.armors||[]).find(a=>a.id===el.dataset.id);
+      const st=ar&&UI.eqDynOpen?.[ar.id];
+      if(ar&&st){
+        const M=calcActiveMods();
+        const spec=buildEqDynFormulaSpec(st.varName,st.factor,st.round,M,S);
+        const isBm=st.target==='blockMod';
+        const ev=isBm?evalEqStatVal(spec.expr,M,S,{clampMin:-10,clampMax:10}):spec.evalRes;
+        if(!ev.ok){toast(`⚠️ Ungültige Formel: ${ev.error||'Syntaxfehler'}`);break;}
+        if(st.target.startsWith('customProt:')){
+          const cid=st.target.slice('customProt:'.length);
+          const cv=(ar.customProt||[]).find(c=>c.id===cid);
+          if(cv) cv.val=spec.expr;
+        }else if(st.target.startsWith('customDmg:')){
+          const cid=st.target.slice('customDmg:'.length);
+          const cv=(ar.customDmg||[]).find(c=>c.id===cid);
+          if(cv) cv.val=spec.expr;
+        }else{
+          ar[st.target]=spec.expr;
+        }
+        invalidateModsCache();
+        syncDiceFromSheet();
+        renderHeader();
+        renderMain();
+        if(D.open) renderDice();
+        save();
+        toast(`🧮 Dynamische Skalierung gesetzt: ${spec.expr} (= ${ev.formatted})`);
+      }
+      break;
+    }
+    case 'clear-eq-dyn': {
+      const ar=(S.armors||[]).find(a=>a.id===el.dataset.id);
+      const st=ar&&UI.eqDynOpen?.[ar.id];
+      if(ar&&st){
+        const M=calcActiveMods();
+        const isBm=st.target==='blockMod';
+        const curRaw=getArmorDynTargetRawVal(ar,st.target);
+        const ev=evalEqStatVal(curRaw,M,S,isBm?{clampMin:-10,clampMax:10}:{});
+        const fixedVal=String(ev.ok?ev.val:0);
+        if(st.target.startsWith('customProt:')){
+          const cid=st.target.slice('customProt:'.length);
+          const cv=(ar.customProt||[]).find(c=>c.id===cid);
+          if(cv) cv.val=fixedVal;
+        }else if(st.target.startsWith('customDmg:')){
+          const cid=st.target.slice('customDmg:'.length);
+          const cv=(ar.customDmg||[]).find(c=>c.id===cid);
+          if(cv) cv.val=fixedVal;
+        }else{
+          ar[st.target]=fixedVal;
+        }
+        invalidateModsCache();
+        syncDiceFromSheet();
+        renderHeader();
+        renderMain();
+        if(D.open) renderDice();
+        save();
+        toast(`↺ Auf festen Wert gesetzt (${fixedVal})`);
       }
       break;
     }
@@ -5091,6 +5174,29 @@ document.addEventListener('input',e=>{
     UI.arZoneDrafts[el.dataset.arZoneDraft]=el.value;
     return;
   }
+  if(el.dataset.eqDynFactor){
+    const id=el.dataset.eqDynFactor;
+    const st=UI.eqDynOpen?.[id];
+    if(st){
+      st.factor=el.value;
+      const presetSel=document.querySelector(`select[data-eq-dyn-preset="${id}"]`);
+      if(presetSel) presetSel.value=getDynPresetSelectVal(st.factor);
+      const M=calcActiveMods();
+      const spec=buildEqDynFormulaSpec(st.varName,st.factor,st.round,M,S);
+      const isBm=st.target==='blockMod';
+      const ev=isBm?evalEqStatVal(spec.expr,M,S,{clampMin:-10,clampMax:10}):spec.evalRes;
+      const dispVal=ev.ok?(isBm?(ev.val>0?'+'+ev.val:String(ev.val)):ev.formatted):'';
+      const btn=$(`eqDynApply_${id}`);
+      if(btn){
+        btn.disabled=!ev.ok;
+        btn.textContent=ev.ok?`✓ ${spec.expr} (= ${dispVal})`:`⚠ ${ev.error||'Ungültige Formel'}`;
+        btn.dataset.tip=ev.ok?`Formel „${spec.expr}“ in das gewählte Feld eintragen\nRechnung: ${ev.breakdown}`:`Ungültige Formel: ${ev.error||'Syntaxfehler'}`;
+      }
+      const brk=$(`eqDynBreak_${id}`);
+      if(brk) brk.textContent=ev.ok?`Live: ${ev.breakdown}`:'Tipp: Formeln wie WK/10 oder floor(KO/10) können auch direkt in jedes Stat-Feld eingetippt werden.';
+    }
+    return;
+  }
   if(el.dataset.arf){
     const [id,f]=el.dataset.arf.split(':'),ar=S.armors.find(x=>x.id===id);
     if(ar){
@@ -5101,6 +5207,28 @@ document.addEventListener('input',e=>{
         ar[f]=el.value;
       }
       syncLinkedInvDOM('armor',id,el);
+      const statFields=['grp','mentalProt','protCut','protPierce','protImpact','blockMod','dmgCut','dmgPierce','dmgImpact'];
+      if(statFields.includes(f)){
+        const badge=document.querySelector(`[data-arf-eval="${id}:${f}"]`);
+        if(badge){
+          const isBm=f==='blockMod';
+          const ev=evalEqStatVal(ar[f],null,S,isBm?{clampMin:-10,clampMax:10}:{});
+          if(!ev.isFormula){
+            badge.className='hidden';
+            badge.textContent='';
+            badge.dataset.tip='';
+          }else if(ev.ok){
+            const disp=isBm?(ev.val>0?'+'+ev.val:String(ev.val)):ev.formatted;
+            badge.className='mt-0.5 text-[10px] font-black text-center text-cyan-300 tabular truncate cursor-help';
+            badge.textContent=`🧮 = ${disp}`;
+            badge.dataset.tip=`Formel: ${ev.expr}\nRechnung: ${ev.breakdown}`;
+          }else{
+            badge.className='mt-0.5 text-[10px] font-black text-center text-rose-400 truncate cursor-help';
+            badge.textContent='⚠ Formel';
+            badge.dataset.tip=ev.error||'Ungültige Formel';
+          }
+        }
+      }
       if(f==='mentalProt'){
         const mp=$('eqMentalArmorPill');
         if(mp){
@@ -5133,6 +5261,25 @@ document.addEventListener('input',e=>{
     if(cv&&(field==='label'||field==='val')){
       cv[field]=el.value;
       if(kind==='ammo') syncLinkedAmmoDOM(id,el);
+      if((kind==='armor'||kind==='armorDmg')&&field==='val'){
+        const badge=document.querySelector(`[data-eqcv-eval="${kind}:${id}:${cvId}"]`);
+        if(badge){
+          const ev=evalEqStatVal(cv.val,null,S);
+          if(!ev.isFormula){
+            badge.className='hidden';
+            badge.textContent='';
+            badge.dataset.tip='';
+          }else if(ev.ok){
+            badge.className='mt-0.5 text-[10px] font-black text-center text-cyan-300 tabular truncate cursor-help';
+            badge.textContent=`🧮 = ${ev.formatted}`;
+            badge.dataset.tip=`Formel: ${ev.expr}\nRechnung: ${ev.breakdown}`;
+          }else{
+            badge.className='mt-0.5 text-[10px] font-black text-center text-rose-400 truncate cursor-help';
+            badge.textContent='⚠ Formel';
+            badge.dataset.tip=ev.error||'Ungültige Formel';
+          }
+        }
+      }
       if((kind==='armor'||kind==='armorDmg')&&D.open&&COMBAT.active) renderDice();
       saveSoon();
     }
@@ -5604,6 +5751,28 @@ document.addEventListener('change',e=>{
     }
     return;
   }
+  if(el.dataset.eqDynTarget||el.dataset.eqDynVar||el.dataset.eqDynPreset||el.dataset.eqDynRound){
+    const id=el.dataset.eqDynTarget||el.dataset.eqDynVar||el.dataset.eqDynPreset||el.dataset.eqDynRound;
+    const ar=(S.armors||[]).find(a=>a.id===id);
+    const st=UI.eqDynOpen?.[id];
+    if(ar&&st){
+      if(el.dataset.eqDynTarget){
+        st.target=el.value;
+        const parsed=parseEqDynPresetFromVal(getArmorDynTargetRawVal(ar,st.target),st.varName||'WK');
+        st.varName=parsed.varName;
+        st.factor=parsed.factor;
+        st.round=parsed.round;
+      }else if(el.dataset.eqDynVar){
+        st.varName=el.value;
+      }else if(el.dataset.eqDynPreset){
+        if(el.value!=='__custom__') st.factor=el.value;
+      }else if(el.dataset.eqDynRound){
+        st.round=el.value;
+      }
+      renderMain();
+    }
+    return;
+  }
   if(el.dataset.pwDynPreset){
     const [kind,id]=el.dataset.pwDynPreset.split(':'),it=findPwItem(kind,id);
     if(it&&el.value!=='__custom__'){
@@ -5832,8 +6001,13 @@ document.addEventListener('change',e=>{
     if(!isW&&f==='blockMod'){
       const ar=(S.armors||[]).find(a=>a.id===id);
       if(ar){
-        const clamped=Math.max(-10,Math.min(10,toInt(el.value,0)));
-        ar.blockMod=String(clamped);
+        const raw=String(el.value??'').trim();
+        if(!raw||/^[+-]?\d+$/.test(raw)){
+          const clamped=Math.max(-10,Math.min(10,toInt(raw,0)));
+          ar.blockMod=String(clamped);
+        }else{
+          ar.blockMod=raw;
+        }
         invalidateModsCache();
         syncDiceFromSheet();
         renderMain();
@@ -5841,6 +6015,10 @@ document.addEventListener('change',e=>{
         save();
         return;
       }
+    }
+    if(!isW&&['grp','mentalProt','protCut','protPierce','protImpact','dmgCut','dmgPierce','dmgImpact'].includes(f)){
+      invalidateModsCache();
+      renderHeader();
     }
     syncEquipmentToInventory(S);
     const inv=(S.inventory||[]).find(it=>it?.linkedEq&&it.linkedEq.kind===kind&&it.linkedEq.id===id);

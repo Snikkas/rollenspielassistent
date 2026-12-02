@@ -11,7 +11,7 @@ import {
   applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
 } from './state.js';
 import {
-  calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta
+  calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal
 } from './calc.js';
 import {
   renderLobbyLiveDiceHtml, publishLiveRoll, formatSecretRollSummary, isSecretRollActive, getCachedForeignSheet, getForeignSheetLoadedAt, isForeignSheetLoading, getForeignSheetError, fetchForeignCharacterSheet, fetchLobbyList
@@ -1183,9 +1183,11 @@ export function renderDice(){
         if(needsWeapon){
           const fmtOppShieldOpt=sh=>{
             const nm=String(sh.name||'').trim()||'Schild';
-            const bmS=formatBlockModShort(sh.blockMod);
+            const oppM=opp.M||null;
+            const bmS=formatBlockModShort(evalEqStatVal(sh.blockMod,oppM,oppSheet,{clampMin:-10,clampMax:10}).val);
+            const grpV=evalEqStatVal(sh.grp,oppM,oppSheet).formatted;
             const eqTag=sh.equipped===false?' (Abgel.)':'';
-            return `<option value="shield:${esc(sh.id)}" ${curWpVal===`shield:${sh.id}`?'selected':''}>🛡️ ${esc(nm)} (${bmS} • gRP ${esc(sh.grp)})${eqTag}</option>`;
+            return `<option value="shield:${esc(sh.id)}" ${curWpVal===`shield:${sh.id}`?'selected':''}>🛡️ ${esc(nm)} (${bmS} • gRP ${esc(grpV)})${eqTag}</option>`;
           };
           const fmtOppWeaponOpt=w=>{
             const wn=String(w.name||'').trim()||getWeaponSubtype(w.wType).label;
@@ -1387,7 +1389,8 @@ export function renderDice(){
         const isEq=sh.equipped!==false;
         const eqTag=isEq?'':' (Abgelegt)';
         const sm=getShieldRollMeta(sh);
-        const bmTag=isBlockMode?` [${formatBlockModShort(sm.blockMod)} • gRP ${sh.grp}]`:` [gRP ${sh.grp}]`;
+        const grpV=evalEqStatVal(sh.grp).formatted;
+        const bmTag=isBlockMode?` [${formatBlockModShort(sm.blockMod)} • gRP ${grpV}]`:` [gRP ${grpV}]`;
         return `<option value="shield:${esc(sh.id)}" ${curSelVal===`shield:${sh.id}`?'selected':''}>🛡️ ${esc(shNm)}${bmTag}${pTag}${eqTag} (${sm.pool})</option>`;
       };
 
@@ -1408,10 +1411,12 @@ export function renderDice(){
       let blockInfoStripHtml='';
       if(isBlockMode){
         if(ash){
-          const bmVal=toInt(ash.blockMod,0);
+          const curM=calcActiveMods();
+          const bmVal=evalEqStatVal(ash.blockMod,curM,S,{clampMin:-10,clampMax:10}).val;
           const bmCls=bmVal>0?'text-emerald-300':bmVal<0?'text-rose-300':'t-mut';
+          const shGrpEv=evalEqStatVal(ash.grp,curM,S), shCutEv=evalEqStatVal(ash.protCut,curM,S), shPrcEv=evalEqStatVal(ash.protPierce,curM,S), shImpEv=evalEqStatVal(ash.protImpact,curM,S), shMrsEv=evalEqStatVal(ash.mentalProt,curM,S);
           blockInfoStripHtml=`<div class="px-2 py-1.5 rounded-lg border border-cyan-400/45 bg-cyan-500/10 text-[11px] flex flex-wrap items-center justify-between gap-1.5 tabular">
-            <span class="font-bold text-cyan-200">🛡️ Schild-Block: <strong class="text-emerald-300">gRP ${esc(ash.grp)}</strong> (Sn ${esc(ash.protCut)} / Dß ${esc(ash.protPierce)} / Es ${esc(ash.protImpact)}${toInt(ash.mentalProt,0)?` / mRS ${esc(ash.mentalProt)}`:''}) + Zonenrüstung</span>
+            <span class="font-bold text-cyan-200">🛡️ Schild-Block: <strong class="text-emerald-300">gRP ${esc(shGrpEv.formatted)}</strong> (Sn ${esc(shCutEv.formatted)} / Dß ${esc(shPrcEv.formatted)} / Es ${esc(shImpEv.formatted)}${shMrsEv.val?` / mRS ${esc(shMrsEv.formatted)}`:''}) + Zonenrüstung</span>
             <span class="font-black ${bmCls} shrink-0">Block-Mod ${esc(formatBlockModLong(bmVal))}</span>
           </div>`;
         }else if(aw&&isWeaponBlockable(aw)){
@@ -1515,7 +1520,7 @@ export function renderDice(){
       }else if(ash&&D.wpEditOpen){
         const shPool=['lp','mlp','both'].includes(ash.dmgPool)?ash.dmgPool:'lp';
         const isEq=ash.equipped!==false;
-        const bm=toInt(ash.blockMod,0);
+        const bm=evalEqStatVal(ash.blockMod,null,S,{clampMin:-10,clampMax:10}).val;
         quickEditHtml=`<div class="p-2.5 rounded-lg border border-cyan-400/50 bg-black/25 space-y-2 text-xs min-w-0">
           <div class="flex flex-wrap items-center justify-between gap-1.5 border-b border-white/10 pb-1.5">
             <div class="flex items-center gap-1.5">
@@ -1837,7 +1842,11 @@ export function renderBlockFollowUpBox(){
       </div>`
     :'';
   const blkMitHtml=activeSh
-    ?`<div class="px-2.5 py-1.5 rounded-lg border border-cyan-400/50 bg-cyan-500/12 text-[11px] font-bold text-cyan-200 tabular">🛡️ Schild-Block (<strong>${esc(String(activeSh.name||'').trim()||'Schild')}</strong> • Blockzone${shZones.length>1?'n':''}: <strong>${esc(bzLbl)}</strong>): gRP <strong>${esc(activeSh.grp)}</strong> • Schnitt ${esc(activeSh.protCut)} / Durchstoß ${esc(activeSh.protPierce)} / Einschlag ${esc(activeSh.protImpact)}${toInt(activeSh.mentalProt,0)?` / mRS ${esc(activeSh.mentalProt)}`:''} — <em>wird zu deiner normalen Zonenrüstung addiert!</em></div>`
+    ?(()=>{
+      const curM=calcActiveMods();
+      const sGrp=evalEqStatVal(activeSh.grp,curM,S), sCut=evalEqStatVal(activeSh.protCut,curM,S), sPrc=evalEqStatVal(activeSh.protPierce,curM,S), sImp=evalEqStatVal(activeSh.protImpact,curM,S), sMrs=evalEqStatVal(activeSh.mentalProt,curM,S);
+      return `<div class="px-2.5 py-1.5 rounded-lg border border-cyan-400/50 bg-cyan-500/12 text-[11px] font-bold text-cyan-200 tabular">🛡️ Schild-Block (<strong>${esc(String(activeSh.name||'').trim()||'Schild')}</strong> • Blockzone${shZones.length>1?'n':''}: <strong>${esc(bzLbl)}</strong>): gRP <strong>${esc(sGrp.formatted)}</strong> • Schnitt ${esc(sCut.formatted)} / Durchstoß ${esc(sPrc.formatted)} / Einschlag ${esc(sImp.formatted)}${sMrs.val?` / mRS ${esc(sMrs.formatted)}`:''} — <em>wird zu deiner normalen Zonenrüstung addiert!</em></div>`;
+    })()
     :(activeBlkWp
       ?`<div class="px-2.5 py-1.5 rounded-lg border border-amber-400/45 bg-amber-500/10 text-[11px] font-bold text-amber-200">🧱 Blockfähige Waffe (<strong>${esc(String(activeBlkWp.name||'').trim()||'Waffe')}</strong> • Blockzone: <strong>${esc(bzLbl)}</strong>): reduziert den erlittenen Schaden um <strong>−2</strong> (+ normale Zonenrüstung).</div>`
       :`<div class="px-2.5 py-1.5 rounded-lg border bdr-line bg-black/20 text-[11px] font-bold t-mut">🛡️ Standard-Blockzone: <strong>${esc(bzLbl)}</strong></div>`);

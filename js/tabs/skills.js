@@ -11,7 +11,7 @@ import {
   openCtxMenu, toast, logChron, save, getWeaponSubtype, S, D, isMobileLayout, UI
 } from '../state.js';
 import {
-  calcActiveMods, getAdvDisForContext, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, calcAutoSkCost, calcSkCost, calcProg, fmtAdvSrcLines, getAttrCol, getAttrTot, getSkAutoBonus, hasSkBonusOvr, getSkBonus
+  calcActiveMods, getAdvDisForContext, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, calcAutoSkCost, calcSkCost, calcProg, fmtAdvSrcLines, getAttrCol, getAttrTot, getSkAutoBonus, hasSkBonusOvr, getSkBonus, evalEqStatVal
 } from '../calc.js';
 import {
   syncDiceFromSheet
@@ -41,12 +41,12 @@ export function buildSkRollBtnMeta(sk,M=calcActiveMods()){
   if(eqShs.length===1){
     const sh0=eqShs[0];
     const shNm=String(sh0.name||'').trim()||'Schild';
-    const bm=formatBlockModShort(sh0.blockMod);
+    const bm=formatBlockModShort(evalEqStatVal(sh0.blockMod,M,S,{clampMin:-10,clampMax:10}).val);
     shBadge=`<span class="text-[10px] font-black shrink-0 text-cyan-300">🛡️${bm?bm:''}</span>`;
     shTip=`\n🛡️ Angelegter Schild: ${shNm}${bm?` (Block ${bm})`:''} (Klick öffnet Schild-Optionen)`;
   }else if(eqShs.length>=2){
     shBadge=`<span class="text-[10px] font-black shrink-0 text-cyan-300">🛡️×${eqShs.length}</span>`;
-    const names=eqShs.map(sh=>{const bm=formatBlockModShort(sh.blockMod);const nm=String(sh.name||'').trim()||'Schild';return bm?`${nm} (${bm})`:nm;}).join(', ');
+    const names=eqShs.map(sh=>{const bm=formatBlockModShort(evalEqStatVal(sh.blockMod,M,S,{clampMin:-10,clampMax:10}).val);const nm=String(sh.name||'').trim()||'Schild';return bm?`${nm} (${bm})`:nm;}).join(', ');
     shTip=`\n🛡️ ${eqShs.length} angelegte Schilde: ${names} (Klick öffnet Schildwahl)`;
   }
   const skColStyle=sk.color?`style="color:${esc(sk.color)}"`:`style="color:var(--txt)"`;

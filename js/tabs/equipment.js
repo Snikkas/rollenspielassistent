@@ -1,5 +1,5 @@
 import {
-  ATTRS, STATUS_DEFS, SK_RANKS, BIO_FIELDS, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER
+  ATTRS, STATUS_DEFS, SK_RANKS, BIO_FIELDS, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DYN_FACTOR_PRESETS, DYN_ROUND_OPTS
 } from '../constants.js';
 import {
   $, uid, esc, clone, toInt, toFlt, fmtSign, stripHtml, toRtfHtml, cardColorStyle, hasTagX, fmtTagLabel, canSetSecParent
@@ -11,7 +11,7 @@ import {
   openCtxMenu, toast, save, getWeaponSubtype, isArmorShield, getArmorSubtype, fmtCustomValSummarySuffix, renderLinkedAmmoCustomDmgHtml, isWeaponMassiv, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, getSheetMlpDmgTypeList, syncEquipmentToInventory, S, D, isMobileLayout, UI
 } from '../state.js';
 import {
-  invalidateModsCache, calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, getEqModStatOptions, getEqModAdvDisOptions, formatEqModTargetLabel, formatEqModShort, getTagDesc, fmtAdvSrcLines, getAttrTot, getSkBonus, findEqItem, getMentalArmorSummary, getAvailableUseResources, getResLabel, getSecCol
+  invalidateModsCache, calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, getEqModStatOptions, getEqModAdvDisOptions, formatEqModTargetLabel, formatEqModShort, getTagDesc, fmtAdvSrcLines, getAttrTot, getSkBonus, findEqItem, getMentalArmorSummary, getAvailableUseResources, getResLabel, getSecCol, evalEqStatVal, buildEqDynFormulaSpec, fmtEvalCustomValSummarySuffix, getDynVarGroups, getDynPresetSelectVal
 } from '../calc.js';
 import {
   applyDiceAutoAdvDis, syncDiceFromSheet, renderDice
@@ -1135,15 +1135,34 @@ export function renderEqMiniThumb(kind,id,imgUrl){
   return `<button type="button" data-action="pick-item-img" data-kind="${kind}" data-id="${id}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht oder entfernen)" class="w-8 h-8 rounded-lg overflow-hidden border bdr-acc bg-acc-soft shrink-0 cursor-pointer hover:opacity-90 transition-opacity p-0 shadow-sm"><img src="${imgUrl}" alt="" class="w-full h-full object-cover"/></button>`;
 }
 
-export function renderEqCustomValBoxes(kind,itemId,list,delAct){
+export function renderEqStatEvalBadge(attrName,attrVal,ev,isBlockMod=false){
+  if(!ev||!ev.isFormula){
+    return `<div ${attrName}="${esc(attrVal)}" class="hidden"></div>`;
+  }
+  if(ev.ok){
+    const disp=isBlockMod?(ev.val>0?'+'+ev.val:String(ev.val)):ev.formatted;
+    const tip=`Formel: ${ev.expr}\nRechnung: ${ev.breakdown}`;
+    return `<div ${attrName}="${esc(attrVal)}" data-tip="${esc(tip).replace(/\n/g,'&#10;')}" class="mt-0.5 text-[10px] font-black text-center text-cyan-300 tabular truncate cursor-help">🧮 = ${esc(disp)}</div>`;
+  }
+  return `<div ${attrName}="${esc(attrVal)}" data-tip="${esc(ev.error||'Ungültige Formel')}" class="mt-0.5 text-[10px] font-black text-center text-rose-400 truncate cursor-help">⚠ Formel</div>`;
+}
+
+export function renderEqCustomValBoxes(kind,itemId,list,delAct,M=null){
   const phVal=kind==='armor'?'0':'-';
-  return (Array.isArray(list)?list:[]).map(cv=>`<div class="min-w-0 flex flex-col gap-1 p-1.5 rounded-lg bg-black/20 border bdr-line">
+  const allowDyn=(kind==='armor'||kind==='armorDmg');
+  const dynPrefix=kind==='armor'?'customProt':'customDmg';
+  return (Array.isArray(list)?list:[]).map(cv=>{
+    const ev=allowDyn?evalEqStatVal(cv.val,M,S):null;
+    return `<div class="min-w-0 flex flex-col gap-1 p-1.5 rounded-lg bg-black/20 border ${ev?.isFormula?(ev.ok?'border-cyan-400/50':'border-rose-400/60'):'bdr-line'}">
     <div class="flex items-center gap-1 min-w-0">
       <input data-eqcv="${kind}:${itemId}:${cv.id}:label" type="text" value="${esc(cv.label)}" placeholder="z.B. Energie" data-tip="Bezeichnung des benutzerdefinierten Werts (z.B. Energie, Feuer)" class="inp-line w-full min-w-0 text-center text-[11px] font-bold !py-0 !px-0.5 leading-tight"/>
+      ${allowDyn?`<button type="button" data-action="open-eq-dyn" data-id="${itemId}" data-field="${dynPrefix}:${cv.id}" data-tip="Dynamische Skalierung für diesen Wert einstellen (z. B. WK/10)" class="text-[11px] leading-none px-1 shrink-0 cursor-pointer ${ev?.isFormula?'text-cyan-300':'t-mut hover:text-cyan-300'}">🧮</button>`:''}
       <button type="button" data-action="${delAct}" data-id="${itemId}" data-cvid="${cv.id}" data-tip="Zusatzwert entfernen" class="t-mut hover:text-rose-400 text-xs font-black leading-none px-1 shrink-0 cursor-pointer">✕</button>
     </div>
-    <input data-eqcv="${kind}:${itemId}:${cv.id}:val" type="text" inputmode="text" value="${esc(cv.val)}" placeholder="${phVal}" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/>
-  </div>`).join('');
+    <input data-eqcv="${kind}:${itemId}:${cv.id}:val" type="text" inputmode="text" value="${esc(cv.val)}" placeholder="${phVal}" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs ${ev?.isFormula?(ev.ok?'border-cyan-400/60 text-cyan-200':'border-rose-400/70 text-rose-300'):''}"/>
+    ${allowDyn?renderEqStatEvalBadge('data-eqcv-eval',`${kind}:${itemId}:${cv.id}`,ev):''}
+  </div>`;
+  }).join('');
 }
 export function renderAddWeaponDropdown(ddKey,btnCls='btn',alignRight=false){
   return `<button type="button" data-action="open-add-weapon-menu" data-ddkey="${esc(ddKey)}" data-align="${alignRight?'right':'left'}" aria-haspopup="menu" aria-expanded="false" class="${btnCls}">+ Waffe ▾</button>`;
@@ -1477,6 +1496,148 @@ export function renderAmmoCard(am,idx,len){
   </div>`;
 }
 
+export function getArmorDynTargets(ar){
+  const isSh=isArmorShield(ar);
+  const out=[
+    {key:'grp',label:'🛡️ gRP (Genereller RS)'},
+    {key:'mentalProt',label:'🧠 Ment. RS (mRS)'},
+    {key:'protCut',label:'Schutz: Schnitt'},
+    {key:'protPierce',label:'Schutz: Durchstoß'},
+    {key:'protImpact',label:'Schutz: Einschlag'}
+  ];
+  (Array.isArray(ar?.customProt)?ar.customProt:[]).forEach(cv=>{
+    const lbl=String(cv?.label||'').trim()||'Zusatz-Schutz';
+    out.push({key:`customProt:${cv.id}`,label:`Schutz: ${lbl}`});
+  });
+  if(isSh){
+    out.push({key:'blockMod',label:'🧱 Block-Mod (Vor-/Nacht.)'});
+    out.push({key:'dmgCut',label:'⚔️ Schaden: Schnitt'});
+    out.push({key:'dmgPierce',label:'⚔️ Schaden: Durchstoß'});
+    out.push({key:'dmgImpact',label:'⚔️ Schaden: Einschlag'});
+    (Array.isArray(ar?.customDmg)?ar.customDmg:[]).forEach(cv=>{
+      const lbl=String(cv?.label||'').trim()||'Zusatz-Schaden';
+      out.push({key:`customDmg:${cv.id}`,label:`⚔️ Schaden: ${lbl}`});
+    });
+  }
+  return out;
+}
+
+export function getArmorDynTargetRawVal(ar,targetKey){
+  if(!ar||!targetKey) return '';
+  if(targetKey.startsWith('customProt:')){
+    const cid=targetKey.slice('customProt:'.length);
+    return String((ar.customProt||[]).find(c=>c.id===cid)?.val??'');
+  }
+  if(targetKey.startsWith('customDmg:')){
+    const cid=targetKey.slice('customDmg:'.length);
+    return String((ar.customDmg||[]).find(c=>c.id===cid)?.val??'');
+  }
+  return String(ar[targetKey]??'');
+}
+
+export function parseEqDynPresetFromVal(rawVal,defaultVar='WK'){
+  let s=String(rawVal??'').trim();
+  if(s.startsWith('{{')&&s.endsWith('}}')) s=s.slice(2,-2).trim();
+  let round='floor';
+  if(s&&!/^[+-]?\d+$/.test(s)&&s!=='-'){
+    const fnM=s.match(/^(floor|ceil|round|abrunden|aufrunden|runden)\s*\((.*)\)$/i);
+    if(fnM){
+      const fn=fnM[1].toLowerCase();
+      round=(fn==='floor'||fn==='abrunden')?'floor':(fn==='ceil'||fn==='aufrunden')?'ceil':'round';
+      s=fnM[2].trim();
+    }else{
+      round='';
+    }
+    const groups=getDynVarGroups(S);
+    const allVars=groups.flatMap(([,arr])=>arr).sort((a,b)=>b.length-a.length);
+    const low=s.toLowerCase();
+    for(const vn of allVars){
+      if(low.startsWith(vn.toLowerCase())){
+        const rest=s.slice(vn.length).trim();
+        if(!rest||/^[+\-*/×÷·:xX(\s]/.test(rest)){
+          return {varName:vn,factor:rest,round};
+        }
+      }
+    }
+  }
+  return {varName:defaultVar,factor:'/10',round:'floor'};
+}
+
+export function renderArmorDynBuilderHtml(ar,M){
+  const st=UI.eqDynOpen?.[ar.id];
+  if(!st) return '';
+  const targets=getArmorDynTargets(ar);
+  const validTarget=targets.some(t=>t.key===st.target)?st.target:(targets[0]?.key||'grp');
+  if(st.target!==validTarget) st.target=validTarget;
+  const varName=st.varName||'WK';
+  const factor=st.factor!==undefined?String(st.factor):'/10';
+  const round=st.round!==undefined?String(st.round):'floor';
+  const dynGroups=getDynVarGroups(S);
+  const presetVal=getDynPresetSelectVal(factor);
+  const spec=buildEqDynFormulaSpec(varName,factor,round,M,S);
+  const isBm=validTarget==='blockMod';
+  const evFinal=isBm?evalEqStatVal(spec.expr,M,S,{clampMin:-10,clampMax:10}):spec.evalRes;
+  const dispVal=evFinal.ok?(isBm?(evFinal.val>0?'+'+evFinal.val:String(evFinal.val)):evFinal.formatted):'';
+  const curRaw=getArmorDynTargetRawVal(ar,validTarget);
+  const curEv=evalEqStatVal(curRaw,M,S,isBm?{clampMin:-10,clampMax:10}:{});
+  return `<div data-eq-dyn-box="${ar.id}" class="p-2.5 rounded-xl border border-cyan-400/45 bg-cyan-500/10 space-y-2 min-w-0">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="text-[11px] font-black text-cyan-200 flex items-center gap-1.5"><span>🧮 Dynamische Stat-Skalierung</span><span class="text-[10px] font-semibold t-mut hidden sm:inline">(z. B. WK/10 abgerundet)</span></div>
+      <button type="button" data-action="close-eq-dyn" data-id="${ar.id}" aria-label="Skalierungs-Baukasten schließen" class="btn py-0.5 px-2 text-[10px] font-black">✕</button>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 min-w-0">
+      <div class="col-span-2 sm:col-span-1 min-w-0">
+        <label class="block text-[9px] font-bold t-mut uppercase mb-0.5">Ziel-Wert</label>
+        <select data-eq-dyn-target="${ar.id}" class="inp w-full py-1 px-1.5 text-xs font-bold min-w-0">${targets.map(t=>`<option value="${esc(t.key)}" ${t.key===validTarget?'selected':''}>${esc(t.label)}</option>`).join('')}</select>
+      </div>
+      <div class="min-w-0">
+        <label class="block text-[9px] font-bold t-mut uppercase mb-0.5">Bezugswert</label>
+        <select data-eq-dyn-var="${ar.id}" class="inp w-full py-1 px-1.5 text-xs font-bold min-w-0">${dynGroups.map(([gl,arr])=>`<optgroup label="${esc(gl)}">${arr.map(v=>`<option value="${esc(v)}" ${varName===v?'selected':''}>${esc(v)}</option>`).join('')}</optgroup>`).join('')}${!dynGroups.some(([,arr])=>arr.includes(varName))?`<option value="${esc(varName)}" selected>${esc(varName)}</option>`:''}</select>
+      </div>
+      <div class="min-w-0">
+        <label class="block text-[9px] font-bold t-mut uppercase mb-0.5">Faktor</label>
+        <select data-eq-dyn-preset="${ar.id}" class="inp w-full py-1 px-1.5 text-xs font-bold min-w-0">${DYN_FACTOR_PRESETS.map(p=>`<option value="${esc(p.v)}" ${presetVal===p.v?'selected':''}>${esc(p.l)}</option>`).join('')}<option value="__custom__" ${presetVal==='__custom__'?'selected':''}>Eigene…</option></select>
+      </div>
+      <div class="min-w-0">
+        <label class="block text-[9px] font-bold t-mut uppercase mb-0.5">Faktor / Formel</label>
+        <input data-eq-dyn-factor="${ar.id}" type="text" value="${esc(factor)}" placeholder="/10, /5, *0.5" class="inp w-full py-1 px-1.5 text-xs font-bold tabular min-w-0"/>
+      </div>
+      <div class="min-w-0">
+        <label class="block text-[9px] font-bold t-mut uppercase mb-0.5">Rundung</label>
+        <select data-eq-dyn-round="${ar.id}" class="inp w-full py-1 px-1.5 text-xs font-bold min-w-0">${DYN_ROUND_OPTS.map(r=>`<option value="${esc(r.v)}" ${round===r.v?'selected':''}>${esc(r.l)}</option>`).join('')}</select>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+      <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+        <button type="button" id="eqDynApply_${ar.id}" data-action="apply-eq-dyn" data-id="${ar.id}" ${evFinal.ok?'':'disabled'} data-tip="${esc(evFinal.ok?`Formel „${spec.expr}“ in das gewählte Feld eintragen\nRechnung: ${evFinal.breakdown}`:`Ungültige Formel: ${evFinal.error}`).replace(/\n/g,'&#10;')}" class="btn btn-ok py-1 px-2.5 text-xs font-black tabular max-w-full truncate">${evFinal.ok?`✓ ${esc(spec.expr)} (= ${esc(dispVal)})`:`⚠ ${esc(evFinal.error||'Ungültige Formel')}`}</button>
+        ${curEv.isFormula?`<button type="button" data-action="clear-eq-dyn" data-id="${ar.id}" data-tip="Dynamische Formel durch aktuellen festen Zahlenwert ersetzen" class="btn py-1 px-2 text-[11px] font-bold">↺ Fester Wert (${esc(curEv.ok?curEv.formatted:'0')})</button>`:''}
+      </div>
+      <span id="eqDynBreak_${ar.id}" class="text-[10px] t-mut tabular truncate max-w-full">${evFinal.ok?`Live: ${esc(evFinal.breakdown)}`:'Tipp: Formeln wie WK/10 oder floor(KO/10) können auch direkt in jedes Stat-Feld eingetippt werden.'}</span>
+    </div>
+  </div>`;
+}
+
+function renderArmorStatBox(ar,field,label,tip,M,{wrapCls='bg-black/20 border bdr-line',lblCls='t-mut font-bold',inpCls='',placeholder='0'}={}){
+  const raw=ar[field]??(placeholder==='-'?'':'0');
+  const ev=evalEqStatVal(raw,M,S);
+  const bdrCls=ev.isFormula?(ev.ok?'border-cyan-400/60':'border-rose-400/70'):'';
+  const dynBtnCls=ev.isFormula?'text-cyan-300':'t-mut opacity-70 hover:opacity-100 hover:text-cyan-300';
+  return `<div class="min-w-0 p-1.5 rounded-lg ${wrapCls} ${bdrCls}">
+    <div class="flex items-center justify-between gap-0.5 mb-0.5">
+      <span class="w-4 shrink-0"></span>
+      <label class="block text-[10px] ${lblCls} text-center truncate" data-tip="${esc(tip)}">${label}</label>
+      <button type="button" data-action="open-eq-dyn" data-id="${ar.id}" data-field="${field}" data-tip="Dynamische Formel für ${esc(stripHtml(label))} festlegen (z. B. WK/10 abgerundet)" class="w-4 h-4 shrink-0 text-[10px] leading-none inline-flex items-center justify-center cursor-pointer ${dynBtnCls}">🧮</button>
+    </div>
+    <input data-arf="${ar.id}:${field}" type="text" value="${esc(raw)}" placeholder="${esc(placeholder)}" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs ${inpCls} ${ev.isFormula?(ev.ok?'border-cyan-400/60 text-cyan-200':'border-rose-400/70 text-rose-300'):''}"/>
+    ${renderEqStatEvalBadge('data-arf-eval',`${ar.id}:${field}`,ev)}
+  </div>`;
+}
+
+function fmtArmorPillStat(ev,prefix=''){
+  const base=`${prefix}${ev.isFormula?(ev.ok?`${ev.formatted} 🧮`:'⚠'):ev.formatted}`;
+  return base;
+}
+
 export function renderShieldCard(ar,idx,len){
   const M=calcActiveMods(), sm=getShieldRollMeta(ar,M);
   const shAttrDmg=getMeleeAttrDmgType(sm.attrKey);
@@ -1485,6 +1646,7 @@ export function renderShieldCard(ar,idx,len){
   const isEq=ar.equipped!==false;
   const shRaw=String(ar.name||'').trim()||'Schild';
   const bm=sm.blockMod;
+  const bmEv=sm.blockModEv||evalEqStatVal(ar.blockMod,M,S,{clampMin:-10,clampMax:10});
   const bmCls=bm>0?'border-emerald-400/55 bg-emerald-500/15 text-emerald-300':bm<0?'border-rose-400/55 bg-rose-500/15 text-rose-300':'bdr-line bg-black/25 t-mut';
   const bmShort=formatBlockModShort(bm), bmLong=formatBlockModLong(bm);
   const poolBreak=`${sm.attrKey} ${sm.attrVal}${sm.sk?` ${fmtSign(sm.skBonus)} (${sm.sk.name})`:' + 0 (ohne Fertigkeit)'} = ${sm.pool}`;
@@ -1502,21 +1664,23 @@ export function renderShieldCard(ar,idx,len){
     <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="${shTip('Blocken')}" class="btn h-8 sm:h-7 px-2 text-xs font-black shrink-0 tabular whitespace-nowrap border-cyan-400/60 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30">🧱 <span class="px-1 py-0.5 rounded bg-black/25 text-[11px] font-black">${sm.pool}</span></button>
     ${renderEqItemMenuBtn('armor',ar.id)}
   </div>`;
-  const mProtVal=toInt(ar.mentalProt,0);
+  const evGrp=evalEqStatVal(ar.grp,M,S), evMrs=evalEqStatVal(ar.mentalProt,M,S), evCut=evalEqStatVal(ar.protCut,M,S), evPrc=evalEqStatVal(ar.protPierce,M,S), evImp=evalEqStatVal(ar.protImpact,M,S);
+  const evDCut=evalEqStatVal(ar.dmgCut,M,S), evDPrc=evalEqStatVal(ar.dmgPierce,M,S), evDImp=evalEqStatVal(ar.dmgImpact,M,S);
   const shPool=['lp','mlp','both'].includes(ar.dmgPool)?ar.dmgPool:'lp';
   const shPoolBadge=shPool==='mlp'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black">🧠 mLP</span>':shPool==='both'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-purple-400/50 bg-purple-500/15 text-purple-200 font-black">❤️+🧠 LP/mLP</span>':'';
-  const hasAnyDmg=Boolean(toInt(ar.dmgCut,0)||toInt(ar.dmgPierce,0)||toInt(ar.dmgImpact,0)||fmtCustomValSummarySuffix(ar.customDmg));
+  const customDmgSuffix=fmtEvalCustomValSummarySuffix(ar.customDmg,M,S);
+  const hasAnyDmg=Boolean(evDCut.val||evDCut.isFormula||evDPrc.val||evDPrc.isFormula||evDImp.val||evDImp.isFormula||customDmgSuffix);
   if(ar.collapsed){
     return `<div data-eqitem="armor:${ar.id}" class="subcard py-2 px-2.5 sm:px-3 border-cyan-400/40 space-y-1.5 min-w-0 ${isEq?'':'opacity-75'}" ${winStyle}>
       ${hdrRow}
       <div class="flex flex-wrap items-center gap-1.5 tabular min-w-0">
         <span class="pill cursor-default text-[11px] py-0.5 px-2 border-cyan-400/50 bg-cyan-500/15 text-cyan-300 font-black">🛡️ Schild</span>
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 font-black ${bmCls}" data-tip="Block-Mod: ${esc(bmLong)} auf Blocken-Tests">🧱 Block ${esc(bmShort)}</span>
+        <span class="pill cursor-default text-[11px] py-0.5 px-2 font-black ${bmCls}" data-tip="${esc(bmEv.isFormula?`Block-Mod: ${bmLong}\nFormel: ${bmEv.expr} → ${bmEv.breakdown}`:`Block-Mod: ${bmLong} auf Blocken-Tests`).replace(/\n/g,'&#10;')}">🧱 Block ${esc(bmShort)}${bmEv.isFormula?' 🧮':''}</span>
         <span class="pill cursor-default text-[11px] py-0.5 px-2 border-cyan-400/40 bg-cyan-500/10 text-cyan-200 font-bold" data-tip="Blockzone beim Blocken mit diesem Schild">🎯 ${esc(getEffectiveBlockZoneLabel(ar))}</span>
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 text-emerald-400 font-black">gRP ${esc(ar.grp)}</span>
-        ${mProtVal?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black">🧠 mRS ${esc(ar.mentalProt)}</span>`:''}
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">Schutz: Schnitt ${esc(ar.protCut)} • Durchstoß ${esc(ar.protPierce)} • Einschlag ${esc(ar.protImpact)}${fmtCustomValSummarySuffix(ar.customProt)}</span>
-        ${hasAnyDmg?`<span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words border-amber-400/40 bg-amber-500/10 text-amber-200">⚔️ Schnitt ${esc(ar.dmgCut)} • Durchstoß ${esc(ar.dmgPierce)} • Einschlag ${esc(ar.dmgImpact)}${fmtCustomValSummarySuffix(ar.customDmg)}</span>`:''}
+        <span class="pill cursor-default text-[11px] py-0.5 px-2 text-emerald-400 font-black" ${evGrp.isFormula?`data-tip="${esc(`Formel: ${evGrp.expr}\nRechnung: ${evGrp.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evGrp,'gRP '))}</span>
+        ${(evMrs.val||evMrs.isFormula)?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black" ${evMrs.isFormula?`data-tip="${esc(`Formel: ${evMrs.expr}\nRechnung: ${evMrs.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evMrs,'🧠 mRS '))}</span>`:''}
+        <span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">Schutz: Schnitt ${esc(fmtArmorPillStat(evCut))} • Durchstoß ${esc(fmtArmorPillStat(evPrc))} • Einschlag ${esc(fmtArmorPillStat(evImp))}${fmtEvalCustomValSummarySuffix(ar.customProt,M,S)}</span>
+        ${hasAnyDmg?`<span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words border-amber-400/40 bg-amber-500/10 text-amber-200">⚔️ Schnitt ${esc(fmtArmorPillStat(evDCut))} • Durchstoß ${esc(fmtArmorPillStat(evDPrc))} • Einschlag ${esc(fmtArmorPillStat(evDImp))}${customDmgSuffix}</span>`:''}
         ${shAttrDmgPill}
         ${shPoolBadge}
         ${sm.sk?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc font-bold">🎯 ${esc(sm.sk.name||'Fertigkeit')} (${fmtSign(sm.skBonus)})</span>`:''}
@@ -1524,19 +1688,25 @@ export function renderShieldCard(ar,idx,len){
       </div>
     </div>`;
   }
+  const bmInputVal=bmEv.isFormula?String(ar.blockMod??''):(bm>0?'+'+bm:String(bm));
+  const dynOpen=Boolean(UI.eqDynOpen?.[ar.id]);
   return `<div data-eqitem="armor:${ar.id}" class="subcard p-2.5 sm:p-3 space-y-3 border-cyan-400/40 min-w-0 ${isEq?'':'opacity-80'}" ${winStyle}>
     ${hdrRow}
     <div class="pt-2 border-t bdr-line grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
       <div class="min-w-0">
         <div class="flex items-center justify-between gap-1 mb-0.5">
-          <label class="block text-[10px] font-extrabold text-cyan-300 truncate" data-tip="Größe &amp; Handlichkeit beim Blocken: +X = Vorteile, −X = Nachteile auf Blocken-Tests (z. B. −1 kleiner Buckler, +1 großer Turmschild)">BLOCK-MOD (VOR-/NACHT.)</label>
-          <span class="px-1.5 py-0.2 rounded border text-[10px] font-black tabular shrink-0 ${bmCls}">${esc(bmLong)}</span>
+          <label class="block text-[10px] font-extrabold text-cyan-300 truncate" data-tip="Größe &amp; Handlichkeit beim Blocken: +X = Vorteile, −X = Nachteile auf Blocken-Tests (z. B. −1 kleiner Buckler, +1 großer Turmschild). Auch Formeln wie floor(WK/20) möglich!">BLOCK-MOD (VOR-/NACHT.)</label>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-action="open-eq-dyn" data-id="${ar.id}" data-field="blockMod" data-tip="Dynamische Skalierung für Block-Mod festlegen" class="text-[10px] leading-none px-1 cursor-pointer ${bmEv.isFormula?'text-cyan-300':'t-mut hover:text-cyan-300'}">🧮</button>
+            <span class="px-1.5 py-0.2 rounded border text-[10px] font-black tabular shrink-0 ${bmCls}">${esc(bmLong)}</span>
+          </div>
         </div>
         <div class="flex items-center gap-1 tabular">
           <button type="button" data-action="shield-blockmod-step" data-id="${ar.id}" data-d="-1" aria-label="Block-Mod minus 1" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">−</button>
-          <input data-arf="${ar.id}:blockMod" type="text" inputmode="numeric" value="${esc(bm>0?'+'+bm:String(bm))}" data-tip="Block-Mod direkt eingeben (positiv = Vorteile, negativ = Nachteile)" class="inp flex-1 min-w-0 text-center font-black py-1 px-1.5 text-xs ${bm>0?'border-emerald-400/60 text-emerald-300':bm<0?'border-rose-400/60 text-rose-300':''}"/>
+          <input data-arf="${ar.id}:blockMod" type="text" inputmode="text" value="${esc(bmInputVal)}" data-tip="Block-Mod direkt eingeben (Zahl oder Formel wie floor(WK/20); positiv = Vorteile, negativ = Nachteile)" class="inp flex-1 min-w-0 text-center font-black py-1 px-1.5 text-xs ${bmEv.isFormula?(bmEv.ok?'border-cyan-400/60 text-cyan-200':'border-rose-400/70 text-rose-300'):bm>0?'border-emerald-400/60 text-emerald-300':bm<0?'border-rose-400/60 text-rose-300':''}"/>
           <button type="button" data-action="shield-blockmod-step" data-id="${ar.id}" data-d="1" aria-label="Block-Mod plus 1" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">+</button>
         </div>
+        ${renderEqStatEvalBadge('data-arf-eval',`${ar.id}:blockMod`,bmEv,true)}
       </div>
       <div class="min-w-0">
         <label class="block text-[10px] font-extrabold text-acc mb-0.5 truncate" data-tip="Attribut für Blocken- und Schildangriffs-Proben (bestimmt beim Schildangriff den Schadenstyp: ST = Einschlag, PR = Durchstoß, GW = Schnitt)">ATTRIBUT ${shAttrDmg?`<span class="text-emerald-300">→ ${esc(getDmgTypeLabel(shAttrDmg))}</span>`:`<span class="t-mut font-semibold">(Std: ST)</span>`}</label>
@@ -1563,17 +1733,21 @@ export function renderShieldCard(ar,idx,len){
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
           <span class="text-[10px] font-extrabold text-emerald-400 uppercase tracking-wider">🛡️ Schild-Rüstungswerte</span>
-          <span class="text-[10px] t-mut font-semibold">(addiert sich beim Blocken zur Zonenrüstung)</span>
+          <span class="text-[10px] t-mut font-semibold">(addiert sich beim Blocken zur Zonenrüstung • Formeln wie WK/10 möglich)</span>
         </div>
-        <button type="button" data-action="add-armor-prot" data-id="${ar.id}" data-tip="Benutzerdefinierten Schutzwert hinzufügen (z.B. Energie, Feuer)" class="btn py-0.5 px-2 text-[11px] shrink-0">+ Wert</button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" data-action="open-eq-dyn" data-id="${ar.id}" data-field="grp" data-tip="Dynamische Skalierung für beliebige Schild-Werte einstellen (z. B. WK/10 abgerundet)" class="btn py-0.5 px-2 text-[11px] shrink-0 ${dynOpen?'btn-pri':'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'}">🧮 Dyn. Skalierung</button>
+          <button type="button" data-action="add-armor-prot" data-id="${ar.id}" data-tip="Benutzerdefinierten Schutzwert hinzufügen (z.B. Energie, Feuer)" class="btn py-0.5 px-2 text-[11px] shrink-0">+ Wert</button>
+        </div>
       </div>
+      ${renderArmorDynBuilderHtml(ar,M)}
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 tabular">
-        <div class="min-w-0 p-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/40"><label class="block text-[10px] font-extrabold text-emerald-400 text-center mb-0.5" data-tip="Generelle Rüstungspunkte (gRP) des Schildes beim Blocken">gRP</label><input data-arf="${ar.id}:grp" type="text" value="${esc(ar.grp)}" placeholder="0" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs border-emerald-500/50"/></div>
-        <div class="min-w-0 p-1.5 rounded-lg bg-indigo-500/10 border border-indigo-400/45"><label class="block text-[10px] font-extrabold text-indigo-300 text-center mb-0.5" data-tip="Mentaler Rüstungsschutz (mRS) des Schildes beim Blocken gegen mLP-Schaden">🧠 Ment. RS</label><input data-arf="${ar.id}:mentalProt" type="text" value="${esc(ar.mentalProt??'0')}" placeholder="0" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs border-indigo-400/50 text-indigo-200"/></div>
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5" data-tip="Schild-Rüstung gegen Schnitt">Schnitt</label><input data-arf="${ar.id}:protCut" type="text" value="${esc(ar.protCut)}" placeholder="0" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5" data-tip="Schild-Rüstung gegen Durchstoß">Durchstoß</label><input data-arf="${ar.id}:protPierce" type="text" value="${esc(ar.protPierce)}" placeholder="0" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5" data-tip="Schild-Rüstung gegen Einschlag">Einschlag</label><input data-arf="${ar.id}:protImpact" type="text" value="${esc(ar.protImpact)}" placeholder="0" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
-        ${renderEqCustomValBoxes('armor',ar.id,ar.customProt,'del-armor-prot')}
+        ${renderArmorStatBox(ar,'grp','gRP','Generelle Rüstungspunkte (gRP) des Schildes beim Blocken – Zahl oder Formel wie floor(WK/10)',M,{wrapCls:'bg-emerald-500/10 border border-emerald-500/40',lblCls:'font-extrabold text-emerald-400',inpCls:'border-emerald-500/50'})}
+        ${renderArmorStatBox(ar,'mentalProt','🧠 Ment. RS','Mentaler Rüstungsschutz (mRS) des Schildes – Zahl oder Formel wie floor(WK/10)',M,{wrapCls:'bg-indigo-500/10 border border-indigo-400/45',lblCls:'font-extrabold text-indigo-300',inpCls:'border-indigo-400/50 text-indigo-200'})}
+        ${renderArmorStatBox(ar,'protCut','Schnitt','Schild-Rüstung gegen Schnitt – Zahl oder Formel',M)}
+        ${renderArmorStatBox(ar,'protPierce','Durchstoß','Schild-Rüstung gegen Durchstoß – Zahl oder Formel',M)}
+        ${renderArmorStatBox(ar,'protImpact','Einschlag','Schild-Rüstung gegen Einschlag – Zahl oder Formel',M)}
+        ${renderEqCustomValBoxes('armor',ar.id,ar.customProt,'del-armor-prot',M)}
       </div>
     </div>
     <div class="pt-2 border-t bdr-line space-y-1.5">
@@ -1589,10 +1763,10 @@ export function renderShieldCard(ar,idx,len){
         <button type="button" data-action="add-armor-dmg" data-id="${ar.id}" data-tip="Benutzerdefinierten Schadenswert für Schildangriffe hinzufügen (z.B. Schock, Feuer)" class="btn py-0.5 px-2 text-[11px] shrink-0">+ Wert</button>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 tabular">
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5" data-tip="Schnittschaden-Bonus bei Schildangriff">Schnitt</label><input data-arf="${ar.id}:dmgCut" type="text" value="${esc(ar.dmgCut)}" placeholder="-" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5" data-tip="Durchstoßschaden-Bonus bei Schildangriff">Durchstoß</label><input data-arf="${ar.id}:dmgPierce" type="text" value="${esc(ar.dmgPierce)}" placeholder="-" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5" data-tip="Einschlagschaden-Bonus bei Schildangriff">Einschlag</label><input data-arf="${ar.id}:dmgImpact" type="text" value="${esc(ar.dmgImpact)}" placeholder="-" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
-        ${renderEqCustomValBoxes('armorDmg',ar.id,ar.customDmg,'del-armor-dmg')}
+        ${renderArmorStatBox(ar,'dmgCut','Schnitt','Schnittschaden-Bonus bei Schildangriff – Zahl oder Formel',M,{placeholder:'-'})}
+        ${renderArmorStatBox(ar,'dmgPierce','Durchstoß','Durchstoßschaden-Bonus bei Schildangriff – Zahl oder Formel',M,{placeholder:'-'})}
+        ${renderArmorStatBox(ar,'dmgImpact','Einschlag','Einschlagschaden-Bonus bei Schildangriff – Zahl oder Formel',M,{placeholder:'-'})}
+        ${renderEqCustomValBoxes('armorDmg',ar.id,ar.customDmg,'del-armor-dmg',M)}
       </div>
     </div>
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start pt-2 border-t bdr-line">
@@ -1608,6 +1782,7 @@ export function renderShieldCard(ar,idx,len){
 
 export function renderArmorCard(ar,idx,len,hzNames){
   if(isArmorShield(ar)) return renderShieldCard(ar,idx,len);
+  const M=calcActiveMods();
   const colStyle=ar.color?`style="color:${esc(ar.color)}"`:'', winStyle=cardColorStyle(ar);
   const isEq=ar.equipped!==false;
   const hdrRow=`<div class="flex items-center gap-1.5 min-w-0">
@@ -1618,33 +1793,41 @@ export function renderArmorCard(ar,idx,len,hzNames){
     <button type="button" data-action="toggle-ar-eq" data-id="${ar.id}" data-tip="Rüstung an-/ablegen (steuert aktive Rüstungs-Tags bei Proben)" class="btn h-8 sm:h-7 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓<span class="hidden sm:inline"> Angelegt</span>':'○<span class="hidden sm:inline"> Abgelegt</span>'}</button>
     ${renderEqItemMenuBtn('armor',ar.id)}
   </div>`;
-  const mProtVal=toInt(ar.mentalProt,0);
+  const evGrp=evalEqStatVal(ar.grp,M,S), evMrs=evalEqStatVal(ar.mentalProt,M,S), evCut=evalEqStatVal(ar.protCut,M,S), evPrc=evalEqStatVal(ar.protPierce,M,S), evImp=evalEqStatVal(ar.protImpact,M,S);
   if(ar.collapsed){
     return `<div data-eqitem="armor:${ar.id}" class="subcard py-2 px-2.5 sm:px-3 border-emerald-500/30 space-y-1.5 min-w-0" ${winStyle}>
       ${hdrRow}
       <div class="flex flex-wrap items-center gap-1.5 tabular min-w-0">
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 text-emerald-400 font-black">gRP ${esc(ar.grp)}</span>
-        ${mProtVal?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black">🧠 mRS ${esc(ar.mentalProt)}</span>`:''}
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">Schnitt ${esc(ar.protCut)} • Durchstoß ${esc(ar.protPierce)} • Einschlag ${esc(ar.protImpact)}${fmtCustomValSummarySuffix(ar.customProt)}</span>
+        <span class="pill cursor-default text-[11px] py-0.5 px-2 text-emerald-400 font-black" ${evGrp.isFormula?`data-tip="${esc(`Formel: ${evGrp.expr}\nRechnung: ${evGrp.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evGrp,'gRP '))}</span>
+        ${(evMrs.val||evMrs.isFormula)?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black" ${evMrs.isFormula?`data-tip="${esc(`Formel: ${evMrs.expr}\nRechnung: ${evMrs.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evMrs,'🧠 mRS '))}</span>`:''}
+        <span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">Schnitt ${esc(fmtArmorPillStat(evCut))} • Durchstoß ${esc(fmtArmorPillStat(evPrc))} • Einschlag ${esc(fmtArmorPillStat(evImp))}${fmtEvalCustomValSummarySuffix(ar.customProt,M,S)}</span>
         ${(ar.zones||[]).length?`<span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">🎯 ${esc(ar.zones.join(', '))}</span>`:''}
         ${renderEqModsSummaryPills(ar)}
       </div>
     </div>`;
   }
+  const dynOpen=Boolean(UI.eqDynOpen?.[ar.id]);
   return `<div data-eqitem="armor:${ar.id}" class="subcard p-2.5 sm:p-3 space-y-3 border-emerald-500/30 min-w-0" ${winStyle}>
     ${hdrRow}
     <div class="pt-2 border-t bdr-line space-y-1.5">
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-[10px] font-extrabold text-emerald-400 uppercase tracking-wider">Schutzwerte</span>
-        <button type="button" data-action="add-armor-prot" data-id="${ar.id}" data-tip="Benutzerdefinierten Schutzwert hinzufügen (z.B. Energie, Feuer)" class="btn py-0.5 px-2 text-[11px]">+ Wert</button>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span class="text-[10px] font-extrabold text-emerald-400 uppercase tracking-wider">Schutzwerte</span>
+          <span class="text-[10px] t-mut font-semibold">(Zahl oder dynamische Formel wie floor(WK/10))</span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" data-action="open-eq-dyn" data-id="${ar.id}" data-field="grp" data-tip="Dynamische Skalierung für beliebige Rüstungs-Werte einstellen (z. B. WK/10 abgerundet)" class="btn py-0.5 px-2 text-[11px] shrink-0 ${dynOpen?'btn-pri':'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'}">🧮 Dyn. Skalierung</button>
+          <button type="button" data-action="add-armor-prot" data-id="${ar.id}" data-tip="Benutzerdefinierten Schutzwert hinzufügen (z.B. Energie, Feuer)" class="btn py-0.5 px-2 text-[11px]">+ Wert</button>
+        </div>
       </div>
+      ${renderArmorDynBuilderHtml(ar,M)}
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 tabular">
-        <div class="min-w-0 p-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/40"><label class="block text-[10px] font-extrabold text-emerald-400 text-center mb-0.5" data-tip="Generelle Rüstungspunkte (gRP) gegen physischen Schaden">gRP</label><input data-arf="${ar.id}:grp" type="text" value="${esc(ar.grp)}" placeholder="0" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs border-emerald-500/50"/></div>
-        <div class="min-w-0 p-1.5 rounded-lg bg-indigo-500/10 border border-indigo-400/45"><label class="block text-[10px] font-extrabold text-indigo-300 text-center mb-0.5" data-tip="Mentaler Rüstungsschutz (mRS) gegen mLP-Schaden – wirkt bei angelegter Rüstung global, unabhängig von Trefferzonen">🧠 Ment. RS</label><input data-arf="${ar.id}:mentalProt" type="text" value="${esc(ar.mentalProt??'0')}" placeholder="0" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs border-indigo-400/50 text-indigo-200"/></div>
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5" data-tip="Rüstung gegen Schnitt">Schnitt</label><input data-arf="${ar.id}:protCut" type="text" value="${esc(ar.protCut)}" placeholder="0" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5" data-tip="Rüstung gegen Durchstoß">Durchstoß</label><input data-arf="${ar.id}:protPierce" type="text" value="${esc(ar.protPierce)}" placeholder="0" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5" data-tip="Rüstung gegen Einschlag">Einschlag</label><input data-arf="${ar.id}:protImpact" type="text" value="${esc(ar.protImpact)}" placeholder="0" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
-        ${renderEqCustomValBoxes('armor',ar.id,ar.customProt,'del-armor-prot')}
+        ${renderArmorStatBox(ar,'grp','gRP','Generelle Rüstungspunkte (gRP) gegen physischen Schaden – Zahl oder Formel wie floor(WK/10)',M,{wrapCls:'bg-emerald-500/10 border border-emerald-500/40',lblCls:'font-extrabold text-emerald-400',inpCls:'border-emerald-500/50'})}
+        ${renderArmorStatBox(ar,'mentalProt','🧠 Ment. RS','Mentaler Rüstungsschutz (mRS) gegen mLP-Schaden – wirkt bei angelegter Rüstung global, unabhängig von Trefferzonen',M,{wrapCls:'bg-indigo-500/10 border border-indigo-400/45',lblCls:'font-extrabold text-indigo-300',inpCls:'border-indigo-400/50 text-indigo-200'})}
+        ${renderArmorStatBox(ar,'protCut','Schnitt','Rüstung gegen Schnitt – Zahl oder Formel',M)}
+        ${renderArmorStatBox(ar,'protPierce','Durchstoß','Rüstung gegen Durchstoß – Zahl oder Formel',M)}
+        ${renderArmorStatBox(ar,'protImpact','Einschlag','Rüstung gegen Einschlag – Zahl oder Formel',M)}
+        ${renderEqCustomValBoxes('armor',ar.id,ar.customProt,'del-armor-prot',M)}
       </div>
     </div>
     <div class="pt-2 border-t bdr-line space-y-2 text-xs">
