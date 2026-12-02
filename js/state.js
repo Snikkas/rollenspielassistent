@@ -217,10 +217,41 @@ export const normActionRoll=raw=>{
 };
 export const isWeaponMassiv=w=>Array.isArray(w?.tags)&&w.tags.some(t=>String(t?.name??t??'').trim().toLowerCase()==='massiv');
 export const isWeaponBlockable=w=>Array.isArray(w?.tags)&&w.tags.some(t=>/^blockf[äa]hig\b/i.test(String(t?.name??t??'').trim()));
-export const getEffectiveBlockZoneLabel=item=>String(item?.blockZone||'').trim()||'Arm / Hand';
+export function parseBlockZonesList(raw){
+  const list=Array.isArray(raw)
+    ?raw
+    :String(raw||'').split(/[,;]+/);
+  const out=[], seen=new Set();
+  list.forEach(v=>{
+    const s=String(v||'').trim();
+    if(!s) return;
+    const low=s.toLowerCase();
+    if(seen.has(low)) return;
+    seen.add(low);
+    out.push(s);
+  });
+  return out;
+}
+export function getShieldBlockZones(item){
+  if(!item) return [];
+  if(Array.isArray(item.blockZones)&&item.blockZones.length) return parseBlockZonesList(item.blockZones);
+  return parseBlockZonesList(item.blockZone);
+}
+export function syncItemBlockZones(item,zones){
+  if(!item) return;
+  const clean=parseBlockZonesList(zones);
+  item.blockZones=clean;
+  item.blockZone=clean.join(', ');
+}
+export const getEffectiveBlockZoneLabel=item=>{
+  const zones=isArmorShield(item)?getShieldBlockZones(item):parseBlockZonesList(item?.blockZone);
+  if(!zones.length) return 'Arm / Hand';
+  if(zones.length===1) return zones[0];
+  return `${zones.join(', ')} (🎲 ${zones.length} Zonen)`;
+};
 export const makeWeapon=(wType='melee')=>({id:uid(),name:'',color:'',bgColor:'',collapsed:false,equipped:true,hand:'',img:'',wType:normWeaponType(wType),wAttr:'PR',skillId:'',grip:'',ammoId:'',dmgPool:'lp',dmgType:'',dmgMlpBonus:'0',dmgTypesMlp:[],blockZone:'',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],eqMods:[],notes:''});
 export const makeAmmo=(name='',qty=20)=>({id:uid(),name,color:'',bgColor:'',collapsed:false,img:'',qty:toInt(qty,20),dmgType:'',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],notes:''});
-export const makeArmor=(arType='armor')=>({id:uid(),arType:normArmorType(arType),name:'',color:'',bgColor:'',collapsed:false,equipped:true,img:'',grp:'0',protCut:'0',protPierce:'0',protImpact:'0',mentalProt:'0',customProt:[],zones:[],extraZones:[],blockMod:'0',blockZone:'',wAttr:'ST',skillId:'',dmgPool:'lp',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],eqMods:[],notes:''});
+export const makeArmor=(arType='armor')=>({id:uid(),arType:normArmorType(arType),name:'',color:'',bgColor:'',collapsed:false,equipped:true,img:'',grp:'0',protCut:'0',protPierce:'0',protImpact:'0',mentalProt:'0',customProt:[],zones:[],extraZones:[],blockMod:'0',blockZone:'',blockZones:[],wAttr:'ST',skillId:'',dmgPool:'lp',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],eqMods:[],notes:''});
 export const makeInvItem=(secId='')=>({id:uid(),name:'',color:'',bgColor:'',collapsed:false,equipped:false,img:'',category:'Inventar',qty:'1',notes:'',sectionId:String(secId||''),linkedEq:null,eqMods:[],consumable:false,charges:1,maxCharges:1,unlimitedCharges:false,consumeOverMax:false,consumeEffects:[]});
 export const makeEqSecMeta=()=>({weapons:{collapsed:false,color:'',bgColor:''},ammos:{collapsed:false,color:'',bgColor:''},armors:{collapsed:false,color:'',bgColor:''},inventory:{collapsed:false,color:'',bgColor:''}});
 export const makeChrSecMeta=()=>({training:{collapsed:false,color:'',bgColor:''},skills:{collapsed:false,color:'',bgColor:''},powers:{collapsed:false,color:'',bgColor:''}});
@@ -1812,7 +1843,7 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   const hzSubCanon=sheet.hitZones.flatMap(z=>(Array.isArray(z?.subZones)?z.subZones:[]).map(sz=>{const zn=String(z?.zone||'').trim(), sn=String(sz?.zone||'').trim();return (zn&&sn)?`${zn}: ${sn}`:'';}).filter(Boolean));
   const canonZone=z=>{const cl=String(z||'').trim();if(!cl)return '';const hit=hzCanon.find(h=>h.toLowerCase()===cl.toLowerCase())||hzSubCanon.find(h=>h.toLowerCase()===cl.toLowerCase());return hit||cl;};
   const isStdOrSubZone=c=>hzCanon.some(h=>h.toLowerCase()===c.toLowerCase())||hzSubCanon.some(h=>h.toLowerCase()===c.toLowerCase());
-  sheet.armors=Array.isArray(raw.armors)?raw.armors.map(ar=>{const {customZones:_legacyCz,...arRest}=(ar&&typeof ar==='object'?ar:{});const zns=[],exZ=[];const addU=(arr,val)=>{const c=canonZone(val);if(c&&!arr.some(x=>x.toLowerCase()===c.toLowerCase()))arr.push(c);return c;};(Array.isArray(ar?.zones)?ar.zones:[]).forEach(z=>addU(zns,z));(Array.isArray(ar?.extraZones)?ar.extraZones:[]).forEach(z=>{const c=canonZone(z);if(c&&!isStdOrSubZone(c))addU(exZ,c);});String(_legacyCz||'').split(/[,;]+/).map(s=>s.trim()).filter(Boolean).forEach(cz=>{const c=addU(zns,cz);if(c&&!isStdOrSubZone(c))addU(exZ,c);});const arType=normArmorType(ar?.arType),wAttr=ATTRS.some(a=>a.k===ar?.wAttr)?ar.wAttr:'ST',skillId=(ar?.skillId&&sheet.skills.some(s=>s.id===ar.skillId))?String(ar.skillId):'',dmgPool=['lp','mlp','both'].includes(ar?.dmgPool)?ar.dmgPool:'lp',blockMod=ar?.blockMod!==undefined&&ar?.blockMod!==null&&String(ar.blockMod).trim()!==''?String(toInt(ar.blockMod,0)):'0',blockZone=String(ar?.blockZone||'').trim();return {...makeArmor(arType),...arRest,id:ar?.id||uid(),arType,color:isHex(ar?.color)?ar.color:'',bgColor:isHex(ar?.bgColor)?ar.bgColor:'',collapsed:Boolean(ar?.collapsed),equipped:ar?.equipped!==undefined?Boolean(ar.equipped):true,img:String(ar?.img||''),grp:String(ar?.grp??'0'),protCut:String(ar?.protCut??'0'),protPierce:String(ar?.protPierce??'0'),protImpact:String(ar?.protImpact??'0'),mentalProt:String(ar?.mentalProt??'0'),customProt:normEqCustomVals(ar?.customProt),zones:zns,extraZones:exZ,blockMod,blockZone,wAttr,skillId,dmgPool,dmgCut:String(ar?.dmgCut??'0'),dmgPierce:String(ar?.dmgPierce??'0'),dmgImpact:String(ar?.dmgImpact??'0'),customDmg:normEqCustomVals(ar?.customDmg),tags:normTags(ar?.tags),eqMods:normEqMods(ar?.eqMods),notes:String(ar?.notes||'')};}):def.armors;
+  sheet.armors=Array.isArray(raw.armors)?raw.armors.map(ar=>{const {customZones:_legacyCz,...arRest}=(ar&&typeof ar==='object'?ar:{});const zns=[],exZ=[];const addU=(arr,val)=>{const c=canonZone(val);if(c&&!arr.some(x=>x.toLowerCase()===c.toLowerCase()))arr.push(c);return c;};(Array.isArray(ar?.zones)?ar.zones:[]).forEach(z=>addU(zns,z));(Array.isArray(ar?.extraZones)?ar.extraZones:[]).forEach(z=>{const c=canonZone(z);if(c&&!isStdOrSubZone(c))addU(exZ,c);});String(_legacyCz||'').split(/[,;]+/).map(s=>s.trim()).filter(Boolean).forEach(cz=>{const c=addU(zns,cz);if(c&&!isStdOrSubZone(c))addU(exZ,c);});const arType=normArmorType(ar?.arType),wAttr=ATTRS.some(a=>a.k===ar?.wAttr)?ar.wAttr:'ST',skillId=(ar?.skillId&&sheet.skills.some(s=>s.id===ar.skillId))?String(ar.skillId):'',dmgPool=['lp','mlp','both'].includes(ar?.dmgPool)?ar.dmgPool:'lp',blockMod=ar?.blockMod!==undefined&&ar?.blockMod!==null&&String(ar.blockMod).trim()!==''?String(toInt(ar.blockMod,0)):'0',blockZones=parseBlockZonesList(Array.isArray(ar?.blockZones)&&ar.blockZones.length?ar.blockZones:ar?.blockZone),blockZone=blockZones.join(', ');return {...makeArmor(arType),...arRest,id:ar?.id||uid(),arType,color:isHex(ar?.color)?ar.color:'',bgColor:isHex(ar?.bgColor)?ar.bgColor:'',collapsed:Boolean(ar?.collapsed),equipped:ar?.equipped!==undefined?Boolean(ar.equipped):true,img:String(ar?.img||''),grp:String(ar?.grp??'0'),protCut:String(ar?.protCut??'0'),protPierce:String(ar?.protPierce??'0'),protImpact:String(ar?.protImpact??'0'),mentalProt:String(ar?.mentalProt??'0'),customProt:normEqCustomVals(ar?.customProt),zones:zns,extraZones:exZ,blockMod,blockZone,blockZones,wAttr,skillId,dmgPool,dmgCut:String(ar?.dmgCut??'0'),dmgPierce:String(ar?.dmgPierce??'0'),dmgImpact:String(ar?.dmgImpact??'0'),customDmg:normEqCustomVals(ar?.customDmg),tags:normTags(ar?.tags),eqMods:normEqMods(ar?.eqMods),notes:String(ar?.notes||'')};}):def.armors;
   sheet.ammos=Array.isArray(raw.ammos)?raw.ammos.map(am=>({...makeAmmo(),...(am||{}),id:am?.id||uid(),color:isHex(am?.color)?am.color:'',bgColor:isHex(am?.bgColor)?am.bgColor:'',collapsed:Boolean(am?.collapsed),img:String(am?.img||''),qty:Math.max(0,toInt(am?.qty,20)),dmgType:normDmgType(am?.dmgType),dmgCut:String(am?.dmgCut??'0'),dmgPierce:String(am?.dmgPierce??'0'),dmgImpact:String(am?.dmgImpact??'0'),customDmg:normEqCustomVals(am?.customDmg),tags:normTags(am?.tags),notes:String(am?.notes||'')})):[];
   const validAmmoIds=new Set(sheet.ammos.map(a=>a.id));
   sheet.weapons.forEach(w=>{

@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save
+  S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save
 } from './state.js';
 import {
   calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries
@@ -214,7 +214,16 @@ export function getHitZoneSubZones(zoneObj){
 }
 
 export function resolveBlockZoneForTarget(blockItem, targetSheet){
-  const raw = String(blockItem?.blockZone || '').trim();
+  const multiList = (blockItem && isArmorShield(blockItem)) ? getShieldBlockZones(blockItem) : [];
+  let raw = String(blockItem?.blockZone || '').trim();
+  let blockZoneRoll = null;
+  if(multiList.length > 1){
+    const idx = Math.floor(Math.random() * multiList.length);
+    raw = multiList[idx];
+    blockZoneRoll = { roll: idx + 1, total: multiList.length, candidates: [...multiList], picked: raw };
+  }else if(multiList.length === 1){
+    raw = multiList[0];
+  }
   const eff = raw || 'Arm / Hand';
   const hitZones = getTargetHitZones(targetSheet);
   const findZoneCI = name => hitZones.find(z => String(z?.zone || '').trim().toLowerCase() === String(name || '').trim().toLowerCase()) || null;
@@ -237,10 +246,11 @@ export function resolveBlockZoneForTarget(blockItem, targetSheet){
         zoneName,
         subZoneName,
         rawBlockZone: raw,
+        blockZoneRoll,
         displayLabel: subZoneName ? `${zoneName} → ${subZoneName}` : zoneName
       };
     }
-    return { zoneName: eff, subZoneName: '', rawBlockZone: raw, displayLabel: eff };
+    return { zoneName: eff, subZoneName: '', rawBlockZone: raw, blockZoneRoll, displayLabel: eff };
   }
   const sepMatch = raw.match(/^([^:→]+?)\s*[:→]\s*(.+)$/);
   if(sepMatch){
@@ -256,6 +266,7 @@ export function resolveBlockZoneForTarget(blockItem, targetSheet){
         zoneName,
         subZoneName,
         rawBlockZone: raw,
+        blockZoneRoll,
         displayLabel: subZoneName ? `${zoneName} → ${subZoneName}` : zoneName
       };
     }
@@ -263,9 +274,9 @@ export function resolveBlockZoneForTarget(blockItem, targetSheet){
   const exactObj = findZoneCI(raw);
   if(exactObj){
     const zoneName = String(exactObj.zone || '').trim();
-    return { zoneName, subZoneName: '', rawBlockZone: raw, displayLabel: zoneName };
+    return { zoneName, subZoneName: '', rawBlockZone: raw, blockZoneRoll, displayLabel: zoneName };
   }
-  return { zoneName: raw, subZoneName: '', rawBlockZone: raw, displayLabel: raw };
+  return { zoneName: raw, subZoneName: '', rawBlockZone: raw, blockZoneRoll, displayLabel: raw };
 }
 
 export function applyBlockItemZoneToHit(hit, blockItem, targetSheet){
@@ -276,6 +287,7 @@ export function applyBlockItemZoneToHit(hit, blockItem, targetSheet){
   hit.lastHzRoll = null;
   hit.lastSubHzRoll = null;
   hit.blockZoneUsed = true;
+  hit.blockZoneRoll = resolved.blockZoneRoll || null;
   hit.blockZoneSource = blockItem
     ? (String(blockItem.name || '').trim() || (isArmorShield(blockItem) ? 'Schild' : 'Blockfähige Waffe'))
     : 'Block';
@@ -1048,12 +1060,14 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
     let lastSubHzRoll = null;
     let blockZoneUsed = false;
     let blockZoneSource = '';
+    let blockZoneRoll = null;
     if(needsPhysicalZone){
       if(rh.isBlocked){
         const bz = resolveBlockZoneForTarget(defBlockItem, targetSheet);
         zoneName = bz.zoneName;
         subZoneName = bz.subZoneName;
         blockZoneUsed = true;
+        blockZoneRoll = bz.blockZoneRoll || null;
         blockZoneSource = defShield
           ? (String(defShield.name || '').trim() || 'Schild')
           : (defBlockWeapon ? (String(defBlockWeapon.name || '').trim() || 'Blockfähige Waffe') : 'Block');
@@ -1101,6 +1115,7 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
         blockItemRed: isMlpP ? false : Boolean(rh.blockItemRed),
         blockZoneUsed: isMlpP ? false : blockZoneUsed,
         blockZoneSource: isMlpP ? '' : blockZoneSource,
+        blockZoneRoll: isMlpP ? null : blockZoneRoll,
         aimedZone: (!isMlpP && !rh.isBlocked && aimedZoneMatch) ? aimedZoneMatch : '',
         dmgType: pDef.dmgType,
         dmgTypes: [...pDef.dmgTypes],
@@ -2155,8 +2170,11 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
       <div class="text-[11px] font-bold text-indigo-300/90 flex items-center gap-1.5"><span>🧠</span><span>Mentalschaden (mLP) – keine Trefferzone; es wirkt ausschließlich mentale Rüstung (gmRP / mRS).</span></div>
     </div>` : `<div class="space-y-1.5 pt-1.5 border-t border-white/10 min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
-        <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">🎯 Trefferzone${hitEntry.isBlocked?` <span class="normal-case px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">🛡️ Blockzone: ${esc(calc.fullZoneName)}${hitEntry.blockZoneSource?` (${esc(hitEntry.blockZoneSource)})`:''}</span>`:(hitEntry.aimedZone?` <span class="normal-case px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">Gezielt: ${esc(hitEntry.aimedZone)}</span>`:'')}${hitEntry.lastHzRoll !== null ? ` • W100 = <strong class="text-amber-300">${hitEntry.lastHzRoll}</strong>` : ''}</span>
-        <button type="button" data-action="combat-roll-hz" ${hiAttr} class="btn py-0.5 px-2 text-[11px] font-extrabold border-amber-400/55 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25">${hitEntry.lastHzRoll !== null ? '🎲 Neu würfeln' : '🎯 Trefferzone auswürfeln'}</button>
+        <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">🎯 Trefferzone${hitEntry.isBlocked?` <span class="normal-case px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">🛡️ Blockzone: ${esc(calc.fullZoneName)}${hitEntry.blockZoneRoll&&hitEntry.blockZoneRoll.total>1?` • 🎲 ${hitEntry.blockZoneRoll.roll}/${hitEntry.blockZoneRoll.total}`:''}${hitEntry.blockZoneSource?` (${esc(hitEntry.blockZoneSource)})`:''}</span>`:(hitEntry.aimedZone?` <span class="normal-case px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">Gezielt: ${esc(hitEntry.aimedZone)}</span>`:'')}${hitEntry.lastHzRoll !== null ? ` • W100 = <strong class="text-amber-300">${hitEntry.lastHzRoll}</strong>` : ''}</span>
+        <div class="flex flex-wrap items-center gap-1">
+          ${hitEntry.isBlocked&&hitEntry.blockZoneRoll&&hitEntry.blockZoneRoll.total>1?`<button type="button" data-action="combat-reroll-blockzone" ${hiAttr} data-tip="Würfelt erneut zufällig unter den ${hitEntry.blockZoneRoll.total} Blockzonen (${esc((hitEntry.blockZoneRoll.candidates||[]).join(', '))})" class="btn py-0.5 px-2 text-[11px] font-extrabold border-cyan-400/60 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25">🎲 Blockzone neu</button>`:''}
+          <button type="button" data-action="combat-roll-hz" ${hiAttr} class="btn py-0.5 px-2 text-[11px] font-extrabold border-amber-400/55 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25">${hitEntry.lastHzRoll !== null ? '🎲 Neu würfeln' : '🎯 Trefferzone auswürfeln'}</button>
+        </div>
       </div>
       <div class="flex flex-wrap gap-1 min-w-0">${zoneBtnsHtml}</div>
       ${subZoneSectionHtml}
