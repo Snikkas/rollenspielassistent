@@ -228,7 +228,7 @@ export const makeBaseSection=(parentSectionId='',extra={})=>({id:uid(),name:'Neu
 export const makeSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{filterArt:''});
 export const makeSkSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{filterAttr:''});
 export const makeInvSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{name:'Neuer Beutel'});
-export const makePower=(secId='')=>({id:uid(),templateId:'',name:'',color:'',bgColor:'',sectionId:secId,collapsed:false,req:'',tier:'marginal',manualCost:false,sp:1,msp:0,showManual:false,art:'Grundaktion',artManual:false,actionSubs:[],tags:[],useCosts:[],useAmt:0,useRes:'',reserved:false,reservedCosts:[],desc:'',effects:'',rules:'',applyMods:true,bldAmt:'+1',bldStat:'LP-Max',bldMode:'stat',bldSkCnt:'1',bldSkKind:'adv',bldSkId:'',bldSitCnt:'1',bldSitKind:'adv',bldSitLabel:'',bldSitScope:'all',bldDynVar:'WA',bldDynFactor:'/2',bldDynRound:'',bldDynTarget:'desc',actionRoll:makeDefaultActionRoll(),boxH:{desc:0,effects:0,rules:0},fxDurOn:false,fxDurMode:'phases',fxDurN:1,fxDmg:'0',fxAskDmg:false,fxAskRes:false,fxXferOn:false,fxXferKind:'adv',fxXferN:1});
+export const makePower=(secId='')=>({id:uid(),templateId:'',name:'',color:'',bgColor:'',sectionId:secId,collapsed:false,req:'',tier:'marginal',manualCost:false,sp:1,msp:0,showManual:false,art:'Grundaktion',artManual:false,actionSubs:[],tags:[],useCosts:[],useAmt:0,useRes:'',reserved:false,reservedCosts:[],desc:'',effects:'',rules:'',applyMods:true,bldAmt:'+1',bldStat:'LP-Max',bldMode:'stat',bldSkCnt:'1',bldSkKind:'adv',bldSkId:'',bldSitCnt:'1',bldSitKind:'adv',bldSitLabel:'',bldSitScope:'all',bldArmorKind:'grp',bldArmorAmt:'+1',bldArmorAll:true,bldArmorZones:[],bldDynVar:'WA',bldDynFactor:'/2',bldDynRound:'',bldDynTarget:'desc',actionRoll:makeDefaultActionRoll(),boxH:{desc:0,effects:0,rules:0},fxDurOn:false,fxDurMode:'phases',fxDurN:1,fxDmg:'0',fxAskDmg:false,fxAskRes:false,fxXferOn:false,fxXferKind:'adv',fxXferN:1});
 export const makeAugment=(pid='',secId='')=>({...makePower(pid?'':String(secId||'')),id:uid(),parentPowerId:String(pid||''),art:'',actionSubs:[],tags:['Eigenschaft'],useCosts:[],useAmt:0,useRes:'',actionRoll:makeDefaultActionRoll()});
 export function syncPwUseCostsLegacy(it){
   if(!it) return;
@@ -1534,7 +1534,7 @@ export function normPwEntry(raw,isAug){
   const bh=raw?.boxH&&typeof raw.boxH==='object'?{desc:toInt(raw.boxH.desc,0),effects:toInt(raw.boxH.effects,0),rules:toInt(raw.boxH.rules,0)}:{desc:0,effects:0,rules:0};
   const col=isHex(raw?.color)?raw.color:'', bgCol=isHex(raw?.bgColor)?raw.bgColor:'';
   const applyMods=raw?.applyMods!==undefined?Boolean(raw.applyMods):true;
-  const bldMode=raw?.bldMode==='skill'?'skill':(raw?.bldMode==='dyn'?'dyn':(raw?.bldMode==='sit'?'sit':'stat'));
+  const bldMode=raw?.bldMode==='skill'?'skill':(raw?.bldMode==='dyn'?'dyn':(raw?.bldMode==='sit'?'sit':(raw?.bldMode==='armor'?'armor':'stat')));
   const rawSkCntDigits=String(raw?.bldSkCnt??'').replace(/\D/g,'');
   const rawSkCntNum=rawSkCntDigits?parseInt(rawSkCntDigits,10):0;
   const bldSkCnt=String(rawSkCntNum>=1?rawSkCntNum:1);
@@ -1546,6 +1546,10 @@ export function normPwEntry(raw,isAug){
   const bldSitKind=raw?.bldSitKind==='dis'?'dis':'adv';
   const bldSitLabel=String(raw?.bldSitLabel||'');
   const bldSitScope=String(raw?.bldSitScope||'all').trim()||'all';
+  const bldArmorKind=raw?.bldArmorKind==='gmrp'?'gmrp':'grp';
+  const bldArmorAmt=raw?.bldArmorAmt!==undefined&&raw?.bldArmorAmt!==null&&String(raw.bldArmorAmt).trim()!==''?String(raw.bldArmorAmt):'+1';
+  const bldArmorAll=raw?.bldArmorAll!==undefined?Boolean(raw.bldArmorAll):true;
+  const bldArmorZones=Array.isArray(raw?.bldArmorZones)?[...new Set(raw.bldArmorZones.map(z=>String(z||'').trim()).filter(Boolean))]:[];
   const bldDynVar=String(raw?.bldDynVar||'WA').trim()||'WA';
   const bldDynFactor=raw?.bldDynFactor!==undefined&&raw?.bldDynFactor!==null?String(raw.bldDynFactor):'/2';
   const bldDynRound=['floor','ceil','round'].includes(raw?.bldDynRound)?raw.bldDynRound:'';
@@ -1597,7 +1601,7 @@ export function normPwEntry(raw,isAug){
   const normParentId=isAug?String(raw?.parentPowerId||''):'';
   const normSecId=(isAug&&normParentId)?'':String(raw?.sectionId||'');
   const actionRoll=normActionRoll(raw?.actionRoll);
-  return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,artManual:Boolean(raw?.artManual),actionSubs,tags,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,bldSkCnt,bldSkKind,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,boxH:bh};
+  return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,artManual:Boolean(raw?.artManual),actionSubs,tags,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,bldSkCnt,bldSkKind,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldArmorKind,bldArmorAmt,bldArmorAll,bldArmorZones,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,boxH:bh};
 }
 
 function normalizeSheetObject(raw, { isForeign = false } = {}){

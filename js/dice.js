@@ -547,7 +547,7 @@ export function applyDiceAutoAdvDis(resetManual=false,M=isLobbyNeutralDice()?{te
   let c1RawAutoAdv=r1.rawAutoAdv||0;
   let c1RawAutoDis=r1.rawAutoDis||0;
   const c1AdvSrc=[...(r1.src||[])];
-  const isAimCapable=effCat==='Trefferwurf'||Boolean(effPw?.meta?.dealsEgDmg);
+  const isAimCapable=(effCat==='Trefferwurf'||Boolean(effPw?.meta?.dealsEgDmg))&&D.atkPool!=='mlp';
   const aimInfo=isAimCapable?resolveDiceAimInfo(opp):null;
   if(isAimCapable&&aimInfo&&aimInfo.active){
     const ovrSfx=aimInfo.isOvr?' • Overwrite':'';
@@ -1612,7 +1612,7 @@ export function renderDice(){
     }
 
     let aimBarHtml='';
-    if(isDmgCapable){
+    if(isDmgCapable&&atkPool!=='mlp'){
       const aim=T.aimInfo||resolveDiceAimInfo(T.opp);
       const aimOn=Boolean(aim&&aim.active);
       const modBadge=aim.mod>0?'+1V':aim.mod<0?'+1N':'±0';
