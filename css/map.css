@@ -213,8 +213,12 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
  .map-sec-pen{width:32px;min-width:32px;height:32px;padding:0;flex:none;justify-content:center}
  .map-sec-pen .map-ico{width:16px;height:16px}
  .map-now{font-size:13px}
- .map-deck{max-height:0;overflow:hidden;background:var(--surf);border-bottom:1px solid transparent;transition:max-height .34s ease}
- .map-deck.open{max-height:min(76vh,700px);display:flex;flex-direction:column;overflow:hidden;border-bottom-color:var(--bdr)}
+ .map-deck{max-height:0;overflow:hidden;background:var(--surf);border-bottom:1px solid transparent;transition:max-height .28s ease}
+ .map-deck.open{max-height:min(46vh,420px);display:flex;flex-direction:column;overflow:hidden;border-bottom-color:var(--bdr)}
+ .map-deck.resizing{transition:none!important}
+ .map-deck-resizer{flex:none;height:22px;display:flex;align-items:center;justify-content:center;cursor:ns-resize;touch-action:none;user-select:none;border-top:1px solid color-mix(in srgb,var(--bdr) 70%,transparent);background:color-mix(in srgb,var(--surf) 92%,var(--bg))}
+ .map-deck-grip{width:52px;height:5px;border-radius:999px;background:color-mix(in srgb,var(--mut) 65%,transparent);transition:background .12s ease,width .12s ease;pointer-events:none}
+ .map-deck-resizer:hover .map-deck-grip,.map-deck-resizer.dragging .map-deck-grip{width:72px;background:var(--acc)}
  .map-app:not([data-gm]) .map-deck{display:none!important}
  .map-deck-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px 0;flex:none}
  .map-deck-head strong{font-size:13px;letter-spacing:.04em;text-transform:uppercase}
@@ -296,7 +300,9 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
  .map-gear-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;padding-top:8px;border-top:1px solid var(--bdr)}
  .map-gear-actions .btn{flex:1;min-width:140px;justify-content:center}
  @media (max-width:800px){
-   .map-deck.open{max-height:min(74vh,580px)}
+   .map-deck.open{max-height:min(50vh,400px)}
+   .map-deck-resizer{height:30px}
+   .map-deck-grip{width:64px;height:6px}
    .map-deck-split{flex-direction:column}
    .map-deck-folders{width:100%;max-height:175px;border-right:none;border-bottom:2px solid var(--bdr)}
    .map-fld-tools{opacity:1}

@@ -270,5 +270,6 @@ export function deckMarkup(c) {
         </div>
         <div class="map-deck-grid">${cards}<button type="button" class="map-deck-card add" data-map="deck-create" aria-label="Neue Karte"><span>+</span><strong>Karte</strong></button></div>
       </div>
-    </div>`;
+    </div>
+    <div class="map-deck-resizer" data-map="deck-resize" role="separator" aria-orientation="horizontal" aria-label="Kartenfenster in der Höhe verstellen" title="Nach oben oder unten ziehen, um die Höhe anzupassen (Doppelklick = Standardhöhe)"><span class="map-deck-grip" aria-hidden="true"></span></div>`;
 }

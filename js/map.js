@@ -59,6 +59,7 @@ const M = {
   editText: '',
   offline: false,
   deckOpen: false,
+  deckHeight: Number(localStorage.getItem('mapDeckHeight') || 0) || 0,
   deckGear: '',
   deckArm: '',
   secEdit: '',
@@ -1161,10 +1162,29 @@ async function duplicateMap(mapId) {
   fillGear();
   toast(`✓ Karte „${src.name || 'Karte'}“ dupliziert.`);
 }
+function applyDeckHeight() {
+  const deck = $('mapDeck');
+  if (!deck) return;
+  if (!M.deckOpen) {
+    deck.style.height = '';
+    deck.style.maxHeight = '';
+    return;
+  }
+  const maxH = Math.max(220, Math.round((window.innerHeight || 720) * 0.85));
+  if (M.deckHeight > 0) {
+    const h = clamp(Math.round(M.deckHeight), 150, maxH);
+    deck.style.height = h + 'px';
+    deck.style.maxHeight = h + 'px';
+  } else {
+    deck.style.height = '';
+    deck.style.maxHeight = '';
+  }
+}
 function fillDeck() {
   const deck = $('mapDeck');
   if (!deck || !canControl()) return;
   deck.classList.toggle('open', Boolean(M.deckOpen));
+  applyDeckHeight();
   const active = document.activeElement;
   if (active && deck.contains(active) && active.matches('input,textarea,select')) return;
   const maps = M.index?.maps || [];
@@ -2445,6 +2465,18 @@ function beginPan(e) {
   $('mapStage')?.classList.add('panning');
 }
 function onPointerDown(e) {
+  const deckResizer = e.target.closest('[data-map="deck-resize"]');
+  if (deckResizer && canControl() && M.deckOpen && e.button === 0) {
+    e.preventDefault();
+    const deck = $('mapDeck');
+    const startH = deck ? deck.getBoundingClientRect().height : 320;
+    deck?.classList.add('resizing');
+    deckResizer.classList.add('dragging');
+    gesture = { type: 'deck-resize', pointerId: e.pointerId, startY: e.clientY, startH };
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { mount.setPointerCapture(e.pointerId); } catch (err) {}
+    return;
+  }
   if (!e.target.closest('#mapStage')) { M.stageFocused = false; return; }
   M.stageFocused = true;
   if (e.button === 1) { beginPan(e); return; }
@@ -2471,6 +2503,18 @@ function onPointerDown(e) {
 function onPointerMove(e) {
   if (!pointers.has(e.pointerId)) return;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (gesture?.type === 'deck-resize' && gesture.pointerId === e.pointerId) {
+    const dy = e.clientY - gesture.startY;
+    const maxH = Math.max(220, Math.round((window.innerHeight || 720) * 0.85));
+    const nextH = clamp(Math.round(gesture.startH + dy), 84, maxH);
+    const deck = $('mapDeck');
+    if (deck) {
+      deck.style.height = nextH + 'px';
+      deck.style.maxHeight = nextH + 'px';
+    }
+    gesture.curH = nextH;
+    return;
+  }
   if (gesture?.type === 'pinch' && pointers.size >= 2) {
     const arr = [...pointers.values()];
     const dist = Math.max(20, Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y));
@@ -2710,6 +2754,31 @@ function placeText(at) {
 function finishPointer(e) {
   pointers.delete(e.pointerId);
   clearHold();
+  if (gesture?.type === 'deck-resize' && gesture.pointerId === e.pointerId) {
+    const g = gesture;
+    gesture = null;
+    const deck = $('mapDeck');
+    deck?.classList.remove('resizing');
+    deck?.querySelector('.map-deck-resizer')?.classList.remove('dragging');
+    try { mount.releasePointerCapture(e.pointerId); } catch (err) {}
+    if (g.curH !== undefined) {
+      if (g.curH <= 115) {
+        M.deckOpen = false;
+        M.deckArm = '';
+        deck?.classList.remove('open');
+        mount?.querySelectorAll('[data-map="deck-toggle"]').forEach((el) => {
+          el.classList.remove('on');
+          el.setAttribute('aria-expanded', 'false');
+        });
+        applyDeckHeight();
+      } else {
+        M.deckHeight = Math.max(150, g.curH);
+        try { localStorage.setItem('mapDeckHeight', String(M.deckHeight)); } catch (err) {}
+        applyDeckHeight();
+      }
+    }
+    return;
+  }
   if (M.holdPinged) { M.holdPinged = false; gesture = null; return; }
   if (gesture?.type === 'pinch') {
     if (pointers.size < 2) gesture = null;
@@ -3762,6 +3831,12 @@ function bind() {
     anchorMenu();
   });
   mount.addEventListener('dblclick', (e) => {
+    if (e.target.closest('[data-map="deck-resize"]') && canControl()) {
+      M.deckHeight = 0;
+      try { localStorage.removeItem('mapDeckHeight'); } catch (err) {}
+      applyDeckHeight();
+      return;
+    }
     if (!e.target.closest('#mapStage') || M.tool !== 'select') return;
     const hit = hitAt(eventToWorld(e));
     if (!hit || hit.kind !== 'text') return;
