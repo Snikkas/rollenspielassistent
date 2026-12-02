@@ -692,7 +692,9 @@ export function stepInitiativeTurn(campId = getActiveInitiativeCampaignId(), del
     cur.activeEntryId = sorted[idx - 1].id;
   }
   commitInitiativeChange(cid, cur);
+  const prevPhase = S.phase;
   cur.entries.forEach(e => { if(e.charId === S.charId) mirrorEntryFx(e, S); });
+  if(S.phase !== prevPhase){ hooks.renderHeader?.(); save(false); }
 }
 
 export function setInitiativeActiveEntry(campId, entryId){
@@ -727,8 +729,20 @@ export function markKraftaktion(charId){
     hit = true;
   });
   if(!hit) return;
-  if(canManageCampaign(cid)) commitInitiativeChange(cid, cur, { broadcast:true });
-  else { cur.updatedAtMs = Date.now(); saveRegistryLocal(); updateInitiativeUI(); }
+  if(canManageCampaign(cid)){
+    commitInitiativeChange(cid, cur, { broadcast:true });
+  }else{
+    cur.updatedAtMs = Date.now();
+    saveRegistryLocal();
+    sendLiveBroadcast({
+      type: 'initiative_kraft',
+      campaignId: cid,
+      charId,
+      senderTabId: LIVE_TAB_ID,
+      tsMs: cur.updatedAtMs
+    });
+    updateInitiativeUI();
+  }
 }
 
 export function focusPhaseEnd(campId = getActiveInitiativeCampaignId()){
@@ -743,7 +757,9 @@ export function focusPhaseEnd(campId = getActiveInitiativeCampaignId()){
   sorted.forEach(e => { tickEntryFx(e, 'phase'); cycleEntryTide(e); });
   cur.atPhaseEnd = true;
   commitInitiativeChange(cid, cur);
+  const prevPhase = S.phase;
   cur.entries.forEach(e => { if(e.charId === S.charId) mirrorEntryFx(e, S); });
+  if(S.phase !== prevPhase){ hooks.renderHeader?.(); save(false); }
 }
 
 export function syncFxToIni(charId, fx, phase){
@@ -982,12 +998,35 @@ export function handleInitiativeLiveEvent(rawObj, isRealtimePush = false){
     const justActivated = !prev.active && inc.active;
     CLOUD.registry.initiatives[cid] = inc;
     saveRegistryLocal();
+    const prevPhase = S.phase;
     inc.entries.forEach(e => { if(e.charId === S.charId) mirrorEntryFx(e, S); });
+    if(S.phase !== prevPhase){ hooks.renderHeader?.(); save(false); }
     updateInitiativeUI();
     if(D.open) hooks.renderDice?.();
     updateLobbyLiveDiceDOM();
     if(isRealtimePush && justActivated && cid === getActiveInitiativeCampaignId()){
       toast('⚡ Spielleitung hat die Initiative-Reihenfolge aktiviert!');
+    }
+    return;
+  }
+
+  if(rawObj.type === 'initiative_kraft' && rawObj.charId){
+    const cur = getCampaignInitiative(cid);
+    let hit = false;
+    cur.entries.forEach(e => {
+      if(e.charId !== rawObj.charId) return;
+      e.usedKraft = true;
+      hit = true;
+    });
+    if(hit){
+      if(canManageCampaign(cid)){
+        commitInitiativeChange(cid, cur, { broadcast:true, pushRegistry:true });
+      }else{
+        cur.updatedAtMs = Math.max(cur.updatedAtMs, toInt(rawObj.tsMs, Date.now()));
+        CLOUD.registry.initiatives[cid] = cur;
+        saveRegistryLocal();
+        updateInitiativeUI();
+      }
     }
     return;
   }

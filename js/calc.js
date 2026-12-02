@@ -167,11 +167,45 @@ export function getDynPresetSelectVal(factorRaw){
   const f=String(factorRaw??'').trim();
   return DYN_FACTOR_PRESETS.some(p=>p.v===f)?f:'__custom__';
 }
+export const SIT_SCOPE_LABELS={
+  all:'Alle Proben',
+  hit:'Trefferwürfe',
+  hit_melee:'Nahkampf-Treffer',
+  hit_ranged:'Fernkampf-Treffer',
+  defense:'Abwehr/Parieren/Blocken',
+  parry:'Parieren',
+  block:'Blocken',
+  dodge:'Ausweichen'
+};
 export function getPwBuilderToken(it,sortedSkillsOpt=null,M=null,sheet=S){
   if(!it) return formatBldToken('+1','LP-Max');
   if(it.bldMode==='dyn'){
     const spec=buildDynFormulaSpec(it,M||calcActiveMods(sheet),sheet);
     return spec.evalRes.ok?spec.token:'';
+  }
+  if(it.bldMode==='sit'){
+    const lbl=String(it.bldSitLabel||'').replace(/[\[\]()]/g,'').trim();
+    if(!lbl) return '';
+    const digits=String(it.bldSitCnt??'').replace(/\D/g,'');
+    const parsed=digits?parseInt(digits,10):0;
+    const n=parsed>=1?parsed:1;
+    const wort=it.bldSitKind==='dis'?(n===1?'Nachteil':'Nachteile'):(n===1?'Vorteil':'Vorteile');
+    const rawSc=String(it.bldSitScope||'all').trim()||'all';
+    if(rawSc==='all') return `[Situativ: +${n} ${wort} (${lbl})]`;
+    if(rawSc.startsWith('attr:')){
+      const ak=rawSc.slice(5);
+      const attr=ATTRS.find(a=>a.k===ak);
+      return attr?`[Situativ: +${n} ${wort} (${lbl}) auf ${attr.k}]`:`[Situativ: +${n} ${wort} (${lbl})]`;
+    }
+    if(rawSc.startsWith('skill:')){
+      const sid=rawSc.slice(6);
+      const namedSkills=Array.isArray(sortedSkillsOpt)?sortedSkillsOpt:(sheet.skills||[]);
+      const sk=namedSkills.find(s=>s&&s.id===sid);
+      const skName=sk?String(sk.name||'').trim():'';
+      return skName?`[Situativ: +${n} ${wort} (${lbl}) auf ${skName}]`:`[Situativ: +${n} ${wort} (${lbl})]`;
+    }
+    const scLbl=SIT_SCOPE_LABELS[rawSc];
+    return scLbl?`[Situativ: +${n} ${wort} (${lbl}) auf ${scLbl}]`:`[Situativ: +${n} ${wort} (${lbl})]`;
   }
   if(it.bldMode!=='skill') return formatBldToken(it?.bldAmt,it?.bldStat);
   const digits=String(it.bldSkCnt??'').replace(/\D/g,'');
@@ -662,15 +696,48 @@ export function resolveAdvDisScope(rawTail,prep='',isParen=false,sheet=S){
   }
   return null;
 }
+export const RE_SIT_BR=/\[Situativ:\s*([+-]?\d+)\s+(Vorteil(?:e|en)?|Nachteil(?:e|en)?)\s*\(([^)\]]+)\)(?:\s+(?:auf|bei|beim|für|gegen|in|im|mit)\s+([^\]]+))?\]/gi;
+export function parseSitTokens(text,sheet=S){
+  const plain=maskDynFormulas(stripHtml(text)), out=[];
+  RE_SIT_BR.lastIndex=0;
+  let m;
+  while((m=RE_SIT_BR.exec(plain))!==null){
+    const val=Math.abs(parseInt(m[1],10));
+    if(!val) continue;
+    const kind=/^nachteil/i.test(m[2])?'dis':'adv';
+    const sitLabel=String(m[3]||'').trim();
+    if(!sitLabel) continue;
+    const scopeTail=String(m[4]||'').trim();
+    const sc=scopeTail?(resolveAdvDisScope(scopeTail,'auf',false,sheet)||resolveAdvDisScope(scopeTail,'',true,sheet)||{scope:'all',label:'Alle Proben'}):{scope:'all',label:'Alle Proben'};
+    out.push({
+      raw:m[0],
+      val,
+      kind,
+      sitLabel,
+      scope:sc.scope,
+      label:sc.label,
+      skillId:sc.skillId||null,
+      skillName:sc.skillName||'',
+      attrKey:sc.attrKey||'',
+      idx:m.index,
+      len:m[0].length,
+      isBracket:true,
+      isSitToken:true
+    });
+  }
+  return out;
+}
 export const RE_ADV_BR=/\[([+-]?\d+)\s+(Vorteil(?:e|en)?|Nachteil(?:e|en)?)(?:\s+([^\]]+))?\]/gi;
 export const RE_NAT=/([+-]?\d+|\bein(?:en|em)?\b|\bzwei\b|\bdrei\b|\bvier\b|\bfünf\b)\s+(Vorteil(?:e|en)?|Nachteil(?:e|en)?)(?:(\s*\()((?:[^()\n]|\([^()\n]*\))+)(\))|(\s+(?:auf|mit|bei|beim|für|gegen|in|im|zu)\s+)([^.,;!\n\r\]]+))?/gi;
 export const RE_ADV_REV=/(?:(?:auf|bei|beim|für|mit)\s+)?([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß0-9()/ -]{1,34}?)\s+(?:haben|hat|erhalten|erhält|erhaelt|erhältst|bekommen|bekommt|bekommst|gewähren|gewährt)\s+(?:du\s+)?([+-]?\d+|\bein(?:en)?\b|\bzwei\b|\bdrei\b|\bvier\b|\bfünf\b)\s+(Vorteil(?:e|en)?|Nachteil(?:e|en)?)\b/gi;
 export function parseAdvDisTokens(text,sheet=S){
   const plain=maskDynFormulas(stripHtml(text)), out=[], used=[];
+  parseSitTokens(text,sheet).forEach(st=>{used.push([st.idx,st.idx+st.len]);});
   const overlaps=(s,e)=>used.some(([u1,u2])=>s<u2&&e>u1);
   RE_ADV_BR.lastIndex=0;
   let m;
   while((m=RE_ADV_BR.exec(plain))!==null){
+    if(overlaps(m.index,m.index+m[0].length)) continue;
     const val=parseInt(m[1],10), kind=/^nachteil/i.test(m[2])?'dis':'adv';
     let rest=String(m[3]||'').trim(), isP=true, prep='';
     if(rest.startsWith('(')&&rest.endsWith(')')) rest=rest.slice(1,-1).trim();
@@ -727,10 +794,11 @@ export function parseAdvDisTokens(text,sheet=S){
 }
 export function getAllParsedEffectChips(text,sheet=S){
   const stToks=parseStatusTokens(text);
-  const overlapsSt=(s,e)=>stToks.some(k=>s<k.idx+k.len&&e>k.idx);
-  const ad=parseAdvDisTokens(text,sheet).filter(t=>!overlapsSt(t.idx,t.idx+t.len)).map(t=>({...t,chipType:t.kind==='dis'?'dis':'adv'}));
-  const st=parseEffectTokens(text,sheet).filter(t=>!overlapsSt(t.idx,t.idx+t.len)&&!ad.some(a=>t.idx<a.idx+a.len&&t.idx+t.len>a.idx)).map(t=>({...t,chipType:'stat'}));
-  return [...st,...ad,...stToks].sort((a,b)=>a.idx-b.idx);
+  const sitToks=parseSitTokens(text,sheet).map(t=>({...t,chipType:'sit'}));
+  const overlapsSpecial=(s,e)=>stToks.some(k=>s<k.idx+k.len&&e>k.idx)||sitToks.some(k=>s<k.idx+k.len&&e>k.idx);
+  const ad=parseAdvDisTokens(text,sheet).filter(t=>!overlapsSpecial(t.idx,t.idx+t.len)).map(t=>({...t,chipType:t.kind==='dis'?'dis':'adv'}));
+  const st=parseEffectTokens(text,sheet).filter(t=>!overlapsSpecial(t.idx,t.idx+t.len)&&!ad.some(a=>t.idx<a.idx+a.len&&t.idx+t.len>a.idx)).map(t=>({...t,chipType:'stat'}));
+  return [...st,...ad,...sitToks,...stToks].sort((a,b)=>a.idx-b.idx);
 }
 let _modsCacheMap=new WeakMap(), _modsCacheQueued=false;
 export function invalidateModsCache(sheet=null){
@@ -742,13 +810,14 @@ export function calcActiveMods(sheet=S){
   const cached=_modsCacheMap.get(target);
   if(cached) return cached;
   const keys=['ST','KO','PR','GW','WA','IN','AU','WK','lpMax','mlpMax','lpRegen','mlpRegen','ini','apMax','mapMax','cresMax','spMod','woundLight','woundMedium','woundHeavy','traumaLight','traumaMedium','traumaHeavy','bst','moveBase','armor','mentalArmor','testTh','critHit','critAll'];
-  const M={src:{},extraSec:{},advDis:[],crits:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
+  const M={src:{},extraSec:{},advDis:[],crits:[],customSit:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
   (target.extraSecList||[]).forEach(x=>{M.extraSec[x.id]=0;M.src['ex_'+x.id]=[];});
   const add=(k,v,it,isAug)=>{if(!v)return;M[k]+=v;const nm=String(it.name||'').trim()||(isAug?'Unbenanntes Augment':'Unbenannte Kraft');M.src[k].push({val:v,name:nm,kind:isAug?'Augment':'Kraft'});};
   const cnLow=cresName(target).toLowerCase();
   const proc=(it,isAug)=>{
     if(it.applyMods===false) return;
     const srcNm=String(it.name||'').trim()||(isAug?'Unbenanntes Augment':'Unbenannte Kraft'),srcKd=isAug?'Augment':'Kraft';
+    parseSitTokens(it.effects,target).forEach(st=>{if(st.val)M.customSit.push({...st,srcName:srcNm,srcKind:srcKd,srcId:it.id||''});});
     parseAdvDisTokens(it.effects,target).forEach(ad=>{if(ad.val)M.advDis.push({...ad,srcName:srcNm,srcKind:srcKd});});
     parseEffectTokens(it.effects,target).forEach(({val,name})=>{
       const nl=name.toLowerCase(), nu=name.toUpperCase();
@@ -878,20 +947,30 @@ export function calcActiveMods(sheet=S){
         }else if(em.kind==='adv'||em.kind==='dis'){
           const v=Math.max(0,Math.abs(toInt(em.val,0)));
           if(!v) return;
+          const isSit=Boolean(em.situational);
+          const itemKindTag=isInv?'inv':(srcKind==='Waffe'?'weapon':'armor');
+          const pushTarget=(entry)=>{
+            if(isSit){
+              const sLbl=String(em.sitLabel||'').trim()||`${srcNm}: ${entry.label}`;
+              M.customSit.push({...entry,sitLabel:sLbl,itemKind:itemKindTag,itemId:it.id||'',srcId:`eq_${it.id||''}_${em.id||''}`});
+            }else{
+              M.advDis.push(entry);
+            }
+          };
           if(t.startsWith('attr:')){
             const ak=t.slice(5);
             if(ATTRS.some(a=>a.k===ak)){
-              M.advDis.push({raw:`${fmtSign(v)} ${em.kind==='dis'?'Nachteil':'Vorteil'} (${ak})`,val:v,kind:em.kind,scope:'attr',attrKey:ak,label:`${ak}-Tests`,srcName:srcNm,srcKind});
+              pushTarget({raw:`${fmtSign(v)} ${em.kind==='dis'?'Nachteil':'Vorteil'} (${ak})`,val:v,kind:em.kind,scope:'attr',attrKey:ak,label:`${ak}-Tests`,srcName:srcNm,srcKind});
             }
           }else if(t.startsWith('skill:')){
             const sid=t.slice(6);
             const sk=(target.skills||[]).find(s=>s&&s.id===sid);
             const sn=sk?String(sk.name||'').trim():String(em.targetLabel||'Fertigkeit').trim();
-            M.advDis.push({raw:`${fmtSign(v)} ${em.kind==='dis'?'Nachteil':'Vorteil'} (${sn})`,val:v,kind:em.kind,scope:'skill',skillId:sk?sk.id:sid,skillName:sn,label:sn,srcName:srcNm,srcKind});
+            pushTarget({raw:`${fmtSign(v)} ${em.kind==='dis'?'Nachteil':'Vorteil'} (${sn})`,val:v,kind:em.kind,scope:'skill',skillId:sk?sk.id:sid,skillName:sn,label:sn,srcName:srcNm,srcKind});
           }else if(t.startsWith('scope:')){
             const sc=t.slice(6);
             const scLbl=({all:'Alle Proben',hit:'Trefferwürfe',hit_melee:'Nahkampf-Treffer',hit_ranged:'Fernkampf-Treffer',defense:'Abwehr/Parieren/Blocken',parry:'Parieren',block:'Blocken',dodge:'Ausweichen'})[sc]||sc;
-            M.advDis.push({raw:`${fmtSign(v)} ${em.kind==='dis'?'Nachteil':'Vorteil'} (${scLbl})`,val:v,kind:em.kind,scope:sc,label:scLbl,srcName:srcNm,srcKind});
+            pushTarget({raw:`${fmtSign(v)} ${em.kind==='dis'?'Nachteil':'Vorteil'} (${scLbl})`,val:v,kind:em.kind,scope:sc,label:scLbl,srcName:srcNm,srcKind});
           }
         }
       });
@@ -1276,6 +1355,23 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
       srcKind:'Waffen-Tag'
     });
   }
+  (mods.customSit||[]).forEach(cs=>{
+    if(!cs||!cs.val) return;
+    if(cs.itemKind==='weapon'&&ctx.weaponId&&cs.itemId&&cs.itemId!==ctx.weaponId&&!['all','attr','skill'].includes(cs.scope)) return;
+    if(!matchesScope(cs)) return;
+    const slug=String(cs.sitLabel||'sit').toLowerCase().replace(/[^a-z0-9äöüß]+/g,'_').replace(/^_+|_+$/g,'')||'sit';
+    const sitKey=`csit_${cs.kind}_${slug}_${String(cs.srcId||cs.srcName||'').replace(/[^a-z0-9_]+/gi,'').slice(0,18)}`;
+    addSitOpt(sitKey,{
+      val:cs.val,
+      kind:cs.kind,
+      scope:cs.scope,
+      label:`${cs.sitLabel}${cs.scope&&cs.scope!=='all'&&cs.label?` (${cs.label})`:''}`,
+      sitKey,
+      sitLabel:cs.sitLabel,
+      srcName:cs.srcName||cs.sitLabel,
+      srcKind:cs.srcKind||'Situativ'
+    });
+  });
   const sitOptions=[];
   sitMap.forEach(g=>{
     const on=Boolean(sitActive[g.sitKey]);
@@ -1662,10 +1758,14 @@ export function cleanPwForPowerExport(rawIt,isAug=false){
     applyMods:Boolean(n.applyMods),
     bldAmt:String(n.bldAmt||'+1'),
     bldStat:String(n.bldStat||'LP-Max'),
-    bldMode:n.bldMode==='skill'?'skill':(n.bldMode==='dyn'?'dyn':'stat'),
+    bldMode:n.bldMode==='skill'?'skill':(n.bldMode==='dyn'?'dyn':(n.bldMode==='sit'?'sit':'stat')),
     bldSkCnt:String(n.bldSkCnt||'1'),
     bldSkKind:n.bldSkKind==='dis'?'dis':'adv',
     bldSkId:String(n.bldSkId||''),
+    bldSitCnt:String(n.bldSitCnt||'1'),
+    bldSitKind:n.bldSitKind==='dis'?'dis':'adv',
+    bldSitLabel:String(n.bldSitLabel||''),
+    bldSitScope:String(n.bldSitScope||'all'),
     bldDynVar:String(n.bldDynVar||'WA'),
     bldDynFactor:n.bldDynFactor!==undefined&&n.bldDynFactor!==null?String(n.bldDynFactor):'/2',
     bldDynRound:['floor','ceil','round'].includes(n.bldDynRound)?n.bldDynRound:'',
@@ -2416,9 +2516,16 @@ export function getPowerActionRollMeta(it,M=null,sheet=S){
   const attrVal=attrKey?getAttrTot(attrKey,mods,sheet):0;
   const pool=attrVal+skBonus;
   const rollCat=ar.rollCat||'Normaler Test';
-  const dmgPool=ar.dmgPool==='mlp'?'mlp':'lp';
+  const dmgPool=['lp','mlp','both'].includes(ar.dmgPool)?ar.dmgPool:'lp';
   const bonusEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonus,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
-  const dmgOpt=(ar.dealsEgDmg&&ar.replaceDmgType&&ar.dmgType)?dmgTypeLabelToOpt(ar.dmgType,bonusEval.val):null;
+  const bonusMlpEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonusMlp,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
+  const dmgTypes=Array.isArray(ar.dmgTypes)&&ar.dmgTypes.length?ar.dmgTypes:(ar.replaceDmgType&&ar.dmgType?[ar.dmgType]:[]);
+  const dmgTypesMlp=Array.isArray(ar.dmgTypesMlp)?ar.dmgTypesMlp:[];
+  const replaceDmgType=Boolean(ar.dealsEgDmg&&ar.replaceDmgType&&dmgTypes.length);
+  const replaceDmgTypeMlp=Boolean(ar.dealsEgDmg&&ar.replaceDmgTypeMlp&&dmgTypesMlp.length);
+  const dmgTypeStr=dmgTypes.join(' + ')||(ar.dmgType||'');
+  const dmgTypeMlpStr=dmgTypesMlp.join(' + ');
+  const dmgOpt=(replaceDmgType&&dmgTypes[0])?dmgTypeLabelToOpt(dmgTypes[0],bonusEval.val):null;
   const missingSkillName=(!sk&&ar.skillName)?ar.skillName:'';
   return {
     enabled:Boolean(ar.enabled),
@@ -2434,8 +2541,14 @@ export function getPowerActionRollMeta(it,M=null,sheet=S){
     dmgPool,
     dmgBonusVal:bonusEval.val,
     dmgBonusEval:bonusEval,
-    replaceDmgType:Boolean(ar.replaceDmgType&&ar.dealsEgDmg),
-    dmgType:ar.dmgType||'',
+    dmgBonusMlpVal:bonusMlpEval.val,
+    dmgBonusMlpEval:bonusMlpEval,
+    replaceDmgType,
+    dmgType:dmgTypeStr,
+    dmgTypes,
+    replaceDmgTypeMlp,
+    dmgTypeMlp:dmgTypeMlpStr,
+    dmgTypesMlp,
     dmgOpt,
     hasSelfMod:Boolean(ar.hasSelfMod&&ar.selfModVal>0),
     selfModKind:ar.selfModKind,
@@ -2588,6 +2701,10 @@ export function formatEqModShort(mod,sheet=S){
     return `${vTxt} ${lbl}`;
   }
   const v=Math.max(1,Math.abs(toInt(mod.val,1)));
+  if(mod.situational){
+    const sLbl=String(mod.sitLabel||'').trim()||lbl;
+    return `☑️ ${sLbl} (+${v}${mod.kind==='dis'?'N':'V'})`;
+  }
   return `+${v}${mod.kind==='dis'?'N':'V'} ${lbl}`;
 }
 

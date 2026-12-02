@@ -42,7 +42,7 @@ export function chatHtml(c) {
      <div id="mapChatLog" class="map-chat-log">${rows || '<p class="map-note">Noch keine Nachrichten.</p>'}</div>
      <form class="map-chat-form" data-map="chat-send">
        <label class="map-chat-pick"><span class="map-note">Charakter</span><span class="map-chat-name">${pickAva}<select id="mapChatWho" class="inp">${opts || '<option value="">Kein Charakter in der Kampagne</option>'}</select></span></label>
-       <textarea id="mapChatText" class="inp" rows="3" maxlength="400" placeholder="Nachricht"></textarea>
+       <textarea id="mapChatText" class="inp" rows="3" maxlength="400" placeholder="Nachricht (Enter: Senden, Shift/Strg+Enter: Umbruch)"></textarea>
        <button type="submit" class="btn btn-pri">Senden</button>
      </form>
    </div>`;

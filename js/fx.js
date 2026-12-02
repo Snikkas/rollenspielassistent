@@ -366,6 +366,50 @@ export function finishDeploy(kind, id, opts = {}){
   return { ok:true, openDice };
 }
 
+export function applyPowerRollDeployment(kind, id, { spendResources = true } = {}){
+  const it = findPwItem(kind, id);
+  if(!it) return { ok:true, parts:[], isKraftaktion:false };
+  const nm = String(it.name || '').trim() || (kind === 'augment' ? 'Augment' : 'Kraft');
+  const kraft = isKraft(it);
+  const parts = [];
+  if(spendResources){
+    const reservedNow = maybeReserveOnUse(it);
+    const spent = spendCosts(it, null, reservedNow);
+    if(!spent.ok) return { ok:false, msg:spent.msg, parts:[], isKraftaktion:kraft };
+    parts.push(...spent.parts);
+    const mode = it.fxDurOn ? normDurMode(it.fxDurMode) : '';
+    const dmg = Math.max(0, toInt(it.fxDmg, 0));
+    const dmgName = String(it.fxDmgName || '').trim();
+    if(mode){
+      const left = startLeft(mode, it.fxDurN);
+      upsertActiveFx({ id: uid(), powerId: it.id, kind, name: nm, mode, left, dmg, dmgName, fromIni: true, adv: null }, S);
+      parts.push(durLabel(mode, left));
+      if(dmg) parts.push(`+${dmg} Schaden`);
+    }else if(dmg){
+      upsertActiveFx({ id: uid(), powerId: it.id, kind, name: nm, mode:'phases', left: 1, dmg, dmgName, fromIni: true, adv: null }, S);
+      parts.push(`+${dmg} Schaden diese Phase`);
+    }
+    const stToks = parseStatusTokens(it.effects) || [];
+    if(stToks.length){
+      withPoolSync(() => {
+        stToks.forEach(tk => {
+          const def = STATUS_DEFS.find(d => d.k === tk.statusKey);
+          if(!def) return;
+          if(!S.statusEffects[def.k]) S.statusEffects[def.k] = { active:false, stacks:1, iniDir:def.k === 'abgelenkt' ? -1 : 1, statOvr:'', advOvr:'' };
+          S.statusEffects[def.k].active = true;
+          S.statusEffects[def.k].stacks = Math.max(1, toInt(tk.stacks, 1));
+        });
+      });
+    }
+    if(kraft) hooks.markKraftaktion?.(S.charId);
+    pushFxToIni(S);
+    if(parts.length || stToks.length || kraft) save();
+  }else if(kraft){
+    hooks.markKraftaktion?.(S.charId);
+  }
+  return { ok:true, parts, isKraftaktion:kraft, name:nm };
+}
+
 export function acceptFxRequest(req){
   if(!req || req.toCharId !== S.charId) return;
   const n = Math.max(1, toInt(req.n, 1));
