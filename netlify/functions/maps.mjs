@@ -308,7 +308,13 @@ function publicDefaults(index) {
   const out = {};
   for (const [id, box] of Object.entries(raw)) {
     if (!id) continue;
-    out[id] = { w: clamp(int(box?.w, 64), 16, 512), h: clamp(int(box?.h, 64), 16, 512), bars: Array.isArray(box?.bars) ? box.bars.map((x) => String(x || "")).slice(0, 8) : ["lp", "mlp"] };
+    out[id] = {
+      w: clamp(int(box?.w, 64), 16, 512),
+      h: clamp(int(box?.h, 64), 16, 512),
+      bars: Array.isArray(box?.bars) ? box.bars.map((x) => String(x || "")).slice(0, 8) : ["lp", "mlp"],
+      barPlace: ["below", "above", "over-top", "over-bottom"].includes(box?.barPlace) ? box.barPlace : "below",
+      namePlace: box?.namePlace === "above" ? "above" : "below"
+    };
   }
   return out;
 }
@@ -643,7 +649,13 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
     const id = String(op.id || "");
     if (!id) return json({ error: "Kein Token." }, 400);
     if (op.reset) delete index.tokenDefaults[id];
-    else index.tokenDefaults[id] = { w: clamp(int(op.w, 64), 16, 512), h: clamp(int(op.h, 64), 16, 512), bars: Array.isArray(op.bars) ? op.bars.map((x) => String(x || "")).filter(Boolean).slice(0, 8) : ["lp", "mlp"] };
+    else index.tokenDefaults[id] = {
+      w: clamp(int(op.w, 64), 16, 512),
+      h: clamp(int(op.h, 64), 16, 512),
+      bars: Array.isArray(op.bars) ? op.bars.map((x) => String(x || "")).filter(Boolean).slice(0, 8) : ["lp", "mlp"],
+      barPlace: ["below", "above", "over-top", "over-bottom"].includes(op.barPlace) ? op.barPlace : "below",
+      namePlace: op.namePlace === "above" ? "above" : "below"
+    };
   } else if (kind === "setMapThumb") {
     const hit = index.maps.find((m) => m && m.id === String(op.mapId || ""));
     if (!hit) return json({ error: "Karte nicht gefunden." }, 404);

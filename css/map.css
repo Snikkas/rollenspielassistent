@@ -41,8 +41,9 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
 .map-hit img{width:100%;height:100%;object-fit:cover;border-radius:8px;pointer-events:none}
 .map-tok-face{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:0;flex:1;font-weight:900;font-size:18px;overflow:hidden}
 .map-tok-bars{display:flex;flex-direction:column;gap:2px;padding:2px 4px 0}
-.map-tok-bars i{display:block;height:3px;border-radius:2px;background:color-mix(in srgb,var(--c,#f43f5e) 28%,transparent);position:relative}
+.map-tok-bars i{display:block;height:3px;border-radius:2px;background:color-mix(in srgb,var(--c,#f43f5e) 28%,transparent);position:relative;overflow:visible}
 .map-tok-bars i::after{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--w,0%);background:var(--c,#f43f5e);border-radius:2px}
+.map-tok-bars i.over::before{content:"+";position:absolute;left:calc(100% + 1px);top:50%;transform:translateY(-50%);font-style:normal;font-size:8px;line-height:1;font-weight:900;color:var(--c,#f43f5e);text-shadow:0 0 2px rgba(0,0,0,.95),0 0 1px rgba(0,0,0,.95);pointer-events:none;z-index:2}
  .map-tok-name{display:block;width:max-content;max-width:none;padding:1px 4px 3px;font-size:10px;font-weight:800;text-align:center;white-space:nowrap}
 .map-img{padding:0;overflow:hidden;background:#000}
 .map-gm-wrap,.map-gm-wrap *{position:absolute;inset:0;pointer-events:none}

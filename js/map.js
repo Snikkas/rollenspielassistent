@@ -5,8 +5,9 @@ import { $, esc, toInt, uid } from './utils.js';
 import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, optMarkup, deckMarkup } from './map-face.js';
  import { chatHtml, optionsHtml, mapPref, diceLine } from './map-chat.js';
  import { PALETTES } from './constants.js';
- import { hooks } from './ui-hooks.js';
- import { openInitiativePopout } from './initiative.js';
+import { hooks } from './ui-hooks.js';
+import { openInitiativePopout } from './initiative.js';
+import { getLpMax, getMlpMax, getApMax, getMapMax, getCresMax, getExtraSecMax } from './calc.js';
 
 const CELL = 64;
 const COLORS = ['#000000','#ffffff','#f43f5e','#fb7185','#f59e0b','#facc15','#84cc16','#22c55e','#14b8a6','#38bdf8','#2563eb','#6366f1','#a78bfa','#e879f9','#94a3b8','#7c2d12'];
@@ -61,7 +62,9 @@ const M = {
   deckGear: '',
   deckArm: '',
   secEdit: '',
-  thumbFor: ''
+  thumbFor: '',
+  chatPinned: true,
+  chatScrollTop: 0
 };
 
 let mount = null;
@@ -164,7 +167,17 @@ async function saveOffline(op) {
   }
   if (op?.kind === 'delActor') pack.actors = (pack.actors || []).filter((a) => a.id !== op.id);
   if (op?.kind === 'setResColors') pack.resColors = { ...(pack.resColors || {}), lp: op.lp, mlp: op.mlp, ap: op.ap, map: op.map };
-  if (op?.kind === 'setTokenDefault') { pack.tokenDefaults = pack.tokenDefaults || {}; if (op.reset) delete pack.tokenDefaults[op.id]; else pack.tokenDefaults[op.id] = { w: op.w, h: op.h, bars: op.bars }; }
+  if (op?.kind === 'setTokenDefault') {
+    pack.tokenDefaults = pack.tokenDefaults || {};
+    if (op.reset) delete pack.tokenDefaults[op.id];
+    else pack.tokenDefaults[op.id] = {
+      w: op.w,
+      h: op.h,
+      bars: op.bars,
+      barPlace: ['below', 'above', 'over-top', 'over-bottom'].includes(op.barPlace) ? op.barPlace : 'below',
+      namePlace: op.namePlace === 'above' ? 'above' : 'below'
+    };
+  }
   if (op?.kind === 'setCharImage') { pack.charImages = pack.charImages || {}; if (op.imgId) pack.charImages[op.charId] = op.imgId; else delete pack.charImages[op.charId]; }
   pack.images = pack.images || {};
   M.images.forEach((url, imgId) => { pack.images[imgId] = url; });
@@ -342,27 +355,50 @@ function charRow(id) {
   return (CLOUD.list || []).find((c) => c && c.id === id) || null;
 }
 function extraBars(id) {
-  const sheet = getCachedForeignSheet(id) || (S.charId === id ? S : null);
+  const sheet = S.charId === id ? S : getCachedForeignSheet(id);
   const out = [];
   const custom = sheet?.customRes;
-  if (custom && String(custom.name || '').trim()) out.push({ id: 'cres', name: custom.name, current: custom.current, color: custom.color });
-  (sheet?.extraSecList || []).forEach((x) => { if (x && x.id) out.push({ id: x.id, name: x.name, current: x.current, color: x.color }); });
+  if (custom && String(custom.name || '').trim()) {
+    let rawMax = toInt(custom.max, 0);
+    try { if (sheet?.attributes) rawMax = getCresMax(null, sheet); } catch (e) {}
+    out.push({ id: 'cres', name: custom.name, current: custom.current, max: rawMax, color: custom.color });
+  }
+  (sheet?.extraSecList || []).forEach((x) => {
+    if (!x || !x.id) return;
+    let rawMax = toInt(x.max, 0);
+    try { if (sheet?.attributes) rawMax = getExtraSecMax(x, null, sheet); } catch (e) {}
+    out.push({ id: x.id, name: x.name, current: x.current, max: rawMax, color: x.color });
+  });
   return out;
 }
 function barInfo(charId, key) {
   const ch = charRow(charId);
   const own = S.charId === charId && S.secondary;
+  const sheet = own ? S : getCachedForeignSheet(charId);
   if (CORE[key]) {
     const curKey = key + 'Current';
     const maxKey = key + 'Max';
     const current = own ? toInt(S.secondary[curKey], toInt(ch?.[curKey], 0)) : toInt(ch?.[curKey], 0);
-    const max = Math.max(toInt(ch?.[maxKey], 0), current, 1);
-    return { label: CORE[key].label, color: CORE[key].color, current, max };
+    let rawMax = toInt(ch?.[maxKey], 0);
+    if (sheet?.attributes) {
+      try {
+        if (key === 'lp') rawMax = getLpMax(null, sheet);
+        else if (key === 'mlp') rawMax = getMlpMax(null, sheet);
+        else if (key === 'ap') rawMax = getApMax(null, sheet);
+        else if (key === 'map') rawMax = getMapMax(null, sheet);
+      } catch (e) {}
+    }
+    const max = Math.max(rawMax, 1);
+    const over = rawMax > 0 && current > rawMax;
+    return { label: CORE[key].label, color: CORE[key].color, current, max, rawMax, over };
   }
   const ex = extraBars(charId).find((x) => x && x.id === key);
   if (!ex) return null;
   const current = toInt(ex.current, 0);
-  return { label: String(ex.name || key), color: hexOk(ex.color) ? ex.color : '#34d399', current, max: Math.max(toInt(ex.max, 0), current, 1) };
+  const rawMax = toInt(ex.max, 0);
+  const max = Math.max(rawMax, 1);
+  const over = rawMax > 0 && current > rawMax;
+  return { label: String(ex.name || key), color: hexOk(ex.color) ? ex.color : '#34d399', current, max, rawMax, over };
 }
 function barsHtml(charId, keys) {
   const list = Array.isArray(keys) && keys.length ? keys : ['lp', 'mlp'];
@@ -370,7 +406,7 @@ function barsHtml(charId, keys) {
     const b = barInfo(charId, k);
     if (!b) return '';
     const pct = Math.max(0, Math.min(100, Math.round(b.current / b.max * 100)));
-    return `<i style="--w:${pct}%;--c:${b.color}"></i>`;
+    return `<i class="${b.over ? 'over' : ''}" style="--w:${pct}%;--c:${b.color}"></i>`;
   }).join('');
 }
 function portrait(charId) {
@@ -681,10 +717,33 @@ function galleryHtml() {
   const items = (M.index?.gallery || []).map((g) => `<button type="button" class="map-row" data-map="gallery-place" data-id="${esc(g.id)}"><span>${esc(g.name || 'Bild')}</span></button>`).join('');
   return `<section><h2>Galerie</h2><div class="map-list">${items || '<p class="map-note">Noch keine Bilder.</p>'}</div><button type="button" class="btn" data-map="gallery-add">Bild laden</button></section>`;
 }
+function syncChatScroll(forceBottom = false) {
+  const log = $('mapChatLog');
+  if (!log) return;
+  if (forceBottom) M.chatPinned = true;
+  if (M.chatPinned !== false) {
+    log.scrollTop = log.scrollHeight;
+    M.chatScrollTop = log.scrollTop;
+    requestAnimationFrame(() => {
+      const el = $('mapChatLog');
+      if (el && M.chatPinned !== false) {
+        el.scrollTop = el.scrollHeight;
+        M.chatScrollTop = el.scrollTop;
+      }
+    });
+  } else {
+    log.scrollTop = Math.max(0, Math.min(log.scrollHeight, toInt(M.chatScrollTop, 0)));
+  }
+}
 function fillSide() {
   const side = $('mapSide');
   if (!side) return;
-   const prev = $('mapSideBody');
+  const prev = $('mapSideBody');
+  const prevLog = $('mapChatLog');
+  if (prevLog) {
+    M.chatPinned = (prevLog.scrollHeight - prevLog.scrollTop - prevLog.clientHeight) <= 18;
+    M.chatScrollTop = prevLog.scrollTop;
+  }
   const top = prev ? prev.scrollTop : (M.sideScroll || 0);
   const active = document.activeElement;
   if (active && prev?.contains(active) && active.matches('input,textarea')) return;
@@ -746,6 +805,7 @@ function fillSide() {
   const body = $('mapSideBody');
   if (body) body.scrollTop = top;
   M.sideScroll = top;
+  if (M.sideTab === 'chat' && !M.optsOpen) syncChatScroll(false);
 }
 function playerFace(user) {
   const chars = campChars().filter((ch) => low(getCharOwner(ch.id)) === low(user) && !isEnemySheet(ch.id));
@@ -1139,7 +1199,16 @@ async function commit(op, retry = true) {
    const typing = document.activeElement && document.activeElement.id === 'mapChatText';
    if (typing) {
      const log = $('mapChatLog');
-     if (log) log.insertAdjacentHTML('beforeend', `<article class="map-chat-line ${msg.kind === 'dice' ? 'dice' : ''}"><strong>${esc(msg.charName || msg.user || '')}</strong><p>${esc(msg.text || '')}</p></article>`);
+     if (log && (diceFeedOn() || msg.kind !== 'dice')) {
+       const empty = log.querySelector('.map-note');
+       if (empty) empty.remove();
+       const who = msg.charName || msg.user || 'Spieler';
+       const mine = String(msg.user || '').toLowerCase() === String(CLOUD.currentUser || '').toLowerCase();
+       const face = chatSpeakers().find((s) => s.id && s.id === msg.charId);
+       const ava = face?.img ? `<img class="map-chat-ava" src="${esc(face.img)}" alt="">` : '';
+       log.insertAdjacentHTML('beforeend', `<article class="map-chat-line ${msg.kind === 'dice' ? 'dice' : ''} ${mine ? 'mine' : ''}"><span class="map-chat-name">${ava}<strong>${esc(who)}</strong></span><p>${esc(msg.text || '')}</p></article>`);
+       syncChatScroll(false);
+     }
      return;
    }
    const side = $('mapSide');
@@ -1150,10 +1219,14 @@ async function commit(op, retry = true) {
    if (M.offline || !CLOUD.currentUser) return;
    const data = await post({ action: 'chat', op: 'load' });
    if (!data?.ok) return;
-   M.chat = data.msgs || [];
+   const next = data.msgs || [];
+   const prevSig = (M.chat || []).map((m) => `${m?.id || ''}:${m?.text || ''}`).join('\n');
+   const nextSig = next.map((m) => `${m?.id || ''}:${m?.text || ''}`).join('\n');
+   if (prevSig === nextSig) return;
+   M.chat = next;
    const side = $('mapSide');
    if (side) side.dataset.sig = '';
-   if (M.sideTab === 'chat') fillSide();
+   if (M.sideTab === 'chat' && !M.optsOpen) fillSide();
  }
  async function sendChat(text, extra = {}) {
    const body = String(text || '').trim();
@@ -1163,6 +1236,7 @@ async function commit(op, retry = true) {
    const id = extra.id || ('c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
    const data = await post({ action: 'chat', op: 'send', id, text: body, kind: extra.kind || 'say', charId, charName: extra.charName || speaker?.name || CLOUD.currentUser });
    if (!data?.ok) { toast(data?.error || 'Nicht gesendet.'); return; }
+   if ((extra.kind || 'say') !== 'dice') M.chatPinned = true;
    noteChat(data.msg || { id, text: body, user: CLOUD.currentUser, charId, charName: extra.charName || speaker?.name || CLOUD.currentUser, kind: extra.kind || 'say' });
    broadcast({ kind: 'chat', msg: data.msg }, { ephemeral: true });
  }
@@ -1435,8 +1509,9 @@ async function saveSettings(partial) {
 }
 function placeToken(charId, label, at, extra = {}) {
   const key = extra.actorId || charId;
-  const w = M.index?.tokenDefaults?.[key]?.w || 64;
-  const h = M.index?.tokenDefaults?.[key]?.h || 64;
+  const def = M.index?.tokenDefaults?.[key] || {};
+  const w = def.w || 64;
+  const h = def.h || 64;
   const raw = { x: at.x - w / 2, y: at.y - h / 2, w, h };
   const box = snapBox(raw, !M.scene?.settings?.gridOn);
   const token = {
@@ -1449,7 +1524,9 @@ function placeToken(charId, label, at, extra = {}) {
     label: label || charRow(charId)?.name || 'Token',
     imgId: extra.imgId || (charId && M.index?.charImages?.[charId]) || '',
     actorId: extra.actorId || '',
-    bars: M.index?.tokenDefaults?.[key]?.bars || ['lp', 'mlp'],
+    bars: Array.isArray(def.bars) && def.bars.length ? def.bars.slice() : ['lp', 'mlp'],
+    barPlace: ['below', 'above', 'over-top', 'over-bottom'].includes(def.barPlace) ? def.barPlace : 'below',
+    namePlace: def.namePlace === 'above' ? 'above' : 'below',
     seq: 1,
     owner: low(CLOUD.currentUser)
   };
@@ -1764,7 +1841,7 @@ function anchorPop(pop, hit) {
   }
   const top = worldToScreen(b.x + b.w / 2, b.y);
   pop.style.left = Math.round(top.x - w / 2) + 'px';
-  pop.style.top = Math.round(top.y - h - 10) + 'px';
+  pop.style.top = Math.round(top.y - h - 46) + 'px';
 }
 function anchorMenu() {
   const menu = $('mapMenu');
@@ -2386,7 +2463,15 @@ function onClick(e) {
   if (!b || !mount.contains(b)) return;
   const act = b.dataset.map;
   if (act === 'toggle-chars') { M.charsOpen = !M.charsOpen; $('mapSide').dataset.sig = ''; fillSide(); paint(false); return; }
-   if (act === 'side-tab') { M.optsOpen = false; M.sideTab = b.dataset.tab; if (b.dataset.tab === 'chat') loadChat(); $('mapSide').dataset.sig = ''; fillSide(); return; }
+   if (act === 'side-tab') {
+     M.optsOpen = false;
+     M.sideTab = b.dataset.tab;
+     if (b.dataset.tab === 'chat') { M.chatPinned = true; loadChat(); }
+     $('mapSide').dataset.sig = '';
+     fillSide();
+     if (b.dataset.tab === 'chat') syncChatScroll(true);
+     return;
+   }
    if (act === 'map-opts') { M.optsOpen = !M.optsOpen; M.charsOpen = true; $('mapSide').dataset.sig = ''; fillSide(); return; }
    if (act === 'scheme') { writeMapUi('scheme', b.dataset.id); applyScheme(b.dataset.id); $('mapSide').dataset.sig = ''; fillSide(); return; }
   if (act === 'rail') { M.railOpen = !M.railOpen; syncChrome(); return; }
@@ -2418,7 +2503,11 @@ function onClick(e) {
     if (!hit) return;
     const id = hit.obj.actorId || hit.obj.charId || hit.obj.id;
     const box = boxOf(hit.obj, 'token');
-    commitIndex({ kind: 'setTokenDefault', id, w: Math.round(box.w), h: Math.round(box.h), bars: hit.obj.bars || ['lp', 'mlp'] });
+    const barPlace = ['below', 'above', 'over-top', 'over-bottom'].includes(hit.obj.barPlace) ? hit.obj.barPlace : 'below';
+    const namePlace = hit.obj.namePlace === 'above' ? 'above' : 'below';
+    commitIndex({ kind: 'setTokenDefault', id, w: Math.round(box.w), h: Math.round(box.h), bars: hit.obj.bars || ['lp', 'mlp'], barPlace, namePlace }).then((res) => {
+      if (res?.ok) toast('✓ Default-Token aktualisiert.');
+    });
     return;
   }
   if (act === 'reset-default') {
@@ -2428,6 +2517,7 @@ function onClick(e) {
     const hit = selected();
     if (hit && hit.kind === 'token') {
       hit.obj.w = 64; hit.obj.h = 64; hit.obj.bars = ['lp', 'mlp'];
+      hit.obj.barPlace = 'below'; hit.obj.namePlace = 'below';
       hit.obj.seq = (hit.obj.seq || 0) + 1;
       commit({ kind: 'putToken', layer: hit.layer, token: hit.obj });
       fillWorld();
@@ -2848,9 +2938,37 @@ function bind() {
      const who = $('mapChatWho');
      M.speaker = who?.value || '';
      writeMapUi('speaker', M.speaker);
+     M.chatPinned = true;
      sendChat(input?.value || '');
      if (input) { input.value = ''; input.style.height = '72px'; }
    });
+   mount.addEventListener('keydown', (e) => {
+     if (e.target.id !== 'mapChatText') return;
+     if (e.key !== 'Enter') return;
+     if (e.shiftKey || e.ctrlKey) {
+       if (e.ctrlKey && !e.shiftKey) {
+         e.preventDefault();
+         const ta = e.target;
+         const start = ta.selectionStart ?? ta.value.length;
+         const end = ta.selectionEnd ?? ta.value.length;
+         ta.value = ta.value.slice(0, start) + '\n' + ta.value.slice(end);
+         ta.selectionStart = ta.selectionEnd = start + 1;
+         ta.dispatchEvent(new Event('input', { bubbles: true }));
+       }
+       return;
+     }
+     if (e.altKey || e.metaKey || e.isComposing) return;
+     e.preventDefault();
+     const form = e.target.closest('form[data-map="chat-send"]');
+     if (form) form.requestSubmit();
+   });
+   mount.addEventListener('scroll', (e) => {
+     if (e.target && e.target.id === 'mapChatLog') {
+       const log = e.target;
+       M.chatPinned = (log.scrollHeight - log.scrollTop - log.clientHeight) <= 18;
+       M.chatScrollTop = log.scrollTop;
+     }
+   }, true);
    mount.addEventListener('input', (e) => {
      if (e.target.id !== 'mapChatText') return;
      e.target.style.height = '72px';
