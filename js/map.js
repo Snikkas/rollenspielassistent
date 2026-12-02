@@ -4,7 +4,7 @@ import { $, esc, toInt, uid } from './utils.js';
  import { compressImg } from './modals.js';
 import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, optMarkup, deckMarkup } from './map-face.js';
  import { chatHtml, optionsHtml, mapPref, diceLine } from './map-chat.js';
- import { PALETTES, STATUS_DEFS } from './constants.js';
+ import { PALETTES, STATUS_DEFS, SPECIAL_NEUTRALIZED_MARKER_ID } from './constants.js';
 import { hooks } from './ui-hooks.js';
 import { openInitiativePopout } from './initiative.js';
 import { getLpMax, getMlpMax, getApMax, getMapMax, getCresMax, getExtraSecMax } from './calc.js';
@@ -724,11 +724,16 @@ function tokenBadgesHtml(t) {
   if (rawIds.length) {
     const selSet = new Set(rawIds);
     campVisibleMarkers().forEach((mk) => {
-      if (!mk || !selSet.has(mk.id) || !mk.url) return;
+      if (!mk || !selSet.has(mk.id) || !mk.url || mk.id === SPECIAL_NEUTRALIZED_MARKER_ID) return;
       parts.push(`<span class="map-tok-badge marker has-img" title="${esc(mk.name || 'Markierung')}"><img class="map-tok-badge-img" src="${esc(mk.url)}" alt=""></span>`);
     });
   }
   return parts.join('');
+}
+function tokenOverlayHtml(t) {
+  const rawIds = Array.isArray(t?.markers) ? t.markers : [];
+  if (!rawIds.includes(SPECIAL_NEUTRALIZED_MARKER_ID)) return '';
+  return `<div class="map-tok-neutralized" title="Neutralisiert" aria-label="Neutralisiert"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="6" y1="6" x2="94" y2="94" stroke="#450a0a" stroke-width="18" stroke-linecap="round"/><line x1="94" y1="6" x2="6" y2="94" stroke="#450a0a" stroke-width="18" stroke-linecap="round"/><line x1="6" y1="6" x2="94" y2="94" stroke="#ef4444" stroke-width="11" stroke-linecap="round"/><line x1="94" y1="6" x2="6" y2="94" stroke="#ef4444" stroke-width="11" stroke-linecap="round"/><line x1="6" y1="6" x2="94" y2="94" stroke="#fca5a5" stroke-width="2.5" stroke-linecap="round" opacity="0.65"/><line x1="94" y1="6" x2="6" y2="94" stroke="#fca5a5" stroke-width="2.5" stroke-linecap="round" opacity="0.65"/></svg></div>`;
 }
 function fillMarkerDlg() {
   const dlg = $('mapMarkerDlg');
@@ -761,9 +766,11 @@ function fillMarkerDlg() {
       <div class="map-marker-grid">
         ${markers.map((mk) => {
           const on = selSet.has(mk.id);
-          return `<button type="button" class="map-marker-opt${on ? ' on' : ''}" data-map="marker-toggle" data-tok="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" data-mid="${esc(mk.id)}" aria-pressed="${on ? 'true' : 'false'}" title="${esc(mk.name || 'Markierung')}">
+          const isSpecX = mk.id === SPECIAL_NEUTRALIZED_MARKER_ID;
+          return `<button type="button" class="map-marker-opt${on ? ' on' : ''}${isSpecX ? ' special-x' : ''}" data-map="marker-toggle" data-tok="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" data-mid="${esc(mk.id)}" aria-pressed="${on ? 'true' : 'false'}" title="${esc(isSpecX ? `${mk.name || 'Neutralisiert'} – legt ein großes rotes X komplett über den Token` : (mk.name || 'Markierung'))}">
             <span class="map-marker-thumb"><img src="${esc(mk.url)}" alt=""></span>
             <span class="map-marker-lbl">${esc(mk.name || 'Markierung')}</span>
+            ${isSpecX ? '<span class="map-marker-sub">Vollbild-X</span>' : ''}
             ${on ? '<span class="map-marker-chk" aria-hidden="true">✓</span>' : ''}
           </button>`;
         }).join('')}
@@ -823,6 +830,7 @@ function tokenHtml(t, layer) {
    const bars = Array.isArray(t.bars) && t.bars.length ? t.bars : ['lp', 'mlp'];
    return `<div class="map-hit map-token ${picked(t.id) ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="token" data-layer="${layer}" style="left:${box.x}px;top:${box.y}px;width:${Math.max(32, box.w)}px;height:${Math.max(32, box.h)}px;z-index:${toInt(t.z, 0)};transform:rotate(${nnum(t.rot)}deg);--bars:${barPlace === namePlace ? bars.length : 0}">
      <div class="map-tok-face">${face}</div>
+     <div class="map-tok-overlay">${tokenOverlayHtml(t)}</div>
      <div class="map-tok-badges">${tokenBadgesHtml(t)}</div>
      <div class="map-tok-bars place-${barPlace}">${barsHtml(t.charId, bars)}</div>
      <span class="map-tok-name place-${namePlace}">${esc(t.label || '')}</span>
@@ -3881,6 +3889,8 @@ function refreshBars() {
     if (box) box.innerHTML = barsHtml(found.obj.charId, found.obj.bars);
     const badges = el.querySelector('.map-tok-badges');
     if (badges) badges.innerHTML = tokenBadgesHtml(found.obj);
+    const ov = el.querySelector('.map-tok-overlay');
+    if (ov) ov.innerHTML = tokenOverlayHtml(found.obj);
   });
 }
 function bind() {

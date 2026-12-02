@@ -325,6 +325,11 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
    .map-deck-hint{display:none}
  }
 
+/* Token full-overlay (exclusively for Neutralisiert red X) */
+.map-tok-overlay{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:visible}
+.map-tok-neutralized{position:absolute;inset:-2px;pointer-events:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.78))}
+.map-tok-neutralized svg{width:100%;height:100%;display:block;overflow:visible;pointer-events:none}
+
 /* Token miniature status & custom marker badges (top-right overlapping corner) */
 .map-tok-badges{position:absolute;top:-5px;right:-5px;z-index:5;display:flex;flex-direction:row-reverse;flex-wrap:wrap;justify-content:flex-start;align-content:flex-start;gap:2px;max-width:calc(100% + 10px);pointer-events:none}
 .map-tok-badge{position:relative;width:14px;height:14px;min-width:14px;min-height:14px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgba(15,23,42,.92);border:1.5px solid rgba(248,250,252,.85);box-shadow:0 1px 3px rgba(0,0,0,.85);box-sizing:border-box;overflow:visible;flex:none;color:#f8fafc}
@@ -356,10 +361,15 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
 .map-marker-opt{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;padding:8px 6px;border-radius:12px;border:2px solid var(--bdr);background:var(--surf2);color:var(--txt);cursor:pointer;text-align:center;transition:transform .12s ease,border-color .15s ease,box-shadow .15s ease,background .15s ease}
 .map-marker-opt:hover{border-color:color-mix(in srgb,var(--acc,#38bdf8) 60%,var(--bdr));background:color-mix(in srgb,var(--acc,#38bdf8) 10%,var(--surf2))}
 .map-marker-opt.on{border-color:var(--acc,#38bdf8);background:color-mix(in srgb,var(--acc,#38bdf8) 22%,var(--surf2));box-shadow:0 0 0 2px color-mix(in srgb,var(--acc,#38bdf8) 48%,transparent),0 0 16px color-mix(in srgb,var(--acc,#38bdf8) 42%,transparent);transform:translateY(-1px)}
+.map-marker-opt.special-x{border-color:color-mix(in srgb,#ef4444 55%,var(--bdr));background:color-mix(in srgb,#ef4444 10%,var(--surf2))}
+.map-marker-opt.special-x.on{border-color:#ef4444;background:color-mix(in srgb,#ef4444 26%,var(--surf2));box-shadow:0 0 0 2px rgba(239,68,68,.5),0 0 16px rgba(239,68,68,.45)}
+.map-marker-opt.special-x.on .map-marker-chk{background:#ef4444;color:#fff}
 .map-marker-thumb{width:46px;height:46px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.55);border:1.5px solid color-mix(in srgb,var(--bdr) 80%,transparent);flex:none}
 .map-marker-opt.on .map-marker-thumb{border-color:var(--acc,#38bdf8);box-shadow:0 0 10px color-mix(in srgb,var(--acc,#38bdf8) 55%,transparent)}
+.map-marker-opt.special-x.on .map-marker-thumb{border-color:#ef4444;box-shadow:0 0 10px rgba(239,68,68,.6)}
 .map-marker-thumb img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 .map-marker-lbl{font-size:11px;font-weight:800;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.map-marker-sub{font-size:9px;font-weight:900;line-height:1;padding:2px 5px;border-radius:999px;background:rgba(239,68,68,.2);border:1px solid rgba(239,68,68,.55);color:#fca5a5}
 .map-marker-chk{position:absolute;top:5px;right:5px;width:18px;height:18px;border-radius:50%;background:var(--acc,#38bdf8);color:var(--accT,#fff);font-size:11px;font-weight:900;line-height:18px;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.45)}
 .map-marker-empty{padding:18px 12px;border:1px dashed var(--bdr);border-radius:12px;text-align:center;font-size:12px;line-height:1.5;color:var(--mut)}
 .map-marker-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;flex:none;padding-top:8px;border-top:1px solid var(--bdr)}
@@ -370,4 +380,5 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
   .map-marker-grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
   .map-marker-opt{min-height:92px;padding:10px 6px}
 }
+
 

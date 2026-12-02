@@ -9,7 +9,7 @@ import {
 } from './ui-hooks.js';
 
 export let CUSTOM_ICONS = { loaded:false, loading:false, saving:false, error:'', lastLoadedTs:'', icons:{} };
-export let TOKEN_MARKERS = { loaded:false, loading:false, saving:false, error:'', lastLoadedTs:'', items:[] };
+export let TOKEN_MARKERS = { loaded:false, loading:false, saving:false, error:'', lastLoadedTs:'', defaultsSeeded:false, items:[] };
 export function getSheetActiveStatuses(sheet=S){
   const se=sheet&&sheet.statusEffects&&typeof sheet.statusEffects==='object'?sheet.statusEffects:null;
   if(!se) return [];
@@ -1211,6 +1211,7 @@ export function canDeleteTokenMarker(marker,username=CLOUD.currentUser){
   if(!marker) return false;
   if(CLOUD.isAdmin) return true;
   if(!isAnyGM(username)) return false;
+  if(marker.isDefault) return true;
   const u=String(username||'').trim().toLowerCase();
   const o=String(marker.owner||'').trim().toLowerCase();
   return Boolean(u&&o&&u===o);
