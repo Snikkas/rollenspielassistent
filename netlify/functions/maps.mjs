@@ -15,7 +15,7 @@ const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
 const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMap", "setMapLayout", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
-const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "setTokenMarkers", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene"]);
+const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "setTokenMarkers", "setTokenAura", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -151,6 +151,10 @@ function publicToken(t) {
     ? [...new Set(t.markers.map((x) => String(x || "").trim()).filter((x) => /^[A-Za-z0-9_-]{1,48}$/.test(x)))].slice(0, 16)
     : [];
   if (markers.length) out.markers = markers;
+  const auraRadius = clamp(Math.round(num(t?.auraRadius, 0) * 100) / 100, 0, 500);
+  if (t?.auraOn) out.auraOn = true;
+  if (auraRadius > 0) out.auraRadius = auraRadius;
+  if (t?.auraOn || auraRadius > 0 || hexOk(t?.auraColor)) out.auraColor = hexOk(t?.auraColor) ? t.auraColor : "#38bdf8";
   return out;
 }
 function publicStroke(s) {
@@ -892,6 +896,23 @@ async function applyBagOp(bag, op, kind, auth) {
       : [];
     if (markers.length) tok.markers = markers;
     else delete tok.markers;
+    tok.seq = int(tok.seq, 0) + 1;
+    return null;
+  }
+  if (kind === "setTokenAura") {
+    const tok = (bag.tokens || []).find((x) => x && x.id === String(op.id || ""));
+    if (!tok) return json({ error: "Token nicht gefunden." }, 404);
+    const charOwner = tok.charId ? low(await claimOwner(tok.charId)) : "";
+    const canEdit = Boolean(owns(tok, auth) || (charOwner && auth.actor && charOwner === auth.actor));
+    if (!canEdit) return json({ error: "Nur eigene Tokens oder Spielleitung können die Aura ändern." }, 403);
+    const auraOn = Boolean(op.auraOn);
+    const auraRadius = clamp(Math.round(num(op.auraRadius, 0) * 100) / 100, 0, 500);
+    const auraColor = hexOk(op.auraColor) ? op.auraColor : "#38bdf8";
+    if (auraOn) tok.auraOn = true;
+    else delete tok.auraOn;
+    if (auraRadius > 0) tok.auraRadius = auraRadius;
+    else delete tok.auraRadius;
+    tok.auraColor = auraColor;
     tok.seq = int(tok.seq, 0) + 1;
     return null;
   }
