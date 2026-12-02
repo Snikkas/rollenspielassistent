@@ -5,8 +5,9 @@ import {
   S, UI, CLOUD, toast, logChron, save
 } from './state.js';
 import {
-  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts
+  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol
 } from './calc.js';
+import { applyCloudResourceDelta } from './cloud.js';
 
 export const DUR_MODES = [
   { k:'phaseEnd', l:'Bis Phasenende' },
@@ -252,9 +253,70 @@ export function maybeReserveOnUse(it){
   return new Set(costs.map(c => c.res));
 }
 
+export function getActiveHealEffects(it){
+  const raw = Array.isArray(it?.fxHealEffects) ? it.fxHealEffects : [];
+  return raw.filter(e => e && String(e.res || '').trim() && toInt(e.amt, 0) > 0)
+    .map(e => ({ res: String(e.res).trim(), amt: Math.max(0, toInt(e.amt, 0)) }));
+}
+
+export function applyResourceRestoreLocal(effects, { overMax = false } = {}, sheet = S){
+  const list = Array.isArray(effects) ? effects : [];
+  const grouped = new Map();
+  list.forEach(e => {
+    const r = String(e?.res || '').trim();
+    const a = Math.max(0, toInt(e?.amt, 0));
+    if(!r || !a) return;
+    grouped.set(r, (grouped.get(r) || 0) + a);
+  });
+  const parts = [];
+  let changed = false;
+  for(const [res, amt] of grouped.entries()){
+    const cur = poolCurrent(res, sheet);
+    if(cur === null) continue;
+    let next = cur + amt;
+    if(!overMax && res !== 'bst'){
+      const cap = getEffectivePoolCap(res, null, sheet);
+      const effMax = toInt(cap?.effMax, 0);
+      if(effMax > 0) next = cur < effMax ? Math.min(effMax, next) : cur;
+    }
+    const gained = next - cur;
+    if(next !== cur){
+      setPool(res, next, sheet);
+      changed = true;
+    }
+    const lbl = getResLabel(res, sheet);
+    parts.push(gained === amt ? `+${amt} ${lbl} (→ ${next})` : `+${gained} ${lbl} (von +${amt}, → ${next})`);
+  }
+  return { parts, changed };
+}
+
+export function buildCloudHealDeltas(effects, sheet = S){
+  const deltas = {};
+  const extra = {};
+  const labels = [];
+  (Array.isArray(effects) ? effects : []).forEach(e => {
+    const res = String(e?.res || '').trim();
+    const amt = Math.max(0, toInt(e?.amt, 0));
+    if(!res || !amt) return;
+    if(res === 'lp') deltas.lpCurrent = (deltas.lpCurrent || 0) + amt;
+    else if(res === 'mlp') deltas.mlpCurrent = (deltas.mlpCurrent || 0) + amt;
+    else if(res === 'ap') deltas.apCurrent = (deltas.apCurrent || 0) + amt;
+    else if(res === 'map') deltas.mapCurrent = (deltas.mapCurrent || 0) + amt;
+    else if(res === 'cres') deltas.cres = (deltas.cres || 0) + amt;
+    else if(res.startsWith('ex_')){
+      const exObj = (sheet.extraSecList || []).find(x => 'ex_' + x.id === res);
+      const key = exObj ? (String(exObj.name || '').trim() || exObj.id) : res.slice(3);
+      extra[key] = (extra[key] || 0) + amt;
+    }
+    labels.push(`+${amt} ${getResLabel(res, sheet)}`);
+  });
+  if(Object.keys(extra).length) deltas.extra = extra;
+  return { deltas, labels };
+}
+
 export function needsDeployPrompt(it){
   if(!it) return false;
-  return Boolean(it.fxAskDmg || it.fxAskRes || it.fxXferOn);
+  return Boolean(it.fxAskDmg || it.fxAskRes || it.fxXferOn || (it.fxHealOn && getActiveHealEffects(it).length > 0));
 }
 
 export function campaignTargets(){
@@ -277,11 +339,14 @@ export function beginDeploy(kind, id){
   const it = findPwItem(kind, id);
   if(!it) return { ok:false };
   if(needsDeployPrompt(it)){
+    const healEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
     UI.fxPrompt = {
       kind, id,
       dmg: String(it.fxDmg || '0'),
       res: {},
-      targetId: ''
+      targetId: '',
+      healTargetId: S.charId || '',
+      healAmts: healEffects.map(e => String(e.amt))
     };
     getActivePwUseCosts(it).forEach(c => { UI.fxPrompt.res[c.res] = String(c.amt); });
     hooks.renderFxPrompt?.();
@@ -343,6 +408,42 @@ export function finishDeploy(kind, id, opts = {}){
       });
       parts.push(`${tgt?.name || 'Ziel'} fehlt in der Initiative`);
     }else parts.push(scope === 'vsHit' ? `Gegen ${tgt?.name || 'Ziel'}` : `Auf ${tgt?.name || 'Ziel'}`);
+  }
+  const baseHealEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
+  if(baseHealEffects.length > 0){
+    const effHealList = baseHealEffects.map((e, idx) => ({
+      res: e.res,
+      amt: (Array.isArray(opts.healAmts) && opts.healAmts[idx] !== undefined)
+        ? Math.max(0, toInt(opts.healAmts[idx], e.amt))
+        : e.amt
+    })).filter(e => e.amt > 0);
+    const healTargetId = String(opts.healTargetId || '').trim();
+    if(effHealList.length > 0 && healTargetId){
+      const actorName = String(S.profile?.name || '').trim() || 'Charakter';
+      if(healTargetId === S.charId){
+        const applied = applyResourceRestoreLocal(effHealList, { overMax: Boolean(it.fxHealOverMax) }, S);
+        if(applied.parts.length){
+          parts.push(`💚 Selbst: ${applied.parts.join(', ')}`);
+          logChron(`💚 „${nm}“ eingesetzt (Selbst): ${applied.parts.join(', ')}.`, { kind, refId: it.id, name: nm });
+        }
+      }else{
+        const tgt = campaignTargets().find(t => t.id === healTargetId);
+        const tgtName = tgt?.name || 'Ziel';
+        const { deltas, labels } = buildCloudHealDeltas(effHealList, S);
+        if(Object.keys(deltas).length){
+          parts.push(`💚 → ${tgtName}: ${labels.join(', ')}`);
+          const logForTarget = `💚 Heilung/Wiederherstellung durch ${actorName} („${nm}“): ${labels.join(', ')}.`;
+          logChron(`💚 „${nm}“ auf ${tgtName}: ${labels.join(', ')}.`, { kind, refId: it.id, name: nm });
+          applyCloudResourceDelta(healTargetId, deltas, logForTarget, { clampMax: !it.fxHealOverMax }).then(res => {
+            if(!res?.ok){
+              toast(`⚠️ Heilung auf „${tgtName}“ fehlgeschlagen: ${res?.error || 'Unbekannter Fehler'}`, 4800);
+            }else{
+              toast(`💚 „${tgtName}“ wiederhergestellt (${labels.join(', ')})!`);
+            }
+          });
+        }
+      }
+    }
   }
   if(isKraft(it)) hooks.markKraftaktion?.(S.charId);
   pushFxToIni(S);
@@ -447,13 +548,33 @@ export function renderFxPromptHtml(){
   const it = findPwItem(p.kind, p.id);
   if(!it) return '';
   const costs = getActivePwUseCosts(it);
-  const targets = it.fxXferOn ? campaignTargets() : [];
+  const healEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
+  const needTargets = Boolean(it.fxXferOn || healEffects.length > 0);
+  const targets = needTargets ? campaignTargets() : [];
+  const selfName = String(S.profile?.name || '').trim() || 'Eigener Charakter';
+  const curHealTarget = p.healTargetId !== undefined ? p.healTargetId : (S.charId || '');
   return `<div class="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-3 bg-black/55" data-fx-prompt="1">
     <form class="w-full max-w-md rounded-2xl border bdr-line bg-[var(--surf)] p-3 space-y-3 shadow-2xl" data-action="noop">
       <div class="font-black text-sm">Einsetzen: ${esc(it.name || 'Kraft')}</div>
       ${it.fxAskRes && costs.length ? `<div class="space-y-1">${costs.map(c => `<label class="flex items-center justify-between gap-2 text-xs"><span>${esc(getResLabel(c.res))}</span><input data-fx-res="${esc(c.res)}" type="number" min="0" value="${esc(p.res[c.res] ?? c.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')}</div>` : ''}
       ${it.fxAskDmg ? `<label class="flex items-center justify-between gap-2 text-xs"><span>Schadensbonus</span><input data-fx-dmg="1" type="number" value="${esc(p.dmg || '0')}" class="inp w-20 text-center font-black py-1 text-xs"></label>` : ''}
-      ${it.fxXferOn ? `<label class="block text-xs font-bold">Ziel<select data-fx-target="1" class="inp w-full mt-1 text-xs font-bold"><option value="">— Ziel wählen —</option>${targets.map(t => `<option value="${esc(t.id)}" ${p.targetId === t.id ? 'selected' : ''}>${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}</select></label>` : ''}
+      ${it.fxXferOn ? `<label class="block text-xs font-bold">Ziel (Vorteil/Nachteil)<select data-fx-target="1" class="inp w-full mt-1 text-xs font-bold"><option value="">— Ziel wählen —</option>${targets.map(t => `<option value="${esc(t.id)}" ${p.targetId === t.id ? 'selected' : ''}>${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}</select></label>` : ''}
+      ${healEffects.length ? `<div class="p-2.5 rounded-xl border border-emerald-400/50 bg-emerald-500/10 space-y-2">
+        <div class="text-xs font-black text-emerald-300">💚 Ziel heilen / Ressource wiederherstellen</div>
+        <label class="block text-xs font-bold">Ziel wählen
+          <select data-fx-heal-target="1" class="inp w-full mt-1 text-xs font-bold">
+            <option value="${esc(S.charId || '')}" ${curHealTarget === (S.charId || '') ? 'selected' : ''}>🙋 Selbst (${esc(selfName)})</option>
+            ${targets.map(t => `<option value="${esc(t.id)}" ${curHealTarget === t.id ? 'selected' : ''}>${t.enemy ? '👹 ' : '🎭 '}${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}
+            <option value="" ${curHealTarget === '' ? 'selected' : ''}>— Kein Ziel (nicht heilen) —</option>
+          </select>
+        </label>
+        <div class="space-y-1">
+          ${it.fxHealAskAmt
+            ? healEffects.map((e, idx) => `<label class="flex items-center justify-between gap-2 text-xs"><span class="font-bold" style="color:${esc(getSecCol(e.res) || '#34d399')}">+ ${esc(getResLabel(e.res))}</span><input data-fx-heal-idx="${idx}" type="number" min="0" value="${esc(p.healAmts?.[idx] ?? e.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')
+            : `<div class="flex flex-wrap gap-1.5">${healEffects.map(e => `<span class="px-2 py-0.5 rounded-lg border border-emerald-400/50 bg-black/25 text-xs font-black tabular" style="color:${esc(getSecCol(e.res) || '#34d399')}">+${e.amt} ${esc(getResLabel(e.res))}</span>`).join('')}</div>`}
+        </div>
+        <div class="text-[10px] t-mut">${it.fxHealOverMax ? 'Über Maximum hinaus erlaubt.' : 'Wird bis zum Maximum des Ziels aufgefüllt.'}</div>
+      </div>` : ''}
       <div class="flex justify-end gap-2">
         <button type="button" data-action="fx-prompt-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
         <button type="button" data-action="fx-prompt-ok" class="btn btn-pri py-1.5 px-3 text-xs font-black">Einsetzen</button>
@@ -491,8 +612,10 @@ export function renderPwFxEditor(kind, it){
   const mode = normDurMode(it.fxDurMode);
   const on = Boolean(it.fxDurOn);
   const open = Boolean(it.fxOpen);
+  const healList = Array.isArray(it.fxHealEffects) ? it.fxHealEffects : [];
+  const availRes = getAvailableUseResources();
   return `<div class="rounded-xl border border-amber-400/40 bg-amber-500/5 p-2 space-y-2">
-    <button type="button" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxOpen" class="w-full flex items-center justify-between text-[11px] font-black uppercase tracking-wide text-amber-300">${open?'▾':'▸'} Dauer, Schaden &amp; Übergabe</button>
+    <button type="button" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxOpen" class="w-full flex items-center justify-between text-[11px] font-black uppercase tracking-wide text-amber-300">${open?'▾':'▸'} Dauer, Schaden, Heilung &amp; Übergabe</button>
     <div class="${open?'':'hidden'} space-y-2">
     <label class="flex items-center gap-2 text-xs font-bold"><input type="checkbox" data-action="toggle-fx-dur" data-kind="${kind}" data-id="${it.id}" ${on ? 'checked' : ''}> Timer beim Einsetzen</label>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 ${on ? '' : 'opacity-60'}">
@@ -504,6 +627,30 @@ export function renderPwFxEditor(kind, it){
       <input data-pwf="${kind}:${it.id}:fxDmgName" type="text" value="${esc(it.fxDmgName || '')}" placeholder="Name, sonst Kraftname" class="inp text-xs py-1">
       <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAskDmg" ${it.fxAskDmg ? 'checked' : ''}> Schadensbonus vor dem Wurf fragen</label>
       <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAskRes" ${it.fxAskRes ? 'checked' : ''}> Ressourcenmenge vor dem Einsatz fragen</label>
+    </div>
+    <div class="pt-1.5 border-t border-white/10 space-y-1.5">
+      <label class="flex items-center gap-2 text-xs font-bold text-emerald-300"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxHealOn" ${it.fxHealOn ? 'checked' : ''}> 💚 Ziel heilen / Sekundärressource wiederherstellen</label>
+      ${it.fxHealOn ? `<div class="p-2 rounded-lg border border-emerald-400/35 bg-emerald-500/8 space-y-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${healList.map((he, hIdx) => {
+            const rCol = getSecCol(he.res) || '#34d399';
+            return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border bg-black/25 tabular" style="border-color:color-mix(in srgb,${esc(rCol)} 55%,var(--bdr))">
+              <span class="text-xs font-black text-emerald-300">+</span>
+              <input data-pw-heal-amt="${kind}:${it.id}:${hIdx}" type="text" inputmode="numeric" value="${esc(he.amt)}" class="inp !py-0 !px-1 w-11 h-6 text-center font-black text-xs tabular"/>
+              <span class="text-xs font-extrabold px-0.5" style="color:${esc(rCol)}">${esc(getResLabel(he.res))}</span>
+              <button type="button" data-action="rm-pw-heal" data-kind="${kind}" data-id="${it.id}" data-hidx="${hIdx}" data-tip="Heileffekt entfernen" class="t-mut hover:text-rose-400 font-black text-xs px-0.5">✕</button>
+            </span>`;
+          }).join('')}
+          <select data-add-pw-heal="${kind}:${it.id}" class="inp py-1 px-2 text-xs font-bold ${healList.length ? 'w-auto max-w-full' : 'flex-1 min-w-[150px] max-w-full'}">
+            <option value="">+ Ressource wiederherstellen...</option>
+            ${availRes.map(r => `<option value="${esc(r.res)}">${esc(r.label)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+          <label class="flex items-center gap-1.5"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxHealAskAmt" ${it.fxHealAskAmt ? 'checked' : ''}> Betrag beim Einsetzen anpassbar</label>
+          <label class="flex items-center gap-1.5"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxHealOverMax" ${it.fxHealOverMax ? 'checked' : ''}> Über Maximum hinaus erlauben</label>
+        </div>
+      </div>` : ''}
     </div>
     <label class="flex items-center gap-2 text-xs font-bold"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxXferOn" ${it.fxXferOn ? 'checked' : ''}> Vorteil/Nachteil an ein Ziel übergeben</label>
     ${it.fxXferOn ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -519,10 +666,19 @@ export function renderPwFxEditor(kind, it){
 }
 
 export function renderPwFxBadge(it){
+  const parts = [];
   const fx = listActiveFx().find(f => f.powerId === it.id && !f.xfer);
-  if(!fx && !it.fxDurOn) return '';
-  if(!fx) return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[10px] font-black shrink-0">Timer: ${esc(durLabel(normDurMode(it.fxDurMode), it.fxDurN))}</span>`;
-  return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[10px] font-black shrink-0">aktiv · ${esc(fxLeftLabel(fx))}<button type="button" data-action="fx-end" data-kind="${esc(fx.kind)}" data-id="${esc(fx.powerId)}" class="btn py-0 px-1.5 text-[10px] font-black border-rose-400/70 text-rose-100">Aktion abbrechen</button></span>`;
+  if(fx){
+    parts.push(`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[10px] font-black shrink-0">aktiv · ${esc(fxLeftLabel(fx))}<button type="button" data-action="fx-end" data-kind="${esc(fx.kind)}" data-id="${esc(fx.powerId)}" class="btn py-0 px-1.5 text-[10px] font-black border-rose-400/70 text-rose-100">Aktion abbrechen</button></span>`);
+  }else if(it.fxDurOn){
+    parts.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[10px] font-black shrink-0">Timer: ${esc(durLabel(normDurMode(it.fxDurMode), it.fxDurN))}</span>`);
+  }
+  const heals = it.fxHealOn ? getActiveHealEffects(it) : [];
+  if(heals.length){
+    const txt = heals.map(h => `+${h.amt} ${getResLabel(h.res)}`).join(', ');
+    parts.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border border-emerald-400/60 bg-emerald-500/15 text-emerald-200 text-[10px] font-black shrink-0" data-tip="Heilt/stellt beim Einsetzen auf gewähltem Ziel wieder her: ${esc(txt)}">💚 ${esc(txt)}</span>`);
+  }
+  return parts.join('');
 }
 
 let pwSnap = null;

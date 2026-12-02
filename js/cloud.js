@@ -2319,13 +2319,14 @@ export async function fetchForeignCharacterSheet(charId,{force=false,silent=true
   if(D.open) hooks.renderDice?.();
   return req;
 }
-export async function applyCloudResourceDelta(charId,deltas={},logText=''){
+export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={}){
   const id=String(charId||'').trim();
   if(!id) return {ok:false,error:'Keine Ziel-Charakter-ID.'};
   const payload={
     action:'deltaResource',
     charId:id,
     deltas,
+    clampMax:Boolean(opts?.clampMax),
     logText:String(logText||'').trim(),
     ts:stamp(),
     actorUser:String(CLOUD.currentUser||'').trim(),
@@ -2343,21 +2344,46 @@ export async function applyCloudResourceDelta(charId,deltas={},logText=''){
       return {ok:false,error:data?.error||`Fehler (${res.status}) beim Anwenden am Bogen.`};
     }
     const sec=data.secondary||{};
+    const extraOut=data.extra&&typeof data.extra==='object'?data.extra:{};
     const li=(CLOUD.list||[]).find(c=>c&&c.id===id);
     if(li){
       if(sec.lpCurrent!==undefined) li.lpCurrent=sec.lpCurrent;
       if(sec.mlpCurrent!==undefined) li.mlpCurrent=sec.mlpCurrent;
       if(sec.apCurrent!==undefined) li.apCurrent=sec.apCurrent;
       if(sec.mapCurrent!==undefined) li.mapCurrent=sec.mapCurrent;
+      if(Array.isArray(li.extraBars)){
+        if(sec.cres!==undefined){
+          const crBar=li.extraBars.find(b=>b&&b.id==='cres');
+          if(crBar) crBar.current=sec.cres;
+        }
+        Object.entries(extraOut).forEach(([exId,val])=>{
+          const eb=li.extraBars.find(b=>b&&String(b.id)===String(exId));
+          if(eb) eb.current=val;
+        });
+      }
       if(data.updatedAt) li.updatedAt=data.updatedAt;
     }
     const hit=foreignSheetCache.get(id);
     if(hit&&hit.sheet&&hit.sheet.secondary){
       Object.assign(hit.sheet.secondary,sec);
+      if(sec.cres!==undefined&&hit.sheet.customRes) hit.sheet.customRes.current=sec.cres;
+      if(Array.isArray(hit.sheet.extraSecList)){
+        Object.entries(extraOut).forEach(([exId,val])=>{
+          const row=hit.sheet.extraSecList.find(x=>x&&String(x.id)===String(exId));
+          if(row) row.current=val;
+        });
+      }
       hit.ts=Date.now();
     }
     if(!UI.inLobby&&S?.charId&&S.charId===id&&S.secondary){
       Object.assign(S.secondary,sec);
+      if(sec.cres!==undefined&&S.customRes) S.customRes.current=sec.cres;
+      if(Array.isArray(S.extraSecList)){
+        Object.entries(extraOut).forEach(([exId,val])=>{
+          const row=S.extraSecList.find(x=>x&&String(x.id)===String(exId));
+          if(row) row.current=val;
+        });
+      }
       if(payload.logText){
         if(!Array.isArray(S.chronicleLog)) S.chronicleLog=[];
         S.chronicleLog.unshift({id:uid(),ts:data.updatedAt||payload.ts,text:payload.logText});
@@ -2368,10 +2394,10 @@ export async function applyCloudResourceDelta(charId,deltas={},logText=''){
     }else if(UI.inLobby){
       hooks.renderMain?.();
     }
-    sendLiveBroadcast({ type:'resource_live', charId:id, secondary:sec, senderTabId:LIVE_TAB_ID, tsMs:Date.now() });
+    sendLiveBroadcast({ type:'resource_live', charId:id, secondary:sec, extra:extraOut, senderTabId:LIVE_TAB_ID, tsMs:Date.now() });
     return {ok:true,...data};
   }catch(err){
-    return {ok:false,error:'Cloud-Endpunkt nicht erreichbar (Direkt-Abzug fehlgeschlagen).'};
+    return {ok:false,error:'Cloud-Endpunkt nicht erreichbar (Ressourcenänderung fehlgeschlagen).'};
   }
 }
 export async function createNewUserCharacter(opts={}){

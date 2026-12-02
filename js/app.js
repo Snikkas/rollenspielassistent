@@ -1691,11 +1691,33 @@ document.addEventListener('click',async e=>{
       document.querySelectorAll('[data-fx-res]').forEach(inp=>{res[inp.dataset.fxRes]=inp.value;});
       const dmg=document.querySelector('[data-fx-dmg]')?.value;
       const targetId=document.querySelector('[data-fx-target]')?.value||'';
-      finishDeploy(p.kind, p.id, {res, dmg, targetId});
+      const healTargetEl=document.querySelector('[data-fx-heal-target]');
+      const healTargetId=healTargetEl?healTargetEl.value:'';
+      const healAmts=[];
+      document.querySelectorAll('[data-fx-heal-idx]').forEach(inp=>{healAmts[toInt(inp.dataset.fxHealIdx,0)]=inp.value;});
+      finishDeploy(p.kind, p.id, {res, dmg, targetId, healTargetId, healAmts});
       break;
     }
     case 'toggle-fx-dur': {const it=findPwItem(el.dataset.kind, el.dataset.id); if(it){it.fxDurOn=!it.fxDurOn; renderMain(); save();} break;}
-    case 'toggle-fx-flag': {const it=findPwItem(el.dataset.kind, el.dataset.id); const flag=el.dataset.flag; if(it&&flag){it[flag]=!it[flag]; renderMain(); save();} break;}
+    case 'toggle-fx-flag': {
+      const it=findPwItem(el.dataset.kind, el.dataset.id); const flag=el.dataset.flag;
+      if(it&&flag){
+        it[flag]=!it[flag];
+        if(flag==='fxHealOn'&&it.fxHealOn&&(!Array.isArray(it.fxHealEffects)||!it.fxHealEffects.length)){
+          it.fxHealEffects=[{res:'lp',amt:5}];
+        }
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'rm-pw-heal': {
+      const it=findPwItem(el.dataset.kind, el.dataset.id), idx=toInt(el.dataset.hidx,-1);
+      if(it&&Array.isArray(it.fxHealEffects)&&idx>=0&&idx<it.fxHealEffects.length){
+        it.fxHealEffects.splice(idx,1);
+        renderMain(); save();
+      }
+      break;
+    }
     case 'toggle-pw-burn': {const it=findPwItem(el.dataset.kind, el.dataset.id); const idx=+el.dataset.cidx; if(it&&Array.isArray(it.useCosts)&&it.useCosts[idx]){it.useCosts[idx].burn=!it.useCosts[idx].burn; syncPwUseCostsLegacy(it); renderMain(); save();} break;}
     case 'toggle-wp-ammo-base': {const w=S.weapons.find(x=>x.id===el.dataset.id); if(w){w.dmgFromAmmo=!w.dmgFromAmmo; renderMain(); save();} break;}
     case 'fx-decline': declineFxRequest(el.dataset.id); break;
@@ -4722,6 +4744,14 @@ document.addEventListener('input',e=>{
     }
     return;
   }
+  if(el.dataset.pwHealAmt){
+    const [kind,id,hIdx]=el.dataset.pwHealAmt.split(':'), it=findPwItem(kind,id), idx=toInt(hIdx,-1);
+    if(it&&Array.isArray(it.fxHealEffects)&&it.fxHealEffects[idx]){
+      it.fxHealEffects[idx].amt=Math.max(0,toInt(el.value,0));
+      save();
+    }
+    return;
+  }
   if(el.dataset.pwSkcnt){
     const [kind,id]=el.dataset.pwSkcnt.split(':'),it=findPwItem(kind,id);
     if(it){
@@ -5210,7 +5240,17 @@ document.addEventListener('change',e=>{
   }
   if(el.dataset.invSecSel){const it=S.inventory.find(x=>x.id===el.dataset.invSecSel);if(it){it.sectionId=el.value;if(el.value){const par=(S.invSections||[]).find(s=>s.id===el.value);if(par)par.collapsed=false;}renderMain();save();}return;}
   if(el.dataset.pwf?.endsWith(':name')){if(!enforceUniquePwName(el))return;renderMain();save();return;}
-  if(el.dataset.pwUcostAmt||el.dataset.pwf?.endsWith(':useAmt')){renderMain();save();return;}
+  if(el.dataset.pwUcostAmt||el.dataset.pwf?.endsWith(':useAmt')||el.dataset.pwHealAmt){renderMain();save();return;}
+  if(el.dataset.addPwHeal){
+    const [kind,id]=el.dataset.addPwHeal.split(':'), it=findPwItem(kind,id), res=String(el.value||'').trim();
+    if(it&&res){
+      if(!Array.isArray(it.fxHealEffects)) it.fxHealEffects=[];
+      it.fxHealEffects.push({res,amt:5});
+      it.fxHealOn=true;
+      renderMain(); save();
+    }
+    return;
+  }
   if(el.dataset.addPwUcost){
     const [kind,id]=el.dataset.addPwUcost.split(':'), it=findPwItem(kind,id), res=String(el.value||'').trim();
     if(it&&res){
