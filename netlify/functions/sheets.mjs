@@ -116,6 +116,18 @@ function buildExtraBars(d) {
   return out;
 }
 
+function buildActiveStatuses(d) {
+  const se = d && d.statusEffects && typeof d.statusEffects === "object" ? d.statusEffects : null;
+  if (!se) return Array.isArray(d?._summary?.activeStatuses) ? d._summary.activeStatuses : [];
+  const out = [];
+  for (const [k, v] of Object.entries(se)) {
+    if (v && v.active) {
+      out.push({ k: String(k).slice(0, 32), stacks: Math.max(1, toIntSafe(v.stacks, 1)) });
+    }
+  }
+  return out;
+}
+
 function buildSheetSummaryItem(key, d) {
   const isEnemy = d.sheetType === "enemy" || d._summary?.sheetType === "enemy";
   return {
@@ -138,6 +150,7 @@ function buildSheetSummaryItem(key, d) {
     mapCurrent: d.secondary?.mapCurrent ?? 3,
     mapMax: d._summary?.mapMax ?? 3,
     extraBars: buildExtraBars(d),
+    activeStatuses: buildActiveStatuses(d),
     ini: d._summary?.ini ?? 0,
     hasPin: false,
     updatedAt: d._summary?.updatedAt || "",

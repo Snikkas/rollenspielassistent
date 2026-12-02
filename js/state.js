@@ -9,6 +9,20 @@ import {
 } from './ui-hooks.js';
 
 export let CUSTOM_ICONS = { loaded:false, loading:false, saving:false, error:'', lastLoadedTs:'', icons:{} };
+export let TOKEN_MARKERS = { loaded:false, loading:false, saving:false, error:'', lastLoadedTs:'', items:[] };
+export function getSheetActiveStatuses(sheet=S){
+  const se=sheet&&sheet.statusEffects&&typeof sheet.statusEffects==='object'?sheet.statusEffects:null;
+  if(!se) return [];
+  const out=[];
+  STATUS_DEFS.forEach(def=>{
+    const st=se[def.k];
+    if(st&&st.active){
+      const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
+      out.push({k:def.k,stacks});
+    }
+  });
+  return out;
+}
 export function renderSystemIconHtml(iconKey, sizeCls = 'w-4 h-4'){
   const url=String(CUSTOM_ICONS?.icons?.[iconKey]||'').trim();
   if(url&&/^(?:data:image\/|https?:\/\/|\/|\.\/)/i.test(url)){
@@ -1182,6 +1196,34 @@ export function getGmManageableCampaigns(username=CLOUD.currentUser){
 export function isAnyGM(username=CLOUD.currentUser){
   if(CLOUD.isAdmin) return true;
   return Boolean(isGlobalGM(username)||getGmManageableCampaigns(username).length>0);
+}
+export function canManageIconsOrMarkers(username=CLOUD.currentUser){
+  return isAnyGM(username);
+}
+export function canDeleteTokenMarker(marker,username=CLOUD.currentUser){
+  if(!marker) return false;
+  if(CLOUD.isAdmin) return true;
+  if(!isAnyGM(username)) return false;
+  const u=String(username||'').trim().toLowerCase();
+  const o=String(marker.owner||'').trim().toLowerCase();
+  return Boolean(u&&o&&u===o);
+}
+export function getVisibleTokenMarkersForCampaign(campId){
+  const list=Array.isArray(TOKEN_MARKERS?.items)?TOKEN_MARKERS.items:[];
+  if(!list.length) return [];
+  const cid=String(campId||'').trim()||'default';
+  const camp=getCampaigns().find(c=>c&&c.id===cid)||null;
+  const campGms=new Set((camp?.gmUsers||[]).map(x=>String(x||'').trim().toLowerCase()).filter(Boolean));
+  const campAllowed=new Set((camp?.allowedUsers||[]).map(x=>String(x||'').trim().toLowerCase()).filter(Boolean));
+  return list.filter(m=>{
+    if(!m||!m.id||!m.url) return false;
+    const ownerLow=String(m.owner||'').trim().toLowerCase();
+    if(m.scope==='global'||!ownerLow) return true;
+    if(cid==='default') return isGlobalGM(ownerLow);
+    if(campGms.has(ownerLow)) return true;
+    if(isGlobalGM(ownerLow)&&campAllowed.has(ownerLow)) return true;
+    return false;
+  });
 }
 export function canToggleEnemyStatus(username=CLOUD.currentUser){
   return isAnyGM(username);

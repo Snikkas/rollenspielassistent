@@ -7,7 +7,7 @@ import {
 import {
   findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol
 } from './calc.js';
-import { applyCloudResourceDelta } from './cloud.js';
+import { applyCloudResourceDelta, broadcastSheetStatuses } from './cloud.js';
 
 export const DUR_MODES = [
   { k:'phaseEnd', l:'Bis Phasenende' },
@@ -458,6 +458,7 @@ export function finishDeploy(kind, id, opts = {}){
         S.statusEffects[def.k].stacks = Math.max(1, toInt(tk.stacks, 1));
       });
     });
+    broadcastSheetStatuses(S);
   }
 
   save();
@@ -501,6 +502,7 @@ export function applyPowerRollDeployment(kind, id, { spendResources = true } = {
           S.statusEffects[def.k].stacks = Math.max(1, toInt(tk.stacks, 1));
         });
       });
+      broadcastSheetStatuses(S);
     }
     if(kraft) hooks.markKraftaktion?.(S.charId);
     pushFxToIni(S);

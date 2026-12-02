@@ -8,13 +8,13 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
+  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
 } from './state.js';
 import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getLpRegen, getMlpRegen, findPwItem, findEqItem
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, syncCloudRegistry, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, isSecretRollActive, fetchTrashedCharacters
+  updateLobbyLiveDiceDOM, syncCloudRegistry, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, isSecretRollActive, fetchTrashedCharacters
 } from './cloud.js';
 import {
   renderDice
@@ -72,7 +72,7 @@ export function closeActiveModal(){
     renderModal();
     return;
   }
-  if(UI.adminReturnModal&&UI.modal!==UI.adminReturnModal&&['adminIcons','userProfile','feedback'].includes(UI.modal)){
+  if(UI.adminReturnModal&&UI.modal!==UI.adminReturnModal&&['adminIcons','tokenMarkers','userProfile','feedback'].includes(UI.modal)){
     const ret=UI.adminReturnModal;
     UI.adminReturnModal='';
     UI.profileUser='';
@@ -1526,16 +1526,19 @@ export function renderAdminPanelModalHtml(){
 
       <!-- 3. Zentrale Admin-Werkzeuge -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <!-- Standard-Icons -->
+        <!-- Standard-Icons & Karten-Markierungen -->
         <div class="subcard p-3.5 space-y-2.5 flex flex-col justify-between">
           <div class="space-y-1">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs sm:text-sm font-black text-acc">🎨 Standard-Icons</span>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-acc-soft border bdr-acc text-acc tabular">${customIconCnt}/${SYSTEM_ICON_DEFS.length} aktiv</span>
+              <span class="text-xs sm:text-sm font-black text-acc">🎨 Icons &amp; Karten-Markierungen</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-acc-soft border bdr-acc text-acc tabular">${customIconCnt}/${SYSTEM_ICON_DEFS.length} • ${(TOKEN_MARKERS?.items||[]).length} Badges</span>
             </div>
-            <p class="text-[11px] t-mut leading-snug">Globale Icons für Ebbephase, Flutphase &amp; alle Statuseffekte zentral auf dem Server verwalten.</p>
+            <p class="text-[11px] t-mut leading-snug">Globale Icons für Phasen, alle Statuseffekte (inkl. Erweitert) sowie Token-Markierungen für die Kampagnenkarte verwalten.</p>
           </div>
-          <button type="button" data-action="open-admin-icons" class="btn btn-pri w-full py-1.5 px-3 text-xs font-extrabold">🎨 Standard-Icons verwalten</button>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-action="open-admin-icons" class="btn btn-pri flex-1 py-1.5 px-2.5 text-xs font-extrabold">🎨 Status-Icons</button>
+            <button type="button" data-action="open-token-markers" class="btn bdr-acc bg-acc-soft text-acc flex-1 py-1.5 px-2.5 text-xs font-extrabold">🏷️ Token-Markierungen</button>
+          </div>
         </div>
 
         <!-- Feedback-Ablage -->
@@ -1662,24 +1665,26 @@ export function renderModal(fromRenderAll=false,resetScroll=false){
   }
 }
 export function renderAdminIconsModalHtml(){
-  if(!CLOUD.isAdmin){
+  if(!canManageIconsOrMarkers()){
     const lockBody=`<div class="subcard p-6 border-2 border-rose-500/40 bg-rose-500/10 text-center space-y-2">
       <div class="text-2xl">🔒</div>
-      <div class="text-sm font-black text-rose-300">Zugriff verweigert – Die Verwaltung globaler Standard-Icons ist strikt dem Admin vorbehalten.</div>
+      <div class="text-sm font-black text-rose-300">Zugriff verweigert – Die Verwaltung globaler Icons ist Spielleitern und dem Admin vorbehalten.</div>
     </div>`;
     const lockFoot=`<button type="button" data-action="close-modal" class="btn btn-pri">Schließen</button>`;
-    return modalShell('👑 Standard-Icons verwalten','Globale Icons für Phasen &amp; Statuseffekte zentral auf dem Server hinterlegen – gilt automatisch für alle Spieler.',lockBody,lockFoot,'max-w-4xl');
+    return modalShell('🎨 Phasen- &amp; Statuseffekt-Icons verwalten','Globale Icons für Phasen sowie Standard- &amp; erweiterte Statuseffekte zentral auf dem Server hinterlegen.',lockBody,lockFoot,'max-w-4xl');
   }
   const iconsMap=CUSTOM_ICONS?.icons||{};
   const totalSlots=SYSTEM_ICON_DEFS.length;
   const customCount=SYSTEM_ICON_DEFS.filter(d=>Boolean(iconsMap[d.key])).length;
   const phaseDefs=SYSTEM_ICON_DEFS.filter(d=>d.group==='phase');
   const statusDefs=SYSTEM_ICON_DEFS.filter(d=>d.group==='status');
+  const baseStatusDefs=statusDefs.filter(d=>!STATUS_DEFS.find(s=>s.k===d.statusKey)?.extended);
+  const extStatusDefs=statusDefs.filter(d=>Boolean(STATUS_DEFS.find(s=>s.k===d.statusKey)?.extended));
   const busy=Boolean(CUSTOM_ICONS.loading||CUSTOM_ICONS.saving);
   const renderTile=def=>{
     const hasCustom=Boolean(iconsMap[def.key]);
     const stDef=def.statusKey?STATUS_DEFS.find(x=>x.k===def.statusKey):null;
-    const grpCol=stDef?(S.attrColors?.[stDef.group]||'#38bdf8'):(def.key==='phase_flut'?'#38bdf8':'#818cf8');
+    const grpCol=stDef?(stDef.accent||S.attrColors?.[stDef.group]||'#38bdf8'):(def.key==='phase_flut'?'#38bdf8':'#818cf8');
     const pillCls=def.group==='phase'
       ?(def.key==='phase_flut'?'bg-gradient-to-r from-cyan-500 to-sky-500 text-slate-950 border-cyan-300 font-black':'bg-gradient-to-r from-indigo-600 to-slate-700 text-white border-indigo-400 font-black')
       :(stDef?.isPos?'bg-emerald-500/20 text-emerald-200 border-emerald-500/45 font-bold':'bg-rose-500/20 text-rose-200 border-rose-500/45 font-bold');
@@ -1687,12 +1692,14 @@ export function renderAdminIconsModalHtml(){
       ?`<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">✨ Custom aktiv</span>`
       :`<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/5 t-mut border bdr-line">Standard</span>`;
     const posNegBadge=stDef
-      ?(stDef.isPos
-        ?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">Positiv</span>`
-        :`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-rose-500/15 text-rose-300 border border-rose-500/35">Negativ</span>`)
+      ?(stDef.extended
+        ?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-indigo-500/20 text-indigo-200 border border-indigo-400/40">Erweitert</span>`
+        :(stDef.isPos
+          ?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">Positiv</span>`
+          :`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-rose-500/15 text-rose-300 border border-rose-500/35">Negativ</span>`))
       :'';
     const attrTags=stDef
-      ?stDef.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[9px] font-black border" style="color:${esc(grpCol)};border-color:color-mix(in srgb,${esc(grpCol)} 45%,transparent);background:color-mix(in srgb,${esc(grpCol)} 14%,transparent)">${ak}</span>`).join('')
+      ?(stDef.attrs||[]).map(ak=>`<span class="px-1.5 py-0.5 rounded text-[9px] font-black border" style="color:${esc(grpCol)};border-color:color-mix(in srgb,${esc(grpCol)} 45%,transparent);background:color-mix(in srgb,${esc(grpCol)} 14%,transparent)">${ak}</span>`).join('')
       :'';
     return `<div data-admin-icon-drop="${esc(def.key)}" class="subcard p-3 flex items-start gap-3 border transition-all ${hasCustom?'border-amber-400/50 bg-amber-500/5':'bdr-line'}" style="border-left:4px solid ${esc(grpCol)}">
       <div class="flex flex-col items-center gap-1.5 shrink-0">
@@ -1737,7 +1744,7 @@ export function renderAdminIconsModalHtml(){
           ):''}
         </div>
       </div>
-      <p class="text-[11px] t-mut leading-relaxed">Empfohlen: Quadratische PNG-, WebP- oder SVG-Icons mit transparentem Hintergrund (werden automatisch kompakt auf 128×128 px skaliert und auf dem Server gespeichert). Bilder können direkt auf eine Kachel gezogen werden.</p>
+      <p class="text-[11px] t-mut leading-relaxed">Empfohlen: Quadratische PNG-, WebP- oder SVG-Icons mit transparentem Hintergrund (werden kompakt auf 128×128 px skaliert und auf dem Server gespeichert). Alle Statuseffekt-Icons (Standard &amp; Erweitert) erscheinen bei Aktivierung automatisch als Miniatur-Badges an den Charakter-Tokens auf der Kampagnenkarte!</p>
       ${CUSTOM_ICONS.error?`<div class="p-2 rounded-lg border border-amber-400/50 bg-amber-500/10 text-amber-200 text-xs font-semibold">⚠️ ${esc(CUSTOM_ICONS.error)}</div>`:''}
     </div>
     <section class="space-y-2.5">
@@ -1749,23 +1756,114 @@ export function renderAdminIconsModalHtml(){
     </section>
     <section class="space-y-2.5">
       <div class="flex items-center justify-between gap-2 border-b bdr-line pb-1.5">
-        <h4 class="text-xs sm:text-sm font-black text-acc uppercase tracking-wider">⚡ Statuseffekte (${statusDefs.length})</h4>
-        <span class="text-[11px] t-mut">Attributbogen &amp; Status-Karten</span>
+        <h4 class="text-xs sm:text-sm font-black text-acc uppercase tracking-wider">⚡ Standard-Statuseffekte (${baseStatusDefs.length})</h4>
+        <span class="text-[11px] t-mut">Attributbogen &amp; Karten-Tokens</span>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${statusDefs.map(renderTile).join('')}</div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${baseStatusDefs.map(renderTile).join('')}</div>
+    </section>
+    <section class="space-y-2.5">
+      <div class="flex items-center justify-between gap-2 border-b bdr-line pb-1.5">
+        <h4 class="text-xs sm:text-sm font-black text-indigo-300 uppercase tracking-wider">🧩 Erweiterte Statuseffekte (${extStatusDefs.length})</h4>
+        <span class="text-[11px] t-mut">Erweitert-Fenster &amp; Karten-Tokens</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${extStatusDefs.map(renderTile).join('')}</div>
     </section>
   </div>`;
-  const backBtn=UI.adminReturnModal==='adminPanel'?`<button type="button" data-action="admin-return-panel" class="btn mr-auto">← Zurück zum Admin-Fenster</button>`:'';
-  const foot=`${backBtn}<button type="button" data-action="close-modal" class="btn btn-pri">${UI.adminReturnModal==='adminPanel'?'Zurück':'Schließen'}</button>`;
-  return modalShell('👑 Standard-Icons verwalten','Globale Icons für Phasen &amp; Statuseffekte zentral auf dem Server hinterlegen – gilt automatisch für alle Spieler.',body,foot,'max-w-4xl');
+  const backBtn=UI.adminReturnModal==='adminPanel'
+    ?`<button type="button" data-action="admin-return-panel" class="btn mr-auto">← Zurück zum Admin-Fenster</button>`
+    :(UI.adminReturnModal==='settings'?`<button type="button" data-action="open-settings" class="btn mr-auto">← Zurück zu Optionen</button>`:'');
+  const foot=`${backBtn}<button type="button" data-action="close-modal" class="btn btn-pri">Schließen</button>`;
+  return modalShell('🎨 Phasen- &amp; Statuseffekt-Icons verwalten','Globale Icons für Kampfphasen, Standard- &amp; erweiterte Statuseffekte zentral auf dem Server verwalten.',body,foot,'max-w-4xl');
 }
+
+function renderTokenMarkersModalHtml(){
+  if(!canManageIconsOrMarkers()){
+    const lockBody=`<div class="subcard p-6 border-2 border-rose-500/40 bg-rose-500/10 text-center space-y-2">
+      <div class="text-2xl">🔒</div>
+      <div class="text-sm font-black text-rose-300">Zugriff verweigert – Karten-Markierungen können nur von Spielleitern oder dem Admin verwaltet werden.</div>
+    </div>`;
+    return modalShell('🏷️ Karten-Markierungen (Token-Badges)','Markierungs-Symbole für Spieler-Tokens auf der Kampagnenkarte importieren und sortieren.',lockBody,`<button type="button" data-action="close-modal" class="btn btn-pri">Schließen</button>`,'max-w-4xl');
+  }
+  const allItems=Array.isArray(TOKEN_MARKERS?.items)?TOKEN_MARKERS.items:[];
+  const curLow=String(CLOUD.currentUser||'').trim().toLowerCase();
+  const visibleItems=CLOUD.isAdmin
+    ?allItems
+    :allItems.filter(m=>m&&((m.scope==='global'||!m.owner)||String(m.owner||'').trim().toLowerCase()===curLow));
+  const myCamps=getGmManageableCampaigns(CLOUD.currentUser);
+  const scopeInfo=CLOUD.isAdmin
+    ?'👑 Als Admin importierte Symbole sind in <strong>allen Kampagnen</strong> für Spieler-Tokens verfügbar.'
+    :`🎲 Als Spielleiter importierte Symbole erscheinen automatisch in <strong>allen Kampagnen, auf die du Zugriff hast</strong>${myCamps.length?` (${myCamps.map(c=>esc(c.name)).join(', ')})`:' (inkl. Allgemein)'}.`;
+  const busy=Boolean(TOKEN_MARKERS.loading||TOKEN_MARKERS.saving);
+  const tilesHtml=visibleItems.length
+    ?`<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5" id="tokenMarkerList">
+      ${visibleItems.map((m,idx)=>{
+        const canDel=canDeleteTokenMarker(m);
+        const ownerTxt=m.scope==='global'||!m.owner?'👑 Global (Admin)':`🎲 ${m.owner}`;
+        return `<div draggable="true" data-drag-tmarker="${esc(m.id)}" data-drop-tmarker="${esc(m.id)}" class="subcard p-2.5 flex flex-col gap-2 border bdr-line hover:border-sky-400/60 transition-all cursor-grab active:cursor-grabbing select-none">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="px-1.5 py-1 rounded bg-black/25 border bdr-line t-mut text-xs font-black shrink-0" data-tip="Ziehen zum Ändern der Auswahlreihenfolge">⠿</span>
+            <div class="relative w-12 h-12 rounded-xl border bdr-line bg-black/35 flex items-center justify-center shrink-0 overflow-hidden" style="background-image:linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%),linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%);background-size:10px 10px;background-position:0 0,5px 5px">
+              <img src="${esc(m.url)}" alt="" class="w-9 h-9 object-contain pointer-events-none"/>
+            </div>
+            <div class="min-w-0 flex-1 space-y-1">
+              <input data-tmarker-name="${esc(m.id)}" type="text" value="${esc(m.name||'')}" placeholder="Bezeichnung (Tooltip)..." class="inp w-full py-1 px-2 text-xs font-bold"/>
+              <div class="flex items-center justify-between gap-1 text-[10px] t-mut">
+                <span class="truncate">${esc(ownerTxt)}</span>
+                <span class="inline-flex items-center gap-1 shrink-0" data-tip="Miniatur-Vorschau am Token (14×14 px)">
+                  <span>Badge:</span>
+                  <span class="w-4 h-4 rounded-full bg-slate-950/90 border border-white/40 inline-flex items-center justify-center overflow-hidden"><img src="${esc(m.url)}" alt="" class="w-3 h-3 object-contain pointer-events-none"/></span>
+                </span>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-1.5 pt-1.5 border-t border-white/10">
+            <div class="flex items-center gap-1">
+              <span class="text-[10px] font-black t-mut tabular mr-1">#${idx+1}</span>
+              <button type="button" data-action="token-marker-move" data-id="${esc(m.id)}" data-dir="-1" ${idx<=0||busy?'disabled':''} data-tip="In der Reihenfolge nach vorne" class="btn w-7 h-7 p-0 text-xs font-black">▲</button>
+              <button type="button" data-action="token-marker-move" data-id="${esc(m.id)}" data-dir="1" ${idx>=visibleItems.length-1||busy?'disabled':''} data-tip="In der Reihenfolge nach hinten" class="btn w-7 h-7 p-0 text-xs font-black">▼</button>
+            </div>
+            ${canDel?`<button type="button" data-action="token-marker-del" data-id="${esc(m.id)}" ${busy?'disabled':''} data-tip="Markierungs-Symbol dauerhaft entfernen" class="btn btn-err py-1 px-2 text-xs font-bold">🗑️ Löschen</button>`:`<span class="text-[10px] t-mut italic">Admin-Symbol</span>`}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`
+    :`<div class="subcard border-dashed p-8 text-center space-y-2 text-xs t-mut">
+      <div class="text-2xl">🏷️</div>
+      <div class="font-extrabold text-sm text-acc">Noch keine Karten-Markierungen importiert.</div>
+      <div>Klicke oben auf <strong>„📁 Bilder importieren“</strong> oder ziehe PNG-/WebP-/SVG-Icons direkt in dieses Fenster.</div>
+    </div>`;
+  const body=`<div id="tokenMarkerDropZone" class="space-y-4">
+    <div class="subcard p-3 space-y-2.5 border bdr-acc/50 bg-black/20">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="pill cursor-default text-xs py-1 px-2.5 border-sky-400/60 bg-sky-500/15 text-sky-200 font-black tabular">🏷️ ${visibleItems.length} ${visibleItems.length===1?'Symbol':'Symbole'}</span>
+          ${TOKEN_MARKERS.lastLoadedTs?`<span class="text-[11px] t-mut tabular">Stand: ${esc(TOKEN_MARKERS.lastLoadedTs)}</span>`:''}
+          ${TOKEN_MARKERS.saving?`<span class="text-xs font-extrabold text-amber-300 animate-pulse">⏳ Speichert auf Server...</span>`:TOKEN_MARKERS.loading?`<span class="text-xs font-extrabold text-sky-300 animate-pulse">⏳ Lädt vom Server...</span>`:''}
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-action="token-marker-pick" ${busy?'disabled':''} class="btn btn-pri py-1.5 px-3 text-xs font-black">📁 Bilder importieren</button>
+          <button type="button" data-action="token-markers-refresh" ${busy?'disabled':''} class="btn py-1.5 px-2.5 text-xs font-bold">🔄 Aktualisieren</button>
+        </div>
+      </div>
+      <p class="text-[11px] t-mut leading-relaxed">${scopeInfo} Ziehe Kacheln per <strong>Drag &amp; Drop</strong>, um die Auswahlreihenfolge für Spieler festzulegen, oder ziehe neue Bilddateien direkt hier hinein.</p>
+      ${TOKEN_MARKERS.error?`<div class="p-2 rounded-lg border border-amber-400/50 bg-amber-500/10 text-amber-200 text-xs font-semibold">⚠️ ${esc(TOKEN_MARKERS.error)}</div>`:''}
+    </div>
+    ${tilesHtml}
+  </div>`;
+  const backBtn=UI.adminReturnModal==='adminPanel'
+    ?`<button type="button" data-action="admin-return-panel" class="btn mr-auto">← Zurück zum Admin-Fenster</button>`
+    :(UI.adminReturnModal==='settings'?`<button type="button" data-action="open-settings" class="btn mr-auto">← Zurück zu Optionen</button>`:'');
+  const foot=`${backBtn}<button type="button" data-action="close-modal" class="btn btn-pri">Schließen</button>`;
+  return modalShell('🏷️ Karten-Markierungen (Token-Badges)','Symbole importieren, per Drag &amp; Drop sortieren und für Spieler-Tokens auf der Kampagnenkarte bereitstellen.',body,foot,'max-w-4xl');
+}
+
 export function renderModalBody(m,fromRenderAll=false){
   if(UI.modal==='adminPanel'){
     m.innerHTML=renderAdminPanelModalHtml();
     return;
   }
   if(UI.modal==='adminIcons'){
-    if(!CLOUD.isAdmin){
+    if(!canManageIconsOrMarkers()){
       UI.modal=null;
       UI.confirmResetAllIcons=false;
       m.innerHTML='';
@@ -1773,6 +1871,16 @@ export function renderModalBody(m,fromRenderAll=false){
       return;
     }
     m.innerHTML=renderAdminIconsModalHtml();
+    return;
+  }
+  if(UI.modal==='tokenMarkers'){
+    if(!canManageIconsOrMarkers()){
+      UI.modal=null;
+      m.innerHTML='';
+      if(UI.inLobby&&!fromRenderAll){renderHeader();hooks.renderMain?.();}
+      return;
+    }
+    m.innerHTML=renderTokenMarkersModalHtml();
     return;
   }
   if(UI.modal==='userProfile'){
@@ -2047,9 +2155,12 @@ export function renderModalBody(m,fromRenderAll=false){
       ['btnTxt','Button-Text',d.btnTxt||'#ffffff']
     ];
     m.innerHTML=modalShell('⚙️ Optionen, Datei &amp; Design','Kompletter Export &amp; Import inkl. eigenen Farbpaletten, Listen, Box-Größen &amp; Bildern.',
-      `${CLOUD.isAdmin===true?`<div class="subcard p-2.5 border-amber-400/50 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2">
-      <div class="text-xs font-extrabold text-amber-200">👑 Admin-Verwaltung (Server)</div>
-      <button type="button" data-action="open-admin-icons" data-tip="Globale Standard-Icons für Ebbephase, Flutphase &amp; alle Statuseffekte zentral auf dem Server verwalten" class="btn py-1 px-3 text-xs font-extrabold border-amber-400/60 bg-amber-500/20 text-amber-200">👑 🎨 Standard-Icons verwalten (Server)</button>
+      `${canManageIconsOrMarkers()?`<div class="subcard p-2.5 border-amber-400/50 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2">
+      <div class="text-xs font-extrabold text-amber-200">${CLOUD.isAdmin?'👑 Admin- &amp; Spielleiter-Verwaltung (Server)':'🎲 Spielleiter-Verwaltung (Server)'}</div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" data-action="open-admin-icons" data-tip="Globale Icons für Phasen, Standard- &amp; erweiterte Statuseffekte (Unruhe, Nass, Schock) zentral verwalten" class="btn py-1 px-3 text-xs font-extrabold border-amber-400/60 bg-amber-500/20 text-amber-200">🎨 Status- &amp; Phasen-Icons</button>
+        <button type="button" data-action="open-token-markers" data-tip="Markierungs-Symbole für Spieler-Tokens auf der Kampagnenkarte importieren, per Drag &amp; Drop sortieren und löschen" class="btn py-1 px-3 text-xs font-extrabold border-sky-400/60 bg-sky-500/20 text-sky-200">🏷️ Karten-Markierungen (${(TOKEN_MARKERS?.items||[]).length})</button>
+      </div>
     </div>`:''}
     <div class="subcard space-y-2.5"><h3 class="text-xs font-extrabold text-acc">1. EXPORT, IMPORT &amp; RESET</h3><div class="flex flex-wrap items-center gap-2"><button type="button" data-action="export-json" class="btn btn-pri">⬇ Charakter exportieren (.json)</button><button type="button" data-action="import-json" class="btn">⬆ Charakter importieren (.json)</button>${UI.confirmNew?`<div class="flex gap-1.5 ml-auto"><button type="button" data-action="new-sheet-yes" class="btn bg-rose-600 text-white">Alles leeren!</button><button type="button" data-action="new-sheet-no" class="btn">Abbrechen</button></div>`:`<button type="button" data-action="new-sheet-ask" class="btn btn-err ml-auto">Neuer Charakterbogen</button>`}</div></div><div class="subcard space-y-2"><h3 class="text-xs font-extrabold text-acc">Karten-Editor</h3><p class="text-[11px] t-mut">Eigene Seite zum Bauen von Karten. Nicht die Kampagnenkarte. Export und Import liegen nur dort.</p><a class="btn btn-pri" href="?editor=1">Karten-Editor öffnen</a></div>
       <div class="subcard space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex flex-wrap items-center gap-2"><h3 class="text-xs font-extrabold text-acc">2. MODUS &amp; REITER-DESIGN</h3>${scopePill}</div><button type="button" data-action="toggle-dark" class="btn">🌓 ${curScopeDark?'Dunkles Design':'Helles Design'}</button></div>${isLobbyScope
@@ -2780,7 +2891,7 @@ export function compressIconImg(file, maxDim = 128, q = 0.86, cb){
 }
 
 export function handleAdminIconFileUpload(file, ikey){
-  if(!CLOUD.isAdmin){toast('🔒 Nur der Admin kann Standard-Icons ändern.');return;}
+  if(!canManageIconsOrMarkers()){toast('🔒 Nur Spielleiter und Admin können Standard-Icons ändern.');return;}
   const key=String(ikey||'').trim();
   if(!key||!SYSTEM_ICON_DEFS.some(d=>d.key===key)) return;
   if(!file) return;
@@ -2791,6 +2902,40 @@ export function handleAdminIconFileUpload(file, ikey){
     const next={...(CUSTOM_ICONS.icons||{}),[key]:url};
     UI.confirmResetAllIcons=false;
     saveCustomIconsToServer(next,'🎨 Custom-Icon auf dem Server gespeichert!');
+  });
+}
+export function handleTokenMarkerFilesUpload(fileList){
+  if(!canManageIconsOrMarkers()){toast('🔒 Nur Spielleiter und Admin können Karten-Markierungen importieren.');return;}
+  const files=Array.from(fileList||[]).filter(f=>f&&((f.type&&/^image\//i.test(f.type))||/\.(png|webp|svg|jpe?g|gif)$/i.test(f.name||'')));
+  if(!files.length){toast('⚠️ Bitte gültige Bilddateien (PNG, WebP, SVG, JPG, GIF) wählen.');return;}
+  const existing=Array.isArray(TOKEN_MARKERS?.items)?[...TOKEN_MARKERS.items]:[];
+  const slotsLeft=Math.max(0,120-existing.length);
+  if(slotsLeft<=0){toast('⚠️ Maximum von 120 Karten-Markierungen erreicht.');return;}
+  const toProcess=files.slice(0,slotsLeft);
+  const owner=CLOUD.isAdmin?'':String(CLOUD.currentUser||'').trim();
+  const scope=CLOUD.isAdmin||!owner?'global':'gm';
+  let done=0;
+  const added=[];
+  toProcess.forEach(file=>{
+    const baseName=String(file.name||'').replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').trim().slice(0,40);
+    compressIconImg(file,128,0.86,url=>{
+      if(url){
+        added.push({
+          id:'tm_'+uid(),
+          name:baseName||'Symbol',
+          url,
+          owner,
+          scope,
+          createdAt:stamp()
+        });
+      }
+      done++;
+      if(done>=toProcess.length){
+        if(!added.length){toast('⚠️ Bilder konnten nicht verarbeitet werden.');return;}
+        const next=[...existing,...added];
+        saveTokenMarkersToServer(next,`🏷️ ${added.length} ${added.length===1?'Markierung':'Markierungen'} importiert!`);
+      }
+    });
   });
 }
 export function performAdminUnlock(){

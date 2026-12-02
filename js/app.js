@@ -8,13 +8,13 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, setPwMode, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canToggleEnemyStatus, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normActionRoll, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, setPwMode, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canToggleEnemyStatus, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normActionRoll, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyMetaCloud, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive
+  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyMetaCloud, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, broadcastSheetStatuses, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive
 } from './cloud.js';
 import {
   resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDiceRoll, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo
@@ -57,16 +57,21 @@ import {
   beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx, applyResourceRestoreLocal
 } from './fx.js';
 import {
-  openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
+  openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
 } from './modals.js';
 
-let dragPwId=null, dragAugId=null, dragSecId=null, dragSkSecId=null, dragSkId=null, dragChrPw=null, dragChrSec=null, dragEqSec=null, dragEqItem=null, dragInvSecId=null, dragInvItemId=null, dragCampId=null, dragCnPageId=null, dragCnFolderId=null, dragToken='';
+let dragPwId=null, dragAugId=null, dragSecId=null, dragSkSecId=null, dragSkId=null, dragChrPw=null, dragChrSec=null, dragEqSec=null, dragEqItem=null, dragInvSecId=null, dragInvItemId=null, dragCampId=null, dragCnPageId=null, dragCnFolderId=null, dragTokenMarkerId=null, dragToken='';
 let dragMouseY=null, dragScrollRaf=null;
 {
   const _initIconsCache=loadCustomIconsCache();
   if(_initIconsCache){
     CUSTOM_ICONS.icons=_initIconsCache.icons;
     if(_initIconsCache.lastLoadedTs) CUSTOM_ICONS.lastLoadedTs=_initIconsCache.lastLoadedTs;
+  }
+  const _initMarkersCache=loadTokenMarkersCache();
+  if(_initMarkersCache){
+    TOKEN_MARKERS.items=_initMarkersCache.items;
+    if(_initMarkersCache.lastLoadedTs) TOKEN_MARKERS.lastLoadedTs=_initMarkersCache.lastLoadedTs;
   }
 }
 function renderMain(){
@@ -362,7 +367,7 @@ document.addEventListener('click',async e=>{
   switch(act){
     case 'switch-tab': closeCtxMenu({silent:true}); S.activeTab=el.dataset.tab; UI.openPwMenu=''; UI.confirmDelId=null; UI.confirmDelExSecId=null; saveLastActiveTab(S.charId,S.activeTab); applyTheme(); renderHeader(); renderMain(); save(false); break;
     case 'rest-simple': performSimpleRest(); break;
-    case 'rest-full': performFullRest(); break;
+    case 'rest-full': performFullRest(); broadcastSheetStatuses(S); break;
     case 'set-phase':{
       if(CLOUD.viewingRemote){toast('👁️ Im Ansichtsmodus kann die Phase nicht geändert werden.');break;}
       const next=el.dataset.phase==='flut'?'flut':'ebbe';
@@ -587,7 +592,7 @@ document.addEventListener('click',async e=>{
         if(st.active&&def.hasIniChoice) UI.statusIniPromptKey=k;
         else if(!st.active&&UI.statusIniPromptKey===k) UI.statusIniPromptKey='';
       });
-      syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); save();
+      syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
       break;
     }
     case 'set-status-inidir':
@@ -600,7 +605,7 @@ document.addEventListener('click',async e=>{
         st.active=true;
         if(UI.statusIniPromptKey===k) UI.statusIniPromptKey='';
       });
-      syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); save();
+      syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
       break;
     }
     case 'set-status-stack': {
@@ -608,7 +613,7 @@ document.addEventListener('click',async e=>{
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
       if(S.statusEffects[k]){
         withPoolSync(()=>{S.statusEffects[k].stacks=val;});
-        syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); save();
+        syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
       }
       break;
     }
@@ -617,7 +622,7 @@ document.addEventListener('click',async e=>{
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
       if(S.statusEffects[k]){
         withPoolSync(()=>{S.statusEffects[k].stacks=Math.max(1,toInt(S.statusEffects[k].stacks,1)+d);});
-        syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); save();
+        syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
       }
       break;
     }
@@ -636,7 +641,7 @@ document.addEventListener('click',async e=>{
         STATUS_DEFS.forEach(d=>{if(S.statusEffects[d.k])S.statusEffects[d.k].active=false;});
         UI.statusIniPromptKey='';
       });
-      syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); save();
+      syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
       toast('Alle Statuseffekte deaktiviert');
       break;
     }
@@ -3609,8 +3614,8 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'open-admin-icons': {
-      if(!CLOUD.isAdmin){toast('🔒 Nur für den Admin zugänglich.');break;}
-      UI.adminReturnModal=(UI.modal==='adminPanel')?'adminPanel':'';
+      if(!canManageIconsOrMarkers()){toast('🔒 Nur für Spielleiter und Admin zugänglich.');break;}
+      UI.adminReturnModal=(UI.modal==='adminPanel'||UI.modal==='settings')?UI.modal:'';
       UI.confirmResetAllIcons=false;
       UI.modal='adminIcons';
       renderModal();
@@ -3618,19 +3623,19 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'admin-icons-refresh': {
-      if(!CLOUD.isAdmin){toast('🔒 Nur für den Admin zugänglich.');break;}
+      if(!canManageIconsOrMarkers()){toast('🔒 Nur für Spielleiter und Admin zugänglich.');break;}
       fetchCustomIcons(true);
       break;
     }
     case 'admin-icon-pick': {
-      if(!CLOUD.isAdmin){toast('🔒 Nur für den Admin zugänglich.');break;}
+      if(!canManageIconsOrMarkers()){toast('🔒 Nur für Spielleiter und Admin zugänglich.');break;}
       UI.adminIconTargetKey=btn.dataset.ikey||'';
       const inp=$('fileAdminIcon');
       if(inp){inp.value='';inp.click();}
       break;
     }
     case 'admin-icon-reset': {
-      if(!CLOUD.isAdmin){toast('🔒 Nur für den Admin zugänglich.');break;}
+      if(!canManageIconsOrMarkers()){toast('🔒 Nur für Spielleiter und Admin zugänglich.');break;}
       const ikey=btn.dataset.ikey||'';
       if(!ikey) break;
       const next={...(CUSTOM_ICONS.icons||{})};
@@ -3640,21 +3645,69 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'admin-icons-ask-reset-all': {
-      if(!CLOUD.isAdmin){toast('🔒 Nur für den Admin zugänglich.');break;}
+      if(!canManageIconsOrMarkers()){toast('🔒 Nur für Spielleiter und Admin zugänglich.');break;}
       UI.confirmResetAllIcons=true;
       renderModal();
       break;
     }
     case 'admin-icons-cancel-reset-all': {
-      if(!CLOUD.isAdmin){toast('🔒 Nur für den Admin zugänglich.');break;}
+      if(!canManageIconsOrMarkers()){toast('🔒 Nur für Spielleiter und Admin zugänglich.');break;}
       UI.confirmResetAllIcons=false;
       renderModal();
       break;
     }
     case 'admin-icons-confirm-reset-all': {
-      if(!CLOUD.isAdmin){toast('🔒 Nur für den Admin zugänglich.');break;}
+      if(!canManageIconsOrMarkers()){toast('🔒 Nur für Spielleiter und Admin zugänglich.');break;}
       UI.confirmResetAllIcons=false;
       saveCustomIconsToServer({},'↺ Alle Icons auf Standard zurückgesetzt.');
+      break;
+    }
+    case 'open-token-markers': {
+      if(!canManageIconsOrMarkers()){toast('🔒 Nur für Spielleiter und Admin zugänglich.');break;}
+      UI.adminReturnModal=(UI.modal==='adminPanel'||UI.modal==='settings')?UI.modal:'';
+      UI.modal='tokenMarkers';
+      renderModal();
+      fetchTokenMarkers(true);
+      break;
+    }
+    case 'token-markers-refresh': {
+      if(!canManageIconsOrMarkers()){toast('🔒 Nur für Spielleiter und Admin zugänglich.');break;}
+      fetchTokenMarkers(true);
+      break;
+    }
+    case 'token-marker-pick': {
+      if(!canManageIconsOrMarkers()){toast('🔒 Nur für Spielleiter und Admin zugänglich.');break;}
+      const inp=$('fileTokenMarker');
+      if(inp){inp.value='';inp.click();}
+      break;
+    }
+    case 'token-marker-del': {
+      if(!canManageIconsOrMarkers()){toast('🔒 Nur für Spielleiter und Admin zugänglich.');break;}
+      const mid=String(btn.dataset.id||'').trim();
+      const target=(TOKEN_MARKERS.items||[]).find(x=>x&&x.id===mid);
+      if(!target) break;
+      if(!canDeleteTokenMarker(target)){toast('🔒 Du darfst nur eigene Markierungen löschen.');break;}
+      const next=(TOKEN_MARKERS.items||[]).filter(x=>x&&x.id!==mid);
+      saveTokenMarkersToServer(next,'🗑️ Markierung gelöscht.');
+      break;
+    }
+    case 'token-marker-move': {
+      if(!canManageIconsOrMarkers()) break;
+      const mid=String(btn.dataset.id||'').trim(), dir=toInt(btn.dataset.dir,0);
+      if(!mid||!dir) break;
+      const list=[...(TOKEN_MARKERS.items||[])];
+      const curLow=String(CLOUD.currentUser||'').trim().toLowerCase();
+      const visIndices=[];
+      list.forEach((m,i)=>{
+        if(CLOUD.isAdmin||(m&&((m.scope==='global'||!m.owner)||String(m.owner||'').trim().toLowerCase()===curLow))) visIndices.push(i);
+      });
+      const posInVis=visIndices.findIndex(i=>list[i]?.id===mid);
+      const swapPos=posInVis+dir;
+      if(posInVis>=0&&swapPos>=0&&swapPos<visIndices.length){
+        const a=visIndices[posInVis], b=visIndices[swapPos];
+        const tmp=list[a]; list[a]=list[b]; list[b]=tmp;
+        saveTokenMarkersToServer(list,'');
+      }
       break;
     }
     case 'open-feedback': UI.adminReturnModal=(UI.modal==='adminPanel')?'adminPanel':''; UI.modal='feedback'; FEEDBACK.activeTab=CLOUD.isAdmin?'admin':'write'; renderModal(); fetchFeedback(true); break;
@@ -5251,13 +5304,30 @@ $('fileUserAvatar')?.addEventListener('change',e=>{
 $('fileAdminIcon')?.addEventListener('change',e=>{
   const f=e.target.files?.[0];
   e.target.value='';
-  if(!CLOUD.isAdmin||!UI.adminIconTargetKey||!f) return;
+  if(!canManageIconsOrMarkers()||!UI.adminIconTargetKey||!f) return;
   const targetKey=UI.adminIconTargetKey;
   UI.adminIconTargetKey='';
   handleAdminIconFileUpload(f,targetKey);
 });
+$('fileTokenMarker')?.addEventListener('change',e=>{
+  const files=e.target.files;
+  if(!canManageIconsOrMarkers()||!files||!files.length){e.target.value='';return;}
+  handleTokenMarkerFilesUpload(files);
+  e.target.value='';
+});
 document.addEventListener('change',e=>{
   {const el=e.target;if(el&&el.matches&&el.matches('[data-fb-backlog-user]')){if(!CLOUD.isAdmin)return;FEEDBACK.backlogUser=el.value||'all';renderModal();return;}}
+  if(e.target&&e.target.dataset?.tmarkerName){
+    if(!canManageIconsOrMarkers()) return;
+    const mid=String(e.target.dataset.tmarkerName||'').trim();
+    const list=[...(TOKEN_MARKERS.items||[])];
+    const item=list.find(x=>x&&x.id===mid);
+    if(item){
+      item.name=String(e.target.value||'').trim().slice(0,48);
+      saveTokenMarkersToServer(list,'');
+    }
+    return;
+  }
   if(e.target&&e.target.dataset?.prepDraft){
     const dk=e.target.dataset.prepDraft;
     if(dk==='attr') UI.prepDraftAttr=String(e.target.value||'PR');
@@ -5274,7 +5344,7 @@ document.addEventListener('change',e=>{
   if(e.target&&e.target.dataset?.inspInp){renderMain();save();return;}
   const stEl=e.target;
   if(stEl&&stEl.dataset&&(stEl.dataset.stStacks||stEl.dataset.stOvr)){
-    renderMain(); renderHeader(); renderDice(); save();
+    renderMain(); renderHeader(); renderDice(); if(stEl.dataset.stStacks) broadcastSheetStatuses(S); save();
     return;
   }
   const el=e.target, t=el;
@@ -6057,7 +6127,15 @@ document.addEventListener('wheel',ev=>{
 },{passive:false});
 
 document.addEventListener('dragstart',e=>{
-  dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragCnPageId=null; dragCnFolderId=null; dragToken='';
+  dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragToken='';
+  const tmEl=e.target.closest?.('[data-drag-tmarker]');
+  if(tmEl&&UI.modal==='tokenMarkers'&&canManageIconsOrMarkers()){
+    if(e.target.closest('input,button')){e.preventDefault();return;}
+    dragTokenMarkerId=tmEl.dataset.dragTmarker;
+    e.dataTransfer.effectAllowed='move';
+    e.dataTransfer.setData('text/plain',dragTokenMarkerId);
+    return;
+  }
   const cnPgEl=e.target.closest('[data-drag-cnpage]');
   if(cnPgEl){dragCnPageId=cnPgEl.dataset.dragCnpage;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragCnPageId);return;}
   const cnFldEl=e.target.closest('[data-drag-cnfolder]');
@@ -6143,17 +6221,36 @@ document.addEventListener('dragend',()=>{
   stopDragAutoScroll();
   clearPwSecDropIndicators();
   document.querySelectorAll('.sk-drop-over').forEach(x=>x.classList.remove('sk-drop-over'));
-  dragCnPageId=null; dragCnFolderId=null;
+  document.querySelectorAll('[data-drop-tmarker].ring-2,#tokenMarkerDropZone.ring-2').forEach(el=>el.classList.remove('ring-2','ring-sky-400'));
+  document.querySelectorAll('[data-admin-icon-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400'));
+  dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null;
   dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragToken='';
 });
 document.addEventListener('dragover',e=>{
   const adminIconDrop=e.target?.closest?.('[data-admin-icon-drop]');
-  if(adminIconDrop && UI.modal==='adminIcons' && CLOUD.isAdmin){
+  if(adminIconDrop && UI.modal==='adminIcons' && canManageIconsOrMarkers()){
     e.preventDefault();
     if(e.dataTransfer) e.dataTransfer.dropEffect='copy';
     document.querySelectorAll('[data-admin-icon-drop].ring-2').forEach(el=>{if(el!==adminIconDrop) el.classList.remove('ring-2','ring-amber-400');});
     adminIconDrop.classList.add('ring-2','ring-amber-400');
     return;
+  }
+  if(UI.modal==='tokenMarkers' && canManageIconsOrMarkers()){
+    const tmTile=e.target?.closest?.('[data-drop-tmarker]');
+    if(dragTokenMarkerId && tmTile && tmTile.dataset.dropTmarker!==dragTokenMarkerId){
+      e.preventDefault();
+      if(e.dataTransfer) e.dataTransfer.dropEffect='move';
+      document.querySelectorAll('[data-drop-tmarker].ring-2').forEach(el=>{if(el!==tmTile) el.classList.remove('ring-2','ring-sky-400');});
+      tmTile.classList.add('ring-2','ring-sky-400');
+      return;
+    }
+    const tmZone=e.target?.closest?.('#tokenMarkerDropZone');
+    if(!dragTokenMarkerId && tmZone && e.dataTransfer?.types?.includes('Files')){
+      e.preventDefault();
+      if(e.dataTransfer) e.dataTransfer.dropEffect='copy';
+      tmZone.classList.add('ring-2','ring-sky-400');
+      return;
+    }
   }
   if(dragCnPageId&&(e.target.closest('[data-drop-cnpage]')||e.target.closest('[data-drop-cnfolder]'))){e.preventDefault();return;}
   if(dragCnFolderId&&e.target.closest('[data-drop-cnfolder]')){e.preventDefault();return;}
@@ -6344,6 +6441,10 @@ document.addEventListener('dragleave',e=>{
   if(adminIconDrop && (!e.relatedTarget || !adminIconDrop.contains(e.relatedTarget))){
     adminIconDrop.classList.remove('ring-2','ring-amber-400');
   }
+  const tmDrop=e.target?.closest?.('[data-drop-tmarker],#tokenMarkerDropZone');
+  if(tmDrop && (!e.relatedTarget || !tmDrop.contains(e.relatedTarget))){
+    tmDrop.classList.remove('ring-2','ring-sky-400');
+  }
   if(dragSecId){
     const tgt=e.target&&e.target.nodeType===1?e.target:e.target?.parentElement;
     const sl=tgt?.closest?.('[data-pw-sec-slot]');
@@ -6387,11 +6488,39 @@ document.addEventListener('drop',e=>{
     e.preventDefault();
     e.stopPropagation();
     document.querySelectorAll('[data-admin-icon-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400'));
-    if(!CLOUD.isAdmin){toast('🔒 Nur der Admin kann Standard-Icons ändern.');return;}
+    if(!canManageIconsOrMarkers()){toast('🔒 Nur Spielleiter und Admin können Standard-Icons ändern.');return;}
     const ikey=adminIconDrop.dataset.adminIconDrop||'';
     const f=e.dataTransfer?.files?.[0];
     if(f&&ikey) handleAdminIconFileUpload(f,ikey);
     return;
+  }
+  if(UI.modal==='tokenMarkers'){
+    document.querySelectorAll('[data-drop-tmarker].ring-2,#tokenMarkerDropZone.ring-2').forEach(el=>el.classList.remove('ring-2','ring-sky-400'));
+    if(dragTokenMarkerId){
+      e.preventDefault();
+      e.stopPropagation();
+      const srcId=dragTokenMarkerId; dragTokenMarkerId=null;
+      const tmTile=e.target?.closest?.('[data-drop-tmarker]');
+      const dstId=tmTile?.dataset?.dropTmarker||'';
+      if(srcId&&dstId&&srcId!==dstId&&canManageIconsOrMarkers()){
+        const list=[...(TOKEN_MARKERS.items||[])];
+        const i1=list.findIndex(x=>x&&x.id===srcId);
+        const i2=list.findIndex(x=>x&&x.id===dstId);
+        if(i1>=0&&i2>=0){
+          const [moved]=list.splice(i1,1);
+          list.splice(i2,0,moved);
+          saveTokenMarkersToServer(list,'');
+        }
+      }
+      return;
+    }
+    const tmZone=e.target?.closest?.('#tokenMarkerDropZone');
+    if(tmZone&&e.dataTransfer?.files?.length){
+      e.preventDefault();
+      e.stopPropagation();
+      handleTokenMarkerFilesUpload(e.dataTransfer.files);
+      return;
+    }
   }
   stopDragAutoScroll();
   clearPwSecDropIndicators();
@@ -7419,6 +7548,7 @@ load();
  import('./map-chat.js').then((m) => { if (!hooks.onDiceRoll) hooks.onDiceRoll = (raw) => m.publishDiceChat(raw); });
 refreshUserNotificationsBg(false);
 fetchCustomIcons(false);
+fetchTokenMarkers(false);
 const params=new URLSearchParams(window.location.search);
 const reqCharId=(params.get('char')||'').trim();
 const reqViewOnly=params.get('view')==='1';
