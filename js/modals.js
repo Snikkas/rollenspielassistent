@@ -1,5 +1,5 @@
 import {
-  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, SYSTEM_ICON_DEFS, SEC_META, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS
+  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, SYSTEM_ICON_DEFS, SEC_META, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, simpleHash
@@ -1789,6 +1789,8 @@ function renderTokenMarkersModalHtml(){
   const visibleItems=CLOUD.isAdmin
     ?allItems
     :allItems.filter(m=>m&&((m.scope==='global'||!m.owner)||String(m.owner||'').trim().toLowerCase()===curLow));
+  const existingIds=new Set(allItems.map(m=>m?.id).filter(Boolean));
+  const missingDefaults=DEFAULT_TOKEN_MARKERS.filter(d=>!existingIds.has(d.id));
   const myCamps=getGmManageableCampaigns(CLOUD.currentUser);
   const scopeInfo=CLOUD.isAdmin
     ?'👑 Als Admin importierte Symbole sind in <strong>allen Kampagnen</strong> für Spieler-Tokens verfügbar.'
@@ -1798,21 +1800,24 @@ function renderTokenMarkersModalHtml(){
     ?`<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5" id="tokenMarkerList">
       ${visibleItems.map((m,idx)=>{
         const canDel=canDeleteTokenMarker(m);
-        const ownerTxt=m.scope==='global'||!m.owner?'👑 Global (Admin)':`🎲 ${m.owner}`;
-        return `<div draggable="true" data-drag-tmarker="${esc(m.id)}" data-drop-tmarker="${esc(m.id)}" class="subcard p-2.5 flex flex-col gap-2 border bdr-line hover:border-sky-400/60 transition-all cursor-grab active:cursor-grabbing select-none">
+        const isSpecialX=m.id===SPECIAL_NEUTRALIZED_MARKER_ID;
+        const ownerTxt=isSpecialX?'✖ Spezial · Vollbild-X':(m.isDefault?'⭐ Standard-Badge':(m.scope==='global'||!m.owner?'👑 Global (Admin)':`🎲 ${m.owner}`));
+        return `<div draggable="true" data-drag-tmarker="${esc(m.id)}" data-drop-tmarker="${esc(m.id)}" class="subcard p-2.5 flex flex-col gap-2 border ${isSpecialX?'border-rose-500/60 bg-rose-500/5':'bdr-line'} hover:border-sky-400/60 transition-all cursor-grab active:cursor-grabbing select-none">
           <div class="flex items-center gap-2.5 min-w-0">
             <span class="px-1.5 py-1 rounded bg-black/25 border bdr-line t-mut text-xs font-black shrink-0" data-tip="Ziehen zum Ändern der Auswahlreihenfolge">⠿</span>
-            <div class="relative w-12 h-12 rounded-xl border bdr-line bg-black/35 flex items-center justify-center shrink-0 overflow-hidden" style="background-image:linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%),linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%);background-size:10px 10px;background-position:0 0,5px 5px">
+            <div class="relative w-12 h-12 rounded-xl border ${isSpecialX?'border-rose-500/60':'bdr-line'} bg-black/35 flex items-center justify-center shrink-0 overflow-hidden" style="background-image:linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%),linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%);background-size:10px 10px;background-position:0 0,5px 5px">
               <img src="${esc(m.url)}" alt="" class="w-9 h-9 object-contain pointer-events-none"/>
             </div>
             <div class="min-w-0 flex-1 space-y-1">
               <input data-tmarker-name="${esc(m.id)}" type="text" value="${esc(m.name||'')}" placeholder="Bezeichnung (Tooltip)..." class="inp w-full py-1 px-2 text-xs font-bold"/>
-              <div class="flex items-center justify-between gap-1 text-[10px] t-mut">
+              <div class="flex items-center justify-between gap-1 text-[10px] ${isSpecialX?'text-rose-300 font-extrabold':'t-mut'}">
                 <span class="truncate">${esc(ownerTxt)}</span>
-                <span class="inline-flex items-center gap-1 shrink-0" data-tip="Miniatur-Vorschau am Token (14×14 px)">
+                ${isSpecialX
+                  ?`<span class="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 text-rose-200 text-[9px] font-black shrink-0" data-tip="Legt ein großes rotes X quer über den gesamten Token (exklusiv für diesen Badge)">Über Token</span>`
+                  :`<span class="inline-flex items-center gap-1 shrink-0" data-tip="Miniatur-Vorschau am Token (14×14 px)">
                   <span>Badge:</span>
                   <span class="w-4 h-4 rounded-full bg-slate-950/90 border border-white/40 inline-flex items-center justify-center overflow-hidden"><img src="${esc(m.url)}" alt="" class="w-3 h-3 object-contain pointer-events-none"/></span>
-                </span>
+                </span>`}
               </div>
             </div>
           </div>
@@ -1829,8 +1834,8 @@ function renderTokenMarkersModalHtml(){
     </div>`
     :`<div class="subcard border-dashed p-8 text-center space-y-2 text-xs t-mut">
       <div class="text-2xl">🏷️</div>
-      <div class="font-extrabold text-sm text-acc">Noch keine Karten-Markierungen importiert.</div>
-      <div>Klicke oben auf <strong>„📁 Bilder importieren“</strong> oder ziehe PNG-/WebP-/SVG-Icons direkt in dieses Fenster.</div>
+      <div class="font-extrabold text-sm text-acc">Noch keine Karten-Markierungen vorhanden.</div>
+      <div>Klicke oben auf <strong>„📁 Bilder importieren“</strong>, stelle die <strong>Standard-Badges</strong> wieder her oder ziehe PNG-/WebP-/SVG-Icons direkt in dieses Fenster.</div>
     </div>`;
   const body=`<div id="tokenMarkerDropZone" class="space-y-4">
     <div class="subcard p-3 space-y-2.5 border bdr-acc/50 bg-black/20">
@@ -1842,6 +1847,7 @@ function renderTokenMarkersModalHtml(){
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
           <button type="button" data-action="token-marker-pick" ${busy?'disabled':''} class="btn btn-pri py-1.5 px-3 text-xs font-black">📁 Bilder importieren</button>
+          ${missingDefaults.length?`<button type="button" data-action="token-markers-restore-defaults" ${busy?'disabled':''} data-tip="Fehlende Standard-Badges wieder hinzufügen (eigene Badges bleiben erhalten)" class="btn py-1.5 px-2.5 text-xs font-bold border-sky-400/50 bg-sky-500/15 text-sky-200">↺ Standard-Badges (+${missingDefaults.length})</button>`:''}
           <button type="button" data-action="token-markers-refresh" ${busy?'disabled':''} class="btn py-1.5 px-2.5 text-xs font-bold">🔄 Aktualisieren</button>
         </div>
       </div>

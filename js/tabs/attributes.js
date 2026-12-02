@@ -13,7 +13,7 @@ import {
 import {
   renderRtfToolbarHtml
 } from '../notes.js';
-import { renderActiveFxStrip } from '../fx.js';
+import { renderActiveFxStrip, getStatusActiveTimer, fxLeftLabel } from '../fx.js';
 
 export const renderTrPairs=(ak,n,src)=>{
   const tr=S.attributes[ak].tr;
@@ -44,6 +44,7 @@ export function isTab1SecCollapsed(key){
 export function renderStatusEffectCard(def){
   const v=getStatusEffValues(def.k), ac=S.attrColors?.[def.group]||'#38bdf8';
   const isPos=def.isPos, on=v.active;
+  const timerFx=on?getStatusActiveTimer(def.k):null;
   const bdrCls=on?(isPos?'border-emerald-500/70 bg-emerald-500/10 ring-1 ring-emerald-400/30':'border-rose-500/70 bg-rose-500/10 ring-1 ring-rose-400/30'):'bdr-line opacity-90 hover:opacity-100';
   const badgeCls=isPos?'bg-emerald-500/20 text-emerald-300 border-emerald-500/40':'bg-rose-500/20 text-rose-300 border-rose-500/40';
   const statSummary=`${fmtSign(v.effStat)} ${def.statLbl}`;
@@ -58,6 +59,7 @@ export function renderStatusEffectCard(def){
           <span>${esc(def.name)}</span>
           ${on&&v.stacks>1?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}×</span>`:''}
         </button>
+        ${timerFx?`<span class="px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}</span>`:''}
         <div class="flex items-center gap-1 shrink-0">
           ${def.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">${ak}</span>`).join('')}
         </div>
@@ -234,6 +236,7 @@ export function renderExtendedStatusEffectCard(def){
   const v=getStatusEffValues(def.k);
   const ac=def.accent||S.attrColors?.[def.group]||'#818cf8';
   const on=v.active;
+  const timerFx=on?getStatusActiveTimer(def.k):null;
   const isStackable=def.stackable!==false;
   const hasAdv=Array.isArray(def.attrs)&&def.attrs.length>0&&toInt(def.baseAdv,0)>0;
   const advSummary=hasAdv?`+${v.effAdv} ${def.isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`:(def.summaryBadge||'');
@@ -241,12 +244,15 @@ export function renderExtendedStatusEffectCard(def){
   return `<div id="stCard_${def.k}" class="subcard p-2.5 sm:p-3 flex flex-col justify-between gap-2 border transition-all min-w-0 ${bdrCls}" style="border-left:4px solid ${esc(ac)}">
     <div class="space-y-2 min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
-        <button type="button" data-action="toggle-status-eff" data-key="${def.k}" data-tip="${esc(def.desc+'\nKlicken zum '+(on?'Deaktivieren':'Aktivieren'))}" class="btn py-1.5 sm:py-1 px-2.5 text-xs font-black shrink-0 min-h-[36px] sm:min-h-0 ${on?'bg-rose-600 text-white border-rose-500':''}">
-          <span>${on?'☑':'☐'}</span>
-          ${renderSystemIconHtml('status_' + def.k, 'w-4 h-4')}
-          <span>${esc(def.name)}</span>
-          ${isStackable&&on&&v.stacks>1?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}×</span>`:''}
-        </button>
+        <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+          <button type="button" data-action="toggle-status-eff" data-key="${def.k}" data-tip="${esc(def.desc+'\nKlicken zum '+(on?'Deaktivieren':'Aktivieren'))}" class="btn py-1.5 sm:py-1 px-2.5 text-xs font-black shrink-0 min-h-[36px] sm:min-h-0 ${on?'bg-rose-600 text-white border-rose-500':''}">
+            <span>${on?'☑':'☐'}</span>
+            ${renderSystemIconHtml('status_' + def.k, 'w-4 h-4')}
+            <span>${esc(def.name)}</span>
+            ${isStackable&&on&&v.stacks>1?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}×</span>`:''}
+          </button>
+          ${timerFx?`<span class="px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}</span>`:''}
+        </div>
         ${(def.attrs&&def.attrs.length)?`<div class="flex items-center gap-1 shrink-0">${def.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">${ak}</span>`).join('')}</div>`:''}
       </div>
       ${advSummary?`<div><span id="stSumBadge_${def.k}" class="inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] font-extrabold max-w-full break-words whitespace-normal leading-snug ${on?'bg-rose-500/20 text-rose-200 border-rose-500/45':'bg-black/20 bdr-line t-mut'}">${esc(advSummary)}</span></div>`:''}

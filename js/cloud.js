@@ -1,5 +1,5 @@
 import {
-  SYSTEM_ICON_DEFS, REGISTRY_ID, LIBRARY_ID, REPO_LIBRARY_URL, PWLIB_CACHE_KEY, PATCHNOTES_ID, PATCHNOTES_CACHE_KEY, FEEDBACK_ID, FEEDBACK_CACHE_KEY, DEF_FB_FOLDERS, ICON_STORE_ID, CUSTOM_ICONS_CACHE_KEY, TOKEN_MARKERS_STORE_ID, TOKEN_MARKERS_CACHE_KEY, CLOUD_SYNC_DEBOUNCE_MS, CLOUD_SYNC_RETRY_DELAYS, CLOUD_SYNC_KEEPALIVE_LIMIT, POWER_PACK_SCHEMA
+  SYSTEM_ICON_DEFS, REGISTRY_ID, LIBRARY_ID, REPO_LIBRARY_URL, PWLIB_CACHE_KEY, PATCHNOTES_ID, PATCHNOTES_CACHE_KEY, FEEDBACK_ID, FEEDBACK_CACHE_KEY, DEF_FB_FOLDERS, ICON_STORE_ID, CUSTOM_ICONS_CACHE_KEY, TOKEN_MARKERS_STORE_ID, TOKEN_MARKERS_CACHE_KEY, CLOUD_SYNC_DEBOUNCE_MS, CLOUD_SYNC_RETRY_DELAYS, CLOUD_SYNC_KEEPALIVE_LIMIT, POWER_PACK_SCHEMA, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, fmtSign, sortAlpha, stripHtml, toRtfHtml, simpleHash, fastHash2
@@ -336,6 +336,7 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
     if(rawObj.senderTabId&&rawObj.senderTabId===LIVE_TAB_ID) return;
     if(Array.isArray(rawObj.items)){
       TOKEN_MARKERS.items=normalizeTokenMarkersList(rawObj.items);
+      TOKEN_MARKERS.defaultsSeeded=true;
       TOKEN_MARKERS.loaded=true;
       TOKEN_MARKERS.lastLoadedTs=stamp();
       saveTokenMarkersCache();
@@ -479,7 +480,7 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
     hooks.handleCombatLiveEvent?.(rawObj,isRealtimePush);
     return;
   }
-  if(rawObj.type==='initiative_live'||rawObj.type==='initiative_live_ping'||rawObj.type==='initiative_char_sync'){
+  if(rawObj.type==='initiative_live'||rawObj.type==='initiative_live_ping'||rawObj.type==='initiative_char_sync'||rawObj.type==='initiative_kraft'||rawObj.type==='initiative_fx_sync'){
     hooks.handleInitiativeLiveEvent?.(rawObj,isRealtimePush);
     return;
   }
@@ -3865,6 +3866,7 @@ export async function saveCustomIconsToServer(nextIcons, successMsg = ''){
     if(UI.modal==='adminIcons') hooks.renderModal?.();
   }
 }
+const _DEF_MARKER_IDS=new Set(DEFAULT_TOKEN_MARKERS.map(d=>d.id));
 export function normalizeTokenMarkersList(raw){
   if(!Array.isArray(raw)) return [];
   const out=[], seen=new Set();
@@ -3876,17 +3878,36 @@ export function normalizeTokenMarkersList(raw){
     seen.add(id);
     const owner=String(m.owner||'').trim().slice(0,64);
     const scope=(m.scope==='global'||!owner)?'global':'gm';
+    const isDefault=Boolean(m.isDefault||_DEF_MARKER_IDS.has(id));
     out.push({
       id,
       name:String(m.name||'').trim().slice(0,48),
       url,
       owner,
       scope,
+      isDefault,
+      overlayMode:id===SPECIAL_NEUTRALIZED_MARKER_ID?'full_x':'',
       createdAt:String(m.createdAt||'')
     });
     if(out.length>=120) break;
   }
   return out;
+}
+export function seedDefaultTokenMarkers(items, alreadySeeded=false){
+  const list=normalizeTokenMarkersList(items);
+  if(alreadySeeded) return list;
+  const seen=new Set(list.map(m=>m.id));
+  const missing=DEFAULT_TOKEN_MARKERS.filter(d=>!seen.has(d.id)).map(d=>({
+    id:d.id,
+    name:d.name,
+    url:d.url,
+    owner:'',
+    scope:'global',
+    isDefault:true,
+    overlayMode:d.id===SPECIAL_NEUTRALIZED_MARKER_ID?'full_x':'',
+    createdAt:''
+  }));
+  return [...list,...missing].slice(0,120);
 }
 export function loadTokenMarkersCache(){
   try{
@@ -3894,8 +3915,10 @@ export function loadTokenMarkersCache(){
     if(!raw) return null;
     const parsed=JSON.parse(raw);
     if(!parsed||typeof parsed!=='object') return null;
+    const seeded=Boolean(parsed.defaultsSeeded);
     return {
-      items:normalizeTokenMarkersList(parsed.items),
+      items:seedDefaultTokenMarkers(parsed.items,seeded),
+      defaultsSeeded:seeded,
       lastLoadedTs:String(parsed.lastLoadedTs||'')
     };
   }catch(e){return null;}
@@ -3904,6 +3927,7 @@ export function saveTokenMarkersCache(){
   try{
     localStorage.setItem(TOKEN_MARKERS_CACHE_KEY,JSON.stringify({
       items:normalizeTokenMarkersList(TOKEN_MARKERS.items),
+      defaultsSeeded:Boolean(TOKEN_MARKERS.defaultsSeeded),
       lastLoadedTs:TOKEN_MARKERS.lastLoadedTs||stamp()
     }));
   }catch(e){}
@@ -3917,7 +3941,8 @@ export async function fetchTokenMarkers(force=false){
   try{
     const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(TOKEN_MARKERS_STORE_ID)}`,{headers:{'Accept':'application/json'}});
     if(res.status===404){
-      TOKEN_MARKERS.items=[];
+      TOKEN_MARKERS.items=seedDefaultTokenMarkers([],false);
+      TOKEN_MARKERS.defaultsSeeded=false;
       TOKEN_MARKERS.loaded=true;
       TOKEN_MARKERS.lastLoadedTs=stamp();
       TOKEN_MARKERS.error='';
@@ -3927,7 +3952,8 @@ export async function fetchTokenMarkers(force=false){
     if(!res.ok) throw new Error(`HTTP ${res.status}`);
     const data=await res.json().catch(()=>null);
     if(data&&data.error&&/not\s*found|nicht\s*gefunden/i.test(String(data.error))){
-      TOKEN_MARKERS.items=[];
+      TOKEN_MARKERS.items=seedDefaultTokenMarkers([],false);
+      TOKEN_MARKERS.defaultsSeeded=false;
       TOKEN_MARKERS.loaded=true;
       TOKEN_MARKERS.lastLoadedTs=stamp();
       TOKEN_MARKERS.error='';
@@ -3935,7 +3961,9 @@ export async function fetchTokenMarkers(force=false){
       return TOKEN_MARKERS.items;
     }
     const rawList=Array.isArray(data?.items)?data.items:(Array.isArray(data?.markers)?data.markers:[]);
-    TOKEN_MARKERS.items=normalizeTokenMarkersList(rawList);
+    const serverSeeded=Boolean(data?.defaultsSeeded);
+    TOKEN_MARKERS.items=seedDefaultTokenMarkers(rawList,serverSeeded);
+    TOKEN_MARKERS.defaultsSeeded=serverSeeded;
     TOKEN_MARKERS.loaded=true;
     TOKEN_MARKERS.lastLoadedTs=stamp();
     TOKEN_MARKERS.error='';
@@ -3945,10 +3973,12 @@ export async function fetchTokenMarkers(force=false){
     const cache=loadTokenMarkersCache();
     if(cache){
       TOKEN_MARKERS.items=cache.items;
+      TOKEN_MARKERS.defaultsSeeded=cache.defaultsSeeded;
       TOKEN_MARKERS.loaded=true;
       TOKEN_MARKERS.lastLoadedTs=cache.lastLoadedTs||TOKEN_MARKERS.lastLoadedTs;
       TOKEN_MARKERS.error='Offline-Modus: Lokaler Markierungs-Cache wird angezeigt.';
     }else{
+      TOKEN_MARKERS.items=seedDefaultTokenMarkers(TOKEN_MARKERS.items,false);
       TOKEN_MARKERS.loaded=false;
       TOKEN_MARKERS.error='Karten-Markierungen derzeit nicht vom Server erreichbar.';
     }
@@ -3973,6 +4003,7 @@ export async function saveTokenMarkersToServer(nextItems, successMsg = ''){
       charId: TOKEN_MARKERS_STORE_ID,
       profile: { name: '__TOKEN_MARKERS__' },
       _AdminOverride: true,
+      defaultsSeeded: true,
       items: cleaned,
       _summary: { updatedAt: stamp() }
     };
@@ -3984,6 +4015,7 @@ export async function saveTokenMarkersToServer(nextItems, successMsg = ''){
     const data=await res.json().catch(()=>({}));
     if(!res.ok||data.error) throw new Error(data.error||`HTTP ${res.status}`);
     TOKEN_MARKERS.items=cleaned;
+    TOKEN_MARKERS.defaultsSeeded=true;
     TOKEN_MARKERS.loaded=true;
     TOKEN_MARKERS.lastLoadedTs=stamp();
     TOKEN_MARKERS.error='';
@@ -3995,6 +4027,7 @@ export async function saveTokenMarkersToServer(nextItems, successMsg = ''){
     return true;
   }catch(err){
     TOKEN_MARKERS.items=cleaned;
+    TOKEN_MARKERS.defaultsSeeded=true;
     TOKEN_MARKERS.loaded=true;
     TOKEN_MARKERS.lastLoadedTs=stamp();
     TOKEN_MARKERS.error='Lokal im Cache gespeichert (Server nicht erreichbar).';

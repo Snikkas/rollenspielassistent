@@ -11,7 +11,7 @@ import {
   S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save
 } from './state.js';
 import {
-  calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries
+  calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal
 } from './calc.js';
 import {
   getCachedForeignSheet, publishLiveRoll, sendLiveBroadcast, applyCloudResourceDelta, isSecretRollActive
@@ -56,25 +56,26 @@ export function hasTagMatch(tags, regex){
   return (tags || []).some(tg => regex.test(String(tg?.name || '').trim()));
 }
 
-export function getWeaponDamageOptions(weapon, ammo = null){
+export function getWeaponDamageOptions(weapon, ammo = null, M = null, sheet = S){
+  const ev = v => evalEqStatVal(v, M, sheet).val;
   const tags = getWeaponAllTags(weapon, ammo);
   const twoHand = weapon?.grip === '2h' || weapon?.hand === 'both';
   const vielseitig = twoHand ? findTagNumericVal(tags, /^vielseitig\b/i) : 0;
   const ammoType = normDmgType(ammo?.dmgType);
   const fromAmmo = Boolean(weapon?.dmgFromAmmo);
-  let cut = toInt(weapon?.dmgCut, 0) + toInt(ammo?.dmgCut, 0);
-  let pierce = toInt(weapon?.dmgPierce, 0) + toInt(ammo?.dmgPierce, 0);
-  let impact = toInt(weapon?.dmgImpact, 0) + toInt(ammo?.dmgImpact, 0);
+  let cut = ev(weapon?.dmgCut) + ev(ammo?.dmgCut);
+  let pierce = ev(weapon?.dmgPierce) + ev(ammo?.dmgPierce);
+  let impact = ev(weapon?.dmgImpact) + ev(ammo?.dmgImpact);
   if(fromAmmo){
-    const base = Math.max(0, toInt(weapon?.baseDmg, 0));
-    cut = ammoType === 'cut' ? base + toInt(ammo?.dmgCut, 0) : toInt(ammo?.dmgCut, 0);
-    pierce = ammoType === 'pierce' ? base + toInt(ammo?.dmgPierce, 0) : toInt(ammo?.dmgPierce, 0);
-    impact = ammoType === 'impact' ? base + toInt(ammo?.dmgImpact, 0) : toInt(ammo?.dmgImpact, 0);
+    const base = Math.max(0, ev(weapon?.baseDmg));
+    cut = ammoType === 'cut' ? base + ev(ammo?.dmgCut) : ev(ammo?.dmgCut);
+    pierce = ammoType === 'pierce' ? base + ev(ammo?.dmgPierce) : ev(ammo?.dmgPierce);
+    impact = ammoType === 'impact' ? base + ev(ammo?.dmgImpact) : ev(ammo?.dmgImpact);
   }else if(ammoType === 'cut' || ammoType === 'pierce' || ammoType === 'impact'){
-    const moved = toInt(weapon?.dmgCut, 0) + toInt(weapon?.dmgPierce, 0) + toInt(weapon?.dmgImpact, 0);
-    cut = ammoType === 'cut' ? moved + toInt(ammo?.dmgCut, 0) : toInt(ammo?.dmgCut, 0);
-    pierce = ammoType === 'pierce' ? moved + toInt(ammo?.dmgPierce, 0) : toInt(ammo?.dmgPierce, 0);
-    impact = ammoType === 'impact' ? moved + toInt(ammo?.dmgImpact, 0) : toInt(ammo?.dmgImpact, 0);
+    const moved = ev(weapon?.dmgCut) + ev(weapon?.dmgPierce) + ev(weapon?.dmgImpact);
+    cut = ammoType === 'cut' ? moved + ev(ammo?.dmgCut) : ev(ammo?.dmgCut);
+    pierce = ammoType === 'pierce' ? moved + ev(ammo?.dmgPierce) : ev(ammo?.dmgPierce);
+    impact = ammoType === 'impact' ? moved + ev(ammo?.dmgImpact) : ev(ammo?.dmgImpact);
   }
   pierce += vielseitig;
 
@@ -116,13 +117,13 @@ export function getWeaponDamageOptions(weapon, ammo = null){
       const low = lbl.toLowerCase();
       const prev = customMap.get(low);
       if(prev){
-        prev.val += toInt(c?.val, 0);
+        prev.val += ev(c?.val);
       }else{
         customMap.set(low, {
           key: `custom:${low}`,
           label: lbl,
           shortLabel: lbl,
-          val: toInt(c?.val, 0),
+          val: ev(c?.val),
           isCombo: false,
           isCustom: true,
           customLabel: lbl
@@ -318,48 +319,49 @@ export function getPartialArmorsForMainZone(targetSheet, mainZoneName, subZones 
   return out;
 }
 
-export function calcArmorPieceProtection(ar, dmgOpt, pool = 'lp'){
+export function calcArmorPieceProtection(ar, dmgOpt, pool = 'lp', M = null, sheet = S){
   if(!ar) return { grp: 0, spec: 0, specDesc: '', total: 0 };
+  const ev = v => evalEqStatVal(v, M, sheet).val;
   if(dmgOpt?.isMulti && Array.isArray(dmgOpt.multiOpts) && dmgOpt.multiOpts.length > 1){
-    const subResults = dmgOpt.multiOpts.map(so => calcArmorPieceProtection(ar, so, pool));
+    const subResults = dmgOpt.multiOpts.map(so => calcArmorPieceProtection(ar, so, pool, M, sheet));
     if(pool === 'mlp'){
-      const mProt = toInt(ar.mentalProt, 0);
+      const mProt = ev(ar.mentalProt);
       return { grp: 0, spec: mProt, specDesc: `Ment. RS ${mProt}`, total: mProt };
     }
-    const grp = toInt(ar.grp, 0);
+    const grp = ev(ar.grp);
     const minSpec = Math.min(...subResults.map(r => r.spec));
     const specDesc = `min(${subResults.map(r => r.specDesc).join(', ')})`;
     return { grp, spec: minSpec, specDesc, total: grp + minSpec };
   }
   if(pool === 'mlp'){
-    const mProt = toInt(ar.mentalProt, 0);
+    const mProt = ev(ar.mentalProt);
     return { grp: 0, spec: mProt, specDesc: `Ment. RS ${mProt}`, total: mProt };
   }
-  const grp = toInt(ar.grp, 0);
+  const grp = ev(ar.grp);
   let spec = 0;
   let specDesc = '';
   if(dmgOpt?.key === 'cut'){
-    spec = toInt(ar.protCut, 0);
+    spec = ev(ar.protCut);
     specDesc = `Schnitt ${spec}`;
   }else if(dmgOpt?.key === 'pierce'){
-    spec = toInt(ar.protPierce, 0);
+    spec = ev(ar.protPierce);
     specDesc = `Durchstoß ${spec}`;
   }else if(dmgOpt?.key === 'impact'){
-    spec = toInt(ar.protImpact, 0);
+    spec = ev(ar.protImpact);
     specDesc = `Einschlag ${spec}`;
   }else if(dmgOpt?.key === 'impact_cut'){
-    const pC = toInt(ar.protCut, 0), pI = toInt(ar.protImpact, 0);
+    const pC = ev(ar.protCut), pI = ev(ar.protImpact);
     spec = Math.min(pC, pI);
     specDesc = `min(Einschlag ${pI}, Schnitt ${pC})`;
   }else if(dmgOpt?.key === 'impact_pierce'){
-    const pP = toInt(ar.protPierce, 0), pI = toInt(ar.protImpact, 0);
+    const pP = ev(ar.protPierce), pI = ev(ar.protImpact);
     spec = Math.min(pP, pI);
     specDesc = `min(Einschlag ${pI}, Durchstoß ${pP})`;
   }else if(dmgOpt?.isCustom){
     const cLow = String(dmgOpt.customLabel || '').trim().toLowerCase();
     spec = (Array.isArray(ar.customProt) ? ar.customProt : [])
       .filter(cp => String(cp?.label || '').trim().toLowerCase() === cLow)
-      .reduce((acc, cp) => acc + toInt(cp?.val, 0), 0);
+      .reduce((acc, cp) => acc + ev(cp?.val), 0);
     specDesc = `${dmgOpt.customLabel} ${spec}`;
   }
   const total = grp + spec;
@@ -380,7 +382,7 @@ export function getTargetZoneArmor(targetSheet, targetM, zoneName, dmgOpt, pool 
     if(isMlp){
       equipped.forEach(ar => {
         const arName = String(ar.name || '').trim() || 'Rüstung';
-        const p = calcArmorPieceProtection(ar, dmgOpt, 'mlp');
+        const p = calcArmorPieceProtection(ar, dmgOpt, 'mlp', targetM, targetSheet);
         if(!p.total) return;
         pieceSum += p.total;
         pieces.push({
@@ -403,7 +405,7 @@ export function getTargetZoneArmor(targetSheet, targetM, zoneName, dmgOpt, pool 
         if(!coversFull && !coversSub) return;
         const arName = String(ar.name || '').trim() || 'Rüstung';
         const matchTag = (!coversFull && coversSub && subClean) ? ` [${subClean}]` : '';
-        const p = calcArmorPieceProtection(ar, dmgOpt, 'lp');
+        const p = calcArmorPieceProtection(ar, dmgOpt, 'lp', targetM, targetSheet);
         pieceSum += p.total;
         pieces.push({
           id: ar.id,
@@ -433,7 +435,7 @@ export function getTargetZoneArmor(targetSheet, targetM, zoneName, dmgOpt, pool 
     }
   }
   if(!isMlp && blockShield && isArmorShield(blockShield)){
-    const sp = calcArmorPieceProtection(blockShield, dmgOpt, 'lp');
+    const sp = calcArmorPieceProtection(blockShield, dmgOpt, 'lp', targetM, targetSheet);
     shieldBlockName = String(blockShield.name || '').trim() || 'Schild';
     shieldBlockTotal = sp.total;
     pieceSum += sp.total;
@@ -571,13 +573,14 @@ export function getCombatDamageOptions({ powerMeta = null, weapon = null, atkShi
     }
     mlpBase.forEach(dt => addOpt(dt, 0, false));
     if(atkItem && Array.isArray(atkItem.customDmg)){
+      const atkM = calcActiveMods(S);
       atkItem.customDmg.forEach(cv => {
         const lbl = String(cv?.label || '').trim();
-        if(lbl) addOpt(lbl, toInt(cv?.val, 0), false);
+        if(lbl) addOpt(lbl, evalEqStatVal(cv?.val, atkM, S).val, false);
       });
     }
   }else{
-    opts = getWeaponDamageOptions(atkItem, ammo);
+    opts = getWeaponDamageOptions(atkItem, ammo, calcActiveMods(S), S);
     const pwLpTypes = (powerMeta && powerMeta.dealsEgDmg && powerMeta.replaceDmgType)
       ? (Array.isArray(powerMeta.dmgTypes) && powerMeta.dmgTypes.length ? powerMeta.dmgTypes : (powerMeta.dmgType ? [powerMeta.dmgType] : []))
       : [];
@@ -2031,7 +2034,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
     ? calc.targetShields.map(sh => {
         const act = hitEntry.blockShieldId === sh.id;
         const shName = String(sh.name || '').trim() || 'Schild';
-        const sp = calcArmorPieceProtection(sh, calc.selOpt, calc.pool);
+        const sp = calcArmorPieceProtection(sh, calc.selOpt, calc.pool, calc.targetM, calc.targetSheet);
         return `<button type="button" data-action="combat-set-block-shield" ${hiAttr} data-id="${esc(sh.id)}" data-tip="Addiert den Schild-Rüstungswert (+${sp.total} ${calc.pool === 'mlp' ? 'mRS' : 'RS'}) zur normalen Zonenrüstung" class="btn py-1 px-2.5 text-[11px] font-extrabold tabular ${act ? 'border-cyan-400 bg-cyan-500/25 text-cyan-100' : 'opacity-80 hover:opacity-100'}">${act ? '☑' : '☐'} 🛡️ ${esc(shName)} (+${sp.total} ${calc.pool === 'mlp' ? 'mRS' : 'RS'})</button>`;
       }).join('')
     : '';

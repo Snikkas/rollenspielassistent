@@ -14,7 +14,7 @@ import {
   getInitiativeCampaignsForChar,
   canManageCampaign, isEnemySheet, getEnemyMeta, canViewEnemySheet, isEnemyDiceVisibleInCampaign,
   applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, saveWinPref,
-  openCtxMenu, captureScrollState, restoreScrollState, saveRegistryLocal,
+  openCtxMenu, captureScrollState, restoreScrollState, saveRegistryLocal, save,
   toast, isMobileLayout
 } from './state.js';
 import {
@@ -24,7 +24,7 @@ import {
   syncCloudRegistry, sendLiveBroadcast, getCachedForeignSheet, fetchForeignCharacterSheet, updateLobbyLiveDiceDOM
 } from './cloud.js';
 import {
-  tickEntryFx, cycleEntryTide, mirrorEntryFx
+  tickEntryFx, cycleEntryTide, mirrorEntryFx, fxLeftLabel
 } from './fx.js';
 
 export function getActiveInitiativeCampaignId(){
@@ -176,7 +176,7 @@ function buildLightweightInitiativeBroadcastState(state){
       note: e.note || '',
       tide: e.tide === 'ebbe' ? 'ebbe' : 'flut',
       usedKraft: Boolean(e.usedKraft),
-      fx: Array.isArray(e.fx) ? e.fx.map(f => ({ id:f.id, powerId:f.powerId, kind:f.kind, name:f.name, mode:f.mode, left:toInt(f.left,0), dmg:toInt(f.dmg,0), xfer:Boolean(f.xfer), adv:f.adv||null })) : []
+      fx: Array.isArray(e.fx) ? e.fx.map(f => ({ id:f.id, powerId:f.powerId, kind:f.kind, name:f.name, mode:f.mode, left:toInt(f.left,0), dmg:toInt(f.dmg,0), xfer:Boolean(f.xfer), adv:f.adv||null, ...(Array.isArray(f.statusEffects)&&f.statusEffects.length?{statusEffects:f.statusEffects}:{}) })) : []
     })),
     requests: Array.isArray(state.requests) ? state.requests : []
 
@@ -692,9 +692,18 @@ export function stepInitiativeTurn(campId = getActiveInitiativeCampaignId(), del
     cur.activeEntryId = sorted[idx - 1].id;
   }
   commitInitiativeChange(cid, cur);
-  const prevPhase = S.phase;
-  cur.entries.forEach(e => { if(e.charId === S.charId) mirrorEntryFx(e, S); });
-  if(S.phase !== prevPhase){ hooks.renderHeader?.(); save(false); }
+  let needHeader = false, needMain = false;
+  const expiredAll = [];
+  cur.entries.forEach(e => {
+    if(e.charId !== S.charId) return;
+    const res = mirrorEntryFx(e, S, { fromTick: true });
+    if(res.phaseChanged) needHeader = true;
+    if(res.changed || res.expiredStatuses.length){ needHeader = true; needMain = true; }
+    if(res.expiredStatuses.length) expiredAll.push(...res.expiredStatuses);
+  });
+  if(needHeader){ hooks.renderHeader?.(); save(false); }
+  if(needMain){ hooks.renderMain?.(); if(D.open) hooks.renderDice?.(); }
+  if(expiredAll.length) toast(`⏱ Statuseffekt abgelaufen: ${[...new Set(expiredAll)].join(', ')}`);
 }
 
 export function setInitiativeActiveEntry(campId, entryId){
@@ -757,23 +766,46 @@ export function focusPhaseEnd(campId = getActiveInitiativeCampaignId()){
   sorted.forEach(e => { tickEntryFx(e, 'phase'); cycleEntryTide(e); });
   cur.atPhaseEnd = true;
   commitInitiativeChange(cid, cur);
-  const prevPhase = S.phase;
-  cur.entries.forEach(e => { if(e.charId === S.charId) mirrorEntryFx(e, S); });
-  if(S.phase !== prevPhase){ hooks.renderHeader?.(); save(false); }
+  let needHeader = false, needMain = false;
+  const expiredAll = [];
+  cur.entries.forEach(e => {
+    if(e.charId !== S.charId) return;
+    const res = mirrorEntryFx(e, S, { fromTick: true });
+    if(res.phaseChanged) needHeader = true;
+    if(res.changed || res.expiredStatuses.length){ needHeader = true; needMain = true; }
+    if(res.expiredStatuses.length) expiredAll.push(...res.expiredStatuses);
+  });
+  if(needHeader){ hooks.renderHeader?.(); save(false); }
+  if(needMain){ hooks.renderMain?.(); if(D.open) hooks.renderDice?.(); }
+  if(expiredAll.length) toast(`⏱ Statuseffekt abgelaufen: ${[...new Set(expiredAll)].join(', ')}`);
 }
 
 export function syncFxToIni(charId, fx, phase){
   const cid = getActiveInitiativeCampaignId();
   const cur = getCampaignInitiative(cid);
   let hit = false;
+  const cleanFx = Array.isArray(fx) ? fx : [];
   cur.entries.forEach(e => {
     if(e.charId !== charId) return;
-    e.fx = Array.isArray(fx) ? fx : [];
+    e.fx = cleanFx;
     hit = true;
   });
   if(!hit) return;
   if(canManageCampaign(cid)) commitInitiativeChange(cid, cur);
-  else { saveRegistryLocal(); updateInitiativeUI(); }
+  else {
+    cur.updatedAtMs = Date.now();
+    CLOUD.registry.initiatives[cid] = cur;
+    saveRegistryLocal();
+    sendLiveBroadcast({
+      type: 'initiative_fx_sync',
+      campaignId: cid,
+      charId,
+      fx: cleanFx,
+      senderTabId: LIVE_TAB_ID,
+      tsMs: cur.updatedAtMs
+    });
+    updateInitiativeUI();
+  }
 }
 
 export function pushFxRequest(req){
@@ -841,6 +873,7 @@ hooks.dropFxRequest = dropFxRequest;
 hooks.listFxRequests = listFxRequests;
 hooks.placeFxOnChar = placeFxOnChar;
 hooks.clearPlacedFx = clearPlacedFx;
+hooks.syncOwnCharToInitiative = syncOwnCharToInitiative;
 
 export function adjustInitiativeEntryMod(campId, entryId, delta){
   const cid = String(campId || getActiveInitiativeCampaignId() || 'default').trim() || 'default';
@@ -998,14 +1031,45 @@ export function handleInitiativeLiveEvent(rawObj, isRealtimePush = false){
     const justActivated = !prev.active && inc.active;
     CLOUD.registry.initiatives[cid] = inc;
     saveRegistryLocal();
-    const prevPhase = S.phase;
-    inc.entries.forEach(e => { if(e.charId === S.charId) mirrorEntryFx(e, S); });
-    if(S.phase !== prevPhase){ hooks.renderHeader?.(); save(false); }
+    let needHeader = false, needMain = false;
+    const expiredAll = [];
+    inc.entries.forEach(e => {
+      if(e.charId !== S.charId) return;
+      const res = mirrorEntryFx(e, S);
+      if(res.phaseChanged) needHeader = true;
+      if(res.changed || res.expiredStatuses.length){ needHeader = true; needMain = true; }
+      if(res.expiredStatuses.length) expiredAll.push(...res.expiredStatuses);
+    });
+    if(needHeader){ hooks.renderHeader?.(); save(false); }
+    if(needMain){ hooks.renderMain?.(); }
+    if(expiredAll.length) toast(`⏱ Statuseffekt abgelaufen: ${[...new Set(expiredAll)].join(', ')}`);
     updateInitiativeUI();
     if(D.open) hooks.renderDice?.();
     updateLobbyLiveDiceDOM();
     if(isRealtimePush && justActivated && cid === getActiveInitiativeCampaignId()){
       toast('⚡ Spielleitung hat die Initiative-Reihenfolge aktiviert!');
+    }
+    return;
+  }
+
+  if(rawObj.type === 'initiative_fx_sync' && rawObj.charId){
+    const cur = getCampaignInitiative(cid);
+    const normFx = normalizeInitiativeEntry({ id:'tmp', fx: rawObj.fx })?.fx || [];
+    let hit = false;
+    cur.entries.forEach(e => {
+      if(e.charId !== rawObj.charId) return;
+      e.fx = normFx;
+      hit = true;
+    });
+    if(hit){
+      if(canManageCampaign(cid)){
+        commitInitiativeChange(cid, cur, { broadcast:true, pushRegistry:true });
+      }else{
+        cur.updatedAtMs = Math.max(cur.updatedAtMs, toInt(rawObj.tsMs, Date.now()));
+        CLOUD.registry.initiatives[cid] = cur;
+        saveRegistryLocal();
+        updateInitiativeUI();
+      }
     }
     return;
   }
@@ -1149,7 +1213,7 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
                   ${isOwn ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-sky-500/25 text-sky-200 border border-sky-400/45 shrink-0">Du</span>` : ''}
                   ${e.isEnemy ? `<span class="px-1 py-0.2 rounded text-[9px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/40 shrink-0">Gegner</span>` : ''}
                   <span class="px-1 py-0.2 rounded text-[9px] font-black shrink-0 ${e.tide==='ebbe'?'bg-sky-500/20 text-sky-200 border border-sky-400/40':'bg-amber-500/20 text-amber-200 border border-amber-400/40'}">${e.tide==='ebbe'?'Ebbe':'Flut'}</span>
-                  ${(e.fx||[]).slice(0,2).map(f=>`<span class="px-1 py-0.2 rounded text-[9px] font-bold bg-black/30 border bdr-line shrink-0">${esc(f.name)} ${f.left}</span>`).join('')}
+                  ${(e.fx||[]).slice(0,4).map(f=>{const isSt=Array.isArray(f.statusEffects)&&f.statusEffects.length>0;return `<span data-tip="${esc(`${f.name} · ${fxLeftLabel(f)}`)}" class="px-1 py-0.2 rounded text-[9px] font-bold shrink-0 ${isSt?'bg-sky-500/20 text-sky-200 border border-sky-400/45':'bg-black/30 border bdr-line'}">${isSt?'✨ ':'⏱ '}${esc(f.name)} · ${f.left}</span>`;}).join('')}${(e.fx||[]).length>4?`<span class="text-[9px] font-bold t-mut">+${(e.fx||[]).length-4}</span>`:''}
                   ${e.hidden && isGm ? `<span class="px-1 py-0.2 rounded text-[9px] font-black bg-slate-600/50 text-slate-200 shrink-0">🙈 Verborgen</span>` : ''}
                 </div>
                 <div class="text-[10px] t-mut truncate">
@@ -1170,11 +1234,11 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
               <button type="button" data-action="ini-remove" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Aus Initiative entfernen" class="btn w-7 h-7 p-0 text-xs hover:text-rose-400">✕</button>` : ''}
             </div>
             </div>
-            ${iniOpen.has(e.id) ? `<div class="ini-detail">${(() => { const v = e.charId === S.charId ? sheetVitals(S) : e.vitals; if(!v) return '<span class="text-[10px] t-mut">Noch keine Werte synchronisiert.</span>'; const pools=[['LP',v.lp],['mLP',v.mlp],['AP',v.ap],['mAP',v.map]].map(([l,n])=>`<span class="px-1.5 py-0.5 rounded border bdr-line text-[10px] font-bold tabular" data-tip="${l} aktuell">${l} ${n}</span>`).join(''); const st=(v.status||[]).map(s=>`<span class="px-1.5 py-0.5 rounded border border-amber-400/40 text-[10px] text-amber-200" data-tip="${esc(s)}">${esc(s)}</span>`).join(''); return pools+(st||'<span class="text-[10px] t-mut" data-tip="Aktive Statuseffekte">Keine Statuseffekte</span>'); })()}</div>` : ''}
+            ${iniOpen.has(e.id) ? `<div class="ini-detail">${(() => { const v = e.charId === S.charId ? sheetVitals(S) : e.vitals; const fxTags = (e.fx || []).map(f => `<span class="px-1.5 py-0.5 rounded border border-sky-400/45 bg-sky-500/15 text-[10px] font-bold text-sky-200" data-tip="${esc(fxLeftLabel(f))}">⏱ ${esc(f.name)} (${esc(fxLeftLabel(f))})</span>`).join(''); if(!v) return (fxTags || '<span class="text-[10px] t-mut">Noch keine Werte synchronisiert.</span>'); const pools=[['LP',v.lp],['mLP',v.mlp],['AP',v.ap],['mAP',v.map]].map(([l,n])=>`<span class="px-1.5 py-0.5 rounded border bdr-line text-[10px] font-bold tabular" data-tip="${l} aktuell">${l} ${n}</span>`).join(''); const st=(v.status||[]).map(s=>`<span class="px-1.5 py-0.5 rounded border border-amber-400/40 text-[10px] text-amber-200" data-tip="${esc(s)}">${esc(s)}</span>`).join(''); return pools + fxTags + (st || (!fxTags ? '<span class="text-[10px] t-mut" data-tip="Aktive Statuseffekte">Keine Statuseffekte</span>' : '')); })()}</div>` : ''}
           </div>`;
         }).join('')}${sorted.length?`<button type="button" data-action="ini-set-phase-end" data-camp="${esc(cid)}" class="w-full rounded-xl border ${st.atPhaseEnd?'border-amber-400 bg-amber-500/15':'border-dashed bdr-line'} px-2 py-1.5 text-xs font-black text-amber-200">Phasenende${st.atPhaseEnd?' · aktiv':''}</button>`:''}</div>`;
 
-  const statusHintHtml = `<div class="text-[10px] t-mut pt-1">Statuseffekte kommen vom Bogen. Ebbe/Flut wechselt erst bei Phasenende.</div>`;
+  const statusHintHtml = `<div class="text-[10px] t-mut pt-1">Statuseffekte kommen vom Bogen. Ebbe/Flut &amp; Phasen-Timer zählen am Phasenende herunter.</div>`;
   const listWrapCls = inWindow
     ? (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'flex-1 min-h-0 min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5')
     : (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'max-h-[min(420px,70vh)] min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5');
@@ -1226,6 +1290,8 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
                 : isOwn
                   ? 'border border-sky-400/50 bg-sky-500/12'
                   : 'border bdr-line bg-black/25';
+          const fxCount = (e.fx || []).length;
+          const fxTip = fxCount ? `\n⏱ ${(e.fx || []).map(f => `${f.name} (${fxLeftLabel(f)})`).join(' • ')}` : '';
           const tipParts = hideVal ? ['Initiative verborgen (SL)'] : [
             `Basis ${fmtSign(e.baseIni)}`,
             ...(e.statusIni || e.statusNote ? [e.statusNote || `Status ${fmtSign(e.statusIni)}`] : []),
@@ -1236,8 +1302,9 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
               ${isGm
                 ? `<button type="button" data-action="ini-set-active" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Als aktiven Zug setzen" class="w-6 h-6 rounded-md font-black text-[11px] shrink-0 flex items-center justify-center cursor-pointer ${isCur ? 'bg-amber-500 text-slate-950 shadow' : 'bg-black/35 border bdr-line t-mut hover:text-white'}">${isCur ? '▶' : (idx + 1)}</button>`
                 : `<span class="w-6 h-6 rounded-md font-black text-[11px] shrink-0 flex items-center justify-center ${isCur ? 'bg-amber-500 text-slate-950' : 'bg-black/35 border bdr-line t-mut'}">${isCur ? '▶' : (idx + 1)}</span>`}
-              <span class="font-extrabold text-xs truncate min-w-0 ${isCur ? 'text-amber-200' : ''}" data-tip="${esc(`${e.name} • ${tipParts.join(' • ')}`)}">${e.isEnemy ? '👹 ' : ''}${esc(e.name)}</span>
+              <span class="font-extrabold text-xs truncate min-w-0 ${isCur ? 'text-amber-200' : ''}" data-tip="${esc(`${e.name} • ${tipParts.join(' • ')}${fxTip}`)}">${e.isEnemy ? '👹 ' : ''}${esc(e.name)}</span>
               ${isOwn ? `<span class="px-1 rounded text-[9px] font-black bg-sky-500/25 text-sky-200 shrink-0">Du</span>` : ''}
+              ${fxCount ? `<span class="px-1 rounded text-[9px] font-black bg-sky-500/20 border border-sky-400/45 text-sky-200 shrink-0" data-tip="${esc(fxTip.trim())}">⏱ ${fxCount}</span>` : ''}
               ${e.hidden && isGm ? `<span class="text-[10px] shrink-0" data-tip="Vor Spielern verborgen">🙈</span>` : ''}
             </div>
             <div class="flex items-center gap-0.5 shrink-0">

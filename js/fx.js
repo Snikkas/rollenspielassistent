@@ -124,6 +124,119 @@ export function listActiveFx(sheet = S){
   return sheet.activeFx.filter(fx => fx && toInt(fx.left, 0) > 0);
 }
 
+export function getStatusActiveTimer(statusKey, sheet = S){
+  const list = listActiveFx(sheet);
+  let best = null;
+  for(const fx of list){
+    if(!Array.isArray(fx.statusEffects)) continue;
+    if(fx.statusEffects.some(st => st && st.k === statusKey)){
+      if(!best || toInt(fx.left, 0) > toInt(best.left, 0)) best = fx;
+    }
+  }
+  return best;
+}
+
+export function deactivateExpiredStatusEffects(removedFxList, sheet = S){
+  const list = Array.isArray(removedFxList) ? removedFxList : [];
+  const candidateKeys = new Set();
+  list.forEach(fx => {
+    if(Array.isArray(fx?.statusEffects)){
+      fx.statusEffects.forEach(st => { if(st && st.k) candidateKeys.add(st.k); });
+    }
+  });
+  if(!candidateKeys.size) return [];
+  const stillHeld = new Set();
+  listActiveFx(sheet).forEach(fx => {
+    if(Array.isArray(fx?.statusEffects)){
+      fx.statusEffects.forEach(st => { if(st && st.k) stillHeld.add(st.k); });
+    }
+  });
+  const toDrop = [...candidateKeys].filter(k => !stillHeld.has(k) && Boolean(sheet.statusEffects?.[k]?.active));
+  if(!toDrop.length) return [];
+  const names = [];
+  const doDrop = () => {
+    toDrop.forEach(k => {
+      const def = STATUS_DEFS.find(d => d.k === k);
+      if(sheet.statusEffects?.[k]){
+        sheet.statusEffects[k].active = false;
+        names.push(def?.name || k);
+      }
+    });
+  };
+  if(sheet === S) withPoolSync(doDrop);
+  else doDrop();
+  invalidateModsCache(sheet);
+  if(sheet === S && names.length){
+    broadcastSheetStatuses(sheet);
+    hooks.syncOwnCharToInitiative?.(sheet);
+  }
+  return names;
+}
+
+export function applyTimedSelfStatuses(statusEntries, { srcKind = 'consumable', srcId = '', srcName = 'Effekt', defaultMode = 'phases', defaultPhases = 0 } = {}, sheet = S){
+  const rawList = Array.isArray(statusEntries) ? statusEntries : [];
+  const valid = rawList.map(se => {
+    const def = STATUS_DEFS.find(d => d.k === se?.k);
+    if(!def) return null;
+    const stacks = def.stackable === false ? 1 : Math.max(1, toInt(se.stacks, 1));
+    const rawPhases = se.phases !== undefined && se.phases !== null ? toInt(se.phases, 0) : toInt(defaultPhases, 0);
+    const phases = Math.max(0, rawPhases);
+    const iniDir = def.hasIniChoice ? (toInt(se.iniDir, def.k === 'abgelenkt' ? -1 : 1) < 0 ? -1 : 1) : 1;
+    return { def, stacks, phases, iniDir };
+  }).filter(Boolean);
+  if(!valid.length) return { appliedParts: [], timedCount: 0 };
+
+  const applyAll = () => {
+    if(!sheet.statusEffects || typeof sheet.statusEffects !== 'object') sheet.statusEffects = {};
+    valid.forEach(({ def, stacks, iniDir }) => {
+      if(!sheet.statusEffects[def.k]){
+        sheet.statusEffects[def.k] = { active: false, stacks: 1, iniDir: def.k === 'abgelenkt' ? -1 : 1, statOvr: '', advOvr: '' };
+      }
+      sheet.statusEffects[def.k].active = true;
+      sheet.statusEffects[def.k].stacks = stacks;
+      if(def.hasIniChoice) sheet.statusEffects[def.k].iniDir = iniDir;
+    });
+  };
+  if(sheet === S) withPoolSync(applyAll);
+  else applyAll();
+
+  const appliedParts = [];
+  let timedCount = 0;
+  valid.forEach(({ def, stacks, phases, iniDir }) => {
+    const stkTxt = stacks > 1 ? ` ×${stacks}` : '';
+    const iniTxt = def.hasIniChoice ? ` (${iniDir > 0 ? '+10' : '−10'} Ini)` : '';
+    if(phases > 0){
+      const mode = normDurMode(defaultMode || 'phases');
+      const left = startLeft(mode, phases);
+      upsertActiveFx({
+        id: uid(),
+        powerId: `${srcKind}:${srcId}:${def.k}`,
+        kind: srcKind,
+        name: `${def.name}${stkTxt} (${srcName})`,
+        mode,
+        left,
+        dmg: 0,
+        fromIni: true,
+        createdAtMs: Date.now(),
+        adv: null,
+        statusEffects: [{ k: def.k, stacks, iniDir }]
+      }, sheet);
+      timedCount++;
+      appliedParts.push(`${def.name}${stkTxt}${iniTxt} (${durLabel(mode, left)})`);
+    }else{
+      appliedParts.push(`${def.name}${stkTxt}${iniTxt}`);
+    }
+  });
+
+  invalidateModsCache(sheet);
+  if(sheet === S){
+    broadcastSheetStatuses(sheet);
+    if(timedCount > 0) pushFxToIni(sheet);
+    hooks.syncOwnCharToInitiative?.(sheet);
+  }
+  return { appliedParts, timedCount };
+}
+
 export function activeDmgParts(sheet = S){
   return listActiveFx(sheet).filter(fx => toInt(fx.dmg, 0)).map(fx => ({
     val: toInt(fx.dmg, 0),
@@ -158,8 +271,11 @@ function tickList(list, kind){
 
 export function tickSheet(kind, sheet = S){
   ensureFxState(sheet);
+  const before = sheet.activeFx.slice();
   const ended = tickList(sheet.activeFx, kind);
+  const removed = before.filter(fx => fx && toInt(fx.left, 0) <= 0);
   sheet.activeFx = sheet.activeFx.filter(fx => fx && toInt(fx.left, 0) > 0);
+  if(removed.length) deactivateExpiredStatusEffects(removed, sheet);
   if(ended.length) invalidateModsCache(sheet);
   return ended;
 }
@@ -180,30 +296,50 @@ export function cycleEntryTide(entry){
   entry.usedKraft = false;
 }
 
-export function mirrorEntryFx(entry, sheet = S){
-  if(!entry || entry.charId !== sheet.charId) return;
+export function mirrorEntryFx(entry, sheet = S, { fromTick = false } = {}){
+  if(!entry || entry.charId !== sheet.charId) return { phaseChanged: false, expiredStatuses: [], changed: false };
   ensureFxState(sheet);
+  const prevPhase = sheet.phase;
+  const prevLen = sheet.activeFx.length;
   const remote = Array.isArray(entry.fx) ? entry.fx : [];
+  let changed = false;
   remote.forEach(fx => {
     if(!fx) return;
     const hit = sheet.activeFx.find(x => x && x.powerId === fx.powerId && x.kind === fx.kind && Boolean(x.xfer) === Boolean(fx.xfer));
     if(hit){
+      if(toInt(hit.left, 0) !== toInt(fx.left, 0)) changed = true;
       hit.left = toInt(fx.left, 0);
       if(fx.adv) hit.adv = fx.adv;
+      if(Array.isArray(fx.statusEffects) && fx.statusEffects.length) hit.statusEffects = fx.statusEffects;
     }else if(fx.xfer && fx.adv){
       sheet.activeFx.unshift({ ...fx, fromIni: true });
+      changed = true;
     }
   });
   const ids = new Set(remote.map(fx => `${fx.xfer ? 1 : 0}:${fx.kind}:${fx.powerId}`));
-  sheet.activeFx = sheet.activeFx.filter(fx => !ids.size || ids.has(`${fx.xfer ? 1 : 0}:${fx.kind}:${fx.powerId}`) || !fx.fromIni);
+  const now = Date.now();
+  const removed = [];
+  sheet.activeFx = sheet.activeFx.filter(fx => {
+    if(!fx) return false;
+    const key = `${fx.xfer ? 1 : 0}:${fx.kind}:${fx.powerId}`;
+    if(ids.has(key) || !fx.fromIni) return true;
+    if(!fromTick && fx.createdAtMs && (now - fx.createdAtMs) < 1800) return true;
+    removed.push(fx);
+    return false;
+  });
+  if(sheet.activeFx.length !== prevLen) changed = true;
+  const expiredStatuses = removed.length ? deactivateExpiredStatusEffects(removed, sheet) : [];
   if(entry.tide === 'ebbe' || entry.tide === 'flut') sheet.phase = entry.tide;
-  invalidateModsCache(sheet);
+  const phaseChanged = sheet.phase !== prevPhase;
+  if(changed || phaseChanged || expiredStatuses.length) invalidateModsCache(sheet);
+  return { phaseChanged, expiredStatuses, changed };
 }
 
 function sheetFxPayload(sheet = S){
   return listActiveFx(sheet).map(fx => ({
     id: fx.id, powerId: fx.powerId, kind: fx.kind, name: fx.name, mode: fx.mode, left: fx.left,
-    dmg: toInt(fx.dmg, 0), dmgName: String(fx.dmgName || ''), xfer: Boolean(fx.xfer), adv: fx.adv || null
+    dmg: toInt(fx.dmg, 0), dmgName: String(fx.dmgName || ''), xfer: Boolean(fx.xfer), adv: fx.adv || null,
+    ...(Array.isArray(fx.statusEffects) && fx.statusEffects.length ? { statusEffects: fx.statusEffects } : {})
   }));
 }
 
@@ -368,16 +504,23 @@ export function finishDeploy(kind, id, opts = {}){
   const dmg = Math.max(0, toInt(opts.dmg !== undefined ? opts.dmg : it.fxDmg, 0));
   const dmgName = String(it.fxDmgName || '').trim();
   const parts = [...spent.parts];
+  const stToks = parseStatusTokens(it.effects) || [];
+  const tokStatusEntries = stToks.map(tk => {
+    const def = STATUS_DEFS.find(d => d.k === tk.statusKey);
+    if(!def) return null;
+    return { k: def.k, stacks: def.stackable === false ? 1 : Math.max(1, toInt(tk.stacks, 1)), iniDir: def.k === 'abgelenkt' ? -1 : 1 };
+  }).filter(Boolean);
   if(mode){
     const left = startLeft(mode, it.fxDurN);
     upsertActiveFx({
-      id: uid(), powerId: it.id, kind, name: nm, mode, left, dmg, dmgName, fromIni: true,
-      adv: null
+      id: uid(), powerId: it.id, kind, name: nm, mode, left, dmg, dmgName, fromIni: true, createdAtMs: Date.now(),
+      adv: null,
+      ...(tokStatusEntries.length ? { statusEffects: tokStatusEntries } : {})
     }, S);
     parts.push(durLabel(mode, left));
     if(dmg) parts.push(`+${dmg} Schaden`);
   }else if(dmg){
-    upsertActiveFx({ id: uid(), powerId: it.id, kind, name: nm, mode:'phases', left: 1, dmg, dmgName, fromIni: true, adv: null }, S);
+    upsertActiveFx({ id: uid(), powerId: it.id, kind, name: nm, mode:'phases', left: 1, dmg, dmgName, fromIni: true, createdAtMs: Date.now(), adv: null }, S);
     parts.push(`+${dmg} Schaden diese Phase`);
   }
   if(it.fxXferOn && opts.targetId){
@@ -396,7 +539,7 @@ export function finishDeploy(kind, id, opts = {}){
     const placed = {
       id: uid(), powerId: it.id, kind, name: nm, mode: mode || 'phases',
       left: startLeft(mode || 'phases', it.fxDurN || it.fxXferN || 1),
-      dmg: 0, fromIni: true, xfer: true, adv
+      dmg: 0, fromIni: true, createdAtMs: Date.now(), xfer: true, adv
     };
     if(opts.targetId === S.charId) upsertActiveFx(placed, S);
     const placedOk = hooks.placeFxOnChar?.(opts.targetId, placed);
@@ -446,20 +589,29 @@ export function finishDeploy(kind, id, opts = {}){
     }
   }
   if(isKraft(it)) hooks.markKraftaktion?.(S.charId);
-  pushFxToIni(S);
-  const stToks = parseStatusTokens(it.effects) || [];
-  if(stToks.length){
+  if(tokStatusEntries.length){
     withPoolSync(() => {
-      stToks.forEach(tk => {
-        const def = STATUS_DEFS.find(d => d.k === tk.statusKey);
-        if(!def) return;
-        if(!S.statusEffects[def.k]) S.statusEffects[def.k] = { active:false, stacks:1, iniDir:def.k === 'abgelenkt' ? -1 : 1, statOvr:'', advOvr:'' };
-        S.statusEffects[def.k].active = true;
-        S.statusEffects[def.k].stacks = Math.max(1, toInt(tk.stacks, 1));
+      tokStatusEntries.forEach(se => {
+        if(!S.statusEffects[se.k]) S.statusEffects[se.k] = { active:false, stacks:1, iniDir:se.k === 'abgelenkt' ? -1 : 1, statOvr:'', advOvr:'' };
+        S.statusEffects[se.k].active = true;
+        S.statusEffects[se.k].stacks = se.stacks;
       });
     });
     broadcastSheetStatuses(S);
+    hooks.syncOwnCharToInitiative?.(S);
   }
+  const selfStatuses = Array.isArray(it.fxSelfStatuses) ? it.fxSelfStatuses : [];
+  if(selfStatuses.length){
+    const stRes = applyTimedSelfStatuses(selfStatuses, {
+      srcKind: kind,
+      srcId: it.id,
+      srcName: nm,
+      defaultMode: 'phases',
+      defaultPhases: it.fxDurOn ? toInt(it.fxDurN, 1) : 0
+    }, S);
+    if(stRes.appliedParts.length) parts.push(`✨ ${stRes.appliedParts.join(', ')}`);
+  }
+  pushFxToIni(S);
 
   save();
   toast(`⚡ „${nm}“ eingesetzt${parts.length ? ` (${parts.join(', ')})` : ''}.`);
@@ -482,31 +634,49 @@ export function applyPowerRollDeployment(kind, id, { spendResources = true } = {
     const mode = it.fxDurOn ? normDurMode(it.fxDurMode) : '';
     const dmg = Math.max(0, toInt(it.fxDmg, 0));
     const dmgName = String(it.fxDmgName || '').trim();
+    const stToks = parseStatusTokens(it.effects) || [];
+    const tokStatusEntries = stToks.map(tk => {
+      const def = STATUS_DEFS.find(d => d.k === tk.statusKey);
+      if(!def) return null;
+      return { k: def.k, stacks: def.stackable === false ? 1 : Math.max(1, toInt(tk.stacks, 1)), iniDir: def.k === 'abgelenkt' ? -1 : 1 };
+    }).filter(Boolean);
     if(mode){
       const left = startLeft(mode, it.fxDurN);
-      upsertActiveFx({ id: uid(), powerId: it.id, kind, name: nm, mode, left, dmg, dmgName, fromIni: true, adv: null }, S);
+      upsertActiveFx({
+        id: uid(), powerId: it.id, kind, name: nm, mode, left, dmg, dmgName, fromIni: true, createdAtMs: Date.now(), adv: null,
+        ...(tokStatusEntries.length ? { statusEffects: tokStatusEntries } : {})
+      }, S);
       parts.push(durLabel(mode, left));
       if(dmg) parts.push(`+${dmg} Schaden`);
     }else if(dmg){
-      upsertActiveFx({ id: uid(), powerId: it.id, kind, name: nm, mode:'phases', left: 1, dmg, dmgName, fromIni: true, adv: null }, S);
+      upsertActiveFx({ id: uid(), powerId: it.id, kind, name: nm, mode:'phases', left: 1, dmg, dmgName, fromIni: true, createdAtMs: Date.now(), adv: null }, S);
       parts.push(`+${dmg} Schaden diese Phase`);
     }
-    const stToks = parseStatusTokens(it.effects) || [];
-    if(stToks.length){
+    if(tokStatusEntries.length){
       withPoolSync(() => {
-        stToks.forEach(tk => {
-          const def = STATUS_DEFS.find(d => d.k === tk.statusKey);
-          if(!def) return;
-          if(!S.statusEffects[def.k]) S.statusEffects[def.k] = { active:false, stacks:1, iniDir:def.k === 'abgelenkt' ? -1 : 1, statOvr:'', advOvr:'' };
-          S.statusEffects[def.k].active = true;
-          S.statusEffects[def.k].stacks = Math.max(1, toInt(tk.stacks, 1));
+        tokStatusEntries.forEach(se => {
+          if(!S.statusEffects[se.k]) S.statusEffects[se.k] = { active:false, stacks:1, iniDir:se.k === 'abgelenkt' ? -1 : 1, statOvr:'', advOvr:'' };
+          S.statusEffects[se.k].active = true;
+          S.statusEffects[se.k].stacks = se.stacks;
         });
       });
       broadcastSheetStatuses(S);
+      hooks.syncOwnCharToInitiative?.(S);
+    }
+    const selfStatuses = Array.isArray(it.fxSelfStatuses) ? it.fxSelfStatuses : [];
+    if(selfStatuses.length){
+      const stRes = applyTimedSelfStatuses(selfStatuses, {
+        srcKind: kind,
+        srcId: it.id,
+        srcName: nm,
+        defaultMode: 'phases',
+        defaultPhases: it.fxDurOn ? toInt(it.fxDurN, 1) : 0
+      }, S);
+      if(stRes.appliedParts.length) parts.push(`✨ ${stRes.appliedParts.join(', ')}`);
     }
     if(kraft) hooks.markKraftaktion?.(S.charId);
     pushFxToIni(S);
-    if(parts.length || stToks.length || kraft) save();
+    if(parts.length || tokStatusEntries.length || selfStatuses.length || kraft) save();
   }else if(kraft){
     hooks.markKraftaktion?.(S.charId);
   }
@@ -526,6 +696,7 @@ export function acceptFxRequest(req){
     left: Math.max(1, toInt(req.left, 1)),
     dmg: 0,
     fromIni: true,
+    createdAtMs: Date.now(),
     adv: { kind: req.kind === 'dis' ? 'dis' : 'adv', n, scope: req.scope || 'all', attrKey: req.attrKey || '', skillId: req.skillId || '', skillName: req.skillName || '', label: req.scope === 'vsHit' ? 'Treffer gegen dich' : (req.scope === 'attr' ? req.attrKey : req.scope === 'skill' ? (req.skillName || 'Fertigkeit') : 'Alle Tests') }
   }, S);
   pushFxToIni(S);
@@ -587,14 +758,17 @@ export function renderFxPromptHtml(){
 
 export function endActiveFx(kind, id){
   ensureFxState(S);
+  const removed = S.activeFx.filter(fx => String(fx.powerId) === String(id) && (!kind || fx.kind === kind));
   S.activeFx = S.activeFx.filter(fx => !(String(fx.powerId) === String(id) && (!kind || fx.kind === kind)));
+  const droppedNames = deactivateExpiredStatusEffects(removed, S);
   hooks.clearPlacedFx?.(id, kind);
   pushFxToIni(S);
   invalidateModsCache(S);
   save();
-  toast('Aktion beendet.');
+  toast(droppedNames.length ? `Effekt beendet (${droppedNames.join(', ')} deaktiviert).` : 'Aktion beendet.');
   hooks.renderHeader?.();
   hooks.renderMain?.();
+  hooks.renderDice?.();
 }
 export function renderActiveFxStrip(){
   ensureFxState(S);
@@ -604,10 +778,49 @@ export function renderActiveFxStrip(){
   if(!fx.length && !burned.length && !reqs.length) return '';
   return `<section class="card space-y-2 border border-amber-400/50 bg-amber-500/10">
     <div class="text-xs font-black text-amber-300">Aktive Effekte</div>
-    ${fx.length ? `<div class="flex flex-wrap gap-1.5">${fx.map(f => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-400/50 bg-black/25 text-[11px] font-bold">${esc(f.name)} · ${esc(fxLeftLabel(f))}<button type="button" data-action="fx-end" data-kind="${esc(f.kind)}" data-id="${esc(f.powerId)}" data-tip="Aktion beenden" class="text-[10px] font-black">✕</button></span>`).join('')}</div>` : ''}
+    ${fx.length ? `<div class="flex flex-wrap gap-1.5">${fx.map(f => {
+      const hasSt = Array.isArray(f.statusEffects) && f.statusEffects.length > 0;
+      const cls = hasSt ? 'border-sky-400/60 bg-sky-500/15 text-sky-100' : 'border-amber-400/50 bg-black/25';
+      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border ${cls} text-[11px] font-bold">${hasSt ? '✨ ' : ''}${esc(f.name)} · ${esc(fxLeftLabel(f))}<button type="button" data-action="fx-end" data-kind="${esc(f.kind)}" data-id="${esc(f.powerId)}" data-tip="Effekt beenden${hasSt ? ' (deaktiviert verknüpfte Statuseffekte)' : ''}" class="text-[10px] font-black ml-0.5 hover:text-rose-400">✕</button></span>`;
+    }).join('')}</div>` : ''}
     ${burned.length ? `<div class="flex flex-wrap gap-1.5">${burned.map(([res, n]) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-rose-400/50 text-[11px] font-bold text-rose-200">${esc(getResLabel(res))} ausgebrannt: ${toInt(n, 0)} <button type="button" data-action="clear-burn" data-res="${esc(res)}" class="btn py-0 px-1.5 text-[10px]">zurück</button></span>`).join('')}</div>` : ''}
     ${reqs.map(r => `<div class="flex flex-wrap items-center justify-between gap-2 text-xs"><span>${esc(r.fromName || 'Jemand')} gibt dir ${toInt(r.n, 1)} ${r.kind === 'dis' ? 'Nachteil' : 'Vorteil'} auf Trefferwürfe (${esc(durLabel(r.mode, r.left))}).</span><span class="inline-flex gap-1"><button type="button" data-action="fx-accept" data-id="${esc(r.id)}" class="btn btn-ok py-0.5 px-2 text-[11px]">Annehmen</button><button type="button" data-action="fx-decline" data-id="${esc(r.id)}" class="btn py-0.5 px-2 text-[11px]">Ablehnen</button></span></div>`).join('')}
   </section>`;
+}
+
+export function renderTimedStatusOptionsHtml(){
+  const pos = STATUS_DEFS.filter(d => !d.extended && d.isPos);
+  const neg = STATUS_DEFS.filter(d => !d.extended && !d.isPos);
+  const ext = STATUS_DEFS.filter(d => d.extended);
+  return `<optgroup label="🟢 Positive Statuseffekte (Buffs)">${pos.map(d => `<option value="${esc(d.k)}">🟢 ${esc(d.name)}</option>`).join('')}</optgroup>`
+    + `<optgroup label="🔴 Negative Statuseffekte (Debuffs)">${neg.map(d => `<option value="${esc(d.k)}">🔴 ${esc(d.name)}</option>`).join('')}</optgroup>`
+    + `<optgroup label="⚡ Erweiterte Zustände">${ext.map(d => `<option value="${esc(d.k)}">⚡ ${esc(d.name)}</option>`).join('')}</optgroup>`;
+}
+
+export function renderTimedStatusChipRowHtml(list, { prefix, itemKey, rmAction, rmDataAttrs }){
+  const arr = Array.isArray(list) ? list : [];
+  if(!arr.length) return '';
+  return arr.map((se, sIdx) => {
+    const def = STATUS_DEFS.find(d => d.k === se?.k);
+    if(!def) return '';
+    const isPos = Boolean(def.isPos);
+    const isExt = Boolean(def.extended);
+    const cls = isExt ? 'border-amber-400/55 bg-amber-500/12 text-amber-100' : (isPos ? 'border-emerald-400/55 bg-emerald-500/12 text-emerald-100' : 'border-rose-400/55 bg-rose-500/12 text-rose-100');
+    const stacks = def.stackable === false ? 1 : Math.max(1, toInt(se.stacks, 1));
+    const phases = Math.max(0, toInt(se.phases, 1));
+    const iniDir = def.hasIniChoice ? (toInt(se.iniDir, def.k === 'abgelenkt' ? -1 : 1) < 0 ? -1 : 1) : 1;
+    return `<span class="inline-flex flex-wrap items-center gap-1 px-2 py-1 rounded-lg border text-xs tabular ${cls}">
+      <span class="font-extrabold">${isExt ? '⚡' : (isPos ? '🟢' : '🔴')} ${esc(def.name)}</span>
+      ${def.stackable !== false ? `<label class="inline-flex items-center gap-0.5" data-tip="Stapel-Stufe"><input data-${prefix}-st-stacks="${esc(itemKey)}:${sIdx}" type="text" inputmode="numeric" value="${stacks}" class="inp !py-0 !px-1 w-9 h-6 text-center font-black text-xs tabular"/><span class="text-[10px] opacity-80">×</span></label>` : ''}
+      ${def.hasIniChoice ? `<button type="button" data-action="${prefix}-st-inidir" ${rmDataAttrs} data-sidx="${sIdx}" data-tip="Initiative-Richtung umschalten (+10 oder −10 pro Stapel)" class="px-1.5 py-0.5 rounded bg-black/30 border border-white/20 text-[10px] font-black cursor-pointer hover:brightness-125">${iniDir > 0 ? '+10 Ini' : '−10 Ini'}</button>` : ''}
+      <label class="inline-flex items-center gap-0.5" data-tip="Laufzeit in Phasen (0 = ohne Timer, ≥1 = wird automatisch per Initiative heruntergezählt und beendet)">
+        <span class="text-[10px] opacity-80">⏱</span>
+        <input data-${prefix}-st-phases="${esc(itemKey)}:${sIdx}" type="text" inputmode="numeric" value="${phases}" class="inp !py-0 !px-1 w-11 h-6 text-center font-black text-xs tabular"/>
+        <span class="text-[10px] opacity-80">${phases === 0 ? '∞' : (phases === 1 ? 'Ph.' : 'Ph.')}</span>
+      </label>
+      <button type="button" data-action="${rmAction}" ${rmDataAttrs} data-sidx="${sIdx}" data-tip="Statuseffekt entfernen" class="t-mut hover:text-rose-400 font-black text-xs px-0.5">✕</button>
+    </span>`;
+  }).join('');
 }
 
 export function renderPwFxEditor(kind, it){
@@ -615,9 +828,10 @@ export function renderPwFxEditor(kind, it){
   const on = Boolean(it.fxDurOn);
   const open = Boolean(it.fxOpen);
   const healList = Array.isArray(it.fxHealEffects) ? it.fxHealEffects : [];
+  const selfStatusList = Array.isArray(it.fxSelfStatuses) ? it.fxSelfStatuses : [];
   const availRes = getAvailableUseResources();
   return `<div class="rounded-xl border border-amber-400/40 bg-amber-500/5 p-2 space-y-2">
-    <button type="button" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxOpen" class="w-full flex items-center justify-between text-[11px] font-black uppercase tracking-wide text-amber-300">${open?'▾':'▸'} Dauer, Schaden, Heilung &amp; Übergabe</button>
+    <button type="button" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxOpen" class="w-full flex items-center justify-between text-[11px] font-black uppercase tracking-wide text-amber-300">${open?'▾':'▸'} Dauer, Schaden, Heilung, Status &amp; Übergabe</button>
     <div class="${open?'':'hidden'} space-y-2">
     <label class="flex items-center gap-2 text-xs font-bold"><input type="checkbox" data-action="toggle-fx-dur" data-kind="${kind}" data-id="${it.id}" ${on ? 'checked' : ''}> Timer beim Einsetzen</label>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 ${on ? '' : 'opacity-60'}">
@@ -629,6 +843,19 @@ export function renderPwFxEditor(kind, it){
       <input data-pwf="${kind}:${it.id}:fxDmgName" type="text" value="${esc(it.fxDmgName || '')}" placeholder="Name, sonst Kraftname" class="inp text-xs py-1">
       <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAskDmg" ${it.fxAskDmg ? 'checked' : ''}> Schadensbonus vor dem Wurf fragen</label>
       <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAskRes" ${it.fxAskRes ? 'checked' : ''}> Ressourcenmenge vor dem Einsatz fragen</label>
+    </div>
+    <div class="pt-1.5 border-t border-white/10 space-y-1.5">
+      <div class="text-xs font-bold text-sky-300">✨ Statuseffekte an sich selbst (mit Laufzeit in Phasen)</div>
+      <div class="p-2 rounded-lg border border-sky-400/35 bg-sky-500/8 space-y-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${renderTimedStatusChipRowHtml(selfStatusList, { prefix: 'pw', itemKey: `${kind}:${it.id}`, rmAction: 'rm-pw-status', rmDataAttrs: `data-kind="${kind}" data-id="${esc(it.id)}"` })}
+          <select data-add-pw-status="${kind}:${esc(it.id)}" class="inp py-1 px-2 text-xs font-bold ${selfStatusList.length ? 'w-auto max-w-full' : 'flex-1 min-w-[170px] max-w-full'}">
+            <option value="">+ Statuseffekt (Buff/Debuff) hinzufügen...</option>
+            ${renderTimedStatusOptionsHtml()}
+          </select>
+        </div>
+        <div class="text-[10px] t-mut">Wird beim Einsetzen automatisch auf deinen Bogen angewendet und per Initiative-Phasen getrackt (0 = ohne Timer).</div>
+      </div>
     </div>
     <div class="pt-1.5 border-t border-white/10 space-y-1.5">
       <label class="flex items-center gap-2 text-xs font-bold text-emerald-300"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxHealOn" ${it.fxHealOn ? 'checked' : ''}> 💚 Ziel heilen / Sekundärressource wiederherstellen</label>
@@ -669,11 +896,29 @@ export function renderPwFxEditor(kind, it){
 
 export function renderPwFxBadge(it){
   const parts = [];
-  const fx = listActiveFx().find(f => f.powerId === it.id && !f.xfer);
+  const activeAll = listActiveFx();
+  const fx = activeAll.find(f => f.powerId === it.id && !f.xfer);
   if(fx){
     parts.push(`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[10px] font-black shrink-0">aktiv · ${esc(fxLeftLabel(fx))}<button type="button" data-action="fx-end" data-kind="${esc(fx.kind)}" data-id="${esc(fx.powerId)}" class="btn py-0 px-1.5 text-[10px] font-black border-rose-400/70 text-rose-100">Aktion abbrechen</button></span>`);
   }else if(it.fxDurOn){
     parts.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[10px] font-black shrink-0">Timer: ${esc(durLabel(normDurMode(it.fxDurMode), it.fxDurN))}</span>`);
+  }
+  const activeStFx = activeAll.filter(f => String(f.powerId || '').includes(`:${it.id}:`) && Array.isArray(f.statusEffects) && f.statusEffects.length);
+  activeStFx.forEach(sf => {
+    parts.push(`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/15 text-sky-200 text-[10px] font-black shrink-0">✨ ${esc(sf.name)} · ${esc(fxLeftLabel(sf))}<button type="button" data-action="fx-end" data-kind="${esc(sf.kind)}" data-id="${esc(sf.powerId)}" class="text-[10px] font-black hover:text-rose-300">✕</button></span>`);
+  });
+  const selfSt = Array.isArray(it.fxSelfStatuses) ? it.fxSelfStatuses : [];
+  if(selfSt.length && !activeStFx.length){
+    const txt = selfSt.map(s => {
+      const d = STATUS_DEFS.find(x => x.k === s.k);
+      if(!d) return '';
+      const st = d.stackable !== false && toInt(s.stacks, 1) > 1 ? ` ×${toInt(s.stacks, 1)}` : '';
+      const ph = toInt(s.phases, 0) > 0 ? ` (${toInt(s.phases, 0)} Ph.)` : '';
+      return `${d.name}${st}${ph}`;
+    }).filter(Boolean).join(', ');
+    if(txt){
+      parts.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/15 text-sky-200 text-[10px] font-black shrink-0" data-tip="Aktiviert beim Einsetzen auf dir selbst: ${esc(txt)}">✨ ${esc(txt)}</span>`);
+    }
   }
   const heals = it.fxHealOn ? getActiveHealEffects(it) : [];
   if(heals.length){

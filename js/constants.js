@@ -251,3 +251,157 @@ export const DYN_FUNC_NAMES=Object.keys(DYN_FUNCS).sort((a,b)=>b.length-a.length
 export const POWER_PACK_SCHEMA='scherbensturm_power_pack_v1';
 export const LP_REGEN_BASE=5, MLP_REGEN_BASE=5;
 export const DUAL_COL_TARGETS=new Set(['pw','sec-folder','sksec-folder','invsec-folder','sk-item','eq','eqsec','chrsec','camp']);
+
+export const SPECIAL_NEUTRALIZED_MARKER_ID='def_neutralized';
+const _mkBadgeSvg=(bg,inner)=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${bg}"/>${inner}</svg>`
+);
+export const DEFAULT_TOKEN_MARKERS=[
+  {
+    id:SPECIAL_NEUTRALIZED_MARKER_ID,
+    name:'Neutralisiert',
+    scope:'global',
+    owner:'',
+    isDefault:true,
+    overlayMode:'full_x',
+    url:_mkBadgeSvg('#2a0b10',
+      '<path d="M12 12L52 52M52 12L12 52" stroke="#450a0a" stroke-width="14" stroke-linecap="round"/>'
+      +'<path d="M12 12L52 52M52 12L12 52" stroke="#ef4444" stroke-width="9" stroke-linecap="round"/>'
+      +'<path d="M12 12L52 52M52 12L12 52" stroke="#fca5a5" stroke-width="2.2" stroke-linecap="round" opacity=".75"/>'
+    )
+  },
+  {
+    id:'def_prone',
+    name:'Hinfallen',
+    scope:'global',
+    owner:'',
+    isDefault:true,
+    url:_mkBadgeSvg('#1e1b18',
+      '<line x1="8" y1="50" x2="56" y2="50" stroke="#92400e" stroke-width="4" stroke-linecap="round"/>'
+      +'<circle cx="17" cy="39" r="6.5" fill="#fbbf24"/>'
+      +'<path d="M25 41l15-1 13 5" stroke="#f59e0b" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+      +'<path d="M28 41l4-9" stroke="#fbbf24" stroke-width="4.5" stroke-linecap="round"/>'
+      +'<path d="M18 22l4 5M28 17l1 6M38 21l-3 5" stroke="#fde68a" stroke-width="2.8" stroke-linecap="round"/>'
+    )
+  },
+  {
+    id:'def_slowed',
+    name:'Verlangsamt',
+    scope:'global',
+    owner:'',
+    isDefault:true,
+    url:_mkBadgeSvg('#1c1917',
+      '<path d="M22 10l3 16 9 11 1 13 10 2" stroke="#e2e8f0" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+      +'<path d="M14 34l12-4-3 6 13-5" stroke="#ef4444" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+      +'<path d="M44 13v16m0 0l-5-5m5 5l5-5" stroke="#fbbf24" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+    )
+  },
+  {
+    id:'def_blinded',
+    name:'Geblendet',
+    scope:'global',
+    owner:'',
+    isDefault:true,
+    url:_mkBadgeSvg('#172033',
+      '<path d="M32 6v7M32 51v7M8 32h7M49 32h7M14 14l5 5M45 45l5 5M50 14l-5 5M19 45l-5 5" stroke="#fde047" stroke-width="3" stroke-linecap="round" opacity=".85"/>'
+      +'<path d="M10 32c5.5-9.5 13-14 22-14s16.5 4.5 22 14c-5.5 9.5-13 14-22 14s-16.5-4.5-22-14z" fill="#fef9c3" stroke="#facc15" stroke-width="2.5"/>'
+      +'<circle cx="32" cy="32" r="7" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/>'
+      +'<line x1="14" y1="50" x2="50" y2="14" stroke="#ef4444" stroke-width="5.5" stroke-linecap="round"/>'
+    )
+  },
+  {
+    id:'def_burn',
+    name:'Brand',
+    scope:'global',
+    owner:'',
+    isDefault:true,
+    url:_mkBadgeSvg('#27100c',
+      '<path d="M33 8c4 9 14 15 14 28 0 10-7 18-16 18s-15-7-15-16c0-7 4-13 8-17 0 5 3 7 4 7-1-8 2-15 5-20z" fill="#f97316" stroke="#ef4444" stroke-width="2" stroke-linejoin="round"/>'
+      +'<path d="M32 25c3 6 8 10 8 17 0 5-3.8 9-8.5 9S23 47 23 42c0-4 2.5-8 5-10 0 3 2 4 2.5 4-.5-4 0-8 1.5-11z" fill="#fde047"/>'
+    )
+  },
+  {
+    id:'def_frost',
+    name:'Frost',
+    scope:'global',
+    owner:'',
+    isDefault:true,
+    url:_mkBadgeSvg('#0c1e33',
+      '<g stroke="#7dd3fc" stroke-width="3.6" stroke-linecap="round" fill="none">'
+      +'<path d="M32 8v48M11 20l42 24M53 20L11 44"/>'
+      +'<path d="M26 14l6 5 6-5M26 50l6-5 6 5M14 28l7-1-3-7M50 36l-7 1 3 7M50 28l-7-1 3-7M14 36l7 1-3 7" stroke="#e0f2fe" stroke-width="2.8"/>'
+      +'</g><circle cx="32" cy="32" r="5" fill="#e0f2fe" stroke="#38bdf8" stroke-width="2"/>'
+    )
+  },
+  {
+    id:'def_poison',
+    name:'Gift',
+    scope:'global',
+    owner:'',
+    isDefault:true,
+    url:_mkBadgeSvg('#0d2217',
+      '<path d="M46 10l8 8-6 6-8-8z" fill="#92400e" stroke="#d97706" stroke-width="1.8"/>'
+      +'<path d="M36 16l12 12" stroke="#fbbf24" stroke-width="4.5" stroke-linecap="round"/>'
+      +'<path d="M41 23L16 48l-4-2 2-4 21-25z" fill="#cbd5e1" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>'
+      +'<path d="M26 36l-10 12-4-2 2-4 8-10z" fill="#22c55e"/>'
+      +'<path d="M14 52c0 3 4 5.5 4 8a4 4 0 0 1-8 0c0-2.5 4-5 4-8z" fill="#4ade80"/>'
+      +'<path d="M27 47c0 2.5 3.2 4.5 3.2 6.8a3.2 3.2 0 0 1-6.4 0c0-2.3 3.2-4.3 3.2-6.8z" fill="#4ade80"/>'
+    )
+  },
+  {
+    id:'def_disease',
+    name:'Krankheit',
+    scope:'global',
+    owner:'',
+    isDefault:true,
+    url:_mkBadgeSvg('#191f17',
+      '<circle cx="13" cy="18" r="2.6" fill="#84cc16" opacity=".65"/>'
+      +'<circle cx="52" cy="22" r="2.2" fill="#a3e635" opacity=".55"/>'
+      +'<circle cx="48" cy="49" r="2.8" fill="#84cc16" opacity=".5"/>'
+      +'<circle cx="15" cy="46" r="2" fill="#a3e635" opacity=".45"/>'
+      +'<path d="M32 13c-10.5 0-18 7.6-18 17.5 0 6 3 10.5 7 13v5.5c0 2 1.5 3.5 3.5 3.5h15c2 0 3.5-1.5 3.5-3.5v-5.5c4-2.5 7-7 7-13C50 20.6 42.5 13 32 13z" fill="#d9e5cf" stroke="#84cc16" stroke-width="2"/>'
+      +'<circle cx="24.5" cy="31" r="4.2" fill="#1a2e05"/>'
+      +'<circle cx="39.5" cy="31" r="4.2" fill="#1a2e05"/>'
+      +'<path d="M32 36l-2.3 4.2h4.6z" fill="#1a2e05"/>'
+      +'<path d="M26 46v6M32 46v6M38 46v6" stroke="#365314" stroke-width="2.2" stroke-linecap="round"/>'
+    )
+  },
+  {
+    id:'def_shield',
+    name:'Schild',
+    scope:'global',
+    owner:'',
+    isDefault:true,
+    url:_mkBadgeSvg('#0f1d30',
+      '<path d="M32 8l20 7v16c0 13-8.5 21.5-20 26C20.5 52.5 12 44 12 31V15l20-7z" fill="#2563eb" stroke="#93c5fd" stroke-width="3.5" stroke-linejoin="round"/>'
+      +'<path d="M32 11v42c9.5-4 16.5-11 16.5-22V17.5L32 11z" fill="#60a5fa" opacity=".35"/>'
+      +'<path d="M32 18v24M22 27h20" stroke="#e0f2fe" stroke-width="3.5" stroke-linecap="round"/>'
+    )
+  },
+  {
+    id:'def_fist',
+    name:'Faust',
+    scope:'global',
+    owner:'',
+    isDefault:true,
+    url:_mkBadgeSvg('#26150d',
+      '<rect x="16" y="18" width="8" height="15" rx="3.5" fill="#fb923c" stroke="#7c2d12" stroke-width="2"/>'
+      +'<rect x="24" y="15" width="8" height="17" rx="3.5" fill="#fdba74" stroke="#7c2d12" stroke-width="2"/>'
+      +'<rect x="32" y="16" width="8" height="16" rx="3.5" fill="#fb923c" stroke="#7c2d12" stroke-width="2"/>'
+      +'<rect x="40" y="19" width="8" height="14" rx="3.5" fill="#f97316" stroke="#7c2d12" stroke-width="2"/>'
+      +'<path d="M16 30h32v11c0 7-5 12-12 12h-8c-7 0-12-5-12-12V30z" fill="#fb923c" stroke="#7c2d12" stroke-width="2"/>'
+      +'<path d="M15 32c0-3 2.5-5 6-5h11c3 0 5 2 5 4.5S35 36 32 36H22" fill="#fed7aa" stroke="#7c2d12" stroke-width="2.2" stroke-linecap="round"/>'
+    )
+  },
+  {
+    id:'def_star',
+    name:'Stern',
+    scope:'global',
+    owner:'',
+    isDefault:true,
+    url:_mkBadgeSvg('#1f1a0a',
+      '<path d="M32 8l7.2 14.6 16.1 2.3-11.6 11.4 2.7 16L32 44.7 17.6 52.3l2.7-16L8.7 24.9l16.1-2.3z" fill="#facc15" stroke="#fef08a" stroke-width="2.6" stroke-linejoin="round"/>'
+    )
+  }
+];
+

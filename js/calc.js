@@ -271,8 +271,10 @@ export function getPrimaryMoveBew(M=null,sheet=S){
   const hasOvr=mv0&&mv0.ovr!==undefined&&mv0.ovr!==null&&String(mv0.ovr).trim()!=='';
   return hasOvr?Math.max(0,toFlt(mv0.ovr,autoBew)):autoBew;
 }
-export function getDynamicVarEntries(M=null,sheet=S){
+let _eqFormulaEvalDepth=0;
+export function getDynamicVarEntries(M=null,sheet=S,opts={}){
   const mods=M||calcActiveMods(sheet);
+  const skipArmor=Boolean(opts?.skipArmorVars)||_eqFormulaEvalDepth>0;
   const entries=[], seen=new Set();
   const addVar=(name,val)=>{
     const k=String(name||'').trim();
@@ -304,10 +306,12 @@ export function getDynamicVarEntries(M=null,sheet=S){
   addVar('mLP-Regeneration',getMlpRegen(mods,sheet));
   addVar('mLP-Reg',getMlpRegen(mods,sheet));
   addVar('Rüstungsschutz',mods.armor||0);
-  const mRsTot=getMentalArmorSummary(mods,sheet).total;
-  addVar('Mentaler Rüstungsschutz',mRsTot);
-  addVar('Mentale Rüstung',mRsTot);
-  addVar('mRS',mRsTot);
+  if(!skipArmor){
+    const mRsTot=getMentalArmorSummary(mods,sheet).total;
+    addVar('Mentaler Rüstungsschutz',mRsTot);
+    addVar('Mentale Rüstung',mRsTot);
+    addVar('mRS',mRsTot);
+  }
   const cn=cresName(sheet), cnMax=getCresMax(mods,sheet);
   addVar(`${cn}-Max`,cnMax);
   addVar(cn,cnMax);
@@ -319,13 +323,13 @@ export function getDynamicVarEntries(M=null,sheet=S){
   entries.sort((a,b)=>b.low.length-a.low.length);
   return entries;
 }
-export function evalDynamicFormula(expr,M=null,sheet=S){
+export function evalDynamicFormula(expr,M=null,sheet=S,opts={}){
   const mods=M||calcActiveMods(sheet);
   const rawExpr=decodeDynEntities(expr).replace(/\s+/g,' ').trim();
   const fail=err=>({ok:false,value:null,formatted:'',breakdown:'',rawExpr,error:err||'Ungültige Formel'});
   if(!rawExpr) return fail('Leere Formel');
   if(rawExpr.length>240) return fail('Formel zu lang');
-  const vars=getDynamicVarEntries(mods,sheet);
+  const vars=getDynamicVarEntries(mods,sheet,opts);
   const lowSrc=rawExpr.toLowerCase();
   const tokens=[];
   let i=0;
@@ -527,6 +531,62 @@ export function evalDynamicFormula(expr,M=null,sheet=S){
   const formatted=fmtN(cleanVal);
   const breakdown=(!hasOpOrFn&&res.singleVarName)?`${res.singleVarName} = ${formatted}`:`${res.txt} = ${formatted}`;
   return {ok:true,value:cleanVal,formatted,breakdown,rawExpr};
+}
+export function evalEqStatVal(rawVal,M=null,sheet=S,opts={}){
+  const raw=String(rawVal??'').trim();
+  const clampVal=v=>{
+    let out=v;
+    if(opts.clampMin!==undefined&&out<opts.clampMin) out=opts.clampMin;
+    if(opts.clampMax!==undefined&&out>opts.clampMax) out=opts.clampMax;
+    return out;
+  };
+  if(!raw||raw==='-'||raw==='−'){
+    return {val:0,ok:true,isFormula:false,isDash:raw==='-'||raw==='−',raw,expr:'',formatted:raw==='-'?'-':'0',breakdown:'',error:''};
+  }
+  if(/^[+-]?\d+$/.test(raw)){
+    const v=clampVal(parseInt(raw,10));
+    return {val:v,ok:true,isFormula:false,isDash:false,raw,expr:'',formatted:String(v),breakdown:'',error:''};
+  }
+  const inner=raw.startsWith('{{')&&raw.endsWith('}}')?raw.slice(2,-2).trim():raw;
+  _eqFormulaEvalDepth++;
+  let res;
+  try{
+    res=evalDynamicFormula(inner,M,sheet,{skipArmorVars:true});
+  }finally{
+    _eqFormulaEvalDepth=Math.max(0,_eqFormulaEvalDepth-1);
+  }
+  if(res.ok){
+    const rounded=clampVal(Math.round(res.value));
+    return {val:rounded,ok:true,isFormula:true,isDash:false,raw,expr:res.rawExpr,formatted:String(rounded),rawFormatted:res.formatted,breakdown:res.breakdown,error:''};
+  }
+  return {val:0,ok:false,isFormula:true,isDash:false,raw,expr:inner,formatted:'0',breakdown:res.error||'Ungültige Formel',error:res.error||'Ungültige Formel'};
+}
+export function buildEqDynFormulaSpec(varName,factorRaw,roundMode,M=null,sheet=S){
+  const v=String(varName||'WK').trim()||'WK';
+  const fac=String(factorRaw??'/10').trim();
+  let core=v;
+  if(fac){
+    if(/^[+\-*/×÷·:]/.test(fac)) core=`${v}${fac}`;
+    else if(/^[xX]\s*[0-9.(]/.test(fac)) core=/^[xX]\s+/.test(fac)?`${v} ${fac}`:`${v}${fac}`;
+    else if(/^[0-9.]/.test(fac)) core=`${v}*${fac}`;
+    else core=`${v} ${fac}`;
+  }
+  const rnd=['floor','ceil','round'].includes(roundMode)?roundMode:'';
+  const expr=rnd?`${rnd}(${core})`:core;
+  const evalRes=evalEqStatVal(expr,M,sheet);
+  return {varName:v,factor:factorRaw??'',round:rnd,expr,evalRes};
+}
+export function fmtEvalCustomValSummarySuffix(arr,M=null,sheet=S){
+  return (Array.isArray(arr)?arr:[]).map(cv=>{
+    if(!cv||typeof cv!=='object') return '';
+    const lbl=String(cv.label||'').trim();
+    if(!lbl) return '';
+    const ev=evalEqStatVal(cv.val,M,sheet);
+    if(!ev.isFormula&&(!ev.val||ev.isDash)) return '';
+    if(ev.isFormula&&ev.ok) return ` • ${esc(lbl)} ${esc(ev.formatted)} 🧮`;
+    if(ev.isFormula&&!ev.ok) return ` • ${esc(lbl)} ⚠`;
+    return ` • ${esc(lbl)} ${esc(ev.formatted)}`;
+  }).join('');
 }
 export function extractDynamicFormulas(text){
   const plain=stripHtml(text), out=[];
@@ -1493,7 +1553,7 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
     }
   }
   if(sh&&(cat==='Blocken'||(isNormTest&&isSkBlock))){
-    const bm=toInt(sh.blockMod,0);
+    const bm=evalEqStatVal(sh.blockMod,mods,target,{clampMin:-10,clampMax:10}).val;
     const shName=String(sh.name||'').trim()||'Schild';
     if(bm>0){
       autoAdv+=bm;
@@ -1678,7 +1738,7 @@ export function getMentalArmorSummary(M=null,sheet=S){
   let equipSum=0;
   (target.armors||[]).forEach(ar=>{
     if(!ar||ar.equipped===false||isArmorShield(ar)) return;
-    const v=toInt(ar.mentalProt,0);
+    const v=evalEqStatVal(ar.mentalProt,mods,target).val;
     if(!v) return;
     equipSum+=v;
     equipPieces.push({id:ar.id,name:String(ar.name||'').trim()||'Rüstung',val:v});
@@ -2589,8 +2649,9 @@ export function getShieldRollMeta(ar,M=null,sheet=S){
   const sk=ar?.skillId?(sheet.skills||[]).find(s=>s.id===ar.skillId):null;
   const skBonus=sk?getSkBonus(sk):0;
   const pool=attrVal+skBonus;
-  const blockMod=toInt(ar?.blockMod,0);
-  return {attrKey,attrVal,sk,skBonus,pool,blockMod,hasBlock:true};
+  const blockModEv=evalEqStatVal(ar?.blockMod,mods,sheet,{clampMin:-10,clampMax:10});
+  const blockMod=blockModEv.val;
+  return {attrKey,attrVal,sk,skBonus,pool,blockMod,blockModEv,hasBlock:true};
 }
 
 export function resolvePowerActionSkill(ar,sheet=S){
