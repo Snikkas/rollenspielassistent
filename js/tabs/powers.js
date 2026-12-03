@@ -1470,6 +1470,7 @@ export function spendResource(kind,id){
     if(r==='cres') return toInt(S.customRes.current,0);
     if(r==='bst') return getEffBst();
     if(String(r).startsWith('ex_')){const ex=(S.extraSecList||[]).find(x=>'ex_'+x.id===r);return ex?toInt(ex.current,0):0;}
+    if(String(r).startsWith('stres_')){const sk=String(r).slice(6), st=S.statusEffects?.[sk];return st?.active?Math.max(1,toInt(st.stacks,1)):0;}
     return null;
   };
   for(const [r,reqAmt] of grouped.entries()){
@@ -1488,6 +1489,14 @@ export function spendResource(kind,id){
     else if(r==='cres') S.customRes.current=toInt(S.customRes.current,0)-reqAmt;
     else if(r==='bst'){const nb=getBstBase()-reqAmt;S.bst=nb;S.bstOvr=String(nb);}
     else if(String(r).startsWith('ex_')){const ex=(S.extraSecList||[]).find(x=>'ex_'+x.id===r);if(ex)ex.current=toInt(ex.current,0)-reqAmt;}
+    else if(String(r).startsWith('stres_')){
+      const sk=String(r).slice(6);
+      if(S.statusEffects?.[sk]){
+        const rem=Math.max(0,(S.statusEffects[sk].active?Math.max(1,toInt(S.statusEffects[sk].stacks,1)):0)-reqAmt);
+        if(rem<=0){S.statusEffects[sk].active=false;S.statusEffects[sk].stacks=1;}
+        else{S.statusEffects[sk].active=true;S.statusEffects[sk].stacks=rem;}
+      }
+    }
     const afterVal=getCurPool(r);
     costMsgs.push(`−${reqAmt} ${getResLabel(r)}`);
     logCostParts.push(`−${reqAmt} ${getResLabel(r)}${afterVal!==null?` (verbleibend: ${afterVal})`:''}`);

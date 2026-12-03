@@ -1,5 +1,5 @@
 import {
-  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, SYSTEM_ICON_DEFS, SEC_META, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
+  ATTRS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, SYSTEM_ICON_DEFS, SEC_META, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, simpleHash
@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
+  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
 } from './state.js';
 import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getLpRegen, getMlpRegen, findPwItem, findEqItem
@@ -25,6 +25,9 @@ import {
 import {
   getActiveInitiativeCampaignId, getCampaignInitiative
 } from './initiative.js';
+import {
+  evalCustomStatusMaxStacks
+} from './fx.js';
 
 export function openUserProfile(targetUser){
   if(ensureAllRegistryUsers()) saveRegistryLocal();
@@ -2473,6 +2476,27 @@ export function renderModalBody(m,fromRenderAll=false){
     m.innerHTML=modalShell('🔔 Benachrichtigungen','',renderNotifsModalHtml(),`<button type="button" data-action="close-modal" class="btn btn-pri px-5">Schließen</button>`,'max-w-xl');
     return;
   }
+  if(UI.modal==='customStatusEditor'){
+    const isEdit=Boolean(UI.custStDraft?.editingKey);
+    m.innerHTML=modalShell(
+      isEdit?'✏️ Benutzerdefinierten Statuseffekt bearbeiten [BETA]':'🧪 Neuen Statuseffekt erstellen [BETA]',
+      'Frei konfigurierbar als reine Textbeschreibung oder mit systemischen Bausteinen',
+      renderCustomStatusEditorModalHtml(),
+      `<button type="button" data-action="close-modal" class="btn px-4">Abbrechen</button><button type="button" data-action="save-cust-st" class="btn btn-ok px-5 font-black">✓ Speichern</button>`,
+      'max-w-3xl'
+    );
+    return;
+  }
+  if(UI.modal==='customStatusTemplates'){
+    m.innerHTML=modalShell(
+      '📋 Statuseffekt-Vorlagen [BETA]',
+      'Fertige Beispiel-Statuseffekte mit korrigierten Regeltexten & systemischen Bausteinen',
+      renderCustomStatusTemplatesModalHtml(),
+      `<button type="button" data-action="add-all-cust-st-tpls" class="btn btn-pri mr-auto px-4 font-black">+ Alle fehlenden hinzufügen</button><button type="button" data-action="close-modal" class="btn px-5">Schließen</button>`,
+      'max-w-3xl'
+    );
+    return;
+  }
   if(UI.modal==='info'){
     const tabs=[['dice','1. Würfelsystem'],['prog','2. Steigerung'],['gloss','3. Glossar'],['patchnotes','📋 Patchnotes']].map(([k,l])=>`<button type="button" data-action="info-tab" data-itab="${k}" class="btn py-1 px-2.5 text-xs ${UI.infoTab===k?'btn-pri':''}">${l}</button>`).join('');
     const body=UI.infoTab==='dice'?renderInfoDiceWikiHtml()
@@ -2481,6 +2505,335 @@ export function renderModalBody(m,fromRenderAll=false){
     :renderInfoGlossaryHtml();
     m.innerHTML=modalShell('','',body,`<button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`,'max-w-4xl',tabs);
   }
+}
+
+export function renderCustomStatusEditorModalHtml(){
+  const dr=UI.custStDraft;
+  if(!dr) return '<div class="text-xs t-mut">Kein Entwurf geladen.</div>';
+  const M=calcActiveMods();
+  const maxStPreview=dr.maxStacksExpr?evalCustomStatusMaxStacks(dr,M,S):null;
+  const quickIcons=['✨','🌌','⚔️','🌀','👁️‍🗨️','🧠','🛡️','⚖️','👑','🔥','❄️','⚡','☠️','🩸','💫','🎯'];
+  const quickCols=['#34d399','#10b981','#38bdf8','#06b6d4','#818cf8','#a855f7','#f59e0b','#fb7185','#f43f5e'];
+  const statTargets=[
+    'LP-Max','mLP-Max','AP-Max','mAP-Max','Ini','BSt','LP-Regen','mLP-Regen','Basis-Bewegung','gRP','gmRP','Testschwelle',
+    'Verwundungsschwellen','Verwundung (leicht)','Verwundung (mittel)','Verwundung (schwer)',
+    'Traumaschwellen','Trauma (leicht)','Trauma (mittel)','Trauma (schwer)',
+    'Kritische Ziffer (Trefferwürfe)','Kritische Ziffer (Alle Tests)',
+    'Alle Attribute',...ATTRS.map(a=>a.k),
+    cresName(S),...(S.extraSecList||[]).map(x=>String(x.name||'').trim()).filter(Boolean)
+  ];
+  const allOtherStatuses=getAllStatusDefs(S).filter(d=>d&&d.k!==dr.k);
+  const resOpts=[
+    {k:'lp',l:'LP'},{k:'mlp',l:'mLP'},{k:'ap',l:'AP'},{k:'map',l:'mAP'},{k:'cres',l:cresName(S)},
+    ...(S.extraSecList||[]).map(x=>({k:'ex_'+x.id,l:String(x.name||'Ressource').trim()}))
+  ];
+  const mods=Array.isArray(dr.modules)?dr.modules:[];
+  const renderModCard=(mod,mIdx)=>{
+    const typeMeta={
+      stat:{ic:'📊',lbl:'Werte-Modifikator',cls:'border-emerald-400/45 bg-emerald-500/8'},
+      roll_mod:{ic:'🎲',lbl:'Proben-Modifikator / Situativ',cls:'border-sky-400/45 bg-sky-500/8'},
+      roll_twice:{ic:'⚖️',lbl:'2× W100 (Vorsicht / Arroganz)',cls:'border-indigo-400/45 bg-indigo-500/8'},
+      damage_mod:{ic:'💥',lbl:'Schaden / Schutz (Ausgehend & Eingehend)',cls:'border-rose-400/45 bg-rose-500/8'},
+      trigger:{ic:'⏱',lbl:'Zeit- & Ereignis-Trigger',cls:'border-amber-400/45 bg-amber-500/8'},
+      shake_off:{ic:'🔓',lbl:'Abschüttel-Test (mit Fehlversuch-Bonus)',cls:'border-purple-400/45 bg-purple-500/8'},
+      alias:{ic:'🔗',lbl:'Zählt-als / Status-Verbund',cls:'border-cyan-400/45 bg-cyan-500/8'}
+    }[mod.type]||{ic:'🧩',lbl:mod.type,cls:'bdr-line bg-black/20'};
+    let body='';
+    if(mod.type==='stat'){
+      body=`<div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end text-xs">
+        <label class="sm:col-span-5 space-y-1"><span class="text-[10px] font-bold t-mut">Ziel-Wert</span>
+          <select data-cst-mod-sel="${mIdx}:target" class="inp w-full py-1.5 px-2 text-xs font-bold">
+            ${statTargets.map(t=>`<option value="${esc(t)}" ${mod.target===t?'selected':''}>${esc(t)}</option>`).join('')}
+          </select>
+        </label>
+        <label class="sm:col-span-4 space-y-1"><span class="text-[10px] font-bold t-mut">Wert oder Formel (z. B. +2, -5, floor(GW/10))</span>
+          <input data-cst-mod-inp="${mIdx}:val" type="text" value="${esc(mod.val??'0')}" class="inp w-full py-1.5 px-2 text-xs font-black tabular"/>
+        </label>
+        <label class="sm:col-span-3 inline-flex items-center gap-1.5 py-2 cursor-pointer font-bold">
+          <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="perStack" ${mod.perStack?'checked':''}/> Pro Stapel (×X)
+        </label>
+      </div>`;
+    }else if(mod.type==='roll_mod'){
+      body=`<div class="space-y-2 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+          <label class="sm:col-span-4 space-y-1"><span class="text-[10px] font-bold t-mut">Art</span>
+            <select data-cst-mod-sel="${mIdx}:kind" class="inp w-full py-1.5 px-2 text-xs font-bold">
+              <option value="adv" ${mod.kind==='adv'?'selected':''}>🟢 Vorteil(e)</option>
+              <option value="dis" ${mod.kind==='dis'?'selected':''}>🔴 Nachteil(e)</option>
+              <option value="ignore_dis" ${mod.kind==='ignore_dis'?'selected':''}>🛡️ Nachteile ignorieren</option>
+              <option value="th" ${mod.kind==='th'?'selected':''}>🎯 Testschwelle (±)</option>
+              <option value="rollmod" ${mod.kind==='rollmod'?'selected':''}>🎲 W100-Wurf-Mod (±)</option>
+            </select>
+          </label>
+          <label class="sm:col-span-2 space-y-1"><span class="text-[10px] font-bold t-mut">Wert</span>
+            <input data-cst-mod-inp="${mIdx}:val" type="number" value="${toInt(mod.val,1)}" class="inp w-full py-1.5 px-2 text-xs font-black text-center tabular"/>
+          </label>
+          <label class="sm:col-span-3 space-y-1"><span class="text-[10px] font-bold t-mut">Bereich</span>
+            <select data-cst-mod-sel="${mIdx}:scope" class="inp w-full py-1.5 px-2 text-xs font-bold">
+              <option value="all" ${mod.scope==='all'?'selected':''}>Alle Tests</option>
+              <option value="hit" ${mod.scope==='hit'?'selected':''}>Trefferwürfe</option>
+              <option value="defense" ${mod.scope==='defense'?'selected':''}>Abwehr (Ausw./Par./Block)</option>
+              <option value="attr" ${mod.scope==='attr'?'selected':''}>Bestimmtes Attribut</option>
+              <option value="skill" ${mod.scope==='skill'?'selected':''}>Bestimmte Fertigkeit</option>
+            </select>
+          </label>
+          <label class="sm:col-span-3 inline-flex items-center gap-1.5 py-2 cursor-pointer font-bold">
+            <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="perStack" ${mod.perStack?'checked':''}/> Pro Stapel (×X)
+          </label>
+        </div>
+        ${mod.scope==='attr'?`<label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Attribut</span>
+          <select data-cst-mod-sel="${mIdx}:attrKey" class="inp w-full sm:w-56 py-1.5 px-2 text-xs font-bold">
+            ${ATTRS.map(a=>`<option value="${a.k}" ${mod.attrKey===a.k?'selected':''}>${a.k} – ${esc(a.n)}</option>`).join('')}
+          </select>
+        </label>`:''}
+        ${mod.scope==='skill'?`<label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Fertigkeitsname (z. B. Wahrnehmung, Magie (Kosmos))</span>
+          <input data-cst-mod-inp="${mIdx}:skillName" type="text" value="${esc(mod.skillName||'')}" placeholder="Name der Fertigkeit…" class="inp w-full py-1.5 px-2 text-xs font-bold"/>
+        </label>`:''}
+        ${(mod.kind==='adv'||mod.kind==='dis'||mod.kind==='ignore_dis')?`<div class="flex flex-wrap items-center gap-2 pt-1 border-t border-white/10">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-amber-200">
+            <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="situational" ${mod.situational?'checked':''}/> Situativ (Checkbox im Würfelassistenten)
+          </label>
+          ${mod.situational?`<input data-cst-mod-inp="${mIdx}:sitLabel" type="text" value="${esc(mod.sitLabel||'')}" placeholder="z. B. Sichtbasierter Test, Gegen Magie (Kosmos)…" class="inp flex-1 min-w-[200px] py-1 px-2 text-xs font-bold"/>`:''}
+        </div>`:''}
+      </div>`;
+    }else if(mod.type==='roll_twice'){
+      body=`<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+        <label class="space-y-1"><span class="text-[10px] font-bold t-mut">Welcher Wurf zählt?</span>
+          <select data-cst-mod-sel="${mIdx}:pick" class="inp w-full py-1.5 px-2 text-xs font-bold">
+            <option value="lowest" ${mod.pick!=='highest'?'selected':''}>⚖️ Niedrigerer Wurf zählt (Vorsicht)</option>
+            <option value="highest" ${mod.pick==='highest'?'selected':''}>👑 Höherer Wurf zählt (Arroganz)</option>
+          </select>
+        </label>
+        <label class="space-y-1"><span class="text-[10px] font-bold t-mut">Gilt für</span>
+          <select data-cst-mod-sel="${mIdx}:scope" class="inp w-full py-1.5 px-2 text-xs font-bold">
+            <option value="all" ${mod.scope==='all'?'selected':''}>Alle Tests</option>
+            <option value="hit" ${mod.scope==='hit'?'selected':''}>Nur Trefferwürfe</option>
+            <option value="defense" ${mod.scope==='defense'?'selected':''}>Nur Abwehr</option>
+          </select>
+        </label>
+      </div>`;
+    }else if(mod.type==='damage_mod'){
+      body=`<div class="space-y-2 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+          <label class="sm:col-span-4 space-y-1"><span class="text-[10px] font-bold t-mut">Richtung</span>
+            <select data-cst-mod-sel="${mIdx}:dir" class="inp w-full py-1.5 px-2 text-xs font-bold">
+              <option value="outgoing" ${mod.dir!=='incoming'?'selected':''}>⚔️ Verursachter Schaden (z. B. Verstärkung)</option>
+              <option value="incoming" ${mod.dir==='incoming'?'selected':''}>🛡️ Erlittener Schaden (z. B. Schutz/Tapferkeit)</option>
+            </select>
+          </label>
+          <label class="sm:col-span-3 space-y-1"><span class="text-[10px] font-bold t-mut">Schadens-Pool</span>
+            <select data-cst-mod-sel="${mIdx}:pool" class="inp w-full py-1.5 px-2 text-xs font-bold">
+              <option value="all" ${mod.pool==='all'?'selected':''}>Alle Pools</option>
+              <option value="lp" ${mod.pool==='lp'?'selected':''}>❤️ Nur LP</option>
+              <option value="mlp" ${mod.pool==='mlp'?'selected':''}>🧠 Nur mLP</option>
+              <option value="ap" ${mod.pool==='ap'?'selected':''}>⚡ Nur AP</option>
+              <option value="map" ${mod.pool==='map'?'selected':''}>✨ Nur mAP</option>
+            </select>
+          </label>
+          <label class="sm:col-span-2 space-y-1"><span class="text-[10px] font-bold t-mut">Mod (±)</span>
+            <input data-cst-mod-inp="${mIdx}:val" type="number" value="${toInt(mod.val,1)}" data-tip="Positiv = mehr Schaden (z. B. +1 für Verstärkung), Negativ = weniger Schaden (z. B. -1 für Schutz/Tapferkeit)" class="inp w-full py-1.5 px-2 text-xs font-black text-center tabular"/>
+          </label>
+          <label class="sm:col-span-3 inline-flex items-center gap-1.5 py-2 cursor-pointer font-bold">
+            <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="perStack" ${mod.perStack!==false?'checked':''}/> Pro Stapel (×X)
+          </label>
+        </div>
+        <label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Optional: Nur für Schadenstypen (kommagetrennt, leer = alle)</span>
+          <input data-cst-mod-inp="${mIdx}:dmgTypes" type="text" value="${esc(mod.dmgTypes||'')}" placeholder="z. B. Feuer, Blitz oder leer für alle…" class="inp w-full py-1 px-2 text-xs"/>
+        </label>
+      </div>`;
+    }else if(mod.type==='trigger'){
+      body=`<div class="space-y-2 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+          <label class="sm:col-span-4 space-y-1"><span class="text-[10px] font-bold t-mut">Auslöser (nur bei Ini-Auto aktiv)</span>
+            <select data-cst-mod-sel="${mIdx}:event" class="inp w-full py-1.5 px-2 text-xs font-bold">
+              <option value="turnEnd" ${mod.event==='turnEnd'?'selected':''}>Am Ende des eigenen Zuges</option>
+              <option value="turnStart" ${mod.event==='turnStart'?'selected':''}>Am Anfang des eigenen Zuges</option>
+              <option value="phaseEnd" ${mod.event==='phaseEnd'?'selected':''}>Am Phasenende</option>
+              <option value="phaseStart" ${mod.event==='phaseStart'?'selected':''}>Am Phasenanfang</option>
+              <option value="pause" ${mod.event==='pause'?'selected':''}>Bei Pause</option>
+              <option value="rest" ${mod.event==='rest'?'selected':''}>Bei Erholsamer Rast</option>
+              <option value="expire" ${mod.event==='expire'?'selected':''}>Beim Auslaufen</option>
+            </select>
+          </label>
+          <label class="sm:col-span-4 space-y-1"><span class="text-[10px] font-bold t-mut">Aktion</span>
+            <select data-cst-mod-sel="${mIdx}:action" class="inp w-full py-1.5 px-2 text-xs font-bold">
+              <option value="mod_stacks" ${mod.action==='mod_stacks'?'selected':''}>Stapel ändern (z. B. −1)</option>
+              <option value="remove" ${mod.action==='remove'?'selected':''}>Status komplett entfernen</option>
+              <option value="mod_res" ${mod.action==='mod_res'?'selected':''}>Ressource ändern (LP/AP/…)</option>
+              <option value="reminder" ${mod.action==='reminder'?'selected':''}>Nur Hinweis / Erinnerung anzeigen</option>
+            </select>
+          </label>
+          ${(mod.action==='mod_stacks'||mod.action==='mod_res')?`<label class="sm:col-span-2 space-y-1"><span class="text-[10px] font-bold t-mut">Delta</span>
+            <input data-cst-mod-inp="${mIdx}:delta" type="number" value="${toInt(mod.delta,-1)}" class="inp w-full py-1.5 px-2 text-xs font-black text-center tabular"/>
+          </label>`:''}
+          ${mod.action==='mod_res'?`<label class="sm:col-span-2 space-y-1"><span class="text-[10px] font-bold t-mut">Pool</span>
+            <select data-cst-mod-sel="${mIdx}:res" class="inp w-full py-1.5 px-2 text-xs font-bold">
+              ${resOpts.map(r=>`<option value="${esc(r.k)}" ${mod.res===r.k?'selected':''}>${esc(r.l)}</option>`).join('')}
+            </select>
+          </label>`:''}
+        </div>
+        <label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Optionaler Hinweis-Text (Toast / Log)</span>
+          <input data-cst-mod-inp="${mIdx}:note" type="text" value="${esc(mod.note||'')}" placeholder="z. B. Am Zugende −1 Stapel" class="inp w-full py-1 px-2 text-xs"/>
+        </label>
+      </div>`;
+    }else if(mod.type==='shake_off'){
+      body=`<div class="grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs">
+        <label class="sm:col-span-3 space-y-1"><span class="text-[10px] font-bold t-mut">Attribut</span>
+          <select data-cst-mod-sel="${mIdx}:attrKey" class="inp w-full py-1.5 px-2 text-xs font-bold">
+            ${ATTRS.map(a=>`<option value="${a.k}" ${mod.attrKey===a.k?'selected':''}>${a.k} – ${esc(a.n)}</option>`).join('')}
+          </select>
+        </label>
+        <label class="sm:col-span-3 space-y-1"><span class="text-[10px] font-bold t-mut">Schwierigkeit</span>
+          <input data-cst-mod-inp="${mIdx}:diff" type="number" min="0" max="200" value="${toInt(mod.diff,50)}" class="inp w-full py-1.5 px-2 text-xs font-black text-center tabular"/>
+        </label>
+        <label class="sm:col-span-3 space-y-1"><span class="text-[10px] font-bold t-mut">+V pro Fehlversuch</span>
+          <input data-cst-mod-inp="${mIdx}:advPerFail" type="number" min="0" max="5" value="${toInt(mod.advPerFail,1)}" class="inp w-full py-1.5 px-2 text-xs font-black text-center tabular"/>
+        </label>
+        <label class="sm:col-span-3 space-y-1"><span class="text-[10px] font-bold t-mut">Bei Erfolg</span>
+          <select data-cst-mod-sel="${mIdx}:removeMode" class="inp w-full py-1.5 px-2 text-xs font-bold">
+            <option value="all" ${mod.removeMode!=='one'?'selected':''}>Status entfernen</option>
+            <option value="one" ${mod.removeMode==='one'?'selected':''}>−1 Stapel</option>
+          </select>
+        </label>
+      </div>`;
+    }else if(mod.type==='alias'){
+      const selKeys=Array.isArray(mod.keys)?mod.keys:[];
+      body=`<div class="space-y-2 text-xs">
+        <div class="flex flex-wrap gap-1">
+          ${selKeys.length?selKeys.map(ak=>{
+            const refD=allOtherStatuses.find(x=>x.k===ak);
+            return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 font-bold">${esc(refD?.name||ak)}<button type="button" data-action="cst-alias-rm" data-midx="${mIdx}" data-key="${esc(ak)}" class="hover:text-rose-300 font-black">✕</button></span>`;
+          }).join(''):'<span class="text-[11px] t-mut italic">Noch kein Ziel-Status gewählt.</span>'}
+        </div>
+        <select data-cst-alias-add="${mIdx}" class="inp w-full sm:w-64 py-1.5 px-2 text-xs font-bold">
+          <option value="">+ Bestehenden Statuseffekt verknüpfen…</option>
+          ${allOtherStatuses.filter(d=>!selKeys.includes(d.k)).map(d=>`<option value="${esc(d.k)}">${d.isCustom?esc(d.icon||'✨'):(d.isPos?'🟢':'🔴')} ${esc(d.name)}</option>`).join('')}
+        </select>
+      </div>`;
+    }
+    return `<div class="subcard p-2.5 sm:p-3 border space-y-2 ${typeMeta.cls}">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-black">${typeMeta.ic} ${typeMeta.lbl}</span>
+        <button type="button" data-action="cst-mod-rm" data-midx="${mIdx}" class="btn py-0.5 px-2 text-[11px] hover:text-rose-400 font-bold">✕ Entfernen</button>
+      </div>
+      ${body}
+    </div>`;
+  };
+  return `<div class="space-y-4">
+    <div class="subcard p-3 space-y-3 border bdr-line">
+      <div class="text-[11px] font-black uppercase tracking-wider text-acc">1. Basisdaten &amp; Beschreibung</div>
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+        <label class="sm:col-span-6 space-y-1">
+          <span class="text-[11px] font-bold t-mut">Name des Statuseffekts</span>
+          <input data-cst-inp="name" type="text" value="${esc(dr.name||'')}" placeholder="z. B. Mal des Firmaments, Verstärkung…" class="inp w-full py-1.5 px-2.5 text-sm font-black"/>
+        </label>
+        <div class="sm:col-span-6 space-y-1">
+          <span class="text-[11px] font-bold t-mut">Polarität</span>
+          <div class="grid grid-cols-3 gap-1">
+            <button type="button" data-action="cst-set" data-field="polarity" data-val="pos" class="btn py-1.5 px-2 text-xs font-black ${dr.polarity==='pos'?'btn-ok':'opacity-80'}">🟢 Positiv</button>
+            <button type="button" data-action="cst-set" data-field="polarity" data-val="neg" class="btn py-1.5 px-2 text-xs font-black ${dr.polarity==='neg'?'bg-rose-600 text-white border-rose-500':'opacity-80'}">🔴 Negativ</button>
+            <button type="button" data-action="cst-set" data-field="polarity" data-val="neutral" class="btn py-1.5 px-2 text-xs font-black ${dr.polarity==='neutral'?'bg-sky-600 text-white border-sky-400':'opacity-80'}">🌀 Neutral</button>
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+        <div class="sm:col-span-7 space-y-1">
+          <span class="text-[11px] font-bold t-mut">Icon (Emoji)</span>
+          <div class="flex flex-wrap items-center gap-1">
+            <input data-cst-inp="icon" type="text" value="${esc(dr.icon||'✨')}" class="inp w-14 text-center py-1 text-base"/>
+            ${quickIcons.map(ic=>`<button type="button" data-action="cst-set" data-field="icon" data-val="${esc(ic)}" class="btn w-7 h-7 p-0 text-sm ${dr.icon===ic?'bdr-acc bg-acc-soft':''}">${ic}</button>`).join('')}
+          </div>
+        </div>
+        <div class="sm:col-span-5 space-y-1">
+          <span class="text-[11px] font-bold t-mut">Akzentfarbe</span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <input data-cst-inp="color" type="color" value="${esc(dr.color||'#38bdf8')}" class="w-8 h-8 rounded cursor-pointer border bdr-line bg-transparent"/>
+            ${quickCols.map(c=>`<button type="button" data-action="cst-set" data-field="color" data-val="${c}" class="w-6 h-6 rounded-full border-2 cursor-pointer ${dr.color===c?'border-white scale-110':'border-black/40'}" style="background:${c}"></button>`).join('')}
+          </div>
+        </div>
+      </div>
+      <label class="block space-y-1">
+        <span class="text-[11px] font-bold t-mut">Regeltext / Beschreibung <span class="font-normal">(funktioniert auch komplett ohne Bausteine!)</span></span>
+        <textarea data-cst-inp="desc" rows="3" placeholder="Beschreibe den Statuseffekt in eigenen Worten…" class="inp w-full py-1.5 px-2.5 text-xs leading-relaxed">${esc(dr.desc||'')}</textarea>
+      </label>
+    </div>
+
+    <div class="subcard p-3 space-y-2.5 border bdr-line">
+      <div class="text-[11px] font-black uppercase tracking-wider text-acc">2. Stapel &amp; Kraft-Ressource</div>
+      <div class="flex flex-wrap items-center gap-4 text-xs">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold">
+          <input type="checkbox" data-action="cst-toggle" data-field="stackable" ${dr.stackable!==false?'checked':''}/> Stapelbar (1×, 2×, X×)
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-cyan-200">
+          <input type="checkbox" data-action="cst-toggle" data-field="isResource" ${dr.isResource?'checked':''}/> 🌀 Als Kraft-Ressource nutzbar (z. B. Aufgedreht)
+        </label>
+      </div>
+      ${dr.stackable!==false?`<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+        <label class="space-y-1">
+          <span class="text-[11px] font-bold t-mut">Max. Stapel (Zahl oder Formel, z. B. <code class="text-cyan-300">floor(GW/10)</code>)</span>
+          <div class="flex items-center gap-2">
+            <input data-cst-inp="maxStacksExpr" type="text" value="${esc(dr.maxStacksExpr||'')}" placeholder="leer = unbegrenzt" class="inp flex-1 py-1.5 px-2 text-xs font-bold tabular"/>
+            ${dr.maxStacksExpr?`<span class="px-2 py-1 rounded-lg border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 text-[11px] font-black tabular shrink-0">= ${maxStPreview!==null?maxStPreview:'?'}</span>`:''}
+          </div>
+        </label>
+        <label class="space-y-1">
+          <span class="text-[11px] font-bold t-mut">Ablaufverhalten bei Stapeln</span>
+          <select data-cst-sel="stackDecayMode" class="inp w-full py-1.5 px-2 text-xs font-bold">
+            <option value="refresh_all" ${dr.stackDecayMode==='refresh_all'?'selected':''}>Neuester Stapel verlängert alle (bei Ablauf alle weg)</option>
+            <option value="decay_one" ${dr.stackDecayMode==='decay_one'?'selected':''}>Bei Ablauf nur −1 Stapel entfernen</option>
+            <option value="independent" ${dr.stackDecayMode==='independent'?'selected':''}>Jeder Stapel läuft separat</option>
+          </select>
+        </label>
+      </div>`:''}
+    </div>
+
+    <div class="subcard p-3 space-y-3 border border-amber-400/35">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="text-[11px] font-black uppercase tracking-wider text-amber-300">3. Systemische Bausteine (${mods.length}) — optional</div>
+        <span class="text-[10px] t-mut">Alle Bausteine lassen sich jederzeit pausieren oder überschreiben</span>
+      </div>
+      <div class="flex flex-wrap gap-1.5">
+        <button type="button" data-action="cst-mod-add" data-mtype="stat" class="btn py-1 px-2 text-[11px] font-extrabold border-emerald-400/50 bg-emerald-500/12 text-emerald-200">+ 📊 Werte-Mod</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="roll_mod" class="btn py-1 px-2 text-[11px] font-extrabold border-sky-400/50 bg-sky-500/12 text-sky-200">+ 🎲 Proben / Situativ</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="roll_twice" class="btn py-1 px-2 text-[11px] font-extrabold border-indigo-400/50 bg-indigo-500/12 text-indigo-200">+ ⚖️ 2× W100</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="damage_mod" class="btn py-1 px-2 text-[11px] font-extrabold border-rose-400/50 bg-rose-500/12 text-rose-200">+ 💥 Schaden / Schutz</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="trigger" class="btn py-1 px-2 text-[11px] font-extrabold border-amber-400/50 bg-amber-500/12 text-amber-200">+ ⏱ Zeit-Trigger</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="shake_off" class="btn py-1 px-2 text-[11px] font-extrabold border-purple-400/50 bg-purple-500/12 text-purple-200">+ 🔓 Abschüttel-Test</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="alias" class="btn py-1 px-2 text-[11px] font-extrabold border-cyan-400/50 bg-cyan-500/12 text-cyan-200">+ 🔗 Zählt-als</button>
+      </div>
+      ${mods.length
+        ?`<div class="space-y-2">${mods.map((mod,i)=>renderModCard(mod,i)).join('')}</div>`
+        :`<div class="p-3 rounded-lg bg-black/20 border bdr-line text-center text-xs t-mut">Keine Bausteine hinzugefügt — dieser Statuseffekt funktioniert als reine, manuelle Textbeschreibung. Klicke oben auf einen Baustein, um ihn systemisch zu vernetzen.</div>`}
+    </div>
+  </div>`;
+}
+
+export function renderCustomStatusTemplatesModalHtml(){
+  const existingNames=new Set((S.customStatusDefs||[]).map(d=>String(d?.name||'').trim().toLowerCase()));
+  return `<div class="space-y-2.5">
+    <p class="text-xs t-mut leading-relaxed">Alle 8 Vorlagen sind vollständig vorkonfiguriert, grammatikalisch korrigiert und nach dem Hinzufügen frei bearbeitbar.</p>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      ${CUSTOM_STATUS_TEMPLATES.map(tpl=>{
+        const exists=existingNames.has(String(tpl.name||'').trim().toLowerCase());
+        const polTag=tpl.polarity==='pos'?'Positiv':tpl.polarity==='neutral'?'Neutral / Ressource':'Negativ';
+        const polCls=tpl.polarity==='pos'?'border-emerald-400/50 text-emerald-300 bg-emerald-500/12':tpl.polarity==='neutral'?'border-sky-400/50 text-sky-300 bg-sky-500/12':'border-rose-400/50 text-rose-300 bg-rose-500/12';
+        return `<div class="subcard p-3 border bdr-line flex flex-col justify-between gap-2.5" style="border-left:4px solid ${esc(tpl.color||'#38bdf8')}">
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <span class="font-black text-sm">${esc(tpl.icon||'✨')} ${esc(tpl.name)}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${polCls}">${polTag}</span>
+            </div>
+            <p class="text-[11px] t-mut leading-relaxed">${esc(tpl.desc)}</p>
+            <div class="flex flex-wrap gap-1">
+              ${tpl.isResource?`<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/45 text-cyan-200 text-[10px] font-bold">🌀 Kraft-Ressource${tpl.maxStacksExpr?` (${esc(tpl.maxStacksExpr)})`:''}</span>`:''}
+              ${(tpl.modules||[]).map(m=>`<span class="px-1.5 py-0.5 rounded bg-black/25 border bdr-line text-[10px] font-bold">${esc(m.type==='roll_mod'?(m.situational?`🎲 Situativ: ${m.sitLabel}`:`🎲 ${m.kind==='dis'?'Nachteil':'Vorteil'} (${m.scope})`):m.type==='damage_mod'?`💥 ${m.dir==='incoming'?'Schutz':'Bonus'} ${fmtSign(m.val)} ${m.pool.toUpperCase()}`:m.type==='roll_twice'?`⚖️ 2× W100 (${m.pick==='highest'?'Höher':'Niedriger'})`:m.type==='shake_off'?`🔓 ${m.attrKey} vs. ${m.diff}`:m.type==='trigger'?`⏱ ${m.note||m.event}`:m.type)}</span>`).join('')}
+            </div>
+          </div>
+          <button type="button" data-action="add-cust-st-tpl" data-tpl="${esc(tpl.tplId)}" class="btn w-full py-1.5 text-xs font-black ${exists?'opacity-85':'btn-pri'}">${exists?'✓ Bereits vorhanden (+ Kopie anlegen)':'+ Vorlage hinzufügen'}</button>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
 }
 
 

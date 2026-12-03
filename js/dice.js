@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
 } from './state.js';
 import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal
@@ -661,8 +661,11 @@ export function calcThreshold(){
   const M=isNeutral?{testTh:0}:calcActiveMods(),ad=calcRollAdvDis(M),cv=getEffC(),dv=(ad.opp&&ad.opp.ready)?ad.opp.oppVal:getEffD(),rawNet=D.adv-D.dis,net=Math.max(-5,Math.min(5,rawNet));
   const bonus=(net===0?0:Math.sign(net)*(10+(Math.abs(net)-1)*5))+(M.testTh||0), th=cv+50-dv+bonus;
   const effCritIdx=Math.max(0,Math.min(CRIT_SEQ.length-1,(ad.autoCrit||0)+toInt(D.critOff,0))), effCrit=CRIT_SEQ[effCritIdx];
+  const rollTwice=ad.rollTwice||{pick:null,canceled:false,lowestSrc:[],highestSrc:[]};
+  const rtOvr=String(D.rollTwiceOvr||'auto');
+  const effRollTwice=rtOvr==='off'?null:(rtOvr==='lowest'||rtOvr==='highest'?rtOvr:(rollTwice.pick||null));
   D.crit=effCrit;
-  return {cv,dv,effAdv:D.adv,effDis:D.dis,autoAdv:ad.autoAdv,autoDis:ad.autoDis,c1AutoAdv:ad.c1AutoAdv||0,c1AutoDis:ad.c1AutoDis||0,c1AdvSrc:ad.c1AdvSrc||[],opp:ad.opp||null,oppAutoAdv:ad.oppAutoAdv||0,oppAutoDis:ad.oppAutoDis||0,oppAdvSrc:ad.oppAdvSrc||[],oppSitOptions:ad.oppSitOptions||[],advAdj:toInt(D.advAdj,0),disAdj:toInt(D.disAdj,0),advSrc:ad.src,sitOptions:ad.sitOptions||[],matchedPrep:ad.matchedPrep||null,pausedPrep:ad.pausedPrep||null,aimInfo:ad.aimInfo||null,autoCrit:ad.autoCrit||0,critSrc:ad.critSrc||[],rollMod:ad.autoRollMod||0,rollModSrc:ad.rollModSrc||[],effCrit,effCritIdx,rawNet,net,bonus,th,egMult:1,effTh:M.testTh||0,chance:Math.max(1,Math.min(99,th))};
+  return {cv,dv,effAdv:D.adv,effDis:D.dis,autoAdv:ad.autoAdv,autoDis:ad.autoDis,c1AutoAdv:ad.c1AutoAdv||0,c1AutoDis:ad.c1AutoDis||0,c1AdvSrc:ad.c1AdvSrc||[],opp:ad.opp||null,oppAutoAdv:ad.oppAutoAdv||0,oppAutoDis:ad.oppAutoDis||0,oppAdvSrc:ad.oppAdvSrc||[],oppSitOptions:ad.oppSitOptions||[],advAdj:toInt(D.advAdj,0),disAdj:toInt(D.disAdj,0),advSrc:ad.src,sitOptions:ad.sitOptions||[],matchedPrep:ad.matchedPrep||null,pausedPrep:ad.pausedPrep||null,aimInfo:ad.aimInfo||null,autoCrit:ad.autoCrit||0,critSrc:ad.critSrc||[],rollMod:ad.autoRollMod||0,rollModSrc:ad.rollModSrc||[],rollTwice,effRollTwice,effCrit,effCritIdx,rawNet,net,bonus,th,egMult:1,effTh:M.testTh||0,chance:Math.max(1,Math.min(99,th))};
 }
 export function selectDiceWeapon(itemRef){
   if(isLobbyNeutralDice()) return;
@@ -1072,7 +1075,42 @@ export function buildAdvDisInnerHtml(T){
     </div>`:''}
   </div>`:''}
   ${(T.sitOptions&&T.sitOptions.length)?`<div class="flex flex-wrap items-center gap-1 pt-0.5 min-w-0"><span class="text-[10px] font-extrabold t-mut uppercase mr-0.5">Situativ:</span>${T.sitOptions.map(so=>{const badge=so.reduceDis?`−${so.reduceDis}N`:so.adv?`+${so.adv}V`:so.dis?`+${so.dis}N`:'±0';const tipTxt=so.items.map(i=>`${i.srcName}: ${i.label}`).join('\n')+(so.counterNote?`\nVerrechnung: ${so.counterNote}`:'');return `<button type="button" data-action="toggle-dice-sit" data-sit="${esc(so.sitKey)}" data-tip="${esc(tipTxt)}" class="btn py-0.5 px-2 text-[11px] font-bold tabular max-w-full ${so.active?(so.dis>0&&!so.adv?'bg-rose-600 text-white border-rose-500':'btn-ok'):'opacity-85 hover:opacity-100'}"><span>${so.active?'☑':'☐'}</span><span class="break-words">${esc(so.sitLabel)} (${badge})</span></button>`;}).join('')}</div>`:''}
-  ${(!hideOpp&&T.opp?.ready&&T.oppSitOptions&&T.oppSitOptions.length)?`<div class="flex flex-wrap items-center gap-1 pt-0.5 min-w-0"><span class="text-[10px] font-extrabold text-indigo-300 uppercase mr-0.5">⚔️ ${esc(T.opp.oppName)}:</span>${T.oppSitOptions.map(so=>{const badge=so.reduceDis?`−${so.reduceDis}N`:so.adv?`+${so.adv}V→N`:so.dis?`+${so.dis}N→V`:'±0';const tipTxt=so.items.map(i=>`${i.srcName}: ${i.label}`).join('\n');return `<button type="button" data-action="toggle-dice-opp-sit" data-sit="${esc(so.sitKey)}" data-tip="${esc(tipTxt)}" class="btn py-0.5 px-2 text-[11px] font-bold tabular max-w-full ${so.active?(so.adv>0&&!so.dis?'bg-rose-600 text-white border-rose-500':'btn-ok'):'opacity-85 hover:opacity-100'}"><span>${so.active?'☑':'☐'}</span><span class="break-words">${esc(so.sitLabel)} (${badge})</span></button>`;}).join('')}</div>`:''}`;
+  ${(!hideOpp&&T.opp?.ready&&T.oppSitOptions&&T.oppSitOptions.length)?`<div class="flex flex-wrap items-center gap-1 pt-0.5 min-w-0"><span class="text-[10px] font-extrabold text-indigo-300 uppercase mr-0.5">⚔️ ${esc(T.opp.oppName)}:</span>${T.oppSitOptions.map(so=>{const badge=so.reduceDis?`−${so.reduceDis}N`:so.adv?`+${so.adv}V→N`:so.dis?`+${so.dis}N→V`:'±0';const tipTxt=so.items.map(i=>`${i.srcName}: ${i.label}`).join('\n');return `<button type="button" data-action="toggle-dice-opp-sit" data-sit="${esc(so.sitKey)}" data-tip="${esc(tipTxt)}" class="btn py-0.5 px-2 text-[11px] font-bold tabular max-w-full ${so.active?(so.adv>0&&!so.dis?'bg-rose-600 text-white border-rose-500':'btn-ok'):'opacity-85 hover:opacity-100'}"><span>${so.active?'☑':'☐'}</span><span class="break-words">${esc(so.sitLabel)} (${badge})</span></button>`;}).join('')}</div>`:''}
+  ${(()=>{
+    const rt=T.rollTwice||{pick:null,canceled:false,lowestSrc:[],highestSrc:[]};
+    const rtOvr=String(D.rollTwiceOvr||'auto');
+    const showRt=Boolean(rt.pick||rt.canceled||rtOvr!=='auto');
+    if(!showRt) return '';
+    const srcNames=[...(rt.lowestSrc||[]),...(rt.highestSrc||[])].map(x=>x.srcName).join(' + ');
+    const statusTxt=rt.canceled&&rtOvr==='auto'
+      ?`⚖️ 2× W100 aufgehoben (${srcNames})`
+      :T.effRollTwice==='lowest'
+        ?`⚖️ 2× W100: Niedrigerer Wurf zählt${srcNames&&rtOvr==='auto'?` (${srcNames})`:''}`
+        :T.effRollTwice==='highest'
+          ?`👑 2× W100: Höherer Wurf zählt${srcNames&&rtOvr==='auto'?` (${srcNames})`:''}`
+          :`⚖️ 2× W100 manuell deaktiviert${srcNames?` (${srcNames})`:''}`;
+    const bCls=T.effRollTwice==='lowest'?'border-sky-400/65 bg-sky-500/15 text-sky-200':T.effRollTwice==='highest'?'border-rose-400/65 bg-rose-500/15 text-rose-200':'bdr-line bg-black/20 t-mut';
+    return `<div class="rounded-lg border px-2 py-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[11px] ${bCls}">
+      <span class="font-extrabold min-w-0 break-words">${esc(statusTxt)}</span>
+      <div class="inline-flex rounded-md p-0.5 bg-black/30 border bdr-line text-[10px] shrink-0">
+        <button type="button" data-action="set-dice-rolltwice-ovr" data-val="auto" class="px-1.5 py-0.5 rounded font-black ${rtOvr==='auto'?'bg-acc-soft text-acc':'t-mut'}">Auto</button>
+        <button type="button" data-action="set-dice-rolltwice-ovr" data-val="off" class="px-1.5 py-0.5 rounded font-black ${rtOvr==='off'?'bg-slate-600 text-white':'t-mut'}">Aus</button>
+        <button type="button" data-action="set-dice-rolltwice-ovr" data-val="lowest" class="px-1.5 py-0.5 rounded font-black ${rtOvr==='lowest'?'bg-sky-500 text-slate-950':'t-mut'}">Niedr.</button>
+        <button type="button" data-action="set-dice-rolltwice-ovr" data-val="highest" class="px-1.5 py-0.5 rounded font-black ${rtOvr==='highest'?'bg-rose-500 text-white':'t-mut'}">Höher</button>
+      </div>
+    </div>`;
+  })()}
+  ${(()=>{
+    if(!D.shakeOffKey) return '';
+    const sDef=findStatusDef(D.shakeOffKey,S);
+    if(!sDef) return '';
+    const fCnt=Math.max(0,toInt(S.statusEffects?.[D.shakeOffKey]?.failCount,0));
+    const soMod=(Array.isArray(sDef.modules)?sDef.modules:[]).find(m=>m&&m.type==='shake_off');
+    return `<div class="rounded-lg border border-amber-400/65 bg-amber-500/15 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <span class="font-extrabold text-amber-200 min-w-0 break-words">🔓 Abschüttel-Test: ${esc(sDef.icon||'✨')} ${esc(sDef.name)}${soMod?` (${esc(soMod.attrKey)} vs. ${toInt(soMod.diff,50)})`:''}${fCnt>0?` • ${fCnt} Fehlversuch(e)`:''}</span>
+      <button type="button" data-action="clear-dice-shakeoff" class="btn py-0.5 px-1.5 text-[10px] font-bold">✕</button>
+    </div>`;
+  })()}`;
 }
 export const buildThresholdInnerHtml=T=>{
   const c1Lbl=T.opp?.ready?(isLobbyNeutralDice()?(CLOUD.currentUser||'Gast'):(String(S.profile?.name||'').trim()||'Wert')):'Wert';
@@ -1958,11 +1996,24 @@ export function executeDiceRoll(opts={}){
     }
   }
   const T=calcThreshold(), {th}=T, res=[];
+  const rtPick=T.effRollTwice||null;
   for(let i=0;i<D.cnt;i++){
-    const rawR=rollW100(), rollMod=toInt(T.rollMod,0), r=rollMod?Math.max(1,Math.min(100,rawR+rollMod)):rawR, ok=r!==100&&(r===1||r<=T.th);
+    const rollMod=toInt(T.rollMod,0);
+    let rawR=rollW100(), altR=null;
+    if(rtPick==='lowest'||rtPick==='highest'){
+      const rawR2=rollW100();
+      if(rtPick==='lowest'){
+        altR=Math.max(rawR,rawR2);
+        rawR=Math.min(rawR,rawR2);
+      }else{
+        altR=Math.min(rawR,rawR2);
+        rawR=Math.max(rawR,rawR2);
+      }
+    }
+    const r=rollMod?Math.max(1,Math.min(100,rawR+rollMod)):rawR, ok=r!==100&&(r===1||r<=T.th);
     let crit=false; if(ok){const ed=r%10,td=parseInt(D.crit,10),rk=x=>x===0?10:x;crit=(D.crit==='1'||D.critMode==='range')?rk(ed)<=rk(td):ed===td;}
     const eg=ok?Math.ceil(r/10):0, meg=!ok?Math.ceil((101-r)/10):0;
-    res.push({r,rawR,rollMod,ok,crit,baseEg:eg,eg,egMult:1,meg});
+    res.push({r,rawR,altR,rollTwicePick:rtPick,rollMod,ok,crit,baseEg:eg,eg,egMult:1,meg});
   }
   const effWeaponId=(isLobRoll||(effPw&&!effPw.meta.useWeapon))?null:getEffectiveDiceWeaponId();
   const effShieldId=(isLobRoll||(effPw&&!effPw.meta.useWeapon))?null:getEffectiveDiceShieldId();
@@ -2041,7 +2092,10 @@ export function executeDiceRoll(opts={}){
     const blkBanner=isBlockedMiss
       ?`<div class="mt-2.5 pt-2 border-t border-white/10 text-xs font-extrabold text-amber-200">🛡️ Erfolgreich geblockt! → Zählt statisch als <span class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-black">3 EG (kein Krit)</span> • Blockzone wird direkt übernommen.</div>`
       :'';
-    baseHtml=`<div class="subcard text-center p-4 border-2 ${cls}"><div class="text-[11px] font-bold t-mut break-words">${esc(rollTitle)} • Schwelle ${th}</div>${vsSideRowHtml}<div class="text-5xl font-black tabular my-1">🎲 ${x.r}${x.rollMod&&x.rawR!==undefined?`<span class="text-xs font-bold text-cyan-300 ml-1">(Wurf ${x.rawR}${fmtSign(x.rollMod)})</span>`:''}</div><div class="text-xs font-black uppercase ${x.crit?'text-amber-500':x.ok?'text-emerald-500':isBlockedMiss?'text-amber-300':'text-rose-500'}">${x.crit?'★ Kritischer Erfolg! ★':x.ok?'Erfolg':(x.r===100?'💀 Patzer (100)':(isBlockedMiss?'🛡️ Geblockt (Misserfolg)':'Misserfolg'))}</div><div class="mt-2"><span class="px-3.5 py-1 rounded-lg text-white font-extrabold text-sm tabular ${x.ok?'bg-emerald-600':isBlockedMiss?'bg-amber-600':'bg-rose-600'}">${x.ok?('EG: '+x.eg):(isBlockedMiss?'Geblockt → 3 EG (MEG: '+x.meg+')':'MEG: '+x.meg)}</span></div>${hzRowHtml}${advSrcRowHtml}${blkBanner}</div>`;
+    const rtBadge=x.altR!==null&&x.altR!==undefined
+      ?`<div class="text-[11px] font-extrabold ${x.rollTwicePick==='lowest'?'text-sky-300':'text-rose-300'} mt-0.5 tabular">${x.rollTwicePick==='lowest'?'⚖️ 2× W100 (Niedrigerer zählt)':'👑 2× W100 (Höherer zählt)'}: <span class="underline">${x.rawR}</span> vs. <span class="line-through opacity-60">${x.altR}</span></div>`
+      :'';
+    baseHtml=`<div class="subcard text-center p-4 border-2 ${cls}"><div class="text-[11px] font-bold t-mut break-words">${esc(rollTitle)} • Schwelle ${th}</div>${vsSideRowHtml}<div class="text-5xl font-black tabular my-1">🎲 ${x.r}${x.rollMod&&x.rawR!==undefined?`<span class="text-xs font-bold text-cyan-300 ml-1">(Wurf ${x.rawR}${fmtSign(x.rollMod)})</span>`:''}</div>${rtBadge}<div class="text-xs font-black uppercase ${x.crit?'text-amber-500':x.ok?'text-emerald-500':isBlockedMiss?'text-amber-300':'text-rose-500'}">${x.crit?'★ Kritischer Erfolg! ★':x.ok?'Erfolg':(x.r===100?'💀 Patzer (100)':(isBlockedMiss?'🛡️ Geblockt (Misserfolg)':'Misserfolg'))}</div><div class="mt-2"><span class="px-3.5 py-1 rounded-lg text-white font-extrabold text-sm tabular ${x.ok?'bg-emerald-600':isBlockedMiss?'bg-amber-600':'bg-rose-600'}">${x.ok?('EG: '+x.eg):(isBlockedMiss?'Geblockt → 3 EG (MEG: '+x.meg+')':'MEG: '+x.meg)}</span></div>${hzRowHtml}${advSrcRowHtml}${blkBanner}</div>`;
   }else{
     const w=res.filter(x=>x.ok).length, c=res.filter(x=>x.crit).length, blkCnt=isHitVsBlock?res.filter(x=>!x.ok&&x.r!==100).length:0;
     if(combatHits.length){
@@ -2051,18 +2105,34 @@ export function executeDiceRoll(opts={}){
       }).join(' • ');
     }
     const multiSrcBox=(advSrcParts.length||isVsOpp)?`<div class="subcard py-1.5 px-2.5 space-y-1 text-[10px] min-w-0 break-words">${isVsOpp?`<div class="font-bold text-indigo-300 tabular break-words">${hideOppLocal?`⚔️ ${esc(rollTitle)} (Gegnerwerte verborgen)`:`⚔️ ${esc(rollTitle)} • ${esc(c1Name)} (${T.c1AutoAdv}V/${T.c1AutoDis}N) vs. ${esc(T.opp.oppName)} (${T.oppAutoAdv}V→N / ${T.oppAutoDis}N→V)`}</div>`:''}${advSrcParts.length?`<div class="flex flex-wrap items-center gap-1 min-w-0"><span class="font-extrabold t-mut mr-0.5">Vor./Nacht.:</span>${advSrcChipsHtml}</div>`:''}</div>`:'';
-    baseHtml=`<div class="space-y-1.5"><div class="subcard py-1.5 px-3 flex justify-between text-xs font-extrabold"><span>${D.cnt}× W100 (≤${th})</span><span>${w}/${D.cnt} Erfolge${blkCnt?` • 🛡️ ${blkCnt} geblockt`:''}${c?` • ★ ${c}`:''}</span></div><div class="grid grid-cols-2 gap-1.5">${res.map((x,i)=>{const isBlkM=Boolean(isHitVsBlock&&!x.ok&&x.r!==100);const hi=combatHits.find(h=>h.rollIdx===i+1)||null;const zFull=hi?(hi.subZoneName?`${hi.zoneName} → ${hi.subZoneName}`:hi.zoneName):'';const zPill=hi?`<div class="text-[10px] font-extrabold truncate ${hi.isBlocked?'text-cyan-300':'text-amber-300'}">${hi.isBlocked?'🛡️ ':'🎯 '}${esc(zFull)}${hi.lastHzRoll!==null?` (${hi.lastHzRoll})`:''}</div>`:'';return `<div class="subcard p-2 space-y-0.5 ${x.crit?'border-amber-400 bg-amber-500/15':x.ok?'border-emerald-500/50 bg-emerald-500/10':isBlkM?'border-amber-400/60 bg-amber-500/10':'border-rose-500/50 bg-rose-500/10'}"><div class="flex justify-between items-center gap-1"><span class="font-black tabular">#${i+1}: ${x.r}${x.rollMod&&x.rawR!==undefined?` (${x.rawR}${fmtSign(x.rollMod)})`:""}</span><span class="text-xs font-extrabold">${x.crit?'★ ':''}${x.ok?('EG '+x.eg):(isBlkM?'🛡️ 3 EG':'MEG '+x.meg)}</span></div>${zPill}</div>`;}).join('')}</div>${multiSrcBox}</div>`;
+    baseHtml=`<div class="space-y-1.5"><div class="subcard py-1.5 px-3 flex justify-between text-xs font-extrabold"><span>${D.cnt}× W100 (≤${th})${rtPick?` • ${rtPick==='lowest'?'⚖️ Niedr.':'👑 Höher'}`:''}</span><span>${w}/${D.cnt} Erfolge${blkCnt?` • 🛡️ ${blkCnt} geblockt`:''}${c?` • ★ ${c}`:''}</span></div><div class="grid grid-cols-2 gap-1.5">${res.map((x,i)=>{const isBlkM=Boolean(isHitVsBlock&&!x.ok&&x.r!==100);const hi=combatHits.find(h=>h.rollIdx===i+1)||null;const zFull=hi?(hi.subZoneName?`${hi.zoneName} → ${hi.subZoneName}`:hi.zoneName):'';const zPill=hi?`<div class="text-[10px] font-extrabold truncate ${hi.isBlocked?'text-cyan-300':'text-amber-300'}">${hi.isBlocked?'🛡️ ':'🎯 '}${esc(zFull)}${hi.lastHzRoll!==null?` (${hi.lastHzRoll})`:''}</div>`:'';const altTxt=(x.altR!==null&&x.altR!==undefined)?` <span class="text-[10px] line-through opacity-60">${x.altR}</span>`:'';return `<div class="subcard p-2 space-y-0.5 ${x.crit?'border-amber-400 bg-amber-500/15':x.ok?'border-emerald-500/50 bg-emerald-500/10':isBlkM?'border-amber-400/60 bg-amber-500/10':'border-rose-500/50 bg-rose-500/10'}"><div class="flex justify-between items-center gap-1"><span class="font-black tabular">#${i+1}: ${x.r}${altTxt}${x.rollMod&&x.rawR!==undefined?` (${x.rawR}${fmtSign(x.rollMod)})`:""}</span><span class="text-xs font-extrabold">${x.crit?'★ ':''}${x.ok?('EG '+x.eg):(isBlkM?'🛡️ 3 EG':'MEG '+x.meg)}</span></div>${zPill}</div>`;}).join('')}</div>${multiSrcBox}</div>`;
+  }
+  let shakeOffFollowHtml='';
+  if(!isLobRoll&&D.shakeOffKey){
+    const sDef=findStatusDef(D.shakeOffKey,S);
+    if(sDef){
+      const soMod=(Array.isArray(sDef.modules)?sDef.modules:[]).find(m=>m&&m.type==='shake_off')||{advPerFail:1,removeMode:'all'};
+      const anyOk=res.some(x=>x.ok);
+      shakeOffFollowHtml=`<div class="subcard p-2.5 border-2 ${anyOk?'border-emerald-400/75 bg-emerald-500/12':'border-amber-400/75 bg-amber-500/12'} flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="font-extrabold ${anyOk?'text-emerald-200':'text-amber-200'}">${anyOk?`✓ Abschütteln gelungen (${esc(sDef.name)})!`:`✗ Abschütteln misslungen (${esc(sDef.name)}).`}</span>
+        <div class="flex flex-wrap gap-1.5">
+          ${anyOk
+            ?`<button type="button" data-action="apply-shakeoff-result" data-key="${esc(D.shakeOffKey)}" data-outcome="success" class="btn btn-ok py-1 px-2.5 text-xs font-black">${soMod.removeMode==='one'?'✓ −1 Stapel entfernen':'✓ Status entfernen'}</button>`
+            :`<button type="button" data-action="apply-shakeoff-result" data-key="${esc(D.shakeOffKey)}" data-outcome="fail" class="btn py-1 px-2.5 text-xs font-black border-amber-400/70 bg-amber-500/20 text-amber-200">+1 Fehlversuch (nächster Test +${Math.max(0,toInt(soMod.advPerFail,1))}V)</button>`}
+        </div>
+      </div>`;
+    }
   }
   if(D.wRollCat==='Blocken'&&res.some(x=>x.ok)){
     UI.lastBlockBaseHtml=baseHtml;
     UI.lastBlockFollowRes=null;
     UI.lastBlockZoneRoll=c1ShObj?rollShieldBlockZone(c1ShObj):null;
-    UI.lastRollHtml=baseHtml+renderBlockFollowUpBox();
+    UI.lastRollHtml=baseHtml+renderBlockFollowUpBox()+shakeOffFollowHtml;
   }else{
     UI.lastBlockBaseHtml=baseHtml;
     UI.lastBlockFollowRes=null;
     UI.lastBlockZoneRoll=null;
-    UI.lastRollHtml=baseHtml;
+    UI.lastRollHtml=baseHtml+shakeOffFollowHtml;
   }
   const cs=getCSkVal(), ds=getDSkVal();
   const cBreak=rollerIsEnemy?'Gegnerwert (verborgen)':(D.cMode==='breakdown'?`${D.attrKey||'Attr.'} ${D.cAttr} ${fmtSign(cs)} Fert. = ${T.cv}`:`Direkt ${T.cv}`);
@@ -2118,7 +2188,8 @@ export function executeDiceRoll(opts={}){
   const logSum=res.map((x,i)=>{
     const hi=combatHits.find(h=>h.rollIdx===i+1)||null;
     const zSfx=hi?` [${hi.isBlocked?'🛡️':'🎯'}${hi.subZoneName?`${hi.zoneName}→${hi.subZoneName}`:hi.zoneName}${hi.lastHzRoll!==null?`/${hi.lastHzRoll}`:''}]`:'';
-    return `${x.r}(${x.crit?'★':''}${x.ok?('EG'+x.eg):((isHitVsBlock&&x.r!==100)?'🛡️3EG':'MEG'+x.meg)})${zSfx}`;
+    const rtSfx=(x.altR!==null&&x.altR!==undefined)?`[${x.rawR}/${x.altR}]`:'';
+    return `${x.r}${rtSfx}(${x.crit?'★':''}${x.ok?('EG'+x.eg):((isHitVsBlock&&x.r!==100)?'🛡️3EG':'MEG'+x.meg)})${zSfx}`;
   }).join(', ');
   diceLogs.unshift({t:new Date().toLocaleTimeString('de-DE'),lbl:rollTitle,th,sum:logSum,advSrc:advSrcParts.join(', ')});
   if(diceLogs.length>40) diceLogs.length=40;
@@ -2131,6 +2202,39 @@ export function executeDiceRoll(opts={}){
   if(window.scrollY!==prevWinY) window.scrollTo(prevWinX, prevWinY);
   renderDice();
   if(window.scrollY!==prevWinY) requestAnimationFrame(()=>{ if(window.scrollY!==prevWinY) window.scrollTo(prevWinX, prevWinY); });
+}
+export function openStatusShakeOffRoll(statusKey){
+  if(isLobbyNeutralDice()) return;
+  const def=findStatusDef(statusKey,S);
+  if(!def) return;
+  const soMod=(Array.isArray(def.modules)?def.modules:[]).find(m=>m&&m.type==='shake_off')||{attrKey:'WK',diff:50,advPerFail:1,removeMode:'all'};
+  const ak=ATTRS.some(a=>a.k===soMod.attrKey)?soMod.attrKey:'WK';
+  const failCnt=Math.max(0,toInt(S.statusEffects?.[statusKey]?.failCount,0));
+  const failAdv=failCnt*Math.max(0,toInt(soMod.advPerFail,1));
+  const M=calcActiveMods(S);
+  const attrVal=getAttrTot(ak,M,S);
+  D.open=true;
+  D.label=`🔓 Abschütteln: ${def.name}`;
+  D.weaponId=null; D.shieldId=null; D.powerKind=null; D.powerId=null; D.powerRollIdx=0;
+  D.wRollCat='Normaler Test';
+  D.skillId=null;
+  D.attrKey=ak;
+  D.cMode='breakdown';
+  D.cAttr=attrVal;
+  D.cSkill='0';
+  D.oppCharId='';
+  D.dMode='direct';
+  D.dDirect=Math.max(0,toInt(soMod.diff,50));
+  D.sitActive={};
+  D.oppSitActive={};
+  D.advAdj=failAdv;
+  D.disAdj=0;
+  D.cnt=1;
+  D.shakeOffKey=statusKey;
+  UI.lastRollHtml='';
+  applyDiceAutoAdvDis(false,M);
+  renderDice();
+  toast(`🔓 Abschüttel-Test für „${def.name}“ geladen (${ak} vs. ${D.dDirect}${failAdv?`, +${failAdv}V durch ${failCnt} Fehlversuch(e)`:''}).`);
 }
 export function rollCustomDice(){
   const cnt=Math.max(1,Math.min(100,toInt(D.customCnt,1)));

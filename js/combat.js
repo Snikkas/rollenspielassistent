@@ -11,7 +11,7 @@ import {
   S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save
 } from './state.js';
 import {
-  calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal, evalDynamicFormula
+  calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal, evalDynamicFormula, getStatusDamageMods
 } from './calc.js';
 import {
   getCachedForeignSheet, publishLiveRoll, sendLiveBroadcast, applyCloudResourceDelta, isSecretRollActive
@@ -768,10 +768,13 @@ export function calculateCombatDamage(hitOrIdx = 0){
   const durchschlagX = isStamina ? 0 : findTagNumericVal(tags, /^durchschlag\b/i);
   const nichtParierbar = hasTagMatch(tags, /^nicht\s+parierbar\b/i);
   const dmgMod = toInt(hit.dmgMod, 0);
+  const dmgTypeLblFull = String(selOpt.customLabel || selOpt.label || '').trim();
+  const statusDmgOut = isLob ? { total: 0, items: [] } : getStatusDamageMods('outgoing', pool, dmgTypeLblFull, S, atkMods);
+  const statusDmgIn = targetSheet ? getStatusDamageMods('incoming', pool, dmgTypeLblFull, targetSheet, targetM) : { total: 0, items: [] };
   const hasLightningDmg = (!noZone) && (/\bblitz\b/i.test(String(selOpt.label || '')) || /\bblitz\b/i.test(String(selOpt.customLabel || '')));
   const nassLightningBonus = (hasLightningDmg && Boolean(targetSheet?.statusEffects?.nass?.active)) ? 1 : 0;
   const baseEgPart = isFixedDmg ? 0 : eg;
-  const rawDmg = Math.max(0, baseEgPart + critBonus + weaponDmg + powerDmgBonus + fxDmgBonus + verheerendBonus + mehrfachschussBonus + nassLightningBonus + dmgMod);
+  const rawDmg = Math.max(0, baseEgPart + critBonus + weaponDmg + powerDmgBonus + fxDmgBonus + statusDmgOut.total + verheerendBonus + mehrfachschussBonus + nassLightningBonus + dmgMod);
 
   const blockRed = (!noZone && hit.isBlocked && !blockShield && hit.blockItemRed) ? 2 : 0;
   const afterBlock = Math.max(0, rawDmg - blockRed);
@@ -802,9 +805,10 @@ export function calculateCombatDamage(hitOrIdx = 0){
     }
   }
   const afterArmor = Math.max(0, afterBlock - armor.total);
+  const afterStatusIn = Math.max(0, afterArmor + statusDmgIn.total);
 
-  const durchschlagApplied = Boolean(!noZone && hit.isBlocked && durchschlagX > 0 && afterArmor === 0);
-  const uncappedDmg = durchschlagApplied ? durchschlagX : afterArmor;
+  const durchschlagApplied = Boolean(!noZone && hit.isBlocked && durchschlagX > 0 && afterStatusIn === 0);
+  const uncappedDmg = durchschlagApplied ? durchschlagX : afterStatusIn;
   const threshold = isStamina
     ? { level: 'none', label: '', thresholdVal: 0, light: 4, medium: 7, heavy: 10, kindWord: '' }
     : evaluateThresholds(targetSheet, targetM, uncappedDmg, pool);
@@ -820,6 +824,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
   if(weaponDmg) parts.push(`${parts.length ? '+ ' : ''}${weaponDmg} ${atkShield ? 'Schild' : `Waffe${ammo ? '/Mun.' : ''}`}`);
   if(powerDmgBonus) parts.push(`${parts.length ? (powerDmgBonus > 0 ? '+ ' : '− ') : (powerDmgBonus < 0 ? '−' : '')}${Math.abs(powerDmgBonus)} ${String(activePower?.name || '').trim() || (COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft')}`);
   if(!isStamina) fxParts.forEach(p => { if(!isLob && p.val) parts.push(`${parts.length ? '+ ' : ''}${p.val} ${p.name}`); });
+  statusDmgOut.items.forEach(st => { if(st.val) parts.push(`${st.val > 0 ? (parts.length ? '+ ' : '') : '− '}${Math.abs(st.val)} ${st.srcName}`); });
 
   if(verheerendBonus) parts.push(`+ ${verheerendBonus} Verheerend`);
   if(mehrfachschussBonus) parts.push(`+ ${mehrfachschussBonus} Mehrfachschuss (${mehrfachschussX})`);
@@ -838,8 +843,11 @@ export function calculateCombatDamage(hitOrIdx = 0){
       parts.push(`− ${armor.total} ${armor.standardBlock ? 'Standard-Blockreduktion' : armorBaseLbl}`);
     }
   }
+  statusDmgIn.items.forEach(st => {
+    if(st.val) parts.push(`${st.val < 0 ? '− ' : '+ '}${Math.abs(st.val)} ${st.srcName}`);
+  });
   const poolLbl = poolMeta.label;
-  let formula = `${parts.join(' ')} = ${afterArmor} ${poolLbl}`;
+  let formula = `${parts.join(' ')} = ${afterStatusIn} ${poolLbl}`;
   if(durchschlagApplied){
     formula += ` → Durchschlag (${durchschlagX}) = ${uncappedDmg} ${poolLbl}`;
   }
@@ -1202,7 +1210,7 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
         const def = findStatusDef(k, S);
         if(!def) return null;
         const stkRaw = String(sp.stacks || '1').trim();
-        const stk = /^\d+$/.test(stkRaw) ? parseInt(stkRaw, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkRaw, null, S)?.val || 1));
+        const stk = /^\d+$/.test(stkRaw) ? parseInt(stkRaw, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkRaw, null, S)?.value || 1));
         const trig = sp.triggerWhen || 'on_hit';
         const checked = trig === 'always' || trig === 'on_hit' || (trig === 'on_crit' && Boolean(isCritHit));
         return buildStatusOfferPayloadEntry({

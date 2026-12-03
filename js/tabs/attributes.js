@@ -1,5 +1,5 @@
 import {
-  ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, SEC_META, TR_DEFS, QTABS, HZ_SIZE_OPTS
+  ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, SEC_META, TR_DEFS, QTABS, HZ_SIZE_OPTS
 } from '../constants.js';
 import {
   $, esc, toInt, toFlt, fmtN, fmtSign, toRtfHtml
@@ -13,7 +13,7 @@ import {
 import {
   renderRtfToolbarHtml
 } from '../notes.js';
-import { renderActiveFxStrip, getStatusActiveTimer, fxLeftLabel } from '../fx.js';
+import { renderActiveFxStrip, getStatusActiveTimer, fxLeftLabel, evalCustomStatusMaxStacks } from '../fx.js';
 
 export const renderTrPairs=(ak,n,src)=>{
   const tr=S.attributes[ak].tr;
@@ -274,12 +274,98 @@ export function renderExtendedStatusEffectCard(def){
     </div>`:''}
   </div>`;
 }
+export function fmtCustomStatusModuleSummary(mod){
+  if(!mod||!mod.type) return '';
+  if(mod.type==='stat') return `📊 ${mod.target}: ${mod.val}${mod.perStack?' /Stapel':''}`;
+  if(mod.type==='roll_mod'){
+    const kLbl=mod.kind==='adv'?'Vorteil(e)':mod.kind==='dis'?'Nachteil(e)':mod.kind==='ignore_dis'?'Nachteil ign.':mod.kind==='th'?'Schwelle':'Wurf-Mod';
+    const scLbl=mod.scope==='hit'?'Treffer':mod.scope==='defense'?'Abwehr':mod.scope==='attr'?(mod.attrKey||'Attr'):mod.scope==='skill'?(mod.skillName||'Fert.'):'Alle';
+    const sitTxt=mod.situational?` [Situativ${mod.sitLabel?`: ${mod.sitLabel}`:''}]`:'';
+    return `🎲 ${mod.kind==='th'||mod.kind==='rollmod'?fmtSign(toInt(mod.val,0)):`+${Math.abs(toInt(mod.val,1))}`} ${kLbl}${mod.perStack?' /Stapel':''} (${scLbl})${sitTxt}`;
+  }
+  if(mod.type==='roll_twice') return `⚖️ 2× W100 (${mod.pick==='highest'?'Höherer':'Niedrigerer'} zählt)`;
+  if(mod.type==='damage_mod'){
+    const dirLbl=mod.dir==='incoming'?'Erlittener':'Verursachter';
+    const pLbl=mod.pool==='all'?'Schaden':mod.pool.toUpperCase();
+    return `💥 ${dirLbl} ${pLbl} ${fmtSign(toInt(mod.val,0))}${mod.perStack!==false?' /Stapel':''}${mod.dmgTypes?` (${mod.dmgTypes})`:''}`;
+  }
+  if(mod.type==='trigger'){
+    const evMap={turnStart:'Zugstart',turnEnd:'Zugende',phaseStart:'Phasenstart',phaseEnd:'Phasenende',pause:'Pause',rest:'Rast',attack:'Angriff',damaged:'Schaden',expire:'Ablauf'};
+    const actMap={mod_stacks:`Stapel ${fmtSign(toInt(mod.delta,-1))}`,remove:'Entfernen',mod_res:`${(mod.res||'lp').toUpperCase()} ${fmtSign(toInt(mod.delta,-1))}`,reminder:mod.note||'Hinweis'};
+    return `⏱ ${evMap[mod.event]||mod.event}: ${actMap[mod.action]||mod.action}`;
+  }
+  if(mod.type==='shake_off') return `🔓 Abschütteln (${mod.attrKey||'WK'} vs. ${toInt(mod.diff,50)}${toInt(mod.advPerFail,1)>0?`, +${toInt(mod.advPerFail,1)}V/Fehlversuch`:''})`;
+  if(mod.type==='alias') return `🔗 Zählt als: ${(mod.keys||[]).join(', ')||'—'}`;
+  return '';
+}
+export function renderCustomStatusCard(def,idx,total,M){
+  const v=getStatusEffValues(def.k);
+  const on=v.active, paused=Boolean(v.rulesPaused);
+  const ac=def.color||(def.polarity==='pos'?'#34d399':def.polarity==='neutral'?'#38bdf8':'#fb7185');
+  const timerFx=on?getStatusActiveTimer(def.k):null;
+  const isStackable=def.stackable!==false;
+  const maxSt=def.maxStacksExpr?evalCustomStatusMaxStacks(def,M,S):null;
+  const polCls=def.polarity==='pos'?'border-emerald-500/70 bg-emerald-500/10 ring-1 ring-emerald-400/25':def.polarity==='neutral'?'border-sky-500/70 bg-sky-500/10 ring-1 ring-sky-400/25':'border-rose-500/70 bg-rose-500/10 ring-1 ring-rose-400/25';
+  const btnOnCls=def.polarity==='pos'?'btn-ok':def.polarity==='neutral'?'bg-sky-600 text-white border-sky-400':'bg-rose-600 text-white border-rose-500';
+  const polTag=def.polarity==='pos'?'Positiv':def.polarity==='neutral'?'Neutral':'Negativ';
+  const mods=Array.isArray(def.modules)?def.modules:[];
+  const soMod=mods.find(m=>m&&m.type==='shake_off')||null;
+  const decayLbl=def.stackDecayMode==='decay_one'?'−1 Stapel/Ablauf':def.stackDecayMode==='independent'?'Getrennte Stapel':'Neuster Stapel verlängert alle';
+  return `<div id="stCard_${esc(def.k)}" class="subcard p-2.5 sm:p-3 flex flex-col justify-between gap-2 border transition-all min-w-0 ${on?polCls:'bdr-line opacity-95 hover:opacity-100'}" style="border-left:4px solid ${esc(ac)}">
+    <div class="space-y-2 min-w-0">
+      <div class="flex flex-wrap items-start justify-between gap-1.5 min-w-0">
+        <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+          <button type="button" data-action="toggle-status-eff" data-key="${esc(def.k)}" data-tip="${esc((def.desc||def.name)+'\nKlicken zum '+(on?'Deaktivieren':'Aktivieren'))}" class="btn py-1.5 sm:py-1 px-2.5 text-xs font-black shrink-0 min-h-[36px] sm:min-h-0 ${on?btnOnCls:''}">
+            <span>${on?'☑':'☐'}</span>
+            <span>${esc(def.icon||'✨')}</span>
+            <span>${esc(def.name)}</span>
+            ${isStackable&&on?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}${maxSt!==null?`/${maxSt}`:'×'}</span>`:''}
+          </button>
+          ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}<button type="button" data-action="detach-status-timer" data-key="${esc(def.k)}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="ml-0.5 hover:text-amber-300 cursor-pointer">📌</button></span>`:''}
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${def.polarity==='pos'?'border-emerald-400/45 bg-emerald-500/15 text-emerald-300':def.polarity==='neutral'?'border-sky-400/45 bg-sky-500/15 text-sky-300':'border-rose-400/45 bg-rose-500/15 text-rose-300'}">${polTag}</span>
+          ${def.isResource?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border border-cyan-400/50 bg-cyan-500/15 text-cyan-200" data-tip="Als Kraft-Ressource nutzbar (z. B. bei den Kosten einer Kraft/eines Augments auswählbar)">🌀 Ressource</span>`:''}
+          ${paused?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border border-amber-400/60 bg-amber-500/20 text-amber-200">⏸ Regeln pausiert</span>`:''}
+        </div>
+        <div class="inline-flex items-center gap-1 shrink-0">
+          ${mods.length?`<button type="button" data-action="toggle-cust-st-pause" data-key="${esc(def.k)}" data-tip="${paused?'Systemische Bausteine wieder aktivieren':'Systemische Bausteine pausieren (Status bleibt rein visuell/manuell)'}" class="btn w-7 h-7 p-0 text-[11px] ${paused?'border-amber-400 bg-amber-500/20 text-amber-200':'opacity-80 hover:opacity-100'}">${paused?'▶':'⏸'}</button>`:''}
+          <button type="button" data-action="move-cust-st" data-key="${esc(def.k)}" data-dir="-1" ${idx<=0?'disabled':''} data-tip="Nach oben sortieren" class="btn w-7 h-7 p-0 text-[11px]">↑</button>
+          <button type="button" data-action="move-cust-st" data-key="${esc(def.k)}" data-dir="1" ${idx>=total-1?'disabled':''} data-tip="Nach unten sortieren" class="btn w-7 h-7 p-0 text-[11px]">↓</button>
+          <button type="button" data-action="open-cust-st-editor" data-key="${esc(def.k)}" data-tip="Statuseffekt &amp; Bausteine bearbeiten" class="btn w-7 h-7 p-0 text-[11px]">✏️</button>
+          <button type="button" data-action="dup-cust-st" data-key="${esc(def.k)}" data-tip="Duplizieren" class="btn w-7 h-7 p-0 text-[11px]">📄</button>
+          <button type="button" data-action="del-cust-st" data-key="${esc(def.k)}" data-tip="Löschen" class="btn w-7 h-7 p-0 text-[11px] hover:text-rose-400">🗑️</button>
+        </div>
+      </div>
+      ${def.desc?`<p class="text-[11px] leading-relaxed t-mut break-words">${esc(def.desc)}</p>`:''}
+      ${mods.length?`<div class="flex flex-wrap gap-1 ${paused?'opacity-50 line-through':''}">${mods.map(m=>{const txt=fmtCustomStatusModuleSummary(m);return txt?`<span class="px-1.5 py-0.5 rounded-md border bdr-line bg-black/25 text-[10px] font-bold break-words">${esc(txt)}</span>`:'';}).join('')}</div>`:`<div class="text-[10px] t-mut italic">Reine Textbeschreibung (keine automatischen Bausteine).</div>`}
+      ${(isStackable&&def.maxStacksExpr)?`<div class="text-[10px] font-bold text-cyan-300 tabular">Max. Stapel: <strong>${maxSt!==null?maxSt:'—'}</strong> <span class="t-mut font-normal">(${esc(def.maxStacksExpr)} • ${decayLbl})</span></div>`:''}
+    </div>
+    ${isStackable?`<div class="flex items-center gap-1 flex-wrap pt-1.5 border-t border-white/10 text-[11px] tabular min-w-0">
+      <span class="font-bold t-mut mr-0.5">Stapel:</span>
+      <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="-1" ${v.stacks<=1?'disabled':''} class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">−</button>
+      ${[1,2,3].map(n=>`<button type="button" data-action="set-status-stack" data-key="${esc(def.k)}" data-val="${n}" class="btn min-h-[32px] sm:min-h-0 py-1 sm:py-0.5 px-2 sm:px-1.5 text-[11px] font-black ${v.stacks===n?(on?'btn-pri':'bdr-acc bg-acc-soft text-acc'):'opacity-75'}">${n}×</button>`).join('')}
+      <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="1" class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">+</button>
+      <input id="stStackInp_${esc(def.k)}" data-st-stacks="${esc(def.k)}" type="text" inputmode="numeric" value="${v.stacks}" data-tip="Stapel direkt eingeben (manuell auch über Limit hinaus überschreibbar)" class="inp w-14 md:w-10 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px]"/>
+    </div>`:''}
+    ${soMod?`<div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/10 text-[11px] tabular">
+      <button type="button" data-action="roll-cust-st-shakeoff" data-key="${esc(def.k)}" class="btn btn-pri py-1 px-2.5 text-[11px] font-black">🎲 Abschütteln (${esc(soMod.attrKey||'WK')} vs. ${toInt(soMod.diff,50)}${v.failCount*toInt(soMod.advPerFail,1)>0?` • +${v.failCount*toInt(soMod.advPerFail,1)}V`:''})</button>
+      <div class="inline-flex items-center gap-1">
+        <span class="text-[10px] font-bold t-mut">Fehlversuche:</span>
+        <button type="button" data-action="step-cust-st-fail" data-key="${esc(def.k)}" data-d="-1" ${v.failCount<=0?'disabled':''} class="btn w-6 h-6 p-0 text-[10px] font-black">−</button>
+        <span class="min-w-[1.25rem] text-center font-black text-amber-300">${v.failCount}</span>
+        <button type="button" data-action="step-cust-st-fail" data-key="${esc(def.k)}" data-d="1" class="btn w-6 h-6 p-0 text-[10px] font-black">+</button>
+      </div>
+    </div>`:''}
+  </div>`;
+}
 export function renderStatusEffectsSection(){
+  const M=calcActiveMods();
   const baseList=STATUS_DEFS.filter(d=>!d.extended);
   const extList=STATUS_DEFS.filter(d=>d.extended);
+  const customList=Array.isArray(S.customStatusDefs)?S.customStatusDefs:[];
   const posList=baseList.filter(d=>d.isPos), negList=baseList.filter(d=>!d.isPos);
-  const actList=STATUS_DEFS.map(d=>getStatusEffValues(d.k)).filter(v=>v.active);
-  const extActCnt=extList.filter(d=>Boolean(S.statusEffects?.[d.k]?.active)).length;
+  const allDefs=[...STATUS_DEFS,...customList];
+  const actList=allDefs.map(d=>getStatusEffValues(d.k)).filter(v=>v.active);
+  const extActCnt=extList.filter(d=>Boolean(S.statusEffects?.[d.k]?.active)).length + customList.filter(d=>Boolean(S.statusEffects?.[d.k]?.active)).length;
   const isCol=isTab1SecCollapsed('status');
   const extOpen=Boolean(UI.statusExtOpen);
   const iniManual=S.iniAutoMode==='manual';
@@ -288,6 +374,12 @@ export function renderStatusEffectsSection(){
     ?`<span class="tag !border-amber-400 !bg-amber-500/25 !text-amber-200 animate-pulse tabular">✨ Insp. aktiv (+1V)${inspStacks>0?` • ${inspStacks}×`:''}</span>`
     :(inspStacks>0?`<span id="t1StatusInspChip" class="tag !border-amber-400/50 !bg-amber-500/15 !text-amber-300 tabular">✨ Insp. ${inspStacks}×</span>`:'');
   const fmtActiveChip=(v)=>{
+    if(v.def.isCustom){
+      const stackTxt=(v.def.stackable!==false&&v.stacks>1)?` ${v.stacks}×`:'';
+      const chipCls=v.def.polarity==='pos'?'!border-emerald-500/50 !bg-emerald-500/15 !text-emerald-300':v.def.polarity==='neutral'?'!border-sky-500/50 !bg-sky-500/15 !text-sky-300':'!border-rose-500/50 !bg-rose-500/15 !text-rose-300';
+      const tip=`${v.def.name}${stackTxt}${v.rulesPaused?' [Regeln pausiert]':''}: ${v.def.desc||'Benutzerdefinierter Statuseffekt'}\nKlicken zum Deaktivieren`;
+      return `<button type="button" data-action="toggle-status-eff" data-key="${esc(v.def.k)}" data-tip="${esc(tip)}" class="tag inline-flex items-center gap-1 ${chipCls} tabular cursor-pointer"><span>${esc(v.def.icon||'✨')}</span><span>${esc(v.def.name)}${stackTxt}${v.rulesPaused?' ⏸':''} ✕</span></button>`;
+    }
     if(v.def.extended){
       const hasAdv=Array.isArray(v.def.attrs)&&v.def.attrs.length>0&&v.effAdv>0;
       const detail=hasAdv?`+${v.effAdv}N (${v.def.attrs.join('/')})`:(v.def.summaryBadge||'');
@@ -331,7 +423,7 @@ export function renderStatusEffectsSection(){
       </div>
     </div>`:''}
   </section>${extOpen?`
-  <section id="statusEffectsExtSec" class="card t1-card space-y-3 border border-indigo-400/45 shadow-lg">
+  <section id="statusEffectsExtSec" class="card t1-card space-y-4 border border-indigo-400/45 shadow-lg">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
       <div class="flex flex-wrap items-center gap-2 min-w-0">
         <button type="button" data-action="toggle-status-ext" aria-expanded="true" data-tip="Erweiterte Statuseffekte einklappen" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">▾</button>
@@ -342,6 +434,33 @@ export function renderStatusEffectsSection(){
     </div>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
       ${extList.map(d=>renderExtendedStatusEffectCard(d)).join('')}
+    </div>
+    <div class="pt-3 border-t border-indigo-400/35 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <h4 class="text-xs sm:text-sm font-black text-amber-300">🧪 Benutzerdefinierte Statuseffekte</h4>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border border-amber-400/75 bg-amber-500/20 text-amber-200">BETA</span>
+          <span class="pill cursor-default text-[10px] py-0.5 px-2 tabular">${customList.length} erstellt</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-action="open-cust-st-editor" data-key="" class="btn btn-pri py-1 px-2.5 text-xs font-black">+ Neuer Statuseffekt</button>
+          <button type="button" data-action="open-cust-st-templates" class="btn py-1 px-2.5 text-xs font-extrabold border-amber-400/55 bg-amber-500/15 text-amber-200">📋 Vorlagen (${CUSTOM_STATUS_TEMPLATES.length})</button>
+          ${customList.length?`<button type="button" data-action="export-cust-st" data-tip="Benutzerdefinierte Statuseffekte als JSON exportieren" class="btn py-1 px-2 text-xs font-bold">📤 Export</button>`:''}
+          <button type="button" data-action="import-cust-st" data-tip="Benutzerdefinierte Statuseffekte aus JSON importieren" class="btn py-1 px-2 text-xs font-bold">📥 Import</button>
+        </div>
+      </div>
+      <div class="p-2.5 rounded-xl border border-amber-400/35 bg-amber-500/8 text-[11px] leading-relaxed text-amber-100/90">
+        <strong>🧪 Beta-Baukasten:</strong> Erstelle eigene Statuseffekte wahlweise als reine Textbeschreibung oder mit systemischen Bausteinen (Attribute/Sekundärwerte, Proben &amp; Situativ-Auswahl, 2× W100 Vorsicht/Arroganz, Schaden/Schutz, Zeit-Trigger, Abschüttel-Tests oder Stapel-Ressourcen für Kräfte). Alle Effekte sind jederzeit manuell überschreibbar oder pausierbar.
+      </div>
+      ${customList.length
+        ?`<div class="grid grid-cols-1 lg:grid-cols-2 gap-2.5">${customList.map((d,i)=>renderCustomStatusCard(d,i,customList.length,M)).join('')}</div>`
+        :`<div class="subcard p-4 text-center space-y-2 text-xs t-mut">
+            <div>Noch keine benutzerdefinierten Statuseffekte angelegt.</div>
+            <div class="flex flex-wrap justify-center gap-2">
+              <button type="button" data-action="open-cust-st-editor" data-key="" class="btn btn-pri py-1.5 px-3 text-xs font-black">+ Eigenen Effekt bauen</button>
+              <button type="button" data-action="open-cust-st-templates" class="btn py-1.5 px-3 text-xs font-extrabold border-amber-400/55 bg-amber-500/15 text-amber-200">📋 Beispiel-Vorlagen ansehen (Mal des Firmaments, Verstärkung, Aufgedreht, Blenden, Schutz, Tapferkeit, Vorsicht, Arroganz)</button>
+            </div>
+          </div>`}
     </div>
   </section>`:''}`;
 }

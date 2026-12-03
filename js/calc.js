@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, S, D, UI
+  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, findStatusDef, S, D, UI
 } from './state.js';
 import {
   getEffectiveWeaponAmmo
@@ -22,9 +22,9 @@ export const getTagDesc=(list,name,x,sheet=S)=>{
   return `${name}\n${raw}${prev}`;
 };
 export function getStatusEffValues(k,sheet=S){
-  const def=STATUS_DEFS.find(d=>d.k===k);
-  if(!def) return {active:false,stacks:1,iniDir:1,autoStat:0,effStat:0,hasStatOvr:false,autoAdv:0,effAdv:0,hasAdvOvr:false};
-  const st=sheet.statusEffects?.[k]||{active:false,stacks:1,iniDir:1,statOvr:'',advOvr:''};
+  const def=STATUS_DEFS.find(d=>d.k===k)||findStatusDef(k,sheet);
+  if(!def) return {active:false,stacks:1,iniDir:1,autoStat:0,effStat:0,hasStatOvr:false,autoAdv:0,effAdv:0,hasAdvOvr:false,rulesPaused:false,failCount:0,source:'manual'};
+  const st=sheet.statusEffects?.[k]||{active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
   const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
   const iniDir=toInt(st.iniDir,1)<0?-1:1;
   const hasStat=Boolean(def.statKey);
@@ -35,15 +35,21 @@ export function getStatusEffValues(k,sheet=S){
   const autoAdv=hasAdv?(def.baseAdv*stacks):0;
   const hasAdvOvr=hasAdv&&st.advOvr!==undefined&&st.advOvr!==null&&String(st.advOvr).trim()!=='';
   const effAdv=hasAdv?Math.max(0,hasAdvOvr?toInt(st.advOvr,autoAdv):autoAdv):0;
-  return {def,st,active:Boolean(st.active),stacks,iniDir,autoStat,effStat,hasStatOvr,autoAdv,effAdv,hasAdvOvr};
+  return {def,st,active:Boolean(st.active),stacks,iniDir,autoStat,effStat,hasStatOvr,autoAdv,effAdv,hasAdvOvr,rulesPaused:Boolean(st.rulesPaused),failCount:Math.max(0,toInt(st.failCount,0)),source:st.source==='deploy'?'deploy':'manual'};
 }
 
 export const cresName=(sheet=S)=>String(sheet.customRes?.name||'').trim()||'Benutzerdefiniert';
 export const makeExtraSec=(idx=1)=>({id:uid(),name:`Ressource ${idx}`,current:3,max:3,color:COL_PRESETS[(idx+5)%COL_PRESETS.length]||'#34d399'});
 export const getExtraSecName=ex=>String(ex?.name||'').trim()||'Ressource';
-export const getResLabel=(k,sheet=S)=>{if(String(k||'').startsWith('ex_')){const ex=(sheet.extraSecList||[]).find(x=>'ex_'+x.id===k);return ex?getExtraSecName(ex):k;}return ({ap:'AP',map:'mAP',lp:'LP',mlp:'mLP',cres:cresName(sheet),bst:'BSt'})[k]||k;};
+export const getResLabel=(k,sheet=S)=>{
+  const ks=String(k||'');
+  if(ks.startsWith('ex_')){const ex=(sheet.extraSecList||[]).find(x=>'ex_'+x.id===ks);return ex?getExtraSecName(ex):ks;}
+  if(ks.startsWith('stres_')){const def=findStatusDef(ks.slice(6),sheet);return def?`${def.icon?def.icon+' ':''}${def.name}`:ks.slice(6);}
+  return ({ap:'AP',map:'mAP',lp:'LP',mlp:'mLP',cres:cresName(sheet),bst:'BSt'})[ks]||ks;
+};
 export function getAvailableUseResources(sheet=S){
-  const base=['ap','map','lp','mlp','cres',...(sheet.extraSecList||[]).map(ex=>'ex_'+ex.id)];
+  const statusRes=(Array.isArray(sheet.customStatusDefs)?sheet.customStatusDefs:[]).filter(d=>d&&d.isResource).map(d=>'stres_'+d.k);
+  const base=['ap','map','lp','mlp','cres',...(sheet.extraSecList||[]).map(ex=>'ex_'+ex.id),...statusRes];
   const extra=(sheet.useResList||[]).map(r=>String(r||'').trim()).filter(Boolean);
   const keys=[...new Set([...base,...extra])];
   return keys.map(k=>({res:k,label:getResLabel(k,sheet),color:getSecCol(k,sheet)||'var(--acc)'}));
@@ -94,6 +100,13 @@ export function getEffectivePoolCap(resKey,M=null,sheet=S){
   else if(key.startsWith('ex_')){
     const ex=(sheet.extraSecList||[]).find(x=>'ex_'+x.id===key);
     fullMax=ex?getExtraSecMax(ex,mods,sheet):0;
+  }else if(key.startsWith('stres_')){
+    const def=findStatusDef(key.slice(6),sheet);
+    const expr=String(def?.maxStacksExpr||'').trim();
+    if(expr){
+      const ev=evalDynamicFormula(expr,mods,sheet);
+      fullMax=ev&&ev.ok&&Number.isFinite(ev.value)?Math.max(0,Math.floor(ev.value)):Math.max(0,toInt(expr,99));
+    }else fullMax=def?.stackable===false?1:99;
   }
   const R=getReservedTotals(sheet);
   const reserved=R.byRes[key]||0;
@@ -937,7 +950,7 @@ export function calcActiveMods(sheet=S){
   const cached=_modsCacheMap.get(target);
   if(cached) return cached;
   const keys=['ST','KO','PR','GW','WA','IN','AU','WK','lpMax','mlpMax','lpRegen','mlpRegen','ini','apMax','mapMax','cresMax','spMod','woundLight','woundMedium','woundHeavy','traumaLight','traumaMedium','traumaHeavy','bst','moveBase','armor','mentalArmor','testTh','critHit','critAll'];
-  const M={src:{},extraSec:{},advDis:[],crits:[],customSit:[],zoneArmor:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
+  const M={src:{},extraSec:{},advDis:[],crits:[],customSit:[],zoneArmor:[],rollTwice:[],statusDmgOut:[],statusDmgIn:[],statusRollMod:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
   (target.extraSecList||[]).forEach(x=>{M.extraSec[x.id]=0;M.src['ex_'+x.id]=[];});
   const add=(k,v,it,isAug)=>{if(!v)return;M[k]+=v;const nm=String(it.name||'').trim()||(isAug?'Unbenanntes Augment':'Unbenannte Kraft');M.src[k].push({val:v,name:nm,kind:isAug?'Augment':'Kraft'});};
   const cnLow=cresName(target).toLowerCase();
@@ -1060,6 +1073,161 @@ export function calcActiveMods(sheet=S){
         srcId:'status_nass'
       });
     }
+  });
+  const applyNamedStatusStat=(targetName,val,srcNm)=>{
+    if(!val) return;
+    const raw=String(targetName||'').trim(), nl=raw.toLowerCase(), nu=raw.toUpperCase();
+    const pushStat=(k,v)=>{ M[k]+=v; M.src[k].push({val:v,name:srcNm,kind:'Statuseffekt'}); };
+    if(M[nu]!==undefined&&nu.length===2) pushStat(nu,val);
+    else if(nl==='alle attribute') ATTRS.forEach(a=>pushStat(a.k,val));
+    else if(nl==='lp-max'||nl==='lp'){ pushStat('lpMax',val); M.statusLp+=val; }
+    else if(nl==='mlp-max'||nl==='mlp'){ pushStat('mlpMax',val); M.statusMlp+=val; }
+    else if(nl==='ap-max'||nl==='ap') pushStat('apMax',val);
+    else if(nl==='map-max'||nl==='map') pushStat('mapMax',val);
+    else if(nl==='ini'||nl==='initiative') pushStat('ini',val);
+    else if(nl==='bst') pushStat('bst',val);
+    else if(nl==='lp-regen'||nl==='lp-regeneration') pushStat('lpRegen',val);
+    else if(nl==='mlp-regen'||nl==='mlp-regeneration') pushStat('mlpRegen',val);
+    else if(nl==='basis-bewegung'||nl==='bewegung') pushStat('moveBase',val);
+    else if(nl==='grp'||nl==='rüstungsschutz'||nl==='ruestungsschutz') pushStat('armor',val);
+    else if(nl==='gmrp'||nl==='mentale rüstung'||nl==='mentale ruestung') pushStat('mentalArmor',val);
+    else if(nl==='testschwelle') pushStat('testTh',val);
+    else if(nl==='verwundungsschwellen'){ pushStat('woundLight',val); pushStat('woundMedium',val); pushStat('woundHeavy',val); }
+    else if(nl==='verwundung (leicht)') pushStat('woundLight',val);
+    else if(nl==='verwundung (mittel)') pushStat('woundMedium',val);
+    else if(nl==='verwundung (schwer)') pushStat('woundHeavy',val);
+    else if(nl==='traumaschwellen'){ pushStat('traumaLight',val); pushStat('traumaMedium',val); pushStat('traumaHeavy',val); }
+    else if(nl==='trauma (leicht)') pushStat('traumaLight',val);
+    else if(nl==='trauma (mittel)') pushStat('traumaMedium',val);
+    else if(nl==='trauma (schwer)') pushStat('traumaHeavy',val);
+    else if(nl==='kritische ziffer (trefferwürfe)'){ pushStat('critHit',val); M.crits.push({val,scope:'hit',tagLbl:'Krit. Ziffer (Trefferwürfe)',srcName:srcNm,srcKind:'Statuseffekt'}); }
+    else if(nl==='kritische ziffer (alle tests)'){ pushStat('critAll',val); M.crits.push({val,scope:'all',tagLbl:'Krit. Ziffer (Alle Tests)',srcName:srcNm,srcKind:'Statuseffekt'}); }
+    else if(nl===`${cnLow}-max`||nl===cnLow) pushStat('cresMax',val);
+    else{
+      const exMatches=(target.extraSecList||[]).filter(x=>{const xn=getExtraSecName(x).toLowerCase();return nl===`${xn}-max`||nl===xn||raw==='ex_'+x.id;});
+      exMatches.forEach(ex=>{ M.extraSec[ex.id]=(M.extraSec[ex.id]||0)+val; M.src['ex_'+ex.id].push({val,name:srcNm,kind:'Statuseffekt'}); });
+    }
+  };
+  const customStatusList=Array.isArray(target.customStatusDefs)?target.customStatusDefs:[];
+  const evalCustomStatusDef=(def,stacks,srcPrefix,visited)=>{
+    if(!def||!def.k||visited.has(def.k)) return;
+    visited.add(def.k);
+    const srcNm=srcPrefix||`${def.name}${def.stackable!==false&&stacks>1?` (${stacks}×)`:''}`;
+    (Array.isArray(def.modules)?def.modules:[]).forEach(mod=>{
+      if(!mod||!mod.type) return;
+      if(mod.type==='stat'){
+        const rawExpr=String(mod.val??'0').trim();
+        let baseV=0;
+        if(/^[+-]?\d+$/.test(rawExpr)) baseV=toInt(rawExpr,0);
+        else{
+          const ev=evalDynamicFormula(rawExpr,M,target);
+          baseV=ev&&ev.ok&&Number.isFinite(ev.value)?Math.trunc(ev.value):toInt(rawExpr,0);
+        }
+        const totalV=baseV*(mod.perStack?stacks:1);
+        applyNamedStatusStat(mod.target,totalV,srcNm);
+      }else if(mod.type==='roll_mod'){
+        const amt=toInt(mod.val,1)*(mod.perStack?stacks:1);
+        if(!amt) return;
+        const scope=['all','hit','defense','attr','skill'].includes(mod.scope)?mod.scope:'all';
+        const scopeLbl=scope==='hit'?'Trefferwürfe':scope==='defense'?'Abwehr':scope==='attr'?`alle ${mod.attrKey||'?'}‑Tests`:scope==='skill'?(mod.skillName||'Fertigkeit'):'Alle Tests';
+        if(mod.kind==='th'){
+          M.testTh+=amt;
+          M.src.testTh.push({val:amt,name:srcNm,kind:'Statuseffekt'});
+        }else if(mod.kind==='rollmod'){
+          M.statusRollMod.push({val:amt,scope,attrKey:mod.attrKey||'',skillName:mod.skillName||'',label:mod.sitLabel||scopeLbl,srcName:srcNm,srcKind:'Statuseffekt'});
+        }else{
+          const absVal=Math.abs(amt);
+          const effKind=mod.kind==='ignore_dis'?'ignore_dis':(mod.kind==='adv'?'adv':'dis');
+          if(mod.situational){
+            const sLbl=String(mod.sitLabel||'').trim()||`${def.name}${scope!=='all'?` (${scopeLbl})`:''}`;
+            M.customSit.push({
+              raw:`[Status: ${def.name}]`,
+              val:absVal,
+              kind:effKind==='ignore_dis'?'reduce_dis':effKind,
+              sitLabel:sLbl,
+              scope,
+              label:sLbl,
+              attrKey:mod.attrKey||'',
+              skillId:'',
+              skillName:mod.skillName||'',
+              srcName:srcNm,
+              srcKind:'Statuseffekt',
+              srcId:`cst_${def.k}_${mod.id||''}`
+            });
+          }else{
+            M.advDis.push({
+              raw:`${fmtSign(absVal)} ${effKind==='dis'?'Nachteil':effKind==='ignore_dis'?'Nachteil ignorieren':'Vorteil'} (${scopeLbl})`,
+              val:absVal,
+              kind:effKind,
+              scope,
+              attrKey:mod.attrKey||'',
+              skillId:'',
+              skillName:mod.skillName||'',
+              label:mod.sitLabel||scopeLbl,
+              srcName:srcNm,
+              srcKind:'Statuseffekt'
+            });
+          }
+        }
+      }else if(mod.type==='roll_twice'){
+        M.rollTwice.push({
+          pick:mod.pick==='highest'?'highest':'lowest',
+          scope:['all','hit','defense'].includes(mod.scope)?mod.scope:'all',
+          srcName:srcNm,
+          icon:def.icon||'⚖️',
+          statusKey:def.k
+        });
+      }else if(mod.type==='damage_mod'){
+        const amt=toInt(mod.val,0)*(mod.perStack!==false?stacks:1);
+        if(!amt) return;
+        const entry={
+          val:amt,
+          pool:['all','lp','mlp','ap','map'].includes(mod.pool)?mod.pool:'all',
+          dmgTypes:String(mod.dmgTypes||'').trim(),
+          srcName:srcNm,
+          icon:def.icon||'💥',
+          statusKey:def.k
+        };
+        if(mod.dir==='incoming') M.statusDmgIn.push(entry);
+        else M.statusDmgOut.push(entry);
+      }else if(mod.type==='alias'&&Array.isArray(mod.keys)){
+        mod.keys.forEach(refK=>{
+          const rk=String(refK||'').trim();
+          if(!rk) return;
+          const stdDef=STATUS_DEFS.find(d=>d.k===rk);
+          if(stdDef){
+            if(target.statusEffects?.[rk]?.active) return;
+            const refStacks=stdDef.stackable===false?1:stacks;
+            const refSrc=`${srcNm} (zählt als ${stdDef.name})`;
+            if(stdDef.statKey&&stdDef.baseStat){
+              const sv=stdDef.baseStat*refStacks;
+              if(stdDef.statKey==='lp'){ M.lpMax+=sv; M.statusLp+=sv; M.src.lpMax.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+              else if(stdDef.statKey==='mlp'){ M.mlpMax+=sv; M.statusMlp+=sv; M.src.mlpMax.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+              else if(stdDef.statKey==='bst'){ M.bst+=sv; M.src.bst.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+              else if(stdDef.statKey==='ini'){ M.ini+=sv; M.src.ini.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+            }
+            if(Array.isArray(stdDef.attrs)&&stdDef.attrs.length&&toInt(stdDef.baseAdv,0)>0){
+              const av=toInt(stdDef.baseAdv,0)*refStacks;
+              stdDef.attrs.forEach(ak=>{
+                M.advDis.push({raw:`+${av} ${stdDef.isPos?'Vorteil':'Nachteil'} (${ak})`,val:av,kind:stdDef.isPos?'adv':'dis',scope:'attr',attrKey:ak,label:`alle ${ak}-Tests`,srcName:refSrc,srcKind:'Statuseffekt'});
+              });
+            }
+          }else{
+            const custDef=customStatusList.find(d=>d&&d.k===rk);
+            if(custDef&&!target.statusEffects?.[rk]?.active){
+              evalCustomStatusDef(custDef,custDef.stackable===false?1:stacks,`${srcNm} (zählt als ${custDef.name})`,visited);
+            }
+          }
+        });
+      }
+    });
+  };
+  customStatusList.forEach(def=>{
+    if(!def||!def.k) return;
+    const st=target.statusEffects?.[def.k];
+    if(!st?.active||st.rulesPaused) return;
+    const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
+    evalCustomStatusDef(def,stacks,'',new Set());
   });
   M._sheetCounters=getSheetCounterTotals(target);
   M._armorEqSources=[];
@@ -1399,13 +1567,13 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
     }
     return false;
   };
-  let autoAdv=0,autoDis=0;
+  let autoAdv=0,autoDis=0,ignoreDisTotal=0;
   const src=[];
   list.forEach(e=>{
     if(matchesScope(e)&&e.val){
-      if(e.kind==='dis') autoDis+=e.val;
-      else autoAdv+=e.val;
-      src.push(e);
+      if(e.kind==='dis'){ autoDis+=e.val; src.push(e); }
+      else if(e.kind==='ignore_dis'){ ignoreDisTotal+=e.val; src.push({...e,kind:'dis',val:-e.val}); }
+      else { autoAdv+=e.val; src.push(e); }
     }
   });
   const sitActive=ctx.sitActive||{};
@@ -1623,7 +1791,47 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
       });
     }
   }
-  return {autoAdv:Math.max(0,autoAdv),autoDis:Math.max(0,autoDis),rawAutoAdv:autoAdv,rawAutoDis:autoDis,src,autoCrit,critSrc,autoRollMod,rollModSrc,sitOptions,matchedPrep,pausedPrep,powerTargetMod};
+  if(ignoreDisTotal>0) autoDis=Math.max(0,autoDis-ignoreDisTotal);
+  (mods.statusRollMod||[]).forEach(rm=>{
+    if(!rm||!rm.val) return;
+    if(matchesScope(rm)){
+      autoRollMod+=rm.val;
+      rollModSrc.push({val:rm.val,srcName:rm.srcName,srcKind:rm.srcKind||'Statuseffekt',label:rm.label||''});
+    }
+  });
+  const rtLow=[], rtHigh=[];
+  (mods.rollTwice||[]).forEach(rt=>{
+    if(!rt||!matchesScope({scope:rt.scope||'all'})) return;
+    if(rt.pick==='highest') rtHigh.push(rt);
+    else rtLow.push(rt);
+  });
+  const rtCanceled=Boolean(rtLow.length&&rtHigh.length);
+  const rollTwice={
+    pick:rtCanceled?null:(rtLow.length?'lowest':(rtHigh.length?'highest':null)),
+    canceled:rtCanceled,
+    lowestSrc:rtLow,
+    highestSrc:rtHigh
+  };
+  return {autoAdv:Math.max(0,autoAdv),autoDis:Math.max(0,autoDis),rawAutoAdv:autoAdv,rawAutoDis:autoDis,src,autoCrit,critSrc,autoRollMod,rollModSrc,sitOptions,matchedPrep,pausedPrep,powerTargetMod,rollTwice};
+}
+export function getStatusDamageMods(dir='outgoing',pool='lp',dmgTypeLabel='',sheet=S,M=null){
+  const mods=M||calcActiveMods(sheet);
+  const list=dir==='incoming'?(mods.statusDmgIn||[]):(mods.statusDmgOut||[]);
+  const pLow=String(pool||'lp').trim().toLowerCase();
+  const dtLow=String(dmgTypeLabel||'').trim().toLowerCase();
+  const items=[];
+  let total=0;
+  list.forEach(entry=>{
+    if(!entry||!entry.val) return;
+    if(entry.pool&&entry.pool!=='all'&&entry.pool!==pLow) return;
+    if(entry.dmgTypes){
+      const allowed=entry.dmgTypes.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+      if(allowed.length&&(!dtLow||!allowed.some(t=>dtLow.includes(t)))) return;
+    }
+    total+=entry.val;
+    items.push(entry);
+  });
+  return {total,items};
 }
 export function formatPreparationLabel(p,sheet=S){
   if(!p||typeof p!=='object') return 'Aktion';
@@ -2382,7 +2590,12 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
 }
 
 export const getAttrCol=(k,sheet=S)=>{const a=ATTRS.find(x=>x.k===k);return(a&&sheet.attrColors?.[a.g])||'#6aa3d8';};
-export const getSecCol=(k,sheet=S)=>{if(String(k||'').startsWith('ex_')){const ex=(sheet.extraSecList||[]).find(x=>'ex_'+x.id===k);return ex?.color||'#34d399';}return k==='cres'?(sheet.customRes?.color||'#c084fc'):(sheet.secColors?.[k]||DEF_SEC_COLS[k]);};
+export const getSecCol=(k,sheet=S)=>{
+  const ks=String(k||'');
+  if(ks.startsWith('ex_')){const ex=(sheet.extraSecList||[]).find(x=>'ex_'+x.id===ks);return ex?.color||'#34d399';}
+  if(ks.startsWith('stres_')){const def=findStatusDef(ks.slice(6),sheet);return def?.color||'#38bdf8';}
+  return ks==='cres'?(sheet.customRes?.color||'#c084fc'):(sheet.secColors?.[ks]||DEF_SEC_COLS[ks]);
+};
 export const getTrBonus=(k,sheet=S)=>TR_DEFS.reduce((s,b)=>s+(sheet.attributes[k].tr[b.i]?b.b:0),0);
 export function getTrCost(k,i,sheet=S){
   const def=TR_DEFS[i], a=sheet.attributes[k], ms=a.trSp?.[i], mm=a.trMsp?.[i];

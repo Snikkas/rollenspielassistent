@@ -1,5 +1,5 @@
 import {
-  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, DEF_SEC_COLS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
+  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy
@@ -8,7 +8,7 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canToggleEnemyStatus, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, normStatusSpec, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canToggleEnemyStatus, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, normStatusSpec, normCustomStatusDef, normCustomStatusModule, normCustomStatusDefs, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
@@ -17,7 +17,7 @@ import {
   updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyMetaCloud, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive
 } from './cloud.js';
 import {
-  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDiceRoll, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo
+  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDiceRoll, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo
 } from './dice.js';
 import {
   renderDuelBanner
@@ -665,6 +665,7 @@ document.addEventListener('click',async e=>{
     case 'set-status-stack': {
       const k=el.dataset.key, val=Math.max(1,toInt(el.dataset.val,1));
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      if(!S.statusEffects[k]&&findStatusDef(k,S)) S.statusEffects[k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
       if(S.statusEffects[k]){
         withPoolSync(()=>{S.statusEffects[k].stacks=val;});
         syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
@@ -674,6 +675,7 @@ document.addEventListener('click',async e=>{
     case 'step-status-stack': {
       const k=el.dataset.key, d=toInt(el.dataset.d,0);
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      if(!S.statusEffects[k]&&findStatusDef(k,S)) S.statusEffects[k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
       if(S.statusEffects[k]){
         withPoolSync(()=>{S.statusEffects[k].stacks=Math.max(1,toInt(S.statusEffects[k].stacks,1)+d);});
         syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
@@ -692,11 +694,339 @@ document.addEventListener('click',async e=>{
     case 'reset-all-status': {
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
       withPoolSync(()=>{
-        STATUS_DEFS.forEach(d=>{if(S.statusEffects[d.k])S.statusEffects[d.k].active=false;});
+        Object.keys(S.statusEffects).forEach(sk=>{
+          if(S.statusEffects[sk]){
+            S.statusEffects[sk].active=false;
+            S.statusEffects[sk].source='manual';
+            S.statusEffects[sk].failCount=0;
+          }
+          detachStatusTimer(sk,S);
+        });
         UI.statusIniPromptKey='';
       });
       syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
       toast('Alle Statuseffekte deaktiviert');
+      break;
+    }
+    case 'open-cust-st-editor': {
+      const key=String(el.dataset.key||'').trim();
+      const existing=key?(S.customStatusDefs||[]).find(d=>d&&d.k===key):null;
+      if(existing){
+        UI.custStDraft={...clone(existing),editingKey:existing.k};
+      }else{
+        const nid=uid();
+        UI.custStDraft={
+          editingKey:'',
+          id:nid,
+          k:'cust_'+nid,
+          name:'',
+          polarity:'neg',
+          icon:'✨',
+          color:'#a855f7',
+          desc:'',
+          stackable:true,
+          maxStacksExpr:'',
+          stackDecayMode:'refresh_all',
+          isResource:false,
+          modules:[]
+        };
+      }
+      UI.modal='customStatusEditor';
+      renderModal();
+      break;
+    }
+    case 'open-cust-st-templates': {
+      UI.modal='customStatusTemplates';
+      renderModal();
+      break;
+    }
+    case 'add-cust-st-tpl': {
+      const tplId=String(el.dataset.tpl||'').trim();
+      const tpl=CUSTOM_STATUS_TEMPLATES.find(t=>t.tplId===tplId);
+      if(!tpl) break;
+      if(!Array.isArray(S.customStatusDefs)) S.customStatusDefs=[];
+      const nid=uid();
+      const def=normCustomStatusDef({...clone(tpl),id:nid,k:'cust_'+nid});
+      if(def){
+        S.customStatusDefs.push(def);
+        if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+        S.statusEffects[def.k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+        UI.statusExtOpen=true;
+        invalidateModsCache();
+        renderMain(); renderModal(); save();
+        toast(`✓ Vorlage „${def.name}“ hinzugefügt!`);
+      }
+      break;
+    }
+    case 'add-all-cust-st-tpls': {
+      if(!Array.isArray(S.customStatusDefs)) S.customStatusDefs=[];
+      if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      const existingNames=new Set(S.customStatusDefs.map(d=>String(d?.name||'').trim().toLowerCase()));
+      let added=0;
+      CUSTOM_STATUS_TEMPLATES.forEach(tpl=>{
+        if(existingNames.has(String(tpl.name||'').trim().toLowerCase())) return;
+        const nid=uid();
+        const def=normCustomStatusDef({...clone(tpl),id:nid,k:'cust_'+nid});
+        if(def){
+          S.customStatusDefs.push(def);
+          S.statusEffects[def.k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+          added++;
+        }
+      });
+      UI.statusExtOpen=true;
+      invalidateModsCache();
+      renderMain(); renderModal(); save();
+      toast(added?`✓ ${added} Statuseffekt-Vorlage(n) hinzugefügt!`:'Alle 8 Vorlagen sind bereits vorhanden.');
+      break;
+    }
+    case 'cst-set': {
+      if(!UI.custStDraft) break;
+      const fld=el.dataset.field, v=el.dataset.val;
+      if(fld==='polarity'){
+        UI.custStDraft.polarity=['pos','neg','neutral'].includes(v)?v:'neg';
+        UI.custStDraft.isPos=UI.custStDraft.polarity==='pos';
+      }else if(fld==='icon') UI.custStDraft.icon=String(v||'✨');
+      else if(fld==='color'&&isHex(v)) UI.custStDraft.color=v;
+      renderModal();
+      break;
+    }
+    case 'cst-toggle': {
+      if(!UI.custStDraft) break;
+      const fld=el.dataset.field;
+      if(fld==='stackable') UI.custStDraft.stackable=UI.custStDraft.stackable===false?true:false;
+      else if(fld==='isResource') UI.custStDraft.isResource=!UI.custStDraft.isResource;
+      renderModal();
+      break;
+    }
+    case 'cst-mod-add': {
+      if(!UI.custStDraft) break;
+      if(!Array.isArray(UI.custStDraft.modules)) UI.custStDraft.modules=[];
+      const mt=String(el.dataset.mtype||'').trim();
+      const defaults={
+        stat:{type:'stat',target:'LP-Max',val:'+2',perStack:true},
+        roll_mod:{type:'roll_mod',kind:'dis',val:1,perStack:false,scope:'all',attrKey:'KO',skillName:'',situational:false,sitLabel:''},
+        roll_twice:{type:'roll_twice',pick:'lowest',scope:'all'},
+        damage_mod:{type:'damage_mod',dir:'outgoing',pool:'all',val:1,perStack:true,dmgTypes:''},
+        trigger:{type:'trigger',event:'turnEnd',action:'mod_stacks',delta:-1,res:'lp',note:''},
+        shake_off:{type:'shake_off',event:'turnEnd',attrKey:'WK',diff:50,advPerFail:1,removeMode:'all'},
+        alias:{type:'alias',keys:[]}
+      };
+      const created=normCustomStatusModule(defaults[mt]);
+      if(created){
+        UI.custStDraft.modules.push(created);
+        renderModal();
+      }
+      break;
+    }
+    case 'cst-mod-rm': {
+      if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
+      const mIdx=toInt(el.dataset.midx,-1);
+      if(mIdx>=0&&mIdx<UI.custStDraft.modules.length){
+        UI.custStDraft.modules.splice(mIdx,1);
+        renderModal();
+      }
+      break;
+    }
+    case 'cst-mod-toggle': {
+      if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
+      const mIdx=toInt(el.dataset.midx,-1), fld=el.dataset.field;
+      const mod=UI.custStDraft.modules[mIdx];
+      if(mod&&(fld==='perStack'||fld==='situational')){
+        mod[fld]=!mod[fld];
+        renderModal();
+      }
+      break;
+    }
+    case 'cst-alias-rm': {
+      if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
+      const mIdx=toInt(el.dataset.midx,-1), rk=String(el.dataset.key||'').trim();
+      const mod=UI.custStDraft.modules[mIdx];
+      if(mod&&Array.isArray(mod.keys)){
+        mod.keys=mod.keys.filter(x=>x!==rk);
+        renderModal();
+      }
+      break;
+    }
+    case 'save-cust-st': {
+      const dr=UI.custStDraft;
+      if(!dr) break;
+      const nm=String(dr.name||'').trim();
+      if(!nm){ toast('⚠️ Bitte einen Namen für den Statuseffekt eingeben.'); break; }
+      const def=normCustomStatusDef({...dr,name:nm});
+      if(!def) break;
+      if(!Array.isArray(S.customStatusDefs)) S.customStatusDefs=[];
+      if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      const editKey=String(dr.editingKey||'').trim();
+      const idx=editKey?S.customStatusDefs.findIndex(d=>d&&d.k===editKey):-1;
+      if(idx>=0) S.customStatusDefs[idx]=def;
+      else S.customStatusDefs.push(def);
+      if(!S.statusEffects[def.k]) S.statusEffects[def.k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+      UI.custStDraft=null;
+      UI.modal=null;
+      UI.statusExtOpen=true;
+      invalidateModsCache();
+      renderAll();
+      toast(`✓ Statuseffekt „${def.name}“ gespeichert!`);
+      break;
+    }
+    case 'del-cust-st': {
+      const key=String(el.dataset.key||'').trim();
+      const def=(S.customStatusDefs||[]).find(d=>d&&d.k===key);
+      if(!def) break;
+      if(!confirm(`Benutzerdefinierten Statuseffekt „${def.name}“ wirklich löschen?`)) break;
+      withPoolSync(()=>{
+        S.customStatusDefs=(S.customStatusDefs||[]).filter(d=>d&&d.k!==key);
+        if(S.statusEffects?.[key]) delete S.statusEffects[key];
+        detachStatusTimer(key,S);
+      });
+      invalidateModsCache();
+      syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
+      toast(`🗑️ „${def.name}“ gelöscht`);
+      break;
+    }
+    case 'dup-cust-st': {
+      const key=String(el.dataset.key||'').trim();
+      const idx=(S.customStatusDefs||[]).findIndex(d=>d&&d.k===key);
+      if(idx<0) break;
+      const orig=S.customStatusDefs[idx];
+      const nid=uid();
+      const copy=normCustomStatusDef({...clone(orig),id:nid,k:'cust_'+nid,name:`${orig.name} (Kopie)`});
+      if(copy){
+        S.customStatusDefs.splice(idx+1,0,copy);
+        if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+        S.statusEffects[copy.k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+        renderMain(); save();
+        toast(`📄 „${copy.name}“ erstellt`);
+      }
+      break;
+    }
+    case 'move-cust-st': {
+      const key=String(el.dataset.key||'').trim(), dir=toInt(el.dataset.dir,0);
+      const list=S.customStatusDefs||[], idx=list.findIndex(d=>d&&d.k===key);
+      const next=idx+dir;
+      if(idx>=0&&next>=0&&next<list.length){
+        [list[idx],list[next]]=[list[next],list[idx]];
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'toggle-cust-st-pause': {
+      const key=String(el.dataset.key||'').trim();
+      if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      if(!S.statusEffects[key]&&findStatusDef(key,S)) S.statusEffects[key]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+      if(S.statusEffects[key]){
+        withPoolSync(()=>{ S.statusEffects[key].rulesPaused=!S.statusEffects[key].rulesPaused; });
+        invalidateModsCache();
+        syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); save();
+        toast(S.statusEffects[key].rulesPaused?'⏸ Systemische Bausteine pausiert (rein visuell)':'▶ Systemische Bausteine wieder aktiv');
+      }
+      break;
+    }
+    case 'step-cust-st-fail': {
+      const key=String(el.dataset.key||'').trim(), d=toInt(el.dataset.d,0);
+      if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      if(!S.statusEffects[key]&&findStatusDef(key,S)) S.statusEffects[key]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+      if(S.statusEffects[key]){
+        S.statusEffects[key].failCount=Math.max(0,toInt(S.statusEffects[key].failCount,0)+d);
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'roll-cust-st-shakeoff': {
+      openStatusShakeOffRoll(String(el.dataset.key||'').trim());
+      break;
+    }
+    case 'clear-dice-shakeoff': {
+      D.shakeOffKey='';
+      renderDice();
+      break;
+    }
+    case 'apply-shakeoff-result': {
+      const key=String(el.dataset.key||'').trim(), outcome=String(el.dataset.outcome||'').trim();
+      const def=findStatusDef(key,S);
+      if(!def) break;
+      if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      if(!S.statusEffects[key]) S.statusEffects[key]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+      const soMod=(Array.isArray(def.modules)?def.modules:[]).find(m=>m&&m.type==='shake_off')||{removeMode:'all',advPerFail:1};
+      if(outcome==='success'){
+        withPoolSync(()=>{
+          if(soMod.removeMode==='one'&&toInt(S.statusEffects[key].stacks,1)>1){
+            S.statusEffects[key].stacks=Math.max(1,toInt(S.statusEffects[key].stacks,1)-1);
+          }else{
+            S.statusEffects[key].active=false;
+            S.statusEffects[key].source='manual';
+            detachStatusTimer(key,S);
+          }
+          S.statusEffects[key].failCount=0;
+        });
+        D.shakeOffKey='';
+        D.advAdj=0;
+        invalidateModsCache();
+        syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
+        toast(`✓ „${def.name}“ abgeschüttelt!`);
+      }else{
+        S.statusEffects[key].failCount=Math.max(0,toInt(S.statusEffects[key].failCount,0)+1);
+        const fAdv=S.statusEffects[key].failCount*Math.max(0,toInt(soMod.advPerFail,1));
+        D.advAdj=fAdv;
+        renderMain(); renderDice(); save();
+        toast(`✗ Fehlversuch #${S.statusEffects[key].failCount} gespeichert (nächster Test +${fAdv}V).`);
+      }
+      break;
+    }
+    case 'set-dice-rolltwice-ovr': {
+      const v=String(el.dataset.val||'auto');
+      D.rollTwiceOvr=['auto','off','lowest','highest'].includes(v)?v:'auto';
+      renderDice();
+      break;
+    }
+    case 'export-cust-st': {
+      const arr=Array.isArray(S.customStatusDefs)?S.customStatusDefs:[];
+      if(!arr.length){ toast('Keine benutzerdefinierten Statuseffekte zum Exportieren.'); break; }
+      const payload=JSON.stringify({schema:'scherbensturm_custom_statuses_v1',exportedAt:stamp(),items:arr},null,2);
+      const blob=new Blob([payload],{type:'application/json'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url; a.download=`scherbensturm-statuseffekte-${(S.profile?.name||'charakter').toLowerCase().replace(/[^a-z0-9]+/g,'-')}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      toast(`📤 ${arr.length} Statuseffekt(e) exportiert!`);
+      break;
+    }
+    case 'import-cust-st': {
+      const inp=document.createElement('input');
+      inp.type='file'; inp.accept='application/json,.json';
+      inp.onchange=()=>{
+        const f=inp.files?.[0];
+        if(!f) return;
+        const r=new FileReader();
+        r.onload=()=>{
+          try{
+            const parsed=JSON.parse(String(r.result||''));
+            const rawItems=Array.isArray(parsed)?parsed:(Array.isArray(parsed?.items)?parsed.items:[]);
+            if(!rawItems.length){ toast('⚠️ Keine Statuseffekte in dieser Datei gefunden.'); return; }
+            if(!Array.isArray(S.customStatusDefs)) S.customStatusDefs=[];
+            if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+            let added=0;
+            rawItems.forEach(item=>{
+              const nid=uid();
+              const def=normCustomStatusDef({...item,id:nid,k:'cust_'+nid});
+              if(def){
+                S.customStatusDefs.push(def);
+                S.statusEffects[def.k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+                added++;
+              }
+            });
+            UI.statusExtOpen=true;
+            invalidateModsCache();
+            renderMain(); save();
+            toast(`📥 ${added} Statuseffekt(e) importiert!`);
+          }catch(err){
+            toast('⚠️ Ungültige JSON-Datei.');
+          }
+        };
+        r.readAsText(f);
+      };
+      inp.click();
       break;
     }
     case 'switch-qtab': S.quickTab=el.dataset.qtab; renderMain(); save(false); break;
@@ -4963,11 +5293,35 @@ document.addEventListener('input',e=>{
   if(stEl&&stEl.dataset&&stEl.dataset.stStacks){
     const k=stEl.dataset.stStacks;
     if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+    if(!S.statusEffects[k]&&findStatusDef(k,S)) S.statusEffects[k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
     if(S.statusEffects[k]){
       const raw=String(stEl.value||'').trim();
       if(raw!==''&&/^\d+$/.test(raw)){
         withPoolSync(()=>{S.statusEffects[k].stacks=Math.max(1,toInt(raw,1));});
         syncLiveCalculations(); renderHeader();
+      }
+    }
+    return;
+  }
+  if(stEl&&stEl.dataset&&stEl.dataset.cstInp){
+    if(UI.custStDraft){
+      const fld=stEl.dataset.cstInp;
+      if(['name','icon','color','desc','maxStacksExpr'].includes(fld)){
+        UI.custStDraft[fld]=String(stEl.value??'');
+      }
+    }
+    return;
+  }
+  if(stEl&&stEl.dataset&&stEl.dataset.cstModInp){
+    if(UI.custStDraft&&Array.isArray(UI.custStDraft.modules)){
+      const [mIdxRaw,fld]=stEl.dataset.cstModInp.split(':');
+      const mod=UI.custStDraft.modules[toInt(mIdxRaw,-1)];
+      if(mod){
+        if(['val','delta','diff','advPerFail'].includes(fld)&&mod.type!=='stat'){
+          mod[fld]=toInt(stEl.value,0);
+        }else{
+          mod[fld]=String(stEl.value??'');
+        }
       }
     }
     return;
@@ -6243,13 +6597,48 @@ document.addEventListener('change',e=>{
     }
     return;
   }
+  if(el.dataset.cstInp==='maxStacksExpr'||el.dataset.cstInp==='color'){
+    if(UI.custStDraft) renderModal();
+    return;
+  }
+  if(el.dataset.cstSel){
+    if(UI.custStDraft&&el.dataset.cstSel==='stackDecayMode'){
+      UI.custStDraft.stackDecayMode=String(el.value||'refresh_all');
+      renderModal();
+    }
+    return;
+  }
+  if(el.dataset.cstModSel){
+    if(UI.custStDraft&&Array.isArray(UI.custStDraft.modules)){
+      const [mIdxRaw,fld]=el.dataset.cstModSel.split(':');
+      const mIdx=toInt(mIdxRaw,-1);
+      const mod=UI.custStDraft.modules[mIdx];
+      if(mod){
+        mod[fld]=String(el.value||'');
+        UI.custStDraft.modules[mIdx]=normCustomStatusModule(mod)||mod;
+        renderModal();
+      }
+    }
+    return;
+  }
+  if(el.dataset.cstAliasAdd!==undefined){
+    const mIdx=toInt(el.dataset.cstAliasAdd,-1), rk=String(el.value||'').trim();
+    if(UI.custStDraft&&Array.isArray(UI.custStDraft.modules)&&UI.custStDraft.modules[mIdx]&&rk){
+      const mod=UI.custStDraft.modules[mIdx];
+      if(!Array.isArray(mod.keys)) mod.keys=[];
+      if(!mod.keys.includes(rk)) mod.keys.push(rk);
+      renderModal();
+    }
+    el.value='';
+    return;
+  }
   if(el.dataset.stspecSel){
     const [owner,id,sIdxRaw,f]=el.dataset.stspecSel.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
     if(host&&Array.isArray(host.list)&&host.list[sIdx]){
       const sp=host.list[sIdx], v=String(el.value||'').trim();
       if(f==='statusKey') sp.statusKey=v;
-      else if(f==='target') sp.target=['self','target','ask'].includes(v)?v:'target';
-      else if(f==='triggerWhen') sp.triggerWhen=['deploy','hit'].includes(v)?v:'hit';
+      else if(f==='target') sp.target=['self','target','choose'].includes(v)?v:'target';
+      else if(f==='triggerWhen') sp.triggerWhen=['always','on_hit','on_crit','manual'].includes(v)?v:'on_hit';
       else if(f==='durType') sp.durType=v||'phaseEnd';
       else if(f==='durOwner') sp.durOwner=v==='caster'?'caster':'target';
       host.list[sIdx]=normStatusSpec(sp);

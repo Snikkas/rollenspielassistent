@@ -198,7 +198,7 @@ export function evalCustomStatusMaxStacks(def, M = null, sheet = S){
   if(!raw) return null;
   if(/^\d+$/.test(raw)) return Math.max(1, parseInt(raw, 10));
   const ev = evalDynamicFormula(raw, M, sheet);
-  if(ev && ev.ok && Number.isFinite(ev.val)) return Math.max(1, Math.floor(ev.val));
+  if(ev && ev.ok && Number.isFinite(ev.value)) return Math.max(1, Math.floor(ev.value));
   return null;
 }
 
@@ -273,7 +273,7 @@ export function applyStatusFromDeployOrOffer(entries, { srcKind = 'power', srcId
     const durN = Math.max(1, toInt(se.durN !== undefined ? se.durN : se.phases, 1));
     const durOwner = se.durOwner === 'caster' ? 'caster' : 'target';
     const iniDir = def.hasIniChoice ? (toInt(se.iniDir, def.k === 'abgelenkt' ? -1 : 1) < 0 ? -1 : 1) : 1;
-    const stackMode = se.stackMode === 'add' ? 'add' : 'set';
+    const stackMode = se.stackMode === 'add' ? 'add' : (se.stackMode === 'set' ? 'set' : (def.isCustom && def.stackable !== false ? 'add' : 'max'));
     valid.push({ def, reqStacks, maxCap, durMode, durN, durOwner, iniDir, stackMode });
   });
   if(!valid.length) return { appliedParts: [], timedCount: 0 };
@@ -287,8 +287,8 @@ export function applyStatusFromDeployOrOffer(entries, { srcKind = 'power', srcId
         sheet.statusEffects[def.k] = { active: false, stacks: 1, iniDir: def.k === 'abgelenkt' ? -1 : 1, statOvr: '', advOvr: '', source: 'deploy', failCount: 0, rulesPaused: false };
       }
       const st = sheet.statusEffects[def.k];
-      const baseStacks = (st.active && (stackMode === 'add' || def.stackDecayMode === 'refresh_all'))
-        ? (stackMode === 'add' ? toInt(st.stacks, 1) + reqStacks : reqStacks)
+      const baseStacks = st.active
+        ? (stackMode === 'add' ? toInt(st.stacks, 1) + reqStacks : stackMode === 'max' ? Math.max(toInt(st.stacks, 1), reqStacks) : reqStacks)
         : reqStacks;
       const finalStacks = def.stackable === false ? 1 : (maxCap ? Math.min(maxCap, Math.max(1, baseStacks)) : Math.max(1, baseStacks));
       st.active = true;
@@ -977,7 +977,7 @@ export function finishDeploy(kind, id, opts = {}){
       if(!pk || pk.enabled === false || !pk.statusKey) return;
       const sp = statusSpecs[idx] || {};
       const stkStr = String(pk.stacks ?? sp.stacks ?? '1').trim();
-      const evStk = /^\d+$/.test(stkStr) ? parseInt(stkStr, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkStr, null, S)?.val || 1));
+      const evStk = /^\d+$/.test(stkStr) ? parseInt(stkStr, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkStr, null, S)?.value || 1));
       const entry = {
         k: pk.statusKey,
         stacks: Math.max(1, evStk),
@@ -1081,7 +1081,7 @@ export function applyPowerRollDeployment(kind, id, { spendResources = true } = {
     if(selfFixedSpecs.length){
       const entries = selfFixedSpecs.map(sp => {
         const stkStr = String(sp.stacks || '1').trim();
-        const evStk = /^\d+$/.test(stkStr) ? parseInt(stkStr, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkStr, null, S)?.val || 1));
+        const evStk = /^\d+$/.test(stkStr) ? parseInt(stkStr, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkStr, null, S)?.value || 1));
         return { k: sp.statusKey, stacks: evStk, durType: sp.durType, durN: sp.durN, durOwner: sp.durOwner, iniDir: sp.iniDir };
       });
       const stRes = applyStatusFromDeployOrOffer(entries, { srcKind: kind, srcId: it.id, srcName: nm, casterCharId: S.charId || '' }, S);
