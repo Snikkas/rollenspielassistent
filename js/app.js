@@ -57,7 +57,7 @@ import {
   beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx, applyResourceRestoreLocal, applyTimedSelfStatuses
 } from './fx.js';
 import {
-  openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
+  openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
 } from './modals.js';
 
 let dragPwId=null, dragAugId=null, dragSecId=null, dragSkSecId=null, dragSkId=null, dragChrPw=null, dragChrSec=null, dragEqSec=null, dragEqItem=null, dragInvSecId=null, dragInvItemId=null, dragCampId=null, dragCnPageId=null, dragCnFolderId=null, dragTokenMarkerId=null, dragToken='';
@@ -370,7 +370,7 @@ document.addEventListener('click',async e=>{
   if(act==='open-fbadmin-win'){ if(CLOUD.isAdmin){ UI.modal=null; FBW.open=true; if(!hasSavedWinPref('fbadmin')) FBW.floating=true; bringWinToFront('fbadmin'); renderModal(); renderFbAdminWin(); fetchFeedback(false); } return; }
   if(act==='close-fbadmin'){ FBW.open=false; renderFbAdminWin(); return; }
   switch(act){
-    case 'switch-tab': closeCtxMenu({silent:true}); S.activeTab=el.dataset.tab; UI.openPwMenu=''; UI.confirmDelId=null; UI.confirmDelExSecId=null; saveLastActiveTab(S.charId,S.activeTab); applyTheme(); renderHeader(); renderMain(); save(false); break;
+    case 'switch-tab': closeCtxMenu({silent:true}); UI.mobileHdrOpen=false; S.activeTab=el.dataset.tab; UI.openPwMenu=''; UI.confirmDelId=null; UI.confirmDelExSecId=null; saveLastActiveTab(S.charId,S.activeTab); applyTheme(); renderHeader(); renderMain(); save(false); break;
     case 'rest-simple': performSimpleRest(); break;
     case 'rest-full': performFullRest(); broadcastSheetStatuses(S); break;
     case 'set-phase':{
@@ -2464,6 +2464,7 @@ document.addEventListener('click',async e=>{
     case 'toggle-mobile-lobby-menu':
     case 'open-lobby-ctx-menu': openLobbyCtxMenu(el); break;
     case 'open-sheet-ctx-menu': openSheetCtxMenu(el); break;
+    case 'open-enemy-banner-menu': openEnemyBannerMenu(el); break;
     case 'toggle-dice': {
       if(D.open&&isWinOccluded('dice')){bringWinToFront('dice');}
       else D.open=!D.open;
@@ -7677,16 +7678,17 @@ function reapplyAllWinFrames(){
   if(INI.open&&$('iniMount')) applyWinFrame('ini',$('iniMount'),$('iniBackdrop'),WIN_DEFAULTS.ini.dockClass);
   if(FBW.open&&$('fbAdminMount')) applyWinFrame('fbadmin',$('fbAdminMount'),$('fbAdminBackdrop'),WIN_DEFAULTS.fbadmin.dockClass);
 }
-let lastMobileLayout=isMobileLayout(), lastTab1Phone=isTab1PhoneDefault(), lastXlLayout=window.innerWidth>=1280, resizeTimer=null;
+let lastMobileLayout=isMobileLayout(), lastTab1Phone=isTab1PhoneDefault(), lastMdLayout=window.innerWidth>=768, lastXlLayout=window.innerWidth>=1280, resizeTimer=null;
 function handleViewportChange(){
   if(CTX_MENU.open) closeCtxMenu();
   clearTimeout(resizeTimer);
   resizeTimer=setTimeout(()=>{
-    const nowMob=isMobileLayout(), nowTab1Phone=isTab1PhoneDefault(), nowXl=window.innerWidth>=1280;
+    const nowMob=isMobileLayout(), nowTab1Phone=isTab1PhoneDefault(), nowMd=window.innerWidth>=768, nowXl=window.innerWidth>=1280;
     const mobChanged=(nowMob!==lastMobileLayout);
-    const bpChanged=mobChanged||(nowTab1Phone!==lastTab1Phone)||(nowXl!==lastXlLayout);
+    const bpChanged=mobChanged||(nowTab1Phone!==lastTab1Phone)||(nowMd!==lastMdLayout)||(nowXl!==lastXlLayout);
     if(bpChanged){
-      lastMobileLayout=nowMob; lastTab1Phone=nowTab1Phone; lastXlLayout=nowXl;
+      lastMobileLayout=nowMob; lastTab1Phone=nowTab1Phone; lastMdLayout=nowMd; lastXlLayout=nowXl;
+      renderHeader();
       if(D.open) renderDice();
       if(CN.open) renderCampNotes();
       if(LD.open) renderLiveDice();

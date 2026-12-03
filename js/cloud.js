@@ -1936,13 +1936,15 @@ export function renderCloudSyncBadgeHtml(){
 }
 export function updateCloudSyncStatusDOM(){
   const el=$('cloudSyncStatus');
-  if(!el) return;
-  const info=getCloudSyncBadgeInfo();
-  el.dataset.syncState=info.state;
-  el.setAttribute('aria-label',info.aria);
-  el.dataset.tip=info.tip;
-  el.className=info.cls;
-  el.innerHTML=info.icon+(info.text?`<span class="hidden sm:inline">${esc(info.text)}</span>`:'');
+  if(el){
+    const info=getCloudSyncBadgeInfo();
+    el.dataset.syncState=info.state;
+    el.setAttribute('aria-label',info.aria);
+    el.dataset.tip=info.tip;
+    el.className=info.cls;
+    el.innerHTML=info.icon+(info.text?`<span class="hidden sm:inline">${esc(info.text)}</span>`:'');
+  }
+  updateHdrMenuDots();
 }
 export function scheduleCloudSyncRetry(){
   clearTimeout(CLOUD_SYNC.retryTimer);
@@ -4193,6 +4195,23 @@ export function markAllNotifsRead(user=CLOUD.currentUser){
   saveNotifSeen(seen,user);
   updateNotifBadges();
 }
+export function updateHdrMenuDots(){
+  const notifCnt=(CLOUD.currentUser||CLOUD.isAdmin)?getUserNotifications().unreadCount:0;
+  const syncState=(!CLOUD.viewingRemote&&!UI.inLobby)?getCloudSyncBadgeInfo().state:'saved';
+  const hasSyncAlert=syncState==='error'||syncState==='offline';
+  document.querySelectorAll('[data-hdr-menu-dot]').forEach(dot=>{
+    const kind=dot.dataset.hdrMenuDot||'';
+    const iniAct=dot.dataset.iniAct==='1';
+    if(kind==='lobby'){
+      const isAdm=Boolean(CLOUD.isAdmin);
+      const cls=notifCnt>0?'bg-rose-500 ring-2 ring-slate-950/80':((isAdm||iniAct)?'bg-amber-400':'hidden');
+      dot.className=`${isAdm?'':'md:hidden '}absolute top-1 right-1 w-2 h-2 rounded-full ${cls}`;
+    }else{
+      const cls=(notifCnt>0||hasSyncAlert)?'bg-rose-500 ring-2 ring-slate-950/80':(iniAct?'bg-amber-400':'hidden');
+      dot.className=`md:hidden absolute top-1 right-1 w-2 h-2 rounded-full ${cls}`;
+    }
+  });
+}
 export function updateNotifBadges(){
   const cnt=(CLOUD.currentUser||CLOUD.isAdmin)?getUserNotifications().unreadCount:0;
   document.querySelectorAll('[data-notif-cnt]').forEach(el=>{
@@ -4207,6 +4226,7 @@ export function updateNotifBadges(){
     btn.classList.toggle('bdr-acc',cnt<=0);
     btn.classList.toggle('bg-acc-soft',cnt<=0);
   });
+  updateHdrMenuDots();
 }
 export function renderNotifBellBtnHtml(compact=false){
   if(!(CLOUD.currentUser||CLOUD.isAdmin)) return '';

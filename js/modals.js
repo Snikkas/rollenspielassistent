@@ -14,7 +14,7 @@ import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getLpRegen, getMlpRegen, findPwItem, findEqItem
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, syncCloudRegistry, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, isSecretRollActive, fetchTrashedCharacters
+  updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, isSecretRollActive, fetchTrashedCharacters
 } from './cloud.js';
 import {
   renderDice
@@ -436,6 +436,7 @@ export function buildHdrPillsHtml(P,M=calcActiveMods()){
 export function syncHdrCtxBtnState(){
   const sheetOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-sheet-menu');
   const lobbyOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-lobby-menu');
+  const enemyOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-enemy-banner-menu');
   document.querySelectorAll('[data-action="open-sheet-ctx-menu"]').forEach(b=>{
     b.setAttribute('aria-expanded',sheetOpen?'true':'false');
     b.classList.toggle('btn-pri',sheetOpen);
@@ -452,6 +453,9 @@ export function syncHdrCtxBtnState(){
     b.classList.toggle('bdr-acc',!lobbyOpen);
     b.classList.toggle('bg-acc-soft',!lobbyOpen);
   });
+  document.querySelectorAll('[data-action="open-enemy-banner-menu"]').forEach(b=>{
+    b.setAttribute('aria-expanded',enemyOpen?'true':'false');
+  });
 }
 
 function mapPageHref(){
@@ -461,22 +465,96 @@ function mapPageHref(){
   return `?${q.toString()}`;
 }
 
+export function openEnemyBannerMenu(anchorEl){
+  if(!isEnemySheet(S)) return;
+  const em=getEnemyMeta(S.charId);
+  const allCamps=getCampaigns();
+  const campMap=new Map(allCamps.map(c=>[c.id,c.name||'Kampagne']));
+  const assigned=em.campaignIds.map(id=>({id,name:campMap.get(id)||id,vis:isEnemyDiceVisibleInCampaign(S.charId,id)}));
+  const canToggle=!CLOUD.viewingRemote&&canToggleEnemyStatus();
+  const canManage=!CLOUD.viewingRemote&&canManageEnemySheet(S.charId);
+  const quickCampId=canToggle&&em.isEnemy&&!em.archived
+    ?((CLOUD.activeCampaignId&&em.campaignIds.includes(CLOUD.activeCampaignId)&&canManageCampaign(CLOUD.activeCampaignId))
+      ?CLOUD.activeCampaignId
+      :(em.campaignIds.find(id=>canManageCampaign(id))||''))
+    :'';
+  const quickVis=quickCampId?isEnemyDiceVisibleInCampaign(S.charId,quickCampId):false;
+  const quickCampName=quickCampId?(campMap.get(quickCampId)||'Kampagne'):'';
+  const items=[];
+  if(canToggle){
+    items.push({
+      icon:em.isEnemy?'👹':'📋',
+      label:em.isEnemy?'Gegner-Status: Aktiv':'Vorlage (nicht als Gegner aktiv)',
+      sub:'Zwischen aktivem Gegnerbogen und Vorlage umschalten',
+      action:'toggle-enemy-active',
+      dataset:{id:S.charId},
+      active:Boolean(em.isEnemy),
+      badge:em.isEnemy?'AN':'AUS'
+    });
+    items.push({
+      icon:'🗺️',
+      label:'Kampagnen zuordnen',
+      sub:assigned.length?assigned.map(c=>c.name).join(', '):'Noch keiner Kampagne zugeordnet',
+      action:'open-enemy-camp-picker',
+      dataset:{id:S.charId},
+      badge:String(assigned.length)
+    });
+  }
+  if(quickCampId){
+    items.push({
+      icon:quickVis?'👁️':'🙈',
+      label:quickVis?'Im Würfelassistenten sichtbar':'Im Würfelassistenten verborgen',
+      sub:`Für „${quickCampName}“ umschalten`,
+      action:'toggle-enemy-dice-vis',
+      dataset:{id:S.charId,camp:quickCampId},
+      active:Boolean(quickVis),
+      badge:quickVis?'AN':'AUS'
+    });
+  }
+  if(canManage){
+    if(items.length) items.push({type:'sep'});
+    items.push({
+      icon:em.archived?'↩️':'📦',
+      label:em.archived?'Aus Archiv aktivieren':'Wegsortieren (Archivieren)',
+      sub:em.archived?'Gegnerbogen wieder aktiv anzeigen':'In das Gegner-Archiv verschieben',
+      action:'toggle-enemy-archive',
+      dataset:{id:S.charId}
+    });
+  }
+  if(!items.length) return;
+  openCtxMenu({
+    key:'hdr-enemy-banner-menu',
+    title:em.isEnemy?'Gegnerbogen-Optionen':'Vorlagen-Optionen',
+    anchorEl,
+    align:'right',
+    minWidth:250,
+    items,
+    onClose:syncHdrCtxBtnState
+  });
+  syncHdrCtxBtnState();
+}
+
 export function openSheetCtxMenu(anchorEl){
+  const isCompact=window.innerWidth<768;
   const M=calcActiveMods(), lpReg=getLpRegen(M), mlpReg=getMlpRegen(M);
   const lpCap=getEffectivePoolCap('lp',M), mlpCap=getEffectivePoolCap('mlp',M), apCap=getEffectivePoolCap('ap',M), mapCap=getEffectivePoolCap('map',M);
   const fmtHdrRes=(k,cap)=>{if(cap.reserved<=0)return '';const s=getReservedSrcList(k);return `\n• Reserviert: −${cap.reserved} ${getResLabel(k)}${s.length?` (${s.join(', ')})`:''} → Frei max: ${cap.effMax}`;};
   const simpleRestTip=`🔥 Pause ausführen\nStellt AP (${apCap.effMax}${apCap.reserved?` von ${apCap.fullMax}`:''}) und mAP (${mapCap.effMax}${mapCap.reserved?` von ${mapCap.fullMax}`:''}) wieder her.${fmtHdrRes('ap',apCap)}${fmtHdrRes('map',mapCap)}\nHinweis: Ausgebrannte Sekundärattribute (meistens wie AP und mAP) werden durch eine Pause NICHT regeneriert.`;
   const unruheOn=Boolean(S.statusEffects?.unruhe?.active), unruheSt=unruheOn?Math.max(1,toInt(S.statusEffects?.unruhe?.stacks,1)):0;
   const fullRestTip=`🌙 Erholsame Rast ausführen\nStellt einfache Regeneration wieder her:\n• +${lpReg} LP (1 × ${lpReg} LP-Reg., bis max. ${lpCap.effMax}${lpCap.reserved?` von ${lpCap.fullMax}`:''})${fmtHdrRes('lp',lpCap)}\n• ${unruheOn?`⚠️ Unruhe (${unruheSt}× aktiv): Keine mLP-Regeneration, stattdessen −2 mLP & −1 Stapel Unruhe${unruheSt>1?` (→ ${unruheSt-1}×)`:' (danach entfernt)'}`:`+${mlpReg} mLP (1 × ${mlpReg} mLP-Reg., bis max. ${mlpCap.effMax}${mlpCap.reserved?` von ${mlpCap.fullMax}`:''})${fmtHdrRes('mlp',mlpCap)}`}\n• Stellt zudem AP (${apCap.effMax}${apCap.reserved?` von ${apCap.fullMax}`:''}), mAP (${mapCap.effMax}${mapCap.reserved?` von ${mapCap.fullMax}`:''}) sowie ausgebrannte Ressourcen wieder her.${fmtHdrRes('ap',apCap)}${fmtHdrRes('map',mapCap)}`;
+  const liveDiceCnt=getCampaignFilteredDiceFeed().length;
   const iniCampId=getActiveInitiativeCampaignId();
   const iniSt=getCampaignInitiative(iniCampId);
   const iniIsGm=canManageCampaign(iniCampId);
+  const canSeeNotifs=Boolean(CLOUD.currentUser||CLOUD.isAdmin);
+  const notifCnt=canSeeNotifs?getUserNotifications().unreadCount:0;
   const items=[
-    {type:'label',label:'Rast & Spiel'},
+    {type:'label',label:'Rast & Werkzeuge'},
     {icon:'🔥',label:'Pause',sub:`AP (${apCap.effMax}) & mAP (${mapCap.effMax}) auffüllen`,action:'rest-simple',tip:simpleRestTip},
     {icon:'🌙',label:'Erholsame Rast',sub:unruheOn?`+${lpReg} LP, Unruhe ${unruheSt}× (−2 mLP, −1 Stapel), AP & mAP`:`+${lpReg} LP, +${mlpReg} mLP, AP & mAP`,action:'rest-full',tip:fullRestTip},
+    ...(isCompact?[{icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Live-Würfel-Fenster öffnen/schließen'}]:[]),
+    ...(isCompact&&(iniSt.active||iniIsGm)?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Phase ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`P${iniSt.round}`:(INI.open?'Offen':''),tip:'Initiative-Reihenfolge öffnen/schließen'}]:[]),
     {icon:'📝',label:'Kampagnennotizen',sub:'Geteilte & private Notizen',action:'toggle-cnotes',active:Boolean(CN.open),badge:CN.open?'Offen':'',tip:'Kampagnennotizen öffnen/schließen (frei andockbar wie der Würfelassistent)'},
-    ...(iniSt.active||iniIsGm?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Phase ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`P${iniSt.round}`:(INI.open?'Offen':''),tip:'Initiative-Reihenfolge öffnen/schließen'}]:[]),
     {type:'sep'},
     {type:'label',label:'Navigation'},
     {icon:'🏠',label:'Zur Lobby',sub:'Kampagnenzentrale & Charakterauswahl',action:'open-lobby',badge:(CLOUD.syncing||CLOUD_SYNC.inFlight)?'⏳':(CLOUD_SYNC.status==='error'?'⚠️':''),tip:'Zurück zur zentralen Lobby (?lobby=1)'},
@@ -488,23 +566,28 @@ export function openSheetCtxMenu(anchorEl){
   items.push(
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},
+    ...(isCompact&&canSeeNotifs?[{icon:'🔔',label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen'}]:[]),
     {icon:'📖',label:'Regeln & News',sub:'Regel-Wiki, Glossar & Patchnotes',action:'open-info',tip:'Regel-Wiki (Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen'},
-
     {icon:'💬',label:'Feedback',sub:'Nachricht an Admin & eigenes Log',action:'open-feedback',tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen'},
     {icon:'⚙️',label:'Optionen & Design',sub:'Export/Import, Themen & Hintergrund',action:'open-settings',tip:'Optionen & Design (JSON Export/Import, Themen, Hintergrund)'},
-    {icon:'🗺️',label:'Karten-Editor',sub:'Eigene Seite unter den Optionen',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Nicht die Kampagnenkarte.'},
+    {icon:'🗺️',label:'Karten-Editor',sub:'Eigene Seite unter den Optionen',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Nicht die Kampagnenkarte.'}
   );
   if(!CLOUD.viewingRemote){
+    const syncInfo=getCloudSyncBadgeInfo();
     const syncNowSub=(CLOUD.syncing||CLOUD_SYNC.inFlight)
       ?'Synchronisiert gerade…'
-      :(CLOUD.lastSyncTs?`Zuletzt gespeichert: ${CLOUD.lastSyncTs}`:'Noch nicht synchronisiert');
+      :syncInfo.state==='offline'
+        ?'Offline – lokal gesichert, tippen zum erneuten Senden'
+        :syncInfo.state==='error'
+          ?'Sync-Fehler – tippen zum erneuten Senden'
+          :(CLOUD.lastSyncTs?`Zuletzt gespeichert: ${CLOUD.lastSyncTs}`:'Noch nicht synchronisiert');
     items.push({
       icon:'☁️',
       label:'Jetzt synchronisieren',
       sub:syncNowSub,
       action:'cloud-push-now',
       disabled:Boolean(CLOUD.syncing||CLOUD_SYNC.inFlight),
-      badge:(CLOUD_SYNC.status==='error'||CLOUD_SYNC.dirty)?'⚠️':'',
+      badge:(syncInfo.state==='error'||syncInfo.state==='offline'||CLOUD_SYNC.dirty)?'⚠️':(isCompact&&syncInfo.state==='saved'?'✓':''),
       tip:'Charakterbogen jetzt sofort manuell mit dem Server abgleichen'+(CLOUD.lastSyncTs?`\nZuletzt gespeichert: ${CLOUD.lastSyncTs}`:'')
     });
   }
@@ -521,24 +604,28 @@ export function openSheetCtxMenu(anchorEl){
 }
 
 export function openLobbyCtxMenu(anchorEl){
+  const isCompact=window.innerWidth<768;
+  const isUnderXl=window.innerWidth<1280;
   const liveDiceCnt=getCampaignFilteredDiceFeed().length;
   const iniCampId=getActiveInitiativeCampaignId();
   const iniSt=getCampaignInitiative(iniCampId);
   const iniIsGm=canManageCampaign(iniCampId);
+  const canSeeNotifs=Boolean(CLOUD.currentUser||CLOUD.isAdmin);
+  const notifCnt=canSeeNotifs?getUserNotifications().unreadCount:0;
   const items=[
     {type:'label',label:'Werkzeuge'},
     {icon:'🛠️',label:'Lokalen Bogen öffnen',sub:'Lokal gespeicherten Bogen direkt öffnen / testen',action:'open-local-sheet',href:'?sheet=1',tip:'Öffnet den lokal gespeicherten Charakterbogen (oder einen Test-Bogen) direkt ohne Cloud-Zwang (Mittelklick = neuer Tab)'},
-    {icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Eigenständiges Live-Würfel-Fenster öffnen/schließen'},
+    ...(isUnderXl?[{icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Eigenständiges Live-Würfel-Fenster öffnen/schließen'}]:[]),
     {icon:'🗺️',label:'Kampagnenkarte',sub:'Tokens, Paint und Maß',href:mapPageHref(),tip:'Öffnet die Kampagnenkarte als eigene Seite. Mittelklick öffnet einen neuen Tab.'},
-
-    ...(iniSt.active||iniIsGm?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Phase ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`P${iniSt.round}`:(INI.open?'Offen':''),tip:'Eigenständiges Initiative-Fenster öffnen/schließen'}]:[]),
+    ...(isCompact&&(iniSt.active||iniIsGm)?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Phase ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`P${iniSt.round}`:(INI.open?'Offen':''),tip:'Eigenständiges Initiative-Fenster öffnen/schließen'}]:[]),
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},
+    ...(isCompact&&canSeeNotifs?[{icon:'🔔',label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen'}]:[]),
     {icon:'📖',label:'Regeln & News',sub:'Regel-Wiki, Glossar & Patchnotes',action:'open-info',tip:'Regel-Wiki (Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen'},
     {icon:'💬',label:'Feedback',sub:'An Admin senden & Antworten lesen',action:'open-feedback',tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen'},
     {icon:'⚙️',label:'Optionen',sub:'Design, Farbschema & Hintergrund',action:'open-settings',tip:'Optionen & Design öffnen'},
     {icon:'🗺️',label:'Karten-Editor',sub:'Eigene Seite, nicht die Kampagnenkarte',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Dort Karten bauen, exportieren und importieren.'},
-    {icon:'👑',label:CLOUD.isAdmin?'Admin':'Admin',sub:CLOUD.isAdmin?'Admin-Fenster & Verwaltung öffnen':'Admin-PIN & Verwaltung öffnen',action:'open-admin-panel',active:Boolean(CLOUD.isAdmin||UI.modal==='adminPanel'),badge:CLOUD.isAdmin?'Aktiv':'',tip:'Eigenständiges Admin-Fenster öffnen'}
+    {icon:'👑',label:'Admin',sub:CLOUD.isAdmin?'Admin-Fenster & Verwaltung öffnen':'Admin-PIN & Verwaltung öffnen',action:'open-admin-panel',active:Boolean(CLOUD.isAdmin||UI.modal==='adminPanel'),badge:CLOUD.isAdmin?'Aktiv':'',tip:'Eigenständiges Admin-Fenster öffnen'}
   ];
   openCtxMenu({
     key:'hdr-lobby-menu',
@@ -581,9 +668,16 @@ export function renderHeader(){
   const iniCampId=getActiveInitiativeCampaignId();
   const iniSt=getCampaignInitiative(iniCampId);
   const showIniBtn=Boolean(iniSt.active||canManageCampaign(iniCampId));
-  const iniHdrBtn=(isLobby=false)=>showIniBtn?`<button type="button" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Phase ${iniSt.round}) – klicken zum Öffnen/Schließen`:'Initiative-Reihenfolge (SL) öffnen'}" class="btn ${INI.open?'btn-pri ring-1 ring-amber-400':iniSt.active?'border-amber-400/70 bg-amber-500/20 text-amber-200':'bdr-acc bg-acc-soft'} ${isLobby?'h-8 sm:h-9 px-2 sm:px-2.5 text-xs':'h-8 sm:h-9 px-1.5 sm:px-2 text-xs'} font-black shrink-0 tabular">⚡${iniSt.active?`<span class="px-1 rounded-full text-[9px] bg-amber-500 text-slate-950 font-black">P${iniSt.round}</span>`:(isLobby?'<span class="hidden xl:inline"> Ini</span>':'')}</button>`:'';
+  const notifCnt=(CLOUD.currentUser||CLOUD.isAdmin)?getUserNotifications().unreadCount:0;
+  const syncState=!CLOUD.viewingRemote&&!UI.inLobby?getCloudSyncBadgeInfo().state:'saved';
+  const hasSyncAlert=syncState==='error'||syncState==='offline';
+  const iniHdrBtn=(isLobby=false,extraCls='')=>showIniBtn?`<button type="button" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Phase ${iniSt.round}) – klicken zum Öffnen/Schließen`:'Initiative-Reihenfolge (SL) öffnen'}" class="${extraCls} btn ${INI.open?'btn-pri ring-1 ring-amber-400':iniSt.active?'border-amber-400/70 bg-amber-500/20 text-amber-200':'bdr-acc bg-acc-soft'} ${isLobby?'h-8 sm:h-9 px-2 sm:px-2.5 text-xs':'h-8 sm:h-9 px-1.5 sm:px-2 text-xs'} font-black shrink-0 tabular">⚡${iniSt.active?`<span class="px-1 rounded-full text-[9px] bg-amber-500 text-slate-950 font-black">P${iniSt.round}</span>`:(isLobby?'<span class="hidden xl:inline"> Ini</span>':'')}</button>`:'';
   if(UI.inLobby){
     const lobbyMenuOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-lobby-menu');
+    const lobbyDotCls=notifCnt>0
+      ?'bg-rose-500 ring-2 ring-slate-950/80'
+      :(CLOUD.isAdmin||iniSt.active?'bg-amber-400':'hidden');
+    const lobbyDotResp=CLOUD.isAdmin?'':'md:hidden ';
     $('hdrMount').innerHTML=`<div class="h-1 w-full accent-bar"></div><header class="hdr-glass"><div class="max-w-[1600px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2 sm:py-2.5 flex items-center justify-between gap-2 min-w-0">
       <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
         ${(()=>{const lg=CLOUD.registry?.lobbyLogo||'';const inner=lg?`<img src="${lg}" class="w-full h-full object-cover"/>`:'🏰';return (CLOUD.isAdmin||lg)?`<button type="button" data-action="pick-lobby-logo" aria-label="${CLOUD.isAdmin?'Lobby-Bild verwalten':'Lobby-Bild in Großansicht öffnen'}" data-tip="${CLOUD.isAdmin?'👑 Admin: Lobby-Bild verwalten (hochladen, Großansicht oder entfernen)':'Lobby-Bild in Großansicht öffnen'}" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0 cursor-pointer hover:opacity-90 transition-opacity">${inner}</button>`:`<div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0">${inner}</div>`;})()}
@@ -594,11 +688,11 @@ export function renderHeader(){
       </div>
       <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
         ${CLOUD.currentUser?renderUserNamePill(CLOUD.currentUser,{cls:'pill py-1 px-2 text-xs border-emerald-500/50 bg-emerald-500/15 text-emerald-300 max-w-[110px] sm:max-w-[180px]',showAvatar:true,tip:'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild)'}):`<span class="pill py-1 px-2 text-xs cursor-default opacity-75 shrink-0" data-tip="Gastmodus – Melde dich in der Lobby mit deinem Account an">🔒<span class="hidden sm:inline"> Gast</span></span>`}
-        ${iniHdrBtn(true)}
+        ${iniHdrBtn(true,'hidden md:inline-flex')}
         <button type="button" data-action="toggle-livedice" aria-label="Live-Würfel öffnen oder schließen" data-tip="Live-Würfel-Fenster öffnen/schließen" class="hidden xl:inline-flex btn ${LD.open?'btn-pri':'bdr-acc bg-acc-soft'} h-9 px-2.5 text-xs font-extrabold shrink-0">📡 <span>Live-Würfel</span> <span data-live-dice-cnt="1" class="px-1.5 rounded-full text-[10px] bg-black/25 tabular">${liveDiceCnt}</span></button>
-        ${renderNotifBellBtnHtml(true)}
+        <span class="hidden md:inline-flex">${renderNotifBellBtnHtml(true)}</span>
         <button type="button" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen" class="btn ${D.open?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} h-8 sm:h-9 w-8 sm:w-9 xl:w-auto xl:px-3 p-0 text-sm xl:text-xs font-black shrink-0">🎲<span class="hidden xl:inline"> Würfeln</span></button>
-        <button type="button" data-action="open-lobby-ctx-menu" aria-label="Lobby-Menü öffnen" aria-haspopup="menu" aria-expanded="${lobbyMenuOpen?'true':'false'}" data-tip="Weitere Lobby-Aktionen, Werkzeuge &amp; Admin-Login" class="btn relative ${lobbyMenuOpen?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} w-8 h-8 sm:w-9 sm:h-9 p-0 text-lg font-black leading-none shrink-0">⋮${CLOUD.isAdmin?'<span aria-hidden="true" class="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-400"></span>':''}</button>
+        <button type="button" data-action="open-lobby-ctx-menu" aria-label="Lobby-Menü öffnen" aria-haspopup="menu" aria-expanded="${lobbyMenuOpen?'true':'false'}" data-tip="Weitere Lobby-Aktionen, Werkzeuge &amp; Admin-Login" class="btn relative ${lobbyMenuOpen?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} w-8 h-8 sm:w-9 sm:h-9 p-0 text-lg font-black leading-none shrink-0">⋮<span data-hdr-menu-dot="lobby" data-ini-act="${iniSt.active?'1':'0'}" data-is-admin="${CLOUD.isAdmin?'1':'0'}" aria-hidden="true" class="${lobbyDotResp}absolute top-1 right-1 w-2 h-2 rounded-full ${lobbyDotCls}"></span></button>
       </div>
     </div></header>`;
     if(lobbyMenuOpen){const nb=document.querySelector('[data-action="open-lobby-ctx-menu"]');if(nb)CTX_MENU.anchorEl=nb;}
@@ -607,7 +701,10 @@ export function renderHeader(){
   const P=calcProg(), hasAv=Boolean(S.profile.avatar), pwTot=S.powers.length+S.augments.length, sheetIsEnemy=isEnemySheet(S), charDispName=String(S.profile.name||'').trim()||(sheetIsEnemy?'Unbenannter Gegner':'Unbenannter Held');
   const metaSub=[String(S.profile.ancestry||'').trim(),String(S.profile.concept||'').trim()].filter(Boolean).join(' • ');
   const sheetMenuOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-sheet-menu');
-  const viewBanner=CLOUD.viewingRemote?`<div class="bg-sky-500/20 border-b border-sky-400/50 px-3 sm:px-4 py-2 text-xs"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2"><div class="font-extrabold text-sky-300 flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 break-words"><span>👁️ 👄 👁️ ANSICHTSMODUS:</span><span>Du betrachtest gerade <strong>„${esc(S.profile.name||'Unbenannt')}“</strong> (Stufe ${P.lvl}) aus der Lobby.</span></div><div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto max-w-full"><button type="button" data-action="cloud-reload-view" class="btn py-1 px-2 sm:px-2.5 text-xs border-sky-400/50 text-sky-200 max-w-full">🔄 Aktualisieren</button><button type="button" data-action="cloud-adopt-copy" data-tip="Übernimmt diesen Charakter als neuen eigenen Bogen in deinen lokalen Speicher" class="btn btn-ok py-1 px-2 sm:px-2.5 text-xs max-w-full">📥 Als Kopie übernehmen</button><button type="button" data-action="cloud-exit-view" class="btn btn-pri py-1 px-2.5 sm:px-3 text-xs max-w-full">🔙 Zurück zur Lobby</button></div></div></div>`:'';
+  const sheetDotCls=(notifCnt>0||hasSyncAlert)
+    ?'bg-rose-500 ring-2 ring-slate-950/80'
+    :(iniSt.active?'bg-amber-400':'hidden');
+  const viewBanner=CLOUD.viewingRemote?`<div class="bg-sky-500/20 border-b border-sky-400/50 px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-1.5 sm:gap-2"><div class="font-extrabold text-sky-300 flex items-center gap-1.5 min-w-0 flex-1"><span class="shrink-0">👁️</span><span class="truncate">Ansicht: <strong>${esc(S.profile.name||'Unbenannt')}</strong> (St. ${P.lvl})</span></div><div class="flex items-center gap-1 sm:gap-1.5 shrink-0"><button type="button" data-action="cloud-reload-view" aria-label="Ansicht aktualisieren" data-tip="Ansicht vom Server aktualisieren" class="btn py-1 px-2 text-xs border-sky-400/50 text-sky-200">🔄<span class="hidden sm:inline"> Aktualisieren</span></button><button type="button" data-action="cloud-adopt-copy" data-tip="Übernimmt diesen Charakter als neuen eigenen Bogen in deinen lokalen Speicher" class="btn btn-ok py-1 px-2 text-xs">📥<span class="hidden min-[380px]:inline"> Kopie</span><span class="hidden sm:inline"> übernehmen</span></button><button type="button" data-action="cloud-exit-view" class="btn btn-pri py-1 px-2 sm:px-3 text-xs">🔙<span class="hidden min-[360px]:inline"> Lobby</span></button></div></div></div>`:'';
   const enemyBanner=sheetIsEnemy?(()=>{
     const em=getEnemyMeta(S.charId);
     const allCamps=getCampaigns();
@@ -622,15 +719,18 @@ export function renderHeader(){
       :'';
     const quickVis=quickCampId?isEnemyDiceVisibleInCampaign(S.charId,quickCampId):false;
     const quickCampName=quickCampId?(campMap.get(quickCampId)||'Kampagne'):'';
+    const hasMobileEnemyActs=Boolean(canToggle||canManage||quickCampId);
+    const enemyMenuOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-enemy-banner-menu');
     const barCls=em.isEnemy?'bg-rose-500/15 border-b border-rose-400/45':'bg-purple-500/15 border-b border-purple-400/45';
-    return `<div class="${barCls} px-2.5 sm:px-5 lg:px-8 py-1.5 text-xs"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2 min-w-0">
-      <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-        <span class="px-2 py-0.5 rounded-md text-[11px] font-black shrink-0 ${em.isEnemy?'bg-rose-500/25 text-rose-200 border border-rose-400/55':'bg-purple-500/25 text-purple-200 border border-purple-400/55'}">${em.isEnemy?'👹 GEGNERBOGEN':'📋 GEGNER-VORLAGE'}</span>
-        ${em.category?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/30 text-amber-200 border border-amber-400/35 truncate max-w-[140px]">${esc(em.category)}</span>`:''}
-        ${em.archived?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-slate-500/30 text-slate-200 border border-slate-400/45 shrink-0">📦 Wegsortiert</span>`:''}
-        ${assigned.length?assigned.map(c=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold border max-w-[160px] truncate ${c.vis?'bg-emerald-500/20 text-emerald-200 border-emerald-400/50':'bg-black/30 t-mut bdr-line'}">${c.vis?'👁️':'📁'} ${esc(c.name)}</span>`).join(''):`<span class="text-[11px] t-mut hidden sm:inline">Noch keiner Kampagne zugeordnet</span>`}
+    return `<div class="${barCls} px-2.5 sm:px-5 lg:px-8 py-1.5 text-xs"><div class="max-w-[1600px] mx-auto flex items-center justify-between gap-2 min-w-0">
+      <div class="flex items-center flex-wrap gap-1.5 min-w-0 flex-1">
+        <span class="px-2 py-0.5 rounded-md text-[11px] font-black shrink-0 ${em.isEnemy?'bg-rose-500/25 text-rose-200 border border-rose-400/55':'bg-purple-500/25 text-purple-200 border border-purple-400/55'}">${em.isEnemy?'👹 GEGNER':'📋 VORLAGE'}<span class="hidden sm:inline">${em.isEnemy?'BOGEN':''}</span></span>
+        ${em.category?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/30 text-amber-200 border border-amber-400/35 truncate max-w-[120px] sm:max-w-[140px]">${esc(em.category)}</span>`:''}
+        ${em.archived?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-slate-500/30 text-slate-200 border border-slate-400/45 shrink-0">📦<span class="hidden sm:inline"> Wegsortiert</span></span>`:''}
+        ${assigned.length?`<span class="hidden md:inline-flex flex-wrap items-center gap-1 min-w-0">${assigned.map(c=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold border max-w-[160px] truncate ${c.vis?'bg-emerald-500/20 text-emerald-200 border-emerald-400/50':'bg-black/30 t-mut bdr-line'}">${c.vis?'👁️':'📁'} ${esc(c.name)}</span>`).join('')}</span>`:`<span class="text-[11px] t-mut hidden md:inline">Noch keiner Kampagne zugeordnet</span>`}
       </div>
-      <div class="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">
+      ${hasMobileEnemyActs?`<button type="button" data-action="open-enemy-banner-menu" aria-haspopup="menu" aria-expanded="${enemyMenuOpen?'true':'false'}" class="md:hidden btn py-1 px-2 text-[11px] font-extrabold shrink-0 ${enemyMenuOpen?'btn-pri':''}">⚙️ Optionen ▾</button>`:''}
+      <div class="hidden md:flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">
         ${canToggle?`<button type="button" role="switch" aria-checked="${em.isEnemy?'true':'false'}" data-action="toggle-enemy-active" data-id="${esc(S.charId)}" data-tip="Vorlage als Gegner aktivieren oder deaktivieren" class="btn py-1 px-2 text-[11px] font-black ${em.isEnemy?'!border-rose-400 !bg-rose-500/25 text-rose-200':''}">${em.isEnemy?'👹 Gegner: AN':'📋 Vorlage'}</button>
         <button type="button" data-action="open-enemy-camp-picker" data-id="${esc(S.charId)}" aria-haspopup="menu" data-tip="Kampagnen per Mehrfachauswahl (Checkboxen) zuordnen" class="btn py-1 px-2 text-[11px] font-extrabold">🗺️ Kampagnen (${assigned.length})</button>`:''}
         ${quickCampId?`<button type="button" role="switch" aria-checked="${quickVis?'true':'false'}" data-action="toggle-enemy-dice-vis" data-id="${esc(S.charId)}" data-camp="${esc(quickCampId)}" data-tip="Sichtbarkeit im Würfelassistenten für „${esc(quickCampName)}“ umschalten" class="btn py-1 px-2 text-[11px] font-black ${quickVis?'!border-emerald-400 !bg-emerald-500/25 text-emerald-200':''}">${quickVis?'👁️ Würfel: AN':'🙈 Würfel: AUS'}</button>`:''}
@@ -657,12 +757,12 @@ export function renderHeader(){
         <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <span class="inline-flex xl:hidden">${renderPhaseToggleHtml(true)}</span>
           <span class="hidden xl:inline-flex">${renderPhaseToggleHtml(false)}</span>
-          ${!CLOUD.viewingRemote?renderCloudSyncBadgeHtml():''}
-          ${iniHdrBtn(false)}
+          ${!CLOUD.viewingRemote?`<span class="hidden md:inline-flex">${renderCloudSyncBadgeHtml()}</span>`:''}
+          ${iniHdrBtn(false,'hidden md:inline-flex')}
           <button type="button" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen" class="btn ${D.open?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} w-8 h-8 sm:w-9 sm:h-9 p-0 text-sm sm:text-base shrink-0">🎲</button>
-          <button type="button" data-action="toggle-livedice" aria-label="Live-Würfel öffnen oder schließen" data-tip="Live-Würfel-Fenster öffnen/schließen" class="btn ${LD.open?'btn-pri':'bdr-acc bg-acc-soft'} h-8 sm:h-9 px-1.5 sm:px-2 text-xs font-extrabold shrink-0">📡<span data-live-dice-cnt="1" class="px-1 rounded-full text-[9px] bg-black/25 tabular">${liveDiceCnt}</span></button>
-          ${renderNotifBellBtnHtml(true)}
-          <button type="button" data-action="open-sheet-ctx-menu" aria-label="Weitere Aktionen und Menü öffnen" aria-haspopup="menu" aria-expanded="${sheetMenuOpen?'true':'false'}" data-tip="Menü: Rast, Kampagnennotizen, Lobby, Profil, Regeln, Feedback &amp; Optionen" class="btn ${sheetMenuOpen?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} w-8 h-8 sm:w-9 sm:h-9 p-0 text-lg font-black leading-none shrink-0">⋮</button>
+          <button type="button" data-action="toggle-livedice" aria-label="Live-Würfel öffnen oder schließen" data-tip="Live-Würfel-Fenster öffnen/schließen" class="hidden md:inline-flex btn ${LD.open?'btn-pri':'bdr-acc bg-acc-soft'} h-8 sm:h-9 px-1.5 sm:px-2 text-xs font-extrabold shrink-0">📡<span data-live-dice-cnt="1" class="px-1 rounded-full text-[9px] bg-black/25 tabular">${liveDiceCnt}</span></button>
+          <span class="hidden md:inline-flex">${renderNotifBellBtnHtml(true)}</span>
+          <button type="button" data-action="open-sheet-ctx-menu" aria-label="Weitere Aktionen und Menü öffnen" aria-haspopup="menu" aria-expanded="${sheetMenuOpen?'true':'false'}" data-tip="Menü: Rast, Werkzeuge, Lobby, Profil, Regeln, Feedback &amp; Optionen" class="btn relative ${sheetMenuOpen?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} w-8 h-8 sm:w-9 sm:h-9 p-0 text-lg font-black leading-none shrink-0">⋮<span data-hdr-menu-dot="sheet" data-ini-act="${iniSt.active?'1':'0'}" aria-hidden="true" class="md:hidden absolute top-1 right-1 w-2 h-2 rounded-full ${sheetDotCls}"></span></button>
         </div>
       </div>
       <div class="${UI.mobileHdrOpen ? 'flex pt-1.5 border-t bdr-line' : 'hidden'} xl:flex xl:pt-0 xl:border-t-0 xl:order-1 flex-col md:flex-row md:items-center gap-2 xl:gap-2.5 flex-1 min-w-0">
