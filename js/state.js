@@ -2610,6 +2610,7 @@ export function applyTheme(){
   const st=document.documentElement.style;
   st.setProperty('--bg',bg); st.setProperty('--txt',txt); st.setProperty('--mut',mut); st.setProperty('--acc',acc); st.setProperty('--acc2',acc2); st.setProperty('--btnTxt',btnTxt);
   st.setProperty('--surf',isLt?`color-mix(in srgb,color-mix(in srgb,#fff 88%,${bg}) 94%,transparent)`:`color-mix(in srgb,color-mix(in srgb,${bg} 88%,${txt}) 92%,transparent)`);
+  st.setProperty('--surf-solid',isLt?`color-mix(in srgb,#fff 88%,${bg})`:`color-mix(in srgb,${bg} 88%,${txt})`);
   st.setProperty('--surf2',isLt?`color-mix(in srgb,color-mix(in srgb,#fff 68%,${bg}) 97%,transparent)`:`color-mix(in srgb,color-mix(in srgb,${bg} 94%,${txt}) 96%,transparent)`);
   st.setProperty('--bdr',isLt?`color-mix(in srgb,${txt} 18%,${bg})`:`color-mix(in srgb,${acc} 22%,color-mix(in srgb,${bg} 82%,${txt}))`);
   st.setProperty('--accT',isLt?`color-mix(in srgb,${acc} 84%,#000)`:`color-mix(in srgb,${acc} 78%,#fff)`);
