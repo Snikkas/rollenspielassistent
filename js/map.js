@@ -1023,6 +1023,7 @@ function fillSide() {
   const active = document.activeElement;
   if (active && prev?.contains(active) && active.matches('input,textarea')) return;
   side.classList.toggle('open', M.charsOpen);
+  mount?.querySelector('.map-body')?.classList.toggle('side-open', M.charsOpen);
   const g = gridSpec();
   const maps = M.index?.maps || [];
   const current = maps.find((m) => m.id === M.mapId);
@@ -4387,6 +4388,9 @@ function ensureCss() {
    M.speaker = readMapUi('speaker', chatSpeakers()[0]?.id || '');
  }
  export async function bootMap(params) {
+  if (window.innerWidth <= 800) {
+    M.charsOpen = false;
+  }
   ensureCss();
   liftFloats();
   loadCustomIconsCache();

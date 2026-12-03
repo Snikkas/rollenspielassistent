@@ -762,14 +762,49 @@ export function clearWinPref(k){
   writeAllWinPrefs(all);
 }
 export const hasSavedWinPref=k=>Boolean(WIN_PREFS_CACHE&&WIN_PREFS_CACHE[k]);
+const WIN_MOUNT_ID_BY_KEY={dice:'diceMount',livedice:'liveDiceMount',cnotes:'notesMount',ini:'iniMount',fbadmin:'fbAdminMount'};
+const WIN_WAS_OPEN={};
+export function bringWinToFront(k){
+  const list=WIN_KEYS.map(key=>({key,st:getWinState(key)})).filter(x=>x.st);
+  const others=list.filter(x=>x.key!==k).sort((a,b)=>(toInt(a.st.z,50)-toInt(b.st.z,50)));
+  let z=50;
+  others.forEach(x=>{x.st.z=z++;});
+  const target=getWinState(k);
+  if(target) target.z=z;
+  WIN_KEYS.forEach(key=>{
+    const st=getWinState(key);
+    const m=$(WIN_MOUNT_ID_BY_KEY[key]);
+    if(st&&st.open&&m&&!m.classList.contains('hidden')&&(m.classList.contains('win-mobile-frame')||m.classList.contains('fixed'))){
+      m.style.zIndex=String(Math.max(50,Math.min(58,toInt(st.z,50))));
+    }
+  });
+  return target?target.z:50;
+}
+export function isWinOccluded(k){
+  const st=getWinState(k);
+  if(!st||!st.open) return false;
+  const mob=isMobileLayout();
+  const canDock=!mob&&window.innerWidth>=1280;
+  const isOverlay=w=>Boolean(w&&w.open&&(mob||w.floating||UI.inLobby||!canDock||!w.docked));
+  if(!isOverlay(st)) return false;
+  const myZ=toInt(st.z,50);
+  return WIN_KEYS.some(otherKey=>{
+    if(otherKey===k) return false;
+    const o=getWinState(otherKey);
+    if(!isOverlay(o)) return false;
+    return toInt(o.z,50)>=myZ;
+  });
+}
 export function applyWinFrame(k,mount,bd,defWClass){
   if(!mount) return;
   const st=getWinState(k);
-  if(!st.open){mount.className='hidden';mount.style.cssText='';if(bd)bd.classList.add('hidden');syncBodyScrollLock();return;}
+  if(!st.open){WIN_WAS_OPEN[k]=false;mount.className='hidden';mount.style.cssText='';if(bd)bd.classList.add('hidden');syncBodyScrollLock();return;}
+  if(!WIN_WAS_OPEN[k]){WIN_WAS_OPEN[k]=true;bringWinToFront(k);}
+  const clampedZ=Math.max(50,Math.min(58,toInt(st.z,50)));
   if(isMobileLayout()){
     if(bd) bd.classList.add('hidden');
     mount.className='win-mobile-frame';
-    mount.style.cssText='';
+    mount.style.cssText=`z-index:${clampedZ}`;
     syncBodyScrollLock();
     return;
   }
@@ -815,9 +850,9 @@ export function applyWinFrame(k,mount,bd,defWClass){
     const effH=Math.min(h,availH);
     mount.className=`fixed z-50 overflow-hidden flex flex-col shadow-2xl rounded-2xl${k==='ini'?' ini-floating-overlay':''}`;
     if(isIniCollapsed){
-      mount.style.cssText=`position:fixed!important;left:${x}px;top:${y}px;width:${w}px;max-width:${maxW}px;height:auto;max-height:${availH}px;z-index:${st.z||50};margin:0;right:auto;bottom:auto`;
+      mount.style.cssText=`position:fixed!important;left:${x}px;top:${y}px;width:${w}px;max-width:${maxW}px;height:auto;max-height:${availH}px;z-index:${clampedZ};margin:0;right:auto;bottom:auto`;
     }else{
-      mount.style.cssText=`position:fixed!important;left:${x}px;top:${y}px;width:${w}px;max-width:${maxW}px;height:${effH}px;max-height:${availH}px;z-index:${st.z||50};margin:0;right:auto;bottom:auto`;
+      mount.style.cssText=`position:fixed!important;left:${x}px;top:${y}px;width:${w}px;max-width:${maxW}px;height:${effH}px;max-height:${availH}px;z-index:${clampedZ};margin:0;right:auto;bottom:auto`;
     }
   }else{
     const maxDw=Math.max(240,vw-32);
@@ -832,7 +867,7 @@ export function applyWinFrame(k,mount,bd,defWClass){
       ?`bottom:auto;height:${Math.max(minDh,Math.min(maxDh,st.h))}px;max-height:${maxDh}px;`
       :`bottom:${botOff}px;height:calc(100vh - ${topOff+botOff}px);height:calc(100dvh - ${topOff+botOff}px);max-height:calc(100vh - ${topOff+botOff}px);max-height:calc(100dvh - ${topOff+botOff}px);`;
     mount.className='fixed z-50 overflow-hidden flex flex-col shadow-2xl rounded-2xl';
-    mount.style.cssText=`position:fixed!important;left:0;right:0;top:${topOff}px;${hCss}margin-left:auto;margin-right:auto;width:${dw}px;max-width:calc(100vw - 2rem);z-index:${st.z||50}`;
+    mount.style.cssText=`position:fixed!important;left:0;right:0;top:${topOff}px;${hCss}margin-left:auto;margin-right:auto;width:${dw}px;max-width:calc(100vw - 2rem);z-index:${clampedZ}`;
   }
   syncBodyScrollLock();
 }
@@ -2610,6 +2645,7 @@ export function applyTheme(){
   const st=document.documentElement.style;
   st.setProperty('--bg',bg); st.setProperty('--txt',txt); st.setProperty('--mut',mut); st.setProperty('--acc',acc); st.setProperty('--acc2',acc2); st.setProperty('--btnTxt',btnTxt);
   st.setProperty('--surf',isLt?`color-mix(in srgb,color-mix(in srgb,#fff 88%,${bg}) 94%,transparent)`:`color-mix(in srgb,color-mix(in srgb,${bg} 88%,${txt}) 92%,transparent)`);
+  st.setProperty('--surf-solid',isLt?`color-mix(in srgb,#fff 88%,${bg})`:`color-mix(in srgb,${bg} 88%,${txt})`);
   st.setProperty('--surf2',isLt?`color-mix(in srgb,color-mix(in srgb,#fff 68%,${bg}) 97%,transparent)`:`color-mix(in srgb,color-mix(in srgb,${bg} 94%,${txt}) 96%,transparent)`);
   st.setProperty('--bdr',isLt?`color-mix(in srgb,${txt} 18%,${bg})`:`color-mix(in srgb,${acc} 22%,color-mix(in srgb,${bg} 82%,${txt}))`);
   st.setProperty('--accT',isLt?`color-mix(in srgb,${acc} 84%,#000)`:`color-mix(in srgb,${acc} 78%,#fff)`);

@@ -1,10 +1,12 @@
-:root{--bg:#020617;--surf:rgba(15,23,42,.92);--surf2:rgba(9,14,26,.95);--bdr:#1e293b;--txt:#f1f5f9;--mut:#94a3b8;--acc:#0ea5e9;--acc2:#6366f1;--accT:#38bdf8;--accS:rgba(56,189,248,.16);--accB:rgba(56,189,248,.45);--btnTxt:#fff;--t1:rgba(14,165,233,.18);--t2:rgba(99,102,241,.14)}
+:root{--bg:#020617;--surf:rgba(15,23,42,.92);--surf-solid:#0f172a;--surf2:rgba(9,14,26,.95);--bdr:#1e293b;--txt:#f1f5f9;--mut:#94a3b8;--acc:#0ea5e9;--acc2:#6366f1;--accT:#38bdf8;--accS:rgba(56,189,248,.16);--accB:rgba(56,189,248,.45);--btnTxt:#fff;--t1:rgba(14,165,233,.18);--t2:rgba(99,102,241,.14)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--txt);margin:0}
 #bgLayer{position:fixed;inset:0;z-index:-2;background:var(--bg) center/cover no-repeat;transition:background-image .25s,filter .2s}
 #bgScrim{position:fixed;inset:0;z-index:-1;background:var(--bg);opacity:0;pointer-events:none;transition:opacity .2s}
 .tabular{font-variant-numeric:tabular-nums}.accent-bar{background:linear-gradient(90deg,var(--acc),var(--acc2),#f59e0b)}
-.hdr-glass{background:var(--surf);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--bdr);box-shadow:0 4px 20px rgba(0,0,0,.14)}
+#hdrMount{background:var(--surf-solid);padding-top:env(safe-area-inset-top,0px);isolation:isolate}
+#hdrMount::before{content:'';position:absolute;left:0;right:0;bottom:100%;height:4px;background:var(--surf-solid);pointer-events:none}
+.hdr-glass{background:var(--surf-solid);border-bottom:1px solid var(--bdr);box-shadow:0 4px 20px rgba(0,0,0,.18)}
 .bdr-line{border-color:var(--bdr)!important}.t-mut{color:var(--mut)}.text-acc{color:var(--accT)}.bg-acc-soft{background:var(--accS)}.bdr-acc{border-color:var(--accB)!important}
 .card{background:var(--surf);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--bdr);border-radius:1rem;padding:1rem 1.15rem;box-shadow:0 6px 22px rgba(0,0,0,.16)}
 .sc-card{border-color:color-mix(in srgb,var(--sc) 44%,var(--bdr))}.subcard{background:var(--surf2);border:1px solid var(--bdr);border-radius:.75rem;padding:.75rem}
@@ -202,7 +204,7 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 @media (max-height:540px) and (pointer:coarse){
   .inp:not(.text-lg):not(.text-xl):not(.text-2xl),.inp-line:not(.text-lg):not(.text-xl):not(.text-2xl),.inp-sec-name:not(.text-lg):not(.text-xl):not(.text-2xl),select,textarea{font-size:16px!important;min-width:0;max-width:100%}
 }
-.win-mobile-frame{padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);background:var(--surf)}
+.win-mobile-frame{padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);background:var(--surf-solid)}
 #hdrMount header{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
 #toast{max-width:calc(100vw - 1.5rem);text-align:center;bottom:max(1.25rem,calc(.75rem + env(safe-area-inset-bottom,0px)))}
  .ini-floating-overlay{box-shadow:0 18px 48px rgba(0,0,0,.55),0 0 0 1px rgba(251,191,36,.24)}
