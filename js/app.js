@@ -8,7 +8,7 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canToggleEnemyStatus, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canToggleEnemyStatus, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
@@ -1006,7 +1006,11 @@ document.addEventListener('click',async e=>{
     }
     case 'roll-weapon': openWeaponRoll(el.dataset.id,el.dataset.wcat); break;
     case 'roll-shield': openShieldRoll(el.dataset.id,el.dataset.wcat); break;
-    case 'roll-power': openPowerRoll(el.dataset.kind,el.dataset.id); break;
+    case 'roll-power': openPowerRoll(el.dataset.kind,el.dataset.id,{rollIdx:toInt(el.dataset.ridx,0)}); break;
+    case 'dice-switch-power-roll': {
+      if(D.powerId) openPowerRoll(D.powerKind||'power',D.powerId,{rollIdx:toInt(el.dataset.ridx,0),keepCostState:true});
+      break;
+    }
     case 'dice-clear-power': selectDicePower('__none__'); break;
     case 'set-dice-dw-ovr': {
       const ovr=['auto','off','main','offhand'].includes(el.dataset.ovr)?el.dataset.ovr:'auto';
@@ -1502,10 +1506,65 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
-    case 'pw-ar-add-block': {
-      const it=findPwItem(el.dataset.kind,el.dataset.id), blk=el.dataset.block;
+    case 'pw-ar-select-roll': {
+      const id=String(el.dataset.id||'').trim();
+      if(id){
+        if(!UI.pwEditRollIdx) UI.pwEditRollIdx={};
+        UI.pwEditRollIdx[id]=Math.max(0,toInt(el.dataset.ridx,0));
+        renderMain();
+      }
+      break;
+    }
+    case 'pw-ar-add-roll': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id);
       if(it){
-        const ar=normActionRoll(it.actionRoll);
+        if(!Array.isArray(it.extraRolls)) it.extraRolls=[];
+        if(it.extraRolls.length<5){
+          const prev=getPowerRollAt(it,it.extraRolls.length);
+          const nextRoll=normActionRoll({
+            enabled:true,
+            rollLabel:'',
+            rollCat:prev.rollCat||'Normaler Test',
+            skillId:prev.skillId||'',
+            skillName:prev.skillName||'',
+            attrKey:prev.attrKey||'',
+            dealsEgDmg:prev.dealsEgDmg,
+            dmgMode:prev.dmgMode||'eg',
+            dmgPool:prev.dmgPool==='ap'?'map':(prev.dmgPool==='lp'?'mlp':prev.dmgPool),
+            oppDefMode:prev.oppDefMode==='attr'?'attr':'auto',
+            oppDefAttr:prev.oppDefAttr==='KO'?'WK':'KO'
+          });
+          it.extraRolls.push(nextRoll);
+          if(!UI.pwEditRollIdx) UI.pwEditRollIdx={};
+          UI.pwEditRollIdx[it.id]=it.extraRolls.length;
+          syncDiceFromSheet();
+          renderMain();
+          if(D.open) renderDice();
+          save();
+          toast(`🎲 Wurf ${it.extraRolls.length+1} hinzugefügt`);
+        }
+      }
+      break;
+    }
+    case 'pw-ar-del-roll': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id), rIdx=Math.max(0,toInt(el.dataset.ridx,0));
+      if(it&&rIdx>0&&Array.isArray(it.extraRolls)&&it.extraRolls[rIdx-1]){
+        it.extraRolls.splice(rIdx-1,1);
+        if(!UI.pwEditRollIdx) UI.pwEditRollIdx={};
+        UI.pwEditRollIdx[it.id]=Math.max(0,rIdx-1);
+        if(D.powerId===it.id&&toInt(D.powerRollIdx,0)>=1+it.extraRolls.length) D.powerRollIdx=0;
+        syncDiceFromSheet();
+        renderMain();
+        if(D.open) renderDice();
+        save();
+        toast('🗑️ Zusatzwurf entfernt');
+      }
+      break;
+    }
+    case 'pw-ar-add-block': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id), blk=el.dataset.block, rIdx=Math.max(0,toInt(el.dataset.ridx,0));
+      if(it){
+        const ar=getPowerRollAt(it,rIdx);
         ar.enabled=true;
         if(blk==='selfMod'){ar.hasSelfMod=true;if(!ar.selfModVal||ar.selfModVal<1)ar.selfModVal=1;}
         else if(blk==='egDmg'){ar.dealsEgDmg=true;if(ar.rollCat==='Normaler Test')ar.rollCat='Trefferwurf';}
@@ -1527,8 +1586,8 @@ document.addEventListener('click',async e=>{
         }
         else if(blk==='targetMod'){ar.hasTargetMod=true;if(!ar.targetModVal||ar.targetModVal<1)ar.targetModVal=1;}
         else if(blk==='useWeapon'){ar.useWeapon=true;}
-        it.actionRoll=ar;
-        if(D.powerId===it.id&&(blk==='egDmg'||blk==='replaceDmgType'||blk==='replaceDmgTypeMlp')) D.wRollCat=ar.rollCat;
+        setPowerRollAt(it,rIdx,ar);
+        if(D.powerId===it.id&&toInt(D.powerRollIdx,0)===rIdx&&(blk==='egDmg'||blk==='replaceDmgType'||blk==='replaceDmgTypeMlp')) D.wRollCat=ar.rollCat;
         syncDiceFromSheet();
         renderMain();
         if(D.open) renderDice();
@@ -1537,16 +1596,16 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'pw-ar-rm-block': {
-      const it=findPwItem(el.dataset.kind,el.dataset.id), blk=el.dataset.block;
+      const it=findPwItem(el.dataset.kind,el.dataset.id), blk=el.dataset.block, rIdx=Math.max(0,toInt(el.dataset.ridx,0));
       if(it){
-        const ar=normActionRoll(it.actionRoll);
+        const ar=getPowerRollAt(it,rIdx);
         if(blk==='selfMod') ar.hasSelfMod=false;
         else if(blk==='egDmg'){ar.dealsEgDmg=false;ar.replaceDmgType=false;ar.replaceDmgTypeMlp=false;}
         else if(blk==='replaceDmgType'){ar.replaceDmgType=false;ar.dmgTypes=[];}
         else if(blk==='replaceDmgTypeMlp'){ar.replaceDmgTypeMlp=false;ar.dmgTypesMlp=[];}
         else if(blk==='targetMod') ar.hasTargetMod=false;
-        else if(blk==='useWeapon'){ar.useWeapon=false;if(D.powerId===it.id){D.weaponId=null;D.shieldId=null;}}
-        it.actionRoll=ar;
+        else if(blk==='useWeapon'){ar.useWeapon=false;if(D.powerId===it.id&&toInt(D.powerRollIdx,0)===rIdx){D.weaponId=null;D.shieldId=null;}}
+        setPowerRollAt(it,rIdx,ar);
         syncDiceFromSheet();
         renderMain();
         if(D.open) renderDice();
@@ -1555,11 +1614,11 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'pw-ar-step': {
-      const it=findPwItem(el.dataset.kind,el.dataset.id), f=el.dataset.field, d=toInt(el.dataset.d,0);
+      const it=findPwItem(el.dataset.kind,el.dataset.id), f=el.dataset.field, d=toInt(el.dataset.d,0), rIdx=Math.max(0,toInt(el.dataset.ridx,0));
       if(it&&(f==='selfModVal'||f==='targetModVal')){
-        const ar=normActionRoll(it.actionRoll);
+        const ar=getPowerRollAt(it,rIdx);
         ar[f]=Math.max(1,Math.min(10,toInt(ar[f],1)+d));
-        it.actionRoll=ar;
+        setPowerRollAt(it,rIdx,ar);
         syncDiceFromSheet();
         renderMain();
         if(D.open) renderDice();
@@ -1568,12 +1627,12 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'pw-ar-set-pool': {
-      const it=findPwItem(el.dataset.kind,el.dataset.id), pl=normDmgPool(el.dataset.pool);
+      const it=findPwItem(el.dataset.kind,el.dataset.id), pl=normDmgPool(el.dataset.pool), rIdx=Math.max(0,toInt(el.dataset.ridx,0));
       if(it){
-        const ar=normActionRoll(it.actionRoll);
+        const ar=getPowerRollAt(it,rIdx);
         ar.dmgPool=pl;
-        it.actionRoll=ar;
-        if(D.powerId===it.id) D.atkPool=pl;
+        setPowerRollAt(it,rIdx,ar);
+        if(D.powerId===it.id&&toInt(D.powerRollIdx,0)===rIdx) D.atkPool=pl;
         syncDiceFromSheet();
         renderMain();
         if(D.open) renderDice();
@@ -1582,11 +1641,11 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'pw-ar-set-dmgmode': {
-      const it=findPwItem(el.dataset.kind,el.dataset.id), dm=el.dataset.mode==='fixed'?'fixed':'eg';
+      const it=findPwItem(el.dataset.kind,el.dataset.id), dm=el.dataset.mode==='fixed'?'fixed':'eg', rIdx=Math.max(0,toInt(el.dataset.ridx,0));
       if(it){
-        const ar=normActionRoll(it.actionRoll);
+        const ar=getPowerRollAt(it,rIdx);
         ar.dmgMode=dm;
-        it.actionRoll=ar;
+        setPowerRollAt(it,rIdx,ar);
         syncDiceFromSheet();
         renderMain();
         if(D.open) renderDice();
@@ -1595,11 +1654,11 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'pw-ar-toggle-dmgtype': {
-      const it=findPwItem(el.dataset.kind,el.dataset.id);
+      const it=findPwItem(el.dataset.kind,el.dataset.id), rIdx=Math.max(0,toInt(el.dataset.ridx,0));
       const pl=el.dataset.pool==='mlp'?'mlp':'lp';
       const dt=String(el.dataset.dt||'').trim();
       if(it&&dt){
-        const ar=normActionRoll(it.actionRoll);
+        const ar=getPowerRollAt(it,rIdx);
         ar.enabled=true; ar.dealsEgDmg=true;
         if(pl==='mlp'){
           ar.replaceDmgTypeMlp=true;
@@ -1617,7 +1676,7 @@ document.addEventListener('click',async e=>{
           ar.dmgType=ar.dmgTypes[0]||ar.dmgType;
           if(!ar.dmgTypes.length) ar.replaceDmgType=false;
         }
-        it.actionRoll=ar;
+        setPowerRollAt(it,rIdx,ar);
         syncDiceFromSheet();
         renderMain();
         if(D.open) renderDice();
@@ -1626,7 +1685,7 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'pw-ar-add-dmgtype': {
-      addCustomDmgTypeFromPwInput(el.dataset.kind,el.dataset.id,el.dataset.pool==='mlp'?'mlp':'lp');
+      addCustomDmgTypeFromPwInput(el.dataset.kind,el.dataset.id,el.dataset.pool==='mlp'?'mlp':'lp',toInt(el.dataset.ridx,0));
       break;
     }
     case 'set-pw-bld-mode': {
@@ -5171,10 +5230,11 @@ document.addEventListener('input',e=>{
     return;
   }
   if(el.dataset.pwArInp){
-    const [kind,id,f]=el.dataset.pwArInp.split(':'), it=findPwItem(kind,id);
-    if(it&&(f==='dmgBonus'||f==='dmgBonusMlp'||f==='dmgBonusAp'||f==='dmgBonusMap'||f==='rollLabel')){
-      it.actionRoll=normActionRoll(it.actionRoll);
-      it.actionRoll[f]=String(el.value??'');
+    const [kind,id,f,rIdxRaw]=el.dataset.pwArInp.split(':'), it=findPwItem(kind,id), rIdx=Math.max(0,toInt(rIdxRaw,0));
+    if(it&&(f==='dmgBonus'||f==='dmgBonusMlp'||f==='dmgBonusAp'||f==='dmgBonusMap'||f==='rollLabel'||f==='oppDefManualDiff')){
+      const ar=getPowerRollAt(it,rIdx);
+      ar[f]=f==='oppDefManualDiff'?toInt(el.value,40):String(el.value??'');
+      setPowerRollAt(it,rIdx,ar);
       syncDiceFromSheet();
       if(D.open) renderDice();
       saveSoon();
@@ -5923,21 +5983,22 @@ document.addEventListener('change',e=>{
   if(el.dataset.chrLogKind!==undefined){ UI.chrLogKind=el.value; renderMain(); return; }
   if(el.dataset.pwArInp){renderMain();if(D.open)renderDice();save();return;}
   if(el.dataset.pwArSel){
-    const [kind,id,f]=el.dataset.pwArSel.split(':'), it=findPwItem(kind,id);
+    const [kind,id,f,rIdxRaw]=el.dataset.pwArSel.split(':'), it=findPwItem(kind,id), rIdx=Math.max(0,toInt(rIdxRaw,0));
     if(it){
-      const ar=normActionRoll(it.actionRoll);
+      const ar=getPowerRollAt(it,rIdx);
       const v=String(el.value??'');
+      const isCurRoll=(D.powerId===it.id&&toInt(D.powerRollIdx,0)===rIdx);
       if(f==='rollCat'){
         ar.rollCat=['Normaler Test','Trefferwurf','Parieren','Blocken','Ausweichen'].includes(v)?v:'Normaler Test';
-        if(D.powerId===it.id) D.wRollCat=ar.rollCat;
+        if(isCurRoll) D.wRollCat=ar.rollCat;
       }else if(f==='skillId'){
         ar.skillId=v;
         const sk=(S.skills||[]).find(s=>s.id===v);
         ar.skillName=sk?String(sk.name||'').trim():'';
-        if(D.powerId===it.id) D.skillId=sk?sk.id:null;
+        if(isCurRoll) D.skillId=sk?sk.id:null;
       }else if(f==='attrKey'){
         ar.attrKey=ATTRS.some(a=>a.k===v)?v:'';
-        if(D.powerId===it.id) D.attrKey=ar.attrKey||(resolvePowerActionSkill(ar,S)?.linkedAttr||null);
+        if(isCurRoll) D.attrKey=ar.attrKey||(resolvePowerActionSkill(ar,S)?.linkedAttr||null);
       }else if(f==='selfModKind'){
         ar.selfModKind=v==='dis'?'dis':'adv';
       }else if(f==='dmgType'){
@@ -5946,9 +6007,15 @@ document.addEventListener('change',e=>{
         ar.targetModKind=v==='adv'?'adv':'dis';
       }else if(f==='weaponId'){
         ar.weaponId=v;
-        if(D.powerId===it.id) D.weaponId=v||null;
+        if(isCurRoll) D.weaponId=v||null;
+      }else if(f==='oppDefMode'){
+        ar.oppDefMode=['auto','attr','preset','manual'].includes(v)?v:'auto';
+      }else if(f==='oppDefAttr'){
+        ar.oppDefAttr=ATTRS.some(a=>a.k===v)?v:'KO';
+      }else if(f==='oppDefPreset'){
+        ar.oppDefPreset=['dodge','parry','block','attack'].includes(v)?v:'dodge';
       }
-      it.actionRoll=ar;
+      setPowerRollAt(it,rIdx,ar);
       syncDiceFromSheet();
       renderMain();
       if(D.open) renderDice();
@@ -7435,8 +7502,8 @@ document.addEventListener('keydown',e=>{
   }
   if(e.key==='Enter'&&e.target?.dataset?.pwArNewdt){
     e.preventDefault();
-    const [kind,id,pool]=e.target.dataset.pwArNewdt.split(':');
-    addCustomDmgTypeFromPwInput(kind,id,pool==='mlp'?'mlp':'lp');
+    const [kind,id,pool,rIdxRaw]=e.target.dataset.pwArNewdt.split(':');
+    addCustomDmgTypeFromPwInput(kind,id,pool==='mlp'?'mlp':'lp',toInt(rIdxRaw,0));
     return;
   }
   const rtf=e.target.closest?.('[contenteditable="true"]');

@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
 } from './state.js';
 import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal
@@ -468,12 +468,14 @@ export function getEffectiveDicePower(M=null){
   const kind = D.powerKind === 'augment' ? 'augment' : 'power';
   const item = findPwItem(kind, D.powerId);
   if(!item || !item.actionRoll?.enabled) return null;
-  const meta = getPowerActionRollMeta(item, M, S);
-  return { kind, item, meta };
+  const rollCount = getPowerRollCount(item);
+  const rollIdx = Math.max(0, Math.min(rollCount - 1, toInt(D.powerRollIdx, 0)));
+  const meta = getPowerActionRollMeta(item, M, S, rollIdx);
+  return { kind, item, meta, rollIdx, rollCount };
 }
 export function resetDiceToLobbyNeutral(){
   hooks.resetCombatState?.();
-  D.weaponId=null; D.shieldId=null; D.powerKind=null; D.powerId=null; D.skillId=null; D.attrKey=null; D.wRollCat='Normaler Test'; D.atkPool='lp'; D.dualWieldOvr='auto'; D.aimActive=false; D.aimZone=''; D.aimSizeOvr='auto'; D.wpEditOpen=false; D.sitActive={}; D.oppSitActive={}; D.prepPaused=false; D.critOff=0; D.advAdj=0; D.disAdj=0; D.adv=0; D.dis=0;
+  D.weaponId=null; D.shieldId=null; D.powerKind=null; D.powerId=null; D.powerRollIdx=0; D.skillId=null; D.attrKey=null; D.wRollCat='Normaler Test'; D.atkPool='lp'; D.dualWieldOvr='auto'; D.aimActive=false; D.aimZone=''; D.aimSizeOvr='auto'; D.wpEditOpen=false; D.sitActive={}; D.oppSitActive={}; D.prepPaused=false; D.critOff=0; D.advAdj=0; D.disAdj=0; D.adv=0; D.dis=0;
   D.label='Freie Probe (Lobby)';
   D.cMode='direct'; D.cDirect=50; D.cAttr=50; D.cSkill='0';
   D.dMode='direct'; D.dDirect=40; D.oppCharId='';
@@ -798,11 +800,17 @@ export function openPowerRoll(kind,powerId,opts={}){
   const k=kind==='augment'?'augment':'power';
   const it=findPwItem(k,powerId);
   if(!it||!it.actionRoll?.enabled) return;
-  const pm=getPowerActionRollMeta(it);
+  const rollCount=getPowerRollCount(it);
+  const rIdx=Math.max(0,Math.min(rollCount-1,toInt(opts.rollIdx,0)));
+  const pm=getPowerActionRollMeta(it,null,S,rIdx);
+  const samePower=(D.powerKind===k&&D.powerId===it.id);
   D.powerKind=k;
   D.powerId=it.id;
-  D.autoSpendPwCost=!opts.skipAutoSpend;
-  D.pwCostAlreadySpent=Boolean(opts.skipAutoSpend);
+  D.powerRollIdx=rIdx;
+  if(!(opts.keepCostState&&samePower)){
+    D.autoSpendPwCost=!opts.skipAutoSpend;
+    D.pwCostAlreadySpent=Boolean(opts.skipAutoSpend);
+  }
   D.wRollCat=pm.rollCat||'Normaler Test';
   D.atkPool=pm.dealsEgDmg?pm.dmgPool:'lp';
   D.dualWieldOvr='auto';
@@ -810,7 +818,7 @@ export function openPowerRoll(kind,powerId,opts={}){
   D.critOff=0;
   D.sitActive={};
   if(pm.useWeapon){
-    const picked=it.actionRoll?.weaponId?(S.weapons||[]).find(x=>x.id===it.actionRoll.weaponId):null;
+    const picked=pm.ar?.weaponId?(S.weapons||[]).find(x=>x.id===pm.ar.weaponId):null;
     if(picked){ D.weaponId=picked.id; D.shieldId=null; }
     else {
     const curW=D.weaponId?(S.weapons||[]).find(x=>x.id===D.weaponId):null;
@@ -836,7 +844,23 @@ export function openPowerRoll(kind,powerId,opts={}){
   D.attrKey=effAttr||null;
   D.skillId=effSk?effSk.id:null;
   D.cMode='breakdown';
-  if(D.dMode==='character'&&D.oppKind!=='manual'){
+  if(pm.oppDefMode==='attr'){
+    D.oppKind='attr';
+    D.oppAttrKey=ATTRS.some(a=>a.k===pm.oppDefAttr)?pm.oppDefAttr:'KO';
+    D.oppSkillId='';
+    D.oppSitActive={};
+    if(D.oppCharId) D.dMode='character';
+  }else if(pm.oppDefMode==='preset'){
+    D.oppKind='preset';
+    D.oppPreset=['dodge','parry','block','attack'].includes(pm.oppDefPreset)?pm.oppDefPreset:'dodge';
+    D.oppSitActive={};
+  }else if(pm.oppDefMode==='manual'){
+    const sg=toInt(pm.oppDefManualDiff,40);
+    D.oppKind='manual';
+    D.oppManualDiff=sg;
+    D.dDirect=sg;
+    D.oppSitActive={};
+  }else if(D.dMode==='character'&&D.oppKind!=='manual'){
     if(D.wRollCat==='Trefferwurf'||pm.dealsEgDmg){
       D.oppKind='preset';
       if(!['dodge','parry','block'].includes(D.oppPreset)) D.oppPreset='dodge';
@@ -856,6 +880,7 @@ export function selectDicePower(ref){
   if(!raw||raw==='__none__'){
     D.powerKind=null;
     D.powerId=null;
+    D.powerRollIdx=0;
     D.sitActive={};
     D.critOff=0;
     syncDiceFromSheet();
@@ -879,7 +904,10 @@ export function syncDiceFromSheet(){
     const k=D.powerKind==='augment'?'augment':'power';
     const pw=findPwItem(k,D.powerId);
     if(pw&&pw.actionRoll?.enabled){
-      const pm=getPowerActionRollMeta(pw);
+      const rollCount=getPowerRollCount(pw);
+      const rIdx=Math.max(0,Math.min(rollCount-1,toInt(D.powerRollIdx,0)));
+      D.powerRollIdx=rIdx;
+      const pm=getPowerActionRollMeta(pw,null,S,rIdx);
       if(!pm.useWeapon){D.weaponId=null;D.shieldId=null;D.wpEditOpen=false;}
       const wp=pm.useWeapon&&D.weaponId?(S.weapons||[]).find(x=>x.id===D.weaponId):null;
       const sh=pm.useWeapon&&!wp&&D.shieldId?(S.armors||[]).find(a=>a&&a.id===D.shieldId&&isArmorShield(a)):null;
@@ -902,17 +930,19 @@ export function syncDiceFromSheet(){
       const effSk=sk?b:(D.cMode==='breakdown'?getCSkVal():0);
       D.cDirect=av+effSk;
       const pwName=String(pw.name||'').trim()||(k==='augment'?'Augment':'Kraft');
+      const rollTag=rollCount>1?` [${rIdx+1}/${rollCount}${pm.rollLabel?` ${pm.rollLabel}`:''}]`:'';
       const wpSfx=wp?` + ${String(wp.name||'').trim()||getWeaponSubtype(wp.wType).label}`:(sh?` + 🛡️ ${String(sh.name||'').trim()||'Schild'}`:'');
       const poolSfx=(D.wRollCat==='Trefferwurf'||pm.dealsEgDmg)?fmtAtkPoolSfx(D.atkPool):'';
       const parts=[];
       if(sk) parts.push(`${sk.name} (${fmtSign(b)})`);
       if(ak) parts.push(`${ak} (${av})`);
-      D.label=`✨ ${pwName}${wpSfx}${poolSfx}${parts.length?` • ${parts.join(' + ')}`:''}`;
+      D.label=`✨ ${pwName}${rollTag}${wpSfx}${poolSfx}${parts.length?` • ${parts.join(' + ')}`:''}`;
       applyDiceAutoAdvDis(false);
       return;
     }else{
       D.powerKind=null;
       D.powerId=null;
+      D.powerRollIdx=0;
     }
   }
   const poolSfx=(D.wRollCat==='Trefferwurf'?fmtAtkPoolSfx(D.atkPool):'');
@@ -1347,6 +1377,11 @@ export function renderDice(){
           const tIsDis=pm.targetModKind==='dis';
           pills.push(`<span class="px-1.5 py-0.5 rounded border border-indigo-400/55 bg-indigo-500/15 text-indigo-200 text-[10px] font-black tabular">🎯 Ziel ${fmtSign(pm.targetModVal)}${tIsDis?'N':'V'}</span>`);
         }
+        if(pm.oppDefMode==='attr'){
+          pills.push(`<span class="px-1.5 py-0.5 rounded border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 text-[10px] font-black">🛡️ Ziel: ${esc(pm.oppDefAttr)}</span>`);
+        }else if(pm.oppDefMode==='manual'){
+          pills.push(`<span class="px-1.5 py-0.5 rounded border border-white/20 bg-black/25 t-mut text-[10px] font-black tabular">🛡️ SG ${pm.oppDefManualDiff}</span>`);
+        }
         if(pm.useWeapon){
           pills.push(`<span class="px-1.5 py-0.5 rounded border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 text-[10px] font-black">⚔️ +Waffe</span>`);
         }
@@ -1362,8 +1397,19 @@ export function renderDice(){
         const spendToggleBtn=hasAutoWork
           ?`<button type="button" data-action="toggle-dice-pw-autospend" aria-pressed="${autoOn?'true':'false'}" data-tip="${autoOn?'Standardmäßig aktiv: Beim Würfeln werden die Einsatzkosten &amp; Kraft-Effekte automatisch abgezogen/ausgelöst. Anklicken, um Kosten für diesen Wurf NICHT abzuziehen.':'Kostenabzug deaktiviert: Beim Würfeln werden aktuell keine Ressourcen abgezogen. Anklicken zum Aktivieren.'}" class="btn py-0.5 px-2 text-[10px] font-black shrink-0 ${autoOn?'btn-ok':'border-amber-400/60 bg-amber-500/15 text-amber-200'}">${autoOn?`☑ ⚡ Auto-Abzug${costSum?` (${esc(costSum)})`:''}`:(D.pwCostAlreadySpent?'✓ Bereits eingesetzt (kein Abzug)':'☐ ⚡ Kosten NICHT abziehen')}</button>`
           :'';
-        if(pills.length||spendToggleBtn){
+        const multiRollSwitchHtml=activePw.rollCount>1?`<div class="w-full flex flex-wrap items-center gap-1 pb-1 mb-0.5 border-b border-white/10">
+          <span class="text-[10px] font-extrabold t-mut uppercase mr-0.5">Würfe:</span>
+          ${Array.from({length:activePw.rollCount},(_,i)=>{
+            const rm=getPowerActionRollMeta(it,null,S,i);
+            const rLbl=String(rm.rollLabel||'').trim()||`Wurf ${i+1}`;
+            const oppSfx=rm.oppDefMode==='attr'?` vs.${rm.oppDefAttr}`:'';
+            const pSfx=rm.dealsEgDmg?` (${rm.dmgPool==='ap'?'AP':rm.dmgPool==='map'?'mAP':rm.dmgPool==='ap_map'?'AP+mAP':rm.dmgPool==='mlp'?'mLP':rm.dmgPool==='both'?'LP+mLP':'LP'})`:'';
+            return `<button type="button" data-action="dice-switch-power-roll" data-ridx="${i}" class="btn py-0.5 px-2 text-[10px] font-black ${i===activePw.rollIdx?'btn-pri':'opacity-80 hover:opacity-100'}">${i+1}. ${esc(rLbl)}${esc(oppSfx)}${esc(pSfx)}</button>`;
+          }).join('')}
+        </div>`:'';
+        if(pills.length||spendToggleBtn||multiRollSwitchHtml){
           activePwBannerHtml=`<div class="px-2 py-1.5 rounded-lg border bdr-acc bg-acc-soft/20 flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+            ${multiRollSwitchHtml}
             <div class="flex flex-wrap items-center gap-1 min-w-0">${pills.join('')}</div>
             ${spendToggleBtn}
           </div>`;
@@ -1898,6 +1944,10 @@ export function executeDiceRoll(opts={}){
     if(!dep.ok){
       toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);
       return;
+    }
+    if(effPw.rollCount>1 && D.autoSpendPwCost!==false){
+      D.pwCostAlreadySpent=true;
+      D.autoSpendPwCost=false;
     }
     if(dep.parts?.length||dep.isKraftaktion){
       const msgParts=[...(dep.parts||[])];

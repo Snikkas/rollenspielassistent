@@ -316,8 +316,33 @@ export const makeBaseSection=(parentSectionId='',extra={})=>({id:uid(),name:'Neu
 export const makeSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{filterArt:''});
 export const makeSkSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{filterAttr:''});
 export const makeInvSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{name:'Neuer Beutel'});
-export const makePower=(secId='')=>({id:uid(),templateId:'',name:'',color:'',bgColor:'',sectionId:secId,collapsed:false,req:'',tier:'marginal',manualCost:false,sp:1,msp:0,showManual:false,art:'Grundaktion',artManual:false,actionSubs:[],tags:[],useCosts:[],useAmt:0,useRes:'',reserved:false,reservedCosts:[],desc:'',effects:'',rules:'',applyMods:true,bldAmt:'+1',bldStat:'LP-Max',bldMode:'stat',bldSkCnt:'1',bldSkKind:'adv',bldSkId:'',bldSitCnt:'1',bldSitKind:'adv',bldSitLabel:'',bldSitScope:'all',bldArmorKind:'grp',bldArmorAmt:'+1',bldArmorAll:true,bldArmorZones:[],bldDynVar:'WA',bldDynFactor:'/2',bldDynRound:'',bldDynTarget:'desc',actionRoll:makeDefaultActionRoll(),boxH:{desc:0,effects:0,rules:0},fxDurOn:false,fxDurMode:'phases',fxDurN:1,fxDmg:'0',fxAskDmg:false,fxAskRes:false,fxXferOn:false,fxXferKind:'adv',fxXferN:1,fxHealOn:false,fxHealEffects:[],fxHealAskAmt:false,fxHealOverMax:false,fxSelfStatuses:[]});
-export const makeAugment=(pid='',secId='')=>({...makePower(pid?'':String(secId||'')),id:uid(),parentPowerId:String(pid||''),art:'',actionSubs:[],tags:['Eigenschaft'],useCosts:[],useAmt:0,useRes:'',actionRoll:makeDefaultActionRoll()});
+export const makePower=(secId='')=>({id:uid(),templateId:'',name:'',color:'',bgColor:'',sectionId:secId,collapsed:false,req:'',tier:'marginal',manualCost:false,sp:1,msp:0,showManual:false,art:'Grundaktion',artManual:false,actionSubs:[],tags:[],useCosts:[],useAmt:0,useRes:'',reserved:false,reservedCosts:[],desc:'',effects:'',rules:'',applyMods:true,bldAmt:'+1',bldStat:'LP-Max',bldMode:'stat',bldSkCnt:'1',bldSkKind:'adv',bldSkId:'',bldSitCnt:'1',bldSitKind:'adv',bldSitLabel:'',bldSitScope:'all',bldArmorKind:'grp',bldArmorAmt:'+1',bldArmorAll:true,bldArmorZones:[],bldDynVar:'WA',bldDynFactor:'/2',bldDynRound:'',bldDynTarget:'desc',actionRoll:makeDefaultActionRoll(),extraRolls:[],boxH:{desc:0,effects:0,rules:0},fxDurOn:false,fxDurMode:'phases',fxDurN:1,fxDmg:'0',fxAskDmg:false,fxAskRes:false,fxXferOn:false,fxXferKind:'adv',fxXferN:1,fxHealOn:false,fxHealEffects:[],fxHealAskAmt:false,fxHealOverMax:false,fxSelfStatuses:[],fxStatusSpecs:[]});
+export const makeAugment=(pid='',secId='')=>({...makePower(pid?'':String(secId||'')),id:uid(),parentPowerId:String(pid||''),art:'',actionSubs:[],tags:['Eigenschaft'],useCosts:[],useAmt:0,useRes:'',actionRoll:makeDefaultActionRoll(),extraRolls:[]});
+export function getPowerRollCount(it){
+  if(!it||!it.actionRoll?.enabled) return 0;
+  return 1 + (Array.isArray(it.extraRolls) ? it.extraRolls.length : 0);
+}
+export function getPowerRollAt(it, rollIdx = 0){
+  const idx = Math.max(0, toInt(rollIdx, 0));
+  if(idx > 0 && Array.isArray(it?.extraRolls) && it.extraRolls[idx - 1]){
+    const ar = normActionRoll(it.extraRolls[idx - 1]);
+    ar.enabled = true;
+    return ar;
+  }
+  return normActionRoll(it?.actionRoll);
+}
+export function setPowerRollAt(it, rollIdx, ar){
+  if(!it) return;
+  const idx = Math.max(0, toInt(rollIdx, 0));
+  const clean = normActionRoll(ar);
+  if(idx === 0){
+    it.actionRoll = clean;
+  }else{
+    if(!Array.isArray(it.extraRolls)) it.extraRolls = [];
+    clean.enabled = true;
+    it.extraRolls[idx - 1] = clean;
+  }
+}
 export function syncPwUseCostsLegacy(it){
   if(!it) return;
   if(!Array.isArray(it.useCosts)) it.useCosts=[];
@@ -1856,12 +1881,14 @@ export function normPwEntry(raw,isAug){
   const normParentId=isAug?String(raw?.parentPowerId||''):'';
   const normSecId=(isAug&&normParentId)?'':String(raw?.sectionId||'');
   const actionRoll=normActionRoll(raw?.actionRoll);
+  const extraRolls=Array.isArray(raw?.extraRolls)?raw.extraRolls.filter(Boolean).map(r=>({...normActionRoll(r),enabled:true})):[];
   const fxHealOn=Boolean(raw?.fxHealOn);
   const fxHealEffects=Array.isArray(raw?.fxHealEffects)?raw.fxHealEffects.filter(e=>e&&String(e.res||'').trim()).map(e=>({res:String(e.res).trim(),amt:Math.max(0,toInt(e.amt,0))})):[];
   const fxHealAskAmt=Boolean(raw?.fxHealAskAmt);
   const fxHealOverMax=Boolean(raw?.fxHealOverMax);
   const fxSelfStatuses=normTimedStatusList(raw?.fxSelfStatuses);
-  return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,artManual:Boolean(raw?.artManual),actionSubs,tags,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,bldSkCnt,bldSkKind,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldArmorKind,bldArmorAmt,bldArmorAll,bldArmorZones,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,boxH:bh,fxHealOn,fxHealEffects,fxHealAskAmt,fxHealOverMax,fxSelfStatuses};
+  const fxStatusSpecs=Array.isArray(raw?.fxStatusSpecs)?raw.fxStatusSpecs.filter(Boolean):[];
+  return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,artManual:Boolean(raw?.artManual),actionSubs,tags,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,bldSkCnt,bldSkKind,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldArmorKind,bldArmorAmt,bldArmorAll,bldArmorZones,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,extraRolls,boxH:bh,fxHealOn,fxHealEffects,fxHealAskAmt,fxHealOverMax,fxSelfStatuses,fxStatusSpecs};
 }
 
 function normalizeSheetObject(raw, { isForeign = false } = {}){

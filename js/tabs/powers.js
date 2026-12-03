@@ -8,7 +8,7 @@ import {
   hooks
 } from '../ui-hooks.js';
 import {
-  openCtxMenu, toast, logChron, save, getPwTermTip, isReservedPwTerm, getPwTierKey, getSheetDmgTypeList, getSheetMlpDmgTypeList, normActionRoll, S, D, isMobileLayout, pwQuickKey, UI
+  openCtxMenu, toast, logChron, save, getPwTermTip, isReservedPwTerm, getPwTierKey, getSheetDmgTypeList, getSheetMlpDmgTypeList, normActionRoll, getPowerRollCount, getPowerRollAt, setPowerRollAt, S, D, isMobileLayout, pwQuickKey, UI
 } from '../state.js';
 import {
   getStatusEffValues, getAvailableUseResources, getActivePwUseCosts, formatPwUseCosts, getReservablePwCosts, getStatGroups, getDynVarGroups, buildDynFormulaSpec, getDynPresetSelectVal, getPwBuilderToken, SIT_SCOPE_LABELS, evalDynamicFormula, extractDynamicFormulas, renderDynamicRtfHtml, parseStatusTokens, getAllParsedEffectChips, calcActiveMods, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, getGroupMspInfo, calcProg, getPwSecOptionsFlat, getResLabel, getSecCol, getBstBase, getEffBst, findPwItem, getLinkedAugs, getUnlinkedAugs, getValidPwSecId, getUnlinkedAugsInSec, getRootUnlinkedAugs, getPowerActionRollMeta, getAttrTot, getSkBonus
@@ -394,17 +394,22 @@ export function buildPwActionRollTooltip(it,pm){
 
 export function renderPwActionRollEditor(kind,it,opts={}){
   const M=opts.M||calcActiveMods();
-  const pm=getPowerActionRollMeta(it,M,S);
-  const ar=pm.ar;
-  if(!ar.enabled){
+  const basePm=getPowerActionRollMeta(it,M,S,0);
+  if(!basePm.ar.enabled){
     return `<div class="subcard py-1.5 px-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
       <div class="flex flex-wrap items-center gap-1.5 min-w-0">
         <span class="font-extrabold t-mut">🎲 Würfel-Aktion</span>
-        <span class="text-[11px] t-mut hidden sm:inline">• Optionaler Aktions-Baukasten für Würfelassistent &amp; Schadensverrechnung</span>
+        <span class="text-[11px] t-mut hidden sm:inline">• Optionaler Aktions-Baukasten (auch mehrere Würfe &amp; AP/mAP-Abzug)</span>
       </div>
       <button type="button" data-action="toggle-pw-ar" data-kind="${kind}" data-id="${it.id}" data-tip="Aktiviert den Würfel-Aktions-Baukasten für diese Karte, damit sie direkt im Würfelassistenten eingesetzt werden kann" class="btn py-1 px-2.5 text-xs font-extrabold bdr-acc bg-acc-soft text-acc shrink-0">+ 🎲 Würfel-Aktion aktivieren</button>
     </div>`;
   }
+  const extraCount=Array.isArray(it.extraRolls)?it.extraRolls.length:0;
+  const rollCount=1+extraCount;
+  const rawEditIdx=toInt(UI.pwEditRollIdx?.[it.id],0);
+  const rIdx=Math.max(0,Math.min(rollCount-1,rawEditIdx));
+  const pm=getPowerActionRollMeta(it,M,S,rIdx);
+  const ar=pm.ar;
   const sortedSkills=Array.isArray(opts.sortedSkills)?opts.sortedSkills:[...(S.skills||[])].filter(s=>s&&String(s.name||'').trim()).sort((a,b)=>String(a.name).trim().localeCompare(String(b.name).trim(),'de'));
   const lpDmgListBase=getSheetDmgTypeList(S);
   const selLpTypes=Array.isArray(ar.dmgTypes)?ar.dmgTypes:[];
@@ -436,16 +441,16 @@ export function renderPwActionRollEditor(kind,it,opts={}){
       <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
         <span class="font-extrabold ${isDis?'text-rose-700 dark:text-rose-300':'text-emerald-700 dark:text-emerald-300'}">⚡ Test-Mod:</span>
         <div class="inline-flex items-center gap-1 tabular">
-          <button type="button" data-action="pw-ar-step" data-kind="${kind}" data-id="${it.id}" data-field="selfModVal" data-d="-1" ${ar.selfModVal<=1?'disabled':''} aria-label="Weniger" class="btn w-6 h-6 p-0 text-xs font-black">−</button>
+          <button type="button" data-action="pw-ar-step" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-field="selfModVal" data-d="-1" ${ar.selfModVal<=1?'disabled':''} aria-label="Weniger" class="btn w-6 h-6 p-0 text-xs font-black">−</button>
           <span class="min-w-[1.4rem] text-center font-black">${ar.selfModVal}</span>
-          <button type="button" data-action="pw-ar-step" data-kind="${kind}" data-id="${it.id}" data-field="selfModVal" data-d="1" ${ar.selfModVal>=10?'disabled':''} aria-label="Mehr" class="btn w-6 h-6 p-0 text-xs font-black">+</button>
+          <button type="button" data-action="pw-ar-step" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-field="selfModVal" data-d="1" ${ar.selfModVal>=10?'disabled':''} aria-label="Mehr" class="btn w-6 h-6 p-0 text-xs font-black">+</button>
         </div>
-        <select data-pw-ar-sel="${kind}:${it.id}:selfModKind" class="inp py-0.5 px-2 text-xs font-bold">
+        <select data-pw-ar-sel="${kind}:${it.id}:selfModKind:${rIdx}" class="inp py-0.5 px-2 text-xs font-bold">
           <option value="adv" ${!isDis?'selected':''}>Vorteil(e) auf Test</option>
           <option value="dis" ${isDis?'selected':''}>Nachteil(e) auf Test</option>
         </select>
       </div>
-      <button type="button" data-action="pw-ar-rm-block" data-kind="${kind}" data-id="${it.id}" data-block="selfMod" data-tip="Baustein entfernen" class="btn py-0.5 px-1.5 text-[11px] hover:text-rose-400 shrink-0">✕</button>
+      <button type="button" data-action="pw-ar-rm-block" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-block="selfMod" data-tip="Baustein entfernen" class="btn py-0.5 px-1.5 text-[11px] hover:text-rose-400 shrink-0">✕</button>
     </div>`);
   }
   if(ar.dealsEgDmg){
@@ -460,17 +465,17 @@ export function renderPwActionRollEditor(kind,it,opts={}){
       return `<div class="pt-1.5 mt-1.5 border-t border-white/10 space-y-1.5">
         <div class="flex flex-wrap items-center justify-between gap-1.5">
           <span class="font-extrabold ${accentCls}">${title} <span class="font-semibold opacity-75 text-[10px]">(Mehrfachauswahl möglich)</span></span>
-          <button type="button" data-action="pw-ar-rm-block" data-kind="${kind}" data-id="${it.id}" data-block="${poolKey==='mlp'?'replaceDmgTypeMlp':'replaceDmgType'}" data-tip="Schadenstypen für ${poolKey==='mlp'?'mLP':'LP'} zurücksetzen" class="btn py-0.5 px-1.5 text-[10px] hover:text-rose-400 shrink-0">✕</button>
+          <button type="button" data-action="pw-ar-rm-block" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-block="${poolKey==='mlp'?'replaceDmgTypeMlp':'replaceDmgType'}" data-tip="Schadenstypen für ${poolKey==='mlp'?'mLP':'LP'} zurücksetzen" class="btn py-0.5 px-1.5 text-[10px] hover:text-rose-400 shrink-0">✕</button>
         </div>
         <div class="flex flex-wrap items-center gap-1">
           ${listArr.map(dt=>{
             const on=selLow.has(dt.toLowerCase());
-            return `<button type="button" data-action="pw-ar-toggle-dmgtype" data-kind="${kind}" data-id="${it.id}" data-pool="${poolKey}" data-dt="${esc(dt)}" class="btn py-0.5 px-2 text-[11px] font-bold ${on?(poolKey==='mlp'?'border-indigo-400 bg-indigo-500/30 text-indigo-100':'border-amber-400 bg-amber-500/30 text-amber-100'):'opacity-75 hover:opacity-100'}">${on?'✓ ':''}${esc(dt)}</button>`;
+            return `<button type="button" data-action="pw-ar-toggle-dmgtype" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-pool="${poolKey}" data-dt="${esc(dt)}" class="btn py-0.5 px-2 text-[11px] font-bold ${on?(poolKey==='mlp'?'border-indigo-400 bg-indigo-500/30 text-indigo-100':'border-amber-400 bg-amber-500/30 text-amber-100'):'opacity-75 hover:opacity-100'}">${on?'✓ ':''}${esc(dt)}</button>`;
           }).join('')}
         </div>
         <div class="flex items-center gap-1 max-w-xs">
-          <input data-pw-ar-newdt="${kind}:${it.id}:${poolKey}" type="text" placeholder="Neuer ${poolKey==='mlp'?'mLP-':'LP-'}Typ…" class="inp py-0.5 px-2 text-xs flex-1 min-w-0"/>
-          <button type="button" data-action="pw-ar-add-dmgtype" data-kind="${kind}" data-id="${it.id}" data-pool="${poolKey}" data-tip="Schadenstyp zur ${poolKey==='mlp'?'mLP-':'LP-'}Standardliste hinzufügen &amp; aktivieren" class="btn btn-ok py-0.5 px-2 text-xs shrink-0">+</button>
+          <input data-pw-ar-newdt="${kind}:${it.id}:${poolKey}:${rIdx}" type="text" placeholder="Neuer ${poolKey==='mlp'?'mLP-':'LP-'}Typ…" class="inp py-0.5 px-2 text-xs flex-1 min-w-0"/>
+          <button type="button" data-action="pw-ar-add-dmgtype" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-pool="${poolKey}" data-tip="Schadenstyp zur ${poolKey==='mlp'?'mLP-':'LP-'}Standardliste hinzufügen &amp; aktivieren" class="btn btn-ok py-0.5 px-2 text-xs shrink-0">+</button>
           <button type="button" data-action="open-list" data-ltype="${ltype}" data-tip="${poolKey==='mlp'?'mLP-':'LP-'}Schadenstyp-Liste verwalten" class="btn py-0.5 px-1.5 text-xs shrink-0">⚙️</button>
         </div>
       </div>`;
@@ -484,26 +489,26 @@ export function renderPwActionRollEditor(kind,it,opts={}){
             <span class="font-black text-rose-300 text-[11px]">❤️ LP-Schaden</span>
             <label class="inline-flex items-center gap-1 min-w-0" data-tip="Zahl (z. B. 2) oder Formel (z. B. {{WA/2}})">
               <span class="t-mut font-bold text-[11px]">${amtPrefix}</span>
-              <input data-pw-ar-inp="${kind}:${it.id}:dmgBonus" type="text" value="${esc(ar.dmgBonus||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/>
+              <input data-pw-ar-inp="${kind}:${it.id}:dmgBonus:${rIdx}" type="text" value="${esc(ar.dmgBonus||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/>
               ${fmtHint(bonEval)}
             </label>
           </div>
           ${ar.replaceDmgType
             ?renderTypePicker('lp',allLpDmgTypes,selLpTypes,true,'🔥 LP-Schadenstypen:','text-amber-300 text-[11px]','dmgTypes')
-            :`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-block="replaceDmgType" class="btn py-0.5 px-2 text-[10px] border-amber-500/40 bg-amber-500/10 text-amber-200">+ 🔥 LP-Schadenstyp(en)</button>`}
+            :`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-block="replaceDmgType" class="btn py-0.5 px-2 text-[10px] border-amber-500/40 bg-amber-500/10 text-amber-200">+ 🔥 LP-Schadenstyp(en)</button>`}
         </div>
         <div class="p-2 rounded-lg border border-indigo-400/40 bg-indigo-500/10 space-y-1.5 min-w-0">
           <div class="flex flex-wrap items-center justify-between gap-1.5">
             <span class="font-black text-indigo-200 text-[11px]">🧠 mLP-Schaden</span>
             <label class="inline-flex items-center gap-1 min-w-0" data-tip="Zahl (z. B. 1) oder Formel (z. B. {{WK/2}})">
               <span class="t-mut font-bold text-[11px]">${amtPrefix}</span>
-              <input data-pw-ar-inp="${kind}:${it.id}:dmgBonusMlp" type="text" value="${esc(ar.dmgBonusMlp||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/>
+              <input data-pw-ar-inp="${kind}:${it.id}:dmgBonusMlp:${rIdx}" type="text" value="${esc(ar.dmgBonusMlp||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/>
               ${fmtHint(bonMlpEval)}
             </label>
           </div>
           ${ar.replaceDmgTypeMlp
             ?renderTypePicker('mlp',allMlpDmgTypes,selMlpTypes,true,'🧠 mLP-Schadenstypen:','text-indigo-200 text-[11px]','mlpDmgTypes')
-            :`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-block="replaceDmgTypeMlp" class="btn py-0.5 px-2 text-[10px] border-indigo-400/45 bg-indigo-500/15 text-indigo-200">+ 🧠 mLP-Schadenstyp(en)</button>`}
+            :`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-block="replaceDmgTypeMlp" class="btn py-0.5 px-2 text-[10px] border-indigo-400/45 bg-indigo-500/15 text-indigo-200">+ 🧠 mLP-Schadenstyp(en)</button>`}
         </div>
       </div>`;
     }else if(isApMap){
@@ -512,7 +517,7 @@ export function renderPwActionRollEditor(kind,it,opts={}){
           <span class="font-black text-amber-200 text-[11px]">⚡ AP-Abzug</span>
           <label class="inline-flex items-center gap-1 min-w-0" data-tip="Zahl oder Formel für AP-Abzug (Überlauf unter 0 → ×2 LP-Verlust)">
             <span class="t-mut font-bold text-[11px]">${amtPrefix}</span>
-            <input data-pw-ar-inp="${kind}:${it.id}:dmgBonusAp" type="text" value="${esc(ar.dmgBonusAp||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/>
+            <input data-pw-ar-inp="${kind}:${it.id}:dmgBonusAp:${rIdx}" type="text" value="${esc(ar.dmgBonusAp||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/>
             ${fmtHint(bonApEval)}
           </label>
         </div>
@@ -520,7 +525,7 @@ export function renderPwActionRollEditor(kind,it,opts={}){
           <span class="font-black text-sky-200 text-[11px]">🔷 mAP-Abzug</span>
           <label class="inline-flex items-center gap-1 min-w-0" data-tip="Zahl oder Formel für mAP-Abzug (Überlauf unter 0 → ×2 mLP-Verlust)">
             <span class="t-mut font-bold text-[11px]">${amtPrefix}</span>
-            <input data-pw-ar-inp="${kind}:${it.id}:dmgBonusMap" type="text" value="${esc(ar.dmgBonusMap||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/>
+            <input data-pw-ar-inp="${kind}:${it.id}:dmgBonusMap:${rIdx}" type="text" value="${esc(ar.dmgBonusMap||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/>
             ${fmtHint(bonMapEval)}
           </label>
         </div>
@@ -540,24 +545,24 @@ export function renderPwActionRollEditor(kind,it,opts={}){
         <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
           <span class="font-extrabold text-amber-700 dark:text-amber-300">💥 Schaden / Abzug bei Erfolg</span>
           <div class="inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px] shrink-0" role="group" aria-label="Berechnungsmodus">
-            <button type="button" data-action="pw-ar-set-dmgmode" data-kind="${kind}" data-id="${it.id}" data-mode="eg" class="px-1.5 py-0.5 rounded font-black ${!isFix?'bg-amber-500/30 text-amber-100':'t-mut'}">EG +</button>
-            <button type="button" data-action="pw-ar-set-dmgmode" data-kind="${kind}" data-id="${it.id}" data-mode="fixed" data-tip="Fester Betrag oder Formel (ohne EG-Grundschaden)" class="px-1.5 py-0.5 rounded font-black ${isFix?'bg-cyan-500/30 text-cyan-100':'t-mut'}">Fest</button>
+            <button type="button" data-action="pw-ar-set-dmgmode" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-mode="eg" class="px-1.5 py-0.5 rounded font-black ${!isFix?'bg-amber-500/30 text-amber-100':'t-mut'}">EG +</button>
+            <button type="button" data-action="pw-ar-set-dmgmode" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-mode="fixed" data-tip="Fester Betrag oder Formel (ohne EG-Grundschaden)" class="px-1.5 py-0.5 rounded font-black ${isFix?'bg-cyan-500/30 text-cyan-100':'t-mut'}">Fest</button>
           </div>
           <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px] shrink-0" role="group" aria-label="Schadens-Pool">
-            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="lp" class="px-1.5 py-0.5 rounded font-black ${isLp?'bg-rose-500/25 text-rose-700 dark:text-rose-200':'t-mut'}">❤️ LP</button>
-            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="mlp" class="px-1.5 py-0.5 rounded font-black ${isMlp?'bg-indigo-500/25 text-indigo-700 dark:text-indigo-200':'t-mut'}">🧠 mLP</button>
-            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="both" data-tip="LP und mLP parallel" class="px-1.5 py-0.5 rounded font-black ${isBoth?'bg-purple-500/35 text-purple-100':'t-mut'}">❤️+🧠</button>
-            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="ap" data-tip="Zieht AP ab (Überlauf unter 0 → ×2 LP)" class="px-1.5 py-0.5 rounded font-black ${isAp?'bg-amber-500/35 text-amber-100':'t-mut'}">⚡ AP</button>
-            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="map" data-tip="Zieht mAP ab (Überlauf unter 0 → ×2 mLP)" class="px-1.5 py-0.5 rounded font-black ${isMap?'bg-sky-500/35 text-sky-100':'t-mut'}">🔷 mAP</button>
-            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="ap_map" data-tip="Zieht AP und mAP parallel ab" class="px-1.5 py-0.5 rounded font-black ${isApMap?'bg-cyan-500/35 text-cyan-100':'t-mut'}">⚡+🔷</button>
+            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-pool="lp" class="px-1.5 py-0.5 rounded font-black ${isLp?'bg-rose-500/25 text-rose-700 dark:text-rose-200':'t-mut'}">❤️ LP</button>
+            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-pool="mlp" class="px-1.5 py-0.5 rounded font-black ${isMlp?'bg-indigo-500/25 text-indigo-700 dark:text-indigo-200':'t-mut'}">🧠 mLP</button>
+            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-pool="both" data-tip="LP und mLP parallel" class="px-1.5 py-0.5 rounded font-black ${isBoth?'bg-purple-500/35 text-purple-100':'t-mut'}">❤️+🧠</button>
+            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-pool="ap" data-tip="Zieht AP ab (Überlauf unter 0 → ×2 LP)" class="px-1.5 py-0.5 rounded font-black ${isAp?'bg-amber-500/35 text-amber-100':'t-mut'}">⚡ AP</button>
+            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-pool="map" data-tip="Zieht mAP ab (Überlauf unter 0 → ×2 mLP)" class="px-1.5 py-0.5 rounded font-black ${isMap?'bg-sky-500/35 text-sky-100':'t-mut'}">🔷 mAP</button>
+            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-pool="ap_map" data-tip="Zieht AP und mAP parallel ab" class="px-1.5 py-0.5 rounded font-black ${isApMap?'bg-cyan-500/35 text-cyan-100':'t-mut'}">⚡+🔷</button>
           </div>
           ${(!isBoth&&!isApMap)?`<label class="inline-flex items-center gap-1 min-w-0" data-tip="Zahl (z. B. 2) oder dynamische Formel (z. B. {{WA/10}})">
             <span class="t-mut font-bold">${isFix?'Betrag:':'Zusatz:'}</span>
-            <input data-pw-ar-inp="${kind}:${it.id}:${singleBonusField}" type="text" value="${esc(singleBonusVal||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-20 text-center font-black tabular text-xs"/>
+            <input data-pw-ar-inp="${kind}:${it.id}:${singleBonusField}:${rIdx}" type="text" value="${esc(singleBonusVal||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-20 text-center font-black tabular text-xs"/>
             ${fmtHint(singleBonusEval)}
           </label>`:''}
         </div>
-        <button type="button" data-action="pw-ar-rm-block" data-kind="${kind}" data-id="${it.id}" data-block="egDmg" data-tip="Schadens-Baustein entfernen" class="btn py-0.5 px-1.5 text-[11px] hover:text-rose-400 shrink-0">✕</button>
+        <button type="button" data-action="pw-ar-rm-block" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-block="egDmg" data-tip="Schadens-Baustein entfernen" class="btn py-0.5 px-1.5 text-[11px] hover:text-rose-400 shrink-0">✕</button>
       </div>
       ${dmgBodyHtml}
     </div>`);
@@ -569,58 +574,99 @@ export function renderPwActionRollEditor(kind,it,opts={}){
       <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
         <span class="font-extrabold text-indigo-700 dark:text-indigo-300">🎯 Ziel gegen Test:</span>
         <div class="inline-flex items-center gap-1 tabular">
-          <button type="button" data-action="pw-ar-step" data-kind="${kind}" data-id="${it.id}" data-field="targetModVal" data-d="-1" ${ar.targetModVal<=1?'disabled':''} aria-label="Weniger" class="btn w-6 h-6 p-0 text-xs font-black">−</button>
+          <button type="button" data-action="pw-ar-step" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-field="targetModVal" data-d="-1" ${ar.targetModVal<=1?'disabled':''} aria-label="Weniger" class="btn w-6 h-6 p-0 text-xs font-black">−</button>
           <span class="min-w-[1.4rem] text-center font-black">${ar.targetModVal}</span>
-          <button type="button" data-action="pw-ar-step" data-kind="${kind}" data-id="${it.id}" data-field="targetModVal" data-d="1" ${ar.targetModVal>=10?'disabled':''} aria-label="Mehr" class="btn w-6 h-6 p-0 text-xs font-black">+</button>
+          <button type="button" data-action="pw-ar-step" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-field="targetModVal" data-d="1" ${ar.targetModVal>=10?'disabled':''} aria-label="Mehr" class="btn w-6 h-6 p-0 text-xs font-black">+</button>
         </div>
-        <select data-pw-ar-sel="${kind}:${it.id}:targetModKind" class="inp py-0.5 px-2 text-xs font-bold">
+        <select data-pw-ar-sel="${kind}:${it.id}:targetModKind:${rIdx}" class="inp py-0.5 px-2 text-xs font-bold">
           <option value="dis" ${tIsDis?'selected':''}>Nachteil(e) fürs Ziel</option>
           <option value="adv" ${!tIsDis?'selected':''}>Vorteil(e) fürs Ziel</option>
         </select>
         <span class="text-[11px] font-bold t-mut tabular">(${effHint})</span>
       </div>
-      <button type="button" data-action="pw-ar-rm-block" data-kind="${kind}" data-id="${it.id}" data-block="targetMod" data-tip="Ziel-Modifikator entfernen" class="btn py-0.5 px-1.5 text-[11px] hover:text-rose-400 shrink-0">✕</button>
+      <button type="button" data-action="pw-ar-rm-block" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-block="targetMod" data-tip="Ziel-Modifikator entfernen" class="btn py-0.5 px-1.5 text-[11px] hover:text-rose-400 shrink-0">✕</button>
     </div>`);
   }
   if(ar.useWeapon){
     activeBlocks.push(`<div class="p-2 rounded-lg border border-cyan-400/45 bg-cyan-500/10 flex items-start justify-between gap-2 text-xs">
       <span class="font-bold text-cyan-700 dark:text-cyan-200 flex-1 min-w-0">⚔️ Mit Waffe</span>
-      <select data-pw-ar-sel="${kind}:${it.id}:weaponId" class="inp py-0.5 text-[11px] font-bold max-w-[180px]"><option value="">Waffe…</option>${(S.weapons||[]).map(w=>`<option value="${esc(w.id)}" ${ar.weaponId===w.id?'selected':''}>${esc(w.name||'Waffe')}</option>`).join('')}</select>
-      <button type="button" data-action="pw-ar-rm-block" data-kind="${kind}" data-id="${it.id}" data-block="useWeapon" data-tip="Waffen-Kombination entfernen" class="btn py-0.5 px-1.5 text-[11px] hover:text-rose-400 shrink-0">✕</button>
+      <select data-pw-ar-sel="${kind}:${it.id}:weaponId:${rIdx}" class="inp py-0.5 text-[11px] font-bold max-w-[180px]"><option value="">Waffe…</option>${(S.weapons||[]).map(w=>`<option value="${esc(w.id)}" ${ar.weaponId===w.id?'selected':''}>${esc(w.name||'Waffe')}</option>`).join('')}</select>
+      <button type="button" data-action="pw-ar-rm-block" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-block="useWeapon" data-tip="Waffen-Kombination entfernen" class="btn py-0.5 px-1.5 text-[11px] hover:text-rose-400 shrink-0">✕</button>
     </div>`);
   }
 
   const addChips=[];
-  if(!ar.hasSelfMod) addChips.push(`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-block="selfMod" data-tip="Fügt Vorteile oder Nachteile für diesen Aktions-Test hinzu" class="btn py-0.5 px-2 text-[11px] border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">+ ± Test V/N</button>`);
-  if(!ar.dealsEgDmg) addChips.push(`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-block="egDmg" data-tip="Verursacht bei Würfelerfolg EG-Grundschaden (LP, mLP oder parallel) und aktiviert den Schadensrechner" class="btn py-0.5 px-2 text-[11px] border-amber-500/45 bg-amber-500/10 text-amber-700 dark:text-amber-300">+ 💥 EG-Grundschaden</button>`);
+  if(!ar.hasSelfMod) addChips.push(`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-block="selfMod" data-tip="Fügt Vorteile oder Nachteile für diesen Aktions-Test hinzu" class="btn py-0.5 px-2 text-[11px] border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">+ ± Test V/N</button>`);
+  if(!ar.dealsEgDmg) addChips.push(`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-block="egDmg" data-tip="Verursacht bei Würfelerfolg Schaden oder AP/mAP-Abzug und aktiviert den Schadensrechner" class="btn py-0.5 px-2 text-[11px] border-amber-500/45 bg-amber-500/10 text-amber-700 dark:text-amber-300">+ 💥 Schaden / Abzug</button>`);
   if((ar.dmgPool==='lp'&&!ar.replaceDmgType)||(ar.dmgPool==='mlp'&&!ar.replaceDmgTypeMlp)||(!ar.dealsEgDmg)){
     const blk=ar.dmgPool==='mlp'?'replaceDmgTypeMlp':'replaceDmgType';
-    addChips.push(`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-block="${blk}" data-tip="Wähle einen oder mehrere Schadenstypen (z. B. Energie + Schnitt oder Stress + Angst)" class="btn py-0.5 px-2 text-[11px] border-orange-500/45 bg-orange-500/10 text-orange-700 dark:text-orange-300">+ 🔥 Schadenstyp(en)</button>`);
+    addChips.push(`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-block="${blk}" data-tip="Wähle einen oder mehrere Schadenstypen (z. B. Energie + Schnitt oder Stress + Angst)" class="btn py-0.5 px-2 text-[11px] border-orange-500/45 bg-orange-500/10 text-orange-700 dark:text-orange-300">+ 🔥 Schadenstyp(en)</button>`);
   }
-  if(!ar.hasTargetMod) addChips.push(`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-block="targetMod" data-tip="Gewähltes Ziel erhält Vor- oder Nachteile gegen diesen Test" class="btn py-0.5 px-2 text-[11px] border-indigo-400/45 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300">+ 🎯 Ziel V/N</button>`);
-  if(!ar.useWeapon) addChips.push(`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-block="useWeapon" data-tip="Kombiniert diese Aktion mit einer ausgerüsteten Waffe (inkl. Waffenschaden &amp; Waffen-Tags)" class="btn py-0.5 px-2 text-[11px] border-cyan-400/45 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300">+ ⚔️ Mit Waffe</button>`);
+  if(!ar.hasTargetMod) addChips.push(`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-block="targetMod" data-tip="Gewähltes Ziel erhält Vor- oder Nachteile gegen diesen Test" class="btn py-0.5 px-2 text-[11px] border-indigo-400/45 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300">+ 🎯 Ziel V/N</button>`);
+  if(!ar.useWeapon) addChips.push(`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-block="useWeapon" data-tip="Kombiniert diese Aktion mit einer ausgerüsteten Waffe (inkl. Waffenschaden &amp; Waffen-Tags)" class="btn py-0.5 px-2 text-[11px] border-cyan-400/45 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300">+ ⚔️ Mit Waffe</button>`);
+
+  const rollTabsHtml=rollCount>1?`<div class="flex flex-wrap items-center gap-1.5 pb-1.5 border-b border-white/10">
+    ${Array.from({length:rollCount},(_,i)=>{
+      const rm=getPowerActionRollMeta(it,M,S,i);
+      const tLbl=String(rm.rollLabel||'').trim()||`Wurf ${i+1}`;
+      const oppTag=rm.oppDefMode==='attr'?` vs.${rm.oppDefAttr}`:rm.oppDefMode==='manual'?` SG ${rm.oppDefManualDiff}`:'';
+      const pTag=rm.dealsEgDmg?` • ${rm.dmgPool==='ap'?'AP':rm.dmgPool==='map'?'mAP':rm.dmgPool==='ap_map'?'AP+mAP':rm.dmgPool==='mlp'?'mLP':rm.dmgPool==='both'?'LP+mLP':'LP'}`:'';
+      return `<button type="button" data-action="pw-ar-select-roll" data-kind="${kind}" data-id="${it.id}" data-ridx="${i}" class="btn py-0.5 px-2 text-[11px] font-extrabold ${i===rIdx?'btn-pri':'opacity-80 hover:opacity-100'}">${i+1}. ${esc(tLbl)}${esc(oppTag)}${esc(pTag)}</button>`;
+    }).join('')}
+    ${rollCount<6?`<button type="button" data-action="pw-ar-add-roll" data-kind="${kind}" data-id="${it.id}" data-tip="Weiteren Wurf für diese Kraft hinzufügen (z. B. 2. Probe gegen WK für mAP-Abzug)" class="btn py-0.5 px-2 text-[11px] font-bold border-emerald-500/45 bg-emerald-500/10 text-emerald-300">+ Wurf</button>`:''}
+    ${rIdx>0?`<button type="button" data-action="pw-ar-del-roll" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-tip="Diesen Zusatzwurf entfernen" class="btn btn-err py-0.5 px-2 text-[10px] ml-auto">🗑️ Wurf ${rIdx+1}</button>`:''}
+  </div>`:'';
+
+  const oppMode=ar.oppDefMode||'auto';
+  const oppDefRowHtml=`<div class="p-2 rounded-lg border border-white/10 bg-black/15 flex flex-wrap items-center gap-2 text-xs">
+    ${rollCount>1?`<label class="inline-flex items-center gap-1 min-w-0">
+      <span class="text-[10px] font-bold t-mut uppercase shrink-0">Wurf-Name:</span>
+      <input data-pw-ar-inp="${kind}:${it.id}:rollLabel:${rIdx}" type="text" value="${esc(ar.rollLabel||'')}" placeholder="z. B. Ausdauer-Entzug" class="inp py-0.5 px-2 text-xs font-bold w-36 sm:w-44"/>
+    </label>`:''}
+    <label class="inline-flex items-center gap-1.5 min-w-0" data-tip="Welche Gegenprobe das Ziel im Würfelassistenten standardmäßig nutzt (Ziel kann wie immer eigene Fertigkeiten einbringen)">
+      <span class="text-[10px] font-bold t-mut uppercase shrink-0">🛡️ Ziel-Gegenprobe:</span>
+      <select data-pw-ar-sel="${kind}:${it.id}:oppDefMode:${rIdx}" class="inp py-0.5 px-2 text-xs font-bold">
+        <option value="auto" ${oppMode==='auto'?'selected':''}>Auto (Standard)</option>
+        <option value="attr" ${oppMode==='attr'?'selected':''}>Attribut-Test (z. B. KO, WK)</option>
+        <option value="preset" ${oppMode==='preset'?'selected':''}>Abwehr-Preset</option>
+        <option value="manual" ${oppMode==='manual'?'selected':''}>Feste Schwierigkeit</option>
+      </select>
+    </label>
+    ${oppMode==='attr'?`<select data-pw-ar-sel="${kind}:${it.id}:oppDefAttr:${rIdx}" class="inp py-0.5 px-2 text-xs font-black text-cyan-200 border-cyan-400/50">
+      ${ATTRS.map(a=>`<option value="${a.k}" ${(ar.oppDefAttr||'KO')===a.k?'selected':''}>${a.k} – ${a.n}</option>`).join('')}
+    </select><span class="text-[10px] t-mut">(Ziel kann Fertigkeit ergänzen)</span>`:''}
+    ${oppMode==='preset'?`<select data-pw-ar-sel="${kind}:${it.id}:oppDefPreset:${rIdx}" class="inp py-0.5 px-2 text-xs font-bold">
+      <option value="dodge" ${ar.oppDefPreset==='dodge'?'selected':''}>💨 Ausweichen</option>
+      <option value="parry" ${ar.oppDefPreset==='parry'?'selected':''}>🛡️ Parieren</option>
+      <option value="block" ${ar.oppDefPreset==='block'?'selected':''}>🧱 Blocken</option>
+      <option value="attack" ${ar.oppDefPreset==='attack'?'selected':''}>⚔️ Angriff</option>
+    </select>`:''}
+    ${oppMode==='manual'?`<label class="inline-flex items-center gap-1"><span class="text-[10px] t-mut font-bold">SG:</span><input data-pw-ar-inp="${kind}:${it.id}:oppDefManualDiff:${rIdx}" type="number" value="${toInt(ar.oppDefManualDiff,40)}" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/></label>`:''}
+  </div>`;
 
   return `<div class="subcard p-2.5 border bdr-acc bg-acc-soft/10 space-y-2.5 text-xs min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-1.5">
       <div class="flex flex-wrap items-center gap-2 min-w-0">
-        <span class="font-extrabold text-acc">🎲 Würfel-Aktion</span>
+        <span class="font-extrabold text-acc">🎲 Würfel-Aktion${rollCount>1?` (${rollCount} Würfe)`:''}</span>
         ${poolBadgeHtml}
       </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button type="button" data-action="roll-power" data-kind="${kind}" data-id="${it.id}" data-tip="${esc(buildPwActionRollTooltip(it,pm))}" class="btn btn-pri py-0.5 px-2.5 text-[11px] font-black">🎲 Testen</button>
+      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+        ${rollCount===1?`<button type="button" data-action="pw-ar-add-roll" data-kind="${kind}" data-id="${it.id}" data-tip="Zweiten Wurf für diese Kraft hinzufügen (z. B. 1. Wurf vs. KO → AP, 2. Wurf vs. WK → mAP; Kosten nur 1×)" class="btn py-0.5 px-2 text-[11px] font-bold border-emerald-500/45 bg-emerald-500/10 text-emerald-300">+ Weiterer Wurf</button>`:''}
+        <button type="button" data-action="roll-power" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-tip="${esc(buildPwActionRollTooltip(it,pm))}" class="btn btn-pri py-0.5 px-2.5 text-[11px] font-black">🎲 Testen${rollCount>1?` (#${rIdx+1})`:''}</button>
         <button type="button" data-action="toggle-pw-ar" data-kind="${kind}" data-id="${it.id}" data-tip="Würfel-Aktion für diese Karte deaktivieren" class="btn btn-err py-0.5 px-2 text-[11px]">✕ Aus</button>
       </div>
     </div>
+    ${rollTabsHtml}
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
       <div class="min-w-0">
         <label class="block text-[10px] font-bold t-mut uppercase mb-0.5">Testart</label>
-        <select data-pw-ar-sel="${kind}:${it.id}:rollCat" class="inp w-full py-1 px-2 text-xs font-bold">
+        <select data-pw-ar-sel="${kind}:${it.id}:rollCat:${rIdx}" class="inp w-full py-1 px-2 text-xs font-bold">
           ${rollCats.map(rc=>`<option value="${rc.v}" ${ar.rollCat===rc.v?'selected':''}>${rc.l}</option>`).join('')}
         </select>
       </div>
       <div class="min-w-0">
         <label class="block text-[10px] font-bold t-mut uppercase mb-0.5">Fertigkeit (Tab 2)</label>
-        <select data-pw-ar-sel="${kind}:${it.id}:skillId" class="inp w-full py-1 px-2 text-xs font-bold">
+        <select data-pw-ar-sel="${kind}:${it.id}:skillId:${rIdx}" class="inp w-full py-1 px-2 text-xs font-bold">
           <option value="" ${!pm.sk?'selected':''}>— Keine Fertigkeit (+0) —</option>
           ${sortedSkills.map(sk=>`<option value="${esc(sk.id)}" ${pm.sk?.id===sk.id?'selected':''}>${esc(String(sk.name).trim())} (${fmtSign(getSkBonus(sk))} • ${sk.linkedAttr})</option>`).join('')}
           ${pm.missingSkillName?`<option value="__missing__" disabled selected>⚠ ${esc(pm.missingSkillName)} (nicht in Tab 2)</option>`:''}
@@ -628,12 +674,13 @@ export function renderPwActionRollEditor(kind,it,opts={}){
       </div>
       <div class="min-w-0">
         <label class="block text-[10px] font-bold t-mut uppercase mb-0.5">Attribut</label>
-        <select data-pw-ar-sel="${kind}:${it.id}:attrKey" class="inp w-full py-1 px-2 text-xs font-bold">
+        <select data-pw-ar-sel="${kind}:${it.id}:attrKey:${rIdx}" class="inp w-full py-1 px-2 text-xs font-bold">
           <option value="" ${!ar.attrKey?'selected':''}>${esc(autoAttrLbl)}</option>
           ${ATTRS.map(a=>`<option value="${a.k}" ${ar.attrKey===a.k?'selected':''}>${a.k} – ${a.n} (${getAttrTot(a.k,M)})</option>`).join('')}
         </select>
       </div>
     </div>
+    ${oppDefRowHtml}
     ${activeBlocks.length?`<div class="space-y-1.5">${activeBlocks.join('')}</div>`:''}
     ${addChips.length?`<div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10"><span class="text-[10px] font-extrabold t-mut uppercase mr-0.5">+ Baustein:</span>${addChips.join('')}</div>`:''}
   </div>`;
@@ -641,54 +688,68 @@ export function renderPwActionRollEditor(kind,it,opts={}){
 
 export function renderPwActionRollViewStrip(kind,it,pm){
   if(!pm||!pm.enabled) return '';
-  const rollIcon=pm.rollCat==='Trefferwurf'?'⚔️':pm.rollCat==='Parieren'?'🛡️':pm.rollCat==='Blocken'?'🧱':pm.rollCat==='Ausweichen'?'💨':'🎲';
-  const testBits=[];
-  if(pm.sk) testBits.push(pm.sk.name);
-  if(pm.attrKey) testBits.push(pm.attrKey);
-  const testTxt=testBits.length?testBits.join(' + '):pm.rollCat;
-  const chips=[];
-  if(pm.hasSelfMod){
-    const isDis=pm.selfModKind==='dis';
-    chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border ${isDis?'border-rose-500/45 bg-rose-500/15 text-rose-700 dark:text-rose-300':'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'}">${fmtSign(pm.selfModVal)}${isDis?'N':'V'}</span>`);
-  }
-  if(pm.dealsEgDmg){
-    const isFix=pm.dmgMode==='fixed';
-    const fmtDmg=(v)=>isFix?`${v}`:`EG${v?` ${fmtSign(v)}`:''}`;
-    if(pm.dmgPool==='both'){
-      const lpDt=pm.replaceDmgType&&pm.dmgType?` → ${pm.dmgType}`:'';
-      const mlpDt=pm.replaceDmgTypeMlp&&pm.dmgTypeMlp?` → ${pm.dmgTypeMlp}`:'';
-      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-rose-500/45 bg-rose-500/15 text-rose-200">❤️ ${esc(fmtDmg(pm.dmgBonusVal))}${esc(lpDt)}</span>`);
-      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-indigo-400/50 bg-indigo-500/15 text-indigo-200">🧠 ${esc(fmtDmg(pm.dmgBonusMlpVal))}${esc(mlpDt)}</span>`);
-    }else if(pm.dmgPool==='ap_map'){
-      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-amber-400/55 bg-amber-500/15 text-amber-200">⚡ ${esc(fmtDmg(pm.dmgBonusApVal))} AP</span>`);
-      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-sky-400/55 bg-sky-500/15 text-sky-200">🔷 ${esc(fmtDmg(pm.dmgBonusMapVal))} mAP</span>`);
-    }else if(pm.dmgPool==='ap'){
-      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-amber-400/55 bg-amber-500/15 text-amber-200">⚡ ${esc(fmtDmg(pm.dmgBonusApVal))} AP</span>`);
-    }else if(pm.dmgPool==='map'){
-      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-sky-400/55 bg-sky-500/15 text-sky-200">🔷 ${esc(fmtDmg(pm.dmgBonusMapVal))} mAP</span>`);
-    }else if(pm.dmgPool==='mlp'){
-      const dtTxt=pm.replaceDmgTypeMlp&&pm.dmgTypeMlp?` → ${pm.dmgTypeMlp}`:'';
-      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-indigo-400/50 bg-indigo-500/15 text-indigo-200">🧠 ${esc(fmtDmg(pm.dmgBonusMlpVal))}${esc(dtTxt)} (mLP)</span>`);
-    }else{
-      const dtTxt=pm.replaceDmgType&&pm.dmgType?` → ${pm.dmgType}`:'';
-      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300">💥 ${esc(fmtDmg(pm.dmgBonusVal))}${esc(dtTxt)}</span>`);
+  const rollCount=getPowerRollCount(it);
+  const renderOneRollRow=(rPm,rIdx)=>{
+    const rollIcon=rPm.rollCat==='Trefferwurf'?'⚔️':rPm.rollCat==='Parieren'?'🛡️':rPm.rollCat==='Blocken'?'🧱':rPm.rollCat==='Ausweichen'?'💨':'🎲';
+    const testBits=[];
+    if(rPm.sk) testBits.push(rPm.sk.name);
+    if(rPm.attrKey) testBits.push(rPm.attrKey);
+    const customLbl=String(rPm.rollLabel||'').trim();
+    const testTxt=(rollCount>1?`${rIdx+1}. ${customLbl?customLbl+': ':''}`:'')+(testBits.length?testBits.join(' + '):rPm.rollCat);
+    const chips=[];
+    if(rPm.oppDefMode==='attr'){
+      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black border border-cyan-400/45 bg-cyan-500/12 text-cyan-200">🛡️ vs. ${esc(rPm.oppDefAttr)}</span>`);
+    }else if(rPm.oppDefMode==='manual'){
+      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black border border-white/20 bg-black/25 t-mut tabular">SG ${rPm.oppDefManualDiff}</span>`);
     }
+    if(rPm.hasSelfMod){
+      const isDis=rPm.selfModKind==='dis';
+      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border ${isDis?'border-rose-500/45 bg-rose-500/15 text-rose-700 dark:text-rose-300':'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'}">${fmtSign(rPm.selfModVal)}${isDis?'N':'V'}</span>`);
+    }
+    if(rPm.dealsEgDmg){
+      const isFix=rPm.dmgMode==='fixed';
+      const fmtDmg=(v)=>isFix?`${v}`:`EG${v?` ${fmtSign(v)}`:''}`;
+      if(rPm.dmgPool==='both'){
+        const lpDt=rPm.replaceDmgType&&rPm.dmgType?` → ${rPm.dmgType}`:'';
+        const mlpDt=rPm.replaceDmgTypeMlp&&rPm.dmgTypeMlp?` → ${rPm.dmgTypeMlp}`:'';
+        chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-rose-500/45 bg-rose-500/15 text-rose-200">❤️ ${esc(fmtDmg(rPm.dmgBonusVal))}${esc(lpDt)}</span>`);
+        chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-indigo-400/50 bg-indigo-500/15 text-indigo-200">🧠 ${esc(fmtDmg(rPm.dmgBonusMlpVal))}${esc(mlpDt)}</span>`);
+      }else if(rPm.dmgPool==='ap_map'){
+        chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-amber-400/55 bg-amber-500/15 text-amber-200">⚡ ${esc(fmtDmg(rPm.dmgBonusApVal))} AP</span>`);
+        chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-sky-400/55 bg-sky-500/15 text-sky-200">🔷 ${esc(fmtDmg(rPm.dmgBonusMapVal))} mAP</span>`);
+      }else if(rPm.dmgPool==='ap'){
+        chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-amber-400/55 bg-amber-500/15 text-amber-200">⚡ ${esc(fmtDmg(rPm.dmgBonusApVal))} AP</span>`);
+      }else if(rPm.dmgPool==='map'){
+        chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-sky-400/55 bg-sky-500/15 text-sky-200">🔷 ${esc(fmtDmg(rPm.dmgBonusMapVal))} mAP</span>`);
+      }else if(rPm.dmgPool==='mlp'){
+        const dtTxt=rPm.replaceDmgTypeMlp&&rPm.dmgTypeMlp?` → ${rPm.dmgTypeMlp}`:'';
+        chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-indigo-400/50 bg-indigo-500/15 text-indigo-200">🧠 ${esc(fmtDmg(rPm.dmgBonusMlpVal))}${esc(dtTxt)} (mLP)</span>`);
+      }else{
+        const dtTxt=rPm.replaceDmgType&&rPm.dmgType?` → ${rPm.dmgType}`:'';
+        chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300">💥 ${esc(fmtDmg(rPm.dmgBonusVal))}${esc(dtTxt)}</span>`);
+      }
+    }
+    if(rPm.hasTargetMod){
+      const tIsDis=rPm.targetModKind==='dis';
+      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-indigo-400/50 bg-indigo-500/15 text-indigo-700 dark:text-indigo-200">🎯 Ziel ${fmtSign(rPm.targetModVal)}${tIsDis?'N':'V'}</span>`);
+    }
+    if(rPm.useWeapon){
+      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black border border-cyan-400/50 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200">⚔️ +Waffe</span>`);
+    }
+    return `<div class="flex flex-wrap items-center gap-1.5">
+      <button type="button" data-action="roll-power" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-tip="${esc(buildPwActionRollTooltip(it,rPm))}" class="inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[11px] font-extrabold border bdr-acc bg-acc-soft text-acc hover:brightness-110 transition-all cursor-pointer tabular">
+        <span>${rollIcon}</span>
+        <span>${esc(testTxt)}</span>
+        ${testBits.length?`<strong class="px-1 rounded bg-black/20">${rPm.pool}</strong>`:''}
+      </button>
+      ${chips.join('')}
+    </div>`;
+  };
+  const rows=[renderOneRollRow(pm,0)];
+  for(let i=1;i<rollCount;i++){
+    rows.push(renderOneRollRow(getPowerActionRollMeta(it,null,S,i),i));
   }
-  if(pm.hasTargetMod){
-    const tIsDis=pm.targetModKind==='dis';
-    chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-indigo-400/50 bg-indigo-500/15 text-indigo-700 dark:text-indigo-200">🎯 Ziel ${fmtSign(pm.targetModVal)}${tIsDis?'N':'V'}</span>`);
-  }
-  if(pm.useWeapon){
-    chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black border border-cyan-400/50 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200">⚔️ +Waffe</span>`);
-  }
-  return `<div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10">
-    <button type="button" data-action="roll-power" data-kind="${kind}" data-id="${it.id}" data-tip="${esc(buildPwActionRollTooltip(it,pm))}" class="inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[11px] font-extrabold border bdr-acc bg-acc-soft text-acc hover:brightness-110 transition-all cursor-pointer tabular">
-      <span>${rollIcon}</span>
-      <span>${esc(testTxt)}</span>
-      ${testBits.length?`<strong class="px-1 rounded bg-black/20">${pm.pool}</strong>`:''}
-    </button>
-    ${chips.join('')}
-  </div>`;
+  return `<div class="space-y-1 pt-1 border-t border-white/10">${rows.join('')}</div>`;
 }
 
 export function renderPwCard(kind,it,idx,listLen,opts={}){
@@ -1476,10 +1537,11 @@ export function addCustomPwTagFromInput(kind,id){
   save(); hooks.renderMain?.();
 }
 
-export function addCustomDmgTypeFromPwInput(kind,id,pool='lp'){
+export function addCustomDmgTypeFromPwInput(kind,id,pool='lp',rollIdx=0){
   const it=findPwItem(kind,id); if(!it) return;
   const isMlp=pool==='mlp';
-  const inp=document.querySelector(`[data-pw-ar-newdt="${kind}:${id}:${isMlp?'mlp':'lp'}"]`)||document.querySelector(`[data-pw-ar-newdt="${kind}:${id}"]`);
+  const rIdx=Math.max(0,toInt(rollIdx,0));
+  const inp=document.querySelector(`[data-pw-ar-newdt="${kind}:${id}:${isMlp?'mlp':'lp'}:${rIdx}"]`)||document.querySelector(`[data-pw-ar-newdt="${kind}:${id}:${isMlp?'mlp':'lp'}"]`)||document.querySelector(`[data-pw-ar-newdt="${kind}:${id}"]`);
   const raw=String(inp?.value||'').trim();
   if(!raw) return;
   const list=isMlp?getSheetMlpDmgTypeList(S):getSheetDmgTypeList(S);
@@ -1489,17 +1551,18 @@ export function addCustomDmgTypeFromPwInput(kind,id,pool='lp'){
     if(isMlp) S.mlpDmgTypeList=[...list,canon];
     else S.dmgTypeList=[...list,canon];
   }
-  it.actionRoll=normActionRoll(it.actionRoll);
-  it.actionRoll.enabled=true;
-  it.actionRoll.dealsEgDmg=true;
+  const ar=getPowerRollAt(it,rIdx);
+  ar.enabled=true;
+  ar.dealsEgDmg=true;
   if(isMlp){
-    it.actionRoll.replaceDmgTypeMlp=true;
-    if(!it.actionRoll.dmgTypesMlp.some(x=>x.toLowerCase()===canon.toLowerCase())) it.actionRoll.dmgTypesMlp.push(canon);
+    ar.replaceDmgTypeMlp=true;
+    if(!ar.dmgTypesMlp.some(x=>x.toLowerCase()===canon.toLowerCase())) ar.dmgTypesMlp.push(canon);
   }else{
-    it.actionRoll.replaceDmgType=true;
-    if(!it.actionRoll.dmgTypes.some(x=>x.toLowerCase()===canon.toLowerCase())) it.actionRoll.dmgTypes.push(canon);
-    it.actionRoll.dmgType=it.actionRoll.dmgTypes[0]||canon;
+    ar.replaceDmgType=true;
+    if(!ar.dmgTypes.some(x=>x.toLowerCase()===canon.toLowerCase())) ar.dmgTypes.push(canon);
+    ar.dmgType=ar.dmgTypes[0]||canon;
   }
+  setPowerRollAt(it,rIdx,ar);
   if(inp) inp.value='';
   syncDiceFromSheet();
   hooks.renderMain?.();
