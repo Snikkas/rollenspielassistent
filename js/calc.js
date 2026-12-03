@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, S, D, UI
+  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, S, D, UI
 } from './state.js';
 import {
   getEffectiveWeaponAmmo
@@ -2686,18 +2686,23 @@ export function evalPowerDmgBonus(rawBonus,M=null,sheet=S){
   return {val:0,ok:false,isFormula:true,raw,breakdown:res.error||'Ungültige Formel'};
 }
 
-export function getPowerActionRollMeta(it,M=null,sheet=S){
+export function getPowerActionRollMeta(it,M=null,sheet=S,rollIdx=0){
   const mods=M||calcActiveMods(sheet);
-  const ar=normActionRoll(it?.actionRoll);
+  const rawAr=(rollIdx>0&&Array.isArray(it?.extraRolls)&&it.extraRolls[rollIdx-1])?it.extraRolls[rollIdx-1]:it?.actionRoll;
+  const ar=normActionRoll(rawAr);
+  if(rollIdx>0&&rawAr&&rawAr.enabled===undefined) ar.enabled=true;
   const sk=resolvePowerActionSkill(ar,sheet);
   const skBonus=sk?getSkBonus(sk):0;
   const attrKey=ATTRS.some(a=>a.k===ar.attrKey)?ar.attrKey:(sk&&ATTRS.some(a=>a.k===sk.linkedAttr)?sk.linkedAttr:'');
   const attrVal=attrKey?getAttrTot(attrKey,mods,sheet):0;
   const pool=attrVal+skBonus;
   const rollCat=ar.rollCat||'Normaler Test';
-  const dmgPool=['lp','mlp','both'].includes(ar.dmgPool)?ar.dmgPool:'lp';
+  const dmgPool=normDmgPool(ar.dmgPool);
+  const dmgMode=ar.dmgMode==='fixed'?'fixed':'eg';
   const bonusEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonus,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
   const bonusMlpEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonusMlp,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
+  const bonusApEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonusAp,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
+  const bonusMapEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonusMap,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
   const dmgTypes=Array.isArray(ar.dmgTypes)&&ar.dmgTypes.length?ar.dmgTypes:(ar.replaceDmgType&&ar.dmgType?[ar.dmgType]:[]);
   const dmgTypesMlp=Array.isArray(ar.dmgTypesMlp)?ar.dmgTypesMlp:[];
   const replaceDmgType=Boolean(ar.dealsEgDmg&&ar.replaceDmgType&&dmgTypes.length);
@@ -2708,6 +2713,8 @@ export function getPowerActionRollMeta(it,M=null,sheet=S){
   const missingSkillName=(!sk&&ar.skillName)?ar.skillName:'';
   return {
     enabled:Boolean(ar.enabled),
+    rollIdx:Math.max(0,toInt(rollIdx,0)),
+    rollLabel:ar.rollLabel||'',
     ar,
     sk,
     skBonus,
@@ -2717,11 +2724,16 @@ export function getPowerActionRollMeta(it,M=null,sheet=S){
     pool,
     rollCat,
     dealsEgDmg:Boolean(ar.dealsEgDmg),
+    dmgMode,
     dmgPool,
     dmgBonusVal:bonusEval.val,
     dmgBonusEval:bonusEval,
     dmgBonusMlpVal:bonusMlpEval.val,
     dmgBonusMlpEval:bonusMlpEval,
+    dmgBonusApVal:bonusApEval.val,
+    dmgBonusApEval:bonusApEval,
+    dmgBonusMapVal:bonusMapEval.val,
+    dmgBonusMapEval:bonusMapEval,
     replaceDmgType,
     dmgType:dmgTypeStr,
     dmgTypes,
@@ -2735,7 +2747,11 @@ export function getPowerActionRollMeta(it,M=null,sheet=S){
     hasTargetMod:Boolean(ar.hasTargetMod&&ar.targetModVal>0),
     targetModKind:ar.targetModKind,
     targetModVal:ar.targetModVal,
-    useWeapon:Boolean(ar.useWeapon)
+    useWeapon:Boolean(ar.useWeapon),
+    oppDefMode:ar.oppDefMode||'auto',
+    oppDefAttr:ar.oppDefAttr||'KO',
+    oppDefPreset:ar.oppDefPreset||'dodge',
+    oppDefManualDiff:ar.oppDefManualDiff??40
   };
 }
 

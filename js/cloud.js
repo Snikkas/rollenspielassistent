@@ -2383,6 +2383,7 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
     charId:id,
     deltas,
     clampMax:Boolean(opts?.clampMax),
+    apOverflowToLp:Boolean(opts?.apOverflowToLp),
     logText:String(logText||'').trim(),
     ts:stamp(),
     actorUser:String(CLOUD.currentUser||'').trim(),
@@ -2440,9 +2441,10 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
           if(row) row.current=val;
         });
       }
-      if(payload.logText){
+      const effLog=String(data.logText||payload.logText||'').trim();
+      if(effLog){
         if(!Array.isArray(S.chronicleLog)) S.chronicleLog=[];
-        S.chronicleLog.unshift({id:uid(),ts:data.updatedAt||payload.ts,text:payload.logText});
+        S.chronicleLog.unshift({id:uid(),ts:data.updatedAt||payload.ts,text:effLog});
         if(S.chronicleLog.length>300) S.chronicleLog.length=300;
       }
       save(false);

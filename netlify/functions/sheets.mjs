@@ -264,18 +264,54 @@ async function handleDeltaResource(store, body) {
     apCurrent: toIntSafe(sheet._summary?.apMax ?? sheet.secondary?.apMax, 3),
     mapCurrent: toIntSafe(sheet._summary?.mapMax ?? sheet.secondary?.mapMax, 3)
   };
+  const apOverflowToLp = Boolean(body?.apOverflowToLp);
+  const overflow = { apExcess: 0, lpLoss: 0, mapExcess: 0, mlpLoss: 0 };
   for (const [k, d] of Object.entries(appliedDeltas)) {
     const defVal = (k === "apCurrent" || k === "mapCurrent") ? 3 : 8;
     const prev = toIntSafe(sheet.secondary[k], defVal);
     let next = clampVal(prev, d, maxByKey[k]);
-    if (k === "apCurrent" || k === "mapCurrent") next = Math.max(0, next);
+    if (k === "apCurrent" || k === "mapCurrent") {
+      if (apOverflowToLp && d < 0 && next < 0) {
+        const excess = Math.abs(next);
+        if (k === "apCurrent") {
+          overflow.apExcess += excess;
+          overflow.lpLoss += excess * 2;
+        } else {
+          overflow.mapExcess += excess;
+          overflow.mlpLoss += excess * 2;
+        }
+      }
+      next = Math.max(0, next);
+    }
     before[k] = prev;
     after[k] = next;
     sheet.secondary[k] = next;
   }
+  if (overflow.lpLoss > 0) {
+    const prevLp = before.lpCurrent !== undefined ? before.lpCurrent : toIntSafe(sheet.secondary.lpCurrent, 8);
+    const curLp = toIntSafe(sheet.secondary.lpCurrent, 8);
+    const nextLp = curLp - overflow.lpLoss;
+    before.lpCurrent = prevLp;
+    after.lpCurrent = nextLp;
+    sheet.secondary.lpCurrent = nextLp;
+  }
+  if (overflow.mlpLoss > 0) {
+    const prevMlp = before.mlpCurrent !== undefined ? before.mlpCurrent : toIntSafe(sheet.secondary.mlpCurrent, 8);
+    const curMlp = toIntSafe(sheet.secondary.mlpCurrent, 8);
+    const nextMlp = curMlp - overflow.mlpLoss;
+    before.mlpCurrent = prevMlp;
+    after.mlpCurrent = nextMlp;
+    sheet.secondary.mlpCurrent = nextMlp;
+  }
 
   const ts = String(body?.ts || "").trim() || makeDeStamp();
-  const logText = String(body?.logText || "").trim();
+  let logText = String(body?.logText || "").trim();
+  const ovParts = [];
+  if (overflow.lpLoss > 0) ovParts.push(`AP-Überlauf (${overflow.apExcess}×2) → −${overflow.lpLoss} LP`);
+  if (overflow.mlpLoss > 0) ovParts.push(`mAP-Überlauf (${overflow.mapExcess}×2) → −${overflow.mlpLoss} mLP`);
+  if (logText && ovParts.length && !/überlauf/i.test(logText)) {
+    logText = `${logText} • ⚠️ ${ovParts.join(" | ")}`;
+  }
   if (logText) {
     if (!Array.isArray(sheet.chronicleLog)) sheet.chronicleLog = [];
     sheet.chronicleLog.unshift({
@@ -299,6 +335,8 @@ async function handleDeltaResource(store, body) {
     name: sheet.profile?.name || "Charakter",
     before,
     after,
+    overflow,
+    logText,
     secondary: {
       lpCurrent: toIntSafe(sheet.secondary.lpCurrent, 8),
       mlpCurrent: toIntSafe(sheet.secondary.mlpCurrent, 8),

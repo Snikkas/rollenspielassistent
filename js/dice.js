@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
 } from './state.js';
 import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal
@@ -433,13 +433,21 @@ export function buildAdvSrcShortList(T){
   return parts;
 }
 export const isLobbyNeutralDice=()=>Boolean(UI.inLobby);
+export function fmtAtkPoolSfx(poolRaw){
+  const p = normDmgPool(poolRaw);
+  if(p==='mlp') return ' [mLP]';
+  if(p==='both') return ' [LP+mLP]';
+  if(p==='ap') return ' [AP]';
+  if(p==='map') return ' [mAP]';
+  if(p==='ap_map') return ' [AP+mAP]';
+  return '';
+}
 export function doesWeaponApplyToPool(weapon, atkPool = D.atkPool, wRollCat = D.wRollCat){
   if(!weapon) return false;
   if(wRollCat !== 'Trefferwurf') return true;
-  if(atkPool === 'both') return true;
-  const wpPool = ['lp','mlp','both'].includes(weapon.dmgPool) ? weapon.dmgPool : 'lp';
-  if(wpPool === 'both') return true;
-  return wpPool === (atkPool === 'mlp' ? 'mlp' : 'lp');
+  const targetPools = expandDmgPools(atkPool);
+  const wpPools = expandDmgPools(weapon.dmgPool);
+  return targetPools.some(tp => wpPools.includes(tp));
 }
 export function getEffectiveDiceWeaponId(){
   if(isLobbyNeutralDice() || !D.weaponId) return null;
@@ -547,7 +555,7 @@ export function applyDiceAutoAdvDis(resetManual=false,M=isLobbyNeutralDice()?{te
   let c1RawAutoAdv=r1.rawAutoAdv||0;
   let c1RawAutoDis=r1.rawAutoDis||0;
   const c1AdvSrc=[...(r1.src||[])];
-  const isAimCapable=(effCat==='Trefferwurf'||Boolean(effPw?.meta?.dealsEgDmg))&&D.atkPool!=='mlp';
+  const isAimCapable=(effCat==='Trefferwurf'||Boolean(effPw?.meta?.dealsEgDmg))&&expandDmgPools(D.atkPool).includes('lp');
   const aimInfo=isAimCapable?resolveDiceAimInfo(opp):null;
   if(isAimCapable&&aimInfo&&aimInfo.active){
     const ovrSfx=aimInfo.isOvr?' • Overwrite':'';
@@ -689,8 +697,7 @@ export function selectDiceWeapon(itemRef){
       D.attrKey=sm.attrKey;
       D.skillId=sm.sk?sm.sk.id:null;
       if(D.wRollCat==='Trefferwurf'){
-        const shPool=['lp','mlp','both'].includes(sh.dmgPool)?sh.dmgPool:'lp';
-        D.atkPool=shPool;
+        D.atkPool=normDmgPool(sh.dmgPool);
       }
       D.cMode='breakdown';
       D.cAttr=sm.attrVal;
@@ -718,8 +725,7 @@ export function selectDiceWeapon(itemRef){
     D.attrKey=wm.attrKey;
     D.skillId=wm.sk?wm.sk.id:null;
     if(D.wRollCat==='Trefferwurf'){
-      const wpPool=['lp','mlp','both'].includes(w.dmgPool)?w.dmgPool:'lp';
-      D.atkPool=wpPool;
+      D.atkPool=normDmgPool(w.dmgPool);
     }
     D.cMode='breakdown';
     D.cAttr=wm.attrVal;
@@ -740,7 +746,7 @@ export function openWeaponRoll(weaponId,wRollCat='Trefferwurf'){
   const wm=getWeaponRollMeta(w);
   D.powerKind=null; D.powerId=null;
   D.weaponId=w.id; D.shieldId=null; D.wRollCat=cat; D.dualWieldOvr='auto'; D.prepPaused=false; D.critOff=0; D.sitActive={};
-  D.atkPool=['lp','mlp','both'].includes(w.dmgPool)?w.dmgPool:'lp';
+  D.atkPool=normDmgPool(w.dmgPool);
   D.attrKey=wm.attrKey; D.skillId=wm.sk?wm.sk.id:null;
   if(D.dMode==='character'){
     D.oppKind='preset';
@@ -755,7 +761,7 @@ export function openWeaponRoll(weaponId,wRollCat='Trefferwurf'){
   }else{D.cSkill='0';}
   D.cDirect=wm.pool;
   const wName=String(w.name||'').trim()||getWeaponSubtype(w.wType).label;
-  const poolSfx=(cat==='Trefferwurf'?(D.atkPool==='mlp'?' [mLP]':D.atkPool==='both'?' [LP+mLP]':''):'');
+  const poolSfx=(cat==='Trefferwurf'?fmtAtkPoolSfx(D.atkPool):'');
   D.label=wm.sk?`${cat}${poolSfx}: ${wName} • ${wm.sk.name} (${fmtSign(wm.skBonus)}) + ${wm.attrKey} (${wm.attrVal})`:`${cat}${poolSfx}: ${wName} • ${wm.attrKey} (${wm.attrVal})`;
   D.open=true;
   hooks.renderHeader?.(); renderDice();
@@ -767,7 +773,7 @@ export function openShieldRoll(armorId,wRollCat='Blocken'){
   const sm=getShieldRollMeta(sh);
   D.powerKind=null; D.powerId=null;
   D.weaponId=null; D.shieldId=sh.id; D.wRollCat=cat; D.dualWieldOvr='auto'; D.prepPaused=false; D.critOff=0; D.sitActive={};
-  D.atkPool=['lp','mlp','both'].includes(sh.dmgPool)?sh.dmgPool:'lp';
+  D.atkPool=normDmgPool(sh.dmgPool);
   D.attrKey=sm.attrKey; D.skillId=sm.sk?sm.sk.id:null;
   if(D.dMode==='character'){
     D.oppKind='preset';
@@ -782,7 +788,7 @@ export function openShieldRoll(armorId,wRollCat='Blocken'){
   }else{D.cSkill='0';}
   D.cDirect=sm.pool;
   const shName=String(sh.name||'').trim()||'Schild';
-  const poolSfx=(cat==='Trefferwurf'?(D.atkPool==='mlp'?' [mLP]':D.atkPool==='both'?' [LP+mLP]':''):'');
+  const poolSfx=(cat==='Trefferwurf'?fmtAtkPoolSfx(D.atkPool):'');
   D.label=sm.sk?`${cat}${poolSfx}: 🛡️ ${shName} • ${sm.sk.name} (${fmtSign(sm.skBonus)}) + ${sm.attrKey} (${sm.attrVal})`:`${cat}${poolSfx}: 🛡️ ${shName} • ${sm.attrKey} (${sm.attrVal})`;
   D.open=true;
   hooks.renderHeader?.(); renderDice();
@@ -897,7 +903,7 @@ export function syncDiceFromSheet(){
       D.cDirect=av+effSk;
       const pwName=String(pw.name||'').trim()||(k==='augment'?'Augment':'Kraft');
       const wpSfx=wp?` + ${String(wp.name||'').trim()||getWeaponSubtype(wp.wType).label}`:(sh?` + 🛡️ ${String(sh.name||'').trim()||'Schild'}`:'');
-      const poolSfx=(D.wRollCat==='Trefferwurf'||pm.dealsEgDmg)?(D.atkPool==='mlp'?' [mLP]':D.atkPool==='both'?' [LP+mLP]':''):'';
+      const poolSfx=(D.wRollCat==='Trefferwurf'||pm.dealsEgDmg)?fmtAtkPoolSfx(D.atkPool):'';
       const parts=[];
       if(sk) parts.push(`${sk.name} (${fmtSign(b)})`);
       if(ak) parts.push(`${ak} (${av})`);
@@ -909,7 +915,7 @@ export function syncDiceFromSheet(){
       D.powerId=null;
     }
   }
-  const poolSfx=(D.wRollCat==='Trefferwurf'?(D.atkPool==='mlp'?' [mLP]':D.atkPool==='both'?' [LP+mLP]':''):'');
+  const poolSfx=(D.wRollCat==='Trefferwurf'?fmtAtkPoolSfx(D.atkPool):'');
   if(D.weaponId){
     const w=S.weapons.find(x=>x.id===D.weaponId);
     if(w){
@@ -1280,7 +1286,7 @@ export function renderDice(){
     const isHitMode=curCat==='Trefferwurf';
     const isDmgCapable=isHitMode||Boolean(activePw?.meta?.dealsEgDmg);
     const isBlockMode=curCat==='Blocken';
-    const atkPool=['lp','mlp','both'].includes(D.atkPool)?D.atkPool:'lp';
+    const atkPool=normDmgPool(D.atkPool);
     const showWeaponBar=!isNeutral&&(isHitMode||curCat==='Parieren'||isBlockMode||Boolean(activeItem))&&(!activePw||activePw.meta.useWeapon);
 
     let powerRowHtml='';
@@ -1294,7 +1300,11 @@ export function renderDice(){
         if(pm.sk) pBits.push(pm.sk.name);
         if(pm.attrKey) pBits.push(pm.attrKey);
         const dmgSfx=pm.dealsEgDmg
-          ?(pm.dmgPool==='both'?' • LP+mLP':(pm.dmgPool==='mlp'?(pm.replaceDmgTypeMlp&&pm.dmgTypeMlp?` • ${pm.dmgTypeMlp} (mLP)`:' • EG mLP'):(pm.replaceDmgType&&pm.dmgType?` • ${pm.dmgType}`:' • EG')))
+          ?(pm.dmgPool==='both'?' • LP+mLP'
+            :pm.dmgPool==='ap_map'?' • AP+mAP'
+            :pm.dmgPool==='ap'?' • AP'
+            :pm.dmgPool==='map'?' • mAP'
+            :(pm.dmgPool==='mlp'?(pm.replaceDmgTypeMlp&&pm.dmgTypeMlp?` • ${pm.dmgTypeMlp} (mLP)`:' • EG mLP'):(pm.replaceDmgType&&pm.dmgType?` • ${pm.dmgType}`:' • EG')))
           :'';
         const parSfx=entry.parentName?` [↳ ${entry.parentName}]`:'';
         return `<option value="${esc(entry.ref)}" ${curPwRef===entry.ref?'selected':''}>${entry.kind==='augment'?'🧩':'✨'} ${esc(entry.name)}${parSfx}${pBits.length?` (${pBits.join('+')} = ${pm.pool})`:''}${dmgSfx}</option>`;
@@ -1311,21 +1321,26 @@ export function renderDice(){
           pills.push(`<span class="px-1.5 py-0.5 rounded border text-[10px] font-black tabular ${isDis?'border-rose-400/50 bg-rose-500/15 text-rose-200':'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'}">${fmtSign(pm.selfModVal)}${isDis?'N':'V'}</span>`);
         }
         if(pm.dealsEgDmg){
+          const isFix=pm.dmgMode==='fixed';
+          const fmtAmt=(v)=>isFix?`${v}`:`EG${v?` ${fmtSign(v)}`:''}`;
           if(atkPool==='both'){
             const lpDt=pm.replaceDmgType&&pm.dmgType?pm.dmgType:'Grundschaden';
-            const lpBon=pm.dmgBonusVal?` ${fmtSign(pm.dmgBonusVal)}`:'';
             const mlpDt=pm.replaceDmgTypeMlp&&pm.dmgTypeMlp?pm.dmgTypeMlp:'mLP';
-            const mlpBon=pm.dmgBonusMlpVal?` ${fmtSign(pm.dmgBonusMlpVal)}`:'';
-            pills.push(`<span class="px-1.5 py-0.5 rounded border border-rose-400/55 bg-rose-500/15 text-rose-200 text-[10px] font-black tabular">❤️ EG${esc(lpBon)} → ${esc(lpDt)}</span>`);
-            pills.push(`<span class="px-1.5 py-0.5 rounded border border-indigo-400/55 bg-indigo-500/15 text-indigo-200 text-[10px] font-black tabular">🧠 EG${esc(mlpBon)} → ${esc(mlpDt)}</span>`);
+            pills.push(`<span class="px-1.5 py-0.5 rounded border border-rose-400/55 bg-rose-500/15 text-rose-200 text-[10px] font-black tabular">❤️ ${esc(fmtAmt(pm.dmgBonusVal))} → ${esc(lpDt)}</span>`);
+            pills.push(`<span class="px-1.5 py-0.5 rounded border border-indigo-400/55 bg-indigo-500/15 text-indigo-200 text-[10px] font-black tabular">🧠 ${esc(fmtAmt(pm.dmgBonusMlpVal))} → ${esc(mlpDt)}</span>`);
+          }else if(atkPool==='ap_map'){
+            pills.push(`<span class="px-1.5 py-0.5 rounded border border-amber-400/55 bg-amber-500/15 text-amber-200 text-[10px] font-black tabular">⚡ ${esc(fmtAmt(pm.dmgBonusApVal))} AP</span>`);
+            pills.push(`<span class="px-1.5 py-0.5 rounded border border-sky-400/55 bg-sky-500/15 text-sky-200 text-[10px] font-black tabular">🔷 ${esc(fmtAmt(pm.dmgBonusMapVal))} mAP</span>`);
+          }else if(atkPool==='ap'){
+            pills.push(`<span class="px-1.5 py-0.5 rounded border border-amber-400/55 bg-amber-500/15 text-amber-200 text-[10px] font-black tabular">⚡ ${esc(fmtAmt(pm.dmgBonusApVal))} AP</span>`);
+          }else if(atkPool==='map'){
+            pills.push(`<span class="px-1.5 py-0.5 rounded border border-sky-400/55 bg-sky-500/15 text-sky-200 text-[10px] font-black tabular">🔷 ${esc(fmtAmt(pm.dmgBonusMapVal))} mAP</span>`);
           }else if(atkPool==='mlp'){
             const mlpDt=pm.replaceDmgTypeMlp&&pm.dmgTypeMlp?pm.dmgTypeMlp:'Grundschaden';
-            const mlpBon=pm.dmgBonusMlpVal?` ${fmtSign(pm.dmgBonusMlpVal)}`:'';
-            pills.push(`<span class="px-1.5 py-0.5 rounded border border-indigo-400/55 bg-indigo-500/15 text-indigo-200 text-[10px] font-black tabular">🧠 EG${esc(mlpBon)} → ${esc(mlpDt)} (mLP)</span>`);
+            pills.push(`<span class="px-1.5 py-0.5 rounded border border-indigo-400/55 bg-indigo-500/15 text-indigo-200 text-[10px] font-black tabular">🧠 ${esc(fmtAmt(pm.dmgBonusMlpVal))} → ${esc(mlpDt)} (mLP)</span>`);
           }else{
             const dtTxt=pm.replaceDmgType&&pm.dmgType?pm.dmgType:'Grundschaden';
-            const bonTxt=pm.dmgBonusVal?` ${fmtSign(pm.dmgBonusVal)}`:'';
-            pills.push(`<span class="px-1.5 py-0.5 rounded border border-amber-400/55 bg-amber-500/15 text-amber-200 text-[10px] font-black tabular">💥 EG${esc(bonTxt)} → ${esc(dtTxt)} (LP)</span>`);
+            pills.push(`<span class="px-1.5 py-0.5 rounded border border-amber-400/55 bg-amber-500/15 text-amber-200 text-[10px] font-black tabular">💥 ${esc(fmtAmt(pm.dmgBonusVal))} → ${esc(dtTxt)} (LP)</span>`);
           }
         }
         if(pm.hasTargetMod){
@@ -1374,8 +1389,8 @@ export function renderDice(){
       const fmtSelfWeaponOpt=(w,sfx='')=>{
         const wSub=getWeaponSubtype(w.wType);
         const wNm=String(w.name||'').trim()||wSub.label;
-        const wpPool=['lp','mlp','both'].includes(w.dmgPool)?w.dmgPool:'lp';
-        const pTag=wpPool==='mlp'?' [mLP]':wpPool==='both'?' [LP+mLP]':'';
+        const wpPool=normDmgPool(w.dmgPool);
+        const pTag=fmtAtkPoolSfx(wpPool);
         const isEq=w.equipped!==false;
         const hTag=w.hand==='main'?' [HH]':w.hand==='off'?' [NH]':(w.hand==='both'||w.grip==='2h')?' [2H]':'';
         const eqTag=isEq?'':' (Abgelegt)';
@@ -1384,8 +1399,8 @@ export function renderDice(){
       };
       const fmtSelfShieldOpt=sh=>{
         const shNm=String(sh.name||'').trim()||'Schild';
-        const shPool=['lp','mlp','both'].includes(sh.dmgPool)?sh.dmgPool:'lp';
-        const pTag=isHitMode?(shPool==='mlp'?' [mLP]':shPool==='both'?' [LP+mLP]':''):'';
+        const shPool=normDmgPool(sh.dmgPool);
+        const pTag=isHitMode?fmtAtkPoolSfx(shPool):'';
         const isEq=sh.equipped!==false;
         const eqTag=isEq?'':' (Abgelegt)';
         const sm=getShieldRollMeta(sh);
@@ -1420,16 +1435,17 @@ export function renderDice(){
             <span class="font-black ${bmCls} shrink-0">Block-Mod ${esc(formatBlockModLong(bmVal))}</span>
           </div>`;
         }else if(aw&&isWeaponBlockable(aw)){
-          blockInfoStripHtml=`<div class="px-2 py-1 rounded-lg border border-emerald-400/40 bg-emerald-500/10 text-[11px] font-bold text-emerald-200">🧱 Blockfähige Waffe aktiv → reduziert Schaden bei erfolgreichem Block um <strong>−2</strong> (Angreifer zählt statisch als 3 EG, kein Krit)</div>`;
+          blockInfoStripHtml=`<div class="px-2 py-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/10 text-[11px] font-bold text-emerald-200">🧱 Blockfähige Waffe aktiv → reduziert Schaden bei erfolgreichem Block um <strong>−2</strong> (Angreifer zählt statisch als 3 EG, kein Krit)</div>`;
         }else if(!allShields.length&&!blockWeapons.length){
-          blockInfoStripHtml=`<div class="px-2 py-1 rounded-lg border bdr-line bg-black/20 text-[10px] t-mut">ℹ️ Keine Schilde (unter Rüstungen) oder Waffen mit Tag „Blockfähig“ eingetragen.</div>`;
+          blockInfoStripHtml=`<div class="px-2 py-1.5 rounded-lg border bdr-line bg-black/20 text-[10px] t-mut">ℹ️ Keine Schilde (unter Rüstungen) oder Waffen mit Tag „Blockfähig“ eingetragen.</div>`;
         }
       }
 
+      const poolLabelMap={lp:'❤️ LP',mlp:'🧠 mLP',both:'❤️+🧠 LP/mLP',ap:'⚡ AP',map:'🔷 mAP',ap_map:'⚡+🔷 AP/mAP'};
       const mismatchHtml=(activeItem&&!wpApplies)?`<div class="p-2 rounded-lg border border-amber-400/55 bg-amber-500/12 text-[11px] flex flex-wrap items-center justify-between gap-1.5">
-        <span class="font-bold text-amber-200 min-w-0">⚠️ <strong>${esc(String(activeItem.name||'').trim()||(ash?'Schild':getWeaponSubtype(activeItem.wType).label))}</strong> gilt nur für ${activeItem.dmgPool==='mlp'?'🧠 mLP':'❤️ LP'} – pausiert für diesen ${atkPool==='mlp'?'🧠 mLP':'❤️ LP'}-Trefferwurf.</span>
+        <span class="font-bold text-amber-200 min-w-0">⚠️ <strong>${esc(String(activeItem.name||'').trim()||(ash?'Schild':getWeaponSubtype(activeItem.wType).label))}</strong> gilt für ${poolLabelMap[normDmgPool(activeItem.dmgPool)]||'❤️ LP'} – pausiert für diesen ${poolLabelMap[normDmgPool(atkPool)]||'❤️ LP'}-Trefferwurf.</span>
         <div class="flex items-center gap-1 shrink-0">
-          <button type="button" data-action="${ash?'set-ar-dmgpool':'dice-wp-set-pool'}" data-id="${esc(activeItem.id)}" data-pool="both" class="btn py-0.5 px-2 text-[10px] font-black border-purple-400/60 bg-purple-500/20 text-purple-200">Für Beide freigeben</button>
+          <button type="button" data-action="${ash?'set-ar-dmgpool':'dice-wp-set-pool'}" data-id="${esc(activeItem.id)}" data-pool="${esc(normDmgPool(atkPool))}" class="btn py-0.5 px-2 text-[10px] font-black border-purple-400/60 bg-purple-500/20 text-purple-200">Auf ${poolLabelMap[normDmgPool(atkPool)]||'LP'} umstellen</button>
           <button type="button" data-action="dice-clear-weapon-only" class="btn py-0.5 px-2 text-[10px] font-bold">Ohne</button>
         </div>
       </div>`:'';
@@ -1454,7 +1470,7 @@ export function renderDice(){
 
       let quickEditHtml='';
       if(aw&&D.wpEditOpen){
-        const wPool=['lp','mlp','both'].includes(aw.dmgPool)?aw.dmgPool:'lp';
+        const wPool=normDmgPool(aw.dmgPool);
         const hasMas=isWeaponMassiv(aw);
         const isRng=aw.wType==='ranged';
         const isEq=aw.equipped!==false;
@@ -1464,10 +1480,13 @@ export function renderDice(){
               <span class="text-[10px] font-black text-acc uppercase tracking-wider">⚙️ Waffe anpassen</span>
               <button type="button" data-action="toggle-wp-eq" data-id="${esc(aw.id)}" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${isEq?'btn-ok':'opacity-70'}">${isEq?'✓ Angelegt':'○ Abgelegt'}</button>
             </div>
-            <div class="inline-flex rounded-lg p-0.5 bg-black/30 border bdr-line text-[10px]">
+            <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/30 border bdr-line text-[10px]">
               <button type="button" data-action="dice-wp-set-pool" data-id="${esc(aw.id)}" data-pool="lp" class="px-1.5 py-0.5 rounded font-black ${wPool==='lp'?'bg-rose-500/35 text-rose-200':'t-mut'}">❤️ LP</button>
               <button type="button" data-action="dice-wp-set-pool" data-id="${esc(aw.id)}" data-pool="mlp" class="px-1.5 py-0.5 rounded font-black ${wPool==='mlp'?'bg-indigo-500/35 text-indigo-200':'t-mut'}">🧠 mLP</button>
               <button type="button" data-action="dice-wp-set-pool" data-id="${esc(aw.id)}" data-pool="both" class="px-1.5 py-0.5 rounded font-black ${wPool==='both'?'bg-purple-500/35 text-purple-200':'t-mut'}">Beide</button>
+              <button type="button" data-action="dice-wp-set-pool" data-id="${esc(aw.id)}" data-pool="ap" class="px-1.5 py-0.5 rounded font-black ${wPool==='ap'?'bg-amber-500/35 text-amber-200':'t-mut'}">⚡ AP</button>
+              <button type="button" data-action="dice-wp-set-pool" data-id="${esc(aw.id)}" data-pool="map" class="px-1.5 py-0.5 rounded font-black ${wPool==='map'?'bg-sky-500/35 text-sky-200':'t-mut'}">🔷 mAP</button>
+              <button type="button" data-action="dice-wp-set-pool" data-id="${esc(aw.id)}" data-pool="ap_map" class="px-1.5 py-0.5 rounded font-black ${wPool==='ap_map'?'bg-cyan-500/35 text-cyan-200':'t-mut'}">⚡+🔷</button>
             </div>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
@@ -1518,7 +1537,7 @@ export function renderDice(){
           </div>`:''}
         </div>`;
       }else if(ash&&D.wpEditOpen){
-        const shPool=['lp','mlp','both'].includes(ash.dmgPool)?ash.dmgPool:'lp';
+        const shPool=normDmgPool(ash.dmgPool);
         const isEq=ash.equipped!==false;
         const bm=evalEqStatVal(ash.blockMod,null,S,{clampMin:-10,clampMax:10}).val;
         quickEditHtml=`<div class="p-2.5 rounded-lg border border-cyan-400/50 bg-black/25 space-y-2 text-xs min-w-0">
@@ -1527,10 +1546,13 @@ export function renderDice(){
               <span class="text-[10px] font-black text-cyan-300 uppercase tracking-wider">⚙️ Schild anpassen</span>
               <button type="button" data-action="toggle-ar-eq" data-id="${esc(ash.id)}" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${isEq?'btn-ok':'opacity-70'}">${isEq?'✓ Angelegt':'○ Abgelegt'}</button>
             </div>
-            <div class="inline-flex rounded-lg p-0.5 bg-black/30 border bdr-line text-[10px]">
+            <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/30 border bdr-line text-[10px]">
               <button type="button" data-action="set-ar-dmgpool" data-id="${esc(ash.id)}" data-pool="lp" class="px-1.5 py-0.5 rounded font-black ${shPool==='lp'?'bg-rose-500/35 text-rose-200':'t-mut'}">❤️ LP</button>
               <button type="button" data-action="set-ar-dmgpool" data-id="${esc(ash.id)}" data-pool="mlp" class="px-1.5 py-0.5 rounded font-black ${shPool==='mlp'?'bg-indigo-500/35 text-indigo-200':'t-mut'}">🧠 mLP</button>
               <button type="button" data-action="set-ar-dmgpool" data-id="${esc(ash.id)}" data-pool="both" class="px-1.5 py-0.5 rounded font-black ${shPool==='both'?'bg-purple-500/35 text-purple-200':'t-mut'}">Beide</button>
+              <button type="button" data-action="set-ar-dmgpool" data-id="${esc(ash.id)}" data-pool="ap" class="px-1.5 py-0.5 rounded font-black ${shPool==='ap'?'bg-amber-500/35 text-amber-200':'t-mut'}">⚡ AP</button>
+              <button type="button" data-action="set-ar-dmgpool" data-id="${esc(ash.id)}" data-pool="map" class="px-1.5 py-0.5 rounded font-black ${shPool==='map'?'bg-sky-500/35 text-sky-200':'t-mut'}">🔷 mAP</button>
+              <button type="button" data-action="set-ar-dmgpool" data-id="${esc(ash.id)}" data-pool="ap_map" class="px-1.5 py-0.5 rounded font-black ${shPool==='ap_map'?'bg-cyan-500/35 text-cyan-200':'t-mut'}">⚡+🔷</button>
             </div>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
@@ -1617,7 +1639,7 @@ export function renderDice(){
     }
 
     let aimBarHtml='';
-    if(isDmgCapable&&atkPool!=='mlp'){
+    if(isDmgCapable&&expandDmgPools(atkPool).includes('lp')){
       const aim=T.aimInfo||resolveDiceAimInfo(T.opp);
       const aimOn=Boolean(aim&&aim.active);
       const modBadge=aim.mod>0?'+1V':aim.mod<0?'+1N':'±0';
@@ -1656,10 +1678,13 @@ export function renderDice(){
         ?`<div class="flex items-center justify-between gap-2 text-[11px] font-extrabold text-acc"><span>🏰 Lobby-Modus (Neutral)</span><span class="t-mut font-semibold">${esc(CLOUD.currentUser||'Gast')}</span></div>`
         :`<div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
           <div class="flex flex-wrap items-center gap-1 min-w-0">${modeBtns.map(m=>`<button type="button" data-action="set-dice-wcat" data-wcat="${m.c}" class="btn py-0.5 px-2 text-[11px] font-extrabold ${curCat===m.c?'btn-pri':'opacity-85 hover:opacity-100'}">${m.l}</button>`).join('')}</div>
-          ${isDmgCapable?`<div class="inline-flex rounded-lg p-0.5 bg-black/30 border bdr-line text-[11px] shrink-0" data-tip="Ziel-Pool für Trefferwurf &amp; Schaden: LP, mLP oder beide parallel (manuell überschreibbar)">
-            <button type="button" data-action="set-dice-atkpool" data-pool="lp" class="px-2 py-0.5 rounded font-black transition-colors ${atkPool==='lp'?'bg-rose-500/35 text-rose-200':'t-mut hover:text-white'}">❤️ LP</button>
-            <button type="button" data-action="set-dice-atkpool" data-pool="mlp" class="px-2 py-0.5 rounded font-black transition-colors ${atkPool==='mlp'?'bg-indigo-500/40 text-indigo-200':'t-mut hover:text-white'}">🧠 mLP</button>
-            <button type="button" data-action="set-dice-atkpool" data-pool="both" class="px-2 py-0.5 rounded font-black transition-colors ${atkPool==='both'?'bg-purple-500/40 text-purple-100':'t-mut hover:text-white'}">❤️+🧠 Beide</button>
+          ${isDmgCapable?`<div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/30 border bdr-line text-[10px] shrink-0" data-tip="Ziel-Pool für Trefferwurf &amp; Effekt-Schaden: LP, mLP, AP oder mAP (manuell überschreibbar)">
+            <button type="button" data-action="set-dice-atkpool" data-pool="lp" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='lp'?'bg-rose-500/35 text-rose-200':'t-mut hover:text-white'}">❤️ LP</button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="mlp" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='mlp'?'bg-indigo-500/40 text-indigo-200':'t-mut hover:text-white'}">🧠 mLP</button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="both" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='both'?'bg-purple-500/40 text-purple-100':'t-mut hover:text-white'}">❤️+🧠</button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="ap" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='ap'?'bg-amber-500/40 text-amber-200':'t-mut hover:text-white'}">⚡ AP</button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="map" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='map'?'bg-sky-500/40 text-sky-200':'t-mut hover:text-white'}">🔷 mAP</button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="ap_map" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='ap_map'?'bg-cyan-500/40 text-cyan-100':'t-mut hover:text-white'}">⚡+🔷</button>
           </div>`:''}
         </div>`}
       ${powerRowHtml}

@@ -8,7 +8,7 @@ import {
   hooks
 } from '../ui-hooks.js';
 import {
-  openCtxMenu, toast, save, getWeaponSubtype, isArmorShield, getArmorSubtype, fmtCustomValSummarySuffix, renderLinkedAmmoCustomDmgHtml, isWeaponMassiv, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, getSheetMlpDmgTypeList, syncEquipmentToInventory, S, D, isMobileLayout, UI
+  openCtxMenu, toast, save, getWeaponSubtype, isArmorShield, getArmorSubtype, fmtCustomValSummarySuffix, renderLinkedAmmoCustomDmgHtml, isWeaponMassiv, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, getMeleeAttrDmgType, getDmgTypeLabel, getSheetMlpDmgTypeList, syncEquipmentToInventory, S, D, isMobileLayout, UI
 } from '../state.js';
 import {
   invalidateModsCache, calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, getEqModStatOptions, getEqModAdvDisOptions, formatEqModTargetLabel, formatEqModShort, getTagDesc, fmtAdvSrcLines, getAttrTot, getSkBonus, findEqItem, getMentalArmorSummary, getAvailableUseResources, getResLabel, getSecCol, evalEqStatVal, buildEqDynFormulaSpec, fmtEvalCustomValSummarySuffix, getDynVarGroups, getDynPresetSelectVal
@@ -1292,8 +1292,12 @@ export function renderWeaponCard(w,idx,len){
     <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Trefferwurf" data-tip="${hdrRollTip}" class="btn btn-pri h-8 sm:h-7 px-2 text-xs font-black shrink-0 tabular whitespace-nowrap">🎲 <span class="px-1 py-0.5 rounded bg-black/25 text-[11px] font-black">${wm.pool}</span></button>
     ${renderEqItemMenuBtn('weapon',w.id)}
   </div>`;
-  const wPool=['lp','mlp','both'].includes(w.dmgPool)?w.dmgPool:'lp';
-  const wPoolBadge=wPool==='mlp'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black">🧠 mLP</span>':wPool==='both'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-purple-400/50 bg-purple-500/15 text-purple-200 font-black">❤️+🧠 LP/mLP</span>':'';
+  const wPool=normDmgPool(w.dmgPool);
+  const wPoolBadge=wPool==='mlp'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black">🧠 mLP</span>'
+    :wPool==='both'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-purple-400/50 bg-purple-500/15 text-purple-200 font-black">❤️+🧠 LP/mLP</span>'
+    :wPool==='ap'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-amber-400/55 bg-amber-500/15 text-amber-200 font-black">⚡ AP</span>'
+    :wPool==='map'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-sky-400/55 bg-sky-500/15 text-sky-200 font-black">🔷 mAP</span>'
+    :wPool==='ap_map'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-cyan-400/55 bg-cyan-500/15 text-cyan-200 font-black">⚡+🔷 AP/mAP</span>':'';
   const handBadge=w.hand==='main'
     ?'<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc font-bold">🖐️ Haupthand</span>'
     :w.hand==='off'
@@ -1357,10 +1361,13 @@ export function renderWeaponCard(w,idx,len){
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">Schadenswerte</span>
-          <div class="inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px]" data-tip="Bestimmt, ob diese Waffe LP, mLP oder beide Schadensarten parallel verursacht">
-            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="lp" class="px-2 py-0.5 rounded font-black transition-colors ${wPool==='lp'?'bg-rose-500/30 text-rose-200':'t-mut hover:text-white'}">❤️ LP</button>
-            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="mlp" class="px-2 py-0.5 rounded font-black transition-colors ${wPool==='mlp'?'bg-indigo-500/35 text-indigo-200':'t-mut hover:text-white'}">🧠 mLP</button>
-            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="both" data-tip="Verursacht LP- und mLP-Schaden parallel bei jedem Treffer" class="px-2 py-0.5 rounded font-black transition-colors ${wPool==='both'?'bg-purple-500/35 text-purple-200':'t-mut hover:text-white'}">❤️+🧠 Beide</button>
+          <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px]" data-tip="Bestimmt, welche Ressource diese Waffe abzieht (LP, mLP, AP, mAP oder Kombination)">
+            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="lp" class="px-1.5 py-0.5 rounded font-black transition-colors ${wPool==='lp'?'bg-rose-500/30 text-rose-200':'t-mut hover:text-white'}">❤️ LP</button>
+            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="mlp" class="px-1.5 py-0.5 rounded font-black transition-colors ${wPool==='mlp'?'bg-indigo-500/35 text-indigo-200':'t-mut hover:text-white'}">🧠 mLP</button>
+            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="both" data-tip="Verursacht LP- und mLP-Schaden parallel" class="px-1.5 py-0.5 rounded font-black transition-colors ${wPool==='both'?'bg-purple-500/35 text-purple-200':'t-mut hover:text-white'}">❤️+🧠</button>
+            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="ap" data-tip="Zieht AP ab (Überlauf unter 0 → ×2 LP)" class="px-1.5 py-0.5 rounded font-black transition-colors ${wPool==='ap'?'bg-amber-500/35 text-amber-200':'t-mut hover:text-white'}">⚡ AP</button>
+            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="map" data-tip="Zieht mAP ab (Überlauf unter 0 → ×2 mLP)" class="px-1.5 py-0.5 rounded font-black transition-colors ${wPool==='map'?'bg-sky-500/35 text-sky-200':'t-mut hover:text-white'}">🔷 mAP</button>
+            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="ap_map" data-tip="Zieht AP und mAP parallel ab" class="px-1.5 py-0.5 rounded font-black transition-colors ${wPool==='ap_map'?'bg-cyan-500/35 text-cyan-200':'t-mut hover:text-white'}">⚡+🔷</button>
           </div>
         </div>
         <button type="button" data-action="add-weapon-dmg" data-id="${w.id}" data-tip="Benutzerdefinierten Schadenswert hinzufügen (z.B. Energie, Feuer)" class="btn py-0.5 px-2 text-[11px]">+ Wert</button>
@@ -1399,6 +1406,13 @@ export function renderWeaponCard(w,idx,len){
           </div>
         </div>`;
       })():''}
+      ${(wPool==='ap'||wPool==='map'||wPool==='ap_map')?`<div class="p-2 rounded-lg border border-amber-400/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="font-black text-amber-200 text-[11px]">${wPool==='ap'?'⚡ AP-Entzug':wPool==='map'?'🔷 mAP-Entzug':'⚡+🔷 AP &amp; mAP-Entzug'} <span class="font-normal t-mut">(Überlauf unter 0 → ×2 LP/mLP)</span></span>
+        <div class="flex flex-wrap items-center gap-2">
+          ${(wPool==='ap'||wPool==='ap_map')?`<label class="inline-flex items-center gap-1" data-tip="Zusatz-Abzug auf AP (Zahl oder Formel)"><span class="text-[11px] t-mut font-bold">AP EG +</span><input data-wpf="${w.id}:dmgApBonus" type="text" value="${esc(w.dmgApBonus||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/></label>`:''}
+          ${(wPool==='map'||wPool==='ap_map')?`<label class="inline-flex items-center gap-1" data-tip="Zusatz-Abzug auf mAP (Zahl oder Formel)"><span class="text-[11px] t-mut font-bold">mAP EG +</span><input data-wpf="${w.id}:dmgMapBonus" type="text" value="${esc(w.dmgMapBonus||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/></label>`:''}
+        </div>
+      </div>`:''}
     </div>
     ${isRng?`<div class="p-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 space-y-2 text-xs">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
@@ -1666,10 +1680,14 @@ export function renderShieldCard(ar,idx,len){
   </div>`;
   const evGrp=evalEqStatVal(ar.grp,M,S), evMrs=evalEqStatVal(ar.mentalProt,M,S), evCut=evalEqStatVal(ar.protCut,M,S), evPrc=evalEqStatVal(ar.protPierce,M,S), evImp=evalEqStatVal(ar.protImpact,M,S);
   const evDCut=evalEqStatVal(ar.dmgCut,M,S), evDPrc=evalEqStatVal(ar.dmgPierce,M,S), evDImp=evalEqStatVal(ar.dmgImpact,M,S);
-  const shPool=['lp','mlp','both'].includes(ar.dmgPool)?ar.dmgPool:'lp';
-  const shPoolBadge=shPool==='mlp'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black">🧠 mLP</span>':shPool==='both'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-purple-400/50 bg-purple-500/15 text-purple-200 font-black">❤️+🧠 LP/mLP</span>':'';
+  const shPool=normDmgPool(ar.dmgPool);
+  const shPoolBadge=shPool==='mlp'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black">🧠 mLP</span>'
+    :shPool==='both'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-purple-400/50 bg-purple-500/15 text-purple-200 font-black">❤️+🧠 LP/mLP</span>'
+    :shPool==='ap'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-amber-400/50 bg-amber-500/15 text-amber-200 font-black">⚡ AP</span>'
+    :shPool==='map'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-sky-400/50 bg-sky-500/15 text-sky-200 font-black">🔷 mAP</span>'
+    :shPool==='ap_map'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-cyan-400/50 bg-cyan-500/15 text-cyan-200 font-black">⚡+🔷 AP/mAP</span>':'';
   const customDmgSuffix=fmtEvalCustomValSummarySuffix(ar.customDmg,M,S);
-  const hasAnyDmg=Boolean(evDCut.val||evDCut.isFormula||evDPrc.val||evDPrc.isFormula||evDImp.val||evDImp.isFormula||customDmgSuffix);
+  const hasAnyDmg=Boolean(evDCut.val||evDCut.isFormula||evDPrc.val||evDPrc.isFormula||evDImp.val||evDImp.isFormula||customDmgSuffix||String(ar.dmgApBonus||'').trim()||String(ar.dmgMapBonus||'').trim());
   if(ar.collapsed){
     return `<div data-eqitem="armor:${ar.id}" class="subcard py-2 px-2.5 sm:px-3 border-cyan-400/40 space-y-1.5 min-w-0 ${isEq?'':'opacity-75'}" ${winStyle}>
       ${hdrRow}
@@ -1754,10 +1772,13 @@ export function renderShieldCard(ar,idx,len){
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-[10px] font-extrabold text-amber-300 uppercase tracking-wider">⚔️ Schild-Schadenswerte</span>
-          <div class="inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px]" data-tip="Schadenspool für Angriffe mit dem Schild">
+          <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px]" data-tip="Schadenspool für Angriffe mit dem Schild (auch AP/mAP-Abzug möglich)">
             <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="lp" class="px-2 py-0.5 rounded font-black transition-colors ${shPool==='lp'?'bg-rose-500/30 text-rose-200':'t-mut hover:text-white'}">❤️ LP</button>
             <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="mlp" class="px-2 py-0.5 rounded font-black transition-colors ${shPool==='mlp'?'bg-indigo-500/35 text-indigo-200':'t-mut hover:text-white'}">🧠 mLP</button>
-            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="both" class="px-2 py-0.5 rounded font-black transition-colors ${shPool==='both'?'bg-purple-500/35 text-purple-200':'t-mut hover:text-white'}">Beide</button>
+            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="both" class="px-2 py-0.5 rounded font-black transition-colors ${shPool==='both'?'bg-purple-500/35 text-purple-200':'t-mut hover:text-white'}">LP+mLP</button>
+            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="ap" class="px-2 py-0.5 rounded font-black transition-colors ${shPool==='ap'?'bg-amber-500/35 text-amber-200':'t-mut hover:text-white'}">⚡ AP</button>
+            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="map" class="px-2 py-0.5 rounded font-black transition-colors ${shPool==='map'?'bg-sky-500/35 text-sky-200':'t-mut hover:text-white'}">🔷 mAP</button>
+            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="ap_map" class="px-2 py-0.5 rounded font-black transition-colors ${shPool==='ap_map'?'bg-cyan-500/35 text-cyan-200':'t-mut hover:text-white'}">AP+mAP</button>
           </div>
         </div>
         <button type="button" data-action="add-armor-dmg" data-id="${ar.id}" data-tip="Benutzerdefinierten Schadenswert für Schildangriffe hinzufügen (z.B. Schock, Feuer)" class="btn py-0.5 px-2 text-[11px] shrink-0">+ Wert</button>
@@ -1766,6 +1787,8 @@ export function renderShieldCard(ar,idx,len){
         ${renderArmorStatBox(ar,'dmgCut','Schnitt','Schnittschaden-Bonus bei Schildangriff – Zahl oder Formel',M,{placeholder:'-'})}
         ${renderArmorStatBox(ar,'dmgPierce','Durchstoß','Durchstoßschaden-Bonus bei Schildangriff – Zahl oder Formel',M,{placeholder:'-'})}
         ${renderArmorStatBox(ar,'dmgImpact','Einschlag','Einschlagschaden-Bonus bei Schildangriff – Zahl oder Formel',M,{placeholder:'-'})}
+        ${(shPool==='ap'||shPool==='ap_map'||String(ar.dmgApBonus||'').trim())?renderArmorStatBox(ar,'dmgApBonus','⚡ AP-Abzug','Zusätzlicher AP-Abzug bei Schildangriff – Zahl oder Formel',M,{wrapCls:'bg-amber-500/10 border border-amber-400/40',lblCls:'font-extrabold text-amber-300',inpCls:'border-amber-400/50 text-amber-200',placeholder:'0'}):''}
+        ${(shPool==='map'||shPool==='ap_map'||String(ar.dmgMapBonus||'').trim())?renderArmorStatBox(ar,'dmgMapBonus','🔷 mAP-Abzug','Zusätzlicher mAP-Abzug bei Schildangriff – Zahl oder Formel',M,{wrapCls:'bg-sky-500/10 border border-sky-400/40',lblCls:'font-extrabold text-sky-300',inpCls:'border-sky-400/50 text-sky-200',placeholder:'0'}):''}
         ${renderEqCustomValBoxes('armorDmg',ar.id,ar.customDmg,'del-armor-dmg',M)}
       </div>
     </div>

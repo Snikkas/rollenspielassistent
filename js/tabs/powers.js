@@ -367,20 +367,24 @@ export function buildPwActionRollTooltip(it,pm){
   lines.push(`• ${pm.rollCat}${testBits.length?`: ${testBits.join(' + ')} = ${pm.pool}`:''}`);
   if(pm.hasSelfMod) lines.push(`• Eigener Test: ${fmtSign(pm.selfModVal)} ${pm.selfModKind==='dis'?(pm.selfModVal===1?'Nachteil':'Nachteile'):(pm.selfModVal===1?'Vorteil':'Vorteile')}`);
   if(pm.dealsEgDmg){
+    const isFix=pm.dmgMode==='fixed';
+    const fmtDmg=(v)=>isFix?`${v} (fest)`:`EG${v?` ${fmtSign(v)}`:''}`;
     if(pm.dmgPool==='both'){
-      const lpBon=pm.dmgBonusVal?` ${fmtSign(pm.dmgBonusVal)}`:'';
       const lpDt=pm.replaceDmgType&&pm.dmgType?` [${pm.dmgType}]`:'';
-      const mlpBon=pm.dmgBonusMlpVal?` ${fmtSign(pm.dmgBonusMlpVal)}`:'';
       const mlpDt=pm.replaceDmgTypeMlp&&pm.dmgTypeMlp?` [${pm.dmgTypeMlp}]`:'';
-      lines.push(`• Bei Erfolg (Parallel): LP EG${lpBon}${lpDt} + mLP EG${mlpBon}${mlpDt}`);
+      lines.push(`• Bei Erfolg (Parallel): LP ${fmtDmg(pm.dmgBonusVal)}${lpDt} + mLP ${fmtDmg(pm.dmgBonusMlpVal)}${mlpDt}`);
+    }else if(pm.dmgPool==='ap_map'){
+      lines.push(`• Bei Erfolg (Parallel): AP ${fmtDmg(pm.dmgBonusApVal)} + mAP ${fmtDmg(pm.dmgBonusMapVal)}`);
+    }else if(pm.dmgPool==='ap'){
+      lines.push(`• Bei Erfolg: ${fmtDmg(pm.dmgBonusApVal)} AP-Abzug (Überlauf ×2 LP)`);
+    }else if(pm.dmgPool==='map'){
+      lines.push(`• Bei Erfolg: ${fmtDmg(pm.dmgBonusMapVal)} mAP-Abzug (Überlauf ×2 mLP)`);
     }else if(pm.dmgPool==='mlp'){
       const dtTxt=pm.replaceDmgTypeMlp&&pm.dmgTypeMlp?`Schadenstyp: ${pm.dmgTypeMlp}`:'EG-Grundschaden';
-      const bonTxt=pm.dmgBonusMlpVal?` (${fmtSign(pm.dmgBonusMlpVal)} Zusatz)`:'';
-      lines.push(`• Bei Erfolg: EG${bonTxt} • ${dtTxt} (mLP)`);
+      lines.push(`• Bei Erfolg: ${fmtDmg(pm.dmgBonusMlpVal)} • ${dtTxt} (mLP)`);
     }else{
       const dtTxt=pm.replaceDmgType&&pm.dmgType?`Schadenstyp: ${pm.dmgType}`:'EG-Grundschaden';
-      const bonTxt=pm.dmgBonusVal?` (${fmtSign(pm.dmgBonusVal)} Zusatz)`:'';
-      lines.push(`• Bei Erfolg: EG${bonTxt} • ${dtTxt} (LP)`);
+      lines.push(`• Bei Erfolg: ${fmtDmg(pm.dmgBonusVal)} • ${dtTxt} (LP)`);
     }
   }
   if(pm.hasTargetMod) lines.push(`• Ziel gegen Test: ${fmtSign(pm.targetModVal)} ${pm.targetModKind==='dis'?(pm.targetModVal===1?'Nachteil':'Nachteile'):(pm.targetModVal===1?'Vorteil':'Vorteile')}`);
@@ -446,9 +450,10 @@ export function renderPwActionRollEditor(kind,it,opts={}){
   }
   if(ar.dealsEgDmg){
     const dPool=ar.dmgPool;
-    const isLp=dPool==='lp', isMlp=dPool==='mlp', isBoth=dPool==='both';
-    const bonEval=pm.dmgBonusEval, bonMlpEval=pm.dmgBonusMlpEval;
-    const fmtHint=ev=>ev.isFormula?(ev.ok?`<span class="text-[10px] font-black text-acc tabular" data-tip="${esc(ev.breakdown)}">= ${fmtSign(ev.val)}</span>`:`<span class="text-[10px] font-bold text-rose-400" data-tip="${esc(ev.breakdown)}">⚠ Formel</span>`):'';
+    const isLp=dPool==='lp', isMlp=dPool==='mlp', isBoth=dPool==='both', isAp=dPool==='ap', isMap=dPool==='map', isApMap=dPool==='ap_map';
+    const isFix=ar.dmgMode==='fixed';
+    const bonEval=pm.dmgBonusEval, bonMlpEval=pm.dmgBonusMlpEval, bonApEval=pm.dmgBonusApEval, bonMapEval=pm.dmgBonusMapEval;
+    const fmtHint=ev=>ev.isFormula?(ev.ok?`<span class="text-[10px] font-black text-acc tabular" data-tip="${esc(ev.breakdown)}">= ${isFix?ev.val:fmtSign(ev.val)}</span>`:`<span class="text-[10px] font-bold text-rose-400" data-tip="${esc(ev.breakdown)}">⚠ Formel</span>`):'';
     const renderTypePicker=(poolKey,listArr,selArr,isActive,title,accentCls,ltype)=>{
       if(!isActive) return '';
       const selLow=new Set(selArr.map(x=>x.toLowerCase()));
@@ -470,14 +475,15 @@ export function renderPwActionRollEditor(kind,it,opts={}){
         </div>
       </div>`;
     };
+    const amtPrefix=isFix?'Wert:':'EG +';
     let dmgBodyHtml='';
     if(isBoth){
       dmgBodyHtml=`<div class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1.5 mt-1.5 border-t border-white/10">
         <div class="p-2 rounded-lg border border-rose-500/35 bg-rose-500/8 space-y-1.5 min-w-0">
           <div class="flex flex-wrap items-center justify-between gap-1.5">
             <span class="font-black text-rose-300 text-[11px]">❤️ LP-Schaden</span>
-            <label class="inline-flex items-center gap-1 min-w-0" data-tip="Zusatzschaden auf den LP-EG-Grundschaden (Zahl wie +2 oder Formel wie {{WA/2}})">
-              <span class="t-mut font-bold text-[11px]">EG +</span>
+            <label class="inline-flex items-center gap-1 min-w-0" data-tip="Zahl (z. B. 2) oder Formel (z. B. {{WA/2}})">
+              <span class="t-mut font-bold text-[11px]">${amtPrefix}</span>
               <input data-pw-ar-inp="${kind}:${it.id}:dmgBonus" type="text" value="${esc(ar.dmgBonus||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/>
               ${fmtHint(bonEval)}
             </label>
@@ -489,8 +495,8 @@ export function renderPwActionRollEditor(kind,it,opts={}){
         <div class="p-2 rounded-lg border border-indigo-400/40 bg-indigo-500/10 space-y-1.5 min-w-0">
           <div class="flex flex-wrap items-center justify-between gap-1.5">
             <span class="font-black text-indigo-200 text-[11px]">🧠 mLP-Schaden</span>
-            <label class="inline-flex items-center gap-1 min-w-0" data-tip="Zusatzschaden auf den mLP-EG-Grundschaden (Zahl wie +1 oder Formel wie {{WK/2}})">
-              <span class="t-mut font-bold text-[11px]">EG +</span>
+            <label class="inline-flex items-center gap-1 min-w-0" data-tip="Zahl (z. B. 1) oder Formel (z. B. {{WK/2}})">
+              <span class="t-mut font-bold text-[11px]">${amtPrefix}</span>
               <input data-pw-ar-inp="${kind}:${it.id}:dmgBonusMlp" type="text" value="${esc(ar.dmgBonusMlp||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/>
               ${fmtHint(bonMlpEval)}
             </label>
@@ -500,24 +506,55 @@ export function renderPwActionRollEditor(kind,it,opts={}){
             :`<button type="button" data-action="pw-ar-add-block" data-kind="${kind}" data-id="${it.id}" data-block="replaceDmgTypeMlp" class="btn py-0.5 px-2 text-[10px] border-indigo-400/45 bg-indigo-500/15 text-indigo-200">+ 🧠 mLP-Schadenstyp(en)</button>`}
         </div>
       </div>`;
+    }else if(isApMap){
+      dmgBodyHtml=`<div class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1.5 mt-1.5 border-t border-white/10">
+        <div class="p-2 rounded-lg border border-amber-400/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+          <span class="font-black text-amber-200 text-[11px]">⚡ AP-Abzug</span>
+          <label class="inline-flex items-center gap-1 min-w-0" data-tip="Zahl oder Formel für AP-Abzug (Überlauf unter 0 → ×2 LP-Verlust)">
+            <span class="t-mut font-bold text-[11px]">${amtPrefix}</span>
+            <input data-pw-ar-inp="${kind}:${it.id}:dmgBonusAp" type="text" value="${esc(ar.dmgBonusAp||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/>
+            ${fmtHint(bonApEval)}
+          </label>
+        </div>
+        <div class="p-2 rounded-lg border border-sky-400/40 bg-sky-500/10 flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+          <span class="font-black text-sky-200 text-[11px]">🔷 mAP-Abzug</span>
+          <label class="inline-flex items-center gap-1 min-w-0" data-tip="Zahl oder Formel für mAP-Abzug (Überlauf unter 0 → ×2 mLP-Verlust)">
+            <span class="t-mut font-bold text-[11px]">${amtPrefix}</span>
+            <input data-pw-ar-inp="${kind}:${it.id}:dmgBonusMap" type="text" value="${esc(ar.dmgBonusMap||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/>
+            ${fmtHint(bonMapEval)}
+          </label>
+        </div>
+      </div>`;
+    }else if(isAp||isMap){
+      dmgBodyHtml=`<div class="text-[10px] t-mut pt-1">⚠️ Verliert das Ziel ${isAp?'AP':'mAP'} über 0 hinaus, erleidet es die doppelte Menge des Überschusses als ${isAp?'LP':'mLP'}-Verlust (im Würfellog getrackt).</div>`;
     }else if(isMlp){
       dmgBodyHtml=`${renderTypePicker('mlp',allMlpDmgTypes,selMlpTypes,ar.replaceDmgTypeMlp,'🧠 mLP-Schadenstypen:','text-indigo-200','mlpDmgTypes')}`;
     }else{
       dmgBodyHtml=`${renderTypePicker('lp',allLpDmgTypes,selLpTypes,ar.replaceDmgType,'🔥 Schadenstypen:','text-amber-700 dark:text-amber-300','dmgTypes')}`;
     }
+    const singleBonusField=isMlp?'dmgBonusMlp':isAp?'dmgBonusAp':isMap?'dmgBonusMap':'dmgBonus';
+    const singleBonusVal=isMlp?ar.dmgBonusMlp:isAp?ar.dmgBonusAp:isMap?ar.dmgBonusMap:ar.dmgBonus;
+    const singleBonusEval=isMlp?bonMlpEval:isAp?bonApEval:isMap?bonMapEval:bonEval;
     activeBlocks.push(`<div class="p-2 rounded-lg border border-amber-500/45 bg-amber-500/10 text-xs">
       <div class="flex items-start justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-          <span class="font-extrabold text-amber-700 dark:text-amber-300">💥 EG-Grundschaden bei Erfolg</span>
-          <div class="inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px] shrink-0" role="group" aria-label="Schadens-Pool">
-            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="lp" class="px-2 py-0.5 rounded font-black ${isLp?'bg-rose-500/25 text-rose-700 dark:text-rose-200':'t-mut'}">❤️ LP</button>
-            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="mlp" class="px-2 py-0.5 rounded font-black ${isMlp?'bg-indigo-500/25 text-indigo-700 dark:text-indigo-200':'t-mut'}">🧠 mLP</button>
-            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="both" data-tip="Verursacht LP- und mLP-Schaden parallel mit eigenen Boni und Schadenstypen" class="px-2 py-0.5 rounded font-black ${isBoth?'bg-purple-500/35 text-purple-100':'t-mut'}">❤️+🧠 Beide</button>
+          <span class="font-extrabold text-amber-700 dark:text-amber-300">💥 Schaden / Abzug bei Erfolg</span>
+          <div class="inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px] shrink-0" role="group" aria-label="Berechnungsmodus">
+            <button type="button" data-action="pw-ar-set-dmgmode" data-kind="${kind}" data-id="${it.id}" data-mode="eg" class="px-1.5 py-0.5 rounded font-black ${!isFix?'bg-amber-500/30 text-amber-100':'t-mut'}">EG +</button>
+            <button type="button" data-action="pw-ar-set-dmgmode" data-kind="${kind}" data-id="${it.id}" data-mode="fixed" data-tip="Fester Betrag oder Formel (ohne EG-Grundschaden)" class="px-1.5 py-0.5 rounded font-black ${isFix?'bg-cyan-500/30 text-cyan-100':'t-mut'}">Fest</button>
           </div>
-          ${!isBoth?`<label class="inline-flex items-center gap-1 min-w-0" data-tip="Optionaler Zusatzschaden auf den EG-Grundschaden – Zahl (z. B. +2) oder dynamische Formel (z. B. {{WA/2}})">
-            <span class="t-mut font-bold">Zusatz:</span>
-            <input data-pw-ar-inp="${kind}:${it.id}:${isMlp?'dmgBonusMlp':'dmgBonus'}" type="text" value="${esc((isMlp?ar.dmgBonusMlp:ar.dmgBonus)||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-20 text-center font-black tabular text-xs"/>
-            ${fmtHint(isMlp?bonMlpEval:bonEval)}
+          <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px] shrink-0" role="group" aria-label="Schadens-Pool">
+            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="lp" class="px-1.5 py-0.5 rounded font-black ${isLp?'bg-rose-500/25 text-rose-700 dark:text-rose-200':'t-mut'}">❤️ LP</button>
+            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="mlp" class="px-1.5 py-0.5 rounded font-black ${isMlp?'bg-indigo-500/25 text-indigo-700 dark:text-indigo-200':'t-mut'}">🧠 mLP</button>
+            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="both" data-tip="LP und mLP parallel" class="px-1.5 py-0.5 rounded font-black ${isBoth?'bg-purple-500/35 text-purple-100':'t-mut'}">❤️+🧠</button>
+            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="ap" data-tip="Zieht AP ab (Überlauf unter 0 → ×2 LP)" class="px-1.5 py-0.5 rounded font-black ${isAp?'bg-amber-500/35 text-amber-100':'t-mut'}">⚡ AP</button>
+            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="map" data-tip="Zieht mAP ab (Überlauf unter 0 → ×2 mLP)" class="px-1.5 py-0.5 rounded font-black ${isMap?'bg-sky-500/35 text-sky-100':'t-mut'}">🔷 mAP</button>
+            <button type="button" data-action="pw-ar-set-pool" data-kind="${kind}" data-id="${it.id}" data-pool="ap_map" data-tip="Zieht AP und mAP parallel ab" class="px-1.5 py-0.5 rounded font-black ${isApMap?'bg-cyan-500/35 text-cyan-100':'t-mut'}">⚡+🔷</button>
+          </div>
+          ${(!isBoth&&!isApMap)?`<label class="inline-flex items-center gap-1 min-w-0" data-tip="Zahl (z. B. 2) oder dynamische Formel (z. B. {{WA/10}})">
+            <span class="t-mut font-bold">${isFix?'Betrag:':'Zusatz:'}</span>
+            <input data-pw-ar-inp="${kind}:${it.id}:${singleBonusField}" type="text" value="${esc(singleBonusVal||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-20 text-center font-black tabular text-xs"/>
+            ${fmtHint(singleBonusEval)}
           </label>`:''}
         </div>
         <button type="button" data-action="pw-ar-rm-block" data-kind="${kind}" data-id="${it.id}" data-block="egDmg" data-tip="Schadens-Baustein entfernen" class="btn py-0.5 px-1.5 text-[11px] hover:text-rose-400 shrink-0">✕</button>
@@ -615,21 +652,26 @@ export function renderPwActionRollViewStrip(kind,it,pm){
     chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border ${isDis?'border-rose-500/45 bg-rose-500/15 text-rose-700 dark:text-rose-300':'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'}">${fmtSign(pm.selfModVal)}${isDis?'N':'V'}</span>`);
   }
   if(pm.dealsEgDmg){
+    const isFix=pm.dmgMode==='fixed';
+    const fmtDmg=(v)=>isFix?`${v}`:`EG${v?` ${fmtSign(v)}`:''}`;
     if(pm.dmgPool==='both'){
-      const lpBon=pm.dmgBonusVal?` ${fmtSign(pm.dmgBonusVal)}`:'';
       const lpDt=pm.replaceDmgType&&pm.dmgType?` → ${pm.dmgType}`:'';
-      const mlpBon=pm.dmgBonusMlpVal?` ${fmtSign(pm.dmgBonusMlpVal)}`:'';
       const mlpDt=pm.replaceDmgTypeMlp&&pm.dmgTypeMlp?` → ${pm.dmgTypeMlp}`:'';
-      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-rose-500/45 bg-rose-500/15 text-rose-200">❤️ EG${esc(lpBon)}${esc(lpDt)}</span>`);
-      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-indigo-400/50 bg-indigo-500/15 text-indigo-200">🧠 EG${esc(mlpBon)}${esc(mlpDt)}</span>`);
+      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-rose-500/45 bg-rose-500/15 text-rose-200">❤️ ${esc(fmtDmg(pm.dmgBonusVal))}${esc(lpDt)}</span>`);
+      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-indigo-400/50 bg-indigo-500/15 text-indigo-200">🧠 ${esc(fmtDmg(pm.dmgBonusMlpVal))}${esc(mlpDt)}</span>`);
+    }else if(pm.dmgPool==='ap_map'){
+      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-amber-400/55 bg-amber-500/15 text-amber-200">⚡ ${esc(fmtDmg(pm.dmgBonusApVal))} AP</span>`);
+      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-sky-400/55 bg-sky-500/15 text-sky-200">🔷 ${esc(fmtDmg(pm.dmgBonusMapVal))} mAP</span>`);
+    }else if(pm.dmgPool==='ap'){
+      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-amber-400/55 bg-amber-500/15 text-amber-200">⚡ ${esc(fmtDmg(pm.dmgBonusApVal))} AP</span>`);
+    }else if(pm.dmgPool==='map'){
+      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-sky-400/55 bg-sky-500/15 text-sky-200">🔷 ${esc(fmtDmg(pm.dmgBonusMapVal))} mAP</span>`);
     }else if(pm.dmgPool==='mlp'){
-      const bonTxt=pm.dmgBonusMlpVal?` ${fmtSign(pm.dmgBonusMlpVal)}`:'';
       const dtTxt=pm.replaceDmgTypeMlp&&pm.dmgTypeMlp?` → ${pm.dmgTypeMlp}`:'';
-      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-indigo-400/50 bg-indigo-500/15 text-indigo-200">🧠 EG${esc(bonTxt)}${esc(dtTxt)} (mLP)</span>`);
+      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-indigo-400/50 bg-indigo-500/15 text-indigo-200">🧠 ${esc(fmtDmg(pm.dmgBonusMlpVal))}${esc(dtTxt)} (mLP)</span>`);
     }else{
-      const bonTxt=pm.dmgBonusVal?` ${fmtSign(pm.dmgBonusVal)}`:'';
       const dtTxt=pm.replaceDmgType&&pm.dmgType?` → ${pm.dmgType}`:'';
-      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300">💥 EG${esc(bonTxt)}${esc(dtTxt)}</span>`);
+      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black tabular border border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300">💥 ${esc(fmtDmg(pm.dmgBonusVal))}${esc(dtTxt)}</span>`);
     }
   }
   if(pm.hasTargetMod){

@@ -8,7 +8,7 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canToggleEnemyStatus, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normActionRoll, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canToggleEnemyStatus, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
@@ -23,7 +23,7 @@ import {
   renderDuelBanner
 } from './duel.js';
 import {
-  initCombatFromRoll, resetCombatState, mutateCombatHit, addParallelPoolToCombatHit, rollCombatHitZone, rollAllCombatHitZones, rollCombatSubHitZone, publishCombatDamageToFeed, publishAllCombatDamageToFeed, renderCombatDamageBox, hasTagMatch, sendCombatDamageOffer, sendCombinedCombatDamageOffer, applyCombatDamageDirectly, applyCombinedCombatDamageDirectly, spendCombatAmmo, handleCombatLiveEvent, acceptCombatDamageOffer, declineCombatDamageOffer, resolveCombatTargetSheet, resolveBlockZoneForTarget, applyBlockItemZoneToHit
+  normCombatPool, initCombatFromRoll, resetCombatState, mutateCombatHit, addParallelPoolToCombatHit, rollCombatHitZone, rollAllCombatHitZones, rollCombatSubHitZone, publishCombatDamageToFeed, publishAllCombatDamageToFeed, renderCombatDamageBox, hasTagMatch, sendCombatDamageOffer, sendCombinedCombatDamageOffer, applyCombatDamageDirectly, applyCombinedCombatDamageDirectly, spendCombatAmmo, handleCombatLiveEvent, acceptCombatDamageOffer, declineCombatDamageOffer, resolveCombatTargetSheet, resolveBlockZoneForTarget, applyBlockItemZoneToHit
 } from './combat.js';
 import {
   ensureWeaponMagCfg, purgeDeletedAmmoFromMagazines, toggleWeaponMagazines, toggleWeaponMagAutoSync, setWeaponMagDefaultCap, setWeaponMagCount, addWeaponMagazine, deleteWeaponMagazine, selectWeaponActiveMag, reloadWeaponMagazine, fireWeaponMagazineShot, stepMagazineCount, fillMagazine, fillAllWeaponMagazines, emptyMagazine, syncWeaponAmmoExactFromMags, clearMagSlotOverrides, openMagDefaultAmmoPicker, openMagSlotAmmoPicker, syncAmmoTotalsFromMagazines
@@ -1058,7 +1058,7 @@ document.addEventListener('click',async e=>{
       applyDiceAutoAdvDis(true);syncDiceFromSheet();renderDice();break;
     }
     case 'set-dice-atkpool': {
-      D.atkPool=['lp','mlp','both'].includes(el.dataset.pool)?el.dataset.pool:'lp';
+      D.atkPool=normDmgPool(el.dataset.pool);
       D.sitActive={};
       applyDiceAutoAdvDis(false);syncDiceFromSheet();renderDice();break;
     }
@@ -1081,7 +1081,7 @@ document.addEventListener('click',async e=>{
     case 'toggle-dice-log': D.logOpen=!D.logOpen; renderDice(); break;
     case 'dice-wp-set-pool': {
       const w=(S.weapons||[]).find(x=>x.id===el.dataset.id);
-      const pl=['lp','mlp','both'].includes(el.dataset.pool)?el.dataset.pool:'lp';
+      const pl=normDmgPool(el.dataset.pool);
       if(w){
         w.dmgPool=pl;
         invalidateModsCache();
@@ -1568,12 +1568,25 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'pw-ar-set-pool': {
-      const it=findPwItem(el.dataset.kind,el.dataset.id), pl=['lp','mlp','both'].includes(el.dataset.pool)?el.dataset.pool:'lp';
+      const it=findPwItem(el.dataset.kind,el.dataset.id), pl=normDmgPool(el.dataset.pool);
       if(it){
         const ar=normActionRoll(it.actionRoll);
         ar.dmgPool=pl;
         it.actionRoll=ar;
         if(D.powerId===it.id) D.atkPool=pl;
+        syncDiceFromSheet();
+        renderMain();
+        if(D.open) renderDice();
+        save();
+      }
+      break;
+    }
+    case 'pw-ar-set-dmgmode': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id), dm=el.dataset.mode==='fixed'?'fixed':'eg';
+      if(it){
+        const ar=normActionRoll(it.actionRoll);
+        ar.dmgMode=dm;
+        it.actionRoll=ar;
         syncDiceFromSheet();
         renderMain();
         if(D.open) renderDice();
@@ -2075,7 +2088,7 @@ document.addEventListener('click',async e=>{
     }
     case 'set-ar-dmgpool': {
       const ar=(S.armors||[]).find(a=>a.id===el.dataset.id);
-      const pl=['lp','mlp','both'].includes(el.dataset.pool)?el.dataset.pool:'lp';
+      const pl=normDmgPool(el.dataset.pool);
       if(ar){
         ar.dmgPool=pl;
         invalidateModsCache(); syncDiceFromSheet();
@@ -2140,7 +2153,7 @@ document.addEventListener('click',async e=>{
     }
     case 'set-wp-dmgpool': {
       const w=S.weapons.find(x=>x.id===el.dataset.id);
-      const pl=['lp','mlp','both'].includes(el.dataset.pool)?el.dataset.pool:'lp';
+      const pl=normDmgPool(el.dataset.pool);
       if(w){
         w.dmgPool=pl;
         invalidateModsCache(); syncDiceFromSheet();
@@ -3104,12 +3117,12 @@ document.addEventListener('click',async e=>{
     }
     case 'combat-add-parallel-pool': {
       const hi=toInt(el.dataset.hitIdx,0);
-      if(addParallelPoolToCombatHit(hi)) renderDice();
+      if(addParallelPoolToCombatHit(hi, el.dataset.pool || '')) renderDice();
       break;
     }
     case 'combat-set-pool': {
       const hi=toInt(el.dataset.hitIdx,0);
-      const nextPool=el.dataset.pool==='mlp'?'mlp':'lp';
+      const nextPool=normCombatPool(el.dataset.pool);
       mutateCombatHit(hi,h=>{
         if(h.pool!==nextPool){
           h.pool=nextPool;
@@ -3117,6 +3130,15 @@ document.addEventListener('click',async e=>{
           h.dmgType='';
           h.multiDmgTypes=false;
         }
+        h.posted=false;h.offerStatus='';h.offerNote='';h.directAppliedNote='';
+      });
+      renderDice();
+      break;
+    }
+    case 'combat-toggle-ap-overflow': {
+      const hi=toInt(el.dataset.hitIdx,0);
+      mutateCombatHit(hi,h=>{
+        h.applyApOverflow = h.applyApOverflow === false ? true : false;
         h.posted=false;h.offerStatus='';h.offerNote='';h.directAppliedNote='';
       });
       renderDice();
@@ -3187,6 +3209,11 @@ document.addEventListener('click',async e=>{
     case 'combat-offer-step': {
       const of=(DUEL.damageOffers||[]).find(x=>x&&x.offerId===el.dataset.id);
       if(of){of.editOpen=true;of.editAmount=Math.max(0,toInt(of.editAmount??of.amount,0)+Number(el.dataset.d));renderDuelBanner();}
+      break;
+    }
+    case 'combat-offer-toggle-overflow': {
+      const of=(DUEL.damageOffers||[]).find(x=>x&&x.offerId===el.dataset.id);
+      if(of){of.apOverflowToLp = of.apOverflowToLp === false ? true : false; renderDuelBanner();}
       break;
     }
     case 'toggle-dice-custom': D.customOpen=!D.customOpen; renderDice(); break;
@@ -5145,7 +5172,7 @@ document.addEventListener('input',e=>{
   }
   if(el.dataset.pwArInp){
     const [kind,id,f]=el.dataset.pwArInp.split(':'), it=findPwItem(kind,id);
-    if(it&&(f==='dmgBonus'||f==='dmgBonusMlp')){
+    if(it&&(f==='dmgBonus'||f==='dmgBonusMlp'||f==='dmgBonusAp'||f==='dmgBonusMap'||f==='rollLabel')){
       it.actionRoll=normActionRoll(it.actionRoll);
       it.actionRoll[f]=String(el.value??'');
       syncDiceFromSheet();
@@ -5244,7 +5271,7 @@ document.addEventListener('input',e=>{
         ar[f]=el.value;
       }
       syncLinkedInvDOM('armor',id,el);
-      const statFields=['grp','mentalProt','protCut','protPierce','protImpact','blockMod','dmgCut','dmgPierce','dmgImpact'];
+      const statFields=['grp','mentalProt','protCut','protPierce','protImpact','blockMod','dmgCut','dmgPierce','dmgImpact','dmgApBonus','dmgMapBonus'];
       if(statFields.includes(f)){
         const badge=document.querySelector(`[data-arf-eval="${id}:${f}"]`);
         if(badge){
