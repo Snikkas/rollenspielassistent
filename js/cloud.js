@@ -18,7 +18,7 @@ let cloudSyncTimer=null, liveDiceES=null, liveDiceBC=null, liveDiceTopicCur='', 
 let pwLibFetchPromise=null;
 const LIVE_EVENT_TYPES=new Set([
   'campnote_live','clear_dice','duel_challenge','duel_response','duel_cancel',
-  'combat_damage_offer','combat_damage_applied','initiative_live','initiative_live_ping','initiative_char_sync',
+  'combat_damage_offer','combat_damage_applied','status_offer','initiative_live','initiative_live_ping','initiative_char_sync',
   'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active','resource_live',
   'status_live','custom_icons_live','token_markers_live'
 ]);
@@ -476,7 +476,7 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
   if(rawObj.type==='duel_challenge'||rawObj.type==='duel_response'||rawObj.type==='duel_cancel'){
     return;
   }
-  if(rawObj.type==='combat_damage_offer'||rawObj.type==='combat_damage_applied'){
+  if(rawObj.type==='combat_damage_offer'||rawObj.type==='combat_damage_applied'||rawObj.type==='status_offer'){
     hooks.handleCombatLiveEvent?.(rawObj,isRealtimePush);
     return;
   }

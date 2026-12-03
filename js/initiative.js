@@ -668,20 +668,35 @@ export function stepInitiativeTurn(campId = getActiveInitiativeCampaignId(), del
   if(!sorted.length) return;
   const last = sorted.length - 1;
   const idx = sorted.findIndex(e => e.id === cur.activeEntryId);
+  const eventsByEntryId = new Map();
+  const pushEv = (entryId, ev) => {
+    if(!entryId) return;
+    if(!eventsByEntryId.has(entryId)) eventsByEntryId.set(entryId, []);
+    eventsByEntryId.get(entryId).push(ev);
+  };
   if(delta > 0){
     if(cur.atPhaseEnd){
       cur.atPhaseEnd = false;
       cur.round = Math.max(1, toInt(cur.round, 1) + 1);
       cur.activeEntryId = sorted[0].id;
+      sorted.forEach(e => { tickEntryFx(e, 'phaseStart'); pushEv(e.id, 'phaseStart'); });
+      sorted.forEach(e => { tickEntryFx(e, 'turnStart', sorted[0].charId || ''); });
+      pushEv(sorted[0].id, 'turnStart');
     }else if(idx < 0){
       cur.activeEntryId = sorted[0].id;
+      sorted.forEach(e => { tickEntryFx(e, 'turnStart', sorted[0].charId || ''); });
+      pushEv(sorted[0].id, 'turnStart');
     }else if(idx === last){
-      tickEntryFx(sorted[idx], 'turn');
-      sorted.forEach(e => { tickEntryFx(e, 'phase'); cycleEntryTide(e); });
+      sorted.forEach(e => { tickEntryFx(e, 'turnEnd', sorted[idx].charId || ''); });
+      pushEv(sorted[idx].id, 'turnEnd');
+      sorted.forEach(e => { tickEntryFx(e, 'phaseEnd'); cycleEntryTide(e); pushEv(e.id, 'phaseEnd'); });
       cur.atPhaseEnd = true;
     }else{
-      tickEntryFx(sorted[idx], 'turn');
+      sorted.forEach(e => { tickEntryFx(e, 'turnEnd', sorted[idx].charId || ''); });
+      pushEv(sorted[idx].id, 'turnEnd');
       cur.activeEntryId = sorted[idx + 1].id;
+      sorted.forEach(e => { tickEntryFx(e, 'turnStart', sorted[idx + 1].charId || ''); });
+      pushEv(sorted[idx + 1].id, 'turnStart');
     }
   }else if(cur.atPhaseEnd){
     cur.atPhaseEnd = false;
@@ -694,17 +709,21 @@ export function stepInitiativeTurn(campId = getActiveInitiativeCampaignId(), del
   }
   commitInitiativeChange(cid, cur);
   let needHeader = false, needMain = false;
-  const expiredAll = [];
+  const expiredAll = [], triggerAll = [], reminderAll = [];
   cur.entries.forEach(e => {
     if(e.charId !== S.charId) return;
-    const res = mirrorEntryFx(e, S, { fromTick: true });
+    const res = mirrorEntryFx(e, S, { fromTick: true, tickEvents: eventsByEntryId.get(e.id) || [] });
     if(res.phaseChanged) needHeader = true;
     if(res.changed || res.expiredStatuses.length){ needHeader = true; needMain = true; }
     if(res.expiredStatuses.length) expiredAll.push(...res.expiredStatuses);
+    if(res.triggerNotes?.length) triggerAll.push(...res.triggerNotes);
+    if(res.reminders?.length) reminderAll.push(...res.reminders);
   });
   if(needHeader){ hooks.renderHeader?.(); save(false); }
   if(needMain){ hooks.renderMain?.(); if(D.open) hooks.renderDice?.(); }
   if(expiredAll.length) toast(`⏱ Statuseffekt abgelaufen: ${[...new Set(expiredAll)].join(', ')}`);
+  else if(triggerAll.length) toast(`⚡ Statuseffekt: ${[...new Set(triggerAll)].join(' • ')}`);
+  else if(reminderAll.length) toast(reminderAll[0], 4500);
 }
 
 export function setInitiativeActiveEntry(campId, entryId){
@@ -763,22 +782,35 @@ export function focusPhaseEnd(campId = getActiveInitiativeCampaignId()){
   const sorted = getSortedInitiativeEntries(cur, true);
   if(!sorted.length) return;
   const idx = sorted.findIndex(e => e.id === cur.activeEntryId);
-  if(idx >= 0) tickEntryFx(sorted[idx], 'turn');
-  sorted.forEach(e => { tickEntryFx(e, 'phase'); cycleEntryTide(e); });
+  const eventsByEntryId = new Map();
+  const pushEv = (entryId, ev) => {
+    if(!entryId) return;
+    if(!eventsByEntryId.has(entryId)) eventsByEntryId.set(entryId, []);
+    eventsByEntryId.get(entryId).push(ev);
+  };
+  if(idx >= 0){
+    sorted.forEach(e => { tickEntryFx(e, 'turnEnd', sorted[idx].charId || ''); });
+    pushEv(sorted[idx].id, 'turnEnd');
+  }
+  sorted.forEach(e => { tickEntryFx(e, 'phaseEnd'); cycleEntryTide(e); pushEv(e.id, 'phaseEnd'); });
   cur.atPhaseEnd = true;
   commitInitiativeChange(cid, cur);
   let needHeader = false, needMain = false;
-  const expiredAll = [];
+  const expiredAll = [], triggerAll = [], reminderAll = [];
   cur.entries.forEach(e => {
     if(e.charId !== S.charId) return;
-    const res = mirrorEntryFx(e, S, { fromTick: true });
+    const res = mirrorEntryFx(e, S, { fromTick: true, tickEvents: eventsByEntryId.get(e.id) || [] });
     if(res.phaseChanged) needHeader = true;
     if(res.changed || res.expiredStatuses.length){ needHeader = true; needMain = true; }
     if(res.expiredStatuses.length) expiredAll.push(...res.expiredStatuses);
+    if(res.triggerNotes?.length) triggerAll.push(...res.triggerNotes);
+    if(res.reminders?.length) reminderAll.push(...res.reminders);
   });
   if(needHeader){ hooks.renderHeader?.(); save(false); }
   if(needMain){ hooks.renderMain?.(); if(D.open) hooks.renderDice?.(); }
   if(expiredAll.length) toast(`⏱ Statuseffekt abgelaufen: ${[...new Set(expiredAll)].join(', ')}`);
+  else if(triggerAll.length) toast(`⚡ Statuseffekt: ${[...new Set(triggerAll)].join(' • ')}`);
+  else if(reminderAll.length) toast(reminderAll[0], 4500);
 }
 
 export function syncFxToIni(charId, fx, phase){

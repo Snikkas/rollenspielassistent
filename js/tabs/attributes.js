@@ -59,7 +59,7 @@ export function renderStatusEffectCard(def){
           <span>${esc(def.name)}</span>
           ${on&&v.stacks>1?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}×</span>`:''}
         </button>
-        ${timerFx?`<span class="px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}</span>`:''}
+        ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}<button type="button" data-action="detach-status-timer" data-key="${def.k}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="ml-0.5 hover:text-amber-300 cursor-pointer">📌</button></span>`:''}
         <div class="flex items-center gap-1 shrink-0">
           ${def.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">${ak}</span>`).join('')}
         </div>
@@ -251,7 +251,7 @@ export function renderExtendedStatusEffectCard(def){
             <span>${esc(def.name)}</span>
             ${isStackable&&on&&v.stacks>1?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}×</span>`:''}
           </button>
-          ${timerFx?`<span class="px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}</span>`:''}
+          ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}<button type="button" data-action="detach-status-timer" data-key="${def.k}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="ml-0.5 hover:text-amber-300 cursor-pointer">📌</button></span>`:''}
         </div>
         ${(def.attrs&&def.attrs.length)?`<div class="flex items-center gap-1 shrink-0">${def.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">${ak}</span>`).join('')}</div>`:''}
       </div>
@@ -282,6 +282,7 @@ export function renderStatusEffectsSection(){
   const extActCnt=extList.filter(d=>Boolean(S.statusEffects?.[d.k]?.active)).length;
   const isCol=isTab1SecCollapsed('status');
   const extOpen=Boolean(UI.statusExtOpen);
+  const iniManual=S.iniAutoMode==='manual';
   const inspStacks=Math.max(0,toInt(S.inspiration,0)), inspAct=Boolean(S.inspirationActive);
   const inspMiniChip=inspAct
     ?`<span class="tag !border-amber-400 !bg-amber-500/25 !text-amber-200 animate-pulse tabular">✨ Insp. aktiv (+1V)${inspStacks>0?` • ${inspStacks}×`:''}</span>`
@@ -301,14 +302,15 @@ export function renderStatusEffectsSection(){
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
         <button type="button" data-action="toggle-status-sec" aria-expanded="${!isCol}" data-tip="${isCol?'Statuseffekte ausklappen':'Statuseffekte einklappen'}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${isCol?'▸':'▾'}</button>
         <button type="button" data-action="toggle-status-sec" class="t1-hdr-title">
-          <h3 class="text-sm sm:text-base font-extrabold cursor-pointer" data-tip="Positive & negative Standard-Statuseffekte.\n• Stapel-Stufe (1×, 2×, 3×...) skaliert LP/mLP/BSt/Ini und Vor-/Nachteile automatisch.\n• Werte sind jederzeit manuell überschreibbar.\n• Verrechnet live mit aktuellen/maximalen LP & mLP, Initiative, BSt, Tooltips und Würfelassistent.">⚡ Statuseffekte</h3>
+          <h3 class="text-sm sm:text-base font-extrabold cursor-pointer" data-tip="Positive & negative Standard-Statuseffekte.\n• Stapel-Stufe (1×, 2×, 3×...) skaliert LP/mLP/BSt/Ini und Vor-/Nachteile automatisch.\n• Werte sind jederzeit manuell überschreibbar.\n• Manuell geklickte Statuseffekte werden niemals automatisch von der Initiative verändert.">⚡ Statuseffekte</h3>
         </button>
         <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular ${actList.length?'bdr-acc bg-acc-soft text-acc':''}">${actList.length} aktiv</span>
         ${actList.map(fmtActiveChip).join('')}
         ${inspMiniChip}
       </div>
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-        <button type="button" data-action="toggle-status-ext" aria-expanded="${extOpen}" data-tip="${extOpen?'Fenster für erweiterte Statuseffekte zuklappen':'Eigenes Fenster für erweiterte Statuseffekte (Unruhe, Nass, Schock, …) öffnen'}" class="btn py-1 px-2.5 text-xs font-extrabold ${extOpen?'btn-pri':(extActCnt?'border-indigo-400/65 bg-indigo-500/15 text-indigo-200':'')}"><span>${extOpen?'▾':'▸'}</span><span>Erweitert</span>${extActCnt?`<span class="px-1.5 py-0 rounded bg-rose-500/30 text-rose-200 text-[10px] font-black tabular">${extActCnt}</span>`:''}</button>
+        <button type="button" data-action="toggle-ini-automode" data-tip="${iniManual?'Komplett manueller Modus aktiv: Die Initiative verändert NICHTS automatisch am Charakterbogen (keine Timer, keine Phasenwechsel, keine Trigger). Anklicken für Standard-Modus.':'Standard-Modus aktiv: Die Initiative zählt NUR Effekte herunter, die über „Einsetzen“ oder Würfeln einer konfigurierten Kraft/Waffe ausgelöst wurden. Manuell geklickte Statuseffekte bleiben immer unberührt. Anklicken für komplett manuelles Tracking.'}" class="btn py-1 px-2 text-[11px] font-extrabold ${iniManual?'border-amber-400/70 bg-amber-500/20 text-amber-200':'opacity-85 hover:opacity-100'}">${iniManual?'✋ Ini: Manuell':'⚡ Ini: Nur Einsatz/Wurf'}</button>
+        <button type="button" data-action="toggle-status-ext" aria-expanded="${extOpen}" data-tip="${extOpen?'Fenster für erweiterte Statuseffekte zuklappen':'Eigenes Fenster für erweiterte &amp; benutzerdefinierte Statuseffekte (Beta) öffnen'}" class="btn py-1 px-2.5 text-xs font-extrabold ${extOpen?'btn-pri':(extActCnt?'border-indigo-400/65 bg-indigo-500/15 text-indigo-200':'')}"><span>${extOpen?'▾':'▸'}</span><span>Erweitert</span>${extActCnt?`<span class="px-1.5 py-0 rounded bg-rose-500/30 text-rose-200 text-[10px] font-black tabular">${extActCnt}</span>`:''}</button>
         ${actList.length?`<button type="button" data-action="reset-all-status" data-tip="Alle aktiven Statuseffekte deaktivieren" class="btn btn-err py-1 px-2 sm:px-2.5 text-xs">↺ <span class="hidden sm:inline">Alle deaktivieren</span></button>`:''}
       </div>
     </div>

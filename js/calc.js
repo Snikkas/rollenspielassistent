@@ -2412,10 +2412,12 @@ export function performSimpleRest(){
   if(mapInfo.reserved>0) resNotes.push(`−${mapInfo.reserved} mAP`);
   const resTxt=resNotes.length?` (🔒 reserviert: ${resNotes.join(', ')})`:'';
   logChron(`🔥 Pause: AP (${S.secondary.apCurrent}/${apCap}${apInfo.reserved?` von ${apInfo.fullMax}`:''}) und mAP (${S.secondary.mapCurrent}/${mapCap}${mapInfo.reserved?` von ${mapInfo.fullMax}`:''}) wiederhergestellt${resTxt}.`);
+  hooks.tickRestEvents?.('pause');
   save(); hooks.renderHeader?.(); hooks.renderMain?.();
   toast(`🔥 Pause: AP (${S.secondary.apCurrent}) & mAP (${S.secondary.mapCurrent}) wiederhergestellt${resTxt}!`);
 }
 export function performFullRest(){
+  hooks.tickRestEvents?.('rest');
   if(S.burned&&typeof S.burned==='object') S.burned={};
   if(S.burnedWhy&&typeof S.burnedWhy==='object') S.burnedWhy={};
   const M=calcActiveMods(), lpReg=getLpRegen(M), mlpReg=getMlpRegen(M);

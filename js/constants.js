@@ -72,6 +72,140 @@ export const DEFAULT_SYSTEM_ICON_SVGS={
   status_schock:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="#facc15" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M13.5 2.5L5.5 13h6l-1 8.5L18.5 11h-6l1-8.5z" fill="#facc15" fill-opacity=".24"/></svg>`
 };
 export const DEF_SEC_COLS={lp:'#f43f5e',ini:'#f59e0b',mlp:'#818cf8',ap:'#fde047',map:'#38bdf8'};
+export const STATUS_DUR_TYPES=[
+  {k:'manual',l:'Ohne Timer (∞ / manuell)',hasN:false},
+  {k:'turnEnd',l:'Bis Ende von X Zügen',hasN:true},
+  {k:'turnStart',l:'Bis Anfang von X Zügen',hasN:true},
+  {k:'phaseEnd',l:'Bis Phasenende (diese Phase)',hasN:false},
+  {k:'phases',l:'Bis Ende von X Phasen',hasN:true},
+  {k:'phaseStart',l:'Bis Anfang von X Phasen',hasN:true},
+  {k:'nextOwnTurn',l:'Bis Ende des nächsten Zugs',hasN:false},
+  {k:'until_pause',l:'Bis zur nächsten Pause',hasN:false},
+  {k:'until_rest',l:'Bis zur nächsten Rast',hasN:false}
+];
+export const CUSTOM_STATUS_TEMPLATES=[
+  {
+    tplId:'mal_des_firmaments',
+    name:'Mal des Firmaments',
+    polarity:'neg',
+    icon:'🌌',
+    color:'#a855f7',
+    stackable:true,
+    maxStacksExpr:'',
+    stackDecayMode:'decay_one',
+    isResource:false,
+    desc:'Entferne am Ende deines Zuges einen Stapel von Mal des Firmaments von dir selbst. Solange du mindestens einen Stapel hast, hast du einen Nachteil auf alle Trefferwürfe. Pro Stapel hast du einen Nachteil bei Tests gegen Magie (Kosmos), die gegen dich gerichtet sind.',
+    modules:[
+      {type:'roll_mod',kind:'dis',val:1,perStack:false,scope:'hit',situational:false,sitLabel:''},
+      {type:'roll_mod',kind:'dis',val:1,perStack:true,scope:'all',situational:true,sitLabel:'Gegen Magie (Kosmos)'},
+      {type:'trigger',event:'turnEnd',action:'mod_stacks',delta:-1,note:'Am Zugende −1 Stapel'}
+    ]
+  },
+  {
+    tplId:'verstaerkung',
+    name:'Verstärkung',
+    polarity:'pos',
+    icon:'⚔️',
+    color:'#10b981',
+    stackable:true,
+    maxStacksExpr:'',
+    stackDecayMode:'refresh_all',
+    isResource:false,
+    desc:'Tätigst du einen Angriff, so verursachen deine Treffer X mehr Schaden.',
+    modules:[
+      {type:'damage_mod',dir:'outgoing',pool:'all',val:1,perStack:true,dmgTypes:''}
+    ]
+  },
+  {
+    tplId:'aufgedreht',
+    name:'Aufgedreht',
+    polarity:'neutral',
+    icon:'🌀',
+    color:'#06b6d4',
+    stackable:true,
+    maxStacksExpr:'floor(GW/10)',
+    stackDecayMode:'refresh_all',
+    isResource:true,
+    desc:'Dies ist eine Ressource für [Aktions-/Kraftname]. Du kannst bis zu GW/10 Stapel aktiv haben. Nur die Dauer des neuesten Stapels zählt, aber wenn sie ausläuft, verlierst du alle Stapel.',
+    modules:[]
+  },
+  {
+    tplId:'blenden',
+    name:'Blenden',
+    polarity:'neg',
+    icon:'👁️‍🗨️',
+    color:'#f59e0b',
+    stackable:false,
+    maxStacksExpr:'1',
+    stackDecayMode:'refresh_all',
+    isResource:false,
+    desc:'Ein geblendetes Ziel erleidet 2 Nachteile auf alle sichtbasierten Tests. Ein Charakter kann am Ende jedes seiner Züge versuchen, den Zustand abzuschütteln. Hierzu wird ein WK-basierter Test gegen die Schwierigkeit 50 fällig. Gelingt dieser nicht, ist das Ziel noch immer geblendet. In darauffolgenden Tests hierfür hat das Ziel jedoch für jeden misslungenen Test einen Vorteil, bis er erfolgreich war.',
+    modules:[
+      {type:'roll_mod',kind:'dis',val:2,perStack:false,scope:'all',situational:true,sitLabel:'Sichtbasierter Test'},
+      {type:'shake_off',event:'turnEnd',attrKey:'WK',diff:50,advPerFail:1,removeMode:'all'}
+    ]
+  },
+  {
+    tplId:'tapferkeit',
+    name:'Tapferkeit',
+    polarity:'pos',
+    icon:'🧠',
+    color:'#818cf8',
+    stackable:true,
+    maxStacksExpr:'',
+    stackDecayMode:'refresh_all',
+    isResource:false,
+    desc:'Du senkst den erlittenen mLP-Schaden um X.',
+    modules:[
+      {type:'damage_mod',dir:'incoming',pool:'mlp',val:-1,perStack:true,dmgTypes:''}
+    ]
+  },
+  {
+    tplId:'schutz',
+    name:'Schutz',
+    polarity:'pos',
+    icon:'🛡️',
+    color:'#34d399',
+    stackable:true,
+    maxStacksExpr:'',
+    stackDecayMode:'refresh_all',
+    isResource:false,
+    desc:'Du senkst den erlittenen LP-Schaden um X.',
+    modules:[
+      {type:'damage_mod',dir:'incoming',pool:'lp',val:-1,perStack:true,dmgTypes:''}
+    ]
+  },
+  {
+    tplId:'vorsicht',
+    name:'Vorsicht',
+    polarity:'pos',
+    icon:'⚖️',
+    color:'#38bdf8',
+    stackable:false,
+    maxStacksExpr:'1',
+    stackDecayMode:'refresh_all',
+    isResource:false,
+    desc:'Du würfelst zweimal für deine Tests. Das niedrigere Würfelergebnis zählt.',
+    modules:[
+      {type:'roll_twice',pick:'lowest',scope:'all'}
+    ]
+  },
+  {
+    tplId:'arroganz',
+    name:'Arroganz',
+    polarity:'neg',
+    icon:'👑',
+    color:'#f43f5e',
+    stackable:false,
+    maxStacksExpr:'1',
+    stackDecayMode:'refresh_all',
+    isResource:false,
+    desc:'Du würfelst zweimal für deine Tests. Das höhere Würfelergebnis zählt.',
+    modules:[
+      {type:'roll_twice',pick:'highest',scope:'all'}
+    ]
+  }
+];
 export const SEC_META={lp:'LP • Lebenspunkte',ini:'Ini • Initiative',mlp:'mLP • Mentale LP',ap:'AP • Ausdauerpunkte',map:'mAP • Mentale Ausdauerpunkte',cres:'Benutzerdefinierte Ressource'};
 export const DEF_MAIN_ARTS=['Freiaktion','Schnellaktion','Grundaktion','Einsatz'];
 export const DEF_ACTION_SUBS=['Kraftaktion','Reaktion','Sofortaktion'];

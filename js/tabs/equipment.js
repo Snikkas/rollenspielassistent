@@ -23,8 +23,22 @@ import {
   hasActiveMagazines, getWeaponNextShotInfo, getAmmoMagStats, purgeDeletedAmmoFromMagazines, renderWeaponMagazineSectionHtml
 } from '../magazines.js';
 import {
-  renderTimedStatusOptionsHtml, renderTimedStatusChipRowHtml, listActiveFx, fxLeftLabel
+  renderTimedStatusOptionsHtml, renderTimedStatusChipRowHtml, renderStatusSpecEditorHtml, listActiveFx, fxLeftLabel
 } from '../fx.js';
+
+function renderEqInflictStatusBlock(ownerKind, item){
+  const list=Array.isArray(item?.inflictStatuses)?item.inflictStatuses:[];
+  const open=Boolean(UI.eqStatusOpen?.[`${ownerKind}:${item.id}`])||list.length>0;
+  return `<div class="pt-2 border-t bdr-line space-y-1.5">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <button type="button" data-action="toggle-eq-stspec-open" data-owner="${ownerKind}" data-id="${esc(item.id)}" class="inline-flex items-center gap-1.5 text-[10px] font-extrabold text-sky-300 uppercase tracking-wider cursor-pointer hover:brightness-125">
+        <span>${open?'▾':'▸'} ✨ Statuseffekte bei Treffer</span>
+        ${list.length?`<span class="px-1.5 py-0 rounded bg-sky-500/25 text-sky-200 tabular">${list.length}</span>`:''}
+      </button>
+    </div>
+    ${open?`<div class="p-2 rounded-lg border border-sky-400/30 bg-sky-500/8">${renderStatusSpecEditorHtml(list,{ownerKind,ownerId:item.id,allowChoice:false,showTarget:false,showTrigger:true})}</div>`:''}
+  </div>`;
+}
 
 export function syncLinkedInvDOM(kind,srcId,sourceEl=null){
   const hadInv=Boolean((S.inventory||[]).some(it=>it?.linkedEq&&it.linkedEq.kind===kind&&it.linkedEq.id===srcId));
@@ -1451,6 +1465,7 @@ export function renderWeaponCard(w,idx,len){
         <input data-wpf="${w.id}:notes" type="text" value="${esc(w.notes)}" placeholder="Notizen" class="inp w-full min-w-0 text-xs"/>
       </div>
     </div>
+    ${renderEqInflictStatusBlock('weapon',w)}
     ${renderEqModsBlock('weapon',w)}
   </div>`;
 }
@@ -1507,6 +1522,7 @@ export function renderAmmoCard(am,idx,len){
         <input data-amf="${am.id}:notes" type="text" value="${esc(am.notes)}" placeholder="Notizen" class="inp w-full min-w-0 text-xs"/>
       </div>
     </div>
+    ${renderEqInflictStatusBlock('ammo',am)}
   </div>`;
 }
 
@@ -1799,6 +1815,7 @@ export function renderShieldCard(ar,idx,len){
         <input data-arf="${ar.id}:notes" type="text" value="${esc(ar.notes)}" placeholder="Notizen" class="inp w-full min-w-0 text-xs"/>
       </div>
     </div>
+    ${renderEqInflictStatusBlock('armor',ar)}
     ${renderEqModsBlock('armor',ar)}
   </div>`;
 }

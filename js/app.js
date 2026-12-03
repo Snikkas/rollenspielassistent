@@ -8,7 +8,7 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canToggleEnemyStatus, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canToggleEnemyStatus, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, normStatusSpec, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
@@ -54,11 +54,39 @@ import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx, applyResourceRestoreLocal, applyTimedSelfStatuses
+  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
 } from './modals.js';
+
+function resolveStatusSpecHost(owner, id){
+  if(owner==='power'||owner==='augment'){
+    const it=findPwItem(owner,id);
+    if(!it) return null;
+    if(!Array.isArray(it.fxStatusSpecs)) it.fxStatusSpecs=[];
+    return { item:it, list:it.fxStatusSpecs };
+  }
+  if(owner==='weapon'){
+    const w=(S.weapons||[]).find(x=>x.id===id);
+    if(!w) return null;
+    if(!Array.isArray(w.inflictStatuses)) w.inflictStatuses=[];
+    return { item:w, list:w.inflictStatuses };
+  }
+  if(owner==='armor'){
+    const a=(S.armors||[]).find(x=>x.id===id);
+    if(!a) return null;
+    if(!Array.isArray(a.inflictStatuses)) a.inflictStatuses=[];
+    return { item:a, list:a.inflictStatuses };
+  }
+  if(owner==='ammo'){
+    const am=(S.ammos||[]).find(x=>x.id===id);
+    if(!am) return null;
+    if(!Array.isArray(am.inflictStatuses)) am.inflictStatuses=[];
+    return { item:am, list:am.inflictStatuses };
+  }
+  return null;
+}
 
 let dragPwId=null, dragAugId=null, dragSecId=null, dragSkSecId=null, dragSkId=null, dragChrPw=null, dragChrSec=null, dragEqSec=null, dragEqItem=null, dragInvSecId=null, dragInvItemId=null, dragCampId=null, dragCnPageId=null, dragCnFolderId=null, dragTokenMarkerId=null, dragToken='';
 let dragMouseY=null, dragScrollRaf=null;
@@ -588,15 +616,36 @@ document.addEventListener('click',async e=>{
       renderMain();
       break;
     }
+    case 'toggle-ini-automode': {
+      S.iniAutoMode = S.iniAutoMode === 'manual' ? 'deploy_only' : 'manual';
+      renderMain(); save();
+      toast(S.iniAutoMode === 'manual'
+        ? '✋ Initiative-Modus: Komplett manuell (Ini ändert nichts mehr am Bogen)'
+        : '⚡ Initiative-Modus: Nur über Einsatz/Wurf gesetzte Timer & Trigger laufen automatisch');
+      break;
+    }
+    case 'detach-status-timer': {
+      const k=el.dataset.key;
+      if(k){
+        detachStatusTimer(k, S);
+        renderMain(); renderHeader(); save();
+        toast('📌 Timer gelöst – Statuseffekt bleibt manuell aktiv (Ini ändert ihn nicht mehr).');
+      }
+      break;
+    }
     case 'toggle-status-eff': {
-      const k=el.dataset.key, def=STATUS_DEFS.find(d=>d.k===k); if(!def) break;
+      const k=el.dataset.key, def=findStatusDef(k, S); if(!def) break;
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      if(!S.statusEffects[k]) S.statusEffects[k]={active:false,stacks:1,iniDir:k==='abgelenkt'?-1:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
       const st=S.statusEffects[k];
       withPoolSync(()=>{
         st.active=!st.active;
+        st.source='manual';
+        if(!st.active) st.failCount=0;
         if(st.active&&def.hasIniChoice) UI.statusIniPromptKey=k;
         else if(!st.active&&UI.statusIniPromptKey===k) UI.statusIniPromptKey='';
       });
+      detachStatusTimer(k, S);
       syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
       break;
     }
@@ -1767,6 +1816,31 @@ document.addEventListener('click',async e=>{
     case 'toggle-apply-mods': {const it=findPwItem(el.dataset.kind,el.dataset.id);if(it){withPoolSync(()=>{it.applyMods=!it.applyMods;});syncDiceFromSheet();renderAll();toast(it.applyMods?'Effekt-Bausteine auf Charakterbogen aktiv!':'Effekt-Bausteine deaktiviert');}break;}
     case 'spend-pw': beginDeploy(el.dataset.kind, el.dataset.id); break;
     case 'fx-prompt-cancel': UI.fxPrompt=null; renderFxPrompt(); break;
+    case 'fx-prompt-pick-status': {
+      const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1), k=String(el.dataset.key||'').trim();
+      if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]&&k){
+        p.statusPicks[sIdx].statusKey=k;
+        p.statusPicks[sIdx].iniDir=k==='abgelenkt'?-1:1;
+        renderFxPrompt();
+      }
+      break;
+    }
+    case 'fx-prompt-st-step': {
+      const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1), d=toInt(el.dataset.d,0);
+      if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]){
+        p.statusPicks[sIdx].stacks=String(Math.max(1,toInt(p.statusPicks[sIdx].stacks,1)+d));
+        renderFxPrompt();
+      }
+      break;
+    }
+    case 'fx-prompt-st-inidir': {
+      const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1);
+      if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]){
+        p.statusPicks[sIdx].iniDir=toInt(p.statusPicks[sIdx].iniDir,1)<0?1:-1;
+        renderFxPrompt();
+      }
+      break;
+    }
     case 'fx-prompt-ok': {
       const p=UI.fxPrompt; if(!p) break;
       const res={};
@@ -1777,7 +1851,68 @@ document.addEventListener('click',async e=>{
       const healTargetId=healTargetEl?healTargetEl.value:'';
       const healAmts=[];
       document.querySelectorAll('[data-fx-heal-idx]').forEach(inp=>{healAmts[toInt(inp.dataset.fxHealIdx,0)]=inp.value;});
-      finishDeploy(p.kind, p.id, {res, dmg, targetId, healTargetId, healAmts});
+      const statusPicks=Array.isArray(p.statusPicks)?p.statusPicks.map(x=>({...x})):[];
+      document.querySelectorAll('[data-fx-sp-en]').forEach(cb=>{const i=toInt(cb.dataset.fxSpEn,-1);if(statusPicks[i])statusPicks[i].enabled=cb.checked;});
+      document.querySelectorAll('[data-fx-sp-stacks]').forEach(inp=>{const i=toInt(inp.dataset.fxSpStacks,-1);if(statusPicks[i])statusPicks[i].stacks=inp.value;});
+      document.querySelectorAll('[data-fx-sp-dur]').forEach(sel=>{const i=toInt(sel.dataset.fxSpDur,-1);if(statusPicks[i])statusPicks[i].durType=sel.value;});
+      document.querySelectorAll('[data-fx-sp-durn]').forEach(inp=>{const i=toInt(inp.dataset.fxSpDurn,-1);if(statusPicks[i])statusPicks[i].durN=Math.max(1,toInt(inp.value,1));});
+      document.querySelectorAll('[data-fx-sp-target]').forEach(sel=>{const i=toInt(sel.dataset.fxSpTarget,-1);if(statusPicks[i])statusPicks[i].targetId=sel.value;});
+      finishDeploy(p.kind, p.id, {res, dmg, targetId, healTargetId, healAmts, statusPicks});
+      break;
+    }
+    case 'toggle-eq-stspec-open': {
+      const key=`${el.dataset.owner}:${el.dataset.id}`;
+      if(!UI.eqStatusOpen) UI.eqStatusOpen={};
+      UI.eqStatusOpen[key]=!UI.eqStatusOpen[key];
+      renderMain();
+      break;
+    }
+    case 'stspec-add': {
+      const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id);
+      if(!host) break;
+      const preset=el.dataset.preset||'fixed';
+      const isEq=el.dataset.owner==='weapon'||el.dataset.owner==='armor'||el.dataset.owner==='ammo';
+      if(preset==='schub'){
+        host.list.push(normStatusSpec({mode:'choice',statusKey:'gestaerkt',choices:['gestaerkt','beweglich','konzentriert','entschlossen'],target:'choose',stacks:'1',askStacks:true,durType:'phaseEnd',durN:1,askDur:true,triggerWhen:'always'}));
+      }else if(preset==='choice'){
+        host.list.push(normStatusSpec({mode:'choice',statusKey:'gestaerkt',choices:['gestaerkt','beweglich'],target:'choose',stacks:'1',askStacks:true,durType:'phaseEnd',durN:1,askDur:true,triggerWhen:'always'}));
+      }else{
+        host.list.push(normStatusSpec({mode:'fixed',statusKey:isEq?'geschwaecht':'gestaerkt',target:isEq?'target':'self',stacks:'1',durType:'phaseEnd',durN:1,triggerWhen:isEq?'on_hit':'always'}));
+      }
+      renderMain(); save();
+      break;
+    }
+    case 'stspec-rm': {
+      const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id), idx=toInt(el.dataset.sidx,-1);
+      if(host&&idx>=0&&idx<host.list.length){ host.list.splice(idx,1); renderMain(); save(); }
+      break;
+    }
+    case 'stspec-set': {
+      const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id), idx=toInt(el.dataset.sidx,-1), f=el.dataset.field, v=el.dataset.val;
+      if(host&&host.list[idx]&&f==='mode'){
+        host.list[idx].mode=v==='choice'?'choice':'fixed';
+        if(host.list[idx].mode==='choice'&&(!Array.isArray(host.list[idx].choices)||!host.list[idx].choices.length)){
+          host.list[idx].choices=['gestaerkt','beweglich','konzentriert','entschlossen'];
+        }
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'stspec-toggle': {
+      const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id), idx=toInt(el.dataset.sidx,-1), f=el.dataset.field;
+      if(host&&host.list[idx]&&f){
+        host.list[idx][f]=!host.list[idx][f];
+        if(f==='askDur') host.list[idx].askStacks=host.list[idx].askDur;
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'stspec-rm-choice': {
+      const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id), idx=toInt(el.dataset.sidx,-1), k=el.dataset.key;
+      if(host&&host.list[idx]&&Array.isArray(host.list[idx].choices)){
+        host.list[idx].choices=host.list[idx].choices.filter(x=>x!==k);
+        renderMain(); save();
+      }
       break;
     }
     case 'toggle-fx-dur': {const it=findPwItem(el.dataset.kind, el.dataset.id); if(it){it.fxDurOn=!it.fxDurOn; renderMain(); save();} break;}
@@ -3273,6 +3408,68 @@ document.addEventListener('click',async e=>{
     case 'combat-offer-toggle-overflow': {
       const of=(DUEL.damageOffers||[]).find(x=>x&&x.offerId===el.dataset.id);
       if(of){of.apOverflowToLp = of.apOverflowToLp === false ? true : false; renderDuelBanner();}
+      break;
+    }
+    case 'combat-offer-toggle-st': {
+      const of=(DUEL.damageOffers||[]).find(x=>x&&x.offerId===el.dataset.id);
+      const sIdx=toInt(el.dataset.sidx,-1);
+      if(of&&Array.isArray(of.statusOffers)&&of.statusOffers[sIdx]){
+        of.statusOffers[sIdx].checked = of.statusOffers[sIdx].checked === false ? true : false;
+        renderDuelBanner();
+      }
+      break;
+    }
+    case 'combat-st-toggle': {
+      const hi=toInt(el.dataset.hitIdx,0), sIdx=toInt(el.dataset.sidx,-1);
+      mutateCombatHit(hi,h=>{
+        if(Array.isArray(h.statusOffers)&&h.statusOffers[sIdx]){
+          h.statusOffers[sIdx].checked = h.statusOffers[sIdx].checked === false ? true : false;
+          h.offerStatus=''; h.offerNote=''; h.directAppliedNote='';
+        }
+      });
+      renderDice();
+      break;
+    }
+    case 'combat-st-step': {
+      const hi=toInt(el.dataset.hitIdx,0), sIdx=toInt(el.dataset.sidx,-1), d=toInt(el.dataset.d,0);
+      mutateCombatHit(hi,h=>{
+        if(Array.isArray(h.statusOffers)&&h.statusOffers[sIdx]){
+          h.statusOffers[sIdx].stacks=Math.max(1,toInt(h.statusOffers[sIdx].stacks,1)+d);
+          h.offerStatus=''; h.offerNote=''; h.directAppliedNote='';
+        }
+      });
+      renderDice();
+      break;
+    }
+    case 'combat-st-rm': {
+      const hi=toInt(el.dataset.hitIdx,0), sIdx=toInt(el.dataset.sidx,-1);
+      mutateCombatHit(hi,h=>{
+        if(Array.isArray(h.statusOffers)&&h.statusOffers[sIdx]){
+          h.statusOffers.splice(sIdx,1);
+          h.offerStatus=''; h.offerNote=''; h.directAppliedNote='';
+        }
+      });
+      renderDice();
+      break;
+    }
+    case 'status-offer-accept': acceptStatusOffer(el.dataset.id); break;
+    case 'status-offer-decline': declineStatusOffer(el.dataset.id); break;
+    case 'status-offer-toggle-entry': {
+      const of=(DUEL.statusOffers||[]).find(x=>x&&x.offerId===el.dataset.id);
+      const sIdx=toInt(el.dataset.sidx,-1);
+      if(of&&Array.isArray(of.statuses)&&of.statuses[sIdx]){
+        of.statuses[sIdx].checked = of.statuses[sIdx].checked === false ? true : false;
+        renderDuelBanner();
+      }
+      break;
+    }
+    case 'status-offer-step': {
+      const of=(DUEL.statusOffers||[]).find(x=>x&&x.offerId===el.dataset.id);
+      const sIdx=toInt(el.dataset.sidx,-1), d=toInt(el.dataset.d,0);
+      if(of&&Array.isArray(of.statuses)&&of.statuses[sIdx]){
+        of.statuses[sIdx].stacks=Math.max(1,toInt(of.statuses[sIdx].stacks,1)+d);
+        renderDuelBanner();
+      }
       break;
     }
     case 'toggle-dice-custom': D.customOpen=!D.customOpen; renderDice(); break;
@@ -5241,6 +5438,29 @@ document.addEventListener('input',e=>{
     }
     return;
   }
+  if(el.dataset.stspecInp){
+    const [owner,id,sIdxRaw,f]=el.dataset.stspecInp.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]){
+      if(f==='stacks') host.list[sIdx].stacks=String(el.value||'1').trim()||'1';
+      else if(f==='durN') host.list[sIdx].durN=Math.max(1,toInt(el.value,1));
+      saveSoon();
+    }
+    return;
+  }
+  if(el.dataset.fxSpStacks!==undefined){
+    const i=toInt(el.dataset.fxSpStacks,-1);
+    if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
+      UI.fxPrompt.statusPicks[i].stacks=String(el.value||'1');
+    }
+    return;
+  }
+  if(el.dataset.fxSpDurn!==undefined){
+    const i=toInt(el.dataset.fxSpDurn,-1);
+    if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
+      UI.fxPrompt.statusPicks[i].durN=Math.max(1,toInt(el.value,1));
+    }
+    return;
+  }
   if(el.dataset.pwf){
     const [kind,id,f]=el.dataset.pwf.split(':'),it=findPwItem(kind,id);
     if(it){
@@ -6021,6 +6241,74 @@ document.addEventListener('change',e=>{
       if(D.open) renderDice();
       save();
     }
+    return;
+  }
+  if(el.dataset.stspecSel){
+    const [owner,id,sIdxRaw,f]=el.dataset.stspecSel.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]){
+      const sp=host.list[sIdx], v=String(el.value||'').trim();
+      if(f==='statusKey') sp.statusKey=v;
+      else if(f==='target') sp.target=['self','target','ask'].includes(v)?v:'target';
+      else if(f==='triggerWhen') sp.triggerWhen=['deploy','hit'].includes(v)?v:'hit';
+      else if(f==='durType') sp.durType=v||'phaseEnd';
+      else if(f==='durOwner') sp.durOwner=v==='caster'?'caster':'target';
+      host.list[sIdx]=normStatusSpec(sp);
+      renderMain();
+      save();
+    }
+    return;
+  }
+  if(el.dataset.stspecAddChoice){
+    const [owner,id,sIdxRaw]=el.dataset.stspecAddChoice.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    const k=String(el.value||'').trim();
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]&&k){
+      const sp=host.list[sIdx];
+      if(!Array.isArray(sp.choices)) sp.choices=[];
+      if(!sp.choices.includes(k)) sp.choices.push(k);
+      renderMain();
+      save();
+    }
+    el.value='';
+    return;
+  }
+  if(el.dataset.fxSpEn!==undefined){
+    const i=toInt(el.dataset.fxSpEn,-1);
+    if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
+      UI.fxPrompt.statusPicks[i].enabled=Boolean(el.checked);
+      renderFxPrompt();
+    }
+    return;
+  }
+  if(el.dataset.fxSpDur!==undefined){
+    const i=toInt(el.dataset.fxSpDur,-1);
+    if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
+      UI.fxPrompt.statusPicks[i].durType=String(el.value||'phaseEnd');
+      renderFxPrompt();
+    }
+    return;
+  }
+  if(el.dataset.fxSpTarget!==undefined){
+    const i=toInt(el.dataset.fxSpTarget,-1);
+    if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
+      UI.fxPrompt.statusPicks[i].targetId=String(el.value||'self');
+      renderFxPrompt();
+    }
+    return;
+  }
+  if(el.dataset.combatAddStatus!==undefined){
+    const hi=toInt(el.dataset.combatAddStatus,0), k=String(el.value||'').trim();
+    if(k){
+      const entry=buildStatusOfferPayloadEntry({k,stacks:1,durType:'phaseEnd',durN:1,durOwner:'target',checked:true},S);
+      if(entry){
+        mutateCombatHit(hi,h=>{
+          if(!Array.isArray(h.statusOffers)) h.statusOffers=[];
+          h.statusOffers.push(entry);
+          h.offerStatus=''; h.offerNote=''; h.directAppliedNote='';
+        });
+        renderDice();
+      }
+    }
+    el.value='';
     return;
   }
   if(el.dataset.diceWeaponSel){selectDiceWeapon(el.value);return;}
@@ -7933,6 +8221,7 @@ registerHooks({
   resetCombatState,
   renderCombatDamageBox,
   handleCombatLiveEvent,
+  tickRestEvents: (kind) => tickSheet(kind, S),
   syncLinkedAmmoDOM,
   refreshGmEnemiesGridDOM,
   invalidateModsCache

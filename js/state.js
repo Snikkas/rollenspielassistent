@@ -352,25 +352,183 @@ export function syncPwUseCostsLegacy(it){
   it.useAmt=first?first.amt:0;
 }
 
-export function makeDefaultStatusEffects(){
-  const out={};
-  STATUS_DEFS.forEach(d=>{out[d.k]={active:false,stacks:1,iniDir:d.k==='abgelenkt'?-1:1,statOvr:'',advOvr:''};});
+export function normCustomStatusModule(raw){
+  if(!raw||typeof raw!=='object') return null;
+  const t=String(raw.type||'').trim();
+  const id=String(raw.id||uid());
+  if(t==='stat'){
+    return {
+      id, type:'stat',
+      target:String(raw.target||'LP-Max').trim()||'LP-Max',
+      val:String(raw.val??'0').trim()||'0',
+      perStack:Boolean(raw.perStack)
+    };
+  }
+  if(t==='roll_mod'){
+    const kind=['adv','dis','ignore_dis','th','rollmod'].includes(raw.kind)?raw.kind:'dis';
+    const scope=['all','hit','defense','attr','skill'].includes(raw.scope)?raw.scope:'all';
+    return {
+      id, type:'roll_mod', kind,
+      val:Math.max(-100,Math.min(100,toInt(raw.val,1))),
+      perStack:Boolean(raw.perStack),
+      scope,
+      attrKey:ATTRS.some(a=>a.k===raw.attrKey)?raw.attrKey:'',
+      skillName:String(raw.skillName||'').trim(),
+      situational:Boolean(raw.situational),
+      sitLabel:String(raw.sitLabel||'').trim()
+    };
+  }
+  if(t==='roll_twice'){
+    return {
+      id, type:'roll_twice',
+      pick:raw.pick==='highest'?'highest':'lowest',
+      scope:['all','hit','defense'].includes(raw.scope)?raw.scope:'all'
+    };
+  }
+  if(t==='damage_mod'){
+    return {
+      id, type:'damage_mod',
+      dir:raw.dir==='incoming'?'incoming':'outgoing',
+      pool:['all','lp','mlp','ap','map'].includes(raw.pool)?raw.pool:'all',
+      val:Math.max(-99,Math.min(99,toInt(raw.val,1))),
+      perStack:raw.perStack!==false,
+      dmgTypes:String(raw.dmgTypes||'').trim()
+    };
+  }
+  if(t==='trigger'){
+    const event=['turnStart','turnEnd','phaseStart','phaseEnd','pause','rest','attack','damaged','expire'].includes(raw.event)?raw.event:'turnEnd';
+    const action=['mod_stacks','remove','mod_res','reminder'].includes(raw.action)?raw.action:'mod_stacks';
+    return {
+      id, type:'trigger', event, action,
+      delta:toInt(raw.delta,-1),
+      res:String(raw.res||'lp').trim()||'lp',
+      note:String(raw.note||'').trim()
+    };
+  }
+  if(t==='shake_off'){
+    return {
+      id, type:'shake_off',
+      event:['turnEnd','turnStart','phaseEnd','manual'].includes(raw.event)?raw.event:'turnEnd',
+      attrKey:ATTRS.some(a=>a.k===raw.attrKey)?raw.attrKey:'WK',
+      diff:Math.max(0,Math.min(200,toInt(raw.diff,50))),
+      advPerFail:Math.max(0,Math.min(5,toInt(raw.advPerFail,1))),
+      removeMode:raw.removeMode==='one'?'one':'all'
+    };
+  }
+  if(t==='alias'){
+    const keys=Array.isArray(raw.keys)?raw.keys.map(k=>String(k||'').trim()).filter(Boolean):[];
+    return { id, type:'alias', keys };
+  }
+  return null;
+}
+
+export function normCustomStatusDef(raw){
+  if(!raw||typeof raw!=='object') return null;
+  const rawId=String(raw.id||uid()).replace(/[^a-zA-Z0-9_-]/g,'')||uid();
+  const k=String(raw.k||`cust_${rawId}`).trim();
+  const polarity=['pos','neg','neutral'].includes(raw.polarity)?raw.polarity:'neg';
+  const stackable=raw.stackable!==false;
+  const stackDecayMode=['refresh_all','decay_one','independent'].includes(raw.stackDecayMode)?raw.stackDecayMode:'refresh_all';
+  const modules=Array.isArray(raw.modules)?raw.modules.map(normCustomStatusModule).filter(Boolean):[];
+  return {
+    id:rawId,
+    k,
+    name:String(raw.name||'Neuer Statuseffekt').trim()||'Neuer Statuseffekt',
+    polarity,
+    isPos:polarity==='pos',
+    extended:true,
+    isCustom:true,
+    icon:String(raw.icon||(polarity==='pos'?'✨':polarity==='neutral'?'🌀':'💀')).trim().slice(0,8)||'✨',
+    color:isHex(raw.color)?raw.color:(polarity==='pos'?'#34d399':polarity==='neutral'?'#38bdf8':'#fb7185'),
+    desc:String(raw.desc||'').trim(),
+    stackable,
+    maxStacksExpr:String(raw.maxStacksExpr??'').trim(),
+    stackDecayMode,
+    isResource:Boolean(raw.isResource),
+    modules
+  };
+}
+export function normCustomStatusDefs(rawArr){
+  if(!Array.isArray(rawArr)) return [];
+  const seen=new Set();
+  const out=[];
+  rawArr.forEach(item=>{
+    const d=normCustomStatusDef(item);
+    if(!d||seen.has(d.k)) return;
+    seen.add(d.k);
+    out.push(d);
+  });
   return out;
 }
-export function normStatusEffects(raw){
+export function getAllStatusDefs(sheet=S){
+  const custom=Array.isArray(sheet?.customStatusDefs)?sheet.customStatusDefs:[];
+  return [...STATUS_DEFS,...custom];
+}
+export function findStatusDef(k,sheet=S){
+  const key=String(k||'').trim();
+  if(!key) return null;
+  return STATUS_DEFS.find(d=>d.k===key)||(Array.isArray(sheet?.customStatusDefs)?sheet.customStatusDefs.find(d=>d&&d.k===key):null)||null;
+}
+
+export function normStatusSpec(raw){
+  if(!raw||typeof raw!=='object') return null;
+  const mode=raw.mode==='choice'?'choice':'fixed';
+  const validDurs=['manual','turnEnd','turnStart','phaseEnd','phases','phaseStart','turns','nextOwnTurn','until_pause','until_rest'];
+  const durType=validDurs.includes(raw.durType)?raw.durType:'phaseEnd';
+  const choices=Array.isArray(raw.choices)?[...new Set(raw.choices.map(c=>String(c||'').trim()).filter(Boolean))]:[];
+  const statusKey=String(raw.statusKey||'').trim()||(choices[0]||'gestaerkt');
+  return {
+    id:String(raw.id||uid()),
+    mode,
+    statusKey,
+    choices:mode==='choice'?(choices.length?choices:['gestaerkt','beweglich','konzentriert','entschlossen']):choices,
+    target:['self','target','choose'].includes(raw.target)?raw.target:'target',
+    stacks:String(raw.stacks??'1').trim()||'1',
+    askStacks:Boolean(raw.askStacks),
+    durType,
+    durN:Math.max(1,Math.min(999,toInt(raw.durN,1))),
+    durOwner:raw.durOwner==='caster'?'caster':'target',
+    askDur:Boolean(raw.askDur),
+    iniDir:toInt(raw.iniDir,statusKey==='abgelenkt'?-1:1)<0?-1:1,
+    triggerWhen:['always','on_hit','on_crit','manual'].includes(raw.triggerWhen)?raw.triggerWhen:'on_hit'
+  };
+}
+export function normStatusSpecList(arr){
+  return Array.isArray(arr)?arr.map(normStatusSpec).filter(Boolean):[];
+}
+
+export function makeDefaultStatusEffects(){
+  const out={};
+  STATUS_DEFS.forEach(d=>{out[d.k]={active:false,stacks:1,iniDir:d.k==='abgelenkt'?-1:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};});
+  return out;
+}
+export function normStatusEffects(raw,customDefs=[]){
   const def=makeDefaultStatusEffects();
   if(!raw||typeof raw!=='object') return def;
+  const normOne=(inc,k)=>{
+    def[k]={
+      active:Boolean(inc.active),
+      stacks:Math.max(1,toInt(inc.stacks,1)),
+      iniDir:toInt(inc.iniDir,k==='abgelenkt'?-1:1)<0?-1:1,
+      statOvr:inc.statOvr!==undefined&&inc.statOvr!==null&&String(inc.statOvr).trim()!==''?String(toInt(inc.statOvr,0)):'',
+      advOvr:inc.advOvr!==undefined&&inc.advOvr!==null&&String(inc.advOvr).trim()!==''?String(Math.max(0,toInt(inc.advOvr,0))):'',
+      source:inc.source==='deploy'?'deploy':'manual',
+      failCount:Math.max(0,toInt(inc.failCount,0)),
+      rulesPaused:Boolean(inc.rulesPaused)
+    };
+  };
   STATUS_DEFS.forEach(d=>{
     const inc=raw[d.k];
-    if(inc&&typeof inc==='object'){
-      def[d.k]={
-        active:Boolean(inc.active),
-        stacks:Math.max(1,toInt(inc.stacks,1)),
-        iniDir:toInt(inc.iniDir,d.k==='abgelenkt'?-1:1)<0?-1:1,
-        statOvr:inc.statOvr!==undefined&&inc.statOvr!==null&&String(inc.statOvr).trim()!==''?String(toInt(inc.statOvr,0)):'',
-        advOvr:inc.advOvr!==undefined&&inc.advOvr!==null&&String(inc.advOvr).trim()!==''?String(Math.max(0,toInt(inc.advOvr,0))):''
-      };
-    }
+    if(inc&&typeof inc==='object') normOne(inc,d.k);
+  });
+  const extraKeys=new Set([
+    ...(Array.isArray(customDefs)?customDefs.map(d=>d?.k).filter(Boolean):[]),
+    ...Object.keys(raw).filter(k=>String(k).startsWith('cust_'))
+  ]);
+  extraKeys.forEach(k=>{
+    const inc=raw[k];
+    if(inc&&typeof inc==='object') normOne(inc,k);
+    else if(!def[k]) def[k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
   });
   return def;
 }
@@ -407,7 +565,7 @@ export function defaultState(){
   ATTRS.forEach(a=>{attributes[a.k]={vw:20,pot:0,mod:0,tr:[false,false,false,false,false],trNotes:['','','','',''],trSp:[null,null,null,null,null],trMsp:[null,null,null,null,null]};});
   TABS.forEach(t=>{tabStyles[t.id]=makeStyleSlot();});
   return {
-    version:11,charId:uid(),owner:'',campaignId:'default',sheetType:'character',enemyMeta:makeDefaultEnemyMeta(),cloudAutoSync:true,activeTab:'attributes',quickTab:'bestehen',phase:'ebbe',
+    version:11,charId:uid(),owner:'',campaignId:'default',sheetType:'character',enemyMeta:makeDefaultEnemyMeta(),cloudAutoSync:true,activeTab:'attributes',quickTab:'bestehen',phase:'ebbe',iniAutoMode:'deploy_only',
     profile:{name:'',ancestry:'',concept:'',avatar:''},
     appearance:{dark:true,lobbyDark:true,mode:'global',editScope:'attributes',global:makeStyleSlot(),lobby:makeStyleSlot(),tabs:tabStyles},
     attrColors:{...DEF_ATTR_COLS},secColors:{...DEF_SEC_COLS},
@@ -415,7 +573,7 @@ export function defaultState(){
     weaponTagList:clone(DEF_WEAPON_TAGS),armorTagList:clone(DEF_ARMOR_TAGS),ammoTagList:[],
     attributes,secondary:{lpCurrent:8,lpMod:0,lpRegenOvr:'',iniMod:0,mlpCurrent:8,mlpMod:0,mlpRegenOvr:'',apCurrent:3,apMax:3,mapCurrent:3,mapMax:3},
     customRes:{name:'Benutzerdefiniert',current:3,max:3,color:'#c084fc'},extraSecList:[],
-    statusCollapsed:false,statusEffects:makeDefaultStatusEffects(),preparations:[],inspiration:0,inspirationActive:false,
+    statusCollapsed:false,statusEffects:makeDefaultStatusEffects(),customStatusDefs:[],preparations:[],inspiration:0,inspirationActive:false,
     thresholds:{woundLight:4,woundMedium:7,woundHeavy:10,traumaLight:4,traumaMedium:7,traumaHeavy:10},thresholdsV2:true,
     charSize:{level:0,ovr:'',customLevels:[]},
     bst:1,bstOvr:'',movements:[{id:'mv1',type:'Laufen',base:5,ovr:''}],hitZones:clone(DEF_HZ),lastHzRoll:null,lastSubHzRoll:null,lastSubHzZone:'',
@@ -446,7 +604,7 @@ export function clearDiceLogs(){ diceLogs.length=0; }
 let toastTimer=null;
 export const isMobileLayout=()=>window.matchMedia('(max-width: 767px), ((max-height: 540px) and (pointer: coarse))').matches;
 export const CTX_MENU={open:false,id:0,key:'',anchorEl:null,opts:null,callbacks:[],cleanupSwipe:null};
-export const DUEL={damageOffers:[]};
+export const DUEL={damageOffers:[],statusOffers:[]};
 export const COMBAT={active:false,collapsed:false,hitOk:false,blockPrompt:false,blockPromptReason:'',isCrit:false,eg:0,egMult:1,baseEg:0,isBlocked:false,blockItemRed:false,blockShieldId:'',blockShieldName:'',weaponId:null,shieldId:null,ammoId:null,powerKind:null,powerId:null,attrKey:'',attackerName:'',targetCharId:'',targetName:'',dmgType:'cut',dmgTypeReason:'',pool:'lp',zoneName:'',subZoneName:'',lastHzRoll:null,lastSubHzRoll:null,dmgMod:0,armorMod:0,posted:false,offerId:'',offerStatus:'',offerNote:'',directApplying:false,directAppliedNote:'',ammoSpent:false,hits:[],combinedPosted:false,combinedOfferId:'',combinedOfferStatus:'',combinedOfferNote:'',combinedDirectApplying:false,combinedDirectAppliedNote:''};
 export function syncBodyScrollLock(){
   document.body.style.overflow=(isMobileLayout()&&Boolean(D.open||CN.open||LD.open||INI.open||FBW.open||UI.modal||CTX_MENU.open))?'hidden':'';
@@ -1887,7 +2045,7 @@ export function normPwEntry(raw,isAug){
   const fxHealAskAmt=Boolean(raw?.fxHealAskAmt);
   const fxHealOverMax=Boolean(raw?.fxHealOverMax);
   const fxSelfStatuses=normTimedStatusList(raw?.fxSelfStatuses);
-  const fxStatusSpecs=Array.isArray(raw?.fxStatusSpecs)?raw.fxStatusSpecs.filter(Boolean):[];
+  const fxStatusSpecs=normStatusSpecList(raw?.fxStatusSpecs);
   return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,artManual:Boolean(raw?.artManual),actionSubs,tags,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,bldSkCnt,bldSkKind,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldArmorKind,bldArmorAmt,bldArmorAll,bldArmorZones,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,extraRolls,boxH:bh,fxHealOn,fxHealEffects,fxHealAskAmt,fxHealOverMax,fxSelfStatuses,fxStatusSpecs};
 }
 
@@ -1909,7 +2067,9 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
     woundLight:toInt(rawTh.woundLight,3)+1,woundMedium:toInt(rawTh.woundMedium,6)+1,woundHeavy:toInt(rawTh.woundHeavy,9)+1,
     traumaLight:toInt(rawTh.traumaLight,3)+1,traumaMedium:toInt(rawTh.traumaMedium,6)+1,traumaHeavy:toInt(rawTh.traumaHeavy,9)+1
   }):{...def.thresholds};
-  const sheet={...def,...raw,version:11,charId:cid,activeTab:restoredTab,phase:raw.phase==='flut'?'flut':'ebbe',owner:String(raw.owner||''),campaignId:rawCampId,sheetType:rawSheetType,enemyMeta:normalizeEnemyMeta(chosenEnemyMeta),cloudAutoSync:Boolean(raw.cloudAutoSync),profile:{...def.profile,...(raw.profile||{})},secondary:{...def.secondary,...(raw.secondary||{})},customRes:{...def.customRes,...(raw.customRes||{})},statusCollapsed:Boolean(raw.statusCollapsed),statusEffects:normStatusEffects(raw.statusEffects),inspiration:Math.max(0,toInt(raw.inspiration,0)),inspirationActive:Boolean(raw.inspirationActive),thresholds:normTh,thresholdsV2:true,combatNotes:{...def.combatNotes,...(raw.combatNotes||{})},progression:{...def.progression,...(raw.progression||{})},bio:{...def.bio,...(raw.bio||{})},equipNotes:raw.equipNotes??raw.equipFreeNotes??''};
+  const customStatusDefs=normCustomStatusDefs(raw.customStatusDefs);
+  const iniAutoMode=raw.iniAutoMode==='manual'?'manual':'deploy_only';
+  const sheet={...def,...raw,version:11,charId:cid,activeTab:restoredTab,phase:raw.phase==='flut'?'flut':'ebbe',iniAutoMode,owner:String(raw.owner||''),campaignId:rawCampId,sheetType:rawSheetType,enemyMeta:normalizeEnemyMeta(chosenEnemyMeta),cloudAutoSync:Boolean(raw.cloudAutoSync),profile:{...def.profile,...(raw.profile||{})},secondary:{...def.secondary,...(raw.secondary||{})},customRes:{...def.customRes,...(raw.customRes||{})},statusCollapsed:Boolean(raw.statusCollapsed),customStatusDefs,statusEffects:normStatusEffects(raw.statusEffects,customStatusDefs),inspiration:Math.max(0,toInt(raw.inspiration,0)),inspirationActive:Boolean(raw.inspirationActive),thresholds:normTh,thresholdsV2:true,combatNotes:{...def.combatNotes,...(raw.combatNotes||{})},progression:{...def.progression,...(raw.progression||{})},bio:{...def.bio,...(raw.bio||{})},equipNotes:raw.equipNotes??raw.equipFreeNotes??''};
   sheet.preparations=Array.isArray(raw.preparations)
     ?raw.preparations.filter(p=>p&&typeof p==='object').map(p=>{
         const kind=['attr','skill','action'].includes(p.kind)?p.kind:'action';
@@ -2073,13 +2233,13 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   sheet.equipSecMeta={};
   DEF_EQ_SEC_ORDER.forEach(k=>{const im=raw.equipSecMeta?.[k]||{};sheet.equipSecMeta[k]={collapsed:Boolean(im.collapsed),color:isHex(im.color)?im.color:'',bgColor:isHex(im.bgColor)?im.bgColor:''};});
   const normTags=arr=>Array.isArray(arr)?arr.filter(t=>t&&(t.name||typeof t==='string')).map(t=>typeof t==='string'?{name:t,x:'1'}:{name:String(t.name),x:String(t.x??'1')}):[];
-  sheet.weapons=Array.isArray(raw.weapons)?raw.weapons.map(w=>{const wTags=normTags(w?.tags),hasMas=isWeaponMassiv({tags:wTags}),wType=normWeaponType(w?.wType),wAttr=hasMas?'ST':(ATTRS.some(a=>a.k===w?.wAttr)?w.wAttr:'PR'),skillId=(w?.skillId&&sheet.skills.some(s=>s.id===w.skillId))?String(w.skillId):'',dmgPool=normDmgPool(w?.dmgPool),dmgType=normDmgType(w?.dmgType),dmgMlpBonus=w?.dmgMlpBonus!==undefined&&w?.dmgMlpBonus!==null?String(w.dmgMlpBonus):'0',dmgApBonus=w?.dmgApBonus!==undefined&&w?.dmgApBonus!==null?String(w.dmgApBonus):'0',dmgMapBonus=w?.dmgMapBonus!==undefined&&w?.dmgMapBonus!==null?String(w.dmgMapBonus):'0',dmgTypesMlp=normDmgTypeNameList(w?.dmgTypesMlp),blockZone=String(w?.blockZone||'').trim(),grip=w?.grip==='1h'||w?.grip==='2h'?w.grip:'',hand=['main','off','both'].includes(w?.hand)?w.hand:(grip==='2h'?'both':''),equipped=w?.equipped!==undefined?Boolean(w.equipped):true;return {...makeWeapon(wType),...(w||{}),id:w?.id||uid(),color:isHex(w?.color)?w.color:'',bgColor:isHex(w?.bgColor)?w.bgColor:'',collapsed:Boolean(w?.collapsed),equipped,hand,img:String(w?.img||''),wType,wAttr,skillId,grip,ammoId:String(w?.ammoId||''),dmgPool,dmgType,dmgMlpBonus,dmgApBonus,dmgMapBonus,dmgTypesMlp,blockZone,dmgCut:String(w?.dmgCut??'0'),dmgPierce:String(w?.dmgPierce??'0'),dmgImpact:String(w?.dmgImpact??'0'),customDmg:normEqCustomVals(w?.customDmg),tags:wTags,eqMods:normEqMods(w?.eqMods),inflictStatuses:Array.isArray(w?.inflictStatuses)?w.inflictStatuses:[],notes:String(w?.notes||'')};}):def.weapons;
+  sheet.weapons=Array.isArray(raw.weapons)?raw.weapons.map(w=>{const wTags=normTags(w?.tags),hasMas=isWeaponMassiv({tags:wTags}),wType=normWeaponType(w?.wType),wAttr=hasMas?'ST':(ATTRS.some(a=>a.k===w?.wAttr)?w.wAttr:'PR'),skillId=(w?.skillId&&sheet.skills.some(s=>s.id===w.skillId))?String(w.skillId):'',dmgPool=normDmgPool(w?.dmgPool),dmgType=normDmgType(w?.dmgType),dmgMlpBonus=w?.dmgMlpBonus!==undefined&&w?.dmgMlpBonus!==null?String(w.dmgMlpBonus):'0',dmgApBonus=w?.dmgApBonus!==undefined&&w?.dmgApBonus!==null?String(w.dmgApBonus):'0',dmgMapBonus=w?.dmgMapBonus!==undefined&&w?.dmgMapBonus!==null?String(w.dmgMapBonus):'0',dmgTypesMlp=normDmgTypeNameList(w?.dmgTypesMlp),blockZone=String(w?.blockZone||'').trim(),grip=w?.grip==='1h'||w?.grip==='2h'?w.grip:'',hand=['main','off','both'].includes(w?.hand)?w.hand:(grip==='2h'?'both':''),equipped=w?.equipped!==undefined?Boolean(w.equipped):true;return {...makeWeapon(wType),...(w||{}),id:w?.id||uid(),color:isHex(w?.color)?w.color:'',bgColor:isHex(w?.bgColor)?w.bgColor:'',collapsed:Boolean(w?.collapsed),equipped,hand,img:String(w?.img||''),wType,wAttr,skillId,grip,ammoId:String(w?.ammoId||''),dmgPool,dmgType,dmgMlpBonus,dmgApBonus,dmgMapBonus,dmgTypesMlp,blockZone,dmgCut:String(w?.dmgCut??'0'),dmgPierce:String(w?.dmgPierce??'0'),dmgImpact:String(w?.dmgImpact??'0'),customDmg:normEqCustomVals(w?.customDmg),tags:wTags,eqMods:normEqMods(w?.eqMods),inflictStatuses:normStatusSpecList(w?.inflictStatuses),notes:String(w?.notes||'')};}):def.weapons;
   const hzCanon=sheet.hitZones.map(z=>String(z?.zone||'').trim()).filter(Boolean);
   const hzSubCanon=sheet.hitZones.flatMap(z=>(Array.isArray(z?.subZones)?z.subZones:[]).map(sz=>{const zn=String(z?.zone||'').trim(), sn=String(sz?.zone||'').trim();return (zn&&sn)?`${zn}: ${sn}`:'';}).filter(Boolean));
   const canonZone=z=>{const cl=String(z||'').trim();if(!cl)return '';const hit=hzCanon.find(h=>h.toLowerCase()===cl.toLowerCase())||hzSubCanon.find(h=>h.toLowerCase()===cl.toLowerCase());return hit||cl;};
   const isStdOrSubZone=c=>hzCanon.some(h=>h.toLowerCase()===c.toLowerCase())||hzSubCanon.some(h=>h.toLowerCase()===c.toLowerCase());
-  sheet.armors=Array.isArray(raw.armors)?raw.armors.map(ar=>{const {customZones:_legacyCz,...arRest}=(ar&&typeof ar==='object'?ar:{});const zns=[],exZ=[];const addU=(arr,val)=>{const c=canonZone(val);if(c&&!arr.some(x=>x.toLowerCase()===c.toLowerCase()))arr.push(c);return c;};(Array.isArray(ar?.zones)?ar.zones:[]).forEach(z=>addU(zns,z));(Array.isArray(ar?.extraZones)?ar.extraZones:[]).forEach(z=>{const c=canonZone(z);if(c&&!isStdOrSubZone(c))addU(exZ,c);});String(_legacyCz||'').split(/[,;]+/).map(s=>s.trim()).filter(Boolean).forEach(cz=>{const c=addU(zns,cz);if(c&&!isStdOrSubZone(c))addU(exZ,c);});const arType=normArmorType(ar?.arType),wAttr=ATTRS.some(a=>a.k===ar?.wAttr)?ar.wAttr:'ST',skillId=(ar?.skillId&&sheet.skills.some(s=>s.id===ar.skillId))?String(ar.skillId):'',dmgPool=normDmgPool(ar?.dmgPool),dmgMlpBonus=ar?.dmgMlpBonus!==undefined&&ar?.dmgMlpBonus!==null?String(ar.dmgMlpBonus):'0',dmgApBonus=ar?.dmgApBonus!==undefined&&ar?.dmgApBonus!==null?String(ar.dmgApBonus):'0',dmgMapBonus=ar?.dmgMapBonus!==undefined&&ar?.dmgMapBonus!==null?String(ar.dmgMapBonus):'0',rawBm=ar?.blockMod!==undefined&&ar?.blockMod!==null?String(ar.blockMod).trim():'',blockMod=!rawBm?'0':(/^[+-]?\d+$/.test(rawBm)?String(Math.max(-10,Math.min(10,parseInt(rawBm,10)))):rawBm),blockZones=parseBlockZonesList(Array.isArray(ar?.blockZones)&&ar.blockZones.length?ar.blockZones:ar?.blockZone),blockZone=blockZones.join(', ');return {...makeArmor(arType),...arRest,id:ar?.id||uid(),arType,color:isHex(ar?.color)?ar.color:'',bgColor:isHex(ar?.bgColor)?ar.bgColor:'',collapsed:Boolean(ar?.collapsed),equipped:ar?.equipped!==undefined?Boolean(ar.equipped):true,img:String(ar?.img||''),grp:String(ar?.grp??'0'),protCut:String(ar?.protCut??'0'),protPierce:String(ar?.protPierce??'0'),protImpact:String(ar?.protImpact??'0'),mentalProt:String(ar?.mentalProt??'0'),customProt:normEqCustomVals(ar?.customProt),zones:zns,extraZones:exZ,blockMod,blockZone,blockZones,wAttr,skillId,dmgPool,dmgMlpBonus,dmgApBonus,dmgMapBonus,dmgCut:String(ar?.dmgCut??'0'),dmgPierce:String(ar?.dmgPierce??'0'),dmgImpact:String(ar?.dmgImpact??'0'),customDmg:normEqCustomVals(ar?.customDmg),tags:normTags(ar?.tags),eqMods:normEqMods(ar?.eqMods),inflictStatuses:Array.isArray(ar?.inflictStatuses)?ar.inflictStatuses:[],notes:String(ar?.notes||'')};}):def.armors;
-  sheet.ammos=Array.isArray(raw.ammos)?raw.ammos.map(am=>({...makeAmmo(),...(am||{}),id:am?.id||uid(),color:isHex(am?.color)?am.color:'',bgColor:isHex(am?.bgColor)?am.bgColor:'',collapsed:Boolean(am?.collapsed),img:String(am?.img||''),qty:Math.max(0,toInt(am?.qty,20)),dmgType:normDmgType(am?.dmgType),dmgCut:String(am?.dmgCut??'0'),dmgPierce:String(am?.dmgPierce??'0'),dmgImpact:String(am?.dmgImpact??'0'),customDmg:normEqCustomVals(am?.customDmg),tags:normTags(am?.tags),inflictStatuses:Array.isArray(am?.inflictStatuses)?am.inflictStatuses:[],notes:String(am?.notes||'')})):[];
+  sheet.armors=Array.isArray(raw.armors)?raw.armors.map(ar=>{const {customZones:_legacyCz,...arRest}=(ar&&typeof ar==='object'?ar:{});const zns=[],exZ=[];const addU=(arr,val)=>{const c=canonZone(val);if(c&&!arr.some(x=>x.toLowerCase()===c.toLowerCase()))arr.push(c);return c;};(Array.isArray(ar?.zones)?ar.zones:[]).forEach(z=>addU(zns,z));(Array.isArray(ar?.extraZones)?ar.extraZones:[]).forEach(z=>{const c=canonZone(z);if(c&&!isStdOrSubZone(c))addU(exZ,c);});String(_legacyCz||'').split(/[,;]+/).map(s=>s.trim()).filter(Boolean).forEach(cz=>{const c=addU(zns,cz);if(c&&!isStdOrSubZone(c))addU(exZ,c);});const arType=normArmorType(ar?.arType),wAttr=ATTRS.some(a=>a.k===ar?.wAttr)?ar.wAttr:'ST',skillId=(ar?.skillId&&sheet.skills.some(s=>s.id===ar.skillId))?String(ar.skillId):'',dmgPool=normDmgPool(ar?.dmgPool),dmgMlpBonus=ar?.dmgMlpBonus!==undefined&&ar?.dmgMlpBonus!==null?String(ar.dmgMlpBonus):'0',dmgApBonus=ar?.dmgApBonus!==undefined&&ar?.dmgApBonus!==null?String(ar.dmgApBonus):'0',dmgMapBonus=ar?.dmgMapBonus!==undefined&&ar?.dmgMapBonus!==null?String(ar.dmgMapBonus):'0',rawBm=ar?.blockMod!==undefined&&ar?.blockMod!==null?String(ar.blockMod).trim():'',blockMod=!rawBm?'0':(/^[+-]?\d+$/.test(rawBm)?String(Math.max(-10,Math.min(10,parseInt(rawBm,10)))):rawBm),blockZones=parseBlockZonesList(Array.isArray(ar?.blockZones)&&ar.blockZones.length?ar.blockZones:ar?.blockZone),blockZone=blockZones.join(', ');return {...makeArmor(arType),...arRest,id:ar?.id||uid(),arType,color:isHex(ar?.color)?ar.color:'',bgColor:isHex(ar?.bgColor)?ar.bgColor:'',collapsed:Boolean(ar?.collapsed),equipped:ar?.equipped!==undefined?Boolean(ar.equipped):true,img:String(ar?.img||''),grp:String(ar?.grp??'0'),protCut:String(ar?.protCut??'0'),protPierce:String(ar?.protPierce??'0'),protImpact:String(ar?.protImpact??'0'),mentalProt:String(ar?.mentalProt??'0'),customProt:normEqCustomVals(ar?.customProt),zones:zns,extraZones:exZ,blockMod,blockZone,blockZones,wAttr,skillId,dmgPool,dmgMlpBonus,dmgApBonus,dmgMapBonus,dmgCut:String(ar?.dmgCut??'0'),dmgPierce:String(ar?.dmgPierce??'0'),dmgImpact:String(ar?.dmgImpact??'0'),customDmg:normEqCustomVals(ar?.customDmg),tags:normTags(ar?.tags),eqMods:normEqMods(ar?.eqMods),inflictStatuses:normStatusSpecList(ar?.inflictStatuses),notes:String(ar?.notes||'')};}):def.armors;
+  sheet.ammos=Array.isArray(raw.ammos)?raw.ammos.map(am=>({...makeAmmo(),...(am||{}),id:am?.id||uid(),color:isHex(am?.color)?am.color:'',bgColor:isHex(am?.bgColor)?am.bgColor:'',collapsed:Boolean(am?.collapsed),img:String(am?.img||''),qty:Math.max(0,toInt(am?.qty,20)),dmgType:normDmgType(am?.dmgType),dmgCut:String(am?.dmgCut??'0'),dmgPierce:String(am?.dmgPierce??'0'),dmgImpact:String(am?.dmgImpact??'0'),customDmg:normEqCustomVals(am?.customDmg),tags:normTags(am?.tags),inflictStatuses:normStatusSpecList(am?.inflictStatuses),notes:String(am?.notes||'')})):[];
   const validAmmoIds=new Set(sheet.ammos.map(a=>a.id));
   sheet.weapons.forEach(w=>{
     if(w.ammoId&&!validAmmoIds.has(w.ammoId)) w.ammoId='';
