@@ -4390,7 +4390,6 @@ function ensureCss() {
  export async function bootMap(params) {
   if (window.innerWidth <= 800) {
     M.charsOpen = false;
-    M.optShut = true;
   }
   ensureCss();
   liftFloats();
