@@ -13,7 +13,7 @@ import {
   getCampaigns, getActiveLiveCampaignId, getCharCampaignId, getCharOwner,
   getInitiativeCampaignsForChar,
   canManageCampaign, isEnemySheet, getEnemyMeta, canViewEnemySheet, isEnemyDiceVisibleInCampaign,
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, saveWinPref,
+  applyWinFrame, bringWinToFront, renderWinCtrlBtns, renderWinResizeHandles, saveWinPref,
   openCtxMenu, captureScrollState, restoreScrollState, saveRegistryLocal, save,
   toast, isMobileLayout
 } from './state.js';
@@ -431,9 +431,9 @@ export function openInitiativePopout({ compact = null } = {}){
     INI.floating = true;
     INI.docked = false;
     if(compact !== null) INI.compact = Boolean(compact);
-    INI.z = Math.max(CN.z || 50, D.z || 50, LD.z || 50, INI.z || 50, FBW.z || 50) + 1;
     saveWinPref('ini');
   }
+  bringWinToFront('ini');
   syncCloudRegistry(false);
   updateInitiativeUI();
 }
