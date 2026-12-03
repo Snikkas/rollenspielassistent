@@ -780,12 +780,83 @@ export function bringWinToFront(k){
   });
   return target?target.z:50;
 }
+const WIN_ANIM={};
+export function cancelWinAnim(k){
+  const anim=WIN_ANIM[k];
+  if(!anim) return;
+  delete WIN_ANIM[k];
+  try{anim.cancel();}catch(_){}
+}
+export function animateWinTransition(k,mount,fromRect,opts={}){
+  if(!mount||!fromRect||!fromRect.width||!fromRect.height) return;
+  if(typeof mount.animate!=='function') return;
+  if(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+  const toRect=mount.getBoundingClientRect();
+  if(!toRect.width||!toRect.height) return;
+  if(Math.abs(toRect.left-fromRect.left)<1&&Math.abs(toRect.top-fromRect.top)<1&&Math.abs(toRect.width-fromRect.width)<1&&Math.abs(toRect.height-fromRect.height)<1) return;
+  cancelWinAnim(k);
+  const st=getWinState(k);
+  const finalClassName=mount.className;
+  const finalCssText=mount.style.cssText;
+  const startVw=window.innerWidth, startVh=window.innerHeight;
+  const z=Math.max(50,Math.min(58,toInt(st?.z,50)));
+  let ghost=null;
+  if(!mount.classList.contains('fixed')&&mount.parentNode){
+    ghost=document.createElement('div');
+    ghost.setAttribute('aria-hidden','true');
+    ghost.className='shrink-0 pointer-events-none';
+    ghost.style.cssText=`width:${Math.round(toRect.width)}px;height:${Math.round(toRect.height)}px;opacity:0`;
+    mount.parentNode.insertBefore(ghost,mount);
+  }
+  let finished=false, timer=null, wa=null;
+  const cleanup=restoreFinal=>{
+    if(finished) return;
+    finished=true;
+    if(timer){clearTimeout(timer);timer=null;}
+    if(wa){
+      try{wa.onfinish=null;wa.oncancel=null;wa.cancel();}catch(_){}
+      wa=null;
+    }
+    if(ghost&&ghost.parentNode) ghost.parentNode.removeChild(ghost);
+    ghost=null;
+    mount.classList.remove('win-animating');
+    if(WIN_ANIM[k]&&WIN_ANIM[k].cleanup===cleanup) delete WIN_ANIM[k];
+    if(restoreFinal&&st&&st.open&&mount.isConnected){
+      if(window.innerWidth!==startVw||window.innerHeight!==startVh||isMobileLayout()){
+        opts.onViewportChanged?.();
+      }else{
+        mount.className=finalClassName;
+        mount.style.cssText=finalCssText;
+        if(mount.classList.contains('fixed')||mount.classList.contains('win-mobile-frame')){
+          mount.style.zIndex=String(Math.max(50,Math.min(58,toInt(st.z,50))));
+        }
+      }
+    }
+  };
+  WIN_ANIM[k]={cancel:()=>cleanup(false),cleanup};
+  mount.classList.add('win-animating');
+  mount.style.cssText=`position:fixed!important;left:${toRect.left}px;top:${toRect.top}px;width:${toRect.width}px;height:${toRect.height}px;max-width:none;max-height:none;right:auto;bottom:auto;margin:0;z-index:${z}`;
+  try{
+    wa=mount.animate([
+      {left:`${fromRect.left}px`,top:`${fromRect.top}px`,width:`${fromRect.width}px`,height:`${fromRect.height}px`},
+      {left:`${toRect.left}px`,top:`${toRect.top}px`,width:`${toRect.width}px`,height:`${toRect.height}px`}
+    ],{
+      duration:260,
+      easing:'cubic-bezier(0.22, 1, 0.36, 1)'
+    });
+    wa.onfinish=()=>cleanup(true);
+    wa.oncancel=()=>cleanup(false);
+    timer=setTimeout(()=>cleanup(true),900);
+  }catch(_){
+    cleanup(true);
+  }
+}
 export function isWinOccluded(k){
   const st=getWinState(k);
   if(!st||!st.open) return false;
   const mob=isMobileLayout();
   const canDock=!mob&&window.innerWidth>=1280;
-  const isOverlay=w=>Boolean(w&&w.open&&(mob||w.floating||UI.inLobby||!canDock||!w.docked));
+  const isOverlay=w=>Boolean(w&&w.open&&(mob||w.floating||w.maximized||UI.inLobby||!canDock||!w.docked));
   if(!isOverlay(st)) return false;
   const myZ=toInt(st.z,50);
   return WIN_KEYS.some(otherKey=>{
@@ -797,6 +868,7 @@ export function isWinOccluded(k){
 }
 export function applyWinFrame(k,mount,bd,defWClass){
   if(!mount) return;
+  cancelWinAnim(k);
   const st=getWinState(k);
   if(!st.open){WIN_WAS_OPEN[k]=false;mount.className='hidden';mount.style.cssText='';if(bd)bd.classList.add('hidden');syncBodyScrollLock();return;}
   if(!WIN_WAS_OPEN[k]){WIN_WAS_OPEN[k]=true;bringWinToFront(k);}
@@ -810,6 +882,16 @@ export function applyWinFrame(k,mount,bd,defWClass){
   }
   const vw=window.innerWidth, vh=window.innerHeight;
   const defCfg=WIN_DEFAULTS[k]||WIN_DEFAULTS.dice;
+  if(st.maximized){
+    const pad=12;
+    const maxW=Math.max(240,vw-pad*2);
+    const maxH=Math.max(120,vh-pad*2);
+    if(bd) bd.classList.toggle('hidden', Boolean(st.floating));
+    mount.className=`fixed z-50 overflow-hidden flex flex-col shadow-2xl rounded-2xl win-maximized${k==='ini'?' ini-floating-overlay':''}`;
+    mount.style.cssText=`position:fixed!important;left:${pad}px;top:${pad}px;width:${maxW}px;max-width:${maxW}px;height:${maxH}px;max-height:${maxH}px;z-index:${clampedZ};margin:0;right:auto;bottom:auto`;
+    syncBodyScrollLock();
+    return;
+  }
   const canDock=vw>=1280;
   const isDock=Boolean(st.docked&&canDock&&!UI.inLobby&&!st.floating);
   if(bd) bd.classList.toggle('hidden', isDock || Boolean(st.floating));
@@ -873,10 +955,14 @@ export function applyWinFrame(k,mount,bd,defWClass){
 }
 export function renderWinCtrlBtns(k){
   if(isMobileLayout()) return '';
-  const st=getWinState(k), hasCustom=Boolean(st.w||st.h||st.x!==null||st.y!==null||st.floating||hasSavedWinPref(k));
+  const st=getWinState(k), hasCustom=Boolean(st.w||st.h||st.x!==null||st.y!==null||st.floating||st.maximized||hasSavedWinPref(k));
   return '<button type="button" data-action="win-float" data-win="'+k+'" data-tip="Freies Fenster (ohne dunklen Hintergrund, frei verschiebbar & parallel nutzbar)" class="hidden md:inline-flex btn py-1 px-2 text-xs '+(st.floating?'btn-pri':'')+'">🪟 Frei</button>'+(hasCustom?'<button type="button" data-action="win-reset" data-win="'+k+'" data-tip="Fenstergröße & Position zurücksetzen" class="hidden md:inline-flex btn py-1 px-1.5 text-xs">↺</button>':'');
 }
-export function renderWinResizeHandles(k){return '<div data-win-resize-w="'+k+'" title="Breite ziehen" class="win-resize-w"></div><div data-win-resize="'+k+'" title="Größe ziehen" class="win-resize-h">◢</div>';}
+export function renderWinResizeHandles(k){
+  const st=getWinState(k);
+  if(st?.maximized) return '';
+  return '<div data-win-resize-w="'+k+'" title="Breite ziehen" class="win-resize-w"></div><div data-win-resize="'+k+'" title="Größe ziehen" class="win-resize-h">◢</div>';
+}
 export const savedEffRanges={}, savedPwRanges={}, lastPwFieldById={};
 let modalSwipeCleanup=null;
 export function setModalSwipeCleanup(fn){ modalSwipeCleanup=fn; }

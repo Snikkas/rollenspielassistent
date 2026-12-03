@@ -427,6 +427,7 @@ export async function addAllCampaignEnemiesToInitiative(campId = getActiveInitia
 export function openInitiativePopout({ compact = null } = {}){
   INI.open = true;
   INI.collapsed = false;
+  INI.maximized = false;
   if(!isMobileLayout()){
     INI.floating = true;
     INI.docked = false;
@@ -1360,8 +1361,8 @@ export function renderInitiativeWindow(){
   const campName = campObj?.name || 'Kampagne';
   const mobFlow = isMobileLayout();
   const isOverlay = Boolean(INI.floating && !mobFlow);
-  const isCompact = Boolean(isOverlay && INI.compact);
-  const isCollapsed = Boolean(isOverlay && INI.collapsed);
+  const isCompact = Boolean(isOverlay && INI.compact && !INI.maximized);
+  const isCollapsed = Boolean(isOverlay && INI.collapsed && !INI.maximized);
   const sorted = getSortedInitiativeEntries(st, isGm);
   const activeEntry = sorted.find(e => e.id === st.activeEntryId) || null;
   const padCls = isCollapsed ? 'px-2.5 py-2' : (isCompact ? 'p-2.5 gap-2' : (mobFlow ? 'p-0' : 'p-3 sm:p-4 gap-3'));
@@ -1392,7 +1393,7 @@ export function renderInitiativeWindow(){
     ${!mobFlow && !isCollapsed ? renderWinResizeHandles('ini') : ''}
   </div>`;
   if(snap) restoreScrollState(mount, snap, { preserveWindow: false });
-  if(iniOpen.size && !mobFlow){
+  if(iniOpen.size && !mobFlow && !INI.maximized){
     const vw=window.innerWidth, vh=window.innerHeight;
     const rect=mount.getBoundingClientRect();
     const card=mount.querySelector('.card');
