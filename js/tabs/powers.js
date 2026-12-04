@@ -8,7 +8,7 @@ import {
   hooks
 } from '../ui-hooks.js';
 import {
-  openCtxMenu, toast, logChron, save, getPwTermTip, isReservedPwTerm, getPwTierKey, getSheetDmgTypeList, getSheetMlpDmgTypeList, normActionRoll, getPowerRollCount, getPowerRollAt, setPowerRollAt, S, D, isMobileLayout, pwQuickKey, UI
+  openCtxMenu, toast, logChron, save, getPwTermTip, isReservedPwTerm, getPwTierKey, getSheetDmgTypeList, getSheetMlpDmgTypeList, normActionRoll, getPowerRollCount, getPowerRollAt, setPowerRollAt, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, S, D, isMobileLayout, pwQuickKey, UI
 } from '../state.js';
 import {
   getStatusEffValues, getAvailableUseResources, getActivePwUseCosts, formatPwUseCosts, getReservablePwCosts, getStatGroups, getDynVarGroups, buildDynFormulaSpec, getDynPresetSelectVal, getPwBuilderToken, SIT_SCOPE_LABELS, evalDynamicFormula, extractDynamicFormulas, renderDynamicRtfHtml, parseStatusTokens, getAllParsedEffectChips, calcActiveMods, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, getGroupMspInfo, calcProg, getPwSecOptionsFlat, getResLabel, getSecCol, getBstBase, getEffBst, findPwItem, getLinkedAugs, getUnlinkedAugs, getValidPwSecId, getUnlinkedAugsInSec, getRootUnlinkedAugs, getPowerActionRollMeta, getAttrTot, getSkBonus
@@ -753,6 +753,22 @@ export function renderPwActionRollViewStrip(kind,it,pm){
     if(rPm.useWeapon){
       chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black border border-cyan-400/50 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200">⚔️ +Waffe</span>`);
     }
+    const allSpecs=Array.isArray(it.fxStatusSpecs)?it.fxStatusSpecs.filter(Boolean):[];
+    const rollSpecs=allSpecs.filter(sp=>rollCount>1?(toInt(sp.rollIdx,-1)===rIdx):statusSpecMatchesRollIdx(sp,rIdx));
+    rollSpecs.forEach(sp=>{
+      const isRem=sp.op==='remove';
+      const keys=sp.mode==='fixed'?getStatusSpecKeys(sp):[];
+      const lbl=sp.mode==='any'?'Beliebiger Status':(sp.mode==='choice'?'Status-Auswahl':keys.map(k=>{
+        const d=findStatusDef(k,S);
+        const nm=d?.name||k;
+        const sv=getStatusSpecStacksForKey(sp,k);
+        return (isRem&&sp.removeMode!=='stacks')||(!isRem&&d?.stackable===false)?nm:`${sv}× ${nm}`;
+      }).join(', '));
+      const svTag=sp.saveTest?.enabled?` (🛡️ ${sp.saveTest.attr} SG ${toInt(sp.saveTest.diff,40)})`:'';
+      if(lbl){
+        chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black border ${isRem?'border-rose-400/50 bg-rose-500/15 text-rose-200':'border-sky-400/50 bg-sky-500/15 text-sky-200'}">${isRem?'🧹 −':'✨ '}${esc(lbl)}${esc(svTag)}</span>`);
+      }
+    });
     return `<div class="flex flex-wrap items-center gap-1.5">
       <button type="button" data-action="roll-power" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-tip="${esc(buildPwActionRollTooltip(it,rPm))}" class="inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[11px] font-extrabold border bdr-acc bg-acc-soft text-acc hover:brightness-110 transition-all cursor-pointer tabular">
         <span>${rollIcon}</span>
@@ -766,7 +782,8 @@ export function renderPwActionRollViewStrip(kind,it,pm){
   for(let i=1;i<rollCount;i++){
     rows.push(renderOneRollRow(getPowerActionRollMeta(it,null,S,i),i));
   }
-  return `<div class="space-y-1 pt-1 border-t border-white/10">${rows.join('')}</div>`;
+  const allRollsBtn=rollCount>1?`<div class="pt-0.5"><button type="button" data-action="roll-power-all" data-kind="${kind}" data-id="${it.id}" data-tip="Öffnet den Würfelassistenten für alle ${rollCount} Tests dieser Kraft (dort per 1 Klick gleichzeitig auf 1 Ziel oder mehrere Flächen-Ziele würfelbar)" class="btn py-0.5 px-2 text-[10px] font-black border-cyan-400/55 bg-cyan-500/15 text-cyan-200">⚡ Alle ${rollCount} Tests im Würfelassistenten</button></div>`:'';
+  return `<div class="space-y-1 pt-1 border-t border-white/10">${rows.join('')}${allRollsBtn}</div>`;
 }
 
 export function renderPwCard(kind,it,idx,listLen,opts={}){

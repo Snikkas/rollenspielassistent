@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
 } from './state.js';
 import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal, evalDynamicFormula
@@ -20,7 +20,7 @@ import {
   renderDiceMagazineStripHtml, getEffectiveWeaponAmmo
 } from './magazines.js';
 import { getCampaignInitiative, getActiveInitiativeCampaignId } from './initiative.js';
-import { mirrorEntryFx, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget } from './fx.js';
+import { mirrorEntryFx, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget, rollTargetSaveTest, applyStatusFromDeployOrOffer } from './fx.js';
 export const getCSkVal=()=>D.cSkill==='custom'?toInt(D.cCustom):toInt(D.cSkill);
 export const getDSkVal=()=>D.dSkill==='custom'?toInt(D.dCustom):toInt(D.dSkill);
 export const getEffC=()=>D.cMode==='direct'?toInt(D.cDirect):toInt(D.cAttr)+getCSkVal();
@@ -1466,14 +1466,20 @@ export function renderDice(){
           ?`<button type="button" data-action="toggle-dice-pw-autospend" aria-pressed="${autoOn?'true':'false'}" data-tip="${autoOn?'Standardmäßig aktiv: Beim Würfeln werden die Einsatzkosten &amp; Kraft-Effekte automatisch abgezogen/ausgelöst. Anklicken, um Kosten für diesen Wurf NICHT abzuziehen.':'Kostenabzug deaktiviert: Beim Würfeln werden aktuell keine Ressourcen abgezogen. Anklicken zum Aktivieren.'}" class="btn py-0.5 px-2 text-[10px] font-black shrink-0 ${autoOn?'btn-ok':'border-amber-400/60 bg-amber-500/15 text-amber-200'}">${autoOn?`☑ ⚡ Auto-Abzug${costSum?` (${esc(costSum)})`:''}`:(D.pwCostAlreadySpent?'✓ Bereits eingesetzt (kein Abzug)':'☐ ⚡ Kosten NICHT abziehen')}</button>`
           :'';
         const multiRollSwitchHtml=activePw.rollCount>1?`<div class="w-full flex flex-wrap items-center gap-1 pb-1 mb-0.5 border-b border-white/10">
-          <span class="text-[10px] font-extrabold t-mut uppercase mr-0.5">Würfe:</span>
+          <span class="text-[10px] font-extrabold t-mut uppercase mr-0.5">Tests:</span>
           ${Array.from({length:activePw.rollCount},(_,i)=>{
             const rm=getPowerActionRollMeta(it,null,S,i);
-            const rLbl=String(rm.rollLabel||'').trim()||`Wurf ${i+1}`;
+            const rLbl=String(rm.rollLabel||'').trim()||`Test ${i+1}`;
             const oppSfx=rm.oppDefMode==='attr'?` vs.${rm.oppDefAttr}`:(rm.oppDefMode==='manual'?` SG ${rm.oppDefManualDiff}`:(rm.oppDefMode==='preset'?` vs.${({dodge:'Ausw.',parry:'Par.',block:'Block',attack:'Angr.'})[rm.oppDefPreset]||'Abw.'}`:''));
             const pSfx=rm.dealsEgDmg?` (${rm.dmgPool==='ap'?'AP':rm.dmgPool==='map'?'mAP':rm.dmgPool==='ap_map'?'AP+mAP':rm.dmgPool==='mlp'?'mLP':rm.dmgPool==='both'?'LP+mLP':'LP'})`:'';
-            return `<button type="button" data-action="dice-switch-power-roll" data-ridx="${i}" class="btn py-0.5 px-2 text-[10px] font-black ${i===activePw.rollIdx?'btn-pri':'opacity-80 hover:opacity-100'}">${i+1}. ${esc(rLbl)}${esc(oppSfx)}${esc(pSfx)}</button>`;
+            const rSpecs=getActiveStatusSpecs(it).filter(sp=>sp&&toInt(sp.rollIdx,-1)===i);
+            const stHint=rSpecs.flatMap(sp=>sp.mode==='fixed'?getStatusSpecKeys(sp).map(k=>{
+              const d=findStatusDef(k,S);
+              return `${sp.op==='remove'?'−':''}${getStatusSpecStacksForKey(sp,k)}× ${d?.name||k}`;
+            }):[]).join(', ');
+            return `<button type="button" data-action="dice-switch-power-roll" data-ridx="${i}" ${stHint?`data-tip="Zugeordnete Statuseffekte: ${esc(stHint)}"`:''} class="btn py-0.5 px-2 text-[10px] font-black ${i===activePw.rollIdx?'btn-pri':'opacity-80 hover:opacity-100'}">${i+1}. ${esc(rLbl)}${esc(oppSfx)}${esc(pSfx)}${stHint?' ✨':''}</button>`;
           }).join('')}
+          <button type="button" data-action="dice-roll-all-power-tests" data-tip="Würfelt alle ${activePw.rollCount} Tests dieser Kraft in einem Rutsch für das gewählte Ziel (oder alle ausgewählten Flächen-Ziele) und synchronisiert jeweils nur die zugeordneten Statuseffekte" class="btn py-0.5 px-2 text-[10px] font-black border-cyan-400/70 bg-cyan-500/20 text-cyan-100 hover:bg-cyan-500/30 ml-auto">⚡ Alle ${activePw.rollCount} Tests würfeln</button>
         </div>`:'';
         if(pills.length||spendToggleBtn||multiRollSwitchHtml){
           activePwBannerHtml=`<div class="px-2 py-1.5 rounded-lg border bdr-acc bg-acc-soft/20 flex flex-wrap items-center justify-between gap-1.5 min-w-0">
@@ -2003,10 +2009,282 @@ export function executeBlockFollowUpRoll(){
   // Veralteter 2. Block-Folgewurf wurde durch das 1-Wurf-Blocksystem (statisch 3 EG, kein Krit) ersetzt.
   renderDice();
 }
+function configureDiceStateForPowerRoll(it, rIdx, { hasTargetChar = false } = {}){
+  const pm = getPowerActionRollMeta(it, null, S, rIdx);
+  D.powerRollIdx = rIdx;
+  D.wRollCat = pm.rollCat || 'Normaler Test';
+  D.atkPool = pm.dealsEgDmg ? pm.dmgPool : 'lp';
+  D.dualWieldOvr = 'auto';
+  D.critOff = 0;
+  D.sitActive = {};
+  if(pm.useWeapon){
+    const picked = pm.ar?.weaponId ? (S.weapons || []).find(x => x.id === pm.ar.weaponId) : null;
+    if(picked){ D.weaponId = picked.id; D.shieldId = null; }
+  }else{
+    D.weaponId = null;
+    D.shieldId = null;
+  }
+  const wp = pm.useWeapon && D.weaponId ? (S.weapons || []).find(x => x.id === D.weaponId) : null;
+  const sh = pm.useWeapon && !wp && D.shieldId ? (S.armors || []).find(a => a && a.id === D.shieldId && isArmorShield(a)) : null;
+  const wpMeta = wp ? getWeaponRollMeta(wp) : (sh ? getShieldRollMeta(sh) : null);
+  const effSk = pm.sk || (pm.useWeapon && !pm.ar.skillId && !pm.ar.skillName ? wpMeta?.sk || null : null);
+  const effAttr = pm.attrKey || (effSk?.linkedAttr) || (pm.useWeapon ? wpMeta?.attrKey || '' : '');
+  D.attrKey = effAttr || null;
+  D.skillId = effSk ? effSk.id : null;
+  D.cMode = 'breakdown';
+  if(pm.oppDefMode === 'attr'){
+    D.oppKind = 'attr';
+    D.oppAttrKey = ATTRS.some(a => a.k === pm.oppDefAttr) ? pm.oppDefAttr : 'KO';
+    D.oppSkillId = '';
+    D.oppSitActive = {};
+    if(hasTargetChar) D.dMode = 'character';
+  }else if(pm.oppDefMode === 'preset'){
+    D.oppKind = 'preset';
+    D.oppPreset = ['dodge','parry','block','attack'].includes(pm.oppDefPreset) ? pm.oppDefPreset : 'dodge';
+    D.oppSitActive = {};
+    if(hasTargetChar) D.dMode = 'character';
+  }else if(pm.oppDefMode === 'manual'){
+    const sg = Math.max(0, Math.min(200, toInt(pm.oppDefManualDiff, 40)));
+    D.oppKind = 'manual';
+    D.oppManualDiff = sg;
+    D.dDirect = sg;
+    if(!hasTargetChar) D.dMode = 'direct';
+    D.oppSitActive = {};
+  }
+  syncDiceFromSheet();
+  return pm;
+}
+
+export function executeAllPowerTests(opts = {}){
+  const prevWinY = window.scrollY, prevWinX = window.scrollX;
+  const isLobRoll = Boolean(UI.inLobby);
+  const effPw = isLobRoll ? null : getEffectiveDicePower();
+  if(!effPw || effPw.rollCount <= 1){
+    executeDiceRoll(opts);
+    return;
+  }
+  const doRoll = typeof opts.rollFn === 'function' ? opts.rollFn : rollW100;
+  const shouldSpend = D.autoSpendPwCost !== false;
+  const dep = applyPowerRollDeployment(effPw.kind, effPw.item.id, { spendResources: shouldSpend });
+  if(!dep.ok){
+    toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);
+    return;
+  }
+  if(shouldSpend){
+    D.pwCostAlreadySpent = true;
+    D.autoSpendPwCost = false;
+  }
+  if(dep.parts?.length || dep.isKraftaktion){
+    const msgParts = [...(dep.parts || [])];
+    if(dep.isKraftaktion) msgParts.push('Kraftaktion → Ebbe am Phasenende');
+    toast(`⚡ „${dep.name}“: ${msgParts.join(' • ')}`);
+    hooks.renderHeader?.();
+    hooks.renderMain?.();
+  }
+
+  const it = effPw.item;
+  const rollCount = effPw.rollCount;
+  const pwName = String(it.name || '').trim() || 'Kraft';
+  const rollerIsEnemy = Boolean(!isLobRoll && isEnemySheet(S));
+  const c1Name = String(S.profile?.name || '').trim() || (rollerIsEnemy ? 'Gegner' : 'Unbenannter Held');
+
+  let targetIds = [];
+  if(D.dMode === 'character' && D.oppMultiMode && Array.isArray(D.oppCharIds) && D.oppCharIds.length > 0){
+    targetIds = [...new Set(D.oppCharIds.map(x => String(x || '').trim()).filter(Boolean))];
+  }else if(D.dMode === 'character' && String(D.oppCharId || '').trim()){
+    targetIds = [String(D.oppCharId).trim()];
+  }else{
+    targetIds = [''];
+  }
+
+  const saved = {
+    powerRollIdx: D.powerRollIdx, oppCharId: D.oppCharId, dMode: D.dMode, dDirect: D.dDirect,
+    oppKind: D.oppKind, oppAttrKey: D.oppAttrKey, oppPreset: D.oppPreset, oppSkillId: D.oppSkillId, oppManualDiff: D.oppManualDiff,
+    wRollCat: D.wRollCat, atkPool: D.atkPool, attrKey: D.attrKey, skillId: D.skillId, weaponId: D.weaponId, shieldId: D.shieldId,
+    cMode: D.cMode, cAttr: D.cAttr, cSkill: D.cSkill, cCustom: D.cCustom, cDirect: D.cDirect, label: D.label, advAdj: D.advAdj, disAdj: D.disAdj
+  };
+
+  const allSpecs = getActiveStatusSpecs(it);
+  const perTargetResults = [];
+  const selfRollOutcome = Array.from({ length: rollCount }, () => ({ anyOk: false, anyCrit: false }));
+
+  const renderAllTestsCard = () => {
+    const blocksHtml = perTargetResults.map(tr => {
+      const rowsHtml = tr.tests.map(t => {
+        const x = t.roll;
+        const rowCls = x.ok ? (x.crit ? 'border-amber-400/70 bg-amber-500/15' : 'border-emerald-400/55 bg-emerald-500/12') : 'border-rose-500/40 bg-rose-500/8 opacity-85';
+        return `<div class="p-1.5 rounded-lg border ${rowCls} flex flex-wrap items-center justify-between gap-1.5 text-xs tabular">
+          <div class="min-w-0 flex-1">
+            <div class="font-extrabold truncate">${t.rIdx + 1}. ${esc(t.testLbl)} <span class="text-[10px] t-mut font-bold">(Schwelle ${t.T.th})</span></div>
+            <div class="text-[11px] font-black ${x.ok ? 'text-emerald-300' : 'text-rose-300'}">${x.ok ? `✓ ${x.r} • ${x.eg} EG${x.crit ? ' ★ KRIT' : ''}` : `✕ ${x.r} • ${x.meg} MEG`}${t.statusNote ? ` <span class="text-sky-200 font-bold">• ${esc(t.statusNote)}</span>` : ''}</div>
+          </div>
+        </div>`;
+      }).join('');
+      const hitCnt = tr.tests.filter(t => t.roll.ok).length;
+      return `<div class="p-2 rounded-lg border border-white/12 bg-black/20 space-y-1.5">
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <span class="font-black truncate">${tr.tid ? (tr.isEnemy ? '👹 ' : '🎭 ') : '🎯 '}${esc(tr.oppName)}</span>
+          <span class="text-[10px] font-black tabular ${hitCnt ? 'text-emerald-300' : 'text-rose-300'}">${hitCnt}/${tr.tests.length} Tests erfolgreich</span>
+        </div>
+        <div class="space-y-1">${rowsHtml}</div>
+      </div>`;
+    }).join('');
+    UI.lastRollHtml = `<div class="subcard p-3 border-2 border-cyan-400/60 bg-cyan-500/10 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-black text-cyan-200">⚡ ${esc(pwName)} — Alle ${rollCount} Tests${targetIds.length > 1 ? ` (${targetIds.length} Ziele)` : ''}</span>
+      </div>
+      <div class="space-y-2">${blocksHtml}</div>
+    </div>`;
+  };
+
+  targetIds.forEach(tid => {
+    const hasTgt = Boolean(tid);
+    if(hasTgt){
+      D.dMode = 'character';
+      D.oppCharId = tid;
+    }
+    const tgtEntry = { tid, oppName: hasTgt ? (((CLOUD.list || []).find(c => c && c.id === tid)?.name) || 'Ziel') : 'Direkter Wurf', isEnemy: Boolean(hasTgt && isEnemySheet(tid)), tests: [] };
+    perTargetResults.push(tgtEntry);
+
+    for(let rIdx = 0; rIdx < rollCount; rIdx++){
+      const pm = configureDiceStateForPowerRoll(it, rIdx, { hasTargetChar: hasTgt });
+      const Tm = calcThreshold();
+      if(hasTgt && Tm.opp?.oppName) tgtEntry.oppName = Tm.opp.oppName;
+      if(hasTgt && Tm.opp?.isEnemy) tgtEntry.isEnemy = true;
+      const rtPickM = Tm.effRollTwice || null;
+      const rollModM = toInt(Tm.rollMod, 0);
+      let rawR = doRoll(), altR = null;
+      if(rtPickM === 'lowest' || rtPickM === 'highest'){
+        const rawR2 = doRoll();
+        if(rtPickM === 'lowest'){ altR = Math.max(rawR, rawR2); rawR = Math.min(rawR, rawR2); }
+        else { altR = Math.min(rawR, rawR2); rawR = Math.max(rawR, rawR2); }
+      }
+      const r = rollModM ? Math.max(1, Math.min(100, rawR + rollModM)) : rawR;
+      const ok = r !== 100 && (r === 1 || r <= Tm.th);
+      let crit = false;
+      if(ok){
+        const ed = r % 10, td = parseInt(D.crit, 10), rk = x => x === 0 ? 10 : x;
+        crit = (D.crit === '1' || D.critMode === 'range') ? rk(ed) <= rk(td) : ed === td;
+      }
+      const eg = ok ? Math.ceil(r / 10) : 0, meg = !ok ? Math.ceil((101 - r) / 10) : 0;
+      const rollObj = { r, rawR, altR, rollTwicePick: rtPickM, rollMod: rollModM, ok, crit, baseEg: eg, eg, egMult: 1, meg };
+      if(ok) selfRollOutcome[rIdx].anyOk = true;
+      if(crit) selfRollOutcome[rIdx].anyCrit = true;
+
+      const baseLbl = String(pm.rollLabel || '').trim() || `Test ${rIdx + 1}`;
+      const oppTag = pm.oppDefMode === 'attr' ? `vs. ${pm.oppDefAttr}` : (pm.oppDefMode === 'manual' ? `SG ${pm.oppDefManualDiff}` : '');
+      const testLbl = oppTag ? `${baseLbl} (${oppTag})` : baseLbl;
+      const tOutcome = { rIdx, testLbl, T: Tm, roll: rollObj, statusNote: '' };
+      tgtEntry.tests.push(tOutcome);
+
+      publishLiveRoll({
+        id: uid(), tsMs: Date.now(), ts: new Date().toLocaleTimeString('de-DE', { hour:'2-digit', minute:'2-digit', second:'2-digit' }),
+        senderTabId: LIVE_TAB_ID, charId: S.charId || '', charName: c1Name,
+        playerName: rollerIsEnemy ? 'SL' : String(CLOUD.currentUser || S.owner || '').trim(),
+        campaignId: getActiveDiceCampaignId(),
+        label: `⚡ ${pwName} [${rIdx + 1}/${rollCount} ${testLbl}]${hasTgt ? ` → ${tgtEntry.oppName}` : ''}`,
+        vsCharId: tid, vsCharName: hasTgt ? tgtEntry.oppName : '',
+        th: Tm.th, egMult: 1, chance: Tm.chance,
+        cv: rollerIsEnemy ? '?' : Tm.cv, dv: tgtEntry.isEnemy ? '?' : Tm.dv,
+        adv: Tm.effAdv, dis: Tm.effDis, net: Tm.rawNet, bonus: Tm.bonus, effTh: Tm.effTh,
+        formula: `⚡ ${c1Name} [${testLbl}]${hasTgt ? ` vs. ${tgtEntry.oppName}` : ''} → Schwelle ${Tm.th} (${Tm.chance}%)`,
+        cnt: 1, res: [rollObj]
+      });
+
+      if(hasTgt){
+        const rollTargetSpecs = allSpecs.filter(sp => sp && sp.target !== 'self' && sp.mode !== 'choice' && sp.mode !== 'any' && statusSpecMatchesRollIdx(sp, rIdx));
+        const saveNoteBits = [];
+        const rawMatchedOps = rollTargetSpecs
+          .filter(sp => sp.triggerWhen === 'always' || (sp.triggerWhen === 'on_hit' && ok) || (sp.triggerWhen === 'on_crit' && crit))
+          .flatMap(sp => {
+            if(sp.saveTest?.enabled){
+              const tSheet = tid === S.charId ? S : getCachedForeignSheet(tid);
+              const sv = rollTargetSaveTest(sp.saveTest, tSheet, { rollFn: doRoll });
+              if(sv.passed){
+                saveNoteBits.push(`🛡️ ${sv.attr} ${sv.r}≤${sv.th} ✓`);
+                return [];
+              }
+              saveNoteBits.push(`💥 ${sv.attr} ${sv.r}>${sv.th} ✕`);
+            }
+            return getStatusSpecKeys(sp).map(k => {
+              const stkRaw = getStatusSpecStacksForKey(sp, k);
+              const stk = /^\d+$/.test(stkRaw) ? parseInt(stkRaw, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkRaw, null, S)?.value || 1));
+              return buildStatusOfferPayloadEntry({
+                op: sp.op === 'remove' ? 'remove' : 'apply',
+                removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
+                k, stacks: stk, durType: sp.durType || 'default', durN: sp.durN || 1, durOwner: sp.durOwner || 'target',
+                overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir || 1, checked: true
+              }, S);
+            }).filter(Boolean);
+          });
+        const matchedOps = guardStatusOpsNoConflict(rawMatchedOps).entries;
+        if(matchedOps.length){
+          const savePfx = saveNoteBits.length ? `${saveNoteBits.join(', ')} → ` : '';
+          tOutcome.statusNote = `${savePfx}⏳ Status-Sync…`;
+          syncStatusOpsToTarget(tid, tgtEntry.oppName, matchedOps, { srcKind: effPw.kind, srcId: it.id, srcName: `${pwName} (${testLbl})`, casterCharId: S.charId || '' }).then(sr => {
+            tOutcome.statusNote = sr?.ok
+              ? `${savePfx}✨ ${(sr.appliedLabels || []).join(', ') || 'aktiv'}`
+              : (sr?.fallbackSent ? `${savePfx}📨 Status gesendet` : `${savePfx}⚠️ Status-Sync Fehler`);
+            renderAllTestsCard();
+            renderDice();
+          });
+        }else if(saveNoteBits.length){
+          tOutcome.statusNote = saveNoteBits.join(', ');
+        }
+      }
+    }
+  });
+
+  // Self status specs triggered on_hit / on_crit per rollIdx
+  const selfRawEntries = [];
+  for(let rIdx = 0; rIdx < rollCount; rIdx++){
+    const oc = selfRollOutcome[rIdx];
+    if(!oc.anyOk) continue;
+    allSpecs.filter(sp => sp && sp.target === 'self' && sp.mode === 'fixed' && statusSpecMatchesRollIdx(sp, rIdx) && (sp.triggerWhen === 'on_hit' || (sp.triggerWhen === 'on_crit' && oc.anyCrit))).forEach(sp => {
+      getStatusSpecKeys(sp).forEach(k => {
+        const stkRaw = getStatusSpecStacksForKey(sp, k);
+        const evStk = /^\d+$/.test(stkRaw) ? parseInt(stkRaw, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkRaw, null, S)?.value || 1));
+        selfRawEntries.push({
+          op: sp.op === 'remove' ? 'remove' : 'apply',
+          removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
+          k, stacks: evStk, durType: sp.durType || 'default', durN: sp.durN || 1, durOwner: sp.durOwner || 'target',
+          overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir || 1
+        });
+      });
+    });
+  }
+  const guardedSelf = guardStatusOpsNoConflict(selfRawEntries).entries;
+  if(guardedSelf.length){
+    const stRes = applyStatusFromDeployOrOffer(guardedSelf, { srcKind: effPw.kind, srcId: it.id, srcName: pwName, casterCharId: S.charId || '' }, S);
+    if(stRes.appliedParts.length){
+      toast(`✨ Statuseffekt aktiv: ${stRes.appliedParts.join(', ')}`);
+      save();
+      hooks.syncLiveCalculations?.(false);
+      hooks.renderHeader?.();
+      hooks.renderMain?.();
+    }
+  }
+
+  Object.assign(D, saved);
+  syncDiceFromSheet();
+  renderAllTestsCard();
+  diceLogs.unshift({
+    t: new Date().toLocaleTimeString('de-DE'),
+    lbl: `⚡ ${pwName} (${rollCount} Tests${targetIds.length > 1 ? ` × ${targetIds.length} Ziele` : ''})`,
+    th: 'var.',
+    sum: perTargetResults.map(tr => `${tr.oppName}: ${tr.tests.map(t => `${t.rIdx + 1}:${t.roll.r}(${t.roll.ok ? `EG${t.roll.eg}` : `MEG${t.roll.meg}`})`).join(', ')}`).join(' | ')
+  });
+  if(diceLogs.length > 40) diceLogs.length = 40;
+  if(window.scrollY !== prevWinY) window.scrollTo(prevWinX, prevWinY);
+  renderDice();
+  return perTargetResults;
+}
+
 export function executeDiceRoll(opts={}){
   const prevWinY=window.scrollY, prevWinX=window.scrollX;
   const isLobRoll=Boolean(UI.inLobby);
   const effPw=isLobRoll?null:getEffectiveDicePower();
+  const statusSyncAllowed=Boolean(D.autoSpendPwCost!==false || D.pwCostAlreadySpent);
   if(effPw){
     const dep=applyPowerRollDeployment(effPw.kind,effPw.item.id,{spendResources:D.autoSpendPwCost!==false});
     if(!dep.ok){
@@ -2032,7 +2310,7 @@ export function executeDiceRoll(opts={}){
     const c1Name=isLobRoll?(CLOUD.currentUser?CLOUD.currentUser:'Gast'):(String(S.profile.name||'').trim()||(rollerIsEnemy?'Gegner':'Unbenannter Held'));
     const rollTitle=(D.label||(effPw?String(effPw.item?.name||'Kraft'):'Flächeneffekt')).trim();
     const multiOutcomes=[];
-    const pwTargetSpecs=effPw?getActiveStatusSpecs(effPw.item).filter(sp=>sp&&sp.target!=='self'&&sp.mode!=='choice'&&sp.mode!=='any'):[];
+    const pwTargetSpecs=effPw?getActiveStatusSpecs(effPw.item).filter(sp=>sp&&sp.target!=='self'&&sp.mode!=='choice'&&sp.mode!=='any'&&statusSpecMatchesRollIdx(sp,effPw.rollIdx)):[];
     targetIds.forEach(tid=>{
       D.oppCharId=tid;
       const Tm=calcThreshold();
@@ -2063,8 +2341,15 @@ export function executeDiceRoll(opts={}){
         cv:rollerIsEnemy?'?':Tm.cv, dv:isEnemy?'?':Tm.dv, adv:Tm.effAdv, dis:Tm.effDis, net:Tm.rawNet, bonus:Tm.bonus, effTh:Tm.effTh,
         formula:`🌐 ${c1Name} vs. ${oppName} → Schwelle ${Tm.th} (${Tm.chance}%)`, cnt:1, res:[rollObj]
       });
-      if(!isLobRoll&&effPw&&D.autoSpendPwCost!==false&&pwTargetSpecs.length){
+      if(!isLobRoll&&effPw&&statusSyncAllowed&&pwTargetSpecs.length){
+        const saveNoteBits=[];
         const rawMatchedOps=pwTargetSpecs.filter(sp=>sp.triggerWhen==='always'||(sp.triggerWhen==='on_hit'&&ok)||(sp.triggerWhen==='on_crit'&&crit)).flatMap(sp=>{
+          if(sp.saveTest?.enabled){
+            const tSheet=tid===S.charId?S:getCachedForeignSheet(tid);
+            const sv=rollTargetSaveTest(sp.saveTest,tSheet);
+            if(sv.passed){ saveNoteBits.push(`🛡️ ${sv.attr} ${sv.r}≤${sv.th} ✓`); return []; }
+            saveNoteBits.push(`💥 ${sv.attr} ${sv.r}>${sv.th} ✕`);
+          }
           return getStatusSpecKeys(sp).map(k=>{
             const stkRaw=getStatusSpecStacksForKey(sp,k);
             const stk=/^\d+$/.test(stkRaw)?parseInt(stkRaw,10):Math.max(1,Math.floor(evalDynamicFormula(stkRaw,null,S)?.value||1));
@@ -2078,12 +2363,15 @@ export function executeDiceRoll(opts={}){
         const matchedOps=guardStatusOpsNoConflict(rawMatchedOps).entries;
         if(matchedOps.length){
           const srcNm=String(effPw.item?.name||'Kraft').trim()||'Kraft';
-          outcome.statusNote='⏳ Status-Sync…';
+          const savePfx=saveNoteBits.length?`${saveNoteBits.join(', ')} → `:'';
+          outcome.statusNote=`${savePfx}⏳ Status-Sync…`;
           syncStatusOpsToTarget(tid,oppName,matchedOps,{ srcKind:effPw.kind, srcId:effPw.item.id, srcName:srcNm, casterCharId:S.charId||'' }).then(sr=>{
-            outcome.statusNote=sr?.ok?`✨ ${(sr.appliedLabels||[]).join(', ')||'aktiv'}`:(sr?.fallbackSent?'📨 Status gesendet':'⚠️ Status-Sync Fehler');
+            outcome.statusNote=sr?.ok?`${savePfx}✨ ${(sr.appliedLabels||[]).join(', ')||'aktiv'}`:(sr?.fallbackSent?`${savePfx}📨 Status gesendet`:`${savePfx}⚠️ Status-Sync Fehler`);
             renderMultiRollCard();
             renderDice();
           });
+        }else if(saveNoteBits.length){
+          outcome.statusNote=saveNoteBits.join(', ');
         }
       }
     });

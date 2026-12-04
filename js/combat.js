@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, guardStatusOpsNoConflict, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save
+  S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save
 } from './state.js';
 import {
   calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal, evalDynamicFormula, getStatusDamageMods, getArmorTagProtBonus
@@ -23,7 +23,7 @@ import {
   hasActiveMagazines, getEffectiveWeaponAmmo, getWeaponNextShotInfo, fireWeaponMagazineShot
 } from './magazines.js';
 import {
-  activeDmgBonus, activeDmgParts, buildStatusOfferPayloadEntry, applyStatusFromDeployOrOffer, syncStatusOpsToTarget, sendStatusOffer, handleStatusOfferLiveEvent, renderTimedStatusOptionsHtml, getActiveStatusSpecs, durLabel
+  activeDmgBonus, activeDmgParts, buildStatusOfferPayloadEntry, applyStatusFromDeployOrOffer, syncStatusOpsToTarget, sendStatusOffer, handleStatusOfferLiveEvent, renderTimedStatusOptionsHtml, getActiveStatusSpecs, durLabel, rollTargetSaveTest
 } from './fx.js';
 
 export const SINGLE_COMBAT_POOLS = ['lp', 'mlp', 'ap', 'map'];
@@ -996,7 +996,8 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
   const isLob = isLobbyNeutralDice();
   const effPw = isLob ? null : getEffectiveDicePower();
   const powerDealsDmg = Boolean(effPw?.meta?.dealsEgDmg);
-  const pwSpecs = effPw ? getActiveStatusSpecs(effPw.item) : [];
+  const curPwRollIdx = effPw ? effPw.rollIdx : -1;
+  const pwSpecs = effPw ? getActiveStatusSpecs(effPw.item).filter(sp => statusSpecMatchesRollIdx(sp, curPwRollIdx)) : [];
   const powerHasTargetStatus = pwSpecs.some(sp => sp && sp.target !== 'self' && sp.triggerWhen !== 'manual');
   const isWeaponHit = Boolean(manualBlk || D.wRollCat === 'Trefferwurf' || powerDealsDmg);
   const isStatusOnlyHit = Boolean(!isWeaponHit && powerHasTargetStatus);
@@ -1004,7 +1005,7 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
   // Always apply self on_hit / on_crit status specs when the test succeeds!
   const anyHitOk = Boolean(manualBlk || (Array.isArray(res) && res.some(x => x && x.ok)));
   const anyHitCrit = Boolean(Array.isArray(res) && res.some(x => x && x.ok && x.crit));
-  if(!isLob && effPw && anyHitOk && D.autoSpendPwCost !== false){
+  if(!isLob && effPw && anyHitOk && (D.autoSpendPwCost !== false || D.pwCostAlreadySpent)){
     const selfTrigSpecs = pwSpecs.filter(sp => sp && sp.target === 'self' && sp.mode === 'fixed' && (sp.triggerWhen === 'on_hit' || (sp.triggerWhen === 'on_crit' && anyHitCrit)));
     if(selfTrigSpecs.length){
       const rawEntries = selfTrigSpecs.flatMap(sp => {
@@ -1248,15 +1249,18 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
         ...(Array.isArray(weapon?.inflictStatuses) ? weapon.inflictStatuses : []),
         ...(Array.isArray(atkShield?.inflictStatuses) ? atkShield.inflictStatuses : []),
         ...(Array.isArray(ammo?.inflictStatuses) ? ammo.inflictStatuses : []),
-        ...(Array.isArray(effPw?.item?.fxStatusSpecs) ? effPw.item.fxStatusSpecs.filter(sp => sp && sp.target !== 'self') : [])
+        ...(Array.isArray(effPw?.item?.fxStatusSpecs) ? effPw.item.fxStatusSpecs.filter(sp => sp && sp.target !== 'self' && statusSpecMatchesRollIdx(sp, curPwRollIdx)) : [])
       ];
-      const rawOffers = specs.flatMap(sp => {
+      const rawOffers = specs.flatMap((sp, spIdx) => {
         if(!sp || typeof sp !== 'object') return [];
         const keys = sp.mode === 'choice'
           ? [sp.choices?.[0] || sp.statusKey]
           : (sp.mode === 'any' ? [sp.statusKey] : getStatusSpecKeys(sp));
         const trig = sp.triggerWhen || 'on_hit';
-        const checked = trig === 'always' || trig === 'on_hit' || (trig === 'on_crit' && Boolean(isCritHit));
+        const trigOk = trig === 'always' || trig === 'on_hit' || (trig === 'on_crit' && Boolean(isCritHit));
+        const hasSave = Boolean(sp.saveTest?.enabled);
+        const checked = hasSave ? false : trigOk;
+        const saveSpecId = hasSave ? String(sp.id || `sv_${spIdx}`) : '';
         return keys.map(k => {
           if(!k) return null;
           const def = findStatusDef(k, S);
@@ -1274,9 +1278,11 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
             durOwner: sp.durOwner || 'target',
             overrideInternal: Boolean(sp.overrideInternal),
             iniDir: sp.iniDir || 1,
-            checked
+            checked,
+            saveTest: hasSave ? sp.saveTest : null,
+            saveSpecId
           }, S);
-          if(payload) payload.autoSyncEligible = Boolean(checked && sp.mode !== 'choice' && sp.mode !== 'any');
+          if(payload) payload.autoSyncEligible = Boolean(!hasSave && trigOk && sp.mode !== 'choice' && sp.mode !== 'any');
           return payload;
         }).filter(Boolean);
       });
@@ -1339,7 +1345,7 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
   syncLegacyCombatFields();
 
   // Automatically sync eligible fixed target status effects onto the hit target!
-  if(!isLob && !skipAutoStatusSync && targetCharId && D.autoSpendPwCost !== false && builtHits.length){
+  if(!isLob && !skipAutoStatusSync && targetCharId && (D.autoSpendPwCost !== false || D.pwCostAlreadySpent) && builtHits.length){
     const autoOps = [];
     const seenAuto = new Set();
     builtHits.forEach(h => {
@@ -2179,6 +2185,77 @@ export async function applyCombatStatusesDirectly(hitIdx = 0){
   renderDice();
 }
 
+export async function rollCombatHitSaveTest(hitIdx = 0, saveSpecId = '__all__', { rollFn = null } = {}){
+  if(!COMBAT.active || !COMBAT.hitOk) return;
+  const hitEntry = getCombatHit(hitIdx);
+  const offers = Array.isArray(hitEntry?.statusOffers) ? hitEntry.statusOffers : [];
+  const groups = new Map();
+  offers.forEach(st => {
+    if(!st || !st.saveTest?.enabled) return;
+    const gid = String(st.saveSpecId || `${st.saveTest.attr}:${st.saveTest.diff}`);
+    if(saveSpecId !== '__all__' && gid !== saveSpecId) return;
+    if(saveSpecId === '__all__' && st.saveRollResult) return;
+    if(!groups.has(gid)) groups.set(gid, { saveTest: st.saveTest, items: [] });
+    groups.get(gid).items.push(st);
+  });
+  if(!groups.size) return;
+  const calc = calculateCombatDamage(hitEntry);
+  const tid = String(COMBAT.targetCharId || '').trim();
+  const targetName = calc.targetName || COMBAT.targetName || 'Ziel';
+  const targetSheet = tid ? resolveCombatTargetSheet(tid) : null;
+  const srcName = String(calc.weaponName || 'Effekt').trim() || 'Effekt';
+  const tgtIsEnemy = Boolean(tid && isEnemySheet(tid));
+  const toSync = [];
+  const summaryNotes = [];
+  for(const [, grp] of groups.entries()){
+    const sv = rollTargetSaveTest(grp.saveTest, targetSheet, { rollFn });
+    const rollObj = { r: sv.r, rawR: sv.rawR, altR: sv.altR, rollTwicePick: sv.rollTwicePick, rollMod: sv.rollMod, ok: sv.passed, crit: false, baseEg: sv.eg, eg: sv.eg, egMult: 1, meg: sv.meg };
+    publishLiveRoll({
+      id: uid(), tsMs: Date.now(), ts: new Date().toLocaleTimeString('de-DE', { hour:'2-digit', minute:'2-digit', second:'2-digit' }),
+      senderTabId: LIVE_TAB_ID, charId: tid || '', charName: targetName,
+      playerName: tgtIsEnemy ? 'SL' : String(CLOUD.currentUser || S.owner || '').trim(),
+      campaignId: getActiveDiceCampaignId(),
+      label: `🛡️ ${sv.attr}-Test gegen „${srcName}“ (SG ${sv.diff})`,
+      th: sv.th, egMult: 1, chance: sv.chance,
+      cv: tgtIsEnemy ? '?' : sv.attrVal, dv: sv.diff, adv: sv.adv, dis: sv.dis, net: sv.rawNet, bonus: sv.bonus, effTh: sv.effTh,
+      formula: `🛡️ ${targetName}: ${sv.attr} vs. SG ${sv.diff} → Schwelle ${sv.th} (${sv.passed ? 'widerstanden ✓' : 'verfehlt ✕'})`,
+      cnt: 1, res: [rollObj]
+    });
+    grp.items.forEach(st => {
+      st.saveRollResult = { r: sv.r, th: sv.th, passed: sv.passed, failed: sv.failed, attr: sv.attr, diff: sv.diff };
+      st.checked = sv.failed;
+      if(sv.failed) toSync.push(st);
+    });
+    const stNames = grp.items.map(e => `${e.op === 'remove' ? '−' : ''}${e.name}${e.stacks > 1 ? ` ×${e.stacks}` : ''}`).join(', ');
+    if(sv.failed){
+      summaryNotes.push(`💥 ${sv.attr} (${sv.r}>${sv.th}) ✕ → ${stNames}`);
+    }else{
+      summaryNotes.push(`🛡️ ${sv.attr} (${sv.r}≤${sv.th}) ✓ widerstanden`);
+    }
+  }
+  const guardedSync = guardStatusOpsNoConflict(toSync).entries;
+  if(tid && guardedSync.length){
+    hitEntry.statusApplying = true;
+    renderDice();
+    const res = await syncStatusOpsToTarget(tid, targetName, guardedSync, {
+      srcKind: COMBAT.powerId ? (COMBAT.powerKind || 'power') : 'combat',
+      srcId: COMBAT.powerId || hitEntry.id || uid(),
+      srcName,
+      casterCharId: S.charId || ''
+    });
+    hitEntry.statusApplying = false;
+    if(res?.ok){
+      guardedSync.forEach(st => { st.autoApplied = true; });
+      const lbls = (res.appliedLabels && res.appliedLabels.length) ? res.appliedLabels.join(', ') : guardedSync.map(e => e.name).join(', ');
+      hitEntry.statusAppliedNote = `✅ Ziel-Test verfehlt → synchronisiert auf „${targetName}“: ${lbls}`;
+    }else if(res?.fallbackSent){
+      hitEntry.statusAppliedNote = `📨 Ziel-Test verfehlt → Status-Vorschlag an „${targetName}“ gesendet`;
+    }
+  }
+  if(summaryNotes.length) toast(`${targetName}: ${summaryNotes.join(' · ')}`);
+  renderDice();
+}
+
 export async function applyCombatDamageDirectly(hitIdx = 0){
   if(!COMBAT.active || !COMBAT.hitOk) return;
   const hitEntry = getCombatHit(hitIdx);
@@ -2634,6 +2711,39 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
       </div>`
     : '';
 
+  const saveGroupsMap = new Map();
+  (Array.isArray(hitEntry.statusOffers) ? hitEntry.statusOffers : []).forEach(st => {
+    if(!st || !st.saveTest?.enabled) return;
+    const gid = String(st.saveSpecId || `${st.saveTest.attr}:${st.saveTest.diff}`);
+    if(!saveGroupsMap.has(gid)) saveGroupsMap.set(gid, { gid, saveTest: st.saveTest, items: [], result: st.saveRollResult || null });
+    const g = saveGroupsMap.get(gid);
+    g.items.push(st);
+    if(st.saveRollResult) g.result = st.saveRollResult;
+  });
+  const saveGroups = [...saveGroupsMap.values()];
+  const pendingSaveGroups = saveGroups.filter(g => !g.result);
+  const saveTestsStripHtml = saveGroups.length
+    ? `<div class="p-2 rounded-lg border border-amber-400/45 bg-amber-500/10 space-y-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
+          <span class="text-[10px] font-black text-amber-200 uppercase tracking-wider">🛡️ Ziel-Tests (Rettungswürfe)</span>
+          ${pendingSaveGroups.length > 1 ? `<button type="button" data-action="combat-roll-save-test" ${hiAttr} data-specid="__all__" class="btn py-0.5 px-2 text-[10px] font-black bg-amber-500 text-slate-950 border-amber-300">⚡ Alle ${pendingSaveGroups.length} Ziel-Tests würfeln</button>` : ''}
+        </div>
+        ${saveGroups.map(g => {
+          const names = g.items.map(e => `${e.op === 'remove' ? '−' : ''}${e.name}${e.stacks > 1 ? ` ×${e.stacks}` : ''}`).join(', ');
+          const r = g.result;
+          return `<div class="flex flex-wrap items-center justify-between gap-1.5 px-2 py-1 rounded-md border ${r ? (r.failed ? 'border-rose-400/55 bg-rose-500/15' : 'border-emerald-400/55 bg-emerald-500/15') : 'border-amber-400/40 bg-black/25'} text-[11px]">
+            <div class="min-w-0 flex-1">
+              <span class="font-black text-amber-100">${esc(g.saveTest.attr)} vs. SG ${toInt(g.saveTest.diff, 40)}</span>
+              <span class="t-mut"> → ${esc(names)}</span>
+            </div>
+            ${r
+              ? `<span class="text-[10px] font-black tabular ${r.failed ? 'text-rose-200' : 'text-emerald-200'}">${r.failed ? `✕ ${r.r} > ${r.th} (verfehlt)` : `✓ ${r.r} ≤ ${r.th} (widerstanden)`}</span>`
+              : `<button type="button" data-action="combat-roll-save-test" ${hiAttr} data-specid="${esc(g.gid)}" class="btn py-0.5 px-2 text-[10px] font-black border-amber-400/60 bg-amber-500/20 text-amber-100 shrink-0">🎲 ${esc(g.saveTest.attr)}-Test</button>`}
+          </div>`;
+        }).join('')}
+      </div>`
+    : '';
+
   const statusBoxHtml = `<div class="p-2 rounded-xl border border-sky-400/35 bg-sky-500/8 space-y-1.5 min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
         <span class="text-[10px] font-extrabold text-sky-300 uppercase tracking-wider">✨ Statuseffekte am Ziel</span>
@@ -2642,6 +2752,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
           ${renderTimedStatusOptionsHtml(S)}
         </select>
       </div>
+      ${saveTestsStripHtml}
       ${(Array.isArray(hitEntry.statusOffers) && hitEntry.statusOffers.length) ? `<div class="space-y-1">${hitEntry.statusOffers.map((st, sIdx) => {
         const on = st.checked !== false;
         const isRem = st.op === 'remove';
@@ -2651,6 +2762,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
             <span>${on ? '☑' : '☐'}</span>
             <span class="truncate">${isRem ? '🧹 −' : `${esc(st.icon || '✨')} `}${esc(st.name || st.k)}</span>
             <span class="text-[10px] opacity-80 font-bold">(${esc(dTxt)})</span>
+            ${st.saveTest?.enabled ? `<span class="px-1 py-0.2 rounded bg-amber-500/20 border border-amber-400/45 text-amber-200 text-[9px] font-black shrink-0">🛡️ ${esc(st.saveTest.attr)}</span>` : ''}
             ${st.autoApplied ? `<span class="px-1 py-0.2 rounded bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 text-[9px] font-black shrink-0">✓ aktiv</span>` : ''}
           </button>
           <div class="inline-flex items-center gap-1 shrink-0 tabular">

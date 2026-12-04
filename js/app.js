@@ -17,13 +17,13 @@ import {
   updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyMetaCloud, updateEnemyCategory, getEnemyFoldersForScope, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive
 } from './cloud.js';
 import {
-  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDiceRoll, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
+  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDiceRoll, executeAllPowerTests, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
 } from './dice.js';
 import {
   renderDuelBanner
 } from './duel.js';
 import {
-  normCombatPool, initCombatFromRoll, resetCombatState, mutateCombatHit, addParallelPoolToCombatHit, rollCombatHitZone, rollAllCombatHitZones, rollCombatSubHitZone, publishCombatDamageToFeed, publishAllCombatDamageToFeed, renderCombatDamageBox, hasTagMatch, sendCombatDamageOffer, sendCombinedCombatDamageOffer, applyCombatDamageDirectly, applyCombinedCombatDamageDirectly, applyCombatStatusesDirectly, spendCombatAmmo, handleCombatLiveEvent, acceptCombatDamageOffer, declineCombatDamageOffer, resolveCombatTargetSheet, resolveBlockZoneForTarget, applyBlockItemZoneToHit
+  normCombatPool, initCombatFromRoll, resetCombatState, mutateCombatHit, addParallelPoolToCombatHit, rollCombatHitZone, rollAllCombatHitZones, rollCombatSubHitZone, publishCombatDamageToFeed, publishAllCombatDamageToFeed, renderCombatDamageBox, hasTagMatch, sendCombatDamageOffer, sendCombinedCombatDamageOffer, applyCombatDamageDirectly, applyCombinedCombatDamageDirectly, applyCombatStatusesDirectly, rollCombatHitSaveTest, spendCombatAmmo, handleCombatLiveEvent, acceptCombatDamageOffer, declineCombatDamageOffer, resolveCombatTargetSheet, resolveBlockZoneForTarget, applyBlockItemZoneToHit
 } from './combat.js';
 import {
   ensureWeaponMagCfg, purgeDeletedAmmoFromMagazines, toggleWeaponMagazines, toggleWeaponMagAutoSync, setWeaponMagDefaultCap, setWeaponMagCount, addWeaponMagazine, deleteWeaponMagazine, selectWeaponActiveMag, reloadWeaponMagazine, fireWeaponMagazineShot, stepMagazineCount, fillMagazine, fillAllWeaponMagazines, emptyMagazine, syncWeaponAmmoExactFromMags, clearMagSlotOverrides, openMagDefaultAmmoPicker, openMagSlotAmmoPicker, syncAmmoTotalsFromMagazines
@@ -1563,10 +1563,13 @@ document.addEventListener('click',async e=>{
     case 'roll-weapon': openWeaponRoll(el.dataset.id,el.dataset.wcat); break;
     case 'roll-shield': openShieldRoll(el.dataset.id,el.dataset.wcat); break;
     case 'roll-power': openPowerRoll(el.dataset.kind,el.dataset.id,{rollIdx:toInt(el.dataset.ridx,0)}); break;
+    case 'roll-power-all': openPowerRoll(el.dataset.kind,el.dataset.id,{rollIdx:0}); break;
     case 'dice-switch-power-roll': {
       if(D.powerId) openPowerRoll(D.powerKind||'power',D.powerId,{rollIdx:toInt(el.dataset.ridx,0),keepCostState:true});
       break;
     }
+    case 'dice-roll-all-power-tests': executeAllPowerTests(); break;
+    case 'combat-roll-save-test': rollCombatHitSaveTest(toInt(el.dataset.hidx,0), el.dataset.specid||'__all__'); break;
     case 'dice-clear-power': selectDicePower('__none__'); break;
     case 'set-dice-dw-ovr': {
       const ovr=['auto','off','main','offhand'].includes(el.dataset.ovr)?el.dataset.ovr:'auto';
@@ -2122,6 +2125,14 @@ document.addEventListener('click',async e=>{
       const it=findPwItem(el.dataset.kind,el.dataset.id), rIdx=Math.max(0,toInt(el.dataset.ridx,0));
       if(it&&rIdx>0&&Array.isArray(it.extraRolls)&&it.extraRolls[rIdx-1]){
         it.extraRolls.splice(rIdx-1,1);
+        if(Array.isArray(it.fxStatusSpecs)){
+          it.fxStatusSpecs.forEach(sp=>{
+            if(!sp||typeof sp!=='object') return;
+            const sr=toInt(sp.rollIdx,-1);
+            if(sr===rIdx) sp.rollIdx=-1;
+            else if(sr>rIdx) sp.rollIdx=sr-1;
+          });
+        }
         if(!UI.pwEditRollIdx) UI.pwEditRollIdx={};
         UI.pwEditRollIdx[it.id]=Math.max(0,rIdx-1);
         if(D.powerId===it.id&&toInt(D.powerRollIdx,0)>=1+it.extraRolls.length) D.powerRollIdx=0;
@@ -2533,6 +2544,20 @@ document.addEventListener('click',async e=>{
         if(f==='overrideInternal'&&host.list[idx].overrideInternal&&host.list[idx].durType==='default'){
           host.list[idx].durType='turnEnd';
         }
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'stspec-toggle-savetest': {
+      const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id), idx=toInt(el.dataset.sidx,-1);
+      if(host&&host.list[idx]){
+        const sp=host.list[idx];
+        const prev=sp.saveTest&&typeof sp.saveTest==='object'?sp.saveTest:{enabled:false,attr:'KO',diff:40};
+        const prevAttrs=host.list.filter((o,i)=>i!==idx&&o?.saveTest?.enabled).map(o=>o.saveTest.attr);
+        let nextAttr=prev.attr||'KO';
+        if(!prev.enabled&&nextAttr==='KO'&&prevAttrs.includes('KO')&&!prevAttrs.includes('WK')) nextAttr='WK';
+        sp.saveTest={ enabled:!prev.enabled, attr:nextAttr, diff:toInt(prev.diff,40) };
+        host.list[idx]=normStatusSpec(sp);
         renderMain(); save();
       }
       break;
@@ -6311,6 +6336,15 @@ document.addEventListener('input',e=>{
     }
     return;
   }
+  if(el.dataset.stspecSavetestDiff){
+    const [owner,id,sIdxRaw]=el.dataset.stspecSavetestDiff.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]){
+      const sp=host.list[sIdx];
+      sp.saveTest={ ...(sp.saveTest||{enabled:true,attr:'KO',diff:40}), enabled:true, diff:Math.max(0,Math.min(200,toInt(el.value,40))) };
+      saveSoon();
+    }
+    return;
+  }
   if(el.dataset.fxSpStacks!==undefined){
     const i=toInt(el.dataset.fxSpStacks,-1);
     if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
@@ -7232,6 +7266,54 @@ document.addEventListener('change',e=>{
           }
         }
       }else if(f==='triggerWhen') sp.triggerWhen=['always','on_hit','on_crit','manual'].includes(v)?v:'on_hit';
+      else if(f==='rollIdx'){
+        if(v==='__add_roll__'&&(owner==='power'||owner==='augment')&&host.item){
+          const it=host.item;
+          if(!Array.isArray(it.extraRolls)) it.extraRolls=[];
+          if(it.extraRolls.length<5){
+            const prev=getPowerRollAt(it,it.extraRolls.length);
+            const nextRoll=normActionRoll({
+              enabled:true,
+              rollLabel:'',
+              rollCat:prev.rollCat||'Normaler Test',
+              skillId:prev.skillId||'',
+              skillName:prev.skillName||'',
+              attrKey:prev.attrKey||'',
+              dealsEgDmg:prev.dealsEgDmg,
+              dmgMode:prev.dmgMode||'eg',
+              dmgPool:prev.dmgPool==='ap'?'map':(prev.dmgPool==='lp'?'mlp':prev.dmgPool),
+              oppDefMode:prev.oppDefMode||'attr',
+              oppDefAttr:prev.oppDefAttr==='KO'?'WK':'KO',
+              oppDefPreset:prev.oppDefPreset||'dodge',
+              oppDefManualDiff:toInt(prev.oppDefManualDiff,40)
+            });
+            it.extraRolls.push(nextRoll);
+            const newIdx=it.extraRolls.length;
+            sp.rollIdx=newIdx;
+            if(!UI.pwEditRollIdx) UI.pwEditRollIdx={};
+            UI.pwEditRollIdx[it.id]=newIdx;
+            syncDiceFromSheet();
+            if(D.open) renderDice();
+            toast(`🎲 Test #${newIdx+1} (${nextRoll.oppDefMode==='attr'?`vs. ${nextRoll.oppDefAttr}`:'neu'}) erstellt & verknüpft`);
+          }
+        }else{
+          const nextRIdx=toInt(v,-1);
+          sp.rollIdx=nextRIdx>=0?nextRIdx:-1;
+          const conflicts=getConflictingStatusKeysForSpec(host.list,sIdx,sp.op,sp.target,sp.rollIdx);
+          if(conflicts.size){
+            const curKeys=getStatusSpecKeys(sp);
+            const cleanKeys=curKeys.filter(k=>!conflicts.has(k));
+            const dropped=curKeys.filter(k=>conflicts.has(k));
+            if(dropped.length){
+              const fallback=cleanKeys.length?cleanKeys:[pickFirstNonConflictingStatusKey(host.list.filter((_,i)=>i!==sIdx),sp.op,sp.target,['gestaerkt','geschwaecht','beweglich','eingeschraenkt'],getAllStatusDefs(S),sp.rollIdx)];
+              sp.statusKeys=fallback;
+              sp.statusKey=fallback[0]||'gestaerkt';
+              const dNames=dropped.map(k=>findStatusDef(k,S)?.name||k).join(', ');
+              toast(`⚠️ Konflikt bei diesem Test vermieden: ${dNames} wurde angepasst.`);
+            }
+          }
+        }
+      }
       else if(f==='durType') sp.durType=v||'default';
       else if(f==='durOwner') sp.durOwner=v==='caster'?'caster':'target';
       else if(f==='removeMode') sp.removeMode=v==='stacks'?'stacks':'all';
@@ -7239,6 +7321,22 @@ document.addEventListener('change',e=>{
       renderMain();
       save();
     }
+    return;
+  }
+  if(el.dataset.stspecSavetestAttr){
+    const [owner,id,sIdxRaw]=el.dataset.stspecSavetestAttr.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]){
+      const sp=host.list[sIdx];
+      sp.saveTest={ ...(sp.saveTest||{enabled:true,attr:'KO',diff:40}), enabled:true, attr:String(el.value||'KO').trim()||'KO' };
+      host.list[sIdx]=normStatusSpec(sp);
+      renderMain();
+      save();
+    }
+    return;
+  }
+  if(el.dataset.stspecSavetestDiff){
+    renderMain();
+    save();
     return;
   }
   if(el.dataset.stspecAddKey){

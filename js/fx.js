@@ -2,12 +2,12 @@ import { ATTRS, PW_TIERS, SK_RANKS, STATUS_DEFS, STATUS_DUR_TYPES } from './cons
 import { uid, esc, toInt, clone } from './utils.js';
 import { hooks } from './ui-hooks.js';
 import {
-  S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normStatusSpec, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, toast, logChron, save
+  S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normStatusSpec, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, statusSpecMatchesRollIdx, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, toast, logChron, save
 } from './state.js';
 import {
-  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getLpRegen, getMlpRegen, getStatusDamageMods
+  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods
 } from './calc.js';
-import { applyCloudResourceDelta, applyCloudStatusOps, broadcastSheetStatuses, sendLiveBroadcast } from './cloud.js';
+import { applyCloudResourceDelta, applyCloudStatusOps, broadcastSheetStatuses, sendLiveBroadcast, getCachedForeignSheet, publishLiveRoll } from './cloud.js';
 
 export const DUR_MODES = [
   { k:'phaseEnd', l:'Bis Phasenende' },
@@ -899,6 +899,44 @@ export function isStatusOfferTargetForMe(offer){
   return false;
 }
 
+export function rollTargetSaveTest(saveTest, targetSheet = null, { rollFn = null } = {}){
+  const attr = ATTRS.some(a => a.k === saveTest?.attr) ? saveTest.attr : 'KO';
+  const diff = Math.max(0, Math.min(200, toInt(saveTest?.diff, 40)));
+  const hasSheet = Boolean(targetSheet && typeof targetSheet === 'object' && targetSheet.attributes);
+  const tgtM = hasSheet ? calcActiveMods(targetSheet) : null;
+  const attrVal = hasSheet ? getAttrTot(attr, tgtM, targetSheet) : 30;
+  const ad = hasSheet
+    ? getAdvDisForContext({ wRollCat: 'Normaler Test', attrKey: attr, includeInspiration: false, includePreparation: false, includeActionPreparation: false }, tgtM, targetSheet)
+    : { autoAdv: 0, autoDis: 0, autoRollMod: 0, rollTwice: null };
+  const adv = Math.max(0, toInt(ad.autoAdv, 0));
+  const dis = Math.max(0, toInt(ad.autoDis, 0));
+  const rawNet = adv - dis;
+  const net = Math.max(-5, Math.min(5, rawNet));
+  const bonus = (net === 0 ? 0 : Math.sign(net) * (10 + (Math.abs(net) - 1) * 5)) + (tgtM?.testTh || 0);
+  const th = attrVal + 50 - diff + bonus;
+  const doRoll = typeof rollFn === 'function' ? rollFn : (() => Math.floor(Math.random() * 100) + 1);
+  let rawR = doRoll(), altR = null;
+  const rtPick = ad.rollTwice?.pick || null;
+  if(rtPick === 'lowest' || rtPick === 'highest'){
+    const rawR2 = doRoll();
+    if(rtPick === 'lowest'){ altR = Math.max(rawR, rawR2); rawR = Math.min(rawR, rawR2); }
+    else { altR = Math.min(rawR, rawR2); rawR = Math.max(rawR, rawR2); }
+  }
+  const rollMod = toInt(ad.autoRollMod, 0);
+  const r = rollMod ? Math.max(1, Math.min(100, rawR + rollMod)) : rawR;
+  const passed = r !== 100 && (r === 1 || r <= th);
+  const failed = !passed;
+  const eg = passed ? Math.ceil(r / 10) : 0;
+  const meg = failed ? Math.ceil((101 - r) / 10) : 0;
+  return {
+    attr, attrVal, attrKnown: hasSheet, diff,
+    adv, dis, rawNet, net, bonus, effTh: tgtM?.testTh || 0,
+    th, chance: Math.max(1, Math.min(99, th)),
+    r, rawR, altR, rollMod, rollTwicePick: rtPick,
+    passed, failed, eg, meg
+  };
+}
+
 export function buildStatusOfferPayloadEntry(entry, sheet = S){
   if(!entry || !entry.k) return null;
   const op = entry.op === 'remove' ? 'remove' : 'apply';
@@ -921,6 +959,14 @@ export function buildStatusOfferPayloadEntry(entry, sheet = S){
     icon: op === 'remove' ? '🧹' : (def?.icon || (def?.isPos ? '🟢' : '🔴')),
     polarity: def?.polarity || (def?.isPos ? 'pos' : 'neg')
   };
+  if(entry.saveTest && entry.saveTest.enabled){
+    out.saveTest = {
+      enabled: true,
+      attr: ATTRS.some(a => a.k === entry.saveTest.attr) ? entry.saveTest.attr : 'KO',
+      diff: Math.max(0, Math.min(200, toInt(entry.saveTest.diff, 40)))
+    };
+    if(entry.saveSpecId) out.saveSpecId = String(entry.saveSpecId);
+  }
   if(def?.isCustom) out.customDef = clone(def);
   return out;
 }
@@ -1246,6 +1292,9 @@ export function finishDeploy(kind, id, opts = {}){
     });
     const selfSpecEntries = [];
     const byRemoteTarget = new Map();
+    const allTargets = campaignTargets();
+    const saveNotes = [];
+    const casterName = String(S.profile?.name || '').trim() || CLOUD.currentUser || 'Charakter';
     picks.forEach((pk, idx) => {
       if(!pk || pk.enabled === false) return;
       const sp = statusSpecs[idx] || {};
@@ -1260,11 +1309,12 @@ export function finishDeploy(kind, id, opts = {}){
         : (isMulti && Array.isArray(pk.targetIds) && pk.targetIds.length)
         ? [...new Set(pk.targetIds.map(x => String(x || '').trim()).filter(Boolean))]
         : (String(pk.targetId || '').trim() ? [String(pk.targetId || '').trim()] : []);
-      keysToApply.forEach(stKey => {
+      const hasSave = Boolean(sp.saveTest?.enabled);
+      const specEntries = keysToApply.map(stKey => {
         const fbStk = getStatusSpecStacksForKey(sp, stKey, pk.stacks ?? sp.stacks ?? '1');
         const stkStr = getStatusSpecStacksForKey(pk, stKey, fbStk);
         const evStk = /^\d+$/.test(stkStr) ? parseInt(stkStr, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkStr, null, S)?.value || 1));
-        const entry = {
+        return {
           op: pk.op === 'remove' || sp.op === 'remove' ? 'remove' : 'apply',
           removeMode: (pk.removeMode || sp.removeMode) === 'stacks' ? 'stacks' : 'all',
           k: stKey,
@@ -1275,8 +1325,36 @@ export function finishDeploy(kind, id, opts = {}){
           overrideInternal: Boolean(pk.overrideInternal ?? sp.overrideInternal),
           iniDir: toInt(pk.iniDir, stKey === 'abgelenkt' ? -1 : 1) < 0 ? -1 : 1
         };
-        targetIdList.forEach(tid => {
-          if(!tid || tid === S.charId){
+      });
+      targetIdList.forEach(tid => {
+        const isSelfTgt = !tid || tid === S.charId;
+        const tObj = isSelfTgt ? null : allTargets.find(t => t.id === tid);
+        const tName = isSelfTgt ? casterName : (tObj?.name || 'Ziel');
+        if(hasSave){
+          const tSheet = isSelfTgt ? S : getCachedForeignSheet(tid);
+          const sv = rollTargetSaveTest(sp.saveTest, tSheet, { rollFn: opts.rollFn || null });
+          const rollObj = { r: sv.r, rawR: sv.rawR, altR: sv.altR, rollTwicePick: sv.rollTwicePick, rollMod: sv.rollMod, ok: sv.passed, crit: false, baseEg: sv.eg, eg: sv.eg, egMult: 1, meg: sv.meg };
+          const tgtIsEnemy = !isSelfTgt && Boolean(tObj?.enemy || isEnemySheet(tid));
+          publishLiveRoll({
+            id: uid(), tsMs: Date.now(), ts: new Date().toLocaleTimeString('de-DE', { hour:'2-digit', minute:'2-digit', second:'2-digit' }),
+            senderTabId: LIVE_TAB_ID, charId: isSelfTgt ? (S.charId || '') : tid, charName: tName,
+            playerName: tgtIsEnemy ? 'SL' : String(CLOUD.currentUser || S.owner || '').trim(),
+            campaignId: String(S.campaignId || 'default'),
+            label: `🛡️ ${sv.attr}-Test gegen „${nm}“ (SG ${sv.diff})`,
+            th: sv.th, egMult: 1, chance: sv.chance,
+            cv: tgtIsEnemy ? '?' : sv.attrVal, dv: sv.diff, adv: sv.adv, dis: sv.dis, net: sv.rawNet, bonus: sv.bonus, effTh: sv.effTh,
+            formula: `🛡️ ${tName}: ${sv.attr} vs. SG ${sv.diff} → Schwelle ${sv.th} (${sv.passed ? 'widerstanden ✓' : 'verfehlt ✕'})`,
+            cnt: 1, res: [rollObj]
+          });
+          if(sv.passed){
+            saveNotes.push(`🛡️ ${tName}: ${sv.attr} ${sv.r}≤${sv.th} ✓ widerstanden`);
+            logChron(`🛡️ „${nm}“ → ${tName} besteht ${sv.attr}-Test (${sv.r} ≤ ${sv.th}) und widersteht.`, { kind, refId: it.id, name: nm });
+            return;
+          }
+          saveNotes.push(`💥 ${tName}: ${sv.attr} ${sv.r}>${sv.th} ✕`);
+        }
+        specEntries.forEach(entry => {
+          if(isSelfTgt){
             selfSpecEntries.push(entry);
           }else{
             if(!byRemoteTarget.has(tid)) byRemoteTarget.set(tid, []);
@@ -1285,6 +1363,7 @@ export function finishDeploy(kind, id, opts = {}){
         });
       });
     });
+    if(saveNotes.length) parts.push(saveNotes.join(' · '));
     if(selfSpecEntries.length){
       const guardedSelf = guardStatusOpsNoConflict(selfSpecEntries);
       if(guardedSelf.conflictKeys.length){
@@ -1530,9 +1609,12 @@ export function renderFxPromptHtml(){
           return `<label class="flex items-center justify-between gap-2 text-xs"><span class="t-mut font-bold truncate">${esc(fd?.name || fk)}:</span><span class="inline-flex items-center gap-1 tabular"><button type="button" data-action="fx-prompt-kst-step" data-sidx="${sIdx}" data-key="${esc(fk)}" data-d="-1" class="btn w-7 h-7 p-0 font-black">−</button><input data-fx-sp-kstacks="${sIdx}:${esc(fk)}" type="number" min="1" value="${esc(sv)}" class="inp w-14 text-center font-black py-1 text-xs"/><button type="button" data-action="fx-prompt-kst-step" data-sidx="${sIdx}" data-key="${esc(fk)}" data-d="1" class="btn w-7 h-7 p-0 font-black">+</button></span></label>`;
         }).join('')
       : '';
+    const saveBadgeHtml = sp.saveTest?.enabled
+      ? `<span class="px-1.5 py-0.5 rounded border border-amber-400/55 bg-amber-500/15 text-amber-200 text-[10px] font-black tabular">🛡️ ${esc(sp.saveTest.attr)}-Test (SG ${toInt(sp.saveTest.diff, 40)})</span>`
+      : '';
     return `<div class="p-2.5 rounded-xl border ${borderCls} space-y-2">
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-black ${titleColor}">${esc(titleTxt)}</span>
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
+        <span class="text-xs font-black ${titleColor} inline-flex flex-wrap items-center gap-1.5">${esc(titleTxt)}${saveBadgeHtml}</span>
         <label class="inline-flex items-center gap-1 text-[11px] font-bold cursor-pointer"><input type="checkbox" data-fx-sp-en="${sIdx}" ${pk.enabled !== false ? 'checked' : ''}> ${isRemove ? 'Entfernen' : 'Anwenden'}</label>
       </div>
       ${pk.enabled !== false ? `
@@ -1681,7 +1763,7 @@ export function renderTimedStatusChipRowHtml(list, { prefix, itemKey, rmAction, 
   }).join('');
 }
 
-export function describeStatusSpecHuman(sp, { hasRoll = false, sheet = S } = {}){
+export function describeStatusSpecHuman(sp, { hasRoll = false, sheet = S, powerRolls = [] } = {}){
   if(!sp || typeof sp !== 'object') return '';
   const isRemove = sp.op === 'remove';
   const isChoice = sp.mode === 'choice';
@@ -1746,16 +1828,25 @@ export function describeStatusSpecHuman(sp, { hasRoll = false, sheet = S } = {})
     ? (isRemove ? 'von mehreren wählbaren Zielen gleichzeitig (Flächeneffekt)' : 'auf mehrere wählbare Ziele gleichzeitig (Flächeneffekt)')
     : (isRemove ? 'von einem beim Einsatz gewählten Ziel (auch du selbst)' : 'auf ein beim Einsatz gewähltes Ziel (auch du selbst)');
 
+  const boundRollIdx = (sp.rollIdx !== undefined && sp.rollIdx !== null && sp.rollIdx !== '') ? toInt(sp.rollIdx, -1) : -1;
+  const boundRoll = (boundRollIdx >= 0 && Array.isArray(powerRolls)) ? powerRolls.find(r => r.idx === boundRollIdx) : null;
+  const rollBindTxt = boundRoll
+    ? ` bei Test #${boundRoll.idx + 1} (${boundRoll.label}${boundRoll.oppTag ? ` · ${boundRoll.oppTag}` : ''})`
+    : (boundRollIdx >= 0 && hasRoll ? ` bei Test #${boundRollIdx + 1}` : '');
+
   let trigTxt = '';
   if(hasRoll){
-    if(sp.triggerWhen === 'on_hit') trigTxt = ', sobald dein Test gelingt';
-    else if(sp.triggerWhen === 'on_crit') trigTxt = ', aber nur bei einem kritischen Erfolg';
-    else if(sp.triggerWhen === 'always') trigTxt = ' – immer beim Einsetzen (auch ohne bestandenen Test)';
+    if(sp.triggerWhen === 'on_hit') trigTxt = `${rollBindTxt}, sobald dein Test gelingt`;
+    else if(sp.triggerWhen === 'on_crit') trigTxt = `${rollBindTxt}, aber nur bei einem kritischen Erfolg`;
+    else if(sp.triggerWhen === 'always') trigTxt = `${rollBindTxt} – immer beim Einsetzen (auch ohne bestandenen Test)`;
   }else{
     trigTxt = ' direkt beim Einsetzen';
   }
+  const saveTxt = sp.saveTest?.enabled
+    ? ` – sofern das Ziel einen ${sp.saveTest.attr || 'KO'}-Test (gegen SG ${toInt(sp.saveTest.diff, 40)}) verfehlt`
+    : '';
 
-  const head = `${isRemove ? 'Entfernt' : 'Wendet'} ${whatTxt} ${targetTxt}${isRemove ? '' : ' an'}${trigTxt}.`;
+  const head = `${isRemove ? 'Entfernt' : 'Wendet'} ${whatTxt} ${targetTxt}${isRemove ? '' : ' an'}${trigTxt}${saveTxt}.`;
   if(isRemove){
     const askBits = [];
     if(sp.removeMode === 'stacks' && sp.askStacks) askBits.push('wie viele Stapel entfernt werden');
@@ -1814,9 +1905,11 @@ export function describeStatusSpecHuman(sp, { hasRoll = false, sheet = S } = {})
   return `${head} ${durSentence}${askSentence}`;
 }
 
-export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowChoice = true, showTarget = true, showTrigger = false }){
+export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowChoice = true, showTarget = true, showTrigger = false, powerRolls = [] }){
   const list = Array.isArray(specs) ? specs : [];
   const allDefs = getAllStatusDefs(S);
+  const rolls = Array.isArray(powerRolls) ? powerRolls : [];
+  const isPwOwner = ownerKind === 'power' || ownerKind === 'augment';
   const specCards = list.map((sp, sIdx) => {
     const isRemove = sp.op === 'remove';
     const isChoice = sp.mode === 'choice';
@@ -1834,7 +1927,9 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
     const conflictLbl = isRemove ? '⛔ (wird bereits ausgelöst)' : '⛔ (wird bereits entfernt)';
     const keyBase = `${ownerKind}:${ownerId}:${sIdx}`;
     const cardBorder = isRemove ? 'border-rose-400/45 bg-rose-500/8' : 'border-sky-400/40 bg-black/20';
-    const humanDesc = describeStatusSpecHuman(sp, { hasRoll: showTrigger, sheet: S });
+    const humanDesc = describeStatusSpecHuman(sp, { hasRoll: showTrigger, sheet: S, powerRolls: rolls });
+    const curRollIdx = (sp.rollIdx !== undefined && sp.rollIdx !== null && sp.rollIdx !== '') ? toInt(sp.rollIdx, -1) : -1;
+    const saveTest = sp.saveTest && typeof sp.saveTest === 'object' ? sp.saveTest : { enabled: false, attr: 'KO', diff: 40 };
     const renderStatusOption = (d, selectedKey = '', skipKeys = null) => {
       if(skipKeys && skipKeys.has(d.k)) return '';
       const blocked = conflictSet.has(d.k);
@@ -1869,6 +1964,11 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
             <option value="on_hit" ${sp.triggerWhen === 'on_hit' ? 'selected' : ''}>⚔️ Bei Erfolg/Treffer</option>
             <option value="on_crit" ${sp.triggerWhen === 'on_crit' ? 'selected' : ''}>★ Nur bei Krit</option>
             <option value="always" ${sp.triggerWhen === 'always' ? 'selected' : ''}>✨ Immer beim Einsetzen</option>
+          </select>` : ''}
+          ${(isPwOwner && rolls.length > 0) ? `<select data-stspec-sel="${esc(keyBase)}:rollIdx" class="inp py-0.5 px-1.5 text-[11px] font-bold ${curRollIdx >= 0 ? 'border-cyan-400/60 text-cyan-200' : ''}" data-tip="Optional einem bestimmten Kraft-Test zuordnen (z. B. Test #1 vs. KO → Geschwächt, Test #2 vs. WK → Verunsichert)">
+            <option value="-1" ${curRollIdx < 0 ? 'selected' : ''}>🎲 Alle Tests</option>
+            ${rolls.map(r => `<option value="${r.idx}" ${curRollIdx === r.idx ? 'selected' : ''}>🎲 ${esc(r.display)}</option>`).join('')}
+            ${rolls.length < 6 ? `<option value="__add_roll__">+ Neuen Test (#${rolls.length + 1}) anlegen…</option>` : ''}
           </select>` : ''}
         </div>
         <button type="button" data-action="stspec-rm" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-tip="Statuseffekt-Regel entfernen" class="btn py-0.5 px-1.5 text-[11px] hover:text-rose-400 shrink-0">✕</button>
@@ -1944,6 +2044,18 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
           <label class="inline-flex items-center gap-1 cursor-pointer" data-tip="Öffnet beim Einsetzen eine Auswahl, um die Laufzeit flexibel anzupassen"><input type="checkbox" data-action="stspec-toggle" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="askDur" ${sp.askDur ? 'checked' : ''}> Dauer beim Einsatz fragen</label>
         </div>` : ''}
       </div>`}
+      ${sp.target !== 'self' ? `<div class="flex flex-wrap items-center gap-2 pt-1 border-t border-white/10 text-[11px]">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer ${saveTest.enabled ? 'text-amber-200 font-bold' : 't-mut text-[10px]'}" data-tip="Das Ziel muss einen eigenen Attribut-Test (z. B. KO oder WK gegen SG 40) ablegen. Nur bei Fehlschlag greifen die Statuseffekte dieser Regel – ideal um mehrere Statuseffekte auf separate Tests (KO &amp; WK) aufzuteilen!">
+          <input type="checkbox" data-action="stspec-toggle-savetest" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" ${saveTest.enabled ? 'checked' : ''}>
+          <span>🛡️ Eigener Ziel-Test (bei Fehlschlag)</span>
+        </label>
+        ${saveTest.enabled ? `<div class="inline-flex flex-wrap items-center gap-1.5">
+          <select data-stspec-savetest-attr="${esc(keyBase)}" class="inp py-0.5 px-1.5 text-[11px] font-black text-amber-200 border-amber-400/50">
+            ${ATTRS.map(a => `<option value="${a.k}" ${(saveTest.attr || 'KO') === a.k ? 'selected' : ''}>${a.k} – ${a.n}</option>`).join('')}
+          </select>
+          <label class="inline-flex items-center gap-1"><span class="text-[10px] t-mut font-bold">gegen SG</span><input data-stspec-savetest-diff="${esc(keyBase)}" type="number" min="0" max="200" value="${toInt(saveTest.diff, 40)}" class="inp !py-0.5 !px-1 w-14 text-center font-black text-xs tabular border-amber-400/50"/></label>
+        </div>` : ''}
+      </div>` : ''}
       <div class="px-2 py-1.5 rounded-md border border-white/10 bg-black/25 text-[11px] leading-snug text-sky-100/90">
         <span class="font-black text-sky-300">💬 In Worten:</span> ${esc(humanDesc)}
       </div>
@@ -1967,6 +2079,7 @@ export function renderPwFxEditor(kind, it){
   const healList = Array.isArray(it.fxHealEffects) ? it.fxHealEffects : [];
   const selfStatusList = Array.isArray(it.fxSelfStatuses) ? it.fxSelfStatuses : [];
   const statusSpecs = getActiveStatusSpecs(it);
+  const powerRolls = getPowerRollSummaryList(it);
   const availRes = getAvailableUseResources();
   return `<div class="rounded-xl border border-amber-400/40 bg-amber-500/5 p-2 space-y-2">
     <button type="button" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxOpen" class="w-full flex items-center justify-between text-[11px] font-black uppercase tracking-wide text-amber-300">${open?'▾':'▸'} Dauer, Fläche, Schaden, Heilung, Status &amp; Übergabe</button>
@@ -1988,7 +2101,7 @@ export function renderPwFxEditor(kind, it){
     <div class="pt-1.5 border-t border-white/10 space-y-1.5">
       <div class="text-xs font-bold text-sky-300">✨ Statuseffekte auslösen oder entfernen (Selbst, Einzelziel oder Fläche)</div>
       <div class="p-2 rounded-lg border border-sky-400/35 bg-sky-500/8 space-y-2">
-        ${renderStatusSpecEditorHtml(statusSpecs, { ownerKind: kind, ownerId: it.id, allowChoice: true, showTarget: true, showTrigger: Boolean(it.actionRoll?.enabled) })}
+        ${renderStatusSpecEditorHtml(statusSpecs, { ownerKind: kind, ownerId: it.id, allowChoice: true, showTarget: true, showTrigger: Boolean(it.actionRoll?.enabled), powerRolls })}
         ${selfStatusList.length ? `<div class="pt-1.5 border-t border-white/10 space-y-1"><div class="text-[10px] font-bold t-mut">Klassische Selbst-Statuseffekte:</div><div class="flex flex-wrap items-center gap-1.5">${renderTimedStatusChipRowHtml(selfStatusList, { prefix: 'pw', itemKey: `${kind}:${it.id}`, rmAction: 'rm-pw-status', rmDataAttrs: `data-kind="${kind}" data-id="${esc(it.id)}"` })}</div></div>` : ''}
         <div class="text-[10px] t-mut">Werden beim Einsetzen oder bei erfolgreichem Test synchron direkt auf dem Empfänger-Bogen aktiviert bzw. entfernt. Bestehende interne Effekt-Zähler (z. B. „Mal des Firmaments“) bleiben automatisch geschützt.</div>
       </div>

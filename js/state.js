@@ -592,30 +592,68 @@ export function getStatusSpecKeys(sp){
   const single=String(sp.statusKey||'').trim();
   return single?[single]:[];
 }
+export function statusSpecMatchesRollIdx(sp, rollIdx){
+  if(!sp||typeof sp!=='object') return true;
+  const r=(sp.rollIdx!==undefined&&sp.rollIdx!==null&&sp.rollIdx!=='')?toInt(sp.rollIdx,-1):-1;
+  if(r<0) return true;
+  return r===toInt(rollIdx,0);
+}
+export function statusSpecsShareRollIdx(spA, spB){
+  const a=(spA&&spA.rollIdx!==undefined&&spA.rollIdx!==null&&spA.rollIdx!=='')?toInt(spA.rollIdx,-1):-1;
+  const b=(spB&&spB.rollIdx!==undefined&&spB.rollIdx!==null&&spB.rollIdx!=='')?toInt(spB.rollIdx,-1):-1;
+  if(a<0||b<0) return true;
+  return a===b;
+}
+export function normStatusSaveTest(raw){
+  if(!raw||typeof raw!=='object') return { enabled:false, attr:'KO', diff:40 };
+  const attr=ATTRS.some(a=>a.k===raw.attr)?raw.attr:'KO';
+  const diff=Math.max(0,Math.min(200,toInt(raw.diff,40)));
+  return { enabled:Boolean(raw.enabled), attr, diff };
+}
+export function getPowerRollSummaryList(it){
+  if(!it||!it.actionRoll?.enabled) return [];
+  const cnt=getPowerRollCount(it);
+  const out=[];
+  for(let i=0;i<cnt;i++){
+    const ar=getPowerRollAt(it,i);
+    const lbl=String(ar.rollLabel||'').trim()||`Test ${i+1}`;
+    const oppTag=ar.oppDefMode==='attr'
+      ?`vs. ${ar.oppDefAttr||'KO'}`
+      :(ar.oppDefMode==='manual'
+        ?`SG ${toInt(ar.oppDefManualDiff,40)}`
+        :(ar.oppDefMode==='preset'
+          ?`vs. ${({dodge:'Ausweichen',parry:'Parieren',block:'Blocken',attack:'Angriff'})[ar.oppDefPreset]||'Abwehr'}`
+          :''));
+    out.push({ idx:i, label:lbl, oppTag, display:`${i+1}. ${lbl}${oppTag?` (${oppTag})`:''}` });
+  }
+  return out;
+}
 export function statusSpecsShareTarget(spA, spB){
   if(!spA||!spB) return false;
   const aSelf=spA.target==='self';
   const bSelf=spB.target==='self';
   return aSelf===bSelf;
 }
-export function getConflictingStatusKeysForSpec(list, sIdx, overrideOp=null, overrideTarget=null){
+export function getConflictingStatusKeysForSpec(list, sIdx, overrideOp=null, overrideTarget=null, overrideRollIdx=null){
   const out=new Set();
   if(!Array.isArray(list)||!list.length) return out;
   const cur=list[sIdx]||{};
   const myOp=overrideOp||(cur.op==='remove'?'remove':'apply');
   const myTarget=overrideTarget||cur.target||'target';
+  const myRollIdx=overrideRollIdx!==null&&overrideRollIdx!==undefined?toInt(overrideRollIdx,-1):toInt(cur.rollIdx,-1);
   const oppOp=myOp==='remove'?'apply':'remove';
   list.forEach((other, idx)=>{
     if(idx===sIdx||!other||typeof other!=='object') return;
     const oOp=other.op==='remove'?'remove':'apply';
     if(oOp!==oppOp) return;
     if(!statusSpecsShareTarget({target:myTarget}, other)) return;
+    if(!statusSpecsShareRollIdx({rollIdx:myRollIdx}, other)) return;
     if(other.mode==='choice'||other.mode==='any') return;
     getStatusSpecKeys(other).forEach(k=>out.add(k));
   });
   return out;
 }
-export function pickFirstNonConflictingStatusKey(list, op, target, preferredKeys=[], allDefs=STATUS_DEFS){
+export function pickFirstNonConflictingStatusKey(list, op, target, preferredKeys=[], allDefs=STATUS_DEFS, rollIdx=-1){
   const blocked=new Set();
   const oppOp=op==='remove'?'apply':'remove';
   (Array.isArray(list)?list:[]).forEach(other=>{
@@ -623,6 +661,7 @@ export function pickFirstNonConflictingStatusKey(list, op, target, preferredKeys
     const oOp=other.op==='remove'?'remove':'apply';
     if(oOp!==oppOp) return;
     if(!statusSpecsShareTarget({target}, other)) return;
+    if(!statusSpecsShareRollIdx({rollIdx}, other)) return;
     if(other.mode==='choice'||other.mode==='any') return;
     getStatusSpecKeys(other).forEach(k=>blocked.add(k));
   });
@@ -688,6 +727,9 @@ export function normStatusSpec(raw){
       if(v!==undefined&&v!==null&&String(v).trim()!=='') stacksByKey[k]=String(v).trim();
     });
   }
+  const rawRollIdx=(raw.rollIdx!==undefined&&raw.rollIdx!==null&&raw.rollIdx!=='')?toInt(raw.rollIdx,-1):-1;
+  const rollIdx=rawRollIdx>=0?Math.min(10,rawRollIdx):-1;
+  const saveTest=normStatusSaveTest(raw.saveTest);
   return {
     id:String(raw.id||uid()),
     op,
@@ -706,7 +748,9 @@ export function normStatusSpec(raw){
     askDur:Boolean(raw.askDur),
     overrideInternal:Boolean(raw.overrideInternal),
     iniDir:toInt(raw.iniDir,statusKey==='abgelenkt'?-1:1)<0?-1:1,
-    triggerWhen:['always','on_hit','on_crit','manual'].includes(raw.triggerWhen)?raw.triggerWhen:'on_hit'
+    triggerWhen:['always','on_hit','on_crit','manual'].includes(raw.triggerWhen)?raw.triggerWhen:'on_hit',
+    rollIdx,
+    saveTest
   };
 }
 export function normStatusSpecList(arr){
