@@ -1976,8 +1976,10 @@ document.addEventListener('click',async e=>{
             dealsEgDmg:prev.dealsEgDmg,
             dmgMode:prev.dmgMode||'eg',
             dmgPool:prev.dmgPool==='ap'?'map':(prev.dmgPool==='lp'?'mlp':prev.dmgPool),
-            oppDefMode:prev.oppDefMode==='attr'?'attr':'auto',
-            oppDefAttr:prev.oppDefAttr==='KO'?'WK':'KO'
+            oppDefMode:prev.oppDefMode||'auto',
+            oppDefAttr:prev.oppDefAttr==='KO'?'WK':'KO',
+            oppDefPreset:prev.oppDefPreset||'dodge',
+            oppDefManualDiff:toInt(prev.oppDefManualDiff,40)
           });
           it.extraRolls.push(nextRoll);
           if(!UI.pwEditRollIdx) UI.pwEditRollIdx={};
@@ -1988,6 +1990,20 @@ document.addEventListener('click',async e=>{
           save();
           toast(`🎲 Wurf ${it.extraRolls.length+1} hinzugefügt`);
         }
+      }
+      break;
+    }
+    case 'pw-ar-set-sg': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id), rIdx=Math.max(0,toInt(el.dataset.ridx,0));
+      if(it){
+        const ar=getPowerRollAt(it,rIdx);
+        ar.oppDefMode='manual';
+        ar.oppDefManualDiff=Math.max(0,Math.min(200,toInt(el.dataset.val,40)));
+        setPowerRollAt(it,rIdx,ar);
+        syncDiceFromSheet();
+        renderMain();
+        if(D.open) renderDice();
+        save();
       }
       break;
     }
@@ -2268,12 +2284,15 @@ document.addEventListener('click',async e=>{
       if(!host) break;
       const preset=el.dataset.preset||'fixed';
       const isEq=el.dataset.owner==='weapon'||el.dataset.owner==='armor'||el.dataset.owner==='ammo';
+      const defTarget=host.item?.fxAoE?'multi':(isEq?'target':'target');
       if(preset==='schub'){
-        host.list.push(normStatusSpec({mode:'choice',statusKey:'gestaerkt',choices:['gestaerkt','beweglich','konzentriert','entschlossen'],target:'choose',stacks:'1',askStacks:true,durType:'phaseEnd',durN:1,askDur:true,triggerWhen:'always'}));
+        host.list.push(normStatusSpec({op:'apply',mode:'choice',statusKey:'gestaerkt',choices:['gestaerkt','beweglich','konzentriert','entschlossen'],target:defTarget,stacks:'1',askStacks:false,durType:'phaseEnd',durN:1,askDur:false,triggerWhen:'always'}));
       }else if(preset==='choice'){
-        host.list.push(normStatusSpec({mode:'choice',statusKey:'gestaerkt',choices:['gestaerkt','beweglich'],target:'choose',stacks:'1',askStacks:true,durType:'phaseEnd',durN:1,askDur:true,triggerWhen:'always'}));
+        host.list.push(normStatusSpec({op:'apply',mode:'choice',statusKey:'gestaerkt',choices:['gestaerkt','beweglich'],target:defTarget,stacks:'1',askStacks:false,durType:'default',durN:1,askDur:false,triggerWhen:'always'}));
+      }else if(preset==='remove'){
+        host.list.push(normStatusSpec({op:'remove',removeMode:'all',mode:'any',statusKey:'geschwaecht',target:host.item?.fxAoE?'multi':'target',stacks:'1',triggerWhen:isEq?'on_hit':'always'}));
       }else{
-        host.list.push(normStatusSpec({mode:'fixed',statusKey:isEq?'geschwaecht':'gestaerkt',target:isEq?'target':'self',stacks:'1',durType:'phaseEnd',durN:1,triggerWhen:isEq?'on_hit':'always'}));
+        host.list.push(normStatusSpec({op:'apply',mode:'fixed',statusKey:isEq?'geschwaecht':'gestaerkt',target:isEq?'target':(host.item?.fxAoE?'multi':'self'),stacks:'1',durType:'default',durN:1,triggerWhen:isEq?'on_hit':'always'}));
       }
       renderMain(); save();
       break;
@@ -2285,11 +2304,18 @@ document.addEventListener('click',async e=>{
     }
     case 'stspec-set': {
       const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id), idx=toInt(el.dataset.sidx,-1), f=el.dataset.field, v=el.dataset.val;
-      if(host&&host.list[idx]&&f==='mode'){
-        host.list[idx].mode=v==='choice'?'choice':'fixed';
-        if(host.list[idx].mode==='choice'&&(!Array.isArray(host.list[idx].choices)||!host.list[idx].choices.length)){
-          host.list[idx].choices=['gestaerkt','beweglich','konzentriert','entschlossen'];
+      if(host&&host.list[idx]){
+        const sp=host.list[idx];
+        if(f==='op'){
+          sp.op=v==='remove'?'remove':'apply';
+          if(sp.op==='apply'&&sp.mode==='any') sp.mode='fixed';
+        }else if(f==='mode'){
+          sp.mode=v==='choice'?'choice':(v==='any'&&sp.op==='remove'?'any':'fixed');
+          if(sp.mode==='choice'&&(!Array.isArray(sp.choices)||!sp.choices.length)){
+            sp.choices=['gestaerkt','beweglich','konzentriert','entschlossen'];
+          }
         }
+        host.list[idx]=normStatusSpec(sp);
         renderMain(); save();
       }
       break;
@@ -2298,7 +2324,9 @@ document.addEventListener('click',async e=>{
       const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id), idx=toInt(el.dataset.sidx,-1), f=el.dataset.field;
       if(host&&host.list[idx]&&f){
         host.list[idx][f]=!host.list[idx][f];
-        if(f==='askDur') host.list[idx].askStacks=host.list[idx].askDur;
+        if(f==='overrideInternal'&&host.list[idx].overrideInternal&&host.list[idx].durType==='default'){
+          host.list[idx].durType='turnEnd';
+        }
         renderMain(); save();
       }
       break;
@@ -6732,15 +6760,21 @@ document.addEventListener('change',e=>{
     el.value='';
     return;
   }
+  if(el.dataset.stspecInp){
+    renderMain();
+    save();
+    return;
+  }
   if(el.dataset.stspecSel){
     const [owner,id,sIdxRaw,f]=el.dataset.stspecSel.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
     if(host&&Array.isArray(host.list)&&host.list[sIdx]){
       const sp=host.list[sIdx], v=String(el.value||'').trim();
       if(f==='statusKey') sp.statusKey=v;
-      else if(f==='target') sp.target=['self','target','choose'].includes(v)?v:'target';
+      else if(f==='target') sp.target=['self','target','multi'].includes(v)?v:'target';
       else if(f==='triggerWhen') sp.triggerWhen=['always','on_hit','on_crit','manual'].includes(v)?v:'on_hit';
-      else if(f==='durType') sp.durType=v||'phaseEnd';
+      else if(f==='durType') sp.durType=v||'default';
       else if(f==='durOwner') sp.durOwner=v==='caster'?'caster':'target';
+      else if(f==='removeMode') sp.removeMode=v==='stacks'?'stacks':'all';
       host.list[sIdx]=normStatusSpec(sp);
       renderMain();
       save();

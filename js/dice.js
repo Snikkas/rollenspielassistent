@@ -857,11 +857,13 @@ export function openPowerRoll(kind,powerId,opts={}){
     D.oppKind='preset';
     D.oppPreset=['dodge','parry','block','attack'].includes(pm.oppDefPreset)?pm.oppDefPreset:'dodge';
     D.oppSitActive={};
+    if(D.oppCharId) D.dMode='character';
   }else if(pm.oppDefMode==='manual'){
-    const sg=toInt(pm.oppDefManualDiff,40);
+    const sg=Math.max(0,Math.min(200,toInt(pm.oppDefManualDiff,40)));
     D.oppKind='manual';
     D.oppManualDiff=sg;
     D.dDirect=sg;
+    if(!D.oppCharId) D.dMode='direct';
     D.oppSitActive={};
   }else if(D.dMode==='character'&&D.oppKind!=='manual'){
     if(D.wRollCat==='Trefferwurf'||pm.dealsEgDmg){
@@ -1440,7 +1442,7 @@ export function renderDice(){
           ${Array.from({length:activePw.rollCount},(_,i)=>{
             const rm=getPowerActionRollMeta(it,null,S,i);
             const rLbl=String(rm.rollLabel||'').trim()||`Wurf ${i+1}`;
-            const oppSfx=rm.oppDefMode==='attr'?` vs.${rm.oppDefAttr}`:'';
+            const oppSfx=rm.oppDefMode==='attr'?` vs.${rm.oppDefAttr}`:(rm.oppDefMode==='manual'?` SG ${rm.oppDefManualDiff}`:(rm.oppDefMode==='preset'?` vs.${({dodge:'Ausw.',parry:'Par.',block:'Block',attack:'Angr.'})[rm.oppDefPreset]||'Abw.'}`:''));
             const pSfx=rm.dealsEgDmg?` (${rm.dmgPool==='ap'?'AP':rm.dmgPool==='map'?'mAP':rm.dmgPool==='ap_map'?'AP+mAP':rm.dmgPool==='mlp'?'mLP':rm.dmgPool==='both'?'LP+mLP':'LP'})`:'';
             return `<button type="button" data-action="dice-switch-power-roll" data-ridx="${i}" class="btn py-0.5 px-2 text-[10px] font-black ${i===activePw.rollIdx?'btn-pri':'opacity-80 hover:opacity-100'}">${i+1}. ${esc(rLbl)}${esc(oppSfx)}${esc(pSfx)}</button>`;
           }).join('')}

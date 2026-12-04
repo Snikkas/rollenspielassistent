@@ -1420,35 +1420,145 @@ export function renderTimedStatusChipRowHtml(list, { prefix, itemKey, rmAction, 
   }).join('');
 }
 
+export function describeStatusSpecHuman(sp, { hasRoll = false, sheet = S } = {}){
+  if(!sp || typeof sp !== 'object') return '';
+  const isRemove = sp.op === 'remove';
+  const isChoice = sp.mode === 'choice';
+  const isAny = isRemove && sp.mode === 'any';
+  const selDef = !isChoice && !isAny ? findStatusDef(sp.statusKey, sheet) : null;
+  const stName = selDef?.name || sp.statusKey || 'Statuseffekt';
+  const choiceNames = (Array.isArray(sp.choices) ? sp.choices : []).map(ck => findStatusDef(ck, sheet)?.name || ck);
+  const stacksTxt = String(sp.stacks || '1').trim() || '1';
+  const stacksNum = toInt(stacksTxt, 1);
+
+  const whatTxt = isRemove
+    ? (isAny
+        ? (sp.removeMode === 'stacks'
+            ? `${stacksTxt === '1' ? '1 Stapel' : `${stacksTxt} Stapel`} eines beim Einsatz gewählten aktiven Statuseffekts`
+            : 'alle Stapel eines beim Einsatz gewählten aktiven Statuseffekts')
+        : isChoice
+        ? (sp.removeMode === 'stacks'
+            ? `${stacksTxt === '1' ? '1 Stapel' : `${stacksTxt} Stapel`} eines beim Einsatz gewählten Effekts (${choiceNames.join(', ') || 'Auswahl leer'})`
+            : `alle Stapel eines beim Einsatz gewählten Effekts (${choiceNames.join(', ') || 'Auswahl leer'})`)
+        : (sp.removeMode === 'stacks'
+            ? `${stacksTxt === '1' ? '1 Stapel' : `${stacksTxt} Stapel`} von „${stName}“`
+            : `„${stName}“ vollständig (alle Stapel)`))
+    : (isChoice
+        ? `einen beim Einsatz gewählten Statuseffekt (${choiceNames.join(', ') || 'Auswahl leer'})${stacksTxt !== '1' ? ` mit ${stacksTxt} Stapeln` : ''}`
+        : `„${stName}“${selDef?.stackable === false ? '' : (stacksNum === 1 && stacksTxt === '1' ? ' (1 Stapel)' : ` (${stacksTxt} Stapel)`)}`);
+
+  const targetTxt = sp.target === 'self'
+    ? (isRemove ? 'von dir selbst' : 'auf dich selbst')
+    : sp.target === 'multi'
+    ? (isRemove ? 'von mehreren wählbaren Zielen gleichzeitig (Flächeneffekt)' : 'auf mehrere wählbare Ziele gleichzeitig (Flächeneffekt)')
+    : (isRemove ? 'von einem beim Einsatz gewählten Ziel (auch du selbst)' : 'auf ein beim Einsatz gewähltes Ziel (auch du selbst)');
+
+  let trigTxt = '';
+  if(hasRoll){
+    if(sp.triggerWhen === 'on_hit') trigTxt = ', sobald dein Test gelingt';
+    else if(sp.triggerWhen === 'on_crit') trigTxt = ', aber nur bei einem kritischen Erfolg';
+    else if(sp.triggerWhen === 'always') trigTxt = ' – immer beim Einsetzen (auch ohne bestandenen Test)';
+  }else{
+    trigTxt = ' direkt beim Einsetzen';
+  }
+
+  const head = `${isRemove ? 'Entfernt' : 'Wendet'} ${whatTxt} ${targetTxt}${isRemove ? '' : ' an'}${trigTxt}.`;
+  if(isRemove){
+    const askBits = [];
+    if(sp.removeMode === 'stacks' && sp.askStacks) askBits.push('wie viele Stapel entfernt werden');
+    return askBits.length ? `${head} Beim Einsetzen kannst du wählen, ${askBits.join(' und ')}.` : head;
+  }
+
+  const internal = !isChoice && selDef && hasInternalStatusRules(selDef);
+  const effDurType = (internal && !sp.overrideInternal) ? 'default' : (sp.durType || 'default');
+  const durN = Math.max(1, toInt(sp.durN, 1));
+  const ownerTxt = sp.durOwner === 'caster' ? 'des Wirkers' : 'des Ziels';
+  let durSentence = '';
+  if(effDurType === 'default'){
+    if(internal){
+      const trigNotes = (selDef.modules || []).filter(m => m && m.type === 'trigger').map(m => m.note).filter(Boolean);
+      durSentence = `Eigener Regel-Zähler von „${stName}“ bleibt unverändert aktiv${trigNotes.length ? ` (${trigNotes.join('; ')})` : ''}.`;
+    }else{
+      const defD = getDefaultStatusDuration(selDef);
+      if(defD.durType === 'nextOwnTurn') durSentence = `Nutzt die Standard-Dauer von „${stName}“ (bis Beginn des nächsten eigenen Zugs).`;
+      else if(defD.durType && defD.durType !== 'manual'){
+        const dObj = STATUS_DUR_TYPES.find(x => x.k === defD.durType);
+        durSentence = `Nutzt die Standard-Dauer von „${stName}“ (${dObj ? dObj.l : defD.durType}${dObj?.hasN ? ` · ${defD.durN}` : ''}).`;
+      }else{
+        durSentence = 'Kein automatischer Ablauf-Timer (bleibt aktiv, bis er manuell oder durch eigene Effekt-Regeln endet).';
+      }
+    }
+  }else if(effDurType === 'manual'){
+    durSentence = 'Kein zusätzlicher Ablauf-Timer (interne Effekt-Zähler bleiben unberührt).';
+  }else if(effDurType === 'turnEnd' || effDurType === 'turns'){
+    durSentence = `Läuft ab am Ende von ${durN} ${durN === 1 ? 'Zug' : 'Zügen'} ${ownerTxt}.`;
+  }else if(effDurType === 'turnStart'){
+    durSentence = `Läuft ab am Beginn von ${durN} ${durN === 1 ? 'Zug' : 'Zügen'} ${ownerTxt}.`;
+  }else if(effDurType === 'phaseEnd'){
+    durSentence = 'Läuft am Ende der aktuellen Phase ab.';
+  }else if(effDurType === 'phases'){
+    durSentence = `Hält ${durN} ${durN === 1 ? 'Phase' : 'Phasen'} lang.`;
+  }else if(effDurType === 'phaseStart'){
+    durSentence = 'Läuft zu Beginn der nächsten Phase ab.';
+  }else if(effDurType === 'nextOwnTurn'){
+    durSentence = 'Läuft zu Beginn des nächsten eigenen Zugs ab.';
+  }else if(effDurType === 'until_pause'){
+    durSentence = 'Hält bis zur nächsten kurzen Pause.';
+  }else if(effDurType === 'until_rest'){
+    durSentence = 'Hält bis zur nächsten erholsamen Rast.';
+  }
+  if(internal && sp.overrideInternal && effDurType !== 'default' && effDurType !== 'manual'){
+    durSentence += ' (⚠️ Überschreibt zusätzlich mit eigenem Ablauf-Timer.)';
+  }
+
+  const askParts = [];
+  if(sp.askStacks) askParts.push('die Stapelzahl');
+  if(sp.askDur) askParts.push('die Dauer');
+  const askSentence = askParts.length ? ` Beim Einsetzen kannst du ${askParts.join(' und ')} anpassen.` : '';
+
+  return `${head} ${durSentence}${askSentence}`;
+}
+
 export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowChoice = true, showTarget = true, showTrigger = false }){
   const list = Array.isArray(specs) ? specs : [];
   const allDefs = getAllStatusDefs(S);
   const specCards = list.map((sp, sIdx) => {
+    const isRemove = sp.op === 'remove';
     const isChoice = sp.mode === 'choice';
+    const isAny = isRemove && sp.mode === 'any';
     const durMeta = STATUS_DUR_TYPES.find(d => d.k === sp.durType);
     const hasN = Boolean(durMeta?.hasN || sp.durType === 'turns');
+    const unitLbl = sp.durType === 'phases' ? (toInt(sp.durN, 1) === 1 ? 'Phase' : 'Phasen') : (toInt(sp.durN, 1) === 1 ? 'Zug' : 'Züge');
     const choices = Array.isArray(sp.choices) ? sp.choices : [];
-    const selDef = findStatusDef(sp.statusKey, S);
+    const selDef = !isChoice && !isAny ? findStatusDef(sp.statusKey, S) : null;
+    const internal = !isRemove && !isChoice && selDef && hasInternalStatusRules(selDef);
     const keyBase = `${ownerKind}:${ownerId}:${sIdx}`;
-    return `<div class="p-2 rounded-lg border border-sky-400/40 bg-black/20 space-y-1.5 text-xs">
+    const cardBorder = isRemove ? 'border-rose-400/45 bg-rose-500/8' : 'border-sky-400/40 bg-black/20';
+    const humanDesc = describeStatusSpecHuman(sp, { hasRoll: showTrigger, sheet: S });
+    return `<div class="p-2.5 rounded-lg border ${cardBorder} space-y-2 text-xs">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
         <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
-          ${allowChoice ? `<div class="inline-flex rounded-md p-0.5 bg-black/30 border bdr-line text-[10px]">
-            <button type="button" data-action="stspec-set" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="mode" data-val="fixed" class="px-1.5 py-0.5 rounded font-black ${!isChoice ? 'bg-sky-500/35 text-sky-100' : 't-mut'}">Fest</button>
+          <div class="inline-flex rounded-md p-0.5 bg-black/35 border bdr-line text-[10px]" data-tip="Entscheide, ob diese Regel einen Statuseffekt anwendet oder entfernt">
+            <button type="button" data-action="stspec-set" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="op" data-val="apply" class="px-1.5 py-0.5 rounded font-black ${!isRemove ? 'bg-sky-500/35 text-sky-100' : 't-mut'}">✨ Auslösen</button>
+            <button type="button" data-action="stspec-set" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="op" data-val="remove" class="px-1.5 py-0.5 rounded font-black ${isRemove ? 'bg-rose-500/35 text-rose-100' : 't-mut'}">🧹 Entfernen</button>
+          </div>
+          ${allowChoice ? `<div class="inline-flex rounded-md p-0.5 bg-black/30 border bdr-line text-[10px]" data-tip="${isRemove ? 'Einen bestimmten Statuseffekt, aus einer Liste oder beliebigen aktiven Status entfernen' : 'Fest = genau ein Statuseffekt · Auswahl = Spieler wählt beim Einsetzen aus einer Liste (z. B. Schub)'}">
+            <button type="button" data-action="stspec-set" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="mode" data-val="fixed" class="px-1.5 py-0.5 rounded font-black ${!isChoice && !isAny ? 'bg-sky-500/35 text-sky-100' : 't-mut'}">Fest</button>
             <button type="button" data-action="stspec-set" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="mode" data-val="choice" class="px-1.5 py-0.5 rounded font-black ${isChoice ? 'bg-amber-500/35 text-amber-100' : 't-mut'}">Auswahl</button>
+            ${isRemove ? `<button type="button" data-action="stspec-set" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="mode" data-val="any" class="px-1.5 py-0.5 rounded font-black ${isAny ? 'bg-rose-500/35 text-rose-100' : 't-mut'}">Beliebig</button>` : ''}
           </div>` : ''}
-          ${!isChoice ? `<select data-stspec-sel="${esc(keyBase)}:statusKey" class="inp py-0.5 px-2 text-xs font-bold max-w-[190px]">
+          ${!isChoice && !isAny ? `<select data-stspec-sel="${esc(keyBase)}:statusKey" class="inp py-0.5 px-2 text-xs font-bold max-w-[200px]">
             ${allDefs.map(d => `<option value="${esc(d.k)}" ${sp.statusKey === d.k ? 'selected' : ''}>${d.isCustom ? esc(d.icon || '✨') : (d.extended ? '⚡' : (d.isPos ? '🟢' : '🔴'))} ${esc(d.name)}</option>`).join('')}
-          </select>` : `<span class="text-[11px] font-black text-amber-200">📋 Auswahl beim Einsetzen:</span>`}
-          ${showTarget ? `<select data-stspec-sel="${esc(keyBase)}:target" class="inp py-0.5 px-1.5 text-[11px] font-bold">
+          </select>` : (isAny ? `<span class="text-[11px] font-black text-rose-200">🧹 Beliebiger aktiver Status (beim Einsatz wählen)</span>` : `<span class="text-[11px] font-black text-amber-200">📋 Auswahl beim Einsetzen:</span>`)}
+          ${showTarget ? `<select data-stspec-sel="${esc(keyBase)}:target" class="inp py-0.5 px-1.5 text-[11px] font-bold" data-tip="Selbst = nur dein Charakter · Einzelziel = beim Einsatz oder im Würfelassistent 1 Ziel wählen · Mehrere Ziele = Flächeneffekt mit Mehrfachauswahl">
             <option value="self" ${sp.target === 'self' ? 'selected' : ''}>🙋 Selbst</option>
-            <option value="target" ${sp.target === 'target' ? 'selected' : ''}>🎯 Ziel</option>
-            <option value="choose" ${sp.target === 'choose' ? 'selected' : ''}>🔀 Selbst/Ziel wählen</option>
+            <option value="target" ${sp.target === 'target' ? 'selected' : ''}>🎯 Einzelziel</option>
+            <option value="multi" ${sp.target === 'multi' ? 'selected' : ''}>🌐 Mehrere Ziele (Fläche)</option>
           </select>` : ''}
-          ${showTrigger ? `<select data-stspec-sel="${esc(keyBase)}:triggerWhen" class="inp py-0.5 px-1.5 text-[11px] font-bold">
-            <option value="on_hit" ${sp.triggerWhen === 'on_hit' ? 'selected' : ''}>⚔️ Bei Treffer</option>
+          ${showTrigger ? `<select data-stspec-sel="${esc(keyBase)}:triggerWhen" class="inp py-0.5 px-1.5 text-[11px] font-bold" data-tip="Wann diese Status-Regel bei der Würfel-Aktion ausgelöst wird">
+            <option value="on_hit" ${sp.triggerWhen === 'on_hit' ? 'selected' : ''}>⚔️ Bei Erfolg/Treffer</option>
             <option value="on_crit" ${sp.triggerWhen === 'on_crit' ? 'selected' : ''}>★ Nur bei Krit</option>
-            <option value="always" ${sp.triggerWhen === 'always' ? 'selected' : ''}>✨ Immer</option>
+            <option value="always" ${sp.triggerWhen === 'always' ? 'selected' : ''}>✨ Immer beim Einsetzen</option>
           </select>` : ''}
         </div>
         <button type="button" data-action="stspec-rm" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-tip="Statuseffekt-Regel entfernen" class="btn py-0.5 px-1.5 text-[11px] hover:text-rose-400 shrink-0">✕</button>
@@ -1463,30 +1573,60 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
           ${renderTimedStatusOptionsHtml(S)}
         </select>
       </div>` : ''}
-      <div class="flex flex-wrap items-center gap-2 text-[11px]">
-        ${(isChoice || selDef?.stackable !== false) ? `<label class="inline-flex items-center gap-1" data-tip="Stapelzahl oder Formel (z. B. 1, 2)">
-          <span class="t-mut font-bold">Stapel:</span>
-          <input data-stspec-inp="${esc(keyBase)}:stacks" type="text" value="${esc(sp.stacks || '1')}" class="inp !py-0.5 !px-1 w-12 text-center font-black text-xs tabular"/>
-        </label>` : ''}
+      ${isRemove ? `<div class="flex flex-wrap items-center gap-2 text-[11px]">
         <label class="inline-flex items-center gap-1">
-          <span class="t-mut font-bold">⏱</span>
-          <select data-stspec-sel="${esc(keyBase)}:durType" class="inp py-0.5 px-1.5 text-[11px] font-bold max-w-[185px]">
-            ${STATUS_DUR_TYPES.map(dt => `<option value="${dt.k}" ${sp.durType === dt.k ? 'selected' : ''}>${dt.l}</option>`).join('')}
+          <span class="t-mut font-bold">Umfang:</span>
+          <select data-stspec-sel="${esc(keyBase)}:removeMode" class="inp py-0.5 px-1.5 text-[11px] font-bold">
+            <option value="all" ${sp.removeMode !== 'stacks' ? 'selected' : ''}>Alle Stapel entfernen</option>
+            <option value="stacks" ${sp.removeMode === 'stacks' ? 'selected' : ''}>Bestimmte Stapelzahl entfernen</option>
           </select>
         </label>
-        ${hasN ? `<input data-stspec-inp="${esc(keyBase)}:durN" type="number" min="1" max="999" value="${Math.max(1, toInt(sp.durN, 1))}" class="inp !py-0.5 !px-1 w-14 text-center font-black text-xs tabular"/>` : ''}
-        ${(sp.durType === 'turnEnd' || sp.durType === 'turnStart' || sp.durType === 'turns') ? `<select data-stspec-sel="${esc(keyBase)}:durOwner" class="inp py-0.5 px-1.5 text-[10px] font-bold" data-tip="Wessen Züge heruntergezählt werden">
-          <option value="target" ${sp.durOwner !== 'caster' ? 'selected' : ''}>Züge des Ziels</option>
-          <option value="caster" ${sp.durOwner === 'caster' ? 'selected' : ''}>Züge des Wirkers</option>
-        </select>` : ''}
-        ${allowChoice ? `<label class="inline-flex items-center gap-1 cursor-pointer text-[10px] t-mut"><input type="checkbox" data-action="stspec-toggle" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="askDur" ${sp.askDur ? 'checked' : ''}> Beim Einsatz fragen</label>` : ''}
+        ${sp.removeMode === 'stacks' ? `<label class="inline-flex items-center gap-1" data-tip="Wie viele Stapel entfernt werden sollen (Zahl oder Formel)">
+          <span class="t-mut font-bold">Stapel:</span>
+          <input data-stspec-inp="${esc(keyBase)}:stacks" type="text" value="${esc(sp.stacks || '1')}" class="inp !py-0.5 !px-1 w-12 text-center font-black text-xs tabular"/>
+        </label>
+        ${allowChoice ? `<label class="inline-flex items-center gap-1 cursor-pointer text-[10px] t-mut" data-tip="Beim Einsetzen kannst du die zu entfernende Stapelzahl anpassen"><input type="checkbox" data-action="stspec-toggle" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="askStacks" ${sp.askStacks ? 'checked' : ''}> Stapel beim Einsatz fragen</label>` : ''}` : ''}
+      </div>` : `<div class="space-y-1.5">
+        <div class="flex flex-wrap items-center gap-2 text-[11px]">
+          ${(isChoice || selDef?.stackable !== false) ? `<label class="inline-flex items-center gap-1" data-tip="Anzahl der Stapel (Zahl oder Formel, z. B. 1, 2, 5)">
+            <span class="t-mut font-bold">Stapel:</span>
+            <input data-stspec-inp="${esc(keyBase)}:stacks" type="text" value="${esc(sp.stacks || '1')}" class="inp !py-0.5 !px-1 w-12 text-center font-black text-xs tabular"/>
+          </label>` : ''}
+          ${internal ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-400/45 bg-emerald-500/12 text-emerald-200 text-[10px] font-bold" data-tip="Dieser Statuseffekt bringt eigene interne Zähler/Trigger mit (z. B. −1 Stapel am Zugende). Sie bleiben automatisch aktiv!">⚙️ Eigener Effekt-Zähler aktiv</span>
+          <label class="inline-flex items-center gap-1 cursor-pointer text-[10px] ${sp.overrideInternal ? 'text-amber-200 font-bold' : 't-mut'}" data-tip="Nur aktivieren, wenn diese Kraft dem Effekt ZUSÄTZLICH einen eigenen Ablauf-Timer aufzwingen soll (Overwrite)">
+            <input type="checkbox" data-action="stspec-toggle" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="overrideInternal" ${sp.overrideInternal ? 'checked' : ''}> Kraft-Timer erzwingen (Overwrite)
+          </label>` : ''}
+          ${(!internal || sp.overrideInternal) ? `<label class="inline-flex items-center gap-1" data-tip="Legt fest, wie lange der Effekt läuft. ‚Standard des Effekts behalten‘ schützt interne Zähler!">
+            <span class="t-mut font-bold">⏱ Dauer:</span>
+            <select data-stspec-sel="${esc(keyBase)}:durType" class="inp py-0.5 px-1.5 text-[11px] font-bold max-w-[215px]">
+              ${STATUS_DUR_TYPES.map(dt => `<option value="${dt.k}" ${sp.durType === dt.k ? 'selected' : ''}>${dt.l}</option>`).join('')}
+            </select>
+          </label>
+          ${hasN ? `<label class="inline-flex items-center gap-1" data-tip="Genaue Anzahl der ${unitLbl} bis zum Ablauf">
+            <span class="t-mut font-bold">Anzahl:</span>
+            <input data-stspec-inp="${esc(keyBase)}:durN" type="number" min="1" max="999" value="${Math.max(1, toInt(sp.durN, 1))}" class="inp !py-0.5 !px-1 w-14 text-center font-black text-xs tabular"/>
+            <span class="t-mut font-bold">${unitLbl}</span>
+          </label>` : ''}
+          ${(sp.durType === 'turnEnd' || sp.durType === 'turnStart' || sp.durType === 'turns') ? `<select data-stspec-sel="${esc(keyBase)}:durOwner" class="inp py-0.5 px-1.5 text-[10px] font-bold" data-tip="Wessen Züge heruntergezählt werden">
+            <option value="target" ${sp.durOwner !== 'caster' ? 'selected' : ''}>des Ziels</option>
+            <option value="caster" ${sp.durOwner === 'caster' ? 'selected' : ''}>des Wirkers</option>
+          </select>` : ''}` : ''}
+        </div>
+        ${allowChoice ? `<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] t-mut">
+          <label class="inline-flex items-center gap-1 cursor-pointer" data-tip="Öffnet beim Einsetzen ein Feld, um die Stapelzahl flexibel anzupassen"><input type="checkbox" data-action="stspec-toggle" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="askStacks" ${sp.askStacks ? 'checked' : ''}> Stapel beim Einsatz fragen</label>
+          <label class="inline-flex items-center gap-1 cursor-pointer" data-tip="Öffnet beim Einsetzen eine Auswahl, um die Laufzeit flexibel anzupassen"><input type="checkbox" data-action="stspec-toggle" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="askDur" ${sp.askDur ? 'checked' : ''}> Dauer beim Einsatz fragen</label>
+        </div>` : ''}
+      </div>`}
+      <div class="px-2 py-1.5 rounded-md border border-white/10 bg-black/25 text-[11px] leading-snug text-sky-100/90">
+        <span class="font-black text-sky-300">💬 In Worten:</span> ${esc(humanDesc)}
       </div>
     </div>`;
   }).join('');
   return `<div class="space-y-1.5">
     ${specCards}
     <div class="flex flex-wrap items-center gap-1.5">
-      <button type="button" data-action="stspec-add" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-preset="fixed" class="btn py-0.5 px-2 text-[11px] font-bold border-sky-400/50 bg-sky-500/12 text-sky-200">+ ✨ Status hinzufügen</button>
+      <button type="button" data-action="stspec-add" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-preset="fixed" class="btn py-0.5 px-2 text-[11px] font-bold border-sky-400/50 bg-sky-500/12 text-sky-200">+ ✨ Status auslösen</button>
+      <button type="button" data-action="stspec-add" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-preset="remove" data-tip="Entfernt beim Einsetzen oder Treffen einen Statuseffekt von dir selbst oder Zielen" class="btn py-0.5 px-2 text-[11px] font-bold border-rose-400/50 bg-rose-500/12 text-rose-200">+ 🧹 Status entfernen</button>
       ${allowChoice ? `<button type="button" data-action="stspec-add" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-preset="choice" class="btn py-0.5 px-2 text-[11px] font-bold border-amber-400/50 bg-amber-500/12 text-amber-200">+ 📋 Status-Auswahl</button>` : ''}
       ${allowChoice ? `<button type="button" data-action="stspec-add" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-preset="schub" data-tip="Fügt die 4 Evergreen-Statuseffekte (Gestärkt, Beweglich, Konzentriert, Entschlossen) als wählbare Auswahl hinzu" class="btn py-0.5 px-2 text-[11px] font-bold border-emerald-400/50 bg-emerald-500/12 text-emerald-200">+ ⚡ Schub-Auswahl</button>` : ''}
     </div>
@@ -1502,9 +1642,12 @@ export function renderPwFxEditor(kind, it){
   const statusSpecs = getActiveStatusSpecs(it);
   const availRes = getAvailableUseResources();
   return `<div class="rounded-xl border border-amber-400/40 bg-amber-500/5 p-2 space-y-2">
-    <button type="button" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxOpen" class="w-full flex items-center justify-between text-[11px] font-black uppercase tracking-wide text-amber-300">${open?'▾':'▸'} Dauer, Schaden, Heilung, Status &amp; Übergabe</button>
+    <button type="button" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxOpen" class="w-full flex items-center justify-between text-[11px] font-black uppercase tracking-wide text-amber-300">${open?'▾':'▸'} Dauer, Fläche, Schaden, Heilung, Status &amp; Übergabe</button>
     <div class="${open?'':'hidden'} space-y-2">
-    <label class="flex items-center gap-2 text-xs font-bold"><input type="checkbox" data-action="toggle-fx-dur" data-kind="${kind}" data-id="${it.id}" ${on ? 'checked' : ''}> Timer beim Einsetzen</label>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+      <label class="flex items-center gap-2 text-xs font-bold"><input type="checkbox" data-action="toggle-fx-dur" data-kind="${kind}" data-id="${it.id}" ${on ? 'checked' : ''}> Timer beim Einsetzen</label>
+      <label class="flex items-center gap-2 text-xs font-bold text-cyan-200" data-tip="Ermöglicht beim Einsetzen &amp; im Würfelassistenten die gleichzeitige Mehrfachauswahl von Zielen"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAoE" ${it.fxAoE ? 'checked' : ''}> 🌐 Flächeneffekt (mehrere Ziele gleichzeitig)</label>
+    </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 ${on ? '' : 'opacity-60'}">
       <select data-pw-sel="${kind}:${it.id}:fxDurMode" class="inp text-xs font-bold py-1">${DUR_MODES.map(d => `<option value="${d.k}" ${mode === d.k ? 'selected' : ''}>${d.l}</option>`).join('')}</select>
       <label class="flex items-center gap-1 text-xs">Anzahl <input data-pwf="${kind}:${it.id}:fxDurN" type="number" min="1" value="${esc(it.fxDurN || 1)}" class="inp w-16 text-center font-black py-1 text-xs"></label>
@@ -1516,11 +1659,11 @@ export function renderPwFxEditor(kind, it){
       <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAskRes" ${it.fxAskRes ? 'checked' : ''}> Ressourcenmenge vor dem Einsatz fragen</label>
     </div>
     <div class="pt-1.5 border-t border-white/10 space-y-1.5">
-      <div class="text-xs font-bold text-sky-300">✨ Statuseffekte auslösen (Selbst, Ziel oder Auswahl wie „Schub“)</div>
+      <div class="text-xs font-bold text-sky-300">✨ Statuseffekte auslösen oder entfernen (Selbst, Einzelziel oder Fläche)</div>
       <div class="p-2 rounded-lg border border-sky-400/35 bg-sky-500/8 space-y-2">
         ${renderStatusSpecEditorHtml(statusSpecs, { ownerKind: kind, ownerId: it.id, allowChoice: true, showTarget: true, showTrigger: Boolean(it.actionRoll?.enabled) })}
         ${selfStatusList.length ? `<div class="pt-1.5 border-t border-white/10 space-y-1"><div class="text-[10px] font-bold t-mut">Klassische Selbst-Statuseffekte:</div><div class="flex flex-wrap items-center gap-1.5">${renderTimedStatusChipRowHtml(selfStatusList, { prefix: 'pw', itemKey: `${kind}:${it.id}`, rmAction: 'rm-pw-status', rmDataAttrs: `data-kind="${kind}" data-id="${esc(it.id)}"` })}</div></div>` : ''}
-        <div class="text-[10px] t-mut">Werden beim Einsetzen/Treffen aktiv oder als Vorschlag ans Ziel gesendet. Timer laufen nur für über Einsatz/Wurf gesetzte Statuseffekte (nie für manuell geklickte).</div>
+        <div class="text-[10px] t-mut">Werden beim Einsetzen oder bei erfolgreichem Test synchron direkt auf dem Empfänger-Bogen aktiviert bzw. entfernt. Bestehende interne Effekt-Zähler (z. B. „Mal des Firmaments“) bleiben automatisch geschützt.</div>
       </div>
     </div>
     <div class="pt-1.5 border-t border-white/10 space-y-1.5">
@@ -1569,6 +1712,9 @@ export function renderPwFxBadge(it){
   }else if(it.fxDurOn){
     parts.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[10px] font-black shrink-0">Timer: ${esc(durLabel(normDurMode(it.fxDurMode), it.fxDurN))}</span>`);
   }
+  if(it.fxAoE){
+    parts.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border border-cyan-400/55 bg-cyan-500/15 text-cyan-200 text-[10px] font-black shrink-0" data-tip="Flächeneffekt: mehrere Ziele gleichzeitig wählbar">🌐 Fläche</span>`);
+  }
   const activeStFx = activeAll.filter(f => String(f.powerId || '').includes(`:${it.id}:`) && Array.isArray(f.statusEffects) && f.statusEffects.length);
   activeStFx.forEach(sf => {
     parts.push(`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/15 text-sky-200 text-[10px] font-black shrink-0">✨ ${esc(sf.name)} · ${esc(fxLeftLabel(sf))}<button type="button" data-action="fx-end" data-kind="${esc(sf.kind)}" data-id="${esc(sf.powerId)}" class="text-[10px] font-black hover:text-rose-300">✕</button></span>`);
@@ -1589,15 +1735,21 @@ export function renderPwFxBadge(it){
   const specs = getActiveStatusSpecs(it);
   if(specs.length){
     const specTxt = specs.map(sp => {
+      const pfx = sp.op === 'remove' ? '−' : '';
+      if(sp.op === 'remove' && sp.mode === 'any') return '−Status (beliebig)';
       if(sp.mode === 'choice'){
         const names = (sp.choices || []).map(c => findStatusDef(c, S)?.name || c);
-        return `Auswahl (${names.slice(0, 3).join('/')}${names.length > 3 ? '…' : ''})`;
+        return `${pfx}Auswahl (${names.slice(0, 3).join('/')}${names.length > 3 ? '…' : ''})`;
       }
       const d = findStatusDef(sp.statusKey, S);
-      const stk = String(sp.stacks || '1') !== '1' ? ` ×${sp.stacks}` : '';
-      return `${d?.name || sp.statusKey}${stk}`;
+      const stk = (sp.op === 'remove' && sp.removeMode !== 'stacks') ? '' : (String(sp.stacks || '1') !== '1' ? ` ×${sp.stacks}` : '');
+      return `${pfx}${d?.name || sp.statusKey}${stk}`;
     }).join(', ');
-    parts.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/15 text-sky-200 text-[10px] font-black shrink-0" data-tip="Statuseffekte beim Einsetzen/Treffen: ${esc(specTxt)}">✨ ${esc(specTxt)}</span>`);
+    const hasRem = specs.some(sp => sp.op === 'remove');
+    const hasApp = specs.some(sp => sp.op !== 'remove');
+    const ic = hasApp && hasRem ? '✨🧹' : (hasRem ? '🧹' : '✨');
+    const tipTxt = specs.map(sp => describeStatusSpecHuman(sp, { hasRoll: Boolean(it.actionRoll?.enabled), sheet: S })).join(' ');
+    parts.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border ${hasRem && !hasApp ? 'border-rose-400/60 bg-rose-500/15 text-rose-200' : 'border-sky-400/60 bg-sky-500/15 text-sky-200'} text-[10px] font-black shrink-0" data-tip="${esc(tipTxt)}">${ic} ${esc(specTxt)}</span>`);
   }
   const heals = it.fxHealOn ? getActiveHealEffects(it) : [];
   if(heals.length){

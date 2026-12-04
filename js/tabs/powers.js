@@ -618,30 +618,44 @@ export function renderPwActionRollEditor(kind,it,opts={}){
   </div>`:'';
 
   const oppMode=ar.oppDefMode||'auto';
-  const oppDefRowHtml=`<div class="p-2 rounded-lg border border-white/10 bg-black/15 flex flex-wrap items-center gap-2 text-xs">
-    ${rollCount>1?`<label class="inline-flex items-center gap-1 min-w-0">
-      <span class="text-[10px] font-bold t-mut uppercase shrink-0">Wurf-Name:</span>
-      <input data-pw-ar-inp="${kind}:${it.id}:rollLabel:${rIdx}" type="text" value="${esc(ar.rollLabel||'')}" placeholder="z. B. Ausdauer-Entzug" class="inp py-0.5 px-2 text-xs font-bold w-36 sm:w-44"/>
-    </label>`:''}
-    <label class="inline-flex items-center gap-1.5 min-w-0" data-tip="Welche Gegenprobe das Ziel im Würfelassistenten standardmäßig nutzt (Ziel kann wie immer eigene Fertigkeiten einbringen)">
-      <span class="text-[10px] font-bold t-mut uppercase shrink-0">🛡️ Ziel-Gegenprobe:</span>
-      <select data-pw-ar-sel="${kind}:${it.id}:oppDefMode:${rIdx}" class="inp py-0.5 px-2 text-xs font-bold">
-        <option value="auto" ${oppMode==='auto'?'selected':''}>Auto (Standard)</option>
-        <option value="attr" ${oppMode==='attr'?'selected':''}>Attribut-Test (z. B. KO, WK)</option>
-        <option value="preset" ${oppMode==='preset'?'selected':''}>Abwehr-Preset</option>
-        <option value="manual" ${oppMode==='manual'?'selected':''}>Feste Schwierigkeit</option>
-      </select>
-    </label>
-    ${oppMode==='attr'?`<select data-pw-ar-sel="${kind}:${it.id}:oppDefAttr:${rIdx}" class="inp py-0.5 px-2 text-xs font-black text-cyan-200 border-cyan-400/50">
-      ${ATTRS.map(a=>`<option value="${a.k}" ${(ar.oppDefAttr||'KO')===a.k?'selected':''}>${a.k} – ${a.n}</option>`).join('')}
-    </select><span class="text-[10px] t-mut">(Ziel kann Fertigkeit ergänzen)</span>`:''}
-    ${oppMode==='preset'?`<select data-pw-ar-sel="${kind}:${it.id}:oppDefPreset:${rIdx}" class="inp py-0.5 px-2 text-xs font-bold">
-      <option value="dodge" ${ar.oppDefPreset==='dodge'?'selected':''}>💨 Ausweichen</option>
-      <option value="parry" ${ar.oppDefPreset==='parry'?'selected':''}>🛡️ Parieren</option>
-      <option value="block" ${ar.oppDefPreset==='block'?'selected':''}>🧱 Blocken</option>
-      <option value="attack" ${ar.oppDefPreset==='attack'?'selected':''}>⚔️ Angriff</option>
-    </select>`:''}
-    ${oppMode==='manual'?`<label class="inline-flex items-center gap-1"><span class="text-[10px] t-mut font-bold">SG:</span><input data-pw-ar-inp="${kind}:${it.id}:oppDefManualDiff:${rIdx}" type="number" value="${toInt(ar.oppDefManualDiff,40)}" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/></label>`:''}
+  const curManualSg=toInt(ar.oppDefManualDiff,40);
+  const oppHint=oppMode==='auto'
+    ?'Standard: Nutzt bei gewähltem Ziel dessen Abwehr (Trefferwurf → Ausweichen/Parieren/Blocken), sonst Schwierigkeit 40 (im Würfelassistent jederzeit änderbar).'
+    :oppMode==='attr'
+    ?`Gegenprobe: Das Ziel würfelt mit ${ar.oppDefAttr||'KO'} gegen deinen Wurf (eigene Fertigkeit des Ziels kann ergänzt werden).`
+    :oppMode==='preset'
+    ?`Gegenprobe: Nutzt automatisch das Abwehr-Preset „${({dodge:'Ausweichen',parry:'Parieren',block:'Blocken',attack:'Angriff'})[ar.oppDefPreset]||'Ausweichen'}“ des Ziels.`
+    :`Feste Schwierigkeit: Dein Wurf geht direkt gegen SG ${curManualSg} (ohne Gegenprobe des Ziels – Ziel bleibt für Schaden & Effekte auswählbar).`;
+  const oppDefRowHtml=`<div class="p-2 rounded-lg border border-white/10 bg-black/15 space-y-1.5 text-xs">
+    <div class="flex flex-wrap items-center gap-2">
+      ${rollCount>1?`<label class="inline-flex items-center gap-1 min-w-0">
+        <span class="text-[10px] font-bold t-mut uppercase shrink-0">Wurf-Name:</span>
+        <input data-pw-ar-inp="${kind}:${it.id}:rollLabel:${rIdx}" type="text" value="${esc(ar.rollLabel||'')}" placeholder="z. B. Ausdauer-Entzug" class="inp py-0.5 px-2 text-xs font-bold w-36 sm:w-44"/>
+      </label>`:''}
+      <label class="inline-flex items-center gap-1.5 min-w-0" data-tip="Legt fest, wogegen dein Wurf im Würfelassistenten geprüft wird">
+        <span class="text-[10px] font-bold t-mut uppercase shrink-0">🛡️ Ziel-Gegenprobe:</span>
+        <select data-pw-ar-sel="${kind}:${it.id}:oppDefMode:${rIdx}" class="inp py-0.5 px-2 text-xs font-bold">
+          <option value="auto" ${oppMode==='auto'?'selected':''}>Auto (Abwehr des Ziels / sonst SG 40)</option>
+          <option value="attr" ${oppMode==='attr'?'selected':''}>Attribut-Gegenprobe (z. B. KO, WK)</option>
+          <option value="preset" ${oppMode==='preset'?'selected':''}>Abwehr-Preset (Ausweichen/Parieren/…)</option>
+          <option value="manual" ${oppMode==='manual'?'selected':''}>Feste Schwierigkeit (SG vorgeben)</option>
+        </select>
+      </label>
+      ${oppMode==='attr'?`<select data-pw-ar-sel="${kind}:${it.id}:oppDefAttr:${rIdx}" class="inp py-0.5 px-2 text-xs font-black text-cyan-200 border-cyan-400/50">
+        ${ATTRS.map(a=>`<option value="${a.k}" ${(ar.oppDefAttr||'KO')===a.k?'selected':''}>${a.k} – ${a.n}</option>`).join('')}
+      </select>`:''}
+      ${oppMode==='preset'?`<select data-pw-ar-sel="${kind}:${it.id}:oppDefPreset:${rIdx}" class="inp py-0.5 px-2 text-xs font-bold">
+        <option value="dodge" ${ar.oppDefPreset==='dodge'?'selected':''}>💨 Ausweichen</option>
+        <option value="parry" ${ar.oppDefPreset==='parry'?'selected':''}>🛡️ Parieren</option>
+        <option value="block" ${ar.oppDefPreset==='block'?'selected':''}>🧱 Blocken</option>
+        <option value="attack" ${ar.oppDefPreset==='attack'?'selected':''}>⚔️ Angriff</option>
+      </select>`:''}
+      ${oppMode==='manual'?`<div class="inline-flex flex-wrap items-center gap-1">
+        <label class="inline-flex items-center gap-1"><span class="text-[10px] text-amber-200 font-extrabold">SG:</span><input data-pw-ar-inp="${kind}:${it.id}:oppDefManualDiff:${rIdx}" type="number" min="0" max="200" value="${curManualSg}" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs border-amber-400/55"/></label>
+        ${[20,40,50,60,70,80].map(v=>`<button type="button" data-action="pw-ar-set-sg" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-val="${v}" class="px-1.5 py-0.5 rounded border text-[10px] font-black tabular ${curManualSg===v?'border-amber-400 bg-amber-500/25 text-amber-100':'border-white/15 bg-black/25 t-mut hover:text-[var(--txt)]'}">${v}</button>`).join('')}
+      </div>`:''}
+    </div>
+    <div class="text-[10px] t-mut leading-snug">ℹ️ ${esc(oppHint)}</div>
   </div>`;
 
   return `<div class="subcard p-2.5 border bdr-acc bg-acc-soft/10 space-y-2.5 text-xs min-w-0">
@@ -649,6 +663,9 @@ export function renderPwActionRollEditor(kind,it,opts={}){
       <div class="flex flex-wrap items-center gap-2 min-w-0">
         <span class="font-extrabold text-acc">🎲 Würfel-Aktion${rollCount>1?` (${rollCount} Würfe)`:''}</span>
         ${poolBadgeHtml}
+        <label class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border ${it.fxAoE?'border-cyan-400/60 bg-cyan-500/15 text-cyan-200':'border-white/15 bg-black/20 t-mut'} text-[10px] font-bold cursor-pointer" data-tip="Aktiviert im Würfelassistenten &amp; Einsatz-Dialog die Mehrfachauswahl mehrerer Ziele gleichzeitig">
+          <input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAoE" ${it.fxAoE?'checked':''}/> 🌐 Flächeneffekt
+        </label>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
         ${rollCount===1?`<button type="button" data-action="pw-ar-add-roll" data-kind="${kind}" data-id="${it.id}" data-tip="Zweiten Wurf für diese Kraft hinzufügen (z. B. 1. Wurf vs. KO → AP, 2. Wurf vs. WK → mAP; Kosten nur 1×)" class="btn py-0.5 px-2 text-[11px] font-bold border-emerald-500/45 bg-emerald-500/10 text-emerald-300">+ Weiterer Wurf</button>`:''}

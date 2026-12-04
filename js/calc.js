@@ -2201,6 +2201,34 @@ export function cleanPwForPowerExport(rawIt,isAug=false){
       }
       return ar;
     })(),
+    extraRolls:(Array.isArray(n.extraRolls)?n.extraRolls:[]).map(r=>{
+      const ar=normActionRoll(r);
+      if(ar.skillId&&!ar.skillName){
+        const sk=(S.skills||[]).find(s=>s&&s.id===ar.skillId);
+        if(sk&&String(sk.name||'').trim()) ar.skillName=String(sk.name).trim();
+      }
+      return {...ar,enabled:true};
+    }),
+    fxDurOn:Boolean(n.fxDurOn),
+    fxDurMode:String(n.fxDurMode||'phases'),
+    fxDurN:Math.max(1,toInt(n.fxDurN,1)),
+    fxDmg:String(n.fxDmg||'0'),
+    fxDmgName:String(n.fxDmgName||''),
+    fxAskDmg:Boolean(n.fxAskDmg),
+    fxAskRes:Boolean(n.fxAskRes),
+    fxAoE:Boolean(n.fxAoE),
+    fxXferOn:Boolean(n.fxXferOn),
+    fxXferKind:n.fxXferKind==='dis'?'dis':'adv',
+    fxXferScope:String(n.fxXferScope||'all'),
+    fxXferAttr:String(n.fxXferAttr||''),
+    fxXferSkillId:String(n.fxXferSkillId||''),
+    fxXferN:Math.max(1,toInt(n.fxXferN,1)),
+    fxHealOn:Boolean(n.fxHealOn),
+    fxHealEffects:Array.isArray(n.fxHealEffects)?clone(n.fxHealEffects):[],
+    fxHealAskAmt:Boolean(n.fxHealAskAmt),
+    fxHealOverMax:Boolean(n.fxHealOverMax),
+    fxSelfStatuses:Array.isArray(n.fxSelfStatuses)?clone(n.fxSelfStatuses):[],
+    fxStatusSpecs:Array.isArray(n.fxStatusSpecs)?clone(n.fxStatusSpecs):[],
     boxH:{desc:toInt(n.boxH?.desc,0),effects:toInt(n.boxH?.effects,0),rules:toInt(n.boxH?.rules,0)}
   };
   if(isAug) out.parentPowerId=String(n.parentPowerId||'');
