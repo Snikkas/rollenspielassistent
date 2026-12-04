@@ -624,7 +624,7 @@ export function getPowerRollSummaryList(it){
     const oppTag=ar.oppDefMode==='attr'
       ?`vs. ${ar.oppDefAttr||'KO'}`
       :(ar.oppDefMode==='manual'
-        ?`SG ${toInt(ar.oppDefManualDiff,40)}`
+        ?`Schwierigkeit ${toInt(ar.oppDefManualDiff,40)}`
         :(ar.oppDefMode==='preset'
           ?`vs. ${({dodge:'Ausweichen',parry:'Parieren',block:'Blocken',attack:'Angriff'})[ar.oppDefPreset]||'Abwehr'}`
           :''));

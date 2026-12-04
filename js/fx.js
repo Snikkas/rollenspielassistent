@@ -906,8 +906,8 @@ export function formatStatusSaveTestShort(saveTest){
   const cAttr = ATTRS.some(a => a.k === saveTest.casterAttr) ? saveTest.casterAttr : 'WK';
   const diff = Math.max(0, Math.min(200, toInt(saveTest.diff, 40)));
   if(mode === 'caster_vs_target') return `${cAttr} vs. Ziel-${attr}`;
-  if(mode === 'caster_sg') return `${cAttr} vs. SG ${diff}`;
-  return `Ziel-${attr} vs. SG ${diff}`;
+  if(mode === 'caster_sg') return `${cAttr} vs. Schwierigkeit ${diff}`;
+  return `Ziel-${attr} vs. Schwierigkeit ${diff}`;
 }
 
 export function rollTargetSaveTest(saveTest, targetSheet = null, { casterSheet = S, rollFn = null } = {}){
@@ -1913,9 +1913,9 @@ export function describeStatusSpecHuman(sp, { hasRoll = false, sheet = S, powerR
     if(svMode === 'caster_vs_target'){
       saveTxt = ` – über einen separaten Test (dein ${sp.saveTest.casterAttr || 'WK'} gegen ${sp.saveTest.attr || 'KO'} des Ziels; greift ${svTrig === 'fail' ? 'bei Fehlschlag' : 'bei Erfolg'})`;
     }else if(svMode === 'caster_sg'){
-      saveTxt = ` – über einen separaten Test (dein ${sp.saveTest.casterAttr || 'WK'} gegen SG ${svDiff}; greift ${svTrig === 'fail' ? 'bei Fehlschlag' : 'bei Erfolg'})`;
+      saveTxt = ` – über einen separaten Test (dein ${sp.saveTest.casterAttr || 'WK'} gegen Schwierigkeit ${svDiff}; greift ${svTrig === 'fail' ? 'bei Fehlschlag' : 'bei Erfolg'})`;
     }else{
-      saveTxt = ` – über einen separaten Test (Ziel prüft ${sp.saveTest.attr || 'KO'} gegen SG ${svDiff}; greift, wenn das Ziel ${svTrig === 'success' ? 'besteht' : 'scheitert'})`;
+      saveTxt = ` – über einen separaten Test (Ziel prüft ${sp.saveTest.attr || 'KO'} gegen Schwierigkeit ${svDiff}; greift, wenn das Ziel ${svTrig === 'success' ? 'besteht' : 'scheitert'})`;
     }
   }
 
@@ -1978,12 +1978,20 @@ export function describeStatusSpecHuman(sp, { hasRoll = false, sheet = S, powerR
   return `${head} ${durSentence}${askSentence}`;
 }
 
-export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowChoice = true, showTarget = true, showTrigger = false, powerRolls = [] }){
+export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowChoice = true, showTarget = true, showTrigger = false, powerRolls = [], activeRollIdx = null }){
   const list = Array.isArray(specs) ? specs : [];
   const allDefs = getAllStatusDefs(S);
   const rolls = Array.isArray(powerRolls) ? powerRolls : [];
-  const isPwOwner = ownerKind === 'power' || ownerKind === 'augment';
-  const specCards = list.map((sp, sIdx) => {
+  const useRollFilter = activeRollIdx !== null && activeRollIdx !== undefined && rolls.length > 1;
+  const visibleEntries = list.map((sp, sIdx) => ({ sp, sIdx })).filter(({ sp }) => {
+    if(!useRollFilter) return true;
+    const spR = (sp.rollIdx !== undefined && sp.rollIdx !== null && sp.rollIdx !== '') ? toInt(sp.rollIdx, -1) : -1;
+    if(activeRollIdx < 0) return spR < 0;
+    return spR === activeRollIdx;
+  });
+  const activeRollObj = (useRollFilter && activeRollIdx >= 0) ? rolls.find(r => r.idx === activeRollIdx) : null;
+  const addRollAttr = useRollFilter ? ` data-ridx="${activeRollIdx}"` : (rolls.length === 1 ? ' data-ridx="0"' : '');
+  const specCards = visibleEntries.map(({ sp, sIdx }) => {
     const isRemove = sp.op === 'remove';
     const isChoice = sp.mode === 'choice';
     const isAny = isRemove && sp.mode === 'any';
@@ -2001,8 +2009,6 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
     const keyBase = `${ownerKind}:${ownerId}:${sIdx}`;
     const cardBorder = isRemove ? 'border-rose-400/45 bg-rose-500/8' : 'border-sky-400/40 bg-black/20';
     const humanDesc = describeStatusSpecHuman(sp, { hasRoll: showTrigger, sheet: S, powerRolls: rolls });
-    const curRollIdx = (sp.rollIdx !== undefined && sp.rollIdx !== null && sp.rollIdx !== '') ? toInt(sp.rollIdx, -1) : -1;
-    const saveTest = sp.saveTest && typeof sp.saveTest === 'object' ? sp.saveTest : { enabled: false, attr: 'KO', diff: 40 };
     const renderStatusOption = (d, selectedKey = '', skipKeys = null) => {
       if(skipKeys && skipKeys.has(d.k)) return '';
       const blocked = conflictSet.has(d.k);
@@ -2037,11 +2043,6 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
             <option value="on_hit" ${sp.triggerWhen === 'on_hit' ? 'selected' : ''}>⚔️ Bei Erfolg/Treffer</option>
             <option value="on_crit" ${sp.triggerWhen === 'on_crit' ? 'selected' : ''}>★ Nur bei Krit</option>
             <option value="always" ${sp.triggerWhen === 'always' ? 'selected' : ''}>✨ Immer beim Einsetzen</option>
-          </select>` : ''}
-          ${(isPwOwner && rolls.length > 0) ? `<select data-stspec-sel="${esc(keyBase)}:rollIdx" class="inp py-0.5 px-1.5 text-[11px] font-bold ${curRollIdx >= 0 ? 'border-cyan-400/60 text-cyan-200' : ''}" data-tip="Optional einem bestimmten Kraft-Test zuordnen (z. B. Test #1 vs. KO → Geschwächt, Test #2 vs. WK → Verunsichert)">
-            <option value="-1" ${curRollIdx < 0 ? 'selected' : ''}>🎲 Alle Tests</option>
-            ${rolls.map(r => `<option value="${r.idx}" ${curRollIdx === r.idx ? 'selected' : ''}>🎲 ${esc(r.display)}</option>`).join('')}
-            ${rolls.length < 6 ? `<option value="__add_roll__">+ Neuen Test (#${rolls.length + 1}) anlegen…</option>` : ''}
           </select>` : ''}
         </div>
         <button type="button" data-action="stspec-rm" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-tip="Statuseffekt-Regel entfernen" class="btn py-0.5 px-1.5 text-[11px] hover:text-rose-400 shrink-0">✕</button>
@@ -2083,7 +2084,7 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
         </label>
         ${sp.removeMode === 'stacks' ? `${!multiFixed ? `<label class="inline-flex items-center gap-1" data-tip="Wie viele Stapel entfernt werden sollen (Zahl oder Formel)">
           <span class="t-mut font-bold">Stapel:</span>
-          <input data-stspec-inp="${esc(keyBase)}:stacks" type="text" value="${esc(sp.stacks || '1')}" class="inp !py-0.5 !px-1 w-12 text-center font-black text-xs tabular"/>
+          <input data-stspec-inp="${esc(keyBase)}:stacks" type="text" value="${esc(sp.stacks || '1')}" class="inp !py-0 !px-1 w-12 text-center font-black text-xs tabular"/>
         </label>` : ''}
         ${allowChoice ? `<label class="inline-flex items-center gap-1 cursor-pointer text-[10px] t-mut" data-tip="Beim Einsetzen kannst du die zu entfernende Stapelzahl pro Statuseffekt anpassen"><input type="checkbox" data-action="stspec-toggle" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="askStacks" ${sp.askStacks ? 'checked' : ''}> Stapel beim Einsatz fragen</label>` : ''}` : ''}
       </div>` : `<div class="space-y-1.5">
@@ -2117,64 +2118,21 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
           <label class="inline-flex items-center gap-1 cursor-pointer" data-tip="Öffnet beim Einsetzen eine Auswahl, um die Laufzeit flexibel anzupassen"><input type="checkbox" data-action="stspec-toggle" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="askDur" ${sp.askDur ? 'checked' : ''}> Dauer beim Einsatz fragen</label>
         </div>` : ''}
       </div>`}
-      <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-white/10 text-[11px]">
-        <label class="inline-flex items-center gap-1.5 cursor-pointer ${saveTest.enabled ? 'text-amber-200 font-bold' : 't-mut text-[10px]'}" data-tip="Legt einen separaten Test für diese Status-Regel fest (z. B. Regel 1 mit KO-Test, eine zweite Regel mit WK-Test). Funktioniert beim Auslösen und Entfernen — sowohl als Ziel-Widerstandsprobe als auch als Probe des Wirkers.">
-          <input type="checkbox" data-action="stspec-toggle-savetest" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" ${saveTest.enabled ? 'checked' : ''}>
-          <span>🎲 Separater Test für diese Statuseffekte</span>
-        </label>
-        ${saveTest.enabled ? (() => {
-          const svMode = ['target_attr', 'caster_vs_target', 'caster_sg'].includes(saveTest.mode) ? saveTest.mode : 'target_attr';
-          const svTrig = ['fail', 'success'].includes(saveTest.triggerOn) ? saveTest.triggerOn : (svMode === 'target_attr' ? 'fail' : 'success');
-          const isSelfRule = sp.target === 'self';
-          return `<div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
-            <select data-stspec-savetest-mode="${esc(keyBase)}" class="inp py-0.5 px-1.5 text-[11px] font-bold text-amber-100 border-amber-400/50">
-              ${!isSelfRule ? `<option value="target_attr" ${svMode === 'target_attr' ? 'selected' : ''}>🛡️ Ziel prüft Attribut vs. SG</option>` : ''}
-              ${!isSelfRule ? `<option value="caster_vs_target" ${svMode === 'caster_vs_target' ? 'selected' : ''}>⚔️ Wirker vs. Ziel-Attribut</option>` : ''}
-              <option value="caster_sg" ${svMode === 'caster_sg' ? 'selected' : ''}>🎲 Wirker prüft Attribut vs. SG</option>
-            </select>
-            ${svMode === 'caster_vs_target' ? `
-              <select data-stspec-savetest-cattr="${esc(keyBase)}" data-tip="Attribut des Wirkers" class="inp py-0.5 px-1.5 text-[11px] font-black text-sky-200 border-sky-400/50">
-                ${ATTRS.map(a => `<option value="${a.k}" ${(saveTest.casterAttr || 'WK') === a.k ? 'selected' : ''}>Wirker: ${a.k}</option>`).join('')}
-              </select>
-              <span class="text-[10px] t-mut font-bold">vs.</span>
-              <select data-stspec-savetest-attr="${esc(keyBase)}" data-tip="Gegen-Attribut des Ziels" class="inp py-0.5 px-1.5 text-[11px] font-black text-amber-200 border-amber-400/50">
-                ${ATTRS.map(a => `<option value="${a.k}" ${(saveTest.attr || 'KO') === a.k ? 'selected' : ''}>Ziel: ${a.k}</option>`).join('')}
-              </select>
-            ` : (svMode === 'caster_sg' ? `
-              <select data-stspec-savetest-cattr="${esc(keyBase)}" data-tip="Attribut des Wirkers" class="inp py-0.5 px-1.5 text-[11px] font-black text-sky-200 border-sky-400/50">
-                ${ATTRS.map(a => `<option value="${a.k}" ${(saveTest.casterAttr || 'WK') === a.k ? 'selected' : ''}>${a.k} – ${a.n}</option>`).join('')}
-              </select>
-              <label class="inline-flex items-center gap-1"><span class="text-[10px] t-mut font-bold">SG</span><input data-stspec-savetest-diff="${esc(keyBase)}" type="number" min="0" max="200" value="${toInt(saveTest.diff, 40)}" class="inp !py-0.5 !px-1 w-14 text-center font-black text-xs tabular border-amber-400/50"/></label>
-            ` : `
-              <select data-stspec-savetest-attr="${esc(keyBase)}" data-tip="Attribut des Ziels" class="inp py-0.5 px-1.5 text-[11px] font-black text-amber-200 border-amber-400/50">
-                ${ATTRS.map(a => `<option value="${a.k}" ${(saveTest.attr || 'KO') === a.k ? 'selected' : ''}>Ziel: ${a.k} – ${a.n}</option>`).join('')}
-              </select>
-              <label class="inline-flex items-center gap-1"><span class="text-[10px] t-mut font-bold">SG</span><input data-stspec-savetest-diff="${esc(keyBase)}" type="number" min="0" max="200" value="${toInt(saveTest.diff, 40)}" class="inp !py-0.5 !px-1 w-14 text-center font-black text-xs tabular border-amber-400/50"/></label>
-            `)}
-            <select data-stspec-savetest-trig="${esc(keyBase)}" data-tip="Legt fest, bei welchem Ausgang dieses separaten Tests die Statuseffekte greifen" class="inp py-0.5 px-1.5 text-[10px] font-bold">
-              ${svMode === 'target_attr' ? `
-                <option value="fail" ${svTrig === 'fail' ? 'selected' : ''}>wirkt wenn Ziel scheitert</option>
-                <option value="success" ${svTrig === 'success' ? 'selected' : ''}>wirkt wenn Ziel besteht</option>
-              ` : `
-                <option value="success" ${svTrig === 'success' ? 'selected' : ''}>wirkt bei Erfolg</option>
-                <option value="fail" ${svTrig === 'fail' ? 'selected' : ''}>wirkt bei Fehlschlag</option>
-              `}
-            </select>
-          </div>`;
-        })() : ''}
-      </div>
       <div class="px-2 py-1.5 rounded-md border border-white/10 bg-black/25 text-[11px] leading-snug text-sky-100/90">
         <span class="font-black text-sky-300">💬 In Worten:</span> ${esc(humanDesc)}
       </div>
     </div>`;
   }).join('');
+  const emptyTabHint = (useRollFilter && !visibleEntries.length)
+    ? `<div class="px-2.5 py-2 rounded-lg border border-dashed border-sky-400/35 bg-black/15 text-[11px] t-mut">Noch keine Statuseffekte für <strong class="text-sky-200">${esc(activeRollObj ? activeRollObj.display : (activeRollIdx < 0 ? 'Alle Tests' : `Test #${activeRollIdx + 1}`))}</strong> ausgewählt — wähle unten eine Aktion aus.</div>`
+    : '';
   return `<div class="space-y-1.5">
-    ${specCards}
+    ${specCards || emptyTabHint}
     <div class="flex flex-wrap items-center gap-1.5">
-      <button type="button" data-action="stspec-add" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-preset="fixed" class="btn py-0.5 px-2 text-[11px] font-bold border-sky-400/50 bg-sky-500/12 text-sky-200">+ ✨ Status auslösen</button>
-      <button type="button" data-action="stspec-add" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-preset="remove" data-tip="Entfernt beim Einsetzen oder Treffen einen oder mehrere Statuseffekte" class="btn py-0.5 px-2 text-[11px] font-bold border-rose-400/50 bg-rose-500/12 text-rose-200">+ 🧹 Status entfernen</button>
-      ${allowChoice ? `<button type="button" data-action="stspec-add" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-preset="choice" class="btn py-0.5 px-2 text-[11px] font-bold border-amber-400/50 bg-amber-500/12 text-amber-200">+ 📋 Status-Auswahl</button>` : ''}
-      ${allowChoice ? `<button type="button" data-action="stspec-add" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-preset="schub" data-tip="Fügt die 4 Evergreen-Statuseffekte (Gestärkt, Beweglich, Konzentriert, Entschlossen) als wählbare Auswahl hinzu" class="btn py-0.5 px-2 text-[11px] font-bold border-emerald-400/50 bg-emerald-500/12 text-emerald-200">+ ⚡ Schub-Auswahl</button>` : ''}
+      <button type="button" data-action="stspec-add" data-owner="${ownerKind}" data-id="${esc(ownerId)}"${addRollAttr} data-preset="fixed" class="btn py-0.5 px-2 text-[11px] font-bold border-sky-400/50 bg-sky-500/12 text-sky-200">+ ✨ Status auslösen</button>
+      <button type="button" data-action="stspec-add" data-owner="${ownerKind}" data-id="${esc(ownerId)}"${addRollAttr} data-preset="remove" data-tip="Entfernt beim Einsetzen oder Treffen einen oder mehrere Statuseffekte" class="btn py-0.5 px-2 text-[11px] font-bold border-rose-400/50 bg-rose-500/12 text-rose-200">+ 🧹 Status entfernen</button>
+      ${allowChoice ? `<button type="button" data-action="stspec-add" data-owner="${ownerKind}" data-id="${esc(ownerId)}"${addRollAttr} data-preset="choice" class="btn py-0.5 px-2 text-[11px] font-bold border-amber-400/50 bg-amber-500/12 text-amber-200">+ 📋 Status-Auswahl</button>` : ''}
+      ${allowChoice ? `<button type="button" data-action="stspec-add" data-owner="${ownerKind}" data-id="${esc(ownerId)}"${addRollAttr} data-preset="schub" data-tip="Fügt die 4 Evergreen-Statuseffekte (Gestärkt, Beweglich, Konzentriert, Entschlossen) als wählbare Auswahl hinzu" class="btn py-0.5 px-2 text-[11px] font-bold border-emerald-400/50 bg-emerald-500/12 text-emerald-200">+ ⚡ Schub-Auswahl</button>` : ''}
     </div>
   </div>`;
 }
@@ -2188,6 +2146,31 @@ export function renderPwFxEditor(kind, it){
   const statusSpecs = getActiveStatusSpecs(it);
   const powerRolls = getPowerRollSummaryList(it);
   const availRes = getAvailableUseResources();
+  const hasUnassignedLegacy = powerRolls.length > 1 && statusSpecs.some(sp => toInt(sp.rollIdx, -1) < 0);
+  const rawEditIdx = UI.pwEditRollIdx && UI.pwEditRollIdx[it.id] !== undefined ? toInt(UI.pwEditRollIdx[it.id], 0) : 0;
+  const activeRollIdx = powerRolls.length > 1
+    ? (rawEditIdx < 0 && hasUnassignedLegacy ? -1 : Math.max(0, Math.min(powerRolls.length - 1, rawEditIdx)))
+    : null;
+  const countSpecsForRoll = (rIdx) => statusSpecs
+    .filter(sp => (rIdx < 0 ? toInt(sp.rollIdx, -1) < 0 : toInt(sp.rollIdx, -1) === rIdx))
+    .reduce((sum, sp) => sum + Math.max(1, getStatusSpecKeys(sp).length), 0);
+  const statusRollTabsHtml = powerRolls.length > 1
+    ? `<div class="flex flex-wrap items-center gap-1.5 pb-1.5 border-b border-white/10">
+        <span class="text-[10px] font-black t-mut uppercase mr-0.5">Statuseffekte für:</span>
+        ${hasUnassignedLegacy ? `<button type="button" data-action="pw-ar-select-roll" data-kind="${kind}" data-id="${esc(it.id)}" data-ridx="-1" class="btn py-0.5 px-2 text-[11px] font-extrabold ${activeRollIdx === -1 ? 'btn-pri' : 'opacity-80 hover:opacity-100'}">Alle Tests <span class="opacity-75">(${countSpecsForRoll(-1)})</span></button>` : ''}
+        ${powerRolls.map(r => {
+          const cnt = countSpecsForRoll(r.idx);
+          const act = activeRollIdx === r.idx;
+          return `<button type="button" data-action="pw-ar-select-roll" data-kind="${kind}" data-id="${esc(it.id)}" data-ridx="${r.idx}" data-tip="Zwischen den Tests umschalten, um für jeden Test eigene Statuseffekte einzustellen" class="btn py-0.5 px-2 text-[11px] font-extrabold ${act ? 'btn-pri' : 'opacity-80 hover:opacity-100'}">🎲 ${esc(r.display)}${cnt ? ` <span class="px-1 rounded bg-black/25 text-[10px]">${cnt}</span>` : ''}</button>`;
+        }).join('')}
+        ${powerRolls.length < 6 ? `<button type="button" data-action="pw-ar-add-roll" data-kind="${kind}" data-id="${esc(it.id)}" data-tip="Weiteren Test hinzufügen, um weitere Statuseffekte separat darauf aufzuteilen" class="btn py-0.5 px-2 text-[11px] font-bold border-emerald-500/45 bg-emerald-500/10 text-emerald-300">+ Test</button>` : ''}
+      </div>`
+    : (powerRolls.length === 1
+      ? `<div class="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-white/10 text-[11px]">
+          <span class="font-extrabold text-sky-200">🎲 ${esc(powerRolls[0].display)}</span>
+          <button type="button" data-action="pw-ar-add-roll" data-kind="${kind}" data-id="${esc(it.id)}" data-tip="Fügt einen zweiten Test hinzu — so kannst du für Test 1 und Test 2 getrennt Statuseffekte einstellen (z. B. Test 1 vs. KO, Test 2 vs. WK)" class="btn py-0.5 px-2 text-[11px] font-bold border-emerald-500/45 bg-emerald-500/10 text-emerald-300">+ 2. Test hinzufügen</button>
+        </div>`
+      : '');
   return `<div class="rounded-xl border border-amber-400/40 bg-amber-500/5 p-2 space-y-2">
     <button type="button" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxOpen" class="w-full flex items-center justify-between text-[11px] font-black uppercase tracking-wide text-amber-300">${open?'▾':'▸'} Dauer, Fläche, Schaden, Heilung, Status &amp; Übergabe</button>
     <div class="${open?'':'hidden'} space-y-2">
@@ -2206,9 +2189,13 @@ export function renderPwFxEditor(kind, it){
       <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAskRes" ${it.fxAskRes ? 'checked' : ''}> Ressourcenmenge vor dem Einsatz fragen</label>
     </div>
     <div class="pt-1.5 border-t border-white/10 space-y-1.5">
-      <div class="text-xs font-bold text-sky-300">✨ Statuseffekte auslösen oder entfernen (Selbst, Einzelziel oder Fläche)</div>
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
+        <span class="text-xs font-bold text-sky-300">✨ Statuseffekte auslösen oder entfernen (Selbst, Einzelziel oder Fläche)</span>
+        ${!powerRolls.length ? `<button type="button" data-action="toggle-pw-ar" data-kind="${kind}" data-id="${esc(it.id)}" data-tip="Aktiviert die Würfel-Aktion oben, um 1, 2 oder mehr Tests (z. B. KO-Test &amp; WK-Test) anzulegen und Statuseffekte pro Test aufzuteilen" class="btn py-0.5 px-2 text-[10px] font-bold bdr-acc bg-acc-soft text-acc">+ 🎲 Tests aktivieren</button>` : ''}
+      </div>
       <div class="p-2 rounded-lg border border-sky-400/35 bg-sky-500/8 space-y-2">
-        ${renderStatusSpecEditorHtml(statusSpecs, { ownerKind: kind, ownerId: it.id, allowChoice: true, showTarget: true, showTrigger: Boolean(it.actionRoll?.enabled), powerRolls })}
+        ${statusRollTabsHtml}
+        ${renderStatusSpecEditorHtml(statusSpecs, { ownerKind: kind, ownerId: it.id, allowChoice: true, showTarget: true, showTrigger: Boolean(it.actionRoll?.enabled), powerRolls, activeRollIdx })}
         ${selfStatusList.length ? `<div class="pt-1.5 border-t border-white/10 space-y-1"><div class="text-[10px] font-bold t-mut">Klassische Selbst-Statuseffekte:</div><div class="flex flex-wrap items-center gap-1.5">${renderTimedStatusChipRowHtml(selfStatusList, { prefix: 'pw', itemKey: `${kind}:${it.id}`, rmAction: 'rm-pw-status', rmDataAttrs: `data-kind="${kind}" data-id="${esc(it.id)}"` })}</div></div>` : ''}
         <div class="text-[10px] t-mut">Werden beim Einsetzen oder bei erfolgreichem Test synchron direkt auf dem Empfänger-Bogen aktiviert bzw. entfernt. Bestehende interne Effekt-Zähler (z. B. „Mal des Firmaments“) bleiben automatisch geschützt.</div>
       </div>

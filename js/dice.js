@@ -1448,7 +1448,7 @@ export function renderDice(){
         if(pm.oppDefMode==='attr'){
           pills.push(`<span class="px-1.5 py-0.5 rounded border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 text-[10px] font-black">🛡️ Ziel: ${esc(pm.oppDefAttr)}</span>`);
         }else if(pm.oppDefMode==='manual'){
-          pills.push(`<span class="px-1.5 py-0.5 rounded border border-white/20 bg-black/25 t-mut text-[10px] font-black tabular">🛡️ SG ${pm.oppDefManualDiff}</span>`);
+          pills.push(`<span class="px-1.5 py-0.5 rounded border border-white/20 bg-black/25 t-mut text-[10px] font-black tabular">🛡️ Schwierigkeit ${pm.oppDefManualDiff}</span>`);
         }
         if(pm.useWeapon){
           pills.push(`<span class="px-1.5 py-0.5 rounded border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 text-[10px] font-black">⚔️ +Waffe</span>`);
@@ -1470,7 +1470,7 @@ export function renderDice(){
           ${Array.from({length:activePw.rollCount},(_,i)=>{
             const rm=getPowerActionRollMeta(it,null,S,i);
             const rLbl=String(rm.rollLabel||'').trim()||`Test ${i+1}`;
-            const oppSfx=rm.oppDefMode==='attr'?` vs.${rm.oppDefAttr}`:(rm.oppDefMode==='manual'?` SG ${rm.oppDefManualDiff}`:(rm.oppDefMode==='preset'?` vs.${({dodge:'Ausw.',parry:'Par.',block:'Block',attack:'Angr.'})[rm.oppDefPreset]||'Abw.'}`:''));
+            const oppSfx=rm.oppDefMode==='attr'?` vs.${rm.oppDefAttr}`:(rm.oppDefMode==='manual'?` Schwierigkeit ${rm.oppDefManualDiff}`:(rm.oppDefMode==='preset'?` vs.${({dodge:'Ausw.',parry:'Par.',block:'Block',attack:'Angr.'})[rm.oppDefPreset]||'Abw.'}`:''));
             const pSfx=rm.dealsEgDmg?` (${rm.dmgPool==='ap'?'AP':rm.dmgPool==='map'?'mAP':rm.dmgPool==='ap_map'?'AP+mAP':rm.dmgPool==='mlp'?'mLP':rm.dmgPool==='both'?'LP+mLP':'LP'})`:'';
             const rSpecs=getActiveStatusSpecs(it).filter(sp=>sp&&toInt(sp.rollIdx,-1)===i);
             const stHint=rSpecs.flatMap(sp=>sp.mode==='fixed'?getStatusSpecKeys(sp).map(k=>{
@@ -2172,7 +2172,7 @@ export function executeAllPowerTests(opts = {}){
       if(crit) selfRollOutcome[rIdx].anyCrit = true;
 
       const baseLbl = String(pm.rollLabel || '').trim() || `Test ${rIdx + 1}`;
-      const oppTag = pm.oppDefMode === 'attr' ? `vs. ${pm.oppDefAttr}` : (pm.oppDefMode === 'manual' ? `SG ${pm.oppDefManualDiff}` : '');
+      const oppTag = pm.oppDefMode === 'attr' ? `vs. ${pm.oppDefAttr}` : (pm.oppDefMode === 'manual' ? `Schwierigkeit ${pm.oppDefManualDiff}` : '');
       const testLbl = oppTag ? `${baseLbl} (${oppTag})` : baseLbl;
       const tOutcome = { rIdx, testLbl, T: Tm, roll: rollObj, statusNote: '' };
       tgtEntry.tests.push(tOutcome);

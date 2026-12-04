@@ -608,13 +608,13 @@ export function renderPwActionRollEditor(kind,it,opts={}){
   const rollTabsHtml=rollCount>1?`<div class="flex flex-wrap items-center gap-1.5 pb-1.5 border-b border-white/10">
     ${Array.from({length:rollCount},(_,i)=>{
       const rm=getPowerActionRollMeta(it,M,S,i);
-      const tLbl=String(rm.rollLabel||'').trim()||`Wurf ${i+1}`;
-      const oppTag=rm.oppDefMode==='attr'?` vs.${rm.oppDefAttr}`:rm.oppDefMode==='manual'?` SG ${rm.oppDefManualDiff}`:'';
+      const tLbl=String(rm.rollLabel||'').trim()||`Test ${i+1}`;
+      const oppTag=rm.oppDefMode==='attr'?` vs.${rm.oppDefAttr}`:rm.oppDefMode==='manual'?` Schwierigkeit ${rm.oppDefManualDiff}`:'';
       const pTag=rm.dealsEgDmg?` • ${rm.dmgPool==='ap'?'AP':rm.dmgPool==='map'?'mAP':rm.dmgPool==='ap_map'?'AP+mAP':rm.dmgPool==='mlp'?'mLP':rm.dmgPool==='both'?'LP+mLP':'LP'}`:'';
       return `<button type="button" data-action="pw-ar-select-roll" data-kind="${kind}" data-id="${it.id}" data-ridx="${i}" class="btn py-0.5 px-2 text-[11px] font-extrabold ${i===rIdx?'btn-pri':'opacity-80 hover:opacity-100'}">${i+1}. ${esc(tLbl)}${esc(oppTag)}${esc(pTag)}</button>`;
     }).join('')}
-    ${rollCount<6?`<button type="button" data-action="pw-ar-add-roll" data-kind="${kind}" data-id="${it.id}" data-tip="Weiteren Wurf für diese Kraft hinzufügen (z. B. 2. Probe gegen WK für mAP-Abzug)" class="btn py-0.5 px-2 text-[11px] font-bold border-emerald-500/45 bg-emerald-500/10 text-emerald-300">+ Wurf</button>`:''}
-    ${rIdx>0?`<button type="button" data-action="pw-ar-del-roll" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-tip="Diesen Zusatzwurf entfernen" class="btn btn-err py-0.5 px-2 text-[10px] ml-auto">🗑️ Wurf ${rIdx+1}</button>`:''}
+    ${rollCount<6?`<button type="button" data-action="pw-ar-add-roll" data-kind="${kind}" data-id="${it.id}" data-tip="Weiteren Test für diese Kraft hinzufügen (z. B. 2. Probe gegen WK)" class="btn py-0.5 px-2 text-[11px] font-bold border-emerald-500/45 bg-emerald-500/10 text-emerald-300">+ Test</button>`:''}
+    ${rIdx>0?`<button type="button" data-action="pw-ar-del-roll" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-tip="Diesen Zusatz-Test entfernen" class="btn btn-err py-0.5 px-2 text-[10px] ml-auto">🗑️ Test ${rIdx+1}</button>`:''}
   </div>`:'';
 
   const oppMode=ar.oppDefMode||'auto';
@@ -625,20 +625,20 @@ export function renderPwActionRollEditor(kind,it,opts={}){
     ?`Gegenprobe: Das Ziel würfelt mit ${ar.oppDefAttr||'KO'} gegen deinen Wurf (eigene Fertigkeit des Ziels kann ergänzt werden).`
     :oppMode==='preset'
     ?`Gegenprobe: Nutzt automatisch das Abwehr-Preset „${({dodge:'Ausweichen',parry:'Parieren',block:'Blocken',attack:'Angriff'})[ar.oppDefPreset]||'Ausweichen'}“ des Ziels.`
-    :`Feste Schwierigkeit: Dein Wurf geht direkt gegen SG ${curManualSg} (ohne Gegenprobe des Ziels – Ziel bleibt für Schaden & Effekte auswählbar).`;
+    :`Feste Schwierigkeit: Dein Wurf geht direkt gegen Schwierigkeit ${curManualSg} (ohne Gegenprobe des Ziels – Ziel bleibt für Schaden & Effekte auswählbar).`;
   const oppDefRowHtml=`<div class="p-2 rounded-lg border border-white/10 bg-black/15 space-y-1.5 text-xs">
     <div class="flex flex-wrap items-center gap-2">
       ${rollCount>1?`<label class="inline-flex items-center gap-1 min-w-0">
-        <span class="text-[10px] font-bold t-mut uppercase shrink-0">Wurf-Name:</span>
-        <input data-pw-ar-inp="${kind}:${it.id}:rollLabel:${rIdx}" type="text" value="${esc(ar.rollLabel||'')}" placeholder="z. B. Ausdauer-Entzug" class="inp py-0.5 px-2 text-xs font-bold w-36 sm:w-44"/>
+        <span class="text-[10px] font-bold t-mut uppercase shrink-0">Test-Name:</span>
+        <input data-pw-ar-inp="${kind}:${it.id}:rollLabel:${rIdx}" type="text" value="${esc(ar.rollLabel||'')}" placeholder="z. B. KO-Test" class="inp py-0.5 px-2 text-xs font-bold w-36 sm:w-44"/>
       </label>`:''}
       <label class="inline-flex items-center gap-1.5 min-w-0" data-tip="Legt fest, wogegen dein Wurf im Würfelassistenten geprüft wird">
         <span class="text-[10px] font-bold t-mut uppercase shrink-0">🛡️ Ziel-Gegenprobe:</span>
         <select data-pw-ar-sel="${kind}:${it.id}:oppDefMode:${rIdx}" class="inp py-0.5 px-2 text-xs font-bold">
-          <option value="auto" ${oppMode==='auto'?'selected':''}>Auto (Abwehr des Ziels / sonst SG 40)</option>
+          <option value="auto" ${oppMode==='auto'?'selected':''}>Auto (Abwehr des Ziels / sonst Schwierigkeit 40)</option>
           <option value="attr" ${oppMode==='attr'?'selected':''}>Attribut-Gegenprobe (z. B. KO, WK)</option>
           <option value="preset" ${oppMode==='preset'?'selected':''}>Abwehr-Preset (Ausweichen/Parieren/…)</option>
-          <option value="manual" ${oppMode==='manual'?'selected':''}>Feste Schwierigkeit (SG vorgeben)</option>
+          <option value="manual" ${oppMode==='manual'?'selected':''}>Feste Schwierigkeit vorgeben</option>
         </select>
       </label>
       ${oppMode==='attr'?`<select data-pw-ar-sel="${kind}:${it.id}:oppDefAttr:${rIdx}" class="inp py-0.5 px-2 text-xs font-black text-cyan-200 border-cyan-400/50">
@@ -651,7 +651,7 @@ export function renderPwActionRollEditor(kind,it,opts={}){
         <option value="attack" ${ar.oppDefPreset==='attack'?'selected':''}>⚔️ Angriff</option>
       </select>`:''}
       ${oppMode==='manual'?`<div class="inline-flex flex-wrap items-center gap-1">
-        <label class="inline-flex items-center gap-1"><span class="text-[10px] text-amber-200 font-extrabold">SG:</span><input data-pw-ar-inp="${kind}:${it.id}:oppDefManualDiff:${rIdx}" type="number" min="0" max="200" value="${curManualSg}" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs border-amber-400/55"/></label>
+        <label class="inline-flex items-center gap-1"><span class="text-[10px] text-amber-200 font-extrabold">Schwierigkeit:</span><input data-pw-ar-inp="${kind}:${it.id}:oppDefManualDiff:${rIdx}" type="number" min="0" max="200" value="${curManualSg}" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs border-amber-400/55"/></label>
         ${[20,40,50,60,70,80].map(v=>`<button type="button" data-action="pw-ar-set-sg" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-val="${v}" class="px-1.5 py-0.5 rounded border text-[10px] font-black tabular ${curManualSg===v?'border-amber-400 bg-amber-500/25 text-amber-100':'border-white/15 bg-black/25 t-mut hover:text-[var(--txt)]'}">${v}</button>`).join('')}
       </div>`:''}
     </div>
@@ -661,14 +661,14 @@ export function renderPwActionRollEditor(kind,it,opts={}){
   return `<div class="subcard p-2.5 border bdr-acc bg-acc-soft/10 space-y-2.5 text-xs min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-1.5">
       <div class="flex flex-wrap items-center gap-2 min-w-0">
-        <span class="font-extrabold text-acc">🎲 Würfel-Aktion${rollCount>1?` (${rollCount} Würfe)`:''}</span>
+        <span class="font-extrabold text-acc">🎲 Würfel-Aktion${rollCount>1?` (${rollCount} Tests)`:''}</span>
         ${poolBadgeHtml}
         <label class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border ${it.fxAoE?'border-cyan-400/60 bg-cyan-500/15 text-cyan-200':'border-white/15 bg-black/20 t-mut'} text-[10px] font-bold cursor-pointer" data-tip="Aktiviert im Würfelassistenten &amp; Einsatz-Dialog die Mehrfachauswahl mehrerer Ziele gleichzeitig">
           <input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxAoE" ${it.fxAoE?'checked':''}/> 🌐 Flächeneffekt
         </label>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-        ${rollCount===1?`<button type="button" data-action="pw-ar-add-roll" data-kind="${kind}" data-id="${it.id}" data-tip="Zweiten Wurf für diese Kraft hinzufügen (z. B. 1. Wurf vs. KO → AP, 2. Wurf vs. WK → mAP; Kosten nur 1×)" class="btn py-0.5 px-2 text-[11px] font-bold border-emerald-500/45 bg-emerald-500/10 text-emerald-300">+ Weiterer Wurf</button>`:''}
+        ${rollCount===1?`<button type="button" data-action="pw-ar-add-roll" data-kind="${kind}" data-id="${it.id}" data-tip="Zweiten Test für diese Kraft hinzufügen (z. B. Test 1 vs. KO, Test 2 vs. WK; Kosten nur 1×)" class="btn py-0.5 px-2 text-[11px] font-bold border-emerald-500/45 bg-emerald-500/10 text-emerald-300">+ Weiterer Test</button>`:''}
         <button type="button" data-action="roll-power" data-kind="${kind}" data-id="${it.id}" data-ridx="${rIdx}" data-tip="${esc(buildPwActionRollTooltip(it,pm))}" class="btn btn-pri py-0.5 px-2.5 text-[11px] font-black">🎲 Testen${rollCount>1?` (#${rIdx+1})`:''}</button>
         <button type="button" data-action="toggle-pw-ar" data-kind="${kind}" data-id="${it.id}" data-tip="Würfel-Aktion für diese Karte deaktivieren" class="btn btn-err py-0.5 px-2 text-[11px]">✕ Aus</button>
       </div>
@@ -717,7 +717,7 @@ export function renderPwActionRollViewStrip(kind,it,pm){
     if(rPm.oppDefMode==='attr'){
       chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black border border-cyan-400/45 bg-cyan-500/12 text-cyan-200">🛡️ vs. ${esc(rPm.oppDefAttr)}</span>`);
     }else if(rPm.oppDefMode==='manual'){
-      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black border border-white/20 bg-black/25 t-mut tabular">SG ${rPm.oppDefManualDiff}</span>`);
+      chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black border border-white/20 bg-black/25 t-mut tabular">Schwierigkeit ${rPm.oppDefManualDiff}</span>`);
     }
     if(rPm.hasSelfMod){
       const isDis=rPm.selfModKind==='dis';
@@ -764,7 +764,7 @@ export function renderPwActionRollViewStrip(kind,it,pm){
         const sv=getStatusSpecStacksForKey(sp,k);
         return (isRem&&sp.removeMode!=='stacks')||(!isRem&&d?.stackable===false)?nm:`${sv}× ${nm}`;
       }).join(', '));
-      const svTag=sp.saveTest?.enabled?` (🎲 ${sp.saveTest.mode==='caster_vs_target'?`${sp.saveTest.casterAttr||'WK'} vs. ${sp.saveTest.attr||'KO'}`:(sp.saveTest.mode==='caster_sg'?`${sp.saveTest.casterAttr||'WK'} SG ${toInt(sp.saveTest.diff,40)}`:`Ziel-${sp.saveTest.attr||'KO'} SG ${toInt(sp.saveTest.diff,40)}`)})`:'';
+      const svTag=sp.saveTest?.enabled?` (🎲 ${sp.saveTest.mode==='caster_vs_target'?`${sp.saveTest.casterAttr||'WK'} vs. ${sp.saveTest.attr||'KO'}`:(sp.saveTest.mode==='caster_sg'?`${sp.saveTest.casterAttr||'WK'} Schwierigkeit ${toInt(sp.saveTest.diff,40)}`:`Ziel-${sp.saveTest.attr||'KO'} Schwierigkeit ${toInt(sp.saveTest.diff,40)}`)})`:'';
       if(lbl){
         chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black border ${isRem?'border-rose-400/50 bg-rose-500/15 text-rose-200':'border-sky-400/50 bg-sky-500/15 text-sky-200'}">${isRem?'🧹 −':'✨ '}${esc(lbl)}${esc(svTag)}</span>`);
       }

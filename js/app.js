@@ -2069,7 +2069,8 @@ document.addEventListener('click',async e=>{
       const id=String(el.dataset.id||'').trim();
       if(id){
         if(!UI.pwEditRollIdx) UI.pwEditRollIdx={};
-        UI.pwEditRollIdx[id]=Math.max(0,toInt(el.dataset.ridx,0));
+        const rVal=toInt(el.dataset.ridx,0);
+        UI.pwEditRollIdx[id]=rVal<0?-1:rVal;
         renderMain();
       }
       break;
@@ -2079,6 +2080,11 @@ document.addEventListener('click',async e=>{
       if(it){
         if(!Array.isArray(it.extraRolls)) it.extraRolls=[];
         if(it.extraRolls.length<5){
+          if(it.extraRolls.length===0&&Array.isArray(it.fxStatusSpecs)){
+            it.fxStatusSpecs.forEach(sp=>{
+              if(sp&&typeof sp==='object'&&toInt(sp.rollIdx,-1)<0) sp.rollIdx=0;
+            });
+          }
           const prev=getPowerRollAt(it,it.extraRolls.length);
           const nextRoll=normActionRoll({
             enabled:true,
@@ -2102,7 +2108,7 @@ document.addEventListener('click',async e=>{
           renderMain();
           if(D.open) renderDice();
           save();
-          toast(`🎲 Wurf ${it.extraRolls.length+1} hinzugefügt`);
+          toast(`🎲 Test ${it.extraRolls.length+1} hinzugefügt — wähle jetzt die Statuseffekte für Test ${it.extraRolls.length+1}`);
         }
       }
       break;
@@ -2474,25 +2480,28 @@ document.addEventListener('click',async e=>{
       if(!host) break;
       const preset=el.dataset.preset||'fixed';
       const isEq=el.dataset.owner==='weapon'||el.dataset.owner==='armor'||el.dataset.owner==='ammo';
+      const hasPwRoll=Boolean(!isEq&&host.item?.actionRoll?.enabled);
+      const rIdx=(el.dataset.ridx!==undefined&&el.dataset.ridx!=='')?toInt(el.dataset.ridx,-1):-1;
       const defTarget=isEq?'target':(host.item?.fxAoE?'multi':'target');
+      const defTrigger=(isEq||hasPwRoll)?'on_hit':'always';
       const allDefs=getAllStatusDefs(S);
       if(preset==='schub'){
         const blocked=new Set();
-        host.list.forEach(o=>{ if(o&&o.op==='remove'&&o.mode==='fixed'&&o.target!=='self') getStatusSpecKeys(o).forEach(k=>blocked.add(k)); });
+        host.list.forEach(o=>{ if(o&&o.op==='remove'&&o.mode==='fixed'&&o.target!=='self'&&(rIdx<0||toInt(o.rollIdx,-1)<0||toInt(o.rollIdx,-1)===rIdx)) getStatusSpecKeys(o).forEach(k=>blocked.add(k)); });
         const choices=['gestaerkt','beweglich','konzentriert','entschlossen'].filter(k=>!blocked.has(k));
-        host.list.push(normStatusSpec({op:'apply',mode:'choice',statusKey:choices[0]||'gestaerkt',choices:choices.length?choices:['gestaerkt','beweglich','konzentriert','entschlossen'],target:defTarget,stacks:'1',askStacks:false,durType:'phaseEnd',durN:1,askDur:false,triggerWhen:'always'}));
+        host.list.push(normStatusSpec({op:'apply',mode:'choice',statusKey:choices[0]||'gestaerkt',choices:choices.length?choices:['gestaerkt','beweglich','konzentriert','entschlossen'],target:defTarget,stacks:'1',askStacks:false,durType:'phaseEnd',durN:1,askDur:false,triggerWhen:defTrigger,rollIdx:rIdx}));
       }else if(preset==='choice'){
-        const k1=pickFirstNonConflictingStatusKey(host.list,'apply',defTarget,['gestaerkt','beweglich','konzentriert'],allDefs);
-        const k2=pickFirstNonConflictingStatusKey(host.list,'apply',defTarget,['beweglich','konzentriert','entschlossen'].filter(x=>x!==k1),allDefs);
-        host.list.push(normStatusSpec({op:'apply',mode:'choice',statusKey:k1,choices:[k1,k2].filter(Boolean),target:defTarget,stacks:'1',askStacks:false,durType:'default',durN:1,askDur:false,triggerWhen:'always'}));
+        const k1=pickFirstNonConflictingStatusKey(host.list,'apply',defTarget,['gestaerkt','beweglich','konzentriert'],allDefs,rIdx);
+        const k2=pickFirstNonConflictingStatusKey(host.list,'apply',defTarget,['beweglich','konzentriert','entschlossen'].filter(x=>x!==k1),allDefs,rIdx);
+        host.list.push(normStatusSpec({op:'apply',mode:'choice',statusKey:k1,choices:[k1,k2].filter(Boolean),target:defTarget,stacks:'1',askStacks:false,durType:'default',durN:1,askDur:false,triggerWhen:defTrigger,rollIdx:rIdx}));
       }else if(preset==='remove'){
         const rmTarget=isEq?'target':(host.item?.fxAoE?'multi':'target');
-        const k=pickFirstNonConflictingStatusKey(host.list,'remove',rmTarget,isEq?['gestaerkt','beweglich','konzentriert','entschlossen','geschwaecht']:['geschwaecht','eingeschraenkt','abgelenkt','gestaerkt'],allDefs);
-        host.list.push(normStatusSpec({op:'remove',removeMode:'all',mode:'fixed',statusKey:k,statusKeys:[k],target:rmTarget,stacks:'1',triggerWhen:isEq?'on_hit':'always'}));
+        const k=pickFirstNonConflictingStatusKey(host.list,'remove',rmTarget,isEq?['gestaerkt','beweglich','konzentriert','entschlossen','geschwaecht']:['geschwaecht','eingeschraenkt','abgelenkt','gestaerkt'],allDefs,rIdx);
+        host.list.push(normStatusSpec({op:'remove',removeMode:'all',mode:'fixed',statusKey:k,statusKeys:[k],target:rmTarget,stacks:'1',triggerWhen:defTrigger,rollIdx:rIdx}));
       }else{
-        const apTarget=isEq?'target':(host.item?.fxAoE?'multi':'self');
-        const k=pickFirstNonConflictingStatusKey(host.list,'apply',apTarget,isEq?['geschwaecht','eingeschraenkt','abgelenkt','gestaerkt']:['gestaerkt','beweglich','konzentriert','geschwaecht'],allDefs);
-        host.list.push(normStatusSpec({op:'apply',mode:'fixed',statusKey:k,statusKeys:[k],target:apTarget,stacks:'1',durType:'default',durN:1,triggerWhen:isEq?'on_hit':'always'}));
+        const apTarget=(isEq||hasPwRoll)?(host.item?.fxAoE?'multi':'target'):(host.item?.fxAoE?'multi':'self');
+        const k=pickFirstNonConflictingStatusKey(host.list,'apply',apTarget,(isEq||hasPwRoll)?['geschwaecht','eingeschraenkt','abgelenkt','verunsichert','gestaerkt']:['gestaerkt','beweglich','konzentriert','geschwaecht'],allDefs,rIdx);
+        host.list.push(normStatusSpec({op:'apply',mode:'fixed',statusKey:k,statusKeys:[k],target:apTarget,stacks:'1',durType:'default',durN:1,triggerWhen:defTrigger,rollIdx:rIdx}));
       }
       renderMain(); save();
       break;

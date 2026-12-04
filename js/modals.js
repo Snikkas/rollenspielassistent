@@ -2803,7 +2803,7 @@ export function describeCustomStatusDraftHuman(dr, M, sheet = S){
         sentences.push(`${ev}: zeigt Hinweis „${m.note || 'Erinnerung'}“.`);
       }
     }else if(m.type === 'shake_off'){
-      sentences.push(`Abschüttel-Test (${m.attrKey || 'WK'} vs. SG ${toInt(m.diff, 50)}, +${toInt(m.advPerFail, 1)}V je Fehlversuch → ${m.removeMode === 'one' ? '−1 Stapel' : 'entfernt Status'}).`);
+      sentences.push(`Abschüttel-Test (${m.attrKey || 'WK'} gegen Schwierigkeit ${toInt(m.diff, 50)}, +${toInt(m.advPerFail, 1)}V je Fehlversuch → ${m.removeMode === 'one' ? '−1 Stapel' : 'entfernt Status'}).`);
     }else if(m.type === 'rest_rule'){
       const blk = [m.blockLpRegen ? 'LP' : '', m.blockMlpRegen ? 'mLP' : ''].filter(Boolean).join(' & ');
       if(blk) sentences.push(`Blockiert bei einer erholsamen Rast die ${blk}-Regeneration.`);
