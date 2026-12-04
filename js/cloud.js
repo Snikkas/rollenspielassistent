@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  defaultState, setS, normalizeCampaigns, makeDefaultEnemyMeta, normalizeEnemyMeta, normalizeInitiativeState, mergeThemePrefs, migrateUserLocalBgMap, sanitizeThemePrefsForRegistry, getCampaigns, getActiveCampaigns, setActiveCampaign, isGlobalGM, canManageCampaign, getGmManageableCampaigns, isAnyGM, canManageIconsOrMarkers, canToggleEnemyStatus, canClearLiveDice, getCreatableCampaigns, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, renderUserNamePill, saveRegistryLocal, saveDiceFeedLocal, saveSecretRollsLocal, getActiveLiveCampaignId, getRollCampaignId, getRollVisibleCampaignIds, getInitiativeCampaignsForChar, isCharInCampaignInitiative, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, hasNiceRoll, triggerNiceEasterEgg, normalizeForeignSheet, normCustomStatusDefs, mergeLoaded, saveLastActiveTab, getSavedTabForChar, save, flushPendingSave, applySessionTheme, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getSheetActiveStatuses, S, D, CN, LD, INI, FBW, isMobileLayout, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, canSeeEnemyInDice
+  defaultState, setS, normalizeCampaigns, makeDefaultEnemyMeta, normalizeEnemyMeta, normalizeEnemyFolders, normalizeInitiativeState, mergeThemePrefs, migrateUserLocalBgMap, sanitizeThemePrefsForRegistry, getCampaigns, getActiveCampaigns, setActiveCampaign, isGlobalGM, canManageCampaign, getGmManageableCampaigns, isAnyGM, canManageIconsOrMarkers, canToggleEnemyStatus, canClearLiveDice, getCreatableCampaigns, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, renderUserNamePill, saveRegistryLocal, saveDiceFeedLocal, saveSecretRollsLocal, getActiveLiveCampaignId, getRollCampaignId, getRollVisibleCampaignIds, getInitiativeCampaignsForChar, isCharInCampaignInitiative, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, hasNiceRoll, triggerNiceEasterEgg, normalizeForeignSheet, normCustomStatusDefs, mergeLoaded, saveLastActiveTab, getSavedTabForChar, save, flushPendingSave, applySessionTheme, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getSheetActiveStatuses, S, D, CN, LD, INI, FBW, isMobileLayout, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, canSeeEnemyInDice
 } from './state.js';
 import {
   invalidateModsCache, withPoolSync, calcActiveMods, importPowerPackIntoSheet, getLpMax, getMlpMax, getIniTot, getApMax, getMapMax
@@ -278,7 +278,7 @@ export function renderLobbyLiveDiceHtml(inFloatingWin=false){
       </div>
       <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
         <button type="button" data-action="lobby-quick-roll" aria-label="${isSecretRollActive()?'Geheimer ':''}Schnellwurf (${D.cnt}× W100)" data-tip="Wirft sofort mit den aktuellen Einstellungen im Würfelassistenten (${esc(D.label)} • Schwelle ${hooks.calcThreshold().th})" class="btn ${isSecretRollActive()?'bg-amber-500 text-slate-950 border-amber-300':'btn-ok'} py-1 px-2 sm:px-2.5 text-xs font-black shrink-0">${isSecretRollActive()?'🕵️':'⚡'} <span class="hidden sm:inline">${isSecretRollActive()?'Geheimer ':''}Schnellwurf </span>(${D.cnt}×<span class="hidden sm:inline"> W100</span>)</button>
-        <button type="button" data-action="lobby-open-dice" aria-label="Würfelassistent öffnen" data-tip="Öffnet den Würfelassistenten direkt über der Lobby" class="btn btn-pri py-1 px-2 sm:px-2.5 text-xs font-extrabold shrink-0">🎲 <span class="hidden sm:inline">Würfelassistent</span><span class="sm:hidden">Würfel</span></button>
+        <a href="?lobby=1&amp;win=dice" data-action="lobby-open-dice" aria-label="Würfelassistent öffnen" data-tip="Öffnet den Würfelassistenten direkt über der Lobby (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-pri py-1 px-2 sm:px-2.5 text-xs font-extrabold shrink-0">🎲 <span class="hidden sm:inline">Würfelassistent</span><span class="sm:hidden">Würfel</span></a>
         <button type="button" data-action="toggle-dice-toast" aria-label="${CLOUD.diceToast?'Live-Wurf-Popups deaktivieren':'Live-Wurf-Popups aktivieren'}" data-tip="Toast-Einblendung bei eingehenden Live-Würfen anderer Spieler ein-/ausschalten" class="btn py-1 px-2 text-[11px] shrink-0 ${CLOUD.diceToast?'bdr-acc text-acc':'opacity-70'}">${CLOUD.diceToast?'🔔':'🔕'}<span class="hidden sm:inline"> ${CLOUD.diceToast?'Live-Popup An':'Popup Aus'}</span></button>
         <button type="button" data-action="lobby-sync-dice" aria-label="Live-Würfelfenster synchronisieren" data-tip="Würfel-Feed jetzt mit dem Server abgleichen" class="btn py-1 px-2 text-[11px] shrink-0">🔄</button>
         ${(feed.length&&canClearLiveDice(activeCampId))?(CLOUD.confirmClearDice?`<span class="inline-flex items-center gap-1 max-w-full"><button type="button" data-action="confirm-clear-lobby-dice" class="btn bg-rose-600 text-white border-rose-600 py-0.5 px-2 text-[10px] font-black">Löschen? (2/2)</button><button type="button" data-action="cancel-clear-lobby-dice" aria-label="Löschen abbrechen" class="btn py-0.5 px-1.5 text-[10px]">✕</button></span>`:`<button type="button" data-action="ask-clear-lobby-dice" aria-label="Live-Würfellog leeren" data-tip="Live-Würfellog für die Lobby leeren" class="btn btn-err py-1 px-2 text-[11px] shrink-0">🗑️</button>`):''}
@@ -942,6 +942,7 @@ export async function syncCloudRegistry(push=false){
     claims:CLOUD.registry.claims||{},
     charCampaigns:CLOUD.registry.charCampaigns||{},
     enemyMeta:CLOUD.registry.enemyMeta||{},
+    enemyFolders:normalizeEnemyFolders(CLOUD.registry.enemyFolders),
     initiatives:CLOUD.registry.initiatives||{},
     publicNotes:CLOUD.registry.publicNotes||{},
     campaignSharedNotes:CLOUD.registry.campaignSharedNotes||{},
@@ -967,6 +968,7 @@ export async function syncCloudRegistry(push=false){
           claims:reg?.claims||{},
           charCampaigns:reg?.charCampaigns||{},
           enemyMeta:reg?.enemyMeta||{},
+          enemyFolders:reg?.enemyFolders||[],
           initiatives:reg?.initiatives||{},
           users:reg?.users||{},
           gmUsers:reg?.gmUsers||[],
@@ -1095,6 +1097,7 @@ export async function syncCloudRegistry(push=false){
           claims:mergedClaims,
           charCampaigns:mergedCharCampaigns,
           enemyMeta:mergedEnemyMeta,
+          enemyFolders:push?normalizeEnemyFolders(localSnap.enemyFolders):normalizeEnemyFolders(Array.isArray(rem.registry.enemyFolders)?rem.registry.enemyFolders:(CLOUD.registry.enemyFolders||[])),
           initiatives:mergedInitiatives,
           publicNotes:mergedPublicNotes,
           campaignSharedNotes:mergedCampaignSharedNotes,
@@ -3145,6 +3148,110 @@ export async function toggleEnemyArchived(charId){
   },nowArch?`📦 „${nm}“ wegsortiert (im Archiv & im Würfelassistenten verborgen)`:`↩️ „${nm}“ aus dem Archiv wiederhergestellt`);
   return nowArch;
 }
+export async function updateEnemyCategory(charId, newCategory=''){
+  if(!canManageEnemySheet(charId)){
+    toast('🔒 Keine Berechtigung zum Ändern der Kategorie.');
+    return false;
+  }
+  const clean=String(newCategory||'').trim().slice(0,60);
+  const ch=(CLOUD.list||[]).find(x=>x&&x.id===charId);
+  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'Gegner';
+  await updateEnemyMetaCloud(charId,m=>{
+    m.category=clean;
+  },clean?`🏷️ Kategorie von „${nm}“ geändert: ${clean}`:`🏷️ Kategorie von „${nm}“ entfernt`);
+  return true;
+}
+export function getEnemyFoldersForScope(scopeCampId='__templates__'){
+  const sc=String(scopeCampId||'__templates__').trim()||'__templates__';
+  const all=normalizeEnemyFolders(CLOUD.registry?.enemyFolders);
+  return all.filter(f=>f.campId===sc).sort((a,b)=>a.name.localeCompare(b.name,'de'));
+}
+export async function createEnemyFolder(scopeCampId='__templates__', name=''){
+  const sc=String(scopeCampId||'__templates__').trim()||'__templates__';
+  const clean=String(name||'').trim().slice(0,60);
+  if(!clean){ toast('Bitte einen Ordnernamen eingeben.'); return null; }
+  const canDo=sc==='__templates__'?canToggleEnemyStatus():canManageCampaign(sc);
+  if(!canDo){ toast('🔒 Nur Spielleitung oder Admin können Gegner-Ordner verwalten.'); return null; }
+  const list=normalizeEnemyFolders(CLOUD.registry?.enemyFolders);
+  if(list.some(f=>f.campId===sc&&f.name.toLowerCase()===clean.toLowerCase())){
+    toast(`⚠️ Ordner „${clean}“ existiert bereits.`);
+    return null;
+  }
+  const nf={ id:'ef_'+uid(), name:clean, campId:sc, updatedAtMs:Date.now() };
+  list.push(nf);
+  CLOUD.registry.enemyFolders=list;
+  saveRegistryLocal();
+  toast(`📁 Ordner „${clean}“ erstellt.`);
+  hooks.renderMain?.();
+  await syncCloudRegistry(true);
+  return nf;
+}
+export async function renameEnemyFolder(folderId, newName=''){
+  const fid=String(folderId||'').trim();
+  const clean=String(newName||'').trim().slice(0,60);
+  if(!fid||!clean) return false;
+  const list=normalizeEnemyFolders(CLOUD.registry?.enemyFolders);
+  const f=list.find(x=>x.id===fid);
+  if(!f) return false;
+  const canDo=f.campId==='__templates__'?canToggleEnemyStatus():canManageCampaign(f.campId);
+  if(!canDo){ toast('🔒 Keine Berechtigung zum Umbenennen dieses Ordners.'); return false; }
+  f.name=clean;
+  f.updatedAtMs=Date.now();
+  CLOUD.registry.enemyFolders=list;
+  saveRegistryLocal();
+  toast(`✏️ Ordner umbenannt in „${clean}“.`);
+  hooks.renderMain?.();
+  await syncCloudRegistry(true);
+  return true;
+}
+export async function deleteEnemyFolder(folderId){
+  const fid=String(folderId||'').trim();
+  if(!fid) return false;
+  const list=normalizeEnemyFolders(CLOUD.registry?.enemyFolders);
+  const f=list.find(x=>x.id===fid);
+  if(!f) return false;
+  const canDo=f.campId==='__templates__'?canToggleEnemyStatus():canManageCampaign(f.campId);
+  if(!canDo){ toast('🔒 Keine Berechtigung zum Löschen dieses Ordners.'); return false; }
+  CLOUD.registry.enemyFolders=list.filter(x=>x.id!==fid);
+  const affectedIds=[];
+  Object.entries(CLOUD.registry.enemyMeta||{}).forEach(([cid,em])=>{
+    if(em&&em.folderByCamp&&em.folderByCamp[f.campId]===fid){
+      delete em.folderByCamp[f.campId];
+      em.updatedAtMs=Date.now();
+      affectedIds.push(cid);
+    }
+  });
+  (CLOUD.list||[]).forEach(ch=>{
+    if(ch&&affectedIds.includes(ch.id)&&ch.enemyMeta?.folderByCamp){
+      delete ch.enemyMeta.folderByCamp[f.campId];
+    }
+  });
+  if(CLOUD.gmEnemyFolderByCamp&&CLOUD.gmEnemyFolderByCamp[f.campId]===fid){
+    CLOUD.gmEnemyFolderByCamp[f.campId]='';
+  }
+  saveRegistryLocal();
+  toast(`🗑️ Ordner „${f.name}“ gelöscht (Gegner wurden auf die Hauptebene verschoben).`);
+  hooks.renderMain?.();
+  await syncCloudRegistry(true);
+  return true;
+}
+export async function moveEnemyToFolder(charId, scopeCampId='__templates__', folderId=''){
+  const cid=String(charId||'').trim();
+  const sc=String(scopeCampId||'__templates__').trim()||'__templates__';
+  const fid=String(folderId||'').trim();
+  if(!cid) return false;
+  const canDo=sc==='__templates__'?canManageEnemySheet(cid):canManageCampaign(sc);
+  if(!canDo){ toast('🔒 Keine Berechtigung zum Verschieben in Ordner.'); return false; }
+  const folderObj=fid?getEnemyFoldersForScope(sc).find(f=>f.id===fid):null;
+  const ch=(CLOUD.list||[]).find(x=>x&&x.id===cid);
+  const nm=ch?.name||(S?.charId===cid?S.profile?.name:'')||'Gegner';
+  await updateEnemyMetaCloud(cid,m=>{
+    if(!m.folderByCamp||typeof m.folderByCamp!=='object') m.folderByCamp={};
+    if(folderObj) m.folderByCamp[sc]=folderObj.id;
+    else delete m.folderByCamp[sc];
+  },folderObj?`📁 „${nm}“ in Ordner „${folderObj.name}“ verschoben`:`🏠 „${nm}“ auf die Hauptebene verschoben`);
+  return true;
+}
 export async function cloneEnemyToCampaign(srcCharId,campId=''){
   if(!CLOUD.currentUser&&!CLOUD.isAdmin){toast('🔒 Bitte zuerst anmelden.');return null;}
   const cid=String(campId||'').trim();
@@ -4370,7 +4477,7 @@ export function renderNotifBellBtnHtml(compact=false){
     ?`${cnt>0?'inline-flex':'hidden'} absolute -top-1 -right-1 items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-black tabular leading-none shadow`
     :`${cnt>0?'inline-flex':'hidden'} items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black tabular leading-none`;
   const ariaLbl=`Benachrichtigungen öffnen${cnt>0?` (${cnt} ungelesen)`:''}`;
-  return `<button type="button" data-action="open-notifs" aria-label="${esc(ariaLbl)}" data-tip="Benachrichtigungen (Patchnotes &amp; Feedback)" class="btn relative ${szCls} ${cnt>0?'border-amber-400/70 bg-amber-500/15 text-amber-200':'bdr-acc bg-acc-soft'}">🔔<span data-notif-cnt="1" class="${badgeCls}">${cnt}</span></button>`;
+  return `<a href="?lobby=1&amp;modal=notifs" data-action="open-notifs" aria-label="${esc(ariaLbl)}" data-tip="Benachrichtigungen (Patchnotes &amp; Feedback) – Mittelklick / Rechtsklick = neuer Tab" class="btn relative ${szCls} ${cnt>0?'border-amber-400/70 bg-amber-500/15 text-amber-200':'bdr-acc bg-acc-soft'}">🔔<span data-notif-cnt="1" class="${badgeCls}">${cnt}</span></a>`;
 }
 export function renderNotifsModalHtml(){
   if(!(CLOUD.currentUser||CLOUD.isAdmin)){

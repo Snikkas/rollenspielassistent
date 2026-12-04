@@ -574,7 +574,7 @@ export function normStatusEffects(raw,customDefs=[]){
   return def;
 }
 export function makeDefaultEnemyMeta(){
-  return {isEnemy:false,campaignIds:[],diceVisibleByCamp:{},archived:false,category:'',updatedAtMs:0};
+  return {isEnemy:false,campaignIds:[],diceVisibleByCamp:{},folderByCamp:{},archived:false,category:'',updatedAtMs:0};
 }
 export function normalizeEnemyMeta(raw,validCampIds=null){
   const src=(raw&&typeof raw==='object')?raw:{};
@@ -587,6 +587,12 @@ export function normalizeEnemyMeta(raw,validCampIds=null){
     const clean=String(cid||'').trim();
     if(clean&&val===true&&(!validSet||validSet.has(clean))) diceVisibleByCamp[clean]=true;
   });
+  const rawFolders=(src.folderByCamp&&typeof src.folderByCamp==='object')?src.folderByCamp:{};
+  const folderByCamp={};
+  Object.entries(rawFolders).forEach(([scope,fid])=>{
+    const sc=String(scope||'').trim(), f=String(fid||'').trim();
+    if(sc&&f&&(sc==='__templates__'||!validSet||validSet.has(sc))) folderByCamp[sc]=f;
+  });
   const isEnemy=Boolean(src.isEnemy);
   const archived=Boolean(src.archived);
   if(archived||!isEnemy){
@@ -596,10 +602,26 @@ export function normalizeEnemyMeta(raw,validCampIds=null){
     isEnemy,
     campaignIds,
     diceVisibleByCamp,
+    folderByCamp,
     archived,
     category:String(src.category||'').trim(),
     updatedAtMs:Math.max(0,toInt(src.updatedAtMs,0))
   };
+}
+export function normalizeEnemyFolders(rawArr){
+  if(!Array.isArray(rawArr)) return [];
+  const seen=new Set();
+  const out=[];
+  rawArr.forEach(item=>{
+    if(!item||typeof item!=='object') return;
+    const id=String(item.id||'').trim();
+    const name=String(item.name||'').trim().slice(0,60);
+    const campId=String(item.campId||'__templates__').trim()||'__templates__';
+    if(!id||!name||seen.has(id)) return;
+    seen.add(id);
+    out.push({ id, name, campId, updatedAtMs:Math.max(0,toInt(item.updatedAtMs,0)) });
+  });
+  return out;
 }
 export function defaultState(){
   const attributes={},tabStyles={};
@@ -1772,7 +1794,7 @@ export function renderUserNamePill(username, opts={}){
   }
   const target=key||raw;
   const tip=opts.tip||(isSelf?'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild)':`Benutzerprofil von „${target}“ öffnen`);
-  return `<button type="button" data-action="open-user-profile" data-user="${esc(target)}" data-tip="${esc(tip)}" aria-label="${esc(tip)}" class="inline-flex items-center gap-1 min-w-0 cursor-pointer hover:brightness-110 hover:underline transition-all ${cls}">${label}</button>`;
+  return `<a href="?lobby=1&amp;modal=profile&amp;user=${encodeURIComponent(target)}" data-action="open-user-profile" data-user="${esc(target)}" data-tip="${esc(tip)}" aria-label="${esc(tip)}" class="inline-flex items-center gap-1 min-w-0 cursor-pointer hover:brightness-110 hover:underline transition-all ${cls}">${label}</a>`;
 }
 export function saveRegistryLocal(){try{if(!Array.isArray(CLOUD.registry.deletedCharIds))CLOUD.registry.deletedCharIds=[];localStorage.setItem('scherbensturm_lobby_registry',JSON.stringify(CLOUD.registry));}catch(e){}}
 export function saveDiceFeedLocal(){try{localStorage.setItem('scherbensturm_live_dice_feed',JSON.stringify((CLOUD.diceFeed||[]).slice(0,40)));}catch(e){}}
@@ -3060,6 +3082,7 @@ try{
       ...parsedReg,
       charCampaigns:(parsedReg.charCampaigns&&typeof parsedReg.charCampaigns==='object')?parsedReg.charCampaigns:{},
       enemyMeta:normEnemyMeta,
+      enemyFolders:normalizeEnemyFolders(parsedReg.enemyFolders),
       initiatives:normInitiatives,
       publicNotes:(parsedReg.publicNotes&&typeof parsedReg.publicNotes==='object')?parsedReg.publicNotes:{},
       campaignSharedNotes:(parsedReg.campaignSharedNotes&&typeof parsedReg.campaignSharedNotes==='object')?parsedReg.campaignSharedNotes:{},

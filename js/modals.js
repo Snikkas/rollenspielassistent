@@ -517,6 +517,13 @@ export function openEnemyBannerMenu(anchorEl){
   if(canManage){
     if(items.length) items.push({type:'sep'});
     items.push({
+      icon:'🏷️',
+      label:'Kategorie ändern',
+      sub:em.category?`Aktuell: ${em.category}`:'Noch keine Kategorie gesetzt',
+      action:'edit-enemy-category',
+      dataset:{id:S.charId}
+    });
+    items.push({
       icon:em.archived?'↩️':'📦',
       label:em.archived?'Aus Archiv aktivieren':'Wegsortieren (Archivieren)',
       sub:em.archived?'Gegnerbogen wieder aktiv anzeigen':'In das Gegner-Archiv verschieben',
@@ -615,20 +622,21 @@ export function openLobbyCtxMenu(anchorEl){
   const iniIsGm=canManageCampaign(iniCampId);
   const canSeeNotifs=Boolean(CLOUD.currentUser||CLOUD.isAdmin);
   const notifCnt=canSeeNotifs?getUserNotifications().unreadCount:0;
+  const campQ=CLOUD.activeCampaignId?`&camp=${encodeURIComponent(CLOUD.activeCampaignId)}`:'';
   const items=[
     {type:'label',label:'Werkzeuge'},
     {icon:'🛠️',label:'Lokalen Bogen öffnen',sub:'Lokal gespeicherten Bogen direkt öffnen / testen',action:'open-local-sheet',href:'?sheet=1',tip:'Öffnet den lokal gespeicherten Charakterbogen (oder einen Test-Bogen) direkt ohne Cloud-Zwang (Mittelklick = neuer Tab)'},
-    ...(isUnderXl?[{icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Eigenständiges Live-Würfel-Fenster öffnen/schließen'}]:[]),
+    ...(isUnderXl?[{icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',href:`?lobby=1${campQ}&win=livedice`,active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Eigenständiges Live-Würfel-Fenster öffnen/schließen (Mittelklick = neuer Tab)'}]:[]),
     {icon:'🗺️',label:'Kampagnenkarte',sub:'Tokens, Paint und Maß',href:mapPageHref(),tip:'Öffnet die Kampagnenkarte als eigene Seite. Mittelklick öffnet einen neuen Tab.'},
-    ...(isCompact&&(iniSt.active||iniIsGm)?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Phase ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`P${iniSt.round}`:(INI.open?'Offen':''),tip:'Eigenständiges Initiative-Fenster öffnen/schließen'}]:[]),
+    ...(isCompact&&(iniSt.active||iniIsGm)?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Phase ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',href:`?lobby=1${campQ}&win=ini`,active:Boolean(INI.open),badge:iniSt.active?`P${iniSt.round}`:(INI.open?'Offen':''),tip:'Eigenständiges Initiative-Fenster öffnen/schließen (Mittelklick = neuer Tab)'}]:[]),
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},
-    ...(isCompact&&canSeeNotifs?[{icon:'🔔',label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen'}]:[]),
-    {icon:'📖',label:'Regeln & News',sub:'Regel-Wiki, Glossar & Patchnotes',action:'open-info',tip:'Regel-Wiki (Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen'},
-    {icon:'💬',label:'Feedback',sub:'An Admin senden & Antworten lesen',action:'open-feedback',tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen'},
-    {icon:'⚙️',label:'Optionen',sub:'Design, Farbschema & Hintergrund',action:'open-settings',tip:'Optionen & Design öffnen'},
+    ...(isCompact&&canSeeNotifs?[{icon:'🔔',label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',href:`?lobby=1${campQ}&modal=notifs`,active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen (Mittelklick = neuer Tab)'}]:[]),
+    {icon:'📖',label:'Regeln & News',sub:'Regel-Wiki, Glossar & Patchnotes',action:'open-info',href:`?lobby=1${campQ}&modal=info`,tip:'Regel-Wiki (Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen (Mittelklick = neuer Tab)'},
+    {icon:'💬',label:'Feedback',sub:'An Admin senden & Antworten lesen',action:'open-feedback',href:`?lobby=1${campQ}&modal=feedback`,tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen (Mittelklick = neuer Tab)'},
+    {icon:'⚙️',label:'Optionen',sub:'Design, Farbschema & Hintergrund',action:'open-settings',href:`?lobby=1${campQ}&modal=settings`,tip:'Optionen & Design öffnen (Mittelklick = neuer Tab)'},
     {icon:'🗺️',label:'Karten-Editor',sub:'Eigene Seite, nicht die Kampagnenkarte',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Dort Karten bauen, exportieren und importieren.'},
-    {icon:'👑',label:'Admin',sub:CLOUD.isAdmin?'Admin-Fenster & Verwaltung öffnen':'Admin-PIN & Verwaltung öffnen',action:'open-admin-panel',active:Boolean(CLOUD.isAdmin||UI.modal==='adminPanel'),badge:CLOUD.isAdmin?'Aktiv':'',tip:'Eigenständiges Admin-Fenster öffnen'}
+    {icon:'👑',label:'Admin',sub:CLOUD.isAdmin?'Admin-Fenster & Verwaltung öffnen':'Admin-PIN & Verwaltung öffnen',action:'open-admin-panel',href:`?lobby=1${campQ}&modal=admin`,active:Boolean(CLOUD.isAdmin||UI.modal==='adminPanel'),badge:CLOUD.isAdmin?'Aktiv':'',tip:'Eigenständiges Admin-Fenster öffnen (Mittelklick = neuer Tab)'}
   ];
   openCtxMenu({
     key:'hdr-lobby-menu',
@@ -674,7 +682,10 @@ export function renderHeader(){
   const notifCnt=(CLOUD.currentUser||CLOUD.isAdmin)?getUserNotifications().unreadCount:0;
   const syncState=!CLOUD.viewingRemote&&!UI.inLobby?getCloudSyncBadgeInfo().state:'saved';
   const hasSyncAlert=syncState==='error'||syncState==='offline';
-  const iniHdrBtn=(isLobby=false,extraCls='')=>showIniBtn?`<button type="button" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Phase ${iniSt.round}) – klicken zum Öffnen/Schließen`:'Initiative-Reihenfolge (SL) öffnen'}" class="${extraCls} btn ${INI.open?'btn-pri ring-1 ring-amber-400':iniSt.active?'border-amber-400/70 bg-amber-500/20 text-amber-200':'bdr-acc bg-acc-soft'} ${isLobby?'h-8 sm:h-9 px-2 sm:px-2.5 text-xs':'h-8 sm:h-9 px-1.5 sm:px-2 text-xs'} font-black shrink-0 tabular">⚡${iniSt.active?`<span class="px-1 rounded-full text-[9px] bg-amber-500 text-slate-950 font-black">P${iniSt.round}</span>`:(isLobby?'<span class="hidden xl:inline"> Ini</span>':'')}</button>`:'';
+  const campQ=CLOUD.activeCampaignId?`&amp;camp=${encodeURIComponent(CLOUD.activeCampaignId)}`:'';
+  const iniHdrBtn=(isLobby=false,extraCls='')=>showIniBtn?(isLobby
+    ?`<a href="?lobby=1${campQ}&amp;win=ini" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Phase ${iniSt.round}) – Mittelklick / Rechtsklick = neuer Tab`:'Initiative-Reihenfolge (SL) öffnen – Mittelklick / Rechtsklick = neuer Tab'}" class="${extraCls} btn ${INI.open?'btn-pri ring-1 ring-amber-400':iniSt.active?'border-amber-400/70 bg-amber-500/20 text-amber-200':'bdr-acc bg-acc-soft'} h-8 sm:h-9 px-2 sm:px-2.5 text-xs font-black shrink-0 tabular">⚡${iniSt.active?`<span class="px-1 rounded-full text-[9px] bg-amber-500 text-slate-950 font-black">P${iniSt.round}</span>`:'<span class="hidden xl:inline"> Ini</span>'}</a>`
+    :`<button type="button" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Phase ${iniSt.round}) – klicken zum Öffnen/Schließen`:'Initiative-Reihenfolge (SL) öffnen'}" class="${extraCls} btn ${INI.open?'btn-pri ring-1 ring-amber-400':iniSt.active?'border-amber-400/70 bg-amber-500/20 text-amber-200':'bdr-acc bg-acc-soft'} h-8 sm:h-9 px-1.5 sm:px-2 text-xs font-black shrink-0 tabular">⚡${iniSt.active?`<span class="px-1 rounded-full text-[9px] bg-amber-500 text-slate-950 font-black">P${iniSt.round}</span>`:''}</button>`):'';
   if(UI.inLobby){
     const lobbyMenuOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-lobby-menu');
     const lobbyDotCls=notifCnt>0
@@ -684,17 +695,17 @@ export function renderHeader(){
     $('hdrMount').innerHTML=`<div class="h-1 w-full accent-bar"></div><header class="hdr-glass"><div class="max-w-[1600px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2 sm:py-2.5 flex items-center justify-between gap-2 min-w-0">
       <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
         ${(()=>{const lg=CLOUD.registry?.lobbyLogo||'';const inner=lg?`<img src="${lg}" class="w-full h-full object-cover"/>`:'🏰';return (CLOUD.isAdmin||lg)?`<button type="button" data-action="pick-lobby-logo" aria-label="${CLOUD.isAdmin?'Lobby-Bild verwalten':'Lobby-Bild in Großansicht öffnen'}" data-tip="${CLOUD.isAdmin?'👑 Admin: Lobby-Bild verwalten (hochladen, Großansicht oder entfernen)':'Lobby-Bild in Großansicht öffnen'}" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0 cursor-pointer hover:opacity-90 transition-opacity">${inner}</button>`:`<div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0">${inner}</div>`;})()}
-        <div class="min-w-0">
+        <a href="?lobby=1${campQ}" data-action="noop" class="min-w-0 block no-underline">
           <h1 class="text-sm sm:text-lg font-black tracking-tight truncate leading-tight">Scherbensturm<span class="hidden min-[380px]:inline"> – Lobby</span></h1>
           <p class="hidden sm:block text-[11px] t-mut font-semibold truncate">Kampagnenzentrale, Charakterauswahl &amp; Live-Würfelkanal</p>
-        </div>
+        </a>
       </div>
       <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-        ${CLOUD.currentUser?renderUserNamePill(CLOUD.currentUser,{cls:'pill py-1 px-2 text-xs border-emerald-500/50 bg-emerald-500/15 text-emerald-300 max-w-[110px] sm:max-w-[180px]',showAvatar:true,tip:'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild)'}):`<span class="pill py-1 px-2 text-xs cursor-default opacity-75 shrink-0" data-tip="Gastmodus – Melde dich in der Lobby mit deinem Account an">🔒<span class="hidden sm:inline"> Gast</span></span>`}
+        ${CLOUD.currentUser?renderUserNamePill(CLOUD.currentUser,{cls:'pill py-1 px-2 text-xs border-emerald-500/50 bg-emerald-500/15 text-emerald-300 max-w-[110px] sm:max-w-[180px]',showAvatar:true,tip:'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild) – Mittelklick / Rechtsklick = neuer Tab'}):`<span class="pill py-1 px-2 text-xs cursor-default opacity-75 shrink-0" data-tip="Gastmodus – Melde dich in der Lobby mit deinem Account an">🔒<span class="hidden sm:inline"> Gast</span></span>`}
         ${iniHdrBtn(true,'hidden md:inline-flex')}
-        <button type="button" data-action="toggle-livedice" aria-label="Live-Würfel öffnen oder schließen" data-tip="Live-Würfel-Fenster öffnen/schließen" class="hidden xl:inline-flex btn ${LD.open?'btn-pri':'bdr-acc bg-acc-soft'} h-9 px-2.5 text-xs font-extrabold shrink-0">📡 <span>Live-Würfel</span> <span data-live-dice-cnt="1" class="px-1.5 rounded-full text-[10px] bg-black/25 tabular">${liveDiceCnt}</span></button>
+        <a href="?lobby=1${campQ}&amp;win=livedice" data-action="toggle-livedice" aria-label="Live-Würfel öffnen oder schließen" data-tip="Live-Würfel-Fenster öffnen/schließen (Mittelklick / Rechtsklick = neuer Tab)" class="hidden xl:inline-flex btn ${LD.open?'btn-pri':'bdr-acc bg-acc-soft'} h-9 px-2.5 text-xs font-extrabold shrink-0">📡 <span>Live-Würfel</span> <span data-live-dice-cnt="1" class="px-1.5 rounded-full text-[10px] bg-black/25 tabular">${liveDiceCnt}</span></a>
         <span class="hidden md:inline-flex">${renderNotifBellBtnHtml(true)}</span>
-        <button type="button" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen" class="btn ${D.open?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} h-8 sm:h-9 w-8 sm:w-9 xl:w-auto xl:px-3 p-0 text-sm xl:text-xs font-black shrink-0">🎲<span class="hidden xl:inline"> Würfeln</span></button>
+        <a href="?lobby=1${campQ}&amp;win=dice" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen (Mittelklick / Rechtsklick = neuer Tab)" class="btn ${D.open?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} h-8 sm:h-9 w-8 sm:w-9 xl:w-auto xl:px-3 p-0 text-sm xl:text-xs font-black shrink-0">🎲<span class="hidden xl:inline"> Würfeln</span></a>
         <button type="button" data-action="open-lobby-ctx-menu" aria-label="Lobby-Menü öffnen" aria-haspopup="menu" aria-expanded="${lobbyMenuOpen?'true':'false'}" data-tip="Weitere Lobby-Aktionen, Werkzeuge &amp; Admin-Login" class="btn relative ${lobbyMenuOpen?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} w-8 h-8 sm:w-9 sm:h-9 p-0 text-lg font-black leading-none shrink-0">⋮<span data-hdr-menu-dot="lobby" data-ini-act="${iniSt.active?'1':'0'}" data-is-admin="${CLOUD.isAdmin?'1':'0'}" aria-hidden="true" class="${lobbyDotResp}absolute top-1 right-1 w-2 h-2 rounded-full ${lobbyDotCls}"></span></button>
       </div>
     </div></header>`;
@@ -707,7 +718,7 @@ export function renderHeader(){
   const sheetDotCls=(notifCnt>0||hasSyncAlert)
     ?'bg-rose-500 ring-2 ring-slate-950/80'
     :(iniSt.active?'bg-amber-400':'hidden');
-  const viewBanner=CLOUD.viewingRemote?`<div class="bg-sky-500/20 border-b border-sky-400/50 px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-1.5 sm:gap-2"><div class="font-extrabold text-sky-300 flex items-center gap-1.5 min-w-0 flex-1"><span class="shrink-0">👁️</span><span class="truncate">Ansicht: <strong>${esc(S.profile.name||'Unbenannt')}</strong> (St. ${P.lvl})</span></div><div class="flex items-center gap-1 sm:gap-1.5 shrink-0"><button type="button" data-action="cloud-reload-view" aria-label="Ansicht aktualisieren" data-tip="Ansicht vom Server aktualisieren" class="btn py-1 px-2 text-xs border-sky-400/50 text-sky-200">🔄<span class="hidden sm:inline"> Aktualisieren</span></button><button type="button" data-action="cloud-adopt-copy" data-tip="Übernimmt diesen Charakter als neuen eigenen Bogen in deinen lokalen Speicher" class="btn btn-ok py-1 px-2 text-xs">📥<span class="hidden min-[380px]:inline"> Kopie</span><span class="hidden sm:inline"> übernehmen</span></button><button type="button" data-action="cloud-exit-view" class="btn btn-pri py-1 px-2 sm:px-3 text-xs">🔙<span class="hidden min-[360px]:inline"> Lobby</span></button></div></div></div>`:'';
+  const viewBanner=CLOUD.viewingRemote?`<div class="bg-sky-500/20 border-b border-sky-400/50 px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-1.5 sm:gap-2"><div class="font-extrabold text-sky-300 flex items-center gap-1.5 min-w-0 flex-1"><span class="shrink-0">👁️</span><span class="truncate">Ansicht: <strong>${esc(S.profile.name||'Unbenannt')}</strong> (St. ${P.lvl})</span></div><div class="flex items-center gap-1 sm:gap-1.5 shrink-0"><button type="button" data-action="cloud-reload-view" aria-label="Ansicht aktualisieren" data-tip="Ansicht vom Server aktualisieren" class="btn py-1 px-2 text-xs border-sky-400/50 text-sky-200">🔄<span class="hidden sm:inline"> Aktualisieren</span></button><button type="button" data-action="cloud-adopt-copy" data-tip="Übernimmt diesen Charakter als neuen eigenen Bogen in deinen lokalen Speicher" class="btn btn-ok py-1 px-2 text-xs">📥<span class="hidden min-[380px]:inline"> Kopie</span><span class="hidden sm:inline"> übernehmen</span></button><a href="?lobby=1" data-action="cloud-exit-view" class="btn btn-pri py-1 px-2 sm:px-3 text-xs">🔙<span class="hidden min-[360px]:inline"> Lobby</span></a></div></div></div>`:'';
   const enemyBanner=sheetIsEnemy?(()=>{
     const em=getEnemyMeta(S.charId);
     const allCamps=getCampaigns();
@@ -728,7 +739,9 @@ export function renderHeader(){
     return `<div class="${barCls} px-2.5 sm:px-5 lg:px-8 py-1.5 text-xs"><div class="max-w-[1600px] mx-auto flex items-center justify-between gap-2 min-w-0">
       <div class="flex items-center flex-wrap gap-1.5 min-w-0 flex-1">
         <span class="px-2 py-0.5 rounded-md text-[11px] font-black shrink-0 ${em.isEnemy?'bg-rose-500/25 text-rose-200 border border-rose-400/55':'bg-purple-500/25 text-purple-200 border border-purple-400/55'}">${em.isEnemy?'👹 GEGNER':'📋 VORLAGE'}<span class="hidden sm:inline">${em.isEnemy?'BOGEN':''}</span></span>
-        ${em.category?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/30 text-amber-200 border border-amber-400/35 truncate max-w-[120px] sm:max-w-[140px]">${esc(em.category)}</span>`:''}
+        ${canManage
+          ?`<button type="button" data-action="edit-enemy-category" data-id="${esc(S.charId)}" data-tip="Kategorie nachträglich ändern oder entfernen" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/30 hover:bg-amber-500/20 text-amber-200 border border-amber-400/40 truncate max-w-[160px] cursor-pointer transition-colors">${em.category?`🏷️ ${esc(em.category)} ✏️`:'+ 🏷️ Kategorie'}</button>`
+          :(em.category?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/30 text-amber-200 border border-amber-400/35 truncate max-w-[120px] sm:max-w-[140px]">${esc(em.category)}</span>`:'')}
         ${em.archived?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-slate-500/30 text-slate-200 border border-slate-400/45 shrink-0">📦<span class="hidden sm:inline"> Wegsortiert</span></span>`:''}
         ${assigned.length?`<span class="hidden md:inline-flex flex-wrap items-center gap-1 min-w-0">${assigned.map(c=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold border max-w-[160px] truncate ${c.vis?'bg-emerald-500/20 text-emerald-200 border-emerald-400/50':'bg-black/30 t-mut bdr-line'}">${c.vis?'👁️':'📁'} ${esc(c.name)}</span>`).join('')}</span>`:`<span class="text-[11px] t-mut hidden md:inline">Noch keiner Kampagne zugeordnet</span>`}
       </div>
@@ -738,7 +751,7 @@ export function renderHeader(){
         <button type="button" data-action="open-enemy-camp-picker" data-id="${esc(S.charId)}" aria-haspopup="menu" data-tip="Kampagnen per Mehrfachauswahl (Checkboxen) zuordnen" class="btn py-1 px-2 text-[11px] font-extrabold">🗺️ Kampagnen (${assigned.length})</button>`:''}
         ${quickCampId?`<button type="button" role="switch" aria-checked="${quickVis?'true':'false'}" data-action="toggle-enemy-dice-vis" data-id="${esc(S.charId)}" data-camp="${esc(quickCampId)}" data-tip="Sichtbarkeit im Würfelassistenten für „${esc(quickCampName)}“ umschalten" class="btn py-1 px-2 text-[11px] font-black ${quickVis?'!border-emerald-400 !bg-emerald-500/25 text-emerald-200':''}">${quickVis?'👁️ Würfel: AN':'🙈 Würfel: AUS'}</button>`:''}
         ${canManage?`<button type="button" data-action="toggle-enemy-archive" data-id="${esc(S.charId)}" data-tip="${em.archived?'Aus Archiv wiederherstellen':'Wegsortieren (Archivieren)'}" class="btn py-1 px-2 text-[11px] font-bold">${em.archived?'↩️ Aktivieren':'📦 Wegsortieren'}</button>`:''}
-        ${!CLOUD.viewingRemote?`<button type="button" data-action="open-lobby" class="btn py-1 px-2 text-[11px] font-extrabold">🏠 Lobby</button>`:''}
+        ${!CLOUD.viewingRemote?`<a href="?lobby=1" data-action="open-lobby" class="btn py-1 px-2 text-[11px] font-extrabold">🏠 Lobby</a>`:''}
       </div>
     </div></div>`;
   })():'';
@@ -2126,6 +2139,30 @@ export function renderModalBody(m,fromRenderAll=false){
         </div>
       </div>`,
       `${ctx.canEdit&&hasImg?`<button type="button" data-action="img-menu-remove" class="btn btn-err mr-auto">🗑️ Bild entfernen</button>`:''}<button type="button" data-action="close-modal" class="btn px-5">${UI.imgReturnModal==='adminPanel'?'← Zurück zum Admin-Fenster':(UI.imgReturnModal?'Zurück':'Schließen')}</button>`,'max-w-md');
+    return;
+  }
+  if(UI.modal==='editEnemyCategory'&&UI.editEnemyCatId){
+    const cid=String(UI.editEnemyCatId);
+    const ch=(CLOUD.list||[]).find(x=>x&&x.id===cid);
+    const nm=ch?.name||(S?.charId===cid?S.profile?.name:'')||'Gegner / Vorlage';
+    const curCat=getEnemyMeta(cid).category||'';
+    const existingCats=[...new Set([
+      ...Object.values(CLOUD.registry?.enemyMeta||{}).map(m=>String(m?.category||'').trim()),
+      ...(CLOUD.list||[]).map(x=>String(x?.enemyMeta?.category||'').trim())
+    ].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de'));
+    m.innerHTML=modalShell('🏷️ Kategorie ändern',`Für „${nm}“`,
+      `<form id="formEditEnemyCategory" class="space-y-3">
+        <div>
+          <label for="inpEditEnemyCat" class="block text-xs font-extrabold text-amber-300 mb-1">Kategorie (z. B. Untote, Bestie, Boss, Kultist…)</label>
+          <input id="inpEditEnemyCat" type="text" value="${esc(curCat)}" placeholder="Leer lassen zum Entfernen…" class="inp w-full py-2 px-3 text-sm font-bold"/>
+        </div>
+        ${existingCats.length?`<div class="space-y-1">
+          <div class="text-[10px] font-bold t-mut uppercase">Vorhandene Kategorien (anklicken zum Übernehmen):</div>
+          <div class="flex flex-wrap gap-1.5">${existingCats.map(c=>`<button type="button" data-action="pick-enemy-cat-preset" data-val="${esc(c)}" class="px-2 py-0.5 rounded-md border text-xs font-bold cursor-pointer ${curCat===c?'border-amber-400 bg-amber-500/25 text-amber-100':'bdr-line bg-black/25 t-mut hover:text-[var(--txt)]'}">🏷️ ${esc(c)}</button>`).join('')}</div>
+        </div>`:''}
+      </form>`,
+      `<button type="button" data-action="close-modal" class="btn">Abbrechen</button><button type="button" data-action="save-enemy-category" class="btn btn-ok px-5 font-black">💾 Speichern</button>`,'max-w-md');
+    setTimeout(()=>{const el=$('inpEditEnemyCat');if(el){el.focus();el.select();}},20);
     return;
   }
   if(UI.modal==='dupPwName'&&UI.dupPwWarn){

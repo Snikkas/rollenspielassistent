@@ -14,7 +14,7 @@ import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyMetaCloud, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive
+  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyMetaCloud, updateEnemyCategory, getEnemyFoldersForScope, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive
 } from './cloud.js';
 import {
   resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDiceRoll, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
@@ -88,7 +88,7 @@ function resolveStatusSpecHost(owner, id){
   return null;
 }
 
-let dragPwId=null, dragAugId=null, dragSecId=null, dragSkSecId=null, dragSkId=null, dragChrPw=null, dragChrSec=null, dragEqSec=null, dragEqItem=null, dragInvSecId=null, dragInvItemId=null, dragCampId=null, dragCnPageId=null, dragCnFolderId=null, dragTokenMarkerId=null, dragToken='';
+let dragPwId=null, dragAugId=null, dragSecId=null, dragSkSecId=null, dragSkId=null, dragChrPw=null, dragChrSec=null, dragEqSec=null, dragEqItem=null, dragInvSecId=null, dragInvItemId=null, dragCampId=null, dragCnPageId=null, dragCnFolderId=null, dragTokenMarkerId=null, dragEnemyId=null, dragEnemyScope='', dragToken='';
 let dragMouseY=null, dragScrollRaf=null;
 {
   const _initIconsCache=loadCustomIconsCache();
@@ -4267,6 +4267,111 @@ document.addEventListener('click',async e=>{
     case 'open-enemy-camp-picker': openEnemyCampaignPicker(el,el.dataset.id); break;
     case 'open-gm-template-add-picker': openGmTemplateAddPicker(el,el.dataset.camp||CLOUD.activeCampaignId); break;
     case 'open-lobby-enemy-menu': openLobbyEnemyMenu(el,el.dataset.id,el.dataset.camp||''); break;
+    case 'edit-enemy-category': {
+      const cid=String(el.dataset.id||(isEnemySheet(S)?S.charId:'')).trim();
+      if(!cid||!canManageEnemySheet(cid)){toast('🔒 Keine Berechtigung, die Kategorie zu ändern.');break;}
+      UI.editEnemyCatId=cid;
+      UI.modal='editEnemyCategory';
+      renderModal();
+      break;
+    }
+    case 'pick-enemy-cat-preset': {
+      const inp=$('inpEditEnemyCat');
+      if(inp){inp.value=el.dataset.val||'';inp.focus();}
+      break;
+    }
+    case 'save-enemy-category': {
+      const cid=String(UI.editEnemyCatId||'').trim();
+      const val=String($('inpEditEnemyCat')?.value||'').trim();
+      if(cid){
+        updateEnemyCategory(cid,val).then(ok=>{
+          if(ok){
+            UI.modal=null; UI.editEnemyCatId='';
+            renderModal();
+            if(UI.inLobby) renderMain();
+            else renderHeader();
+          }
+        });
+      }
+      break;
+    }
+    case 'select-enemy-folder': {
+      const sc=String(el.dataset.scope||'__templates__').trim()||'__templates__';
+      const fid=String(el.dataset.fid||'');
+      if(!CLOUD.gmEnemyFolderByCamp||typeof CLOUD.gmEnemyFolderByCamp!=='object') CLOUD.gmEnemyFolderByCamp={};
+      CLOUD.gmEnemyFolderByCamp[sc]=fid;
+      if(sc==='__templates__') refreshTemplatesGridDOM();
+      else refreshGmEnemiesGridDOM();
+      break;
+    }
+    case 'open-create-enemy-folder': {
+      const sc=String(el.dataset.scope||'__templates__').trim()||'__templates__';
+      if(!CLOUD.enemyFolderCreateOpen||typeof CLOUD.enemyFolderCreateOpen!=='object') CLOUD.enemyFolderCreateOpen={};
+      CLOUD.enemyFolderRenameId=''; CLOUD.enemyFolderDelAskId='';
+      CLOUD.enemyFolderCreateOpen[sc]=true;
+      if(sc==='__templates__') refreshTemplatesGridDOM();
+      else refreshGmEnemiesGridDOM();
+      setTimeout(()=>document.querySelector(`[data-enemy-folder-new-inp="${CSS.escape?CSS.escape(sc):sc}"]`)?.focus(),20);
+      break;
+    }
+    case 'create-enemy-folder-confirm': {
+      const sc=String(el.dataset.scope||'__templates__').trim()||'__templates__';
+      const moveCid=String(el.dataset.moveCid||'').trim();
+      const inp=document.querySelector(`[data-enemy-folder-new-inp="${CSS.escape?CSS.escape(sc):sc}"]`);
+      const name=String(inp?.value||'').trim();
+      if(!name){toast('Bitte einen Ordnernamen eingeben.');inp?.focus();break;}
+      if(CLOUD.enemyFolderCreateOpen) delete CLOUD.enemyFolderCreateOpen[sc];
+      createEnemyFolder(sc,name).then(async f=>{
+        if(f&&moveCid) await moveEnemyToFolder(moveCid,sc,f.id);
+        if(UI.inLobby){
+          if(sc==='__templates__') refreshTemplatesGridDOM();
+          else refreshGmEnemiesGridDOM();
+        }
+      });
+      break;
+    }
+    case 'ask-rename-enemy-folder': {
+      const fid=String(el.dataset.fid||'').trim();
+      CLOUD.enemyFolderRenameId=fid; CLOUD.enemyFolderDelAskId='';
+      if(UI.inLobby){refreshGmEnemiesGridDOM();refreshTemplatesGridDOM();}
+      setTimeout(()=>{const inp=document.querySelector(`[data-enemy-folder-rename-inp="${CSS.escape?CSS.escape(fid):fid}"]`);if(inp){inp.focus();inp.select();}},20);
+      break;
+    }
+    case 'save-enemy-folder-rename': {
+      const fid=String(el.dataset.fid||'').trim();
+      const inp=document.querySelector(`[data-enemy-folder-rename-inp="${CSS.escape?CSS.escape(fid):fid}"]`);
+      const name=String(inp?.value||'').trim();
+      if(!name){toast('Bitte einen Ordnernamen eingeben.');inp?.focus();break;}
+      CLOUD.enemyFolderRenameId='';
+      renameEnemyFolder(fid,name).then(()=>{
+        if(UI.inLobby){refreshGmEnemiesGridDOM();refreshTemplatesGridDOM();}
+      });
+      break;
+    }
+    case 'ask-del-enemy-folder': {
+      CLOUD.enemyFolderDelAskId=String(el.dataset.fid||'').trim();
+      CLOUD.enemyFolderRenameId='';
+      if(UI.inLobby){refreshGmEnemiesGridDOM();refreshTemplatesGridDOM();}
+      break;
+    }
+    case 'confirm-del-enemy-folder': {
+      const fid=String(el.dataset.fid||'').trim();
+      CLOUD.enemyFolderDelAskId='';
+      deleteEnemyFolder(fid).then(()=>{
+        if(UI.inLobby){refreshGmEnemiesGridDOM();refreshTemplatesGridDOM();}
+      });
+      break;
+    }
+    case 'cancel-enemy-folder-edit': {
+      const sc=String(el.dataset.scope||'').trim();
+      CLOUD.enemyFolderRenameId=''; CLOUD.enemyFolderDelAskId='';
+      if(CLOUD.enemyFolderCreateOpen){
+        if(sc) delete CLOUD.enemyFolderCreateOpen[sc];
+        else CLOUD.enemyFolderCreateOpen={};
+      }
+      if(UI.inLobby){refreshGmEnemiesGridDOM();refreshTemplatesGridDOM();}
+      break;
+    }
     case 'lobby-open-dice': D.open=true; bringWinToFront('dice'); ensureLobbyNeutralDiceOnOpen(); if(!isLobbyNeutralDice()){invalidateModsCache();syncDiceFromSheet();} renderHeader(); renderDice(); break;
     case 'lobby-quick-roll': ensureLobbyNeutralDiceOnOpen(); syncDiceFromSheet(); executeDiceRoll(); break;
     case 'toggle-dice-toast': CLOUD.diceToast=!CLOUD.diceToast; try{localStorage.setItem('scherbensturm_dice_toast',CLOUD.diceToast?'1':'0');}catch(e){} updateLobbyLiveDiceDOM(); toast(CLOUD.diceToast?'🔔 Live-Wurf-Popups aktiviert':'🔕 Live-Wurf-Popups stummgeschaltet'); break;
@@ -7286,6 +7391,21 @@ document.addEventListener('submit',e=>{
   }
   if(id==='formAdminUnlock'){performAdminUnlock();return;}
   if(id==='formAdminChangePin'){performAdminChangePin();return;}
+  if(id==='formEditEnemyCategory'){
+    const cid=String(UI.editEnemyCatId||'').trim();
+    const val=String($('inpEditEnemyCat')?.value||'').trim();
+    if(cid){
+      updateEnemyCategory(cid,val).then(ok=>{
+        if(ok){
+          UI.modal=null; UI.editEnemyCatId='';
+          renderModal();
+          if(UI.inLobby) renderMain();
+          else renderHeader();
+        }
+      });
+    }
+    return;
+  }
   if(id==='formAddSkill2') upsertSkill($('skName2').value,$('skAttr2').value,$('skCat2').value,$('skRank2').value,'Fertigkeiten',$('skBonOvr2')?$('skBonOvr2').value:'',$('skSec2')?$('skSec2').value:'');
   else if(id==='formAddSkillChron') upsertSkill($('skNameChr').value,$('skAttrChr')?$('skAttrChr').value:'PR',$('skCatChr').value,$('skRankChr').value,'Chronik');
   else if(id==='formAddEp'){const add=toInt($('inpAddEp').value,0);if(add!==0){applyEp(S.progression.ep+add,`${fmtSign(add)} EP`);renderAll();}}
@@ -7343,7 +7463,7 @@ document.addEventListener('submit',e=>{
   }
 });
 
-const isAnyDragging=()=>Boolean(dragPwId||dragAugId||dragSecId||dragSkSecId||dragSkId||dragChrPw||dragChrSec||dragEqSec||dragEqItem||dragInvSecId||dragInvItemId||dragCampId||dragCnPageId||dragCnFolderId||dragToken);
+const isAnyDragging=()=>Boolean(dragPwId||dragAugId||dragSecId||dragSkSecId||dragSkId||dragChrPw||dragChrSec||dragEqSec||dragEqItem||dragInvSecId||dragInvItemId||dragCampId||dragCnPageId||dragCnFolderId||dragEnemyId||dragToken);
 function stopDragAutoScroll(){
   dragMouseY=null;
   if(dragScrollRaf){cancelAnimationFrame(dragScrollRaf);dragScrollRaf=null;}
@@ -7443,13 +7563,24 @@ document.addEventListener('wheel',ev=>{
 },{passive:false});
 
 document.addEventListener('dragstart',e=>{
-  dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragToken='';
+  dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope=''; dragToken='';
   const tmEl=e.target.closest?.('[data-drag-tmarker]');
   if(tmEl&&UI.modal==='tokenMarkers'&&canManageIconsOrMarkers()){
     if(e.target.closest('input,button')){e.preventDefault();return;}
     dragTokenMarkerId=tmEl.dataset.dragTmarker;
     e.dataTransfer.effectAllowed='move';
     e.dataTransfer.setData('text/plain',dragTokenMarkerId);
+    return;
+  }
+  const enemyEl=e.target.closest?.('[data-drag-enemy]');
+  if(enemyEl){
+    if(e.target.closest('input,select,textarea,button,a')){return;}
+    dragEnemyId=enemyEl.dataset.dragEnemy||'';
+    dragEnemyScope=enemyEl.dataset.dragEnemyScope||'__templates__';
+    e.dataTransfer.effectAllowed='move';
+    e.dataTransfer.setData('text/plain',dragEnemyId);
+    enemyEl.classList.add('opacity-60');
+    dragMouseY=e.clientY; startDragAutoScroll();
     return;
   }
   const cnPgEl=e.target.closest('[data-drag-cnpage]');
@@ -7539,10 +7670,23 @@ document.addEventListener('dragend',()=>{
   document.querySelectorAll('.sk-drop-over').forEach(x=>x.classList.remove('sk-drop-over'));
   document.querySelectorAll('[data-drop-tmarker].ring-2,#tokenMarkerDropZone.ring-2').forEach(el=>el.classList.remove('ring-2','ring-sky-400'));
   document.querySelectorAll('[data-admin-icon-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400'));
-  dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null;
+  document.querySelectorAll('[data-enemy-folder-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400','bg-amber-500/25'));
+  document.querySelectorAll('[data-drag-enemy].opacity-60').forEach(el=>el.classList.remove('opacity-60'));
+  dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope='';
   dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragToken='';
 });
 document.addEventListener('dragover',e=>{
+  if(dragEnemyId){
+    const dropFld=e.target?.closest?.('[data-enemy-folder-drop]');
+    if(dropFld && (dropFld.dataset.dropScope||'__templates__')===dragEnemyScope){
+      e.preventDefault();
+      if(e.dataTransfer) e.dataTransfer.dropEffect='move';
+      document.querySelectorAll('[data-enemy-folder-drop].ring-2').forEach(el=>{if(el!==dropFld) el.classList.remove('ring-2','ring-amber-400','bg-amber-500/25');});
+      dropFld.classList.add('ring-2','ring-amber-400','bg-amber-500/25');
+      dragMouseY=e.clientY; startDragAutoScroll();
+      return;
+    }
+  }
   const adminIconDrop=e.target?.closest?.('[data-admin-icon-drop]');
   if(adminIconDrop && UI.modal==='adminIcons' && canManageIconsOrMarkers()){
     e.preventDefault();
@@ -7753,6 +7897,10 @@ document.addEventListener('dragover',e=>{
   }
 });
 document.addEventListener('dragleave',e=>{
+  const enemyDrop=e.target?.closest?.('[data-enemy-folder-drop]');
+  if(enemyDrop && (!e.relatedTarget || !enemyDrop.contains(e.relatedTarget))){
+    enemyDrop.classList.remove('ring-2','ring-amber-400','bg-amber-500/25');
+  }
   const adminIconDrop=e.target?.closest?.('[data-admin-icon-drop]');
   if(adminIconDrop && (!e.relatedTarget || !adminIconDrop.contains(e.relatedTarget))){
     adminIconDrop.classList.remove('ring-2','ring-amber-400');
@@ -7799,6 +7947,26 @@ document.addEventListener('dragleave',e=>{
   ['[data-sk-row]','[data-chr-pw]','[data-drop-cnpage]'].forEach(sel=>{const x=e.target.closest?.(sel);if(x)x.classList.remove('sk-drop-over');});
 });
 document.addEventListener('drop',e=>{
+  if(dragEnemyId){
+    document.querySelectorAll('[data-enemy-folder-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400','bg-amber-500/25'));
+    document.querySelectorAll('[data-drag-enemy].opacity-60').forEach(el=>el.classList.remove('opacity-60'));
+    const dropFld=e.target?.closest?.('[data-enemy-folder-drop]');
+    const srcCid=dragEnemyId, srcScope=dragEnemyScope||'__templates__';
+    dragEnemyId=null; dragEnemyScope='';
+    stopDragAutoScroll();
+    if(dropFld && (dropFld.dataset.dropScope||'__templates__')===srcScope){
+      e.preventDefault();
+      e.stopPropagation();
+      const targetFid=String(dropFld.dataset.enemyFolderDrop||'').trim();
+      moveEnemyToFolder(srcCid,srcScope,targetFid).then(()=>{
+        if(UI.inLobby){
+          if(srcScope==='__templates__') refreshTemplatesGridDOM();
+          else refreshGmEnemiesGridDOM();
+        }
+      });
+    }
+    return;
+  }
   const adminIconDrop=e.target?.closest?.('[data-admin-icon-drop]');
   if(adminIconDrop && UI.modal==='adminIcons'){
     e.preventDefault();
@@ -8410,6 +8578,41 @@ document.addEventListener('paste',e=>{
 });
 
 document.addEventListener('keydown',e=>{
+  if((e.key==='Enter'||e.key===' ')&&e.target?.getAttribute?.('role')==='button'&&e.target?.dataset?.action&&!e.target.closest('input,textarea,select,[contenteditable="true"]')){
+    e.preventDefault();
+    e.target.click();
+    return;
+  }
+  if(e.target?.dataset?.enemyFolderNewInp){
+    const sc=e.target.dataset.enemyFolderNewInp||'__templates__';
+    if(e.key==='Enter'){
+      e.preventDefault();
+      const btn=document.querySelector(`[data-action="create-enemy-folder-confirm"][data-scope="${CSS.escape?CSS.escape(sc):sc}"]`);
+      if(btn) btn.click();
+      return;
+    }
+    if(e.key==='Escape'){
+      e.preventDefault();
+      if(CLOUD.enemyFolderCreateOpen) delete CLOUD.enemyFolderCreateOpen[sc];
+      if(UI.inLobby){if(sc==='__templates__') refreshTemplatesGridDOM(); else refreshGmEnemiesGridDOM();}
+      return;
+    }
+  }
+  if(e.target?.dataset?.enemyFolderRenameInp){
+    const fid=e.target.dataset.enemyFolderRenameInp||'';
+    if(e.key==='Enter'){
+      e.preventDefault();
+      const btn=document.querySelector(`[data-action="save-enemy-folder-rename"][data-fid="${CSS.escape?CSS.escape(fid):fid}"]`);
+      if(btn) btn.click();
+      return;
+    }
+    if(e.key==='Escape'){
+      e.preventDefault();
+      CLOUD.enemyFolderRenameId='';
+      if(UI.inLobby){refreshGmEnemiesGridDOM();refreshTemplatesGridDOM();}
+      return;
+    }
+  }
   if(e.key==='Enter'&&e.target?.dataset?.diceCustom){
     e.preventDefault();
     rollCustomDice();
@@ -8867,6 +9070,7 @@ load();
 refreshUserNotificationsBg(false);
 fetchCustomIcons(false);
 fetchTokenMarkers(false);
+document.addEventListener('scherbensturm:rerender-lobby',()=>{ if(UI.inLobby) renderMain(); });
 const params=new URLSearchParams(window.location.search);
 const reqCharId=(params.get('char')||'').trim();
 const reqViewOnly=params.get('view')==='1';
@@ -8875,6 +9079,49 @@ const forceSheet=params.get('sheet')==='1';
 const forceLobby=params.get('lobby')==='1';
 const forceMap=params.get('karte')==='1';
 const forceEditor=params.get('editor')==='1';
+const reqCamp=(params.get('camp')||'').trim();
+const reqWin=(params.get('win')||'').trim().toLowerCase();
+const reqModal=(params.get('modal')||'').trim().toLowerCase();
+const reqUser=(params.get('user')||'').trim();
+const reqMine=params.get('mine')==='1';
+const reqNewChar=params.get('newchar')==='1';
+const reqNewTpl=params.get('newtpl')==='1';
+const reqTplCamp=(params.get('tplcamp')||'').trim();
+const reqTemplates=params.get('templates')==='1';
+const reqGmEnemies=params.get('gmenemies')==='1';
+const reqPubNotes=params.get('pubnotes')==='1';
+function applyPostBootUrlIntents(){
+  if(reqCamp){
+    setActiveCampaign(reqCamp);
+  }
+  if(reqWin==='dice'){
+    D.open=true; bringWinToFront('dice');
+    if(UI.inLobby) ensureLobbyNeutralDiceOnOpen();
+    renderHeader(); renderDice();
+  }else if(reqWin==='livedice'){
+    LD.open=true; bringWinToFront('livedice');
+    renderHeader(); renderLiveDice();
+  }else if(reqWin==='ini'){
+    INI.open=true; bringWinToFront('ini');
+    renderHeader(); renderInitiativeWindow();
+  }
+  if(reqModal==='admin'){
+    openAdminPanel();
+  }else if(reqModal==='profile'){
+    const targetUser=reqUser||CLOUD.currentUser||'';
+    if(targetUser) openUserProfile(targetUser);
+  }else if(reqModal==='settings'){
+    S.appearance.editScope=UI.inLobby?'lobby':S.activeTab;
+    UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal();
+  }else if(reqModal==='info'){
+    UI.modal='info'; renderModal();
+    if(UI.infoTab==='patchnotes'&&!PATCHNOTES.loaded&&!PATCHNOTES.loading) fetchPatchnotes(false);
+  }else if(reqModal==='feedback'){
+    UI.modal='feedback'; FEEDBACK.activeTab=CLOUD.isAdmin?'admin':'write'; renderModal(); fetchFeedback(true);
+  }else if(reqModal==='notifs'){
+    if(CLOUD.currentUser||CLOUD.isAdmin){ UI.modal='notifs'; renderModal(); refreshUserNotificationsBg(true); }
+  }
+}
 if(forceMap||forceEditor){
   UI.mapOpen=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null;
   document.body.classList.add('map-mode');
@@ -8902,10 +9149,31 @@ if(forceMap||forceEditor){
   fetchLobbyList(true);
 }else{
   UI.inLobby=true; UI.sheetLoaded=false; UI.modal=null;
+  if(reqCamp) setActiveCampaign(reqCamp);
+  if(reqMine&&CLOUD.currentUser) CLOUD.filterMine=true;
+  if(reqNewChar&&CLOUD.currentUser) CLOUD.newCharOpen=true;
+  if(reqTemplates) CLOUD.templatesOpen=true;
+  if(reqGmEnemies) CLOUD.gmEnemiesOpen=true;
+  if(reqPubNotes) CLOUD.publicNotesOpen=true;
+  if(reqNewTpl){
+    CLOUD.newTemplateOpen=true;
+    if(reqTplCamp){ CLOUD.newTemplateAsEnemyCampId=reqTplCamp; CLOUD.gmEnemiesOpen=true; }
+    else { CLOUD.newTemplateAsEnemyCampId=''; CLOUD.templatesOpen=true; }
+  }
   applySessionTheme({allowSheetFallback:false});
   resetDiceToLobbyNeutral();
   renderAll(false);
-  fetchLobbyList(true);
+  applyPostBootUrlIntents();
+  fetchLobbyList(true).then(()=>{
+    if(reqCamp){
+      setActiveCampaign(reqCamp);
+      if(UI.inLobby) renderMain();
+    }
+    if(reqModal==='profile'){
+      const targetUser=reqUser||CLOUD.currentUser||'';
+      if(targetUser&&UI.modal!=='userProfile') openUserProfile(targetUser);
+    }
+  });
 }
 
 const WIN_CFG={
