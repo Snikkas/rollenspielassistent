@@ -584,6 +584,76 @@ export function describeArmorTagModsShort(tagDef, xVal=null){
   });
 }
 
+export function getStatusSpecKeys(sp){
+  if(!sp||typeof sp!=='object') return [];
+  if(Array.isArray(sp.statusKeys)&&sp.statusKeys.length){
+    return [...new Set(sp.statusKeys.map(k=>String(k||'').trim()).filter(Boolean))];
+  }
+  const single=String(sp.statusKey||'').trim();
+  return single?[single]:[];
+}
+export function statusSpecsShareTarget(spA, spB){
+  if(!spA||!spB) return false;
+  const aSelf=spA.target==='self';
+  const bSelf=spB.target==='self';
+  return aSelf===bSelf;
+}
+export function getConflictingStatusKeysForSpec(list, sIdx, overrideOp=null, overrideTarget=null){
+  const out=new Set();
+  if(!Array.isArray(list)||!list.length) return out;
+  const cur=list[sIdx]||{};
+  const myOp=overrideOp||(cur.op==='remove'?'remove':'apply');
+  const myTarget=overrideTarget||cur.target||'target';
+  const oppOp=myOp==='remove'?'apply':'remove';
+  list.forEach((other, idx)=>{
+    if(idx===sIdx||!other||typeof other!=='object') return;
+    const oOp=other.op==='remove'?'remove':'apply';
+    if(oOp!==oppOp) return;
+    if(!statusSpecsShareTarget({target:myTarget}, other)) return;
+    if(other.mode==='choice'||other.mode==='any') return;
+    getStatusSpecKeys(other).forEach(k=>out.add(k));
+  });
+  return out;
+}
+export function pickFirstNonConflictingStatusKey(list, op, target, preferredKeys=[], allDefs=STATUS_DEFS){
+  const blocked=new Set();
+  const oppOp=op==='remove'?'apply':'remove';
+  (Array.isArray(list)?list:[]).forEach(other=>{
+    if(!other||typeof other!=='object') return;
+    const oOp=other.op==='remove'?'remove':'apply';
+    if(oOp!==oppOp) return;
+    if(!statusSpecsShareTarget({target}, other)) return;
+    if(other.mode==='choice'||other.mode==='any') return;
+    getStatusSpecKeys(other).forEach(k=>blocked.add(k));
+  });
+  for(const pk of preferredKeys){
+    const k=String(pk||'').trim();
+    if(k&&!blocked.has(k)) return k;
+  }
+  for(const d of (allDefs||STATUS_DEFS)){
+    if(d&&d.k&&!blocked.has(d.k)) return d.k;
+  }
+  return preferredKeys[0]||'gestaerkt';
+}
+export function guardStatusOpsNoConflict(entries){
+  const list=Array.isArray(entries)?entries.filter(Boolean):[];
+  const applyKeys=new Set();
+  const removeKeys=new Set();
+  list.forEach(e=>{
+    const k=String(e.k||e.statusKey||'').trim();
+    if(!k) return;
+    if(e.op==='remove') removeKeys.add(k);
+    else applyKeys.add(k);
+  });
+  const conflictKeys=new Set();
+  applyKeys.forEach(k=>{ if(removeKeys.has(k)) conflictKeys.add(k); });
+  if(!conflictKeys.size) return { entries: list, conflictKeys: [] };
+  return {
+    entries: list.filter(e=>!conflictKeys.has(String(e.k||e.statusKey||'').trim())),
+    conflictKeys: [...conflictKeys]
+  };
+}
+
 export function normStatusSpec(raw){
   if(!raw||typeof raw!=='object') return null;
   const op=raw.op==='remove'?'remove':'apply';
@@ -592,7 +662,10 @@ export function normStatusSpec(raw){
   const validDurs=['default','manual','turnEnd','turnStart','phaseEnd','phases','phaseStart','turns','nextOwnTurn','until_pause','until_rest'];
   const durType=validDurs.includes(raw.durType)?raw.durType:'default';
   const choices=Array.isArray(raw.choices)?[...new Set(raw.choices.map(c=>String(c||'').trim()).filter(Boolean))]:[];
-  const statusKey=String(raw.statusKey||'').trim()||(choices[0]||'gestaerkt');
+  const rawKeys=Array.isArray(raw.statusKeys)?[...new Set(raw.statusKeys.map(c=>String(c||'').trim()).filter(Boolean))]:[];
+  const singleKey=String(raw.statusKey||'').trim();
+  const statusKeys=rawKeys.length?rawKeys:(singleKey?[singleKey]:[(choices[0]||'gestaerkt')]);
+  const statusKey=statusKeys[0]||'gestaerkt';
   const rawTarget=raw.target==='choose'?'target':raw.target;
   const target=['self','target','multi'].includes(rawTarget)?rawTarget:'target';
   return {
@@ -601,6 +674,7 @@ export function normStatusSpec(raw){
     removeMode,
     mode,
     statusKey,
+    statusKeys,
     choices:mode==='choice'?(choices.length?choices:['gestaerkt','beweglich','konzentriert','entschlossen']):choices,
     target,
     stacks:String(raw.stacks??'1').trim()||'1',

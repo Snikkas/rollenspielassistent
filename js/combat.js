@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save
+  S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getStatusSpecKeys, guardStatusOpsNoConflict, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save
 } from './state.js';
 import {
   calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal, evalDynamicFormula, getStatusDamageMods, getArmorTagProtBonus
@@ -1007,20 +1007,28 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
   if(!isLob && effPw && anyHitOk && D.autoSpendPwCost !== false){
     const selfTrigSpecs = pwSpecs.filter(sp => sp && sp.target === 'self' && sp.mode === 'fixed' && (sp.triggerWhen === 'on_hit' || (sp.triggerWhen === 'on_crit' && anyHitCrit)));
     if(selfTrigSpecs.length){
-      const entries = selfTrigSpecs.map(sp => {
+      const rawEntries = selfTrigSpecs.flatMap(sp => {
         const stkStr = String(sp.stacks || '1').trim();
         const evStk = /^\d+$/.test(stkStr) ? parseInt(stkStr, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkStr, null, S)?.value || 1));
-        return { op: sp.op === 'remove' ? 'remove' : 'apply', removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all', k: sp.statusKey, stacks: evStk, durType: sp.durType || 'default', durN: sp.durN || 1, durOwner: sp.durOwner || 'target', overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir || 1 };
+        return getStatusSpecKeys(sp).map(k => ({
+          op: sp.op === 'remove' ? 'remove' : 'apply',
+          removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
+          k, stacks: evStk, durType: sp.durType || 'default', durN: sp.durN || 1, durOwner: sp.durOwner || 'target',
+          overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir || 1
+        }));
       });
-      const nm = String(effPw.item?.name || '').trim() || 'Kraft';
-      const stRes = applyStatusFromDeployOrOffer(entries, { srcKind: effPw.kind, srcId: effPw.item.id, srcName: nm, casterCharId: S.charId || '' }, S);
-      if(stRes.appliedParts.length){
-        logChron(`✨ „${nm}“ (Erfolg): ${stRes.appliedParts.join(', ')}.`, { kind: effPw.kind, refId: effPw.item.id, name: nm });
-        toast(`✨ Statuseffekt aktiv: ${stRes.appliedParts.join(', ')}`);
-        save();
-        hooks.syncLiveCalculations?.(false);
-        hooks.renderHeader?.();
-        hooks.renderMain?.();
+      const guarded = guardStatusOpsNoConflict(rawEntries);
+      if(guarded.entries.length){
+        const nm = String(effPw.item?.name || '').trim() || 'Kraft';
+        const stRes = applyStatusFromDeployOrOffer(guarded.entries, { srcKind: effPw.kind, srcId: effPw.item.id, srcName: nm, casterCharId: S.charId || '' }, S);
+        if(stRes.appliedParts.length){
+          logChron(`✨ „${nm}“ (Erfolg): ${stRes.appliedParts.join(', ')}.`, { kind: effPw.kind, refId: effPw.item.id, name: nm });
+          toast(`✨ Statuseffekt aktiv: ${stRes.appliedParts.join(', ')}`);
+          save();
+          hooks.syncLiveCalculations?.(false);
+          hooks.renderHeader?.();
+          hooks.renderMain?.();
+        }
       }
     }
   }
@@ -1240,31 +1248,37 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
         ...(Array.isArray(ammo?.inflictStatuses) ? ammo.inflictStatuses : []),
         ...(Array.isArray(effPw?.item?.fxStatusSpecs) ? effPw.item.fxStatusSpecs.filter(sp => sp && sp.target !== 'self') : [])
       ];
-      return specs.map(sp => {
-        const k = sp.mode === 'choice' ? (sp.choices?.[0] || sp.statusKey) : sp.statusKey;
-        const def = findStatusDef(k, S);
-        if(!def && sp.op !== 'remove') return null;
-        if(!k) return null;
+      const rawOffers = specs.flatMap(sp => {
+        if(!sp || typeof sp !== 'object') return [];
+        const keys = sp.mode === 'choice'
+          ? [sp.choices?.[0] || sp.statusKey]
+          : (sp.mode === 'any' ? [sp.statusKey] : getStatusSpecKeys(sp));
         const stkRaw = String(sp.stacks || '1').trim();
         const stk = /^\d+$/.test(stkRaw) ? parseInt(stkRaw, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkRaw, null, S)?.value || 1));
         const trig = sp.triggerWhen || 'on_hit';
         const checked = trig === 'always' || trig === 'on_hit' || (trig === 'on_crit' && Boolean(isCritHit));
-        const payload = buildStatusOfferPayloadEntry({
-          op: sp.op === 'remove' ? 'remove' : 'apply',
-          removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
-          k: def ? def.k : k,
-          name: def ? def.name : k,
-          stacks: stk,
-          durType: sp.durType || 'default',
-          durN: sp.durN || 1,
-          durOwner: sp.durOwner || 'target',
-          overrideInternal: Boolean(sp.overrideInternal),
-          iniDir: sp.iniDir || 1,
-          checked
-        }, S);
-        if(payload) payload.autoSyncEligible = Boolean(checked && sp.mode !== 'choice' && sp.mode !== 'any');
-        return payload;
-      }).filter(Boolean);
+        return keys.map(k => {
+          if(!k) return null;
+          const def = findStatusDef(k, S);
+          if(!def && sp.op !== 'remove') return null;
+          const payload = buildStatusOfferPayloadEntry({
+            op: sp.op === 'remove' ? 'remove' : 'apply',
+            removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
+            k: def ? def.k : k,
+            name: def ? def.name : k,
+            stacks: stk,
+            durType: sp.durType || 'default',
+            durN: sp.durN || 1,
+            durOwner: sp.durOwner || 'target',
+            overrideInternal: Boolean(sp.overrideInternal),
+            iniDir: sp.iniDir || 1,
+            checked
+          }, S);
+          if(payload) payload.autoSyncEligible = Boolean(checked && sp.mode !== 'choice' && sp.mode !== 'any');
+          return payload;
+        }).filter(Boolean);
+      });
+      return guardStatusOpsNoConflict(rawOffers).entries;
     };
     const hitPools = isStatusOnlyHit ? ['lp'] : poolsToSpawn;
     hitPools.forEach((pKey, pIdx) => {

@@ -8,7 +8,7 @@ import {
   hooks
 } from '../ui-hooks.js';
 import {
-  openCtxMenu, toast, save, getWeaponSubtype, isArmorShield, getArmorSubtype, fmtCustomValSummarySuffix, renderLinkedAmmoCustomDmgHtml, isWeaponMassiv, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, getMeleeAttrDmgType, getDmgTypeLabel, getSheetMlpDmgTypeList, syncEquipmentToInventory, S, D, isMobileLayout, UI
+  openCtxMenu, toast, save, getWeaponSubtype, isArmorShield, getArmorSubtype, fmtCustomValSummarySuffix, renderLinkedAmmoCustomDmgHtml, isWeaponMassiv, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, getMeleeAttrDmgType, getDmgTypeLabel, getSheetMlpDmgTypeList, syncEquipmentToInventory, getStatusSpecKeys, S, D, isMobileLayout, UI
 } from '../state.js';
 import {
   invalidateModsCache, calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, getEqModStatOptions, getEqModAdvDisOptions, formatEqModTargetLabel, formatEqModShort, getTagDesc, fmtAdvSrcLines, getAttrTot, getSkBonus, findEqItem, getMentalArmorSummary, getAvailableUseResources, getResLabel, getSecCol, evalEqStatVal, buildEqDynFormulaSpec, fmtEvalCustomValSummarySuffix, getDynVarGroups, getDynPresetSelectVal
@@ -29,11 +29,14 @@ import {
 function renderEqInflictStatusBlock(ownerKind, item){
   const list=Array.isArray(item?.inflictStatuses)?item.inflictStatuses:[];
   const open=Boolean(UI.eqStatusOpen?.[`${ownerKind}:${item.id}`])||list.length>0;
+  const applyCnt=list.filter(sp=>sp&&sp.op!=='remove').reduce((sum,sp)=>sum+Math.max(1,getStatusSpecKeys(sp).length),0);
+  const removeCnt=list.filter(sp=>sp&&sp.op==='remove').reduce((sum,sp)=>sum+Math.max(1,getStatusSpecKeys(sp).length),0);
   return `<div class="pt-2 border-t bdr-line space-y-1.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <button type="button" data-action="toggle-eq-stspec-open" data-owner="${ownerKind}" data-id="${esc(item.id)}" class="inline-flex items-center gap-1.5 text-[10px] font-extrabold text-sky-300 uppercase tracking-wider cursor-pointer hover:brightness-125">
-        <span>${open?'▾':'▸'} ✨ Statuseffekte bei Treffer</span>
-        ${list.length?`<span class="px-1.5 py-0 rounded bg-sky-500/25 text-sky-200 tabular">${list.length}</span>`:''}
+        <span>${open?'▾':'▸'} ✨ Statuseffekte bei Treffer (auslösen / entfernen)</span>
+        ${applyCnt?`<span class="px-1.5 py-0 rounded bg-sky-500/25 text-sky-200 tabular">✨ ${applyCnt}</span>`:''}
+        ${removeCnt?`<span class="px-1.5 py-0 rounded bg-rose-500/25 text-rose-200 tabular">🧹 ${removeCnt}</span>`:''}
       </button>
     </div>
     ${open?`<div class="p-2 rounded-lg border border-sky-400/30 bg-sky-500/8">${renderStatusSpecEditorHtml(list,{ownerKind,ownerId:item.id,allowChoice:false,showTarget:false,showTrigger:true})}</div>`:''}

@@ -372,9 +372,20 @@ async function handleApplyStatus(store, body) {
   if (!charId || charId.startsWith("_")) {
     return jsonResp({ error: "Ungültige oder geschützte Charakter-ID." }, 403);
   }
-  const ops = Array.isArray(body?.ops) ? body.ops.filter((o) => o && typeof o === "object" && String(o.k || "").trim()) : [];
+  const rawOps = Array.isArray(body?.ops) ? body.ops.filter((o) => o && typeof o === "object" && String(o.k || "").trim()) : [];
+  const applyKeys = new Set();
+  const removeKeys = new Set();
+  rawOps.forEach((o) => {
+    const k = String(o.k || "").trim();
+    if (o.op === "remove") removeKeys.add(k);
+    else applyKeys.add(k);
+  });
+  const ops = rawOps.filter((o) => {
+    const k = String(o.k || "").trim();
+    return !(applyKeys.has(k) && removeKeys.has(k));
+  });
   if (!ops.length) {
-    return jsonResp({ error: "Keine Statuseffekt-Aktionen angegeben." }, 400);
+    return jsonResp({ error: rawOps.length ? "Konflikt: Ein Statuseffekt kann nicht gleichzeitig hinzugefügt und entfernt werden." : "Keine Statuseffekt-Aktionen angegeben." }, 400);
   }
   const sheet = await store.get(charId, { type: "json" });
   if (!sheet || typeof sheet !== "object") {
