@@ -11,7 +11,7 @@ import {
   S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save
 } from './state.js';
 import {
-  calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal, evalDynamicFormula, getStatusDamageMods
+  calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal, evalDynamicFormula, getStatusDamageMods, getArmorTagProtBonus
 } from './calc.js';
 import {
   getCachedForeignSheet, publishLiveRoll, sendLiveBroadcast, applyCloudResourceDelta, applyCloudStatusOps, isSecretRollActive
@@ -358,19 +358,22 @@ export function calcArmorPieceProtection(ar, dmgOpt, pool = 'lp', M = null, shee
   if(dmgOpt?.isMulti && Array.isArray(dmgOpt.multiOpts) && dmgOpt.multiOpts.length > 1){
     const subResults = dmgOpt.multiOpts.map(so => calcArmorPieceProtection(ar, so, pool, M, sheet));
     if(pool === 'mlp'){
-      const mProt = ev(ar.mentalProt);
-      return { grp: 0, spec: mProt, specDesc: `Ment. RS ${mProt}`, total: mProt };
+      const tagB = getArmorTagProtBonus(ar, dmgOpt, 'mlp', sheet);
+      const mProt = ev(ar.mentalProt) + tagB.spec;
+      return { grp: 0, spec: mProt, specDesc: `Ment. RS ${mProt}${tagB.notes.length ? ` (${tagB.notes.join(', ')})` : ''}`, total: mProt };
     }
-    const grp = ev(ar.grp);
+    const tagGrp = getArmorTagProtBonus(ar, dmgOpt, 'lp', sheet).grp;
+    const grp = ev(ar.grp) + tagGrp;
     const minSpec = Math.min(...subResults.map(r => r.spec));
     const specDesc = `min(${subResults.map(r => r.specDesc).join(', ')})`;
     return { grp, spec: minSpec, specDesc, total: grp + minSpec };
   }
+  const tagB = getArmorTagProtBonus(ar, dmgOpt, pool, sheet);
   if(pool === 'mlp'){
-    const mProt = ev(ar.mentalProt);
-    return { grp: 0, spec: mProt, specDesc: `Ment. RS ${mProt}`, total: mProt };
+    const mProt = ev(ar.mentalProt) + tagB.spec;
+    return { grp: 0, spec: mProt, specDesc: `Ment. RS ${mProt}${tagB.notes.length ? ` (${tagB.notes.join(', ')})` : ''}`, total: mProt };
   }
-  const grp = ev(ar.grp);
+  const grp = ev(ar.grp) + tagB.grp;
   let spec = 0;
   let specDesc = '';
   if(dmgOpt?.key === 'cut'){
@@ -396,6 +399,10 @@ export function calcArmorPieceProtection(ar, dmgOpt, pool = 'lp', M = null, shee
       .filter(cp => String(cp?.label || '').trim().toLowerCase() === cLow)
       .reduce((acc, cp) => acc + ev(cp?.val), 0);
     specDesc = `${dmgOpt.customLabel} ${spec}`;
+  }
+  spec += tagB.spec;
+  if(tagB.notes.length){
+    specDesc = `${specDesc ? specDesc + ' ' : ''}[${tagB.notes.join(', ')}]`;
   }
   const total = grp + spec;
   return { grp, spec, specDesc, total };

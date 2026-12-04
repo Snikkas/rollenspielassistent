@@ -8,10 +8,10 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
+  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, describeArmorTagModsShort, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
 } from './state.js';
 import {
-  formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getLpRegen, getMlpRegen, findPwItem, findEqItem
+  formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem
 } from './calc.js';
 import {
   updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, isSecretRollActive, fetchTrashedCharacters
@@ -694,7 +694,7 @@ export function renderHeader(){
     const lobbyDotResp=CLOUD.isAdmin?'':'md:hidden ';
     $('hdrMount').innerHTML=`<div class="h-1 w-full accent-bar"></div><header class="hdr-glass"><div class="max-w-[1600px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2 sm:py-2.5 flex items-center justify-between gap-2 min-w-0">
       <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-        ${(()=>{const lg=CLOUD.registry?.lobbyLogo||'';const inner=lg?`<img src="${lg}" class="w-full h-full object-cover"/>`:'🏰';return (CLOUD.isAdmin||lg)?`<button type="button" data-action="pick-lobby-logo" aria-label="${CLOUD.isAdmin?'Lobby-Bild verwalten':'Lobby-Bild in Großansicht öffnen'}" data-tip="${CLOUD.isAdmin?'👑 Admin: Lobby-Bild verwalten (hochladen, Großansicht oder entfernen)':'Lobby-Bild in Großansicht öffnen'}" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0 cursor-pointer hover:opacity-90 transition-opacity">${inner}</button>`:`<div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0">${inner}</div>`;})()}
+        ${(()=>{const lg=CLOUD.registry?.lobbyLogo||'';const inner=lg?`<img src="${lg}" alt="Lobby-Logo" class="w-full h-full object-cover"/>`:'🏰';return (CLOUD.isAdmin||lg)?`<div role="button" tabindex="0" data-action="pick-lobby-logo" aria-label="${CLOUD.isAdmin?'Lobby-Bild verwalten':'Lobby-Bild in Großansicht öffnen'}" data-tip="${CLOUD.isAdmin?'👑 Admin: Lobby-Bild verwalten (hochladen, Großansicht, herunterladen oder entfernen)':'Lobby-Bild in Großansicht öffnen'}" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0 cursor-pointer hover:opacity-90 transition-opacity">${inner}</div>`:`<div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0">${inner}</div>`;})()}
         <a href="?lobby=1${campQ}" data-action="noop" class="min-w-0 block no-underline">
           <h1 class="text-sm sm:text-lg font-black tracking-tight truncate leading-tight">Scherbensturm<span class="hidden min-[380px]:inline"> – Lobby</span></h1>
           <p class="hidden sm:block text-[11px] t-mut font-semibold truncate">Kampagnenzentrale, Charakterauswahl &amp; Live-Würfelkanal</p>
@@ -783,7 +783,7 @@ export function renderHeader(){
       </div>
       <div class="${UI.mobileHdrOpen ? 'flex pt-1.5 border-t bdr-line' : 'hidden'} xl:flex xl:pt-0 xl:border-t-0 xl:order-1 flex-col md:flex-row md:items-center gap-2 xl:gap-2.5 flex-1 min-w-0">
         <div class="flex items-center gap-2 sm:gap-2.5 flex-1 min-w-0">
-          <button type="button" data-action="pick-avatar" aria-label="Charakter-Portrait ändern" data-tip="Charakter-Portrait ändern (Upload oder Drag &amp; Drop)\nWird im JSON-Export mitgesichert." class="w-11 h-11 xl:w-10 xl:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center shrink-0 shadow cursor-pointer hover:opacity-90 transition-opacity">${hasAv?`<img src="${S.profile.avatar}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-[10px] font-black text-acc leading-tight text-center">BILD<br/>+</span>`}</button>
+          <div role="button" tabindex="0" data-action="pick-avatar" aria-label="Charakter-Portrait ändern" data-tip="Charakter-Portrait verwalten (ändern, Großansicht, herunterladen oder entfernen) — Rechtsklick auf Bild zum direkten Speichern" class="w-11 h-11 xl:w-10 xl:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center shrink-0 shadow cursor-pointer hover:opacity-90 transition-opacity">${hasAv?`<img src="${S.profile.avatar}" class="w-full h-full object-cover" alt="${esc(charDispName)}"/>`:`<span class="text-[10px] font-black text-acc leading-tight text-center">BILD<br/>+</span>`}</div>
           <div class="grid grid-cols-2 sm:grid-cols-12 gap-x-2 gap-y-1 flex-1 min-w-0 items-end">
             <div class="col-span-2 sm:col-span-5 min-w-0"><label class="block text-[9px] font-extrabold tracking-wider text-acc leading-none mb-0.5 truncate">NAME</label><input data-bind="profile.name" type="text" value="${esc(S.profile.name)}" placeholder="Charaktername" class="inp-line w-full text-sm xl:text-base font-black py-0"/></div>
             <div class="col-span-1 sm:col-span-4 min-w-0"><label class="block text-[9px] font-bold tracking-wider t-mut leading-none mb-0.5 truncate">VOLK</label><input data-bind="profile.ancestry" type="text" value="${esc(S.profile.ancestry)}" placeholder="Volk / Abstammung" class="inp-line w-full text-xs font-semibold py-0"/></div>
@@ -2071,9 +2071,9 @@ export function renderModalBody(m,fromRenderAll=false){
       `<div class="space-y-4">
         <div class="subcard p-4 border-2 bdr-acc bg-acc-soft/20 flex flex-col sm:flex-row items-start sm:items-center gap-4">
           <div class="flex flex-col items-center gap-1.5 shrink-0">
-            <button type="button" data-action="open-user-avatar" data-user="${esc(targetKey)}" data-tip="Profilbild ansehen / ändern" class="w-20 h-20 rounded-2xl overflow-hidden border-2 bdr-acc bg-black/30 flex flex-col items-center justify-center shrink-0 shadow-lg cursor-pointer hover:brightness-110 transition-all">
+            <div role="button" tabindex="0" data-action="open-user-avatar" data-user="${esc(targetKey)}" data-tip="Profilbild ansehen, herunterladen oder ändern (Rechtsklick auf Bild zum Speichern)" class="w-20 h-20 rounded-2xl overflow-hidden border-2 bdr-acc bg-black/30 flex flex-col items-center justify-center shrink-0 shadow-lg cursor-pointer hover:brightness-110 transition-all">
               ${avatarUrl?`<img src="${avatarUrl}" class="w-full h-full object-cover" alt="${esc(targetKey)}"/>`:`<span class="text-2xl leading-none">👤</span><span class="text-[10px] font-extrabold text-acc mt-1">Profilbild</span>`}
-            </button>
+            </div>
             ${canViewUserProfile(targetKey)?`<button type="button" data-action="open-user-avatar" data-user="${esc(targetKey)}" class="btn py-0.5 px-2 text-[11px] font-bold whitespace-nowrap">🖼️ Profilbild ändern</button>`:``}
           </div>
           <div class="min-w-0 flex-1 space-y-2">
@@ -2115,10 +2115,24 @@ export function renderModalBody(m,fromRenderAll=false){
     const ctx=getImgMenuContext();
     if(!ctx){UI.modal=null; m.innerHTML=''; return;}
     const hasImg=Boolean(ctx.url);
+    const dlExt=(()=>{
+      const u=String(ctx.url||'');
+      const mData=u.match(/^data:image\/([a-z0-9+.-]+);/i);
+      if(mData){
+        const raw=mData[1].toLowerCase();
+        if(raw==='jpeg'||raw==='jpg') return 'jpg';
+        if(raw==='svg+xml') return 'svg';
+        return raw.replace(/[^a-z0-9]/g,'')||'png';
+      }
+      const mUrl=u.match(/\.([a-z0-9]{2,5})(?:[?#]|$)/i);
+      return mUrl?mUrl[1].toLowerCase():'png';
+    })();
+    const dlSlug=String(ctx.caption||ctx.title||'bild').replace(/[^\p{L}\p{N}_-]+/gu,'_').replace(/^_+|_+$/g,'').slice(0,48)||'bild';
+    const dlFilename=`${dlSlug}.${dlExt}`;
     if(UI.imgZoomOpen&&hasImg){
-      m.innerHTML=modalShell(ctx.title,ctx.caption?esc(ctx.caption):'Großansicht',
-        `<div class="flex flex-col items-center justify-center gap-2"><img src="${ctx.url}" style="max-height:68vh;max-height:68dvh" class="w-auto max-w-full rounded-xl object-contain border bdr-line bg-black/30 shadow-2xl"/></div>`,
-        `${ctx.canEdit?`<button type="button" data-action="img-menu-zoom-close" class="btn mr-auto">← Zurück zum Menü</button>`:''}<button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`,'max-w-3xl');
+      m.innerHTML=modalShell(ctx.title,ctx.caption?esc(ctx.caption):'Großansicht (Rechtsklick auf das Bild → „Bild speichern unter…“)',
+        `<div class="flex flex-col items-center justify-center gap-2"><img src="${ctx.url}" alt="${esc(ctx.caption||ctx.title||'Bild')}" style="max-height:68vh;max-height:68dvh" class="w-auto max-w-full rounded-xl object-contain border bdr-line bg-black/30 shadow-2xl"/></div>`,
+        `${ctx.canEdit?`<button type="button" data-action="img-menu-zoom-close" class="btn mr-auto">← Zurück zum Menü</button>`:''}<a href="${esc(ctx.url)}" download="${esc(dlFilename)}" class="btn btn-ok px-4 font-extrabold">⬇️ Herunterladen</a><button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`,'max-w-3xl');
       return;
     }
     const prevCls=ctx.isWide?'w-full max-w-[280px] h-32':'w-32 h-32';
@@ -2126,16 +2140,16 @@ export function renderModalBody(m,fromRenderAll=false){
       `<div class="space-y-3">
         ${ctx.canEdit?`<div id="imgDropZone" data-action="img-menu-upload" class="subcard border-2 border-dashed bdr-acc bg-acc-soft/40 hover:bg-acc-soft transition-colors cursor-pointer p-5 flex flex-col items-center justify-center gap-3 text-center">
           <div class="${prevCls} rounded-2xl overflow-hidden border-2 bdr-acc bg-black/25 flex items-center justify-center shadow-lg">
-            ${hasImg?`<img src="${ctx.url}" class="w-full h-full object-cover"/>`:`<span class="text-xs font-black text-acc px-2">KEIN BILD<br/>GESETZT</span>`}
+            ${hasImg?`<img src="${ctx.url}" alt="${esc(ctx.caption||ctx.title||'Bild')}" class="w-full h-full object-cover"/>`:`<span class="text-xs font-black text-acc px-2">KEIN BILD<br/>GESETZT</span>`}
           </div>
           <div class="space-y-1">
             <div class="text-sm font-extrabold text-acc">Bilddatei hierher ziehen (Drag &amp; Drop)</div>
-            <div class="text-xs t-mut">oder klicken, um eine Bilddatei auszuwählen (JPG, PNG, WebP)</div>
+            <div class="text-xs t-mut">oder klicken, um eine Bilddatei auszuwählen (JPG, PNG, GIF, WebP)${hasImg?' · Rechtsklick auf Bild zum Speichern':''}</div>
           </div>
-        </div>`:`<div class="subcard p-5 flex flex-col items-center justify-center gap-3"><div class="${prevCls} rounded-2xl overflow-hidden border-2 bdr-acc bg-black/25 flex items-center justify-center shadow-lg"><img src="${ctx.url}" class="w-full h-full object-cover"/></div></div>`}
+        </div>`:`<div class="subcard p-5 flex flex-col items-center justify-center gap-3"><div class="${prevCls} rounded-2xl overflow-hidden border-2 bdr-acc bg-black/25 flex items-center justify-center shadow-lg"><img src="${ctx.url}" alt="${esc(ctx.caption||ctx.title||'Bild')}" class="w-full h-full object-cover"/></div><div class="text-[11px] t-mut">💡 Rechtsklick auf das Bild → „Bild speichern unter…“</div></div>`}
         <div class="flex flex-wrap items-center justify-center gap-2">
           ${ctx.canEdit?`<button type="button" data-action="img-menu-upload" class="btn btn-pri py-1.5 px-4 text-xs">${hasImg?'📁 Bild ändern':'📁 Bild hochladen'}</button>`:''}
-          ${hasImg?`<button type="button" data-action="img-menu-zoom" class="btn bdr-acc bg-acc-soft text-acc py-1.5 px-4 text-xs">🔍 Großansicht öffnen</button>`:''}
+          ${hasImg?`<button type="button" data-action="img-menu-zoom" class="btn bdr-acc bg-acc-soft text-acc py-1.5 px-4 text-xs">🔍 Großansicht</button><a href="${esc(ctx.url)}" download="${esc(dlFilename)}" class="btn btn-ok py-1.5 px-4 text-xs font-extrabold">⬇️ Herunterladen</a>`:''}
         </div>
       </div>`,
       `${ctx.canEdit&&hasImg?`<button type="button" data-action="img-menu-remove" class="btn btn-err mr-auto">🗑️ Bild entfernen</button>`:''}<button type="button" data-action="close-modal" class="btn px-5">${UI.imgReturnModal==='adminPanel'?'← Zurück zum Admin-Fenster':(UI.imgReturnModal?'Zurück':'Schließen')}</button>`,'max-w-md');
@@ -2224,6 +2238,7 @@ export function renderModalBody(m,fromRenderAll=false){
   }
   if(UI.modal==='color'){
     const isAttr=UI.colTarget==='attr', isPw=UI.colTarget==='pw', isSecF=UI.colTarget==='sec-folder', isSkSecF=UI.colTarget==='sksec-folder', isInvSecF=UI.colTarget==='invsec-folder', isSk=UI.colTarget==='sk-item', isEq=UI.colTarget==='eq', isEqSec=UI.colTarget==='eqsec', isChrSec=UI.colTarget==='chrsec', isCamp=UI.colTarget==='camp';
+    const isSecStat=['lp','mlp','ini','ap','map','cres'].includes(UI.colTarget)||String(UI.colTarget||'').startsWith('ex_');
     const hasDual=DUAL_COL_TARGETS.has(UI.colTarget), isBg=hasDual&&UI.colMode==='bg', col=isHex(UI.colDraft)?UI.colDraft:'#38bdf8';
     const eqSecNames={weapons:'Kategorie: Waffen',ammos:'Kategorie: Munition',armors:'Kategorie: Rüstungen',inventory:'Kategorie: Inventar'};
     const chrSecNames={training:'Fenster: Training',skills:'Fenster: Fertigkeiten',powers:'Fenster: Kräfte & Augmente'};
@@ -2232,21 +2247,200 @@ export function renderModalBody(m,fromRenderAll=false){
     const lbl=hasDual?`${baseName} • ${isBg?'Fensterfarbe (Hintergrund)':'Textfarbe (Name)'}`:baseName;
     const prevStyle=isBg?`background:color-mix(in srgb,${esc(col)} 38%,var(--surf));border-color:color-mix(in srgb,${esc(col)} 75%,var(--bdr))`:`border-color:color-mix(in srgb,${esc(col)} 55%,var(--bdr))`;
     const prevTxtStyle=isBg?(pwIt?.color?`color:${esc(pwIt.color)}`:''):`color:${esc(col)}`;
-    m.innerHTML=modalShell('🎨 Farbe anpassen',lbl,
-      `${isAttr?`<div class="grid grid-cols-2 gap-1.5">${ATTR_GROUPS.map(g=>`<button type="button" data-action="sel-attr-grp" data-grp="${g.k}" class="btn text-xs ${UI.attrGroupSel===g.k?'btn-pri':''}"><span class="w-3 h-3 rounded-full" style="background:${S.attrColors[g.k]}"></span>${g.l}</button>`).join('')}</div>`:''}
+    let secResetPanelHtml='';
+    if(isSecStat){
+      const M=calcActiveMods();
+      let formulaDesc='', modsVal=0, modSrcKey='', calcStd=0, curMax=0, manOffset=0, regenInfo='';
+      if(UI.colTarget==='lp'){
+        const ko=getAttrTot('KO',M), st=getAttrTot('ST',M), fBase=Math.floor((ko+st)/5);
+        modsVal=M.lpMax||0; modSrcKey='lpMax'; calcStd=fBase+modsVal; curMax=getLpMax(M); manOffset=toInt(S.secondary.lpMod,0);
+        formulaDesc=`⌊(KO ${ko} + ST ${st}) / 5⌋ = <strong>${fBase}</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+        if(hasLpRegenOvr(S)) regenInfo=`Manuelle LP-Regen-Überschreibung aktiv (${getLpRegen(M)} statt Auto ${getLpRegenAuto(M)}) — wird mit zurückgesetzt.`;
+      }else if(UI.colTarget==='mlp'){
+        const au=getAttrTot('AU',M), wk=getAttrTot('WK',M), fBase=Math.floor((au+wk)/5);
+        modsVal=M.mlpMax||0; modSrcKey='mlpMax'; calcStd=fBase+modsVal; curMax=getMlpMax(M); manOffset=toInt(S.secondary.mlpMod,0);
+        formulaDesc=`⌊(AU ${au} + WK ${wk}) / 5⌋ = <strong>${fBase}</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+        if(hasMlpRegenOvr(S)) regenInfo=`Manuelle mLP-Regen-Überschreibung aktiv (${getMlpRegen(M)} statt Auto ${getMlpRegenAuto(M)}) — wird mit zurückgesetzt.`;
+      }else if(UI.colTarget==='ini'){
+        const wa=getAttrTot('WA',M), inV=getAttrTot('IN',M), fBase=wa-inV;
+        modsVal=M.ini||0; modSrcKey='ini'; calcStd=fBase+modsVal; curMax=getIniTot(M); manOffset=toInt(S.secondary.iniMod,0);
+        formulaDesc=`WA ${wa} − IN ${inV} = <strong>${fmtSign(fBase)}</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+      }else if(UI.colTarget==='ap'){
+        modsVal=M.apMax||0; modSrcKey='apMax'; calcStd=3+modsVal; curMax=getApMax(M); manOffset=toInt(S.secondary.apMax,3)-3;
+        formulaDesc=`Standard-Basis <strong>3</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+      }else if(UI.colTarget==='map'){
+        modsVal=M.mapMax||0; modSrcKey='mapMax'; calcStd=3+modsVal; curMax=getMapMax(M); manOffset=toInt(S.secondary.mapMax,3)-3;
+        formulaDesc=`Standard-Basis <strong>3</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+      }else if(UI.colTarget==='cres'){
+        modsVal=M.cresMax||0; modSrcKey='cresMax'; calcStd=3+modsVal; curMax=getCresMax(M); manOffset=toInt(S.customRes?.max,3)-3;
+        formulaDesc=`Standard-Basis <strong>3</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+      }else if(String(UI.colTarget||'').startsWith('ex_')){
+        const ex=(S.extraSecList||[]).find(x=>'ex_'+x.id===UI.colTarget);
+        if(ex){
+          modsVal=M.extraSec?.[ex.id]||0; modSrcKey=UI.colTarget; calcStd=3+modsVal; curMax=getExtraSecMax(ex,M); manOffset=toInt(ex.max,3)-3;
+          formulaDesc=`Standard-Basis <strong>3</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+        }
+      }
+      const hasValDiff=manOffset!==0||Boolean(regenInfo);
+      const srcLines=modSrcKey?fmtSrcLines(M,modSrcKey):'';
+      const fmtStd=UI.colTarget==='ini'?fmtSign(calcStd):String(calcStd);
+      const fmtCur=UI.colTarget==='ini'?fmtSign(curMax):String(curMax);
+      secResetPanelHtml=`<div class="subcard p-3 space-y-2 border ${hasValDiff?'border-amber-400/55 bg-amber-500/10':'border-emerald-500/35 bg-emerald-500/5'}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-extrabold ${hasValDiff?'text-amber-300':'text-emerald-300'}">📐 Berechnung &amp; Standardwert</span>
+          <span class="px-2 py-0.5 rounded-md text-[11px] font-black tabular ${hasValDiff?'bg-amber-500/20 text-amber-200 border border-amber-400/45':'bg-emerald-500/20 text-emerald-200 border border-emerald-400/45'}">Errechnet: ${esc(fmtStd)}</span>
+        </div>
+        <div class="text-[11px] t-mut leading-snug">${formulaDesc}</div>
+        ${srcLines?`<div class="text-[10px] t-mut whitespace-pre-line pl-2 border-l-2 border-white/15">${esc(srcLines)}</div>`:''}
+        ${hasValDiff
+          ?`<div class="text-[11px] font-bold text-amber-200">${manOffset!==0?`⚠️ Manuelle Abweichung: <strong>${fmtSign(manOffset)}</strong> (Aktuell angezeigt: ${esc(fmtCur)} statt ${esc(fmtStd)})`:''}${manOffset!==0&&regenInfo?'<br/>':''}${regenInfo?`⚠️ ${esc(regenInfo)}`:''}</div>`
+          :`<div class="text-[11px] text-emerald-300/90 font-semibold">✓ Der Wert entspricht bereits genau der automatischen Berechnung (inkl. Training, Kräften &amp; Effekten).</div>`}
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <button type="button" data-action="reset-sec-val" data-target="${esc(UI.colTarget)}" class="btn ${hasValDiff?'btn-ok':'opacity-80'} py-1.5 px-3 text-xs font-extrabold w-full sm:w-auto">↺ Standardwert neu berechnen (${esc(fmtStd)})</button>
+          <span class="text-[10px] t-mut">Setzt nur manuelle Überschreibungen zurück – Farbe bleibt unverändert.</span>
+        </div>
+      </div>
+      <div class="text-[11px] font-extrabold t-mut uppercase tracking-wider pt-1">🎨 Farbe separat anpassen</div>`;
+    }
+    m.innerHTML=modalShell(isSecStat?`⚙️ ${baseName} – Einstellungen`:'🎨 Farbe anpassen',isSecStat?'Standardwert neu berechnen oder Farbe individuell anpassen':lbl,
+      `${secResetPanelHtml}
+      ${isAttr?`<div class="grid grid-cols-2 gap-1.5">${ATTR_GROUPS.map(g=>`<button type="button" data-action="sel-attr-grp" data-grp="${g.k}" class="btn text-xs ${UI.attrGroupSel===g.k?'btn-pri':''}"><span class="w-3 h-3 rounded-full" style="background:${S.attrColors[g.k]}"></span>${g.l}</button>`).join('')}</div>`:''}
       ${hasDual?`<div class="grid grid-cols-2 gap-1.5"><button type="button" data-action="switch-col-mode" data-cmode="text" class="btn text-xs ${!isBg?'btn-pri':''}">🎨 Textfarbe (Name)</button><button type="button" data-action="switch-col-mode" data-cmode="bg" class="btn text-xs ${isBg?'btn-pri':''}">🪟 Fensterfarbe (Kasten)</button></div>`:''}
       <div id="colPrevBox" class="subcard flex items-center justify-between px-3.5 py-2.5" style="${prevStyle}"><span id="colPrevTxt" class="font-extrabold text-sm" style="${prevTxtStyle}">${esc(baseName)}</span><span class="font-mono text-xs t-mut" id="colPrevHex">${esc(col.toUpperCase())}</span></div>
       <div class="grid grid-cols-9 gap-2">${COL_PRESETS.map(c=>`<button type="button" data-action="col-preset" data-col="${c}" data-tip="${c==='#ffffff'?'Weiß (#FFFFFF)':c==='#000000'?'Schwarz (#000000)':c.toUpperCase()}" class="h-7 rounded-lg border-2 ${col.toLowerCase()===c.toLowerCase()?'border-sky-400 ring-2 ring-sky-400':'border-slate-500/45'}" style="background:${c}"></button>`).join('')}</div>
       <div class="flex items-center gap-2.5"><input id="colPickerInp" type="color" value="${esc(col)}" class="w-11 h-10 shrink-0"/><input id="colHexInp" type="text" maxlength="7" value="${esc(col.toUpperCase())}" class="inp flex-1 font-mono font-extrabold uppercase"/></div>`,
-      `<button type="button" data-action="reset-col" class="btn mr-auto">↺ Standard</button><button type="button" data-action="close-modal" class="btn">Abbrechen</button><button type="button" data-action="save-col" class="btn btn-pri px-5">Speichern</button>`,'max-w-md');
+      `<button type="button" data-action="reset-col" class="btn mr-auto">↺ Standardfarbe</button><button type="button" data-action="close-modal" class="btn">Abbrechen</button><button type="button" data-action="save-col" class="btn btn-pri px-5">Farbe speichern</button>`,'max-w-md');
     return;
   }
   if(UI.modal==='list'){
     const lt=UI.listType;
-    if(lt==='weaponTags'||lt==='armorTags'||lt==='ammoTags'){
+    if(lt==='armorTags'){
+      const draft=UI.editArmorTagDraft||null;
+      const origName=String(UI.editArmorTagOrigName||'');
+      const dmgTypes=getSheetDmgTypeList(S);
+      const statOpts=[
+        ['ini','Initiative'],['moveBase','Bewegung (m)'],['lpMax','LP-Max'],['mlpMax','mLP-Max'],
+        ['apMax','AP-Max'],['mapMax','mAP-Max'],['ALL_ATTR','Alle Attribute'],
+        ...ATTRS.map(a=>[a.k,`${a.k} (${a.l})`])
+      ];
+      const protOpts=[
+        ['grp','Grundschutz (gRP)'],['cut','Schnitt-RS'],['pierce','Durchstoß-RS'],['impact','Einschlag-RS'],
+        ['all_phys','Alle phys. RS (Schnitt/Durchstoß/Einschlag)'],['mental','Mentaler RS'],['custom','Eigener Schadenstyp…']
+      ];
+      const scopeOpts=[
+        ['all','Alle Proben'],['attr','Bestimmtes Attribut'],['skill','Bestimmte Fertigkeit'],
+        ['hit','Trefferwürfe'],['defense','Abwehr (alle)'],['dodge','Ausweichen'],['parry','Parieren'],['block','Blocken']
+      ];
+      const editorHtml=draft?(()=>{
+        const hasX=/\(\s*X\s*\)/i.test(draft.name||'');
+        const mods=Array.isArray(draft.mods)?draft.mods:[];
+        const previewChips=describeArmorTagModsShort(draft,null);
+        return `<div class="subcard p-3 sm:p-3.5 space-y-3 border-2 bdr-acc bg-acc-soft/20">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs sm:text-sm font-black text-acc">${origName?`✏️ Rüstungs-Tag bearbeiten: „${esc(origName)}“`:'✨ Neuen Rüstungs-Tag im Baukasten erstellen'}</span>
+            <button type="button" data-action="cancel-edit-armor-tag" class="btn py-0.5 px-2 text-xs">✕ Abbrechen</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <div class="sm:col-span-5">
+              <label class="block text-[10px] font-extrabold t-mut mb-0.5">TAG-NAME (nutze „(X)“ für variablen Wert)</label>
+              <input data-atag-field="name" type="text" value="${esc(draft.name||'')}" placeholder="z. B. Verstärkt (X), Sperrig (X)…" class="inp w-full font-bold text-xs sm:text-sm"/>
+            </div>
+            <div class="sm:col-span-7">
+              <label class="block text-[10px] font-extrabold t-mut mb-0.5">BESCHREIBUNG / TOOLTIP</label>
+              <input data-atag-field="desc" type="text" value="${esc(draft.desc||'')}" placeholder="Kurze Regelerklärung für den Tooltip…" class="inp w-full text-xs sm:text-sm"/>
+            </div>
+          </div>
+          <div class="space-y-2 pt-1 border-t border-white/10">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <span class="text-[11px] font-extrabold text-amber-300">🧱 Automatische Regel-Bausteine (${mods.length})</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-action="atag-add-mod" data-mtype="prot_mod" class="btn py-1 px-2 text-[11px] font-bold border-sky-400/50 bg-sky-500/15 text-sky-200">+ 🛡️ Schutz-Mod</button>
+                <button type="button" data-action="atag-add-mod" data-mtype="stat" class="btn py-1 px-2 text-[11px] font-bold border-emerald-400/50 bg-emerald-500/15 text-emerald-200">+ 📊 Werte-Mod</button>
+                <button type="button" data-action="atag-add-mod" data-mtype="roll_mod" class="btn py-1 px-2 text-[11px] font-bold border-purple-400/50 bg-purple-500/15 text-purple-200">+ 🎲 Proben / Situativ</button>
+              </div>
+            </div>
+            ${mods.length?`<div class="space-y-1.5">${mods.map((mod,idx)=>{
+              const perXChk=`<label class="inline-flex items-center gap-1 text-[11px] font-bold cursor-pointer px-1.5 py-0.5 rounded border ${mod.perX?'border-amber-400/60 bg-amber-500/20 text-amber-200':'bdr-line bg-black/20 t-mut'}" data-tip="${hasX?'Multipliziert den Wert automatisch mit dem (X)-Wert auf der Rüstung':'Füge (X) im Tag-Namen hinzu, damit dieser Wert pro X skaliert'}"><input type="checkbox" data-atag-mod="${idx}:perX" ${mod.perX?'checked':''}/><span>× X</span></label>`;
+              if(mod.type==='prot_mod'){
+                return `<div class="p-2 rounded-lg border border-sky-400/35 bg-black/25 flex flex-wrap items-center gap-1.5 text-xs">
+                  <span class="font-extrabold text-sky-300 shrink-0">🛡️ Schutz</span>
+                  <input type="number" data-atag-mod="${idx}:val" value="${esc(mod.val??1)}" class="inp w-16 py-1 px-1.5 text-center font-black tabular"/>
+                  ${perXChk}
+                  <select data-atag-mod="${idx}:target" class="inp py-1 px-2 text-xs font-bold flex-1 min-w-[140px]">${protOpts.map(([k,l])=>`<option value="${k}" ${mod.target===k?'selected':''}>${esc(l)}</option>`).join('')}</select>
+                  ${mod.target==='custom'?`<input type="text" list="dlArmorTagDmgTypes" data-atag-mod="${idx}:dmgType" value="${esc(mod.dmgType||'')}" placeholder="z. B. Kälte, Feuer…" class="inp py-1 px-2 text-xs w-32 font-bold"/>`:''}
+                  <button type="button" data-action="atag-del-mod" data-idx="${idx}" aria-label="Baustein entfernen" class="text-rose-400 font-black px-1.5 ml-auto cursor-pointer">✕</button>
+                </div>`;
+              }
+              if(mod.type==='stat'){
+                return `<div class="p-2 rounded-lg border border-emerald-400/35 bg-black/25 flex flex-wrap items-center gap-1.5 text-xs">
+                  <span class="font-extrabold text-emerald-300 shrink-0">📊 Wert</span>
+                  <input type="number" step="${mod.target==='moveBase'?'0.5':'1'}" data-atag-mod="${idx}:val" value="${esc(mod.val??-5)}" class="inp w-16 py-1 px-1.5 text-center font-black tabular"/>
+                  ${perXChk}
+                  <select data-atag-mod="${idx}:target" class="inp py-1 px-2 text-xs font-bold flex-1 min-w-[140px]">${statOpts.map(([k,l])=>`<option value="${k}" ${mod.target===k?'selected':''}>${esc(l)}</option>`).join('')}</select>
+                  <button type="button" data-action="atag-del-mod" data-idx="${idx}" aria-label="Baustein entfernen" class="text-rose-400 font-black px-1.5 ml-auto cursor-pointer">✕</button>
+                </div>`;
+              }
+              return `<div class="p-2 rounded-lg border border-purple-400/35 bg-black/25 space-y-1.5 text-xs">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-extrabold text-purple-300 shrink-0">🎲 Probe</span>
+                  <select data-atag-mod="${idx}:kind" class="inp py-1 px-2 text-xs font-bold">
+                    <option value="adv" ${mod.kind==='adv'?'selected':''}>Vorteil</option>
+                    <option value="dis" ${mod.kind==='dis'?'selected':''}>Nachteil</option>
+                    <option value="rollmod" ${mod.kind==='rollmod'?'selected':''}>Wurf-Mod (±)</option>
+                    <option value="crit" ${mod.kind==='crit'?'selected':''}>Krit-Bereich (±)</option>
+                  </select>
+                  <input type="number" data-atag-mod="${idx}:val" value="${esc(mod.val??1)}" class="inp w-16 py-1 px-1.5 text-center font-black tabular"/>
+                  ${perXChk}
+                  <select data-atag-mod="${idx}:scope" class="inp py-1 px-2 text-xs font-bold flex-1 min-w-[125px]">${scopeOpts.map(([k,l])=>`<option value="${k}" ${mod.scope===k?'selected':''}>${esc(l)}</option>`).join('')}</select>
+                  ${mod.scope==='attr'?`<select data-atag-mod="${idx}:attrKey" class="inp py-1 px-2 text-xs font-bold">${ATTRS.map(a=>`<option value="${a.k}" ${mod.attrKey===a.k?'selected':''}>${a.k}</option>`).join('')}</select>`:''}
+                  ${mod.scope==='skill'?`<input type="text" data-atag-mod="${idx}:skillName" value="${esc(mod.skillName||'')}" placeholder="Fertigkeitsname…" class="inp py-1 px-2 text-xs w-32 font-bold"/>`:''}
+                  <button type="button" data-action="atag-del-mod" data-idx="${idx}" aria-label="Baustein entfernen" class="text-rose-400 font-black px-1.5 ml-auto cursor-pointer">✕</button>
+                </div>
+                ${(mod.kind==='adv'||mod.kind==='dis')?`<div class="flex flex-wrap items-center gap-2 pl-1">
+                  <label class="inline-flex items-center gap-1 text-[11px] font-bold t-mut cursor-pointer"><input type="checkbox" data-atag-mod="${idx}:situational" ${mod.situational?'checked':''}/><span>Nur situativ (im Würfelassistenten anklickbar)</span></label>
+                  ${mod.situational?`<input type="text" data-atag-mod="${idx}:sitLabel" value="${esc(mod.sitLabel||'')}" placeholder="Situations-Name (z. B. Bei Kälte, Im Wasser)…" class="inp py-0.5 px-2 text-[11px] flex-1 min-w-[160px]"/>`:''}
+                </div>`:''}
+              </div>`;
+            }).join('')}</div>`:`<div class="text-[11px] t-mut italic">Noch keine automatischen Bausteine – nutze die Buttons oben, um Schutz-, Werte- oder Proben-Effekte hinzuzufügen (optional).</div>`}
+            <datalist id="dlArmorTagDmgTypes">${dmgTypes.map(d=>`<option value="${esc(d)}"></option>`).join('')}</datalist>
+          </div>
+          ${previewChips.length?`<div class="px-2.5 py-1.5 rounded-lg bg-black/30 border bdr-line text-[11px] flex flex-wrap items-center gap-1.5"><span class="font-extrabold text-acc">💬 Wirkung:</span>${previewChips.map(c=>`<span class="px-1.5 py-0.5 rounded bg-acc-soft border bdr-acc text-[10px] font-bold">${esc(c)}</span>`).join('')}</div>`:''}
+          <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <button type="button" data-action="cancel-edit-armor-tag" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
+            <button type="button" data-action="save-armor-tag" class="btn btn-ok py-1.5 px-4 text-xs font-black">💾 Rüstungs-Tag speichern</button>
+          </div>
+        </div>`;
+      })():`<div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="text-xs t-mut">Klicke bei einem beliebigen Tag auf <strong>✏️</strong>, um Name, Beschreibung &amp; automatische Regel-Bausteine zu bearbeiten.</span>
+        <button type="button" data-action="new-armor-tag" class="btn btn-ok py-1.5 px-3.5 text-xs font-black shrink-0">+ ✨ Neuer Rüstungs-Tag (Baukasten)</button>
+      </div>`;
+      m.innerHTML=modalShell('⚙️ Rüstungs-Tags (Baukasten &amp; Verwaltung)','Editierbare Rüstungs-Tags mit optionalen Schutz-, Werte- &amp; Proben-Bausteinen. Nutze (X) im Namen für variable Zahlenwerte.',
+        `<div class="space-y-3">
+          ${editorHtml}
+          <div class="space-y-1.5 max-h-80 overflow-y-auto pr-1">${S.armorTagList.length?S.armorTagList.map(t=>{
+            const chips=describeArmorTagModsShort(t,null);
+            const isEd=Boolean(draft&&origName&&origName.toLowerCase()===t.name.toLowerCase());
+            return `<div class="subcard py-2 px-3 flex items-start justify-between gap-2 text-xs ${isEd?'border-sky-400 bg-sky-500/10':''}">
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-extrabold text-acc">${esc(t.name)}</span>
+                  ${chips.map(c=>`<span class="px-1.5 py-0.5 rounded bg-black/30 border bdr-line text-[10px] font-bold">${esc(c)}</span>`).join('')}
+                </div>
+                ${t.desc?`<p class="text-[11px] t-mut">${esc(t.desc)}</p>`:''}
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-action="edit-armor-tag" data-val="${esc(t.name)}" data-tip="Tag bearbeiten (Name, Beschreibung &amp; Bausteine)" class="btn py-0.5 px-2 text-[11px] font-bold">✏️<span class="hidden sm:inline"> Bearbeiten</span></button>
+                <button type="button" data-action="del-list-item" data-val="${esc(t.name)}" data-tip="Tag löschen" class="text-rose-400 font-black px-1.5 py-0.5 cursor-pointer">✕</button>
+              </div>
+            </div>`;
+          }).join(''):`<div class="text-xs t-mut py-4 text-center">Liste ist noch leer – erstelle oben deinen ersten Rüstungs-Tag.</div>`}</div>
+        </div>`,
+        `<button type="button" data-action="reset-list" class="btn mr-auto">↺ Standardliste (${DEF_ARMOR_TAGS.length} Tags)</button><button type="button" data-action="close-modal" class="btn btn-pri px-5">Fertig</button>`,'max-w-3xl');
+      return;
+    }
+    if(lt==='weaponTags'||lt==='ammoTags'){
       const tagMeta={
         weaponTags:['Waffeneigenschaften (Tags)',S.weaponTagList,'Neue Eigenschaft, z.B. Scharfkantig (X)...'],
-        armorTags:['Rüstungs-Tags',S.armorTagList,'Neuer Rüstungs-Tag, z.B. Gefüttert (X)...'],
         ammoTags:['Munitions-Tags',S.ammoTagList,'Neuer Munitions-Tag, z.B. Widerhaken (X)...']
       }[lt];
       m.innerHTML=modalShell(`⚙️ ${tagMeta[0]}`,'Alphabetisch sortiert. Nutze (X) im Namen für einen variablen Zahlenwert auf dem Gegenstand.',
@@ -2258,7 +2452,7 @@ export function renderModalBody(m,fromRenderAll=false){
           </div>
         </form>
         <div class="space-y-1.5 max-h-80 overflow-y-auto pr-1">${tagMeta[1].length?tagMeta[1].map(t=>`<div data-tip="${esc(t.name+(t.desc?'\n'+t.desc:''))}" class="subcard py-1.5 px-3 flex items-start justify-between gap-2 text-xs cursor-help"><div><span class="font-extrabold text-acc">${esc(t.name)}</span>${t.desc?`<p class="text-[11px] t-mut mt-0.5">${esc(t.desc)}</p>`:''}</div><button type="button" data-action="del-list-item" data-val="${esc(t.name)}" class="text-rose-400 font-black shrink-0">✕</button></div>`).join(''):`<div class="text-xs t-mut py-4 text-center">Liste ist noch leer – füge oben eigene Tags hinzu.</div>`}</div>`,
-        `${lt==='weaponTags'?`<button type="button" data-action="reset-list" class="btn mr-auto">↺ Standardliste (${DEF_WEAPON_TAGS.length} Eigenschaften)</button>`:lt==='armorTags'?`<button type="button" data-action="reset-list" class="btn mr-auto">↺ Standardliste (${DEF_ARMOR_TAGS.length} Tags)</button>`:(tagMeta[1].length?`<button type="button" data-action="reset-list" class="btn mr-auto">Liste leeren</button>`:'')}<button type="button" data-action="close-modal" class="btn btn-pri px-5">Fertig</button>`,'max-w-2xl');
+        `${lt==='weaponTags'?`<button type="button" data-action="reset-list" class="btn mr-auto">↺ Standardliste (${DEF_WEAPON_TAGS.length} Eigenschaften)</button>`:(tagMeta[1].length?`<button type="button" data-action="reset-list" class="btn mr-auto">Liste leeren</button>`:'')}<button type="button" data-action="close-modal" class="btn btn-pri px-5">Fertig</button>`,'max-w-2xl');
       return;
     }
     const normLt=(lt==='subcat'||lt==='pwTag')?'pwTag':lt;
@@ -2357,7 +2551,7 @@ export function renderModalBody(m,fromRenderAll=false){
         </div>`:''}
       </div>
       <div class="subcard space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-xs font-extrabold text-acc">4. HINTERGRUNDBILD (${esc(scopeLbl)})</h3><div class="flex flex-wrap gap-2"><button type="button" data-action="pick-bg" class="btn btn-pri">${tgt.bg?'🖼 Bild verwalten':'🖼 Bild wählen'}</button></div></div>
-      ${tgt.bg?`<div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2 border-t bdr-line items-center"><div class="sm:col-span-4"><button type="button" data-action="pick-bg" data-tip="Hintergrundbild verwalten (ändern, Großansicht oder entfernen)" class="w-full block p-0 rounded-lg overflow-hidden border bdr-line cursor-pointer hover:opacity-90 transition-opacity"><img src="${tgt.bg}" class="w-full h-24 object-cover block"/></button></div><div class="sm:col-span-8 space-y-2"><div><div class="flex justify-between text-xs font-bold"><span>Schleier</span><span id="bgOvLbl">${tgt.overlay}%</span></div><input id="rngOverlay" type="range" min="0" max="95" value="${tgt.overlay}" class="w-full"/></div><div><div class="flex justify-between text-xs font-bold"><span>Unschärfe</span><span id="bgBlurLbl">${tgt.blur||0} px</span></div><input id="rngBlur" type="range" min="0" max="20" value="${tgt.blur||0}" class="w-full"/></div></div></div>`:''}</div>`,
+      ${tgt.bg?`<div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2 border-t bdr-line items-center"><div class="sm:col-span-4"><div role="button" tabindex="0" data-action="pick-bg" data-tip="Hintergrundbild verwalten (ändern, Großansicht, herunterladen oder entfernen) — Rechtsklick zum Speichern" class="w-full block p-0 rounded-lg overflow-hidden border bdr-line cursor-pointer hover:opacity-90 transition-opacity"><img src="${tgt.bg}" alt="Hintergrundbild" class="w-full h-24 object-cover block"/></div></div><div class="sm:col-span-8 space-y-2"><div><div class="flex justify-between text-xs font-bold"><span>Schleier</span><span id="bgOvLbl">${tgt.overlay}%</span></div><input id="rngOverlay" type="range" min="0" max="95" value="${tgt.overlay}" class="w-full"/></div><div><div class="flex justify-between text-xs font-bold"><span>Unschärfe</span><span id="bgBlurLbl">${tgt.blur||0} px</span></div><input id="rngBlur" type="range" min="0" max="20" value="${tgt.blur||0}" class="w-full"/></div></div></div>`:''}</div>`,
       `<button type="button" data-action="close-modal" class="btn btn-pri px-6">Fertig</button>`,'max-w-3xl');
     return;
   }
@@ -3540,7 +3734,44 @@ export function updateInfoGlossaryGridDOM(){
 export function compressImg(file,maxDim,q,cb){
   if(!file) return;
   const rd=new FileReader();
-  rd.onload=ev=>{const im=new Image();im.onload=()=>{let w=im.width||1,h=im.height||1;if(w>maxDim||h>maxDim){if(w>h){h=Math.round(h*maxDim/w);w=maxDim;}else{w=Math.round(w*maxDim/h);h=maxDim;}}const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(im,0,0,w,h);let out=cv.toDataURL('image/webp',q);if(!out.startsWith('data:image/webp'))out=cv.toDataURL('image/jpeg',q);cb(out);};im.onerror=()=>cb(String(ev.target.result||''));im.src=String(ev.target.result||'');};
+  rd.onload=ev=>{
+    const rawUrl=String(ev.target.result||'');
+    const rawType=String(file.type||'').toLowerCase();
+    const fn=String(file.name||'').toLowerCase();
+    const isGif=rawType==='image/gif'||fn.endsWith('.gif');
+    const isPng=rawType==='image/png'||fn.endsWith('.png');
+    const isJpeg=rawType==='image/jpeg'||rawType==='image/jpg'||/\.jpe?g$/.test(fn);
+    const isWebp=rawType==='image/webp'||fn.endsWith('.webp');
+    const isSvg=rawType==='image/svg+xml'||fn.endsWith('.svg');
+    if((isGif&&file.size<=2*1024*1024)||(isSvg&&file.size<=512*1024)){
+      cb(rawUrl);
+      return;
+    }
+    const im=new Image();
+    im.onload=()=>{
+      let w=im.width||1,h=im.height||1;
+      const needsResize=w>maxDim||h>maxDim;
+      if(!needsResize&&(isPng||isJpeg||isWebp)&&file.size<=1200*1024){
+        cb(rawUrl);
+        return;
+      }
+      if(needsResize){
+        if(w>h){h=Math.max(1,Math.round(h*maxDim/w));w=maxDim;}
+        else{w=Math.max(1,Math.round(w*maxDim/h));h=maxDim;}
+      }
+      const cv=document.createElement('canvas');
+      cv.width=w;cv.height=h;
+      const ctx=cv.getContext('2d');
+      ctx.clearRect(0,0,w,h);
+      ctx.drawImage(im,0,0,w,h);
+      const targetMime=isPng?'image/png':(isJpeg?'image/jpeg':(isWebp?'image/webp':'image/png'));
+      let out=targetMime==='image/png'?cv.toDataURL('image/png'):cv.toDataURL(targetMime,q);
+      if(!out.startsWith('data:image/')) out=cv.toDataURL('image/jpeg',q);
+      cb(out);
+    };
+    im.onerror=()=>cb(rawUrl);
+    im.src=rawUrl;
+  };
   rd.readAsDataURL(file);
 }
 export function compressIconImg(file, maxDim = 128, q = 0.86, cb){

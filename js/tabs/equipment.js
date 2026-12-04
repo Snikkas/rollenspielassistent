@@ -1146,7 +1146,7 @@ export function renderEqItemMenuBtn(kind,id){
 }
 export function renderEqMiniThumb(kind,id,imgUrl){
   if(!imgUrl) return '';
-  return `<button type="button" data-action="pick-item-img" data-kind="${kind}" data-id="${id}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht oder entfernen)" class="w-8 h-8 rounded-lg overflow-hidden border bdr-acc bg-acc-soft shrink-0 cursor-pointer hover:opacity-90 transition-opacity p-0 shadow-sm"><img src="${imgUrl}" alt="" class="w-full h-full object-cover"/></button>`;
+  return `<div role="button" tabindex="0" data-action="pick-item-img" data-kind="${kind}" data-id="${id}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht, herunterladen oder entfernen) — Rechtsklick auf Bild zum direkten Speichern" class="w-8 h-8 rounded-lg overflow-hidden border bdr-acc bg-acc-soft shrink-0 cursor-pointer hover:opacity-90 transition-opacity p-0 shadow-sm"><img src="${imgUrl}" alt="Gegenstand" class="w-full h-full object-cover"/></div>`;
 }
 
 export function renderEqStatEvalBadge(attrName,attrVal,ev,isBlockMod=false){
@@ -2233,7 +2233,7 @@ export function tplEquipment(){
           <button type="button" data-action="pick-bio-img" data-tip="Bild zum Aussehen importieren (1:1 Quadrat-Ansicht, wird im JSON-Export mitgesichert)" class="btn py-1 px-2.5 text-xs bdr-acc bg-acc-soft text-acc shrink-0">+ Bild</button>
         </div>
         ${!bioGalCol?(S.bioImages.length
-          ?`<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pt-1">${S.bioImages.map(im=>`<div class="subcard p-2 relative flex flex-col gap-1.5 min-w-0"><button type="button" data-action="pick-bio-img" data-id="${im.id}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht oder entfernen)" class="w-full overflow-hidden rounded-lg border bdr-line bg-black/25 cursor-pointer hover:opacity-90 transition-opacity p-0 block" style="aspect-ratio:1/1"><img src="${im.url}" alt="${esc(im.caption||'Bio-Bild')}" class="w-full h-full object-cover" style="aspect-ratio:1/1"/></button><input data-bioimg-cap="${im.id}" type="text" value="${esc(im.caption||'')}" placeholder="Bildnotiz..." class="inp-line text-[11px] w-full min-w-0"/></div>`).join('')}</div>`
+          ?`<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pt-1">${S.bioImages.map(im=>`<div class="subcard p-2 relative flex flex-col gap-1.5 min-w-0"><div role="button" tabindex="0" data-action="pick-bio-img" data-id="${im.id}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht, herunterladen oder entfernen) — Rechtsklick auf Bild zum direkten Speichern" class="w-full overflow-hidden rounded-lg border bdr-line bg-black/25 cursor-pointer hover:opacity-90 transition-opacity p-0 block" style="aspect-ratio:1/1"><img src="${im.url}" alt="${esc(im.caption||'Bio-Bild')}" class="w-full h-full object-cover" style="aspect-ratio:1/1"/></div><input data-bioimg-cap="${im.id}" type="text" value="${esc(im.caption||'')}" placeholder="Bildnotiz..." class="inp-line text-[11px] w-full min-w-0"/></div>`).join('')}</div>`
           :`<div class="text-xs t-mut text-center py-3 border border-dashed bdr-line rounded-lg">Noch keine Bilder importiert – tippe auf „+ Bild“, um Charakter- oder Aussehensbilder hinzuzufügen.</div>`
         ):''}
       </div>

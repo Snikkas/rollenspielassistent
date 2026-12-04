@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, findStatusDef, S, D, UI
+  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, findStatusDef, describeArmorTagModsShort, S, D, UI
 } from './state.js';
 import {
   getEffectiveWeaponAmmo
@@ -18,8 +18,10 @@ export const getTagDesc=(list,name,x,sheet=S)=>{
   const found=findEqTagDef(name,list,sheet);
   const raw=found?.desc||'Keine Beschreibung hinterlegt.';
   const prev=formatTagW3Preview(list,name,x,sheet);
-  if(hasTagX(name)&&x!==undefined&&x!=='') return `${fmtTagLabel(name,x)}\n${raw.replace(/\bX\b/g,String(x))}${prev}`;
-  return `${name}\n${raw}${prev}`;
+  const modLines=describeArmorTagModsShort(found,hasTagX(name)&&x!==undefined&&x!==''?toInt(x,1):null);
+  const modSuffix=modLines.length?`\nBausteine: ${modLines.join(' · ')}`:'';
+  if(hasTagX(name)&&x!==undefined&&x!=='') return `${fmtTagLabel(name,x)}\n${raw.replace(/\bX\b/g,String(x))}${modSuffix}${prev}`;
+  return `${name}\n${raw}${modSuffix}${prev}`;
 };
 export function getStatusEffValues(k,sheet=S){
   const def=STATUS_DEFS.find(d=>d.k===k)||findStatusDef(k,sheet);
@@ -1294,7 +1296,36 @@ export function calcActiveMods(sheet=S){
   M._armorEqSources=[];
   (target.armors||[]).forEach(ar=>{
     if(ar&&ar.equipped!==false&&Array.isArray(ar.tags)&&ar.tags.length){
-      ar.tags.forEach(tg=>M._armorEqSources.push(analyzeEqTagTooltip(tg,target.armorTagList,'armor',ar,target)));
+      const arName=String(ar.name||'').trim()||'Rüstung';
+      ar.tags.forEach(tg=>{
+        M._armorEqSources.push(analyzeEqTagTooltip(tg,target.armorTagList,'armor',ar,target));
+        const def=findEqTagDef(tg?.name,target.armorTagList,target);
+        if(!Array.isArray(def?.mods)||!def.mods.length) return;
+        const xVal=toInt(tg?.x,1);
+        const tagLbl=fmtTagLabel(tg?.name||'',hasTagX(tg?.name||'')?xVal:tg?.x);
+        const srcNm=`${arName} • ${tagLbl}`;
+        def.mods.forEach(m=>{
+          if(!m||m.type!=='stat'||!m.target) return;
+          const t=String(m.target).trim();
+          const rawV=t==='moveBase'?toFlt(m.val,0):toInt(m.val,0);
+          const v=m.perX?rawV*xVal:rawV;
+          if(!v) return;
+          if(t==='ALL_ATTR'){
+            ATTRS.forEach(a=>{M[a.k]+=v;M.src[a.k].push({val:v,name:srcNm,kind:'Rüstungs-Tag'});});
+          }else if(t.startsWith('ex_')){
+            const exId=t.slice(3);
+            if(M.extraSec[exId]!==undefined){
+              M.extraSec[exId]+=v;
+              if(!M.src[t]) M.src[t]=[];
+              M.src[t].push({val:v,name:srcNm,kind:'Rüstungs-Tag'});
+            }
+          }else if(M[t]!==undefined){
+            M[t]+=v;
+            if(!M.src[t]) M.src[t]=[];
+            M.src[t].push({val:v,name:srcNm,kind:'Rüstungs-Tag'});
+          }
+        });
+      });
     }
   });
   const procEqMods=(list,srcKind,fallbackName,isInv=false)=>{
@@ -1372,9 +1403,46 @@ export function findEqTagDef(name,primaryList,sheet=S){
   const low=String(name||'').trim().toLowerCase();
   for(const lst of [primaryList,sheet.weaponTagList,sheet.ammoTagList,sheet.armorTagList]){
     const f=(lst||[]).find(t=>t&&t.name.toLowerCase()===low);
-    if(f&&f.desc) return f;
+    if(f&&(f.desc||(Array.isArray(f.mods)&&f.mods.length))) return f;
   }
   return (primaryList||[]).find(t=>t&&t.name.toLowerCase()===low)||null;
+}
+export function getArmorTagProtBonus(ar,dmgOpt,pool='lp',sheet=S){
+  const out={grp:0,spec:0,notes:[]};
+  if(!ar||!Array.isArray(ar.tags)||!ar.tags.length) return out;
+  const targetList=Array.isArray(sheet?.armorTagList)?sheet.armorTagList:S.armorTagList;
+  ar.tags.forEach(tg=>{
+    if(!tg||!tg.name) return;
+    const def=findEqTagDef(tg.name,targetList,sheet);
+    if(!Array.isArray(def?.mods)||!def.mods.length) return;
+    const xVal=toInt(tg.x,1);
+    const tagLbl=fmtTagLabel(tg.name,hasTagX(tg.name)?xVal:tg.x);
+    def.mods.forEach(m=>{
+      if(!m||m.type!=='prot_mod') return;
+      const v=m.perX?toInt(m.val,0)*xVal:toInt(m.val,0);
+      if(!v) return;
+      if(pool==='mlp'){
+        if(m.target==='mental'){out.spec+=v;out.notes.push(`${tagLbl} ${fmtSign(v)}`);}
+        return;
+      }
+      if(m.target==='grp'){
+        out.grp+=v;out.notes.push(`${tagLbl} ${fmtSign(v)} gRP`);
+      }else if(m.target==='all_phys'&&(dmgOpt?.key==='cut'||dmgOpt?.key==='pierce'||dmgOpt?.key==='impact'||dmgOpt?.key==='impact_cut'||dmgOpt?.key==='impact_pierce')){
+        out.spec+=v;out.notes.push(`${tagLbl} ${fmtSign(v)}`);
+      }else if(m.target==='cut'&&(dmgOpt?.key==='cut'||dmgOpt?.key==='impact_cut')){
+        out.spec+=v;out.notes.push(`${tagLbl} ${fmtSign(v)}`);
+      }else if(m.target==='pierce'&&(dmgOpt?.key==='pierce'||dmgOpt?.key==='impact_pierce')){
+        out.spec+=v;out.notes.push(`${tagLbl} ${fmtSign(v)}`);
+      }else if(m.target==='impact'&&(dmgOpt?.key==='impact'||dmgOpt?.key==='impact_cut'||dmgOpt?.key==='impact_pierce')){
+        out.spec+=v;out.notes.push(`${tagLbl} ${fmtSign(v)}`);
+      }else if(m.target==='custom'&&dmgOpt?.isCustom){
+        const cLow=String(dmgOpt.customLabel||'').trim().toLowerCase();
+        const mLow=String(m.dmgType||'').trim().toLowerCase();
+        if(cLow&&mLow&&cLow===mLow){out.spec+=v;out.notes.push(`${tagLbl} ${fmtSign(v)}`);}
+      }
+    });
+  });
+  return out;
 }
 export const RE_OPP_DEF=/\b(?:gegnerisch\w*\s+(?:abwehr|parade|parieren|block|ausweich|verteidigung)\w*|(?:abwehr|parade|parieren|block(?:en)?|ausweich|verteidigung)(?:[-\s]*(?:und|oder|\/|,)[-\s]*(?:abwehr|parade|parieren|block(?:en)?|ausweich)\w*)?(?:versuche?n?|tests?|proben?|w(?:ü|ue)rfe?n?)?\s+(?:des\s+(?:gegners|ziels|feindes)|(?:haben\s+|sind\s+|erhalten\s+|bekommen\s+)?gegen\s+(?:diese[n]?|die|den)\s+(?:waffe|angriff|schuss|treffer|munition|bolzen|pfeil|attacke)))/i;
 export const RE_OPP_ATK=/\b(?:gegnerisch\w*\s+(?:angriff\w*|trefferw(?:ü|ue)rf\w*|attacke\w*|sch(?:ü|ue)ss\w*)|(?:angriff\w*|trefferw(?:ü|ue)rf\w*|attacke\w*)\s+(?:des\s+gegners|(?:haben\s+|sind\s+)?gegen\s+(?:dich|den\s+tr[äa]ger|diese\s+r[üu]stung)))/i;
@@ -1400,11 +1468,40 @@ export function analyzeEqTagTooltip(tg,tagList,itemKind='weapon',itemObj=null,sh
   const rawName=String(tg.name||'').trim(), baseName=rawName.replace(/\(\s*X\s*\)/i,'').trim(), baseLow=baseName.toLowerCase();
   const xVal=toInt(tg.x,1), tagLbl=fmtTagLabel(rawName,hasTagX(rawName)?xVal:tg.x);
   const def=findEqTagDef(rawName,tagList,sheet), rawDesc=String(def?.desc||'').trim();
+  const srcLabel=itemObj?String(itemObj.name||'').trim()||({weapon:'Waffe',ammo:'Munition',armor:'Rüstung'}[itemKind]||'Gegenstand'):tagLbl;
+  const srcKind={weapon:'Waffen-Tag',ammo:'Munitions-Tag',armor:'Rüstungs-Tag'}[itemKind]||'Tag';
+  const structRollMods=Array.isArray(def?.mods)?def.mods.filter(m=>m&&m.type==='roll_mod'):[];
+  if(structRollMods.length){
+    const scLblMap={all:'Alle Proben',hit:'Trefferwürfe',defense:'Abwehr',dodge:'Ausweichen',parry:'Parieren',block:'Blocken'};
+    structRollMods.forEach((m,mi)=>{
+      const rawV=toInt(m.val,0);
+      const effV=m.perX?rawV*xVal:rawV;
+      if(!effV) return;
+      const scope=m.scope||'all';
+      const baseEntry={scope,tagLbl,tagBaseLow:baseLow,srcName:`${srcLabel} • ${tagLbl}`,srcKind};
+      if(scope==='attr') baseEntry.attrKey=m.attrKey||'GW';
+      else if(scope==='skill') baseEntry.skillName=m.skillName||'';
+      if(m.kind==='rollmod'){
+        res.rollMods.push({...baseEntry,val:effV});
+      }else if(m.kind==='crit'){
+        res.crits.push({...baseEntry,val:effV});
+      }else{
+        const absV=Math.abs(effV);
+        const kind=m.kind==='dis'?'dis':'adv';
+        const lbl=scope==='attr'?`${baseEntry.attrKey}-Tests`:(scope==='skill'?(baseEntry.skillName||'Fertigkeit'):(scLblMap[scope]||scope));
+        const modObj={...baseEntry,val:absV,kind,label:lbl};
+        if(m.situational){
+          modObj.sitKey=`artag_${m.id||mi}_${baseLow}`;
+          modObj.sitLabel=m.sitLabel||`🛡️ ${tagLbl} (${lbl})`;
+        }
+        res.mods.push(modObj);
+      }
+    });
+    return res;
+  }
   if(!rawDesc) return res;
   let txt=rawDesc.replace(/(?:1\s+(?:Vorteil|Nachteil)\s*)?\(\s*bzw\.\s*X\s+(Vorteil(?:e|en)?|Nachteil(?:e|en)?)\s*\)/gi,(_,w)=>`${xVal} ${w}`);
   txt=txt.replace(/\(\s*X\s*\)/gi,`(${xVal})`).replace(/\bX\b/g,String(xVal));
-  const srcLabel=itemObj?String(itemObj.name||'').trim()||({weapon:'Waffe',ammo:'Munition',armor:'Rüstung'}[itemKind]||'Gegenstand'):tagLbl;
-  const srcKind={weapon:'Waffen-Tag',ammo:'Munitions-Tag',armor:'Rüstungs-Tag'}[itemKind]||'Tag';
   const sents=txt.split(/(?<=[.!])\s+|\n+/).map(s=>s.trim()).filter(Boolean);
   sents.forEach(sent=>{
     if(baseLow==='schwungvoll'||RE_EQ_ROLL_MOD.test(sent)){

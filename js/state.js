@@ -504,6 +504,86 @@ export function findStatusDef(k,sheet=S){
   return STATUS_DEFS.find(d=>d.k===key)||(Array.isArray(sheet?.customStatusDefs)?sheet.customStatusDefs.find(d=>d&&d.k===key):null)||null;
 }
 
+export function normArmorTagMod(raw){
+  if(!raw||typeof raw!=='object') return null;
+  const type=['prot_mod','stat','roll_mod'].includes(raw.type)?raw.type:'prot_mod';
+  const id=String(raw.id||'').trim()||uid();
+  const perX=Boolean(raw.perX);
+  if(type==='prot_mod'){
+    const validTargets=['grp','cut','pierce','impact','all_phys','mental','custom'];
+    const target=validTargets.includes(raw.target)?raw.target:'grp';
+    return {
+      id, type:'prot_mod',
+      target,
+      dmgType:target==='custom'?String(raw.dmgType||'').trim():'',
+      val:toInt(raw.val,0),
+      perX
+    };
+  }
+  if(type==='stat'){
+    const target=String(raw.target||'ini').trim()||'ini';
+    const val=target==='moveBase'?toFlt(raw.val,0):toInt(raw.val,0);
+    return { id, type:'stat', target, val, perX };
+  }
+  const kind=['adv','dis','rollmod','crit'].includes(raw.kind)?raw.kind:'adv';
+  const validScopes=['all','attr','skill','hit','defense','dodge','parry','block'];
+  const scope=validScopes.includes(raw.scope)?raw.scope:'all';
+  const attrKey=ATTRS.some(a=>a.k===raw.attrKey)?raw.attrKey:'GW';
+  return {
+    id, type:'roll_mod',
+    kind,
+    val:kind==='rollmod'||kind==='crit'?toInt(raw.val,1):Math.max(1,Math.abs(toInt(raw.val,1))),
+    perX,
+    scope,
+    attrKey,
+    skillName:scope==='skill'?String(raw.skillName||'').trim():'',
+    situational:Boolean(raw.situational),
+    sitLabel:String(raw.sitLabel||'').trim()
+  };
+}
+export function normArmorTagDef(raw){
+  if(!raw||typeof raw!=='object') return null;
+  const name=String(raw.name||'').trim();
+  if(!name) return null;
+  const desc=String(raw.desc||'').trim();
+  const mods=Array.isArray(raw.mods)?raw.mods.map(normArmorTagMod).filter(Boolean):[];
+  return mods.length?{name,desc,mods}:{name,desc};
+}
+export function describeArmorTagModsShort(tagDef, xVal=null){
+  const mods=Array.isArray(tagDef?.mods)?tagDef.mods:[];
+  if(!mods.length) return [];
+  const hasX=xVal!==null&&xVal!==undefined&&Number.isFinite(Number(xVal));
+  const xN=hasX?Number(xVal):1;
+  const fmtVal=(v,perX)=>{
+    if(perX&&!hasX){
+      if(v===1) return '+X';
+      if(v===-1) return '−X';
+      return `${v>=0?'+':''}${v}×X`;
+    }
+    const eff=perX?v*xN:v;
+    return `${eff>=0?'+':''}${eff}`;
+  };
+  const protLbl={grp:'gRP',cut:'Schnitt-RS',pierce:'Durchstoß-RS',impact:'Einschlag-RS',all_phys:'Schnitt/Durchstoß/Einschlag-RS',mental:'Ment. RS'};
+  const statLbl={ini:'Initiative',moveBase:'Bewegung',lpMax:'LP-Max',mlpMax:'mLP-Max',apMax:'AP-Max',mapMax:'mAP-Max',ALL_ATTR:'Alle Attribute',ST:'ST',KO:'KO',GW:'GW',PR:'PR',IN:'IN',AU:'AU',WK:'WK',WA:'WA'};
+  const scLbl={all:'Alle Proben',hit:'Trefferwürfe',defense:'Abwehr',dodge:'Ausweichen',parry:'Parieren',block:'Blocken'};
+  return mods.map(m=>{
+    if(m.type==='prot_mod'){
+      const t=m.target==='custom'?(m.dmgType||'Spezial-RS'):(protLbl[m.target]||m.target);
+      return `🛡️ ${fmtVal(m.val,m.perX)} ${t}`;
+    }
+    if(m.type==='stat'){
+      const t=statLbl[m.target]||m.target;
+      return `📊 ${fmtVal(m.val,m.perX)} ${t}`;
+    }
+    const sc=m.scope==='attr'?`${m.attrKey}-Tests`:(m.scope==='skill'?(m.skillName||'Fertigkeit'):(scLbl[m.scope]||m.scope));
+    const sit=m.situational?` [${m.sitLabel||'Situativ'}]`:'';
+    if(m.kind==='rollmod') return `🎲 ${fmtVal(m.val,m.perX)} Wurf (${sc})${sit}`;
+    if(m.kind==='crit') return `🎯 ${fmtVal(m.val,m.perX)} Krit-Bereich (${sc})${sit}`;
+    const kTxt=m.kind==='dis'?'Nachteil':'Vorteil';
+    return `🎲 ${fmtVal(m.val,m.perX)} ${kTxt} (${sc})${sit}`;
+  });
+}
+
 export function normStatusSpec(raw){
   if(!raw||typeof raw!=='object') return null;
   const op=raw.op==='remove'?'remove':'apply';
@@ -2184,7 +2264,7 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   sheet.customStats=Array.isArray(raw.customStats)?sortAlpha(raw.customStats):[];
   const mergeDefTags=(rawArr,defArr)=>{const b=Array.isArray(rawArr)?rawArr.filter(t=>t&&String(t.name||'').trim()):[];(defArr||[]).forEach(d=>{if(!b.some(t=>String(t.name).trim().toLowerCase()===d.name.toLowerCase()))b.push({...d});});return sortTagDefs(b);};
   sheet.weaponTagList=mergeDefTags(raw.weaponTagList,DEF_WEAPON_TAGS);
-  sheet.armorTagList=mergeDefTags(raw.armorTagList,DEF_ARMOR_TAGS);
+  sheet.armorTagList=sortTagDefs(mergeDefTags(raw.armorTagList,DEF_ARMOR_TAGS).map(normArmorTagDef).filter(Boolean));
   sheet.ammoTagList=Array.isArray(raw.ammoTagList)?sortTagDefs(raw.ammoTagList):[];
   const sheetFallbackPalettes=normalizeCustomPalettesList(Array.isArray(raw.customPalettes)?raw.customPalettes:[]);
   const ap=(raw.appearance&&typeof raw.appearance==='object')?raw.appearance:{};
@@ -3044,9 +3124,9 @@ export function renderDelConfirm(kind,id,compact=false){
 
 export function renderItemImgBox(kind,id,imgUrl,small=false){
   const sz=small?'w-8 h-8 rounded-lg':'w-12 h-12 rounded-xl';
-  const tip=imgUrl?'Bild-Aktionen öffnen (ändern, Großansicht oder entfernen)':'Bild für diesen Gegenstand hochladen';
+  const tip=imgUrl?'Bild-Aktionen öffnen (ändern, Großansicht, herunterladen oder entfernen) — Rechtsklick auf Bild zum direkten Speichern':'Bild für diesen Gegenstand hochladen';
   return `<div class="relative shrink-0">
-    <button type="button" data-action="pick-item-img" data-kind="${kind}" data-id="${id}" data-tip="${tip}" class="${sz} overflow-hidden border bdr-acc bg-acc-soft flex items-center justify-center cursor-pointer hover:opacity-90 transition-opacity shadow-sm">${imgUrl?`<img src="${imgUrl}" class="w-full h-full object-cover"/>`:`<span class="text-[10px] font-black text-acc leading-none text-center">🖼${small?'':'<br/>+'}</span>`}</button>
+    <div role="button" tabindex="0" data-action="pick-item-img" data-kind="${kind}" data-id="${id}" data-tip="${tip}" class="${sz} overflow-hidden border bdr-acc bg-acc-soft flex items-center justify-center cursor-pointer hover:opacity-90 transition-opacity shadow-sm">${imgUrl?`<img src="${imgUrl}" alt="Gegenstand" class="w-full h-full object-cover"/>`:`<span class="text-[10px] font-black text-acc leading-none text-center">🖼${small?'':'<br/>+'}</span>`}</div>
   </div>`;
 }
 
