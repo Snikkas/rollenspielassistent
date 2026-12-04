@@ -2552,11 +2552,18 @@ document.addEventListener('click',async e=>{
       const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id), idx=toInt(el.dataset.sidx,-1);
       if(host&&host.list[idx]){
         const sp=host.list[idx];
-        const prev=sp.saveTest&&typeof sp.saveTest==='object'?sp.saveTest:{enabled:false,attr:'KO',diff:40};
-        const prevAttrs=host.list.filter((o,i)=>i!==idx&&o?.saveTest?.enabled).map(o=>o.saveTest.attr);
+        const prev=sp.saveTest&&typeof sp.saveTest==='object'?sp.saveTest:{enabled:false,mode:'target_attr',attr:'KO',casterAttr:'WK',diff:40,triggerOn:'fail'};
+        const siblings=host.list.filter((o,i)=>i!==idx&&o?.saveTest?.enabled);
+        const prevAttrs=siblings.map(o=>o.saveTest.attr);
+        let nextMode=prev.mode||'target_attr';
+        if(!prev.enabled){
+          if(sp.target==='self') nextMode='caster_sg';
+          else if(siblings[0]?.saveTest?.mode) nextMode=siblings[0].saveTest.mode;
+        }
         let nextAttr=prev.attr||'KO';
         if(!prev.enabled&&nextAttr==='KO'&&prevAttrs.includes('KO')&&!prevAttrs.includes('WK')) nextAttr='WK';
-        sp.saveTest={ enabled:!prev.enabled, attr:nextAttr, diff:toInt(prev.diff,40) };
+        const nextTrig=prev.enabled?(prev.triggerOn||'fail'):(nextMode==='target_attr'?'fail':'success');
+        sp.saveTest={ enabled:!prev.enabled, mode:nextMode, attr:nextAttr, casterAttr:prev.casterAttr||'WK', diff:toInt(prev.diff,40), triggerOn:nextTrig };
         host.list[idx]=normStatusSpec(sp);
         renderMain(); save();
       }
@@ -7323,11 +7330,46 @@ document.addEventListener('change',e=>{
     }
     return;
   }
+  if(el.dataset.stspecSavetestMode){
+    const [owner,id,sIdxRaw]=el.dataset.stspecSavetestMode.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]){
+      const sp=host.list[sIdx];
+      const nextMode=['target_attr','caster_vs_target','caster_sg'].includes(el.value)?el.value:'target_attr';
+      const defTrig=nextMode==='target_attr'?'fail':'success';
+      sp.saveTest={ ...(sp.saveTest||{enabled:true,attr:'KO',casterAttr:'WK',diff:40}), enabled:true, mode:nextMode, triggerOn:defTrig };
+      host.list[sIdx]=normStatusSpec(sp);
+      renderMain();
+      save();
+    }
+    return;
+  }
+  if(el.dataset.stspecSavetestCattr){
+    const [owner,id,sIdxRaw]=el.dataset.stspecSavetestCattr.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]){
+      const sp=host.list[sIdx];
+      sp.saveTest={ ...(sp.saveTest||{enabled:true,mode:'caster_vs_target',attr:'KO',casterAttr:'WK',diff:40}), enabled:true, casterAttr:String(el.value||'WK').trim()||'WK' };
+      host.list[sIdx]=normStatusSpec(sp);
+      renderMain();
+      save();
+    }
+    return;
+  }
   if(el.dataset.stspecSavetestAttr){
     const [owner,id,sIdxRaw]=el.dataset.stspecSavetestAttr.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
     if(host&&Array.isArray(host.list)&&host.list[sIdx]){
       const sp=host.list[sIdx];
-      sp.saveTest={ ...(sp.saveTest||{enabled:true,attr:'KO',diff:40}), enabled:true, attr:String(el.value||'KO').trim()||'KO' };
+      sp.saveTest={ ...(sp.saveTest||{enabled:true,mode:'target_attr',attr:'KO',casterAttr:'WK',diff:40}), enabled:true, attr:String(el.value||'KO').trim()||'KO' };
+      host.list[sIdx]=normStatusSpec(sp);
+      renderMain();
+      save();
+    }
+    return;
+  }
+  if(el.dataset.stspecSavetestTrig){
+    const [owner,id,sIdxRaw]=el.dataset.stspecSavetestTrig.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]){
+      const sp=host.list[sIdx];
+      sp.saveTest={ ...(sp.saveTest||{enabled:true,mode:'target_attr',attr:'KO',casterAttr:'WK',diff:40}), enabled:true, triggerOn:el.value==='success'?'success':'fail' };
       host.list[sIdx]=normStatusSpec(sp);
       renderMain();
       save();

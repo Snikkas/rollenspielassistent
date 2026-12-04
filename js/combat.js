@@ -23,7 +23,7 @@ import {
   hasActiveMagazines, getEffectiveWeaponAmmo, getWeaponNextShotInfo, fireWeaponMagazineShot
 } from './magazines.js';
 import {
-  activeDmgBonus, activeDmgParts, buildStatusOfferPayloadEntry, applyStatusFromDeployOrOffer, syncStatusOpsToTarget, sendStatusOffer, handleStatusOfferLiveEvent, renderTimedStatusOptionsHtml, getActiveStatusSpecs, durLabel, rollTargetSaveTest
+  activeDmgBonus, activeDmgParts, buildStatusOfferPayloadEntry, applyStatusFromDeployOrOffer, syncStatusOpsToTarget, sendStatusOffer, handleStatusOfferLiveEvent, renderTimedStatusOptionsHtml, getActiveStatusSpecs, durLabel, rollTargetSaveTest, formatStatusSaveTestShort
 } from './fx.js';
 
 export const SINGLE_COMBAT_POOLS = ['lp', 'mlp', 'ap', 'map'];
@@ -2207,30 +2207,38 @@ export async function rollCombatHitSaveTest(hitIdx = 0, saveSpecId = '__all__', 
   const tgtIsEnemy = Boolean(tid && isEnemySheet(tid));
   const toSync = [];
   const summaryNotes = [];
+  const casterName = String(S.profile?.name || '').trim() || CLOUD.currentUser || 'Charakter';
+  const rollerIsEnemy = Boolean(isEnemySheet(S));
   for(const [, grp] of groups.entries()){
-    const sv = rollTargetSaveTest(grp.saveTest, targetSheet, { rollFn });
+    const sv = rollTargetSaveTest(grp.saveTest, targetSheet, { casterSheet: S, rollFn });
     const rollObj = { r: sv.r, rawR: sv.rawR, altR: sv.altR, rollTwicePick: sv.rollTwicePick, rollMod: sv.rollMod, ok: sv.passed, crit: false, baseEg: sv.eg, eg: sv.eg, egMult: 1, meg: sv.meg };
     publishLiveRoll({
       id: uid(), tsMs: Date.now(), ts: new Date().toLocaleTimeString('de-DE', { hour:'2-digit', minute:'2-digit', second:'2-digit' }),
-      senderTabId: LIVE_TAB_ID, charId: tid || '', charName: targetName,
-      playerName: tgtIsEnemy ? 'SL' : String(CLOUD.currentUser || S.owner || '').trim(),
+      senderTabId: LIVE_TAB_ID,
+      charId: sv.rollerIsCaster ? (S.charId || '') : (tid || ''),
+      charName: sv.rollerIsCaster ? casterName : targetName,
+      playerName: (sv.rollerIsCaster ? rollerIsEnemy : tgtIsEnemy) ? 'SL' : String(CLOUD.currentUser || S.owner || '').trim(),
       campaignId: getActiveDiceCampaignId(),
-      label: `🛡️ ${sv.attr}-Test gegen „${srcName}“ (SG ${sv.diff})`,
+      label: `🎲 „${srcName}“ (${sv.shortLabel})${sv.rollerIsCaster ? ` → ${targetName}` : ''}`,
+      vsCharId: sv.rollerIsCaster ? (tid || '') : '',
+      vsCharName: sv.rollerIsCaster ? targetName : '',
       th: sv.th, egMult: 1, chance: sv.chance,
-      cv: tgtIsEnemy ? '?' : sv.attrVal, dv: sv.diff, adv: sv.adv, dis: sv.dis, net: sv.rawNet, bonus: sv.bonus, effTh: sv.effTh,
-      formula: `🛡️ ${targetName}: ${sv.attr} vs. SG ${sv.diff} → Schwelle ${sv.th} (${sv.passed ? 'widerstanden ✓' : 'verfehlt ✕'})`,
+      cv: (sv.rollerIsCaster ? rollerIsEnemy : tgtIsEnemy) ? '?' : (sv.rollerIsCaster ? sv.casterVal : sv.attrVal),
+      dv: sv.mode === 'caster_vs_target' ? (tgtIsEnemy ? '?' : sv.attrVal) : sv.diff,
+      adv: sv.adv, dis: sv.dis, net: sv.rawNet, bonus: sv.bonus, effTh: sv.effTh,
+      formula: `🎲 ${sv.rollerIsCaster ? casterName : targetName}: ${sv.shortLabel} → Schwelle ${sv.th} (${sv.triggered ? 'Effekt greift' : 'kein Effekt'})`,
       cnt: 1, res: [rollObj]
     });
     grp.items.forEach(st => {
-      st.saveRollResult = { r: sv.r, th: sv.th, passed: sv.passed, failed: sv.failed, attr: sv.attr, diff: sv.diff };
-      st.checked = sv.failed;
-      if(sv.failed) toSync.push(st);
+      st.saveRollResult = { r: sv.r, th: sv.th, passed: sv.passed, failed: sv.failed, triggered: sv.triggered, attr: sv.attr, diff: sv.diff };
+      st.checked = sv.triggered;
+      if(sv.triggered) toSync.push(st);
     });
     const stNames = grp.items.map(e => `${e.op === 'remove' ? '−' : ''}${e.name}${e.stacks > 1 ? ` ×${e.stacks}` : ''}`).join(', ');
-    if(sv.failed){
-      summaryNotes.push(`💥 ${sv.attr} (${sv.r}>${sv.th}) ✕ → ${stNames}`);
+    if(sv.triggered){
+      summaryNotes.push(`✨ ${sv.shortLabel} (${sv.r}/${sv.th}) → ${stNames}`);
     }else{
-      summaryNotes.push(`🛡️ ${sv.attr} (${sv.r}≤${sv.th}) ✓ widerstanden`);
+      summaryNotes.push(`🛡️ ${sv.shortLabel} (${sv.r}/${sv.th}) → kein Effekt`);
     }
   }
   const guardedSync = guardStatusOpsNoConflict(toSync).entries;
@@ -2247,9 +2255,9 @@ export async function rollCombatHitSaveTest(hitIdx = 0, saveSpecId = '__all__', 
     if(res?.ok){
       guardedSync.forEach(st => { st.autoApplied = true; });
       const lbls = (res.appliedLabels && res.appliedLabels.length) ? res.appliedLabels.join(', ') : guardedSync.map(e => e.name).join(', ');
-      hitEntry.statusAppliedNote = `✅ Ziel-Test verfehlt → synchronisiert auf „${targetName}“: ${lbls}`;
+      hitEntry.statusAppliedNote = `✅ Separater Test ausgelöst → synchronisiert auf „${targetName}“: ${lbls}`;
     }else if(res?.fallbackSent){
-      hitEntry.statusAppliedNote = `📨 Ziel-Test verfehlt → Status-Vorschlag an „${targetName}“ gesendet`;
+      hitEntry.statusAppliedNote = `📨 Separater Test ausgelöst → Status-Vorschlag an „${targetName}“ gesendet`;
     }
   }
   if(summaryNotes.length) toast(`${targetName}: ${summaryNotes.join(' · ')}`);
@@ -2725,20 +2733,22 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
   const saveTestsStripHtml = saveGroups.length
     ? `<div class="p-2 rounded-lg border border-amber-400/45 bg-amber-500/10 space-y-1.5">
         <div class="flex flex-wrap items-center justify-between gap-1.5">
-          <span class="text-[10px] font-black text-amber-200 uppercase tracking-wider">🛡️ Ziel-Tests (Rettungswürfe)</span>
-          ${pendingSaveGroups.length > 1 ? `<button type="button" data-action="combat-roll-save-test" ${hiAttr} data-specid="__all__" class="btn py-0.5 px-2 text-[10px] font-black bg-amber-500 text-slate-950 border-amber-300">⚡ Alle ${pendingSaveGroups.length} Ziel-Tests würfeln</button>` : ''}
+          <span class="text-[10px] font-black text-amber-200 uppercase tracking-wider">🎲 Separate Status-Tests</span>
+          ${pendingSaveGroups.length > 1 ? `<button type="button" data-action="combat-roll-save-test" ${hiAttr} data-specid="__all__" class="btn py-0.5 px-2 text-[10px] font-black bg-amber-500 text-slate-950 border-amber-300">⚡ Alle ${pendingSaveGroups.length} Tests würfeln</button>` : ''}
         </div>
         ${saveGroups.map(g => {
           const names = g.items.map(e => `${e.op === 'remove' ? '−' : ''}${e.name}${e.stacks > 1 ? ` ×${e.stacks}` : ''}`).join(', ');
           const r = g.result;
-          return `<div class="flex flex-wrap items-center justify-between gap-1.5 px-2 py-1 rounded-md border ${r ? (r.failed ? 'border-rose-400/55 bg-rose-500/15' : 'border-emerald-400/55 bg-emerald-500/15') : 'border-amber-400/40 bg-black/25'} text-[11px]">
+          const lbl = formatStatusSaveTestShort(g.saveTest);
+          const trig = r ? Boolean(r.triggered ?? r.failed) : false;
+          return `<div class="flex flex-wrap items-center justify-between gap-1.5 px-2 py-1 rounded-md border ${r ? (trig ? 'border-sky-400/55 bg-sky-500/15' : 'border-emerald-400/55 bg-emerald-500/15') : 'border-amber-400/40 bg-black/25'} text-[11px]">
             <div class="min-w-0 flex-1">
-              <span class="font-black text-amber-100">${esc(g.saveTest.attr)} vs. SG ${toInt(g.saveTest.diff, 40)}</span>
+              <span class="font-black text-amber-100">${esc(lbl)}</span>
               <span class="t-mut"> → ${esc(names)}</span>
             </div>
             ${r
-              ? `<span class="text-[10px] font-black tabular ${r.failed ? 'text-rose-200' : 'text-emerald-200'}">${r.failed ? `✕ ${r.r} > ${r.th} (verfehlt)` : `✓ ${r.r} ≤ ${r.th} (widerstanden)`}</span>`
-              : `<button type="button" data-action="combat-roll-save-test" ${hiAttr} data-specid="${esc(g.gid)}" class="btn py-0.5 px-2 text-[10px] font-black border-amber-400/60 bg-amber-500/20 text-amber-100 shrink-0">🎲 ${esc(g.saveTest.attr)}-Test</button>`}
+              ? `<span class="text-[10px] font-black tabular ${trig ? 'text-sky-200' : 'text-emerald-200'}">${trig ? `✨ ${r.r}/${r.th} (ausgelöst)` : `🛡️ ${r.r}/${r.th} (kein Effekt)`}</span>`
+              : `<button type="button" data-action="combat-roll-save-test" ${hiAttr} data-specid="${esc(g.gid)}" class="btn py-0.5 px-2 text-[10px] font-black border-amber-400/60 bg-amber-500/20 text-amber-100 shrink-0">🎲 Test würfeln</button>`}
           </div>`;
         }).join('')}
       </div>`
@@ -2762,7 +2772,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
             <span>${on ? '☑' : '☐'}</span>
             <span class="truncate">${isRem ? '🧹 −' : `${esc(st.icon || '✨')} `}${esc(st.name || st.k)}</span>
             <span class="text-[10px] opacity-80 font-bold">(${esc(dTxt)})</span>
-            ${st.saveTest?.enabled ? `<span class="px-1 py-0.2 rounded bg-amber-500/20 border border-amber-400/45 text-amber-200 text-[9px] font-black shrink-0">🛡️ ${esc(st.saveTest.attr)}</span>` : ''}
+            ${st.saveTest?.enabled ? `<span class="px-1 py-0.2 rounded bg-amber-500/20 border border-amber-400/45 text-amber-200 text-[9px] font-black shrink-0">🎲 ${esc(formatStatusSaveTestShort(st.saveTest))}</span>` : ''}
             ${st.autoApplied ? `<span class="px-1 py-0.2 rounded bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 text-[9px] font-black shrink-0">✓ aktiv</span>` : ''}
           </button>
           <div class="inline-flex items-center gap-1 shrink-0 tabular">

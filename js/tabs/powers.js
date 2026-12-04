@@ -764,7 +764,7 @@ export function renderPwActionRollViewStrip(kind,it,pm){
         const sv=getStatusSpecStacksForKey(sp,k);
         return (isRem&&sp.removeMode!=='stacks')||(!isRem&&d?.stackable===false)?nm:`${sv}× ${nm}`;
       }).join(', '));
-      const svTag=sp.saveTest?.enabled?` (🛡️ ${sp.saveTest.attr} SG ${toInt(sp.saveTest.diff,40)})`:'';
+      const svTag=sp.saveTest?.enabled?` (🎲 ${sp.saveTest.mode==='caster_vs_target'?`${sp.saveTest.casterAttr||'WK'} vs. ${sp.saveTest.attr||'KO'}`:(sp.saveTest.mode==='caster_sg'?`${sp.saveTest.casterAttr||'WK'} SG ${toInt(sp.saveTest.diff,40)}`:`Ziel-${sp.saveTest.attr||'KO'} SG ${toInt(sp.saveTest.diff,40)}`)})`:'';
       if(lbl){
         chips.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black border ${isRem?'border-rose-400/50 bg-rose-500/15 text-rose-200':'border-sky-400/50 bg-sky-500/15 text-sky-200'}">${isRem?'🧹 −':'✨ '}${esc(lbl)}${esc(svTag)}</span>`);
       }

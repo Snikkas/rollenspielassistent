@@ -899,41 +899,92 @@ export function isStatusOfferTargetForMe(offer){
   return false;
 }
 
-export function rollTargetSaveTest(saveTest, targetSheet = null, { rollFn = null } = {}){
+export function formatStatusSaveTestShort(saveTest){
+  if(!saveTest || !saveTest.enabled) return '';
+  const mode = ['target_attr', 'caster_vs_target', 'caster_sg'].includes(saveTest.mode) ? saveTest.mode : 'target_attr';
+  const attr = ATTRS.some(a => a.k === saveTest.attr) ? saveTest.attr : 'KO';
+  const cAttr = ATTRS.some(a => a.k === saveTest.casterAttr) ? saveTest.casterAttr : 'WK';
+  const diff = Math.max(0, Math.min(200, toInt(saveTest.diff, 40)));
+  if(mode === 'caster_vs_target') return `${cAttr} vs. Ziel-${attr}`;
+  if(mode === 'caster_sg') return `${cAttr} vs. SG ${diff}`;
+  return `Ziel-${attr} vs. SG ${diff}`;
+}
+
+export function rollTargetSaveTest(saveTest, targetSheet = null, { casterSheet = S, rollFn = null } = {}){
+  const mode = ['target_attr', 'caster_vs_target', 'caster_sg'].includes(saveTest?.mode) ? saveTest.mode : 'target_attr';
   const attr = ATTRS.some(a => a.k === saveTest?.attr) ? saveTest.attr : 'KO';
+  const casterAttr = ATTRS.some(a => a.k === saveTest?.casterAttr) ? saveTest.casterAttr : 'WK';
   const diff = Math.max(0, Math.min(200, toInt(saveTest?.diff, 40)));
-  const hasSheet = Boolean(targetSheet && typeof targetSheet === 'object' && targetSheet.attributes);
-  const tgtM = hasSheet ? calcActiveMods(targetSheet) : null;
-  const attrVal = hasSheet ? getAttrTot(attr, tgtM, targetSheet) : 30;
-  const ad = hasSheet
+  const defTrig = mode === 'target_attr' ? 'fail' : 'success';
+  const triggerOn = ['fail', 'success'].includes(saveTest?.triggerOn) ? saveTest.triggerOn : defTrig;
+
+  const hasTgtSheet = Boolean(targetSheet && typeof targetSheet === 'object' && targetSheet.attributes);
+  const tgtM = hasTgtSheet ? calcActiveMods(targetSheet) : null;
+  const attrVal = hasTgtSheet ? getAttrTot(attr, tgtM, targetSheet) : 30;
+  const tgtAd = hasTgtSheet
     ? getAdvDisForContext({ wRollCat: 'Normaler Test', attrKey: attr, includeInspiration: false, includePreparation: false, includeActionPreparation: false }, tgtM, targetSheet)
     : { autoAdv: 0, autoDis: 0, autoRollMod: 0, rollTwice: null };
-  const adv = Math.max(0, toInt(ad.autoAdv, 0));
-  const dis = Math.max(0, toInt(ad.autoDis, 0));
+
+  const cSheet = (casterSheet && typeof casterSheet === 'object' && casterSheet.attributes) ? casterSheet : S;
+  const hasCasterSheet = Boolean(cSheet && cSheet.attributes);
+  const cM = hasCasterSheet ? calcActiveMods(cSheet) : null;
+  const casterVal = hasCasterSheet ? getAttrTot(casterAttr, cM, cSheet) : 30;
+  const cAd = hasCasterSheet
+    ? getAdvDisForContext({ wRollCat: 'Normaler Test', attrKey: casterAttr, includeInspiration: false, includePreparation: false, includeActionPreparation: false }, cM, cSheet)
+    : { autoAdv: 0, autoDis: 0, autoRollMod: 0, rollTwice: null };
+
+  let adv = 0, dis = 0, effTh = 0, baseCv = 30, baseDv = diff, rtPick = null, rollMod = 0;
+  if(mode === 'caster_vs_target'){
+    baseCv = casterVal;
+    baseDv = attrVal;
+    adv = Math.max(0, toInt(cAd.autoAdv, 0)) + Math.max(0, toInt(tgtAd.autoDis, 0));
+    dis = Math.max(0, toInt(cAd.autoDis, 0)) + Math.max(0, toInt(tgtAd.autoAdv, 0));
+    effTh = cM?.testTh || 0;
+    rtPick = cAd.rollTwice?.pick || null;
+    rollMod = toInt(cAd.autoRollMod, 0);
+  }else if(mode === 'caster_sg'){
+    baseCv = casterVal;
+    baseDv = diff;
+    adv = Math.max(0, toInt(cAd.autoAdv, 0));
+    dis = Math.max(0, toInt(cAd.autoDis, 0));
+    effTh = cM?.testTh || 0;
+    rtPick = cAd.rollTwice?.pick || null;
+    rollMod = toInt(cAd.autoRollMod, 0);
+  }else{
+    baseCv = attrVal;
+    baseDv = diff;
+    adv = Math.max(0, toInt(tgtAd.autoAdv, 0));
+    dis = Math.max(0, toInt(tgtAd.autoDis, 0));
+    effTh = tgtM?.testTh || 0;
+    rtPick = tgtAd.rollTwice?.pick || null;
+    rollMod = toInt(tgtAd.autoRollMod, 0);
+  }
+
   const rawNet = adv - dis;
   const net = Math.max(-5, Math.min(5, rawNet));
-  const bonus = (net === 0 ? 0 : Math.sign(net) * (10 + (Math.abs(net) - 1) * 5)) + (tgtM?.testTh || 0);
-  const th = attrVal + 50 - diff + bonus;
+  const bonus = (net === 0 ? 0 : Math.sign(net) * (10 + (Math.abs(net) - 1) * 5)) + effTh;
+  const th = baseCv + 50 - baseDv + bonus;
   const doRoll = typeof rollFn === 'function' ? rollFn : (() => Math.floor(Math.random() * 100) + 1);
   let rawR = doRoll(), altR = null;
-  const rtPick = ad.rollTwice?.pick || null;
   if(rtPick === 'lowest' || rtPick === 'highest'){
     const rawR2 = doRoll();
     if(rtPick === 'lowest'){ altR = Math.max(rawR, rawR2); rawR = Math.min(rawR, rawR2); }
     else { altR = Math.min(rawR, rawR2); rawR = Math.max(rawR, rawR2); }
   }
-  const rollMod = toInt(ad.autoRollMod, 0);
   const r = rollMod ? Math.max(1, Math.min(100, rawR + rollMod)) : rawR;
   const passed = r !== 100 && (r === 1 || r <= th);
   const failed = !passed;
+  const triggered = triggerOn === 'success' ? passed : failed;
   const eg = passed ? Math.ceil(r / 10) : 0;
   const meg = failed ? Math.ceil((101 - r) / 10) : 0;
   return {
-    attr, attrVal, attrKnown: hasSheet, diff,
-    adv, dis, rawNet, net, bonus, effTh: tgtM?.testTh || 0,
+    mode, attr, casterAttr, attrVal, casterVal, attrKnown: hasTgtSheet, diff, triggerOn,
+    rollerIsCaster: mode !== 'target_attr',
+    shortLabel: formatStatusSaveTestShort({ enabled: true, mode, attr, casterAttr, diff }),
+    adv, dis, rawNet, net, bonus, effTh,
     th, chance: Math.max(1, Math.min(99, th)),
     r, rawR, altR, rollMod, rollTwicePick: rtPick,
-    passed, failed, eg, meg
+    passed, failed, triggered, eg, meg
   };
 }
 
@@ -960,10 +1011,15 @@ export function buildStatusOfferPayloadEntry(entry, sheet = S){
     polarity: def?.polarity || (def?.isPos ? 'pos' : 'neg')
   };
   if(entry.saveTest && entry.saveTest.enabled){
+    const mode = ['target_attr', 'caster_vs_target', 'caster_sg'].includes(entry.saveTest.mode) ? entry.saveTest.mode : 'target_attr';
+    const defTrig = mode === 'target_attr' ? 'fail' : 'success';
     out.saveTest = {
       enabled: true,
+      mode,
       attr: ATTRS.some(a => a.k === entry.saveTest.attr) ? entry.saveTest.attr : 'KO',
-      diff: Math.max(0, Math.min(200, toInt(entry.saveTest.diff, 40)))
+      casterAttr: ATTRS.some(a => a.k === entry.saveTest.casterAttr) ? entry.saveTest.casterAttr : 'WK',
+      diff: Math.max(0, Math.min(200, toInt(entry.saveTest.diff, 40))),
+      triggerOn: ['fail', 'success'].includes(entry.saveTest.triggerOn) ? entry.saveTest.triggerOn : defTrig
     };
     if(entry.saveSpecId) out.saveSpecId = String(entry.saveSpecId);
   }
@@ -1332,26 +1388,33 @@ export function finishDeploy(kind, id, opts = {}){
         const tName = isSelfTgt ? casterName : (tObj?.name || 'Ziel');
         if(hasSave){
           const tSheet = isSelfTgt ? S : getCachedForeignSheet(tid);
-          const sv = rollTargetSaveTest(sp.saveTest, tSheet, { rollFn: opts.rollFn || null });
+          const sv = rollTargetSaveTest(sp.saveTest, tSheet, { casterSheet: S, rollFn: opts.rollFn || null });
           const rollObj = { r: sv.r, rawR: sv.rawR, altR: sv.altR, rollTwicePick: sv.rollTwicePick, rollMod: sv.rollMod, ok: sv.passed, crit: false, baseEg: sv.eg, eg: sv.eg, egMult: 1, meg: sv.meg };
           const tgtIsEnemy = !isSelfTgt && Boolean(tObj?.enemy || isEnemySheet(tid));
+          const rollerIsEnemy = Boolean(isEnemySheet(S));
           publishLiveRoll({
             id: uid(), tsMs: Date.now(), ts: new Date().toLocaleTimeString('de-DE', { hour:'2-digit', minute:'2-digit', second:'2-digit' }),
-            senderTabId: LIVE_TAB_ID, charId: isSelfTgt ? (S.charId || '') : tid, charName: tName,
-            playerName: tgtIsEnemy ? 'SL' : String(CLOUD.currentUser || S.owner || '').trim(),
+            senderTabId: LIVE_TAB_ID,
+            charId: sv.rollerIsCaster ? (S.charId || '') : (isSelfTgt ? (S.charId || '') : tid),
+            charName: sv.rollerIsCaster ? casterName : tName,
+            playerName: (sv.rollerIsCaster ? rollerIsEnemy : tgtIsEnemy) ? 'SL' : String(CLOUD.currentUser || S.owner || '').trim(),
             campaignId: String(S.campaignId || 'default'),
-            label: `🛡️ ${sv.attr}-Test gegen „${nm}“ (SG ${sv.diff})`,
+            label: `🎲 „${nm}“ (${sv.shortLabel})${sv.rollerIsCaster && !isSelfTgt ? ` → ${tName}` : ''}`,
+            vsCharId: sv.rollerIsCaster && !isSelfTgt ? tid : '',
+            vsCharName: sv.rollerIsCaster && !isSelfTgt ? tName : '',
             th: sv.th, egMult: 1, chance: sv.chance,
-            cv: tgtIsEnemy ? '?' : sv.attrVal, dv: sv.diff, adv: sv.adv, dis: sv.dis, net: sv.rawNet, bonus: sv.bonus, effTh: sv.effTh,
-            formula: `🛡️ ${tName}: ${sv.attr} vs. SG ${sv.diff} → Schwelle ${sv.th} (${sv.passed ? 'widerstanden ✓' : 'verfehlt ✕'})`,
+            cv: (sv.rollerIsCaster ? rollerIsEnemy : tgtIsEnemy) ? '?' : (sv.rollerIsCaster ? sv.casterVal : sv.attrVal),
+            dv: sv.mode === 'caster_vs_target' ? (tgtIsEnemy ? '?' : sv.attrVal) : sv.diff,
+            adv: sv.adv, dis: sv.dis, net: sv.rawNet, bonus: sv.bonus, effTh: sv.effTh,
+            formula: `🎲 ${sv.rollerIsCaster ? casterName : tName}: ${sv.shortLabel} → Schwelle ${sv.th} (${sv.triggered ? 'Effekt greift' : 'kein Effekt'})`,
             cnt: 1, res: [rollObj]
           });
-          if(sv.passed){
-            saveNotes.push(`🛡️ ${tName}: ${sv.attr} ${sv.r}≤${sv.th} ✓ widerstanden`);
-            logChron(`🛡️ „${nm}“ → ${tName} besteht ${sv.attr}-Test (${sv.r} ≤ ${sv.th}) und widersteht.`, { kind, refId: it.id, name: nm });
+          if(!sv.triggered){
+            saveNotes.push(`🛡️ ${tName}: ${sv.shortLabel} (${sv.r}/${sv.th}) → kein Effekt`);
+            logChron(`🎲 „${nm}“ → ${tName} (${sv.shortLabel}: ${sv.r} vs. Schwelle ${sv.th}) – Effekt nicht ausgelöst.`, { kind, refId: it.id, name: nm });
             return;
           }
-          saveNotes.push(`💥 ${tName}: ${sv.attr} ${sv.r}>${sv.th} ✕`);
+          saveNotes.push(`✨ ${tName}: ${sv.shortLabel} (${sv.r}/${sv.th}) → ausgelöst`);
         }
         specEntries.forEach(entry => {
           if(isSelfTgt){
@@ -1610,7 +1673,7 @@ export function renderFxPromptHtml(){
         }).join('')
       : '';
     const saveBadgeHtml = sp.saveTest?.enabled
-      ? `<span class="px-1.5 py-0.5 rounded border border-amber-400/55 bg-amber-500/15 text-amber-200 text-[10px] font-black tabular">🛡️ ${esc(sp.saveTest.attr)}-Test (SG ${toInt(sp.saveTest.diff, 40)})</span>`
+      ? `<span class="px-1.5 py-0.5 rounded border border-amber-400/55 bg-amber-500/15 text-amber-200 text-[10px] font-black tabular">🎲 ${esc(formatStatusSaveTestShort(sp.saveTest))}</span>`
       : '';
     return `<div class="p-2.5 rounded-xl border ${borderCls} space-y-2">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
@@ -1842,9 +1905,19 @@ export function describeStatusSpecHuman(sp, { hasRoll = false, sheet = S, powerR
   }else{
     trigTxt = ' direkt beim Einsetzen';
   }
-  const saveTxt = sp.saveTest?.enabled
-    ? ` – sofern das Ziel einen ${sp.saveTest.attr || 'KO'}-Test (gegen SG ${toInt(sp.saveTest.diff, 40)}) verfehlt`
-    : '';
+  let saveTxt = '';
+  if(sp.saveTest?.enabled){
+    const svMode = ['target_attr', 'caster_vs_target', 'caster_sg'].includes(sp.saveTest.mode) ? sp.saveTest.mode : 'target_attr';
+    const svTrig = ['fail', 'success'].includes(sp.saveTest.triggerOn) ? sp.saveTest.triggerOn : (svMode === 'target_attr' ? 'fail' : 'success');
+    const svDiff = toInt(sp.saveTest.diff, 40);
+    if(svMode === 'caster_vs_target'){
+      saveTxt = ` – über einen separaten Test (dein ${sp.saveTest.casterAttr || 'WK'} gegen ${sp.saveTest.attr || 'KO'} des Ziels; greift ${svTrig === 'fail' ? 'bei Fehlschlag' : 'bei Erfolg'})`;
+    }else if(svMode === 'caster_sg'){
+      saveTxt = ` – über einen separaten Test (dein ${sp.saveTest.casterAttr || 'WK'} gegen SG ${svDiff}; greift ${svTrig === 'fail' ? 'bei Fehlschlag' : 'bei Erfolg'})`;
+    }else{
+      saveTxt = ` – über einen separaten Test (Ziel prüft ${sp.saveTest.attr || 'KO'} gegen SG ${svDiff}; greift, wenn das Ziel ${svTrig === 'success' ? 'besteht' : 'scheitert'})`;
+    }
+  }
 
   const head = `${isRemove ? 'Entfernt' : 'Wendet'} ${whatTxt} ${targetTxt}${isRemove ? '' : ' an'}${trigTxt}${saveTxt}.`;
   if(isRemove){
@@ -2044,18 +2117,52 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
           <label class="inline-flex items-center gap-1 cursor-pointer" data-tip="Öffnet beim Einsetzen eine Auswahl, um die Laufzeit flexibel anzupassen"><input type="checkbox" data-action="stspec-toggle" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="askDur" ${sp.askDur ? 'checked' : ''}> Dauer beim Einsatz fragen</label>
         </div>` : ''}
       </div>`}
-      ${sp.target !== 'self' ? `<div class="flex flex-wrap items-center gap-2 pt-1 border-t border-white/10 text-[11px]">
-        <label class="inline-flex items-center gap-1.5 cursor-pointer ${saveTest.enabled ? 'text-amber-200 font-bold' : 't-mut text-[10px]'}" data-tip="Das Ziel muss einen eigenen Attribut-Test (z. B. KO oder WK gegen SG 40) ablegen. Nur bei Fehlschlag greifen die Statuseffekte dieser Regel – ideal um mehrere Statuseffekte auf separate Tests (KO &amp; WK) aufzuteilen!">
+      <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-white/10 text-[11px]">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer ${saveTest.enabled ? 'text-amber-200 font-bold' : 't-mut text-[10px]'}" data-tip="Legt einen separaten Test für diese Status-Regel fest (z. B. Regel 1 mit KO-Test, eine zweite Regel mit WK-Test). Funktioniert beim Auslösen und Entfernen — sowohl als Ziel-Widerstandsprobe als auch als Probe des Wirkers.">
           <input type="checkbox" data-action="stspec-toggle-savetest" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" ${saveTest.enabled ? 'checked' : ''}>
-          <span>🛡️ Eigener Ziel-Test (bei Fehlschlag)</span>
+          <span>🎲 Separater Test für diese Statuseffekte</span>
         </label>
-        ${saveTest.enabled ? `<div class="inline-flex flex-wrap items-center gap-1.5">
-          <select data-stspec-savetest-attr="${esc(keyBase)}" class="inp py-0.5 px-1.5 text-[11px] font-black text-amber-200 border-amber-400/50">
-            ${ATTRS.map(a => `<option value="${a.k}" ${(saveTest.attr || 'KO') === a.k ? 'selected' : ''}>${a.k} – ${a.n}</option>`).join('')}
-          </select>
-          <label class="inline-flex items-center gap-1"><span class="text-[10px] t-mut font-bold">gegen SG</span><input data-stspec-savetest-diff="${esc(keyBase)}" type="number" min="0" max="200" value="${toInt(saveTest.diff, 40)}" class="inp !py-0.5 !px-1 w-14 text-center font-black text-xs tabular border-amber-400/50"/></label>
-        </div>` : ''}
-      </div>` : ''}
+        ${saveTest.enabled ? (() => {
+          const svMode = ['target_attr', 'caster_vs_target', 'caster_sg'].includes(saveTest.mode) ? saveTest.mode : 'target_attr';
+          const svTrig = ['fail', 'success'].includes(saveTest.triggerOn) ? saveTest.triggerOn : (svMode === 'target_attr' ? 'fail' : 'success');
+          const isSelfRule = sp.target === 'self';
+          return `<div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+            <select data-stspec-savetest-mode="${esc(keyBase)}" class="inp py-0.5 px-1.5 text-[11px] font-bold text-amber-100 border-amber-400/50">
+              ${!isSelfRule ? `<option value="target_attr" ${svMode === 'target_attr' ? 'selected' : ''}>🛡️ Ziel prüft Attribut vs. SG</option>` : ''}
+              ${!isSelfRule ? `<option value="caster_vs_target" ${svMode === 'caster_vs_target' ? 'selected' : ''}>⚔️ Wirker vs. Ziel-Attribut</option>` : ''}
+              <option value="caster_sg" ${svMode === 'caster_sg' ? 'selected' : ''}>🎲 Wirker prüft Attribut vs. SG</option>
+            </select>
+            ${svMode === 'caster_vs_target' ? `
+              <select data-stspec-savetest-cattr="${esc(keyBase)}" data-tip="Attribut des Wirkers" class="inp py-0.5 px-1.5 text-[11px] font-black text-sky-200 border-sky-400/50">
+                ${ATTRS.map(a => `<option value="${a.k}" ${(saveTest.casterAttr || 'WK') === a.k ? 'selected' : ''}>Wirker: ${a.k}</option>`).join('')}
+              </select>
+              <span class="text-[10px] t-mut font-bold">vs.</span>
+              <select data-stspec-savetest-attr="${esc(keyBase)}" data-tip="Gegen-Attribut des Ziels" class="inp py-0.5 px-1.5 text-[11px] font-black text-amber-200 border-amber-400/50">
+                ${ATTRS.map(a => `<option value="${a.k}" ${(saveTest.attr || 'KO') === a.k ? 'selected' : ''}>Ziel: ${a.k}</option>`).join('')}
+              </select>
+            ` : (svMode === 'caster_sg' ? `
+              <select data-stspec-savetest-cattr="${esc(keyBase)}" data-tip="Attribut des Wirkers" class="inp py-0.5 px-1.5 text-[11px] font-black text-sky-200 border-sky-400/50">
+                ${ATTRS.map(a => `<option value="${a.k}" ${(saveTest.casterAttr || 'WK') === a.k ? 'selected' : ''}>${a.k} – ${a.n}</option>`).join('')}
+              </select>
+              <label class="inline-flex items-center gap-1"><span class="text-[10px] t-mut font-bold">SG</span><input data-stspec-savetest-diff="${esc(keyBase)}" type="number" min="0" max="200" value="${toInt(saveTest.diff, 40)}" class="inp !py-0.5 !px-1 w-14 text-center font-black text-xs tabular border-amber-400/50"/></label>
+            ` : `
+              <select data-stspec-savetest-attr="${esc(keyBase)}" data-tip="Attribut des Ziels" class="inp py-0.5 px-1.5 text-[11px] font-black text-amber-200 border-amber-400/50">
+                ${ATTRS.map(a => `<option value="${a.k}" ${(saveTest.attr || 'KO') === a.k ? 'selected' : ''}>Ziel: ${a.k} – ${a.n}</option>`).join('')}
+              </select>
+              <label class="inline-flex items-center gap-1"><span class="text-[10px] t-mut font-bold">SG</span><input data-stspec-savetest-diff="${esc(keyBase)}" type="number" min="0" max="200" value="${toInt(saveTest.diff, 40)}" class="inp !py-0.5 !px-1 w-14 text-center font-black text-xs tabular border-amber-400/50"/></label>
+            `)}
+            <select data-stspec-savetest-trig="${esc(keyBase)}" data-tip="Legt fest, bei welchem Ausgang dieses separaten Tests die Statuseffekte greifen" class="inp py-0.5 px-1.5 text-[10px] font-bold">
+              ${svMode === 'target_attr' ? `
+                <option value="fail" ${svTrig === 'fail' ? 'selected' : ''}>wirkt wenn Ziel scheitert</option>
+                <option value="success" ${svTrig === 'success' ? 'selected' : ''}>wirkt wenn Ziel besteht</option>
+              ` : `
+                <option value="success" ${svTrig === 'success' ? 'selected' : ''}>wirkt bei Erfolg</option>
+                <option value="fail" ${svTrig === 'fail' ? 'selected' : ''}>wirkt bei Fehlschlag</option>
+              `}
+            </select>
+          </div>`;
+        })() : ''}
+      </div>
       <div class="px-2 py-1.5 rounded-md border border-white/10 bg-black/25 text-[11px] leading-snug text-sky-100/90">
         <span class="font-black text-sky-300">💬 In Worten:</span> ${esc(humanDesc)}
       </div>

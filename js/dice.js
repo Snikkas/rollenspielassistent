@@ -2199,12 +2199,12 @@ export function executeAllPowerTests(opts = {}){
           .flatMap(sp => {
             if(sp.saveTest?.enabled){
               const tSheet = tid === S.charId ? S : getCachedForeignSheet(tid);
-              const sv = rollTargetSaveTest(sp.saveTest, tSheet, { rollFn: doRoll });
-              if(sv.passed){
-                saveNoteBits.push(`🛡️ ${sv.attr} ${sv.r}≤${sv.th} ✓`);
+              const sv = rollTargetSaveTest(sp.saveTest, tSheet, { casterSheet: S, rollFn: doRoll });
+              if(!sv.triggered){
+                saveNoteBits.push(`🛡️ ${sv.shortLabel} (${sv.r}/${sv.th}) —`);
                 return [];
               }
-              saveNoteBits.push(`💥 ${sv.attr} ${sv.r}>${sv.th} ✕`);
+              saveNoteBits.push(`🎲 ${sv.shortLabel} (${sv.r}/${sv.th}) ✓`);
             }
             return getStatusSpecKeys(sp).map(k => {
               const stkRaw = getStatusSpecStacksForKey(sp, k);
@@ -2346,9 +2346,9 @@ export function executeDiceRoll(opts={}){
         const rawMatchedOps=pwTargetSpecs.filter(sp=>sp.triggerWhen==='always'||(sp.triggerWhen==='on_hit'&&ok)||(sp.triggerWhen==='on_crit'&&crit)).flatMap(sp=>{
           if(sp.saveTest?.enabled){
             const tSheet=tid===S.charId?S:getCachedForeignSheet(tid);
-            const sv=rollTargetSaveTest(sp.saveTest,tSheet);
-            if(sv.passed){ saveNoteBits.push(`🛡️ ${sv.attr} ${sv.r}≤${sv.th} ✓`); return []; }
-            saveNoteBits.push(`💥 ${sv.attr} ${sv.r}>${sv.th} ✕`);
+            const sv=rollTargetSaveTest(sp.saveTest,tSheet,{casterSheet:S});
+            if(!sv.triggered){ saveNoteBits.push(`🛡️ ${sv.shortLabel} (${sv.r}/${sv.th}) —`); return []; }
+            saveNoteBits.push(`🎲 ${sv.shortLabel} (${sv.r}/${sv.th}) ✓`);
           }
           return getStatusSpecKeys(sp).map(k=>{
             const stkRaw=getStatusSpecStacksForKey(sp,k);

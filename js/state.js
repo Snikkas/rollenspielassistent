@@ -605,10 +605,14 @@ export function statusSpecsShareRollIdx(spA, spB){
   return a===b;
 }
 export function normStatusSaveTest(raw){
-  if(!raw||typeof raw!=='object') return { enabled:false, attr:'KO', diff:40 };
+  if(!raw||typeof raw!=='object') return { enabled:false, mode:'target_attr', attr:'KO', casterAttr:'WK', diff:40, triggerOn:'fail' };
+  const mode=['target_attr','caster_vs_target','caster_sg'].includes(raw.mode)?raw.mode:'target_attr';
   const attr=ATTRS.some(a=>a.k===raw.attr)?raw.attr:'KO';
+  const casterAttr=ATTRS.some(a=>a.k===raw.casterAttr)?raw.casterAttr:'WK';
   const diff=Math.max(0,Math.min(200,toInt(raw.diff,40)));
-  return { enabled:Boolean(raw.enabled), attr, diff };
+  const defTrig=mode==='target_attr'?'fail':'success';
+  const triggerOn=['fail','success'].includes(raw.triggerOn)?raw.triggerOn:defTrig;
+  return { enabled:Boolean(raw.enabled), mode, attr, casterAttr, diff, triggerOn };
 }
 export function getPowerRollSummaryList(it){
   if(!it||!it.actionRoll?.enabled) return [];
