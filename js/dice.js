@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
 } from './state.js';
 import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal, evalDynamicFormula
@@ -2065,13 +2065,15 @@ export function executeDiceRoll(opts={}){
       });
       if(!isLobRoll&&effPw&&D.autoSpendPwCost!==false&&pwTargetSpecs.length){
         const rawMatchedOps=pwTargetSpecs.filter(sp=>sp.triggerWhen==='always'||(sp.triggerWhen==='on_hit'&&ok)||(sp.triggerWhen==='on_crit'&&crit)).flatMap(sp=>{
-          const stkRaw=String(sp.stacks||'1').trim();
-          const stk=/^\d+$/.test(stkRaw)?parseInt(stkRaw,10):Math.max(1,Math.floor(evalDynamicFormula(stkRaw,null,S)?.value||1));
-          return getStatusSpecKeys(sp).map(k=>buildStatusOfferPayloadEntry({
-            op:sp.op==='remove'?'remove':'apply', removeMode:sp.removeMode==='stacks'?'stacks':'all',
-            k, stacks:stk, durType:sp.durType||'default', durN:sp.durN||1, durOwner:sp.durOwner||'target',
-            overrideInternal:Boolean(sp.overrideInternal), iniDir:sp.iniDir||1, checked:true
-          },S)).filter(Boolean);
+          return getStatusSpecKeys(sp).map(k=>{
+            const stkRaw=getStatusSpecStacksForKey(sp,k);
+            const stk=/^\d+$/.test(stkRaw)?parseInt(stkRaw,10):Math.max(1,Math.floor(evalDynamicFormula(stkRaw,null,S)?.value||1));
+            return buildStatusOfferPayloadEntry({
+              op:sp.op==='remove'?'remove':'apply', removeMode:sp.removeMode==='stacks'?'stacks':'all',
+              k, stacks:stk, durType:sp.durType||'default', durN:sp.durN||1, durOwner:sp.durOwner||'target',
+              overrideInternal:Boolean(sp.overrideInternal), iniDir:sp.iniDir||1, checked:true
+            },S);
+          }).filter(Boolean);
         });
         const matchedOps=guardStatusOpsNoConflict(rawMatchedOps).entries;
         if(matchedOps.length){

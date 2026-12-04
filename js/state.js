@@ -626,14 +626,16 @@ export function pickFirstNonConflictingStatusKey(list, op, target, preferredKeys
     if(other.mode==='choice'||other.mode==='any') return;
     getStatusSpecKeys(other).forEach(k=>blocked.add(k));
   });
+  const defs = Array.isArray(allDefs) && allDefs.length ? allDefs : STATUS_DEFS;
+  const validKeys = new Set(defs.map(d => d && d.k).filter(Boolean));
   for(const pk of preferredKeys){
     const k=String(pk||'').trim();
-    if(k&&!blocked.has(k)) return k;
+    if(k && validKeys.has(k) && !blocked.has(k)) return k;
   }
-  for(const d of (allDefs||STATUS_DEFS)){
+  for(const d of defs){
     if(d&&d.k&&!blocked.has(d.k)) return d.k;
   }
-  return preferredKeys[0]||'gestaerkt';
+  return defs[0]?.k||'gestaerkt';
 }
 export function guardStatusOpsNoConflict(entries){
   const list=Array.isArray(entries)?entries.filter(Boolean):[];
@@ -654,6 +656,16 @@ export function guardStatusOpsNoConflict(entries){
   };
 }
 
+export function getStatusSpecStacksForKey(sp, key, fallbackStacks=null){
+  const k=String(key||'').trim();
+  const byKey=(sp&&sp.stacksByKey&&typeof sp.stacksByKey==='object')?sp.stacksByKey:null;
+  if(k&&byKey&&byKey[k]!==undefined&&byKey[k]!==null&&String(byKey[k]).trim()!==''){
+    return String(byKey[k]).trim();
+  }
+  const fb=fallbackStacks!==null&&fallbackStacks!==undefined?String(fallbackStacks).trim():String(sp?.stacks??'1').trim();
+  return fb||'1';
+}
+
 export function normStatusSpec(raw){
   if(!raw||typeof raw!=='object') return null;
   const op=raw.op==='remove'?'remove':'apply';
@@ -668,6 +680,14 @@ export function normStatusSpec(raw){
   const statusKey=statusKeys[0]||'gestaerkt';
   const rawTarget=raw.target==='choose'?'target':raw.target;
   const target=['self','target','multi'].includes(rawTarget)?rawTarget:'target';
+  const stacks=String(raw.stacks??'1').trim()||'1';
+  const stacksByKey={};
+  if(raw.stacksByKey&&typeof raw.stacksByKey==='object'){
+    statusKeys.forEach(k=>{
+      const v=raw.stacksByKey[k];
+      if(v!==undefined&&v!==null&&String(v).trim()!=='') stacksByKey[k]=String(v).trim();
+    });
+  }
   return {
     id:String(raw.id||uid()),
     op,
@@ -677,7 +697,8 @@ export function normStatusSpec(raw){
     statusKeys,
     choices:mode==='choice'?(choices.length?choices:['gestaerkt','beweglich','konzentriert','entschlossen']):choices,
     target,
-    stacks:String(raw.stacks??'1').trim()||'1',
+    stacks,
+    stacksByKey,
     askStacks:Boolean(raw.askStacks),
     durType,
     durN:Math.max(1,Math.min(999,toInt(raw.durN,1))),

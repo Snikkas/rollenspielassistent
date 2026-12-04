@@ -2,7 +2,7 @@ import { ATTRS, PW_TIERS, SK_RANKS, STATUS_DEFS, STATUS_DUR_TYPES } from './cons
 import { uid, esc, toInt, clone } from './utils.js';
 import { hooks } from './ui-hooks.js';
 import {
-  S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normStatusSpec, getStatusSpecKeys, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, toast, logChron, save
+  S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normStatusSpec, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, toast, logChron, save
 } from './state.js';
 import {
   findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getLpRegen, getMlpRegen, getStatusDamageMods
@@ -1078,6 +1078,7 @@ export function beginDeploy(kind, id){
           statusKey: defKey,
           statusKeys: sp.mode === 'fixed' ? fixedKeys : (defKey ? [defKey] : []),
           stacks: String(sp.stacks || '1'),
+          stacksByKey: clone(sp.stacksByKey || {}),
           durType: sp.durType || 'default',
           durN: Math.max(1, toInt(sp.durN, 1)),
           durOwner: sp.durOwner === 'caster' ? 'caster' : 'target',
@@ -1233,6 +1234,7 @@ export function finishDeploy(kind, id, opts = {}){
         statusKey: sp.mode === 'choice' ? (sp.choices?.[0] || sp.statusKey) : (fKeys[0] || sp.statusKey),
         statusKeys: sp.mode === 'fixed' ? fKeys : [],
         stacks: sp.stacks || '1',
+        stacksByKey: clone(sp.stacksByKey || {}),
         durType: sp.durType || 'default',
         durN: sp.durN || 1,
         durOwner: sp.durOwner || 'target',
@@ -1251,8 +1253,6 @@ export function finishDeploy(kind, id, opts = {}){
         ? (Array.isArray(pk.statusKeys) && pk.statusKeys.length ? pk.statusKeys : getStatusSpecKeys(sp))
         : (pk.statusKey ? [pk.statusKey] : []);
       if(!keysToApply.length) return;
-      const stkStr = String(pk.stacks ?? sp.stacks ?? '1').trim();
-      const evStk = /^\d+$/.test(stkStr) ? parseInt(stkStr, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkStr, null, S)?.value || 1));
       const rawDur = pk.durType || sp.durType || 'default';
       const isMulti = sp.target === 'multi' || (Boolean(it.fxAoE) && sp.target !== 'self');
       const targetIdList = sp.target === 'self'
@@ -1261,6 +1261,9 @@ export function finishDeploy(kind, id, opts = {}){
         ? [...new Set(pk.targetIds.map(x => String(x || '').trim()).filter(Boolean))]
         : (String(pk.targetId || '').trim() ? [String(pk.targetId || '').trim()] : []);
       keysToApply.forEach(stKey => {
+        const fbStk = getStatusSpecStacksForKey(sp, stKey, pk.stacks ?? sp.stacks ?? '1');
+        const stkStr = getStatusSpecStacksForKey(pk, stKey, fbStk);
+        const evStk = /^\d+$/.test(stkStr) ? parseInt(stkStr, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkStr, null, S)?.value || 1));
         const entry = {
           op: pk.op === 'remove' || sp.op === 'remove' ? 'remove' : 'apply',
           removeMode: (pk.removeMode || sp.removeMode) === 'stacks' ? 'stacks' : 'all',
@@ -1388,14 +1391,16 @@ export function applyPowerRollDeployment(kind, id, { spendResources = true } = {
     const selfFixedSpecs = getActiveStatusSpecs(it).filter(sp => sp.mode === 'fixed' && sp.target === 'self' && sp.triggerWhen === 'always');
     if(selfFixedSpecs.length){
       const rawEntries = selfFixedSpecs.flatMap(sp => {
-        const stkStr = String(sp.stacks || '1').trim();
-        const evStk = /^\d+$/.test(stkStr) ? parseInt(stkStr, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkStr, null, S)?.value || 1));
-        return getStatusSpecKeys(sp).map(k => ({
-          op: sp.op === 'remove' ? 'remove' : 'apply',
-          removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
-          k, stacks: evStk, durType: sp.durType || 'default', durN: sp.durN, durOwner: sp.durOwner,
-          overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir
-        }));
+        return getStatusSpecKeys(sp).map(k => {
+          const stkStr = getStatusSpecStacksForKey(sp, k);
+          const evStk = /^\d+$/.test(stkStr) ? parseInt(stkStr, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkStr, null, S)?.value || 1));
+          return {
+            op: sp.op === 'remove' ? 'remove' : 'apply',
+            removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
+            k, stacks: evStk, durType: sp.durType || 'default', durN: sp.durN, durOwner: sp.durOwner,
+            overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir
+          };
+        });
       });
       const guarded = guardStatusOpsNoConflict(rawEntries);
       if(guarded.entries.length){
@@ -1489,10 +1494,9 @@ export function renderFxPromptHtml(){
     const isAny = isRemove && sp.mode === 'any';
     const isMulti = sp.target === 'multi' || (isAoE && sp.target !== 'self');
     const fixedKeys = getStatusSpecKeys(sp);
-    const pk = picks[sIdx] || { enabled:true, op:sp.op||'apply', removeMode:sp.removeMode||'all', statusKey:fixedKeys[0]||sp.statusKey, statusKeys:fixedKeys, stacks:sp.stacks||'1', durType:sp.durType||'default', durN:sp.durN||1, durOwner:sp.durOwner||'target', overrideInternal:Boolean(sp.overrideInternal), iniDir:sp.iniDir||1, targetId:sp.target==='self'?(S.charId||''):'', targetIds:[] };
+    const pk = picks[sIdx] || { enabled:true, op:sp.op||'apply', removeMode:sp.removeMode||'all', statusKey:fixedKeys[0]||sp.statusKey, statusKeys:fixedKeys, stacks:sp.stacks||'1', stacksByKey:clone(sp.stacksByKey||{}), durType:sp.durType||'default', durN:sp.durN||1, durOwner:sp.durOwner||'target', overrideInternal:Boolean(sp.overrideInternal), iniDir:sp.iniDir||1, targetId:sp.target==='self'?(S.charId||''):'', targetIds:[] };
     const activeKeys = (!isChoice && !isAny) ? (Array.isArray(pk.statusKeys) && pk.statusKeys.length ? pk.statusKeys : fixedKeys) : (pk.statusKey ? [pk.statusKey] : []);
     const activeDefs = activeKeys.map(k => findStatusDef(k, S)).filter(Boolean);
-    const selDef = activeDefs[0] || (pk.statusKey ? findStatusDef(pk.statusKey, S) : null);
     const anyStackable = isChoice || !activeDefs.length || activeDefs.some(d => d.stackable !== false);
     const hasIniChoice = !isRemove && activeDefs.some(d => d.hasIniChoice);
     const conflictPromptKeys = getConflictingStatusKeysForSpec(statusSpecs, sIdx);
@@ -1508,10 +1512,24 @@ export function renderFxPromptHtml(){
     const showDurInput = !isRemove && Boolean(sp.askDur);
     const borderCls = isRemove ? 'border-rose-400/50 bg-rose-500/10' : 'border-sky-400/50 bg-sky-500/10';
     const titleColor = isRemove ? 'text-rose-200' : 'text-sky-200';
-    const fixedNamesTxt = activeKeys.map(k => findStatusDef(k, S)?.name || k).join(', ');
+    const showPerKeyTitleStacks = (!isRemove || sp.removeMode === 'stacks') && activeKeys.length > 1;
+    const fixedNamesTxt = activeKeys.map(k => {
+      const def = findStatusDef(k, S);
+      const nm = def?.name || k;
+      if(!showPerKeyTitleStacks || (!isRemove && def?.stackable === false)) return nm;
+      const sv = getStatusSpecStacksForKey(pk, k, getStatusSpecStacksForKey(sp, k, pk.stacks || '1'));
+      return `${sv}× ${nm}`;
+    }).join(', ');
     const titleTxt = isRemove
       ? (isAny ? '🧹 Statuseffekt entfernen (wählen)' : (isChoice ? '🧹 Statuseffekt entfernen (Auswahl)' : `🧹 Entfernen: ${fixedNamesTxt || pk.statusKey}`))
       : (isChoice ? '✨ Statuseffekt wählen' : `✨ ${fixedNamesTxt || pk.statusKey}`);
+    const multiKeyStackRows = (showStacksInput && !isChoice && !isAny && activeKeys.length > 1)
+      ? activeKeys.filter(fk => isRemove || findStatusDef(fk, S)?.stackable !== false).map(fk => {
+          const fd = findStatusDef(fk, S);
+          const sv = getStatusSpecStacksForKey(pk, fk, getStatusSpecStacksForKey(sp, fk, pk.stacks || '1'));
+          return `<label class="flex items-center justify-between gap-2 text-xs"><span class="t-mut font-bold truncate">${esc(fd?.name || fk)}:</span><span class="inline-flex items-center gap-1 tabular"><button type="button" data-action="fx-prompt-kst-step" data-sidx="${sIdx}" data-key="${esc(fk)}" data-d="-1" class="btn w-7 h-7 p-0 font-black">−</button><input data-fx-sp-kstacks="${sIdx}:${esc(fk)}" type="number" min="1" value="${esc(sv)}" class="inp w-14 text-center font-black py-1 text-xs"/><button type="button" data-action="fx-prompt-kst-step" data-sidx="${sIdx}" data-key="${esc(fk)}" data-d="1" class="btn w-7 h-7 p-0 font-black">+</button></span></label>`;
+        }).join('')
+      : '';
     return `<div class="p-2.5 rounded-xl border ${borderCls} space-y-2">
       <div class="flex items-center justify-between gap-2">
         <span class="text-xs font-black ${titleColor}">${esc(titleTxt)}</span>
@@ -1534,10 +1552,11 @@ export function renderFxPromptHtml(){
           const badgeCls = blocked ? 'opacity-40 cursor-not-allowed bdr-line bg-black/20' : (on ? 'btn-pri' : (cd?.isPos ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200' : 'border-rose-400/40 bg-rose-500/10 text-rose-200'));
           return `<button type="button" ${blocked ? 'disabled' : `data-action="fx-prompt-pick-status" data-sidx="${sIdx}" data-key="${esc(ck)}"`} data-tip="${blocked ? (isRemove ? 'Wird bereits ausgelöst – kann nicht gleichzeitig entfernt werden' : 'Wird bereits entfernt – kann nicht gleichzeitig ausgelöst werden') : ''}" class="btn py-1 px-2 text-xs font-extrabold ${badgeCls}">${on ? '✓ ' : (blocked ? '⛔ ' : '')}${esc(cd?.name || ck)}</button>`;
         }).join('')}</div>` : ''}
-        ${(showStacksInput || hasIniChoice) ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-          ${showStacksInput ? `<label class="flex items-center justify-between gap-2"><span class="t-mut font-bold">Stapel:</span><span class="inline-flex items-center gap-1 tabular"><button type="button" data-action="fx-prompt-st-step" data-sidx="${sIdx}" data-d="-1" class="btn w-7 h-7 p-0 font-black">−</button><input data-fx-sp-stacks="${sIdx}" type="number" min="1" value="${esc(pk.stacks || '1')}" class="inp w-14 text-center font-black py-1 text-xs"/><button type="button" data-action="fx-prompt-st-step" data-sidx="${sIdx}" data-d="1" class="btn w-7 h-7 p-0 font-black">+</button></span></label>` : ''}
+        ${multiKeyStackRows ? `<div class="space-y-1.5">${multiKeyStackRows}</div>` : ''}
+        ${((showStacksInput && !multiKeyStackRows) || hasIniChoice) ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          ${(showStacksInput && !multiKeyStackRows) ? `<label class="flex items-center justify-between gap-2"><span class="t-mut font-bold">Stapel:</span><span class="inline-flex items-center gap-1 tabular"><button type="button" data-action="fx-prompt-st-step" data-sidx="${sIdx}" data-d="-1" class="btn w-7 h-7 p-0 font-black">−</button><input data-fx-sp-stacks="${sIdx}" type="number" min="1" value="${esc(pk.stacks || '1')}" class="inp w-14 text-center font-black py-1 text-xs"/><button type="button" data-action="fx-prompt-st-step" data-sidx="${sIdx}" data-d="1" class="btn w-7 h-7 p-0 font-black">+</button></span></label>` : ''}
           ${hasIniChoice ? `<label class="flex items-center justify-between gap-2"><span class="t-mut font-bold">Initiative:</span><button type="button" data-action="fx-prompt-st-inidir" data-sidx="${sIdx}" class="btn py-1 px-2 text-xs font-black">${toInt(pk.iniDir, 1) > 0 ? '+10 Ini' : '−10 Ini'}</button></label>` : ''}
-        </div>` : `<div class="text-[11px] t-mut">${esc(describeStatusSpecHuman({ ...sp, statusKey: pk.statusKey || sp.statusKey, statusKeys: activeKeys, stacks: pk.stacks, durType: pk.durType, durN: pk.durN }, { hasRoll: false, sheet: S }))}</div>`}
+        </div>` : (!multiKeyStackRows ? `<div class="text-[11px] t-mut">${esc(describeStatusSpecHuman({ ...sp, statusKey: pk.statusKey || sp.statusKey, statusKeys: activeKeys, stacks: pk.stacks, stacksByKey: pk.stacksByKey || sp.stacksByKey, durType: pk.durType, durN: pk.durN }, { hasRoll: false, sheet: S }))}</div>` : '')}
         ${showDurInput ? `<div class="flex flex-wrap items-center gap-1.5 text-xs">
           <span class="t-mut font-bold">⏱ Dauer:</span>
           <select data-fx-sp-dur="${sIdx}" class="inp flex-1 min-w-[140px] py-1 px-2 text-xs font-bold">
@@ -1670,34 +1689,56 @@ export function describeStatusSpecHuman(sp, { hasRoll = false, sheet = S } = {})
   const fixedKeys = (!isChoice && !isAny) ? getStatusSpecKeys(sp) : [];
   const fixedDefs = fixedKeys.map(k => findStatusDef(k, sheet)).filter(Boolean);
   const selDef = fixedDefs[0] || (!isChoice && !isAny ? findStatusDef(sp.statusKey, sheet) : null);
-  const fmtQuotedList = (arr) => {
-    const q = arr.map(n => `„${n}“`);
-    if(q.length <= 1) return q[0] || '„Statuseffekt“';
-    return `${q.slice(0, -1).join(', ')} und ${q[q.length - 1]}`;
+  const fmtList = (arr) => {
+    if(arr.length <= 1) return arr[0] || '„Statuseffekt“';
+    return `${arr.slice(0, -1).join(', ')} und ${arr[arr.length - 1]}`;
+  };
+  const fmtQuotedList = (arr) => fmtList(arr.map(n => `„${n}“`));
+  const fmtStacksWord = (raw) => {
+    const s = String(raw || '1').trim() || '1';
+    return s === '1' ? '1 Stapel' : `${s} Stapel`;
   };
   const fixedNames = fixedKeys.map(k => findStatusDef(k, sheet)?.name || k);
   const stName = fixedNames.length > 1 ? fmtQuotedList(fixedNames) : `„${selDef?.name || sp.statusKey || 'Statuseffekt'}“`;
   const multiFixed = fixedKeys.length > 1;
   const anyStackable = !fixedDefs.length || fixedDefs.some(d => d.stackable !== false);
   const choiceNames = (Array.isArray(sp.choices) ? sp.choices : []).map(ck => findStatusDef(ck, sheet)?.name || ck);
-  const stacksTxt = String(sp.stacks || '1').trim() || '1';
-  const stacksNum = toInt(stacksTxt, 1);
+  const stacksTxt = (!isChoice && !isAny && fixedKeys.length === 1)
+    ? getStatusSpecStacksForKey(sp, fixedKeys[0])
+    : (String(sp.stacks || '1').trim() || '1');
+
+  const multiRemoveStacksTxt = multiFixed
+    ? fmtList(fixedKeys.map(k => {
+        const nm = findStatusDef(k, sheet)?.name || k;
+        return `${fmtStacksWord(getStatusSpecStacksForKey(sp, k))} von „${nm}“`;
+      }))
+    : '';
+  const multiApplyStacksTxt = multiFixed
+    ? fmtList(fixedKeys.map(k => {
+        const d = findStatusDef(k, sheet);
+        const nm = d?.name || k;
+        if(d && d.stackable === false) return `„${nm}“`;
+        return `„${nm}“ (${fmtStacksWord(getStatusSpecStacksForKey(sp, k))})`;
+      }))
+    : '';
 
   const whatTxt = isRemove
     ? (isAny
         ? (sp.removeMode === 'stacks'
-            ? `${stacksTxt === '1' ? '1 Stapel' : `${stacksTxt} Stapel`} eines beim Einsatz gewählten aktiven Statuseffekts`
+            ? `${fmtStacksWord(stacksTxt)} eines beim Einsatz gewählten aktiven Statuseffekts`
             : 'alle Stapel eines beim Einsatz gewählten aktiven Statuseffekts')
         : isChoice
         ? (sp.removeMode === 'stacks'
-            ? `${stacksTxt === '1' ? '1 Stapel' : `${stacksTxt} Stapel`} eines beim Einsatz gewählten Effekts (${choiceNames.join(', ') || 'Auswahl leer'})`
+            ? `${fmtStacksWord(stacksTxt)} eines beim Einsatz gewählten Effekts (${choiceNames.join(', ') || 'Auswahl leer'})`
             : `alle Stapel eines beim Einsatz gewählten Effekts (${choiceNames.join(', ') || 'Auswahl leer'})`)
         : (sp.removeMode === 'stacks'
-            ? `${multiFixed ? 'je ' : ''}${stacksTxt === '1' ? '1 Stapel' : `${stacksTxt} Stapel`} von ${stName}`
+            ? (multiFixed ? multiRemoveStacksTxt : `${fmtStacksWord(stacksTxt)} von ${stName}`)
             : `${stName} vollständig (alle Stapel)`))
     : (isChoice
         ? `einen beim Einsatz gewählten Statuseffekt (${choiceNames.join(', ') || 'Auswahl leer'})${stacksTxt !== '1' ? ` mit ${stacksTxt} Stapeln` : ''}`
-        : `${stName}${!anyStackable ? '' : (stacksNum === 1 && stacksTxt === '1' ? (multiFixed ? ' (je 1 Stapel)' : ' (1 Stapel)') : ` (${multiFixed ? 'je ' : ''}${stacksTxt} Stapel)`)}`);
+        : (multiFixed
+            ? multiApplyStacksTxt
+            : `${stName}${!anyStackable ? '' : ` (${fmtStacksWord(stacksTxt)})`}`));
 
   const targetTxt = sp.target === 'self'
     ? (isRemove ? 'von dir selbst' : 'auf dich selbst')
@@ -1785,6 +1826,7 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
     const unitLbl = sp.durType === 'phases' ? (toInt(sp.durN, 1) === 1 ? 'Phase' : 'Phasen') : (toInt(sp.durN, 1) === 1 ? 'Zug' : 'Züge');
     const choices = Array.isArray(sp.choices) ? sp.choices : [];
     const fixedKeys = (!isChoice && !isAny) ? getStatusSpecKeys(sp) : [];
+    const multiFixed = !isChoice && !isAny && fixedKeys.length > 1;
     const fixedDefs = fixedKeys.map(k => findStatusDef(k, S)).filter(Boolean);
     const anyStackable = isChoice || !fixedDefs.length || fixedDefs.some(d => d.stackable !== false);
     const internal = Boolean(!isRemove && !isChoice && fixedDefs.some(d => hasInternalStatusRules(d)?.hasInternal));
@@ -1815,7 +1857,7 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
             <button type="button" data-action="stspec-set" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="mode" data-val="choice" class="px-1.5 py-0.5 rounded font-black ${isChoice ? 'bg-amber-500/35 text-amber-100' : 't-mut'}">Auswahl</button>
             ${isRemove ? `<button type="button" data-action="stspec-set" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="mode" data-val="any" class="px-1.5 py-0.5 rounded font-black ${isAny ? 'bg-rose-500/35 text-rose-100' : 't-mut'}">Beliebig</button>` : ''}
           </div>` : ''}
-          ${!isChoice && !isAny && fixedKeys.length <= 1 ? `<select data-stspec-sel="${esc(keyBase)}:statusKey" class="inp py-0.5 px-2 text-xs font-bold max-w-[200px]">
+          ${!isChoice && !isAny && !multiFixed ? `<select data-stspec-sel="${esc(keyBase)}:statusKey" class="inp py-0.5 px-2 text-xs font-bold max-w-[200px]">
             ${allDefs.map(d => renderStatusOption(d, fixedKeys[0] || sp.statusKey)).join('')}
           </select>` : (isAny ? `<span class="text-[11px] font-black text-rose-200">🧹 Beliebiger aktiver Status (beim Einsatz wählen)</span>` : (isChoice ? `<span class="text-[11px] font-black text-amber-200">📋 Auswahl beim Einsetzen:</span>` : `<span class="text-[11px] font-black ${isRemove ? 'text-rose-200' : 'text-sky-200'}">${isRemove ? '🧹 Mehrere entfernen' : '✨ Mehrere auslösen'} (${fixedKeys.length}):</span>`))}
           ${showTarget ? `<select data-stspec-sel="${esc(keyBase)}:target" class="inp py-0.5 px-1.5 text-[11px] font-bold" data-tip="Selbst = nur dein Charakter · Einzelziel = beim Einsatz oder im Würfelassistent 1 Ziel wählen · Mehrere Ziele = Flächeneffekt mit Mehrfachauswahl">
@@ -1831,11 +1873,17 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
         </div>
         <button type="button" data-action="stspec-rm" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-tip="Statuseffekt-Regel entfernen" class="btn py-0.5 px-1.5 text-[11px] hover:text-rose-400 shrink-0">✕</button>
       </div>
-      ${!isChoice && !isAny ? `<div class="flex flex-wrap items-center gap-1 pt-0.5">
-        ${fixedKeys.length > 1 ? fixedKeys.map(fk => {
+      ${!isChoice && !isAny ? `<div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+        ${multiFixed ? fixedKeys.map(fk => {
           const fd = findStatusDef(fk, S);
           const ico = fd?.isCustom ? esc(fd.icon || '✨') : (fd?.extended ? '⚡' : (fd?.isPos ? '🟢' : '🔴'));
-          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border ${fixedChipCls} text-[10px] font-extrabold">${ico} ${esc(fd?.name || fk)}<button type="button" data-action="stspec-rm-key" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-key="${esc(fk)}" data-tip="Diesen Statuseffekt aus der Regel entfernen" class="hover:text-rose-300 font-black cursor-pointer">✕</button></span>`;
+          const showChipStacks = isRemove ? (sp.removeMode === 'stacks') : (fd?.stackable !== false);
+          const chipStacks = getStatusSpecStacksForKey(sp, fk);
+          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border ${fixedChipCls} text-[11px] font-extrabold">
+            <span>${ico} ${esc(fd?.name || fk)}</span>
+            ${showChipStacks ? `<label class="inline-flex items-center gap-0.5 ml-0.5" data-tip="Individuelle Stapelzahl für „${esc(fd?.name || fk)}“ (Zahl oder Formel, z. B. 2)"><input data-stspec-key-stacks="${esc(keyBase)}:${esc(fk)}" type="text" value="${esc(chipStacks)}" class="inp !py-0 !px-1 w-10 h-6 text-center font-black text-xs tabular"/><span class="text-[10px] opacity-80">×</span></label>` : ''}
+            <button type="button" data-action="stspec-rm-key" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-key="${esc(fk)}" data-tip="Diesen Statuseffekt aus der Regel entfernen" class="hover:text-rose-300 font-black cursor-pointer px-0.5">✕</button>
+          </span>`;
         }).join('') : ''}
         <select data-stspec-add-key="${esc(keyBase)}" data-tip="Weiteren Statuseffekt hinzufügen, der gleichzeitig mit dieser Regel ${isRemove ? 'entfernt' : 'ausgelöst'} wird" class="inp py-0.5 px-1.5 text-[11px] font-bold max-w-[205px]">
           <option value="">+ Weiteren Status ${isRemove ? 'entfernen' : 'auslösen'}…</option>
@@ -1860,14 +1908,14 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
             <option value="stacks" ${sp.removeMode === 'stacks' ? 'selected' : ''}>Bestimmte Stapelzahl entfernen</option>
           </select>
         </label>
-        ${sp.removeMode === 'stacks' ? `<label class="inline-flex items-center gap-1" data-tip="Wie viele Stapel entfernt werden sollen (Zahl oder Formel)">
+        ${sp.removeMode === 'stacks' ? `${!multiFixed ? `<label class="inline-flex items-center gap-1" data-tip="Wie viele Stapel entfernt werden sollen (Zahl oder Formel)">
           <span class="t-mut font-bold">Stapel:</span>
           <input data-stspec-inp="${esc(keyBase)}:stacks" type="text" value="${esc(sp.stacks || '1')}" class="inp !py-0.5 !px-1 w-12 text-center font-black text-xs tabular"/>
-        </label>
-        ${allowChoice ? `<label class="inline-flex items-center gap-1 cursor-pointer text-[10px] t-mut" data-tip="Beim Einsetzen kannst du die zu entfernende Stapelzahl anpassen"><input type="checkbox" data-action="stspec-toggle" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="askStacks" ${sp.askStacks ? 'checked' : ''}> Stapel beim Einsatz fragen</label>` : ''}` : ''}
+        </label>` : ''}
+        ${allowChoice ? `<label class="inline-flex items-center gap-1 cursor-pointer text-[10px] t-mut" data-tip="Beim Einsetzen kannst du die zu entfernende Stapelzahl pro Statuseffekt anpassen"><input type="checkbox" data-action="stspec-toggle" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="askStacks" ${sp.askStacks ? 'checked' : ''}> Stapel beim Einsatz fragen</label>` : ''}` : ''}
       </div>` : `<div class="space-y-1.5">
         <div class="flex flex-wrap items-center gap-2 text-[11px]">
-          ${anyStackable ? `<label class="inline-flex items-center gap-1" data-tip="Anzahl der Stapel (Zahl oder Formel, z. B. 1, 2, 5)">
+          ${anyStackable && !multiFixed ? `<label class="inline-flex items-center gap-1" data-tip="Anzahl der Stapel (Zahl oder Formel, z. B. 1, 2, 5)">
             <span class="t-mut font-bold">Stapel:</span>
             <input data-stspec-inp="${esc(keyBase)}:stacks" type="text" value="${esc(sp.stacks || '1')}" class="inp !py-0.5 !px-1 w-12 text-center font-black text-xs tabular"/>
           </label>` : ''}

@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getStatusSpecKeys, guardStatusOpsNoConflict, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save
+  S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, guardStatusOpsNoConflict, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save
 } from './state.js';
 import {
   calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal, evalDynamicFormula, getStatusDamageMods, getArmorTagProtBonus
@@ -1008,14 +1008,16 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
     const selfTrigSpecs = pwSpecs.filter(sp => sp && sp.target === 'self' && sp.mode === 'fixed' && (sp.triggerWhen === 'on_hit' || (sp.triggerWhen === 'on_crit' && anyHitCrit)));
     if(selfTrigSpecs.length){
       const rawEntries = selfTrigSpecs.flatMap(sp => {
-        const stkStr = String(sp.stacks || '1').trim();
-        const evStk = /^\d+$/.test(stkStr) ? parseInt(stkStr, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkStr, null, S)?.value || 1));
-        return getStatusSpecKeys(sp).map(k => ({
-          op: sp.op === 'remove' ? 'remove' : 'apply',
-          removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
-          k, stacks: evStk, durType: sp.durType || 'default', durN: sp.durN || 1, durOwner: sp.durOwner || 'target',
-          overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir || 1
-        }));
+        return getStatusSpecKeys(sp).map(k => {
+          const stkStr = getStatusSpecStacksForKey(sp, k);
+          const evStk = /^\d+$/.test(stkStr) ? parseInt(stkStr, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkStr, null, S)?.value || 1));
+          return {
+            op: sp.op === 'remove' ? 'remove' : 'apply',
+            removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
+            k, stacks: evStk, durType: sp.durType || 'default', durN: sp.durN || 1, durOwner: sp.durOwner || 'target',
+            overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir || 1
+          };
+        });
       });
       const guarded = guardStatusOpsNoConflict(rawEntries);
       if(guarded.entries.length){
@@ -1253,14 +1255,14 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
         const keys = sp.mode === 'choice'
           ? [sp.choices?.[0] || sp.statusKey]
           : (sp.mode === 'any' ? [sp.statusKey] : getStatusSpecKeys(sp));
-        const stkRaw = String(sp.stacks || '1').trim();
-        const stk = /^\d+$/.test(stkRaw) ? parseInt(stkRaw, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkRaw, null, S)?.value || 1));
         const trig = sp.triggerWhen || 'on_hit';
         const checked = trig === 'always' || trig === 'on_hit' || (trig === 'on_crit' && Boolean(isCritHit));
         return keys.map(k => {
           if(!k) return null;
           const def = findStatusDef(k, S);
           if(!def && sp.op !== 'remove') return null;
+          const stkRaw = getStatusSpecStacksForKey(sp, k);
+          const stk = /^\d+$/.test(stkRaw) ? parseInt(stkRaw, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkRaw, null, S)?.value || 1));
           const payload = buildStatusOfferPayloadEntry({
             op: sp.op === 'remove' ? 'remove' : 'apply',
             removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
