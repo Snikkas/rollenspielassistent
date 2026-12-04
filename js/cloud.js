@@ -8,17 +8,17 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  defaultState, setS, normalizeCampaigns, makeDefaultEnemyMeta, normalizeEnemyMeta, normalizeInitiativeState, mergeThemePrefs, migrateUserLocalBgMap, sanitizeThemePrefsForRegistry, getCampaigns, getActiveCampaigns, setActiveCampaign, isGlobalGM, canManageCampaign, getGmManageableCampaigns, isAnyGM, canManageIconsOrMarkers, canToggleEnemyStatus, canClearLiveDice, getCreatableCampaigns, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, renderUserNamePill, saveRegistryLocal, saveDiceFeedLocal, saveSecretRollsLocal, getActiveLiveCampaignId, getRollCampaignId, getRollVisibleCampaignIds, getInitiativeCampaignsForChar, isCharInCampaignInitiative, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, hasNiceRoll, triggerNiceEasterEgg, normalizeForeignSheet, mergeLoaded, saveLastActiveTab, getSavedTabForChar, save, flushPendingSave, applySessionTheme, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getSheetActiveStatuses, S, D, CN, LD, INI, FBW, isMobileLayout, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, canSeeEnemyInDice
+  defaultState, setS, normalizeCampaigns, makeDefaultEnemyMeta, normalizeEnemyMeta, normalizeInitiativeState, mergeThemePrefs, migrateUserLocalBgMap, sanitizeThemePrefsForRegistry, getCampaigns, getActiveCampaigns, setActiveCampaign, isGlobalGM, canManageCampaign, getGmManageableCampaigns, isAnyGM, canManageIconsOrMarkers, canToggleEnemyStatus, canClearLiveDice, getCreatableCampaigns, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, renderUserNamePill, saveRegistryLocal, saveDiceFeedLocal, saveSecretRollsLocal, getActiveLiveCampaignId, getRollCampaignId, getRollVisibleCampaignIds, getInitiativeCampaignsForChar, isCharInCampaignInitiative, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, hasNiceRoll, triggerNiceEasterEgg, normalizeForeignSheet, normCustomStatusDefs, mergeLoaded, saveLastActiveTab, getSavedTabForChar, save, flushPendingSave, applySessionTheme, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getSheetActiveStatuses, S, D, CN, LD, INI, FBW, isMobileLayout, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, canSeeEnemyInDice
 } from './state.js';
 import {
-  invalidateModsCache, calcActiveMods, importPowerPackIntoSheet, getLpMax, getMlpMax, getIniTot, getApMax, getMapMax
+  invalidateModsCache, withPoolSync, calcActiveMods, importPowerPackIntoSheet, getLpMax, getMlpMax, getIniTot, getApMax, getMapMax
 } from './calc.js';
 
 let cloudSyncTimer=null, liveDiceES=null, liveDiceBC=null, liveDiceTopicCur='', liveDicePollTimer=null, liveFocusListenersBound=false, registryPushInFlight=0, registryPushQueued=false, lastRegistryPushMs=0;
 let pwLibFetchPromise=null;
 const LIVE_EVENT_TYPES=new Set([
   'campnote_live','clear_dice','duel_challenge','duel_response','duel_cancel',
-  'combat_damage_offer','combat_damage_applied','status_offer','initiative_live','initiative_live_ping','initiative_char_sync',
+  'combat_damage_offer','combat_damage_applied','status_offer','status_applied_sync','initiative_live','initiative_live_ping','initiative_char_sync',
   'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active','resource_live',
   'status_live','custom_icons_live','token_markers_live'
 ]);
@@ -313,6 +313,55 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
       const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
       if(li) li.activeStatuses=rawObj.activeStatuses;
       emitLiveMap(rawObj);
+    }
+    return;
+  }
+  if(rawObj.type==='status_applied_sync'){
+    const cid=String(rawObj.targetCharId||'').trim();
+    if(!cid) return;
+    if(Array.isArray(rawObj.activeStatuses)){
+      const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
+      if(li){
+        li.activeStatuses=rawObj.activeStatuses;
+        if(rawObj.updatedAt) li.updatedAt=rawObj.updatedAt;
+      }
+      emitLiveMap({ type:'status_live', charId:cid, activeStatuses:rawObj.activeStatuses });
+    }
+    const hit=foreignSheetCache.get(cid);
+    if(hit&&hit.sheet){
+      if(rawObj.statusEffects&&typeof rawObj.statusEffects==='object') hit.sheet.statusEffects=clone(rawObj.statusEffects);
+      if(Array.isArray(rawObj.customStatusDefs)) hit.sheet.customStatusDefs=normCustomStatusDefs(rawObj.customStatusDefs);
+      if(Array.isArray(rawObj.activeFx)) hit.sheet.activeFx=clone(rawObj.activeFx);
+      hit.ts=Date.now();
+    }
+    if(rawObj.senderTabId&&rawObj.senderTabId===LIVE_TAB_ID) return;
+    if(!UI.inLobby&&S?.charId&&S.charId===cid){
+      withPoolSync(()=>{
+        if(rawObj.statusEffects&&typeof rawObj.statusEffects==='object'){
+          if(!S.statusEffects||typeof S.statusEffects!=='object') S.statusEffects={};
+          Object.assign(S.statusEffects,clone(rawObj.statusEffects));
+        }
+        if(Array.isArray(rawObj.customStatusDefs)){
+          S.customStatusDefs=normCustomStatusDefs(rawObj.customStatusDefs);
+        }
+        if(Array.isArray(rawObj.activeFx)){
+          S.activeFx=clone(rawObj.activeFx);
+        }
+      });
+      invalidateModsCache(S);
+      save(false);
+      hooks.syncLiveCalculations?.(true);
+      hooks.renderHeader?.();
+      hooks.renderMain?.();
+      if(D.open) hooks.renderDice?.();
+      hooks.syncOwnCharToInitiative?.(S);
+      const lbls=Array.isArray(rawObj.appliedLabels)&&rawObj.appliedLabels.length?rawObj.appliedLabels.join(', '):'aktualisiert';
+      const fromTxt=rawObj.actorName?` (${rawObj.actorName}${rawObj.sourceName?` • „${rawObj.sourceName}“`:''})`:'';
+      toast(`✨ Statuseffekt synchronisiert${fromTxt}: ${lbls}`, 4200);
+    }else if(UI.inLobby){
+      hooks.renderMain?.();
+    }else if(D.open&&D.oppCharId===cid){
+      hooks.renderDice?.();
     }
     return;
   }
@@ -2456,6 +2505,89 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
     return {ok:true,...data};
   }catch(err){
     return {ok:false,error:'Cloud-Endpunkt nicht erreichbar (Ressourcenänderung fehlgeschlagen).'};
+  }
+}
+export async function applyCloudStatusOps(charId,ops=[],meta={}){
+  const id=String(charId||'').trim();
+  const cleanOps=(Array.isArray(ops)?ops:[]).filter(o=>o&&typeof o==='object'&&String(o.k||'').trim());
+  if(!id) return {ok:false,error:'Keine Ziel-Charakter-ID.'};
+  if(!cleanOps.length) return {ok:false,error:'Keine Statuseffekte angegeben.'};
+  const payload={
+    action:'applyStatus',
+    charId:id,
+    ops:cleanOps,
+    srcKind:String(meta?.srcKind||'power'),
+    srcId:String(meta?.srcId||uid()),
+    srcName:String(meta?.srcName||'Effekt'),
+    casterCharId:String(meta?.casterCharId||S?.charId||''),
+    logText:String(meta?.logText||'').trim(),
+    ts:stamp(),
+    actorUser:String(CLOUD.currentUser||'').trim(),
+    isAdmin:Boolean(CLOUD.isAdmin),
+    adminHash:CLOUD.isAdmin?String(CLOUD.registry?.adminHash||''):''
+  };
+  try{
+    const res=await fetch(getCloudEndpoint(),{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify(payload)
+    });
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data||!data.ok){
+      return {ok:false,error:data?.error||`Fehler (${res.status}) beim Synchronisieren der Statuseffekte.`};
+    }
+    const activeStatuses=Array.isArray(data.activeStatuses)?data.activeStatuses:[];
+    const li=(CLOUD.list||[]).find(c=>c&&c.id===id);
+    if(li){
+      li.activeStatuses=activeStatuses;
+      if(data.updatedAt) li.updatedAt=data.updatedAt;
+    }
+    const hit=foreignSheetCache.get(id);
+    if(hit&&hit.sheet){
+      if(data.statusEffects&&typeof data.statusEffects==='object') hit.sheet.statusEffects=clone(data.statusEffects);
+      if(Array.isArray(data.customStatusDefs)) hit.sheet.customStatusDefs=normCustomStatusDefs(data.customStatusDefs);
+      if(Array.isArray(data.activeFx)) hit.sheet.activeFx=clone(data.activeFx);
+      hit.ts=Date.now();
+    }
+    if(!UI.inLobby&&S?.charId&&S.charId===id){
+      withPoolSync(()=>{
+        if(data.statusEffects&&typeof data.statusEffects==='object'){
+          if(!S.statusEffects||typeof S.statusEffects!=='object') S.statusEffects={};
+          Object.assign(S.statusEffects,clone(data.statusEffects));
+        }
+        if(Array.isArray(data.customStatusDefs)) S.customStatusDefs=normCustomStatusDefs(data.customStatusDefs);
+        if(Array.isArray(data.activeFx)) S.activeFx=clone(data.activeFx);
+      });
+      invalidateModsCache(S);
+      save(false);
+      hooks.syncLiveCalculations?.(true);
+      hooks.renderHeader?.();
+      hooks.renderMain?.();
+      if(D.open) hooks.renderDice?.();
+      hooks.syncOwnCharToInitiative?.(S);
+    }else if(UI.inLobby){
+      hooks.renderMain?.();
+    }
+    emitLiveMap({ type:'status_live', charId:id, activeStatuses });
+    sendLiveBroadcast({
+      type:'status_applied_sync',
+      campaignId:String(meta?.campaignId||S?.campaignId||getActiveLiveCampaignId()||'default'),
+      targetCharId:id,
+      targetName:String(data.name||meta?.targetName||'Ziel'),
+      actorName:String(meta?.actorName||S?.profile?.name||CLOUD.currentUser||'Charakter'),
+      sourceName:payload.srcName,
+      statusEffects:data.statusEffects,
+      customStatusDefs:data.customStatusDefs,
+      activeFx:data.activeFx,
+      activeStatuses,
+      appliedLabels:Array.isArray(data.appliedLabels)?data.appliedLabels:[],
+      updatedAt:data.updatedAt||payload.ts,
+      senderTabId:LIVE_TAB_ID,
+      tsMs:Date.now()
+    });
+    return {ok:true,...data};
+  }catch(err){
+    return {ok:false,error:'Cloud-Endpunkt nicht erreichbar (Statuseffekt-Sync fehlgeschlagen).'};
   }
 }
 export async function createNewUserCharacter(opts={}){

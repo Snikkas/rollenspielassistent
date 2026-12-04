@@ -17,13 +17,13 @@ import {
   updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyMetaCloud, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive
 } from './cloud.js';
 import {
-  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDiceRoll, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo
+  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDiceRoll, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
 } from './dice.js';
 import {
   renderDuelBanner
 } from './duel.js';
 import {
-  normCombatPool, initCombatFromRoll, resetCombatState, mutateCombatHit, addParallelPoolToCombatHit, rollCombatHitZone, rollAllCombatHitZones, rollCombatSubHitZone, publishCombatDamageToFeed, publishAllCombatDamageToFeed, renderCombatDamageBox, hasTagMatch, sendCombatDamageOffer, sendCombinedCombatDamageOffer, applyCombatDamageDirectly, applyCombinedCombatDamageDirectly, spendCombatAmmo, handleCombatLiveEvent, acceptCombatDamageOffer, declineCombatDamageOffer, resolveCombatTargetSheet, resolveBlockZoneForTarget, applyBlockItemZoneToHit
+  normCombatPool, initCombatFromRoll, resetCombatState, mutateCombatHit, addParallelPoolToCombatHit, rollCombatHitZone, rollAllCombatHitZones, rollCombatSubHitZone, publishCombatDamageToFeed, publishAllCombatDamageToFeed, renderCombatDamageBox, hasTagMatch, sendCombatDamageOffer, sendCombinedCombatDamageOffer, applyCombatDamageDirectly, applyCombinedCombatDamageDirectly, applyCombatStatusesDirectly, spendCombatAmmo, handleCombatLiveEvent, acceptCombatDamageOffer, declineCombatDamageOffer, resolveCombatTargetSheet, resolveBlockZoneForTarget, applyBlockItemZoneToHit
 } from './combat.js';
 import {
   ensureWeaponMagCfg, purgeDeletedAmmoFromMagazines, toggleWeaponMagazines, toggleWeaponMagAutoSync, setWeaponMagDefaultCap, setWeaponMagCount, addWeaponMagazine, deleteWeaponMagazine, selectWeaponActiveMag, reloadWeaponMagazine, fireWeaponMagazineShot, stepMagazineCount, fillMagazine, fillAllWeaponMagazines, emptyMagazine, syncWeaponAmmoExactFromMags, clearMagSlotOverrides, openMagDefaultAmmoPicker, openMagSlotAmmoPicker, syncAmmoTotalsFromMagazines
@@ -54,7 +54,7 @@ import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual
+  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
@@ -2253,6 +2253,50 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
+    case 'fx-prompt-sp-mtoggle': {
+      const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1), tid=String(el.dataset.tid||'').trim();
+      if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]){
+        const cur=Array.isArray(p.statusPicks[sIdx].targetIds)?[...p.statusPicks[sIdx].targetIds]:[];
+        const idx=cur.indexOf(tid);
+        if(idx>=0) cur.splice(idx,1); else cur.push(tid);
+        p.statusPicks[sIdx].targetIds=cur;
+        renderFxPrompt();
+      }
+      break;
+    }
+    case 'fx-prompt-sp-mtoggle-preset': {
+      const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1), preset=String(el.dataset.preset||'');
+      if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]){
+        const tgts=campaignTargets();
+        if(preset==='enemies') p.statusPicks[sIdx].targetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
+        else if(preset==='allies') p.statusPicks[sIdx].targetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
+        else p.statusPicks[sIdx].targetIds=[];
+        renderFxPrompt();
+      }
+      break;
+    }
+    case 'fx-prompt-heal-mtoggle': {
+      const p=UI.fxPrompt, tid=String(el.dataset.tid||'').trim();
+      if(p){
+        const cur=Array.isArray(p.healTargetIds)?[...p.healTargetIds]:[];
+        const idx=cur.indexOf(tid);
+        if(idx>=0) cur.splice(idx,1); else cur.push(tid);
+        p.healTargetIds=cur;
+        renderFxPrompt();
+      }
+      break;
+    }
+    case 'fx-prompt-heal-mtoggle-preset': {
+      const p=UI.fxPrompt, preset=String(el.dataset.preset||'');
+      if(p){
+        const tgts=campaignTargets();
+        if(preset==='enemies') p.healTargetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
+        else if(preset==='allies') p.healTargetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
+        else p.healTargetIds=[];
+        renderFxPrompt();
+      }
+      break;
+    }
     case 'fx-prompt-ok': {
       const p=UI.fxPrompt; if(!p) break;
       const res={};
@@ -2261,15 +2305,18 @@ document.addEventListener('click',async e=>{
       const targetId=document.querySelector('[data-fx-target]')?.value||'';
       const healTargetEl=document.querySelector('[data-fx-heal-target]');
       const healTargetId=healTargetEl?healTargetEl.value:'';
+      const healTargetIds=Array.isArray(p.healTargetIds)?[...p.healTargetIds]:[];
       const healAmts=[];
       document.querySelectorAll('[data-fx-heal-idx]').forEach(inp=>{healAmts[toInt(inp.dataset.fxHealIdx,0)]=inp.value;});
-      const statusPicks=Array.isArray(p.statusPicks)?p.statusPicks.map(x=>({...x})):[];
+      const statusPicks=Array.isArray(p.statusPicks)?p.statusPicks.map(x=>({...x,targetIds:Array.isArray(x.targetIds)?[...x.targetIds]:[]})):[];
       document.querySelectorAll('[data-fx-sp-en]').forEach(cb=>{const i=toInt(cb.dataset.fxSpEn,-1);if(statusPicks[i])statusPicks[i].enabled=cb.checked;});
+      document.querySelectorAll('[data-fx-sp-key]').forEach(sel=>{const i=toInt(sel.dataset.fxSpKey,-1);if(statusPicks[i])statusPicks[i].statusKey=sel.value;});
       document.querySelectorAll('[data-fx-sp-stacks]').forEach(inp=>{const i=toInt(inp.dataset.fxSpStacks,-1);if(statusPicks[i])statusPicks[i].stacks=inp.value;});
       document.querySelectorAll('[data-fx-sp-dur]').forEach(sel=>{const i=toInt(sel.dataset.fxSpDur,-1);if(statusPicks[i])statusPicks[i].durType=sel.value;});
       document.querySelectorAll('[data-fx-sp-durn]').forEach(inp=>{const i=toInt(inp.dataset.fxSpDurn,-1);if(statusPicks[i])statusPicks[i].durN=Math.max(1,toInt(inp.value,1));});
+      document.querySelectorAll('[data-fx-sp-durowner]').forEach(sel=>{const i=toInt(sel.dataset.fxSpDurowner,-1);if(statusPicks[i])statusPicks[i].durOwner=sel.value==='caster'?'caster':'target';});
       document.querySelectorAll('[data-fx-sp-target]').forEach(sel=>{const i=toInt(sel.dataset.fxSpTarget,-1);if(statusPicks[i])statusPicks[i].targetId=sel.value;});
-      finishDeploy(p.kind, p.id, {res, dmg, targetId, healTargetId, healAmts, statusPicks});
+      finishDeploy(p.kind, p.id, {res, dmg, targetId, healTargetId, healTargetIds, healAmts, statusPicks});
       break;
     }
     case 'toggle-eq-stspec-open': {
@@ -3815,7 +3862,53 @@ document.addEventListener('click',async e=>{
     case 'combat-send-offer': sendCombatDamageOffer(toInt(el.dataset.hitIdx,0)); break;
     case 'combat-send-combined-offer': sendCombinedCombatDamageOffer(); break;
     case 'combat-apply-direct': await applyCombatDamageDirectly(toInt(el.dataset.hitIdx,0)); break;
+    case 'combat-apply-status-direct': await applyCombatStatusesDirectly(toInt(el.dataset.hitIdx,0)); break;
     case 'combat-apply-combined-direct': await applyCombinedCombatDamageDirectly(); break;
+    case 'dice-toggle-opp-multi': {
+      D.oppMultiMode=!D.oppMultiMode;
+      if(D.oppMultiMode){
+        D.dMode='character';
+        if(!Array.isArray(D.oppCharIds)) D.oppCharIds=[];
+        if(!D.oppCharIds.length&&D.oppCharId) D.oppCharIds=[D.oppCharId];
+        D.oppCharIds.forEach(cid=>fetchForeignCharacterSheet(cid,{force:false,silent:true}));
+      }
+      renderDice();
+      break;
+    }
+    case 'dice-opp-multi-toggle': {
+      const cid=String(el.dataset.id||'').trim();
+      if(cid){
+        if(!Array.isArray(D.oppCharIds)) D.oppCharIds=[];
+        const idx=D.oppCharIds.indexOf(cid);
+        if(idx>=0) D.oppCharIds.splice(idx,1);
+        else { D.oppCharIds.push(cid); fetchForeignCharacterSheet(cid,{force:false,silent:true}); }
+        renderDice();
+      }
+      break;
+    }
+    case 'dice-opp-multi-preset': {
+      const pr=String(el.dataset.preset||'');
+      if(pr==='enemies'){
+        const ens=getCampaignOpponents().filter(o=>o.isEnemy).map(o=>o.id);
+        D.oppCharIds=ens;
+        ens.forEach(cid=>fetchForeignCharacterSheet(cid,{force:false,silent:true}));
+      }else{
+        D.oppCharIds=[];
+      }
+      renderDice();
+      break;
+    }
+    case 'dice-multi-focus-hit': {
+      const idx=toInt(el.dataset.idx,-1);
+      const o=Array.isArray(D.lastMultiOutcomes)?D.lastMultiOutcomes[idx]:null;
+      if(o&&o.roll&&o.roll.ok){
+        D.oppCharId=o.tid;
+        const atkName=Boolean(UI.inLobby)?(CLOUD.currentUser||'Gast'):(String(S.profile.name||'').trim()||'Held');
+        initCombatFromRoll({ T:o.T, res:[o.roll], attackerName:atkName, skipAutoStatusSync:true });
+        renderDice();
+      }
+      break;
+    }
     case 'combat-spend-ammo': spendCombatAmmo(toInt(el.dataset.hitIdx,0)); break;
     case 'combat-offer-accept': await acceptCombatDamageOffer(el.dataset.id); break;
     case 'combat-offer-decline': declineCombatDamageOffer(el.dataset.id); break;
@@ -3848,6 +3941,7 @@ document.addEventListener('click',async e=>{
       mutateCombatHit(hi,h=>{
         if(Array.isArray(h.statusOffers)&&h.statusOffers[sIdx]){
           h.statusOffers[sIdx].checked = h.statusOffers[sIdx].checked === false ? true : false;
+          h.statusOffers[sIdx].autoApplied = false;
           h.offerStatus=''; h.offerNote=''; h.directAppliedNote='';
         }
       });
@@ -3859,6 +3953,7 @@ document.addEventListener('click',async e=>{
       mutateCombatHit(hi,h=>{
         if(Array.isArray(h.statusOffers)&&h.statusOffers[sIdx]){
           h.statusOffers[sIdx].stacks=Math.max(1,toInt(h.statusOffers[sIdx].stacks,1)+d);
+          h.statusOffers[sIdx].autoApplied = false;
           h.offerStatus=''; h.offerNote=''; h.directAppliedNote='';
         }
       });
@@ -3876,13 +3971,13 @@ document.addEventListener('click',async e=>{
       renderDice();
       break;
     }
-    case 'status-offer-accept': acceptStatusOffer(el.dataset.id); break;
+    case 'status-offer-accept': await acceptStatusOffer(el.dataset.id); break;
     case 'status-offer-decline': declineStatusOffer(el.dataset.id); break;
     case 'status-offer-toggle-entry': {
       const of=(DUEL.statusOffers||[]).find(x=>x&&x.offerId===el.dataset.id);
       const sIdx=toInt(el.dataset.sidx,-1);
-      if(of&&Array.isArray(of.statuses)&&of.statuses[sIdx]){
-        of.statuses[sIdx].checked = of.statuses[sIdx].checked === false ? true : false;
+      if(of&&Array.isArray(of.entries)&&of.entries[sIdx]){
+        of.entries[sIdx].checked = of.entries[sIdx].checked === false ? true : false;
         renderDuelBanner();
       }
       break;
@@ -3890,8 +3985,8 @@ document.addEventListener('click',async e=>{
     case 'status-offer-step': {
       const of=(DUEL.statusOffers||[]).find(x=>x&&x.offerId===el.dataset.id);
       const sIdx=toInt(el.dataset.sidx,-1), d=toInt(el.dataset.d,0);
-      if(of&&Array.isArray(of.statuses)&&of.statuses[sIdx]){
-        of.statuses[sIdx].stacks=Math.max(1,toInt(of.statuses[sIdx].stacks,1)+d);
+      if(of&&Array.isArray(of.entries)&&of.entries[sIdx]){
+        of.entries[sIdx].stacks=Math.max(1,toInt(of.entries[sIdx].stacks,1)+d);
         renderDuelBanner();
       }
       break;
@@ -6802,10 +6897,26 @@ document.addEventListener('change',e=>{
     }
     return;
   }
+  if(el.dataset.fxSpKey!==undefined){
+    const i=toInt(el.dataset.fxSpKey,-1);
+    if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
+      UI.fxPrompt.statusPicks[i].statusKey=String(el.value||'');
+      renderFxPrompt();
+    }
+    return;
+  }
   if(el.dataset.fxSpDur!==undefined){
     const i=toInt(el.dataset.fxSpDur,-1);
     if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
-      UI.fxPrompt.statusPicks[i].durType=String(el.value||'phaseEnd');
+      UI.fxPrompt.statusPicks[i].durType=String(el.value||'default');
+      renderFxPrompt();
+    }
+    return;
+  }
+  if(el.dataset.fxSpDurowner!==undefined){
+    const i=toInt(el.dataset.fxSpDurowner,-1);
+    if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
+      UI.fxPrompt.statusPicks[i].durOwner=el.value==='caster'?'caster':'target';
       renderFxPrompt();
     }
     return;
@@ -6813,7 +6924,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.fxSpTarget!==undefined){
     const i=toInt(el.dataset.fxSpTarget,-1);
     if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
-      UI.fxPrompt.statusPicks[i].targetId=String(el.value||'self');
+      UI.fxPrompt.statusPicks[i].targetId=String(el.value||S.charId||'');
       renderFxPrompt();
     }
     return;
@@ -6821,7 +6932,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.combatAddStatus!==undefined){
     const hi=toInt(el.dataset.combatAddStatus,0), k=String(el.value||'').trim();
     if(k){
-      const entry=buildStatusOfferPayloadEntry({k,stacks:1,durType:'phaseEnd',durN:1,durOwner:'target',checked:true},S);
+      const entry=buildStatusOfferPayloadEntry({k,stacks:1,durType:'default',durN:1,durOwner:'target',checked:true},S);
       if(entry){
         mutateCombatHit(hi,h=>{
           if(!Array.isArray(h.statusOffers)) h.statusOffers=[];

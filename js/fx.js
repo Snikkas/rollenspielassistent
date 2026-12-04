@@ -2,12 +2,12 @@ import { ATTRS, PW_TIERS, SK_RANKS, STATUS_DEFS, STATUS_DUR_TYPES } from './cons
 import { uid, esc, toInt, clone } from './utils.js';
 import { hooks } from './ui-hooks.js';
 import {
-  S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normStatusSpec, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, toast, logChron, save
+  S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normStatusSpec, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, toast, logChron, save
 } from './state.js';
 import {
   findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getLpRegen, getMlpRegen, getStatusDamageMods
 } from './calc.js';
-import { applyCloudResourceDelta, broadcastSheetStatuses, sendLiveBroadcast } from './cloud.js';
+import { applyCloudResourceDelta, applyCloudStatusOps, broadcastSheetStatuses, sendLiveBroadcast } from './cloud.js';
 
 export const DUR_MODES = [
   { k:'phaseEnd', l:'Bis Phasenende' },
@@ -257,6 +257,7 @@ export function applyStatusFromDeployOrOffer(entries, { srcKind = 'power', srcId
   const valid = [];
   rawList.forEach(se => {
     if(!se || !se.k) return;
+    const op = se.op === 'remove' ? 'remove' : 'apply';
     let def = findStatusDef(se.k, sheet);
     if(!def && se.customDef && typeof se.customDef === 'object'){
       const imported = normCustomStatusDef({ ...se.customDef, k: se.k });
@@ -266,21 +267,71 @@ export function applyStatusFromDeployOrOffer(entries, { srcKind = 'power', srcId
         def = imported;
       }
     }
+    if(op === 'remove'){
+      valid.push({
+        op: 'remove',
+        k: String(se.k),
+        def,
+        name: String(se.name || def?.name || se.k),
+        removeMode: se.removeMode === 'stacks' ? 'stacks' : 'all',
+        reqStacks: Math.max(1, toInt(se.stacks, 1))
+      });
+      return;
+    }
     if(!def) return;
     const maxCap = evalCustomStatusMaxStacks(def, null, sheet);
     const reqStacks = def.stackable === false ? 1 : Math.max(1, toInt(se.stacks, 1));
-    const durMode = normDurMode(se.durType || se.mode || (toInt(se.phases, 0) > 0 ? 'phases' : 'manual'));
-    const durN = Math.max(1, toInt(se.durN !== undefined ? se.durN : se.phases, 1));
-    const durOwner = se.durOwner === 'caster' ? 'caster' : 'target';
+    const hasInternal = Boolean(hasInternalStatusRules(def)?.hasInternal);
+    const rawDur = se.durType || se.mode || (toInt(se.phases, 0) > 0 ? 'phases' : 'default');
+    let durMode = rawDur === 'default' ? 'default' : normDurMode(rawDur);
+    let durN = Math.max(1, toInt(se.durN !== undefined ? se.durN : se.phases, 1));
+    let durOwner = se.durOwner === 'caster' ? 'caster' : 'target';
+    if(durMode === 'default' || (hasInternal && !se.overrideInternal)){
+      const defD = getDefaultStatusDuration(def);
+      durMode = defD.durType === 'default' ? 'manual' : normDurMode(defD.durType || 'manual');
+      durN = Math.max(1, toInt(defD.durN, 1));
+      durOwner = defD.durOwner === 'caster' ? 'caster' : 'target';
+    }
     const iniDir = def.hasIniChoice ? (toInt(se.iniDir, def.k === 'abgelenkt' ? -1 : 1) < 0 ? -1 : 1) : 1;
     const stackMode = se.stackMode === 'add' ? 'add' : (se.stackMode === 'set' ? 'set' : (def.isCustom && def.stackable !== false ? 'add' : 'max'));
-    valid.push({ def, reqStacks, maxCap, durMode, durN, durOwner, iniDir, stackMode });
+    valid.push({ op: 'apply', def, reqStacks, maxCap, durMode, durN, durOwner, iniDir, stackMode });
   });
   if(!valid.length) return { appliedParts: [], timedCount: 0 };
 
+  const appliedParts = [];
   const applyAll = () => {
     if(!sheet.statusEffects || typeof sheet.statusEffects !== 'object') sheet.statusEffects = {};
     valid.forEach(item => {
+      if(item.op === 'remove'){
+        const st = sheet.statusEffects[item.k];
+        if(st && st.active){
+          if(item.removeMode === 'stacks'){
+            const prevSt = Math.max(1, toInt(st.stacks, 1));
+            const nextSt = prevSt - item.reqStacks;
+            if(nextSt <= 0){
+              st.active = false;
+              st.stacks = 1;
+              st.failCount = 0;
+              if(Array.isArray(sheet.activeFx)){
+                sheet.activeFx = sheet.activeFx.filter(fx => !(Array.isArray(fx?.statusEffects) && fx.statusEffects.some(x => x && x.k === item.k)));
+              }
+              appliedParts.push(`−${item.name} (entfernt)`);
+            }else{
+              st.stacks = nextSt;
+              appliedParts.push(`−${item.reqStacks}× ${item.name} (→ ${nextSt})`);
+            }
+          }else{
+            st.active = false;
+            st.stacks = 1;
+            st.failCount = 0;
+            if(Array.isArray(sheet.activeFx)){
+              sheet.activeFx = sheet.activeFx.filter(fx => !(Array.isArray(fx?.statusEffects) && fx.statusEffects.some(x => x && x.k === item.k)));
+            }
+            appliedParts.push(`−${item.name} (entfernt)`);
+          }
+        }
+        return;
+      }
       const { def, reqStacks, maxCap, iniDir, stackMode } = item;
       const prev = sheet.statusEffects[def.k];
       if(!prev){
@@ -294,6 +345,7 @@ export function applyStatusFromDeployOrOffer(entries, { srcKind = 'power', srcId
       st.active = true;
       st.stacks = finalStacks;
       st.source = 'deploy';
+      st.rulesPaused = false;
       if(def.hasIniChoice) st.iniDir = iniDir;
       item.finalStacks = finalStacks;
     });
@@ -301,9 +353,10 @@ export function applyStatusFromDeployOrOffer(entries, { srcKind = 'power', srcId
   if(sheet === S) withPoolSync(applyAll);
   else applyAll();
 
-  const appliedParts = [];
   let timedCount = 0;
-  valid.forEach(({ def, finalStacks, durMode, durN, durOwner, iniDir }) => {
+  valid.forEach(item => {
+    if(item.op === 'remove') return;
+    const { def, finalStacks, durMode, durN, durOwner, iniDir } = item;
     const stkTxt = finalStacks > 1 ? ` ×${finalStacks}` : '';
     const iniTxt = def.hasIniChoice ? ` (${iniDir > 0 ? '+10' : '−10'} Ini)` : '';
     const left = startLeft(durMode, durN);
@@ -807,7 +860,7 @@ export function getActiveStatusSpecs(it){
 export function needsDeployPrompt(it){
   if(!it) return false;
   const specs = getActiveStatusSpecs(it);
-  const hasInteractiveStatus = specs.some(sp => sp.mode === 'choice' || sp.target === 'choose' || sp.target === 'target' || sp.askStacks || sp.askDur);
+  const hasInteractiveStatus = specs.some(sp => sp.mode === 'choice' || sp.mode === 'any' || sp.target !== 'self' || sp.askStacks || sp.askDur);
   return Boolean(it.fxAskDmg || it.fxAskRes || it.fxXferOn || (it.fxHealOn && getActiveHealEffects(it).length > 0) || hasInteractiveStatus);
 }
 
@@ -821,8 +874,8 @@ export function campaignTargets(){
     const meta = CLOUD.registry?.enemyMeta?.[ch.id] || {};
     const inCamp = cid === camp || (Array.isArray(meta.campaignIds) && meta.campaignIds.includes(camp));
     if(!inCamp && camp !== 'default') return;
-    if(enemy && meta.diceVisibleByCamp && meta.diceVisibleByCamp[camp] === false) return;
-    out.push({ id:ch.id, name:String(ch.name || ch.profile?.name || ch._summary?.name || 'Charakter'), enemy });
+    if(enemy && !canSeeEnemyInDice(ch.id, camp)) return;
+    out.push({ id:ch.id, name:String(ch.name || ch.profile?.name || ch._summary?.name || 'Charakter'), enemy, activeStatuses: Array.isArray(ch.activeStatuses) ? ch.activeStatuses : [] });
   });
   return out;
 }
@@ -848,22 +901,60 @@ export function isStatusOfferTargetForMe(offer){
 
 export function buildStatusOfferPayloadEntry(entry, sheet = S){
   if(!entry || !entry.k) return null;
+  const op = entry.op === 'remove' ? 'remove' : 'apply';
   const def = findStatusDef(entry.k, sheet);
   const name = String(entry.name || def?.name || entry.k);
+  const rawDur = entry.durType || 'default';
+  const durType = rawDur === 'default' ? 'default' : normDurMode(rawDur);
   const out = {
+    op,
+    removeMode: entry.removeMode === 'stacks' ? 'stacks' : 'all',
     k: String(entry.k),
     name,
     stacks: Math.max(1, toInt(entry.stacks, 1)),
-    durType: normDurMode(entry.durType || 'manual'),
+    durType,
     durN: Math.max(1, toInt(entry.durN, 1)),
     durOwner: entry.durOwner === 'caster' ? 'caster' : 'target',
+    overrideInternal: Boolean(entry.overrideInternal),
     iniDir: toInt(entry.iniDir, entry.k === 'abgelenkt' ? -1 : 1) < 0 ? -1 : 1,
     checked: entry.checked !== false,
-    icon: def?.icon || (def?.isPos ? '🟢' : '🔴'),
+    icon: op === 'remove' ? '🧹' : (def?.icon || (def?.isPos ? '🟢' : '🔴')),
     polarity: def?.polarity || (def?.isPos ? 'pos' : 'neg')
   };
   if(def?.isCustom) out.customDef = clone(def);
   return out;
+}
+
+export async function syncStatusOpsToTarget(targetCharId, targetName, entries, { srcKind = 'power', srcId = '', srcName = 'Effekt', casterCharId = '', logText = '', fallbackToOffer = true } = {}){
+  const tid = String(targetCharId || '').trim();
+  const cleanEntries = (Array.isArray(entries) ? entries : []).map(e => buildStatusOfferPayloadEntry(e, S)).filter(Boolean);
+  if(!tid || !cleanEntries.length) return { ok:false, appliedLabels:[] };
+  if(tid === S.charId){
+    const res = applyStatusFromDeployOrOffer(cleanEntries, { srcKind, srcId, srcName, casterCharId: casterCharId || S.charId || '' }, S);
+    if(res.appliedParts.length){
+      save();
+      hooks.syncLiveCalculations?.(false);
+      hooks.renderHeader?.();
+      hooks.renderMain?.();
+      hooks.renderDice?.();
+    }
+    return { ok:true, local:true, appliedLabels: res.appliedParts };
+  }
+  const actorName = String(S.profile?.name || '').trim() || CLOUD.currentUser || 'Charakter';
+  const res = await applyCloudStatusOps(tid, cleanEntries, {
+    srcKind, srcId, srcName,
+    casterCharId: casterCharId || S.charId || '',
+    targetName, actorName,
+    campaignId: String(S.campaignId || 'default'),
+    logText: logText || `✨ Statuseffekte durch ${actorName} („${srcName}“): ${cleanEntries.map(e => e.op === 'remove' ? `−${e.name}` : `${e.name}${e.stacks > 1 ? ` ×${e.stacks}` : ''}`).join(', ')}.`
+  });
+  if(res && res.ok){
+    return { ok:true, cloud:true, appliedLabels: Array.isArray(res.appliedLabels) ? res.appliedLabels : [] };
+  }
+  if(fallbackToOffer){
+    sendStatusOffer({ targetCharId: tid, targetName, sourceName: srcName, entries: cleanEntries, srcKind, srcId });
+  }
+  return { ok:false, fallbackSent: Boolean(fallbackToOffer), error: res?.error || 'Sync fehlgeschlagen', appliedLabels:[] };
 }
 
 export function sendStatusOffer({ targetCharId, targetName = '', sourceName = 'Effekt', entries = [], srcKind = 'power', srcId = '' }){
@@ -907,7 +998,7 @@ export function handleStatusOfferLiveEvent(msg){
   hooks.renderDuelBanner?.();
 }
 
-export function acceptStatusOffer(offerId){
+export async function acceptStatusOffer(offerId){
   if(!Array.isArray(DUEL.statusOffers)) return;
   const idx = DUEL.statusOffers.findIndex(x => x && x.offerId === offerId);
   if(idx < 0) return;
@@ -915,7 +1006,9 @@ export function acceptStatusOffer(offerId){
   handledStatusOfferIds.add(offerId);
   DUEL.statusOffers.splice(idx, 1);
   const picked = (of.entries || []).filter(e => e && e.checked !== false);
-  if(picked.length && S?.charId === of.targetCharId){
+  hooks.renderDuelBanner?.();
+  if(!picked.length) return;
+  if(S?.charId === of.targetCharId){
     const res = applyStatusFromDeployOrOffer(picked, {
       srcKind: of.srcKind || 'power',
       srcId: of.srcId || of.offerId,
@@ -930,10 +1023,22 @@ export function acceptStatusOffer(offerId){
       hooks.renderMain?.();
       hooks.renderDice?.();
     }
-  }else if(picked.length){
-    toast(`ℹ️ Öffne den Zielbogen „${of.targetName || 'Ziel'}“, um die Statuseffekte direkt anzuwenden.`);
+  }else{
+    const res = await applyCloudStatusOps(of.targetCharId, picked, {
+      srcKind: of.srcKind || 'power',
+      srcId: of.srcId || of.offerId,
+      srcName: of.sourceName || of.fromName || 'Effekt',
+      casterCharId: of.fromCharId || '',
+      targetName: of.targetName || 'Ziel',
+      actorName: of.fromName || 'Aktion',
+      campaignId: of.campaignId || S.campaignId || 'default'
+    });
+    if(res?.ok){
+      toast(`✨ Statuseffekte direkt auf „${of.targetName || 'Ziel'}“ synchronisiert: ${(res.appliedLabels || []).join(', ') || 'OK'}`);
+    }else{
+      toast(`⚠️ Konnte Statuseffekte nicht an „${of.targetName || 'Ziel'}“ senden: ${res?.error || 'Fehler'}`);
+    }
   }
-  hooks.renderDuelBanner?.();
 }
 
 export function declineStatusOffer(offerId){
@@ -950,24 +1055,36 @@ export function beginDeploy(kind, id){
   if(needsDeployPrompt(it)){
     const healEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
     const statusSpecs = getActiveStatusSpecs(it);
+    const isAoE = Boolean(it.fxAoE);
     UI.fxPrompt = {
       kind, id,
       dmg: String(it.fxDmg || '0'),
       res: {},
       targetId: '',
       healTargetId: S.charId || '',
+      healTargetIds: isAoE && S.charId ? [S.charId] : [],
       healAmts: healEffects.map(e => String(e.amt)),
-      statusPicks: statusSpecs.map(sp => ({
-        specId: sp.id,
-        enabled: true,
-        statusKey: sp.mode === 'choice' ? (sp.choices?.[0] || sp.statusKey || 'gestaerkt') : (sp.statusKey || 'gestaerkt'),
-        stacks: String(sp.stacks || '1'),
-        durType: normDurMode(sp.durType || 'phaseEnd'),
-        durN: Math.max(1, toInt(sp.durN, 1)),
-        durOwner: sp.durOwner === 'caster' ? 'caster' : 'target',
-        iniDir: toInt(sp.iniDir, (sp.statusKey === 'abgelenkt' ? -1 : 1)) < 0 ? -1 : 1,
-        targetId: sp.target === 'self' ? (S.charId || '') : (sp.target === 'choose' ? (S.charId || '') : '')
-      }))
+      statusPicks: statusSpecs.map(sp => {
+        const isMulti = sp.target === 'multi' || (isAoE && sp.target !== 'self');
+        const defKey = sp.mode === 'choice'
+          ? (sp.choices?.[0] || sp.statusKey || 'gestaerkt')
+          : (sp.op === 'remove' && sp.mode === 'any' ? '' : (sp.statusKey || 'gestaerkt'));
+        return {
+          specId: sp.id,
+          enabled: true,
+          op: sp.op === 'remove' ? 'remove' : 'apply',
+          removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
+          statusKey: defKey,
+          stacks: String(sp.stacks || '1'),
+          durType: sp.durType || 'default',
+          durN: Math.max(1, toInt(sp.durN, 1)),
+          durOwner: sp.durOwner === 'caster' ? 'caster' : 'target',
+          overrideInternal: Boolean(sp.overrideInternal),
+          iniDir: toInt(sp.iniDir, (sp.statusKey === 'abgelenkt' ? -1 : 1)) < 0 ? -1 : 1,
+          targetId: sp.target === 'self' ? (S.charId || '') : (S.charId || ''),
+          targetIds: isMulti ? [] : []
+        };
+      })
     };
     getActivePwUseCosts(it).forEach(c => { UI.fxPrompt.res[c.res] = String(c.amt); });
     hooks.renderFxPrompt?.();
@@ -1045,32 +1162,37 @@ export function finishDeploy(kind, id, opts = {}){
         ? Math.max(0, toInt(opts.healAmts[idx], e.amt))
         : e.amt
     })).filter(e => e.amt > 0);
-    const healTargetId = String(opts.healTargetId || '').trim();
-    if(effHealList.length > 0 && healTargetId){
+    const healTargets = (it.fxAoE && Array.isArray(opts.healTargetIds) && opts.healTargetIds.length)
+      ? [...new Set(opts.healTargetIds.map(x => String(x || '').trim()).filter(Boolean))]
+      : (String(opts.healTargetId || '').trim() ? [String(opts.healTargetId || '').trim()] : []);
+    if(effHealList.length > 0 && healTargets.length > 0){
       const actorName = String(S.profile?.name || '').trim() || 'Charakter';
-      if(healTargetId === S.charId){
-        const applied = applyResourceRestoreLocal(effHealList, { overMax: Boolean(it.fxHealOverMax) }, S);
-        if(applied.parts.length){
-          parts.push(`💚 Selbst: ${applied.parts.join(', ')}`);
-          logChron(`💚 „${nm}“ eingesetzt (Selbst): ${applied.parts.join(', ')}.`, { kind, refId: it.id, name: nm });
+      const allT = campaignTargets();
+      healTargets.forEach(healTargetId => {
+        if(healTargetId === S.charId){
+          const applied = applyResourceRestoreLocal(effHealList, { overMax: Boolean(it.fxHealOverMax) }, S);
+          if(applied.parts.length){
+            parts.push(`💚 Selbst: ${applied.parts.join(', ')}`);
+            logChron(`💚 „${nm}“ eingesetzt (Selbst): ${applied.parts.join(', ')}.`, { kind, refId: it.id, name: nm });
+          }
+        }else{
+          const tgt = allT.find(t => t.id === healTargetId);
+          const tgtName = tgt?.name || 'Ziel';
+          const { deltas, labels } = buildCloudHealDeltas(effHealList, S);
+          if(Object.keys(deltas).length){
+            parts.push(`💚 → ${tgtName}: ${labels.join(', ')}`);
+            const logForTarget = `💚 Heilung/Wiederherstellung durch ${actorName} („${nm}“): ${labels.join(', ')}.`;
+            logChron(`💚 „${nm}“ auf ${tgtName}: ${labels.join(', ')}.`, { kind, refId: it.id, name: nm });
+            applyCloudResourceDelta(healTargetId, deltas, logForTarget, { clampMax: !it.fxHealOverMax }).then(res => {
+              if(!res?.ok){
+                toast(`⚠️ Heilung auf „${tgtName}“ fehlgeschlagen: ${res?.error || 'Unbekannter Fehler'}`, 4800);
+              }else{
+                toast(`💚 „${tgtName}“ wiederhergestellt (${labels.join(', ')})!`);
+              }
+            });
+          }
         }
-      }else{
-        const tgt = campaignTargets().find(t => t.id === healTargetId);
-        const tgtName = tgt?.name || 'Ziel';
-        const { deltas, labels } = buildCloudHealDeltas(effHealList, S);
-        if(Object.keys(deltas).length){
-          parts.push(`💚 → ${tgtName}: ${labels.join(', ')}`);
-          const logForTarget = `💚 Heilung/Wiederherstellung durch ${actorName} („${nm}“): ${labels.join(', ')}.`;
-          logChron(`💚 „${nm}“ auf ${tgtName}: ${labels.join(', ')}.`, { kind, refId: it.id, name: nm });
-          applyCloudResourceDelta(healTargetId, deltas, logForTarget, { clampMax: !it.fxHealOverMax }).then(res => {
-            if(!res?.ok){
-              toast(`⚠️ Heilung auf „${tgtName}“ fehlgeschlagen: ${res?.error || 'Unbekannter Fehler'}`, 4800);
-            }else{
-              toast(`💚 „${tgtName}“ wiederhergestellt (${labels.join(', ')})!`);
-            }
-          });
-        }
-      }
+      });
     }
   }
   if(isKraft(it)) hooks.markKraftaktion?.(S.charId);
@@ -1102,13 +1224,17 @@ export function finishDeploy(kind, id, opts = {}){
     const picks = Array.isArray(opts.statusPicks) ? opts.statusPicks : statusSpecs.map(sp => ({
       specId: sp.id,
       enabled: true,
+      op: sp.op === 'remove' ? 'remove' : 'apply',
+      removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
       statusKey: sp.mode === 'choice' ? (sp.choices?.[0] || sp.statusKey) : sp.statusKey,
       stacks: sp.stacks || '1',
-      durType: sp.durType || 'phaseEnd',
+      durType: sp.durType || 'default',
       durN: sp.durN || 1,
       durOwner: sp.durOwner || 'target',
+      overrideInternal: Boolean(sp.overrideInternal),
       iniDir: sp.iniDir || 1,
-      targetId: sp.target === 'self' ? (S.charId || '') : ''
+      targetId: sp.target === 'self' ? (S.charId || '') : '',
+      targetIds: []
     }));
     const selfSpecEntries = [];
     const byRemoteTarget = new Map();
@@ -1117,21 +1243,32 @@ export function finishDeploy(kind, id, opts = {}){
       const sp = statusSpecs[idx] || {};
       const stkStr = String(pk.stacks ?? sp.stacks ?? '1').trim();
       const evStk = /^\d+$/.test(stkStr) ? parseInt(stkStr, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkStr, null, S)?.value || 1));
+      const rawDur = pk.durType || sp.durType || 'default';
       const entry = {
+        op: pk.op === 'remove' || sp.op === 'remove' ? 'remove' : 'apply',
+        removeMode: (pk.removeMode || sp.removeMode) === 'stacks' ? 'stacks' : 'all',
         k: pk.statusKey,
         stacks: Math.max(1, evStk),
-        durType: normDurMode(pk.durType || sp.durType || 'manual'),
+        durType: rawDur === 'default' ? 'default' : normDurMode(rawDur),
         durN: Math.max(1, toInt(pk.durN ?? sp.durN, 1)),
-        durOwner: pk.durOwner === 'caster' ? 'caster' : 'target',
+        durOwner: (pk.durOwner || sp.durOwner) === 'caster' ? 'caster' : 'target',
+        overrideInternal: Boolean(pk.overrideInternal ?? sp.overrideInternal),
         iniDir: toInt(pk.iniDir, pk.statusKey === 'abgelenkt' ? -1 : 1) < 0 ? -1 : 1
       };
-      const tid = String(pk.targetId || (sp.target === 'self' ? (S.charId || '') : '')).trim();
-      if(!tid || tid === S.charId){
-        if(sp.target === 'self' || tid === S.charId) selfSpecEntries.push(entry);
-      }else{
-        if(!byRemoteTarget.has(tid)) byRemoteTarget.set(tid, []);
-        byRemoteTarget.get(tid).push(entry);
-      }
+      const isMulti = sp.target === 'multi' || (Boolean(it.fxAoE) && sp.target !== 'self');
+      const targetIdList = sp.target === 'self'
+        ? [S.charId || '']
+        : (isMulti && Array.isArray(pk.targetIds) && pk.targetIds.length)
+        ? [...new Set(pk.targetIds.map(x => String(x || '').trim()).filter(Boolean))]
+        : (String(pk.targetId || '').trim() ? [String(pk.targetId || '').trim()] : []);
+      targetIdList.forEach(tid => {
+        if(!tid || tid === S.charId){
+          selfSpecEntries.push(entry);
+        }else{
+          if(!byRemoteTarget.has(tid)) byRemoteTarget.set(tid, []);
+          byRemoteTarget.get(tid).push(entry);
+        }
+      });
     });
     if(selfSpecEntries.length){
       const stRes = applyStatusFromDeployOrOffer(selfSpecEntries, { srcKind: kind, srcId: it.id, srcName: nm, casterCharId: S.charId || '' }, S);
@@ -1145,10 +1282,16 @@ export function finishDeploy(kind, id, opts = {}){
       for(const [tid, list] of byRemoteTarget.entries()){
         const tObj = allTargets.find(t => t.id === tid);
         const tName = tObj?.name || 'Ziel';
-        sendStatusOffer({ targetCharId: tid, targetName: tName, sourceName: nm, entries: list, srcKind: kind, srcId: it.id });
-        const lbls = list.map(e => `${findStatusDef(e.k, S)?.name || e.k}${e.stacks > 1 ? ` ×${e.stacks}` : ''}`).join(', ');
-        parts.push(`📨 → ${tName}: ${lbls}`);
-        logChron(`📨 Statuseffekt-Vorschlag durch „${nm}“ an ${tName}: ${lbls}.`, { kind, refId: it.id, name: nm });
+        const lbls = list.map(e => `${e.op === 'remove' ? '−' : ''}${findStatusDef(e.k, S)?.name || e.k}${e.stacks > 1 && (e.op !== 'remove' || e.removeMode === 'stacks') ? ` ×${e.stacks}` : ''}`).join(', ');
+        parts.push(`✨ → ${tName}: ${lbls}`);
+        logChron(`✨ Statuseffekt durch „${nm}“ auf ${tName}: ${lbls}.`, { kind, refId: it.id, name: nm });
+        syncStatusOpsToTarget(tid, tName, list, { srcKind: kind, srcId: it.id, srcName: nm, casterCharId: S.charId || '' }).then(res => {
+          if(res?.ok){
+            toast(`✨ Auf „${tName}“ synchronisiert: ${(res.appliedLabels || []).join(', ') || lbls}`);
+          }else if(res?.fallbackSent){
+            toast(`📨 Offline-Fallback: Statuseffekt-Vorschlag an „${tName}“ gesendet.`);
+          }
+        });
       }
     }
   }
@@ -1221,7 +1364,7 @@ export function applyPowerRollDeployment(kind, id, { spendResources = true } = {
       const entries = selfFixedSpecs.map(sp => {
         const stkStr = String(sp.stacks || '1').trim();
         const evStk = /^\d+$/.test(stkStr) ? parseInt(stkStr, 10) : Math.max(1, Math.floor(evalDynamicFormula(stkStr, null, S)?.value || 1));
-        return { k: sp.statusKey, stacks: evStk, durType: sp.durType, durN: sp.durN, durOwner: sp.durOwner, iniDir: sp.iniDir };
+        return { op: sp.op === 'remove' ? 'remove' : 'apply', removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all', k: sp.statusKey, stacks: evStk, durType: sp.durType || 'default', durN: sp.durN, durOwner: sp.durOwner, overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir };
       });
       const stRes = applyStatusFromDeployOrOffer(entries, { srcKind: kind, srcId: it.id, srcName: nm, casterCharId: S.charId || '' }, S);
       if(stRes.appliedParts.length) parts.push(`✨ ${stRes.appliedParts.join(', ')}`);
@@ -1275,67 +1418,121 @@ export function renderFxPromptHtml(){
   const costs = getActivePwUseCosts(it);
   const healEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
   const statusSpecs = getActiveStatusSpecs(it);
+  const isAoE = Boolean(it.fxAoE);
   const needTargets = Boolean(it.fxXferOn || healEffects.length > 0 || statusSpecs.some(sp => sp.target !== 'self'));
   const targets = needTargets ? campaignTargets() : [];
   const selfName = String(S.profile?.name || '').trim() || 'Eigener Charakter';
   const curHealTarget = p.healTargetId !== undefined ? p.healTargetId : (S.charId || '');
+  const curHealTargets = Array.isArray(p.healTargetIds) ? p.healTargetIds : [];
   const picks = Array.isArray(p.statusPicks) ? p.statusPicks : [];
+  const allDefs = getAllStatusDefs(S);
+
+  const renderMultiTargetChips = (selectedIds, toggleAction, extraAttrs) => {
+    const selSet = new Set(Array.isArray(selectedIds) ? selectedIds : []);
+    const allOpts = [{ id: S.charId || '', name: `Selbst (${selfName})`, enemy: false, isSelf: true }, ...targets];
+    return `<div class="space-y-1.5">
+      <div class="flex flex-wrap items-center justify-between gap-1">
+        <span class="text-[11px] font-bold">🌐 Ziele wählen (${selSet.size} gewählt):</span>
+        <div class="flex flex-wrap gap-1">
+          <button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="enemies" class="px-1.5 py-0.5 rounded border border-rose-400/45 bg-rose-500/12 text-rose-200 text-[10px] font-bold">👹 Alle Gegner</button>
+          <button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="allies" class="px-1.5 py-0.5 rounded border border-emerald-400/45 bg-emerald-500/12 text-emerald-200 text-[10px] font-bold">🎭 Alle Verbündeten</button>
+          <button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="clear" class="px-1.5 py-0.5 rounded border bdr-line bg-black/25 t-mut text-[10px] font-bold">✕ Leeren</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-1.5">${allOpts.map(t => {
+        const on = selSet.has(t.id);
+        const cls = on
+          ? (t.enemy ? 'border-rose-400 bg-rose-500/25 text-rose-100' : 'border-sky-400 bg-sky-500/25 text-sky-100')
+          : 'bdr-line bg-black/25 t-mut hover:text-[var(--txt)]';
+        return `<button type="button" data-action="${toggleAction}" ${extraAttrs} data-tid="${esc(t.id)}" class="btn py-1 px-2 text-xs font-bold border ${cls}">${on ? '☑ ' : '☐ '}${t.isSelf ? '🙋 ' : (t.enemy ? '👹 ' : '🎭 ')}${esc(t.name)}</button>`;
+      }).join('')}</div>
+    </div>`;
+  };
+
   const statusBlocksHtml = statusSpecs.map((sp, sIdx) => {
-    const pk = picks[sIdx] || { enabled:true, statusKey:sp.statusKey, stacks:sp.stacks||'1', durType:sp.durType||'phaseEnd', durN:sp.durN||1, durOwner:sp.durOwner||'target', iniDir:sp.iniDir||1, targetId:sp.target==='self'?(S.charId||''):'' };
-    const selDef = findStatusDef(pk.statusKey, S);
+    const isRemove = sp.op === 'remove';
+    const isChoice = sp.mode === 'choice';
+    const isAny = isRemove && sp.mode === 'any';
+    const isMulti = sp.target === 'multi' || (isAoE && sp.target !== 'self');
+    const pk = picks[sIdx] || { enabled:true, op:sp.op||'apply', removeMode:sp.removeMode||'all', statusKey:sp.statusKey, stacks:sp.stacks||'1', durType:sp.durType||'default', durN:sp.durN||1, durOwner:sp.durOwner||'target', overrideInternal:Boolean(sp.overrideInternal), iniDir:sp.iniDir||1, targetId:sp.target==='self'?(S.charId||''):'', targetIds:[] };
+    const selDef = pk.statusKey ? findStatusDef(pk.statusKey, S) : null;
     const durMeta = STATUS_DUR_TYPES.find(d => d.k === pk.durType);
     const hasN = Boolean(durMeta?.hasN || pk.durType === 'turns');
-    const choiceList = sp.mode === 'choice'
+    const unitLbl = pk.durType === 'phases' ? (toInt(pk.durN, 1) === 1 ? 'Phase' : 'Phasen') : (toInt(pk.durN, 1) === 1 ? 'Zug' : 'Züge');
+    const choiceList = isChoice
       ? (Array.isArray(sp.choices) && sp.choices.length ? sp.choices : ['gestaerkt','beweglich','konzentriert','entschlossen'])
       : [];
-    return `<div class="p-2.5 rounded-xl border border-sky-400/50 bg-sky-500/10 space-y-2">
+    const showStacksInput = isRemove
+      ? (sp.removeMode === 'stacks' && sp.askStacks)
+      : ((isChoice || selDef?.stackable !== false) && Boolean(sp.askStacks));
+    const showDurInput = !isRemove && Boolean(sp.askDur);
+    const borderCls = isRemove ? 'border-rose-400/50 bg-rose-500/10' : 'border-sky-400/50 bg-sky-500/10';
+    const titleColor = isRemove ? 'text-rose-200' : 'text-sky-200';
+    const titleTxt = isRemove
+      ? (isAny ? '🧹 Statuseffekt entfernen (wählen)' : (isChoice ? '🧹 Statuseffekt entfernen (Auswahl)' : `🧹 Entfernen: ${selDef?.name || pk.statusKey}`))
+      : (isChoice ? '✨ Statuseffekt wählen' : `✨ ${selDef?.name || pk.statusKey}`);
+    return `<div class="p-2.5 rounded-xl border ${borderCls} space-y-2">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-black text-sky-200">✨ ${sp.mode === 'choice' ? 'Statuseffekt wählen' : (selDef?.name || pk.statusKey)}</span>
-        <label class="inline-flex items-center gap-1 text-[11px] font-bold cursor-pointer"><input type="checkbox" data-fx-sp-en="${sIdx}" ${pk.enabled !== false ? 'checked' : ''}> Anwenden</label>
+        <span class="text-xs font-black ${titleColor}">${esc(titleTxt)}</span>
+        <label class="inline-flex items-center gap-1 text-[11px] font-bold cursor-pointer"><input type="checkbox" data-fx-sp-en="${sIdx}" ${pk.enabled !== false ? 'checked' : ''}> ${isRemove ? 'Entfernen' : 'Anwenden'}</label>
       </div>
       ${pk.enabled !== false ? `
-        ${sp.mode === 'choice' ? `<div class="flex flex-wrap gap-1.5">${choiceList.map(ck => {
+        ${isAny ? `<label class="block text-xs font-bold">Welchen Statuseffekt entfernen?
+          <select data-fx-sp-key="${sIdx}" class="inp w-full mt-1 text-xs font-bold">
+            <option value="">— Statuseffekt wählen —</option>
+            ${allDefs.map(d => `<option value="${esc(d.k)}" ${pk.statusKey === d.k ? 'selected' : ''}>${d.isCustom ? esc(d.icon || '✨') : (d.extended ? '⚡' : (d.isPos ? '🟢' : '🔴'))} ${esc(d.name)}</option>`).join('')}
+          </select>
+        </label>` : ''}
+        ${isChoice ? `<div class="flex flex-wrap gap-1.5">${choiceList.map(ck => {
           const cd = findStatusDef(ck, S);
           const on = pk.statusKey === ck;
           const badgeCls = on ? 'btn-pri' : (cd?.isPos ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200' : 'border-rose-400/40 bg-rose-500/10 text-rose-200');
           return `<button type="button" data-action="fx-prompt-pick-status" data-sidx="${sIdx}" data-key="${esc(ck)}" class="btn py-1 px-2 text-xs font-extrabold ${badgeCls}">${on ? '✓ ' : ''}${esc(cd?.name || ck)}</button>`;
         }).join('')}</div>` : ''}
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-          ${selDef?.stackable !== false ? `<label class="flex items-center justify-between gap-2"><span class="t-mut font-bold">Stapel:</span><span class="inline-flex items-center gap-1 tabular"><button type="button" data-action="fx-prompt-st-step" data-sidx="${sIdx}" data-d="-1" class="btn w-7 h-7 p-0 font-black">−</button><input data-fx-sp-stacks="${sIdx}" type="number" min="1" value="${esc(pk.stacks || '1')}" class="inp w-14 text-center font-black py-1 text-xs"/><button type="button" data-action="fx-prompt-st-step" data-sidx="${sIdx}" data-d="1" class="btn w-7 h-7 p-0 font-black">+</button></span></label>` : ''}
-          ${selDef?.hasIniChoice ? `<label class="flex items-center justify-between gap-2"><span class="t-mut font-bold">Initiative:</span><button type="button" data-action="fx-prompt-st-inidir" data-sidx="${sIdx}" class="btn py-1 px-2 text-xs font-black">${toInt(pk.iniDir, 1) > 0 ? '+10 Ini' : '−10 Ini'}</button></label>` : ''}
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        ${(showStacksInput || (!isRemove && selDef?.hasIniChoice)) ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          ${showStacksInput ? `<label class="flex items-center justify-between gap-2"><span class="t-mut font-bold">Stapel:</span><span class="inline-flex items-center gap-1 tabular"><button type="button" data-action="fx-prompt-st-step" data-sidx="${sIdx}" data-d="-1" class="btn w-7 h-7 p-0 font-black">−</button><input data-fx-sp-stacks="${sIdx}" type="number" min="1" value="${esc(pk.stacks || '1')}" class="inp w-14 text-center font-black py-1 text-xs"/><button type="button" data-action="fx-prompt-st-step" data-sidx="${sIdx}" data-d="1" class="btn w-7 h-7 p-0 font-black">+</button></span></label>` : ''}
+          ${!isRemove && selDef?.hasIniChoice ? `<label class="flex items-center justify-between gap-2"><span class="t-mut font-bold">Initiative:</span><button type="button" data-action="fx-prompt-st-inidir" data-sidx="${sIdx}" class="btn py-1 px-2 text-xs font-black">${toInt(pk.iniDir, 1) > 0 ? '+10 Ini' : '−10 Ini'}</button></label>` : ''}
+        </div>` : `<div class="text-[11px] t-mut">${esc(describeStatusSpecHuman({ ...sp, statusKey: pk.statusKey || sp.statusKey, stacks: pk.stacks, durType: pk.durType, durN: pk.durN }, { hasRoll: false, sheet: S }))}</div>`}
+        ${showDurInput ? `<div class="flex flex-wrap items-center gap-1.5 text-xs">
           <span class="t-mut font-bold">⏱ Dauer:</span>
           <select data-fx-sp-dur="${sIdx}" class="inp flex-1 min-w-[140px] py-1 px-2 text-xs font-bold">
             ${STATUS_DUR_TYPES.map(dt => `<option value="${dt.k}" ${pk.durType === dt.k ? 'selected' : ''}>${dt.l}</option>`).join('')}
           </select>
-          ${hasN ? `<input data-fx-sp-durn="${sIdx}" type="number" min="1" max="999" value="${Math.max(1, toInt(pk.durN, 1))}" class="inp w-16 text-center font-black py-1 text-xs tabular"/>` : ''}
-        </div>
-        ${sp.target !== 'self' ? `<label class="block text-xs font-bold">Ziel
-          <select data-fx-sp-target="${sIdx}" class="inp w-full mt-1 text-xs font-bold">
-            <option value="${esc(S.charId || '')}" ${pk.targetId === (S.charId || '') ? 'selected' : ''}>🙋 Selbst (${esc(selfName)})</option>
-            ${targets.map(t => `<option value="${esc(t.id)}" ${pk.targetId === t.id ? 'selected' : ''}>${t.enemy ? '👹 ' : '🎭 '}${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}
-          </select>
-        </label>` : ''}
+          ${hasN ? `<label class="inline-flex items-center gap-1"><input data-fx-sp-durn="${sIdx}" type="number" min="1" max="999" value="${Math.max(1, toInt(pk.durN, 1))}" class="inp w-14 text-center font-black py-1 text-xs tabular"/><span class="text-[11px] t-mut">${unitLbl}</span></label>` : ''}
+          ${(pk.durType === 'turnEnd' || pk.durType === 'turnStart' || pk.durType === 'turns') ? `<select data-fx-sp-durowner="${sIdx}" class="inp py-1 px-1.5 text-[11px] font-bold">
+            <option value="target" ${pk.durOwner !== 'caster' ? 'selected' : ''}>des Ziels</option>
+            <option value="caster" ${pk.durOwner === 'caster' ? 'selected' : ''}>des Wirkers</option>
+          </select>` : ''}
+        </div>` : ''}
+        ${sp.target !== 'self' ? (isMulti
+          ? renderMultiTargetChips(pk.targetIds, 'fx-prompt-sp-mtoggle', `data-sidx="${sIdx}"`)
+          : `<label class="block text-xs font-bold">Ziel
+              <select data-fx-sp-target="${sIdx}" class="inp w-full mt-1 text-xs font-bold">
+                <option value="${esc(S.charId || '')}" ${pk.targetId === (S.charId || '') ? 'selected' : ''}>🙋 Selbst (${esc(selfName)})</option>
+                ${targets.map(t => `<option value="${esc(t.id)}" ${pk.targetId === t.id ? 'selected' : ''}>${t.enemy ? '👹 ' : '🎭 '}${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}
+              </select>
+            </label>`) : ''}
       ` : ''}
     </div>`;
   }).join('');
   return `<div class="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-3 bg-black/55" data-fx-prompt="1">
     <form class="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-2xl border bdr-line bg-[var(--surf)] p-3 space-y-3 shadow-2xl" data-action="noop">
-      <div class="font-black text-sm">⚡ Einsetzen: ${esc(it.name || 'Kraft')}</div>
+      <div class="font-black text-sm">⚡ Einsetzen: ${esc(it.name || 'Kraft')}${isAoE ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 align-middle">🌐 Fläche</span>' : ''}</div>
       ${it.fxAskRes && costs.length ? `<div class="space-y-1">${costs.map(c => `<label class="flex items-center justify-between gap-2 text-xs"><span>${esc(getResLabel(c.res))}</span><input data-fx-res="${esc(c.res)}" type="number" min="0" value="${esc(p.res[c.res] ?? c.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')}</div>` : ''}
       ${it.fxAskDmg ? `<label class="flex items-center justify-between gap-2 text-xs"><span>Schadensbonus</span><input data-fx-dmg="1" type="number" value="${esc(p.dmg || '0')}" class="inp w-20 text-center font-black py-1 text-xs"></label>` : ''}
       ${statusBlocksHtml}
       ${it.fxXferOn ? `<label class="block text-xs font-bold">Ziel (Vorteil/Nachteil)<select data-fx-target="1" class="inp w-full mt-1 text-xs font-bold"><option value="">— Ziel wählen —</option>${targets.map(t => `<option value="${esc(t.id)}" ${p.targetId === t.id ? 'selected' : ''}>${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}</select></label>` : ''}
       ${healEffects.length ? `<div class="p-2.5 rounded-xl border border-emerald-400/50 bg-emerald-500/10 space-y-2">
-        <div class="text-xs font-black text-emerald-300">💚 Ziel heilen / Ressource wiederherstellen</div>
-        <label class="block text-xs font-bold">Ziel wählen
-          <select data-fx-heal-target="1" class="inp w-full mt-1 text-xs font-bold">
-            <option value="${esc(S.charId || '')}" ${curHealTarget === (S.charId || '') ? 'selected' : ''}>🙋 Selbst (${esc(selfName)})</option>
-            ${targets.map(t => `<option value="${esc(t.id)}" ${curHealTarget === t.id ? 'selected' : ''}>${t.enemy ? '👹 ' : '🎭 '}${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}
-            <option value="" ${curHealTarget === '' ? 'selected' : ''}>— Kein Ziel (nicht heilen) —</option>
-          </select>
-        </label>
+        <div class="text-xs font-black text-emerald-300">💚 Ziel${isAoE ? 'e' : ''} heilen / Ressource wiederherstellen</div>
+        ${isAoE
+          ? renderMultiTargetChips(curHealTargets, 'fx-prompt-heal-mtoggle', '')
+          : `<label class="block text-xs font-bold">Ziel wählen
+              <select data-fx-heal-target="1" class="inp w-full mt-1 text-xs font-bold">
+                <option value="${esc(S.charId || '')}" ${curHealTarget === (S.charId || '') ? 'selected' : ''}>🙋 Selbst (${esc(selfName)})</option>
+                ${targets.map(t => `<option value="${esc(t.id)}" ${curHealTarget === t.id ? 'selected' : ''}>${t.enemy ? '👹 ' : '🎭 '}${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}
+                <option value="" ${curHealTarget === '' ? 'selected' : ''}>— Kein Ziel (nicht heilen) —</option>
+              </select>
+            </label>`}
         <div class="space-y-1">
           ${it.fxHealAskAmt
             ? healEffects.map((e, idx) => `<label class="flex items-center justify-between gap-2 text-xs"><span class="font-bold" style="color:${esc(getSecCol(e.res) || '#34d399')}">+ ${esc(getResLabel(e.res))}</span><input data-fx-heal-idx="${idx}" type="number" min="0" value="${esc(p.healAmts?.[idx] ?? e.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')
@@ -1469,7 +1666,7 @@ export function describeStatusSpecHuman(sp, { hasRoll = false, sheet = S } = {})
     return askBits.length ? `${head} Beim Einsetzen kannst du wählen, ${askBits.join(' und ')}.` : head;
   }
 
-  const internal = !isChoice && selDef && hasInternalStatusRules(selDef);
+  const internal = Boolean(!isChoice && selDef && hasInternalStatusRules(selDef)?.hasInternal);
   const effDurType = (internal && !sp.overrideInternal) ? 'default' : (sp.durType || 'default');
   const durN = Math.max(1, toInt(sp.durN, 1));
   const ownerTxt = sp.durOwner === 'caster' ? 'des Wirkers' : 'des Ziels';
@@ -1531,7 +1728,7 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
     const unitLbl = sp.durType === 'phases' ? (toInt(sp.durN, 1) === 1 ? 'Phase' : 'Phasen') : (toInt(sp.durN, 1) === 1 ? 'Zug' : 'Züge');
     const choices = Array.isArray(sp.choices) ? sp.choices : [];
     const selDef = !isChoice && !isAny ? findStatusDef(sp.statusKey, S) : null;
-    const internal = !isRemove && !isChoice && selDef && hasInternalStatusRules(selDef);
+    const internal = Boolean(!isRemove && !isChoice && selDef && hasInternalStatusRules(selDef)?.hasInternal);
     const keyBase = `${ownerKind}:${ownerId}:${sIdx}`;
     const cardBorder = isRemove ? 'border-rose-400/45 bg-rose-500/8' : 'border-sky-400/40 bg-black/20';
     const humanDesc = describeStatusSpecHuman(sp, { hasRoll: showTrigger, sheet: S });

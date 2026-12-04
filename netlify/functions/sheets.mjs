@@ -122,7 +122,7 @@ function buildActiveStatuses(d) {
   const out = [];
   for (const [k, v] of Object.entries(se)) {
     if (v && v.active) {
-      out.push({ k: String(k).slice(0, 32), stacks: Math.max(1, toIntSafe(v.stacks, 1)) });
+      out.push({ k: String(k).slice(0, 64), stacks: Math.max(1, toIntSafe(v.stacks, 1)) });
     }
   }
   return out;
@@ -349,6 +349,206 @@ async function handleDeltaResource(store, body) {
   });
 }
 
+const VALID_STATUS_DURS = new Set(["default", "manual", "turnEnd", "turnStart", "phaseEnd", "phases", "phaseStart", "turns", "nextOwnTurn", "until_pause", "until_rest"]);
+
+function isSameCampMemberServer(reg, campId, actorLow) {
+  if (!actorLow) return false;
+  if (!campId || campId === "default") return true;
+  const cObj = Array.isArray(reg?.campaigns) ? reg.campaigns.find((c) => c && c.id === campId) : null;
+  const allowed = Array.isArray(cObj?.allowedUsers) ? cObj.allowedUsers.map((u) => String(u || "").trim().toLowerCase()) : [];
+  if (allowed.includes(actorLow)) return true;
+  const claims = reg?.claims && typeof reg.claims === "object" ? reg.claims : {};
+  const charCamps = reg?.charCampaigns && typeof reg.charCampaigns === "object" ? reg.charCampaigns : {};
+  for (const [cid, ownerName] of Object.entries(claims)) {
+    if (String(ownerName || "").trim().toLowerCase() === actorLow && String(charCamps[cid] || "") === campId) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function handleApplyStatus(store, body) {
+  const charId = String(body?.charId || "").trim();
+  if (!charId || charId.startsWith("_")) {
+    return jsonResp({ error: "Ungültige oder geschützte Charakter-ID." }, 403);
+  }
+  const ops = Array.isArray(body?.ops) ? body.ops.filter((o) => o && typeof o === "object" && String(o.k || "").trim()) : [];
+  if (!ops.length) {
+    return jsonResp({ error: "Keine Statuseffekt-Aktionen angegeben." }, 400);
+  }
+  const sheet = await store.get(charId, { type: "json" });
+  if (!sheet || typeof sheet !== "object") {
+    return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
+  }
+
+  const reg = await loadRegistryObj(store);
+  const { actorLow, isAdmin, isOwner, campId, isCampaignGm } = resolveAuthContext(reg, sheet, charId, body);
+  const inSameCamp = isSameCampMemberServer(reg, campId, actorLow);
+  // Also allow if target is an enemy assigned to a campaign where the actor is a member
+  let enemyInActorCamp = false;
+  if (!inSameCamp && actorLow) {
+    const meta = reg?.enemyMeta?.[charId] || sheet?.enemyMeta || {};
+    const cids = Array.isArray(meta?.campaignIds) ? meta.campaignIds : [];
+    if (cids.some((c) => isSameCampMemberServer(reg, c, actorLow))) enemyInActorCamp = true;
+  }
+  if (!isAdmin && !isOwner && !isCampaignGm && !inSameCamp && !enemyInActorCamp) {
+    return jsonResp({ error: "Keine Berechtigung für Statuseffekt-Änderung (nur Kampagnen-Mitglieder, Besitzer, SL oder Admin)." }, 403);
+  }
+
+  if (!sheet.statusEffects || typeof sheet.statusEffects !== "object") sheet.statusEffects = {};
+  if (!Array.isArray(sheet.customStatusDefs)) sheet.customStatusDefs = [];
+  if (!Array.isArray(sheet.activeFx)) sheet.activeFx = [];
+
+  const srcKind = String(body?.srcKind || "power").slice(0, 32);
+  const srcId = String(body?.srcId || ("st_" + Date.now().toString(36))).slice(0, 80);
+  const srcName = String(body?.srcName || "Effekt").trim().slice(0, 80) || "Effekt";
+  const casterCharId = String(body?.casterCharId || "").trim().slice(0, 80);
+  const appliedLabels = [];
+
+  for (const rawOp of ops) {
+    const k = String(rawOp.k || "").trim().slice(0, 64);
+    if (!k) continue;
+    const op = rawOp.op === "remove" ? "remove" : "apply";
+    // Import custom status definition onto target sheet if missing
+    if (rawOp.customDef && typeof rawOp.customDef === "object" && String(rawOp.customDef.k || "").trim() === k) {
+      if (!sheet.customStatusDefs.some((d) => d && d.k === k)) {
+        sheet.customStatusDefs.push(rawOp.customDef);
+      }
+    }
+    const custDef = sheet.customStatusDefs.find((d) => d && d.k === k) || (rawOp.customDef && rawOp.customDef.k === k ? rawOp.customDef : null);
+    const dispName = String(rawOp.name || custDef?.name || k).trim() || k;
+
+    if (op === "remove") {
+      const cur = sheet.statusEffects[k];
+      if (cur && cur.active) {
+        const rmMode = rawOp.removeMode === "stacks" ? "stacks" : "all";
+        const rmN = Math.max(1, toIntSafe(rawOp.stacks, 1));
+        if (rmMode === "stacks") {
+          const prevSt = Math.max(1, toIntSafe(cur.stacks, 1));
+          const nextSt = prevSt - rmN;
+          if (nextSt <= 0) {
+            cur.active = false;
+            cur.stacks = 1;
+            cur.failCount = 0;
+            sheet.activeFx = sheet.activeFx.filter((fx) => !(Array.isArray(fx?.statusEffects) && fx.statusEffects.some((se) => se && se.k === k)));
+            appliedLabels.push(`−${dispName} (entfernt)`);
+          } else {
+            cur.stacks = nextSt;
+            appliedLabels.push(`−${rmN}× ${dispName} (→ ${nextSt})`);
+          }
+        } else {
+          cur.active = false;
+          cur.stacks = 1;
+          cur.failCount = 0;
+          sheet.activeFx = sheet.activeFx.filter((fx) => !(Array.isArray(fx?.statusEffects) && fx.statusEffects.some((se) => se && se.k === k)));
+          appliedLabels.push(`−${dispName} (entfernt)`);
+        }
+      }
+      continue;
+    }
+
+    // Apply status effect
+    const stackable = custDef ? (custDef.stackable !== false) : !["unruhe", "nass", "schock"].includes(k);
+    let reqStacks = stackable ? Math.max(1, toIntSafe(rawOp.stacks, 1)) : 1;
+    if (custDef && custDef.maxStacksExpr && /^\d+$/.test(String(custDef.maxStacksExpr).trim())) {
+      const cap = Math.max(1, toIntSafe(custDef.maxStacksExpr, 999));
+      reqStacks = Math.min(reqStacks, cap);
+    }
+    const iniDir = toIntSafe(rawOp.iniDir, k === "abgelenkt" ? -1 : 1) < 0 ? -1 : 1;
+    if (!sheet.statusEffects[k] || typeof sheet.statusEffects[k] !== "object") {
+      sheet.statusEffects[k] = { active: false, stacks: 1, iniDir, statOvr: "", advOvr: "", source: "deploy", failCount: 0, rulesPaused: false };
+    }
+    const stObj = sheet.statusEffects[k];
+    stObj.active = true;
+    stObj.stacks = reqStacks;
+    stObj.source = "deploy";
+    stObj.rulesPaused = false;
+    if (k === "konzentriert" || k === "abgelenkt" || custDef?.hasIniChoice) {
+      stObj.iniDir = iniDir;
+    }
+
+    // Determine duration while protecting internal status counters/triggers unless explicitly overridden
+    const hasInternal = Boolean(custDef && Array.isArray(custDef.modules) && custDef.modules.some((m) => m && (m.type === "trigger" || m.type === "save_test")));
+    const rawDur = VALID_STATUS_DURS.has(rawOp.durType) ? rawOp.durType : "default";
+    const overrideInternal = Boolean(rawOp.overrideInternal);
+    let effDur = rawDur;
+    let effN = Math.max(1, toIntSafe(rawOp.durN, 1));
+    let effOwner = rawOp.durOwner === "caster" ? "caster" : "target";
+
+    if (effDur === "default" || (hasInternal && !overrideInternal)) {
+      if (k === "schock") {
+        effDur = "nextOwnTurn";
+        effN = 1;
+      } else if (custDef && custDef.defaultDurType && VALID_STATUS_DURS.has(custDef.defaultDurType) && custDef.defaultDurType !== "default") {
+        effDur = custDef.defaultDurType;
+        effN = Math.max(1, toIntSafe(custDef.defaultDurN, 1));
+        effOwner = custDef.defaultDurOwner === "caster" ? "caster" : "target";
+      } else {
+        effDur = "manual";
+      }
+    }
+    if (effDur === "turns") effDur = "turnEnd";
+
+    if (effDur !== "manual") {
+      const fxPowerId = `st:${srcKind}:${srcId}:${k}`;
+      const leftVal = (effDur === "phases" || effDur === "turnEnd" || effDur === "turnStart") ? effN : 1;
+      const fxEntry = {
+        id: "fx_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        powerId: fxPowerId,
+        kind: "status",
+        name: `${dispName}${reqStacks > 1 ? ` ×${reqStacks}` : ""} (${srcName})`,
+        mode: effDur,
+        left: leftVal,
+        durOwner: effOwner,
+        casterCharId,
+        dmg: 0,
+        fromIni: true,
+        createdAtMs: Date.now(),
+        adv: null,
+        statusEffects: [{ k, stacks: reqStacks, iniDir }]
+      };
+      const exIdx = sheet.activeFx.findIndex((x) => x && x.powerId === fxPowerId && x.kind === "status");
+      if (exIdx >= 0) sheet.activeFx[exIdx] = fxEntry;
+      else sheet.activeFx.push(fxEntry);
+    }
+    appliedLabels.push(`${dispName}${reqStacks > 1 ? ` ×${reqStacks}` : ""}`);
+  }
+
+  const ts = String(body?.ts || "").trim() || makeDeStamp();
+  const logText = String(body?.logText || "").trim()
+    || (appliedLabels.length ? `✨ Statuseffekte (${srcName}): ${appliedLabels.join(", ")}.` : "");
+  if (logText) {
+    if (!Array.isArray(sheet.chronicleLog)) sheet.chronicleLog = [];
+    sheet.chronicleLog.unshift({
+      id: "st_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      ts,
+      text: logText
+    });
+    if (sheet.chronicleLog.length > 300) sheet.chronicleLog.length = 300;
+  }
+
+  const activeStatuses = buildActiveStatuses(sheet);
+  if (!sheet._summary || typeof sheet._summary !== "object") sheet._summary = {};
+  sheet._summary.activeStatuses = activeStatuses;
+  sheet._summary.updatedAt = ts;
+  delete sheet.cloudPin;
+  delete sheet._pinProtected;
+  delete sheet._pinVerified;
+
+  await store.setJSON(charId, sheet);
+  return jsonResp({
+    ok: true,
+    id: charId,
+    name: sheet.profile?.name || "Charakter",
+    statusEffects: sheet.statusEffects,
+    customStatusDefs: sheet.customStatusDefs,
+    activeFx: sheet.activeFx,
+    activeStatuses,
+    appliedLabels,
+    updatedAt: ts
+  });
+}
+
 async function handleTrashSheet(store, body) {
   const charId = String(body?.charId || "").trim();
   if (!charId || charId.startsWith("_")) {
@@ -515,6 +715,9 @@ export default async (req) => {
       const body = await req.json();
       if (body && body.action === "deltaResource") {
         return await handleDeltaResource(store, body);
+      }
+      if (body && body.action === "applyStatus") {
+        return await handleApplyStatus(store, body);
       }
       if (body && body.action === "trashSheet") {
         return await handleTrashSheet(store, body);

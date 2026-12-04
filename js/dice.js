@@ -11,7 +11,7 @@ import {
   applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
 } from './state.js';
 import {
-  calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal
+  calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal, evalDynamicFormula
 } from './calc.js';
 import {
   renderLobbyLiveDiceHtml, publishLiveRoll, formatSecretRollSummary, isSecretRollActive, getCachedForeignSheet, getForeignSheetLoadedAt, isForeignSheetLoading, getForeignSheetError, fetchForeignCharacterSheet, fetchLobbyList
@@ -20,7 +20,7 @@ import {
   renderDiceMagazineStripHtml, getEffectiveWeaponAmmo
 } from './magazines.js';
 import { getCampaignInitiative, getActiveInitiativeCampaignId } from './initiative.js';
-import { mirrorEntryFx, applyPowerRollDeployment } from './fx.js';
+import { mirrorEntryFx, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget } from './fx.js';
 export const getCSkVal=()=>D.cSkill==='custom'?toInt(D.cCustom):toInt(D.cSkill);
 export const getDSkVal=()=>D.dSkill==='custom'?toInt(D.dCustom):toInt(D.dSkill);
 export const getEffC=()=>D.cMode==='direct'?toInt(D.cDirect):toInt(D.cAttr)+getCSkVal();
@@ -874,6 +874,13 @@ export function openPowerRoll(kind,powerId,opts={}){
       D.oppPreset='attack';
     }
   }
+  const isAoEPw=Boolean(it.fxAoE||getActiveStatusSpecs(it).some(sp=>sp&&sp.target==='multi'));
+  D.oppMultiMode=isAoEPw;
+  if(isAoEPw){
+    D.dMode='character';
+    if(!Array.isArray(D.oppCharIds)) D.oppCharIds=[];
+    if(D.oppCharId&&!D.oppCharIds.includes(D.oppCharId)) D.oppCharIds=[D.oppCharId];
+  }
   D.advAdj=0; D.disAdj=0;
   syncDiceFromSheet();
   D.open=true;
@@ -1192,8 +1199,29 @@ export function renderDice(){
         :(hideOpp?`<div class="text-[11px] font-bold text-indigo-300 truncate">🔒 ${esc(opp.oppKind==='attr'?opp.attrKey:opp.oppRollCat)} (verborgen)</div>`
           :`<div class="text-xs font-extrabold text-indigo-300 truncate tabular">${esc(opp.oppShortLabel)}</div>`))
       :(loading?`<div class="text-[11px] text-acc font-bold">⏳ Lade Ziel...</div>`:`<div class="text-[11px] t-mut">Ziel auswählen</div>`);
+    const multiOn=Boolean(D.oppMultiMode);
+    const selMultiIds=Array.isArray(D.oppCharIds)?D.oppCharIds:[];
+    if(multiOn){
+      const selSet=new Set(selMultiIds);
+      return `<div class="space-y-1.5 min-w-0">
+        <div class="flex items-center justify-between gap-1.5">
+          <button type="button" data-action="dice-toggle-opp-multi" data-tip="Zurück zur Einzelziel-Auswahl wechseln" class="btn py-0.5 px-2 text-[11px] font-black border-cyan-400/70 bg-cyan-500/20 text-cyan-100">🌐 Fläche (${selSet.size} Ziele)</button>
+          <div class="inline-flex items-center gap-1">
+            <button type="button" data-action="dice-opp-multi-preset" data-preset="enemies" class="px-1.5 py-0.5 rounded border border-rose-400/45 bg-rose-500/12 text-rose-200 text-[10px] font-bold">👹 Alle Gegner</button>
+            <button type="button" data-action="dice-opp-multi-preset" data-preset="clear" class="px-1.5 py-0.5 rounded border bdr-line bg-black/25 t-mut text-[10px] font-bold">✕</button>
+            <button type="button" data-action="refresh-dice-opp" data-tip="Ziele aus der Cloud nachladen" class="btn w-6 h-6 p-0 text-[11px] shrink-0 ${loading?'animate-spin':''}" ${loading?'disabled':''}>🔄</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-0.5">${opps.length?opps.map(o=>{
+          const on=selSet.has(o.id);
+          const cls=on?(o.isEnemy?'border-rose-400 bg-rose-500/25 text-rose-100':'border-cyan-400 bg-cyan-500/25 text-cyan-100'):'bdr-line bg-black/25 t-mut hover:text-[var(--txt)]';
+          return `<button type="button" data-action="dice-opp-multi-toggle" data-id="${esc(o.id)}" class="px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${cls}">${on?'☑ ':'☐ '}${o.isEnemy?'👹 ':'🎭 '}${esc(o.name)}</button>`;
+        }).join(''):'<span class="text-[10px] t-mut">Keine Ziele in Kampagne</span>'}</div>
+      </div>`;
+    }
     return `<div class="flex items-center gap-1.5 min-w-0">
       <select data-dice-opp="charId" aria-label="Gegner-Charakter wählen" class="inp flex-1 min-w-0 font-bold text-xs py-1">${pickerOptsHtml}</select>
+      <button type="button" data-action="dice-toggle-opp-multi" data-tip="Flächeneffekt: mehrere Ziele gleichzeitig auswählen &amp; einzeln gegen deren Werte würfeln" class="btn h-7 px-1.5 text-[11px] font-black shrink-0 border-cyan-400/45 bg-cyan-500/10 text-cyan-200">🌐</button>
       <button type="button" data-action="refresh-dice-opp" data-tip="Aktuellen Stand des Gegners aus der Cloud nachladen" class="btn w-7 h-7 p-0 text-xs shrink-0 ${loading?'animate-spin':''}" ${loading?'disabled':''}>🔄</button>
     </div>
     <div class="flex items-center justify-between gap-1.5 pt-0.5 min-w-0">${summaryChip}</div>`;
@@ -1996,6 +2024,104 @@ export function executeDiceRoll(opts={}){
       hooks.renderHeader?.();
       hooks.renderMain?.();
     }
+  }
+  if(D.dMode==='character'&&D.oppMultiMode&&Array.isArray(D.oppCharIds)&&D.oppCharIds.length>0){
+    const targetIds=[...new Set(D.oppCharIds.map(x=>String(x||'').trim()).filter(Boolean))];
+    const prevOppId=D.oppCharId;
+    const rollerIsEnemy=Boolean(!isLobRoll&&isEnemySheet(S));
+    const c1Name=isLobRoll?(CLOUD.currentUser?CLOUD.currentUser:'Gast'):(String(S.profile.name||'').trim()||(rollerIsEnemy?'Gegner':'Unbenannter Held'));
+    const rollTitle=(D.label||(effPw?String(effPw.item?.name||'Kraft'):'Flächeneffekt')).trim();
+    const multiOutcomes=[];
+    const pwTargetSpecs=effPw?getActiveStatusSpecs(effPw.item).filter(sp=>sp&&sp.target!=='self'&&sp.mode!=='choice'&&sp.mode!=='any'):[];
+    targetIds.forEach(tid=>{
+      D.oppCharId=tid;
+      const Tm=calcThreshold();
+      const rtPickM=Tm.effRollTwice||null;
+      const rollModM=toInt(Tm.rollMod,0);
+      let rawR=rollW100(), altR=null;
+      if(rtPickM==='lowest'||rtPickM==='highest'){
+        const rawR2=rollW100();
+        if(rtPickM==='lowest'){ altR=Math.max(rawR,rawR2); rawR=Math.min(rawR,rawR2); }
+        else { altR=Math.min(rawR,rawR2); rawR=Math.max(rawR,rawR2); }
+      }
+      const r=rollModM?Math.max(1,Math.min(100,rawR+rollModM)):rawR;
+      const ok=r!==100&&(r===1||r<=Tm.th);
+      let crit=false;
+      if(ok){ const ed=r%10, td=parseInt(D.crit,10), rk=x=>x===0?10:x; crit=(D.crit==='1'||D.critMode==='range')?rk(ed)<=rk(td):ed===td; }
+      const eg=ok?Math.ceil(r/10):0, meg=!ok?Math.ceil((101-r)/10):0;
+      const rollObj={ r, rawR, altR, rollTwicePick:rtPickM, rollMod:rollModM, ok, crit, baseEg:eg, eg, egMult:1, meg };
+      const oppName=Tm.opp?.oppName||((CLOUD.list||[]).find(c=>c&&c.id===tid)?.name)||'Ziel';
+      const isEnemy=Boolean(Tm.opp?.isEnemy||isEnemySheet(tid));
+      const outcome={ tid, oppName, isEnemy, T:Tm, roll:rollObj, statusNote:'' };
+      multiOutcomes.push(outcome);
+      publishLiveRoll({
+        id:uid(), tsMs:Date.now(), ts:new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'}),
+        senderTabId:LIVE_TAB_ID, charId:isLobRoll?'':(S.charId||''), charName:c1Name,
+        playerName:isLobRoll?'':(rollerIsEnemy?'SL':String(CLOUD.currentUser||S.owner||'').trim()),
+        campaignId:getActiveDiceCampaignId(), label:`🌐 ${rollTitle} → ${oppName}`,
+        vsCharId:tid, vsCharName:oppName, th:Tm.th, egMult:1, chance:Tm.chance,
+        cv:rollerIsEnemy?'?':Tm.cv, dv:isEnemy?'?':Tm.dv, adv:Tm.effAdv, dis:Tm.effDis, net:Tm.rawNet, bonus:Tm.bonus, effTh:Tm.effTh,
+        formula:`🌐 ${c1Name} vs. ${oppName} → Schwelle ${Tm.th} (${Tm.chance}%)`, cnt:1, res:[rollObj]
+      });
+      if(!isLobRoll&&effPw&&D.autoSpendPwCost!==false&&pwTargetSpecs.length){
+        const matchedOps=pwTargetSpecs.filter(sp=>sp.triggerWhen==='always'||(sp.triggerWhen==='on_hit'&&ok)||(sp.triggerWhen==='on_crit'&&crit)).map(sp=>{
+          const stkRaw=String(sp.stacks||'1').trim();
+          const stk=/^\d+$/.test(stkRaw)?parseInt(stkRaw,10):Math.max(1,Math.floor(evalDynamicFormula(stkRaw,null,S)?.value||1));
+          return buildStatusOfferPayloadEntry({
+            op:sp.op==='remove'?'remove':'apply', removeMode:sp.removeMode==='stacks'?'stacks':'all',
+            k:sp.statusKey, stacks:stk, durType:sp.durType||'default', durN:sp.durN||1, durOwner:sp.durOwner||'target',
+            overrideInternal:Boolean(sp.overrideInternal), iniDir:sp.iniDir||1, checked:true
+          },S);
+        }).filter(Boolean);
+        if(matchedOps.length){
+          const srcNm=String(effPw.item?.name||'Kraft').trim()||'Kraft';
+          outcome.statusNote='⏳ Status-Sync…';
+          syncStatusOpsToTarget(tid,oppName,matchedOps,{ srcKind:effPw.kind, srcId:effPw.item.id, srcName:srcNm, casterCharId:S.charId||'' }).then(sr=>{
+            outcome.statusNote=sr?.ok?`✨ ${(sr.appliedLabels||[]).join(', ')||'aktiv'}`:(sr?.fallbackSent?'📨 Status gesendet':'⚠️ Status-Sync Fehler');
+            renderMultiRollCard();
+            renderDice();
+          });
+        }
+      }
+    });
+    const firstHit=multiOutcomes.find(o=>o.roll.ok)||multiOutcomes[0];
+    D.oppCharId=firstHit?.tid||prevOppId;
+    D.lastMultiOutcomes=multiOutcomes;
+    if(firstHit&&firstHit.roll.ok){
+      hooks.initCombatFromRoll?.({ T:firstHit.T, res:[firstHit.roll], attackerName:c1Name, skipAutoStatusSync:true });
+    }
+    const renderMultiRollCard=()=>{
+      const hitsCnt=multiOutcomes.filter(o=>o.roll.ok).length;
+      const rowsHtml=multiOutcomes.map((o,idx)=>{
+        const x=o.roll;
+        const rowCls=x.ok?(x.crit?'border-amber-400/70 bg-amber-500/15':'border-emerald-400/55 bg-emerald-500/12'):'border-rose-500/40 bg-rose-500/8 opacity-80';
+        return `<div class="p-2 rounded-lg border ${rowCls} flex flex-wrap items-center justify-between gap-2 text-xs tabular">
+          <div class="min-w-0 flex-1">
+            <div class="font-extrabold truncate">${o.isEnemy?'👹 ':'🎭 '}${esc(o.oppName)} <span class="text-[10px] t-mut font-bold">(Schwelle ${o.T.th})</span></div>
+            <div class="text-[11px] font-black ${x.ok?'text-emerald-300':'text-rose-300'}">${x.ok?`✓ ${x.r} • ${x.eg} EG${x.crit?' ★ KRIT':''}`:`✕ ${x.r} • ${x.meg} MEG`}${o.statusNote?` <span class="text-sky-200 font-bold">• ${esc(o.statusNote)}</span>`:''}</div>
+          </div>
+          ${x.ok?`<button type="button" data-action="dice-multi-focus-hit" data-idx="${idx}" class="btn py-0.5 px-2 text-[10px] font-black border-amber-400/55 bg-amber-500/15 text-amber-200 shrink-0">🎯 Fokus / Schaden</button>`:''}
+        </div>`;
+      }).join('');
+      UI.lastRollHtml=`<div class="subcard p-3 border-2 border-cyan-400/60 bg-cyan-500/10 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-black text-cyan-200">🌐 Flächeneffekt: ${esc(rollTitle)}</span>
+          <span class="text-[11px] font-black tabular ${hitsCnt?'text-emerald-300':'text-rose-300'}">${hitsCnt}/${multiOutcomes.length} getroffen</span>
+        </div>
+        <div class="space-y-1.5">${rowsHtml}</div>
+      </div>`;
+    };
+    renderMultiRollCard();
+    diceLogs.unshift({
+      t:new Date().toLocaleTimeString('de-DE'),
+      lbl:`🌐 ${rollTitle} (${multiOutcomes.length} Ziele)`,
+      th:'var.',
+      sum:multiOutcomes.map(o=>`${o.oppName}: ${o.roll.r}(${o.roll.ok?`EG${o.roll.eg}${o.roll.crit?'★':''}`:`MEG${o.roll.meg}`})`).join(' | ')
+    });
+    if(diceLogs.length>40) diceLogs.length=40;
+    if(window.scrollY!==prevWinY) window.scrollTo(prevWinX, prevWinY);
+    renderDice();
+    return;
   }
   const T=calcThreshold(), {th}=T, res=[];
   const rtPick=T.effRollTwice||null;
