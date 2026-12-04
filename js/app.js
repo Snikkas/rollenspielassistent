@@ -1,5 +1,5 @@
 import {
-  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, DEF_SEC_COLS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
+  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy
@@ -8,22 +8,22 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canToggleEnemyStatus, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normActionRoll, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canToggleEnemyStatus, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normCustomStatusDef, normCustomStatusModule, normCustomStatusDefs, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
-  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
+  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyMetaCloud, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive
+  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyMetaCloud, updateEnemyCategory, getEnemyFoldersForScope, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive
 } from './cloud.js';
 import {
-  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDiceRoll, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo
+  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDiceRoll, executeAllPowerTests, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
 } from './dice.js';
 import {
   renderDuelBanner
 } from './duel.js';
 import {
-  initCombatFromRoll, resetCombatState, mutateCombatHit, addParallelPoolToCombatHit, rollCombatHitZone, rollAllCombatHitZones, rollCombatSubHitZone, publishCombatDamageToFeed, publishAllCombatDamageToFeed, renderCombatDamageBox, hasTagMatch, sendCombatDamageOffer, sendCombinedCombatDamageOffer, applyCombatDamageDirectly, applyCombinedCombatDamageDirectly, spendCombatAmmo, handleCombatLiveEvent, acceptCombatDamageOffer, declineCombatDamageOffer, resolveCombatTargetSheet, resolveBlockZoneForTarget, applyBlockItemZoneToHit
+  normCombatPool, initCombatFromRoll, resetCombatState, mutateCombatHit, addParallelPoolToCombatHit, rollCombatHitZone, rollAllCombatHitZones, rollCombatSubHitZone, publishCombatDamageToFeed, publishAllCombatDamageToFeed, renderCombatDamageBox, hasTagMatch, sendCombatDamageOffer, sendCombinedCombatDamageOffer, applyCombatDamageDirectly, applyCombinedCombatDamageDirectly, applyCombatStatusesDirectly, rollCombatHitSaveTest, spendCombatAmmo, handleCombatLiveEvent, acceptCombatDamageOffer, declineCombatDamageOffer, resolveCombatTargetSheet, resolveBlockZoneForTarget, applyBlockItemZoneToHit
 } from './combat.js';
 import {
   ensureWeaponMagCfg, purgeDeletedAmmoFromMagazines, toggleWeaponMagazines, toggleWeaponMagAutoSync, setWeaponMagDefaultCap, setWeaponMagCount, addWeaponMagazine, deleteWeaponMagazine, selectWeaponActiveMag, reloadWeaponMagazine, fireWeaponMagazineShot, stepMagazineCount, fillMagazine, fillAllWeaponMagazines, emptyMagazine, syncWeaponAmmoExactFromMags, clearMagSlotOverrides, openMagDefaultAmmoPicker, openMagSlotAmmoPicker, syncAmmoTotalsFromMagazines
@@ -54,13 +54,41 @@ import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx, applyResourceRestoreLocal, applyTimedSelfStatuses
+  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
 } from './modals.js';
 
-let dragPwId=null, dragAugId=null, dragSecId=null, dragSkSecId=null, dragSkId=null, dragChrPw=null, dragChrSec=null, dragEqSec=null, dragEqItem=null, dragInvSecId=null, dragInvItemId=null, dragCampId=null, dragCnPageId=null, dragCnFolderId=null, dragTokenMarkerId=null, dragToken='';
+function resolveStatusSpecHost(owner, id){
+  if(owner==='power'||owner==='augment'){
+    const it=findPwItem(owner,id);
+    if(!it) return null;
+    if(!Array.isArray(it.fxStatusSpecs)) it.fxStatusSpecs=[];
+    return { item:it, list:it.fxStatusSpecs };
+  }
+  if(owner==='weapon'){
+    const w=(S.weapons||[]).find(x=>x.id===id);
+    if(!w) return null;
+    if(!Array.isArray(w.inflictStatuses)) w.inflictStatuses=[];
+    return { item:w, list:w.inflictStatuses };
+  }
+  if(owner==='armor'){
+    const a=(S.armors||[]).find(x=>x.id===id);
+    if(!a) return null;
+    if(!Array.isArray(a.inflictStatuses)) a.inflictStatuses=[];
+    return { item:a, list:a.inflictStatuses };
+  }
+  if(owner==='ammo'){
+    const am=(S.ammos||[]).find(x=>x.id===id);
+    if(!am) return null;
+    if(!Array.isArray(am.inflictStatuses)) am.inflictStatuses=[];
+    return { item:am, list:am.inflictStatuses };
+  }
+  return null;
+}
+
+let dragPwId=null, dragAugId=null, dragSecId=null, dragSkSecId=null, dragSkId=null, dragChrPw=null, dragChrSec=null, dragEqSec=null, dragEqItem=null, dragInvSecId=null, dragInvItemId=null, dragCampId=null, dragCnPageId=null, dragCnFolderId=null, dragTokenMarkerId=null, dragEnemyId=null, dragEnemyScope='', dragToken='';
 let dragMouseY=null, dragScrollRaf=null;
 {
   const _initIconsCache=loadCustomIconsCache();
@@ -588,34 +616,58 @@ document.addEventListener('click',async e=>{
       renderMain();
       break;
     }
+    case 'toggle-ini-automode': {
+      S.iniAutoMode = S.iniAutoMode === 'manual' ? 'deploy_only' : 'manual';
+      renderMain(); save();
+      toast(S.iniAutoMode === 'manual'
+        ? '✋ Initiative-Modus: Komplett manuell (Ini ändert nichts mehr am Bogen)'
+        : '⚡ Initiative-Modus: Nur über Einsatz/Wurf gesetzte Timer & Trigger laufen automatisch');
+      break;
+    }
+    case 'detach-status-timer': {
+      const k=el.dataset.key;
+      if(k){
+        detachStatusTimer(k, S);
+        renderMain(); renderHeader(); save();
+        toast('📌 Timer gelöst – Statuseffekt bleibt manuell aktiv (Ini ändert ihn nicht mehr).');
+      }
+      break;
+    }
     case 'toggle-status-eff': {
-      const k=el.dataset.key, def=STATUS_DEFS.find(d=>d.k===k); if(!def) break;
+      const k=el.dataset.key, def=findStatusDef(k, S); if(!def) break;
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      if(!S.statusEffects[k]) S.statusEffects[k]={active:false,stacks:1,iniDir:k==='abgelenkt'?-1:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
       const st=S.statusEffects[k];
       withPoolSync(()=>{
         st.active=!st.active;
+        st.source='manual';
+        if(!st.active) st.failCount=0;
         if(st.active&&def.hasIniChoice) UI.statusIniPromptKey=k;
         else if(!st.active&&UI.statusIniPromptKey===k) UI.statusIniPromptKey='';
       });
+      detachStatusTimer(k, S);
       syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
       break;
     }
     case 'set-status-inidir':
     case 'confirm-status-inidir': {
-      const k=el.dataset.key, dir=toInt(el.dataset.dir,1)<0?-1:1, def=STATUS_DEFS.find(d=>d.k===k); if(!def) break;
+      const k=el.dataset.key, dir=toInt(el.dataset.dir,1)<0?-1:1, def=findStatusDef(k,S); if(!def) break;
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      if(!S.statusEffects[k]) S.statusEffects[k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
       const st=S.statusEffects[k];
       withPoolSync(()=>{
         st.iniDir=dir;
         st.active=true;
         if(UI.statusIniPromptKey===k) UI.statusIniPromptKey='';
       });
+      invalidateModsCache();
       syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
       break;
     }
     case 'set-status-stack': {
       const k=el.dataset.key, val=Math.max(1,toInt(el.dataset.val,1));
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      if(!S.statusEffects[k]&&findStatusDef(k,S)) S.statusEffects[k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
       if(S.statusEffects[k]){
         withPoolSync(()=>{S.statusEffects[k].stacks=val;});
         syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
@@ -625,6 +677,7 @@ document.addEventListener('click',async e=>{
     case 'step-status-stack': {
       const k=el.dataset.key, d=toInt(el.dataset.d,0);
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      if(!S.statusEffects[k]&&findStatusDef(k,S)) S.statusEffects[k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
       if(S.statusEffects[k]){
         withPoolSync(()=>{S.statusEffects[k].stacks=Math.max(1,toInt(S.statusEffects[k].stacks,1)+d);});
         syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
@@ -643,11 +696,403 @@ document.addEventListener('click',async e=>{
     case 'reset-all-status': {
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
       withPoolSync(()=>{
-        STATUS_DEFS.forEach(d=>{if(S.statusEffects[d.k])S.statusEffects[d.k].active=false;});
+        Object.keys(S.statusEffects).forEach(sk=>{
+          if(S.statusEffects[sk]){
+            S.statusEffects[sk].active=false;
+            S.statusEffects[sk].source='manual';
+            S.statusEffects[sk].failCount=0;
+          }
+          detachStatusTimer(sk,S);
+        });
         UI.statusIniPromptKey='';
       });
       syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
       toast('Alle Statuseffekte deaktiviert');
+      break;
+    }
+    case 'open-cust-st-editor': {
+      const key=String(el.dataset.key||'').trim();
+      const existing=key?(S.customStatusDefs||[]).find(d=>d&&d.k===key):null;
+      if(existing){
+        UI.custStDraft={...clone(existing),editingKey:existing.k};
+      }else{
+        const nid=uid();
+        UI.custStDraft={
+          editingKey:'',
+          id:nid,
+          k:'cust_'+nid,
+          name:'',
+          polarity:'neg',
+          icon:'✨',
+          color:'#a855f7',
+          desc:'',
+          stackable:true,
+          maxStacksExpr:'',
+          stackDecayMode:'refresh_all',
+          defaultDurType:'',
+          defaultDurN:1,
+          defaultDurOwner:'target',
+          isResource:false,
+          modules:[]
+        };
+      }
+      UI.modal='customStatusEditor';
+      renderModal();
+      break;
+    }
+    case 'open-cust-st-templates': {
+      UI.modal='customStatusTemplates';
+      renderModal();
+      break;
+    }
+    case 'add-cust-st-tpl': {
+      const tplId=String(el.dataset.tpl||'').trim();
+      const tpl=CUSTOM_STATUS_TEMPLATES.find(t=>t.tplId===tplId);
+      if(!tpl) break;
+      if(!Array.isArray(S.customStatusDefs)) S.customStatusDefs=[];
+      const nid=uid();
+      const def=normCustomStatusDef({...clone(tpl),id:nid,k:'cust_'+nid});
+      if(def){
+        S.customStatusDefs.push(def);
+        if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+        S.statusEffects[def.k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+        UI.statusExtOpen=true;
+        invalidateModsCache();
+        renderMain(); renderModal(); save();
+        toast(`✓ Vorlage „${def.name}“ hinzugefügt!`);
+      }
+      break;
+    }
+    case 'add-all-cust-st-tpls': {
+      if(!Array.isArray(S.customStatusDefs)) S.customStatusDefs=[];
+      if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      const existingNames=new Set(S.customStatusDefs.map(d=>String(d?.name||'').trim().toLowerCase()));
+      let added=0;
+      CUSTOM_STATUS_TEMPLATES.forEach(tpl=>{
+        if(existingNames.has(String(tpl.name||'').trim().toLowerCase())) return;
+        const nid=uid();
+        const def=normCustomStatusDef({...clone(tpl),id:nid,k:'cust_'+nid});
+        if(def){
+          S.customStatusDefs.push(def);
+          S.statusEffects[def.k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+          added++;
+        }
+      });
+      UI.statusExtOpen=true;
+      invalidateModsCache();
+      renderMain(); renderModal(); save();
+      toast(added?`✓ ${added} Statuseffekt-Vorlage(n) hinzugefügt!`:`Alle ${CUSTOM_STATUS_TEMPLATES.length} Vorlagen sind bereits vorhanden.`);
+      break;
+    }
+    case 'cst-set': {
+      if(!UI.custStDraft) break;
+      const fld=el.dataset.field, v=el.dataset.val;
+      if(fld==='polarity'){
+        UI.custStDraft.polarity=['pos','neg','neutral'].includes(v)?v:'neg';
+        UI.custStDraft.isPos=UI.custStDraft.polarity==='pos';
+      }else if(fld==='icon') UI.custStDraft.icon=String(v||'✨');
+      else if(fld==='color'&&isHex(v)) UI.custStDraft.color=v;
+      renderModal();
+      break;
+    }
+    case 'cst-toggle': {
+      if(!UI.custStDraft) break;
+      const fld=el.dataset.field;
+      if(fld==='stackable') UI.custStDraft.stackable=UI.custStDraft.stackable===false?true:false;
+      else if(fld==='isResource') UI.custStDraft.isResource=!UI.custStDraft.isResource;
+      renderModal();
+      break;
+    }
+    case 'cst-mod-add': {
+      if(!UI.custStDraft) break;
+      if(!Array.isArray(UI.custStDraft.modules)) UI.custStDraft.modules=[];
+      const mt=String(el.dataset.mtype||'').trim();
+      const defaults={
+        stat:{type:'stat',target:'LP (akt. & max.)',val:'+2',perStack:true,signChoice:false},
+        roll_mod:{type:'roll_mod',kind:'dis',val:1,perStack:false,scope:'all',attrKey:'PR',attrKeys:['PR','GW'],skillName:'',situational:false,sitLabel:''},
+        roll_twice:{type:'roll_twice',pick:'lowest',scope:'all'},
+        damage_mod:{type:'damage_mod',dir:'outgoing',pool:'all',val:1,perStack:true,dmgTypes:''},
+        trigger:{type:'trigger',event:'turnStart',action:'heal',delta:1,expr:'LP-Regen',res:'lp_mlp_regen',dmgType:'',overMax:false,useProtection:true,note:''},
+        shake_off:{type:'shake_off',event:'turnEnd',attrKey:'WK',diff:50,advPerFail:1,removeMode:'all'},
+        rest_rule:{type:'rest_rule',blockLpRegen:false,blockMlpRegen:true},
+        alias:{type:'alias',keys:[]}
+      };
+      const created=normCustomStatusModule(defaults[mt]);
+      if(created){
+        UI.custStDraft.modules.push(created);
+        renderModal();
+      }
+      break;
+    }
+    case 'cst-mod-move': {
+      if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
+      const mIdx=toInt(el.dataset.midx,-1), dir=toInt(el.dataset.dir,0);
+      const nxt=mIdx+dir;
+      if(mIdx>=0&&nxt>=0&&nxt<UI.custStDraft.modules.length){
+        [UI.custStDraft.modules[mIdx],UI.custStDraft.modules[nxt]]=[UI.custStDraft.modules[nxt],UI.custStDraft.modules[mIdx]];
+        renderModal();
+      }
+      break;
+    }
+    case 'cst-mod-rm': {
+      if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
+      const mIdx=toInt(el.dataset.midx,-1);
+      if(mIdx>=0&&mIdx<UI.custStDraft.modules.length){
+        UI.custStDraft.modules.splice(mIdx,1);
+        renderModal();
+      }
+      break;
+    }
+    case 'cst-mod-toggle': {
+      if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
+      const mIdx=toInt(el.dataset.midx,-1), fld=el.dataset.field;
+      const mod=UI.custStDraft.modules[mIdx];
+      if(mod&&['perStack','situational','signChoice','overMax','useProtection','blockLpRegen','blockMlpRegen'].includes(fld)){
+        mod[fld]=fld==='useProtection'?(mod.useProtection===false?true:false):!mod[fld];
+        renderModal();
+      }
+      break;
+    }
+    case 'cst-mod-attr-toggle': {
+      if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
+      const mIdx=toInt(el.dataset.midx,-1), ak=String(el.dataset.attr||'').trim().toUpperCase();
+      const mod=UI.custStDraft.modules[mIdx];
+      if(mod&&mod.type==='roll_mod'&&ATTRS.some(a=>a.k===ak)){
+        const cur=Array.isArray(mod.attrKeys)&&mod.attrKeys.length?[...mod.attrKeys]:(mod.attrKey?[mod.attrKey]:[]);
+        const idx=cur.indexOf(ak);
+        if(idx>=0){
+          if(cur.length>1) cur.splice(idx,1);
+        }else cur.push(ak);
+        mod.attrKeys=cur;
+        mod.attrKey=cur[0]||'';
+        renderModal();
+      }
+      break;
+    }
+    case 'cst-mod-attr-preset': {
+      if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
+      const mIdx=toInt(el.dataset.midx,-1);
+      const list=String(el.dataset.attrs||'').split(',').map(s=>s.trim().toUpperCase()).filter(k=>ATTRS.some(a=>a.k===k));
+      const mod=UI.custStDraft.modules[mIdx];
+      if(mod&&mod.type==='roll_mod'&&list.length){
+        mod.attrKeys=[...new Set(list)];
+        mod.attrKey=mod.attrKeys[0]||'';
+        renderModal();
+      }
+      break;
+    }
+    case 'cst-mod-expr-preset': {
+      if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
+      const mIdx=toInt(el.dataset.midx,-1), expr=String(el.dataset.expr||'').trim();
+      const mod=UI.custStDraft.modules[mIdx];
+      if(mod&&mod.type==='trigger'){
+        mod.expr=expr;
+        if(/^[+-]?\d+$/.test(expr)) mod.delta=parseInt(expr,10);
+        renderModal();
+      }
+      break;
+    }
+    case 'run-cust-st-triggers': {
+      const key=String(el.dataset.key||'').trim();
+      const res=runCustomStatusTriggersManual(key,'',S);
+      if(res.notes.length||res.reminders.length){
+        syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); save();
+        toast(`⚡ ${[...res.notes,...res.reminders].join(' • ')}`,4500);
+      }else{
+        toast('ℹ️ Keine auslösbaren Trigger-Effekte aktiv.');
+      }
+      break;
+    }
+    case 'cst-alias-rm': {
+      if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
+      const mIdx=toInt(el.dataset.midx,-1), rk=String(el.dataset.key||'').trim();
+      const mod=UI.custStDraft.modules[mIdx];
+      if(mod&&Array.isArray(mod.keys)){
+        mod.keys=mod.keys.filter(x=>x!==rk);
+        renderModal();
+      }
+      break;
+    }
+    case 'save-cust-st': {
+      const dr=UI.custStDraft;
+      if(!dr) break;
+      const nm=String(dr.name||'').trim();
+      if(!nm){ toast('⚠️ Bitte einen Namen für den Statuseffekt eingeben.'); break; }
+      const def=normCustomStatusDef({...dr,name:nm});
+      if(!def) break;
+      if(!Array.isArray(S.customStatusDefs)) S.customStatusDefs=[];
+      if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      const editKey=String(dr.editingKey||'').trim();
+      const idx=editKey?S.customStatusDefs.findIndex(d=>d&&d.k===editKey):-1;
+      if(idx>=0) S.customStatusDefs[idx]=def;
+      else S.customStatusDefs.push(def);
+      if(!S.statusEffects[def.k]) S.statusEffects[def.k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+      UI.custStDraft=null;
+      UI.modal=null;
+      UI.statusExtOpen=true;
+      invalidateModsCache();
+      renderAll();
+      toast(`✓ Statuseffekt „${def.name}“ gespeichert!`);
+      break;
+    }
+    case 'del-cust-st': {
+      const key=String(el.dataset.key||'').trim();
+      const def=(S.customStatusDefs||[]).find(d=>d&&d.k===key);
+      if(!def) break;
+      if(!confirm(`Benutzerdefinierten Statuseffekt „${def.name}“ wirklich löschen?`)) break;
+      withPoolSync(()=>{
+        S.customStatusDefs=(S.customStatusDefs||[]).filter(d=>d&&d.k!==key);
+        if(S.statusEffects?.[key]) delete S.statusEffects[key];
+        detachStatusTimer(key,S);
+      });
+      invalidateModsCache();
+      syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
+      toast(`🗑️ „${def.name}“ gelöscht`);
+      break;
+    }
+    case 'dup-cust-st': {
+      const key=String(el.dataset.key||'').trim();
+      const idx=(S.customStatusDefs||[]).findIndex(d=>d&&d.k===key);
+      if(idx<0) break;
+      const orig=S.customStatusDefs[idx];
+      const nid=uid();
+      const copy=normCustomStatusDef({...clone(orig),id:nid,k:'cust_'+nid,name:`${orig.name} (Kopie)`});
+      if(copy){
+        S.customStatusDefs.splice(idx+1,0,copy);
+        if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+        S.statusEffects[copy.k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+        renderMain(); save();
+        toast(`📄 „${copy.name}“ erstellt`);
+      }
+      break;
+    }
+    case 'move-cust-st': {
+      const key=String(el.dataset.key||'').trim(), dir=toInt(el.dataset.dir,0);
+      const list=S.customStatusDefs||[], idx=list.findIndex(d=>d&&d.k===key);
+      const next=idx+dir;
+      if(idx>=0&&next>=0&&next<list.length){
+        [list[idx],list[next]]=[list[next],list[idx]];
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'toggle-cust-st-pause': {
+      const key=String(el.dataset.key||'').trim();
+      if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      if(!S.statusEffects[key]&&findStatusDef(key,S)) S.statusEffects[key]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+      if(S.statusEffects[key]){
+        withPoolSync(()=>{ S.statusEffects[key].rulesPaused=!S.statusEffects[key].rulesPaused; });
+        invalidateModsCache();
+        syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); save();
+        toast(S.statusEffects[key].rulesPaused?'⏸ Systemische Bausteine pausiert (rein visuell)':'▶ Systemische Bausteine wieder aktiv');
+      }
+      break;
+    }
+    case 'step-cust-st-fail': {
+      const key=String(el.dataset.key||'').trim(), d=toInt(el.dataset.d,0);
+      if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      if(!S.statusEffects[key]&&findStatusDef(key,S)) S.statusEffects[key]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+      if(S.statusEffects[key]){
+        S.statusEffects[key].failCount=Math.max(0,toInt(S.statusEffects[key].failCount,0)+d);
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'roll-cust-st-shakeoff': {
+      openStatusShakeOffRoll(String(el.dataset.key||'').trim());
+      break;
+    }
+    case 'clear-dice-shakeoff': {
+      D.shakeOffKey='';
+      renderDice();
+      break;
+    }
+    case 'apply-shakeoff-result': {
+      const key=String(el.dataset.key||'').trim(), outcome=String(el.dataset.outcome||'').trim();
+      const def=findStatusDef(key,S);
+      if(!def) break;
+      if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      if(!S.statusEffects[key]) S.statusEffects[key]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+      const soMod=(Array.isArray(def.modules)?def.modules:[]).find(m=>m&&m.type==='shake_off')||{removeMode:'all',advPerFail:1};
+      if(outcome==='success'){
+        withPoolSync(()=>{
+          if(soMod.removeMode==='one'&&toInt(S.statusEffects[key].stacks,1)>1){
+            S.statusEffects[key].stacks=Math.max(1,toInt(S.statusEffects[key].stacks,1)-1);
+          }else{
+            S.statusEffects[key].active=false;
+            S.statusEffects[key].source='manual';
+            detachStatusTimer(key,S);
+          }
+          S.statusEffects[key].failCount=0;
+        });
+        D.shakeOffKey='';
+        D.advAdj=0;
+        invalidateModsCache();
+        syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
+        toast(`✓ „${def.name}“ abgeschüttelt!`);
+      }else{
+        S.statusEffects[key].failCount=Math.max(0,toInt(S.statusEffects[key].failCount,0)+1);
+        const fAdv=S.statusEffects[key].failCount*Math.max(0,toInt(soMod.advPerFail,1));
+        D.advAdj=fAdv;
+        renderMain(); renderDice(); save();
+        toast(`✗ Fehlversuch #${S.statusEffects[key].failCount} gespeichert (nächster Test +${fAdv}V).`);
+      }
+      break;
+    }
+    case 'set-dice-rolltwice-ovr': {
+      const v=String(el.dataset.val||'auto');
+      D.rollTwiceOvr=['auto','off','lowest','highest'].includes(v)?v:'auto';
+      renderDice();
+      break;
+    }
+    case 'export-cust-st': {
+      const arr=Array.isArray(S.customStatusDefs)?S.customStatusDefs:[];
+      if(!arr.length){ toast('Keine benutzerdefinierten Statuseffekte zum Exportieren.'); break; }
+      const payload=JSON.stringify({schema:'scherbensturm_custom_statuses_v1',exportedAt:stamp(),items:arr},null,2);
+      const blob=new Blob([payload],{type:'application/json'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url; a.download=`scherbensturm-statuseffekte-${(S.profile?.name||'charakter').toLowerCase().replace(/[^a-z0-9]+/g,'-')}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      toast(`📤 ${arr.length} Statuseffekt(e) exportiert!`);
+      break;
+    }
+    case 'import-cust-st': {
+      const inp=document.createElement('input');
+      inp.type='file'; inp.accept='application/json,.json';
+      inp.onchange=()=>{
+        const f=inp.files?.[0];
+        if(!f) return;
+        const r=new FileReader();
+        r.onload=()=>{
+          try{
+            const parsed=JSON.parse(String(r.result||''));
+            const rawItems=Array.isArray(parsed)?parsed:(Array.isArray(parsed?.items)?parsed.items:[]);
+            if(!rawItems.length){ toast('⚠️ Keine Statuseffekte in dieser Datei gefunden.'); return; }
+            if(!Array.isArray(S.customStatusDefs)) S.customStatusDefs=[];
+            if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+            let added=0;
+            rawItems.forEach(item=>{
+              const nid=uid();
+              const def=normCustomStatusDef({...item,id:nid,k:'cust_'+nid});
+              if(def){
+                S.customStatusDefs.push(def);
+                S.statusEffects[def.k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+                added++;
+              }
+            });
+            UI.statusExtOpen=true;
+            invalidateModsCache();
+            renderMain(); save();
+            toast(`📥 ${added} Statuseffekt(e) importiert!`);
+          }catch(err){
+            toast('⚠️ Ungültige JSON-Datei.');
+          }
+        };
+        r.readAsText(f);
+      };
+      inp.click();
       break;
     }
     case 'switch-qtab': S.quickTab=el.dataset.qtab; renderMain(); save(false); break;
@@ -765,6 +1210,42 @@ document.addEventListener('click',async e=>{
       renderModal(); break;
     }
     case 'col-preset': UI.colDraft=el.dataset.col; renderModal(); break;
+    case 'reset-sec-val': {
+      const tgt=String(el.dataset.target||UI.colTarget||'').trim();
+      let msg='';
+      withPoolSync(()=>{
+        if(tgt==='lp'){
+          S.secondary.lpMod=0; S.secondary.lpRegenOvr='';
+        }else if(tgt==='mlp'){
+          S.secondary.mlpMod=0; S.secondary.mlpRegenOvr='';
+        }else if(tgt==='ini'){
+          S.secondary.iniMod=0;
+        }else if(tgt==='ap'){
+          S.secondary.apMax=3;
+        }else if(tgt==='map'){
+          S.secondary.mapMax=3;
+        }else if(tgt==='cres'){
+          S.customRes.max=3;
+        }else if(tgt.startsWith('ex_')){
+          const ex=(S.extraSecList||[]).find(x=>'ex_'+x.id===tgt);
+          if(ex) ex.max=3;
+        }
+      });
+      const M2=calcActiveMods();
+      if(tgt==='lp') msg=`LP-Maximum neu berechnet: ${getLpMax(M2)} (LP-Regen: ${getLpRegen(M2)})`;
+      else if(tgt==='mlp') msg=`mLP-Maximum neu berechnet: ${getMlpMax(M2)} (mLP-Regen: ${getMlpRegen(M2)})`;
+      else if(tgt==='ini') msg=`Initiative neu berechnet: ${fmtSign(getIniTot(M2))}`;
+      else if(tgt==='ap') msg=`AP-Maximum auf Standard zurückgesetzt: ${getApMax(M2)}`;
+      else if(tgt==='map') msg=`mAP-Maximum auf Standard zurückgesetzt: ${getMapMax(M2)}`;
+      else if(tgt==='cres') msg=`${cresName()}-Maximum auf Standard zurückgesetzt: ${getCresMax(M2)}`;
+      else if(tgt.startsWith('ex_')){
+        const ex=(S.extraSecList||[]).find(x=>'ex_'+x.id===tgt);
+        if(ex) msg=`${getExtraSecName(ex)}-Maximum auf Standard zurückgesetzt: ${getExtraSecMax(ex,M2)}`;
+      }
+      renderHeader(); renderMain(); renderModal(); if(D.open) renderDice(); save();
+      if(msg) toast(`↺ ${msg}`);
+      break;
+    }
     case 'reset-col':
       if(UI.colTarget==='attr') UI.colDraft=DEF_ATTR_COLS[UI.attrGroupSel];
       else if(DUAL_COL_TARGETS.has(UI.colTarget)){
@@ -812,13 +1293,88 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
-    case 'open-list': UI.listType=el.dataset.ltype==='subcat'?'pwTag':el.dataset.ltype; UI.modal='list'; renderModal(); break;
+    case 'open-list': UI.listType=el.dataset.ltype==='subcat'?'pwTag':el.dataset.ltype; UI.editArmorTagDraft=null; UI.editArmorTagOrigName=''; UI.modal='list'; renderModal(); break;
+    case 'new-armor-tag': {
+      UI.editArmorTagOrigName='';
+      UI.editArmorTagDraft={name:'',desc:'',mods:[]};
+      renderModal();
+      setTimeout(()=>document.querySelector('[data-atag-field="name"]')?.focus(),20);
+      break;
+    }
+    case 'edit-armor-tag': {
+      const nm=String(el.dataset.val||'').trim();
+      const ex=(S.armorTagList||[]).find(t=>t&&t.name.toLowerCase()===nm.toLowerCase());
+      if(!ex) break;
+      UI.editArmorTagOrigName=ex.name;
+      UI.editArmorTagDraft={name:ex.name,desc:ex.desc||'',mods:Array.isArray(ex.mods)?clone(ex.mods):[]};
+      renderModal();
+      setTimeout(()=>document.querySelector('[data-atag-field="name"]')?.focus(),20);
+      break;
+    }
+    case 'cancel-edit-armor-tag': {
+      UI.editArmorTagDraft=null; UI.editArmorTagOrigName='';
+      renderModal();
+      break;
+    }
+    case 'atag-add-mod': {
+      if(!UI.editArmorTagDraft) break;
+      if(!Array.isArray(UI.editArmorTagDraft.mods)) UI.editArmorTagDraft.mods=[];
+      const mt=el.dataset.mtype||'prot_mod';
+      const hasX=/\(\s*X\s*\)/i.test(UI.editArmorTagDraft.name||'');
+      if(mt==='prot_mod'){
+        UI.editArmorTagDraft.mods.push(normArmorTagMod({type:'prot_mod',target:'grp',val:1,perX:hasX}));
+      }else if(mt==='stat'){
+        UI.editArmorTagDraft.mods.push(normArmorTagMod({type:'stat',target:'ini',val:-5,perX:hasX}));
+      }else{
+        UI.editArmorTagDraft.mods.push(normArmorTagMod({type:'roll_mod',kind:'dis',val:1,perX:hasX,scope:'attr',attrKey:'GW',situational:false,sitLabel:''}));
+      }
+      renderModal();
+      break;
+    }
+    case 'atag-del-mod': {
+      const idx=toInt(el.dataset.idx,-1);
+      if(UI.editArmorTagDraft&&Array.isArray(UI.editArmorTagDraft.mods)&&idx>=0&&idx<UI.editArmorTagDraft.mods.length){
+        UI.editArmorTagDraft.mods.splice(idx,1);
+        renderModal();
+      }
+      break;
+    }
+    case 'save-armor-tag': {
+      if(!UI.editArmorTagDraft) break;
+      const clean=normArmorTagDef(UI.editArmorTagDraft);
+      if(!clean){toast('Bitte einen Namen für den Rüstungs-Tag eingeben.');document.querySelector('[data-atag-field="name"]')?.focus();break;}
+      const orig=String(UI.editArmorTagOrigName||'').trim();
+      const nextList=(S.armorTagList||[]).filter(t=>{
+        if(!t) return false;
+        const low=t.name.toLowerCase();
+        if(orig&&low===orig.toLowerCase()) return false;
+        if(low===clean.name.toLowerCase()) return false;
+        return true;
+      });
+      nextList.push(clean);
+      S.armorTagList=sortTagDefs(nextList);
+      if(orig&&orig.toLowerCase()!==clean.name.toLowerCase()){
+        (S.armors||[]).forEach(ar=>{
+          (ar?.tags||[]).forEach(tg=>{
+            if(tg&&String(tg.name||'').trim().toLowerCase()===orig.toLowerCase()) tg.name=clean.name;
+          });
+        });
+      }
+      UI.editArmorTagDraft=null; UI.editArmorTagOrigName='';
+      invalidateModsCache(); syncDiceFromSheet();
+      renderHeader(); renderMain(); renderModal(); if(D.open) renderDice(); save();
+      toast(`💾 Rüstungs-Tag „${clean.name}“ gespeichert`);
+      break;
+    }
     case 'quick-add-res': if(!S.useResList.includes(el.dataset.val)){S.useResList.push(el.dataset.val);renderMain();renderModal();save();} break;
     case 'del-list-item': {
       const v=el.dataset.val, lt=UI.listType;
       if(lt==='weaponTags'||lt==='armorTags'||lt==='ammoTags'){
         const k={weaponTags:'weaponTagList',armorTags:'armorTagList',ammoTags:'ammoTagList'}[lt];
         S[k]=S[k].filter(x=>x.name!==v);
+        if(lt==='armorTags'&&UI.editArmorTagOrigName&&UI.editArmorTagOrigName.toLowerCase()===String(v||'').toLowerCase()){
+          UI.editArmorTagDraft=null; UI.editArmorTagOrigName='';
+        }
         invalidateModsCache();
         syncDiceFromSheet();
       }else if(lt==='pwTag'||lt==='subcat'){
@@ -843,7 +1399,7 @@ document.addEventListener('click',async e=>{
       else if(UI.listType==='mlpDmgTypes'){S.mlpDmgTypeList=[...DEF_MLP_DMG_TYPES];}
       else if(UI.listType==='useRes')S.useResList=[...DEF_USERES];
       else if(UI.listType==='weaponTags'){S.weaponTagList=clone(DEF_WEAPON_TAGS);invalidateModsCache();syncDiceFromSheet();}
-      else if(UI.listType==='armorTags'){S.armorTagList=clone(DEF_ARMOR_TAGS);invalidateModsCache();syncDiceFromSheet();}
+      else if(UI.listType==='armorTags'){S.armorTagList=clone(DEF_ARMOR_TAGS);UI.editArmorTagDraft=null;UI.editArmorTagOrigName='';invalidateModsCache();syncDiceFromSheet();}
       else if(UI.listType==='ammoTags'){S.ammoTagList=[];invalidateModsCache();syncDiceFromSheet();}
       renderMain(); renderModal(); if(D.open)renderDice(); save(); break;
     case 'bst-step': {const nb=getBstBase()+Number(el.dataset.delta);S.bst=nb;S.bstOvr=String(nb);renderMain();save();break;}
@@ -1006,7 +1562,14 @@ document.addEventListener('click',async e=>{
     }
     case 'roll-weapon': openWeaponRoll(el.dataset.id,el.dataset.wcat); break;
     case 'roll-shield': openShieldRoll(el.dataset.id,el.dataset.wcat); break;
-    case 'roll-power': openPowerRoll(el.dataset.kind,el.dataset.id); break;
+    case 'roll-power': openPowerRoll(el.dataset.kind,el.dataset.id,{rollIdx:toInt(el.dataset.ridx,0)}); break;
+    case 'roll-power-all': openPowerRoll(el.dataset.kind,el.dataset.id,{rollIdx:0}); break;
+    case 'dice-switch-power-roll': {
+      if(D.powerId) openPowerRoll(D.powerKind||'power',D.powerId,{rollIdx:toInt(el.dataset.ridx,0),keepCostState:true});
+      break;
+    }
+    case 'dice-roll-all-power-tests': executeAllPowerTests(); break;
+    case 'combat-roll-save-test': rollCombatHitSaveTest(toInt(el.dataset.hidx,0), el.dataset.specid||'__all__'); break;
     case 'dice-clear-power': selectDicePower('__none__'); break;
     case 'set-dice-dw-ovr': {
       const ovr=['auto','off','main','offhand'].includes(el.dataset.ovr)?el.dataset.ovr:'auto';
@@ -1058,7 +1621,7 @@ document.addEventListener('click',async e=>{
       applyDiceAutoAdvDis(true);syncDiceFromSheet();renderDice();break;
     }
     case 'set-dice-atkpool': {
-      D.atkPool=['lp','mlp','both'].includes(el.dataset.pool)?el.dataset.pool:'lp';
+      D.atkPool=normDmgPool(el.dataset.pool);
       D.sitActive={};
       applyDiceAutoAdvDis(false);syncDiceFromSheet();renderDice();break;
     }
@@ -1081,7 +1644,7 @@ document.addEventListener('click',async e=>{
     case 'toggle-dice-log': D.logOpen=!D.logOpen; renderDice(); break;
     case 'dice-wp-set-pool': {
       const w=(S.weapons||[]).find(x=>x.id===el.dataset.id);
-      const pl=['lp','mlp','both'].includes(el.dataset.pool)?el.dataset.pool:'lp';
+      const pl=normDmgPool(el.dataset.pool);
       if(w){
         w.dmgPool=pl;
         invalidateModsCache();
@@ -1502,10 +2065,95 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
-    case 'pw-ar-add-block': {
-      const it=findPwItem(el.dataset.kind,el.dataset.id), blk=el.dataset.block;
+    case 'pw-ar-select-roll': {
+      const id=String(el.dataset.id||'').trim();
+      if(id){
+        if(!UI.pwEditRollIdx) UI.pwEditRollIdx={};
+        const rVal=toInt(el.dataset.ridx,0);
+        UI.pwEditRollIdx[id]=rVal<0?-1:rVal;
+        renderMain();
+      }
+      break;
+    }
+    case 'pw-ar-add-roll': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id);
       if(it){
-        const ar=normActionRoll(it.actionRoll);
+        if(!Array.isArray(it.extraRolls)) it.extraRolls=[];
+        if(it.extraRolls.length<5){
+          if(it.extraRolls.length===0&&Array.isArray(it.fxStatusSpecs)){
+            it.fxStatusSpecs.forEach(sp=>{
+              if(sp&&typeof sp==='object'&&toInt(sp.rollIdx,-1)<0) sp.rollIdx=0;
+            });
+          }
+          const prev=getPowerRollAt(it,it.extraRolls.length);
+          const nextRoll=normActionRoll({
+            enabled:true,
+            rollLabel:'',
+            rollCat:prev.rollCat||'Normaler Test',
+            skillId:prev.skillId||'',
+            skillName:prev.skillName||'',
+            attrKey:prev.attrKey||'',
+            dealsEgDmg:prev.dealsEgDmg,
+            dmgMode:prev.dmgMode||'eg',
+            dmgPool:prev.dmgPool==='ap'?'map':(prev.dmgPool==='lp'?'mlp':prev.dmgPool),
+            oppDefMode:prev.oppDefMode||'auto',
+            oppDefAttr:prev.oppDefAttr==='KO'?'WK':'KO',
+            oppDefPreset:prev.oppDefPreset||'dodge',
+            oppDefManualDiff:toInt(prev.oppDefManualDiff,40)
+          });
+          it.extraRolls.push(nextRoll);
+          if(!UI.pwEditRollIdx) UI.pwEditRollIdx={};
+          UI.pwEditRollIdx[it.id]=it.extraRolls.length;
+          syncDiceFromSheet();
+          renderMain();
+          if(D.open) renderDice();
+          save();
+          toast(`🎲 Test ${it.extraRolls.length+1} hinzugefügt — wähle jetzt die Statuseffekte für Test ${it.extraRolls.length+1}`);
+        }
+      }
+      break;
+    }
+    case 'pw-ar-set-sg': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id), rIdx=Math.max(0,toInt(el.dataset.ridx,0));
+      if(it){
+        const ar=getPowerRollAt(it,rIdx);
+        ar.oppDefMode='manual';
+        ar.oppDefManualDiff=Math.max(0,Math.min(200,toInt(el.dataset.val,40)));
+        setPowerRollAt(it,rIdx,ar);
+        syncDiceFromSheet();
+        renderMain();
+        if(D.open) renderDice();
+        save();
+      }
+      break;
+    }
+    case 'pw-ar-del-roll': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id), rIdx=Math.max(0,toInt(el.dataset.ridx,0));
+      if(it&&rIdx>0&&Array.isArray(it.extraRolls)&&it.extraRolls[rIdx-1]){
+        it.extraRolls.splice(rIdx-1,1);
+        if(Array.isArray(it.fxStatusSpecs)){
+          it.fxStatusSpecs.forEach(sp=>{
+            if(!sp||typeof sp!=='object') return;
+            const sr=toInt(sp.rollIdx,-1);
+            if(sr===rIdx) sp.rollIdx=-1;
+            else if(sr>rIdx) sp.rollIdx=sr-1;
+          });
+        }
+        if(!UI.pwEditRollIdx) UI.pwEditRollIdx={};
+        UI.pwEditRollIdx[it.id]=Math.max(0,rIdx-1);
+        if(D.powerId===it.id&&toInt(D.powerRollIdx,0)>=1+it.extraRolls.length) D.powerRollIdx=0;
+        syncDiceFromSheet();
+        renderMain();
+        if(D.open) renderDice();
+        save();
+        toast('🗑️ Zusatzwurf entfernt');
+      }
+      break;
+    }
+    case 'pw-ar-add-block': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id), blk=el.dataset.block, rIdx=Math.max(0,toInt(el.dataset.ridx,0));
+      if(it){
+        const ar=getPowerRollAt(it,rIdx);
         ar.enabled=true;
         if(blk==='selfMod'){ar.hasSelfMod=true;if(!ar.selfModVal||ar.selfModVal<1)ar.selfModVal=1;}
         else if(blk==='egDmg'){ar.dealsEgDmg=true;if(ar.rollCat==='Normaler Test')ar.rollCat='Trefferwurf';}
@@ -1527,8 +2175,8 @@ document.addEventListener('click',async e=>{
         }
         else if(blk==='targetMod'){ar.hasTargetMod=true;if(!ar.targetModVal||ar.targetModVal<1)ar.targetModVal=1;}
         else if(blk==='useWeapon'){ar.useWeapon=true;}
-        it.actionRoll=ar;
-        if(D.powerId===it.id&&(blk==='egDmg'||blk==='replaceDmgType'||blk==='replaceDmgTypeMlp')) D.wRollCat=ar.rollCat;
+        setPowerRollAt(it,rIdx,ar);
+        if(D.powerId===it.id&&toInt(D.powerRollIdx,0)===rIdx&&(blk==='egDmg'||blk==='replaceDmgType'||blk==='replaceDmgTypeMlp')) D.wRollCat=ar.rollCat;
         syncDiceFromSheet();
         renderMain();
         if(D.open) renderDice();
@@ -1537,16 +2185,16 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'pw-ar-rm-block': {
-      const it=findPwItem(el.dataset.kind,el.dataset.id), blk=el.dataset.block;
+      const it=findPwItem(el.dataset.kind,el.dataset.id), blk=el.dataset.block, rIdx=Math.max(0,toInt(el.dataset.ridx,0));
       if(it){
-        const ar=normActionRoll(it.actionRoll);
+        const ar=getPowerRollAt(it,rIdx);
         if(blk==='selfMod') ar.hasSelfMod=false;
         else if(blk==='egDmg'){ar.dealsEgDmg=false;ar.replaceDmgType=false;ar.replaceDmgTypeMlp=false;}
         else if(blk==='replaceDmgType'){ar.replaceDmgType=false;ar.dmgTypes=[];}
         else if(blk==='replaceDmgTypeMlp'){ar.replaceDmgTypeMlp=false;ar.dmgTypesMlp=[];}
         else if(blk==='targetMod') ar.hasTargetMod=false;
-        else if(blk==='useWeapon'){ar.useWeapon=false;if(D.powerId===it.id){D.weaponId=null;D.shieldId=null;}}
-        it.actionRoll=ar;
+        else if(blk==='useWeapon'){ar.useWeapon=false;if(D.powerId===it.id&&toInt(D.powerRollIdx,0)===rIdx){D.weaponId=null;D.shieldId=null;}}
+        setPowerRollAt(it,rIdx,ar);
         syncDiceFromSheet();
         renderMain();
         if(D.open) renderDice();
@@ -1555,11 +2203,11 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'pw-ar-step': {
-      const it=findPwItem(el.dataset.kind,el.dataset.id), f=el.dataset.field, d=toInt(el.dataset.d,0);
+      const it=findPwItem(el.dataset.kind,el.dataset.id), f=el.dataset.field, d=toInt(el.dataset.d,0), rIdx=Math.max(0,toInt(el.dataset.ridx,0));
       if(it&&(f==='selfModVal'||f==='targetModVal')){
-        const ar=normActionRoll(it.actionRoll);
+        const ar=getPowerRollAt(it,rIdx);
         ar[f]=Math.max(1,Math.min(10,toInt(ar[f],1)+d));
-        it.actionRoll=ar;
+        setPowerRollAt(it,rIdx,ar);
         syncDiceFromSheet();
         renderMain();
         if(D.open) renderDice();
@@ -1568,12 +2216,25 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'pw-ar-set-pool': {
-      const it=findPwItem(el.dataset.kind,el.dataset.id), pl=['lp','mlp','both'].includes(el.dataset.pool)?el.dataset.pool:'lp';
+      const it=findPwItem(el.dataset.kind,el.dataset.id), pl=normDmgPool(el.dataset.pool), rIdx=Math.max(0,toInt(el.dataset.ridx,0));
       if(it){
-        const ar=normActionRoll(it.actionRoll);
+        const ar=getPowerRollAt(it,rIdx);
         ar.dmgPool=pl;
-        it.actionRoll=ar;
-        if(D.powerId===it.id) D.atkPool=pl;
+        setPowerRollAt(it,rIdx,ar);
+        if(D.powerId===it.id&&toInt(D.powerRollIdx,0)===rIdx) D.atkPool=pl;
+        syncDiceFromSheet();
+        renderMain();
+        if(D.open) renderDice();
+        save();
+      }
+      break;
+    }
+    case 'pw-ar-set-dmgmode': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id), dm=el.dataset.mode==='fixed'?'fixed':'eg', rIdx=Math.max(0,toInt(el.dataset.ridx,0));
+      if(it){
+        const ar=getPowerRollAt(it,rIdx);
+        ar.dmgMode=dm;
+        setPowerRollAt(it,rIdx,ar);
         syncDiceFromSheet();
         renderMain();
         if(D.open) renderDice();
@@ -1582,11 +2243,11 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'pw-ar-toggle-dmgtype': {
-      const it=findPwItem(el.dataset.kind,el.dataset.id);
+      const it=findPwItem(el.dataset.kind,el.dataset.id), rIdx=Math.max(0,toInt(el.dataset.ridx,0));
       const pl=el.dataset.pool==='mlp'?'mlp':'lp';
       const dt=String(el.dataset.dt||'').trim();
       if(it&&dt){
-        const ar=normActionRoll(it.actionRoll);
+        const ar=getPowerRollAt(it,rIdx);
         ar.enabled=true; ar.dealsEgDmg=true;
         if(pl==='mlp'){
           ar.replaceDmgTypeMlp=true;
@@ -1604,7 +2265,7 @@ document.addEventListener('click',async e=>{
           ar.dmgType=ar.dmgTypes[0]||ar.dmgType;
           if(!ar.dmgTypes.length) ar.replaceDmgType=false;
         }
-        it.actionRoll=ar;
+        setPowerRollAt(it,rIdx,ar);
         syncDiceFromSheet();
         renderMain();
         if(D.open) renderDice();
@@ -1613,7 +2274,7 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'pw-ar-add-dmgtype': {
-      addCustomDmgTypeFromPwInput(el.dataset.kind,el.dataset.id,el.dataset.pool==='mlp'?'mlp':'lp');
+      addCustomDmgTypeFromPwInput(el.dataset.kind,el.dataset.id,el.dataset.pool==='mlp'?'mlp':'lp',toInt(el.dataset.ridx,0));
       break;
     }
     case 'set-pw-bld-mode': {
@@ -1695,6 +2356,86 @@ document.addEventListener('click',async e=>{
     case 'toggle-apply-mods': {const it=findPwItem(el.dataset.kind,el.dataset.id);if(it){withPoolSync(()=>{it.applyMods=!it.applyMods;});syncDiceFromSheet();renderAll();toast(it.applyMods?'Effekt-Bausteine auf Charakterbogen aktiv!':'Effekt-Bausteine deaktiviert');}break;}
     case 'spend-pw': beginDeploy(el.dataset.kind, el.dataset.id); break;
     case 'fx-prompt-cancel': UI.fxPrompt=null; renderFxPrompt(); break;
+    case 'fx-prompt-pick-status': {
+      const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1), k=String(el.dataset.key||'').trim();
+      if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]&&k){
+        p.statusPicks[sIdx].statusKey=k;
+        p.statusPicks[sIdx].iniDir=k==='abgelenkt'?-1:1;
+        renderFxPrompt();
+      }
+      break;
+    }
+    case 'fx-prompt-st-step': {
+      const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1), d=toInt(el.dataset.d,0);
+      if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]){
+        p.statusPicks[sIdx].stacks=String(Math.max(1,toInt(p.statusPicks[sIdx].stacks,1)+d));
+        renderFxPrompt();
+      }
+      break;
+    }
+    case 'fx-prompt-kst-step': {
+      const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1), k=String(el.dataset.key||'').trim(), d=toInt(el.dataset.d,0);
+      if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]&&k){
+        const pk=p.statusPicks[sIdx];
+        if(!pk.stacksByKey||typeof pk.stacksByKey!=='object') pk.stacksByKey={};
+        const cur=toInt(getStatusSpecStacksForKey(pk,k,pk.stacks||'1'),1);
+        pk.stacksByKey[k]=String(Math.max(1,cur+d));
+        renderFxPrompt();
+      }
+      break;
+    }
+    case 'fx-prompt-st-inidir': {
+      const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1);
+      if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]){
+        p.statusPicks[sIdx].iniDir=toInt(p.statusPicks[sIdx].iniDir,1)<0?1:-1;
+        renderFxPrompt();
+      }
+      break;
+    }
+    case 'fx-prompt-sp-mtoggle': {
+      const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1), tid=String(el.dataset.tid||'').trim();
+      if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]){
+        const cur=Array.isArray(p.statusPicks[sIdx].targetIds)?[...p.statusPicks[sIdx].targetIds]:[];
+        const idx=cur.indexOf(tid);
+        if(idx>=0) cur.splice(idx,1); else cur.push(tid);
+        p.statusPicks[sIdx].targetIds=cur;
+        renderFxPrompt();
+      }
+      break;
+    }
+    case 'fx-prompt-sp-mtoggle-preset': {
+      const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1), preset=String(el.dataset.preset||'');
+      if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]){
+        const tgts=campaignTargets();
+        if(preset==='enemies') p.statusPicks[sIdx].targetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
+        else if(preset==='allies') p.statusPicks[sIdx].targetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
+        else p.statusPicks[sIdx].targetIds=[];
+        renderFxPrompt();
+      }
+      break;
+    }
+    case 'fx-prompt-heal-mtoggle': {
+      const p=UI.fxPrompt, tid=String(el.dataset.tid||'').trim();
+      if(p){
+        const cur=Array.isArray(p.healTargetIds)?[...p.healTargetIds]:[];
+        const idx=cur.indexOf(tid);
+        if(idx>=0) cur.splice(idx,1); else cur.push(tid);
+        p.healTargetIds=cur;
+        renderFxPrompt();
+      }
+      break;
+    }
+    case 'fx-prompt-heal-mtoggle-preset': {
+      const p=UI.fxPrompt, preset=String(el.dataset.preset||'');
+      if(p){
+        const tgts=campaignTargets();
+        if(preset==='enemies') p.healTargetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
+        else if(preset==='allies') p.healTargetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
+        else p.healTargetIds=[];
+        renderFxPrompt();
+      }
+      break;
+    }
     case 'fx-prompt-ok': {
       const p=UI.fxPrompt; if(!p) break;
       const res={};
@@ -1703,9 +2444,163 @@ document.addEventListener('click',async e=>{
       const targetId=document.querySelector('[data-fx-target]')?.value||'';
       const healTargetEl=document.querySelector('[data-fx-heal-target]');
       const healTargetId=healTargetEl?healTargetEl.value:'';
+      const healTargetIds=Array.isArray(p.healTargetIds)?[...p.healTargetIds]:[];
       const healAmts=[];
       document.querySelectorAll('[data-fx-heal-idx]').forEach(inp=>{healAmts[toInt(inp.dataset.fxHealIdx,0)]=inp.value;});
-      finishDeploy(p.kind, p.id, {res, dmg, targetId, healTargetId, healAmts});
+      const statusPicks=Array.isArray(p.statusPicks)?p.statusPicks.map(x=>({...x,stacksByKey:clone(x.stacksByKey||{}),targetIds:Array.isArray(x.targetIds)?[...x.targetIds]:[]})):[];
+      document.querySelectorAll('[data-fx-sp-en]').forEach(cb=>{const i=toInt(cb.dataset.fxSpEn,-1);if(statusPicks[i])statusPicks[i].enabled=cb.checked;});
+      document.querySelectorAll('[data-fx-sp-key]').forEach(sel=>{const i=toInt(sel.dataset.fxSpKey,-1);if(statusPicks[i])statusPicks[i].statusKey=sel.value;});
+      document.querySelectorAll('[data-fx-sp-stacks]').forEach(inp=>{const i=toInt(inp.dataset.fxSpStacks,-1);if(statusPicks[i])statusPicks[i].stacks=inp.value;});
+      document.querySelectorAll('[data-fx-sp-kstacks]').forEach(inp=>{
+        const raw=String(inp.dataset.fxSpKstacks||''), sep=raw.indexOf(':');
+        if(sep>0){
+          const i=toInt(raw.slice(0,sep),-1), k=raw.slice(sep+1);
+          if(statusPicks[i]&&k){
+            if(!statusPicks[i].stacksByKey||typeof statusPicks[i].stacksByKey!=='object') statusPicks[i].stacksByKey={};
+            statusPicks[i].stacksByKey[k]=inp.value;
+          }
+        }
+      });
+      document.querySelectorAll('[data-fx-sp-dur]').forEach(sel=>{const i=toInt(sel.dataset.fxSpDur,-1);if(statusPicks[i])statusPicks[i].durType=sel.value;});
+      document.querySelectorAll('[data-fx-sp-durn]').forEach(inp=>{const i=toInt(inp.dataset.fxSpDurn,-1);if(statusPicks[i])statusPicks[i].durN=Math.max(1,toInt(inp.value,1));});
+      document.querySelectorAll('[data-fx-sp-durowner]').forEach(sel=>{const i=toInt(sel.dataset.fxSpDurowner,-1);if(statusPicks[i])statusPicks[i].durOwner=sel.value==='caster'?'caster':'target';});
+      document.querySelectorAll('[data-fx-sp-target]').forEach(sel=>{const i=toInt(sel.dataset.fxSpTarget,-1);if(statusPicks[i])statusPicks[i].targetId=sel.value;});
+      finishDeploy(p.kind, p.id, {res, dmg, targetId, healTargetId, healTargetIds, healAmts, statusPicks});
+      break;
+    }
+    case 'toggle-eq-stspec-open': {
+      const key=`${el.dataset.owner}:${el.dataset.id}`;
+      if(!UI.eqStatusOpen) UI.eqStatusOpen={};
+      UI.eqStatusOpen[key]=!UI.eqStatusOpen[key];
+      renderMain();
+      break;
+    }
+    case 'stspec-add': {
+      const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id);
+      if(!host) break;
+      const preset=el.dataset.preset||'fixed';
+      const isEq=el.dataset.owner==='weapon'||el.dataset.owner==='armor'||el.dataset.owner==='ammo';
+      const hasPwRoll=Boolean(!isEq&&host.item?.actionRoll?.enabled);
+      const rIdx=(el.dataset.ridx!==undefined&&el.dataset.ridx!=='')?toInt(el.dataset.ridx,-1):-1;
+      const defTarget=isEq?'target':(host.item?.fxAoE?'multi':'target');
+      const defTrigger=(isEq||hasPwRoll)?'on_hit':'always';
+      const allDefs=getAllStatusDefs(S);
+      if(preset==='schub'){
+        const blocked=new Set();
+        host.list.forEach(o=>{ if(o&&o.op==='remove'&&o.mode==='fixed'&&o.target!=='self'&&(rIdx<0||toInt(o.rollIdx,-1)<0||toInt(o.rollIdx,-1)===rIdx)) getStatusSpecKeys(o).forEach(k=>blocked.add(k)); });
+        const choices=['gestaerkt','beweglich','konzentriert','entschlossen'].filter(k=>!blocked.has(k));
+        host.list.push(normStatusSpec({op:'apply',mode:'choice',statusKey:choices[0]||'gestaerkt',choices:choices.length?choices:['gestaerkt','beweglich','konzentriert','entschlossen'],target:defTarget,stacks:'1',askStacks:false,durType:'phaseEnd',durN:1,askDur:false,triggerWhen:defTrigger,rollIdx:rIdx}));
+      }else if(preset==='choice'){
+        const k1=pickFirstNonConflictingStatusKey(host.list,'apply',defTarget,['gestaerkt','beweglich','konzentriert'],allDefs,rIdx);
+        const k2=pickFirstNonConflictingStatusKey(host.list,'apply',defTarget,['beweglich','konzentriert','entschlossen'].filter(x=>x!==k1),allDefs,rIdx);
+        host.list.push(normStatusSpec({op:'apply',mode:'choice',statusKey:k1,choices:[k1,k2].filter(Boolean),target:defTarget,stacks:'1',askStacks:false,durType:'default',durN:1,askDur:false,triggerWhen:defTrigger,rollIdx:rIdx}));
+      }else if(preset==='remove'){
+        const rmTarget=isEq?'target':(host.item?.fxAoE?'multi':'target');
+        const k=pickFirstNonConflictingStatusKey(host.list,'remove',rmTarget,isEq?['gestaerkt','beweglich','konzentriert','entschlossen','geschwaecht']:['geschwaecht','eingeschraenkt','abgelenkt','gestaerkt'],allDefs,rIdx);
+        host.list.push(normStatusSpec({op:'remove',removeMode:'all',mode:'fixed',statusKey:k,statusKeys:[k],target:rmTarget,stacks:'1',triggerWhen:defTrigger,rollIdx:rIdx}));
+      }else{
+        const apTarget=(isEq||hasPwRoll)?(host.item?.fxAoE?'multi':'target'):(host.item?.fxAoE?'multi':'self');
+        const k=pickFirstNonConflictingStatusKey(host.list,'apply',apTarget,(isEq||hasPwRoll)?['geschwaecht','eingeschraenkt','abgelenkt','verunsichert','gestaerkt']:['gestaerkt','beweglich','konzentriert','geschwaecht'],allDefs,rIdx);
+        host.list.push(normStatusSpec({op:'apply',mode:'fixed',statusKey:k,statusKeys:[k],target:apTarget,stacks:'1',durType:'default',durN:1,triggerWhen:defTrigger,rollIdx:rIdx}));
+      }
+      renderMain(); save();
+      break;
+    }
+    case 'stspec-rm': {
+      const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id), idx=toInt(el.dataset.sidx,-1);
+      if(host&&idx>=0&&idx<host.list.length){ host.list.splice(idx,1); renderMain(); save(); }
+      break;
+    }
+    case 'stspec-set': {
+      const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id), idx=toInt(el.dataset.sidx,-1), f=el.dataset.field, v=el.dataset.val;
+      if(host&&host.list[idx]){
+        const sp=host.list[idx];
+        if(f==='op'){
+          const nextOp=v==='remove'?'remove':'apply';
+          sp.op=nextOp;
+          if(sp.op==='apply'&&sp.mode==='any') sp.mode='fixed';
+          const conflicts=getConflictingStatusKeysForSpec(host.list,idx,nextOp,sp.target);
+          if(conflicts.size){
+            const curKeys=getStatusSpecKeys(sp);
+            const cleanKeys=curKeys.filter(k=>!conflicts.has(k));
+            const dropped=curKeys.filter(k=>conflicts.has(k));
+            if(dropped.length){
+              const fallback=cleanKeys.length?cleanKeys:[pickFirstNonConflictingStatusKey(host.list.filter((_,i)=>i!==idx),nextOp,sp.target,['gestaerkt','geschwaecht','beweglich','eingeschraenkt'],getAllStatusDefs(S))];
+              sp.statusKeys=fallback;
+              sp.statusKey=fallback[0]||'gestaerkt';
+              const dNames=dropped.map(k=>findStatusDef(k,S)?.name||k).join(', ');
+              toast(`⚠️ Konflikt vermieden: ${dNames} wird bereits ${nextOp==='remove'?'ausgelöst':'entfernt'} und wurde angepasst.`);
+            }
+            if(Array.isArray(sp.choices)) sp.choices=sp.choices.filter(k=>!conflicts.has(k));
+          }
+        }else if(f==='mode'){
+          sp.mode=v==='choice'?'choice':(v==='any'&&sp.op==='remove'?'any':'fixed');
+          if(sp.mode==='choice'&&(!Array.isArray(sp.choices)||!sp.choices.length)){
+            const conflicts=getConflictingStatusKeysForSpec(host.list,idx);
+            const baseChoices=['gestaerkt','beweglich','konzentriert','entschlossen'].filter(k=>!conflicts.has(k));
+            sp.choices=baseChoices.length?baseChoices:['gestaerkt','beweglich'];
+          }
+        }
+        host.list[idx]=normStatusSpec(sp);
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'stspec-toggle': {
+      const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id), idx=toInt(el.dataset.sidx,-1), f=el.dataset.field;
+      if(host&&host.list[idx]&&f){
+        host.list[idx][f]=!host.list[idx][f];
+        if(f==='overrideInternal'&&host.list[idx].overrideInternal&&host.list[idx].durType==='default'){
+          host.list[idx].durType='turnEnd';
+        }
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'stspec-toggle-savetest': {
+      const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id), idx=toInt(el.dataset.sidx,-1);
+      if(host&&host.list[idx]){
+        const sp=host.list[idx];
+        const prev=sp.saveTest&&typeof sp.saveTest==='object'?sp.saveTest:{enabled:false,mode:'target_attr',attr:'KO',casterAttr:'WK',diff:40,triggerOn:'fail'};
+        const siblings=host.list.filter((o,i)=>i!==idx&&o?.saveTest?.enabled);
+        const prevAttrs=siblings.map(o=>o.saveTest.attr);
+        let nextMode=prev.mode||'target_attr';
+        if(!prev.enabled){
+          if(sp.target==='self') nextMode='caster_sg';
+          else if(siblings[0]?.saveTest?.mode) nextMode=siblings[0].saveTest.mode;
+        }
+        let nextAttr=prev.attr||'KO';
+        if(!prev.enabled&&nextAttr==='KO'&&prevAttrs.includes('KO')&&!prevAttrs.includes('WK')) nextAttr='WK';
+        const nextTrig=prev.enabled?(prev.triggerOn||'fail'):(nextMode==='target_attr'?'fail':'success');
+        sp.saveTest={ enabled:!prev.enabled, mode:nextMode, attr:nextAttr, casterAttr:prev.casterAttr||'WK', diff:toInt(prev.diff,40), triggerOn:nextTrig };
+        host.list[idx]=normStatusSpec(sp);
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'stspec-rm-key': {
+      const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id), idx=toInt(el.dataset.sidx,-1), k=String(el.dataset.key||'').trim();
+      if(host&&host.list[idx]&&k){
+        const sp=host.list[idx];
+        const cur=getStatusSpecKeys(sp);
+        const next=cur.filter(x=>x!==k);
+        if(next.length){
+          if(sp.stacksByKey&&typeof sp.stacksByKey==='object') delete sp.stacksByKey[k];
+          sp.statusKeys=next;
+          sp.statusKey=next[0];
+          if(next.length===1) sp.stacks=getStatusSpecStacksForKey(sp,next[0]);
+          host.list[idx]=normStatusSpec(sp);
+          renderMain(); save();
+        }
+      }
+      break;
+    }
+    case 'stspec-rm-choice': {
+      const host=resolveStatusSpecHost(el.dataset.owner,el.dataset.id), idx=toInt(el.dataset.sidx,-1), k=el.dataset.key;
+      if(host&&host.list[idx]&&Array.isArray(host.list[idx].choices)){
+        host.list[idx].choices=host.list[idx].choices.filter(x=>x!==k);
+        renderMain(); save();
+      }
       break;
     }
     case 'toggle-fx-dur': {const it=findPwItem(el.dataset.kind, el.dataset.id); if(it){it.fxDurOn=!it.fxDurOn; renderMain(); save();} break;}
@@ -2075,7 +2970,7 @@ document.addEventListener('click',async e=>{
     }
     case 'set-ar-dmgpool': {
       const ar=(S.armors||[]).find(a=>a.id===el.dataset.id);
-      const pl=['lp','mlp','both'].includes(el.dataset.pool)?el.dataset.pool:'lp';
+      const pl=normDmgPool(el.dataset.pool);
       if(ar){
         ar.dmgPool=pl;
         invalidateModsCache(); syncDiceFromSheet();
@@ -2140,7 +3035,7 @@ document.addEventListener('click',async e=>{
     }
     case 'set-wp-dmgpool': {
       const w=S.weapons.find(x=>x.id===el.dataset.id);
-      const pl=['lp','mlp','both'].includes(el.dataset.pool)?el.dataset.pool:'lp';
+      const pl=normDmgPool(el.dataset.pool);
       if(w){
         w.dmgPool=pl;
         invalidateModsCache(); syncDiceFromSheet();
@@ -3104,12 +3999,12 @@ document.addEventListener('click',async e=>{
     }
     case 'combat-add-parallel-pool': {
       const hi=toInt(el.dataset.hitIdx,0);
-      if(addParallelPoolToCombatHit(hi)) renderDice();
+      if(addParallelPoolToCombatHit(hi, el.dataset.pool || '')) renderDice();
       break;
     }
     case 'combat-set-pool': {
       const hi=toInt(el.dataset.hitIdx,0);
-      const nextPool=el.dataset.pool==='mlp'?'mlp':'lp';
+      const nextPool=normCombatPool(el.dataset.pool);
       mutateCombatHit(hi,h=>{
         if(h.pool!==nextPool){
           h.pool=nextPool;
@@ -3117,6 +4012,15 @@ document.addEventListener('click',async e=>{
           h.dmgType='';
           h.multiDmgTypes=false;
         }
+        h.posted=false;h.offerStatus='';h.offerNote='';h.directAppliedNote='';
+      });
+      renderDice();
+      break;
+    }
+    case 'combat-toggle-ap-overflow': {
+      const hi=toInt(el.dataset.hitIdx,0);
+      mutateCombatHit(hi,h=>{
+        h.applyApOverflow = h.applyApOverflow === false ? true : false;
         h.posted=false;h.offerStatus='';h.offerNote='';h.directAppliedNote='';
       });
       renderDice();
@@ -3175,7 +4079,53 @@ document.addEventListener('click',async e=>{
     case 'combat-send-offer': sendCombatDamageOffer(toInt(el.dataset.hitIdx,0)); break;
     case 'combat-send-combined-offer': sendCombinedCombatDamageOffer(); break;
     case 'combat-apply-direct': await applyCombatDamageDirectly(toInt(el.dataset.hitIdx,0)); break;
+    case 'combat-apply-status-direct': await applyCombatStatusesDirectly(toInt(el.dataset.hitIdx,0)); break;
     case 'combat-apply-combined-direct': await applyCombinedCombatDamageDirectly(); break;
+    case 'dice-toggle-opp-multi': {
+      D.oppMultiMode=!D.oppMultiMode;
+      if(D.oppMultiMode){
+        D.dMode='character';
+        if(!Array.isArray(D.oppCharIds)) D.oppCharIds=[];
+        if(!D.oppCharIds.length&&D.oppCharId) D.oppCharIds=[D.oppCharId];
+        D.oppCharIds.forEach(cid=>fetchForeignCharacterSheet(cid,{force:false,silent:true}));
+      }
+      renderDice();
+      break;
+    }
+    case 'dice-opp-multi-toggle': {
+      const cid=String(el.dataset.id||'').trim();
+      if(cid){
+        if(!Array.isArray(D.oppCharIds)) D.oppCharIds=[];
+        const idx=D.oppCharIds.indexOf(cid);
+        if(idx>=0) D.oppCharIds.splice(idx,1);
+        else { D.oppCharIds.push(cid); fetchForeignCharacterSheet(cid,{force:false,silent:true}); }
+        renderDice();
+      }
+      break;
+    }
+    case 'dice-opp-multi-preset': {
+      const pr=String(el.dataset.preset||'');
+      if(pr==='enemies'){
+        const ens=getCampaignOpponents().filter(o=>o.isEnemy).map(o=>o.id);
+        D.oppCharIds=ens;
+        ens.forEach(cid=>fetchForeignCharacterSheet(cid,{force:false,silent:true}));
+      }else{
+        D.oppCharIds=[];
+      }
+      renderDice();
+      break;
+    }
+    case 'dice-multi-focus-hit': {
+      const idx=toInt(el.dataset.idx,-1);
+      const o=Array.isArray(D.lastMultiOutcomes)?D.lastMultiOutcomes[idx]:null;
+      if(o&&o.roll&&o.roll.ok){
+        D.oppCharId=o.tid;
+        const atkName=Boolean(UI.inLobby)?(CLOUD.currentUser||'Gast'):(String(S.profile.name||'').trim()||'Held');
+        initCombatFromRoll({ T:o.T, res:[o.roll], attackerName:atkName, skipAutoStatusSync:true });
+        renderDice();
+      }
+      break;
+    }
     case 'combat-spend-ammo': spendCombatAmmo(toInt(el.dataset.hitIdx,0)); break;
     case 'combat-offer-accept': await acceptCombatDamageOffer(el.dataset.id); break;
     case 'combat-offer-decline': declineCombatDamageOffer(el.dataset.id); break;
@@ -3187,6 +4137,75 @@ document.addEventListener('click',async e=>{
     case 'combat-offer-step': {
       const of=(DUEL.damageOffers||[]).find(x=>x&&x.offerId===el.dataset.id);
       if(of){of.editOpen=true;of.editAmount=Math.max(0,toInt(of.editAmount??of.amount,0)+Number(el.dataset.d));renderDuelBanner();}
+      break;
+    }
+    case 'combat-offer-toggle-overflow': {
+      const of=(DUEL.damageOffers||[]).find(x=>x&&x.offerId===el.dataset.id);
+      if(of){of.apOverflowToLp = of.apOverflowToLp === false ? true : false; renderDuelBanner();}
+      break;
+    }
+    case 'combat-offer-toggle-st': {
+      const of=(DUEL.damageOffers||[]).find(x=>x&&x.offerId===el.dataset.id);
+      const sIdx=toInt(el.dataset.sidx,-1);
+      if(of&&Array.isArray(of.statusOffers)&&of.statusOffers[sIdx]){
+        of.statusOffers[sIdx].checked = of.statusOffers[sIdx].checked === false ? true : false;
+        renderDuelBanner();
+      }
+      break;
+    }
+    case 'combat-st-toggle': {
+      const hi=toInt(el.dataset.hitIdx,0), sIdx=toInt(el.dataset.sidx,-1);
+      mutateCombatHit(hi,h=>{
+        if(Array.isArray(h.statusOffers)&&h.statusOffers[sIdx]){
+          h.statusOffers[sIdx].checked = h.statusOffers[sIdx].checked === false ? true : false;
+          h.statusOffers[sIdx].autoApplied = false;
+          h.offerStatus=''; h.offerNote=''; h.directAppliedNote='';
+        }
+      });
+      renderDice();
+      break;
+    }
+    case 'combat-st-step': {
+      const hi=toInt(el.dataset.hitIdx,0), sIdx=toInt(el.dataset.sidx,-1), d=toInt(el.dataset.d,0);
+      mutateCombatHit(hi,h=>{
+        if(Array.isArray(h.statusOffers)&&h.statusOffers[sIdx]){
+          h.statusOffers[sIdx].stacks=Math.max(1,toInt(h.statusOffers[sIdx].stacks,1)+d);
+          h.statusOffers[sIdx].autoApplied = false;
+          h.offerStatus=''; h.offerNote=''; h.directAppliedNote='';
+        }
+      });
+      renderDice();
+      break;
+    }
+    case 'combat-st-rm': {
+      const hi=toInt(el.dataset.hitIdx,0), sIdx=toInt(el.dataset.sidx,-1);
+      mutateCombatHit(hi,h=>{
+        if(Array.isArray(h.statusOffers)&&h.statusOffers[sIdx]){
+          h.statusOffers.splice(sIdx,1);
+          h.offerStatus=''; h.offerNote=''; h.directAppliedNote='';
+        }
+      });
+      renderDice();
+      break;
+    }
+    case 'status-offer-accept': await acceptStatusOffer(el.dataset.id); break;
+    case 'status-offer-decline': declineStatusOffer(el.dataset.id); break;
+    case 'status-offer-toggle-entry': {
+      const of=(DUEL.statusOffers||[]).find(x=>x&&x.offerId===el.dataset.id);
+      const sIdx=toInt(el.dataset.sidx,-1);
+      if(of&&Array.isArray(of.entries)&&of.entries[sIdx]){
+        of.entries[sIdx].checked = of.entries[sIdx].checked === false ? true : false;
+        renderDuelBanner();
+      }
+      break;
+    }
+    case 'status-offer-step': {
+      const of=(DUEL.statusOffers||[]).find(x=>x&&x.offerId===el.dataset.id);
+      const sIdx=toInt(el.dataset.sidx,-1), d=toInt(el.dataset.d,0);
+      if(of&&Array.isArray(of.entries)&&of.entries[sIdx]){
+        of.entries[sIdx].stacks=Math.max(1,toInt(of.entries[sIdx].stacks,1)+d);
+        renderDuelBanner();
+      }
       break;
     }
     case 'toggle-dice-custom': D.customOpen=!D.customOpen; renderDice(); break;
@@ -3465,6 +4484,111 @@ document.addEventListener('click',async e=>{
     case 'open-enemy-camp-picker': openEnemyCampaignPicker(el,el.dataset.id); break;
     case 'open-gm-template-add-picker': openGmTemplateAddPicker(el,el.dataset.camp||CLOUD.activeCampaignId); break;
     case 'open-lobby-enemy-menu': openLobbyEnemyMenu(el,el.dataset.id,el.dataset.camp||''); break;
+    case 'edit-enemy-category': {
+      const cid=String(el.dataset.id||(isEnemySheet(S)?S.charId:'')).trim();
+      if(!cid||!canManageEnemySheet(cid)){toast('🔒 Keine Berechtigung, die Kategorie zu ändern.');break;}
+      UI.editEnemyCatId=cid;
+      UI.modal='editEnemyCategory';
+      renderModal();
+      break;
+    }
+    case 'pick-enemy-cat-preset': {
+      const inp=$('inpEditEnemyCat');
+      if(inp){inp.value=el.dataset.val||'';inp.focus();}
+      break;
+    }
+    case 'save-enemy-category': {
+      const cid=String(UI.editEnemyCatId||'').trim();
+      const val=String($('inpEditEnemyCat')?.value||'').trim();
+      if(cid){
+        updateEnemyCategory(cid,val).then(ok=>{
+          if(ok){
+            UI.modal=null; UI.editEnemyCatId='';
+            renderModal();
+            if(UI.inLobby) renderMain();
+            else renderHeader();
+          }
+        });
+      }
+      break;
+    }
+    case 'select-enemy-folder': {
+      const sc=String(el.dataset.scope||'__templates__').trim()||'__templates__';
+      const fid=String(el.dataset.fid||'');
+      if(!CLOUD.gmEnemyFolderByCamp||typeof CLOUD.gmEnemyFolderByCamp!=='object') CLOUD.gmEnemyFolderByCamp={};
+      CLOUD.gmEnemyFolderByCamp[sc]=fid;
+      if(sc==='__templates__') refreshTemplatesGridDOM();
+      else refreshGmEnemiesGridDOM();
+      break;
+    }
+    case 'open-create-enemy-folder': {
+      const sc=String(el.dataset.scope||'__templates__').trim()||'__templates__';
+      if(!CLOUD.enemyFolderCreateOpen||typeof CLOUD.enemyFolderCreateOpen!=='object') CLOUD.enemyFolderCreateOpen={};
+      CLOUD.enemyFolderRenameId=''; CLOUD.enemyFolderDelAskId='';
+      CLOUD.enemyFolderCreateOpen[sc]=true;
+      if(sc==='__templates__') refreshTemplatesGridDOM();
+      else refreshGmEnemiesGridDOM();
+      setTimeout(()=>document.querySelector(`[data-enemy-folder-new-inp="${CSS.escape?CSS.escape(sc):sc}"]`)?.focus(),20);
+      break;
+    }
+    case 'create-enemy-folder-confirm': {
+      const sc=String(el.dataset.scope||'__templates__').trim()||'__templates__';
+      const moveCid=String(el.dataset.moveCid||'').trim();
+      const inp=document.querySelector(`[data-enemy-folder-new-inp="${CSS.escape?CSS.escape(sc):sc}"]`);
+      const name=String(inp?.value||'').trim();
+      if(!name){toast('Bitte einen Ordnernamen eingeben.');inp?.focus();break;}
+      if(CLOUD.enemyFolderCreateOpen) delete CLOUD.enemyFolderCreateOpen[sc];
+      createEnemyFolder(sc,name).then(async f=>{
+        if(f&&moveCid) await moveEnemyToFolder(moveCid,sc,f.id);
+        if(UI.inLobby){
+          if(sc==='__templates__') refreshTemplatesGridDOM();
+          else refreshGmEnemiesGridDOM();
+        }
+      });
+      break;
+    }
+    case 'ask-rename-enemy-folder': {
+      const fid=String(el.dataset.fid||'').trim();
+      CLOUD.enemyFolderRenameId=fid; CLOUD.enemyFolderDelAskId='';
+      if(UI.inLobby){refreshGmEnemiesGridDOM();refreshTemplatesGridDOM();}
+      setTimeout(()=>{const inp=document.querySelector(`[data-enemy-folder-rename-inp="${CSS.escape?CSS.escape(fid):fid}"]`);if(inp){inp.focus();inp.select();}},20);
+      break;
+    }
+    case 'save-enemy-folder-rename': {
+      const fid=String(el.dataset.fid||'').trim();
+      const inp=document.querySelector(`[data-enemy-folder-rename-inp="${CSS.escape?CSS.escape(fid):fid}"]`);
+      const name=String(inp?.value||'').trim();
+      if(!name){toast('Bitte einen Ordnernamen eingeben.');inp?.focus();break;}
+      CLOUD.enemyFolderRenameId='';
+      renameEnemyFolder(fid,name).then(()=>{
+        if(UI.inLobby){refreshGmEnemiesGridDOM();refreshTemplatesGridDOM();}
+      });
+      break;
+    }
+    case 'ask-del-enemy-folder': {
+      CLOUD.enemyFolderDelAskId=String(el.dataset.fid||'').trim();
+      CLOUD.enemyFolderRenameId='';
+      if(UI.inLobby){refreshGmEnemiesGridDOM();refreshTemplatesGridDOM();}
+      break;
+    }
+    case 'confirm-del-enemy-folder': {
+      const fid=String(el.dataset.fid||'').trim();
+      CLOUD.enemyFolderDelAskId='';
+      deleteEnemyFolder(fid).then(()=>{
+        if(UI.inLobby){refreshGmEnemiesGridDOM();refreshTemplatesGridDOM();}
+      });
+      break;
+    }
+    case 'cancel-enemy-folder-edit': {
+      const sc=String(el.dataset.scope||'').trim();
+      CLOUD.enemyFolderRenameId=''; CLOUD.enemyFolderDelAskId='';
+      if(CLOUD.enemyFolderCreateOpen){
+        if(sc) delete CLOUD.enemyFolderCreateOpen[sc];
+        else CLOUD.enemyFolderCreateOpen={};
+      }
+      if(UI.inLobby){refreshGmEnemiesGridDOM();refreshTemplatesGridDOM();}
+      break;
+    }
     case 'lobby-open-dice': D.open=true; bringWinToFront('dice'); ensureLobbyNeutralDiceOnOpen(); if(!isLobbyNeutralDice()){invalidateModsCache();syncDiceFromSheet();} renderHeader(); renderDice(); break;
     case 'lobby-quick-roll': ensureLobbyNeutralDiceOnOpen(); syncDiceFromSheet(); executeDiceRoll(); break;
     case 'toggle-dice-toast': CLOUD.diceToast=!CLOUD.diceToast; try{localStorage.setItem('scherbensturm_dice_toast',CLOUD.diceToast?'1':'0');}catch(e){} updateLobbyLiveDiceDOM(); toast(CLOUD.diceToast?'🔔 Live-Wurf-Popups aktiviert':'🔕 Live-Wurf-Popups stummgeschaltet'); break;
@@ -4575,6 +5699,20 @@ document.addEventListener('click',async e=>{
 document.addEventListener('focusin',e=>{if(e.target.dataset?.cres==='name') e.target.dataset.prevCres=cresName();if(e.target.dataset?.exsec?.endsWith(':name')){const id=e.target.dataset.exsec.split(':')[0],ex=(S.extraSecList||[]).find(x=>x.id===id);if(ex)e.target.dataset.prevExName=getExtraSecName(ex);}if(e.target.dataset?.sk?.endsWith(':name')){const id=e.target.dataset.sk.split(':')[0],sk=S.skills.find(x=>x.id===id);if(sk)e.target.dataset.prevSkName=String(sk.name||'').trim();}if(e.target.dataset?.pwf?.endsWith(':name')){const [kind,id]=e.target.dataset.pwf.split(':'),it=findPwItem(kind,id);if(it)e.target.dataset.prevName=String(it.name||'');}});
 
 document.addEventListener('input',e=>{
+  if(e.target?.dataset?.atagField&&UI.editArmorTagDraft){
+    const f=e.target.dataset.atagField;
+    if(f==='name'||f==='desc') UI.editArmorTagDraft[f]=e.target.value;
+    return;
+  }
+  if(e.target?.dataset?.atagMod&&UI.editArmorTagDraft&&Array.isArray(UI.editArmorTagDraft.mods)){
+    const [idxRaw,f]=e.target.dataset.atagMod.split(':');
+    const mod=UI.editArmorTagDraft.mods[toInt(idxRaw,-1)];
+    if(mod&&e.target.tagName!=='SELECT'&&e.target.type!=='checkbox'){
+      if(f==='val') mod.val=mod.type==='stat'&&mod.target==='moveBase'?toFlt(e.target.value,0):toInt(e.target.value,0);
+      else if(f==='dmgType'||f==='skillName'||f==='sitLabel') mod[f]=e.target.value;
+    }
+    return;
+  }
   if(e.target?.dataset?.iniCustom){
     const f=e.target.dataset.iniCustom;
     if(f==='name') INI.customName=e.target.value;
@@ -4680,11 +5818,39 @@ document.addEventListener('input',e=>{
   if(stEl&&stEl.dataset&&stEl.dataset.stStacks){
     const k=stEl.dataset.stStacks;
     if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+    if(!S.statusEffects[k]&&findStatusDef(k,S)) S.statusEffects[k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
     if(S.statusEffects[k]){
       const raw=String(stEl.value||'').trim();
       if(raw!==''&&/^\d+$/.test(raw)){
         withPoolSync(()=>{S.statusEffects[k].stacks=Math.max(1,toInt(raw,1));});
         syncLiveCalculations(); renderHeader();
+      }
+    }
+    return;
+  }
+  if(stEl&&stEl.dataset&&stEl.dataset.cstInp){
+    if(UI.custStDraft){
+      const fld=stEl.dataset.cstInp;
+      if(['name','icon','color','desc','maxStacksExpr'].includes(fld)){
+        UI.custStDraft[fld]=String(stEl.value??'');
+      }else if(fld==='defaultDurN'){
+        UI.custStDraft.defaultDurN=Math.max(1,Math.min(999,toInt(stEl.value,1)));
+      }
+    }
+    return;
+  }
+  if(stEl&&stEl.dataset&&stEl.dataset.cstModInp){
+    if(UI.custStDraft&&Array.isArray(UI.custStDraft.modules)){
+      const [mIdxRaw,fld]=stEl.dataset.cstModInp.split(':');
+      const mod=UI.custStDraft.modules[toInt(mIdxRaw,-1)];
+      if(mod){
+        if(['val','delta','diff','advPerFail'].includes(fld)&&mod.type!=='stat'){
+          mod[fld]=toInt(stEl.value,0);
+        }else{
+          const sVal=String(stEl.value??'');
+          mod[fld]=sVal;
+          if(fld==='expr'&&/^[+-]?\d+$/.test(sVal.trim())) mod.delta=toInt(sVal.trim(),0);
+        }
       }
     }
     return;
@@ -5144,13 +6310,80 @@ document.addEventListener('input',e=>{
     return;
   }
   if(el.dataset.pwArInp){
-    const [kind,id,f]=el.dataset.pwArInp.split(':'), it=findPwItem(kind,id);
-    if(it&&(f==='dmgBonus'||f==='dmgBonusMlp')){
-      it.actionRoll=normActionRoll(it.actionRoll);
-      it.actionRoll[f]=String(el.value??'');
+    const [kind,id,f,rIdxRaw]=el.dataset.pwArInp.split(':'), it=findPwItem(kind,id), rIdx=Math.max(0,toInt(rIdxRaw,0));
+    if(it&&(f==='dmgBonus'||f==='dmgBonusMlp'||f==='dmgBonusAp'||f==='dmgBonusMap'||f==='rollLabel'||f==='oppDefManualDiff')){
+      const ar=getPowerRollAt(it,rIdx);
+      ar[f]=f==='oppDefManualDiff'?toInt(el.value,40):String(el.value??'');
+      setPowerRollAt(it,rIdx,ar);
       syncDiceFromSheet();
       if(D.open) renderDice();
       saveSoon();
+    }
+    return;
+  }
+  if(el.dataset.stspecInp){
+    const [owner,id,sIdxRaw,f]=el.dataset.stspecInp.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]){
+      const sp=host.list[sIdx];
+      if(f==='stacks'){
+        const nextVal=String(el.value||'1').trim()||'1';
+        sp.stacks=nextVal;
+        const keys=getStatusSpecKeys(sp);
+        if(keys.length===1){
+          if(!sp.stacksByKey||typeof sp.stacksByKey!=='object') sp.stacksByKey={};
+          sp.stacksByKey[keys[0]]=nextVal;
+        }
+      }
+      else if(f==='durN') sp.durN=Math.max(1,toInt(el.value,1));
+      saveSoon();
+    }
+    return;
+  }
+  if(el.dataset.stspecKeyStacks){
+    const [owner,id,sIdxRaw,...kParts]=el.dataset.stspecKeyStacks.split(':');
+    const k=kParts.join(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]&&k){
+      const sp=host.list[sIdx];
+      if(!sp.stacksByKey||typeof sp.stacksByKey!=='object') sp.stacksByKey={};
+      const v=String(el.value||'').trim();
+      sp.stacksByKey[k]=v||'1';
+      if(k===sp.statusKey) sp.stacks=v||'1';
+      saveSoon();
+    }
+    return;
+  }
+  if(el.dataset.stspecSavetestDiff){
+    const [owner,id,sIdxRaw]=el.dataset.stspecSavetestDiff.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]){
+      const sp=host.list[sIdx];
+      sp.saveTest={ ...(sp.saveTest||{enabled:true,attr:'KO',diff:40}), enabled:true, diff:Math.max(0,Math.min(200,toInt(el.value,40))) };
+      saveSoon();
+    }
+    return;
+  }
+  if(el.dataset.fxSpStacks!==undefined){
+    const i=toInt(el.dataset.fxSpStacks,-1);
+    if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
+      UI.fxPrompt.statusPicks[i].stacks=String(el.value||'1');
+    }
+    return;
+  }
+  if(el.dataset.fxSpKstacks!==undefined){
+    const raw=String(el.dataset.fxSpKstacks||''), sep=raw.indexOf(':');
+    if(sep>0){
+      const i=toInt(raw.slice(0,sep),-1), k=raw.slice(sep+1);
+      if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]&&k){
+        const pk=UI.fxPrompt.statusPicks[i];
+        if(!pk.stacksByKey||typeof pk.stacksByKey!=='object') pk.stacksByKey={};
+        pk.stacksByKey[k]=String(el.value||'1');
+      }
+    }
+    return;
+  }
+  if(el.dataset.fxSpDurn!==undefined){
+    const i=toInt(el.dataset.fxSpDurn,-1);
+    if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
+      UI.fxPrompt.statusPicks[i].durN=Math.max(1,toInt(el.value,1));
     }
     return;
   }
@@ -5244,7 +6477,7 @@ document.addEventListener('input',e=>{
         ar[f]=el.value;
       }
       syncLinkedInvDOM('armor',id,el);
-      const statFields=['grp','mentalProt','protCut','protPierce','protImpact','blockMod','dmgCut','dmgPierce','dmgImpact'];
+      const statFields=['grp','mentalProt','protCut','protPierce','protImpact','blockMod','dmgCut','dmgPierce','dmgImpact','dmgApBonus','dmgMapBonus'];
       if(statFields.includes(f)){
         const badge=document.querySelector(`[data-arf-eval="${id}:${f}"]`);
         if(badge){
@@ -5563,6 +6796,17 @@ $('fileTokenMarker')?.addEventListener('change',e=>{
   e.target.value='';
 });
 document.addEventListener('change',e=>{
+  if(e.target?.dataset?.atagMod&&UI.editArmorTagDraft&&Array.isArray(UI.editArmorTagDraft.mods)){
+    const [idxRaw,f]=e.target.dataset.atagMod.split(':');
+    const mod=UI.editArmorTagDraft.mods[toInt(idxRaw,-1)];
+    if(mod){
+      if(e.target.type==='checkbox') mod[f]=Boolean(e.target.checked);
+      else if(f==='val') mod.val=mod.type==='stat'&&mod.target==='moveBase'?toFlt(e.target.value,0):toInt(e.target.value,0);
+      else mod[f]=e.target.value;
+      renderModal();
+    }
+    return;
+  }
   {const el=e.target;if(el&&el.matches&&el.matches('[data-fb-backlog-user]')){if(!CLOUD.isAdmin)return;FEEDBACK.backlogUser=el.value||'all';renderModal();return;}}
   if(e.target&&e.target.dataset?.tmarkerName){
     if(!canManageIconsOrMarkers()) return;
@@ -5896,21 +7140,22 @@ document.addEventListener('change',e=>{
   if(el.dataset.chrLogKind!==undefined){ UI.chrLogKind=el.value; renderMain(); return; }
   if(el.dataset.pwArInp){renderMain();if(D.open)renderDice();save();return;}
   if(el.dataset.pwArSel){
-    const [kind,id,f]=el.dataset.pwArSel.split(':'), it=findPwItem(kind,id);
+    const [kind,id,f,rIdxRaw]=el.dataset.pwArSel.split(':'), it=findPwItem(kind,id), rIdx=Math.max(0,toInt(rIdxRaw,0));
     if(it){
-      const ar=normActionRoll(it.actionRoll);
+      const ar=getPowerRollAt(it,rIdx);
       const v=String(el.value??'');
+      const isCurRoll=(D.powerId===it.id&&toInt(D.powerRollIdx,0)===rIdx);
       if(f==='rollCat'){
         ar.rollCat=['Normaler Test','Trefferwurf','Parieren','Blocken','Ausweichen'].includes(v)?v:'Normaler Test';
-        if(D.powerId===it.id) D.wRollCat=ar.rollCat;
+        if(isCurRoll) D.wRollCat=ar.rollCat;
       }else if(f==='skillId'){
         ar.skillId=v;
         const sk=(S.skills||[]).find(s=>s.id===v);
         ar.skillName=sk?String(sk.name||'').trim():'';
-        if(D.powerId===it.id) D.skillId=sk?sk.id:null;
+        if(isCurRoll) D.skillId=sk?sk.id:null;
       }else if(f==='attrKey'){
         ar.attrKey=ATTRS.some(a=>a.k===v)?v:'';
-        if(D.powerId===it.id) D.attrKey=ar.attrKey||(resolvePowerActionSkill(ar,S)?.linkedAttr||null);
+        if(isCurRoll) D.attrKey=ar.attrKey||(resolvePowerActionSkill(ar,S)?.linkedAttr||null);
       }else if(f==='selfModKind'){
         ar.selfModKind=v==='dis'?'dis':'adv';
       }else if(f==='dmgType'){
@@ -5919,14 +7164,335 @@ document.addEventListener('change',e=>{
         ar.targetModKind=v==='adv'?'adv':'dis';
       }else if(f==='weaponId'){
         ar.weaponId=v;
-        if(D.powerId===it.id) D.weaponId=v||null;
+        if(isCurRoll) D.weaponId=v||null;
+      }else if(f==='oppDefMode'){
+        ar.oppDefMode=['auto','attr','preset','manual'].includes(v)?v:'auto';
+      }else if(f==='oppDefAttr'){
+        ar.oppDefAttr=ATTRS.some(a=>a.k===v)?v:'KO';
+      }else if(f==='oppDefPreset'){
+        ar.oppDefPreset=['dodge','parry','block','attack'].includes(v)?v:'dodge';
       }
-      it.actionRoll=ar;
+      setPowerRollAt(it,rIdx,ar);
       syncDiceFromSheet();
       renderMain();
       if(D.open) renderDice();
       save();
     }
+    return;
+  }
+  if(el.dataset.cstInp==='maxStacksExpr'||el.dataset.cstInp==='color'||el.dataset.cstInp==='defaultDurN'){
+    if(UI.custStDraft) renderModal();
+    return;
+  }
+  if(el.dataset.cstModInp){
+    const [,fld]=el.dataset.cstModInp.split(':');
+    if(UI.custStDraft&&['expr','val','dmgType','dmgTypes','sitLabel','skillName','diff','advPerFail'].includes(fld)){
+      renderModal();
+    }
+    return;
+  }
+  if(el.dataset.cstSel){
+    if(UI.custStDraft){
+      const k=el.dataset.cstSel;
+      if(k==='stackDecayMode') UI.custStDraft.stackDecayMode=String(el.value||'refresh_all');
+      else if(k==='defaultDurType') UI.custStDraft.defaultDurType=String(el.value||'manual');
+      else if(k==='defaultDurOwner') UI.custStDraft.defaultDurOwner=el.value==='caster'?'caster':'target';
+      renderModal();
+    }
+    return;
+  }
+  if(el.dataset.cstModSel){
+    if(UI.custStDraft&&Array.isArray(UI.custStDraft.modules)){
+      const [mIdxRaw,fld]=el.dataset.cstModSel.split(':');
+      const mIdx=toInt(mIdxRaw,-1);
+      const mod=UI.custStDraft.modules[mIdx];
+      if(mod){
+        const nextVal=String(el.value||'');
+        mod[fld]=nextVal;
+        if(mod.type==='trigger'&&fld==='action'){
+          if(nextVal==='heal'){
+            if(!['lp','mlp','lp_mlp_regen','ap','map'].includes(mod.res)) mod.res='lp_mlp_regen';
+            if(!mod.expr||mod.expr==='-1') mod.expr=mod.res==='lp_mlp_regen'?'':'LP-Regen';
+          }else if(nextVal==='damage'){
+            if(!['lp','mlp','ap','map'].includes(mod.res)) mod.res='lp';
+            if(!mod.expr||mod.expr==='-1') mod.expr='X';
+          }else if(nextVal==='mod_stacks'){
+            mod.expr='-1';
+            mod.delta=-1;
+          }else if(nextVal==='mod_res'){
+            if(!['lp','mlp','ap','map'].includes(mod.res)) mod.res='lp';
+            if(!mod.expr) mod.expr='-1';
+          }
+        }
+        if(mod.type==='trigger'&&fld==='res'&&mod.action==='heal'){
+          if(nextVal==='lp'&&!mod.expr) mod.expr='LP-Regen';
+          else if(nextVal==='mlp'&&!mod.expr) mod.expr='mLP-Regen';
+        }
+        UI.custStDraft.modules[mIdx]=normCustomStatusModule(mod)||mod;
+        renderModal();
+      }
+    }
+    return;
+  }
+  if(el.dataset.cstAliasAdd!==undefined){
+    const mIdx=toInt(el.dataset.cstAliasAdd,-1), rk=String(el.value||'').trim();
+    if(UI.custStDraft&&Array.isArray(UI.custStDraft.modules)&&UI.custStDraft.modules[mIdx]&&rk){
+      const mod=UI.custStDraft.modules[mIdx];
+      if(!Array.isArray(mod.keys)) mod.keys=[];
+      if(!mod.keys.includes(rk)) mod.keys.push(rk);
+      renderModal();
+    }
+    el.value='';
+    return;
+  }
+  if(el.dataset.stspecInp || el.dataset.stspecKeyStacks){
+    renderMain();
+    save();
+    return;
+  }
+  if(el.dataset.stspecSel){
+    const [owner,id,sIdxRaw,f]=el.dataset.stspecSel.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]){
+      const sp=host.list[sIdx], v=String(el.value||'').trim();
+      if(f==='statusKey'){
+        const conflicts=getConflictingStatusKeysForSpec(host.list,sIdx);
+        if(conflicts.has(v)){
+          const sNm=findStatusDef(v,S)?.name||v;
+          toast(`⚠️ „${sNm}“ wird bereits ${sp.op==='remove'?'ausgelöst':'entfernt'} und kann nicht gleichzeitig ${sp.op==='remove'?'entfernt':'ausgelöst'} werden.`);
+          renderMain();
+          return;
+        }
+        sp.statusKey=v;
+        sp.statusKeys=[v];
+        sp.stacksByKey={ [v]: String(sp.stacks||'1').trim()||'1' };
+      }else if(f==='target'){
+        const nextTgt=['self','target','multi'].includes(v)?v:'target';
+        sp.target=nextTgt;
+        const conflicts=getConflictingStatusKeysForSpec(host.list,sIdx,sp.op,nextTgt);
+        if(conflicts.size){
+          const curKeys=getStatusSpecKeys(sp);
+          const cleanKeys=curKeys.filter(k=>!conflicts.has(k));
+          const dropped=curKeys.filter(k=>conflicts.has(k));
+          if(dropped.length){
+            const fallback=cleanKeys.length?cleanKeys:[pickFirstNonConflictingStatusKey(host.list.filter((_,i)=>i!==sIdx),sp.op,nextTgt,['gestaerkt','geschwaecht','beweglich','eingeschraenkt'],getAllStatusDefs(S))];
+            sp.statusKeys=fallback;
+            sp.statusKey=fallback[0]||'gestaerkt';
+            const dNames=dropped.map(k=>findStatusDef(k,S)?.name||k).join(', ');
+            toast(`⚠️ Konflikt auf demselben Ziel vermieden: ${dNames} wurde angepasst.`);
+          }
+        }
+      }else if(f==='triggerWhen') sp.triggerWhen=['always','on_hit','on_crit','manual'].includes(v)?v:'on_hit';
+      else if(f==='rollIdx'){
+        if(v==='__add_roll__'&&(owner==='power'||owner==='augment')&&host.item){
+          const it=host.item;
+          if(!Array.isArray(it.extraRolls)) it.extraRolls=[];
+          if(it.extraRolls.length<5){
+            const prev=getPowerRollAt(it,it.extraRolls.length);
+            const nextRoll=normActionRoll({
+              enabled:true,
+              rollLabel:'',
+              rollCat:prev.rollCat||'Normaler Test',
+              skillId:prev.skillId||'',
+              skillName:prev.skillName||'',
+              attrKey:prev.attrKey||'',
+              dealsEgDmg:prev.dealsEgDmg,
+              dmgMode:prev.dmgMode||'eg',
+              dmgPool:prev.dmgPool==='ap'?'map':(prev.dmgPool==='lp'?'mlp':prev.dmgPool),
+              oppDefMode:prev.oppDefMode||'attr',
+              oppDefAttr:prev.oppDefAttr==='KO'?'WK':'KO',
+              oppDefPreset:prev.oppDefPreset||'dodge',
+              oppDefManualDiff:toInt(prev.oppDefManualDiff,40)
+            });
+            it.extraRolls.push(nextRoll);
+            const newIdx=it.extraRolls.length;
+            sp.rollIdx=newIdx;
+            if(!UI.pwEditRollIdx) UI.pwEditRollIdx={};
+            UI.pwEditRollIdx[it.id]=newIdx;
+            syncDiceFromSheet();
+            if(D.open) renderDice();
+            toast(`🎲 Test #${newIdx+1} (${nextRoll.oppDefMode==='attr'?`vs. ${nextRoll.oppDefAttr}`:'neu'}) erstellt & verknüpft`);
+          }
+        }else{
+          const nextRIdx=toInt(v,-1);
+          sp.rollIdx=nextRIdx>=0?nextRIdx:-1;
+          const conflicts=getConflictingStatusKeysForSpec(host.list,sIdx,sp.op,sp.target,sp.rollIdx);
+          if(conflicts.size){
+            const curKeys=getStatusSpecKeys(sp);
+            const cleanKeys=curKeys.filter(k=>!conflicts.has(k));
+            const dropped=curKeys.filter(k=>conflicts.has(k));
+            if(dropped.length){
+              const fallback=cleanKeys.length?cleanKeys:[pickFirstNonConflictingStatusKey(host.list.filter((_,i)=>i!==sIdx),sp.op,sp.target,['gestaerkt','geschwaecht','beweglich','eingeschraenkt'],getAllStatusDefs(S),sp.rollIdx)];
+              sp.statusKeys=fallback;
+              sp.statusKey=fallback[0]||'gestaerkt';
+              const dNames=dropped.map(k=>findStatusDef(k,S)?.name||k).join(', ');
+              toast(`⚠️ Konflikt bei diesem Test vermieden: ${dNames} wurde angepasst.`);
+            }
+          }
+        }
+      }
+      else if(f==='durType') sp.durType=v||'default';
+      else if(f==='durOwner') sp.durOwner=v==='caster'?'caster':'target';
+      else if(f==='removeMode') sp.removeMode=v==='stacks'?'stacks':'all';
+      host.list[sIdx]=normStatusSpec(sp);
+      renderMain();
+      save();
+    }
+    return;
+  }
+  if(el.dataset.stspecSavetestMode){
+    const [owner,id,sIdxRaw]=el.dataset.stspecSavetestMode.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]){
+      const sp=host.list[sIdx];
+      const nextMode=['target_attr','caster_vs_target','caster_sg'].includes(el.value)?el.value:'target_attr';
+      const defTrig=nextMode==='target_attr'?'fail':'success';
+      sp.saveTest={ ...(sp.saveTest||{enabled:true,attr:'KO',casterAttr:'WK',diff:40}), enabled:true, mode:nextMode, triggerOn:defTrig };
+      host.list[sIdx]=normStatusSpec(sp);
+      renderMain();
+      save();
+    }
+    return;
+  }
+  if(el.dataset.stspecSavetestCattr){
+    const [owner,id,sIdxRaw]=el.dataset.stspecSavetestCattr.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]){
+      const sp=host.list[sIdx];
+      sp.saveTest={ ...(sp.saveTest||{enabled:true,mode:'caster_vs_target',attr:'KO',casterAttr:'WK',diff:40}), enabled:true, casterAttr:String(el.value||'WK').trim()||'WK' };
+      host.list[sIdx]=normStatusSpec(sp);
+      renderMain();
+      save();
+    }
+    return;
+  }
+  if(el.dataset.stspecSavetestAttr){
+    const [owner,id,sIdxRaw]=el.dataset.stspecSavetestAttr.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]){
+      const sp=host.list[sIdx];
+      sp.saveTest={ ...(sp.saveTest||{enabled:true,mode:'target_attr',attr:'KO',casterAttr:'WK',diff:40}), enabled:true, attr:String(el.value||'KO').trim()||'KO' };
+      host.list[sIdx]=normStatusSpec(sp);
+      renderMain();
+      save();
+    }
+    return;
+  }
+  if(el.dataset.stspecSavetestTrig){
+    const [owner,id,sIdxRaw]=el.dataset.stspecSavetestTrig.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]){
+      const sp=host.list[sIdx];
+      sp.saveTest={ ...(sp.saveTest||{enabled:true,mode:'target_attr',attr:'KO',casterAttr:'WK',diff:40}), enabled:true, triggerOn:el.value==='success'?'success':'fail' };
+      host.list[sIdx]=normStatusSpec(sp);
+      renderMain();
+      save();
+    }
+    return;
+  }
+  if(el.dataset.stspecSavetestDiff){
+    renderMain();
+    save();
+    return;
+  }
+  if(el.dataset.stspecAddKey){
+    const [owner,id,sIdxRaw]=el.dataset.stspecAddKey.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    const k=String(el.value||'').trim();
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]&&k){
+      const sp=host.list[sIdx];
+      const conflicts=getConflictingStatusKeysForSpec(host.list,sIdx);
+      if(conflicts.has(k)){
+        const sNm=findStatusDef(k,S)?.name||k;
+        toast(`⚠️ „${sNm}“ wird bereits ${sp.op==='remove'?'ausgelöst':'entfernt'} und kann nicht gleichzeitig ${sp.op==='remove'?'entfernt':'ausgelöst'} werden.`);
+      }else{
+        const cur=getStatusSpecKeys(sp);
+        if(!cur.includes(k)){
+          if(!sp.stacksByKey||typeof sp.stacksByKey!=='object') sp.stacksByKey={};
+          cur.forEach(ck=>{
+            if(sp.stacksByKey[ck]===undefined||String(sp.stacksByKey[ck]).trim()===''){
+              sp.stacksByKey[ck]=getStatusSpecStacksForKey(sp,ck);
+            }
+          });
+          sp.stacksByKey[k]='1';
+          sp.statusKeys=[...cur,k];
+          sp.statusKey=sp.statusKeys[0];
+          host.list[sIdx]=normStatusSpec(sp);
+          save();
+        }
+      }
+      renderMain();
+    }
+    el.value='';
+    return;
+  }
+  if(el.dataset.stspecAddChoice){
+    const [owner,id,sIdxRaw]=el.dataset.stspecAddChoice.split(':'), host=resolveStatusSpecHost(owner,id), sIdx=toInt(sIdxRaw,-1);
+    const k=String(el.value||'').trim();
+    if(host&&Array.isArray(host.list)&&host.list[sIdx]&&k){
+      const sp=host.list[sIdx];
+      const conflicts=getConflictingStatusKeysForSpec(host.list,sIdx);
+      if(conflicts.has(k)){
+        const sNm=findStatusDef(k,S)?.name||k;
+        toast(`⚠️ „${sNm}“ wird bereits ${sp.op==='remove'?'ausgelöst':'entfernt'} und kann nicht gleichzeitig als Option gewählt werden.`);
+      }else{
+        if(!Array.isArray(sp.choices)) sp.choices=[];
+        if(!sp.choices.includes(k)) sp.choices.push(k);
+        save();
+      }
+      renderMain();
+    }
+    el.value='';
+    return;
+  }
+  if(el.dataset.fxSpEn!==undefined){
+    const i=toInt(el.dataset.fxSpEn,-1);
+    if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
+      UI.fxPrompt.statusPicks[i].enabled=Boolean(el.checked);
+      renderFxPrompt();
+    }
+    return;
+  }
+  if(el.dataset.fxSpKey!==undefined){
+    const i=toInt(el.dataset.fxSpKey,-1);
+    if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
+      UI.fxPrompt.statusPicks[i].statusKey=String(el.value||'');
+      renderFxPrompt();
+    }
+    return;
+  }
+  if(el.dataset.fxSpDur!==undefined){
+    const i=toInt(el.dataset.fxSpDur,-1);
+    if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
+      UI.fxPrompt.statusPicks[i].durType=String(el.value||'default');
+      renderFxPrompt();
+    }
+    return;
+  }
+  if(el.dataset.fxSpDurowner!==undefined){
+    const i=toInt(el.dataset.fxSpDurowner,-1);
+    if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
+      UI.fxPrompt.statusPicks[i].durOwner=el.value==='caster'?'caster':'target';
+      renderFxPrompt();
+    }
+    return;
+  }
+  if(el.dataset.fxSpTarget!==undefined){
+    const i=toInt(el.dataset.fxSpTarget,-1);
+    if(UI.fxPrompt&&Array.isArray(UI.fxPrompt.statusPicks)&&UI.fxPrompt.statusPicks[i]){
+      UI.fxPrompt.statusPicks[i].targetId=String(el.value||S.charId||'');
+      renderFxPrompt();
+    }
+    return;
+  }
+  if(el.dataset.combatAddStatus!==undefined){
+    const hi=toInt(el.dataset.combatAddStatus,0), k=String(el.value||'').trim();
+    if(k){
+      const entry=buildStatusOfferPayloadEntry({k,stacks:1,durType:'default',durN:1,durOwner:'target',checked:true},S);
+      if(entry){
+        mutateCombatHit(hi,h=>{
+          if(!Array.isArray(h.statusOffers)) h.statusOffers=[];
+          h.statusOffers.push(entry);
+          h.offerStatus=''; h.offerNote=''; h.directAppliedNote='';
+        });
+        renderDice();
+      }
+    }
+    el.value='';
     return;
   }
   if(el.dataset.diceWeaponSel){selectDiceWeapon(el.value);return;}
@@ -6270,6 +7836,21 @@ document.addEventListener('submit',e=>{
   }
   if(id==='formAdminUnlock'){performAdminUnlock();return;}
   if(id==='formAdminChangePin'){performAdminChangePin();return;}
+  if(id==='formEditEnemyCategory'){
+    const cid=String(UI.editEnemyCatId||'').trim();
+    const val=String($('inpEditEnemyCat')?.value||'').trim();
+    if(cid){
+      updateEnemyCategory(cid,val).then(ok=>{
+        if(ok){
+          UI.modal=null; UI.editEnemyCatId='';
+          renderModal();
+          if(UI.inLobby) renderMain();
+          else renderHeader();
+        }
+      });
+    }
+    return;
+  }
   if(id==='formAddSkill2') upsertSkill($('skName2').value,$('skAttr2').value,$('skCat2').value,$('skRank2').value,'Fertigkeiten',$('skBonOvr2')?$('skBonOvr2').value:'',$('skSec2')?$('skSec2').value:'');
   else if(id==='formAddSkillChron') upsertSkill($('skNameChr').value,$('skAttrChr')?$('skAttrChr').value:'PR',$('skCatChr').value,$('skRankChr').value,'Chronik');
   else if(id==='formAddEp'){const add=toInt($('inpAddEp').value,0);if(add!==0){applyEp(S.progression.ep+add,`${fmtSign(add)} EP`);renderAll();}}
@@ -6327,7 +7908,7 @@ document.addEventListener('submit',e=>{
   }
 });
 
-const isAnyDragging=()=>Boolean(dragPwId||dragAugId||dragSecId||dragSkSecId||dragSkId||dragChrPw||dragChrSec||dragEqSec||dragEqItem||dragInvSecId||dragInvItemId||dragCampId||dragCnPageId||dragCnFolderId||dragToken);
+const isAnyDragging=()=>Boolean(dragPwId||dragAugId||dragSecId||dragSkSecId||dragSkId||dragChrPw||dragChrSec||dragEqSec||dragEqItem||dragInvSecId||dragInvItemId||dragCampId||dragCnPageId||dragCnFolderId||dragEnemyId||dragToken);
 function stopDragAutoScroll(){
   dragMouseY=null;
   if(dragScrollRaf){cancelAnimationFrame(dragScrollRaf);dragScrollRaf=null;}
@@ -6427,13 +8008,24 @@ document.addEventListener('wheel',ev=>{
 },{passive:false});
 
 document.addEventListener('dragstart',e=>{
-  dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragToken='';
+  dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope=''; dragToken='';
   const tmEl=e.target.closest?.('[data-drag-tmarker]');
   if(tmEl&&UI.modal==='tokenMarkers'&&canManageIconsOrMarkers()){
     if(e.target.closest('input,button')){e.preventDefault();return;}
     dragTokenMarkerId=tmEl.dataset.dragTmarker;
     e.dataTransfer.effectAllowed='move';
     e.dataTransfer.setData('text/plain',dragTokenMarkerId);
+    return;
+  }
+  const enemyEl=e.target.closest?.('[data-drag-enemy]');
+  if(enemyEl){
+    if(e.target.closest('input,select,textarea,button,a')){return;}
+    dragEnemyId=enemyEl.dataset.dragEnemy||'';
+    dragEnemyScope=enemyEl.dataset.dragEnemyScope||'__templates__';
+    e.dataTransfer.effectAllowed='move';
+    e.dataTransfer.setData('text/plain',dragEnemyId);
+    enemyEl.classList.add('opacity-60');
+    dragMouseY=e.clientY; startDragAutoScroll();
     return;
   }
   const cnPgEl=e.target.closest('[data-drag-cnpage]');
@@ -6523,10 +8115,23 @@ document.addEventListener('dragend',()=>{
   document.querySelectorAll('.sk-drop-over').forEach(x=>x.classList.remove('sk-drop-over'));
   document.querySelectorAll('[data-drop-tmarker].ring-2,#tokenMarkerDropZone.ring-2').forEach(el=>el.classList.remove('ring-2','ring-sky-400'));
   document.querySelectorAll('[data-admin-icon-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400'));
-  dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null;
+  document.querySelectorAll('[data-enemy-folder-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400','bg-amber-500/25'));
+  document.querySelectorAll('[data-drag-enemy].opacity-60').forEach(el=>el.classList.remove('opacity-60'));
+  dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope='';
   dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragToken='';
 });
 document.addEventListener('dragover',e=>{
+  if(dragEnemyId){
+    const dropFld=e.target?.closest?.('[data-enemy-folder-drop]');
+    if(dropFld && (dropFld.dataset.dropScope||'__templates__')===dragEnemyScope){
+      e.preventDefault();
+      if(e.dataTransfer) e.dataTransfer.dropEffect='move';
+      document.querySelectorAll('[data-enemy-folder-drop].ring-2').forEach(el=>{if(el!==dropFld) el.classList.remove('ring-2','ring-amber-400','bg-amber-500/25');});
+      dropFld.classList.add('ring-2','ring-amber-400','bg-amber-500/25');
+      dragMouseY=e.clientY; startDragAutoScroll();
+      return;
+    }
+  }
   const adminIconDrop=e.target?.closest?.('[data-admin-icon-drop]');
   if(adminIconDrop && UI.modal==='adminIcons' && canManageIconsOrMarkers()){
     e.preventDefault();
@@ -6737,6 +8342,10 @@ document.addEventListener('dragover',e=>{
   }
 });
 document.addEventListener('dragleave',e=>{
+  const enemyDrop=e.target?.closest?.('[data-enemy-folder-drop]');
+  if(enemyDrop && (!e.relatedTarget || !enemyDrop.contains(e.relatedTarget))){
+    enemyDrop.classList.remove('ring-2','ring-amber-400','bg-amber-500/25');
+  }
   const adminIconDrop=e.target?.closest?.('[data-admin-icon-drop]');
   if(adminIconDrop && (!e.relatedTarget || !adminIconDrop.contains(e.relatedTarget))){
     adminIconDrop.classList.remove('ring-2','ring-amber-400');
@@ -6783,6 +8392,26 @@ document.addEventListener('dragleave',e=>{
   ['[data-sk-row]','[data-chr-pw]','[data-drop-cnpage]'].forEach(sel=>{const x=e.target.closest?.(sel);if(x)x.classList.remove('sk-drop-over');});
 });
 document.addEventListener('drop',e=>{
+  if(dragEnemyId){
+    document.querySelectorAll('[data-enemy-folder-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400','bg-amber-500/25'));
+    document.querySelectorAll('[data-drag-enemy].opacity-60').forEach(el=>el.classList.remove('opacity-60'));
+    const dropFld=e.target?.closest?.('[data-enemy-folder-drop]');
+    const srcCid=dragEnemyId, srcScope=dragEnemyScope||'__templates__';
+    dragEnemyId=null; dragEnemyScope='';
+    stopDragAutoScroll();
+    if(dropFld && (dropFld.dataset.dropScope||'__templates__')===srcScope){
+      e.preventDefault();
+      e.stopPropagation();
+      const targetFid=String(dropFld.dataset.enemyFolderDrop||'').trim();
+      moveEnemyToFolder(srcCid,srcScope,targetFid).then(()=>{
+        if(UI.inLobby){
+          if(srcScope==='__templates__') refreshTemplatesGridDOM();
+          else refreshGmEnemiesGridDOM();
+        }
+      });
+    }
+    return;
+  }
   const adminIconDrop=e.target?.closest?.('[data-admin-icon-drop]');
   if(adminIconDrop && UI.modal==='adminIcons'){
     e.preventDefault();
@@ -7394,6 +9023,41 @@ document.addEventListener('paste',e=>{
 });
 
 document.addEventListener('keydown',e=>{
+  if((e.key==='Enter'||e.key===' ')&&e.target?.getAttribute?.('role')==='button'&&e.target?.dataset?.action&&!e.target.closest('input,textarea,select,[contenteditable="true"]')){
+    e.preventDefault();
+    e.target.click();
+    return;
+  }
+  if(e.target?.dataset?.enemyFolderNewInp){
+    const sc=e.target.dataset.enemyFolderNewInp||'__templates__';
+    if(e.key==='Enter'){
+      e.preventDefault();
+      const btn=document.querySelector(`[data-action="create-enemy-folder-confirm"][data-scope="${CSS.escape?CSS.escape(sc):sc}"]`);
+      if(btn) btn.click();
+      return;
+    }
+    if(e.key==='Escape'){
+      e.preventDefault();
+      if(CLOUD.enemyFolderCreateOpen) delete CLOUD.enemyFolderCreateOpen[sc];
+      if(UI.inLobby){if(sc==='__templates__') refreshTemplatesGridDOM(); else refreshGmEnemiesGridDOM();}
+      return;
+    }
+  }
+  if(e.target?.dataset?.enemyFolderRenameInp){
+    const fid=e.target.dataset.enemyFolderRenameInp||'';
+    if(e.key==='Enter'){
+      e.preventDefault();
+      const btn=document.querySelector(`[data-action="save-enemy-folder-rename"][data-fid="${CSS.escape?CSS.escape(fid):fid}"]`);
+      if(btn) btn.click();
+      return;
+    }
+    if(e.key==='Escape'){
+      e.preventDefault();
+      CLOUD.enemyFolderRenameId='';
+      if(UI.inLobby){refreshGmEnemiesGridDOM();refreshTemplatesGridDOM();}
+      return;
+    }
+  }
   if(e.key==='Enter'&&e.target?.dataset?.diceCustom){
     e.preventDefault();
     rollCustomDice();
@@ -7408,8 +9072,8 @@ document.addEventListener('keydown',e=>{
   }
   if(e.key==='Enter'&&e.target?.dataset?.pwArNewdt){
     e.preventDefault();
-    const [kind,id,pool]=e.target.dataset.pwArNewdt.split(':');
-    addCustomDmgTypeFromPwInput(kind,id,pool==='mlp'?'mlp':'lp');
+    const [kind,id,pool,rIdxRaw]=e.target.dataset.pwArNewdt.split(':');
+    addCustomDmgTypeFromPwInput(kind,id,pool==='mlp'?'mlp':'lp',toInt(rIdxRaw,0));
     return;
   }
   const rtf=e.target.closest?.('[contenteditable="true"]');
@@ -7839,6 +9503,7 @@ registerHooks({
   resetCombatState,
   renderCombatDamageBox,
   handleCombatLiveEvent,
+  tickRestEvents: (kind) => tickSheet(kind, S),
   syncLinkedAmmoDOM,
   refreshGmEnemiesGridDOM,
   invalidateModsCache
@@ -7850,6 +9515,7 @@ load();
 refreshUserNotificationsBg(false);
 fetchCustomIcons(false);
 fetchTokenMarkers(false);
+document.addEventListener('scherbensturm:rerender-lobby',()=>{ if(UI.inLobby) renderMain(); });
 const params=new URLSearchParams(window.location.search);
 const reqCharId=(params.get('char')||'').trim();
 const reqViewOnly=params.get('view')==='1';
@@ -7858,6 +9524,49 @@ const forceSheet=params.get('sheet')==='1';
 const forceLobby=params.get('lobby')==='1';
 const forceMap=params.get('karte')==='1';
 const forceEditor=params.get('editor')==='1';
+const reqCamp=(params.get('camp')||'').trim();
+const reqWin=(params.get('win')||'').trim().toLowerCase();
+const reqModal=(params.get('modal')||'').trim().toLowerCase();
+const reqUser=(params.get('user')||'').trim();
+const reqMine=params.get('mine')==='1';
+const reqNewChar=params.get('newchar')==='1';
+const reqNewTpl=params.get('newtpl')==='1';
+const reqTplCamp=(params.get('tplcamp')||'').trim();
+const reqTemplates=params.get('templates')==='1';
+const reqGmEnemies=params.get('gmenemies')==='1';
+const reqPubNotes=params.get('pubnotes')==='1';
+function applyPostBootUrlIntents(){
+  if(reqCamp){
+    setActiveCampaign(reqCamp);
+  }
+  if(reqWin==='dice'){
+    D.open=true; bringWinToFront('dice');
+    if(UI.inLobby) ensureLobbyNeutralDiceOnOpen();
+    renderHeader(); renderDice();
+  }else if(reqWin==='livedice'){
+    LD.open=true; bringWinToFront('livedice');
+    renderHeader(); renderLiveDice();
+  }else if(reqWin==='ini'){
+    INI.open=true; bringWinToFront('ini');
+    renderHeader(); renderInitiativeWindow();
+  }
+  if(reqModal==='admin'){
+    openAdminPanel();
+  }else if(reqModal==='profile'){
+    const targetUser=reqUser||CLOUD.currentUser||'';
+    if(targetUser) openUserProfile(targetUser);
+  }else if(reqModal==='settings'){
+    S.appearance.editScope=UI.inLobby?'lobby':S.activeTab;
+    UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal();
+  }else if(reqModal==='info'){
+    UI.modal='info'; renderModal();
+    if(UI.infoTab==='patchnotes'&&!PATCHNOTES.loaded&&!PATCHNOTES.loading) fetchPatchnotes(false);
+  }else if(reqModal==='feedback'){
+    UI.modal='feedback'; FEEDBACK.activeTab=CLOUD.isAdmin?'admin':'write'; renderModal(); fetchFeedback(true);
+  }else if(reqModal==='notifs'){
+    if(CLOUD.currentUser||CLOUD.isAdmin){ UI.modal='notifs'; renderModal(); refreshUserNotificationsBg(true); }
+  }
+}
 if(forceMap||forceEditor){
   UI.mapOpen=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null;
   document.body.classList.add('map-mode');
@@ -7885,10 +9594,31 @@ if(forceMap||forceEditor){
   fetchLobbyList(true);
 }else{
   UI.inLobby=true; UI.sheetLoaded=false; UI.modal=null;
+  if(reqCamp) setActiveCampaign(reqCamp);
+  if(reqMine&&CLOUD.currentUser) CLOUD.filterMine=true;
+  if(reqNewChar&&CLOUD.currentUser) CLOUD.newCharOpen=true;
+  if(reqTemplates) CLOUD.templatesOpen=true;
+  if(reqGmEnemies) CLOUD.gmEnemiesOpen=true;
+  if(reqPubNotes) CLOUD.publicNotesOpen=true;
+  if(reqNewTpl){
+    CLOUD.newTemplateOpen=true;
+    if(reqTplCamp){ CLOUD.newTemplateAsEnemyCampId=reqTplCamp; CLOUD.gmEnemiesOpen=true; }
+    else { CLOUD.newTemplateAsEnemyCampId=''; CLOUD.templatesOpen=true; }
+  }
   applySessionTheme({allowSheetFallback:false});
   resetDiceToLobbyNeutral();
   renderAll(false);
-  fetchLobbyList(true);
+  applyPostBootUrlIntents();
+  fetchLobbyList(true).then(()=>{
+    if(reqCamp){
+      setActiveCampaign(reqCamp);
+      if(UI.inLobby) renderMain();
+    }
+    if(reqModal==='profile'){
+      const targetUser=reqUser||CLOUD.currentUser||'';
+      if(targetUser&&UI.modal!=='userProfile') openUserProfile(targetUser);
+    }
+  });
 }
 
 const WIN_CFG={

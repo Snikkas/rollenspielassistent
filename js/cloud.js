@@ -8,17 +8,17 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  defaultState, setS, normalizeCampaigns, makeDefaultEnemyMeta, normalizeEnemyMeta, normalizeInitiativeState, mergeThemePrefs, migrateUserLocalBgMap, sanitizeThemePrefsForRegistry, getCampaigns, getActiveCampaigns, setActiveCampaign, isGlobalGM, canManageCampaign, getGmManageableCampaigns, isAnyGM, canManageIconsOrMarkers, canToggleEnemyStatus, canClearLiveDice, getCreatableCampaigns, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, renderUserNamePill, saveRegistryLocal, saveDiceFeedLocal, saveSecretRollsLocal, getActiveLiveCampaignId, getRollCampaignId, getRollVisibleCampaignIds, getInitiativeCampaignsForChar, isCharInCampaignInitiative, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, hasNiceRoll, triggerNiceEasterEgg, normalizeForeignSheet, mergeLoaded, saveLastActiveTab, getSavedTabForChar, save, flushPendingSave, applySessionTheme, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getSheetActiveStatuses, S, D, CN, LD, INI, FBW, isMobileLayout, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, canSeeEnemyInDice
+  defaultState, setS, normalizeCampaigns, makeDefaultEnemyMeta, normalizeEnemyMeta, normalizeEnemyFolders, normalizeInitiativeState, mergeThemePrefs, migrateUserLocalBgMap, sanitizeThemePrefsForRegistry, getCampaigns, getActiveCampaigns, setActiveCampaign, isGlobalGM, canManageCampaign, getGmManageableCampaigns, isAnyGM, canManageIconsOrMarkers, canToggleEnemyStatus, canClearLiveDice, getCreatableCampaigns, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, renderUserNamePill, saveRegistryLocal, saveDiceFeedLocal, saveSecretRollsLocal, getActiveLiveCampaignId, getRollCampaignId, getRollVisibleCampaignIds, getInitiativeCampaignsForChar, isCharInCampaignInitiative, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, hasNiceRoll, triggerNiceEasterEgg, normalizeForeignSheet, normCustomStatusDefs, mergeLoaded, saveLastActiveTab, getSavedTabForChar, save, flushPendingSave, applySessionTheme, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getSheetActiveStatuses, S, D, CN, LD, INI, FBW, isMobileLayout, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, canSeeEnemyInDice
 } from './state.js';
 import {
-  invalidateModsCache, calcActiveMods, importPowerPackIntoSheet, getLpMax, getMlpMax, getIniTot, getApMax, getMapMax
+  invalidateModsCache, withPoolSync, calcActiveMods, importPowerPackIntoSheet, getLpMax, getMlpMax, getIniTot, getApMax, getMapMax
 } from './calc.js';
 
 let cloudSyncTimer=null, liveDiceES=null, liveDiceBC=null, liveDiceTopicCur='', liveDicePollTimer=null, liveFocusListenersBound=false, registryPushInFlight=0, registryPushQueued=false, lastRegistryPushMs=0;
 let pwLibFetchPromise=null;
 const LIVE_EVENT_TYPES=new Set([
   'campnote_live','clear_dice','duel_challenge','duel_response','duel_cancel',
-  'combat_damage_offer','combat_damage_applied','initiative_live','initiative_live_ping','initiative_char_sync',
+  'combat_damage_offer','combat_damage_applied','status_offer','status_applied_sync','initiative_live','initiative_live_ping','initiative_char_sync',
   'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active','resource_live',
   'status_live','custom_icons_live','token_markers_live'
 ]);
@@ -278,7 +278,7 @@ export function renderLobbyLiveDiceHtml(inFloatingWin=false){
       </div>
       <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
         <button type="button" data-action="lobby-quick-roll" aria-label="${isSecretRollActive()?'Geheimer ':''}Schnellwurf (${D.cnt}× W100)" data-tip="Wirft sofort mit den aktuellen Einstellungen im Würfelassistenten (${esc(D.label)} • Schwelle ${hooks.calcThreshold().th})" class="btn ${isSecretRollActive()?'bg-amber-500 text-slate-950 border-amber-300':'btn-ok'} py-1 px-2 sm:px-2.5 text-xs font-black shrink-0">${isSecretRollActive()?'🕵️':'⚡'} <span class="hidden sm:inline">${isSecretRollActive()?'Geheimer ':''}Schnellwurf </span>(${D.cnt}×<span class="hidden sm:inline"> W100</span>)</button>
-        <button type="button" data-action="lobby-open-dice" aria-label="Würfelassistent öffnen" data-tip="Öffnet den Würfelassistenten direkt über der Lobby" class="btn btn-pri py-1 px-2 sm:px-2.5 text-xs font-extrabold shrink-0">🎲 <span class="hidden sm:inline">Würfelassistent</span><span class="sm:hidden">Würfel</span></button>
+        <a href="?lobby=1&amp;win=dice" data-action="lobby-open-dice" aria-label="Würfelassistent öffnen" data-tip="Öffnet den Würfelassistenten direkt über der Lobby (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-pri py-1 px-2 sm:px-2.5 text-xs font-extrabold shrink-0">🎲 <span class="hidden sm:inline">Würfelassistent</span><span class="sm:hidden">Würfel</span></a>
         <button type="button" data-action="toggle-dice-toast" aria-label="${CLOUD.diceToast?'Live-Wurf-Popups deaktivieren':'Live-Wurf-Popups aktivieren'}" data-tip="Toast-Einblendung bei eingehenden Live-Würfen anderer Spieler ein-/ausschalten" class="btn py-1 px-2 text-[11px] shrink-0 ${CLOUD.diceToast?'bdr-acc text-acc':'opacity-70'}">${CLOUD.diceToast?'🔔':'🔕'}<span class="hidden sm:inline"> ${CLOUD.diceToast?'Live-Popup An':'Popup Aus'}</span></button>
         <button type="button" data-action="lobby-sync-dice" aria-label="Live-Würfelfenster synchronisieren" data-tip="Würfel-Feed jetzt mit dem Server abgleichen" class="btn py-1 px-2 text-[11px] shrink-0">🔄</button>
         ${(feed.length&&canClearLiveDice(activeCampId))?(CLOUD.confirmClearDice?`<span class="inline-flex items-center gap-1 max-w-full"><button type="button" data-action="confirm-clear-lobby-dice" class="btn bg-rose-600 text-white border-rose-600 py-0.5 px-2 text-[10px] font-black">Löschen? (2/2)</button><button type="button" data-action="cancel-clear-lobby-dice" aria-label="Löschen abbrechen" class="btn py-0.5 px-1.5 text-[10px]">✕</button></span>`:`<button type="button" data-action="ask-clear-lobby-dice" aria-label="Live-Würfellog leeren" data-tip="Live-Würfellog für die Lobby leeren" class="btn btn-err py-1 px-2 text-[11px] shrink-0">🗑️</button>`):''}
@@ -313,6 +313,55 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
       const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
       if(li) li.activeStatuses=rawObj.activeStatuses;
       emitLiveMap(rawObj);
+    }
+    return;
+  }
+  if(rawObj.type==='status_applied_sync'){
+    const cid=String(rawObj.targetCharId||'').trim();
+    if(!cid) return;
+    if(Array.isArray(rawObj.activeStatuses)){
+      const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
+      if(li){
+        li.activeStatuses=rawObj.activeStatuses;
+        if(rawObj.updatedAt) li.updatedAt=rawObj.updatedAt;
+      }
+      emitLiveMap({ type:'status_live', charId:cid, activeStatuses:rawObj.activeStatuses });
+    }
+    const hit=foreignSheetCache.get(cid);
+    if(hit&&hit.sheet){
+      if(rawObj.statusEffects&&typeof rawObj.statusEffects==='object') hit.sheet.statusEffects=clone(rawObj.statusEffects);
+      if(Array.isArray(rawObj.customStatusDefs)) hit.sheet.customStatusDefs=normCustomStatusDefs(rawObj.customStatusDefs);
+      if(Array.isArray(rawObj.activeFx)) hit.sheet.activeFx=clone(rawObj.activeFx);
+      hit.ts=Date.now();
+    }
+    if(rawObj.senderTabId&&rawObj.senderTabId===LIVE_TAB_ID) return;
+    if(!UI.inLobby&&S?.charId&&S.charId===cid){
+      withPoolSync(()=>{
+        if(rawObj.statusEffects&&typeof rawObj.statusEffects==='object'){
+          if(!S.statusEffects||typeof S.statusEffects!=='object') S.statusEffects={};
+          Object.assign(S.statusEffects,clone(rawObj.statusEffects));
+        }
+        if(Array.isArray(rawObj.customStatusDefs)){
+          S.customStatusDefs=normCustomStatusDefs(rawObj.customStatusDefs);
+        }
+        if(Array.isArray(rawObj.activeFx)){
+          S.activeFx=clone(rawObj.activeFx);
+        }
+      });
+      invalidateModsCache(S);
+      save(false);
+      hooks.syncLiveCalculations?.(true);
+      hooks.renderHeader?.();
+      hooks.renderMain?.();
+      if(D.open) hooks.renderDice?.();
+      hooks.syncOwnCharToInitiative?.(S);
+      const lbls=Array.isArray(rawObj.appliedLabels)&&rawObj.appliedLabels.length?rawObj.appliedLabels.join(', '):'aktualisiert';
+      const fromTxt=rawObj.actorName?` (${rawObj.actorName}${rawObj.sourceName?` • „${rawObj.sourceName}“`:''})`:'';
+      toast(`✨ Statuseffekt synchronisiert${fromTxt}: ${lbls}`, 4200);
+    }else if(UI.inLobby){
+      hooks.renderMain?.();
+    }else if(D.open&&D.oppCharId===cid){
+      hooks.renderDice?.();
     }
     return;
   }
@@ -476,7 +525,7 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
   if(rawObj.type==='duel_challenge'||rawObj.type==='duel_response'||rawObj.type==='duel_cancel'){
     return;
   }
-  if(rawObj.type==='combat_damage_offer'||rawObj.type==='combat_damage_applied'){
+  if(rawObj.type==='combat_damage_offer'||rawObj.type==='combat_damage_applied'||rawObj.type==='status_offer'){
     hooks.handleCombatLiveEvent?.(rawObj,isRealtimePush);
     return;
   }
@@ -893,6 +942,7 @@ export async function syncCloudRegistry(push=false){
     claims:CLOUD.registry.claims||{},
     charCampaigns:CLOUD.registry.charCampaigns||{},
     enemyMeta:CLOUD.registry.enemyMeta||{},
+    enemyFolders:normalizeEnemyFolders(CLOUD.registry.enemyFolders),
     initiatives:CLOUD.registry.initiatives||{},
     publicNotes:CLOUD.registry.publicNotes||{},
     campaignSharedNotes:CLOUD.registry.campaignSharedNotes||{},
@@ -918,6 +968,7 @@ export async function syncCloudRegistry(push=false){
           claims:reg?.claims||{},
           charCampaigns:reg?.charCampaigns||{},
           enemyMeta:reg?.enemyMeta||{},
+          enemyFolders:reg?.enemyFolders||[],
           initiatives:reg?.initiatives||{},
           users:reg?.users||{},
           gmUsers:reg?.gmUsers||[],
@@ -1046,6 +1097,7 @@ export async function syncCloudRegistry(push=false){
           claims:mergedClaims,
           charCampaigns:mergedCharCampaigns,
           enemyMeta:mergedEnemyMeta,
+          enemyFolders:push?normalizeEnemyFolders(localSnap.enemyFolders):normalizeEnemyFolders(Array.isArray(rem.registry.enemyFolders)?rem.registry.enemyFolders:(CLOUD.registry.enemyFolders||[])),
           initiatives:mergedInitiatives,
           publicNotes:mergedPublicNotes,
           campaignSharedNotes:mergedCampaignSharedNotes,
@@ -2383,6 +2435,7 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
     charId:id,
     deltas,
     clampMax:Boolean(opts?.clampMax),
+    apOverflowToLp:Boolean(opts?.apOverflowToLp),
     logText:String(logText||'').trim(),
     ts:stamp(),
     actorUser:String(CLOUD.currentUser||'').trim(),
@@ -2440,9 +2493,10 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
           if(row) row.current=val;
         });
       }
-      if(payload.logText){
+      const effLog=String(data.logText||payload.logText||'').trim();
+      if(effLog){
         if(!Array.isArray(S.chronicleLog)) S.chronicleLog=[];
-        S.chronicleLog.unshift({id:uid(),ts:data.updatedAt||payload.ts,text:payload.logText});
+        S.chronicleLog.unshift({id:uid(),ts:data.updatedAt||payload.ts,text:effLog});
         if(S.chronicleLog.length>300) S.chronicleLog.length=300;
       }
       save(false);
@@ -2454,6 +2508,89 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
     return {ok:true,...data};
   }catch(err){
     return {ok:false,error:'Cloud-Endpunkt nicht erreichbar (Ressourcenänderung fehlgeschlagen).'};
+  }
+}
+export async function applyCloudStatusOps(charId,ops=[],meta={}){
+  const id=String(charId||'').trim();
+  const cleanOps=(Array.isArray(ops)?ops:[]).filter(o=>o&&typeof o==='object'&&String(o.k||'').trim());
+  if(!id) return {ok:false,error:'Keine Ziel-Charakter-ID.'};
+  if(!cleanOps.length) return {ok:false,error:'Keine Statuseffekte angegeben.'};
+  const payload={
+    action:'applyStatus',
+    charId:id,
+    ops:cleanOps,
+    srcKind:String(meta?.srcKind||'power'),
+    srcId:String(meta?.srcId||uid()),
+    srcName:String(meta?.srcName||'Effekt'),
+    casterCharId:String(meta?.casterCharId||S?.charId||''),
+    logText:String(meta?.logText||'').trim(),
+    ts:stamp(),
+    actorUser:String(CLOUD.currentUser||'').trim(),
+    isAdmin:Boolean(CLOUD.isAdmin),
+    adminHash:CLOUD.isAdmin?String(CLOUD.registry?.adminHash||''):''
+  };
+  try{
+    const res=await fetch(getCloudEndpoint(),{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify(payload)
+    });
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data||!data.ok){
+      return {ok:false,error:data?.error||`Fehler (${res.status}) beim Synchronisieren der Statuseffekte.`};
+    }
+    const activeStatuses=Array.isArray(data.activeStatuses)?data.activeStatuses:[];
+    const li=(CLOUD.list||[]).find(c=>c&&c.id===id);
+    if(li){
+      li.activeStatuses=activeStatuses;
+      if(data.updatedAt) li.updatedAt=data.updatedAt;
+    }
+    const hit=foreignSheetCache.get(id);
+    if(hit&&hit.sheet){
+      if(data.statusEffects&&typeof data.statusEffects==='object') hit.sheet.statusEffects=clone(data.statusEffects);
+      if(Array.isArray(data.customStatusDefs)) hit.sheet.customStatusDefs=normCustomStatusDefs(data.customStatusDefs);
+      if(Array.isArray(data.activeFx)) hit.sheet.activeFx=clone(data.activeFx);
+      hit.ts=Date.now();
+    }
+    if(!UI.inLobby&&S?.charId&&S.charId===id){
+      withPoolSync(()=>{
+        if(data.statusEffects&&typeof data.statusEffects==='object'){
+          if(!S.statusEffects||typeof S.statusEffects!=='object') S.statusEffects={};
+          Object.assign(S.statusEffects,clone(data.statusEffects));
+        }
+        if(Array.isArray(data.customStatusDefs)) S.customStatusDefs=normCustomStatusDefs(data.customStatusDefs);
+        if(Array.isArray(data.activeFx)) S.activeFx=clone(data.activeFx);
+      });
+      invalidateModsCache(S);
+      save(false);
+      hooks.syncLiveCalculations?.(true);
+      hooks.renderHeader?.();
+      hooks.renderMain?.();
+      if(D.open) hooks.renderDice?.();
+      hooks.syncOwnCharToInitiative?.(S);
+    }else if(UI.inLobby){
+      hooks.renderMain?.();
+    }
+    emitLiveMap({ type:'status_live', charId:id, activeStatuses });
+    sendLiveBroadcast({
+      type:'status_applied_sync',
+      campaignId:String(meta?.campaignId||S?.campaignId||getActiveLiveCampaignId()||'default'),
+      targetCharId:id,
+      targetName:String(data.name||meta?.targetName||'Ziel'),
+      actorName:String(meta?.actorName||S?.profile?.name||CLOUD.currentUser||'Charakter'),
+      sourceName:payload.srcName,
+      statusEffects:data.statusEffects,
+      customStatusDefs:data.customStatusDefs,
+      activeFx:data.activeFx,
+      activeStatuses,
+      appliedLabels:Array.isArray(data.appliedLabels)?data.appliedLabels:[],
+      updatedAt:data.updatedAt||payload.ts,
+      senderTabId:LIVE_TAB_ID,
+      tsMs:Date.now()
+    });
+    return {ok:true,...data};
+  }catch(err){
+    return {ok:false,error:'Cloud-Endpunkt nicht erreichbar (Statuseffekt-Sync fehlgeschlagen).'};
   }
 }
 export async function createNewUserCharacter(opts={}){
@@ -3010,6 +3147,110 @@ export async function toggleEnemyArchived(charId){
     if(nowArch) m.diceVisibleByCamp={};
   },nowArch?`📦 „${nm}“ wegsortiert (im Archiv & im Würfelassistenten verborgen)`:`↩️ „${nm}“ aus dem Archiv wiederhergestellt`);
   return nowArch;
+}
+export async function updateEnemyCategory(charId, newCategory=''){
+  if(!canManageEnemySheet(charId)){
+    toast('🔒 Keine Berechtigung zum Ändern der Kategorie.');
+    return false;
+  }
+  const clean=String(newCategory||'').trim().slice(0,60);
+  const ch=(CLOUD.list||[]).find(x=>x&&x.id===charId);
+  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'Gegner';
+  await updateEnemyMetaCloud(charId,m=>{
+    m.category=clean;
+  },clean?`🏷️ Kategorie von „${nm}“ geändert: ${clean}`:`🏷️ Kategorie von „${nm}“ entfernt`);
+  return true;
+}
+export function getEnemyFoldersForScope(scopeCampId='__templates__'){
+  const sc=String(scopeCampId||'__templates__').trim()||'__templates__';
+  const all=normalizeEnemyFolders(CLOUD.registry?.enemyFolders);
+  return all.filter(f=>f.campId===sc).sort((a,b)=>a.name.localeCompare(b.name,'de'));
+}
+export async function createEnemyFolder(scopeCampId='__templates__', name=''){
+  const sc=String(scopeCampId||'__templates__').trim()||'__templates__';
+  const clean=String(name||'').trim().slice(0,60);
+  if(!clean){ toast('Bitte einen Ordnernamen eingeben.'); return null; }
+  const canDo=sc==='__templates__'?canToggleEnemyStatus():canManageCampaign(sc);
+  if(!canDo){ toast('🔒 Nur Spielleitung oder Admin können Gegner-Ordner verwalten.'); return null; }
+  const list=normalizeEnemyFolders(CLOUD.registry?.enemyFolders);
+  if(list.some(f=>f.campId===sc&&f.name.toLowerCase()===clean.toLowerCase())){
+    toast(`⚠️ Ordner „${clean}“ existiert bereits.`);
+    return null;
+  }
+  const nf={ id:'ef_'+uid(), name:clean, campId:sc, updatedAtMs:Date.now() };
+  list.push(nf);
+  CLOUD.registry.enemyFolders=list;
+  saveRegistryLocal();
+  toast(`📁 Ordner „${clean}“ erstellt.`);
+  hooks.renderMain?.();
+  await syncCloudRegistry(true);
+  return nf;
+}
+export async function renameEnemyFolder(folderId, newName=''){
+  const fid=String(folderId||'').trim();
+  const clean=String(newName||'').trim().slice(0,60);
+  if(!fid||!clean) return false;
+  const list=normalizeEnemyFolders(CLOUD.registry?.enemyFolders);
+  const f=list.find(x=>x.id===fid);
+  if(!f) return false;
+  const canDo=f.campId==='__templates__'?canToggleEnemyStatus():canManageCampaign(f.campId);
+  if(!canDo){ toast('🔒 Keine Berechtigung zum Umbenennen dieses Ordners.'); return false; }
+  f.name=clean;
+  f.updatedAtMs=Date.now();
+  CLOUD.registry.enemyFolders=list;
+  saveRegistryLocal();
+  toast(`✏️ Ordner umbenannt in „${clean}“.`);
+  hooks.renderMain?.();
+  await syncCloudRegistry(true);
+  return true;
+}
+export async function deleteEnemyFolder(folderId){
+  const fid=String(folderId||'').trim();
+  if(!fid) return false;
+  const list=normalizeEnemyFolders(CLOUD.registry?.enemyFolders);
+  const f=list.find(x=>x.id===fid);
+  if(!f) return false;
+  const canDo=f.campId==='__templates__'?canToggleEnemyStatus():canManageCampaign(f.campId);
+  if(!canDo){ toast('🔒 Keine Berechtigung zum Löschen dieses Ordners.'); return false; }
+  CLOUD.registry.enemyFolders=list.filter(x=>x.id!==fid);
+  const affectedIds=[];
+  Object.entries(CLOUD.registry.enemyMeta||{}).forEach(([cid,em])=>{
+    if(em&&em.folderByCamp&&em.folderByCamp[f.campId]===fid){
+      delete em.folderByCamp[f.campId];
+      em.updatedAtMs=Date.now();
+      affectedIds.push(cid);
+    }
+  });
+  (CLOUD.list||[]).forEach(ch=>{
+    if(ch&&affectedIds.includes(ch.id)&&ch.enemyMeta?.folderByCamp){
+      delete ch.enemyMeta.folderByCamp[f.campId];
+    }
+  });
+  if(CLOUD.gmEnemyFolderByCamp&&CLOUD.gmEnemyFolderByCamp[f.campId]===fid){
+    CLOUD.gmEnemyFolderByCamp[f.campId]='';
+  }
+  saveRegistryLocal();
+  toast(`🗑️ Ordner „${f.name}“ gelöscht (Gegner wurden auf die Hauptebene verschoben).`);
+  hooks.renderMain?.();
+  await syncCloudRegistry(true);
+  return true;
+}
+export async function moveEnemyToFolder(charId, scopeCampId='__templates__', folderId=''){
+  const cid=String(charId||'').trim();
+  const sc=String(scopeCampId||'__templates__').trim()||'__templates__';
+  const fid=String(folderId||'').trim();
+  if(!cid) return false;
+  const canDo=sc==='__templates__'?canManageEnemySheet(cid):canManageCampaign(sc);
+  if(!canDo){ toast('🔒 Keine Berechtigung zum Verschieben in Ordner.'); return false; }
+  const folderObj=fid?getEnemyFoldersForScope(sc).find(f=>f.id===fid):null;
+  const ch=(CLOUD.list||[]).find(x=>x&&x.id===cid);
+  const nm=ch?.name||(S?.charId===cid?S.profile?.name:'')||'Gegner';
+  await updateEnemyMetaCloud(cid,m=>{
+    if(!m.folderByCamp||typeof m.folderByCamp!=='object') m.folderByCamp={};
+    if(folderObj) m.folderByCamp[sc]=folderObj.id;
+    else delete m.folderByCamp[sc];
+  },folderObj?`📁 „${nm}“ in Ordner „${folderObj.name}“ verschoben`:`🏠 „${nm}“ auf die Hauptebene verschoben`);
+  return true;
 }
 export async function cloneEnemyToCampaign(srcCharId,campId=''){
   if(!CLOUD.currentUser&&!CLOUD.isAdmin){toast('🔒 Bitte zuerst anmelden.');return null;}
@@ -4236,7 +4477,7 @@ export function renderNotifBellBtnHtml(compact=false){
     ?`${cnt>0?'inline-flex':'hidden'} absolute -top-1 -right-1 items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-black tabular leading-none shadow`
     :`${cnt>0?'inline-flex':'hidden'} items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black tabular leading-none`;
   const ariaLbl=`Benachrichtigungen öffnen${cnt>0?` (${cnt} ungelesen)`:''}`;
-  return `<button type="button" data-action="open-notifs" aria-label="${esc(ariaLbl)}" data-tip="Benachrichtigungen (Patchnotes &amp; Feedback)" class="btn relative ${szCls} ${cnt>0?'border-amber-400/70 bg-amber-500/15 text-amber-200':'bdr-acc bg-acc-soft'}">🔔<span data-notif-cnt="1" class="${badgeCls}">${cnt}</span></button>`;
+  return `<a href="?lobby=1&amp;modal=notifs" data-action="open-notifs" aria-label="${esc(ariaLbl)}" data-tip="Benachrichtigungen (Patchnotes &amp; Feedback) – Mittelklick / Rechtsklick = neuer Tab" class="btn relative ${szCls} ${cnt>0?'border-amber-400/70 bg-amber-500/15 text-amber-200':'bdr-acc bg-acc-soft'}">🔔<span data-notif-cnt="1" class="${badgeCls}">${cnt}</span></a>`;
 }
 export function renderNotifsModalHtml(){
   if(!(CLOUD.currentUser||CLOUD.isAdmin)){

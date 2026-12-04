@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, S, D, UI
+  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, findStatusDef, describeArmorTagModsShort, S, D, UI
 } from './state.js';
 import {
   getEffectiveWeaponAmmo
@@ -18,13 +18,15 @@ export const getTagDesc=(list,name,x,sheet=S)=>{
   const found=findEqTagDef(name,list,sheet);
   const raw=found?.desc||'Keine Beschreibung hinterlegt.';
   const prev=formatTagW3Preview(list,name,x,sheet);
-  if(hasTagX(name)&&x!==undefined&&x!=='') return `${fmtTagLabel(name,x)}\n${raw.replace(/\bX\b/g,String(x))}${prev}`;
-  return `${name}\n${raw}${prev}`;
+  const modLines=describeArmorTagModsShort(found,hasTagX(name)&&x!==undefined&&x!==''?toInt(x,1):null);
+  const modSuffix=modLines.length?`\nBausteine: ${modLines.join(' · ')}`:'';
+  if(hasTagX(name)&&x!==undefined&&x!=='') return `${fmtTagLabel(name,x)}\n${raw.replace(/\bX\b/g,String(x))}${modSuffix}${prev}`;
+  return `${name}\n${raw}${modSuffix}${prev}`;
 };
 export function getStatusEffValues(k,sheet=S){
-  const def=STATUS_DEFS.find(d=>d.k===k);
-  if(!def) return {active:false,stacks:1,iniDir:1,autoStat:0,effStat:0,hasStatOvr:false,autoAdv:0,effAdv:0,hasAdvOvr:false};
-  const st=sheet.statusEffects?.[k]||{active:false,stacks:1,iniDir:1,statOvr:'',advOvr:''};
+  const def=STATUS_DEFS.find(d=>d.k===k)||findStatusDef(k,sheet);
+  if(!def) return {active:false,stacks:1,iniDir:1,autoStat:0,effStat:0,hasStatOvr:false,autoAdv:0,effAdv:0,hasAdvOvr:false,rulesPaused:false,failCount:0,source:'manual'};
+  const st=sheet.statusEffects?.[k]||{active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
   const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
   const iniDir=toInt(st.iniDir,1)<0?-1:1;
   const hasStat=Boolean(def.statKey);
@@ -35,15 +37,21 @@ export function getStatusEffValues(k,sheet=S){
   const autoAdv=hasAdv?(def.baseAdv*stacks):0;
   const hasAdvOvr=hasAdv&&st.advOvr!==undefined&&st.advOvr!==null&&String(st.advOvr).trim()!=='';
   const effAdv=hasAdv?Math.max(0,hasAdvOvr?toInt(st.advOvr,autoAdv):autoAdv):0;
-  return {def,st,active:Boolean(st.active),stacks,iniDir,autoStat,effStat,hasStatOvr,autoAdv,effAdv,hasAdvOvr};
+  return {def,st,active:Boolean(st.active),stacks,iniDir,autoStat,effStat,hasStatOvr,autoAdv,effAdv,hasAdvOvr,rulesPaused:Boolean(st.rulesPaused),failCount:Math.max(0,toInt(st.failCount,0)),source:st.source==='deploy'?'deploy':'manual'};
 }
 
 export const cresName=(sheet=S)=>String(sheet.customRes?.name||'').trim()||'Benutzerdefiniert';
 export const makeExtraSec=(idx=1)=>({id:uid(),name:`Ressource ${idx}`,current:3,max:3,color:COL_PRESETS[(idx+5)%COL_PRESETS.length]||'#34d399'});
 export const getExtraSecName=ex=>String(ex?.name||'').trim()||'Ressource';
-export const getResLabel=(k,sheet=S)=>{if(String(k||'').startsWith('ex_')){const ex=(sheet.extraSecList||[]).find(x=>'ex_'+x.id===k);return ex?getExtraSecName(ex):k;}return ({ap:'AP',map:'mAP',lp:'LP',mlp:'mLP',cres:cresName(sheet),bst:'BSt'})[k]||k;};
+export const getResLabel=(k,sheet=S)=>{
+  const ks=String(k||'');
+  if(ks.startsWith('ex_')){const ex=(sheet.extraSecList||[]).find(x=>'ex_'+x.id===ks);return ex?getExtraSecName(ex):ks;}
+  if(ks.startsWith('stres_')){const def=findStatusDef(ks.slice(6),sheet);return def?`${def.icon?def.icon+' ':''}${def.name}`:ks.slice(6);}
+  return ({ap:'AP',map:'mAP',lp:'LP',mlp:'mLP',cres:cresName(sheet),bst:'BSt'})[ks]||ks;
+};
 export function getAvailableUseResources(sheet=S){
-  const base=['ap','map','lp','mlp','cres',...(sheet.extraSecList||[]).map(ex=>'ex_'+ex.id)];
+  const statusRes=(Array.isArray(sheet.customStatusDefs)?sheet.customStatusDefs:[]).filter(d=>d&&d.isResource).map(d=>'stres_'+d.k);
+  const base=['ap','map','lp','mlp','cres',...(sheet.extraSecList||[]).map(ex=>'ex_'+ex.id),...statusRes];
   const extra=(sheet.useResList||[]).map(r=>String(r||'').trim()).filter(Boolean);
   const keys=[...new Set([...base,...extra])];
   return keys.map(k=>({res:k,label:getResLabel(k,sheet),color:getSecCol(k,sheet)||'var(--acc)'}));
@@ -94,6 +102,13 @@ export function getEffectivePoolCap(resKey,M=null,sheet=S){
   else if(key.startsWith('ex_')){
     const ex=(sheet.extraSecList||[]).find(x=>'ex_'+x.id===key);
     fullMax=ex?getExtraSecMax(ex,mods,sheet):0;
+  }else if(key.startsWith('stres_')){
+    const def=findStatusDef(key.slice(6),sheet);
+    const expr=String(def?.maxStacksExpr||'').trim();
+    if(expr){
+      const ev=evalDynamicFormula(expr,mods,sheet);
+      fullMax=ev&&ev.ok&&Number.isFinite(ev.value)?Math.max(0,Math.floor(ev.value)):Math.max(0,toInt(expr,99));
+    }else fullMax=def?.stackable===false?1:99;
   }
   const R=getReservedTotals(sheet);
   const reserved=R.byRes[key]||0;
@@ -302,9 +317,19 @@ export function getDynamicVarEntries(M=null,sheet=S,opts={}){
   addVar('Bewegung',getPrimaryMoveBew(mods,sheet));
   addVar('Bew',getPrimaryMoveBew(mods,sheet));
   addVar('LP-Regeneration',getLpRegen(mods,sheet));
+  addVar('LP-Regen',getLpRegen(mods,sheet));
   addVar('LP-Reg',getLpRegen(mods,sheet));
+  addVar('Regeneration',getLpRegen(mods,sheet));
+  addVar('Regen',getLpRegen(mods,sheet));
   addVar('mLP-Regeneration',getMlpRegen(mods,sheet));
+  addVar('mLP-Regen',getMlpRegen(mods,sheet));
   addVar('mLP-Reg',getMlpRegen(mods,sheet));
+  addVar('mRegeneration',getMlpRegen(mods,sheet));
+  addVar('mRegen',getMlpRegen(mods,sheet));
+  addVar('LP-Akt',toInt(sheet.secondary?.lpCurrent,0));
+  addVar('mLP-Akt',toInt(sheet.secondary?.mlpCurrent,0));
+  addVar('AP-Akt',toInt(sheet.secondary?.apCurrent,0));
+  addVar('mAP-Akt',toInt(sheet.secondary?.mapCurrent,0));
   addVar('Rüstungsschutz',mods.armor||0);
   if(!skipArmor){
     const mRsTot=getMentalArmorSummary(mods,sheet).total;
@@ -320,6 +345,12 @@ export function getDynamicVarEntries(M=null,sheet=S,opts={}){
     addVar(`${nm}-Max`,mx);
     addVar(nm,mx);
   });
+  if(opts?.extraVars&&typeof opts.extraVars==='object'){
+    Object.entries(opts.extraVars).forEach(([vk,vv])=>{
+      const numV=Number(vv);
+      if(Number.isFinite(numV)) addVar(vk,numV);
+    });
+  }
   entries.sort((a,b)=>b.low.length-a.low.length);
   return entries;
 }
@@ -330,6 +361,7 @@ export function evalDynamicFormula(expr,M=null,sheet=S,opts={}){
   if(!rawExpr) return fail('Leere Formel');
   if(rawExpr.length>240) return fail('Formel zu lang');
   const vars=getDynamicVarEntries(mods,sheet,opts);
+  const hasXVar=vars.some(v=>v.low==='x');
   const lowSrc=rawExpr.toLowerCase();
   const tokens=[];
   let i=0;
@@ -386,8 +418,16 @@ export function evalDynamicFormula(expr,M=null,sheet=S,opts={}){
     }
     if((ch==='x'||ch==='X')&&prevIsVal()){
       const nxt=rawExpr[i+1]||'';
-      if(!isDynWordChar(nxt)||/[0-9(]/.test(nxt)||((prevType()==='num'||prevType()==='rparen')&&startsWithKnownTerm(i+1))){
+      const afterSkip=rawExpr.slice(i+1).trimStart();
+      const followedByOperand=/^[0-9(]/.test(afterSkip)||startsWithKnownTerm(rawExpr.length-afterSkip.length);
+      if(followedByOperand&&(!isDynWordChar(nxt)||/[0-9(]/.test(nxt)||((prevType()==='num'||prevType()==='rparen')&&startsWithKnownTerm(i+1)))){
         tokens.push({t:'op',op:'*'});
+        i++;
+        continue;
+      }else if(hasXVar&&!isDynWordChar(nxt)){
+        tokens.push({t:'op',op:'*'});
+        const xv=vars.find(v=>v.low==='x');
+        tokens.push({t:'var',name:xv.name,val:xv.val,raw:ch});
         i++;
         continue;
       }
@@ -937,7 +977,7 @@ export function calcActiveMods(sheet=S){
   const cached=_modsCacheMap.get(target);
   if(cached) return cached;
   const keys=['ST','KO','PR','GW','WA','IN','AU','WK','lpMax','mlpMax','lpRegen','mlpRegen','ini','apMax','mapMax','cresMax','spMod','woundLight','woundMedium','woundHeavy','traumaLight','traumaMedium','traumaHeavy','bst','moveBase','armor','mentalArmor','testTh','critHit','critAll'];
-  const M={src:{},extraSec:{},advDis:[],crits:[],customSit:[],zoneArmor:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
+  const M={src:{},extraSec:{},advDis:[],crits:[],customSit:[],zoneArmor:[],rollTwice:[],statusDmgOut:[],statusDmgIn:[],statusRollMod:[],blockRestLp:[],blockRestMlp:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
   (target.extraSecList||[]).forEach(x=>{M.extraSec[x.id]=0;M.src['ex_'+x.id]=[];});
   const add=(k,v,it,isAug)=>{if(!v)return;M[k]+=v;const nm=String(it.name||'').trim()||(isAug?'Unbenanntes Augment':'Unbenannte Kraft');M.src[k].push({val:v,name:nm,kind:isAug?'Augment':'Kraft'});};
   const cnLow=cresName(target).toLowerCase();
@@ -1061,11 +1101,231 @@ export function calcActiveMods(sheet=S){
       });
     }
   });
+  const applyNamedStatusStat=(targetName,val,srcNm)=>{
+    if(!val) return;
+    const raw=String(targetName||'').trim(), nl=raw.toLowerCase(), nu=raw.toUpperCase();
+    const pushStat=(k,v)=>{ M[k]+=v; M.src[k].push({val:v,name:srcNm,kind:'Statuseffekt'}); };
+    if(M[nu]!==undefined&&nu.length===2) pushStat(nu,val);
+    else if(nl==='alle attribute') ATTRS.forEach(a=>pushStat(a.k,val));
+    else if(nl==='lp (akt. & max.)'||nl==='lp-max'||nl==='lp'){ pushStat('lpMax',val); M.statusLp+=val; }
+    else if(nl==='lp-max (nur max)') pushStat('lpMax',val);
+    else if(nl==='mlp (akt. & max.)'||nl==='mlp-max'||nl==='mlp'){ pushStat('mlpMax',val); M.statusMlp+=val; }
+    else if(nl==='mlp-max (nur max)') pushStat('mlpMax',val);
+    else if(nl==='ap-max'||nl==='ap') pushStat('apMax',val);
+    else if(nl==='map-max'||nl==='map') pushStat('mapMax',val);
+    else if(nl==='ini'||nl==='initiative') pushStat('ini',val);
+    else if(nl==='bst') pushStat('bst',val);
+    else if(nl==='lp-regen'||nl==='lp-regeneration') pushStat('lpRegen',val);
+    else if(nl==='mlp-regen'||nl==='mlp-regeneration') pushStat('mlpRegen',val);
+    else if(nl==='basis-bewegung'||nl==='bewegung') pushStat('moveBase',val);
+    else if(nl==='grp'||nl==='rüstungsschutz'||nl==='ruestungsschutz') pushStat('armor',val);
+    else if(nl==='gmrp'||nl==='mentale rüstung'||nl==='mentale ruestung') pushStat('mentalArmor',val);
+    else if(nl==='testschwelle') pushStat('testTh',val);
+    else if(nl==='verwundungsschwellen'){ pushStat('woundLight',val); pushStat('woundMedium',val); pushStat('woundHeavy',val); }
+    else if(nl==='verwundung (leicht)') pushStat('woundLight',val);
+    else if(nl==='verwundung (mittel)') pushStat('woundMedium',val);
+    else if(nl==='verwundung (schwer)') pushStat('woundHeavy',val);
+    else if(nl==='traumaschwellen'){ pushStat('traumaLight',val); pushStat('traumaMedium',val); pushStat('traumaHeavy',val); }
+    else if(nl==='trauma (leicht)') pushStat('traumaLight',val);
+    else if(nl==='trauma (mittel)') pushStat('traumaMedium',val);
+    else if(nl==='trauma (schwer)') pushStat('traumaHeavy',val);
+    else if(nl==='kritische ziffer (trefferwürfe)'){ pushStat('critHit',val); M.crits.push({val,scope:'hit',tagLbl:'Krit. Ziffer (Trefferwürfe)',srcName:srcNm,srcKind:'Statuseffekt'}); }
+    else if(nl==='kritische ziffer (alle tests)'){ pushStat('critAll',val); M.crits.push({val,scope:'all',tagLbl:'Krit. Ziffer (Alle Tests)',srcName:srcNm,srcKind:'Statuseffekt'}); }
+    else if(nl===`${cnLow}-max`||nl===cnLow) pushStat('cresMax',val);
+    else{
+      const exMatches=(target.extraSecList||[]).filter(x=>{const xn=getExtraSecName(x).toLowerCase();return nl===`${xn}-max`||nl===xn||raw==='ex_'+x.id;});
+      exMatches.forEach(ex=>{ M.extraSec[ex.id]=(M.extraSec[ex.id]||0)+val; M.src['ex_'+ex.id].push({val,name:srcNm,kind:'Statuseffekt'}); });
+    }
+  };
+  const customStatusList=Array.isArray(target.customStatusDefs)?target.customStatusDefs:[];
+  const evalCustomStatusDef=(def,stacks,srcPrefix,visited,iniDirOpt=1)=>{
+    if(!def||!def.k||visited.has(def.k)) return;
+    visited.add(def.k);
+    const srcNm=srcPrefix||`${def.name}${def.stackable!==false&&stacks>1?` (${stacks}×)`:''}`;
+    const stObj=target.statusEffects?.[def.k];
+    const dirSign=toInt(stObj?.iniDir,iniDirOpt)<0?-1:1;
+    const fOpts={extraVars:{X:stacks,Stapel:stacks}};
+    (Array.isArray(def.modules)?def.modules:[]).forEach(mod=>{
+      if(!mod||!mod.type) return;
+      if(mod.type==='stat'){
+        const rawExpr=String(mod.val??'0').trim();
+        let baseV=0;
+        if(/^[+-]?\d+$/.test(rawExpr)) baseV=toInt(rawExpr,0);
+        else{
+          const ev=evalDynamicFormula(rawExpr,M,target,fOpts);
+          baseV=ev&&ev.ok&&Number.isFinite(ev.value)?Math.trunc(ev.value):toInt(rawExpr,0);
+        }
+        const signedBase=mod.signChoice?(Math.abs(baseV)*dirSign):baseV;
+        const totalV=signedBase*(mod.perStack?stacks:1);
+        applyNamedStatusStat(mod.target,totalV,srcNm);
+      }else if(mod.type==='roll_mod'){
+        const amt=toInt(mod.val,1)*(mod.perStack?stacks:1);
+        if(!amt) return;
+        const scope=['all','hit','defense','attr','skill'].includes(mod.scope)?mod.scope:'all';
+        const attrKeyList=scope==='attr'
+          ?(Array.isArray(mod.attrKeys)&&mod.attrKeys.length?mod.attrKeys:(mod.attrKey?[mod.attrKey]:[]))
+          :[''];
+        const scopeLbl=scope==='hit'?'Trefferwürfe':scope==='defense'?'Abwehr':scope==='attr'?`alle ${attrKeyList.join('/')||'?'}‑Tests`:scope==='skill'?(mod.skillName||'Fertigkeit'):'Alle Tests';
+        if(mod.kind==='th'){
+          M.testTh+=amt;
+          M.src.testTh.push({val:amt,name:srcNm,kind:'Statuseffekt'});
+        }else if(mod.kind==='rollmod'){
+          attrKeyList.forEach(ak=>{
+            M.statusRollMod.push({val:amt,scope,attrKey:ak||'',skillName:mod.skillName||'',label:mod.sitLabel||scopeLbl,srcName:srcNm,srcKind:'Statuseffekt'});
+          });
+        }else{
+          const absVal=Math.abs(amt);
+          const effKind=mod.kind==='ignore_dis'?'ignore_dis':(mod.kind==='adv'?'adv':'dis');
+          if(mod.situational){
+            const sLbl=String(mod.sitLabel||'').trim()||`${def.name}${scope!=='all'?` (${scopeLbl})`:''}`;
+            if(scope==='attr'&&attrKeyList.length>1){
+              attrKeyList.forEach(ak=>{
+                M.customSit.push({
+                  raw:`[Status: ${def.name}]`,
+                  val:absVal,
+                  kind:effKind==='ignore_dis'?'reduce_dis':effKind,
+                  sitLabel:sLbl,
+                  scope:'attr',
+                  label:sLbl,
+                  attrKey:ak,
+                  skillId:'',
+                  skillName:'',
+                  srcName:srcNm,
+                  srcKind:'Statuseffekt',
+                  srcId:`cst_${def.k}_${mod.id||''}_${ak}`
+                });
+              });
+            }else{
+              M.customSit.push({
+                raw:`[Status: ${def.name}]`,
+                val:absVal,
+                kind:effKind==='ignore_dis'?'reduce_dis':effKind,
+                sitLabel:sLbl,
+                scope,
+                label:sLbl,
+                attrKey:attrKeyList[0]||'',
+                skillId:'',
+                skillName:mod.skillName||'',
+                srcName:srcNm,
+                srcKind:'Statuseffekt',
+                srcId:`cst_${def.k}_${mod.id||''}`
+              });
+            }
+          }else{
+            attrKeyList.forEach(ak=>{
+              const oneLbl=scope==='attr'&&ak?`alle ${ak}-Tests`:(mod.sitLabel||scopeLbl);
+              M.advDis.push({
+                raw:`${fmtSign(absVal)} ${effKind==='dis'?'Nachteil':effKind==='ignore_dis'?'Nachteil ignorieren':'Vorteil'} (${oneLbl})`,
+                val:absVal,
+                kind:effKind,
+                scope,
+                attrKey:ak||'',
+                skillId:'',
+                skillName:mod.skillName||'',
+                label:oneLbl,
+                srcName:srcNm,
+                srcKind:'Statuseffekt'
+              });
+            });
+          }
+        }
+      }else if(mod.type==='roll_twice'){
+        M.rollTwice.push({
+          pick:mod.pick==='highest'?'highest':'lowest',
+          scope:['all','hit','defense'].includes(mod.scope)?mod.scope:'all',
+          srcName:srcNm,
+          icon:def.icon||'⚖️',
+          statusKey:def.k
+        });
+      }else if(mod.type==='damage_mod'){
+        const amt=toInt(mod.val,0)*(mod.perStack!==false?stacks:1);
+        if(!amt) return;
+        const entry={
+          val:amt,
+          pool:['all','lp','mlp','ap','map'].includes(mod.pool)?mod.pool:'all',
+          dmgTypes:String(mod.dmgTypes||'').trim(),
+          srcName:srcNm,
+          icon:def.icon||'💥',
+          statusKey:def.k
+        };
+        if(mod.dir==='incoming') M.statusDmgIn.push(entry);
+        else M.statusDmgOut.push(entry);
+      }else if(mod.type==='rest_rule'){
+        if(mod.blockLpRegen&&!M.blockRestLp.includes(srcNm)) M.blockRestLp.push(srcNm);
+        if(mod.blockMlpRegen&&!M.blockRestMlp.includes(srcNm)) M.blockRestMlp.push(srcNm);
+      }else if(mod.type==='alias'&&Array.isArray(mod.keys)){
+        mod.keys.forEach(refK=>{
+          const rk=String(refK||'').trim();
+          if(!rk) return;
+          const stdDef=STATUS_DEFS.find(d=>d.k===rk);
+          if(stdDef){
+            if(target.statusEffects?.[rk]?.active) return;
+            const refStacks=stdDef.stackable===false?1:stacks;
+            const refSrc=`${srcNm} (zählt als ${stdDef.name})`;
+            if(stdDef.statKey&&stdDef.baseStat){
+              const sv=stdDef.baseStat*refStacks;
+              if(stdDef.statKey==='lp'){ M.lpMax+=sv; M.statusLp+=sv; M.src.lpMax.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+              else if(stdDef.statKey==='mlp'){ M.mlpMax+=sv; M.statusMlp+=sv; M.src.mlpMax.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+              else if(stdDef.statKey==='bst'){ M.bst+=sv; M.src.bst.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+              else if(stdDef.statKey==='ini'){ M.ini+=sv; M.src.ini.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+            }
+            if(Array.isArray(stdDef.attrs)&&stdDef.attrs.length&&toInt(stdDef.baseAdv,0)>0){
+              const av=toInt(stdDef.baseAdv,0)*refStacks;
+              stdDef.attrs.forEach(ak=>{
+                M.advDis.push({raw:`+${av} ${stdDef.isPos?'Vorteil':'Nachteil'} (${ak})`,val:av,kind:stdDef.isPos?'adv':'dis',scope:'attr',attrKey:ak,label:`alle ${ak}-Tests`,srcName:refSrc,srcKind:'Statuseffekt'});
+              });
+            }
+          }else{
+            const custDef=customStatusList.find(d=>d&&d.k===rk);
+            if(custDef&&!target.statusEffects?.[rk]?.active){
+              evalCustomStatusDef(custDef,custDef.stackable===false?1:stacks,`${srcNm} (zählt als ${custDef.name})`,visited,dirSign);
+            }
+          }
+        });
+      }
+    });
+  };
+  customStatusList.forEach(def=>{
+    if(!def||!def.k) return;
+    const st=target.statusEffects?.[def.k];
+    if(!st?.active||st.rulesPaused) return;
+    const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
+    evalCustomStatusDef(def,stacks,'',new Set(),toInt(st.iniDir,1));
+  });
   M._sheetCounters=getSheetCounterTotals(target);
   M._armorEqSources=[];
   (target.armors||[]).forEach(ar=>{
     if(ar&&ar.equipped!==false&&Array.isArray(ar.tags)&&ar.tags.length){
-      ar.tags.forEach(tg=>M._armorEqSources.push(analyzeEqTagTooltip(tg,target.armorTagList,'armor',ar,target)));
+      const arName=String(ar.name||'').trim()||'Rüstung';
+      ar.tags.forEach(tg=>{
+        M._armorEqSources.push(analyzeEqTagTooltip(tg,target.armorTagList,'armor',ar,target));
+        const def=findEqTagDef(tg?.name,target.armorTagList,target);
+        if(!Array.isArray(def?.mods)||!def.mods.length) return;
+        const xVal=toInt(tg?.x,1);
+        const tagLbl=fmtTagLabel(tg?.name||'',hasTagX(tg?.name||'')?xVal:tg?.x);
+        const srcNm=`${arName} • ${tagLbl}`;
+        def.mods.forEach(m=>{
+          if(!m||m.type!=='stat'||!m.target) return;
+          const t=String(m.target).trim();
+          const rawV=t==='moveBase'?toFlt(m.val,0):toInt(m.val,0);
+          const v=m.perX?rawV*xVal:rawV;
+          if(!v) return;
+          if(t==='ALL_ATTR'){
+            ATTRS.forEach(a=>{M[a.k]+=v;M.src[a.k].push({val:v,name:srcNm,kind:'Rüstungs-Tag'});});
+          }else if(t.startsWith('ex_')){
+            const exId=t.slice(3);
+            if(M.extraSec[exId]!==undefined){
+              M.extraSec[exId]+=v;
+              if(!M.src[t]) M.src[t]=[];
+              M.src[t].push({val:v,name:srcNm,kind:'Rüstungs-Tag'});
+            }
+          }else if(M[t]!==undefined){
+            M[t]+=v;
+            if(!M.src[t]) M.src[t]=[];
+            M.src[t].push({val:v,name:srcNm,kind:'Rüstungs-Tag'});
+          }
+        });
+      });
     }
   });
   const procEqMods=(list,srcKind,fallbackName,isInv=false)=>{
@@ -1143,9 +1403,46 @@ export function findEqTagDef(name,primaryList,sheet=S){
   const low=String(name||'').trim().toLowerCase();
   for(const lst of [primaryList,sheet.weaponTagList,sheet.ammoTagList,sheet.armorTagList]){
     const f=(lst||[]).find(t=>t&&t.name.toLowerCase()===low);
-    if(f&&f.desc) return f;
+    if(f&&(f.desc||(Array.isArray(f.mods)&&f.mods.length))) return f;
   }
   return (primaryList||[]).find(t=>t&&t.name.toLowerCase()===low)||null;
+}
+export function getArmorTagProtBonus(ar,dmgOpt,pool='lp',sheet=S){
+  const out={grp:0,spec:0,notes:[]};
+  if(!ar||!Array.isArray(ar.tags)||!ar.tags.length) return out;
+  const targetList=Array.isArray(sheet?.armorTagList)?sheet.armorTagList:S.armorTagList;
+  ar.tags.forEach(tg=>{
+    if(!tg||!tg.name) return;
+    const def=findEqTagDef(tg.name,targetList,sheet);
+    if(!Array.isArray(def?.mods)||!def.mods.length) return;
+    const xVal=toInt(tg.x,1);
+    const tagLbl=fmtTagLabel(tg.name,hasTagX(tg.name)?xVal:tg.x);
+    def.mods.forEach(m=>{
+      if(!m||m.type!=='prot_mod') return;
+      const v=m.perX?toInt(m.val,0)*xVal:toInt(m.val,0);
+      if(!v) return;
+      if(pool==='mlp'){
+        if(m.target==='mental'){out.spec+=v;out.notes.push(`${tagLbl} ${fmtSign(v)}`);}
+        return;
+      }
+      if(m.target==='grp'){
+        out.grp+=v;out.notes.push(`${tagLbl} ${fmtSign(v)} gRP`);
+      }else if(m.target==='all_phys'&&(dmgOpt?.key==='cut'||dmgOpt?.key==='pierce'||dmgOpt?.key==='impact'||dmgOpt?.key==='impact_cut'||dmgOpt?.key==='impact_pierce')){
+        out.spec+=v;out.notes.push(`${tagLbl} ${fmtSign(v)}`);
+      }else if(m.target==='cut'&&(dmgOpt?.key==='cut'||dmgOpt?.key==='impact_cut')){
+        out.spec+=v;out.notes.push(`${tagLbl} ${fmtSign(v)}`);
+      }else if(m.target==='pierce'&&(dmgOpt?.key==='pierce'||dmgOpt?.key==='impact_pierce')){
+        out.spec+=v;out.notes.push(`${tagLbl} ${fmtSign(v)}`);
+      }else if(m.target==='impact'&&(dmgOpt?.key==='impact'||dmgOpt?.key==='impact_cut'||dmgOpt?.key==='impact_pierce')){
+        out.spec+=v;out.notes.push(`${tagLbl} ${fmtSign(v)}`);
+      }else if(m.target==='custom'&&dmgOpt?.isCustom){
+        const cLow=String(dmgOpt.customLabel||'').trim().toLowerCase();
+        const mLow=String(m.dmgType||'').trim().toLowerCase();
+        if(cLow&&mLow&&cLow===mLow){out.spec+=v;out.notes.push(`${tagLbl} ${fmtSign(v)}`);}
+      }
+    });
+  });
+  return out;
 }
 export const RE_OPP_DEF=/\b(?:gegnerisch\w*\s+(?:abwehr|parade|parieren|block|ausweich|verteidigung)\w*|(?:abwehr|parade|parieren|block(?:en)?|ausweich|verteidigung)(?:[-\s]*(?:und|oder|\/|,)[-\s]*(?:abwehr|parade|parieren|block(?:en)?|ausweich)\w*)?(?:versuche?n?|tests?|proben?|w(?:ü|ue)rfe?n?)?\s+(?:des\s+(?:gegners|ziels|feindes)|(?:haben\s+|sind\s+|erhalten\s+|bekommen\s+)?gegen\s+(?:diese[n]?|die|den)\s+(?:waffe|angriff|schuss|treffer|munition|bolzen|pfeil|attacke)))/i;
 export const RE_OPP_ATK=/\b(?:gegnerisch\w*\s+(?:angriff\w*|trefferw(?:ü|ue)rf\w*|attacke\w*|sch(?:ü|ue)ss\w*)|(?:angriff\w*|trefferw(?:ü|ue)rf\w*|attacke\w*)\s+(?:des\s+gegners|(?:haben\s+|sind\s+)?gegen\s+(?:dich|den\s+tr[äa]ger|diese\s+r[üu]stung)))/i;
@@ -1171,11 +1468,40 @@ export function analyzeEqTagTooltip(tg,tagList,itemKind='weapon',itemObj=null,sh
   const rawName=String(tg.name||'').trim(), baseName=rawName.replace(/\(\s*X\s*\)/i,'').trim(), baseLow=baseName.toLowerCase();
   const xVal=toInt(tg.x,1), tagLbl=fmtTagLabel(rawName,hasTagX(rawName)?xVal:tg.x);
   const def=findEqTagDef(rawName,tagList,sheet), rawDesc=String(def?.desc||'').trim();
+  const srcLabel=itemObj?String(itemObj.name||'').trim()||({weapon:'Waffe',ammo:'Munition',armor:'Rüstung'}[itemKind]||'Gegenstand'):tagLbl;
+  const srcKind={weapon:'Waffen-Tag',ammo:'Munitions-Tag',armor:'Rüstungs-Tag'}[itemKind]||'Tag';
+  const structRollMods=Array.isArray(def?.mods)?def.mods.filter(m=>m&&m.type==='roll_mod'):[];
+  if(structRollMods.length){
+    const scLblMap={all:'Alle Proben',hit:'Trefferwürfe',defense:'Abwehr',dodge:'Ausweichen',parry:'Parieren',block:'Blocken'};
+    structRollMods.forEach((m,mi)=>{
+      const rawV=toInt(m.val,0);
+      const effV=m.perX?rawV*xVal:rawV;
+      if(!effV) return;
+      const scope=m.scope||'all';
+      const baseEntry={scope,tagLbl,tagBaseLow:baseLow,srcName:`${srcLabel} • ${tagLbl}`,srcKind};
+      if(scope==='attr') baseEntry.attrKey=m.attrKey||'GW';
+      else if(scope==='skill') baseEntry.skillName=m.skillName||'';
+      if(m.kind==='rollmod'){
+        res.rollMods.push({...baseEntry,val:effV});
+      }else if(m.kind==='crit'){
+        res.crits.push({...baseEntry,val:effV});
+      }else{
+        const absV=Math.abs(effV);
+        const kind=m.kind==='dis'?'dis':'adv';
+        const lbl=scope==='attr'?`${baseEntry.attrKey}-Tests`:(scope==='skill'?(baseEntry.skillName||'Fertigkeit'):(scLblMap[scope]||scope));
+        const modObj={...baseEntry,val:absV,kind,label:lbl};
+        if(m.situational){
+          modObj.sitKey=`artag_${m.id||mi}_${baseLow}`;
+          modObj.sitLabel=m.sitLabel||`🛡️ ${tagLbl} (${lbl})`;
+        }
+        res.mods.push(modObj);
+      }
+    });
+    return res;
+  }
   if(!rawDesc) return res;
   let txt=rawDesc.replace(/(?:1\s+(?:Vorteil|Nachteil)\s*)?\(\s*bzw\.\s*X\s+(Vorteil(?:e|en)?|Nachteil(?:e|en)?)\s*\)/gi,(_,w)=>`${xVal} ${w}`);
   txt=txt.replace(/\(\s*X\s*\)/gi,`(${xVal})`).replace(/\bX\b/g,String(xVal));
-  const srcLabel=itemObj?String(itemObj.name||'').trim()||({weapon:'Waffe',ammo:'Munition',armor:'Rüstung'}[itemKind]||'Gegenstand'):tagLbl;
-  const srcKind={weapon:'Waffen-Tag',ammo:'Munitions-Tag',armor:'Rüstungs-Tag'}[itemKind]||'Tag';
   const sents=txt.split(/(?<=[.!])\s+|\n+/).map(s=>s.trim()).filter(Boolean);
   sents.forEach(sent=>{
     if(baseLow==='schwungvoll'||RE_EQ_ROLL_MOD.test(sent)){
@@ -1399,13 +1725,13 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
     }
     return false;
   };
-  let autoAdv=0,autoDis=0;
+  let autoAdv=0,autoDis=0,ignoreDisTotal=0;
   const src=[];
   list.forEach(e=>{
     if(matchesScope(e)&&e.val){
-      if(e.kind==='dis') autoDis+=e.val;
-      else autoAdv+=e.val;
-      src.push(e);
+      if(e.kind==='dis'){ autoDis+=e.val; src.push(e); }
+      else if(e.kind==='ignore_dis'){ ignoreDisTotal+=e.val; src.push({...e,kind:'dis',val:-e.val}); }
+      else { autoAdv+=e.val; src.push(e); }
     }
   });
   const sitActive=ctx.sitActive||{};
@@ -1623,7 +1949,47 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
       });
     }
   }
-  return {autoAdv:Math.max(0,autoAdv),autoDis:Math.max(0,autoDis),rawAutoAdv:autoAdv,rawAutoDis:autoDis,src,autoCrit,critSrc,autoRollMod,rollModSrc,sitOptions,matchedPrep,pausedPrep,powerTargetMod};
+  if(ignoreDisTotal>0) autoDis=Math.max(0,autoDis-ignoreDisTotal);
+  (mods.statusRollMod||[]).forEach(rm=>{
+    if(!rm||!rm.val) return;
+    if(matchesScope(rm)){
+      autoRollMod+=rm.val;
+      rollModSrc.push({val:rm.val,srcName:rm.srcName,srcKind:rm.srcKind||'Statuseffekt',label:rm.label||''});
+    }
+  });
+  const rtLow=[], rtHigh=[];
+  (mods.rollTwice||[]).forEach(rt=>{
+    if(!rt||!matchesScope({scope:rt.scope||'all'})) return;
+    if(rt.pick==='highest') rtHigh.push(rt);
+    else rtLow.push(rt);
+  });
+  const rtCanceled=Boolean(rtLow.length&&rtHigh.length);
+  const rollTwice={
+    pick:rtCanceled?null:(rtLow.length?'lowest':(rtHigh.length?'highest':null)),
+    canceled:rtCanceled,
+    lowestSrc:rtLow,
+    highestSrc:rtHigh
+  };
+  return {autoAdv:Math.max(0,autoAdv),autoDis:Math.max(0,autoDis),rawAutoAdv:autoAdv,rawAutoDis:autoDis,src,autoCrit,critSrc,autoRollMod,rollModSrc,sitOptions,matchedPrep,pausedPrep,powerTargetMod,rollTwice};
+}
+export function getStatusDamageMods(dir='outgoing',pool='lp',dmgTypeLabel='',sheet=S,M=null){
+  const mods=M||calcActiveMods(sheet);
+  const list=dir==='incoming'?(mods.statusDmgIn||[]):(mods.statusDmgOut||[]);
+  const pLow=String(pool||'lp').trim().toLowerCase();
+  const dtLow=String(dmgTypeLabel||'').trim().toLowerCase();
+  const items=[];
+  let total=0;
+  list.forEach(entry=>{
+    if(!entry||!entry.val) return;
+    if(entry.pool&&entry.pool!=='all'&&entry.pool!==pLow) return;
+    if(entry.dmgTypes){
+      const allowed=entry.dmgTypes.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+      if(allowed.length&&(!dtLow||!allowed.some(t=>dtLow.includes(t)))) return;
+    }
+    total+=entry.val;
+    items.push(entry);
+  });
+  return {total,items};
 }
 export function formatPreparationLabel(p,sheet=S){
   if(!p||typeof p!=='object') return 'Aktion';
@@ -1932,6 +2298,34 @@ export function cleanPwForPowerExport(rawIt,isAug=false){
       }
       return ar;
     })(),
+    extraRolls:(Array.isArray(n.extraRolls)?n.extraRolls:[]).map(r=>{
+      const ar=normActionRoll(r);
+      if(ar.skillId&&!ar.skillName){
+        const sk=(S.skills||[]).find(s=>s&&s.id===ar.skillId);
+        if(sk&&String(sk.name||'').trim()) ar.skillName=String(sk.name).trim();
+      }
+      return {...ar,enabled:true};
+    }),
+    fxDurOn:Boolean(n.fxDurOn),
+    fxDurMode:String(n.fxDurMode||'phases'),
+    fxDurN:Math.max(1,toInt(n.fxDurN,1)),
+    fxDmg:String(n.fxDmg||'0'),
+    fxDmgName:String(n.fxDmgName||''),
+    fxAskDmg:Boolean(n.fxAskDmg),
+    fxAskRes:Boolean(n.fxAskRes),
+    fxAoE:Boolean(n.fxAoE),
+    fxXferOn:Boolean(n.fxXferOn),
+    fxXferKind:n.fxXferKind==='dis'?'dis':'adv',
+    fxXferScope:String(n.fxXferScope||'all'),
+    fxXferAttr:String(n.fxXferAttr||''),
+    fxXferSkillId:String(n.fxXferSkillId||''),
+    fxXferN:Math.max(1,toInt(n.fxXferN,1)),
+    fxHealOn:Boolean(n.fxHealOn),
+    fxHealEffects:Array.isArray(n.fxHealEffects)?clone(n.fxHealEffects):[],
+    fxHealAskAmt:Boolean(n.fxHealAskAmt),
+    fxHealOverMax:Boolean(n.fxHealOverMax),
+    fxSelfStatuses:Array.isArray(n.fxSelfStatuses)?clone(n.fxSelfStatuses):[],
+    fxStatusSpecs:Array.isArray(n.fxStatusSpecs)?clone(n.fxStatusSpecs):[],
     boxH:{desc:toInt(n.boxH?.desc,0),effects:toInt(n.boxH?.effects,0),rules:toInt(n.boxH?.rules,0)}
   };
   if(isAug) out.parentPowerId=String(n.parentPowerId||'');
@@ -2382,7 +2776,12 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
 }
 
 export const getAttrCol=(k,sheet=S)=>{const a=ATTRS.find(x=>x.k===k);return(a&&sheet.attrColors?.[a.g])||'#6aa3d8';};
-export const getSecCol=(k,sheet=S)=>{if(String(k||'').startsWith('ex_')){const ex=(sheet.extraSecList||[]).find(x=>'ex_'+x.id===k);return ex?.color||'#34d399';}return k==='cres'?(sheet.customRes?.color||'#c084fc'):(sheet.secColors?.[k]||DEF_SEC_COLS[k]);};
+export const getSecCol=(k,sheet=S)=>{
+  const ks=String(k||'');
+  if(ks.startsWith('ex_')){const ex=(sheet.extraSecList||[]).find(x=>'ex_'+x.id===ks);return ex?.color||'#34d399';}
+  if(ks.startsWith('stres_')){const def=findStatusDef(ks.slice(6),sheet);return def?.color||'#38bdf8';}
+  return ks==='cres'?(sheet.customRes?.color||'#c084fc'):(sheet.secColors?.[ks]||DEF_SEC_COLS[ks]);
+};
 export const getTrBonus=(k,sheet=S)=>TR_DEFS.reduce((s,b)=>s+(sheet.attributes[k].tr[b.i]?b.b:0),0);
 export function getTrCost(k,i,sheet=S){
   const def=TR_DEFS[i], a=sheet.attributes[k], ms=a.trSp?.[i], mm=a.trMsp?.[i];
@@ -2412,21 +2811,28 @@ export function performSimpleRest(){
   if(mapInfo.reserved>0) resNotes.push(`−${mapInfo.reserved} mAP`);
   const resTxt=resNotes.length?` (🔒 reserviert: ${resNotes.join(', ')})`:'';
   logChron(`🔥 Pause: AP (${S.secondary.apCurrent}/${apCap}${apInfo.reserved?` von ${apInfo.fullMax}`:''}) und mAP (${S.secondary.mapCurrent}/${mapCap}${mapInfo.reserved?` von ${mapInfo.fullMax}`:''}) wiederhergestellt${resTxt}.`);
+  hooks.tickRestEvents?.('pause');
   save(); hooks.renderHeader?.(); hooks.renderMain?.();
   toast(`🔥 Pause: AP (${S.secondary.apCurrent}) & mAP (${S.secondary.mapCurrent}) wiederhergestellt${resTxt}!`);
 }
 export function performFullRest(){
+  const preM=calcActiveMods();
+  const blockLpByStatus=Array.isArray(preM.blockRestLp)&&preM.blockRestLp.length>0?preM.blockRestLp:[];
+  const blockMlpByStatus=Array.isArray(preM.blockRestMlp)&&preM.blockRestMlp.length>0?preM.blockRestMlp:[];
+  hooks.tickRestEvents?.('rest');
   if(S.burned&&typeof S.burned==='object') S.burned={};
   if(S.burnedWhy&&typeof S.burnedWhy==='object') S.burnedWhy={};
   const M=calcActiveMods(), lpReg=getLpRegen(M), mlpReg=getMlpRegen(M);
-  const lpHeal=lpReg, mlpHeal=mlpReg;
+  const lpHeal=blockLpByStatus.length?0:lpReg, mlpHeal=blockMlpByStatus.length?0:mlpReg;
   const lpInfo=getEffectivePoolCap('lp',M), mlpInfo=getEffectivePoolCap('mlp',M), apInfo=getEffectivePoolCap('ap',M), mapInfo=getEffectivePoolCap('map',M);
   const lpCap=lpInfo.effMax, mlpCap=mlpInfo.effMax, apCap=apInfo.effMax, mapCap=mapInfo.effMax;
   const oldLp=toInt(S.secondary.lpCurrent,lpCap), oldMlp=toInt(S.secondary.mlpCurrent,mlpCap);
   const hasUnruhe=Boolean(S.statusEffects?.unruhe?.active);
   const unruheStacksBefore=hasUnruhe?Math.max(1,toInt(S.statusEffects?.unruhe?.stacks,1)):0;
   let unruheStacksAfter=0;
-  S.secondary.lpCurrent=oldLp<lpCap?Math.min(lpCap,oldLp+lpHeal):oldLp;
+  if(!blockLpByStatus.length){
+    S.secondary.lpCurrent=oldLp<lpCap?Math.min(lpCap,oldLp+lpHeal):oldLp;
+  }
   if(hasUnruhe){
     S.secondary.mlpCurrent=Math.max(0,oldMlp-2);
     if(unruheStacksBefore>1){
@@ -2438,7 +2844,7 @@ export function performFullRest(){
       S.statusEffects.unruhe.stacks=1;
       S.statusEffects.unruhe.active=false;
     }
-  }else{
+  }else if(!blockMlpByStatus.length){
     S.secondary.mlpCurrent=oldMlp<mlpCap?Math.min(mlpCap,oldMlp+mlpHeal):oldMlp;
   }
   if(toInt(S.secondary.apCurrent,apCap)<apCap) S.secondary.apCurrent=apCap;
@@ -2452,10 +2858,15 @@ export function performFullRest(){
   const unruheStatusTxt=unruheStacksAfter>0
     ?`Unruhe ${unruheStacksBefore}× → ${unruheStacksAfter}×`
     :`Unruhe (${unruheStacksBefore}×) vollständig abgebaut`;
+  const lpLogPart=blockLpByStatus.length
+    ?`keine LP-Regeneration (${blockLpByStatus.join(', ')}; ${S.secondary.lpCurrent}/${lpCap})`
+    :`+${lpHeal} LP (${lpReg} → ${S.secondary.lpCurrent}/${lpCap}${lpInfo.reserved?` von ${lpInfo.fullMax}`:''})`;
   const mlpLogPart=hasUnruhe
     ?`${unruheStatusTxt}: keine mLP-Regeneration, −2 mLP (→ ${S.secondary.mlpCurrent}/${mlpCap})`
-    :`+${mlpHeal} mLP (${mlpReg} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''})`;
-  logChron(`🌙 Erholsame Rast: +${lpHeal} LP (${lpReg} → ${S.secondary.lpCurrent}/${lpCap}${lpInfo.reserved?` von ${lpInfo.fullMax}`:''}), ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}.`);
+    :(blockMlpByStatus.length
+      ?`keine mLP-Regeneration (${blockMlpByStatus.join(', ')}; ${S.secondary.mlpCurrent}/${mlpCap})`
+      :`+${mlpHeal} mLP (${mlpReg} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''})`);
+  logChron(`🌙 Erholsame Rast: ${lpLogPart}, ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}.`);
   save(); hooks.renderHeader?.(); hooks.renderMain?.();
   toast(hasUnruhe
     ?`🌙 Erholsame Rast (${unruheStatusTxt}): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}!`
@@ -2686,18 +3097,23 @@ export function evalPowerDmgBonus(rawBonus,M=null,sheet=S){
   return {val:0,ok:false,isFormula:true,raw,breakdown:res.error||'Ungültige Formel'};
 }
 
-export function getPowerActionRollMeta(it,M=null,sheet=S){
+export function getPowerActionRollMeta(it,M=null,sheet=S,rollIdx=0){
   const mods=M||calcActiveMods(sheet);
-  const ar=normActionRoll(it?.actionRoll);
+  const rawAr=(rollIdx>0&&Array.isArray(it?.extraRolls)&&it.extraRolls[rollIdx-1])?it.extraRolls[rollIdx-1]:it?.actionRoll;
+  const ar=normActionRoll(rawAr);
+  if(rollIdx>0&&rawAr&&rawAr.enabled===undefined) ar.enabled=true;
   const sk=resolvePowerActionSkill(ar,sheet);
   const skBonus=sk?getSkBonus(sk):0;
   const attrKey=ATTRS.some(a=>a.k===ar.attrKey)?ar.attrKey:(sk&&ATTRS.some(a=>a.k===sk.linkedAttr)?sk.linkedAttr:'');
   const attrVal=attrKey?getAttrTot(attrKey,mods,sheet):0;
   const pool=attrVal+skBonus;
   const rollCat=ar.rollCat||'Normaler Test';
-  const dmgPool=['lp','mlp','both'].includes(ar.dmgPool)?ar.dmgPool:'lp';
+  const dmgPool=normDmgPool(ar.dmgPool);
+  const dmgMode=ar.dmgMode==='fixed'?'fixed':'eg';
   const bonusEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonus,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
   const bonusMlpEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonusMlp,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
+  const bonusApEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonusAp,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
+  const bonusMapEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonusMap,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
   const dmgTypes=Array.isArray(ar.dmgTypes)&&ar.dmgTypes.length?ar.dmgTypes:(ar.replaceDmgType&&ar.dmgType?[ar.dmgType]:[]);
   const dmgTypesMlp=Array.isArray(ar.dmgTypesMlp)?ar.dmgTypesMlp:[];
   const replaceDmgType=Boolean(ar.dealsEgDmg&&ar.replaceDmgType&&dmgTypes.length);
@@ -2708,6 +3124,8 @@ export function getPowerActionRollMeta(it,M=null,sheet=S){
   const missingSkillName=(!sk&&ar.skillName)?ar.skillName:'';
   return {
     enabled:Boolean(ar.enabled),
+    rollIdx:Math.max(0,toInt(rollIdx,0)),
+    rollLabel:ar.rollLabel||'',
     ar,
     sk,
     skBonus,
@@ -2717,11 +3135,16 @@ export function getPowerActionRollMeta(it,M=null,sheet=S){
     pool,
     rollCat,
     dealsEgDmg:Boolean(ar.dealsEgDmg),
+    dmgMode,
     dmgPool,
     dmgBonusVal:bonusEval.val,
     dmgBonusEval:bonusEval,
     dmgBonusMlpVal:bonusMlpEval.val,
     dmgBonusMlpEval:bonusMlpEval,
+    dmgBonusApVal:bonusApEval.val,
+    dmgBonusApEval:bonusApEval,
+    dmgBonusMapVal:bonusMapEval.val,
+    dmgBonusMapEval:bonusMapEval,
     replaceDmgType,
     dmgType:dmgTypeStr,
     dmgTypes,
@@ -2735,7 +3158,11 @@ export function getPowerActionRollMeta(it,M=null,sheet=S){
     hasTargetMod:Boolean(ar.hasTargetMod&&ar.targetModVal>0),
     targetModKind:ar.targetModKind,
     targetModVal:ar.targetModVal,
-    useWeapon:Boolean(ar.useWeapon)
+    useWeapon:Boolean(ar.useWeapon),
+    oppDefMode:ar.oppDefMode||'auto',
+    oppDefAttr:ar.oppDefAttr||'KO',
+    oppDefPreset:ar.oppDefPreset||'dodge',
+    oppDefManualDiff:ar.oppDefManualDiff??40
   };
 }
 

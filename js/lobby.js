@@ -5,7 +5,7 @@ import {
   openCtxMenu, closeCtxMenu, getCampaigns, getActiveCampaigns, getArchivedCampaigns, setActiveCampaign, isUserInCampaign, isGlobalGM, isCampaignMainGM, canManageCampaign, getGmManageableCampaigns, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, isEnemyDiceVisibleInCampaign, getAccessibleCampaigns, getCreatableCampaigns, getUserAvatar, renderUserNamePill, getActiveLiveCampaignId, save, load, S, UI, CLOUD, getCharOwner, getCharCampaignId, canManageChar
 } from './state.js';
 import {
-  renderLobbyLiveDiceHtml, getCampaignSharedPages, extractPublicPages, updateCloudCharacterMeta, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, toggleEnemyArchived, cloneEnemyToCampaign
+  renderLobbyLiveDiceHtml, getCampaignSharedPages, extractPublicPages, updateCloudCharacterMeta, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, toggleEnemyArchived, cloneEnemyToCampaign, getEnemyFoldersForScope, createEnemyFolder, moveEnemyToFolder
 } from './cloud.js';
 import {
   renderRtfToolbarHtml
@@ -288,6 +288,60 @@ export function openGmTemplateAddPicker(anchorEl,campId,forceOpen=false){
   });
 }
 
+export function openEnemyFolderPicker(anchorEl, cid, scopeCampId='__templates__', forceOpen=false){
+  const sc=String(scopeCampId||'__templates__').trim()||'__templates__';
+  const ch=CLOUD.list.find(x=>x&&x.id===cid);
+  if(!ch) return;
+  const meta=getEnemyMeta(cid);
+  const curFid=String(meta.folderByCamp?.[sc]||'').trim();
+  const folders=getEnemyFoldersForScope(sc);
+  const items=[
+    {type:'label',label:sc==='__templates__'?'Vorlagen-Ordner wählen':'Gegner-Ordner dieser Kampagne'},
+    {
+      icon:'🏠',
+      label:'Hauptebene (Ohne Ordner)',
+      active:!curFid,
+      badge:!curFid?'✓':'',
+      onClick:()=>{moveEnemyToFolder(cid,sc,'');}
+    },
+    ...(folders.length?[{sep:true},...folders.map(f=>({
+      icon:'📁',
+      label:f.name,
+      active:curFid===f.id,
+      badge:curFid===f.id?'✓':'',
+      onClick:()=>{moveEnemyToFolder(cid,sc,f.id);}
+    }))]:[{type:'label',label:'Noch keine Ordner erstellt'}]),
+    {sep:true},
+    {
+      icon:'➕',
+      label:'Neuen Ordner erstellen & verschieben',
+      onClick:()=>{
+        if(!CLOUD.enemyFolderCreateOpen) CLOUD.enemyFolderCreateOpen={};
+        CLOUD.enemyFolderCreateOpen[sc]=cid;
+        if(sc==='__templates__') CLOUD.templatesOpen=true;
+        else CLOUD.gmEnemiesOpen=true;
+        const main=document.getElementById('mainMount');
+        if(main&&UI.inLobby){
+          const inp=document.querySelector(`[data-enemy-folder-new-inp="${sc}"]`);
+          if(!inp){
+            // trigger full lobby render via action hook
+            document.dispatchEvent(new CustomEvent('scherbensturm:rerender-lobby'));
+          }
+        }
+      }
+    }
+  ];
+  openCtxMenu({
+    key:`enemy-folder-picker:${cid}:${sc}`,
+    title:`📁 Verschieben: ${ch.name||'Gegner'}`,
+    anchorEl,
+    align:'right',
+    minWidth:240,
+    forceOpen,
+    items
+  });
+}
+
 export function openLobbyEnemyMenu(anchorEl,cid,contextCampId='',forceOpen=false){
   const ch=CLOUD.list.find(x=>x&&x.id===cid);
   if(!ch) return;
@@ -300,6 +354,9 @@ export function openLobbyEnemyMenu(anchorEl,cid,contextCampId='',forceOpen=false
     ?contextCampId
     :((CLOUD.activeCampaignId&&CLOUD.activeCampaignId!=='default'&&canManageCampaign(CLOUD.activeCampaignId))?CLOUD.activeCampaignId:'');
   const effCampName=effCamp?(getCampaigns().find(c=>c.id===effCamp)?.name||'Kampagne'):'';
+  const folderScope=contextCampId?contextCampId:'__templates__';
+  const curFolderId=String(meta.folderByCamp?.[folderScope]||'').trim();
+  const curFolderObj=curFolderId?getEnemyFoldersForScope(folderScope).find(f=>f.id===curFolderId):null;
   const items=[];
   items.push({type:'label',label:meta.isEnemy?'Gegner-Aktionen':'Vorlagen-Aktionen'});
   if(canManage){
@@ -323,6 +380,14 @@ export function openLobbyEnemyMenu(anchorEl,cid,contextCampId='',forceOpen=false
       badge:`${meta.campaignIds.length}`,
       keepOpen:true,
       onClick:()=>{openEnemyCampaignPicker(anchorEl,cid,true);}
+    });
+    items.push({
+      icon:'📁',
+      label:'In Ordner verschieben',
+      sub:curFolderObj?`Aktuell: ${curFolderObj.name}`:'Aktuell: Hauptebene',
+      badge:curFolderObj?'📁':'',
+      keepOpen:true,
+      onClick:()=>{openEnemyFolderPicker(anchorEl,cid,folderScope,true);}
     });
     if(effCamp&&meta.isEnemy&&meta.campaignIds.includes(effCamp)&&!meta.archived){
       const isVis=isEnemyDiceVisibleInCampaign(cid,effCamp);
@@ -361,6 +426,13 @@ export function openLobbyEnemyMenu(anchorEl,cid,contextCampId='',forceOpen=false
   if(canManage){
     items.push({sep:true});
     items.push({type:'label',label:'Verwaltung'});
+    items.push({
+      icon:'🏷️',
+      label:'Kategorie ändern',
+      sub:meta.category?`Aktuell: ${meta.category}`:'Noch keine Kategorie gesetzt',
+      action:'edit-enemy-category',
+      dataset:{id:cid}
+    });
     items.push({
       icon:'📋',
       label:'Als neue Vorlage kopieren',
@@ -455,6 +527,53 @@ function renderInlineTemplateCreateFormHtml(activeCampId, isGmContext=false){
   </div>`;
 }
 
+function renderEnemyFolderBarHtml(scopeCampId, items, canManageFolders){
+  const sc=String(scopeCampId||'__templates__').trim()||'__templates__';
+  const folders=getEnemyFoldersForScope(sc);
+  const activeFolder=String(CLOUD.gmEnemyFolderByCamp?.[sc]||'');
+  const folderIdSet=new Set(folders.map(f=>f.id));
+  const effActive=(activeFolder==='__root__'||folderIdSet.has(activeFolder))?activeFolder:'';
+  const createTarget=CLOUD.enemyFolderCreateOpen?.[sc];
+  const renameId=String(CLOUD.enemyFolderRenameId||'');
+  const delAskId=String(CLOUD.enemyFolderDelAskId||'');
+  const countIn=(fid)=>items.filter(ch=>{
+    const cur=String(getEnemyMeta(ch.id).folderByCamp?.[sc]||'').trim();
+    if(fid==='__root__') return !cur||!folderIdSet.has(cur);
+    return cur===fid;
+  }).length;
+  if(!canManageFolders&&!folders.length) return '';
+  return `<div class="p-2 rounded-xl border border-white/10 bg-black/20 space-y-2 min-w-0">
+    <div class="flex flex-wrap items-center gap-1.5 min-w-0 text-xs">
+      <button type="button" data-action="select-enemy-folder" data-scope="${esc(sc)}" data-fid="" class="btn py-1 px-2 text-[11px] font-extrabold ${effActive===''?'btn-pri':'opacity-85 hover:opacity-100'}">📋 Alle <span class="opacity-75 tabular">(${items.length})</span></button>
+      <button type="button" data-action="select-enemy-folder" data-scope="${esc(sc)}" data-fid="__root__" data-enemy-folder-drop="" data-drop-scope="${esc(sc)}" data-tip="Gegner ohne Ordner (Gegner-Karte hierher ziehen, um ihn aus einem Ordner zu entfernen)" class="btn py-1 px-2 text-[11px] font-bold transition-all ${effActive==='__root__'?'btn-pri':'opacity-85 hover:opacity-100'}">🏠 Ohne Ordner <span class="opacity-75 tabular">(${countIn('__root__')})</span></button>
+      ${folders.map(f=>{
+        const isAct=effActive===f.id;
+        const cnt=countIn(f.id);
+        if(canManageFolders&&renameId===f.id){
+          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border border-amber-400/60 bg-amber-500/15">
+            <input data-enemy-folder-rename-inp="${esc(f.id)}" type="text" value="${esc(f.name)}" class="inp !py-0.5 !px-1.5 text-xs font-bold w-28 sm:w-36"/>
+            <button type="button" data-action="save-enemy-folder-rename" data-fid="${esc(f.id)}" class="btn btn-ok !py-0.5 !px-1.5 text-[10px] font-black">✓</button>
+            <button type="button" data-action="cancel-enemy-folder-edit" class="btn !py-0.5 !px-1.5 text-[10px]">✕</button>
+          </span>`;
+        }
+        return `<span data-enemy-folder-drop="${esc(f.id)}" data-drop-scope="${esc(sc)}" data-tip="Klicken zum Filtern · Gegner-Karte hierher ziehen zum Verschieben" class="inline-flex items-center rounded-lg border transition-all ${isAct?'border-amber-400/75 bg-amber-500/20 text-amber-100 shadow-sm':'bdr-line bg-black/25'}">
+          <button type="button" data-action="select-enemy-folder" data-scope="${esc(sc)}" data-fid="${esc(f.id)}" class="px-2 py-1 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"><span>📁</span><span class="truncate max-w-[140px]">${esc(f.name)}</span><span class="opacity-75 tabular">(${cnt})</span></button>
+          ${canManageFolders?(delAskId===f.id
+            ?`<button type="button" data-action="confirm-del-enemy-folder" data-fid="${esc(f.id)}" class="px-1.5 py-0.5 mr-0.5 rounded bg-rose-600 text-white text-[10px] font-black cursor-pointer">Löschen?</button><button type="button" data-action="cancel-enemy-folder-edit" class="px-1 py-0.5 text-[10px] t-mut cursor-pointer">✕</button>`
+            :`<button type="button" data-action="ask-rename-enemy-folder" data-fid="${esc(f.id)}" data-tip="Ordner umbenennen" class="px-1 py-0.5 text-[10px] opacity-65 hover:opacity-100 cursor-pointer">✏️</button><button type="button" data-action="ask-del-enemy-folder" data-fid="${esc(f.id)}" data-tip="Ordner löschen (enthaltene Gegner bleiben auf der Hauptebene)" class="px-1 py-0.5 mr-0.5 text-[10px] opacity-65 hover:text-rose-400 hover:opacity-100 cursor-pointer">✕</button>`):''}
+        </span>`;
+      }).join('')}
+      ${canManageFolders?`<button type="button" data-action="open-create-enemy-folder" data-scope="${esc(sc)}" data-tip="Neuen Ordner für Gegner erstellen" class="btn py-1 px-2 text-[11px] font-bold border-emerald-400/45 bg-emerald-500/12 text-emerald-200">+ 📁 Ordner</button>`:''}
+    </div>
+    ${canManageFolders&&createTarget!==undefined&&createTarget!==false?`<div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10">
+      <input data-enemy-folder-new-inp="${esc(sc)}" type="text" placeholder="Neuer Ordnername (z. B. Bosskämpfe, Stadt-Wachen, Akt 2)…" class="inp flex-1 min-w-[180px] py-1 px-2 text-xs font-bold"/>
+      <button type="button" data-action="create-enemy-folder-confirm" data-scope="${esc(sc)}" data-move-cid="${esc(typeof createTarget==='string'?createTarget:'')}" class="btn btn-ok py-1 px-2.5 text-xs font-black">✓ Erstellen${typeof createTarget==='string'&&createTarget?' &amp; verschieben':''}</button>
+      <button type="button" data-action="cancel-enemy-folder-edit" data-scope="${esc(sc)}" class="btn py-1 px-2 text-xs">Abbrechen</button>
+    </div>`:''}
+    ${canManageFolders&&folders.length?`<div class="text-[10px] t-mut">💡 Ziehe Gegner-Karten per <strong>Drag &amp; Drop</strong> auf einen Ordner (oder nutze das <strong>⋮</strong>-Menü → „📁 In Ordner verschieben“).</div>`:''}
+  </div>`;
+}
+
 export function renderGmEnemiesListInnerHtml(activeCamp){
   const campId=activeCamp?.id||'';
   if(!campId||campId==='default'||!canManageCampaign(activeCamp)) return '';
@@ -475,45 +594,67 @@ export function renderGmEnemiesListInnerHtml(activeCamp){
     });
   const tab=CLOUD.gmEnemyTab==='archived'?'archived':'active';
   const q=String(CLOUD.gmEnemySearch||'').trim().toLowerCase();
-  const filtered=campEnemies.filter(ch=>{
+  const tabEnemies=campEnemies.filter(ch=>{
     const m=getEnemyMeta(ch.id);
-    if(tab==='archived'?!m.archived:m.archived) return false;
+    return tab==='archived'?m.archived:!m.archived;
+  });
+  const folders=getEnemyFoldersForScope(campId);
+  const folderMap=new Map(folders.map(f=>[f.id,f]));
+  const rawSelFolder=String(CLOUD.gmEnemyFolderByCamp?.[campId]||'');
+  const selFolder=(rawSelFolder==='__root__'||folderMap.has(rawSelFolder))?rawSelFolder:'';
+  const filtered=tabEnemies.filter(ch=>{
+    const m=getEnemyMeta(ch.id);
+    if(selFolder==='__root__'){
+      const curF=String(m.folderByCamp?.[campId]||'').trim();
+      if(curF&&folderMap.has(curF)) return false;
+    }else if(selFolder){
+      if(String(m.folderByCamp?.[campId]||'').trim()!==selFolder) return false;
+    }
     if(!q) return true;
     const hay=[ch.name,ch.ancestry,ch.concept,m.category,getCharOwner(ch.id)].filter(Boolean).join(' ').toLowerCase();
     return hay.includes(q);
   });
+  const folderBarHtml=renderEnemyFolderBarHtml(campId, tabEnemies, true);
   if(!filtered.length){
-    return `<div class="subcard border-dashed py-6 px-4 text-center text-xs t-mut space-y-2">
+    return `${folderBarHtml}<div class="subcard border-dashed py-6 px-4 text-center text-xs t-mut space-y-2 mt-2.5">
       <div>${q
         ?`Keine Gegner passend zu „${esc(CLOUD.gmEnemySearch)}“ gefunden.`
-        :(tab==='archived'
-          ?'In dieser Kampagne sind aktuell keine Gegner wegsortiert.'
-          :'Noch keine aktiven Gegner dieser Kampagne zugeordnet. Erstelle oben einen neuen Gegner oder ordne vorhandene Vorlagen per Checkbox zu.')}</div>
+        :(selFolder
+          ?'In diesem Ordner liegen aktuell keine Gegner. Ziehe Gegner-Karten hierher oder nutze das ⋮-Menü.'
+          :(tab==='archived'
+            ?'In dieser Kampagne sind aktuell keine Gegner wegsortiert.'
+            :'Noch keine aktiven Gegner dieser Kampagne zugeordnet. Erstelle oben einen neuen Gegner oder ordne vorhandene Vorlagen per Checkbox zu.'))}</div>
     </div>`;
   }
-  return `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 min-w-0">
+  return `${folderBarHtml}<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 min-w-0 mt-2.5">
     ${filtered.map(ch=>{
       const m=getEnemyMeta(ch.id);
       const isVis=isEnemyDiceVisibleInCampaign(ch.id,campId);
       const isOpenSheet=Boolean(UI.sheetLoaded&&ch.id===myId);
+      const canManage=canManageEnemySheet(ch.id);
       const owner=getCharOwner(ch.id);
       const otherCampCount=Math.max(0,m.campaignIds.length-1);
+      const curFolderObj=folderMap.get(String(m.folderByCamp?.[campId]||'').trim())||null;
       const cardBorder=isVis
         ?'border-emerald-400/75 bg-emerald-500/10 shadow-md'
         :(m.archived?'border-slate-500/40 bg-black/25 opacity-85':'border-rose-400/35 bg-black/20');
-      return `<div class="card p-3 sm:p-4 flex flex-col justify-between gap-3 min-w-0 max-w-full ${cardBorder}">
+      return `<div draggable="true" data-drag-enemy="${esc(ch.id)}" data-drag-enemy-scope="${esc(campId)}" class="card p-3 sm:p-4 flex flex-col justify-between gap-3 min-w-0 max-w-full ${cardBorder}">
         <div class="flex items-start gap-2.5 sm:gap-3 min-w-0">
           <div class="w-12 h-12 rounded-xl overflow-hidden border-2 ${isVis?'border-emerald-400':'border-rose-400/60'} bg-black/35 shrink-0 flex items-center justify-center shadow">
             ${ch.avatar?`<img src="${ch.avatar}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-lg leading-none">👹</span>`}
           </div>
           <div class="min-w-0 flex-1 space-y-1">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span data-tip="Ziehen zum Verschieben in einen Ordner" class="text-[11px] t-mut cursor-grab select-none shrink-0">⠿</span>
               <span class="text-sm sm:text-base font-black break-words line-clamp-2 min-w-0">${esc(ch.name||'Unbenannter Gegner')}</span>
             </div>
             <div class="text-[11px] t-mut truncate">${esc(ch.ancestry||'Gegner')}${ch.concept?` • ${esc(ch.concept)}`:''}</div>
             <div class="flex flex-wrap items-center gap-1 pt-0.5 min-w-0">
               <span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/40 tabular shrink-0">St. ${ch.level||1}</span>
-              ${m.category?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-purple-500/20 text-purple-200 border border-purple-400/40 truncate max-w-[120px]">${esc(m.category)}</span>`:''}
+              ${canManage
+                ?`<button type="button" data-action="edit-enemy-category" data-id="${esc(ch.id)}" data-tip="Kategorie bearbeiten" class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-purple-500/20 hover:bg-purple-500/35 text-purple-200 border border-purple-400/40 truncate max-w-[130px] cursor-pointer">${m.category?`🏷️ ${esc(m.category)}`:'+ 🏷️ Kat.'}</button>`
+                :(m.category?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-purple-500/20 text-purple-200 border border-purple-400/40 truncate max-w-[120px]">${esc(m.category)}</span>`:'')}
+              ${curFolderObj&&!selFolder?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-200 border border-amber-400/40 truncate max-w-[115px]">📁 ${esc(curFolderObj.name)}</span>`:''}
               ${otherCampCount>0?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-200 border border-sky-400/40 shrink-0" data-tip="Auch zugeordnet in: ${esc(m.campaignIds.filter(id=>id!==campId).map(id=>campMap.get(id)||id).join(', '))}">+${otherCampCount} Kamp.</span>`:''}
               ${owner?`<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-black/30 t-mut truncate max-w-[110px]">👤 ${esc(owner)}</span>`:''}
               ${isOpenSheet?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-emerald-500/25 text-emerald-300 border border-emerald-400/60 shrink-0">Geöffnet</span>`:''}
@@ -552,7 +693,7 @@ export function renderGmEnemiesListInnerHtml(activeCamp){
           ${!m.archived?(()=>{const iniCnt=getEnemyInitiativeCount(campId,ch.id);return `<button type="button" data-action="ini-add-enemy" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" data-tip="${iniCnt>0?`Bereits ${iniCnt}× in der Initiative – erneut klicken für weitere Instanz`:'Diesen Gegner direkt in die Initiative dieser Kampagne aufnehmen'}" class="btn min-h-[38px] py-1.5 px-2.5 text-xs font-black shrink-0 tabular ${iniCnt>0?'border-amber-400/70 bg-amber-500/20 text-amber-200':'border-amber-400/45 bg-amber-500/10 text-amber-200'}">⚡${iniCnt>0?` ${iniCnt}×`:' Ini'}</button>`;})():''}
           <button type="button" data-action="open-enemy-camp-picker" data-id="${esc(ch.id)}" aria-haspopup="menu" data-tip="Kampagnen-Zuordnung per Checkbox ändern" class="btn min-h-[38px] py-1.5 px-2 text-xs font-extrabold shrink-0">🗺️ <span class="tabular">${m.campaignIds.length}</span></button>
           <button type="button" data-action="clone-enemy-camp" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" data-tip="Klon für diese Kampagne anlegen (z. B. #1, #2)" class="btn min-h-[38px] py-1.5 px-2 text-xs font-extrabold shrink-0" aria-label="Gegner für Kampagne klonen">🧬</button>
-          <button type="button" data-action="open-lobby-enemy-menu" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" aria-haspopup="menu" aria-label="Weitere Aktionen für ${esc(ch.name||'Gegner')}" data-tip="Weitere Aktionen (In Ini, Klonen, Wegsortieren, Vorlage, Löschen)" class="btn min-h-[38px] min-w-[38px] py-1.5 px-2 text-base font-black shrink-0">⋮</button>
+          <button type="button" data-action="open-lobby-enemy-menu" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" aria-haspopup="menu" aria-label="Weitere Aktionen für ${esc(ch.name||'Gegner')}" data-tip="Weitere Aktionen (Ordner, Kategorie, In Ini, Klonen, Wegsortieren, Löschen)" class="btn min-h-[38px] min-w-[38px] py-1.5 px-2 text-base font-black shrink-0">⋮</button>
         </div>
       </div>`;
     }).join('')}
@@ -575,18 +716,18 @@ export function renderGmEnemiesPanelHtml(activeCamp){
   return `<div class="subcard p-2.5 sm:p-4 space-y-3 border-2 border-rose-500/45 bg-rose-500/10 min-w-0 max-w-full">
     <div class="flex flex-wrap items-center justify-between gap-2 min-w-0 ${CLOUD.gmEnemiesOpen||showInlineCreate?'border-b bdr-line pb-2.5':''}">
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 max-w-full">
-        <button type="button" data-action="toggle-gm-enemies-open" aria-expanded="${CLOUD.gmEnemiesOpen?'true':'false'}" aria-label="${CLOUD.gmEnemiesOpen?'Spielleiter-Gegner einklappen':'Spielleiter-Gegner ausklappen'}" data-tip="${CLOUD.gmEnemiesOpen?'Spielleiter-Gegner einklappen':'Spielleiter-Gegner ausklappen'}" class="btn w-8 h-8 p-0 text-xs font-black shrink-0 border-rose-400/50 text-rose-200">${CLOUD.gmEnemiesOpen?'▾':'▸'}</button>
+        <a href="?lobby=1&amp;camp=${encodeURIComponent(campId)}&amp;gmenemies=1" data-action="toggle-gm-enemies-open" aria-expanded="${CLOUD.gmEnemiesOpen?'true':'false'}" aria-label="${CLOUD.gmEnemiesOpen?'Spielleiter-Gegner einklappen':'Spielleiter-Gegner ausklappen'}" data-tip="${CLOUD.gmEnemiesOpen?'Spielleiter-Gegner einklappen':'Spielleiter-Gegner ausklappen'} (Mittelklick = neuer Tab)" class="btn w-8 h-8 p-0 text-xs font-black shrink-0 border-rose-400/50 text-rose-200">${CLOUD.gmEnemiesOpen?'▾':'▸'}</a>
         <h3 class="text-xs sm:text-sm font-black text-rose-300 uppercase tracking-wider break-words min-w-0">👹 Spielleiter-Gegner</h3>
         <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-black/30 text-rose-200 border border-rose-400/40 inline-flex items-center gap-1 max-w-full min-w-0"><span class="shrink-0">🔒</span><span class="truncate">Nur SL · ${esc(activeCamp.name||'Kampagne')}</span></span>
         <span class="px-2 py-0.5 rounded-full text-[10px] font-black tabular shrink-0 ${diceVisCnt>0?'bg-emerald-500/25 text-emerald-300 border border-emerald-400/60':'bg-black/25 t-mut border bdr-line'}">👁️ ${diceVisCnt} im Würfel</span>
         <span class="pill cursor-default text-[10px] py-0.5 px-2 tabular shrink-0">⚔️ ${activeCnt} aktiv${archCnt?` · 📦 ${archCnt}`:''}</span>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
-        <button type="button" data-action="open-new-template" data-camp="${esc(campId)}" data-tip="Neuen Gegner direkt für diese Kampagne erstellen" class="btn bg-rose-600/85 hover:bg-rose-600 text-white border-rose-400/60 py-1 px-2.5 text-xs font-extrabold shrink-0">+ Neuer Gegner</button>
+        <a href="?lobby=1&amp;camp=${encodeURIComponent(campId)}&amp;newtpl=1&amp;tplcamp=${encodeURIComponent(campId)}" data-action="open-new-template" data-camp="${esc(campId)}" data-tip="Neuen Gegner direkt für diese Kampagne erstellen (Mittelklick / Rechtsklick = neuer Tab)" class="btn bg-rose-600/85 hover:bg-rose-600 text-white border-rose-400/60 py-1 px-2.5 text-xs font-extrabold shrink-0">+ Neuer Gegner</a>
         <button type="button" data-action="open-gm-template-add-picker" data-camp="${esc(campId)}" aria-haspopup="menu" data-tip="Vorhandene Vorlagen oder Gegner per Checkbox dieser Kampagne zuordnen" class="btn py-1 px-2.5 text-xs font-extrabold border-purple-400/50 bg-purple-500/15 text-purple-200 shrink-0">📋 <span class="hidden sm:inline">Aus </span>Vorlagen</button>
         ${activeCnt>0?`<button type="button" data-action="ini-add-visible-enemies" data-camp="${esc(campId)}" data-tip="${diceVisCnt>0?`Alle ${diceVisCnt} im Würfelassistent sichtbaren Gegner dieser Kampagne in die Initiative laden`:`Alle ${activeCnt} aktiven Gegner dieser Kampagne in die Initiative laden`}" class="btn py-1 px-2.5 text-xs font-extrabold border-amber-400/55 bg-amber-500/15 text-amber-200 shrink-0">⚡ <span class="hidden sm:inline">${diceVisCnt>0?'Sichtbare':'Gegner'} </span>→ Ini</button>`:''}
         ${diceVisCnt>0?`<button type="button" data-action="hide-all-camp-enemies-dice" data-camp="${esc(campId)}" data-tip="Alle Gegner dieser Kampagne sofort wieder aus dem Würfelassistenten ausblenden" class="btn py-1 px-2.5 text-xs font-extrabold border-amber-400/50 bg-amber-500/15 text-amber-200 shrink-0">🙈 Alle ausblenden</button>`:''}
-        <button type="button" data-action="toggle-gm-enemies-open" class="btn py-1 px-2 text-xs shrink-0">${CLOUD.gmEnemiesOpen?'▴':'▾'}<span class="hidden sm:inline"> ${CLOUD.gmEnemiesOpen?'Einklappen':'Öffnen'}</span></button>
+        <a href="?lobby=1&amp;camp=${encodeURIComponent(campId)}&amp;gmenemies=1" data-action="toggle-gm-enemies-open" class="btn py-1 px-2 text-xs shrink-0">${CLOUD.gmEnemiesOpen?'▴':'▾'}<span class="hidden sm:inline"> ${CLOUD.gmEnemiesOpen?'Einklappen':'Öffnen'}</span></a>
       </div>
     </div>
     ${showInlineCreate?renderInlineTemplateCreateFormHtml(campId,true):''}
@@ -622,7 +763,7 @@ export function renderTemplatesGridInnerHtml(activeCamp){
     .sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'de'));
   const flt=isGmOrAdmin?(CLOUD.templateFilter||'all'):'all';
   const q=String(CLOUD.templateSearch||'').trim().toLowerCase();
-  const filtered=allVisible.filter(ch=>{
+  const baseFiltered=allVisible.filter(ch=>{
     const m=getEnemyMeta(ch.id);
     const ownLow=getCharOwner(ch.id).toLowerCase();
     if(isGmOrAdmin){
@@ -632,20 +773,38 @@ export function renderTemplatesGridInnerHtml(activeCamp){
       if(flt==='archived'&&!m.archived) return false;
       if(flt==='all'&&m.archived) return false;
     }
+    return true;
+  });
+  const tplScope='__templates__';
+  const folders=getEnemyFoldersForScope(tplScope);
+  const folderMap=new Map(folders.map(f=>[f.id,f]));
+  const rawSelFolder=String(CLOUD.gmEnemyFolderByCamp?.[tplScope]||'');
+  const selFolder=(rawSelFolder==='__root__'||folderMap.has(rawSelFolder))?rawSelFolder:'';
+  const filtered=baseFiltered.filter(ch=>{
+    const m=getEnemyMeta(ch.id);
+    if(selFolder==='__root__'){
+      const curF=String(m.folderByCamp?.[tplScope]||'').trim();
+      if(curF&&folderMap.has(curF)) return false;
+    }else if(selFolder){
+      if(String(m.folderByCamp?.[tplScope]||'').trim()!==selFolder) return false;
+    }
     if(!q) return true;
     const hay=[ch.name,ch.ancestry,ch.concept,m.category,getCharOwner(ch.id)].filter(Boolean).join(' ').toLowerCase();
     return hay.includes(q);
   });
+  const folderBarHtml=renderEnemyFolderBarHtml(tplScope, baseFiltered, isGmOrAdmin);
   if(!filtered.length){
-    return `<div class="subcard border-dashed py-8 px-4 text-center text-xs t-mut space-y-2">
+    return `${folderBarHtml}<div class="subcard border-dashed py-8 px-4 text-center text-xs t-mut space-y-2 mt-2.5">
       <div>${q
         ?`Keine Vorlagen passend zu „${esc(CLOUD.templateSearch)}“ gefunden.`
-        :(isGmOrAdmin
-          ?(flt==='archived'?'Keine wegsortierten Vorlagen/Gegner vorhanden.':'In diesem Filter liegen aktuell keine Vorlagen oder Gegner.')
-          :'Du hast noch keine eigenen Gegner-Vorlagen angelegt. Klicke oben auf „+ Neue Vorlage“, um eine zu bauen!')}</div>
+        :(selFolder
+          ?'In diesem Ordner liegen aktuell keine Vorlagen/Gegner. Ziehe Karten hierher oder nutze das ⋮-Menü.'
+          :(isGmOrAdmin
+            ?(flt==='archived'?'Keine wegsortierten Vorlagen/Gegner vorhanden.':'In diesem Filter liegen aktuell keine Vorlagen oder Gegner.')
+            :'Du hast noch keine eigenen Gegner-Vorlagen angelegt. Klicke oben auf „+ Neue Vorlage“, um eine zu bauen!'))}</div>
     </div>`;
   }
-  return `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 min-w-0">
+  return `${folderBarHtml}<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 min-w-0 mt-2.5">
     ${filtered.map(ch=>{
       const m=getEnemyMeta(ch.id);
       const owner=getCharOwner(ch.id);
@@ -653,23 +812,28 @@ export function renderTemplatesGridInnerHtml(activeCamp){
       const isOpenSheet=Boolean(UI.sheetLoaded&&ch.id===myId);
       const canManage=canManageEnemySheet(ch.id);
       const assignedCamps=m.campaignIds.map(id=>({id,name:campMap.get(id)||id,vis:isEnemyDiceVisibleInCampaign(ch.id,id)}));
+      const curFolderObj=folderMap.get(String(m.folderByCamp?.[tplScope]||'').trim())||null;
       const cardCls=m.isEnemy
         ?(m.archived?'border-slate-500/45 bg-black/25 opacity-85':'border-rose-400/45 bg-rose-500/5')
         :'border-purple-400/35 bg-purple-500/5';
-      return `<div class="card p-3.5 sm:p-4 flex flex-col justify-between gap-3 min-w-0 max-w-full ${cardCls}">
+      return `<div ${isGmOrAdmin?`draggable="true" data-drag-enemy="${esc(ch.id)}" data-drag-enemy-scope="${tplScope}"`:''} class="card p-3.5 sm:p-4 flex flex-col justify-between gap-3 min-w-0 max-w-full ${cardCls}">
         <div class="flex items-start gap-3 min-w-0">
           <div class="w-12 h-12 rounded-xl overflow-hidden border-2 ${m.isEnemy?'border-rose-400/70':'border-purple-400/60'} bg-black/35 shrink-0 flex items-center justify-center shadow">
             ${ch.avatar?`<img src="${ch.avatar}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-lg leading-none">${m.isEnemy?'👹':'📋'}</span>`}
           </div>
           <div class="min-w-0 flex-1 space-y-1">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              ${isGmOrAdmin?`<span data-tip="Ziehen zum Verschieben in einen Ordner" class="text-[11px] t-mut cursor-grab select-none shrink-0">⠿</span>`:''}
               <span class="text-sm sm:text-base font-black break-words line-clamp-2 min-w-0">${esc(ch.name||'Unbenannte Vorlage')}</span>
             </div>
             <div class="text-[11px] t-mut truncate">${esc(ch.ancestry||'Volk')} • ${esc(ch.concept||'Konzept')}</div>
             <div class="flex flex-wrap items-center gap-1 pt-0.5 min-w-0">
               <span class="px-1.5 py-0.5 rounded text-[10px] font-black ${m.isEnemy?'bg-rose-500/25 text-rose-200 border border-rose-400/50':'bg-purple-500/20 text-purple-200 border border-purple-400/40'} shrink-0">${m.isEnemy?'👹 Gegner':'📋 Vorlage'}</span>
               <span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-acc-soft text-acc border bdr-acc tabular shrink-0">St. ${ch.level||1}</span>
-              ${m.category?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/30 text-amber-200 border border-amber-400/30 truncate max-w-[110px]">${esc(m.category)}</span>`:''}
+              ${canManage
+                ?`<button type="button" data-action="edit-enemy-category" data-id="${esc(ch.id)}" data-tip="Kategorie bearbeiten" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/30 hover:bg-amber-500/20 text-amber-200 border border-amber-400/35 truncate max-w-[130px] cursor-pointer">${m.category?`🏷️ ${esc(m.category)}`:'+ 🏷️ Kat.'}</button>`
+                :(m.category?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/30 text-amber-200 border border-amber-400/30 truncate max-w-[110px]">${esc(m.category)}</span>`:'')}
+              ${curFolderObj&&!selFolder?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-200 border border-amber-400/40 truncate max-w-[115px]">📁 ${esc(curFolderObj.name)}</span>`:''}
               ${m.archived?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-500/30 text-slate-300 border border-slate-400/40 shrink-0">📦 Archiv</span>`:''}
               ${owner?renderUserNamePill(owner,{cls:`px-1.5 py-0.5 rounded text-[10px] font-black max-w-full ${isMine?'bg-emerald-500/25 text-emerald-300 border border-emerald-400/50':'bg-indigo-500/20 text-indigo-300 border border-indigo-400/40'}`}):''}
               ${isOpenSheet?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-emerald-500/25 text-emerald-300 border border-emerald-400/60 shrink-0">Geöffnet</span>`:''}
@@ -706,7 +870,7 @@ export function renderTemplatesGridInnerHtml(activeCamp){
             ?`<a href="?char=${encodeURIComponent(ch.id)}" data-action="cloud-edit-char" data-id="${esc(ch.id)}" data-tip="Vorlage / Gegnerbogen öffnen (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-pri min-h-[38px] py-1.5 px-2.5 text-xs font-black flex-1 min-w-0"><span class="truncate">✏️ Bogen öffnen</span></a>`
             :`<a href="?char=${encodeURIComponent(ch.id)}&amp;view=1" data-action="cloud-view-char" data-id="${esc(ch.id)}" data-tip="Vorlage im Ansichtsmodus öffnen (Mittelklick / Rechtsklick = neuer Tab)" class="btn bdr-acc bg-acc-soft text-acc min-h-[38px] py-1.5 px-2.5 text-xs font-black flex-1 min-w-0"><span class="truncate">👁️ Ansehen</span></a>`}
           ${canCloneToActiveCamp?`<button type="button" data-action="clone-enemy-camp" data-id="${esc(ch.id)}" data-camp="${esc(activeCampId)}" data-tip="Als eigenständigen Gegner in „${esc(activeCampName)}“ klonen" class="btn min-h-[38px] py-1.5 px-2.5 text-xs font-extrabold border-rose-400/45 bg-rose-500/15 text-rose-200 shrink-0">⚡ <span class="hidden sm:inline">Klonen</span></button>`:''}
-          <button type="button" data-action="open-lobby-enemy-menu" data-id="${esc(ch.id)}" data-camp="${esc(canCloneToActiveCamp?activeCampId:'')}" aria-haspopup="menu" aria-label="Weitere Aktionen für ${esc(ch.name||'Vorlage')}" class="btn min-h-[38px] min-w-[38px] py-1.5 px-2 text-base font-black shrink-0">⋮</button>
+          <button type="button" data-action="open-lobby-enemy-menu" data-id="${esc(ch.id)}" data-camp="" aria-haspopup="menu" aria-label="Weitere Aktionen für ${esc(ch.name||'Vorlage')}" class="btn min-h-[38px] min-w-[38px] py-1.5 px-2 text-base font-black shrink-0">⋮</button>
         </div>
       </div>`;
     }).join('')}
@@ -728,14 +892,14 @@ export function renderLobbyTemplatesSectionHtml(activeCamp){
   return `<section class="card p-3 sm:p-6 space-y-4 min-w-0 max-w-full">
     <div class="flex flex-wrap items-center justify-between gap-2.5 min-w-0 ${CLOUD.templatesOpen||showInlineCreate?'border-b bdr-line pb-2.5':''}">
       <div class="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
-        <button type="button" data-action="toggle-lobby-templates-open" aria-expanded="${CLOUD.templatesOpen?'true':'false'}" aria-label="${CLOUD.templatesOpen?'Gegner-Vorlagen einklappen':'Gegner-Vorlagen ausklappen'}" data-tip="${CLOUD.templatesOpen?'Gegner-Vorlagen einklappen':'Gegner-Vorlagen ausklappen'}" class="btn w-8 h-8 p-0 text-xs font-black shrink-0">${CLOUD.templatesOpen?'▾':'▸'}</button>
+        <a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}&amp;templates=1" data-action="toggle-lobby-templates-open" aria-expanded="${CLOUD.templatesOpen?'true':'false'}" aria-label="${CLOUD.templatesOpen?'Gegner-Vorlagen einklappen':'Gegner-Vorlagen ausklappen'}" data-tip="${CLOUD.templatesOpen?'Gegner-Vorlagen einklappen':'Gegner-Vorlagen ausklappen'} (Mittelklick = neuer Tab)" class="btn w-8 h-8 p-0 text-xs font-black shrink-0">${CLOUD.templatesOpen?'▾':'▸'}</a>
         <h2 class="text-sm sm:text-lg font-black break-words min-w-0">${isGmOrAdmin?'📋 Gegner-Vorlagen &amp; Bestiarium':'📋 Meine Gegner-Vorlagen'}</h2>
         <span class="pill cursor-default text-[10px] py-0.5 px-2 tabular shrink-0">${allVisible.length} ${allVisible.length===1?'Eintrag':'Einträge'}</span>
         ${isGmOrAdmin&&enCnt?`<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/45 tabular shrink-0">👹 ${enCnt} aktiv</span>`:''}
       </div>
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-        <button type="button" data-action="open-new-template" data-camp="" data-tip="Neue Gegner-Vorlage anlegen (getrennt von der normalen Helden-Galerie)" class="btn btn-ok py-1.5 px-3 text-xs font-black">+ Neue Vorlage</button>
-        <button type="button" data-action="toggle-lobby-templates-open" class="btn py-1.5 px-2.5 text-xs shrink-0">${CLOUD.templatesOpen?'▴':'▾'}<span class="hidden sm:inline"> ${CLOUD.templatesOpen?'Einklappen':'Öffnen'}</span></button>
+        <a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}&amp;newtpl=1" data-action="open-new-template" data-camp="" data-tip="Neue Gegner-Vorlage anlegen (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-ok py-1.5 px-3 text-xs font-black">+ Neue Vorlage</a>
+        <a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}&amp;templates=1" data-action="toggle-lobby-templates-open" class="btn py-1.5 px-2.5 text-xs shrink-0">${CLOUD.templatesOpen?'▴':'▾'}<span class="hidden sm:inline"> ${CLOUD.templatesOpen?'Einklappen':'Öffnen'}</span></a>
       </div>
     </div>
     ${showInlineCreate?renderInlineTemplateCreateFormHtml('',false):''}
@@ -882,8 +1046,8 @@ export function tplLobbyScreen(){
           <p class="text-xs sm:text-sm t-mut leading-relaxed">Willkommen in der Scherbensturm-Lobby! Melde dich mit deinem Spieler-Account an oder registriere dich, um eigene Charakterbögen zu erstellen und deine freigeschalteten Kampagnen zu sehen.</p>
           <div class="flex flex-wrap items-center gap-2 pt-1">
             <a href="?sheet=1" data-action="open-local-sheet" data-tip="Öffnet den lokal gespeicherten Charakterbogen (oder einen Test-Bogen) direkt ohne Cloud-Zwang (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-ok py-1.5 px-3 text-xs font-extrabold">🛠️ Lokalen Bogen öffnen / testen</a>
-            <button type="button" data-action="copy-share-link" data-url="${esc(lobbyUrl)}" data-tip="Direktlink zur zentralen Lobby kopieren" class="btn bg-acc-soft bdr-acc text-acc py-1.5 px-3 text-xs">🔗 Lobby-Direktlink</button>
-            <button type="button" data-action="open-admin-panel" data-tip="Admin-Fenster (PIN &amp; Verwaltung) öffnen" class="btn py-1.5 px-3 text-xs ${CLOUD.isAdmin?'!border-amber-400 !bg-amber-500/20 text-amber-300':'opacity-85'}">👑 ${CLOUD.isAdmin?'Admin aktiv':'Spielleiter / Admin'}</button>
+            <a href="${esc(lobbyUrl)}" data-action="copy-share-link" data-url="${esc(lobbyUrl)}" data-tip="Direktlink zur zentralen Lobby kopieren (Mittelklick / Rechtsklick = neuer Tab)" class="btn bg-acc-soft bdr-acc text-acc py-1.5 px-3 text-xs">🔗 Lobby-Direktlink</a>
+            <a href="?lobby=1&amp;modal=admin" data-action="open-admin-panel" data-tip="Admin-Fenster (PIN &amp; Verwaltung) öffnen (Mittelklick / Rechtsklick = neuer Tab)" class="btn py-1.5 px-3 text-xs ${CLOUD.isAdmin?'!border-amber-400 !bg-amber-500/20 text-amber-300':'opacity-85'}">👑 ${CLOUD.isAdmin?'Admin aktiv':'Spielleiter / Admin'}</a>
           </div>
         </div>
         <div class="lg:col-span-7 relative z-30">
@@ -920,7 +1084,7 @@ export function tplLobbyScreen(){
       `:`
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div class="flex flex-wrap items-center gap-3">
-          ${(()=>{const uAv=getUserAvatar(CLOUD.currentUser);return `<button type="button" data-action="open-user-avatar" data-user="${esc(CLOUD.currentUser)}" data-return="" data-tip="Profilbild ändern, vergrößern oder entfernen" class="w-12 h-12 rounded-2xl border-2 border-emerald-500/60 bg-emerald-500/15 text-emerald-300 flex items-center justify-center text-xl font-black shadow-md shrink-0 overflow-hidden cursor-pointer hover:brightness-110 transition-all">${uAv?`<img src="${uAv}" class="w-full h-full object-cover" alt=""/>`:`👤`}</button>`;})()}
+          ${(()=>{const uAv=getUserAvatar(CLOUD.currentUser);return `<div role="button" tabindex="0" data-action="open-user-avatar" data-user="${esc(CLOUD.currentUser)}" data-return="" data-tip="Profilbild ändern, vergrößern oder entfernen" class="w-12 h-12 rounded-2xl border-2 border-emerald-500/60 bg-emerald-500/15 text-emerald-300 flex items-center justify-center text-xl font-black shadow-md shrink-0 overflow-hidden cursor-pointer hover:brightness-110 transition-all">${uAv?`<img src="${uAv}" class="w-full h-full object-cover" alt=""/>`:`👤`}</div>`;})()}
           <div>
             <div class="flex flex-wrap items-center gap-2">
               ${renderUserNamePill(CLOUD.currentUser,{cls:'px-2.5 py-0.5 rounded-lg text-xs sm:text-sm font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/50',tip:'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild)'})}
@@ -929,16 +1093,16 @@ export function tplLobbyScreen(){
               ${CLOUD.isAdmin?`<span class="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500/25 text-amber-300 border border-amber-400/50">👑 ADMIN AKTIV</span>`:''}
             </div>
             <div class="flex flex-wrap items-center gap-1.5 mt-2">
-              <button type="button" data-action="toggle-lobby-filter" class="btn py-1 px-2.5 text-xs ${CLOUD.filterMine?'btn-pri':''}">${CLOUD.filterMine?`Nur meine Charaktere (${myCampCnt})`:`Alle Charaktere (${campCharList.length})`}</button>
-              <button type="button" data-action="open-user-profile" data-user="${esc(CLOUD.currentUser)}" data-tip="Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild)" class="btn py-1 px-2.5 text-xs bdr-acc bg-acc-soft text-acc">👤 Profil</button>
-              <button type="button" data-action="open-admin-panel" data-tip="Admin-Fenster öffnen" class="btn py-1 px-2.5 text-xs ${CLOUD.isAdmin?'!border-amber-400 !bg-amber-500/20 text-amber-300':'opacity-85'}">👑 Admin</button>
-              <button type="button" data-action="copy-share-link" data-url="${esc(lobbyUrl)}" class="btn py-1 px-2.5 text-xs">🔗 Lobby-Link</button>
+              <a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}${CLOUD.filterMine?'':'&amp;mine=1'}" data-action="toggle-lobby-filter" data-tip="Ansicht umschalten (Mittelklick / Rechtsklick = neuer Tab)" class="btn py-1 px-2.5 text-xs ${CLOUD.filterMine?'btn-pri':''}">${CLOUD.filterMine?`Nur meine Charaktere (${myCampCnt})`:`Alle Charaktere (${campCharList.length})`}</a>
+              <a href="?lobby=1&amp;modal=profile&amp;user=${encodeURIComponent(CLOUD.currentUser)}" data-action="open-user-profile" data-user="${esc(CLOUD.currentUser)}" data-tip="Eigenes Profil öffnen (Mittelklick / Rechtsklick = neuer Tab)" class="btn py-1 px-2.5 text-xs bdr-acc bg-acc-soft text-acc">👤 Profil</a>
+              <a href="?lobby=1&amp;modal=admin" data-action="open-admin-panel" data-tip="Admin-Fenster öffnen (Mittelklick / Rechtsklick = neuer Tab)" class="btn py-1 px-2.5 text-xs ${CLOUD.isAdmin?'!border-amber-400 !bg-amber-500/20 text-amber-300':'opacity-85'}">👑 Admin</a>
+              <a href="${esc(lobbyUrl)}" data-action="copy-share-link" data-url="${esc(lobbyUrl)}" data-tip="Lobby-Direktlink kopieren (Mittelklick / Rechtsklick = neuer Tab)" class="btn py-1 px-2.5 text-xs">🔗 Lobby-Link</a>
               <button type="button" data-action="user-logout" class="btn btn-err py-1 px-2.5 text-xs">Abmelden</button>
             </div>
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button type="button" data-action="lobby-new-sheet" class="btn btn-ok py-2.5 px-5 text-sm font-black shadow-lg">✨ + Neuen Charakterbogen erstellen</button>
+          <a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}&amp;newchar=1" data-action="lobby-new-sheet" data-tip="Neuen Charakterbogen anlegen (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-ok py-2.5 px-5 text-sm font-black shadow-lg">✨ + Neuen Charakterbogen erstellen</a>
           <a href="?sheet=1" data-action="open-local-sheet" data-tip="Öffnet den lokal gespeicherten Charakterbogen (oder einen Test-Bogen) direkt ohne Cloud-Zwang (Mittelklick / Rechtsklick = neuer Tab)" class="btn py-2.5 px-4 text-xs sm:text-sm font-extrabold border-emerald-500/60 bg-emerald-500/15 text-emerald-300">🛠️ Lokalen Bogen öffnen / testen</a>
         </div>
       </div>
@@ -991,8 +1155,8 @@ export function tplLobbyScreen(){
         <div class="flex items-start sm:items-center gap-2.5 sm:gap-3 flex-[1_1_280px] sm:flex-[1_1_460px] w-full min-w-0 max-w-full">
           <button type="button" data-action="toggle-lobby-gallery-collapse" aria-label="${CLOUD.galleryCollapsed?'Kampagnen &amp; Charakter-Galerie ausklappen':'Kampagnen &amp; Charakter-Galerie einklappen'}" data-tip="${CLOUD.galleryCollapsed?'Kampagnen &amp; Charakter-Galerie ausklappen':'Kampagnen &amp; Charakter-Galerie einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${CLOUD.galleryCollapsed?'▸':'▾'}</button>
           ${!CLOUD.galleryCollapsed?((CLOUD.isAdmin||canManageCampaign(activeCampId))
-            ?`<button type="button" data-action="pick-camp-img" aria-label="${activeCamp?.img?'Kampagnenbild verwalten':'Kampagnenbild hochladen'}" data-tip="${activeCamp?.img?'Kampagnenbild verwalten (ändern, Großansicht oder entfernen)':'Kampagnenbild hochladen'}" class="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center shadow-lg shrink-0 cursor-pointer hover:opacity-90 transition-opacity">${activeCamp?.img?`<img src="${activeCamp.img}" class="w-full h-full object-cover"/>`:`<span class="text-[9px] sm:text-[10px] font-black text-acc text-center px-1.5 leading-tight">KAMPAGNEN-<br/>BILD +</span>`}</button>`
-            :(activeCamp?.img?`<button type="button" data-action="pick-camp-img" aria-label="Kampagnenbild in Großansicht öffnen" data-tip="Kampagnenbild in Großansicht öffnen" class="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center shadow-lg shrink-0 cursor-pointer hover:opacity-90 transition-opacity"><img src="${activeCamp.img}" class="w-full h-full object-cover"/></button>`:'')):''}
+            ?`<div role="button" tabindex="0" data-action="pick-camp-img" aria-label="${activeCamp?.img?'Kampagnenbild verwalten':'Kampagnenbild hochladen'}" data-tip="${activeCamp?.img?'Kampagnenbild verwalten (ändern, Großansicht oder entfernen)':'Kampagnenbild hochladen'}" class="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center shadow-lg shrink-0 cursor-pointer hover:opacity-90 transition-opacity">${activeCamp?.img?`<img src="${activeCamp.img}" class="w-full h-full object-cover" alt="${esc(activeCamp?.name||'Kampagnenbild')}"/>`:`<span class="text-[9px] sm:text-[10px] font-black text-acc text-center px-1.5 leading-tight">KAMPAGNEN-<br/>BILD +</span>`}</div>`
+            :(activeCamp?.img?`<div role="button" tabindex="0" data-action="pick-camp-img" aria-label="Kampagnenbild in Großansicht öffnen" data-tip="Kampagnenbild in Großansicht öffnen" class="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center shadow-lg shrink-0 cursor-pointer hover:opacity-90 transition-opacity"><img src="${activeCamp.img}" class="w-full h-full object-cover" alt="${esc(activeCamp?.name||'Kampagnenbild')}"/></div>`:'')):''}
           <div class="w-full min-w-0 flex-1 space-y-1">
             <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full min-w-0">
               <h2 class="text-sm sm:text-lg font-black break-words min-w-0">🗺️ Kampagnen &amp; Galerie</h2>
@@ -1006,7 +1170,7 @@ export function tplLobbyScreen(){
           ${CLOUD.isAdmin?`
             <button type="button" data-action="camp-new-open" aria-label="Neue Kampagne erstellen" data-tip="Neue Kampagne erstellen" class="btn btn-ok py-1.5 px-2.5 sm:px-3 text-xs font-extrabold shrink-0">+ <span class="hidden sm:inline">Neue </span>Kampagne</button>
             ${activeCamp?`<button type="button" data-action="camp-rename-open" aria-label="Kampagne umbenennen" data-tip="Aktive Kampagne umbenennen" class="btn py-1.5 px-2.5 sm:px-3 text-xs border-amber-400/50 text-amber-300 shrink-0">✏️<span class="hidden sm:inline"> Umbenennen</span></button><button type="button" data-action="open-camp-color" data-id="${esc(activeCamp.id)}" data-cmode="text" aria-label="Textfarbe des Kampagnen-Titels anpassen" data-tip="👑 Admin: Textfarbe des Kampagnen-Titels anpassen" class="btn py-1.5 px-2 sm:px-2.5 text-xs shrink-0" ${activeCamp.color?`style="border-color:${esc(activeCamp.color)};color:${esc(activeCamp.color)}"`:''}>🎨<span class="hidden sm:inline"> Titel</span></button><button type="button" data-action="open-camp-color" data-id="${esc(activeCamp.id)}" data-cmode="bg" aria-label="Fensterfarbe des Kampagnen-Tabs anpassen" data-tip="👑 Admin: Fensterfarbe des Kampagnen-Tabs anpassen" class="btn py-1.5 px-2 sm:px-2.5 text-xs shrink-0" ${activeCamp.bgColor?`style="border-color:${esc(activeCamp.bgColor)};background:color-mix(in srgb,${esc(activeCamp.bgColor)} 38%,var(--surf2))"` :''}>🪟<span class="hidden sm:inline"> Tab-Farbe</span></button>`:''}
-            ${(()=>{const archCnt=getArchivedCampaigns().length;return archCnt>0?`<button type="button" data-action="open-admin-panel" data-tip="Archivierte Kampagnen im Admin-Menü verwalten / wiederherstellen" class="btn py-1.5 px-2.5 text-xs font-extrabold border-amber-400/50 bg-amber-500/15 text-amber-200 shrink-0 tabular">📦 <span class="hidden sm:inline">Archiv </span>(${archCnt})</button>`:'';})()}
+            ${(()=>{const archCnt=getArchivedCampaigns().length;return archCnt>0?`<a href="?lobby=1&amp;modal=admin" data-action="open-admin-panel" data-tip="Archivierte Kampagnen im Admin-Menü verwalten / wiederherstellen (Mittelklick / Rechtsklick = neuer Tab)" class="btn py-1.5 px-2.5 text-xs font-extrabold border-amber-400/50 bg-amber-500/15 text-amber-200 shrink-0 tabular">📦 <span class="hidden sm:inline">Archiv </span>(${archCnt})</a>`:'';})()}
           `:''}
           <button type="button" data-action="cloud-refresh-list" ${CLOUD.loading?'disabled':''} aria-label="Lobby-Liste aktualisieren" data-tip="Charakter- und Kampagnenliste vom Server aktualisieren" class="btn py-1.5 px-2.5 sm:px-3 text-xs shrink-0">${CLOUD.loading?'⏳':'🔄'}<span class="hidden sm:inline"> ${CLOUD.loading?'Lade...':'Aktualisieren'}</span></button>
           ${CLOUD.isAdmin&&activeCamp&&activeCamp.id!=='default'?`<div class="sm:pl-2.5 sm:ml-1 sm:border-l bdr-line flex flex-wrap items-center gap-1.5 max-w-full shrink-0">
@@ -1036,12 +1200,12 @@ export function tplLobbyScreen(){
           const label=c.id==='default'?esc(c.name||'Ohne Kampagne / Allgemein'):esc(c.name||'Kampagne');
           const tabBgStyle=isHex(c.bgColor)?`background:${isAct?`linear-gradient(135deg,color-mix(in srgb,${c.bgColor} 78%,var(--surf2)),color-mix(in srgb,${c.bgColor} 58%,var(--surf)))`:`color-mix(in srgb,${c.bgColor} 34%,var(--surf2))`};border-color:color-mix(in srgb,${c.bgColor} ${isAct?'95%':'65%'},var(--bdr));${isAct?`box-shadow:0 0 0 2px color-mix(in srgb,${c.bgColor} 65%,transparent),0 6px 16px rgba(0,0,0,.28);`:''}`:'';
           const tabTxtStyle=isHex(c.color)?`style="color:${esc(c.color)}"`:'';
-          return `<button type="button" data-action="select-campaign-tab" data-id="${esc(c.id)}" data-camp-tab="${esc(c.id)}" ${CLOUD.isAdmin?`draggable="true" data-drag-camp="${esc(c.id)}"`:''} ${tabBgStyle?`style="${tabBgStyle}"`:''} data-tip="${label} (${cCnt})" class="btn shrink-0 py-2 px-3 sm:py-2.5 sm:px-4 text-xs sm:text-sm font-black rounded-xl transition-all max-w-[82vw] sm:max-w-none ${isAct?(isHex(c.bgColor)?'shadow-lg scale-[1.01]':'btn-pri shadow-lg scale-[1.01]'):'opacity-85 hover:opacity-100'}">
+          return `<a href="?lobby=1&amp;camp=${encodeURIComponent(c.id)}" data-action="select-campaign-tab" data-id="${esc(c.id)}" data-camp-tab="${esc(c.id)}" ${CLOUD.isAdmin?`draggable="true" data-drag-camp="${esc(c.id)}"`:''} ${tabBgStyle?`style="${tabBgStyle}"`:''} data-tip="${label} (${cCnt}) — Mittelklick / Rechtsklick = neuer Tab" class="btn shrink-0 py-2 px-3 sm:py-2.5 sm:px-4 text-xs sm:text-sm font-black rounded-xl transition-all max-w-[82vw] sm:max-w-none ${isAct?(isHex(c.bgColor)?'shadow-lg scale-[1.01]':'btn-pri shadow-lg scale-[1.01]'):'opacity-85 hover:opacity-100'}">
             ${CLOUD.isAdmin?`<span data-tip="👑 Admin: Kampagne per Drag &amp; Drop nach links/rechts verschieben" class="hidden sm:inline px-1 py-0.5 rounded bg-black/25 text-[10px] font-black cursor-grab select-none shrink-0">⠿</span>`:''}
             ${c.img?`<img src="${c.img}" class="w-5 h-5 sm:w-6 sm:h-6 rounded-md object-cover border bdr-acc shrink-0"/>`:''}
             <span class="truncate min-w-0 max-w-[190px] sm:max-w-none" ${tabTxtStyle}>${icon} ${label}</span>
             <span class="px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] bg-black/30 tabular font-extrabold shrink-0">${cCnt}</span>
-          </button>`;
+          </a>`;
         }).join('')}
       </div>
 
@@ -1170,7 +1334,7 @@ export function tplLobbyScreen(){
       :`<div class="subcard border-dashed py-12 px-4 text-center space-y-3">
         <div class="text-sm sm:text-base font-extrabold t-mut">${CLOUD.filterMine?'Du hast in dieser Kampagne noch keinen eigenen Charakterbogen.':'In dieser Kampagne liegen aktuell noch keine Charakterbögen.'}</div>
         ${CLOUD.currentUser
-          ?`<div><button type="button" data-action="lobby-new-sheet" class="btn btn-ok py-2.5 px-5 text-xs sm:text-sm font-black shadow-lg">✨ + Charakter in dieser Kampagne erstellen</button></div>`
+          ?`<div><a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}&amp;newchar=1" data-action="lobby-new-sheet" data-tip="Neuen Charakterbogen anlegen (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-ok py-2.5 px-5 text-xs sm:text-sm font-black shadow-lg">✨ + Charakter in dieser Kampagne erstellen</a></div>`
           :`<div class="text-xs t-mut">Melde dich oben in der Willkommens-Zentrale an, um einen neuen Charakterbogen zu erstellen.</div>`}
       </div>`}
       `:''}
@@ -1181,14 +1345,14 @@ export function tplLobbyScreen(){
         <div class="subcard ${CLOUD.publicNotesOpen?'p-2.5 sm:p-4 space-y-3 sm:space-y-3.5 border-2 bdr-acc bg-acc-soft/20':'py-2 px-2.5 sm:px-3.5 border bdr-line bg-black/20'} min-w-0 max-w-full">
           <div class="flex flex-wrap items-center justify-between gap-2 min-w-0 ${CLOUD.publicNotesOpen?'border-b bdr-line pb-2.5':''}">
             <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 max-w-full">
-              <button type="button" data-action="toggle-lobby-pubnotes" aria-expanded="${CLOUD.publicNotesOpen?'true':'false'}" aria-label="${CLOUD.publicNotesOpen?'Öffentliche Kampagnennotizen einklappen':'Öffentliche Kampagnennotizen ausklappen'}" data-tip="${CLOUD.publicNotesOpen?'Gesammeltes Dokument einklappen':'Öffentliche Notizen öffnen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${CLOUD.publicNotesOpen?'▾':'▸'}</button>
-              <button type="button" data-action="toggle-lobby-pubnotes" class="text-left min-w-0 cursor-pointer"><h3 class="text-xs sm:text-sm font-black text-acc uppercase tracking-wider break-words min-w-0">📖 Öffentliche Notizen${CLOUD.publicNotesOpen?'<span class="hidden sm:inline"> – Gesammeltes Dokument</span>':''}</h3></button>
+              <a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}&amp;pubnotes=1" data-action="toggle-lobby-pubnotes" aria-expanded="${CLOUD.publicNotesOpen?'true':'false'}" aria-label="${CLOUD.publicNotesOpen?'Öffentliche Kampagnennotizen einklappen':'Öffentliche Kampagnennotizen ausklappen'}" data-tip="${CLOUD.publicNotesOpen?'Gesammeltes Dokument einklappen':'Öffentliche Notizen öffnen (Mittelklick / Rechtsklick = neuer Tab)'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${CLOUD.publicNotesOpen?'▾':'▸'}</a>
+              <a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}&amp;pubnotes=1" data-action="toggle-lobby-pubnotes" class="text-left min-w-0 cursor-pointer hover:underline"><h3 class="text-xs sm:text-sm font-black text-acc uppercase tracking-wider break-words min-w-0">📖 Öffentliche Notizen${CLOUD.publicNotesOpen?'<span class="hidden sm:inline"> – Gesammeltes Dokument</span>':''}</h3></a>
               <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-acc-soft text-acc border bdr-acc inline-flex items-center gap-1 max-w-full min-w-0"><span class="shrink-0">📁</span><span class="truncate">${esc(activeCamp?.name||'Kampagne')}</span></span>
               <span class="pill cursor-default text-[10px] py-0.5 px-2 tabular shrink-0">${allPublicPages.filter(p=>p.hasContent).length}/${allPublicPages.length} ${allPublicPages.length===1?'Seite':'Seiten'}</span>
             </div>
             <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
               ${myCampNoteChar?`${CLOUD.publicNotesOpen?`<button type="button" data-action="lobby-focus-my-pubnote" data-id="${esc(myCampNoteChar.id)}" aria-label="Meine öffentliche Notizseite (${esc(myCampNoteChar.charName||myCampNoteChar.name||'Held')}) anzeigen" data-tip="Direkt zur ersten öffentlichen Notizseite deines Charakters hier im Lobby-Dokument springen" class="btn bdr-acc bg-acc-soft text-acc py-1 px-2 sm:px-2.5 text-xs font-extrabold max-w-full min-w-0"><span class="truncate">🎯 Meine Seite<span class="hidden sm:inline"> (${esc(myCampNoteChar.charName||myCampNoteChar.name||'Held')})</span></span></button>`:''}<a href="?char=${encodeURIComponent(myCampNoteChar.id)}&amp;notes=1" data-action="lobby-open-char-pubnote" data-id="${esc(myCampNoteChar.id)}" aria-label="Öffentliche Notizen im Charakterbogen öffnen" data-tip="Eigenen Charakterbogen öffnen und direkt die öffentlichen Kampagnennotizen bearbeiten (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-pri py-1 px-2 sm:px-2.5 text-xs font-extrabold shrink-0">📝 <span class="hidden sm:inline">Im Bogen öffnen</span><span class="sm:hidden">Im Bogen</span></a>`:''}
-              <button type="button" data-action="toggle-lobby-pubnotes" aria-label="${CLOUD.publicNotesOpen?'Einklappen':'Öffnen'}" data-tip="${CLOUD.publicNotesOpen?'Gesammeltes Dokument einklappen':'Öffentliche Notizen ausklappen'}" class="btn py-1 px-2 sm:px-2.5 text-xs shrink-0">${CLOUD.publicNotesOpen?'▴':'▾'}<span class="hidden sm:inline"> ${CLOUD.publicNotesOpen?'Einklappen':'Öffnen'}</span></button>
+              <a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}&amp;pubnotes=1" data-action="toggle-lobby-pubnotes" aria-label="${CLOUD.publicNotesOpen?'Einklappen':'Öffnen'}" data-tip="${CLOUD.publicNotesOpen?'Gesammeltes Dokument einklappen':'Öffentliche Notizen ausklappen (Mittelklick / Rechtsklick = neuer Tab)'}" class="btn py-1 px-2 sm:px-2.5 text-xs shrink-0">${CLOUD.publicNotesOpen?'▴':'▾'}<span class="hidden sm:inline"> ${CLOUD.publicNotesOpen?'Einklappen':'Öffnen'}</span></a>
             </div>
           </div>
           ${CLOUD.publicNotesOpen?(allPublicPages.length&&activePubPage?`
