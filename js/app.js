@@ -54,7 +54,7 @@ import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet
+  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, restoreBurned, maybeReserveOnUse, endActiveFx, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
@@ -651,14 +651,16 @@ document.addEventListener('click',async e=>{
     }
     case 'set-status-inidir':
     case 'confirm-status-inidir': {
-      const k=el.dataset.key, dir=toInt(el.dataset.dir,1)<0?-1:1, def=STATUS_DEFS.find(d=>d.k===k); if(!def) break;
+      const k=el.dataset.key, dir=toInt(el.dataset.dir,1)<0?-1:1, def=findStatusDef(k,S); if(!def) break;
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
+      if(!S.statusEffects[k]) S.statusEffects[k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
       const st=S.statusEffects[k];
       withPoolSync(()=>{
         st.iniDir=dir;
         st.active=true;
         if(UI.statusIniPromptKey===k) UI.statusIniPromptKey='';
       });
+      invalidateModsCache();
       syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
       break;
     }
@@ -727,6 +729,9 @@ document.addEventListener('click',async e=>{
           stackable:true,
           maxStacksExpr:'',
           stackDecayMode:'refresh_all',
+          defaultDurType:'',
+          defaultDurN:1,
+          defaultDurOwner:'target',
           isResource:false,
           modules:[]
         };
@@ -776,7 +781,7 @@ document.addEventListener('click',async e=>{
       UI.statusExtOpen=true;
       invalidateModsCache();
       renderMain(); renderModal(); save();
-      toast(added?`✓ ${added} Statuseffekt-Vorlage(n) hinzugefügt!`:'Alle 8 Vorlagen sind bereits vorhanden.');
+      toast(added?`✓ ${added} Statuseffekt-Vorlage(n) hinzugefügt!`:`Alle ${CUSTOM_STATUS_TEMPLATES.length} Vorlagen sind bereits vorhanden.`);
       break;
     }
     case 'cst-set': {
@@ -803,17 +808,28 @@ document.addEventListener('click',async e=>{
       if(!Array.isArray(UI.custStDraft.modules)) UI.custStDraft.modules=[];
       const mt=String(el.dataset.mtype||'').trim();
       const defaults={
-        stat:{type:'stat',target:'LP-Max',val:'+2',perStack:true},
-        roll_mod:{type:'roll_mod',kind:'dis',val:1,perStack:false,scope:'all',attrKey:'KO',skillName:'',situational:false,sitLabel:''},
+        stat:{type:'stat',target:'LP (akt. & max.)',val:'+2',perStack:true,signChoice:false},
+        roll_mod:{type:'roll_mod',kind:'dis',val:1,perStack:false,scope:'all',attrKey:'PR',attrKeys:['PR','GW'],skillName:'',situational:false,sitLabel:''},
         roll_twice:{type:'roll_twice',pick:'lowest',scope:'all'},
         damage_mod:{type:'damage_mod',dir:'outgoing',pool:'all',val:1,perStack:true,dmgTypes:''},
-        trigger:{type:'trigger',event:'turnEnd',action:'mod_stacks',delta:-1,res:'lp',note:''},
+        trigger:{type:'trigger',event:'turnStart',action:'heal',delta:1,expr:'LP-Regen',res:'lp_mlp_regen',dmgType:'',overMax:false,useProtection:true,note:''},
         shake_off:{type:'shake_off',event:'turnEnd',attrKey:'WK',diff:50,advPerFail:1,removeMode:'all'},
+        rest_rule:{type:'rest_rule',blockLpRegen:false,blockMlpRegen:true},
         alias:{type:'alias',keys:[]}
       };
       const created=normCustomStatusModule(defaults[mt]);
       if(created){
         UI.custStDraft.modules.push(created);
+        renderModal();
+      }
+      break;
+    }
+    case 'cst-mod-move': {
+      if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
+      const mIdx=toInt(el.dataset.midx,-1), dir=toInt(el.dataset.dir,0);
+      const nxt=mIdx+dir;
+      if(mIdx>=0&&nxt>=0&&nxt<UI.custStDraft.modules.length){
+        [UI.custStDraft.modules[mIdx],UI.custStDraft.modules[nxt]]=[UI.custStDraft.modules[nxt],UI.custStDraft.modules[mIdx]];
         renderModal();
       }
       break;
@@ -831,9 +847,59 @@ document.addEventListener('click',async e=>{
       if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
       const mIdx=toInt(el.dataset.midx,-1), fld=el.dataset.field;
       const mod=UI.custStDraft.modules[mIdx];
-      if(mod&&(fld==='perStack'||fld==='situational')){
-        mod[fld]=!mod[fld];
+      if(mod&&['perStack','situational','signChoice','overMax','useProtection','blockLpRegen','blockMlpRegen'].includes(fld)){
+        mod[fld]=fld==='useProtection'?(mod.useProtection===false?true:false):!mod[fld];
         renderModal();
+      }
+      break;
+    }
+    case 'cst-mod-attr-toggle': {
+      if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
+      const mIdx=toInt(el.dataset.midx,-1), ak=String(el.dataset.attr||'').trim().toUpperCase();
+      const mod=UI.custStDraft.modules[mIdx];
+      if(mod&&mod.type==='roll_mod'&&ATTRS.some(a=>a.k===ak)){
+        const cur=Array.isArray(mod.attrKeys)&&mod.attrKeys.length?[...mod.attrKeys]:(mod.attrKey?[mod.attrKey]:[]);
+        const idx=cur.indexOf(ak);
+        if(idx>=0){
+          if(cur.length>1) cur.splice(idx,1);
+        }else cur.push(ak);
+        mod.attrKeys=cur;
+        mod.attrKey=cur[0]||'';
+        renderModal();
+      }
+      break;
+    }
+    case 'cst-mod-attr-preset': {
+      if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
+      const mIdx=toInt(el.dataset.midx,-1);
+      const list=String(el.dataset.attrs||'').split(',').map(s=>s.trim().toUpperCase()).filter(k=>ATTRS.some(a=>a.k===k));
+      const mod=UI.custStDraft.modules[mIdx];
+      if(mod&&mod.type==='roll_mod'&&list.length){
+        mod.attrKeys=[...new Set(list)];
+        mod.attrKey=mod.attrKeys[0]||'';
+        renderModal();
+      }
+      break;
+    }
+    case 'cst-mod-expr-preset': {
+      if(!UI.custStDraft||!Array.isArray(UI.custStDraft.modules)) break;
+      const mIdx=toInt(el.dataset.midx,-1), expr=String(el.dataset.expr||'').trim();
+      const mod=UI.custStDraft.modules[mIdx];
+      if(mod&&mod.type==='trigger'){
+        mod.expr=expr;
+        if(/^[+-]?\d+$/.test(expr)) mod.delta=parseInt(expr,10);
+        renderModal();
+      }
+      break;
+    }
+    case 'run-cust-st-triggers': {
+      const key=String(el.dataset.key||'').trim();
+      const res=runCustomStatusTriggersManual(key,'',S);
+      if(res.notes.length||res.reminders.length){
+        syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); save();
+        toast(`⚡ ${[...res.notes,...res.reminders].join(' • ')}`,4500);
+      }else{
+        toast('ℹ️ Keine auslösbaren Trigger-Effekte aktiv.');
       }
       break;
     }
@@ -5308,6 +5374,8 @@ document.addEventListener('input',e=>{
       const fld=stEl.dataset.cstInp;
       if(['name','icon','color','desc','maxStacksExpr'].includes(fld)){
         UI.custStDraft[fld]=String(stEl.value??'');
+      }else if(fld==='defaultDurN'){
+        UI.custStDraft.defaultDurN=Math.max(1,Math.min(999,toInt(stEl.value,1)));
       }
     }
     return;
@@ -5320,7 +5388,9 @@ document.addEventListener('input',e=>{
         if(['val','delta','diff','advPerFail'].includes(fld)&&mod.type!=='stat'){
           mod[fld]=toInt(stEl.value,0);
         }else{
-          mod[fld]=String(stEl.value??'');
+          const sVal=String(stEl.value??'');
+          mod[fld]=sVal;
+          if(fld==='expr'&&/^[+-]?\d+$/.test(sVal.trim())) mod.delta=toInt(sVal.trim(),0);
         }
       }
     }
@@ -6597,13 +6667,23 @@ document.addEventListener('change',e=>{
     }
     return;
   }
-  if(el.dataset.cstInp==='maxStacksExpr'||el.dataset.cstInp==='color'){
+  if(el.dataset.cstInp==='maxStacksExpr'||el.dataset.cstInp==='color'||el.dataset.cstInp==='defaultDurN'){
     if(UI.custStDraft) renderModal();
     return;
   }
+  if(el.dataset.cstModInp){
+    const [,fld]=el.dataset.cstModInp.split(':');
+    if(UI.custStDraft&&['expr','val','dmgType','dmgTypes','sitLabel','skillName','diff','advPerFail'].includes(fld)){
+      renderModal();
+    }
+    return;
+  }
   if(el.dataset.cstSel){
-    if(UI.custStDraft&&el.dataset.cstSel==='stackDecayMode'){
-      UI.custStDraft.stackDecayMode=String(el.value||'refresh_all');
+    if(UI.custStDraft){
+      const k=el.dataset.cstSel;
+      if(k==='stackDecayMode') UI.custStDraft.stackDecayMode=String(el.value||'refresh_all');
+      else if(k==='defaultDurType') UI.custStDraft.defaultDurType=String(el.value||'manual');
+      else if(k==='defaultDurOwner') UI.custStDraft.defaultDurOwner=el.value==='caster'?'caster':'target';
       renderModal();
     }
     return;
@@ -6614,7 +6694,27 @@ document.addEventListener('change',e=>{
       const mIdx=toInt(mIdxRaw,-1);
       const mod=UI.custStDraft.modules[mIdx];
       if(mod){
-        mod[fld]=String(el.value||'');
+        const nextVal=String(el.value||'');
+        mod[fld]=nextVal;
+        if(mod.type==='trigger'&&fld==='action'){
+          if(nextVal==='heal'){
+            if(!['lp','mlp','lp_mlp_regen','ap','map'].includes(mod.res)) mod.res='lp_mlp_regen';
+            if(!mod.expr||mod.expr==='-1') mod.expr=mod.res==='lp_mlp_regen'?'':'LP-Regen';
+          }else if(nextVal==='damage'){
+            if(!['lp','mlp','ap','map'].includes(mod.res)) mod.res='lp';
+            if(!mod.expr||mod.expr==='-1') mod.expr='X';
+          }else if(nextVal==='mod_stacks'){
+            mod.expr='-1';
+            mod.delta=-1;
+          }else if(nextVal==='mod_res'){
+            if(!['lp','mlp','ap','map'].includes(mod.res)) mod.res='lp';
+            if(!mod.expr) mod.expr='-1';
+          }
+        }
+        if(mod.type==='trigger'&&fld==='res'&&mod.action==='heal'){
+          if(nextVal==='lp'&&!mod.expr) mod.expr='LP-Regen';
+          else if(nextVal==='mlp'&&!mod.expr) mod.expr='mLP-Regen';
+        }
         UI.custStDraft.modules[mIdx]=normCustomStatusModule(mod)||mod;
         renderModal();
       }

@@ -315,9 +315,19 @@ export function getDynamicVarEntries(M=null,sheet=S,opts={}){
   addVar('Bewegung',getPrimaryMoveBew(mods,sheet));
   addVar('Bew',getPrimaryMoveBew(mods,sheet));
   addVar('LP-Regeneration',getLpRegen(mods,sheet));
+  addVar('LP-Regen',getLpRegen(mods,sheet));
   addVar('LP-Reg',getLpRegen(mods,sheet));
+  addVar('Regeneration',getLpRegen(mods,sheet));
+  addVar('Regen',getLpRegen(mods,sheet));
   addVar('mLP-Regeneration',getMlpRegen(mods,sheet));
+  addVar('mLP-Regen',getMlpRegen(mods,sheet));
   addVar('mLP-Reg',getMlpRegen(mods,sheet));
+  addVar('mRegeneration',getMlpRegen(mods,sheet));
+  addVar('mRegen',getMlpRegen(mods,sheet));
+  addVar('LP-Akt',toInt(sheet.secondary?.lpCurrent,0));
+  addVar('mLP-Akt',toInt(sheet.secondary?.mlpCurrent,0));
+  addVar('AP-Akt',toInt(sheet.secondary?.apCurrent,0));
+  addVar('mAP-Akt',toInt(sheet.secondary?.mapCurrent,0));
   addVar('Rüstungsschutz',mods.armor||0);
   if(!skipArmor){
     const mRsTot=getMentalArmorSummary(mods,sheet).total;
@@ -333,6 +343,12 @@ export function getDynamicVarEntries(M=null,sheet=S,opts={}){
     addVar(`${nm}-Max`,mx);
     addVar(nm,mx);
   });
+  if(opts?.extraVars&&typeof opts.extraVars==='object'){
+    Object.entries(opts.extraVars).forEach(([vk,vv])=>{
+      const numV=Number(vv);
+      if(Number.isFinite(numV)) addVar(vk,numV);
+    });
+  }
   entries.sort((a,b)=>b.low.length-a.low.length);
   return entries;
 }
@@ -343,6 +359,7 @@ export function evalDynamicFormula(expr,M=null,sheet=S,opts={}){
   if(!rawExpr) return fail('Leere Formel');
   if(rawExpr.length>240) return fail('Formel zu lang');
   const vars=getDynamicVarEntries(mods,sheet,opts);
+  const hasXVar=vars.some(v=>v.low==='x');
   const lowSrc=rawExpr.toLowerCase();
   const tokens=[];
   let i=0;
@@ -399,8 +416,16 @@ export function evalDynamicFormula(expr,M=null,sheet=S,opts={}){
     }
     if((ch==='x'||ch==='X')&&prevIsVal()){
       const nxt=rawExpr[i+1]||'';
-      if(!isDynWordChar(nxt)||/[0-9(]/.test(nxt)||((prevType()==='num'||prevType()==='rparen')&&startsWithKnownTerm(i+1))){
+      const afterSkip=rawExpr.slice(i+1).trimStart();
+      const followedByOperand=/^[0-9(]/.test(afterSkip)||startsWithKnownTerm(rawExpr.length-afterSkip.length);
+      if(followedByOperand&&(!isDynWordChar(nxt)||/[0-9(]/.test(nxt)||((prevType()==='num'||prevType()==='rparen')&&startsWithKnownTerm(i+1)))){
         tokens.push({t:'op',op:'*'});
+        i++;
+        continue;
+      }else if(hasXVar&&!isDynWordChar(nxt)){
+        tokens.push({t:'op',op:'*'});
+        const xv=vars.find(v=>v.low==='x');
+        tokens.push({t:'var',name:xv.name,val:xv.val,raw:ch});
         i++;
         continue;
       }
@@ -950,7 +975,7 @@ export function calcActiveMods(sheet=S){
   const cached=_modsCacheMap.get(target);
   if(cached) return cached;
   const keys=['ST','KO','PR','GW','WA','IN','AU','WK','lpMax','mlpMax','lpRegen','mlpRegen','ini','apMax','mapMax','cresMax','spMod','woundLight','woundMedium','woundHeavy','traumaLight','traumaMedium','traumaHeavy','bst','moveBase','armor','mentalArmor','testTh','critHit','critAll'];
-  const M={src:{},extraSec:{},advDis:[],crits:[],customSit:[],zoneArmor:[],rollTwice:[],statusDmgOut:[],statusDmgIn:[],statusRollMod:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
+  const M={src:{},extraSec:{},advDis:[],crits:[],customSit:[],zoneArmor:[],rollTwice:[],statusDmgOut:[],statusDmgIn:[],statusRollMod:[],blockRestLp:[],blockRestMlp:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
   (target.extraSecList||[]).forEach(x=>{M.extraSec[x.id]=0;M.src['ex_'+x.id]=[];});
   const add=(k,v,it,isAug)=>{if(!v)return;M[k]+=v;const nm=String(it.name||'').trim()||(isAug?'Unbenanntes Augment':'Unbenannte Kraft');M.src[k].push({val:v,name:nm,kind:isAug?'Augment':'Kraft'});};
   const cnLow=cresName(target).toLowerCase();
@@ -1080,8 +1105,10 @@ export function calcActiveMods(sheet=S){
     const pushStat=(k,v)=>{ M[k]+=v; M.src[k].push({val:v,name:srcNm,kind:'Statuseffekt'}); };
     if(M[nu]!==undefined&&nu.length===2) pushStat(nu,val);
     else if(nl==='alle attribute') ATTRS.forEach(a=>pushStat(a.k,val));
-    else if(nl==='lp-max'||nl==='lp'){ pushStat('lpMax',val); M.statusLp+=val; }
-    else if(nl==='mlp-max'||nl==='mlp'){ pushStat('mlpMax',val); M.statusMlp+=val; }
+    else if(nl==='lp (akt. & max.)'||nl==='lp-max'||nl==='lp'){ pushStat('lpMax',val); M.statusLp+=val; }
+    else if(nl==='lp-max (nur max)') pushStat('lpMax',val);
+    else if(nl==='mlp (akt. & max.)'||nl==='mlp-max'||nl==='mlp'){ pushStat('mlpMax',val); M.statusMlp+=val; }
+    else if(nl==='mlp-max (nur max)') pushStat('mlpMax',val);
     else if(nl==='ap-max'||nl==='ap') pushStat('apMax',val);
     else if(nl==='map-max'||nl==='map') pushStat('mapMax',val);
     else if(nl==='ini'||nl==='initiative') pushStat('ini',val);
@@ -1109,10 +1136,13 @@ export function calcActiveMods(sheet=S){
     }
   };
   const customStatusList=Array.isArray(target.customStatusDefs)?target.customStatusDefs:[];
-  const evalCustomStatusDef=(def,stacks,srcPrefix,visited)=>{
+  const evalCustomStatusDef=(def,stacks,srcPrefix,visited,iniDirOpt=1)=>{
     if(!def||!def.k||visited.has(def.k)) return;
     visited.add(def.k);
     const srcNm=srcPrefix||`${def.name}${def.stackable!==false&&stacks>1?` (${stacks}×)`:''}`;
+    const stObj=target.statusEffects?.[def.k];
+    const dirSign=toInt(stObj?.iniDir,iniDirOpt)<0?-1:1;
+    const fOpts={extraVars:{X:stacks,Stapel:stacks}};
     (Array.isArray(def.modules)?def.modules:[]).forEach(mod=>{
       if(!mod||!mod.type) return;
       if(mod.type==='stat'){
@@ -1120,52 +1150,80 @@ export function calcActiveMods(sheet=S){
         let baseV=0;
         if(/^[+-]?\d+$/.test(rawExpr)) baseV=toInt(rawExpr,0);
         else{
-          const ev=evalDynamicFormula(rawExpr,M,target);
+          const ev=evalDynamicFormula(rawExpr,M,target,fOpts);
           baseV=ev&&ev.ok&&Number.isFinite(ev.value)?Math.trunc(ev.value):toInt(rawExpr,0);
         }
-        const totalV=baseV*(mod.perStack?stacks:1);
+        const signedBase=mod.signChoice?(Math.abs(baseV)*dirSign):baseV;
+        const totalV=signedBase*(mod.perStack?stacks:1);
         applyNamedStatusStat(mod.target,totalV,srcNm);
       }else if(mod.type==='roll_mod'){
         const amt=toInt(mod.val,1)*(mod.perStack?stacks:1);
         if(!amt) return;
         const scope=['all','hit','defense','attr','skill'].includes(mod.scope)?mod.scope:'all';
-        const scopeLbl=scope==='hit'?'Trefferwürfe':scope==='defense'?'Abwehr':scope==='attr'?`alle ${mod.attrKey||'?'}‑Tests`:scope==='skill'?(mod.skillName||'Fertigkeit'):'Alle Tests';
+        const attrKeyList=scope==='attr'
+          ?(Array.isArray(mod.attrKeys)&&mod.attrKeys.length?mod.attrKeys:(mod.attrKey?[mod.attrKey]:[]))
+          :[''];
+        const scopeLbl=scope==='hit'?'Trefferwürfe':scope==='defense'?'Abwehr':scope==='attr'?`alle ${attrKeyList.join('/')||'?'}‑Tests`:scope==='skill'?(mod.skillName||'Fertigkeit'):'Alle Tests';
         if(mod.kind==='th'){
           M.testTh+=amt;
           M.src.testTh.push({val:amt,name:srcNm,kind:'Statuseffekt'});
         }else if(mod.kind==='rollmod'){
-          M.statusRollMod.push({val:amt,scope,attrKey:mod.attrKey||'',skillName:mod.skillName||'',label:mod.sitLabel||scopeLbl,srcName:srcNm,srcKind:'Statuseffekt'});
+          attrKeyList.forEach(ak=>{
+            M.statusRollMod.push({val:amt,scope,attrKey:ak||'',skillName:mod.skillName||'',label:mod.sitLabel||scopeLbl,srcName:srcNm,srcKind:'Statuseffekt'});
+          });
         }else{
           const absVal=Math.abs(amt);
           const effKind=mod.kind==='ignore_dis'?'ignore_dis':(mod.kind==='adv'?'adv':'dis');
           if(mod.situational){
             const sLbl=String(mod.sitLabel||'').trim()||`${def.name}${scope!=='all'?` (${scopeLbl})`:''}`;
-            M.customSit.push({
-              raw:`[Status: ${def.name}]`,
-              val:absVal,
-              kind:effKind==='ignore_dis'?'reduce_dis':effKind,
-              sitLabel:sLbl,
-              scope,
-              label:sLbl,
-              attrKey:mod.attrKey||'',
-              skillId:'',
-              skillName:mod.skillName||'',
-              srcName:srcNm,
-              srcKind:'Statuseffekt',
-              srcId:`cst_${def.k}_${mod.id||''}`
-            });
+            if(scope==='attr'&&attrKeyList.length>1){
+              attrKeyList.forEach(ak=>{
+                M.customSit.push({
+                  raw:`[Status: ${def.name}]`,
+                  val:absVal,
+                  kind:effKind==='ignore_dis'?'reduce_dis':effKind,
+                  sitLabel:sLbl,
+                  scope:'attr',
+                  label:sLbl,
+                  attrKey:ak,
+                  skillId:'',
+                  skillName:'',
+                  srcName:srcNm,
+                  srcKind:'Statuseffekt',
+                  srcId:`cst_${def.k}_${mod.id||''}_${ak}`
+                });
+              });
+            }else{
+              M.customSit.push({
+                raw:`[Status: ${def.name}]`,
+                val:absVal,
+                kind:effKind==='ignore_dis'?'reduce_dis':effKind,
+                sitLabel:sLbl,
+                scope,
+                label:sLbl,
+                attrKey:attrKeyList[0]||'',
+                skillId:'',
+                skillName:mod.skillName||'',
+                srcName:srcNm,
+                srcKind:'Statuseffekt',
+                srcId:`cst_${def.k}_${mod.id||''}`
+              });
+            }
           }else{
-            M.advDis.push({
-              raw:`${fmtSign(absVal)} ${effKind==='dis'?'Nachteil':effKind==='ignore_dis'?'Nachteil ignorieren':'Vorteil'} (${scopeLbl})`,
-              val:absVal,
-              kind:effKind,
-              scope,
-              attrKey:mod.attrKey||'',
-              skillId:'',
-              skillName:mod.skillName||'',
-              label:mod.sitLabel||scopeLbl,
-              srcName:srcNm,
-              srcKind:'Statuseffekt'
+            attrKeyList.forEach(ak=>{
+              const oneLbl=scope==='attr'&&ak?`alle ${ak}-Tests`:(mod.sitLabel||scopeLbl);
+              M.advDis.push({
+                raw:`${fmtSign(absVal)} ${effKind==='dis'?'Nachteil':effKind==='ignore_dis'?'Nachteil ignorieren':'Vorteil'} (${oneLbl})`,
+                val:absVal,
+                kind:effKind,
+                scope,
+                attrKey:ak||'',
+                skillId:'',
+                skillName:mod.skillName||'',
+                label:oneLbl,
+                srcName:srcNm,
+                srcKind:'Statuseffekt'
+              });
             });
           }
         }
@@ -1190,6 +1248,9 @@ export function calcActiveMods(sheet=S){
         };
         if(mod.dir==='incoming') M.statusDmgIn.push(entry);
         else M.statusDmgOut.push(entry);
+      }else if(mod.type==='rest_rule'){
+        if(mod.blockLpRegen&&!M.blockRestLp.includes(srcNm)) M.blockRestLp.push(srcNm);
+        if(mod.blockMlpRegen&&!M.blockRestMlp.includes(srcNm)) M.blockRestMlp.push(srcNm);
       }else if(mod.type==='alias'&&Array.isArray(mod.keys)){
         mod.keys.forEach(refK=>{
           const rk=String(refK||'').trim();
@@ -1215,7 +1276,7 @@ export function calcActiveMods(sheet=S){
           }else{
             const custDef=customStatusList.find(d=>d&&d.k===rk);
             if(custDef&&!target.statusEffects?.[rk]?.active){
-              evalCustomStatusDef(custDef,custDef.stackable===false?1:stacks,`${srcNm} (zählt als ${custDef.name})`,visited);
+              evalCustomStatusDef(custDef,custDef.stackable===false?1:stacks,`${srcNm} (zählt als ${custDef.name})`,visited,dirSign);
             }
           }
         });
@@ -1227,7 +1288,7 @@ export function calcActiveMods(sheet=S){
     const st=target.statusEffects?.[def.k];
     if(!st?.active||st.rulesPaused) return;
     const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
-    evalCustomStatusDef(def,stacks,'',new Set());
+    evalCustomStatusDef(def,stacks,'',new Set(),toInt(st.iniDir,1));
   });
   M._sheetCounters=getSheetCounterTotals(target);
   M._armorEqSources=[];
@@ -2630,18 +2691,23 @@ export function performSimpleRest(){
   toast(`🔥 Pause: AP (${S.secondary.apCurrent}) & mAP (${S.secondary.mapCurrent}) wiederhergestellt${resTxt}!`);
 }
 export function performFullRest(){
+  const preM=calcActiveMods();
+  const blockLpByStatus=Array.isArray(preM.blockRestLp)&&preM.blockRestLp.length>0?preM.blockRestLp:[];
+  const blockMlpByStatus=Array.isArray(preM.blockRestMlp)&&preM.blockRestMlp.length>0?preM.blockRestMlp:[];
   hooks.tickRestEvents?.('rest');
   if(S.burned&&typeof S.burned==='object') S.burned={};
   if(S.burnedWhy&&typeof S.burnedWhy==='object') S.burnedWhy={};
   const M=calcActiveMods(), lpReg=getLpRegen(M), mlpReg=getMlpRegen(M);
-  const lpHeal=lpReg, mlpHeal=mlpReg;
+  const lpHeal=blockLpByStatus.length?0:lpReg, mlpHeal=blockMlpByStatus.length?0:mlpReg;
   const lpInfo=getEffectivePoolCap('lp',M), mlpInfo=getEffectivePoolCap('mlp',M), apInfo=getEffectivePoolCap('ap',M), mapInfo=getEffectivePoolCap('map',M);
   const lpCap=lpInfo.effMax, mlpCap=mlpInfo.effMax, apCap=apInfo.effMax, mapCap=mapInfo.effMax;
   const oldLp=toInt(S.secondary.lpCurrent,lpCap), oldMlp=toInt(S.secondary.mlpCurrent,mlpCap);
   const hasUnruhe=Boolean(S.statusEffects?.unruhe?.active);
   const unruheStacksBefore=hasUnruhe?Math.max(1,toInt(S.statusEffects?.unruhe?.stacks,1)):0;
   let unruheStacksAfter=0;
-  S.secondary.lpCurrent=oldLp<lpCap?Math.min(lpCap,oldLp+lpHeal):oldLp;
+  if(!blockLpByStatus.length){
+    S.secondary.lpCurrent=oldLp<lpCap?Math.min(lpCap,oldLp+lpHeal):oldLp;
+  }
   if(hasUnruhe){
     S.secondary.mlpCurrent=Math.max(0,oldMlp-2);
     if(unruheStacksBefore>1){
@@ -2653,7 +2719,7 @@ export function performFullRest(){
       S.statusEffects.unruhe.stacks=1;
       S.statusEffects.unruhe.active=false;
     }
-  }else{
+  }else if(!blockMlpByStatus.length){
     S.secondary.mlpCurrent=oldMlp<mlpCap?Math.min(mlpCap,oldMlp+mlpHeal):oldMlp;
   }
   if(toInt(S.secondary.apCurrent,apCap)<apCap) S.secondary.apCurrent=apCap;
@@ -2667,10 +2733,15 @@ export function performFullRest(){
   const unruheStatusTxt=unruheStacksAfter>0
     ?`Unruhe ${unruheStacksBefore}× → ${unruheStacksAfter}×`
     :`Unruhe (${unruheStacksBefore}×) vollständig abgebaut`;
+  const lpLogPart=blockLpByStatus.length
+    ?`keine LP-Regeneration (${blockLpByStatus.join(', ')}; ${S.secondary.lpCurrent}/${lpCap})`
+    :`+${lpHeal} LP (${lpReg} → ${S.secondary.lpCurrent}/${lpCap}${lpInfo.reserved?` von ${lpInfo.fullMax}`:''})`;
   const mlpLogPart=hasUnruhe
     ?`${unruheStatusTxt}: keine mLP-Regeneration, −2 mLP (→ ${S.secondary.mlpCurrent}/${mlpCap})`
-    :`+${mlpHeal} mLP (${mlpReg} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''})`;
-  logChron(`🌙 Erholsame Rast: +${lpHeal} LP (${lpReg} → ${S.secondary.lpCurrent}/${lpCap}${lpInfo.reserved?` von ${lpInfo.fullMax}`:''}), ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}.`);
+    :(blockMlpByStatus.length
+      ?`keine mLP-Regeneration (${blockMlpByStatus.join(', ')}; ${S.secondary.mlpCurrent}/${mlpCap})`
+      :`+${mlpHeal} mLP (${mlpReg} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''})`);
+  logChron(`🌙 Erholsame Rast: ${lpLogPart}, ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}.`);
   save(); hooks.renderHeader?.(); hooks.renderMain?.();
   toast(hasUnruhe
     ?`🌙 Erholsame Rast (${unruheStatusTxt}): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}!`

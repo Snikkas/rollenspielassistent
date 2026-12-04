@@ -5,7 +5,7 @@ import {
   S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normStatusSpec, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, toast, logChron, save
 } from './state.js';
 import {
-  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula
+  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getLpRegen, getMlpRegen, getStatusDamageMods
 } from './calc.js';
 import { applyCloudResourceDelta, broadcastSheetStatuses, sendLiveBroadcast } from './cloud.js';
 
@@ -401,56 +401,185 @@ function tickList(list, kind, { ownerCharId = '', actorCharId = '' } = {}){
   return ended;
 }
 
-export function runCustomStatusTriggers(eventName, sheet = S){
-  if(!sheet || sheet.iniAutoMode === 'manual') return { notes: [], reminders: [], changed: false };
+export function hasInternalStatusRules(def){
+  if(!def) return { hasInternal: false, summary: '' };
+  if(def.k === 'schock') return { hasInternal: true, summary: 'Eigene Dauer: bis Ende des nächsten eigenen Zuges' };
+  if(def.k === 'unruhe') return { hasInternal: true, summary: 'Eigener Zähler: baut pro erholsamer Rast 1 Stapel ab' };
+  const mods = Array.isArray(def.modules) ? def.modules : [];
+  const parts = [];
+  if(def.defaultDurType && def.defaultDurType !== 'manual'){
+    parts.push(`Standard-Dauer: ${durLabel(def.defaultDurType, def.defaultDurN || 1)}`);
+  }
+  mods.forEach(m => {
+    if(!m) return;
+    if(m.type === 'trigger' && (m.action === 'mod_stacks' || m.action === 'remove')){
+      const evMap = { turnStart:'Zugbeginn', turnEnd:'Zugende', phaseStart:'Phasenbeginn', phaseEnd:'Phasenende', pause:'Pause', rest:'Rast', expire:'Ablauf' };
+      const ev = evMap[m.event] || m.event;
+      parts.push(m.action === 'remove' ? `entfernt sich bei ${ev}` : `${m.expr || m.delta} Stapel bei ${ev}`);
+    }else if(m.type === 'shake_off'){
+      parts.push(`Abschüttel-Test (${m.attrKey || 'WK'} vs. ${toInt(m.diff, 50)})`);
+    }
+  });
+  return { hasInternal: parts.length > 0, summary: parts.join(' • ') };
+}
+
+export function getDefaultStatusDuration(def){
+  if(!def) return { durType: 'manual', durN: 1, durOwner: 'target' };
+  if(def.k === 'schock') return { durType: 'nextOwnTurn', durN: 1, durOwner: 'target' };
+  if(def.defaultDurType && def.defaultDurType !== 'default'){
+    return {
+      durType: def.defaultDurType,
+      durN: Math.max(1, toInt(def.defaultDurN, 1)),
+      durOwner: def.defaultDurOwner === 'caster' ? 'caster' : 'target'
+    };
+  }
+  return { durType: 'manual', durN: 1, durOwner: 'target' };
+}
+
+export function evalCustomStatusTriggerVal(mod, stacks = 1, M = null, sheet = S){
+  const rawExpr = String(mod?.expr ?? mod?.delta ?? '0').trim();
+  if(!rawExpr) return { ok: true, val: toInt(mod?.delta, 0), breakdown: String(toInt(mod?.delta, 0)) };
+  if(/^[+-]?\d+$/.test(rawExpr)){
+    const n = parseInt(rawExpr, 10);
+    return { ok: true, val: n, breakdown: String(n) };
+  }
+  const mods = M || calcActiveMods(sheet);
+  const ev = evalDynamicFormula(rawExpr, mods, sheet, { extraVars: { X: stacks, Stapel: stacks } });
+  if(ev && ev.ok && Number.isFinite(ev.value)){
+    const v = Math.trunc(ev.value);
+    return { ok: true, val: v, breakdown: ev.breakdown || `${rawExpr} = ${v}` };
+  }
+  return { ok: false, val: toInt(mod?.delta, 0), breakdown: ev?.error || 'Formel ungültig' };
+}
+
+export function runCustomStatusTriggers(eventName, sheet = S, { forceManual = false, onlyStatusKey = '' } = {}){
+  if(!sheet) return { notes: [], reminders: [], changed: false };
+  if(!forceManual && sheet.iniAutoMode === 'manual') return { notes: [], reminders: [], changed: false };
   const defs = Array.isArray(sheet.customStatusDefs) ? sheet.customStatusDefs : [];
   if(!defs.length) return { notes: [], reminders: [], changed: false };
   const notes = [];
   const reminders = [];
   let changed = false;
   defs.forEach(def => {
+    if(!def || !def.k) return;
+    if(onlyStatusKey && def.k !== onlyStatusKey) return;
     const st = sheet.statusEffects?.[def.k];
     if(!st || !st.active || st.rulesPaused) return;
     const mods = Array.isArray(def.modules) ? def.modules : [];
     mods.forEach(mod => {
       if(!mod) return;
-      if(mod.type === 'shake_off' && mod.event === eventName){
+      if(eventName && mod.type === 'shake_off' && mod.event === eventName){
         reminders.push(`🎲 ${def.name}: Abschüttel-Test möglich (${mod.attrKey} vs. ${mod.diff})`);
       }
-      if(mod.type !== 'trigger' || mod.event !== eventName) return;
+      if(mod.type !== 'trigger') return;
+      if(eventName && mod.event !== eventName) return;
       if(mod.action === 'reminder'){
-        reminders.push(`🔔 ${def.name}: ${mod.note || eventName}`);
+        reminders.push(`🔔 ${def.name}: ${mod.note || eventName || 'Hinweis'}`);
         return;
       }
-      // STRICT INI AUTO-PROTECTION: Automatic mutations ONLY for deploy/roll-triggered statuses!
-      if(st.source !== 'deploy'){
-        reminders.push(`🔔 ${def.name} (manuell): ${mod.note || (mod.action === 'mod_stacks' ? `${mod.delta > 0 ? '+' : ''}${mod.delta} Stapel` : 'Effekt auslösen')}`);
+      // STRICT INI AUTO-PROTECTION: Automatic mutations ONLY for deploy/roll-triggered statuses (unless explicitly triggered manually)!
+      if(!forceManual && st.source !== 'deploy'){
+        const descHint = mod.note || (mod.action === 'mod_stacks' ? `${mod.expr || mod.delta} Stapel` : mod.action === 'heal' ? `Heilung (${mod.res === 'lp_mlp_regen' ? 'LP & mLP Regen' : (mod.expr || '')})` : mod.action === 'damage' ? `Schaden (${mod.expr || ''}${mod.dmgType ? ' ' + mod.dmgType : ''})` : 'Effekt auslösen');
+        reminders.push(`🔔 ${def.name} (manuell): ${descHint}`);
         return;
       }
+      const curStacks = def.stackable === false ? 1 : Math.max(1, toInt(st.stacks, 1));
+      const M = calcActiveMods(sheet);
       if(mod.action === 'remove'){
         st.active = false;
         st.failCount = 0;
         changed = true;
         notes.push(`${def.name} entfernt`);
       }else if(mod.action === 'mod_stacks'){
-        const next = toInt(st.stacks, 1) + toInt(mod.delta, -1);
+        const ev = evalCustomStatusTriggerVal(mod, curStacks, M, sheet);
+        const delta = ev.ok ? ev.val : toInt(mod.delta, -1);
+        const next = toInt(st.stacks, 1) + delta;
         if(next <= 0){
           st.active = false;
           st.stacks = 1;
           st.failCount = 0;
           notes.push(`${def.name} abgelaufen`);
         }else{
-          const cap = evalCustomStatusMaxStacks(def, null, sheet);
+          const cap = evalCustomStatusMaxStacks(def, M, sheet);
           st.stacks = cap ? Math.min(cap, next) : next;
           notes.push(`${def.name} → ${st.stacks}×`);
         }
         changed = true;
-      }else if(mod.action === 'mod_res' && mod.res && toInt(mod.delta, 0) !== 0){
+      }else if(mod.action === 'heal'){
+        const healList = [];
+        if(mod.res === 'lp_mlp_regen'){
+          const lpR = Math.max(0, getLpRegen(M, sheet));
+          const mlpR = Math.max(0, getMlpRegen(M, sheet));
+          if(lpR > 0) healList.push({ res: 'lp', amt: lpR });
+          if(mlpR > 0) healList.push({ res: 'mlp', amt: mlpR });
+        }else{
+          const ev = evalCustomStatusTriggerVal(mod, curStacks, M, sheet);
+          const amt = Math.max(0, ev.val);
+          if(amt > 0 && mod.res) healList.push({ res: mod.res, amt });
+        }
+        if(healList.length){
+          const applied = applyResourceRestoreLocal(healList, { overMax: Boolean(mod.overMax) }, sheet);
+          if(applied.parts.length){
+            if(applied.changed) changed = true;
+            notes.push(`💚 ${def.name}: ${applied.parts.join(', ')}`);
+          }
+        }
+      }else if(mod.action === 'damage'){
+        const ev = evalCustomStatusTriggerVal(mod, curStacks, M, sheet);
+        let amt = Math.max(0, ev.val);
+        const resKey = String(mod.res || 'lp').trim() || 'lp';
+        if(amt > 0 && mod.useProtection !== false && ['lp','mlp','ap','map'].includes(resKey)){
+          const protInfo = getStatusDamageMods('incoming', resKey, mod.dmgType || '', sheet, M);
+          if(protInfo && protInfo.total){
+            amt = Math.max(0, amt + protInfo.total);
+          }
+        }
+        const cur = poolCurrent(resKey, sheet);
+        if(cur !== null && amt > 0){
+          const typeSfx = mod.dmgType ? ` ${mod.dmgType}` : '';
+          if(resKey === 'ap' || resKey === 'map'){
+            const rawNext = cur - amt;
+            const next = Math.max(0, rawNext);
+            setPool(resKey, next, sheet);
+            let ovTxt = '';
+            if(rawNext < 0){
+              const excess = Math.abs(rawNext);
+              const lifeLoss = excess * 2;
+              const lifePool = resKey === 'ap' ? 'lp' : 'mlp';
+              const curLife = poolCurrent(lifePool, sheet);
+              if(curLife !== null){
+                setPool(lifePool, curLife - lifeLoss, sheet);
+                ovTxt = ` • ⚠️ Überlauf → −${lifeLoss} ${getResLabel(lifePool, sheet)}`;
+              }
+            }
+            changed = true;
+            notes.push(`💥 ${def.name}: −${amt} ${getResLabel(resKey, sheet)}${typeSfx} (→ ${next})${ovTxt}`);
+          }else{
+            const next = cur - amt;
+            if(resKey === 'lp') sheet.secondary.lpCurrent = next;
+            else if(resKey === 'mlp') sheet.secondary.mlpCurrent = next;
+            else setPool(resKey, Math.max(0, next), sheet);
+            changed = true;
+            notes.push(`💥 ${def.name}: −${amt} ${getResLabel(resKey, sheet)}${typeSfx} (→ ${resKey === 'lp' || resKey === 'mlp' ? next : Math.max(0, next)})`);
+          }
+        }
+      }else if(mod.action === 'mod_res' && mod.res){
+        const ev = evalCustomStatusTriggerVal(mod, curStacks, M, sheet);
+        const delta = ev.val;
         const cur = poolCurrent(mod.res, sheet);
-        if(cur !== null){
-          setPool(mod.res, Math.max(0, cur + toInt(mod.delta, 0)), sheet);
-          changed = true;
-          notes.push(`${def.name}: ${mod.delta > 0 ? '+' : ''}${mod.delta} ${getResLabel(mod.res, sheet)}`);
+        if(cur !== null && delta !== 0){
+          if(delta > 0){
+            const applied = applyResourceRestoreLocal([{ res: mod.res, amt: delta }], { overMax: Boolean(mod.overMax) }, sheet);
+            if(applied.changed) changed = true;
+            if(applied.parts.length) notes.push(`${def.name}: ${applied.parts.join(', ')}`);
+          }else{
+            const next = (mod.res === 'lp' || mod.res === 'mlp') ? (cur + delta) : Math.max(0, cur + delta);
+            if(mod.res === 'lp') sheet.secondary.lpCurrent = next;
+            else if(mod.res === 'mlp') sheet.secondary.mlpCurrent = next;
+            else setPool(mod.res, next, sheet);
+            changed = true;
+            notes.push(`${def.name}: ${delta} ${getResLabel(mod.res, sheet)} (→ ${next})`);
+          }
         }
       }
     });
@@ -463,6 +592,16 @@ export function runCustomStatusTriggers(eventName, sheet = S){
     }
   }
   return { notes, reminders, changed };
+}
+
+export function runCustomStatusTriggersManual(statusKey, eventName = '', sheet = S){
+  const def = findStatusDef(statusKey, sheet);
+  if(!def || !def.isCustom) return { notes: [], reminders: [], changed: false };
+  const res = runCustomStatusTriggers(eventName, sheet, { forceManual: true, onlyStatusKey: statusKey });
+  if(res.notes.length && sheet === S){
+    logChron(`⚡ Status-Trigger „${def.name}“: ${res.notes.join(' | ')}.`, { kind: 'status', refId: def.k, name: def.name });
+  }
+  return res;
 }
 
 export function tickSheet(kind, sheet = S){

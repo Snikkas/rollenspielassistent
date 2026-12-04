@@ -361,18 +361,26 @@ export function normCustomStatusModule(raw){
       id, type:'stat',
       target:String(raw.target||'LP-Max').trim()||'LP-Max',
       val:String(raw.val??'0').trim()||'0',
-      perStack:Boolean(raw.perStack)
+      perStack:Boolean(raw.perStack),
+      signChoice:Boolean(raw.signChoice)
     };
   }
   if(t==='roll_mod'){
     const kind=['adv','dis','ignore_dis','th','rollmod'].includes(raw.kind)?raw.kind:'dis';
     const scope=['all','hit','defense','attr','skill'].includes(raw.scope)?raw.scope:'all';
+    const validAttrSet=new Set(ATTRS.map(a=>a.k));
+    const rawKeys=Array.isArray(raw.attrKeys)
+      ?raw.attrKeys.map(k=>String(k||'').trim().toUpperCase()).filter(k=>validAttrSet.has(k))
+      :[];
+    const singleKey=validAttrSet.has(String(raw.attrKey||'').trim().toUpperCase())?String(raw.attrKey).trim().toUpperCase():'';
+    const attrKeys=rawKeys.length?[...new Set(rawKeys)]:(singleKey?[singleKey]:(scope==='attr'?['KO']:[]));
     return {
       id, type:'roll_mod', kind,
       val:Math.max(-100,Math.min(100,toInt(raw.val,1))),
       perStack:Boolean(raw.perStack),
       scope,
-      attrKey:ATTRS.some(a=>a.k===raw.attrKey)?raw.attrKey:'',
+      attrKey:attrKeys[0]||'',
+      attrKeys,
       skillName:String(raw.skillName||'').trim(),
       situational:Boolean(raw.situational),
       sitLabel:String(raw.sitLabel||'').trim()
@@ -397,11 +405,20 @@ export function normCustomStatusModule(raw){
   }
   if(t==='trigger'){
     const event=['turnStart','turnEnd','phaseStart','phaseEnd','pause','rest','attack','damaged','expire'].includes(raw.event)?raw.event:'turnEnd';
-    const action=['mod_stacks','remove','mod_res','reminder'].includes(raw.action)?raw.action:'mod_stacks';
+    const action=['mod_stacks','remove','heal','damage','mod_res','reminder'].includes(raw.action)?raw.action:'mod_stacks';
+    const fallbackDelta=action==='heal'||action==='damage'?1:-1;
+    const delta=toInt(raw.delta,fallbackDelta);
+    const exprRaw=raw.expr!==undefined&&raw.expr!==null&&String(raw.expr).trim()!==''
+      ?String(raw.expr).trim()
+      :(action==='heal'?'LP-Regen':action==='damage'?'X':String(delta));
     return {
       id, type:'trigger', event, action,
-      delta:toInt(raw.delta,-1),
+      delta,
+      expr:exprRaw,
       res:String(raw.res||'lp').trim()||'lp',
+      dmgType:String(raw.dmgType||'').trim(),
+      overMax:Boolean(raw.overMax),
+      useProtection:raw.useProtection!==false,
       note:String(raw.note||'').trim()
     };
   }
@@ -413,6 +430,13 @@ export function normCustomStatusModule(raw){
       diff:Math.max(0,Math.min(200,toInt(raw.diff,50))),
       advPerFail:Math.max(0,Math.min(5,toInt(raw.advPerFail,1))),
       removeMode:raw.removeMode==='one'?'one':'all'
+    };
+  }
+  if(t==='rest_rule'){
+    return {
+      id, type:'rest_rule',
+      blockLpRegen:Boolean(raw.blockLpRegen),
+      blockMlpRegen:Boolean(raw.blockMlpRegen)
     };
   }
   if(t==='alias'){
@@ -430,6 +454,11 @@ export function normCustomStatusDef(raw){
   const stackable=raw.stackable!==false;
   const stackDecayMode=['refresh_all','decay_one','independent'].includes(raw.stackDecayMode)?raw.stackDecayMode:'refresh_all';
   const modules=Array.isArray(raw.modules)?raw.modules.map(normCustomStatusModule).filter(Boolean):[];
+  const validDefDurs=['','manual','turnEnd','turnStart','phaseEnd','phases','phaseStart','turns','nextOwnTurn','until_pause','until_rest'];
+  const defaultDurType=validDefDurs.includes(String(raw.defaultDurType||''))?String(raw.defaultDurType||''):'';
+  const defaultDurN=Math.max(1,Math.min(999,toInt(raw.defaultDurN,1)));
+  const defaultDurOwner=raw.defaultDurOwner==='caster'?'caster':'target';
+  const hasSignChoice=modules.some(m=>m&&m.type==='stat'&&m.signChoice);
   return {
     id:rawId,
     k,
@@ -438,12 +467,16 @@ export function normCustomStatusDef(raw){
     isPos:polarity==='pos',
     extended:true,
     isCustom:true,
+    hasIniChoice:hasSignChoice,
     icon:String(raw.icon||(polarity==='pos'?'✨':polarity==='neutral'?'🌀':'💀')).trim().slice(0,8)||'✨',
     color:isHex(raw.color)?raw.color:(polarity==='pos'?'#34d399':polarity==='neutral'?'#38bdf8':'#fb7185'),
     desc:String(raw.desc||'').trim(),
     stackable,
     maxStacksExpr:String(raw.maxStacksExpr??'').trim(),
     stackDecayMode,
+    defaultDurType,
+    defaultDurN,
+    defaultDurOwner,
     isResource:Boolean(raw.isResource),
     modules
   };

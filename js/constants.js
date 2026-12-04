@@ -73,6 +73,7 @@ export const DEFAULT_SYSTEM_ICON_SVGS={
 };
 export const DEF_SEC_COLS={lp:'#f43f5e',ini:'#f59e0b',mlp:'#818cf8',ap:'#fde047',map:'#38bdf8'};
 export const STATUS_DUR_TYPES=[
+  {k:'default',l:'Standard des Effekts behalten',hasN:false},
   {k:'manual',l:'Ohne Timer (∞ / manuell)',hasN:false},
   {k:'turnEnd',l:'Bis Ende von X Zügen',hasN:true},
   {k:'turnStart',l:'Bis Anfang von X Zügen',hasN:true},
@@ -98,7 +99,39 @@ export const CUSTOM_STATUS_TEMPLATES=[
     modules:[
       {type:'roll_mod',kind:'dis',val:1,perStack:false,scope:'hit',situational:false,sitLabel:''},
       {type:'roll_mod',kind:'dis',val:1,perStack:true,scope:'all',situational:true,sitLabel:'Gegen Magie (Kosmos)'},
-      {type:'trigger',event:'turnEnd',action:'mod_stacks',delta:-1,note:'Am Zugende −1 Stapel'}
+      {type:'trigger',event:'turnEnd',action:'mod_stacks',delta:-1,expr:'-1',note:'Am Zugende −1 Stapel'}
+    ]
+  },
+  {
+    tplId:'regeneration',
+    name:'Regeneration',
+    polarity:'pos',
+    icon:'💚',
+    color:'#10b981',
+    stackable:false,
+    maxStacksExpr:'1',
+    stackDecayMode:'refresh_all',
+    isResource:false,
+    desc:'Zum Beginn deines Zuges erhältst du LP- und mLP-Heilung in Höhe deiner Regeneration.',
+    modules:[
+      {type:'trigger',event:'turnStart',action:'heal',res:'lp_mlp_regen',expr:'LP-Regen',overMax:false,note:'Heilung in Höhe der LP- & mLP-Regeneration'}
+    ]
+  },
+  {
+    tplId:'frost',
+    name:'Frost',
+    polarity:'neg',
+    icon:'❄️',
+    color:'#38bdf8',
+    stackable:true,
+    maxStacksExpr:'',
+    stackDecayMode:'decay_one',
+    isResource:false,
+    desc:'Frost(X): Am Ende deines Zuges erleidest du X Kälteschaden. Dann entfernst du einen Stapel. Du hast pro Stapel einen Nachteil auf alle PR- und GW-basierten Tests.',
+    modules:[
+      {type:'trigger',event:'turnEnd',action:'damage',res:'lp',expr:'X',dmgType:'Kälte',useProtection:true,note:'Erleidet X Kälteschaden'},
+      {type:'trigger',event:'turnEnd',action:'mod_stacks',delta:-1,expr:'-1',note:'Entfernt 1 Stapel am Zugende'},
+      {type:'roll_mod',kind:'dis',val:1,perStack:true,scope:'attr',attrKey:'PR',attrKeys:['PR','GW'],situational:false,sitLabel:''}
     ]
   },
   {

@@ -1,5 +1,5 @@
 import {
-  ATTRS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, SYSTEM_ICON_DEFS, SEC_META, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
+  ATTRS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, STATUS_DUR_TYPES, CUSTOM_STATUS_TEMPLATES, SYSTEM_ICON_DEFS, SEC_META, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, simpleHash
@@ -26,7 +26,7 @@ import {
   getActiveInitiativeCampaignId, getCampaignInitiative
 } from './initiative.js';
 import {
-  evalCustomStatusMaxStacks
+  evalCustomStatusMaxStacks, evalCustomStatusTriggerVal
 } from './fx.js';
 
 export function openUserProfile(targetUser){
@@ -2507,15 +2507,94 @@ export function renderModalBody(m,fromRenderAll=false){
   }
 }
 
+export function describeCustomStatusDraftHuman(dr, M, sheet = S){
+  if(!dr) return '';
+  const mods = Array.isArray(dr.modules) ? dr.modules : [];
+  if(!mods.length && !dr.defaultDurType) return 'Reiner beschreibender Statuseffekt (ohne automatische Regeln).';
+  const evMap = {
+    turnStart: 'Zum Beginn des eigenen Zuges',
+    turnEnd: 'Am Ende des eigenen Zuges',
+    phaseStart: 'Zum Beginn der eigenen Phase',
+    phaseEnd: 'Am Ende der eigenen Phase',
+    pause: 'Bei einer Pause',
+    rest: 'Bei einer erholsamen Rast',
+    expire: 'Beim Auslaufen'
+  };
+  const sentences = [];
+  if(dr.defaultDurType && dr.defaultDurType !== 'manual'){
+    const dMeta = STATUS_DUR_TYPES.find(d => d.k === dr.defaultDurType);
+    const nTxt = dMeta?.hasN ? ` (${Math.max(1, toInt(dr.defaultDurN, 1))})` : '';
+    sentences.push(`Standard-Laufzeit: ${dMeta?.l || dr.defaultDurType}${nTxt}.`);
+  }
+  mods.forEach(m => {
+    if(!m) return;
+    if(m.type === 'stat'){
+      const pTxt = m.perStack ? ' pro Stapel' : '';
+      const sTxt = m.signChoice ? '±' + String(m.val || '0').replace(/^[+-]/, '') + ' (Vorzeichen beim Aktivieren wählbar)' : String(m.val || '0');
+      sentences.push(`Ändert ${m.target || 'Wert'} um ${sTxt}${pTxt}.`);
+    }else if(m.type === 'roll_mod'){
+      const kMap = { adv: 'Vorteil(e)', dis: 'Nachteil(e)', ignore_dis: 'Nachteile ignorieren', th: 'Testschwelle', rollmod: 'W100-Wurf-Mod' };
+      const aks = Array.isArray(m.attrKeys) && m.attrKeys.length ? m.attrKeys : (m.attrKey ? [m.attrKey] : []);
+      const scTxt = m.scope === 'hit' ? 'auf Trefferwürfe' : m.scope === 'defense' ? 'auf Abwehrproben' : m.scope === 'attr' ? `auf alle ${aks.join('- & ') || '?'}-Tests` : m.scope === 'skill' ? `auf ${m.skillName || 'Fertigkeit'}` : 'auf alle Tests';
+      const pTxt = m.perStack ? ' pro Stapel' : '';
+      const sitTxt = m.situational ? ` (situativ: „${m.sitLabel || 'Bedingung'}“)` : '';
+      sentences.push(`Gibt ${m.kind === 'th' || m.kind === 'rollmod' ? fmtSign(toInt(m.val, 0)) : Math.abs(toInt(m.val, 1))} ${kMap[m.kind] || m.kind}${pTxt} ${scTxt}${sitTxt}.`);
+    }else if(m.type === 'roll_twice'){
+      const scTxt = m.scope === 'hit' ? 'Trefferwürfe' : m.scope === 'defense' ? 'Abwehr' : 'alle Tests';
+      sentences.push(`Würfelt für ${scTxt} zweimal W100 – der ${m.pick === 'highest' ? 'höhere' : 'niedrigere'} Wurf zählt.`);
+    }else if(m.type === 'damage_mod'){
+      const dirTxt = m.dir === 'incoming' ? 'erlittenen' : 'verursachten';
+      const pTxt = m.pool === 'all' ? 'Schaden' : `${m.pool.toUpperCase()}-Schaden`;
+      const tTxt = m.dmgTypes ? ` (${m.dmgTypes})` : '';
+      const sTxt = m.perStack !== false ? ' pro Stapel' : '';
+      sentences.push(`Verändert ${dirTxt} ${pTxt}${tTxt} um ${fmtSign(toInt(m.val, 0))}${sTxt}.`);
+    }else if(m.type === 'trigger'){
+      const ev = evMap[m.event] || m.event;
+      if(m.action === 'heal'){
+        if(m.res === 'lp_mlp_regen'){
+          const lpR = getLpRegen(M, sheet), mlpR = getMlpRegen(M, sheet);
+          sentences.push(`${ev}: heilt LP (+${lpR}) und mLP (+${mlpR}) in Höhe der jeweiligen Regeneration${m.overMax ? ' (auch über Maximum)' : ''}.`);
+        }else{
+          const evRes = evalCustomStatusTriggerVal(m, 1, M, sheet);
+          sentences.push(`${ev}: heilt ${getResLabel(m.res || 'lp', sheet)} um „${m.expr || '0'}“ (bei 1 Stapel = +${Math.max(0, evRes.val)})${m.overMax ? ' über Max' : ''}.`);
+        }
+      }else if(m.action === 'damage'){
+        const evRes = evalCustomStatusTriggerVal(m, 1, M, sheet);
+        const dt = m.dmgType ? ` ${m.dmgType}-` : ' ';
+        sentences.push(`${ev}: erleidet „${m.expr || 'X'}“${dt}Schaden auf ${getResLabel(m.res || 'lp', sheet)} (bei 1 Stapel = −${Math.max(0, evRes.val)})${m.useProtection !== false ? ' inkl. Schutz-Mods' : ' direkt'}.`);
+      }else if(m.action === 'mod_stacks'){
+        sentences.push(`${ev}: ändert Stapel um ${m.expr || m.delta} (bei 0 wird der Status entfernt).`);
+      }else if(m.action === 'remove'){
+        sentences.push(`${ev}: entfernt den Statuseffekt vollständig.`);
+      }else if(m.action === 'mod_res'){
+        sentences.push(`${ev}: ändert ${getResLabel(m.res || 'lp', sheet)} um „${m.expr || m.delta}“.`);
+      }else if(m.action === 'reminder'){
+        sentences.push(`${ev}: zeigt Hinweis „${m.note || 'Erinnerung'}“.`);
+      }
+    }else if(m.type === 'shake_off'){
+      sentences.push(`Abschüttel-Test (${m.attrKey || 'WK'} vs. SG ${toInt(m.diff, 50)}, +${toInt(m.advPerFail, 1)}V je Fehlversuch → ${m.removeMode === 'one' ? '−1 Stapel' : 'entfernt Status'}).`);
+    }else if(m.type === 'rest_rule'){
+      const blk = [m.blockLpRegen ? 'LP' : '', m.blockMlpRegen ? 'mLP' : ''].filter(Boolean).join(' & ');
+      if(blk) sentences.push(`Blockiert bei einer erholsamen Rast die ${blk}-Regeneration.`);
+    }else if(m.type === 'alias'){
+      if(Array.isArray(m.keys) && m.keys.length){
+        const nms = m.keys.map(k => getAllStatusDefs(sheet).find(x => x.k === k)?.name || k);
+        sentences.push(`Zählt zusätzlich als: ${nms.join(', ')}.`);
+      }
+    }
+  });
+  return sentences.join(' ');
+}
+
 export function renderCustomStatusEditorModalHtml(){
   const dr=UI.custStDraft;
   if(!dr) return '<div class="text-xs t-mut">Kein Entwurf geladen.</div>';
   const M=calcActiveMods();
   const maxStPreview=dr.maxStacksExpr?evalCustomStatusMaxStacks(dr,M,S):null;
-  const quickIcons=['✨','🌌','⚔️','🌀','👁️‍🗨️','🧠','🛡️','⚖️','👑','🔥','❄️','⚡','☠️','🩸','💫','🎯'];
+  const quickIcons=['❤️','💚','💗','💪','✨','🌌','⚔️','🌀','👁️‍🗨️','🧠','🛡️','⚖️','👑','🔥','❄️','⚡','☠️','🩸','💫','🎯','🧪','🌿','🌙','☀️','💨','🪨','⛓️','🔒','💢','👁️','🦴','👻'];
   const quickCols=['#34d399','#10b981','#38bdf8','#06b6d4','#818cf8','#a855f7','#f59e0b','#fb7185','#f43f5e'];
   const statTargets=[
-    'LP-Max','mLP-Max','AP-Max','mAP-Max','Ini','BSt','LP-Regen','mLP-Regen','Basis-Bewegung','gRP','gmRP','Testschwelle',
+    'LP (akt. & max.)','LP-Max (nur Max)','mLP (akt. & max.)','mLP-Max (nur Max)','AP-Max','mAP-Max','Ini','BSt','LP-Regen','mLP-Regen','Basis-Bewegung','gRP','gmRP','Testschwelle',
     'Verwundungsschwellen','Verwundung (leicht)','Verwundung (mittel)','Verwundung (schwer)',
     'Traumaschwellen','Trauma (leicht)','Trauma (mittel)','Trauma (schwer)',
     'Kritische Ziffer (Trefferwürfe)','Kritische Ziffer (Alle Tests)',
@@ -2524,36 +2603,53 @@ export function renderCustomStatusEditorModalHtml(){
   ];
   const allOtherStatuses=getAllStatusDefs(S).filter(d=>d&&d.k!==dr.k);
   const resOpts=[
-    {k:'lp',l:'LP'},{k:'mlp',l:'mLP'},{k:'ap',l:'AP'},{k:'map',l:'mAP'},{k:'cres',l:cresName(S)},
+    {k:'lp',l:'❤️ LP'},{k:'mlp',l:'🧠 mLP'},{k:'ap',l:'⚡ AP'},{k:'map',l:'🔷 mAP'},{k:'cres',l:cresName(S)},
     ...(S.extraSecList||[]).map(x=>({k:'ex_'+x.id,l:String(x.name||'Ressource').trim()}))
   ];
+  const healResOpts=[
+    {k:'lp_mlp_regen',l:'💚 LP & mLP (jeweils eigene Regeneration)'},
+    ...resOpts
+  ];
+  const dmgTypeSuggestions=[...new Set([...getSheetDmgTypeList(S),...getSheetMlpDmgTypeList(S),'Kälte','Gift','Blutung','Schall','Säure'])];
   const mods=Array.isArray(dr.modules)?dr.modules:[];
+  const lpRegNow=getLpRegen(M,S), mlpRegNow=getMlpRegen(M,S);
+  const defDurChoices=STATUS_DUR_TYPES.filter(d=>d.k!=='default');
+  const defDurMeta=defDurChoices.find(d=>d.k===dr.defaultDurType)||null;
   const renderModCard=(mod,mIdx)=>{
     const typeMeta={
       stat:{ic:'📊',lbl:'Werte-Modifikator',cls:'border-emerald-400/45 bg-emerald-500/8'},
       roll_mod:{ic:'🎲',lbl:'Proben-Modifikator / Situativ',cls:'border-sky-400/45 bg-sky-500/8'},
       roll_twice:{ic:'⚖️',lbl:'2× W100 (Vorsicht / Arroganz)',cls:'border-indigo-400/45 bg-indigo-500/8'},
       damage_mod:{ic:'💥',lbl:'Schaden / Schutz (Ausgehend & Eingehend)',cls:'border-rose-400/45 bg-rose-500/8'},
-      trigger:{ic:'⏱',lbl:'Zeit- & Ereignis-Trigger',cls:'border-amber-400/45 bg-amber-500/8'},
+      trigger:{ic:'⏱',lbl:'Zeit- & Ereignis-Trigger (Heilung, Schaden, Stapel)',cls:'border-amber-400/45 bg-amber-500/8'},
       shake_off:{ic:'🔓',lbl:'Abschüttel-Test (mit Fehlversuch-Bonus)',cls:'border-purple-400/45 bg-purple-500/8'},
+      rest_rule:{ic:'🌙',lbl:'Rast- & Regenerationsregel',cls:'border-indigo-400/45 bg-indigo-500/8'},
       alias:{ic:'🔗',lbl:'Zählt-als / Status-Verbund',cls:'border-cyan-400/45 bg-cyan-500/8'}
     }[mod.type]||{ic:'🧩',lbl:mod.type,cls:'bdr-line bg-black/20'};
     let body='';
     if(mod.type==='stat'){
-      body=`<div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end text-xs">
-        <label class="sm:col-span-5 space-y-1"><span class="text-[10px] font-bold t-mut">Ziel-Wert</span>
-          <select data-cst-mod-sel="${mIdx}:target" class="inp w-full py-1.5 px-2 text-xs font-bold">
-            ${statTargets.map(t=>`<option value="${esc(t)}" ${mod.target===t?'selected':''}>${esc(t)}</option>`).join('')}
-          </select>
-        </label>
-        <label class="sm:col-span-4 space-y-1"><span class="text-[10px] font-bold t-mut">Wert oder Formel (z. B. +2, -5, floor(GW/10))</span>
-          <input data-cst-mod-inp="${mIdx}:val" type="text" value="${esc(mod.val??'0')}" class="inp w-full py-1.5 px-2 text-xs font-black tabular"/>
-        </label>
-        <label class="sm:col-span-3 inline-flex items-center gap-1.5 py-2 cursor-pointer font-bold">
-          <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="perStack" ${mod.perStack?'checked':''}/> Pro Stapel (×X)
+      const curTarget=mod.target==='LP-Max'?'LP (akt. & max.)':(mod.target==='mLP-Max'?'mLP (akt. & max.)':mod.target);
+      const targetList=statTargets.includes(curTarget)?statTargets:[curTarget,...statTargets];
+      body=`<div class="space-y-2 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+          <label class="sm:col-span-5 space-y-1"><span class="text-[10px] font-bold t-mut">Ziel-Wert</span>
+            <select data-cst-mod-sel="${mIdx}:target" class="inp w-full py-1.5 px-2 text-xs font-bold">
+              ${targetList.map(t=>`<option value="${esc(t)}" ${curTarget===t?'selected':''}>${esc(t)}</option>`).join('')}
+            </select>
+          </label>
+          <label class="sm:col-span-4 space-y-1"><span class="text-[10px] font-bold t-mut">Wert oder Formel (z. B. +2, -5, floor(KO/10), X)</span>
+            <input data-cst-mod-inp="${mIdx}:val" type="text" value="${esc(mod.val??'0')}" class="inp w-full py-1.5 px-2 text-xs font-black tabular"/>
+          </label>
+          <label class="sm:col-span-3 inline-flex items-center gap-1.5 py-2 cursor-pointer font-bold">
+            <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="perStack" ${mod.perStack?'checked':''}/> Pro Stapel (×X)
+          </label>
+        </div>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-amber-200" data-tip="Wie bei Konzentriert / Abgelenkt: beim Aktivieren kann zwischen +Wert und −Wert gewählt werden.">
+          <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="signChoice" ${mod.signChoice?'checked':''}/> ± Vorzeichen beim Aktivieren frei wählbar (z. B. +10 oder −10 Initiative)
         </label>
       </div>`;
     }else if(mod.type==='roll_mod'){
+      const selAttrs=Array.isArray(mod.attrKeys)&&mod.attrKeys.length?mod.attrKeys:(mod.attrKey?[mod.attrKey]:[]);
       body=`<div class="space-y-2 text-xs">
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
           <label class="sm:col-span-4 space-y-1"><span class="text-[10px] font-bold t-mut">Art</span>
@@ -2573,7 +2669,7 @@ export function renderCustomStatusEditorModalHtml(){
               <option value="all" ${mod.scope==='all'?'selected':''}>Alle Tests</option>
               <option value="hit" ${mod.scope==='hit'?'selected':''}>Trefferwürfe</option>
               <option value="defense" ${mod.scope==='defense'?'selected':''}>Abwehr (Ausw./Par./Block)</option>
-              <option value="attr" ${mod.scope==='attr'?'selected':''}>Bestimmtes Attribut</option>
+              <option value="attr" ${mod.scope==='attr'?'selected':''}>Bestimmte Attribute (Mehrfachwahl)</option>
               <option value="skill" ${mod.scope==='skill'?'selected':''}>Bestimmte Fertigkeit</option>
             </select>
           </label>
@@ -2581,11 +2677,20 @@ export function renderCustomStatusEditorModalHtml(){
             <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="perStack" ${mod.perStack?'checked':''}/> Pro Stapel (×X)
           </label>
         </div>
-        ${mod.scope==='attr'?`<label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Attribut</span>
-          <select data-cst-mod-sel="${mIdx}:attrKey" class="inp w-full sm:w-56 py-1.5 px-2 text-xs font-bold">
-            ${ATTRS.map(a=>`<option value="${a.k}" ${mod.attrKey===a.k?'selected':''}>${a.k} – ${esc(a.n)}</option>`).join('')}
-          </select>
-        </label>`:''}
+        ${mod.scope==='attr'?`<div class="p-2 rounded-lg bg-black/20 border bdr-line space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <span class="text-[10px] font-bold t-mut">Betroffene Attribute anklicken (Mehrfachauswahl möglich):</span>
+            <div class="flex flex-wrap gap-1">
+              ${[['ST,KO','ST+KO'],['PR,GW','PR+GW'],['WA,IN','WA+IN'],['AU,WK','AU+WK']].map(([pair,lbl])=>`<button type="button" data-action="cst-mod-attr-preset" data-midx="${mIdx}" data-attrs="${pair}" class="btn py-0 px-1.5 text-[10px] font-bold opacity-85 hover:opacity-100">${lbl}</button>`).join('')}
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1">
+            ${ATTRS.map(a=>{
+              const on=selAttrs.includes(a.k);
+              return `<button type="button" data-action="cst-mod-attr-toggle" data-midx="${mIdx}" data-attr="${a.k}" class="btn py-1 px-2 text-xs font-black ${on?'btn-pri':'opacity-75 hover:opacity-100'}">${on?'✓ ':''}${a.k} <span class="hidden sm:inline font-normal opacity-80">${esc(a.n)}</span></button>`;
+            }).join('')}
+          </div>
+        </div>`:''}
         ${mod.scope==='skill'?`<label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Fertigkeitsname (z. B. Wahrnehmung, Magie (Kosmos))</span>
           <input data-cst-mod-inp="${mIdx}:skillName" type="text" value="${esc(mod.skillName||'')}" placeholder="Name der Fertigkeit…" class="inp w-full py-1.5 px-2 text-xs font-bold"/>
         </label>`:''}
@@ -2618,7 +2723,7 @@ export function renderCustomStatusEditorModalHtml(){
           <label class="sm:col-span-4 space-y-1"><span class="text-[10px] font-bold t-mut">Richtung</span>
             <select data-cst-mod-sel="${mIdx}:dir" class="inp w-full py-1.5 px-2 text-xs font-bold">
               <option value="outgoing" ${mod.dir!=='incoming'?'selected':''}>⚔️ Verursachter Schaden (z. B. Verstärkung)</option>
-              <option value="incoming" ${mod.dir==='incoming'?'selected':''}>🛡️ Erlittener Schaden (z. B. Schutz/Tapferkeit)</option>
+              <option value="incoming" ${mod.dir==='incoming'?'selected':''}>🛡️ Erlittener Schaden (z. B. Schutz/Tapferkeit/Nass)</option>
             </select>
           </label>
           <label class="sm:col-span-3 space-y-1"><span class="text-[10px] font-bold t-mut">Schadens-Pool</span>
@@ -2627,52 +2732,89 @@ export function renderCustomStatusEditorModalHtml(){
               <option value="lp" ${mod.pool==='lp'?'selected':''}>❤️ Nur LP</option>
               <option value="mlp" ${mod.pool==='mlp'?'selected':''}>🧠 Nur mLP</option>
               <option value="ap" ${mod.pool==='ap'?'selected':''}>⚡ Nur AP</option>
-              <option value="map" ${mod.pool==='map'?'selected':''}>✨ Nur mAP</option>
+              <option value="map" ${mod.pool==='map'?'selected':''}>🔷 Nur mAP</option>
             </select>
           </label>
           <label class="sm:col-span-2 space-y-1"><span class="text-[10px] font-bold t-mut">Mod (±)</span>
-            <input data-cst-mod-inp="${mIdx}:val" type="number" value="${toInt(mod.val,1)}" data-tip="Positiv = mehr Schaden (z. B. +1 für Verstärkung), Negativ = weniger Schaden (z. B. -1 für Schutz/Tapferkeit)" class="inp w-full py-1.5 px-2 text-xs font-black text-center tabular"/>
+            <input data-cst-mod-inp="${mIdx}:val" type="number" value="${toInt(mod.val,1)}" data-tip="Positiv = mehr Schaden (z. B. +1 für Verstärkung oder +1 Blitz bei Nass), Negativ = weniger Schaden (z. B. -1 für Schutz/Tapferkeit)" class="inp w-full py-1.5 px-2 text-xs font-black text-center tabular"/>
           </label>
           <label class="sm:col-span-3 inline-flex items-center gap-1.5 py-2 cursor-pointer font-bold">
             <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="perStack" ${mod.perStack!==false?'checked':''}/> Pro Stapel (×X)
           </label>
         </div>
         <label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Optional: Nur für Schadenstypen (kommagetrennt, leer = alle)</span>
-          <input data-cst-mod-inp="${mIdx}:dmgTypes" type="text" value="${esc(mod.dmgTypes||'')}" placeholder="z. B. Feuer, Blitz oder leer für alle…" class="inp w-full py-1 px-2 text-xs"/>
+          <input data-cst-mod-inp="${mIdx}:dmgTypes" type="text" value="${esc(mod.dmgTypes||'')}" placeholder="z. B. Feuer, Blitz, Kälte oder leer für alle…" class="inp w-full py-1 px-2 text-xs"/>
         </label>
       </div>`;
     }else if(mod.type==='trigger'){
+      const evPrev=evalCustomStatusTriggerVal(mod,1,M,S);
+      const isBothRegen=mod.action==='heal'&&mod.res==='lp_mlp_regen';
+      const showExpr=(mod.action==='heal'&&!isBothRegen)||mod.action==='damage'||mod.action==='mod_stacks'||mod.action==='mod_res';
+      const quickExprs=mod.action==='heal'
+        ?[['LP-Regen',`LP-Regen (${lpRegNow})`],['mLP-Regen',`mLP-Regen (${mlpRegNow})`],['X','Stapel (X)'],['floor(KO/10)','⌊KO/10⌋'],['floor(WK/10)','⌊WK/10⌋']]
+        :mod.action==='damage'
+          ?[['X','Stapel (X)'],['2*X','2×Stapel'],['floor(KO/10)','⌊KO/10⌋'],['floor(LP-Max/5)','⌊LP/5⌋']]
+          :[['-1','−1'],['+1','+1'],['-X','Alle weg']];
       body=`<div class="space-y-2 text-xs">
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-          <label class="sm:col-span-4 space-y-1"><span class="text-[10px] font-bold t-mut">Auslöser (nur bei Ini-Auto aktiv)</span>
+          <label class="sm:col-span-6 space-y-1"><span class="text-[10px] font-bold t-mut">Wann auslösen? (automatisch via Initiative oder per 1-Klick-Button)</span>
             <select data-cst-mod-sel="${mIdx}:event" class="inp w-full py-1.5 px-2 text-xs font-bold">
-              <option value="turnEnd" ${mod.event==='turnEnd'?'selected':''}>Am Ende des eigenen Zuges</option>
-              <option value="turnStart" ${mod.event==='turnStart'?'selected':''}>Am Anfang des eigenen Zuges</option>
-              <option value="phaseEnd" ${mod.event==='phaseEnd'?'selected':''}>Am Phasenende</option>
-              <option value="phaseStart" ${mod.event==='phaseStart'?'selected':''}>Am Phasenanfang</option>
-              <option value="pause" ${mod.event==='pause'?'selected':''}>Bei Pause</option>
-              <option value="rest" ${mod.event==='rest'?'selected':''}>Bei Erholsamer Rast</option>
-              <option value="expire" ${mod.event==='expire'?'selected':''}>Beim Auslaufen</option>
+              <option value="turnStart" ${mod.event==='turnStart'?'selected':''}>▶ Zum Beginn des eigenen Zuges</option>
+              <option value="turnEnd" ${mod.event==='turnEnd'?'selected':''}>⏹ Am Ende des eigenen Zuges</option>
+              <option value="phaseStart" ${mod.event==='phaseStart'?'selected':''}>🌊 Zum Beginn der eigenen Phase</option>
+              <option value="phaseEnd" ${mod.event==='phaseEnd'?'selected':''}>🌅 Am Ende der eigenen Phase</option>
+              <option value="pause" ${mod.event==='pause'?'selected':''}>🔥 Bei einer Pause</option>
+              <option value="rest" ${mod.event==='rest'?'selected':''}>🌙 Bei einer erholsamen Rast</option>
+              <option value="expire" ${mod.event==='expire'?'selected':''}>⌛ Beim Auslaufen des Effekts</option>
             </select>
           </label>
-          <label class="sm:col-span-4 space-y-1"><span class="text-[10px] font-bold t-mut">Aktion</span>
+          <label class="sm:col-span-6 space-y-1"><span class="text-[10px] font-bold t-mut">Was passiert?</span>
             <select data-cst-mod-sel="${mIdx}:action" class="inp w-full py-1.5 px-2 text-xs font-bold">
-              <option value="mod_stacks" ${mod.action==='mod_stacks'?'selected':''}>Stapel ändern (z. B. −1)</option>
-              <option value="remove" ${mod.action==='remove'?'selected':''}>Status komplett entfernen</option>
-              <option value="mod_res" ${mod.action==='mod_res'?'selected':''}>Ressource ändern (LP/AP/…)</option>
-              <option value="reminder" ${mod.action==='reminder'?'selected':''}>Nur Hinweis / Erinnerung anzeigen</option>
+              <option value="heal" ${mod.action==='heal'?'selected':''}>💚 Heilen / Ressource wiederherstellen</option>
+              <option value="damage" ${mod.action==='damage'?'selected':''}>💥 Schaden / Verlust erleiden</option>
+              <option value="mod_stacks" ${mod.action==='mod_stacks'?'selected':''}>📊 Stapel ändern (z. B. −1)</option>
+              <option value="remove" ${mod.action==='remove'?'selected':''}>🗑️ Status komplett entfernen</option>
+              <option value="mod_res" ${mod.action==='mod_res'?'selected':''}>🔄 Ressource direkt ändern (±)</option>
+              <option value="reminder" ${mod.action==='reminder'?'selected':''}>🔔 Nur Hinweis / Erinnerung anzeigen</option>
             </select>
           </label>
-          ${(mod.action==='mod_stacks'||mod.action==='mod_res')?`<label class="sm:col-span-2 space-y-1"><span class="text-[10px] font-bold t-mut">Delta</span>
-            <input data-cst-mod-inp="${mIdx}:delta" type="number" value="${toInt(mod.delta,-1)}" class="inp w-full py-1.5 px-2 text-xs font-black text-center tabular"/>
-          </label>`:''}
-          ${mod.action==='mod_res'?`<label class="sm:col-span-2 space-y-1"><span class="text-[10px] font-bold t-mut">Pool</span>
-            <select data-cst-mod-sel="${mIdx}:res" class="inp w-full py-1.5 px-2 text-xs font-bold">
-              ${resOpts.map(r=>`<option value="${esc(r.k)}" ${mod.res===r.k?'selected':''}>${esc(r.l)}</option>`).join('')}
-            </select>
-          </label>`:''}
         </div>
-        <label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Optionaler Hinweis-Text (Toast / Log)</span>
+        ${(mod.action==='heal'||mod.action==='damage'||mod.action==='mod_res')?`<div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+          <label class="${showExpr?'sm:col-span-5':'sm:col-span-12'} space-y-1"><span class="text-[10px] font-bold t-mut">${mod.action==='heal'?'Ziel-Ressource / Regeneration':'Ziel-Pool'}</span>
+            <select data-cst-mod-sel="${mIdx}:res" class="inp w-full py-1.5 px-2 text-xs font-bold">
+              ${(mod.action==='heal'?healResOpts:resOpts).map(r=>`<option value="${esc(r.k)}" ${mod.res===r.k?'selected':''}>${esc(r.l)}</option>`).join('')}
+            </select>
+          </label>
+          ${showExpr?`<label class="sm:col-span-7 space-y-1"><span class="text-[10px] font-bold t-mut">Menge (Zahl oder Formel: <code class="text-cyan-300">X</code>, <code class="text-cyan-300">LP-Regen</code>, <code class="text-cyan-300">mLP-Regen</code>, <code class="text-cyan-300">floor(KO/10)</code>)</span>
+            <div class="flex items-center gap-1.5">
+              <input data-cst-mod-inp="${mIdx}:expr" type="text" value="${esc(mod.expr??String(mod.delta??''))}" placeholder="z. B. X, LP-Regen, floor(KO/10), 3…" class="inp flex-1 py-1.5 px-2 text-xs font-black tabular"/>
+              <span class="px-2 py-1 rounded-lg border text-[11px] font-black tabular shrink-0 ${evPrev.ok?'border-cyan-400/50 bg-cyan-500/15 text-cyan-200':'border-rose-400/55 bg-rose-500/15 text-rose-200'}" data-tip="${esc(evPrev.breakdown)}">${evPrev.ok?`= ${evPrev.val}`:'⚠ ?'}</span>
+            </div>
+          </label>`:''}
+        </div>`:''}
+        ${isBothRegen?`<div class="p-2 rounded-lg border border-emerald-400/40 bg-emerald-500/10 text-[11px] font-bold text-emerald-200">💚 Heilt automatisch <strong>+${lpRegNow} LP</strong> (LP-Regen) und <strong>+${mlpRegNow} mLP</strong> (mLP-Regen) — skaliert immer mit der aktuellen Regeneration des Charakters!</div>`:''}
+        ${mod.action==='mod_stacks'?`<label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Stapel-Änderung (Zahl oder Formel, z. B. <code class="text-cyan-300">-1</code>, <code class="text-cyan-300">+1</code>)</span>
+          <div class="flex items-center gap-1.5">
+            <input data-cst-mod-inp="${mIdx}:expr" type="text" value="${esc(mod.expr??String(mod.delta??-1))}" class="inp w-32 py-1.5 px-2 text-xs font-black text-center tabular"/>
+            <span class="text-[11px] t-mut">Bei ≤ 0 wird der Status automatisch entfernt.</span>
+          </div>
+        </label>`:''}
+        ${showExpr?`<div class="flex flex-wrap items-center gap-1">
+          <span class="text-[10px] font-bold t-mut mr-0.5">Schnellformel:</span>
+          ${quickExprs.map(([ex,lbl])=>`<button type="button" data-action="cst-mod-expr-preset" data-midx="${mIdx}" data-expr="${esc(ex)}" class="btn py-0 px-1.5 text-[10px] font-bold border-cyan-400/40 bg-cyan-500/10 text-cyan-200">${esc(lbl)}</button>`).join('')}
+        </div>`:''}
+        ${mod.action==='heal'?`<label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-emerald-200">
+          <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="overMax" ${mod.overMax?'checked':''}/> Heilung über das normale Maximum hinaus erlauben
+        </label>`:''}
+        ${mod.action==='damage'?`<div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+          <label class="sm:col-span-6 space-y-1"><span class="text-[10px] font-bold t-mut">Schadenstyp (optional, z. B. Kälte, Feuer, Gift)</span>
+            <input data-cst-mod-inp="${mIdx}:dmgType" list="cstDmgTypeList" type="text" value="${esc(mod.dmgType||'')}" placeholder="z. B. Kälte, Feuer, Blutung…" class="inp w-full py-1 px-2 text-xs font-bold"/>
+          </label>
+          <label class="sm:col-span-6 inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-bold pt-3" data-tip="Wenn aktiv, werden eingehende Status-Schutz- und Verwundbarkeits-Mods (z. B. Schutz, Tapferkeit, Nass +1 Blitz) berücksichtigt.">
+            <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="useProtection" ${mod.useProtection!==false?'checked':''}/> Eingehende Schutz-/Status-Mods verrechnen
+          </label>
+        </div>`:''}
+        <label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Optionaler Hinweis-Text (Toast / Chronik)</span>
           <input data-cst-mod-inp="${mIdx}:note" type="text" value="${esc(mod.note||'')}" placeholder="z. B. Am Zugende −1 Stapel" class="inp w-full py-1 px-2 text-xs"/>
         </label>
       </div>`;
@@ -2696,6 +2838,15 @@ export function renderCustomStatusEditorModalHtml(){
           </select>
         </label>
       </div>`;
+    }else if(mod.type==='rest_rule'){
+      body=`<div class="flex flex-wrap items-center gap-4 text-xs">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-rose-200">
+          <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="blockLpRegen" ${mod.blockLpRegen?'checked':''}/> 🚫 Keine LP-Regeneration bei erholsamer Rast
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-indigo-200">
+          <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="blockMlpRegen" ${mod.blockMlpRegen?'checked':''}/> 🚫 Keine mLP-Regeneration bei erholsamer Rast (wie Unruhe)
+        </label>
+      </div>`;
     }else if(mod.type==='alias'){
       const selKeys=Array.isArray(mod.keys)?mod.keys:[];
       body=`<div class="space-y-2 text-xs">
@@ -2714,18 +2865,23 @@ export function renderCustomStatusEditorModalHtml(){
     return `<div class="subcard p-2.5 sm:p-3 border space-y-2 ${typeMeta.cls}">
       <div class="flex items-center justify-between gap-2">
         <span class="text-xs font-black">${typeMeta.ic} ${typeMeta.lbl}</span>
-        <button type="button" data-action="cst-mod-rm" data-midx="${mIdx}" class="btn py-0.5 px-2 text-[11px] hover:text-rose-400 font-bold">✕ Entfernen</button>
+        <div class="inline-flex items-center gap-1 shrink-0">
+          ${mods.length>1?`<button type="button" data-action="cst-mod-move" data-midx="${mIdx}" data-dir="-1" ${mIdx===0?'disabled':''} data-tip="Baustein nach oben (wird früher ausgeführt)" class="btn w-6 h-6 p-0 text-[10px]">↑</button><button type="button" data-action="cst-mod-move" data-midx="${mIdx}" data-dir="1" ${mIdx===mods.length-1?'disabled':''} data-tip="Baustein nach unten (wird später ausgeführt)" class="btn w-6 h-6 p-0 text-[10px]">↓</button>`:''}
+          <button type="button" data-action="cst-mod-rm" data-midx="${mIdx}" class="btn py-0.5 px-2 text-[11px] hover:text-rose-400 font-bold">✕ Entfernen</button>
+        </div>
       </div>
       ${body}
     </div>`;
   };
+  const humanSummary=describeCustomStatusDraftHuman(dr,M,S);
   return `<div class="space-y-4">
+    <datalist id="cstDmgTypeList">${dmgTypeSuggestions.map(dt=>`<option value="${esc(dt)}"></option>`).join('')}</datalist>
     <div class="subcard p-3 space-y-3 border bdr-line">
       <div class="text-[11px] font-black uppercase tracking-wider text-acc">1. Basisdaten &amp; Beschreibung</div>
       <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
         <label class="sm:col-span-6 space-y-1">
           <span class="text-[11px] font-bold t-mut">Name des Statuseffekts</span>
-          <input data-cst-inp="name" type="text" value="${esc(dr.name||'')}" placeholder="z. B. Mal des Firmaments, Verstärkung…" class="inp w-full py-1.5 px-2.5 text-sm font-black"/>
+          <input data-cst-inp="name" type="text" value="${esc(dr.name||'')}" placeholder="z. B. Frost, Regeneration, Mal des Firmaments…" class="inp w-full py-1.5 px-2.5 text-sm font-black"/>
         </label>
         <div class="sm:col-span-6 space-y-1">
           <span class="text-[11px] font-bold t-mut">Polarität</span>
@@ -2736,15 +2892,15 @@ export function renderCustomStatusEditorModalHtml(){
           </div>
         </div>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-        <div class="sm:col-span-7 space-y-1">
-          <span class="text-[11px] font-bold t-mut">Icon (Emoji)</span>
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-start">
+        <div class="sm:col-span-8 space-y-1">
+          <span class="text-[11px] font-bold t-mut">Icon (Emoji – eigenes eintippbar oder per Klick wählen)</span>
           <div class="flex flex-wrap items-center gap-1">
             <input data-cst-inp="icon" type="text" value="${esc(dr.icon||'✨')}" class="inp w-14 text-center py-1 text-base"/>
-            ${quickIcons.map(ic=>`<button type="button" data-action="cst-set" data-field="icon" data-val="${esc(ic)}" class="btn w-7 h-7 p-0 text-sm ${dr.icon===ic?'bdr-acc bg-acc-soft':''}">${ic}</button>`).join('')}
+            ${quickIcons.map(ic=>`<button type="button" data-action="cst-set" data-field="icon" data-val="${esc(ic)}" class="btn w-7 h-7 p-0 text-sm ${dr.icon===ic?'bdr-acc bg-acc-soft ring-1 ring-sky-400':''}">${ic}</button>`).join('')}
           </div>
         </div>
-        <div class="sm:col-span-5 space-y-1">
+        <div class="sm:col-span-4 space-y-1">
           <span class="text-[11px] font-bold t-mut">Akzentfarbe</span>
           <div class="flex flex-wrap items-center gap-1.5">
             <input data-cst-inp="color" type="color" value="${esc(dr.color||'#38bdf8')}" class="w-8 h-8 rounded cursor-pointer border bdr-line bg-transparent"/>
@@ -2759,7 +2915,7 @@ export function renderCustomStatusEditorModalHtml(){
     </div>
 
     <div class="subcard p-3 space-y-2.5 border bdr-line">
-      <div class="text-[11px] font-black uppercase tracking-wider text-acc">2. Stapel &amp; Kraft-Ressource</div>
+      <div class="text-[11px] font-black uppercase tracking-wider text-acc">2. Stapel, Standard-Laufzeit &amp; Kraft-Ressource</div>
       <div class="flex flex-wrap items-center gap-4 text-xs">
         <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold">
           <input type="checkbox" data-action="cst-toggle" data-field="stackable" ${dr.stackable!==false?'checked':''}/> Stapelbar (1×, 2×, X×)
@@ -2785,25 +2941,47 @@ export function renderCustomStatusEditorModalHtml(){
           </select>
         </label>
       </div>`:''}
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end pt-1.5 border-t border-white/10 text-xs">
+        <label class="sm:col-span-7 space-y-1">
+          <span class="text-[11px] font-bold t-mut">Standard-Laufzeit dieses Effekts (optional – wird bei Kräften automatisch genutzt)</span>
+          <select data-cst-sel="defaultDurType" class="inp w-full py-1.5 px-2 text-xs font-bold">
+            <option value="" ${!dr.defaultDurType?'selected':''}>Kein fester Timer (nur eigene Trigger / manuell)</option>
+            ${defDurChoices.map(dt=>`<option value="${dt.k}" ${dr.defaultDurType===dt.k?'selected':''}>${dt.l}</option>`).join('')}
+          </select>
+        </label>
+        ${defDurMeta?.hasN?`<label class="sm:col-span-2 space-y-1"><span class="text-[11px] font-bold t-mut">Anzahl (X)</span>
+          <input data-cst-inp="defaultDurN" type="number" min="1" max="999" value="${Math.max(1,toInt(dr.defaultDurN,1))}" class="inp w-full py-1.5 px-2 text-xs font-black text-center tabular"/>
+        </label>`:''}
+        ${(dr.defaultDurType==='turnEnd'||dr.defaultDurType==='turnStart')?`<label class="sm:col-span-3 space-y-1"><span class="text-[11px] font-bold t-mut">Bezug</span>
+          <select data-cst-sel="defaultDurOwner" class="inp w-full py-1.5 px-2 text-xs font-bold">
+            <option value="target" ${dr.defaultDurOwner!=='caster'?'selected':''}>Züge des Ziels</option>
+            <option value="caster" ${dr.defaultDurOwner==='caster'?'selected':''}>Züge des Wirkers</option>
+          </select>
+        </label>`:''}
+      </div>
     </div>
 
     <div class="subcard p-3 space-y-3 border border-amber-400/35">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="text-[11px] font-black uppercase tracking-wider text-amber-300">3. Systemische Bausteine (${mods.length}) — optional</div>
-        <span class="text-[10px] t-mut">Alle Bausteine lassen sich jederzeit pausieren oder überschreiben</span>
+        <div class="text-[11px] font-black uppercase tracking-wider text-amber-300">3. Systemische Bausteine (${mods.length}) — frei kombinierbar</div>
+        <span class="text-[10px] t-mut">Reihenfolge per ↑/↓ anpassbar (z. B. erst Schaden, dann −1 Stapel)</span>
       </div>
       <div class="flex flex-wrap gap-1.5">
         <button type="button" data-action="cst-mod-add" data-mtype="stat" class="btn py-1 px-2 text-[11px] font-extrabold border-emerald-400/50 bg-emerald-500/12 text-emerald-200">+ 📊 Werte-Mod</button>
         <button type="button" data-action="cst-mod-add" data-mtype="roll_mod" class="btn py-1 px-2 text-[11px] font-extrabold border-sky-400/50 bg-sky-500/12 text-sky-200">+ 🎲 Proben / Situativ</button>
         <button type="button" data-action="cst-mod-add" data-mtype="roll_twice" class="btn py-1 px-2 text-[11px] font-extrabold border-indigo-400/50 bg-indigo-500/12 text-indigo-200">+ ⚖️ 2× W100</button>
         <button type="button" data-action="cst-mod-add" data-mtype="damage_mod" class="btn py-1 px-2 text-[11px] font-extrabold border-rose-400/50 bg-rose-500/12 text-rose-200">+ 💥 Schaden / Schutz</button>
-        <button type="button" data-action="cst-mod-add" data-mtype="trigger" class="btn py-1 px-2 text-[11px] font-extrabold border-amber-400/50 bg-amber-500/12 text-amber-200">+ ⏱ Zeit-Trigger</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="trigger" class="btn py-1 px-2 text-[11px] font-extrabold border-amber-400/50 bg-amber-500/12 text-amber-200">+ ⏱ Zeit-Trigger (Heilen/Schaden/Stapel)</button>
         <button type="button" data-action="cst-mod-add" data-mtype="shake_off" class="btn py-1 px-2 text-[11px] font-extrabold border-purple-400/50 bg-purple-500/12 text-purple-200">+ 🔓 Abschüttel-Test</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="rest_rule" class="btn py-1 px-2 text-[11px] font-extrabold border-indigo-400/50 bg-indigo-500/12 text-indigo-200">+ 🌙 Rast-Regel</button>
         <button type="button" data-action="cst-mod-add" data-mtype="alias" class="btn py-1 px-2 text-[11px] font-extrabold border-cyan-400/50 bg-cyan-500/12 text-cyan-200">+ 🔗 Zählt-als</button>
       </div>
       ${mods.length
         ?`<div class="space-y-2">${mods.map((mod,i)=>renderModCard(mod,i)).join('')}</div>`
         :`<div class="p-3 rounded-lg bg-black/20 border bdr-line text-center text-xs t-mut">Keine Bausteine hinzugefügt — dieser Statuseffekt funktioniert als reine, manuelle Textbeschreibung. Klicke oben auf einen Baustein, um ihn systemisch zu vernetzen.</div>`}
+      <div class="p-2.5 rounded-xl border border-sky-400/40 bg-sky-500/10 text-[11px] leading-relaxed">
+        <span class="font-black text-sky-300">💬 In Klartext:</span> <span class="text-sky-100/95">${esc(humanSummary)}</span>
+      </div>
     </div>
   </div>`;
 }
@@ -2811,7 +2989,7 @@ export function renderCustomStatusEditorModalHtml(){
 export function renderCustomStatusTemplatesModalHtml(){
   const existingNames=new Set((S.customStatusDefs||[]).map(d=>String(d?.name||'').trim().toLowerCase()));
   return `<div class="space-y-2.5">
-    <p class="text-xs t-mut leading-relaxed">Alle 8 Vorlagen sind vollständig vorkonfiguriert, grammatikalisch korrigiert und nach dem Hinzufügen frei bearbeitbar.</p>
+    <p class="text-xs t-mut leading-relaxed">Alle ${CUSTOM_STATUS_TEMPLATES.length} Vorlagen sind vollständig vorkonfiguriert und nach dem Hinzufügen frei bearbeitbar (inkl. 💚 Regeneration &amp; ❄️ Frost).</p>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
       ${CUSTOM_STATUS_TEMPLATES.map(tpl=>{
         const exists=existingNames.has(String(tpl.name||'').trim().toLowerCase());
@@ -2826,7 +3004,17 @@ export function renderCustomStatusTemplatesModalHtml(){
             <p class="text-[11px] t-mut leading-relaxed">${esc(tpl.desc)}</p>
             <div class="flex flex-wrap gap-1">
               ${tpl.isResource?`<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/45 text-cyan-200 text-[10px] font-bold">🌀 Kraft-Ressource${tpl.maxStacksExpr?` (${esc(tpl.maxStacksExpr)})`:''}</span>`:''}
-              ${(tpl.modules||[]).map(m=>`<span class="px-1.5 py-0.5 rounded bg-black/25 border bdr-line text-[10px] font-bold">${esc(m.type==='roll_mod'?(m.situational?`🎲 Situativ: ${m.sitLabel}`:`🎲 ${m.kind==='dis'?'Nachteil':'Vorteil'} (${m.scope})`):m.type==='damage_mod'?`💥 ${m.dir==='incoming'?'Schutz':'Bonus'} ${fmtSign(m.val)} ${m.pool.toUpperCase()}`:m.type==='roll_twice'?`⚖️ 2× W100 (${m.pick==='highest'?'Höher':'Niedriger'})`:m.type==='shake_off'?`🔓 ${m.attrKey} vs. ${m.diff}`:m.type==='trigger'?`⏱ ${m.note||m.event}`:m.type)}</span>`).join('')}
+              ${(tpl.modules||[]).map(m=>{
+                const lbl=m.type==='roll_mod'
+                  ?(m.situational?`🎲 Situativ: ${m.sitLabel}`:`🎲 ${m.kind==='dis'?'Nachteil':'Vorteil'} (${m.scope==='attr'?(m.attrKeys||[m.attrKey]).join('/'):m.scope})`)
+                  :m.type==='damage_mod'?`💥 ${m.dir==='incoming'?'Schutz':'Bonus'} ${fmtSign(m.val)} ${m.pool.toUpperCase()}`
+                  :m.type==='roll_twice'?`⚖️ 2× W100 (${m.pick==='highest'?'Höher':'Niedriger'})`
+                  :m.type==='shake_off'?`🔓 ${m.attrKey} vs. ${m.diff}`
+                  :m.type==='trigger'?`⏱ ${m.note||(m.action==='heal'?'Heilung':m.action==='damage'?`${m.expr} ${m.dmgType||''} Schaden`:m.event)}`
+                  :m.type==='rest_rule'?'🌙 Rast-Regel'
+                  :m.type;
+                return `<span class="px-1.5 py-0.5 rounded bg-black/25 border bdr-line text-[10px] font-bold">${esc(lbl)}</span>`;
+              }).join('')}
             </div>
           </div>
           <button type="button" data-action="add-cust-st-tpl" data-tpl="${esc(tpl.tplId)}" class="btn w-full py-1.5 text-xs font-black ${exists?'opacity-85':'btn-pri'}">${exists?'✓ Bereits vorhanden (+ Kopie anlegen)':'+ Vorlage hinzufügen'}</button>

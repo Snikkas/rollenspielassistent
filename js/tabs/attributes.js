@@ -276,10 +276,11 @@ export function renderExtendedStatusEffectCard(def){
 }
 export function fmtCustomStatusModuleSummary(mod){
   if(!mod||!mod.type) return '';
-  if(mod.type==='stat') return `📊 ${mod.target}: ${mod.val}${mod.perStack?' /Stapel':''}`;
+  if(mod.type==='stat') return `📊 ${mod.target}: ${mod.signChoice?'±'+String(mod.val||'0').replace(/^[+-]/,''):mod.val}${mod.perStack?' /Stapel':''}`;
   if(mod.type==='roll_mod'){
     const kLbl=mod.kind==='adv'?'Vorteil(e)':mod.kind==='dis'?'Nachteil(e)':mod.kind==='ignore_dis'?'Nachteil ign.':mod.kind==='th'?'Schwelle':'Wurf-Mod';
-    const scLbl=mod.scope==='hit'?'Treffer':mod.scope==='defense'?'Abwehr':mod.scope==='attr'?(mod.attrKey||'Attr'):mod.scope==='skill'?(mod.skillName||'Fert.'):'Alle';
+    const aks=Array.isArray(mod.attrKeys)&&mod.attrKeys.length?mod.attrKeys:(mod.attrKey?[mod.attrKey]:[]);
+    const scLbl=mod.scope==='hit'?'Treffer':mod.scope==='defense'?'Abwehr':mod.scope==='attr'?(aks.join('/')||'Attr'):mod.scope==='skill'?(mod.skillName||'Fert.'):'Alle';
     const sitTxt=mod.situational?` [Situativ${mod.sitLabel?`: ${mod.sitLabel}`:''}]`:'';
     return `🎲 ${mod.kind==='th'||mod.kind==='rollmod'?fmtSign(toInt(mod.val,0)):`+${Math.abs(toInt(mod.val,1))}`} ${kLbl}${mod.perStack?' /Stapel':''} (${scLbl})${sitTxt}`;
   }
@@ -290,11 +291,28 @@ export function fmtCustomStatusModuleSummary(mod){
     return `💥 ${dirLbl} ${pLbl} ${fmtSign(toInt(mod.val,0))}${mod.perStack!==false?' /Stapel':''}${mod.dmgTypes?` (${mod.dmgTypes})`:''}`;
   }
   if(mod.type==='trigger'){
-    const evMap={turnStart:'Zugstart',turnEnd:'Zugende',phaseStart:'Phasenstart',phaseEnd:'Phasenende',pause:'Pause',rest:'Rast',attack:'Angriff',damaged:'Schaden',expire:'Ablauf'};
-    const actMap={mod_stacks:`Stapel ${fmtSign(toInt(mod.delta,-1))}`,remove:'Entfernen',mod_res:`${(mod.res||'lp').toUpperCase()} ${fmtSign(toInt(mod.delta,-1))}`,reminder:mod.note||'Hinweis'};
-    return `⏱ ${evMap[mod.event]||mod.event}: ${actMap[mod.action]||mod.action}`;
+    const evMap={turnStart:'Zugbeginn',turnEnd:'Zugende',phaseStart:'Phasenbeginn',phaseEnd:'Phasenende',pause:'Pause',rest:'Rast',attack:'Angriff',damaged:'Schaden',expire:'Ablauf'};
+    let actTxt='';
+    if(mod.action==='heal'){
+      actTxt=mod.res==='lp_mlp_regen'?'💚 LP & mLP Regen':`💚 +${mod.expr||mod.delta} ${getResLabel(mod.res||'lp')}`;
+    }else if(mod.action==='damage'){
+      actTxt=`💥 −${mod.expr||mod.delta} ${getResLabel(mod.res||'lp')}${mod.dmgType?` (${mod.dmgType})`:''}`;
+    }else if(mod.action==='mod_stacks'){
+      actTxt=`Stapel ${mod.expr||fmtSign(toInt(mod.delta,-1))}`;
+    }else if(mod.action==='remove'){
+      actTxt='Entfernen';
+    }else if(mod.action==='mod_res'){
+      actTxt=`${getResLabel(mod.res||'lp')} ${mod.expr||fmtSign(toInt(mod.delta,-1))}`;
+    }else{
+      actTxt=mod.note||'Hinweis';
+    }
+    return `⏱ ${evMap[mod.event]||mod.event}: ${actTxt}`;
   }
   if(mod.type==='shake_off') return `🔓 Abschütteln (${mod.attrKey||'WK'} vs. ${toInt(mod.diff,50)}${toInt(mod.advPerFail,1)>0?`, +${toInt(mod.advPerFail,1)}V/Fehlversuch`:''})`;
+  if(mod.type==='rest_rule'){
+    const blk=[mod.blockLpRegen?'LP':'',mod.blockMlpRegen?'mLP':''].filter(Boolean).join(' & ');
+    return blk?`🌙 Rast: keine ${blk}-Regen`:'🌙 Rast-Regel';
+  }
   if(mod.type==='alias') return `🔗 Zählt als: ${(mod.keys||[]).join(', ')||'—'}`;
   return '';
 }
@@ -310,6 +328,8 @@ export function renderCustomStatusCard(def,idx,total,M){
   const polTag=def.polarity==='pos'?'Positiv':def.polarity==='neutral'?'Neutral':'Negativ';
   const mods=Array.isArray(def.modules)?def.modules:[];
   const soMod=mods.find(m=>m&&m.type==='shake_off')||null;
+  const trigMods=mods.filter(m=>m&&m.type==='trigger'&&m.action!=='reminder');
+  const signMod=mods.find(m=>m&&m.type==='stat'&&m.signChoice)||null;
   const decayLbl=def.stackDecayMode==='decay_one'?'−1 Stapel/Ablauf':def.stackDecayMode==='independent'?'Getrennte Stapel':'Neuster Stapel verlängert alle';
   return `<div id="stCard_${esc(def.k)}" class="subcard p-2.5 sm:p-3 flex flex-col justify-between gap-2 border transition-all min-w-0 ${on?polCls:'bdr-line opacity-95 hover:opacity-100'}" style="border-left:4px solid ${esc(ac)}">
     <div class="space-y-2 min-w-0">
@@ -339,12 +359,17 @@ export function renderCustomStatusCard(def,idx,total,M){
       ${mods.length?`<div class="flex flex-wrap gap-1 ${paused?'opacity-50 line-through':''}">${mods.map(m=>{const txt=fmtCustomStatusModuleSummary(m);return txt?`<span class="px-1.5 py-0.5 rounded-md border bdr-line bg-black/25 text-[10px] font-bold break-words">${esc(txt)}</span>`:'';}).join('')}</div>`:`<div class="text-[10px] t-mut italic">Reine Textbeschreibung (keine automatischen Bausteine).</div>`}
       ${(isStackable&&def.maxStacksExpr)?`<div class="text-[10px] font-bold text-cyan-300 tabular">Max. Stapel: <strong>${maxSt!==null?maxSt:'—'}</strong> <span class="t-mut font-normal">(${esc(def.maxStacksExpr)} • ${decayLbl})</span></div>`:''}
     </div>
-    ${isStackable?`<div class="flex items-center gap-1 flex-wrap pt-1.5 border-t border-white/10 text-[11px] tabular min-w-0">
-      <span class="font-bold t-mut mr-0.5">Stapel:</span>
+    ${(isStackable||signMod)?`<div class="flex items-center gap-1 flex-wrap pt-1.5 border-t border-white/10 text-[11px] tabular min-w-0">
+      ${isStackable?`<span class="font-bold t-mut mr-0.5">Stapel:</span>
       <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="-1" ${v.stacks<=1?'disabled':''} class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">−</button>
       ${[1,2,3].map(n=>`<button type="button" data-action="set-status-stack" data-key="${esc(def.k)}" data-val="${n}" class="btn min-h-[32px] sm:min-h-0 py-1 sm:py-0.5 px-2 sm:px-1.5 text-[11px] font-black ${v.stacks===n?(on?'btn-pri':'bdr-acc bg-acc-soft text-acc'):'opacity-75'}">${n}×</button>`).join('')}
       <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="1" class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">+</button>
-      <input id="stStackInp_${esc(def.k)}" data-st-stacks="${esc(def.k)}" type="text" inputmode="numeric" value="${v.stacks}" data-tip="Stapel direkt eingeben (manuell auch über Limit hinaus überschreibbar)" class="inp w-14 md:w-10 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px]"/>
+      <input id="stStackInp_${esc(def.k)}" data-st-stacks="${esc(def.k)}" type="text" inputmode="numeric" value="${v.stacks}" data-tip="Stapel direkt eingeben (manuell auch über Limit hinaus überschreibbar)" class="inp w-14 md:w-10 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px]"/>`:''}
+      ${signMod?`<div class="inline-flex items-center gap-1 ml-auto"><button type="button" data-action="set-status-inidir" data-key="${esc(def.k)}" data-dir="1" class="btn py-0.5 px-2 text-[10px] font-black ${v.iniDir>0?'bg-amber-500 text-slate-950 border-amber-400':'opacity-75'}">+${esc(String(signMod.val||'').replace(/^[+-]/,''))} ${esc(signMod.target)}</button><button type="button" data-action="set-status-inidir" data-key="${esc(def.k)}" data-dir="-1" class="btn py-0.5 px-2 text-[10px] font-black ${v.iniDir<0?'bg-amber-500 text-slate-950 border-amber-400':'opacity-75'}">−${esc(String(signMod.val||'').replace(/^[+-]/,''))} ${esc(signMod.target)}</button></div>`:''}
+    </div>`:''}
+    ${(on&&!paused&&trigMods.length)?`<div class="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-white/10 text-[11px]">
+      <span class="text-[10px] t-mut">Trigger manuell ausführen (auch ohne Initiative):</span>
+      <button type="button" data-action="run-cust-st-triggers" data-key="${esc(def.k)}" class="btn py-1 px-2.5 text-[11px] font-black border-amber-400/55 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25">▶ Jetzt auslösen</button>
     </div>`:''}
     ${soMod?`<div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/10 text-[11px] tabular">
       <button type="button" data-action="roll-cust-st-shakeoff" data-key="${esc(def.k)}" class="btn btn-pri py-1 px-2.5 text-[11px] font-black">🎲 Abschütteln (${esc(soMod.attrKey||'WK')} vs. ${toInt(soMod.diff,50)}${v.failCount*toInt(soMod.advPerFail,1)>0?` • +${v.failCount*toInt(soMod.advPerFail,1)}V`:''})</button>
