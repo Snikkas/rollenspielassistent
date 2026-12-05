@@ -5153,6 +5153,7 @@ document.addEventListener('click',async e=>{
           store.backlog.unshift({id:it.id,author:it.author,title:it.title,html:it.html,ts:it.ts,tsMs:it.tsMs,status:'done',closedAt:nowStr});
         }
         if(FEEDBACK.confirmDelId===id) FEEDBACK.confirmDelId=null;
+        if(Array.isArray(FEEDBACK.selectedExportIds)) FEEDBACK.selectedExportIds=FEEDBACK.selectedExportIds.filter(x=>x!==id);
         if(FEEDBACK.replyDrafts) delete FEEDBACK.replyDrafts[id];
       },'✅ Feedback als erledigt abgeschlossen.');
       break;
@@ -5188,8 +5189,119 @@ document.addEventListener('click',async e=>{
           store.backlog.unshift({id:it.id,author:it.author,title:it.title,html:it.html,ts:it.ts,tsMs:it.tsMs,status:'deleted',closedAt:nowStr});
         }
         FEEDBACK.confirmDelId=null;
+        if(Array.isArray(FEEDBACK.selectedExportIds)) FEEDBACK.selectedExportIds=FEEDBACK.selectedExportIds.filter(x=>x!==id);
         if(FEEDBACK.replyDrafts) delete FEEDBACK.replyDrafts[id];
       },'🗑️ Feedback gelöscht.');
+      break;
+    }
+    case 'fb-toggle-export-select': {
+      if(!CLOUD.isAdmin) break;
+      const id=String(btn.dataset.id||'').trim();
+      if(!id) break;
+      if(!Array.isArray(FEEDBACK.selectedExportIds)) FEEDBACK.selectedExportIds=[];
+      const idx=FEEDBACK.selectedExportIds.indexOf(id);
+      if(idx>=0) FEEDBACK.selectedExportIds.splice(idx,1);
+      else FEEDBACK.selectedExportIds.push(id);
+      renderModal();
+      if(typeof renderFbAdminWin==='function'&&FBW?.open) renderFbAdminWin();
+      break;
+    }
+    case 'fb-export-toggle-all': {
+      if(!CLOUD.isAdmin) break;
+      const allItems=Array.isArray(FEEDBACK.items)?FEEDBACK.items:[];
+      const activeFid=FEEDBACK.activeFolderId||'all';
+      const visIds=allItems.filter(it=>it&&(activeFid==='all'||String(it.folderId||'fb_inbox')===activeFid)).map(it=>it.id);
+      if(!Array.isArray(FEEDBACK.selectedExportIds)) FEEDBACK.selectedExportIds=[];
+      const selSet=new Set(FEEDBACK.selectedExportIds);
+      const allVisSel=visIds.length>0&&visIds.every(id=>selSet.has(id));
+      if(allVisSel){
+        const visSet=new Set(visIds);
+        FEEDBACK.selectedExportIds=FEEDBACK.selectedExportIds.filter(id=>!visSet.has(id));
+      }else{
+        visIds.forEach(id=>selSet.add(id));
+        FEEDBACK.selectedExportIds=[...selSet];
+      }
+      renderModal();
+      if(typeof renderFbAdminWin==='function'&&FBW?.open) renderFbAdminWin();
+      break;
+    }
+    case 'fb-export-clear': {
+      if(!CLOUD.isAdmin) break;
+      FEEDBACK.selectedExportIds=[];
+      renderModal();
+      if(typeof renderFbAdminWin==='function'&&FBW?.open) renderFbAdminWin();
+      break;
+    }
+    case 'fb-export-txt-one':
+    case 'fb-export-txt-selected':
+    case 'fb-export-txt-all': {
+      if(!CLOUD.isAdmin) break;
+      const allOpen=Array.isArray(FEEDBACK.items)?FEEDBACK.items.filter(Boolean):[];
+      const sortBy=FEEDBACK.sortBy||'newest';
+      const sortOpen=arr=>[...arr].sort((a,b)=>{
+        if(sortBy==='oldest') return toInt(a.tsMs,0)-toInt(b.tsMs,0);
+        if(sortBy==='author') return String(a.author||'').localeCompare(String(b.author||''),'de')||(toInt(b.tsMs,0)-toInt(a.tsMs,0));
+        if(sortBy==='manual') return (toInt(a.order,0)-toInt(b.order,0))||(toInt(b.tsMs,0)-toInt(a.tsMs,0));
+        return toInt(b.tsMs,0)-toInt(a.tsMs,0);
+      });
+      let targetItems=[];
+      if(act==='fb-export-txt-one'){
+        const id=String(btn.dataset.id||'').trim();
+        const found=allOpen.find(it=>it.id===id);
+        if(found) targetItems=[found];
+      }else if(act==='fb-export-txt-selected'){
+        const selSet=new Set(Array.isArray(FEEDBACK.selectedExportIds)?FEEDBACK.selectedExportIds:[]);
+        targetItems=sortOpen(allOpen.filter(it=>selSet.has(it.id)));
+      }else{
+        targetItems=sortOpen(allOpen);
+      }
+      if(!targetItems.length){
+        toast('⚠️ Kein offenes Feedback zum Herunterladen ausgewählt.');
+        break;
+      }
+      const fbHtmlToTxt=rawHtml=>{
+        const norm=String(rawHtml||'')
+          .replace(/<\s*br\s*\/?>/gi,'\n')
+          .replace(/<\s*\/(p|div|h[1-6]|tr|blockquote)\s*>/gi,'\n')
+          .replace(/<\s*li[^>]*>/gi,'- ')
+          .replace(/<\s*\/li\s*>/gi,'\n');
+        const tmp=document.createElement('div');
+        tmp.innerHTML=norm;
+        return String(tmp.textContent||tmp.innerText||'')
+          .replace(/\r\n?/g,'\n')
+          .replace(/\n{3,}/g,'\n\n')
+          .trim();
+      };
+      const dateSlug=new Date().toISOString().slice(0,10);
+      let txtContent='';
+      let filename='';
+      if(targetItems.length===1){
+        const it=targetItems[0];
+        const title=String(it.title||'').trim()||'Feedback ohne Betreff';
+        const body=fbHtmlToTxt(it.html||'');
+        txtContent=`${title}\n${'='.repeat(Math.min(60,Math.max(12,title.length)))}\n\n${body}\n`;
+        const safeTitle=title.toLowerCase().replace(/[^a-z0-9äöüß_-]+/gi,'_').replace(/^_+|_+$/g,'').slice(0,48)||'feedback';
+        filename=`feedback_${safeTitle}.txt`;
+      }else{
+        txtContent=targetItems.map((it,i)=>{
+          const title=String(it.title||'').trim()||'Feedback ohne Betreff';
+          const body=fbHtmlToTxt(it.html||'');
+          return `[${i+1}] ${title}\n${'-'.repeat(Math.min(60,Math.max(12,title.length+4)))}\n${body}`;
+        }).join('\n\n\n')+'\n';
+        filename=act==='fb-export-txt-selected'
+          ?`feedback_auswahl_${targetItems.length}_${dateSlug}.txt`
+          :`feedback_offen_${targetItems.length}_${dateSlug}.txt`;
+      }
+      const blob=new Blob([txtContent],{type:'text/plain;charset=utf-8'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;
+      a.download=filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      toast(targetItems.length===1?`💾 Feedback als „${filename}“ heruntergeladen.`:`💾 ${targetItems.length} offene Feedbacks in „${filename}“ heruntergeladen.`);
       break;
     }
     case 'fb-send-reply': {
