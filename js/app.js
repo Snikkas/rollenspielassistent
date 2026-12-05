@@ -413,6 +413,20 @@ document.addEventListener('click',async e=>{
       renderHeader();save();
       break;
     }
+    case 'clear-burn':{
+      if(CLOUD.viewingRemote||!canWriteCurrentSheetToCloud()){
+        toast('👁️ Im Ansichtsmodus kann Ausgebrannt nicht zurückgesetzt werden.');
+        break;
+      }
+      const res=String(el.dataset.res||'').trim();
+      if(!res) break;
+      const n=restoreBurned(res,S);
+      if(!n){ toast('Nichts ausgebrannt.'); break; }
+      renderAll();
+      save();
+      toast(`🔥 ${n} ${getResLabel(res)} zurückgegeben.`);
+      break;
+    }
     case 'reset-regen-ovr':{
       const k=el.dataset.key;
       if(k==='lp') S.secondary.lpRegenOvr='';
