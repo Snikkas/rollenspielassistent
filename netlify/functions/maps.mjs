@@ -6,7 +6,7 @@ const CORS = {
   "Access-Control-Allow-Headers": "Content-Type, Accept"
 };
 const REGISTRY_ID = "_lobby_meta_registry_";
-const MAX_IMAGE = 450000;
+const MAX_IMAGE = 1800000;
 const MAX_MAPS = 24;
 const MAX_TOKENS = 80;
 const MAX_STROKES = 180;
@@ -626,8 +626,13 @@ async function handleUpload(maps, body, auth) {
   const tokenFor = charOk(body.tokenFor) ? String(body.tokenFor || "") : "";
   if (!auth.canControl && (!tokenFor || low(await claimOwner(tokenFor)) !== auth.actor)) return json({ error: "Nur Spielleitung lädt Bilder in die Galerie." }, 403);
   const dataUrl = String(body.dataUrl || "");
-  if (!/^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(dataUrl) || dataUrl.length > MAX_IMAGE) {
-    return json({ error: "Bild zu groß oder kein JPEG/WebP. Vor dem Upload verkleinern." }, 400);
+  if (!/^data:image\/(?:webp|jpeg|png|gif);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) {
+    return json({ error: "Bildformat nicht unterstützt (erlaubt: PNG, JPEG, WebP, GIF)." }, 400);
+  }
+  if (dataUrl.length > MAX_IMAGE) {
+    const kb = Math.round(dataUrl.length * 0.75 / 1024);
+    const maxKb = Math.round(MAX_IMAGE * 0.75 / 1024);
+    return json({ error: `Dateigröße zu groß (${kb} KB, maximal ${maxKb} KB).` }, 400);
   }
   const imgId = idOk(body.imgId) ? body.imgId : ("im_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
   const name = cleanName(body.name, "Bild");

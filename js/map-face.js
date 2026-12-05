@@ -218,17 +218,19 @@ export function mapSettingsMarkup(c) {
     const label = { lp: 'LP', mlp: 'mLP', ap: 'AP', map: 'mAP' }[k];
     return `<label class="map-note">${label} <input type="color" data-map="res-color" data-key="${k}" value="${c.resColors[k] || c.fallback[k]}"></label>`;
   }).join('');
-  const objs = (c.objects || []).map((o) => `<div class="map-row">
-    <button type="button" data-map="z-step" data-dir="-1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach hinten">↑</button>
-    <button type="button" data-map="z-step" data-dir="1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach vorne">↓</button>
+  const layerLabel = { play: 'Token', map: 'Map', gm: 'GM' };
+  const objs = (c.objects || []).map((o) => `<div class="map-row ${c.selectedId === o.id ? 'on' : ''}">
+    <button type="button" data-map="z-step" data-dir="1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach vorne" title="Nach vorne">↑</button>
+    <button type="button" data-map="z-step" data-dir="-1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach hinten" title="Nach hinten">↓</button>
     <button type="button" data-map="select-obj" data-id="${c.esc(o.id)}" data-layer="${o.layer}"><span>${c.esc(o.label)}</span></button>
+    <span class="map-note">${layerLabel[o.layer] || o.layer}</span>
     <button type="button" class="btn" data-map="del" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Löschen">✕</button>
   </div>`).join('');
   const face = c.thumb ? `<img src="${c.esc(c.thumb)}" alt="">` : mapIcon();
   const curFid = String(c.currentFolderId || '');
   const folderOpts = `<option value="" ${curFid === '' ? 'selected' : ''}>Hauptebene (Kein Ordner)</option>`
     + (c.folderOptions || []).map((f) => `<option value="${c.esc(f.id)}" ${curFid === f.id ? 'selected' : ''}>${c.esc(f.label)}</option>`).join('');
-  return `<div class="map-thumb-edit">${face}<div><p class="map-note">Thumbnail</p><button type="button" class="btn" data-map="thumb-pick">Bild wählen</button><button type="button" class="btn" data-map="thumb-clear">Standard-Icon</button></div></div>
+  return `<div class="map-thumb-edit">${face}<div><p class="map-note">Thumbnail (1:1 Einpassung)</p><button type="button" class="btn" data-map="thumb-pick">Bild wählen</button><button type="button" class="btn" data-map="thumb-clear">Standard-Icon</button></div></div>
     <label class="map-note">Name <input id="mapName" class="inp" maxlength="48" value="${c.esc(s.name)}"></label>
     <label class="map-note">Ordner <select id="mapFolderPick" class="inp" data-map="map-folder-pick">${folderOpts}</select></label>
     <button type="button" class="btn ${s.gridOn ? 'on' : ''}" data-map="grid">${s.gridOn ? 'Raster an' : 'Raster aus'}</button>
@@ -239,7 +241,7 @@ export function mapSettingsMarkup(c) {
     <label class="map-note">Rasterfarbe <input id="mapGridColor" type="color" value="${s.grid}"></label>
     <h2>Ressourcenfarben</h2><div class="map-color-grid">${colors}</div>
     <p class="map-note">Wer welche Karte sieht, steht oben bei den Spielern. „Alle Spieler“ auf eine Karte ziehen ist der Normalfall.</p>
-    <section class="map-sec"><button type="button" class="btn" data-map="obj-folder">${c.objOpen ? '▾' : '▸'} Objekte</button>
+    <section class="map-sec"><button type="button" class="btn" data-map="obj-folder" aria-expanded="${c.objOpen ? 'true' : 'false'}">${c.objOpen ? '▾' : '▸'} Objekte (${(c.objects || []).length})</button>
       <div class="map-list" ${c.objOpen ? '' : 'hidden'}>${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div></section>
     <div class="map-gear-actions">
       <button type="button" class="btn" data-map="dup-map">📋 Karte duplizieren</button>

@@ -65,6 +65,8 @@ const M = {
   deckArm: '',
   secEdit: '',
   thumbFor: '',
+  uploadName: '',
+  objOpen: false,
   chatPinned: true,
   chatScrollTop: 0,
   deckFolder: '',
@@ -872,11 +874,11 @@ function shellHtml() {
       : `<p>Der Spielleiter hat noch keine Karte aktiviert.</p>`;
     return `<div class="map-top">${headerHtml()}</div>${deckShell()}<div class="map-empty"><h2>Keine Szene</h2>${create}<a class="btn" href="?lobby=1">Zur Lobby</a></div>`;
   }
-  const inactive = canControl() && M.mapId && M.index?.activeMapId !== M.mapId;
+  const inactive = isMapWithoutPlayers();
   const zoom = Math.round(M.cam.s * 100);
   return `<div class="map-top">${headerHtml()}</div>
     ${deckShell()}
-    ${inactive ? '<div class="map-banner map-inactive">Nicht die aktive Szene. Spieler sehen sie nicht, und nichts davon geht auf den Live-Kanal.</div>' : ''}
+    ${inactive ? '<div class="map-banner map-inactive">Auf dieser Karte befinden sich derzeit keine Spieler.</div>' : ''}
     ${M.banner ? `<div class="map-banner">${esc(M.banner)}</div>` : ''}
     <div class="map-body ${M.charsOpen ? 'side-open' : ''}">
       <div class="map-rail ${M.railOpen ? '' : 'shut'}">
@@ -1362,8 +1364,8 @@ function sceneObjects() {
   const take = (layer) => {
     const bag = layerDoc(layer);
     if (!bag) return;
-    (bag.tokens || []).forEach((t) => objects.push({ id: t.id, layer, label: t.label || 'Token', z: toInt(t.z, 1) }));
-    (bag.shapes || []).forEach((t) => objects.push({ id: t.id, layer, label: t.kind === 'circle' ? 'Kreis' : 'Quadrat', z: toInt(t.z, 0) }));
+    (bag.tokens || []).forEach((t) => objects.push({ id: t.id, layer, label: t.label || 'Token', z: toInt(t.z, 0) }));
+    (bag.shapes || []).forEach((t) => objects.push({ id: t.id, layer, label: t.kind === 'circle' ? 'Kreis' : (t.kind === 'polygon' ? 'Polygon' : 'Quadrat'), z: toInt(t.z, 0) }));
     (bag.texts || []).forEach((t) => objects.push({ id: t.id, layer, label: t.text || 'Text', z: toInt(t.z, 0) }));
     (bag.images || []).forEach((t) => objects.push({ id: t.id, layer, label: 'Bild', z: toInt(t.z, 0) }));
     (bag.strokes || []).forEach((t) => objects.push({ id: t.id, layer, label: 'Strich', z: toInt(t.z, 0) }));
@@ -1371,13 +1373,21 @@ function sceneObjects() {
   take('map'); take('play'); if (canControl()) take('gm');
   return objects.sort((a, b) => b.z - a.z);
 }
+function isMapWithoutPlayers() {
+  if (!canControl() || !M.mapId || !M.scene || M.offline) return false;
+  const users = campUsers();
+  if (users.length) return !users.some((u) => mapOfUser(u) === M.mapId);
+  return Boolean(M.index?.activeMapId && M.index.activeMapId !== M.mapId);
+}
 function syncInactive() {
-  const show = canControl() && M.mapId && M.index?.activeMapId && M.index.activeMapId !== M.mapId;
+  const show = isMapWithoutPlayers();
   const el = mount?.querySelector('.map-inactive');
   if (show && !el) {
-    const deck = $('mapDeck');
-    if (deck) deck.insertAdjacentHTML('afterend', '<div class="map-banner map-inactive">Nicht die aktive Szene. Spieler sehen sie nicht, und nichts davon geht auf den Live-Kanal.</div>');
-  } else if (!show && el) el.remove();
+    const anchor = $('mapDeck') || mount?.querySelector('.map-top');
+    if (anchor) anchor.insertAdjacentHTML('afterend', '<div class="map-banner map-inactive">Auf dieser Karte befinden sich derzeit keine Spieler.</div>');
+  } else if (!show && el) {
+    el.remove();
+  }
 }
 function mapFoldersList() {
   return Array.isArray(M.index?.mapFolders) ? M.index.mapFolders : [];
@@ -1718,6 +1728,7 @@ function fillGear() {
     fallback: { lp: '#f43f5e', mlp: '#818cf8', ap: '#fbbf24', map: '#38bdf8' },
     objects: sceneObjects(),
     objOpen: Boolean(M.objOpen),
+    selectedId: M.selectedId,
     thumb: current?.thumbId ? (M.images.get(current.thumbId) || '') : '',
     folderOptions: meta.folderOptions,
     currentFolderId: curFid
@@ -1731,10 +1742,12 @@ function assignUser(user, mapId) {
   if (!canControl() || !user || !mapId || !M.index) return;
   M.index.playerMaps = { ...(M.index.playerMaps || {}), [low(user)]: mapId };
   M.deckArm = '';
+  syncInactive();
   fillDeck();
   commitIndex({ kind: 'setPlayerMap', user, mapId }).then((data) => {
     if (!data) { reload({ quiet: true }); return; }
     sendLiveBroadcast({ type: 'map_assign', campaignId: M.campId, user, mapId, senderTabId: LIVE_TAB_ID });
+    syncInactive();
     fillDeck();
   });
 }
@@ -1919,6 +1932,12 @@ function paint(full, fitCam = false) {
     mount.innerHTML = shellHtml();
     if (fitCam || !M.fitted) requestAnimationFrame(() => { fit(); M.fitted = true; });
   }
+  const nowEl = mount.querySelector('.map-now');
+  if (nowEl) {
+    const maps = M.index?.maps || [];
+    nowEl.textContent = maps.find((m) => m.id === M.mapId)?.name || (maps[0]?.name || 'Karte');
+  }
+  syncInactive();
   mount.querySelectorAll('[data-map="layer"]').forEach((el) => el.classList.toggle('on', el.dataset.layer === M.layer));
   const stage = $('mapStage');
   if (stage) stage.dataset.layer = M.layer;
@@ -2549,32 +2568,126 @@ async function setBackground() {
   await ensureImages();
   paint(true, true);
 }
-function onFile(file) {
-  if (!file) return;
-  compressImg(file, 1600, 0.72, async (url) => {
-    let dataUrl = String(url || '');
-    if (dataUrl.length > 420000) {
-      compressImg(file, 1100, 0.55, (smaller) => uploadImage(String(smaller || '')));
-      return;
-    }
-    uploadImage(dataUrl);
+const MAX_CLIENT_IMG = 1750000;
+function fileToDataUrl(file) {
+  return new Promise((resolve) => {
+    const rd = new FileReader();
+    rd.onload = (ev) => resolve(String(ev.target?.result || ''));
+    rd.onerror = () => resolve('');
+    rd.readAsDataURL(file);
   });
 }
+function fitSquareThumb(file, size = 360) {
+  return new Promise(async (resolve) => {
+    const raw = await fileToDataUrl(file);
+    if (!raw) { resolve(''); return; }
+    const im = new Image();
+    im.onload = () => {
+      const iw = im.naturalWidth || im.width || 1;
+      const ih = im.naturalHeight || im.height || 1;
+      const cv = document.createElement('canvas');
+      cv.width = size;
+      cv.height = size;
+      const ctx = cv.getContext('2d');
+      ctx.clearRect(0, 0, size, size);
+      const scale = Math.min(size / iw, size / ih);
+      const dw = Math.max(1, Math.round(iw * scale));
+      const dh = Math.max(1, Math.round(ih * scale));
+      const dx = Math.floor((size - dw) / 2);
+      const dy = Math.floor((size - dh) / 2);
+      ctx.drawImage(im, dx, dy, dw, dh);
+      let out = '';
+      try { out = cv.toDataURL('image/webp', 0.86); } catch (e) {}
+      if (!out || !out.startsWith('data:image/webp')) {
+        try { out = cv.toDataURL('image/png'); } catch (e) {}
+      }
+      if (!out || out.length > MAX_CLIENT_IMG) {
+        try { out = cv.toDataURL('image/jpeg', 0.82); } catch (e) {}
+      }
+      resolve(out || raw);
+    };
+    im.onerror = () => resolve(raw);
+    im.src = raw;
+  });
+}
+function reencodeImage(file, maxDim, quality) {
+  return new Promise(async (resolve) => {
+    const raw = await fileToDataUrl(file);
+    if (!raw) { resolve(''); return; }
+    const im = new Image();
+    im.onload = () => {
+      let w = im.naturalWidth || im.width || 1;
+      let h = im.naturalHeight || im.height || 1;
+      if (w > maxDim || h > maxDim) {
+        if (w > h) { h = Math.max(1, Math.round(h * maxDim / w)); w = maxDim; }
+        else { w = Math.max(1, Math.round(w * maxDim / h)); h = maxDim; }
+      }
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      const ctx = cv.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(im, 0, 0, w, h);
+      let out = '';
+      try { out = cv.toDataURL('image/webp', quality); } catch (e) {}
+      if (!out || !out.startsWith('data:image/webp')) {
+        try { out = cv.toDataURL('image/jpeg', quality); } catch (e) {}
+      }
+      resolve(out || raw);
+    };
+    im.onerror = () => resolve(raw);
+    im.src = raw;
+  });
+}
+async function onFile(file) {
+  if (!file) return;
+  const baseName = String(file.name || '').replace(/\.[^.]+$/, '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 48);
+  M.uploadName = baseName || '';
+  if (M.thumbFor) {
+    const thumbUrl = await fitSquareThumb(file, 360);
+    uploadImage(thumbUrl);
+    return;
+  }
+  const raw = await fileToDataUrl(file);
+  if (/^data:image\/(?:webp|jpeg|png|gif);base64,/.test(raw) && raw.length <= MAX_CLIENT_IMG) {
+    uploadImage(raw);
+    return;
+  }
+  let url = await reencodeImage(file, 1600, 0.8);
+  if (url.length > MAX_CLIENT_IMG) url = await reencodeImage(file, 1200, 0.68);
+  if (url.length > MAX_CLIENT_IMG) url = await reencodeImage(file, 900, 0.56);
+  uploadImage(url);
+}
 async function uploadImage(dataUrl) {
-  if (!/^data:image\/(?:webp|jpeg);base64,/.test(dataUrl) || dataUrl.length > 450000) {
-    toast('Bild zu groß. Kleineres Bild wählen.');
+  if (!/^data:image\/(?:webp|jpeg|png|gif);base64,/.test(dataUrl)) {
+    toast('Bildformat nicht unterstützt (erlaubt: PNG, JPEG, WebP, GIF).');
+    M.thumbFor = '';
+    M.uploadName = '';
+    return;
+  }
+  if (dataUrl.length > 1800000) {
+    const kb = Math.round(dataUrl.length * 0.75 / 1024);
+    const maxKb = Math.round(1800000 * 0.75 / 1024);
+    toast(`Bild-Dateigröße zu groß (${kb} KB, maximal ${maxKb} KB).`);
+    M.thumbFor = '';
+    M.uploadName = '';
     return;
   }
   const imgId = newId('im_');
   const thumbFor = M.thumbFor;
-  const data = await post({ action: 'upload', imgId, dataUrl, tokenFor: thumbFor ? '' : (M.charImgId || ''), skipGallery: Boolean(thumbFor), name: thumbFor ? 'Thumbnail' : 'Bild' });
+  const uploadName = M.uploadName || (thumbFor ? 'Thumbnail' : 'Bild');
+  M.uploadName = '';
+  const data = await post({ action: 'upload', imgId, dataUrl, tokenFor: thumbFor ? '' : (M.charImgId || ''), skipGallery: Boolean(thumbFor), name: thumbFor ? 'Thumbnail' : uploadName });
   if (!data?.ok) { toast(data?.error || 'Upload fehlgeschlagen.'); return; }
   M.images.set(data.imgId, dataUrl);
   if (data.index) M.index = data.index;
   if (thumbFor) {
     M.thumbFor = '';
     await commitIndex({ kind: 'setMapThumb', mapId: thumbFor, imgId: data.imgId });
+    const dlg = $('mapGearDlg');
+    if (dlg) dlg.dataset.sig = '';
     fillDeck();
+    fillGear();
     return;
   }
   if (M.charImgId) {
@@ -2632,6 +2745,7 @@ async function deleteMany(pairs) {
     fillWorld();
     syncMask();
     fillSide();
+    fillGear();
     for (const [layer, ids] of Object.entries(by)) await commit({ kind: 'del', layer, ids });
   } finally {
     holdLoads = Math.max(0, holdLoads - 1);
@@ -3998,16 +4112,30 @@ function onClick(e) {
     commitIndex({ kind: 'setSections', sections: sections.length ? sections : [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }] }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); });
     return;
   }
-  if (act === 'obj-folder') { M.objOpen = !M.objOpen; $('mapSide').dataset.sig = ''; fillSide(); return; }
+  if (act === 'obj-folder') {
+    M.objOpen = !M.objOpen;
+    const dlg = $('mapGearDlg');
+    if (dlg) dlg.dataset.sig = '';
+    fillGear();
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    fillSide();
+    return;
+  }
   if (act === 'actor-img') { M.actorImgId = b.dataset.id; $('mapFile')?.click(); return; }
   if (act === 'z-step') {
     const hit = findObj(b.dataset.layer, b.dataset.id);
     if (!hit) return;
     hit.obj.z = toInt(hit.obj.z, 0) + toInt(b.dataset.dir, 1);
     hit.obj.seq = (hit.obj.seq || 0) + 1;
-    commit({ kind: 'resize', layer: hit.layer, id: hit.obj.id, x: hit.obj.x, y: hit.obj.y, w: hit.obj.w || 64, h: hit.obj.h || 64, z: hit.obj.z, seq: hit.obj.seq });
+    const bx = boxOf(hit.obj, hit.kind);
+    commit({ kind: 'resize', layer: hit.layer, id: hit.obj.id, x: hit.obj.x ?? bx.x, y: hit.obj.y ?? bx.y, w: hit.obj.w || bx.w, h: hit.obj.h || bx.h, z: hit.obj.z, seq: hit.obj.seq });
     fillWorld();
-    $('mapSide').dataset.sig = '';
+    const dlg = $('mapGearDlg');
+    if (dlg) dlg.dataset.sig = '';
+    fillGear();
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
     fillSide();
     return;
   }
@@ -4175,6 +4303,7 @@ function onClick(e) {
     const id = b.dataset.id;
     if (M.deckGear === id && id === M.mapId) { M.deckGear = ''; fillGear(); fillDeck(); return; }
     M.deckGear = id;
+    M.objOpen = false;
     if (id !== M.mapId) { openMap(id); return; }
     fillGear();
     fillDeck();
@@ -4257,7 +4386,7 @@ function onClick(e) {
     return;
   }
   if (act === 'thumb-pick') { if (!canControl()) return; M.thumbFor = M.mapId; M.charImgId = ''; M.actorImgId = ''; $('mapFile')?.click(); return; }
-  if (act === 'thumb-clear') { if (!canControl()) return; commitIndex({ kind: 'setMapThumb', mapId: M.mapId, imgId: '' }).then(() => fillDeck()); return; }
+  if (act === 'thumb-clear') { if (!canControl()) return; commitIndex({ kind: 'setMapThumb', mapId: M.mapId, imgId: '' }).then(() => { const dlg = $('mapGearDlg'); if (dlg) dlg.dataset.sig = ''; fillDeck(); fillGear(); }); return; }
   if (act === 'sec-edit') {
     if (!canControl()) return;
     M.secEdit = b.dataset.id;
@@ -4345,6 +4474,7 @@ function onClick(e) {
     if (selectedStyleHit()) { M.optShut = false; M.railOpen = true; }
     syncChrome();
     fillSide();
+    fillGear();
     fillWorld();
     syncMask();
     syncPop();
@@ -4904,7 +5034,7 @@ function onLive(msg) {
   M.live = true;
   if (msg.type === 'map_assign') {
     if (low(CLOUD.currentUser) === low(msg.user)) { fadeWorld(); requestReload(); }
-    else if (canControl() && M.index) { M.index.playerMaps[low(msg.user)] = msg.mapId; fillSide(); }
+    else if (canControl() && M.index) { M.index.playerMaps[low(msg.user)] = msg.mapId; syncInactive(); fillDeck(); fillSide(); }
     return;
   }
   if (msg.type === 'map_active') {

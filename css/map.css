@@ -273,8 +273,8 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
  .map-deck-card.drop-after::after{right:-8px}
  .map-deck-card.arm-target .map-deck-face{cursor:copy}
  .map-deck-face{position:relative;width:180px;height:120px;border-radius:12px;border:1px solid var(--bdr);background:color-mix(in srgb,var(--bg) 80%,var(--surf));overflow:hidden;padding:0;color:var(--mut);cursor:pointer}
- .map-deck-face img,.map-deck-svg{width:100%;height:100%;object-fit:cover;display:block}
- .map-deck-svg{width:48px;height:48px;margin:28px auto 0}
+ .map-deck-face img,.map-deck-svg{width:100%;height:100%;object-fit:contain;display:block;background:color-mix(in srgb,var(--bg) 85%,var(--surf))}
+ .map-deck-svg{width:48px;height:48px;margin:28px auto 0;background:transparent}
  .map-deck-gear{position:absolute;top:8px;right:8px;width:28px;height:28px;min-height:28px;padding:0;border-radius:8px;border:1px solid var(--bdr);background:color-mix(in srgb,var(--surf) 88%,transparent);color:var(--txt);cursor:pointer;z-index:2}
  .map-deck-gear.on{border-color:var(--acc);color:var(--acc)}
  .map-deck-flag{position:absolute;left:4px;bottom:4px;top:auto;padding:1px 5px;border-radius:999px;font-size:9px;font-weight:900;background:var(--acc);color:var(--accT,#fff)}
@@ -285,8 +285,8 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
  .map-deck-card.add{width:120px;height:148px;border:1px dashed var(--bdr);border-radius:12px;align-items:center;justify-content:center;font-size:28px;cursor:pointer}
  .map-deck-settings h2{margin:0;font-size:12px}
  .map-thumb-edit{display:flex;gap:10px;align-items:center}
- .map-thumb-edit img,.map-thumb-edit .map-deck-svg{width:96px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--bdr);background:var(--bg)}
- .map-thumb-edit .map-deck-svg{width:48px;height:48px;margin:8px 24px}
+ .map-thumb-edit img,.map-thumb-edit .map-deck-svg{width:76px;height:76px;object-fit:contain;border-radius:8px;border:1px solid var(--bdr);background:var(--bg);flex:none}
+ .map-thumb-edit .map-deck-svg{width:48px;height:48px;margin:14px}
  .map-gear-dlg{position:fixed;z-index:40;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 24px));max-height:min(82vh,680px);overflow:auto;background:var(--surf);color:var(--txt);border:1px solid var(--bdr);border-radius:14px;box-shadow:0 18px 48px rgba(0,0,0,.45);padding:12px;display:flex;flex-direction:column;gap:8px}
  .map-gear-dlg[hidden]{display:none!important}
  .map-gear-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
