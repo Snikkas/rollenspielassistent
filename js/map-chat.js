@@ -1,4 +1,4 @@
-import { esc, safeStorageSet } from './utils.js';
+import { esc, safeStorageSet, warnCatch } from './utils.js';
  import { CLOUD, LIVE_TAB_ID, canManageChar } from './state.js';
  import { getCloudEndpoint } from './cloud.js';
 
@@ -9,7 +9,7 @@ export function mapPref(name, value) {
   try {
     if (value === undefined) return localStorage.getItem(k);
     safeStorageSet(k, String(value));
-  } catch (e) {}
+  } catch (e) { warnCatch('Karten-Einstellung', e); }
   return value === undefined ? null : String(value);
 }
 

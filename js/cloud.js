@@ -2,7 +2,7 @@ import {
   SYSTEM_ICON_DEFS, REGISTRY_ID, LIBRARY_ID, REPO_LIBRARY_URL, PWLIB_CACHE_KEY, PATCHNOTES_ID, PATCHNOTES_CACHE_KEY, FEEDBACK_ID, FEEDBACK_CACHE_KEY, DEF_FB_FOLDERS, ICON_STORE_ID, CUSTOM_ICONS_CACHE_KEY, TOKEN_MARKERS_STORE_ID, TOKEN_MARKERS_CACHE_KEY, CLOUD_SYNC_DEBOUNCE_MS, CLOUD_SYNC_RETRY_DELAYS, CLOUD_SYNC_KEEPALIVE_LIMIT, POWER_PACK_SCHEMA, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, fmtSign, sortAlpha, stripHtml, toRtfHtml, simpleHash, fastHash2, safeStorageSet
+  $, uid, stamp, esc, clone, toInt, fmtSign, sortAlpha, stripHtml, toRtfHtml, simpleHash, fastHash2, safeStorageSet, warnCatch
 } from './utils.js';
 import {
   hooks
@@ -742,10 +742,10 @@ export function initLiveDiceChannel(){
             }else if(outer&&((outer.id&&Array.isArray(outer.res))||LIVE_EVENT_TYPES.has(outer.type))){
               handleIncomingDicePayload(outer,true);
             }
-          }catch(err){}
+          }catch(err){warnCatch('Live-Wurf parsen',err);}
         };
       }
-    }catch(e){}
+    }catch(e){warnCatch('Live-Kanal',e);}
   };
   connectSSE(false);
   if(!liveFocusListenersBound&&typeof document!=='undefined'){
@@ -784,7 +784,7 @@ export function sendLiveBroadcast(payload){
   try{
     const topic=getLiveDiceTopic();
     fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`,{method:'POST',body:JSON.stringify(payload)}).catch(()=>{});
-  }catch(e){}
+  }catch(e){warnCatch('Live-Broadcast',e);}
 }
 export function publishLiveRoll(entry, forcePublic = false){
   if(!entry) return;
@@ -1376,7 +1376,7 @@ export async function renameUserAccount(oldName,newName){
         if(CLOUD.isAdmin) data._AdminOverride=true;
         await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       }
-    }catch(e){}
+    }catch(e){warnCatch('Charakter umbenennen',e);}
   }
   if(typeof FEEDBACK==='object'&&FEEDBACK&&typeof saveFeedbackStore==='function'){
     if(isOldUser(FEEDBACK.backlogUser)) FEEDBACK.backlogUser=cleanNew;
@@ -1401,7 +1401,7 @@ export async function renameUserAccount(oldName,newName){
         });
         return fbChanged;
       },'');
-    }catch(e){}
+    }catch(e){warnCatch('Feedback umbenennen',e);}
   }
   if(UI.profileUser&&isOldUser(UI.profileUser)) UI.profileUser=cleanNew;
   hooks.renderHeader?.();
@@ -2162,7 +2162,7 @@ export async function pushToCloud(silent=false,opts={}){
         const data=await res.json().catch(()=>({}));
         if(!res.ok||data.error) throw new Error(data.error||`HTTP ${res.status}`);
         if(snap.needRegistryPush){
-          try{await syncCloudRegistry(true);registrySynced=true;}catch(e){}
+          try{await syncCloudRegistry(true);registrySynced=true;}catch(e){warnCatch('Registry-Sync',e);}
         }
       }else{
         if(snap.needRegistryPush){
@@ -3368,7 +3368,7 @@ export function savePowerLibraryCache(){
       cloudPacks:PWLIB.cloudPacks||[],
       lastLoadedTs:PWLIB.lastLoadedTs||stamp()
     }));
-  }catch(e){}
+  }catch(e){warnCatch('Kräfte-Cache',e);}
 }
 export function loadPowerLibraryCache(){
   try{
@@ -3668,7 +3668,7 @@ export function savePatchnotesCache(){
       entries:Array.isArray(PATCHNOTES.entries)?PATCHNOTES.entries:[],
       lastLoadedTs:PATCHNOTES.lastLoadedTs||stamp()
     }));
-  }catch(e){}
+  }catch(e){warnCatch('Patchnotes-Cache',e);}
 }
 export async function fetchPatchnotes(force=false){
   if((PATCHNOTES.loaded||PATCHNOTES.loading)&&!force) return PATCHNOTES.entries;
@@ -3856,7 +3856,7 @@ export function saveFeedbackCache(){
       backlog:Array.isArray(FEEDBACK.backlog)?FEEDBACK.backlog:[],
       lastLoadedTs:FEEDBACK.lastLoadedTs||stamp()
     }));
-  }catch(e){}
+  }catch(e){warnCatch('Feedback-Cache',e);}
 }
 export async function fetchFeedback(force=false){
   if((FEEDBACK.loaded||FEEDBACK.loading)&&!force) return FEEDBACK;
@@ -3939,7 +3939,7 @@ export async function saveFeedbackStore(mutatorFn, successMsg=''){
         store=normalizeFeedbackStore(rem);
       }
     }
-  }catch(e){}
+  }catch(e){warnCatch('Feedback laden',e);}
   const res=mutatorFn(store);
   if(res===false){
     FEEDBACK.saving=false;
@@ -4013,7 +4013,7 @@ export function saveCustomIconsCache(){
       icons:normalizeCustomIconsMap(CUSTOM_ICONS.icons),
       lastLoadedTs:CUSTOM_ICONS.lastLoadedTs||stamp()
     }));
-  }catch(e){}
+  }catch(e){warnCatch('Icon-Cache',e);}
 }
 export async function fetchCustomIcons(force=false){
   if((CUSTOM_ICONS.loaded||CUSTOM_ICONS.loading)&&!force) return CUSTOM_ICONS.icons;
@@ -4180,7 +4180,7 @@ export function saveTokenMarkersCache(){
       defaultsSeeded:Boolean(TOKEN_MARKERS.defaultsSeeded),
       lastLoadedTs:TOKEN_MARKERS.lastLoadedTs||stamp()
     }));
-  }catch(e){}
+  }catch(e){warnCatch('Marker-Cache',e);}
 }
 export async function fetchTokenMarkers(force=false){
   if((TOKEN_MARKERS.loaded||TOKEN_MARKERS.loading)&&!force) return TOKEN_MARKERS.items;

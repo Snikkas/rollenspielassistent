@@ -1,4 +1,4 @@
-import { $, esc, toInt, uid, safeStorageSet } from './utils.js';
+import { $, esc, toInt, uid, safeStorageSet, warnCatch } from './utils.js';
  import { CLOUD, S, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
  import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers } from './cloud.js';
  import { compressImg } from './modals.js';
@@ -6227,7 +6227,7 @@ function bind() {
   mount.addEventListener('dblclick', (e) => {
     if (e.target.closest('[data-map="deck-resize"]') && canControl()) {
       M.deckHeight = 0;
-      try { localStorage.removeItem('mapDeckHeight'); } catch (err) {}
+      try { localStorage.removeItem('mapDeckHeight'); } catch (err) { warnCatch('Deck-Höhe löschen', err); }
       applyDeckHeight();
       return;
     }

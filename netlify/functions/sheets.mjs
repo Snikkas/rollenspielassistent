@@ -681,7 +681,7 @@ async function handleEmptyTrash(store, body) {
         await store.delete(b.key);
         deletedIds.push(b.key);
       }
-    } catch (e) {}
+    } catch (e) { console.warn('Papierkorb-Eintrag lesen fehlgeschlagen:', b?.key, e); }
   }
   return jsonResp({ ok: true, deletedIds });
 }

@@ -101,7 +101,9 @@ const RELOADABLE_CACHE_KEYS = [
 const RELOADABLE_CACHE = new Set(RELOADABLE_CACHE_KEYS);
 let storageToastFn = null;
 let storageToastAt = 0;
-
+export function warnCatch(tag, err) {
+  console.warn(tag, err);
+}
 export function setStorageToast(fn) {
   storageToastFn = typeof fn === 'function' ? fn : null;
 }
@@ -114,7 +116,7 @@ function isQuotaError(err) {
 
 function purgeReloadableCaches() {
   RELOADABLE_CACHE_KEYS.forEach((key) => {
-    try { localStorage.removeItem(key); } catch (err) {}
+    try { localStorage.removeItem(key); } catch (err) { console.warn('Cache-Purge fehlgeschlagen:', key, err); }
   });
 }
 

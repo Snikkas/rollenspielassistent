@@ -2,7 +2,7 @@ import {
   DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet
+  $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch
 } from './utils.js';
 import {
    registerHooks, hooks
@@ -4827,7 +4827,7 @@ document.addEventListener('click',async e=>{
         UI.inLobby=true;
       }
       ensureProfileModalAccess();
-      try{localStorage.removeItem('scherbensturm_cloud_user');}catch(e){}
+      try{localStorage.removeItem('scherbensturm_cloud_user');}catch(e){warnCatch('Logout Nutzer',e);}
       applySessionTheme({allowSheetFallback:false});
       applyTheme();
       renderHeader(); renderMain(); renderModal(true);
@@ -4856,7 +4856,7 @@ document.addEventListener('click',async e=>{
         UI.inLobby=true;
       }
       ensureProfileModalAccess();
-      try{localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){}
+      try{localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){warnCatch('Logout Admin',e);}
       renderHeader(); renderMain(); renderModal(false,true);
       if(D.open) renderDice();
       updateLobbyLiveDiceDOM();
@@ -4884,11 +4884,11 @@ document.addEventListener('click',async e=>{
           c.allowedUsers=(c.allowedUsers||[]).filter(x=>String(x||'').toLowerCase()!==uLow);
           c.gmUsers=(c.gmUsers||[]).filter(x=>String(x||'').toLowerCase()!==uLow);
         });
-        try{const bk=getUserBgLocalKey(u);if(bk)localStorage.removeItem(bk);}catch(e){}
+        try{const bk=getUserBgLocalKey(u);if(bk)localStorage.removeItem(bk);}catch(e){warnCatch('Account-Hintergrund löschen',e);}
         if(CLOUD.currentUser&&CLOUD.currentUser.toLowerCase()===uLow){
           cancelThemePrefsSync();
           CLOUD.currentUser='';
-          try{localStorage.removeItem('scherbensturm_cloud_user');}catch(e){}
+          try{localStorage.removeItem('scherbensturm_cloud_user');}catch(e){warnCatch('Account-Nutzer löschen',e);}
           applySessionTheme({allowSheetFallback:false});
           applyTheme();
         }
