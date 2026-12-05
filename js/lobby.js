@@ -880,6 +880,7 @@ export function renderTemplatesGridInnerHtml(activeCamp){
 export function renderLobbyTemplatesSectionHtml(activeCamp){
   if(!CLOUD.currentUser&&!CLOUD.isAdmin) return '';
   const isGmOrAdmin=canToggleEnemyStatus();
+  if(!isGmOrAdmin) return '';
   const allVisible=(CLOUD.list||[]).filter(ch=>ch&&isEnemySheet(ch.id)&&canViewEnemySheet(ch.id));
   const tplCnt=allVisible.filter(ch=>!getEnemyMeta(ch.id).isEnemy&&!getEnemyMeta(ch.id).archived).length;
   const enCnt=allVisible.filter(ch=>getEnemyMeta(ch.id).isEnemy&&!getEnemyMeta(ch.id).archived).length;

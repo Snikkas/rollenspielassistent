@@ -305,14 +305,83 @@ function assignedMapId(index, actor) {
   const id = String(index?.playerMaps?.[actor] || "");
   return (index?.maps || []).some((m) => m && m.id === id) ? id : "";
 }
-function publicActors(index, gm) {
-  return (Array.isArray(index?.actors) ? index.actors : []).filter((a) => a && idOk(a.id) && (gm || a.show)).map((a) => ({
-    id: a.id,
-    name: cleanName(a.name, "Figur"),
-    imgId: idOk(a.imgId) ? a.imgId : "",
-    show: Boolean(a.show),
-    section: String(a.section || "").slice(0, 40)
-  }));
+function cleanUserList(raw) {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.map((u) => low(u)).filter(Boolean))].slice(0, 60);
+}
+function normVisMode(raw, fallback = "none") {
+  const m = String(raw || "").trim().toLowerCase();
+  if (m === "all" || m === "none" || m === "users") return m;
+  return fallback;
+}
+function normCtrlMode(raw) {
+  const m = String(raw || "").trim().toLowerCase();
+  if (m === "all" || m === "none" || m === "users" || m === "default") return m;
+  return "default";
+}
+function normActorPerm(a) {
+  const visMode = normVisMode(a?.visMode, a?.show ? "all" : "none");
+  const visUsers = visMode === "users" ? cleanUserList(a?.visUsers) : [];
+  const ctrlMode = normCtrlMode(a?.ctrlMode);
+  const ctrlUsers = ctrlMode === "users" ? cleanUserList(a?.ctrlUsers) : [];
+  return { visMode, visUsers, ctrlMode, ctrlUsers, show: visMode !== "none" };
+}
+function normCharAccessRec(v) {
+  if (!v || typeof v !== "object") return null;
+  const visMode = normVisMode(v.visMode, v.show === true ? "all" : (v.show === false ? "none" : ""));
+  const visUsers = visMode === "users" ? cleanUserList(v.visUsers) : [];
+  const ctrlMode = normCtrlMode(v.ctrlMode);
+  const ctrlUsers = ctrlMode === "users" ? cleanUserList(v.ctrlUsers) : [];
+  return {
+    show: visMode ? visMode !== "none" : Boolean(v.show),
+    link: Boolean(v.link),
+    ...(visMode ? { visMode } : {}),
+    ...(visUsers.length ? { visUsers } : {}),
+    ctrlMode,
+    ...(ctrlUsers.length ? { ctrlUsers } : {})
+  };
+}
+function actorVisibleToUser(perm, actor) {
+  if (!actor) return false;
+  if (perm.visMode === "all") return true;
+  if (perm.visMode === "users") return perm.visUsers.includes(actor);
+  return false;
+}
+function actorControlledByUser(perm, actor) {
+  if (!actor) return false;
+  if (perm.ctrlMode === "all") return true;
+  if (perm.ctrlMode === "users") return perm.ctrlUsers.includes(actor);
+  return false;
+}
+function publicActors(index, auth) {
+  const gm = Boolean(auth?.canControl);
+  const actor = low(auth?.actor);
+  return (Array.isArray(index?.actors) ? index.actors : []).filter((a) => a && idOk(a.id)).map((a) => {
+    const p = normActorPerm(a);
+    if (gm) {
+      return {
+        id: a.id,
+        name: cleanName(a.name, "Figur"),
+        imgId: idOk(a.imgId) ? a.imgId : "",
+        show: p.show,
+        visMode: p.visMode,
+        visUsers: p.visUsers,
+        ctrlMode: p.ctrlMode,
+        ctrlUsers: p.ctrlUsers,
+        section: String(a.section || "").slice(0, 40)
+      };
+    }
+    if (!actorVisibleToUser(p, actor)) return null;
+    return {
+      id: a.id,
+      name: cleanName(a.name, "Figur"),
+      imgId: idOk(a.imgId) ? a.imgId : "",
+      show: true,
+      visMode: p.visMode,
+      canControl: actorControlledByUser(p, actor),
+      section: String(a.section || "").slice(0, 40)
+    };
+  }).filter(Boolean);
 }
 function publicSections(index) {
   const raw = Array.isArray(index?.sections) ? index.sections : [];
@@ -380,16 +449,22 @@ function publicIndex(index, auth, visibleMapId) {
     thumbId: idOk(m.thumbId) ? m.thumbId : "",
     folderId: (idOk(m.folderId) && folderIds.has(m.folderId)) ? m.folderId : ""
   });
+  const rawAccess = index?.charAccess && typeof index.charAccess === "object" ? index.charAccess : {};
   if (auth.canControl) {
+    const cleanAccess = {};
+    for (const [cid, val] of Object.entries(rawAccess)) {
+      const rec = normCharAccessRec(val);
+      if (rec) cleanAccess[cid] = rec;
+    }
     return {
       rev: int(index?.rev, 0),
       activeMapId: active,
       maps: maps.filter((m) => m && m.id).map(slim),
       mapFolders: folders,
       playerMaps: index?.playerMaps && typeof index.playerMaps === "object" ? index.playerMaps : {},
-      charAccess: index?.charAccess && typeof index.charAccess === "object" ? index.charAccess : {},
+      charAccess: cleanAccess,
       gallery: Array.isArray(index?.gallery) ? index.gallery.map((g) => ({ id: String(g.id || ""), name: cleanName(g.name, "Bild") })).filter((g) => idOk(g.id)) : [],
-      actors: publicActors(index, true),
+      actors: publicActors(index, auth),
       sections: publicSections(index),
       tokenDefaults: publicDefaults(index),
       resColors: colorMap(index?.resColors),
@@ -397,10 +472,45 @@ function publicIndex(index, auth, visibleMapId) {
       players: auth.allowed || []
     };
   }
+  const actor = low(auth.actor);
   const one = maps.find((m) => m && m.id === visibleMapId);
-  const access = index?.charAccess && typeof index.charAccess === "object" ? index.charAccess : {};
-  const shown = Object.entries(access).filter(([, v]) => v && v.show).map(([id, v]) => ({ id, link: Boolean(v.link) }));
-  return { rev: int(index?.rev, 0), activeMapId: visibleMapId || "", maps: one ? [slim(one)] : [], access: shown, actors: publicActors(index, false), sections: publicSections(index), tokenDefaults: publicDefaults(index), resColors: colorMap(index?.resColors), charImages: imageMap(index?.charImages) };
+  const shown = [];
+  const charPerms = {};
+  for (const [cid, val] of Object.entries(rawAccess)) {
+    const rec = normCharAccessRec(val);
+    if (!rec) continue;
+    const vis = rec.visMode === "all"
+      ? true
+      : (rec.visMode === "users" ? (rec.visUsers || []).includes(actor) : (rec.visMode === "none" ? false : Boolean(rec.show)));
+    const ctrl = rec.ctrlMode === "all"
+      ? true
+      : (rec.ctrlMode === "users" ? (rec.ctrlUsers || []).includes(actor) : (rec.ctrlMode === "none" ? false : null));
+    if (vis) shown.push({ id: cid, link: Boolean(rec.link) });
+    // Für Spieler nur auswerten, ob sichtbar/kontrollierbar (ohne fremde Spielernamen offenzulegen)
+    charPerms[cid] = {
+      ...(rec.visMode ? { visible: vis } : {}),
+      ...(ctrl !== null ? { control: ctrl } : {}),
+      link: Boolean(rec.link)
+    };
+  }
+  const actorControl = {};
+  (Array.isArray(index?.actors) ? index.actors : []).forEach((a) => {
+    if (!a || !idOk(a.id)) return;
+    if (actorControlledByUser(normActorPerm(a), actor)) actorControl[a.id] = true;
+  });
+  return {
+    rev: int(index?.rev, 0),
+    activeMapId: visibleMapId || "",
+    maps: one ? [slim(one)] : [],
+    access: shown,
+    charPerms,
+    actorControl,
+    actors: publicActors(index, auth),
+    sections: publicSections(index),
+    tokenDefaults: publicDefaults(index),
+    resColors: colorMap(index?.resColors),
+    charImages: imageMap(index?.charImages)
+  };
 }
 
 function refsOf(scene, gm) {
@@ -514,6 +624,35 @@ async function handleUpload(maps, body, auth) {
 
 function owns(obj, auth) {
   return Boolean(auth.canControl || (auth.actor && low(obj?.owner) === auth.actor));
+}
+async function canControlTokenServer(tok, index, auth) {
+  if (!tok) return false;
+  if (auth.canControl) return true;
+  const actor = low(auth.actor);
+  if (!actor) return false;
+  if (tok.actorId) {
+    const a = (Array.isArray(index?.actors) ? index.actors : []).find((x) => x && x.id === tok.actorId);
+    if (a) {
+      const p = normActorPerm(a);
+      if (p.ctrlMode === "all") return true;
+      if (p.ctrlMode === "users") return p.ctrlUsers.includes(actor);
+      if (p.ctrlMode === "none") return false;
+      // default für freie NPC-Tokens: nur Besitzer (SL/Ersteller)
+      return low(tok.owner) === actor;
+    }
+  }
+  if (tok.charId) {
+    const raw = index?.charAccess?.[tok.charId];
+    const rec = normCharAccessRec(raw);
+    if (rec) {
+      if (rec.ctrlMode === "all") return true;
+      if (rec.ctrlMode === "users") return (rec.ctrlUsers || []).includes(actor);
+      if (rec.ctrlMode === "none") return false;
+    }
+    const charOwner = low(await claimOwner(tok.charId));
+    return Boolean(charOwner && charOwner === actor);
+  }
+  return low(tok.owner) === actor;
 }
 function canWriteLayer(layer, auth) {
   if (layer === "play") return auth.canEnter;
@@ -733,7 +872,26 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
   } else if (kind === "setCharAccess") {
     const charId = String(op.charId || "");
     if (!charOk(charId) || !charId) return json({ error: "Kein Charakter." }, 400);
-    index.charAccess[charId] = { show: Boolean(op.show), link: Boolean(op.link) };
+    const prev = normCharAccessRec(index.charAccess[charId]) || { show: false, link: false, ctrlMode: "default" };
+    const visMode = op.visMode !== undefined
+      ? normVisMode(op.visMode, "none")
+      : (op.show !== undefined ? (op.show ? "all" : "none") : (prev.visMode || (prev.show ? "all" : "none")));
+    const visUsers = visMode === "users"
+      ? (op.visUsers !== undefined ? cleanUserList(op.visUsers) : (prev.visUsers || []))
+      : [];
+    const ctrlMode = op.ctrlMode !== undefined ? normCtrlMode(op.ctrlMode) : normCtrlMode(prev.ctrlMode);
+    const ctrlUsers = ctrlMode === "users"
+      ? (op.ctrlUsers !== undefined ? cleanUserList(op.ctrlUsers) : (prev.ctrlUsers || []))
+      : [];
+    const link = op.link !== undefined ? Boolean(op.link) : Boolean(prev.link);
+    index.charAccess[charId] = {
+      show: visMode !== "none",
+      link,
+      visMode,
+      ...(visUsers.length ? { visUsers } : {}),
+      ctrlMode,
+      ...(ctrlUsers.length ? { ctrlUsers } : {})
+    };
   } else if (kind === "galleryRename") {
     const hit = index.gallery.find((g) => g && g.id === String(op.imgId || ""));
     if (!hit) return json({ error: "Bild nicht in der Galerie." }, 404);
@@ -749,7 +907,28 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
     if (!Array.isArray(index.actors)) index.actors = [];
     const id = idOk(op.id) ? op.id : ("act_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     const hit = index.actors.find((a) => a && a.id === id);
-    const rec = { id, name: cleanName(op.name, hit?.name || "Figur"), imgId: idOk(op.imgId) ? op.imgId : (hit?.imgId || ""), show: op.show === undefined ? Boolean(hit?.show) : Boolean(op.show), section: String(op.section || hit?.section || "") };
+    const prevP = hit ? normActorPerm(hit) : { visMode: "none", visUsers: [], ctrlMode: "default", ctrlUsers: [] };
+    const visMode = op.visMode !== undefined
+      ? normVisMode(op.visMode, "none")
+      : (op.show !== undefined ? (op.show ? "all" : "none") : prevP.visMode);
+    const visUsers = visMode === "users"
+      ? (op.visUsers !== undefined ? cleanUserList(op.visUsers) : prevP.visUsers)
+      : [];
+    const ctrlMode = op.ctrlMode !== undefined ? normCtrlMode(op.ctrlMode) : prevP.ctrlMode;
+    const ctrlUsers = ctrlMode === "users"
+      ? (op.ctrlUsers !== undefined ? cleanUserList(op.ctrlUsers) : prevP.ctrlUsers)
+      : [];
+    const rec = {
+      id,
+      name: cleanName(op.name, hit?.name || "Figur"),
+      imgId: idOk(op.imgId) ? op.imgId : (hit?.imgId || ""),
+      show: visMode !== "none",
+      visMode,
+      visUsers,
+      ctrlMode,
+      ctrlUsers,
+      section: String(op.section || hit?.section || "")
+    };
     if (hit) Object.assign(hit, rec);
     else {
       if (index.actors.length >= 80) return json({ error: "Zu viele Figuren." }, 400);
@@ -800,7 +979,7 @@ async function mutateScene(maps, campId, auth, index, mapId, op, kind, layer, ba
     const gm = auth.canControl ? ((await loadJson(maps, gmKey(campId, mapId))) || blankGm()) : null;
     return conflict(auth, index, scene, gm, mapId);
   }
-  const err = await applySceneOp(scene, op, kind, layer, auth);
+  const err = await applySceneOp(scene, op, kind, layer, auth, index);
   if (err) return err;
   scene.rev = int(scene.rev, 0) + 1;
   scene.updatedAtMs = Date.now();
@@ -815,7 +994,7 @@ async function mutateGm(maps, campId, auth, index, mapId, op, kind, baseRev) {
     const scene = (await loadJson(maps, sceneKey(campId, mapId))) || blankScene();
     return conflict(auth, index, scene, gm, mapId);
   }
-  const err = await applyGmOp(gm, op, kind, auth);
+  const err = await applyGmOp(gm, op, kind, auth, index);
   if (err) return err;
   gm.rev = int(gm.rev, 0) + 1;
   gm.updatedAtMs = Date.now();
@@ -824,7 +1003,7 @@ async function mutateGm(maps, campId, auth, index, mapId, op, kind, baseRev) {
   return json(payloadFor(auth, index, scene, gm, mapId));
 }
 
-async function applySceneOp(scene, op, kind, layer, auth) {
+async function applySceneOp(scene, op, kind, layer, auth, index) {
   if (!scene.settings) scene.settings = blankScene().settings;
   if (kind === "settings") {
     if (op.gridOn !== undefined) scene.settings.gridOn = Boolean(op.gridOn);
@@ -848,10 +1027,10 @@ async function applySceneOp(scene, op, kind, layer, auth) {
     scene.settings.bgH = 0;
     return null;
   }
-  return await applyBagOp(ensureBag(scene, layer), op, kind, auth);
+  return await applyBagOp(ensureBag(scene, layer), op, kind, auth, index);
 }
-async function applyGmOp(gm, op, kind, auth) {
-  return await applyBagOp(ensureBag(gm, "gm"), op, kind, auth);
+async function applyGmOp(gm, op, kind, auth, index) {
+  return await applyBagOp(ensureBag(gm, "gm"), op, kind, auth, index);
 }
 function putCapped(arr, item, max, auth, label) {
   const i = arr.findIndex((x) => x && x.id === item.id);
@@ -867,10 +1046,13 @@ function putCapped(arr, item, max, auth, label) {
   }
   return null;
 }
-async function applyBagOp(bag, op, kind, auth) {
+async function applyBagOp(bag, op, kind, auth, index) {
   if (kind === "move" || kind === "resize") {
     const hit = findHit(bag, String(op.id || ""));
     if (!hit) return json({ error: "Objekt nicht gefunden." }, 404);
+    if (hit.key === "tokens" && !(await canControlTokenServer(hit.obj, index, auth))) {
+      return json({ error: "Keine Kontrolle über dieses Token." }, 403);
+    }
     const seq = int(op.seq, 0);
     if (seq < int(hit.obj.seq, 0)) return null;
     hit.obj.x = clamp(num(op.x, hit.obj.x), -20000, 20000);
@@ -888,9 +1070,7 @@ async function applyBagOp(bag, op, kind, auth) {
   if (kind === "setTokenMarkers") {
     const tok = (bag.tokens || []).find((x) => x && x.id === String(op.id || ""));
     if (!tok) return json({ error: "Token nicht gefunden." }, 404);
-    const charOwner = tok.charId ? low(await claimOwner(tok.charId)) : "";
-    const canEdit = Boolean(owns(tok, auth) || (charOwner && auth.actor && charOwner === auth.actor));
-    if (!canEdit) return json({ error: "Nur eigene Tokens oder Spielleitung können Markierungen ändern." }, 403);
+    if (!(await canControlTokenServer(tok, index, auth))) return json({ error: "Keine Kontrolle über dieses Token." }, 403);
     const markers = Array.isArray(op.markers)
       ? [...new Set(op.markers.map((x) => String(x || "").trim()).filter((x) => /^[A-Za-z0-9_-]{1,48}$/.test(x)))].slice(0, 16)
       : [];
@@ -902,9 +1082,7 @@ async function applyBagOp(bag, op, kind, auth) {
   if (kind === "setTokenAura") {
     const tok = (bag.tokens || []).find((x) => x && x.id === String(op.id || ""));
     if (!tok) return json({ error: "Token nicht gefunden." }, 404);
-    const charOwner = tok.charId ? low(await claimOwner(tok.charId)) : "";
-    const canEdit = Boolean(owns(tok, auth) || (charOwner && auth.actor && charOwner === auth.actor));
-    if (!canEdit) return json({ error: "Nur eigene Tokens oder Spielleitung können die Aura ändern." }, 403);
+    if (!(await canControlTokenServer(tok, index, auth))) return json({ error: "Keine Kontrolle über dieses Token." }, 403);
     const auraOn = Boolean(op.auraOn);
     const auraRadius = clamp(Math.round(num(op.auraRadius, 0) * 100) / 100, 0, 500);
     const auraColor = hexOk(op.auraColor) ? op.auraColor : "#38bdf8";
@@ -922,6 +1100,7 @@ async function applyBagOp(bag, op, kind, auth) {
     for (const key of BAG_KEYS) {
       for (const obj of (bag[key] || [])) {
         if (!obj || !ids.has(obj.id)) continue;
+        if (key === "tokens" && !(await canControlTokenServer(obj, index, auth))) continue;
         if (gid) obj.groupId = gid;
         else delete obj.groupId;
         obj.seq = int(obj.seq, 0) + 1;
@@ -931,7 +1110,16 @@ async function applyBagOp(bag, op, kind, auth) {
   }
   if (kind === "del") {
     const ids = new Set([String(op.id || ""), ...(Array.isArray(op.ids) ? op.ids.map(String) : [])].filter(Boolean));
-    for (const key of BAG_KEYS) bag[key] = (bag[key] || []).filter((x) => !x || !ids.has(x.id) || !owns(x, auth));
+    for (const key of BAG_KEYS) {
+      const next = [];
+      for (const x of (bag[key] || [])) {
+        if (!x) continue;
+        if (!ids.has(x.id)) { next.push(x); continue; }
+        const ok = key === "tokens" ? await canControlTokenServer(x, index, auth) : owns(x, auth);
+        if (!ok) next.push(x);
+      }
+      bag[key] = next;
+    }
     return null;
   }
   if (kind === "erase") {
@@ -944,7 +1132,23 @@ async function applyBagOp(bag, op, kind, auth) {
   if (kind === "putToken") {
     const t = publicToken(op.token || {});
     if (!idOk(t.id)) return json({ error: "Ungültiges Token." }, 400);
-    return putCapped(bag.tokens, t, MAX_TOKENS, auth, "Token");
+    const i = bag.tokens.findIndex((x) => x && x.id === t.id);
+    if (i >= 0) {
+      if (!(await canControlTokenServer(bag.tokens[i], index, auth))) return json({ error: "Keine Kontrolle über dieses Token." }, 403);
+      t.owner = low(bag.tokens[i].owner);
+      if (int(t.seq, 0) < int(bag.tokens[i].seq, 0)) t.seq = bag.tokens[i].seq;
+      bag.tokens[i] = t;
+      return null;
+    }
+    if (!auth.canControl) {
+      if (!(await canControlTokenServer({ ...t, owner: "" }, index, auth))) {
+        return json({ error: "Keine Kontrolle über dieses Token." }, 403);
+      }
+    }
+    if (bag.tokens.length >= MAX_TOKENS) return json({ error: "Zu viele Token." }, 400);
+    t.owner = auth.actor;
+    bag.tokens.push(t);
+    return null;
   }
   if (kind === "putStroke") {
     const s = publicStroke(op.stroke || {});

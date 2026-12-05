@@ -158,7 +158,7 @@ async function offlinePayload(mapId) {
   const id = mapId || indexRec.activeMapId || indexRec.maps[0]?.id || '';
   const pack = id ? await idbGet(id) : null;
   if (pack?.images) Object.entries(pack.images).forEach(([imgId, url]) => { if (url) M.images.set(imgId, url); });
-  return { ok: true, role: 'gm', mapId: id, index: { rev: 1, activeMapId: indexRec.activeMapId || id, maps: indexRec.maps || [], mapFolders: indexRec.mapFolders || [], playerMaps: {}, gallery: pack?.gallery || [], actors: pack?.actors || [], sections: pack?.sections || [], charImages: pack?.charImages || {}, resColors: pack?.resColors || {}, tokenDefaults: pack?.tokenDefaults || {} }, scene: pack ? { rev: pack.rev || 1, settings: pack.settings, play: pack.play, map: pack.map } : null, gm: pack?.gm || blankGm() };
+  return { ok: true, role: 'gm', mapId: id, index: { rev: 1, activeMapId: indexRec.activeMapId || id, maps: indexRec.maps || [], mapFolders: indexRec.mapFolders || [], playerMaps: {}, gallery: pack?.gallery || [], actors: pack?.actors || [], sections: pack?.sections || [], charAccess: pack?.charAccess || {}, charImages: pack?.charImages || {}, resColors: pack?.resColors || {}, tokenDefaults: pack?.tokenDefaults || {} }, scene: pack ? { rev: pack.rev || 1, settings: pack.settings, play: pack.play, map: pack.map } : null, gm: pack?.gm || blankGm() };
 }
 async function saveOffline(op) {
   if (!M.mapId) return;
@@ -166,11 +166,31 @@ async function saveOffline(op) {
   if (M.scene) { pack.settings = M.scene.settings || pack.settings; pack.play = M.scene.play || pack.play; pack.map = M.scene.map || pack.map; pack.rev = (M.scene.rev || 0) + 1; M.scene.rev = pack.rev; }
   pack.gm = M.gm || pack.gm;
   if (op?.kind === 'setSections') pack.sections = op.sections || [];
+  if (op?.kind === 'setCharAccess' && op.charId) {
+    pack.charAccess = pack.charAccess || {};
+    const prev = pack.charAccess[op.charId] || {};
+    const next = { ...prev };
+    if (op.show !== undefined) next.show = Boolean(op.show);
+    if (op.link !== undefined) next.link = Boolean(op.link);
+    if (op.visMode !== undefined) { next.visMode = op.visMode; next.show = op.visMode !== 'none'; }
+    if (Array.isArray(op.visUsers)) next.visUsers = op.visUsers;
+    if (op.ctrlMode !== undefined) next.ctrlMode = op.ctrlMode;
+    if (Array.isArray(op.ctrlUsers)) next.ctrlUsers = op.ctrlUsers;
+    pack.charAccess[op.charId] = next;
+  }
   if (op?.kind === 'putActor') {
     pack.actors = pack.actors || [];
-    const rec = { id: op.id, name: op.name || 'Token', imgId: op.imgId || '', show: op.show !== false };
     const i = pack.actors.findIndex((a) => a.id === op.id);
-    if (i >= 0) pack.actors[i] = { ...pack.actors[i], ...rec }; else pack.actors.push(rec);
+    const prev = i >= 0 ? pack.actors[i] : { id: op.id, name: 'Token', imgId: '', show: false, visMode: 'none', visUsers: [], ctrlMode: 'default', ctrlUsers: [] };
+    const next = { ...prev, id: op.id };
+    if (op.name !== undefined) next.name = op.name || 'Token';
+    if (op.imgId !== undefined) next.imgId = op.imgId || '';
+    if (op.show !== undefined) next.show = Boolean(op.show);
+    if (op.visMode !== undefined) { next.visMode = op.visMode; next.show = op.visMode !== 'none'; }
+    if (Array.isArray(op.visUsers)) next.visUsers = op.visUsers;
+    if (op.ctrlMode !== undefined) next.ctrlMode = op.ctrlMode;
+    if (Array.isArray(op.ctrlUsers)) next.ctrlUsers = op.ctrlUsers;
+    if (i >= 0) pack.actors[i] = next; else pack.actors.push(next);
   }
   if (op?.kind === 'delActor') pack.actors = (pack.actors || []).filter((a) => a.id !== op.id);
   if (op?.kind === 'setResColors') pack.resColors = { ...(pack.resColors || {}), lp: op.lp, mlp: op.mlp, ap: op.ap, map: op.map };
@@ -441,6 +461,7 @@ function selected() {
 function canDelete(obj) {
   if (!obj) return false;
   if (canControl()) return true;
+  if ('charId' in obj || 'actorId' in obj) return canControlToken(obj);
   return low(obj.owner) === low(CLOUD.currentUser);
 }
 function charRow(id) {
@@ -512,6 +533,83 @@ function accessOf(id) {
   const list = M.index?.access || [];
   return list.find((a) => a && a.id === id) || null;
 }
+function getTokenPerm(kind, id) {
+  if (kind === 'actor') {
+    const a = (M.index?.actors || []).find((x) => x && x.id === id);
+    const visMode = ['all', 'none', 'users'].includes(a?.visMode) ? a.visMode : (a?.show ? 'all' : 'none');
+    const visUsers = visMode === 'users' && Array.isArray(a?.visUsers) ? a.visUsers.map((u) => low(u)).filter(Boolean) : [];
+    const ctrlMode = ['default', 'none', 'all', 'users'].includes(a?.ctrlMode) ? a.ctrlMode : 'default';
+    const ctrlUsers = ctrlMode === 'users' && Array.isArray(a?.ctrlUsers) ? a.ctrlUsers.map((u) => low(u)).filter(Boolean) : [];
+    return { visMode, visUsers, ctrlMode, ctrlUsers };
+  }
+  const enemy = isEnemySheet(id);
+  const raw = M.index?.charAccess?.[id];
+  const defVis = enemy ? 'none' : 'all';
+  const visMode = ['all', 'none', 'users'].includes(raw?.visMode)
+    ? raw.visMode
+    : (raw?.show === true ? 'all' : (raw?.show === false ? 'none' : defVis));
+  const visUsers = visMode === 'users' && Array.isArray(raw?.visUsers) ? raw.visUsers.map((u) => low(u)).filter(Boolean) : [];
+  const ctrlMode = ['default', 'none', 'all', 'users'].includes(raw?.ctrlMode) ? raw.ctrlMode : 'default';
+  const ctrlUsers = ctrlMode === 'users' && Array.isArray(raw?.ctrlUsers) ? raw.ctrlUsers.map((u) => low(u)).filter(Boolean) : [];
+  return { visMode, visUsers, ctrlMode, ctrlUsers };
+}
+function isCharVisibleInSections(id) {
+  if (canControl()) return true;
+  const enemy = isEnemySheet(id);
+  const cp = M.index?.charPerms?.[id];
+  if (cp && cp.visible !== undefined) return Boolean(cp.visible);
+  // Offline / GM-index fallback
+  if (M.index?.charAccess?.[id]) {
+    const p = getTokenPerm('char', id);
+    const me = low(CLOUD.currentUser);
+    if (p.visMode === 'all') return true;
+    if (p.visMode === 'users') return Boolean(me && p.visUsers.includes(me));
+    return false;
+  }
+  // Legacy fallback: Gegner standardmäßig NICHT automatisch für Spieler in Abschnitten sichtbar!
+  if (enemy) {
+    return Boolean((M.index?.access || []).some((a) => a && a.id === id));
+  }
+  return true;
+}
+function canUserControlChar(charId) {
+  if (canControl()) return true;
+  const me = low(CLOUD.currentUser);
+  if (!me || !charId) return false;
+  const cp = M.index?.charPerms?.[charId];
+  if (cp && cp.control !== undefined) return Boolean(cp.control);
+  if (M.index?.charAccess?.[charId]) {
+    const p = getTokenPerm('char', charId);
+    if (p.ctrlMode === 'all') return true;
+    if (p.ctrlMode === 'none') return false;
+    if (p.ctrlMode === 'users') return p.ctrlUsers.includes(me);
+  }
+  return low(getCharOwner(charId)) === me;
+}
+function canUserControlActor(actorId) {
+  if (canControl()) return true;
+  const me = low(CLOUD.currentUser);
+  if (!me || !actorId) return false;
+  if (M.index?.actorControl?.[actorId]) return true;
+  const a = (M.index?.actors || []).find((x) => x && x.id === actorId);
+  if (a?.canControl) return true;
+  if (a) {
+    const p = getTokenPerm('actor', actorId);
+    if (p.ctrlMode === 'all') return true;
+    if (p.ctrlMode === 'users') return p.ctrlUsers.includes(me);
+    if (p.ctrlMode === 'none') return false;
+  }
+  return false;
+}
+function canControlToken(tok) {
+  if (!tok) return false;
+  if (canControl()) return true;
+  const me = low(CLOUD.currentUser);
+  if (!me) return false;
+  if (tok.actorId) return canUserControlActor(tok.actorId);
+  if (tok.charId) return canUserControlChar(tok.charId);
+  return low(tok.owner) === me;
+}
 function campChars() {
   const cid = M.campId;
   return (CLOUD.list || []).filter((ch) => {
@@ -520,8 +618,9 @@ function campChars() {
     const inCamp = enemy
       ? Boolean(getEnemyMeta(ch.id)?.campaignIds?.includes(cid))
       : getCharCampaignId(ch.id) === cid;
-    if (canControl()) return inCamp;
-    return inCamp && !enemy;
+    if (!inCamp) return false;
+    if (canControl()) return true;
+    return isCharVisibleInSections(ch.id);
   });
 }
 function collectImgIds() {
@@ -680,13 +779,7 @@ function shellHtml() {
 const MARKER_BTN_SVG = `<svg class="map-marker-btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.4" stroke-dasharray="2.4 1.9"/><circle cx="12" cy="12" r="6"/><path d="M12 2.6v3M12 18.4v3M2.6 12h3M18.4 12h3"/><path d="M12 7.1l1.45 3.45L16.9 12l-3.45 1.45L12 16.9l-1.45-3.45L7.1 12l3.45-1.45Z" fill="currentColor" fill-opacity="0.28"/><circle cx="12" cy="12" r="1.45" fill="currentColor" stroke="none"/></svg>`;
 
 function canEditTokenMarkers(t) {
-  if (!t) return false;
-  if (canControl()) return true;
-  const actor = low(CLOUD.currentUser);
-  if (!actor) return false;
-  if (low(t.owner) === actor) return true;
-  if (t.charId && low(getCharOwner(t.charId)) === actor) return true;
-  return false;
+  return canControlToken(t);
 }
 function campVisibleMarkers() {
   if (M.offline) return Array.isArray(TOKEN_MARKERS?.items) ? TOKEN_MARKERS.items : [];
@@ -1053,10 +1146,16 @@ function fillSide() {
       chars: campChars(),
       actors: M.index?.actors || [],
       sections: sectionsState(),
+      players: campUsers(),
       portrait,
       image: (id) => M.images.get(id) || '',
       charImage: (id) => M.index?.charImages?.[id] || '',
       own: (id) => low(getCharOwner(id)) === low(CLOUD.currentUser),
+      ownerOf: (id) => getCharOwner(id) || '',
+      isEnemy: (id) => isEnemySheet(id),
+      getPerm: (kind, id) => getTokenPerm(kind, id),
+      canCtrlChar: (id) => canUserControlChar(id),
+      canCtrlActor: (id) => canUserControlActor(id),
       secEdit: canControl() ? M.secEdit : ''
     }),
     gallery: galleryMarkup({ esc, items: M.index?.gallery || [], image: (id) => M.images.get(id) || '' }),
@@ -1076,8 +1175,14 @@ function fillSide() {
     })
   });
   if (side.dataset.sig === html) return;
+  const openDetails = new Set([...side.querySelectorAll('.map-person[data-sec-item] > details.map-more[open]')].map((d) => d.parentElement?.dataset?.secItem).filter(Boolean));
   side.dataset.sig = html;
   side.innerHTML = html;
+  if (openDetails.size) {
+    side.querySelectorAll('.map-person[data-sec-item] > details.map-more').forEach((d) => {
+      if (openDetails.has(d.parentElement?.dataset?.secItem)) d.open = true;
+    });
+  }
   const body = $('mapSideBody');
   if (body) body.scrollTop = top;
   M.sideScroll = top;
@@ -2408,8 +2513,9 @@ function syncMask() {
   const inv = M.cam.s ? String(1 / M.cam.s) : '1';
   mask.style.setProperty('--inv', inv);
   group.style.setProperty('--inv', inv);
-  const hits = selectionHits().filter((h) => findObj(M.layer, h.obj.id));
-  const hit = hits.length === 1 && findObj(M.layer, M.selectedId) ? selected() : null;
+  const hits = selectionHits().filter((h) => findObj(M.layer, h.obj.id) && (h.kind !== 'token' || canControlToken(h.obj)));
+  const rawHit = hits.length === 1 && findObj(M.layer, M.selectedId) ? selected() : null;
+  const hit = rawHit && (rawHit.kind !== 'token' || canControlToken(rawHit.obj)) ? rawHit : null;
   mask.classList.toggle('on', Boolean(hit));
   if (hit) {
     const b = boxOf(hit.obj, hit.kind);
@@ -2495,7 +2601,7 @@ function syncPop() {
   if (!pop) return;
   const layerSel = selectionHits().filter((h) => findObj(M.layer, h.obj.id));
   const hit = layerSel.length === 1 ? selected() : null;
-  if (!hit || hit.kind !== 'token') { pop.hidden = true; pop.innerHTML = ''; pop.dataset.id = ''; M.gear = false; return; }
+  if (!hit || hit.kind !== 'token' || !canControlToken(hit.obj)) { pop.hidden = true; pop.innerHTML = ''; pop.dataset.id = ''; M.gear = false; return; }
   parkFloat(pop);
   const same = !pop.hidden && pop.dataset.id === hit.obj.id;
   const scroll = pop.scrollTop;
@@ -2531,7 +2637,7 @@ function syncPop() {
      pop.innerHTML = auraHtml + `<h3>Balken zeigen</h3>` + keys.map((k) => `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(hit.obj.id)}" data-bar="${k}" ${on.has(k) ? 'checked' : ''}>${esc(labels[k] || extraBars(hit.obj.charId).find((x) => x.id === k)?.name || k)}</label>`).join('')
        + `<h3>Balken</h3>${placeBtn('bar-place', 'below', 'Unter dem Token', barPlace === 'below')}${placeBtn('bar-place', 'above', 'Über dem Token', barPlace === 'above')}${placeBtn('bar-place', 'over-top', 'Oben überlappend', barPlace === 'over-top')}${placeBtn('bar-place', 'over-bottom', 'Unten überlappend', barPlace === 'over-bottom')}`
        + `<h3>Name</h3>${placeBtn('name-place', 'below', 'Name unten', namePlace === 'below')}${placeBtn('name-place', 'above', 'Name oben', namePlace === 'above')}`
-       + `<h3>Token</h3><button type="button" class="btn" data-map="save-default" data-id="${esc(hit.obj.id)}">Default-Token aktualisieren</button><button type="button" class="btn btn-reset" data-map="reset-default" data-id="${esc(hit.obj.actorId || hit.obj.charId || hit.obj.id)}">${M.resetArm === (hit.obj.actorId || hit.obj.charId || hit.obj.id) ? 'Wirklich zurücksetzen?' : 'Reset'}</button>`;
+       + (canControl() ? `<h3>Token</h3><button type="button" class="btn" data-map="save-default" data-id="${esc(hit.obj.id)}">Default-Token aktualisieren</button><button type="button" class="btn btn-reset" data-map="reset-default" data-id="${esc(hit.obj.actorId || hit.obj.charId || hit.obj.id)}">${M.resetArm === (hit.obj.actorId || hit.obj.charId || hit.obj.id) ? 'Wirklich zurücksetzen?' : 'Reset'}</button>` : '');
     pop.scrollTop = scroll;
     anchorPop(pop, hit);
     return;
@@ -2552,6 +2658,7 @@ function syncPop() {
 async function applyPip(id, key, delta) {
   const hit = findObj('play', id) || selected();
   if (!hit || !Number.isFinite(delta) || !delta) return;
+  if (hit.kind === 'token' && !canControlToken(hit.obj)) { toast('Keine Kontrolle über dieses Token.'); return; }
   if (hit.obj.charId) {
     const deltas = key === 'cres' ? { cres: delta } : { [key + 'Current']: delta };
     const data = await applyCloudResourceDelta(hit.obj.charId, deltas, 'Karte');
@@ -2650,21 +2757,31 @@ function startSingle(e) {
     return;
   }
   if (M.tool === 'select') {
-    const found = hitAt(world);
+    const rawFound = hitAt(world);
+    const found = rawFound && (rawFound.kind !== 'token' || canControlToken(rawFound.obj)) ? rawFound : null;
     if (found) {
-      const grpIds = expandGroupIds([found.obj.id], found.layer);
+      const grpIds = expandGroupIds([found.obj.id], found.layer).filter((id) => {
+        const h = findObj(found.layer, id);
+        return h && (h.kind !== 'token' || canControlToken(h.obj));
+      });
       const alreadyInMulti = !e.shiftKey && (M.sel || []).length > 1 && (M.sel || []).includes(found.obj.id);
       if (e.shiftKey) {
-        M.sel = expandGroupIds([...(M.sel || []), ...grpIds], found.layer);
+        M.sel = expandGroupIds([...(M.sel || []), ...grpIds], found.layer).filter((id) => {
+          const h = findObj(found.layer, id);
+          return h && (h.kind !== 'token' || canControlToken(h.obj));
+        });
       } else if (alreadyInMulti) {
-        M.sel = expandGroupIds(M.sel, found.layer);
+        M.sel = expandGroupIds(M.sel, found.layer).filter((id) => {
+          const h = findObj(found.layer, id);
+          return h && (h.kind !== 'token' || canControlToken(h.obj));
+        });
       } else {
         M.sel = grpIds;
       }
       M.selectedId = found.obj.id;
       const items = M.sel.map((id) => {
         const h = findObj(found.layer, id);
-        if (!h) return null;
+        if (!h || (h.kind === 'token' && !canControlToken(h.obj))) return null;
         return {
           id: h.obj.id,
           kind: h.kind,
@@ -3167,6 +3284,7 @@ function finishPointer(e) {
         if (!bag) return;
         [['tokens', 'token'], ['shapes', 'shape'], ['texts', 'text'], ['images', 'image'], ['strokes', 'stroke']].forEach(([key, kind]) => {
           (bag[key] || []).forEach((obj) => {
+            if (kind === 'token' && !canControlToken(obj)) return;
             const b = boxOf(obj, kind);
             if (b.x < x2 && b.x + b.w > x1 && b.y < y2 && b.y + b.h > y1) hits.push(obj.id);
           });
@@ -3174,7 +3292,10 @@ function finishPointer(e) {
       };
       scan(M.layer);
     }
-    M.sel = expandGroupIds(hits, M.layer);
+    M.sel = expandGroupIds(hits, M.layer).filter((id) => {
+      const h = findObj(M.layer, id);
+      return h && (h.kind !== 'token' || canControlToken(h.obj));
+    });
     M.selectedId = M.sel[0] || '';
     if (selectedStyleHit()) { M.optShut = false; M.railOpen = true; }
     syncChrome();
@@ -3833,14 +3954,119 @@ function onChange(e) {
     if (!applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.color = value; })) syncChrome();
   }
   if (e.target.dataset.map === 'sec-move') {
-    const key = e.target.dataset.key;
-    const id = e.target.value;
-    const sections = (M.index?.sections || []).map((s) => ({ ...s, members: (s.members || []).filter((m) => m !== key).concat(s.id === id ? [key] : []) }));
-    commitIndex({ kind: 'setSections', sections }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); });
+    moveTokenToSection(e.target.dataset.key, e.target.value);
+  }
+  if (['tok-vis-mode', 'tok-vis-user', 'tok-ctrl-mode', 'tok-ctrl-user'].includes(e.target.dataset.map)) {
+    const kind = e.target.dataset.tokKind === 'actor' ? 'actor' : 'char';
+    const id = String(e.target.dataset.id || '');
+    if (!id || !canControl()) return;
+    const cur = getTokenPerm(kind, id);
+    const next = { ...cur, visUsers: [...cur.visUsers], ctrlUsers: [...cur.ctrlUsers] };
+    if (e.target.dataset.map === 'tok-vis-mode') {
+      next.visMode = ['none', 'all', 'users'].includes(e.target.value) ? e.target.value : 'none';
+      if (next.visMode !== 'users') next.visUsers = [];
+    } else if (e.target.dataset.map === 'tok-vis-user') {
+      const u = low(e.target.dataset.user);
+      if (u) {
+        next.visMode = 'users';
+        if (e.target.checked) { if (!next.visUsers.includes(u)) next.visUsers.push(u); }
+        else next.visUsers = next.visUsers.filter((x) => x !== u);
+      }
+    } else if (e.target.dataset.map === 'tok-ctrl-mode') {
+      next.ctrlMode = ['default', 'none', 'all', 'users'].includes(e.target.value) ? e.target.value : 'default';
+      if (next.ctrlMode !== 'users') next.ctrlUsers = [];
+    } else if (e.target.dataset.map === 'tok-ctrl-user') {
+      const u = low(e.target.dataset.user);
+      if (u) {
+        next.ctrlMode = 'users';
+        if (e.target.checked) { if (!next.ctrlUsers.includes(u)) next.ctrlUsers.push(u); }
+        else next.ctrlUsers = next.ctrlUsers.filter((x) => x !== u);
+      }
+    }
+    updateTokenPerm(kind, id, next);
   }
   if (e.target.dataset.map === 'map-folder-pick') {
     moveMapToFolder(M.mapId, e.target.value);
   }
+}
+function moveTokenToSection(key, targetSecId) {
+  if (!key || !targetSecId || !canControl()) return;
+  const base = sectionsState();
+  if (!base.some((s) => s.id === targetSecId)) return;
+  const sections = base.map((s) => ({
+    ...s,
+    members: (s.members || []).filter((m) => m !== key).concat(s.id === targetSecId ? [key] : [])
+  }));
+  if (M.index) M.index.sections = sections;
+  const side = $('mapSide');
+  if (side) side.dataset.sig = '';
+  fillSide();
+  commitIndex({ kind: 'setSections', sections }).then(() => {
+    const s2 = $('mapSide');
+    if (s2) s2.dataset.sig = '';
+    fillSide();
+  });
+}
+function updateTokenPerm(kind, id, perm) {
+  if (!id || !canControl()) return;
+  const show = perm.visMode !== 'none';
+  if (kind === 'actor') {
+    const a = (M.index?.actors || []).find((x) => x && x.id === id);
+    if (a) {
+      a.show = show;
+      a.visMode = perm.visMode;
+      a.visUsers = perm.visUsers;
+      a.ctrlMode = perm.ctrlMode;
+      a.ctrlUsers = perm.ctrlUsers;
+    }
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    fillSide();
+    commitIndex({
+      kind: 'putActor',
+      id,
+      show,
+      visMode: perm.visMode,
+      visUsers: perm.visUsers,
+      ctrlMode: perm.ctrlMode,
+      ctrlUsers: perm.ctrlUsers
+    }).then(() => {
+      const s2 = $('mapSide');
+      if (s2) s2.dataset.sig = '';
+      fillSide();
+    });
+    return;
+  }
+  const cur = accessOf(id) || {};
+  if (M.index) {
+    if (!M.index.charAccess || typeof M.index.charAccess !== 'object') M.index.charAccess = {};
+    M.index.charAccess[id] = {
+      ...cur,
+      show,
+      link: Boolean(cur.link),
+      visMode: perm.visMode,
+      visUsers: perm.visUsers,
+      ctrlMode: perm.ctrlMode,
+      ctrlUsers: perm.ctrlUsers
+    };
+  }
+  const side = $('mapSide');
+  if (side) side.dataset.sig = '';
+  fillSide();
+  commitIndex({
+    kind: 'setCharAccess',
+    charId: id,
+    show,
+    link: Boolean(cur.link),
+    visMode: perm.visMode,
+    visUsers: perm.visUsers,
+    ctrlMode: perm.ctrlMode,
+    ctrlUsers: perm.ctrlUsers
+  }).then(() => {
+    const s2 = $('mapSide');
+    if (s2) s2.dataset.sig = '';
+    fillSide();
+  });
 }
 function onKey(e) {
   if (e.target?.dataset?.map === 'mfld-name' && (e.key === 'Enter' || e.key === 'Escape')) {
@@ -4097,7 +4323,7 @@ function bind() {
    };
    setInterval(() => { if (!M.offline && M.sideTab === 'chat' && document.visibilityState === 'visible') loadChat(); }, 12000);
   const clearDeckMarks = () => {
-    mount.querySelectorAll('.map-deck-card.drop,.map-deck-card.drop-before,.map-deck-card.drop-after,.map-fld-row.drop-into,.map-fld-row.drop-before,.map-fld-row.drop-after').forEach((el) => {
+    mount.querySelectorAll('.map-deck-card.drop,.map-deck-card.drop-before,.map-deck-card.drop-after,.map-fld-row.drop-into,.map-fld-row.drop-before,.map-fld-row.drop-after,.map-sec.drop-into').forEach((el) => {
       el.classList.remove('drop', 'drop-before', 'drop-after', 'drop-into');
     });
   };
@@ -4146,6 +4372,15 @@ function bind() {
       clearDeckMarks();
       return;
     }
+    if ((dk?.kind === 'token' || dk?.kind === 'actor') && canControl()) {
+      const sec = e.target.closest('.map-sec[data-sec-drop]');
+      if (sec) {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        if (!sec.classList.contains('drop-into')) { clearDeckMarks(); sec.classList.add('drop-into'); }
+        return;
+      }
+    }
     const card = e.target.closest('.map-deck-card[data-id]');
     if (card) {
       e.preventDefault();
@@ -4171,13 +4406,13 @@ function bind() {
   mount.addEventListener('dragstart', (e) => {
     if (e.target.closest('input,textarea,select')) { e.preventDefault(); return; }
     const row = e.target.closest('[data-drag-kind]');
-    if (!row) return;
-    const payload = { id: row.dataset.id, label: row.dataset.label || '', kind: row.dataset.dragKind, imgId: row.dataset.img || '' };
-    M.deckDrag = ['map-card', 'map-folder', 'player', 'players-all'].includes(payload.kind) ? { kind: payload.kind, id: payload.id } : null;
+    if (!row || row.getAttribute('draggable') === 'false') { e.preventDefault(); return; }
+    const payload = { id: row.dataset.id, label: row.dataset.label || '', kind: row.dataset.dragKind, imgId: row.dataset.img || '', secKey: row.dataset.secKey || '' };
+    M.deckDrag = ['map-card', 'map-folder', 'player', 'players-all', 'token', 'actor'].includes(payload.kind) ? { kind: payload.kind, id: payload.id, secKey: payload.secKey } : null;
     e.dataTransfer.setData('application/x-map-token', JSON.stringify(payload));
     try { e.dataTransfer.setData('text/plain', payload.id || payload.label || 'map'); } catch (err) {}
-    e.dataTransfer.effectAllowed = (payload.kind === 'map-card' || payload.kind === 'map-folder') ? 'move' : 'copy';
-    if (payload.kind === 'map-card' || payload.kind === 'map-folder') row.classList.add('dragging');
+    e.dataTransfer.effectAllowed = ['map-card', 'map-folder'].includes(payload.kind) ? 'move' : 'copyMove';
+    if (['map-card', 'map-folder', 'token', 'actor'].includes(payload.kind)) row.classList.add('dragging');
   });
   mount.addEventListener('dragend', () => {
     M.deckDrag = null;
@@ -4186,6 +4421,20 @@ function bind() {
   });
   mount.addEventListener('drop', async (e) => {
     const raw = e.dataTransfer?.getData('application/x-map-token');
+    const secDrop = e.target.closest('.map-sec[data-sec-drop]');
+    if (secDrop && raw && canControl()) {
+      let dropped = null;
+      try { dropped = JSON.parse(raw); } catch (err) { dropped = null; }
+      if (dropped && (dropped.kind === 'token' || dropped.kind === 'actor')) {
+        const key = dropped.secKey || `${dropped.kind === 'actor' ? 'actor' : 'char'}:${dropped.id}`;
+        e.preventDefault();
+        e.stopPropagation();
+        clearDeckMarks();
+        M.deckDrag = null;
+        moveTokenToSection(key, secDrop.dataset.secDrop);
+        return;
+      }
+    }
     const fldRow = e.target.closest('.map-fld-row[data-folder-drop]');
     const card = e.target.closest('.map-deck-card[data-id]');
     if ((fldRow || card) && raw) {
@@ -4250,6 +4499,10 @@ function bind() {
       placeImage(at);
       return;
     }
+    if (!canControl()) {
+      const ok = data.kind === 'actor' ? canUserControlActor(data.id) : canUserControlChar(data.id);
+      if (!ok) { toast('Keine Kontrolle über dieses Token.'); return; }
+    }
     const actor = data.kind === 'actor' ? (M.index?.actors || []).find((a) => a.id === data.id) : null;
     const imgId = actor?.imgId || data.imgId || '';
     if (imgId && !M.images.has(imgId)) {
@@ -4258,6 +4511,90 @@ function bind() {
     }
     placeToken(data.kind === 'actor' ? '' : data.id, data.label, at, { actorId: actor?.id || '', imgId });
   });
+  // Mobile & Touch Drag-and-Drop für Tokens (zwischen Abschnitten und auf die Karte)
+  let touchDrag = null;
+  const finishTouchDrag = async (e, cancelled = false) => {
+    if (!touchDrag) return;
+    const td = touchDrag;
+    touchDrag = null;
+    td.ghost?.remove();
+    td.row?.classList.remove('dragging');
+    clearDeckMarks();
+    if (cancelled || !td.moved) return;
+    const targetEl = document.elementFromPoint(e.clientX, e.clientY);
+    const secDrop = targetEl?.closest?.('.map-sec[data-sec-drop]');
+    if (secDrop && canControl() && td.secKey) {
+      moveTokenToSection(td.secKey, secDrop.dataset.secDrop);
+      return;
+    }
+    if (targetEl?.closest?.('#mapStage')) {
+      if (!canControl()) {
+        const ok = td.kind === 'actor' ? canUserControlActor(td.id) : canUserControlChar(td.id);
+        if (!ok) { toast('Keine Kontrolle über dieses Token.'); return; }
+      }
+      const at = eventToWorld(e);
+      const actor = td.kind === 'actor' ? (M.index?.actors || []).find((a) => a.id === td.id) : null;
+      const imgId = actor?.imgId || td.imgId || '';
+      if (imgId && !M.images.has(imgId)) {
+        const loaded = await post({ action: 'image', imgId });
+        if (loaded?.ok) M.images.set(imgId, loaded.dataUrl);
+      }
+      placeToken(td.kind === 'actor' ? '' : td.id, td.label, at, { actorId: actor?.id || '', imgId });
+    }
+  };
+  mount.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+    const grip = e.target.closest('[data-touch-drag]');
+    if (!grip) return;
+    const row = grip.closest('.map-row[data-drag-kind]');
+    if (!row || row.getAttribute('draggable') === 'false') return;
+    const kind = row.dataset.dragKind;
+    if (kind !== 'token' && kind !== 'actor') return;
+    e.preventDefault();
+    try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+    const ghost = document.createElement('div');
+    ghost.className = 'map-touch-ghost';
+    ghost.textContent = row.dataset.label || 'Token';
+    ghost.style.left = e.clientX + 'px';
+    ghost.style.top = e.clientY + 'px';
+    document.body.appendChild(ghost);
+    row.classList.add('dragging');
+    touchDrag = {
+      pointerId: e.pointerId,
+      sx: e.clientX,
+      sy: e.clientY,
+      moved: false,
+      row,
+      ghost,
+      id: row.dataset.id,
+      kind,
+      label: row.dataset.label || '',
+      imgId: row.dataset.img || '',
+      secKey: row.dataset.secKey || `${kind === 'actor' ? 'actor' : 'char'}:${row.dataset.id}`
+    };
+  });
+  mount.addEventListener('pointermove', (e) => {
+    if (!touchDrag || e.pointerId !== touchDrag.pointerId) return;
+    e.preventDefault();
+    if (!touchDrag.moved && Math.hypot(e.clientX - touchDrag.sx, e.clientY - touchDrag.sy) > 8) touchDrag.moved = true;
+    if (touchDrag.ghost) {
+      touchDrag.ghost.style.left = e.clientX + 'px';
+      touchDrag.ghost.style.top = e.clientY + 'px';
+    }
+    const targetEl = document.elementFromPoint(e.clientX, e.clientY);
+    const secDrop = canControl() ? targetEl?.closest?.('.map-sec[data-sec-drop]') : null;
+    clearDeckMarks();
+    if (secDrop) secDrop.classList.add('drop-into');
+    // Automatisches Scrollen der Seitenleiste beim Ziehen an oberen/unteren Rand
+    const body = $('mapSideBody');
+    if (body) {
+      const rect = body.getBoundingClientRect();
+      if (e.clientY < rect.top + 36) body.scrollTop -= 12;
+      else if (e.clientY > rect.bottom - 36) body.scrollTop += 12;
+    }
+  });
+  mount.addEventListener('pointerup', (e) => { if (touchDrag && e.pointerId === touchDrag.pointerId) finishTouchDrag(e, false); });
+  mount.addEventListener('pointercancel', (e) => { if (touchDrag && e.pointerId === touchDrag.pointerId) finishTouchDrag(e, true); });
   mount.addEventListener('contextmenu', (e) => {
     if (M.tool === 'measure' && e.shiftKey && e.target.closest('#mapStage')) {
       e.preventDefault();
@@ -4273,6 +4610,7 @@ function bind() {
     const hit = hitAt(eventToWorld(e));
     const menu = $('mapMenu');
     if (!hit || !menu) return;
+    if (hit.kind === 'token' && !canControlToken(hit.obj)) return;
     if ((M.sel || []).includes(hit.obj.id)) {
       M.sel = expandGroupIds(M.sel, hit.layer);
     } else {
