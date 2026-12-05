@@ -700,6 +700,7 @@ export default async (req) => {
       const { blobs } = await store.list();
       const items = await Promise.all(
         (blobs || []).map(async (b) => {
+          if (!b?.key || b.key.startsWith("_")) return null;
           try {
             const d = await store.get(b.key, { type: "json" });
             if (!d || d._trashed === true) return null;
