@@ -1718,7 +1718,7 @@ function applyDeckHeight() {
     const h = clamp(Math.round(M.deckHeight), minH, maxH);
     if (M.deckHeight < minH) {
       M.deckHeight = h;
-      try { localStorage.setItem('mapDeckHeight', String(h)); } catch (err) {}
+      safeStorageSet('mapDeckHeight', String(h));
     }
     deck.style.height = h + 'px';
     deck.style.maxHeight = h + 'px';
@@ -4217,7 +4217,7 @@ function finishPointer(e) {
         applyDeckHeight();
       } else {
         M.deckHeight = clamp(Math.round(g.curH), minH, maxH);
-        try { localStorage.setItem('mapDeckHeight', String(M.deckHeight)); } catch (err) {}
+        safeStorageSet('mapDeckHeight', String(M.deckHeight));
         applyDeckHeight();
       }
     }

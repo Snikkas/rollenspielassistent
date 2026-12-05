@@ -1335,7 +1335,7 @@ export async function renameUserAccount(oldName,newName){
   if(isOldUser(CLOUD.currentUser)){
     CLOUD.currentUser=cleanNew;
     try{
-      localStorage.setItem('scherbensturm_cloud_user',cleanNew);
+      safeStorageSet('scherbensturm_cloud_user',cleanNew);
       if(oldLow!==newLow){
         migrateUserLocalBgMap(oldKey,cleanNew);
         const oldStyleKey=`scherbensturm_lobby_style_${oldLow}`;
@@ -3363,7 +3363,7 @@ export function extractLibraryPacks(data,origin='repo'){
 }
 export function savePowerLibraryCache(){
   try{
-    localStorage.setItem(PWLIB_CACHE_KEY,JSON.stringify({
+    safeStorageSet(PWLIB_CACHE_KEY,JSON.stringify({
       repoPacks:PWLIB.repoPacks||[],
       cloudPacks:PWLIB.cloudPacks||[],
       lastLoadedTs:PWLIB.lastLoadedTs||stamp()
@@ -3664,7 +3664,7 @@ export function loadPatchnotesCache(){
 }
 export function savePatchnotesCache(){
   try{
-    localStorage.setItem(PATCHNOTES_CACHE_KEY,JSON.stringify({
+    safeStorageSet(PATCHNOTES_CACHE_KEY,JSON.stringify({
       entries:Array.isArray(PATCHNOTES.entries)?PATCHNOTES.entries:[],
       lastLoadedTs:PATCHNOTES.lastLoadedTs||stamp()
     }));
@@ -3850,7 +3850,7 @@ export function loadFeedbackCache(){
 }
 export function saveFeedbackCache(){
   try{
-    localStorage.setItem(FEEDBACK_CACHE_KEY,JSON.stringify({
+    safeStorageSet(FEEDBACK_CACHE_KEY,JSON.stringify({
       folders:Array.isArray(FEEDBACK.folders)?FEEDBACK.folders:clone(DEF_FB_FOLDERS),
       items:Array.isArray(FEEDBACK.items)?FEEDBACK.items:[],
       backlog:Array.isArray(FEEDBACK.backlog)?FEEDBACK.backlog:[],
@@ -4009,7 +4009,7 @@ export function loadCustomIconsCache(){
 }
 export function saveCustomIconsCache(){
   try{
-    localStorage.setItem(CUSTOM_ICONS_CACHE_KEY,JSON.stringify({
+    safeStorageSet(CUSTOM_ICONS_CACHE_KEY,JSON.stringify({
       icons:normalizeCustomIconsMap(CUSTOM_ICONS.icons),
       lastLoadedTs:CUSTOM_ICONS.lastLoadedTs||stamp()
     }));
@@ -4175,7 +4175,7 @@ export function loadTokenMarkersCache(){
 }
 export function saveTokenMarkersCache(){
   try{
-    localStorage.setItem(TOKEN_MARKERS_CACHE_KEY,JSON.stringify({
+    safeStorageSet(TOKEN_MARKERS_CACHE_KEY,JSON.stringify({
       items:normalizeTokenMarkersList(TOKEN_MARKERS.items),
       defaultsSeeded:Boolean(TOKEN_MARKERS.defaultsSeeded),
       lastLoadedTs:TOKEN_MARKERS.lastLoadedTs||stamp()

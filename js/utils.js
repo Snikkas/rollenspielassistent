@@ -90,12 +90,59 @@ export const isDynWordChar=ch=>/[a-zA-Z0-9äöüÄÖÜß_]/.test(ch||'');
 export function findVisibleBtn(sel){
   return Array.from(document.querySelectorAll(sel)).find(b=>b.offsetParent!==null)||document.querySelector(sel);
 }
-export function safeStorageSet(key, value) {
+const RELOADABLE_CACHE_KEYS = [
+  'scherbensturm_power_library_cache',
+  'scherbensturm_patchnotes_cache',
+  'scherbensturm_feedback_cache',
+  'scherbensturm_custom_icons_cache',
+  'scherbensturm_token_markers_cache',
+  'scherbensturm_live_dice_feed'
+];
+const RELOADABLE_CACHE = new Set(RELOADABLE_CACHE_KEYS);
+let storageToastFn = null;
+let storageToastAt = 0;
+
+export function setStorageToast(fn) {
+  storageToastFn = typeof fn === 'function' ? fn : null;
+}
+
+function isQuotaError(err) {
+  const name = String(err?.name || '');
+  const code = err?.code;
+  return name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || code === 22 || code === 1014;
+}
+
+function purgeReloadableCaches() {
+  RELOADABLE_CACHE_KEYS.forEach((key) => {
+    try { localStorage.removeItem(key); } catch (err) {}
+  });
+}
+
+function notifyStorageFailure(key, opts) {
+  if (!storageToastFn || (opts && opts.toast === false) || RELOADABLE_CACHE.has(key)) return;
+  const now = Date.now();
+  if (now - storageToastAt < 30000) return;
+  storageToastAt = now;
+  storageToastFn('⚠️ Speicherlimit erreicht – bitte kleinere Bilder nutzen oder JSON exportieren.');
+}
+
+export function safeStorageSet(key, value, opts) {
   try {
     localStorage.setItem(key, value);
     return true;
   } catch (err) {
-    console.warn("localStorage.setItem fehlgeschlagen:", key, err);
-    return false;
+    if (!isQuotaError(err)) {
+      console.warn('localStorage.setItem fehlgeschlagen:', key, err);
+      return false;
+    }
+    purgeReloadableCaches();
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch (retryErr) {
+      console.warn('localStorage.setItem fehlgeschlagen:', key, retryErr);
+      notifyStorageFailure(key, opts);
+      return false;
+    }
   }
 }

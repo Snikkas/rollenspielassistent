@@ -2,7 +2,7 @@ import {
   STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, PW_MODE_KEY, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, toFlt, isHex, sortAlpha, simpleHash, sortTagDefs, sanitizeSecHierarchy, safeStorageSet
+  $, uid, stamp, esc, clone, toInt, toFlt, isHex, sortAlpha, simpleHash, sortTagDefs, sanitizeSecHierarchy, safeStorageSet, setStorageToast
 } from './utils.js';
 import {
   hooks
@@ -1267,7 +1267,7 @@ export function writeAllWinPrefs(map){
   WIN_PREFS_CACHE=map&&typeof map==='object'?{...map}:{};
   try{
     if(!Object.keys(WIN_PREFS_CACHE).length) localStorage.removeItem(WIN_PREFS_KEY);
-    else localStorage.setItem(WIN_PREFS_KEY,JSON.stringify(WIN_PREFS_CACHE));
+    else safeStorageSet(WIN_PREFS_KEY,JSON.stringify(WIN_PREFS_CACHE));
   }catch(e){}
 }
 export function hydrateWinPrefs(){
@@ -1518,7 +1518,7 @@ export function setPwMode(mode){
   UI.pwMode=m;
   if(UI.pwQuickEditIds instanceof Set) UI.pwQuickEditIds.clear();
   else UI.pwQuickEditIds=new Set();
-  try{localStorage.setItem(PW_MODE_KEY,m);}catch(e){}
+  safeStorageSet(PW_MODE_KEY,m);
   closePwDropdown();
   closeCtxMenu();
   hooks.onPwMode?.(prev, m);
@@ -1719,7 +1719,7 @@ export function migrateUserLocalBgMap(oldUserKey,newUserKey){
   try{
     const val=localStorage.getItem(oldK);
     if(val!==null){
-      localStorage.setItem(newK,val);
+      safeStorageSet(newK,val);
       localStorage.removeItem(oldK);
     }
   }catch(e){}
@@ -1846,7 +1846,7 @@ export function getArchivedCampaigns(){
 export function setActiveCampaign(campId){
   const id=String(campId||'default').trim()||'default';
   CLOUD.activeCampaignId=id;
-  try{localStorage.setItem('scherbensturm_active_campaign',id);}catch(e){}
+  safeStorageSet('scherbensturm_active_campaign',id);
   CLOUD.confirmClearDice=false;
   hooks.updateLobbyLiveDiceDOM?.();
 }
@@ -2056,9 +2056,9 @@ export function renderUserNamePill(username, opts={}){
   const tip=opts.tip||(isSelf?'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild)':`Benutzerprofil von „${target}“ öffnen`);
   return `<a href="?lobby=1&amp;modal=profile&amp;user=${encodeURIComponent(target)}" data-action="open-user-profile" data-user="${esc(target)}" data-tip="${esc(tip)}" aria-label="${esc(tip)}" class="inline-flex items-center gap-1 min-w-0 cursor-pointer hover:brightness-110 hover:underline transition-all ${cls}">${label}</a>`;
 }
-export function saveRegistryLocal(){try{if(!Array.isArray(CLOUD.registry.deletedCharIds))CLOUD.registry.deletedCharIds=[];localStorage.setItem('scherbensturm_lobby_registry',JSON.stringify(CLOUD.registry));}catch(e){}}
-export function saveDiceFeedLocal(){try{localStorage.setItem('scherbensturm_live_dice_feed',JSON.stringify((CLOUD.diceFeed||[]).slice(0,40)));}catch(e){}}
-export function saveSecretRollsLocal(){try{localStorage.setItem('scherbensturm_admin_secret_rolls',JSON.stringify((CLOUD.secretRolls||[]).slice(0,30)));}catch(e){}}
+export function saveRegistryLocal(){try{if(!Array.isArray(CLOUD.registry.deletedCharIds))CLOUD.registry.deletedCharIds=[];safeStorageSet('scherbensturm_lobby_registry',JSON.stringify(CLOUD.registry));}catch(e){}}
+export function saveDiceFeedLocal(){try{safeStorageSet('scherbensturm_live_dice_feed',JSON.stringify((CLOUD.diceFeed||[]).slice(0,40)));}catch(e){}}
+export function saveSecretRollsLocal(){try{safeStorageSet('scherbensturm_admin_secret_rolls',JSON.stringify((CLOUD.secretRolls||[]).slice(0,30)));}catch(e){}}
 export function getActiveLiveCampaignId(){
   const allowed=getAccessibleCampaigns(CLOUD.currentUser);
   if(allowed.some(c=>c.id===CLOUD.activeCampaignId)) return CLOUD.activeCampaignId;
@@ -2261,6 +2261,7 @@ export function restoreScrollState(root,snap,opts={}){
   requestAnimationFrame(applyOnce);
 }
 export function toast(msg,dur){const el=$('toast');if(!el)return;clearTimeout(toastTimer);el.textContent=msg;el.classList.remove('opacity-0');const ms=dur!==undefined?dur:(String(msg||'').includes('⚠️')?4800:2500);toastTimer=setTimeout(()=>el.classList.add('opacity-0'),ms);}
+setStorageToast(toast);
 export function hasNiceRoll(entry){
   if(!entry||typeof entry!=='object') return false;
   if(Array.isArray(entry.res)&&entry.res.some(x=>x&&(toInt(x.r,-1)===69||toInt(x.rawR,-1)===69))) return true;
@@ -2932,9 +2933,9 @@ export function getCharTabsMap(){
 export function saveLastActiveTab(charId=S.charId,tab=S.activeTab){
   if(!isValidTab(tab)) return;
   try{
-    localStorage.setItem('scherbensturm_last_active_tab',tab);
+    safeStorageSet('scherbensturm_last_active_tab',tab,{toast:false});
     if(charId){
-      localStorage.setItem('scherbensturm_last_tab_'+charId,tab);
+      safeStorageSet('scherbensturm_last_tab_'+charId,tab,{toast:false});
       const map=getCharTabsMap();
       if(map[charId]!==tab){
         map[charId]=tab;
@@ -2964,7 +2965,7 @@ export function save(fromUser=true){
   if(CLOUD.viewingRemote) return;
   try{
     saveLastActiveTab(S.charId,S.activeTab);
-    localStorage.setItem(STORE_KEY,JSON.stringify(S));
+    if(!safeStorageSet(STORE_KEY,JSON.stringify(S),{toast:false})) toast('Speicherlimit erreicht – bitte kleinere Bilder nutzen oder JSON exportieren.');
     if(fromUser&&UI.sheetLoaded&&!UI.inLobby&&hooks.canWriteCurrentSheetToCloud?.()){
       hooks.scheduleCloudSync?.();
     }
@@ -3029,7 +3030,7 @@ export function loadGuestThemePrefs(){
 }
 export function saveGuestThemePrefs(tp){
   const norm=normalizeThemePrefs(tp)||createDefaultThemePrefs();
-  try{localStorage.setItem(GUEST_THEME_KEY,JSON.stringify(norm));}catch(e){}
+  safeStorageSet(GUEST_THEME_KEY,JSON.stringify(norm));
   return norm;
 }
 export function getLegacyUserLobbySlot(userKey){

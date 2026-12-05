@@ -1,4 +1,4 @@
-import { esc } from './utils.js';
+import { esc, safeStorageSet } from './utils.js';
  import { CLOUD, LIVE_TAB_ID, canManageChar } from './state.js';
  import { getCloudEndpoint } from './cloud.js';
 
@@ -8,7 +8,7 @@ export function mapPref(name, value) {
   const k = KEY + String(CLOUD.currentUser || 'gast').toLowerCase() + '_' + name;
   try {
     if (value === undefined) return localStorage.getItem(k);
-    localStorage.setItem(k, String(value));
+    safeStorageSet(k, String(value));
   } catch (e) {}
   return value === undefined ? null : String(value);
 }

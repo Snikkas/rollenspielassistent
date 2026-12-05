@@ -2,7 +2,7 @@ import {
   ATTRS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, STATUS_DUR_TYPES, CUSTOM_STATUS_TEMPLATES, SYSTEM_ICON_DEFS, SEC_META, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, simpleHash
+  $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, simpleHash, safeStorageSet
 } from './utils.js';
 import {
   hooks
@@ -3924,7 +3924,7 @@ export function performAdminUnlock(){
     CLOUD.registry.adminHash=simpleHash(pin);
     CLOUD.isAdmin=true;
     UI.adminPinError='';
-    try{localStorage.setItem('scherbensturm_cloud_admin','1');}catch(e){}
+    safeStorageSet('scherbensturm_cloud_admin','1');
     refreshUserNotificationsBg(false);
     fetchTrashedCharacters(true);
     syncCloudRegistry(true);
@@ -3935,7 +3935,7 @@ export function performAdminUnlock(){
   }else if(simpleHash(pin)===CLOUD.registry.adminHash){
     CLOUD.isAdmin=true;
     UI.adminPinError='';
-    try{localStorage.setItem('scherbensturm_cloud_admin','1');}catch(e){}
+    safeStorageSet('scherbensturm_cloud_admin','1');
     refreshUserNotificationsBg(false);
     fetchTrashedCharacters(true);
     renderHeader(); hooks.renderMain?.(); renderModal(false,true);
