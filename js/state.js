@@ -2913,14 +2913,6 @@ export const canManageChar=id=>{
   const charCampId=getCharCampaignId(id);
   return Boolean(charCampId&&charCampId!=='default'&&canManageCampaign(charCampId,CLOUD.currentUser));
 };
-export const canAccessCampNotes=(campId=getCharCampaignId(S.charId))=>{
-  if(isEnemySheet(S)) return canManageEnemySheet(S);
-  if(!CLOUD.viewingRemote||CLOUD.isAdmin||canManageChar(S.charId)) return true;
-  const cid=String(campId||S.campaignId||'default').trim()||'default';
-  if(cid==='default'||!CLOUD.currentUser) return false;
-  const camp=getCampaigns().find(c=>c.id===cid);
-  return Boolean(camp&&(isUserInCampaign(camp,CLOUD.currentUser)||isCampaignMainGM(camp,CLOUD.currentUser)));
-};
 let _charTabsCache=null;
 export function isValidTab(t){return Boolean(t&&TABS.some(x=>x.id===t));}
 export function getCharTabsMap(){
@@ -3301,18 +3293,6 @@ export function applyTheme(){
   }
 }
 
-export function renderDelConfirm(kind,id,compact=false){
-  if(UI.confirmDelId===id) return `<span class="inline-flex items-center gap-1"><button type="button" data-action="confirm-del-pw" data-kind="${kind}" data-id="${id}" class="btn bg-rose-600 text-white border-rose-600 py-1 px-2 text-[11px] font-black">Sicher? (2/2)</button><button type="button" data-action="cancel-del-pw" class="btn py-1 px-2 text-[11px]">✕</button></span>`;
-  return compact?`<button type="button" data-action="ask-del-pw" data-id="${id}" class="t-mut hover:text-rose-500 font-bold px-1">✕</button>`:`<button type="button" data-action="ask-del-pw" data-id="${id}" data-tip="Zweistufige Sicherheitsabfrage" class="btn btn-err py-1 px-2.5 text-xs">Entfernen</button>`;
-}
-
-export function renderItemImgBox(kind,id,imgUrl,small=false){
-  const sz=small?'w-8 h-8 rounded-lg':'w-12 h-12 rounded-xl';
-  const tip=imgUrl?'Bild-Aktionen öffnen (ändern, Großansicht, herunterladen oder entfernen) — Rechtsklick auf Bild zum direkten Speichern':'Bild für diesen Gegenstand hochladen';
-  return `<div class="relative shrink-0">
-    <div role="button" tabindex="0" data-action="pick-item-img" data-kind="${kind}" data-id="${id}" data-tip="${tip}" class="${sz} overflow-hidden border bdr-acc bg-acc-soft flex items-center justify-center cursor-pointer hover:opacity-90 transition-opacity shadow-sm">${imgUrl?`<img src="${imgUrl}" alt="Gegenstand" class="w-full h-full object-cover"/>`:`<span class="text-[10px] font-black text-acc leading-none text-center">🖼${small?'':'<br/>+'}</span>`}</div>
-  </div>`;
-}
 
 try{
   CLOUD.serverUrl=localStorage.getItem('scherbensturm_cloud_url')||'';

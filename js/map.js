@@ -899,11 +899,6 @@ function layersHtml() {
   const tab = (id, label, cls = '') => `<button type="button" class="map-tab ${cls} ${M.layer === id ? 'on' : ''}" data-map="layer" data-layer="${id}">${label}</button>`;
   return `<div class="map-layers"><span class="map-layers-h">Layers</span>${tab('play', 'Token')}${tab('map', 'Map')}${tab('gm', 'GM', 'gm')}</div>`;
 }
-function footHtml() {
-  const swatches = COLORS.map((c) => `<button type="button" class="map-swatch ${M.color === c ? 'on' : ''}" style="background:${c}" data-map="color" data-color="${c}" aria-label="Farbe ${c}"></button>`).join('');
-  const widths = WIDTHS.map((w) => `<button type="button" class="btn ${M.width === w ? 'on' : ''}" data-map="width" data-width="${w}">${w}</button>`).join('');
-  return `${swatches}<span class="map-note">Stärke</span>${widths}<button type="button" class="btn" data-map="fit">Einpassen</button>`;
-}
 function shellHtml() {
   if (!M.scene) {
     const create = canControl()
@@ -1126,13 +1121,6 @@ function objOpacity(o) {
   const n = Number(o?.opacity);
   return Number.isFinite(n) ? clamp(Math.round(n * 100) / 100, 0.05, 1) : 1;
 }
-function strokeSvg(strokes) {
-  return (strokes || []).map((s) => {
-    const pts = (s.points || []).map((p) => `${Math.round(p[0])},${Math.round(p[1])}`).join(' ');
-    const color = hexOk(s.color) ? s.color : '#f43f5e';
-    return `<polyline points="${pts}" fill="none" stroke="${color}" stroke-opacity="${objOpacity(s)}" stroke-width="${clamp(toInt(s.width, 4), 1, 48)}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`;
-  }).join('');
-}
 function picked(id) {
   return M.selectedId === id || (M.sel || []).includes(id);
 }
@@ -1239,46 +1227,9 @@ function fillWorld() {
   syncPop();
   if (M.markerDlg) fillMarkerDlg();
 }
-function objectRows(layer) {
-  const bag = layerDoc(layer);
-  if (!bag) return '';
-  const rows = [];
-  (bag.tokens || []).forEach((t) => rows.push({ id: t.id, label: t.label || 'Token', owner: t.owner, kind: 'token' }));
-  (bag.images || []).forEach((im) => rows.push({ id: im.id, label: 'Bild', owner: im.owner, kind: 'image' }));
-  (bag.strokes || []).forEach((s) => rows.push({ id: s.id, label: 'Strich', owner: s.owner, kind: 'stroke' }));
-  if (!rows.length) return '<p class="map-note">Nichts auf dieser Ebene.</p>';
-  return `<div class="map-list">${rows.map((r) => `<div class="map-row ${M.selectedId === r.id ? 'on' : ''}"><button type="button" data-map="select-obj" data-id="${esc(r.id)}" data-layer="${layer}"><span>${esc(r.label)}</span></button><span class="map-note">${esc(r.owner || '')}</span>${canDelete(r) ? `<button type="button" class="btn" data-map="del" data-id="${esc(r.id)}" data-layer="${layer}" aria-label="Löschen">✕</button>` : ''}</div>`).join('')}</div>`;
-}
-function inspectorHtml() {
-  const hit = selected();
-  if (hit?.kind === 'text') {
-    const t = hit.obj;
-    return `<label class="map-note">Text <input id="mapText" class="inp" maxlength="400" value="${esc(t.text || '')}"></label>
-      <label class="map-check"><input type="checkbox" id="mapTextBold" ${t.bold ? 'checked' : ''}> Fett</label>
-      <label class="map-check"><input type="checkbox" id="mapTextItalic" ${t.italic ? 'checked' : ''}> Kursiv</label>
-      <label class="map-check"><input type="checkbox" id="mapTextUnder" ${t.underline ? 'checked' : ''}> Unterstrichen</label>
-      <label class="map-note">Größe <input id="mapTextSize" class="inp" inputmode="numeric" value="${toInt(t.size, 18)}"></label>`;
-  }
-  if (!hit || hit.kind !== 'token') return '';
-  const t = hit.obj;
-  if (!t.charId) return '';
-  const keys = ['lp', 'mlp', 'ap', 'map', ...extraBars(t.charId).map((x) => x.id)];
-  const on = new Set(t.bars || ['lp', 'mlp']);
-  const boxes = keys.map((k) => {
-    const info = barInfo(t.charId, k);
-    if (!info) return '';
-    return `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(t.id)}" data-bar="${esc(k)}" ${on.has(k) ? 'checked' : ''}> ${esc(info.label)}</label>`;
-  }).join('');
-  return `<div class="map-list">${boxes}</div>`;
-}
 function campUsers() {
   const c = getAccessibleCampaigns().find((x) => x && x.id === M.campId);
   return (c?.allowedUsers || []).map((u) => String(u || '').trim()).filter(Boolean);
-}
-function galleryHtml() {
-  if (!canControl()) return '';
-  const items = (M.index?.gallery || []).map((g) => `<button type="button" class="map-row" data-map="gallery-place" data-id="${esc(g.id)}"><span>${esc(g.name || 'Bild')}</span></button>`).join('');
-  return `<section><h2>Galerie</h2><div class="map-list">${items || '<p class="map-note">Noch keine Bilder.</p>'}</div><button type="button" class="btn" data-map="gallery-add">Bild laden</button></section>`;
 }
 function syncChatScroll(forceBottom = false) {
   const log = $('mapChatLog');

@@ -143,10 +143,6 @@ function findDefaultOppCombatItem(oppSheet,preset){
   }
   return null;
 }
-export function getDefaultOppPresetForC1Cat(c1Cat){
-  if(c1Cat==='Parieren'||c1Cat==='Blocken'||c1Cat==='Ausweichen') return 'attack';
-  return 'dodge';
-}
 export function selectDiceOpponent(charId,{force=false,silent=true}={}){
   const id=String(charId||'').trim();
   const changed=D.oppCharId!==id;

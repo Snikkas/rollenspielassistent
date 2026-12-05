@@ -100,17 +100,6 @@ export function syncInvSecNameDOM(secId){
   document.querySelectorAll(`[data-inv-sec-lbl="${secId}"]`).forEach(el=>{el.textContent=`🎒 ${nm}`;});
   document.querySelectorAll(`[data-invsec-parent-lbl="${secId}"]`).forEach(el=>{el.textContent=`↳ in: ${nm}`;});
 }
-export function getInvSecDepth(secId){
-  const secs=Array.isArray(S.invSections)?S.invSections:[];
-  let d=0, cur=secId, guard=0;
-  while(cur&&guard<20){
-    const s=secs.find(x=>x.id===cur);
-    if(!s||!s.parentSectionId) break;
-    cur=s.parentSectionId;
-    d++; guard++;
-  }
-  return d;
-}
 export function getOrderedInvSecsForPicker(){
   const secs=Array.isArray(S.invSections)?S.invSections:[];
   const out=[], visited=new Set();

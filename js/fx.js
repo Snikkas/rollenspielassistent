@@ -59,9 +59,6 @@ export function getBurned(res, sheet = S){
   return Math.max(0, toInt(sheet.burned[res], 0));
 }
 
-export function burnedCap(res, fullMax, sheet = S){
-  return Math.max(0, toInt(fullMax, 0) - getBurned(res, sheet));
-}
 
 function poolCurrent(res, sheet = S){
   if(res === 'ap') return toInt(sheet.secondary?.apCurrent, 0);
@@ -2488,10 +2485,5 @@ export function flushPwEditLog(){
   pwSnap = null;
 }
 
-export function skillLogName(sk){
-  if(!sk) return 'Fertigkeit';
-  const grade = SK_RANKS[sk.rank]?.n || '';
-  return `„${String(sk.name || '').trim() || 'Unbenannt'}“${grade ? ` → ${grade}` : ''}`;
-}
 
 

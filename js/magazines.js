@@ -47,53 +47,6 @@ export function makeDefaultMagCfg(){
   };
 }
 
-export function normalizeWeaponMagCfg(rawCfg, validAmmoIds = null, fallbackAmmoId = ''){
-  const def = makeDefaultMagCfg();
-  if(!rawCfg || typeof rawCfg !== 'object') return def;
-  const hasSet = validAmmoIds instanceof Set;
-  const cleanAmmoId = rawId => {
-    const id = String(rawId || '').trim();
-    if(!id) return '';
-    return (!hasSet || validAmmoIds.has(id)) ? id : '';
-  };
-  const defCap = Math.max(1, Math.min(MAG_MAX_CAP, toInt(rawCfg.cap, 6)));
-  const fbAmmo = cleanAmmoId(fallbackAmmoId);
-  const mags = Array.isArray(rawCfg.mags)
-    ? rawCfg.mags.filter(m => m && typeof m === 'object').slice(0, MAG_MAX_COUNT).map((m, idx) => {
-        const cap = Math.max(1, Math.min(MAG_MAX_CAP, toInt(m.cap, defCap)));
-        const count = Math.max(0, Math.min(cap, toInt(m.count, cap)));
-        const dAmmo = cleanAmmoId(m.defaultAmmoId) || (m.defaultAmmoId === '' ? '' : fbAmmo);
-        const ovr = {};
-        if(m.slotOverrides && typeof m.slotOverrides === 'object'){
-          Object.entries(m.slotOverrides).forEach(([sk, sv]) => {
-            const sNum = toInt(sk, 0);
-            const aid = cleanAmmoId(sv);
-            if(sNum >= 1 && sNum <= cap && aid) ovr[String(sNum)] = aid;
-          });
-        }
-        return {
-          id: String(m.id || '').trim() || uid(),
-          name: String(m.name || '').trim() || `Magazin #${idx + 1}`,
-          cap,
-          count,
-          defaultAmmoId: dAmmo,
-          slotOverrides: ovr,
-          slotsOpen: Boolean(m.slotsOpen)
-        };
-      })
-    : [];
-  let activeMagId = String(rawCfg.activeMagId || '').trim();
-  if(activeMagId && !mags.some(m => m.id === activeMagId)) activeMagId = '';
-  if(!activeMagId && mags.length) activeMagId = mags[0].id;
-  return {
-    enabled: Boolean(rawCfg.enabled),
-    cap: defCap,
-    autoSyncAmmo: rawCfg.autoSyncAmmo !== undefined ? Boolean(rawCfg.autoSyncAmmo) : true,
-    activeMagId,
-    expanded: rawCfg.expanded !== undefined ? Boolean(rawCfg.expanded) : true,
-    mags
-  };
-}
 
 export function hasActiveMagazines(weapon){
   return Boolean(weapon && weapon.wType === 'ranged' && weapon.magCfg && weapon.magCfg.enabled);
