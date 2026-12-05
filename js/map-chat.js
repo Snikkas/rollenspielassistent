@@ -26,16 +26,30 @@ export function diceLine(raw) {
   return `${raw.label || 'Probe'} → ${sum}`;
 }
 
+export function chatLineHtml(m, c) {
+  const who = m.charName || m.user || 'Spieler';
+  const mine = Boolean(c.me) && String(m.user || '').toLowerCase() === String(c.me || '').toLowerCase();
+  const isHidden = Boolean(m.hidden);
+  const canHide = !isHidden && (Boolean(c.canControl) || mine);
+  const menuOpen = canHide && Boolean(c.menuId) && c.menuId === m.id;
+  const face = (c.speakers || []).find((s) => s.id && s.id === m.charId);
+  const ava = face?.img ? `<img class="map-chat-ava" src="${esc(face.img)}" alt="">` : '';
+  const actHtml = canHide
+    ? `<div class="map-chat-act">
+        <button type="button" class="map-chat-more" data-map="chat-more" data-id="${esc(m.id)}" title="Nachrichtenoptionen" aria-label="Nachrichtenoptionen" aria-expanded="${menuOpen ? 'true' : 'false'}">⋮</button>
+        ${menuOpen ? `<div class="map-chat-pop"><button type="button" class="btn" data-map="chat-hide" data-id="${esc(m.id)}">Verstecken</button></div>` : ''}
+      </div>`
+    : '';
+  const body = isHidden
+    ? `<p class="map-chat-hidden"><em>Versteckt</em></p>`
+    : `<p>${esc(m.text || '')}</p>`;
+  return `<article class="map-chat-line ${m.kind === 'dice' ? 'dice' : ''} ${mine ? 'mine' : ''} ${isHidden ? 'hidden-msg' : ''}" data-msg-id="${esc(m.id || '')}"><div class="map-chat-head"><span class="map-chat-name">${ava}<strong>${esc(who)}</strong></span>${actHtml}</div>${body}</article>`;
+}
+
 export function chatHtml(c) {
   const speakers = c.speakers || [];
   const opts = speakers.map((s) => `<option value="${esc(s.id)}" ${s.id === c.speaker ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
-   const rows = (c.msgs || []).filter((m) => c.diceOn || m.kind !== 'dice').map((m) => {
-     const who = m.charName || m.user || 'Spieler';
-     const mine = String(m.user || '').toLowerCase() === String(c.me || '').toLowerCase();
-     const face = (c.speakers || []).find((s) => s.id && s.id === m.charId);
-     const ava = face?.img ? `<img class="map-chat-ava" src="${esc(face.img)}" alt="">` : '';
-     return `<article class="map-chat-line ${m.kind === 'dice' ? 'dice' : ''} ${mine ? 'mine' : ''}"><span class="map-chat-name">${ava}<strong>${esc(who)}</strong></span><p>${esc(m.text || '')}</p></article>`;
-   }).join('');
+   const rows = (c.msgs || []).filter((m) => c.diceOn || m.kind !== 'dice').map((m) => chatLineHtml(m, c)).join('');
    const picked = (c.speakers || []).find((s) => s.id === c.speaker);
    const pickAva = picked?.img ? `<img class="map-chat-ava" src="${esc(picked.img)}" alt="">` : '';
    return `<div class="map-chat">

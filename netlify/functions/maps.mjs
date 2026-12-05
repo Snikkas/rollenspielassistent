@@ -1283,8 +1283,24 @@ async function handleChat(maps, chars, body, auth) {
   if (!auth.canEnter || auth.archived) return json({ error: "Kein Zugriff." }, 403);
   const cur = await loadJson(maps, chatKey(body.campId)) || { msgs: [] };
   const msgs = Array.isArray(cur.msgs) ? cur.msgs : [];
-  if (String(body.op || "load") === "load") return json({ ok: true, msgs: msgs.slice(-CHAT_MAX) });
-  if (String(body.op || "") !== "send") return json({ error: "Ungültig." }, 400);
+  const op = String(body.op || "load");
+  if (op === "load") return json({ ok: true, msgs: msgs.slice(-CHAT_MAX) });
+  if (op === "hide") {
+    const id = String(body.id || "").replace(/[^\w-]/g, "").slice(0, 48);
+    if (!id) return json({ error: "Ungültig." }, 400);
+    const hit = msgs.find((m) => m && m.id === id);
+    if (!hit) return json({ error: "Nachricht nicht gefunden." }, 404);
+    const isOwner = Boolean(auth.actor && low(hit.user) === auth.actor);
+    if (!auth.canControl && !isOwner) return json({ error: "Du kannst nur eigene Nachrichten verstecken." }, 403);
+    hit.hidden = true;
+    hit.hiddenBy = auth.actor;
+    hit.hiddenAt = Date.now();
+    hit.text = "";
+    const next = msgs.slice(-CHAT_MAX);
+    await maps.setJSON(chatKey(body.campId), { msgs: next });
+    return json({ ok: true, msg: hit, msgs: next });
+  }
+  if (op !== "send") return json({ error: "Ungültig." }, 400);
   const kind = body.kind === "dice" ? "dice" : "say";
   const text = String(body.text || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, kind === "dice" ? 240 : 400);
   if (!text) return json({ error: "Leer." }, 400);

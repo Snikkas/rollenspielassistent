@@ -3,7 +3,7 @@ import { $, esc, toInt, uid } from './utils.js';
  import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers } from './cloud.js';
  import { compressImg } from './modals.js';
 import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml } from './map-face.js';
- import { chatHtml, optionsHtml, mapPref, diceLine } from './map-chat.js';
+ import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine } from './map-chat.js';
  import { PALETTES, STATUS_DEFS, SPECIAL_NEUTRALIZED_MARKER_ID } from './constants.js';
 import { hooks } from './ui-hooks.js';
 import { openInitiativePopout } from './initiative.js';
@@ -69,6 +69,7 @@ const M = {
   objOpen: false,
   chatPinned: true,
   chatScrollTop: 0,
+  chatMenuId: '',
   deckFolder: '',
   mfldEdit: '',
   mfldDelArm: '',
@@ -1327,7 +1328,7 @@ function fillSide() {
   const html = sideMarkup({
      gm: canControl(),
      chat: !M.offline && Boolean(CLOUD.currentUser),
-     chatBody: chatHtml({ esc, speakers: chatSpeakers(), speaker: M.speaker || '', diceOn: diceFeedOn(), msgs: M.chat || [], me: CLOUD.currentUser }),
+     chatBody: chatHtml({ esc, speakers: chatSpeakers(), speaker: M.speaker || '', diceOn: diceFeedOn(), msgs: M.chat || [], me: CLOUD.currentUser, canControl: canControl(), menuId: M.chatMenuId || '' }),
      options: optionsHtml({ esc, palettes: schemeList(), scheme: M.scheme || '', accent: accentColor(), diceOn: diceFeedOn(), live: !M.offline, canExport: Boolean(M.offline || canControl()) }),
      opts: Boolean(M.optsOpen),
     sideTab: M.sideTab,
@@ -2565,11 +2566,7 @@ function commit(op) {
      if (log && (diceFeedOn() || msg.kind !== 'dice')) {
        const empty = log.querySelector('.map-note');
        if (empty) empty.remove();
-       const who = msg.charName || msg.user || 'Spieler';
-       const mine = String(msg.user || '').toLowerCase() === String(CLOUD.currentUser || '').toLowerCase();
-       const face = chatSpeakers().find((s) => s.id && s.id === msg.charId);
-       const ava = face?.img ? `<img class="map-chat-ava" src="${esc(face.img)}" alt="">` : '';
-       log.insertAdjacentHTML('beforeend', `<article class="map-chat-line ${msg.kind === 'dice' ? 'dice' : ''} ${mine ? 'mine' : ''}"><span class="map-chat-name">${ava}<strong>${esc(who)}</strong></span><p>${esc(msg.text || '')}</p></article>`);
+       log.insertAdjacentHTML('beforeend', chatLineHtml(msg, { speakers: chatSpeakers(), me: CLOUD.currentUser, canControl: canControl(), menuId: '' }));
        syncChatScroll(false);
      }
      return;
@@ -2578,13 +2575,42 @@ function commit(op) {
    if (side) side.dataset.sig = '';
    if (M.sideTab === 'chat' && !M.optsOpen) fillSide();
  }
+ function applyChatHiddenLocal(id) {
+   if (!id) return;
+   const hit = (M.chat || []).find((m) => m && m.id === id);
+   if (hit) {
+     hit.hidden = true;
+     hit.text = '';
+   }
+   if (M.chatMenuId === id) M.chatMenuId = '';
+   const typing = document.activeElement && document.activeElement.id === 'mapChatText';
+   if (typing) {
+     const art = $('mapChatLog')?.querySelector(`article[data-msg-id="${CSS.escape(id)}"]`);
+     if (art && hit) {
+       art.outerHTML = chatLineHtml(hit, { speakers: chatSpeakers(), me: CLOUD.currentUser, canControl: canControl(), menuId: '' });
+     }
+     return;
+   }
+   const side = $('mapSide');
+   if (side) side.dataset.sig = '';
+   if (M.sideTab === 'chat' && !M.optsOpen) fillSide();
+ }
+ async function hideChat(id) {
+   if (!id || M.offline) return;
+   M.chatMenuId = '';
+   const data = await post({ action: 'chat', op: 'hide', id });
+   if (!data?.ok) { toast(data?.error || 'Konnte Nachricht nicht verstecken.'); return; }
+   if (Array.isArray(data.msgs)) M.chat = data.msgs;
+   applyChatHiddenLocal(id);
+   broadcast({ kind: 'chat-hide', id }, { ephemeral: true });
+ }
  async function loadChat() {
    if (M.offline || !CLOUD.currentUser) return;
    const data = await post({ action: 'chat', op: 'load' });
    if (!data?.ok) return;
    const next = data.msgs || [];
-   const prevSig = (M.chat || []).map((m) => `${m?.id || ''}:${m?.text || ''}`).join('\n');
-   const nextSig = next.map((m) => `${m?.id || ''}:${m?.text || ''}`).join('\n');
+   const prevSig = (M.chat || []).map((m) => `${m?.id || ''}:${m?.hidden ? '1' : '0'}:${m?.text || ''}`).join('\n');
+   const nextSig = next.map((m) => `${m?.id || ''}:${m?.hidden ? '1' : '0'}:${m?.text || ''}`).join('\n');
    if (prevSig === nextSig) return;
    M.chat = next;
    const side = $('mapSide');
@@ -4371,9 +4397,27 @@ function askName(title, done) {
 
 function onClick(e) {
   if (!e.target.closest('#mapMenu')) { const menu = $('mapMenu'); if (menu) menu.hidden = true; }
+  if (M.chatMenuId && !e.target.closest('.map-chat-act')) {
+    M.chatMenuId = '';
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    if (M.sideTab === 'chat' && !M.optsOpen) fillSide();
+  }
   const b = e.target.closest('[data-map]');
   if (!b || !mount.contains(b)) return;
   const act = b.dataset.map;
+  if (act === 'chat-more') {
+    const id = String(b.dataset.id || '');
+    M.chatMenuId = M.chatMenuId === id ? '' : id;
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    fillSide();
+    return;
+  }
+  if (act === 'chat-hide') {
+    hideChat(String(b.dataset.id || ''));
+    return;
+  }
   if (act === 'toggle-chars') { M.charsOpen = !M.charsOpen; $('mapSide').dataset.sig = ''; fillSide(); paint(false); return; }
    if (act === 'side-tab') {
      M.optsOpen = false;
@@ -5512,6 +5556,12 @@ function onKey(e) {
       if (side) side.dataset.sig = '';
       fillSide();
     }
+    if (M.chatMenuId) {
+      M.chatMenuId = '';
+      const side = $('mapSide');
+      if (side) side.dataset.sig = '';
+      if (M.sideTab === 'chat' && !M.optsOpen) fillSide();
+    }
     M.gear = false;
     hideFloats();
     M.place = null;
@@ -5635,9 +5685,11 @@ function onLive(msg) {
     requestReload();
     return;
   }
-  if (msg.type !== 'map_op' || msg.mapId !== M.mapId) return;
-   if (msg.ephemeral && msg.op?.kind === 'ping') { showPing(msg.op.x, msg.op.y, msg.op.color); if (msg.op.cam) centerOn(msg.op.x, msg.op.y); return; }
-   if (msg.ephemeral && msg.op?.kind === 'chat') { noteChat(msg.op.msg); return; }
+  if (msg.type !== 'map_op') return;
+  if (msg.ephemeral && msg.op?.kind === 'chat') { noteChat(msg.op.msg); return; }
+  if (msg.ephemeral && msg.op?.kind === 'chat-hide') { applyChatHiddenLocal(msg.op.id); return; }
+  if (msg.mapId !== M.mapId) return;
+  if (msg.ephemeral && msg.op?.kind === 'ping') { showPing(msg.op.x, msg.op.y, msg.op.color); if (msg.op.cam) centerOn(msg.op.x, msg.op.y); return; }
   if (msg.ephemeral && msg.op?.kind === 'measure') {
     if (msg.op.clear) showMeasure(null, null);
     else showMeasure(msg.op.a, msg.op.b, msg.op.mode, msg.op.angle);
