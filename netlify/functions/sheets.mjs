@@ -57,8 +57,23 @@ async function etagChanged(store, charId, etag) {
   }
 }
 
-async function writeSheet(store, charId, sheet, etag) {
-  return store.setJSON(charId, sheet, etag ? { onlyIfMatch: etag } : undefined);
+// Blobs v8 ignoriert onlyIfMatch. Der ETag-Vergleich davor ist nur Best-Effort, kein atomares CAS.
+async function writeSheet(store, charId, sheet) {
+  await store.setJSON(charId, sheet);
+}
+
+async function commitBestEffort(store, charId, mutate, attempt = 0) {
+  const loaded = await readSheet(store, charId);
+  if (loaded.missing) return { missing: true };
+  const sheet = loaded.sheet;
+  const etag = loaded.etag;
+  const early = mutate(sheet);
+  if (early && early.stop) return early;
+  if (etag && (await etagChanged(store, charId, etag)) && attempt < 2) {
+    return commitBestEffort(store, charId, mutate, attempt + 1);
+  }
+  await writeSheet(store, charId, sheet);
+  return { sheet };
 }
 
 const CONFLICT = () => jsonResp({ error: "Gleichzeitige Änderung am Charakterbogen. Bitte erneut versuchen." }, 409);
@@ -343,11 +358,7 @@ async function handleDeltaResource(store, body, attempt = 0) {
     if (attempt < 2) return handleDeltaResource(store, body, attempt + 1);
     return CONFLICT();
   }
-  const written = await writeSheet(store, charId, sheet, etag);
-  if (written && written.modified === false) {
-    if (attempt < 2) return handleDeltaResource(store, body, attempt + 1);
-    return CONFLICT();
-  }
+  await writeSheet(store, charId, sheet);
   return jsonResp({
     ok: true,
     id: charId,
@@ -571,11 +582,7 @@ async function handleApplyStatus(store, body, attempt = 0) {
     if (attempt < 2) return handleApplyStatus(store, body, attempt + 1);
     return CONFLICT();
   }
-  const written = await writeSheet(store, charId, sheet, etag);
-  if (written && written.modified === false) {
-    if (attempt < 2) return handleApplyStatus(store, body, attempt + 1);
-    return CONFLICT();
-  }
+  await writeSheet(store, charId, sheet);
   return jsonResp({
     ok: true,
     id: charId,
@@ -594,33 +601,30 @@ async function handleTrashSheet(store, body) {
   if (!charId || charId.startsWith("_")) {
     return jsonResp({ error: "Ungültige oder geschützte Charakter-ID." }, 403);
   }
-  const sheet = await store.get(charId, { type: "json" });
-  if (!sheet || typeof sheet !== "object") {
-    return jsonResp({ ok: true, id: charId, missing: true });
-  }
   const reg = await loadRegistryObj(store);
-  const { isAdmin, sheetOwner, isOwner, isCampaignGm } = resolveAuthContext(reg, sheet, charId, body);
-  const isEnemy = sheet.sheetType === "enemy" || sheet._summary?.sheetType === "enemy" || Boolean(reg.enemyMeta?.[charId]);
-  const allowed = isAdmin || isOwner || isCampaignGm || (!sheetOwner && !isEnemy);
-  if (!allowed) {
-    return jsonResp({ error: "Keine Berechtigung zum Löschen dieses Charakterbogens." }, 403);
-  }
-  const ts = makeDeStamp();
-  const tsMs = Date.now();
-  const actorName = String(body?.actorUser || (isAdmin ? "Admin" : "")).trim();
-  if (!sheet.owner && reg.claims?.[charId]) sheet.owner = String(reg.claims[charId]);
-  if ((!sheet.campaignId || sheet.campaignId === "default") && reg.charCampaigns?.[charId]) {
-    sheet.campaignId = String(reg.charCampaigns[charId]);
-  }
-  if (isEnemy && reg.enemyMeta?.[charId]) {
-    sheet.sheetType = "enemy";
-    sheet.enemyMeta = reg.enemyMeta[charId];
-  }
-  sheet._trashed = true;
-  sheet._trashedAt = ts;
-  sheet._trashedAtMs = tsMs;
-  sheet._trashedBy = actorName;
-  await store.setJSON(charId, sheet);
+  const result = await commitBestEffort(store, charId, (sheet) => {
+    const { isAdmin, sheetOwner, isOwner, isCampaignGm } = resolveAuthContext(reg, sheet, charId, body);
+    const isEnemy = sheet.sheetType === "enemy" || sheet._summary?.sheetType === "enemy" || Boolean(reg.enemyMeta?.[charId]);
+    const allowed = isAdmin || isOwner || isCampaignGm || (!sheetOwner && !isEnemy);
+    if (!allowed) {
+      return { stop: true, response: jsonResp({ error: "Keine Berechtigung zum Löschen dieses Charakterbogens." }, 403) };
+    }
+    if (!sheet.owner && reg.claims?.[charId]) sheet.owner = String(reg.claims[charId]);
+    if ((!sheet.campaignId || sheet.campaignId === "default") && reg.charCampaigns?.[charId]) {
+      sheet.campaignId = String(reg.charCampaigns[charId]);
+    }
+    if (isEnemy && reg.enemyMeta?.[charId]) {
+      sheet.sheetType = "enemy";
+      sheet.enemyMeta = reg.enemyMeta[charId];
+    }
+    sheet._trashed = true;
+    sheet._trashedAt = makeDeStamp();
+    sheet._trashedAtMs = Date.now();
+    sheet._trashedBy = String(body?.actorUser || (isAdmin ? "Admin" : "")).trim();
+  });
+  if (result.missing) return jsonResp({ ok: true, id: charId, missing: true });
+  if (result.response) return result.response;
+  const sheet = result.sheet;
   return jsonResp({ ok: true, id: charId, trashed: true, item: buildSheetSummaryItem(charId, sheet) });
 }
 
@@ -634,15 +638,16 @@ async function handleRestoreSheet(store, body) {
   if (!isAdmin) {
     return jsonResp({ error: "Nur der Admin kann Charakterbögen aus dem Papierkorb wiederherstellen." }, 403);
   }
-  const sheet = await store.get(charId, { type: "json" });
-  if (!sheet || typeof sheet !== "object") {
+  const result = await commitBestEffort(store, charId, (sheet) => {
+    delete sheet._trashed;
+    delete sheet._trashedAt;
+    delete sheet._trashedAtMs;
+    delete sheet._trashedBy;
+  });
+  if (result.missing) {
     return jsonResp({ error: "Charakterbogen im Papierkorb nicht gefunden." }, 404);
   }
-  delete sheet._trashed;
-  delete sheet._trashedAt;
-  delete sheet._trashedAtMs;
-  delete sheet._trashedBy;
-  await store.setJSON(charId, sheet);
+  const sheet = result.sheet;
   return jsonResp({ ok: true, id: charId, restored: true, item: buildSheetSummaryItem(charId, sheet) });
 }
 
@@ -786,14 +791,13 @@ export default async (req) => {
       if (id.startsWith("_")) {
         return jsonResp({ error: "Geschützte System-ID kann nicht gelöscht werden." }, 403);
       }
-      const sheet = await store.get(id, { type: "json" });
-      if (sheet && typeof sheet === "object") {
+      const actorName = String(url.searchParams.get("actor") || "").trim();
+      await commitBestEffort(store, id, (sheet) => {
         sheet._trashed = true;
         sheet._trashedAt = makeDeStamp();
         sheet._trashedAtMs = Date.now();
-        sheet._trashedBy = String(url.searchParams.get("actor") || "").trim();
-        await store.setJSON(id, sheet);
-      }
+        sheet._trashedBy = actorName;
+      });
       return jsonResp({ ok: true, trashed: true });
     }
 
