@@ -6,7 +6,7 @@ const CORS = {
   "Access-Control-Allow-Headers": "Content-Type, Accept"
 };
 const REGISTRY_ID = "_lobby_meta_registry_";
-const MAX_IMAGE = 450000;
+const MAX_IMAGE = 1800000;
 const MAX_MAPS = 24;
 const MAX_TOKENS = 80;
 const MAX_STROKES = 180;
@@ -14,7 +14,7 @@ const MAX_IMAGES = 40;
 const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
-const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMap", "setMapLayout", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
+const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMap", "setMapLayout", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "galleryDelete", "setGalleryLayout", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
 const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "setTokenMarkers", "setTokenAura", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
@@ -459,6 +459,19 @@ function publicMapFolders(raw) {
   return out;
 }
 
+function publicGalleryFolders(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  const seen = new Set();
+  const out = [];
+  for (const f of list.slice(0, 60)) {
+    const id = idOk(f?.id) ? String(f.id) : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, name: cleanName(f?.name, "Ordner") });
+  }
+  return out;
+}
+
 function publicIndex(index, auth, visibleMapId) {
   const active = String(index?.activeMapId || "");
   const maps = Array.isArray(index?.maps) ? index.maps : [];
@@ -478,6 +491,8 @@ function publicIndex(index, auth, visibleMapId) {
       const rec = normCharAccessRec(val);
       if (rec) cleanAccess[cid] = rec;
     }
+    const gFolders = publicGalleryFolders(index?.galleryFolders);
+    const gFolderIds = new Set(gFolders.map((f) => f.id));
     return {
       rev: int(index?.rev, 0),
       activeMapId: active,
@@ -485,7 +500,13 @@ function publicIndex(index, auth, visibleMapId) {
       mapFolders: folders,
       playerMaps: index?.playerMaps && typeof index.playerMaps === "object" ? index.playerMaps : {},
       charAccess: cleanAccess,
-      gallery: Array.isArray(index?.gallery) ? index.gallery.map((g) => ({ id: String(g.id || ""), name: cleanName(g.name, "Bild") })).filter((g) => idOk(g.id)) : [],
+      galleryFolders: gFolders,
+      gallery: Array.isArray(index?.gallery) ? index.gallery.map((g) => ({
+        id: String(g?.id || ""),
+        name: cleanName(g?.name, "Bild"),
+        folderId: (idOk(g?.folderId) && gFolderIds.has(g.folderId)) ? g.folderId : "",
+        at: int(g?.at, 0)
+      })).filter((g) => idOk(g.id)) : [],
       actors: publicActors(index, auth),
       sections: publicSections(index),
       tokenDefaults: publicDefaults(index),
@@ -626,15 +647,27 @@ async function handleUpload(maps, body, auth) {
   const tokenFor = charOk(body.tokenFor) ? String(body.tokenFor || "") : "";
   if (!auth.canControl && (!tokenFor || low(await claimOwner(tokenFor)) !== auth.actor)) return json({ error: "Nur Spielleitung lädt Bilder in die Galerie." }, 403);
   const dataUrl = String(body.dataUrl || "");
-  if (!/^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(dataUrl) || dataUrl.length > MAX_IMAGE) {
-    return json({ error: "Bild zu groß oder kein JPEG/WebP. Vor dem Upload verkleinern." }, 400);
+  if (!/^data:image\/(?:webp|jpeg|png|gif);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) {
+    return json({ error: "Bildformat nicht unterstützt (erlaubt: PNG, JPEG, WebP, GIF)." }, 400);
+  }
+  if (dataUrl.length > MAX_IMAGE) {
+    const kb = Math.round(dataUrl.length * 0.75 / 1024);
+    const maxKb = Math.round(MAX_IMAGE * 0.75 / 1024);
+    return json({ error: `Dateigröße zu groß (${kb} KB, maximal ${maxKb} KB).` }, 400);
   }
   const imgId = idOk(body.imgId) ? body.imgId : ("im_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
   const name = cleanName(body.name, "Bild");
-  await maps.setJSON(imgKey(imgId), { dataUrl, owner: auth.actor, at: Date.now(), name });
+  const at = Date.now();
+  await maps.setJSON(imgKey(imgId), { dataUrl, owner: auth.actor, at, name });
   const index = await readIndex(maps, campId);
   if (!Array.isArray(index.gallery)) index.gallery = [];
-  if (!body.skipGallery && !index.gallery.some((g) => g && g.id === imgId)) index.gallery.push({ id: imgId, name });
+  if (!body.skipGallery && !index.gallery.some((g) => g && g.id === imgId)) {
+    const gFolders = publicGalleryFolders(index.galleryFolders);
+    const fid = (idOk(body.folderId) && gFolders.some((f) => f.id === body.folderId)) ? body.folderId : "";
+    const entry = { id: imgId, name, at };
+    if (fid) entry.folderId = fid;
+    index.gallery.push(entry);
+  }
   if (tokenFor) {
     if (!index.charImages || typeof index.charImages !== "object") index.charImages = {};
     index.charImages[tokenFor] = imgId;
@@ -761,16 +794,36 @@ async function moveLayer(maps, campId, auth, index, mapId, op) {
   if (from !== "gm") ensureBag(scene, from);
   if (to !== "gm") ensureBag(scene, to);
   const src = from === "gm" ? gm : scene[from];
-  const hit = findHit(src, String(op.id || ""));
-  if (!hit) return json({ error: "Objekt nicht gefunden." }, 404);
-  if (!owns(hit.obj, auth)) return json({ error: "Nur der Besitzer oder die Spielleitung kann das verschieben." }, 403);
-  src[hit.key].splice(hit.i, 1);
   const dest = to === "gm" ? gm : ensureBag(scene, to);
-  if (!Array.isArray(dest[hit.key])) dest[hit.key] = [];
+  const rawIds = Array.isArray(op.ids) && op.ids.length
+    ? op.ids.map((x) => String(x || "")).filter(Boolean)
+    : [String(op.id || "")].filter(Boolean);
+  const uniqueIds = [...new Set(rawIds)];
+  if (!uniqueIds.length) return json({ error: "Objekt nicht gefunden." }, 404);
+  const hits = [];
+  for (const id of uniqueIds) {
+    const hit = findHit(src, id);
+    if (!hit) continue;
+    if (!owns(hit.obj, auth)) {
+      if (uniqueIds.length === 1) return json({ error: "Nur der Besitzer oder die Spielleitung kann das verschieben." }, 403);
+      continue;
+    }
+    hits.push(hit);
+  }
+  if (!hits.length) return json({ error: "Objekt nicht gefunden." }, 404);
+  hits.sort((a, b) => int(a.obj?.z, 0) - int(b.obj?.z, 0));
   const zs = BAG_KEYS.flatMap((k) => (dest[k] || []).map((o) => int(o?.z, 0)));
-  hit.obj.z = (zs.length ? Math.max(...zs) : 0) + 1;
-  hit.obj.seq = int(hit.obj.seq, 0) + 1;
-  dest[hit.key].push(hit.obj);
+  let nextZ = zs.length ? Math.max(...zs) : 0;
+  for (const h of hits) {
+    const curIdx = (src[h.key] || []).findIndex((x) => x && x.id === h.obj.id);
+    if (curIdx < 0) continue;
+    const [moved] = src[h.key].splice(curIdx, 1);
+    if (!Array.isArray(dest[h.key])) dest[h.key] = [];
+    nextZ += 1;
+    moved.z = nextZ;
+    moved.seq = int(moved.seq, 0) + 1;
+    dest[h.key].push(moved);
+  }
   scene.rev = int(scene.rev, 0) + 1;
   gm.rev = int(gm.rev, 0) + 1;
   await maps.setJSON(sceneKey(campId, mapId), scene);
@@ -925,6 +978,31 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
     ids.forEach((id) => { if (byId.has(id)) { next.push(byId.get(id)); byId.delete(id); } });
     byId.forEach((g) => next.push(g));
     index.gallery = next;
+  } else if (kind === "galleryDelete") {
+    const imgId = String(op.imgId || "");
+    const before = index.gallery.length;
+    index.gallery = index.gallery.filter((g) => g && g.id !== imgId);
+    if (index.gallery.length === before) return json({ error: "Bild nicht in der Galerie." }, 404);
+  } else if (kind === "setGalleryLayout") {
+    if (Array.isArray(op.galleryFolders)) {
+      index.galleryFolders = publicGalleryFolders(op.galleryFolders);
+    } else {
+      index.galleryFolders = publicGalleryFolders(index.galleryFolders);
+    }
+    const validFolders = new Set(index.galleryFolders.map((f) => f.id));
+    if (op.galleryFolderIds && typeof op.galleryFolderIds === "object") {
+      index.gallery.forEach((g) => {
+        if (!g || !g.id) return;
+        if (Object.prototype.hasOwnProperty.call(op.galleryFolderIds, g.id)) {
+          const fid = String(op.galleryFolderIds[g.id] || "");
+          if (fid && validFolders.has(fid)) g.folderId = fid;
+          else delete g.folderId;
+        }
+      });
+    }
+    index.gallery.forEach((g) => {
+      if (g && g.folderId && !validFolders.has(g.folderId)) delete g.folderId;
+    });
   } else if (kind === "putActor") {
     if (!Array.isArray(index.actors)) index.actors = [];
     const id = idOk(op.id) ? op.id : ("act_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
@@ -1205,8 +1283,24 @@ async function handleChat(maps, chars, body, auth) {
   if (!auth.canEnter || auth.archived) return json({ error: "Kein Zugriff." }, 403);
   const cur = await loadJson(maps, chatKey(body.campId)) || { msgs: [] };
   const msgs = Array.isArray(cur.msgs) ? cur.msgs : [];
-  if (String(body.op || "load") === "load") return json({ ok: true, msgs: msgs.slice(-CHAT_MAX) });
-  if (String(body.op || "") !== "send") return json({ error: "Ungültig." }, 400);
+  const op = String(body.op || "load");
+  if (op === "load") return json({ ok: true, msgs: msgs.slice(-CHAT_MAX) });
+  if (op === "hide") {
+    const id = String(body.id || "").replace(/[^\w-]/g, "").slice(0, 48);
+    if (!id) return json({ error: "Ungültig." }, 400);
+    const hit = msgs.find((m) => m && m.id === id);
+    if (!hit) return json({ error: "Nachricht nicht gefunden." }, 404);
+    const isOwner = Boolean(auth.actor && low(hit.user) === auth.actor);
+    if (!auth.canControl && !isOwner) return json({ error: "Du kannst nur eigene Nachrichten verstecken." }, 403);
+    hit.hidden = true;
+    hit.hiddenBy = auth.actor;
+    hit.hiddenAt = Date.now();
+    hit.text = "";
+    const next = msgs.slice(-CHAT_MAX);
+    await maps.setJSON(chatKey(body.campId), { msgs: next });
+    return json({ ok: true, msg: hit, msgs: next });
+  }
+  if (op !== "send") return json({ error: "Ungültig." }, 400);
   const kind = body.kind === "dice" ? "dice" : "say";
   const text = String(body.text || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, kind === "dice" ? 240 : 400);
   if (!text) return json({ error: "Leer." }, 400);

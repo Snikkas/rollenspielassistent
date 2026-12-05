@@ -11,6 +11,9 @@ function person(c, item) {
     ? `<img class="map-avatar" draggable="false" src="${c.esc(item.img)}" alt="">`
     : `<span class="map-avatar" draggable="false"></span>`;
   const link = item.href ? `<a class="btn map-sheet" href="${c.esc(item.href)}">Bogen</a>` : '';
+  const gear = item.canOpts
+    ? `<button type="button" class="btn map-tok-gear ${c.activeTokOpt === item.secKey ? 'on' : ''}" data-map="tok-opts" data-tok-kind="${item.tokKind}" data-id="${c.esc(item.id)}" title="${c.gm ? 'Token-Optionen' : 'Tokenbild'}" aria-label="Token-Optionen">⚙</button>`
+    : '';
   const canDrag = Boolean(c.gm || item.canControl);
   const dragKey = item.secKey || '';
   const dots = c.gm && item.dotsHtml ? `<span class="map-tok-dots">${item.dotsHtml}</span>` : '';
@@ -21,9 +24,9 @@ function person(c, item) {
       ${thumb}
       <span class="map-name">${typeTag}${c.esc(item.name)}</span>
       ${dots}
+      ${gear}
       ${link}
     </div>
-    ${item.extra || ''}
   </article>`;
 }
 
@@ -105,7 +108,7 @@ function buildPermDots(c, perm, ownerName) {
   return dots.join('');
 }
 
-function buildPermEditorHtml(c, kind, id, perm, ownerName) {
+export function buildPermEditorHtml(c, kind, id, perm, ownerName) {
   const players = Array.isArray(c.players) ? c.players : [];
   const visSet = new Set((perm.visUsers || []).map((u) => String(u).toLowerCase()));
   const ctrlSet = new Set((perm.ctrlUsers || []).map((u) => String(u).toLowerCase()));
@@ -116,7 +119,7 @@ function buildPermEditorHtml(c, kind, id, perm, ownerName) {
     ? `<div class="map-perm-users">${players.length ? players.map((u) => `<label class="map-check"><input type="checkbox" data-map="tok-ctrl-user" data-tok-kind="${kind}" data-id="${c.esc(id)}" data-user="${c.esc(u.toLowerCase())}" ${ctrlSet.has(u.toLowerCase()) ? 'checked' : ''}>${c.esc(u)}</label>`).join('') : '<span class="map-note">Keine Spieler in der Kampagne.</span>'}</div>`
     : '';
   const defCtrlLbl = ownerName ? `Standard (${ownerName})` : 'Standard (nur SL)';
-  return `<div class="map-perm-box">
+  return `<div class="map-perm-box" data-perm-box="${kind}:${c.esc(id)}">
     <label class="map-note">👁️ Sichtbar (Abschnitte)
       <select class="inp" data-map="tok-vis-mode" data-tok-kind="${kind}" data-id="${c.esc(id)}">
         <option value="none" ${perm.visMode === 'none' ? 'selected' : ''}>Nur Spielleitung</option>
@@ -137,9 +140,90 @@ function buildPermEditorHtml(c, kind, id, perm, ownerName) {
   </div>`;
 }
 
+export function tokenOptionsMarkup(c) {
+  const esc = c.esc;
+  const sections = c.sections?.length ? c.sections : [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }];
+  const secKey = `${c.kind}:${c.id}`;
+  const curSec = memberOf({ sections }, secKey);
+  const secOpts = sections.map((s) => `<option value="${esc(s.id)}" ${curSec === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  const face = c.img
+    ? `<img class="map-tok-dlg-ava" src="${esc(c.img)}" alt="">`
+    : `<span class="map-tok-dlg-ava empty">${esc(String(c.name || '?').slice(0, 2).toUpperCase())}</span>`;
+  const subtitle = c.kind === 'actor'
+    ? 'Freies NPC-Token'
+    : (c.isEnemy ? 'Gegner-Charakter' : (c.ownerName ? `Besitzer: ${c.ownerName}` : 'Charakter'));
+  const generalSec = c.kind === 'actor'
+    ? `<section class="map-tok-sec">
+        <h3>Allgemein</h3>
+        <label class="map-note">Tokenname
+          <input class="inp" data-map="actor-name" data-id="${esc(c.id)}" value="${esc(c.name || '')}" maxlength="40" placeholder="Tokenname...">
+        </label>
+      </section>`
+    : (c.href ? `<section class="map-tok-sec">
+        <h3>Charakter</h3>
+        <a class="btn" href="${esc(c.href)}">Charakterbogen öffnen</a>
+      </section>` : '');
+  const imgSec = c.kind === 'actor'
+    ? `<section class="map-tok-sec">
+        <h3>Tokenbild</h3>
+        <div class="map-tok-img-row">
+          ${face}
+          <div class="map-tok-img-acts">
+            <button type="button" class="btn map-img-btn" data-map="actor-img" data-id="${esc(c.id)}">${imgIcon()} Bild wählen</button>
+          </div>
+        </div>
+      </section>`
+    : `<section class="map-tok-sec">
+        <h3>Tokenbild</h3>
+        <div class="map-tok-img-row">
+          ${face}
+          <div class="map-tok-img-acts">
+            <button type="button" class="btn" data-map="char-sheet-img" data-id="${esc(c.id)}">Charakterbogen-Bild</button>
+            <button type="button" class="btn" data-map="char-own-img" data-id="${esc(c.id)}">Eigenes Bild</button>
+          </div>
+        </div>
+      </section>`;
+  const gmSecs = c.gm
+    ? `<section class="map-tok-sec">
+        <h3>Organisation</h3>
+        <label class="map-note">Abschnitt
+          <select class="inp" data-map="sec-move" data-key="${esc(secKey)}">${secOpts}</select>
+        </label>
+      </section>
+      <section class="map-tok-sec">
+        <h3>Sichtbarkeit &amp; Kontrolle</h3>
+        ${buildPermEditorHtml(c, c.kind, c.id, c.perm, c.isEnemy ? '' : (c.ownerName || ''))}
+      </section>`
+    : '';
+  const dangerSec = (c.gm && c.kind === 'actor')
+    ? `<section class="map-tok-sec danger">
+        <h3>Aktionen</h3>
+        <button type="button" class="btn btn-reset" data-map="actor-del" data-id="${esc(c.id)}">${c.delArmed ? 'Wirklich löschen?' : 'NPC-Token löschen'}</button>
+      </section>`
+    : '';
+  return `<div class="map-tok-dlg-head">
+      <div class="map-tok-dlg-title">
+        ${face}
+        <div>
+          <h2 id="mapTokOptTitle">${esc(c.name || 'Token')}</h2>
+          <p class="map-note">${esc(subtitle)}</p>
+        </div>
+      </div>
+      <button type="button" class="btn map-marker-x" data-map="tok-opts-close" aria-label="Schließen">✕</button>
+    </div>
+    <div class="map-tok-dlg-body">
+      ${generalSec}
+      ${imgSec}
+      ${gmSecs}
+      ${dangerSec}
+    </div>
+    <div class="map-tok-dlg-foot">
+      <button type="button" class="btn btn-pri" data-map="tok-opts-close">Fertig</button>
+    </div>`;
+}
+
 function lookup(c, key) {
   const [kind, id] = String(key).split(':');
-  const sections = c.sections.length ? c.sections : [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }];
   if (kind === 'char') {
     const ch = c.chars.find((x) => x.id === id);
     if (!ch) return null;
@@ -148,16 +232,11 @@ function lookup(c, key) {
     const canCtrl = c.gm || Boolean(c.canCtrlChar && c.canCtrlChar(ch.id));
     const perm = c.gm && c.getPerm ? c.getPerm('char', ch.id) : { visMode: 'all', visUsers: [], ctrlMode: 'default', ctrlUsers: [] };
     const ownerName = c.ownerOf ? c.ownerOf(ch.id) : '';
-    const opts = sections.map((s) => `<option value="${c.esc(s.id)}" ${memberOf(c, 'char:' + ch.id) === s.id ? 'selected' : ''}>${c.esc(s.name)}</option>`).join('');
-    const extra = mine ? `<details class="map-more"><summary>${c.gm ? 'Token-Optionen' : 'Tokenbild'}</summary>
-        <button type="button" class="btn" data-map="char-sheet-img" data-id="${c.esc(ch.id)}">Charakterbogen-Bild</button>
-        <button type="button" class="btn" data-map="char-own-img" data-id="${c.esc(ch.id)}">Eigenes Bild</button>
-        ${c.gm ? `<label class="map-note">Abschnitt<select class="inp" data-map="sec-move" data-key="char:${c.esc(ch.id)}">${opts}</select></label>${buildPermEditorHtml(c, 'char', ch.id, perm, isEnemy ? '' : ownerName)}` : ''}
-      </details>` : '';
     const imgId = c.charImage(ch.id);
     const showHref = !isEnemy || c.gm;
     return {
       id: ch.id,
+      tokKind: 'char',
       secKey: 'char:' + ch.id,
       name: ch.name || 'Charakter',
       img: imgId ? c.image(imgId) : c.portrait(ch.id),
@@ -165,34 +244,27 @@ function lookup(c, key) {
       drag: 'token',
       href: showHref ? `?char=${encodeURIComponent(ch.id)}` : '',
       canControl: canCtrl,
+      canOpts: Boolean(mine),
       isEnemy,
-      dotsHtml: c.gm ? buildPermDots(c, perm, isEnemy ? '' : ownerName) : '',
-      extra
+      dotsHtml: c.gm ? buildPermDots(c, perm, isEnemy ? '' : ownerName) : ''
     };
   }
   const a = (c.actors || []).find((x) => x.id === id);
   if (!a) return null;
   const canCtrl = c.gm || Boolean(a.canControl || (c.canCtrlActor && c.canCtrlActor(a.id)));
   const perm = c.gm && c.getPerm ? c.getPerm('actor', a.id) : { visMode: a.show ? 'all' : 'none', visUsers: [], ctrlMode: 'default', ctrlUsers: [] };
-  const opts = sections.map((s) => `<option value="${c.esc(s.id)}" ${memberOf(c, 'actor:' + a.id) === s.id ? 'selected' : ''}>${c.esc(s.name)}</option>`).join('');
-  const extra = c.gm ? `<details class="map-more"><summary>Token-Optionen</summary>
-      <input class="inp" data-map="actor-name" data-id="${c.esc(a.id)}" value="${c.esc(a.name || '')}" maxlength="40" placeholder="Tokenname...">
-      <button type="button" class="btn map-img-btn" data-map="actor-img" data-id="${c.esc(a.id)}" aria-label="Bild">${imgIcon()} Bild</button>
-      <label class="map-note">Abschnitt<select class="inp" data-map="sec-move" data-key="actor:${c.esc(a.id)}">${opts}</select></label>
-      ${buildPermEditorHtml(c, 'actor', a.id, perm, '')}
-      <button type="button" class="btn btn-reset" data-map="actor-del" data-id="${c.esc(a.id)}">Löschen</button>
-    </details>` : '';
   return {
     id: a.id,
+    tokKind: 'actor',
     secKey: 'actor:' + a.id,
     name: a.name || 'Token',
     img: a.imgId && c.image ? c.image(a.imgId) : '',
     imgId: a.imgId || '',
     drag: 'actor',
     canControl: canCtrl,
+    canOpts: Boolean(c.gm),
     isActor: true,
-    dotsHtml: c.gm ? buildPermDots(c, perm, '') : '',
-    extra
+    dotsHtml: c.gm ? buildPermDots(c, perm, '') : ''
   };
 }
 
@@ -205,11 +277,109 @@ function imgIcon() {
 }
 
 export function galleryMarkup(c) {
-  const items = (c.items || []).map((g) => `<div class="map-row" draggable="true" data-drag-kind="gallery" data-id="${c.esc(g.id)}" data-label="${c.esc(g.name || 'Bild')}">
-      ${c.image(g.id) ? `<img class="map-avatar" draggable="false" src="${c.esc(c.image(g.id))}" alt="">` : `<span class="map-avatar"></span>`}
-      <span class="map-name">${c.esc(g.name || 'Bild')}</span>
-    </div>`).join('');
-  return `<p class="map-note">Jedes hochgeladene Bild dieser Kampagne.</p><div class="map-list">${items || '<p class="map-note">Noch keine Bilder.</p>'}</div><button type="button" class="btn" data-map="gallery-add">Bild laden</button>`;
+  const esc = c.esc;
+  const folders = Array.isArray(c.folders) ? c.folders : [];
+  const selFolder = c.selectedFolder ?? '__all__';
+  const sort = c.sort || 'date-desc';
+  const folderNameById = new Map(folders.map((f) => [f.id, f.name]));
+  const counts = c.counts || {};
+  const folderRows = folders.map((f) => {
+    const editing = c.editingFolderId === f.id;
+    const armed = c.delArmFolderId === f.id;
+    const inner = editing
+      ? `<input class="inp map-fld-inp" data-map="gfld-name" data-id="${esc(f.id)}" value="${esc(f.name)}" maxlength="40" aria-label="Ordnername"><button type="button" class="btn map-fld-act" data-map="gfld-save" data-id="${esc(f.id)}" aria-label="Speichern">${checkIcon()}</button>`
+      : `<button type="button" class="map-fld-btn" data-map="gfld-select" data-id="${esc(f.id)}"><span class="map-fld-ico" aria-hidden="true">📁</span><span class="map-fld-label">${esc(f.name)}</span><span class="map-fld-cnt">${counts[f.id] || 0}</span></button>
+         <span class="map-fld-tools">
+           <button type="button" class="map-fld-act" data-map="gfld-edit" data-id="${esc(f.id)}" title="Ordner umbenennen" aria-label="Ordner umbenennen">${penIcon()}</button>
+           <button type="button" class="map-fld-act del ${armed ? 'armed' : ''}" data-map="gfld-del" data-id="${esc(f.id)}" title="${armed ? 'Klick bestätigen: Bilder landen in der Hauptebene!' : 'Ordner löschen (Bilder bleiben erhalten)'}" aria-label="Ordner löschen">${armed ? '✓' : '✕'}</button>
+         </span>`;
+    return `<div class="map-gal-fld ${selFolder === f.id ? 'on' : ''}" data-gal-folder-drop="${esc(f.id)}">${inner}</div>`;
+  }).join('');
+  const items = (c.items || []).map((g) => {
+    const fTag = selFolder === '__all__' && g.folderId && folderNameById.has(g.folderId)
+      ? `<small class="map-gal-ftag">📁 ${esc(folderNameById.get(g.folderId))}</small>`
+      : '';
+    return `<div class="map-row map-gal-row" draggable="true" data-drag-kind="gallery" data-id="${esc(g.id)}" data-label="${esc(g.name || 'Bild')}">
+      ${c.image(g.id) ? `<img class="map-avatar" draggable="false" src="${esc(c.image(g.id))}" alt="">` : `<span class="map-avatar"></span>`}
+      <span class="map-gal-info"><span class="map-name">${esc(g.name || 'Bild')}</span>${fTag}</span>
+      <button type="button" class="btn map-tok-gear ${c.activeGalId === g.id ? 'on' : ''}" data-map="gal-opts" data-id="${esc(g.id)}" title="Bildoptionen & Originalgröße" aria-label="Bildoptionen">⚙</button>
+    </div>`;
+  }).join('');
+  return `<div class="map-gal-head">
+      <div class="map-gal-actions">
+        <button type="button" class="btn btn-pri" data-map="gallery-add">+ Bild laden</button>
+        <button type="button" class="btn" data-map="gfld-add">+ Ordner</button>
+      </div>
+      <label class="map-note map-gal-sort">Sortierung
+        <select class="inp" data-map="gal-sort" aria-label="Galerie sortieren">
+          <option value="date-desc" ${sort === 'date-desc' ? 'selected' : ''}>Uploaddatum (Neueste)</option>
+          <option value="date-asc" ${sort === 'date-asc' ? 'selected' : ''}>Uploaddatum (Älteste)</option>
+          <option value="name-asc" ${sort === 'name-asc' ? 'selected' : ''}>Alphabetisch (A–Z)</option>
+          <option value="name-desc" ${sort === 'name-desc' ? 'selected' : ''}>Alphabetisch (Z–A)</option>
+        </select>
+      </label>
+    </div>
+    <div class="map-gal-folders" aria-label="Galerie-Ordner">
+      <div class="map-gal-fld ${selFolder === '__all__' ? 'on' : ''}">
+        <button type="button" class="map-fld-btn" data-map="gfld-select" data-id="__all__"><span class="map-fld-ico" aria-hidden="true">🖼️</span><span class="map-fld-label">Alle Bilder</span><span class="map-fld-cnt">${c.totalCount || 0}</span></button>
+      </div>
+      <div class="map-gal-fld ${selFolder === '' ? 'on' : ''}" data-gal-folder-drop="">
+        <button type="button" class="map-fld-btn" data-map="gfld-select" data-id=""><span class="map-fld-ico" aria-hidden="true">🏠</span><span class="map-fld-label">Hauptebene</span><span class="map-fld-cnt">${c.rootCount || 0}</span></button>
+      </div>
+      ${folderRows}
+    </div>
+    <p class="map-note">Ziehe Bilder auf die Karte zum Platzieren oder auf einen Ordner zum Verschieben.</p>
+    <div class="map-list">${items || '<p class="map-note">Keine Bilder in diesem Ordner.</p>'}</div>`;
+}
+
+export function galleryModalMarkup(c) {
+  const esc = c.esc;
+  const g = c.item;
+  const folders = Array.isArray(c.folders) ? c.folders : [];
+  const curFid = String(g.folderId || '');
+  const folderOpts = `<option value="" ${curFid === '' ? 'selected' : ''}>Hauptebene (Kein Ordner)</option>`
+    + folders.map((f) => `<option value="${esc(f.id)}" ${curFid === f.id ? 'selected' : ''}>📁 ${esc(f.name)}</option>`).join('');
+  const metaParts = [];
+  if (c.natW && c.natH) metaParts.push(`${c.natW} × ${c.natH} px`);
+  if (c.formatLabel) metaParts.push(c.formatLabel);
+  if (c.sizeKb) metaParts.push(`${c.sizeKb} KB`);
+  if (c.dateStr) metaParts.push(c.dateStr);
+  const fitCls = c.fitMode ? 'fit' : 'orig';
+  const imgTag = c.url
+    ? `<img class="map-gal-img ${fitCls}" src="${esc(c.url)}" alt="${esc(g.name || 'Bild')}" ${!c.fitMode && c.natW && c.natH ? `width="${c.natW}" height="${c.natH}"` : ''}>`
+    : '<p class="map-note">Lade Bild…</p>';
+  return `<div class="map-tok-dlg-head">
+      <div class="map-tok-dlg-title">
+        <div>
+          <h2 id="mapGalDlgTitle">${esc(g.name || 'Bild')}</h2>
+          <p class="map-note">${esc(metaParts.join(' · ') || 'Galeriebild')}</p>
+        </div>
+      </div>
+      <div class="map-gal-head-acts">
+        <button type="button" class="btn" data-map="gal-fit-toggle" title="Zwischen Originalgröße und Einpassen wechseln">${c.fitMode ? '100% Original' : 'Einpassen'}</button>
+        <button type="button" class="btn map-marker-x" data-map="gal-close" aria-label="Schließen">✕</button>
+      </div>
+    </div>
+    <div class="map-gal-stage ${fitCls}">
+      ${imgTag}
+    </div>
+    <div class="map-gal-ctrl">
+      <div class="map-gal-row-ctrl">
+        <label class="map-note map-gal-field">Name
+          <div class="map-gal-inline">
+            <input id="mapGalRename" class="inp" maxlength="48" value="${esc(g.name || 'Bild')}" data-id="${esc(g.id)}">
+            <button type="button" class="btn" data-map="gal-rename" data-id="${esc(g.id)}">Umbenennen</button>
+          </div>
+        </label>
+        <label class="map-note map-gal-field">Ordner
+          <select class="inp" data-map="gal-folder-pick" data-id="${esc(g.id)}">${folderOpts}</select>
+        </label>
+      </div>
+      <div class="map-gal-foot-acts">
+        <button type="button" class="btn btn-pri" data-map="gal-download" data-id="${esc(g.id)}">⬇ Herunterladen${c.formatLabel ? ` (${esc(c.formatLabel)})` : ''}</button>
+        <button type="button" class="btn btn-reset" data-map="gal-del" data-id="${esc(g.id)}">🗑 Löschen</button>
+      </div>
+    </div>`;
 }
 
 export function mapSettingsMarkup(c) {
@@ -218,17 +388,19 @@ export function mapSettingsMarkup(c) {
     const label = { lp: 'LP', mlp: 'mLP', ap: 'AP', map: 'mAP' }[k];
     return `<label class="map-note">${label} <input type="color" data-map="res-color" data-key="${k}" value="${c.resColors[k] || c.fallback[k]}"></label>`;
   }).join('');
-  const objs = (c.objects || []).map((o) => `<div class="map-row">
-    <button type="button" data-map="z-step" data-dir="-1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach hinten">↑</button>
-    <button type="button" data-map="z-step" data-dir="1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach vorne">↓</button>
+  const layerLabel = { play: 'Token', map: 'Map', gm: 'GM' };
+  const objs = (c.objects || []).map((o) => `<div class="map-row ${c.selectedId === o.id ? 'on' : ''}">
+    <button type="button" data-map="z-step" data-dir="1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach vorne" title="Nach vorne">↑</button>
+    <button type="button" data-map="z-step" data-dir="-1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach hinten" title="Nach hinten">↓</button>
     <button type="button" data-map="select-obj" data-id="${c.esc(o.id)}" data-layer="${o.layer}"><span>${c.esc(o.label)}</span></button>
+    <span class="map-note">${layerLabel[o.layer] || o.layer}</span>
     <button type="button" class="btn" data-map="del" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Löschen">✕</button>
   </div>`).join('');
   const face = c.thumb ? `<img src="${c.esc(c.thumb)}" alt="">` : mapIcon();
   const curFid = String(c.currentFolderId || '');
   const folderOpts = `<option value="" ${curFid === '' ? 'selected' : ''}>Hauptebene (Kein Ordner)</option>`
     + (c.folderOptions || []).map((f) => `<option value="${c.esc(f.id)}" ${curFid === f.id ? 'selected' : ''}>${c.esc(f.label)}</option>`).join('');
-  return `<div class="map-thumb-edit">${face}<div><p class="map-note">Thumbnail</p><button type="button" class="btn" data-map="thumb-pick">Bild wählen</button><button type="button" class="btn" data-map="thumb-clear">Standard-Icon</button></div></div>
+  return `<div class="map-thumb-edit">${face}<div><p class="map-note">Thumbnail (1:1 Einpassung)</p><button type="button" class="btn" data-map="thumb-pick">Bild wählen</button><button type="button" class="btn" data-map="thumb-clear">Standard-Icon</button></div></div>
     <label class="map-note">Name <input id="mapName" class="inp" maxlength="48" value="${c.esc(s.name)}"></label>
     <label class="map-note">Ordner <select id="mapFolderPick" class="inp" data-map="map-folder-pick">${folderOpts}</select></label>
     <button type="button" class="btn ${s.gridOn ? 'on' : ''}" data-map="grid">${s.gridOn ? 'Raster an' : 'Raster aus'}</button>
@@ -239,7 +411,7 @@ export function mapSettingsMarkup(c) {
     <label class="map-note">Rasterfarbe <input id="mapGridColor" type="color" value="${s.grid}"></label>
     <h2>Ressourcenfarben</h2><div class="map-color-grid">${colors}</div>
     <p class="map-note">Wer welche Karte sieht, steht oben bei den Spielern. „Alle Spieler“ auf eine Karte ziehen ist der Normalfall.</p>
-    <section class="map-sec"><button type="button" class="btn" data-map="obj-folder">${c.objOpen ? '▾' : '▸'} Objekte</button>
+    <section class="map-sec"><button type="button" class="btn" data-map="obj-folder" aria-expanded="${c.objOpen ? 'true' : 'false'}">${c.objOpen ? '▾' : '▸'} Objekte (${(c.objects || []).length})</button>
       <div class="map-list" ${c.objOpen ? '' : 'hidden'}>${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div></section>
     <div class="map-gear-actions">
       <button type="button" class="btn" data-map="dup-map">📋 Karte duplizieren</button>
@@ -274,7 +446,7 @@ export function optMarkup(c) {
       ? ''
       : `<div class="map-widths"><button type="button" class="btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect">Quadrat</button><button type="button" class="btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle">Kreis</button>${c.editing ? '' : `<button type="button" class="btn ${c.shapeKind === 'polygon' ? 'on' : ''}" data-map="shape-kind" data-kind="polygon">Polygon</button>`}</div>`;
     const polyHint = !c.editing && c.shapeKind === 'polygon'
-      ? '<p class="map-note">Linksklick setzt Punkte · Shift = Raster · Startpunkt schließt · Enter/Esc beendet.</p>'
+      ? '<p class="map-note">Linksklick setzt Punkte · Shift = Raster · Shift+Alt (oder Raster aus) = frei gerade · Startpunkt schließt · Enter/Esc beendet.</p>'
       : '';
     return optShell(`<p class="map-note">${c.editing ? (c.shapeKind === 'polygon' ? '✏️ Polygon bearbeiten' : '✏️ Form bearbeiten') : 'Form'}</p>
       ${kindBtns}${polyHint}
@@ -294,7 +466,7 @@ export function optMarkup(c) {
       <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="underline" ${c.underline ? 'checked' : ''}>Unterstrichen</label>`, editAttr);
   }
   if (tool === 'paint' || tool === 'stroke') {
-    return optShell(`<p class="map-note">${c.editing ? '✏️ Pinselstrich bearbeiten' : `Malen${editTag}`}</p>${colors}${opHtml}<p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>${c.editing ? '' : '<p class="map-note">Shift gedrückt halten = gerade Linie am Raster.</p>'}`, editAttr);
+    return optShell(`<p class="map-note">${c.editing ? '✏️ Pinselstrich bearbeiten' : `Malen${editTag}`}</p>${colors}${opHtml}<p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>${c.editing ? '' : '<p class="map-note">Shift = gerade am Raster · Shift+Alt (oder Raster aus) = frei gerade.</p>'}`, editAttr);
   }
   return '';
 }
