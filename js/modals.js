@@ -1768,16 +1768,48 @@ export function renderAdminPanelModalHtml(){
   const swipeStripHtml=mob?'<div class="admin-swipe-strip" aria-hidden="true"><div class="ctx-sheet-handle" style="margin:0 auto"></div></div>':'';
   return `<div data-action="close-modal-bg" class="modal-backdrop"><div id="adminPanelModal" class="card modal-panel admin-modal-panel max-w-3xl p-0 shadow-2xl">${swipeStripHtml}<div class="modal-hdr ${mob?'admin-swipe-hdr':''} z-10 flex items-start sm:items-center justify-between gap-2 px-3.5 sm:px-5 pb-3 sm:pb-3.5 border-b bdr-line shrink-0" style="background:var(--surf2)"><div class="min-w-0 flex-1"><h2 class="text-base sm:text-lg font-extrabold break-words">${titleHtml}</h2><p class="text-xs t-mut break-words">${subHtml}</p></div><div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0"><button type="button" data-action="close-modal" aria-label="Schließen" class="btn min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 py-1 px-2.5 font-black shrink-0">✕</button></div></div><div class="modal-body p-3.5 sm:p-5 space-y-4 text-xs sm:text-sm min-w-0">${bodyHtml}</div><div class="modal-foot z-10 px-3.5 sm:px-5 pt-3 border-t bdr-line flex flex-wrap items-center justify-end gap-2 shrink-0" style="background:var(--surf2)">${footHtml}</div></div></div>`;
 }
+let modalFocusReturn=null;
+function rememberModalFocus(){
+  const ae=document.activeElement;
+  if(ae&&ae!==document.body&&!ae.closest?.('#modalMount')) modalFocusReturn=ae;
+}
+function restoreModalFocus(){
+  const el=modalFocusReturn;
+  modalFocusReturn=null;
+  if(!el||!el.isConnected||typeof el.focus!=='function') return;
+  requestAnimationFrame(()=>{ try{ el.focus({preventScroll:true}); }catch(e){} });
+}
+function focusModalDialog(root){
+  const dlg=root?.querySelector?.('[role="dialog"]');
+  const focusEl=dlg?.querySelector('input,select,textarea,button,[href]');
+  if(!focusEl) return;
+  requestAnimationFrame(()=>{ try{ focusEl.focus({preventScroll:true}); }catch(e){} });
+}
+function markModalDialog(root){
+  const panel=root?.querySelector?.('.modal-panel');
+  if(!panel) return;
+  panel.setAttribute('role','dialog');
+  panel.setAttribute('aria-modal','true');
+  const title=panel.querySelector('h2');
+  if(title){
+    if(!title.id) title.id='modalTitle';
+    panel.setAttribute('aria-labelledby', title.id);
+  }
+}
 export function renderModal(fromRenderAll=false,resetScroll=false){
   hooks.hideTooltip?.();
   cleanupModalSwipe();
   const m=$('modalMount');
   syncBodyScrollLock();
   if(!UI.modal){
+    const wasOpen=Boolean(m&&m.childElementCount);
     if(m){m.innerHTML=''; m.dataset.lastModalKey='';}
+    if(wasOpen) restoreModalFocus();
     if(UI.inLobby&&!fromRenderAll){renderHeader();hooks.renderMain?.();}
     return;
   }
+  const opening=!m?.childElementCount;
+  if(opening) rememberModalFocus();
   const nextKey=getActiveModalScrollKey();
   const sameModalCtx=!resetScroll&&Boolean(m&&m.childElementCount>0&&m.dataset.lastModalKey&&m.dataset.lastModalKey===nextKey);
   const snap=sameModalCtx?captureScrollState(m):{winX:window.scrollX,winY:window.scrollY,rootTop:0,rootLeft:0,byKey:new Map(),yList:[],xList:[],anyScrolled:[]};
@@ -1802,6 +1834,8 @@ export function renderModal(fromRenderAll=false,resetScroll=false){
         setModalSwipeCleanup(bindSwipeDownClose(adminPanelEl,'.admin-swipe-strip, .admin-swipe-hdr',()=>closeActiveModal()));
       }
     }
+    markModalDialog(m);
+    if((opening||resetScroll)&&!sameModalCtx) focusModalDialog(m);
   }
 }
 export function renderAdminIconsModalHtml(){
