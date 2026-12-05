@@ -1,5 +1,5 @@
 import {
-  ATTRS, CRIT_SEQ, WIN_DEFAULTS, SK_RANKS, DEF_HZ, HZ_SIZE_OPTS
+  ATTRS, CRIT_SEQ, WIN_DEFAULTS, DEF_HZ, HZ_SIZE_OPTS
 } from './constants.js';
 import {
   $, uid, esc, toInt, fmtSign

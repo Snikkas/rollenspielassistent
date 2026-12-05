@@ -2,13 +2,13 @@ import {
   STATUS_DEFS, WIN_DEFAULTS
 } from './constants.js';
 import {
-  $, uid, esc, clone, toInt, fmtSign
+  $, uid, esc, toInt, fmtSign
 } from './utils.js';
 import {
   hooks
 } from './ui-hooks.js';
 import {
-  S, D, CN, LD, INI, FBW, UI, CLOUD, LIVE_TAB_ID,
+  S, D, INI, UI, CLOUD, LIVE_TAB_ID,
   normalizeInitiativeState, normalizeInitiativeEntry,
   getCampaigns, getActiveLiveCampaignId, getCharCampaignId, getCharOwner,
   getInitiativeCampaignsForChar,
