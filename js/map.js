@@ -461,6 +461,12 @@ function findObj(layer, id) {
   }
   return null;
 }
+function nextTopZ(layer) {
+  const bag = layerDoc(layer);
+  if (!bag) return 1;
+  const zs = ['tokens', 'shapes', 'images', 'texts', 'strokes'].flatMap((k) => (bag[k] || []).map((o) => toInt(o?.z, 0)));
+  return (zs.length ? Math.max(0, ...zs) : 0) + 1;
+}
 function moveLocal(id, from, to) {
   if (!id || !from || !to || from === to) return false;
   const src = layerDoc(from);
@@ -485,6 +491,21 @@ function moveLocal(id, from, to) {
     if (M.selectedId === id) M.selectedId = M.sel[0] || '';
   }
   return true;
+}
+function moveLocalBatch(ids, from, to) {
+  if (!Array.isArray(ids) || !ids.length || !from || !to || from === to) return [];
+  const entries = [...new Set(ids.filter(Boolean))]
+    .map((id, idx) => {
+      const h = findObj(from, id);
+      return h ? { id, idx, z: toInt(h.obj?.z, 0) } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => (a.z - b.z) || (a.idx - b.idx));
+  const movedIds = [];
+  entries.forEach((e) => {
+    if (moveLocal(e.id, from, to)) movedIds.push(e.id);
+  });
+  return movedIds;
 }
 function allLayerHits(layer = M.layer) {
   const bag = layerDoc(layer);
@@ -1053,7 +1074,7 @@ function tokenHtml(t, layer) {
 }
 function imageHtml(im, layer) {
   const src = M.images.get(im.imgId) || '';
-  return `<div class="map-hit map-img ${picked(im.id) ? 'on' : ''}" data-id="${esc(im.id)}" data-kind="image" data-layer="${layer}" style="left:${im.x}px;top:${im.y}px;width:${im.w}px;height:${im.h}px">${src ? `<img src="${esc(src)}" alt="">` : ''}</div>`;
+  return `<div class="map-hit map-img ${picked(im.id) ? 'on' : ''}" data-id="${esc(im.id)}" data-kind="image" data-layer="${layer}" style="left:${im.x}px;top:${im.y}px;width:${im.w}px;height:${im.h}px;z-index:${toInt(im.z, 0)};transform:rotate(${nnum(im.rot)}deg)">${src ? `<img src="${esc(src)}" alt="">` : ''}</div>`;
 }
 function shapeHtml(s, layer) {
   if (s.kind === 'polygon' && Array.isArray(s.points) && s.points.length >= 2) {
@@ -1079,7 +1100,7 @@ function shapeHtml(s, layer) {
 }
 function textHtml(t, layer) {
   const editing = M.editText === t.id;
-  const style = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;color:${hexOk(t.color) ? t.color : '#0f172a'};opacity:${objOpacity(t)};font-size:${toInt(t.size, 18)}px;font-weight:${t.bold ? 800 : 500};font-style:${t.italic ? 'italic' : 'normal'};text-decoration:${t.underline ? 'underline' : 'none'};z-index:${toInt(t.z, 2)};transform:rotate(${nnum(t.rot)}deg);border:none;background:transparent`;
+  const style = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;color:${hexOk(t.color) ? t.color : '#0f172a'};opacity:${objOpacity(t)};font-size:${toInt(t.size, 18)}px;font-weight:${t.bold ? 800 : 500};font-style:${t.italic ? 'italic' : 'normal'};text-decoration:${t.underline ? 'underline' : 'none'};z-index:${toInt(t.z, 0)};transform:rotate(${nnum(t.rot)}deg);border:none;background:transparent`;
   const inner = editing ? `<textarea class="map-text-edit" data-id="${esc(t.id)}" data-layer="${layer}">${esc(t.text || '')}</textarea>` : esc(t.text || '');
   return `<div class="map-hit map-text ${picked(t.id) ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="text" data-layer="${layer}" style="${style}">${inner}</div>`;
 }
@@ -1095,8 +1116,8 @@ function propsHtml(bag, layer) {
     ...(bag.images || []).map((im) => ({ z: toInt(im.z, 0), html: imageHtml(im, layer) })),
     ...(bag.shapes || []).map((s) => ({ z: toInt(s.z, 0), html: shapeHtml(s, layer) })),
     ...(bag.strokes || []).map((s) => ({ z: toInt(s.z, 0), html: strokeHitHtml(s, layer) })),
-    ...(bag.tokens || []).map((t) => ({ z: toInt(t.z, 1), html: tokenHtml(t, layer) })),
-    ...(bag.texts || []).map((t) => ({ z: toInt(t.z, 2), html: textHtml(t, layer) }))
+    ...(bag.tokens || []).map((t) => ({ z: toInt(t.z, 0), html: tokenHtml(t, layer) })),
+    ...(bag.texts || []).map((t) => ({ z: toInt(t.z, 0), html: textHtml(t, layer) }))
   ];
   return items.sort((a, b) => a.z - b.z).map((x) => x.html).join('');
 }
@@ -1127,7 +1148,7 @@ function fillWorld() {
   const bgId = M.scene.settings?.bgImageId || '';
   const bgSrc = bgId ? (M.images.get(bgId) || '') : '';
   const gm = canControl() ? M.gm : null;
-  world.innerHTML = `${bgSrc ? `<img class="map-bg" alt="" src="${esc(bgSrc)}" width="${w}" height="${h}">` : ''}<div class="map-props">${propsHtml(visibleBag(M.scene.map), 'map')}${propsHtml(visibleBag(M.scene.play), 'play')}</div>${gm ? `<div class="map-gm-wrap"><div class="map-props">${propsHtml(M.gm, 'gm')}</div></div>` : ''}`;
+  world.innerHTML = `${bgSrc ? `<img class="map-bg" alt="" src="${esc(bgSrc)}" width="${w}" height="${h}">` : ''}<div class="map-layer map-layer-map"><div class="map-props">${propsHtml(visibleBag(M.scene.map), 'map')}</div></div><div class="map-layer map-layer-play"><div class="map-props">${propsHtml(visibleBag(M.scene.play), 'play')}</div></div>${gm ? `<div class="map-gm-wrap"><div class="map-props">${propsHtml(M.gm, 'gm')}</div></div>` : ''}`;
   applyCam();
   syncPop();
   if (M.markerDlg) fillMarkerDlg();
@@ -2273,11 +2294,15 @@ function pasteAt(at) {
   const ids = [];
   const ops = [];
   const grpMap = new Map();
-  M.clip.forEach((row) => {
+  const orderedClip = M.clip.slice().sort((a, b) => toInt(a?.obj?.z, 0) - toInt(b?.obj?.z, 0));
+  const topZByLayer = {};
+  orderedClip.forEach((row) => {
     const obj = JSON.parse(JSON.stringify(row.obj));
     obj.id = newId(row.key === 'tokens' ? 'tok_' : row.key === 'shapes' ? 'shp_' : row.key === 'texts' ? 'txt_' : row.key === 'images' ? 'imo_' : 'stk_');
     obj.seq = 1;
     obj.owner = low(CLOUD.currentUser);
+    if (topZByLayer[row.layer] === undefined) topZByLayer[row.layer] = nextTopZ(row.layer);
+    obj.z = topZByLayer[row.layer]++;
     if (obj.groupId) {
       if (!grpMap.has(obj.groupId)) grpMap.set(obj.groupId, newId('grp_'));
       obj.groupId = grpMap.get(obj.groupId);
@@ -2431,6 +2456,7 @@ function placeToken(charId, label, at, extra = {}) {
     bars: Array.isArray(def.bars) && def.bars.length ? def.bars.slice() : ['lp', 'mlp'],
     barPlace: ['below', 'above', 'over-top', 'over-bottom'].includes(def.barPlace) ? def.barPlace : 'below',
     namePlace: def.namePlace === 'above' ? 'above' : 'below',
+    z: nextTopZ('play'),
     seq: 1,
     owner: low(CLOUD.currentUser)
   };
@@ -2454,6 +2480,8 @@ function placeImage(at) {
     y: at.y - pending.h / 2,
     w: pending.w,
     h: pending.h,
+    z: nextTopZ(M.layer),
+    rot: 0,
     seq: 1,
     owner: low(CLOUD.currentUser)
   };
@@ -2462,6 +2490,7 @@ function placeImage(at) {
   M.tool = 'select';
   fillWorld();
   commit({ kind: 'putImage', layer: M.layer, image });
+  rememberNew(M.layer, image.id, 'image');
 }
 async function setBackground() {
   const pending = M.place;
@@ -2813,7 +2842,7 @@ function finishPolygon(closed) {
     opacity: objOpacity({ opacity: M.opacity }),
     owner: low(CLOUD.currentUser),
     seq: 1,
-    z: 0,
+    z: nextTopZ(layer),
     rot: 0
   };
   syncPolyBounds(shape);
@@ -3420,11 +3449,12 @@ function writeBox(obj, kind, box) {
 function commitPaint(points, layer) {
   const strokes = [];
   const op = objOpacity({ opacity: M.opacity });
+  let topZ = nextTopZ(layer);
   for (let i = 0; i < points.length - 1;) {
     const end = Math.min(points.length, i + 200);
     const slice = points.slice(i, end);
     if (slice.length >= 2) {
-      const stroke = { id: newId('stk_'), color: M.color, width: M.width, opacity: op, points: slice, owner: low(CLOUD.currentUser), seq: 1, z: 0, rot: 0 };
+      const stroke = { id: newId('stk_'), color: M.color, width: M.width, opacity: op, points: slice, owner: low(CLOUD.currentUser), seq: 1, z: topZ++, rot: 0 };
       addLocal(layer, 'strokes', stroke);
       strokes.push(stroke);
     }
@@ -3483,7 +3513,7 @@ function placeShape(a, b, alt) {
   if (raw.w < 8) return;
   const free = Boolean(alt) || !M.scene?.settings?.gridOn;
   const box = snapBox(raw, free);
-  const shape = { id: newId('shp_'), kind: M.shapeKind === 'circle' ? 'circle' : 'rect', x: box.x, y: box.y, w: box.w, h: box.h, color: M.color, fill: M.fill, width: M.width, opacity: objOpacity({ opacity: M.opacity }), owner: low(CLOUD.currentUser), seq: 1, z: 0, rot: 0 };
+  const shape = { id: newId('shp_'), kind: M.shapeKind === 'circle' ? 'circle' : 'rect', x: box.x, y: box.y, w: box.w, h: box.h, color: M.color, fill: M.fill, width: M.width, opacity: objOpacity({ opacity: M.opacity }), owner: low(CLOUD.currentUser), seq: 1, z: nextTopZ(M.layer), rot: 0 };
   addLocal(M.layer, 'shapes', shape);
   fillWorld();
   commit({ kind: 'putShape', layer: M.layer, shape });
@@ -3507,9 +3537,10 @@ function beginTextEdit(id) {
   });
 }
 function placeText(at) {
-  const text = { id: newId('txt_'), x: at.x, y: at.y, w: 220, h: 72, text: '', size: clamp(toInt(M.font, 18), 10, 96), bold: Boolean(M.bold), italic: Boolean(M.italic), underline: Boolean(M.underline), color: hexOk(M.color) ? M.color : '#0f172a', opacity: objOpacity({ opacity: M.opacity }), owner: low(CLOUD.currentUser), seq: 1, z: 2 };
+  const text = { id: newId('txt_'), x: at.x, y: at.y, w: 220, h: 72, text: '', size: clamp(toInt(M.font, 18), 10, 96), bold: Boolean(M.bold), italic: Boolean(M.italic), underline: Boolean(M.underline), color: hexOk(M.color) ? M.color : '#0f172a', opacity: objOpacity({ opacity: M.opacity }), owner: low(CLOUD.currentUser), seq: 1, z: nextTopZ(M.layer) };
   addLocal(M.layer, 'texts', text);
   commit({ kind: 'putText', layer: M.layer, text });
+  rememberNew(M.layer, text.id, 'text');
   beginTextEdit(text.id);
 }
 
@@ -3922,16 +3953,17 @@ function onClick(e) {
     if (!from || !to || from === to) return;
     const curSel = (M.sel || []).includes(b.dataset.id) ? expandGroupIds(M.sel, from) : expandGroupIds([b.dataset.id], from);
     const ids = curSel.length ? curSel : [b.dataset.id];
-    const ops = [];
-    ids.forEach((oid) => {
-      if (moveLocal(oid, from, to)) ops.push({ kind: 'setLayer', id: oid, from, to, layer: to });
-    });
+    const movedIds = moveLocalBatch(ids, from, to);
+    if (!movedIds.length) return;
     hideFloats();
     syncChrome();
     syncMask();
     fillWorld();
     fillSide();
-    commitSequential(ops).then((data) => { if (data) { syncChrome(); fillWorld(); fillSide(); } });
+    fillGear();
+    commit({ kind: 'setLayer', id: movedIds[0], ids: movedIds, from, to, layer: to }).then((data) => {
+      if (data) { syncChrome(); fillWorld(); fillSide(); fillGear(); }
+    });
     return;
   }
   if (act === 'group-sel') {
@@ -3972,15 +4004,47 @@ function onClick(e) {
     return;
   }
   if (act === 'z-front' || act === 'z-back') {
-    const hit = findObj(b.dataset.layer, b.dataset.id);
+    const layer = b.dataset.layer || M.layer;
+    const hit = findObj(layer, b.dataset.id);
     if (!hit) return;
-    const bag = layerDoc(hit.layer);
-    const zs = ['tokens', 'shapes', 'images', 'texts', 'strokes'].flatMap((k) => (bag?.[k] || []).map((o) => toInt(o?.z, 0)));
-    hit.obj.z = act === 'z-front' ? Math.max(0, ...zs) + 1 : Math.min(0, ...zs) - 1;
-    hit.obj.seq = (hit.obj.seq || 0) + 1;
-    commit({ kind: 'resize', layer: hit.layer, id: hit.obj.id, x: hit.obj.x, y: hit.obj.y, w: hit.obj.w || 64, h: hit.obj.h || 64, z: hit.obj.z, seq: hit.obj.seq });
+    const rawIds = (M.sel || []).includes(b.dataset.id) ? expandGroupIds(M.sel, layer) : expandGroupIds([b.dataset.id], layer);
+    const targets = [...new Set(rawIds.length ? rawIds : [b.dataset.id])]
+      .map((id, idx) => {
+        const h = findObj(layer, id);
+        return h ? { h, idx, z: toInt(h.obj?.z, 0) } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => (a.z - b.z) || (a.idx - b.idx));
+    if (!targets.length) return;
+    const targetSet = new Set(targets.map((t) => t.h.obj.id));
+    const bag = layerDoc(layer);
+    const otherZs = ['tokens', 'shapes', 'images', 'texts', 'strokes']
+      .flatMap((k) => (bag?.[k] || []).filter((o) => o && !targetSet.has(o.id)).map((o) => toInt(o?.z, 0)));
+    const ops = [];
+    if (act === 'z-front') {
+      let baseZ = otherZs.length ? Math.max(0, ...otherZs) : 0;
+      targets.forEach(({ h }) => {
+        baseZ += 1;
+        h.obj.z = baseZ;
+        h.obj.seq = (h.obj.seq || 0) + 1;
+        const bx = boxOf(h.obj, h.kind);
+        ops.push({ kind: 'resize', layer: h.layer, id: h.obj.id, x: h.obj.x ?? bx.x, y: h.obj.y ?? bx.y, w: h.obj.w || bx.w, h: h.obj.h || bx.h, z: h.obj.z, seq: h.obj.seq });
+      });
+    } else {
+      const minZ = otherZs.length ? Math.min(0, ...otherZs) : 0;
+      let baseZ = minZ - targets.length;
+      targets.forEach(({ h }) => {
+        h.obj.z = baseZ++;
+        h.obj.seq = (h.obj.seq || 0) + 1;
+        const bx = boxOf(h.obj, h.kind);
+        ops.push({ kind: 'resize', layer: h.layer, id: h.obj.id, x: h.obj.x ?? bx.x, y: h.obj.y ?? bx.y, w: h.obj.w || bx.w, h: h.obj.h || bx.h, z: h.obj.z, seq: h.obj.seq });
+      });
+    }
     $('mapMenu').hidden = true;
+    M.menuAt = null;
     fillWorld();
+    fillGear();
+    commitSequential(ops);
     return;
   }
   if (act === 'tool') {

@@ -33,10 +33,11 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
 .map-bg{display:block;pointer-events:none}
 .map-grid{position:absolute;inset:0;z-index:2;pointer-events:none;background-image:linear-gradient(to right,color-mix(in srgb,var(--mut) 42%,transparent) 1px,transparent 1px),linear-gradient(to bottom,color-mix(in srgb,var(--mut) 42%,transparent) 1px,transparent 1px)}
 .map-svg{position:absolute;left:0;top:0;pointer-events:none}
+.map-layer{position:absolute;inset:0;pointer-events:none;isolation:isolate}
+.map-layer-map{z-index:3}
+.map-layer-play{z-index:4}
 .map-props{position:absolute;inset:0;pointer-events:none;z-index:3}
 .map-hit{position:absolute;pointer-events:none;background:transparent;border:none;box-shadow:none}
-.map-hit[data-kind="token"]{z-index:4}
-.map-hit[data-kind="image"]{z-index:2}
 .map-hit[data-kind="stroke"]{background:transparent}
 .map-hit img{width:100%;height:100%;object-fit:cover;border-radius:8px;pointer-events:none}
 .map-tok-face{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:0;flex:1;font-weight:900;font-size:18px;overflow:hidden}
@@ -47,7 +48,7 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
  .map-tok-name{display:block;width:max-content;max-width:none;padding:1px 4px 3px;font-size:10px;font-weight:800;text-align:center;white-space:nowrap}
 .map-img{padding:0;overflow:hidden;background:#000}
 .map-gm-wrap,.map-gm-wrap *{position:absolute;inset:0;pointer-events:none}
-.map-gm-wrap{opacity:.4}
+.map-gm-wrap{opacity:.4;z-index:5;isolation:isolate}
 .map-app[data-layer="gm"] .map-gm-wrap{opacity:.82}
 .map-hit[data-layer="gm"]{outline:1px dashed #fbbf24}
 .map-side{width:300px;display:flex;min-height:0;border-left:1px solid var(--bdr);background:var(--surf)}

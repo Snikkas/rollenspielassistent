@@ -761,16 +761,36 @@ async function moveLayer(maps, campId, auth, index, mapId, op) {
   if (from !== "gm") ensureBag(scene, from);
   if (to !== "gm") ensureBag(scene, to);
   const src = from === "gm" ? gm : scene[from];
-  const hit = findHit(src, String(op.id || ""));
-  if (!hit) return json({ error: "Objekt nicht gefunden." }, 404);
-  if (!owns(hit.obj, auth)) return json({ error: "Nur der Besitzer oder die Spielleitung kann das verschieben." }, 403);
-  src[hit.key].splice(hit.i, 1);
   const dest = to === "gm" ? gm : ensureBag(scene, to);
-  if (!Array.isArray(dest[hit.key])) dest[hit.key] = [];
+  const rawIds = Array.isArray(op.ids) && op.ids.length
+    ? op.ids.map((x) => String(x || "")).filter(Boolean)
+    : [String(op.id || "")].filter(Boolean);
+  const uniqueIds = [...new Set(rawIds)];
+  if (!uniqueIds.length) return json({ error: "Objekt nicht gefunden." }, 404);
+  const hits = [];
+  for (const id of uniqueIds) {
+    const hit = findHit(src, id);
+    if (!hit) continue;
+    if (!owns(hit.obj, auth)) {
+      if (uniqueIds.length === 1) return json({ error: "Nur der Besitzer oder die Spielleitung kann das verschieben." }, 403);
+      continue;
+    }
+    hits.push(hit);
+  }
+  if (!hits.length) return json({ error: "Objekt nicht gefunden." }, 404);
+  hits.sort((a, b) => int(a.obj?.z, 0) - int(b.obj?.z, 0));
   const zs = BAG_KEYS.flatMap((k) => (dest[k] || []).map((o) => int(o?.z, 0)));
-  hit.obj.z = (zs.length ? Math.max(...zs) : 0) + 1;
-  hit.obj.seq = int(hit.obj.seq, 0) + 1;
-  dest[hit.key].push(hit.obj);
+  let nextZ = zs.length ? Math.max(...zs) : 0;
+  for (const h of hits) {
+    const curIdx = (src[h.key] || []).findIndex((x) => x && x.id === h.obj.id);
+    if (curIdx < 0) continue;
+    const [moved] = src[h.key].splice(curIdx, 1);
+    if (!Array.isArray(dest[h.key])) dest[h.key] = [];
+    nextZ += 1;
+    moved.z = nextZ;
+    moved.seq = int(moved.seq, 0) + 1;
+    dest[h.key].push(moved);
+  }
   scene.rev = int(scene.rev, 0) + 1;
   gm.rev = int(gm.rev, 0) + 1;
   await maps.setJSON(sceneKey(campId, mapId), scene);
