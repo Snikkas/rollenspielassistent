@@ -84,6 +84,9 @@ let reloadQueued = false;
 let loading = false;
 let loadAgain = false;
 let holdLoads = 0;
+let commitQueue = Promise.resolve();
+let pendingCommits = 0;
+let styleDraft = null;
 const gone = new Set();
 let booted = false;
 
@@ -754,7 +757,7 @@ function shellHtml() {
           ${toolBtn('measure', 'Lineal', 'Distanz, Winkel oder Kreis.')}
           ${canControl() ? toolBtn('image', 'Bild', 'Bild importieren.') : ''}
         </div>
-        ${optMarkup({ tool: M.tool, colors: palette(), custom: customColors(), color: M.color, widths: WIDTHS, width: M.width, opacity: M.opacity, shapeKind: M.shapeKind, fill: M.fill, strokeClear: !hexOk(M.color), measureMode: M.measureMode, measureAngle: M.measureAngle, font: M.font, bold: M.bold, italic: M.italic, underline: M.underline })}
+        ${optMarkup({ esc, tool: M.tool, colors: palette(), custom: customColors(), color: M.color, widths: WIDTHS, width: M.width, opacity: M.opacity, shapeKind: M.shapeKind, fill: M.fill, strokeClear: !hexOk(M.color), measureMode: M.measureMode, measureAngle: M.measureAngle, font: M.font, bold: M.bold, italic: M.italic, underline: M.underline })}
         ${layersHtml()}
       </div>
       <div class="map-stage-wrap">
@@ -1635,8 +1638,14 @@ function rememberColor(color) {
   localStorage.setItem('mapToolColor', JSON.stringify(bag));
 }
 
-function selectedStyleHits(kinds = ['shape', 'text', 'stroke']) {
-  const ids = [...new Set([M.selectedId, ...(M.sel || [])].filter(Boolean))];
+function selectedStyleHits(kinds = ['shape', 'text', 'stroke'], explicitIds = null) {
+  let ids;
+  if (Array.isArray(explicitIds)) {
+    ids = [...new Set(explicitIds.filter(Boolean))];
+  } else {
+    if (M.tool !== 'select') return [];
+    ids = [...new Set([M.selectedId, ...(M.sel || [])].filter(Boolean))];
+  }
   const out = [];
   ids.forEach((id) => {
     const h = findObj(M.layer, id) || ['play', 'map', 'gm'].map((l) => findObj(l, id)).find(Boolean);
@@ -1645,24 +1654,75 @@ function selectedStyleHits(kinds = ['shape', 'text', 'stroke']) {
   return out;
 }
 function selectedStyleHit() {
+  if (M.tool !== 'select') return null;
   const hit = selected();
   if (hit && ['shape', 'text', 'stroke'].includes(hit.kind)) return hit;
   return selectedStyleHits()[0] || null;
 }
-function applyStyleToSelected(kinds, mutator, { commitNow = true, rechrome = true } = {}) {
-  const targets = selectedStyleHits(kinds);
-  if (!targets.length) return false;
-  targets.forEach((h) => {
-    mutator(h);
-    if (commitNow) {
-      h.obj.seq = (h.obj.seq || 0) + 1;
-      const key = h.kind === 'shape' ? 'shape' : h.kind === 'text' ? 'text' : 'stroke';
-      const opKind = key === 'shape' ? 'putShape' : key === 'text' ? 'putText' : 'putStroke';
-      commit({ kind: opKind, layer: h.layer, [key]: h.obj });
-    }
+function optEditIds(el) {
+  const raw = el?.closest?.('#mapOpt')?.dataset?.editIds || '';
+  if (!raw) return null;
+  const ids = raw.split(',').map((s) => s.trim()).filter(Boolean);
+  return ids.length ? ids : null;
+}
+function flushStyleDraft() {
+  if (!styleDraft) return;
+  const draft = styleDraft;
+  styleDraft = null;
+  if (draft.timer) clearTimeout(draft.timer);
+  const seen = new Set();
+  (draft.targets || []).forEach((t) => {
+    if (!t || !t.id || seen.has(t.id)) return;
+    seen.add(t.id);
+    const h = findObj(t.layer, t.id) || ['play', 'map', 'gm'].map((l) => findObj(l, t.id)).find(Boolean);
+    if (!h) return;
+    h.obj.seq = (h.obj.seq || 0) + 1;
+    const key = h.kind === 'shape' ? 'shape' : h.kind === 'text' ? 'text' : 'stroke';
+    const opKind = key === 'shape' ? 'putShape' : key === 'text' ? 'putText' : 'putStroke';
+    commit({ kind: opKind, layer: h.layer, [key]: h.obj });
   });
+  if (!pendingCommits && !holdLoads && loadAgain && !gesture) {
+    loadAgain = false;
+    reload({ quiet: true });
+  }
+}
+function applyStyleToSelected(kinds, mutator, { commitNow = true, rechrome = true, explicitIds = null } = {}) {
+  const targets = selectedStyleHits(kinds, explicitIds);
+  if (!targets.length) return false;
+  if (!commitNow) {
+    targets.forEach((h) => mutator(h));
+    if (styleDraft?.timer) clearTimeout(styleDraft.timer);
+    const prev = styleDraft?.targets || [];
+    const byId = new Map(prev.map((t) => [t.id, t]));
+    targets.forEach((h) => byId.set(h.obj.id, { id: h.obj.id, layer: h.layer, kind: h.kind }));
+    styleDraft = {
+      targets: [...byId.values()],
+      timer: setTimeout(() => flushStyleDraft(), 220)
+    };
+    fillWorld();
+    return true;
+  }
+  if (styleDraft) {
+    const targetIdSet = new Set(targets.map((h) => h.obj.id));
+    const remaining = (styleDraft.targets || []).filter((t) => t && !targetIdSet.has(t.id));
+    if (styleDraft.timer) clearTimeout(styleDraft.timer);
+    styleDraft = remaining.length ? { targets: remaining, timer: 0 } : null;
+    if (styleDraft) flushStyleDraft();
+  }
+  const undos = [];
+  targets.forEach((h) => {
+    undos.push({ layer: h.layer, id: h.obj.id, kind: h.kind, obj: cloneJson(h.obj) });
+    mutator(h);
+    h.obj.seq = (h.obj.seq || 0) + 1;
+  });
+  if (undos.length) pushUndo(undos);
   fillWorld();
   if (rechrome) syncChrome();
+  targets.forEach((h) => {
+    const key = h.kind === 'shape' ? 'shape' : h.kind === 'text' ? 'text' : 'stroke';
+    const opKind = key === 'shape' ? 'putShape' : key === 'text' ? 'putText' : 'putStroke';
+    commit({ kind: opKind, layer: h.layer, [key]: h.obj });
+  });
   return true;
 }
 
@@ -1677,6 +1737,8 @@ function syncChrome() {
   const old = $('mapOpt');
   const hit = M.tool === 'select' ? selectedStyleHit() : null;
   const editing = Boolean(hit);
+  const editHits = editing ? selectedStyleHits([hit.kind]) : [];
+  const editIds = editHits.map((h) => h.obj.id).join(',');
   const optTool = editing ? hit.kind : M.tool;
   const o = hit?.obj || null;
   const curColor = editing ? (o.color ?? '') : M.color;
@@ -1684,12 +1746,12 @@ function syncChrome() {
   const curFill = editing && hit.kind === 'shape' ? (hexOk(o.fill) ? o.fill : '') : M.fill;
   const curWidth = editing && (hit.kind === 'shape' || hit.kind === 'stroke') ? toInt(o.width, M.width) : M.width;
   const curOpacity = editing ? objOpacity(o) : objOpacity({ opacity: M.opacity });
-  const curShapeKind = editing && hit.kind === 'shape' ? (o.kind === 'circle' ? 'circle' : 'rect') : M.shapeKind;
+  const curShapeKind = editing && hit.kind === 'shape' ? (o.kind === 'circle' ? 'circle' : (o.kind === 'polygon' ? 'polygon' : 'rect')) : M.shapeKind;
   const curFont = editing && hit.kind === 'text' ? toInt(o.size, M.font) : M.font;
   const curBold = editing && hit.kind === 'text' ? Boolean(o.bold) : M.bold;
   const curItalic = editing && hit.kind === 'text' ? Boolean(o.italic) : M.italic;
   const curUnderline = editing && hit.kind === 'text' ? Boolean(o.underline) : M.underline;
-  const html = optMarkup({ tool: M.tool, optTool, editing, colors: palette(), custom: customColors(), color: curColor, widths: WIDTHS, width: curWidth, opacity: curOpacity, shapeKind: curShapeKind, fill: curFill, strokeClear: curStrokeClear, measureMode: M.measureMode, measureAngle: M.measureAngle, font: curFont, bold: curBold, italic: curItalic, underline: curUnderline });
+  const html = optMarkup({ esc, tool: M.tool, optTool, editing, editIds, colors: palette(), custom: customColors(), color: curColor, widths: WIDTHS, width: curWidth, opacity: curOpacity, shapeKind: curShapeKind, fill: curFill, strokeClear: curStrokeClear, measureMode: M.measureMode, measureAngle: M.measureAngle, font: curFont, bold: curBold, italic: curItalic, underline: curUnderline });
   mount?.querySelector('.map-opt-tab')?.remove();
   if (old) old.remove();
   if (M.optShut && html && rail) rail.insertAdjacentHTML('beforeend', '<button type="button" class="btn map-opt-tab" data-map="opt-toggle" aria-label="Werkzeugfenster">›</button>');
@@ -1805,31 +1867,48 @@ function baseRevFor(op) {
   if (op.layer === 'gm') return M.gm?.rev || 0;
   return M.scene?.rev || 0;
 }
-async function commit(op, retry = true) {
-  holdLoads += 1;
-  try {
-    const data = await post({ action: 'mutate', mapId: M.mapId, baseRev: baseRevFor(op), op });
-    if (data?.conflict && retry) {
-      if (gesture) {
-        if (data.scene && M.scene) M.scene.rev = data.scene.rev;
-        if (data.gm && M.gm) M.gm.rev = data.gm.rev;
-      } else adopt(data);
-      return commit(op, false);
-    }
-    if (!data?.ok) {
-      if (op.kind === 'del') (Array.isArray(op.ids) ? op.ids : [op.id]).forEach((id) => forgetGone(id));
-      toast(data?.error || 'Nicht gespeichert.');
-      await reload({ quiet: true });
-      return null;
-    }
-    adopt(data);
-    M.live = true;
-    broadcast(op);
-    return data;
-  } finally {
-    holdLoads = Math.max(0, holdLoads - 1);
-    if (!holdLoads && loadAgain && !gesture) { loadAgain = false; reload({ quiet: true }); }
+async function runCommitOp(op, attempts = 3) {
+  const data = await post({ action: 'mutate', mapId: M.mapId, baseRev: baseRevFor(op), op });
+  if (data?.conflict && attempts > 0) {
+    if (data.scene && M.scene) M.scene.rev = data.scene.rev;
+    if (data.gm && M.gm) M.gm.rev = data.gm.rev;
+    if (data.index) M.index = data.index;
+    return runCommitOp(op, attempts - 1);
   }
+  if (!data?.ok) {
+    if (op.kind === 'del') (Array.isArray(op.ids) ? op.ids : [op.id]).forEach((id) => forgetGone(id));
+    toast(data?.error || 'Nicht gespeichert.');
+    if (pendingCommits <= 1 && !styleDraft) loadAgain = true;
+    return null;
+  }
+  if (pendingCommits <= 1 && !gesture && !styleDraft) {
+    adopt(data);
+  } else {
+    if (data.role) M.role = data.role;
+    if (data.index) M.index = data.index;
+    if (data.mapId) M.mapId = data.mapId;
+    if (data.scene && M.scene) M.scene.rev = data.scene.rev;
+    if (data.gm && M.gm) M.gm.rev = data.gm.rev;
+  }
+  M.live = true;
+  broadcast(op);
+  return data;
+}
+function commit(op) {
+  const snapOp = cloneJson(op);
+  pendingCommits += 1;
+  holdLoads += 1;
+  const task = commitQueue.then(() => runCommitOp(snapOp, 3));
+  const settled = task.finally(() => {
+    pendingCommits = Math.max(0, pendingCommits - 1);
+    holdLoads = Math.max(0, holdLoads - 1);
+    if (!pendingCommits && !holdLoads && loadAgain && !gesture && !styleDraft) {
+      loadAgain = false;
+      reload({ quiet: true });
+    }
+  });
+  commitQueue = settled.catch(() => null);
+  return settled;
 }
  const undoStack = [];
  let undoing = false;
@@ -1965,7 +2044,13 @@ async function commitIndex(op) {
     toast(data?.error || 'Nicht gespeichert.');
     return null;
   }
-  adopt(data);
+  if (pendingCommits > 0 || styleDraft || gesture) {
+    if (data.role) M.role = data.role;
+    if (data.index) M.index = data.index;
+    if (data.mapId) M.mapId = data.mapId;
+  } else {
+    adopt(data);
+  }
   return data;
 }
 
@@ -1989,14 +2074,14 @@ function addLocal(layer, key, obj) {
 
 async function reload({ quiet = false, fitCam = false } = {}) {
   if (!M.campId) return;
-  if (loading || holdLoads || gesture) { loadAgain = true; return; }
+  if (loading || holdLoads || gesture || pendingCommits > 0 || styleDraft) { loadAgain = true; return; }
   loading = true;
   const prev = shellKey();
   const sceneRev = M.scene?.rev || 0;
   const gmRev = M.gm?.rev || 0;
   try {
     const data = await post({ action: 'load', mapId: canControl() ? (M.mapId || '') : '' });
-    if (holdLoads || gesture) { loadAgain = true; return; }
+    if (holdLoads || gesture || pendingCommits > 0 || styleDraft) { loadAgain = true; return; }
     if (!data?.ok) {
       if (!quiet) mount.innerHTML = deniedHtml(data?.error || 'Karte nicht geladen.');
       return;
@@ -2878,6 +2963,7 @@ function onPointerDown(e) {
     return;
   }
   if (!e.target.closest('#mapStage')) { M.stageFocused = false; return; }
+  flushStyleDraft();
   M.stageFocused = true;
   if (e.button === 1) { beginPan(e); return; }
   if (e.button !== 0) return;
@@ -3129,10 +3215,9 @@ function placeShape(a, b, alt) {
   const box = snapBox(raw, free);
   const shape = { id: newId('shp_'), kind: M.shapeKind === 'circle' ? 'circle' : 'rect', x: box.x, y: box.y, w: box.w, h: box.h, color: M.color, fill: M.fill, width: M.width, opacity: objOpacity({ opacity: M.opacity }), owner: low(CLOUD.currentUser), seq: 1, z: 0, rot: 0 };
   addLocal(M.layer, 'shapes', shape);
-  M.selectedId = shape.id;
   fillWorld();
-   commit({ kind: 'putShape', layer: M.layer, shape });
-   rememberNew(M.layer, shape.id, 'shape');
+  commit({ kind: 'putShape', layer: M.layer, shape });
+  rememberNew(M.layer, shape.id, 'shape');
 }
 function beginTextEdit(id) {
   M.editText = id;
@@ -3335,6 +3420,10 @@ function finishPointer(e) {
     }
   } else if (g.type === 'pan' && !g.moved && M.tool === 'select') {
     M.selectedId = '';
+    M.sel = [];
+    hideFloats();
+    syncChrome();
+    syncPop();
     fillSide();
   }
   if (reloadQueued && !holdLoads) { reloadQueued = false; reload({ quiet: true }); }
@@ -3391,8 +3480,16 @@ function onClick(e) {
    if (act === 'scheme') { writeMapUi('scheme', b.dataset.id); applyScheme(b.dataset.id); $('mapSide').dataset.sig = ''; fillSide(); return; }
   if (act === 'rail') { M.railOpen = !M.railOpen; syncChrome(); return; }
   if (act === 'shape-kind') {
-    M.shapeKind = b.dataset.kind === 'circle' ? 'circle' : 'rect';
-    if (!applyStyleToSelected(['shape'], (h) => { h.obj.kind = M.shapeKind; })) syncChrome();
+    const nextKind = b.dataset.kind === 'circle' ? 'circle' : (b.dataset.kind === 'polygon' ? 'polygon' : 'rect');
+    const editIds = optEditIds(b);
+    if (editIds) {
+      if (nextKind !== 'polygon') {
+        applyStyleToSelected(['shape'], (h) => { if (h.obj.kind !== 'polygon') h.obj.kind = nextKind; }, { explicitIds: editIds });
+      }
+      return;
+    }
+    M.shapeKind = nextKind;
+    syncChrome();
     return;
   }
   if (act === 'measure-mode') { M.measureMode = b.dataset.mode; syncChrome(); return; }
@@ -3612,13 +3709,22 @@ function onClick(e) {
     return;
   }
   if (act === 'tool') {
+    flushStyleDraft();
     M.tool = b.dataset.tool;
-    if (M.tool !== 'select') { M.selectedId = ''; syncMask(); syncPop(); }
+    if (M.tool !== 'select') {
+      M.selectedId = '';
+      M.sel = [];
+      M.gear = false;
+      hideFloats();
+      syncMask();
+      syncPop();
+    }
     syncChrome();
     if (M.tool === 'image') $('mapFile')?.click();
     return;
   }
   if (act === 'layer') {
+    flushStyleDraft();
     M.layer = b.dataset.layer;
     if (!findObj(M.layer, M.selectedId)) { M.selectedId = ''; M.sel = (M.sel || []).filter((id) => findObj(M.layer, id)); hideFloats(); }
     syncChrome();
@@ -3751,9 +3857,27 @@ function onClick(e) {
     return;
   }
   if (act === 'color') {
-    rememberColor(b.dataset.color);
-    writeMapUi('accent', b.dataset.color);
-    if (!applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.color = M.color; })) syncChrome();
+    const col = b.dataset.color;
+    const editIds = optEditIds(b);
+    if (editIds) {
+      applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.color = col; }, { explicitIds: editIds });
+      return;
+    }
+    rememberColor(col);
+    writeMapUi('accent', col);
+    syncChrome();
+    return;
+  }
+  if (act === 'fill-color') {
+    const col = b.dataset.color;
+    if (!hexOk(col)) return;
+    const editIds = optEditIds(b);
+    if (editIds) {
+      applyStyleToSelected(['shape'], (h) => { h.obj.fill = col; }, { explicitIds: editIds });
+      return;
+    }
+    M.fill = col;
+    syncChrome();
     return;
   }
   if (act === 'color-del') {
@@ -3762,10 +3886,16 @@ function onClick(e) {
     syncChrome();
     return;
   }
-  if (act === 'color-pick' || act === 'color-hex') return;
+  if (act === 'color-pick' || act === 'color-hex' || act === 'fill' || act === 'fill-hex') return;
   if (act === 'width') {
-    M.width = clamp(toInt(b.dataset.width, 4), 1, 48);
-    if (!applyStyleToSelected(['shape', 'stroke'], (h) => { h.obj.width = M.width; })) syncChrome();
+    const w = clamp(toInt(b.dataset.width, 4), 1, 48);
+    const editIds = optEditIds(b);
+    if (editIds) {
+      applyStyleToSelected(['shape', 'stroke'], (h) => { h.obj.width = w; }, { explicitIds: editIds });
+      return;
+    }
+    M.width = w;
+    syncChrome();
     return;
   }
   if (act === 'fit') { fit(); return; }
@@ -3792,6 +3922,7 @@ function onClick(e) {
   if (act === 'char-own-img') { M.charImgId = b.dataset.id; M.actorImgId = ''; $('mapFile')?.click(); return; }
   if (act === 'side-tab') { M.sideTab = b.dataset.tab || 'chars'; $('mapSide').dataset.sig = ''; fillSide(); return; }
   if (act === 'select-obj') {
+    flushStyleDraft();
     M.layer = b.dataset.layer || M.layer;
     M.tool = 'select';
     M.sel = expandGroupIds([b.dataset.id], M.layer);
@@ -3805,6 +3936,7 @@ function onClick(e) {
     return;
   }
   if (act === 'del') {
+    flushStyleDraft();
     const layer = b.dataset.layer || M.layer;
     const fromMenu = Boolean(b.closest('#mapMenu'));
     if (fromMenu) {
@@ -3828,10 +3960,12 @@ function onClick(e) {
   if (act === 'folder') {
     const id = b.dataset.id;
     if (id === M.mapId) { M.folderOpen = !M.folderOpen; fillSide(); return; }
+    flushStyleDraft();
     M.mapId = id;
     M.folderOpen = true;
     M.fitted = false;
     M.selectedId = '';
+    M.sel = [];
     reload({ fitCam: true });
     return;
   }
@@ -3856,9 +3990,11 @@ function onChange(e) {
     return;
   }
   if (e.target.id === 'mapPick') {
+    flushStyleDraft();
     M.mapId = e.target.value;
     M.fitted = false;
     M.selectedId = '';
+    M.sel = [];
     reload({ fitCam: true });
     return;
   }
@@ -3904,40 +4040,76 @@ function onChange(e) {
     const color = hexOk(e.target.value) ? e.target.value : '#38bdf8';
     updateTokenAura(tokId, layer, { auraColor: color }, { commitNow: true, syncPopover: true });
   }
-  if (e.target.dataset.map === 'fill') {
-    M.fill = e.target.value;
-    if (!applyStyleToSelected(['shape'], (h) => { h.obj.fill = M.fill; })) syncChrome();
+  if (e.target.dataset.map === 'fill' || e.target.dataset.map === 'fill-hex') {
+    const value = String(e.target.value || '').trim();
+    if (!hexOk(value)) return;
+    const next = customColors();
+    if (!COLORS.includes(value) && !next.includes(value)) next.push(value);
+    localStorage.setItem('mapCustomColors', JSON.stringify(next));
+    const editIds = optEditIds(e.target);
+    if (editIds) {
+      applyStyleToSelected(['shape'], (h) => { h.obj.fill = value; }, { explicitIds: editIds });
+    } else {
+      M.fill = value;
+      syncChrome();
+    }
   }
   if (e.target.dataset.map === 'fill-clear') {
-    const hit = M.tool === 'select' ? selectedStyleHit() : null;
-    const fallbackFill = hexOk(M.fill) ? M.fill : (hit && hexOk(hit.obj?.fill) ? hit.obj.fill : '#38bdf8');
-    const nextFill = e.target.checked ? '' : fallbackFill;
-    M.fill = nextFill;
-    if (!applyStyleToSelected(['shape'], (h) => { h.obj.fill = nextFill; })) syncChrome();
+    const editIds = optEditIds(e.target);
+    if (editIds) {
+      const hit = selectedStyleHits(['shape'], editIds)[0] || null;
+      const fallbackFill = hexOk(M.fill) ? M.fill : (hit && hexOk(hit.obj?.fill) ? hit.obj.fill : '#38bdf8');
+      const nextFill = e.target.checked ? '' : fallbackFill;
+      applyStyleToSelected(['shape'], (h) => { h.obj.fill = nextFill; }, { explicitIds: editIds });
+    } else {
+      const fallbackFill = hexOk(M.fill) ? M.fill : '#38bdf8';
+      M.fill = e.target.checked ? '' : fallbackFill;
+      syncChrome();
+    }
   }
   if (e.target.dataset.map === 'stroke-clear') {
+    const editIds = optEditIds(e.target);
     const fallbackStroke = hexOk(M.color) ? M.color : '#38bdf8';
     const nextColor = e.target.checked ? 'transparent' : fallbackStroke;
-    M.color = nextColor;
-    if (!applyStyleToSelected(['shape'], (h) => { h.obj.color = nextColor; })) syncChrome();
+    if (editIds) {
+      applyStyleToSelected(['shape'], (h) => { h.obj.color = nextColor; }, { explicitIds: editIds });
+    } else {
+      M.color = nextColor;
+      syncChrome();
+    }
   }
   if (e.target.dataset.map === 'opacity') {
     const op = clamp(Math.round(toInt(e.target.value, 100)) / 100, 0.05, 1);
-    M.opacity = op;
     const lbl = $('mapOpacityVal');
     if (lbl) lbl.textContent = `${Math.round(op * 100)}%`;
-    applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.opacity = op; }, { commitNow: true, rechrome: false });
+    const editIds = optEditIds(e.target);
+    if (editIds) {
+      applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.opacity = op; }, { commitNow: true, rechrome: false, explicitIds: editIds });
+    } else {
+      M.opacity = op;
+    }
   }
   if (e.target.id === 'mapFont') {
     const sz = clamp(toInt(e.target.value, 18), 10, 96);
-    M.font = sz;
-    if (!applyStyleToSelected(['text'], (h) => { h.obj.size = sz; }, { commitNow: true, rechrome: false })) syncChrome();
+    const editIds = optEditIds(e.target);
+    if (editIds) {
+      applyStyleToSelected(['text'], (h) => { h.obj.size = sz; }, { commitNow: true, rechrome: false, explicitIds: editIds });
+    } else {
+      M.font = sz;
+      syncChrome();
+    }
   }
   if (e.target.dataset.map === 'font-flag') {
     const flag = e.target.dataset.flag;
     if (['bold', 'italic', 'underline'].includes(flag)) {
-      M[flag] = Boolean(e.target.checked);
-      if (!applyStyleToSelected(['text'], (h) => { h.obj[flag] = M[flag]; })) syncChrome();
+      const val = Boolean(e.target.checked);
+      const editIds = optEditIds(e.target);
+      if (editIds) {
+        applyStyleToSelected(['text'], (h) => { h.obj[flag] = val; }, { explicitIds: editIds });
+      } else {
+        M[flag] = val;
+        syncChrome();
+      }
     }
   }
   if (e.target.dataset.map === 'res-color') commitIndex({ kind: 'setResColors', [e.target.dataset.key]: e.target.value }).then(() => fillWorld());
@@ -3950,8 +4122,13 @@ function onChange(e) {
     const next = customColors();
     if (!COLORS.includes(value) && !next.includes(value)) next.push(value);
     localStorage.setItem('mapCustomColors', JSON.stringify(next));
-    rememberColor(value);
-    if (!applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.color = value; })) syncChrome();
+    const editIds = optEditIds(e.target);
+    if (editIds) {
+      applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.color = value; }, { explicitIds: editIds });
+    } else {
+      rememberColor(value);
+      syncChrome();
+    }
   }
   if (e.target.dataset.map === 'sec-move') {
     moveTokenToSection(e.target.dataset.key, e.target.value);
@@ -4082,6 +4259,7 @@ function onKey(e) {
     return;
   }
   if (e.key === 'Escape') {
+    flushStyleDraft();
     M.deckGear = '';
     fillGear();
     M.markerDlg = null;
@@ -4097,7 +4275,7 @@ function onKey(e) {
     syncMask();
     return;
   }
-   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && String(e.key).toLowerCase() === 'z') { if (e.target.closest('input,textarea,select,[contenteditable="true"]')) return; e.preventDefault(); undoLast(); return; }
+   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && String(e.key).toLowerCase() === 'z') { if (e.target.closest('input,textarea,select,[contenteditable="true"]')) return; e.preventDefault(); flushStyleDraft(); undoLast(); return; }
    if (!mount || !document.body.classList.contains('map-mode') || e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
   const key = String(e.key || '').toLowerCase();
   if ((e.ctrlKey || e.metaKey) && key === 'a') {
@@ -4117,9 +4295,10 @@ function onKey(e) {
   }
   if ((e.ctrlKey || e.metaKey) && key === 'c') { e.preventDefault(); copySel(); return; }
   if ((e.ctrlKey || e.metaKey) && key === 'v') { e.preventDefault(); pasteAt(M.pointer); return; }
-  if (!e.ctrlKey && !e.metaKey && key === 'c') { M.tool = 'select'; syncChrome(); return; }
-  if (!e.ctrlKey && !e.metaKey && key === 'v') { M.tool = 'nav'; syncChrome(); return; }
+  if (!e.ctrlKey && !e.metaKey && key === 'c') { flushStyleDraft(); M.tool = 'select'; syncChrome(); return; }
+  if (!e.ctrlKey && !e.metaKey && key === 'v') { flushStyleDraft(); M.tool = 'nav'; M.selectedId = ''; M.sel = []; M.gear = false; hideFloats(); syncMask(); syncPop(); syncChrome(); return; }
   if (e.key === 'Delete' || e.key === 'Backspace') {
+    flushStyleDraft();
     const pairs = [...new Set([M.selectedId, ...(M.sel || [])].filter(Boolean))].map((id) => {
       const hit = ['play', 'map', 'gm'].map((layer) => findObj(layer, id)).find(Boolean);
       return hit ? { id: hit.obj.id, layer: hit.layer } : null;
@@ -4661,20 +4840,44 @@ function bind() {
   mount.addEventListener('input', (e) => {
     if (e.target.dataset?.map === 'opacity') {
       const op = clamp(Math.round(toInt(e.target.value, 100)) / 100, 0.05, 1);
-      M.opacity = op;
       const lbl = $('mapOpacityVal');
       if (lbl) lbl.textContent = `${Math.round(op * 100)}%`;
-      applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.opacity = op; }, { commitNow: false, rechrome: false });
+      const editIds = optEditIds(e.target);
+      if (editIds) {
+        applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.opacity = op; }, { commitNow: false, rechrome: false, explicitIds: editIds });
+      } else {
+        M.opacity = op;
+      }
       return;
     }
     if (e.target.dataset?.map === 'color-pick' && hexOk(e.target.value)) {
-      M.color = e.target.value;
-      applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.color = e.target.value; }, { commitNow: false, rechrome: false });
+      const val = e.target.value;
+      const opt = e.target.closest('#mapOpt');
+      const hexInp = opt?.querySelector('[data-map="color-hex"]');
+      if (hexInp) hexInp.value = val;
+      const clearChk = opt?.querySelector('[data-map="stroke-clear"]');
+      if (clearChk) clearChk.checked = false;
+      const editIds = optEditIds(e.target);
+      if (editIds) {
+        applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.color = val; }, { commitNow: false, rechrome: false, explicitIds: editIds });
+      } else {
+        M.color = val;
+      }
       return;
     }
     if (e.target.dataset?.map === 'fill' && hexOk(e.target.value)) {
-      M.fill = e.target.value;
-      applyStyleToSelected(['shape'], (h) => { h.obj.fill = e.target.value; }, { commitNow: false, rechrome: false });
+      const val = e.target.value;
+      const opt = e.target.closest('#mapOpt');
+      const hexInp = opt?.querySelector('[data-map="fill-hex"]');
+      if (hexInp) hexInp.value = val;
+      const clearChk = opt?.querySelector('[data-map="fill-clear"]');
+      if (clearChk) clearChk.checked = false;
+      const editIds = optEditIds(e.target);
+      if (editIds) {
+        applyStyleToSelected(['shape'], (h) => { h.obj.fill = val; }, { commitNow: false, rechrome: false, explicitIds: editIds });
+      } else {
+        M.fill = val;
+      }
       return;
     }
     if (e.target.id !== 'mapZoom') return;
