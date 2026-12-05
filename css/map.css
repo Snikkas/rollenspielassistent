@@ -396,6 +396,25 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
 .map-perm-users{display:flex;flex-wrap:wrap;gap:4px 8px;padding:4px 6px;border-radius:6px;background:rgba(0,0,0,.22);border:1px solid color-mix(in srgb,var(--bdr) 75%,transparent)}
 .map-touch-ghost{position:fixed;z-index:9999;pointer-events:none;transform:translate(-50%,-50%);padding:6px 12px;border-radius:10px;background:var(--surf,#1e293b);color:var(--txt,#f8fafc);border:2px solid var(--acc,#38bdf8);box-shadow:0 8px 24px rgba(0,0,0,.55);font-size:12px;font-weight:800;white-space:nowrap;opacity:.92}
 
+/* Token-Optionen Zahnrad & Modal */
+.map-tok-gear{width:28px;min-width:28px;height:28px;min-height:28px;padding:0;flex:none;justify-content:center;font-size:13px;line-height:1}
+.map-tok-gear.on{border-color:var(--acc);background:var(--accS);color:var(--accT)}
+.map-tok-dlg{position:fixed;z-index:46;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100vw - 24px));max-height:min(84vh,680px);display:flex;flex-direction:column;background:var(--surf);color:var(--txt);border:1px solid var(--bdr);border-radius:16px;box-shadow:0 20px 54px rgba(0,0,0,.54);overflow:hidden;box-sizing:border-box}
+.map-tok-dlg[hidden]{display:none!important}
+.map-tok-dlg-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none;padding:12px 14px;border-bottom:1px solid var(--bdr);background:var(--surf)}
+.map-tok-dlg-title{display:flex;align-items:center;gap:10px;min-width:0}
+.map-tok-dlg-title h2{margin:0;font-size:15px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map-tok-dlg-title .map-note{margin:2px 0 0}
+.map-tok-dlg-ava{width:40px;height:40px;border-radius:10px;object-fit:cover;flex:none;border:1px solid var(--bdr);background:var(--bg);display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:14px}
+.map-tok-dlg-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;-webkit-overflow-scrolling:touch;padding:12px 14px;display:flex;flex-direction:column;gap:12px}
+.map-tok-sec{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;border:1px solid var(--bdr);background:color-mix(in srgb,var(--surf2) 86%,transparent)}
+.map-tok-sec h3{margin:0;font-size:11px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
+.map-tok-sec .inp,.map-tok-sec select{width:100%;max-width:100%;box-sizing:border-box;margin-top:4px}
+.map-tok-img-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.map-tok-img-row .map-tok-dlg-ava{width:56px;height:56px;border-radius:12px}
+.map-tok-img-acts{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
+.map-tok-dlg-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;padding:10px 14px;border-top:1px solid var(--bdr);background:var(--surf)}
+
 @media (max-width:800px){
   .map-top{gap:4px;padding:4px 6px;min-height:42px}
   .map-top .inp,.map-top select{font-size:16px;min-height:36px;min-width:0;max-width:100%}
@@ -403,6 +422,7 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
   .map-foot .inp,.map-side .inp,.map-side select,.map-side textarea{font-size:16px}
   .map-foot .btn,.map-side .btn{font-size:13px;min-height:38px}
   .map-side .map-sec-pen{width:34px;min-width:34px;height:34px;min-height:34px}
+  .map-side .map-tok-gear{width:34px;min-width:34px;height:34px;min-height:34px;font-size:15px}
   .map-body{flex-direction:column;overflow:hidden}
   .map-stage-wrap{order:1;flex:1 1 auto;min-height:0;width:100%}
   .map-rail{order:3;flex:none;width:100%;height:auto;flex-direction:row;align-items:center;overflow-x:auto;border-right:none;border-top:1px solid var(--bdr);padding:4px 6px;gap:4px}
@@ -421,8 +441,9 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
   .map-side-arrow{pointer-events:auto;position:absolute;left:-36px;top:8px;width:36px;height:44px;display:inline-flex;align-items:center;justify-content:center;font-size:20px;line-height:1;border:1px solid var(--bdr);border-right:none;border-radius:10px 0 0 10px;background:var(--surf);color:var(--txt);box-shadow:-4px 4px 14px rgba(0,0,0,.38);z-index:13}
   .map-side-tabs{flex-wrap:nowrap;padding:8px 8px 4px;gap:4px}
   .map-side-tabs .map-tab{min-height:36px;padding:6px 8px;font-size:12px;flex:none}
-  .map-marker-dlg{left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-height:none;transform:none}
-  .map-marker-dlg .btn{font-size:16px;min-height:44px}
+  .map-marker-dlg,.map-tok-dlg{left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-height:none;transform:none}
+  .map-marker-dlg .btn,.map-tok-dlg .btn,.map-tok-dlg .inp,.map-tok-dlg select{font-size:16px;min-height:44px}
+  .map-tok-dlg .map-check{min-height:38px;font-size:14px}
   .map-marker-grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
   .map-marker-opt{min-height:92px;padding:10px 6px}
   .map-aura-rad .inp{font-size:16px;min-height:38px}

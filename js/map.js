@@ -2,7 +2,7 @@ import { $, esc, toInt, uid } from './utils.js';
  import { CLOUD, S, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
  import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers } from './cloud.js';
  import { compressImg } from './modals.js';
-import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, optMarkup, deckMarkup } from './map-face.js';
+import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml } from './map-face.js';
  import { chatHtml, optionsHtml, mapPref, diceLine } from './map-chat.js';
  import { PALETTES, STATUS_DEFS, SPECIAL_NEUTRALIZED_MARKER_ID } from './constants.js';
 import { hooks } from './ui-hooks.js';
@@ -74,6 +74,9 @@ const M = {
   mfldDelArm: '',
   deckDrag: null,
   markerDlg: null,
+  tokOpt: null,
+  tokOptScroll: 0,
+  actorDelArm: '',
   poly: null,
   shiftDown: false,
   altDown: false,
@@ -912,6 +915,7 @@ function shellHtml() {
     </div>
     <div id="mapGearDlg" class="map-gear-dlg" hidden></div>
     <div id="mapMarkerDlg" class="map-marker-dlg" hidden></div>
+    <div id="mapTokOptDlg" class="map-tok-dlg" hidden></div>
     <input id="mapFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden><input id="mapImport" type="file" accept="application/json,.json" hidden>`;
 }
 
@@ -1312,7 +1316,8 @@ function fillSide() {
       getPerm: (kind, id) => getTokenPerm(kind, id),
       canCtrlChar: (id) => canUserControlChar(id),
       canCtrlActor: (id) => canUserControlActor(id),
-      secEdit: canControl() ? M.secEdit : ''
+      secEdit: canControl() ? M.secEdit : '',
+      activeTokOpt: M.tokOpt ? `${M.tokOpt.kind}:${M.tokOpt.id}` : ''
     }),
     gallery: galleryMarkup({ esc, items: M.index?.gallery || [], image: (id) => M.images.get(id) || '' }),
     maps: mapSettingsMarkup({
@@ -1738,6 +1743,93 @@ function fillGear() {
   dlg.hidden = false;
   dlg.innerHTML = html;
 }
+function fillTokOptDlg({ force = false } = {}) {
+  const dlg = $('mapTokOptDlg');
+  if (!dlg) return;
+  const ref = M.tokOpt;
+  if (!ref || !ref.id) {
+    dlg.hidden = true;
+    dlg.innerHTML = '';
+    dlg.dataset.sig = '';
+    M.tokOptScroll = 0;
+    return;
+  }
+  const active = document.activeElement;
+  if (!force && active && dlg.contains(active) && active.matches('input[type="text"],input:not([type]),textarea')) return;
+  const kind = ref.kind === 'actor' ? 'actor' : 'char';
+  let data = null;
+  if (kind === 'char') {
+    const ch = campChars().find((x) => x.id === ref.id);
+    const mine = canControl() || (ch && low(getCharOwner(ch.id)) === low(CLOUD.currentUser));
+    if (!ch || !mine) { M.tokOpt = null; fillTokOptDlg(); return; }
+    const isEnemy = isEnemySheet(ch.id);
+    const imgId = M.index?.charImages?.[ch.id] || '';
+    data = {
+      esc,
+      gm: canControl(),
+      kind: 'char',
+      id: ch.id,
+      name: ch.name || 'Charakter',
+      img: imgId ? (M.images.get(imgId) || '') : portrait(ch.id),
+      isEnemy,
+      ownerName: getCharOwner(ch.id) || '',
+      href: (!isEnemy || canControl()) ? `?char=${encodeURIComponent(ch.id)}` : '',
+      sections: sectionsState(),
+      players: campUsers(),
+      perm: getTokenPerm('char', ch.id),
+      delArmed: false
+    };
+  } else {
+    const a = (M.index?.actors || []).find((x) => x && x.id === ref.id);
+    if (!a || !canControl()) { M.tokOpt = null; fillTokOptDlg(); return; }
+    data = {
+      esc,
+      gm: true,
+      kind: 'actor',
+      id: a.id,
+      name: a.name || 'Token',
+      img: a.imgId ? (M.images.get(a.imgId) || '') : '',
+      isEnemy: false,
+      ownerName: '',
+      href: '',
+      sections: sectionsState(),
+      players: campUsers(),
+      perm: getTokenPerm('actor', a.id),
+      delArmed: M.actorDelArm === a.id
+    };
+  }
+  const html = tokenOptionsMarkup(data);
+  if (!force && dlg.dataset.sig === html && !dlg.hidden) return;
+  const prevBody = dlg.querySelector('.map-tok-dlg-body');
+  const savedScroll = prevBody ? prevBody.scrollTop : (M.tokOptScroll || 0);
+  dlg.dataset.sig = html;
+  dlg.hidden = false;
+  dlg.innerHTML = html;
+  const nextBody = dlg.querySelector('.map-tok-dlg-body');
+  if (nextBody) {
+    nextBody.scrollTop = savedScroll;
+    M.tokOptScroll = savedScroll;
+  }
+}
+function patchTokOptPermBox(kind, id, perm) {
+  const dlg = $('mapTokOptDlg');
+  if (!dlg || dlg.hidden || !M.tokOpt || M.tokOpt.kind !== kind || M.tokOpt.id !== id) return false;
+  const box = dlg.querySelector(`.map-perm-box[data-perm-box="${CSS.escape(`${kind}:${id}`)}"]`);
+  if (!box) return false;
+  const body = dlg.querySelector('.map-tok-dlg-body');
+  const savedScroll = body ? body.scrollTop : 0;
+  const ownerName = kind === 'char' && !isEnemySheet(id) ? (getCharOwner(id) || '') : '';
+  const tmp = document.createElement('div');
+  tmp.innerHTML = buildPermEditorHtml({ esc, players: campUsers() }, kind, id, perm, ownerName);
+  const nextBox = tmp.firstElementChild;
+  if (nextBox) box.replaceWith(nextBox);
+  if (body) {
+    body.scrollTop = savedScroll;
+    M.tokOptScroll = savedScroll;
+  }
+  dlg.dataset.sig = '';
+  return true;
+}
 function assignUser(user, mapId) {
   if (!canControl() || !user || !mapId || !M.index) return;
   M.index.playerMaps = { ...(M.index.playerMaps || {}), [low(user)]: mapId };
@@ -1945,6 +2037,7 @@ function paint(full, fitCam = false) {
   fillSide();
   fillDeck();
   fillGear();
+  fillTokOptDlg();
   const live = $('mapLive');
   if (live) live.classList.toggle('on', M.live);
 }
@@ -2695,6 +2788,8 @@ async function uploadImage(dataUrl) {
     M.charImgId = '';
     $('mapSide').dataset.sig = '';
     fillSide();
+    fillWorld();
+    fillTokOptDlg({ force: true });
     return;
   }
   if (M.actorImgId) {
@@ -2702,6 +2797,8 @@ async function uploadImage(dataUrl) {
     M.actorImgId = '';
     $('mapSide').dataset.sig = '';
     fillSide();
+    fillWorld();
+    fillTokOptDlg({ force: true });
     return;
   }
   const dim = await measureUrl(dataUrl);
@@ -4462,7 +4559,54 @@ function onClick(e) {
   }
   if (act === 'opt-toggle') { M.optShut = !M.optShut; syncChrome(); return; }
   if (act === 'assign-all') { assignAll(); return; }
-  if (act === 'char-sheet-img') { commitIndex({ kind: 'setCharImage', charId: b.dataset.id, imgId: '' }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); fillWorld(); }); return; }
+  if (act === 'tok-opts') {
+    const kind = b.dataset.tokKind === 'actor' ? 'actor' : 'char';
+    const id = String(b.dataset.id || '');
+    if (!id) return;
+    if (M.tokOpt && M.tokOpt.kind === kind && M.tokOpt.id === id) {
+      M.tokOpt = null;
+      M.actorDelArm = '';
+    } else {
+      M.tokOpt = { kind, id };
+      M.tokOptScroll = 0;
+      M.actorDelArm = '';
+    }
+    fillTokOptDlg({ force: true });
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    fillSide();
+    return;
+  }
+  if (act === 'tok-opts-close') {
+    M.tokOpt = null;
+    M.actorDelArm = '';
+    fillTokOptDlg();
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    fillSide();
+    return;
+  }
+  if (act === 'actor-del') {
+    if (!canControl()) return;
+    const id = String(b.dataset.id || '');
+    if (!id) return;
+    if (M.actorDelArm !== id) {
+      M.actorDelArm = id;
+      b.textContent = 'Wirklich löschen?';
+      return;
+    }
+    M.actorDelArm = '';
+    M.tokOpt = null;
+    fillTokOptDlg();
+    commitIndex({ kind: 'delActor', id }).then(() => {
+      const side = $('mapSide');
+      if (side) side.dataset.sig = '';
+      fillSide();
+      toast('✓ NPC-Token gelöscht.');
+    });
+    return;
+  }
+  if (act === 'char-sheet-img') { commitIndex({ kind: 'setCharImage', charId: b.dataset.id, imgId: '' }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); fillWorld(); fillTokOptDlg({ force: true }); }); return; }
   if (act === 'char-own-img') { M.charImgId = b.dataset.id; M.actorImgId = ''; $('mapFile')?.click(); return; }
   if (act === 'side-tab') { M.sideTab = b.dataset.tab || 'chars'; $('mapSide').dataset.sig = ''; fillSide(); return; }
   if (act === 'select-obj') {
@@ -4658,7 +4802,22 @@ function onChange(e) {
     }
   }
   if (e.target.dataset.map === 'res-color') commitIndex({ kind: 'setResColors', [e.target.dataset.key]: e.target.value }).then(() => fillWorld());
-  if (e.target.dataset.map === 'actor-name') commitIndex({ kind: 'putActor', id: e.target.dataset.id, name: e.target.value });
+  if (e.target.dataset.map === 'actor-name') {
+    const id = e.target.dataset.id;
+    const val = String(e.target.value || '').trim().slice(0, 40) || 'Token';
+    const a = (M.index?.actors || []).find((x) => x && x.id === id);
+    if (a) a.name = val;
+    const titleEl = $('mapTokOptTitle');
+    if (titleEl && M.tokOpt?.kind === 'actor' && M.tokOpt?.id === id) titleEl.textContent = val;
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    fillSide();
+    commitIndex({ kind: 'putActor', id, name: val }).then(() => {
+      const s2 = $('mapSide');
+      if (s2) s2.dataset.sig = '';
+      fillSide();
+    });
+  }
   if (e.target.dataset.map === 'actor-show') commitIndex({ kind: 'putActor', id: e.target.dataset.id, show: e.target.checked });
   if (e.target.dataset.map === 'color-pick' || e.target.dataset.map === 'color-hex' || e.target.id === 'mapAngle') {
     if (e.target.id === 'mapAngle') { M.measureAngle = Math.max(1, Math.min(179, toInt(e.target.value, 45))); syncChrome(); return; }
@@ -4684,6 +4843,7 @@ function onChange(e) {
     if (!id || !canControl()) return;
     const cur = getTokenPerm(kind, id);
     const next = { ...cur, visUsers: [...cur.visUsers], ctrlUsers: [...cur.ctrlUsers] };
+    const modeChanged = e.target.dataset.map === 'tok-vis-mode' || e.target.dataset.map === 'tok-ctrl-mode';
     if (e.target.dataset.map === 'tok-vis-mode') {
       next.visMode = ['none', 'all', 'users'].includes(e.target.value) ? e.target.value : 'none';
       if (next.visMode !== 'users') next.visUsers = [];
@@ -4705,6 +4865,7 @@ function onChange(e) {
         else next.ctrlUsers = next.ctrlUsers.filter((x) => x !== u);
       }
     }
+    if (modeChanged) patchTokOptPermBox(kind, id, next);
     updateTokenPerm(kind, id, next);
   }
   if (e.target.dataset.map === 'map-folder-pick') {
@@ -4924,6 +5085,14 @@ function onKey(e) {
     fillGear();
     M.markerDlg = null;
     fillMarkerDlg();
+    if (M.tokOpt) {
+      M.tokOpt = null;
+      M.actorDelArm = '';
+      fillTokOptDlg();
+      const side = $('mapSide');
+      if (side) side.dataset.sig = '';
+      fillSide();
+    }
     M.gear = false;
     hideFloats();
     M.place = null;
@@ -5163,9 +5332,18 @@ function bind() {
        const log = e.target;
        M.chatPinned = (log.scrollHeight - log.scrollTop - log.clientHeight) <= 18;
        M.chatScrollTop = log.scrollTop;
+     } else if (e.target?.classList?.contains('map-tok-dlg-body')) {
+       M.tokOptScroll = e.target.scrollTop;
      }
    }, true);
    mount.addEventListener('input', (e) => {
+     if (e.target?.dataset?.map === 'actor-name') {
+       const titleEl = $('mapTokOptTitle');
+       if (titleEl && M.tokOpt?.kind === 'actor' && M.tokOpt?.id === e.target.dataset.id) {
+         titleEl.textContent = String(e.target.value || '').trim() || 'Token';
+       }
+       return;
+     }
      if (e.target?.dataset?.map === 'aura-radius') {
        const tokId = e.target.dataset.id || '';
        const layer = e.target.dataset.layer || M.layer;
@@ -5580,6 +5758,20 @@ function bind() {
     zoomAt(box.left + box.width / 2, box.top + box.height / 2, (toInt(e.target.value, 100) / 100) / M.cam.s);
   });
   document.addEventListener('pointerdown', (e) => {
+    if (M.tokOpt) {
+      const tdlg = $('mapTokOptDlg');
+      if (tdlg && !tdlg.hidden && !e.target?.closest?.('#mapTokOptDlg,[data-map="tok-opts"]')) {
+        const active = document.activeElement;
+        if (active && tdlg.contains(active) && typeof active.blur === 'function') active.blur();
+        M.tokOpt = null;
+        M.actorDelArm = '';
+        M.gearDismissedAt = Date.now();
+        fillTokOptDlg();
+        const side = $('mapSide');
+        if (side) side.dataset.sig = '';
+        fillSide();
+      }
+    }
     if (M.markerDlg) {
       const mdlg = $('mapMarkerDlg');
       if (mdlg && !mdlg.hidden && !e.target?.closest?.('#mapMarkerDlg,[data-map="markers"]')) {

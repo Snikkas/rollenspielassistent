@@ -11,6 +11,9 @@ function person(c, item) {
     ? `<img class="map-avatar" draggable="false" src="${c.esc(item.img)}" alt="">`
     : `<span class="map-avatar" draggable="false"></span>`;
   const link = item.href ? `<a class="btn map-sheet" href="${c.esc(item.href)}">Bogen</a>` : '';
+  const gear = item.canOpts
+    ? `<button type="button" class="btn map-tok-gear ${c.activeTokOpt === item.secKey ? 'on' : ''}" data-map="tok-opts" data-tok-kind="${item.tokKind}" data-id="${c.esc(item.id)}" title="${c.gm ? 'Token-Optionen' : 'Tokenbild'}" aria-label="Token-Optionen">⚙</button>`
+    : '';
   const canDrag = Boolean(c.gm || item.canControl);
   const dragKey = item.secKey || '';
   const dots = c.gm && item.dotsHtml ? `<span class="map-tok-dots">${item.dotsHtml}</span>` : '';
@@ -21,9 +24,9 @@ function person(c, item) {
       ${thumb}
       <span class="map-name">${typeTag}${c.esc(item.name)}</span>
       ${dots}
+      ${gear}
       ${link}
     </div>
-    ${item.extra || ''}
   </article>`;
 }
 
@@ -105,7 +108,7 @@ function buildPermDots(c, perm, ownerName) {
   return dots.join('');
 }
 
-function buildPermEditorHtml(c, kind, id, perm, ownerName) {
+export function buildPermEditorHtml(c, kind, id, perm, ownerName) {
   const players = Array.isArray(c.players) ? c.players : [];
   const visSet = new Set((perm.visUsers || []).map((u) => String(u).toLowerCase()));
   const ctrlSet = new Set((perm.ctrlUsers || []).map((u) => String(u).toLowerCase()));
@@ -116,7 +119,7 @@ function buildPermEditorHtml(c, kind, id, perm, ownerName) {
     ? `<div class="map-perm-users">${players.length ? players.map((u) => `<label class="map-check"><input type="checkbox" data-map="tok-ctrl-user" data-tok-kind="${kind}" data-id="${c.esc(id)}" data-user="${c.esc(u.toLowerCase())}" ${ctrlSet.has(u.toLowerCase()) ? 'checked' : ''}>${c.esc(u)}</label>`).join('') : '<span class="map-note">Keine Spieler in der Kampagne.</span>'}</div>`
     : '';
   const defCtrlLbl = ownerName ? `Standard (${ownerName})` : 'Standard (nur SL)';
-  return `<div class="map-perm-box">
+  return `<div class="map-perm-box" data-perm-box="${kind}:${c.esc(id)}">
     <label class="map-note">👁️ Sichtbar (Abschnitte)
       <select class="inp" data-map="tok-vis-mode" data-tok-kind="${kind}" data-id="${c.esc(id)}">
         <option value="none" ${perm.visMode === 'none' ? 'selected' : ''}>Nur Spielleitung</option>
@@ -137,9 +140,90 @@ function buildPermEditorHtml(c, kind, id, perm, ownerName) {
   </div>`;
 }
 
+export function tokenOptionsMarkup(c) {
+  const esc = c.esc;
+  const sections = c.sections?.length ? c.sections : [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }];
+  const secKey = `${c.kind}:${c.id}`;
+  const curSec = memberOf({ sections }, secKey);
+  const secOpts = sections.map((s) => `<option value="${esc(s.id)}" ${curSec === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  const face = c.img
+    ? `<img class="map-tok-dlg-ava" src="${esc(c.img)}" alt="">`
+    : `<span class="map-tok-dlg-ava empty">${esc(String(c.name || '?').slice(0, 2).toUpperCase())}</span>`;
+  const subtitle = c.kind === 'actor'
+    ? 'Freies NPC-Token'
+    : (c.isEnemy ? 'Gegner-Charakter' : (c.ownerName ? `Besitzer: ${c.ownerName}` : 'Charakter'));
+  const generalSec = c.kind === 'actor'
+    ? `<section class="map-tok-sec">
+        <h3>Allgemein</h3>
+        <label class="map-note">Tokenname
+          <input class="inp" data-map="actor-name" data-id="${esc(c.id)}" value="${esc(c.name || '')}" maxlength="40" placeholder="Tokenname...">
+        </label>
+      </section>`
+    : (c.href ? `<section class="map-tok-sec">
+        <h3>Charakter</h3>
+        <a class="btn" href="${esc(c.href)}">Charakterbogen öffnen</a>
+      </section>` : '');
+  const imgSec = c.kind === 'actor'
+    ? `<section class="map-tok-sec">
+        <h3>Tokenbild</h3>
+        <div class="map-tok-img-row">
+          ${face}
+          <div class="map-tok-img-acts">
+            <button type="button" class="btn map-img-btn" data-map="actor-img" data-id="${esc(c.id)}">${imgIcon()} Bild wählen</button>
+          </div>
+        </div>
+      </section>`
+    : `<section class="map-tok-sec">
+        <h3>Tokenbild</h3>
+        <div class="map-tok-img-row">
+          ${face}
+          <div class="map-tok-img-acts">
+            <button type="button" class="btn" data-map="char-sheet-img" data-id="${esc(c.id)}">Charakterbogen-Bild</button>
+            <button type="button" class="btn" data-map="char-own-img" data-id="${esc(c.id)}">Eigenes Bild</button>
+          </div>
+        </div>
+      </section>`;
+  const gmSecs = c.gm
+    ? `<section class="map-tok-sec">
+        <h3>Organisation</h3>
+        <label class="map-note">Abschnitt
+          <select class="inp" data-map="sec-move" data-key="${esc(secKey)}">${secOpts}</select>
+        </label>
+      </section>
+      <section class="map-tok-sec">
+        <h3>Sichtbarkeit &amp; Kontrolle</h3>
+        ${buildPermEditorHtml(c, c.kind, c.id, c.perm, c.isEnemy ? '' : (c.ownerName || ''))}
+      </section>`
+    : '';
+  const dangerSec = (c.gm && c.kind === 'actor')
+    ? `<section class="map-tok-sec danger">
+        <h3>Aktionen</h3>
+        <button type="button" class="btn btn-reset" data-map="actor-del" data-id="${esc(c.id)}">${c.delArmed ? 'Wirklich löschen?' : 'NPC-Token löschen'}</button>
+      </section>`
+    : '';
+  return `<div class="map-tok-dlg-head">
+      <div class="map-tok-dlg-title">
+        ${face}
+        <div>
+          <h2 id="mapTokOptTitle">${esc(c.name || 'Token')}</h2>
+          <p class="map-note">${esc(subtitle)}</p>
+        </div>
+      </div>
+      <button type="button" class="btn map-marker-x" data-map="tok-opts-close" aria-label="Schließen">✕</button>
+    </div>
+    <div class="map-tok-dlg-body">
+      ${generalSec}
+      ${imgSec}
+      ${gmSecs}
+      ${dangerSec}
+    </div>
+    <div class="map-tok-dlg-foot">
+      <button type="button" class="btn btn-pri" data-map="tok-opts-close">Fertig</button>
+    </div>`;
+}
+
 function lookup(c, key) {
   const [kind, id] = String(key).split(':');
-  const sections = c.sections.length ? c.sections : [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }];
   if (kind === 'char') {
     const ch = c.chars.find((x) => x.id === id);
     if (!ch) return null;
@@ -148,16 +232,11 @@ function lookup(c, key) {
     const canCtrl = c.gm || Boolean(c.canCtrlChar && c.canCtrlChar(ch.id));
     const perm = c.gm && c.getPerm ? c.getPerm('char', ch.id) : { visMode: 'all', visUsers: [], ctrlMode: 'default', ctrlUsers: [] };
     const ownerName = c.ownerOf ? c.ownerOf(ch.id) : '';
-    const opts = sections.map((s) => `<option value="${c.esc(s.id)}" ${memberOf(c, 'char:' + ch.id) === s.id ? 'selected' : ''}>${c.esc(s.name)}</option>`).join('');
-    const extra = mine ? `<details class="map-more"><summary>${c.gm ? 'Token-Optionen' : 'Tokenbild'}</summary>
-        <button type="button" class="btn" data-map="char-sheet-img" data-id="${c.esc(ch.id)}">Charakterbogen-Bild</button>
-        <button type="button" class="btn" data-map="char-own-img" data-id="${c.esc(ch.id)}">Eigenes Bild</button>
-        ${c.gm ? `<label class="map-note">Abschnitt<select class="inp" data-map="sec-move" data-key="char:${c.esc(ch.id)}">${opts}</select></label>${buildPermEditorHtml(c, 'char', ch.id, perm, isEnemy ? '' : ownerName)}` : ''}
-      </details>` : '';
     const imgId = c.charImage(ch.id);
     const showHref = !isEnemy || c.gm;
     return {
       id: ch.id,
+      tokKind: 'char',
       secKey: 'char:' + ch.id,
       name: ch.name || 'Charakter',
       img: imgId ? c.image(imgId) : c.portrait(ch.id),
@@ -165,34 +244,27 @@ function lookup(c, key) {
       drag: 'token',
       href: showHref ? `?char=${encodeURIComponent(ch.id)}` : '',
       canControl: canCtrl,
+      canOpts: Boolean(mine),
       isEnemy,
-      dotsHtml: c.gm ? buildPermDots(c, perm, isEnemy ? '' : ownerName) : '',
-      extra
+      dotsHtml: c.gm ? buildPermDots(c, perm, isEnemy ? '' : ownerName) : ''
     };
   }
   const a = (c.actors || []).find((x) => x.id === id);
   if (!a) return null;
   const canCtrl = c.gm || Boolean(a.canControl || (c.canCtrlActor && c.canCtrlActor(a.id)));
   const perm = c.gm && c.getPerm ? c.getPerm('actor', a.id) : { visMode: a.show ? 'all' : 'none', visUsers: [], ctrlMode: 'default', ctrlUsers: [] };
-  const opts = sections.map((s) => `<option value="${c.esc(s.id)}" ${memberOf(c, 'actor:' + a.id) === s.id ? 'selected' : ''}>${c.esc(s.name)}</option>`).join('');
-  const extra = c.gm ? `<details class="map-more"><summary>Token-Optionen</summary>
-      <input class="inp" data-map="actor-name" data-id="${c.esc(a.id)}" value="${c.esc(a.name || '')}" maxlength="40" placeholder="Tokenname...">
-      <button type="button" class="btn map-img-btn" data-map="actor-img" data-id="${c.esc(a.id)}" aria-label="Bild">${imgIcon()} Bild</button>
-      <label class="map-note">Abschnitt<select class="inp" data-map="sec-move" data-key="actor:${c.esc(a.id)}">${opts}</select></label>
-      ${buildPermEditorHtml(c, 'actor', a.id, perm, '')}
-      <button type="button" class="btn btn-reset" data-map="actor-del" data-id="${c.esc(a.id)}">Löschen</button>
-    </details>` : '';
   return {
     id: a.id,
+    tokKind: 'actor',
     secKey: 'actor:' + a.id,
     name: a.name || 'Token',
     img: a.imgId && c.image ? c.image(a.imgId) : '',
     imgId: a.imgId || '',
     drag: 'actor',
     canControl: canCtrl,
+    canOpts: Boolean(c.gm),
     isActor: true,
-    dotsHtml: c.gm ? buildPermDots(c, perm, '') : '',
-    extra
+    dotsHtml: c.gm ? buildPermDots(c, perm, '') : ''
   };
 }
 
