@@ -17,7 +17,7 @@ function person(c, item) {
   const canDrag = Boolean(c.gm || item.canControl);
   const dragKey = item.secKey || '';
   const dots = c.gm && item.dotsHtml ? `<span class="map-tok-dots">${item.dotsHtml}</span>` : '';
-  const typeTag = c.gm && item.isEnemy ? `<span class="map-tok-badge enemy" title="Gegner">👹</span>` : (c.gm && item.isActor ? `<span class="map-tok-badge npc" title="Freies NPC-Token (ohne Charakterbogen)">🎭</span>` : '');
+  const typeTag = c.gm && item.isEnemy ? `<span class="map-tok-type-tag enemy" title="Gegner">👹</span>` : (c.gm && item.isActor ? `<span class="map-tok-type-tag npc" title="Freies NPC-Token (ohne Charakterbogen)">🎭</span>` : '');
   return `<article class="map-person" data-sec-item="${c.esc(dragKey)}">
     <div class="map-row ${canDrag ? '' : 'no-drag'}" draggable="${canDrag ? 'true' : 'false'}" data-drag-kind="${item.drag}" data-id="${c.esc(item.id)}" data-sec-key="${c.esc(dragKey)}" data-label="${c.esc(item.name)}" data-img="${c.esc(item.imgId || '')}" data-can-ctrl="${item.canControl ? '1' : '0'}">
       ${canDrag ? `<span class="map-drag" data-touch-drag="1" aria-hidden="true" title="Ziehen auf Karte oder in anderen Abschnitt">⠿</span>` : ''}

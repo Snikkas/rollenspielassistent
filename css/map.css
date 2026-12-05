@@ -397,7 +397,7 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
 .map-tok-dot.vis-none{background:#475569;opacity:.65}
 .map-tok-dot.ctrl-on{background:#22c55e;box-shadow:0 0 6px rgba(34,197,94,.6)}
 .map-tok-dot.ctrl-own{background:#a3e635;opacity:.8}
-.map-tok-badge{display:inline-block;margin-right:4px;font-size:11px;line-height:1}
+.map-tok-type-tag{display:inline-block;margin-right:4px;font-size:11px;line-height:1;vertical-align:middle}
 .map-row.no-drag{cursor:default}
 .map-drag{touch-action:none;cursor:grab;padding:2px 4px;user-select:none;-webkit-user-select:none}
 .map-sec.drop-into{outline:2px dashed var(--acc,#38bdf8);outline-offset:-2px;background:color-mix(in srgb,var(--acc,#38bdf8) 12%,transparent);border-radius:10px}

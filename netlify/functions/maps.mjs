@@ -50,10 +50,13 @@ async function loadReg(st) {
   } catch (e) {}
   return {};
 }
-async function claimOwner(charId) {
-  const reg = await loadReg(openStore("scherbensturm-chars"));
-  return String(reg?.claims?.[charId] || "");
-}
+ function ownerFromReg(reg, charId) {
+   return String(reg?.claims?.[charId] || "");
+ }
+ async function claimOwner(charId, reg) {
+   const src = reg || await loadReg(openStore("scherbensturm-chars"));
+   return ownerFromReg(src, charId);
+ }
 async function loadJson(st, key) {
   try {
     const v = await st.get(key, { type: "json" });
@@ -645,7 +648,7 @@ async function handleUpload(maps, body, auth) {
   const denied = deny(auth, campId);
   if (denied) return denied;
   const tokenFor = charOk(body.tokenFor) ? String(body.tokenFor || "") : "";
-  if (!auth.canControl && (!tokenFor || low(await claimOwner(tokenFor)) !== auth.actor)) return json({ error: "Nur Spielleitung lädt Bilder in die Galerie." }, 403);
+   if (!auth.canControl && (!tokenFor || low(await claimOwner(tokenFor, auth.reg)) !== auth.actor)) return json({ error: "Nur Spielleitung lädt Bilder in die Galerie." }, 403);
   const dataUrl = String(body.dataUrl || "");
   if (!/^data:image\/(?:webp|jpeg|png|gif);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) {
     return json({ error: "Bildformat nicht unterstützt (erlaubt: PNG, JPEG, WebP, GIF)." }, 400);
@@ -704,7 +707,7 @@ async function canControlTokenServer(tok, index, auth) {
       if (rec.ctrlMode === "users") return (rec.ctrlUsers || []).includes(actor);
       if (rec.ctrlMode === "none") return false;
     }
-    const charOwner = low(await claimOwner(tok.charId));
+     const charOwner = low(await claimOwner(tok.charId, auth.reg));
     return Boolean(charOwner && charOwner === actor);
   }
   return low(tok.owner) === actor;
@@ -939,7 +942,7 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
   } else if (kind === "setCharImage") {
     const charId = String(op.charId || "");
     if (!charOk(charId) || !charId) return json({ error: "Kein Charakter." }, 400);
-    if (!auth.canControl && low(await claimOwner(charId)) !== auth.actor) return json({ error: "Nur das eigene Token." }, 403);
+     if (!auth.canControl && low(await claimOwner(charId, auth.reg)) !== auth.actor) return json({ error: "Nur das eigene Token." }, 403);
     if (!index.charImages || typeof index.charImages !== "object") index.charImages = {};
     const imgId = String(op.imgId || "");
     if (imgId && idOk(imgId)) index.charImages[charId] = imgId;
@@ -1305,14 +1308,14 @@ async function handleChat(maps, chars, body, auth) {
   const text = String(body.text || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, kind === "dice" ? 240 : 400);
   if (!text) return json({ error: "Leer." }, 400);
   const charId = String(body.charId || "").trim();
-  if (charId) {
-    const reg = await loadReg(chars);
-    const enemyCamps = reg.enemyMeta?.[charId]?.campaignIds;
-    const inCamp = String(reg.charCampaigns?.[charId] || "") === String(body.campId) || (Array.isArray(enemyCamps) && enemyCamps.includes(body.campId));
-    if (!inCamp) return json({ error: "Charakter nicht in der Kampagne." }, 403);
-    const owner = low(await claimOwner(charId));
-    if (!auth.canControl && owner && owner !== auth.actor) return json({ error: "Kein Recht auf diesen Charakter." }, 403);
-  }
+   if (charId) {
+     const reg = auth.reg || {};
+     const enemyCamps = reg.enemyMeta?.[charId]?.campaignIds;
+     const inCamp = String(reg.charCampaigns?.[charId] || "") === String(body.campId) || (Array.isArray(enemyCamps) && enemyCamps.includes(body.campId));
+     if (!inCamp) return json({ error: "Charakter nicht in der Kampagne." }, 403);
+     const owner = low(ownerFromReg(reg, charId));
+     if (!auth.canControl && owner && owner !== auth.actor) return json({ error: "Kein Recht auf diesen Charakter." }, 403);
+   }
   const id = String(body.id || "").replace(/[^\w-]/g, "").slice(0, 48);
   if (!id) return json({ error: "Ungültig." }, 400);
   if (msgs.some((m) => m && m.id === id)) return json({ ok: true, msgs: msgs.slice(-CHAT_MAX) });
@@ -1331,7 +1334,8 @@ export default async (req) => {
     const chars = openStore("scherbensturm-chars");
     const maps = openStore("scherbensturm-maps");
     const reg = await loadReg(chars);
-    const auth = authFor(reg, body, campId);
+     const auth = authFor(reg, body, campId);
+     auth.reg = reg;
     const action = String(body?.action || "");
     if (action === "load") return await handleLoad(chars, maps, body, auth);
     if (action === "image") return await handleImage(maps, body, auth);

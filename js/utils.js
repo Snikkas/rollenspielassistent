@@ -8,8 +8,58 @@ export const fmtN=n=>String(Math.round(n*100)/100), fmtSign=n=>n>0?`+${n}`:`${n}
 export const isHex=s=>/^#[0-9a-fA-F]{6}$/.test(String(s||'').trim());
 export const sortAlpha=arr=>[...new Set(arr.map(x=>String(x).trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de'));
 export const stripHtml=s=>String(s??'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(div|p|li|ul|ol|h1|h2|h3)>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"');
-export const cleanInlineStyles=s=>String(s??'').replace(/<b\b[^>]*(?:font-weight\s*:\s*(?:normal|400)|docs-internal-guid)[^>]*>([\s\S]*?)<\/b>/gi,'$1').replace(/\s+style\s*=\s*"[^"]*"/gi,'').replace(/\s+style\s*=\s*'[^']*'/gi,'').replace(/\s+color\s*=\s*"[^"]*"/gi,'').replace(/\s+bgcolor\s*=\s*"[^"]*"/gi,'').replace(/<\/?font[^>]*>/gi,'');
-export const toRtfHtml=s=>{const str=String(s??'');if(!str)return '';if(/<(b|strong|i|em|u|br|div|span|ul|ol|li|p|font|h1|h2|h3)\b/i.test(str))return cleanInlineStyles(str);return esc(str).replace(/\n/g,'<br>');};
+ const RTF_ALLOW=new Set(['b','strong','i','em','u','br','div','span','p','ul','ol','li','h1','h2','h3']);
+ const RTF_PILL_CLASS=new Set(['dyn-val-pill','dyn-val-err','tabular','font-extrabold']);
+ const RTF_DROP=new Set(['script','style','iframe','object','embed','svg','math','noscript','template','link','meta','base']);
+ function appendCleanRtf(parent,node){
+   if(!node) return;
+   if(node.nodeType===3){ parent.appendChild(node.cloneNode()); return; }
+   if(node.nodeType!==1) return;
+   const tag=node.tagName.toLowerCase();
+   if(tag==='font'||RTF_DROP.has(tag)){
+     if(RTF_DROP.has(tag)) return;
+     [...node.childNodes].forEach(ch=>appendCleanRtf(parent,ch));
+     return;
+   }
+   if(tag==='b'){
+     const style=String(node.getAttribute('style')||'');
+     const id=String(node.getAttribute('id')||'');
+     if(/font-weight\s*:\s*(?:normal|400)\b/i.test(style)||/docs-internal-guid/i.test(id+style+String(node.getAttribute('class')||''))){
+       [...node.childNodes].forEach(ch=>appendCleanRtf(parent,ch));
+       return;
+     }
+   }
+   if(!RTF_ALLOW.has(tag)){
+     [...node.childNodes].forEach(ch=>appendCleanRtf(parent,ch));
+     return;
+   }
+   const el=parent.ownerDocument.createElement(tag);
+   if(tag==='span'){
+     const classes=String(node.getAttribute('class')||'').split(/\s+/).filter(c=>RTF_PILL_CLASS.has(c));
+     if(classes.includes('dyn-val-pill')){
+       el.className=classes.join(' ');
+       const tip=node.getAttribute('data-tip');
+       if(tip) el.setAttribute('data-tip',String(tip).replace(/[\u0000-\u001f]/g,'').slice(0,800));
+     }
+   }
+   if(tag!=='br') [...node.childNodes].forEach(ch=>appendCleanRtf(el,ch));
+   parent.appendChild(el);
+ }
+ export function cleanInlineStyles(s){
+   const src=String(s??'');
+   if(!src) return '';
+   if(typeof DOMParser!=='function') return esc(src.replace(/<[^>]*>/g,''));
+   const doc=new DOMParser().parseFromString(src,'text/html');
+   const out=doc.createElement('div');
+   [...doc.body.childNodes].forEach(n=>appendCleanRtf(out,n));
+   return out.innerHTML;
+ }
+ export function toRtfHtml(s){
+   const str=String(s??'');
+   if(!str) return '';
+   if(/<(?:b|strong|i|em|u|br|div|span|ul|ol|li|p|font|h1|h2|h3|script|img|iframe|svg|object)\b/i.test(str)) return cleanInlineStyles(str);
+   return esc(str).replace(/\n/g,'<br>');
+ }
 export const simpleHash=str=>{let h=2166136261;const s=String(str||'');for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36);};
 export const fastHash2=str=>{let h=5381;const s=String(str||'');for(let i=0;i<s.length;i++){h=((h<<5)+h)^s.charCodeAt(i);}return (h>>>0).toString(36);};
 export const cardColorStyle=it=>{const p=[];if(isHex(it?.bgColor)){p.push(`background:color-mix(in srgb,${it.bgColor} 34%,var(--surf))`);p.push(`border-color:color-mix(in srgb,${it.bgColor} 72%,var(--bdr))`);}if(isHex(it?.color))p.push(`border-left:4px solid ${it.color}`);return p.length?`style="${p.join(';')}"`:'';};

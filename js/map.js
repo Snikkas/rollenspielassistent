@@ -94,6 +94,7 @@ let mount = null;
 let offLive = null;
 let pollTimer = 0;
 let listTimer = 0;
+let chatTimer = 0;
 let gesture = null;
 let pointers = new Map();
 let reloadQueued = false;
@@ -5843,7 +5844,7 @@ function bind() {
      const charId = raw.charId && canManageChar(raw.charId) ? raw.charId : '';
      sendChat(text, { kind: 'dice', id: 'd' + String(raw.id || Date.now()).replace(/[^\w-]/g, '').slice(0, 40), charId, charName: raw.charName || CLOUD.currentUser });
    };
-   setInterval(() => { if (!M.offline && M.sideTab === 'chat' && document.visibilityState === 'visible') loadChat(); }, 12000);
+
   const clearDeckMarks = () => {
     mount.querySelectorAll('.map-deck-card.drop,.map-deck-card.drop-before,.map-deck-card.drop-after,.map-fld-row.drop-into,.map-fld-row.drop-before,.map-fld-row.drop-after,.map-sec.drop-into,.map-gal-fld.drop-into').forEach((el) => {
       el.classList.remove('drop', 'drop-before', 'drop-after', 'drop-into');
@@ -6312,8 +6313,19 @@ function bind() {
   window.addEventListener('blur', () => { M.shiftDown = false; M.altDown = false; flushArrowNav(); });
   window.addEventListener('resize', () => { if (M.deckOpen) applyDeckHeight(); });
   offLive = onLiveMapEvent(onLive);
+  armMapTimers();
+}
+function armMapTimers() {
+  clearInterval(pollTimer);
+  clearInterval(listTimer);
+  clearInterval(chatTimer);
+  pollTimer = 0;
+  listTimer = 0;
+  chatTimer = 0;
+  if (M.offline) return;
   pollTimer = setInterval(() => { if (!document.hidden && !gesture) reload({ quiet: true }); }, 5000);
   listTimer = setInterval(() => { if (!document.hidden) fetchLobbyList(true).then(refreshBars); }, 8000);
+  chatTimer = setInterval(() => { if (M.sideTab === 'chat' && document.visibilityState === 'visible') loadChat(); }, 12000);
 }
 
 function ensureCss() {
