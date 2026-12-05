@@ -1,5 +1,5 @@
 import {
-  ATTRS, CRIT_SEQ, WIN_DEFAULTS, SK_RANKS, DEF_HZ, HZ_SIZE_OPTS
+  ATTRS, CRIT_SEQ, WIN_DEFAULTS, DEF_HZ, HZ_SIZE_OPTS
 } from './constants.js';
 import {
   $, uid, esc, toInt, fmtSign
@@ -142,10 +142,6 @@ function findDefaultOppCombatItem(oppSheet,preset){
     if(shields.length) return {kind:'shield',item:shields[0],ref:`shield:${shields[0].id}`};
   }
   return null;
-}
-export function getDefaultOppPresetForC1Cat(c1Cat){
-  if(c1Cat==='Parieren'||c1Cat==='Blocken'||c1Cat==='Ausweichen') return 'attack';
-  return 'dodge';
 }
 export function selectDiceOpponent(charId,{force=false,silent=true}={}){
   const id=String(charId||'').trim();

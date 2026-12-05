@@ -21,12 +21,6 @@ export const renderTrPairs=(ak,n,src)=>{
   return `<div class="grid grid-cols-2 gap-1 w-full">${[0,1,2,3].map(i=>`<button type="button" data-action="toggle-tr" data-attr="${ak}" data-idx="${i}" data-src="${src}" data-tip="${tipFor(i)}" class="tr-sm ${tr[i]?'on':''}">${tr[i]?'✓':i+1}</button>`).join('')}</div><button type="button" data-action="toggle-tr" data-attr="${ak}" data-idx="4" data-src="${src}" data-tip="${tipFor(4)}" class="tr-lg ${tr[4]?'on':''}">5</button>`;
 };
 export const secGearBtn=(t,col)=>`<button type="button" data-action="open-sec-color" data-target="${t}" data-tip="Farbe anpassen" class="btn w-7 h-7 p-0 text-xs shrink-0" style="border-color:color-mix(in srgb,${esc(col)} 55%,var(--bdr))">⚙️</button>`;
-export const renderColorPairBtns=(action,extraAttrs,item,isSmall=false,textTip='Textfarbe anpassen',bgTip='Fensterfarbe anpassen')=>{
-  const sz=isSmall?'w-6 h-6 p-0 text-[10px]':'w-7 h-7 p-0 text-xs', ea=extraAttrs?` ${extraAttrs}`:'';
-  const stTxt=item?` ${item.color?`style="border-color:${esc(item.color)}"`:''}`:'';
-  const stBg=item?` ${item.bgColor?`style="border-color:${esc(item.bgColor)};background:color-mix(in srgb,${esc(item.bgColor)} 35%,var(--surf2))"`:''}`:'';
-  return `<button type="button" data-action="${action}"${ea} data-cmode="text" data-tip="${esc(textTip)}" class="btn ${sz} shrink-0"${stTxt}>🎨</button><button type="button" data-action="${action}"${ea} data-cmode="bg" data-tip="${esc(bgTip)}" class="btn ${sz} shrink-0"${stBg}>🪟</button>`;
-};
 export const modChip=v=>v?`<span class="px-1.5 rounded text-[10px] font-black ${v>0?'bg-emerald-500/20 text-emerald-400':'bg-rose-500/20 text-rose-400'}" data-tip="Aktiver Effekt-Bonus">${fmtSign(v)}</span>`:'';
 
 export const isTab1PhoneDefault=()=>window.innerWidth<768||isMobileLayout();

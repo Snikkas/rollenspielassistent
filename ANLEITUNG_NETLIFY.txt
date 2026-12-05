@@ -1,58 +1,60 @@
 ====================================================================
-SCHERBENSTURM v17 – NETLIFY EINRICHTUNG (SCHRITT FÜR SCHRITT)
+SCHERBENSTURM – NETLIFY EINRICHTUNG
 ====================================================================
 
-Du musst in Netlify NICHTS manuell konfigurieren! Alle Einstellungen
-stecken bereits fertig in den beiden Dateien "netlify.toml" und
-"package.json" in diesem ZIP-Archiv.
+Das Projekt ist eine statische Seite plus Netlify Functions.
+Es gibt keinen Build-Schritt (kein Vite, Webpack oder React).
 
-WICHTIG: Damit Netlify das Backend ("netlify/functions/sheets.mjs")
-und den Cloud-Speicher ("@netlify/blobs") automatisch installiert,
-verbindest du Netlify einmalig mit einem kostenlosen GitHub-Ordner.
-Das dauert nur ca. 3 Minuten:
+Wichtige Dateien und Ordner:
+- index.html
+- css/                 (styles.css, map.css)
+- js/                  (App, Karte, Lobby, Würfel, Kampf)
+- data/                (powers-library.json)
+- netlify.toml         (publish = ".", functions = "netlify/functions")
+- package.json         (Abhängigkeit @netlify/blobs, Script "check")
+- netlify/functions/sheets.mjs
+- netlify/functions/maps.mjs
 
---------------------------------------------------------------------
-SCHRITT 1: Dateien auf GitHub hochladen (1 Minute)
---------------------------------------------------------------------
-1. Gehe auf https://github.com und logge dich ein (oder erstelle ein
-   kostenloses Konto).
-2. Klicke oben rechts auf das "+"-Symbol -> "New repository".
-3. Gib dem Repository einen Namen (z.B. "scherbensturm-bogen"), wähle
-   "Private" (oder "Public") und klicke unten auf "Create repository".
-4. Klicke auf der nächsten Seite auf den Link "uploading an existing file".
-5. Entpacke dieses ZIP-Archiv auf deinem PC und ziehe ALLE darin
-   enthaltenen Dateien und den Ordner "netlify" direkt in das
-   GitHub-Browserfenster:
-   - index.html
-   - netlify.toml
-   - package.json
-   - netlify/functions/sheets.mjs
-6. Klicke unten auf den grünen Button "Commit changes".
+Lokal die Syntax prüfen:
+  npm run check
 
 --------------------------------------------------------------------
-SCHRITT 2: Mit Netlify verbinden – Null Konfiguration nötig! (2 Min.)
+SCHRITT 1: Repository mit GitHub verbinden
 --------------------------------------------------------------------
-1. Logge dich auf https://app.netlify.com ein.
-2. Klicke auf "Add new site" -> "Import an existing project".
-3. Wähle "GitHub" aus und wähle dein eben erstelltes Repository
-   "scherbensturm-bogen" aus.
-4. Du musst KEINE Einstellungen ändern (Netlify liest automatisch die
-   beiliegende "netlify.toml" aus).
-5. Klicke einfach ganz unten auf "Deploy [Name]".
-
-Fertig! Nach ca. 30 Sekunden ist deine Seite online (z.B. unter
-https://dein-wunschname.netlify.app). Unter "Site configuration" ->
-"Change site name" kannst du der URL einen schönen Namen geben.
+1. Das Repository Snikkas/rollenspielassistent liegt bereits auf GitHub.
+2. Neue Änderungen kommen über einen Feature-Branch und einen Pull Request,
+   nicht durch direktes Hochladen eines ZIP-Archivs.
+3. Netlify soll das GitHub-Repository verbinden, nicht einzelne Dateien.
 
 --------------------------------------------------------------------
-SO NUTZT EURE RUNDE DIE GRUPPEN-LOBBY:
+SCHRITT 2: Mit Netlify verbinden
 --------------------------------------------------------------------
-- Jeder Spieler öffnet eure Netlify-URL.
-- Über den neuen Button "☁️ Gruppen-Lobby" oben rechts kann jeder
-  seinen Charakter per Klick in die Lobby hochladen und "Auto-Sync"
-  aktivieren.
-- In der Lobby sieht jeder sofort die Kurzwerte (LP, mLP, AP, mAP,
-  Ini, Stufe) aller Gruppenmitglieder.
-- Klickt jemand auf "👁️ Einsehen", öffnet sich der Bogen des
-  Mitspielers im geschützten Ansichtsmodus, ohne den eigenen
-  Charakterbogen zu überschreiben!
+1. Auf https://app.netlify.com einloggen.
+2. "Add new site" -> "Import an existing project".
+3. GitHub wählen und das Repository rollenspielassistent auswählen.
+4. Keine Build-Command eintragen. Publish directory bleibt "."
+   (steht bereits in netlify.toml).
+5. Deploy starten.
+
+Nach dem Deploy ist die Seite unter der Netlify-URL erreichbar.
+Den Site-Namen kannst du unter "Site configuration" -> "Change site name"
+ändern.
+
+--------------------------------------------------------------------
+WAS DIE FUNKTIONEN TUN
+--------------------------------------------------------------------
+- sheets.mjs speichert Charakterbögen, Lobby-Registry, Feedback,
+  Patchnotes, Icons und Markierungen in Netlify Blobs
+  (Store "scherbensturm-chars").
+- maps.mjs speichert Kampagnenkarten, Bilder und Karten-Chat
+  (Store "scherbensturm-maps") und liest die Lobby-Registry mit.
+
+--------------------------------------------------------------------
+SO NUTZT EURE RUNDE DIE GRUPPEN-LOBBY
+--------------------------------------------------------------------
+- Jeder Spieler öffnet die Netlify-URL.
+- In der Lobby meldet man sich an, legt Charaktere an und synchronisiert
+  den Bogen.
+- Spielleitung und Admin sehen Gegner, Kampagnen und die Karte.
+- "Einsehen" öffnet einen fremden Bogen im Ansichtsmodus, ohne den
+  eigenen Bogen zu überschreiben.

@@ -23,7 +23,7 @@ import {
   hasActiveMagazines, getEffectiveWeaponAmmo, getWeaponNextShotInfo, fireWeaponMagazineShot
 } from './magazines.js';
 import {
-  activeDmgBonus, activeDmgParts, buildStatusOfferPayloadEntry, applyStatusFromDeployOrOffer, syncStatusOpsToTarget, sendStatusOffer, handleStatusOfferLiveEvent, renderTimedStatusOptionsHtml, getActiveStatusSpecs, durLabel, rollTargetSaveTest, formatStatusSaveTestShort
+  activeDmgParts, buildStatusOfferPayloadEntry, applyStatusFromDeployOrOffer, syncStatusOpsToTarget, sendStatusOffer, handleStatusOfferLiveEvent, renderTimedStatusOptionsHtml, getActiveStatusSpecs, durLabel, rollTargetSaveTest, formatStatusSaveTestShort
 } from './fx.js';
 
 export const SINGLE_COMBAT_POOLS = ['lp', 'mlp', 'ap', 'map'];

@@ -356,7 +356,6 @@ export function renderCampNotes(){
   </div>`;
   if(snap) restoreScrollState(mount,snap);
 }
-export const renderCNotes=renderCampNotes;
 
 export function getCaretRangeAtPoint(x,y){
   if(typeof document.caretRangeFromPoint==='function') return document.caretRangeFromPoint(x,y);
