@@ -1275,7 +1275,7 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
   const statusHintHtml = `<div class="text-[10px] t-mut pt-1">Statuseffekte kommen vom Bogen. Ebbe/Flut &amp; Phasen-Timer zählen am Phasenende herunter.</div>`;
   const listWrapCls = inWindow
     ? (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'flex-1 min-h-0 min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5')
-    : (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'max-h-[min(420px,70vh)] min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5');
+    : (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'ini-list-cap min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5');
 
   return `${gmControlsHtml}<div data-scroll-key="iniList" class="${listWrapCls}">${rowsHtml}</div>${statusHintHtml}`;
 }
