@@ -1,4 +1,4 @@
-import { $, esc, toInt, uid } from './utils.js';
+import { $, esc, toInt, uid, safeStorageSet, warnCatch } from './utils.js';
  import { CLOUD, S, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
  import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers } from './cloud.js';
  import { compressImg } from './modals.js';
@@ -1718,7 +1718,7 @@ function applyDeckHeight() {
     const h = clamp(Math.round(M.deckHeight), minH, maxH);
     if (M.deckHeight < minH) {
       M.deckHeight = h;
-      try { localStorage.setItem('mapDeckHeight', String(h)); } catch (err) {}
+      safeStorageSet('mapDeckHeight', String(h));
     }
     deck.style.height = h + 'px';
     deck.style.maxHeight = h + 'px';
@@ -2219,9 +2219,11 @@ function palette() {
 }
 function rememberColor(color) {
   M.color = color;
-  const bag = JSON.parse(localStorage.getItem('mapToolColor') || '{}');
+  let bag = {};
+  try { bag = JSON.parse(localStorage.getItem('mapToolColor') || '{}') || {}; } catch (err) { bag = {}; }
+  if (!bag || typeof bag !== 'object' || Array.isArray(bag)) bag = {};
   bag[M.tool] = color;
-  localStorage.setItem('mapToolColor', JSON.stringify(bag));
+  safeStorageSet('mapToolColor', JSON.stringify(bag));
 }
 
 function selectedStyleHits(kinds = ['shape', 'text', 'stroke'], explicitIds = null) {
@@ -4215,7 +4217,7 @@ function finishPointer(e) {
         applyDeckHeight();
       } else {
         M.deckHeight = clamp(Math.round(g.curH), minH, maxH);
-        try { localStorage.setItem('mapDeckHeight', String(M.deckHeight)); } catch (err) {}
+        safeStorageSet('mapDeckHeight', String(M.deckHeight));
         applyDeckHeight();
       }
     }
@@ -4922,7 +4924,7 @@ function onClick(e) {
   }
   if (act === 'color-del') {
     const next = customColors().filter((c) => c !== b.dataset.color);
-    localStorage.setItem('mapCustomColors', JSON.stringify(next));
+    safeStorageSet('mapCustomColors', JSON.stringify(next));
     syncChrome();
     return;
   }
@@ -5207,7 +5209,7 @@ function onChange(e) {
     if (!hexOk(value)) return;
     const next = customColors();
     if (!COLORS.includes(value) && !next.includes(value)) next.push(value);
-    localStorage.setItem('mapCustomColors', JSON.stringify(next));
+    safeStorageSet('mapCustomColors', JSON.stringify(next));
     const editIds = optEditIds(e.target);
     if (editIds) {
       applyStyleToSelected(['shape'], (h) => { h.obj.fill = value; }, { explicitIds: editIds });
@@ -5298,7 +5300,7 @@ function onChange(e) {
     if (!hexOk(value)) return;
     const next = customColors();
     if (!COLORS.includes(value) && !next.includes(value)) next.push(value);
-    localStorage.setItem('mapCustomColors', JSON.stringify(next));
+    safeStorageSet('mapCustomColors', JSON.stringify(next));
     const editIds = optEditIds(e.target);
     if (editIds) {
       applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.color = value; }, { explicitIds: editIds });
@@ -6225,7 +6227,7 @@ function bind() {
   mount.addEventListener('dblclick', (e) => {
     if (e.target.closest('[data-map="deck-resize"]') && canControl()) {
       M.deckHeight = 0;
-      try { localStorage.removeItem('mapDeckHeight'); } catch (err) {}
+      try { localStorage.removeItem('mapDeckHeight'); } catch (err) { warnCatch('Deck-Höhe löschen', err); }
       applyDeckHeight();
       return;
     }

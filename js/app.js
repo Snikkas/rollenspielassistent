@@ -2,7 +2,7 @@ import {
   DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy
+  $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch
 } from './utils.js';
 import {
    registerHooks, hooks
@@ -4613,11 +4613,11 @@ document.addEventListener('click',async e=>{
     case 'kick-char-camp': kickCharFromCampaign(el.dataset.id); break;
     case 'dup-char-sheet': duplicateCharacterSheet(el.dataset.id); break;
     case 'toggle-lobby-dice-collapse': CLOUD.diceCollapsed=!CLOUD.diceCollapsed; updateLobbyLiveDiceDOM(); break;
-    case 'reset-lobby-dice-h': CLOUD.lobbyDiceH=340; try{localStorage.setItem('scherbensturm_lobby_dice_h','340');}catch(e){} updateLobbyLiveDiceDOM(); break;
-    case 'toggle-lobby-gallery-collapse': CLOUD.galleryCollapsed=!CLOUD.galleryCollapsed; try{localStorage.setItem('scherbensturm_lobby_gallery_collapsed',CLOUD.galleryCollapsed?'1':'0');}catch(e){} renderMain(); break;
-    case 'toggle-gm-enemies-open': CLOUD.gmEnemiesOpen=!CLOUD.gmEnemiesOpen; try{localStorage.setItem('scherbensturm_lobby_gm_enemies_open',CLOUD.gmEnemiesOpen?'1':'0');}catch(e){} renderMain(); break;
+    case 'reset-lobby-dice-h': CLOUD.lobbyDiceH=340; safeStorageSet('scherbensturm_lobby_dice_h','340'); updateLobbyLiveDiceDOM(); break;
+    case 'toggle-lobby-gallery-collapse': CLOUD.galleryCollapsed=!CLOUD.galleryCollapsed; safeStorageSet('scherbensturm_lobby_gallery_collapsed',CLOUD.galleryCollapsed?'1':'0'); renderMain(); break;
+    case 'toggle-gm-enemies-open': CLOUD.gmEnemiesOpen=!CLOUD.gmEnemiesOpen; safeStorageSet('scherbensturm_lobby_gm_enemies_open',CLOUD.gmEnemiesOpen?'1':'0'); renderMain(); break;
     case 'set-gm-enemy-tab': CLOUD.gmEnemyTab=(el.dataset.tab==='archived'?'archived':'active'); renderMain(); break;
-    case 'toggle-lobby-templates-open': CLOUD.templatesOpen=!CLOUD.templatesOpen; try{localStorage.setItem('scherbensturm_lobby_templates_open',CLOUD.templatesOpen?'1':'0');}catch(e){} renderMain(); break;
+    case 'toggle-lobby-templates-open': CLOUD.templatesOpen=!CLOUD.templatesOpen; safeStorageSet('scherbensturm_lobby_templates_open',CLOUD.templatesOpen?'1':'0'); renderMain(); break;
     case 'set-template-filter': CLOUD.templateFilter=el.dataset.filter||'all'; renderMain(); break;
     case 'open-new-template': {
       if(!CLOUD.currentUser&&!CLOUD.isAdmin){toast('🔒 Bitte melde dich zuerst an, um Gegner-Vorlagen zu erstellen.');break;}
@@ -4788,7 +4788,7 @@ document.addEventListener('click',async e=>{
     }
     case 'lobby-open-dice': D.open=true; bringWinToFront('dice'); ensureLobbyNeutralDiceOnOpen(); if(!isLobbyNeutralDice()){invalidateModsCache();syncDiceFromSheet();} renderHeader(); renderDice(); break;
     case 'lobby-quick-roll': ensureLobbyNeutralDiceOnOpen(); syncDiceFromSheet(); executeDiceRoll(); break;
-    case 'toggle-dice-toast': CLOUD.diceToast=!CLOUD.diceToast; try{localStorage.setItem('scherbensturm_dice_toast',CLOUD.diceToast?'1':'0');}catch(e){} updateLobbyLiveDiceDOM(); toast(CLOUD.diceToast?'🔔 Live-Wurf-Popups aktiviert':'🔕 Live-Wurf-Popups stummgeschaltet'); break;
+    case 'toggle-dice-toast': CLOUD.diceToast=!CLOUD.diceToast; safeStorageSet('scherbensturm_dice_toast',CLOUD.diceToast?'1':'0'); updateLobbyLiveDiceDOM(); toast(CLOUD.diceToast?'🔔 Live-Wurf-Popups aktiviert':'🔕 Live-Wurf-Popups stummgeschaltet'); break;
     case 'lobby-sync-dice': initLiveDiceChannel(); syncCloudRegistry(false); toast('🔄 Live-Würfelfenster synchronisiert'); break;
     case 'ask-clear-lobby-dice': if(!canClearLiveDice()){toast('🔒 Nur der Admin oder ein Spielleiter dieser Kampagne kann den Live-Würfellog leeren.');return;} CLOUD.confirmClearDice=true; updateLobbyLiveDiceDOM(); break;
     case 'cancel-clear-lobby-dice': CLOUD.confirmClearDice=false; updateLobbyLiveDiceDOM(); break;
@@ -4827,7 +4827,7 @@ document.addEventListener('click',async e=>{
         UI.inLobby=true;
       }
       ensureProfileModalAccess();
-      try{localStorage.removeItem('scherbensturm_cloud_user');}catch(e){}
+      try{localStorage.removeItem('scherbensturm_cloud_user');}catch(e){warnCatch('Logout Nutzer',e);}
       applySessionTheme({allowSheetFallback:false});
       applyTheme();
       renderHeader(); renderMain(); renderModal(true);
@@ -4856,7 +4856,7 @@ document.addEventListener('click',async e=>{
         UI.inLobby=true;
       }
       ensureProfileModalAccess();
-      try{localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){}
+      try{localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){warnCatch('Logout Admin',e);}
       renderHeader(); renderMain(); renderModal(false,true);
       if(D.open) renderDice();
       updateLobbyLiveDiceDOM();
@@ -4884,11 +4884,11 @@ document.addEventListener('click',async e=>{
           c.allowedUsers=(c.allowedUsers||[]).filter(x=>String(x||'').toLowerCase()!==uLow);
           c.gmUsers=(c.gmUsers||[]).filter(x=>String(x||'').toLowerCase()!==uLow);
         });
-        try{const bk=getUserBgLocalKey(u);if(bk)localStorage.removeItem(bk);}catch(e){}
+        try{const bk=getUserBgLocalKey(u);if(bk)localStorage.removeItem(bk);}catch(e){warnCatch('Account-Hintergrund löschen',e);}
         if(CLOUD.currentUser&&CLOUD.currentUser.toLowerCase()===uLow){
           cancelThemePrefsSync();
           CLOUD.currentUser='';
-          try{localStorage.removeItem('scherbensturm_cloud_user');}catch(e){}
+          try{localStorage.removeItem('scherbensturm_cloud_user');}catch(e){warnCatch('Account-Nutzer löschen',e);}
           applySessionTheme({allowSheetFallback:false});
           applyTheme();
         }
@@ -5011,7 +5011,7 @@ document.addEventListener('click',async e=>{
     }
     case 'copy-share-link': {const u=el.dataset.url;if(u&&navigator.clipboard){navigator.clipboard.writeText(u);toast('🔗 Direktlink in die Zwischenablage kopiert!');}break;}
     case 'cloud-refresh-list': fetchLobbyList(false); break;
-    case 'save-cloud-url': {const v=($('inpCloudServerUrl')?.value||'').trim().replace(/\/+$/,'');CLOUD.serverUrl=v;try{localStorage.setItem('scherbensturm_cloud_url',v);}catch(e){}initLiveDiceChannel();fetchLobbyList(false);break;}
+    case 'save-cloud-url': {const v=($('inpCloudServerUrl')?.value||'').trim().replace(/\/+$/,'');CLOUD.serverUrl=v;safeStorageSet('scherbensturm_cloud_url',v);initLiveDiceChannel();fetchLobbyList(false);break;}
     case 'open-lobby-char-menu': openLobbyCharMenu(el,el.dataset.id); break;
     case 'cloud-view-char': loadCloudCharacter(el.dataset.id,true); break;
     case 'cloud-edit-char': loadCloudCharacter(el.dataset.id,false); break;
@@ -8137,7 +8137,7 @@ function performUserRegister(){
   CLOUD.registry.users[u]={userId:'usr_'+uid(),passHash:simpleHash(p),createdAt:stamp(),avatar:'',nameHistory:[]};
   ensureAllRegistryUsers();
   CLOUD.currentUser=u;
-  try{localStorage.setItem('scherbensturm_cloud_user',u);}catch(e){}
+  safeStorageSet('scherbensturm_cloud_user',u);
   applySessionTheme({allowSheetFallback:false});
   applyTheme();
   renderHeader(); renderMain(); renderModal(true);
@@ -8172,7 +8172,7 @@ function performUserLogin(){
   clearLobbyAuthError();
   cancelThemePrefsSync();
   CLOUD.currentUser=exKey;
-  try{localStorage.setItem('scherbensturm_cloud_user',exKey);}catch(e){}
+  safeStorageSet('scherbensturm_cloud_user',exKey);
   applySessionTheme({allowSheetFallback:false});
   applyTheme();
   renderHeader(); renderMain(); renderModal(true);
@@ -10171,7 +10171,7 @@ const finishPointerOps=(isCancel=false)=>{
     const finalH=Math.max(180,Math.min(1200,Math.round(lobbyDiceResize.curH)));
     lobbyDiceResize=null;
     CLOUD.lobbyDiceH=finalH;
-    try{localStorage.setItem('scherbensturm_lobby_dice_h',String(finalH));}catch(err){}
+    safeStorageSet('scherbensturm_lobby_dice_h',String(finalH));
     updateLobbyLiveDiceDOM();
   }
   if(winAct){

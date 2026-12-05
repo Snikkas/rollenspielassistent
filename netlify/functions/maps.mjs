@@ -1,10 +1,6 @@
-import { getStore } from "@netlify/blobs";
+import { json as sharedJson, openStore, int, loadRegistry } from "../lib/shared.mjs";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Accept"
-};
+const MAP_METHODS = "POST, OPTIONS";
 const REGISTRY_ID = "_lobby_meta_registry_";
 const MAX_IMAGE = 1800000;
 const MAX_MAPS = 24;
@@ -18,19 +14,7 @@ const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMa
 const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "setTokenMarkers", "setTokenAura", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
-const json = (data, status = 200) => new Response(JSON.stringify(data), {
-  status,
-  headers: { "Content-Type": "application/json", ...CORS }
-});
-
-function openStore(name) {
-  try { return getStore({ name, consistency: "strong" }); }
-  catch (e) { return getStore(name); }
-}
-const int = (v, d = 0) => {
-  const n = parseInt(v, 10);
-  return Number.isNaN(n) ? d : n;
-};
+const json = (data, status = 200) => sharedJson(data, status, MAP_METHODS);
 const num = (v, d = 0) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : d;
@@ -44,11 +28,7 @@ const charOk = (v) => v === "" || /^[A-Za-z0-9_-]{1,80}$/.test(String(v || ""));
 const cleanName = (v, fb) => String(v || fb || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 48) || fb;
 
 async function loadReg(st) {
-  try {
-    const blob = await st.get(REGISTRY_ID, { type: "json" });
-    if (blob && typeof blob === "object" && blob.registry) return blob.registry;
-  } catch (e) {}
-  return {};
+  return loadRegistry(st, REGISTRY_ID);
 }
  function ownerFromReg(reg, charId) {
    return String(reg?.claims?.[charId] || "");
@@ -61,7 +41,7 @@ async function loadJson(st, key) {
   try {
     const v = await st.get(key, { type: "json" });
     return v && typeof v === "object" ? v : null;
-  } catch (e) { return null; }
+  } catch (err) { console.warn("Karten-Blob lesen fehlgeschlagen:", key, err); return null; }
 }
 
 function authFor(reg, body, campId) {
