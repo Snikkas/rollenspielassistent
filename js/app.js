@@ -276,8 +276,8 @@ function syncLiveCalculations(deferSave=false){
     if($('t1Prev_wound')) $('t1Prev_wound').textContent=`Verw. ${toInt(S.thresholds.woundLight,0)+(M.woundLight||0)}/${toInt(S.thresholds.woundMedium,0)+(M.woundMedium||0)}/${toInt(S.thresholds.woundHeavy,0)+(M.woundHeavy||0)}`;
     if($('t1Prev_trauma')) $('t1Prev_trauma').textContent=`Trauma ${toInt(S.thresholds.traumaLight,0)+(M.traumaLight||0)}/${toInt(S.thresholds.traumaMedium,0)+(M.traumaMedium||0)}/${toInt(S.thresholds.traumaHeavy,0)+(M.traumaHeavy||0)}`;
     const mRsLive=getMentalArmorSummary(M);
-    if($('t1Prev_mRs')){$('t1Prev_mRs').textContent=`🧠 mRS ${mRsLive.total}`;$('t1Prev_mRs').dataset.tip=mRsLive.tip;$('t1Prev_mRs').classList.toggle('hidden',!mRsLive.total);}
-    if($('t1Hz_mRs')){$('t1Hz_mRs').textContent=`🧠 ${mRsLive.total} mRS`;$('t1Hz_mRs').dataset.tip=mRsLive.tip;$('t1Hz_mRs').classList.toggle('hidden',!mRsLive.total);}
+    if($('t1Prev_mRs')){$('t1Prev_mRs').textContent=`🧠 mRP ${mRsLive.total}`;$('t1Prev_mRs').dataset.tip=mRsLive.tip;$('t1Prev_mRs').classList.toggle('hidden',!mRsLive.total);}
+    if($('t1Hz_mRs')){$('t1Hz_mRs').textContent=`🧠 ${mRsLive.total} mRP`;$('t1Hz_mRs').dataset.tip=mRsLive.tip;$('t1Hz_mRs').classList.toggle('hidden',!mRsLive.total);}
     if($('t1Prev_bst')){$('t1Prev_bst').textContent=`BSt ${bst}`;$('t1Prev_bst').dataset.tip=bstTip;}
     if($('t1Prev_move0')&&S.movements[0]){
       const mv0=S.movements[0], bstDelta0=bst-bstAuto, autoBew0=Math.max(0,toFlt(mv0.base,5)+M.moveBase+bstDelta0), hasOvr0=mv0.ovr!==undefined&&mv0.ovr!==null&&String(mv0.ovr).trim()!=='', bew0=hasOvr0?Math.max(0,toFlt(mv0.ovr,autoBew0)):autoBew0;
@@ -6503,7 +6503,7 @@ document.addEventListener('input',e=>{
         const mp=$('eqMentalArmorPill');
         if(mp){
           const mRs=getMentalArmorSummary();
-          mp.textContent=`🧠 mRS ${mRs.total}`;
+          mp.textContent=`🧠 mRP ${mRs.total}`;
           mp.dataset.tip=mRs.tip;
           mp.className=mRs.total?'ml-1.5 px-2 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-300 text-[11px] font-black cursor-help tabular':'hidden';
         }

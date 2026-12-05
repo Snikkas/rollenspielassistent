@@ -2825,7 +2825,7 @@ export function renderCustomStatusEditorModalHtml(){
   const quickIcons=['❤️','💚','💗','💪','✨','🌌','⚔️','🌀','👁️‍🗨️','🧠','🛡️','⚖️','👑','🔥','❄️','⚡','☠️','🩸','💫','🎯','🧪','🌿','🌙','☀️','💨','🪨','⛓️','🔒','💢','👁️','🦴','👻'];
   const quickCols=['#34d399','#10b981','#38bdf8','#06b6d4','#818cf8','#a855f7','#f59e0b','#fb7185','#f43f5e'];
   const statTargets=[
-    'LP (akt. & max.)','LP-Max (nur Max)','mLP (akt. & max.)','mLP-Max (nur Max)','AP-Max','mAP-Max','Ini','BSt','LP-Regen','mLP-Regen','Basis-Bewegung','gRP','gmRP','Testschwelle',
+    'LP (akt. & max.)','LP-Max (nur Max)','mLP (akt. & max.)','mLP-Max (nur Max)','AP-Max','mAP-Max','Ini','BSt','LP-Regen','mLP-Regen','Basis-Bewegung','gRP','mRP','Testschwelle',
     'Verwundungsschwellen','Verwundung (leicht)','Verwundung (mittel)','Verwundung (schwer)',
     'Traumaschwellen','Trauma (leicht)','Trauma (mittel)','Trauma (schwer)',
     'Kritische Ziffer (Trefferwürfe)','Kritische Ziffer (Alle Tests)',

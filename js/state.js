@@ -563,7 +563,7 @@ export function describeArmorTagModsShort(tagDef, xVal=null){
     const eff=perX?v*xN:v;
     return `${eff>=0?'+':''}${eff}`;
   };
-  const protLbl={grp:'gRP',cut:'Schnitt-RS',pierce:'Durchstoß-RS',impact:'Einschlag-RS',all_phys:'Schnitt/Durchstoß/Einschlag-RS',mental:'Ment. RS'};
+  const protLbl={grp:'gRP',cut:'Schnitt-RS',pierce:'Durchstoß-RS',impact:'Einschlag-RS',all_phys:'Schnitt/Durchstoß/Einschlag-RS',mental:'mRP'};
   const statLbl={ini:'Initiative',moveBase:'Bewegung',lpMax:'LP-Max',mlpMax:'mLP-Max',apMax:'AP-Max',mapMax:'mAP-Max',ALL_ATTR:'Alle Attribute',ST:'ST',KO:'KO',GW:'GW',PR:'PR',IN:'IN',AU:'AU',WK:'WK',WA:'WA'};
   const scLbl={all:'Alle Proben',hit:'Trefferwürfe',defense:'Abwehr',dodge:'Ausweichen',parry:'Parieren',block:'Blocken'};
   return mods.map(m=>{

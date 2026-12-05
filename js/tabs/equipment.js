@@ -1532,8 +1532,8 @@ export function renderAmmoCard(am,idx,len){
 export function getArmorDynTargets(ar){
   const isSh=isArmorShield(ar);
   const out=[
-    {key:'grp',label:'🛡️ gRP (Genereller RS)'},
-    {key:'mentalProt',label:'🧠 Ment. RS (mRS)'},
+    {key:'grp',label:'🛡️ gRP (Generelle RP)'},
+    {key:'mentalProt',label:'🧠 mRP (Mentale RP)'},
     {key:'protCut',label:'Schutz: Schnitt'},
     {key:'protPierce',label:'Schutz: Durchstoß'},
     {key:'protImpact',label:'Schutz: Einschlag'}
@@ -1715,7 +1715,7 @@ export function renderShieldCard(ar,idx,len){
         <span class="pill cursor-default text-[11px] py-0.5 px-2 font-black ${bmCls}" data-tip="${esc(bmEv.isFormula?`Block-Mod: ${bmLong}\nFormel: ${bmEv.expr} → ${bmEv.breakdown}`:`Block-Mod: ${bmLong} auf Blocken-Tests`).replace(/\n/g,'&#10;')}">🧱 Block ${esc(bmShort)}${bmEv.isFormula?' 🧮':''}</span>
         <span class="pill cursor-default text-[11px] py-0.5 px-2 border-cyan-400/40 bg-cyan-500/10 text-cyan-200 font-bold" data-tip="Blockzone beim Blocken mit diesem Schild">🎯 ${esc(getEffectiveBlockZoneLabel(ar))}</span>
         <span class="pill cursor-default text-[11px] py-0.5 px-2 text-emerald-400 font-black" ${evGrp.isFormula?`data-tip="${esc(`Formel: ${evGrp.expr}\nRechnung: ${evGrp.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evGrp,'gRP '))}</span>
-        ${(evMrs.val||evMrs.isFormula)?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black" ${evMrs.isFormula?`data-tip="${esc(`Formel: ${evMrs.expr}\nRechnung: ${evMrs.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evMrs,'🧠 mRS '))}</span>`:''}
+        ${(evMrs.val||evMrs.isFormula)?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black" ${evMrs.isFormula?`data-tip="${esc(`Formel: ${evMrs.expr}\nRechnung: ${evMrs.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evMrs,'🧠 mRP '))}</span>`:''}
         <span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">Schutz: Schnitt ${esc(fmtArmorPillStat(evCut))} • Durchstoß ${esc(fmtArmorPillStat(evPrc))} • Einschlag ${esc(fmtArmorPillStat(evImp))}${fmtEvalCustomValSummarySuffix(ar.customProt,M,S)}</span>
         ${hasAnyDmg?`<span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words border-amber-400/40 bg-amber-500/10 text-amber-200">⚔️ Schnitt ${esc(fmtArmorPillStat(evDCut))} • Durchstoß ${esc(fmtArmorPillStat(evDPrc))} • Einschlag ${esc(fmtArmorPillStat(evDImp))}${customDmgSuffix}</span>`:''}
         ${shAttrDmgPill}
@@ -1780,7 +1780,7 @@ export function renderShieldCard(ar,idx,len){
       ${renderArmorDynBuilderHtml(ar,M)}
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 tabular">
         ${renderArmorStatBox(ar,'grp','gRP','Generelle Rüstungspunkte (gRP) des Schildes beim Blocken – Zahl oder Formel wie floor(WK/10)',M,{wrapCls:'bg-emerald-500/10 border border-emerald-500/40',lblCls:'font-extrabold text-emerald-400',inpCls:'border-emerald-500/50'})}
-        ${renderArmorStatBox(ar,'mentalProt','🧠 Ment. RS','Mentaler Rüstungsschutz (mRS) des Schildes – Zahl oder Formel wie floor(WK/10)',M,{wrapCls:'bg-indigo-500/10 border border-indigo-400/45',lblCls:'font-extrabold text-indigo-300',inpCls:'border-indigo-400/50 text-indigo-200'})}
+        ${renderArmorStatBox(ar,'mentalProt','🧠 mRP','Mentale Rüstungspunkte (mRP) des Schildes – Zahl oder Formel wie floor(WK/10)',M,{wrapCls:'bg-indigo-500/10 border border-indigo-400/45',lblCls:'font-extrabold text-indigo-300',inpCls:'border-indigo-400/50 text-indigo-200'})}
         ${renderArmorStatBox(ar,'protCut','Schnitt','Schild-Rüstung gegen Schnitt – Zahl oder Formel',M)}
         ${renderArmorStatBox(ar,'protPierce','Durchstoß','Schild-Rüstung gegen Durchstoß – Zahl oder Formel',M)}
         ${renderArmorStatBox(ar,'protImpact','Einschlag','Schild-Rüstung gegen Einschlag – Zahl oder Formel',M)}
@@ -1842,7 +1842,7 @@ export function renderArmorCard(ar,idx,len,hzNames){
       ${hdrRow}
       <div class="flex flex-wrap items-center gap-1.5 tabular min-w-0">
         <span class="pill cursor-default text-[11px] py-0.5 px-2 text-emerald-400 font-black" ${evGrp.isFormula?`data-tip="${esc(`Formel: ${evGrp.expr}\nRechnung: ${evGrp.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evGrp,'gRP '))}</span>
-        ${(evMrs.val||evMrs.isFormula)?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black" ${evMrs.isFormula?`data-tip="${esc(`Formel: ${evMrs.expr}\nRechnung: ${evMrs.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evMrs,'🧠 mRS '))}</span>`:''}
+        ${(evMrs.val||evMrs.isFormula)?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black" ${evMrs.isFormula?`data-tip="${esc(`Formel: ${evMrs.expr}\nRechnung: ${evMrs.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evMrs,'🧠 mRP '))}</span>`:''}
         <span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">Schnitt ${esc(fmtArmorPillStat(evCut))} • Durchstoß ${esc(fmtArmorPillStat(evPrc))} • Einschlag ${esc(fmtArmorPillStat(evImp))}${fmtEvalCustomValSummarySuffix(ar.customProt,M,S)}</span>
         ${(ar.zones||[]).length?`<span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">🎯 ${esc(ar.zones.join(', '))}</span>`:''}
         ${renderEqModsSummaryPills(ar)}
@@ -1866,7 +1866,7 @@ export function renderArmorCard(ar,idx,len,hzNames){
       ${renderArmorDynBuilderHtml(ar,M)}
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 tabular">
         ${renderArmorStatBox(ar,'grp','gRP','Generelle Rüstungspunkte (gRP) gegen physischen Schaden – Zahl oder Formel wie floor(WK/10)',M,{wrapCls:'bg-emerald-500/10 border border-emerald-500/40',lblCls:'font-extrabold text-emerald-400',inpCls:'border-emerald-500/50'})}
-        ${renderArmorStatBox(ar,'mentalProt','🧠 Ment. RS','Mentaler Rüstungsschutz (mRS) gegen mLP-Schaden – wirkt bei angelegter Rüstung global, unabhängig von Trefferzonen',M,{wrapCls:'bg-indigo-500/10 border border-indigo-400/45',lblCls:'font-extrabold text-indigo-300',inpCls:'border-indigo-400/50 text-indigo-200'})}
+        ${renderArmorStatBox(ar,'mentalProt','🧠 mRP','Mentale Rüstungspunkte (mRP) gegen mLP-Schaden – wirkt bei angelegter Rüstung global, unabhängig von Trefferzonen',M,{wrapCls:'bg-indigo-500/10 border border-indigo-400/45',lblCls:'font-extrabold text-indigo-300',inpCls:'border-indigo-400/50 text-indigo-200'})}
         ${renderArmorStatBox(ar,'protCut','Schnitt','Rüstung gegen Schnitt – Zahl oder Formel',M)}
         ${renderArmorStatBox(ar,'protPierce','Durchstoß','Rüstung gegen Durchstoß – Zahl oder Formel',M)}
         ${renderArmorStatBox(ar,'protImpact','Einschlag','Rüstung gegen Einschlag – Zahl oder Formel',M)}
@@ -2159,7 +2159,7 @@ export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH){
     const mRs=getMentalArmorSummary();
     const shieldCnt=(S.armors||[]).filter(a=>isArmorShield(a)).length;
     const shieldPill=shieldCnt?`<span class="ml-1.5 px-2 py-0.5 rounded-md border border-cyan-400/50 bg-cyan-500/15 text-cyan-300 text-[11px] font-black tabular">${shieldCnt} ${shieldCnt===1?'Schild':'Schilde'}</span>`:'';
-    const mRsBadge=mRs.total?`<span id="eqMentalArmorPill" data-tip="${esc(mRs.tip)}" class="ml-1.5 px-2 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-300 text-[11px] font-black cursor-help tabular">🧠 mRS ${mRs.total}</span>`:`<span id="eqMentalArmorPill" class="hidden"></span>`;
+    const mRsBadge=mRs.total?`<span id="eqMentalArmorPill" data-tip="${esc(mRs.tip)}" class="ml-1.5 px-2 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-300 text-[11px] font-black cursor-help tabular">🧠 mRP ${mRs.total}</span>`:`<span id="eqMentalArmorPill" class="hidden"></span>`;
     return `<section data-eqsec="armors" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
       ${hdrCommon(`<span class="${meta.color?'':'text-emerald-400'}">🛡️ Rüstungen &amp; Schilde (${S.armors.length})</span>${shieldPill}${mRsBadge}`,renderAddArmorDropdown('eq-add-armor:sec','btn border-emerald-400/60 text-emerald-400 py-1 px-2.5 text-xs',true,'+ Rüstung ▾'))}
       ${!meta.collapsed?`${handInfo.hasShield?renderHandWarnBanner(true):''}${!S.armors.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Rüstungen oder Schilde eingetragen.</div>`:`<div class="space-y-2.5">${S.armors.map((ar,i)=>renderArmorCard(ar,i,S.armors.length,hzNames)).join('')}</div>`}`:''}
