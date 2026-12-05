@@ -14,7 +14,7 @@ const MAX_IMAGES = 40;
 const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
-const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMap", "setMapLayout", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
+const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMap", "setMapLayout", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "galleryDelete", "setGalleryLayout", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
 const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "setTokenMarkers", "setTokenAura", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
@@ -459,6 +459,19 @@ function publicMapFolders(raw) {
   return out;
 }
 
+function publicGalleryFolders(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  const seen = new Set();
+  const out = [];
+  for (const f of list.slice(0, 60)) {
+    const id = idOk(f?.id) ? String(f.id) : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, name: cleanName(f?.name, "Ordner") });
+  }
+  return out;
+}
+
 function publicIndex(index, auth, visibleMapId) {
   const active = String(index?.activeMapId || "");
   const maps = Array.isArray(index?.maps) ? index.maps : [];
@@ -478,6 +491,8 @@ function publicIndex(index, auth, visibleMapId) {
       const rec = normCharAccessRec(val);
       if (rec) cleanAccess[cid] = rec;
     }
+    const gFolders = publicGalleryFolders(index?.galleryFolders);
+    const gFolderIds = new Set(gFolders.map((f) => f.id));
     return {
       rev: int(index?.rev, 0),
       activeMapId: active,
@@ -485,7 +500,13 @@ function publicIndex(index, auth, visibleMapId) {
       mapFolders: folders,
       playerMaps: index?.playerMaps && typeof index.playerMaps === "object" ? index.playerMaps : {},
       charAccess: cleanAccess,
-      gallery: Array.isArray(index?.gallery) ? index.gallery.map((g) => ({ id: String(g.id || ""), name: cleanName(g.name, "Bild") })).filter((g) => idOk(g.id)) : [],
+      galleryFolders: gFolders,
+      gallery: Array.isArray(index?.gallery) ? index.gallery.map((g) => ({
+        id: String(g?.id || ""),
+        name: cleanName(g?.name, "Bild"),
+        folderId: (idOk(g?.folderId) && gFolderIds.has(g.folderId)) ? g.folderId : "",
+        at: int(g?.at, 0)
+      })).filter((g) => idOk(g.id)) : [],
       actors: publicActors(index, auth),
       sections: publicSections(index),
       tokenDefaults: publicDefaults(index),
@@ -636,10 +657,17 @@ async function handleUpload(maps, body, auth) {
   }
   const imgId = idOk(body.imgId) ? body.imgId : ("im_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
   const name = cleanName(body.name, "Bild");
-  await maps.setJSON(imgKey(imgId), { dataUrl, owner: auth.actor, at: Date.now(), name });
+  const at = Date.now();
+  await maps.setJSON(imgKey(imgId), { dataUrl, owner: auth.actor, at, name });
   const index = await readIndex(maps, campId);
   if (!Array.isArray(index.gallery)) index.gallery = [];
-  if (!body.skipGallery && !index.gallery.some((g) => g && g.id === imgId)) index.gallery.push({ id: imgId, name });
+  if (!body.skipGallery && !index.gallery.some((g) => g && g.id === imgId)) {
+    const gFolders = publicGalleryFolders(index.galleryFolders);
+    const fid = (idOk(body.folderId) && gFolders.some((f) => f.id === body.folderId)) ? body.folderId : "";
+    const entry = { id: imgId, name, at };
+    if (fid) entry.folderId = fid;
+    index.gallery.push(entry);
+  }
   if (tokenFor) {
     if (!index.charImages || typeof index.charImages !== "object") index.charImages = {};
     index.charImages[tokenFor] = imgId;
@@ -950,6 +978,31 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
     ids.forEach((id) => { if (byId.has(id)) { next.push(byId.get(id)); byId.delete(id); } });
     byId.forEach((g) => next.push(g));
     index.gallery = next;
+  } else if (kind === "galleryDelete") {
+    const imgId = String(op.imgId || "");
+    const before = index.gallery.length;
+    index.gallery = index.gallery.filter((g) => g && g.id !== imgId);
+    if (index.gallery.length === before) return json({ error: "Bild nicht in der Galerie." }, 404);
+  } else if (kind === "setGalleryLayout") {
+    if (Array.isArray(op.galleryFolders)) {
+      index.galleryFolders = publicGalleryFolders(op.galleryFolders);
+    } else {
+      index.galleryFolders = publicGalleryFolders(index.galleryFolders);
+    }
+    const validFolders = new Set(index.galleryFolders.map((f) => f.id));
+    if (op.galleryFolderIds && typeof op.galleryFolderIds === "object") {
+      index.gallery.forEach((g) => {
+        if (!g || !g.id) return;
+        if (Object.prototype.hasOwnProperty.call(op.galleryFolderIds, g.id)) {
+          const fid = String(op.galleryFolderIds[g.id] || "");
+          if (fid && validFolders.has(fid)) g.folderId = fid;
+          else delete g.folderId;
+        }
+      });
+    }
+    index.gallery.forEach((g) => {
+      if (g && g.folderId && !validFolders.has(g.folderId)) delete g.folderId;
+    });
   } else if (kind === "putActor") {
     if (!Array.isArray(index.actors)) index.actors = [];
     const id = idOk(op.id) ? op.id : ("act_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));

@@ -277,11 +277,109 @@ function imgIcon() {
 }
 
 export function galleryMarkup(c) {
-  const items = (c.items || []).map((g) => `<div class="map-row" draggable="true" data-drag-kind="gallery" data-id="${c.esc(g.id)}" data-label="${c.esc(g.name || 'Bild')}">
-      ${c.image(g.id) ? `<img class="map-avatar" draggable="false" src="${c.esc(c.image(g.id))}" alt="">` : `<span class="map-avatar"></span>`}
-      <span class="map-name">${c.esc(g.name || 'Bild')}</span>
-    </div>`).join('');
-  return `<p class="map-note">Jedes hochgeladene Bild dieser Kampagne.</p><div class="map-list">${items || '<p class="map-note">Noch keine Bilder.</p>'}</div><button type="button" class="btn" data-map="gallery-add">Bild laden</button>`;
+  const esc = c.esc;
+  const folders = Array.isArray(c.folders) ? c.folders : [];
+  const selFolder = c.selectedFolder ?? '__all__';
+  const sort = c.sort || 'date-desc';
+  const folderNameById = new Map(folders.map((f) => [f.id, f.name]));
+  const counts = c.counts || {};
+  const folderRows = folders.map((f) => {
+    const editing = c.editingFolderId === f.id;
+    const armed = c.delArmFolderId === f.id;
+    const inner = editing
+      ? `<input class="inp map-fld-inp" data-map="gfld-name" data-id="${esc(f.id)}" value="${esc(f.name)}" maxlength="40" aria-label="Ordnername"><button type="button" class="btn map-fld-act" data-map="gfld-save" data-id="${esc(f.id)}" aria-label="Speichern">${checkIcon()}</button>`
+      : `<button type="button" class="map-fld-btn" data-map="gfld-select" data-id="${esc(f.id)}"><span class="map-fld-ico" aria-hidden="true">📁</span><span class="map-fld-label">${esc(f.name)}</span><span class="map-fld-cnt">${counts[f.id] || 0}</span></button>
+         <span class="map-fld-tools">
+           <button type="button" class="map-fld-act" data-map="gfld-edit" data-id="${esc(f.id)}" title="Ordner umbenennen" aria-label="Ordner umbenennen">${penIcon()}</button>
+           <button type="button" class="map-fld-act del ${armed ? 'armed' : ''}" data-map="gfld-del" data-id="${esc(f.id)}" title="${armed ? 'Klick bestätigen: Bilder landen in der Hauptebene!' : 'Ordner löschen (Bilder bleiben erhalten)'}" aria-label="Ordner löschen">${armed ? '✓' : '✕'}</button>
+         </span>`;
+    return `<div class="map-gal-fld ${selFolder === f.id ? 'on' : ''}" data-gal-folder-drop="${esc(f.id)}">${inner}</div>`;
+  }).join('');
+  const items = (c.items || []).map((g) => {
+    const fTag = selFolder === '__all__' && g.folderId && folderNameById.has(g.folderId)
+      ? `<small class="map-gal-ftag">📁 ${esc(folderNameById.get(g.folderId))}</small>`
+      : '';
+    return `<div class="map-row map-gal-row" draggable="true" data-drag-kind="gallery" data-id="${esc(g.id)}" data-label="${esc(g.name || 'Bild')}">
+      ${c.image(g.id) ? `<img class="map-avatar" draggable="false" src="${esc(c.image(g.id))}" alt="">` : `<span class="map-avatar"></span>`}
+      <span class="map-gal-info"><span class="map-name">${esc(g.name || 'Bild')}</span>${fTag}</span>
+      <button type="button" class="btn map-tok-gear ${c.activeGalId === g.id ? 'on' : ''}" data-map="gal-opts" data-id="${esc(g.id)}" title="Bildoptionen & Originalgröße" aria-label="Bildoptionen">⚙</button>
+    </div>`;
+  }).join('');
+  return `<div class="map-gal-head">
+      <div class="map-gal-actions">
+        <button type="button" class="btn btn-pri" data-map="gallery-add">+ Bild laden</button>
+        <button type="button" class="btn" data-map="gfld-add">+ Ordner</button>
+      </div>
+      <label class="map-note map-gal-sort">Sortierung
+        <select class="inp" data-map="gal-sort" aria-label="Galerie sortieren">
+          <option value="date-desc" ${sort === 'date-desc' ? 'selected' : ''}>Uploaddatum (Neueste)</option>
+          <option value="date-asc" ${sort === 'date-asc' ? 'selected' : ''}>Uploaddatum (Älteste)</option>
+          <option value="name-asc" ${sort === 'name-asc' ? 'selected' : ''}>Alphabetisch (A–Z)</option>
+          <option value="name-desc" ${sort === 'name-desc' ? 'selected' : ''}>Alphabetisch (Z–A)</option>
+        </select>
+      </label>
+    </div>
+    <div class="map-gal-folders" aria-label="Galerie-Ordner">
+      <div class="map-gal-fld ${selFolder === '__all__' ? 'on' : ''}">
+        <button type="button" class="map-fld-btn" data-map="gfld-select" data-id="__all__"><span class="map-fld-ico" aria-hidden="true">🖼️</span><span class="map-fld-label">Alle Bilder</span><span class="map-fld-cnt">${c.totalCount || 0}</span></button>
+      </div>
+      <div class="map-gal-fld ${selFolder === '' ? 'on' : ''}" data-gal-folder-drop="">
+        <button type="button" class="map-fld-btn" data-map="gfld-select" data-id=""><span class="map-fld-ico" aria-hidden="true">🏠</span><span class="map-fld-label">Hauptebene</span><span class="map-fld-cnt">${c.rootCount || 0}</span></button>
+      </div>
+      ${folderRows}
+    </div>
+    <p class="map-note">Ziehe Bilder auf die Karte zum Platzieren oder auf einen Ordner zum Verschieben.</p>
+    <div class="map-list">${items || '<p class="map-note">Keine Bilder in diesem Ordner.</p>'}</div>`;
+}
+
+export function galleryModalMarkup(c) {
+  const esc = c.esc;
+  const g = c.item;
+  const folders = Array.isArray(c.folders) ? c.folders : [];
+  const curFid = String(g.folderId || '');
+  const folderOpts = `<option value="" ${curFid === '' ? 'selected' : ''}>Hauptebene (Kein Ordner)</option>`
+    + folders.map((f) => `<option value="${esc(f.id)}" ${curFid === f.id ? 'selected' : ''}>📁 ${esc(f.name)}</option>`).join('');
+  const metaParts = [];
+  if (c.natW && c.natH) metaParts.push(`${c.natW} × ${c.natH} px`);
+  if (c.formatLabel) metaParts.push(c.formatLabel);
+  if (c.sizeKb) metaParts.push(`${c.sizeKb} KB`);
+  if (c.dateStr) metaParts.push(c.dateStr);
+  const fitCls = c.fitMode ? 'fit' : 'orig';
+  const imgTag = c.url
+    ? `<img class="map-gal-img ${fitCls}" src="${esc(c.url)}" alt="${esc(g.name || 'Bild')}" ${!c.fitMode && c.natW && c.natH ? `width="${c.natW}" height="${c.natH}"` : ''}>`
+    : '<p class="map-note">Lade Bild…</p>';
+  return `<div class="map-tok-dlg-head">
+      <div class="map-tok-dlg-title">
+        <div>
+          <h2 id="mapGalDlgTitle">${esc(g.name || 'Bild')}</h2>
+          <p class="map-note">${esc(metaParts.join(' · ') || 'Galeriebild')}</p>
+        </div>
+      </div>
+      <div class="map-gal-head-acts">
+        <button type="button" class="btn" data-map="gal-fit-toggle" title="Zwischen Originalgröße und Einpassen wechseln">${c.fitMode ? '100% Original' : 'Einpassen'}</button>
+        <button type="button" class="btn map-marker-x" data-map="gal-close" aria-label="Schließen">✕</button>
+      </div>
+    </div>
+    <div class="map-gal-stage ${fitCls}">
+      ${imgTag}
+    </div>
+    <div class="map-gal-ctrl">
+      <div class="map-gal-row-ctrl">
+        <label class="map-note map-gal-field">Name
+          <div class="map-gal-inline">
+            <input id="mapGalRename" class="inp" maxlength="48" value="${esc(g.name || 'Bild')}" data-id="${esc(g.id)}">
+            <button type="button" class="btn" data-map="gal-rename" data-id="${esc(g.id)}">Umbenennen</button>
+          </div>
+        </label>
+        <label class="map-note map-gal-field">Ordner
+          <select class="inp" data-map="gal-folder-pick" data-id="${esc(g.id)}">${folderOpts}</select>
+        </label>
+      </div>
+      <div class="map-gal-foot-acts">
+        <button type="button" class="btn btn-pri" data-map="gal-download" data-id="${esc(g.id)}">⬇ Herunterladen${c.formatLabel ? ` (${esc(c.formatLabel)})` : ''}</button>
+        <button type="button" class="btn btn-reset" data-map="gal-del" data-id="${esc(g.id)}">🗑 Löschen</button>
+      </div>
+    </div>`;
 }
 
 export function mapSettingsMarkup(c) {

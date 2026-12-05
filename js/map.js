@@ -2,7 +2,7 @@ import { $, esc, toInt, uid } from './utils.js';
  import { CLOUD, S, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
  import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers } from './cloud.js';
  import { compressImg } from './modals.js';
-import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml } from './map-face.js';
+import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml } from './map-face.js';
  import { chatHtml, optionsHtml, mapPref, diceLine } from './map-chat.js';
  import { PALETTES, STATUS_DEFS, SPECIAL_NEUTRALIZED_MARKER_ID } from './constants.js';
 import { hooks } from './ui-hooks.js';
@@ -77,6 +77,12 @@ const M = {
   tokOpt: null,
   tokOptScroll: 0,
   actorDelArm: '',
+  galFolder: '__all__',
+  galSort: 'date-desc',
+  gfldEdit: '',
+  gfldDelArm: '',
+  galDlg: null,
+  galUploadOnly: false,
   poly: null,
   shiftDown: false,
   altDown: false,
@@ -165,14 +171,14 @@ function idbDel(key) {
 }
 function emptyBags() { return { tokens: [], strokes: [], images: [], shapes: [], texts: [] }; }
 function emptyPack(name) {
-  return { name: name || 'Karte', rev: 1, settings: { gridOn: true, metersPerCell: 1.5, cols: 40, rows: 28, bgColor: '#d4d4d8', gridColor: '#64748b', bgImageId: '', bgW: 0, bgH: 0 }, play: emptyBags(), map: emptyBags(), gm: { rev: 1, ...emptyBags() }, images: {}, gallery: [], actors: [], sections: [], resColors: {}, tokenDefaults: {}, charImages: {} };
+  return { name: name || 'Karte', rev: 1, settings: { gridOn: true, metersPerCell: 1.5, cols: 40, rows: 28, bgColor: '#d4d4d8', gridColor: '#64748b', bgImageId: '', bgW: 0, bgH: 0 }, play: emptyBags(), map: emptyBags(), gm: { rev: 1, ...emptyBags() }, images: {}, gallery: [], galleryFolders: [], actors: [], sections: [], resColors: {}, tokenDefaults: {}, charImages: {} };
 }
 async function offlinePayload(mapId) {
   const indexRec = (await idbGet('index')) || { maps: [], mapFolders: [], activeMapId: '' };
   const id = mapId || indexRec.activeMapId || indexRec.maps[0]?.id || '';
   const pack = id ? await idbGet(id) : null;
   if (pack?.images) Object.entries(pack.images).forEach(([imgId, url]) => { if (url) M.images.set(imgId, url); });
-  return { ok: true, role: 'gm', mapId: id, index: { rev: 1, activeMapId: indexRec.activeMapId || id, maps: indexRec.maps || [], mapFolders: indexRec.mapFolders || [], playerMaps: {}, gallery: pack?.gallery || [], actors: pack?.actors || [], sections: pack?.sections || [], charAccess: pack?.charAccess || {}, charImages: pack?.charImages || {}, resColors: pack?.resColors || {}, tokenDefaults: pack?.tokenDefaults || {} }, scene: pack ? { rev: pack.rev || 1, settings: pack.settings, play: pack.play, map: pack.map } : null, gm: pack?.gm || blankGm() };
+  return { ok: true, role: 'gm', mapId: id, index: { rev: 1, activeMapId: indexRec.activeMapId || id, maps: indexRec.maps || [], mapFolders: indexRec.mapFolders || [], playerMaps: {}, gallery: pack?.gallery || [], galleryFolders: pack?.galleryFolders || [], actors: pack?.actors || [], sections: pack?.sections || [], charAccess: pack?.charAccess || {}, charImages: pack?.charImages || {}, resColors: pack?.resColors || {}, tokenDefaults: pack?.tokenDefaults || {} }, scene: pack ? { rev: pack.rev || 1, settings: pack.settings, play: pack.play, map: pack.map } : null, gm: pack?.gm || blankGm() };
 }
 async function saveOffline(op) {
   if (!M.mapId) return;
@@ -220,9 +226,32 @@ async function saveOffline(op) {
     };
   }
   if (op?.kind === 'setCharImage') { pack.charImages = pack.charImages || {}; if (op.imgId) pack.charImages[op.charId] = op.imgId; else delete pack.charImages[op.charId]; }
+  if (op?.kind === 'galleryRename') {
+    pack.gallery = (pack.gallery || M.index?.gallery || []).map((g) => g && g.id === op.imgId ? { ...g, name: op.name || g.name || 'Bild' } : g);
+  }
+  if (op?.kind === 'galleryDelete') {
+    pack.gallery = (pack.gallery || M.index?.gallery || []).filter((g) => g && g.id !== op.imgId);
+  }
+  if (op?.kind === 'setGalleryLayout') {
+    if (Array.isArray(op.galleryFolders)) pack.galleryFolders = op.galleryFolders;
+    const valid = new Set((pack.galleryFolders || []).map((f) => f && f.id).filter(Boolean));
+    pack.gallery = (pack.gallery || M.index?.gallery || []).map((g) => {
+      if (!g) return g;
+      const next = { ...g };
+      if (op.galleryFolderIds && Object.prototype.hasOwnProperty.call(op.galleryFolderIds, g.id)) {
+        const fid = String(op.galleryFolderIds[g.id] || '');
+        next.folderId = (fid && valid.has(fid)) ? fid : '';
+      }
+      if (next.folderId && !valid.has(next.folderId)) next.folderId = '';
+      return next;
+    });
+  }
   pack.images = pack.images || {};
   M.images.forEach((url, imgId) => { pack.images[imgId] = url; });
-  pack.gallery = M.index?.gallery || pack.gallery || [];
+  if (!['galleryRename', 'galleryDelete', 'setGalleryLayout'].includes(op?.kind)) {
+    pack.gallery = M.index?.gallery || pack.gallery || [];
+    pack.galleryFolders = M.index?.galleryFolders || pack.galleryFolders || [];
+  }
   await idbPut(M.mapId, pack);
 }
 async function offlinePost(body) {
@@ -238,7 +267,10 @@ async function offlinePost(body) {
     pack.images = pack.images || {};
     pack.images[body.imgId] = body.dataUrl;
     pack.gallery = pack.gallery || [];
-    if (!pack.gallery.some((g) => g.id === body.imgId)) pack.gallery.push({ id: body.imgId, name: 'Bild' });
+    if (!body.skipGallery && !pack.gallery.some((g) => g.id === body.imgId)) {
+      const entry = { id: body.imgId, name: body.name || 'Bild', at: Date.now(), folderId: body.folderId || '' };
+      pack.gallery.push(entry);
+    }
     await idbPut(M.mapId, pack);
     M.images.set(body.imgId, body.dataUrl);
     const data = await offlinePayload(M.mapId);
@@ -916,6 +948,7 @@ function shellHtml() {
     <div id="mapGearDlg" class="map-gear-dlg" hidden></div>
     <div id="mapMarkerDlg" class="map-marker-dlg" hidden></div>
     <div id="mapTokOptDlg" class="map-tok-dlg" hidden></div>
+    <div id="mapGalDlg" class="map-gal-dlg" hidden></div>
     <input id="mapFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden><input id="mapImport" type="file" accept="application/json,.json" hidden>`;
 }
 
@@ -1319,7 +1352,7 @@ function fillSide() {
       secEdit: canControl() ? M.secEdit : '',
       activeTokOpt: M.tokOpt ? `${M.tokOpt.kind}:${M.tokOpt.id}` : ''
     }),
-    gallery: galleryMarkup({ esc, items: M.index?.gallery || [], image: (id) => M.images.get(id) || '' }),
+    gallery: buildGallerySidebarHtml(),
     maps: mapSettingsMarkup({
       esc,
       mapId: M.mapId,
@@ -1830,6 +1863,272 @@ function patchTokOptPermBox(kind, id, perm) {
   dlg.dataset.sig = '';
   return true;
 }
+function galleryFoldersList() {
+  return Array.isArray(M.index?.galleryFolders) ? M.index.galleryFolders : [];
+}
+function sortedGalleryItems(rawItems, sort) {
+  const list = (rawItems || []).map((g, idx) => ({ ...g, _idx: idx }));
+  const mode = sort || 'date-desc';
+  list.sort((a, b) => {
+    if (mode === 'name-asc') return String(a.name || '').localeCompare(String(b.name || ''), 'de', { sensitivity: 'base' });
+    if (mode === 'name-desc') return String(b.name || '').localeCompare(String(a.name || ''), 'de', { sensitivity: 'base' });
+    const ta = toInt(a.at, 0);
+    const tb = toInt(b.at, 0);
+    if (mode === 'date-asc') return (ta - tb) || (a._idx - b._idx);
+    return (tb - ta) || (b._idx - a._idx);
+  });
+  return list;
+}
+function buildGallerySidebarHtml() {
+  const folders = galleryFoldersList();
+  const validIds = new Set(folders.map((f) => f.id));
+  const all = (M.index?.gallery || []).filter((g) => g && g.id);
+  const counts = {};
+  let rootCount = 0;
+  all.forEach((g) => {
+    const fid = (g.folderId && validIds.has(g.folderId)) ? g.folderId : '';
+    if (!fid) rootCount += 1;
+    else counts[fid] = (counts[fid] || 0) + 1;
+  });
+  if (M.galFolder && M.galFolder !== '__all__' && !validIds.has(M.galFolder)) M.galFolder = '__all__';
+  const filtered = M.galFolder === '__all__'
+    ? all
+    : all.filter((g) => ((g.folderId && validIds.has(g.folderId)) ? g.folderId : '') === (M.galFolder || ''));
+  const sorted = sortedGalleryItems(filtered, M.galSort);
+  return galleryMarkup({
+    esc,
+    folders,
+    items: sorted,
+    counts,
+    rootCount,
+    totalCount: all.length,
+    selectedFolder: M.galFolder ?? '__all__',
+    sort: M.galSort || 'date-desc',
+    editingFolderId: M.gfldEdit || '',
+    delArmFolderId: M.gfldDelArm || '',
+    activeGalId: M.galDlg?.id || '',
+    image: (id) => M.images.get(id) || ''
+  });
+}
+function commitGalleryLayout({ galleryFolders, galleryFolderIds } = {}) {
+  if (!canControl() || !M.index) return Promise.resolve(null);
+  const folders = Array.isArray(galleryFolders)
+    ? galleryFolders.map((f) => ({ id: f.id, name: f.name }))
+    : galleryFoldersList();
+  const valid = new Set(folders.map((f) => f.id));
+  M.index.galleryFolders = folders;
+  if (galleryFolderIds && typeof galleryFolderIds === 'object') {
+    (M.index.gallery || []).forEach((g) => {
+      if (!g || !g.id) return;
+      if (Object.prototype.hasOwnProperty.call(galleryFolderIds, g.id)) {
+        const fid = String(galleryFolderIds[g.id] || '');
+        g.folderId = (fid && valid.has(fid)) ? fid : '';
+      }
+    });
+  }
+  (M.index.gallery || []).forEach((g) => { if (g && g.folderId && !valid.has(g.folderId)) g.folderId = ''; });
+  const side = $('mapSide');
+  if (side) side.dataset.sig = '';
+  fillSide();
+  fillGalDlg({ force: true });
+  const payload = { kind: 'setGalleryLayout', galleryFolders: folders };
+  if (galleryFolderIds && typeof galleryFolderIds === 'object') payload.galleryFolderIds = galleryFolderIds;
+  return commitIndex(payload).then((data) => {
+    if (!data) { reload({ quiet: true }); return null; }
+    const s2 = $('mapSide');
+    if (s2) s2.dataset.sig = '';
+    fillSide();
+    fillGalDlg({ force: true });
+    return data;
+  });
+}
+function moveGalleryToFolder(imgId, folderId) {
+  if (!imgId || !M.index || !canControl()) return;
+  const fid = String(folderId || '');
+  const src = (M.index.gallery || []).find((g) => g && g.id === imgId);
+  if (!src) return;
+  if ((src.folderId || '') === fid) return;
+  commitGalleryLayout({ galleryFolderIds: { [imgId]: fid } }).then((res) => {
+    if (res?.ok) {
+      const fName = fid ? (galleryFoldersList().find((f) => f.id === fid)?.name || 'Ordner') : 'Hauptebene';
+      toast(`✓ „${src.name || 'Bild'}“ nach ${fName} verschoben.`);
+    }
+  });
+}
+function saveGalleryFolderName(folderId, rawName) {
+  const name = String(rawName || '').trim().slice(0, 40);
+  M.gfldEdit = '';
+  if (!name) { const side = $('mapSide'); if (side) side.dataset.sig = ''; fillSide(); return; }
+  const folders = galleryFoldersList().map((f) => f.id === folderId ? { ...f, name } : { ...f });
+  commitGalleryLayout({ galleryFolders: folders });
+}
+function deleteGalleryFolder(folderId) {
+  if (!folderId || !M.index || !canControl()) return;
+  const folders = galleryFoldersList();
+  if (!folders.some((f) => f.id === folderId)) return;
+  const nextFolders = folders.filter((f) => f.id !== folderId);
+  const galleryFolderIds = {};
+  let moved = 0;
+  (M.index.gallery || []).forEach((g) => {
+    if (g && g.folderId === folderId) {
+      galleryFolderIds[g.id] = '';
+      moved += 1;
+    }
+  });
+  M.gfldDelArm = '';
+  if (M.galFolder === folderId) M.galFolder = '';
+  commitGalleryLayout({ galleryFolders: nextFolders, galleryFolderIds }).then((res) => {
+    if (res?.ok) {
+      toast(moved
+        ? `✓ Ordner gelöscht – ${moved} ${moved === 1 ? 'Bild wurde' : 'Bilder wurden'} in die Hauptebene verschoben.`
+        : '✓ Ordner gelöscht.');
+    }
+  });
+}
+function renameGalleryImage(imgId, rawName) {
+  if (!imgId || !canControl()) return;
+  const clean = String(rawName || '').trim().slice(0, 48);
+  if (!clean) { toast('Name darf nicht leer sein.'); return; }
+  const hit = (M.index?.gallery || []).find((g) => g && g.id === imgId);
+  if (!hit) return;
+  hit.name = clean;
+  const side = $('mapSide');
+  if (side) side.dataset.sig = '';
+  fillSide();
+  fillGalDlg({ force: true });
+  commitIndex({ kind: 'galleryRename', imgId, name: clean }).then((res) => {
+    if (res?.ok) {
+      const s2 = $('mapSide');
+      if (s2) s2.dataset.sig = '';
+      fillSide();
+      fillGalDlg({ force: true });
+      toast(`✓ Umbenannt zu „${clean}“.`);
+    }
+  });
+}
+async function deleteGalleryImage(imgId) {
+  if (!imgId || !canControl()) return;
+  const hit = (M.index?.gallery || []).find((g) => g && g.id === imgId);
+  if (!hit) return;
+  const nm = hit.name || 'Bild';
+  if (!window.confirm(`Bild „${nm}“ wirklich aus der Galerie löschen?`)) return;
+  if (!window.confirm(`Endgültig löschen? „${nm}“ wird dauerhaft aus der Galerie entfernt.`)) return;
+  if (M.galDlg?.id === imgId) {
+    M.galDlg = null;
+    fillGalDlg();
+  }
+  const data = await commitIndex({ kind: 'galleryDelete', imgId });
+  if (data?.ok) {
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    fillSide();
+    toast(`✓ „${nm}“ aus der Galerie gelöscht.`);
+  }
+}
+function galleryDataUrlMeta(url) {
+  const m = /^data:image\/([a-z0-9.+-]+);base64,/i.exec(String(url || ''));
+  const rawMime = m ? m[1].toLowerCase() : '';
+  const extMap = { png: 'png', jpeg: 'jpg', jpg: 'jpg', webp: 'webp', gif: 'gif' };
+  const labelMap = { png: 'PNG', jpeg: 'JPEG', jpg: 'JPEG', webp: 'WebP', gif: 'GIF' };
+  const ext = extMap[rawMime] || 'png';
+  const formatLabel = labelMap[rawMime] || (rawMime ? rawMime.toUpperCase() : '');
+  const b64 = String(url || '').split(',')[1] || '';
+  const sizeKb = b64 ? Math.max(1, Math.round(b64.length * 0.75 / 1024)) : 0;
+  return { mime: rawMime ? `image/${rawMime}` : 'application/octet-stream', ext, formatLabel, sizeKb };
+}
+async function downloadGalleryImage(imgId) {
+  const hit = (M.index?.gallery || []).find((g) => g && g.id === imgId);
+  if (!hit) return;
+  let url = M.images.get(imgId) || '';
+  if (!url) {
+    const loaded = await post({ action: 'image', imgId });
+    if (loaded?.ok && loaded.dataUrl) { url = loaded.dataUrl; M.images.set(imgId, url); }
+  }
+  if (!url) { toast('Bild konnte nicht geladen werden.'); return; }
+  const { ext } = galleryDataUrlMeta(url);
+  const safeName = String(hit.name || 'bild').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'bild';
+  try {
+    const res = await fetch(url);
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = `${safeName}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
+  } catch (err) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName}.${ext}`;
+    a.click();
+  }
+}
+async function openGalleryModal(imgId) {
+  if (!imgId || !canControl()) return;
+  M.galDlg = { id: imgId, natW: 0, natH: 0, fitMode: false };
+  fillGalDlg({ force: true });
+  const side = $('mapSide');
+  if (side) side.dataset.sig = '';
+  fillSide();
+  let url = M.images.get(imgId) || '';
+  if (!url) {
+    const loaded = await post({ action: 'image', imgId });
+    if (loaded?.ok && loaded.dataUrl) { url = loaded.dataUrl; M.images.set(imgId, url); }
+  }
+  if (!M.galDlg || M.galDlg.id !== imgId) return;
+  if (url) {
+    const dim = await measureUrl(url);
+    if (!M.galDlg || M.galDlg.id !== imgId) return;
+    M.galDlg.natW = dim.w;
+    M.galDlg.natH = dim.h;
+    fillGalDlg({ force: true });
+  }
+}
+function fillGalDlg({ force = false } = {}) {
+  const dlg = $('mapGalDlg');
+  if (!dlg) return;
+  const ref = M.galDlg;
+  if (!ref || !ref.id || !canControl()) {
+    dlg.hidden = true;
+    dlg.innerHTML = '';
+    dlg.dataset.sig = '';
+    return;
+  }
+  const active = document.activeElement;
+  if (!force && active && dlg.contains(active) && active.matches('input,textarea,select')) return;
+  const item = (M.index?.gallery || []).find((g) => g && g.id === ref.id);
+  if (!item) {
+    M.galDlg = null;
+    dlg.hidden = true;
+    dlg.innerHTML = '';
+    dlg.dataset.sig = '';
+    return;
+  }
+  const url = M.images.get(item.id) || '';
+  const meta = galleryDataUrlMeta(url);
+  let dateStr = '';
+  if (toInt(item.at, 0) > 0) {
+    try { dateStr = new Date(item.at).toLocaleDateString('de-DE'); } catch (e) {}
+  }
+  const html = galleryModalMarkup({
+    esc,
+    item,
+    folders: galleryFoldersList(),
+    url,
+    natW: ref.natW || 0,
+    natH: ref.natH || 0,
+    formatLabel: meta.formatLabel,
+    sizeKb: meta.sizeKb,
+    dateStr,
+    fitMode: Boolean(ref.fitMode)
+  });
+  if (!force && dlg.dataset.sig === html && !dlg.hidden) return;
+  dlg.dataset.sig = html;
+  dlg.hidden = false;
+  dlg.innerHTML = html;
+}
 function assignUser(user, mapId) {
   if (!canControl() || !user || !mapId || !M.index) return;
   M.index.playerMaps = { ...(M.index.playerMaps || {}), [low(user)]: mapId };
@@ -2038,6 +2337,7 @@ function paint(full, fitCam = false) {
   fillDeck();
   fillGear();
   fillTokOptDlg();
+  fillGalDlg();
   const live = $('mapLive');
   if (live) live.classList.toggle('on', M.live);
 }
@@ -2768,9 +3068,20 @@ async function uploadImage(dataUrl) {
   }
   const imgId = newId('im_');
   const thumbFor = M.thumbFor;
+  const galOnly = Boolean(M.galUploadOnly);
+  M.galUploadOnly = false;
+  const targetGalFolder = (!thumbFor && !M.charImgId && !M.actorImgId && M.galFolder && M.galFolder !== '__all__') ? M.galFolder : '';
   const uploadName = M.uploadName || (thumbFor ? 'Thumbnail' : 'Bild');
   M.uploadName = '';
-  const data = await post({ action: 'upload', imgId, dataUrl, tokenFor: thumbFor ? '' : (M.charImgId || ''), skipGallery: Boolean(thumbFor), name: thumbFor ? 'Thumbnail' : uploadName });
+  const data = await post({
+    action: 'upload',
+    imgId,
+    dataUrl,
+    tokenFor: thumbFor ? '' : (M.charImgId || ''),
+    skipGallery: Boolean(thumbFor),
+    folderId: targetGalFolder,
+    name: thumbFor ? 'Thumbnail' : uploadName
+  });
   if (!data?.ok) { toast(data?.error || 'Upload fehlgeschlagen.'); return; }
   M.images.set(data.imgId, dataUrl);
   if (data.index) M.index = data.index;
@@ -2799,6 +3110,13 @@ async function uploadImage(dataUrl) {
     fillSide();
     fillWorld();
     fillTokOptDlg({ force: true });
+    return;
+  }
+  if (galOnly) {
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    fillSide();
+    toast(`✓ „${uploadName}“ in die Galerie hochgeladen.`);
     return;
   }
   const dim = await measureUrl(dataUrl);
@@ -4659,7 +4977,79 @@ function onClick(e) {
     return;
   }
   if (act === 'toggle-chars') { M.charsOpen = !M.charsOpen; fillSide(); return; }
-  if (act === 'gallery-add') { $('mapFile')?.click(); return; }
+  if (act === 'gallery-add') { M.galUploadOnly = true; M.thumbFor = ''; M.charImgId = ''; M.actorImgId = ''; $('mapFile')?.click(); return; }
+  if (act === 'gal-opts') { openGalleryModal(b.dataset.id); return; }
+  if (act === 'gal-close') {
+    M.galDlg = null;
+    fillGalDlg();
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    fillSide();
+    return;
+  }
+  if (act === 'gal-fit-toggle') {
+    if (!M.galDlg) return;
+    M.galDlg.fitMode = !M.galDlg.fitMode;
+    fillGalDlg({ force: true });
+    return;
+  }
+  if (act === 'gal-rename') {
+    const inp = $('mapGalRename');
+    renameGalleryImage(b.dataset.id || inp?.dataset?.id || M.galDlg?.id || '', inp?.value || '');
+    return;
+  }
+  if (act === 'gal-download') { downloadGalleryImage(b.dataset.id || M.galDlg?.id || ''); return; }
+  if (act === 'gal-del') { deleteGalleryImage(b.dataset.id || M.galDlg?.id || ''); return; }
+  if (act === 'gfld-select') {
+    if (!canControl()) return;
+    M.galFolder = b.dataset.id ?? '__all__';
+    M.gfldDelArm = '';
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    fillSide();
+    return;
+  }
+  if (act === 'gfld-add') {
+    if (!canControl()) return;
+    askName('Neuer Galerie-Ordner', (name) => {
+      const fid = newId('gfld_');
+      const folders = galleryFoldersList().concat([{ id: fid, name }]);
+      M.galFolder = fid;
+      commitGalleryLayout({ galleryFolders: folders }).then((res) => { if (res?.ok) toast(`✓ Ordner „${name}“ erstellt.`); });
+    });
+    return;
+  }
+  if (act === 'gfld-edit') {
+    if (!canControl()) return;
+    M.gfldEdit = b.dataset.id;
+    M.gfldDelArm = '';
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    fillSide();
+    requestAnimationFrame(() => {
+      const inp = mount.querySelector('[data-map="gfld-name"]');
+      if (inp) { inp.focus(); inp.select(); }
+    });
+    return;
+  }
+  if (act === 'gfld-save') {
+    const inp = [...mount.querySelectorAll('[data-map="gfld-name"]')].find((el) => el.dataset.id === b.dataset.id);
+    saveGalleryFolderName(b.dataset.id, inp?.value || '');
+    return;
+  }
+  if (act === 'gfld-del') {
+    if (!canControl()) return;
+    const fid = b.dataset.id;
+    if (M.gfldDelArm !== fid) {
+      M.gfldDelArm = fid;
+      const side = $('mapSide');
+      if (side) side.dataset.sig = '';
+      fillSide();
+      return;
+    }
+    deleteGalleryFolder(fid);
+    return;
+  }
   if (act === 'drop-cancel') { $('mapDrop')?.remove(); M.dropFile = null; return; }
   if (act === 'drop-keep' || act === 'drop-grid') {
     M.dropStretch = act === 'drop-grid';
@@ -4871,6 +5261,17 @@ function onChange(e) {
   if (e.target.dataset.map === 'map-folder-pick') {
     moveMapToFolder(M.mapId, e.target.value);
   }
+  if (e.target.dataset.map === 'gal-sort') {
+    const val = ['date-desc', 'date-asc', 'name-asc', 'name-desc'].includes(e.target.value) ? e.target.value : 'date-desc';
+    M.galSort = val;
+    mapPref('galSort', val);
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    fillSide();
+  }
+  if (e.target.dataset.map === 'gal-folder-pick') {
+    moveGalleryToFolder(e.target.dataset.id || M.galDlg?.id || '', e.target.value);
+  }
 }
 function moveTokenToSection(key, targetSecId) {
   if (!key || !targetSecId || !canControl()) return;
@@ -5066,6 +5467,17 @@ function onKey(e) {
     else { M.mfldEdit = ''; const deck = $('mapDeck'); if (deck) deck.dataset.sig = ''; fillDeck(); }
     return;
   }
+  if (e.target?.dataset?.map === 'gfld-name' && (e.key === 'Enter' || e.key === 'Escape')) {
+    e.preventDefault();
+    if (e.key === 'Enter') saveGalleryFolderName(e.target.dataset.id, e.target.value);
+    else { M.gfldEdit = ''; const side = $('mapSide'); if (side) side.dataset.sig = ''; fillSide(); }
+    return;
+  }
+  if (e.target?.id === 'mapGalRename' && e.key === 'Enter') {
+    e.preventDefault();
+    renameGalleryImage(e.target.dataset.id || M.galDlg?.id || '', e.target.value);
+    return;
+  }
   if (e.target?.dataset?.map === 'sec-name' && (e.key === 'Enter' || e.key === 'Escape')) {
     e.preventDefault();
     if (e.key === 'Enter') saveSectionName(e.target.dataset.id, e.target.value);
@@ -5089,6 +5501,13 @@ function onKey(e) {
       M.tokOpt = null;
       M.actorDelArm = '';
       fillTokOptDlg();
+      const side = $('mapSide');
+      if (side) side.dataset.sig = '';
+      fillSide();
+    }
+    if (M.galDlg) {
+      M.galDlg = null;
+      fillGalDlg();
       const side = $('mapSide');
       if (side) side.dataset.sig = '';
       fillSide();
@@ -5372,12 +5791,29 @@ function bind() {
    };
    setInterval(() => { if (!M.offline && M.sideTab === 'chat' && document.visibilityState === 'visible') loadChat(); }, 12000);
   const clearDeckMarks = () => {
-    mount.querySelectorAll('.map-deck-card.drop,.map-deck-card.drop-before,.map-deck-card.drop-after,.map-fld-row.drop-into,.map-fld-row.drop-before,.map-fld-row.drop-after,.map-sec.drop-into').forEach((el) => {
+    mount.querySelectorAll('.map-deck-card.drop,.map-deck-card.drop-before,.map-deck-card.drop-after,.map-fld-row.drop-into,.map-fld-row.drop-before,.map-fld-row.drop-after,.map-sec.drop-into,.map-gal-fld.drop-into').forEach((el) => {
       el.classList.remove('drop', 'drop-before', 'drop-after', 'drop-into');
     });
   };
   mount.addEventListener('dragover', (e) => {
     const dk = M.deckDrag;
+    if (dk?.kind === 'gallery' && canControl()) {
+      const galFld = e.target.closest('.map-gal-fld[data-gal-folder-drop]');
+      if (galFld) {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        if (!galFld.classList.contains('drop-into')) { clearDeckMarks(); galFld.classList.add('drop-into'); }
+        return;
+      }
+      if (e.target.closest('#mapStage')) {
+        clearDeckMarks();
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+        return;
+      }
+      clearDeckMarks();
+      return;
+    }
     if (dk?.kind === 'map-card') {
       const fldRow = e.target.closest('.map-fld-row[data-folder-drop]');
       if (fldRow) {
@@ -5453,15 +5889,15 @@ function bind() {
     box.innerHTML = '<p>Bild ablegen</p><button type="button" data-map="drop-keep">Auflösung behalten</button><button type="button" data-map="drop-grid">Aufs Raster strecken</button><button type="button" data-map="drop-cancel">Abbrechen</button>';
   });
   mount.addEventListener('dragstart', (e) => {
-    if (e.target.closest('input,textarea,select')) { e.preventDefault(); return; }
+    if (e.target.closest('input,textarea,select,.map-tok-gear,.map-fld-act,.map-sheet')) { e.preventDefault(); return; }
     const row = e.target.closest('[data-drag-kind]');
     if (!row || row.getAttribute('draggable') === 'false') { e.preventDefault(); return; }
     const payload = { id: row.dataset.id, label: row.dataset.label || '', kind: row.dataset.dragKind, imgId: row.dataset.img || '', secKey: row.dataset.secKey || '' };
-    M.deckDrag = ['map-card', 'map-folder', 'player', 'players-all', 'token', 'actor'].includes(payload.kind) ? { kind: payload.kind, id: payload.id, secKey: payload.secKey } : null;
+    M.deckDrag = ['map-card', 'map-folder', 'player', 'players-all', 'token', 'actor', 'gallery'].includes(payload.kind) ? { kind: payload.kind, id: payload.id, secKey: payload.secKey } : null;
     e.dataTransfer.setData('application/x-map-token', JSON.stringify(payload));
     try { e.dataTransfer.setData('text/plain', payload.id || payload.label || 'map'); } catch (err) {}
     e.dataTransfer.effectAllowed = ['map-card', 'map-folder'].includes(payload.kind) ? 'move' : 'copyMove';
-    if (['map-card', 'map-folder', 'token', 'actor'].includes(payload.kind)) row.classList.add('dragging');
+    if (['map-card', 'map-folder', 'token', 'actor', 'gallery'].includes(payload.kind)) row.classList.add('dragging');
   });
   mount.addEventListener('dragend', () => {
     M.deckDrag = null;
@@ -5470,6 +5906,19 @@ function bind() {
   });
   mount.addEventListener('drop', async (e) => {
     const raw = e.dataTransfer?.getData('application/x-map-token');
+    const galFldDrop = e.target.closest('.map-gal-fld[data-gal-folder-drop]');
+    if (galFldDrop && raw && canControl()) {
+      let dropped = null;
+      try { dropped = JSON.parse(raw); } catch (err) { dropped = null; }
+      if (dropped && dropped.kind === 'gallery' && dropped.id) {
+        e.preventDefault();
+        e.stopPropagation();
+        clearDeckMarks();
+        M.deckDrag = null;
+        moveGalleryToFolder(dropped.id, galFldDrop.dataset.galFolderDrop);
+        return;
+      }
+    }
     const secDrop = e.target.closest('.map-sec[data-sec-drop]');
     if (secDrop && raw && canControl()) {
       let dropped = null;
@@ -5758,6 +6207,19 @@ function bind() {
     zoomAt(box.left + box.width / 2, box.top + box.height / 2, (toInt(e.target.value, 100) / 100) / M.cam.s);
   });
   document.addEventListener('pointerdown', (e) => {
+    if (M.galDlg) {
+      const gdlg = $('mapGalDlg');
+      if (gdlg && !gdlg.hidden && !e.target?.closest?.('#mapGalDlg,[data-map="gal-opts"]')) {
+        const active = document.activeElement;
+        if (active && gdlg.contains(active) && typeof active.blur === 'function') active.blur();
+        M.galDlg = null;
+        M.gearDismissedAt = Date.now();
+        fillGalDlg();
+        const side = $('mapSide');
+        if (side) side.dataset.sig = '';
+        fillSide();
+      }
+    }
     if (M.tokOpt) {
       const tdlg = $('mapTokOptDlg');
       if (tdlg && !tdlg.hidden && !e.target?.closest?.('#mapTokOptDlg,[data-map="tok-opts"]')) {
@@ -5814,6 +6276,8 @@ function ensureCss() {
    if (hexOk(accent)) M.color = accent;
    const scheme = readMapUi('scheme', '');
    if (scheme) applyScheme(scheme);
+   const galSort = mapPref('galSort');
+   if (['date-desc', 'date-asc', 'name-asc', 'name-desc'].includes(galSort)) M.galSort = galSort;
    M.speaker = readMapUi('speaker', chatSpeakers()[0]?.id || '');
  }
  export async function bootMap(params) {
