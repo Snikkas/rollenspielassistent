@@ -947,10 +947,10 @@ function shellHtml() {
       </div>
       <aside id="mapSide" class="map-side ${M.charsOpen ? 'open' : ''}" aria-label="Seitenleiste"></aside>
     </div>
-    <div id="mapGearDlg" class="map-gear-dlg" hidden></div>
-    <div id="mapMarkerDlg" class="map-marker-dlg" hidden></div>
-    <div id="mapTokOptDlg" class="map-tok-dlg" hidden></div>
-    <div id="mapGalDlg" class="map-gal-dlg" hidden></div>
+    <div id="mapGearDlg" class="map-gear-dlg" role="dialog" aria-modal="true" aria-label="Karteneinstellungen" hidden></div>
+    <div id="mapMarkerDlg" class="map-marker-dlg" role="dialog" aria-modal="true" aria-label="Token-Markierungen" hidden></div>
+    <div id="mapTokOptDlg" class="map-tok-dlg" role="dialog" aria-modal="true" aria-label="Token-Optionen" hidden></div>
+    <div id="mapGalDlg" class="map-gal-dlg" role="dialog" aria-modal="true" aria-label="Galeriebild" hidden></div>
     <input id="mapFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden><input id="mapImport" type="file" accept="application/json,.json" hidden>`;
 }
 
@@ -1657,6 +1657,35 @@ async function duplicateMap(mapId) {
   fillGear();
   toast(`✓ Karte „${src.name || 'Karte'}“ dupliziert.`);
 }
+function mapCompactLayout() {
+  try {
+    return window.matchMedia('(max-width: 800px), ((max-height: 540px) and (pointer: coarse))').matches;
+  } catch (e) {
+    return window.innerWidth <= 800;
+  }
+}
+function watchMapDialogs() {
+  ['mapGearDlg', 'mapMarkerDlg', 'mapTokOptDlg', 'mapGalDlg'].forEach((id) => {
+    const dlg = document.getElementById(id);
+    if (!dlg || dlg.dataset.focusWatch) return;
+    dlg.dataset.focusWatch = '1';
+    let returnEl = null;
+    new MutationObserver(() => {
+      if (!dlg.hidden) {
+        const ae = document.activeElement;
+        if (!returnEl && ae && ae !== document.body && !dlg.contains(ae)) returnEl = ae;
+        if (!dlg.contains(document.activeElement)) {
+          const focusEl = dlg.querySelector('button,input,select,textarea,a[href]');
+          if (focusEl) { try { focusEl.focus({ preventScroll: true }); } catch (err) {} }
+        }
+      } else if (returnEl) {
+        const el = returnEl;
+        returnEl = null;
+        if (el.isConnected) { try { el.focus({ preventScroll: true }); } catch (err) {} }
+      }
+    }).observe(dlg, { attributes: true, attributeFilter: ['hidden'] });
+  });
+}
 function deckHeightBounds(deck) {
   const vh = window.innerHeight || 720;
   const top = deck ? Math.max(0, Math.round(deck.getBoundingClientRect().top)) : 56;
@@ -1670,7 +1699,7 @@ function deckHeightBounds(deck) {
     const resizer = deck.querySelector('.map-deck-resizer');
     chromeH = (head?.offsetHeight || 0) + (players?.offsetHeight || 0) + (hint?.offsetHeight || 0) + (resizer?.offsetHeight || 0);
   }
-  const compact = window.matchMedia?.('(max-width: 800px)')?.matches;
+  const compact = mapCompactLayout();
   const minSplit = compact ? 150 : 130;
   const minH = Math.min(maxH, Math.max(240, chromeH > 0 ? chromeH + minSplit : 280));
   const closeH = Math.min(130, Math.max(72, Math.round(minH * 0.48)));
@@ -2323,6 +2352,7 @@ function paint(full, fitCam = false) {
   const typing = nameEl && document.activeElement === nameEl;
   if ((full || !$('mapStage')) && !typing) {
     mount.innerHTML = shellHtml();
+    watchMapDialogs();
     if (fitCam || !M.fitted) requestAnimationFrame(() => { fit(); M.fitted = true; });
   }
   const nowEl = mount.querySelector('.map-now');
@@ -2749,11 +2779,11 @@ function fadeWorld() {
   requestAnimationFrame(() => { world.style.opacity = '1'; });
 }
 function liftFloats() {
-  ['iniBackdrop', 'iniMount', 'diceBackdrop', 'diceMount', 'liveDiceBackdrop', 'liveDiceMount'].forEach((id) => {
+  ['iniBackdrop', 'iniMount', 'diceBackdrop', 'diceMount', 'liveDiceBackdrop', 'liveDiceMount', 'notesBackdrop', 'notesMount', 'fbAdminBackdrop', 'fbAdminMount'].forEach((id) => {
     const el = document.getElementById(id);
     if (!el) return;
     document.body.appendChild(el);
-    el.style.zIndex = '80';
+    el.style.zIndex = '58';
   });
 }
 function copySel() {
@@ -4383,17 +4413,23 @@ function askName(title, done) {
   const box = document.createElement('form');
   box.id = 'mapAsk';
   box.className = 'map-ask';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', title);
+  const back = document.activeElement;
   box.innerHTML = `<p>${esc(title)}</p><input name="nm" class="inp" maxlength="40"><p class="map-note" hidden>Name fehlt.</p><button type="submit" class="btn btn-pri">Bestätigen</button><button type="button" class="btn" data-cancel>Abbrechen</button>`;
   mount.appendChild(box);
+  const restore = () => { if (back && back.isConnected && back !== document.body && typeof back.focus === 'function') { try { back.focus({ preventScroll: true }); } catch (err) {} } };
   box.nm.focus();
   box.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const name = box.nm.value.trim();
     if (!name) { box.querySelector('.map-note').hidden = false; return; }
     box.remove();
+    restore();
     done(name);
   });
-  box.querySelector('[data-cancel]').addEventListener('click', () => box.remove());
+  box.querySelector('[data-cancel]').addEventListener('click', () => { box.remove(); restore(); });
 }
 
 function onClick(e) {
@@ -6347,7 +6383,7 @@ function ensureCss() {
    M.speaker = readMapUi('speaker', chatSpeakers()[0]?.id || '');
  }
  export async function bootMap(params) {
-  if (window.innerWidth <= 800) {
+  if (mapCompactLayout()) {
     M.charsOpen = false;
   }
   ensureCss();
