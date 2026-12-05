@@ -20,7 +20,7 @@ import {
   renderDiceMagazineStripHtml, getEffectiveWeaponAmmo
 } from './magazines.js';
 import { getCampaignInitiative, getActiveInitiativeCampaignId } from './initiative.js';
-import { mirrorEntryFx, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget, rollTargetSaveTest, applyStatusFromDeployOrOffer } from './fx.js';
+import { mirrorEntryFx, fxLeftLabel, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget, rollTargetSaveTest, applyStatusFromDeployOrOffer } from './fx.js';
 export const getCSkVal=()=>D.cSkill==='custom'?toInt(D.cCustom):toInt(D.cSkill);
 export const getDSkVal=()=>D.dSkill==='custom'?toInt(D.dCustom):toInt(D.dSkill);
 export const getEffC=()=>D.cMode==='direct'?toInt(D.cDirect):toInt(D.cAttr)+getCSkVal();
@@ -542,6 +542,28 @@ export function applyDiceAutoAdvDis(resetManual=false,M=isLobbyNeutralDice()?{te
         seen.add(key);
         const n=Math.max(1,toInt(fx.adv.n,1));
         const dis=fx.adv.kind!=='adv';
+        if(fx.adv.situativ){
+          const sitKey=`vshitsit_${key.replace(/[^a-z0-9_-]+/gi,'')}`;
+          const sitLabel=String(fx.adv.sitLabel||fx.name||'Treffer gegen Ziel').trim();
+          const on=Boolean((D.sitActive||{})[sitKey]);
+          (r1.sitOptions||(r1.sitOptions=[])).push({
+            sitKey,
+            sitLabel:`🎯 ${sitLabel}`,
+            adv:dis?0:n,
+            dis:dis?n:0,
+            rawDis:dis?n:0,
+            reduceDis:0,
+            counterNote:'',
+            active:on,
+            items:[{srcName:fx.name||'Ziel-Effekt',label:`Treffer gegen Ziel (${fx.mode&&fx.mode!=='manual'?fxLeftLabel(fx):'∞'})`}]
+          });
+          if(on){
+            if(dis){ r1.autoDis=(r1.autoDis||0)+n; r1.rawAutoDis=(r1.rawAutoDis||0)+n; }
+            else { r1.autoAdv=(r1.autoAdv||0)+n; r1.rawAutoAdv=(r1.rawAutoAdv||0)+n; }
+            (r1.src||(r1.src=[])).push({val:n,kind:dis?'dis':'adv',scope:'hit',isSit:true,label:`${sitLabel} (Treffer gegen Ziel)`,srcName:fx.name||'Effekt',srcKind:'Ziel'});
+          }
+          return;
+        }
         if(dis){ r1.autoDis=(r1.autoDis||0)+n; r1.rawAutoDis=(r1.rawAutoDis||0)+n; }
         else { r1.autoAdv=(r1.autoAdv||0)+n; r1.rawAutoAdv=(r1.rawAutoAdv||0)+n; }
         (r1.src||(r1.src=[])).push({val:n,kind:dis?'dis':'adv',scope:'hit',label:'Treffer gegen Ziel',srcName:fx.name||'Effekt',srcKind:'Ziel'});
@@ -1083,7 +1105,82 @@ export function buildAdvDisInnerHtml(T){
       ${hasAdvDisAdj?`<div class="${(hasC1Auto||hasOppAuto||hasHiddenOppModNote)?'pt-1 border-t border-white/10 ':''}flex flex-wrap items-center gap-1 min-w-0">${manChips.join('')}</div>`:''}
     </div>`:''}
   </div>`:''}
-  ${(T.sitOptions&&T.sitOptions.length)?`<div class="flex flex-wrap items-center gap-1 pt-0.5 min-w-0"><span class="text-[10px] font-extrabold t-mut uppercase mr-0.5">Situativ:</span>${T.sitOptions.map(so=>{const badge=so.reduceDis?`−${so.reduceDis}N`:so.adv?`+${so.adv}V`:so.dis?`+${so.dis}N`:'±0';const tipTxt=so.items.map(i=>`${i.srcName}: ${i.label}`).join('\n')+(so.counterNote?`\nVerrechnung: ${so.counterNote}`:'');return `<button type="button" data-action="toggle-dice-sit" data-sit="${esc(so.sitKey)}" data-tip="${esc(tipTxt)}" class="btn py-0.5 px-2 text-[11px] font-bold tabular max-w-full ${so.active?(so.dis>0&&!so.adv?'bg-rose-600 text-white border-rose-500':'btn-ok'):'opacity-85 hover:opacity-100'}"><span>${so.active?'☑':'☐'}</span><span class="break-words">${esc(so.sitLabel)} (${badge})</span></button>`;}).join('')}</div>`:''}
+  ${(()=>{
+    const shownFxIds=new Set();
+    const sitRowHtml=(T.sitOptions&&T.sitOptions.length)?`<div class="flex flex-wrap items-center gap-1 pt-0.5 min-w-0"><span class="text-[10px] font-extrabold t-mut uppercase mr-0.5">Situativ:</span>${T.sitOptions.map(so=>{
+      const badge=so.reduceDis?`−${so.reduceDis}N`:so.adv?`+${so.adv}V`:so.dis?`+${so.dis}N`:'±0';
+      const tipTxt=so.items.map(i=>`${i.srcName}: ${i.label}`).join('\n')+(so.counterNote?`\nVerrechnung: ${so.counterNote}`:'');
+      if(so.isTransferredSit&&so.fxId){
+        shownFxIds.add(so.fxId);
+        const timerTxt=(so.fxMode&&so.fxMode!=='manual')?` ⏱ ${fxLeftLabel({mode:so.fxMode,left:so.fxLeft})}`:'';
+        const isEditing=D.editXferSitId===so.fxId;
+        return `<span class="inline-flex items-center rounded-lg border overflow-hidden max-w-full ${so.active?(so.dis>0&&!so.adv?'border-rose-500 bg-rose-600/90 text-white':'border-emerald-400/70 bg-emerald-500/20 text-emerald-100'):'border-cyan-400/45 bg-cyan-500/10 text-cyan-100'}">
+          <button type="button" data-action="toggle-dice-sit" data-sit="${esc(so.sitKey)}" data-fxid="${esc(so.fxId)}" data-tip="${esc(tipTxt+(timerTxt?`\nTimer:${timerTxt} (verschwindet automatisch bei Ablauf)`:'\nOhne Timer (manuell)'))}" class="px-2 py-0.5 text-[11px] font-bold tabular inline-flex items-center gap-1 cursor-pointer hover:brightness-110"><span>${so.active?'☑':'☐'}</span><span class="break-words">${esc(so.sitLabel)} (${badge})</span>${timerTxt?`<span class="text-[9px] opacity-85 font-extrabold">${esc(timerTxt)}</span>`:''}</button>
+          <button type="button" data-action="dice-edit-xfer-sit" data-fxid="${esc(so.fxId)}" data-tip="Übergebenen situativen Effekt bearbeiten" class="px-1.5 py-0.5 text-[10px] font-black border-l border-white/15 cursor-pointer hover:bg-white/15 ${isEditing?'bg-amber-500/30 text-amber-200':''}">✎</button>
+          <button type="button" data-action="dice-del-xfer-sit" data-fxid="${esc(so.fxId)}" data-tip="Übergebenen situativen Effekt entfernen" class="px-1.5 py-0.5 text-[10px] font-black border-l border-white/15 cursor-pointer hover:bg-rose-500/40">✕</button>
+        </span>`;
+      }
+      return `<button type="button" data-action="toggle-dice-sit" data-sit="${esc(so.sitKey)}" data-tip="${esc(tipTxt)}" class="btn py-0.5 px-2 text-[11px] font-bold tabular max-w-full ${so.active?(so.dis>0&&!so.adv?'bg-rose-600 text-white border-rose-500':'btn-ok'):'opacity-85 hover:opacity-100'}"><span>${so.active?'☑':'☐'}</span><span class="break-words">${esc(so.sitLabel)} (${badge})</span></button>`;
+    }).join('')}</div>`:'';
+    const otherXferSits=(!isLobbyNeutralDice()&&Array.isArray(S?.activeFx))
+      ? S.activeFx.filter(fx=>fx&&fx.adv?.situativ&&toInt(fx.left,0)>0&&!shownFxIds.has(String(fx.id||'')))
+      : [];
+    const otherSitHtml=otherXferSits.length?`<div class="flex flex-wrap items-center gap-1 pt-0.5 min-w-0"><span class="text-[10px] font-extrabold text-cyan-300/80 uppercase mr-0.5" data-tip="Weitere übergebene situative Effekte mit anderem Geltungsbereich">Situativ (andere Proben):</span>${otherXferSits.map(fx=>{
+      const fid=String(fx.id||'');
+      const isDis=fx.adv.kind==='dis';
+      const n=Math.max(1,toInt(fx.adv.n,1));
+      const badge=isDis?`+${n}N`:`+${n}V`;
+      const sLbl=String(fx.adv.sitLabel||fx.name||'Situativ').trim();
+      const scLbl=fx.adv.scope==='attr'?(fx.adv.attrKey||'Attribut'):fx.adv.scope==='skill'?(fx.adv.skillName||'Fertigkeit'):fx.adv.scope==='hit'?'Trefferwürfe':fx.adv.scope==='vsHit'?'Treffer geg. dich':'Alle Tests';
+      const timerTxt=(fx.mode&&fx.mode!=='manual')?` ⏱ ${fxLeftLabel(fx)}`:'';
+      const en=fx.adv.sitEnabled!==false;
+      const isEditing=D.editXferSitId===fid;
+      return `<span class="inline-flex items-center rounded-lg border overflow-hidden max-w-full opacity-80 border-cyan-400/35 bg-black/25 text-cyan-100">
+        <button type="button" data-action="dice-toggle-xfer-sit-stored" data-fxid="${esc(fid)}" data-tip="Gilt für: ${esc(scLbl)} (Klick zum Vorab-Aktivieren/Deaktivieren)" class="px-2 py-0.5 text-[10px] font-bold tabular inline-flex items-center gap-1 cursor-pointer hover:brightness-110"><span>${en?'☑':'☐'}</span><span class="break-words">${esc(sLbl)} (${badge} • ${esc(scLbl)})</span>${timerTxt?`<span class="text-[9px] opacity-80">${esc(timerTxt)}</span>`:''}</button>
+        <button type="button" data-action="dice-edit-xfer-sit" data-fxid="${esc(fid)}" data-tip="Bearbeiten" class="px-1.5 py-0.5 text-[10px] font-black border-l border-white/15 cursor-pointer hover:bg-white/15 ${isEditing?'bg-amber-500/30 text-amber-200':''}">✎</button>
+        <button type="button" data-action="dice-del-xfer-sit" data-fxid="${esc(fid)}" data-tip="Entfernen" class="px-1.5 py-0.5 text-[10px] font-black border-l border-white/15 cursor-pointer hover:bg-rose-500/40">✕</button>
+      </span>`;
+    }).join('')}</div>`:'';
+    const editFx=(!isLobbyNeutralDice()&&D.editXferSitId&&Array.isArray(S?.activeFx))
+      ? S.activeFx.find(fx=>fx&&String(fx.id||'')===String(D.editXferSitId)&&fx.adv?.situativ)
+      : null;
+    const editDraft=editFx?(D.editXferSitDraft||{
+      sitLabel:String(editFx.adv.sitLabel||editFx.name||''),
+      kind:editFx.adv.kind==='dis'?'dis':'adv',
+      n:Math.max(1,toInt(editFx.adv.n,1)),
+      scope:editFx.adv.scope||'all',
+      attrKey:editFx.adv.attrKey||'',
+      skillId:editFx.adv.skillId||''
+    }):null;
+    const editBoxHtml=(editFx&&editDraft)?`<div class="p-2 rounded-lg border border-cyan-400/55 bg-cyan-500/10 space-y-1.5 text-xs">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-black text-cyan-200">✎ Situativen Effekt bearbeiten</span>
+        ${(editFx.mode&&editFx.mode!=='manual')?`<span class="text-[10px] font-bold text-amber-300">⏱ ${esc(fxLeftLabel(editFx))}</span>`:'<span class="text-[10px] t-mut">∞ Manuell</span>'}
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+        <input data-dice-edit-xs="sitLabel" type="text" value="${esc(editDraft.sitLabel)}" placeholder="Bezeichnung / Bedingung..." class="inp py-1 px-2 text-xs font-bold sm:col-span-2"/>
+        <select data-dice-edit-xs="kind" class="inp py-1 px-2 text-xs font-bold">
+          <option value="adv" ${editDraft.kind!=='dis'?'selected':''}>Vorteil</option>
+          <option value="dis" ${editDraft.kind==='dis'?'selected':''}>Nachteil</option>
+        </select>
+        <label class="flex items-center gap-1.5 text-xs font-bold"><span>Anzahl</span><input data-dice-edit-xs="n" type="number" min="1" value="${esc(editDraft.n)}" class="inp w-16 text-center font-black py-1 text-xs"/></label>
+        <select data-dice-edit-xs="scope" class="inp py-1 px-2 text-xs font-bold sm:col-span-2">
+          <option value="all" ${editDraft.scope==='all'?'selected':''}>Alle Tests</option>
+          <option value="hit" ${editDraft.scope==='hit'?'selected':''}>Trefferwürfe</option>
+          <option value="attr" ${editDraft.scope==='attr'?'selected':''}>Attribut</option>
+          <option value="skill" ${editDraft.scope==='skill'?'selected':''}>Fertigkeit</option>
+          <option value="vsHit" ${editDraft.scope==='vsHit'?'selected':''}>Treffer gegen dich</option>
+        </select>
+        ${editDraft.scope==='attr'?`<select data-dice-edit-xs="attrKey" class="inp py-1 px-2 text-xs font-bold sm:col-span-2">${ATTRS.map(a=>`<option value="${a.k}" ${editDraft.attrKey===a.k?'selected':''}>${a.k} – ${esc(a.n)}</option>`).join('')}</select>`:''}
+        ${editDraft.scope==='skill'?`<select data-dice-edit-xs="skillId" class="inp py-1 px-2 text-xs font-bold sm:col-span-2"><option value="">— Fertigkeit wählen —</option>${(S.skills||[]).filter(s=>s&&s.name).map(s=>`<option value="${esc(s.id)}" ${editDraft.skillId===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`:''}
+      </div>
+      <div class="flex items-center justify-end gap-1.5">
+        <button type="button" data-action="dice-cancel-xfer-sit" class="btn py-0.5 px-2.5 text-[11px]">Abbrechen</button>
+        <button type="button" data-action="dice-save-xfer-sit" data-fxid="${esc(editFx.id)}" class="btn btn-ok py-0.5 px-2.5 text-[11px] font-black">✓ Speichern</button>
+      </div>
+    </div>`:'';
+    return sitRowHtml+otherSitHtml+editBoxHtml;
+  })()}
   ${(!hideOpp&&T.opp?.ready&&T.oppSitOptions&&T.oppSitOptions.length)?`<div class="flex flex-wrap items-center gap-1 pt-0.5 min-w-0"><span class="text-[10px] font-extrabold text-indigo-300 uppercase mr-0.5">⚔️ ${esc(T.opp.oppName)}:</span>${T.oppSitOptions.map(so=>{const badge=so.reduceDis?`−${so.reduceDis}N`:so.adv?`+${so.adv}V→N`:so.dis?`+${so.dis}N→V`:'±0';const tipTxt=so.items.map(i=>`${i.srcName}: ${i.label}`).join('\n');return `<button type="button" data-action="toggle-dice-opp-sit" data-sit="${esc(so.sitKey)}" data-tip="${esc(tipTxt)}" class="btn py-0.5 px-2 text-[11px] font-bold tabular max-w-full ${so.active?(so.adv>0&&!so.dis?'bg-rose-600 text-white border-rose-500':'btn-ok'):'opacity-85 hover:opacity-100'}"><span>${so.active?'☑':'☐'}</span><span class="break-words">${esc(so.sitLabel)} (${badge})</span></button>`;}).join('')}</div>`:''}
   ${(()=>{
     const rt=T.rollTwice||{pick:null,canceled:false,lowestSrc:[],highestSrc:[]};
@@ -1551,7 +1648,7 @@ export function renderDice(){
           const bmCls=bmVal>0?'text-emerald-300':bmVal<0?'text-rose-300':'t-mut';
           const shGrpEv=evalEqStatVal(ash.grp,curM,S), shCutEv=evalEqStatVal(ash.protCut,curM,S), shPrcEv=evalEqStatVal(ash.protPierce,curM,S), shImpEv=evalEqStatVal(ash.protImpact,curM,S), shMrsEv=evalEqStatVal(ash.mentalProt,curM,S);
           blockInfoStripHtml=`<div class="px-2 py-1.5 rounded-lg border border-cyan-400/45 bg-cyan-500/10 text-[11px] flex flex-wrap items-center justify-between gap-1.5 tabular">
-            <span class="font-bold text-cyan-200">🛡️ Schild-Block: <strong class="text-emerald-300">gRP ${esc(shGrpEv.formatted)}</strong> (Sn ${esc(shCutEv.formatted)} / Dß ${esc(shPrcEv.formatted)} / Es ${esc(shImpEv.formatted)}${shMrsEv.val?` / mRS ${esc(shMrsEv.formatted)}`:''}) + Zonenrüstung</span>
+            <span class="font-bold text-cyan-200">🛡️ Schild-Block: <strong class="text-emerald-300">gRP ${esc(shGrpEv.formatted)}</strong> (Sn ${esc(shCutEv.formatted)} / Dß ${esc(shPrcEv.formatted)} / Es ${esc(shImpEv.formatted)}${shMrsEv.val?` / mRP ${esc(shMrsEv.formatted)}`:''}) + Zonenrüstung</span>
             <span class="font-black ${bmCls} shrink-0">Block-Mod ${esc(formatBlockModLong(bmVal))}</span>
           </div>`;
         }else if(aw&&isWeaponBlockable(aw)){
@@ -1990,7 +2087,7 @@ export function renderBlockFollowUpBox(){
     ?(()=>{
       const curM=calcActiveMods();
       const sGrp=evalEqStatVal(activeSh.grp,curM,S), sCut=evalEqStatVal(activeSh.protCut,curM,S), sPrc=evalEqStatVal(activeSh.protPierce,curM,S), sImp=evalEqStatVal(activeSh.protImpact,curM,S), sMrs=evalEqStatVal(activeSh.mentalProt,curM,S);
-      return `<div class="px-2.5 py-1.5 rounded-lg border border-cyan-400/50 bg-cyan-500/12 text-[11px] font-bold text-cyan-200 tabular">🛡️ Schild-Block (<strong>${esc(String(activeSh.name||'').trim()||'Schild')}</strong> • Blockzone${shZones.length>1?'n':''}: <strong>${esc(bzLbl)}</strong>): gRP <strong>${esc(sGrp.formatted)}</strong> • Schnitt ${esc(sCut.formatted)} / Durchstoß ${esc(sPrc.formatted)} / Einschlag ${esc(sImp.formatted)}${sMrs.val?` / mRS ${esc(sMrs.formatted)}`:''} — <em>wird zu deiner normalen Zonenrüstung addiert!</em></div>`;
+      return `<div class="px-2.5 py-1.5 rounded-lg border border-cyan-400/50 bg-cyan-500/12 text-[11px] font-bold text-cyan-200 tabular">🛡️ Schild-Block (<strong>${esc(String(activeSh.name||'').trim()||'Schild')}</strong> • Blockzone${shZones.length>1?'n':''}: <strong>${esc(bzLbl)}</strong>): gRP <strong>${esc(sGrp.formatted)}</strong> • Schnitt ${esc(sCut.formatted)} / Durchstoß ${esc(sPrc.formatted)} / Einschlag ${esc(sImp.formatted)}${sMrs.val?` / mRP ${esc(sMrs.formatted)}`:''} — <em>wird zu deiner normalen Zonenrüstung addiert!</em></div>`;
     })()
     :(activeBlkWp
       ?`<div class="px-2.5 py-1.5 rounded-lg border border-amber-400/45 bg-amber-500/10 text-[11px] font-bold text-amber-200">🧱 Blockfähige Waffe (<strong>${esc(String(activeBlkWp.name||'').trim()||'Waffe')}</strong> • Blockzone: <strong>${esc(bzLbl)}</strong>): reduziert den erlittenen Schaden um <strong>−2</strong> (+ normale Zonenrüstung).</div>`

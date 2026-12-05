@@ -11,11 +11,16 @@ function person(c, item) {
     ? `<img class="map-avatar" draggable="false" src="${c.esc(item.img)}" alt="">`
     : `<span class="map-avatar" draggable="false"></span>`;
   const link = item.href ? `<a class="btn map-sheet" href="${c.esc(item.href)}">Bogen</a>` : '';
-  return `<article class="map-person">
-    <div class="map-row" draggable="true" data-drag-kind="${item.drag}" data-id="${c.esc(item.id)}" data-label="${c.esc(item.name)}" data-img="${c.esc(item.imgId || '')}">
-      <span class="map-drag" aria-hidden="true">⠿</span>
+  const canDrag = Boolean(c.gm || item.canControl);
+  const dragKey = item.secKey || '';
+  const dots = c.gm && item.dotsHtml ? `<span class="map-tok-dots">${item.dotsHtml}</span>` : '';
+  const typeTag = c.gm && item.isEnemy ? `<span class="map-tok-badge enemy" title="Gegner">👹</span>` : (c.gm && item.isActor ? `<span class="map-tok-badge npc" title="Freies NPC-Token (ohne Charakterbogen)">🎭</span>` : '');
+  return `<article class="map-person" data-sec-item="${c.esc(dragKey)}">
+    <div class="map-row ${canDrag ? '' : 'no-drag'}" draggable="${canDrag ? 'true' : 'false'}" data-drag-kind="${item.drag}" data-id="${c.esc(item.id)}" data-sec-key="${c.esc(dragKey)}" data-label="${c.esc(item.name)}" data-img="${c.esc(item.imgId || '')}" data-can-ctrl="${item.canControl ? '1' : '0'}">
+      ${canDrag ? `<span class="map-drag" data-touch-drag="1" aria-hidden="true" title="Ziehen auf Karte oder in anderen Abschnitt">⠿</span>` : ''}
       ${thumb}
-      <span class="map-name">${c.esc(item.name)}</span>
+      <span class="map-name">${typeTag}${c.esc(item.name)}</span>
+      ${dots}
       ${link}
     </div>
     ${item.extra || ''}
@@ -27,12 +32,23 @@ export function charListMarkup(c) {
   const placed = new Set(sections.flatMap((s) => s.members || []));
   const loose = [];
   c.chars.forEach((ch) => { if (!placed.has('char:' + ch.id)) loose.push('char:' + ch.id); });
-  const actors = c.gm ? c.actors : c.actors.filter((a) => a.show);
+  const actors = c.actors || [];
   actors.forEach((a) => { if (!placed.has('actor:' + a.id)) loose.push('actor:' + a.id); });
   const std = sections.find((s) => s.id === 'sec_std') || sections[0];
-  const blocks = sections.map((s, i) => sectionBlock(c, s, i, sections.length, s.id === std.id ? [...(s.members || []), ...loose.filter((k) => !(s.members || []).includes(k))] : s.members));
-  const add = c.gm ? `<button type="button" class="btn" data-map="sec-add">Abschnitt erstellen</button><button type="button" class="btn" data-map="actor-add">Token erstellen</button>` : '';
-  return `${blocks.join('')}${add}`;
+  const blocks = sections
+    .map((s, i) => sectionBlock(c, s, i, sections.length, s.id === std.id ? [...(s.members || []), ...loose.filter((k) => !(s.members || []).includes(k))] : s.members))
+    .filter(Boolean);
+  const legend = c.gm
+    ? `<div class="map-tok-legend" title="Legende der farbigen Punkte neben jedem Token">
+        <span><i class="map-tok-dot vis-all"></i>Alle Spieler</span>
+        <span><i class="map-tok-dot vis-some"></i>Ausgewählte</span>
+        <span><i class="map-tok-dot ctrl-on"></i>Kontrolle</span>
+        <span><i class="map-tok-dot vis-none"></i>Nur SL</span>
+      </div>`
+    : '';
+  const add = c.gm ? `<button type="button" class="btn" data-map="sec-add">Abschnitt erstellen</button><button type="button" class="btn" data-map="actor-add">Token erstellen (NPC)</button>` : '';
+  const emptyPlayer = (!c.gm && !blocks.length) ? `<p class="map-note">Derzeit sind keine freigegebenen Tokens in den Abschnitten vorhanden.</p>` : '';
+  return `${legend}${blocks.join('')}${emptyPlayer}${add}`;
 }
 
 function penIcon() {
@@ -45,7 +61,10 @@ function mapIcon() {
   return `<svg class="map-deck-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5 3.5 6.2v13.3L9 17.8l6 1.7 5.5-1.7V4.5L15 6.2 9 4.5z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 4.5v13.3M15 6.2v13.3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`;
 }
 function sectionBlock(c, s, i, n, members) {
-  const body = (members || []).map((key) => lookup(c, key)).filter(Boolean).map((item) => person(c, item)).join('');
+  const items = (members || []).map((key) => lookup(c, key)).filter(Boolean);
+  // Spieler sehen keine Abschnitte ohne mindestens ein für sie freigegebenes Token
+  if (!c.gm && !items.length) return '';
+  const body = items.map((item) => person(c, item)).join('');
   const editing = Boolean(c.gm && c.secEdit === s.id);
   const title = editing
     ? `<input class="inp" data-map="sec-name" data-id="${c.esc(s.id)}" value="${c.esc(s.name || 'Standardordner')}" maxlength="40" aria-label="Abschnittsname"><button type="button" class="btn map-sec-pen" data-map="sec-save" data-id="${c.esc(s.id)}" aria-label="Namen speichern">${checkIcon()}</button>`
@@ -55,7 +74,7 @@ function sectionBlock(c, s, i, n, members) {
       <button type="button" class="btn" data-map="sec-order" data-id="${c.esc(s.id)}" data-dir="1" ${i < n - 1 ? '' : 'disabled'} aria-label="Nach unten">↓</button>
       <button type="button" class="btn" data-map="sec-del" data-id="${c.esc(s.id)}">Löschen</button>
     </div>` : '';
-  return `<section class="map-sec">
+  return `<section class="map-sec" data-sec-drop="${c.esc(s.id)}">
     <div class="map-sec-title">
       <button type="button" class="btn" data-map="sec-toggle" data-id="${c.esc(s.id)}" aria-label="${s.open === false ? 'Aufklappen' : 'Zuklappen'}">${s.open === false ? '▸' : '▾'}</button>
       ${title}
@@ -65,34 +84,120 @@ function sectionBlock(c, s, i, n, members) {
   </section>`;
 }
 
+function buildPermDots(c, perm, ownerName) {
+  const dots = [];
+  if (perm.visMode === 'all') {
+    dots.push(`<i class="map-tok-dot vis-all" title="Sichtbar in Abschnitten: Alle Spieler"></i>`);
+  } else if (perm.visMode === 'users' && perm.visUsers.length) {
+    const names = perm.visUsers.map((u) => (c.players || []).find((p) => p.toLowerCase() === u) || u).join(', ');
+    dots.push(`<i class="map-tok-dot vis-some" title="Sichtbar in Abschnitten für: ${c.esc(names)}"></i>`);
+  } else {
+    dots.push(`<i class="map-tok-dot vis-none" title="In Abschnitten nur für Spielleitung sichtbar (auf der Karte dennoch sichtbar, sobald platziert)"></i>`);
+  }
+  if (perm.ctrlMode === 'all') {
+    dots.push(`<i class="map-tok-dot ctrl-on" title="Kontrolle auf Spielbereich: Alle Spieler"></i>`);
+  } else if (perm.ctrlMode === 'users' && perm.ctrlUsers.length) {
+    const names = perm.ctrlUsers.map((u) => (c.players || []).find((p) => p.toLowerCase() === u) || u).join(', ');
+    dots.push(`<i class="map-tok-dot ctrl-on" title="Kontrolle auf Spielbereich für: ${c.esc(names)}"></i>`);
+  } else if (perm.ctrlMode === 'default' && ownerName) {
+    dots.push(`<i class="map-tok-dot ctrl-own" title="Kontrolle auf Spielbereich: ${c.esc(ownerName)} (Besitzer)"></i>`);
+  }
+  return dots.join('');
+}
+
+function buildPermEditorHtml(c, kind, id, perm, ownerName) {
+  const players = Array.isArray(c.players) ? c.players : [];
+  const visSet = new Set((perm.visUsers || []).map((u) => String(u).toLowerCase()));
+  const ctrlSet = new Set((perm.ctrlUsers || []).map((u) => String(u).toLowerCase()));
+  const visUserChecks = perm.visMode === 'users'
+    ? `<div class="map-perm-users">${players.length ? players.map((u) => `<label class="map-check"><input type="checkbox" data-map="tok-vis-user" data-tok-kind="${kind}" data-id="${c.esc(id)}" data-user="${c.esc(u.toLowerCase())}" ${visSet.has(u.toLowerCase()) ? 'checked' : ''}>${c.esc(u)}</label>`).join('') : '<span class="map-note">Keine Spieler in der Kampagne.</span>'}</div>`
+    : '';
+  const ctrlUserChecks = perm.ctrlMode === 'users'
+    ? `<div class="map-perm-users">${players.length ? players.map((u) => `<label class="map-check"><input type="checkbox" data-map="tok-ctrl-user" data-tok-kind="${kind}" data-id="${c.esc(id)}" data-user="${c.esc(u.toLowerCase())}" ${ctrlSet.has(u.toLowerCase()) ? 'checked' : ''}>${c.esc(u)}</label>`).join('') : '<span class="map-note">Keine Spieler in der Kampagne.</span>'}</div>`
+    : '';
+  const defCtrlLbl = ownerName ? `Standard (${ownerName})` : 'Standard (nur SL)';
+  return `<div class="map-perm-box">
+    <label class="map-note">👁️ Sichtbar (Abschnitte)
+      <select class="inp" data-map="tok-vis-mode" data-tok-kind="${kind}" data-id="${c.esc(id)}">
+        <option value="none" ${perm.visMode === 'none' ? 'selected' : ''}>Nur Spielleitung</option>
+        <option value="all" ${perm.visMode === 'all' ? 'selected' : ''}>Alle Spieler</option>
+        <option value="users" ${perm.visMode === 'users' ? 'selected' : ''}>Ausgewählte Spieler</option>
+      </select>
+    </label>
+    ${visUserChecks}
+    <label class="map-note">🎮 Kontrolle (Spielbereich)
+      <select class="inp" data-map="tok-ctrl-mode" data-tok-kind="${kind}" data-id="${c.esc(id)}">
+        <option value="default" ${perm.ctrlMode === 'default' ? 'selected' : ''}>${c.esc(defCtrlLbl)}</option>
+        <option value="none" ${perm.ctrlMode === 'none' ? 'selected' : ''}>Nur Spielleitung</option>
+        <option value="all" ${perm.ctrlMode === 'all' ? 'selected' : ''}>Alle Spieler</option>
+        <option value="users" ${perm.ctrlMode === 'users' ? 'selected' : ''}>Ausgewählte Spieler</option>
+      </select>
+    </label>
+    ${ctrlUserChecks}
+  </div>`;
+}
+
 function lookup(c, key) {
   const [kind, id] = String(key).split(':');
+  const sections = c.sections.length ? c.sections : [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }];
   if (kind === 'char') {
     const ch = c.chars.find((x) => x.id === id);
     if (!ch) return null;
+    const isEnemy = Boolean(c.isEnemy && c.isEnemy(ch.id));
     const mine = c.gm || c.own(ch.id);
-    const opts = (c.sections || []).map((s) => `<option value="${c.esc(s.id)}" ${memberOf(c, 'char:' + ch.id) === s.id ? 'selected' : ''}>${c.esc(s.name)}</option>`).join('');
-    const extra = mine ? `<details class="map-more"><summary>Tokenbild</summary>
+    const canCtrl = c.gm || Boolean(c.canCtrlChar && c.canCtrlChar(ch.id));
+    const perm = c.gm && c.getPerm ? c.getPerm('char', ch.id) : { visMode: 'all', visUsers: [], ctrlMode: 'default', ctrlUsers: [] };
+    const ownerName = c.ownerOf ? c.ownerOf(ch.id) : '';
+    const opts = sections.map((s) => `<option value="${c.esc(s.id)}" ${memberOf(c, 'char:' + ch.id) === s.id ? 'selected' : ''}>${c.esc(s.name)}</option>`).join('');
+    const extra = mine ? `<details class="map-more"><summary>${c.gm ? 'Token-Optionen' : 'Tokenbild'}</summary>
         <button type="button" class="btn" data-map="char-sheet-img" data-id="${c.esc(ch.id)}">Charakterbogen-Bild</button>
         <button type="button" class="btn" data-map="char-own-img" data-id="${c.esc(ch.id)}">Eigenes Bild</button>
-        ${c.gm ? `<label class="map-note">Abschnitt<select class="inp" data-map="sec-move" data-key="char:${c.esc(ch.id)}">${opts}</select></label>` : ''}
+        ${c.gm ? `<label class="map-note">Abschnitt<select class="inp" data-map="sec-move" data-key="char:${c.esc(ch.id)}">${opts}</select></label>${buildPermEditorHtml(c, 'char', ch.id, perm, isEnemy ? '' : ownerName)}` : ''}
       </details>` : '';
     const imgId = c.charImage(ch.id);
-    return { id: ch.id, name: ch.name || 'Charakter', img: imgId ? c.image(imgId) : c.portrait(ch.id), imgId, drag: 'token', href: `?char=${encodeURIComponent(ch.id)}`, extra };
+    const showHref = !isEnemy || c.gm;
+    return {
+      id: ch.id,
+      secKey: 'char:' + ch.id,
+      name: ch.name || 'Charakter',
+      img: imgId ? c.image(imgId) : c.portrait(ch.id),
+      imgId,
+      drag: 'token',
+      href: showHref ? `?char=${encodeURIComponent(ch.id)}` : '',
+      canControl: canCtrl,
+      isEnemy,
+      dotsHtml: c.gm ? buildPermDots(c, perm, isEnemy ? '' : ownerName) : '',
+      extra
+    };
   }
-  const a = c.actors.find((x) => x.id === id);
-  if (!a || (!c.gm && !a.show)) return null;
-  const extra = c.gm ? `<details class="map-more"><summary>Token</summary>
-      <input class="inp" data-map="actor-name" data-id="${c.esc(a.id)}" value="${c.esc(a.name || '')}" maxlength="40">
+  const a = (c.actors || []).find((x) => x.id === id);
+  if (!a) return null;
+  const canCtrl = c.gm || Boolean(a.canControl || (c.canCtrlActor && c.canCtrlActor(a.id)));
+  const perm = c.gm && c.getPerm ? c.getPerm('actor', a.id) : { visMode: a.show ? 'all' : 'none', visUsers: [], ctrlMode: 'default', ctrlUsers: [] };
+  const opts = sections.map((s) => `<option value="${c.esc(s.id)}" ${memberOf(c, 'actor:' + a.id) === s.id ? 'selected' : ''}>${c.esc(s.name)}</option>`).join('');
+  const extra = c.gm ? `<details class="map-more"><summary>Token-Optionen</summary>
+      <input class="inp" data-map="actor-name" data-id="${c.esc(a.id)}" value="${c.esc(a.name || '')}" maxlength="40" placeholder="Tokenname...">
       <button type="button" class="btn map-img-btn" data-map="actor-img" data-id="${c.esc(a.id)}" aria-label="Bild">${imgIcon()} Bild</button>
-      <label class="map-check"><input type="checkbox" data-map="actor-show" data-id="${c.esc(a.id)}" ${a.show ? 'checked' : ''}>Spieler</label>
-      <button type="button" class="btn" data-map="actor-del" data-id="${c.esc(a.id)}">Löschen</button>
+      <label class="map-note">Abschnitt<select class="inp" data-map="sec-move" data-key="actor:${c.esc(a.id)}">${opts}</select></label>
+      ${buildPermEditorHtml(c, 'actor', a.id, perm, '')}
+      <button type="button" class="btn btn-reset" data-map="actor-del" data-id="${c.esc(a.id)}">Löschen</button>
     </details>` : '';
-  return { id: a.id, name: a.name || 'Token', img: a.imgId && c.image ? c.image(a.imgId) : '', imgId: a.imgId || '', drag: 'actor', extra };
+  return {
+    id: a.id,
+    secKey: 'actor:' + a.id,
+    name: a.name || 'Token',
+    img: a.imgId && c.image ? c.image(a.imgId) : '',
+    imgId: a.imgId || '',
+    drag: 'actor',
+    canControl: canCtrl,
+    isActor: true,
+    dotsHtml: c.gm ? buildPermDots(c, perm, '') : '',
+    extra
+  };
 }
 
 function memberOf(c, key) {
-  return (c.sections || []).find((s) => (s.members || []).includes(key))?.id || 'sec_std';
+  return (c.sections || []).find((s) => (s.members || []).includes(key))?.id || (c.sections?.[0]?.id || 'sec_std');
 }
 
 function imgIcon() {
@@ -149,21 +254,36 @@ export function optMarkup(c) {
     return '';
   }
   const colors = colorRow(c);
+  const fillColors = colorRow(c, {
+    value: c.fill || '',
+    swatchAct: 'fill-color',
+    pickAct: 'fill',
+    hexAct: 'fill-hex',
+    fallbackPick: '#38bdf8'
+  });
   const opHtml = opacityRow(c);
   const editTag = c.editing ? ' bearbeiten' : '';
+  const editAttr = c.editing && c.editIds ? ` data-edit-ids="${c.esc(c.editIds)}"` : '';
   if (tool === 'measure') {
     const modes = [['line', 'Linie'], ['angle', 'Winkel'], ['radius', 'Kreis']].map(([id, label]) => `<button type="button" class="btn ${c.measureMode === id ? 'on' : ''}" data-map="measure-mode" data-mode="${id}">${label}</button>`).join('');
     const angles = [30, 45, 60, 90].map((n) => `<button type="button" class="btn ${c.measureAngle === n ? 'on' : ''}" data-map="measure-angle" data-angle="${n}">${n}°</button>`).join('');
-    return optShell(`<p class="map-note">Lineal</p>${colors}<div class="map-widths">${widths(c)}</div><div class="map-widths">${modes}</div>${c.measureMode === 'angle' ? `<div class="map-widths">${angles}</div><label class="map-note">Eigener Winkel <input id="mapAngle" class="inp" inputmode="decimal" value="${c.measureAngle}" maxlength="3">°</label>` : ''}<p class="map-note">Shift hält die Kette. Rechtsklick setzt den nächsten Punkt.</p>`);
+    return optShell(`<p class="map-note">Lineal</p>${colors}<div class="map-widths">${widths(c)}</div><div class="map-widths">${modes}</div>${c.measureMode === 'angle' ? `<div class="map-widths">${angles}</div><label class="map-note">Eigener Winkel <input id="mapAngle" class="inp" inputmode="decimal" value="${c.measureAngle}" maxlength="3">°</label>` : ''}<p class="map-note">Shift hält die Kette. Rechtsklick setzt den nächsten Punkt.</p>`, editAttr);
   }
   if (tool === 'shape') {
-    return optShell(`<p class="map-note">${c.editing ? '✏️ Form bearbeiten' : 'Form'}</p>
-      <div class="map-widths"><button type="button" class="btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect">Quadrat</button><button type="button" class="btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle">Kreis</button></div>
+    const kindBtns = c.editing && c.shapeKind === 'polygon'
+      ? ''
+      : `<div class="map-widths"><button type="button" class="btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect">Quadrat</button><button type="button" class="btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle">Kreis</button>${c.editing ? '' : `<button type="button" class="btn ${c.shapeKind === 'polygon' ? 'on' : ''}" data-map="shape-kind" data-kind="polygon">Polygon</button>`}</div>`;
+    const polyHint = !c.editing && c.shapeKind === 'polygon'
+      ? '<p class="map-note">Linksklick setzt Punkte · Shift = Raster · Startpunkt schließt · Enter/Esc beendet.</p>'
+      : '';
+    return optShell(`<p class="map-note">${c.editing ? (c.shapeKind === 'polygon' ? '✏️ Polygon bearbeiten' : '✏️ Form bearbeiten') : 'Form'}</p>
+      ${kindBtns}${polyHint}
       <p class="map-note">Rand</p>${colors}
       <label class="map-check"><input type="checkbox" data-map="stroke-clear" ${c.strokeClear ? 'checked' : ''}>Rand transparent</label>
-      <p class="map-note">Füllung</p><input type="color" data-map="fill" value="${c.fill || '#ffffff'}"><label class="map-check"><input type="checkbox" data-map="fill-clear" ${c.fill ? '' : 'checked'}>Füllung transparent</label>
+      <p class="map-note">Füllung</p>${fillColors}
+      <label class="map-check"><input type="checkbox" data-map="fill-clear" ${c.fill ? '' : 'checked'}>Füllung transparent</label>
       ${opHtml}
-      <p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>`);
+      <p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>`, editAttr);
   }
   if (tool === 'text') {
     return optShell(`<p class="map-note">${c.editing ? '✏️ Text bearbeiten' : 'Text'}</p>${colors}
@@ -171,16 +291,16 @@ export function optMarkup(c) {
       <label class="map-note">Größe <input id="mapFont" class="inp" inputmode="numeric" value="${c.font}"></label>
       <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="bold" ${c.bold ? 'checked' : ''}>Fett</label>
       <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="italic" ${c.italic ? 'checked' : ''}>Kursiv</label>
-      <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="underline" ${c.underline ? 'checked' : ''}>Unterstrichen</label>`);
+      <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="underline" ${c.underline ? 'checked' : ''}>Unterstrichen</label>`, editAttr);
   }
   if (tool === 'paint' || tool === 'stroke') {
-    return optShell(`<p class="map-note">${c.editing ? '✏️ Pinselstrich bearbeiten' : `Malen${editTag}`}</p>${colors}${opHtml}<p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>`);
+    return optShell(`<p class="map-note">${c.editing ? '✏️ Pinselstrich bearbeiten' : `Malen${editTag}`}</p>${colors}${opHtml}<p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>${c.editing ? '' : '<p class="map-note">Shift gedrückt halten = gerade Linie am Raster.</p>'}`, editAttr);
   }
   return '';
 }
 
-function optShell(inner) {
-  return `<div class="map-opt" id="mapOpt"><button type="button" class="map-opt-x" data-map="opt-toggle" aria-label="Einklappen">‹</button>${inner}</div>`;
+function optShell(inner, extraAttr = '') {
+  return `<div class="map-opt" id="mapOpt"${extraAttr}><button type="button" class="map-opt-x" data-map="opt-toggle" aria-label="Einklappen">‹</button>${inner}</div>`;
 }
 
 function opacityRow(c) {
@@ -192,12 +312,19 @@ function widths(c) {
   return c.widths.map((w) => `<button type="button" class="btn ${c.width === w ? 'on' : ''}" data-map="width" data-width="${w}">${w}</button>`).join('');
 }
 
-function colorRow(c) {
+function colorRow(c, opts = {}) {
+  const val = String(opts.value !== undefined ? opts.value : (c.color || ''));
+  const valLow = val.toLowerCase();
+  const swatchAct = opts.swatchAct || 'color';
+  const pickAct = opts.pickAct || 'color-pick';
+  const hexAct = opts.hexAct || 'color-hex';
+  const fbPick = opts.fallbackPick || '#000000';
   const custom = Array.isArray(c.custom) ? c.custom : [];
-  const swatches = c.colors.map((col) => `<button type="button" class="map-swatch ${c.color === col ? 'on' : ''}" style="background:${col}" data-map="color" data-color="${col}" aria-label="Farbe ${col}"></button>${custom.includes(col) ? `<button type="button" class="btn" data-map="color-del" data-color="${col}" aria-label="Farbe entfernen">×</button>` : ''}`).join('');
+  const hexValid = /^#[0-9a-fA-F]{6}$/.test(val);
+  const swatches = c.colors.map((col) => `<button type="button" class="map-swatch ${valLow && col.toLowerCase() === valLow ? 'on' : ''}" style="background:${col}" data-map="${swatchAct}" data-color="${col}" aria-label="Farbe ${col}"></button>${custom.includes(col) ? `<button type="button" class="btn" data-map="color-del" data-color="${col}" aria-label="Farbe entfernen">×</button>` : ''}`).join('');
   return `<div class="map-swatches">${swatches}</div>
-    <label class="map-note">Farbe <input type="color" data-map="color-pick" value="${/^#[0-9a-fA-F]{6}$/.test(c.color) ? c.color : '#000000'}"></label>
-    <label class="map-note">Hex <input class="inp" data-map="color-hex" value="${/^#[0-9a-fA-F]{6}$/.test(c.color) ? c.color : ''}" maxlength="7" placeholder="#000000"></label>`;
+    <label class="map-note">Farbe <input type="color" data-map="${pickAct}" value="${hexValid ? val : fbPick}"></label>
+    <label class="map-note">Hex <input class="inp" data-map="${hexAct}" value="${hexValid ? val : ''}" maxlength="7" placeholder="${fbPick}"></label>`;
 }
 
 function faceHtml(c, item, cls) {

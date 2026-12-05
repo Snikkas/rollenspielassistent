@@ -317,7 +317,44 @@ export const makeBaseSection=(parentSectionId='',extra={})=>({id:uid(),name:'Neu
 export const makeSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{filterArt:''});
 export const makeSkSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{filterAttr:''});
 export const makeInvSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{name:'Neuer Beutel'});
-export const makePower=(secId='')=>({id:uid(),templateId:'',name:'',color:'',bgColor:'',sectionId:secId,collapsed:false,req:'',tier:'marginal',manualCost:false,sp:1,msp:0,showManual:false,art:'Grundaktion',artManual:false,actionSubs:[],tags:[],useCosts:[],useAmt:0,useRes:'',reserved:false,reservedCosts:[],desc:'',effects:'',rules:'',applyMods:true,bldAmt:'+1',bldStat:'LP-Max',bldMode:'stat',bldSkCnt:'1',bldSkKind:'adv',bldSkId:'',bldSitCnt:'1',bldSitKind:'adv',bldSitLabel:'',bldSitScope:'all',bldArmorKind:'grp',bldArmorAmt:'+1',bldArmorAll:true,bldArmorZones:[],bldDynVar:'WA',bldDynFactor:'/2',bldDynRound:'',bldDynTarget:'desc',actionRoll:makeDefaultActionRoll(),extraRolls:[],boxH:{desc:0,effects:0,rules:0},fxDurOn:false,fxDurMode:'phases',fxDurN:1,fxDmg:'0',fxAskDmg:false,fxAskRes:false,fxAoE:false,fxXferOn:false,fxXferKind:'adv',fxXferN:1,fxHealOn:false,fxHealEffects:[],fxHealAskAmt:false,fxHealOverMax:false,fxSelfStatuses:[],fxStatusSpecs:[]});
+export const VALID_FX_MODES=['manual','phaseEnd','phases','phaseStart','turns','turnEnd','turnStart','nextOwnTurn','until_pause','until_rest'];
+export function normXferEntry(raw){
+  if(!raw||typeof raw!=='object') return null;
+  const scope=['all','hit','attr','skill','vsHit'].includes(raw.scope)?raw.scope:'all';
+  const dm=String(raw.durMode||'').trim();
+  return {
+    id:String(raw.id||uid()),
+    kind:raw.kind==='dis'?'dis':'adv',
+    scope,
+    attrKey:String(raw.attrKey||''),
+    skillId:String(raw.skillId||''),
+    n:Math.max(1,toInt(raw.n,1)),
+    situativ:Boolean(raw.situativ),
+    sitLabel:String(raw.sitLabel||''),
+    durMode:VALID_FX_MODES.includes(dm)?dm:'',
+    durN:Math.max(1,toInt(raw.durN,1))
+  };
+}
+export function normXferList(raw){
+  if(!Array.isArray(raw)) return [];
+  return raw.map(normXferEntry).filter(Boolean);
+}
+export function normFxAdv(raw){
+  if(!raw||typeof raw!=='object') return null;
+  return {
+    kind:raw.kind==='dis'?'dis':'adv',
+    n:Math.max(1,toInt(raw.n,1)),
+    scope:['all','attr','skill','hit','vsHit'].includes(raw.scope)?raw.scope:'hit',
+    attrKey:String(raw.attrKey||''),
+    skillId:String(raw.skillId||''),
+    skillName:String(raw.skillName||''),
+    label:String(raw.label||''),
+    situativ:Boolean(raw.situativ),
+    sitLabel:String(raw.sitLabel||''),
+    sitEnabled:raw.sitEnabled!==false
+  };
+}
+export const makePower=(secId='')=>({id:uid(),templateId:'',name:'',color:'',bgColor:'',sectionId:secId,collapsed:false,req:'',tier:'marginal',manualCost:false,sp:1,msp:0,showManual:false,art:'Grundaktion',artManual:false,actionSubs:[],tags:[],useCosts:[],useAmt:0,useRes:'',reserved:false,reservedCosts:[],desc:'',effects:'',rules:'',applyMods:true,bldAmt:'+1',bldStat:'LP-Max',bldMode:'stat',bldSkCnt:'1',bldSkKind:'adv',bldSkId:'',bldSitCnt:'1',bldSitKind:'adv',bldSitLabel:'',bldSitScope:'all',bldArmorKind:'grp',bldArmorAmt:'+1',bldArmorAll:true,bldArmorZones:[],bldDynVar:'WA',bldDynFactor:'/2',bldDynRound:'',bldDynTarget:'desc',actionRoll:makeDefaultActionRoll(),extraRolls:[],boxH:{desc:0,effects:0,rules:0},fxDurOn:false,fxDurMode:'phases',fxDurN:1,fxDmg:'0',fxAskDmg:false,fxAskRes:false,fxAoE:false,fxXferOn:false,fxXferKind:'adv',fxXferN:1,fxXferList:[],fxHealOn:false,fxHealEffects:[],fxHealAskAmt:false,fxHealOverMax:false,fxSelfStatuses:[],fxStatusSpecs:[]});
 export const makeAugment=(pid='',secId='')=>({...makePower(pid?'':String(secId||'')),id:uid(),parentPowerId:String(pid||''),art:'',actionSubs:[],tags:['Eigenschaft'],useCosts:[],useAmt:0,useRes:'',actionRoll:makeDefaultActionRoll(),extraRolls:[]});
 export function getPowerRollCount(it){
   if(!it||!it.actionRoll?.enabled) return 0;
@@ -563,7 +600,7 @@ export function describeArmorTagModsShort(tagDef, xVal=null){
     const eff=perX?v*xN:v;
     return `${eff>=0?'+':''}${eff}`;
   };
-  const protLbl={grp:'gRP',cut:'Schnitt-RS',pierce:'Durchstoß-RS',impact:'Einschlag-RS',all_phys:'Schnitt/Durchstoß/Einschlag-RS',mental:'Ment. RS'};
+  const protLbl={grp:'gRP',cut:'Schnitt-RS',pierce:'Durchstoß-RS',impact:'Einschlag-RS',all_phys:'Schnitt/Durchstoß/Einschlag-RS',mental:'mRP'};
   const statLbl={ini:'Initiative',moveBase:'Bewegung',lpMax:'LP-Max',mlpMax:'mLP-Max',apMax:'AP-Max',mapMax:'mAP-Max',ALL_ATTR:'Alle Attribute',ST:'ST',KO:'KO',GW:'GW',PR:'PR',IN:'IN',AU:'AU',WK:'WK',WA:'WA'};
   const scLbl={all:'Alle Proben',hit:'Trefferwürfe',defense:'Abwehr',dodge:'Ausweichen',parry:'Parieren',block:'Blocken'};
   return mods.map(m=>{
@@ -1489,7 +1526,7 @@ export function setPwMode(mode){
 }
 export const LIVE_TAB_ID=uid();
 export let PATCHNOTES = { loaded:false, loading:false, saving:false, error:'', entries:[], lastLoadedTs:'', editingId:null, draft:null, confirmDelId:null, sortOrder:'desc', collapsedIds:{}, boxState:{} };
-export let FEEDBACK = { loaded:false, loading:false, saving:false, error:'', lastLoadedTs:'', folders: clone(DEF_FB_FOLDERS), items:[], backlog:[], activeTab:'write', activeFolderId:'all', sortBy:'newest', selectedId:'', backlogUser:'all', draftTitle:'', draftHtml:'', replyDrafts:{}, confirmDelId:null, confirmDelFolderId:null, newFolderName:'' };
+export let FEEDBACK = { loaded:false, loading:false, saving:false, error:'', lastLoadedTs:'', folders: clone(DEF_FB_FOLDERS), items:[], backlog:[], activeTab:'write', activeFolderId:'all', sortBy:'newest', selectedId:'', selectedExportIds:[], backlogUser:'all', draftTitle:'', draftHtml:'', replyDrafts:{}, confirmDelId:null, confirmDelFolderId:null, newFolderName:'' };
 export function normalizeCampaigns(rawCamps){
   const list=Array.isArray(rawCamps)?rawCamps.filter(c=>c&&typeof c==='object'&&String(c.id||'').trim()).map(c=>{
     const id=String(c.id).trim();
@@ -1773,7 +1810,7 @@ export function normalizeInitiativeEntry(raw){
     note:String(raw.note||'').trim(),
     tide:raw.tide==='ebbe'?'ebbe':'flut',
     usedKraft:Boolean(raw.usedKraft),
-    fx:Array.isArray(raw.fx)?raw.fx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),dmg:toInt(f.dmg,0),xfer:Boolean(f.xfer),adv:f.adv&&typeof f.adv==='object'?{kind:f.adv.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(f.adv.n,1)),scope:['all','attr','skill','hit','vsHit'].includes(f.adv.scope)?f.adv.scope:'hit',attrKey:String(f.adv.attrKey||''),skillId:String(f.adv.skillId||''),skillName:String(f.adv.skillName||''),label:String(f.adv.label||'')}:null,...(Array.isArray(f.statusEffects)&&f.statusEffects.length?{statusEffects:f.statusEffects.filter(s=>s&&STATUS_DEFS.some(d=>d.k===s.k)).map(s=>({k:String(s.k),stacks:Math.max(1,toInt(s.stacks,1)),iniDir:toInt(s.iniDir,1)<0?-1:1}))}:{}) })):[],
+    fx:Array.isArray(raw.fx)?raw.fx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:VALID_FX_MODES.includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),durOwner:f.durOwner==='caster'?'caster':'target',casterCharId:String(f.casterCharId||''),dmg:toInt(f.dmg,0),xfer:Boolean(f.xfer),adv:normFxAdv(f.adv),...(Array.isArray(f.statusEffects)&&f.statusEffects.length?{statusEffects:f.statusEffects.filter(s=>s&&STATUS_DEFS.some(d=>d.k===s.k)).map(s=>({k:String(s.k),stacks:Math.max(1,toInt(s.stacks,1)),iniDir:toInt(s.iniDir,1)<0?-1:1}))}:{}) })):[],
     vitals:(raw.vitals&&typeof raw.vitals==='object')?{lp:toInt(raw.vitals.lp,0),mlp:toInt(raw.vitals.mlp,0),ap:toInt(raw.vitals.ap,0),map:toInt(raw.vitals.map,0),status:Array.isArray(raw.vitals.status)?raw.vitals.status.map(s=>String(s||'').trim()).filter(Boolean).slice(0,12):[]}:null
   };
 }
@@ -1790,7 +1827,7 @@ export function normalizeInitiativeState(raw){
     wipedAt:Math.max(0,toInt(src.wipedAt,0)),
     updatedAtMs:Math.max(0,toInt(src.updatedAtMs,0)),
     entries,
-    requests:Array.isArray(src.requests)?src.requests.filter(r=>r&&r.id&&r.toCharId).map(r=>({id:String(r.id),fromCharId:String(r.fromCharId||''),fromName:String(r.fromName||''),toCharId:String(r.toCharId),toName:String(r.toName||''),kind:r.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(r.n,1)),scope:['all','hit','attr','skill','vsHit'].includes(r.scope)?r.scope:'all',attrKey:String(r.attrKey||''),skillId:String(r.skillId||''),skillName:String(r.skillName||''),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(r.mode)?r.mode:'phases',left:Math.max(1,toInt(r.left,1)),powerName:String(r.powerName||''),powerId:String(r.powerId||'')})) :[]
+    requests:Array.isArray(src.requests)?src.requests.filter(r=>r&&r.id&&r.toCharId).map(r=>({id:String(r.id),fromCharId:String(r.fromCharId||''),fromName:String(r.fromName||''),toCharId:String(r.toCharId),toName:String(r.toName||''),kind:r.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(r.n,1)),scope:['all','hit','attr','skill','vsHit'].includes(r.scope)?r.scope:'all',attrKey:String(r.attrKey||''),skillId:String(r.skillId||''),skillName:String(r.skillName||''),situativ:Boolean(r.situativ),sitLabel:String(r.sitLabel||''),mode:VALID_FX_MODES.includes(r.mode)?r.mode:'phases',left:Math.max(1,toInt(r.left,1)),powerName:String(r.powerName||''),powerId:String(r.powerId||'')})) :[]
   };
 }
 export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,currentUser:'',isAdmin:false,showAdminBar:false,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:{users:{},claims:{},charCampaigns:{},enemyMeta:{},initiatives:{},publicNotes:{},campaignSharedNotes:{},deletedCharIds:[],campaigns:[{id:'default',name:'Ohne Kampagne / Allgemein',allowedUsers:[],gmUsers:[],img:'',archived:false,archivedAt:'',archivedAtMs:0}],gmUsers:[],lobbyLogo:'',adminHash:'',diceFeed:[],diceClearedAt:0,diceClearedByCamp:{}}};
@@ -2333,7 +2370,10 @@ export function normPwEntry(raw,isAug){
   const fxAoE=Boolean(raw?.fxAoE);
   const fxSelfStatuses=normTimedStatusList(raw?.fxSelfStatuses);
   const fxStatusSpecs=normStatusSpecList(raw?.fxStatusSpecs);
-  return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,artManual:Boolean(raw?.artManual),actionSubs,tags,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,bldSkCnt,bldSkKind,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldArmorKind,bldArmorAmt,bldArmorAll,bldArmorZones,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,extraRolls,boxH:bh,fxAoE,fxHealOn,fxHealEffects,fxHealAskAmt,fxHealOverMax,fxSelfStatuses,fxStatusSpecs};
+  const fxXferList=Array.isArray(raw?.fxXferList)&&raw.fxXferList.length
+    ? normXferList(raw.fxXferList)
+    : (raw?.fxXferOn ? [normXferEntry({id:'legacy_xfer',kind:raw.fxXferKind==='dis'?'dis':'adv',scope:raw.fxXferScope||'all',attrKey:raw.fxXferAttr||'',skillId:raw.fxXferSkillId||'',n:Math.max(1,toInt(raw.fxXferN,1)),situativ:Boolean(raw.fxXferSituativ),sitLabel:String(raw.fxXferSitLabel||''),durMode:'',durN:1})].filter(Boolean) : []);
+  return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,artManual:Boolean(raw?.artManual),actionSubs,tags,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,bldSkCnt,bldSkKind,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldArmorKind,bldArmorAmt,bldArmorAll,bldArmorZones,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,extraRolls,boxH:bh,fxAoE,fxHealOn,fxHealEffects,fxHealAskAmt,fxHealOverMax,fxSelfStatuses,fxStatusSpecs,fxXferList};
 }
 
 function normalizeSheetObject(raw, { isForeign = false } = {}){
@@ -2625,7 +2665,7 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
     ];
   }
   if(!sheet.campaignNotes.some(n=>n.id===sheet.activeCampNoteId)) sheet.activeCampNoteId=sheet.campaignNotes[0].id;
-  sheet.activeFx=Array.isArray(raw.activeFx)?raw.activeFx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:['phaseEnd','phases','turns','nextOwnTurn'].includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),dmg:toInt(f.dmg,0),dmgName:String(f.dmgName||''),fromIni:Boolean(f.fromIni),adv:f.adv&&typeof f.adv==='object'?{kind:f.adv.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(f.adv.n,1)),scope:['all','attr','skill','hit','vsHit'].includes(f.adv.scope)?f.adv.scope:'hit',attrKey:String(f.adv.attrKey||''),skillId:String(f.adv.skillId||''),skillName:String(f.adv.skillName||''),label:String(f.adv.label||'')}:null})).filter(f=>f.left>0):[];
+  sheet.activeFx=Array.isArray(raw.activeFx)?raw.activeFx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:VALID_FX_MODES.includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),durOwner:f.durOwner==='caster'?'caster':'target',casterCharId:String(f.casterCharId||''),dmg:toInt(f.dmg,0),dmgName:String(f.dmgName||''),fromIni:Boolean(f.fromIni),xfer:Boolean(f.xfer),adv:normFxAdv(f.adv),...(Array.isArray(f.statusEffects)&&f.statusEffects.length?{statusEffects:f.statusEffects.filter(s=>s&&STATUS_DEFS.some(d=>d.k===s.k)).map(s=>({k:String(s.k),stacks:Math.max(1,toInt(s.stacks,1)),iniDir:toInt(s.iniDir,1)<0?-1:1}))}:{}) })).filter(f=>f.left>0):[];
   sheet.burned=(raw.burned&&typeof raw.burned==='object')?Object.fromEntries(Object.entries(raw.burned).filter(([,n])=>toInt(n,0)>0).map(([k,n])=>[String(k),toInt(n,0)])):{};
   sheet.burnedWhy=(raw.burnedWhy&&typeof raw.burnedWhy==='object')?Object.fromEntries(Object.entries(raw.burnedWhy).map(([k,v])=>[String(k),Array.isArray(v)?v.map(x=>String(x||'').trim()).filter(Boolean).slice(-6):[]]).filter(([,v])=>v.length)):{};
   return { sheet, sheetFallbackAppearance, sheetFallbackPalettes };

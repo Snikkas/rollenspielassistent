@@ -136,7 +136,7 @@ export function getStatGroups(sheet=S){
     ['Attribute',['ST','KO','PR','GW','WA','IN','AU','WK','Alle Attribute']],
     ['Sekundärwerte',['LP-Max','mLP-Max','LP-Regeneration','mLP-Regeneration','Regeneration (LP & mLP)','Ini','AP-Max','mAP-Max',`${cn}-Max`,...exMax,'SP-Mod']],
     ['Schwellenwerte',['Verwundungsschwellen','Alle Verwundungsstufen','Verwundung (leicht)','Verwundung (mittel)','Verwundung (schwer)','Traumaschwellen','Alle Traumastufen','Trauma (leicht)','Trauma (mittel)','Trauma (schwer)']],
-    ['Kampf & Bewegung',['BSt','Basis-Bewegung','gRP','gmRP','Rüstungsschutz','Mentale Rüstung','Testschwelle','Kritische Ziffer (Trefferwürfe)','Kritische Ziffer (Alle Tests)']],
+    ['Kampf & Bewegung',['BSt','Basis-Bewegung','gRP','mRP','Rüstungsschutz','Mentale Rüstung','Testschwelle','Kritische Ziffer (Trefferwürfe)','Kritische Ziffer (Alle Tests)']],
     ['Vor- & Nachteile',['Vorteile (Trefferwürfe)','Nachteile (Trefferwürfe)','Vorteile (Abwehr/Parieren/Blocken)','Nachteile (Abwehr/Parieren/Blocken)','Vorteile (Parieren)','Nachteile (Parieren)','Vorteile (Blocken)','Nachteile (Blocken)','Vorteile (Ausweichen)','Nachteile (Ausweichen)','Vorteile (Alle Proben)','Nachteile (Alle Proben)']],
     ['Statuseffekte (nur bei ⚡ Einsetzen)',STATUS_DEFS.map(d=>`Status: ${d.name}`)]
   ];
@@ -205,7 +205,7 @@ export function getPwBuilderToken(it,sortedSkillsOpt=null,M=null,sheet=S){
     const numVal=parseInt(rawAmt,10);
     if(!Number.isFinite(numVal)||numVal===0) return '';
     const amtStr=numVal>0?`+${numVal}`:`${numVal}`;
-    if(it.bldArmorKind==='gmrp') return `[${amtStr} gmRP]`;
+    if(it.bldArmorKind==='gmrp') return `[${amtStr} mRP]`;
     if(it.bldArmorAll!==false) return `[${amtStr} gRP]`;
     const zones=(Array.isArray(it.bldArmorZones)?it.bldArmorZones:[]).map(z=>String(z||'').replace(/[\[\]()]/g,'').trim()).filter(Boolean);
     if(!zones.length) return '';
@@ -333,8 +333,10 @@ export function getDynamicVarEntries(M=null,sheet=S,opts={}){
   addVar('Rüstungsschutz',mods.armor||0);
   if(!skipArmor){
     const mRsTot=getMentalArmorSummary(mods,sheet).total;
+    addVar('Mentale Rüstungspunkte',mRsTot);
     addVar('Mentaler Rüstungsschutz',mRsTot);
     addVar('Mentale Rüstung',mRsTot);
+    addVar('mRP',mRsTot);
     addVar('mRS',mRsTot);
   }
   const cn=cresName(sheet), cnMax=getCresMax(mods,sheet);
@@ -677,7 +679,7 @@ export function parseEffectTokens(text,sheet=S){
     if(/^(?:vorteil|nachteil|status\s*:)/i.test(m[2].trim())) continue;
     out.push({raw:m[0],val:parseInt(m[1],10),name:m[2].trim(),idx:m.index,len:m[0].length});
   }
-  const cn=cresName(sheet), exKnown=(sheet.extraSecList||[]).flatMap(x=>[`${getExtraSecName(x)}-Max`,getExtraSecName(x)]), known=['Alle Attribute','LP-Max','mLP-Max','LP-Regeneration','mLP-Regeneration','Regeneration (LP & mLP)','Alle Regenerationsraten','Regenerationsrate','LP-Reg','mLP-Reg','AP-Max','mAP-Max',`${cn}-Max`,cn,...exKnown,'SP-Mod','SP','Alle Verwundungsstufen','Verwundungsstufen','Alle Verwundungsschwellen','Verwundungsschwellen','Verwundung (leicht)','Verwundung (mittel)','Verwundung (schwer)','Alle Traumastufen','Traumastufen','Alle Traumaschwellen','Traumaschwellen','Trauma (leicht)','Trauma (mittel)','Trauma (schwer)','Basis-Bewegung','Mentaler Rüstungsschutz','Mentale Rüstung','Rüstungsschutz','mRS','Testschwelle','Kritische Ziffer (Trefferwürfe)','Kritische Ziffer (Alle Tests)','Kritische Ziffer (Alle Proben)','Kritische Ziffer','Initiative','Ini','BSt','mLP','mAP','LP','AP','ST','KO','PR','GW','WA','IN','AU','WK',...(sheet.customStats||[])].filter(Boolean).sort((a,b)=>b.length-a.length).map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+  const cn=cresName(sheet), exKnown=(sheet.extraSecList||[]).flatMap(x=>[`${getExtraSecName(x)}-Max`,getExtraSecName(x)]), known=['Alle Attribute','LP-Max','mLP-Max','LP-Regeneration','mLP-Regeneration','Regeneration (LP & mLP)','Alle Regenerationsraten','Regenerationsrate','LP-Reg','mLP-Reg','AP-Max','mAP-Max',`${cn}-Max`,cn,...exKnown,'SP-Mod','SP','Alle Verwundungsstufen','Verwundungsstufen','Alle Verwundungsschwellen','Verwundungsschwellen','Verwundung (leicht)','Verwundung (mittel)','Verwundung (schwer)','Alle Traumastufen','Traumastufen','Alle Traumaschwellen','Traumaschwellen','Trauma (leicht)','Trauma (mittel)','Trauma (schwer)','Basis-Bewegung','Mentale Rüstungspunkte','Mentaler Rüstungsschutz','Mentale Rüstung','Generelle Rüstungspunkte','Rüstungsschutz','gmRP','mRP','mRS','gRP','Testschwelle','Kritische Ziffer (Trefferwürfe)','Kritische Ziffer (Alle Tests)','Kritische Ziffer (Alle Proben)','Kritische Ziffer','Initiative','Ini','BSt','mLP','mAP','LP','AP','ST','KO','PR','GW','WA','IN','AU','WK',...(sheet.customStats||[])].filter(Boolean).sort((a,b)=>b.length-a.length).map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
   const reP=new RegExp(`([+-]\\d+)\\s+(${known.join('|')})(?![a-zA-ZäöüÄÖÜß])`,'gi');
   while((m=reP.exec(plain))!==null){
     const s=m.index, e=s+m[0].length;
@@ -905,7 +907,7 @@ export function parseAdvDisTokens(text,sheet=S){
   }
   return out.sort((a,b)=>a.idx-b.idx);
 }
-export const RE_ZONE_ARMOR_BR=/\[([+-]?\d+)\s+(gmRP|gRP)(?:\s*\(([^)\]]+)\))?\]/gi;
+export const RE_ZONE_ARMOR_BR=/\[([+-]?\d+)\s+(gmRP|mRP|gRP)(?:\s*\(([^)\]]+)\))?\]/gi;
 export function parseZoneArmorTokens(text){
   const plain=maskDynFormulas(stripHtml(text)), out=[];
   RE_ZONE_ARMOR_BR.lastIndex=0;
@@ -913,7 +915,8 @@ export function parseZoneArmorTokens(text){
   while((m=RE_ZONE_ARMOR_BR.exec(plain))!==null){
     const val=parseInt(m[1],10);
     if(!Number.isFinite(val)||val===0) continue;
-    const kind=String(m[2]||'').toLowerCase()==='gmrp'?'gmrp':'grp';
+    const rawK=String(m[2]||'').toLowerCase();
+    const kind=(rawK==='gmrp'||rawK==='mrp')?'gmrp':'grp';
     const rawZones=String(m[3]||'').trim();
     const zones=kind==='gmrp'
       ?[]
@@ -1021,7 +1024,7 @@ export function calcActiveMods(sheet=S){
       else if(nl==='bst') add('bst',val,it,isAug);
       else if(nl==='basis-bewegung') add('moveBase',val,it,isAug);
       else if(nl==='rüstungsschutz'||nl==='ruestungsschutz'||nl==='grp'||nl==='generelle rüstungspunkte'||nl==='generelle ruestungspunkte') add('armor',val,it,isAug);
-      else if(nl==='mentale rüstung'||nl==='mentaler rüstungsschutz'||nl==='mentale ruestung'||nl==='mentaler ruestungsschutz'||nl==='mrs'||nl==='gmrp'||nl==='generelle mentale rüstungspunkte'||nl==='generelle mentale ruestungspunkte') add('mentalArmor',val,it,isAug);
+      else if(nl==='mentale rüstung'||nl==='mentaler rüstungsschutz'||nl==='mentale ruestung'||nl==='mentaler ruestungsschutz'||nl==='mentale rüstungspunkte'||nl==='mentale ruestungspunkte'||nl==='mrp'||nl==='mrs'||nl==='gmrp'||nl==='generelle mentale rüstungspunkte'||nl==='generelle mentale ruestungspunkte') add('mentalArmor',val,it,isAug);
       else if(nl==='testschwelle') add('testTh',val,it,isAug);
       else if(nl==='kritische ziffer (trefferwürfe)'||nl==='kritische ziffer (trefferwuerfe)'||nl==='kritische ziffer (trefferwurf)'){
         add('critHit',val,it,isAug);
@@ -1046,6 +1049,30 @@ export function calcActiveMods(sheet=S){
     if(fx.adv.scope==='vsHit') return;
     const scope=fx.adv.scope==='attr'?'attr':fx.adv.scope==='skill'?'skill':fx.adv.scope==='all'?'all':'hit';
     const label=scope==='attr'?(fx.adv.attrKey||'Attribut'):scope==='skill'?(fx.adv.skillName||'Fertigkeit'):scope==='all'?'Alle Tests':'Trefferwürfe';
+    if(fx.adv.situativ){
+      const sLbl=String(fx.adv.sitLabel||'').trim()||String(fx.name||'Situativ').trim();
+      M.customSit.push({
+        raw:`[Situativ: +${n} ${fx.adv.kind==='dis'?'Nachteil':'Vorteil'} (${sLbl})]`,
+        val:n,
+        kind:fx.adv.kind==='dis'?'dis':'adv',
+        scope,
+        attrKey:fx.adv.attrKey||'',
+        skillId:fx.adv.skillId||'',
+        skillName:fx.adv.skillName||'',
+        label,
+        sitLabel:sLbl,
+        srcName:fx.name||'Übergebener Effekt',
+        srcKind:'Übergebener Effekt',
+        srcId:`fx_${fx.id||fx.powerId}`,
+        isTransferredSit:true,
+        fxId:String(fx.id||''),
+        fxPowerId:String(fx.powerId||''),
+        fxMode:String(fx.mode||'manual'),
+        fxLeft:toInt(fx.left,0),
+        sitEnabled:fx.adv.sitEnabled!==false
+      });
+      return;
+    }
     M.advDis.push({raw:`+${n} ${fx.adv.kind==='dis'?'Nachteil':'Vorteil'} (${label})`,val:n,kind:fx.adv.kind==='dis'?'dis':'adv',scope,attrKey:fx.adv.attrKey||'',skillId:fx.adv.skillId||'',skillName:fx.adv.skillName||'',label,srcName:fx.name||'Effekt',srcKind:'Aktiver Effekt'});
   });
   M.statusLp=0; M.statusMlp=0;
@@ -1119,7 +1146,7 @@ export function calcActiveMods(sheet=S){
     else if(nl==='mlp-regen'||nl==='mlp-regeneration') pushStat('mlpRegen',val);
     else if(nl==='basis-bewegung'||nl==='bewegung') pushStat('moveBase',val);
     else if(nl==='grp'||nl==='rüstungsschutz'||nl==='ruestungsschutz') pushStat('armor',val);
-    else if(nl==='gmrp'||nl==='mentale rüstung'||nl==='mentale ruestung') pushStat('mentalArmor',val);
+    else if(nl==='mrp'||nl==='mrs'||nl==='gmrp'||nl==='mentale rüstung'||nl==='mentale ruestung'||nl==='mentale rüstungspunkte'||nl==='mentale ruestungspunkte') pushStat('mentalArmor',val);
     else if(nl==='testschwelle') pushStat('testTh',val);
     else if(nl==='verwundungsschwellen'){ pushStat('woundLight',val); pushStat('woundMedium',val); pushStat('woundHeavy',val); }
     else if(nl==='verwundung (leicht)') pushStat('woundLight',val);
@@ -1840,7 +1867,9 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
     if(cs.itemKind==='weapon'&&ctx.weaponId&&cs.itemId&&cs.itemId!==ctx.weaponId&&!['all','attr','skill'].includes(cs.scope)) return;
     if(!matchesScope(cs)) return;
     const slug=String(cs.sitLabel||'sit').toLowerCase().replace(/[^a-z0-9äöüß]+/g,'_').replace(/^_+|_+$/g,'')||'sit';
-    const sitKey=`csit_${cs.kind}_${slug}_${String(cs.srcId||cs.srcName||'').replace(/[^a-z0-9_]+/gi,'').slice(0,18)}`;
+    const sitKey=cs.isTransferredSit
+      ? `xfersit_${String(cs.fxId||cs.srcId||slug).replace(/[^a-z0-9_-]+/gi,'')}`
+      : `csit_${cs.kind}_${slug}_${String(cs.srcId||cs.srcName||'').replace(/[^a-z0-9_]+/gi,'').slice(0,18)}`;
     addSitOpt(sitKey,{
       val:cs.val,
       kind:cs.kind,
@@ -1849,12 +1878,24 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
       sitKey,
       sitLabel:cs.sitLabel,
       srcName:cs.srcName||cs.sitLabel,
-      srcKind:cs.srcKind||'Situativ'
+      srcKind:cs.srcKind||'Situativ',
+      ...(cs.isTransferredSit?{isTransferredSit:true,fxId:cs.fxId||'',fxPowerId:cs.fxPowerId||'',fxMode:cs.fxMode||'manual',fxLeft:toInt(cs.fxLeft,0),sitEnabled:Boolean(cs.sitEnabled)}:{})
     });
+    if(cs.isTransferredSit&&sitMap.has(sitKey)){
+      const g=sitMap.get(sitKey);
+      g.isTransferredSit=true;
+      g.fxId=cs.fxId||'';
+      g.fxPowerId=cs.fxPowerId||'';
+      g.fxMode=cs.fxMode||'manual';
+      g.fxLeft=toInt(cs.fxLeft,0);
+      g.sitEnabled=Boolean(cs.sitEnabled);
+    }
   });
   const sitOptions=[];
   sitMap.forEach(g=>{
-    const on=Boolean(sitActive[g.sitKey]);
+    const on=g.isTransferredSit
+      ? (sitActive[g.sitKey]!==undefined ? Boolean(sitActive[g.sitKey]) : Boolean(g.sitEnabled))
+      : Boolean(sitActive[g.sitKey]);
     sitOptions.push({...g,active:on});
     if(on){
       const tg0=g.items[0]?.tagLbl||'';
@@ -2112,11 +2153,11 @@ export function getMentalArmorSummary(M=null,sheet=S){
   const modSum=toInt(mods?.mentalArmor,0);
   const modSources=Array.isArray(mods?.src?.mentalArmor)?mods.src.mentalArmor:[];
   const total=Math.max(0,equipSum+modSum);
-  const lines=[`Mentale Rüstung (gmRP / mRS) Gesamt: ${total}`];
+  const lines=[`Mentale Rüstungspunkte (mRP) Gesamt: ${total}`];
   equipPieces.forEach(p=>lines.push(`• Ausrüstung: ${p.name} (${fmtSign(p.val)})`));
   modSources.forEach(s=>lines.push(`• ${s.kind}: ${s.name} (${fmtSign(s.val)})`));
   if(!equipPieces.length&&!modSources.length){
-    lines.push('• Kein mentaler Rüstungsschutz aktiv (über Rüstungen in Tab 5 oder Kräfte/Augmente [+X gmRP] konfigurierbar)');
+    lines.push('• Keine mentalen Rüstungspunkte aktiv (über Rüstungen in Tab 5 oder Kräfte/Augmente [+X mRP] konfigurierbar)');
   }
   return {total,equipSum,modSum,equipPieces,modSources,tip:lines.join('\n')};
 }
@@ -2320,6 +2361,7 @@ export function cleanPwForPowerExport(rawIt,isAug=false){
     fxXferAttr:String(n.fxXferAttr||''),
     fxXferSkillId:String(n.fxXferSkillId||''),
     fxXferN:Math.max(1,toInt(n.fxXferN,1)),
+    fxXferList:Array.isArray(n.fxXferList)?clone(n.fxXferList):[],
     fxHealOn:Boolean(n.fxHealOn),
     fxHealEffects:Array.isArray(n.fxHealEffects)?clone(n.fxHealEffects):[],
     fxHealAskAmt:Boolean(n.fxHealAskAmt),
@@ -3250,8 +3292,8 @@ export function getEqModStatOptions(sheet=S){
     {target:'mapMax',label:'mAP-Max',group:'Bewegung & Sekundärattribute'},
     {target:'lpRegen',label:'LP-Regeneration',group:'Bewegung & Sekundärattribute'},
     {target:'mlpRegen',label:'mLP-Regeneration',group:'Bewegung & Sekundärattribute'},
-    {target:'armor',label:'Rüstungsschutz (global)',group:'Bewegung & Sekundärattribute'},
-    {target:'mentalArmor',label:'Mentale Rüstung (mRS)',group:'Bewegung & Sekundärattribute'},
+    {target:'armor',label:'Generelle Rüstungspunkte (gRP)',group:'Bewegung & Sekundärattribute'},
+    {target:'mentalArmor',label:'Mentale Rüstungspunkte (mRP)',group:'Bewegung & Sekundärattribute'},
     {target:'testTh',label:'Testschwelle (Alle Proben)',group:'Bewegung & Sekundärattribute'},
     {target:'woundLight',label:'Verwundung (leicht)',group:'Schwellenwerte'},
     {target:'woundMedium',label:'Verwundung (mittel)',group:'Schwellenwerte'},

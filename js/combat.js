@@ -360,7 +360,7 @@ export function calcArmorPieceProtection(ar, dmgOpt, pool = 'lp', M = null, shee
     if(pool === 'mlp'){
       const tagB = getArmorTagProtBonus(ar, dmgOpt, 'mlp', sheet);
       const mProt = ev(ar.mentalProt) + tagB.spec;
-      return { grp: 0, spec: mProt, specDesc: `Ment. RS ${mProt}${tagB.notes.length ? ` (${tagB.notes.join(', ')})` : ''}`, total: mProt };
+      return { grp: 0, spec: mProt, specDesc: `mRP ${mProt}${tagB.notes.length ? ` (${tagB.notes.join(', ')})` : ''}`, total: mProt };
     }
     const tagGrp = getArmorTagProtBonus(ar, dmgOpt, 'lp', sheet).grp;
     const grp = ev(ar.grp) + tagGrp;
@@ -371,7 +371,7 @@ export function calcArmorPieceProtection(ar, dmgOpt, pool = 'lp', M = null, shee
   const tagB = getArmorTagProtBonus(ar, dmgOpt, pool, sheet);
   if(pool === 'mlp'){
     const mProt = ev(ar.mentalProt) + tagB.spec;
-    return { grp: 0, spec: mProt, specDesc: `Ment. RS ${mProt}${tagB.notes.length ? ` (${tagB.notes.join(', ')})` : ''}`, total: mProt };
+    return { grp: 0, spec: mProt, specDesc: `mRP ${mProt}${tagB.notes.length ? ` (${tagB.notes.join(', ')})` : ''}`, total: mProt };
   }
   const grp = ev(ar.grp) + tagB.grp;
   let spec = 0;
@@ -496,7 +496,7 @@ export function getTargetZoneArmor(targetSheet, targetM, zoneName, dmgOpt, pool 
   const manualMod = toInt(manualArmorMod, 0);
   const total = Math.max(0, pieceSum + globalMod + manualMod);
   const detailParts = pieces.map(p => p.detail);
-  if(globalMod) detailParts.push(`${isMlp ? 'Effekte (gmRP / Ment. RS)' : 'Effekte (gRP Überall)'} ${fmtSign(globalMod)}`);
+  if(globalMod) detailParts.push(`${isMlp ? 'Effekte (mRP)' : 'Effekte (gRP Überall)'} ${fmtSign(globalMod)}`);
   if(manualMod) detailParts.push(`Mod ${fmtSign(manualMod)}`);
   const fullZoneLbl = isMlp ? 'Geist (mLP)' : (subClean ? `${zoneName} → ${subClean}` : zoneName);
   return {
@@ -2577,7 +2577,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
         const act = hitEntry.blockShieldId === sh.id;
         const shName = String(sh.name || '').trim() || 'Schild';
         const sp = calcArmorPieceProtection(sh, calc.selOpt, calc.pool, calc.targetM, calc.targetSheet);
-        return `<button type="button" data-action="combat-set-block-shield" ${hiAttr} data-id="${esc(sh.id)}" data-tip="Addiert den Schild-Rüstungswert (+${sp.total} ${calc.pool === 'mlp' ? 'mRS' : 'RS'}) zur normalen Zonenrüstung" class="btn py-1 px-2.5 text-[11px] font-extrabold tabular ${act ? 'border-cyan-400 bg-cyan-500/25 text-cyan-100' : 'opacity-80 hover:opacity-100'}">${act ? '☑' : '☐'} 🛡️ ${esc(shName)} (+${sp.total} ${calc.pool === 'mlp' ? 'mRS' : 'RS'})</button>`;
+        return `<button type="button" data-action="combat-set-block-shield" ${hiAttr} data-id="${esc(sh.id)}" data-tip="Addiert den Schild-Rüstungswert (+${sp.total} ${calc.pool === 'mlp' ? 'mRP' : 'gRP'}) zur normalen Zonenrüstung" class="btn py-1 px-2.5 text-[11px] font-extrabold tabular ${act ? 'border-cyan-400 bg-cyan-500/25 text-cyan-100' : 'opacity-80 hover:opacity-100'}">${act ? '☑' : '☐'} 🛡️ ${esc(shName)} (+${sp.total} ${calc.pool === 'mlp' ? 'mRP' : 'gRP'})</button>`;
       }).join('')
     : '';
 
@@ -2620,7 +2620,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
         }
         return `<div class="flex items-center justify-between gap-2 text-[11px] tabular min-w-0"><span class="truncate font-bold">${esc(p.name)}</span><span class="t-mut shrink-0">${p.grp ? `gRP ${p.grp} + ` : ''}${esc(p.specDesc)} = <strong class="${isMlpPool ? 'text-indigo-300' : 'text-emerald-300'}">${p.total}</strong></span></div>`;
       }).join('')
-    : `<div class="text-[11px] t-mut">${calc.targetSheet ? (isMlpPool ? 'Keine angelegte Rüstung bietet mentalen Schutz (mRS).' : `Keine angelegte Rüstung deckt „${esc(calc.zoneName)}“ ab.`) : 'Kein Ziel-Charakterbogen gewählt (Rüstung über ± manuell anpassbar).'}</div>`;
+    : `<div class="text-[11px] t-mut">${calc.targetSheet ? (isMlpPool ? 'Keine angelegte Rüstung bietet mentale Rüstungspunkte (mRP).' : `Keine angelegte Rüstung deckt „${esc(calc.zoneName)}“ ab.`) : 'Kein Ziel-Charakterbogen gewählt (Rüstung über ± manuell anpassbar).'}</div>`;
 
   const armorSectionHtml = isStaminaPool
     ? ''
@@ -2635,7 +2635,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
             <span class="${isMlpPool ? 'text-indigo-300' : 'text-emerald-300'} tabular">Gesamt: ${calc.armor.total}</span>
           </div>
           ${armorRowsHtml}
-          ${calc.armor.globalMod ? `<div class="flex items-center justify-between gap-2 text-[11px] tabular"><span class="t-mut" data-tip="${(!noZonePool && hitEntry.isBlocked) ? 'Standardwert für Schadensreduktion durch blockfähige Gegenstände. Gilt nur, wenn keine blockfähige Waffe und kein Schild mit Rüstungswert verrechnet wird.' : (isMlpPool ? 'Generelle mentale Rüstungspunkte (gmRP / mRS) aus aktiven Kräften & Augmenten' : 'Generelle Rüstungspunkte (gRP Überall) aus aktiven Kräften & Augmenten')}">${(!noZonePool && hitEntry.isBlocked) ? 'Standard-Blockreduktion' : `Aktive Effekte (${isMlpPool ? 'gmRP / Ment. RS' : 'gRP Überall'})`}</span><span class="font-bold ${isMlpPool ? 'text-indigo-300' : 'text-emerald-300'}">${fmtSign(calc.armor.globalMod)}</span></div>` : ''}
+          ${calc.armor.globalMod ? `<div class="flex items-center justify-between gap-2 text-[11px] tabular"><span class="t-mut" data-tip="${(!noZonePool && hitEntry.isBlocked) ? 'Standardwert für Schadensreduktion durch blockfähige Gegenstände. Gilt nur, wenn keine blockfähige Waffe und kein Schild mit Rüstungswert verrechnet wird.' : (isMlpPool ? 'Mentale Rüstungspunkte (mRP) aus aktiven Kräften & Augmenten' : 'Generelle Rüstungspunkte (gRP Überall) aus aktiven Kräften & Augmenten')}">${(!noZonePool && hitEntry.isBlocked) ? 'Standard-Blockreduktion' : `Aktive Effekte (${isMlpPool ? 'mRP' : 'gRP Überall'})`}</span><span class="font-bold ${isMlpPool ? 'text-indigo-300' : 'text-emerald-300'}">${fmtSign(calc.armor.globalMod)}</span></div>` : ''}
           ${calc.armor.standardSkipped ? `<div class="text-[10px] t-mut">Standard-Blockreduktion entfällt, weil bereits ein blockfähiger Gegenstand verrechnet wird.</div>` : ''}
           ${calc.armor.manualMod ? `<div class="flex items-center justify-between gap-2 text-[11px] tabular"><span class="t-mut">Manueller Rüstungs-Mod</span><span class="font-bold">${fmtSign(calc.armor.manualMod)}</span></div>` : ''}
         </div>`);
@@ -2826,7 +2826,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
     ${isStaminaPool ? `<div class="pt-1.5 border-t border-white/10 min-w-0">
       <div class="text-[11px] font-bold ${calc.pool === 'ap' ? 'text-amber-300/90' : 'text-sky-300/90'} flex items-center gap-1.5"><span>${pMeta.icon}</span><span>${pMeta.label}-Abzug – keine Trefferzone, keine Rüstung (manuell anpassbar). Überschuss unter 0 verursacht ×2 ${pMeta.overflowLabel}-Verlust.</span></div>
     </div>` : (isMlpPool ? `<div class="pt-1.5 border-t border-white/10 min-w-0">
-      <div class="text-[11px] font-bold text-indigo-300/90 flex items-center gap-1.5"><span>🧠</span><span>Mentalschaden (mLP) – keine Trefferzone; es wirkt ausschließlich mentale Rüstung (gmRP / mRS).</span></div>
+      <div class="text-[11px] font-bold text-indigo-300/90 flex items-center gap-1.5"><span>🧠</span><span>Mentalschaden (mLP) – keine Trefferzone; es wirkt ausschließlich mentale Rüstung (mRP).</span></div>
     </div>` : `<div class="space-y-1.5 pt-1.5 border-t border-white/10 min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
         <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">🎯 Trefferzone${hitEntry.isBlocked?` <span class="normal-case px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">🛡️ Blockzone: ${esc(calc.fullZoneName)}${hitEntry.blockZoneRoll&&hitEntry.blockZoneRoll.total>1?` • 🎲 ${hitEntry.blockZoneRoll.roll}/${hitEntry.blockZoneRoll.total}`:''}${hitEntry.blockZoneSource?` (${esc(hitEntry.blockZoneSource)})`:''}</span>`:(hitEntry.aimedZone?` <span class="normal-case px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">Gezielt: ${esc(hitEntry.aimedZone)}</span>`:'')}${hitEntry.lastHzRoll !== null ? ` • W100 = <strong class="text-amber-300">${hitEntry.lastHzRoll}</strong>` : ''}</span>

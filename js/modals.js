@@ -154,22 +154,41 @@ export function renderFbAdminPanelHtml(inExtraWin=false){
     if(sortBy==='manual') return (toInt(a.order,0)-toInt(b.order,0))||(toInt(b.tsMs,0)-toInt(a.tsMs,0));
     return toInt(b.tsMs,0)-toInt(a.tsMs,0);
   });
-  const hdrHtml=`<div class="subcard p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2 bg-black/20">
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="text-xs font-extrabold text-amber-300">📥 Admin-Posteingang (${filtered.length}/${allItems.length})</span>
-      <label class="inline-flex items-center gap-1.5 text-xs font-bold t-mut">
-        <span>Sortierung:</span>
-        <select data-fb-sort="1" class="inp py-1 px-2 text-xs font-bold">
-          <option value="newest" ${sortBy==='newest'?'selected':''}>Neueste zuerst</option>
-          <option value="oldest" ${sortBy==='oldest'?'selected':''}>Älteste zuerst</option>
-          <option value="author" ${sortBy==='author'?'selected':''}>Benutzer A–Z</option>
-          <option value="manual" ${sortBy==='manual'?'selected':''}>Manuell ▲/▼</option>
-        </select>
-      </label>
+  const validIds=new Set(allItems.map(it=>it&&it.id).filter(Boolean));
+  if(!Array.isArray(FEEDBACK.selectedExportIds)) FEEDBACK.selectedExportIds=[];
+  FEEDBACK.selectedExportIds=FEEDBACK.selectedExportIds.filter(id=>validIds.has(id));
+  const selSet=new Set(FEEDBACK.selectedExportIds);
+  const selCount=selSet.size;
+  const visibleIds=sorted.map(it=>it.id);
+  const allVisibleSel=visibleIds.length>0&&visibleIds.every(id=>selSet.has(id));
+  const hdrHtml=`<div class="subcard p-2.5 sm:p-3 space-y-2 bg-black/20">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-extrabold text-amber-300">📥 Admin-Posteingang (${filtered.length}/${allItems.length})</span>
+        <label class="inline-flex items-center gap-1.5 text-xs font-bold t-mut">
+          <span>Sortierung:</span>
+          <select data-fb-sort="1" class="inp py-1 px-2 text-xs font-bold">
+            <option value="newest" ${sortBy==='newest'?'selected':''}>Neueste zuerst</option>
+            <option value="oldest" ${sortBy==='oldest'?'selected':''}>Älteste zuerst</option>
+            <option value="author" ${sortBy==='author'?'selected':''}>Benutzer A–Z</option>
+            <option value="manual" ${sortBy==='manual'?'selected':''}>Manuell ▲/▼</option>
+          </select>
+        </label>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        ${!inExtraWin?'<button type="button" data-action="open-fbadmin-win" class="btn py-1 px-2.5 text-xs bdr-acc bg-acc-soft text-acc">🪟 Extrafenster</button>':''}
+      </div>
     </div>
-    <div class="flex flex-wrap items-center gap-1.5">
-      ${!inExtraWin?'<button type="button" data-action="open-fbadmin-win" class="btn py-1 px-2.5 text-xs bdr-acc bg-acc-soft text-acc">🪟 Extrafenster</button>':''}
-    </div>
+    ${allItems.length?`<div class="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t bdr-line">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" data-action="fb-export-toggle-all" class="btn py-1 px-2 text-[11px] font-bold" data-tip="${allVisibleSel?'Alle sichtbaren Einträge abwählen':'Alle sichtbaren offenen Einträge für den .txt-Export auswählen'}">${allVisibleSel?'☐ Sichtbare abwählen':'☑️ Alle sichtbaren wählen'}</button>
+        ${selCount?`<button type="button" data-action="fb-export-clear" class="btn py-1 px-2 text-[11px] font-bold">✕ Auswahl (${selCount})</button>`:''}
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" data-action="fb-export-txt-selected" ${selCount?'':'disabled'} data-tip="${selCount===1?'Ausgewähltes Feedback (Titel & Text) als .txt herunterladen':(selCount>1?`${selCount} ausgewählte offene Feedbacks zusammen in EINER .txt-Datei herunterladen`:'Zuerst ein oder mehrere offene Feedbacks per Checkbox auswählen')}" class="btn ${selCount?'btn-pri':'opacity-50'} py-1 px-2.5 text-[11px] font-extrabold">💾 Auswahl als .txt (${selCount})</button>
+        <button type="button" data-action="fb-export-txt-all" data-tip="Alle ${allItems.length} noch offenen Feedbacks (Titel &amp; Text) in EINER .txt-Datei herunterladen" class="btn border-cyan-400/50 bg-cyan-500/15 text-cyan-200 py-1 px-2.5 text-[11px] font-extrabold">📥 Alle offenen (.txt)</button>
+      </div>
+    </div>`:''}
   </div>`;
   const foldersHtml=`<div class="subcard p-2.5 space-y-2 bg-black/15">
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -200,17 +219,22 @@ export function renderFbAdminPanelHtml(inExtraWin=false){
     :`<div class="space-y-3">${sorted.map((it,idx)=>{
       const titleTxt=String(it.title||'').trim()||'Feedback ohne Betreff';
       const isDelConfirm=FEEDBACK.confirmDelId===it.id;
+      const isExpSel=selSet.has(it.id);
       const curFid=folders.some(f=>f.id===it.folderId)?it.folderId:'fb_inbox';
-      return `<div class="subcard p-3.5 space-y-2.5 border bdr-line">
+      return `<div class="subcard p-3.5 space-y-2.5 border ${isExpSel?'border-cyan-400/70 bg-cyan-500/8':'bdr-line'}">
         <div class="flex flex-wrap items-start justify-between gap-2">
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="font-black text-sm text-acc break-words">${esc(titleTxt)}</span>
-              ${renderUserNamePill(it.author||'Gast',{cls:'px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-indigo-500/20 text-indigo-300 border border-indigo-400/40'})}
-              <span class="text-[11px] t-mut tabular">🕒 ${esc(it.ts||'')}</span>
+          <div class="min-w-0 flex-1 flex items-start gap-2">
+            <button type="button" data-action="fb-toggle-export-select" data-id="${esc(it.id)}" aria-pressed="${isExpSel?'true':'false'}" data-tip="${isExpSel?'Für .txt-Export abwählen':'Für .txt-Export auswählen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0 mt-0.5 ${isExpSel?'border-cyan-400 bg-cyan-500/25 text-cyan-200':'opacity-75 hover:opacity-100'}">${isExpSel?'☑':'☐'}</button>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-black text-sm text-acc break-words">${esc(titleTxt)}</span>
+                ${renderUserNamePill(it.author||'Gast',{cls:'px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-indigo-500/20 text-indigo-300 border border-indigo-400/40'})}
+                <span class="text-[11px] t-mut tabular">🕒 ${esc(it.ts||'')}</span>
+              </div>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full shrink-0">
+            <button type="button" data-action="fb-export-txt-one" data-id="${esc(it.id)}" data-tip="Dieses Feedback (Titel &amp; Text) direkt als .txt herunterladen" class="btn py-1 px-2 text-[11px] font-extrabold border-cyan-400/45 bg-cyan-500/10 text-cyan-200">💾 .txt</button>
             <select data-fb-move-folder="${esc(it.id)}" data-tip="In Ordner verschieben" class="inp py-0.5 px-2 text-[11px] font-bold max-w-full min-w-0">
               ${folders.map(f=>`<option value="${esc(f.id)}" ${curFid===f.id?'selected':''}>${esc(f.name)}</option>`).join('')}
             </select>
@@ -2825,7 +2849,7 @@ export function renderCustomStatusEditorModalHtml(){
   const quickIcons=['❤️','💚','💗','💪','✨','🌌','⚔️','🌀','👁️‍🗨️','🧠','🛡️','⚖️','👑','🔥','❄️','⚡','☠️','🩸','💫','🎯','🧪','🌿','🌙','☀️','💨','🪨','⛓️','🔒','💢','👁️','🦴','👻'];
   const quickCols=['#34d399','#10b981','#38bdf8','#06b6d4','#818cf8','#a855f7','#f59e0b','#fb7185','#f43f5e'];
   const statTargets=[
-    'LP (akt. & max.)','LP-Max (nur Max)','mLP (akt. & max.)','mLP-Max (nur Max)','AP-Max','mAP-Max','Ini','BSt','LP-Regen','mLP-Regen','Basis-Bewegung','gRP','gmRP','Testschwelle',
+    'LP (akt. & max.)','LP-Max (nur Max)','mLP (akt. & max.)','mLP-Max (nur Max)','AP-Max','mAP-Max','Ini','BSt','LP-Regen','mLP-Regen','Basis-Bewegung','gRP','mRP','Testschwelle',
     'Verwundungsschwellen','Verwundung (leicht)','Verwundung (mittel)','Verwundung (schwer)',
     'Traumaschwellen','Trauma (leicht)','Trauma (mittel)','Trauma (schwer)',
     'Kritische Ziffer (Trefferwürfe)','Kritische Ziffer (Alle Tests)',
