@@ -1775,7 +1775,14 @@ export function upsertPublicNoteEntry(charId,data={}){
   CLOUD.registry.publicNotes[id]=entry;
   return entry;
 }
+let lobbyListFlight=null;
 export async function fetchLobbyList(silent=false){
+  if(lobbyListFlight) return lobbyListFlight;
+  const job=fetchLobbyListJob(silent);
+  lobbyListFlight=job.finally(()=>{ if(lobbyListFlight===job) lobbyListFlight=null; });
+  return lobbyListFlight;
+}
+async function fetchLobbyListJob(silent=false){
   const showLoader=!silent||!CLOUD.list.length;
   if(showLoader){CLOUD.loading=true; CLOUD.error=''; if(UI.inLobby){hooks.renderHeader?.();hooks.renderMain?.();}}
   else CLOUD.error='';

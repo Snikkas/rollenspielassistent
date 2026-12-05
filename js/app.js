@@ -9868,8 +9868,6 @@ load();
  initLiveDiceChannel();
  import('./map-chat.js').then((m) => { if (!hooks.onDiceRoll) hooks.onDiceRoll = (raw) => m.publishDiceChat(raw); });
 refreshUserNotificationsBg(false);
-fetchCustomIcons(false);
-fetchTokenMarkers(false);
 document.addEventListener('scherbensturm:rerender-lobby',()=>{ if(UI.inLobby) renderMain(); });
 const params=new URLSearchParams(window.location.search);
 const reqCharId=(params.get('char')||'').trim();
@@ -9879,6 +9877,10 @@ const forceSheet=params.get('sheet')==='1';
 const forceLobby=params.get('lobby')==='1';
 const forceMap=params.get('karte')==='1';
 const forceEditor=params.get('editor')==='1';
+if(!(forceMap||forceEditor)){
+  fetchCustomIcons(false);
+  fetchTokenMarkers(false);
+}
 const reqCamp=(params.get('camp')||'').trim();
 const reqWin=(params.get('win')||'').trim().toLowerCase();
 const reqModal=(params.get('modal')||'').trim().toLowerCase();
@@ -9926,7 +9928,7 @@ if(forceMap||forceEditor){
   UI.mapOpen=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null;
   document.body.classList.add('map-mode');
   applySessionTheme({allowSheetFallback:false});
-  if(!forceEditor) fetchLobbyList(true);
+
   import('./map.js').then((m)=>m.bootMap(params)).catch(()=>toast(forceEditor?'Editor konnte nicht geladen werden.':'Karte konnte nicht geladen werden.'));
 }else if(reqCharId){
   UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null;
