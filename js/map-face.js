@@ -274,7 +274,7 @@ export function optMarkup(c) {
       ? ''
       : `<div class="map-widths"><button type="button" class="btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect">Quadrat</button><button type="button" class="btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle">Kreis</button>${c.editing ? '' : `<button type="button" class="btn ${c.shapeKind === 'polygon' ? 'on' : ''}" data-map="shape-kind" data-kind="polygon">Polygon</button>`}</div>`;
     const polyHint = !c.editing && c.shapeKind === 'polygon'
-      ? '<p class="map-note">Linksklick setzt Punkte · Shift = Raster · Startpunkt schließt · Enter/Esc beendet.</p>'
+      ? '<p class="map-note">Linksklick setzt Punkte · Shift = Raster · Shift+Alt (oder Raster aus) = frei gerade · Startpunkt schließt · Enter/Esc beendet.</p>'
       : '';
     return optShell(`<p class="map-note">${c.editing ? (c.shapeKind === 'polygon' ? '✏️ Polygon bearbeiten' : '✏️ Form bearbeiten') : 'Form'}</p>
       ${kindBtns}${polyHint}
@@ -294,7 +294,7 @@ export function optMarkup(c) {
       <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="underline" ${c.underline ? 'checked' : ''}>Unterstrichen</label>`, editAttr);
   }
   if (tool === 'paint' || tool === 'stroke') {
-    return optShell(`<p class="map-note">${c.editing ? '✏️ Pinselstrich bearbeiten' : `Malen${editTag}`}</p>${colors}${opHtml}<p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>${c.editing ? '' : '<p class="map-note">Shift gedrückt halten = gerade Linie am Raster.</p>'}`, editAttr);
+    return optShell(`<p class="map-note">${c.editing ? '✏️ Pinselstrich bearbeiten' : `Malen${editTag}`}</p>${colors}${opHtml}<p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>${c.editing ? '' : '<p class="map-note">Shift = gerade am Raster · Shift+Alt (oder Raster aus) = frei gerade.</p>'}`, editAttr);
   }
   return '';
 }
