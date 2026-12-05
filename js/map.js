@@ -5137,6 +5137,8 @@ function onChange(e) {
     if (!mapId) return;
     commitIndex({ kind: 'setPlayerMap', user: e.target.dataset.user, mapId }).then(() => {
       sendLiveBroadcast({ type: 'map_assign', campaignId: M.campId, user: e.target.dataset.user, mapId, senderTabId: LIVE_TAB_ID });
+      syncInactive();
+      fillDeck();
       fillSide();
     });
   }
