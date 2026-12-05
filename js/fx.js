@@ -2,7 +2,7 @@ import { ATTRS, PW_TIERS, SK_RANKS, STATUS_DEFS, STATUS_DUR_TYPES } from './cons
 import { uid, esc, toInt, clone } from './utils.js';
 import { hooks } from './ui-hooks.js';
 import {
-  S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normStatusSpec, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, statusSpecMatchesRollIdx, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, toast, logChron, save
+  S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normStatusSpec, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, statusSpecMatchesRollIdx, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, toast, logChron, save
 } from './state.js';
 import {
   findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods
@@ -25,6 +25,26 @@ export const DUR_MODES = [
 export function normDurMode(raw){
   const m = String(raw || '').trim();
   return DUR_MODES.some(d => d.k === m) ? m : 'phases';
+}
+
+export function getActiveXferList(it){
+  if(!it || !it.fxXferOn) return [];
+  if(Array.isArray(it.fxXferList) && it.fxXferList.length){
+    return normXferList(it.fxXferList);
+  }
+  const legacy = normXferEntry({
+    id: 'legacy_xfer',
+    kind: it.fxXferKind === 'dis' ? 'dis' : 'adv',
+    scope: it.fxXferScope || 'all',
+    attrKey: it.fxXferAttr || '',
+    skillId: it.fxXferSkillId || '',
+    n: Math.max(1, toInt(it.fxXferN, 1)),
+    situativ: Boolean(it.fxXferSituativ),
+    sitLabel: String(it.fxXferSitLabel || ''),
+    durMode: '',
+    durN: 1
+  });
+  return legacy ? [legacy] : [];
 }
 
 export function ensureFxState(sheet = S){
@@ -688,12 +708,39 @@ export function cycleEntryTide(entry){
 
 export function mirrorEntryFx(entry, sheet = S, { fromTick = false, tickEvents = [] } = {}){
   if(!entry || entry.charId !== sheet.charId) return { phaseChanged: false, expiredStatuses: [], triggerNotes: [], reminders: [], changed: false };
-  // STRICT INI AUTO-PROTECTION: In manual mode, Initiative NEVER mutates the character sheet!
-  if(sheet.iniAutoMode === 'manual') return { phaseChanged: false, expiredStatuses: [], triggerNotes: [], reminders: [], changed: false };
   ensureFxState(sheet);
+  const remote = Array.isArray(entry.fx) ? entry.fx : [];
+  // STRICT INI AUTO-PROTECTION: In manual mode, Initiative NEVER mutates sheet stats/phase/statuses,
+  // but timed transferred situativ effects MUST still expire automatically when their timer runs out!
+  if(sheet.iniAutoMode === 'manual'){
+    const ids = new Set(remote.map(fx => `${fx.xfer ? 1 : 0}:${fx.kind}:${fx.powerId}`));
+    const now = Date.now();
+    let changed = false;
+    remote.forEach(fx => {
+      if(!fx || !fx.xfer || !fx.adv) return;
+      const hit = sheet.activeFx.find(x => x && x.powerId === fx.powerId && x.kind === fx.kind && Boolean(x.xfer) === Boolean(fx.xfer));
+      if(hit){
+        if(toInt(hit.left, 0) !== toInt(fx.left, 0)){ hit.left = toInt(fx.left, 0); changed = true; }
+      }else if(fx.adv.situativ){
+        sheet.activeFx.unshift({ ...fx, fromIni: true });
+        changed = true;
+      }
+    });
+    const prevLen = sheet.activeFx.length;
+    sheet.activeFx = sheet.activeFx.filter(fx => {
+      if(!fx) return false;
+      if(fx.xfer && fx.adv?.situativ && fx.mode && fx.mode !== 'manual' && fx.fromIni){
+        const key = `${fx.xfer ? 1 : 0}:${fx.kind}:${fx.powerId}`;
+        if(!ids.has(key) && (fromTick || !fx.createdAtMs || (now - fx.createdAtMs) >= 1800)) return false;
+      }
+      return true;
+    });
+    if(sheet.activeFx.length !== prevLen) changed = true;
+    if(changed) invalidateModsCache(sheet);
+    return { phaseChanged: false, expiredStatuses: [], triggerNotes: [], reminders: [], changed };
+  }
   const prevPhase = sheet.phase;
   const prevLen = sheet.activeFx.length;
-  const remote = Array.isArray(entry.fx) ? entry.fx : [];
   let changed = false;
   remote.forEach(fx => {
     if(!fx) return;
@@ -701,7 +748,7 @@ export function mirrorEntryFx(entry, sheet = S, { fromTick = false, tickEvents =
     if(hit){
       if(toInt(hit.left, 0) !== toInt(fx.left, 0)) changed = true;
       hit.left = toInt(fx.left, 0);
-      if(fx.adv) hit.adv = fx.adv;
+      if(fx.adv) hit.adv = { ...fx.adv, ...(hit.adv?.situativ && fx.adv?.situativ && hit.adv.sitEnabled !== undefined ? { sitEnabled: hit.adv.sitEnabled } : {}) };
       if(Array.isArray(fx.statusEffects) && fx.statusEffects.length) hit.statusEffects = fx.statusEffects;
     }else if(fx.xfer && fx.adv){
       sheet.activeFx.unshift({ ...fx, fromIni: true });
@@ -1163,6 +1210,7 @@ export function beginDeploy(kind, id){
       dmg: String(it.fxDmg || '0'),
       res: {},
       targetId: '',
+      targetIds: [],
       healTargetId: S.charId || '',
       healTargetIds: isAoE && S.charId ? [S.charId] : [],
       healAmts: healEffects.map(e => String(e.amt)),
@@ -1230,34 +1278,72 @@ export function finishDeploy(kind, id, opts = {}){
     upsertActiveFx({ id: uid(), powerId: it.id, kind, name: nm, mode:'phases', left: 1, dmg, dmgName, fromIni: true, createdAtMs: Date.now(), adv: null }, S);
     parts.push(`+${dmg} Schaden diese Phase`);
   }
-  if(it.fxXferOn && opts.targetId){
-    const tgt = campaignTargets().find(t => t.id === opts.targetId);
-    const scope = ['all','hit','attr','skill','vsHit'].includes(it.fxXferScope) ? it.fxXferScope : 'all';
-    const skillName = String((S.skills||[]).find(s => s.id === it.fxXferSkillId)?.name || '');
-    const adv = {
-      kind: it.fxXferKind === 'dis' ? 'dis' : 'adv',
-      n: Math.max(1, toInt(it.fxXferN, 1)),
-      scope,
-      attrKey: String(it.fxXferAttr || ''),
-      skillId: String(it.fxXferSkillId || ''),
-      skillName,
-      label: scope === 'vsHit' ? 'Treffer gegen das Ziel' : scope === 'hit' ? 'Trefferwürfe' : scope === 'attr' ? (it.fxXferAttr || 'Attribut') : scope === 'skill' ? (skillName || 'Fertigkeit') : 'Alle Tests'
-    };
-    const placed = {
-      id: uid(), powerId: it.id, kind, name: nm, mode: (mode && mode !== 'manual') ? mode : 'phases',
-      left: startLeft((mode && mode !== 'manual') ? mode : 'phases', it.fxDurN || it.fxXferN || 1),
-      dmg: 0, fromIni: true, createdAtMs: Date.now(), xfer: true, adv
-    };
-    if(opts.targetId === S.charId) upsertActiveFx(placed, S);
-    const placedOk = hooks.placeFxOnChar?.(opts.targetId, placed);
-    if(!placedOk){
-      hooks.pushFxRequest?.({
-        id: placed.id, fromCharId: S.charId, fromName: String(S.profile?.name || '').trim() || 'Charakter',
-        toCharId: opts.targetId, toName: tgt?.name || 'Ziel', kind: adv.kind, n: adv.n, scope, attrKey: adv.attrKey,
-        skillId: adv.skillId, skillName, mode: placed.mode, left: placed.left, powerName: nm, powerId: it.id
+  const xferList = it.fxXferOn ? getActiveXferList(it) : [];
+  const xferTargets = (it.fxAoE && Array.isArray(opts.targetIds) && opts.targetIds.length)
+    ? [...new Set(opts.targetIds.map(x => String(x || '').trim()).filter(Boolean))]
+    : (String(opts.targetId || '').trim() ? [String(opts.targetId || '').trim()] : []);
+  if(xferList.length > 0 && xferTargets.length > 0){
+    const allT = campaignTargets();
+    const selfName = String(S.profile?.name || '').trim() || 'Charakter';
+    xferTargets.forEach(tgtId => {
+      const isSelf = tgtId === S.charId;
+      const tgt = isSelf ? { id: S.charId, name: selfName } : allT.find(t => t.id === tgtId);
+      const tgtName = tgt?.name || 'Ziel';
+      let missingIniNoted = false;
+      let anyPlaced = false;
+      xferList.forEach((xe, xIdx) => {
+        const scope = ['all','hit','attr','skill','vsHit'].includes(xe.scope) ? xe.scope : 'all';
+        const skillName = String((S.skills||[]).find(s => s.id === xe.skillId)?.name || '');
+        const isSit = Boolean(xe.situativ);
+        const sitLabel = String(xe.sitLabel || '').trim() || nm;
+        const adv = {
+          kind: xe.kind === 'dis' ? 'dis' : 'adv',
+          n: Math.max(1, toInt(xe.n, 1)),
+          scope,
+          attrKey: String(xe.attrKey || ''),
+          skillId: String(xe.skillId || ''),
+          skillName,
+          label: scope === 'vsHit' ? 'Treffer gegen das Ziel' : scope === 'hit' ? 'Trefferwürfe' : scope === 'attr' ? (xe.attrKey || 'Attribut') : scope === 'skill' ? (skillName || 'Fertigkeit') : 'Alle Tests',
+          situativ: isSit,
+          sitLabel,
+          sitEnabled: isSit ? false : true
+        };
+        const effMode = xe.durMode
+          ? normDurMode(xe.durMode)
+          : (mode ? mode : (isSit ? 'manual' : 'phases'));
+        const effDurN = xe.durMode ? Math.max(1, toInt(xe.durN, 1)) : Math.max(1, toInt(it.fxDurN, 1));
+        const effLeft = effMode === 'manual' ? 1 : startLeft(effMode, effDurN);
+        const fxPowerId = (xferList.length > 1 || xe.id !== 'legacy_xfer') ? `${it.id}:x:${xe.id || xIdx}` : it.id;
+        const placed = {
+          id: uid(),
+          powerId: fxPowerId,
+          kind,
+          name: isSit ? sitLabel : nm,
+          mode: effMode,
+          left: effLeft,
+          dmg: 0,
+          fromIni: true,
+          createdAtMs: Date.now(),
+          xfer: true,
+          adv
+        };
+        if(isSelf) upsertActiveFx(placed, S);
+        const placedOk = hooks.placeFxOnChar?.(tgtId, placed);
+        if(!placedOk && !isSelf){
+          hooks.pushFxRequest?.({
+            id: placed.id, fromCharId: S.charId, fromName: selfName,
+            toCharId: tgtId, toName: tgtName, kind: adv.kind, n: adv.n, scope, attrKey: adv.attrKey,
+            skillId: adv.skillId, skillName, situativ: isSit, sitLabel,
+            mode: placed.mode, left: placed.left, powerName: nm, powerId: fxPowerId
+          });
+          missingIniNoted = true;
+        }else{
+          anyPlaced = true;
+        }
       });
-      parts.push(`${tgt?.name || 'Ziel'} fehlt in der Initiative`);
-    }else parts.push(scope === 'vsHit' ? `Gegen ${tgt?.name || 'Ziel'}` : `Auf ${tgt?.name || 'Ziel'}`);
+      if(missingIniNoted && !anyPlaced) parts.push(`${tgtName} fehlt in der Initiative (Anfrage gesendet)`);
+      else parts.push(`${xferList.length > 1 ? `${xferList.length}× ` : ''}Auf ${tgtName}`);
+    });
   }
   const baseHealEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
   if(baseHealEffects.length > 0){
@@ -1563,26 +1649,41 @@ export function acceptFxRequest(req){
   if(!req || req.toCharId !== S.charId) return;
   const n = Math.max(1, toInt(req.n, 1));
   const word = req.kind === 'dis' ? (n === 1 ? 'Nachteil' : 'Nachteile') : (n === 1 ? 'Vorteil' : 'Vorteile');
+  const isSit = Boolean(req.situativ);
+  const sitLabel = String(req.sitLabel || req.powerName || '').trim() || `${n} ${word}`;
+  const ziel = req.scope === 'attr' ? (req.attrKey || 'Attribut') : req.scope === 'skill' ? (req.skillName || 'Fertigkeit') : req.scope === 'hit' ? 'Trefferwürfe' : req.scope === 'vsHit' ? 'Treffer gegen dich' : 'Alle Tests';
   upsertActiveFx({
     id: req.id || uid(),
     powerId: `xfer:${req.id}`,
     kind: 'xfer',
-    name: `${n} ${word} von ${req.fromName || 'jemand'}`,
+    name: isSit ? sitLabel : `${n} ${word} von ${req.fromName || 'jemand'}`,
     mode: normDurMode(req.mode),
     left: Math.max(1, toInt(req.left, 1)),
     dmg: 0,
     fromIni: true,
+    xfer: true,
     createdAtMs: Date.now(),
-    adv: { kind: req.kind === 'dis' ? 'dis' : 'adv', n, scope: req.scope || 'all', attrKey: req.attrKey || '', skillId: req.skillId || '', skillName: req.skillName || '', label: req.scope === 'vsHit' ? 'Treffer gegen dich' : (req.scope === 'attr' ? req.attrKey : req.scope === 'skill' ? (req.skillName || 'Fertigkeit') : 'Alle Tests') }
+    adv: {
+      kind: req.kind === 'dis' ? 'dis' : 'adv',
+      n,
+      scope: req.scope || 'all',
+      attrKey: req.attrKey || '',
+      skillId: req.skillId || '',
+      skillName: req.skillName || '',
+      label: ziel,
+      situativ: isSit,
+      sitLabel,
+      sitEnabled: isSit ? false : true
+    }
   }, S);
   pushFxToIni(S);
   hooks.dropFxRequest?.(req.id);
-  const ziel=req.scope==='attr'?req.attrKey:req.scope==='skill'?(req.skillName||'Fertigkeit'):req.scope==='vsHit'?'Treffer gegen dich':'Alle Tests';
-  logChron(`Effekt angenommen: ${n} ${word} auf ${ziel} (${durLabel(req.mode, req.left)}).`, { kind:'xfer', refId:req.id, name:req.fromName || '' });
+  logChron(`Effekt angenommen: ${isSit ? '[Situativ] ' : ''}${n} ${word} auf ${ziel} (${durLabel(req.mode, req.left)}).`, { kind:'xfer', refId:req.id, name:req.fromName || '' });
   save();
-  toast(`✓ ${n} ${word} auf ${ziel} aktiv.`);
+  toast(`✓ ${isSit ? 'Situativ: ' : ''}${n} ${word} auf ${ziel} aktiv.`);
   hooks.renderHeader?.();
   hooks.renderMain?.();
+  hooks.renderDice?.();
 }
 
 export function declineFxRequest(id){
@@ -1730,7 +1831,31 @@ export function renderFxPromptHtml(){
       ${it.fxAskRes && costs.length ? `<div class="space-y-1">${costs.map(c => `<label class="flex items-center justify-between gap-2 text-xs"><span>${esc(getResLabel(c.res))}</span><input data-fx-res="${esc(c.res)}" type="number" min="0" value="${esc(p.res[c.res] ?? c.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')}</div>` : ''}
       ${it.fxAskDmg ? `<label class="flex items-center justify-between gap-2 text-xs"><span>Schadensbonus</span><input data-fx-dmg="1" type="number" value="${esc(p.dmg || '0')}" class="inp w-20 text-center font-black py-1 text-xs"></label>` : ''}
       ${statusBlocksHtml}
-      ${it.fxXferOn ? `<label class="block text-xs font-bold">Ziel (Vorteil/Nachteil)<select data-fx-target="1" class="inp w-full mt-1 text-xs font-bold"><option value="">— Ziel wählen —</option>${targets.map(t => `<option value="${esc(t.id)}" ${p.targetId === t.id ? 'selected' : ''}>${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}</select></label>` : ''}
+      ${it.fxXferOn ? (() => {
+        const xList = getActiveXferList(it);
+        const curXferTargets = Array.isArray(p.targetIds) ? p.targetIds : [];
+        const xChips = xList.map(xe => {
+          const isDis = xe.kind === 'dis';
+          const scTxt = xe.scope === 'vsHit' ? 'Treffer geg. Ziel' : xe.scope === 'hit' ? 'Trefferwürfe' : xe.scope === 'attr' ? (xe.attrKey || 'Attr.') : xe.scope === 'skill' ? (String((S.skills||[]).find(s=>s.id===xe.skillId)?.name||'Fertigkeit')) : 'Alle Tests';
+          const dMode = xe.durMode ? normDurMode(xe.durMode) : (it.fxDurOn ? normDurMode(it.fxDurMode) : (xe.situativ ? 'manual' : 'phases'));
+          const dN = xe.durMode ? Math.max(1, toInt(xe.durN, 1)) : Math.max(1, toInt(it.fxDurN, 1));
+          const durTxt = dMode === 'manual' ? '∞' : durLabel(dMode, dN);
+          return `<span class="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-bold ${isDis ? 'border-rose-400/50 bg-rose-500/15 text-rose-200' : 'border-sky-400/50 bg-sky-500/15 text-sky-200'}">${xe.situativ ? '☑️ Situativ: ' : ''}+${xe.n} ${isDis ? 'Nachteil' : 'Vorteil'}${xe.situativ && xe.sitLabel ? ` „${esc(xe.sitLabel)}“` : ''} (${esc(scTxt)} • ⏱ ${esc(durTxt)})</span>`;
+        }).join('');
+        return `<div class="p-2.5 rounded-xl border border-sky-400/45 bg-sky-500/10 space-y-2">
+          <div class="text-xs font-black text-sky-300">⚖️ Vorteile / Nachteile übergeben (${xList.length})</div>
+          <div class="flex flex-wrap gap-1">${xChips}</div>
+          ${isAoE
+            ? renderMultiTargetChips(curXferTargets, 'fx-prompt-xfer-mtoggle', '')
+            : `<label class="block text-xs font-bold">Ziel wählen
+                <select data-fx-target="1" class="inp w-full mt-1 text-xs font-bold">
+                  <option value="">— Ziel wählen —</option>
+                  <option value="${esc(S.charId || '')}" ${p.targetId === (S.charId || '') ? 'selected' : ''}>🙋 Selbst (${esc(selfName)})</option>
+                  ${targets.map(t => `<option value="${esc(t.id)}" ${p.targetId === t.id ? 'selected' : ''}>${t.enemy ? '👹 ' : '🎭 '}${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}
+                </select>
+              </label>`}
+        </div>`;
+      })() : ''}
       ${healEffects.length ? `<div class="p-2.5 rounded-xl border border-emerald-400/50 bg-emerald-500/10 space-y-2">
         <div class="text-xs font-black text-emerald-300">💚 Ziel${isAoE ? 'e' : ''} heilen / Ressource wiederherstellen</div>
         ${isAoE
@@ -1781,11 +1906,15 @@ export function renderActiveFxStrip(){
     <div class="text-xs font-black text-amber-300">Aktive Effekte</div>
     ${fx.length ? `<div class="flex flex-wrap gap-1.5">${fx.map(f => {
       const hasSt = Array.isArray(f.statusEffects) && f.statusEffects.length > 0;
-      const cls = hasSt ? 'border-sky-400/60 bg-sky-500/15 text-sky-100' : 'border-amber-400/50 bg-black/25';
-      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border ${cls} text-[11px] font-bold">${hasSt ? '✨ ' : ''}${esc(f.name)} · ${esc(fxLeftLabel(f))}<button type="button" data-action="fx-end" data-kind="${esc(f.kind)}" data-id="${esc(f.powerId)}" data-tip="Effekt beenden${hasSt ? ' (deaktiviert verknüpfte Statuseffekte)' : ''}" class="text-[10px] font-black ml-0.5 hover:text-rose-400">✕</button></span>`;
+      const isSit = Boolean(f.adv?.situativ);
+      const cls = hasSt ? 'border-sky-400/60 bg-sky-500/15 text-sky-100' : (isSit ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-amber-400/50 bg-black/25');
+      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border ${cls} text-[11px] font-bold">${hasSt ? '✨ ' : (isSit ? '☑️ ' : '')}${esc(f.name)} · ${esc(fxLeftLabel(f))}<button type="button" data-action="fx-end" data-kind="${esc(f.kind)}" data-id="${esc(f.powerId)}" data-tip="Effekt beenden${hasSt ? ' (deaktiviert verknüpfte Statuseffekte)' : ''}" class="text-[10px] font-black ml-0.5 hover:text-rose-400">✕</button></span>`;
     }).join('')}</div>` : ''}
     ${burned.length ? `<div class="flex flex-wrap gap-1.5">${burned.map(([res, n]) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-rose-400/50 text-[11px] font-bold text-rose-200">${esc(getResLabel(res))} ausgebrannt: ${toInt(n, 0)} <button type="button" data-action="clear-burn" data-res="${esc(res)}" class="btn py-0 px-1.5 text-[10px]">zurück</button></span>`).join('')}</div>` : ''}
-    ${reqs.map(r => `<div class="flex flex-wrap items-center justify-between gap-2 text-xs"><span>${esc(r.fromName || 'Jemand')} gibt dir ${toInt(r.n, 1)} ${r.kind === 'dis' ? 'Nachteil' : 'Vorteil'} auf Trefferwürfe (${esc(durLabel(r.mode, r.left))}).</span><span class="inline-flex gap-1"><button type="button" data-action="fx-accept" data-id="${esc(r.id)}" class="btn btn-ok py-0.5 px-2 text-[11px]">Annehmen</button><button type="button" data-action="fx-decline" data-id="${esc(r.id)}" class="btn py-0.5 px-2 text-[11px]">Ablehnen</button></span></div>`).join('')}
+    ${reqs.map(r => {
+      const scTxt = r.scope === 'attr' ? (r.attrKey || 'Attribut') : r.scope === 'skill' ? (r.skillName || 'Fertigkeit') : r.scope === 'hit' ? 'Trefferwürfe' : r.scope === 'vsHit' ? 'Treffer gegen dich' : 'Alle Tests';
+      return `<div class="flex flex-wrap items-center justify-between gap-2 text-xs"><span>${esc(r.fromName || 'Jemand')} gibt dir ${r.situativ ? '<strong>[Situativ]</strong> ' : ''}${toInt(r.n, 1)} ${r.kind === 'dis' ? 'Nachteil' : 'Vorteil'}${r.situativ && r.sitLabel ? ` („${esc(r.sitLabel)}“)` : ''} auf ${esc(scTxt)} (${esc(durLabel(r.mode, r.left))}).</span><span class="inline-flex gap-1"><button type="button" data-action="fx-accept" data-id="${esc(r.id)}" class="btn btn-ok py-0.5 px-2 text-[11px]">Annehmen</button><button type="button" data-action="fx-decline" data-id="${esc(r.id)}" class="btn py-0.5 px-2 text-[11px]">Ablehnen</button></span></div>`;
+    }).join('')}
   </section>`;
 }
 
@@ -2224,14 +2353,43 @@ export function renderPwFxEditor(kind, it){
         </div>
       </div>` : ''}
     </div>
-    <label class="flex items-center gap-2 text-xs font-bold"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxXferOn" ${it.fxXferOn ? 'checked' : ''}> Vorteil/Nachteil an ein Ziel übergeben</label>
-    ${it.fxXferOn ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-      <select data-pw-sel="${kind}:${it.id}:fxXferKind" class="inp text-xs font-bold py-1"><option value="adv" ${it.fxXferKind !== 'dis' ? 'selected' : ''}>Vorteil</option><option value="dis" ${it.fxXferKind === 'dis' ? 'selected' : ''}>Nachteil</option></select>
-      <select data-pw-sel="${kind}:${it.id}:fxXferScope" class="inp text-xs font-bold py-1"><option value="all" ${!it.fxXferScope||it.fxXferScope==='all'?'selected':''}>Alle Tests</option><option value="hit" ${it.fxXferScope==='hit'?'selected':''}>Trefferwürfe des Ziels</option><option value="attr" ${it.fxXferScope==='attr'?'selected':''}>Attribut</option><option value="skill" ${it.fxXferScope==='skill'?'selected':''}>Fertigkeit</option><option value="vsHit" ${it.fxXferScope==='vsHit'?'selected':''}>Treffer gegen das Ziel</option></select>
-      ${it.fxXferScope==='attr'?`<select data-pw-sel="${kind}:${it.id}:fxXferAttr" class="inp text-xs font-bold py-1">${ATTRS.map(a=>`<option value="${a.k}" ${it.fxXferAttr===a.k?'selected':''}>${a.k}</option>`).join('')}</select>`:''}
-      ${it.fxXferScope==='skill'?`<select data-pw-sel="${kind}:${it.id}:fxXferSkillId" class="inp text-xs font-bold py-1">${(S.skills||[]).filter(s=>s&&s.name).map(s=>`<option value="${esc(s.id)}" ${it.fxXferSkillId===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`:''}
-      <label class="flex items-center gap-1 text-xs">Anzahl <input data-pwf="${kind}:${it.id}:fxXferN" type="number" min="1" value="${esc(it.fxXferN || 1)}" class="inp w-16 text-center font-black py-1 text-xs"></label>
-    </div>` : ''}
+    <div class="pt-1.5 border-t border-white/10 space-y-1.5">
+      <label class="flex items-center gap-2 text-xs font-bold text-sky-300"><input type="checkbox" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxXferOn" ${it.fxXferOn ? 'checked' : ''}> ⚖️ Vorteile / Nachteile an Ziel(e) übergeben</label>
+      ${it.fxXferOn ? (() => {
+        const xList = getActiveXferList(it);
+        const durNeedsN = dm => ['phases','phaseStart','turns','turnEnd','turnStart'].includes(dm);
+        return `<div class="p-2 rounded-lg border border-sky-400/35 bg-sky-500/8 space-y-2">
+          ${xList.map((xe, xIdx) => {
+            const isDis = xe.kind === 'dis';
+            const dm = String(xe.durMode || '');
+            return `<div class="p-2 rounded-lg border ${isDis ? 'border-rose-400/35 bg-rose-500/5' : 'border-sky-400/35 bg-black/20'} space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <span class="text-[10px] font-black uppercase tracking-wider ${isDis ? 'text-rose-300' : 'text-sky-300'}">${xList.length > 1 ? `#${xIdx + 1} ` : ''}${isDis ? 'Nachteil' : 'Vorteil'}${xe.situativ ? ' · ☑️ Situativ' : ''}</span>
+                ${xList.length > 1 ? `<button type="button" data-action="fx-xfer-del" data-kind="${kind}" data-id="${esc(it.id)}" data-xidx="${xIdx}" data-tip="Diesen Vor-/Nachteil entfernen" class="t-mut hover:text-rose-400 font-black text-xs px-1">✕</button>` : ''}
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <select data-fx-xfer="${kind}:${esc(it.id)}:${xIdx}:kind" class="inp text-xs font-bold py-1"><option value="adv" ${!isDis ? 'selected' : ''}>Vorteil</option><option value="dis" ${isDis ? 'selected' : ''}>Nachteil</option></select>
+                <select data-fx-xfer="${kind}:${esc(it.id)}:${xIdx}:scope" class="inp text-xs font-bold py-1"><option value="all" ${!xe.scope||xe.scope==='all'?'selected':''}>Alle Tests</option><option value="hit" ${xe.scope==='hit'?'selected':''}>Trefferwürfe des Ziels</option><option value="attr" ${xe.scope==='attr'?'selected':''}>Attribut</option><option value="skill" ${xe.scope==='skill'?'selected':''}>Fertigkeit</option><option value="vsHit" ${xe.scope==='vsHit'?'selected':''}>Treffer gegen das Ziel</option></select>
+                ${xe.scope==='attr'?`<select data-fx-xfer="${kind}:${esc(it.id)}:${xIdx}:attrKey" class="inp text-xs font-bold py-1">${ATTRS.map(a=>`<option value="${a.k}" ${xe.attrKey===a.k?'selected':''}>${a.k}</option>`).join('')}</select>`:''}
+                ${xe.scope==='skill'?`<select data-fx-xfer="${kind}:${esc(it.id)}:${xIdx}:skillId" class="inp text-xs font-bold py-1"><option value="">— Fertigkeit wählen —</option>${(S.skills||[]).filter(s=>s&&s.name).map(s=>`<option value="${esc(s.id)}" ${xe.skillId===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`:''}
+                <label class="flex items-center gap-1.5 text-xs"><span>Anzahl</span><input data-fx-xfer="${kind}:${esc(it.id)}:${xIdx}:n" type="number" min="1" value="${esc(xe.n || 1)}" class="inp w-16 text-center font-black py-1 text-xs"></label>
+                <label class="flex items-center gap-1.5 text-xs font-bold text-cyan-200" data-tip="Erscheint beim Ziel im Würfelassistenten als auswählbare situative Option (editier-, aktivier-/deaktivier- und entfernbar; verschwindet automatisch bei Timer-Ablauf)"><input type="checkbox" data-action="fx-xfer-toggle-sit" data-kind="${kind}" data-id="${esc(it.id)}" data-xidx="${xIdx}" ${xe.situativ ? 'checked' : ''}> ☑️ Situativ</label>
+              </div>
+              ${xe.situativ ? `<input data-fx-xfer="${kind}:${esc(it.id)}:${xIdx}:sitLabel" type="text" value="${esc(xe.sitLabel || '')}" placeholder="Bezeichnung / Bedingung (optional, sonst Kraftname)..." class="inp w-full text-xs py-1 px-2"/>` : ''}
+              <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span class="text-[10px] font-bold t-mut">⏱ Timer:</span>
+                <select data-fx-xfer="${kind}:${esc(it.id)}:${xIdx}:durMode" class="inp py-0.5 px-1.5 text-[11px] font-bold flex-1 min-w-[140px]">
+                  <option value="" ${!dm ? 'selected' : ''}>${it.fxDurOn ? `Wie Kraft-Timer (${durLabel(mode, it.fxDurN)})` : (xe.situativ ? 'Ohne Timer (∞ / manuell)' : 'Standard (1 Phase)')}</option>
+                  ${DUR_MODES.map(d => `<option value="${d.k}" ${dm === d.k ? 'selected' : ''}>${d.l}</option>`).join('')}
+                </select>
+                ${durNeedsN(dm) ? `<input data-fx-xfer="${kind}:${esc(it.id)}:${xIdx}:durN" type="number" min="1" value="${esc(xe.durN || 1)}" class="inp w-14 text-center font-black py-0.5 text-xs"/>` : ''}
+              </div>
+            </div>`;
+          }).join('')}
+          <button type="button" data-action="fx-xfer-add" data-kind="${kind}" data-id="${esc(it.id)}" class="btn py-1 px-2.5 text-[11px] font-extrabold border-sky-400/50 bg-sky-500/15 text-sky-200">+ Weiteren Vor-/Nachteil hinzufügen</button>
+        </div>`;
+      })() : ''}
+    </div>
     <p class="text-[10px] t-mut">Erneutes Einsetzen erneuert den Timer, addiert ihn nicht. Phasen- und Zuganfang/-ende zählt die Initiative herunter.</p>
     </div>
   </div>`;

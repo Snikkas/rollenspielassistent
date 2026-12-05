@@ -1049,6 +1049,30 @@ export function calcActiveMods(sheet=S){
     if(fx.adv.scope==='vsHit') return;
     const scope=fx.adv.scope==='attr'?'attr':fx.adv.scope==='skill'?'skill':fx.adv.scope==='all'?'all':'hit';
     const label=scope==='attr'?(fx.adv.attrKey||'Attribut'):scope==='skill'?(fx.adv.skillName||'Fertigkeit'):scope==='all'?'Alle Tests':'Trefferwürfe';
+    if(fx.adv.situativ){
+      const sLbl=String(fx.adv.sitLabel||'').trim()||String(fx.name||'Situativ').trim();
+      M.customSit.push({
+        raw:`[Situativ: +${n} ${fx.adv.kind==='dis'?'Nachteil':'Vorteil'} (${sLbl})]`,
+        val:n,
+        kind:fx.adv.kind==='dis'?'dis':'adv',
+        scope,
+        attrKey:fx.adv.attrKey||'',
+        skillId:fx.adv.skillId||'',
+        skillName:fx.adv.skillName||'',
+        label,
+        sitLabel:sLbl,
+        srcName:fx.name||'Übergebener Effekt',
+        srcKind:'Übergebener Effekt',
+        srcId:`fx_${fx.id||fx.powerId}`,
+        isTransferredSit:true,
+        fxId:String(fx.id||''),
+        fxPowerId:String(fx.powerId||''),
+        fxMode:String(fx.mode||'manual'),
+        fxLeft:toInt(fx.left,0),
+        sitEnabled:fx.adv.sitEnabled!==false
+      });
+      return;
+    }
     M.advDis.push({raw:`+${n} ${fx.adv.kind==='dis'?'Nachteil':'Vorteil'} (${label})`,val:n,kind:fx.adv.kind==='dis'?'dis':'adv',scope,attrKey:fx.adv.attrKey||'',skillId:fx.adv.skillId||'',skillName:fx.adv.skillName||'',label,srcName:fx.name||'Effekt',srcKind:'Aktiver Effekt'});
   });
   M.statusLp=0; M.statusMlp=0;
@@ -1843,7 +1867,9 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
     if(cs.itemKind==='weapon'&&ctx.weaponId&&cs.itemId&&cs.itemId!==ctx.weaponId&&!['all','attr','skill'].includes(cs.scope)) return;
     if(!matchesScope(cs)) return;
     const slug=String(cs.sitLabel||'sit').toLowerCase().replace(/[^a-z0-9äöüß]+/g,'_').replace(/^_+|_+$/g,'')||'sit';
-    const sitKey=`csit_${cs.kind}_${slug}_${String(cs.srcId||cs.srcName||'').replace(/[^a-z0-9_]+/gi,'').slice(0,18)}`;
+    const sitKey=cs.isTransferredSit
+      ? `xfersit_${String(cs.fxId||cs.srcId||slug).replace(/[^a-z0-9_-]+/gi,'')}`
+      : `csit_${cs.kind}_${slug}_${String(cs.srcId||cs.srcName||'').replace(/[^a-z0-9_]+/gi,'').slice(0,18)}`;
     addSitOpt(sitKey,{
       val:cs.val,
       kind:cs.kind,
@@ -1852,12 +1878,24 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
       sitKey,
       sitLabel:cs.sitLabel,
       srcName:cs.srcName||cs.sitLabel,
-      srcKind:cs.srcKind||'Situativ'
+      srcKind:cs.srcKind||'Situativ',
+      ...(cs.isTransferredSit?{isTransferredSit:true,fxId:cs.fxId||'',fxPowerId:cs.fxPowerId||'',fxMode:cs.fxMode||'manual',fxLeft:toInt(cs.fxLeft,0),sitEnabled:Boolean(cs.sitEnabled)}:{})
     });
+    if(cs.isTransferredSit&&sitMap.has(sitKey)){
+      const g=sitMap.get(sitKey);
+      g.isTransferredSit=true;
+      g.fxId=cs.fxId||'';
+      g.fxPowerId=cs.fxPowerId||'';
+      g.fxMode=cs.fxMode||'manual';
+      g.fxLeft=toInt(cs.fxLeft,0);
+      g.sitEnabled=Boolean(cs.sitEnabled);
+    }
   });
   const sitOptions=[];
   sitMap.forEach(g=>{
-    const on=Boolean(sitActive[g.sitKey]);
+    const on=g.isTransferredSit
+      ? (sitActive[g.sitKey]!==undefined ? Boolean(sitActive[g.sitKey]) : Boolean(g.sitEnabled))
+      : Boolean(sitActive[g.sitKey]);
     sitOptions.push({...g,active:on});
     if(on){
       const tg0=g.items[0]?.tagLbl||'';
@@ -2323,6 +2361,7 @@ export function cleanPwForPowerExport(rawIt,isAug=false){
     fxXferAttr:String(n.fxXferAttr||''),
     fxXferSkillId:String(n.fxXferSkillId||''),
     fxXferN:Math.max(1,toInt(n.fxXferN,1)),
+    fxXferList:Array.isArray(n.fxXferList)?clone(n.fxXferList):[],
     fxHealOn:Boolean(n.fxHealOn),
     fxHealEffects:Array.isArray(n.fxHealEffects)?clone(n.fxHealEffects):[],
     fxHealAskAmt:Boolean(n.fxHealAskAmt),

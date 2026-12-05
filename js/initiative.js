@@ -876,12 +876,13 @@ export function clearPlacedFx(powerId, kind){
   const cid = getActiveInitiativeCampaignId();
   const cur = getCampaignInitiative(cid);
   let changed = false;
+  const matchPid = pid => pid === powerId || String(pid || '').startsWith(`${powerId}:x:`);
   cur.entries.forEach(e => {
     if(!e || e.charId === S.charId) return;
-    const next = (e.fx || []).filter(fx => !(fx && fx.xfer && fx.powerId === powerId && (!kind || fx.kind === kind)));
+    const next = (e.fx || []).filter(fx => !(fx && fx.xfer && matchPid(fx.powerId) && (!kind || fx.kind === kind)));
     if(next.length !== (e.fx || []).length){ e.fx = next; changed = true; }
   });
-  const reqs = (cur.requests || []).filter(r => r.powerId !== powerId);
+  const reqs = (cur.requests || []).filter(r => !matchPid(r.powerId));
   if(reqs.length !== (cur.requests || []).length){ cur.requests = reqs; changed = true; }
   if(changed) publishInitiative(cid, cur);
 }
