@@ -1,37 +1,15 @@
-import { getStore } from "@netlify/blobs";
-
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Accept"
-};
+import { json, openStore, int, loadRegistry } from "../lib/shared.mjs";
 
 const REGISTRY_ID = "_lobby_meta_registry_";
 const ALLOWED_DELTA_KEYS = ["lpCurrent", "mlpCurrent", "apCurrent", "mapCurrent"];
+const SHEET_METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
 
-const jsonResp = (data, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      ...CORS_HEADERS,
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
-      "Pragma": "no-cache"
-    }
-  });
+const jsonResp = (data, status = 200) => json(data, status, SHEET_METHODS);
+const toIntSafe = int;
 
 function getCharStore() {
-  try {
-    return getStore({ name: "scherbensturm-chars", consistency: "strong" });
-  } catch (e) {
-    return getStore("scherbensturm-chars");
-  }
+  return openStore("scherbensturm-chars");
 }
-
-const toIntSafe = (v, fallback = 0) => {
-  const n = parseInt(v, 10);
-  return Number.isNaN(n) ? fallback : n;
-};
 
 const makeDeStamp = () => {
   try {
@@ -45,14 +23,45 @@ const makeDeStamp = () => {
 };
 
 async function loadRegistryObj(store) {
-  try {
-    const regBlob = await store.get(REGISTRY_ID, { type: "json" });
-    if (regBlob && typeof regBlob === "object" && regBlob.registry) {
-      return regBlob.registry;
-    }
-  } catch (e) {}
-  return {};
+  return loadRegistry(store, REGISTRY_ID);
 }
+
+async function readSheet(store, charId) {
+  try {
+    if (typeof store.getWithMetadata === "function") {
+      const loaded = await store.getWithMetadata(charId, { type: "json" });
+      if (!loaded || !loaded.data || typeof loaded.data !== "object") return { missing: true };
+      return { sheet: loaded.data, etag: String(loaded.etag || "") };
+    }
+  } catch (err) {
+    console.warn("Blatt-Metadaten lesen fehlgeschlagen:", charId, err);
+  }
+  try {
+    const sheet = await store.get(charId, { type: "json" });
+    if (!sheet || typeof sheet !== "object") return { missing: true };
+    return { sheet, etag: "" };
+  } catch (err) {
+    console.warn("Blatt lesen fehlgeschlagen:", charId, err);
+    return { missing: true };
+  }
+}
+
+async function etagChanged(store, charId, etag) {
+  if (!etag || typeof store.getMetadata !== "function") return false;
+  try {
+    const fresh = await store.getMetadata(charId);
+    return Boolean(fresh?.etag && fresh.etag !== etag);
+  } catch (err) {
+    console.warn("ETag-Prüfung fehlgeschlagen:", charId, err);
+    return false;
+  }
+}
+
+async function writeSheet(store, charId, sheet, etag) {
+  return store.setJSON(charId, sheet, etag ? { onlyIfMatch: etag } : undefined);
+}
+
+const CONFLICT = () => jsonResp({ error: "Gleichzeitige Änderung am Charakterbogen. Bitte erneut versuchen." }, 409);
 
 function resolveAuthContext(reg, sheet, charId, body) {
   const actorLow = String(body?.actorUser || "").trim().toLowerCase();
@@ -162,15 +171,17 @@ function buildSheetSummaryItem(key, d) {
   };
 }
 
-async function handleDeltaResource(store, body) {
+async function handleDeltaResource(store, body, attempt = 0) {
   const charId = String(body?.charId || "").trim();
   if (!charId || charId.startsWith("_")) {
     return jsonResp({ error: "Ungültige oder geschützte Charakter-ID." }, 403);
   }
-  const sheet = await store.get(charId, { type: "json" });
-  if (!sheet || typeof sheet !== "object") {
+  const loaded = await readSheet(store, charId);
+  if (loaded.missing) {
     return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
   }
+  const sheet = loaded.sheet;
+  const etag = loaded.etag;
 
   const reg = await loadRegistryObj(store);
   const { actorLow, isAdmin, isOwner, campId, isCampaignGm } = resolveAuthContext(reg, sheet, charId, body);
@@ -328,7 +339,15 @@ async function handleDeltaResource(store, body) {
   delete sheet._pinProtected;
   delete sheet._pinVerified;
 
-  await store.setJSON(charId, sheet);
+  if (await etagChanged(store, charId, etag)) {
+    if (attempt < 2) return handleDeltaResource(store, body, attempt + 1);
+    return CONFLICT();
+  }
+  const written = await writeSheet(store, charId, sheet, etag);
+  if (written && written.modified === false) {
+    if (attempt < 2) return handleDeltaResource(store, body, attempt + 1);
+    return CONFLICT();
+  }
   return jsonResp({
     ok: true,
     id: charId,
@@ -367,7 +386,7 @@ function isSameCampMemberServer(reg, campId, actorLow) {
   return false;
 }
 
-async function handleApplyStatus(store, body) {
+async function handleApplyStatus(store, body, attempt = 0) {
   const charId = String(body?.charId || "").trim();
   if (!charId || charId.startsWith("_")) {
     return jsonResp({ error: "Ungültige oder geschützte Charakter-ID." }, 403);
@@ -387,10 +406,12 @@ async function handleApplyStatus(store, body) {
   if (!ops.length) {
     return jsonResp({ error: rawOps.length ? "Konflikt: Ein Statuseffekt kann nicht gleichzeitig hinzugefügt und entfernt werden." : "Keine Statuseffekt-Aktionen angegeben." }, 400);
   }
-  const sheet = await store.get(charId, { type: "json" });
-  if (!sheet || typeof sheet !== "object") {
+  const loaded = await readSheet(store, charId);
+  if (loaded.missing) {
     return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
   }
+  const sheet = loaded.sheet;
+  const etag = loaded.etag;
 
   const reg = await loadRegistryObj(store);
   const { actorLow, isAdmin, isOwner, campId, isCampaignGm } = resolveAuthContext(reg, sheet, charId, body);
@@ -546,7 +567,15 @@ async function handleApplyStatus(store, body) {
   delete sheet._pinProtected;
   delete sheet._pinVerified;
 
-  await store.setJSON(charId, sheet);
+  if (await etagChanged(store, charId, etag)) {
+    if (attempt < 2) return handleApplyStatus(store, body, attempt + 1);
+    return CONFLICT();
+  }
+  const written = await writeSheet(store, charId, sheet, etag);
+  if (written && written.modified === false) {
+    if (attempt < 2) return handleApplyStatus(store, body, attempt + 1);
+    return CONFLICT();
+  }
   return jsonResp({
     ok: true,
     id: charId,

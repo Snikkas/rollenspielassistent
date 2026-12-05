@@ -90,3 +90,12 @@ export const isDynWordChar=ch=>/[a-zA-Z0-9äöüÄÖÜß_]/.test(ch||'');
 export function findVisibleBtn(sel){
   return Array.from(document.querySelectorAll(sel)).find(b=>b.offsetParent!==null)||document.querySelector(sel);
 }
+export function safeStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (err) {
+    console.warn("localStorage.setItem fehlgeschlagen:", key, err);
+    return false;
+  }
+}

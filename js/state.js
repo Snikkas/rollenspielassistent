@@ -2,7 +2,7 @@ import {
   STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, PW_MODE_KEY, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, toFlt, isHex, sortAlpha, simpleHash, sortTagDefs, sanitizeSecHierarchy
+  $, uid, stamp, esc, clone, toInt, toFlt, isHex, sortAlpha, simpleHash, sortTagDefs, sanitizeSecHierarchy, safeStorageSet
 } from './utils.js';
 import {
   hooks
@@ -1710,8 +1710,8 @@ export function saveUserLocalBgMap(userKey,map){
       if(sk&&typeof val==='string'&&val) clean[sk]=val;
     });
     if(!Object.keys(clean).length) localStorage.removeItem(k);
-    else localStorage.setItem(k,JSON.stringify(clean));
-  }catch(e){}
+    else safeStorageSet(k,JSON.stringify(clean));
+  }catch(e){console.warn('Lokales Hintergrundbild speichern fehlgeschlagen:', e);}
 }
 export function migrateUserLocalBgMap(oldUserKey,newUserKey){
   const oldK=getUserBgLocalKey(oldUserKey), newK=getUserBgLocalKey(newUserKey);
@@ -2938,10 +2938,10 @@ export function saveLastActiveTab(charId=S.charId,tab=S.activeTab){
       const map=getCharTabsMap();
       if(map[charId]!==tab){
         map[charId]=tab;
-        localStorage.setItem('scherbensturm_char_tabs',JSON.stringify(map));
+        safeStorageSet('scherbensturm_char_tabs',JSON.stringify(map));
       }
     }
-  }catch(e){}
+  }catch(e){console.warn('Letzten Tab speichern fehlgeschlagen:', e);}
 }
 export function getSavedTabForChar(charId,fallbackTab=''){
   try{

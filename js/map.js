@@ -1,4 +1,4 @@
-import { $, esc, toInt, uid } from './utils.js';
+import { $, esc, toInt, uid, safeStorageSet } from './utils.js';
  import { CLOUD, S, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
  import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers } from './cloud.js';
  import { compressImg } from './modals.js';
@@ -2219,9 +2219,11 @@ function palette() {
 }
 function rememberColor(color) {
   M.color = color;
-  const bag = JSON.parse(localStorage.getItem('mapToolColor') || '{}');
+  let bag = {};
+  try { bag = JSON.parse(localStorage.getItem('mapToolColor') || '{}') || {}; } catch (err) { bag = {}; }
+  if (!bag || typeof bag !== 'object' || Array.isArray(bag)) bag = {};
   bag[M.tool] = color;
-  localStorage.setItem('mapToolColor', JSON.stringify(bag));
+  safeStorageSet('mapToolColor', JSON.stringify(bag));
 }
 
 function selectedStyleHits(kinds = ['shape', 'text', 'stroke'], explicitIds = null) {
@@ -4922,7 +4924,7 @@ function onClick(e) {
   }
   if (act === 'color-del') {
     const next = customColors().filter((c) => c !== b.dataset.color);
-    localStorage.setItem('mapCustomColors', JSON.stringify(next));
+    safeStorageSet('mapCustomColors', JSON.stringify(next));
     syncChrome();
     return;
   }
@@ -5207,7 +5209,7 @@ function onChange(e) {
     if (!hexOk(value)) return;
     const next = customColors();
     if (!COLORS.includes(value) && !next.includes(value)) next.push(value);
-    localStorage.setItem('mapCustomColors', JSON.stringify(next));
+    safeStorageSet('mapCustomColors', JSON.stringify(next));
     const editIds = optEditIds(e.target);
     if (editIds) {
       applyStyleToSelected(['shape'], (h) => { h.obj.fill = value; }, { explicitIds: editIds });
@@ -5298,7 +5300,7 @@ function onChange(e) {
     if (!hexOk(value)) return;
     const next = customColors();
     if (!COLORS.includes(value) && !next.includes(value)) next.push(value);
-    localStorage.setItem('mapCustomColors', JSON.stringify(next));
+    safeStorageSet('mapCustomColors', JSON.stringify(next));
     const editIds = optEditIds(e.target);
     if (editIds) {
       applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.color = value; }, { explicitIds: editIds });

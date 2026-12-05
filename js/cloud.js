@@ -2,7 +2,7 @@ import {
   SYSTEM_ICON_DEFS, REGISTRY_ID, LIBRARY_ID, REPO_LIBRARY_URL, PWLIB_CACHE_KEY, PATCHNOTES_ID, PATCHNOTES_CACHE_KEY, FEEDBACK_ID, FEEDBACK_CACHE_KEY, DEF_FB_FOLDERS, ICON_STORE_ID, CUSTOM_ICONS_CACHE_KEY, TOKEN_MARKERS_STORE_ID, TOKEN_MARKERS_CACHE_KEY, CLOUD_SYNC_DEBOUNCE_MS, CLOUD_SYNC_RETRY_DELAYS, CLOUD_SYNC_KEEPALIVE_LIMIT, POWER_PACK_SCHEMA, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, fmtSign, sortAlpha, stripHtml, toRtfHtml, simpleHash, fastHash2
+  $, uid, stamp, esc, clone, toInt, fmtSign, sortAlpha, stripHtml, toRtfHtml, simpleHash, fastHash2, safeStorageSet
 } from './utils.js';
 import {
   hooks
@@ -1342,18 +1342,18 @@ export async function renameUserAccount(oldName,newName){
         const newStyleKey=`scherbensturm_lobby_style_${newLow}`;
         const oldStyleVal=localStorage.getItem(oldStyleKey);
         if(oldStyleVal!==null){
-          localStorage.setItem(newStyleKey,oldStyleVal);
+          safeStorageSet(newStyleKey,oldStyleVal);
           localStorage.removeItem(oldStyleKey);
         }
         const oldNotifKey=`scherbensturm_notif_seen_${oldLow}`;
         const newNotifKey=`scherbensturm_notif_seen_${newLow}`;
         const oldNotifVal=localStorage.getItem(oldNotifKey);
         if(oldNotifVal!==null){
-          localStorage.setItem(newNotifKey,oldNotifVal);
+          safeStorageSet(newNotifKey,oldNotifVal);
           localStorage.removeItem(oldNotifKey);
         }
       }
-    }catch(e){}
+    }catch(e){console.warn('Lokale Nutzerdaten umbenennen fehlgeschlagen:', e);}
   }
   await syncCloudRegistry(true);
   if(oldKey!==cleanNew){
@@ -4318,8 +4318,8 @@ export function saveNotifSeen(obj,user=CLOUD.currentUser){
       replies:(obj?.replies&&typeof obj.replies==='object')?obj.replies:{},
       adminFb:(obj?.adminFb&&typeof obj.adminFb==='object')?obj.adminFb:{}
     };
-    localStorage.setItem(getNotifSeenKey(effUser),JSON.stringify(safe));
-  }catch(e){}
+    safeStorageSet(getNotifSeenKey(effUser),JSON.stringify(safe));
+  }catch(e){console.warn('Gelesene Hinweise speichern fehlgeschlagen:', e);}
 }
 export function getPatchnoteNotifKey(entry){
   return String(entry?.id??'');
