@@ -71,7 +71,10 @@ const M = {
   mfldEdit: '',
   mfldDelArm: '',
   deckDrag: null,
-  markerDlg: null
+  markerDlg: null,
+  poly: null,
+  shiftDown: false,
+  suppressCtxUntil: 0
 };
 
 let mount = null;
@@ -336,11 +339,20 @@ function tokenBox(t) {
   if (t?.w) return { x: nnum(t.x), y: nnum(t.y), w: nnum(t.w, 64), h: nnum(t.h, 64) };
   return { x: nnum(t?.x) - 32, y: nnum(t?.y) - 32, w: 72, h: 96 };
 }
+function isPolyShape(obj, kind) {
+  return kind === 'shape' && obj?.kind === 'polygon';
+}
+function hasPointGeom(obj, kind) {
+  return kind === 'stroke' || isPolyShape(obj, kind);
+}
+function snapToGrid(pt) {
+  return { x: Math.round(nnum(pt?.x) / CELL) * CELL, y: Math.round(nnum(pt?.y) / CELL) * CELL };
+}
 function boxOf(obj, kind) {
   if (kind === 'token') return tokenBox(obj);
-  if (kind === 'stroke') {
+  if (hasPointGeom(obj, kind)) {
     const pts = obj?.points || [];
-    if (!pts.length) return { x: 0, y: 0, w: 12, h: 12 };
+    if (!pts.length) return { x: 0, y: 0, w: 16, h: 16 };
     let minX = pts[0][0], maxX = pts[0][0], minY = pts[0][1], maxY = pts[0][1];
     pts.forEach((p) => { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); });
     return { x: minX - 8, y: minY - 8, w: Math.max(16, maxX - minX + 16), h: Math.max(16, maxY - minY + 16) };
@@ -350,8 +362,17 @@ function boxOf(obj, kind) {
 function copyPts(pts) {
   return (pts || []).map((p) => [Number(p[0]) || 0, Number(p[1]) || 0]);
 }
+function syncPolyBounds(obj) {
+  if (obj?.kind !== 'polygon') return;
+  const b = boxOf(obj, 'shape');
+  obj.x = b.x;
+  obj.y = b.y;
+  obj.w = b.w;
+  obj.h = b.h;
+}
 function shiftStroke(obj, points0, dx, dy) {
   obj.points = (points0 || []).map((p) => [p[0] + dx, p[1] + dy]);
+  syncPolyBounds(obj);
 }
 function fitStroke(obj, points0, box) {
   if (!points0?.length) return;
@@ -362,6 +383,7 @@ function fitStroke(obj, points0, box) {
   const tw = Math.max(1, box.w - 16);
   const th = Math.max(1, box.h - 16);
   obj.points = points0.map((p) => [box.x + 8 + ((p[0] - minX) / fw) * tw, box.y + 8 + ((p[1] - minY) / fh) * th]);
+  syncPolyBounds(obj);
 }
 function paintStrokeEl(obj) {
   const el = mount?.querySelector(`.map-stroke[data-id="${CSS.escape(obj.id)}"]`);
@@ -378,6 +400,52 @@ function paintStrokeEl(obj) {
   const line = el.querySelector('polyline');
   if (svg) svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
   if (line) line.setAttribute('points', (obj.points || []).map((p) => `${Math.round(p[0] - b.x)},${Math.round(p[1] - b.y)}`).join(' '));
+}
+function paintPolyEl(obj) {
+  const el = mount?.querySelector(`.map-poly[data-id="${CSS.escape(obj.id)}"]`);
+  if (!el) return;
+  const b = boxOf(obj, 'shape');
+  const w = Math.max(16, b.w);
+  const h = Math.max(16, b.h);
+  el.style.left = b.x + 'px';
+  el.style.top = b.y + 'px';
+  el.style.width = w + 'px';
+  el.style.height = h + 'px';
+  el.style.transform = `rotate(${nnum(obj.rot)}deg)`;
+  const svg = el.querySelector('svg');
+  if (svg) svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  const pts = (obj.points || []).map((p) => `${Math.round((p[0] - b.x) * 10) / 10},${Math.round((p[1] - b.y) * 10) / 10}`).join(' ');
+  el.querySelectorAll('polygon,polyline').forEach((node) => node.setAttribute('points', pts));
+}
+function paintPointsEl(obj, kind) {
+  if (kind === 'stroke') paintStrokeEl(obj);
+  else if (isPolyShape(obj, kind)) paintPolyEl(obj);
+}
+function pointNearPoly(obj, p) {
+  const pts = obj?.points || [];
+  if (pts.length < 2) return false;
+  const r = (Number(obj.width) || 3) / 2 + 12;
+  const segCount = obj.closed ? pts.length : pts.length - 1;
+  for (let i = 0; i < segCount; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a[0]) * dx + (p.y - a[1]) * dy) / len2));
+    if (Math.hypot(p.x - (a[0] + dx * t), p.y - (a[1] + dy * t)) <= r) return true;
+  }
+  if (pts.length >= 3 && (obj.closed || hexOk(obj.fill))) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0], yi = pts[i][1];
+      const xj = pts[j][0], yj = pts[j][1];
+      const hit = ((yi > p.y) !== (yj > p.y)) && (p.x < (xj - xi) * (p.y - yi) / ((yj - yi) || 1e-9) + xi);
+      if (hit) inside = !inside;
+    }
+    if (inside) return true;
+  }
+  return false;
 }
 function layerDoc(layer) {
   if (layer === 'gm') return M.gm;
@@ -750,8 +818,8 @@ function shellHtml() {
         <div class="map-tools" role="toolbar" aria-label="Werkzeuge">
           ${toolBtn('nav', 'Nav', 'Karte verschieben. Taste V.')}
           ${toolBtn('select', 'Wahl', 'Auswählen und Bereich aufziehen. Taste C.')}
-          ${toolBtn('paint', 'Malen', 'Pinsel.')}
-          ${toolBtn('shape', 'Form', 'Quadrat oder Kreis.')}
+          ${toolBtn('paint', 'Malen', 'Pinsel. Shift = gerade Linie am Raster.')}
+          ${toolBtn('shape', 'Form', 'Quadrat, Kreis oder Polygon.')}
           ${toolBtn('erase', 'Erase', 'Radiert gemalte Dinge.')}
           ${toolBtn('text', 'Text', 'Textfeld. Doppelklick schreibt.')}
           ${toolBtn('measure', 'Lineal', 'Distanz, Winkel oder Kreis.')}
@@ -988,6 +1056,23 @@ function imageHtml(im, layer) {
   return `<div class="map-hit map-img ${picked(im.id) ? 'on' : ''}" data-id="${esc(im.id)}" data-kind="image" data-layer="${layer}" style="left:${im.x}px;top:${im.y}px;width:${im.w}px;height:${im.h}px">${src ? `<img src="${esc(src)}" alt="">` : ''}</div>`;
 }
 function shapeHtml(s, layer) {
+  if (s.kind === 'polygon' && Array.isArray(s.points) && s.points.length >= 2) {
+    const b = boxOf(s, 'shape');
+    const w = Math.max(16, b.w);
+    const h = Math.max(16, b.h);
+    const pts = s.points.map((p) => `${Math.round((p[0] - b.x) * 10) / 10},${Math.round((p[1] - b.y) * 10) / 10}`).join(' ');
+    const stroke = hexOk(s.color) ? s.color : 'none';
+    const fill = hexOk(s.fill) ? s.fill : 'none';
+    const sw = clamp(toInt(s.width, 3), 1, 48);
+    let inner = '';
+    if (s.closed) {
+      inner = `<polygon points="${pts}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    } else {
+      const fillEl = (fill !== 'none' && s.points.length >= 3) ? `<polygon points="${pts}" fill="${fill}" stroke="none"/>` : '';
+      inner = `${fillEl}<polyline points="${pts}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
+    return `<div class="map-hit map-shape map-poly ${picked(s.id) ? 'on' : ''}" data-id="${esc(s.id)}" data-kind="shape" data-layer="${layer}" style="left:${b.x}px;top:${b.y}px;width:${w}px;height:${h}px;opacity:${objOpacity(s)};z-index:${toInt(s.z, 0)};transform:rotate(${nnum(s.rot)}deg)"><svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" style="overflow:visible">${inner}</svg></div>`;
+  }
   const stroke = hexOk(s.color) ? s.color : 'transparent';
   const fill = hexOk(s.fill) ? s.fill : 'transparent';
   return `<div class="map-hit map-shape ${s.kind === 'circle' ? 'circle' : ''} ${picked(s.id) ? 'on' : ''}" data-id="${esc(s.id)}" data-kind="shape" data-layer="${layer}" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;background:${fill};border:${toInt(s.width, 3)}px solid ${stroke};opacity:${objOpacity(s)};z-index:${toInt(s.z, 0)};transform:rotate(${nnum(s.rot)}deg)"></div>`;
@@ -1756,6 +1841,7 @@ function syncChrome() {
   if (old) old.remove();
   if (M.optShut && html && rail) rail.insertAdjacentHTML('beforeend', '<button type="button" class="btn map-opt-tab" data-map="opt-toggle" aria-label="Werkzeugfenster">›</button>');
   else if (html && rail) rail.insertAdjacentHTML('beforeend', html);
+  if (M.poly) previewPolygon(M.shiftDown);
 }
 function paint(full, fitCam = false) {
   if (!mount) return;
@@ -1814,6 +1900,7 @@ function applyCam() {
   syncZoomUi();
   syncMask();
   anchorFloats();
+  if (M.poly) previewPolygon(M.shiftDown);
 }
 function stageBox() {
   return $('mapStage')?.getBoundingClientRect() || null;
@@ -2195,8 +2282,13 @@ function pasteAt(at) {
       if (!grpMap.has(obj.groupId)) grpMap.set(obj.groupId, newId('grp_'));
       obj.groupId = grpMap.get(obj.groupId);
     }
-    if (row.key === 'strokes') obj.points = (obj.points || []).map((p) => [p[0] + dx, p[1] + dy]);
-    else { obj.x = nnum(obj.x) + dx; obj.y = nnum(obj.y) + dy; }
+    if (row.key === 'strokes' || (row.key === 'shapes' && obj.kind === 'polygon')) {
+      obj.points = (obj.points || []).map((p) => [p[0] + dx, p[1] + dy]);
+      syncPolyBounds(obj);
+    } else {
+      obj.x = nnum(obj.x) + dx;
+      obj.y = nnum(obj.y) + dy;
+    }
     addLocal(row.layer, row.key, obj);
     const field = row.key === 'tokens' ? 'token' : row.key === 'shapes' ? 'shape' : row.key === 'texts' ? 'text' : row.key === 'images' ? 'image' : 'stroke';
     ops.push({ kind: 'put' + field[0].toUpperCase() + field.slice(1), layer: row.layer, [field]: obj });
@@ -2638,6 +2730,103 @@ function previewShape(a, b) {
     ? `<ellipse cx="${x + side / 2}" cy="${y + side / 2}" rx="${side / 2}" ry="${side / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${M.width}" opacity="${op}"/>`
     : `<rect x="${x}" y="${y}" width="${side}" height="${side}" fill="${fill}" stroke="${stroke}" stroke-width="${M.width}" opacity="${op}"/>`;
 }
+function polySnapCheck(poly, world, shiftKey) {
+  const raw = shiftKey ? snapToGrid(world) : { x: world.x, y: world.y };
+  if (poly && poly.points.length >= 3) {
+    const p0 = poly.points[0];
+    const scale = M.cam.s || 1;
+    const distRaw = Math.hypot((world.x - p0[0]) * scale, (world.y - p0[1]) * scale);
+    const distSnap = Math.hypot((raw.x - p0[0]) * scale, (raw.y - p0[1]) * scale);
+    if (distRaw <= 16 || distSnap <= 16) {
+      return { x: p0[0], y: p0[1], snapStart: true };
+    }
+  }
+  return { x: raw.x, y: raw.y, snapStart: false };
+}
+function previewPolygon(shiftKey = M.shiftDown) {
+  const g = previewHost();
+  if (!g) return;
+  const poly = M.poly;
+  if (!poly || !poly.points.length) { g.innerHTML = ''; return; }
+  const pts = poly.points;
+  const cur = poly.cursor;
+  const snapStart = Boolean(poly.snapStart);
+  const stroke = hexOk(M.color) ? M.color : '#38bdf8';
+  const fill = hexOk(M.fill) ? M.fill : 'none';
+  const op = objOpacity({ opacity: M.opacity });
+  const inv = 1 / (M.cam.s || 1);
+  const allPts = cur && !snapStart ? [...pts, [cur.x, cur.y]] : pts;
+  const polyStr = allPts.map((p) => `${Math.round(p[0] * 10) / 10},${Math.round(p[1] * 10) / 10}`).join(' ');
+  const fixedStr = pts.map((p) => `${Math.round(p[0] * 10) / 10},${Math.round(p[1] * 10) / 10}`).join(' ');
+  const parts = [];
+  if (fill !== 'none' && allPts.length >= 3) {
+    parts.push(`<polygon points="${polyStr}" fill="${fill}" fill-opacity="${Math.round(op * 65) / 100}" stroke="none"/>`);
+  }
+  if (pts.length >= 2) {
+    parts.push(`<polyline points="${fixedStr}" fill="none" stroke="${stroke}" stroke-width="${M.width}" stroke-opacity="${op}" stroke-linecap="round" stroke-linejoin="round"/>`);
+  }
+  if (cur) {
+    const last = pts[pts.length - 1];
+    const dash = snapStart ? '' : ` stroke-dasharray="${Math.round(8 * inv)} ${Math.round(6 * inv)}"`;
+    parts.push(`<line x1="${Math.round(last[0] * 10) / 10}" y1="${Math.round(last[1] * 10) / 10}" x2="${Math.round(cur.x * 10) / 10}" y2="${Math.round(cur.y * 10) / 10}" stroke="${stroke}" stroke-width="${M.width}" stroke-opacity="${op}" stroke-linecap="round"${dash}/>`);
+  }
+  const dotR = Math.max(2.5, 3.5 * inv);
+  for (let i = 1; i < pts.length; i++) {
+    parts.push(`<circle cx="${Math.round(pts[i][0] * 10) / 10}" cy="${Math.round(pts[i][1] * 10) / 10}" r="${dotR}" fill="${stroke}" fill-opacity="0.7" stroke="#ffffff" stroke-width="${1.2 * inv}"/>`);
+  }
+  const p0 = pts[0];
+  const haloR = (snapStart ? 13 : 9) * inv;
+  const startR = (snapStart ? 6.5 : 4.8) * inv;
+  const startRingColor = snapStart ? '#22c55e' : stroke;
+  parts.push(`<circle cx="${Math.round(p0[0] * 10) / 10}" cy="${Math.round(p0[1] * 10) / 10}" r="${haloR}" fill="${startRingColor}" fill-opacity="${snapStart ? 0.28 : 0.14}" stroke="${startRingColor}" stroke-width="${(snapStart ? 2.2 : 1.4) * inv}" stroke-opacity="${snapStart ? 0.95 : 0.6}"/>`);
+  parts.push(`<circle cx="${Math.round(p0[0] * 10) / 10}" cy="${Math.round(p0[1] * 10) / 10}" r="${startR}" fill="${snapStart ? '#22c55e' : '#ffffff'}" stroke="${startRingColor}" stroke-width="${1.8 * inv}"/>`);
+  if (shiftKey && cur && !snapStart) {
+    parts.push(`<circle cx="${Math.round(cur.x * 10) / 10}" cy="${Math.round(cur.y * 10) / 10}" r="${4 * inv}" fill="none" stroke="#38bdf8" stroke-width="${1.6 * inv}"/>`);
+  }
+  g.innerHTML = parts.join('');
+}
+function cancelPolygon() {
+  if (!M.poly) return;
+  M.poly = null;
+  previewLine(null);
+}
+function finishPolygon(closed) {
+  const poly = M.poly;
+  if (!poly) return;
+  M.poly = null;
+  previewLine(null);
+  const pts = copyPts(poly.points);
+  if (pts.length < 2) return;
+  const layer = poly.layer || M.layer;
+  const shape = {
+    id: newId('shp_'),
+    kind: 'polygon',
+    points: pts,
+    closed: Boolean(closed && pts.length >= 3),
+    x: 0,
+    y: 0,
+    w: 16,
+    h: 16,
+    color: M.color,
+    fill: M.fill,
+    width: M.width,
+    opacity: objOpacity({ opacity: M.opacity }),
+    owner: low(CLOUD.currentUser),
+    seq: 1,
+    z: 0,
+    rot: 0
+  };
+  syncPolyBounds(shape);
+  addLocal(layer, 'shapes', shape);
+  fillWorld();
+  commit({ kind: 'putShape', layer, shape });
+  rememberNew(layer, shape.id, 'shape');
+}
+function flushPolygonIfOpen() {
+  if (!M.poly) return;
+  if (M.poly.points.length >= 2) finishPolygon(false);
+  else cancelPolygon();
+}
 function parkFloat(el) {
   const stage = $('mapStage');
   if (stage && el && el.parentElement !== stage) stage.appendChild(el);
@@ -2774,10 +2963,12 @@ function hitAt(world) {
     }
     return false;
   };
-  const inside = (obj, kind) => kind === 'stroke' ? nearStroke(obj) : (() => {
+  const inside = (obj, kind) => {
+    if (kind === 'stroke') return nearStroke(obj);
+    if (isPolyShape(obj, kind)) return pointNearPoly(obj, world);
     const b = boxOf(obj, kind);
     return world.x >= b.x - slop && world.x <= b.x + b.w + slop && world.y >= b.y - slop && world.y <= b.y + b.h + slop;
-  })();
+  };
   const scan = (layer) => {
     const bag = layerDoc(layer);
     if (!bag) return null;
@@ -2872,7 +3063,7 @@ function startSingle(e) {
           kind: h.kind,
           layer: h.layer,
           origin: { x: h.obj.x, y: h.obj.y },
-          points0: h.kind === 'stroke' ? copyPts(h.obj.points) : null,
+          points0: hasPointGeom(h.obj, h.kind) ? copyPts(h.obj.points) : null,
           before: cloneJson(h.obj)
         };
       }).filter(Boolean);
@@ -2883,7 +3074,7 @@ function startSingle(e) {
         layer: found.layer,
         start: world,
         origin: { x: found.obj.x, y: found.obj.y },
-        points0: found.kind === 'stroke' ? copyPts(found.obj.points) : null,
+        points0: hasPointGeom(found.obj, found.kind) ? copyPts(found.obj.points) : null,
         before: cloneJson(found.obj),
         items,
         clickReset: (alreadyInMulti && !found.obj.groupId) ? grpIds : null,
@@ -2908,11 +3099,45 @@ function startSingle(e) {
     gesture = { type: 'marquee', pointerId: e.pointerId, start: world };
     return;
   }
-  if (M.tool === 'paint' || M.tool === 'erase') {
-    gesture = { type: M.tool, pointerId: e.pointerId, points: [[world.x, world.y]], moved: false, layer: M.layer };
+  if (M.tool === 'paint') {
+    const sp = e.shiftKey ? snapToGrid(world) : world;
+    gesture = {
+      type: 'paint',
+      pointerId: e.pointerId,
+      points: [[sp.x, sp.y]],
+      startPt: [sp.x, sp.y],
+      straight: Boolean(e.shiftKey),
+      moved: false,
+      layer: M.layer
+    };
+    return;
+  }
+  if (M.tool === 'erase') {
+    gesture = { type: 'erase', pointerId: e.pointerId, points: [[world.x, world.y]], moved: false, layer: M.layer };
     return;
   }
   if (M.tool === 'shape') {
+    if (M.shapeKind === 'polygon') {
+      if (!M.poly) {
+        const pt = e.shiftKey ? snapToGrid(world) : { x: world.x, y: world.y };
+        M.poly = { points: [[pt.x, pt.y]], layer: M.layer, cursor: { x: pt.x, y: pt.y }, snapStart: false };
+        previewPolygon(e.shiftKey);
+      } else {
+        const snap = polySnapCheck(M.poly, world, e.shiftKey);
+        if (snap.snapStart) {
+          finishPolygon(true);
+        } else {
+          const last = M.poly.points[M.poly.points.length - 1];
+          if (Math.hypot(snap.x - last[0], snap.y - last[1]) >= 2) {
+            M.poly.points.push([snap.x, snap.y]);
+          }
+          M.poly.cursor = { x: snap.x, y: snap.y };
+          M.poly.snapStart = false;
+          previewPolygon(e.shiftKey);
+        }
+      }
+      return;
+    }
     gesture = { type: 'shape', pointerId: e.pointerId, start: world, moved: false, layer: M.layer };
     return;
   }
@@ -2966,6 +3191,19 @@ function onPointerDown(e) {
   flushStyleDraft();
   M.stageFocused = true;
   if (e.button === 1) { beginPan(e); return; }
+  if (e.button === 2 && (M.tool === 'select' || M.tool === 'nav')) {
+    if (e.target.closest('.map-pop,.map-menu,.map-ask,button,a,input,select,textarea')) return;
+    const world = eventToWorld(e);
+    const rawHit = hitAt(world);
+    const hasLayerObj = Boolean(rawHit && (rawHit.kind !== 'token' || canControlToken(rawHit.obj)));
+    if (!hasLayerObj) {
+      const menu = $('mapMenu');
+      if (menu) menu.hidden = true;
+      beginPan(e);
+      if (gesture) gesture.rightPan = true;
+      return;
+    }
+  }
   if (e.button !== 0) return;
   if (e.target.closest('.map-pop,.map-menu,.map-ask')) return;
   if (e.target.closest('button,a,input,select,textarea')) return;
@@ -2973,7 +3211,7 @@ function onPointerDown(e) {
   if (handle && selected()) {
     e.preventDefault();
     const hit = selected();
-    gesture = { type: handle.dataset.h === 'rot' ? 'rotate' : 'resize', handle: handle.dataset.h, pointerId: e.pointerId, id: hit.obj.id, layer: hit.layer, kind: hit.kind, box: boxOf(hit.obj, hit.kind), points0: hit.kind === 'stroke' ? copyPts(hit.obj.points) : null };
+    gesture = { type: handle.dataset.h === 'rot' ? 'rotate' : 'resize', handle: handle.dataset.h, pointerId: e.pointerId, id: hit.obj.id, layer: hit.layer, kind: hit.kind, box: boxOf(hit.obj, hit.kind), points0: hasPointGeom(hit.obj, hit.kind) ? copyPts(hit.obj.points) : null };
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     return;
   }
@@ -2987,6 +3225,15 @@ function onPointerDown(e) {
   startSingle(e);
 }
 function onPointerMove(e) {
+  if (M.poly && !gesture && e.target.closest('#mapStage')) {
+    const world = eventToWorld(e);
+    M.pointer = world;
+    M.shiftDown = Boolean(e.shiftKey);
+    const snap = polySnapCheck(M.poly, world, e.shiftKey);
+    M.poly.cursor = { x: snap.x, y: snap.y };
+    M.poly.snapStart = snap.snapStart;
+    previewPolygon(e.shiftKey);
+  }
   if (!pointers.has(e.pointerId)) return;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (gesture?.type === 'deck-resize' && gesture.pointerId === e.pointerId) {
@@ -3049,7 +3296,7 @@ function onPointerMove(e) {
       let deg = Math.round(Math.atan2(world.y - cy, world.x - cx) * 180 / Math.PI + 90);
       if (e.shiftKey) deg = Math.round(deg / 15) * 15;
       found.obj.rot = deg;
-      if (found.kind === 'stroke') paintStrokeEl(found.obj);
+      if (hasPointGeom(found.obj, found.kind)) paintPointsEl(found.obj, found.kind);
       else positionHit(found.obj.id, found.obj, found.kind);
     } else {
       const handle = gesture.handle;
@@ -3068,9 +3315,9 @@ function onPointerMove(e) {
         w = side;
         h = side;
       }
-      if (found.kind === 'stroke' && gesture.points0) fitStroke(found.obj, gesture.points0, { x, y, w, h });
+      if (hasPointGeom(found.obj, found.kind) && gesture.points0) fitStroke(found.obj, gesture.points0, { x, y, w, h });
       else { found.obj.x = x; found.obj.y = y; found.obj.w = w; found.obj.h = h; }
-      if (found.kind === 'stroke') paintStrokeEl(found.obj);
+      if (hasPointGeom(found.obj, found.kind)) paintPointsEl(found.obj, found.kind);
       else positionHit(found.obj.id, found.obj, found.kind);
     }
     gesture.moved = true;
@@ -3087,9 +3334,9 @@ function onPointerMove(e) {
       const f = findObj(it.layer, it.id);
       if (!f) return;
       if (it.id === gesture.id) primary = f;
-      if (f.kind === 'stroke' && it.points0) {
+      if (hasPointGeom(f.obj, f.kind) && it.points0) {
         shiftStroke(f.obj, it.points0, dx, dy);
-        paintStrokeEl(f.obj);
+        paintPointsEl(f.obj, f.kind);
       } else {
         f.obj.x = it.origin.x + dx;
         f.obj.y = it.origin.y + dy;
@@ -3106,13 +3353,34 @@ function onPointerMove(e) {
     }
     return;
   }
-  if (gesture.type === 'paint' || gesture.type === 'erase') {
+  if (gesture.type === 'paint') {
+    if (e.shiftKey) {
+      if (!gesture.straight) {
+        gesture.straight = true;
+        const sp = snapToGrid({ x: gesture.startPt[0], y: gesture.startPt[1] });
+        gesture.startPt = [sp.x, sp.y];
+      }
+      const ep = snapToGrid(world);
+      gesture.points = [gesture.startPt, [ep.x, ep.y]];
+      gesture.moved = Math.hypot(ep.x - gesture.startPt[0], ep.y - gesture.startPt[1]) >= 2;
+      previewLine(gesture.points, M.color, M.width);
+      return;
+    }
+    if (gesture.straight) gesture.straight = false;
     const last = gesture.points[gesture.points.length - 1];
     if (Math.hypot(world.x - last[0], world.y - last[1]) >= 2) {
       gesture.points.push([world.x, world.y]);
       gesture.moved = true;
-      if (gesture.type === 'paint') previewLine(gesture.points, M.color, M.width);
-      if (gesture.type === 'erase') eraseAlong(gesture);
+      previewLine(gesture.points, M.color, M.width);
+    }
+    return;
+  }
+  if (gesture.type === 'erase') {
+    const last = gesture.points[gesture.points.length - 1];
+    if (Math.hypot(world.x - last[0], world.y - last[1]) >= 2) {
+      gesture.points.push([world.x, world.y]);
+      gesture.moved = true;
+      eraseAlong(gesture);
     }
     return;
   }
@@ -3194,7 +3462,9 @@ function eraseAlong(g) {
       if (!obj || g.ids.has(obj.id)) return;
       const hit = kind === 'stroke'
         ? pointNearStroke(obj, p)
-        : p.x >= obj.x && p.x <= obj.x + (obj.w || 0) && p.y >= obj.y && p.y <= obj.y + (obj.h || 0);
+        : (isPolyShape(obj, kind)
+          ? pointNearPoly(obj, p)
+          : p.x >= obj.x && p.x <= obj.x + (obj.w || 0) && p.y >= obj.y && p.y <= obj.y + (obj.h || 0));
       if (!hit) return;
       g.ids.add(obj.id);
       added = true;
@@ -3301,11 +3571,11 @@ function finishPointer(e) {
       list.forEach((it) => {
         const f = findObj(it.layer, it.id);
         if (!f) return;
-        if (f.kind === 'stroke' && f.obj.points) {
+        if (hasPointGeom(f.obj, f.kind) && f.obj.points) {
           if (adjX || adjY) shiftStroke(f.obj, f.obj.points, adjX, adjY);
           f.obj.seq = (f.obj.seq || 0) + 1;
-          paintStrokeEl(f.obj);
-          const box = boxOf(f.obj, 'stroke');
+          paintPointsEl(f.obj, f.kind);
+          const box = boxOf(f.obj, f.kind);
           ops.push({ kind: 'resize', layer: it.layer, id: it.id, x: box.x, y: box.y, w: box.w, h: box.h, points: f.obj.points, seq: f.obj.seq });
         } else {
           f.obj.x = nnum(f.obj.x) + adjX;
@@ -3321,17 +3591,17 @@ function finishPointer(e) {
       syncPop();
       if (undos.length) pushUndo(undos);
       commitSequential(ops);
-    } else if (found && g.moved && found.kind === 'stroke' && g.points0) {
-      const live = boxOf(found.obj, 'stroke');
+    } else if (found && g.moved && hasPointGeom(found.obj, found.kind) && g.points0) {
+      const live = boxOf(found.obj, found.kind);
       const free = e.altKey || !M.scene?.settings?.gridOn;
       const sx = free ? live.x : Math.round(live.x / CELL) * CELL;
       const sy = free ? live.y : Math.round(live.y / CELL) * CELL;
       shiftStroke(found.obj, found.obj.points, sx - live.x, sy - live.y);
       found.obj.seq = (found.obj.seq || 0) + 1;
-      paintStrokeEl(found.obj);
+      paintPointsEl(found.obj, found.kind);
       syncMask();
       if (g.before) pushUndo([{ layer: g.layer, id: g.id, kind: g.kind, obj: g.before }]);
-      const box = boxOf(found.obj, 'stroke');
+      const box = boxOf(found.obj, found.kind);
       commit({ kind: 'resize', layer: g.layer, id: g.id, x: box.x, y: box.y, w: box.w, h: box.h, points: found.obj.points, seq: found.obj.seq });
     } else if (found && g.moved) {
       const box = snapBox(boxOf(found.obj, found.kind), e.altKey || !M.scene?.settings?.gridOn);
@@ -3387,8 +3657,9 @@ function finishPointer(e) {
     fillWorld();
     syncMask();
     syncPop();
-  } else if (g.type === 'paint' && g.points.length >= 2) {
-    commitPaint(g.points, g.layer || M.layer);
+  } else if (g.type === 'paint') {
+    if (g.moved && g.points.length >= 2) commitPaint(g.points, g.layer || M.layer);
+    else previewLine(null);
   } else if (g.type === 'erase') {
     const ids = [...(g.ids || [])];
     previewLine(null);
@@ -3400,13 +3671,13 @@ function finishPointer(e) {
   } else if (g.type === 'rotate' || g.type === 'resize') {
     const found = findObj(g.layer, g.id);
     if (found && g.moved) {
-      if (g.type === 'resize' && found.kind === 'stroke' && g.points0) {
-        const live = boxOf(found.obj, 'stroke');
+      if (g.type === 'resize' && hasPointGeom(found.obj, found.kind) && g.points0) {
+        const live = boxOf(found.obj, found.kind);
         fitStroke(found.obj, g.points0, snapBox(live, e.altKey || !M.scene?.settings?.gridOn));
       } else if (g.type === 'resize') writeBox(found.obj, found.kind, snapBox(boxOf(found.obj, found.kind), e.altKey || !M.scene?.settings?.gridOn));
       found.obj.seq = (found.obj.seq || 0) + 1;
       const box = boxOf(found.obj, found.kind);
-      commit({ kind: 'resize', layer: g.layer, id: found.obj.id, x: found.obj.x || box.x, y: found.obj.y || box.y, w: found.obj.w || box.w, h: found.obj.h || box.h, rot: found.obj.rot || 0, points: found.kind === 'stroke' ? found.obj.points : undefined, seq: found.obj.seq });
+      commit({ kind: 'resize', layer: g.layer, id: found.obj.id, x: found.obj.x || box.x, y: found.obj.y || box.y, w: found.obj.w || box.w, h: found.obj.h || box.h, rot: found.obj.rot || 0, points: hasPointGeom(found.obj, found.kind) ? found.obj.points : undefined, seq: found.obj.seq });
       fillWorld();
     }
   } else if (g.type === 'measure') {
@@ -3418,13 +3689,16 @@ function finishPointer(e) {
       M.stickyMeasure = { a: g.start, b: world, color: M.color };
       broadcast({ kind: 'measure', a: g.start, b: world, color: M.color, sticky: true }, { ephemeral: true });
     }
-  } else if (g.type === 'pan' && !g.moved && M.tool === 'select') {
-    M.selectedId = '';
-    M.sel = [];
-    hideFloats();
-    syncChrome();
-    syncPop();
-    fillSide();
+  } else if (g.type === 'pan') {
+    if (g.rightPan) M.suppressCtxUntil = Date.now() + 300;
+    if (!g.rightPan && !g.moved && M.tool === 'select') {
+      M.selectedId = '';
+      M.sel = [];
+      hideFloats();
+      syncChrome();
+      syncPop();
+      fillSide();
+    }
   }
   if (reloadQueued && !holdLoads) { reloadQueued = false; reload({ quiet: true }); }
   syncMask();
@@ -3488,6 +3762,7 @@ function onClick(e) {
       }
       return;
     }
+    if (nextKind !== 'polygon') flushPolygonIfOpen();
     M.shapeKind = nextKind;
     syncChrome();
     return;
@@ -3710,6 +3985,7 @@ function onClick(e) {
   }
   if (act === 'tool') {
     flushStyleDraft();
+    flushPolygonIfOpen();
     M.tool = b.dataset.tool;
     if (M.tool !== 'select') {
       M.selectedId = '';
@@ -3725,6 +4001,7 @@ function onClick(e) {
   }
   if (act === 'layer') {
     flushStyleDraft();
+    flushPolygonIfOpen();
     M.layer = b.dataset.layer;
     if (!findObj(M.layer, M.selectedId)) { M.selectedId = ''; M.sel = (M.sel || []).filter((id) => findObj(M.layer, id)); hideFloats(); }
     syncChrome();
@@ -4245,7 +4522,35 @@ function updateTokenPerm(kind, id, perm) {
     fillSide();
   });
 }
+function syncShiftPreview(shiftOn) {
+  M.shiftDown = Boolean(shiftOn);
+  if (M.poly && M.pointer) {
+    const snap = polySnapCheck(M.poly, M.pointer, M.shiftDown);
+    M.poly.cursor = { x: snap.x, y: snap.y };
+    M.poly.snapStart = snap.snapStart;
+    previewPolygon(M.shiftDown);
+  }
+  if (gesture?.type === 'paint' && M.pointer) {
+    if (M.shiftDown) {
+      if (!gesture.straight) {
+        gesture.straight = true;
+        const sp = snapToGrid({ x: gesture.startPt[0], y: gesture.startPt[1] });
+        gesture.startPt = [sp.x, sp.y];
+      }
+      const ep = snapToGrid(M.pointer);
+      gesture.points = [gesture.startPt, [ep.x, ep.y]];
+      gesture.moved = Math.hypot(ep.x - gesture.startPt[0], ep.y - gesture.startPt[1]) >= 2;
+      previewLine(gesture.points, M.color, M.width);
+    } else if (gesture.straight) {
+      gesture.straight = false;
+    }
+  }
+}
+function onKeyUp(e) {
+  if (e.key === 'Shift') syncShiftPreview(false);
+}
 function onKey(e) {
+  if (e.key === 'Shift') syncShiftPreview(true);
   if (e.target?.dataset?.map === 'mfld-name' && (e.key === 'Enter' || e.key === 'Escape')) {
     e.preventDefault();
     if (e.key === 'Enter') saveMapFolderName(e.target.dataset.id, e.target.value);
@@ -4256,6 +4561,12 @@ function onKey(e) {
     e.preventDefault();
     if (e.key === 'Enter') saveSectionName(e.target.dataset.id, e.target.value);
     else { M.secEdit = ''; $('mapSide').dataset.sig = ''; fillSide(); }
+    return;
+  }
+  if (M.poly && (e.key === 'Enter' || e.key === 'Escape') && !e.target.closest('input,textarea,select,[contenteditable="true"]')) {
+    e.preventDefault();
+    if (M.poly.points.length >= 2) finishPolygon(false);
+    else cancelPolygon();
     return;
   }
   if (e.key === 'Escape') {
@@ -4295,8 +4606,8 @@ function onKey(e) {
   }
   if ((e.ctrlKey || e.metaKey) && key === 'c') { e.preventDefault(); copySel(); return; }
   if ((e.ctrlKey || e.metaKey) && key === 'v') { e.preventDefault(); pasteAt(M.pointer); return; }
-  if (!e.ctrlKey && !e.metaKey && key === 'c') { flushStyleDraft(); M.tool = 'select'; syncChrome(); return; }
-  if (!e.ctrlKey && !e.metaKey && key === 'v') { flushStyleDraft(); M.tool = 'nav'; M.selectedId = ''; M.sel = []; M.gear = false; hideFloats(); syncMask(); syncPop(); syncChrome(); return; }
+  if (!e.ctrlKey && !e.metaKey && key === 'c') { flushStyleDraft(); flushPolygonIfOpen(); M.tool = 'select'; syncChrome(); return; }
+  if (!e.ctrlKey && !e.metaKey && key === 'v') { flushStyleDraft(); flushPolygonIfOpen(); M.tool = 'nav'; M.selectedId = ''; M.sel = []; M.gear = false; hideFloats(); syncMask(); syncPop(); syncChrome(); return; }
   if (e.key === 'Delete' || e.key === 'Backspace') {
     flushStyleDraft();
     const pairs = [...new Set([M.selectedId, ...(M.sel || [])].filter(Boolean))].map((id) => {
@@ -4775,6 +5086,8 @@ function bind() {
   mount.addEventListener('pointerup', (e) => { if (touchDrag && e.pointerId === touchDrag.pointerId) finishTouchDrag(e, false); });
   mount.addEventListener('pointercancel', (e) => { if (touchDrag && e.pointerId === touchDrag.pointerId) finishTouchDrag(e, true); });
   mount.addEventListener('contextmenu', (e) => {
+    if (Date.now() < (M.suppressCtxUntil || 0)) { e.preventDefault(); return; }
+    if (M.poly && e.target.closest('#mapStage')) { e.preventDefault(); return; }
     if (M.tool === 'measure' && e.shiftKey && e.target.closest('#mapStage')) {
       e.preventDefault();
       const world = eventToWorld(e);
@@ -4906,6 +5219,7 @@ function bind() {
     fillDeck();
   }, true);
   document.addEventListener('keydown', onKey);
+  document.addEventListener('keyup', onKeyUp);
   window.addEventListener('resize', () => { if (M.deckOpen) applyDeckHeight(); });
   offLive = onLiveMapEvent(onLive);
   pollTimer = setInterval(() => { if (!document.hidden && !gesture) reload({ quiet: true }); }, 5000);

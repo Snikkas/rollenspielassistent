@@ -270,8 +270,14 @@ export function optMarkup(c) {
     return optShell(`<p class="map-note">Lineal</p>${colors}<div class="map-widths">${widths(c)}</div><div class="map-widths">${modes}</div>${c.measureMode === 'angle' ? `<div class="map-widths">${angles}</div><label class="map-note">Eigener Winkel <input id="mapAngle" class="inp" inputmode="decimal" value="${c.measureAngle}" maxlength="3">°</label>` : ''}<p class="map-note">Shift hält die Kette. Rechtsklick setzt den nächsten Punkt.</p>`, editAttr);
   }
   if (tool === 'shape') {
-    return optShell(`<p class="map-note">${c.editing ? '✏️ Form bearbeiten' : 'Form'}</p>
-      <div class="map-widths"><button type="button" class="btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect">Quadrat</button><button type="button" class="btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle">Kreis</button></div>
+    const kindBtns = c.editing && c.shapeKind === 'polygon'
+      ? ''
+      : `<div class="map-widths"><button type="button" class="btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect">Quadrat</button><button type="button" class="btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle">Kreis</button>${c.editing ? '' : `<button type="button" class="btn ${c.shapeKind === 'polygon' ? 'on' : ''}" data-map="shape-kind" data-kind="polygon">Polygon</button>`}</div>`;
+    const polyHint = !c.editing && c.shapeKind === 'polygon'
+      ? '<p class="map-note">Linksklick setzt Punkte · Shift = Raster · Startpunkt schließt · Enter/Esc beendet.</p>'
+      : '';
+    return optShell(`<p class="map-note">${c.editing ? (c.shapeKind === 'polygon' ? '✏️ Polygon bearbeiten' : '✏️ Form bearbeiten') : 'Form'}</p>
+      ${kindBtns}${polyHint}
       <p class="map-note">Rand</p>${colors}
       <label class="map-check"><input type="checkbox" data-map="stroke-clear" ${c.strokeClear ? 'checked' : ''}>Rand transparent</label>
       <p class="map-note">Füllung</p>${fillColors}
@@ -288,7 +294,7 @@ export function optMarkup(c) {
       <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="underline" ${c.underline ? 'checked' : ''}>Unterstrichen</label>`, editAttr);
   }
   if (tool === 'paint' || tool === 'stroke') {
-    return optShell(`<p class="map-note">${c.editing ? '✏️ Pinselstrich bearbeiten' : `Malen${editTag}`}</p>${colors}${opHtml}<p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>`, editAttr);
+    return optShell(`<p class="map-note">${c.editing ? '✏️ Pinselstrich bearbeiten' : `Malen${editTag}`}</p>${colors}${opHtml}<p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>${c.editing ? '' : '<p class="map-note">Shift gedrückt halten = gerade Linie am Raster.</p>'}`, editAttr);
   }
   return '';
 }

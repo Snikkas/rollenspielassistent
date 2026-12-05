@@ -193,6 +193,7 @@ function publicImage(im) {
   return out;
 }
 function publicShape(s) {
+  const kind = s?.kind === "circle" ? "circle" : (s?.kind === "polygon" ? "polygon" : "rect");
   const out = {
     id: String(s?.id || ""),
     owner: low(s?.owner),
@@ -202,13 +203,34 @@ function publicShape(s) {
     h: clamp(int(s?.h, 64), 8, 8192),
     color: (s?.color === "" || s?.color === "transparent") ? "transparent" : (hexOk(s?.color) ? s.color : "#38bdf8"),
     fill: hexOk(s?.fill) ? s.fill : "",
-    kind: s?.kind === "circle" ? "circle" : "rect",
+    kind,
     width: clamp(int(s?.width, 3), 1, 48),
     opacity: clamp(Math.round(num(s?.opacity, 1) * 100) / 100, 0.05, 1),
     z: clamp(int(s?.z, 0), -100000, 100000),
     rot: clamp(Math.round(num(s?.rot, 0)), -360, 360),
     seq: int(s?.seq, 0)
   };
+  if (kind === "polygon") {
+    const pts = Array.isArray(s?.points) ? s.points.slice(0, MAX_POINTS).map((p) => [
+      clamp(Math.round(num(p?.[0], 0)), -20000, 20000),
+      clamp(Math.round(num(p?.[1], 0)), -20000, 20000)
+    ]) : [];
+    out.points = pts;
+    out.closed = Boolean(s?.closed);
+    if (pts.length) {
+      let minX = pts[0][0], maxX = pts[0][0], minY = pts[0][1], maxY = pts[0][1];
+      for (const p of pts) {
+        if (p[0] < minX) minX = p[0];
+        if (p[0] > maxX) maxX = p[0];
+        if (p[1] < minY) minY = p[1];
+        if (p[1] > maxY) maxY = p[1];
+      }
+      out.x = clamp(minX - 8, -20000, 20000);
+      out.y = clamp(minY - 8, -20000, 20000);
+      out.w = clamp(Math.round(maxX - minX + 16), 16, 8192);
+      out.h = clamp(Math.round(maxY - minY + 16), 16, 8192);
+    }
+  }
   if (idOk(s?.groupId)) out.groupId = s.groupId;
   return out;
 }
@@ -240,7 +262,7 @@ function onBoard(obj, kind, clip) {
   let y = num(obj?.y, 0);
   let w = num(obj?.w, 64);
   let h = num(obj?.h, 64);
-  if (kind === "stroke") {
+  if (kind === "stroke" || (kind === "shape" && obj?.kind === "polygon")) {
     const pts = obj?.points || [];
     if (!pts.length) return false;
     x = pts[0][0];
@@ -1062,7 +1084,9 @@ async function applyBagOp(bag, op, kind, auth, index) {
     if (kind === "resize") {
       hit.obj.w = clamp(int(op.w, hit.obj.w || 64), 8, 8192);
       hit.obj.h = clamp(int(op.h, hit.obj.h || 64), 8, 8192);
-      if (Array.isArray(op.points) && hit.key === "strokes") hit.obj.points = publicStroke({ points: op.points }).points;
+      if (Array.isArray(op.points) && (hit.key === "strokes" || (hit.key === "shapes" && hit.obj.kind === "polygon"))) {
+        hit.obj.points = publicStroke({ points: op.points }).points;
+      }
     }
     hit.obj.seq = seq;
     return null;
@@ -1163,6 +1187,7 @@ async function applyBagOp(bag, op, kind, auth, index) {
   if (kind === "putShape") {
     const s = publicShape(op.shape || {});
     if (!idOk(s.id)) return json({ error: "Ungültige Form." }, 400);
+    if (s.kind === "polygon" && (!Array.isArray(s.points) || s.points.length < 2)) return json({ error: "Polygon braucht mindestens 2 Punkte." }, 400);
     return putCapped(bag.shapes, s, MAX_SHAPES, auth, "Formen");
   }
   if (kind === "putText") {
