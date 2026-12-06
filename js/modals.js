@@ -877,6 +877,11 @@ export function formatPwLibImportToast(res,label=''){
   const base=parts.length?`${pfx}${parts.join(', ')}`:`${pfx}Keine neuen Einträge importiert`;
   return extras.length?`${base} • ${extras.join(' • ')}`:base;
 }
+export function clearPwLibSelection(){
+  PWLIB.selSecIds={};
+  PWLIB.selPwIds={};
+  PWLIB.selAugIds={};
+}
 export function renderPwLibImportOptsHtml(){
   const flatSecs=getPwSecOptionsFlat();
   return `<div class="subcard p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
