@@ -15,7 +15,7 @@ import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, isSecretRollActive, fetchTrashedCharacters
+  updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, isSecretRollActive, fetchTrashedCharacters, renderSheetViewersHtml, noteSheetPresence
 } from './cloud.js';
 import {
   renderDice
@@ -712,6 +712,7 @@ function homeLobbyNavHtml() {
   </div>`;
 }
 export function renderHeader(){
+  noteSheetPresence();
   const liveDiceCnt=getCampaignFilteredDiceFeed().length;
   const iniCampId=getActiveInitiativeCampaignId();
   const iniSt=getCampaignInitiative(iniCampId);
@@ -809,6 +810,7 @@ export function renderHeader(){
           <span aria-hidden="true" class="text-[10px] font-black t-mut shrink-0">${UI.mobileHdrOpen?'▴':'▾'}</span>
         </button>
         <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          ${renderSheetViewersHtml()}
           ${homeLobbyNavHtml()}
           <span class="inline-flex xl:hidden">${renderPhaseToggleHtml(true)}</span>
           <span class="hidden xl:inline-flex">${renderPhaseToggleHtml(false)}</span>

@@ -21,7 +21,7 @@ const LIVE_EVENT_TYPES=new Set([
   'campnote_live','clear_dice','duel_challenge','duel_response','duel_cancel',
   'combat_damage_offer','combat_damage_applied','status_offer','status_applied_sync','initiative_live','initiative_live_ping','initiative_char_sync',
   'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active','resource_live',
-  'status_live','custom_icons_live','token_markers_live'
+  'status_live','custom_icons_live','token_markers_live','sheet_presence','sheet_presence_ping'
 ]);
 const liveMapListeners=new Set();
 export function onLiveMapEvent(fn){
@@ -308,6 +308,8 @@ export function updateLobbyLiveDiceDOM(){
 export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
   if(!rawObj||typeof rawObj!=='object') return;
   if(rawObj.type==='map_op'||rawObj.type==='map_active'){emitLiveMap(rawObj);return;}
+  if(rawObj.type==='sheet_presence'){noteIncomingSheetPresence(rawObj);return;}
+  if(rawObj.type==='sheet_presence_ping'){replySheetPresencePing(rawObj);return;}
   if(rawObj.type==='status_live'){
     const cid=String(rawObj.charId||'').trim();
     if(cid&&Array.isArray(rawObj.activeStatuses)){
@@ -780,12 +782,123 @@ export function initLiveDiceChannel(){
     },4000);
   }
 }
-export function sendLiveBroadcast(payload){
+function postLivePayload(payload, keepalive=false){
   try{if(liveDiceBC) liveDiceBC.postMessage(payload);}catch(e){}
   try{
     const topic=getLiveDiceTopic();
-    fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`,{method:'POST',body:JSON.stringify(payload)}).catch(()=>{});
+    fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`,{method:'POST',body:JSON.stringify(payload),keepalive}).catch(()=>{});
   }catch(e){warnCatch('Live-Broadcast',e);}
+}
+export function sendLiveBroadcast(payload){
+  postLivePayload(payload, false);
+}
+const SHEET_PRESENCE_TTL_MS=36000;
+const SHEET_PRESENCE_GAP_MS=12000;
+const sheetViewers=new Map();
+let presenceWatch='', presenceTimer=0, lastPresencePost=0, lastPingReply=0, presenceLeaveBound=false;
+function presenceCharId(){
+  if(!UI.sheetLoaded||UI.inLobby||UI.inHome||!S?.charId) return '';
+  return String(S.charId).trim();
+}
+function pruneSheetViewers(){
+  const now=Date.now();
+  for(const [key,row] of sheetViewers){
+    if(!row||now-row.ts>SHEET_PRESENCE_TTL_MS) sheetViewers.delete(key);
+  }
+}
+function otherSheetViewers(charId){
+  pruneSheetViewers();
+  const id=String(charId||'').trim();
+  const me=String(CLOUD.currentUser||'').trim().toLowerCase();
+  const names=new Map();
+  for(const row of sheetViewers.values()){
+    if(!row||row.charId!==id) continue;
+    const user=String(row.user||'').trim();
+    if(!user||user.toLowerCase()===me) continue;
+    names.set(user.toLowerCase(), user);
+  }
+  return [...names.values()];
+}
+function presenceAvatar(username){
+  const key=findUserKeyByName(username);
+  if(!key) return '';
+  return String(CLOUD.registry?.users?.[key]?.avatar||'');
+}
+function postSheetPresence(charId, bye){
+  const user=String(CLOUD.currentUser||'').trim();
+  if(!user||!charId) return;
+  postLivePayload({
+    type:'sheet_presence',
+    charId,
+    user,
+    senderTabId:LIVE_TAB_ID,
+    ts:Date.now(),
+    bye:bye?true:undefined
+  }, Boolean(bye));
+}
+function paintSheetViewers(){
+  const el=$('sheetViewers');
+  if(!el) return;
+  const sig=otherSheetViewers(S?.charId).join('\n');
+  if(el.dataset.viewers===sig) return;
+  el.outerHTML=renderSheetViewersHtml();
+  const next=$('sheetViewers');
+  if(next) next.dataset.viewers=sig;
+}
+function noteIncomingSheetPresence(raw){
+  if(!raw||raw.senderTabId===LIVE_TAB_ID) return;
+  const charId=String(raw.charId||'').trim();
+  const tabId=String(raw.senderTabId||'').trim();
+  const user=String(raw.user||'').trim();
+  if(!charId||!tabId||!user) return;
+  const key=charId+'\n'+tabId;
+  if(raw.bye) sheetViewers.delete(key);
+  else sheetViewers.set(key,{charId,user,ts:Date.now()});
+  if(String(S?.charId||'').trim()===charId) paintSheetViewers();
+}
+function replySheetPresencePing(raw){
+  if(!raw||raw.senderTabId===LIVE_TAB_ID) return;
+  const charId=String(raw.charId||'').trim();
+  if(!charId||charId!==presenceWatch) return;
+  const now=Date.now();
+  if(now-lastPingReply<3000) return;
+  lastPingReply=now;
+  postSheetPresence(charId, false);
+}
+export function renderSheetViewersHtml(){
+  const users=otherSheetViewers(S?.charId);
+  if(!users.length) return '<span id="sheetViewers" class="hidden"></span>';
+  const faces=users.slice(0,4).map(name=>{
+    const av=presenceAvatar(name);
+    const face=av?`<img src="${esc(av)}" alt="" class="w-full h-full object-cover"/>`:`<span class="text-[10px] font-black leading-none">${esc(name.slice(0,1).toUpperCase()||'?')}</span>`;
+    return `<span class="w-7 h-7 rounded-full overflow-hidden border-2 border-emerald-400/80 bg-emerald-500/15 inline-flex items-center justify-center shrink-0 shadow-sm" data-tip="${esc(name)} hat diesen Bogen ebenfalls offen">${face}</span>`;
+  }).join('');
+  const extra=users.length>4?`<span class="text-[10px] font-extrabold t-mut px-0.5" data-tip="${esc(users.slice(4).join(', '))}">+${users.length-4}</span>`:'';
+  return `<span id="sheetViewers" class="inline-flex items-center -space-x-1 shrink-0" aria-label="Ebenfalls auf diesem Bogen">${faces}${extra}</span>`;
+}
+export function noteSheetPresence(){
+  if(!presenceLeaveBound&&typeof window!=='undefined'){
+    presenceLeaveBound=true;
+    window.addEventListener('pagehide',()=>{ if(presenceWatch) postSheetPresence(presenceWatch, true); });
+  }
+  const user=String(CLOUD.currentUser||'').trim();
+  const charId=user?presenceCharId():'';
+  if(presenceWatch&&presenceWatch!==charId){
+    postSheetPresence(presenceWatch, true);
+    presenceWatch='';
+  }
+  if(!charId) return;
+  const now=Date.now();
+  if(presenceWatch!==charId){
+    presenceWatch=charId;
+    lastPresencePost=0;
+    postLivePayload({type:'sheet_presence_ping', charId, senderTabId:LIVE_TAB_ID, ts:now});
+  }
+  if(now-lastPresencePost>=SHEET_PRESENCE_GAP_MS){
+    lastPresencePost=now;
+    postSheetPresence(charId, false);
+  }
+  if(!presenceTimer) presenceTimer=setInterval(()=>noteSheetPresence(), SHEET_PRESENCE_GAP_MS);
 }
 export function publishLiveRoll(entry, forcePublic = false){
   if(!entry) return;
