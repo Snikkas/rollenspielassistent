@@ -2211,7 +2211,8 @@ export function tplEquipment(){
     ${ord.map((secKey,sIdx)=>renderEquipCategorySec(secKey,sIdx,ord.length,hzNames,eqH)).join('')}
   </div>
 
-  <section class="card p-3 sm:p-4 space-y-3 min-w-0 mt-8 border-t-0">
+  <div class="mt-20 mb-10 py-4 border-y-2 border-current/30" role="separator" aria-label="Bio und Beschreibung"></div>
+  <section class="card p-3 sm:p-4 space-y-3 min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-2 ${bioSecCol?'':'border-b bdr-line pb-2'}">
       <button type="button" data-action="toggle-t5-sec" data-sec="bioSec" aria-expanded="${!bioSecCol}" class="t1-hdr-title flex-1 min-w-0">
         <span class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${bioSecCol?'▸':'▾'}</span>
