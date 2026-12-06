@@ -4,6 +4,7 @@ import {
 import {
   openCtxMenu, closeCtxMenu, getCampaigns, getActiveCampaigns, getArchivedCampaigns, setActiveCampaign, isUserInCampaign, isGlobalGM, isCampaignMainGM, canManageCampaign, getGmManageableCampaigns, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, isEnemyDiceVisibleInCampaign, getAccessibleCampaigns, getCreatableCampaigns, getUserAvatar, renderUserNamePill, getActiveLiveCampaignId, save, load, S, UI, CLOUD, getCharOwner, getCharCampaignId, canManageChar
 } from './state.js';
+import { isCharLobbyVisible } from './account.js';
 import {
   renderLobbyLiveDiceHtml, getCampaignSharedPages, extractPublicPages, updateCloudCharacterMeta, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, toggleEnemyArchived, cloneEnemyToCampaign, getEnemyFoldersForScope, moveEnemyToFolder
 } from './cloud.js';
@@ -956,7 +957,7 @@ export function tplLobbyScreen(){
   const campGmUsers=Array.isArray(activeCamp?.gmUsers)?activeCamp.gmUsers:[];
   const availCampGMs=knownUsers.filter(u=>!campGmUsers.some(g=>g.toLowerCase()===u.toLowerCase()));
   const heroList=CLOUD.list.filter(ch=>ch&&!isEnemySheet(ch.id));
-  const campCharList=heroList.filter(ch=>getCharCampaignId(ch.id)===activeCampId);
+  const campCharList=heroList.filter(ch=>getCharCampaignId(ch.id)===activeCampId&&isCharLobbyVisible(ch.id));
   const myTotalCnt=CLOUD.currentUser?heroList.filter(ch=>getCharOwner(ch.id).toLowerCase()===CLOUD.currentUser.toLowerCase()).length:0;
   const myCampCnt=CLOUD.currentUser?campCharList.filter(ch=>getCharOwner(ch.id).toLowerCase()===CLOUD.currentUser.toLowerCase()).length:0;
   const visibleList=CLOUD.filterMine&&CLOUD.currentUser?campCharList.filter(ch=>getCharOwner(ch.id).toLowerCase()===CLOUD.currentUser.toLowerCase()||(UI.sheetLoaded&&ch.id===myId)):campCharList;
@@ -1134,14 +1135,14 @@ export function tplLobbyScreen(){
         <div class="md:col-span-4">
           <label class="block text-xs font-extrabold text-emerald-300 mb-1">Kampagnen-Zuordnung</label>
           <select id="selNewCharCamp" class="inp w-full py-2 px-3 text-sm font-bold">
-            ${creatableCamps.map(c=>`<option value="${esc(c.id)}" ${selNewCampId===c.id?'selected':''}>${c.id==='default'?'🌐 Ohne Kampagne / Allgemein (Für alle einsehbar)':`📁 Kampagne: ${esc(c.name)}`}</option>`).join('')}
+            ${creatableCamps.map(c=>`<option value="${esc(c.id)}" ${selNewCampId===c.id?'selected':''}>${c.id==='default'?'🌐 Ohne Kampagne (privat, bis du freigibst)':`📁 Kampagne: ${esc(c.name)} (erst nach Freigabe in der Lobby)`}</option>`).join('')}
           </select>
         </div>
       </div>
       <div class="p-3 rounded-xl bg-black/25 border border-emerald-500/30 text-xs text-emerald-200/95">
         ${hasSpecificCamp
-          ?`💡 Du kannst frei wählen, ob dein Charakter direkt in einer deiner Kampagnen oder im allgemeinen Bereich (ohne Kampagne, für alle einsehbar) landet.`
-          :`ℹ️ Du bist aktuell noch keiner spezifischen Kampagne zugeordnet – dein Charakter wird im allgemeinen Bereich („Ohne Kampagne“, für alle einsehbar) erstellt und fest deinem Account „${esc(CLOUD.currentUser)}“ zugeordnet.`}
+          ?`💡 Neue Charaktere bleiben privat auf deiner Startseite, bis du sie für die Lobby freigibst. Die Kampagne gilt erst, wenn der Bogen freigegeben ist.`
+          :`ℹ️ Der Charakter wird privat deinem Account „${esc(CLOUD.currentUser)}“ zugeordnet. In der Lobby erscheint er erst nach Freigabe.`}
       </div>
       <div class="flex flex-wrap items-center justify-end gap-2.5 pt-1">
         <button type="button" data-action="create-user-char-cancel" class="btn py-2 px-4 text-xs">Abbrechen</button>

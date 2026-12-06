@@ -13,6 +13,7 @@ import {
 import {
   invalidateModsCache, withPoolSync, calcActiveMods, importPowerPackIntoSheet, getLpMax, getMlpMax, getIniTot, getApMax, getMapMax
 } from './calc.js';
+import { applyUserAccountFields, mergeAccountRegistry, markCharPrivate, dropCharAccountMeta } from './account.js';
 
 let cloudSyncTimer=null, liveDiceES=null, liveDiceBC=null, liveDiceTopicCur='', liveDicePollTimer=null, liveFocusListenersBound=false, registryPushInFlight=0, registryPushQueued=false, lastRegistryPushMs=0;
 let pwLibFetchPromise=null;
@@ -952,7 +953,9 @@ export async function syncCloudRegistry(push=false){
     lobbyLogo:String(CLOUD.registry.lobbyLogo??''),
     adminHash:CLOUD.registry.adminHash??'',
     diceClearedAt:toInt(CLOUD.registry.diceClearedAt,0),
-    diceClearedByCamp:clone(CLOUD.registry.diceClearedByCamp||{})
+    diceClearedByCamp:clone(CLOUD.registry.diceClearedByCamp||{}),
+    charLobby:(CLOUD.registry.charLobby&&typeof CLOUD.registry.charLobby==='object')?clone(CLOUD.registry.charLobby):{},
+    charStats:(CLOUD.registry.charStats&&typeof CLOUD.registry.charStats==='object')?clone(CLOUD.registry.charStats):{}
   }):null;
   try{
     const getRes=await fetchJsonNoStore(`${getCloudEndpoint()}?id=${encodeURIComponent(REGISTRY_ID)}`);
@@ -971,6 +974,8 @@ export async function syncCloudRegistry(push=false){
           enemyFolders:reg?.enemyFolders||[],
           initiatives:reg?.initiatives||{},
           users:reg?.users||{},
+          charLobby:reg?.charLobby||{},
+          charStats:reg?.charStats||{},
           gmUsers:reg?.gmUsers||[],
           lobbyLogo:reg?.lobbyLogo||'',
           diceClearedAt:toInt(reg?.diceClearedAt,0),
@@ -1067,6 +1072,7 @@ export async function syncCloudRegistry(push=false){
             }else{
               delete nextU.themePrefs;
             }
+            applyUserAccountFields(nextU, locUser, remUser, push);
             mergedUsers[uk]=nextU;
           }
         });
@@ -1092,6 +1098,7 @@ export async function syncCloudRegistry(push=false){
 
           }
         });
+        const accountMeta=mergeAccountRegistry(rem.registry, localSnap||CLOUD.registry, push, delSet);
         CLOUD.registry={
           users:mergedUsers,
           claims:mergedClaims,
@@ -1108,7 +1115,9 @@ export async function syncCloudRegistry(push=false){
           adminHash:push?(localSnap.adminHash!==''?localSnap.adminHash:(rem.registry.adminHash||'')):(rem.registry.adminHash||CLOUD.registry.adminHash||''),
           diceClearedAt:clrAt,
           diceClearedByCamp:mergedDiceClearedByCamp,
-          diceFeed:CLOUD.diceFeed||[]
+          diceFeed:CLOUD.diceFeed||[],
+          charLobby:accountMeta.charLobby,
+          charStats:accountMeta.charStats
         };
         ensureAllRegistryUsers();
         CLOUD.list=(CLOUD.list||[]).filter(ch=>ch&&!delSet.has(ch.id));
@@ -1726,6 +1735,7 @@ export async function duplicateCharacterSheet(charId){
     }
     if(newOwner) CLOUD.registry.claims[newId]=newOwner;
     CLOUD.registry.charCampaigns[newId]='default';
+    if(!isEnemy) markCharPrivate(newId);
     await syncCloudRegistry(true);
     await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(srcData)});
     await fetchLobbyList(true);
@@ -2621,10 +2631,11 @@ export async function createNewUserCharacter(opts={}){
   CLOUD.registry.claims[S.charId]=CLOUD.currentUser;
   if(!CLOUD.registry.charCampaigns||typeof CLOUD.registry.charCampaigns!=='object') CLOUD.registry.charCampaigns={};
   CLOUD.registry.charCampaigns[S.charId]=targetCampId;
+  markCharPrivate(S.charId);
   CLOUD.newCharOpen=false; CLOUD.newCharName=''; CLOUD.newCharAncestry=''; CLOUD.newCharConcept='';
   setActiveCampaign(targetCampId);
   resetCloudSyncState({clearMeta:true,status:'pending',lastSyncTs:''});
-  UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; hooks.exitLobbyNeutralDice?.();
+  UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; hooks.exitLobbyNeutralDice?.();
   hooks.renderAll?.(false);
   await pushToCloud(false,{forceRegistry:true});
 }
@@ -2745,6 +2756,7 @@ export async function deleteCloudCharacter(id){
     if(CLOUD.registry.publicNotes) delete CLOUD.registry.publicNotes[cid];
     if(CLOUD.registry.enemyMeta) delete CLOUD.registry.enemyMeta[cid];
     delete CLOUD.registry.claims[cid];
+    dropCharAccountMeta(cid);
     if(CLOUD.registry.charCampaigns) delete CLOUD.registry.charCampaigns[cid];
     removeLobbyListItem(cid);
     if(out?.item){
@@ -2864,6 +2876,7 @@ export async function permanentDeleteTrashedCharacter(id){
     recordTrashOverride(cid,'trashed',null);
     if(!Array.isArray(CLOUD.registry.deletedCharIds)) CLOUD.registry.deletedCharIds=[];
     if(!CLOUD.registry.deletedCharIds.includes(cid)) CLOUD.registry.deletedCharIds.push(cid);
+    dropCharAccountMeta(cid);
     removeLobbyListItem(cid);
     CLOUD.trashedList=(CLOUD.trashedList||[]).filter(t=>t&&t.id!==cid);
     if(CLOUD.confirmPermDelTrashId===cid) CLOUD.confirmPermDelTrashId=null;
@@ -2911,6 +2924,7 @@ export async function emptyTrashedCharacters(){
       if(did){
         recordTrashOverride(did,'trashed',null);
         removeLobbyListItem(did);
+        dropCharAccountMeta(did);
         if(!CLOUD.registry.deletedCharIds.includes(did)) CLOUD.registry.deletedCharIds.push(did);
       }
     });
