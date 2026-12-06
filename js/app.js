@@ -62,7 +62,7 @@ import {
   beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
-  openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
+  openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
 } from './modals.js';
 
 function resolveStatusSpecHost(owner, id){
@@ -2112,7 +2112,20 @@ document.addEventListener('click',async e=>{
     }
     case 'move-pw': movePwOrder(el.dataset.id,el.dataset.dir); break;
     case 'move-aug': moveAugOrder(el.dataset.id,el.dataset.dir); break;
-    case 'toggle-pw-man': {const k=el.dataset.kind==='augment'?'augment':'power', it=findPwItem(k,el.dataset.id);if(it){it.showManual=!it.showManual;if(it.showManual&&UI.pwMode!=='edit'){if(!(UI.pwQuickEditIds instanceof Set))UI.pwQuickEditIds=new Set();UI.pwQuickEditIds.add(pwQuickKey(k,it.id));it.collapsed=false;}renderMain();save(false);}break;}
+    case 'toggle-pw-man': {
+      const k=el.dataset.kind==='augment'?'augment':'power', it=findPwItem(k,el.dataset.id);
+      if(!it) break;
+      if(it.manualCost){
+        const d=PW_TIERS[it.tier]||PW_TIERS.marginal;
+        it.manualCost=false; it.showManual=false; it.sp=d.sp; it.msp=d.msp;
+        renderAll(); save(false); toast('Standardkosten wiederhergestellt');
+        break;
+      }
+      it.showManual=!it.showManual;
+      if(it.showManual&&UI.pwMode!=='edit'){if(!(UI.pwQuickEditIds instanceof Set))UI.pwQuickEditIds=new Set();UI.pwQuickEditIds.add(pwQuickKey(k,it.id));it.collapsed=false;}
+      renderMain(); save(false);
+      break;
+    }
     case 'gift-pw': {
       const it=findPwItem(el.dataset.kind,el.dataset.id);
       if(it){
@@ -5736,6 +5749,7 @@ document.addEventListener('click',async e=>{
       PWLIB.openCats={};
       PWLIB.openPacks={};
       PWLIB.openAugFolders={};
+      clearPwLibSelection();
       if(!CLOUD.isAdmin&&PWLIB.tab==='admin') PWLIB.tab='server';
       renderModal();
       fetchPowerLibrary(false);
@@ -5772,6 +5786,7 @@ document.addEventListener('click',async e=>{
       if(!pid) break;
       if(!PWLIB.openPacks) PWLIB.openPacks={};
       const nextOpen=!(el.dataset.open==='1');
+      if(nextOpen&&PWLIB.selectedPackId&&PWLIB.selectedPackId!==pid) clearPwLibSelection();
       PWLIB.openPacks[pid]=nextOpen;
       PWLIB.selectedPackId=nextOpen?pid:(PWLIB.selectedPackId===pid?'':PWLIB.selectedPackId);
       refreshPwLibListDOM();
@@ -5831,7 +5846,8 @@ document.addEventListener('click',async e=>{
       const pk=allPacks.find(p=>p.id===pid);
       if(!pk){toast('⚠️ Paket nicht gefunden.');break;}
       const res=importPowerPackIntoSheet(pk,{targetSectionId:PWLIB.targetSecId,dedupeMode:PWLIB.dedupeMode,allPacks});
-      toast(formatPwLibImportToast(res,pk.name));
+      clearPwLibSelection();
+      if(UI.modal==='powerLibrary') refreshPwLibListDOM();
       break;
     }
     case 'pwlib-import-sec': {
@@ -5841,7 +5857,8 @@ document.addEventListener('click',async e=>{
       if(!pk||!secId){toast('⚠️ Sektion nicht gefunden.');break;}
       const secObj=(pk.sections||[]).find(s=>String(s.id||'')===secId);
       const res=importPowerPackIntoSheet(pk,{targetSectionId:PWLIB.targetSecId,dedupeMode:PWLIB.dedupeMode,onlySectionIds:[secId],allPacks});
-      toast(formatPwLibImportToast(res,secObj?.name||pk.name));
+      clearPwLibSelection();
+      if(UI.modal==='powerLibrary') refreshPwLibListDOM();
       break;
     }
     case 'pwlib-import-selected': {
@@ -5872,7 +5889,8 @@ document.addEventListener('click',async e=>{
       if(!onlySectionIds.length&&!onlyPowerIds.length&&!onlyAugmentIds.length){toast('ℹ️ Bitte zuerst mindestens eine Sektion, Kraft oder ein Augment auswählen.');break;}
       const importPack=extraCrossAugs.length?{...pk,augments:[...(pk.augments||[]),...extraCrossAugs]}:pk;
       const res=importPowerPackIntoSheet(importPack,{targetSectionId:PWLIB.targetSecId,dedupeMode:PWLIB.dedupeMode,onlySectionIds,onlyPowerIds,onlyAugmentIds,allPacks});
-      toast(formatPwLibImportToast(res,`${pk.name} (Auswahl)`));
+      clearPwLibSelection();
+      if(UI.modal==='powerLibrary') refreshPwLibListDOM();
       break;
     }
     case 'pwlib-publish-cloud': {
@@ -8010,6 +8028,7 @@ document.addEventListener('change',e=>{
         );
         if(!valid){toast('⚠️ Ungültige Datei: Keine Kräfte, Augmente oder Sektionen gefunden.');return;}
         const res=importPowerPackIntoSheet(parsed,{targetSectionId:PWLIB.targetSecId,dedupeMode:PWLIB.dedupeMode});
+        clearPwLibSelection();
         const lbl=String(parsed.name||parsed.profile?.name||file.name.replace(/\.json$/i,'')).trim();
         toast(formatPwLibImportToast(res,lbl));
         if(UI.modal==='powerLibrary') renderModal();

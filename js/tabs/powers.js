@@ -301,7 +301,7 @@ export function openPwCardMenu(anchorEl,kind,id,forceOpen=false){
   items.push({icon:'🪟',label:'Fensterfarbe (Karte)',badge:it.bgColor?'●':'',action:'open-pw-color',dataset:{kind,id,cmode:'bg'}});
   items.push({
     icon:'✎',
-    label:(it.showManual||it.manualCost)?'Manuelle Kosten ausblenden':'Manuelle Kosten einblenden',
+    label:it.manualCost?'Manuelle Kosten zurücksetzen':(it.showManual?'Manuelle Kosten ausblenden':'Manuelle Kosten einblenden'),
     active:Boolean(it.showManual||it.manualCost),
     badge:it.manualCost?`${c.sp} SP${c.msp?`+${c.msp}M`:''}`:'',
     action:'toggle-pw-man',
