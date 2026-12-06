@@ -2947,13 +2947,17 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'add-ammo': {
+      S.ammoPanel=true;
       const na=makeAmmo(`Munition #${S.ammos.length+1}`,20);
       S.ammos.push(na);
       syncEquipmentToInventory(S,{forceKeys:[`ammo:${na.id}`]});
       if(S.equipSecMeta?.ammos) S.equipSecMeta.ammos.collapsed=false;
       renderMain(); if(UI.modal==='ammoList') renderModal(); save(); break;
     }
+    case 'show-ammo-panel': S.ammoPanel=true; if(S.equipSecMeta?.ammos) S.equipSecMeta.ammos.collapsed=false; renderMain(); save(false); break;
+    case 'hide-ammo-panel': S.ammoPanel=false; renderMain(); save(false); break;
     case 'quick-new-ammo': {
+      S.ammoPanel=true;
       const na=makeAmmo(`Munition #${S.ammos.length+1}`,20);
       S.ammos.push(na);
       syncEquipmentToInventory(S,{forceKeys:[`ammo:${na.id}`]});

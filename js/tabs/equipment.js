@@ -2107,6 +2107,12 @@ export function renderInvSection(sec,sIdx,sibLen=1,depth=0){
   </section>`;
 }
 
+function ammoPanelOn(){
+  if(S.ammoPanel===false) return false;
+  if(S.ammoPanel===true) return true;
+  return Array.isArray(S.ammos)&&S.ammos.length>0;
+}
+
 export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH){
   const meta=S.equipSecMeta?.[secKey]||{collapsed:false,color:'',bgColor:''};
   const colStyle=meta.color?`style="color:${esc(meta.color)}"`:'', winStyle=cardColorStyle(meta);
@@ -2139,9 +2145,10 @@ export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH){
     </section>`;
   }
   if(secKey==='ammos'){
+    if(!ammoPanelOn()) return '';
     return `<section data-eqsec="ammos" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
-      ${hdrCommon(`<span class="${meta.color?'':'text-amber-400'}">🎯 Munition (${S.ammos.length})</span>`,`<button type="button" data-action="add-ammo" class="btn border-amber-400/60 text-amber-400 py-1 px-2.5 text-xs">+ Munition</button>`)}
-      ${!meta.collapsed?(!S.ammos.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Munition erfasst.</div>`:`<div class="space-y-2.5">${S.ammos.map((am,i)=>renderAmmoCard(am,i,S.ammos.length)).join('')}</div>`):''}
+      ${hdrCommon(`<span class="${meta.color?'':'text-amber-400'}">🎯 Munition (${S.ammos.length})</span>`,`<button type="button" data-action="add-ammo" class="btn border-amber-400/60 text-amber-400 py-1 px-2.5 text-xs">+ Munition</button><button type="button" data-action="hide-ammo-panel" data-tip="Fenster ausblenden. Vorhandene Munition bleibt gespeichert." class="btn py-1 px-2 text-xs">Ausblenden</button>`)}
+      ${!meta.collapsed?(!S.ammos.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Munition. „+ Munition“ legt einen Eintrag an.</div>`:`<div class="space-y-2.5">${S.ammos.map((am,i)=>renderAmmoCard(am,i,S.ammos.length)).join('')}</div>`):''}
     </section>`;
   }
   if(secKey==='armors'){
@@ -2187,14 +2194,14 @@ export function tplEquipment(){
   const bioGalCol=isTab5BioGalleryCollapsed();
   return `<section class="card p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2.5 min-w-0">
     <div class="min-w-0 flex-1">
-      <h2 class="text-base sm:text-lg font-extrabold" data-tip="Kategorien und Gegenstände lassen sich per ⠿ (Desktop) oder über das ⋮-Menü (▲/▼, Farben, Bild, Duplizieren, Löschen) verwalten.">Ausrüstung &amp; Bio</h2>
-      <p class="text-xs t-mut">Karten sind klappbar (▾/▸); Farben, Bild, Sortierung (▲/▼) &amp; Löschen liegen im ⋮-Menü.</p>
+      <h2 class="text-base sm:text-lg font-extrabold">Ausrüstung</h2>
+      <p class="text-xs t-mut">Waffen, Rüstung und Inventar. Munition nur, wenn du sie brauchst.</p>
     </div>
     <div class="flex flex-wrap items-center gap-1.5">
       <button type="button" data-action="collapse-all-eq" data-val="1" class="btn py-1 px-2 text-xs">▸ Alle zu</button>
       <button type="button" data-action="collapse-all-eq" data-val="0" class="btn py-1 px-2 text-xs">▾ Alle auf</button>
       ${renderAddWeaponDropdown('eq-add-weapon:top','btn py-1 px-2 text-xs',true)}
-      <button type="button" data-action="add-ammo" class="btn border-amber-400/60 text-amber-400 py-1 px-2 text-xs">🎯 + Mun.</button>
+      <button type="button" data-action="${ammoPanelOn()?'add-ammo':'show-ammo-panel'}" data-tip="${ammoPanelOn()?'Neuen Munitionseintrag anlegen':'Munitionsfenster einblenden'}" class="btn border-amber-400/60 text-amber-400 py-1 px-2 text-xs">+ Munition</button>
       ${renderAddArmorDropdown('eq-add-armor:top','btn border-emerald-400/60 text-emerald-400 py-1 px-2 text-xs',true,'🛡️ + Rüst. ▾')}
       <button type="button" data-action="add-inv" class="btn py-1 px-2 text-xs">🎒 + Inv.</button>
     </div>
@@ -2204,6 +2211,7 @@ export function tplEquipment(){
     ${ord.map((secKey,sIdx)=>renderEquipCategorySec(secKey,sIdx,ord.length,hzNames,eqH)).join('')}
   </div>
 
+  <div class="mt-20 mb-10 py-4 border-y-2 border-current/30" role="separator" aria-label="Bio und Beschreibung"></div>
   <section class="card p-3 sm:p-4 space-y-3 min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-2 ${bioSecCol?'':'border-b bdr-line pb-2'}">
       <button type="button" data-action="toggle-t5-sec" data-sec="bioSec" aria-expanded="${!bioSecCol}" class="t1-hdr-title flex-1 min-w-0">
