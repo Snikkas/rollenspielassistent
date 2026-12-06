@@ -958,7 +958,9 @@ export function tplLobbyScreen(){
   const availCampGMs=knownUsers.filter(u=>!campGmUsers.some(g=>g.toLowerCase()===u.toLowerCase()));
   const heroList=CLOUD.list.filter(ch=>ch&&!isEnemySheet(ch.id));
   const campCharList=heroList.filter(ch=>getCharCampaignId(ch.id)===activeCampId&&isCharLobbyVisible(ch.id));
-  const myTotalCnt=CLOUD.currentUser?heroList.filter(ch=>getCharOwner(ch.id).toLowerCase()===CLOUD.currentUser.toLowerCase()).length:0;
+  const myOwned=CLOUD.currentUser?heroList.filter(ch=>getCharOwner(ch.id).toLowerCase()===CLOUD.currentUser.toLowerCase()):[];
+  const myTotalCnt=myOwned.length;
+  const myCharTip=myOwned.map(ch=>{const cid=getCharCampaignId(ch.id);const camp=getCampaigns().find(c=>c&&c.id===cid);const campLbl=!camp||camp.id==='default'?'Ohne Kampagne':(camp.name||'Kampagne');return `${ch.name||'Unbenannt'} — ${campLbl}${isCharLobbyVisible(ch.id)?'':', nur Startseite'}`;}).join('\n')||'Keine eigenen Charaktere';
   const myCampCnt=CLOUD.currentUser?campCharList.filter(ch=>getCharOwner(ch.id).toLowerCase()===CLOUD.currentUser.toLowerCase()).length:0;
   const visibleList=CLOUD.filterMine&&CLOUD.currentUser?campCharList.filter(ch=>getCharOwner(ch.id).toLowerCase()===CLOUD.currentUser.toLowerCase()||(UI.sheetLoaded&&ch.id===myId)):campCharList;
   const creatableCamps=getCreatableCampaigns(CLOUD.currentUser);
@@ -1091,7 +1093,7 @@ export function tplLobbyScreen(){
             <div class="flex flex-wrap items-center gap-2">
               ${renderUserNamePill(CLOUD.currentUser,{cls:'px-2.5 py-0.5 rounded-lg text-xs sm:text-sm font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/50',tip:'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild)'})}
               ${isGlobalGM(CLOUD.currentUser)?`<span class="px-2 py-0.5 rounded text-[10px] font-black bg-purple-500/25 text-purple-300 border border-purple-400/50">🎲 SPIELLEITER</span>`:''}
-              <span class="pill cursor-default text-xs py-0.5 px-2.5 tabular">${myTotalCnt} eigene ${myTotalCnt===1?'Charakter':'Charaktere'} gesamt</span>
+              <span class="pill cursor-default text-xs py-0.5 px-2.5 tabular" data-tip="${esc(myCharTip)}">${myTotalCnt} eigene ${myTotalCnt===1?'Charakter':'Charaktere'} gesamt</span>
               ${CLOUD.isAdmin?`<span class="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500/25 text-amber-300 border border-amber-400/50">👑 ADMIN AKTIV</span>`:''}
             </div>
             <div class="flex flex-wrap items-center gap-1.5 mt-2">

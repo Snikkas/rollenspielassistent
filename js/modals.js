@@ -7,7 +7,7 @@ import {
 import {
   hooks
 } from './ui-hooks.js';
-import { renderAccountStatsBody } from './account.js';
+import { renderAccountStatsBody, isCharLobbyVisible } from './account.js';
 import {
   renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, describeArmorTagModsShort, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
 } from './state.js';
@@ -703,6 +703,14 @@ export function renderPhaseToggleHtml(compact = false){
     <button type="button" role="radio" aria-checked="${isFlut?'true':'false'}" data-action="set-phase" data-phase="flut" aria-label="Flutphase aktivieren" data-tip="${esc(flutTip)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs whitespace-nowrap cursor-pointer transition-all active:scale-95 ${flutCls}">${renderSystemIconHtml('phase_flut','w-3.5 h-3.5')}<span>Flut<span class="hidden 2xl:inline">phase</span></span></button>
   </div>`;
 }
+function homeLobbyNavHtml() {
+  const homeOn = Boolean(UI.inHome && !UI.sheetLoaded);
+  const lobbyOn = Boolean(UI.inLobby && !UI.sheetLoaded);
+  return `<div class="flex items-center gap-1 shrink-0">
+    <a href="?home=1" data-action="open-home" data-tip="Eigene Charaktere, Spielzeit und Profil" class="btn py-1 px-2 text-[11px] font-extrabold ${homeOn ? 'btn-pri' : ''}">Zu meiner Startseite</a>
+    <a href="?lobby=1" data-action="open-lobby" data-tip="Kampagnenzentrale mit freigegebenen Charakteren" class="btn py-1 px-2 text-[11px] font-extrabold ${lobbyOn ? 'btn-pri' : ''}">Zur Kampagnen-Lobby</a>
+  </div>`;
+}
 export function renderHeader(){
   const liveDiceCnt=getCampaignFilteredDiceFeed().length;
   const iniCampId=getActiveInitiativeCampaignId();
@@ -723,6 +731,7 @@ export function renderHeader(){
     const lobbyDotResp=CLOUD.isAdmin?'':'md:hidden ';
     $('hdrMount').innerHTML=`<div class="h-1 w-full accent-bar"></div><header class="hdr-glass"><div class="max-w-[1600px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2 sm:py-2.5 flex items-center justify-between gap-2 min-w-0">
       <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+        ${homeLobbyNavHtml()}
         ${(()=>{const lg=CLOUD.registry?.lobbyLogo||'';const inner=lg?`<img src="${lg}" alt="Lobby-Logo" class="w-full h-full object-cover"/>`:'🏰';return (CLOUD.isAdmin||lg)?`<div role="button" tabindex="0" data-action="pick-lobby-logo" aria-label="${CLOUD.isAdmin?'Lobby-Bild verwalten':'Lobby-Bild in Großansicht öffnen'}" data-tip="${CLOUD.isAdmin?'👑 Admin: Lobby-Bild verwalten (hochladen, Großansicht, herunterladen oder entfernen)':'Lobby-Bild in Großansicht öffnen'}" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0 cursor-pointer hover:opacity-90 transition-opacity">${inner}</div>`:`<div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0">${inner}</div>`;})()}
         <a href="${UI.inHome?'?home=1':('?lobby=1'+campQ)}" data-action="${UI.inHome?'open-home':'noop'}" class="min-w-0 block no-underline">
           <h1 class="text-sm sm:text-lg font-black tracking-tight truncate leading-tight">Scherbensturm<span class="hidden min-[380px]:inline"> – ${UI.inHome?'Startseite':'Lobby'}</span></h1>
@@ -786,6 +795,7 @@ export function renderHeader(){
   })():'';
   $('hdrMount').innerHTML=`<div class="h-1 w-full accent-bar"></div>${viewBanner}${enemyBanner}<header class="hdr-glass"><div class="max-w-[1600px] mx-auto px-2.5 sm:px-5 lg:px-8 py-1.5 sm:py-2 flex flex-col gap-1.5 sm:gap-2">
     <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-1.5 xl:gap-3 min-w-0">
+      ${homeLobbyNavHtml()}
       <div class="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 xl:order-2 xl:shrink-0">
         <button type="button" data-action="toggle-mobile-hdr" aria-expanded="${UI.mobileHdrOpen?'true':'false'}" aria-label="Charakter-Stammdaten und Fortschritt ein- oder ausblenden" data-tip="Stammdaten (Name, Volk, Konzept, Bild) &amp; Stufe/EP/SP/MsP ein-/ausblenden" class="flex xl:hidden items-center gap-1.5 sm:gap-2 min-w-0 flex-1 text-left rounded-xl py-0.5 pr-1.5 -ml-0.5 cursor-pointer hover:bg-white/5 transition-colors ${UI.mobileHdrOpen?'bg-acc-soft/50 ring-1 ring-sky-400/40':''}">
           <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden border bdr-acc bg-acc-soft flex items-center justify-center shrink-0 shadow-sm">${hasAv?`<img src="${S.profile.avatar}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-[10px] font-black text-acc">+</span>`}</span>
@@ -2097,7 +2107,25 @@ export function renderModalBody(m,fromRenderAll=false){
     (CLOUD.list||[]).forEach(ch=>{
       if(ch&&ch.id&&!delSet.has(ch.id)&&String(getCharOwner(ch.id)||ch.owner||'').trim().toLowerCase()===targetLow) ownedCharIds.add(ch.id);
     });
-    const ownCharCnt=ownedCharIds.size;
+    const ownedRows = [...ownedCharIds].map(cid => {
+      const ch = (CLOUD.list || []).find(x => x && x.id === cid && !isEnemySheet(x.id));
+      const campId = getCharCampaignId(cid);
+      const camp = getCampaigns().find(c => c && c.id === campId);
+      const campLbl = !camp || camp.id === 'default' ? 'Ohne Kampagne' : (camp.name || 'Kampagne');
+      return {
+        id: cid,
+        name: String(ch?.name || '').trim() || 'Unbenannter Held',
+        live: Boolean(ch),
+        where: ch ? `${campLbl}${isCharLobbyVisible(cid) ? '' : ', nur Startseite'}` : 'kein geladener Bogen'
+      };
+    });
+    const openable = ownedRows.filter(r => r.live);
+    const missing = ownedRows.filter(r => !r.live);
+    const ownCharCnt = openable.length;
+    const ownCharTip = [
+      ...openable.map(r => `${r.name} — ${r.where}`),
+      ...(missing.length ? [`${missing.length} Zuordnung${missing.length === 1 ? '' : 'en'} ohne geladenen Bogen`] : [])
+    ].join('\n') || 'Keine eigenen Charaktere';
     const avatarUrl=String(rec.avatar||'');
     const createdAt=String(rec.createdAt||'').trim();
     const userIdVal=String(rec.userId||'').trim();
@@ -2150,9 +2178,11 @@ export function renderModalBody(m,fromRenderAll=false){
               ${isTargetAdmin?`<span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-amber-500/25 text-amber-300 border border-amber-400/50">👑 Admin</span>`:(!isSelf&&CLOUD.isAdmin===true?`<span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/45">👑 Admin-Ansicht</span>`:'')}
             </div>
             <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span class="pill cursor-default py-0.5 px-2.5 tabular">${ownCharCnt} eigene ${ownCharCnt===1?'Charakter':'Charaktere'}</span>
+              <span class="pill cursor-default py-0.5 px-2.5 tabular" data-tip="${esc(ownCharTip)}">${ownCharCnt} eigene ${ownCharCnt===1?'Charakter':'Charaktere'}</span>
               <span class="pill cursor-default py-0.5 px-2.5 tabular">${createdAt?`Registriert seit ${esc(createdAt)}`:'Registrierter Account'}</span>
             </div>
+            <div class="text-[11px] t-mut leading-snug">${openable.length ? openable.map(r => `${esc(r.name)} <span class="opacity-75">(${esc(r.where)})</span>`).join(' · ') : 'Keine geladenen eigenen Bögen.'}${missing.length ? ` <span class="opacity-75">· ${missing.length} Zuordnung${missing.length === 1 ? '' : 'en'} ohne Bogen</span>` : ''}</div>
+            ${isSelf ? '<p class="text-[11px] t-mut">E-Mail und 2FA gibt es hier noch nicht. Dafür fehlt ein Mail-Dienst; das Profil bleibt der Spielername.</p>' : ''}
             <div class="pt-1 flex flex-wrap items-center gap-2 text-xs">
               <span class="text-[11px] font-extrabold t-mut uppercase tracking-wider">User-ID:</span>
               <code class="px-2 py-0.5 rounded-md bg-black/35 border bdr-line font-mono text-[11px] sm:text-xs text-acc select-all break-all">${esc(userIdVal||'—')}</code>

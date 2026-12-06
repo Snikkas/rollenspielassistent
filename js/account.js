@@ -17,6 +17,7 @@ let beatAt = 0;
 let playTimer = 0;
 let playSyncTimer = 0;
 let confirmKey = '';
+const openStatIds = new Set();
 
 function userKey() {
   return CLOUD.currentUser ? (findUserKeyByName(CLOUD.currentUser) || '') : '';
@@ -78,7 +79,16 @@ function bump(st) {
   st.rev = Math.max(0, toInt(st.rev, 0)) + 1;
 }
 
+function captureOpenStats() {
+  document.querySelectorAll('details[data-stat-char]').forEach(el => {
+    const id = el.getAttribute('data-stat-char') || '';
+    if (!id) return;
+    if (el.open) openStatIds.add(id);
+    else openStatIds.delete(id);
+  });
+}
 function persistStats() {
+  captureOpenStats();
   saveRegistryLocal();
   clearTimeout(playSyncTimer);
   playSyncTimer = setTimeout(() => hooks.syncCloudRegistry?.(true), 1500);
@@ -262,7 +272,7 @@ function authFormHtml() {
       <a href="?lobby=1" data-action="open-lobby" class="btn py-2 px-4 text-xs">Zur Lobby</a>
     </div>
   </form>
-  <div id="lobbyAuthErr" role="alert" class="${UI.lobbyAuthError ? '' : 'hidden '}rounded-xl border-2 border-rose-500/80 bg-rose-950/95 text-rose-100 px-3.5 py-2.5 text-xs font-bold">${esc(UI.lobbyAuthError || '')}</div>`;
+  <div id="lobbyAuthErr" role="alert" class="${UI.lobbyAuthError ? '' : 'hidden '}mt-2 rounded-xl border-2 border-rose-500/80 bg-rose-950/95 text-rose-100 px-3.5 py-2.5 text-xs font-bold"><span id="lobbyAuthErrMsg">${esc(UI.lobbyAuthError || '')}</span></div>`;
 }
 
 export function renderHomeHtml() {
@@ -309,8 +319,7 @@ export function renderHomeHtml() {
         <button type="button" data-action="open-user-profile" data-user="${esc(CLOUD.currentUser)}" class="btn py-1.5 px-3 text-xs">Profil</button>
         <button type="button" data-action="open-settings" class="btn py-1.5 px-3 text-xs">Optionen</button>
         <a href="?editor=1" class="btn py-1.5 px-3 text-xs">Karten-Editor</a>
-        <a href="?lobby=1" data-action="open-lobby" class="btn py-1.5 px-3 text-xs">Lobby</a>
-        <button type="button" data-action="export-own-account" class="btn py-1.5 px-3 text-xs">Eigene Daten</button>
+        <button type="button" data-action="export-own-account" data-tip="Lädt deine eigenen Profildaten und Charakter-Stats als JSON herunter. Ohne Passwort, ohne fremde Profile." class="btn py-1.5 px-3 text-xs">Profil exportieren</button>
         <button type="button" data-action="user-logout" class="btn py-1.5 px-3 text-xs">Abmelden</button>
       </div>
     </div>
@@ -350,7 +359,8 @@ export function renderAccountStatsBody() {
   const blocks = chars.map(ch => {
     const st = statOf(ch.id, false) || blankStat(false);
     const on = Boolean(st.on);
-    return `<details class="subcard p-3" ${on ? 'open' : ''}>
+    const stayOpen = openStatIds.has(ch.id);
+    return `<details class="subcard p-3" data-stat-char="${esc(ch.id)}" ${stayOpen ? 'open' : ''}>
       <summary class="font-black cursor-pointer">${esc(ch.name || 'Unbenannter Held')} <span class="text-[11px] t-mut font-semibold">${on ? 'Tracking an' : 'Tracking aus'}</span></summary>
       <div class="mt-2 flex flex-wrap gap-1.5">
         <button type="button" data-action="toggle-char-stats" data-id="${esc(ch.id)}" class="btn py-1 px-2 text-xs ${on ? 'btn-pri' : ''}">${on ? 'Stats aus' : 'Stats an'}</button>
