@@ -2505,6 +2505,7 @@ export function executeDiceRoll(opts={}){
     if(diceLogs.length>40) diceLogs.length=40;
     if(window.scrollY!==prevWinY) window.scrollTo(prevWinX, prevWinY);
     renderDice();
+    hooks.noteRollStats?.(isLobRoll?'':(S.charId||''), multiOutcomes.map(o=>o.roll));
     return;
   }
   const T=calcThreshold(), {th}=T, res=[];
@@ -2696,6 +2697,7 @@ export function executeDiceRoll(opts={}){
     livePayload.vsCharName=T.opp.oppName;
     livePayload.vsSummary=vsSummaryFeed;
   }
+  hooks.noteRollStats?.(isLobRoll?'':(S.charId||''), res);
   publishLiveRoll(livePayload);
   const logSum=res.map((x,i)=>{
     const hi=combatHits.find(h=>h.rollIdx===i+1)||null;

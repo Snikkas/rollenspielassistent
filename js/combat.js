@@ -26,6 +26,19 @@ import {
   activeDmgParts, buildStatusOfferPayloadEntry, applyStatusFromDeployOrOffer, syncStatusOpsToTarget, sendStatusOffer, handleStatusOfferLiveEvent, renderTimedStatusOptionsHtml, getActiveStatusSpecs, durLabel, rollTargetSaveTest, formatStatusSaveTestShort
 } from './fx.js';
 
+function noteOwnDealt(hit, amount) {
+  if (!hit || hit.statsNoted) return;
+  const n = Math.max(0, toInt(amount, 0));
+  if (n <= 0) return;
+  hit.statsNoted = true;
+  if (isLobbyNeutralDice() || !S.charId) return;
+  hooks.noteDamageDealt?.(S.charId, n);
+}
+function noteTaken(charId, amount) {
+  const n = Math.max(0, toInt(amount, 0));
+  if (!charId || n <= 0) return;
+  hooks.noteDamageTaken?.(charId, n);
+}
 export const SINGLE_COMBAT_POOLS = ['lp', 'mlp', 'ap', 'map'];
 export function normCombatPool(raw){
   const s = String(raw || '').trim().toLowerCase();
@@ -1591,6 +1604,7 @@ export function publishCombatDamageToFeed(hitIdx = 0){
     payload.vsCharId = COMBAT.targetCharId;
     payload.vsCharName = calc.targetName;
   }
+  noteOwnDealt(hitEntry, calc.finalDmg);
   publishLiveRoll(payload);
   diceLogs.unshift({
     t: new Date().toLocaleTimeString('de-DE'),
@@ -1665,6 +1679,7 @@ export function publishAllCombatDamageToFeed(){
     payload.vsCharId = COMBAT.targetCharId;
     payload.vsCharName = c0.targetName;
   }
+  calcs.forEach(c => noteOwnDealt(c.hit, c.finalDmg));
   publishLiveRoll(payload);
   diceLogs.unshift({
     t: new Date().toLocaleTimeString('de-DE'),
@@ -1801,6 +1816,7 @@ export function sendCombatDamageOffer(hitIdx = 0){
     ? `📨 Schadensangebot${hitTag} (−${calc.finalDmg} ${calc.poolLbl}${stSfx}) für ${offer.targetName} an die Spielleitung gesendet...`
     : `📨 Schadensangebot${hitTag} (−${calc.finalDmg} ${calc.poolLbl}${stSfx}) an ${offer.targetName} gesendet...`;
   syncLegacyCombatFields();
+  noteOwnDealt(hitEntry, calc.finalDmg);
   sendLiveBroadcast(offer);
   toast(targetIsEnemy
     ? `💥 Schaden${hitTag} für ${offer.targetName} an die Spielleitung gesendet (−${calc.finalDmg} ${calc.poolLbl}${stSfx})!`
@@ -1886,6 +1902,7 @@ export function sendCombinedCombatDamageOffer(){
     };
     COMBAT.combinedOfferId = offerId;
     COMBAT.combinedOfferStatus = 'sent';
+    group.forEach(c => noteOwnDealt(c.hit, c.finalDmg));
     sendLiveBroadcast(offer);
     notes.push(`−${sumAmt} ${poolLbl}`);
   });
@@ -1907,6 +1924,7 @@ export async function acceptCombatDamageOffer(offerId){
   }
   const offer = list[idx];
   const amt = Math.max(0, toInt(offer.editOpen ? offer.editAmount : offer.amount, 0));
+  noteTaken(offer.targetCharId, amt);
   const pool = normCombatPool(offer.pool);
   const pMeta = getCombatPoolMeta(pool);
   const poolLbl = pMeta.label;
@@ -2300,6 +2318,7 @@ export async function applyCombatDamageDirectly(hitIdx = 0){
   syncLegacyCombatFields();
   renderDice();
   const res = await applyCloudResourceDelta(tid, { [resKey]: -calc.finalDmg }, logText, { apOverflowToLp: calc.applyApOverflow });
+  if(res.ok){ noteOwnDealt(hitEntry, calc.finalDmg); noteTaken(tid, calc.finalDmg); }
   let statusAppliedTxt = '';
   if(res.ok && pendingStatuses.length){
     const stRes = await syncStatusOpsToTarget(tid, calc.targetName || 'Ziel', pendingStatuses, {
@@ -2450,6 +2469,7 @@ export async function applyCombinedCombatDamageDirectly(){
   const res = totalAny > 0
     ? await applyCloudResourceDelta(tid, deltas, logText, { apOverflowToLp: anyOverflowOn })
     : { ok: true, before: {}, after: {}, secondary: {}, overflow: null };
+  if(res.ok){ calcs.forEach(c => noteOwnDealt(c.hit, c.finalDmg)); noteTaken(tid, calcs.reduce((s,c)=>s+Math.max(0, toInt(c.finalDmg, 0)), 0)); }
   if(res.ok && allPendingStatuses.length){
     const stRes = await syncStatusOpsToTarget(tid, c0.targetName || 'Ziel', allPendingStatuses, {
       srcKind: COMBAT.powerId ? (COMBAT.powerKind || 'power') : 'combat',

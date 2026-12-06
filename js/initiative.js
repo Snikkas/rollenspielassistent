@@ -17,6 +17,7 @@ import {
   openCtxMenu, captureScrollState, restoreScrollState, saveRegistryLocal, save,
   toast, isMobileLayout
 } from './state.js';
+import { isCharLobbyVisible } from './account.js';
 import {
   calcActiveMods, getIniTot, getStatusEffValues
 } from './calc.js';
@@ -251,7 +252,7 @@ export async function toggleCampaignInitiativeActive(campId = getActiveInitiativ
   cur.active = true;
   cur.wipedAt = 0;
   if(!cur.entries.length){
-    const heroes = (CLOUD.list || []).filter(c => c && c.id && !isEnemySheet(c.id) && getCharCampaignId(c.id) === cid);
+    const heroes = (CLOUD.list || []).filter(c => c && c.id && !isEnemySheet(c.id) && isCharLobbyVisible(c.id) && getCharCampaignId(c.id) === cid);
     heroes.forEach(ch => {
       cur.entries.push(buildEntryFromCharMeta(ch, null, { isEnemyForce: false }));
     });
@@ -274,7 +275,7 @@ export async function loadCampaignHeroesIntoInitiative(campId = getActiveInitiat
     return;
   }
   const cur = getCampaignInitiative(cid);
-  const heroes = (CLOUD.list || []).filter(c => c && c.id && !isEnemySheet(c.id) && getCharCampaignId(c.id) === cid);
+  const heroes = (CLOUD.list || []).filter(c => c && c.id && !isEnemySheet(c.id) && isCharLobbyVisible(c.id) && getCharCampaignId(c.id) === cid);
   if(!heroes.length){
     toast('Keine Charaktere in dieser Kampagne gefunden.');
     return;

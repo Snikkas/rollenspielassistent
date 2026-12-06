@@ -17,6 +17,11 @@ import {
   updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive
 } from './cloud.js';
 import {
+  renderHomeHtml, startAccountPresence, flushAccountPresence, moveOwnChar, toggleCharLobby, toggleCharStats,
+  resetPlayTime, resetCharStats, resetAllOwnStats, takeStatConfirm, exportOwnAccount,
+  noteRollStats, noteDamageDealt, noteDamageTaken, noteCharRest
+} from './account.js';
+import {
   resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDiceRoll, executeAllPowerTests, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
 } from './dice.js';
 import {
@@ -110,7 +115,7 @@ function renderMain(){
   if(UI.mapOpen) return;
   const mainEl=$('mainMount');
   if(!mainEl) return;
-  const viewKey=UI.inLobby?'lobby':('sheet:'+S.activeTab);
+  const viewKey=UI.inHome&&!UI.sheetLoaded?'home':(UI.inLobby&&!UI.sheetLoaded?'lobby':('sheet:'+S.activeTab));
   const sameView=mainEl.childElementCount>0&&mainEl.dataset.lastViewKey===viewKey;
   const snap=sameView?captureScrollState(mainEl):null;
   const prevMinH=sameView?mainEl.style.minHeight:'';
@@ -118,7 +123,14 @@ function renderMain(){
     const curH=mainEl.offsetHeight;
     if(curH>0) mainEl.style.minHeight=`${curH}px`;
   }
-  if(UI.inLobby){
+  if(UI.inHome&&!UI.sheetLoaded){
+    mainEl.innerHTML=renderHomeHtml();
+    mainEl.dataset.lastViewKey=viewKey;
+    if(snap) restoreScrollState(mainEl,snap);
+    if(sameView) requestAnimationFrame(()=>{mainEl.style.minHeight=prevMinH;});
+    return;
+  }
+  if(UI.inLobby&&!UI.sheetLoaded){
     mainEl.innerHTML=tplLobbyScreen();
     mainEl.dataset.lastViewKey=viewKey;
     if(snap) restoreScrollState(mainEl,snap);
@@ -141,7 +153,7 @@ function renderMain(){
 function renderAll(userSave=true){
   if(UI.mapOpen)return;
   const mainEl=$('mainMount');
-  const viewKey=UI.inLobby?'lobby':('sheet:'+S.activeTab);
+  const viewKey=UI.inHome&&!UI.sheetLoaded?'home':(UI.inLobby&&!UI.sheetLoaded?'lobby':('sheet:'+S.activeTab));
   const sameView=Boolean(mainEl&&mainEl.childElementCount>0&&mainEl.dataset.lastViewKey===viewKey);
   const prevWinX=window.scrollX, prevWinY=window.scrollY;
   applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);
@@ -4348,7 +4360,7 @@ document.addEventListener('click',async e=>{
     case 'img-menu-remove': removeImgForCurrentTarget(); break;
     case 'open-lobby':
       await flushBeforeCharacterSwitch();
-      UI.inLobby=true; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+      UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
       CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false; CLOUD.campAction='';
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
       applySessionTheme({allowSheetFallback:false});
@@ -4717,6 +4729,32 @@ document.addEventListener('click',async e=>{
       createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:cmp});
       break;
     }
+    case 'open-home':
+      await flushBeforeCharacterSwitch();
+      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+      D.open=false; CN.open=false; resetDiceToLobbyNeutral();
+      applySessionTheme({allowSheetFallback:false});
+      try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
+      renderAll(false); fetchLobbyList(true);
+      break;
+    case 'open-account-stats':
+    case 'open-settings': S.appearance.editScope=(UI.inLobby||UI.inHome)?'lobby':S.activeTab; UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
+    case 'create-home-char': {
+      const nm=($('inpHomeCharName')?.value||'').trim();
+      const anc=($('inpHomeCharAnc')?.value||'').trim();
+      const con=($('inpHomeCharCon')?.value||'').trim();
+      if(!nm){toast('Bitte einen Namen eingeben.');break;}
+      createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:'default'});
+      break;
+    }
+    case 'home-char-move': moveOwnChar(el.dataset.id, toInt(el.dataset.dir, 0)); break;
+    case 'toggle-char-lobby': toggleCharLobby(el.dataset.id); break;
+    case 'toggle-char-stats': toggleCharStats(el.dataset.id); break;
+    case 'reset-play': if(takeStatConfirm('reset-play','','')){resetPlayTime(); renderModal();} break;
+    case 'reset-char-stat': if(takeStatConfirm('reset-char-stat', el.dataset.id, el.dataset.key)){resetCharStats(el.dataset.id, el.dataset.key); renderModal();} break;
+    case 'reset-char-all': if(takeStatConfirm('reset-char-all', el.dataset.id, '')){resetCharStats(el.dataset.id); renderModal();} break;
+    case 'reset-all-account-stats': if(takeStatConfirm('reset-all-account-stats','','')){resetAllOwnStats(); renderModal();} break;
+    case 'export-own-account': exportOwnAccount(); break;
     case 'user-register': performUserRegister(); break;
     case 'dismiss-lobby-auth-err': clearLobbyAuthError(); break;
     case 'user-logout': {
@@ -4935,7 +4973,6 @@ document.addEventListener('click',async e=>{
       toast('🔙 Ansichtsmodus beendet – du bist in der Lobby.');
       break;
     }
-    case 'open-settings': S.appearance.editScope=UI.inLobby?'lobby':S.activeTab; UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
     case 'open-info': UI.modal='info'; if(UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id))); renderModal(); if(UI.infoTab==='patchnotes'&&!PATCHNOTES.loaded&&!PATCHNOTES.loading) fetchPatchnotes(false).then(()=>{if(UI.modal==='info'&&UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id)));}); break;
     case 'open-notifs': if(!(CLOUD.currentUser||CLOUD.isAdmin)) return; UI.modal='notifs'; renderModal(); refreshUserNotificationsBg(true); break;
     case 'notif-refresh': refreshUserNotificationsBg(true).then(()=>{ if(UI.modal==='notifs') renderModal(); }); break;
@@ -9564,6 +9601,7 @@ document.addEventListener('focusout',e=>{
 function handleExitFlush(){
   flushPendingSave(false);
   flushThemePrefsSync();
+  flushAccountPresence(true);
   if(!CLOUD.viewingRemote&&UI.sheetLoaded&&!UI.inLobby&&canWriteCurrentSheetToCloud()){
     if(CLOUD_SYNC.dirty||CLOUD_SYNC.debounceTimer!==null||CLOUD_SYNC.status==='error'){
       flushCloudSyncNow({silent:true,keepalive:true});
@@ -9753,8 +9791,13 @@ registerHooks({
   tickRestEvents: (kind) => tickSheet(kind, S),
   syncLinkedAmmoDOM,
   refreshGmEnemiesGridDOM,
-  invalidateModsCache
+  invalidateModsCache,
+  noteRollStats,
+  noteDamageDealt,
+  noteDamageTaken,
+  noteCharRest
 });
+startAccountPresence();
 hydrateWinPrefs();
 load();
  initLiveDiceChannel();
@@ -9816,8 +9859,14 @@ function applyPostBootUrlIntents(){
     if(CLOUD.currentUser||CLOUD.isAdmin){ UI.modal='notifs'; renderModal(); refreshUserNotificationsBg(true); }
   }
 }
-if(forceMap||forceEditor){
-  UI.mapOpen=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null;
+if(forceMap&&!CLOUD.currentUser){
+  UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.mapOpen=false; UI.modal=null;
+  try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
+  applySessionTheme({allowSheetFallback:false});
+  renderAll(false);
+  toast('Bitte zuerst anmelden. Kampagnenkarten sind nur für angemeldete Spieler.');
+}else if(forceMap||forceEditor){
+  UI.mapOpen=true; UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null;
   document.body.classList.add('map-mode');
   applySessionTheme({allowSheetFallback:false});
 
@@ -9841,8 +9890,8 @@ if(forceMap||forceEditor){
   exitLobbyNeutralDice();
   renderAll(false);
   fetchLobbyList(true);
-}else{
-  UI.inLobby=true; UI.sheetLoaded=false; UI.modal=null;
+}else if(forceLobby){
+  UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null;
   if(reqCamp) setActiveCampaign(reqCamp);
   if(reqMine&&CLOUD.currentUser) CLOUD.filterMine=true;
   if(reqNewChar&&CLOUD.currentUser) CLOUD.newCharOpen=true;
@@ -9868,6 +9917,12 @@ if(forceMap||forceEditor){
       if(targetUser&&UI.modal!=='userProfile') openUserProfile(targetUser);
     }
   });
+}else{
+  UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null;
+  applySessionTheme({allowSheetFallback:false});
+  if((reqModal==='stats'||reqModal==='settings')&&CLOUD.currentUser){ S.appearance.editScope='lobby'; UI.modal='settings'; syncPalDraftFromSlot(); }
+  renderAll(false);
+  fetchLobbyList(true).then(()=>{ if(UI.inHome) renderMain(); });
 }
 
 const WIN_CFG={

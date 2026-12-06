@@ -7,6 +7,7 @@ import {
 import {
   hooks
 } from './ui-hooks.js';
+import { renderAccountStatsBody, isCharLobbyVisible } from './account.js';
 import {
   renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, describeArmorTagModsShort, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
 } from './state.js';
@@ -591,7 +592,9 @@ export function openSheetCtxMenu(anchorEl){
     {icon:'📝',label:'Kampagnennotizen',sub:'Geteilte & private Notizen',action:'toggle-cnotes',active:Boolean(CN.open),badge:CN.open?'Offen':'',tip:'Kampagnennotizen öffnen/schließen (frei andockbar wie der Würfelassistent)'},
     {type:'sep'},
     {type:'label',label:'Navigation'},
-    {icon:'🏠',label:'Zur Lobby',sub:'Kampagnenzentrale & Charakterauswahl',action:'open-lobby',badge:(CLOUD.syncing||CLOUD_SYNC.inFlight)?'⏳':(CLOUD_SYNC.status==='error'?'⚠️':''),tip:'Zurück zur zentralen Lobby (?lobby=1)'},
+    {icon:'🏠',label:'Zur Lobby',sub:'Kampagnenzentrale & Charakterauswahl',action:'open-lobby',href:'?lobby=1',badge:(CLOUD.syncing||CLOUD_SYNC.inFlight)?'⏳':(CLOUD_SYNC.status==='error'?'⚠️':''),tip:'Zurück zur zentralen Lobby (?lobby=1)'},
+    {icon:'🏡',label:'Startseite',sub:'Eigene Charaktere und Spielzeit',action:'open-home',href:'?home=1',tip:'Eigene Startseite mit privaten Charakteren'},
+    {icon:'📊',label:'Statistiken',sub:'Spielzeit und Bogen-Stats',action:'open-account-stats',tip:'Spielzeit und optionale Charakter-Statistiken'},
     {icon:'🗺️',label:'Kampagnenkarte',sub:'Tokens, Paint und Maß',href:mapPageHref(),tip:'Öffnet die Kampagnenkarte als eigene Seite. Mittelklick öffnet einen neuen Tab.'}
   ];
   if(CLOUD.currentUser){
@@ -649,6 +652,8 @@ export function openLobbyCtxMenu(anchorEl){
   const campQ=CLOUD.activeCampaignId?`&camp=${encodeURIComponent(CLOUD.activeCampaignId)}`:'';
   const items=[
     {type:'label',label:'Werkzeuge'},
+    {icon:'🏡',label:'Startseite',sub:'Eigene Charaktere und Spielzeit',action:'open-home',href:'?home=1',tip:'Eigene Startseite. Login über einen Lobby-Link bleibt in der Lobby.'},
+    {icon:'📊',label:'Statistiken',sub:'Spielzeit und Bogen-Stats',action:'open-account-stats',href:'?home=1&modal=stats',tip:'Spielzeit und optionale Charakter-Statistiken'},
     {icon:'🛠️',label:'Lokalen Bogen öffnen',sub:'Lokal gespeicherten Bogen direkt öffnen / testen',action:'open-local-sheet',href:'?sheet=1',tip:'Öffnet den lokal gespeicherten Charakterbogen (oder einen Test-Bogen) direkt ohne Cloud-Zwang (Mittelklick = neuer Tab)'},
     ...(isUnderXl?[{icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',href:`?lobby=1${campQ}&win=livedice`,active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Eigenständiges Live-Würfel-Fenster öffnen/schließen (Mittelklick = neuer Tab)'}]:[]),
     {icon:'🗺️',label:'Kampagnenkarte',sub:'Tokens, Paint und Maß',href:mapPageHref(),tip:'Öffnet die Kampagnenkarte als eigene Seite. Mittelklick öffnet einen neuen Tab.'},
@@ -698,6 +703,14 @@ export function renderPhaseToggleHtml(compact = false){
     <button type="button" role="radio" aria-checked="${isFlut?'true':'false'}" data-action="set-phase" data-phase="flut" aria-label="Flutphase aktivieren" data-tip="${esc(flutTip)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs whitespace-nowrap cursor-pointer transition-all active:scale-95 ${flutCls}">${renderSystemIconHtml('phase_flut','w-3.5 h-3.5')}<span>Flut<span class="hidden 2xl:inline">phase</span></span></button>
   </div>`;
 }
+function homeLobbyNavHtml() {
+  const homeOn = Boolean(UI.inHome && !UI.sheetLoaded);
+  const lobbyOn = Boolean(UI.inLobby && !UI.sheetLoaded);
+  return `<div class="flex items-center gap-1 shrink-0">
+    <a href="?home=1" data-action="open-home" data-tip="Eigene Charaktere, Spielzeit und Profil" class="btn py-1 px-2 text-[11px] font-extrabold ${homeOn ? 'btn-pri' : ''}">Zu meiner Startseite</a>
+    <a href="?lobby=1" data-action="open-lobby" data-tip="Kampagnenzentrale mit freigegebenen Charakteren" class="btn py-1 px-2 text-[11px] font-extrabold ${lobbyOn ? 'btn-pri' : ''}">Zur Kampagnen-Lobby</a>
+  </div>`;
+}
 export function renderHeader(){
   const liveDiceCnt=getCampaignFilteredDiceFeed().length;
   const iniCampId=getActiveInitiativeCampaignId();
@@ -710,7 +723,7 @@ export function renderHeader(){
   const iniHdrBtn=(isLobby=false,extraCls='')=>showIniBtn?(isLobby
     ?`<a href="?lobby=1${campQ}&amp;win=ini" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Phase ${iniSt.round}) – Mittelklick / Rechtsklick = neuer Tab`:'Initiative-Reihenfolge (SL) öffnen – Mittelklick / Rechtsklick = neuer Tab'}" class="${extraCls} btn ${INI.open?'btn-pri ring-1 ring-amber-400':iniSt.active?'border-amber-400/70 bg-amber-500/20 text-amber-200':'bdr-acc bg-acc-soft'} h-8 sm:h-9 px-2 sm:px-2.5 text-xs font-black shrink-0 tabular">⚡${iniSt.active?`<span class="px-1 rounded-full text-[9px] bg-amber-500 text-slate-950 font-black">P${iniSt.round}</span>`:'<span class="hidden xl:inline"> Ini</span>'}</a>`
     :`<button type="button" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Phase ${iniSt.round}) – klicken zum Öffnen/Schließen`:'Initiative-Reihenfolge (SL) öffnen'}" class="${extraCls} btn ${INI.open?'btn-pri ring-1 ring-amber-400':iniSt.active?'border-amber-400/70 bg-amber-500/20 text-amber-200':'bdr-acc bg-acc-soft'} h-8 sm:h-9 px-1.5 sm:px-2 text-xs font-black shrink-0 tabular">⚡${iniSt.active?`<span class="px-1 rounded-full text-[9px] bg-amber-500 text-slate-950 font-black">P${iniSt.round}</span>`:''}</button>`):'';
-  if(UI.inLobby){
+  if((UI.inLobby||UI.inHome)&&!UI.sheetLoaded){
     const lobbyMenuOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-lobby-menu');
     const lobbyDotCls=notifCnt>0
       ?'bg-rose-500 ring-2 ring-slate-950/80'
@@ -719,10 +732,11 @@ export function renderHeader(){
     $('hdrMount').innerHTML=`<div class="h-1 w-full accent-bar"></div><header class="hdr-glass"><div class="max-w-[1600px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2 sm:py-2.5 flex items-center justify-between gap-2 min-w-0">
       <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
         ${(()=>{const lg=CLOUD.registry?.lobbyLogo||'';const inner=lg?`<img src="${lg}" alt="Lobby-Logo" class="w-full h-full object-cover"/>`:'🏰';return (CLOUD.isAdmin||lg)?`<div role="button" tabindex="0" data-action="pick-lobby-logo" aria-label="${CLOUD.isAdmin?'Lobby-Bild verwalten':'Lobby-Bild in Großansicht öffnen'}" data-tip="${CLOUD.isAdmin?'👑 Admin: Lobby-Bild verwalten (hochladen, Großansicht, herunterladen oder entfernen)':'Lobby-Bild in Großansicht öffnen'}" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0 cursor-pointer hover:opacity-90 transition-opacity">${inner}</div>`:`<div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0">${inner}</div>`;})()}
-        <a href="?lobby=1${campQ}" data-action="noop" class="min-w-0 block no-underline">
-          <h1 class="text-sm sm:text-lg font-black tracking-tight truncate leading-tight">Scherbensturm<span class="hidden min-[380px]:inline"> – Lobby</span></h1>
-          <p class="hidden sm:block text-[11px] t-mut font-semibold truncate">Kampagnenzentrale, Charakterauswahl &amp; Live-Würfelkanal</p>
+        <a href="${UI.inHome?'?home=1':('?lobby=1'+campQ)}" data-action="${UI.inHome?'open-home':'noop'}" class="min-w-0 block no-underline">
+          <h1 class="text-sm sm:text-lg font-black tracking-tight truncate leading-tight">Scherbensturm<span class="hidden min-[380px]:inline"> – ${UI.inHome?'Startseite':'Lobby'}</span></h1>
+          <p class="hidden sm:block text-[11px] t-mut font-semibold truncate">${UI.inHome?'Eigene Charaktere, Spielzeit und Profil':'Kampagnenzentrale, Charakterauswahl &amp; Live-Würfelkanal'}</p>
         </a>
+        ${homeLobbyNavHtml()}
       </div>
       <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
         ${CLOUD.currentUser?renderUserNamePill(CLOUD.currentUser,{cls:'pill py-1 px-2 text-xs border-emerald-500/50 bg-emerald-500/15 text-emerald-300 max-w-[110px] sm:max-w-[180px]',showAvatar:true,tip:'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild) – Mittelklick / Rechtsklick = neuer Tab'}):`<span class="pill py-1 px-2 text-xs cursor-default opacity-75 shrink-0" data-tip="Gastmodus – Melde dich in der Lobby mit deinem Account an">🔒<span class="hidden sm:inline"> Gast</span></span>`}
@@ -795,6 +809,7 @@ export function renderHeader(){
           <span aria-hidden="true" class="text-[10px] font-black t-mut shrink-0">${UI.mobileHdrOpen?'▴':'▾'}</span>
         </button>
         <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          ${homeLobbyNavHtml()}
           <span class="inline-flex xl:hidden">${renderPhaseToggleHtml(true)}</span>
           <span class="hidden xl:inline-flex">${renderPhaseToggleHtml(false)}</span>
           ${!CLOUD.viewingRemote?`<span class="hidden md:inline-flex">${renderCloudSyncBadgeHtml()}</span>`:''}
@@ -2038,6 +2053,10 @@ function renderTokenMarkersModalHtml(){
 }
 
 export function renderModalBody(m,fromRenderAll=false){
+  if(UI.modal==='accountStats'){
+    m.innerHTML=modalShell('Statistiken','Spielzeit des eigenen Profils und optionale Stats je Charakter. Reset einzeln oder alles. Gelöschte Bögen verschwinden hier.',renderAccountStatsBody(),'<button type="button" data-action="close-modal" class="btn btn-pri px-5">Fertig</button>','max-w-2xl');
+    return;
+  }
   if(UI.modal==='adminPanel'){
     m.innerHTML=renderAdminPanelModalHtml();
     return;
@@ -2088,7 +2107,25 @@ export function renderModalBody(m,fromRenderAll=false){
     (CLOUD.list||[]).forEach(ch=>{
       if(ch&&ch.id&&!delSet.has(ch.id)&&String(getCharOwner(ch.id)||ch.owner||'').trim().toLowerCase()===targetLow) ownedCharIds.add(ch.id);
     });
-    const ownCharCnt=ownedCharIds.size;
+    const ownedRows = [...ownedCharIds].map(cid => {
+      const ch = (CLOUD.list || []).find(x => x && x.id === cid && !isEnemySheet(x.id));
+      const campId = getCharCampaignId(cid);
+      const camp = getCampaigns().find(c => c && c.id === campId);
+      const campLbl = !camp || camp.id === 'default' ? 'Ohne Kampagne' : (camp.name || 'Kampagne');
+      return {
+        id: cid,
+        name: String(ch?.name || '').trim() || 'Unbenannter Held',
+        live: Boolean(ch),
+        where: ch ? `${campLbl}${isCharLobbyVisible(cid) ? '' : ', nur Startseite'}` : 'kein geladener Bogen'
+      };
+    });
+    const openable = ownedRows.filter(r => r.live);
+    const missing = ownedRows.filter(r => !r.live);
+    const ownCharCnt = openable.length;
+    const ownCharTip = [
+      ...openable.map(r => `${r.name} — ${r.where}`),
+      ...(missing.length ? [`${missing.length} Zuordnung${missing.length === 1 ? '' : 'en'} ohne geladenen Bogen`] : [])
+    ].join('\n') || 'Keine eigenen Charaktere';
     const avatarUrl=String(rec.avatar||'');
     const createdAt=String(rec.createdAt||'').trim();
     const userIdVal=String(rec.userId||'').trim();
@@ -2141,9 +2178,11 @@ export function renderModalBody(m,fromRenderAll=false){
               ${isTargetAdmin?`<span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-amber-500/25 text-amber-300 border border-amber-400/50">👑 Admin</span>`:(!isSelf&&CLOUD.isAdmin===true?`<span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/45">👑 Admin-Ansicht</span>`:'')}
             </div>
             <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span class="pill cursor-default py-0.5 px-2.5 tabular">${ownCharCnt} eigene ${ownCharCnt===1?'Charakter':'Charaktere'}</span>
+              <span class="pill cursor-default py-0.5 px-2.5 tabular" data-tip="${esc(ownCharTip)}">${ownCharCnt} eigene ${ownCharCnt===1?'Charakter':'Charaktere'}</span>
               <span class="pill cursor-default py-0.5 px-2.5 tabular">${createdAt?`Registriert seit ${esc(createdAt)}`:'Registrierter Account'}</span>
             </div>
+            <div class="text-[11px] t-mut leading-snug">${openable.length ? openable.map(r => `${esc(r.name)} <span class="opacity-75">(${esc(r.where)})</span>`).join(' · ') : 'Keine geladenen eigenen Bögen.'}${missing.length ? ` <span class="opacity-75">· ${missing.length} Zuordnung${missing.length === 1 ? '' : 'en'} ohne Bogen</span>` : ''}</div>
+            ${isSelf ? '<p class="text-[11px] t-mut">E-Mail und 2FA gibt es hier noch nicht. Dafür fehlt ein Mail-Dienst; das Profil bleibt der Spielername.</p>' : ''}
             <div class="pt-1 flex flex-wrap items-center gap-2 text-xs">
               <span class="text-[11px] font-extrabold t-mut uppercase tracking-wider">User-ID:</span>
               <code class="px-2 py-0.5 rounded-md bg-black/35 border bdr-line font-mono text-[11px] sm:text-xs text-acc select-all break-all">${esc(userIdVal||'—')}</code>
@@ -2611,6 +2650,8 @@ export function renderModalBody(m,fromRenderAll=false){
       <div class="subcard space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-xs font-extrabold text-acc">4. HINTERGRUNDBILD (${esc(scopeLbl)})</h3><div class="flex flex-wrap gap-2"><button type="button" data-action="pick-bg" class="btn btn-pri">${tgt.bg?'🖼 Bild verwalten':'🖼 Bild wählen'}</button></div></div>
       ${tgt.bg?`<div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2 border-t bdr-line items-center"><div class="sm:col-span-4"><div role="button" tabindex="0" data-action="pick-bg" data-tip="Hintergrundbild verwalten (ändern, Großansicht, herunterladen oder entfernen) — Rechtsklick zum Speichern" class="w-full block p-0 rounded-lg overflow-hidden border bdr-line cursor-pointer hover:opacity-90 transition-opacity"><img src="${tgt.bg}" alt="Hintergrundbild" class="w-full h-24 object-cover block"/></div></div><div class="sm:col-span-8 space-y-2"><div><div class="flex justify-between text-xs font-bold"><span>Schleier</span><span id="bgOvLbl">${tgt.overlay}%</span></div><input id="rngOverlay" type="range" min="0" max="95" value="${tgt.overlay}" class="w-full"/></div><div><div class="flex justify-between text-xs font-bold"><span>Unschärfe</span><span id="bgBlurLbl">${tgt.blur||0} px</span></div><input id="rngBlur" type="range" min="0" max="20" value="${tgt.blur||0}" class="w-full"/></div></div></div>`:''}</div>`,
       `<button type="button" data-action="close-modal" class="btn btn-pri px-6">Fertig</button>`,'max-w-3xl');
+    const statsHost=m.querySelector('.modal-body');
+    if(statsHost) statsHost.insertAdjacentHTML('afterbegin', `<section class="subcard space-y-2 border-emerald-500/30"><h3 class="text-xs font-extrabold text-acc">Statistiken</h3>${CLOUD.currentUser?renderAccountStatsBody():'<p class="text-xs t-mut">Melde dich an, um Spielzeit und Charakter-Stats zu sehen.</p>'}</section>`);
     return;
   }
   if(UI.modal==='powerLibrary'){

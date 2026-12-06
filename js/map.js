@@ -1,5 +1,6 @@
 import { $, esc, toInt, uid, safeStorageSet, warnCatch } from './utils.js';
  import { CLOUD, S, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
+import { isCharLobbyVisible } from './account.js';
  import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers } from './cloud.js';
  import { compressImg } from './modals.js';
 import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml } from './map-face.js';
@@ -795,6 +796,7 @@ function campChars() {
       ? Boolean(getEnemyMeta(ch.id)?.campaignIds?.includes(cid))
       : getCharCampaignId(ch.id) === cid;
     if (!inCamp) return false;
+    if (!enemy && !isCharLobbyVisible(ch.id)) return false;
     if (canControl()) return true;
     return isCharVisibleInSections(ch.id);
   });
