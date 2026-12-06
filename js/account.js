@@ -320,7 +320,7 @@ export function renderHomeHtml() {
         <button type="button" data-action="open-settings" class="btn py-1.5 px-3 text-xs">Optionen</button>
         <a href="?editor=1" class="btn py-1.5 px-3 text-xs">Karten-Editor</a>
         <button type="button" data-action="export-own-account" data-tip="Lädt deine eigenen Profildaten und Charakter-Stats als JSON herunter. Ohne Passwort, ohne fremde Profile." class="btn py-1.5 px-3 text-xs">Profil exportieren</button>
-        <button type="button" data-action="user-logout" class="btn py-1.5 px-3 text-xs">Abmelden</button>
+        <button type="button" data-action="user-logout" class="btn btn-err py-1.5 px-3 text-xs font-extrabold">Abmelden</button>
       </div>
     </div>
     <p class="text-xs t-mut leading-relaxed">Neue Charaktere bleiben privat, bis du sie für die Lobby freigibst. Die Spielleitung weist nur freigegebene Bögen einer Kampagne zu. Bögen, die schon vor dieser Änderung existierten, bleiben in der Lobby. Profile werden nicht gelöscht.</p>

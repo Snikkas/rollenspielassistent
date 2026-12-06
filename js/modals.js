@@ -731,12 +731,12 @@ export function renderHeader(){
     const lobbyDotResp=CLOUD.isAdmin?'':'md:hidden ';
     $('hdrMount').innerHTML=`<div class="h-1 w-full accent-bar"></div><header class="hdr-glass"><div class="max-w-[1600px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2 sm:py-2.5 flex items-center justify-between gap-2 min-w-0">
       <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-        ${homeLobbyNavHtml()}
         ${(()=>{const lg=CLOUD.registry?.lobbyLogo||'';const inner=lg?`<img src="${lg}" alt="Lobby-Logo" class="w-full h-full object-cover"/>`:'🏰';return (CLOUD.isAdmin||lg)?`<div role="button" tabindex="0" data-action="pick-lobby-logo" aria-label="${CLOUD.isAdmin?'Lobby-Bild verwalten':'Lobby-Bild in Großansicht öffnen'}" data-tip="${CLOUD.isAdmin?'👑 Admin: Lobby-Bild verwalten (hochladen, Großansicht, herunterladen oder entfernen)':'Lobby-Bild in Großansicht öffnen'}" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0 cursor-pointer hover:opacity-90 transition-opacity">${inner}</div>`:`<div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0">${inner}</div>`;})()}
         <a href="${UI.inHome?'?home=1':('?lobby=1'+campQ)}" data-action="${UI.inHome?'open-home':'noop'}" class="min-w-0 block no-underline">
           <h1 class="text-sm sm:text-lg font-black tracking-tight truncate leading-tight">Scherbensturm<span class="hidden min-[380px]:inline"> – ${UI.inHome?'Startseite':'Lobby'}</span></h1>
           <p class="hidden sm:block text-[11px] t-mut font-semibold truncate">${UI.inHome?'Eigene Charaktere, Spielzeit und Profil':'Kampagnenzentrale, Charakterauswahl &amp; Live-Würfelkanal'}</p>
         </a>
+        ${homeLobbyNavHtml()}
       </div>
       <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
         ${CLOUD.currentUser?renderUserNamePill(CLOUD.currentUser,{cls:'pill py-1 px-2 text-xs border-emerald-500/50 bg-emerald-500/15 text-emerald-300 max-w-[110px] sm:max-w-[180px]',showAvatar:true,tip:'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild) – Mittelklick / Rechtsklick = neuer Tab'}):`<span class="pill py-1 px-2 text-xs cursor-default opacity-75 shrink-0" data-tip="Gastmodus – Melde dich in der Lobby mit deinem Account an">🔒<span class="hidden sm:inline"> Gast</span></span>`}
@@ -795,7 +795,6 @@ export function renderHeader(){
   })():'';
   $('hdrMount').innerHTML=`<div class="h-1 w-full accent-bar"></div>${viewBanner}${enemyBanner}<header class="hdr-glass"><div class="max-w-[1600px] mx-auto px-2.5 sm:px-5 lg:px-8 py-1.5 sm:py-2 flex flex-col gap-1.5 sm:gap-2">
     <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-1.5 xl:gap-3 min-w-0">
-      ${homeLobbyNavHtml()}
       <div class="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 xl:order-2 xl:shrink-0">
         <button type="button" data-action="toggle-mobile-hdr" aria-expanded="${UI.mobileHdrOpen?'true':'false'}" aria-label="Charakter-Stammdaten und Fortschritt ein- oder ausblenden" data-tip="Stammdaten (Name, Volk, Konzept, Bild) &amp; Stufe/EP/SP/MsP ein-/ausblenden" class="flex xl:hidden items-center gap-1.5 sm:gap-2 min-w-0 flex-1 text-left rounded-xl py-0.5 pr-1.5 -ml-0.5 cursor-pointer hover:bg-white/5 transition-colors ${UI.mobileHdrOpen?'bg-acc-soft/50 ring-1 ring-sky-400/40':''}">
           <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden border bdr-acc bg-acc-soft flex items-center justify-center shrink-0 shadow-sm">${hasAv?`<img src="${S.profile.avatar}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-[10px] font-black text-acc">+</span>`}</span>
@@ -810,6 +809,7 @@ export function renderHeader(){
           <span aria-hidden="true" class="text-[10px] font-black t-mut shrink-0">${UI.mobileHdrOpen?'▴':'▾'}</span>
         </button>
         <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          ${homeLobbyNavHtml()}
           <span class="inline-flex xl:hidden">${renderPhaseToggleHtml(true)}</span>
           <span class="hidden xl:inline-flex">${renderPhaseToggleHtml(false)}</span>
           ${!CLOUD.viewingRemote?`<span class="hidden md:inline-flex">${renderCloudSyncBadgeHtml()}</span>`:''}
