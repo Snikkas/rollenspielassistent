@@ -3635,7 +3635,8 @@ export function renderInfoProgWikiHtml(){
     ['Block 2','+5','2 SP','—',false],
     ['Block 3','+5','3 SP','—',false],
     ['Block 4','+5','3 SP','—',false],
-    ['Block 5 (Meisterschaft)','+10','5 SP','1 MsP',true]
+    ['Block 5','+5','4 SP','—',false],
+    ['Block 6','+5','4 SP','—',false]
   ];
   const skRanks=[
     ['Ungelernt','+0'],
@@ -3689,7 +3690,7 @@ export function renderInfoProgWikiHtml(){
           <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Sektion 2</span>
           <h3 class="text-sm font-black tracking-tight">Attributs-Training</h3>
         </div>
-        <span class="text-[11px] font-bold t-mut">5 aufeinanderfolgende Trainingsblöcke</span>
+        <span class="text-[11px] font-bold t-mut">6 aufeinanderfolgende Trainingsblöcke</span>
       </div>
       <div class="subcard rounded-xl p-3 bg-acc-soft/20 border bdr-acc/50 text-xs leading-relaxed">
         <span class="font-extrabold text-acc">Attributs-Formel:</span> Jedes Attribut setzt sich aus <strong>Volkswert (Standard 20) + Potenzial + Training + Modifikatoren</strong> zusammen.
@@ -3712,10 +3713,10 @@ export function renderInfoProgWikiHtml(){
               <td class="text-right font-black ${isMaster?'text-amber-300':'t-mut'}">${msp}</td>
             </tr>`).join('')}
             <tr class="bg-acc-soft/25 border-t-2 bdr-acc">
-              <td class="font-black text-acc">Gesamt (alle 5 Blöcke)</td>
+              <td class="font-black text-acc">Gesamt (alle 6 Blöcke)</td>
               <td class="text-center font-black text-emerald-300">+30</td>
-              <td class="text-center font-black text-acc">15 SP</td>
-              <td class="text-right font-black text-amber-300">1 MsP</td>
+              <td class="text-center font-black text-acc">18 SP</td>
+              <td class="text-right font-black t-mut">—</td>
             </tr>
           </tbody>
         </table>

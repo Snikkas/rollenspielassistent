@@ -1122,7 +1122,7 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'switch-qtab': S.quickTab=el.dataset.qtab; renderMain(); save(false); break;
-    case 'toggle-tr': {const k=el.dataset.attr,idx=+el.dataset.idx,a=S.attributes[k],oldL=getLpMax(),oldM=getMlpMax(),nx=a.tr.lastIndexOf(true)===idx?idx-1:idx;a.tr=[0,1,2,3,4].map(i=>i<=nx);if(S.secondary.lpCurrent===oldL)S.secondary.lpCurrent=getLpMax();if(S.secondary.mlpCurrent===oldM)S.secondary.mlpCurrent=getMlpMax();logChron(`Training (${el.dataset.src}): ${k} → ${nx<0?'0':`Block ${nx+1}`}.`);syncDiceFromSheet();renderAll();break;}
+    case 'toggle-tr': {const k=el.dataset.attr,idx=+el.dataset.idx,a=S.attributes[k],oldL=getLpMax(),oldM=getMlpMax(),nx=a.tr.lastIndexOf(true)===idx?idx-1:idx;a.tr=TR_DEFS.map(b=>b.i<=nx);if(S.secondary.lpCurrent===oldL)S.secondary.lpCurrent=getLpMax();if(S.secondary.mlpCurrent===oldM)S.secondary.mlpCurrent=getMlpMax();logChron(`Training (${el.dataset.src}): ${k} → ${nx<0?'0':`Block ${nx+1}`}.`);syncDiceFromSheet();renderAll();break;}
     case 'toggle-tr-grp': {const k=el.dataset.attr;if(!S.chrTrExpanded)S.chrTrExpanded={};S.chrTrExpanded[k]=!S.chrTrExpanded[k];renderMain();save(false);break;}
     case 'toggle-all-tr-grp': {const v=el.dataset.val==='1';if(!S.chrTrExpanded)S.chrTrExpanded={};ATTRS.forEach(a=>{S.chrTrExpanded[a.k]=v;});renderMain();save(false);break;}
     case 'gift-tr-attr': {
