@@ -651,8 +651,14 @@ export function openLobbyCtxMenu(anchorEl){
   const notifCnt=canSeeNotifs?getUserNotifications().unreadCount:0;
   const campQ=CLOUD.activeCampaignId?`&camp=${encodeURIComponent(CLOUD.activeCampaignId)}`:'';
   const items=[
-    {type:'label',label:'Werkzeuge'},
-    {icon:'🏡',label:'Startseite',sub:'Eigene Charaktere und Spielzeit',action:'open-home',href:'?home=1',tip:'Eigene Startseite. Login über einen Lobby-Link bleibt in der Lobby.'},
+    ...(CLOUD.currentUser?[
+      {type:'label',label:'Profil & Account'},
+      {icon:'👤',label:'Eigenes Profil',sub:CLOUD.currentUser,action:'open-user-profile',href:`?lobby=1&modal=profile&user=${encodeURIComponent(CLOUD.currentUser)}`,dataset:{user:CLOUD.currentUser},tip:'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild)'},
+      {type:'sep'}
+    ]:[]),
+    {type:'label',label:'Navigation & Werkzeuge'},
+    {icon:'🏡',label:'Startseite',sub:'Eigene Charaktere und Spielzeit',action:'open-home',href:'?home=1',active:Boolean(UI.inHome&&!UI.sheetLoaded),tip:'Eigene Startseite. Login über einen Lobby-Link bleibt in der Lobby.'},
+    {icon:'🏠',label:'Lobby',sub:'Kampagnenzentrale & Charakterauswahl',action:'open-lobby',href:`?lobby=1${campQ}`,active:Boolean(UI.inLobby&&!UI.sheetLoaded),tip:'Zur Kampagnen-Lobby wechseln'},
     {icon:'📊',label:'Statistiken',sub:'Spielzeit und Bogen-Stats',action:'open-account-stats',href:'?home=1&modal=stats',tip:'Spielzeit und optionale Charakter-Statistiken'},
     {icon:'🛠️',label:'Lokalen Bogen öffnen',sub:'Lokal gespeicherten Bogen direkt öffnen / testen',action:'open-local-sheet',href:'?sheet=1',tip:'Öffnet den lokal gespeicherten Charakterbogen (oder einen Test-Bogen) direkt ohne Cloud-Zwang (Mittelklick = neuer Tab)'},
     ...(isUnderXl?[{icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',href:`?lobby=1${campQ}&win=livedice`,active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Eigenständiges Live-Würfel-Fenster öffnen/schließen (Mittelklick = neuer Tab)'}]:[]),
@@ -703,12 +709,18 @@ export function renderPhaseToggleHtml(compact = false){
     <button type="button" role="radio" aria-checked="${isFlut?'true':'false'}" data-action="set-phase" data-phase="flut" aria-label="Flutphase aktivieren" data-tip="${esc(flutTip)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs whitespace-nowrap cursor-pointer transition-all active:scale-95 ${flutCls}">${renderSystemIconHtml('phase_flut','w-3.5 h-3.5')}<span>Flut<span class="hidden 2xl:inline">phase</span></span></button>
   </div>`;
 }
-function homeLobbyNavHtml() {
+function homeLobbyNavHtml(mode = 'inline') {
   const homeOn = Boolean(UI.inHome && !UI.sheetLoaded);
   const lobbyOn = Boolean(UI.inLobby && !UI.sheetLoaded);
+  if (mode === 'mobile-bar') {
+    return `<div class="grid grid-cols-2 gap-1.5 w-full min-w-0">
+      <a href="?home=1" data-action="open-home" data-tip="Eigene Charaktere, Spielzeit und Profil" class="btn h-8 px-2 text-[11px] font-extrabold min-w-0 truncate ${homeOn ? 'btn-pri' : ''}">🏡 Startseite</a>
+      <a href="?lobby=1" data-action="open-lobby" data-tip="Kampagnenzentrale mit freigegebenen Charakteren" class="btn h-8 px-2 text-[11px] font-extrabold min-w-0 truncate ${lobbyOn ? 'btn-pri' : ''}">🏠 Lobby</a>
+    </div>`;
+  }
   return `<div class="flex items-center gap-1 shrink-0">
-    <a href="?home=1" data-action="open-home" data-tip="Eigene Charaktere, Spielzeit und Profil" class="btn py-1 px-2 text-[11px] font-extrabold ${homeOn ? 'btn-pri' : ''}">Zu meiner Startseite</a>
-    <a href="?lobby=1" data-action="open-lobby" data-tip="Kampagnenzentrale mit freigegebenen Charakteren" class="btn py-1 px-2 text-[11px] font-extrabold ${lobbyOn ? 'btn-pri' : ''}">Zur Kampagnen-Lobby</a>
+    <a href="?home=1" data-action="open-home" data-tip="Eigene Charaktere, Spielzeit und Profil" class="btn h-8 sm:h-9 px-2 text-[11px] font-extrabold whitespace-nowrap ${homeOn ? 'btn-pri' : ''}">🏡 <span class="hidden lg:inline">Startseite</span><span class="lg:hidden">Start</span></a>
+    <a href="?lobby=1" data-action="open-lobby" data-tip="Kampagnenzentrale mit freigegebenen Charakteren" class="btn h-8 sm:h-9 px-2 text-[11px] font-extrabold whitespace-nowrap ${lobbyOn ? 'btn-pri' : ''}">🏠 Lobby</a>
   </div>`;
 }
 export function renderHeader(){
@@ -729,23 +741,25 @@ export function renderHeader(){
       ?'bg-rose-500 ring-2 ring-slate-950/80'
       :(CLOUD.isAdmin||iniSt.active?'bg-amber-400':'hidden');
     const lobbyDotResp=CLOUD.isAdmin?'':'md:hidden ';
-    $('hdrMount').innerHTML=`<div class="h-1 w-full accent-bar"></div><header class="hdr-glass"><div class="max-w-[1600px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2 sm:py-2.5 flex items-center justify-between gap-2 min-w-0">
-      <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-        ${(()=>{const lg=CLOUD.registry?.lobbyLogo||'';const inner=lg?`<img src="${lg}" alt="Lobby-Logo" class="w-full h-full object-cover"/>`:'🏰';return (CLOUD.isAdmin||lg)?`<div role="button" tabindex="0" data-action="pick-lobby-logo" aria-label="${CLOUD.isAdmin?'Lobby-Bild verwalten':'Lobby-Bild in Großansicht öffnen'}" data-tip="${CLOUD.isAdmin?'👑 Admin: Lobby-Bild verwalten (hochladen, Großansicht, herunterladen oder entfernen)':'Lobby-Bild in Großansicht öffnen'}" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0 cursor-pointer hover:opacity-90 transition-opacity">${inner}</div>`:`<div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0">${inner}</div>`;})()}
-        <a href="${UI.inHome?'?home=1':('?lobby=1'+campQ)}" data-action="${UI.inHome?'open-home':'noop'}" class="min-w-0 block no-underline">
-          <h1 class="text-sm sm:text-lg font-black tracking-tight truncate leading-tight">Scherbensturm<span class="hidden min-[380px]:inline"> – ${UI.inHome?'Startseite':'Lobby'}</span></h1>
-          <p class="hidden sm:block text-[11px] t-mut font-semibold truncate">${UI.inHome?'Eigene Charaktere, Spielzeit und Profil':'Kampagnenzentrale, Charakterauswahl &amp; Live-Würfelkanal'}</p>
-        </a>
-        ${homeLobbyNavHtml()}
+    $('hdrMount').innerHTML=`<div class="h-1 w-full accent-bar"></div><header class="hdr-glass"><div class="max-w-[1600px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2 sm:py-2.5 flex flex-col gap-1.5 sm:gap-0 min-w-0">
+      <div class="flex items-center justify-between gap-2 min-w-0">
+        <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+          ${(()=>{const lg=CLOUD.registry?.lobbyLogo||'';const inner=lg?`<img src="${lg}" alt="Lobby-Logo" class="w-full h-full object-cover"/>`:'🏰';return (CLOUD.isAdmin||lg)?`<div role="button" tabindex="0" data-action="pick-lobby-logo" aria-label="${CLOUD.isAdmin?'Lobby-Bild verwalten':'Lobby-Bild in Großansicht öffnen'}" data-tip="${CLOUD.isAdmin?'👑 Admin: Lobby-Bild verwalten (hochladen, Großansicht, herunterladen oder entfernen)':'Lobby-Bild in Großansicht öffnen'}" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0 cursor-pointer hover:opacity-90 transition-opacity">${inner}</div>`:`<div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-lg sm:text-xl shadow-md shrink-0">${inner}</div>`;})()}
+          <a href="${UI.inHome?'?home=1':('?lobby=1'+campQ)}" data-action="${UI.inHome?'open-home':'noop'}" class="min-w-0 block no-underline">
+            <h1 class="text-sm sm:text-lg font-black tracking-tight truncate leading-tight">Scherbensturm<span class="hidden min-[360px]:inline"> – ${UI.inHome?'Startseite':'Lobby'}</span></h1>
+            <p class="hidden md:block text-[11px] t-mut font-semibold truncate">${UI.inHome?'Eigene Charaktere, Spielzeit und Profil':'Kampagnenzentrale, Charakterauswahl &amp; Live-Würfelkanal'}</p>
+          </a>
+          <div class="hidden sm:flex items-center shrink-0">${homeLobbyNavHtml('inline')}</div>
+        </div>
+        <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          ${iniHdrBtn(true,'hidden md:inline-flex')}
+          <a href="?lobby=1${campQ}&amp;win=livedice" data-action="toggle-livedice" aria-label="Live-Würfel öffnen oder schließen" data-tip="Live-Würfel-Fenster öffnen/schließen (Mittelklick / Rechtsklick = neuer Tab)" class="hidden xl:inline-flex btn ${LD.open?'btn-pri':'bdr-acc bg-acc-soft'} h-9 px-2.5 text-xs font-extrabold shrink-0">📡 <span>Live-Würfel</span> <span data-live-dice-cnt="1" class="px-1.5 rounded-full text-[10px] bg-black/25 tabular">${liveDiceCnt}</span></a>
+          <span class="hidden md:inline-flex">${renderNotifBellBtnHtml(true)}</span>
+          <a href="?lobby=1${campQ}&amp;win=dice" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen (Mittelklick / Rechtsklick = neuer Tab)" class="btn ${D.open?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} h-8 sm:h-9 w-8 sm:w-9 xl:w-auto xl:px-3 p-0 text-sm xl:text-xs font-black shrink-0">🎲<span class="hidden xl:inline"> Würfeln</span></a>
+          <button type="button" data-action="open-lobby-ctx-menu" aria-label="Lobby-Menü öffnen" aria-haspopup="menu" aria-expanded="${lobbyMenuOpen?'true':'false'}" data-tip="Profil, Navigation, Werkzeuge &amp; Optionen" class="btn relative ${lobbyMenuOpen?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} w-8 h-8 sm:w-9 sm:h-9 p-0 text-lg font-black leading-none shrink-0">⋮<span data-hdr-menu-dot="lobby" data-ini-act="${iniSt.active?'1':'0'}" data-is-admin="${CLOUD.isAdmin?'1':'0'}" aria-hidden="true" class="${lobbyDotResp}absolute top-1 right-1 w-2 h-2 rounded-full ${lobbyDotCls}"></span></button>
+        </div>
       </div>
-      <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-        ${CLOUD.currentUser?renderUserNamePill(CLOUD.currentUser,{cls:'pill py-1 px-2 text-xs border-emerald-500/50 bg-emerald-500/15 text-emerald-300 max-w-[110px] sm:max-w-[180px]',showAvatar:true,tip:'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild) – Mittelklick / Rechtsklick = neuer Tab'}):`<span class="pill py-1 px-2 text-xs cursor-default opacity-75 shrink-0" data-tip="Gastmodus – Melde dich in der Lobby mit deinem Account an">🔒<span class="hidden sm:inline"> Gast</span></span>`}
-        ${iniHdrBtn(true,'hidden md:inline-flex')}
-        <a href="?lobby=1${campQ}&amp;win=livedice" data-action="toggle-livedice" aria-label="Live-Würfel öffnen oder schließen" data-tip="Live-Würfel-Fenster öffnen/schließen (Mittelklick / Rechtsklick = neuer Tab)" class="hidden xl:inline-flex btn ${LD.open?'btn-pri':'bdr-acc bg-acc-soft'} h-9 px-2.5 text-xs font-extrabold shrink-0">📡 <span>Live-Würfel</span> <span data-live-dice-cnt="1" class="px-1.5 rounded-full text-[10px] bg-black/25 tabular">${liveDiceCnt}</span></a>
-        <span class="hidden md:inline-flex">${renderNotifBellBtnHtml(true)}</span>
-        <a href="?lobby=1${campQ}&amp;win=dice" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen (Mittelklick / Rechtsklick = neuer Tab)" class="btn ${D.open?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} h-8 sm:h-9 w-8 sm:w-9 xl:w-auto xl:px-3 p-0 text-sm xl:text-xs font-black shrink-0">🎲<span class="hidden xl:inline"> Würfeln</span></a>
-        <button type="button" data-action="open-lobby-ctx-menu" aria-label="Lobby-Menü öffnen" aria-haspopup="menu" aria-expanded="${lobbyMenuOpen?'true':'false'}" data-tip="Weitere Lobby-Aktionen, Werkzeuge &amp; Admin-Login" class="btn relative ${lobbyMenuOpen?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} w-8 h-8 sm:w-9 sm:h-9 p-0 text-lg font-black leading-none shrink-0">⋮<span data-hdr-menu-dot="lobby" data-ini-act="${iniSt.active?'1':'0'}" data-is-admin="${CLOUD.isAdmin?'1':'0'}" aria-hidden="true" class="${lobbyDotResp}absolute top-1 right-1 w-2 h-2 rounded-full ${lobbyDotCls}"></span></button>
-      </div>
+      <div class="sm:hidden pt-1 border-t bdr-line">${homeLobbyNavHtml('mobile-bar')}</div>
     </div></header>`;
     if(lobbyMenuOpen){const nb=document.querySelector('[data-action="open-lobby-ctx-menu"]');if(nb)CTX_MENU.anchorEl=nb;}
     return;
@@ -793,7 +807,8 @@ export function renderHeader(){
       </div>
     </div></div>`;
   })():'';
-  $('hdrMount').innerHTML=`<div class="h-1 w-full accent-bar"></div>${viewBanner}${enemyBanner}<header class="hdr-glass"><div class="max-w-[1600px] mx-auto px-2.5 sm:px-5 lg:px-8 py-1.5 sm:py-2 flex flex-col gap-1.5 sm:gap-2">
+  $('hdrMount').innerHTML=`<div class="h-1 w-full accent-bar"></div>${viewBanner}${enemyBanner}<header class="hdr-glass"><div class="max-w-[1600px] mx-auto px-2.5 sm:px-5 lg:px-8 py-1.5 sm:py-2 flex flex-col gap-1.5 sm:gap-2 min-w-0">
+    <div class="md:hidden">${homeLobbyNavHtml('mobile-bar')}</div>
     <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-1.5 xl:gap-3 min-w-0">
       <div class="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 xl:order-2 xl:shrink-0">
         <button type="button" data-action="toggle-mobile-hdr" aria-expanded="${UI.mobileHdrOpen?'true':'false'}" aria-label="Charakter-Stammdaten und Fortschritt ein- oder ausblenden" data-tip="Stammdaten (Name, Volk, Konzept, Bild) &amp; Stufe/EP/SP/MsP ein-/ausblenden" class="flex xl:hidden items-center gap-1.5 sm:gap-2 min-w-0 flex-1 text-left rounded-xl py-0.5 pr-1.5 -ml-0.5 cursor-pointer hover:bg-white/5 transition-colors ${UI.mobileHdrOpen?'bg-acc-soft/50 ring-1 ring-sky-400/40':''}">
@@ -809,7 +824,7 @@ export function renderHeader(){
           <span aria-hidden="true" class="text-[10px] font-black t-mut shrink-0">${UI.mobileHdrOpen?'▴':'▾'}</span>
         </button>
         <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          ${homeLobbyNavHtml()}
+          <div class="hidden md:flex items-center shrink-0">${homeLobbyNavHtml('inline')}</div>
           <span class="inline-flex xl:hidden">${renderPhaseToggleHtml(true)}</span>
           <span class="hidden xl:inline-flex">${renderPhaseToggleHtml(false)}</span>
           ${!CLOUD.viewingRemote?`<span class="hidden md:inline-flex">${renderCloudSyncBadgeHtml()}</span>`:''}
