@@ -292,29 +292,29 @@ export function renderHomeHtml() {
     const shared = isCharLobbyVisible(ch.id);
     const st = statOf(ch.id, false);
     const on = Boolean(st?.on);
-    return `<article class="subcard p-3 flex flex-col sm:flex-row sm:items-center gap-3">
+    return `<article class="subcard p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 min-w-0">
       <div class="min-w-0 flex-1">
         <div class="font-black truncate">${esc(ch.name || 'Unbenannter Held')}</div>
         <div class="text-[11px] t-mut truncate">${esc(campName(getCharCampaignId(ch.id)))} · ${shared ? 'In der Lobby' : 'Privat'}${on ? ' · Stats an' : ''}</div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-        <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="-1" class="btn py-1 px-2 text-xs" ${i === 0 ? 'disabled' : ''}>↑</button>
-        <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="1" class="btn py-1 px-2 text-xs" ${i === chars.length - 1 ? 'disabled' : ''}>↓</button>
-        <button type="button" data-action="toggle-char-lobby" data-id="${esc(ch.id)}" class="btn py-1 px-2 text-xs ${shared ? 'btn-pri' : ''}">${shared ? 'Lobby an' : 'Für Lobby freigeben'}</button>
-        <a href="?char=${encodeURIComponent(ch.id)}" class="btn py-1 px-2 text-xs btn-ok">Bogen</a>
+        <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="-1" class="btn min-h-[34px] sm:min-h-0 py-1 px-2 text-xs" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="1" class="btn min-h-[34px] sm:min-h-0 py-1 px-2 text-xs" ${i === chars.length - 1 ? 'disabled' : ''}>↓</button>
+        <button type="button" data-action="toggle-char-lobby" data-id="${esc(ch.id)}" class="btn min-h-[34px] sm:min-h-0 py-1 px-2 text-xs ${shared ? 'btn-pri' : ''}">${shared ? 'Lobby an' : 'Für Lobby freigeben'}</button>
+        <a href="?char=${encodeURIComponent(ch.id)}" class="btn min-h-[34px] sm:min-h-0 py-1 px-2.5 text-xs btn-ok">Bogen</a>
       </div>
     </article>`;
   }).join('');
-  return `<section class="card p-4 sm:p-6 space-y-4">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
+  return `<section class="card p-3.5 sm:p-6 space-y-4 min-w-0">
+    <div class="flex flex-wrap items-start justify-between gap-3 min-w-0">
+      <div class="flex items-center gap-3 min-w-0 flex-1">
         <div class="w-12 h-12 rounded-2xl border-2 border-emerald-500/60 bg-emerald-500/15 overflow-hidden flex items-center justify-center font-black shrink-0">${av ? `<img src="${av}" alt="" class="w-full h-full object-cover"/>` : '👤'}</div>
-        <div class="min-w-0">
-          <h1 class="text-xl font-black truncate">${esc(CLOUD.currentUser)}</h1>
-          <p class="text-sm t-mut">Spielzeit ${esc(formatPlay(rec?.playMs || 0))} · nur offener eigener Bogen oder Kampagnenkarte, nur solange der Tab sichtbar ist</p>
+        <div class="min-w-0 flex-1">
+          <h1 class="text-lg sm:text-xl font-black truncate">${esc(CLOUD.currentUser)}</h1>
+          <p class="text-xs sm:text-sm t-mut break-words">Spielzeit ${esc(formatPlay(rec?.playMs || 0))} · nur offener eigener Bogen oder Kampagnenkarte, nur solange der Tab sichtbar ist</p>
         </div>
       </div>
-      <div class="flex flex-wrap gap-1.5">
+      <div class="flex flex-wrap gap-1.5 min-w-0">
         <button type="button" data-action="open-account-stats" class="btn btn-pri py-1.5 px-3 text-xs font-black">Statistiken</button>
         <button type="button" data-action="open-user-profile" data-user="${esc(CLOUD.currentUser)}" class="btn py-1.5 px-3 text-xs">Profil</button>
         <button type="button" data-action="open-settings" class="btn py-1.5 px-3 text-xs">Optionen</button>
@@ -323,15 +323,15 @@ export function renderHomeHtml() {
         <button type="button" data-action="user-logout" class="btn btn-err py-1.5 px-3 text-xs font-extrabold">Abmelden</button>
       </div>
     </div>
-    <p class="text-xs t-mut leading-relaxed">Neue Charaktere bleiben privat, bis du sie für die Lobby freigibst. Die Spielleitung weist nur freigegebene Bögen einer Kampagne zu. Bögen, die schon vor dieser Änderung existierten, bleiben in der Lobby. Profile werden nicht gelöscht.</p>
-    ${CLOUD.newCharOpen ? `<form class="subcard p-3 space-y-2 border-emerald-500/40" onsubmit="return false">
+    <p class="text-xs t-mut leading-relaxed break-words">Neue Charaktere bleiben privat, bis du sie für die Lobby freigibst. Die Spielleitung weist nur freigegebene Bögen einer Kampagne zu. Bögen, die schon vor dieser Änderung existierten, bleiben in der Lobby. Profile werden nicht gelöscht.</p>
+    ${CLOUD.newCharOpen ? `<form class="subcard p-3 space-y-2 border-emerald-500/40 min-w-0" onsubmit="return false">
       <div class="text-xs font-extrabold text-emerald-300">Neuer privater Charakter</div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <input id="inpHomeCharName" type="text" placeholder="Name" class="inp py-2 px-3 text-sm font-bold"/>
-        <input id="inpHomeCharAnc" type="text" placeholder="Volk (optional)" class="inp py-2 px-3 text-sm"/>
-        <input id="inpHomeCharCon" type="text" placeholder="Konzept (optional)" class="inp py-2 px-3 text-sm"/>
+        <input id="inpHomeCharName" type="text" placeholder="Name" class="inp w-full min-w-0 py-2 px-3 text-sm font-bold"/>
+        <input id="inpHomeCharAnc" type="text" placeholder="Volk (optional)" class="inp w-full min-w-0 py-2 px-3 text-sm"/>
+        <input id="inpHomeCharCon" type="text" placeholder="Konzept (optional)" class="inp w-full min-w-0 py-2 px-3 text-sm"/>
       </div>
-      <div class="flex justify-end gap-2">
+      <div class="flex flex-wrap justify-end gap-2">
         <button type="button" data-action="create-user-char-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
         <button type="button" data-action="create-home-char" class="btn btn-ok py-1.5 px-3 text-xs font-black">Anlegen und Bogen öffnen</button>
       </div>
@@ -342,9 +342,9 @@ export function renderHomeHtml() {
 
 function statLine(label, value, resetAction, resetId, resetKey) {
   const pending = confirmKey === `${resetAction}:${resetId || ''}:${resetKey || ''}`;
-  return `<div class="flex items-center justify-between gap-2 text-xs py-1 border-b bdr-line">
-    <span class="t-mut">${esc(label)}</span>
-    <span class="flex items-center gap-2">
+  return `<div class="flex items-center justify-between gap-2 text-xs py-1 border-b bdr-line min-w-0">
+    <span class="t-mut min-w-0 flex-1 break-words">${esc(label)}</span>
+    <span class="flex items-center gap-2 shrink-0">
       <strong class="tabular" ${resetAction === 'reset-play' ? 'data-play-readout="1"' : ''}>${esc(String(value))}</strong>
       ${resetAction ? `<button type="button" data-action="${esc(resetAction)}" ${resetId ? `data-id="${esc(resetId)}"` : ''} ${resetKey ? `data-key="${esc(resetKey)}"` : ''} data-confirm="${pending ? '1' : ''}" class="btn py-0.5 px-1.5 text-[10px]">${pending ? 'Wirklich?' : 'Reset'}</button>` : ''}
     </span>

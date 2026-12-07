@@ -256,7 +256,7 @@ export const PW_ACTION_TIPS={
 export const DEF_USERES=['ap','map'];
 export const DEF_DMG_TYPES=['Schnitt','Durchstoß','Einschlag','Blitz','Feuer','Energie','Säure','Explosion'];
 export const DEF_MLP_DMG_TYPES=['Stress','Angst','Seele'];
-export const TR_DEFS=[{i:0,b:5,sp:2,msp:0},{i:1,b:5,sp:2,msp:0},{i:2,b:5,sp:3,msp:0},{i:3,b:5,sp:3,msp:0},{i:4,b:10,sp:5,msp:1}];
+export const TR_DEFS=[{i:0,b:5,sp:2,msp:0},{i:1,b:5,sp:2,msp:0},{i:2,b:5,sp:3,msp:0},{i:3,b:5,sp:3,msp:0},{i:4,b:5,sp:4,msp:0},{i:5,b:5,sp:4,msp:0}];
 export const SK_CATS={marginal:{l:'Marginal',s:[0,1,1,2,2]},fundamental:{l:'Fundamental',s:[0,2,2,3,3]},grandios:{l:'Grandios',s:[0,3,2,3,4]}};
 export const SK_RANKS=[{r:0,n:'Ungelernt',b:0},{r:1,n:'Novize',b:10},{r:2,n:'Geselle',b:15},{r:3,n:'Experte',b:20},{r:4,n:'Meister',b:30}];
 export const SK_CAT_SHORT={marginal:'Marg.',fundamental:'Fund.',grandios:'Grand.'};
@@ -299,7 +299,7 @@ export const GLOSSARY=[
   ["PR / GW","Präzision & Gewandtheit","Zielgenauigkeit, Feinmotorik, Balance, Reflexe & Ausweichen.","Attribute & Sekundärwerte"],
   ["WA / IN","Wahrnehmung & Intelligenz","Sinnesschärfe & Logik; bilden zusammen die Initiative: WA − IN + Mod.","Attribute & Sekundärwerte"],
   ["AU / WK","Ausdruck & Willenskraft","Präsenz, Ausstrahlung & mentaler Fokus; bilden zusammen die maximalen mLP: ⌊(AU + WK) / 5⌋ + Mod.","Attribute & Sekundärwerte"],
-  ["Vw / Pot / Tr","Attributs-Bausteine","Volkswert (Standard 20) + individuelles Potenzial + Training (Blöcke 1–4 je +5, Block 5: +10).","Attribute & Sekundärwerte"],
+  ["Vw / Pot / Tr","Attributs-Bausteine","Volkswert (Standard 20) + individuelles Potenzial + Training (6 Blöcke je +5: Blöcke 1–2 je 2 SP, 3–4 je 3 SP, 5–6 je 4 SP).","Attribute & Sekundärwerte"],
   ["LP / mLP","Lebens- & Mentale LP","Physische (⌊(KO+ST)/5⌋) und mentale (⌊(AU+WK)/5⌋) Belastbarkeit. Basis-Regenerationsrate jeweils 5.","Attribute & Sekundärwerte"],
   ["AP / mAP","Ausdauerpunkte","Physische & mentale Aktionsressourcen für Manöver, Kräfte und Reaktionen (Standard 3/3).","Attribute & Sekundärwerte"],
   ["Bew / BSt","Bewegung & Bewegungsstufe","Meter pro Bewegen-Aktion (Basis + aktive BSt). Automatische Basis-BSt = ⌊Basis-Bewegung / 5⌋ (manuell überschreibbar).","Attribute & Sekundärwerte"],

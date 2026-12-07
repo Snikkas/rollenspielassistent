@@ -1,5 +1,5 @@
 import {
-  STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, PW_MODE_KEY, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
+  STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, PW_MODE_KEY, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, toFlt, isHex, sortAlpha, simpleHash, sortTagDefs, sanitizeSecHierarchy, safeStorageSet, setStorageToast, warnCatch
@@ -885,7 +885,7 @@ export function normalizeEnemyFolders(rawArr){
 }
 export function defaultState(){
   const attributes={},tabStyles={};
-  ATTRS.forEach(a=>{attributes[a.k]={vw:20,pot:0,mod:0,tr:[false,false,false,false,false],trNotes:['','','','',''],trSp:[null,null,null,null,null],trMsp:[null,null,null,null,null]};});
+  ATTRS.forEach(a=>{attributes[a.k]={vw:20,pot:0,mod:0,tr:TR_DEFS.map(()=>false),trNotes:TR_DEFS.map(()=>''),trSp:TR_DEFS.map(()=>null),trMsp:TR_DEFS.map(()=>null)};});
   TABS.forEach(t=>{tabStyles[t.id]=makeStyleSlot();});
   return {
     version:11,charId:uid(),owner:'',campaignId:'default',sheetType:'character',enemyMeta:makeDefaultEnemyMeta(),cloudAutoSync:true,activeTab:'attributes',quickTab:'bestehen',phase:'ebbe',iniAutoMode:'deploy_only',
@@ -2467,10 +2467,11 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   }
   sheet.attributes={};
   ATTRS.forEach(a=>{
-    const inc=raw.attributes?.[a.k]||{}, hi=Array.isArray(inc.tr)?inc.tr.lastIndexOf(true):-1;
-    const trSp=Array.isArray(inc.trSp)&&inc.trSp.length===5?inc.trSp.map(x=>x===null||x===undefined||x===''?null:toInt(x,0)):[null,null,null,null,null];
-    const trMsp=Array.isArray(inc.trMsp)&&inc.trMsp.length===5?inc.trMsp.map(x=>x===null||x===undefined||x===''?null:toInt(x,0)):[null,null,null,null,null];
-    sheet.attributes[a.k]={vw:toInt(inc.vw,20),pot:toInt(inc.pot,0),mod:toInt(inc.mod,0),tr:[0,1,2,3,4].map(i=>i<=hi),trNotes:Array.isArray(inc.trNotes)&&inc.trNotes.length===5?inc.trNotes.map(x=>String(x??'')):['','','','',''],trSp,trMsp};
+    const inc=raw.attributes?.[a.k]||{}, rawHi=Array.isArray(inc.tr)?inc.tr.lastIndexOf(true):-1, hi=Math.min(TR_DEFS.length-1,rawHi);
+    const trSp=TR_DEFS.map((_,i)=>{const x=Array.isArray(inc.trSp)&&i<inc.trSp.length?inc.trSp[i]:null;return x===null||x===undefined||x===''?null:toInt(x,0);});
+    const trMsp=TR_DEFS.map((_,i)=>{const x=Array.isArray(inc.trMsp)&&i<inc.trMsp.length?inc.trMsp[i]:null;return x===null||x===undefined||x===''?null:toInt(x,0);});
+    const trNotes=TR_DEFS.map((_,i)=>(Array.isArray(inc.trNotes)&&i<inc.trNotes.length)?String(inc.trNotes[i]??''):'');
+    sheet.attributes[a.k]={vw:toInt(inc.vw,20),pot:toInt(inc.pot,0),mod:toInt(inc.mod,0),tr:TR_DEFS.map(b=>b.i<=hi),trNotes,trSp,trMsp};
   });
   sheet.skillSections=Array.isArray(raw.skillSections)?raw.skillSections.map(sec=>({id:sec?.id||uid(),name:String(sec?.name||'Sektion'),color:isHex(sec?.color)?sec.color:'',bgColor:isHex(sec?.bgColor)?sec.bgColor:'',collapsed:Boolean(sec?.collapsed),filterAttr:String(sec?.filterAttr||''),parentSectionId:String(sec?.parentSectionId||'')})):[];
   sanitizeSecHierarchy(sheet.skillSections);
