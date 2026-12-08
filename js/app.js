@@ -47,7 +47,7 @@ import {
   buildSkRollBtnMeta, openSkMenu, openSkSecMenu, buildSkMobRankBtnMeta, buildSkMobCostPillMeta, openSkRankMenu, tplSkills, upsertSkill
 } from './tabs/skills.js';
 import {
-  buildTokBarInnerHtml, updatePwDynPreviewDOM, refreshTab3DynamicDOM, updatePwBuilderChipDOM, movePwSecOrder, movePwOrder, moveAugOrder, openPwCardMenu, openPwSecMenu, tplPowers, addCustomPwTagFromInput, addCustomDmgTypeFromPwInput
+  buildTokBarInnerHtml, updatePwDynPreviewDOM, refreshTab3DynamicDOM, updatePwBuilderChipDOM, movePwSecOrder, movePwOrder, moveAugOrder, openPwCardMenu, openPwSecMenu, tplPowers, addCustomPwTagFromInput, addCustomDmgTypeFromPwInput, formatPowersAsPlainText
 } from './tabs/powers.js';
 import {
   buildPwCatPillsHtml, openChrSecMenu, openChrPwMenu, tplChronicle, applyEp
@@ -6073,6 +6073,66 @@ document.addEventListener('click',async e=>{
       toast(`📤 ${kind==='augment'?'Augment':'Kraft'} „${pack.name}“ exportiert!`);
       break;
     }
+    case 'open-pw-text-export': {
+      const scope=['all','filtered','section','item'].includes(el.dataset.scope)?el.dataset.scope:'all';
+      const prev=UI.pwTextExport||{includeAugs:true,includeBasis:false,showFormulas:false,showCosts:true};
+      const nonBasisCnt=(S.powers||[]).filter(p=>p&&p.tier!=='basisaktion').length+(S.augments||[]).length;
+      UI.pwTextExport={
+        scope,
+        sectionId:scope==='section'?String(el.dataset.id||''):(prev.sectionId||''),
+        kind:scope==='item'?(el.dataset.kind==='augment'?'augment':'power'):(prev.kind||'power'),
+        id:scope==='item'?String(el.dataset.id||''):(prev.id||''),
+        includeAugs:prev.includeAugs!==false,
+        includeBasis:nonBasisCnt===0?true:Boolean(prev.includeBasis),
+        showFormulas:Boolean(prev.showFormulas),
+        showCosts:prev.showCosts!==false
+      };
+      UI.modal='powerTextExport';
+      renderModal();
+      break;
+    }
+    case 'pw-txtexp-scope': {
+      if(!UI.pwTextExport) UI.pwTextExport={scope:'all',sectionId:'',kind:'power',id:'',includeAugs:true,includeBasis:false,showFormulas:false,showCosts:true};
+      const sc=String(el.dataset.scope||'all');
+      if(['all','filtered','section','item'].includes(sc)) UI.pwTextExport.scope=sc;
+      renderModal();
+      break;
+    }
+    case 'pw-txtexp-toggle': {
+      if(!UI.pwTextExport) UI.pwTextExport={scope:'all',sectionId:'',kind:'power',id:'',includeAugs:true,includeBasis:false,showFormulas:false,showCosts:true};
+      const f=String(el.dataset.field||'');
+      if(['includeAugs','includeBasis','showFormulas','showCosts'].includes(f)){
+        UI.pwTextExport[f]=Boolean(el.checked);
+        renderModal();
+      }
+      break;
+    }
+    case 'copy-pw-text-export': {
+      const ta=$('pwTextExportArea');
+      const txt=ta?ta.value:formatPowersAsPlainText(UI.pwTextExport||{}).text;
+      if(!txt){toast('ℹ️ Kein Text zum Kopieren vorhanden.');break;}
+      const fallbackCopy=()=>{
+        if(ta){ta.focus();ta.select();try{document.execCommand('copy');toast('📋 Kräfte-Text in die Zwischenablage kopiert!');return;}catch{}}
+        toast('⚠️ Konnte nicht automatisch kopieren – bitte Text markieren und kopieren.');
+      };
+      if(navigator.clipboard?.writeText){
+        navigator.clipboard.writeText(txt).then(()=>toast('📋 Kräfte-Text in die Zwischenablage kopiert!')).catch(fallbackCopy);
+      }else{
+        fallbackCopy();
+      }
+      break;
+    }
+    case 'download-pw-text-export': {
+      const res=formatPowersAsPlainText(UI.pwTextExport||{});
+      const blob=new Blob([res.text],{type:'text/plain;charset=utf-8'});
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);
+      a.download=res.filename||'kraefte.txt';
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+      toast(`💾 Text-Export „${a.download}“ gespeichert!`);
+      break;
+    }
     case 'pwlib-pick-file': $('filePwImport')?.click(); break;
     case 'new-sheet-ask': UI.confirmNew=true; renderModal(); break;
     case 'new-sheet-no': UI.confirmNew=false; renderModal(); break;
@@ -7229,6 +7289,18 @@ $('fileTokenMarker')?.addEventListener('change',e=>{
   e.target.value='';
 });
 document.addEventListener('change',e=>{
+  if(e.target?.dataset?.pwTxtexpSel&&UI.pwTextExport){
+    const mode=e.target.dataset.pwTxtexpSel;
+    if(mode==='section'){
+      UI.pwTextExport.sectionId=String(e.target.value||'');
+    }else if(mode==='item'){
+      const [k,...rest]=String(e.target.value||'').split(':');
+      UI.pwTextExport.kind=k==='augment'?'augment':'power';
+      UI.pwTextExport.id=rest.join(':');
+    }
+    renderModal();
+    return;
+  }
   if(e.target?.dataset?.atagMod&&UI.editArmorTagDraft&&Array.isArray(UI.editArmorTagDraft.mods)){
     const [idxRaw,f]=e.target.dataset.atagMod.split(':');
     const mod=UI.editArmorTagDraft.mods[toInt(idxRaw,-1)];

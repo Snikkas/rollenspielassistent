@@ -29,6 +29,9 @@ import {
 import {
   evalCustomStatusMaxStacks, evalCustomStatusTriggerVal
 } from './fx.js';
+import {
+  formatPowersAsPlainText, hasActivePwFilter
+} from './tabs/powers.js';
 
 export function openUserProfile(targetUser){
   if(ensureAllRegistryUsers()) saveRegistryLocal();
@@ -2832,6 +2835,70 @@ export function renderModalBody(m,fromRenderAll=false){
       </div>`;
     }
     m.innerHTML=modalShell('📚 Kräfte-Bibliothek, Import &amp; Export','Pakete vom Server laden, lokale .json-Dateien importieren oder eigene Kräfte teilen.',`${modalTabs}${tabBody}`,`<button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`,'max-w-4xl');
+    return;
+  }
+  if(UI.modal==='powerTextExport'){
+    const opts=UI.pwTextExport||(UI.pwTextExport={scope:'all',sectionId:'',kind:'power',id:'',includeAugs:true,includeBasis:false,showFormulas:false,showCosts:true});
+    const fAct=hasActivePwFilter();
+    if(opts.scope==='filtered'&&!fAct) opts.scope='all';
+    const flatSecs=getPwSecOptionsFlat();
+    if(opts.scope==='section'&&!flatSecs.some(s=>s.id===opts.sectionId)){
+      opts.sectionId=flatSecs[0]?.id||'';
+    }
+    const allItems=[
+      ...(S.powers||[]).map(p=>({kind:'power',id:p.id,label:`✨ ${String(p.name||'Unbenannte Kraft').trim()}`})),
+      ...(S.augments||[]).map(a=>({kind:'augment',id:a.id,label:`🧩 ${String(a.name||'Unbenanntes Augment').trim()}`}))
+    ];
+    if(opts.scope==='item'&&!allItems.some(x=>x.kind===opts.kind&&x.id===opts.id)&&allItems.length){
+      opts.kind=allItems[0].kind;
+      opts.id=allItems[0].id;
+    }
+    const res=formatPowersAsPlainText(opts);
+    const lineCnt=res.text?res.text.split('\n').length:0;
+    const scopeBtns=[
+      ['all','📋 Alle Kräfte'],
+      ...(fAct?[['filtered','🔍 Aktiver Filter']]:[]),
+      ...(flatSecs.length?[['section','📁 Sektion']]:[]),
+      ...(allItems.length?[['item','✨ Einzelner Eintrag']]:[])
+    ].map(([sc,lbl])=>`<button type="button" data-action="pw-txtexp-scope" data-scope="${sc}" class="btn py-1 px-2.5 text-xs ${opts.scope===sc?'btn-pri font-extrabold':''}">${lbl}</button>`).join('');
+    const pickerHtml=opts.scope==='section'
+      ?`<div class="flex flex-wrap items-center gap-2 text-xs"><span class="font-bold t-mut">Sektion:</span><select data-pw-txtexp-sel="section" class="inp flex-1 min-w-[200px] py-1.5 px-2 text-xs font-bold">${flatSecs.map(s=>`<option value="${esc(s.id)}" ${opts.sectionId===s.id?'selected':''}>${esc(s.label)}</option>`).join('')}</select></div>`
+      :(opts.scope==='item'
+        ?`<div class="flex flex-wrap items-center gap-2 text-xs"><span class="font-bold t-mut">Eintrag:</span><select data-pw-txtexp-sel="item" class="inp flex-1 min-w-[200px] py-1.5 px-2 text-xs font-bold">${allItems.map(x=>`<option value="${esc(x.kind+':'+x.id)}" ${opts.kind===x.kind&&opts.id===x.id?'selected':''}>${esc(x.label)}</option>`).join('')}</select></div>`
+        :'');
+    const body=`<div class="space-y-3">
+      <div class="flex flex-wrap items-center gap-1.5">${scopeBtns}</div>
+      ${pickerHtml}
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs subcard p-2.5">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+          <input type="checkbox" data-action="pw-txtexp-toggle" data-field="includeAugs" ${opts.includeAugs!==false?'checked':''}/> Augmente einschließen
+        </label>
+        ${opts.scope!=='item'?`<label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+          <input type="checkbox" data-action="pw-txtexp-toggle" data-field="includeBasis" ${opts.includeBasis?'checked':''}/> Basisaktionen einbeziehen${res.basisHiddenCount>0&&!opts.includeBasis?` <span class="t-mut">(${res.basisHiddenCount} ausgeblendet)</span>`:''}
+        </label>`:''}
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+          <input type="checkbox" data-action="pw-txtexp-toggle" data-field="showCosts" ${opts.showCosts!==false?'checked':''}/> SP/MsP-Kosten anzeigen
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+          <input type="checkbox" data-action="pw-txtexp-toggle" data-field="showFormulas" ${opts.showFormulas?'checked':''}/> Formeln in Klammern zeigen
+        </label>
+      </div>
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] t-mut tabular">
+          <span><strong>${res.powerCount}</strong> ${res.powerCount===1?'Kraft':'Kräfte'} • <strong>${res.augCount}</strong> ${res.augCount===1?'Augment':'Augmente'}</span>
+          <span>${lineCnt} Zeilen • ${res.text.length} Zeichen</span>
+        </div>
+        <textarea id="pwTextExportArea" readonly rows="14" class="inp w-full font-mono text-xs leading-relaxed p-3 resize-y min-h-[240px] max-h-[55vh] bg-black/25 select-all">${esc(res.text)}</textarea>
+      </div>
+    </div>`;
+    const footer=`<div class="flex flex-wrap items-center justify-between gap-2 w-full">
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-action="copy-pw-text-export" class="btn btn-pri px-4 font-black">📋 Text kopieren</button>
+        <button type="button" data-action="download-pw-text-export" class="btn px-4 font-bold">💾 Als .txt speichern</button>
+      </div>
+      <button type="button" data-action="close-modal" class="btn px-5">Schließen</button>
+    </div>`;
+    m.innerHTML=modalShell('📄 Kräfte als Text exportieren','Gut lesbare Textübersicht zum Kopieren oder Weitergeben (z. B. an die Spielleitung).',body,footer,'max-w-3xl');
     return;
   }
   if(UI.modal==='feedback'){

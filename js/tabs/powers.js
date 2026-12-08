@@ -322,6 +322,7 @@ export function openPwCardMenu(anchorEl,kind,id,forceOpen=false){
   items.push({sep:true});
   items.push({type:'label',label:'Aktionen'});
   items.push({icon:'📋',label:'Duplizieren',action:'dup-pw',dataset:{kind,id}});
+  items.push({icon:'📄',label:'Als Text exportieren (für SL)',action:'open-pw-text-export',dataset:{scope:'item',kind,id}});
   items.push({icon:'📤',label:'Als .json exportieren',action:'export-pw-item',dataset:{kind,id}});
   items.push({sep:true});
   if(isDelConfirm){
@@ -1269,6 +1270,7 @@ export function openPwSecMenu(anchorEl,secId,forceOpen=false){
   }
   items.push({icon:'➕',label:'Untersektion erstellen',action:'add-pw-section',dataset:{parent:secId}});
   items.push({icon:'🧩',label:'Freies Augment in Sektion',action:'add-augment',dataset:{sec:secId}});
+  items.push({icon:'📄',label:'Sektion als Text exportieren (für SL)',action:'open-pw-text-export',dataset:{scope:'section',id:secId}});
   items.push({icon:'📤',label:'Sektion als .json exportieren',action:'export-pw-sec',dataset:{id:secId}});
   items.push({sep:true});
   items.push({type:'label',label:'Sortieren & Sammeln'});
@@ -1554,7 +1556,7 @@ export function tplPowers(){
   };
 
   return `${renderTabWidgetBar('powers',{label:'Kräfte & Augmente',extraLeftHtml:`<span class="text-xs t-mut hidden md:inline"><strong id="pwSummaryHdr" class="text-acc tabular">${P.pwSp} SP${P.pwMsp?` + ${P.pwMsp} MsP`:''}</strong></span>`})}
-  <section class="card space-y-3"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><div class="flex flex-wrap items-center gap-2 min-w-0"><h2 class="text-base sm:text-lg font-extrabold cursor-help" data-tip="Erstelle Sektionen, passe Fensterbreiten am rechten Rand oder über ⚙️ an und wechsle pro Bereich zwischen Kompakt/Ansicht und Bearbeitung.">Kräfte &amp; Augmente</h2><span class="text-xs t-mut md:hidden"><strong class="text-acc tabular">${P.pwSp} SP${P.pwMsp?` + ${P.pwMsp} MsP`:''}</strong></span></div><div class="flex flex-wrap items-center gap-1.5"><button type="button" data-action="toggle-pw-filter" data-tip="Kräfte &amp; Augmente nach Typ, Hauptaktionsart, Aktionsunterarten, Lernkosten-Stufe oder Tags live filtern" class="btn py-1 px-2.5 text-xs ${(UI.pwFilterOpen||fAct)?'bdr-acc bg-acc-soft text-acc font-extrabold':''}">🔍 Filter${fAct?` (${fCnt})`:''} ${UI.pwFilterOpen?'▴':'▾'}</button>${fAct&&!UI.pwFilterOpen?`<button type="button" data-action="reset-pw-filter" data-tip="Aktiven Kräfte-Filter zurücksetzen" class="btn btn-err py-1 px-2 text-xs">✕</button>`:''}${hasAny?`<button type="button" data-action="collapse-all-pw" data-val="1" class="btn py-1 px-2 text-xs">▸ Alle zu</button><button type="button" data-action="collapse-all-pw" data-val="0" class="btn py-1 px-2 text-xs">▾ Alle auf</button>`:''}<button type="button" data-action="open-pw-library" data-tip="Server-Bibliothek durchsuchen, Basisaktionen abrufen oder lokale .json-Pakete importieren" class="btn py-1 px-2.5 text-xs bg-acc-soft bdr-acc text-acc">📚 Bibliothek</button><button type="button" data-action="export-pw-all" data-tip="Alle Kräfte, Augmente &amp; Sektionen als .json-Paket herunterladen" class="btn py-1 px-2 text-xs">📤 Export</button><button type="button" data-action="add-pw-section" class="btn py-1 px-2.5 text-xs bg-acc-soft bdr-acc text-acc">+ Sektion</button><button type="button" data-action="add-power" class="btn btn-pri py-1 px-2.5 text-xs">+ Kraft</button><button type="button" data-action="add-augment" class="btn py-1 px-2.5 text-xs border-amber-400 text-amber-500">+ Augment</button></div></div>${filterMenuHtml}${activeTagsHtml}</section>
+  <section class="card space-y-3"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><div class="flex flex-wrap items-center gap-2 min-w-0"><h2 class="text-base sm:text-lg font-extrabold cursor-help" data-tip="Erstelle Sektionen, passe Fensterbreiten am rechten Rand oder über ⚙️ an und wechsle pro Bereich zwischen Kompakt/Ansicht und Bearbeitung.">Kräfte &amp; Augmente</h2><span class="text-xs t-mut md:hidden"><strong class="text-acc tabular">${P.pwSp} SP${P.pwMsp?` + ${P.pwMsp} MsP`:''}</strong></span></div><div class="flex flex-wrap items-center gap-1.5"><button type="button" data-action="toggle-pw-filter" data-tip="Kräfte &amp; Augmente nach Typ, Hauptaktionsart, Aktionsunterarten, Lernkosten-Stufe oder Tags live filtern" class="btn py-1 px-2.5 text-xs ${(UI.pwFilterOpen||fAct)?'bdr-acc bg-acc-soft text-acc font-extrabold':''}">🔍 Filter${fAct?` (${fCnt})`:''} ${UI.pwFilterOpen?'▴':'▾'}</button>${fAct&&!UI.pwFilterOpen?`<button type="button" data-action="reset-pw-filter" data-tip="Aktiven Kräfte-Filter zurücksetzen" class="btn btn-err py-1 px-2 text-xs">✕</button>`:''}${hasAny?`<button type="button" data-action="collapse-all-pw" data-val="1" class="btn py-1 px-2 text-xs">▸ Alle zu</button><button type="button" data-action="collapse-all-pw" data-val="0" class="btn py-1 px-2 text-xs">▾ Alle auf</button>`:''}<button type="button" data-action="open-pw-library" data-tip="Server-Bibliothek durchsuchen, Basisaktionen abrufen oder lokale .json-Pakete importieren" class="btn py-1 px-2.5 text-xs bg-acc-soft bdr-acc text-acc">📚 Bibliothek</button><button type="button" data-action="open-pw-text-export" data-scope="${fAct?'filtered':'all'}" data-tip="Kräfte &amp; Augmente in gut lesbarer Textform kopieren oder als .txt speichern (z. B. für die Spielleitung)" class="btn py-1 px-2.5 text-xs">📄 Text-Export</button><button type="button" data-action="export-pw-all" data-tip="Alle Kräfte, Augmente &amp; Sektionen als .json-Paket herunterladen" class="btn py-1 px-2 text-xs">📤 JSON</button><button type="button" data-action="add-pw-section" class="btn py-1 px-2.5 text-xs bg-acc-soft bdr-acc text-acc">+ Sektion</button><button type="button" data-action="add-power" class="btn btn-pri py-1 px-2.5 text-xs">+ Kraft</button><button type="button" data-action="add-augment" class="btn py-1 px-2.5 text-xs border-amber-400 text-amber-500">+ Augment</button></div></div>${filterMenuHtml}${activeTagsHtml}</section>
   ${!hasAny?`<div class="card text-center py-8 space-y-2.5 text-xs t-mut"><div class="font-extrabold text-sm text-acc">Noch keine Sektionen, Kräfte oder Augmente vorhanden.</div><div>Über die Bibliothek kannst du bei Bedarf Basisaktionen, Vorlagen vom Server oder eigene .json-Pakete importieren.</div><div class="pt-1"><button type="button" data-action="open-pw-library" class="btn btn-pri py-1.5 px-3.5 text-xs">📚 Bibliothek / Import öffnen</button></div></div>`:''}
   ${fAct&&totalMatchedCnt===0?`<div class="card text-center py-8 space-y-2 text-xs t-mut"><div class="font-extrabold text-sm text-acc">Keine Kräfte oder Augmente mit Überschneidung zum gewählten Filter gefunden.</div><div>Passe die Filterauswahl oben an oder setze den Filter zurück.</div><div><button type="button" data-action="reset-pw-filter" class="btn btn-pri py-1 px-3 text-xs mt-1">↺ Filter zurücksetzen</button></div></div>`:''}
   ${onlyAugs?onlyAugsListHtml:(hasAny?renderWidgetGrid('powers',visibleItems,renderPowerWidget):'')}`;
@@ -1685,5 +1687,260 @@ export function addCustomDmgTypeFromPwInput(kind,id,pool='lp',rollIdx=0){
   save();
   toast(existing?`${isMlp?'mLP-':''}Schadenstyp „${canon}“ aktiviert`:`${isMlp?'mLP-':''}Schadenstyp „${canon}“ zur Standardliste hinzugefügt & aktiviert`);
 }
+
+function rtfToCleanPlainText(rawHtml, M, { showFormulas = false } = {}){
+  let s = String(rawHtml || '');
+  if(!s.trim()) return '';
+  s = s
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\s*\/?(?:p|div|h[1-6]|blockquote)\b[^>]*>/gi, '\n')
+    .replace(/<\s*li\b[^>]*>/gi, '\n• ')
+    .replace(/<\s*\/li\s*>/gi, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&#x27;/gi, "'");
+  if(s.includes('{{')){
+    s = s.replace(/\{\{([^{}]+)\}\}/g, (m, inner) => {
+      const res = evalDynamicFormula(inner, M, S);
+      if(!res.ok) return m;
+      return showFormulas ? `${res.formatted} [${res.rawExpr}]` : String(res.formatted);
+    });
+  }
+  const lines = s.split(/\r?\n/).map(l => l.replace(/[ \t]+/g, ' ').trim());
+  const out = [];
+  let blankRun = 0;
+  for(const line of lines){
+    if(!line){
+      blankRun++;
+      if(blankRun <= 1 && out.length) out.push('');
+    }else{
+      blankRun = 0;
+      out.push(line);
+    }
+  }
+  while(out.length && !out[out.length - 1]) out.pop();
+  return out.join('\n');
+}
+
+function indentLines(text, prefix){
+  return String(text || '').split('\n').map(l => l ? `${prefix}${l}` : '').join('\n');
+}
+
+export function formatPowerItemAsText(kind, it, M = calcActiveMods(), opts = {}){
+  if(!it) return '';
+  const isAug = kind === 'augment';
+  const pad = String(opts.indent || '');
+  const showFormulas = Boolean(opts.showFormulas);
+  const showCosts = opts.showCosts !== false;
+  const tKey = getPwTierKey(it, isAug);
+  const tierObj = PW_TIERS[tKey] || PW_TIERS.marginal;
+  const c = calcPwCost(it);
+  const dispName = String(it.name || '').trim() || (isAug ? 'Unbenanntes Augment' : 'Unbenannte Kraft');
+  const lines = [];
+
+  let title = `${pad}${isAug ? '↳ [Augment]' : '[Kraft]'} ${dispName}`;
+  if(showCosts){
+    if(tKey === 'basisaktion'){
+      title += ' (Basisaktion)';
+    }else{
+      const costStr = `${c.sp} SP${c.msp ? ` + ${c.msp} MsP` : ''}${it.manualCost ? ', manuell' : ''}`;
+      title += ` (${tierObj.l}, ${costStr})`;
+    }
+  }
+  lines.push(title);
+
+  const metaParts = [];
+  if(it.art) metaParts.push(`Aktionsart: ${it.art}`);
+  if(Array.isArray(it.actionSubs) && it.actionSubs.length) metaParts.push(`Unterart: ${it.actionSubs.join(', ')}`);
+  const useStr = formatPwUseCosts(it, S);
+  if(useStr) metaParts.push(`Kosten: ${useStr}`);
+  const resCosts = Array.isArray(it.reservedCosts) ? it.reservedCosts.filter(rc => rc && rc.res && toInt(rc.amt, 0) > 0) : [];
+  if(resCosts.length){
+    const rTxt = resCosts.map(rc => `${toInt(rc.amt, 0)} ${getResLabel(rc.res)}`).join(', ');
+    metaParts.push(`Reservierung: ${rTxt}${it.reserved ? ' (aktiv)' : ''}`);
+  }
+  if(metaParts.length) lines.push(`${pad}  ${metaParts.join(' | ')}`);
+
+  if(Array.isArray(it.tags) && it.tags.length){
+    lines.push(`${pad}  Tags: ${it.tags.join(', ')}`);
+  }
+
+  const rollCnt = getPowerRollCount(it);
+  const rollLines = [];
+  for(let ri = 0; ri < rollCnt; ri++){
+    const pm = getPowerActionRollMeta(it, M, S, ri);
+    if(!pm || !pm.enabled) continue;
+    const lbl = pm.rollLabel ? `${pm.rollLabel}: ` : (rollCnt > 1 ? `Wurf #${ri + 1}: ` : '');
+    const poolParts = [];
+    if(pm.attrKey) poolParts.push(`${pm.attrKey} (${pm.attrVal})`);
+    if(pm.sk) poolParts.push(`${pm.sk.name} (${fmtSign(pm.skBonus)})`);
+    else if(pm.missingSkillName) poolParts.push(pm.missingSkillName);
+    let rLine = `${lbl}${poolParts.join(' + ') || 'Wurf'} = ${pm.pool} [${pm.rollCat}]`;
+    if(pm.dealsEgDmg){
+      const modeLbl = pm.dmgMode === 'fixed' ? 'Fix' : 'EG';
+      const dmgBits = [];
+      if(pm.dmgPool === 'lp' || pm.dmgPool === 'both') dmgBits.push(`LP ${modeLbl}${pm.dmgBonusVal ? fmtSign(pm.dmgBonusVal) : ''}${pm.dmgTypeStr ? ` (${pm.dmgTypeStr})` : ''}`);
+      if(pm.dmgPool === 'mlp' || pm.dmgPool === 'both') dmgBits.push(`mLP ${modeLbl}${pm.dmgBonusMlpVal ? fmtSign(pm.dmgBonusMlpVal) : ''}${pm.dmgTypeMlpStr ? ` (${pm.dmgTypeMlpStr})` : ''}`);
+      if(pm.dmgPool === 'ap' || pm.dmgPool === 'ap_map') dmgBits.push(`AP ${modeLbl}${pm.dmgBonusApVal ? fmtSign(pm.dmgBonusApVal) : ''}`);
+      if(pm.dmgPool === 'map' || pm.dmgPool === 'ap_map') dmgBits.push(`mAP ${modeLbl}${pm.dmgBonusMapVal ? fmtSign(pm.dmgBonusMapVal) : ''}`);
+      if(dmgBits.length) rLine += ` → Schaden: ${dmgBits.join(' / ')}`;
+    }
+    rollLines.push(rLine);
+  }
+  if(rollLines.length){
+    rollLines.forEach(rl => lines.push(`${pad}  Probe: ${rl}`));
+  }
+
+  const descTxt = rtfToCleanPlainText(it.desc, M, { showFormulas });
+  if(descTxt){
+    lines.push(`${pad}  Beschreibung:`);
+    lines.push(indentLines(descTxt, `${pad}    `));
+  }
+  const effTxt = rtfToCleanPlainText(it.effects, M, { showFormulas });
+  if(effTxt){
+    lines.push(`${pad}  Effekte:`);
+    lines.push(indentLines(effTxt, `${pad}    `));
+  }
+  const rulesTxt = rtfToCleanPlainText(it.rules, M, { showFormulas });
+  if(rulesTxt){
+    lines.push(`${pad}  Zusatzinfos:`);
+    lines.push(indentLines(rulesTxt, `${pad}    `));
+  }
+  return lines.join('\n');
+}
+
+export function formatPowersAsPlainText(opts = {}){
+  const M = calcActiveMods();
+  const scope = ['all', 'filtered', 'section', 'item'].includes(opts.scope) ? opts.scope : 'all';
+  const includeAugs = opts.includeAugs !== false;
+  const includeBasis = opts.includeBasis === true;
+  const showFormulas = Boolean(opts.showFormulas);
+  const showCosts = opts.showCosts !== false;
+  const charName = String(S.profile?.name || '').trim() || 'Charakter';
+  const fAct = scope === 'filtered' && hasActivePwFilter();
+
+  const isBasis = (kind, it) => kind === 'power' && getPwTierKey(it, false) === 'basisaktion';
+  let basisHiddenCount = 0;
+  const keepItem = (kind, it) => {
+    if(!it) return false;
+    if(scope !== 'item' && !includeBasis && isBasis(kind, it)){
+      basisHiddenCount++;
+      return false;
+    }
+    if(fAct) return matchesPwItemFilter(it, kind);
+    return true;
+  };
+
+  let powerCount = 0, augCount = 0, totalSp = 0, totalMsp = 0;
+  const countEntry = (kind, it) => {
+    if(kind === 'augment') augCount++; else powerCount++;
+    if(getPwTierKey(it, kind === 'augment') !== 'basisaktion'){
+      const c = calcPwCost(it);
+      totalSp += c.sp;
+      totalMsp += c.msp;
+    }
+  };
+
+  const blocks = [];
+  let titleSuffix = 'Kräfte & Augmente';
+
+  const formatPowerWithLinked = (pw, pad = '') => {
+    const out = [formatPowerItemAsText('power', pw, M, { indent: pad, showFormulas, showCosts })];
+    countEntry('power', pw);
+    if(includeAugs){
+      const linked = getLinkedAugs(pw.id).filter(ag => !fAct || UI.pwFilterIncludeLinkedAugs || matchesPwItemFilter(ag, 'augment'));
+      linked.forEach(ag => {
+        out.push(formatPowerItemAsText('augment', ag, M, { indent: pad + '  ', showFormulas, showCosts }));
+        countEntry('augment', ag);
+      });
+    }
+    return out.join('\n\n');
+  };
+
+  if(scope === 'item'){
+    const kind = opts.kind === 'augment' ? 'augment' : 'power';
+    const it = findPwItem(kind, opts.id);
+    if(it){
+      titleSuffix = String(it.name || '').trim() || (kind === 'augment' ? 'Augment' : 'Kraft');
+      if(kind === 'power'){
+        blocks.push(formatPowerWithLinked(it, ''));
+      }else{
+        blocks.push(formatPowerItemAsText('augment', it, M, { indent: '', showFormulas, showCosts }));
+        countEntry('augment', it);
+      }
+    }
+  }else{
+    const allSecs = Array.isArray(S.powerSections) ? S.powerSections : [];
+    const renderSecTree = (sec, depth = 0) => {
+      const secPowers = (S.powers || []).filter(p => p && p.sectionId === sec.id).filter(p => keepItem('power', p));
+      const secFreeAugs = includeAugs ? getUnlinkedAugsInSec(sec.id).filter(ag => keepItem('augment', ag)) : [];
+      const childSecs = allSecs.filter(s => (s.parentSectionId || '') === sec.id);
+      const childBlocks = childSecs.map(cs => renderSecTree(cs, depth + 1)).filter(Boolean);
+      if(!secPowers.length && !secFreeAugs.length && !childBlocks.length) return '';
+      const headingMark = depth === 0 ? '---' : '  '.repeat(depth) + '▸';
+      const secLines = [`${headingMark} ${String(sec.name || 'Sektion').trim()} ${depth === 0 ? '---' : ''}`.trimEnd()];
+      secPowers.forEach(p => secLines.push(formatPowerWithLinked(p, '')));
+      secFreeAugs.forEach(ag => {
+        secLines.push(formatPowerItemAsText('augment', ag, M, { indent: '', showFormulas, showCosts }));
+        countEntry('augment', ag);
+      });
+      childBlocks.forEach(cb => secLines.push(cb));
+      return secLines.join('\n\n');
+    };
+
+    if(scope === 'section'){
+      const sec = allSecs.find(s => s.id === opts.sectionId);
+      if(sec){
+        titleSuffix = `Sektion: ${String(sec.name || 'Sektion').trim()}`;
+        const secTxt = renderSecTree(sec, 0);
+        if(secTxt) blocks.push(secTxt);
+      }
+    }else{
+      if(fAct) titleSuffix = 'Gefilterte Kräfte & Augmente';
+      const rootSecs = allSecs.filter(s => !s.parentSectionId);
+      rootSecs.forEach(sec => {
+        const secTxt = renderSecTree(sec, 0);
+        if(secTxt) blocks.push(secTxt);
+      });
+      const unsecPowers = (S.powers || []).filter(p => p && (!p.sectionId || !allSecs.some(s => s.id === p.sectionId))).filter(p => keepItem('power', p));
+      if(unsecPowers.length){
+        const uLines = allSecs.length ? ['--- Kräfte ohne Sektion ---'] : [];
+        unsecPowers.forEach(p => uLines.push(formatPowerWithLinked(p, '')));
+        blocks.push(uLines.join('\n\n'));
+      }
+      if(includeAugs){
+        const rootFree = getRootUnlinkedAugs().filter(ag => keepItem('augment', ag));
+        if(rootFree.length){
+          const aLines = ['--- Ungebundene Augmente ---'];
+          rootFree.forEach(ag => {
+            aLines.push(formatPowerItemAsText('augment', ag, M, { indent: '', showFormulas, showCosts }));
+            countEntry('augment', ag);
+          });
+          blocks.push(aLines.join('\n\n'));
+        }
+      }
+    }
+  }
+
+  const itemCount = powerCount + augCount;
+  const headerLines = [
+    `=== ${charName} – ${titleSuffix} ===`
+  ];
+  const summaryBits = [];
+  if(powerCount) summaryBits.push(`${powerCount} ${powerCount === 1 ? 'Kraft' : 'Kräfte'}`);
+  if(augCount) summaryBits.push(`${augCount} ${augCount === 1 ? 'Augment' : 'Augmente'}`);
+  if(showCosts && (totalSp || totalMsp)) summaryBits.push(`Gesamt: ${totalSp} SP${totalMsp ? ` + ${totalMsp} MsP` : ''}`);
+  if(summaryBits.length) headerLines.push(summaryBits.join(' • '));
+
+  const body = blocks.length ? blocks.join('\n\n') : '(Keine passenden Kräfte oder Augmente in dieser Auswahl.)';
+  const text = `${headerLines.join('\n')}\n\n${body}\n`;
+  const slug = `${charName}-${titleSuffix}`.toLowerCase().replace(/[^a-z0-9äöüß]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'kraefte';
+  return { text, filename: `${slug}.txt`, itemCount, powerCount, augCount, basisHiddenCount };
+}
+
 
 
