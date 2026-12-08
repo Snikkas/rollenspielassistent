@@ -410,7 +410,7 @@ export function mapSettingsMarkup(c) {
     <label class="map-note">Hintergrund <input id="mapBgColor" type="color" value="${s.bg}"></label>
     <label class="map-note">Rasterfarbe <input id="mapGridColor" type="color" value="${s.grid}"></label>
     <h2>Ressourcenfarben</h2><div class="map-color-grid">${colors}</div>
-    <p class="map-note">Wer welche Karte sieht, steht oben bei den Spielern. „Alle Spieler“ auf eine Karte ziehen ist der Normalfall.</p>
+    <p class="map-note">Wer welche Karte sieht, steht rechts bei den Spielern. „Alle Spieler“ auf eine Karte ziehen ist der Normalfall.</p>
     <section class="map-sec"><button type="button" class="btn" data-map="obj-folder" aria-expanded="${c.objOpen ? 'true' : 'false'}">${c.objOpen ? '▾' : '▸'} Objekte (${(c.objects || []).length})</button>
       <div class="map-list" ${c.objOpen ? '' : 'hidden'}>${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div></section>
     <div class="map-gear-actions">
@@ -439,7 +439,8 @@ export function optMarkup(c) {
   if (tool === 'measure') {
     const modes = [['line', 'Linie'], ['angle', 'Winkel'], ['radius', 'Kreis']].map(([id, label]) => `<button type="button" class="btn ${c.measureMode === id ? 'on' : ''}" data-map="measure-mode" data-mode="${id}">${label}</button>`).join('');
     const angles = [30, 45, 60, 90].map((n) => `<button type="button" class="btn ${c.measureAngle === n ? 'on' : ''}" data-map="measure-angle" data-angle="${n}">${n}°</button>`).join('');
-    return optShell(`<p class="map-note">Lineal</p>${colors}<div class="map-widths">${widths(c)}</div><div class="map-widths">${modes}</div>${c.measureMode === 'angle' ? `<div class="map-widths">${angles}</div><label class="map-note">Eigener Winkel <input id="mapAngle" class="inp" inputmode="decimal" value="${c.measureAngle}" maxlength="3">°</label>` : ''}<p class="map-note">Shift hält die Kette. Rechtsklick setzt den nächsten Punkt.</p>`, editAttr);
+    const mw = Number.isFinite(Number(c.measureWidth)) ? Number(c.measureWidth) : 4;
+    return optShell(`<p class="map-note">Lineal</p>${colors}<div class="map-widths">${modes}</div>${c.measureMode === 'angle' ? `<div class="map-widths">${angles}</div><label class="map-note">Eigener Winkel <input id="mapAngle" class="inp" inputmode="decimal" value="${c.measureAngle}" maxlength="3">°</label>` : ''}<label class="map-note map-ruler-thick">Strich- &amp; Pfeildicke <strong id="mapMeasureWVal">${String(mw).replace('.', ',')}</strong><input type="range" min="1" max="12" step="0.5" data-map="measure-width" value="${mw}" aria-label="Strich- und Pfeildicke des Lineals"></label><p class="map-note">Skaliert automatisch mit Karte &amp; Zoom. Shift hält die Kette. Rechtsklick setzt den nächsten Punkt.</p>`, editAttr);
   }
   if (tool === 'shape') {
     const kindBtns = c.editing && c.shapeKind === 'polygon'
@@ -506,11 +507,14 @@ function faceHtml(c, item, cls) {
 export function deckMarkup(c) {
   if (!c.gm) return '';
   const arm = c.arm || '';
+  const thumbSize = Math.max(100, Math.min(260, Number(c.thumbSize) || 168));
+  const compactCards = thumbSize <= 125;
+  const playersOpen = Boolean(c.playersOpen);
   const armedName = (c.players || []).find((p) => p.user === arm)?.name || 'diesen Spieler';
   const hint = arm === 'all'
-    ? 'Klick jetzt eine Karte. Alle Spieler wechseln dorthin.'
-    : (arm ? `Klick eine Karte für ${armedName}.` : 'Zieh „Alle Spieler“ auf eine Karte, oder sortiere Karten & Ordner per Drag & Drop.');
-  const players = (c.players || []).map((p) => `<button type="button" class="map-deck-player ${arm === p.user ? 'arm' : ''}" draggable="true" data-drag-kind="player" data-map="deck-arm" data-id="${c.esc(p.user)}" data-label="${c.esc(p.name)}">${faceHtml(c, p, 'map-deck-ava')}<em>${c.esc(p.name)}</em></button>`).join('');
+    ? 'Karte anklicken → alle Spieler wechseln dorthin.'
+    : (arm ? `Karte anklicken → ${armedName} wechselt dorthin.` : 'Ziehen oder anklicken → Karte wählen.');
+  const players = (c.players || []).map((p) => `<button type="button" class="map-deck-player ${arm === p.user ? 'arm' : ''}" draggable="true" data-drag-kind="player" data-map="deck-arm" data-id="${c.esc(p.user)}" data-label="${c.esc(p.name)}" title="${c.esc(p.name)} einer Karte zuweisen">${faceHtml(c, p, 'map-deck-ava')}<em>${c.esc(p.name)}</em></button>`).join('');
   const selectedFolder = c.selectedFolder ?? '';
   const folderRows = (c.folderTree || []).map((f) => {
     const isEditing = c.editingFolderId === f.id;
@@ -533,8 +537,9 @@ export function deckMarkup(c) {
     const img = m.thumbId ? c.image(m.thumbId) : '';
     const face = img ? `<img draggable="false" src="${c.esc(img)}" alt="">` : mapIcon();
     const list = c.badges[m.id] || [];
-    const badges = list.slice(0, 5).map((b) => faceHtml(c, b, 'map-deck-badge')).join('');
-    const more = list.length > 5 ? `<i class="map-deck-badge more">+${list.length - 5}</i>` : '';
+    const maxB = compactCards ? 3 : 5;
+    const badges = list.slice(0, maxB).map((b) => faceHtml(c, b, 'map-deck-badge')).join('');
+    const more = list.length > maxB ? `<i class="map-deck-badge more">+${list.length - maxB}</i>` : '';
     const all = c.allOn === m.id ? `<span class="map-deck-all">Alle</span>` : '';
     const active = m.id === c.activeMapId ? `<span class="map-deck-flag">Aktiv</span>` : '';
     const fldTag = selectedFolder === '__all__' && m.folderId && folderNameById.has(m.folderId)
@@ -549,13 +554,18 @@ export function deckMarkup(c) {
 
   const crumbs = (c.breadcrumbs || []).map((b, i, arr) => `<button type="button" class="map-deck-crumb ${i === arr.length - 1 ? 'cur' : ''}" data-map="mfld-select" data-id="${c.esc(b.id)}">${c.esc(b.label)}</button>`).join('<span class="map-deck-sep" aria-hidden="true">›</span>');
   const hasFolders = (c.allFolders || []).length > 0;
+  const playerCnt = (c.players || []).length;
   return `<div class="map-deck-body">
-    <div class="map-deck-head"><strong>Karten</strong><button type="button" class="btn" data-map="deck-toggle" aria-label="Kartenleiste schließen">✕</button></div>
-    <div class="map-deck-players">
-      <button type="button" class="map-deck-player all ${arm === 'all' ? 'arm' : ''}" draggable="true" data-drag-kind="players-all" data-map="deck-arm" data-id="all" data-label="Alle Spieler"><span class="map-deck-ava all">Alle</span><em>Alle Spieler</em><small>Normalfall</small></button>
-      ${players || '<p class="map-note">Keine Spieler in der Kampagne.</p>'}
+    <div class="map-deck-head">
+      <div class="map-deck-head-left">
+        <strong>Kartenverwaltung</strong>
+        ${arm ? `<span class="map-deck-arm-banner">${c.esc(hint)}</span>` : ''}
+      </div>
+      <div class="map-deck-head-acts">
+        <button type="button" class="btn map-deck-players-toggle ${playersOpen || arm ? 'on' : ''}" data-map="deck-players-toggle" aria-expanded="${playersOpen || arm ? 'true' : 'false'}" title="Spieler-Zuweisung ein- oder ausklappen">👥 Spieler${playerCnt ? ` (${playerCnt})` : ''} ${playersOpen || arm ? '▴' : '▾'}</button>
+        <button type="button" class="btn map-deck-close" data-map="deck-toggle" aria-label="Kartenverwaltung schließen">✕</button>
+      </div>
     </div>
-    <p class="map-deck-hint">${c.esc(hint)}</p>
     <div class="map-deck-split">
       <aside class="map-deck-folders" aria-label="Kartenordner">
         <div class="map-deck-folders-head">
@@ -577,11 +587,29 @@ export function deckMarkup(c) {
       </aside>
       <div class="map-deck-pane">
         <div class="map-deck-pane-head">
-          <nav class="map-deck-crumbs" aria-label="Ordnerpfad">${crumbs}</nav>
-          <span class="map-note">${(c.maps || []).length} ${(c.maps || []).length === 1 ? 'Karte' : 'Karten'}</span>
+          <div class="map-deck-pane-left">
+            <nav class="map-deck-crumbs" aria-label="Ordnerpfad">${crumbs}</nav>
+            <span class="map-note map-deck-cnt">${(c.maps || []).length} ${(c.maps || []).length === 1 ? 'Karte' : 'Karten'}</span>
+          </div>
+          <label class="map-deck-scale" title="Thumbnail-Größe anpassen (wie im Datei-Explorer)">
+            <span class="map-deck-scale-ico sm" aria-hidden="true">▫</span>
+            <input type="range" min="100" max="260" step="10" data-map="deck-thumb-size" value="${thumbSize}" aria-label="Thumbnail-Größe">
+            <span class="map-deck-scale-ico lg" aria-hidden="true">▣</span>
+          </label>
         </div>
-        <div class="map-deck-grid">${cards}<button type="button" class="map-deck-card add" data-map="deck-create" aria-label="Neue Karte"><span>+</span><strong>Karte</strong></button></div>
+        <div class="map-deck-grid ${compactCards ? 'compact-cards' : ''}" style="--deck-card-w:${thumbSize}px">${cards}<button type="button" class="map-deck-card add" data-map="deck-create" aria-label="Neue Karte"><span>+</span><strong>Karte</strong></button></div>
       </div>
+      <aside class="map-deck-players-pane ${playersOpen || arm ? 'mob-open' : ''}" aria-label="Spieler zuweisen">
+        <div class="map-deck-players-head">
+          <span>Spieler</span>
+          <small class="map-note">${arm ? 'Karte wählen' : 'Ziehen / Klick'}</small>
+        </div>
+        <div class="map-deck-players">
+          <button type="button" class="map-deck-player all ${arm === 'all' ? 'arm' : ''}" draggable="true" data-drag-kind="players-all" data-map="deck-arm" data-id="all" data-label="Alle Spieler"><span class="map-deck-ava all">Alle</span><span class="map-deck-pinfo"><em>Alle Spieler</em><small>Normalfall</small></span></button>
+          ${players || '<p class="map-note map-deck-pempty">Keine Spieler in der Kampagne.</p>'}
+        </div>
+        <p class="map-deck-hint">${c.esc(hint)}</p>
+      </aside>
     </div>
     </div>
     <div class="map-deck-resizer" data-map="deck-resize" role="separator" aria-orientation="horizontal" aria-label="Kartenfenster in der Höhe verstellen" title="Nach oben oder unten ziehen, um die Höhe anzupassen (Doppelklick = Standardhöhe)"><span class="map-deck-grip" aria-hidden="true"></span></div>`;
