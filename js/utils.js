@@ -62,7 +62,18 @@ export const stripHtml=s=>String(s??'').replace(/<br\s*\/?>/gi,'\n').replace(/<\
  }
 export const simpleHash=str=>{let h=2166136261;const s=String(str||'');for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36);};
 export const fastHash2=str=>{let h=5381;const s=String(str||'');for(let i=0;i<s.length;i++){h=((h<<5)+h)^s.charCodeAt(i);}return (h>>>0).toString(36);};
-export const cardColorStyle=it=>{const p=[];if(isHex(it?.bgColor)){p.push(`background:color-mix(in srgb,${it.bgColor} 34%,var(--surf))`);p.push(`border-color:color-mix(in srgb,${it.bgColor} 72%,var(--bdr))`);}if(isHex(it?.color))p.push(`border-left:4px solid ${it.color}`);return p.length?`style="${p.join(';')}"`:'';};
+export const ITEM_BADGE_ICONS=['','⭐','🔥','⚔️','🛡️','⚡','❄️','💚','💀','👁️','💎','🧪','🏹','🌀','📌','🎯','🌙','☀️','🧠','❤️','🔔','🔮','🗡️','📜'];
+export const cardColorStyle=it=>{const p=[];if(isHex(it?.bgColor)){p.push(`background:color-mix(in srgb,${it.bgColor} 34%,var(--surf))`);p.push(`border-color:color-mix(in srgb,${it.bgColor} 72%,var(--bdr))`);}if(isHex(it?.badgeColor)){p.push(`border-left:5px solid ${it.badgeColor}`);}else if(isHex(it?.color)){p.push(`border-left:4px solid ${it.color}`);}return p.length?`style="${p.join(';')}"`:'';};
+export const renderItemBadgeHtml=(it,{compact=false}={})=>{
+  const col=isHex(it?.badgeColor)?it.badgeColor:'';
+  const ico=String(it?.badgeIcon||'').trim().slice(0,4);
+  if(!col&&!ico) return '';
+  if(!ico){
+    return `<span class="item-mark-pill${compact?' is-compact':''}" style="--mb:${esc(col)}" aria-hidden="true"></span>`;
+  }
+  const styleAttr=col?` style="--mb:${esc(col)}"`:'';
+  return `<span class="item-mark-badge${col?' has-col':''}${compact?' is-compact':''}"${styleAttr} aria-hidden="true">${esc(ico)}</span>`;
+};
 export const sortTagDefs=arr=>[...(arr||[])].filter(t=>t&&String(t.name||'').trim()).map(t=>({name:String(t.name).trim(),desc:String(t.desc||'').trim()})).sort((a,b)=>a.name.localeCompare(b.name,'de'));
 export const hasTagX=name=>/\(\s*X\s*\)/i.test(String(name||''));
 export const fmtTagLabel=(name,x)=>hasTagX(name)?String(name).replace(/\(\s*X\s*\)/i,`(${x??1})`):String(name||'');

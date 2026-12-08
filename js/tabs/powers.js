@@ -2,7 +2,7 @@ import {
   ATTRS, STATUS_DEFS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_TIERS, PW_TIER_BADGE_CLS, DYN_FACTOR_PRESETS, DYN_ROUND_OPTS, DYN_TARGET_OPTS
 } from '../constants.js';
 import {
-  findVisibleBtn, $, esc, toInt, fmtSign, sortAlpha, stripHtml, toRtfHtml, cardColorStyle, canSetSecParent, sanitizeSecHierarchy
+  findVisibleBtn, $, esc, toInt, fmtSign, sortAlpha, stripHtml, toRtfHtml, cardColorStyle, renderItemBadgeHtml, canSetSecParent, sanitizeSecHierarchy
 } from '../utils.js';
 import {
   hooks
@@ -300,6 +300,7 @@ export function openPwCardMenu(anchorEl,kind,id,forceOpen=false){
     items.push({sep:true});
   }
   items.push({type:'label',label:'Darstellung & Kosten'});
+  items.push({icon:'🏷️',label:'Farb-Badge / Symbol (links)',badge:(it.badgeIcon||it.badgeColor)?(it.badgeIcon||'●'):'',action:'open-pw-color',dataset:{kind,id,cmode:'badge'}});
   items.push({icon:'🎨',label:'Textfarbe (Name)',badge:it.color?'●':'',action:'open-pw-color',dataset:{kind,id,cmode:'text'}});
   items.push({icon:'🪟',label:'Fensterfarbe (Karte)',badge:it.bgColor?'●':'',action:'open-pw-color',dataset:{kind,id,cmode:'bg'}});
   items.push({
@@ -821,6 +822,7 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
   const curArtTipHdr=getPwTermTip(it.art);
   const hdrLeft=`<div class="flex flex-wrap md:flex-nowrap items-center gap-1.5 sm:gap-2 flex-1 min-w-0 w-full md:w-auto"><button type="button" data-action="toggle-pw-collapse" data-kind="${kind}" data-id="${it.id}" aria-expanded="${!it.collapsed}" data-tip="${it.collapsed?'Ausklappen':'Einklappen (nur Titel anzeigen)'}" class="btn w-9 h-9 md:w-7 md:h-7 p-0 text-xs font-black shrink-0">${it.collapsed?'▸':'▾'}</button>
     ${!isAug?`<span draggable="true" data-drag-pw="${it.id}" data-tip="Ziehen zum Verschieben der Kraft (inkl. gebundener Augmente)" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>`:`<span draggable="true" data-drag-aug="${it.id}" data-tip="Ziehen zum Sortieren, in eine Sektion verschieben oder auf eine Kraft verknüpfen" class="w-7 h-7 rounded text-xs font-black bg-amber-500/15 text-amber-400 border border-amber-500/40 cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>`}
+    ${renderItemBadgeHtml(it)}
     <input data-pwf="${kind}:${it.id}:name" type="text" value="${esc(it.name)}" ${colStyle} placeholder="Name ${isAug?'des Augments':'der Kraft'}..." class="inp-line flex-1 min-w-0 ${it.collapsed?'text-sm':'text-base'} font-extrabold"/>
     ${parentBadgeHtml}${viaParentBadgeHtml}</div>`;
   const stToksInCard=parseStatusTokens(it.effects), uCosts=Array.isArray(it.useCosts)?it.useCosts:(it.useRes&&toInt(it.useAmt,0)>0?[{res:it.useRes,amt:toInt(it.useAmt,0)}]:[]), costSummary=formatPwUseCosts(it), hasUseCost=Boolean(costSummary), canSpendPw=true;
@@ -1061,6 +1063,7 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
       <button type="button" data-action="toggle-pw-collapse" data-kind="${kind}" data-id="${it.id}" data-tip="${it.collapsed?'Ausklappen':'Einklappen (nur Kopfzeile anzeigen)'}" aria-label="${it.collapsed?'Ausklappen':'Einklappen'}" aria-expanded="${!it.collapsed}" class="btn w-9 h-9 p-0 text-xs font-black shrink-0">${it.collapsed?'▸':'▾'}</button>
       ${(isAug&&!linkedParent&&!isMobileLayout())?`<span draggable="true" data-drag-aug="${it.id}" data-tip="Ziehen zum Sortieren, in eine Sektion verschieben oder auf eine Kraft verknüpfen" class="w-9 h-9 rounded text-xs font-black bg-amber-500/15 text-amber-400 border border-amber-500/40 cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>`:''}
       <button type="button" data-action="toggle-pw-collapse" data-kind="${kind}" data-id="${it.id}" class="flex-1 min-w-0 text-left flex flex-wrap items-center gap-x-1.5 gap-y-0.5 py-1 cursor-pointer">
+        ${renderItemBadgeHtml(it,{compact:true})}
         <span class="font-extrabold text-sm sm:text-[15px] leading-tight truncate min-w-0 max-w-full ${dispName?'':'t-mut italic font-semibold'}" ${dispName?colStyle:''}>${dispName?esc(dispName):(isAug?'Unbenanntes Augment':'Unbenannte Kraft')}</span>
         ${parentBadgeHtml}${viaParentBadgeHtml}
       </button>
@@ -1304,6 +1307,7 @@ export function openPwSecMenu(anchorEl,secId,forceOpen=false){
   }
   items.push({sep:true});
   items.push({type:'label',label:'Darstellung'});
+  items.push({icon:'🏷️',label:'Farb-Badge / Symbol (links)',badge:(sec.badgeIcon||sec.badgeColor)?(sec.badgeIcon||'●'):'',action:'open-sec-folder-color',dataset:{id:secId,cmode:'badge'}});
   items.push({icon:'🎨',label:'Textfarbe der Sektion',badge:sec.color?'●':'',action:'open-sec-folder-color',dataset:{id:secId,cmode:'text'}});
   items.push({icon:'🪟',label:'Fensterfarbe der Sektion',badge:sec.bgColor?'●':'',action:'open-sec-folder-color',dataset:{id:secId,cmode:'bg'}});
   items.push({icon:sec.collapsed?'▾':'▸',label:sec.collapsed?'Sektion ausklappen':'Sektion einklappen',action:'toggle-sec-collapse',dataset:{id:secId}});
@@ -1403,6 +1407,7 @@ export function renderPwSection(sec,sIdx,sibLen=1,depth=0,pwCtx={}){
         <button type="button" data-action="toggle-sec-collapse" data-id="${sec.id}" aria-expanded="${!sec.collapsed}" data-tip="${sec.collapsed?'Sektion ausklappen':'Sektion einklappen'}" class="btn ${isViewMode?'w-9 h-9 md:w-7 md:h-7':'w-9 h-9 sm:w-7 sm:h-7'} p-0 text-xs font-black shrink-0">${sec.collapsed?'▸':'▾'}</button>
         ${!isViewMode&&depth>0?`<span draggable="true" data-drag-sec="${sec.id}" data-tip="Ziehen zum Sortieren oder in eine andere Sektion legen" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>`:''}
         ${depth>0?`<span class="text-xs font-black text-acc shrink-0" data-tip="Untersektion (Ebene ${depth+1})">↳</span>`:''}
+        ${renderItemBadgeHtml(sec,{compact:isViewMode})}
         ${isViewMode?`<button type="button" data-action="toggle-sec-collapse" data-id="${sec.id}" ${colStyle} class="flex-1 min-w-0 text-left text-sm sm:text-base font-black truncate py-1 cursor-pointer">${esc(sec.name||'Sektion')}</button>`:`<input data-secf="${sec.id}:name" type="text" value="${esc(sec.name)}" ${colStyle} placeholder="Sektionsname (z.B. Eigenschaften)..." class="inp-line flex-1 min-w-0 text-base font-black"/>`}
       </div>
       <div class="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">

@@ -1330,12 +1330,24 @@ document.addEventListener('click',async e=>{
     case 'open-eqsec-color': if(!S.equipSecMeta)S.equipSecMeta=makeEqSecMeta(); openDualColorModal('eqsec',el.dataset.sec,el.dataset.cmode); break;
     case 'open-camp-color': if(CLOUD.isAdmin) openDualColorModal('camp',el.dataset.id,el.dataset.cmode); break;
     case 'switch-col-mode': {
-      UI.colMode=el.dataset.cmode==='bg'?'bg':'text';
-      const it=getColTargetObj(), cur=UI.colMode==='bg'?it?.bgColor:it?.color;
-      UI.colDraft=isHex(cur)?cur:(UI.colMode==='bg'?'#1e293b':'#38bdf8');
+      UI.colMode=el.dataset.cmode==='bg'?'bg':(el.dataset.cmode==='badge'?'badge':'text');
+      const it=getColTargetObj(), cur=UI.colMode==='bg'?it?.bgColor:(UI.colMode==='badge'?it?.badgeColor:it?.color);
+      UI.colDraft=isHex(cur)?cur:(UI.colMode==='bg'?'#1e293b':(UI.colMode==='badge'?'#f59e0b':'#38bdf8'));
+      if(UI.colMode==='badge'){
+        UI.colBadgeNoColor=Boolean(!isHex(it?.badgeColor)&&String(it?.badgeIcon||'').trim());
+        UI.colBadgeIconDraft=String(it?.badgeIcon||'');
+      }
       renderModal(); break;
     }
-    case 'col-preset': UI.colDraft=el.dataset.col; renderModal(); break;
+    case 'col-badge-icon': {
+      UI.colBadgeIconDraft=String(el.dataset.icon||'').slice(0,4);
+      renderModal(); break;
+    }
+    case 'col-badge-nocolor': {
+      UI.colBadgeNoColor=!UI.colBadgeNoColor;
+      renderModal(); break;
+    }
+    case 'col-preset': UI.colDraft=el.dataset.col; UI.colBadgeNoColor=false; renderModal(); break;
     case 'reset-sec-val': {
       const tgt=String(el.dataset.target||UI.colTarget||'').trim();
       let msg='';
@@ -1377,9 +1389,11 @@ document.addEventListener('click',async e=>{
       else if(DUAL_COL_TARGETS.has(UI.colTarget)){
         const it=getColTargetObj();
         if(it){
-          if(UI.colMode==='bg')it.bgColor='';else it.color='';
+          if(UI.colMode==='badge'){it.badgeColor='';it.badgeIcon='';}
+          else if(UI.colMode==='bg')it.bgColor='';
+          else it.color='';
           if(UI.colTarget==='eq'){
-            if(UI.colPwKind==='inv'&&it.linkedEq){const src=findEqItem(it.linkedEq.kind,it.linkedEq.id);if(src){if(UI.colMode==='bg')src.bgColor='';else src.color='';}}
+            if(UI.colPwKind==='inv'&&it.linkedEq){const src=findEqItem(it.linkedEq.kind,it.linkedEq.id);if(src){if(UI.colMode==='badge'){src.badgeColor='';src.badgeIcon='';}else if(UI.colMode==='bg')src.bgColor='';else src.color='';}}
             syncEquipmentToInventory(S);
           }
         }
@@ -1387,7 +1401,7 @@ document.addEventListener('click',async e=>{
         UI.modal=null;
         if(wasCamp){saveRegistryLocal();syncCloudRegistry(true);}else save();
         renderMain();renderModal();
-        toast(UI.colMode==='bg'?'Standard-Fensterfarbe wiederhergestellt':'Standard-Textfarbe wiederhergestellt');break;
+        toast(UI.colMode==='badge'?'Farb-Badge entfernt':(UI.colMode==='bg'?'Standard-Fensterfarbe wiederhergestellt':'Standard-Textfarbe wiederhergestellt'));break;
       }
       else if(UI.colTarget==='cres') UI.colDraft='#c084fc';
       else if(String(UI.colTarget||'').startsWith('ex_')) UI.colDraft='#34d399';
@@ -1399,9 +1413,22 @@ document.addEventListener('click',async e=>{
       else if(DUAL_COL_TARGETS.has(UI.colTarget)){
         const it=getColTargetObj();
         if(it){
-          if(UI.colMode==='bg')it.bgColor=fin;else it.color=fin;
+          if(UI.colMode==='badge'){
+            const ico=String($('colBadgeIconInp')?$('colBadgeIconInp').value:UI.colBadgeIconDraft||'').trim().slice(0,4);
+            const bCol=UI.colBadgeNoColor?'':fin;
+            it.badgeColor=bCol;
+            it.badgeIcon=ico;
+          }else if(UI.colMode==='bg') it.bgColor=fin;
+          else it.color=fin;
           if(UI.colTarget==='eq'){
-            if(UI.colPwKind==='inv'&&it.linkedEq){const src=findEqItem(it.linkedEq.kind,it.linkedEq.id);if(src){if(UI.colMode==='bg')src.bgColor=fin;else src.color=fin;}}
+            if(UI.colPwKind==='inv'&&it.linkedEq){
+              const src=findEqItem(it.linkedEq.kind,it.linkedEq.id);
+              if(src){
+                if(UI.colMode==='badge'){src.badgeColor=it.badgeColor;src.badgeIcon=it.badgeIcon;}
+                else if(UI.colMode==='bg') src.bgColor=fin;
+                else src.color=fin;
+              }
+            }
             syncEquipmentToInventory(S);
           }
         }
@@ -1409,7 +1436,7 @@ document.addEventListener('click',async e=>{
         UI.modal=null;
         if(wasCamp){saveRegistryLocal();syncCloudRegistry(true);}else save();
         renderMain();renderModal();
-        toast(UI.colMode==='bg'?'Fensterfarbe gespeichert':'Textfarbe gespeichert');
+        toast(UI.colMode==='badge'?'Farb-Badge gespeichert':(UI.colMode==='bg'?'Fensterfarbe gespeichert':'Textfarbe gespeichert'));
       }
       else{
         if(UI.colTarget==='cres') S.customRes.color=fin;
@@ -6454,13 +6481,39 @@ document.addEventListener('input',e=>{
     save();
     return;
   }
+  if(el.id==='colBadgeIconInp'){
+    UI.colBadgeIconDraft=String(el.value||'').slice(0,4);
+    const pb=$('colPrevBox');
+    if(pb){
+      const wrap=pb.querySelector('span');
+      const txtEl=$('colPrevTxt');
+      if(wrap&&txtEl){
+        wrap.querySelectorAll('.item-mark-badge,.item-mark-pill').forEach(n=>n.remove());
+        const bCol=UI.colBadgeNoColor?'':(isHex(UI.colDraft)?UI.colDraft:'');
+        const ico=UI.colBadgeIconDraft.trim();
+        if(bCol||ico){
+          const sp=document.createElement('span');
+          if(!ico){sp.className='item-mark-pill';sp.style.setProperty('--mb',bCol);}
+          else{sp.className='item-mark-badge'+(bCol?' has-col':'');if(bCol)sp.style.setProperty('--mb',bCol);sp.textContent=ico;}
+          wrap.insertBefore(sp,txtEl);
+        }
+      }
+    }
+    return;
+  }
   if(el.id==='colPickerInp'||el.id==='colHexInp'){
     let v=el.value.trim();if(el.id==='colHexInp'&&v&&!v.startsWith('#'))v='#'+v;
     if(isHex(v)){
       UI.colDraft=v;
+      UI.colBadgeNoColor=false;
       if(el.id==='colPickerInp'&&$('colHexInp'))$('colHexInp').value=v.toUpperCase();
       if(el.id==='colHexInp'&&$('colPickerInp'))$('colPickerInp').value=v;
-      if(DUAL_COL_TARGETS.has(UI.colTarget)&&UI.colMode==='bg'){if($('colPrevBox'))$('colPrevBox').style.background=`color-mix(in srgb,${v} 38%,var(--surf))`;}
+      if(DUAL_COL_TARGETS.has(UI.colTarget)&&UI.colMode==='badge'){
+        if($('colPrevBox'))$('colPrevBox').style.borderLeft=`5px solid ${v}`;
+        const mb=$('colPrevBox')?.querySelector('.item-mark-badge,.item-mark-pill');
+        if(mb){mb.classList.add('has-col');mb.style.setProperty('--mb',v);}
+      }
+      else if(DUAL_COL_TARGETS.has(UI.colTarget)&&UI.colMode==='bg'){if($('colPrevBox'))$('colPrevBox').style.background=`color-mix(in srgb,${v} 38%,var(--surf))`;}
       else if($('colPrevTxt'))$('colPrevTxt').style.color=v;
       if($('colPrevHex'))$('colPrevHex').textContent=v.toUpperCase();
     }

@@ -2,7 +2,7 @@ import {
   ATTRS, STATUS_DEFS, SK_RANKS, BIO_FIELDS, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DYN_FACTOR_PRESETS, DYN_ROUND_OPTS
 } from '../constants.js';
 import {
-  $, uid, esc, clone, toInt, toFlt, fmtSign, stripHtml, toRtfHtml, cardColorStyle, hasTagX, fmtTagLabel, canSetSecParent
+  $, uid, esc, clone, toInt, toFlt, fmtSign, stripHtml, toRtfHtml, isHex, cardColorStyle, renderItemBadgeHtml, hasTagX, fmtTagLabel, canSetSecParent
 } from '../utils.js';
 import {
   hooks
@@ -931,6 +931,7 @@ export function openEqItemMenu(anchorEl,kind,id,forceOpen=false){
   }
   items.push({sep:true});
   items.push({type:'label',label:'Darstellung & Medien'});
+  items.push({icon:'🏷️',label:'Farb-Badge / Symbol (links)',badge:(it.badgeIcon||it.badgeColor)?(it.badgeIcon||'●'):'',action:'open-eq-color',dataset:{kind,id,cmode:'badge'}});
   items.push({icon:'🎨',label:'Textfarbe (Name)',badge:it.color?'●':'',action:'open-eq-color',dataset:{kind,id,cmode:'text'}});
   items.push({icon:'🪟',label:'Fensterfarbe (Karte)',badge:it.bgColor?'●':'',action:'open-eq-color',dataset:{kind,id,cmode:'bg'}});
   items.push({icon:'🖼️',label:'Bild verwalten',badge:it.img?'Vorhanden':'Neu',action:'pick-item-img',dataset:{kind,id}});
@@ -1010,6 +1011,7 @@ export function openEqSecMenu(anchorEl,secKey,forceOpen=false){
     },
     {sep:true},
     {type:'label',label:'Darstellung'},
+    {icon:'🏷️',label:'Farb-Badge / Symbol (links)',badge:(meta.badgeIcon||meta.badgeColor)?(meta.badgeIcon||'●'):'',action:'open-eqsec-color',dataset:{sec:secKey,cmode:'badge'}},
     {icon:'🎨',label:'Textfarbe der Kategorie',badge:meta.color?'●':'',action:'open-eqsec-color',dataset:{sec:secKey,cmode:'text'}},
     {icon:'🪟',label:'Fensterfarbe der Kategorie',badge:meta.bgColor?'●':'',action:'open-eqsec-color',dataset:{sec:secKey,cmode:'bg'}},
     {icon:meta.collapsed?'▾':'▸',label:meta.collapsed?'Kategorie ausklappen':'Kategorie einklappen',action:'toggle-eqsec-collapse',dataset:{sec:secKey}},
@@ -1091,6 +1093,7 @@ export function openInvSecMenu(anchorEl,secId,forceOpen=false){
   }
   items.push({sep:true});
   items.push({type:'label',label:'Darstellung'});
+  items.push({icon:'🏷️',label:'Farb-Badge / Symbol (links)',badge:(sec.badgeIcon||sec.badgeColor)?(sec.badgeIcon||'●'):'',action:'open-invsec-color',dataset:{id:secId,cmode:'badge'}});
   items.push({icon:'🎨',label:'Textfarbe des Beutels',badge:sec.color?'●':'',action:'open-invsec-color',dataset:{id:secId,cmode:'text'}});
   items.push({icon:'🪟',label:'Fensterfarbe des Beutels',badge:sec.bgColor?'●':'',action:'open-invsec-color',dataset:{id:secId,cmode:'bg'}});
   items.push({sep:true});
@@ -1295,6 +1298,7 @@ export function renderWeaponCard(w,idx,len){
   const hdrRow=`<div class="flex items-center gap-1.5 min-w-0">
     <button type="button" data-action="toggle-eqitem-collapse" data-kind="weapon" data-id="${w.id}" data-tip="${w.collapsed?'Waffe ausklappen':'Waffe einklappen'}" aria-expanded="${!w.collapsed}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${w.collapsed?'▸':'▾'}</button>
     <span draggable="true" data-drag-eqitem="weapon:${w.id}" data-tip="Ziehen zum Sortieren" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
+    ${renderItemBadgeHtml(w)}
     ${renderEqMiniThumb('weapon',w.id,w.img)}
     <input data-wpf="${w.id}:name" type="text" value="${esc(w.name)}" ${colStyle} placeholder="Waffenname..." class="inp-line flex-1 min-w-0 text-sm sm:text-base font-extrabold"/>
     <button type="button" data-action="toggle-wp-eq" data-id="${w.id}" data-tip="Waffe an-/ablegen (steuert Fertigkeits-Gegencheck, Mehrhändigkeit &amp; aktive Ausrüstungs-Modifikatoren)" class="btn h-8 sm:h-7 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓<span class="hidden sm:inline"> Angelegt</span>':'○<span class="hidden sm:inline"> Abgelegt</span>'}</button>
@@ -1474,6 +1478,7 @@ export function renderAmmoCard(am,idx,len){
   const hdrRow=`<div class="flex items-center gap-1.5 min-w-0">
     <button type="button" data-action="toggle-eqitem-collapse" data-kind="ammo" data-id="${am.id}" data-tip="${am.collapsed?'Munition ausklappen':'Munition einklappen'}" aria-expanded="${!am.collapsed}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${am.collapsed?'▸':'▾'}</button>
     <span draggable="true" data-drag-eqitem="ammo:${am.id}" data-tip="Ziehen zum Sortieren" class="w-7 h-7 rounded bg-amber-500/15 border border-amber-500/40 text-amber-400 text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
+    ${renderItemBadgeHtml(am)}
     ${renderEqMiniThumb('ammo',am.id,am.img)}
     <input data-amf="${am.id}:name" type="text" value="${esc(am.name)}" ${colStyle} placeholder="Munitionsname..." class="inp-line flex-1 min-w-0 text-sm sm:text-base font-extrabold"/>
     <div class="flex items-center gap-1 shrink-0 tabular">
@@ -1685,6 +1690,7 @@ export function renderShieldCard(ar,idx,len){
   const hdrRow=`<div class="flex items-center gap-1.5 min-w-0">
     <button type="button" data-action="toggle-eqitem-collapse" data-kind="armor" data-id="${ar.id}" data-tip="${ar.collapsed?'Schild ausklappen':'Schild einklappen'}" aria-expanded="${!ar.collapsed}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${ar.collapsed?'▸':'▾'}</button>
     <span draggable="true" data-drag-eqitem="armor:${ar.id}" data-tip="Ziehen zum Sortieren" class="w-7 h-7 rounded bg-cyan-500/15 border border-cyan-400/45 text-cyan-300 text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
+    ${renderItemBadgeHtml(ar)}
     ${renderEqMiniThumb('armor',ar.id,ar.img)}
     <input data-arf="${ar.id}:name" type="text" value="${esc(ar.name)}" ${colStyle} placeholder="Schildname..." class="inp-line flex-1 min-w-0 text-sm sm:text-base font-extrabold"/>
     <button type="button" data-action="toggle-ar-eq" data-id="${ar.id}" data-tip="Schild an-/ablegen (steuert aktive Tags, Fertigkeits-Verknüpfung &amp; Modifikatoren)" class="btn h-8 sm:h-7 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓<span class="hidden sm:inline"> Angelegt</span>':'○<span class="hidden sm:inline"> Abgelegt</span>'}</button>
@@ -1825,6 +1831,7 @@ export function renderArmorCard(ar,idx,len,hzNames){
   const hdrRow=`<div class="flex items-center gap-1.5 min-w-0">
     <button type="button" data-action="toggle-eqitem-collapse" data-kind="armor" data-id="${ar.id}" data-tip="${ar.collapsed?'Rüstung ausklappen':'Rüstung einklappen'}" aria-expanded="${!ar.collapsed}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${ar.collapsed?'▸':'▾'}</button>
     <span draggable="true" data-drag-eqitem="armor:${ar.id}" data-tip="Ziehen zum Sortieren" class="w-7 h-7 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
+    ${renderItemBadgeHtml(ar)}
     ${renderEqMiniThumb('armor',ar.id,ar.img)}
     <input data-arf="${ar.id}:name" type="text" value="${esc(ar.name)}" ${colStyle} placeholder="Rüstungsname..." class="inp-line flex-1 min-w-0 text-sm sm:text-base font-extrabold"/>
     <button type="button" data-action="toggle-ar-eq" data-id="${ar.id}" data-tip="Rüstung an-/ablegen (steuert aktive Rüstungs-Tags bei Proben)" class="btn h-8 sm:h-7 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓<span class="hidden sm:inline"> Angelegt</span>':'○<span class="hidden sm:inline"> Abgelegt</span>'}</button>
@@ -2031,6 +2038,7 @@ export function renderInvItemCard(it,idx,len,invSecs){
   const hdrRow=`<div class="flex items-center gap-1.5 min-w-0">
     <button type="button" data-action="toggle-eqitem-collapse" data-kind="inv" data-id="${it.id}" data-tip="${it.collapsed?'Gegenstand ausklappen':'Gegenstand einklappen'}" aria-expanded="${!it.collapsed}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${it.collapsed?'▸':'▾'}</button>
     <span draggable="true" data-drag-invitem="${it.id}" data-tip="Ziehen zum Sortieren oder Verschieben in einen Beutel" class="w-7 h-7 rounded bg-black/25 border bdr-line t-mut text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
+    ${renderItemBadgeHtml(it)}
     ${renderEqMiniThumb('inv',it.id,it.img)}
     <input data-inv="${it.id}:name" type="text" value="${esc(it.name)}" ${colStyle} placeholder="${namePh}" class="inp-line flex-1 min-w-0 text-sm sm:text-base font-extrabold"/>
     ${lnkBadgeHtml}
@@ -2114,7 +2122,7 @@ function renderWeaponCompactTile(w, M){
       ${thumbHtml}
       <div class="min-w-0 flex-1">
         <div class="flex items-start justify-between gap-1 min-w-0">
-          <h4 class="text-sm font-black leading-tight truncate" ${colStyle} data-tip="${esc(wName)}">${esc(wName)}</h4>
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">${renderItemBadgeHtml(w,{compact:true})}<h4 class="text-sm font-black leading-tight truncate" ${colStyle} data-tip="${esc(wName)}">${esc(wName)}</h4></div>
           <button type="button" data-action="toggle-wp-eq" data-id="${w.id}" data-tip="${isEq?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0 ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓':'○'}</button>
         </div>
         <div class="flex flex-wrap items-center gap-1 mt-0.5 text-[10px] t-mut">
@@ -2160,6 +2168,7 @@ function renderAmmoCompactTile(am){
   return `<article data-eqitem="ammo:${am.id}" class="subcard p-2.5 flex flex-col gap-1.5 border-amber-500/30 min-w-0" ${winStyle}>
     <div class="flex items-center justify-between gap-2 min-w-0">
       <div class="flex items-center gap-2 min-w-0 flex-1">
+        ${renderItemBadgeHtml(am,{compact:true})}
         ${am.img?`<img src="${am.img}" alt="" class="w-8 h-8 rounded-md object-cover border bdr-line shrink-0"/>`:`<span class="text-base shrink-0">🎯</span>`}
         <span class="text-sm font-black truncate" ${colStyle}>${esc(amName)}</span>
       </div>
@@ -2197,7 +2206,7 @@ function renderArmorCompactTile(ar, M){
       ${thumbHtml}
       <div class="min-w-0 flex-1">
         <div class="flex items-start justify-between gap-1">
-          <h4 class="text-sm font-black leading-tight truncate" ${colStyle}>${esc(name)}</h4>
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">${renderItemBadgeHtml(ar,{compact:true})}<h4 class="text-sm font-black leading-tight truncate" ${colStyle}>${esc(name)}</h4></div>
           <button type="button" data-action="toggle-ar-eq" data-id="${ar.id}" data-tip="${isEq?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0 ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓':'○'}</button>
         </div>
         <div class="flex flex-wrap items-center gap-1 mt-1 tabular">
@@ -2260,9 +2269,13 @@ export function renderInvCompactTable(items, invSecs){
       const qtyTxt=String(it.qty??'1').trim()||'1';
       const catTxt=String(it.category||'').trim();
       const noteTxt=String(it.notes||'').trim();
-      return `<div data-inv-item="${it.id}" class="py-2 flex flex-col gap-1 min-w-0">
+      const rowParts=[];
+      if(isHex(it.bgColor)) rowParts.push(`background:color-mix(in srgb,${esc(it.bgColor)} 14%,transparent)`);
+      if(isHex(it.badgeColor)) rowParts.push(`border-left:4px solid ${esc(it.badgeColor)};padding-left:8px`);
+      return `<div data-inv-item="${it.id}" class="py-2 flex flex-col gap-1 min-w-0" ${rowParts.length?`style="${rowParts.join(';')}"`:''}>
         <div class="flex items-center justify-between gap-2 min-w-0">
           <div class="flex items-center gap-1.5 min-w-0 flex-1">
+            ${renderItemBadgeHtml(it,{compact:true})}
             ${it.img?`<img src="${it.img}" alt="" class="w-6 h-6 rounded object-cover border bdr-line shrink-0"/>`:''}
             <span class="text-xs font-extrabold truncate" ${colStyle}>${esc(dispName)}</span>
             ${lnkBadgeHtml}
@@ -2291,8 +2304,11 @@ export function renderInvCompactTable(items, invSecs){
       const qtyTxt=String(it.qty??'1').trim()||'1';
       const catTxt=String(it.category||'').trim();
       const noteTxt=String(it.notes||'').trim();
-      return `<tr data-inv-item="${it.id}" ${it.bgColor?`style="background:color-mix(in srgb,${esc(it.bgColor)} 16%,transparent)"`:''}>
-        <td class="font-bold"><div class="flex items-center gap-1.5 min-w-0">${it.img?`<img src="${it.img}" alt="" class="w-6 h-6 rounded object-cover border bdr-line shrink-0"/>`:''}<span class="truncate" ${colStyle}>${esc(dispName)}</span>${lnkBadgeHtml}</div></td>
+      const trParts=[];
+      if(isHex(it.bgColor)) trParts.push(`background:color-mix(in srgb,${esc(it.bgColor)} 16%,transparent)`);
+      if(isHex(it.badgeColor)) trParts.push(`box-shadow:inset 4px 0 0 ${esc(it.badgeColor)}`);
+      return `<tr data-inv-item="${it.id}" ${trParts.length?`style="${trParts.join(';')}"`:''}>
+        <td class="font-bold"><div class="flex items-center gap-1.5 min-w-0">${renderItemBadgeHtml(it,{compact:true})}${it.img?`<img src="${it.img}" alt="" class="w-6 h-6 rounded object-cover border bdr-line shrink-0"/>`:''}<span class="truncate" ${colStyle}>${esc(dispName)}</span>${lnkBadgeHtml}</div></td>
         <td class="text-center font-black text-acc">${esc(qtyTxt)}</td>
         <td class="text-xs t-mut truncate max-w-[130px]">${esc(catTxt||'—')}</td>
         <td class="text-center"><div class="inline-flex items-center justify-center gap-1">${useBtnHtml}${invEqBtnHtml||(!useBtnHtml?'<span class="t-mut opacity-40">—</span>':'')}</div></td>
@@ -2327,12 +2343,15 @@ export function renderInvEditTable(items, invSecs){
       const hasExtra=Boolean(!lnk&&(it.consumable||(it.eqMods||[]).length));
       const namePh=lnk?(lnk.kind==='weapon'?'Waffenname...':lnk.kind==='armor'?(isArmorShield(lnkSrc)?'Schildname...':'Rüstungsname...'):'Munitionsname...'):'Gegenstand...';
       const colCnt=hasInvSec?7:6;
-      return `<tr data-inv-item="${it.id}" ${it.bgColor?`style="background:color-mix(in srgb,${esc(it.bgColor)} 16%,transparent)"`:''}>
+      const trParts=[];
+      if(isHex(it.bgColor)) trParts.push(`background:color-mix(in srgb,${esc(it.bgColor)} 16%,transparent)`);
+      if(isHex(it.badgeColor)) trParts.push(`box-shadow:inset 4px 0 0 ${esc(it.badgeColor)}`);
+      return `<tr data-inv-item="${it.id}" ${trParts.length?`style="${trParts.join(';')}"`:''}>
         <td><div class="inline-flex items-center gap-1">
           ${!lnk?`<button type="button" data-action="toggle-inv-edit-exp" data-id="${it.id}" aria-expanded="${exp}" data-tip="Details (Verbrauchbar/Trank &amp; Modifikatoren) ${exp?'einklappen':'aufklappen'}" class="btn w-6 h-6 p-0 text-[10px] font-black ${exp||hasExtra?'bdr-acc bg-acc-soft text-acc':''}">${exp?'▾':'▸'}</button>`:`<span class="w-6 inline-block"></span>`}
           <span draggable="true" data-drag-invitem="${it.id}" data-tip="Ziehen zum Sortieren oder in einen Beutel legen" class="w-6 h-6 rounded bg-black/25 border bdr-line t-mut text-[11px] font-black cursor-grab select-none inline-flex items-center justify-center">⠿</span>
         </div></td>
-        <td class="min-w-[160px]"><div class="flex items-center gap-1.5 min-w-0">${renderEqMiniThumb('inv',it.id,it.img)}<input data-inv="${it.id}:name" type="text" value="${esc(it.name)}" ${colStyle} placeholder="${namePh}" class="inp-line flex-1 min-w-0 text-xs sm:text-sm font-bold"/>${lnkBadgeHtml}</div></td>
+        <td class="min-w-[160px]"><div class="flex items-center gap-1.5 min-w-0">${renderItemBadgeHtml(it,{compact:true})}${renderEqMiniThumb('inv',it.id,it.img)}<input data-inv="${it.id}:name" type="text" value="${esc(it.name)}" ${colStyle} placeholder="${namePh}" class="inp-line flex-1 min-w-0 text-xs sm:text-sm font-bold"/>${lnkBadgeHtml}</div></td>
         <td class="text-center"><input data-inv="${it.id}:qty" type="text" value="${esc(it.qty)}" placeholder="1" class="inp w-16 text-center font-bold !py-0.5 !px-1 text-xs"/></td>
         <td><input data-inv="${it.id}:category" type="text" value="${esc(it.category)}" placeholder="Inventar" class="inp-line w-full min-w-0 text-xs"/></td>
         ${hasInvSec?`<td><button type="button" data-action="open-inv-sec-picker" data-id="${it.id}" aria-haspopup="menu" class="inp w-full !py-0.5 !px-1.5 text-[11px] font-semibold flex items-center justify-between gap-1 text-left"><span class="truncate"${curSecObj?` data-inv-sec-lbl="${curSecObj.id}"`:''}>${curSecObj?esc(curSecObj.name||'Beutel'):'Ohne'}</span><span class="t-mut text-[9px]">▾</span></button></td>`:''}
@@ -2359,6 +2378,7 @@ export function renderInvSection(sec,sIdx,sibLen=1,depth=0,compact=false){
       <div class="flex items-center gap-1.5 flex-1 min-w-0">
         <button type="button" data-action="toggle-invsec-collapse" data-id="${sec.id}" data-tip="${sec.collapsed?'Beutel ausklappen':'Beutel einklappen'}" aria-expanded="${!sec.collapsed}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${sec.collapsed?'▸':'▾'}</button>
         ${!compact?`<span draggable="true" data-drag-invsec="${sec.id}" data-tip="Ziehen zum Sortieren oder in einen anderen Beutel legen" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>`:''}
+        ${renderItemBadgeHtml(sec)}
         ${depth>0?`<span class="text-xs font-black text-acc shrink-0" data-tip="Unterordner (Ebene ${depth+1})">↳</span>`:''}
         ${compact
           ?`<span class="text-sm font-black truncate flex-1 min-w-0" ${colStyle}>🎒 ${esc(sec.name||'Beutel')}</span>`
@@ -2389,6 +2409,7 @@ export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH,compa
   const hdrCommon=(titleHtml,rightAddHtml)=>`<div class="flex flex-wrap items-center justify-between gap-2 ${meta.collapsed?'':'border-b bdr-line pb-2'}">
     <div class="flex items-center gap-1.5 min-w-0 flex-1">
       ${!compact?`<button type="button" data-action="toggle-eqsec-collapse" data-sec="${secKey}" data-tip="${meta.collapsed?'Kategorie ausklappen':'Kategorie einklappen'}" aria-expanded="${!meta.collapsed}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${meta.collapsed?'▸':'▾'}</button>`:''}
+      ${renderItemBadgeHtml(meta)}
       <h3 class="text-sm sm:text-base font-extrabold truncate" ${colStyle}>${titleHtml}</h3>
     </div>
     <div class="flex flex-wrap items-center gap-1.5 shrink-0">
