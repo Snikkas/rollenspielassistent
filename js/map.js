@@ -63,6 +63,8 @@ const M = {
   offline: false,
   deckOpen: false,
   deckHeight: Number(localStorage.getItem('mapDeckHeight') || 0) || 0,
+  deckThumbSize: Math.max(100, Math.min(260, Number(localStorage.getItem('mapDeckThumbSize') || 168) || 168)),
+  deckPlayersOpen: false,
   deckGear: '',
   deckArm: '',
   secEdit: '',
@@ -966,17 +968,20 @@ function headerHtml() {
   const campOpts = camps.map((c) => `<option value="${esc(c.id)}" ${c.id === M.campId ? 'selected' : ''}>${esc(c.name || 'Kampagne')}</option>`).join('');
   const maps = M.index?.maps || [];
   const name = maps.find((m) => m.id === M.mapId)?.name || (maps[0]?.name || 'Karte');
-  const deckBtn = canControl() ? `<button type="button" class="btn ${M.deckOpen ? 'on' : ''}" data-map="deck-toggle" aria-expanded="${M.deckOpen ? 'true' : 'false'}">Karten</button>` : '';
+  const gearSvg = `<svg class="map-deck-btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const deckBtn = canControl()
+    ? `<div class="map-top-right"><button type="button" class="btn map-deck-btn ${M.deckOpen ? 'on' : ''}" data-map="deck-toggle" aria-expanded="${M.deckOpen ? 'true' : 'false'}" title="Karten, Ordner & Spieler-Zuweisung verwalten">${gearSvg}<span class="map-deck-btn-full">Kartenverwaltung</span><span class="map-deck-btn-short">Karten</span></button></div>`
+    : '';
   if (!canControl()) {
     return `<a class="btn" href="?lobby=1">Lobby</a><strong>${esc(camps.find((c) => c.id === M.campId)?.name || 'Kampagne')}</strong><span class="map-note">${esc(name)}</span><button type="button" class="btn" data-action="lobby-open-dice">Würfel</button><button type="button" class="btn" data-map="ini">Initiative</button>`;
   }
-  if (M.offline) return `<a class="btn" href="?lobby=1">Zur Lobby</a><strong>Karten-Editor</strong>${deckBtn}<strong class="map-now">${esc(name)}</strong><button type="button" class="btn" data-map="export-map">Export</button><button type="button" class="btn" data-map="import-map">Import</button>`;
+  if (M.offline) return `<a class="btn" href="?lobby=1">Zur Lobby</a><strong>Karten-Editor</strong><strong class="map-now">${esc(name)}</strong><button type="button" class="btn" data-map="export-map">Export</button><button type="button" class="btn" data-map="import-map">Import</button>${deckBtn}`;
   return `<a class="btn" href="?lobby=1">Lobby</a>
     <select id="mapCamp" class="inp" aria-label="Kampagne">${campOpts}</select>
-    ${deckBtn}
     <strong class="map-now">${esc(name)}</strong>
     <button type="button" class="btn" data-action="lobby-open-dice">Würfel</button>
-    <button type="button" class="btn" data-map="ini">Initiative</button>`;
+    <button type="button" class="btn" data-map="ini">Initiative</button>
+    ${deckBtn}`;
 }
 function layersHtml() {
   if (!canControl()) return '';
@@ -1815,15 +1820,13 @@ function deckHeightBounds(deck) {
   let chromeH = 0;
   if (deck) {
     const head = deck.querySelector('.map-deck-head');
-    const players = deck.querySelector('.map-deck-players');
-    const hint = deck.querySelector('.map-deck-hint');
     const resizer = deck.querySelector('.map-deck-resizer');
-    chromeH = (head?.offsetHeight || 0) + (players?.offsetHeight || 0) + (hint?.offsetHeight || 0) + (resizer?.offsetHeight || 0);
+    chromeH = (head?.offsetHeight || 0) + (resizer?.offsetHeight || 0);
   }
   const compact = mapCompactLayout();
-  const minSplit = compact ? 150 : 130;
-  const minH = Math.min(maxH, Math.max(240, chromeH > 0 ? chromeH + minSplit : 280));
-  const closeH = Math.min(130, Math.max(72, Math.round(minH * 0.48)));
+  const minSplit = compact ? 160 : 150;
+  const minH = Math.min(maxH, Math.max(220, chromeH > 0 ? chromeH + minSplit : 240));
+  const closeH = Math.min(120, Math.max(68, Math.round(minH * 0.45)));
   return { minH, maxH, closeH };
 }
 function applyDeckHeight() {
@@ -1854,7 +1857,7 @@ function fillDeck() {
   deck.classList.toggle('open', Boolean(M.deckOpen));
   applyDeckHeight();
   const active = document.activeElement;
-  if (active && deck.contains(active) && active.matches('input,textarea,select')) return;
+  if (active && deck.contains(active) && active.matches('input:not([type="range"]),textarea,select')) return;
   const maps = M.index?.maps || [];
   const folders = mapFoldersList();
   const meta = buildFolderMeta(folders, maps);
@@ -1891,7 +1894,9 @@ function fillDeck() {
     badges,
     allOn: allMap?.id || '',
     arm: M.deckArm || '',
-    gearId: gearOn ? M.deckGear : ''
+    gearId: gearOn ? M.deckGear : '',
+    thumbSize: M.deckThumbSize || 168,
+    playersOpen: Boolean(M.deckPlayersOpen)
   });
   if (deck.dataset.sig === html) return;
   deck.dataset.sig = html;
@@ -5011,7 +5016,17 @@ function onClick(e) {
     M.deckOpen = !M.deckOpen;
     if (!M.deckOpen) M.deckArm = '';
     $('mapDeck')?.classList.toggle('open', M.deckOpen);
-    mount.querySelectorAll('[data-map="deck-toggle"]').forEach((el) => el.classList.toggle('on', M.deckOpen));
+    mount.querySelectorAll('[data-map="deck-toggle"]').forEach((el) => {
+      el.classList.toggle('on', M.deckOpen);
+      el.setAttribute('aria-expanded', M.deckOpen ? 'true' : 'false');
+    });
+    fillDeck();
+    return;
+  }
+  if (act === 'deck-players-toggle') {
+    if (!canControl()) return;
+    M.deckPlayersOpen = !M.deckPlayersOpen;
+    if (!M.deckPlayersOpen) M.deckArm = '';
     fillDeck();
     return;
   }
@@ -6514,6 +6529,17 @@ function bind() {
         } else {
           M.font = raw;
         }
+      }
+      return;
+    }
+    if (e.target.dataset?.map === 'deck-thumb-size') {
+      const sz = clamp(Math.round(toInt(e.target.value, 168) / 10) * 10, 100, 260);
+      M.deckThumbSize = sz;
+      safeStorageSet('mapDeckThumbSize', String(sz));
+      const grid = $('mapDeck')?.querySelector('.map-deck-grid');
+      if (grid) {
+        grid.style.setProperty('--deck-card-w', sz + 'px');
+        grid.classList.toggle('compact-cards', sz <= 125);
       }
       return;
     }
