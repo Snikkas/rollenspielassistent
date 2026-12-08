@@ -1326,6 +1326,7 @@ function finishTextEdit({ commitChanges = true, rechrome = true } = {}) {
   const layer = ta?.dataset?.layer || M.layer;
   const hit = findObj(layer, id) || ['play', 'map', 'gm'].map((l) => findObj(l, id)).find(Boolean);
   M.editText = '';
+  if (ta && document.activeElement === ta) { try { ta.blur(); } catch (err) {} }
   if (!hit || hit.kind !== 'text') {
     fillWorld();
     if (rechrome) syncChrome();
@@ -1395,7 +1396,7 @@ function visibleBag(bag) {
 function fillWorld() {
   const world = $('mapWorld');
   if (!world || !M.scene) return;
-  if (document.activeElement?.classList?.contains('map-text-edit')) return;
+  if (M.editText && document.activeElement?.classList?.contains('map-text-edit')) return;
   const { w, h } = worldSize();
   const g = gridSpec();
   world.style.width = w + 'px';
@@ -3967,7 +3968,7 @@ async function applyPip(id, key, delta) {
 }
 
 function hitAt(world) {
-  const slop = 14;
+  const slop = Math.max(14, 14 / Math.max(0.12, M.cam.s || 1));
   const nearStroke = (obj) => {
     const pts = obj.points || [];
     const r = (Number(obj.width) || 4) + 10;
@@ -4259,9 +4260,10 @@ function onPointerDown(e) {
     return;
   }
   e.preventDefault();
+  if (e.pointerType === 'mouse') pointers.clear();
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   try { mount.setPointerCapture(e.pointerId); } catch (err) {}
-  if (pointers.size >= 2 && !(gesture && ['paint', 'erase', 'shape', 'drag', 'resize'].includes(gesture.type))) {
+  if (e.pointerType !== 'mouse' && pointers.size >= 2 && !(gesture && ['paint', 'erase', 'shape', 'drag', 'resize'].includes(gesture.type))) {
     gesture = startPinch();
     return;
   }
@@ -4379,7 +4381,7 @@ function onPointerMove(e) {
   if (gesture.type === 'drag') {
     const dx = world.x - gesture.start.x;
     const dy = world.y - gesture.start.y;
-    if (Math.hypot(dx, dy) > 3) gesture.moved = true;
+    if (Math.hypot(dx * (M.cam.s || 1), dy * (M.cam.s || 1)) > 4) gesture.moved = true;
     const list = gesture.items?.length ? gesture.items : [{ id: gesture.id, kind: gesture.kind, layer: gesture.layer, origin: gesture.origin, points0: gesture.points0 }];
     let primary = null;
     list.forEach((it) => {
@@ -6207,8 +6209,8 @@ function bind() {
   mount.addEventListener('pointerdown', onPointerDown);
   mount.addEventListener('mousedown', (e) => { if (e.button === 1 && e.target.closest('#mapStage')) e.preventDefault(); });
   mount.addEventListener('pointermove', onPointerMove);
-  mount.addEventListener('pointerup', finishPointer);
-  mount.addEventListener('pointercancel', finishPointer);
+  window.addEventListener('pointerup', finishPointer);
+  window.addEventListener('pointercancel', finishPointer);
   mount.addEventListener('wheel', onWheel, { passive: false });
    mount.addEventListener('click', onClick);
    mount.addEventListener('submit', (e) => {
