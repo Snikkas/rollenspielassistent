@@ -91,7 +91,8 @@ const M = {
   poly: null,
   shiftDown: false,
   altDown: false,
-  suppressCtxUntil: 0
+  suppressCtxUntil: 0,
+  presenceOpen: false
 };
 
 let mount = null;
@@ -99,6 +100,11 @@ let offLive = null;
 let pollTimer = 0;
 let listTimer = 0;
 let chatTimer = 0;
+let presenceTimer = 0;
+let presenceCleanTimer = 0;
+let presenceBound = false;
+const MAP_PRESENCE_TTL_MS = 45000;
+const presenceMap = new Map();
 let gesture = null;
 let pointers = new Map();
 let reloadQueued = false;
@@ -993,7 +999,7 @@ function shellHtml() {
     const create = canControl()
       ? `<label class="map-note">Neue Karte <input id="mapNewName" class="inp" maxlength="48" placeholder="Hafen"></label><button type="button" class="btn btn-pri" data-map="create">Anlegen</button>`
       : `<p>Der Spielleiter hat noch keine Karte aktiviert.</p>`;
-    return `<div class="map-top">${headerHtml()}</div>${deckShell()}<div class="map-empty"><h2>Keine Szene</h2>${create}<a class="btn" href="?lobby=1">Zur Lobby</a></div>`;
+    return `<div class="map-top">${headerHtml()}</div>${deckShell()}<div class="map-empty"><h2>Keine Szene</h2>${create}<a class="btn" href="?lobby=1">Zur Lobby</a></div><div id="mapPresence" class="map-presence-dock map-presence-fixed" aria-live="polite"></div>`;
   }
   const inactive = isMapWithoutPlayers();
   const zoom = Math.round(M.cam.s * 100);
@@ -1028,6 +1034,7 @@ function shellHtml() {
           <div id="mapMenu" class="map-menu" hidden></div>
           <div class="map-zoom-dock"><input id="mapZoom" type="range" min="2" max="300" value="${zoom}" aria-label="Zoom"></div>
         </div>
+        <div id="mapPresence" class="map-presence-dock" aria-live="polite"></div>
       </div>
       <aside id="mapSide" class="map-side ${M.charsOpen ? 'open' : ''}" aria-label="Seitenleiste"></aside>
     </div>
@@ -1903,6 +1910,138 @@ function fillDeck() {
   deck.innerHTML = html;
   applyDeckHeight();
 }
+function mapPresenceActor() {
+  return String(CLOUD.currentUser || (CLOUD.isAdmin ? 'Admin' : '')).trim().slice(0, 48);
+}
+function applyServerPresence(list) {
+  if (!Array.isArray(list)) return;
+  const now = Date.now();
+  const nextKeys = new Set();
+  list.forEach((item) => {
+    const key = low(item?.key || item?.user);
+    const user = String(item?.user || key).trim();
+    if (!key || !user) return;
+    nextKeys.add(key);
+    const prev = presenceMap.get(key);
+    const tabs = prev?.tabs instanceof Map ? prev.tabs : new Map();
+    const at = Math.max(toInt(item?.at, now), prev?.at || 0);
+    presenceMap.set(key, { key, user, at, tabs });
+  });
+  // Entferne Einträge, die vom Server nicht mehr als online gemeldet wurden und lokal nicht in den letzten 8s live geupdated wurden
+  for (const [k, rec] of presenceMap.entries()) {
+    if (!nextKeys.has(k) && now - (rec?.at || 0) > 8000) presenceMap.delete(k);
+  }
+}
+function applyLivePresenceEvent(msg) {
+  const user = String(msg?.user || '').trim();
+  const key = low(user);
+  if (!key) return;
+  const tabId = String(msg?.tabId || msg?.senderTabId || 'tab').trim();
+  const op = String(msg?.op || 'ping');
+  const now = Date.now();
+  if (op === 'leave') {
+    const rec = presenceMap.get(key);
+    if (rec) {
+      if (rec.tabs instanceof Map) {
+        rec.tabs.delete(tabId);
+        if (!rec.tabs.size) presenceMap.delete(key);
+      } else {
+        presenceMap.delete(key);
+      }
+    }
+  } else {
+    const rec = presenceMap.get(key) || { key, user, at: now, tabs: new Map() };
+    rec.user = user;
+    rec.at = now;
+    if (!(rec.tabs instanceof Map)) rec.tabs = new Map();
+    rec.tabs.set(tabId, now);
+    presenceMap.set(key, rec);
+  }
+  fillPresence();
+}
+function activePresenceList() {
+  const now = Date.now();
+  const meKey = low(mapPresenceActor());
+  const out = [];
+  for (const [k, rec] of presenceMap.entries()) {
+    if (!rec) { presenceMap.delete(k); continue; }
+    let latest = 0;
+    if (rec.tabs instanceof Map && rec.tabs.size) {
+      for (const [tid, ts] of rec.tabs.entries()) {
+        if (now - ts > MAP_PRESENCE_TTL_MS) rec.tabs.delete(tid);
+        else if (ts > latest) latest = ts;
+      }
+    }
+    const at = Math.max(latest, rec.at || 0);
+    if (!at || now - at > MAP_PRESENCE_TTL_MS) { presenceMap.delete(k); continue; }
+    const face = playerFace(rec.user || k);
+    out.push({ key: k, user: rec.user || face.name || k, img: face.img, letter: face.letter, isMe: Boolean(meKey && k === meKey), at });
+  }
+  out.sort((a, b) => (a.isMe === b.isMe ? String(a.user).localeCompare(String(b.user), 'de') : (a.isMe ? 1 : -1)));
+  return out;
+}
+function fillPresence() {
+  const host = $('mapPresence');
+  if (!host) return;
+  if (M.offline || !M.campId) { host.hidden = true; host.innerHTML = ''; return; }
+  const list = activePresenceList();
+  host.hidden = false;
+  const avaHtml = (p) => p.img
+    ? `<img class="map-pres-ava" src="${esc(p.img)}" alt="" draggable="false">`
+    : `<span class="map-pres-ava map-pres-init" aria-hidden="true">${esc(p.letter)}</span>`;
+  const chipHtml = (p) => `<span class="map-pres-chip ${p.isMe ? 'me' : ''}" title="${esc(p.user)}${p.isMe ? ' (Du)' : ''} hat die Kampagnenkarte geöffnet">${avaHtml(p)}<span class="map-pres-name">${esc(p.user)}${p.isMe ? ' <small>(Du)</small>' : ''}</span></span>`;
+  const maxInline = 4;
+  const shown = list.slice(0, maxInline).map(chipHtml).join('');
+  const extraCnt = Math.max(0, list.length - maxInline);
+  const allRows = list.length
+    ? list.map((p) => `<div class="map-pres-row ${p.isMe ? 'me' : ''}">${avaHtml(p)}<span class="map-pres-rname">${esc(p.user)}${p.isMe ? ' <small>(Du)</small>' : ''}</span></div>`).join('')
+    : '<p class="map-note">Niemand sonst aktiv.</p>';
+  const popHtml = M.presenceOpen
+    ? `<div class="map-pres-pop" role="dialog" aria-label="Aktive Spieler auf der Kampagnenkarte"><div class="map-pres-pop-head"><span>Auf der Kampagnenkarte (${list.length})</span><button type="button" class="map-pres-pop-x" data-map="presence-toggle" aria-label="Schließen">✕</button></div><div class="map-pres-pop-list">${allRows}</div></div>`
+    : '';
+  const cntLabel = list.length === 1 ? '1 Online' : `${list.length} Online`;
+  const html = `${popHtml}<div class="map-pres-bar">
+    <button type="button" class="map-pres-pill" data-map="presence-toggle" aria-expanded="${M.presenceOpen ? 'true' : 'false'}" title="Spieler auf dieser Kampagnenkarte anzeigen">
+      <span class="map-pres-dot" aria-hidden="true"></span>
+      <span class="map-pres-cnt">${esc(cntLabel)}</span>
+    </button>
+    <div class="map-pres-desk-list">${shown || '<span class="map-pres-empty">Nur du online</span>'}${extraCnt > 0 ? `<button type="button" class="map-pres-more" data-map="presence-toggle" aria-expanded="${M.presenceOpen ? 'true' : 'false'}">+${extraCnt}</button>` : ''}</div>
+  </div>`;
+  if (host.dataset.sig === html) return;
+  host.dataset.sig = html;
+  host.innerHTML = html;
+}
+async function sendMapPresence(op = 'ping', { keepalive = false } = {}) {
+  if (M.offline || !M.campId) return;
+  const actor = mapPresenceActor();
+  if (!actor && op !== 'get') return;
+  if (actor && (op === 'ping' || op === 'leave')) {
+    if (op === 'ping') {
+      const key = low(actor);
+      const now = Date.now();
+      const rec = presenceMap.get(key) || { key, user: actor, at: now, tabs: new Map() };
+      rec.user = actor;
+      rec.at = now;
+      rec.tabs.set(LIVE_TAB_ID, now);
+      presenceMap.set(key, rec);
+      fillPresence();
+    }
+    sendLiveBroadcast({ type: 'map_presence', campaignId: M.campId, user: actor, tabId: LIVE_TAB_ID, op, tsMs: Date.now(), senderTabId: LIVE_TAB_ID });
+  }
+  const payload = JSON.stringify({ action: 'presence', op, tabId: LIVE_TAB_ID, ...authBody(), campId: M.campId });
+  try {
+    if (keepalive) {
+      fetch(endpoint(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});
+      return;
+    }
+    const res = await fetch(endpoint(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: payload });
+    const data = await res.json().catch(() => null);
+    if (data?.ok && Array.isArray(data.presence)) {
+      applyServerPresence(data.presence);
+      fillPresence();
+    }
+  } catch (e) {}
+}
 function fillGear() {
   const dlg = $('mapGearDlg');
   if (!dlg) return;
@@ -2531,6 +2670,7 @@ function paint(full, fitCam = false) {
   fillGear();
   fillTokOptDlg();
   fillGalDlg();
+  fillPresence();
   const live = $('mapLive');
   if (live) live.classList.toggle('on', M.live);
 }
@@ -2875,6 +3015,10 @@ async function reload({ quiet = false, fitCam = false, force = false } = {}) {
     if (!data?.ok) {
       if (!quiet) mount.innerHTML = deniedHtml(data?.error || 'Karte nicht geladen.');
       return;
+    }
+    if (Array.isArray(data.presence)) {
+      applyServerPresence(data.presence);
+      fillPresence();
     }
     const sameMap = Boolean(prevLoadedMapId && data.mapId && data.mapId === prevLoadedMapId);
     if (quiet && !force && sameMap) {
@@ -5030,6 +5174,11 @@ function onClick(e) {
     fillDeck();
     return;
   }
+  if (act === 'presence-toggle') {
+    M.presenceOpen = !M.presenceOpen;
+    fillPresence();
+    return;
+  }
   if (act === 'deck-arm') {
     if (!canControl()) return;
     M.deckArm = M.deckArm === b.dataset.id ? '' : b.dataset.id;
@@ -5961,6 +6110,10 @@ function onLive(msg) {
   if (!msg || msg.campaignId !== M.campId) return;
   if (msg.senderTabId === LIVE_TAB_ID) { M.live = true; return; }
   M.live = true;
+  if (msg.type === 'map_presence') {
+    applyLivePresenceEvent(msg);
+    return;
+  }
   if (msg.type === 'map_assign') {
     if (low(CLOUD.currentUser) === low(msg.user)) { fadeWorld(); requestReload(); }
     else if (canControl() && M.index) { M.index.playerMaps[low(msg.user)] = msg.mapId; syncInactive(); fillDeck(); fillSide(); }
@@ -6630,6 +6783,10 @@ function bind() {
         fillSide();
       }
     }
+    if (M.presenceOpen && !e.target?.closest?.('#mapPresence')) {
+      M.presenceOpen = false;
+      fillPresence();
+    }
     if (M.markerDlg) {
       const mdlg = $('mapMarkerDlg');
       if (mdlg && !mdlg.hidden && !e.target?.closest?.('#mapMarkerDlg,[data-map="markers"]')) {
@@ -6660,13 +6817,29 @@ function armMapTimers() {
   clearInterval(pollTimer);
   clearInterval(listTimer);
   clearInterval(chatTimer);
+  clearInterval(presenceTimer);
+  clearInterval(presenceCleanTimer);
   pollTimer = 0;
   listTimer = 0;
   chatTimer = 0;
+  presenceTimer = 0;
+  presenceCleanTimer = 0;
   if (M.offline) return;
   pollTimer = setInterval(() => { if (!document.hidden && !gesture) reload({ quiet: true }); }, 5000);
   listTimer = setInterval(() => { if (!document.hidden) fetchLobbyList(true).then(refreshBars); }, 8000);
   chatTimer = setInterval(() => { if (M.sideTab === 'chat' && document.visibilityState === 'visible') loadChat(); }, 12000);
+  sendMapPresence('ping');
+  presenceTimer = setInterval(() => { if (!document.hidden) sendMapPresence('ping'); }, 15000);
+  presenceCleanTimer = setInterval(() => { fillPresence(); }, 10000);
+  if (!presenceBound) {
+    presenceBound = true;
+    const leaveNow = () => { sendMapPresence('leave', { keepalive: true }); };
+    window.addEventListener('pagehide', leaveNow);
+    window.addEventListener('beforeunload', leaveNow);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) sendMapPresence('ping');
+    });
+  }
 }
 
 function ensureCss() {

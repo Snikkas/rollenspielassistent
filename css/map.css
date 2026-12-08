@@ -530,3 +530,38 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
   .map-app input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]):not([type="file"]),
   .map-app select,.map-app textarea,.map-ask input,.map-ask textarea{font-size:16px!important}
 }
+
+/* Kampagnenkarten Live-Präsenz-Badge (unten links, Desktop + Mobile optimiert) */
+.map-presence-dock{position:absolute;left:10px;bottom:10px;z-index:6;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:calc(100% - 52px);pointer-events:none}
+.map-presence-dock[hidden]{display:none!important}
+.map-presence-dock.map-presence-fixed{position:fixed;left:max(10px,env(safe-area-inset-left,0px));bottom:max(10px,env(safe-area-inset-bottom,0px))}
+.map-pres-bar{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:3px 8px 3px 6px;border-radius:999px;border:1px solid color-mix(in srgb,var(--bdr) 85%,rgba(52,211,153,.35));background:color-mix(in srgb,var(--surf) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(0,0,0,.32);color:var(--txt)}
+.map-pres-pill{display:inline-flex;align-items:center;gap:5px;border:none;background:transparent;color:var(--txt);padding:2px 4px;margin:0;border-radius:999px;cursor:pointer;font-size:11px;font-weight:800;line-height:1;white-space:nowrap}
+.map-pres-pill:hover{color:var(--accT,var(--acc))}
+.map-pres-dot{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 7px rgba(52,211,153,.85);flex:none}
+.map-pres-cnt{display:none}
+.map-pres-desk-list{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%;overflow:hidden}
+.map-pres-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 6px 1px 2px;border-radius:999px;border:1px solid color-mix(in srgb,var(--bdr) 85%,transparent);background:color-mix(in srgb,var(--surf2) 86%,transparent);font-size:11px;font-weight:700;max-width:128px;min-width:0}
+.map-pres-chip.me{border-color:color-mix(in srgb,#34d399 42%,var(--bdr))}
+.map-pres-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map-pres-name small,.map-pres-rname small{font-size:9px;color:var(--mut);font-weight:700}
+.map-pres-ava{width:17px;height:17px;min-width:17px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;background:var(--bg);color:var(--txt);font-size:9px;font-weight:900;border:1px solid rgba(255,255,255,.18);flex:none}
+.map-pres-more{border:1px solid var(--bdr);background:var(--surf2);color:var(--mut);border-radius:999px;padding:1px 6px;font-size:10px;font-weight:900;cursor:pointer;flex:none}
+.map-pres-more:hover{border-color:var(--acc);color:var(--txt)}
+.map-pres-empty{font-size:11px;color:var(--mut);font-weight:700;padding-right:4px}
+.map-pres-pop{pointer-events:auto;min-width:190px;max-width:min(260px,calc(100vw - 24px));max-height:min(42vh,260px);max-height:min(42dvh,260px);display:flex;flex-direction:column;border-radius:12px;border:1px solid var(--bdr);background:color-mix(in srgb,var(--surf) 96%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 12px 28px rgba(0,0,0,.45);overflow:hidden}
+.map-pres-pop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-bottom:1px solid var(--bdr);font-size:11px;font-weight:900;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.map-pres-pop-x{border:none;background:transparent;color:var(--mut);cursor:pointer;font-size:12px;font-weight:900;padding:2px 4px;line-height:1}
+.map-pres-pop-x:hover{color:var(--txt)}
+.map-pres-pop-list{overflow-y:auto;overscroll-behavior:contain;padding:6px 8px;display:flex;flex-direction:column;gap:4px}
+.map-pres-row{display:flex;align-items:center;gap:7px;padding:3px 6px;border-radius:8px;background:color-mix(in srgb,var(--surf2) 78%,transparent);font-size:12px;font-weight:700}
+.map-pres-row .map-pres-ava{width:22px;height:22px;min-width:22px;font-size:10px}
+.map-pres-rname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:800px), ((max-height:540px) and (pointer:coarse)){
+  .map-presence-dock{left:max(8px,env(safe-area-inset-left,0px));bottom:8px;max-width:calc(100% - 44px)}
+  .map-pres-bar{padding:2px 7px}
+  .map-pres-pill{min-height:26px;padding:2px 3px;font-size:11px}
+  .map-pres-cnt{display:inline}
+  .map-pres-desk-list{display:none}
+  .map-pres-pop-x{min-width:32px;min-height:32px}
+}
