@@ -686,6 +686,68 @@ async function handleEmptyTrash(store, body) {
   return jsonResp({ ok: true, deletedIds });
 }
 
+const SHEET_PRESENCE_TTL_MS = 45000;
+function sheetPresKey(charId) { return `_sheetpres_${charId}`; }
+function pruneSheetPresence(doc, now) {
+  const src = doc && typeof doc.users === "object" && doc.users ? doc.users : {};
+  const users = {};
+  const list = [];
+  for (const [k, rec] of Object.entries(src)) {
+    const key = String(k || "").trim().toLowerCase();
+    if (!key || !rec || typeof rec !== "object") continue;
+    const rawTabs = rec.tabs && typeof rec.tabs === "object" ? rec.tabs : {};
+    const tabs = {};
+    let latest = 0;
+    for (const [tid, ts] of Object.entries(rawTabs)) {
+      const t = toIntSafe(ts, 0);
+      if (t > 0 && now - t <= SHEET_PRESENCE_TTL_MS) {
+        tabs[tid] = t;
+        if (t > latest) latest = t;
+      }
+    }
+    if (!latest) continue;
+    const name = String(rec.name || key).replace(/[\u0000-\u001f]/g, "").trim().slice(0, 48) || key;
+    users[key] = { name, tabs, at: latest };
+    list.push({ key, user: name, at: latest });
+  }
+  list.sort((a, b) => String(a.user).localeCompare(String(b.user), "de"));
+  return { users, list };
+}
+async function handleSheetPresence(store, body) {
+  const charId = String(body?.charId || "").trim();
+  if (!charId || charId.startsWith("_") || !/^[A-Za-z0-9_-]{1,80}$/.test(charId)) {
+    return jsonResp({ error: "Ungültige Charakter-ID." }, 400);
+  }
+  const now = Date.now();
+  const actorName = String(body?.actorUser || (body?.isAdmin ? "Admin" : "")).replace(/[\u0000-\u001f]/g, "").trim().slice(0, 48);
+  const actorKey = actorName.toLowerCase();
+  const tabId = String(body?.tabId || "").replace(/[^\w-]/g, "").slice(0, 64) || "tab";
+  const op = String(body?.op || "ping");
+  let cur = null;
+  try { cur = await store.get(sheetPresKey(charId), { type: "json" }); } catch (e) {}
+  const { users } = pruneSheetPresence(cur, now);
+  let dirty = false;
+  if (op === "ping" && actorKey) {
+    const rec = users[actorKey] || { name: actorName, tabs: {}, at: now };
+    rec.name = actorName;
+    rec.tabs[tabId] = now;
+    rec.at = now;
+    users[actorKey] = rec;
+    dirty = true;
+  } else if (op === "leave" && actorKey) {
+    if (users[actorKey]?.tabs) {
+      delete users[actorKey].tabs[tabId];
+      if (!Object.keys(users[actorKey].tabs).length) delete users[actorKey];
+      dirty = true;
+    }
+  }
+  const final = pruneSheetPresence({ users }, now);
+  if (dirty) {
+    try { await store.setJSON(sheetPresKey(charId), { users: final.users, updatedAtMs: now }); } catch (e) {}
+  }
+  return jsonResp({ ok: true, charId, presence: final.list });
+}
+
 export default async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -776,6 +838,9 @@ export default async (req) => {
       }
       if (body && body.action === "emptyTrash") {
         return await handleEmptyTrash(store, body);
+      }
+      if (body && body.action === "sheetPresence") {
+        return await handleSheetPresence(store, body);
       }
       const charId = String(body.charId || "").trim() || "char_" + Date.now();
       delete body.cloudPin;

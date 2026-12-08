@@ -20,7 +20,7 @@ let pwLibFetchPromise=null;
 const LIVE_EVENT_TYPES=new Set([
   'campnote_live','clear_dice','duel_challenge','duel_response','duel_cancel',
   'combat_damage_offer','combat_damage_applied','status_offer','status_applied_sync','initiative_live','initiative_live_ping','initiative_char_sync',
-  'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active','resource_live',
+  'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active','map_assign','map_presence','sheet_presence','resource_live',
   'status_live','custom_icons_live','token_markers_live'
 ]);
 const liveMapListeners=new Set();
@@ -31,6 +31,197 @@ export function onLiveMapEvent(fn){
 }
 function emitLiveMap(raw){
   liveMapListeners.forEach(fn=>{try{fn(raw);}catch(e){}});
+}
+
+const SHEET_PRESENCE_TTL_MS=45000;
+const sheetPresByChar=new Map();
+let activeSheetPresCharId='';
+let sheetPresTimer=0;
+let sheetPresCleanTimer=0;
+let sheetPresBound=false;
+let sheetPresMobOpen=false;
+
+function sheetPresActorName(){
+  return String(CLOUD.currentUser||(CLOUD.isAdmin?'Admin':'')).trim().slice(0,48);
+}
+function sheetPresAvatar(name){
+  const uk=findUserKeyByName?.(name);
+  const src=uk&&CLOUD.registry?.users?.[uk]?.avatar?String(CLOUD.registry.users[uk].avatar):'';
+  return /^(?:data:image\/|https?:\/\/|\/|\.\/)/i.test(src)?src:'';
+}
+function pruneSheetPresMap(charId){
+  const map=sheetPresByChar.get(charId);
+  if(!map) return [];
+  const now=Date.now();
+  const list=[];
+  for(const [k,rec] of map.entries()){
+    if(!rec) { map.delete(k); continue; }
+    let latest=0;
+    if(rec.tabs&&rec.tabs.size){
+      for(const [tid,ts] of rec.tabs.entries()){
+        if(now-ts>SHEET_PRESENCE_TTL_MS) rec.tabs.delete(tid);
+        else if(ts>latest) latest=ts;
+      }
+      if(!rec.tabs.size&&now-(rec.at||0)>SHEET_PRESENCE_TTL_MS){ map.delete(k); continue; }
+    }else if(now-(rec.at||0)>SHEET_PRESENCE_TTL_MS){
+      map.delete(k);
+      continue;
+    }
+    const at=Math.max(latest,rec.at||0);
+    if(now-at>SHEET_PRESENCE_TTL_MS){ map.delete(k); continue; }
+    list.push({ key:k, user:rec.user||k, at });
+  }
+  list.sort((a,b)=>String(a.user).localeCompare(String(b.user),'de'));
+  return list;
+}
+function applyServerSheetPresence(charId,list){
+  if(!charId||!Array.isArray(list)) return;
+  const now=Date.now();
+  const prev=sheetPresByChar.get(charId)||new Map();
+  const next=new Map();
+  list.forEach(item=>{
+    const key=String(item?.key||item?.user||'').trim().toLowerCase();
+    const user=String(item?.user||key).trim();
+    if(!key||!user) return;
+    const prevRec=prev.get(key);
+    const tabs=prevRec?.tabs instanceof Map?new Map(prevRec.tabs):new Map();
+    const at=Math.max(toInt(item?.at,now),prevRec?.at||0);
+    next.set(key,{ user, at, tabs });
+  });
+  sheetPresByChar.set(charId,next);
+}
+function handleIncomingSheetPresence(msg){
+  const charId=String(msg?.charId||'').trim();
+  const user=String(msg?.user||'').trim();
+  const key=user.toLowerCase();
+  if(!charId||!key) return;
+  const tabId=String(msg?.tabId||msg?.senderTabId||'tab').trim();
+  const op=String(msg?.op||'ping');
+  const now=Date.now();
+  let map=sheetPresByChar.get(charId);
+  if(!map){ map=new Map(); sheetPresByChar.set(charId,map); }
+  if(op==='leave'){
+    const rec=map.get(key);
+    if(rec){
+      if(rec.tabs instanceof Map){
+        rec.tabs.delete(tabId);
+        if(!rec.tabs.size) map.delete(key);
+      }else{
+        map.delete(key);
+      }
+    }
+  }else{
+    const rec=map.get(key)||{ user, at:now, tabs:new Map() };
+    rec.user=user;
+    rec.at=now;
+    if(!(rec.tabs instanceof Map)) rec.tabs=new Map();
+    rec.tabs.set(tabId,now);
+    map.set(key,rec);
+  }
+  if(charId===activeSheetPresCharId) updateSheetPresenceDOM();
+}
+export function getOtherSheetViewers(charId=S?.charId){
+  if(!charId) return [];
+  const meKey=sheetPresActorName().toLowerCase();
+  return pruneSheetPresMap(charId)
+    .filter(x=>!meKey||x.key!==meKey)
+    .map(x=>({ ...x, avatar:sheetPresAvatar(x.user), letter:String(x.user||'?').slice(0,1).toUpperCase() }));
+}
+export function updateSheetPresenceDOM(){
+  const host=$('sheetPresenceMount');
+  if(!host) return;
+  const charId=!UI.inLobby&&!UI.inHome&&!UI.mapOpen&&UI.sheetLoaded?String(S?.charId||''):'';
+  const others=charId?getOtherSheetViewers(charId):[];
+  if(!others.length){
+    sheetPresMobOpen=false;
+    host.hidden=true;
+    if(host.innerHTML) host.innerHTML='';
+    return;
+  }
+  host.hidden=false;
+  const miniAva=(u)=>u.avatar
+    ?`<img src="${esc(u.avatar)}" alt="" class="sheet-pres-ava"/>`
+    :`<span class="sheet-pres-ava sheet-pres-init" aria-hidden="true">${esc(u.letter)}</span>`;
+  if(others.length===1){
+    const u=others[0];
+    host.innerHTML=`<div class="sheet-pres-pill" title="${esc(u.user)} hat diesen Charakterbogen gerade geöffnet"><span class="sheet-pres-dot" aria-hidden="true"></span>${miniAva(u)}<span class="sheet-pres-txt"><strong>${esc(u.user)}</strong> hat den Bogen geöffnet</span></div>`;
+    return;
+  }
+  const names=others.map(u=>u.user).join(', ');
+  const chips=others.map(u=>`<span class="sheet-pres-chip">${miniAva(u)}<span>${esc(u.user)}</span></span>`).join('');
+  host.innerHTML=`<div class="sheet-pres-pill" title="${esc(names)} haben diesen Charakterbogen gerade geöffnet"><span class="sheet-pres-dot" aria-hidden="true"></span><span class="sheet-pres-txt sheet-pres-desk"><strong>${esc(names)}</strong> haben den Bogen geöffnet</span><button type="button" data-action="toggle-sheet-presence" aria-expanded="${sheetPresMobOpen?'true':'false'}" class="sheet-pres-mob-btn"><strong>${others.length} Nutzer</strong> im Bogen ${sheetPresMobOpen?'▴':'▾'}</button></div>${sheetPresMobOpen?`<div class="sheet-pres-pop">${chips}</div>`:''}`;
+}
+export function toggleSheetPresenceDetails(){
+  sheetPresMobOpen=!sheetPresMobOpen;
+  updateSheetPresenceDOM();
+}
+async function sendSheetPresence(charId,op='ping',{ keepalive=false }={}){
+  const cid=String(charId||'').trim();
+  if(!cid||cid.startsWith('_')) return;
+  const actorUser=sheetPresActorName();
+  if(!actorUser&&op!=='get') return;
+  if(actorUser&&(op==='ping'||op==='leave')){
+    sendLiveBroadcast({ type:'sheet_presence', charId:cid, user:actorUser, tabId:LIVE_TAB_ID, op, tsMs:Date.now(), senderTabId:LIVE_TAB_ID });
+  }
+  const payload=JSON.stringify({ action:'sheetPresence', charId:cid, op, actorUser, isAdmin:Boolean(CLOUD.isAdmin), tabId:LIVE_TAB_ID });
+  try{
+    if(keepalive){
+      fetch(getCloudEndpoint(),{ method:'POST', headers:{'Content-Type':'application/json'}, body:payload, keepalive:true }).catch(()=>{});
+      return;
+    }
+    const res=await fetchJsonNoStore(getCloudEndpoint(),{ method:'POST', headers:{'Content-Type':'application/json'}, body:payload });
+    if(!res.ok) return;
+    const data=await res.json().catch(()=>null);
+    if(data?.ok&&Array.isArray(data.presence)){
+      applyServerSheetPresence(cid,data.presence);
+      if(cid===activeSheetPresCharId) updateSheetPresenceDOM();
+    }
+  }catch(e){}
+}
+export function stopSheetPresence({ keepalive=false }={}){
+  const prev=activeSheetPresCharId;
+  activeSheetPresCharId='';
+  sheetPresMobOpen=false;
+  if(sheetPresTimer){ clearInterval(sheetPresTimer); sheetPresTimer=0; }
+  if(sheetPresCleanTimer){ clearInterval(sheetPresCleanTimer); sheetPresCleanTimer=0; }
+  if(prev) sendSheetPresence(prev,'leave',{ keepalive });
+  updateSheetPresenceDOM();
+}
+function bindSheetPresenceListeners(){
+  if(sheetPresBound||typeof window==='undefined') return;
+  sheetPresBound=true;
+  const leaveNow=()=>{ if(activeSheetPresCharId) sendSheetPresence(activeSheetPresCharId,'leave',{ keepalive:true }); };
+  window.addEventListener('pagehide',leaveNow);
+  window.addEventListener('beforeunload',leaveNow);
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&activeSheetPresCharId) sendSheetPresence(activeSheetPresCharId,'ping');
+  });
+}
+export function syncSheetPresenceLifecycle(){
+  const onSheet=Boolean(!UI.inLobby&&!UI.inHome&&!UI.mapOpen&&UI.sheetLoaded&&S?.charId&&!String(S.charId).startsWith('_'));
+  if(!onSheet){
+    if(activeSheetPresCharId) stopSheetPresence();
+    else updateSheetPresenceDOM();
+    return;
+  }
+  const cid=String(S.charId);
+  bindSheetPresenceListeners();
+  if(activeSheetPresCharId!==cid){
+    const prev=activeSheetPresCharId;
+    activeSheetPresCharId=cid;
+    sheetPresMobOpen=false;
+    if(prev) sendSheetPresence(prev,'leave',{ keepalive:true });
+    sendSheetPresence(cid,'ping');
+    if(sheetPresTimer) clearInterval(sheetPresTimer);
+    sheetPresTimer=setInterval(()=>{
+      if(!document.hidden&&activeSheetPresCharId) sendSheetPresence(activeSheetPresCharId,'ping');
+    },15000);
+    if(sheetPresCleanTimer) clearInterval(sheetPresCleanTimer);
+    sheetPresCleanTimer=setInterval(()=>{
+      if(activeSheetPresCharId) updateSheetPresenceDOM();
+    },10000);
+  }
+  updateSheetPresenceDOM();
 }
 const TRASH_OVERRIDE_TTL_MS=25000;
 const recentTrashOverrides=new Map();
@@ -307,7 +498,8 @@ export function updateLobbyLiveDiceDOM(){
 }
 export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
   if(!rawObj||typeof rawObj!=='object') return;
-  if(rawObj.type==='map_op'||rawObj.type==='map_active'){emitLiveMap(rawObj);return;}
+  if(rawObj.type==='map_op'||rawObj.type==='map_active'||rawObj.type==='map_assign'||rawObj.type==='map_presence'){emitLiveMap(rawObj);return;}
+  if(rawObj.type==='sheet_presence'){handleIncomingSheetPresence(rawObj);return;}
   if(rawObj.type==='status_live'){
     const cid=String(rawObj.charId||'').trim();
     if(cid&&Array.isArray(rawObj.activeStatuses)){

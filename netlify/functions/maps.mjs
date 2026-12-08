@@ -587,14 +587,16 @@ async function handleLoad(chars, maps, body, auth) {
   const denied = deny(auth, campId);
   if (denied) return denied;
   const index = await readIndex(maps, campId);
+  const presDoc = await loadJson(maps, presKey(campId));
+  const presence = prunePresence(presDoc, Date.now()).list;
   let mapId = String(body.mapId || "");
   if (!auth.canControl) mapId = playerVisibleMap(index, auth);
   else if (!mapId) mapId = String(index.activeMapId || "");
   const known = (index.maps || []).some((m) => m && m.id === mapId);
-  if (!mapId || !known) return json(payloadFor(auth, index, null, null, ""));
+  if (!mapId || !known) return json({ ...payloadFor(auth, index, null, null, ""), presence });
   const scene = (await loadJson(maps, sceneKey(campId, mapId))) || blankScene();
   const gm = auth.canControl ? ((await loadJson(maps, gmKey(campId, mapId))) || blankGm()) : null;
-  return json(payloadFor(auth, index, scene, gm, mapId));
+  return json({ ...payloadFor(auth, index, scene, gm, mapId), presence });
 }
 
 async function handleImage(maps, body, auth) {
@@ -1307,6 +1309,65 @@ async function handleChat(maps, chars, body, auth) {
   return json({ ok: true, msg, msgs: next });
 }
 
+const PRESENCE_TTL_MS = 45000;
+function presKey(campId) { return `_mappres_${campId}`; }
+function prunePresence(doc, now) {
+  const src = doc && typeof doc.users === "object" && doc.users ? doc.users : {};
+  const users = {};
+  const list = [];
+  for (const [k, rec] of Object.entries(src)) {
+    const key = low(k);
+    if (!key || !rec || typeof rec !== "object") continue;
+    const rawTabs = rec.tabs && typeof rec.tabs === "object" ? rec.tabs : {};
+    const tabs = {};
+    let latest = 0;
+    for (const [tid, ts] of Object.entries(rawTabs)) {
+      const t = int(ts, 0);
+      if (t > 0 && now - t <= PRESENCE_TTL_MS) {
+        tabs[tid] = t;
+        if (t > latest) latest = t;
+      }
+    }
+    if (!latest) continue;
+    const name = cleanName(rec.name, key);
+    users[key] = { name, tabs, at: latest };
+    list.push({ key, user: name, at: latest });
+  }
+  list.sort((a, b) => String(a.user).localeCompare(String(b.user), "de"));
+  return { users, list };
+}
+async function handlePresence(maps, body, auth) {
+  const campId = String(body.campId || "");
+  const denied = deny(auth, campId);
+  if (denied) return denied;
+  const now = Date.now();
+  const rawName = String(body.actorUser || (auth.isAdmin ? "Admin" : "")).trim();
+  const actorName = cleanName(rawName, "");
+  const actorKey = low(actorName);
+  const tabId = String(body.tabId || "").replace(/[^\w-]/g, "").slice(0, 64) || "tab";
+  const op = String(body.op || "ping");
+  const cur = await loadJson(maps, presKey(campId));
+  const { users } = prunePresence(cur, now);
+  let dirty = false;
+  if (op === "ping" && actorKey) {
+    const rec = users[actorKey] || { name: actorName, tabs: {}, at: now };
+    rec.name = actorName;
+    rec.tabs[tabId] = now;
+    rec.at = now;
+    users[actorKey] = rec;
+    dirty = true;
+  } else if (op === "leave" && actorKey) {
+    if (users[actorKey]?.tabs) {
+      delete users[actorKey].tabs[tabId];
+      if (!Object.keys(users[actorKey].tabs).length) delete users[actorKey];
+      dirty = true;
+    }
+  }
+  const final = prunePresence({ users }, now);
+  if (dirty) await maps.setJSON(presKey(campId), { users: final.users, updatedAtMs: now });
+  return json({ ok: true, presence: final.list });
+}
+
 export default async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
@@ -1324,6 +1385,7 @@ export default async (req) => {
     if (action === "upload") return await handleUpload(maps, body, auth);
     if (action === "mutate") return await handleMutate(maps, body, auth);
     if (action === "chat") return await handleChat(maps, chars, body, auth);
+    if (action === "presence") return await handlePresence(maps, body, auth);
     return json({ error: "Ungültige Anfrage." }, 400);
   } catch (err) {
     return json({ error: "Serverfehler: " + (err?.message || String(err)) }, 500);

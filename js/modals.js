@@ -15,7 +15,7 @@ import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, isSecretRollActive, fetchTrashedCharacters
+  updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, isSecretRollActive, fetchTrashedCharacters, syncSheetPresenceLifecycle
 } from './cloud.js';
 import {
   renderDice
@@ -762,6 +762,7 @@ export function renderHeader(){
       <div class="sm:hidden pt-1 border-t bdr-line">${homeLobbyNavHtml('mobile-bar')}</div>
     </div></header>`;
     if(lobbyMenuOpen){const nb=document.querySelector('[data-action="open-lobby-ctx-menu"]');if(nb)CTX_MENU.anchorEl=nb;}
+    syncSheetPresenceLifecycle();
     return;
   }
   const P=calcProg(), hasAv=Boolean(S.profile.avatar), pwTot=S.powers.length+S.augments.length, sheetIsEnemy=isEnemySheet(S), charDispName=String(S.profile.name||'').trim()||(sheetIsEnemy?'Unbenannter Gegner':'Unbenannter Held');
@@ -860,8 +861,10 @@ export function renderHeader(){
         return `<button type="button" data-action="switch-tab" data-tab="${t.id}" aria-current="${isAct?'page':'false'}" aria-label="${esc(t.l)}" data-tip="${esc(t.l)}" class="btn relative min-w-0 flex-col md:flex-row gap-0.5 md:gap-1.5 px-1 py-1.5 md:px-2 lg:px-3 md:py-1.5 lg:py-2 md:flex-auto lg:flex-1 ${isAct?'btn-pri':''}"><span class="md:hidden text-sm leading-none" aria-hidden="true">${t.icon}</span><span class="md:hidden text-[10px] sm:text-[11px] font-extrabold leading-tight truncate max-w-full">${esc(t.short)}</span><span class="hidden md:inline lg:hidden text-[11px] font-extrabold truncate">${t.icon} ${esc(t.l.replace(/^\d+\.\s*/,''))}</span><span class="hidden lg:inline text-xs font-extrabold truncate">${esc(t.l)}</span>${cntHtml}</button>`;
       }).join('')}
     </nav>
+    <div id="sheetPresenceMount" class="sheet-presence-bar" aria-live="polite" hidden></div>
   </div></header>`;
   if(sheetMenuOpen){const nb=document.querySelector('[data-action="open-sheet-ctx-menu"]');if(nb)CTX_MENU.anchorEl=nb;}
+  syncSheetPresenceLifecycle();
 }
 
 export const getColTargetObj=()=>UI.colTarget==='pw'?findPwItem(UI.colPwKind,UI.colPwId):UI.colTarget==='sec-folder'?S.powerSections.find(s=>s.id===UI.colPwId):UI.colTarget==='sksec-folder'?S.skillSections.find(s=>s.id===UI.colPwId):UI.colTarget==='invsec-folder'?(S.invSections||[]).find(s=>s.id===UI.colPwId):UI.colTarget==='sk-item'?S.skills.find(s=>s.id===UI.colPwId):UI.colTarget==='eq'?findEqItem(UI.colPwKind,UI.colPwId):UI.colTarget==='chrsec'?S.chrSecMeta?.[UI.colPwId]:UI.colTarget==='camp'?getCampaigns().find(c=>c.id===UI.colPwId):UI.colTarget==='eqsec'?S.equipSecMeta?.[UI.colPwId]:null;
