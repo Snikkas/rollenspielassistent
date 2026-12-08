@@ -1,7 +1,14 @@
 export function sideMarkup(c) {
   const tab = (id, label) => `<button type="button" class="map-tab ${!c.opts && c.sideTab === id ? 'on' : ''}" data-map="side-tab" data-tab="${id}">${label}</button>`;
-  const tabs = `<div class="map-side-tabs">${c.chat ? tab('chat', 'Chat') : ''}${tab('chars', 'Charaktere')}${c.gm ? tab('gallery', 'Galerie') : ''}<button type="button" class="map-tab map-gear-tab ${c.opts ? 'on' : ''}" data-map="map-opts" aria-label="Darstellung" data-tip="Farbschema, Standardfarbe, Würfelfeed">⚙</button></div>`;
-  const body = c.opts ? c.options : (c.sideTab === 'chat' && c.chat ? c.chatBody : (c.sideTab === 'gallery' && c.gm ? c.gallery : c.chars));
+  const watchDot = c.watchBadge?.active ? `<span class="map-tab-dot ${c.watchBadge.joined ? 'joined' : ''}" aria-hidden="true"></span>` : '';
+  const tabs = `<div class="map-side-tabs">${c.chat ? tab('chat', 'Chat') : ''}${tab('chars', 'Charaktere')}${c.watch ? tab('watch', `Stream${watchDot}`) : ''}${c.gm ? tab('gallery', 'Galerie') : ''}<button type="button" class="map-tab map-gear-tab ${c.opts ? 'on' : ''}" data-map="map-opts" aria-label="Darstellung" data-tip="Farbschema, Standardfarbe, Würfelfeed">⚙</button></div>`;
+  const body = c.opts
+    ? c.options
+    : (c.sideTab === 'chat' && c.chat
+      ? c.chatBody
+      : (c.sideTab === 'watch' && c.watch
+        ? c.watchBody
+        : (c.sideTab === 'gallery' && c.gm ? c.gallery : c.chars)));
   return `<button type="button" class="map-side-arrow" data-map="toggle-chars" aria-expanded="${c.open ? 'true' : 'false'}" aria-label="${c.open ? 'Seitenleiste zuklappen' : 'Seitenleiste aufklappen'}">${c.open ? '›' : '‹'}</button>
     <div class="map-side-main" ${c.open ? '' : 'hidden'}>${tabs}<div id="mapSideBody" class="map-side-body">${body}</div></div>`;
 }

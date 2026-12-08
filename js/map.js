@@ -5,6 +5,7 @@ import { isCharLobbyVisible } from './account.js';
  import { compressImg } from './modals.js';
 import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml } from './map-face.js';
  import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine } from './map-chat.js';
+ import { initWatch, loadWatchState, watchSideHtml, handleWatchSideAction, handleWatchSideInput, handleWatchLiveEvent, getWatchTabBadge } from './map-watch.js';
  import { PALETTES, STATUS_DEFS, SPECIAL_NEUTRALIZED_MARKER_ID } from './constants.js';
 import { hooks } from './ui-hooks.js';
 import { openInitiativePopout } from './initiative.js';
@@ -1494,6 +1495,9 @@ function fillSide() {
   const html = sideMarkup({
      gm: canControl(),
      chat: !M.offline && Boolean(CLOUD.currentUser),
+     watch: !M.offline && Boolean(CLOUD.currentUser || CLOUD.isAdmin),
+     watchBody: watchSideHtml(),
+     watchBadge: getWatchTabBadge(),
      chatBody: chatHtml({ esc, speakers: chatSpeakers(), speaker: M.speaker || '', diceOn: diceFeedOn(), msgs: M.chat || [], me: CLOUD.currentUser, canControl: canControl(), menuId: M.chatMenuId || '' }),
      options: optionsHtml({ esc, palettes: schemeList(), scheme: M.scheme || '', accent: accentColor(), diceOn: diceFeedOn(), live: !M.offline, canExport: Boolean(M.offline || canControl()) }),
      opts: Boolean(M.optsOpen),
@@ -1537,12 +1541,17 @@ function fillSide() {
   });
   if (side.dataset.sig === html) return;
   const openDetails = new Set([...side.querySelectorAll('.map-person[data-sec-item] > details.map-more[open]')].map((d) => d.parentElement?.dataset?.secItem).filter(Boolean));
+  const watchPermsWasOpen = Boolean(side.querySelector('details.wt-side-perms[open]'));
   side.dataset.sig = html;
   side.innerHTML = html;
   if (openDetails.size) {
     side.querySelectorAll('.map-person[data-sec-item] > details.map-more').forEach((d) => {
       if (openDetails.has(d.parentElement?.dataset?.secItem)) d.open = true;
     });
+  }
+  if (watchPermsWasOpen) {
+    const wp = side.querySelector('details.wt-side-perms');
+    if (wp) wp.open = true;
   }
   const body = $('mapSideBody');
   if (body) body.scrollTop = top;
@@ -5180,11 +5189,13 @@ function onClick(e) {
      M.optsOpen = false;
      M.sideTab = b.dataset.tab;
      if (b.dataset.tab === 'chat') { M.chatPinned = true; loadChat(); }
+     if (b.dataset.tab === 'watch') { loadWatchState({ quiet: true }); }
      $('mapSide').dataset.sig = '';
      fillSide();
      if (b.dataset.tab === 'chat') syncChatScroll(true);
      return;
    }
+   if (handleWatchSideAction(act, b)) return;
    if (act === 'map-opts') { M.optsOpen = !M.optsOpen; M.charsOpen = true; $('mapSide').dataset.sig = ''; fillSide(); return; }
    if (act === 'scheme') { writeMapUi('scheme', b.dataset.id); applyScheme(b.dataset.id); $('mapSide').dataset.sig = ''; fillSide(); return; }
   if (act === 'rail') { M.railOpen = !M.railOpen; syncChrome(); return; }
@@ -5880,6 +5891,7 @@ function onClick(e) {
   if (act === 'gallery-place') return;
 }
 function onChange(e) {
+   if (handleWatchSideInput(e.target)) return;
    if (e.target.id === 'mapAccent') { M.color = e.target.value; writeMapUi('accent', e.target.value); return; }
    if (e.target.dataset.map === 'dice-feed') { writeMapUi('dice', e.target.checked ? '1' : '0'); $('mapSide').dataset.sig = ''; fillSide(); return; }
    if (e.target.id === 'mapChatWho') { M.speaker = e.target.value; writeMapUi('speaker', M.speaker); $('mapSide').dataset.sig = ''; fillSide(); return; }
@@ -6278,6 +6290,7 @@ function onKeyUp(e) {
   }
 }
 function onKey(e) {
+  if (e.target?.closest?.('#mapWatchRoot')) return;
   if (e.key === 'Shift') syncShiftPreview(true, e.altKey);
   if (e.key === 'Alt') {
     if (M.poly || gesture?.type === 'paint') e.preventDefault();
@@ -6466,6 +6479,10 @@ function onLive(msg) {
     applyLivePresenceEvent(msg);
     return;
   }
+  if (msg.type === 'map_watch') {
+    handleWatchLiveEvent(msg);
+    return;
+  }
   if (msg.type === 'map_assign') {
     if (low(CLOUD.currentUser) === low(msg.user)) { fadeWorld(); requestReload(); }
     else if (canControl() && M.index) { M.index.playerMaps[low(msg.user)] = msg.mapId; syncInactive(); fillDeck(); fillSide(); }
@@ -6619,6 +6636,10 @@ function bind() {
      }
    }, true);
    mount.addEventListener('input', (e) => {
+     if (e.target?.dataset?.map === 'watch-vol') {
+       handleWatchSideInput(e.target);
+       return;
+     }
      if (e.target?.dataset?.map === 'actor-name') {
        const titleEl = $('mapTokOptTitle');
        if (titleEl && M.tokOpt?.kind === 'actor' && M.tokOpt?.id === e.target.dataset.id) {
@@ -7218,6 +7239,7 @@ function armMapTimers() {
         sendMapPresence('ping');
         fetchLobbyList(true).then(refreshBars);
         pollMapEphemeral();
+        loadWatchState({ quiet: true });
       }
     });
   }
@@ -7298,4 +7320,27 @@ function ensureCss() {
   CLOUD.activeCampaignId = M.campId;
   bind();
   await reload({ fitCam: true });
+  initWatch({
+    getCampId: () => M.campId,
+    post,
+    canControl,
+    getPlayers: () => campUsers(),
+    getCurrentUser: () => CLOUD.currentUser || (CLOUD.isAdmin ? 'Admin' : ''),
+    sendLive: sendLiveBroadcast,
+    leaveKeepalive: () => {
+      try {
+        fetch(endpoint(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'watch', op: 'leave', tabId: LIVE_TAB_ID, ...authBody(), campId: M.campId }),
+          keepalive: true
+        }).catch(() => {});
+      } catch {}
+    },
+    onSideDirty: () => {
+      const side = $('mapSide');
+      if (side) side.dataset.sig = '';
+      fillSide();
+    }
+  });
 }
