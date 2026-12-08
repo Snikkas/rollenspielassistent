@@ -25,6 +25,9 @@ import {
 import {
   renderTimedStatusOptionsHtml, renderTimedStatusChipRowHtml, renderStatusSpecEditorHtml, listActiveFx, fxLeftLabel
 } from '../fx.js';
+import {
+  getTabLayout, isWidgetCompact, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid
+} from '../widgets.js';
 
 function renderEqInflictStatusBlock(ownerKind, item){
   const list=Array.isArray(item?.inflictStatuses)?item.inflictStatuses:[];
@@ -2077,33 +2080,294 @@ export function renderInvItemCard(it,idx,len,invSecs){
   </div>`;
 }
 
-export function renderInvTable(items){
-  const invSecs=Array.isArray(S.invSections)?S.invSections:[];
-  const list=Array.isArray(items)?items:[];
-  if(!list.length) return `<div class="py-4 text-center text-xs t-mut">Noch keine Gegenstände eingetragen.</div>`;
-  return `<div class="space-y-2.5">${list.map((it,idx)=>renderInvItemCard(it,idx,list.length,invSecs)).join('')}</div>`;
+function renderWeaponCompactTile(w, M){
+  const wm=getWeaponRollMeta(w,M), dw=getWeaponDualWieldInfo(w,S);
+  const wSub=getWeaponSubtype(w.wType), isRng=w.wType==='ranged', isEq=w.equipped!==false;
+  const hasMags=hasActiveMagazines(w);
+  const magInfo=hasMags?getWeaponNextShotInfo(w,S):null;
+  const linkedAmmo=isRng&&w.ammoId?S.ammos.find(a=>a.id===w.ammoId):null;
+  const effAmmo=isRng?(magInfo?.ammo||linkedAmmo||null):null;
+  const colStyle=w.color?`style="color:${esc(w.color)}"`:'', winStyle=cardColorStyle(w);
+  const wName=String(w.name||'').trim()||wSub.label;
+  const rollLabel=`${wm.attrKey}${wm.sk?` + ${wm.sk.name}`:''}`;
+  const rollTip=esc(`Trefferwurf mit ${wName}\nPool: ${wm.attrKey} ${wm.attrVal}${wm.sk?` ${fmtSign(wm.skBonus)} (${wm.sk.name})`:''} = ${wm.pool}${dw.isDualWield?`\n⚔️ Mehrhändig (${dw.label}): +${dw.dis}N`:''}`);
+  const dmgParts=[];
+  const addDmg=(lbl,v)=>{const s=String(v??'').trim();if(s&&s!=='0'&&s!=='-')dmgParts.push(`${lbl} ${s}`);};
+  addDmg('Schnitt',w.dmgCut);
+  addDmg('Durchstoß',w.dmgPierce);
+  addDmg('Einschlag',w.dmgImpact);
+  (Array.isArray(w.customDmg)?w.customDmg:[]).forEach(c=>{const l=String(c?.label||'').trim(),v=String(c?.val??'').trim();if(l&&v&&v!=='0'&&v!=='-')dmgParts.push(`${l} ${v}`);});
+  const meleeAttrDmg=!isRng?getMeleeAttrDmgType(wm.attrKey):'';
+  const rngEffDmgKey=isRng?(normDmgType(effAmmo?.dmgType)||normDmgType(w.dmgType)):'';
+  const dmgTypeTxt=!isRng?(meleeAttrDmg?getDmgTypeLabel(meleeAttrDmg):''):(rngEffDmgKey?getDmgTypeLabel(rngEffDmgKey,[...(w.customDmg||[]),...(effAmmo?.customDmg||[])]):'');
+  const wPool=normDmgPool(w.dmgPool);
+  const poolBadge=wPool!=='lp'?`<span class="px-1.5 py-0.2 rounded border border-indigo-400/50 bg-indigo-500/15 text-indigo-200 text-[10px] font-black uppercase">${esc(wPool)}</span>`:'';
+  const handTxt=w.hand==='main'?'🖐️ Haupt':w.hand==='off'?'🤚 Neben':(w.hand==='both'||w.grip==='2h')?'👐 2H':(w.grip==='1h'?'1H':'');
+  const thumbHtml=w.img
+    ?`<button type="button" data-action="pick-item-img" data-kind="weapon" data-id="${w.id}" data-tip="Bild ansehen / ändern" class="w-11 h-11 rounded-lg overflow-hidden border bdr-line bg-black/25 shrink-0 p-0 cursor-pointer"><img src="${w.img}" alt="${esc(wName)}" class="w-full h-full object-cover"/></button>`
+    :`<div class="w-10 h-10 rounded-lg border bdr-line bg-black/25 flex items-center justify-center text-lg shrink-0">${esc(wSub.icon)}</div>`;
+
+  return `<article data-eqitem="weapon:${w.id}" class="subcard p-2.5 flex flex-col justify-between gap-2 min-w-0 ${isEq?'':'opacity-65'}" ${winStyle}>
+    <div class="flex items-start gap-2 min-w-0">
+      ${thumbHtml}
+      <div class="min-w-0 flex-1">
+        <div class="flex items-start justify-between gap-1 min-w-0">
+          <h4 class="text-sm font-black leading-tight truncate" ${colStyle} data-tip="${esc(wName)}">${esc(wName)}</h4>
+          <button type="button" data-action="toggle-wp-eq" data-id="${w.id}" data-tip="${isEq?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0 ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓':'○'}</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-1 mt-0.5 text-[10px] t-mut">
+          <span>${esc(wSub.label)}</span>
+          ${handTxt?`<span>• ${handTxt}</span>`:''}
+          ${poolBadge}
+          ${dw.isDualWield?`<span class="text-rose-300 font-black">• +${dw.dis}N</span>`:''}
+        </div>
+      </div>
+    </div>
+    <div class="space-y-1 text-xs tabular">
+      <div class="px-2 py-1 rounded-lg bg-black/25 border bdr-line flex flex-wrap items-center justify-between gap-1">
+        <span class="font-bold text-[11px] break-words">${dmgParts.length?esc(dmgParts.join(' • ')):'<span class="t-mut">Kein Basisschaden</span>'}</span>
+        ${dmgTypeTxt?`<span class="text-[10px] font-extrabold text-acc shrink-0">💥 ${esc(dmgTypeTxt)}</span>`:''}
+      </div>
+      ${magInfo
+        ?`<div class="flex items-center justify-between gap-1 text-[11px] px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-400/35">
+            <span class="truncate font-bold ${magInfo.count===0?'text-rose-300':'text-amber-200'}">📦 ${magInfo.count}/${magInfo.cap}${magInfo.ammo?` · ${esc(magInfo.ammo.name||'Mun.')}`:''}</span>
+            <button type="button" data-action="mag-fire" data-wid="${w.id}" ${magInfo.count<=0?'disabled':''} class="btn py-0 px-1.5 text-[10px] bg-amber-500 text-slate-950 border-amber-400 font-black shrink-0">−1</button>
+          </div>`
+        :(linkedAmmo?`<div class="flex items-center justify-between gap-1 text-[11px] px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-400/35">
+            <span class="truncate font-bold text-amber-200">🎯 ${esc(linkedAmmo.name||'Munition')}: <strong data-linked-ammo-qty="${linkedAmmo.id}">${linkedAmmo.qty}</strong></span>
+            <button type="button" data-action="ammo-step" data-id="${linkedAmmo.id}" data-delta="-1" class="btn py-0 px-1.5 text-[10px] bg-amber-500 text-slate-950 border-amber-400 font-black shrink-0">−1</button>
+          </div>`:'')}
+      ${(w.tags||[]).length?`<div class="flex flex-wrap gap-1">${w.tags.map(tg=>`<span data-tip="${esc(getTagDesc(S.weaponTagList,tg.name,tg.x))}" class="tag text-[10px] py-0 px-1.5 cursor-help">${esc(fmtTagLabel(tg.name,tg.x))}</span>`).join('')}</div>`:''}
+      ${String(w.notes||'').trim()?`<div class="text-[11px] t-mut truncate" data-tip="${esc(w.notes)}">📝 ${esc(w.notes)}</div>`:''}
+    </div>
+    <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Trefferwurf" data-tip="${rollTip}" class="btn btn-pri w-full py-1.5 px-2.5 text-xs font-black justify-between tabular">
+      <span class="truncate">🎲 ${esc(rollLabel)}</span>
+      <span class="px-1.5 py-0.2 rounded bg-black/30 text-xs font-black shrink-0">${wm.pool}</span>
+    </button>
+  </article>`;
 }
 
-export function renderInvSection(sec,sIdx,sibLen=1,depth=0){
+function renderAmmoCompactTile(am){
+  const colStyle=am.color?`style="color:${esc(am.color)}"`:'', winStyle=cardColorStyle(am);
+  const amName=String(am.name||'').trim()||'Unbenannte Munition';
+  const dmgParts=[];
+  const addDmg=(lbl,v)=>{const s=String(v??'').trim();if(s&&s!=='0'&&s!=='-')dmgParts.push(`${lbl} ${s}`);};
+  addDmg('Schnitt',am.dmgCut); addDmg('Durchstoß',am.dmgPierce); addDmg('Einschlag',am.dmgImpact);
+  (Array.isArray(am.customDmg)?am.customDmg:[]).forEach(c=>{const l=String(c?.label||'').trim(),v=String(c?.val??'').trim();if(l&&v&&v!=='0'&&v!=='-')dmgParts.push(`${l} ${v}`);});
+  const magStats=getAmmoMagStats(am.id,S);
+  return `<article data-eqitem="ammo:${am.id}" class="subcard p-2.5 flex flex-col gap-1.5 border-amber-500/30 min-w-0" ${winStyle}>
+    <div class="flex items-center justify-between gap-2 min-w-0">
+      <div class="flex items-center gap-2 min-w-0 flex-1">
+        ${am.img?`<img src="${am.img}" alt="" class="w-8 h-8 rounded-md object-cover border bdr-line shrink-0"/>`:`<span class="text-base shrink-0">🎯</span>`}
+        <span class="text-sm font-black truncate" ${colStyle}>${esc(amName)}</span>
+      </div>
+      <div class="inline-flex items-center gap-1 shrink-0 tabular">
+        <button type="button" data-action="ammo-step" data-id="${am.id}" data-delta="-1" class="btn w-7 h-7 p-0 text-xs font-black">−</button>
+        <span class="px-2 py-0.5 rounded-md bg-black/25 border border-amber-400/50 text-amber-300 text-xs font-black">${esc(am.qty)}</span>
+        <button type="button" data-action="ammo-step" data-id="${am.id}" data-delta="1" class="btn w-7 h-7 p-0 text-xs font-black">+</button>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-1.5 text-[11px] tabular">
+      ${dmgParts.length?`<span class="t-mut font-bold">${esc(dmgParts.join(' • '))}</span>`:''}
+      ${magStats.inMags>0?`<span class="text-[10px] text-amber-300 font-bold">📦 ${magStats.inMags} in Mag.</span>`:''}
+      ${(am.tags||[]).map(tg=>`<span data-tip="${esc(getTagDesc(S.ammoTagList,tg.name,tg.x))}" class="tag !border-amber-400/45 !bg-amber-500/15 !text-amber-300 text-[10px] py-0 px-1.5 cursor-help">${esc(fmtTagLabel(tg.name,tg.x))}</span>`).join('')}
+    </div>
+  </article>`;
+}
+
+function renderArmorCompactTile(ar, M){
+  const isSh=isArmorShield(ar), isEq=ar.equipped!==false;
+  const colStyle=ar.color?`style="color:${esc(ar.color)}"`:'', winStyle=cardColorStyle(ar);
+  const name=String(ar.name||'').trim()||(isSh?'Schild':'Rüstung');
+  const evGrp=evalEqStatVal(ar.grp,M,S), evMrs=evalEqStatVal(ar.mentalProt,M,S), evCut=evalEqStatVal(ar.protCut,M,S), evPrc=evalEqStatVal(ar.protPierce,M,S), evImp=evalEqStatVal(ar.protImpact,M,S);
+  const sm=isSh?getShieldRollMeta(ar,M):null;
+  const thumbHtml=ar.img
+    ?`<button type="button" data-action="pick-item-img" data-kind="armor" data-id="${ar.id}" data-tip="Bild ansehen / ändern" class="w-10 h-10 rounded-lg overflow-hidden border bdr-line bg-black/25 shrink-0 p-0 cursor-pointer"><img src="${ar.img}" alt="${esc(name)}" class="w-full h-full object-cover"/></button>`
+    :`<div class="w-9 h-9 rounded-lg border bdr-line bg-black/25 flex items-center justify-center text-base shrink-0">🛡️</div>`;
+  const protParts=[];
+  if(evCut.val||evCut.isFormula) protParts.push(`S ${fmtArmorPillStat(evCut)}`);
+  if(evPrc.val||evPrc.isFormula) protParts.push(`D ${fmtArmorPillStat(evPrc)}`);
+  if(evImp.val||evImp.isFormula) protParts.push(`E ${fmtArmorPillStat(evImp)}`);
+  const customProt=fmtEvalCustomValSummarySuffix(ar.customProt,M,S);
+
+  return `<article data-eqitem="armor:${ar.id}" class="subcard p-2.5 flex flex-col justify-between gap-2 min-w-0 ${isSh?'border-cyan-400/40':'border-emerald-500/30'} ${isEq?'':'opacity-65'}" ${winStyle}>
+    <div class="flex items-start gap-2 min-w-0">
+      ${thumbHtml}
+      <div class="min-w-0 flex-1">
+        <div class="flex items-start justify-between gap-1">
+          <h4 class="text-sm font-black leading-tight truncate" ${colStyle}>${esc(name)}</h4>
+          <button type="button" data-action="toggle-ar-eq" data-id="${ar.id}" data-tip="${isEq?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0 ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓':'○'}</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-1 mt-1 tabular">
+          <span class="px-1.5 py-0.2 rounded border border-emerald-400/45 bg-emerald-500/15 text-emerald-300 text-[10px] font-black">${esc(fmtArmorPillStat(evGrp,'gRP '))}</span>
+          ${(evMrs.val||evMrs.isFormula)?`<span class="px-1.5 py-0.2 rounded border border-indigo-400/45 bg-indigo-500/15 text-indigo-300 text-[10px] font-black">🧠 ${esc(fmtArmorPillStat(evMrs,'mRP '))}</span>`:''}
+          ${isSh&&sm?`<span class="px-1.5 py-0.2 rounded border border-cyan-400/45 bg-cyan-500/15 text-cyan-200 text-[10px] font-black">🧱 ${esc(formatBlockModShort(sm.blockMod))}</span>`:''}
+        </div>
+      </div>
+    </div>
+    <div class="space-y-1 text-[11px] tabular">
+      ${protParts.length||customProt?`<div class="px-2 py-1 rounded-lg bg-black/25 border bdr-line font-bold">${esc(protParts.join(' • '))}${customProt}</div>`:''}
+      ${isSh
+        ?`<div class="text-[10px] text-cyan-200 font-bold">🎯 Blockzone: ${esc(getEffectiveBlockZoneLabel(ar))}</div>`
+        :((ar.zones||[]).length?`<div class="text-[10px] t-mut break-words">Zonen: <strong class="text-inherit">${esc(ar.zones.join(', '))}</strong></div>`:'')}
+      ${(ar.tags||[]).length?`<div class="flex flex-wrap gap-1">${ar.tags.map(tg=>`<span data-tip="${esc(getTagDesc(S.armorTagList,tg.name,tg.x))}" class="tag text-[10px] py-0 px-1.5 cursor-help">${esc(fmtTagLabel(tg.name,tg.x))}</span>`).join('')}</div>`:''}
+    </div>
+    ${isSh&&sm?`<div class="grid grid-cols-2 gap-1.5">
+      <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="Blocken mit ${esc(name)} (${sm.pool})" class="btn py-1 px-2 text-xs font-black border-cyan-400/60 bg-cyan-500/20 text-cyan-200 tabular">🧱 Block ${sm.pool}</button>
+      <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Trefferwurf" data-tip="Schildangriff mit ${esc(name)} (${sm.pool})" class="btn btn-pri py-1 px-2 text-xs font-black tabular">⚔️ Stoß ${sm.pool}</button>
+    </div>`:''}
+  </article>`;
+}
+
+function renderInvItemActionBits(it){
+  const lnk=it.linkedEq&&typeof it.linkedEq==='object'?it.linkedEq:null;
+  const lnkSrc=lnk?findEqItem(lnk.kind,lnk.id):null;
+  const lnkBadgeHtml=lnk?(()=>{
+    const isLnkShield=lnk.kind==='armor'&&isArmorShield(lnkSrc);
+    const cfg=lnk.kind==='weapon'
+      ?{ico:lnkSrc?.wType==='ranged'?'🏹':'⚔️',lbl:'Waffe',cls:'border-sky-400/50 bg-sky-500/15 text-sky-300'}
+      :isLnkShield
+        ?{ico:'🛡️',lbl:'Schild',cls:'border-cyan-400/55 bg-cyan-500/15 text-cyan-300'}
+        :lnk.kind==='armor'
+          ?{ico:'🛡️',lbl:'Rüstung',cls:'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'}
+          :{ico:'🎯',lbl:'Munition',cls:'border-amber-400/50 bg-amber-500/15 text-amber-300'};
+    return `<button type="button" data-action="jump-eq-item" data-kind="${esc(lnk.kind)}" data-id="${esc(lnk.id)}" data-tip="Verknüpft mit ${cfg.lbl} – klicken zum Springen" class="px-1.5 py-0.5 rounded-md border text-[10px] font-black shrink-0 inline-flex items-center gap-0.5 cursor-pointer ${cfg.cls}">${cfg.ico}↗</button>`;
+  })():'';
+  const invEqOn=Boolean(!lnk&&it.equipped===true);
+  const isCons=!lnk&&Boolean(it.consumable);
+  const consEffs=isCons?(Array.isArray(it.consumeEffects)?it.consumeEffects:[]).filter(e=>e&&String(e.res||'').trim()&&toInt(e.amt,0)>0):[];
+  const consSts=isCons?(Array.isArray(it.consumeStatuses)?it.consumeStatuses:[]).filter(s=>s&&STATUS_DEFS.some(d=>d.k===s.k)):[];
+  const consCharges=Math.max(0,toInt(it.charges,1));
+  const consMax=Math.max(1,toInt(it.maxCharges,Math.max(1,consCharges)));
+  const consUnlimited=Boolean(it.unlimitedCharges);
+  const canUseCons=isCons&&(consEffs.length>0||consSts.length>0)&&(consUnlimited||consCharges>0);
+  const useBtnHtml=isCons?`<button type="button" data-action="use-inv-item" data-id="${esc(it.id)}" ${canUseCons?'':'disabled'} data-tip="Verbrauchsgut verwenden" class="btn py-0.5 px-2 text-[11px] font-black shrink-0 whitespace-nowrap tabular ${canUseCons?'btn-ok':'opacity-50'}">🧪 ${consUnlimited?'∞':`${consCharges}/${consMax}`}</button>`:'';
+  const invEqBtnHtml=!lnk?`<button type="button" data-action="toggle-inv-eq" data-id="${it.id}" data-tip="${invEqOn?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="btn py-0.5 px-1.5 text-[10px] font-extrabold shrink-0 ${invEqOn?'btn-ok':'opacity-60'}">${invEqOn?'✓':'○'}</button>`:'';
+  return {lnk,lnkSrc,lnkBadgeHtml,useBtnHtml,invEqBtnHtml,isCons};
+}
+
+export function renderInvCompactTable(items, invSecs){
+  const list=Array.isArray(items)?items:[];
+  if(!list.length) return `<div class="py-4 text-center text-xs t-mut">Keine Gegenstände vorhanden.</div>`;
+  const anyNotes=list.some(it=>Boolean(String(it.notes||'').trim()));
+  if(isMobileLayout()){
+    return `<div class="divide-y divide-white/10">${list.map(it=>{
+      const {lnkBadgeHtml,useBtnHtml,invEqBtnHtml}=renderInvItemActionBits(it);
+      const colStyle=it.color?`style="color:${esc(it.color)}"`:'';
+      const dispName=String(it.name||'').trim()||'Gegenstand';
+      const qtyTxt=String(it.qty??'1').trim()||'1';
+      const catTxt=String(it.category||'').trim();
+      const noteTxt=String(it.notes||'').trim();
+      return `<div data-inv-item="${it.id}" class="py-2 flex flex-col gap-1 min-w-0">
+        <div class="flex items-center justify-between gap-2 min-w-0">
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">
+            ${it.img?`<img src="${it.img}" alt="" class="w-6 h-6 rounded object-cover border bdr-line shrink-0"/>`:''}
+            <span class="text-xs font-extrabold truncate" ${colStyle}>${esc(dispName)}</span>
+            ${lnkBadgeHtml}
+          </div>
+          <div class="flex items-center gap-1 shrink-0 tabular">
+            <span class="px-1.5 py-0.5 rounded bg-black/25 border bdr-line text-[11px] font-black text-acc">×${esc(qtyTxt)}</span>
+            ${useBtnHtml}${invEqBtnHtml}
+          </div>
+        </div>
+        ${(catTxt&&catTxt!=='Inventar')||noteTxt?`<div class="text-[11px] t-mut flex flex-wrap gap-x-2 gap-y-0.5 leading-snug">${catTxt&&catTxt!=='Inventar'?`<span class="font-bold opacity-85">${esc(catTxt)}</span>`:''}${noteTxt?`<span class="break-words">${esc(noteTxt)}</span>`:''}</div>`:''}
+      </div>`;
+    }).join('')}</div>`;
+  }
+  return `<div class="overflow-x-auto max-w-full min-w-0"><table class="wg-inv-tbl tabular">
+    <thead><tr>
+      <th>Gegenstand</th>
+      <th class="w-16 text-center">Menge</th>
+      <th class="w-28">Kategorie</th>
+      <th class="w-24 text-center">Aktion</th>
+      ${anyNotes?'<th>Notizen</th>':''}
+    </tr></thead>
+    <tbody>${list.map(it=>{
+      const {lnkBadgeHtml,useBtnHtml,invEqBtnHtml}=renderInvItemActionBits(it);
+      const colStyle=it.color?`style="color:${esc(it.color)}"`:'';
+      const dispName=String(it.name||'').trim()||'Gegenstand';
+      const qtyTxt=String(it.qty??'1').trim()||'1';
+      const catTxt=String(it.category||'').trim();
+      const noteTxt=String(it.notes||'').trim();
+      return `<tr data-inv-item="${it.id}" ${it.bgColor?`style="background:color-mix(in srgb,${esc(it.bgColor)} 16%,transparent)"`:''}>
+        <td class="font-bold"><div class="flex items-center gap-1.5 min-w-0">${it.img?`<img src="${it.img}" alt="" class="w-6 h-6 rounded object-cover border bdr-line shrink-0"/>`:''}<span class="truncate" ${colStyle}>${esc(dispName)}</span>${lnkBadgeHtml}</div></td>
+        <td class="text-center font-black text-acc">${esc(qtyTxt)}</td>
+        <td class="text-xs t-mut truncate max-w-[130px]">${esc(catTxt||'—')}</td>
+        <td class="text-center"><div class="inline-flex items-center justify-center gap-1">${useBtnHtml}${invEqBtnHtml||(!useBtnHtml?'<span class="t-mut opacity-40">—</span>':'')}</div></td>
+        ${anyNotes?`<td class="text-xs t-mut break-words max-w-[280px]">${noteTxt?esc(noteTxt):'<span class="opacity-40">—</span>'}</td>`:''}
+      </tr>`;
+    }).join('')}</tbody>
+  </table></div>`;
+}
+
+export function renderInvEditTable(items, invSecs){
+  const list=Array.isArray(items)?items:[];
+  if(!list.length) return `<div class="py-4 text-center text-xs t-mut">Noch keine Gegenstände eingetragen.</div>`;
+  const hasInvSec=invSecs.length>0;
+  if(isMobileLayout()){
+    return `<div class="space-y-2">${list.map((it,idx)=>renderInvItemCard(it,idx,list.length,invSecs)).join('')}</div>`;
+  }
+  return `<div class="overflow-x-auto max-w-full min-w-0"><table class="wg-inv-tbl tabular">
+    <thead><tr>
+      <th class="w-16"></th>
+      <th>Gegenstand</th>
+      <th class="w-20 text-center">Menge</th>
+      <th class="w-32">Kategorie</th>
+      ${hasInvSec?'<th class="w-32">Beutel</th>':''}
+      <th>Notizen</th>
+      <th class="w-28 text-right">Aktionen</th>
+    </tr></thead>
+    <tbody>${list.map(it=>{
+      const {lnk,lnkSrc,lnkBadgeHtml,useBtnHtml,invEqBtnHtml}=renderInvItemActionBits(it);
+      const curSecObj=(it.sectionId&&invSecs.some(s=>s.id===it.sectionId))?invSecs.find(s=>s.id===it.sectionId):null;
+      const colStyle=it.color?`style="color:${esc(it.color)}"`:'';
+      const exp=Boolean(UI.invEditExp?.[it.id]);
+      const hasExtra=Boolean(!lnk&&(it.consumable||(it.eqMods||[]).length));
+      const namePh=lnk?(lnk.kind==='weapon'?'Waffenname...':lnk.kind==='armor'?(isArmorShield(lnkSrc)?'Schildname...':'Rüstungsname...'):'Munitionsname...'):'Gegenstand...';
+      const colCnt=hasInvSec?7:6;
+      return `<tr data-inv-item="${it.id}" ${it.bgColor?`style="background:color-mix(in srgb,${esc(it.bgColor)} 16%,transparent)"`:''}>
+        <td><div class="inline-flex items-center gap-1">
+          ${!lnk?`<button type="button" data-action="toggle-inv-edit-exp" data-id="${it.id}" aria-expanded="${exp}" data-tip="Details (Verbrauchbar/Trank &amp; Modifikatoren) ${exp?'einklappen':'aufklappen'}" class="btn w-6 h-6 p-0 text-[10px] font-black ${exp||hasExtra?'bdr-acc bg-acc-soft text-acc':''}">${exp?'▾':'▸'}</button>`:`<span class="w-6 inline-block"></span>`}
+          <span draggable="true" data-drag-invitem="${it.id}" data-tip="Ziehen zum Sortieren oder in einen Beutel legen" class="w-6 h-6 rounded bg-black/25 border bdr-line t-mut text-[11px] font-black cursor-grab select-none inline-flex items-center justify-center">⠿</span>
+        </div></td>
+        <td class="min-w-[160px]"><div class="flex items-center gap-1.5 min-w-0">${renderEqMiniThumb('inv',it.id,it.img)}<input data-inv="${it.id}:name" type="text" value="${esc(it.name)}" ${colStyle} placeholder="${namePh}" class="inp-line flex-1 min-w-0 text-xs sm:text-sm font-bold"/>${lnkBadgeHtml}</div></td>
+        <td class="text-center"><input data-inv="${it.id}:qty" type="text" value="${esc(it.qty)}" placeholder="1" class="inp w-16 text-center font-bold !py-0.5 !px-1 text-xs"/></td>
+        <td><input data-inv="${it.id}:category" type="text" value="${esc(it.category)}" placeholder="Inventar" class="inp-line w-full min-w-0 text-xs"/></td>
+        ${hasInvSec?`<td><button type="button" data-action="open-inv-sec-picker" data-id="${it.id}" aria-haspopup="menu" class="inp w-full !py-0.5 !px-1.5 text-[11px] font-semibold flex items-center justify-between gap-1 text-left"><span class="truncate"${curSecObj?` data-inv-sec-lbl="${curSecObj.id}"`:''}>${curSecObj?esc(curSecObj.name||'Beutel'):'Ohne'}</span><span class="t-mut text-[9px]">▾</span></button></td>`:''}
+        <td class="min-w-[120px]"><input data-inv="${it.id}:notes" type="text" value="${esc(it.notes)}" placeholder="Notiz..." class="inp-line w-full min-w-0 text-xs"/></td>
+        <td class="text-right"><div class="inline-flex items-center justify-end gap-1">${useBtnHtml}${invEqBtnHtml}${renderEqItemMenuBtn('inv',it.id)}</div></td>
+      </tr>${!lnk&&exp?`<tr class="bg-black/20"><td colspan="${colCnt}" class="!p-2.5"><div class="space-y-2">${renderInvConsumableBlock(it)}${renderEqModsBlock('inv',it)}</div></td></tr>`:''}`;
+    }).join('')}</tbody>
+  </table></div>`;
+}
+
+export function renderInvTable(items, compact=false){
+  const invSecs=Array.isArray(S.invSections)?S.invSections:[];
+  if(compact) return renderInvCompactTable(items,invSecs);
+  return renderInvEditTable(items,invSecs);
+}
+
+export function renderInvSection(sec,sIdx,sibLen=1,depth=0,compact=false){
   const invSecs=Array.isArray(S.invSections)?S.invSections:[];
   const secItems=S.inventory.filter(it=>it.sectionId===sec.id);
   const childSecs=invSecs.filter(s=>(s.parentSectionId||'')===sec.id);
   const colStyle=sec.color?`style="color:${esc(sec.color)}"`:'', winStyle=cardColorStyle(sec);
-  return `<section data-inv-sec="${sec.id}" class="card p-3 sm:p-4 space-y-3 border-2 bdr-acc ${depth>0?'bg-black/15':''} min-w-0" ${winStyle}>
-    <div class="flex flex-wrap items-center justify-between gap-2 ${sec.collapsed?'':'border-b bdr-line pb-2.5'}">
+  return `<section data-inv-sec="${sec.id}" class="subcard p-2.5 sm:p-3 space-y-2.5 border bdr-acc ${depth>0?'bg-black/15':''} min-w-0" ${winStyle}>
+    <div class="flex flex-wrap items-center justify-between gap-2 ${sec.collapsed?'':'border-b bdr-line pb-2'}">
       <div class="flex items-center gap-1.5 flex-1 min-w-0">
-        <button type="button" data-action="toggle-invsec-collapse" data-id="${sec.id}" data-tip="${sec.collapsed?'Beutel ausklappen':'Beutel einklappen'}" aria-expanded="${!sec.collapsed}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${sec.collapsed?'▸':'▾'}</button>
-        <span draggable="true" data-drag-invsec="${sec.id}" data-tip="Ziehen zum Sortieren oder in einen anderen Beutel legen" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
+        <button type="button" data-action="toggle-invsec-collapse" data-id="${sec.id}" data-tip="${sec.collapsed?'Beutel ausklappen':'Beutel einklappen'}" aria-expanded="${!sec.collapsed}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${sec.collapsed?'▸':'▾'}</button>
+        ${!compact?`<span draggable="true" data-drag-invsec="${sec.id}" data-tip="Ziehen zum Sortieren oder in einen anderen Beutel legen" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>`:''}
         ${depth>0?`<span class="text-xs font-black text-acc shrink-0" data-tip="Unterordner (Ebene ${depth+1})">↳</span>`:''}
-        <input data-invsecf="${sec.id}:name" type="text" value="${esc(sec.name)}" ${colStyle} placeholder="z.B. Rucksack, Gürteltasche..." class="inp-line flex-1 min-w-0 text-sm sm:text-base font-black"/>
+        ${compact
+          ?`<span class="text-sm font-black truncate flex-1 min-w-0" ${colStyle}>🎒 ${esc(sec.name||'Beutel')}</span>`
+          :`<input data-invsecf="${sec.id}:name" type="text" value="${esc(sec.name)}" ${colStyle} placeholder="z.B. Rucksack, Gürteltasche..." class="inp-line flex-1 min-w-0 text-sm sm:text-base font-black"/>`}
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular shrink-0">${secItems.length}${childSecs.length?` • ${childSecs.length} ↳`:''}</span>
-        <button type="button" data-action="add-inv" data-sec="${sec.id}" data-tip="Neuen Gegenstand direkt in diesem Beutel anlegen" class="btn btn-pri py-1 px-2 text-xs whitespace-nowrap">+ <span class="hidden sm:inline">Gegenstand</span><span class="sm:hidden">Item</span></button>
-        <button type="button" data-action="open-invsec-menu" data-id="${sec.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Beutel-Aktionen" data-tip="Beutel-Aktionen (Sortieren ▲/▼, Unterordner, Farben, A–Z, Löschen)" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-sm font-black shrink-0">⋮</button>
+        ${!compact?`<button type="button" data-action="add-inv" data-sec="${sec.id}" data-tip="Neuen Gegenstand direkt in diesem Beutel anlegen" class="btn btn-pri py-1 px-2 text-xs whitespace-nowrap">+ Item</button><button type="button" data-action="open-invsec-menu" data-id="${sec.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Beutel-Aktionen" data-tip="Beutel-Aktionen (Sortieren ▲/▼, Unterordner, Farben, A–Z, Löschen)" class="btn w-7 h-7 p-0 text-sm font-black shrink-0">⋮</button>`:''}
       </div>
     </div>
-    ${!sec.collapsed?((secItems.length||childSecs.length)?`<div class="space-y-3 pt-1">${secItems.length?renderInvTable(secItems):''}${childSecs.length?`<div class="pl-2.5 sm:pl-5 border-l-2 bdr-acc">${childSecs.map((cs,ci)=>renderInvSecSlot(sec.id,cs.id)+renderInvSection(cs,ci,childSecs.length,depth+1)).join('')}${renderInvSecSlot(sec.id,'')}</div>`:''}</div>`:`<div class="subcard border-dashed text-center py-4 text-xs t-mut">Gegenstände per Drag &amp; Drop (Desktop), über das ⋮-Menü („Beutel wechseln“) oder über „+ Gegenstand“ hinzufügen.</div>`):''}
+    ${!sec.collapsed?((secItems.length||childSecs.length)?`<div class="space-y-2.5">${secItems.length?renderInvTable(secItems,compact):''}${childSecs.length?`<div class="pl-2.5 sm:pl-4 border-l-2 bdr-acc space-y-2">${childSecs.map((cs,ci)=>(compact?'':renderInvSecSlot(sec.id,cs.id))+renderInvSection(cs,ci,childSecs.length,depth+1,compact)).join('')}${compact?'':renderInvSecSlot(sec.id,'')}</div>`:''}</div>`:`<div class="text-center py-3 text-xs t-mut">${compact?'Leerer Beutel.':'Gegenstände per Drag &amp; Drop oder „+ Item“ hinzufügen.'}</div>`):''}
   </section>`;
 }
 
@@ -2113,42 +2377,49 @@ function ammoPanelOn(){
   return Array.isArray(S.ammos)&&S.ammos.length>0;
 }
 
-export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH){
+export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH,compactOverride=null){
+  const widMap={weapons:'eq_weapons',ammos:'eq_ammos',armors:'eq_armors',inventory:'eq_inventory'};
+  const wid=widMap[secKey]||`eq_${secKey}`;
+  const compact=compactOverride!==null?Boolean(compactOverride):isWidgetCompact('equipment',wid);
   const meta=S.equipSecMeta?.[secKey]||{collapsed:false,color:'',bgColor:''};
   const colStyle=meta.color?`style="color:${esc(meta.color)}"`:'', winStyle=cardColorStyle(meta);
+  const M=calcActiveMods();
   const hdrCommon=(titleHtml,rightAddHtml)=>`<div class="flex flex-wrap items-center justify-between gap-2 ${meta.collapsed?'':'border-b bdr-line pb-2'}">
     <div class="flex items-center gap-1.5 min-w-0 flex-1">
-      <button type="button" data-action="toggle-eqsec-collapse" data-sec="${secKey}" data-tip="${meta.collapsed?'Kategorie ausklappen':'Kategorie einklappen'}" aria-expanded="${!meta.collapsed}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${meta.collapsed?'▸':'▾'}</button>
-      <span draggable="true" data-drag-eqsec="${secKey}" data-tip="Ziehen zum Verschieben der gesamten Kategorie" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
+      ${!compact?`<button type="button" data-action="toggle-eqsec-collapse" data-sec="${secKey}" data-tip="${meta.collapsed?'Kategorie ausklappen':'Kategorie einklappen'}" aria-expanded="${!meta.collapsed}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${meta.collapsed?'▸':'▾'}</button>`:''}
       <h3 class="text-sm sm:text-base font-extrabold truncate" ${colStyle}>${titleHtml}</h3>
     </div>
-    <div class="flex items-center gap-1.5 shrink-0">
-      ${rightAddHtml}
-      <button type="button" data-action="open-eq-sec-menu" data-sec="${secKey}" aria-haspopup="menu" aria-expanded="false" aria-label="Kategorie-Aktionen" data-tip="Kategorie-Aktionen (Sortieren ▲/▼, Farben, Tag-Listen)" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-sm font-black shrink-0">⋮</button>
+    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+      ${!compact?rightAddHtml:''}
+      ${!compact?`<button type="button" data-action="open-eq-sec-menu" data-sec="${secKey}" aria-haspopup="menu" aria-expanded="false" aria-label="Kategorie-Aktionen" data-tip="Kategorie-Aktionen (Farben, Tag-Listen)" class="btn w-7 h-7 p-0 text-sm font-black shrink-0">⋮</button>`:''}
+      ${renderWidgetCtrlGroup('equipment',wid,{compactLabel:true})}
     </div>
   </div>`;
 
   const handInfo=getHandAllocationInfo(S);
-  const renderHandWarnBanner=(compact=false)=>handInfo.hasConflict?`<div class="p-2.5 rounded-lg border border-amber-400/60 bg-amber-500/12 text-xs space-y-1 min-w-0" role="status">
+  const renderHandWarnBanner=(isSmall=false)=>handInfo.hasConflict?`<div class="p-2 rounded-lg border border-amber-400/60 bg-amber-500/12 text-xs space-y-1 min-w-0" role="status">
     <div class="flex flex-wrap items-center justify-between gap-1.5">
       <span class="font-extrabold text-amber-300">✋ ${esc(handInfo.headline)}</span>
       <span class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-black tabular shrink-0">${handInfo.totalHands} / 2 Hände</span>
     </div>
     <div class="text-[11px] font-semibold text-amber-100/90 break-words">${esc(handInfo.itemsSummary)}</div>
-    ${compact?'':`<div class="text-[11px] t-mut leading-snug">${esc(handInfo.hint)}</div>`}
+    ${isSmall?'':`<div class="text-[11px] t-mut leading-snug">${esc(handInfo.hint)}</div>`}
   </div>`:'';
 
   if(secKey==='weapons'){
     return `<section data-eqsec="weapons" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
-      ${hdrCommon(`⚔️ Waffen (${S.weapons.length})${handInfo.hasConflict?`<span class="ml-1.5 px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-300 text-[10px] font-black tabular" data-tip="${esc(handInfo.itemsSummary+'\n'+handInfo.hint)}">✋ ${handInfo.totalHands}H</span>`:''}`,renderAddWeaponDropdown('eq-add-weapon:sec','btn py-1 px-2.5 text-xs',true))}
-      ${!meta.collapsed?`${renderHandWarnBanner(false)}${!S.weapons.length?`<div class="py-4 text-center text-xs t-mut">Noch keine Waffen eingetragen.</div>`:`<div class="space-y-2.5">${S.weapons.map((w,i)=>renderWeaponCard(w,i,S.weapons.length)).join('')}</div>`}`:''}
+      ${hdrCommon(`⚔️ Waffen (${S.weapons.length})${handInfo.hasConflict?`<span class="ml-1.5 px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-300 text-[10px] font-black tabular" data-tip="${esc(handInfo.itemsSummary+'\n'+handInfo.hint)}">✋ ${handInfo.totalHands}H</span>`:''}`,renderAddWeaponDropdown('eq-add-weapon:sec','btn py-1 px-2 text-xs',true))}
+      ${compact
+        ?`${renderHandWarnBanner(true)}${!S.weapons.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Waffen eingetragen.</div>`:`<div class="wg-compact-wp-grid">${S.weapons.map(w=>renderWeaponCompactTile(w,M)).join('')}</div>`}`
+        :(!meta.collapsed?`${renderHandWarnBanner(false)}${!S.weapons.length?`<div class="py-4 text-center text-xs t-mut">Noch keine Waffen eingetragen.</div>`:`<div class="space-y-2.5">${S.weapons.map((w,i)=>renderWeaponCard(w,i,S.weapons.length)).join('')}</div>`}`:'')}
     </section>`;
   }
   if(secKey==='ammos'){
-    if(!ammoPanelOn()) return '';
     return `<section data-eqsec="ammos" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
-      ${hdrCommon(`<span class="${meta.color?'':'text-amber-400'}">🎯 Munition (${S.ammos.length})</span>`,`<button type="button" data-action="add-ammo" class="btn border-amber-400/60 text-amber-400 py-1 px-2.5 text-xs">+ Munition</button><button type="button" data-action="hide-ammo-panel" data-tip="Fenster ausblenden. Vorhandene Munition bleibt gespeichert." class="btn py-1 px-2 text-xs">Ausblenden</button>`)}
-      ${!meta.collapsed?(!S.ammos.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Munition. „+ Munition“ legt einen Eintrag an.</div>`:`<div class="space-y-2.5">${S.ammos.map((am,i)=>renderAmmoCard(am,i,S.ammos.length)).join('')}</div>`):''}
+      ${hdrCommon(`<span class="${meta.color?'':'text-amber-400'}">🎯 Munition (${S.ammos.length})</span>`,`<button type="button" data-action="add-ammo" class="btn border-amber-400/60 text-amber-400 py-1 px-2 text-xs">+ Munition</button>`)}
+      ${compact
+        ?(!S.ammos.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Munition eingetragen.</div>`:`<div class="wg-compact-wp-grid">${S.ammos.map(am=>renderAmmoCompactTile(am)).join('')}</div>`)
+        :(!meta.collapsed?(!S.ammos.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Munition. „+ Munition“ legt einen Eintrag an.</div>`:`<div class="space-y-2.5">${S.ammos.map((am,i)=>renderAmmoCard(am,i,S.ammos.length)).join('')}</div>`):'')}
     </section>`;
   }
   if(secKey==='armors'){
@@ -2157,104 +2428,123 @@ export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH){
     const shieldPill=shieldCnt?`<span class="ml-1.5 px-2 py-0.5 rounded-md border border-cyan-400/50 bg-cyan-500/15 text-cyan-300 text-[11px] font-black tabular">${shieldCnt} ${shieldCnt===1?'Schild':'Schilde'}</span>`:'';
     const mRsBadge=mRs.total?`<span id="eqMentalArmorPill" data-tip="${esc(mRs.tip)}" class="ml-1.5 px-2 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-300 text-[11px] font-black cursor-help tabular">🧠 mRP ${mRs.total}</span>`:`<span id="eqMentalArmorPill" class="hidden"></span>`;
     return `<section data-eqsec="armors" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
-      ${hdrCommon(`<span class="${meta.color?'':'text-emerald-400'}">🛡️ Rüstungen &amp; Schilde (${S.armors.length})</span>${shieldPill}${mRsBadge}`,renderAddArmorDropdown('eq-add-armor:sec','btn border-emerald-400/60 text-emerald-400 py-1 px-2.5 text-xs',true,'+ Rüstung ▾'))}
-      ${!meta.collapsed?`${handInfo.hasShield?renderHandWarnBanner(true):''}${!S.armors.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Rüstungen oder Schilde eingetragen.</div>`:`<div class="space-y-2.5">${S.armors.map((ar,i)=>renderArmorCard(ar,i,S.armors.length,hzNames)).join('')}</div>`}`:''}
+      ${hdrCommon(`<span class="${meta.color?'':'text-emerald-400'}">🛡️ Rüstungen &amp; Schilde (${S.armors.length})</span>${shieldPill}${mRsBadge}`,renderAddArmorDropdown('eq-add-armor:sec','btn border-emerald-400/60 text-emerald-400 py-1 px-2 text-xs',true,'+ Rüstung ▾'))}
+      ${compact
+        ?`${handInfo.hasShield?renderHandWarnBanner(true):''}${!S.armors.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Rüstungen oder Schilde eingetragen.</div>`:`<div class="wg-compact-ar-grid">${S.armors.map(ar=>renderArmorCompactTile(ar,M)).join('')}</div>`}`
+        :(!meta.collapsed?`${handInfo.hasShield?renderHandWarnBanner(true):''}${!S.armors.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Rüstungen oder Schilde eingetragen.</div>`:`<div class="space-y-2.5">${S.armors.map((ar,i)=>renderArmorCard(ar,i,S.armors.length,hzNames)).join('')}</div>`}`:'')}
     </section>`;
   }
   const invSecs=Array.isArray(S.invSections)?S.invSections:[];
   const hasInvSec=invSecs.length>0;
   const rootInvSecs=invSecs.filter(s=>!s.parentSectionId||!invSecs.some(p=>p.id===s.parentSectionId));
   const unsecInvItems=S.inventory.filter(it=>!it.sectionId||!invSecs.some(s=>s.id===it.sectionId));
-  const invRightBtns=`<button type="button" data-action="add-inv-section" data-tip="Neuen Beutel / Sektion erstellen" class="btn bg-acc-soft bdr-acc text-acc py-1 px-2 text-xs whitespace-nowrap">+ Beutel</button><button type="button" data-action="add-inv" class="btn btn-pri py-1 px-2 text-xs whitespace-nowrap">+ <span class="hidden sm:inline">Gegenstand</span><span class="sm:hidden">Item</span></button>`;
+  const invRightBtns=`<button type="button" data-action="add-inv-section" data-tip="Neuen Beutel / Sektion erstellen" class="btn bg-acc-soft bdr-acc text-acc py-1 px-2 text-xs whitespace-nowrap">+ Beutel</button><button type="button" data-action="add-inv" class="btn btn-pri py-1 px-2 text-xs whitespace-nowrap">+ Item</button>`;
   const eqNotesCol=isTab5EquipNotesCollapsed();
   const eqNotesPlain=stripHtml(S.equipNotes||'').replace(/\s+/g,' ').trim();
   return `<section data-eqsec="inventory" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
     ${hdrCommon(`🎒 Inventar (${S.inventory.length})`,invRightBtns)}
-    ${!meta.collapsed?`${!hasInvSec?renderInvTable(S.inventory):`<div class="pw-sec-list">${rootInvSecs.map((sec,sIdx)=>renderInvSecSlot('',sec.id)+renderInvSection(sec,sIdx,rootInvSecs.length,0)).join('')}${renderInvSecSlot('','')}</div>${unsecInvItems.length?`<div data-inv-sec="" class="subcard space-y-2.5 pt-2"><div class="flex flex-wrap items-center justify-between gap-2 px-1"><h4 class="text-sm font-extrabold t-mut">Gegenstände ohne Beutel (${unsecInvItems.length})</h4><span class="hidden md:inline text-[11px] t-mut">Hierher ziehen zum Herauslösen</span></div>${renderInvTable(unsecInvItems)}</div>`:`<div data-inv-sec="" class="subcard border-dashed text-center py-3 text-xs t-mut">Ohne Beutel – Gegenstände hierher ziehen oder im ⋮-Menü „Ohne Beutel“ wählen</div>`}`}
-    <div class="subcard p-2.5 sm:p-3 space-y-2 rtf-wrap min-w-0">
-      <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-        <button type="button" data-action="toggle-t5-sec" data-sec="equipNotes" aria-expanded="${!eqNotesCol}" class="t1-hdr-title flex-1 min-w-0">
-          <span class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${eqNotesCol?'▸':'▾'}</span>
-          <span class="text-xs sm:text-sm font-extrabold truncate">📝 Waffen, Rüstung &amp; Handwerk (Freitext)</span>
-          ${eqNotesCol&&eqNotesPlain?`<span class="text-[11px] t-mut truncate min-w-0 flex-1 hidden sm:inline">${esc(eqNotesPlain.slice(0,90))}</span>`:''}
-        </button>
-        ${!eqNotesCol?renderRtfToolbarHtml(true):''}
+    ${compact
+      ?`${!hasInvSec?renderInvTable(S.inventory,true):`<div class="space-y-2.5">${rootInvSecs.map((sec,sIdx)=>renderInvSection(sec,sIdx,rootInvSecs.length,0,true)).join('')}</div>${unsecInvItems.length?`<div class="subcard p-2.5 space-y-1.5"><div class="text-xs font-extrabold t-mut">Ohne Beutel (${unsecInvItems.length})</div>${renderInvTable(unsecInvItems,true)}</div>`:''}`}
+        ${eqNotesPlain?`<div class="subcard p-2.5 space-y-1"><div class="text-[11px] font-extrabold t-mut">📝 Notizen</div><div class="text-xs rtf-box">${toRtfHtml(S.equipNotes)}</div></div>`:''}`
+      :(!meta.collapsed?`${!hasInvSec?renderInvTable(S.inventory,false):`<div class="pw-sec-list space-y-2">${rootInvSecs.map((sec,sIdx)=>renderInvSecSlot('',sec.id)+renderInvSection(sec,sIdx,rootInvSecs.length,0,false)).join('')}${renderInvSecSlot('','')}</div>${unsecInvItems.length?`<div data-inv-sec="" class="subcard p-2.5 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2 px-1"><h4 class="text-xs font-extrabold t-mut">Gegenstände ohne Beutel (${unsecInvItems.length})</h4><span class="hidden md:inline text-[11px] t-mut">Hierher ziehen zum Herauslösen</span></div>${renderInvTable(unsecInvItems,false)}</div>`:`<div data-inv-sec="" class="subcard border-dashed text-center py-3 text-xs t-mut">Ohne Beutel – Gegenstände hierher ziehen oder im ⋮-Menü „Ohne Beutel“ wählen</div>`}`}
+      <div class="subcard p-2.5 sm:p-3 space-y-2 rtf-wrap min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <button type="button" data-action="toggle-t5-sec" data-sec="equipNotes" aria-expanded="${!eqNotesCol}" class="t1-hdr-title flex-1 min-w-0">
+            <span class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${eqNotesCol?'▸':'▾'}</span>
+            <span class="text-xs sm:text-sm font-extrabold truncate">📝 Waffen, Rüstung &amp; Handwerk (Freitext)</span>
+            ${eqNotesCol&&eqNotesPlain?`<span class="text-[11px] t-mut truncate min-w-0 flex-1 hidden sm:inline">${esc(eqNotesPlain.slice(0,90))}</span>`:''}
+          </button>
+          ${!eqNotesCol?renderRtfToolbarHtml(true):''}
+        </div>
+        ${eqNotesCol&&eqNotesPlain?`<div class="text-[11px] t-mut truncate sm:hidden">${esc(eqNotesPlain.slice(0,80))}</div>`:''}
+        ${!eqNotesCol?`<div contenteditable="true" data-bind-rtf="equipNotes" data-boxh="bio:equipNotes" ${eqH} data-ph="Notizen" class="inp w-full autogrow rtf-box">${toRtfHtml(S.equipNotes)}</div>`:''}
+      </div>`:'')}
+  </section>`;
+}
+
+function renderBioWidget(compact){
+  const bioSecCol=!compact&&Boolean(UI.tab5?.bioSec);
+  const bioGalCol=isTab5BioGalleryCollapsed();
+  const filledBio=BIO_FIELDS.filter(b=>Boolean(stripHtml(S.bio?.[b.k]||'').trim()));
+  return `<section class="card p-3 sm:p-4 space-y-3 min-w-0">
+    <div class="flex flex-wrap items-center justify-between gap-2 ${bioSecCol?'':'border-b bdr-line pb-2'}">
+      <div class="flex items-center gap-1.5 min-w-0 flex-1">
+        ${!compact?`<button type="button" data-action="toggle-t5-sec" data-sec="bioSec" aria-expanded="${!bioSecCol}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${bioSecCol?'▸':'▾'}</button>`:''}
+        <h2 class="text-sm sm:text-base font-extrabold truncate">📖 Bio &amp; Beschreibung</h2>
       </div>
-      ${eqNotesCol&&eqNotesPlain?`<div class="text-[11px] t-mut truncate sm:hidden">${esc(eqNotesPlain.slice(0,80))}</div>`:''}
-      ${!eqNotesCol?`<div contenteditable="true" data-bind-rtf="equipNotes" data-boxh="bio:equipNotes" ${eqH} data-ph="Notizen" class="inp w-full autogrow rtf-box">${toRtfHtml(S.equipNotes)}</div>`:''}
-    </div>`:''}
+      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+        ${!compact&&!bioSecCol?`<button type="button" data-action="collapse-all-bio" data-val="1" class="btn py-1 px-2 text-xs">▸ Alle zu</button><button type="button" data-action="collapse-all-bio" data-val="0" class="btn py-1 px-2 text-xs">▾ Alle auf</button><div class="hidden md:inline-flex">${renderRtfToolbarHtml(false)}</div>`:''}
+        ${renderWidgetCtrlGroup('equipment','eq_bio',{compactLabel:true})}
+      </div>
+    </div>
+    ${compact
+      ?`<div class="space-y-2.5">
+          ${S.bioImages.length?`<div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">${S.bioImages.map(im=>`<div role="button" tabindex="0" data-action="pick-bio-img" data-id="${im.id}" data-tip="${esc(im.caption||'Bio-Bild ansehen')}" class="rounded-lg overflow-hidden border bdr-line bg-black/25 cursor-pointer hover:opacity-90" style="aspect-ratio:1/1"><img src="${im.url}" alt="${esc(im.caption||'Bio-Bild')}" class="w-full h-full object-cover"/></div>`).join('')}</div>`:''}
+          ${filledBio.length
+            ?`<div class="space-y-2">${filledBio.map(b=>`<div class="subcard p-2.5 space-y-1"><div class="text-[11px] font-extrabold text-acc">${b.l}</div><div class="text-xs rtf-box">${toRtfHtml(S.bio[b.k])}</div></div>`).join('')}</div>`
+            :(!S.bioImages.length?`<div class="text-xs t-mut italic py-2">Noch keine Bio-Einträge vorhanden. Zum Schreiben auf ✏️ wechseln.</div>`:'')}
+        </div>`
+      :(!bioSecCol?`<div class="space-y-3">
+        <div class="subcard p-2.5 sm:p-3 space-y-2.5 min-w-0">
+          <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <button type="button" data-action="toggle-t5-sec" data-sec="bioGallery" aria-expanded="${!bioGalCol}" class="t1-hdr-title flex-1 min-w-0">
+              <span class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${bioGalCol?'▸':'▾'}</span>
+              <span class="text-xs sm:text-sm font-extrabold truncate">🖼️ Bio-Bildergalerie (${S.bioImages.length})</span>
+            </button>
+            <button type="button" data-action="pick-bio-img" data-tip="Bild zum Aussehen importieren (1:1 Quadrat-Ansicht, wird im JSON-Export mitgesichert)" class="btn py-1 px-2.5 text-xs bdr-acc bg-acc-soft text-acc shrink-0">+ Bild</button>
+          </div>
+          ${!bioGalCol?(S.bioImages.length
+            ?`<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pt-1">${S.bioImages.map(im=>`<div class="subcard p-2 relative flex flex-col gap-1.5 min-w-0"><div role="button" tabindex="0" data-action="pick-bio-img" data-id="${im.id}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht, herunterladen oder entfernen)" class="w-full overflow-hidden rounded-lg border bdr-line bg-black/25 cursor-pointer hover:opacity-90 transition-opacity p-0 block" style="aspect-ratio:1/1"><img src="${im.url}" alt="${esc(im.caption||'Bio-Bild')}" class="w-full h-full object-cover" style="aspect-ratio:1/1"/></div><input data-bioimg-cap="${im.id}" type="text" value="${esc(im.caption||'')}" placeholder="Bildnotiz..." class="inp-line text-[11px] w-full min-w-0"/></div>`).join('')}</div>`
+            :`<div class="text-xs t-mut text-center py-3 border border-dashed bdr-line rounded-lg">Noch keine Bilder importiert – tippe auf „+ Bild“, um Charakter- oder Aussehensbilder hinzuzufügen.</div>`
+          ):''}
+        </div>
+        <div class="space-y-2.5">${BIO_FIELDS.map(b=>{
+          const bh=S.bioBoxH?.[b.k]>0?`style="height:${S.bioBoxH[b.k]}px"`:'';
+          const fCol=isTab5BioFieldCollapsed(b.k);
+          const plain=stripHtml(S.bio?.[b.k]||'').replace(/\s+/g,' ').trim();
+          return `<div class="subcard p-2.5 sm:p-3 space-y-2 rtf-wrap min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
+              <button type="button" data-action="toggle-t5-bio" data-biok="${b.k}" aria-expanded="${!fCol}" class="t1-hdr-title flex-1 min-w-0">
+                <span class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${fCol?'▸':'▾'}</span>
+                <span class="text-xs sm:text-sm font-extrabold truncate">${b.l}</span>
+                ${fCol&&plain?`<span class="text-[11px] t-mut truncate min-w-0 flex-1 hidden sm:inline">${esc(plain.slice(0,90))}</span>`:''}
+              </button>
+              ${!fCol?renderRtfToolbarHtml(true):''}
+            </div>
+            ${fCol&&plain?`<div class="text-[11px] t-mut truncate sm:hidden">${esc(plain.slice(0,80))}</div>`:''}
+            ${!fCol?`<div contenteditable="true" data-bio="${b.k}" data-boxh="bio:${b.k}" ${bh} data-ph="Notizen" class="inp w-full autogrow rtf-box">${toRtfHtml(S.bio[b.k])}</div>`:''}
+          </div>`;
+        }).join('')}</div>
+      </div>`:'')}
   </section>`;
 }
 
 export function tplEquipment(){
   const hzNames=[...new Set(S.hitZones.map(z=>String(z.zone||'').trim()).filter(Boolean))];
   const eqH=S.bioBoxH?.equipNotes>0?`style="height:${S.bioBoxH.equipNotes}px"`:'';
-  const ord=Array.isArray(S.equipSecOrder)&&S.equipSecOrder.length===4?S.equipSecOrder:DEF_EQ_SEC_ORDER;
-  const bioSecCol=Boolean(UI.tab5?.bioSec);
-  const bioGalCol=isTab5BioGalleryCollapsed();
-  return `<section class="card p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2.5 min-w-0">
-    <div class="min-w-0 flex-1">
-      <h2 class="text-base sm:text-lg font-extrabold">Ausrüstung</h2>
-      <p class="text-xs t-mut">Waffen, Rüstung und Inventar. Munition nur, wenn du sie brauchst.</p>
-    </div>
-    <div class="flex flex-wrap items-center gap-1.5">
-      <button type="button" data-action="collapse-all-eq" data-val="1" class="btn py-1 px-2 text-xs">▸ Alle zu</button>
-      <button type="button" data-action="collapse-all-eq" data-val="0" class="btn py-1 px-2 text-xs">▾ Alle auf</button>
-      ${renderAddWeaponDropdown('eq-add-weapon:top','btn py-1 px-2 text-xs',true)}
-      <button type="button" data-action="${ammoPanelOn()?'add-ammo':'show-ammo-panel'}" data-tip="${ammoPanelOn()?'Neuen Munitionseintrag anlegen':'Munitionsfenster einblenden'}" class="btn border-amber-400/60 text-amber-400 py-1 px-2 text-xs">+ Munition</button>
-      ${renderAddArmorDropdown('eq-add-armor:top','btn border-emerald-400/60 text-emerald-400 py-1 px-2 text-xs',true,'🛡️ + Rüst. ▾')}
-      <button type="button" data-action="add-inv" class="btn py-1 px-2 text-xs">🎒 + Inv.</button>
-    </div>
-  </section>
+  const lay=getTabLayout('equipment',S);
+  const visibleItems=lay.items.filter(x=>x.visible);
+  const allCompact=visibleItems.length>0&&visibleItems.every(x=>x.mode==='view');
 
-  <div class="space-y-4">
-    ${ord.map((secKey,sIdx)=>renderEquipCategorySec(secKey,sIdx,ord.length,hzNames,eqH)).join('')}
-  </div>
+  const quickAddBtns=!allCompact?`<div class="flex flex-wrap items-center gap-1.5">
+    ${renderAddWeaponDropdown('eq-add-weapon:top','btn py-1 px-2 text-xs',true)}
+    <button type="button" data-action="${ammoPanelOn()?'add-ammo':'show-ammo-panel'}" data-tip="${ammoPanelOn()?'Neuen Munitionseintrag anlegen':'Munitions-Widget einblenden'}" class="btn border-amber-400/60 text-amber-400 py-1 px-2 text-xs">+ Munition</button>
+    ${renderAddArmorDropdown('eq-add-armor:top','btn border-emerald-400/60 text-emerald-400 py-1 px-2 text-xs',true,'🛡️ + Rüst. ▾')}
+    <button type="button" data-action="add-inv" class="btn py-1 px-2 text-xs">🎒 + Inv.</button>
+  </div>`:'';
 
-  <div class="mt-20 mb-10 py-4 border-y-2 border-current/30" role="separator" aria-label="Bio und Beschreibung"></div>
-  <section class="card p-3 sm:p-4 space-y-3 min-w-0">
-    <div class="flex flex-wrap items-center justify-between gap-2 ${bioSecCol?'':'border-b bdr-line pb-2'}">
-      <button type="button" data-action="toggle-t5-sec" data-sec="bioSec" aria-expanded="${!bioSecCol}" class="t1-hdr-title flex-1 min-w-0">
-        <span class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${bioSecCol?'▸':'▾'}</span>
-        <h2 class="text-base font-extrabold truncate">Bio &amp; Beschreibung</h2>
-      </button>
-      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-        ${!bioSecCol?`<button type="button" data-action="collapse-all-bio" data-val="1" class="btn py-1 px-2 text-xs">▸ Alle zu</button><button type="button" data-action="collapse-all-bio" data-val="0" class="btn py-1 px-2 text-xs">▾ Alle auf</button>`:''}
-        <div class="hidden md:inline-flex">${!bioSecCol?renderRtfToolbarHtml(false):''}</div>
-      </div>
-    </div>
-    ${!bioSecCol?`<div class="space-y-3">
-      <div class="subcard p-2.5 sm:p-3 space-y-2.5 min-w-0">
-        <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-          <button type="button" data-action="toggle-t5-sec" data-sec="bioGallery" aria-expanded="${!bioGalCol}" class="t1-hdr-title flex-1 min-w-0">
-            <span class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${bioGalCol?'▸':'▾'}</span>
-            <span class="text-xs sm:text-sm font-extrabold truncate">🖼️ Bio-Bildergalerie (${S.bioImages.length})</span>
-          </button>
-          <button type="button" data-action="pick-bio-img" data-tip="Bild zum Aussehen importieren (1:1 Quadrat-Ansicht, wird im JSON-Export mitgesichert)" class="btn py-1 px-2.5 text-xs bdr-acc bg-acc-soft text-acc shrink-0">+ Bild</button>
-        </div>
-        ${!bioGalCol?(S.bioImages.length
-          ?`<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pt-1">${S.bioImages.map(im=>`<div class="subcard p-2 relative flex flex-col gap-1.5 min-w-0"><div role="button" tabindex="0" data-action="pick-bio-img" data-id="${im.id}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht, herunterladen oder entfernen) — Rechtsklick auf Bild zum direkten Speichern" class="w-full overflow-hidden rounded-lg border bdr-line bg-black/25 cursor-pointer hover:opacity-90 transition-opacity p-0 block" style="aspect-ratio:1/1"><img src="${im.url}" alt="${esc(im.caption||'Bio-Bild')}" class="w-full h-full object-cover" style="aspect-ratio:1/1"/></div><input data-bioimg-cap="${im.id}" type="text" value="${esc(im.caption||'')}" placeholder="Bildnotiz..." class="inp-line text-[11px] w-full min-w-0"/></div>`).join('')}</div>`
-          :`<div class="text-xs t-mut text-center py-3 border border-dashed bdr-line rounded-lg">Noch keine Bilder importiert – tippe auf „+ Bild“, um Charakter- oder Aussehensbilder hinzuzufügen.</div>`
-        ):''}
-      </div>
-      <div class="space-y-2.5">${BIO_FIELDS.map(b=>{
-        const bh=S.bioBoxH?.[b.k]>0?`style="height:${S.bioBoxH[b.k]}px"`:'';
-        const fCol=isTab5BioFieldCollapsed(b.k);
-        const plain=stripHtml(S.bio?.[b.k]||'').replace(/\s+/g,' ').trim();
-        return `<div class="subcard p-2.5 sm:p-3 space-y-2 rtf-wrap min-w-0">
-          <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-            <button type="button" data-action="toggle-t5-bio" data-biok="${b.k}" aria-expanded="${!fCol}" class="t1-hdr-title flex-1 min-w-0">
-              <span class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${fCol?'▸':'▾'}</span>
-              <span class="text-xs sm:text-sm font-extrabold truncate">${b.l}</span>
-              ${fCol&&plain?`<span class="text-[11px] t-mut truncate min-w-0 flex-1 hidden sm:inline">${esc(plain.slice(0,90))}</span>`:''}
-            </button>
-            ${!fCol?renderRtfToolbarHtml(true):''}
-          </div>
-          ${fCol&&plain?`<div class="text-[11px] t-mut truncate sm:hidden">${esc(plain.slice(0,80))}</div>`:''}
-          ${!fCol?`<div contenteditable="true" data-bio="${b.k}" data-boxh="bio:${b.k}" ${bh} data-ph="Notizen" class="inp w-full autogrow rtf-box">${toRtfHtml(S.bio[b.k])}</div>`:''}
-        </div>`;
-      }).join('')}</div>
-    </div>`:''}
-  </section>`;
+  const renderEqWidget=(item)=>{
+    const compact=item.mode==='view';
+    if(item.id==='eq_weapons') return renderEquipCategorySec('weapons',0,4,hzNames,eqH,compact);
+    if(item.id==='eq_ammos') return renderEquipCategorySec('ammos',1,4,hzNames,eqH,compact);
+    if(item.id==='eq_armors') return renderEquipCategorySec('armors',2,4,hzNames,eqH,compact);
+    if(item.id==='eq_inventory') return renderEquipCategorySec('inventory',3,4,hzNames,eqH,compact);
+    if(item.id==='eq_bio') return renderBioWidget(compact);
+    return '';
+  };
+
+  return `${renderTabWidgetBar('equipment',{label:'Ausrüstung & Bio',extraRightHtml:quickAddBtns})}
+  ${renderWidgetGrid('equipment',visibleItems,renderEqWidget)}`;
 }
+
 
