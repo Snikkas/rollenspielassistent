@@ -116,7 +116,7 @@ function publicToken(t) {
     charId: charOk(t?.charId) ? String(t?.charId || "") : "",
     label: String(t?.label || "").replace(/[\u0000-\u001f]/g, "").slice(0, 40),
     imgId: idOk(t?.imgId) ? t.imgId : "",
-    bars: bars.length ? bars : ["lp", "mlp"],
+    bars,
     values: valueMap(t?.values),
     actorId: idOk(t?.actorId) ? t.actorId : "",
     z: clamp(int(t?.z, 0), -100000, 100000),

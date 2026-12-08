@@ -733,8 +733,22 @@ function canDelete(obj) {
 function charRow(id) {
   return (CLOUD.list || []).find((c) => c && c.id === id) || null;
 }
+function tokenBarsList(t) {
+  return Array.isArray(t?.bars) ? t.bars : ['lp', 'mlp'];
+}
 function extraBars(id) {
-  const sheet = S.charId === id ? S : getCachedForeignSheet(id);
+  const own = S.charId === id && S.secondary;
+  const ch = charRow(id);
+  const sheet = own ? S : getCachedForeignSheet(id);
+  if (!own && Array.isArray(ch?.extraBars) && ch.extraBars.length) {
+    return ch.extraBars.map((x) => ({
+      id: String(x.id || ''),
+      name: String(x.name || x.id || ''),
+      current: toInt(x.current, 0),
+      max: toInt(x.max, 0),
+      color: x.color || ''
+    })).filter((x) => x.id);
+  }
   const out = [];
   const custom = sheet?.customRes;
   if (custom && String(custom.name || '').trim()) {
@@ -759,7 +773,7 @@ function barInfo(charId, key) {
     const maxKey = key + 'Max';
     const current = own ? toInt(S.secondary[curKey], toInt(ch?.[curKey], 0)) : toInt(ch?.[curKey], 0);
     let rawMax = toInt(ch?.[maxKey], 0);
-    if (sheet?.attributes) {
+    if ((own || rawMax <= 0) && sheet?.attributes) {
       try {
         if (key === 'lp') rawMax = getLpMax(null, sheet);
         else if (key === 'mlp') rawMax = getMlpMax(null, sheet);
@@ -780,7 +794,8 @@ function barInfo(charId, key) {
   return { label: String(ex.name || key), color: hexOk(ex.color) ? ex.color : '#34d399', current, max, rawMax, over };
 }
 function barsHtml(charId, keys) {
-  const list = Array.isArray(keys) && keys.length ? keys : ['lp', 'mlp'];
+  const list = Array.isArray(keys) ? keys : ['lp', 'mlp'];
+  if (!list.length) return '';
   return list.map((k) => {
     const b = barInfo(charId, k);
     if (!b) return '';
@@ -1232,7 +1247,7 @@ function tokenHtml(t, layer) {
   const face = src ? `<img src="${esc(src)}" alt="">` : `<span>${esc((t.label || '?').slice(0, 2))}</span>`;
   const barPlace = ['above', 'over-top', 'over-bottom', 'below'].includes(t.barPlace) ? t.barPlace : 'below';
   const namePlace = t.namePlace === 'above' ? 'above' : 'below';
-   const bars = Array.isArray(t.bars) && t.bars.length ? t.bars : ['lp', 'mlp'];
+   const bars = tokenBarsList(t);
    return `<div class="map-hit map-token ${picked(t.id) ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="token" data-layer="${layer}" style="left:${box.x}px;top:${box.y}px;width:${Math.max(32, box.w)}px;height:${Math.max(32, box.h)}px;z-index:${toInt(t.z, 0)};transform:rotate(${nnum(t.rot)}deg);--bars:${barPlace === namePlace ? bars.length : 0}">
      <div class="map-tok-aura-wrap">${tokenAuraHtml(t)}</div>
      <div class="map-tok-face">${face}</div>
@@ -3288,7 +3303,7 @@ function placeToken(charId, label, at, extra = {}) {
     label: label || charRow(charId)?.name || 'Token',
     imgId: extra.imgId || (charId && M.index?.charImages?.[charId]) || '',
     actorId: extra.actorId || '',
-    bars: Array.isArray(def.bars) && def.bars.length ? def.bars.slice() : ['lp', 'mlp'],
+    bars: Array.isArray(def.bars) ? def.bars.slice() : ['lp', 'mlp'],
     barPlace: ['below', 'above', 'over-top', 'over-bottom'].includes(def.barPlace) ? def.barPlace : 'below',
     namePlace: def.namePlace === 'above' ? 'above' : 'below',
     z: nextTopZ('play'),
@@ -3554,12 +3569,15 @@ async function deleteObj(id, layer) {
   await deleteMany([{ id, layer }]);
 }
 async function toggleBar(id, key, on) {
-  const hit = findObj(M.layer, id) || selected();
+  const hit = findObj(M.layer, id) || findObj('play', id) || selected();
   if (!hit || hit.kind !== 'token') return;
-  const bars = new Set(hit.obj.bars || ['lp', 'mlp']);
+  const bars = new Set(tokenBarsList(hit.obj));
   if (on) bars.add(key); else bars.delete(key);
   hit.obj.bars = [...bars];
+  hit.obj.seq = (hit.obj.seq || 0) + 1;
+  M.gearDirty = true;
   fillWorld();
+  syncPop();
   await commit({ kind: 'putToken', layer: hit.layer, token: hit.obj });
 }
 
@@ -3908,35 +3926,35 @@ function syncPop() {
    pop.dataset.gear = M.gear ? '1' : '0';
    M.gearDirty = false;
    if (M.gear) {
-     const labels = { lp: 'LP', mlp: 'mLP', ap: 'AP', map: 'mAP' };
-     const keys = ['lp', 'mlp', 'ap', 'map', ...extraBars(hit.obj.charId).map((x) => x.id)];
-     const on = new Set(hit.obj.bars || ['lp', 'mlp']);
-     const barPlace = hit.obj.barPlace || 'below';
-     const namePlace = hit.obj.namePlace === 'above' ? 'above' : 'below';
-     const placeBtn = (act, id, label, on) => `<button type="button" class="btn ${on ? 'on' : ''}" data-map="${act}" data-place="${id}">${label}</button>`;
-     const canAura = canEditTokenMarkers(hit.obj);
-     const auraOn = Boolean(hit.obj.auraOn);
-     const auraRadius = parseAuraRadius(hit.obj.auraRadius);
-     const auraColor = hexOk(hit.obj.auraColor) ? hit.obj.auraColor : '#38bdf8';
-     const auraValStr = auraRadius > 0 ? String(auraRadius).replace('.', ',') : '';
-     const auraHtml = canAura
-       ? `<h3>Aura</h3>
-         <label class="map-check"><input type="checkbox" data-map="aura-on" data-id="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" ${auraOn ? 'checked' : ''}>Aura anzeigen</label>
-         <div class="map-aura-row">
-           <label class="map-aura-rad"><span>Radius</span><input type="text" inputmode="decimal" class="inp" data-map="aura-radius" data-id="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" value="${esc(auraValStr)}" placeholder="3"><span class="map-note">m</span></label>
-           <input type="color" class="map-aura-col" data-map="aura-color" data-id="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" value="${esc(auraColor)}" title="Aura-Farbe wählen" aria-label="Aura-Farbe">
-         </div>
-         <div class="map-aura-swatches">${AURA_SWATCHES.map((c) => `<button type="button" class="map-aura-sw${auraColor.toLowerCase() === c.toLowerCase() ? ' on' : ''}" style="background:${c}" data-map="aura-swatch" data-id="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" data-color="${c}" aria-label="Aura-Farbe ${c}"></button>`).join('')}</div>`
-       : '';
-     pop.innerHTML = auraHtml + `<h3>Balken zeigen</h3>` + keys.map((k) => `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(hit.obj.id)}" data-bar="${k}" ${on.has(k) ? 'checked' : ''}>${esc(labels[k] || extraBars(hit.obj.charId).find((x) => x.id === k)?.name || k)}</label>`).join('')
-       + `<h3>Balken</h3>${placeBtn('bar-place', 'below', 'Unter dem Token', barPlace === 'below')}${placeBtn('bar-place', 'above', 'Über dem Token', barPlace === 'above')}${placeBtn('bar-place', 'over-top', 'Oben überlappend', barPlace === 'over-top')}${placeBtn('bar-place', 'over-bottom', 'Unten überlappend', barPlace === 'over-bottom')}`
-       + `<h3>Name</h3>${placeBtn('name-place', 'below', 'Name unten', namePlace === 'below')}${placeBtn('name-place', 'above', 'Name oben', namePlace === 'above')}`
-       + (canControl() ? `<h3>Token</h3><button type="button" class="btn" data-map="save-default" data-id="${esc(hit.obj.id)}">Default-Token aktualisieren</button><button type="button" class="btn btn-reset" data-map="reset-default" data-id="${esc(hit.obj.actorId || hit.obj.charId || hit.obj.id)}">${M.resetArm === (hit.obj.actorId || hit.obj.charId || hit.obj.id) ? 'Wirklich zurücksetzen?' : 'Reset'}</button>` : '');
+      const labels = { lp: 'LP', mlp: 'mLP', ap: 'AP', map: 'mAP' };
+      const keys = ['lp', 'mlp', 'ap', 'map', ...extraBars(hit.obj.charId).map((x) => x.id)];
+      const on = new Set(tokenBarsList(hit.obj));
+      const barPlace = hit.obj.barPlace || 'below';
+      const namePlace = hit.obj.namePlace === 'above' ? 'above' : 'below';
+      const placeBtn = (act, id, label, on) => `<button type="button" class="btn ${on ? 'on' : ''}" data-map="${act}" data-place="${id}">${label}</button>`;
+      const canAura = canEditTokenMarkers(hit.obj);
+      const auraOn = Boolean(hit.obj.auraOn);
+      const auraRadius = parseAuraRadius(hit.obj.auraRadius);
+      const auraColor = hexOk(hit.obj.auraColor) ? hit.obj.auraColor : '#38bdf8';
+      const auraValStr = auraRadius > 0 ? String(auraRadius).replace('.', ',') : '';
+      const auraHtml = canAura
+        ? `<h3>Aura</h3>
+          <label class="map-check"><input type="checkbox" data-map="aura-on" data-id="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" ${auraOn ? 'checked' : ''}>Aura anzeigen</label>
+          <div class="map-aura-row">
+            <label class="map-aura-rad"><span>Radius</span><input type="text" inputmode="decimal" class="inp" data-map="aura-radius" data-id="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" value="${esc(auraValStr)}" placeholder="3"><span class="map-note">m</span></label>
+            <input type="color" class="map-aura-col" data-map="aura-color" data-id="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" value="${esc(auraColor)}" title="Aura-Farbe wählen" aria-label="Aura-Farbe">
+          </div>
+          <div class="map-aura-swatches">${AURA_SWATCHES.map((c) => `<button type="button" class="map-aura-sw${auraColor.toLowerCase() === c.toLowerCase() ? ' on' : ''}" style="background:${c}" data-map="aura-swatch" data-id="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" data-color="${c}" aria-label="Aura-Farbe ${c}"></button>`).join('')}</div>`
+        : '';
+      pop.innerHTML = auraHtml + `<h3>Balken zeigen</h3>` + keys.map((k) => `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(hit.obj.id)}" data-bar="${k}" ${on.has(k) ? 'checked' : ''}>${esc(labels[k] || extraBars(hit.obj.charId).find((x) => x.id === k)?.name || k)}</label>`).join('')
+        + `<h3>Balken</h3>${placeBtn('bar-place', 'below', 'Unter dem Token', barPlace === 'below')}${placeBtn('bar-place', 'above', 'Über dem Token', barPlace === 'above')}${placeBtn('bar-place', 'over-top', 'Oben überlappend', barPlace === 'over-top')}${placeBtn('bar-place', 'over-bottom', 'Unten überlappend', barPlace === 'over-bottom')}`
+        + `<h3>Name</h3>${placeBtn('name-place', 'below', 'Name unten', namePlace === 'below')}${placeBtn('name-place', 'above', 'Name oben', namePlace === 'above')}`
+        + (canControl() ? `<h3>Token</h3><button type="button" class="btn" data-map="save-default" data-id="${esc(hit.obj.id)}">Default-Token aktualisieren</button><button type="button" class="btn btn-reset" data-map="reset-default" data-id="${esc(hit.obj.actorId || hit.obj.charId || hit.obj.id)}">${M.resetArm === (hit.obj.actorId || hit.obj.charId || hit.obj.id) ? 'Wirklich zurücksetzen?' : 'Reset'}</button>` : '');
     pop.scrollTop = scroll;
     anchorPop(pop, hit);
     return;
    }
-   const keys = hit.obj.bars || ['lp', 'mlp'];
+   const keys = tokenBarsList(hit.obj);
    const canMark = canEditTokenMarkers(hit.obj);
    const activeMarkCnt = canMark ? tokenSelectedMarkerIds(hit.obj).length : 0;
    const markBtn = canMark
@@ -4943,7 +4961,7 @@ function onClick(e) {
     const box = boxOf(hit.obj, 'token');
     const barPlace = ['below', 'above', 'over-top', 'over-bottom'].includes(hit.obj.barPlace) ? hit.obj.barPlace : 'below';
     const namePlace = hit.obj.namePlace === 'above' ? 'above' : 'below';
-    commitIndex({ kind: 'setTokenDefault', id, w: Math.round(box.w), h: Math.round(box.h), bars: hit.obj.bars || ['lp', 'mlp'], barPlace, namePlace }).then((res) => {
+    commitIndex({ kind: 'setTokenDefault', id, w: Math.round(box.w), h: Math.round(box.h), bars: tokenBarsList(hit.obj), barPlace, namePlace }).then((res) => {
       if (res?.ok) toast('✓ Default-Token aktualisiert.');
     });
     return;
@@ -6084,12 +6102,13 @@ function onLive(msg) {
   if (msg?.type === 'resource_live' && msg.charId) {
     const li = (CLOUD.list || []).find((c) => c && c.id === msg.charId);
     if (li && msg.secondary) {
-      if (msg.secondary.lpCurrent !== undefined) li.lpCurrent = msg.secondary.lpCurrent;
-      if (msg.secondary.mlpCurrent !== undefined) li.mlpCurrent = msg.secondary.mlpCurrent;
-      if (msg.secondary.apCurrent !== undefined) li.apCurrent = msg.secondary.apCurrent;
-      if (msg.secondary.mapCurrent !== undefined) li.mapCurrent = msg.secondary.mapCurrent;
+      ['lpCurrent', 'lpMax', 'mlpCurrent', 'mlpMax', 'apCurrent', 'apMax', 'mapCurrent', 'mapMax'].forEach((k) => {
+        if (msg.secondary[k] !== undefined && msg.secondary[k] !== null) li[k] = msg.secondary[k];
+      });
     }
-    if (msg.senderTabId !== LIVE_TAB_ID) fillWorld();
+    if (li && Array.isArray(msg.extraBars)) li.extraBars = msg.extraBars;
+    if (li && Array.isArray(msg.activeStatuses)) li.activeStatuses = msg.activeStatuses;
+    refreshBars();
     return;
   }
   if (msg?.type === 'status_live' && msg.charId) {
@@ -6193,15 +6212,26 @@ function refreshBars() {
   mount.querySelectorAll('.map-hit[data-kind="token"]').forEach((el) => {
     const found = findObj(el.dataset.layer, el.dataset.id);
     if (!found) return;
+    const bars = tokenBarsList(found.obj);
+    const barPlace = ['above', 'over-top', 'over-bottom', 'below'].includes(found.obj.barPlace) ? found.obj.barPlace : 'below';
+    const namePlace = found.obj.namePlace === 'above' ? 'above' : 'below';
+    el.style.setProperty('--bars', String(barPlace === namePlace ? bars.length : 0));
     const auraWrap = el.querySelector('.map-tok-aura-wrap');
     if (auraWrap) auraWrap.innerHTML = tokenAuraHtml(found.obj);
     const box = el.querySelector('.map-tok-bars');
-    if (box) box.innerHTML = barsHtml(found.obj.charId, found.obj.bars);
+    if (box) box.innerHTML = barsHtml(found.obj.charId, bars);
     const badges = el.querySelector('.map-tok-badges');
     if (badges) badges.innerHTML = tokenBadgesHtml(found.obj);
     const ov = el.querySelector('.map-tok-overlay');
     if (ov) ov.innerHTML = tokenOverlayHtml(found.obj);
   });
+  if (M.selectedId && !M.gear) {
+    const pop = $('mapPop');
+    if (pop && !pop.hidden && !pop.querySelector('input:focus')) {
+      M.gearDirty = true;
+      syncPop();
+    }
+  }
 }
 function bind() {
   if (booted) return;
@@ -6828,7 +6858,7 @@ function armMapTimers() {
   presenceCleanTimer = 0;
   if (M.offline) return;
   pollTimer = setInterval(() => { if (!document.hidden && !gesture) reload({ quiet: true }); }, 5000);
-  listTimer = setInterval(() => { if (!document.hidden) fetchLobbyList(true).then(refreshBars); }, 8000);
+  listTimer = setInterval(() => { if (!document.hidden) fetchLobbyList(true).then(refreshBars); }, 4000);
   chatTimer = setInterval(() => { if (M.sideTab === 'chat' && document.visibilityState === 'visible') loadChat(); }, 12000);
   sendMapPresence('ping');
   presenceTimer = setInterval(() => { if (!document.hidden) sendMapPresence('ping'); }, 15000);
@@ -6839,7 +6869,10 @@ function armMapTimers() {
     window.addEventListener('pagehide', leaveNow);
     window.addEventListener('beforeunload', leaveNow);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) sendMapPresence('ping');
+      if (!document.hidden) {
+        sendMapPresence('ping');
+        fetchLobbyList(true).then(refreshBars);
+      }
     });
   }
 }
