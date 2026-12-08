@@ -22,6 +22,9 @@ import {
 import {
   renderPwFxEditor, renderPwFxBadge
 } from '../fx.js';
+import {
+  getTabLayout, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid
+} from '../widgets.js';
 
 export function renderPwCostSelect(kind,it){
   const c=calcPwCost(it), gi=getGroupMspInfo(kind,it);
@@ -1112,8 +1115,9 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
 }
 
 export function renderPwItem(kind,it,idx,listLen,opts={}){
-  const isQuick=UI.pwMode!=='edit'&&UI.pwQuickEditIds instanceof Set&&UI.pwQuickEditIds.has(pwQuickKey(kind,it.id));
-  if(UI.pwMode==='edit'||isQuick) return renderPwCard(kind,it,idx,listLen,{...opts,isQuickEdit:isQuick});
+  const isView=opts.viewMode!==undefined?Boolean(opts.viewMode):(UI.pwMode!=='edit');
+  const isQuick=isView&&UI.pwQuickEditIds instanceof Set&&UI.pwQuickEditIds.has(pwQuickKey(kind,it.id));
+  if(!isView||isQuick) return renderPwCard(kind,it,idx,listLen,{...opts,isQuickEdit:isQuick});
   return renderPwViewCard(kind,it,idx,listLen,opts);
 }
 
@@ -1153,6 +1157,7 @@ export function matchesPwGroupFilter(p){
 export function renderPwGroupList(pwArr,pwCtx={}){
   const fAct=hasActivePwFilter();
   const onlyPw=isOnlyPowersFilter();
+  const isView=pwCtx.viewMode!==undefined?Boolean(pwCtx.viewMode):(UI.pwMode!=='edit');
   return pwArr.map((p,i)=>{
     const pMatches=!fAct||matchesPwItemFilter(p,'power');
     const allLinked=getLinkedAugs(p.id);
@@ -1167,7 +1172,7 @@ export function renderPwGroupList(pwArr,pwCtx={}){
       linked=allLinked.filter(ag=>matchesPwItemFilter(ag,'augment'));
     }
     if(!pMatches&&!linked.length) return '';
-    const spCls=UI.pwMode==='edit'?'space-y-2.5':'space-y-1.5';
+    const spCls=isView?'space-y-1.5':'space-y-2.5';
     if(!pMatches){
       return `<div data-pw-group="${p.id}" class="${spCls} min-w-0 max-w-full">${linked.map((ag,ai)=>renderPwItem('augment',ag,ai,linked.length,{...pwCtx,showParentBadge:true})).join('')}</div>`;
     }
@@ -1389,13 +1394,14 @@ export function renderPwSection(sec,sIdx,sibLen=1,depth=0,pwCtx={}){
     else if(!allSecPowers.length&&allSecFreeAugs.length) secPillTxt=`${allSecFreeAugs.length} ${allSecFreeAugs.length===1?'Augment':'Augmente'}`;
     else secPillTxt=`${allSecPowers.length} ${allSecPowers.length===1?'Kraft':'Kräfte'}`;
   }
-  const isViewMode=UI.pwMode!=='edit';
+  const isViewMode=pwCtx.viewMode!==undefined?Boolean(pwCtx.viewMode):(UI.pwMode!=='edit');
   const freeAugListCls=isViewMode?'space-y-1.5':'space-y-2.5';
+  const wid=`pw_sec:${sec.id}`;
   return `<section data-pw-sec="${sec.id}" class="card min-w-0 max-w-full ${isViewMode?'py-2.5 px-2.5 sm:px-3 space-y-2':'space-y-3'} border-2 bdr-acc ${depth>0?'bg-black/15':''}" ${winStyle}>
     <div class="flex ${isViewMode?'flex-wrap items-center justify-between':'flex-col sm:flex-row sm:items-center sm:justify-between'} gap-2 min-w-0 ${showBody?(isViewMode?'border-b bdr-line pb-1.5':'border-b bdr-line pb-2.5'):''}">
       <div class="flex items-center gap-1.5 min-w-0 ${isViewMode?'flex-1':'w-full sm:flex-1 sm:w-auto sm:min-w-[180px]'}">
         <button type="button" data-action="toggle-sec-collapse" data-id="${sec.id}" aria-expanded="${!sec.collapsed}" data-tip="${sec.collapsed?'Sektion ausklappen':'Sektion einklappen'}" class="btn ${isViewMode?'w-9 h-9 md:w-7 md:h-7':'w-9 h-9 sm:w-7 sm:h-7'} p-0 text-xs font-black shrink-0">${sec.collapsed?'▸':'▾'}</button>
-        ${!isViewMode?`<span draggable="true" data-drag-sec="${sec.id}" data-tip="Ziehen zum Sortieren oder in eine andere Sektion legen" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>`:''}
+        ${!isViewMode&&depth>0?`<span draggable="true" data-drag-sec="${sec.id}" data-tip="Ziehen zum Sortieren oder in eine andere Sektion legen" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>`:''}
         ${depth>0?`<span class="text-xs font-black text-acc shrink-0" data-tip="Untersektion (Ebene ${depth+1})">↳</span>`:''}
         ${isViewMode?`<button type="button" data-action="toggle-sec-collapse" data-id="${sec.id}" ${colStyle} class="flex-1 min-w-0 text-left text-sm sm:text-base font-black truncate py-1 cursor-pointer">${esc(sec.name||'Sektion')}</button>`:`<input data-secf="${sec.id}:name" type="text" value="${esc(sec.name)}" ${colStyle} placeholder="Sektionsname (z.B. Eigenschaften)..." class="inp-line flex-1 min-w-0 text-base font-black"/>`}
       </div>
@@ -1403,17 +1409,17 @@ export function renderPwSection(sec,sIdx,sibLen=1,depth=0,pwCtx={}){
         <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular shrink-0">${secPillTxt}${childSecs.length?` • ${childSecs.length}📁`:''}</span>
         ${sec.filterArt?`<span class="tag text-[10px] py-0.5 px-1.5 shrink-0" data-tip="Hauptaktionsart-Sammler aktiv – im ⋮-Menü ausführbar">🔍 ${esc(sec.filterArt)}</span>`:''}
         ${!isViewMode?`<button type="button" data-action="add-power" data-sec="${sec.id}" class="btn btn-pri py-1.5 sm:py-1 px-2.5 text-xs shrink-0">+ Kraft</button><button type="button" data-action="add-augment" data-sec="${sec.id}" data-tip="Neues alleinstehendes Augment direkt in dieser Sektion anlegen" class="btn border-amber-400 text-amber-500 py-1.5 sm:py-1 px-2.5 text-xs shrink-0">+ Augment</button>`:''}
-        ${!isViewMode&&sibLen>1?`<button type="button" data-action="move-sec" data-id="${sec.id}" data-dir="-1" ${sIdx===0?'disabled':''} data-tip="Sektion nach oben" class="hidden md:inline-flex btn py-1 px-2 text-xs">▲</button><button type="button" data-action="move-sec" data-id="${sec.id}" data-dir="1" ${sIdx===sibLen-1?'disabled':''} data-tip="Sektion nach unten" class="hidden md:inline-flex btn py-1 px-2 text-xs">▼</button>`:''}
         <button type="button" data-action="open-pw-sec-menu" data-id="${sec.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Sektions-Aktionen für ${esc(sec.name||'Sektion')}" data-tip="Verschachteln, Sammler, A–Z, Export, Farben &amp; Löschen" class="btn ${isViewMode?'w-9 h-9 md:w-7 md:h-7 text-sm':'w-9 h-9 sm:w-8 sm:h-8 text-base'} p-0 font-black shrink-0">⋮</button>
+        ${depth===0?renderWidgetCtrlGroup('powers',wid,{compactLabel:true}):''}
       </div>
     </div>
-    ${showBody?((secPowers.length||secFreeAugs.length||childSecs.length)?`<div class="min-w-0 max-w-full ${isViewMode?'space-y-2':'space-y-4 pt-1'}">${secPowers.length?renderPwGroupList(secPowers,pwCtx):''}${secFreeAugs.length?`<div class="${freeAugListCls} min-w-0 max-w-full">${secFreeAugs.map((ag,ai)=>renderPwItem('augment',ag,ai,secFreeAugs.length,pwCtx)).join('')}</div>`:''}${childSecs.length?`<div class="pl-2 sm:pl-5 border-l-2 bdr-acc min-w-0 max-w-full ${isViewMode?'space-y-2':''}">${childSecs.map((cs,ci)=>(isViewMode?'':renderPwSecSlot(sec.id,cs.id))+renderPwSection(cs,ci,childSecs.length,depth+1,pwCtx)).join('')}${isViewMode?'':renderPwSecSlot(sec.id,'')}</div>`:''}</div>`:`<div class="subcard border-dashed text-center py-4 text-xs t-mut">${isViewMode?'Keine Kräfte oder Augmente in dieser Sektion.':'Klicke auf „+ Kraft“, „+ Augment“ oder nutze das ⋮-Menü (Sammler / Untersektion). Auf dem Desktop klappt auch Drag &amp; Drop an ⠿.'}</div>`):''}
+    ${showBody?((secPowers.length||secFreeAugs.length||childSecs.length)?`<div class="min-w-0 max-w-full ${isViewMode?'space-y-2':'space-y-4 pt-1'}">${secPowers.length?renderPwGroupList(secPowers,pwCtx):''}${secFreeAugs.length?`<div class="${freeAugListCls} min-w-0 max-w-full">${secFreeAugs.map((ag,ai)=>renderPwItem('augment',ag,ai,secFreeAugs.length,pwCtx)).join('')}</div>`:''}${childSecs.length?`<div class="pl-2 sm:pl-5 border-l-2 bdr-acc min-w-0 max-w-full ${isViewMode?'space-y-2':''}">${childSecs.map((cs,ci)=>(isViewMode?'':renderPwSecSlot(sec.id,cs.id))+renderPwSection(cs,ci,childSecs.length,depth+1,pwCtx)).join('')}${isViewMode?'':renderPwSecSlot(sec.id,'')}</div>`:''}</div>`:`<div class="subcard border-dashed text-center py-4 text-xs t-mut">${isViewMode?'Keine Kräfte oder Augmente in dieser Sektion.':'Klicke auf „+ Kraft“, „+ Augment“ oder nutze das ⋮-Menü (Sammler / Untersektion).'}</div>`):''}
   </section>`;
 }
 
 export function tplPowers(){
   const P=calcProg(), fAct=hasActivePwFilter(), fCnt=getPwFilterCnt();
-  const pwCtx={
+  const basePwCtx={
     M:calcActiveMods(),
     statGroups:getStatGroups(),
     sortedSkills:[...(S.skills||[])].filter(s=>s&&String(s.name||'').trim()).sort((a,b)=>String(a.name).trim().localeCompare(String(b.name).trim(),'de')),
@@ -1480,32 +1486,73 @@ export function tplPowers(){
       <div class="flex flex-wrap gap-1.5 min-w-0">${allPwTags.map(tg=>{const on=(UI.pwFilterTags||[]).includes(tg), tTip=getPwTermTip(tg);return `<button type="button" data-action="toggle-pw-filter-opt" data-fkind="tag" data-fval="${esc(tg)}" ${tTip?`data-tip="${esc(tTip)}"`:''} class="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-lg border cursor-pointer select-none transition-colors min-w-0 max-w-full text-left ${on?'bdr-acc bg-acc-soft text-acc font-extrabold':'bdr-line bg-black/20 hover:border-sky-400/50'}"><span class="text-xs leading-none shrink-0">${on?'☑':'☐'}</span><span class="min-w-0 break-words">${esc(tg)}</span></button>`;}).join('')}</div>
     </div>`:''}
   </div>`:'';
-  const rawRootSecs=S.powerSections.filter(s=>!s.parentSectionId||!S.powerSections.some(p=>p.id===s.parentSectionId));
-  const rootSecs=fAct&&!onlyAugs?rawRootSecs.filter(s=>secHasFilteredPowers(s.id)):rawRootSecs;
   const onlyAugsLinked=onlyAugs?S.powers.flatMap(p=>getLinkedAugs(p.id)).filter(ag=>matchesPwItemFilter(ag,'augment')):[];
-  const isViewMode=UI.pwMode!=='edit';
-  const listSpaceCls=isViewMode?'space-y-1.5':'space-y-2.5';
-  const modeToggleHtml=`<div class="inline-flex items-center rounded-lg p-0.5 bg-black/25 border bdr-line text-xs shrink-0" role="group" aria-label="Kräfte-Darstellungsmodus">
-    <button type="button" data-action="set-pw-mode" data-mode="view" aria-pressed="${isViewMode?'true':'false'}" data-tip="Kompakte Lese- &amp; Spielansicht (einzelne Karten per ✏️ bearbeitbar)" class="px-2.5 py-1 rounded-md font-extrabold transition-colors whitespace-nowrap ${isViewMode?'btn-pri':'t-mut hover:text-acc'}">👁️ Ansicht</button>
-    <button type="button" data-action="set-pw-mode" data-mode="edit" aria-pressed="${!isViewMode?'true':'false'}" data-tip="Vollständiger Bearbeitungsmodus mit allen Eingabefeldern &amp; Baukasten" class="px-2.5 py-1 rounded-md font-extrabold transition-colors whitespace-nowrap ${!isViewMode?'btn-pri':'t-mut hover:text-acc'}">✏️ Bearbeiten</button>
-  </div>`;
-  const onlyAugsListHtml=onlyAugs&&(onlyAugsLinked.length||unlinked.length)?`<section class="${isViewMode?'space-y-2':'space-y-3'}">
+  const isGlobalView=UI.pwMode!=='edit';
+  const listSpaceCls=isGlobalView?'space-y-1.5':'space-y-2.5';
+  const onlyAugsListHtml=onlyAugs&&(onlyAugsLinked.length||unlinked.length)?`<section class="${isGlobalView?'space-y-2':'space-y-3'}">
     <div class="flex flex-wrap items-center justify-between gap-2 px-1">
       <h3 class="text-sm font-extrabold text-amber-400">Augmente – Trefferliste (${onlyAugsLinked.length+unlinked.length})</h3>
       <span class="text-[11px] t-mut tabular">${onlyAugsLinked.length} gebunden • ${unlinked.length} ungebunden</span>
     </div>
     ${onlyAugsLinked.length?`<div class="${listSpaceCls}">${onlyAugsLinked.map(ag=>{
       const sibs=getLinkedAugs(ag.parentPowerId);
-      return renderPwItem('augment',ag,sibs.indexOf(ag),sibs.length,{...pwCtx,showParentBadge:true});
+      return renderPwItem('augment',ag,sibs.indexOf(ag),sibs.length,{...basePwCtx,viewMode:isGlobalView,showParentBadge:true});
     }).join('')}</div>`:''}
-    ${unlinked.length?`<div class="${listSpaceCls} ${onlyAugsLinked.length?'pt-2':''}">${onlyAugsLinked.length?`<div class="text-xs font-extrabold text-amber-400/90 px-1">Ungebundene Augmente (${unlinked.length})</div>`:''}${unlinked.map((ag,ai)=>renderPwItem('augment',ag,ai,unlinked.length,{...pwCtx,showSecBadge:true})).join('')}</div>`:''}
+    ${unlinked.length?`<div class="${listSpaceCls} ${onlyAugsLinked.length?'pt-2':''}">${onlyAugsLinked.length?`<div class="text-xs font-extrabold text-amber-400/90 px-1">Ungebundene Augmente (${unlinked.length})</div>`:''}${unlinked.map((ag,ai)=>renderPwItem('augment',ag,ai,unlinked.length,{...basePwCtx,viewMode:isGlobalView,showSecBadge:true})).join('')}</div>`:''}
   </section>`:'';
-  return `<section class="card space-y-3"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div class="flex flex-wrap items-center gap-3 min-w-0"><div><h2 class="text-base sm:text-lg font-extrabold cursor-help" data-tip="Erstelle beliebige Sektionen (Ordner), ziehe Kräfte am Viereck ⠿ hinein oder sammle Kräfte nach Art.\nÜber 🎨 (Textfarbe) und 🪟 (Fensterfarbe) lassen sich Kräfte, Augmente und Sektionen frei einfärben.">Kräfte &amp; Augmente</h2><p class="text-xs t-mut">Aktuelle Kosten: <strong id="pwSummaryHdr" class="text-acc">${P.pwSp} SP${P.pwMsp?` + ${P.pwMsp} MsP`:''}</strong></p></div>${modeToggleHtml}</div><div class="flex flex-wrap items-center gap-2"><button type="button" data-action="toggle-pw-filter" data-tip="Kräfte &amp; Augmente nach Typ, Hauptaktionsart, Aktionsunterarten, Lernkosten-Stufe oder Tags live filtern" class="btn py-1 px-2.5 text-xs ${(UI.pwFilterOpen||fAct)?'bdr-acc bg-acc-soft text-acc font-extrabold':''}">🔍 Filter${fAct?` (${fCnt})`:''} ${UI.pwFilterOpen?'▴':'▾'}</button>${fAct&&!UI.pwFilterOpen?`<button type="button" data-action="reset-pw-filter" data-tip="Aktiven Kräfte-Filter zurücksetzen" class="btn btn-err py-1 px-2 text-xs">✕</button>`:''}${hasAny?`<button type="button" data-action="collapse-all-pw" data-val="1" class="btn py-1 px-2.5 text-xs">▸ Alle einklappen</button><button type="button" data-action="collapse-all-pw" data-val="0" class="btn py-1 px-2.5 text-xs">▾ Alle ausklappen</button>`:''}<button type="button" data-action="open-pw-library" data-tip="Server-Bibliothek durchsuchen, Basisaktionen abrufen oder lokale .json-Pakete importieren" class="btn bg-acc-soft bdr-acc text-acc">📚 Bibliothek / Import</button><button type="button" data-action="export-pw-all" data-tip="Alle Kräfte, Augmente &amp; Sektionen als .json-Paket herunterladen" class="btn">📤 Export</button><button type="button" data-action="add-pw-section" class="btn bg-acc-soft bdr-acc text-acc">+ Sektion</button><button type="button" data-action="add-power" class="btn btn-pri">+ Kraft</button><button type="button" data-action="add-augment" class="btn border-amber-400 text-amber-500">+ Freies Augment</button></div></div>${filterMenuHtml}${activeTagsHtml}</section>
+
+  const lay=getTabLayout('powers',S);
+  const visibleItems=lay.items.filter(x=>x.visible);
+
+  const renderPowerWidget=(item)=>{
+    const wView=item.mode==='view';
+    const ctx={...basePwCtx,viewMode:wView};
+    if(item.id.startsWith('pw_sec:')){
+      const secId=item.id.slice(7);
+      const sec=S.powerSections.find(s=>s.id===secId);
+      if(!sec) return '';
+      if(fAct&&!secHasFilteredPowers(sec.id)) return '';
+      return renderPwSection(sec,0,1,0,ctx);
+    }
+    if(item.id==='pw_unsec'){
+      if(unsecPowers.length){
+        return `<section data-pw-sec="" class="card min-w-0 max-w-full ${wView?'py-2.5 px-2.5 sm:px-3 space-y-2':'space-y-3'}">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <h3 class="text-sm font-extrabold ${S.powerSections.length?'t-mut':''}">${S.powerSections.length?'Kräfte ohne Sektion':'✨ Kräfte'}</h3>
+              <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular">${fAct?`${unsecPowers.length}/${allUnsecPowers.length}`:unsecPowers.length}</span>
+            </div>
+            ${renderWidgetCtrlGroup('powers','pw_unsec',{compactLabel:true})}
+          </div>
+          <div class="${wView?'space-y-1.5':'space-y-3'}">${renderPwGroupList(unsecPowers,ctx)}</div>
+        </section>`;
+      }
+      if(S.powerSections.length&&(S.powers.length||S.augments.length)&&!fAct&&!wView){
+        return `<div data-pw-sec="" class="subcard border-dashed text-center py-3 text-xs t-mut">Hierher ziehen, um eine Kraft oder ein freies Augment aus einer Sektion herauszulösen</div>`;
+      }
+      return '';
+    }
+    if(item.id==='pw_free_augs'){
+      if(!rootUnlinked.length) return '';
+      return `<section data-pw-sec="" class="card min-w-0 max-w-full ${wView?'py-2.5 px-2.5 sm:px-3 space-y-2':'space-y-3'} border border-amber-500/40">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <h3 class="text-sm font-extrabold text-amber-400">${S.powerSections.length?'Freie Augmente ohne Sektion':'Ungebundene Augmente'}</h3>
+            <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular">${fAct?`${rootUnlinked.length}/${allRootUnlinked.length}`:rootUnlinked.length}</span>
+          </div>
+          ${renderWidgetCtrlGroup('powers','pw_free_augs',{compactLabel:true})}
+        </div>
+        <div class="${wView?'space-y-1.5':'space-y-2.5'}">${rootUnlinked.map((ag,ai)=>renderPwItem('augment',ag,ai,rootUnlinked.length,ctx)).join('')}</div>
+      </section>`;
+    }
+    return '';
+  };
+
+  return `${renderTabWidgetBar('powers',{label:'Kräfte & Augmente',extraLeftHtml:`<span class="text-xs t-mut hidden md:inline"><strong id="pwSummaryHdr" class="text-acc tabular">${P.pwSp} SP${P.pwMsp?` + ${P.pwMsp} MsP`:''}</strong></span>`})}
+  <section class="card space-y-3"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><div class="flex flex-wrap items-center gap-2 min-w-0"><h2 class="text-base sm:text-lg font-extrabold cursor-help" data-tip="Erstelle Sektionen, passe Fensterbreiten am rechten Rand oder über ⚙️ an und wechsle pro Bereich zwischen Kompakt/Ansicht und Bearbeitung.">Kräfte &amp; Augmente</h2><span class="text-xs t-mut md:hidden"><strong class="text-acc tabular">${P.pwSp} SP${P.pwMsp?` + ${P.pwMsp} MsP`:''}</strong></span></div><div class="flex flex-wrap items-center gap-1.5"><button type="button" data-action="toggle-pw-filter" data-tip="Kräfte &amp; Augmente nach Typ, Hauptaktionsart, Aktionsunterarten, Lernkosten-Stufe oder Tags live filtern" class="btn py-1 px-2.5 text-xs ${(UI.pwFilterOpen||fAct)?'bdr-acc bg-acc-soft text-acc font-extrabold':''}">🔍 Filter${fAct?` (${fCnt})`:''} ${UI.pwFilterOpen?'▴':'▾'}</button>${fAct&&!UI.pwFilterOpen?`<button type="button" data-action="reset-pw-filter" data-tip="Aktiven Kräfte-Filter zurücksetzen" class="btn btn-err py-1 px-2 text-xs">✕</button>`:''}${hasAny?`<button type="button" data-action="collapse-all-pw" data-val="1" class="btn py-1 px-2 text-xs">▸ Alle zu</button><button type="button" data-action="collapse-all-pw" data-val="0" class="btn py-1 px-2 text-xs">▾ Alle auf</button>`:''}<button type="button" data-action="open-pw-library" data-tip="Server-Bibliothek durchsuchen, Basisaktionen abrufen oder lokale .json-Pakete importieren" class="btn py-1 px-2.5 text-xs bg-acc-soft bdr-acc text-acc">📚 Bibliothek</button><button type="button" data-action="export-pw-all" data-tip="Alle Kräfte, Augmente &amp; Sektionen als .json-Paket herunterladen" class="btn py-1 px-2 text-xs">📤 Export</button><button type="button" data-action="add-pw-section" class="btn py-1 px-2.5 text-xs bg-acc-soft bdr-acc text-acc">+ Sektion</button><button type="button" data-action="add-power" class="btn btn-pri py-1 px-2.5 text-xs">+ Kraft</button><button type="button" data-action="add-augment" class="btn py-1 px-2.5 text-xs border-amber-400 text-amber-500">+ Augment</button></div></div>${filterMenuHtml}${activeTagsHtml}</section>
   ${!hasAny?`<div class="card text-center py-8 space-y-2.5 text-xs t-mut"><div class="font-extrabold text-sm text-acc">Noch keine Sektionen, Kräfte oder Augmente vorhanden.</div><div>Über die Bibliothek kannst du bei Bedarf Basisaktionen, Vorlagen vom Server oder eigene .json-Pakete importieren.</div><div class="pt-1"><button type="button" data-action="open-pw-library" class="btn btn-pri py-1.5 px-3.5 text-xs">📚 Bibliothek / Import öffnen</button></div></div>`:''}
   ${fAct&&totalMatchedCnt===0?`<div class="card text-center py-8 space-y-2 text-xs t-mut"><div class="font-extrabold text-sm text-acc">Keine Kräfte oder Augmente mit Überschneidung zum gewählten Filter gefunden.</div><div>Passe die Filterauswahl oben an oder setze den Filter zurück.</div><div><button type="button" data-action="reset-pw-filter" class="btn btn-pri py-1 px-3 text-xs mt-1">↺ Filter zurücksetzen</button></div></div>`:''}
-  ${onlyAugs?onlyAugsListHtml:`${rootSecs.length?`<div class="${isViewMode?'space-y-2.5':'pw-sec-list'}">${rootSecs.map((sec,sIdx)=>(isViewMode?'':renderPwSecSlot('',sec.id))+renderPwSection(sec,sIdx,rootSecs.length,0,pwCtx)).join('')}${isViewMode?'':renderPwSecSlot('','')}</div>`:''}
-  ${unsecPowers.length?`<div data-pw-sec="" class="${isViewMode?'space-y-2':'space-y-5'} ${rootSecs.length?'pt-2':''}">${S.powerSections.length?`<div class="flex items-center justify-between px-1"><h3 class="text-sm font-extrabold t-mut">Kräfte ohne Sektion (${fAct?`${unsecPowers.length}/${allUnsecPowers.length}`:unsecPowers.length})</h3>${isViewMode?'':'<span class="text-[11px] t-mut">Hierher ziehen zum Herauslösen aus einer Sektion</span>'}</div>`:''}${renderPwGroupList(unsecPowers,pwCtx)}</div>`:(S.powerSections.length&&(S.powers.length||S.augments.length)&&!fAct&&(!isViewMode||(!rootUnlinked.length&&allUnlinked.length&&!isMobileLayout()))?`<div data-pw-sec="" class="subcard border-dashed text-center py-3 text-xs t-mut">Hierher ziehen, um eine Kraft oder ein freies Augment aus einer Sektion herauszulösen</div>`:'')}
-  ${rootUnlinked.length?`<section data-pw-sec="" class="${isViewMode?'space-y-1.5':'space-y-3'} pt-2"><h3 class="text-sm font-extrabold text-amber-400 px-1">${S.powerSections.length?'Freie Augmente ohne Sektion':'Ungebundene Augmente'} (${fAct?`${rootUnlinked.length}/${allRootUnlinked.length}`:rootUnlinked.length})</h3>${rootUnlinked.map((ag,ai)=>renderPwItem('augment',ag,ai,rootUnlinked.length,pwCtx)).join('')}</section>`:''}`}`;
+  ${onlyAugs?onlyAugsListHtml:(hasAny?renderWidgetGrid('powers',visibleItems,renderPowerWidget):'')}`;
 }
 
 export function spendResource(kind,id){
