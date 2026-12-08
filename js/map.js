@@ -436,6 +436,84 @@ function snapPos(box, free) {
     h: box.h
   };
 }
+function snapResizeBox(origBox, live, handle, free) {
+  if (free || !handle) {
+    return {
+      x: Math.round(live.x),
+      y: Math.round(live.y),
+      w: Math.max(16, Math.round(live.w)),
+      h: Math.max(16, Math.round(live.h))
+    };
+  }
+  const b = origBox || live;
+  const ax = handle.includes('w') ? (b.x + b.w) : b.x;
+  const ay = handle.includes('n') ? (b.y + b.h) : b.y;
+  if (handle.length === 1) {
+    let x = live.x;
+    let y = live.y;
+    let w = live.w;
+    let h = live.h;
+    const minW = b.w < CELL ? 16 : CELL;
+    const minH = b.h < CELL ? 16 : CELL;
+    if (handle === 'e') {
+      const right = Math.round((live.x + live.w) / CELL) * CELL;
+      w = Math.max(minW, right - ax);
+      x = ax;
+    } else if (handle === 'w') {
+      const left = Math.round(live.x / CELL) * CELL;
+      w = Math.max(minW, ax - left);
+      x = ax - w;
+    } else if (handle === 's') {
+      const bottom = Math.round((live.y + live.h) / CELL) * CELL;
+      h = Math.max(minH, bottom - ay);
+      y = ay;
+    } else if (handle === 'n') {
+      const top = Math.round(live.y / CELL) * CELL;
+      h = Math.max(minH, ay - top);
+      y = ay - h;
+    }
+    return { x: Math.round(x), y: Math.round(y), w: Math.max(16, Math.round(w)), h: Math.max(16, Math.round(h)) };
+  }
+  const ratio = (b.w > 0 && b.h > 0) ? (b.w / b.h) : 1;
+  const mx = handle.includes('w') ? live.x : (live.x + live.w);
+  const my = handle.includes('n') ? live.y : (live.y + live.h);
+  const snapX = Math.round(mx / CELL) * CELL;
+  let wA = handle.includes('w') ? (ax - snapX) : (snapX - ax);
+  if (wA < 16) wA = CELL;
+  let hA = wA / ratio;
+  const yEdgeA = handle.includes('n') ? (ay - hA) : (ay + hA);
+  const ySnapA = Math.round(yEdgeA / CELL) * CELL;
+  const gridErrA = Math.abs(yEdgeA - ySnapA);
+  const distA = Math.hypot(wA - live.w, hA - live.h);
+
+  const snapY = Math.round(my / CELL) * CELL;
+  let hB = handle.includes('n') ? (ay - snapY) : (snapY - ay);
+  if (hB < 16) hB = CELL;
+  let wB = hB * ratio;
+  const xEdgeB = handle.includes('w') ? (ax - wB) : (ax + wB);
+  const xSnapB = Math.round(xEdgeB / CELL) * CELL;
+  const gridErrB = Math.abs(xEdgeB - xSnapB);
+  const distB = Math.hypot(wB - live.w, hB - live.h);
+
+  const pickA = Math.abs(distA - distB) <= 6 ? (gridErrA <= gridErrB) : (distA <= distB);
+  let finalW = pickA ? wA : wB;
+  let finalH = pickA ? hA : hB;
+  if (pickA && gridErrA <= 4) {
+    const snappedH = handle.includes('n') ? (ay - ySnapA) : (ySnapA - ay);
+    if (snappedH >= 16) finalH = snappedH;
+  } else if (!pickA && gridErrB <= 4) {
+    const snappedW = handle.includes('w') ? (ax - xSnapB) : (xSnapB - ax);
+    if (snappedW >= 16) finalW = snappedW;
+  }
+  const x = handle.includes('w') ? (ax - finalW) : ax;
+  const y = handle.includes('n') ? (ay - finalH) : ay;
+  return {
+    x: Math.round(x),
+    y: Math.round(y),
+    w: Math.max(16, Math.round(finalW)),
+    h: Math.max(16, Math.round(finalH))
+  };
+}
 function boxOf(obj, kind) {
   if (kind === 'token') return tokenBox(obj);
   if (hasPointGeom(obj, kind)) {
@@ -2963,13 +3041,16 @@ function placeToken(charId, label, at, extra = {}) {
 function placeImage(at) {
   const pending = M.place;
   if (!pending || pending.kind !== 'image') return;
+  const rawX = at.x - pending.w / 2;
+  const rawY = at.y - pending.h / 2;
+  const gridOn = Boolean(M.scene?.settings?.gridOn);
   const image = {
     id: newId('imo_'),
     imgId: pending.imgId,
-    x: at.x - pending.w / 2,
-    y: at.y - pending.h / 2,
-    w: pending.w,
-    h: pending.h,
+    x: gridOn ? Math.round(rawX / CELL) * CELL : Math.round(rawX),
+    y: gridOn ? Math.round(rawY / CELL) * CELL : Math.round(rawY),
+    w: Math.max(16, Math.round(pending.w)),
+    h: Math.max(16, Math.round(pending.h)),
     z: nextTopZ(M.layer),
     rot: 0,
     seq: 1,
@@ -3959,11 +4040,19 @@ function onPointerMove(e) {
       if (handle.includes('w')) { w = Math.max(16, b.x + b.w - world.x); x = b.x + b.w - w; }
       if (handle.includes('n')) { h = Math.max(16, b.y + b.h - world.y); y = b.y + b.h - h; }
       if (handle.length === 2) {
-        const side = Math.max(w, h);
-        if (handle.includes('w')) x = b.x + b.w - side;
-        if (handle.includes('n')) y = b.y + b.h - side;
-        w = side;
-        h = side;
+        const ax = handle.includes('w') ? (b.x + b.w) : b.x;
+        const ay = handle.includes('n') ? (b.y + b.h) : b.y;
+        const rawW = Math.max(16, handle.includes('w') ? (ax - world.x) : (world.x - ax));
+        const rawH = Math.max(16, handle.includes('n') ? (ay - world.y) : (world.y - ay));
+        const bw = Math.max(1, b.w);
+        const bh = Math.max(1, b.h);
+        const minScale = Math.max(16 / bw, 16 / bh);
+        const projScale = (rawW * bw + rawH * bh) / (bw * bw + bh * bh);
+        const scale = Math.max(minScale, projScale);
+        w = bw * scale;
+        h = bh * scale;
+        x = handle.includes('w') ? (ax - w) : ax;
+        y = handle.includes('n') ? (ay - h) : ay;
       }
       if (hasPointGeom(found.obj, found.kind) && gesture.points0) fitStroke(found.obj, gesture.points0, { x, y, w, h });
       else { found.obj.x = x; found.obj.y = y; found.obj.w = w; found.obj.h = h; }
@@ -4339,7 +4428,8 @@ function finishPointer(e) {
     if (found && g.moved) {
       if (g.type === 'resize' && !hasPointGeom(found.obj, found.kind)) {
         const live = boxOf(found.obj, found.kind);
-        writeBox(found.obj, found.kind, { x: Math.round(live.x), y: Math.round(live.y), w: Math.max(16, Math.round(live.w)), h: Math.max(16, Math.round(live.h)) });
+        const snapped = snapResizeBox(g.box, live, g.handle, e.altKey || !M.scene?.settings?.gridOn);
+        writeBox(found.obj, found.kind, snapped);
       }
       found.obj.seq = (found.obj.seq || 0) + 1;
       if (g.before) pushUndo([{ layer: g.layer, id: g.id, kind: g.kind, obj: g.before }]);
@@ -6062,7 +6152,13 @@ function bind() {
         const loaded = await post({ action: 'image', imgId: data.id });
         if (loaded?.ok) M.images.set(data.id, loaded.dataUrl);
       }
-      M.place = { kind: 'image', imgId: data.id, w: 256, h: 256 };
+      const url = M.images.get(data.id) || '';
+      const dim = url ? await measureUrl(url) : { w: 256, h: 256 };
+      const long = Math.max(dim.w, dim.h, 1);
+      const scale = Math.min(1, (6 * CELL) / long);
+      const w = Math.max(32, Math.round(dim.w * scale));
+      const h = Math.max(32, Math.round(dim.h * scale));
+      M.place = { kind: 'image', imgId: data.id, w, h, natW: dim.w, natH: dim.h };
       placeImage(at);
       return;
     }
