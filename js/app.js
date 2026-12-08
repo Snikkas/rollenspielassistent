@@ -64,6 +64,12 @@ import {
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
 } from './modals.js';
+import {
+  OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled
+} from './state.js';
+import {
+  toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetCatalogMenu, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgResizePointerDown
+} from './widgets.js';
 
 function resolveStatusSpecHost(owner, id){
   if(owner==='power'||owner==='augment'){
@@ -410,7 +416,102 @@ document.addEventListener('click',async e=>{
   if(act==='open-fbadmin-win'){ if(CLOUD.isAdmin){ UI.modal=null; FBW.open=true; if(!hasSavedWinPref('fbadmin')) FBW.floating=true; bringWinToFront('fbadmin'); renderModal(); renderFbAdminWin(); fetchFeedback(false); } return; }
   if(act==='close-fbadmin'){ FBW.open=false; renderFbAdminWin(); return; }
   switch(act){
-    case 'switch-tab': closeCtxMenu({silent:true}); UI.mobileHdrOpen=false; S.activeTab=el.dataset.tab; UI.openPwMenu=''; UI.confirmDelId=null; UI.confirmDelExSecId=null; saveLastActiveTab(S.charId,S.activeTab); applyTheme(); renderHeader(); renderMain(); save(false); break;
+    case 'switch-tab': closeCtxMenu({silent:true}); UI.mobileHdrOpen=false; UI.confirmResetTabLayout=''; S.activeTab=el.dataset.tab; UI.openPwMenu=''; UI.confirmDelId=null; UI.confirmDelExSecId=null; saveLastActiveTab(S.charId,S.activeTab); applyTheme(); renderHeader(); renderMain(); save(false); break;
+    case 'wg-toggle-mode': {
+      const tab=String(el.dataset.tab||'').trim(), wid=String(el.dataset.wid||'').trim();
+      if(tab&&wid) toggleWidgetMode(tab,wid);
+      break;
+    }
+    case 'wg-tab-mode': {
+      const tab=String(el.dataset.tab||'').trim(), mode=el.dataset.mode==='view'?'view':'edit';
+      if(tab) setAllTabWidgetsMode(tab,mode);
+      break;
+    }
+    case 'wg-menu': {
+      const tab=String(el.dataset.tab||'').trim(), wid=String(el.dataset.wid||'').trim();
+      if(tab&&wid) openWidgetGearMenu(el,tab,wid);
+      break;
+    }
+    case 'wg-catalog': {
+      const tab=String(el.dataset.tab||'').trim();
+      if(tab) openWidgetCatalogMenu(el,tab);
+      break;
+    }
+    case 'wg-reset-ask': {
+      UI.confirmResetTabLayout=String(el.dataset.tab||'').trim();
+      renderMain();
+      break;
+    }
+    case 'wg-reset-cancel': {
+      UI.confirmResetTabLayout='';
+      renderMain();
+      break;
+    }
+    case 'wg-reset-confirm': {
+      const tab=String(el.dataset.tab||'').trim();
+      if(tab) resetTabLayout(tab);
+      break;
+    }
+    case 'toggle-inv-edit-exp': {
+      const iid=String(el.dataset.id||'').trim();
+      if(!iid) break;
+      if(!UI.invEditExp) UI.invEditExp={};
+      UI.invEditExp[iid]=!UI.invEditExp[iid];
+      renderMain();
+      break;
+    }
+    case 'toggle-opt-status': {
+      const k=String(el.dataset.key||'').trim();
+      if(!OPTIONAL_STATUS_KEYS.includes(k)) break;
+      const cur=getEnabledOptionalStatusKeys(S).includes(k);
+      setOptionalStatusEnabled(k,!cur,S);
+      if(cur&&S.statusEffects?.[k]?.active){
+        withPoolSync(()=>{ S.statusEffects[k].active=false; S.statusEffects[k].failCount=0; });
+        detachStatusTimer(k,S);
+      }
+      invalidateModsCache(); syncDiceFromSheet(); renderMain(); renderHeader(); if(D.open) renderDice(); save();
+      break;
+    }
+    case 'open-status-add-menu': {
+      const openStAddMenu=(anchor,forceOpen=false)=>{
+        const enabled=new Set(getEnabledOptionalStatusKeys(S));
+        const optDefs=STATUS_DEFS.filter(d=>d.extended);
+        const items=[
+          {type:'label',label:'Optionale System-Statuseffekte (pro Bogen)'},
+          ...optDefs.map(d=>{
+            const on=enabled.has(d.k);
+            return {
+              icon:d.k==='unruhe'?'🌙':d.k==='nass'?'💧':'⚡',
+              label:d.name,
+              sub:d.summaryBadge||d.desc,
+              tip:d.desc,
+              badge:on?'✓ Im Bogen':'+ Hinzufügen',
+              active:on,
+              keepOpen:true,
+              onClick:()=>{
+                setOptionalStatusEnabled(d.k,!on,S);
+                if(on&&S.statusEffects?.[d.k]?.active){
+                  withPoolSync(()=>{ S.statusEffects[d.k].active=false; S.statusEffects[d.k].failCount=0; });
+                  detachStatusTimer(d.k,S);
+                }
+                invalidateModsCache(); syncDiceFromSheet(); renderMain(); renderHeader(); if(D.open) renderDice(); save();
+                const fresh=document.querySelector('[data-action="open-status-add-menu"]');
+                openStAddMenu(fresh||anchor,true);
+              }
+            };
+          }),
+          {sep:true},
+          {type:'label',label:'Benutzerdefinierte Statuseffekte & Vorlagen'},
+          {icon:'✨',label:'+ Neuen Statuseffekt erstellen',sub:'Eigenen Statuseffekt mit Text oder Regel-Bausteinen bauen',action:'open-cust-st-editor',dataset:{key:''}},
+          {icon:'📋',label:`Vorlagen importieren (${CUSTOM_STATUS_TEMPLATES.length})`,sub:'Fertige Effekte wie Frost, Regeneration, Schutz, Blenden …',action:'open-cust-st-templates'},
+          {icon:'📥',label:'Statuseffekte aus JSON importieren',action:'import-cust-st'},
+          ...((Array.isArray(S.customStatusDefs)&&S.customStatusDefs.length)?[{icon:'📤',label:'Eigene Statuseffekte exportieren',action:'export-cust-st'}]:[])
+        ];
+        openCtxMenu({key:'status-add-menu',title:'✨ Statuseffekte konfigurieren',anchorEl:anchor,align:'right',minWidth:285,forceOpen,showClose:true,items});
+      };
+      openStAddMenu(el,false);
+      break;
+    }
     case 'rest-simple': performSimpleRest(); break;
     case 'rest-full': performFullRest(); broadcastSheetStatuses(S); break;
     case 'set-phase':{
@@ -2967,8 +3068,8 @@ document.addEventListener('click',async e=>{
       if(S.equipSecMeta?.ammos) S.equipSecMeta.ammos.collapsed=false;
       renderMain(); if(UI.modal==='ammoList') renderModal(); save(); break;
     }
-    case 'show-ammo-panel': S.ammoPanel=true; if(S.equipSecMeta?.ammos) S.equipSecMeta.ammos.collapsed=false; renderMain(); save(false); break;
-    case 'hide-ammo-panel': S.ammoPanel=false; renderMain(); save(false); break;
+    case 'show-ammo-panel': S.ammoPanel=true; if(S.equipSecMeta?.ammos) S.equipSecMeta.ammos.collapsed=false; setWidgetVisible('equipment','eq_ammos',true); break;
+    case 'hide-ammo-panel': S.ammoPanel=false; setWidgetVisible('equipment','eq_ammos',false); break;
     case 'quick-new-ammo': {
       S.ammoPanel=true;
       const na=makeAmmo(`Munition #${S.ammos.length+1}`,20);
@@ -7005,6 +7106,7 @@ document.addEventListener('input',e=>{
 
 let activePnResize=null;
 document.addEventListener('pointerdown',e=>{
+  if(handleWgResizePointerDown(e)) return;
   const pnBox=e.target?.closest?.('[data-pn-boxh]');
   if(pnBox){
     activePnResize={el:pnBox,key:String(pnBox.dataset.pnBoxh||'').trim(),startH:pnBox.offsetHeight};
@@ -8216,7 +8318,7 @@ document.addEventListener('submit',e=>{
   }
 });
 
-const isAnyDragging=()=>Boolean(dragPwId||dragAugId||dragSecId||dragSkSecId||dragSkId||dragChrPw||dragChrSec||dragEqSec||dragEqItem||dragInvSecId||dragInvItemId||dragCampId||dragCnPageId||dragCnFolderId||dragEnemyId||dragToken);
+const isAnyDragging=()=>Boolean(isWgDragging()||dragPwId||dragAugId||dragSecId||dragSkSecId||dragSkId||dragChrPw||dragChrSec||dragEqSec||dragEqItem||dragInvSecId||dragInvItemId||dragCampId||dragCnPageId||dragCnFolderId||dragEnemyId||dragToken);
 function stopDragAutoScroll(){
   dragMouseY=null;
   if(dragScrollRaf){cancelAnimationFrame(dragScrollRaf);dragScrollRaf=null;}
@@ -8317,6 +8419,7 @@ document.addEventListener('wheel',ev=>{
 
 document.addEventListener('dragstart',e=>{
   dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope=''; dragToken='';
+  if(handleWgDragStart(e)){dragMouseY=e.clientY;startDragAutoScroll();return;}
   const tmEl=e.target.closest?.('[data-drag-tmarker]');
   if(tmEl&&UI.modal==='tokenMarkers'&&canManageIconsOrMarkers()){
     if(e.target.closest('input,button')){e.preventDefault();return;}
@@ -8418,6 +8521,7 @@ function placeInvSection(secId,newParentId,beforeSecId,afterSecId){
   return true;
 }
 document.addEventListener('dragend',()=>{
+  handleWgDragEnd();
   stopDragAutoScroll();
   clearPwSecDropIndicators();
   document.querySelectorAll('.sk-drop-over').forEach(x=>x.classList.remove('sk-drop-over'));
@@ -8429,6 +8533,7 @@ document.addEventListener('dragend',()=>{
   dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragToken='';
 });
 document.addEventListener('dragover',e=>{
+  if(handleWgDragOver(e)){dragMouseY=e.clientY;startDragAutoScroll();return;}
   if(dragEnemyId){
     const dropFld=e.target?.closest?.('[data-enemy-folder-drop]');
     if(dropFld && (dropFld.dataset.dropScope||'__templates__')===dragEnemyScope){
@@ -8700,6 +8805,7 @@ document.addEventListener('dragleave',e=>{
   ['[data-sk-row]','[data-chr-pw]','[data-drop-cnpage]'].forEach(sel=>{const x=e.target.closest?.(sel);if(x)x.classList.remove('sk-drop-over');});
 });
 document.addEventListener('drop',e=>{
+  if(handleWgDrop(e)){stopDragAutoScroll();return;}
   if(dragEnemyId){
     document.querySelectorAll('[data-enemy-folder-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400','bg-amber-500/25'));
     document.querySelectorAll('[data-drag-enemy].opacity-60').forEach(el=>el.classList.remove('opacity-60'));
