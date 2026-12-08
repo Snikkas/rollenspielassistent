@@ -101,6 +101,8 @@ let pointers = new Map();
 let reloadQueued = false;
 let loading = false;
 let loadAgain = false;
+let loadSeq = 0;
+let loadedMapId = '';
 let holdLoads = 0;
 let commitQueue = Promise.resolve();
 let pendingCommits = 0;
@@ -836,6 +838,7 @@ function adopt(data) {
   M.scene = data.scene || null;
   M.gm = canControl() ? (data.gm || blankGm()) : null;
   if (M.scene && !M.mapId) M.mapId = data.mapId || M.index?.activeMapId || '';
+  loadedMapId = M.scene ? (M.mapId || '') : '';
   stripGone(M.scene);
   stripGone(M.gm);
 }
@@ -2144,13 +2147,17 @@ function assignEveryone(mapId) {
 }
 function openMap(id) {
   if (!canControl() || !id) return;
-  if (id === M.mapId) { fillDeck(); return; }
+  if (id === M.mapId && loadedMapId === id && M.scene) { fillDeck(); return; }
+  flushStyleDraft();
+  flushPolygonIfOpen();
   M.mapId = id;
   M.fitted = false;
   M.selectedId = '';
   M.sel = [];
+  M.editText = '';
   hideFloats();
-  reload({ fitCam: true });
+  fillDeck();
+  reload({ fitCam: true, force: true });
 }
 function saveSectionName(id, raw) {
   if (!canControl()) return;
@@ -2616,15 +2623,17 @@ function commit(op) {
    broadcast({ kind: 'chat', msg: data.msg }, { ephemeral: true });
  }
 async function commitIndex(op) {
-  const data = await post({ action: 'mutate', mapId: M.mapId, baseRev: M.index?.rev || 0, op });
+  const sentMapId = M.mapId;
+  const data = await post({ action: 'mutate', mapId: sentMapId, baseRev: M.index?.rev || 0, op });
   if (!data?.ok) {
     toast(data?.error || 'Nicht gespeichert.');
     return null;
   }
-  if (pendingCommits > 0 || styleDraft || gesture) {
+  const mapChangedMeanwhile = Boolean(canControl() && sentMapId && M.mapId && M.mapId !== sentMapId && op?.kind !== 'assignAll' && op?.kind !== 'setActive');
+  if (pendingCommits > 0 || styleDraft || gesture || mapChangedMeanwhile) {
     if (data.role) M.role = data.role;
     if (data.index) M.index = data.index;
-    if (data.mapId) M.mapId = data.mapId;
+    if (!mapChangedMeanwhile && data.mapId) M.mapId = data.mapId;
   } else {
     adopt(data);
   }
@@ -2649,40 +2658,50 @@ function addLocal(layer, key, obj) {
   else arr.push(obj);
 }
 
-async function reload({ quiet = false, fitCam = false } = {}) {
+async function reload({ quiet = false, fitCam = false, force = false } = {}) {
   if (!M.campId) return;
-  if (loading || holdLoads || gesture || pendingCommits > 0 || styleDraft) { loadAgain = true; return; }
+  if (!force && (loading || holdLoads || gesture || pendingCommits > 0 || styleDraft)) { loadAgain = true; return; }
+  const mySeq = ++loadSeq;
   loading = true;
   const prev = shellKey();
+  const prevLoadedMapId = loadedMapId;
   const sceneRev = M.scene?.rev || 0;
   const gmRev = M.gm?.rev || 0;
+  const reqMapId = canControl() ? (M.mapId || '') : '';
   try {
-    const data = await post({ action: 'load', mapId: canControl() ? (M.mapId || '') : '' });
-    if (holdLoads || gesture || pendingCommits > 0 || styleDraft) { loadAgain = true; return; }
+    const data = await post({ action: 'load', mapId: reqMapId });
+    if (mySeq !== loadSeq) return;
+    if (!force && (holdLoads || gesture || pendingCommits > 0 || styleDraft)) { loadAgain = true; return; }
     if (!data?.ok) {
       if (!quiet) mount.innerHTML = deniedHtml(data?.error || 'Karte nicht geladen.');
       return;
     }
-    if (quiet && data.scene && sceneRev && data.scene.rev < sceneRev) return;
-    if (quiet && data.scene && M.scene && data.scene.rev < M.scene.rev) return;
-    if (quiet && data.gm && gmRev && data.gm.rev < gmRev) return;
-    if (quiet && data.scene && M.scene && data.scene.rev === M.scene.rev && data.index?.rev === M.index?.rev && (!data.gm || !M.gm || data.gm.rev === M.gm.rev)) {
+    const sameMap = Boolean(prevLoadedMapId && data.mapId && data.mapId === prevLoadedMapId);
+    if (quiet && !force && sameMap) {
+      if (data.scene && sceneRev && data.scene.rev < sceneRev) return;
+      if (data.scene && M.scene && data.scene.rev < M.scene.rev) return;
+      if (data.gm && gmRev && data.gm.rev < gmRev) return;
+      if (data.scene && M.scene && data.scene.rev === M.scene.rev && data.index?.rev === M.index?.rev && (!data.gm || !M.gm || data.gm.rev === M.gm.rev)) {
+        M.live = true;
+        return;
+      }
+    }
+    if (quiet && !force && !data.scene && !M.scene && (data.index?.rev || 0) === (M.index?.rev || 0)) {
       M.live = true;
       return;
     }
-    if (quiet && !data.scene && !M.scene && (data.index?.rev || 0) === (M.index?.rev || 0)) {
-      M.live = true;
-      return;
-    }
+    const switchedMap = Boolean(data.mapId && data.mapId !== prevLoadedMapId);
     adopt(data);
     await ensureImages();
+    if (mySeq !== loadSeq) return;
     M.live = true;
-    const full = shellKey() !== prev || !$('mapStage');
-    paint(full, fitCam && full);
+    const full = switchedMap || shellKey() !== prev || !$('mapStage');
+    paint(full, Boolean((fitCam || switchedMap) && full));
     if (!full) {
       fillWorld();
       fillSide();
       fillDeck();
+      fillGear();
     }
     if (canControl() && !M.deckBooted) {
       M.deckBooted = true;
@@ -2694,8 +2713,10 @@ async function reload({ quiet = false, fitCam = false } = {}) {
       }));
     }
   } finally {
-    loading = false;
-    if (loadAgain && !holdLoads && !gesture) { loadAgain = false; reload({ quiet: true }); }
+    if (mySeq === loadSeq) {
+      loading = false;
+      if (loadAgain && !holdLoads && !gesture) { loadAgain = false; reload({ quiet: true }); }
+    }
   }
 }
 
@@ -2709,7 +2730,7 @@ async function createMap() {
   if (!data) return;
   M.mapId = id;
   M.fitted = false;
-  await reload({ fitCam: true });
+  await reload({ fitCam: true, force: true });
 }
 async function activate() {
   if (!M.mapId) return;
@@ -2809,7 +2830,7 @@ async function deleteMap() {
   if (!data) return;
   M.mapId = data.mapId || '';
   M.fitted = false;
-  await reload({ fitCam: true });
+  await reload({ fitCam: true, force: true });
 }
 function downloadPack(pack) {
   const blob = new Blob([JSON.stringify(pack)], { type: 'application/json' });
@@ -4771,7 +4792,7 @@ function onClick(e) {
         M.mapId = id;
         M.fitted = false;
         M.deckOpen = true;
-        reload({ fitCam: true });
+        reload({ fitCam: true, force: true });
       });
     });
     return;
@@ -5002,14 +5023,15 @@ function onClick(e) {
   }
   if (act === 'folder') {
     const id = b.dataset.id;
-    if (id === M.mapId) { M.folderOpen = !M.folderOpen; fillSide(); return; }
+    if (id === M.mapId && loadedMapId === id && M.scene) { M.folderOpen = !M.folderOpen; fillSide(); return; }
     flushStyleDraft();
+    flushPolygonIfOpen();
     M.mapId = id;
     M.folderOpen = true;
     M.fitted = false;
     M.selectedId = '';
     M.sel = [];
-    reload({ fitCam: true });
+    reload({ fitCam: true, force: true });
     return;
   }
   if (act === 'toggle-chars') { M.charsOpen = !M.charsOpen; fillSide(); return; }
@@ -5106,11 +5128,12 @@ function onChange(e) {
   }
   if (e.target.id === 'mapPick') {
     flushStyleDraft();
+    flushPolygonIfOpen();
     M.mapId = e.target.value;
     M.fitted = false;
     M.selectedId = '';
     M.sel = [];
-    reload({ fitCam: true });
+    reload({ fitCam: true, force: true });
     return;
   }
   if (e.target.id === 'mapName') renameMap(e.target.value);

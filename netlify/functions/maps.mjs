@@ -67,7 +67,7 @@ const blankBag = () => ({ tokens: [], strokes: [], images: [], shapes: [], texts
 const blankScene = () => ({
   rev: 0,
   updatedAtMs: 0,
-  settings: { gridOn: false, metersPerCell: 1.5, bgImageId: "", bgW: 0, bgH: 0, bgColor: "#d4d4d8", gridColor: "#64748b", cols: 40, rows: 28 },
+  settings: { gridOn: true, metersPerCell: 1.5, bgImageId: "", bgW: 0, bgH: 0, bgColor: "#d4d4d8", gridColor: "#64748b", cols: 40, rows: 28 },
   play: blankBag(),
   map: blankBag()
 });
@@ -730,7 +730,7 @@ async function handleMutate(maps, body, auth) {
   }
   const index = await readIndex(maps, campId);
   const baseRev = body.baseRev === undefined || body.baseRev === null || body.baseRev === "" ? null : int(body.baseRev, -1);
-  if (INDEX_KINDS.has(kind)) return mutateIndex(maps, campId, auth, index, op, kind, baseRev);
+  if (INDEX_KINDS.has(kind)) return mutateIndex(maps, campId, auth, index, op, kind, baseRev, String(body.mapId || ""));
   const mapId = String(body.mapId || (auth.canControl ? index.activeMapId : playerVisibleMap(index, auth)) || "");
   if (!keyOk(mapId) || !knownMap(index, mapId)) return json({ error: "Karte nicht gefunden." }, 404);
   if (!auth.canControl && mapId !== playerVisibleMap(index, auth)) return json({ error: "Nur die zugewiesene Karte." }, 403);
@@ -819,7 +819,7 @@ function conflict(auth, index, scene, gm, mapId) {
   return json({ ...payloadFor(auth, index, scene, gm, mapId), conflict: true, error: "Konflikt" }, 409);
 }
 
-async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
+async function mutateIndex(maps, campId, auth, index, op, kind, baseRev, reqMapId = "") {
   if (baseRev !== null && int(index.rev, 0) !== baseRev) return conflict(auth, index, null, null, "");
   if (!Array.isArray(index.maps)) index.maps = [];
   if (!index.playerMaps || typeof index.playerMaps !== "object") index.playerMaps = {};
@@ -1046,7 +1046,9 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev) {
   }
   index.rev = int(index.rev, 0) + 1;
   await maps.setJSON(idxKey(campId), index);
-  const mapId = auth.canControl ? String(bodyMap(op) || index.activeMapId || "") : playerVisibleMap(index, auth);
+  const keepReq = reqMapId && knownMap(index, reqMapId) ? reqMapId : "";
+  const switchTo = (kind === "assignAll" || kind === "setActive") ? bodyMap(op) : "";
+  const mapId = auth.canControl ? String(switchTo || keepReq || bodyMap(op) || index.activeMapId || "") : playerVisibleMap(index, auth);
   const scene = mapId && knownMap(index, mapId) ? ((await loadJson(maps, sceneKey(campId, mapId))) || blankScene()) : null;
   const gm = auth.canControl && mapId ? ((await loadJson(maps, gmKey(campId, mapId))) || blankGm()) : null;
   return json(payloadFor(auth, index, scene, gm, mapId && knownMap(index, mapId) ? mapId : ""));
