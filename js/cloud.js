@@ -20,7 +20,7 @@ let pwLibFetchPromise=null;
 const LIVE_EVENT_TYPES=new Set([
   'campnote_live','clear_dice','duel_challenge','duel_response','duel_cancel',
   'combat_damage_offer','combat_damage_applied','status_offer','status_applied_sync','initiative_live','initiative_live_ping','initiative_char_sync',
-  'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active','map_assign','map_presence','sheet_presence','resource_live',
+  'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active','map_assign','map_presence','map_watch','sheet_presence','resource_live',
   'status_live','custom_icons_live','token_markers_live'
 ]);
 const liveMapListeners=new Set();
@@ -498,7 +498,7 @@ export function updateLobbyLiveDiceDOM(){
 }
 export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
   if(!rawObj||typeof rawObj!=='object') return;
-  if(rawObj.type==='map_op'||rawObj.type==='map_active'||rawObj.type==='map_assign'||rawObj.type==='map_presence'){emitLiveMap(rawObj);return;}
+  if(rawObj.type==='map_op'||rawObj.type==='map_active'||rawObj.type==='map_assign'||rawObj.type==='map_presence'||rawObj.type==='map_watch'){emitLiveMap(rawObj);return;}
   if(rawObj.type==='sheet_presence'){handleIncomingSheetPresence(rawObj);return;}
   if(rawObj.type==='status_live'){
     const cid=String(rawObj.charId||'').trim();

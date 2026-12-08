@@ -1453,6 +1453,594 @@ async function handleEphemeral(maps, body, auth) {
   return json({ ok: true, rulers: Object.values(state.rulers), pings: state.pings });
 }
 
+const WATCH_QUEUE_MAX = 80;
+const WATCH_HISTORY_MAX = 100;
+const WATCH_LISTENER_TTL_MS = 45000;
+const WATCH_RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+function watchKey(campId) { return `_mapwatch_${campId}`; }
+function blankWatch() {
+  return {
+    rev: 0,
+    updatedAtMs: 0,
+    current: null,
+    playing: false,
+    baseTimeSec: 0,
+    anchorServerMs: 0,
+    playbackRate: 1,
+    repeatMode: "off",
+    autoplayQueue: true,
+    allowedUsers: [],
+    allowAllPlayers: false,
+    queue: [],
+    history: [],
+    listeners: {}
+  };
+}
+function cleanWatchText(v, maxLen = 140, fb = "") {
+  return String(v ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, maxLen) || fb;
+}
+function parseYoutubeStartSec(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (!s) return 0;
+  if (/^\d+$/.test(s)) return clamp(int(s, 0), 0, 86400);
+  const m = s.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
+  if (!m) return 0;
+  return clamp(int(m[1], 0) * 3600 + int(m[2], 0) * 60 + int(m[3], 0), 0, 86400);
+}
+function parseYoutubeInput(raw) {
+  const input = String(raw || "").trim();
+  if (!input) return null;
+  if (/^[A-Za-z0-9_-]{11}$/.test(input)) {
+    return { videoId: input, startSec: 0, url: `https://www.youtube.com/watch?v=${input}` };
+  }
+  let u;
+  try {
+    u = new URL(/^https?:\/\//i.test(input) ? input : `https://${input}`);
+  } catch {
+    return null;
+  }
+  const host = low(u.hostname).replace(/^www\./, "");
+  let videoId = "";
+  if (host === "youtu.be") {
+    videoId = (u.pathname.split("/").filter(Boolean)[0] || "").trim();
+  } else if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com" || host === "youtube-nocookie.com") {
+    const segs = u.pathname.split("/").filter(Boolean);
+    if (segs[0] === "watch") videoId = String(u.searchParams.get("v") || "").trim();
+    else if (["embed", "shorts", "live", "v"].includes(segs[0])) videoId = String(segs[1] || "").trim();
+    else if (u.searchParams.get("v")) videoId = String(u.searchParams.get("v") || "").trim();
+  }
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
+  const startSec = parseYoutubeStartSec(u.searchParams.get("t") || u.searchParams.get("start") || "");
+  return { videoId, startSec, url: `https://www.youtube.com/watch?v=${videoId}` };
+}
+async function resolveYoutubeTitle(videoId, preferredTitle = "") {
+  const manual = cleanWatchText(preferredTitle, 140, "");
+  if (manual) return manual;
+  const fallback = `YouTube (${videoId})`;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 2200);
+    try {
+      const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`, {
+        headers: { "Accept": "application/json" },
+        signal: ctrl.signal
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        const t = cleanWatchText(data?.title, 140, "");
+        if (t) return t;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    // Fallback wenn oEmbed nicht erreichbar ist
+  }
+  return fallback;
+}
+function normalizeWatchRate(v) {
+  const n = num(v, 1);
+  let best = 1;
+  let bestDiff = Infinity;
+  for (const r of WATCH_RATES) {
+    const d = Math.abs(r - n);
+    if (d < bestDiff) { bestDiff = d; best = r; }
+  }
+  return best;
+}
+function normalizeWatchDoc(raw) {
+  const base = blankWatch();
+  if (!raw || typeof raw !== "object") return base;
+  base.rev = Math.max(0, int(raw.rev, 0));
+  base.updatedAtMs = Math.max(0, int(raw.updatedAtMs, 0));
+  if (raw.current && typeof raw.current === "object" && /^[A-Za-z0-9_-]{11}$/.test(String(raw.current.videoId || ""))) {
+    const vid = String(raw.current.videoId);
+    base.current = {
+      videoId: vid,
+      title: cleanWatchText(raw.current.title, 140, `YouTube (${vid})`),
+      url: `https://www.youtube.com/watch?v=${vid}`,
+      note: cleanWatchText(raw.current.note, 180, ""),
+      addedBy: cleanName(raw.current.addedBy, "Spieler"),
+      startedAt: Math.max(0, int(raw.current.startedAt, 0)),
+      duration: Math.max(0, Math.round(num(raw.current.duration, 0)))
+    };
+  }
+  base.playing = Boolean(base.current && raw.playing);
+  base.baseTimeSec = clamp(num(raw.baseTimeSec, 0), 0, 86400);
+  base.anchorServerMs = Math.max(0, int(raw.anchorServerMs, 0));
+  base.playbackRate = normalizeWatchRate(raw.playbackRate);
+  base.repeatMode = ["off", "one", "queue"].includes(raw.repeatMode) ? raw.repeatMode : "off";
+  base.autoplayQueue = raw.autoplayQueue !== false;
+  base.allowAllPlayers = Boolean(raw.allowAllPlayers);
+  base.allowedUsers = Array.isArray(raw.allowedUsers)
+    ? [...new Set(raw.allowedUsers.map(low).filter(Boolean))].slice(0, 100)
+    : [];
+  const cleanItem = (it, isHist) => {
+    if (!it || typeof it !== "object") return null;
+    const vid = String(it.videoId || "");
+    if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) return null;
+    const id = String(it.id || "").replace(/[^\w-]/g, "").slice(0, 48) || ((isHist ? "h_" : "q_") + Math.random().toString(36).slice(2, 10));
+    const entry = {
+      id,
+      videoId: vid,
+      title: cleanWatchText(it.title, 140, `YouTube (${vid})`),
+      url: `https://www.youtube.com/watch?v=${vid}`,
+      note: cleanWatchText(it.note, 180, "")
+    };
+    if (isHist) {
+      entry.playedBy = cleanName(it.playedBy, "Spieler");
+      entry.playedAt = Math.max(0, int(it.playedAt, 0));
+    } else {
+      entry.addedBy = cleanName(it.addedBy, "Spieler");
+      entry.addedAt = Math.max(0, int(it.addedAt, 0));
+    }
+    return entry;
+  };
+  base.queue = (Array.isArray(raw.queue) ? raw.queue : []).map((x) => cleanItem(x, false)).filter(Boolean).slice(0, WATCH_QUEUE_MAX);
+  base.history = (Array.isArray(raw.history) ? raw.history : []).map((x) => cleanItem(x, true)).filter(Boolean).slice(0, WATCH_HISTORY_MAX);
+  base.listeners = raw.listeners && typeof raw.listeners === "object" ? raw.listeners : {};
+  return base;
+}
+function pruneWatchListeners(src, now) {
+  const users = {};
+  const list = [];
+  for (const [k, rec] of Object.entries(src || {})) {
+    const key = low(k);
+    if (!key || !rec || typeof rec !== "object") continue;
+    const rawTabs = rec.tabs && typeof rec.tabs === "object" ? rec.tabs : {};
+    const tabs = {};
+    let latest = 0;
+    for (const [tid, ts] of Object.entries(rawTabs)) {
+      const t = int(ts, 0);
+      if (t > 0 && now - t <= WATCH_LISTENER_TTL_MS) {
+        tabs[tid] = t;
+        if (t > latest) latest = t;
+      }
+    }
+    if (!latest) continue;
+    const name = cleanName(rec.name, key);
+    users[key] = { name, tabs, at: latest };
+    list.push({ key, user: name, at: latest });
+  }
+  list.sort((a, b) => String(a.user).localeCompare(String(b.user), "de"));
+  return { users, list };
+}
+function computeWatchPosSec(doc, now) {
+  if (!doc.current) return 0;
+  const base = clamp(num(doc.baseTimeSec, 0), 0, 86400);
+  if (!doc.playing) return base;
+  const anchor = int(doc.anchorServerMs, now) || now;
+  const elapsed = Math.max(0, (now - anchor) / 1000) * normalizeWatchRate(doc.playbackRate);
+  const pos = base + elapsed;
+  const dur = num(doc.current.duration, 0);
+  return dur > 0 ? clamp(pos, 0, dur) : clamp(pos, 0, 86400);
+}
+function pushWatchHistory(doc, item, actorName, now) {
+  const top = doc.history[0];
+  if (top && top.videoId === item.videoId && Math.abs(now - int(top.playedAt, 0)) < 10000) {
+    top.title = item.title || top.title;
+    top.playedAt = now;
+    top.playedBy = actorName;
+    if (item.note) top.note = item.note;
+    return;
+  }
+  const entry = {
+    id: `h_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    videoId: item.videoId,
+    title: cleanWatchText(item.title, 140, `YouTube (${item.videoId})`),
+    url: `https://www.youtube.com/watch?v=${item.videoId}`,
+    note: cleanWatchText(item.note, 180, ""),
+    playedBy: actorName,
+    playedAt: now
+  };
+  doc.history = [entry, ...doc.history].slice(0, WATCH_HISTORY_MAX);
+}
+function publicWatch(doc, listenersList) {
+  return {
+    rev: doc.rev,
+    updatedAtMs: doc.updatedAtMs,
+    current: doc.current,
+    playing: doc.playing,
+    baseTimeSec: doc.baseTimeSec,
+    anchorServerMs: doc.anchorServerMs,
+    playbackRate: doc.playbackRate,
+    repeatMode: doc.repeatMode,
+    autoplayQueue: doc.autoplayQueue,
+    allowedUsers: doc.allowedUsers,
+    allowAllPlayers: doc.allowAllPlayers,
+    queue: doc.queue,
+    history: doc.history,
+    listeners: listenersList
+  };
+}
+async function handleWatch(maps, body, auth) {
+  const campId = String(body.campId || "").trim();
+  const denied = deny(auth, campId);
+  if (denied) return denied;
+  const rawName = String(body.actorUser || (auth.isAdmin ? "Admin" : "")).trim();
+  const actorName = cleanName(rawName, "");
+  const actorKey = low(actorName);
+  if (!actorKey) return json({ error: "Nicht angemeldet." }, 403);
+  const now = Date.now();
+  const key = watchKey(campId);
+  const doc = normalizeWatchDoc(await loadJson(maps, key));
+  const pruned = pruneWatchListeners(doc.listeners, now);
+  doc.listeners = pruned.users;
+  const canControlWatch = Boolean(auth.canControl || doc.allowAllPlayers || (auth.actor && doc.allowedUsers.includes(auth.actor)));
+  const op = String(body.op || "load");
+  const tabId = String(body.tabId || "").replace(/[^\w-]/g, "").slice(0, 64) || "tab";
+  let dirty = false;
+  let revBump = false;
+
+  const touchListener = () => {
+    const rec = doc.listeners[actorKey] || { name: actorName, tabs: {}, at: now };
+    rec.name = actorName;
+    rec.tabs[tabId] = now;
+    rec.at = now;
+    doc.listeners[actorKey] = rec;
+    dirty = true;
+  };
+  const startTrack = (track, startSec = 0) => {
+    doc.current = {
+      videoId: track.videoId,
+      title: cleanWatchText(track.title, 140, `YouTube (${track.videoId})`),
+      url: `https://www.youtube.com/watch?v=${track.videoId}`,
+      note: cleanWatchText(track.note, 180, ""),
+      addedBy: actorName,
+      startedAt: now,
+      duration: Math.max(0, Math.round(num(track.duration, 0)))
+    };
+    doc.playing = true;
+    doc.baseTimeSec = clamp(num(startSec, 0), 0, 86400);
+    doc.anchorServerMs = now;
+    pushWatchHistory(doc, doc.current, actorName, now);
+    revBump = true;
+  };
+
+  if (op === "load") {
+    // Nur lesen
+  } else if (op === "join" || op === "ping") {
+    touchListener();
+  } else if (op === "leave") {
+    if (doc.listeners[actorKey]?.tabs) {
+      delete doc.listeners[actorKey].tabs[tabId];
+      if (!Object.keys(doc.listeners[actorKey].tabs).length) delete doc.listeners[actorKey];
+      dirty = true;
+    }
+  } else if (op === "playUrl") {
+    if (!canControlWatch) return json({ error: "Keine Berechtigung zum Abspielen von Videos." }, 403);
+    const parsed = parseYoutubeInput(body.url || body.videoId);
+    if (!parsed) return json({ error: "Bitte einen gültigen YouTube-Link oder eine 11-stellige Video-ID eingeben." }, 400);
+    const title = await resolveYoutubeTitle(parsed.videoId, body.title);
+    const startSec = body.startSec !== undefined ? clamp(num(body.startSec, parsed.startSec), 0, 86400) : parsed.startSec;
+    startTrack({ videoId: parsed.videoId, title, note: body.note || "" }, startSec);
+  } else if (op === "control") {
+    if (!canControlWatch) return json({ error: "Keine Berechtigung zum Steuern des Streams." }, 403);
+    const cmd = String(body.cmd || "");
+    if (cmd === "play") {
+      if (!doc.current) return json({ error: "Kein Video geladen." }, 400);
+      const pos = body.timeSec !== undefined ? clamp(num(body.timeSec, computeWatchPosSec(doc, now)), 0, 86400) : computeWatchPosSec(doc, now);
+      doc.baseTimeSec = pos;
+      doc.anchorServerMs = now;
+      doc.playing = true;
+      revBump = true;
+    } else if (cmd === "pause") {
+      if (!doc.current) return json({ error: "Kein Video geladen." }, 400);
+      const pos = body.timeSec !== undefined ? clamp(num(body.timeSec, computeWatchPosSec(doc, now)), 0, 86400) : computeWatchPosSec(doc, now);
+      doc.baseTimeSec = pos;
+      doc.anchorServerMs = now;
+      doc.playing = false;
+      revBump = true;
+    } else if (cmd === "seek") {
+      if (!doc.current) return json({ error: "Kein Video geladen." }, 400);
+      doc.baseTimeSec = clamp(num(body.timeSec, 0), 0, 86400);
+      doc.anchorServerMs = now;
+      if (typeof body.playing === "boolean") doc.playing = body.playing;
+      revBump = true;
+    } else if (cmd === "rate") {
+      doc.baseTimeSec = computeWatchPosSec(doc, now);
+      doc.anchorServerMs = now;
+      doc.playbackRate = normalizeWatchRate(body.playbackRate);
+      revBump = true;
+    } else if (cmd === "repeat") {
+      const mode = String(body.repeatMode || "off");
+      if (!["off", "one", "queue"].includes(mode)) return json({ error: "Ungültiger Wiederholmodus." }, 400);
+      doc.repeatMode = mode;
+      revBump = true;
+    } else if (cmd === "autoplay") {
+      doc.autoplayQueue = Boolean(body.autoplayQueue);
+      revBump = true;
+    } else if (cmd === "meta") {
+      if (doc.current && (!body.videoId || body.videoId === doc.current.videoId)) {
+        const nextDur = Math.max(0, Math.round(num(body.duration, doc.current.duration)));
+        const nextTitle = cleanWatchText(body.title, 140, "");
+        let changed = false;
+        if (nextDur > 0 && nextDur !== doc.current.duration) { doc.current.duration = nextDur; changed = true; }
+        if (nextTitle && /^YouTube \([A-Za-z0-9_-]{11}\)$/.test(doc.current.title)) {
+          doc.current.title = nextTitle;
+          if (doc.history[0]?.videoId === doc.current.videoId && /^YouTube \([A-Za-z0-9_-]{11}\)$/.test(doc.history[0].title)) {
+            doc.history[0].title = nextTitle;
+          }
+          changed = true;
+        }
+        if (changed) dirty = true;
+      }
+    } else if (cmd === "stop") {
+      doc.current = null;
+      doc.playing = false;
+      doc.baseTimeSec = 0;
+      doc.anchorServerMs = now;
+      revBump = true;
+    } else {
+      return json({ error: "Unbekannter Steuerbefehl." }, 400);
+    }
+  } else if (op === "next") {
+    if (!canControlWatch) return json({ error: "Keine Berechtigung." }, 403);
+    if (!doc.queue.length) return json({ error: "Merkliste ist leer." }, 400);
+    const nextItem = doc.queue.shift();
+    if (doc.repeatMode === "queue" && doc.current) {
+      doc.queue.push({
+        id: `q_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        videoId: doc.current.videoId,
+        title: doc.current.title,
+        url: doc.current.url,
+        note: doc.current.note || "",
+        addedBy: doc.current.addedBy || actorName,
+        addedAt: now
+      });
+      doc.queue = doc.queue.slice(0, WATCH_QUEUE_MAX);
+    }
+    startTrack(nextItem, 0);
+  } else if (op === "prev") {
+    if (!canControlWatch) return json({ error: "Keine Berechtigung." }, 403);
+    const curPos = computeWatchPosSec(doc, now);
+    if (doc.current && curPos > 4) {
+      doc.baseTimeSec = 0;
+      doc.anchorServerMs = now;
+      doc.playing = true;
+      revBump = true;
+    } else if (doc.history.length > 1) {
+      startTrack(doc.history[1], 0);
+    } else if (doc.current) {
+      doc.baseTimeSec = 0;
+      doc.anchorServerMs = now;
+      doc.playing = true;
+      revBump = true;
+    }
+  } else if (op === "ended") {
+    const expectedRev = int(body.expectedRev, -1);
+    if (expectedRev !== doc.rev) {
+      // Bereits von einem anderen Client weitergeschaltet
+    } else if (doc.current && doc.playing) {
+      const dur = num(doc.current.duration, 0);
+      const curPos = computeWatchPosSec(doc, now);
+      const nearEnd = dur <= 0 || curPos >= Math.max(0, dur - 3);
+      if (canControlWatch || nearEnd) {
+        if (doc.repeatMode === "one") {
+          doc.baseTimeSec = 0;
+          doc.anchorServerMs = now;
+          doc.playing = true;
+          revBump = true;
+        } else if (doc.autoplayQueue && doc.queue.length > 0) {
+          const nextItem = doc.queue.shift();
+          if (doc.repeatMode === "queue") {
+            doc.queue.push({
+              id: `q_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+              videoId: doc.current.videoId,
+              title: doc.current.title,
+              url: doc.current.url,
+              note: doc.current.note || "",
+              addedBy: doc.current.addedBy || actorName,
+              addedAt: now
+            });
+            doc.queue = doc.queue.slice(0, WATCH_QUEUE_MAX);
+          }
+          startTrack(nextItem, 0);
+        } else {
+          doc.playing = false;
+          doc.baseTimeSec = dur > 0 ? dur : curPos;
+          doc.anchorServerMs = now;
+          revBump = true;
+        }
+      }
+    }
+  } else if (op === "queueAdd") {
+    if (!canControlWatch) return json({ error: "Keine Berechtigung zum Bearbeiten der Merkliste." }, 403);
+    const parsed = parseYoutubeInput(body.url || body.videoId);
+    if (!parsed) return json({ error: "Bitte einen gültigen YouTube-Link oder eine 11-stellige Video-ID eingeben." }, 400);
+    if (doc.queue.length >= WATCH_QUEUE_MAX) return json({ error: `Maximal ${WATCH_QUEUE_MAX} vorgemerkte Videos erlaubt.` }, 400);
+    const title = await resolveYoutubeTitle(parsed.videoId, body.title);
+    doc.queue.push({
+      id: `q_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+      videoId: parsed.videoId,
+      title,
+      url: parsed.url,
+      note: cleanWatchText(body.note, 180, ""),
+      addedBy: actorName,
+      addedAt: now
+    });
+    revBump = true;
+  } else if (op === "queueUpdate") {
+    if (!canControlWatch) return json({ error: "Keine Berechtigung zum Bearbeiten der Merkliste." }, 403);
+    const id = String(body.id || "").trim();
+    const hit = doc.queue.find((x) => x.id === id);
+    if (!hit) return json({ error: "Eintrag nicht gefunden." }, 404);
+    if (body.url !== undefined && String(body.url).trim()) {
+      const parsed = parseYoutubeInput(body.url);
+      if (!parsed) return json({ error: "Ungültiger YouTube-Link." }, 400);
+      hit.videoId = parsed.videoId;
+      hit.url = parsed.url;
+    }
+    if (body.title !== undefined) hit.title = cleanWatchText(body.title, 140, hit.title || `YouTube (${hit.videoId})`);
+    if (body.note !== undefined) hit.note = cleanWatchText(body.note, 180, "");
+    revBump = true;
+  } else if (op === "queueRemove") {
+    if (!canControlWatch) return json({ error: "Keine Berechtigung zum Bearbeiten der Merkliste." }, 403);
+    const id = String(body.id || "").trim();
+    const before = doc.queue.length;
+    doc.queue = doc.queue.filter((x) => x.id !== id);
+    if (doc.queue.length !== before) revBump = true;
+  } else if (op === "queueMove") {
+    if (!canControlWatch) return json({ error: "Keine Berechtigung zum Bearbeiten der Merkliste." }, 403);
+    const id = String(body.id || "").trim();
+    const dir = int(body.dir, 0);
+    const idx = doc.queue.findIndex((x) => x.id === id);
+    if (idx >= 0 && (dir === -1 || dir === 1)) {
+      const target = idx + dir;
+      if (target >= 0 && target < doc.queue.length) {
+        const [item] = doc.queue.splice(idx, 1);
+        doc.queue.splice(target, 0, item);
+        revBump = true;
+      }
+    }
+  } else if (op === "queuePlay") {
+    if (!canControlWatch) return json({ error: "Keine Berechtigung." }, 403);
+    const id = String(body.id || "").trim();
+    const idx = doc.queue.findIndex((x) => x.id === id);
+    if (idx < 0) return json({ error: "Eintrag nicht gefunden." }, 404);
+    const [item] = doc.queue.splice(idx, 1);
+    if (doc.repeatMode === "queue" && doc.current) {
+      doc.queue.push({
+        id: `q_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        videoId: doc.current.videoId,
+        title: doc.current.title,
+        url: doc.current.url,
+        note: doc.current.note || "",
+        addedBy: doc.current.addedBy || actorName,
+        addedAt: now
+      });
+      doc.queue = doc.queue.slice(0, WATCH_QUEUE_MAX);
+    }
+    startTrack(item, 0);
+  } else if (op === "queueClear") {
+    if (!canControlWatch) return json({ error: "Keine Berechtigung." }, 403);
+    doc.queue = [];
+    revBump = true;
+  } else if (op === "historyPlay") {
+    if (!canControlWatch) return json({ error: "Keine Berechtigung." }, 403);
+    const id = String(body.id || "").trim();
+    const hit = doc.history.find((x) => x.id === id);
+    if (!hit) return json({ error: "Eintrag nicht gefunden." }, 404);
+    startTrack(hit, 0);
+  } else if (op === "historyToQueue") {
+    if (!canControlWatch) return json({ error: "Keine Berechtigung." }, 403);
+    const id = String(body.id || "").trim();
+    const hit = doc.history.find((x) => x.id === id);
+    if (!hit) return json({ error: "Eintrag nicht gefunden." }, 404);
+    if (doc.queue.length >= WATCH_QUEUE_MAX) return json({ error: `Maximal ${WATCH_QUEUE_MAX} vorgemerkte Videos erlaubt.` }, 400);
+    doc.queue.push({
+      id: `q_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+      videoId: hit.videoId,
+      title: hit.title,
+      url: hit.url,
+      note: hit.note || "",
+      addedBy: actorName,
+      addedAt: now
+    });
+    revBump = true;
+  } else if (op === "historyAdd") {
+    if (!auth.canControl) return json({ error: "Nur Spielleitung und Admin können die Historie bearbeiten." }, 403);
+    const parsed = parseYoutubeInput(body.url || body.videoId);
+    if (!parsed) return json({ error: "Bitte einen gültigen YouTube-Link oder eine 11-stellige Video-ID eingeben." }, 400);
+    const title = await resolveYoutubeTitle(parsed.videoId, body.title);
+    doc.history = [{
+      id: `h_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+      videoId: parsed.videoId,
+      title,
+      url: parsed.url,
+      note: cleanWatchText(body.note, 180, ""),
+      playedBy: actorName,
+      playedAt: now
+    }, ...doc.history].slice(0, WATCH_HISTORY_MAX);
+    revBump = true;
+  } else if (op === "historyUpdate") {
+    if (!auth.canControl) return json({ error: "Nur Spielleitung und Admin können die Historie bearbeiten." }, 403);
+    const id = String(body.id || "").trim();
+    const hit = doc.history.find((x) => x.id === id);
+    if (!hit) return json({ error: "Eintrag nicht gefunden." }, 404);
+    if (body.url !== undefined && String(body.url).trim()) {
+      const parsed = parseYoutubeInput(body.url);
+      if (!parsed) return json({ error: "Ungültiger YouTube-Link." }, 400);
+      hit.videoId = parsed.videoId;
+      hit.url = parsed.url;
+    }
+    if (body.title !== undefined) hit.title = cleanWatchText(body.title, 140, hit.title || `YouTube (${hit.videoId})`);
+    if (body.note !== undefined) hit.note = cleanWatchText(body.note, 180, "");
+    revBump = true;
+  } else if (op === "historyRemove") {
+    if (!auth.canControl) return json({ error: "Nur Spielleitung und Admin können die Historie bearbeiten." }, 403);
+    const id = String(body.id || "").trim();
+    const before = doc.history.length;
+    doc.history = doc.history.filter((x) => x.id !== id);
+    if (doc.history.length !== before) revBump = true;
+  } else if (op === "historyMove") {
+    if (!auth.canControl) return json({ error: "Nur Spielleitung und Admin können die Historie bearbeiten." }, 403);
+    const id = String(body.id || "").trim();
+    const dir = int(body.dir, 0);
+    const idx = doc.history.findIndex((x) => x.id === id);
+    if (idx >= 0 && (dir === -1 || dir === 1)) {
+      const target = idx + dir;
+      if (target >= 0 && target < doc.history.length) {
+        const [item] = doc.history.splice(idx, 1);
+        doc.history.splice(target, 0, item);
+        revBump = true;
+      }
+    }
+  } else if (op === "historyClear") {
+    if (!auth.canControl) return json({ error: "Nur Spielleitung und Admin können die Historie leeren." }, 403);
+    doc.history = [];
+    revBump = true;
+  } else if (op === "setPermissions") {
+    if (!auth.canControl) return json({ error: "Nur Spielleitung und Admin können Berechtigungen ändern." }, 403);
+    if (Array.isArray(body.allowedUsers)) {
+      doc.allowedUsers = [...new Set(body.allowedUsers.map(low).filter(Boolean))].slice(0, 100);
+    }
+    if (typeof body.allowAllPlayers === "boolean") {
+      doc.allowAllPlayers = body.allowAllPlayers;
+    }
+    revBump = true;
+  } else {
+    return json({ error: "Ungültige Watch-Together-Aktion." }, 400);
+  }
+
+  if (revBump) {
+    doc.rev = (doc.rev || 0) + 1;
+    doc.updatedAtMs = now;
+    dirty = true;
+  }
+  const finalListeners = pruneWatchListeners(doc.listeners, now);
+  doc.listeners = finalListeners.users;
+  if (dirty) await maps.setJSON(key, doc);
+  const finalCanControl = Boolean(auth.canControl || doc.allowAllPlayers || (auth.actor && doc.allowedUsers.includes(auth.actor)));
+  return json({
+    ok: true,
+    watch: publicWatch(doc, finalListeners.list),
+    serverNowMs: now,
+    canControlWatch: finalCanControl,
+    isGm: auth.canControl
+  });
+}
+
 export default async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
@@ -1472,6 +2060,7 @@ export default async (req) => {
     if (action === "chat") return await handleChat(maps, chars, body, auth);
     if (action === "presence") return await handlePresence(maps, body, auth);
     if (action === "ephemeral") return await handleEphemeral(maps, body, auth);
+    if (action === "watch") return await handleWatch(maps, body, auth);
     return json({ error: "Ungültige Anfrage." }, 400);
   } catch (err) {
     return json({ error: "Serverfehler: " + (err?.message || String(err)) }, 500);
