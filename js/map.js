@@ -1255,10 +1255,96 @@ function shapeHtml(s, layer) {
   const fill = hexOk(s.fill) ? s.fill : 'transparent';
   return `<div class="map-hit map-shape ${s.kind === 'circle' ? 'circle' : ''} ${picked(s.id) ? 'on' : ''}" data-id="${esc(s.id)}" data-kind="shape" data-layer="${layer}" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;background:${fill};border:${toInt(s.width, 3)}px solid ${stroke};opacity:${objOpacity(s)};z-index:${toInt(s.z, 0)};transform:rotate(${nnum(s.rot)}deg)"></div>`;
 }
+function measureTextBox(t, rawText) {
+  const size = clamp(toInt(t?.size, M.font || 18), 10, 96);
+  const text = String(rawText ?? t?.text ?? '');
+  let probe = document.getElementById('mapTextMeasure');
+  if (!probe) {
+    probe = document.createElement('div');
+    probe.id = 'mapTextMeasure';
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:fixed;left:-99999px;top:-99999px;visibility:hidden;pointer-events:none;box-sizing:border-box;padding:4px 6px;line-height:1.2;font-family:inherit;white-space:pre;border:none;margin:0;';
+    document.body.appendChild(probe);
+  }
+  probe.style.fontSize = size + 'px';
+  probe.style.fontWeight = t?.bold ? '800' : '500';
+  probe.style.fontStyle = t?.italic ? 'italic' : 'normal';
+  probe.style.textDecoration = t?.underline ? 'underline' : 'none';
+  probe.style.width = 'auto';
+  probe.style.whiteSpace = 'pre';
+  const lines = text.split('\n');
+  const padded = lines.map((l) => (l || ' ') + ' ').join('\n');
+  probe.textContent = padded;
+  const maxAutoW = 1400;
+  const rawW = Math.ceil(probe.scrollWidth) + 14;
+  let w = Math.max(120, Math.min(maxAutoW, rawW));
+  let h = Math.ceil(probe.scrollHeight);
+  if (rawW > maxAutoW) {
+    probe.style.whiteSpace = 'pre-wrap';
+    probe.style.wordBreak = 'break-word';
+    probe.style.width = w + 'px';
+    h = Math.ceil(probe.scrollHeight);
+  }
+  const minH = Math.max(36, Math.ceil(size * 1.45) + 12);
+  return {
+    w: clamp(w, 64, 4096),
+    h: clamp(Math.max(minH, h + 8), 28, 2048)
+  };
+}
+function syncTextElLive(t) {
+  if (!t || !t.id || !mount) return;
+  const el = mount.querySelector(`.map-text[data-id="${CSS.escape(t.id)}"]`);
+  if (!el) return;
+  el.style.left = t.x + 'px';
+  el.style.top = t.y + 'px';
+  el.style.width = t.w + 'px';
+  el.style.height = t.h + 'px';
+  el.style.color = hexOk(t.color) ? t.color : '#0f172a';
+  el.style.opacity = String(objOpacity(t));
+  el.style.fontSize = toInt(t.size, 18) + 'px';
+  el.style.fontWeight = t.bold ? '800' : '500';
+  el.style.fontStyle = t.italic ? 'italic' : 'normal';
+  el.style.textDecoration = t.underline ? 'underline' : 'none';
+}
+function finishTextEdit({ commitChanges = true, rechrome = true } = {}) {
+  if (!M.editText) return;
+  const id = M.editText;
+  const ta = mount?.querySelector(`.map-text-edit[data-id="${CSS.escape(id)}"]`);
+  const layer = ta?.dataset?.layer || M.layer;
+  const hit = findObj(layer, id) || ['play', 'map', 'gm'].map((l) => findObj(l, id)).find(Boolean);
+  M.editText = '';
+  if (!hit || hit.kind !== 'text') {
+    fillWorld();
+    if (rechrome) syncChrome();
+    return;
+  }
+  if (ta) {
+    hit.obj.text = ta.value;
+    const dim = measureTextBox(hit.obj, ta.value);
+    hit.obj.w = dim.w;
+    hit.obj.h = dim.h;
+  }
+  if (!String(hit.obj.text || '').trim()) {
+    const bag = layerDoc(hit.layer);
+    if (bag && Array.isArray(bag.texts)) bag.texts = bag.texts.filter((x) => x && x.id !== hit.obj.id);
+    if (M.selectedId === hit.obj.id) M.selectedId = '';
+    M.sel = (M.sel || []).filter((x) => x !== hit.obj.id);
+    if (commitChanges) commit({ kind: 'del', layer: hit.layer, id: hit.obj.id });
+    fillWorld();
+    syncMask();
+    if (rechrome) syncChrome();
+    return;
+  }
+  hit.obj.seq = (hit.obj.seq || 0) + 1;
+  fillWorld();
+  syncMask();
+  if (rechrome) syncChrome();
+  if (commitChanges) commit({ kind: 'putText', layer: hit.layer, text: hit.obj });
+}
 function textHtml(t, layer) {
   const editing = M.editText === t.id;
   const style = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;color:${hexOk(t.color) ? t.color : '#0f172a'};opacity:${objOpacity(t)};font-size:${toInt(t.size, 18)}px;font-weight:${t.bold ? 800 : 500};font-style:${t.italic ? 'italic' : 'normal'};text-decoration:${t.underline ? 'underline' : 'none'};z-index:${toInt(t.z, 0)};transform:rotate(${nnum(t.rot)}deg);border:none;background:transparent`;
-  const inner = editing ? `<textarea class="map-text-edit" data-id="${esc(t.id)}" data-layer="${layer}">${esc(t.text || '')}</textarea>` : esc(t.text || '');
+  const inner = editing ? `<textarea class="map-text-edit" data-id="${esc(t.id)}" data-layer="${layer}" placeholder="Text eingeben...">${esc(t.text || '')}</textarea>` : esc(t.text || '');
   return `<div class="map-hit map-text ${picked(t.id) ? 'on' : ''}" data-id="${esc(t.id)}" data-kind="text" data-layer="${layer}" style="${style}">${inner}</div>`;
 }
 function strokeHitHtml(s, layer) {
@@ -2269,8 +2355,12 @@ function selectedStyleHits(kinds = ['shape', 'text', 'stroke'], explicitIds = nu
   if (Array.isArray(explicitIds)) {
     ids = [...new Set(explicitIds.filter(Boolean))];
   } else {
-    if (M.tool !== 'select') return [];
-    ids = [...new Set([M.selectedId, ...(M.sel || [])].filter(Boolean))];
+    if (M.editText && kinds.includes('text')) {
+      ids = [M.editText];
+    } else {
+      if (M.tool !== 'select') return [];
+      ids = [...new Set([M.selectedId, ...(M.sel || [])].filter(Boolean))];
+    }
   }
   const out = [];
   ids.forEach((id) => {
@@ -2280,6 +2370,10 @@ function selectedStyleHits(kinds = ['shape', 'text', 'stroke'], explicitIds = nu
   return out;
 }
 function selectedStyleHit() {
+  if (M.editText) {
+    const eh = findObj(M.layer, M.editText) || ['play', 'map', 'gm'].map((l) => findObj(l, M.editText)).find(Boolean);
+    if (eh && eh.kind === 'text') return eh;
+  }
   if (M.tool !== 'select') return null;
   const hit = selected();
   if (hit && ['shape', 'text', 'stroke'].includes(hit.kind)) return hit;
@@ -2312,11 +2406,29 @@ function flushStyleDraft() {
     reload({ quiet: true });
   }
 }
+function syncEditedTextAfterStyle(h) {
+  if (h.kind !== 'text') return;
+  const ta = M.editText === h.obj.id ? mount?.querySelector(`.map-text-edit[data-id="${CSS.escape(h.obj.id)}"]`) : null;
+  const curText = ta ? ta.value : h.obj.text;
+  if (ta) h.obj.text = curText;
+  const dim = measureTextBox(h.obj, curText);
+  h.obj.w = Math.max(h.obj.w || 120, dim.w);
+  h.obj.h = Math.max(dim.h, Math.ceil(toInt(h.obj.size, 18) * 1.45) + 12);
+  syncTextElLive(h.obj);
+  if (M.editText === h.obj.id) {
+    M.font = clamp(toInt(h.obj.size, M.font), 10, 96);
+    if (hexOk(h.obj.color)) M.color = h.obj.color;
+    M.bold = Boolean(h.obj.bold);
+    M.italic = Boolean(h.obj.italic);
+    M.underline = Boolean(h.obj.underline);
+    M.opacity = objOpacity(h.obj);
+  }
+}
 function applyStyleToSelected(kinds, mutator, { commitNow = true, rechrome = true, explicitIds = null } = {}) {
   const targets = selectedStyleHits(kinds, explicitIds);
   if (!targets.length) return false;
   if (!commitNow) {
-    targets.forEach((h) => mutator(h));
+    targets.forEach((h) => { mutator(h); syncEditedTextAfterStyle(h); });
     if (styleDraft?.timer) clearTimeout(styleDraft.timer);
     const prev = styleDraft?.targets || [];
     const byId = new Map(prev.map((t) => [t.id, t]));
@@ -2326,6 +2438,7 @@ function applyStyleToSelected(kinds, mutator, { commitNow = true, rechrome = tru
       timer: setTimeout(() => flushStyleDraft(), 220)
     };
     fillWorld();
+    syncMask();
     return true;
   }
   if (styleDraft) {
@@ -2339,10 +2452,12 @@ function applyStyleToSelected(kinds, mutator, { commitNow = true, rechrome = tru
   targets.forEach((h) => {
     undos.push({ layer: h.layer, id: h.obj.id, kind: h.kind, obj: cloneJson(h.obj) });
     mutator(h);
+    syncEditedTextAfterStyle(h);
     h.obj.seq = (h.obj.seq || 0) + 1;
   });
   if (undos.length) pushUndo(undos);
   fillWorld();
+  syncMask();
   if (rechrome) syncChrome();
   targets.forEach((h) => {
     const key = h.kind === 'shape' ? 'shape' : h.kind === 'text' ? 'text' : 'stroke';
@@ -2361,7 +2476,7 @@ function syncChrome() {
   const stage = $('mapStage');
   if (stage) { stage.dataset.tool = M.tool; stage.dataset.layer = M.layer; stage.className = `map-stage tool-${M.tool}`; }
   const old = $('mapOpt');
-  const hit = M.tool === 'select' ? selectedStyleHit() : null;
+  const hit = selectedStyleHit();
   const editing = Boolean(hit);
   const editHits = editing ? selectedStyleHits([hit.kind]) : [];
   const editIds = editHits.map((h) => h.obj.id).join(',');
@@ -3692,7 +3807,9 @@ function hitAt(world) {
     if (kind === 'stroke') return nearStroke(obj);
     if (isPolyShape(obj, kind)) return pointNearPoly(obj, world);
     const b = boxOf(obj, kind);
-    return world.x >= b.x - slop && world.x <= b.x + b.w + slop && world.y >= b.y - slop && world.y <= b.y + b.h + slop;
+    const bw = kind === 'text' ? Math.max(b.w, 48) : b.w;
+    const bh = kind === 'text' ? Math.max(b.h, 32) : b.h;
+    return world.x >= b.x - slop && world.x <= b.x + bw + slop && world.y >= b.y - slop && world.y <= b.y + bh + slop;
   };
   const scan = (layer) => {
     const bag = layerDoc(layer);
@@ -3872,6 +3989,11 @@ function startSingle(e) {
     return;
   }
   if (M.tool === 'text') {
+    const existing = hitAt(world);
+    if (existing && existing.kind === 'text') {
+      beginTextEdit(existing.obj.id, { keepTool: true });
+      return;
+    }
     placeText(world);
     return;
   }
@@ -3905,6 +4027,9 @@ function onPointerDown(e) {
     M.gearDismissedAt = 0;
     return;
   }
+  if (e.target.closest('#mapOpt') && M.editText) {
+    M.optTextKeepUntil = Date.now() + 600;
+  }
   const deckResizer = e.target.closest('[data-map="deck-resize"]');
   if (deckResizer && canControl() && M.deckOpen && (e.button === 0 || e.pointerType !== 'mouse')) {
     e.preventDefault();
@@ -3917,7 +4042,16 @@ function onPointerDown(e) {
     try { mount.setPointerCapture(e.pointerId); } catch (err) {}
     return;
   }
-  if (!e.target.closest('#mapStage')) { M.stageFocused = false; return; }
+  if (!e.target.closest('#mapStage')) {
+    if (!e.target.closest('#mapOpt') && M.editText) finishTextEdit();
+    M.stageFocused = false;
+    return;
+  }
+  if (M.editText && !e.target.closest('.map-text-edit')) {
+    const wasTextTool = M.tool === 'text';
+    finishTextEdit();
+    if (wasTextTool) return;
+  }
   flushStyleDraft();
   M.stageFocused = true;
   if (e.button === 1) { beginPan(e); return; }
@@ -4231,15 +4365,16 @@ function placeShape(a, b, alt) {
   commit({ kind: 'putShape', layer: M.layer, shape });
   rememberNew(M.layer, shape.id, 'shape');
 }
-function beginTextEdit(id) {
+function beginTextEdit(id, { keepTool = false } = {}) {
   M.editText = id;
   M.selectedId = id;
   M.sel = [id];
-  M.tool = 'select';
+  if (!keepTool) M.tool = 'select';
   M.optShut = false;
   M.railOpen = true;
   syncChrome();
   fillWorld();
+  syncMask();
   requestAnimationFrame(() => {
     const el = mount?.querySelector('.map-text-edit');
     if (!el) return;
@@ -4249,11 +4384,13 @@ function beginTextEdit(id) {
   });
 }
 function placeText(at) {
-  const text = { id: newId('txt_'), x: at.x, y: at.y, w: 220, h: 72, text: '', size: clamp(toInt(M.font, 18), 10, 96), bold: Boolean(M.bold), italic: Boolean(M.italic), underline: Boolean(M.underline), color: hexOk(M.color) ? M.color : '#0f172a', opacity: objOpacity({ opacity: M.opacity }), owner: low(CLOUD.currentUser), seq: 1, z: nextTopZ(M.layer) };
+  const size = clamp(toInt(M.font, 18), 10, 96);
+  const startDim = measureTextBox({ size, bold: Boolean(M.bold), italic: Boolean(M.italic), underline: Boolean(M.underline) }, '');
+  const text = { id: newId('txt_'), x: Math.round(at.x), y: Math.round(at.y), w: Math.max(140, startDim.w), h: startDim.h, text: '', size, bold: Boolean(M.bold), italic: Boolean(M.italic), underline: Boolean(M.underline), color: hexOk(M.color) ? M.color : '#0f172a', opacity: objOpacity({ opacity: M.opacity }), owner: low(CLOUD.currentUser), seq: 1, z: nextTopZ(M.layer) };
   addLocal(M.layer, 'texts', text);
   commit({ kind: 'putText', layer: M.layer, text });
   rememberNew(M.layer, text.id, 'text');
-  beginTextEdit(text.id);
+  beginTextEdit(text.id, { keepTool: true });
 }
 
 function finishPointer(e) {
@@ -4812,9 +4949,11 @@ function onClick(e) {
     return;
   }
   if (act === 'tool') {
+    finishTextEdit({ rechrome: false });
     flushStyleDraft();
     flushPolygonIfOpen();
     M.tool = b.dataset.tool;
+    if (['paint', 'shape', 'text', 'measure', 'erase'].includes(M.tool)) M.optShut = false;
     if (M.tool !== 'select') {
       M.selectedId = '';
       M.sel = [];
@@ -5673,9 +5812,9 @@ function onKey(e) {
     hideFloats();
     M.place = null;
     M.banner = '';
+    if (M.editText) finishTextEdit({ rechrome: false });
     M.selectedId = '';
     M.sel = [];
-    M.editText = '';
     syncChrome();
     syncMask();
     return;
@@ -6303,27 +6442,51 @@ function bind() {
       applyDeckHeight();
       return;
     }
-    if (!e.target.closest('#mapStage') || M.tool !== 'select') return;
+    if (!e.target.closest('#mapStage') || (M.tool !== 'select' && M.tool !== 'text')) return;
     const hit = hitAt(eventToWorld(e));
     if (!hit || hit.kind !== 'text') return;
-    M.editText = hit.obj.id;
-    M.selectedId = hit.obj.id;
-    fillWorld();
-    requestAnimationFrame(() => mount.querySelector('.map-text-edit')?.focus());
+    beginTextEdit(hit.obj.id, { keepTool: M.tool === 'text' });
   });
 
   mount.addEventListener('focusout', (e) => {
     if (!e.target.classList?.contains('map-text-edit')) return;
     const hit = findObj(e.target.dataset.layer, e.target.dataset.id);
-    if (!hit) return;
+    if (!hit) { M.editText = ''; return; }
     hit.obj.text = e.target.value;
-    hit.obj.seq = (hit.obj.seq || 0) + 1;
-    M.editText = '';
-    commit({ kind: 'putText', layer: hit.layer, text: hit.obj }).then(() => fillWorld());
+    const dim = measureTextBox(hit.obj, e.target.value);
+    hit.obj.w = dim.w;
+    hit.obj.h = dim.h;
+    syncTextElLive(hit.obj);
+    const keepForOpt = Boolean(e.relatedTarget?.closest?.('#mapOpt') || (M.optTextKeepUntil && Date.now() < M.optTextKeepUntil));
+    if (keepForOpt) return;
+    finishTextEdit();
   });
   mount.addEventListener('change', onChange);
   mount.addEventListener('change', (e) => { if (e.target.id === 'mapFile') { onFile(e.target.files?.[0]); e.target.value = ''; } if (e.target.id === 'mapImport') { importMapFile(e.target.files?.[0]); e.target.value = ''; } });
   mount.addEventListener('input', (e) => {
+    if (e.target.classList?.contains('map-text-edit')) {
+      const hit = findObj(e.target.dataset.layer, e.target.dataset.id);
+      if (!hit || hit.kind !== 'text') return;
+      hit.obj.text = e.target.value;
+      const dim = measureTextBox(hit.obj, e.target.value);
+      hit.obj.w = dim.w;
+      hit.obj.h = dim.h;
+      syncTextElLive(hit.obj);
+      syncMask();
+      return;
+    }
+    if (e.target.id === 'mapFont') {
+      const raw = toInt(e.target.value, 0);
+      if (raw >= 10 && raw <= 96) {
+        const editIds = optEditIds(e.target);
+        if (editIds) {
+          applyStyleToSelected(['text'], (h) => { h.obj.size = raw; }, { commitNow: false, rechrome: false, explicitIds: editIds });
+        } else {
+          M.font = raw;
+        }
+      }
+      return;
+    }
     if (e.target.dataset?.map === 'opacity') {
       const op = clamp(Math.round(toInt(e.target.value, 100)) / 100, 0.05, 1);
       const lbl = $('mapOpacityVal');
