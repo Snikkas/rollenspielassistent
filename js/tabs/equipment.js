@@ -1307,14 +1307,16 @@ export function renderWeaponCard(w,idx,len){
     :wPool==='ap'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-amber-400/55 bg-amber-500/15 text-amber-200 font-black">⚡ AP</span>'
     :wPool==='map'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-sky-400/55 bg-sky-500/15 text-sky-200 font-black">🔷 mAP</span>'
     :wPool==='ap_map'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-cyan-400/55 bg-cyan-500/15 text-cyan-200 font-black">⚡+🔷 AP/mAP</span>':'';
+  const handTip=isEq?'':' data-tip="Gespeicherte Hand-Konfiguration (erst wirksam, wenn Waffe angelegt ist)"';
+  const handMute=isEq?'':' opacity-60';
   const handBadge=w.hand==='main'
-    ?'<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc font-bold">🖐️ Haupthand</span>'
+    ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc font-bold${handMute}"${handTip}>🖐️ Haupthand</span>`
     :w.hand==='off'
-      ?'<span class="pill cursor-default text-[11px] py-0.5 px-2 text-amber-300 font-bold">🤚 Nebenhand</span>'
+      ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-amber-300 font-bold${handMute}"${handTip}>🤚 Nebenhand</span>`
       :(w.hand==='both'||w.grip==='2h')
-        ?'<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc font-bold">👐 Zweihändig</span>'
-        :(w.grip==='1h'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc">Einhändig</span>':'');
-  const dwBadge=dw.isDualWield?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-rose-400/50 bg-rose-500/15 text-rose-200 font-black" data-tip="2 einhändige Waffen gleichzeitig angelegt → Mehrhändiger Kampf (${dw.label}: +${dw.dis} Nachteil${dw.dis>1?'e':''})">⚔️ ${dw.label} (+${dw.dis}N)</span>`:'';
+        ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc font-bold${handMute}"${handTip}>👐 Zweihändig</span>`
+        :(w.grip==='1h'?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc${handMute}"${handTip}>Einhändig</span>`:'');
+  const dwBadge=dw.isDualWield?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-rose-400/50 bg-rose-500/15 text-rose-200 font-black" data-tip="2 einhändige Waffen gleichzeitig angelegt → Beidhändiger Kampf verfügbar (+1N HH / +2N NH bei Parallel-Angriff)">⚔️ ${dw.label} (+${dw.dis}N)</span>`:'';
   if(w.collapsed){
     return `<div data-eqitem="weapon:${w.id}" class="subcard py-2 px-2.5 sm:px-3 space-y-1.5 min-w-0 ${isEq?'':'opacity-75'}" ${winStyle}>
       ${hdrRow}
@@ -1341,11 +1343,11 @@ export function renderWeaponCard(w,idx,len){
         <button type="button" data-action="open-wp-type-picker" data-id="${w.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-bold flex items-center justify-between gap-2 text-left cursor-pointer hover:border-sky-400/70"><span class="truncate">${esc(wSub.icon)} ${esc(wSub.label)}</span><span class="t-mut text-[10px] shrink-0">▾</span></button>
       </div>
       <div class="min-w-0">
-        <label class="block text-[10px] font-bold t-mut mb-0.5" data-tip="Bestimmt Hand-Slot &amp; Führung (1H/2H). Bei 2 gleichzeitig angelegten 1H-Waffen greift automatisch Mehrhändiger Kampf (+1N Haupthand, +2N Nebenhand).">HAND / FÜHRUNG</label>
+        <label class="block text-[10px] font-bold t-mut mb-0.5" data-tip="Wird fest pro Waffe gespeichert und zählt erst, wenn die Waffe angelegt ist. Mehrere Waffen dürfen unabhängig HH, NH oder 2H sein.">HAND / FÜHRUNG${isEq?'':' <span class="text-[9px] opacity-70">(inaktiv)</span>'}</label>
         <div class="grid grid-cols-3 gap-1">
-          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="main" data-tip="Haupthand (1H, z. B. rechts – bei Mehrhändigkeit +1 Nachteil)" class="btn py-1.5 px-1.5 text-[11px] w-full ${w.hand==='main'?'btn-ok':'opacity-75'}"><span class="truncate">🖐️ HH</span></button>
-          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="off" data-tip="Nebenhand (1H, z. B. links – bei Mehrhändigkeit +2 Nachteile)" class="btn py-1.5 px-1.5 text-[11px] w-full ${w.hand==='off'?'btn-ok':'opacity-75'}"><span class="truncate">🤚 NH</span></button>
-          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="both" data-tip="Zweihändig geführt (2H)" class="btn py-1.5 px-1.5 text-[11px] w-full ${(w.hand==='both'||w.grip==='2h')?'btn-ok':'opacity-75'}"><span class="truncate">👐 2H</span></button>
+          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="main" data-tip="Haupthand (1H, fest an dieser Waffe gespeichert – zählt erst wenn angelegt)" class="btn py-1.5 px-1.5 text-[11px] w-full ${w.hand==='main'?'btn-ok':'opacity-75'}"><span class="truncate">🖐️ HH</span></button>
+          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="off" data-tip="Nebenhand (1H, fest an dieser Waffe gespeichert – zählt erst wenn angelegt)" class="btn py-1.5 px-1.5 text-[11px] w-full ${w.hand==='off'?'btn-ok':'opacity-75'}"><span class="truncate">🤚 NH</span></button>
+          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="both" data-tip="Zweihändig (2H, fest an dieser Waffe gespeichert – zählt erst wenn angelegt)" class="btn py-1.5 px-1.5 text-[11px] w-full ${(w.hand==='both'||w.grip==='2h')?'btn-ok':'opacity-75'}"><span class="truncate">👐 2H</span></button>
         </div>
       </div>
       <div class="min-w-0">
