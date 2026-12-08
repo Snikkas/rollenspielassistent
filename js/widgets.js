@@ -736,7 +736,7 @@ export function renderTabWidgetBar(tabId, { label = '', extraLeftHtml = '', extr
       ${!allView && !allEdit && vis.length ? `<span class="text-[11px] font-bold t-mut hidden sm:inline" data-tip="Einige Fenster sind im Ansichts-, andere im Bearbeitungsmodus">Gemischt</span>` : ''}
       ${extraLeftHtml}
     </div>
-    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+    <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
       ${extraRightHtml}
       ${showCatalog && defs.length > 0 ? `<button type="button" data-action="wg-catalog" data-tab="${esc(tabId)}" aria-haspopup="menu" data-tip="Widgets für diesen Bereich hinzufügen oder ausblenden (mit Erklärung pro Widget)" class="btn py-1 px-2.5 text-xs font-extrabold ${hiddenCnt ? 'bdr-acc bg-acc-soft text-acc' : ''}">🧩 Widgets${hiddenCnt ? ` <span class="px-1 rounded bg-black/25 text-[10px] tabular">+${hiddenCnt}</span>` : ''}</button>` : ''}
       ${isResetAsk

@@ -454,23 +454,28 @@ function renderCompactStatusTile(def, M){
   const trigMods=mods.filter(m=>m&&m.type==='trigger'&&m.action!=='reminder');
   const showIniPrompt=def.hasIniChoice&&on&&UI.statusIniPromptKey===def.k;
 
-  return `<div class="rounded-xl border transition-all min-w-0 flex flex-col ${on?onTileCls:'bdr-line bg-black/20 hover:bg-white/5'}" style="border-left:3px solid ${esc(ac)}">
-    <div class="flex items-center justify-between gap-1 px-2 py-1.5 min-w-0">
+  const hasActiveCtrls=Boolean(on&&(isStackable||def.hasIniChoice||(!v.rulesPaused&&trigMods.length)||soMod));
+  return `<div class="rounded-xl border transition-all min-w-0 flex flex-col justify-between ${on?onTileCls:'bdr-line bg-black/20 hover:bg-white/5'}" style="border-left:3px solid ${esc(ac)}">
+    <div class="flex items-center justify-between gap-1.5 px-2.5 py-1.5 min-w-0">
       <button type="button" data-action="toggle-status-eff" data-key="${esc(def.k)}" data-tip="${esc(tipLines.join('\n'))}" class="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer bg-transparent border-none p-0 text-inherit">
         <span class="text-xs leading-none shrink-0 ${on?'opacity-100':'opacity-45'}">${on?'☑':'☐'}</span>
         ${icoHtml}
         <span class="text-xs font-extrabold truncate">${esc(def.name)}</span>
       </button>
-      ${on&&isStackable?`<div class="inline-flex items-center gap-0.5 shrink-0 tabular">
-        <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="-1" ${v.stacks<=1?'disabled':''} aria-label="Stapel minus 1" class="btn w-5 h-5 p-0 text-[10px] font-black">−</button>
-        <span class="px-1 text-[11px] font-black">${v.stacks}${maxSt!==null?`/${maxSt}`:'×'}</span>
-        <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="1" aria-label="Stapel plus 1" class="btn w-5 h-5 p-0 text-[10px] font-black">+</button>
-      </div>`:''}
-      ${on&&def.hasIniChoice?`<button type="button" data-action="set-status-inidir" data-key="${esc(def.k)}" data-dir="${v.iniDir>0?-1:1}" data-tip="Initiative-Richtung wechseln (+10 / −10 pro Stapel)" class="px-1 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-black tabular shrink-0">${v.iniDir>0?'+':'−'}${10*v.stacks}</button>`:''}
       ${timerFx?`<span class="text-[10px] font-black text-sky-300 tabular shrink-0" data-tip="${esc(`Laufzeit: ${fxLeftLabel(timerFx)}`)}">⏱</span>`:''}
-      ${on&&!v.rulesPaused&&trigMods.length?`<button type="button" data-action="run-cust-st-triggers" data-key="${esc(def.k)}" data-tip="Trigger manuell auslösen" class="btn w-5 h-5 p-0 text-[10px] border-amber-400/50 text-amber-200 shrink-0">▶</button>`:''}
-      ${on&&soMod?`<button type="button" data-action="roll-cust-st-shakeoff" data-key="${esc(def.k)}" data-tip="Abschütteln würfeln (${esc(soMod.attrKey||'WK')} vs. ${toInt(soMod.diff,50)})" class="btn w-5 h-5 p-0 text-[10px] btn-pri shrink-0">🎲</button>`:''}
     </div>
+    ${hasActiveCtrls?`<div class="px-2 pb-1.5 pt-1 border-t border-white/10 flex flex-wrap items-center justify-between gap-1 tabular">
+      ${isStackable?`<div class="inline-flex items-center gap-0.5 shrink-0">
+        <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="-1" ${v.stacks<=1?'disabled':''} aria-label="Stapel minus 1" class="btn w-6 h-6 p-0 text-[11px] font-black">−</button>
+        <span class="px-1.5 text-[11px] font-black">${v.stacks}${maxSt!==null?`/${maxSt}`:'×'}</span>
+        <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="1" aria-label="Stapel plus 1" class="btn w-6 h-6 p-0 text-[11px] font-black">+</button>
+      </div>`:'<span></span>'}
+      <div class="inline-flex items-center gap-1 shrink-0">
+        ${def.hasIniChoice?`<button type="button" data-action="set-status-inidir" data-key="${esc(def.k)}" data-dir="${v.iniDir>0?-1:1}" data-tip="Initiative-Richtung wechseln (+10 / −10 pro Stapel)" class="px-1.5 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-black">${v.iniDir>0?'+':'−'}${10*v.stacks} Ini</button>`:''}
+        ${!v.rulesPaused&&trigMods.length?`<button type="button" data-action="run-cust-st-triggers" data-key="${esc(def.k)}" data-tip="Trigger manuell auslösen" class="btn w-6 h-6 p-0 text-[10px] border-amber-400/50 text-amber-200">▶</button>`:''}
+        ${soMod?`<button type="button" data-action="roll-cust-st-shakeoff" data-key="${esc(def.k)}" data-tip="Abschütteln würfeln (${esc(soMod.attrKey||'WK')} vs. ${toInt(soMod.diff,50)})" class="btn w-6 h-6 p-0 text-[10px] btn-pri">🎲</button>`:''}
+      </div>
+    </div>`:''}
     ${showIniPrompt?`<div class="px-2 pb-1.5 flex items-center justify-between gap-1 text-[10px] border-t border-white/10 pt-1">
       <span class="font-bold text-amber-300">Ini?</span>
       <div class="inline-flex gap-1">
