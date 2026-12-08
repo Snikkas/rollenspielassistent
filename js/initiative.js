@@ -175,7 +175,8 @@ function buildLightweightInitiativeBroadcastState(state){
       manualMod: toInt(e.manualMod, 0),
       avatar: (e.avatar && !String(e.avatar).startsWith('data:') && String(e.avatar).length <= 240) ? e.avatar : '',
       note: e.note || '',
-      tide: e.tide === 'ebbe' ? 'ebbe' : 'flut',
+      tide: e.tide === 'flut' ? 'flut' : 'ebbe',
+      tideManual: Boolean(e.tideManual),
       usedKraft: Boolean(e.usedKraft),
       fx: Array.isArray(e.fx) ? e.fx.map(f => ({ id:f.id, powerId:f.powerId, kind:f.kind, name:f.name, mode:f.mode, left:toInt(f.left,0), dmg:toInt(f.dmg,0), xfer:Boolean(f.xfer), adv:f.adv||null, ...(Array.isArray(f.statusEffects)&&f.statusEffects.length?{statusEffects:f.statusEffects}:{}) })) : []
     })),
@@ -263,8 +264,20 @@ export async function toggleCampaignInitiativeActive(campId = getActiveInitiativ
     const sorted = getSortedInitiativeEntries(cur, true);
     if(sorted.length) cur.activeEntryId = sorted[0].id;
   }
+  cur.entries.forEach(e => {
+    if(!e.tideManual) e.tide = 'ebbe';
+    e.usedKraft = false;
+  });
   commitInitiativeChange(cid, cur);
-  toast('⚡ Initiative-Reihenfolge für die Kampagne aktiviert!');
+  if(!UI.inLobby && S?.charId){
+    const own = cur.entries.find(e => e.charId === S.charId);
+    if(own){
+      const res = mirrorEntryFx(own, S);
+      if(res.phaseChanged) hooks.renderHeader?.();
+      if(res.changed || res.phaseChanged) save();
+    }
+  }
+  toast('⚡ Initiative gestartet (Startphase: Ebbephase)!');
   refreshAllInitiativeEntries(cid, { silent: true });
 }
 
@@ -745,8 +758,47 @@ export function resetInitiativeRound(campId = getActiveInitiativeCampaignId()){
   cur.round = 1;
   cur.atPhaseEnd = false;
   cur.activeEntryId = sorted[0]?.id || '';
+  cur.entries.forEach(e => {
+    if(!e.tideManual) e.tide = 'ebbe';
+    e.usedKraft = false;
+  });
   commitInitiativeChange(cid, cur);
-  toast('↺ Initiative auf Phase 1 zurückgesetzt.');
+  toast('↺ Initiative auf Phase 1 (Ebbephase) zurückgesetzt.');
+}
+
+export function toggleInitiativeEntryTide(campId = getActiveInitiativeCampaignId(), entryId = ''){
+  const cid = String(campId || 'default').trim() || 'default';
+  const cur = getCampaignInitiative(cid);
+  const entry = cur.entries.find(e => e.id === entryId);
+  if(!entry) return;
+  const isGm = canManageCampaign(cid);
+  const isOwn = Boolean(!UI.inLobby && S?.charId && entry.charId === S.charId);
+  if(!isGm && !isOwn) return;
+  const next = entry.tide === 'flut' ? 'ebbe' : 'flut';
+  entry.tide = next;
+  entry.tideManual = true;
+  if(isGm){
+    commitInitiativeChange(cid, cur);
+  }else{
+    cur.updatedAtMs = Date.now();
+    CLOUD.registry.initiatives[cid] = cur;
+    saveRegistryLocal();
+    sendLiveBroadcast({
+      type: 'initiative_live',
+      campaignId: cid,
+      state: buildLightweightInitiativeBroadcastState(cur),
+      senderTabId: LIVE_TAB_ID,
+      rev: cur.rev,
+      tsMs: cur.updatedAtMs
+    });
+    updateInitiativeUI();
+  }
+  if(isOwn && S.iniAutoMode !== 'manual' && S.phase !== next){
+    S.phase = next;
+    hooks.renderHeader?.();
+    save();
+  }
+  toast(`${next === 'flut' ? '🌊' : '🌙'} ${entry.name}: Manuell auf ${next === 'flut' ? 'Flutphase' : 'Ebbephase'} gesetzt.`);
 }
 
 export function markKraftaktion(charId){
@@ -1206,6 +1258,19 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
     <button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" data-tip="Initiative-Werte abgleichen" class="btn py-0.5 px-2 text-[11px] shrink-0">🔄</button>
   </div>` : '');
 
+  const hasLocalSheet = Boolean(!UI.inLobby && S?.charId);
+  const iniManual = hasLocalSheet && S.iniAutoMode === 'manual';
+  const autoTrackerBannerHtml = hasLocalSheet ? `<div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border ${iniManual ? 'border-amber-400/75 bg-amber-500/15' : 'border-sky-400/35 bg-sky-500/8'} text-[11px]">
+    <div class="flex items-center gap-2 min-w-0 flex-1">
+      <span class="text-sm shrink-0">${iniManual ? '✋' : '⚡'}</span>
+      <div class="min-w-0 leading-tight">
+        <div class="font-extrabold ${iniManual ? 'text-amber-200' : 'text-sky-200'}">${iniManual ? 'Auto-Tracker AUS (Alles manuell)' : 'Auto-Tracker AN (Eigener Bogen)'}</div>
+        <div class="text-[10px] t-mut truncate">${iniManual ? 'Die Initiative ändert nichts automatisch an deinem Bogen.' : 'Phase (Ebbe/Flut), Effekt-Timer &amp; Trigger laufen automatisch.'}</div>
+      </div>
+    </div>
+    <button type="button" data-action="toggle-ini-automode" data-tip="${iniManual ? 'Automatische Initiative-Tracker wieder einschalten' : 'Alle automatischen Initiative-Tracker für deinen Bogen abschalten (reiner manueller Modus)'}" class="btn py-1 px-2.5 text-[11px] font-black shrink-0 ${iniManual ? 'btn-ok' : 'border-amber-400/65 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'}">${iniManual ? '⚡ Auto wieder AN' : '✋ Alles manuell'}</button>
+  </div>` : '';
+
   const rowsHtml = !st.active && !isGm
     ? `<div class="subcard border-dashed py-6 px-4 text-center text-xs t-mut">Die Spielleitung hat aktuell keine Initiative-Reihenfolge für „${esc(campName)}“ aktiviert.</div>`
     : !sorted.length
@@ -1214,6 +1279,7 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
           const isCur = !st.atPhaseEnd && st.activeEntryId === e.id;
           const isOwn = Boolean(!UI.inLobby && S?.charId && e.charId === S.charId);
           const canEdit = canUserEditInitiativeEntry(e, cid);
+          const canToggleTide = isGm || isOwn;
           const hideVal = Boolean(e.isEnemy && !isGm);
           const tot = getEntryTotalIni(e);
           const av = getLiveEntryAvatar(e);
@@ -1234,6 +1300,13 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
                 : isOwn
                   ? 'border border-sky-400/55 bg-sky-500/10'
                   : 'border bdr-line bg-black/20';
+          const tideCls = e.tide === 'flut'
+            ? 'bg-amber-500/20 text-amber-200 border border-amber-400/45'
+            : 'bg-sky-500/20 text-sky-200 border border-sky-400/45';
+          const tideLbl = `${e.tide === 'flut' ? 'Flut' : 'Ebbe'}${e.tideManual ? ' ✎' : ''}`;
+          const tideHtml = canToggleTide
+            ? `<button type="button" data-action="ini-toggle-tide" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Startet standardmäßig auf Ebbephase. Klicken zum manuellen Umschalten zwischen Ebbe &amp; Flut." class="px-1.5 py-0.2 rounded text-[9px] font-black shrink-0 cursor-pointer hover:brightness-125 ${tideCls}">${tideLbl}</button>`
+            : `<span class="px-1.5 py-0.2 rounded text-[9px] font-black shrink-0 ${tideCls}">${tideLbl}</span>`;
           return `<div class="rounded-xl p-2 ${rowCls} flex flex-col gap-1.5 min-w-0 max-w-full tabular transition-colors">
             <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-w-0">
             <div class="flex items-center gap-2 min-w-0 flex-1">
@@ -1246,8 +1319,9 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
                   <span class="font-black text-xs sm:text-sm truncate">${esc(e.name)}</span>
                   ${isCur ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-amber-500 text-slate-950 shrink-0">Am Zug</span>` : ''}
                   ${isOwn ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-sky-500/25 text-sky-200 border border-sky-400/45 shrink-0">Du</span>` : ''}
+                  ${isOwn ? `<button type="button" data-action="toggle-ini-automode" data-tip="${iniManual ? 'Alle automatischen Initiative-Tracker sind AUS (klicken zum Einschalten)' : 'Auto-Tracker aktiv (klicken zum Abschalten für rein manuellen Modus)'}" class="px-1.5 py-0.2 rounded text-[9px] font-black shrink-0 cursor-pointer hover:brightness-125 ${iniManual ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60' : 'bg-emerald-500/15 text-emerald-200 border border-emerald-400/40'}">${iniManual ? '✋ Manuell' : '⚡ Auto'}</button>` : ''}
                   ${e.isEnemy ? `<span class="px-1 py-0.2 rounded text-[9px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/40 shrink-0">Gegner</span>` : ''}
-                  <span class="px-1 py-0.2 rounded text-[9px] font-black shrink-0 ${e.tide==='ebbe'?'bg-sky-500/20 text-sky-200 border border-sky-400/40':'bg-amber-500/20 text-amber-200 border border-amber-400/40'}">${e.tide==='ebbe'?'Ebbe':'Flut'}</span>
+                  ${tideHtml}
                   ${(e.fx||[]).slice(0,4).map(f=>{const isSt=Array.isArray(f.statusEffects)&&f.statusEffects.length>0;return `<span data-tip="${esc(`${f.name} · ${fxLeftLabel(f)}`)}" class="px-1 py-0.2 rounded text-[9px] font-bold shrink-0 ${isSt?'bg-sky-500/20 text-sky-200 border border-sky-400/45':'bg-black/30 border bdr-line'}">${isSt?'✨ ':'⏱ '}${esc(f.name)} · ${f.left}</span>`;}).join('')}${(e.fx||[]).length>4?`<span class="text-[9px] font-bold t-mut">+${(e.fx||[]).length-4}</span>`:''}
                   ${e.hidden && isGm ? `<span class="px-1 py-0.2 rounded text-[9px] font-black bg-slate-600/50 text-slate-200 shrink-0">🙈 Verborgen</span>` : ''}
                 </div>
@@ -1273,12 +1347,12 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
           </div>`;
         }).join('')}${sorted.length?`<button type="button" data-action="ini-set-phase-end" data-camp="${esc(cid)}" class="w-full rounded-xl border ${st.atPhaseEnd?'border-amber-400 bg-amber-500/15':'border-dashed bdr-line'} px-2 py-1.5 text-xs font-black text-amber-200">Phasenende${st.atPhaseEnd?' · aktiv':''}</button>`:''}</div>`;
 
-  const statusHintHtml = `<div class="text-[10px] t-mut pt-1">Statuseffekte kommen vom Bogen. Ebbe/Flut &amp; Phasen-Timer zählen am Phasenende herunter.</div>`;
+  const statusHintHtml = `<div class="text-[10px] t-mut pt-1">Startphase ist immer <strong>Ebbe</strong> (klickbar zum manuellen Überschreiben). Ebbe/Flut &amp; Phasen-Timer zählen am Phasenende herunter.</div>`;
   const listWrapCls = inWindow
     ? (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'flex-1 min-h-0 min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5')
     : (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'ini-list-cap min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5');
 
-  return `${gmControlsHtml}<div data-scroll-key="iniList" class="${listWrapCls}">${rowsHtml}</div>${statusHintHtml}`;
+  return `${gmControlsHtml}${autoTrackerBannerHtml}<div data-scroll-key="iniList" class="${listWrapCls}">${rowsHtml}</div>${statusHintHtml}`;
 }
 
 export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeCampaignId()){
@@ -1287,6 +1361,11 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
   const st = getCampaignInitiative(cid);
   const sorted = getSortedInitiativeEntries(st, isGm);
   const activeEntry = sorted.find(e => e.id === st.activeEntryId) || null;
+  const hasLocalSheet = Boolean(!UI.inLobby && S?.charId);
+  const iniManual = hasLocalSheet && S.iniAutoMode === 'manual';
+  const autoMiniBtn = hasLocalSheet
+    ? `<button type="button" data-action="toggle-ini-automode" data-tip="${iniManual ? 'Auto-Tracker AUS (Alles manuell) – klicken zum Aktivieren' : 'Auto-Tracker AN – klicken, um alle automatischen Initiative-Tracker für dich abzuschalten'}" class="btn h-6 px-1.5 text-[10px] font-black shrink-0 ${iniManual ? 'border-amber-400/75 bg-amber-500/20 text-amber-200' : 'opacity-85 hover:opacity-100'}">${iniManual ? '✋ Manuell' : '⚡ Auto'}</button>`
+    : '';
 
   const ctrlBar = isGm
     ? `<div class="shrink-0 flex flex-wrap items-center justify-between gap-1 pb-1.5 border-b bdr-line">
@@ -1296,14 +1375,15 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
           <button type="button" data-action="ini-reset-round" data-camp="${esc(cid)}" data-tip="Auf Phase 1 zurücksetzen" class="btn h-7 px-1.5 text-xs">↺</button>
         </div>
         <div class="flex items-center gap-1">
+          ${autoMiniBtn}
           <button type="button" data-action="ini-open-add-picker" data-camp="${esc(cid)}" aria-haspopup="menu" data-tip="Gegner, Vorlage oder Held hinzufügen" class="btn h-7 px-2 text-[11px] font-extrabold border-rose-400/55 bg-rose-500/15 text-rose-200">+ 👹</button>
           <button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" data-tip="Werte aktualisieren" class="btn h-7 px-1.5 text-xs">🔄</button>
           <button type="button" data-action="ini-toggle-active" data-camp="${esc(cid)}" data-tip="${st.active ? 'Initiative beenden' : 'Initiative aktivieren'}" class="btn h-7 px-2 text-[11px] font-black ${st.active ? 'bg-rose-600/80 text-white border-rose-400/60' : 'btn-ok'}">${st.active ? '⏹️' : '⚡'}</button>
         </div>
       </div>`
-    : (st.active ? `<div class="shrink-0 flex items-center justify-between gap-1.5 pb-1.5 border-b bdr-line text-[11px]">
+    : (st.active || hasLocalSheet ? `<div class="shrink-0 flex items-center justify-between gap-1.5 pb-1.5 border-b bdr-line text-[11px]">
         <span class="font-extrabold truncate">${activeEntry ? `▶ <strong class="text-amber-300">${esc(activeEntry.name)}</strong>` : 'Initiative aktiv'}</span>
-        <button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" data-tip="Werte abgleichen" class="btn h-6 px-1.5 text-[10px] shrink-0">🔄</button>
+        <div class="flex items-center gap-1 shrink-0">${autoMiniBtn}<button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" data-tip="Werte abgleichen" class="btn h-6 px-1.5 text-[10px] shrink-0">🔄</button></div>
       </div>` : '');
 
   const rowsHtml = !st.active && !isGm
@@ -1314,6 +1394,7 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
           const isCur = st.activeEntryId === e.id;
           const isOwn = Boolean(!UI.inLobby && S?.charId && e.charId === S.charId);
           const canEdit = canUserEditInitiativeEntry(e, cid);
+          const canToggleTide = isGm || isOwn;
           const hideVal = Boolean(e.isEnemy && !isGm);
           const tot = getEntryTotalIni(e);
           const rowCls = isCur
@@ -1332,6 +1413,10 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
             ...(e.statusIni || e.statusNote ? [e.statusNote || `Status ${fmtSign(e.statusIni)}`] : []),
             ...(e.manualMod ? [`Mod ${fmtSign(e.manualMod)}`] : [])
           ];
+          const tideCls = e.tide === 'flut' ? 'bg-amber-500/20 text-amber-200 border border-amber-400/45' : 'bg-sky-500/20 text-sky-200 border border-sky-400/45';
+          const tideMini = canToggleTide
+            ? `<button type="button" data-action="ini-toggle-tide" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Phase manuell umschalten (Ebbe / Flut)" class="px-1 rounded text-[9px] font-black shrink-0 cursor-pointer ${tideCls}">${e.tide === 'flut' ? 'F' : 'E'}</button>`
+            : `<span class="px-1 rounded text-[9px] font-black shrink-0 ${tideCls}">${e.tide === 'flut' ? 'F' : 'E'}</span>`;
           return `<div class="rounded-lg px-2 py-1.5 ${rowCls} flex items-center justify-between gap-1.5 min-w-0 tabular transition-colors">
             <div class="flex items-center gap-1.5 min-w-0 flex-1">
               ${isGm
@@ -1339,6 +1424,7 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
                 : `<span class="w-6 h-6 rounded-md font-black text-[11px] shrink-0 flex items-center justify-center ${isCur ? 'bg-amber-500 text-slate-950' : 'bg-black/35 border bdr-line t-mut'}">${isCur ? '▶' : (idx + 1)}</span>`}
               <span class="font-extrabold text-xs truncate min-w-0 ${isCur ? 'text-amber-200' : ''}" data-tip="${esc(`${e.name} • ${tipParts.join(' • ')}${fxTip}`)}">${e.isEnemy ? '👹 ' : ''}${esc(e.name)}</span>
               ${isOwn ? `<span class="px-1 rounded text-[9px] font-black bg-sky-500/25 text-sky-200 shrink-0">Du</span>` : ''}
+              ${tideMini}
               ${fxCount ? `<span class="px-1 rounded text-[9px] font-black bg-sky-500/20 border border-sky-400/45 text-sky-200 shrink-0" data-tip="${esc(fxTip.trim())}">⏱ ${fxCount}</span>` : ''}
               ${e.hidden && isGm ? `<span class="text-[10px] shrink-0" data-tip="Vor Spielern verborgen">🙈</span>` : ''}
             </div>

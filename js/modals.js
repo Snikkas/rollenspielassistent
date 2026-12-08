@@ -9,7 +9,7 @@ import {
 } from './ui-hooks.js';
 import { renderAccountStatsBody, isCharLobbyVisible } from './account.js';
 import {
-  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, describeArmorTagModsShort, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
+  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
 } from './state.js';
 import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem
@@ -3422,9 +3422,29 @@ export function renderCustomStatusEditorModalHtml(){
 
 export function renderCustomStatusTemplatesModalHtml(){
   const existingNames=new Set((S.customStatusDefs||[]).map(d=>String(d?.name||'').trim().toLowerCase()));
+  const enabledOpt=new Set(getEnabledOptionalStatusKeys(S));
+  const optDefs=STATUS_DEFS.filter(d=>d.extended);
+  const totalCnt=optDefs.length+CUSTOM_STATUS_TEMPLATES.length;
+  const optCardsHtml=optDefs.map(d=>{
+    const on=enabledOpt.has(d.k);
+    const ico=d.k==='unruhe'?'🌙':d.k==='nass'?'💧':'⚡';
+    const col=d.k==='unruhe'?'#a855f7':d.k==='nass'?'#38bdf8':'#f59e0b';
+    return `<div class="subcard p-3 border bdr-line flex flex-col justify-between gap-2.5" style="border-left:4px solid ${col}">
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
+          <span class="font-black text-sm">${ico} ${esc(d.name)}</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border border-amber-400/50 text-amber-300 bg-amber-500/12">System-Vorlage</span>
+        </div>
+        <p class="text-[11px] t-mut leading-relaxed">${esc(d.desc)}</p>
+        ${d.summaryBadge?`<div class="flex flex-wrap gap-1"><span class="px-1.5 py-0.5 rounded bg-black/25 border bdr-line text-[10px] font-bold">${esc(d.summaryBadge)}</span></div>`:''}
+      </div>
+      <button type="button" data-action="toggle-opt-status" data-key="${esc(d.k)}" class="btn w-full py-1.5 text-xs font-black ${on?'border-emerald-400/60 bg-emerald-500/15 text-emerald-200 hover:bg-rose-500/20 hover:text-rose-200 hover:border-rose-400/60':'btn-pri'}">${on?'✓ Im Bogen aktiv (klicken zum Entfernen)':'+ Vorlage hinzufügen'}</button>
+    </div>`;
+  }).join('');
   return `<div class="space-y-2.5">
-    <p class="text-xs t-mut leading-relaxed">Alle ${CUSTOM_STATUS_TEMPLATES.length} Vorlagen sind vollständig vorkonfiguriert und nach dem Hinzufügen frei bearbeitbar (inkl. 💚 Regeneration &amp; ❄️ Frost).</p>
+    <p class="text-xs t-mut leading-relaxed">Alle ${totalCnt} Vorlagen (inkl. 🌙 Unruhe, 💧 Nass, ⚡ Schock, 💚 Regeneration &amp; ❄️ Frost) lassen sich pro Charakterbogen einzeln importieren.</p>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      ${optCardsHtml}
       ${CUSTOM_STATUS_TEMPLATES.map(tpl=>{
         const exists=existingNames.has(String(tpl.name||'').trim().toLowerCase());
         const polTag=tpl.polarity==='pos'?'Positiv':tpl.polarity==='neutral'?'Neutral / Ressource':'Negativ';

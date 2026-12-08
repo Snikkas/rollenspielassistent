@@ -36,7 +36,7 @@ import {
 import {
   getActiveInitiativeCampaignId, toggleCampaignInitiativeActive, loadCampaignHeroesIntoInitiative, addCharacterOrEnemyToInitiative, addAllCampaignEnemiesToInitiative, openInitiativePopout, addCustomInitiativeEntry, openInitiativeAddEnemyPicker, refreshAllInitiativeEntries, stepInitiativeTurn, setInitiativeActiveEntry, resetInitiativeRound, toggleInitiativeEntryHidden, removeInitiativeEntry, clearInitiativeEntries, syncOwnCharToInitiative, handleInitiativeLiveEvent, renderInitiativeWindow, updateInitiativeUI
 } from './initiative.js';
-import { listFxRequests, toggleIniExpand, focusPhaseEnd } from './initiative.js';
+import { listFxRequests, toggleIniExpand, focusPhaseEnd, toggleInitiativeEntryTide } from './initiative.js';
 import {
   applyRtfCommand, syncPatchnoteAutogrowBox, autoSizeAllTextareas, ensureCampNotesStructure, syncPublicNotesAfterChange, renderCampNotes, getCaretRangeAtPoint, syncPwFieldCursorState, saveEffRangeIfActive, insertTokenAtCursor, placeCaretAtStart, indentRtfLi, outdentRtfLi, RTF_STATE, getOrderedCampNoteFolders
 } from './notes.js';
@@ -464,52 +464,27 @@ document.addEventListener('click',async e=>{
       const k=String(el.dataset.key||'').trim();
       if(!OPTIONAL_STATUS_KEYS.includes(k)) break;
       const cur=getEnabledOptionalStatusKeys(S).includes(k);
+      const def=STATUS_DEFS.find(d=>d.k===k);
       setOptionalStatusEnabled(k,!cur,S);
       if(cur&&S.statusEffects?.[k]?.active){
         withPoolSync(()=>{ S.statusEffects[k].active=false; S.statusEffects[k].failCount=0; });
         detachStatusTimer(k,S);
       }
-      invalidateModsCache(); syncDiceFromSheet(); renderMain(); renderHeader(); if(D.open) renderDice(); save();
+      invalidateModsCache(); syncDiceFromSheet(); renderMain(); renderHeader(); if(UI.modal==='customStatusTemplates') renderModal(); if(D.open) renderDice(); save();
+      toast(!cur?`✓ Vorlage „${def?.name||k}“ zum Charakterbogen hinzugefügt!`:`Vorlage „${def?.name||k}“ aus diesem Bogen entfernt.`);
       break;
     }
     case 'open-status-add-menu': {
-      const openStAddMenu=(anchor,forceOpen=false)=>{
-        const enabled=new Set(getEnabledOptionalStatusKeys(S));
-        const optDefs=STATUS_DEFS.filter(d=>d.extended);
-        const items=[
-          {type:'label',label:'Optionale System-Statuseffekte (pro Bogen)'},
-          ...optDefs.map(d=>{
-            const on=enabled.has(d.k);
-            return {
-              icon:d.k==='unruhe'?'🌙':d.k==='nass'?'💧':'⚡',
-              label:d.name,
-              sub:d.summaryBadge||d.desc,
-              tip:d.desc,
-              badge:on?'✓ Im Bogen':'+ Hinzufügen',
-              active:on,
-              keepOpen:true,
-              onClick:()=>{
-                setOptionalStatusEnabled(d.k,!on,S);
-                if(on&&S.statusEffects?.[d.k]?.active){
-                  withPoolSync(()=>{ S.statusEffects[d.k].active=false; S.statusEffects[d.k].failCount=0; });
-                  detachStatusTimer(d.k,S);
-                }
-                invalidateModsCache(); syncDiceFromSheet(); renderMain(); renderHeader(); if(D.open) renderDice(); save();
-                const fresh=document.querySelector('[data-action="open-status-add-menu"]');
-                openStAddMenu(fresh||anchor,true);
-              }
-            };
-          }),
-          {sep:true},
-          {type:'label',label:'Benutzerdefinierte Statuseffekte & Vorlagen'},
-          {icon:'✨',label:'+ Neuen Statuseffekt erstellen',sub:'Eigenen Statuseffekt mit Text oder Regel-Bausteinen bauen',action:'open-cust-st-editor',dataset:{key:''}},
-          {icon:'📋',label:`Vorlagen importieren (${CUSTOM_STATUS_TEMPLATES.length})`,sub:'Fertige Effekte wie Frost, Regeneration, Schutz, Blenden …',action:'open-cust-st-templates'},
-          {icon:'📥',label:'Statuseffekte aus JSON importieren',action:'import-cust-st'},
-          ...((Array.isArray(S.customStatusDefs)&&S.customStatusDefs.length)?[{icon:'📤',label:'Eigene Statuseffekte exportieren',action:'export-cust-st'}]:[])
-        ];
-        openCtxMenu({key:'status-add-menu',title:'✨ Statuseffekte konfigurieren',anchorEl:anchor,align:'right',minWidth:285,forceOpen,showClose:true,items});
-      };
-      openStAddMenu(el,false);
+      const totalTplCnt=OPTIONAL_STATUS_KEYS.length+CUSTOM_STATUS_TEMPLATES.length;
+      const items=[
+        {type:'label',label:'Statuseffekte & Vorlagen'},
+        {icon:'📋',label:`Vorlagen importieren (${totalTplCnt})`,sub:'Unruhe, Nass, Schock, Frost, Regeneration, Schutz, Blenden …',action:'open-cust-st-templates'},
+        {icon:'✨',label:'+ Neuen Statuseffekt erstellen',sub:'Eigenen Statuseffekt mit Text oder Regel-Bausteinen bauen',action:'open-cust-st-editor',dataset:{key:''}},
+        {sep:true},
+        {icon:'📥',label:'Statuseffekte aus JSON importieren',action:'import-cust-st'},
+        ...((Array.isArray(S.customStatusDefs)&&S.customStatusDefs.length)?[{icon:'📤',label:'Eigene Statuseffekte exportieren',action:'export-cust-st'}]:[])
+      ];
+      openCtxMenu({key:'status-add-menu',title:'✨ Statuseffekte konfigurieren',anchorEl:el,align:'right',minWidth:285,showClose:true,items});
       break;
     }
     case 'rest-simple': performSimpleRest(); broadcastSheetResources(S, { force: true }); break;
@@ -745,10 +720,10 @@ document.addEventListener('click',async e=>{
     }
     case 'toggle-ini-automode': {
       S.iniAutoMode = S.iniAutoMode === 'manual' ? 'deploy_only' : 'manual';
-      renderMain(); save();
+      renderMain(); renderHeader(); updateInitiativeUI(); save();
       toast(S.iniAutoMode === 'manual'
-        ? '✋ Initiative-Modus: Komplett manuell (Ini ändert nichts mehr am Bogen)'
-        : '⚡ Initiative-Modus: Nur über Einsatz/Wurf gesetzte Timer & Trigger laufen automatisch');
+        ? '✋ Alle automatischen Initiative-Tracker AUS: Du steuerst alles manuell!'
+        : '⚡ Automatische Initiative-Tracker AN: Phase, Timer & Trigger laufen automatisch.');
       break;
     }
     case 'detach-status-timer': {
@@ -894,7 +869,14 @@ document.addEventListener('click',async e=>{
       if(!Array.isArray(S.customStatusDefs)) S.customStatusDefs=[];
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
       const existingNames=new Set(S.customStatusDefs.map(d=>String(d?.name||'').trim().toLowerCase()));
+      const enabledOpt=new Set(getEnabledOptionalStatusKeys(S));
       let added=0;
+      OPTIONAL_STATUS_KEYS.forEach(k=>{
+        if(!enabledOpt.has(k)){
+          setOptionalStatusEnabled(k,true,S);
+          added++;
+        }
+      });
       CUSTOM_STATUS_TEMPLATES.forEach(tpl=>{
         if(existingNames.has(String(tpl.name||'').trim().toLowerCase())) return;
         const nid=uid();
@@ -908,7 +890,7 @@ document.addEventListener('click',async e=>{
       UI.statusExtOpen=true;
       invalidateModsCache();
       renderMain(); renderModal(); save();
-      toast(added?`✓ ${added} Statuseffekt-Vorlage(n) hinzugefügt!`:`Alle ${CUSTOM_STATUS_TEMPLATES.length} Vorlagen sind bereits vorhanden.`);
+      toast(added?`✓ ${added} Statuseffekt-Vorlage(n) hinzugefügt!`:`Alle ${OPTIONAL_STATUS_KEYS.length+CUSTOM_STATUS_TEMPLATES.length} Vorlagen sind bereits vorhanden.`);
       break;
     }
     case 'cst-set': {
@@ -3692,6 +3674,7 @@ document.addEventListener('click',async e=>{
     case 'ini-set-phase-end': focusPhaseEnd(el.dataset.camp||getActiveInitiativeCampaignId()); break;
     case 'ini-set-active': setInitiativeActiveEntry(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-reset-round': resetInitiativeRound(el.dataset.camp||getActiveInitiativeCampaignId()); break;
+    case 'ini-toggle-tide': toggleInitiativeEntryTide(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-toggle-hidden': toggleInitiativeEntryHidden(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-remove': removeInitiativeEntry(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-target-dice': {
