@@ -49,6 +49,7 @@ const M = {
   underline: false,
   measureMode: 'line',
   measureAngle: 45,
+  measureWidth: Math.max(1, Math.min(12, Number(localStorage.getItem('mapMeasureWidth') || 4) || 4)),
   stickyMeasure: null,
   folderOpen: true,
   live: false,
@@ -1008,7 +1009,7 @@ function shellHtml() {
           ${toolBtn('measure', 'Lineal', 'Distanz, Winkel oder Kreis.')}
           ${canControl() ? toolBtn('image', 'Bild', 'Bild importieren.') : ''}
         </div>
-        ${optMarkup({ esc, tool: M.tool, colors: palette(), custom: customColors(), color: M.color, widths: WIDTHS, width: M.width, opacity: M.opacity, shapeKind: M.shapeKind, fill: M.fill, strokeClear: !hexOk(M.color), measureMode: M.measureMode, measureAngle: M.measureAngle, font: M.font, bold: M.bold, italic: M.italic, underline: M.underline })}
+        ${optMarkup({ esc, tool: M.tool, colors: palette(), custom: customColors(), color: M.color, widths: WIDTHS, width: M.width, opacity: M.opacity, shapeKind: M.shapeKind, fill: M.fill, strokeClear: !hexOk(M.color), measureMode: M.measureMode, measureAngle: M.measureAngle, measureWidth: M.measureWidth, font: M.font, bold: M.bold, italic: M.italic, underline: M.underline })}
         ${layersHtml()}
       </div>
       <div class="map-stage-wrap">
@@ -2492,7 +2493,7 @@ function syncChrome() {
   const curBold = editing && hit.kind === 'text' ? Boolean(o.bold) : M.bold;
   const curItalic = editing && hit.kind === 'text' ? Boolean(o.italic) : M.italic;
   const curUnderline = editing && hit.kind === 'text' ? Boolean(o.underline) : M.underline;
-  const html = optMarkup({ esc, tool: M.tool, optTool, editing, editIds, colors: palette(), custom: customColors(), color: curColor, widths: WIDTHS, width: curWidth, opacity: curOpacity, shapeKind: curShapeKind, fill: curFill, strokeClear: curStrokeClear, measureMode: M.measureMode, measureAngle: M.measureAngle, font: curFont, bold: curBold, italic: curItalic, underline: curUnderline });
+  const html = optMarkup({ esc, tool: M.tool, optTool, editing, editIds, colors: palette(), custom: customColors(), color: curColor, widths: WIDTHS, width: curWidth, opacity: curOpacity, shapeKind: curShapeKind, fill: curFill, strokeClear: curStrokeClear, measureMode: M.measureMode, measureAngle: M.measureAngle, measureWidth: M.measureWidth, font: curFont, bold: curBold, italic: curItalic, underline: curUnderline });
   mount?.querySelector('.map-opt-tab')?.remove();
   if (old) old.remove();
   if (M.optShut && html && rail) rail.insertAdjacentHTML('beforeend', '<button type="button" class="btn map-opt-tab" data-map="opt-toggle" aria-label="Werkzeugfenster">›</button>');
@@ -2566,6 +2567,7 @@ function applyCam() {
   syncMask();
   anchorFloats();
   if (M.poly) previewPolygon(M.shiftDown);
+  if (M.stickyMeasure) showMeasure(M.stickyMeasure.a, M.stickyMeasure.b, M.stickyMeasure.mode || M.measureMode, M.stickyMeasure.angle || M.measureAngle, M.stickyMeasure.color, M.stickyMeasure.width);
 }
 function stageBox() {
   return $('mapStage')?.getBoundingClientRect() || null;
@@ -3445,7 +3447,22 @@ function previewLine(points, color, width) {
   }).join(' ');
   g.innerHTML = `<polyline points="${pts}" fill="none" stroke="${hexOk(color) ? color : '#f43f5e'}" stroke-opacity="${objOpacity({ opacity: M.opacity })}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"></polyline>`;
 }
-function showMeasure(a, b, mode = M.measureMode, angle = M.measureAngle) {
+function measureStrokeMetrics(distWorld, userPx = M.measureWidth) {
+  const s = Math.max(0.05, Number(M.cam.s) || 1);
+  const inv = 1 / s;
+  const g = gridSpec();
+  const gridSpan = Math.max(g.cols, g.rows, 4);
+  // Dezente rasterabhängige Balance, primär aber sauber im Bildschirmraum skaliert
+  const gridFactor = clamp(0.85 + Math.log10(gridSpan / 10 + 1) * 0.22, 0.85, 1.25);
+  const px = clamp(Number(userPx) || 4, 1, 12) * gridFactor;
+  const strokeW = px * inv;
+  const arrowPx = clamp(px * 3.1, 8, 28);
+  const maxArrowForDist = distWorld > 1 ? Math.max(strokeW * 1.4, distWorld * 0.34) : strokeW * 1.6;
+  const arrowLen = Math.min(arrowPx * inv, maxArrowForDist);
+  const arrowH = arrowLen * 0.72;
+  return { strokeW, arrowLen, arrowH };
+}
+function showMeasure(a, b, mode = M.measureMode, angle = M.measureAngle, colorOverride = null, widthOverride = null) {
   const el = $('mapMeasure');
   const g = previewHost();
   if (!el) return;
@@ -3455,14 +3472,27 @@ function showMeasure(a, b, mode = M.measureMode, angle = M.measureAngle) {
   const r = Math.hypot(dx, dy);
   const meters = r / CELL * (M.scene?.settings?.metersPerCell || 1.5);
   const mid = worldToScreen((a.x + b.x) / 2, (a.y + b.y) / 2);
+  // Leicht senkrecht versetzt platzieren, damit Strich und Pfeil nie die Meterzahl verdecken
+  const sDx = dx * (M.cam.s || 1);
+  const sDy = dy * (M.cam.s || 1);
+  const sLen = Math.hypot(sDx, sDy) || 1;
+  let offX = (-sDy / sLen) * 14;
+  let offY = (sDx / sLen) * 14;
+  if (offY > 4) { offX = -offX; offY = -offY; }
   el.hidden = false;
-  el.style.left = mid.x + 'px';
-  el.style.top = mid.y + 'px';
+  el.style.left = Math.round(mid.x + offX) + 'px';
+  el.style.top = Math.round(mid.y + offY - 6) + 'px';
   el.textContent = meters.toFixed(1).replace('.', ',') + ' m';
   if (!g) return;
-  const color = hexOk(M.color) ? M.color : '#38bdf8';
-  const line = `<defs><marker id="mapArrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0 0 L8 3 L0 6 Z" fill="${color}"/></marker></defs><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${color}" stroke-width="${M.width}" marker-end="url(#mapArrow)"/>`;
-  if (mode === 'radius') g.innerHTML = `<circle cx="${a.x}" cy="${a.y}" r="${r}" fill="${color}" fill-opacity="0.12" stroke="${color}" stroke-width="${M.width}"/>${line}`;
+  const color = hexOk(colorOverride) ? colorOverride : (hexOk(M.color) ? M.color : '#38bdf8');
+  const { strokeW, arrowLen, arrowH } = measureStrokeMetrics(r, widthOverride ?? M.measureWidth);
+  const sw = strokeW.toFixed(2);
+  const hasArrow = r > strokeW * 0.8;
+  const marker = hasArrow
+    ? `<defs><marker id="mapArrow" markerUnits="userSpaceOnUse" markerWidth="${arrowLen.toFixed(2)}" markerHeight="${arrowH.toFixed(2)}" refX="${(arrowLen * 0.85).toFixed(2)}" refY="${(arrowH / 2).toFixed(2)}" orient="auto"><path d="M0 0 L${arrowLen.toFixed(2)} ${(arrowH / 2).toFixed(2)} L0 ${arrowH.toFixed(2)} Z" fill="${color}"/></marker></defs>`
+    : '';
+  const line = `${marker}<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"${hasArrow ? ' marker-end="url(#mapArrow)"' : ''}/>`;
+  if (mode === 'radius') g.innerHTML = `<circle cx="${a.x}" cy="${a.y}" r="${r}" fill="${color}" fill-opacity="0.12" stroke="${color}" stroke-width="${sw}"/>${line}`;
   else if (mode === 'angle') {
     const dir = Math.atan2(dy, dx);
     const half = (angle || 45) * Math.PI / 360;
@@ -4267,7 +4297,7 @@ function onPointerMove(e) {
   if (gesture.type === 'measure') {
     gesture.moved = true;
     showMeasure(gesture.start, world);
-    if (Date.now() - moveSendAt > 80) { moveSendAt = Date.now(); broadcast({ kind: 'measure', a: gesture.start, b: world, color: M.color, mode: M.measureMode, angle: M.measureAngle }, { ephemeral: true }); }
+    if (Date.now() - moveSendAt > 80) { moveSendAt = Date.now(); broadcast({ kind: 'measure', a: gesture.start, b: world, color: M.color, mode: M.measureMode, angle: M.measureAngle, width: M.measureWidth }, { ephemeral: true }); }
   }
 }
 function snapBox(box, free) {
@@ -4580,8 +4610,8 @@ function finishPointer(e) {
       showMeasure(null, null);
       broadcast({ kind: 'measure', clear: true }, { ephemeral: true });
     } else {
-      M.stickyMeasure = { a: g.start, b: world, color: M.color };
-      broadcast({ kind: 'measure', a: g.start, b: world, color: M.color, sticky: true }, { ephemeral: true });
+      M.stickyMeasure = { a: g.start, b: world, color: M.color, mode: M.measureMode, angle: M.measureAngle, width: M.measureWidth };
+      broadcast({ kind: 'measure', a: g.start, b: world, color: M.color, mode: M.measureMode, angle: M.measureAngle, width: M.measureWidth, sticky: true }, { ephemeral: true });
     }
   } else if (g.type === 'pan') {
     if (g.rightPan) M.suppressCtxUntil = Date.now() + 300;
@@ -5938,7 +5968,7 @@ function onLive(msg) {
   if (msg.ephemeral && msg.op?.kind === 'ping') { showPing(msg.op.x, msg.op.y, msg.op.color); if (msg.op.cam) centerOn(msg.op.x, msg.op.y); return; }
   if (msg.ephemeral && msg.op?.kind === 'measure') {
     if (msg.op.clear) showMeasure(null, null);
-    else showMeasure(msg.op.a, msg.op.b, msg.op.mode, msg.op.angle);
+    else showMeasure(msg.op.a, msg.op.b, msg.op.mode, msg.op.angle, msg.op.color, msg.op.width);
     return;
   }
   if (msg.ephemeral && msg.op?.kind === 'move') {
@@ -6404,8 +6434,8 @@ function bind() {
       e.preventDefault();
       const world = eventToWorld(e);
       M.rulerPts = [...(M.rulerPts || []), [world.x, world.y]];
-      previewLine(M.rulerPts, M.color, M.width);
-      broadcast({ kind: 'measure', points: M.rulerPts, color: M.color, mode: 'line' }, { ephemeral: true });
+      previewLine(M.rulerPts, M.color, measureStrokeMetrics(64).strokeW);
+      broadcast({ kind: 'measure', points: M.rulerPts, color: M.color, mode: 'line', width: M.measureWidth }, { ephemeral: true });
       return;
     }
     if (!e.target.closest('#mapStage')) return;
@@ -6484,6 +6514,18 @@ function bind() {
         } else {
           M.font = raw;
         }
+      }
+      return;
+    }
+    if (e.target.dataset?.map === 'measure-width') {
+      const mw = clamp(Math.round((Number(e.target.value) || 4) * 2) / 2, 1, 12);
+      M.measureWidth = mw;
+      safeStorageSet('mapMeasureWidth', String(mw));
+      const lbl = $('mapMeasureWVal');
+      if (lbl) lbl.textContent = String(mw).replace('.', ',');
+      if (M.stickyMeasure) {
+        M.stickyMeasure.width = mw;
+        showMeasure(M.stickyMeasure.a, M.stickyMeasure.b, M.stickyMeasure.mode || M.measureMode, M.stickyMeasure.angle || M.measureAngle, M.stickyMeasure.color, mw);
       }
       return;
     }
