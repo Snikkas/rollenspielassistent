@@ -2,14 +2,15 @@ import { $, esc, toInt } from './utils.js';
 import { S, UI, openCtxMenu, toast, save, isMobileLayout, setPwMode } from './state.js';
 import { hooks } from './ui-hooks.js';
 
-export const WG_SNAP_SPANS = [3, 4, 5, 6, 7, 8, 9, 10, 12];
+export const WG_COLS = 24;
+export const WG_SNAP_SPANS = Array.from({ length: 21 }, (_, i) => i + 4); // 4..24 in 1-Spalten-Schritten
 export const WG_SIZE_PRESETS = [
-  { span: 3, label: '¼ Breite (3/12)', short: '¼' },
-  { span: 4, label: '⅓ Breite (4/12)', short: '⅓' },
-  { span: 6, label: '½ Breite (6/12)', short: '½' },
-  { span: 8, label: '⅔ Breite (8/12)', short: '⅔' },
-  { span: 9, label: '¾ Breite (9/12)', short: '¾' },
-  { span: 12, label: 'Volle Breite (12/12)', short: 'Voll' }
+  { span: 6, label: '¼ Breite (6/24)', short: '¼' },
+  { span: 8, label: '⅓ Breite (8/24)', short: '⅓' },
+  { span: 12, label: '½ Breite (12/24)', short: '½' },
+  { span: 16, label: '⅔ Breite (16/24)', short: '⅔' },
+  { span: 18, label: '¾ Breite (18/24)', short: '¾' },
+  { span: 24, label: 'Volle Breite (24/24)', short: 'Voll' }
 ];
 
 export const TAB1_WIDGET_DEFS = [
@@ -18,8 +19,8 @@ export const TAB1_WIDGET_DEFS = [
     icon: '⚡',
     title: 'Attribute',
     tooltip: 'Die 8 Grundattribute (ST, KO, PR, GW, WA, IN, AU, WK) inkl. Direktwurf, Charaktergröße und Regenerationsrate.',
-    defaultSpan: 12,
-    minSpan: 4,
+    defaultSpan: 24,
+    minSpan: 6,
     optional: true,
     defaultVisible: true
   },
@@ -28,8 +29,8 @@ export const TAB1_WIDGET_DEFS = [
     icon: '❤️',
     title: 'Sekundärwerte & Ressourcen',
     tooltip: 'LP, Initiative, mLP, AP, mAP sowie benutzerdefinierte Ressourcen mit aktuellem und maximalem Wert.',
-    defaultSpan: 12,
-    minSpan: 4,
+    defaultSpan: 24,
+    minSpan: 6,
     optional: true,
     defaultVisible: true
   },
@@ -38,8 +39,8 @@ export const TAB1_WIDGET_DEFS = [
     icon: '✨',
     title: 'Statuseffekte',
     tooltip: 'Positive & negative Standard-Zustände sowie optional importierte Effekte (Unruhe, Nass, Schock & eigene Statuseffekte).',
-    defaultSpan: 8,
-    minSpan: 4,
+    defaultSpan: 16,
+    minSpan: 6,
     optional: true,
     defaultVisible: true
   },
@@ -48,8 +49,8 @@ export const TAB1_WIDGET_DEFS = [
     icon: '🎯',
     title: 'Vorbereiten',
     tooltip: 'Optionales Widget zum Vormerken von Vorbereitungen (+2 Vorteile auf Attribut, Fertigkeit oder Aktion).',
-    defaultSpan: 4,
-    minSpan: 3,
+    defaultSpan: 8,
+    minSpan: 4,
     optional: true,
     defaultVisible: true
   },
@@ -58,8 +59,8 @@ export const TAB1_WIDGET_DEFS = [
     icon: '🔒',
     title: 'Reservierungen',
     tooltip: 'Optionales Widget für dauerhaft durch Kräfte oder Augmente gebundene Ressourcen (LP, mLP, AP, mAP …).',
-    defaultSpan: 6,
-    minSpan: 3,
+    defaultSpan: 12,
+    minSpan: 4,
     optional: true,
     defaultVisible: true
   },
@@ -68,8 +69,8 @@ export const TAB1_WIDGET_DEFS = [
     icon: '🌟',
     title: 'Inspiration',
     tooltip: 'Optionales Widget für Inspirations-Stapel (+1 Vorteil für den nächsten Wurf durch Verbrauch eines Stapels).',
-    defaultSpan: 6,
-    minSpan: 3,
+    defaultSpan: 12,
+    minSpan: 4,
     optional: true,
     defaultVisible: true
   },
@@ -78,8 +79,8 @@ export const TAB1_WIDGET_DEFS = [
     icon: '🩹',
     title: 'Verwundungs- & Traumaschwellen',
     tooltip: 'Physische Verwundungs- und mentale Traumaschwellen (leicht / mittel / schwer) inkl. mentalem Rüstungsschutz.',
-    defaultSpan: 12,
-    minSpan: 4,
+    defaultSpan: 24,
+    minSpan: 6,
     optional: true,
     defaultVisible: true
   },
@@ -88,8 +89,8 @@ export const TAB1_WIDGET_DEFS = [
     icon: '🏃',
     title: 'Bewegungen (Bew & BSt)',
     tooltip: 'Optionales Widget für Bewegungsstufe (BSt) und Bewegungsarten (Meter pro Aktion, halb, doppelt).',
-    defaultSpan: 12,
-    minSpan: 4,
+    defaultSpan: 24,
+    minSpan: 6,
     optional: true,
     defaultVisible: true
   },
@@ -98,8 +99,8 @@ export const TAB1_WIDGET_DEFS = [
     icon: '🎯',
     title: 'Trefferzonen',
     tooltip: 'Optionales Widget mit W100-Trefferzonentabelle, Detailzonen, Rüstungsnotizen und Direkt-W100-Wurf.',
-    defaultSpan: 7,
-    minSpan: 4,
+    defaultSpan: 14,
+    minSpan: 6,
     optional: true,
     defaultVisible: true
   },
@@ -108,8 +109,8 @@ export const TAB1_WIDGET_DEFS = [
     icon: '📝',
     title: 'Schnellzugriff (Notizen)',
     tooltip: 'Optionales Notiz-Widget für schnelles Nachschlagen zu Proben/Bestehen, Schaden und Rüstung/Widerständen.',
-    defaultSpan: 5,
-    minSpan: 3,
+    defaultSpan: 10,
+    minSpan: 4,
     optional: true,
     defaultVisible: true
   }
@@ -121,8 +122,8 @@ export const TAB4_WIDGET_DEFS = [
     icon: '⚔️',
     title: 'Waffen',
     tooltip: 'Nah- und Fernkampfwaffen mit Trefferwurf, Schadenswerten, Eigenschaften, Magazinen und Statuseffekten.',
-    defaultSpan: 12,
-    minSpan: 4,
+    defaultSpan: 24,
+    minSpan: 6,
     optional: true,
     defaultVisible: true
   },
@@ -131,8 +132,8 @@ export const TAB4_WIDGET_DEFS = [
     icon: '🎯',
     title: 'Munition',
     tooltip: 'Optionales Widget zur Verwaltung von Munitionsvorräten, Munitionsschaden und Munitions-Tags.',
-    defaultSpan: 12,
-    minSpan: 4,
+    defaultSpan: 24,
+    minSpan: 6,
     optional: true,
     defaultVisible: false
   },
@@ -141,8 +142,8 @@ export const TAB4_WIDGET_DEFS = [
     icon: '🛡️',
     title: 'Rüstungen & Schilde',
     tooltip: 'Körperrüstungen (gRP, mRP, Schnitt/Durchstoß/Einschlag, Zonen) und Schilde inkl. Block- & Angriffsaktionen.',
-    defaultSpan: 12,
-    minSpan: 4,
+    defaultSpan: 24,
+    minSpan: 6,
     optional: true,
     defaultVisible: true
   },
@@ -151,8 +152,8 @@ export const TAB4_WIDGET_DEFS = [
     icon: '🎒',
     title: 'Inventar',
     tooltip: 'Tabellarische Übersicht über Beutel, Gegenstände, Verbrauchsgüter/Tränke und allgemeine Ausrüstungsnotizen.',
-    defaultSpan: 12,
-    minSpan: 4,
+    defaultSpan: 24,
+    minSpan: 6,
     optional: true,
     defaultVisible: true
   },
@@ -161,33 +162,36 @@ export const TAB4_WIDGET_DEFS = [
     icon: '📖',
     title: 'Bio & Beschreibung',
     tooltip: 'Aussehen, Persönlichkeit, Volksmerkmale, Geschichte, allgemeine Notizen und Charakter-Bildergalerie.',
-    defaultSpan: 12,
-    minSpan: 4,
+    defaultSpan: 24,
+    minSpan: 6,
     optional: true,
     defaultVisible: true
   }
 ];
 
-export function clampWidgetSpan(span, minSpan = 3) {
-  const n = toInt(span, 12);
-  const lo = Math.max(3, Math.min(12, toInt(minSpan, 3)));
-  return Math.max(lo, Math.min(12, n));
+export function clampWidgetSpan(span, minSpan = 4) {
+  const n = toInt(span, WG_COLS);
+  const lo = Math.max(4, Math.min(WG_COLS, toInt(minSpan, 4)));
+  return Math.max(lo, Math.min(WG_COLS, n));
 }
 
-export function snapWidgetSpan(rawCols, minSpan = 3) {
-  const lo = Math.max(3, Math.min(12, toInt(minSpan, 3)));
-  const c = Math.max(lo, Math.min(12, Math.round(rawCols)));
-  let best = WG_SNAP_SPANS[WG_SNAP_SPANS.length - 1];
-  let bestDist = Infinity;
-  for (const s of WG_SNAP_SPANS) {
-    if (s < lo) continue;
-    const d = Math.abs(s - c);
-    if (d < bestDist) {
-      bestDist = d;
-      best = s;
-    }
-  }
-  return best;
+export function clampWidgetColStart(colStart, span) {
+  const s = clampWidgetSpan(span, 4);
+  if (s >= WG_COLS) return 0;
+  const st = toInt(colStart, 0);
+  if (st <= 0) return 0;
+  return Math.max(1, Math.min(WG_COLS - s + 1, st));
+}
+
+export function clampWidgetHeight(height) {
+  const h = toInt(height, 0);
+  if (h <= 0) return 0;
+  return Math.max(120, Math.min(1400, h));
+}
+
+export function snapWidgetSpan(rawCols, minSpan = 4) {
+  const lo = Math.max(4, Math.min(WG_COLS, toInt(minSpan, 4)));
+  return Math.max(lo, Math.min(WG_COLS, Math.round(rawCols)));
 }
 
 export function getTabWidgetDefs(tabId, sheet = S) {
@@ -206,8 +210,8 @@ export function getTabWidgetDefs(tabId, sheet = S) {
         icon: '🎯',
         title: 'Alle Fertigkeiten',
         tooltip: 'Gesamtliste aller Fertigkeiten – in der Kompaktansicht auf Würfel, Attribut, Grad und lesbare Notizen reduziert.',
-        defaultSpan: 12,
-        minSpan: 4,
+        defaultSpan: 24,
+        minSpan: 6,
         optional: false,
         defaultVisible: true
       });
@@ -218,9 +222,9 @@ export function getTabWidgetDefs(tabId, sheet = S) {
           id: `sk_sec:${sec.id}`,
           icon: '📁',
           title: nm,
-          tooltip: `Fertigkeiten-Sektion „${nm}“ – frei in Breite und Position im Grid anpassbar.`,
-          defaultSpan: 12,
-          minSpan: 4,
+          tooltip: `Fertigkeiten-Sektion „${nm}“ – frei in Breite, Höhe und Position im Grid anpassbar.`,
+          defaultSpan: 24,
+          minSpan: 6,
           optional: true,
           defaultVisible: true
         });
@@ -232,8 +236,8 @@ export function getTabWidgetDefs(tabId, sheet = S) {
           icon: '📋',
           title: 'Fertigkeiten ohne Sektion',
           tooltip: 'Fertigkeiten, die keiner Sektion zugeordnet sind.',
-          defaultSpan: 12,
-          minSpan: 4,
+          defaultSpan: 24,
+          minSpan: 6,
           optional: true,
           defaultVisible: true
         });
@@ -251,9 +255,9 @@ export function getTabWidgetDefs(tabId, sheet = S) {
         id: `pw_sec:${sec.id}`,
         icon: '📁',
         title: nm,
-        tooltip: `Kräfte-Sektion „${nm}“ – lässt sich im Grid schmaler/breiter ziehen und frei anordnen.`,
-        defaultSpan: 12,
-        minSpan: 4,
+        tooltip: `Kräfte-Sektion „${nm}“ – lässt sich im Grid links/rechts/unten ziehen und frei anordnen.`,
+        defaultSpan: 24,
+        minSpan: 6,
         optional: true,
         defaultVisible: true
       });
@@ -265,8 +269,8 @@ export function getTabWidgetDefs(tabId, sheet = S) {
         icon: '✨',
         title: rootSecs.length ? 'Kräfte ohne Sektion' : 'Kräfte',
         tooltip: 'Kräfte außerhalb von Sektionen.',
-        defaultSpan: 12,
-        minSpan: 4,
+        defaultSpan: 24,
+        minSpan: 6,
         optional: true,
         defaultVisible: true
       });
@@ -278,8 +282,8 @@ export function getTabWidgetDefs(tabId, sheet = S) {
         icon: '🔸',
         title: rootSecs.length ? 'Freie Augmente ohne Sektion' : 'Ungebundene Augmente',
         tooltip: 'Freie Augmente ohne zugeordnete Eltern-Kraft oder Sektion.',
-        defaultSpan: 12,
-        minSpan: 4,
+        defaultSpan: 24,
+        minSpan: 6,
         optional: true,
         defaultVisible: true
       });
@@ -290,12 +294,25 @@ export function getTabWidgetDefs(tabId, sheet = S) {
 }
 
 export function ensureSheetLayout(sheet = S) {
-  if (!sheet || typeof sheet !== 'object') return { version: 1, tabs: {} };
+  if (!sheet || typeof sheet !== 'object') return { version: 2, tabs: {} };
   if (!sheet.sheetLayout || typeof sheet.sheetLayout !== 'object') {
-    sheet.sheetLayout = { version: 1, tabs: {} };
+    sheet.sheetLayout = { version: 2, tabs: {} };
   }
   if (!sheet.sheetLayout.tabs || typeof sheet.sheetLayout.tabs !== 'object') {
     sheet.sheetLayout.tabs = {};
+  }
+  if (toInt(sheet.sheetLayout.version, 1) < 2) {
+    Object.values(sheet.sheetLayout.tabs).forEach(tabCfg => {
+      if (!tabCfg || !Array.isArray(tabCfg.items)) return;
+      tabCfg.items.forEach(it => {
+        if (!it || typeof it !== 'object') return;
+        const sp = toInt(it.span, 12);
+        it.span = clampWidgetSpan(sp <= 12 ? sp * 2 : sp, 4);
+        it.colStart = clampWidgetColStart(it.colStart, it.span);
+        it.height = clampWidgetHeight(it.height);
+      });
+    });
+    sheet.sheetLayout.version = 2;
   }
   return sheet.sheetLayout;
 }
@@ -319,6 +336,8 @@ export function getTabLayout(tabId, sheet = S) {
       items: initialDefs.map(d => ({
         id: d.id,
         span: clampWidgetSpan(d.defaultSpan, d.minSpan),
+        colStart: 0,
+        height: 0,
         mode: defaultModeForTab,
         visible: d.defaultVisible !== false
       }))
@@ -340,9 +359,12 @@ export function getTabLayout(tabId, sheet = S) {
       if (sheet?.ammoPanel === false) visible = false;
       else if (sheet?.ammoPanel === true && raw.visible === undefined) visible = true;
     }
+    const span = clampWidgetSpan(raw.span ?? def.defaultSpan, def.minSpan);
     clean.push({
       id,
-      span: clampWidgetSpan(raw.span ?? def.defaultSpan, def.minSpan),
+      span,
+      colStart: clampWidgetColStart(raw.colStart, span),
+      height: clampWidgetHeight(raw.height),
       mode: raw.mode === 'view' ? 'view' : 'edit',
       visible
     });
@@ -358,6 +380,8 @@ export function getTabLayout(tabId, sheet = S) {
     clean.push({
       id: def.id,
       span: clampWidgetSpan(def.defaultSpan, def.minSpan),
+      colStart: 0,
+      height: 0,
       mode: fallbackNewMode,
       visible: def.defaultVisible !== false
     });
@@ -420,7 +444,50 @@ export function setWidgetSpan(tabId, widgetId, span) {
   const def = defs.find(d => d.id === widgetId);
   const it = getWidgetItem(tabId, widgetId, S);
   if (!it) return;
-  it.span = clampWidgetSpan(span, def?.minSpan || 3);
+  it.span = clampWidgetSpan(span, def?.minSpan || 4);
+  it.colStart = clampWidgetColStart(it.colStart, it.span);
+  save();
+  hooks.renderMain?.();
+}
+
+export function setWidgetBox(tabId, widgetId, { span, colStart, height } = {}) {
+  const defs = getTabWidgetDefs(tabId, S);
+  const def = defs.find(d => d.id === widgetId);
+  const it = getWidgetItem(tabId, widgetId, S);
+  if (!it) return;
+  if (span !== undefined) it.span = clampWidgetSpan(span, def?.minSpan || 4);
+  if (colStart !== undefined) it.colStart = clampWidgetColStart(colStart, it.span);
+  else it.colStart = clampWidgetColStart(it.colStart, it.span);
+  if (height !== undefined) it.height = clampWidgetHeight(height);
+  save();
+  hooks.renderMain?.();
+}
+
+export function setWidgetHeight(tabId, widgetId, height) {
+  const it = getWidgetItem(tabId, widgetId, S);
+  if (!it) return;
+  it.height = clampWidgetHeight(height);
+  save();
+  hooks.renderMain?.();
+}
+
+export function alignWidgetHorizontally(tabId, widgetId, mode = 'auto') {
+  const defs = getTabWidgetDefs(tabId, S);
+  const def = defs.find(d => d.id === widgetId);
+  const it = getWidgetItem(tabId, widgetId, S);
+  if (!it) return;
+  const minSp = def?.minSpan || 4;
+  if (mode === 'auto') {
+    it.colStart = 0;
+  } else if (mode === 'center') {
+    if (it.span >= WG_COLS) it.span = clampWidgetSpan(16, minSp);
+    it.colStart = Math.max(1, Math.floor((WG_COLS - it.span) / 2) + 1);
+  } else if (mode === 'left') {
+    it.colStart = it.span >= WG_COLS ? 0 : 1;
+  } else if (mode === 'right') {
+    if (it.span >= WG_COLS) it.span = clampWidgetSpan(16, minSp);
+    it.colStart = Math.max(1, WG_COLS - it.span + 1);
+  }
   save();
   hooks.renderMain?.();
 }
@@ -458,18 +525,71 @@ export function moveWidgetOrder(tabId, widgetId, dir) {
 }
 
 export function placeWidgetRelative(tabId, draggedId, targetId, position = 'before') {
-  if (!draggedId || !targetId || draggedId === targetId) return false;
+  if (!draggedId) return false;
   const lay = getTabLayout(tabId, S);
   const fromIdx = lay.items.findIndex(x => x.id === draggedId);
   if (fromIdx < 0) return false;
+
+  if (position === 'end') {
+    const [moved] = lay.items.splice(fromIdx, 1);
+    lay.items.push(moved);
+    syncEqSecOrderFromLayout(tabId);
+    save();
+    hooks.renderMain?.();
+    return true;
+  }
+
+  if (!targetId || draggedId === targetId) return false;
+  const targetIdxOrig = lay.items.findIndex(x => x.id === targetId);
+  if (targetIdxOrig < 0) return false;
+
+  if (position === 'swap') {
+    const a = lay.items[fromIdx];
+    const b = lay.items[targetIdxOrig];
+    const aStart = a.colStart || 0;
+    const bStart = b.colStart || 0;
+    if (aStart && bStart) {
+      a.colStart = clampWidgetColStart(bStart, a.span);
+      b.colStart = clampWidgetColStart(aStart, b.span);
+    } else {
+      a.colStart = 0;
+      b.colStart = 0;
+    }
+    lay.items[fromIdx] = b;
+    lay.items[targetIdxOrig] = a;
+    syncEqSecOrderFromLayout(tabId);
+    save();
+    hooks.renderMain?.();
+    return true;
+  }
+
+  const defs = getTabWidgetDefs(tabId, S);
   const [moved] = lay.items.splice(fromIdx, 1);
   const targetIdx = lay.items.findIndex(x => x.id === targetId);
-  if (targetIdx < 0) {
+  const target = targetIdx >= 0 ? lay.items[targetIdx] : null;
+
+  if ((position === 'left' || position === 'right') && target) {
+    const dMoved = defs.find(d => d.id === moved.id);
+    const dTarget = defs.find(d => d.id === target.id);
+    const minM = dMoved?.minSpan || 4;
+    const minT = dTarget?.minSpan || 4;
+    if ((moved.span || 24) + (target.span || 24) > WG_COLS) {
+      const nextTargetSpan = clampWidgetSpan(Math.min(target.span, 12), minT);
+      const nextMovedSpan = clampWidgetSpan(Math.min(moved.span, WG_COLS - nextTargetSpan), minM);
+      target.span = clampWidgetSpan(Math.min(nextTargetSpan, WG_COLS - nextMovedSpan), minT);
+      moved.span = nextMovedSpan;
+    }
+    moved.colStart = 0;
+    target.colStart = 0;
+    const insertIdx = position === 'right' ? targetIdx + 1 : targetIdx;
+    lay.items.splice(insertIdx, 0, moved);
+  } else if (targetIdx < 0) {
     lay.items.push(moved);
   } else {
     const insertIdx = position === 'after' ? targetIdx + 1 : targetIdx;
     lay.items.splice(insertIdx, 0, moved);
   }
+
   syncEqSecOrderFromLayout(tabId);
   save();
   hooks.renderMain?.();
@@ -486,13 +606,17 @@ export function swapOrReplaceWidgetSlot(tabId, slotWidgetId, replacementWidgetId
   const rep = lay.items[i2];
   if (rep.visible) {
     const span1 = cur.span;
+    const start1 = cur.colStart || 0;
     cur.span = rep.span;
+    cur.colStart = clampWidgetColStart(rep.colStart || 0, cur.span);
     rep.span = span1;
+    rep.colStart = clampWidgetColStart(start1, rep.span);
     lay.items[i1] = rep;
     lay.items[i2] = cur;
   } else {
     rep.visible = true;
     rep.span = cur.span;
+    rep.colStart = clampWidgetColStart(cur.colStart || 0, rep.span);
     const defs = getTabWidgetDefs(tabId, S);
     const curDef = defs.find(d => d.id === cur.id);
     if (!curDef || curDef.optional !== false) {
@@ -625,8 +749,12 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
   const item = lay.items.find(x => x.id === widgetId);
   if (!item) return;
   const isView = item.mode === 'view';
-  const minSpan = def?.minSpan || 3;
+  const minSpan = def?.minSpan || 4;
   const mob = isMobileLayout();
+  const reopen = () => {
+    const fresh = document.querySelector(`[data-action="wg-menu"][data-tab="${tabId}"][data-wid="${CSS.escape(widgetId)}"]`);
+    openWidgetGearMenu(fresh || anchorEl, tabId, widgetId, true);
+  };
 
   const items = [
     { type: 'label', label: 'Darstellungsmodus' },
@@ -643,42 +771,71 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
       label: 'Nach oben / vorheriger Slot',
       disabled: visIdx <= 0,
       keepOpen: true,
-      onClick: () => {
-        if (moveWidgetOrder(tabId, widgetId, -1)) {
-          const fresh = document.querySelector(`[data-action="wg-menu"][data-tab="${tabId}"][data-wid="${CSS.escape(widgetId)}"]`);
-          openWidgetGearMenu(fresh || anchorEl, tabId, widgetId, true);
-        }
-      }
+      onClick: () => { if (moveWidgetOrder(tabId, widgetId, -1)) reopen(); }
     },
     {
       icon: '▼',
       label: 'Nach unten / nächster Slot',
       disabled: visIdx < 0 || visIdx >= vis.length - 1,
       keepOpen: true,
-      onClick: () => {
-        if (moveWidgetOrder(tabId, widgetId, 1)) {
-          const fresh = document.querySelector(`[data-action="wg-menu"][data-tab="${tabId}"][data-wid="${CSS.escape(widgetId)}"]`);
-          openWidgetGearMenu(fresh || anchorEl, tabId, widgetId, true);
-        }
-      }
+      onClick: () => { if (moveWidgetOrder(tabId, widgetId, 1)) reopen(); }
     }
   ];
 
   if (!mob) {
+    const curStart = clampWidgetColStart(item.colStart, item.span);
+    const isCentered = curStart > 0 && (curStart - 1) === (WG_COLS - (curStart + item.span - 1));
     items.push({ sep: true });
-    items.push({ type: 'label', label: `Fensterbreite (${item.span}/12 Spalten)` });
+    items.push({ type: 'label', label: `Breite (${item.span}/${WG_COLS} Spalten)` });
     WG_SIZE_PRESETS.filter(p => p.span >= minSpan).forEach(p => {
       items.push({
         icon: item.span === p.span ? '●' : '○',
         label: p.label,
         active: item.span === p.span,
         keepOpen: true,
-        onClick: () => {
-          setWidgetSpan(tabId, widgetId, p.span);
-          const fresh = document.querySelector(`[data-action="wg-menu"][data-tab="${tabId}"][data-wid="${CSS.escape(widgetId)}"]`);
-          openWidgetGearMenu(fresh || anchorEl, tabId, widgetId, true);
-        }
+        onClick: () => { setWidgetSpan(tabId, widgetId, p.span); reopen(); }
       });
+    });
+
+    items.push({ sep: true });
+    items.push({ type: 'label', label: 'Horizontale Ausrichtung (links / mittig / rechts)' });
+    items.push({
+      icon: '↺',
+      label: 'Auto-Fluss (nebeneinander anordnen)',
+      active: !curStart,
+      keepOpen: true,
+      onClick: () => { alignWidgetHorizontally(tabId, widgetId, 'auto'); reopen(); }
+    });
+    items.push({
+      icon: '⬅️',
+      label: 'Links ausrichten',
+      active: curStart === 1,
+      keepOpen: true,
+      onClick: () => { alignWidgetHorizontally(tabId, widgetId, 'left'); reopen(); }
+    });
+    items.push({
+      icon: '↔️',
+      label: 'Zentrieren (mittig im Raster)',
+      active: isCentered,
+      keepOpen: true,
+      onClick: () => { alignWidgetHorizontally(tabId, widgetId, 'center'); reopen(); }
+    });
+    items.push({
+      icon: '➡️',
+      label: 'Rechts ausrichten',
+      active: curStart > 1 && curStart === (WG_COLS - item.span + 1),
+      keepOpen: true,
+      onClick: () => { alignWidgetHorizontally(tabId, widgetId, 'right'); reopen(); }
+    });
+
+    items.push({ sep: true });
+    items.push({ type: 'label', label: `Fensterhöhe (${item.height ? `${item.height} px` : 'Automatisch'})` });
+    items.push({
+      icon: item.height ? '↺' : '●',
+      label: item.height ? `Höhe auf Auto zurücksetzen (aktuell ${item.height} px)` : 'Höhe: Automatisch (am unteren Rand ziehbar)',
+      active: !item.height,
+      keepOpen: true,
+      onClick: () => { setWidgetHeight(tabId, widgetId, 0); reopen(); }
     });
   }
 
@@ -711,7 +868,7 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
     title: `${def?.icon || '🧩'} ${def?.title || 'Widget'}`,
     anchorEl,
     align: 'right',
-    minWidth: 265,
+    minWidth: 275,
     forceOpen,
     showClose: true,
     items
@@ -740,7 +897,7 @@ export function renderTabWidgetBar(tabId, { label = '', extraLeftHtml = '', extr
       ${extraRightHtml}
       ${showCatalog && defs.length > 0 ? `<button type="button" data-action="wg-catalog" data-tab="${esc(tabId)}" aria-haspopup="menu" data-tip="Widgets für diesen Bereich hinzufügen oder ausblenden (mit Erklärung pro Widget)" class="btn py-1 px-2.5 text-xs font-extrabold ${hiddenCnt ? 'bdr-acc bg-acc-soft text-acc' : ''}">🧩 Widgets${hiddenCnt ? ` <span class="px-1 rounded bg-black/25 text-[10px] tabular">+${hiddenCnt}</span>` : ''}</button>` : ''}
       ${isResetAsk
-        ? `<span class="inline-flex items-center gap-1"><button type="button" data-action="wg-reset-confirm" data-tab="${esc(tabId)}" data-tip="Layout, Breiten, versteckte Widgets und Ansichtsmodi für diesen Bereich zurücksetzen" class="btn bg-rose-600 text-white border-rose-500 py-1 px-2 text-xs font-black">⚠️ Reset? (2/2)</button><button type="button" data-action="wg-reset-cancel" aria-label="Reset abbrechen" class="btn w-7 h-7 p-0 text-xs">✕</button></span>`
+        ? `<span class="inline-flex items-center gap-1"><button type="button" data-action="wg-reset-confirm" data-tab="${esc(tabId)}" data-tip="Layout, Breiten, Höhen, versteckte Widgets und Ansichtsmodi für diesen Bereich zurücksetzen" class="btn bg-rose-600 text-white border-rose-500 py-1 px-2 text-xs font-black">⚠️ Reset? (2/2)</button><button type="button" data-action="wg-reset-cancel" aria-label="Reset abbrechen" class="btn w-7 h-7 p-0 text-xs">✕</button></span>`
         : `<button type="button" data-action="wg-reset-ask" data-tab="${esc(tabId)}" data-tip="Bereichs-Layout auf Normal/Standard zurücksetzen (mit doppelter Sicherheitsabfrage)" class="btn py-1 px-2 text-xs font-bold opacity-85 hover:opacity-100">↺ <span class="hidden sm:inline">Reset</span></button>`}
     </div>
   </div>`;
@@ -750,20 +907,35 @@ export function renderWidgetCtrlGroup(tabId, widgetId, { compactLabel = false } 
   const mode = getWidgetMode(tabId, widgetId, S);
   const isView = mode === 'view';
   const it = getWidgetItem(tabId, widgetId, S);
-  const span = it?.span || 12;
+  const span = it?.span || WG_COLS;
   return `<div class="wg-ctrls inline-flex items-center gap-1 shrink-0">
-    <span draggable="true" data-wg-drag="${esc(tabId)}:${esc(widgetId)}" data-tip="Widget ziehen, um es neu anzuordnen (gestrichelte Vorschau im Grid)" class="wg-drag-handle w-7 h-7 rounded-lg bg-black/25 border bdr-line t-mut hover:text-acc hover:border-sky-400/60 text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center" aria-hidden="true">⠿</span>
+    <span draggable="true" data-wg-drag="${esc(tabId)}:${esc(widgetId)}" data-tip="Widget ziehen zum Vertauschen, Übereinander- oder Nebeneinander-Anordnen (mit gestrichelten Zielzonen)" class="wg-drag-handle w-7 h-7 rounded-lg bg-black/25 border bdr-line t-mut hover:text-acc hover:border-sky-400/60 text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center" aria-hidden="true">⠿</span>
     <button type="button" data-action="wg-toggle-mode" data-tab="${esc(tabId)}" data-wid="${esc(widgetId)}" aria-pressed="${isView ? 'true' : 'false'}" data-tip="${isView ? 'Auf Bearbeitung / Komplex aufklappen' : 'Auf Kompakt / Ansicht reduzieren'}" class="btn h-7 px-2 text-[11px] font-extrabold shrink-0 ${isView ? 'bdr-acc bg-acc-soft text-acc' : 'opacity-85 hover:opacity-100'}">${isView ? '✏️' : '👁️'}${compactLabel ? '' : `<span class="hidden md:inline">${isView ? ' Bearb.' : ' Kompakt'}</span>`}</button>
-    <button type="button" data-action="wg-menu" data-tab="${esc(tabId)}" data-wid="${esc(widgetId)}" aria-haspopup="menu" aria-label="Widget-Optionen" data-tip="Widget-Slot konfigurieren (Breite ${span}/12, Reihenfolge, Slot tauschen, Ausblenden)" class="btn w-7 h-7 p-0 text-xs shrink-0 opacity-85 hover:opacity-100">⚙️</button>
+    <button type="button" data-action="wg-menu" data-tab="${esc(tabId)}" data-wid="${esc(widgetId)}" aria-haspopup="menu" aria-label="Widget-Optionen" data-tip="Widget-Slot konfigurieren (Breite ${span}/${WG_COLS}, Zentrieren, Höhe, Reihenfolge, Ausblenden)" class="btn w-7 h-7 p-0 text-xs shrink-0 opacity-85 hover:opacity-100">⚙️</button>
   </div>`;
 }
 
 export function renderWidgetSlotWrap(tabId, item, innerHtml, { extraCls = '' } = {}) {
-  const span = clampWidgetSpan(item?.span || 12, 3);
+  const span = clampWidgetSpan(item?.span || WG_COLS, 4);
+  const colStart = clampWidgetColStart(item?.colStart || 0, span);
+  const height = clampWidgetHeight(item?.height || 0);
   const mode = item?.mode === 'view' ? 'view' : 'edit';
-  return `<div class="wg-item wg-mode-${mode} ${extraCls}" data-wg-tab="${esc(tabId)}" data-wg-id="${esc(item.id)}" data-wg-span="${span}" style="--wg-span:${span}">
+  const styles = [`--wg-span:${span}`];
+  if (colStart > 0) styles.push(`--wg-start:${colStart}`);
+  if (height > 0) styles.push(`--wg-h:${height}px`);
+  const cls = [
+    'wg-item',
+    `wg-mode-${mode}`,
+    colStart > 0 ? 'wg-has-start' : '',
+    height > 0 ? 'wg-has-h' : '',
+    extraCls
+  ].filter(Boolean).join(' ');
+  const keyAttr = `${esc(tabId)}:${esc(item.id)}`;
+  return `<div class="${cls}" data-wg-tab="${esc(tabId)}" data-wg-id="${esc(item.id)}" data-wg-span="${span}" data-wg-colstart="${colStart}" data-wg-h="${height}" style="${styles.join(';')}">
     ${innerHtml}
-    <div class="wg-resize-x" data-wg-resize="${esc(tabId)}:${esc(item.id)}" data-tip="Ziehen zum Ändern der Fensterbreite (${span}/12 Spalten)" aria-hidden="true"></div>
+    <div class="wg-resize-x wg-resize-l" data-wg-resize-l="${keyAttr}" data-tip="Links ziehen: Breite &amp; Position anpassen / zentrieren (${span}/${WG_COLS} Spalten)" aria-hidden="true"></div>
+    <div class="wg-resize-x wg-resize-r" data-wg-resize-r="${keyAttr}" data-tip="Rechts ziehen: Fensterbreite anpassen (${span}/${WG_COLS} Spalten)" aria-hidden="true"></div>
+    <div class="wg-resize-b" data-wg-resize-b="${keyAttr}" data-tip="${height ? `Unten ziehen: Höhe ändern (${height} px) • Doppelklick = Auto` : 'Unten ziehen: Fensterhöhe anpassen • Doppelklick = Auto'}" aria-hidden="true"></div>
   </div>`;
 }
 
@@ -783,23 +955,63 @@ export function renderWidgetGrid(tabId, visibleItems, renderFn) {
   }).join('')}</div>`;
 }
 
-// --- Drag & Drop (mit gestrichelter Vorschau) + Pointer-Resize ---
+// --- Drag & Drop (mit sichtbaren halbdurchsichtigen gestrichelten Drop-Zonen) + 3-Wege Pointer-Resize ---
 const WG_DND = {
   tabId: '',
   wid: '',
-  span: 12,
+  span: WG_COLS,
   targetId: '',
-  pos: 'before',
-  previewEl: null
+  pos: '',
+  activeZoneEl: null
 };
 
-function clearWgPreview() {
-  if (WG_DND.previewEl && WG_DND.previewEl.parentNode) {
-    WG_DND.previewEl.parentNode.removeChild(WG_DND.previewEl);
-  }
-  WG_DND.previewEl = null;
+function clearWgDropZones() {
+  document.querySelectorAll('.wg-dz-overlay, .wg-dz-end').forEach(el => el.remove());
   document.querySelectorAll('.wg-item.wg-dragging').forEach(el => el.classList.remove('wg-dragging'));
   document.querySelectorAll('.wg-grid.wg-grid-dragging').forEach(el => el.classList.remove('wg-grid-dragging'));
+  WG_DND.activeZoneEl = null;
+}
+
+function setActiveDropZone(zoneEl, targetId, pos) {
+  if (WG_DND.activeZoneEl && WG_DND.activeZoneEl !== zoneEl) {
+    WG_DND.activeZoneEl.classList.remove('wg-dz-active');
+  }
+  WG_DND.activeZoneEl = zoneEl || null;
+  if (zoneEl) zoneEl.classList.add('wg-dz-active');
+  WG_DND.targetId = targetId || '';
+  WG_DND.pos = pos || '';
+}
+
+function buildDropZonesForGrid(grid, tabId, draggedId) {
+  if (!grid) return;
+  const defs = getTabWidgetDefs(tabId, S);
+  const defById = new Map(defs.map(d => [d.id, d]));
+
+  grid.querySelectorAll(':scope > .wg-item').forEach(el => {
+    const tid = el.dataset.wgId || '';
+    if (!tid || tid === draggedId) return;
+    const tTitle = defById.get(tid)?.title || 'Widget';
+    const ov = document.createElement('div');
+    ov.className = 'wg-dz-overlay';
+    ov.dataset.wgDzOwner = tid;
+    ov.innerHTML = `
+      <div class="wg-dz-slot wg-dz-top" data-wg-dz="before" data-wg-target="${esc(tid)}"><span>⬆ Über „${esc(tTitle)}“</span></div>
+      <div class="wg-dz-mid">
+        <div class="wg-dz-slot wg-dz-side" data-wg-dz="left" data-wg-target="${esc(tid)}"><span>⬅ Links</span></div>
+        <div class="wg-dz-slot wg-dz-swap" data-wg-dz="swap" data-wg-target="${esc(tid)}"><span>⇄ Tauschen</span></div>
+        <div class="wg-dz-slot wg-dz-side" data-wg-dz="right" data-wg-target="${esc(tid)}"><span>➡ Rechts</span></div>
+      </div>
+      <div class="wg-dz-slot wg-dz-bot" data-wg-dz="after" data-wg-target="${esc(tid)}"><span>⬇ Unter „${esc(tTitle)}“</span></div>
+    `;
+    el.appendChild(ov);
+  });
+
+  const endZone = document.createElement('div');
+  endZone.className = 'wg-dz-end wg-dz-slot';
+  endZone.dataset.wgDz = 'end';
+  endZone.dataset.wgTarget = '__end__';
+  endZone.innerHTML = `<span>⬇ Ganz ans Ende des Bereichs legen</span>`;
+  grid.appendChild(endZone);
 }
 
 export function isWgDragging() {
@@ -819,11 +1031,12 @@ export function handleWgDragStart(e) {
   const grid = handle.closest('.wg-grid');
   const itemState = getWidgetItem(tabId, wid, S);
 
+  clearWgDropZones();
   WG_DND.tabId = tabId;
   WG_DND.wid = wid;
-  WG_DND.span = itemState?.span || 12;
+  WG_DND.span = itemState?.span || WG_COLS;
   WG_DND.targetId = '';
-  WG_DND.pos = 'before';
+  WG_DND.pos = '';
 
   if (e.dataTransfer) {
     e.dataTransfer.effectAllowed = 'move';
@@ -832,8 +1045,14 @@ export function handleWgDragStart(e) {
       try { e.dataTransfer.setDragImage(wgItem, 28, 20); } catch (_) {}
     }
   }
-  if (grid) grid.classList.add('wg-grid-dragging');
-  if (wgItem) requestAnimationFrame(() => { if (wgItem.isConnected) wgItem.classList.add('wg-dragging'); });
+  if (grid) {
+    grid.classList.add('wg-grid-dragging');
+    requestAnimationFrame(() => {
+      if (!isWgDragging() || !grid.isConnected) return;
+      if (wgItem && wgItem.isConnected) wgItem.classList.add('wg-dragging');
+      buildDropZonesForGrid(grid, tabId, wid);
+    });
+  }
   e.stopPropagation();
   return true;
 }
@@ -845,36 +1064,28 @@ export function handleWgDragOver(e) {
   e.preventDefault();
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
 
-  const overItem = e.target?.closest?.('.wg-item');
-  if (!overItem || overItem.dataset.wgTab !== WG_DND.tabId) return true;
-  const targetId = overItem.dataset.wgId || '';
-  if (!targetId || targetId === WG_DND.wid) return true;
-
-  const r = overItem.getBoundingClientRect();
-  const isNarrow = toInt(overItem.dataset.wgSpan, 12) <= 8;
-  const before = isNarrow
-    ? ((e.clientX - r.left) < r.width * 0.5 && Math.abs(e.clientY - (r.top + r.height / 2)) < r.height * 0.55) || (e.clientY - r.top) < r.height * 0.35
-    : (e.clientY - r.top) < r.height * 0.5;
-  const pos = before ? 'before' : 'after';
-
-  if (WG_DND.targetId === targetId && WG_DND.pos === pos && WG_DND.previewEl?.isConnected) {
+  const dz = e.target?.closest?.('[data-wg-dz]');
+  if (dz) {
+    setActiveDropZone(dz, dz.dataset.wgTarget || '', dz.dataset.wgDz || '');
     return true;
   }
-  WG_DND.targetId = targetId;
-  WG_DND.pos = pos;
 
-  if (!WG_DND.previewEl) {
-    const pv = document.createElement('div');
-    pv.className = 'wg-drop-preview';
-    const def = getTabWidgetDefs(WG_DND.tabId, S).find(d => d.id === WG_DND.wid);
-    pv.innerHTML = `<div class="wg-drop-preview-inner"><span>${esc(def?.icon || '🧩')} ${esc(def?.title || 'Widget')} hier ablegen</span><span class="text-[10px] opacity-80">${WG_DND.span}/12 Spalten</span></div>`;
-    WG_DND.previewEl = pv;
-  }
-  WG_DND.previewEl.style.setProperty('--wg-span', String(WG_DND.span));
-  if (pos === 'before') {
-    grid.insertBefore(WG_DND.previewEl, overItem);
-  } else {
-    grid.insertBefore(WG_DND.previewEl, overItem.nextSibling);
+  const overItem = e.target?.closest?.('.wg-item');
+  if (overItem && overItem.dataset.wgTab === WG_DND.tabId) {
+    const tid = overItem.dataset.wgId || '';
+    if (tid && tid !== WG_DND.wid) {
+      const r = overItem.getBoundingClientRect();
+      const ry = (e.clientY - r.top) / Math.max(1, r.height);
+      const rx = (e.clientX - r.left) / Math.max(1, r.width);
+      let zone = 'swap';
+      if (ry < 0.25) zone = 'before';
+      else if (ry > 0.75) zone = 'after';
+      else if (rx < 0.28) zone = 'left';
+      else if (rx > 0.72) zone = 'right';
+      const fallbackDz = overItem.querySelector(`[data-wg-dz="${zone}"]`);
+      setActiveDropZone(fallbackDz, tid, zone);
+      return true;
+    }
   }
   return true;
 }
@@ -883,30 +1094,81 @@ export function handleWgDrop(e) {
   if (!isWgDragging()) return false;
   const { tabId, wid, targetId, pos } = WG_DND;
   e.preventDefault();
-  clearWgPreview();
+  clearWgDropZones();
   WG_DND.tabId = '';
   WG_DND.wid = '';
   WG_DND.targetId = '';
-  if (tabId && wid && targetId && wid !== targetId) {
-    placeWidgetRelative(tabId, wid, targetId, pos);
+  WG_DND.pos = '';
+  if (tabId && wid && pos) {
+    if (pos === 'end') {
+      placeWidgetRelative(tabId, wid, '', 'end');
+    } else if (targetId && wid !== targetId) {
+      placeWidgetRelative(tabId, wid, targetId, pos);
+    }
   }
   return true;
 }
 
 export function handleWgDragEnd() {
-  if (!isWgDragging() && !WG_DND.previewEl) return;
-  clearWgPreview();
+  if (!isWgDragging() && !document.querySelector('.wg-dz-overlay, .wg-dz-end')) return;
+  clearWgDropZones();
   WG_DND.tabId = '';
   WG_DND.wid = '';
   WG_DND.targetId = '';
+  WG_DND.pos = '';
 }
 
 let _resizeState = null;
+let _lastBottomTap = { key: '', ts: 0 };
+
+function applyLiveWgBox(wgItem, { span, colStart, height }) {
+  if (span !== undefined) {
+    wgItem.style.setProperty('--wg-span', String(span));
+    wgItem.dataset.wgSpan = String(span);
+  }
+  if (colStart !== undefined) {
+    if (colStart > 0) {
+      wgItem.style.setProperty('--wg-start', String(colStart));
+      wgItem.classList.add('wg-has-start');
+    } else {
+      wgItem.style.removeProperty('--wg-start');
+      wgItem.classList.remove('wg-has-start');
+    }
+    wgItem.dataset.wgColstart = String(colStart);
+  }
+  if (height !== undefined) {
+    if (height > 0) {
+      wgItem.style.setProperty('--wg-h', `${height}px`);
+      wgItem.classList.add('wg-has-h');
+    } else {
+      wgItem.style.removeProperty('--wg-h');
+      wgItem.classList.remove('wg-has-h');
+    }
+    wgItem.dataset.wgH = String(height);
+  }
+}
+
+function formatResizeBadge(span, colStart) {
+  const pct = Math.round((span / WG_COLS) * 100);
+  if (colStart > 0) {
+    const endCol = colStart + span - 1;
+    const leftGap = colStart - 1;
+    const rightGap = WG_COLS - endCol;
+    const centered = leftGap === rightGap ? ' • ↔ Zentriert' : '';
+    return `Spalte ${colStart}–${endCol} • ${span}/${WG_COLS} (${pct}%)${centered}`;
+  }
+  return `${span}/${WG_COLS} Spalten (${pct}%)`;
+}
 
 export function handleWgResizePointerDown(e) {
-  const grip = e.target?.closest?.('[data-wg-resize]');
+  const gripL = e.target?.closest?.('[data-wg-resize-l]');
+  const gripR = e.target?.closest?.('[data-wg-resize-r], [data-wg-resize]');
+  const gripB = e.target?.closest?.('[data-wg-resize-b]');
+  const grip = gripL || gripR || gripB;
   if (!grip || e.button > 0) return false;
-  const raw = String(grip.dataset.wgResize || '');
+
+  const axis = gripB ? 'b' : (gripL ? 'l' : 'r');
+  const raw = String(grip.dataset.wgResizeL || grip.dataset.wgResizeR || grip.dataset.wgResizeB || grip.dataset.wgResize || '');
   const idx = raw.indexOf(':');
   if (idx < 0) return false;
   const tabId = raw.slice(0, idx);
@@ -921,31 +1183,91 @@ export function handleWgResizePointerDown(e) {
   e.preventDefault();
   e.stopPropagation();
 
+  if (axis === 'b') {
+    const now = Date.now();
+    const tapKey = `${tabId}:${wid}`;
+    if (_lastBottomTap.key === tapKey && (now - _lastBottomTap.ts) < 340) {
+      _lastBottomTap = { key: '', ts: 0 };
+      if (item.height) {
+        setWidgetHeight(tabId, wid, 0);
+        toast('↕️ Fensterhöhe auf Automatisch zurückgesetzt.');
+      }
+      return true;
+    }
+    _lastBottomTap = { key: tapKey, ts: now };
+  }
+
   const gridRect = grid.getBoundingClientRect();
-  const colW = Math.max(40, gridRect.width / 12);
-  const startX = e.clientX;
-  const startSpan = item.span || 12;
-  const minSpan = def?.minSpan || 3;
+  const itemRect = wgItem.getBoundingClientRect();
+  const colW = Math.max(16, gridRect.width / WG_COLS);
+  const startSpan = clampWidgetSpan(item.span || WG_COLS, def?.minSpan || 4);
+  const minSpan = def?.minSpan || 4;
+  const startColStart = clampWidgetColStart(item.colStart || 0, startSpan);
+  const visualStart = startColStart > 0
+    ? startColStart
+    : Math.max(1, Math.min(WG_COLS - startSpan + 1, Math.round((itemRect.left - gridRect.left) / colW) + 1));
+  const visualEnd = Math.min(WG_COLS + 1, visualStart + startSpan);
+  const startHeight = item.height > 0 ? item.height : Math.round(itemRect.height);
 
   const badge = document.createElement('div');
   badge.className = 'wg-resize-badge';
-  badge.textContent = `${startSpan} / 12 Spalten`;
+  badge.textContent = axis === 'b'
+    ? `↕ Höhe: ${startHeight} px (Doppelklick = Auto)`
+    : formatResizeBadge(startSpan, startColStart);
   wgItem.appendChild(badge);
   wgItem.classList.add('wg-resizing');
+  if (axis !== 'b') grid.classList.add('wg-grid-resizing');
 
-  _resizeState = { tabId, wid, wgItem, badge, startX, startSpan, colW, minSpan, curSpan: startSpan };
+  _resizeState = {
+    axis, tabId, wid, wgItem, grid, badge,
+    startX: e.clientX, startY: e.clientY,
+    startSpan, startColStart, visualStart, visualEnd,
+    startHeight, origSavedHeight: item.height || 0,
+    colW, minSpan,
+    curSpan: startSpan, curColStart: startColStart, curHeight: item.height || 0,
+    moved: false
+  };
 
   const onMove = ev => {
     if (!_resizeState) return;
-    const dx = ev.clientX - _resizeState.startX;
-    const rawCols = _resizeState.startSpan + dx / _resizeState.colW;
-    const snapped = snapWidgetSpan(rawCols, _resizeState.minSpan);
-    if (snapped !== _resizeState.curSpan) {
-      _resizeState.curSpan = snapped;
-      _resizeState.wgItem.style.setProperty('--wg-span', String(snapped));
-      _resizeState.wgItem.dataset.wgSpan = String(snapped);
-      const pct = Math.round((snapped / 12) * 100);
-      _resizeState.badge.textContent = `${snapped} / 12 Spalten (${pct}%)`;
+    const st = _resizeState;
+    if (st.axis === 'b') {
+      const dy = ev.clientY - st.startY;
+      if (Math.abs(dy) > 4) st.moved = true;
+      const nextH = clampWidgetHeight(Math.round((st.startHeight + dy) / 10) * 10);
+      if (nextH !== st.curHeight) {
+        st.curHeight = nextH;
+        applyLiveWgBox(st.wgItem, { height: nextH });
+        st.badge.textContent = `↕ Höhe: ${nextH} px (Doppelklick = Auto)`;
+      }
+      return;
+    }
+
+    const dx = ev.clientX - st.startX;
+    if (Math.abs(dx) > 4) st.moved = true;
+
+    if (st.axis === 'l') {
+      const dCols = Math.round(dx / st.colW);
+      const nextStart = Math.max(1, Math.min(st.visualEnd - st.minSpan, st.visualStart + dCols));
+      const nextSpan = clampWidgetSpan(st.visualEnd - nextStart, st.minSpan);
+      const effectiveStart = (nextStart === 1 && nextSpan >= WG_COLS) ? 0 : nextStart;
+      if (nextSpan !== st.curSpan || effectiveStart !== st.curColStart) {
+        st.curSpan = nextSpan;
+        st.curColStart = effectiveStart;
+        applyLiveWgBox(st.wgItem, { span: nextSpan, colStart: effectiveStart });
+        st.badge.textContent = formatResizeBadge(nextSpan, effectiveStart);
+      }
+    } else {
+      const rawSpan = st.startSpan + dx / st.colW;
+      const maxAllowed = st.startColStart > 0 ? (WG_COLS - st.startColStart + 1) : WG_COLS;
+      const nextSpan = Math.min(maxAllowed, snapWidgetSpan(rawSpan, st.minSpan));
+      const effectiveStart = (st.startColStart === 1 && nextSpan >= WG_COLS) ? 0 : st.startColStart;
+      if (nextSpan !== st.curSpan || effectiveStart !== st.curColStart) {
+        st.curSpan = nextSpan;
+        st.curColStart = effectiveStart;
+        applyLiveWgBox(st.wgItem, { span: nextSpan, colStart: effectiveStart });
+        st.badge.textContent = formatResizeBadge(nextSpan, effectiveStart);
+      }
     }
   };
 
@@ -957,9 +1279,15 @@ export function handleWgResizePointerDown(e) {
     const st = _resizeState;
     _resizeState = null;
     st.wgItem.classList.remove('wg-resizing');
+    st.grid.classList.remove('wg-grid-resizing');
     if (st.badge && st.badge.parentNode) st.badge.parentNode.removeChild(st.badge);
-    if (st.curSpan !== st.startSpan) {
-      setWidgetSpan(st.tabId, st.wid, st.curSpan);
+    if (!st.moved) return;
+    if (st.axis === 'b') {
+      if (st.curHeight !== st.origSavedHeight) {
+        setWidgetHeight(st.tabId, st.wid, st.curHeight);
+      }
+    } else if (st.curSpan !== st.startSpan || st.curColStart !== st.startColStart) {
+      setWidgetBox(st.tabId, st.wid, { span: st.curSpan, colStart: st.curColStart });
     }
   };
 
@@ -968,3 +1296,4 @@ export function handleWgResizePointerDown(e) {
   window.addEventListener('pointercancel', onUp);
   return true;
 }
+

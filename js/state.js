@@ -911,7 +911,7 @@ export function defaultState(){
     bioImages:[],bioBoxH:{equipNotes:0,aussehen:0,persoenlichkeit:0,faehigkeiten:0,persoenlicheDaten:0,geschichte:0,notizen:0},
     campNoteFolders:[{id:'cf_private',name:'🔒 Private Notizen',isPublic:false,collapsed:false,isSystem:true},{id:'cf_public',name:'🌐 Öffentliche Notizen',isPublic:true,collapsed:false,isSystem:true}],campaignNotes:[{id:'cn_main',title:'Allgemein',content:'',isPublic:false,folderId:'cf_private',updatedAt:''},{id:'cn_public',title:'Öffentliche Notiz',content:'',isPublic:true,folderId:'cf_public',updatedAt:''}],activeCampNoteId:'cn_main',
     customPalettes:[],
-    sheetLayout:{version:1,tabs:{}}
+    sheetLayout:{version:2,tabs:{}}
   };
 }
 export const OPTIONAL_STATUS_KEYS=STATUS_DEFS.filter(d=>d.extended).map(d=>d.k);
@@ -2691,22 +2691,34 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
     sheet.enabledOptionalStatuses=OPTIONAL_STATUS_KEYS.filter(k=>Boolean(sheet.statusEffects?.[k]?.active));
   }
   if(raw.sheetLayout&&typeof raw.sheetLayout==='object'&&raw.sheetLayout.tabs&&typeof raw.sheetLayout.tabs==='object'){
+    const rawVer=toInt(raw.sheetLayout.version,1);
+    const isV1=rawVer<2;
     const cleanTabs={};
     ['attributes','skills','powers','equipment'].forEach(tk=>{
       const tRaw=raw.sheetLayout.tabs[tk];
       if(!tRaw||!Array.isArray(tRaw.items)) return;
       cleanTabs[tk]={
-        items:tRaw.items.filter(x=>x&&typeof x==='object'&&String(x.id||'').trim()).map(x=>({
-          id:String(x.id).trim(),
-          span:Math.max(3,Math.min(12,toInt(x.span,12))),
-          mode:x.mode==='view'?'view':'edit',
-          visible:x.visible!==false
-        }))
+        items:tRaw.items.filter(x=>x&&typeof x==='object'&&String(x.id||'').trim()).map(x=>{
+          const rawSp=toInt(x.span,isV1?12:24);
+          const span=Math.max(4,Math.min(24,isV1&&rawSp<=12?rawSp*2:rawSp));
+          const rawStart=toInt(x.colStart,0);
+          const colStart=(rawStart>=1&&rawStart<=25-span)?rawStart:0;
+          const rawH=toInt(x.height,0);
+          const height=rawH>0?Math.max(120,Math.min(1400,rawH)):0;
+          return {
+            id:String(x.id).trim(),
+            span,
+            colStart,
+            height,
+            mode:x.mode==='view'?'view':'edit',
+            visible:x.visible!==false
+          };
+        })
       };
     });
-    sheet.sheetLayout={version:1,tabs:cleanTabs};
+    sheet.sheetLayout={version:2,tabs:cleanTabs};
   }else{
-    sheet.sheetLayout={version:1,tabs:{}};
+    sheet.sheetLayout={version:2,tabs:{}};
   }
   return { sheet, sheetFallbackAppearance, sheetFallbackPalettes };
 }
