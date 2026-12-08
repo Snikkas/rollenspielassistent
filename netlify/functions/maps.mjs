@@ -1303,7 +1303,7 @@ async function handleChat(maps, chars, body, auth) {
   const id = String(body.id || "").replace(/[^\w-]/g, "").slice(0, 48);
   if (!id) return json({ error: "Ungültig." }, 400);
   if (msgs.some((m) => m && m.id === id)) return json({ ok: true, msgs: msgs.slice(-CHAT_MAX) });
-  const msg = { id, at: Date.now(), user: auth.actor, charId, charName: cleanName(body.charName, auth.actor).slice(0, 40), text, kind };
+  const msg = { id, at: Date.now(), user: auth.actor, charId, charName: cleanName(body.charName, auth.actor).slice(0, 64), text, kind };
   const next = msgs.concat(msg).slice(-CHAT_MAX);
   await maps.setJSON(chatKey(body.campId), { msgs: next });
   return json({ ok: true, msg, msgs: next });

@@ -565,3 +565,6 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
   .map-pres-desk-list{display:none}
   .map-pres-pop-x{min-width:32px;min-height:32px}
 }
+.map-chat-gm-ico{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:rgba(245,158,11,.2);border:1px solid rgba(245,158,11,.55);font-size:11px;line-height:1;flex:none}
+.map-chat-line.gm{border-left:3px solid #f59e0b}
+

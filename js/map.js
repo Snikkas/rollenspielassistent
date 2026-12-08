@@ -2897,11 +2897,19 @@ function commit(op) {
    root.style.setProperty('--bdr', `color-mix(in srgb,${acc} 28%,${bg})`);
    M.scheme = id;
  }
+ function gmChatLabel() {
+   const u = String(CLOUD.currentUser || (CLOUD.isAdmin ? 'Admin' : '')).trim();
+   return u ? `Spielleiter (${u})` : 'Spielleiter';
+ }
  function chatSpeakers() {
-   return campChars().filter((ch) => canManageChar(ch.id)).map((ch) => {
+   const chars = campChars().filter((ch) => canManageChar(ch.id)).map((ch) => {
      const imgId = M.index?.charImages?.[ch.id];
      return { id: ch.id, name: ch.name || 'Charakter', img: (imgId && M.images.get(imgId)) || portrait(ch.id) || '' };
    });
+   if (canControl()) {
+     return [{ id: '__gm__', name: gmChatLabel(), img: '', isGm: true }, ...chars];
+   }
+   return chars;
  }
  function noteChat(msg) {
    if (!msg?.id) return;
@@ -2969,13 +2977,17 @@ function commit(op) {
  async function sendChat(text, extra = {}) {
    const body = String(text || '').trim();
    if (!body || M.offline) return;
-   const speaker = chatSpeakers().find((s) => s.id === (extra.charId || M.speaker));
-   const charId = extra.charId === '' ? '' : (speaker?.id || '');
+   const speakers = chatSpeakers();
+   const pickId = extra.charId !== undefined ? extra.charId : M.speaker;
+   const speaker = speakers.find((s) => s.id === pickId) || speakers[0] || null;
+   const isGmSpeaker = Boolean(speaker?.isGm) || (pickId === '__gm__' && canControl());
+   const charId = (extra.charId === '' || isGmSpeaker) ? '' : (speaker?.id || '');
+   const charName = extra.charName || (isGmSpeaker ? gmChatLabel() : (speaker?.name || (canControl() ? gmChatLabel() : CLOUD.currentUser)));
    const id = extra.id || ('c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
-   const data = await post({ action: 'chat', op: 'send', id, text: body, kind: extra.kind || 'say', charId, charName: extra.charName || speaker?.name || CLOUD.currentUser });
+   const data = await post({ action: 'chat', op: 'send', id, text: body, kind: extra.kind || 'say', charId, charName });
    if (!data?.ok) { toast(data?.error || 'Nicht gesendet.'); return; }
    if ((extra.kind || 'say') !== 'dice') M.chatPinned = true;
-   noteChat(data.msg || { id, text: body, user: CLOUD.currentUser, charId, charName: extra.charName || speaker?.name || CLOUD.currentUser, kind: extra.kind || 'say' });
+   noteChat(data.msg || { id, text: body, user: CLOUD.currentUser, charId, charName, kind: extra.kind || 'say' });
    broadcast({ kind: 'chat', msg: data.msg }, { ephemeral: true });
  }
 async function commitIndex(op) {
