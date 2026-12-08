@@ -1368,6 +1368,91 @@ async function handlePresence(maps, body, auth) {
   return json({ ok: true, presence: final.list });
 }
 
+const RULER_DRAG_TTL_MS = 20000;
+const RULER_STICKY_TTL_MS = 300000;
+const PING_TTL_MS = 6000;
+function liveKey(campId, mapId) { return `_maplive_${campId}_${mapId}`; }
+function cleanLivePts(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 32).map((p) => {
+    const x = Array.isArray(p) ? num(p[0], NaN) : num(p?.x, NaN);
+    const y = Array.isArray(p) ? num(p[1], NaN) : num(p?.y, NaN);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return { x: clamp(Math.round(x * 10) / 10, -20000, 20000), y: clamp(Math.round(y * 10) / 10, -20000, 20000) };
+  }).filter(Boolean);
+}
+function pruneLiveDoc(doc, now) {
+  const srcR = doc && typeof doc.rulers === "object" && doc.rulers ? doc.rulers : {};
+  const rulers = {};
+  for (const [k, r] of Object.entries(srcR)) {
+    if (!r || typeof r !== "object") continue;
+    const ttl = r.sticky ? RULER_STICKY_TTL_MS : RULER_DRAG_TTL_MS;
+    if (now - int(r.updatedAt, 0) <= ttl && Array.isArray(r.points) && r.points.length >= 2) {
+      rulers[k] = r;
+    }
+  }
+  const srcP = Array.isArray(doc?.pings) ? doc.pings : [];
+  const pings = srcP.filter((p) => p && p.id && now - int(p.at, 0) <= PING_TTL_MS).slice(-16);
+  return { rulers, pings };
+}
+async function handleEphemeral(maps, body, auth) {
+  const campId = String(body.campId || "").trim();
+  const mapId = String(body.mapId || "").trim();
+  const denied = deny(auth, campId);
+  if (denied) return denied;
+  if (!idOk(mapId)) return json({ error: "Ungültige Karte." }, 400);
+  const now = Date.now();
+  const key = liveKey(campId, mapId);
+  const cur = await loadJson(maps, key);
+  const state = pruneLiveDoc(cur, now);
+  const op = String(body.op || "poll");
+  const ownerKey = String(body.ownerKey || body.tabId || auth.actor || "tab").replace(/[^\w:-]/g, "").slice(0, 80);
+  let dirty = false;
+  if (op === "measure" && ownerKey) {
+    if (body.clear) {
+      if (state.rulers[ownerKey]) { delete state.rulers[ownerKey]; dirty = true; }
+    } else {
+      const pts = cleanLivePts(body.points);
+      if (pts.length >= 2) {
+        const mode = ["line", "angle", "radius"].includes(body.mode) ? body.mode : "line";
+        state.rulers[ownerKey] = {
+          key: ownerKey,
+          user: cleanName(body.user || body.actorUser || auth.actor, "").slice(0, 40),
+          mode,
+          angle: clamp(int(body.angle, 45), 1, 179),
+          color: hexOk(body.color) ? body.color : "#38bdf8",
+          width: clamp(num(body.width, 4), 1, 12),
+          transparency: clamp(int(body.transparency, 45), 0, 90),
+          points: pts,
+          sticky: Boolean(body.sticky),
+          updatedAt: now
+        };
+        dirty = true;
+      }
+    }
+  } else if (op === "ping") {
+    const pid = String(body.id || "").replace(/[^\w-]/g, "").slice(0, 48);
+    const x = num(body.x, NaN);
+    const y = num(body.y, NaN);
+    if (pid && Number.isFinite(x) && Number.isFinite(y) && !state.pings.some((p) => p.id === pid)) {
+      state.pings.push({
+        id: pid,
+        ownerKey,
+        x: clamp(Math.round(x * 10) / 10, -20000, 20000),
+        y: clamp(Math.round(y * 10) / 10, -20000, 20000),
+        color: hexOk(body.color) ? body.color : "#f43f5e",
+        user: cleanName(body.user || body.actorUser || auth.actor, "").slice(0, 40),
+        cam: Boolean(body.cam && auth.canControl),
+        at: now
+      });
+      if (state.pings.length > 16) state.pings = state.pings.slice(-16);
+      dirty = true;
+    }
+  }
+  if (dirty) await maps.setJSON(key, state);
+  return json({ ok: true, rulers: Object.values(state.rulers), pings: state.pings });
+}
+
 export default async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
@@ -1386,6 +1471,7 @@ export default async (req) => {
     if (action === "mutate") return await handleMutate(maps, body, auth);
     if (action === "chat") return await handleChat(maps, chars, body, auth);
     if (action === "presence") return await handlePresence(maps, body, auth);
+    if (action === "ephemeral") return await handleEphemeral(maps, body, auth);
     return json({ error: "Ungültige Anfrage." }, 400);
   } catch (err) {
     return json({ error: "Serverfehler: " + (err?.message || String(err)) }, 500);

@@ -567,4 +567,12 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
 }
 .map-chat-gm-ico{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:rgba(245,158,11,.2);border:1px solid rgba(245,158,11,.55);font-size:11px;line-height:1;flex:none}
 .map-chat-line.gm{border-left:3px solid #f59e0b}
+.map-measures{position:absolute;inset:0;pointer-events:none;z-index:8;overflow:hidden}
+.map-measure{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;border-width:1.5px;border-style:solid}
+.map-measure.remote{background:color-mix(in srgb,var(--surf) 92%,transparent)}
+.map-measure-who{font-size:10px;font-weight:900;padding:1px 5px;border-radius:999px;background:color-mix(in srgb,var(--rc,var(--acc)) 26%,transparent);color:var(--txt);max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.map-measure-seg{font-size:10px;opacity:.78;font-weight:700}
+.map-ping-lbl{position:absolute;left:50%;top:16px;transform:translateX(-50%);padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--surf) 90%,transparent);border:1px solid currentColor;color:var(--txt);font-size:10px;font-weight:900;white-space:nowrap;pointer-events:none;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.map-stage.tool-ping{cursor:crosshair}
+
 

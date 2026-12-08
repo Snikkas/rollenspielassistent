@@ -50,6 +50,13 @@ const M = {
   measureMode: 'line',
   measureAngle: 45,
   measureWidth: Math.max(1, Math.min(12, Number(localStorage.getItem('mapMeasureWidth') || 4) || 4)),
+  measureTransparency: (() => {
+    const raw = localStorage.getItem('mapMeasureTransparency');
+    const n = raw != null && raw !== '' ? Number(raw) : 45;
+    return Number.isFinite(n) ? Math.max(0, Math.min(90, Math.round(n))) : 45;
+  })(),
+  rulers: new Map(),
+  seenPingIds: new Set(),
   stickyMeasure: null,
   folderOpen: true,
   live: false,
@@ -102,6 +109,8 @@ let listTimer = 0;
 let chatTimer = 0;
 let presenceTimer = 0;
 let presenceCleanTimer = 0;
+let ephemeralTimer = 0;
+let ephemeralMoveSendAt = 0;
 let presenceBound = false;
 const MAP_PRESENCE_TTL_MS = 45000;
 const presenceMap = new Map();
@@ -935,11 +944,16 @@ function adopt(data) {
   if (!data) return;
   if (data.role) M.role = data.role;
   if (data.index) M.index = data.index;
+  const prevMapId = M.mapId;
   if (data.mapId) M.mapId = data.mapId;
   if (!canControl()) M.layer = 'play';
   M.scene = data.scene || null;
   M.gm = canControl() ? (data.gm || blankGm()) : null;
   if (M.scene && !M.mapId) M.mapId = data.mapId || M.index?.activeMapId || '';
+  if (prevMapId && M.mapId && prevMapId !== M.mapId) {
+    M.rulers.clear();
+    M.stickyMeasure = null;
+  }
   loadedMapId = M.scene ? (M.mapId || '') : '';
   stripGone(M.scene);
   stripGone(M.gm);
@@ -963,6 +977,7 @@ function icon(name) {
     select: '<path d="M5 3.2 12.8 20.2l2.1-6.2 6.2-2.1L5 3.2z"/>',
     paint: '<path d="M14.2 3.8 20.2 9.8 11 19H6v-5L14.2 3.8z"/><path d="M4.4 20.2c.9 0 1.7-.8 1.7-1.7S5.3 16.8 4.4 16.8 2.7 17.6 2.7 18.5s.8 1.7 1.7 1.7z"/>',
     measure: '<path d="M3.6 16.6 16.4 3.8l3.8 3.8L7.4 20.4H3.6V16.6z"/>',
+    ping: '<circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8" opacity=".8"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.5 2.5" opacity=".6"/>',
     shape: '<rect x="4" y="4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"/>',
     erase: '<path d="M4 16l8-8 6 6-8 8H4z" fill="currentColor"/>',
     text: '<path d="M5 5h14M12 5v14M8 19h8" fill="none" stroke="currentColor" stroke-width="2"/>',
@@ -1028,14 +1043,15 @@ function shellHtml() {
         <div class="map-tools" role="toolbar" aria-label="Werkzeuge">
           ${toolBtn('nav', 'Nav', 'Karte verschieben. Taste V.')}
           ${toolBtn('select', 'Wahl', 'Auswählen und Bereich aufziehen. Taste C.')}
+          ${toolBtn('ping', 'Ping', 'Live-Ping für alle auf der Karte (Shift+Klick zieht als SL die Kamera). Taste P.')}
           ${toolBtn('paint', 'Malen', 'Pinsel. Shift = gerade am Raster · Shift+Alt = frei gerade.')}
           ${toolBtn('shape', 'Form', 'Quadrat, Kreis oder Polygon.')}
           ${toolBtn('erase', 'Erase', 'Radiert gemalte Dinge.')}
           ${toolBtn('text', 'Text', 'Textfeld. Doppelklick schreibt.')}
-          ${toolBtn('measure', 'Lineal', 'Distanz, Winkel oder Kreis.')}
+          ${toolBtn('measure', 'Lineal', 'Distanz, Winkel oder Kreis. Rechtsklick beim Ziehen setzt eine Achse.')}
           ${canControl() ? toolBtn('image', 'Bild', 'Bild importieren.') : ''}
         </div>
-        ${optMarkup({ esc, tool: M.tool, colors: palette(), custom: customColors(), color: M.color, widths: WIDTHS, width: M.width, opacity: M.opacity, shapeKind: M.shapeKind, fill: M.fill, strokeClear: !hexOk(M.color), measureMode: M.measureMode, measureAngle: M.measureAngle, measureWidth: M.measureWidth, font: M.font, bold: M.bold, italic: M.italic, underline: M.underline })}
+        ${optMarkup({ esc, tool: M.tool, canControl: canControl(), colors: palette(), custom: customColors(), color: M.color, widths: WIDTHS, width: M.width, opacity: M.opacity, shapeKind: M.shapeKind, fill: M.fill, strokeClear: !hexOk(M.color), measureMode: M.measureMode, measureAngle: M.measureAngle, measureWidth: M.measureWidth, measureTransparency: M.measureTransparency, font: M.font, bold: M.bold, italic: M.italic, underline: M.underline })}
         ${layersHtml()}
       </div>
       <div class="map-stage-wrap">
@@ -1044,7 +1060,7 @@ function shellHtml() {
           <div id="mapWorld" class="map-world"></div>
           <div id="mapOverlay" class="map-overlay"></div>
           <div id="mapBand" class="map-band" hidden></div>
-          <div id="mapMeasure" class="map-measure" hidden></div>
+          <div id="mapMeasures" class="map-measures"></div>
           <div id="mapPop" class="map-pop" hidden></div>
           <div id="mapMenu" class="map-menu" hidden></div>
           <div class="map-zoom-dock"><input id="mapZoom" type="range" min="2" max="300" value="${zoom}" aria-label="Zoom"></div>
@@ -2653,7 +2669,7 @@ function syncChrome() {
   const curBold = editing && hit.kind === 'text' ? Boolean(o.bold) : M.bold;
   const curItalic = editing && hit.kind === 'text' ? Boolean(o.italic) : M.italic;
   const curUnderline = editing && hit.kind === 'text' ? Boolean(o.underline) : M.underline;
-  const html = optMarkup({ esc, tool: M.tool, optTool, editing, editIds, colors: palette(), custom: customColors(), color: curColor, widths: WIDTHS, width: curWidth, opacity: curOpacity, shapeKind: curShapeKind, fill: curFill, strokeClear: curStrokeClear, measureMode: M.measureMode, measureAngle: M.measureAngle, measureWidth: M.measureWidth, font: curFont, bold: curBold, italic: curItalic, underline: curUnderline });
+  const html = optMarkup({ esc, tool: M.tool, optTool, editing, editIds, canControl: canControl(), colors: palette(), custom: customColors(), color: curColor, widths: WIDTHS, width: curWidth, opacity: curOpacity, shapeKind: curShapeKind, fill: curFill, strokeClear: curStrokeClear, measureMode: M.measureMode, measureAngle: M.measureAngle, measureWidth: M.measureWidth, measureTransparency: M.measureTransparency, font: curFont, bold: curBold, italic: curItalic, underline: curUnderline });
   mount?.querySelector('.map-opt-tab')?.remove();
   if (old) old.remove();
   if (M.optShut && html && rail) rail.insertAdjacentHTML('beforeend', '<button type="button" class="btn map-opt-tab" data-map="opt-toggle" aria-label="Werkzeugfenster">›</button>');
@@ -2687,6 +2703,7 @@ function paint(full, fitCam = false) {
   fillTokOptDlg();
   fillGalDlg();
   fillPresence();
+  renderAllRulers();
   const live = $('mapLive');
   if (live) live.classList.toggle('on', M.live);
 }
@@ -2728,7 +2745,7 @@ function applyCam() {
   syncMask();
   anchorFloats();
   if (M.poly) previewPolygon(M.shiftDown);
-  if (M.stickyMeasure) showMeasure(M.stickyMeasure.a, M.stickyMeasure.b, M.stickyMeasure.mode || M.measureMode, M.stickyMeasure.angle || M.measureAngle, M.stickyMeasure.color, M.stickyMeasure.width);
+  renderAllRulers();
 }
 function stageBox() {
   return $('mapStage')?.getBoundingClientRect() || null;
@@ -2768,9 +2785,8 @@ function fit() {
 }
 
 function mayBroadcast(op) {
-  if (op?.layer === 'gm' || !M.index) return false;
-  const assigned = Object.values(M.index.playerMaps || {}).includes(M.mapId);
-  return M.mapId === M.index.activeMapId || assigned;
+  if (M.offline || op?.layer === 'gm' || !M.campId || !M.mapId) return false;
+  return true;
 }
 function broadcast(op, extra = {}) {
   if (!mayBroadcast(op)) return;
@@ -3593,7 +3609,7 @@ async function toggleBar(id, key, on) {
   await commit({ kind: 'putToken', layer: hit.layer, token: hit.obj });
 }
 
-function previewHost() {
+function ensureLiveSvg() {
   const overlay = $('mapOverlay');
   if (!overlay) return null;
   let svg = $('mapLiveSvg');
@@ -3607,11 +3623,28 @@ function previewHost() {
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
   svg.style.width = w + 'px';
   svg.style.height = h + 'px';
+  return svg;
+}
+function previewHost() {
+  const svg = ensureLiveSvg();
+  if (!svg) return null;
   let g = $('mapPreview');
   if (!g || g.parentNode !== svg) {
     if (g) g.remove();
     g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     g.id = 'mapPreview';
+    svg.appendChild(g);
+  }
+  return g;
+}
+function rulersHost() {
+  const svg = ensureLiveSvg();
+  if (!svg) return null;
+  let g = $('mapRulers');
+  if (!g || g.parentNode !== svg) {
+    if (g) g.remove();
+    g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.id = 'mapRulers';
     svg.appendChild(g);
   }
   return g;
@@ -3632,7 +3665,6 @@ function measureStrokeMetrics(distWorld, userPx = M.measureWidth) {
   const inv = 1 / s;
   const g = gridSpec();
   const gridSpan = Math.max(g.cols, g.rows, 4);
-  // Dezente rasterabhängige Balance, primär aber sauber im Bildschirmraum skaliert
   const gridFactor = clamp(0.85 + Math.log10(gridSpan / 10 + 1) * 0.22, 0.85, 1.25);
   const px = clamp(Number(userPx) || 4, 1, 12) * gridFactor;
   const strokeW = px * inv;
@@ -3642,46 +3674,273 @@ function measureStrokeMetrics(distWorld, userPx = M.measureWidth) {
   const arrowH = arrowLen * 0.72;
   return { strokeW, arrowLen, arrowH };
 }
-function showMeasure(a, b, mode = M.measureMode, angle = M.measureAngle, colorOverride = null, widthOverride = null) {
-  const el = $('mapMeasure');
-  const g = previewHost();
-  if (!el) return;
-  if (!a || !b) { el.hidden = true; if (g) g.innerHTML = ''; return; }
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const r = Math.hypot(dx, dy);
-  const meters = r / CELL * (M.scene?.settings?.metersPerCell || 1.5);
-  const mid = worldToScreen((a.x + b.x) / 2, (a.y + b.y) / 2);
-  // Leicht senkrecht versetzt platzieren, damit Strich und Pfeil nie die Meterzahl verdecken
-  const sDx = dx * (M.cam.s || 1);
-  const sDy = dy * (M.cam.s || 1);
-  const sLen = Math.hypot(sDx, sDy) || 1;
-  let offX = (-sDy / sLen) * 14;
-  let offY = (sDx / sLen) * 14;
-  if (offY > 4) { offX = -offX; offY = -offY; }
-  el.hidden = false;
-  el.style.left = Math.round(mid.x + offX) + 'px';
-  el.style.top = Math.round(mid.y + offY - 6) + 'px';
-  el.textContent = meters.toFixed(1).replace('.', ',') + ' m';
-  if (!g) return;
-  const color = hexOk(colorOverride) ? colorOverride : (hexOk(M.color) ? M.color : '#38bdf8');
-  const { strokeW, arrowLen, arrowH } = measureStrokeMetrics(r, widthOverride ?? M.measureWidth);
+function normalizeRulerPoints(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((p) => {
+    const x = Array.isArray(p) ? Number(p[0]) : Number(p?.x);
+    const y = Array.isArray(p) ? Number(p[1]) : Number(p?.y);
+    return (Number.isFinite(x) && Number.isFinite(y)) ? { x, y } : null;
+  }).filter(Boolean).slice(0, 32);
+}
+function rulerAlphaFromTransparency(transp) {
+  const t = Number.isFinite(Number(transp)) ? clamp(Math.round(Number(transp)), 0, 90) : 45;
+  return clamp(Math.round((100 - t)) / 100, 0.1, 1);
+}
+function rulerUserLabel() {
+  return String(CLOUD.currentUser || (CLOUD.isAdmin ? 'Admin' : '')).trim();
+}
+function renderSingleRuler(r, isOwn) {
+  const pts = normalizeRulerPoints(r?.points);
+  if (pts.length < 2) return { svg: '', label: '' };
+  const color = hexOk(r.color) ? r.color : '#38bdf8';
+  const mode = ['line', 'angle', 'radius'].includes(r.mode) ? r.mode : 'line';
+  const angle = clamp(toInt(r.angle, 45), 1, 179);
+  const alpha = rulerAlphaFromTransparency(r.transparency ?? 45);
+  const mPerCell = M.scene?.settings?.metersPerCell || 1.5;
+
+  const last = pts[pts.length - 1];
+  const prev = pts[pts.length - 2];
+  const ldx = last.x - prev.x;
+  const ldy = last.y - prev.y;
+  const lastLen = Math.hypot(ldx, ldy);
+  let totalDist = 0;
+  for (let i = 1; i < pts.length; i++) {
+    totalDist += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+  }
+  const refDist = mode === 'line' ? (lastLen || totalDist) : Math.hypot(last.x - pts[0].x, last.y - pts[0].y);
+  const { strokeW, arrowLen, arrowH } = measureStrokeMetrics(refDist, r.width ?? 4);
   const sw = strokeW.toFixed(2);
-  const hasArrow = r > strokeW * 0.8;
-  const marker = hasArrow
-    ? `<defs><marker id="mapArrow" markerUnits="userSpaceOnUse" markerWidth="${arrowLen.toFixed(2)}" markerHeight="${arrowH.toFixed(2)}" refX="${(arrowLen * 0.85).toFixed(2)}" refY="${(arrowH / 2).toFixed(2)}" orient="auto"><path d="M0 0 L${arrowLen.toFixed(2)} ${(arrowH / 2).toFixed(2)} L0 ${arrowH.toFixed(2)} Z" fill="${color}"/></marker></defs>`
-    : '';
-  const line = `${marker}<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"${hasArrow ? ' marker-end="url(#mapArrow)"' : ''}/>`;
-  if (mode === 'radius') g.innerHTML = `<circle cx="${a.x}" cy="${a.y}" r="${r}" fill="${color}" fill-opacity="0.12" stroke="${color}" stroke-width="${sw}"/>${line}`;
-  else if (mode === 'angle') {
-    const dir = Math.atan2(dy, dx);
-    const half = (angle || 45) * Math.PI / 360;
-    const p1x = a.x + Math.cos(dir - half) * r;
-    const p1y = a.y + Math.sin(dir - half) * r;
-    const p2x = a.x + Math.cos(dir + half) * r;
-    const p2y = a.y + Math.sin(dir + half) * r;
-    g.innerHTML = `<path d="M ${a.x} ${a.y} L ${p1x} ${p1y} A ${r} ${r} 0 0 1 ${p2x} ${p2y} Z" fill="${color}" opacity="0.18"/>${line}`;
-  } else g.innerHTML = line;
+  let inner = '';
+
+  if (mode === 'radius' || mode === 'angle') {
+    const a = pts[0];
+    const b = last;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.hypot(dx, dy);
+    if (mode === 'radius') {
+      inner += `<circle cx="${a.x}" cy="${a.y}" r="${dist}" fill="${color}" fill-opacity="0.62" stroke="${color}" stroke-width="${sw}"/>`;
+    } else {
+      const dir = Math.atan2(dy, dx);
+      const half = angle * Math.PI / 360;
+      const p1x = a.x + Math.cos(dir - half) * dist;
+      const p1y = a.y + Math.sin(dir - half) * dist;
+      const p2x = a.x + Math.cos(dir + half) * dist;
+      const p2y = a.y + Math.sin(dir + half) * dist;
+      inner += `<path d="M ${a.x} ${a.y} L ${p1x} ${p1y} A ${dist} ${dist} 0 0 1 ${p2x} ${p2y} Z" fill="${color}" fill-opacity="0.62" stroke="${color}" stroke-width="${(strokeW * 0.65).toFixed(2)}"/>`;
+    }
+    const hasArrow = dist > arrowLen * 0.6;
+    if (hasArrow) {
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const nx = -uy;
+      const ny = ux;
+      const bx = b.x - ux * (arrowLen * 0.85);
+      const by = b.y - uy * (arrowLen * 0.85);
+      const lx = b.x - ux * arrowLen + nx * (arrowH / 2);
+      const ly = b.y - uy * arrowLen + ny * (arrowH / 2);
+      const rx = b.x - ux * arrowLen - nx * (arrowH / 2);
+      const ry = b.y - uy * arrowLen - ny * (arrowH / 2);
+      inner += `<line x1="${a.x}" y1="${a.y}" x2="${bx}" y2="${by}" stroke="${color}" stroke-width="${sw}" stroke-linecap="butt"/>`;
+      inner += `<polygon points="${b.x},${b.y} ${lx},${ly} ${rx},${ry}" fill="${color}"/>`;
+    } else {
+      inner += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"/>`;
+    }
+    inner += `<circle cx="${a.x}" cy="${a.y}" r="${(strokeW * 0.95).toFixed(2)}" fill="${color}"/>`;
+    totalDist = dist;
+  } else {
+    const hasArrow = lastLen > arrowLen * 0.6;
+    let drawPts = pts;
+    let arrowPoly = '';
+    if (hasArrow) {
+      const ux = ldx / lastLen;
+      const uy = ldy / lastLen;
+      const nx = -uy;
+      const ny = ux;
+      const bx = last.x - ux * (arrowLen * 0.85);
+      const by = last.y - uy * (arrowLen * 0.85);
+      const lx = last.x - ux * arrowLen + nx * (arrowH / 2);
+      const ly = last.y - uy * arrowLen + ny * (arrowH / 2);
+      const rx = last.x - ux * arrowLen - nx * (arrowH / 2);
+      const ry = last.y - uy * arrowLen - ny * (arrowH / 2);
+      drawPts = [...pts.slice(0, -1), { x: bx, y: by }];
+      arrowPoly = `<polygon points="${last.x},${last.y} ${lx},${ly} ${rx},${ry}" fill="${color}"/>`;
+    }
+    const polyStr = drawPts.map((p) => `${p.x},${p.y}`).join(' ');
+    inner += `<polyline points="${polyStr}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="butt" stroke-linejoin="round"/>`;
+    inner += arrowPoly;
+    // Startpunkt + alle Wegpunkt-Achsen klar markieren
+    const dotR = (strokeW * 1.15).toFixed(2);
+    const ringW = (strokeW * 0.35).toFixed(2);
+    pts.slice(0, -1).forEach((p, idx) => {
+      inner += `<circle cx="${p.x}" cy="${p.y}" r="${idx === 0 ? (strokeW * 0.95).toFixed(2) : dotR}" fill="${color}" stroke="#0f172a" stroke-width="${ringW}"/>`;
+    });
+  }
+
+  const svg = `<g data-ruler-key="${esc(r.key || '')}" opacity="${alpha.toFixed(2)}">${inner}</g>`;
+  const meters = totalDist / CELL * mPerCell;
+  const anchorA = mode === 'line' ? prev : pts[0];
+  const anchorB = last;
+  const mid = worldToScreen((anchorA.x + anchorB.x) / 2, (anchorA.y + anchorB.y) / 2);
+  const sDx = (anchorB.x - anchorA.x) * (M.cam.s || 1);
+  const sDy = (anchorB.y - anchorA.y) * (M.cam.s || 1);
+  const sLen = Math.hypot(sDx, sDy) || 1;
+  let offX = (-sDy / sLen) * 16;
+  let offY = (sDx / sLen) * 16;
+  if (offY > 4) { offX = -offX; offY = -offY; }
+  const whoTag = (!isOwn && r.user) ? `<span class="map-measure-who" style="--rc:${esc(color)}">${esc(r.user)}</span>` : '';
+  const segCount = pts.length - 1;
+  const segTag = (mode === 'line' && segCount > 1) ? `<span class="map-measure-seg">(${segCount} Abschn.)</span>` : '';
+  const label = `<div class="map-measure ${isOwn ? 'own' : 'remote'}" style="left:${Math.round(mid.x + offX)}px;top:${Math.round(mid.y + offY - 6)}px;border-color:${esc(color)}">${whoTag}<span>${meters.toFixed(1).replace('.', ',')} m</span>${segTag}</div>`;
+  return { svg, label };
+}
+function pruneExpiredRulers() {
+  const now = Date.now();
+  for (const [k, r] of M.rulers.entries()) {
+    if (k === LIVE_TAB_ID) continue;
+    const ttl = r.sticky ? 300000 : 18000;
+    if (now - (r.updatedAt || 0) > ttl) M.rulers.delete(k);
+  }
+}
+function renderAllRulers() {
+  pruneExpiredRulers();
+  const g = rulersHost();
+  const host = $('mapMeasures');
+  if (!g && !host) return;
+  let svgParts = '';
+  let labelParts = '';
+  for (const [k, r] of M.rulers.entries()) {
+    const res = renderSingleRuler(r, k === LIVE_TAB_ID);
+    svgParts += res.svg;
+    labelParts += res.label;
+  }
+  if (g) g.innerHTML = svgParts;
+  if (host) host.innerHTML = labelParts;
+}
+function setOwnRuler(points, { sticky = false, immediate = false } = {}) {
+  const pts = normalizeRulerPoints(points);
+  if (pts.length < 2) {
+    clearOwnRuler({ immediate: true });
+    return;
+  }
+  const ruler = {
+    key: LIVE_TAB_ID,
+    user: rulerUserLabel(),
+    mode: M.measureMode,
+    angle: M.measureAngle,
+    color: hexOk(M.color) ? M.color : '#38bdf8',
+    width: M.measureWidth,
+    transparency: M.measureTransparency,
+    points: pts,
+    sticky: Boolean(sticky),
+    updatedAt: Date.now()
+  };
+  M.rulers.set(LIVE_TAB_ID, ruler);
+  M.stickyMeasure = sticky ? ruler : null;
+  renderAllRulers();
+  emitOwnRulerLive(ruler, { immediate });
+}
+function clearOwnRuler({ immediate = true } = {}) {
+  const had = M.rulers.has(LIVE_TAB_ID) || Boolean(M.stickyMeasure);
+  M.rulers.delete(LIVE_TAB_ID);
+  M.stickyMeasure = null;
+  renderAllRulers();
+  if (!had && !immediate) return;
+  if (!M.offline && M.campId && M.mapId) {
+    broadcast({ kind: 'measure', ownerKey: LIVE_TAB_ID, clear: true }, { ephemeral: true });
+    post({ action: 'ephemeral', op: 'measure', mapId: M.mapId, ownerKey: LIVE_TAB_ID, clear: true }).catch(() => {});
+  }
+}
+function emitOwnRulerLive(ruler, { immediate = false } = {}) {
+  if (M.offline || !M.campId || !M.mapId || !ruler) return;
+  const now = Date.now();
+  const pts = ruler.points.map((p) => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }));
+  const payload = {
+    kind: 'measure',
+    ownerKey: LIVE_TAB_ID,
+    user: ruler.user,
+    points: pts,
+    a: pts[0],
+    b: pts[pts.length - 1],
+    mode: ruler.mode,
+    angle: ruler.angle,
+    color: ruler.color,
+    width: ruler.width,
+    transparency: ruler.transparency,
+    sticky: Boolean(ruler.sticky)
+  };
+  if (immediate || now - moveSendAt >= 180) {
+    moveSendAt = now;
+    broadcast(payload, { ephemeral: true });
+  }
+  if (immediate || now - ephemeralMoveSendAt >= 480) {
+    ephemeralMoveSendAt = now;
+    post({ action: 'ephemeral', op: 'measure', mapId: M.mapId, ...payload }).catch(() => {});
+  }
+}
+function applyIncomingRuler(ownerKey, op) {
+  const key = String(ownerKey || '').trim();
+  if (!key || key === LIVE_TAB_ID) return;
+  if (op.clear) {
+    if (M.rulers.delete(key)) renderAllRulers();
+    return;
+  }
+  let pts = normalizeRulerPoints(op.points);
+  if (pts.length < 2 && op.a && op.b) pts = normalizeRulerPoints([op.a, op.b]);
+  if (pts.length < 2) return;
+  M.rulers.set(key, {
+    key,
+    user: String(op.user || '').slice(0, 40),
+    mode: ['line', 'angle', 'radius'].includes(op.mode) ? op.mode : 'line',
+    angle: clamp(toInt(op.angle, 45), 1, 179),
+    color: hexOk(op.color) ? op.color : '#38bdf8',
+    width: clamp(Number(op.width) || 4, 1, 12),
+    transparency: Number.isFinite(Number(op.transparency)) ? clamp(Math.round(Number(op.transparency)), 0, 90) : 45,
+    points: pts,
+    sticky: Boolean(op.sticky),
+    updatedAt: Number(op.updatedAt) || Date.now()
+  });
+  renderAllRulers();
+}
+function rememberPingId(id) {
+  if (!id) return true;
+  if (M.seenPingIds.has(id)) return false;
+  M.seenPingIds.add(id);
+  if (M.seenPingIds.size > 80) {
+    const first = M.seenPingIds.values().next().value;
+    if (first !== undefined) M.seenPingIds.delete(first);
+  }
+  return true;
+}
+async function pollMapEphemeral() {
+  if (M.offline || !M.campId || !M.mapId || document.hidden) return;
+  const mapAtReq = M.mapId;
+  const data = await post({ action: 'ephemeral', op: 'poll', mapId: mapAtReq }).catch(() => null);
+  if (!data?.ok || M.mapId !== mapAtReq) return;
+  const liveKeys = new Set();
+  (data.rulers || []).forEach((r) => {
+    if (!r || !r.key || r.key === LIVE_TAB_ID) return;
+    liveKeys.add(r.key);
+    const cur = M.rulers.get(r.key);
+    if (!cur || (r.updatedAt || 0) >= (cur.updatedAt || 0)) {
+      applyIncomingRuler(r.key, r);
+    }
+  });
+  let removed = false;
+  for (const [k, r] of M.rulers.entries()) {
+    if (k === LIVE_TAB_ID) continue;
+    if (!liveKeys.has(k) && Date.now() - (r.updatedAt || 0) > 2500) {
+      M.rulers.delete(k);
+      removed = true;
+    }
+  }
+  if (removed) renderAllRulers();
+  (data.pings || []).forEach((p) => {
+    if (!p || !p.id || p.ownerKey === LIVE_TAB_ID) return;
+    if (!rememberPingId(p.id)) return;
+    showPing(p.x, p.y, p.color, p.user);
+    if (p.cam) centerOn(p.x, p.y);
+  });
 }
 function worldToScreen(x, y) {
   return { x: M.cam.x + x * M.cam.s, y: M.cam.y + y * M.cam.s };
@@ -4036,48 +4295,67 @@ function hitAt(world) {
   return scan(M.layer);
 }
 let holdTimer = 0;
-function clearHold() { clearTimeout(holdTimer); holdTimer = 0; }
- function showPing(x, y, color) {
-   const stage = $('mapStage');
-   if (!stage) return;
-   const p = worldToScreen(x, y);
-   const node = document.createElement('div');
-   node.className = 'map-ping-set';
-   node.style.left = p.x + 'px';
-   node.style.top = p.y + 'px';
-   node.style.color = hexOk(color) ? color : accentColor();
-   node.innerHTML = '<i class="map-ping"></i><i class="map-ping b"></i><i class="map-ping c"></i>';
-   stage.appendChild(node);
-   setTimeout(() => node.remove(), 1100);
- }
- function centerOn(x, y) {
-   const box = stageBox();
-   if (!box) return;
-   M.cam.x = box.width / 2 - x * M.cam.s;
-   M.cam.y = box.height / 2 - y * M.cam.s;
-   applyCam();
- }
- function armHold(e, world) {
-   clearHold();
-   M.holdPinged = false;
-   if (M.tool !== 'select' && M.tool !== 'nav') return;
-   const shift = e.shiftKey;
-   holdTimer = setTimeout(() => {
-     M.holdPinged = true;
-     gesture = null;
-     const band = $('mapBand');
-     if (band) band.hidden = true;
-     $('mapStage')?.classList.remove('panning');
-     showPing(world.x, world.y, accentColor());
-     if (!M.offline) broadcast({ kind: 'ping', x: world.x, y: world.y, color: accentColor(), cam: Boolean(shift && canControl()) }, { ephemeral: true });
-     if (shift && canControl()) centerOn(world.x, world.y);
-   }, 1500);
- }
- 
+let holdStartScreen = null;
+function clearHold() { clearTimeout(holdTimer); holdTimer = 0; holdStartScreen = null; }
+function showPing(x, y, color, userLabel = '') {
+  const stage = $('mapStage');
+  if (!stage) return;
+  const p = worldToScreen(x, y);
+  const node = document.createElement('div');
+  node.className = 'map-ping-set';
+  node.style.left = p.x + 'px';
+  node.style.top = p.y + 'px';
+  node.style.color = hexOk(color) ? color : accentColor();
+  const lbl = String(userLabel || '').trim();
+  node.innerHTML = `<i class="map-ping"></i><i class="map-ping b"></i><i class="map-ping c"></i>${lbl ? `<span class="map-ping-lbl">${esc(lbl)}</span>` : ''}`;
+  stage.appendChild(node);
+  setTimeout(() => node.remove(), 1450);
+}
+function triggerPing(world, shift = false) {
+  const col = accentColor();
+  const user = rulerUserLabel();
+  const id = newId('pg_');
+  const cam = Boolean(shift && canControl());
+  rememberPingId(id);
+  showPing(world.x, world.y, col, user);
+  if (cam) centerOn(world.x, world.y);
+  if (!M.offline && M.campId && M.mapId) {
+    const op = { kind: 'ping', id, ownerKey: LIVE_TAB_ID, x: Math.round(world.x * 10) / 10, y: Math.round(world.y * 10) / 10, color: col, user, cam };
+    broadcast(op, { ephemeral: true });
+    post({ action: 'ephemeral', op: 'ping', mapId: M.mapId, ...op }).catch(() => {});
+  }
+}
+function centerOn(x, y) {
+  const box = stageBox();
+  if (!box) return;
+  M.cam.x = box.width / 2 - x * M.cam.s;
+  M.cam.y = box.height / 2 - y * M.cam.s;
+  applyCam();
+}
+function armHold(e, world) {
+  clearHold();
+  M.holdPinged = false;
+  if (M.tool !== 'select' && M.tool !== 'nav') return;
+  const shift = e.shiftKey;
+  holdStartScreen = { x: e.clientX, y: e.clientY };
+  holdTimer = setTimeout(() => {
+    M.holdPinged = true;
+    gesture = null;
+    const band = $('mapBand');
+    if (band) band.hidden = true;
+    $('mapStage')?.classList.remove('panning');
+    triggerPing(world, shift);
+  }, 650);
+}
+
 function startSingle(e) {
   const world = eventToWorld(e);
   M.pointer = world;
   M.stageFocused = true;
+  if (M.tool === 'ping') {
+    triggerPing(world, e.shiftKey);
+    return;
+  }
   armHold(e, world);
   if (M.tool === 'nav') {
     gesture = { type: 'pan', pointerId: e.pointerId, start: world, sx: e.clientX, sy: e.clientY, ox: M.cam.x, oy: M.cam.y, moved: false };
@@ -4208,8 +4486,8 @@ function startSingle(e) {
     return;
   }
   if (M.tool === 'measure') {
-    gesture = { type: 'measure', pointerId: e.pointerId, start: world, moved: false };
-    showMeasure(world, world);
+    gesture = { type: 'measure', pointerId: e.pointerId, start: world, points: [world], cursor: world, moved: false };
+    setOwnRuler([world, world], { sticky: false, immediate: true });
   }
 }
 function startPinch() {
@@ -4231,6 +4509,29 @@ function beginPan(e) {
   try { mount.setPointerCapture(e.pointerId); } catch (err) {}
   gesture = { type: 'pan', pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, ox: M.cam.x, oy: M.cam.y, moved: false, start: eventToWorld(e) };
   $('mapStage')?.classList.add('panning');
+}
+function anchorMeasureWaypoint(world) {
+  if (gesture?.type === 'measure') {
+    const pt = { x: world.x, y: world.y };
+    const last = gesture.points[gesture.points.length - 1];
+    if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 2) {
+      gesture.points.push(pt);
+    }
+    gesture.cursor = pt;
+    gesture.moved = true;
+    M.suppressCtxUntil = Date.now() + 450;
+    setOwnRuler([...gesture.points, pt], { sticky: false, immediate: true });
+    return true;
+  }
+  const own = M.rulers.get(LIVE_TAB_ID);
+  if (own && own.sticky && M.tool === 'measure') {
+    const pt = { x: world.x, y: world.y };
+    const pts = [...normalizeRulerPoints(own.points), pt];
+    M.suppressCtxUntil = Date.now() + 450;
+    setOwnRuler(pts, { sticky: true, immediate: true });
+    return true;
+  }
+  return false;
 }
 function onPointerDown(e) {
   if (M.gearDismissedAt && Date.now() - M.gearDismissedAt < 80 && e.target.closest('#mapStage')) {
@@ -4264,6 +4565,13 @@ function onPointerDown(e) {
   }
   flushStyleDraft();
   M.stageFocused = true;
+  if (e.button === 2 && M.tool === 'measure') {
+    const world = eventToWorld(e);
+    if (anchorMeasureWaypoint(world)) {
+      e.preventDefault();
+      return;
+    }
+  }
   if (e.button === 1) { beginPan(e); return; }
   if (e.button === 2 && (M.tool === 'select' || M.tool === 'nav')) {
     if (e.target.closest('.map-pop,.map-menu,.map-ask,button,a,input,select,textarea')) return;
@@ -4340,7 +4648,7 @@ function onPointerMove(e) {
   if (!gesture || gesture.pointerId !== e.pointerId) return;
   const world = eventToWorld(e);
   M.pointer = world;
-  if (holdTimer && gesture?.start && Math.hypot(world.x - gesture.start.x, world.y - gesture.start.y) > 8) { gesture.moved = true; clearHold(); }
+  if (holdTimer && holdStartScreen && Math.hypot(e.clientX - holdStartScreen.x, e.clientY - holdStartScreen.y) > 10) { gesture.moved = true; clearHold(); }
   if (gesture.type === 'pan') {
     const dx = e.clientX - gesture.sx;
     const dy = e.clientY - gesture.sy;
@@ -4477,8 +4785,8 @@ function onPointerMove(e) {
   }
   if (gesture.type === 'measure') {
     gesture.moved = true;
-    showMeasure(gesture.start, world);
-    if (Date.now() - moveSendAt > 80) { moveSendAt = Date.now(); broadcast({ kind: 'measure', a: gesture.start, b: world, color: M.color, mode: M.measureMode, angle: M.measureAngle, width: M.measureWidth }, { ephemeral: true }); }
+    gesture.cursor = world;
+    setOwnRuler([...(gesture.points || [gesture.start]), world], { sticky: false, immediate: false });
   }
 }
 function snapBox(box, free) {
@@ -4786,13 +5094,11 @@ function finishPointer(e) {
       fillWorld();
     }
   } else if (g.type === 'measure') {
+    const pts = [...(g.points || [g.start]), world];
     if (!g.moved || !e.shiftKey) {
-      M.stickyMeasure = null;
-      showMeasure(null, null);
-      broadcast({ kind: 'measure', clear: true }, { ephemeral: true });
+      clearOwnRuler({ immediate: true });
     } else {
-      M.stickyMeasure = { a: g.start, b: world, color: M.color, mode: M.measureMode, angle: M.measureAngle, width: M.measureWidth };
-      broadcast({ kind: 'measure', a: g.start, b: world, color: M.color, mode: M.measureMode, angle: M.measureAngle, width: M.measureWidth, sticky: true }, { ephemeral: true });
+      setOwnRuler(pts, { sticky: true, immediate: true });
     }
   } else if (g.type === 'pan') {
     if (g.rightPan) M.suppressCtxUntil = Date.now() + 300;
@@ -5164,7 +5470,7 @@ function onClick(e) {
     flushStyleDraft();
     flushPolygonIfOpen();
     M.tool = b.dataset.tool;
-    if (['paint', 'shape', 'text', 'measure', 'erase'].includes(M.tool)) M.optShut = false;
+    if (['paint', 'shape', 'text', 'measure', 'erase', 'ping'].includes(M.tool)) M.optShut = false;
     if (M.tool !== 'select') {
       M.selectedId = '';
       M.sel = [];
@@ -6036,6 +6342,7 @@ function onKey(e) {
     }
     M.gear = false;
     hideFloats();
+    if (M.rulers.has(LIVE_TAB_ID)) clearOwnRuler({ immediate: true });
     M.place = null;
     M.banner = '';
     if (M.editText) finishTextEdit({ rechrome: false });
@@ -6098,7 +6405,19 @@ function onKey(e) {
   if ((e.ctrlKey || e.metaKey) && key === 'v') { e.preventDefault(); pasteAt(M.pointer); return; }
   if (!e.ctrlKey && !e.metaKey && key === 'c') { flushArrowNav(); flushStyleDraft(); flushPolygonIfOpen(); M.tool = 'select'; syncChrome(); return; }
   if (!e.ctrlKey && !e.metaKey && key === 'v') { flushArrowNav(); flushStyleDraft(); flushPolygonIfOpen(); M.tool = 'nav'; M.selectedId = ''; M.sel = []; M.gear = false; hideFloats(); syncMask(); syncPop(); syncChrome(); return; }
+  if (!e.ctrlKey && !e.metaKey && key === 'p') { flushArrowNav(); flushStyleDraft(); flushPolygonIfOpen(); M.tool = 'ping'; M.optShut = false; M.selectedId = ''; M.sel = []; M.gear = false; hideFloats(); syncMask(); syncPop(); syncChrome(); return; }
+  if (e.key === 'Backspace' && gesture?.type === 'measure' && gesture.points && gesture.points.length > 1) {
+    e.preventDefault();
+    gesture.points.pop();
+    setOwnRuler([...gesture.points, gesture.cursor || gesture.points[gesture.points.length - 1]], { sticky: false, immediate: true });
+    return;
+  }
   if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (M.rulers.has(LIVE_TAB_ID) && !M.selectedId && !(M.sel || []).length) {
+      e.preventDefault();
+      clearOwnRuler({ immediate: true });
+      return;
+    }
     flushArrowNav();
     flushStyleDraft();
     const pairs = [...new Set([M.selectedId, ...(M.sel || [])].filter(Boolean))].map((id) => {
@@ -6166,10 +6485,14 @@ function onLive(msg) {
   if (msg.ephemeral && msg.op?.kind === 'chat') { noteChat(msg.op.msg); return; }
   if (msg.ephemeral && msg.op?.kind === 'chat-hide') { applyChatHiddenLocal(msg.op.id); return; }
   if (msg.mapId !== M.mapId) return;
-  if (msg.ephemeral && msg.op?.kind === 'ping') { showPing(msg.op.x, msg.op.y, msg.op.color); if (msg.op.cam) centerOn(msg.op.x, msg.op.y); return; }
+  if (msg.ephemeral && msg.op?.kind === 'ping') {
+    if (msg.op.id && !rememberPingId(msg.op.id)) return;
+    showPing(msg.op.x, msg.op.y, msg.op.color, msg.op.user || '');
+    if (msg.op.cam) centerOn(msg.op.x, msg.op.y);
+    return;
+  }
   if (msg.ephemeral && msg.op?.kind === 'measure') {
-    if (msg.op.clear) showMeasure(null, null);
-    else showMeasure(msg.op.a, msg.op.b, msg.op.mode, msg.op.angle, msg.op.color, msg.op.width);
+    applyIncomingRuler(msg.op.ownerKey || msg.senderTabId, msg.op);
     return;
   }
   if (msg.ephemeral && msg.op?.kind === 'move') {
@@ -6642,12 +6965,9 @@ function bind() {
   mount.addEventListener('contextmenu', (e) => {
     if (Date.now() < (M.suppressCtxUntil || 0)) { e.preventDefault(); return; }
     if (M.poly && e.target.closest('#mapStage')) { e.preventDefault(); return; }
-    if (M.tool === 'measure' && e.shiftKey && e.target.closest('#mapStage')) {
+    if (M.tool === 'measure' && e.target.closest('#mapStage')) {
       e.preventDefault();
-      const world = eventToWorld(e);
-      M.rulerPts = [...(M.rulerPts || []), [world.x, world.y]];
-      previewLine(M.rulerPts, M.color, measureStrokeMetrics(64).strokeW);
-      broadcast({ kind: 'measure', points: M.rulerPts, color: M.color, mode: 'line', width: M.measureWidth }, { ephemeral: true });
+      anchorMeasureWaypoint(eventToWorld(e));
       return;
     }
     if (!e.target.closest('#mapStage')) return;
@@ -6744,12 +7064,22 @@ function bind() {
       const mw = clamp(Math.round((Number(e.target.value) || 4) * 2) / 2, 1, 12);
       M.measureWidth = mw;
       safeStorageSet('mapMeasureWidth', String(mw));
+      writeMapUi('measureWidth', mw);
       const lbl = $('mapMeasureWVal');
       if (lbl) lbl.textContent = String(mw).replace('.', ',');
-      if (M.stickyMeasure) {
-        M.stickyMeasure.width = mw;
-        showMeasure(M.stickyMeasure.a, M.stickyMeasure.b, M.stickyMeasure.mode || M.measureMode, M.stickyMeasure.angle || M.measureAngle, M.stickyMeasure.color, mw);
-      }
+      const own = M.rulers.get(LIVE_TAB_ID);
+      if (own) setOwnRuler(own.points, { sticky: own.sticky, immediate: true });
+      return;
+    }
+    if (e.target.dataset?.map === 'measure-transparency') {
+      const mt = clamp(Math.round(Number(e.target.value)), 0, 90);
+      M.measureTransparency = Number.isFinite(mt) ? mt : 45;
+      safeStorageSet('mapMeasureTransparency', String(M.measureTransparency));
+      writeMapUi('measureTransparency', M.measureTransparency);
+      const lbl = $('mapMeasureTranspVal');
+      if (lbl) lbl.textContent = `${M.measureTransparency}%`;
+      const own = M.rulers.get(LIVE_TAB_ID);
+      if (own) setOwnRuler(own.points, { sticky: own.sticky, immediate: true });
       return;
     }
     if (e.target.dataset?.map === 'opacity') {
@@ -6863,18 +7193,21 @@ function armMapTimers() {
   clearInterval(chatTimer);
   clearInterval(presenceTimer);
   clearInterval(presenceCleanTimer);
+  clearInterval(ephemeralTimer);
   pollTimer = 0;
   listTimer = 0;
   chatTimer = 0;
   presenceTimer = 0;
   presenceCleanTimer = 0;
+  ephemeralTimer = 0;
   if (M.offline) return;
   pollTimer = setInterval(() => { if (!document.hidden && !gesture) reload({ quiet: true }); }, 5000);
   listTimer = setInterval(() => { if (!document.hidden) fetchLobbyList(true).then(refreshBars); }, 4000);
   chatTimer = setInterval(() => { if (M.sideTab === 'chat' && document.visibilityState === 'visible') loadChat(); }, 12000);
+  ephemeralTimer = setInterval(() => { if (!document.hidden) pollMapEphemeral(); }, 2000);
   sendMapPresence('ping');
   presenceTimer = setInterval(() => { if (!document.hidden) sendMapPresence('ping'); }, 15000);
-  presenceCleanTimer = setInterval(() => { fillPresence(); }, 10000);
+  presenceCleanTimer = setInterval(() => { fillPresence(); renderAllRulers(); }, 5000);
   if (!presenceBound) {
     presenceBound = true;
     const leaveNow = () => { sendMapPresence('leave', { keepalive: true }); };
@@ -6884,6 +7217,7 @@ function armMapTimers() {
       if (!document.hidden) {
         sendMapPresence('ping');
         fetchLobbyList(true).then(refreshBars);
+        pollMapEphemeral();
       }
     });
   }
@@ -6903,6 +7237,14 @@ function ensureCss() {
    if (hexOk(accent)) M.color = accent;
    const scheme = readMapUi('scheme', '');
    if (scheme) applyScheme(scheme);
+   const savedMw = readMapUi('measureWidth', '');
+   if (savedMw !== '' && Number.isFinite(Number(savedMw))) {
+     M.measureWidth = clamp(Math.round(Number(savedMw) * 2) / 2, 1, 12);
+   }
+   const savedMt = readMapUi('measureTransparency', '');
+   if (savedMt !== '' && Number.isFinite(Number(savedMt))) {
+     M.measureTransparency = clamp(Math.round(Number(savedMt)), 0, 90);
+   }
    const galSort = mapPref('galSort');
    if (['date-desc', 'date-asc', 'name-asc', 'name-desc'].includes(galSort)) M.galSort = galSort;
    M.speaker = readMapUi('speaker', chatSpeakers()[0]?.id || '');

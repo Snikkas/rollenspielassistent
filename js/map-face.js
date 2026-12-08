@@ -436,11 +436,15 @@ export function optMarkup(c) {
   const opHtml = opacityRow(c);
   const editTag = c.editing ? ' bearbeiten' : '';
   const editAttr = c.editing && c.editIds ? ` data-edit-ids="${c.esc(c.editIds)}"` : '';
+  if (tool === 'ping') {
+    return optShell(`<p class="map-note">Ping</p>${colors}<p class="map-note">Linksklick auf die Karte sendet sofort einen Live-Ping an alle auf derselben Karte.${c.canControl ? ' Shift+Klick zieht als SL alle Kameras dorthin.' : ''}</p>`, editAttr);
+  }
   if (tool === 'measure') {
     const modes = [['line', 'Linie'], ['angle', 'Winkel'], ['radius', 'Kreis']].map(([id, label]) => `<button type="button" class="btn ${c.measureMode === id ? 'on' : ''}" data-map="measure-mode" data-mode="${id}">${label}</button>`).join('');
     const angles = [30, 45, 60, 90].map((n) => `<button type="button" class="btn ${c.measureAngle === n ? 'on' : ''}" data-map="measure-angle" data-angle="${n}">${n}°</button>`).join('');
     const mw = Number.isFinite(Number(c.measureWidth)) ? Number(c.measureWidth) : 4;
-    return optShell(`<p class="map-note">Lineal</p>${colors}<div class="map-widths">${modes}</div>${c.measureMode === 'angle' ? `<div class="map-widths">${angles}</div><label class="map-note">Eigener Winkel <input id="mapAngle" class="inp" inputmode="decimal" value="${c.measureAngle}" maxlength="3">°</label>` : ''}<label class="map-note map-ruler-thick">Strich- &amp; Pfeildicke <strong id="mapMeasureWVal">${String(mw).replace('.', ',')}</strong><input type="range" min="1" max="12" step="0.5" data-map="measure-width" value="${mw}" aria-label="Strich- und Pfeildicke des Lineals"></label><p class="map-note">Skaliert automatisch mit Karte &amp; Zoom. Shift hält die Kette. Rechtsklick setzt den nächsten Punkt.</p>`, editAttr);
+    const mt = Number.isFinite(Number(c.measureTransparency)) ? Math.max(0, Math.min(90, Math.round(Number(c.measureTransparency)))) : 45;
+    return optShell(`<p class="map-note">Lineal</p>${colors}<div class="map-widths">${modes}</div>${c.measureMode === 'angle' ? `<div class="map-widths">${angles}</div><label class="map-note">Eigener Winkel <input id="mapAngle" class="inp" inputmode="decimal" value="${c.measureAngle}" maxlength="3">°</label>` : ''}<label class="map-note map-ruler-thick">Strich- &amp; Pfeildicke <strong id="mapMeasureWVal">${String(mw).replace('.', ',')}</strong><input type="range" min="1" max="12" step="0.5" data-map="measure-width" value="${mw}" aria-label="Strich- und Pfeildicke des Lineals"></label><label class="map-note map-ruler-thick">Transparenz <strong id="mapMeasureTranspVal">${mt}%</strong><input type="range" min="0" max="90" step="5" data-map="measure-transparency" value="${mt}" aria-label="Transparenz des Lineals"></label><p class="map-note">Linksklick ziehen misst live für alle · Rechtsklick beim Ziehen setzt eine Achse (Wegpunkt) · Shift beim Loslassen hält das Lineal.</p>`, editAttr);
   }
   if (tool === 'shape') {
     const kindBtns = c.editing && c.shapeKind === 'polygon'
