@@ -297,6 +297,13 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 @container widget (max-width:520px){
   .wg-th-stack{grid-template-columns:minmax(0,1fr)!important}
 }
+.sk-compact-tbl.sk-no-notes{width:auto;min-width:min(100%,380px)}
+.sk-compact-name-col{width:1%;max-width:215px}
+.sk-compact-roll-btn{width:100%;max-width:190px;min-width:118px;padding:.24rem .45rem!important}
+@container widget (max-width:440px){
+  .sk-compact-name-col{max-width:170px}
+  .sk-compact-roll-btn{max-width:152px;min-width:100px}
+}
 
 /* === Farbige Markierungs-Badges (links an Elementen) === */
 .item-mark-badge{display:inline-flex;align-items:center;justify-content:center;min-width:1.45rem;height:1.45rem;padding:0 .26rem;border-radius:.45rem;font-size:.78rem;line-height:1;flex-shrink:0;border:1.5px solid var(--bdr);background:var(--surf2);box-shadow:0 1px 3px rgba(0,0,0,.22)}

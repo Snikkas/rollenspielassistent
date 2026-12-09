@@ -523,19 +523,19 @@ export function renderSkCompactTable(skList){
       return `<div data-sk-row="${sk.id}" class="sk-mob-card space-y-1" ${cardStyleParts.length?`style="${cardStyleParts.join(';')}"`:''}>
         <div class="flex items-center gap-1.5 min-w-0">
           ${renderItemBadgeHtml(sk,{compact:true})}
-          <button type="button" id="skRollBtn_${sk.id}" data-action="roll-skill" data-id="${sk.id}" data-tip="${esc(bm.tip)}" class="btn bg-acc-soft/45 hover:bg-acc-soft bdr-acc flex-1 min-w-0 justify-start gap-1.5 py-1 px-2 text-left tabular">${bm.innerHtml}</button>
-          <select data-sk-sel="${sk.id}:linkedAttr" aria-label="Attribut für ${esc(dispName)}" class="inp !py-1 !px-1.5 text-xs font-bold shrink-0 w-[92px]">${skAttrOpts(sk.linkedAttr,M)}</select>
-          <span class="px-2 py-0.5 rounded-md border text-[11px] font-extrabold shrink-0 select-none ${rkCls}">${esc(rkObj.n)}</span>
+          <button type="button" id="skRollBtn_${sk.id}" data-action="roll-skill" data-id="${sk.id}" data-tip="${esc(bm.tip)}" class="btn sk-compact-roll-btn bg-acc-soft/45 hover:bg-acc-soft bdr-acc flex-1 min-w-0 justify-start gap-1.5 py-1 px-2 text-left tabular">${bm.innerHtml}</button>
+          <select data-sk-sel="${sk.id}:linkedAttr" aria-label="Attribut für ${esc(dispName)}" class="inp !py-1 !px-1.5 text-xs font-bold shrink-0 w-[86px]">${skAttrOpts(sk.linkedAttr,M)}</select>
+          <span class="px-1.5 py-0.5 rounded-md border text-[11px] font-extrabold shrink-0 select-none ${rkCls}">${esc(rkObj.n)}</span>
         </div>
         ${noteTxt?`<div class="text-[11px] t-mut pl-1 break-words leading-snug">${esc(noteTxt)}</div>`:''}
       </div>`;
     }).join('')}</div>`;
   }
-  return `<div class="overflow-x-auto max-w-full min-w-0"><table class="wg-inv-tbl tabular">
+  return `<div class="overflow-x-auto max-w-full min-w-0"><table class="wg-inv-tbl sk-compact-tbl ${anyNotes?'':'sk-no-notes'} tabular">
     <thead><tr>
-      <th>${skSortBtn('name','🎲 Fertigkeit','text-left','Alphabetisch sortieren')}</th>
-      <th class="w-28">${skSortBtn('attr','Attribut','text-left','Nach Attribut sortieren')}</th>
-      <th class="w-24 text-center">${skSortBtn('bonus','Grad','text-center','Nach Grad/Bonus sortieren')}</th>
+      <th class="sk-compact-name-col">${skSortBtn('name','🎲 Fertigkeit','text-left','Alphabetisch sortieren')}</th>
+      <th class="w-24">${skSortBtn('attr','Attribut','text-left','Nach Attribut sortieren')}</th>
+      <th class="w-20 text-center">${skSortBtn('bonus','Grad','text-center','Nach Grad/Bonus sortieren')}</th>
       ${anyNotes?'<th>Notizen</th>':''}
     </tr></thead>
     <tbody>${arr.map(sk=>{
@@ -548,7 +548,7 @@ export function renderSkCompactTable(skList){
       if(isHex(sk.bgColor)) trStyleParts.push(`background:color-mix(in srgb,${esc(sk.bgColor)} 18%,transparent)`);
       if(isHex(sk.badgeColor)) trStyleParts.push(`box-shadow:inset 4px 0 0 ${esc(sk.badgeColor)}`);
       return `<tr data-sk-row="${sk.id}" ${trStyleParts.length?`style="${trStyleParts.join(';')}"`:''}>
-        <td class="min-w-[150px]"><div class="flex items-center gap-1.5 min-w-0">${renderItemBadgeHtml(sk,{compact:true})}<button type="button" id="skRollBtn_${sk.id}" data-action="roll-skill" data-id="${sk.id}" data-tip="${esc(bm.tip)}" class="btn bg-acc-soft/40 hover:bg-acc-soft bdr-acc flex-1 min-w-0 justify-start gap-2 py-1 px-2 text-left tabular">${bm.innerHtml}</button></div></td>
+        <td class="sk-compact-name-col"><div class="flex items-center gap-1.5 min-w-0">${renderItemBadgeHtml(sk,{compact:true})}<button type="button" id="skRollBtn_${sk.id}" data-action="roll-skill" data-id="${sk.id}" data-tip="${esc(bm.tip)}" class="btn sk-compact-roll-btn bg-acc-soft/40 hover:bg-acc-soft bdr-acc justify-start gap-1.5 py-1 px-2 text-left tabular">${bm.innerHtml}</button></div></td>
         <td><select data-sk-sel="${sk.id}:linkedAttr" aria-label="Attribut für ${esc(dispName)}" class="inp py-1 px-1.5 text-xs font-bold w-full">${skAttrOpts(sk.linkedAttr,M)}</select></td>
         <td class="text-center"><span class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-extrabold select-none ${rkCls}" data-tip="${esc(`${rkObj.n} (${fmtSign(bm.effB)})`)}">${esc(rkObj.n)}</span></td>
         ${anyNotes?`<td class="text-xs t-mut break-words max-w-[260px]">${noteTxt?esc(noteTxt):'<span class="opacity-40">—</span>'}</td>`:''}
