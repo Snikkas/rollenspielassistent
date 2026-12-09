@@ -1371,15 +1371,53 @@ async function handlePresence(maps, body, auth) {
 const RULER_DRAG_TTL_MS = 20000;
 const RULER_STICKY_TTL_MS = 300000;
 const PING_TTL_MS = 6000;
+const STROKE_LIVE_TTL_MS = 12000;
+const MOVE_LIVE_TTL_MS = 8000;
+const RTC_SIG_TTL_MS = 25000;
 function liveKey(campId, mapId) { return `_maplive_${campId}_${mapId}`; }
-function cleanLivePts(raw) {
+function cleanLivePts(raw, maxPts = 32) {
   if (!Array.isArray(raw)) return [];
-  return raw.slice(0, 32).map((p) => {
+  return raw.slice(0, maxPts).map((p) => {
     const x = Array.isArray(p) ? num(p[0], NaN) : num(p?.x, NaN);
     const y = Array.isArray(p) ? num(p[1], NaN) : num(p?.y, NaN);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
     return { x: clamp(Math.round(x * 10) / 10, -20000, 20000), y: clamp(Math.round(y * 10) / 10, -20000, 20000) };
   }).filter(Boolean);
+}
+function cleanLiveStrokePts(raw) {
+  if (!Array.isArray(raw)) return [];
+  const src = raw.length > 180 ? raw.slice(-180) : raw;
+  const out = [];
+  for (const p of src) {
+    const x = Array.isArray(p) ? num(p[0], NaN) : num(p?.x, NaN);
+    const y = Array.isArray(p) ? num(p[1], NaN) : num(p?.y, NaN);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    out.push([clamp(Math.round(x * 10) / 10, -20000, 20000), clamp(Math.round(y * 10) / 10, -20000, 20000)]);
+  }
+  return out;
+}
+function cleanLiveMoveItems(raw) {
+  const arr = Array.isArray(raw) ? raw.slice(0, 40) : [];
+  const out = [];
+  for (const it of arr) {
+    if (!it || typeof it !== "object") continue;
+    const id = String(it.id || "").trim();
+    const layer = String(it.layer || "play");
+    if (!idOk(id) || (layer !== "play" && layer !== "map")) continue;
+    const x = num(it.x, NaN);
+    const y = num(it.y, NaN);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const item = {
+      id,
+      layer,
+      x: clamp(Math.round(x * 10) / 10, -20000, 20000),
+      y: clamp(Math.round(y * 10) / 10, -20000, 20000),
+      seq: int(it.seq, 0)
+    };
+    if (it.kind === "stroke" || it.kind === "token" || it.kind === "prop") item.kind = it.kind;
+    out.push(item);
+  }
+  return out;
 }
 function pruneLiveDoc(doc, now) {
   const srcR = doc && typeof doc.rulers === "object" && doc.rulers ? doc.rulers : {};
@@ -1393,7 +1431,25 @@ function pruneLiveDoc(doc, now) {
   }
   const srcP = Array.isArray(doc?.pings) ? doc.pings : [];
   const pings = srcP.filter((p) => p && p.id && now - int(p.at, 0) <= PING_TTL_MS).slice(-16);
-  return { rulers, pings };
+  const srcS = doc && typeof doc.strokes === "object" && doc.strokes ? doc.strokes : {};
+  const strokes = {};
+  for (const [k, s] of Object.entries(srcS)) {
+    if (!s || typeof s !== "object" || (s.layer !== "play" && s.layer !== "map")) continue;
+    if (now - int(s.updatedAt, 0) <= STROKE_LIVE_TTL_MS && Array.isArray(s.points) && s.points.length >= 2) {
+      strokes[k] = s;
+    }
+  }
+  const srcM = doc && typeof doc.moves === "object" && doc.moves ? doc.moves : {};
+  const moves = {};
+  for (const [k, m] of Object.entries(srcM)) {
+    if (!m || typeof m !== "object") continue;
+    if (now - int(m.updatedAt, 0) <= MOVE_LIVE_TTL_MS && Array.isArray(m.items) && m.items.length >= 1) {
+      moves[k] = m;
+    }
+  }
+  const srcSig = Array.isArray(doc?.signals) ? doc.signals : [];
+  const signals = srcSig.filter((s) => s && s.id && s.from && now - int(s.at, 0) <= RTC_SIG_TTL_MS).slice(-48);
+  return { rulers, pings, strokes, moves, signals };
 }
 async function handleEphemeral(maps, body, auth) {
   const campId = String(body.campId || "").trim();
@@ -1406,13 +1462,14 @@ async function handleEphemeral(maps, body, auth) {
   const cur = await loadJson(maps, key);
   const state = pruneLiveDoc(cur, now);
   const op = String(body.op || "poll");
-  const ownerKey = String(body.ownerKey || body.tabId || auth.actor || "tab").replace(/[^\w:-]/g, "").slice(0, 80);
+  const tabId = String(body.tabId || "").replace(/[^\w:-]/g, "").slice(0, 80);
+  const ownerKey = String(body.ownerKey || tabId || auth.actor || "tab").replace(/[^\w:-]/g, "").slice(0, 80);
   let dirty = false;
   if (op === "measure" && ownerKey) {
     if (body.clear) {
       if (state.rulers[ownerKey]) { delete state.rulers[ownerKey]; dirty = true; }
     } else {
-      const pts = cleanLivePts(body.points);
+      const pts = cleanLivePts(body.points, 32);
       if (pts.length >= 2) {
         const mode = ["line", "angle", "radius"].includes(body.mode) ? body.mode : "line";
         state.rulers[ownerKey] = {
@@ -1448,9 +1505,67 @@ async function handleEphemeral(maps, body, auth) {
       if (state.pings.length > 16) state.pings = state.pings.slice(-16);
       dirty = true;
     }
+  } else if (op === "stroke" && ownerKey) {
+    if (body.clear) {
+      if (state.strokes[ownerKey]) { delete state.strokes[ownerKey]; dirty = true; }
+    } else {
+      const layer = String(body.layer || "play");
+      if (layer === "play" || layer === "map") {
+        const pts = cleanLiveStrokePts(body.points);
+        if (pts.length >= 2) {
+          state.strokes[ownerKey] = {
+            key: ownerKey,
+            user: cleanName(body.user || body.actorUser || auth.actor, "").slice(0, 40),
+            layer,
+            color: hexOk(body.color) ? body.color : "#e8d5a8",
+            width: clamp(num(body.width, 5), 1, 80),
+            opacity: clamp(num(body.opacity, 1), 0.05, 1),
+            points: pts,
+            updatedAt: now
+          };
+          dirty = true;
+        }
+      }
+    }
+  } else if (op === "move" && ownerKey) {
+    if (body.clear) {
+      if (state.moves[ownerKey]) { delete state.moves[ownerKey]; dirty = true; }
+    } else {
+      const rawItems = Array.isArray(body.items) ? body.items : (body.id ? [body] : []);
+      const items = cleanLiveMoveItems(rawItems);
+      if (items.length) {
+        state.moves[ownerKey] = {
+          key: ownerKey,
+          user: cleanName(body.user || body.actorUser || auth.actor, "").slice(0, 40),
+          items,
+          updatedAt: now
+        };
+        dirty = true;
+      }
+    }
+  } else if (op === "rtc" && tabId) {
+    const kind = String(body.kind || "");
+    const sid = String(body.id || "").replace(/[^\w-]/g, "").slice(0, 48);
+    const to = String(body.to || "").replace(/[^\w:-]/g, "").slice(0, 80);
+    if (sid && ["hello", "offer", "answer", "bye"].includes(kind) && !state.signals.some((s) => s.id === sid)) {
+      const sdp = typeof body.sdp === "string" ? body.sdp.slice(0, 6000) : "";
+      state.signals.push({ id: sid, from: tabId, to, kind, sdp, at: now });
+      if (state.signals.length > 48) state.signals = state.signals.slice(-48);
+      dirty = true;
+    }
   }
   if (dirty) await maps.setJSON(key, state);
-  return json({ ok: true, rulers: Object.values(state.rulers), pings: state.pings });
+  const signals = tabId
+    ? state.signals.filter((s) => s.from !== tabId && (!s.to || s.to === tabId))
+    : [];
+  return json({
+    ok: true,
+    rulers: Object.values(state.rulers),
+    pings: state.pings,
+    strokes: Object.values(state.strokes),
+    moves: Object.values(state.moves),
+    signals
+  });
 }
 
 const WATCH_QUEUE_MAX = 80;
