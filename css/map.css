@@ -83,6 +83,9 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
 .map-zoom-dock span{display:none}
  .map-overlay{position:absolute;left:0;top:0;transform-origin:0 0;z-index:8;pointer-events:none}
  .map-live-svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+ .map-remote-stroke{pointer-events:none}
+ .map-remote-stroke-lbl{font-family:system-ui,-apple-system,sans-serif;font-weight:800;text-anchor:middle;paint-order:stroke;stroke:rgba(15,23,42,.88);stroke-width:3px;stroke-linejoin:round;pointer-events:none;user-select:none}
+ .map-hit[data-kind="token"]{will-change:left,top,transform}
  .map-mask{position:absolute;z-index:8;border:none;box-shadow:inset 0 0 0 calc(1.5px * var(--inv, 1)) var(--acc);pointer-events:none;display:none;box-sizing:border-box}
  .map-mask.on{display:block}
  .map-mask i{position:absolute;width:12px;height:12px;margin:-6px;background:#fff;border:1px solid var(--acc);border-radius:2px;pointer-events:auto;transform:scale(var(--inv, 1))}

@@ -6,6 +6,7 @@ import { isCharLobbyVisible } from './account.js';
 import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml } from './map-face.js';
  import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine } from './map-chat.js';
  import { initWatch, loadWatchState, watchSideHtml, handleWatchSideAction, handleWatchSideInput, handleWatchLiveEvent, getWatchTabBadge } from './map-watch.js';
+import { initMapRtc, syncMapRtcRoom, handleMapRtcSignal, sendRtcPacket, getRtcStats, destroyMapRtc } from './map-rtc.js';
  import { PALETTES, STATUS_DEFS, SPECIAL_NEUTRALIZED_MARKER_ID } from './constants.js';
 import { hooks } from './ui-hooks.js';
 import { openInitiativePopout } from './initiative.js';
@@ -128,6 +129,23 @@ let pendingCommits = 0;
 let styleDraft = null;
 let moveSendAt = 0;
 let arrowNav = null;
+const remoteStrokes = new Map();
+const remoteMoveTargets = new Map();
+const remoteRulerTargets = new Map();
+const seenCommittedOpIds = new Set();
+let liveAnimRaf = 0;
+let liveAnimLastMs = 0;
+let moveRtcSendAt = 0;
+let moveBroadcastSendAt = 0;
+let moveEphemeralSendAt = 0;
+let ownMoveEphemeralSent = false;
+let strokeRtcSendAt = 0;
+let strokeBroadcastSendAt = 0;
+let strokeEphemeralSendAt = 0;
+let ownStrokeEphemeralSent = false;
+let rulerRtcSendAt = 0;
+let rulerBroadcastSendAt = 0;
+let ephemeralPollTick = 0;
 const gone = new Set();
 let booted = false;
 
@@ -954,10 +972,15 @@ function adopt(data) {
   if (prevMapId && M.mapId && prevMapId !== M.mapId) {
     M.rulers.clear();
     M.stickyMeasure = null;
+    remoteStrokes.clear();
+    remoteMoveTargets.clear();
+    remoteRulerTargets.clear();
+    renderRemoteStrokes();
   }
   loadedMapId = M.scene ? (M.mapId || '') : '';
   stripGone(M.scene);
   stripGone(M.gm);
+  if (M.mapId && prevMapId !== M.mapId) syncMapRtcRoom();
 }
 function shellKey() {
   const maps = (M.index?.maps || []).map((m) => m.id).join(',');
@@ -1997,8 +2020,29 @@ function applyLivePresenceEvent(msg) {
     if (!(rec.tabs instanceof Map)) rec.tabs = new Map();
     rec.tabs.set(tabId, now);
     presenceMap.set(key, rec);
+    if (tabId !== LIVE_TAB_ID) syncMapRtcRoom();
   }
   fillPresence();
+}
+function countRemotePresenceTabs() {
+  const now = Date.now();
+  const meKey = low(mapPresenceActor());
+  let count = 0;
+  for (const [k, rec] of presenceMap.entries()) {
+    if (!rec) continue;
+    let tabCount = 0;
+    if (rec.tabs instanceof Map) {
+      for (const [tid, ts] of rec.tabs.entries()) {
+        if (tid !== LIVE_TAB_ID && now - ts <= MAP_PRESENCE_TTL_MS) tabCount++;
+      }
+    }
+    if (tabCount > 0) {
+      count += tabCount;
+    } else if (k !== meKey && now - (rec.at || 0) <= MAP_PRESENCE_TTL_MS) {
+      count += 1;
+    }
+  }
+  return count;
 }
 function activePresenceList() {
   const now = Date.now();
@@ -2712,6 +2756,7 @@ function paint(full, fitCam = false) {
   fillTokOptDlg();
   fillGalDlg();
   fillPresence();
+  renderRemoteStrokes();
   renderAllRulers();
   const live = $('mapLive');
   if (live) live.classList.toggle('on', M.live);
@@ -2797,10 +2842,23 @@ function mayBroadcast(op) {
   if (M.offline || op?.layer === 'gm' || !M.campId || !M.mapId) return false;
   return true;
 }
+function rememberCommittedOpId(opId) {
+  if (!opId) return true;
+  if (seenCommittedOpIds.has(opId)) return false;
+  seenCommittedOpIds.add(opId);
+  if (seenCommittedOpIds.size > 120) {
+    const first = seenCommittedOpIds.values().next().value;
+    if (first !== undefined) seenCommittedOpIds.delete(first);
+  }
+  return true;
+}
 function broadcast(op, extra = {}) {
   if (!mayBroadcast(op)) return;
   const payload = { type: 'map_op', campaignId: M.campId, mapId: M.mapId, senderTabId: LIVE_TAB_ID, op, ...extra };
-  try { if (JSON.stringify(payload).length > 3500) return; } catch (e) { return; }
+  if (!extra.ephemeral && !extra.skipRtc) {
+    sendRtcPacket(payload, { reliable: true });
+  }
+  try { if (JSON.stringify(payload).length > 3800) return; } catch (e) { return; }
   sendLiveBroadcast(payload);
 }
 function baseRevFor(op) {
@@ -2831,7 +2889,9 @@ async function runCommitOp(op, attempts = 3) {
     if (data.gm && M.gm) M.gm.rev = data.gm.rev;
   }
   M.live = true;
-  broadcast(op);
+  const opId = newId('op_');
+  rememberCommittedOpId(opId);
+  broadcast(op, { opId, rev: op.layer === 'gm' ? 0 : (data.scene?.rev || 0) });
   return data;
 }
 function commit(op) {
@@ -3094,12 +3154,6 @@ async function reload({ quiet = false, fitCam = false, force = false } = {}) {
     M.live = true;
     const full = switchedMap || shellKey() !== prev || !$('mapStage');
     paint(full, Boolean((fitCam || switchedMap) && full));
-    if (!full) {
-      fillWorld();
-      fillSide();
-      fillDeck();
-      fillGear();
-    }
     if (canControl() && !M.deckBooted) {
       M.deckBooted = true;
       requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -3634,6 +3688,20 @@ function ensureLiveSvg() {
   svg.style.height = h + 'px';
   return svg;
 }
+function remoteStrokesHost() {
+  const svg = ensureLiveSvg();
+  if (!svg) return null;
+  let g = $('mapRemoteStrokes');
+  if (!g || g.parentNode !== svg) {
+    if (g) g.remove();
+    g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.id = 'mapRemoteStrokes';
+    const preview = $('mapPreview');
+    if (preview && preview.parentNode === svg) svg.insertBefore(g, preview);
+    else svg.appendChild(g);
+  }
+  return g;
+}
 function previewHost() {
   const svg = ensureLiveSvg();
   if (!svg) return null;
@@ -3849,6 +3917,339 @@ function setOwnRuler(points, { sticky = false, immediate = false } = {}) {
   renderAllRulers();
   emitOwnRulerLive(ruler, { immediate });
 }
+function liveRtcPacket(op, { reliable = false } = {}) {
+  if (!mayBroadcast(op)) return { sentCount: 0, openPeers: 0, allCovered: false };
+  return sendRtcPacket({
+    type: 'map_op',
+    campaignId: M.campId,
+    mapId: M.mapId,
+    senderTabId: LIVE_TAB_ID,
+    ephemeral: true,
+    op
+  }, { reliable });
+}
+
+function isLocalDraggingId(id) {
+  if (!gesture || gesture.type !== 'drag' || !id) return false;
+  if (gesture.id === id) return true;
+  return Boolean(gesture.items?.some((it) => it && it.id === id));
+}
+
+function cancelRemoteMove(layer, id) {
+  if (!id) return;
+  if (layer) remoteMoveTargets.delete(`${layer}::${id}`);
+  else {
+    remoteMoveTargets.delete(`play::${id}`);
+    remoteMoveTargets.delete(`map::${id}`);
+  }
+}
+
+function ensureLiveAnimLoop() {
+  if (liveAnimRaf) return;
+  liveAnimLastMs = performance.now();
+  liveAnimRaf = requestAnimationFrame(stepLiveAnim);
+}
+
+function stepLiveAnim(nowMs) {
+  liveAnimRaf = 0;
+  const dt = Math.min(0.05, Math.max(0.001, (nowMs - (liveAnimLastMs || nowMs)) / 1000));
+  liveAnimLastMs = nowMs;
+
+  if (remoteMoveTargets.size) {
+    const alpha = 1 - Math.exp(-22 * dt);
+    let selTouched = false;
+    const selSet = new Set([M.selectedId, ...(M.sel || [])].filter(Boolean));
+    for (const [key, t] of [...remoteMoveTargets.entries()]) {
+      if (isLocalDraggingId(t.id) || nowMs - t.updatedAt > 9000) {
+        remoteMoveTargets.delete(key);
+        continue;
+      }
+      const found = findObj(t.layer, t.id);
+      if (!found) {
+        remoteMoveTargets.delete(key);
+        continue;
+      }
+      const dx = t.targetX - t.curX;
+      const dy = t.targetY - t.curY;
+      if (Math.hypot(dx, dy) < 0.35) {
+        t.curX = t.targetX;
+        t.curY = t.targetY;
+        remoteMoveTargets.delete(key);
+      } else {
+        t.curX += dx * alpha;
+        t.curY += dy * alpha;
+      }
+      found.obj.x = t.curX;
+      found.obj.y = t.curY;
+      positionHit(t.id, found.obj, found.kind);
+      if (selSet.has(t.id)) selTouched = true;
+    }
+    if (selTouched) {
+      syncMask();
+      syncPop();
+    }
+  }
+
+  if (remoteRulerTargets.size) {
+    const rAlpha = 1 - Math.exp(-24 * dt);
+    let rulersDirty = false;
+    for (const [key, rt] of [...remoteRulerTargets.entries()]) {
+      const ruler = M.rulers.get(key);
+      if (!ruler || !rt.targetPts?.length || nowMs - rt.updatedAt > 20000) {
+        remoteRulerTargets.delete(key);
+        continue;
+      }
+      let maxErr = 0;
+      const nextPts = rt.targetPts.map((tp, i) => {
+        const cp = rt.curPts[i] || rt.curPts[rt.curPts.length - 1] || tp;
+        const dx = tp.x - cp.x;
+        const dy = tp.y - cp.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxErr) maxErr = dist;
+        if (dist < 0.35) return { x: tp.x, y: tp.y };
+        return { x: cp.x + dx * rAlpha, y: cp.y + dy * rAlpha };
+      });
+      rt.curPts = nextPts;
+      ruler.points = nextPts;
+      rulersDirty = true;
+      if (maxErr < 0.35) remoteRulerTargets.delete(key);
+    }
+    if (rulersDirty) renderAllRulers();
+  }
+
+  if (remoteMoveTargets.size || remoteRulerTargets.size) {
+    liveAnimRaf = requestAnimationFrame(stepLiveAnim);
+  }
+}
+
+function enqueueRemoteMove(layer, id, x, y, seq = 0, { snapImmediate = false } = {}) {
+  if (!id || layer === 'gm') return false;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  if (isLocalDraggingId(id)) return false;
+  const found = findObj(layer, id);
+  if (!found || hasPointGeom(found.obj, found.kind)) return false;
+  const curSeq = found.obj.seq || 0;
+  if (seq > 0 && seq < curSeq) return false;
+  if (seq > curSeq) found.obj.seq = seq;
+  const key = `${layer}::${id}`;
+  const existing = remoteMoveTargets.get(key);
+  const startX = existing ? existing.curX : nnum(found.obj.x);
+  const startY = existing ? existing.curY : nnum(found.obj.y);
+  const dist = Math.hypot(x - startX, y - startY);
+  if (snapImmediate || dist < 0.35 || dist > 2400) {
+    remoteMoveTargets.delete(key);
+    found.obj.x = x;
+    found.obj.y = y;
+    positionHit(id, found.obj, found.kind);
+    return true;
+  }
+  remoteMoveTargets.set(key, {
+    id,
+    layer,
+    kind: found.kind,
+    curX: startX,
+    curY: startY,
+    targetX: x,
+    targetY: y,
+    seq: found.obj.seq || 0,
+    updatedAt: performance.now()
+  });
+  ensureLiveAnimLoop();
+  return true;
+}
+
+function applyIncomingMoveOp(op) {
+  if (!op || typeof op !== 'object') return;
+  if (op.clear) return;
+  const list = Array.isArray(op.items) && op.items.length
+    ? op.items
+    : (op.id ? [op] : []);
+  for (const it of list) {
+    if (!it || !it.id || it.layer === 'gm') continue;
+    enqueueRemoteMove(it.layer || 'play', it.id, Number(it.x), Number(it.y), Number(it.seq) || 0);
+  }
+}
+
+function emitOwnMoveLive(items, { clear = false, immediate = false } = {}) {
+  if (M.offline || !M.campId || !M.mapId) return;
+  if (clear) {
+    if (ownMoveEphemeralSent) {
+      ownMoveEphemeralSent = false;
+      post({ action: 'ephemeral', op: 'move', mapId: M.mapId, ownerKey: LIVE_TAB_ID, clear: true }).catch(() => {});
+    }
+    return;
+  }
+  const clean = (Array.isArray(items) ? items : []).filter((it) => it && it.id && it.layer !== 'gm').slice(0, 40);
+  if (!clean.length) return;
+  const now = Date.now();
+  const payload = clean.length === 1
+    ? {
+        kind: 'move',
+        ownerKey: LIVE_TAB_ID,
+        user: rulerUserLabel(),
+        layer: clean[0].layer,
+        id: clean[0].id,
+        x: clean[0].x,
+        y: clean[0].y,
+        seq: clean[0].seq,
+        items: clean
+      }
+    : {
+        kind: 'move',
+        ownerKey: LIVE_TAB_ID,
+        user: rulerUserLabel(),
+        layer: clean[0].layer,
+        items: clean
+      };
+  let allCovered = false;
+  if (immediate || now - moveRtcSendAt >= 33) {
+    moveRtcSendAt = now;
+    const rtc = liveRtcPacket(payload, { reliable: false });
+    allCovered = rtc.allCovered;
+  } else {
+    allCovered = getRtcStats().allCovered;
+  }
+  if (!allCovered) {
+    if (immediate || now - moveBroadcastSendAt >= 110) {
+      moveBroadcastSendAt = now;
+      broadcast(payload, { ephemeral: true, skipRtc: true });
+    }
+    if (immediate || now - moveEphemeralSendAt >= 450) {
+      moveEphemeralSendAt = now;
+      ownMoveEphemeralSent = true;
+      post({ action: 'ephemeral', op: 'move', mapId: M.mapId, ownerKey: LIVE_TAB_ID, user: payload.user, items: clean }).catch(() => {});
+    }
+  }
+}
+
+function compactStrokePts(raw, maxPts = 140) {
+  if (!Array.isArray(raw) || raw.length < 2) return [];
+  const norm = [];
+  for (const p of raw) {
+    const x = Array.isArray(p) ? Number(p[0]) : Number(p?.x);
+    const y = Array.isArray(p) ? Number(p[1]) : Number(p?.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    norm.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+  }
+  if (norm.length <= maxPts) return norm;
+  const out = [norm[0]];
+  const step = (norm.length - 1) / (maxPts - 1);
+  for (let i = 1; i < maxPts - 1; i++) {
+    out.push(norm[Math.round(i * step)]);
+  }
+  out.push(norm[norm.length - 1]);
+  return out;
+}
+
+function renderRemoteStrokes() {
+  const g = remoteStrokesHost();
+  if (!g) return;
+  if (!remoteStrokes.size) {
+    if (g.innerHTML) g.innerHTML = '';
+    return;
+  }
+  const s = Math.max(0.15, Number(M.cam.s) || 1);
+  const inv = 1 / s;
+  let html = '';
+  for (const st of remoteStrokes.values()) {
+    if (!st || !Array.isArray(st.points) || st.points.length < 2 || st.layer === 'gm') continue;
+    const pts = st.points.map((p) => `${p[0]},${p[1]}`).join(' ');
+    const col = hexOk(st.color) ? st.color : '#f43f5e';
+    const w = clamp(Number(st.width) || 4, 1, 80);
+    const op = clamp(Number(st.opacity ?? 1), 0.05, 1);
+    html += `<polyline class="map-remote-stroke" points="${pts}" fill="none" stroke="${col}" stroke-opacity="${op}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"></polyline>`;
+    const tip = st.points[st.points.length - 1];
+    if (tip && st.user) {
+      const fs = (11 * inv).toFixed(1);
+      const offY = (16 * inv).toFixed(1);
+      html += `<text class="map-remote-stroke-lbl" x="${tip[0]}" y="${(tip[1] - Number(offY)).toFixed(1)}" font-size="${fs}" fill="${col}">${esc(st.user)}</text>`;
+    }
+  }
+  g.innerHTML = html;
+}
+
+function pruneRemoteStrokes() {
+  const now = Date.now();
+  let changed = false;
+  for (const [k, st] of remoteStrokes.entries()) {
+    if (!st || now - (st.updatedAt || 0) > 12000) {
+      remoteStrokes.delete(k);
+      changed = true;
+    }
+  }
+  if (changed) renderRemoteStrokes();
+}
+
+function applyIncomingStroke(ownerKey, op) {
+  const key = String(ownerKey || '').trim();
+  if (!key || key === LIVE_TAB_ID) return;
+  if (op?.clear) {
+    if (remoteStrokes.delete(key)) renderRemoteStrokes();
+    return;
+  }
+  const layer = String(op?.layer || 'play');
+  if (layer !== 'play' && layer !== 'map') return;
+  const pts = compactStrokePts(op?.points, 180);
+  if (pts.length < 2) return;
+  remoteStrokes.set(key, {
+    key,
+    user: String(op.user || '').slice(0, 40),
+    layer,
+    color: hexOk(op.color) ? op.color : '#f43f5e',
+    width: clamp(Number(op.width) || 4, 1, 80),
+    opacity: clamp(Number(op.opacity ?? 1), 0.05, 1),
+    points: pts,
+    updatedAt: Number(op.updatedAt) || Date.now()
+  });
+  renderRemoteStrokes();
+}
+
+function emitOwnStrokeLive(points, layer, { clear = false, immediate = false } = {}) {
+  if (M.offline || !M.campId || !M.mapId || layer === 'gm') return;
+  if (clear) {
+    const clr = { kind: 'stroke', ownerKey: LIVE_TAB_ID, layer: layer === 'map' ? 'map' : 'play', clear: true };
+    liveRtcPacket(clr, { reliable: true });
+    broadcast(clr, { ephemeral: true, skipRtc: true });
+    if (ownStrokeEphemeralSent) {
+      ownStrokeEphemeralSent = false;
+      post({ action: 'ephemeral', op: 'stroke', mapId: M.mapId, ownerKey: LIVE_TAB_ID, clear: true }).catch(() => {});
+    }
+    return;
+  }
+  if (!Array.isArray(points) || points.length < 2) return;
+  const now = Date.now();
+  const base = {
+    kind: 'stroke',
+    ownerKey: LIVE_TAB_ID,
+    user: rulerUserLabel(),
+    layer: layer === 'map' ? 'map' : 'play',
+    color: hexOk(M.color) ? M.color : '#f43f5e',
+    width: M.width,
+    opacity: objOpacity({ opacity: M.opacity }),
+    points: compactStrokePts(points, 140)
+  };
+  let allCovered = false;
+  if (immediate || now - strokeRtcSendAt >= 33) {
+    strokeRtcSendAt = now;
+    const rtc = liveRtcPacket(base, { reliable: false });
+    allCovered = rtc.allCovered;
+  } else {
+    allCovered = getRtcStats().allCovered;
+  }
+  if (!allCovered) {
+    if (immediate || now - strokeBroadcastSendAt >= 110) {
+      strokeBroadcastSendAt = now;
+      const small = base.points.length > 95 ? { ...base, points: compactStrokePts(points, 95) } : base;
+      broadcast(small, { ephemeral: true, skipRtc: true });
+    }
+    if (immediate || now - strokeEphemeralSendAt >= 450) {
+      strokeEphemeralSendAt = now;
+      ownStrokeEphemeralSent = true;
+      post({ action: 'ephemeral', op: 'stroke', mapId: M.mapId, ...base }).catch(() => {});
+    }
+  }
+}
+
 function clearOwnRuler({ immediate = true } = {}) {
   const had = M.rulers.has(LIVE_TAB_ID) || Boolean(M.stickyMeasure);
   M.rulers.delete(LIVE_TAB_ID);
@@ -3856,7 +4257,9 @@ function clearOwnRuler({ immediate = true } = {}) {
   renderAllRulers();
   if (!had && !immediate) return;
   if (!M.offline && M.campId && M.mapId) {
-    broadcast({ kind: 'measure', ownerKey: LIVE_TAB_ID, clear: true }, { ephemeral: true });
+    const clr = { kind: 'measure', ownerKey: LIVE_TAB_ID, clear: true };
+    liveRtcPacket(clr, { reliable: true });
+    broadcast(clr, { ephemeral: true, skipRtc: true });
     post({ action: 'ephemeral', op: 'measure', mapId: M.mapId, ownerKey: LIVE_TAB_ID, clear: true }).catch(() => {});
   }
 }
@@ -3878,11 +4281,19 @@ function emitOwnRulerLive(ruler, { immediate = false } = {}) {
     transparency: ruler.transparency,
     sticky: Boolean(ruler.sticky)
   };
-  if (immediate || now - moveSendAt >= 180) {
-    moveSendAt = now;
-    broadcast(payload, { ephemeral: true });
+  let allCovered = false;
+  if (immediate || now - rulerRtcSendAt >= 33) {
+    rulerRtcSendAt = now;
+    const rtc = liveRtcPacket(payload, { reliable: Boolean(immediate) });
+    allCovered = rtc.allCovered;
+  } else {
+    allCovered = getRtcStats().allCovered;
   }
-  if (immediate || now - ephemeralMoveSendAt >= 480) {
+  if (immediate || (!allCovered && now - rulerBroadcastSendAt >= 110)) {
+    rulerBroadcastSendAt = now;
+    broadcast(payload, { ephemeral: true, skipRtc: true });
+  }
+  if (immediate || (!allCovered && now - ephemeralMoveSendAt >= 480)) {
     ephemeralMoveSendAt = now;
     post({ action: 'ephemeral', op: 'measure', mapId: M.mapId, ...payload }).catch(() => {});
   }
@@ -3891,12 +4302,20 @@ function applyIncomingRuler(ownerKey, op) {
   const key = String(ownerKey || '').trim();
   if (!key || key === LIVE_TAB_ID) return;
   if (op.clear) {
+    remoteRulerTargets.delete(key);
     if (M.rulers.delete(key)) renderAllRulers();
     return;
   }
   let pts = normalizeRulerPoints(op.points);
   if (pts.length < 2 && op.a && op.b) pts = normalizeRulerPoints([op.a, op.b]);
   if (pts.length < 2) return;
+  const prevRuler = M.rulers.get(key);
+  const prevTarget = remoteRulerTargets.get(key);
+  const existingPts = prevTarget?.curPts || prevRuler?.points || null;
+  const shouldInterp = Boolean(existingPts && existingPts.length >= 2 && existingPts.length <= pts.length);
+  const startPts = shouldInterp
+    ? pts.map((tp, i) => existingPts[i] ? { x: existingPts[i].x, y: existingPts[i].y } : { x: existingPts[existingPts.length - 1].x, y: existingPts[existingPts.length - 1].y })
+    : pts;
   M.rulers.set(key, {
     key,
     user: String(op.user || '').slice(0, 40),
@@ -3905,11 +4324,21 @@ function applyIncomingRuler(ownerKey, op) {
     color: hexOk(op.color) ? op.color : '#38bdf8',
     width: clamp(Number(op.width) || 4, 1, 12),
     transparency: Number.isFinite(Number(op.transparency)) ? clamp(Math.round(Number(op.transparency)), 0, 90) : 45,
-    points: pts,
+    points: startPts,
     sticky: Boolean(op.sticky),
     updatedAt: Number(op.updatedAt) || Date.now()
   });
-  renderAllRulers();
+  if (shouldInterp) {
+    remoteRulerTargets.set(key, {
+      curPts: startPts,
+      targetPts: pts,
+      updatedAt: performance.now()
+    });
+    ensureLiveAnimLoop();
+  } else {
+    remoteRulerTargets.delete(key);
+    renderAllRulers();
+  }
 }
 function rememberPingId(id) {
   if (!id) return true;
@@ -3924,8 +4353,13 @@ function rememberPingId(id) {
 async function pollMapEphemeral() {
   if (M.offline || !M.campId || !M.mapId || document.hidden) return;
   const mapAtReq = M.mapId;
-  const data = await post({ action: 'ephemeral', op: 'poll', mapId: mapAtReq }).catch(() => null);
+  const data = await post({ action: 'ephemeral', op: 'poll', mapId: mapAtReq, tabId: LIVE_TAB_ID }).catch(() => null);
   if (!data?.ok || M.mapId !== mapAtReq) return;
+  (data.signals || []).forEach((sig) => {
+    if (sig && sig.from && sig.from !== LIVE_TAB_ID) {
+      handleMapRtcSignal({ ...sig, campId: M.campId, mapId: mapAtReq });
+    }
+  });
   const liveKeys = new Set();
   (data.rulers || []).forEach((r) => {
     if (!r || !r.key || r.key === LIVE_TAB_ID) return;
@@ -3940,10 +4374,32 @@ async function pollMapEphemeral() {
     if (k === LIVE_TAB_ID) continue;
     if (!liveKeys.has(k) && Date.now() - (r.updatedAt || 0) > 2500) {
       M.rulers.delete(k);
+      remoteRulerTargets.delete(k);
       removed = true;
     }
   }
   if (removed) renderAllRulers();
+  const liveStrokeKeys = new Set();
+  (data.strokes || []).forEach((st) => {
+    if (!st || !st.key || st.key === LIVE_TAB_ID) return;
+    liveStrokeKeys.add(st.key);
+    const cur = remoteStrokes.get(st.key);
+    if (!cur || (st.updatedAt || 0) >= (cur.updatedAt || 0)) {
+      applyIncomingStroke(st.key, st);
+    }
+  });
+  let strokeRemoved = false;
+  for (const [k, st] of remoteStrokes.entries()) {
+    if (!liveStrokeKeys.has(k) && Date.now() - (st.updatedAt || 0) > 2500) {
+      remoteStrokes.delete(k);
+      strokeRemoved = true;
+    }
+  }
+  if (strokeRemoved) renderRemoteStrokes();
+  (data.moves || []).forEach((m) => {
+    if (!m || !m.key || m.key === LIVE_TAB_ID) return;
+    applyIncomingMoveOp(m);
+  });
   (data.pings || []).forEach((p) => {
     if (!p || !p.id || p.ownerKey === LIVE_TAB_ID) return;
     if (!rememberPingId(p.id)) return;
@@ -4330,7 +4786,8 @@ function triggerPing(world, shift = false) {
   if (cam) centerOn(world.x, world.y);
   if (!M.offline && M.campId && M.mapId) {
     const op = { kind: 'ping', id, ownerKey: LIVE_TAB_ID, x: Math.round(world.x * 10) / 10, y: Math.round(world.y * 10) / 10, color: col, user, cam };
-    broadcast(op, { ephemeral: true });
+    liveRtcPacket(op, { reliable: true });
+    broadcast(op, { ephemeral: true, skipRtc: true });
     post({ action: 'ephemeral', op: 'ping', mapId: M.mapId, ...op }).catch(() => {});
   }
 }
@@ -4730,11 +5187,11 @@ function onPointerMove(e) {
     const dy = world.y - gesture.start.y;
     if (Math.hypot(dx * (M.cam.s || 1), dy * (M.cam.s || 1)) > 4) gesture.moved = true;
     const list = gesture.items?.length ? gesture.items : [{ id: gesture.id, kind: gesture.kind, layer: gesture.layer, origin: gesture.origin, points0: gesture.points0 }];
-    let primary = null;
+    const liveItems = [];
     list.forEach((it) => {
+      cancelRemoteMove(it.layer, it.id);
       const f = findObj(it.layer, it.id);
       if (!f) return;
-      if (it.id === gesture.id) primary = f;
       if (hasPointGeom(f.obj, f.kind) && it.points0) {
         shiftStroke(f.obj, it.points0, dx, dy);
         paintPointsEl(f.obj, f.kind);
@@ -4742,15 +5199,23 @@ function onPointerMove(e) {
         f.obj.x = it.origin.x + dx;
         f.obj.y = it.origin.y + dy;
         positionHit(it.id, f.obj, f.kind);
+        if (gesture.moved && it.layer !== 'gm') {
+          f.obj.seq = (f.obj.seq || 0) + 1;
+          liveItems.push({
+            id: it.id,
+            layer: it.layer,
+            kind: f.kind,
+            x: Math.round(f.obj.x * 10) / 10,
+            y: Math.round(f.obj.y * 10) / 10,
+            seq: f.obj.seq
+          });
+        }
       }
     });
     syncMask();
     syncPop();
-    const now = Date.now();
-    if (gesture.moved && primary && list.length === 1 && now - moveSendAt > 50) {
-      moveSendAt = now;
-      primary.obj.seq = (primary.obj.seq || 0) + 1;
-      broadcast({ kind: 'move', layer: gesture.layer, id: gesture.id, x: primary.obj.x, y: primary.obj.y, seq: primary.obj.seq }, { ephemeral: true });
+    if (gesture.moved && liveItems.length) {
+      emitOwnMoveLive(liveItems);
     }
     return;
   }
@@ -4767,6 +5232,7 @@ function onPointerMove(e) {
       gesture.points = [gesture.startPt, [ep.x, ep.y]];
       gesture.moved = Math.hypot(ep.x - anchor.x, ep.y - anchor.y) >= 2;
       previewLine(gesture.points, M.color, M.width);
+      if (gesture.moved) emitOwnStrokeLive(gesture.points, gesture.layer || M.layer);
       return;
     }
     if (gesture.straight) gesture.straight = false;
@@ -4775,6 +5241,7 @@ function onPointerMove(e) {
       gesture.points.push([world.x, world.y]);
       gesture.moved = true;
       previewLine(gesture.points, M.color, M.width);
+      emitOwnStrokeLive(gesture.points, gesture.layer || M.layer);
     }
     return;
   }
@@ -4820,24 +5287,42 @@ function writeBox(obj, kind, box) {
     obj.h = box.h;
   }
 }
+function propsContainerFor(layer) {
+  if (layer === 'map') return mount?.querySelector('#mapWorld .map-layer-map > .map-props') || null;
+  if (layer === 'gm') return mount?.querySelector('#mapWorld .map-gm-wrap > .map-props') || null;
+  return mount?.querySelector('#mapWorld .map-layer-play > .map-props') || null;
+}
+function upsertStrokeDom(stroke, layer) {
+  if (!stroke?.id) return false;
+  const host = propsContainerFor(layer);
+  if (!host) return false;
+  const old = host.querySelector(`.map-hit[data-id="${CSS.escape(stroke.id)}"]`);
+  if (old) old.remove();
+  host.insertAdjacentHTML('beforeend', strokeHitHtml(stroke, layer));
+  return true;
+}
 function commitPaint(points, layer) {
   const strokes = [];
   const op = objOpacity({ opacity: M.opacity });
   let topZ = nextTopZ(layer);
-  for (let i = 0; i < points.length - 1;) {
-    const end = Math.min(points.length, i + 200);
-    const slice = points.slice(i, end);
+  const rounded = points.map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]);
+  for (let i = 0; i < rounded.length - 1;) {
+    const end = Math.min(rounded.length, i + 110);
+    const slice = rounded.slice(i, end);
     if (slice.length >= 2) {
       const stroke = { id: newId('stk_'), color: M.color, width: M.width, opacity: op, points: slice, owner: low(CLOUD.currentUser), seq: 1, z: topZ++, rot: 0 };
       addLocal(layer, 'strokes', stroke);
       strokes.push(stroke);
     }
-    if (end >= points.length) break;
+    if (end >= rounded.length) break;
     i = end - 1;
   }
   if (strokes.length) pushUndo(strokes.map((stroke) => ({ layer, id: stroke.id, kind: 'stroke', obj: null })));
-  fillWorld();
+  let appendedAll = strokes.length > 0;
+  strokes.forEach((stroke) => { if (!upsertStrokeDom(stroke, layer)) appendedAll = false; });
+  if (!appendedAll) fillWorld();
   previewLine(null);
+  emitOwnStrokeLive(null, layer, { clear: true, immediate: true });
   strokes.forEach((stroke) => commit({ kind: 'putStroke', layer, stroke }));
 }
 function pointNearStroke(stroke, p) {
@@ -5045,6 +5530,7 @@ function finishPointer(e) {
       syncPop();
       fillSide();
     }
+    if (g.moved) emitOwnMoveLive(null, { clear: true });
   } else if (g.type === 'marquee') {
     const band = $('mapBand');
     if (band) band.hidden = true;
@@ -5079,7 +5565,10 @@ function finishPointer(e) {
     syncPop();
   } else if (g.type === 'paint') {
     if (g.moved && g.points.length >= 2) commitPaint(g.points, g.layer || M.layer);
-    else previewLine(null);
+    else {
+      previewLine(null);
+      emitOwnStrokeLive(null, g.layer || M.layer, { clear: true, immediate: true });
+    }
   } else if (g.type === 'erase') {
     const ids = [...(g.ids || [])];
     previewLine(null);
@@ -6442,6 +6931,141 @@ function onKey(e) {
     deleteMany(pairs);
   }
 }
+function advanceSceneRevIfConsecutive(layer, rev) {
+  const nRev = toInt(rev, 0);
+  if (layer !== 'gm' && M.scene && nRev > 0 && nRev === (M.scene.rev || 0) + 1) {
+    M.scene.rev = nRev;
+  }
+}
+function applyIncrementalMapOp(op, rev, senderKey) {
+  if (!op || !op.kind || op.layer === 'gm') return false;
+  const layer = op.layer === 'map' ? 'map' : 'play';
+  if (op.kind === 'putStroke' && op.stroke && op.stroke.id) {
+    if (senderKey && remoteStrokes.delete(senderKey)) renderRemoteStrokes();
+    addLocal(layer, 'strokes', op.stroke);
+    const ok = upsertStrokeDom(op.stroke, layer);
+    if (!ok) return false;
+    advanceSceneRevIfConsecutive(layer, rev);
+    return true;
+  }
+  if ((op.kind === 'resize' || op.kind === 'move') && op.id) {
+    const found = findObj(layer, op.id);
+    if (!found) return false;
+    if (isLocalDraggingId(op.id)) {
+      advanceSceneRevIfConsecutive(layer, rev);
+      return true;
+    }
+    const seq = toInt(op.seq, 0);
+    if (seq > 0 && seq < (found.obj.seq || 0)) return true;
+    if (seq > 0) found.obj.seq = seq;
+    if (Number.isFinite(Number(op.w)) && Number(op.w) > 0) found.obj.w = Number(op.w);
+    if (Number.isFinite(Number(op.h)) && Number(op.h) > 0) found.obj.h = Number(op.h);
+    if (op.rot !== undefined && Number.isFinite(Number(op.rot))) found.obj.rot = Number(op.rot);
+    if (hasPointGeom(found.obj, found.kind) && Array.isArray(op.points)) {
+      found.obj.points = op.points;
+      paintPointsEl(found.obj, found.kind);
+    } else if (Number.isFinite(Number(op.x)) && Number.isFinite(Number(op.y))) {
+      positionHit(op.id, found.obj, found.kind);
+      enqueueRemoteMove(layer, op.id, Number(op.x), Number(op.y), seq);
+    } else {
+      positionHit(op.id, found.obj, found.kind);
+    }
+    if (M.selectedId === op.id || (M.sel || []).includes(op.id)) {
+      syncMask();
+      syncPop();
+    }
+    advanceSceneRevIfConsecutive(layer, rev);
+    return true;
+  }
+  if (op.kind === 'del' || op.kind === 'erase') {
+    const ids = Array.isArray(op.ids) ? op.ids : (op.id ? [op.id] : []);
+    if (!ids.length) return true;
+    const idSet = new Set(ids);
+    const bag = layerDoc(layer);
+    if (!bag) return false;
+    for (const key of ['tokens', 'strokes', 'images', 'shapes', 'texts']) {
+      if (Array.isArray(bag[key])) bag[key] = bag[key].filter((x) => x && !idSet.has(x.id));
+    }
+    let selChanged = false;
+    ids.forEach((id) => {
+      cancelRemoteMove(layer, id);
+      const el = mount?.querySelector(`.map-hit[data-id="${CSS.escape(id)}"]`);
+      if (el) el.remove();
+      if (M.selectedId === id) { M.selectedId = ''; selChanged = true; }
+      if ((M.sel || []).includes(id)) { M.sel = M.sel.filter((x) => x !== id); selChanged = true; }
+    });
+    if (selChanged) {
+      syncChrome();
+      syncMask();
+      syncPop();
+    }
+    advanceSceneRevIfConsecutive(layer, rev);
+    return true;
+  }
+  return false;
+}
+function handleLiveMapOp(msg) {
+  if (!msg || msg.campaignId !== M.campId || msg.senderTabId === LIVE_TAB_ID) return;
+  M.live = true;
+  if (msg.ephemeral && msg.op?.kind === 'chat') { noteChat(msg.op.msg); return; }
+  if (msg.ephemeral && msg.op?.kind === 'chat-hide') { applyChatHiddenLocal(msg.op.id); return; }
+  if (msg.mapId !== M.mapId) return;
+  if (msg.ephemeral && msg.op?.kind === 'ping') {
+    if (msg.op.id && !rememberPingId(msg.op.id)) return;
+    showPing(msg.op.x, msg.op.y, msg.op.color, msg.op.user || '');
+    if (msg.op.cam) centerOn(msg.op.x, msg.op.y);
+    return;
+  }
+  if (msg.ephemeral && msg.op?.kind === 'measure') {
+    applyIncomingRuler(msg.op.ownerKey || msg.senderTabId, msg.op);
+    return;
+  }
+  if (msg.ephemeral && msg.op?.kind === 'stroke') {
+    applyIncomingStroke(msg.op.ownerKey || msg.senderTabId, msg.op);
+    return;
+  }
+  if (msg.ephemeral && msg.op?.kind === 'move') {
+    applyIncomingMoveOp(msg.op);
+    return;
+  }
+  if (msg.opId && !rememberCommittedOpId(msg.opId)) return;
+  if (msg.op?.kind === 'setTokenAura') {
+    const op = msg.op;
+    const found = findObj(op.layer, op.id);
+    if (found && found.kind === 'token') {
+      if (op.auraOn) found.obj.auraOn = true;
+      else delete found.obj.auraOn;
+      const rad = parseAuraRadius(op.auraRadius);
+      if (rad > 0) found.obj.auraRadius = rad;
+      else delete found.obj.auraRadius;
+      found.obj.auraColor = hexOk(op.auraColor) ? op.auraColor : '#38bdf8';
+      refreshBars();
+      if (M.selectedId === op.id) { M.gearDirty = true; syncPop(); }
+      advanceSceneRevIfConsecutive(op.layer, msg.rev);
+      return;
+    }
+    requestReload();
+    return;
+  }
+  if (msg.op?.kind === 'setTokenMarkers') {
+    const op = msg.op;
+    const found = findObj(op.layer, op.id);
+    if (found && found.kind === 'token') {
+      const mks = Array.isArray(op.markers) ? op.markers : [];
+      if (mks.length) found.obj.markers = mks;
+      else delete found.obj.markers;
+      refreshBars();
+      fillMarkerDlg();
+      if (M.selectedId === op.id) { M.gearDirty = true; syncPop(); }
+      advanceSceneRevIfConsecutive(op.layer, msg.rev);
+      return;
+    }
+    requestReload();
+    return;
+  }
+  if (applyIncrementalMapOp(msg.op, msg.rev, msg.senderTabId)) return;
+  requestReload();
+}
 function onLive(msg) {
   if (msg?.type === 'resource_live' && msg.charId) {
     const li = (CLOUD.list || []).find((c) => c && c.id === msg.charId);
@@ -6475,6 +7099,10 @@ function onLive(msg) {
   if (!msg || msg.campaignId !== M.campId) return;
   if (msg.senderTabId === LIVE_TAB_ID) { M.live = true; return; }
   M.live = true;
+  if (msg.type === 'map_rtc') {
+    handleMapRtcSignal(msg);
+    return;
+  }
   if (msg.type === 'map_presence') {
     applyLivePresenceEvent(msg);
     return;
@@ -6499,61 +7127,7 @@ function onLive(msg) {
     return;
   }
   if (msg.type !== 'map_op') return;
-  if (msg.ephemeral && msg.op?.kind === 'chat') { noteChat(msg.op.msg); return; }
-  if (msg.ephemeral && msg.op?.kind === 'chat-hide') { applyChatHiddenLocal(msg.op.id); return; }
-  if (msg.mapId !== M.mapId) return;
-  if (msg.ephemeral && msg.op?.kind === 'ping') {
-    if (msg.op.id && !rememberPingId(msg.op.id)) return;
-    showPing(msg.op.x, msg.op.y, msg.op.color, msg.op.user || '');
-    if (msg.op.cam) centerOn(msg.op.x, msg.op.y);
-    return;
-  }
-  if (msg.ephemeral && msg.op?.kind === 'measure') {
-    applyIncomingRuler(msg.op.ownerKey || msg.senderTabId, msg.op);
-    return;
-  }
-  if (msg.ephemeral && msg.op?.kind === 'move') {
-    const op = msg.op;
-    const found = findObj(op.layer, op.id);
-    if (!found || (gesture && gesture.id === op.id)) return;
-    if (op.seq < (found.obj.seq || 0)) return;
-    found.obj.x = op.x;
-    found.obj.y = op.y;
-    found.obj.seq = op.seq;
-    positionHit(op.id, found.obj, found.kind);
-    return;
-  }
-  if (msg.op?.kind === 'setTokenAura') {
-    const op = msg.op;
-    const found = findObj(op.layer, op.id);
-    if (found && found.kind === 'token') {
-      if (op.auraOn) found.obj.auraOn = true;
-      else delete found.obj.auraOn;
-      const rad = parseAuraRadius(op.auraRadius);
-      if (rad > 0) found.obj.auraRadius = rad;
-      else delete found.obj.auraRadius;
-      found.obj.auraColor = hexOk(op.auraColor) ? op.auraColor : '#38bdf8';
-      refreshBars();
-      if (M.selectedId === op.id) { M.gearDirty = true; syncPop(); }
-    }
-    requestReload();
-    return;
-  }
-  if (msg.op?.kind === 'setTokenMarkers') {
-    const op = msg.op;
-    const found = findObj(op.layer, op.id);
-    if (found && found.kind === 'token') {
-      const mks = Array.isArray(op.markers) ? op.markers : [];
-      if (mks.length) found.obj.markers = mks;
-      else delete found.obj.markers;
-      refreshBars();
-      fillMarkerDlg();
-      if (M.selectedId === op.id) { M.gearDirty = true; syncPop(); }
-    }
-    requestReload();
-    return;
-  }
-  requestReload();
+  handleLiveMapOp(msg);
 }
 function requestReload() {
   if (gesture) { reloadQueued = true; return; }
@@ -7225,13 +7799,23 @@ function armMapTimers() {
   pollTimer = setInterval(() => { if (!document.hidden && !gesture) reload({ quiet: true }); }, 5000);
   listTimer = setInterval(() => { if (!document.hidden) fetchLobbyList(true).then(refreshBars); }, 4000);
   chatTimer = setInterval(() => { if (M.sideTab === 'chat' && document.visibilityState === 'visible') loadChat(); }, 12000);
-  ephemeralTimer = setInterval(() => { if (!document.hidden) pollMapEphemeral(); }, 2000);
+  ephemeralPollTick = 0;
+  ephemeralTimer = setInterval(() => {
+    if (document.hidden) return;
+    ephemeralPollTick += 1;
+    const rtc = getRtcStats();
+    if (rtc.allCovered && ephemeralPollTick % 3 !== 0) return;
+    pollMapEphemeral();
+  }, 1500);
   sendMapPresence('ping');
   presenceTimer = setInterval(() => { if (!document.hidden) sendMapPresence('ping'); }, 15000);
-  presenceCleanTimer = setInterval(() => { fillPresence(); renderAllRulers(); }, 5000);
+  presenceCleanTimer = setInterval(() => { fillPresence(); renderAllRulers(); pruneRemoteStrokes(); }, 5000);
   if (!presenceBound) {
     presenceBound = true;
-    const leaveNow = () => { sendMapPresence('leave', { keepalive: true }); };
+    const leaveNow = () => {
+      destroyMapRtc({ sendBye: true });
+      sendMapPresence('leave', { keepalive: true });
+    };
     window.addEventListener('pagehide', leaveNow);
     window.addEventListener('beforeunload', leaveNow);
     document.addEventListener('visibilitychange', () => {
@@ -7239,6 +7823,7 @@ function armMapTimers() {
         sendMapPresence('ping');
         fetchLobbyList(true).then(refreshBars);
         pollMapEphemeral();
+        syncMapRtcRoom();
         loadWatchState({ quiet: true });
       }
     });
@@ -7321,6 +7906,47 @@ function ensureCss() {
   CLOUD.activeCampaignId = M.campId;
   bind();
   await reload({ fitCam: true });
+  initMapRtc({
+    tabId: LIVE_TAB_ID,
+    getCampId: () => M.campId,
+    getMapId: () => M.mapId,
+    getExpectedPeerCount: () => countRemotePresenceTabs(),
+    sendSignal: (sig) => {
+      if (M.offline || !sig?.campId || !sig?.mapId) return;
+      sendLiveBroadcast({
+        type: 'map_rtc',
+        campaignId: sig.campId,
+        mapId: sig.mapId,
+        senderTabId: LIVE_TAB_ID,
+        ...sig
+      });
+      if (sig.kind === 'hello' || sig.kind === 'offer' || sig.kind === 'answer') {
+        post({
+          action: 'ephemeral',
+          op: 'rtc',
+          mapId: sig.mapId,
+          tabId: LIVE_TAB_ID,
+          id: sig.id,
+          to: sig.to,
+          kind: sig.kind,
+          sdp: sig.sdp
+        }).catch(() => {});
+      }
+    },
+    onPacket: (pkt) => {
+      if (!pkt || typeof pkt !== 'object') return;
+      if (pkt.type === 'map_op') handleLiveMapOp(pkt);
+    }
+  });
+  if (typeof window !== 'undefined') {
+    window.__mapSyncStats = () => ({
+      rtc: getRtcStats(),
+      remoteStrokes: remoteStrokes.size,
+      remoteMoves: remoteMoveTargets.size,
+      remoteRulers: remoteRulerTargets.size,
+      rulers: M.rulers.size
+    });
+  }
   initWatch({
     getCampId: () => M.campId,
     post,
