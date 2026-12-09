@@ -68,7 +68,7 @@ import {
   OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled
 } from './state.js';
 import {
-  toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetCatalogMenu, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput, toggleWidgetEditMode, toggleFreeGrid, toggleAllowOverlap
+  toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput
 } from './widgets.js';
 
 function resolveStatusSpecHost(owner, id){
@@ -452,9 +452,11 @@ document.addEventListener('click',async e=>{
       toggleGridVisible();
       break;
     }
-    case 'wg-edit-toggle': toggleWidgetEditMode(); break;
-    case 'wg-free-toggle': toggleFreeGrid(); break;
-    case 'wg-overlap-toggle': toggleAllowOverlap(); break;
+    case 'wg-sheet-menu': {
+      const tab=String(el.dataset.tab||'').trim();
+      if(tab) openWidgetSheetMenu(el, tab);
+      break;
+    }
     case 'wg-reset-confirm': {
       const tab=String(el.dataset.tab||'').trim();
       if(tab) resetTabLayout(tab);

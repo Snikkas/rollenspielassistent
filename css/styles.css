@@ -259,7 +259,14 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 .wg-snap-ghost.is-swap{border-style:solid;background:color-mix(in srgb,#f59e0b 20%,transparent);border-color:#fbbf24}
 .wg-snap-ghost.is-insert{border-style:dashed;background:color-mix(in srgb,var(--acc) 24%,transparent)}
 .wg-snap-badge{padding:.22rem .6rem;border-radius:.55rem;background:var(--surf-solid);border:1.5px solid var(--acc);color:var(--accT);font-size:.72rem;font-weight:900;box-shadow:0 6px 18px rgba(0,0,0,.45);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.wg-snap-ghost.is-swap .wg-snap-badge{border-color:#fbbf24;color:#fde68a}
+.wg-snap-ghost.is-blocked{border-color:#f59e0b;background:color-mix(in srgb,#f59e0b 18%,transparent)}
+.wg-item h2,.wg-item h3,.wg-item h4{cursor:grab}
+.wg-item.wg-dragging h2,.wg-item.wg-dragging h3,.wg-item.wg-dragging h4{cursor:grabbing}
+.wg-sheet-gear-row{display:flex;align-items:center;justify-content:flex-end;gap:.5rem;min-width:0;margin:0 0 .4rem}
+.wg-sheet-gear-row.has-extras{justify-content:flex-start}
+.wg-sheet-gear-gap{flex:1 1 auto;min-width:.5rem}
+.wg-sheet-gear{width:2rem;height:2rem;border-radius:.7rem;border:1px solid var(--bdr);background:color-mix(in srgb,var(--surf) 88%,#000);color:var(--txt);font-size:.95rem;cursor:pointer;flex:none}
+.wg-sheet-gear:hover{border-color:var(--acc);color:var(--acc)}
 .wg-drag-float{position:fixed;z-index:95;pointer-events:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:.4rem .7rem;border-radius:.75rem;background:var(--surf-solid);border:1.5px solid var(--acc);color:var(--txt);font-size:.76rem;font-weight:900;box-shadow:0 14px 32px rgba(0,0,0,.55);opacity:.94}
 .wg-drag-float>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wg-drag-float>small{flex:none;color:var(--accT);font-size:.68rem;font-variant-numeric:tabular-nums}
