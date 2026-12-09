@@ -2,7 +2,7 @@ import {
   ATTRS, SK_CATS, SK_RANKS, SK_CAT_SHORT
 } from '../constants.js';
 import {
-  findVisibleBtn, $, uid, esc, toInt, fmtSign, isHex, cardColorStyle, canSetSecParent, sanitizeSecHierarchy
+  findVisibleBtn, $, uid, esc, toInt, fmtSign, isHex, cardColorStyle, renderItemBadgeHtml, canSetSecParent, sanitizeSecHierarchy
 } from '../utils.js';
 import {
   hooks
@@ -16,6 +16,9 @@ import {
 import {
   syncDiceFromSheet
 } from '../dice.js';
+import {
+  getTabLayout, isWidgetCompact, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid
+} from '../widgets.js';
 
 export const skAttrOpts=(sel,M=calcActiveMods())=>ATTRS.map(a=>`<option value="${a.k}" ${a.k===sel?'selected':''}>${a.k} (${getAttrTot(a.k,M)})</option>`).join('');
 export const skCatOpts=sel=>Object.entries(SK_CATS).map(([k,v])=>`<option value="${k}" ${k===sel?'selected':''}>${v.l}</option>`).join('');
@@ -141,6 +144,7 @@ export function openSkMenu(anchorEl,skId,isChron=false,forceOpen=false){
   }
   items.push({sep:true});
   items.push({type:'label',label:'Darstellung & Kosten'});
+  items.push({icon:'🏷️',label:'Farb-Badge / Symbol (links)',badge:(sk.badgeIcon||sk.badgeColor)?(sk.badgeIcon||'●'):'',action:'open-sk-color',dataset:{id:skId,cmode:'badge'}});
   items.push({icon:'🎨',label:'Textfarbe',badge:sk.color?'●':'',action:'open-sk-color',dataset:{id:skId,cmode:'text'}});
   items.push({icon:'🪟',label:'Fensterfarbe',badge:sk.bgColor?'●':'',action:'open-sk-color',dataset:{id:skId,cmode:'bg'}});
   items.push({
@@ -289,6 +293,7 @@ export function openSkSecMenu(anchorEl,secId,forceOpen=false){
   }
   items.push({sep:true});
   items.push({type:'label',label:'Darstellung'});
+  items.push({icon:'🏷️',label:'Farb-Badge / Symbol (links)',badge:(sec.badgeIcon||sec.badgeColor)?(sec.badgeIcon||'●'):'',action:'open-sksec-color',dataset:{id:secId,cmode:'badge'}});
   items.push({icon:'🎨',label:'Textfarbe der Sektion',badge:sec.color?'●':'',action:'open-sksec-color',dataset:{id:secId,cmode:'text'}});
   items.push({icon:'🪟',label:'Fensterfarbe der Sektion',badge:sec.bgColor?'●':'',action:'open-sksec-color',dataset:{id:secId,cmode:'bg'}});
   items.push({icon:sec.collapsed?'▾':'▸',label:sec.collapsed?'Sektion ausklappen':'Sektion einklappen',action:'toggle-sksec-collapse',dataset:{id:secId}});
@@ -334,9 +339,10 @@ export function renderSkillRows(isChron, listOverride=null){
     const skColStyle=sk.color?`style="color:${esc(sk.color)}"`:'';
     const menuBtnMobile=`<button type="button" data-action="open-sk-menu" data-id="${sk.id}" data-chron="${isChron?'1':'0'}" aria-haspopup="menu" aria-expanded="false" aria-label="Aktionen für ${esc(sk.name||'Fertigkeit')}" data-tip="Sortieren (▲/▼), Sektion wechseln, Farben &amp; Löschen" class="btn md:hidden w-9 h-9 p-0 text-base font-black shrink-0">⋮</button>`;
     const menuBtnDesk=`<button type="button" data-action="open-sk-menu" data-id="${sk.id}" data-chron="${isChron?'1':'0'}" aria-haspopup="menu" aria-expanded="false" aria-label="Aktionen für ${esc(sk.name||'Fertigkeit')}" data-tip="Sortieren (▲/▼), Sektion wechseln, Farben &amp; Löschen" class="btn w-8 h-8 p-0 text-sm font-black shrink-0">⋮</button>`;
+    const skBadge=renderItemBadgeHtml(sk,{compact:true});
     const nm=isChron
-      ?`<td class="r-card-hdr"><div class="flex items-center gap-1.5 w-full min-w-0">${dragBtn}<input data-sk="${sk.id}:name" type="text" value="${esc(sk.name)}" ${skColStyle} placeholder="Fertigkeitsname..." class="inp-line flex-1 min-w-0 text-left font-bold"/>${menuBtnMobile}</div></td>`
-      :`<td class="r-card-hdr"><div class="flex items-center gap-1.5 w-full min-w-0">${dragBtn}${UI.editSkNameId===sk.id
+      ?`<td class="r-card-hdr"><div class="flex items-center gap-1.5 w-full min-w-0">${dragBtn}${skBadge}<input data-sk="${sk.id}:name" type="text" value="${esc(sk.name)}" ${skColStyle} placeholder="Fertigkeitsname..." class="inp-line flex-1 min-w-0 text-left font-bold"/>${menuBtnMobile}</div></td>`
+      :`<td class="r-card-hdr"><div class="flex items-center gap-1.5 w-full min-w-0">${dragBtn}${skBadge}${UI.editSkNameId===sk.id
         ?`<input id="skNameInp_${sk.id}" data-sk="${sk.id}:name" type="text" value="${esc(sk.name)}" ${skColStyle} placeholder="Fertigkeitsname..." class="inp flex-1 min-w-0 w-full font-extrabold py-1.5 md:py-1 px-2"/><button type="button" data-action="toggle-sk-edit" data-id="${sk.id}" data-tip="Umbenennen bestätigen" class="btn btn-ok w-9 h-9 md:w-7 md:h-7 p-0 text-xs font-black shrink-0">✓</button>`
         :(()=>{const bm=buildSkRollBtnMeta(sk,M);return `<button type="button" id="skRollBtn_${sk.id}" data-action="roll-skill" data-id="${sk.id}" data-tip="${esc(bm.tip)}" class="btn bg-acc-soft/40 hover:bg-acc-soft bdr-acc flex-1 min-w-0 justify-start gap-2 py-1.5 md:py-1 px-2 text-left tabular">${bm.innerHtml}</button><button type="button" data-action="toggle-sk-edit" data-id="${sk.id}" data-tip="Fertigkeitsnamen bearbeiten" class="btn w-9 h-9 md:w-7 md:h-7 p-0 text-xs shrink-0">✎</button>`;})()}${menuBtnMobile}</div></td>`;
     const bonCtrl=`<div class="inline-flex items-center justify-end md:justify-center gap-1.5 tabular shrink-0">
@@ -429,7 +435,8 @@ export function renderSkMobileList(skList){
       cardStyleParts.push(`background:color-mix(in srgb,${esc(sk.bgColor)} 24%,var(--surf2))`);
       cardStyleParts.push(`border-color:color-mix(in srgb,${esc(sk.bgColor)} 62%,var(--bdr))`);
     }
-    if(isHex(sk.color)) cardStyleParts.push(`border-left:4px solid ${esc(sk.color)}`);
+    if(isHex(sk.badgeColor)) cardStyleParts.push(`border-left:4px solid ${esc(sk.badgeColor)}`);
+    else if(isHex(sk.color)) cardStyleParts.push(`border-left:4px solid ${esc(sk.color)}`);
     const cardStyle=cardStyleParts.length?`style="${cardStyleParts.join(';')}"`:'';
     const nameColStyle=sk.color?`style="color:${esc(sk.color)}"`:'';
     const nameSlot=isEditing
@@ -477,6 +484,7 @@ export function renderSkMobileList(skList){
     </div>`:'';
     return `<article data-sk-row="${sk.id}" class="sk-mob-card" ${cardStyle}>
       <div class="flex items-center gap-1.5 min-w-0">
+        ${renderItemBadgeHtml(sk,{compact:true})}
         ${nameSlot}
         ${!isEditing?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 tabular" style="color:${attrCol};background:color-mix(in srgb,${attrCol} 16%,transparent);border:1px solid color-mix(in srgb,${attrCol} 42%,transparent)">${esc(sk.linkedAttr)}</span>`:''}
         <button type="button" id="skMobRollBtn_${sk.id}" data-action="roll-skill" data-id="${sk.id}" data-tip="${esc(bm.tip)}" aria-label="Probe auf ${esc(dispName)} würfeln (${bm.pool})" class="btn bg-acc-soft/50 hover:bg-acc-soft bdr-acc py-1 px-2 text-xs font-black text-acc tabular shrink-0 min-h-[32px]"><span>🎲 ${bm.pool}</span>${bm.wpBadge||''}${bm.skBadge}</button>
@@ -496,48 +504,110 @@ export function renderSkMobileList(skList){
   return `${sortBar}<div class="space-y-2">${cards}</div>`;
 }
 
-export function renderSkTable(skList){
-  if(isMobileLayout()) return renderSkMobileList(skList);
-  return `${skMobileSortBar([['name','Name'],['attr','Attribut'],['cat','Kategorie'],['bonus','Bonus'],['sp','SP']])}<div class="overflow-x-auto max-w-full min-w-0"><table class="tbl r-tbl md:min-w-[900px] text-sm"><thead><tr><th class="text-left">${skSortBtn('name','🎲 Probe &amp; Fertigkeit','text-left','Alphabetisch sortieren (auf-/absteigend)')}</th><th class="text-left">${skSortBtn('attr','Attribut','text-left','Nach Attribut &amp; höchstem Wert sortieren')}</th><th class="text-left">${skSortBtn('cat','Kategorie','text-left','Nach Kategorie sortieren')}</th><th class="text-center">Nov. +10</th><th class="text-center">Ges. +15</th><th class="text-center">Exp. +20</th><th class="text-center">Mei. +30</th><th class="text-center">${skSortBtn('bonus','Bonus (Overwrite)','text-center','Nach aktivem Fertigkeitsbonus sortieren (direkt eintippbar für eigene Boni)')}</th><th class="text-center">${skSortBtn('sp','Kosten (SP)','text-center','Nach SP-Kosten sortieren')}</th><th class="text-left">Notizen</th><th class="w-10"></th></tr></thead><tbody>${renderSkillRows(false,skList)}</tbody></table></div>`;
+export function renderSkCompactTable(skList){
+  const arr=skList||S.skills;
+  if(!arr.length) return `<div class="py-4 text-center text-xs t-mut">Keine Fertigkeiten vorhanden.</div>`;
+  const M=calcActiveMods();
+  const anyNotes=arr.some(sk=>Boolean(String(sk.notes||'').trim()));
+  if(isMobileLayout()){
+    return `<div class="space-y-1.5">${arr.map(sk=>{
+      const bm=buildSkRollBtnMeta(sk,M);
+      const rkObj=SK_RANKS[sk.rank]||SK_RANKS[0];
+      const dispName=String(sk.name||'').trim()||'Unbenannte Fertigkeit';
+      const noteTxt=String(sk.notes||'').trim();
+      const rkCls=sk.rank===4?'border-amber-400/60 bg-amber-500/15 text-amber-300':sk.rank>0?'bdr-acc bg-acc-soft/35 text-acc':'bdr-line bg-black/20 t-mut';
+      const cardStyleParts=[];
+      if(isHex(sk.bgColor)) cardStyleParts.push(`background:color-mix(in srgb,${esc(sk.bgColor)} 20%,var(--surf2))`);
+      if(isHex(sk.badgeColor)) cardStyleParts.push(`border-left:4px solid ${esc(sk.badgeColor)}`);
+      else if(isHex(sk.color)) cardStyleParts.push(`border-left:3px solid ${esc(sk.color)}`);
+      return `<div data-sk-row="${sk.id}" class="sk-mob-card space-y-1" ${cardStyleParts.length?`style="${cardStyleParts.join(';')}"`:''}>
+        <div class="flex items-center gap-1.5 min-w-0">
+          ${renderItemBadgeHtml(sk,{compact:true})}
+          <button type="button" id="skRollBtn_${sk.id}" data-action="roll-skill" data-id="${sk.id}" data-tip="${esc(bm.tip)}" class="btn sk-compact-roll-btn bg-acc-soft/45 hover:bg-acc-soft bdr-acc flex-1 min-w-0 justify-start gap-1.5 py-1 px-2 text-left tabular">${bm.innerHtml}</button>
+          <select data-sk-sel="${sk.id}:linkedAttr" aria-label="Attribut für ${esc(dispName)}" class="inp !py-1 !px-1.5 text-xs font-bold shrink-0 w-[86px]">${skAttrOpts(sk.linkedAttr,M)}</select>
+          <span class="px-1.5 py-0.5 rounded-md border text-[11px] font-extrabold shrink-0 select-none ${rkCls}">${esc(rkObj.n)}</span>
+        </div>
+        ${noteTxt?`<div class="text-[11px] t-mut pl-1 break-words leading-snug">${esc(noteTxt)}</div>`:''}
+      </div>`;
+    }).join('')}</div>`;
+  }
+  return `<div class="overflow-x-auto max-w-full min-w-0"><table class="wg-inv-tbl sk-compact-tbl ${anyNotes?'':'sk-no-notes'} tabular">
+    <thead><tr>
+      <th class="sk-compact-name-col">${skSortBtn('name','🎲 Fertigkeit','text-left','Alphabetisch sortieren')}</th>
+      <th class="w-24">${skSortBtn('attr','Attribut','text-left','Nach Attribut sortieren')}</th>
+      <th class="w-20 text-center">${skSortBtn('bonus','Grad','text-center','Nach Grad/Bonus sortieren')}</th>
+      ${anyNotes?'<th>Notizen</th>':''}
+    </tr></thead>
+    <tbody>${arr.map(sk=>{
+      const bm=buildSkRollBtnMeta(sk,M);
+      const rkObj=SK_RANKS[sk.rank]||SK_RANKS[0];
+      const dispName=String(sk.name||'').trim()||'Unbenannte Fertigkeit';
+      const noteTxt=String(sk.notes||'').trim();
+      const rkCls=sk.rank===4?'border-amber-400/60 bg-amber-500/15 text-amber-300':sk.rank>0?'bdr-acc bg-acc-soft/35 text-acc':'bdr-line bg-black/20 t-mut';
+      const trStyleParts=[];
+      if(isHex(sk.bgColor)) trStyleParts.push(`background:color-mix(in srgb,${esc(sk.bgColor)} 18%,transparent)`);
+      if(isHex(sk.badgeColor)) trStyleParts.push(`box-shadow:inset 4px 0 0 ${esc(sk.badgeColor)}`);
+      return `<tr data-sk-row="${sk.id}" ${trStyleParts.length?`style="${trStyleParts.join(';')}"`:''}>
+        <td class="sk-compact-name-col"><div class="flex items-center gap-1.5 min-w-0">${renderItemBadgeHtml(sk,{compact:true})}<button type="button" id="skRollBtn_${sk.id}" data-action="roll-skill" data-id="${sk.id}" data-tip="${esc(bm.tip)}" class="btn sk-compact-roll-btn bg-acc-soft/40 hover:bg-acc-soft bdr-acc justify-start gap-1.5 py-1 px-2 text-left tabular">${bm.innerHtml}</button></div></td>
+        <td><select data-sk-sel="${sk.id}:linkedAttr" aria-label="Attribut für ${esc(dispName)}" class="inp py-1 px-1.5 text-xs font-bold w-full">${skAttrOpts(sk.linkedAttr,M)}</select></td>
+        <td class="text-center"><span class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-extrabold select-none ${rkCls}" data-tip="${esc(`${rkObj.n} (${fmtSign(bm.effB)})`)}">${esc(rkObj.n)}</span></td>
+        ${anyNotes?`<td class="text-xs t-mut break-words max-w-[260px]">${noteTxt?esc(noteTxt):'<span class="opacity-40">—</span>'}</td>`:''}
+      </tr>`;
+    }).join('')}</tbody>
+  </table></div>`;
 }
 
-export function renderSkSection(sec,sIdx,sibLen=1,depth=0){
+export function renderSkTable(skList, compact=false){
+  if(compact) return renderSkCompactTable(skList);
+  if(isMobileLayout()) return renderSkMobileList(skList);
+  return `${skMobileSortBar([['name','Name'],['attr','Attribut'],['cat','Kategorie'],['bonus','Bonus'],['sp','SP']])}<div class="overflow-x-auto max-w-full min-w-0"><table class="tbl r-tbl md:min-w-[820px] text-sm"><thead><tr><th class="text-left">${skSortBtn('name','🎲 Probe &amp; Fertigkeit','text-left','Alphabetisch sortieren (auf-/absteigend)')}</th><th class="text-left">${skSortBtn('attr','Attribut','text-left','Nach Attribut &amp; höchstem Wert sortieren')}</th><th class="text-left">${skSortBtn('cat','Kategorie','text-left','Nach Kategorie sortieren')}</th><th class="text-center">Nov. +10</th><th class="text-center">Ges. +15</th><th class="text-center">Exp. +20</th><th class="text-center">Mei. +30</th><th class="text-center">${skSortBtn('bonus','Bonus (Overwrite)','text-center','Nach aktivem Fertigkeitsbonus sortieren (direkt eintippbar für eigene Boni)')}</th><th class="text-center">${skSortBtn('sp','Kosten (SP)','text-center','Nach SP-Kosten sortieren')}</th><th class="text-left">Notizen</th><th class="w-10"></th></tr></thead><tbody>${renderSkillRows(false,skList)}</tbody></table></div>`;
+}
+
+export function renderSkSection(sec,sIdx,sibLen=1,depth=0,rootCompact=null){
+  const wid=`sk_sec:${sec.id}`;
+  const compact=rootCompact!==null?Boolean(rootCompact):isWidgetCompact('skills',wid);
   const secSkills=S.skills.filter(sk=>sk.sectionId===sec.id), childSecs=S.skillSections.filter(s=>(s.parentSectionId||'')===sec.id);
   const colStyle=sec.color?`style="color:${esc(sec.color)}"`:'', winStyle=cardColorStyle(sec);
   const filterLbl=sec.filterAttr?(sec.filterAttr.startsWith('cat:')?SK_CATS[sec.filterAttr.slice(4)]?.l:sec.filterAttr):'';
   return `<section data-sk-sec="${sec.id}" class="card space-y-3 border-2 bdr-acc ${depth>0?'bg-black/15':''}" ${winStyle}>
-    <div class="flex flex-wrap items-center justify-between gap-2 ${sec.collapsed?'':'border-b bdr-line pb-2.5'}">
+    <div class="flex flex-wrap items-center justify-between gap-2 ${sec.collapsed?'':'border-b bdr-line pb-2'}">
       <div class="flex items-center gap-1.5 flex-1 min-w-0">
-        <button type="button" data-action="toggle-sksec-collapse" data-id="${sec.id}" data-tip="${sec.collapsed?'Sektion ausklappen':'Sektion einklappen'}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${sec.collapsed?'▸':'▾'}</button>
-        <span draggable="true" data-drag-sksec="${sec.id}" data-tip="Ziehen zum Sortieren oder in eine andere Sektion legen" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
+        <button type="button" data-action="toggle-sksec-collapse" data-id="${sec.id}" data-tip="${sec.collapsed?'Sektion ausklappen':'Sektion einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${sec.collapsed?'▸':'▾'}</button>
+        ${!compact&&depth>0?`<span draggable="true" data-drag-sksec="${sec.id}" data-tip="Ziehen zum Sortieren oder in eine andere Sektion legen" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>`:''}
         ${depth>0?`<span class="text-xs font-black text-acc shrink-0" data-tip="Untersektion (Ebene ${depth+1})">↳</span>`:''}
-        <input data-sksecf="${sec.id}:name" type="text" value="${esc(sec.name)}" ${colStyle} placeholder="Sektionsname (z.B. Kampffertigkeiten, Wissen)..." class="inp-line flex-1 min-w-0 text-base font-black"/>
+        ${renderItemBadgeHtml(sec,{compact})}
+        ${compact
+          ?`<h3 class="text-sm sm:text-base font-black truncate flex-1 min-w-0" ${colStyle}>${esc(sec.name||'Sektion')}</h3>`
+          :`<input data-sksecf="${sec.id}:name" type="text" value="${esc(sec.name)}" ${colStyle} placeholder="Sektionsname (z.B. Kampffertigkeiten, Wissen)..." class="inp-line flex-1 min-w-0 text-base font-black"/>`}
       </div>
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
         <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular">${secSkills.length}${childSecs.length?` • ${childSecs.length}📁`:''}</span>
-        ${filterLbl?`<span class="tag text-[10px]">🔍 ${esc(filterLbl)}</span>`:''}
-        <button type="button" data-action="add-sk-in-sec" data-sec="${sec.id}" data-tip="Neue Fertigkeit direkt in dieser Sektion anlegen" class="btn btn-pri py-1.5 sm:py-1 px-2.5 text-xs">+ Fertigkeit</button>
-        <button type="button" data-action="open-sksec-menu" data-id="${sec.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Sektions-Aktionen für ${esc(sec.name||'Sektion')}" data-tip="Sortieren (▲/▼), Verschachteln, Filter/Sammler, Farben &amp; Löschen" class="btn w-9 h-9 sm:w-8 sm:h-8 p-0 text-base font-black shrink-0">⋮</button>
+        ${!compact&&filterLbl?`<span class="tag text-[10px]">🔍 ${esc(filterLbl)}</span>`:''}
+        ${!compact?`<button type="button" data-action="add-sk-in-sec" data-sec="${sec.id}" data-tip="Neue Fertigkeit direkt in dieser Sektion anlegen" class="btn btn-pri py-1 px-2 text-xs">+ Fertigkeit</button><button type="button" data-action="open-sksec-menu" data-id="${sec.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Sektions-Aktionen für ${esc(sec.name||'Sektion')}" data-tip="Sortieren (▲/▼), Verschachteln, Filter/Sammler, Farben &amp; Löschen" class="btn w-8 h-8 p-0 text-base font-black shrink-0">⋮</button>`:''}
+        ${depth===0?renderWidgetCtrlGroup('skills',wid,{compactLabel:true}):''}
       </div>
     </div>
-    ${!sec.collapsed?((secSkills.length||childSecs.length)?`<div class="space-y-4">${secSkills.length?renderSkTable(secSkills):''}${childSecs.length?`<div class="pl-2.5 sm:pl-6 border-l-2 bdr-acc space-y-4 pt-1">${childSecs.map((cs,ci)=>renderSkSection(cs,ci,childSecs.length,depth+1)).join('')}</div>`:''}</div>`:`<div class="subcard border-dashed text-center py-5 text-xs t-mut">Klicke auf „+ Fertigkeit“ oder nutze das ⋮-Menü (Sammler / Verschieben). Auf dem Desktop klappt auch Drag &amp; Drop an ⠿.</div>`):''}
+    ${!sec.collapsed?((secSkills.length||childSecs.length)?`<div class="space-y-3">${secSkills.length?renderSkTable(secSkills,compact):''}${childSecs.length?`<div class="pl-2.5 sm:pl-5 border-l-2 bdr-acc space-y-3 pt-1">${childSecs.map((cs,ci)=>renderSkSection(cs,ci,childSecs.length,depth+1,compact)).join('')}</div>`:''}</div>`:`<div class="subcard border-dashed text-center py-4 text-xs t-mut">${compact?'Keine Fertigkeiten in dieser Sektion.':'Klicke auf „+ Fertigkeit“ oder nutze das ⋮-Menü (Sammler / Verschieben).'}</div>`):''}
   </section>`;
 }
 
 export function tplSkills(){
   const P=calcProg(), unsecSkills=S.skills.filter(sk=>!sk.sectionId||!S.skillSections.some(s=>s.id===sk.sectionId)), hasSec=S.skillSections.length>0;
-  return `<section class="card space-y-3">
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-      <div>
-        <div class="flex flex-wrap items-center gap-2">
-          <h2 class="text-base sm:text-lg font-extrabold cursor-help" data-tip="Live synchron mit der Steigerungschronik.\nErstelle beliebige Sektionen (Ordner), ziehe Fertigkeiten an ⠿ hinein oder nutze das ⋮-Menü zum Sortieren &amp; Verschieben.">Fertigkeiten</h2>
-          <span class="text-xs t-mut">Aktuelle Kosten: <strong id="skSummaryHdr" class="text-acc tabular">${P.skSp} SP${P.skMsp?` + ${P.skMsp} MsP`:''}</strong></span>
-        </div>
-      </div>
+  const lay=getTabLayout('skills',S);
+  const visibleItems=lay.items.filter(x=>x.visible);
+  const allCompact=visibleItems.length>0&&visibleItems.every(x=>x.mode==='view');
+
+  const topActionsHtml=`<div class="flex flex-wrap items-center gap-1.5">
+    ${hasSec?`<button type="button" data-action="collapse-all-sk" data-val="1" class="btn py-1 px-2 text-xs">▸ Zu</button><button type="button" data-action="collapse-all-sk" data-val="0" class="btn py-1 px-2 text-xs">▾ Auf</button>`:''}
+    ${S.skills.length>1?`<button type="button" data-action="sort-skills-az" class="btn py-1 px-2 text-xs">⇅ A–Z</button>`:''}
+    ${!allCompact?`<button type="button" data-action="add-sk-section" class="btn py-1 px-2 text-xs bg-acc-soft bdr-acc text-acc">+ Sektion</button>`:''}
+  </div>`;
+
+  const addFormHtml=!allCompact?`<section class="card !py-2.5 !px-3 space-y-2">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
-        ${hasSec?`<button type="button" data-action="collapse-all-sk" data-val="1" class="btn py-1 px-2.5 text-xs">▸ Alle einklappen</button><button type="button" data-action="collapse-all-sk" data-val="0" class="btn py-1 px-2.5 text-xs">▾ Alle ausklappen</button>`:''}
-        ${S.skills.length>1?`<button type="button" data-action="sort-skills-az" class="btn py-1 px-2.5 text-xs">⇅ A–Z sortieren</button>`:''}
-        <button type="button" data-action="add-sk-section" class="btn bg-acc-soft bdr-acc text-acc">+ Sektion</button>
+        <h2 class="text-sm sm:text-base font-extrabold cursor-help" data-tip="Live synchron mit der Steigerungschronik.\nErstelle Sektionen, passe Fensterbreiten am rechten Rand oder über ⚙️ an und wechsle pro Fenster zwischen Kompakt/Ansicht und Bearbeitung.">Fertigkeiten</h2>
+        <span class="text-xs t-mut">Aktuelle Kosten: <strong id="skSummaryHdr" class="text-acc tabular">${P.skSp} SP${P.skMsp?` + ${P.skMsp} MsP`:''}</strong></span>
       </div>
     </div>
     <form id="formAddSkill2" class="subcard p-2.5 grid grid-cols-2 lg:flex lg:flex-wrap items-center gap-2">
@@ -549,10 +619,49 @@ export function tplSkills(){
       ${hasSec?`<select id="skSec2" class="inp col-span-1 lg:w-auto lg:max-w-[160px] w-full font-semibold"><option value="">📁 Ohne Sektion</option>${S.skillSections.map(s=>`<option value="${s.id}">📁 ${esc(s.name||'Sektion')}</option>`).join('')}</select>`:''}
       <button type="submit" class="btn btn-ok ${hasSec?'col-span-1':'col-span-2'} lg:w-auto w-full py-2 lg:py-1.5">+ Eintragen</button>
     </form>
-    ${!hasSec?(S.skills.length?renderSkTable(S.skills):`<div class="py-6 text-center text-xs t-mut">Noch keine Fertigkeiten eingetragen (Standardgrad: Novize +10).</div>`):''}
-  </section>
-  ${hasSec?(()=>{const rootSkSecs=S.skillSections.filter(s=>!s.parentSectionId||!S.skillSections.some(p=>p.id===s.parentSectionId));return `<div class="space-y-5">${rootSkSecs.map((sec,sIdx)=>renderSkSection(sec,sIdx,rootSkSecs.length,0)).join('')}</div>`;})():''}
-  ${hasSec?(unsecSkills.length?`<section data-sk-sec="" class="card space-y-3"><div class="flex flex-wrap items-center justify-between gap-1.5"><h3 class="text-sm font-extrabold t-mut">Fertigkeiten ohne Sektion (${unsecSkills.length})</h3><span class="hidden md:inline text-[11px] t-mut">Hierher ziehen zum Herauslösen aus einer Sektion</span></div>${renderSkTable(unsecSkills)}</section>`:(S.skills.length?`<div data-sk-sec="" class="hidden md:block subcard border-dashed text-center py-3 text-xs t-mut">Hierher ziehen, um eine Fertigkeit aus einer Sektion herauszulösen</div>`:'')):''}`;
+  </section>`:'';
+
+  const renderSkillWidget=(item)=>{
+    const compact=item.mode==='view';
+    if(item.id==='sk_all'){
+      return `<section class="card space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <h3 class="text-sm sm:text-base font-extrabold">🎯 Fertigkeiten</h3>
+            <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular">${S.skills.length}</span>
+          </div>
+          ${renderWidgetCtrlGroup('skills','sk_all')}
+        </div>
+        ${S.skills.length?renderSkTable(S.skills,compact):`<div class="py-6 text-center text-xs t-mut">Noch keine Fertigkeiten eingetragen (Standardgrad: Novize +10).</div>`}
+      </section>`;
+    }
+    if(item.id.startsWith('sk_sec:')){
+      const secId=item.id.slice(7);
+      const sec=S.skillSections.find(s=>s.id===secId);
+      if(!sec) return '';
+      return renderSkSection(sec,0,1,0,compact);
+    }
+    if(item.id==='sk_unsec'){
+      if(!unsecSkills.length){
+        return compact?'':`<div data-sk-sec="" class="hidden md:block subcard border-dashed text-center py-3 text-xs t-mut">Hierher ziehen, um eine Fertigkeit aus einer Sektion herauszulösen</div>`;
+      }
+      return `<section data-sk-sec="" class="card space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-1.5 border-b bdr-line pb-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <h3 class="text-sm font-extrabold t-mut">Fertigkeiten ohne Sektion</h3>
+            <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular">${unsecSkills.length}</span>
+          </div>
+          ${renderWidgetCtrlGroup('skills','sk_unsec',{compactLabel:true})}
+        </div>
+        ${renderSkTable(unsecSkills,compact)}
+      </section>`;
+    }
+    return '';
+  };
+
+  return `${renderTabWidgetBar('skills',{label:'Fertigkeiten',extraLeftHtml:`<span class="text-xs t-mut hidden md:inline"><strong id="skSummaryHdrBar" class="text-acc tabular">${P.skSp} SP${P.skMsp?` + ${P.skMsp} MsP`:''}</strong></span>`,extraRightHtml:topActionsHtml})}
+  ${addFormHtml}
+  ${renderWidgetGrid('skills',visibleItems,renderSkillWidget)}`;
 }
 
 export function upsertSkill(name,linkedAttr,cat,rank,src,bonusOvr='',secId=''){

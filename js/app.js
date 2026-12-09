@@ -2,7 +2,7 @@ import {
   DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch
+  $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch, setPageFavicon
 } from './utils.js';
 import {
    registerHooks, hooks
@@ -14,7 +14,7 @@ import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails
+  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails
 } from './cloud.js';
 import {
   renderHomeHtml, startAccountPresence, flushAccountPresence, moveOwnChar, toggleCharLobby, toggleCharStats,
@@ -22,7 +22,7 @@ import {
   noteRollStats, noteDamageDealt, noteDamageTaken, noteCharRest
 } from './account.js';
 import {
-  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDiceRoll, executeAllPowerTests, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
+  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, executeDiceRoll, executeAllPowerTests, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
 } from './dice.js';
 import {
   renderDuelBanner
@@ -36,7 +36,7 @@ import {
 import {
   getActiveInitiativeCampaignId, toggleCampaignInitiativeActive, loadCampaignHeroesIntoInitiative, addCharacterOrEnemyToInitiative, addAllCampaignEnemiesToInitiative, openInitiativePopout, addCustomInitiativeEntry, openInitiativeAddEnemyPicker, refreshAllInitiativeEntries, stepInitiativeTurn, setInitiativeActiveEntry, resetInitiativeRound, toggleInitiativeEntryHidden, removeInitiativeEntry, clearInitiativeEntries, syncOwnCharToInitiative, handleInitiativeLiveEvent, renderInitiativeWindow, updateInitiativeUI
 } from './initiative.js';
-import { listFxRequests, toggleIniExpand, focusPhaseEnd } from './initiative.js';
+import { listFxRequests, toggleIniExpand, focusPhaseEnd, toggleInitiativeEntryTide } from './initiative.js';
 import {
   applyRtfCommand, syncPatchnoteAutogrowBox, autoSizeAllTextareas, ensureCampNotesStructure, syncPublicNotesAfterChange, renderCampNotes, getCaretRangeAtPoint, syncPwFieldCursorState, saveEffRangeIfActive, insertTokenAtCursor, placeCaretAtStart, indentRtfLi, outdentRtfLi, RTF_STATE, getOrderedCampNoteFolders
 } from './notes.js';
@@ -47,7 +47,7 @@ import {
   buildSkRollBtnMeta, openSkMenu, openSkSecMenu, buildSkMobRankBtnMeta, buildSkMobCostPillMeta, openSkRankMenu, tplSkills, upsertSkill
 } from './tabs/skills.js';
 import {
-  buildTokBarInnerHtml, updatePwDynPreviewDOM, refreshTab3DynamicDOM, updatePwBuilderChipDOM, movePwSecOrder, movePwOrder, moveAugOrder, openPwCardMenu, openPwSecMenu, tplPowers, addCustomPwTagFromInput, addCustomDmgTypeFromPwInput
+  buildTokBarInnerHtml, updatePwDynPreviewDOM, refreshTab3DynamicDOM, updatePwBuilderChipDOM, movePwSecOrder, movePwOrder, moveAugOrder, openPwCardMenu, openPwSecMenu, tplPowers, addCustomPwTagFromInput, addCustomDmgTypeFromPwInput, formatPowersAsPlainText
 } from './tabs/powers.js';
 import {
   buildPwCatPillsHtml, openChrSecMenu, openChrPwMenu, tplChronicle, applyEp
@@ -64,6 +64,12 @@ import {
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
 } from './modals.js';
+import {
+  OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled
+} from './state.js';
+import {
+  toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetCatalogMenu, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput
+} from './widgets.js';
 
 function resolveStatusSpecHost(owner, id){
   if(owner==='power'||owner==='augment'){
@@ -151,9 +157,10 @@ function renderMain(){
 }
 
 function renderAll(userSave=true){
-  if(UI.mapOpen)return;
+  if(UI.mapOpen){ setPageFavicon('map'); return; }
   const mainEl=$('mainMount');
   const viewKey=UI.inHome&&!UI.sheetLoaded?'home':(UI.inLobby&&!UI.sheetLoaded?'lobby':('sheet:'+S.activeTab));
+  setPageFavicon(viewKey==='home'?'home':(viewKey==='lobby'?'lobby':'sheet'));
   const sameView=Boolean(mainEl&&mainEl.childElementCount>0&&mainEl.dataset.lastViewKey===viewKey);
   const prevWinX=window.scrollX, prevWinY=window.scrollY;
   applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);
@@ -410,9 +417,83 @@ document.addEventListener('click',async e=>{
   if(act==='open-fbadmin-win'){ if(CLOUD.isAdmin){ UI.modal=null; FBW.open=true; if(!hasSavedWinPref('fbadmin')) FBW.floating=true; bringWinToFront('fbadmin'); renderModal(); renderFbAdminWin(); fetchFeedback(false); } return; }
   if(act==='close-fbadmin'){ FBW.open=false; renderFbAdminWin(); return; }
   switch(act){
-    case 'switch-tab': closeCtxMenu({silent:true}); UI.mobileHdrOpen=false; S.activeTab=el.dataset.tab; UI.openPwMenu=''; UI.confirmDelId=null; UI.confirmDelExSecId=null; saveLastActiveTab(S.charId,S.activeTab); applyTheme(); renderHeader(); renderMain(); save(false); break;
-    case 'rest-simple': performSimpleRest(); break;
-    case 'rest-full': performFullRest(); broadcastSheetStatuses(S); break;
+    case 'switch-tab': closeCtxMenu({silent:true}); UI.mobileHdrOpen=false; UI.confirmResetTabLayout=''; S.activeTab=el.dataset.tab; UI.openPwMenu=''; UI.confirmDelId=null; UI.confirmDelExSecId=null; saveLastActiveTab(S.charId,S.activeTab); applyTheme(); renderHeader(); renderMain(); save(false); break;
+    case 'wg-toggle-mode': {
+      const tab=String(el.dataset.tab||'').trim(), wid=String(el.dataset.wid||'').trim();
+      if(tab&&wid) toggleWidgetMode(tab,wid);
+      break;
+    }
+    case 'wg-tab-mode': {
+      const tab=String(el.dataset.tab||'').trim(), mode=el.dataset.mode==='view'?'view':'edit';
+      if(tab) setAllTabWidgetsMode(tab,mode);
+      break;
+    }
+    case 'wg-menu': {
+      const tab=String(el.dataset.tab||'').trim(), wid=String(el.dataset.wid||'').trim();
+      if(tab&&wid) openWidgetGearMenu(el,tab,wid);
+      break;
+    }
+    case 'wg-catalog': {
+      const tab=String(el.dataset.tab||'').trim();
+      if(tab) openWidgetCatalogMenu(el,tab);
+      break;
+    }
+    case 'wg-reset-ask': {
+      UI.confirmResetTabLayout=String(el.dataset.tab||'').trim();
+      renderMain();
+      break;
+    }
+    case 'wg-reset-cancel': {
+      UI.confirmResetTabLayout='';
+      renderMain();
+      break;
+    }
+    case 'wg-grid-toggle': {
+      toggleGridVisible();
+      break;
+    }
+    case 'wg-reset-confirm': {
+      const tab=String(el.dataset.tab||'').trim();
+      if(tab) resetTabLayout(tab);
+      break;
+    }
+    case 'toggle-inv-edit-exp': {
+      const iid=String(el.dataset.id||'').trim();
+      if(!iid) break;
+      if(!UI.invEditExp) UI.invEditExp={};
+      UI.invEditExp[iid]=!UI.invEditExp[iid];
+      renderMain();
+      break;
+    }
+    case 'toggle-opt-status': {
+      const k=String(el.dataset.key||'').trim();
+      if(!OPTIONAL_STATUS_KEYS.includes(k)) break;
+      const cur=getEnabledOptionalStatusKeys(S).includes(k);
+      const def=STATUS_DEFS.find(d=>d.k===k);
+      setOptionalStatusEnabled(k,!cur,S);
+      if(cur&&S.statusEffects?.[k]?.active){
+        withPoolSync(()=>{ S.statusEffects[k].active=false; S.statusEffects[k].failCount=0; });
+        detachStatusTimer(k,S);
+      }
+      invalidateModsCache(); syncDiceFromSheet(); renderMain(); renderHeader(); if(UI.modal==='customStatusTemplates') renderModal(); if(D.open) renderDice(); save();
+      toast(!cur?`✓ Vorlage „${def?.name||k}“ zum Charakterbogen hinzugefügt!`:`Vorlage „${def?.name||k}“ aus diesem Bogen entfernt.`);
+      break;
+    }
+    case 'open-status-add-menu': {
+      const totalTplCnt=OPTIONAL_STATUS_KEYS.length+CUSTOM_STATUS_TEMPLATES.length;
+      const items=[
+        {type:'label',label:'Statuseffekte & Vorlagen'},
+        {icon:'📋',label:`Vorlagen importieren (${totalTplCnt})`,sub:'Unruhe, Nass, Schock, Frost, Regeneration, Schutz, Blenden …',action:'open-cust-st-templates'},
+        {icon:'✨',label:'+ Neuen Statuseffekt erstellen',sub:'Eigenen Statuseffekt mit Text oder Regel-Bausteinen bauen',action:'open-cust-st-editor',dataset:{key:''}},
+        {sep:true},
+        {icon:'📥',label:'Statuseffekte aus JSON importieren',action:'import-cust-st'},
+        ...((Array.isArray(S.customStatusDefs)&&S.customStatusDefs.length)?[{icon:'📤',label:'Eigene Statuseffekte exportieren',action:'export-cust-st'}]:[])
+      ];
+      openCtxMenu({key:'status-add-menu',title:'✨ Statuseffekte konfigurieren',anchorEl:el,align:'right',minWidth:285,showClose:true,items});
+      break;
+    }
+    case 'rest-simple': performSimpleRest(); broadcastSheetResources(S, { force: true }); break;
+    case 'rest-full': performFullRest(); broadcastSheetStatuses(S); broadcastSheetResources(S, { force: true }); break;
     case 'set-phase':{
       if(CLOUD.viewingRemote){toast('👁️ Im Ansichtsmodus kann die Phase nicht geändert werden.');break;}
       const next=el.dataset.phase==='flut'?'flut':'ebbe';
@@ -644,10 +725,10 @@ document.addEventListener('click',async e=>{
     }
     case 'toggle-ini-automode': {
       S.iniAutoMode = S.iniAutoMode === 'manual' ? 'deploy_only' : 'manual';
-      renderMain(); save();
+      renderMain(); renderHeader(); updateInitiativeUI(); save();
       toast(S.iniAutoMode === 'manual'
-        ? '✋ Initiative-Modus: Komplett manuell (Ini ändert nichts mehr am Bogen)'
-        : '⚡ Initiative-Modus: Nur über Einsatz/Wurf gesetzte Timer & Trigger laufen automatisch');
+        ? '✋ Alle automatischen Initiative-Tracker AUS: Du steuerst alles manuell!'
+        : '⚡ Automatische Initiative-Tracker AN: Phase, Timer & Trigger laufen automatisch.');
       break;
     }
     case 'detach-status-timer': {
@@ -793,7 +874,14 @@ document.addEventListener('click',async e=>{
       if(!Array.isArray(S.customStatusDefs)) S.customStatusDefs=[];
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
       const existingNames=new Set(S.customStatusDefs.map(d=>String(d?.name||'').trim().toLowerCase()));
+      const enabledOpt=new Set(getEnabledOptionalStatusKeys(S));
       let added=0;
+      OPTIONAL_STATUS_KEYS.forEach(k=>{
+        if(!enabledOpt.has(k)){
+          setOptionalStatusEnabled(k,true,S);
+          added++;
+        }
+      });
       CUSTOM_STATUS_TEMPLATES.forEach(tpl=>{
         if(existingNames.has(String(tpl.name||'').trim().toLowerCase())) return;
         const nid=uid();
@@ -807,7 +895,7 @@ document.addEventListener('click',async e=>{
       UI.statusExtOpen=true;
       invalidateModsCache();
       renderMain(); renderModal(); save();
-      toast(added?`✓ ${added} Statuseffekt-Vorlage(n) hinzugefügt!`:`Alle ${CUSTOM_STATUS_TEMPLATES.length} Vorlagen sind bereits vorhanden.`);
+      toast(added?`✓ ${added} Statuseffekt-Vorlage(n) hinzugefügt!`:`Alle ${OPTIONAL_STATUS_KEYS.length+CUSTOM_STATUS_TEMPLATES.length} Vorlagen sind bereits vorhanden.`);
       break;
     }
     case 'cst-set': {
@@ -1229,12 +1317,24 @@ document.addEventListener('click',async e=>{
     case 'open-eqsec-color': if(!S.equipSecMeta)S.equipSecMeta=makeEqSecMeta(); openDualColorModal('eqsec',el.dataset.sec,el.dataset.cmode); break;
     case 'open-camp-color': if(CLOUD.isAdmin) openDualColorModal('camp',el.dataset.id,el.dataset.cmode); break;
     case 'switch-col-mode': {
-      UI.colMode=el.dataset.cmode==='bg'?'bg':'text';
-      const it=getColTargetObj(), cur=UI.colMode==='bg'?it?.bgColor:it?.color;
-      UI.colDraft=isHex(cur)?cur:(UI.colMode==='bg'?'#1e293b':'#38bdf8');
+      UI.colMode=el.dataset.cmode==='bg'?'bg':(el.dataset.cmode==='badge'?'badge':'text');
+      const it=getColTargetObj(), cur=UI.colMode==='bg'?it?.bgColor:(UI.colMode==='badge'?it?.badgeColor:it?.color);
+      UI.colDraft=isHex(cur)?cur:(UI.colMode==='bg'?'#1e293b':(UI.colMode==='badge'?'#f59e0b':'#38bdf8'));
+      if(UI.colMode==='badge'){
+        UI.colBadgeNoColor=Boolean(!isHex(it?.badgeColor)&&String(it?.badgeIcon||'').trim());
+        UI.colBadgeIconDraft=String(it?.badgeIcon||'');
+      }
       renderModal(); break;
     }
-    case 'col-preset': UI.colDraft=el.dataset.col; renderModal(); break;
+    case 'col-badge-icon': {
+      UI.colBadgeIconDraft=String(el.dataset.icon||'').slice(0,4);
+      renderModal(); break;
+    }
+    case 'col-badge-nocolor': {
+      UI.colBadgeNoColor=!UI.colBadgeNoColor;
+      renderModal(); break;
+    }
+    case 'col-preset': UI.colDraft=el.dataset.col; UI.colBadgeNoColor=false; renderModal(); break;
     case 'reset-sec-val': {
       const tgt=String(el.dataset.target||UI.colTarget||'').trim();
       let msg='';
@@ -1276,9 +1376,11 @@ document.addEventListener('click',async e=>{
       else if(DUAL_COL_TARGETS.has(UI.colTarget)){
         const it=getColTargetObj();
         if(it){
-          if(UI.colMode==='bg')it.bgColor='';else it.color='';
+          if(UI.colMode==='badge'){it.badgeColor='';it.badgeIcon='';}
+          else if(UI.colMode==='bg')it.bgColor='';
+          else it.color='';
           if(UI.colTarget==='eq'){
-            if(UI.colPwKind==='inv'&&it.linkedEq){const src=findEqItem(it.linkedEq.kind,it.linkedEq.id);if(src){if(UI.colMode==='bg')src.bgColor='';else src.color='';}}
+            if(UI.colPwKind==='inv'&&it.linkedEq){const src=findEqItem(it.linkedEq.kind,it.linkedEq.id);if(src){if(UI.colMode==='badge'){src.badgeColor='';src.badgeIcon='';}else if(UI.colMode==='bg')src.bgColor='';else src.color='';}}
             syncEquipmentToInventory(S);
           }
         }
@@ -1286,7 +1388,7 @@ document.addEventListener('click',async e=>{
         UI.modal=null;
         if(wasCamp){saveRegistryLocal();syncCloudRegistry(true);}else save();
         renderMain();renderModal();
-        toast(UI.colMode==='bg'?'Standard-Fensterfarbe wiederhergestellt':'Standard-Textfarbe wiederhergestellt');break;
+        toast(UI.colMode==='badge'?'Farb-Badge entfernt':(UI.colMode==='bg'?'Standard-Fensterfarbe wiederhergestellt':'Standard-Textfarbe wiederhergestellt'));break;
       }
       else if(UI.colTarget==='cres') UI.colDraft='#c084fc';
       else if(String(UI.colTarget||'').startsWith('ex_')) UI.colDraft='#34d399';
@@ -1298,9 +1400,22 @@ document.addEventListener('click',async e=>{
       else if(DUAL_COL_TARGETS.has(UI.colTarget)){
         const it=getColTargetObj();
         if(it){
-          if(UI.colMode==='bg')it.bgColor=fin;else it.color=fin;
+          if(UI.colMode==='badge'){
+            const ico=String($('colBadgeIconInp')?$('colBadgeIconInp').value:UI.colBadgeIconDraft||'').trim().slice(0,4);
+            const bCol=UI.colBadgeNoColor?'':fin;
+            it.badgeColor=bCol;
+            it.badgeIcon=ico;
+          }else if(UI.colMode==='bg') it.bgColor=fin;
+          else it.color=fin;
           if(UI.colTarget==='eq'){
-            if(UI.colPwKind==='inv'&&it.linkedEq){const src=findEqItem(it.linkedEq.kind,it.linkedEq.id);if(src){if(UI.colMode==='bg')src.bgColor=fin;else src.color=fin;}}
+            if(UI.colPwKind==='inv'&&it.linkedEq){
+              const src=findEqItem(it.linkedEq.kind,it.linkedEq.id);
+              if(src){
+                if(UI.colMode==='badge'){src.badgeColor=it.badgeColor;src.badgeIcon=it.badgeIcon;}
+                else if(UI.colMode==='bg') src.bgColor=fin;
+                else src.color=fin;
+              }
+            }
             syncEquipmentToInventory(S);
           }
         }
@@ -1308,7 +1423,7 @@ document.addEventListener('click',async e=>{
         UI.modal=null;
         if(wasCamp){saveRegistryLocal();syncCloudRegistry(true);}else save();
         renderMain();renderModal();
-        toast(UI.colMode==='bg'?'Fensterfarbe gespeichert':'Textfarbe gespeichert');
+        toast(UI.colMode==='badge'?'Farb-Badge gespeichert':(UI.colMode==='bg'?'Fensterfarbe gespeichert':'Textfarbe gespeichert'));
       }
       else{
         if(UI.colTarget==='cres') S.customRes.color=fin;
@@ -1513,7 +1628,7 @@ document.addEventListener('click',async e=>{
       if(!sk) break;
       const startNormalSkillRoll=()=>{
         const ak=sk.linkedAttr||'PR',av=getAttrTot(ak),b=getSkBonus(sk);
-        D.weaponId=null;D.shieldId=null;D.powerKind=null;D.powerId=null;D.wRollCat='Normaler Test';D.dualWieldOvr='auto';D.skillId=sk.id;D.attrKey=ak;D.prepPaused=false;D.critOff=0;D.sitActive={};
+        D.weaponId=null;D.shieldId=null;D.powerKind=null;D.powerId=null;D.wRollCat='Normaler Test';D.dualWieldOvr='off';D.skillId=sk.id;D.attrKey=ak;D.prepPaused=false;D.critOff=0;D.sitActive={};
         D.cMode='breakdown';D.cAttr=av;
         if(['0','10','15','20','30'].includes(String(b))){D.cSkill=String(b);}else{D.cSkill='custom';D.cCustom=b;}
         D.cDirect=av+b;
@@ -1594,6 +1709,7 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'dice-roll-all-power-tests': executeAllPowerTests(); break;
+    case 'dice-roll-dual-wield': executeDualWieldBothRolls(); break;
     case 'combat-roll-save-test': rollCombatHitSaveTest(toInt(el.dataset.hidx,0), el.dataset.specid||'__all__'); break;
     case 'dice-clear-power': selectDicePower('__none__'); break;
     case 'set-dice-dw-ovr': {
@@ -2967,8 +3083,8 @@ document.addEventListener('click',async e=>{
       if(S.equipSecMeta?.ammos) S.equipSecMeta.ammos.collapsed=false;
       renderMain(); if(UI.modal==='ammoList') renderModal(); save(); break;
     }
-    case 'show-ammo-panel': S.ammoPanel=true; if(S.equipSecMeta?.ammos) S.equipSecMeta.ammos.collapsed=false; renderMain(); save(false); break;
-    case 'hide-ammo-panel': S.ammoPanel=false; renderMain(); save(false); break;
+    case 'show-ammo-panel': S.ammoPanel=true; if(S.equipSecMeta?.ammos) S.equipSecMeta.ammos.collapsed=false; setWidgetVisible('equipment','eq_ammos',true); break;
+    case 'hide-ammo-panel': S.ammoPanel=false; setWidgetVisible('equipment','eq_ammos',false); break;
     case 'quick-new-ammo': {
       S.ammoPanel=true;
       const na=makeAmmo(`Munition #${S.ammos.length+1}`,20);
@@ -3163,14 +3279,8 @@ document.addEventListener('click',async e=>{
           w.hand='';
           if(h==='both') w.grip='';
         }else{
-          w.equipped=true;
           w.hand=h;
           w.grip=h==='both'?'2h':'1h';
-          if(h==='main'||h==='off'){
-            (S.weapons||[]).forEach(o=>{
-              if(o&&o.id!==w.id&&o.hand===h) o.hand='';
-            });
-          }
         }
         invalidateModsCache(); syncDiceFromSheet();
         renderMain(); if(D.open) renderDice(); save();
@@ -3569,6 +3679,7 @@ document.addEventListener('click',async e=>{
     case 'ini-set-phase-end': focusPhaseEnd(el.dataset.camp||getActiveInitiativeCampaignId()); break;
     case 'ini-set-active': setInitiativeActiveEntry(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-reset-round': resetInitiativeRound(el.dataset.camp||getActiveInitiativeCampaignId()); break;
+    case 'ini-toggle-tide': toggleInitiativeEntryTide(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-toggle-hidden': toggleInitiativeEntryHidden(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-remove': removeInitiativeEntry(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-target-dice': {
@@ -5950,6 +6061,66 @@ document.addEventListener('click',async e=>{
       toast(`📤 ${kind==='augment'?'Augment':'Kraft'} „${pack.name}“ exportiert!`);
       break;
     }
+    case 'open-pw-text-export': {
+      const scope=['all','filtered','section','item'].includes(el.dataset.scope)?el.dataset.scope:'all';
+      const prev=UI.pwTextExport||{includeAugs:true,includeBasis:false,showFormulas:false,showCosts:true};
+      const nonBasisCnt=(S.powers||[]).filter(p=>p&&p.tier!=='basisaktion').length+(S.augments||[]).length;
+      UI.pwTextExport={
+        scope,
+        sectionId:scope==='section'?String(el.dataset.id||''):(prev.sectionId||''),
+        kind:scope==='item'?(el.dataset.kind==='augment'?'augment':'power'):(prev.kind||'power'),
+        id:scope==='item'?String(el.dataset.id||''):(prev.id||''),
+        includeAugs:prev.includeAugs!==false,
+        includeBasis:nonBasisCnt===0?true:Boolean(prev.includeBasis),
+        showFormulas:Boolean(prev.showFormulas),
+        showCosts:prev.showCosts!==false
+      };
+      UI.modal='powerTextExport';
+      renderModal();
+      break;
+    }
+    case 'pw-txtexp-scope': {
+      if(!UI.pwTextExport) UI.pwTextExport={scope:'all',sectionId:'',kind:'power',id:'',includeAugs:true,includeBasis:false,showFormulas:false,showCosts:true};
+      const sc=String(el.dataset.scope||'all');
+      if(['all','filtered','section','item'].includes(sc)) UI.pwTextExport.scope=sc;
+      renderModal();
+      break;
+    }
+    case 'pw-txtexp-toggle': {
+      if(!UI.pwTextExport) UI.pwTextExport={scope:'all',sectionId:'',kind:'power',id:'',includeAugs:true,includeBasis:false,showFormulas:false,showCosts:true};
+      const f=String(el.dataset.field||'');
+      if(['includeAugs','includeBasis','showFormulas','showCosts'].includes(f)){
+        UI.pwTextExport[f]=Boolean(el.checked);
+        renderModal();
+      }
+      break;
+    }
+    case 'copy-pw-text-export': {
+      const ta=$('pwTextExportArea');
+      const txt=ta?ta.value:formatPowersAsPlainText(UI.pwTextExport||{}).text;
+      if(!txt){toast('ℹ️ Kein Text zum Kopieren vorhanden.');break;}
+      const fallbackCopy=()=>{
+        if(ta){ta.focus();ta.select();try{document.execCommand('copy');toast('📋 Kräfte-Text in die Zwischenablage kopiert!');return;}catch{}}
+        toast('⚠️ Konnte nicht automatisch kopieren – bitte Text markieren und kopieren.');
+      };
+      if(navigator.clipboard?.writeText){
+        navigator.clipboard.writeText(txt).then(()=>toast('📋 Kräfte-Text in die Zwischenablage kopiert!')).catch(fallbackCopy);
+      }else{
+        fallbackCopy();
+      }
+      break;
+    }
+    case 'download-pw-text-export': {
+      const res=formatPowersAsPlainText(UI.pwTextExport||{});
+      const blob=new Blob([res.text],{type:'text/plain;charset=utf-8'});
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);
+      a.download=res.filename||'kraefte.txt';
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+      toast(`💾 Text-Export „${a.download}“ gespeichert!`);
+      break;
+    }
     case 'pwlib-pick-file': $('filePwImport')?.click(); break;
     case 'new-sheet-ask': UI.confirmNew=true; renderModal(); break;
     case 'new-sheet-no': UI.confirmNew=false; renderModal(); break;
@@ -5960,6 +6131,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('focusin',e=>{if(e.target.dataset?.cres==='name') e.target.dataset.prevCres=cresName();if(e.target.dataset?.exsec?.endsWith(':name')){const id=e.target.dataset.exsec.split(':')[0],ex=(S.extraSecList||[]).find(x=>x.id===id);if(ex)e.target.dataset.prevExName=getExtraSecName(ex);}if(e.target.dataset?.sk?.endsWith(':name')){const id=e.target.dataset.sk.split(':')[0],sk=S.skills.find(x=>x.id===id);if(sk)e.target.dataset.prevSkName=String(sk.name||'').trim();}if(e.target.dataset?.pwf?.endsWith(':name')){const [kind,id]=e.target.dataset.pwf.split(':'),it=findPwItem(kind,id);if(it)e.target.dataset.prevName=String(it.name||'');}});
 
 document.addEventListener('input',e=>{
+  if(handleWgGridSliderInput(e.target)) return;
   if(e.target?.dataset?.atagField&&UI.editArmorTagDraft){
     const f=e.target.dataset.atagField;
     if(f==='name'||f==='desc') UI.editArmorTagDraft[f]=e.target.value;
@@ -6358,13 +6530,39 @@ document.addEventListener('input',e=>{
     save();
     return;
   }
+  if(el.id==='colBadgeIconInp'){
+    UI.colBadgeIconDraft=String(el.value||'').slice(0,4);
+    const pb=$('colPrevBox');
+    if(pb){
+      const wrap=pb.querySelector('span');
+      const txtEl=$('colPrevTxt');
+      if(wrap&&txtEl){
+        wrap.querySelectorAll('.item-mark-badge,.item-mark-pill').forEach(n=>n.remove());
+        const bCol=UI.colBadgeNoColor?'':(isHex(UI.colDraft)?UI.colDraft:'');
+        const ico=UI.colBadgeIconDraft.trim();
+        if(bCol||ico){
+          const sp=document.createElement('span');
+          if(!ico){sp.className='item-mark-pill';sp.style.setProperty('--mb',bCol);}
+          else{sp.className='item-mark-badge'+(bCol?' has-col':'');if(bCol)sp.style.setProperty('--mb',bCol);sp.textContent=ico;}
+          wrap.insertBefore(sp,txtEl);
+        }
+      }
+    }
+    return;
+  }
   if(el.id==='colPickerInp'||el.id==='colHexInp'){
     let v=el.value.trim();if(el.id==='colHexInp'&&v&&!v.startsWith('#'))v='#'+v;
     if(isHex(v)){
       UI.colDraft=v;
+      UI.colBadgeNoColor=false;
       if(el.id==='colPickerInp'&&$('colHexInp'))$('colHexInp').value=v.toUpperCase();
       if(el.id==='colHexInp'&&$('colPickerInp'))$('colPickerInp').value=v;
-      if(DUAL_COL_TARGETS.has(UI.colTarget)&&UI.colMode==='bg'){if($('colPrevBox'))$('colPrevBox').style.background=`color-mix(in srgb,${v} 38%,var(--surf))`;}
+      if(DUAL_COL_TARGETS.has(UI.colTarget)&&UI.colMode==='badge'){
+        if($('colPrevBox'))$('colPrevBox').style.borderLeft=`5px solid ${v}`;
+        const mb=$('colPrevBox')?.querySelector('.item-mark-badge,.item-mark-pill');
+        if(mb){mb.classList.add('has-col');mb.style.setProperty('--mb',v);}
+      }
+      else if(DUAL_COL_TARGETS.has(UI.colTarget)&&UI.colMode==='bg'){if($('colPrevBox'))$('colPrevBox').style.background=`color-mix(in srgb,${v} 38%,var(--surf))`;}
       else if($('colPrevTxt'))$('colPrevTxt').style.color=v;
       if($('colPrevHex'))$('colPrevHex').textContent=v.toUpperCase();
     }
@@ -7005,6 +7203,8 @@ document.addEventListener('input',e=>{
 
 let activePnResize=null;
 document.addEventListener('pointerdown',e=>{
+  if(handleWgDragPointerDown(e)) return;
+  if(handleWgResizePointerDown(e)) return;
   const pnBox=e.target?.closest?.('[data-pn-boxh]');
   if(pnBox){
     activePnResize={el:pnBox,key:String(pnBox.dataset.pnBoxh||'').trim(),startH:pnBox.offsetHeight};
@@ -7079,6 +7279,18 @@ $('fileTokenMarker')?.addEventListener('change',e=>{
   e.target.value='';
 });
 document.addEventListener('change',e=>{
+  if(e.target?.dataset?.pwTxtexpSel&&UI.pwTextExport){
+    const mode=e.target.dataset.pwTxtexpSel;
+    if(mode==='section'){
+      UI.pwTextExport.sectionId=String(e.target.value||'');
+    }else if(mode==='item'){
+      const [k,...rest]=String(e.target.value||'').split(':');
+      UI.pwTextExport.kind=k==='augment'?'augment':'power';
+      UI.pwTextExport.id=rest.join(':');
+    }
+    renderModal();
+    return;
+  }
   if(e.target?.dataset?.atagMod&&UI.editArmorTagDraft&&Array.isArray(UI.editArmorTagDraft.mods)){
     const [idxRaw,f]=e.target.dataset.atagMod.split(':');
     const mod=UI.editArmorTagDraft.mods[toInt(idxRaw,-1)];
@@ -8216,7 +8428,7 @@ document.addEventListener('submit',e=>{
   }
 });
 
-const isAnyDragging=()=>Boolean(dragPwId||dragAugId||dragSecId||dragSkSecId||dragSkId||dragChrPw||dragChrSec||dragEqSec||dragEqItem||dragInvSecId||dragInvItemId||dragCampId||dragCnPageId||dragCnFolderId||dragEnemyId||dragToken);
+const isAnyDragging=()=>Boolean(isWgDragging()||dragPwId||dragAugId||dragSecId||dragSkSecId||dragSkId||dragChrPw||dragChrSec||dragEqSec||dragEqItem||dragInvSecId||dragInvItemId||dragCampId||dragCnPageId||dragCnFolderId||dragEnemyId||dragToken);
 function stopDragAutoScroll(){
   dragMouseY=null;
   if(dragScrollRaf){cancelAnimationFrame(dragScrollRaf);dragScrollRaf=null;}
@@ -8317,6 +8529,7 @@ document.addEventListener('wheel',ev=>{
 
 document.addEventListener('dragstart',e=>{
   dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope=''; dragToken='';
+  if(handleWgDragStart(e)){dragMouseY=e.clientY;startDragAutoScroll();return;}
   const tmEl=e.target.closest?.('[data-drag-tmarker]');
   if(tmEl&&UI.modal==='tokenMarkers'&&canManageIconsOrMarkers()){
     if(e.target.closest('input,button')){e.preventDefault();return;}
@@ -8418,6 +8631,7 @@ function placeInvSection(secId,newParentId,beforeSecId,afterSecId){
   return true;
 }
 document.addEventListener('dragend',()=>{
+  handleWgDragEnd();
   stopDragAutoScroll();
   clearPwSecDropIndicators();
   document.querySelectorAll('.sk-drop-over').forEach(x=>x.classList.remove('sk-drop-over'));
@@ -8429,6 +8643,7 @@ document.addEventListener('dragend',()=>{
   dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragToken='';
 });
 document.addEventListener('dragover',e=>{
+  if(handleWgDragOver(e)){dragMouseY=e.clientY;startDragAutoScroll();return;}
   if(dragEnemyId){
     const dropFld=e.target?.closest?.('[data-enemy-folder-drop]');
     if(dropFld && (dropFld.dataset.dropScope||'__templates__')===dragEnemyScope){
@@ -8700,6 +8915,7 @@ document.addEventListener('dragleave',e=>{
   ['[data-sk-row]','[data-chr-pw]','[data-drop-cnpage]'].forEach(sel=>{const x=e.target.closest?.(sel);if(x)x.classList.remove('sk-drop-over');});
 });
 document.addEventListener('drop',e=>{
+  if(handleWgDrop(e)){stopDragAutoScroll();return;}
   if(dragEnemyId){
     document.querySelectorAll('[data-enemy-folder-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400','bg-amber-500/25'));
     document.querySelectorAll('[data-drag-enemy].opacity-60').forEach(el=>el.classList.remove('opacity-60'));
@@ -9892,6 +10108,7 @@ if(forceMap&&!CLOUD.currentUser){
 }else if(forceMap||forceEditor){
   UI.mapOpen=true; UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null;
   document.body.classList.add('map-mode');
+  setPageFavicon('map');
   applySessionTheme({allowSheetFallback:false});
 
   import('./map.js').then((m)=>m.bootMap(params)).catch(()=>toast(forceEditor?'Editor konnte nicht geladen werden.':'Karte konnte nicht geladen werden.'));

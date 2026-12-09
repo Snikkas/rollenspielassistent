@@ -1905,7 +1905,7 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
     }
   });
   if(w&&cat==='Trefferwurf'){
-    const dwOvr=String(ctx.dualWieldOvr||'auto');
+    const dwOvr=String(ctx.dualWieldOvr||'off');
     if(dwOvr==='main'||dwOvr==='offhand'){
       const dVal=dwOvr==='offhand'?2:1;
       const hLbl=dwOvr==='offhand'?'Nebenhand (Manuell)':'Haupthand (Manuell)';

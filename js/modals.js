@@ -2,14 +2,14 @@ import {
   ATTRS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, STATUS_DUR_TYPES, CUSTOM_STATUS_TEMPLATES, SYSTEM_ICON_DEFS, SEC_META, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, simpleHash, safeStorageSet
+  $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, simpleHash, safeStorageSet, renderItemBadgeHtml, ITEM_BADGE_ICONS
 } from './utils.js';
 import {
   hooks
 } from './ui-hooks.js';
 import { renderAccountStatsBody, isCharLobbyVisible } from './account.js';
 import {
-  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, describeArmorTagModsShort, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
+  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
 } from './state.js';
 import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem
@@ -29,6 +29,9 @@ import {
 import {
   evalCustomStatusMaxStacks, evalCustomStatusTriggerVal
 } from './fx.js';
+import {
+  formatPowersAsPlainText, hasActivePwFilter
+} from './tabs/powers.js';
 
 export function openUserProfile(targetUser){
   if(ensureAllRegistryUsers()) saveRegistryLocal();
@@ -868,7 +871,7 @@ export function renderHeader(){
 }
 
 export const getColTargetObj=()=>UI.colTarget==='pw'?findPwItem(UI.colPwKind,UI.colPwId):UI.colTarget==='sec-folder'?S.powerSections.find(s=>s.id===UI.colPwId):UI.colTarget==='sksec-folder'?S.skillSections.find(s=>s.id===UI.colPwId):UI.colTarget==='invsec-folder'?(S.invSections||[]).find(s=>s.id===UI.colPwId):UI.colTarget==='sk-item'?S.skills.find(s=>s.id===UI.colPwId):UI.colTarget==='eq'?findEqItem(UI.colPwKind,UI.colPwId):UI.colTarget==='chrsec'?S.chrSecMeta?.[UI.colPwId]:UI.colTarget==='camp'?getCampaigns().find(c=>c.id===UI.colPwId):UI.colTarget==='eqsec'?S.equipSecMeta?.[UI.colPwId]:null;
-export const openDualColorModal=(target,id,cmode,kind='')=>{UI.colTarget=target;UI.colPwKind=kind;UI.colPwId=id;UI.colMode=cmode==='bg'?'bg':'text';const it=getColTargetObj();if(!it)return;const cur=UI.colMode==='bg'?it.bgColor:it.color;UI.colDraft=isHex(cur)?cur:(UI.colMode==='bg'?'#1e293b':'#38bdf8');UI.modal='color';renderModal();};
+export const openDualColorModal=(target,id,cmode,kind='')=>{UI.colTarget=target;UI.colPwKind=kind;UI.colPwId=id;UI.colMode=cmode==='bg'?'bg':(cmode==='badge'?'badge':'text');const it=getColTargetObj();if(!it)return;const cur=UI.colMode==='bg'?it.bgColor:(UI.colMode==='badge'?it.badgeColor:it.color);UI.colDraft=isHex(cur)?cur:(UI.colMode==='bg'?'#1e293b':(UI.colMode==='badge'?'#f59e0b':'#38bdf8'));UI.colBadgeNoColor=Boolean(UI.colMode==='badge'&&!isHex(it.badgeColor)&&String(it.badgeIcon||'').trim());UI.colBadgeIconDraft=String(it.badgeIcon||'');UI.modal='color';renderModal();};
 export const modalShell=(title,sub,body,foot,maxW='max-w-2xl',extra='')=>`<div data-action="close-modal-bg" class="modal-backdrop"><div class="card modal-panel ${maxW} p-0 shadow-2xl"><div class="modal-hdr z-10 flex items-start sm:items-center justify-between gap-2 px-3.5 sm:px-5 pb-3 sm:pb-3.5 border-b bdr-line shrink-0" style="background:var(--surf2)">${(String(title||'').trim()||String(sub||'').trim())?`<div class="min-w-0 flex-1"><h2 class="text-base sm:text-lg font-extrabold break-words">${title}</h2>${sub?`<p class="text-xs t-mut break-words">${sub}</p>`:''}</div><div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0">${extra}<button type="button" data-action="close-modal" aria-label="Schließen" class="btn min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 py-1 px-2.5 font-black shrink-0">✕</button></div>`:`${extra?`<div class="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">${extra}</div>`:'<div class="flex-1 min-w-0"></div>'}<button type="button" data-action="close-modal" aria-label="Schließen" class="btn min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 py-1 px-2.5 font-black shrink-0">✕</button>`}</div><div class="modal-body p-3.5 sm:p-5 space-y-4 text-xs sm:text-sm min-w-0${String(foot||'').trim()?'':' safe-pb'}">${body}</div>${String(foot||'').trim()?`<div class="modal-foot z-10 px-3.5 sm:px-5 pt-3 border-t bdr-line flex flex-wrap items-center justify-end gap-2 shrink-0" style="background:var(--surf2)">${foot}</div>`:''}</div></div>`;
 
 export function formatPwLibImportToast(res,label=''){
@@ -2359,14 +2362,19 @@ export function renderModalBody(m,fromRenderAll=false){
   if(UI.modal==='color'){
     const isAttr=UI.colTarget==='attr', isPw=UI.colTarget==='pw', isSecF=UI.colTarget==='sec-folder', isSkSecF=UI.colTarget==='sksec-folder', isInvSecF=UI.colTarget==='invsec-folder', isSk=UI.colTarget==='sk-item', isEq=UI.colTarget==='eq', isEqSec=UI.colTarget==='eqsec', isChrSec=UI.colTarget==='chrsec', isCamp=UI.colTarget==='camp';
     const isSecStat=['lp','mlp','ini','ap','map','cres'].includes(UI.colTarget)||String(UI.colTarget||'').startsWith('ex_');
-    const hasDual=DUAL_COL_TARGETS.has(UI.colTarget), isBg=hasDual&&UI.colMode==='bg', col=isHex(UI.colDraft)?UI.colDraft:'#38bdf8';
+    const hasDual=DUAL_COL_TARGETS.has(UI.colTarget), isBg=hasDual&&UI.colMode==='bg', isBadge=hasDual&&UI.colMode==='badge', col=isHex(UI.colDraft)?UI.colDraft:'#38bdf8';
     const eqSecNames={weapons:'Kategorie: Waffen',ammos:'Kategorie: Munition',armors:'Kategorie: Rüstungen',inventory:'Kategorie: Inventar'};
     const chrSecNames={training:'Fenster: Training',skills:'Fenster: Fertigkeiten',powers:'Fenster: Kräfte & Augmente'};
     const pwIt=getColTargetObj();
     const baseName=isAttr?(ATTR_GROUPS.find(g=>g.k===UI.attrGroupSel)?.l||''):isPw?(pwIt?.name||(UI.colPwKind==='augment'?'Augment':'Kraft')):(isSecF||isSkSecF)?(pwIt?.name||'Sektion'):isInvSecF?(pwIt?.name||'Beutel / Sektion'):isSk?(pwIt?.name||'Fertigkeit'):isEq?(pwIt?.name||({weapon:'Waffe',ammo:'Munition',armor:'Rüstung',inv:'Gegenstand'}[UI.colPwKind]||'Eintrag')):isEqSec?(eqSecNames[UI.colPwId]||'Kategorie'):isChrSec?(chrSecNames[UI.colPwId]||'Chronik-Fenster'):isCamp?`Kampagne: ${pwIt?.name||'Kampagne'}`:(UI.colTarget==='cres'?cresName():String(UI.colTarget||'').startsWith('ex_')?getResLabel(UI.colTarget):SEC_META[UI.colTarget]);
-    const lbl=hasDual?`${baseName} • ${isBg?'Fensterfarbe (Hintergrund)':'Textfarbe (Name)'}`:baseName;
-    const prevStyle=isBg?`background:color-mix(in srgb,${esc(col)} 38%,var(--surf));border-color:color-mix(in srgb,${esc(col)} 75%,var(--bdr))`:`border-color:color-mix(in srgb,${esc(col)} 55%,var(--bdr))`;
-    const prevTxtStyle=isBg?(pwIt?.color?`color:${esc(pwIt.color)}`:''):`color:${esc(col)}`;
+    const lbl=hasDual?`${baseName} • ${isBadge?'Farb-Badge & Symbol (links)':isBg?'Fensterfarbe (Hintergrund)':'Textfarbe (Name)'}`:baseName;
+    const badgeDraftCol=(isBadge&&UI.colBadgeNoColor)?'':col;
+    const badgeDraftIco=isBadge?String(UI.colBadgeIconDraft||''):'';
+    const prevBadgeHtml=isBadge?renderItemBadgeHtml({badgeColor:badgeDraftCol,badgeIcon:badgeDraftIco}):'';
+    const prevStyle=isBadge
+      ?(badgeDraftCol?`border-left:5px solid ${esc(badgeDraftCol)}`:'')
+      :(isBg?`background:color-mix(in srgb,${esc(col)} 38%,var(--surf));border-color:color-mix(in srgb,${esc(col)} 75%,var(--bdr))`:`border-color:color-mix(in srgb,${esc(col)} 55%,var(--bdr))`);
+    const prevTxtStyle=isBadge?(pwIt?.color?`color:${esc(pwIt.color)}`:''):(isBg?(pwIt?.color?`color:${esc(pwIt.color)}`:''):`color:${esc(col)}`);
     let secResetPanelHtml='';
     if(isSecStat){
       const M=calcActiveMods();
@@ -2422,14 +2430,23 @@ export function renderModalBody(m,fromRenderAll=false){
       </div>
       <div class="text-[11px] font-extrabold t-mut uppercase tracking-wider pt-1">🎨 Farbe separat anpassen</div>`;
     }
-    m.innerHTML=modalShell(isSecStat?`⚙️ ${baseName} – Einstellungen`:'🎨 Farbe anpassen',isSecStat?'Standardwert neu berechnen oder Farbe individuell anpassen':lbl,
+    const badgeIconRowHtml=isBadge?`<div class="space-y-1.5 pt-1 border-t bdr-line">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-extrabold t-mut uppercase tracking-wider">Symbol / Emoji (optional)</span>
+        <button type="button" data-action="col-badge-nocolor" class="btn py-0.5 px-2 text-[10px] font-bold ${UI.colBadgeNoColor?'btn-pri':''}">${UI.colBadgeNoColor?'✓ Ohne Farbe':'Ohne Farbe'}</button>
+      </div>
+      <div class="grid grid-cols-8 gap-1">${ITEM_BADGE_ICONS.map(ic=>`<button type="button" data-action="col-badge-icon" data-icon="${esc(ic)}" class="btn h-8 p-0 text-sm ${badgeDraftIco===ic?'btn-pri':''}">${ic?esc(ic):'<span class="text-[10px] font-bold">Kein</span>'}</button>`).join('')}</div>
+      <div class="flex items-center gap-2"><span class="text-[11px] t-mut shrink-0">Eigenes Symbol:</span><input id="colBadgeIconInp" type="text" maxlength="4" value="${esc(badgeDraftIco)}" placeholder="z.B. 🗡️ oder A" class="inp flex-1 py-1 px-2 text-xs font-bold"/></div>
+    </div>`:'';
+    m.innerHTML=modalShell(isSecStat?`⚙️ ${baseName} – Einstellungen`:(isBadge?'🏷️ Farb-Badge & Symbol':'🎨 Farbe anpassen'),isSecStat?'Standardwert neu berechnen oder Farbe individuell anpassen':lbl,
       `${secResetPanelHtml}
       ${isAttr?`<div class="grid grid-cols-2 gap-1.5">${ATTR_GROUPS.map(g=>`<button type="button" data-action="sel-attr-grp" data-grp="${g.k}" class="btn text-xs ${UI.attrGroupSel===g.k?'btn-pri':''}"><span class="w-3 h-3 rounded-full" style="background:${S.attrColors[g.k]}"></span>${g.l}</button>`).join('')}</div>`:''}
-      ${hasDual?`<div class="grid grid-cols-2 gap-1.5"><button type="button" data-action="switch-col-mode" data-cmode="text" class="btn text-xs ${!isBg?'btn-pri':''}">🎨 Textfarbe (Name)</button><button type="button" data-action="switch-col-mode" data-cmode="bg" class="btn text-xs ${isBg?'btn-pri':''}">🪟 Fensterfarbe (Kasten)</button></div>`:''}
-      <div id="colPrevBox" class="subcard flex items-center justify-between px-3.5 py-2.5" style="${prevStyle}"><span id="colPrevTxt" class="font-extrabold text-sm" style="${prevTxtStyle}">${esc(baseName)}</span><span class="font-mono text-xs t-mut" id="colPrevHex">${esc(col.toUpperCase())}</span></div>
-      <div class="grid grid-cols-9 gap-2">${COL_PRESETS.map(c=>`<button type="button" data-action="col-preset" data-col="${c}" data-tip="${c==='#ffffff'?'Weiß (#FFFFFF)':c==='#000000'?'Schwarz (#000000)':c.toUpperCase()}" class="h-7 rounded-lg border-2 ${col.toLowerCase()===c.toLowerCase()?'border-sky-400 ring-2 ring-sky-400':'border-slate-500/45'}" style="background:${c}"></button>`).join('')}</div>
-      <div class="flex items-center gap-2.5"><input id="colPickerInp" type="color" value="${esc(col)}" class="w-11 h-10 shrink-0"/><input id="colHexInp" type="text" maxlength="7" value="${esc(col.toUpperCase())}" class="inp flex-1 font-mono font-extrabold uppercase"/></div>`,
-      `<button type="button" data-action="reset-col" class="btn mr-auto">↺ Standardfarbe</button><button type="button" data-action="close-modal" class="btn">Abbrechen</button><button type="button" data-action="save-col" class="btn btn-pri px-5">Farbe speichern</button>`,'max-w-md');
+      ${hasDual?`<div class="grid grid-cols-3 gap-1.5"><button type="button" data-action="switch-col-mode" data-cmode="badge" class="btn text-xs px-1.5 ${isBadge?'btn-pri':''}">🏷️ Badge</button><button type="button" data-action="switch-col-mode" data-cmode="text" class="btn text-xs px-1.5 ${!isBg&&!isBadge?'btn-pri':''}">🎨 Text</button><button type="button" data-action="switch-col-mode" data-cmode="bg" class="btn text-xs px-1.5 ${isBg?'btn-pri':''}">🪟 Fenster</button></div>`:''}
+      <div id="colPrevBox" class="subcard flex items-center justify-between gap-2 px-3.5 py-2.5" style="${prevStyle}"><span class="inline-flex items-center gap-2 min-w-0">${prevBadgeHtml}<span id="colPrevTxt" class="font-extrabold text-sm truncate" style="${prevTxtStyle}">${esc(baseName)}</span></span><span class="font-mono text-xs t-mut shrink-0" id="colPrevHex">${esc(isBadge&&UI.colBadgeNoColor?'—':col.toUpperCase())}</span></div>
+      <div class="grid grid-cols-9 gap-2">${COL_PRESETS.map(c=>`<button type="button" data-action="col-preset" data-col="${c}" data-tip="${c==='#ffffff'?'Weiß (#FFFFFF)':c==='#000000'?'Schwarz (#000000)':c.toUpperCase()}" class="h-7 rounded-lg border-2 ${(!isBadge||!UI.colBadgeNoColor)&&col.toLowerCase()===c.toLowerCase()?'border-sky-400 ring-2 ring-sky-400':'border-slate-500/45'}" style="background:${c}"></button>`).join('')}</div>
+      <div class="flex items-center gap-2.5"><input id="colPickerInp" type="color" value="${esc(col)}" class="w-11 h-10 shrink-0"/><input id="colHexInp" type="text" maxlength="7" value="${esc(col.toUpperCase())}" class="inp flex-1 font-mono font-extrabold uppercase"/></div>
+      ${badgeIconRowHtml}`,
+      `<button type="button" data-action="reset-col" class="btn mr-auto">${isBadge?'↺ Entfernen':'↺ Standardfarbe'}</button><button type="button" data-action="close-modal" class="btn">Abbrechen</button><button type="button" data-action="save-col" class="btn btn-pri px-5">${isBadge?'Badge speichern':'Farbe speichern'}</button>`,'max-w-md');
     return;
   }
   if(UI.modal==='list'){
@@ -2818,6 +2835,70 @@ export function renderModalBody(m,fromRenderAll=false){
       </div>`;
     }
     m.innerHTML=modalShell('📚 Kräfte-Bibliothek, Import &amp; Export','Pakete vom Server laden, lokale .json-Dateien importieren oder eigene Kräfte teilen.',`${modalTabs}${tabBody}`,`<button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`,'max-w-4xl');
+    return;
+  }
+  if(UI.modal==='powerTextExport'){
+    const opts=UI.pwTextExport||(UI.pwTextExport={scope:'all',sectionId:'',kind:'power',id:'',includeAugs:true,includeBasis:false,showFormulas:false,showCosts:true});
+    const fAct=hasActivePwFilter();
+    if(opts.scope==='filtered'&&!fAct) opts.scope='all';
+    const flatSecs=getPwSecOptionsFlat();
+    if(opts.scope==='section'&&!flatSecs.some(s=>s.id===opts.sectionId)){
+      opts.sectionId=flatSecs[0]?.id||'';
+    }
+    const allItems=[
+      ...(S.powers||[]).map(p=>({kind:'power',id:p.id,label:`✨ ${String(p.name||'Unbenannte Kraft').trim()}`})),
+      ...(S.augments||[]).map(a=>({kind:'augment',id:a.id,label:`🧩 ${String(a.name||'Unbenanntes Augment').trim()}`}))
+    ];
+    if(opts.scope==='item'&&!allItems.some(x=>x.kind===opts.kind&&x.id===opts.id)&&allItems.length){
+      opts.kind=allItems[0].kind;
+      opts.id=allItems[0].id;
+    }
+    const res=formatPowersAsPlainText(opts);
+    const lineCnt=res.text?res.text.split('\n').length:0;
+    const scopeBtns=[
+      ['all','📋 Alle Kräfte'],
+      ...(fAct?[['filtered','🔍 Aktiver Filter']]:[]),
+      ...(flatSecs.length?[['section','📁 Sektion']]:[]),
+      ...(allItems.length?[['item','✨ Einzelner Eintrag']]:[])
+    ].map(([sc,lbl])=>`<button type="button" data-action="pw-txtexp-scope" data-scope="${sc}" class="btn py-1 px-2.5 text-xs ${opts.scope===sc?'btn-pri font-extrabold':''}">${lbl}</button>`).join('');
+    const pickerHtml=opts.scope==='section'
+      ?`<div class="flex flex-wrap items-center gap-2 text-xs"><span class="font-bold t-mut">Sektion:</span><select data-pw-txtexp-sel="section" class="inp flex-1 min-w-[200px] py-1.5 px-2 text-xs font-bold">${flatSecs.map(s=>`<option value="${esc(s.id)}" ${opts.sectionId===s.id?'selected':''}>${esc(s.label)}</option>`).join('')}</select></div>`
+      :(opts.scope==='item'
+        ?`<div class="flex flex-wrap items-center gap-2 text-xs"><span class="font-bold t-mut">Eintrag:</span><select data-pw-txtexp-sel="item" class="inp flex-1 min-w-[200px] py-1.5 px-2 text-xs font-bold">${allItems.map(x=>`<option value="${esc(x.kind+':'+x.id)}" ${opts.kind===x.kind&&opts.id===x.id?'selected':''}>${esc(x.label)}</option>`).join('')}</select></div>`
+        :'');
+    const body=`<div class="space-y-3">
+      <div class="flex flex-wrap items-center gap-1.5">${scopeBtns}</div>
+      ${pickerHtml}
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs subcard p-2.5">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+          <input type="checkbox" data-action="pw-txtexp-toggle" data-field="includeAugs" ${opts.includeAugs!==false?'checked':''}/> Augmente einschließen
+        </label>
+        ${opts.scope!=='item'?`<label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+          <input type="checkbox" data-action="pw-txtexp-toggle" data-field="includeBasis" ${opts.includeBasis?'checked':''}/> Basisaktionen einbeziehen${res.basisHiddenCount>0&&!opts.includeBasis?` <span class="t-mut">(${res.basisHiddenCount} ausgeblendet)</span>`:''}
+        </label>`:''}
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+          <input type="checkbox" data-action="pw-txtexp-toggle" data-field="showCosts" ${opts.showCosts!==false?'checked':''}/> SP/MsP-Kosten anzeigen
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+          <input type="checkbox" data-action="pw-txtexp-toggle" data-field="showFormulas" ${opts.showFormulas?'checked':''}/> Formeln in Klammern zeigen
+        </label>
+      </div>
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] t-mut tabular">
+          <span><strong>${res.powerCount}</strong> ${res.powerCount===1?'Kraft':'Kräfte'} • <strong>${res.augCount}</strong> ${res.augCount===1?'Augment':'Augmente'}</span>
+          <span>${lineCnt} Zeilen • ${res.text.length} Zeichen</span>
+        </div>
+        <textarea id="pwTextExportArea" readonly rows="14" class="inp w-full font-mono text-xs leading-relaxed p-3 resize-y min-h-[240px] max-h-[55vh] bg-black/25 select-all">${esc(res.text)}</textarea>
+      </div>
+    </div>`;
+    const footer=`<div class="flex flex-wrap items-center justify-between gap-2 w-full">
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-action="copy-pw-text-export" class="btn btn-pri px-4 font-black">📋 Text kopieren</button>
+        <button type="button" data-action="download-pw-text-export" class="btn px-4 font-bold">💾 Als .txt speichern</button>
+      </div>
+      <button type="button" data-action="close-modal" class="btn px-5">Schließen</button>
+    </div>`;
+    m.innerHTML=modalShell('📄 Kräfte als Text exportieren','Gut lesbare Textübersicht zum Kopieren oder Weitergeben (z. B. an die Spielleitung).',body,footer,'max-w-3xl');
     return;
   }
   if(UI.modal==='feedback'){
@@ -3341,9 +3422,29 @@ export function renderCustomStatusEditorModalHtml(){
 
 export function renderCustomStatusTemplatesModalHtml(){
   const existingNames=new Set((S.customStatusDefs||[]).map(d=>String(d?.name||'').trim().toLowerCase()));
+  const enabledOpt=new Set(getEnabledOptionalStatusKeys(S));
+  const optDefs=STATUS_DEFS.filter(d=>d.extended);
+  const totalCnt=optDefs.length+CUSTOM_STATUS_TEMPLATES.length;
+  const optCardsHtml=optDefs.map(d=>{
+    const on=enabledOpt.has(d.k);
+    const ico=d.k==='unruhe'?'🌙':d.k==='nass'?'💧':'⚡';
+    const col=d.k==='unruhe'?'#a855f7':d.k==='nass'?'#38bdf8':'#f59e0b';
+    return `<div class="subcard p-3 border bdr-line flex flex-col justify-between gap-2.5" style="border-left:4px solid ${col}">
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
+          <span class="font-black text-sm">${ico} ${esc(d.name)}</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border border-amber-400/50 text-amber-300 bg-amber-500/12">System-Vorlage</span>
+        </div>
+        <p class="text-[11px] t-mut leading-relaxed">${esc(d.desc)}</p>
+        ${d.summaryBadge?`<div class="flex flex-wrap gap-1"><span class="px-1.5 py-0.5 rounded bg-black/25 border bdr-line text-[10px] font-bold">${esc(d.summaryBadge)}</span></div>`:''}
+      </div>
+      <button type="button" data-action="toggle-opt-status" data-key="${esc(d.k)}" class="btn w-full py-1.5 text-xs font-black ${on?'border-emerald-400/60 bg-emerald-500/15 text-emerald-200 hover:bg-rose-500/20 hover:text-rose-200 hover:border-rose-400/60':'btn-pri'}">${on?'✓ Im Bogen aktiv (klicken zum Entfernen)':'+ Vorlage hinzufügen'}</button>
+    </div>`;
+  }).join('');
   return `<div class="space-y-2.5">
-    <p class="text-xs t-mut leading-relaxed">Alle ${CUSTOM_STATUS_TEMPLATES.length} Vorlagen sind vollständig vorkonfiguriert und nach dem Hinzufügen frei bearbeitbar (inkl. 💚 Regeneration &amp; ❄️ Frost).</p>
+    <p class="text-xs t-mut leading-relaxed">Alle ${totalCnt} Vorlagen (inkl. 🌙 Unruhe, 💧 Nass, ⚡ Schock, 💚 Regeneration &amp; ❄️ Frost) lassen sich pro Charakterbogen einzeln importieren.</p>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      ${optCardsHtml}
       ${CUSTOM_STATUS_TEMPLATES.map(tpl=>{
         const exists=existingNames.has(String(tpl.name||'').trim().toLowerCase());
         const polTag=tpl.polarity==='pos'?'Positiv':tpl.polarity==='neutral'?'Neutral / Ressource':'Negativ';

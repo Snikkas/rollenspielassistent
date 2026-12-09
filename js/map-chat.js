@@ -28,12 +28,15 @@ export function diceLine(raw) {
 
 export function chatLineHtml(m, c) {
   const who = m.charName || m.user || 'Spieler';
+  const isGmMsg = !m.charId && /^spielleiter\b/i.test(String(who));
   const mine = Boolean(c.me) && String(m.user || '').toLowerCase() === String(c.me || '').toLowerCase();
   const isHidden = Boolean(m.hidden);
   const canHide = !isHidden && (Boolean(c.canControl) || mine);
   const menuOpen = canHide && Boolean(c.menuId) && c.menuId === m.id;
   const face = (c.speakers || []).find((s) => s.id && s.id === m.charId);
-  const ava = face?.img ? `<img class="map-chat-ava" src="${esc(face.img)}" alt="">` : '';
+  const ava = face?.img
+    ? `<img class="map-chat-ava" src="${esc(face.img)}" alt="">`
+    : (isGmMsg ? `<span class="map-chat-gm-ico" aria-hidden="true">👑</span>` : '');
   const actHtml = canHide
     ? `<div class="map-chat-act">
         <button type="button" class="map-chat-more" data-map="chat-more" data-id="${esc(m.id)}" title="Nachrichtenoptionen" aria-label="Nachrichtenoptionen" aria-expanded="${menuOpen ? 'true' : 'false'}">⋮</button>
@@ -43,19 +46,22 @@ export function chatLineHtml(m, c) {
   const body = isHidden
     ? `<p class="map-chat-hidden"><em>Versteckt</em></p>`
     : `<p>${esc(m.text || '')}</p>`;
-  return `<article class="map-chat-line ${m.kind === 'dice' ? 'dice' : ''} ${mine ? 'mine' : ''} ${isHidden ? 'hidden-msg' : ''}" data-msg-id="${esc(m.id || '')}"><div class="map-chat-head"><span class="map-chat-name">${ava}<strong>${esc(who)}</strong></span>${actHtml}</div>${body}</article>`;
+  return `<article class="map-chat-line ${m.kind === 'dice' ? 'dice' : ''} ${mine ? 'mine' : ''} ${isGmMsg ? 'gm' : ''} ${isHidden ? 'hidden-msg' : ''}" data-msg-id="${esc(m.id || '')}"><div class="map-chat-head"><span class="map-chat-name">${ava}<strong>${esc(who)}</strong></span>${actHtml}</div>${body}</article>`;
 }
 
 export function chatHtml(c) {
   const speakers = c.speakers || [];
-  const opts = speakers.map((s) => `<option value="${esc(s.id)}" ${s.id === c.speaker ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  const selectedId = speakers.some((s) => s.id === c.speaker) ? c.speaker : (speakers[0]?.id || '');
+  const opts = speakers.map((s) => `<option value="${esc(s.id)}" ${s.id === selectedId ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
    const rows = (c.msgs || []).filter((m) => c.diceOn || m.kind !== 'dice').map((m) => chatLineHtml(m, c)).join('');
-   const picked = (c.speakers || []).find((s) => s.id === c.speaker);
-   const pickAva = picked?.img ? `<img class="map-chat-ava" src="${esc(picked.img)}" alt="">` : '';
+   const picked = speakers.find((s) => s.id === selectedId);
+   const pickAva = picked?.img
+     ? `<img class="map-chat-ava" src="${esc(picked.img)}" alt="">`
+     : (picked?.isGm ? `<span class="map-chat-gm-ico" aria-hidden="true">👑</span>` : '');
    return `<div class="map-chat">
      <div id="mapChatLog" class="map-chat-log">${rows || '<p class="map-note">Noch keine Nachrichten.</p>'}</div>
      <form class="map-chat-form" data-map="chat-send">
-       <label class="map-chat-pick"><span class="map-note">Charakter</span><span class="map-chat-name">${pickAva}<select id="mapChatWho" class="inp">${opts || '<option value="">Kein Charakter in der Kampagne</option>'}</select></span></label>
+       <label class="map-chat-pick"><span class="map-note">${c.canControl ? 'Sprechen als' : 'Charakter'}</span><span class="map-chat-name">${pickAva}<select id="mapChatWho" class="inp">${opts || '<option value="">Kein Charakter in der Kampagne</option>'}</select></span></label>
        <textarea id="mapChatText" class="inp" rows="3" maxlength="400" placeholder="Nachricht (Enter: Senden, Shift/Strg+Enter: Umbruch)"></textarea>
        <button type="submit" class="btn btn-pri">Senden</button>
      </form>

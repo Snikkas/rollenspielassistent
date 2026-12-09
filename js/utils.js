@@ -62,7 +62,18 @@ export const stripHtml=s=>String(s??'').replace(/<br\s*\/?>/gi,'\n').replace(/<\
  }
 export const simpleHash=str=>{let h=2166136261;const s=String(str||'');for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36);};
 export const fastHash2=str=>{let h=5381;const s=String(str||'');for(let i=0;i<s.length;i++){h=((h<<5)+h)^s.charCodeAt(i);}return (h>>>0).toString(36);};
-export const cardColorStyle=it=>{const p=[];if(isHex(it?.bgColor)){p.push(`background:color-mix(in srgb,${it.bgColor} 34%,var(--surf))`);p.push(`border-color:color-mix(in srgb,${it.bgColor} 72%,var(--bdr))`);}if(isHex(it?.color))p.push(`border-left:4px solid ${it.color}`);return p.length?`style="${p.join(';')}"`:'';};
+export const ITEM_BADGE_ICONS=['','⭐','🔥','⚔️','🛡️','⚡','❄️','💚','💀','👁️','💎','🧪','🏹','🌀','📌','🎯','🌙','☀️','🧠','❤️','🔔','🔮','🗡️','📜'];
+export const cardColorStyle=it=>{const p=[];if(isHex(it?.bgColor)){p.push(`background:color-mix(in srgb,${it.bgColor} 34%,var(--surf))`);p.push(`border-color:color-mix(in srgb,${it.bgColor} 72%,var(--bdr))`);}if(isHex(it?.badgeColor)){p.push(`border-left:5px solid ${it.badgeColor}`);}else if(isHex(it?.color)){p.push(`border-left:4px solid ${it.color}`);}return p.length?`style="${p.join(';')}"`:'';};
+export const renderItemBadgeHtml=(it,{compact=false}={})=>{
+  const col=isHex(it?.badgeColor)?it.badgeColor:'';
+  const ico=String(it?.badgeIcon||'').trim().slice(0,4);
+  if(!col&&!ico) return '';
+  if(!ico){
+    return `<span class="item-mark-pill${compact?' is-compact':''}" style="--mb:${esc(col)}" aria-hidden="true"></span>`;
+  }
+  const styleAttr=col?` style="--mb:${esc(col)}"`:'';
+  return `<span class="item-mark-badge${col?' has-col':''}${compact?' is-compact':''}"${styleAttr} aria-hidden="true">${esc(ico)}</span>`;
+};
 export const sortTagDefs=arr=>[...(arr||[])].filter(t=>t&&String(t.name||'').trim()).map(t=>({name:String(t.name).trim(),desc:String(t.desc||'').trim()})).sort((a,b)=>a.name.localeCompare(b.name,'de'));
 export const hasTagX=name=>/\(\s*X\s*\)/i.test(String(name||''));
 export const fmtTagLabel=(name,x)=>hasTagX(name)?String(name).replace(/\(\s*X\s*\)/i,`(${x??1})`):String(name||'');
@@ -148,3 +159,35 @@ export function safeStorageSet(key, value, opts) {
     }
   }
 }
+
+const PAGE_FAVICONS = {
+  // Kampagnenkarte: gefaltete Karte
+  map: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/><path d="M6.5 9.5L12.5 7.5L19.5 10.5L25.5 8.5V22.5L19.5 24.5L12.5 21.5L6.5 23.5Z" fill="#0284c7" fill-opacity=".35" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><path d="M12.5 7.5V21.5M19.5 10.5V24.5" stroke="#7dd3fc" stroke-width="1.6"/><circle cx="16" cy="14" r="2.2" fill="#fbbf24"/></svg>`,
+  // Charakterbogen: aufgeschlagenes Buch
+  sheet: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#0f172a" stroke="#fbbf24" stroke-width="2"/><path d="M6.5 9.5C9.8 8.3 13.4 8.8 16 10.8C18.6 8.8 22.2 8.3 25.5 9.5V23.2C22.2 22 18.6 22.4 16 24.2C13.4 22.4 9.8 22 6.5 23.2Z" fill="#f59e0b" fill-opacity=".28" stroke="#fbbf24" stroke-width="1.8" stroke-linejoin="round"/><path d="M16 10.8V24.2" stroke="#fde68a" stroke-width="1.6"/><path d="M9.2 13.5H13.4M9.2 17H13.4M18.6 13.5H22.8M18.6 17H22.8" stroke="#fde68a" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+  // Lobby: kleines Schloss-Symbol (Burg mit Zinnen & Tor)
+  lobby: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#0f172a" stroke="#a78bfa" stroke-width="2"/><path d="M7.5 24.5V12.5H9.8V9.5H12.2V12.5H14.5V8.5H17.5V12.5H19.8V9.5H22.2V12.5H24.5V24.5Z" fill="#8b5cf6" fill-opacity=".35" stroke="#c4b5fd" stroke-width="1.7" stroke-linejoin="round"/><path d="M13.6 24.5V19.6C13.6 18.2 14.7 17.2 16 17.2C17.3 17.2 18.4 18.2 18.4 19.6V24.5Z" fill="#0f172a" stroke="#ddd6fe" stroke-width="1.4"/></svg>`,
+  // Startseite: kleines Profil-Icon
+  home: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#0f172a" stroke="#34d399" stroke-width="2"/><circle cx="16" cy="12" r="4.3" fill="#10b981" fill-opacity=".38" stroke="#6ee7b7" stroke-width="1.8"/><path d="M8.5 24.2C9.4 19.8 12.4 17.8 16 17.8C19.6 17.8 22.6 19.8 23.5 24.2" fill="#10b981" fill-opacity=".32" stroke="#6ee7b7" stroke-width="1.8" stroke-linecap="round"/></svg>`
+};
+
+let _activeFaviconKind = '';
+export function setPageFavicon(kind) {
+  const k = PAGE_FAVICONS[kind] ? kind : 'sheet';
+  if (_activeFaviconKind === k) return;
+  _activeFaviconKind = k;
+  try {
+    let link = document.querySelector('link[rel~="icon"]');
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.type = 'image/svg+xml';
+    link.dataset.faviconKind = k;
+    link.href = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(PAGE_FAVICONS[k]);
+  } catch (err) {
+    warnCatch('Favicon aktualisieren', err);
+  }
+}
+

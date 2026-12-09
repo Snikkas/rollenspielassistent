@@ -697,44 +697,21 @@ export function tickEntryFx(entry, kind, actorCharId = ''){
 
 export function cycleEntryTide(entry){
   if(!entry) return;
-  const tide = entry.tide === 'ebbe' ? 'ebbe' : 'flut';
+  const tide = entry.tide === 'flut' ? 'flut' : 'ebbe';
   if(tide === 'ebbe') entry.tide = 'flut';
   else if(entry.usedKraft) entry.tide = 'ebbe';
   entry.usedKraft = false;
+  entry.tideManual = false;
 }
 
 export function mirrorEntryFx(entry, sheet = S, { fromTick = false, tickEvents = [] } = {}){
   if(!entry || entry.charId !== sheet.charId) return { phaseChanged: false, expiredStatuses: [], triggerNotes: [], reminders: [], changed: false };
   ensureFxState(sheet);
   const remote = Array.isArray(entry.fx) ? entry.fx : [];
-  // STRICT INI AUTO-PROTECTION: In manual mode, Initiative NEVER mutates sheet stats/phase/statuses,
-  // but timed transferred situativ effects MUST still expire automatically when their timer runs out!
+  // STRICT INI AUTO-PROTECTION: In manual mode, Initiative NEVER mutates anything on the character sheet
+  // (no phase sync, no activeFx changes, no status expiry, no triggers). Full manual control!
   if(sheet.iniAutoMode === 'manual'){
-    const ids = new Set(remote.map(fx => `${fx.xfer ? 1 : 0}:${fx.kind}:${fx.powerId}`));
-    const now = Date.now();
-    let changed = false;
-    remote.forEach(fx => {
-      if(!fx || !fx.xfer || !fx.adv) return;
-      const hit = sheet.activeFx.find(x => x && x.powerId === fx.powerId && x.kind === fx.kind && Boolean(x.xfer) === Boolean(fx.xfer));
-      if(hit){
-        if(toInt(hit.left, 0) !== toInt(fx.left, 0)){ hit.left = toInt(fx.left, 0); changed = true; }
-      }else if(fx.adv.situativ){
-        sheet.activeFx.unshift({ ...fx, fromIni: true });
-        changed = true;
-      }
-    });
-    const prevLen = sheet.activeFx.length;
-    sheet.activeFx = sheet.activeFx.filter(fx => {
-      if(!fx) return false;
-      if(fx.xfer && fx.adv?.situativ && fx.mode && fx.mode !== 'manual' && fx.fromIni){
-        const key = `${fx.xfer ? 1 : 0}:${fx.kind}:${fx.powerId}`;
-        if(!ids.has(key) && (fromTick || !fx.createdAtMs || (now - fx.createdAtMs) >= 1800)) return false;
-      }
-      return true;
-    });
-    if(sheet.activeFx.length !== prevLen) changed = true;
-    if(changed) invalidateModsCache(sheet);
-    return { phaseChanged: false, expiredStatuses: [], triggerNotes: [], reminders: [], changed };
+    return { phaseChanged: false, expiredStatuses: [], triggerNotes: [], reminders: [], changed: false };
   }
   const prevPhase = sheet.phase;
   const prevLen = sheet.activeFx.length;
