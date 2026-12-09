@@ -2,7 +2,7 @@ import {
   DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch
+  $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch, setPageFavicon
 } from './utils.js';
 import {
    registerHooks, hooks
@@ -157,9 +157,10 @@ function renderMain(){
 }
 
 function renderAll(userSave=true){
-  if(UI.mapOpen)return;
+  if(UI.mapOpen){ setPageFavicon('map'); return; }
   const mainEl=$('mainMount');
   const viewKey=UI.inHome&&!UI.sheetLoaded?'home':(UI.inLobby&&!UI.sheetLoaded?'lobby':('sheet:'+S.activeTab));
+  setPageFavicon(viewKey==='home'?'home':(viewKey==='lobby'?'lobby':'sheet'));
   const sameView=Boolean(mainEl&&mainEl.childElementCount>0&&mainEl.dataset.lastViewKey===viewKey);
   const prevWinX=window.scrollX, prevWinY=window.scrollY;
   applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);
@@ -10107,6 +10108,7 @@ if(forceMap&&!CLOUD.currentUser){
 }else if(forceMap||forceEditor){
   UI.mapOpen=true; UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null;
   document.body.classList.add('map-mode');
+  setPageFavicon('map');
   applySessionTheme({allowSheetFallback:false});
 
   import('./map.js').then((m)=>m.bootMap(params)).catch(()=>toast(forceEditor?'Editor konnte nicht geladen werden.':'Karte konnte nicht geladen werden.'));
