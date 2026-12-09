@@ -417,7 +417,7 @@ function handleLocalTrackEnded() {
   }
 }
 
-function syncPlayerToState({ forceSeek = false } = {}) {
+function syncPlayerToState({ forceSeek = false, exact = false } = {}) {
   if (!W.joined) return;
   const st = W.state;
   if (!st.current) {
@@ -455,7 +455,7 @@ function syncPlayerToState({ forceSeek = false } = {}) {
       const pState = ytPlayer.getPlayerState?.();
       const curSec = safeCurrentTime();
       const drift = Math.abs(curSec - targetSec);
-      const threshold = forceSeek ? 0.7 : (st.playing ? 2.6 : 0.9);
+      const threshold = exact ? 0.12 : (forceSeek ? 0.35 : (st.playing ? 1.15 : 0.45));
       try {
         if (Math.abs((ytPlayer.getPlaybackRate?.() || 1) - rate) > 0.05) ytPlayer.setPlaybackRate(rate);
       } catch {}
@@ -570,8 +570,10 @@ function applyWatchPayload(data, { fromBroadcast = false } = {}) {
     prevBase !== W.state.baseTimeSec ||
     prevRate !== W.state.playbackRate;
 
+  const seekJump = Math.abs((Number(W.state.baseTimeSec) || 0) - (Number(prevBase) || 0)) > 0.35
+    || Math.abs((Number(W.state.anchorServerMs) || 0) - (Number(prevAnchor) || 0)) > 350;
   if (W.joined && (playbackChanged || !loadedVideoId)) {
-    syncPlayerToState({ forceSeek: playbackChanged });
+    syncPlayerToState({ forceSeek: playbackChanged, exact: seekJump });
   }
   renderWatchChrome();
   notifySide();
@@ -613,6 +615,46 @@ function broadcastWatchState(watch, serverNowMs) {
     serverNowMs: serverNowMs || serverNow(),
     snapshot
   });
+}
+function emitInstantSeek(timeSec) {
+  const sec = Math.max(0, Number(timeSec) || 0);
+  const now = serverNow();
+  W.state.baseTimeSec = sec;
+  W.state.anchorServerMs = now;
+  const campId = ctx?.getCampId?.() || '';
+  const pkt = {
+    type: 'map_watch_seek',
+    campaignId: campId,
+    senderTabId: LIVE_TAB_ID,
+    timeSec: sec,
+    playing: Boolean(W.state.playing),
+    playbackRate: Number(W.state.playbackRate) || 1,
+    videoId: W.state.current?.videoId || '',
+    anchorServerMs: now,
+    serverNowMs: now
+  };
+  try { ctx?.sendRtc?.(pkt); } catch (e) { warnCatch('Watch-Seek RTC', e); }
+  broadcastWatchState(W.state, now);
+}
+export function handleWatchRtcSeek(pkt) {
+  if (!pkt || pkt.type !== 'map_watch_seek') return;
+  if (pkt.senderTabId && pkt.senderTabId === LIVE_TAB_ID) return;
+  const campId = ctx?.getCampId?.() || '';
+  if (campId && pkt.campaignId && pkt.campaignId !== campId) return;
+  if (!W.joined || !W.state.current) return;
+  if (pkt.videoId && W.state.current.videoId && pkt.videoId !== W.state.current.videoId) return;
+  const timeSec = Number(pkt.timeSec);
+  if (!Number.isFinite(timeSec)) return;
+  if (Number.isFinite(Number(pkt.serverNowMs)) && Number(pkt.serverNowMs) > 0) {
+    const measured = Number(pkt.serverNowMs) - Date.now();
+    W.serverOffsetMs = Math.round(W.serverOffsetMs * 0.65 + measured * 0.35);
+  }
+  W.state.baseTimeSec = Math.max(0, timeSec);
+  W.state.anchorServerMs = Number(pkt.anchorServerMs) || serverNow();
+  if (typeof pkt.playing === 'boolean') W.state.playing = pkt.playing;
+  if (pkt.playbackRate) W.state.playbackRate = Number(pkt.playbackRate) || W.state.playbackRate;
+  syncPlayerToState({ forceSeek: true, exact: true });
+  updateProgressUi();
 }
 
 async function sendWatchOp(payload, { silent = false, broadcast = true } = {}) {
@@ -732,7 +774,7 @@ function startWatchTimers() {
       const ps = ytPlayer.getPlayerState?.();
       if (ps === YTState.PLAYING) {
         const diff = Math.abs(safeCurrentTime() - expectedTimeSec());
-        if (diff > 3.2) {
+        if (diff > 1.05) {
           applyingRemoteUntil = Date.now() + 900;
           try { ytPlayer.seekTo(expectedTimeSec(), true); } catch {}
         }
@@ -1047,7 +1089,6 @@ function renderPlayerRegion() {
           <span class="wt-vol-pct" data-wt-vol-pct>${effectiveVol}%</span>
         </div>
         <div class="wt-ctrl-right">
-          <button type="button" class="btn wt-cbtn" data-wt="resync" ${cur ? '' : 'disabled'} title="Sofort auf Live-Zeitpunkt synchronisieren" aria-label="Synchronisieren">🔄</button>
           <button type="button" class="btn wt-cbtn ${W.settingsOpen ? 'on' : ''}" data-wt="toggle-settings" title="YouTube-Einstellungen (Geschwindigkeit, Wiederholen, Untertitel, Qualität)" aria-label="YouTube-Einstellungen">⚙</button>
           <button type="button" class="btn wt-cbtn" data-wt="fullscreen" ${cur && isPlayerTab ? '' : 'disabled'} title="Vollbild umschalten" aria-label="Vollbild">⛶</button>
         </div>
@@ -1119,7 +1160,6 @@ function renderSettingsPopover() {
       <select class="inp" data-wt="set-quality">${qualOpts}</select>
     </label>
     <div class="wt-set-acts">
-      <button type="button" class="btn" data-wt="resync">🔄 Live synchronisieren</button>
       ${curUrl ? `<a class="btn" href="${esc(curUrl)}" target="_blank" rel="noopener noreferrer">↗ YouTube</a>` : ''}
       ${W.canControl && st.current ? `<button type="button" class="btn btn-reset" data-wt="stop-track">${W.armRemoveTrack ? '⚠️ Wirklich entfernen? (2/2)' : '🗑️ Video entfernen'}</button>` : ''}
     </div>`;
@@ -1619,12 +1659,6 @@ function bindRootEvents() {
       return;
     }
     if (act === 'mute') { toggleLocalMute(); return; }
-    if (act === 'resync') {
-      await loadWatchState({ quiet: true });
-      syncPlayerToState({ forceSeek: true });
-      toast('Mit Live-Stream synchronisiert.');
-      return;
-    }
     if (act === 'toggle-settings') {
       W.settingsOpen = !W.settingsOpen;
       renderSettingsPopover();
@@ -1732,8 +1766,9 @@ function bindRootEvents() {
       const targetSec = Number(t.value) || 0;
       scrubbing = false;
       if (!W.canControl || !W.state.current) return;
-      applyingRemoteUntil = Date.now() + 900;
+      applyingRemoteUntil = Date.now() + 1200;
       try { ytPlayer?.seekTo?.(targetSec, true); } catch {}
+      emitInstantSeek(targetSec);
       await sendWatchOp({ op: 'control', cmd: 'seek', timeSec: targetSec });
       return;
     }

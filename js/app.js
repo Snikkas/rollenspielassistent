@@ -68,7 +68,7 @@ import {
   OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled
 } from './state.js';
 import {
-  toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetCatalogMenu, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput
+  toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput
 } from './widgets.js';
 
 function resolveStatusSpecHost(owner, id){
@@ -450,6 +450,11 @@ document.addEventListener('click',async e=>{
     }
     case 'wg-grid-toggle': {
       toggleGridVisible();
+      break;
+    }
+    case 'wg-sheet-menu': {
+      const tab=String(el.dataset.tab||'').trim();
+      if(tab) openWidgetSheetMenu(el, tab);
       break;
     }
     case 'wg-reset-confirm': {
