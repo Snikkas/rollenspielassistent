@@ -68,7 +68,7 @@ import {
   OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled
 } from './state.js';
 import {
-  toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetCatalogMenu, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgResizePointerDown
+  toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetCatalogMenu, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput
 } from './widgets.js';
 
 function resolveStatusSpecHost(owner, id){
@@ -445,6 +445,10 @@ document.addEventListener('click',async e=>{
     case 'wg-reset-cancel': {
       UI.confirmResetTabLayout='';
       renderMain();
+      break;
+    }
+    case 'wg-grid-toggle': {
+      toggleGridVisible();
       break;
     }
     case 'wg-reset-confirm': {
@@ -6126,6 +6130,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('focusin',e=>{if(e.target.dataset?.cres==='name') e.target.dataset.prevCres=cresName();if(e.target.dataset?.exsec?.endsWith(':name')){const id=e.target.dataset.exsec.split(':')[0],ex=(S.extraSecList||[]).find(x=>x.id===id);if(ex)e.target.dataset.prevExName=getExtraSecName(ex);}if(e.target.dataset?.sk?.endsWith(':name')){const id=e.target.dataset.sk.split(':')[0],sk=S.skills.find(x=>x.id===id);if(sk)e.target.dataset.prevSkName=String(sk.name||'').trim();}if(e.target.dataset?.pwf?.endsWith(':name')){const [kind,id]=e.target.dataset.pwf.split(':'),it=findPwItem(kind,id);if(it)e.target.dataset.prevName=String(it.name||'');}});
 
 document.addEventListener('input',e=>{
+  if(handleWgGridSliderInput(e.target)) return;
   if(e.target?.dataset?.atagField&&UI.editArmorTagDraft){
     const f=e.target.dataset.atagField;
     if(f==='name'||f==='desc') UI.editArmorTagDraft[f]=e.target.value;
@@ -7197,6 +7202,7 @@ document.addEventListener('input',e=>{
 
 let activePnResize=null;
 document.addEventListener('pointerdown',e=>{
+  if(handleWgDragPointerDown(e)) return;
   if(handleWgResizePointerDown(e)) return;
   const pnBox=e.target?.closest?.('[data-pn-boxh]');
   if(pnBox){
