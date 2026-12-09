@@ -843,8 +843,6 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
   const defs = getTabWidgetDefs(tabId, S);
   const def = defs.find(d => d.id === widgetId);
   const lay = getTabLayout(tabId, S);
-  const vis = lay.items.filter(x => x.visible);
-  const visIdx = vis.findIndex(x => x.id === widgetId);
   const item = lay.items.find(x => x.id === widgetId);
   if (!item) return;
   const isView = item.mode === 'view';
@@ -863,22 +861,6 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
       sub: isView ? 'Zeigt alle Felder, Overwrites und Einstellungen' : 'Reduzierte, aufgeräumte Spielansicht',
       onClick: () => { setWidgetMode(tabId, widgetId, isView ? 'edit' : 'view'); }
     },
-    { sep: true },
-    { type: 'label', label: 'Position im Bereich' },
-    {
-      icon: '▲',
-      label: 'Nach oben / vorheriger Slot',
-      disabled: visIdx <= 0,
-      keepOpen: true,
-      onClick: () => { if (moveWidgetOrder(tabId, widgetId, -1)) reopen(); }
-    },
-    {
-      icon: '▼',
-      label: 'Nach unten / nächster Slot',
-      disabled: visIdx < 0 || visIdx >= vis.length - 1,
-      keepOpen: true,
-      onClick: () => { if (moveWidgetOrder(tabId, widgetId, 1)) reopen(); }
-    }
   ];
 
   if (!mob) {
@@ -974,6 +956,51 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
   });
 }
 
+let _editOpen = false;
+function layoutPrefs() {
+  const lay = ensureSheetLayout(S);
+  return { lay, freeGrid: lay.freeGrid !== false, allowOverlap: lay.allowOverlap === true };
+}
+export function isWidgetEditOpen() { return _editOpen; }
+export function toggleWidgetEditMode() {
+  _editOpen = !_editOpen;
+  if (_editOpen) {
+    const lay = ensureSheetLayout(S);
+    if (lay.freeGrid === undefined) lay.freeGrid = true;
+    if (!lay.showGrid) { lay.showGrid = true; save(); }
+  }
+  hooks.renderMain?.();
+}
+export function toggleFreeGrid() {
+  const lay = ensureSheetLayout(S);
+  lay.freeGrid = !(lay.freeGrid !== false);
+  save();
+  hooks.renderMain?.();
+  toast(lay.freeGrid ? '▦ Freies Raster: jedes Fenster lässt sich überall ablegen.' : '⊞ Beim Loslassen rücken die Fenster wieder zusammen.');
+}
+export function toggleAllowOverlap() {
+  const lay = ensureSheetLayout(S);
+  lay.allowOverlap = lay.allowOverlap !== true;
+  save();
+  hooks.renderMain?.();
+  toast(lay.allowOverlap ? 'Überlappung ist entsperrt.' : 'Überlappung ist wieder gesperrt.');
+}
+function renderWidgetEditHud() {
+  const { freeGrid, allowOverlap } = layoutPrefs();
+  const gridCfg = getGridConfig(S);
+  return `<div class="wg-edit-hud" role="region" aria-label="Layout-Modus">
+    <strong>Layout</strong>
+    <span class="wg-edit-note">Andere Fenster bleiben stehen, bis du loslässt.</span>
+    <button type="button" data-action="wg-free-toggle" aria-pressed="${freeGrid ? 'true' : 'false'}" data-tip="Freies Raster: jedes Fenster überall ablegen, ohne es neben ein anderes zu zwingen" class="btn py-1 px-2 text-xs font-extrabold ${freeGrid ? 'btn-pri' : ''}">▦ Frei</button>
+    <button type="button" data-action="wg-overlap-toggle" aria-pressed="${allowOverlap ? 'true' : 'false'}" data-tip="${allowOverlap ? 'Überlappung wieder sperren' : 'Überlappung entsperren – Fenster dürfen sich decken'}" class="btn py-1 px-2 text-xs font-extrabold ${allowOverlap ? 'bg-amber-500/20 border-amber-400/60 text-amber-100' : ''}">${allowOverlap ? '⧉ Überlappung an' : '⧉ Überlappung aus'}</button>
+    <div class="wg-grid-ctrl inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-black/20 border bdr-line text-[11px]">
+      <button type="button" data-action="wg-grid-toggle" aria-pressed="${gridCfg.showGrid ? 'true' : 'false'}" data-tip="${gridCfg.showGrid ? 'Rasterlinien ausblenden' : 'Rasterlinien einblenden'}" class="btn !h-6 !w-6 !p-0 text-xs font-black ${gridCfg.showGrid ? 'bdr-acc bg-acc-soft text-acc' : ''}">⊞</button>
+      <input type="range" min="1" max="${WG_GRID_LEVELS.length}" step="1" value="${gridCfg.level}" data-wg-grid-slider="edit" aria-label="Raster-Feinheit" class="wg-grid-slider"/>
+      <span class="font-extrabold tabular text-[10px] t-mut min-w-[2.1rem] text-right">${esc(gridCfg.short)}</span>
+    </div>
+    <button type="button" data-action="wg-edit-toggle" class="btn py-1 px-2.5 text-xs font-black">Fertig</button>
+  </div>`;
+}
 export function renderTabWidgetBar(tabId, { label = '', extraLeftHtml = '', extraRightHtml = '', showCatalog = true } = {}) {
   const defs = getTabWidgetDefs(tabId, S);
   const lay = getTabLayout(tabId, S);
@@ -995,17 +1022,18 @@ export function renderTabWidgetBar(tabId, { label = '', extraLeftHtml = '', extr
     </div>
     <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
       ${extraRightHtml}
-      <div class="wg-grid-ctrl hidden md:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-black/20 border bdr-line text-[11px] shrink-0" data-tip="Raster-Feinheit für Drag &amp; Drop und Größenänderung anpassen (grob ↔ fein)">
+      ${_editOpen ? '' : `<div class="wg-grid-ctrl hidden md:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-black/20 border bdr-line text-[11px] shrink-0" data-tip="Raster-Feinheit für Drag &amp; Drop und Größenänderung anpassen (grob ↔ fein)">
         <button type="button" data-action="wg-grid-toggle" aria-pressed="${gridCfg.showGrid ? 'true' : 'false'}" data-tip="${gridCfg.showGrid ? 'Rasterlinien ausblenden (nur beim Ziehen zeigen)' : 'Rasterlinien dauerhaft einblenden'}" class="btn !h-6 !w-6 !p-0 text-xs font-black ${gridCfg.showGrid ? 'bdr-acc bg-acc-soft text-acc' : 'opacity-80 hover:opacity-100'}">⊞</button>
         <input type="range" min="1" max="${WG_GRID_LEVELS.length}" step="1" value="${gridCfg.level}" data-wg-grid-slider="${esc(tabId)}" aria-label="Raster-Feinheit" class="wg-grid-slider"/>
         <span data-wg-grid-lbl data-tip="Raster-Feinheit: ${esc(gridCfg.label)}" class="font-extrabold tabular text-[10px] t-mut min-w-[2.1rem] text-right">${esc(gridCfg.short)}</span>
-      </div>
+      </div>`}
+      <button type="button" data-action="wg-edit-toggle" aria-pressed="${_editOpen ? 'true' : 'false'}" data-tip="Layout-Modus: freies Raster, Überlappung und Rasterlinien" class="btn py-1 px-2.5 text-xs font-extrabold ${_editOpen ? 'btn-pri' : ''}">▦ Layout</button>
       ${showCatalog && defs.length > 0 ? `<button type="button" data-action="wg-catalog" data-tab="${esc(tabId)}" aria-haspopup="menu" data-tip="Widgets für diesen Bereich hinzufügen oder ausblenden (mit Erklärung pro Widget)" class="btn py-1 px-2.5 text-xs font-extrabold ${hiddenCnt ? 'bdr-acc bg-acc-soft text-acc' : ''}">🧩 Widgets${hiddenCnt ? ` <span class="px-1 rounded bg-black/25 text-[10px] tabular">+${hiddenCnt}</span>` : ''}</button>` : ''}
       ${isResetAsk
         ? `<span class="inline-flex items-center gap-1"><button type="button" data-action="wg-reset-confirm" data-tab="${esc(tabId)}" data-tip="Layout, Breiten, Höhen, versteckte Widgets und Ansichtsmodi für diesen Bereich zurücksetzen" class="btn bg-rose-600 text-white border-rose-500 py-1 px-2 text-xs font-black">⚠️ Reset? (2/2)</button><button type="button" data-action="wg-reset-cancel" aria-label="Reset abbrechen" class="btn w-7 h-7 p-0 text-xs">✕</button></span>`
         : `<button type="button" data-action="wg-reset-ask" data-tab="${esc(tabId)}" data-tip="Bereichs-Layout auf Normal/Standard zurücksetzen (mit doppelter Sicherheitsabfrage)" class="btn py-1 px-2 text-xs font-bold opacity-85 hover:opacity-100">↺ <span class="hidden sm:inline">Reset</span></button>`}
     </div>
-  </div>`;
+  </div>${_editOpen ? renderWidgetEditHud() : ''}`;
 }
 
 export function renderWidgetCtrlGroup(tabId, widgetId, { compactLabel = false } = {}) {
@@ -1039,6 +1067,7 @@ export function renderWidgetSlotWrap(tabId, item, innerHtml, { extraCls = '' } =
     `wg-mode-${mode}`,
     colStart > 0 ? 'wg-has-start' : '',
     rowStart > 0 ? 'wg-has-row' : '',
+    rowSpan > 0 ? 'wg-has-rows' : '',
     height > 0 ? 'wg-has-h' : '',
     extraCls
   ].filter(Boolean).join(' ');
@@ -1083,7 +1112,7 @@ export function renderWidgetGrid(tabId, visibleItems, renderFn) {
   const gridCfg = getGridConfig(S);
   const laid = decorateTrackItems(tabId, visibleItems);
   const gridStyle = `--wg-vis-cols:${gridCfg.visCols};--wg-row-px:${gridCfg.rowPx}px`;
-  const gridCls = `wg-grid${laid.useTrack ? ' wg-track' : ''}${gridCfg.showGrid ? ' wg-grid-visible' : ''}`;
+  const gridCls = `wg-grid${laid.useTrack ? ' wg-track' : ''}${gridCfg.showGrid || _editOpen ? ' wg-grid-visible' : ''}${_editOpen ? ' wg-edit-on' : ''}`;
   return `<div class="${gridCls}" data-wg-grid="${esc(tabId)}" style="${gridStyle}">${laid.items.map(item => {
     const html = renderFn(item);
     return html ? renderWidgetSlotWrap(tabId, item, html) : '';
@@ -1145,6 +1174,61 @@ function nearestFreeRow(boxes, colStart, span, rowSpan, preferRow) {
     if (freeAt(prefer + d)) return prefer + d;
   }
   return prefer;
+}
+function nearestFreeCell(boxes, preferCol, span, rowSpan, preferRow) {
+  const maxCol = Math.max(1, WG_COLS - span + 1);
+  const prefer = Math.max(1, Math.min(maxCol, preferCol));
+  let best = null;
+  for (let cd = 0; cd < WG_COLS; cd++) {
+    const cols = cd === 0 ? [prefer] : [prefer - cd, prefer + cd];
+    for (const col of cols) {
+      if (col < 1 || col > maxCol) continue;
+      const row = nearestFreeRow(boxes, col, span, rowSpan, preferRow);
+      const dist = Math.abs(row - preferRow) + Math.abs(col - prefer) * 3;
+      if (!best || dist < best.dist) best = { col, row, dist };
+    }
+    if (best && best.dist === 0) return best;
+  }
+  return best || { col: prefer, row: Math.max(1, preferRow) };
+}
+function commitDrop(tabId, wid, snapCol, snapRow, rowSpan, others, origin, swapId) {
+  const { freeGrid, allowOverlap } = layoutPrefs();
+  if (!freeGrid) {
+    commitTrackPlacement(tabId, wid, snapCol, snapRow, rowSpan, others, origin, swapId);
+    return;
+  }
+  const lay = getTabLayout(tabId, S);
+  const moved = lay.items.find((x) => x.id === wid);
+  if (!moved) return;
+  lay.trackRows = true;
+  others.forEach((bx) => {
+    const it = lay.items.find((x) => x.id === bx.id);
+    if (!it || (it.rowSpan > 0 && it.rowStart > 0)) return;
+    it.rowStart = clampWidgetRowStart(bx.rowStart);
+    it.rowSpan = clampWidgetRowSpan(bx.rowSpan);
+    it.colStart = it.span >= WG_COLS ? 0 : clampWidgetColStart(bx.colStart, it.span);
+  });
+  const occ = others.map((bx) => {
+    const it = lay.items.find((x) => x.id === bx.id);
+    const colStart = it?.colStart > 0 ? it.colStart : bx.colStart;
+    const sp = it?.span || bx.span;
+    const rowStart = it?.rowStart > 0 ? it.rowStart : bx.rowStart;
+    const rs = it?.rowSpan > 0 ? it.rowSpan : bx.rowSpan;
+    return { colStart, colEnd: Math.min(WG_COLS, colStart + sp - 1), rowStart, rowEnd: rowStart + rs - 1 };
+  });
+  let col = snapCol;
+  let row = snapRow;
+  if (!allowOverlap) {
+    const cell = nearestFreeCell(occ, snapCol, moved.span, rowSpan, snapRow);
+    col = cell.col;
+    row = cell.row;
+  }
+  moved.colStart = moved.span >= WG_COLS ? 0 : clampWidgetColStart(col, moved.span);
+  moved.rowStart = clampWidgetRowStart(row);
+  moved.rowSpan = clampWidgetRowSpan(rowSpan);
+  syncEqSecOrderFromLayout(tabId);
+  save();
+  hooks.renderMain?.();
 }
 function commitTrackPlacement(tabId, wid, snapCol, snapRow, rowSpan, others, origin, swapId) {
   const lay = getTabLayout(tabId, S);
@@ -1209,7 +1293,7 @@ export function handleWgDragPointerDown(e) {
   const others = allBoxes.filter((b) => b.id !== wid);
   const rowSpan = Math.max(1, origin.rowSpan || 1);
   const ghost = document.createElement('div');
-  ghost.className = 'wg-snap-ghost';
+  ghost.className = 'wg-snap-ghost is-live';
   ghost.innerHTML = `<div class="wg-snap-badge"></div>`;
   const ghostBadge = ghost.querySelector('.wg-snap-badge');
   grid.appendChild(ghost);
@@ -1219,7 +1303,7 @@ export function handleWgDragPointerDown(e) {
   floatCard.innerHTML = `<span>⠿ ${esc(titleTxt)}</span><small>${span}/${WG_COLS}</small>`;
   floatCard.style.width = `${Math.min(320, Math.max(150, itemRect.width * 0.45))}px`;
   document.body.appendChild(floatCard);
-  grid.classList.add('wg-grid-dragging', 'wg-track');
+  grid.classList.add('wg-grid-dragging');
   wgItem.classList.add('wg-dragging');
   let curSnapCol = origin.colStart || 1;
   let curSnapRow = origin.rowStart || 1;
@@ -1239,24 +1323,36 @@ export function handleWgDragPointerDown(e) {
     const snapEnd = snapCol + span - 1;
     const relTop = clientY - gRect.top - grabOffsetY;
     const rawRow = Math.max(1, Math.min(400, Math.round(relTop / rowPx) + 1));
-    const probe = { colStart: snapCol, colEnd: snapEnd, rowStart: rawRow, rowEnd: rawRow + rowSpan - 1 };
-    const hits = others.filter((b) => tracksOverlap(probe, b));
+    const { freeGrid, allowOverlap } = layoutPrefs();
     let swapId = '';
     let placeRow = rawRow;
-    if (hits.length === 1) {
-      const hit = hits[0];
-      const mid = (relTop - hit.top) / Math.max(rowPx, hit.height);
-      if (mid > 0.28 && mid < 0.72) swapId = hit.id;
-      else placeRow = nearestFreeRow(others, snapCol, span, rowSpan, rawRow);
-    } else if (hits.length > 1) {
-      placeRow = nearestFreeRow(others, snapCol, span, rowSpan, rawRow);
+    let placeCol = snapCol;
+    if (freeGrid) {
+      if (!allowOverlap) {
+        const cell = nearestFreeCell(others, snapCol, span, rowSpan, rawRow);
+        placeCol = cell.col;
+        placeRow = cell.row;
+      }
+    } else {
+      const probe = { colStart: snapCol, colEnd: snapEnd, rowStart: rawRow, rowEnd: rawRow + rowSpan - 1 };
+      const hits = others.filter((b) => tracksOverlap(probe, b));
+      if (hits.length === 1) {
+        const hit = hits[0];
+        const mid = (relTop - hit.top) / Math.max(rowPx, hit.height);
+        if (mid > 0.28 && mid < 0.72) swapId = hit.id;
+        else placeRow = nearestFreeRow(others, snapCol, span, rowSpan, rawRow);
+      } else if (hits.length > 1) {
+        placeRow = nearestFreeRow(others, snapCol, span, rowSpan, rawRow);
+      }
     }
-    curSnapCol = snapCol;
+    curSnapCol = placeCol;
     curSnapRow = swapId ? (others.find((b) => b.id === swapId)?.rowStart || rawRow) : placeRow;
     curSwapId = swapId;
     const ghostRow = curSnapRow;
     const ghostSpanRows = swapId ? (others.find((b) => b.id === swapId)?.rowSpan || rowSpan) : rowSpan;
-    ghost.style.left = `${((snapCol - 1) / WG_COLS) * 100}%`;
+    const ghostCol = placeCol;
+    const ghostEnd = ghostCol + span - 1;
+    ghost.style.left = `${((ghostCol - 1) / WG_COLS) * 100}%`;
     ghost.style.width = `${(span / WG_COLS) * 100}%`;
     ghost.style.top = `${Math.round((ghostRow - 1) * rowPx)}px`;
     ghost.style.height = `${Math.round(ghostSpanRows * rowPx)}px`;
@@ -1266,7 +1362,7 @@ export function handleWgDragPointerDown(e) {
       const swTitle = defById.get(swapId)?.title || 'Widget';
       ghostBadge.textContent = `⇄ Tauschen mit „${swTitle}“`;
     } else {
-      ghostBadge.textContent = `⊞ Zeile ${ghostRow} · Spalte ${snapCol}–${snapEnd} · ${ghostSpanRows} Raster hoch`;
+      ghostBadge.textContent = `⊞ Zeile ${ghostRow} · Spalte ${ghostCol}–${ghostEnd}`;
     }
   };
   const tickAutoScroll = () => {
@@ -1295,7 +1391,7 @@ export function handleWgDragPointerDown(e) {
     wgItem.classList.remove('wg-dragging');
     ghost.remove();
     floatCard.remove();
-    if (st && st.moved) commitTrackPlacement(tabId, wid, curSnapCol, curSnapRow, rowSpan, others, origin, curSwapId);
+    if (st && st.moved) commitDrop(tabId, wid, curSnapCol, curSnapRow, rowSpan, others, origin, curSwapId);
   };
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
@@ -1306,32 +1402,6 @@ export function handleWgDragPointerDown(e) {
 let _resizeState = null;
 let _lastBottomTap = { key: '', ts: 0 };
 
-function applyLiveWgBox(wgItem, { span, colStart, height }) {
-  if (span !== undefined) {
-    wgItem.style.setProperty('--wg-span', String(span));
-    wgItem.dataset.wgSpan = String(span);
-  }
-  if (colStart !== undefined) {
-    if (colStart > 0) {
-      wgItem.style.setProperty('--wg-start', String(colStart));
-      wgItem.classList.add('wg-has-start');
-    } else {
-      wgItem.style.removeProperty('--wg-start');
-      wgItem.classList.remove('wg-has-start');
-    }
-    wgItem.dataset.wgColstart = String(colStart);
-  }
-  if (height !== undefined) {
-    if (height > 0) {
-      wgItem.style.setProperty('--wg-h', `${height}px`);
-      wgItem.classList.add('wg-has-h');
-    } else {
-      wgItem.style.removeProperty('--wg-h');
-      wgItem.classList.remove('wg-has-h');
-    }
-    wgItem.dataset.wgH = String(height);
-  }
-}
 
 function formatResizeBadge(span, colStart) {
   const pct = Math.round((span / WG_COLS) * 100);
@@ -1395,45 +1465,59 @@ export function handleWgResizePointerDown(e) {
   const visualEnd = Math.min(WG_COLS + 1, visualStart + startSpan);
   const startHeight = item.height > 0 ? item.height : Math.round(itemRect.height);
 
-  const badge = document.createElement('div');
-  badge.className = 'wg-resize-badge';
-  badge.textContent = axis === 'b'
-    ? `↕ Höhe: ${startHeight} px (Raster ${gridCfg.rowPx} px · Doppelklick = Auto)`
-    : formatResizeBadge(startSpan, startColStart);
-  wgItem.appendChild(badge);
-  wgItem.classList.add('wg-resizing');
+  const ghost = document.createElement('div');
+  ghost.className = 'wg-snap-ghost wg-resize-ghost is-live';
+  ghost.innerHTML = `<div class="wg-snap-badge"></div>`;
+  const badge = ghost.querySelector('.wg-snap-badge');
+  grid.appendChild(ghost);
   grid.classList.add('wg-grid-resizing');
-
+  const paintGhost = (spanNow, colNow, heightNow) => {
+    const g = grid.getBoundingClientRect();
+    const itemNow = wgItem.getBoundingClientRect();
+    badge.textContent = axis === 'b'
+      ? `↕ ${heightNow} px`
+      : formatResizeBadge(spanNow, colNow);
+    if (axis === 'b') {
+      ghost.style.left = `${Math.round(itemNow.left - g.left)}px`;
+      ghost.style.top = `${Math.round(itemNow.top - g.top)}px`;
+      ghost.style.width = `${Math.round(itemNow.width)}px`;
+      ghost.style.height = `${heightNow}px`;
+      return;
+    }
+    const colWNow = Math.max(8, g.width / WG_COLS);
+    const start = colNow > 0 ? colNow : 1;
+    ghost.style.left = `${Math.round((start - 1) * colWNow)}px`;
+    ghost.style.width = `${Math.round(spanNow * colWNow)}px`;
+    ghost.style.top = `${Math.round(itemNow.top - g.top)}px`;
+    ghost.style.height = `${Math.round(itemNow.height)}px`;
+  };
+  paintGhost(startSpan, startColStart, startHeight);
   _resizeState = {
-    axis, tabId, wid, wgItem, grid, badge, gridCfg,
+    axis, tabId, wid, wgItem, grid, ghost, gridCfg,
     startX: e.clientX, startY: e.clientY,
     startSpan, startColStart, visualStart, visualEnd,
     startHeight, origSavedHeight: item.height || 0,
     colW, minSpan,
-    curSpan: startSpan, curColStart: startColStart, curHeight: item.height || 0,
-    moved: false
+    curSpan: startSpan, curColStart: startColStart, curHeight: startHeight,
+    moved: false, paintGhost
   };
-
   const onMove = ev => {
     if (!_resizeState) return;
     const st = _resizeState;
     if (st.axis === 'b') {
       const dy = ev.clientY - st.startY;
       if (Math.abs(dy) > 4) st.moved = true;
-      const stepY = Math.max(10, st.gridCfg.rowPx || 20);
+      const stepY = Math.max(8, st.gridCfg.rowPx || 20);
       const nextH = clampWidgetHeight(Math.round((st.startHeight + dy) / stepY) * stepY);
       if (nextH !== st.curHeight) {
         st.curHeight = nextH;
-        applyLiveWgBox(st.wgItem, { height: nextH });
-        st.badge.textContent = `↕ Höhe: ${nextH} px (Raster ${stepY} px · Doppelklick = Auto)`;
+        st.paintGhost(st.curSpan, st.curColStart, nextH);
       }
       return;
     }
-
     const dx = ev.clientX - st.startX;
     if (Math.abs(dx) > 4) st.moved = true;
     const stepX = st.gridCfg.colStep || 1;
-
     if (st.axis === 'l') {
       const rawStart = st.visualStart + (dx / st.colW);
       const snappedStart = Math.max(1, Math.min(st.visualEnd - st.minSpan, 1 + Math.round((rawStart - 1) / stepX) * stepX));
@@ -1442,8 +1526,7 @@ export function handleWgResizePointerDown(e) {
       if (nextSpan !== st.curSpan || effectiveStart !== st.curColStart) {
         st.curSpan = nextSpan;
         st.curColStart = effectiveStart;
-        applyLiveWgBox(st.wgItem, { span: nextSpan, colStart: effectiveStart });
-        st.badge.textContent = formatResizeBadge(nextSpan, effectiveStart);
+        st.paintGhost(nextSpan, effectiveStart, st.startHeight);
       }
     } else {
       const rawSpan = st.startSpan + dx / st.colW;
@@ -1453,12 +1536,10 @@ export function handleWgResizePointerDown(e) {
       if (nextSpan !== st.curSpan || effectiveStart !== st.curColStart) {
         st.curSpan = nextSpan;
         st.curColStart = effectiveStart;
-        applyLiveWgBox(st.wgItem, { span: nextSpan, colStart: effectiveStart });
-        st.badge.textContent = formatResizeBadge(nextSpan, effectiveStart);
+        st.paintGhost(nextSpan, effectiveStart, st.startHeight);
       }
     }
   };
-
   const onUp = () => {
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
@@ -1466,14 +1547,11 @@ export function handleWgResizePointerDown(e) {
     if (!_resizeState) return;
     const st = _resizeState;
     _resizeState = null;
-    st.wgItem.classList.remove('wg-resizing');
     st.grid.classList.remove('wg-grid-resizing');
-    if (st.badge && st.badge.parentNode) st.badge.parentNode.removeChild(st.badge);
+    st.ghost?.remove();
     if (!st.moved) return;
     if (st.axis === 'b') {
-      if (st.curHeight !== st.origSavedHeight) {
-        setWidgetHeight(st.tabId, st.wid, st.curHeight);
-      }
+      if (st.curHeight !== st.origSavedHeight) setWidgetHeight(st.tabId, st.wid, st.curHeight);
     } else if (st.curSpan !== st.startSpan || st.curColStart !== st.startColStart) {
       setWidgetBox(st.tabId, st.wid, { span: st.curSpan, colStart: st.curColStart });
     }
