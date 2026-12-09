@@ -631,6 +631,10 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
 .wt-stage-box{position:relative;flex:1 1 auto;min-height:160px;width:100%;background:#000;overflow:hidden}
 .wt-stage-box.wt-stage-audio-only{position:absolute!important;left:-9999px!important;top:-9999px!important;width:2px!important;height:2px!important;min-height:2px!important;opacity:.001!important;pointer-events:none!important;flex:none!important}
 .wt-player-host,.wt-player-host iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.wt-player-host.is-empty,.wt-player-host.is-empty iframe{visibility:hidden!important;pointer-events:none!important}
+.wt-autopause-banner{padding:5px 8px;border-radius:8px;font-size:11px;font-weight:800;line-height:1.3;color:#fde68a;background:rgba(245,158,11,.16);border:1px solid rgba(245,158,11,.48)}
+.wt-rm-btn{min-width:28px;height:26px;min-height:26px;padding:0 7px;font-size:11px;font-weight:800;flex:none;white-space:nowrap}
+.wt-rm-btn.armed{background:rgba(225,29,72,.9)!important;border-color:#fb7185!important;color:#fff!important}
 .wt-click-shield{position:absolute;inset:0;z-index:2;background:transparent}
 .wt-click-shield.can-ctrl{cursor:pointer}
 .wt-empty-overlay{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;padding:18px;background:radial-gradient(circle at center,rgba(30,41,59,.88),rgba(2,6,23,.96));text-align:center}

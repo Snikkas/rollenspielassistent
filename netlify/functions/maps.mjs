@@ -1456,6 +1456,8 @@ async function handleEphemeral(maps, body, auth) {
 const WATCH_QUEUE_MAX = 80;
 const WATCH_HISTORY_MAX = 100;
 const WATCH_LISTENER_TTL_MS = 45000;
+const WATCH_IDLE_WINDOW_MS = 2 * 60 * 60 * 1000;
+const WATCH_MAX_CONTINUOUS_MS = 3 * 60 * 60 * 1000;
 const WATCH_RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 function watchKey(campId) { return `_mapwatch_${campId}`; }
 function blankWatch() {
@@ -1466,6 +1468,8 @@ function blankWatch() {
     playing: false,
     baseTimeSec: 0,
     anchorServerMs: 0,
+    playSessionStartMs: 0,
+    autoPausedReason: "",
     playbackRate: 1,
     repeatMode: "off",
     autoplayQueue: true,
@@ -1568,6 +1572,8 @@ function normalizeWatchDoc(raw) {
   base.playing = Boolean(base.current && raw.playing);
   base.baseTimeSec = clamp(num(raw.baseTimeSec, 0), 0, 86400);
   base.anchorServerMs = Math.max(0, int(raw.anchorServerMs, 0));
+  base.playSessionStartMs = base.playing ? Math.max(0, int(raw.playSessionStartMs, base.anchorServerMs)) : 0;
+  base.autoPausedReason = ["", "empty", "inactive_2h", "limit_3h"].includes(raw.autoPausedReason) ? raw.autoPausedReason : "";
   base.playbackRate = normalizeWatchRate(raw.playbackRate);
   base.repeatMode = ["off", "one", "queue"].includes(raw.repeatMode) ? raw.repeatMode : "off";
   base.autoplayQueue = raw.autoplayQueue !== false;
@@ -1604,26 +1610,32 @@ function normalizeWatchDoc(raw) {
 function pruneWatchListeners(src, now) {
   const users = {};
   const list = [];
+  let latestWinAt = 0;
   for (const [k, rec] of Object.entries(src || {})) {
     const key = low(k);
     if (!key || !rec || typeof rec !== "object") continue;
     const rawTabs = rec.tabs && typeof rec.tabs === "object" ? rec.tabs : {};
     const tabs = {};
     let latest = 0;
-    for (const [tid, ts] of Object.entries(rawTabs)) {
-      const t = int(ts, 0);
+    let userWinAt = 0;
+    for (const [tid, entry] of Object.entries(rawTabs)) {
+      const t = typeof entry === "object" && entry ? int(entry.at, 0) : int(entry, 0);
+      const w = typeof entry === "object" && entry ? int(entry.winAt, t) : t;
       if (t > 0 && now - t <= WATCH_LISTENER_TTL_MS) {
-        tabs[tid] = t;
+        const cleanWinAt = w > 0 ? w : t;
+        tabs[tid] = { at: t, winAt: cleanWinAt };
         if (t > latest) latest = t;
+        if (cleanWinAt > userWinAt) userWinAt = cleanWinAt;
       }
     }
     if (!latest) continue;
+    if (userWinAt > latestWinAt) latestWinAt = userWinAt;
     const name = cleanName(rec.name, key);
-    users[key] = { name, tabs, at: latest };
-    list.push({ key, user: name, at: latest });
+    users[key] = { name, tabs, at: latest, winAt: userWinAt };
+    list.push({ key, user: name, at: latest, winAt: userWinAt });
   }
   list.sort((a, b) => String(a.user).localeCompare(String(b.user), "de"));
-  return { users, list };
+  return { users, list, latestWinAt };
 }
 function computeWatchPosSec(doc, now) {
   if (!doc.current) return 0;
@@ -1655,7 +1667,8 @@ function pushWatchHistory(doc, item, actorName, now) {
   };
   doc.history = [entry, ...doc.history].slice(0, WATCH_HISTORY_MAX);
 }
-function publicWatch(doc, listenersList) {
+function publicWatch(doc, listenersInfo) {
+  const list = Array.isArray(listenersInfo) ? listenersInfo : (listenersInfo?.list || []);
   return {
     rev: doc.rev,
     updatedAtMs: doc.updatedAtMs,
@@ -1663,6 +1676,9 @@ function publicWatch(doc, listenersList) {
     playing: doc.playing,
     baseTimeSec: doc.baseTimeSec,
     anchorServerMs: doc.anchorServerMs,
+    playSessionStartMs: doc.playSessionStartMs,
+    autoPausedReason: doc.autoPausedReason,
+    latestWinAt: Number(listenersInfo?.latestWinAt || 0),
     playbackRate: doc.playbackRate,
     repeatMode: doc.repeatMode,
     autoplayQueue: doc.autoplayQueue,
@@ -1670,8 +1686,27 @@ function publicWatch(doc, listenersList) {
     allowAllPlayers: doc.allowAllPlayers,
     queue: doc.queue,
     history: doc.history,
-    listeners: listenersList
+    listeners: list
   };
+}
+function enforceWatchAutoPause(doc, listenersInfo, now) {
+  if (!doc.current || !doc.playing) return false;
+  const sessionStart = int(doc.playSessionStartMs, 0) || int(doc.anchorServerMs, 0) || now;
+  let reason = "";
+  if (!listenersInfo.list.length) {
+    reason = "empty";
+  } else if (now - sessionStart >= WATCH_MAX_CONTINUOUS_MS) {
+    reason = "limit_3h";
+  } else if (listenersInfo.latestWinAt > 0 && (now - listenersInfo.latestWinAt) >= WATCH_IDLE_WINDOW_MS && (now - sessionStart) >= WATCH_IDLE_WINDOW_MS) {
+    reason = "inactive_2h";
+  }
+  if (!reason) return false;
+  doc.baseTimeSec = computeWatchPosSec(doc, now);
+  doc.anchorServerMs = now;
+  doc.playing = false;
+  doc.playSessionStartMs = 0;
+  doc.autoPausedReason = reason;
+  return true;
 }
 async function handleWatch(maps, body, auth) {
   const campId = String(body.campId || "").trim();
@@ -1692,15 +1727,19 @@ async function handleWatch(maps, body, auth) {
   let dirty = false;
   let revBump = false;
 
-  const touchListener = () => {
-    const rec = doc.listeners[actorKey] || { name: actorName, tabs: {}, at: now };
+  const touchListener = (winOpen = true) => {
+    const rec = doc.listeners[actorKey] || { name: actorName, tabs: {}, at: now, winAt: now };
+    const prevTab = rec.tabs?.[tabId];
+    const prevWinAt = typeof prevTab === "object" && prevTab ? int(prevTab.winAt, now) : (int(prevTab, 0) || now);
+    const nextWinAt = winOpen ? now : prevWinAt;
     rec.name = actorName;
-    rec.tabs[tabId] = now;
+    rec.tabs[tabId] = { at: now, winAt: nextWinAt };
     rec.at = now;
+    rec.winAt = Math.max(int(rec.winAt, 0), nextWinAt);
     doc.listeners[actorKey] = rec;
     dirty = true;
   };
-  const startTrack = (track, startSec = 0) => {
+  const startTrack = (track, startSec = 0, { resetSession = true } = {}) => {
     doc.current = {
       videoId: track.videoId,
       title: cleanWatchText(track.title, 140, `YouTube (${track.videoId})`),
@@ -1713,14 +1752,18 @@ async function handleWatch(maps, body, auth) {
     doc.playing = true;
     doc.baseTimeSec = clamp(num(startSec, 0), 0, 86400);
     doc.anchorServerMs = now;
+    if (resetSession || !doc.playSessionStartMs) doc.playSessionStartMs = now;
+    doc.autoPausedReason = "";
     pushWatchHistory(doc, doc.current, actorName, now);
     revBump = true;
   };
 
   if (op === "load") {
     // Nur lesen
-  } else if (op === "join" || op === "ping") {
-    touchListener();
+  } else if (op === "join") {
+    touchListener(body.winOpen !== false);
+  } else if (op === "ping") {
+    touchListener(body.winOpen !== false);
   } else if (op === "leave") {
     if (doc.listeners[actorKey]?.tabs) {
       delete doc.listeners[actorKey].tabs[tabId];
@@ -1733,7 +1776,8 @@ async function handleWatch(maps, body, auth) {
     if (!parsed) return json({ error: "Bitte einen gültigen YouTube-Link oder eine 11-stellige Video-ID eingeben." }, 400);
     const title = await resolveYoutubeTitle(parsed.videoId, body.title);
     const startSec = body.startSec !== undefined ? clamp(num(body.startSec, parsed.startSec), 0, 86400) : parsed.startSec;
-    startTrack({ videoId: parsed.videoId, title, note: body.note || "" }, startSec);
+    if (doc.listeners[actorKey] || body.joined) touchListener(body.winOpen !== false);
+    startTrack({ videoId: parsed.videoId, title, note: body.note || "" }, startSec, { resetSession: true });
   } else if (op === "control") {
     if (!canControlWatch) return json({ error: "Keine Berechtigung zum Steuern des Streams." }, 403);
     const cmd = String(body.cmd || "");
@@ -1743,6 +1787,9 @@ async function handleWatch(maps, body, auth) {
       doc.baseTimeSec = pos;
       doc.anchorServerMs = now;
       doc.playing = true;
+      doc.playSessionStartMs = now;
+      doc.autoPausedReason = "";
+      if (doc.listeners[actorKey] || body.joined) touchListener(body.winOpen !== false);
       revBump = true;
     } else if (cmd === "pause") {
       if (!doc.current) return json({ error: "Kein Video geladen." }, 400);
@@ -1750,12 +1797,18 @@ async function handleWatch(maps, body, auth) {
       doc.baseTimeSec = pos;
       doc.anchorServerMs = now;
       doc.playing = false;
+      doc.playSessionStartMs = 0;
+      doc.autoPausedReason = "";
       revBump = true;
     } else if (cmd === "seek") {
       if (!doc.current) return json({ error: "Kein Video geladen." }, 400);
       doc.baseTimeSec = clamp(num(body.timeSec, 0), 0, 86400);
       doc.anchorServerMs = now;
-      if (typeof body.playing === "boolean") doc.playing = body.playing;
+      if (typeof body.playing === "boolean") {
+        doc.playing = body.playing;
+        if (doc.playing) { doc.playSessionStartMs = now; doc.autoPausedReason = ""; }
+        else doc.playSessionStartMs = 0;
+      }
       revBump = true;
     } else if (cmd === "rate") {
       doc.baseTimeSec = computeWatchPosSec(doc, now);
@@ -1790,6 +1843,8 @@ async function handleWatch(maps, body, auth) {
       doc.playing = false;
       doc.baseTimeSec = 0;
       doc.anchorServerMs = now;
+      doc.playSessionStartMs = 0;
+      doc.autoPausedReason = "";
       revBump = true;
     } else {
       return json({ error: "Unbekannter Steuerbefehl." }, 400);
@@ -1810,21 +1865,27 @@ async function handleWatch(maps, body, auth) {
       });
       doc.queue = doc.queue.slice(0, WATCH_QUEUE_MAX);
     }
-    startTrack(nextItem, 0);
+    if (doc.listeners[actorKey] || body.joined) touchListener(body.winOpen !== false);
+    startTrack(nextItem, 0, { resetSession: true });
   } else if (op === "prev") {
     if (!canControlWatch) return json({ error: "Keine Berechtigung." }, 403);
     const curPos = computeWatchPosSec(doc, now);
+    if (doc.listeners[actorKey] || body.joined) touchListener(body.winOpen !== false);
     if (doc.current && curPos > 4) {
       doc.baseTimeSec = 0;
       doc.anchorServerMs = now;
       doc.playing = true;
+      doc.playSessionStartMs = now;
+      doc.autoPausedReason = "";
       revBump = true;
     } else if (doc.history.length > 1) {
-      startTrack(doc.history[1], 0);
+      startTrack(doc.history[1], 0, { resetSession: true });
     } else if (doc.current) {
       doc.baseTimeSec = 0;
       doc.anchorServerMs = now;
       doc.playing = true;
+      doc.playSessionStartMs = now;
+      doc.autoPausedReason = "";
       revBump = true;
     }
   } else if (op === "ended") {
@@ -1855,11 +1916,12 @@ async function handleWatch(maps, body, auth) {
             });
             doc.queue = doc.queue.slice(0, WATCH_QUEUE_MAX);
           }
-          startTrack(nextItem, 0);
+          startTrack(nextItem, 0, { resetSession: false });
         } else {
           doc.playing = false;
           doc.baseTimeSec = dur > 0 ? dur : curPos;
           doc.anchorServerMs = now;
+          doc.playSessionStartMs = 0;
           revBump = true;
         }
       }
@@ -1931,7 +1993,8 @@ async function handleWatch(maps, body, auth) {
       });
       doc.queue = doc.queue.slice(0, WATCH_QUEUE_MAX);
     }
-    startTrack(item, 0);
+    if (doc.listeners[actorKey] || body.joined) touchListener(body.winOpen !== false);
+    startTrack(item, 0, { resetSession: true });
   } else if (op === "queueClear") {
     if (!canControlWatch) return json({ error: "Keine Berechtigung." }, 403);
     doc.queue = [];
@@ -1941,7 +2004,8 @@ async function handleWatch(maps, body, auth) {
     const id = String(body.id || "").trim();
     const hit = doc.history.find((x) => x.id === id);
     if (!hit) return json({ error: "Eintrag nicht gefunden." }, 404);
-    startTrack(hit, 0);
+    if (doc.listeners[actorKey] || body.joined) touchListener(body.winOpen !== false);
+    startTrack(hit, 0, { resetSession: true });
   } else if (op === "historyToQueue") {
     if (!canControlWatch) return json({ error: "Keine Berechtigung." }, 403);
     const id = String(body.id || "").trim();
@@ -2023,18 +2087,21 @@ async function handleWatch(maps, body, auth) {
     return json({ error: "Ungültige Watch-Together-Aktion." }, 400);
   }
 
+  const finalListeners = pruneWatchListeners(doc.listeners, now);
+  doc.listeners = finalListeners.users;
+  if (enforceWatchAutoPause(doc, finalListeners, now)) {
+    revBump = true;
+  }
   if (revBump) {
     doc.rev = (doc.rev || 0) + 1;
     doc.updatedAtMs = now;
     dirty = true;
   }
-  const finalListeners = pruneWatchListeners(doc.listeners, now);
-  doc.listeners = finalListeners.users;
   if (dirty) await maps.setJSON(key, doc);
   const finalCanControl = Boolean(auth.canControl || doc.allowAllPlayers || (auth.actor && doc.allowedUsers.includes(auth.actor)));
   return json({
     ok: true,
-    watch: publicWatch(doc, finalListeners.list),
+    watch: publicWatch(doc, finalListeners),
     serverNowMs: now,
     canControlWatch: finalCanControl,
     isGm: auth.canControl

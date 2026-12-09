@@ -31,6 +31,11 @@ let scrubValue = 0;
 let dragState = null;
 let resizeState = null;
 
+const WATCH_IDLE_WINDOW_MS = 2 * 60 * 60 * 1000;
+const WATCH_MAX_CONTINUOUS_MS = 3 * 60 * 60 * 1000;
+let armRemoveTimer = 0;
+let lastAutoCheckMs = 0;
+
 const W = {
   inited: false,
   loaded: false,
@@ -53,6 +58,7 @@ const W = {
   addHistoryOpen: false,
   armClearQueue: false,
   armClearHistory: false,
+  armRemoveTrack: false,
   winPos: null, // { x, y }
   winSize: null, // { w, h }
   state: {
@@ -62,6 +68,9 @@ const W = {
     playing: false,
     baseTimeSec: 0,
     anchorServerMs: 0,
+    playSessionStartMs: 0,
+    autoPausedReason: '',
+    latestWinAt: 0,
     playbackRate: 1,
     repeatMode: 'off',
     autoplayQueue: true,
@@ -502,6 +511,7 @@ function applyWatchPayload(data, { fromBroadcast = false } = {}) {
   if (fromBroadcast && Number(incoming.rev || 0) < prevRev) return;
 
   W.loaded = true;
+  const prevAutoReason = W.state.autoPausedReason || '';
   if (incoming.full !== false) {
     W.state = {
       rev: Number(incoming.rev) || 0,
@@ -510,6 +520,9 @@ function applyWatchPayload(data, { fromBroadcast = false } = {}) {
       playing: Boolean(incoming.current && incoming.playing),
       baseTimeSec: Number(incoming.baseTimeSec) || 0,
       anchorServerMs: Number(incoming.anchorServerMs) || 0,
+      playSessionStartMs: Number(incoming.playSessionStartMs) || 0,
+      autoPausedReason: String(incoming.autoPausedReason || ''),
+      latestWinAt: Number(incoming.latestWinAt) || 0,
       playbackRate: Number(incoming.playbackRate) || 1,
       repeatMode: incoming.repeatMode || 'off',
       autoplayQueue: incoming.autoplayQueue !== false,
@@ -527,12 +540,24 @@ function applyWatchPayload(data, { fromBroadcast = false } = {}) {
     W.state.playing = Boolean(incoming.current && incoming.playing);
     W.state.baseTimeSec = Number(incoming.baseTimeSec) || 0;
     W.state.anchorServerMs = Number(incoming.anchorServerMs) || 0;
+    if (incoming.playSessionStartMs !== undefined) W.state.playSessionStartMs = Number(incoming.playSessionStartMs) || 0;
+    if (incoming.autoPausedReason !== undefined) W.state.autoPausedReason = String(incoming.autoPausedReason || '');
+    if (incoming.latestWinAt !== undefined) W.state.latestWinAt = Number(incoming.latestWinAt) || 0;
     W.state.playbackRate = Number(incoming.playbackRate) || 1;
     if (incoming.repeatMode) W.state.repeatMode = incoming.repeatMode;
     if (typeof incoming.autoplayQueue === 'boolean') W.state.autoplayQueue = incoming.autoplayQueue;
     if (Array.isArray(incoming.allowedUsers)) W.state.allowedUsers = incoming.allowedUsers;
     if (typeof incoming.allowAllPlayers === 'boolean') W.state.allowAllPlayers = incoming.allowAllPlayers;
     if (Array.isArray(incoming.listeners)) W.state.listeners = incoming.listeners;
+  }
+
+  if (!W.state.current && W.armRemoveTrack) {
+    W.armRemoveTrack = false;
+    clearTimeout(armRemoveTimer);
+  }
+  if (W.joined && !W.state.playing && W.state.autoPausedReason && W.state.autoPausedReason !== prevAutoReason) {
+    const msg = autoPauseMessage(W.state.autoPausedReason);
+    if (msg) toast(msg);
   }
 
   W.isGm = Boolean(ctx?.canControl?.());
@@ -552,6 +577,13 @@ function applyWatchPayload(data, { fromBroadcast = false } = {}) {
   notifySide();
 }
 
+function autoPauseMessage(reason) {
+  if (reason === 'empty') return '⏸ Stream pausiert – alle Teilnehmer haben den Stream verlassen.';
+  if (reason === 'inactive_2h') return '⏸ Stream nach 2 Std. ohne geöffnetes Fenster automatisch pausiert. Klicke auf ▶ zum Fortsetzen.';
+  if (reason === 'limit_3h') return '⏸ Stream nach 3 Std. Dauerbetrieb automatisch pausiert. Klicke auf ▶ zum Fortsetzen.';
+  return '';
+}
+
 function broadcastWatchState(watch, serverNowMs) {
   if (!ctx?.sendLive || !watch) return;
   const campId = ctx.getCampId?.() || '';
@@ -564,6 +596,9 @@ function broadcastWatchState(watch, serverNowMs) {
     playing: watch.playing,
     baseTimeSec: watch.baseTimeSec,
     anchorServerMs: watch.anchorServerMs,
+    playSessionStartMs: watch.playSessionStartMs,
+    autoPausedReason: watch.autoPausedReason,
+    latestWinAt: watch.latestWinAt,
     playbackRate: watch.playbackRate,
     repeatMode: watch.repeatMode,
     autoplayQueue: watch.autoplayQueue,
@@ -582,13 +617,21 @@ function broadcastWatchState(watch, serverNowMs) {
 
 async function sendWatchOp(payload, { silent = false, broadcast = true } = {}) {
   if (!ctx?.post) return null;
-  const data = await ctx.post({ action: 'watch', tabId: LIVE_TAB_ID, ...payload });
+  const prevPlaying = W.state.playing;
+  const data = await ctx.post({
+    action: 'watch',
+    tabId: LIVE_TAB_ID,
+    winOpen: Boolean(W.winOpen),
+    joined: Boolean(W.joined),
+    ...payload
+  });
   if (!data?.ok) {
     if (!silent && data?.error) toast(data.error);
     return null;
   }
+  const serverAutoPaused = Boolean(prevPlaying && data.watch && !data.watch.playing && data.watch.autoPausedReason);
   applyWatchPayload(data, { fromBroadcast: false });
-  if (broadcast && payload.op !== 'load') {
+  if ((broadcast || serverAutoPaused) && payload.op !== 'load') {
     broadcastWatchState(data.watch, data.serverNowMs);
   }
   return data;
@@ -615,7 +658,7 @@ export async function joinWatch({ openWindow = true } = {}) {
   notifySide();
   startWatchTimers();
   const [data] = await Promise.all([
-    sendWatchOp({ op: 'join' }, { silent: false, broadcast: true }),
+    sendWatchOp({ op: 'join', winOpen: Boolean(W.winOpen) }, { silent: false, broadcast: true }),
     ensureYtPlayer()
   ]);
   if (data?.ok) syncPlayerToState({ forceSeek: true });
@@ -627,6 +670,8 @@ export async function leaveWatch({ keepalive = false } = {}) {
   W.winOpen = false;
   W.settingsOpen = false;
   W.autoplayBlocked = false;
+  W.armRemoveTrack = false;
+  clearTimeout(armRemoveTimer);
   stopWatchTimers();
   destroyYtPlayer();
   applyWindowVisibility();
@@ -646,12 +691,17 @@ export function openWatchWindow(tab = '') {
     if (tab) W.winTab = tab;
     return;
   }
+  const wasClosed = !W.winOpen;
   W.winOpen = true;
   if (tab && ['player', 'queue', 'history', 'perms'].includes(tab)) W.winTab = tab;
   ensureRoot();
   applyWindowVisibility();
   renderWatchChrome();
   notifySide();
+  if (wasClosed) {
+    // Fenster-Öffnen dem Server melden, damit der 2-Stunden-Inaktivitätstimer zurückgesetzt wird
+    sendWatchOp({ op: 'ping', winOpen: true }, { silent: true, broadcast: false });
+  }
 }
 
 export function closeWatchWindowKeepAudio() {
@@ -663,6 +713,8 @@ export function closeWatchWindowKeepAudio() {
   }
   W.winOpen = false;
   W.settingsOpen = false;
+  W.armRemoveTrack = false;
+  clearTimeout(armRemoveTimer);
   applyWindowVisibility();
   renderWatchChrome();
   notifySide();
@@ -686,10 +738,22 @@ function startWatchTimers() {
         }
         reportVideoMetaIfNeeded();
       }
+      // Prüfen ob 2h ohne Fenster oder 3h Dauerbetrieb erreicht sind -> Server-Auto-Pause auslösen
+      const now = serverNow();
+      if (now - lastAutoCheckMs > 15000) {
+        const sess = Number(W.state.playSessionStartMs) || Number(W.state.anchorServerMs) || 0;
+        const winAt = Number(W.state.latestWinAt) || 0;
+        const hit3h = sess > 0 && (now - sess) >= WATCH_MAX_CONTINUOUS_MS;
+        const hit2h = !W.winOpen && winAt > 0 && sess > 0 && (now - winAt) >= WATCH_IDLE_WINDOW_MS && (now - sess) >= WATCH_IDLE_WINDOW_MS;
+        if (hit3h || hit2h) {
+          lastAutoCheckMs = now;
+          sendWatchOp({ op: 'ping', winOpen: Boolean(W.winOpen) }, { silent: true, broadcast: true });
+        }
+      }
     }
   }, 500);
   pingTimer = setInterval(() => {
-    if (W.joined) sendWatchOp({ op: 'ping' }, { silent: true, broadcast: false });
+    if (W.joined) sendWatchOp({ op: 'ping', winOpen: Boolean(W.winOpen) }, { silent: true, broadcast: false });
   }, 16000);
   pollTimer = setInterval(() => {
     if (W.joined) loadWatchState({ quiet: true });
@@ -900,6 +964,8 @@ function renderPlayerRegion() {
   stageBox.classList.toggle('wt-stage-audio-only', !isPlayerTab);
 
   const cur = W.state.current;
+  const hostEl = rootEl?.querySelector('#wtPlayerHost');
+  if (hostEl) hostEl.classList.toggle('is-empty', !cur);
   if (!cur) {
     emptyOv.hidden = false;
     emptyOv.innerHTML = `<div class="wt-empty-inner"><strong>Noch kein Video aktiv</strong><p>${W.canControl ? 'Füge oben einen YouTube-Link ein und drücke Enter, um ein Video für alle im Stream zu starten.' : 'Warte darauf, dass die Spielleitung oder ein erlaubter Spieler ein Video startet.'}</p></div>`;
@@ -925,6 +991,10 @@ function renderPlayerRegion() {
   const maxVal = Math.max(1, Math.round(durSec || 100));
   const titleText = cur ? cur.title : 'Kein Video geladen';
   const rateBadge = Number(W.state.playbackRate || 1) !== 1 ? `<span class="wt-rate-tag">${W.state.playbackRate}×</span>` : '';
+  const autoMsg = (!W.state.playing && cur && W.state.autoPausedReason) ? autoPauseMessage(W.state.autoPausedReason) : '';
+  const removeBtn = (W.canControl && cur)
+    ? `<button type="button" class="btn btn-reset wt-rm-btn ${W.armRemoveTrack ? 'armed' : ''}" data-wt="stop-track" title="${W.armRemoveTrack ? 'Erneut klicken, um das aktive Video komplett zu entfernen' : 'Aktuelles Video aus dem Player entfernen (Doppelabfrage)'}" aria-label="Aktuelles Video entfernen">${W.armRemoveTrack ? '⚠️ Entfernen? (2/2)' : '🗑️'}</button>`
+    : '';
 
   const sig = JSON.stringify([
     cur?.videoId || '',
@@ -932,6 +1002,8 @@ function renderPlayerRegion() {
     cur?.addedBy || '',
     cur?.note || '',
     Boolean(W.state.playing),
+    autoMsg,
+    Boolean(W.armRemoveTrack),
     rep,
     Number(W.state.playbackRate || 1),
     Boolean(W.canControl),
@@ -948,12 +1020,14 @@ function renderPlayerRegion() {
     }
     ctrlBar.dataset.sig = sig;
     ctrlBar.innerHTML = `
+      ${autoMsg ? `<div class="wt-autopause-banner">${esc(autoMsg)}</div>` : ''}
       <div class="wt-now-row">
         <div class="wt-now-meta">
           <strong class="wt-now-title" title="${esc(titleText)}">${esc(titleText)}</strong>
           ${cur?.addedBy ? `<small class="wt-now-sub">von ${esc(cur.addedBy)}${cur.note ? ' · ' + esc(cur.note) : ''}</small>` : ''}
         </div>
         ${rateBadge}
+        ${removeBtn}
       </div>
       <div class="wt-seek-row">
         <span id="wtTimeCur" class="wt-time">0:00</span>
@@ -1047,7 +1121,7 @@ function renderSettingsPopover() {
     <div class="wt-set-acts">
       <button type="button" class="btn" data-wt="resync">🔄 Live synchronisieren</button>
       ${curUrl ? `<a class="btn" href="${esc(curUrl)}" target="_blank" rel="noopener noreferrer">↗ YouTube</a>` : ''}
-      ${W.canControl && st.current ? `<button type="button" class="btn btn-reset" data-wt="stop-track">⏹ Stopp</button>` : ''}
+      ${W.canControl && st.current ? `<button type="button" class="btn btn-reset" data-wt="stop-track">${W.armRemoveTrack ? '⚠️ Wirklich entfernen? (2/2)' : '🗑️ Video entfernen'}</button>` : ''}
     </div>`;
   if (pop.dataset.sig !== html) {
     pop.dataset.sig = html;
@@ -1559,9 +1633,24 @@ function bindRootEvents() {
     }
     if (act === 'fullscreen') { toggleFullscreen(); return; }
     if (act === 'stop-track') {
-      if (!W.canControl) return;
+      if (!W.canControl || !W.state.current) return;
+      if (!W.armRemoveTrack) {
+        W.armRemoveTrack = true;
+        clearTimeout(armRemoveTimer);
+        armRemoveTimer = setTimeout(() => {
+          if (W.armRemoveTrack) {
+            W.armRemoveTrack = false;
+            renderPlayerRegion();
+          }
+        }, 5000);
+        renderPlayerRegion();
+        return;
+      }
+      W.armRemoveTrack = false;
+      clearTimeout(armRemoveTimer);
       W.settingsOpen = false;
-      await sendWatchOp({ op: 'control', cmd: 'stop' });
+      const res = await sendWatchOp({ op: 'control', cmd: 'stop' });
+      if (res?.ok) toast('Aktuelles Video aus dem Player entfernt.');
       return;
     }
     if (act === 'toggle-add-queue') {
