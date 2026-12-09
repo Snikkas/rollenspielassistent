@@ -243,6 +243,11 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 .wg-item{position:relative;grid-column:span var(--wg-span,24) / span var(--wg-span,24);min-width:0;max-width:100%;container-type:inline-size;container-name:widget;z-index:1}
 .wg-item.wg-has-start{grid-column:var(--wg-start,1) / span var(--wg-span,24)}
 .wg-item.wg-has-row{grid-row:var(--wg-row,auto)}
+.wg-grid.wg-track{grid-auto-rows:var(--wg-row-px,40px);row-gap:0;align-items:start}
+.wg-grid.wg-track>.wg-item{padding:0 .12rem .35rem;box-sizing:border-box}
+.wg-grid.wg-track>.wg-item.wg-has-row{grid-row:var(--wg-row,1) / span var(--wg-rows,1);align-self:stretch;min-height:0}
+.wg-grid.wg-track>.wg-item.wg-has-h{height:auto}
+.wg-grid.wg-track>.wg-item>.card{height:100%;min-height:0}
 .wg-item:has(.pw-dd-menu){z-index:25}
 .wg-item>.card{height:100%}
 .wg-item.wg-has-h{height:var(--wg-h);display:flex;flex-direction:column}
@@ -281,7 +286,7 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 .wg-inv-tbl tbody tr:hover{background:rgba(148,163,184,.06)}
 @media (max-width:1023px) and (min-width:768px){
   .wg-item[data-wg-span="4"],.wg-item[data-wg-span="5"],.wg-item[data-wg-span="6"],.wg-item[data-wg-span="7"],.wg-item[data-wg-span="8"],.wg-item[data-wg-span="9"],.wg-item[data-wg-span="10"]{grid-column:span 12 / span 12}
-  .wg-item.wg-has-row{grid-row:auto}
+  .wg-item.wg-has-row,.wg-grid.wg-track>.wg-item.wg-has-row{grid-row:auto}
 }
 @media (max-width:767px), ((max-height:540px) and (pointer:coarse)){
   .wg-grid{grid-template-columns:minmax(0,1fr);gap:.85rem}

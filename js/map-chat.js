@@ -12,6 +12,8 @@ export function mapPref(name, value) {
   } catch (e) { warnCatch('Karten-Einstellung', e); }
   return value === undefined ? null : String(value);
 }
+let onDiceChat = null;
+export function setDiceChatListener(fn) { onDiceChat = typeof fn === 'function' ? fn : null; }
 
 export function diceLine(raw) {
   if (!raw || raw.wasSecret || !Array.isArray(raw.res)) return '';
@@ -89,26 +91,36 @@ export function optionsHtml(c) {
     ${file}
   </div>`;
 }
- export async function publishDiceChat(raw) {
-   if (!raw || raw.wasSecret || raw.senderTabId !== LIVE_TAB_ID || !CLOUD.currentUser) return null;
-   const text = diceLine(raw);
-   const campId = String(raw.campaignId || '').trim();
-   if (!text || !campId) return null;
-   const charId = raw.charId && canManageChar(raw.charId) ? raw.charId : '';
-   const id = 'd' + String(raw.id || Date.now()).replace(/[^\w-]/g, '').slice(0, 40);
-   try {
-     const res = await fetch(getCloudEndpoint().replace(/\/sheets$/, '/maps'), {
-       method: 'POST',
-       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-       body: JSON.stringify({
-         action: 'chat', op: 'send', campId, id, text, kind: 'dice', charId,
-         charName: raw.charName || CLOUD.currentUser,
-         actorUser: String(CLOUD.currentUser || '').trim(),
-         isAdmin: Boolean(CLOUD.isAdmin),
-         adminHash: CLOUD.isAdmin ? String(CLOUD.registry?.adminHash || '') : ''
-       })
-     });
-     const data = await res.json().catch(() => null);
-     return data?.ok ? (data.msg || null) : null;
-   } catch (e) { return null; }
- }
+export async function publishDiceChat(raw) {
+  if (!raw || raw.wasSecret || raw.senderTabId !== LIVE_TAB_ID || !CLOUD.currentUser) return null;
+  const text = diceLine(raw);
+  const campId = String(raw.campaignId || '').trim();
+  if (!text || !campId) return null;
+  const charId = raw.charId && canManageChar(raw.charId) ? raw.charId : '';
+  const id = 'd' + String(raw.id || Date.now()).replace(/[^\w-]/g, '').slice(0, 40);
+  const msg = {
+    id,
+    at: Date.now(),
+    user: String(CLOUD.currentUser || '').trim(),
+    charId,
+    charName: raw.charName || CLOUD.currentUser,
+    text,
+    kind: 'dice'
+  };
+  try { onDiceChat?.(msg); } catch {}
+  try {
+    const res = await fetch(getCloudEndpoint().replace(/\/sheets$/, '/maps'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({
+        action: 'chat', op: 'send', campId, id, text, kind: 'dice', charId,
+        charName: raw.charName || CLOUD.currentUser,
+        actorUser: String(CLOUD.currentUser || '').trim(),
+        isAdmin: Boolean(CLOUD.isAdmin),
+        adminHash: CLOUD.isAdmin ? String(CLOUD.registry?.adminHash || '') : ''
+      })
+    });
+    const data = await res.json().catch(() => null);
+    return data?.ok ? (data.msg || msg) : null;
+  } catch (e) { return null; }
+}
