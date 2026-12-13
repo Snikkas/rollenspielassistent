@@ -443,9 +443,14 @@ export function optMarkup(c) {
   const opHtml = opacityRow(c);
   const editTag = c.editing ? ' bearbeiten' : '';
   const editAttr = c.editing && c.editIds ? ` data-edit-ids="${c.esc(c.editIds)}"` : '';
-  if (tool === 'ping') {
-    return optShell(`<p class="map-note">Ping</p>${colors}<p class="map-note">Linksklick auf die Karte sendet sofort einen Live-Ping an alle auf derselben Karte.${c.canControl ? ' Shift+Klick zieht als SL alle Kameras dorthin.' : ''}</p>`, editAttr);
-  }
+  const drawModesHtml = !c.editing
+    ? `<div class="map-draw-modes" role="group" aria-label="Zeichenwerkzeug">
+        <button type="button" class="btn ${c.tool === 'paint' ? 'on' : ''}" data-map="draw-mode" data-mode="paint">Malen</button>
+        <button type="button" class="btn ${c.tool === 'shape' && c.shapeKind === 'rect' ? 'on' : ''}" data-map="draw-mode" data-mode="rect">Quadrat</button>
+        <button type="button" class="btn ${c.tool === 'shape' && c.shapeKind === 'circle' ? 'on' : ''}" data-map="draw-mode" data-mode="circle">Kreis</button>
+        <button type="button" class="btn ${c.tool === 'shape' && c.shapeKind === 'polygon' ? 'on' : ''}" data-map="draw-mode" data-mode="polygon">Polygon</button>
+      </div>`
+    : '';
   if (tool === 'measure') {
     const modes = [['line', 'Linie'], ['angle', 'Winkel'], ['radius', 'Kreis']].map(([id, label]) => `<button type="button" class="btn ${c.measureMode === id ? 'on' : ''}" data-map="measure-mode" data-mode="${id}">${label}</button>`).join('');
     const angles = [30, 45, 60, 90].map((n) => `<button type="button" class="btn ${c.measureAngle === n ? 'on' : ''}" data-map="measure-angle" data-angle="${n}">${n}°</button>`).join('');
@@ -454,14 +459,18 @@ export function optMarkup(c) {
     return optShell(`<p class="map-note">Lineal</p>${colors}<div class="map-widths">${modes}</div>${c.measureMode === 'angle' ? `<div class="map-widths">${angles}</div><label class="map-note">Eigener Winkel <input id="mapAngle" class="inp" inputmode="decimal" value="${c.measureAngle}" maxlength="3">°</label>` : ''}<label class="map-note map-ruler-thick">Strich- &amp; Pfeildicke <strong id="mapMeasureWVal">${String(mw).replace('.', ',')}</strong><input type="range" min="1" max="12" step="0.5" data-map="measure-width" value="${mw}" aria-label="Strich- und Pfeildicke des Lineals"></label><label class="map-note map-ruler-thick">Transparenz <strong id="mapMeasureTranspVal">${mt}%</strong><input type="range" min="0" max="90" step="5" data-map="measure-transparency" value="${mt}" aria-label="Transparenz des Lineals"></label><p class="map-note">Linksklick ziehen misst live für alle · Rechtsklick beim Ziehen setzt eine Achse (Wegpunkt) · Shift beim Loslassen hält das Lineal.</p>`, editAttr);
   }
   if (tool === 'shape') {
-    const kindBtns = c.editing && c.shapeKind === 'polygon'
-      ? ''
-      : `<div class="map-widths"><button type="button" class="btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect">Quadrat</button><button type="button" class="btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle">Kreis</button>${c.editing ? '' : `<button type="button" class="btn ${c.shapeKind === 'polygon' ? 'on' : ''}" data-map="shape-kind" data-kind="polygon">Polygon</button>`}</div>`;
-    const polyHint = !c.editing && c.shapeKind === 'polygon'
-      ? '<p class="map-note">Linksklick setzt Punkte · Shift = Raster · Shift+Alt (oder Raster aus) = frei gerade · Startpunkt schließt · Enter/Esc beendet.</p>'
+    const kindBtns = c.editing
+      ? (c.shapeKind === 'polygon'
+        ? ''
+        : `<div class="map-widths"><button type="button" class="btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect">Quadrat</button><button type="button" class="btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle">Kreis</button></div>`)
+      : drawModesHtml;
+    const shapeHint = !c.editing
+      ? (c.shapeKind === 'polygon'
+        ? '<p class="map-note">Linksklick setzt Punkte · Shift = Raster · Shift+Alt (oder Raster aus) = frei gerade · Startpunkt schließt · Enter/Esc beendet.</p>'
+        : '<p class="map-note">Ziehen passt Breite &amp; Höhe dynamisch an · Shift = perfektes Quadrat / perfekter Kreis.</p>')
       : '';
-    return optShell(`<p class="map-note">${c.editing ? (c.shapeKind === 'polygon' ? '✏️ Polygon bearbeiten' : '✏️ Form bearbeiten') : 'Form'}</p>
-      ${kindBtns}${polyHint}
+    return optShell(`<p class="map-note">${c.editing ? (c.shapeKind === 'polygon' ? '✏️ Polygon bearbeiten' : '✏️ Form bearbeiten') : 'Formen &amp; Malen'}</p>
+      ${kindBtns}${shapeHint}
       <p class="map-note">Rand</p>${colors}
       <label class="map-check"><input type="checkbox" data-map="stroke-clear" ${c.strokeClear ? 'checked' : ''}>Rand transparent</label>
       <p class="map-note">Füllung</p>${fillColors}
@@ -478,7 +487,7 @@ export function optMarkup(c) {
       <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="underline" ${c.underline ? 'checked' : ''}>Unterstrichen</label>`, editAttr);
   }
   if (tool === 'paint' || tool === 'stroke') {
-    return optShell(`<p class="map-note">${c.editing ? '✏️ Pinselstrich bearbeiten' : `Malen${editTag}`}</p>${colors}${opHtml}<p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>${c.editing ? '' : '<p class="map-note">Shift = gerade am Raster · Shift+Alt (oder Raster aus) = frei gerade.</p>'}`, editAttr);
+    return optShell(`<p class="map-note">${c.editing ? '✏️ Pinselstrich bearbeiten' : 'Formen &amp; Malen'}</p>${drawModesHtml}${colors}${opHtml}<p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>${c.editing ? '' : '<p class="map-note">Shift = gerade am Raster · Shift+Alt (oder Raster aus) = frei gerade.</p>'}`, editAttr);
   }
   return '';
 }

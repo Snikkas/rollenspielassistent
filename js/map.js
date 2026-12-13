@@ -1010,7 +1010,8 @@ function icon(name) {
   return `<svg class="map-ico" viewBox="0 0 24 24" aria-hidden="true">${p[name] || ''}</svg>`;
 }
 function toolBtn(id, label, tip) {
-  return `<button type="button" class="btn map-tool ${M.tool === id ? 'on' : ''}" data-map="tool" data-tool="${id}" aria-pressed="${M.tool === id ? 'true' : 'false'}" aria-label="${esc(label)}" data-tip="${esc(tip)}">${icon(id)}<span>${label}</span></button>`;
+  const on = M.tool === id || (id === 'shape' && M.tool === 'paint');
+  return `<button type="button" class="btn map-tool ${on ? 'on' : ''}" data-map="tool" data-tool="${id}" aria-pressed="${on ? 'true' : 'false'}" aria-label="${esc(label)}" data-tip="${esc(tip)}">${icon(id)}<span>${label}</span></button>`;
 }
 function stripGone(doc) {
   if (!doc || !gone.size) return;
@@ -1067,12 +1068,10 @@ function shellHtml() {
         <div class="map-tools" role="toolbar" aria-label="Werkzeuge">
           ${toolBtn('nav', 'Nav', 'Karte verschieben. Taste V.')}
           ${toolBtn('select', 'Wahl', 'Auswählen und Bereich aufziehen. Taste C.')}
-          ${toolBtn('ping', 'Ping', 'Live-Ping für alle auf der Karte (Shift+Klick zieht als SL die Kamera). Taste P.')}
-          ${toolBtn('paint', 'Malen', 'Pinsel. Shift = gerade am Raster · Shift+Alt = frei gerade.')}
-          ${toolBtn('shape', 'Form', 'Quadrat, Kreis oder Polygon.')}
+          ${toolBtn('measure', 'Lineal', 'Distanz, Winkel oder Kreis. Rechtsklick beim Ziehen setzt eine Achse.')}
+          ${toolBtn('shape', 'Form', 'Malen, Quadrat, Kreis oder Polygon.')}
           ${toolBtn('erase', 'Erase', 'Radiert gemalte Dinge.')}
           ${toolBtn('text', 'Text', 'Textfeld. Doppelklick schreibt.')}
-          ${toolBtn('measure', 'Lineal', 'Distanz, Winkel oder Kreis. Rechtsklick beim Ziehen setzt eine Achse.')}
           ${canControl() ? toolBtn('image', 'Bild', 'Bild importieren.') : ''}
         </div>
         ${optMarkup({ esc, tool: M.tool, canControl: canControl(), colors: palette(), custom: customColors(), color: M.color, widths: WIDTHS, width: M.width, opacity: M.opacity, shapeKind: M.shapeKind, fill: M.fill, strokeClear: !hexOk(M.color), measureMode: M.measureMode, measureAngle: M.measureAngle, measureWidth: M.measureWidth, measureTransparency: M.measureTransparency, font: M.font, bold: M.bold, italic: M.italic, underline: M.underline })}
@@ -2701,7 +2700,11 @@ function syncChrome() {
   if (mount) mount.dataset.layer = M.layer;
   const rail = mount?.querySelector('.map-rail');
   if (rail) rail.classList.toggle('shut', !M.railOpen);
-  mount?.querySelectorAll('[data-map="tool"]').forEach((el) => el.classList.toggle('on', el.dataset.tool === M.tool));
+  mount?.querySelectorAll('[data-map="tool"]').forEach((el) => {
+    const on = el.dataset.tool === M.tool || (el.dataset.tool === 'shape' && M.tool === 'paint');
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
   mount?.querySelectorAll('[data-map="layer"]').forEach((el) => el.classList.toggle('on', el.dataset.layer === M.layer));
   const stage = $('mapStage');
   if (stage) { stage.dataset.tool = M.tool; stage.dataset.layer = M.layer; stage.className = `map-stage tool-${M.tool}`; }
@@ -4509,18 +4512,38 @@ function syncMask() {
   group.style.height = Math.max(1, y2 - y1) + 'px';
 }
 
-function previewShape(a, b) {
+function shapeBoxFromDrag(a, b, lockSquare = false) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (lockSquare) {
+    const side = Math.max(Math.abs(dx), Math.abs(dy), 1);
+    return {
+      x: dx < 0 ? a.x - side : a.x,
+      y: dy < 0 ? a.y - side : a.y,
+      w: side,
+      h: side
+    };
+  }
+  const w = Math.max(Math.abs(dx), 1);
+  const h = Math.max(Math.abs(dy), 1);
+  return {
+    x: dx < 0 ? a.x - w : a.x,
+    y: dy < 0 ? a.y - h : a.y,
+    w,
+    h
+  };
+}
+
+function previewShape(a, b, lockSquare = M.shiftDown) {
   const g = previewHost();
   if (!g) return;
-  const side = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), 1);
-  const x = b.x < a.x ? a.x - side : a.x;
-  const y = b.y < a.y ? a.y - side : a.y;
+  const box = shapeBoxFromDrag(a, b, Boolean(lockSquare));
   const fill = hexOk(M.fill) ? M.fill : 'none';
   const stroke = hexOk(M.color) ? M.color : 'none';
   const op = objOpacity({ opacity: M.opacity });
   g.innerHTML = M.shapeKind === 'circle'
-    ? `<ellipse cx="${x + side / 2}" cy="${y + side / 2}" rx="${side / 2}" ry="${side / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${M.width}" opacity="${op}"/>`
-    : `<rect x="${x}" y="${y}" width="${side}" height="${side}" fill="${fill}" stroke="${stroke}" stroke-width="${M.width}" opacity="${op}"/>`;
+    ? `<ellipse cx="${box.x + box.w / 2}" cy="${box.y + box.h / 2}" rx="${box.w / 2}" ry="${box.h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${M.width}" opacity="${op}"/>`
+    : `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="${fill}" stroke="${stroke}" stroke-width="${M.width}" opacity="${op}"/>`;
 }
 function polySnapCheck(poly, world, shiftKey, altKey = M.altDown) {
   let raw;
@@ -5297,7 +5320,9 @@ function onPointerMove(e) {
   }
   if (gesture.type === 'shape') {
     gesture.moved = true;
-    previewShape(gesture.start, world);
+    gesture.last = world;
+    M.shiftDown = Boolean(e.shiftKey);
+    previewShape(gesture.start, world, e.shiftKey);
     return;
   }
   if (gesture.type === 'measure') {
@@ -5407,12 +5432,15 @@ function eraseAlong(g) {
   for (const key of ['strokes', 'shapes', 'texts']) bag[key] = (bag[key] || []).filter((x) => !x || !g.ids.has(x.id));
   fillWorld();
 }
-function placeShape(a, b, alt) {
-  const side = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
-  const raw = { x: b.x < a.x ? a.x - side : a.x, y: b.y < a.y ? a.y - side : a.y, w: side, h: side };
-  if (raw.w < 8) return;
-  const free = Boolean(alt) || !M.scene?.settings?.gridOn;
-  const box = snapBox(raw, free);
+function placeShape(a, b, alt, shift = false) {
+  const raw = shapeBoxFromDrag(a, b, Boolean(shift));
+  if (raw.w < 8 && raw.h < 8) return;
+  const box = {
+    x: Math.round(raw.x),
+    y: Math.round(raw.y),
+    w: Math.max(8, Math.round(raw.w)),
+    h: Math.max(8, Math.round(raw.h))
+  };
   const shape = { id: newId('shp_'), kind: M.shapeKind === 'circle' ? 'circle' : 'rect', x: box.x, y: box.y, w: box.w, h: box.h, color: M.color, fill: M.fill, width: M.width, opacity: objOpacity({ opacity: M.opacity }), owner: low(CLOUD.currentUser), seq: 1, z: nextTopZ(M.layer), rot: 0 };
   addLocal(M.layer, 'shapes', shape);
   fillWorld();
@@ -5616,7 +5644,7 @@ function finishPointer(e) {
     if (ids.length) commit({ kind: 'erase', layer: g.layer, ids });
     fillWorld();
   } else if (g.type === 'shape' && g.moved) {
-    placeShape(g.start, world, e.altKey);
+    placeShape(g.start, world, e.altKey, e.shiftKey);
     previewLine(null);
   } else if (g.type === 'rotate' || g.type === 'resize') {
     const found = findObj(g.layer, g.id);
@@ -5729,6 +5757,25 @@ function onClick(e) {
    if (act === 'map-opts') { M.optsOpen = !M.optsOpen; M.charsOpen = true; $('mapSide').dataset.sig = ''; fillSide(); return; }
    if (act === 'scheme') { writeMapUi('scheme', b.dataset.id); applyScheme(b.dataset.id); $('mapSide').dataset.sig = ''; fillSide(); return; }
   if (act === 'rail') { M.railOpen = !M.railOpen; syncChrome(); return; }
+  if (act === 'draw-mode') {
+    const mode = b.dataset.mode;
+    if (mode === 'paint') {
+      flushPolygonIfOpen();
+      M.tool = 'paint';
+      M.lastDrawTool = 'paint';
+      M.optShut = false;
+      syncChrome();
+      return;
+    }
+    const nextKind = mode === 'circle' ? 'circle' : (mode === 'polygon' ? 'polygon' : 'rect');
+    if (nextKind !== 'polygon') flushPolygonIfOpen();
+    M.tool = 'shape';
+    M.lastDrawTool = 'shape';
+    M.shapeKind = nextKind;
+    M.optShut = false;
+    syncChrome();
+    return;
+  }
   if (act === 'shape-kind') {
     const nextKind = b.dataset.kind === 'circle' ? 'circle' : (b.dataset.kind === 'polygon' ? 'polygon' : 'rect');
     const editIds = optEditIds(b);
@@ -6010,8 +6057,9 @@ function onClick(e) {
     finishTextEdit({ rechrome: false });
     flushStyleDraft();
     flushPolygonIfOpen();
-    M.tool = b.dataset.tool;
-    if (['paint', 'shape', 'text', 'measure', 'erase', 'ping'].includes(M.tool)) M.optShut = false;
+    const picked = b.dataset.tool;
+    M.tool = picked === 'shape' ? (M.lastDrawTool === 'paint' ? 'paint' : 'shape') : picked;
+    if (['paint', 'shape', 'text', 'measure', 'erase'].includes(M.tool)) M.optShut = false;
     if (M.tool !== 'select') {
       M.selectedId = '';
       M.sel = [];
@@ -6810,6 +6858,9 @@ function syncShiftPreview(shiftOn, altOn = M.altDown) {
       gesture.straight = false;
     }
   }
+  if (gesture?.type === 'shape' && gesture.start && gesture.last) {
+    previewShape(gesture.start, gesture.last, Boolean(shift));
+  }
 }
 function onKeyUp(e) {
   if (e.key === 'Shift') syncShiftPreview(false, e.altKey);
@@ -6948,7 +6999,6 @@ function onKey(e) {
   if ((e.ctrlKey || e.metaKey) && key === 'v') { e.preventDefault(); pasteAt(M.pointer); return; }
   if (!e.ctrlKey && !e.metaKey && key === 'c') { flushArrowNav(); flushStyleDraft(); flushPolygonIfOpen(); M.tool = 'select'; syncChrome(); return; }
   if (!e.ctrlKey && !e.metaKey && key === 'v') { flushArrowNav(); flushStyleDraft(); flushPolygonIfOpen(); M.tool = 'nav'; M.selectedId = ''; M.sel = []; M.gear = false; hideFloats(); syncMask(); syncPop(); syncChrome(); return; }
-  if (!e.ctrlKey && !e.metaKey && key === 'p') { flushArrowNav(); flushStyleDraft(); flushPolygonIfOpen(); M.tool = 'ping'; M.optShut = false; M.selectedId = ''; M.sel = []; M.gear = false; hideFloats(); syncMask(); syncPop(); syncChrome(); return; }
   if (e.key === 'Backspace' && gesture?.type === 'measure' && gesture.points && gesture.points.length > 1) {
     e.preventDefault();
     gesture.points.pop();
