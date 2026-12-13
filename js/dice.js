@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
 } from './state.js';
 import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal, evalDynamicFormula
@@ -20,7 +20,7 @@ import {
   renderDiceMagazineStripHtml, getEffectiveWeaponAmmo
 } from './magazines.js';
 import { getCampaignInitiative, getActiveInitiativeCampaignId } from './initiative.js';
-import { mirrorEntryFx, fxLeftLabel, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget, rollTargetSaveTest, applyStatusFromDeployOrOffer } from './fx.js';
+import { mirrorEntryFx, fxLeftLabel, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget, rollTargetSaveTest, applyStatusFromDeployOrOffer, beginDeploy, needsDeployPrompt } from './fx.js';
 export const getCSkVal=()=>D.cSkill==='custom'?toInt(D.cCustom):toInt(D.cSkill);
 export const getDSkVal=()=>D.dSkill==='custom'?toInt(D.dCustom):toInt(D.dSkill);
 export const getEffC=()=>D.cMode==='direct'?toInt(D.cDirect):toInt(D.cAttr)+getCSkVal();
@@ -1605,7 +1605,7 @@ export function renderDice(){
         const wpPool=normDmgPool(w.dmgPool);
         const pTag=fmtAtkPoolSfx(wpPool);
         const isEq=w.equipped!==false;
-        const hTag=w.hand==='main'?' [HH]':w.hand==='off'?' [NH]':(w.hand==='both'||w.grip==='2h')?' [2H]':'';
+        const hTag=w.hand==='main'?' [HH]':w.hand==='off'?' [NH]':(w.hand==='both'||w.grip==='2h')?' [2H]':w.hand==='none'?' [0H]':'';
         const eqTag=isEq?'':' (Abgelegt)';
         const wm=getWeaponRollMeta(w);
         return `<option value="${esc(w.id)}" ${curSelVal===w.id?'selected':''}>${wSub.icon} ${esc(wNm)}${hTag}${pTag}${sfx}${eqTag} (${wm.pool})</option>`;
@@ -1720,10 +1720,11 @@ export function renderDice(){
             </div>
             <div class="min-w-0 col-span-2 sm:col-span-1">
               <label class="block text-[9px] font-bold t-mut uppercase mb-0.5">Hand / Führung</label>
-              <div class="grid grid-cols-3 gap-1">
+              <div class="grid grid-cols-4 gap-1">
                 <button type="button" data-action="set-wp-hand" data-id="${esc(aw.id)}" data-hand="main" class="btn py-1 px-1 text-[10px] ${aw.hand==='main'?'btn-ok':''}">HH</button>
                 <button type="button" data-action="set-wp-hand" data-id="${esc(aw.id)}" data-hand="off" class="btn py-1 px-1 text-[10px] ${aw.hand==='off'?'btn-ok':''}">NH</button>
                 <button type="button" data-action="set-wp-hand" data-id="${esc(aw.id)}" data-hand="both" class="btn py-1 px-1 text-[10px] ${(aw.hand==='both'||aw.grip==='2h')?'btn-ok':''}">2H</button>
+                <button type="button" data-action="set-wp-hand" data-id="${esc(aw.id)}" data-hand="none" data-tip="Keine Hand (0H)" class="btn py-1 px-1 text-[10px] ${aw.hand==='none'?'btn-ok':''}">0H</button>
               </div>
             </div>
           </div>
@@ -1775,7 +1776,7 @@ export function renderDice(){
               <button type="button" data-action="set-ar-dmgpool" data-id="${esc(ash.id)}" data-pool="ap_map" class="px-1.5 py-0.5 rounded font-black ${shPool==='ap_map'?'bg-cyan-500/35 text-cyan-200':'t-mut'}">⚡+🔷</button>
             </div>
           </div>
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
             <div class="min-w-0">
               <label class="block text-[9px] font-bold text-cyan-300 uppercase mb-0.5">Block-Mod (${esc(formatBlockModShort(bm))})</label>
               <div class="flex items-center gap-1 tabular">
@@ -1785,17 +1786,29 @@ export function renderDice(){
               </div>
             </div>
             <div class="min-w-0">
+              <label class="block text-[9px] font-bold t-mut uppercase mb-0.5">Hand / Führung</label>
+              <div class="grid grid-cols-4 gap-1">
+                <button type="button" data-action="set-sh-hand" data-id="${esc(ash.id)}" data-hand="main" class="btn py-1 px-1 text-[10px] ${ash.hand==='main'?'btn-ok':''}">HH</button>
+                <button type="button" data-action="set-sh-hand" data-id="${esc(ash.id)}" data-hand="off" class="btn py-1 px-1 text-[10px] ${ash.hand==='off'?'btn-ok':''}">NH</button>
+                <button type="button" data-action="set-sh-hand" data-id="${esc(ash.id)}" data-hand="both" class="btn py-1 px-1 text-[10px] ${ash.hand==='both'?'btn-ok':''}">2H</button>
+                <button type="button" data-action="set-sh-hand" data-id="${esc(ash.id)}" data-hand="none" data-tip="Keine Hand (0H)" class="btn py-1 px-1 text-[10px] ${ash.hand==='none'?'btn-ok':''}">0H</button>
+              </div>
+            </div>
+            <div class="min-w-0">
               <label class="block text-[9px] font-bold t-mut uppercase mb-0.5">Attribut</label>
               <select data-dice-sh-edit="wAttr" data-sid="${esc(ash.id)}" class="inp w-full text-xs font-bold py-1">${ATTRS.map(a=>`<option value="${a.k}" ${(ash.wAttr||'ST')===a.k?'selected':''}>${a.k} (${getAttrTot(a.k)})</option>`).join('')}</select>
             </div>
-            <div class="min-w-0 col-span-2 sm:col-span-1">
+            <div class="min-w-0">
               <label class="block text-[9px] font-bold t-mut uppercase mb-0.5">Fertigkeit</label>
               <select data-dice-sh-edit="skillId" data-sid="${esc(ash.id)}" class="inp w-full text-xs font-bold py-1"><option value="" ${!ash.skillId?'selected':''}>Keine (+0)</option>${(S.skills||[]).map(sk=>`<option value="${esc(sk.id)}" ${ash.skillId===sk.id?'selected':''}>${esc(sk.name||'Fert.')} (${fmtSign(getSkBonus(sk))})</option>`).join('')}</select>
             </div>
           </div>
-          <div class="min-w-0">
-            <label class="block text-[9px] font-bold text-cyan-300 uppercase mb-0.5">🛡️ Blockzone (Std: Arm / Hand)</label>
-            <input data-dice-sh-inp="${esc(ash.id)}:blockZone" type="text" value="${esc(ash.blockZone||'')}" placeholder="Arm / Hand" class="inp w-full text-xs font-bold py-1"/>
+          <div class="min-w-0 space-y-1">
+            <div class="flex flex-wrap items-center justify-between gap-1">
+              <label class="block text-[9px] font-bold text-cyan-300 uppercase">🛡️ Blockzone (${esc(getEffectiveBlockZoneLabel(ash))})</label>
+              <button type="button" data-action="toggle-shield-no-blockzone" data-id="${esc(ash.id)}" aria-pressed="${hasNoPrimaryBlockZone(ash)?'true':'false'}" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${hasNoPrimaryBlockZone(ash)?'btn-pri':'opacity-80'}">${hasNoPrimaryBlockZone(ash)?'✓ ':''}🎲 Alle Zonen (W100)</button>
+            </div>
+            <input data-dice-sh-inp="${esc(ash.id)}:blockZone" type="text" value="${esc(ash.blockZone||'')}" placeholder="${hasNoPrimaryBlockZone(ash)?'Keine primäre Blockzone aktiv (normaler W100)...':'Arm / Hand'}" class="inp w-full text-xs font-bold py-1 ${hasNoPrimaryBlockZone(ash)?'opacity-65':''}"/>
           </div>
           <div class="grid grid-cols-3 gap-1.5 tabular">
             <div><label class="block text-[9px] font-bold t-mut text-center mb-0.5">Schnitt (Angr.)</label><input data-dice-sh-inp="${esc(ash.id)}:dmgCut" type="text" value="${esc(ash.dmgCut)}" class="inp w-full text-center font-black py-1 text-xs"/></div>
@@ -2065,6 +2078,7 @@ export function rollW100(){
   return Math.floor(Math.random()*100)+1;
 }
 export function rollShieldBlockZone(shield){
+  if(hasNoPrimaryBlockZone(shield)) return null;
   const zones=shield&&isArmorShield(shield)?getShieldBlockZones(shield):[];
   if(zones.length<=1) return null;
   const idx=Math.floor(Math.random()*zones.length);
@@ -2073,9 +2087,10 @@ export function rollShieldBlockZone(shield){
 export function renderBlockFollowUpBox(){
   const activeSh=(!isLobbyNeutralDice()&&D.shieldId)?(S.armors||[]).find(a=>a&&a.id===D.shieldId&&isArmorShield(a)):null;
   const activeBlkWp=(!isLobbyNeutralDice()&&!activeSh&&D.weaponId)?(S.weapons||[]).find(w=>w&&w.id===D.weaponId&&isWeaponBlockable(w)):null;
+  const noPrimaryBz=hasNoPrimaryBlockZone(activeSh);
   const bzLbl=getEffectiveBlockZoneLabel(activeSh||activeBlkWp);
-  const shZones=activeSh?getShieldBlockZones(activeSh):[];
-  const bzRoll=(activeSh&&shZones.length>1&&UI.lastBlockZoneRoll&&UI.lastBlockZoneRoll.shieldId===activeSh.id)?UI.lastBlockZoneRoll:null;
+  const shZones=(activeSh&&!noPrimaryBz)?getShieldBlockZones(activeSh):[];
+  const bzRoll=(activeSh&&!noPrimaryBz&&shZones.length>1&&UI.lastBlockZoneRoll&&UI.lastBlockZoneRoll.shieldId===activeSh.id)?UI.lastBlockZoneRoll:null;
   const effHitZoneTxt=bzRoll?bzRoll.picked:bzLbl;
   const rolledZoneHtml=bzRoll
     ?`<div class="px-2.5 py-2 rounded-lg border-2 border-amber-400/65 bg-amber-500/15 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -2100,7 +2115,9 @@ export function renderBlockFollowUpBox(){
       <span>🛡️ Erfolgreich geblockt!</span>
       <span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-black tabular">Angreifer: statisch 3 EG • kein Krit</span>
     </div>
-    <p class="text-[11px] t-mut leading-relaxed">Der Angriff gilt als mit <strong class="text-amber-200">3 EG</strong> (ohne kritischen Treffer) getroffen — falls Schaden durchkommt, trifft er die Zone <strong class="text-emerald-200">${esc(effHitZoneTxt)}</strong>.</p>
+    ${noPrimaryBz
+      ?`<p class="text-[11px] t-mut leading-relaxed">Der Angriff gilt als mit <strong class="text-amber-200">3 EG</strong> (ohne kritischen Treffer) getroffen — da <strong class="text-cyan-200">keine primäre Blockzone</strong> aktiv ist, wird bei Durchschlag ein normaler <strong class="text-emerald-200">W100-Trefferwurf auf alle Zonen gleichzeitig</strong> gewürfelt.</p>`
+      :`<p class="text-[11px] t-mut leading-relaxed">Der Angriff gilt als mit <strong class="text-amber-200">3 EG</strong> (ohne kritischen Treffer) getroffen — falls Schaden durchkommt, trifft er die Zone <strong class="text-emerald-200">${esc(effHitZoneTxt)}</strong>.</p>`}
     ${rolledZoneHtml}
     ${blkMitHtml}
   </div>`;
@@ -2236,6 +2253,10 @@ export function executeAllPowerTests(opts = {}){
   }
   const doRoll = typeof opts.rollFn === 'function' ? opts.rollFn : rollW100;
   const shouldSpend = D.autoSpendPwCost !== false;
+  if(shouldSpend && !D.pwCostAlreadySpent && needsDeployPrompt(effPw.item)){
+    beginDeploy(effPw.kind, effPw.item.id, { rollIdx: effPw.rollIdx || 0, autoRollAfter: 'all' });
+    return;
+  }
   const dep = applyPowerRollDeployment(effPw.kind, effPw.item.id, { spendResources: shouldSpend });
   if(!dep.ok){
     toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);
@@ -2457,6 +2478,10 @@ export function executeDiceRoll(opts={}){
   const effPw=isLobRoll?null:getEffectiveDicePower();
   const statusSyncAllowed=Boolean(D.autoSpendPwCost!==false || D.pwCostAlreadySpent);
   if(effPw){
+    if(D.autoSpendPwCost!==false && !D.pwCostAlreadySpent && needsDeployPrompt(effPw.item)){
+      beginDeploy(effPw.kind, effPw.item.id, { rollIdx: effPw.rollIdx || 0, autoRollAfter: 'single' });
+      return;
+    }
     const dep=applyPowerRollDeployment(effPw.kind,effPw.item.id,{spendResources:D.autoSpendPwCost!==false});
     if(!dep.ok){
       toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);
@@ -2614,9 +2639,14 @@ export function executeDiceRoll(opts={}){
   const fmtHitZoneSummary=h=>{
     if(!h||!h.zoneName) return '';
     const zFull=h.subZoneName?`${h.zoneName} → ${h.subZoneName}`:h.zoneName;
-    if(h.isBlocked){
+    if(h.isBlocked&&h.blockZoneUsed){
       const rollTxt=(h.blockZoneRoll&&h.blockZoneRoll.total>1)?` • 🎲 ${h.blockZoneRoll.roll}/${h.blockZoneRoll.total}`:'';
       return `🛡️ Blockzone: ${zFull}${rollTxt}${h.blockZoneSource?` (${h.blockZoneSource})`:''}`;
+    }
+    if(h.isBlocked){
+      if(h.aimedZone) return `🛡️ Geblockt • 🎯 Gezielte Zone: ${zFull}`;
+      if(h.lastHzRoll!==null) return `🛡️ Geblockt • 🎯 Trefferzone: ${zFull} (W100 = ${h.lastHzRoll}${h.lastSubHzRoll!==null?`, Detail = ${h.lastSubHzRoll}`:''})`;
+      return `🛡️ Geblockt • 🎯 Trefferzone: ${zFull}`;
     }
     if(h.aimedZone) return `🎯 Gezielte Zone: ${zFull}`;
     if(h.lastHzRoll!==null) return `🎯 Trefferzone: ${zFull} (W100 = ${h.lastHzRoll}${h.lastSubHzRoll!==null?`, Detail = ${h.lastSubHzRoll}`:''})`;
@@ -2681,7 +2711,7 @@ export function executeDiceRoll(opts={}){
       :'';
     const cls=x.crit?'crit-glow border-amber-400 bg-amber-500/15':x.ok?'border-emerald-500/60 bg-emerald-500/10':isBlockedMiss?'border-amber-400/75 bg-amber-500/10':'border-rose-500/60 bg-rose-500/10';
     const blkBanner=isBlockedMiss
-      ?`<div class="mt-2.5 pt-2 border-t border-white/10 text-xs font-extrabold text-amber-200">🛡️ Erfolgreich geblockt! → Zählt statisch als <span class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-black">3 EG (kein Krit)</span> • Blockzone wird direkt übernommen.</div>`
+      ?`<div class="mt-2.5 pt-2 border-t border-white/10 text-xs font-extrabold text-amber-200">🛡️ Erfolgreich geblockt! → Zählt statisch als <span class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-black">3 EG (kein Krit)</span> • ${h0?.blockZoneUsed===false?'Trefferzone wird normal per W100 auf alle Zonen ausgewürfelt.':'Blockzone wird direkt übernommen.'}</div>`
       :'';
     const rtBadge=x.altR!==null&&x.altR!==undefined
       ?`<div class="text-[11px] font-extrabold ${x.rollTwicePick==='lowest'?'text-sky-300':'text-rose-300'} mt-0.5 tabular">${x.rollTwicePick==='lowest'?'⚖️ 2× W100 (Niedrigerer zählt)':'👑 2× W100 (Höherer zählt)'}: <span class="underline">${x.rawR}</span> vs. <span class="line-through opacity-60">${x.altR}</span></div>`

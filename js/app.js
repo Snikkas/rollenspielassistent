@@ -59,7 +59,7 @@ import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
+  beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
@@ -68,7 +68,7 @@ import {
   OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled
 } from './state.js';
 import {
-  toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput
+  getTabLayout, toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, openDashboardPinPicker, toggleWidgetCollapsed, toggleDashboardGroupEntryExpanded, openDashboardGroupRowMenu, renameDashboardGroup, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput, syncSectionOrderToLayout
 } from './widgets.js';
 
 function resolveStatusSpecHost(owner, id){
@@ -460,6 +460,106 @@ document.addEventListener('click',async e=>{
     case 'wg-reset-confirm': {
       const tab=String(el.dataset.tab||'').trim();
       if(tab) resetTabLayout(tab);
+      break;
+    }
+    case 'wg-toggle-collapse': {
+      const tab=String(el.dataset.tab||'').trim(), wid=String(el.dataset.wid||'').trim();
+      if(tab&&wid) toggleWidgetCollapsed(tab, wid);
+      break;
+    }
+    case 'open-dash-pin-picker': {
+      openDashboardPinPicker(el, false, String(el.dataset.grpid||'').trim());
+      break;
+    }
+    case 'toggle-dash-grp-row': {
+      const gid=String(el.dataset.grpid||'').trim(), kind=String(el.dataset.kind||'').trim(), id=String(el.dataset.id||'').trim();
+      if(gid&&kind&&id) toggleDashboardGroupEntryExpanded(gid, kind, id);
+      break;
+    }
+    case 'open-dash-grp-row-menu': {
+      const gid=String(el.dataset.grpid||'').trim(), kind=String(el.dataset.kind||'').trim(), id=String(el.dataset.id||'').trim();
+      if(gid&&kind&&id) openDashboardGroupRowMenu(el, gid, kind, id);
+      break;
+    }
+    case 'jump-to-power': {
+      const kind=el.dataset.kind==='augment'?'augment':'power';
+      const pid=String(el.dataset.id||'').trim();
+      const item=findPwItem(kind,pid,S);
+      if(!item){toast('Kraft wurde nicht mehr gefunden.'); break;}
+      item.collapsed=false;
+      const parentPw=kind==='augment'&&item.parentPowerId?(S.powers||[]).find(p=>p&&p.id===item.parentPowerId):null;
+      if(parentPw) parentPw.collapsed=false;
+      let curSecId=parentPw?parentPw.sectionId:item.sectionId;
+      let rootSecId='';
+      const seenSec=new Set();
+      while(curSecId&&!seenSec.has(curSecId)){
+        seenSec.add(curSecId);
+        const sec=(S.powerSections||[]).find(s=>s&&s.id===curSecId);
+        if(!sec) break;
+        sec.collapsed=false;
+        rootSecId=sec.id;
+        curSecId=sec.parentSectionId||'';
+      }
+      const pwLay=getTabLayout('powers',S);
+      const targetWid=rootSecId?`pw_sec:${rootSecId}`:(kind==='augment'&&!parentPw?'pw_free_augs':'pw_unsec');
+      const wIt=pwLay.items.find(x=>x&&x.id===targetWid)||pwLay.items.find(x=>x&&x.id==='pw_unsec');
+      if(wIt) wIt.visible=true;
+      closeCtxMenu({silent:true});
+      UI.mobileHdrOpen=false; UI.confirmResetTabLayout=''; UI.openPwMenu=''; UI.confirmDelId=null; UI.confirmDelExSecId=null;
+      S.activeTab='powers';
+      saveLastActiveTab(S.charId,'powers');
+      applyTheme(); renderHeader(); renderMain(); save(false);
+      setTimeout(()=>{
+        const sel=`[data-fx-anchor="${CSS.escape(`${kind}:${pid}`)}"]`;
+        let card=document.querySelector(sel);
+        if(!card){
+          const hadFilter=Boolean(UI.pwSearch||UI.pwFilterTypes?.length||UI.pwFilterArts?.length||UI.pwFilterActionSubs?.length||UI.pwFilterTiers?.length||UI.pwFilterTags?.length);
+          if(hadFilter){
+            UI.pwSearch=''; UI.pwFilterTypes=[]; UI.pwFilterArts=[]; UI.pwFilterActionSubs=[]; UI.pwFilterTiers=[]; UI.pwFilterTags=[];
+            renderMain();
+            card=document.querySelector(sel);
+          }
+        }
+        if(card){
+          card.scrollIntoView({behavior:'smooth',block:'center'});
+          card.classList.add('ring-2','ring-sky-400');
+          setTimeout(()=>card.classList.remove('ring-2','ring-sky-400'),1600);
+        }
+      },45);
+      break;
+    }
+    case 'jump-to-skill': {
+      const sid=String(el.dataset.id||'').trim();
+      const sk=(S.skills||[]).find(s=>s&&s.id===sid);
+      if(!sk){toast('Fertigkeit wurde nicht mehr gefunden.'); break;}
+      let curSecId=sk.sectionId||'';
+      let rootSecId='';
+      const seenSec=new Set();
+      while(curSecId&&!seenSec.has(curSecId)){
+        seenSec.add(curSecId);
+        const sec=(S.skillSections||[]).find(s=>s&&s.id===curSecId);
+        if(!sec) break;
+        sec.collapsed=false;
+        rootSecId=sec.id;
+        curSecId=sec.parentSectionId||'';
+      }
+      const skLay=getTabLayout('skills',S);
+      const targetWid=rootSecId?`sk_sec:${rootSecId}`:(skLay.items.some(x=>x&&x.id==='sk_unsec')?'sk_unsec':'sk_all');
+      const wIt=skLay.items.find(x=>x&&x.id===targetWid)||skLay.items.find(x=>x&&x.id==='sk_all');
+      if(wIt) wIt.visible=true;
+      closeCtxMenu({silent:true});
+      UI.mobileHdrOpen=false; UI.confirmResetTabLayout=''; UI.openPwMenu=''; UI.confirmDelId=null; UI.confirmDelExSecId=null;
+      S.activeTab='skills';
+      saveLastActiveTab(S.charId,'skills');
+      applyTheme(); renderHeader(); renderMain(); save(false);
+      setTimeout(()=>{
+        const row=document.querySelector(`[data-sk-row="${CSS.escape(sid)}"]`);
+        if(row){
+          row.scrollIntoView({behavior:'smooth',block:'center'});
+          row.classList.add('ring-2','ring-sky-400');
+          setTimeout(()=>row.classList.remove('ring-2','ring-sky-400'),1600);
+        }
+      },45);
       break;
     }
     case 'toggle-inv-edit-exp': {
@@ -1707,8 +1807,20 @@ document.addEventListener('click',async e=>{
     }
     case 'roll-weapon': openWeaponRoll(el.dataset.id,el.dataset.wcat); break;
     case 'roll-shield': openShieldRoll(el.dataset.id,el.dataset.wcat); break;
-    case 'roll-power': openPowerRoll(el.dataset.kind,el.dataset.id,{rollIdx:toInt(el.dataset.ridx,0)}); break;
-    case 'roll-power-all': openPowerRoll(el.dataset.kind,el.dataset.id,{rollIdx:0}); break;
+    case 'roll-power': {
+      const k=el.dataset.kind, pid=el.dataset.id, rIdx=toInt(el.dataset.ridx,0);
+      const pwIt=findPwItem(k,pid);
+      if(pwIt&&needsDeployPrompt(pwIt)) beginDeploy(k,pid,{rollIdx:rIdx});
+      else openPowerRoll(k,pid,{rollIdx:rIdx});
+      break;
+    }
+    case 'roll-power-all': {
+      const k=el.dataset.kind, pid=el.dataset.id;
+      const pwIt=findPwItem(k,pid);
+      if(pwIt&&needsDeployPrompt(pwIt)) beginDeploy(k,pid,{rollIdx:0});
+      else openPowerRoll(k,pid,{rollIdx:0});
+      break;
+    }
     case 'dice-switch-power-roll': {
       if(D.powerId) openPowerRoll(D.powerKind||'power',D.powerId,{rollIdx:toInt(el.dataset.ridx,0),keepCostState:true});
       break;
@@ -2744,7 +2856,7 @@ document.addEventListener('click',async e=>{
       document.querySelectorAll('[data-fx-sp-durn]').forEach(inp=>{const i=toInt(inp.dataset.fxSpDurn,-1);if(statusPicks[i])statusPicks[i].durN=Math.max(1,toInt(inp.value,1));});
       document.querySelectorAll('[data-fx-sp-durowner]').forEach(sel=>{const i=toInt(sel.dataset.fxSpDurowner,-1);if(statusPicks[i])statusPicks[i].durOwner=sel.value==='caster'?'caster':'target';});
       document.querySelectorAll('[data-fx-sp-target]').forEach(sel=>{const i=toInt(sel.dataset.fxSpTarget,-1);if(statusPicks[i])statusPicks[i].targetId=sel.value;});
-      finishDeploy(p.kind, p.id, {res, dmg, targetId, targetIds, healTargetId, healTargetIds, healAmts, statusPicks});
+      finishDeploy(p.kind, p.id, {res, dmg, targetId, targetIds, healTargetId, healTargetIds, healAmts, statusPicks, rollIdx: p.rollIdx, autoRollAfter: p.autoRollAfter});
       break;
     }
     case 'toggle-eq-stspec-open': {
@@ -3279,17 +3391,30 @@ document.addEventListener('click',async e=>{
     }
     case 'set-wp-hand': {
       const w=(S.weapons||[]).find(x=>x.id===el.dataset.id), h=el.dataset.hand;
-      if(w&&(h==='main'||h==='off'||h==='both')){
+      if(w&&(h==='main'||h==='off'||h==='both'||h==='none')){
         if(w.hand===h){
           w.hand='';
-          if(h==='both') w.grip='';
+          if(h==='both'||h==='none') w.grip='';
         }else{
           w.hand=h;
-          w.grip=h==='both'?'2h':'1h';
+          w.grip=h==='both'?'2h':(h==='none'?'':'1h');
         }
         invalidateModsCache(); syncDiceFromSheet();
         renderMain(); if(D.open) renderDice(); save();
         if(w.equipped!==false&&w.hand==='both'){
+          const hi=getHandAllocationInfo(S);
+          if(hi.hasConflict) toast(`✋ Hinweis: ${hi.totalHands} Hände belegt (${hi.itemsSummary}) – erlaubt, aber ungewöhnlich für 2 Arme.`,5200);
+        }
+      }
+      break;
+    }
+    case 'set-sh-hand': {
+      const ar=(S.armors||[]).find(x=>x.id===el.dataset.id&&isArmorShield(x)), h=el.dataset.hand;
+      if(ar&&(h==='main'||h==='off'||h==='both'||h==='none')){
+        ar.hand=ar.hand===h?'':h;
+        invalidateModsCache(); syncDiceFromSheet();
+        renderMain(); if(D.open) renderDice(); save();
+        if(ar.equipped!==false&&ar.hand!=='none'){
           const hi=getHandAllocationInfo(S);
           if(hi.hasConflict) toast(`✋ Hinweis: ${hi.totalHands} Hände belegt (${hi.itemsSummary}) – erlaubt, aber ungewöhnlich für 2 Arme.`,5200);
         }
@@ -3325,12 +3450,22 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
+    case 'toggle-shield-no-blockzone': {
+      const ar=(S.armors||[]).find(x=>x.id===el.dataset.id&&isArmorShield(x));
+      if(ar){
+        ar.noPrimaryBlockZone=!ar.noPrimaryBlockZone;
+        invalidateModsCache(); syncDiceFromSheet();
+        renderMain(); if(D.open) renderDice(); save();
+      }
+      break;
+    }
     case 'toggle-block-zone': {
       const kind=el.dataset.kind, id=el.dataset.id, z=String(el.dataset.zone||'').trim();
       const item=kind==='weapon'
         ?(S.weapons||[]).find(x=>x.id===id)
         :(S.armors||[]).find(x=>x.id===id);
       if(item&&z){
+        if(kind==='armor') item.noPrimaryBlockZone=false;
         const cur=getShieldBlockZones(item);
         const idx=cur.findIndex(x=>x.toLowerCase()===z.toLowerCase());
         if(idx>=0) cur.splice(idx,1);
@@ -3347,8 +3482,10 @@ document.addEventListener('click',async e=>{
         ?(S.weapons||[]).find(x=>x.id===id)
         :(S.armors||[]).find(x=>x.id===id);
       if(item){
-        if(kind==='armor') syncItemBlockZones(item,z?[z]:[]);
-        else item.blockZone=z;
+        if(kind==='armor'){
+          item.noPrimaryBlockZone=false;
+          syncItemBlockZones(item,z?[z]:[]);
+        }else item.blockZone=z;
         invalidateModsCache(); syncDiceFromSheet();
         renderMain(); if(D.open) renderDice(); save();
       }
@@ -6959,6 +7096,7 @@ document.addEventListener('input',e=>{
       if(f==='blockZone'){
         ar.blockZone=el.value;
         ar.blockZones=el.value.split(/[,;]+/).map(s=>s.trim()).filter(Boolean);
+        if(ar.blockZones.length) ar.noPrimaryBlockZone=false;
       }else{
         ar[f]=el.value;
       }
@@ -7124,8 +7262,10 @@ document.addEventListener('input',e=>{
     const [id,f]=el.dataset.diceShInp.split(':');
     const ar=(S.armors||[]).find(x=>x.id===id&&isArmorShield(x));
     if(ar&&['dmgCut','dmgPierce','dmgImpact','blockZone'].includes(f)){
-      if(f==='blockZone') syncItemBlockZones(ar,el.value);
-      else ar[f]=el.value;
+      if(f==='blockZone'){
+        syncItemBlockZones(ar,el.value);
+        if(ar.blockZones.length) ar.noPrimaryBlockZone=false;
+      }else ar[f]=el.value;
       const twin=document.querySelector(`[data-arf="${CSS.escape(`${id}:${f}`)}"]`);
       if(twin&&twin!==el&&twin.value!==el.value) twin.value=el.value;
       saveSoon();
@@ -8602,6 +8742,36 @@ function placePowerSection(secId,newParentId,beforeSecId,afterSecId){
   if(insertIdx<0||insertIdx>S.powerSections.length) insertIdx=S.powerSections.length;
   S.powerSections.splice(insertIdx,0,moved);
   sanitizeSecHierarchy(S.powerSections);
+  syncSectionOrderToLayout('powers');
+  save();
+  renderMain();
+  return true;
+}
+function placeSkillSection(secId,newParentId,beforeSecId,afterSecId){
+  if(!secId||secId===beforeSecId||secId===afterSecId) return false;
+  const targetParent=String(newParentId||'');
+  if(!canSetSecParent(S.skillSections,secId,targetParent)) return false;
+  const oldIdx=S.skillSections.findIndex(s=>s.id===secId);
+  if(oldIdx<0) return false;
+  const [moved]=S.skillSections.splice(oldIdx,1);
+  moved.parentSectionId=targetParent;
+  let insertIdx=-1;
+  if(beforeSecId){
+    insertIdx=S.skillSections.findIndex(s=>s.id===beforeSecId);
+  }else if(afterSecId){
+    const ai=S.skillSections.findIndex(s=>s.id===afterSecId);
+    if(ai>-1) insertIdx=ai+1;
+  }else{
+    let lastSibIdx=-1;
+    for(let i=0;i<S.skillSections.length;i++){
+      if(String(S.skillSections[i].parentSectionId||'')===targetParent) lastSibIdx=i;
+    }
+    insertIdx=lastSibIdx>-1?lastSibIdx+1:S.skillSections.length;
+  }
+  if(insertIdx<0||insertIdx>S.skillSections.length) insertIdx=S.skillSections.length;
+  S.skillSections.splice(insertIdx,0,moved);
+  sanitizeSecHierarchy(S.skillSections);
+  syncSectionOrderToLayout('skills');
   save();
   renderMain();
   return true;
@@ -8724,6 +8894,35 @@ document.addEventListener('dragover',e=>{
             if(canSetSecParent(S.powerSections,dragSecId,sibParentId)) secBox.classList.add('pw-drop-after');
           }else{
             if(canSetSecParent(S.powerSections,dragSecId,targetSec.id)) secBox.classList.add('pw-drop-over');
+          }
+        }
+      }
+    }
+    return;
+  }
+  if(dragSkSecId){
+    clearPwSecDropIndicators();
+    const tgt=e.target&&e.target.nodeType===1?e.target:e.target?.parentElement;
+    const secBox=tgt?.closest?.('[data-sk-sec]');
+    if(secBox){
+      const targetId=secBox.dataset.skSec||'';
+      if(!targetId){
+        const dragged=S.skillSections.find(s=>s.id===dragSkSecId);
+        if(dragged&&dragged.parentSectionId) secBox.classList.add('pw-drop-over');
+        return;
+      }
+      if(targetId!==dragSkSecId){
+        const targetSec=S.skillSections.find(s=>s.id===targetId);
+        if(targetSec){
+          const rect=secBox.getBoundingClientRect();
+          const relY=rect.height>0?(e.clientY-rect.top)/rect.height:0.5;
+          const sibParentId=String(targetSec.parentSectionId||'');
+          if(relY<0.25){
+            if(canSetSecParent(S.skillSections,dragSkSecId,sibParentId)) secBox.classList.add('pw-drop-before');
+          }else if(relY>0.75){
+            if(canSetSecParent(S.skillSections,dragSkSecId,sibParentId)) secBox.classList.add('pw-drop-after');
+          }else{
+            if(canSetSecParent(S.skillSections,dragSkSecId,targetSec.id)) secBox.classList.add('pw-drop-over');
           }
         }
       }
@@ -8887,6 +9086,12 @@ document.addEventListener('dragleave',e=>{
     const sl=tgt?.closest?.('[data-pw-sec-slot]');
     if(sl&&(!e.relatedTarget||!sl.contains(e.relatedTarget))) sl.classList.remove('active');
     const sb=tgt?.closest?.('[data-pw-sec]');
+    if(sb&&(!e.relatedTarget||!sb.contains(e.relatedTarget))) sb.classList.remove('pw-drop-before','pw-drop-after','pw-drop-over');
+    return;
+  }
+  if(dragSkSecId){
+    const tgt=e.target&&e.target.nodeType===1?e.target:e.target?.parentElement;
+    const sb=tgt?.closest?.('[data-sk-sec]');
     if(sb&&(!e.relatedTarget||!sb.contains(e.relatedTarget))) sb.classList.remove('pw-drop-before','pw-drop-after','pw-drop-over');
     return;
   }
@@ -9200,22 +9405,53 @@ document.addEventListener('drop',e=>{
       }
     }
   }else if(dragSkSecId){
-    const skSecBox=e.target.closest('[data-sk-sec]');
-    if(skSecBox){
-      const targetId=skSecBox.dataset.skSec||'', dragged=S.skillSections.find(s=>s.id===dragSkSecId);
-      if(dragged&&targetId!==dragSkSecId){
-        e.preventDefault();
-        if(!canSetSecParent(S.skillSections,dragSkSecId,targetId)){
-          toast('⚠️ Zyklus verhindert: Eine Sektion kann nicht in ihre eigene Untersektion verschoben werden.');
-        }else{
-          dragged.parentSectionId=targetId;
-          if(targetId){const par=S.skillSections.find(s=>s.id===targetId);if(par)par.collapsed=false;}
-          renderMain();save();
-          toast(targetId?`Sektion „${dragged.name||'Sektion'}“ in Sektion verschoben`:`Sektion „${dragged.name||'Sektion'}“ auf Hauptebene verschoben`);
+    const srcId=dragSkSecId;
+    dragSkSecId=null;
+    clearPwSecDropIndicators();
+    const tgt=e.target&&e.target.nodeType===1?e.target:e.target?.parentElement;
+    const skSecBox=tgt?.closest?.('[data-sk-sec]');
+    const dragged=S.skillSections.find(s=>s.id===srcId);
+    if(skSecBox&&dragged){
+      const targetId=skSecBox.dataset.skSec||'';
+      if(!targetId){
+        if(dragged.parentSectionId){
+          e.preventDefault();
+          if(placeSkillSection(srcId,'','','')){
+            toast(`Sektion „${dragged.name||'Sektion'}“ auf Hauptebene verschoben`);
+          }
+        }
+      }else if(targetId!==srcId){
+        const targetSec=S.skillSections.find(s=>s.id===targetId);
+        if(targetSec){
+          e.preventDefault();
+          const rect=skSecBox.getBoundingClientRect();
+          const relY=rect.height>0?(e.clientY-rect.top)/rect.height:0.5;
+          const sibParentId=String(targetSec.parentSectionId||'');
+          if(relY<0.25){
+            if(!canSetSecParent(S.skillSections,srcId,sibParentId)){
+              toast('⚠️ Zyklus verhindert: Eine Sektion kann nicht in ihre eigene Untersektion verschoben werden.');
+            }else if(placeSkillSection(srcId,sibParentId,targetSec.id,'')){
+              toast(`Sektion „${dragged.name||'Sektion'}“ vor „${targetSec.name||'Sektion'}“ einsortiert`);
+            }
+          }else if(relY>0.75){
+            if(!canSetSecParent(S.skillSections,srcId,sibParentId)){
+              toast('⚠️ Zyklus verhindert: Eine Sektion kann nicht in ihre eigene Untersektion verschoben werden.');
+            }else if(placeSkillSection(srcId,sibParentId,'',targetSec.id)){
+              toast(`Sektion „${dragged.name||'Sektion'}“ nach „${targetSec.name||'Sektion'}“ einsortiert`);
+            }
+          }else{
+            if(!canSetSecParent(S.skillSections,srcId,targetSec.id)){
+              toast('⚠️ Zyklus verhindert: Eine Sektion kann nicht in ihre eigene Untersektion verschoben werden.');
+            }else{
+              targetSec.collapsed=false;
+              if(placeSkillSection(srcId,targetSec.id,'','')){
+                toast(`Sektion „${dragged.name||'Sektion'}“ in „${targetSec.name||'Sektion'}“ verschoben`);
+              }
+            }
+          }
         }
       }
     }
-    dragSkSecId=null;
   }else if(dragSkId){
     const skRow=e.target.closest('[data-sk-row]'), skSecBox=e.target.closest('[data-sk-sec]');
     if(skRow&&skRow.dataset.skRow!==dragSkId){
@@ -9552,6 +9788,22 @@ document.addEventListener('paste',e=>{
 });
 
 document.addEventListener('keydown',e=>{
+  if(e.target?.dataset?.dashGrpTitle){
+    const gid=String(e.target.dataset.dashGrpTitle||'').trim();
+    if(e.key==='Enter'){
+      e.preventDefault();
+      renameDashboardGroup(gid, e.target.value);
+      UI.dashGrpEditId='';
+      renderMain();
+      return;
+    }
+    if(e.key==='Escape'){
+      e.preventDefault();
+      UI.dashGrpEditId='';
+      renderMain();
+      return;
+    }
+  }
   if((e.key==='Enter'||e.key===' ')&&e.target?.getAttribute?.('role')==='button'&&e.target?.dataset?.action&&!e.target.closest('input,textarea,select,[contenteditable="true"]')){
     e.preventDefault();
     e.target.click();
@@ -9985,6 +10237,15 @@ document.addEventListener('focusin',e=>{
   }
 });
 document.addEventListener('focusout',e=>{
+  if(e.target?.dataset?.dashGrpTitle){
+    const gid=String(e.target.dataset.dashGrpTitle||'').trim();
+    if(UI.dashGrpEditId===gid){
+      renameDashboardGroup(gid, e.target.value);
+      UI.dashGrpEditId='';
+      renderMain();
+    }
+    return;
+  }
   const wrap=e.target?.closest?.('.rtf-wrap');
   if(!wrap) return;
   const rel=e.relatedTarget;
@@ -10020,7 +10281,24 @@ registerHooks({
   renderFbAdminWin,
   renderLiveDice,
   renderInitiativeWindow,
-  afterDeploy(info){ if(info) openPowerRoll(info.kind, info.id, { skipAutoSpend: true }); renderAll(); },
+  afterDeploy(info){
+    if(info){
+      if(info.autoRollAfter==='all'){
+        D.pwCostAlreadySpent=true; D.autoSpendPwCost=false;
+        renderAll();
+        executeAllPowerTests();
+        return;
+      }
+      if(info.autoRollAfter==='single'){
+        D.pwCostAlreadySpent=true; D.autoSpendPwCost=false;
+        renderAll();
+        executeDiceRoll();
+        return;
+      }
+      openPowerRoll(info.kind, info.id, { skipAutoSpend: true, rollIdx: info.rollIdx || 0 });
+    }
+    renderAll();
+  },
   onPwMode(prev, next){ if(next==='edit') notePwBaseline(); if(prev==='edit'&&next==='view') flushPwEditLog(); },
   renderFxPrompt,
   updateInitiativeUI,

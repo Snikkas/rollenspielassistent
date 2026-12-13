@@ -196,6 +196,7 @@ export function tokenOptionsMarkup(c) {
         <label class="map-note">Abschnitt
           <select class="inp" data-map="sec-move" data-key="${esc(secKey)}">${secOpts}</select>
         </label>
+        ${c.kind === 'char' ? `<label class="map-check"><input type="checkbox" data-map="tok-default-unlinked" data-id="${esc(c.id)}" ${c.defaultUnlinked ? 'checked' : ''}>Neue Tokens unverknüpft platzieren (eigenständige LP/mLP/AP/mAP je Kopie)</label>` : ''}
       </section>
       <section class="map-tok-sec">
         <h3>Sichtbarkeit &amp; Kontrolle</h3>
@@ -407,6 +408,18 @@ export function mapSettingsMarkup(c) {
   const curFid = String(c.currentFolderId || '');
   const folderOpts = `<option value="" ${curFid === '' ? 'selected' : ''}>Hauptebene (Kein Ordner)</option>`
     + (c.folderOptions || []).map((f) => `<option value="${c.esc(f.id)}" ${curFid === f.id ? 'selected' : ''}>${c.esc(f.label)}</option>`).join('');
+  const fowMode = s.fowMode === 'static' ? 'static' : (s.fowMode === 'dynamic' ? 'dynamic' : 'off');
+  const fowDimPct = Math.max(10, Math.min(95, Math.round((Number(s.fowDimOpacity) || 0.62) * 100)));
+  const fowSec = `<h2>☁️ Fog of War</h2>
+    <label class="map-note">Modus
+      <select id="mapFowMode" class="inp" data-map="fow-mode-sel">
+        <option value="off" ${fowMode === 'off' ? 'selected' : ''}>Aus</option>
+        <option value="static" ${fowMode === 'static' ? 'selected' : ''}>Statisches Fog of War</option>
+        <option value="dynamic" ${fowMode === 'dynamic' ? 'selected' : ''}>Dynamisches Fog of War (Sicht &amp; Wände)</option>
+      </select>
+    </label>
+    ${fowMode === 'dynamic' ? `<label class="map-note map-ruler-thick">Ausgrauen (erkundeter Bereich) <strong id="mapFowDimSetVal">${fowDimPct}%</strong><input type="range" min="10" max="95" step="5" data-map="fow-dim" value="${fowDimPct}" aria-label="Stärke des Ausgrauens für erkundete Bereiche"></label>` : ''}
+    ${fowMode !== 'off' ? `<div class="map-fow-btn-row"><button type="button" class="btn" data-map="fow-cover-all">⬛ Alles verdecken</button><button type="button" class="btn" data-map="fow-reveal-all">☀️ Alles aufdecken</button></div>` : ''}`;
   return `<div class="map-thumb-edit">${face}<div><p class="map-note">Thumbnail (1:1 Einpassung)</p><button type="button" class="btn" data-map="thumb-pick">Bild wählen</button><button type="button" class="btn" data-map="thumb-clear">Standard-Icon</button></div></div>
     <label class="map-note">Name <input id="mapName" class="inp" maxlength="48" value="${c.esc(s.name)}"></label>
     <label class="map-note">Ordner <select id="mapFolderPick" class="inp" data-map="map-folder-pick">${folderOpts}</select></label>
@@ -416,6 +429,7 @@ export function mapSettingsMarkup(c) {
     <label class="map-note">Höhe <input id="mapRows" class="inp" inputmode="numeric" value="${s.rows}"></label>
     <label class="map-note">Hintergrund <input id="mapBgColor" type="color" value="${s.bg}"></label>
     <label class="map-note">Rasterfarbe <input id="mapGridColor" type="color" value="${s.grid}"></label>
+    ${fowSec}
     <h2>Ressourcenfarben</h2><div class="map-color-grid">${colors}</div>
     <p class="map-note">Wer welche Karte sieht, steht rechts bei den Spielern. „Alle Spieler“ auf eine Karte ziehen ist der Normalfall.</p>
     <section class="map-sec"><button type="button" class="btn" data-map="obj-folder" aria-expanded="${c.objOpen ? 'true' : 'false'}">${c.objOpen ? '▾' : '▸'} Objekte (${(c.objects || []).length})</button>
@@ -443,9 +457,14 @@ export function optMarkup(c) {
   const opHtml = opacityRow(c);
   const editTag = c.editing ? ' bearbeiten' : '';
   const editAttr = c.editing && c.editIds ? ` data-edit-ids="${c.esc(c.editIds)}"` : '';
-  if (tool === 'ping') {
-    return optShell(`<p class="map-note">Ping</p>${colors}<p class="map-note">Linksklick auf die Karte sendet sofort einen Live-Ping an alle auf derselben Karte.${c.canControl ? ' Shift+Klick zieht als SL alle Kameras dorthin.' : ''}</p>`, editAttr);
-  }
+  const drawModesHtml = !c.editing
+    ? `<div class="map-draw-modes" role="group" aria-label="Zeichenwerkzeug">
+        <button type="button" class="btn ${c.tool === 'paint' ? 'on' : ''}" data-map="draw-mode" data-mode="paint">Malen</button>
+        <button type="button" class="btn ${c.tool === 'shape' && c.shapeKind === 'rect' ? 'on' : ''}" data-map="draw-mode" data-mode="rect">Quadrat</button>
+        <button type="button" class="btn ${c.tool === 'shape' && c.shapeKind === 'circle' ? 'on' : ''}" data-map="draw-mode" data-mode="circle">Kreis</button>
+        <button type="button" class="btn ${c.tool === 'shape' && c.shapeKind === 'polygon' ? 'on' : ''}" data-map="draw-mode" data-mode="polygon">Polygon</button>
+      </div>`
+    : '';
   if (tool === 'measure') {
     const modes = [['line', 'Linie'], ['angle', 'Winkel'], ['radius', 'Kreis']].map(([id, label]) => `<button type="button" class="btn ${c.measureMode === id ? 'on' : ''}" data-map="measure-mode" data-mode="${id}">${label}</button>`).join('');
     const angles = [30, 45, 60, 90].map((n) => `<button type="button" class="btn ${c.measureAngle === n ? 'on' : ''}" data-map="measure-angle" data-angle="${n}">${n}°</button>`).join('');
@@ -454,14 +473,18 @@ export function optMarkup(c) {
     return optShell(`<p class="map-note">Lineal</p>${colors}<div class="map-widths">${modes}</div>${c.measureMode === 'angle' ? `<div class="map-widths">${angles}</div><label class="map-note">Eigener Winkel <input id="mapAngle" class="inp" inputmode="decimal" value="${c.measureAngle}" maxlength="3">°</label>` : ''}<label class="map-note map-ruler-thick">Strich- &amp; Pfeildicke <strong id="mapMeasureWVal">${String(mw).replace('.', ',')}</strong><input type="range" min="1" max="12" step="0.5" data-map="measure-width" value="${mw}" aria-label="Strich- und Pfeildicke des Lineals"></label><label class="map-note map-ruler-thick">Transparenz <strong id="mapMeasureTranspVal">${mt}%</strong><input type="range" min="0" max="90" step="5" data-map="measure-transparency" value="${mt}" aria-label="Transparenz des Lineals"></label><p class="map-note">Linksklick ziehen misst live für alle · Rechtsklick beim Ziehen setzt eine Achse (Wegpunkt) · Shift beim Loslassen hält das Lineal.</p>`, editAttr);
   }
   if (tool === 'shape') {
-    const kindBtns = c.editing && c.shapeKind === 'polygon'
-      ? ''
-      : `<div class="map-widths"><button type="button" class="btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect">Quadrat</button><button type="button" class="btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle">Kreis</button>${c.editing ? '' : `<button type="button" class="btn ${c.shapeKind === 'polygon' ? 'on' : ''}" data-map="shape-kind" data-kind="polygon">Polygon</button>`}</div>`;
-    const polyHint = !c.editing && c.shapeKind === 'polygon'
-      ? '<p class="map-note">Linksklick setzt Punkte · Shift = Raster · Shift+Alt (oder Raster aus) = frei gerade · Startpunkt schließt · Enter/Esc beendet.</p>'
+    const kindBtns = c.editing
+      ? (c.shapeKind === 'polygon'
+        ? ''
+        : `<div class="map-widths"><button type="button" class="btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect">Quadrat</button><button type="button" class="btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle">Kreis</button></div>`)
+      : drawModesHtml;
+    const shapeHint = !c.editing
+      ? (c.shapeKind === 'polygon'
+        ? '<p class="map-note">Linksklick setzt Punkte · Shift = Raster · Shift+Alt (oder Raster aus) = frei gerade · Startpunkt schließt · Enter/Esc beendet.</p>'
+        : '<p class="map-note">Ziehen passt Breite &amp; Höhe dynamisch an · Shift = perfektes Quadrat / perfekter Kreis.</p>')
       : '';
-    return optShell(`<p class="map-note">${c.editing ? (c.shapeKind === 'polygon' ? '✏️ Polygon bearbeiten' : '✏️ Form bearbeiten') : 'Form'}</p>
-      ${kindBtns}${polyHint}
+    return optShell(`<p class="map-note">${c.editing ? (c.shapeKind === 'polygon' ? '✏️ Polygon bearbeiten' : '✏️ Form bearbeiten') : 'Formen &amp; Malen'}</p>
+      ${kindBtns}${shapeHint}
       <p class="map-note">Rand</p>${colors}
       <label class="map-check"><input type="checkbox" data-map="stroke-clear" ${c.strokeClear ? 'checked' : ''}>Rand transparent</label>
       <p class="map-note">Füllung</p>${fillColors}
@@ -477,8 +500,56 @@ export function optMarkup(c) {
       <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="italic" ${c.italic ? 'checked' : ''}>Kursiv</label>
       <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="underline" ${c.underline ? 'checked' : ''}>Unterstrichen</label>`, editAttr);
   }
+  if (tool === 'fow') {
+    if (!c.canControl) return '';
+    const fMode = c.fowMode === 'static' ? 'static' : (c.fowMode === 'dynamic' ? 'dynamic' : 'off');
+    const fAct = c.fowAction === 'hide' ? 'hide' : 'reveal';
+    const fShape = ['rect', 'circle', 'polygon', 'wall'].includes(c.fowShape) ? c.fowShape : 'rect';
+    const gmPct = Math.max(10, Math.min(100, Math.round((Number(c.fowGmAlpha) || 0.55) * 100)));
+    const dimPct = Math.max(10, Math.min(95, Math.round((Number(c.fowDimOpacity) || 0.62) * 100)));
+    const modeBtns = `<div class="map-fow-mode-row" role="group" aria-label="Fog of War Modus">
+      <button type="button" class="btn ${fMode === 'off' ? 'on' : ''}" aria-pressed="${fMode === 'off' ? 'true' : 'false'}" data-map="fow-mode" data-mode="off">Aus</button>
+      <button type="button" class="btn ${fMode === 'static' ? 'on' : ''}" aria-pressed="${fMode === 'static' ? 'true' : 'false'}" data-map="fow-mode" data-mode="static">Statisch</button>
+      <button type="button" class="btn ${fMode === 'dynamic' ? 'on' : ''}" aria-pressed="${fMode === 'dynamic' ? 'true' : 'false'}" data-map="fow-mode" data-mode="dynamic">Dynamisch</button>
+    </div>`;
+    if (fMode === 'off') {
+      return optShell(`<p class="map-note">☁️ Fog of War (Spielleitung)</p>${modeBtns}<p class="map-note">Wähle „Statisch“ (manuell aufdecken/verdecken) oder „Dynamisch“ (Token-Sicht, Ausgrauen &amp; Wände).</p>`, editAttr);
+    }
+    const shapeBtns = `<div class="${fMode === 'dynamic' ? 'map-draw-modes' : 'map-fow-mode-row'}" role="group" aria-label="Fog of War Werkzeug">
+      <button type="button" class="btn ${fShape === 'rect' ? 'on' : ''}" aria-pressed="${fShape === 'rect' ? 'true' : 'false'}" data-map="fow-shape" data-kind="rect">Quadrat</button>
+      <button type="button" class="btn ${fShape === 'circle' ? 'on' : ''}" aria-pressed="${fShape === 'circle' ? 'true' : 'false'}" data-map="fow-shape" data-kind="circle">Kreis</button>
+      <button type="button" class="btn ${fShape === 'polygon' ? 'on' : ''}" aria-pressed="${fShape === 'polygon' ? 'true' : 'false'}" data-map="fow-shape" data-kind="polygon">Polygon</button>
+      ${fMode === 'dynamic' ? `<button type="button" class="btn ${fShape === 'wall' ? 'on' : ''}" aria-pressed="${fShape === 'wall' ? 'true' : 'false'}" data-map="fow-shape" data-kind="wall">🧱 Wand</button>` : ''}
+    </div>`;
+    const actionBtns = fShape !== 'wall'
+      ? `<div class="map-fow-btn-row" role="group" aria-label="Aufdecken oder Verdecken">
+          <button type="button" class="btn ${fAct === 'reveal' ? 'on' : ''}" aria-pressed="${fAct === 'reveal' ? 'true' : 'false'}" data-map="fow-action" data-val="reveal">☀️ Aufdecken</button>
+          <button type="button" class="btn ${fAct === 'hide' ? 'on' : ''}" aria-pressed="${fAct === 'hide' ? 'true' : 'false'}" data-map="fow-action" data-val="hide">⬛ Verdecken</button>
+        </div>`
+      : '';
+    const hint = fShape === 'wall'
+      ? '<p class="map-note">Linksklick setzt Wandpunkte · Shift = Raster · Startpunkt schließt · Enter/Esc beendet. Du kannst auch direkt auf die Ebene „Wände“ wechseln und dort mit Polygon, Form oder Malen farbige Wände zeichnen.</p>'
+      : (fShape === 'polygon'
+        ? '<p class="map-note">Linksklick setzt Punkte · Startpunkt (oder Enter) schließt das Polygon und wendet die Fläche an · Esc bricht ab.</p>'
+        : '<p class="map-note">Ziehen wendet die Fläche an (Shift = Quadrat/Kreis).</p>');
+    const wallClear = fMode === 'dynamic' && Number(c.wallCount || 0) > 0
+      ? `<button type="button" class="btn btn-reset" data-map="fow-clear-walls">${c.wallClearArm ? `Wirklich alle ${c.wallCount} Wände löschen?` : `🧱 Alle Wände löschen (${c.wallCount})`}</button>`
+      : '';
+    return optShell(`<p class="map-note">☁️ Fog of War (${fMode === 'dynamic' ? 'Dynamisch' : 'Statisch'})</p>
+      ${modeBtns}
+      <div class="map-fow-btn-row">
+        <button type="button" class="btn" data-map="fow-cover-all">⬛ Alles verdecken</button>
+        <button type="button" class="btn" data-map="fow-reveal-all">☀️ Alles aufdecken</button>
+      </div>
+      ${actionBtns}
+      ${shapeBtns}
+      ${hint}
+      <label class="map-note map-ruler-thick">SL-Deckkraft (Unentdecktes) <strong id="mapFowGmVal">${gmPct}%</strong><input type="range" min="10" max="100" step="5" data-map="fow-gm-alpha" value="${gmPct}" aria-label="Deckkraft des unentdeckten Fog of War für die Spielleitung"></label>
+      ${fMode === 'dynamic' ? `<label class="map-note map-ruler-thick">Ausgrauen (erkundet) <strong id="mapFowDimVal">${dimPct}%</strong><input type="range" min="10" max="95" step="5" data-map="fow-dim" value="${dimPct}" aria-label="Stärke des Ausgrauens für erkundete Bereiche"></label>` : ''}
+      ${wallClear}`, editAttr);
+  }
   if (tool === 'paint' || tool === 'stroke') {
-    return optShell(`<p class="map-note">${c.editing ? '✏️ Pinselstrich bearbeiten' : `Malen${editTag}`}</p>${colors}${opHtml}<p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>${c.editing ? '' : '<p class="map-note">Shift = gerade am Raster · Shift+Alt (oder Raster aus) = frei gerade.</p>'}`, editAttr);
+    return optShell(`<p class="map-note">${c.editing ? '✏️ Pinselstrich bearbeiten' : 'Formen &amp; Malen'}</p>${drawModesHtml}${colors}${opHtml}<p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>${c.editing ? '' : '<p class="map-note">Shift = gerade am Raster · Shift+Alt (oder Raster aus) = frei gerade.</p>'}`, editAttr);
   }
   return '';
 }

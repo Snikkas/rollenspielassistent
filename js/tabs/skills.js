@@ -17,7 +17,7 @@ import {
   syncDiceFromSheet
 } from '../dice.js';
 import {
-  getTabLayout, isWidgetCompact, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid
+  getTabLayout, isWidgetCompact, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid, syncSectionOrderToLayout, isPinnedOnDashboard, toggleDashboardPin
 } from '../widgets.js';
 
 export const skAttrOpts=(sel,M=calcActiveMods())=>ATTRS.map(a=>`<option value="${a.k}" ${a.k===sel?'selected':''}>${a.k} (${getAttrTot(a.k,M)})</option>`).join('');
@@ -76,13 +76,39 @@ export function moveSkillOrder(skId,dir,isChron=false){
   const [it]=S.skills.splice(i,1); S.skills.splice(ni,0,it);
   hooks.renderMain?.(); save(); return true;
 }
+export function getSkSecSiblings(sec){
+  const pId=sec?.parentSectionId&&S.skillSections.some(p=>p.id===sec.parentSectionId)?sec.parentSectionId:'';
+  const sibs=S.skillSections.filter(s=>(s.parentSectionId&&S.skillSections.some(p=>p.id===s.parentSectionId)?s.parentSectionId:'')===pId);
+  if(!pId&&sibs.length>1){
+    const lay=getTabLayout('skills',S);
+    const pos=new Map();
+    lay.items.forEach((it,idx)=>{if(it?.id?.startsWith('sk_sec:')) pos.set(it.id.slice(7),idx);});
+    if(pos.size){
+      return [...sibs].sort((a,b)=>(pos.has(a.id)?pos.get(a.id):9999)-(pos.has(b.id)?pos.get(b.id):9999));
+    }
+  }
+  return sibs;
+}
 export function moveSkSecOrder(secId,dir){
   const sec=S.skillSections.find(s=>s.id===secId); if(!sec) return false;
-  const pId=sec.parentSectionId||'', sibs=S.skillSections.filter(s=>(s.parentSectionId||'')===pId);
+  const sibs=getSkSecSiblings(sec);
   const si=sibs.findIndex(s=>s.id===sec.id), tSib=sibs[si+Number(dir)];
   if(!tSib) return false;
   const i1=S.skillSections.indexOf(sec), i2=S.skillSections.indexOf(tSib);
-  S.skillSections[i1]=tSib; S.skillSections[i2]=sec;
+  if(i1>=0&&i2>=0){
+    const nextRootIds=sibs.map(s=>s.id);
+    const a=nextRootIds.indexOf(sec.id), b=nextRootIds.indexOf(tSib.id);
+    if(a>=0&&b>=0){nextRootIds[a]=tSib.id; nextRootIds[b]=sec.id;}
+    if(!sec.parentSectionId){
+      const byId=new Map(S.skillSections.map(s=>[s.id,s]));
+      const orderedRoots=nextRootIds.map(id=>byId.get(id)).filter(Boolean);
+      const children=S.skillSections.filter(s=>Boolean(s.parentSectionId));
+      S.skillSections.splice(0,S.skillSections.length,...orderedRoots,...children);
+      syncSectionOrderToLayout('skills',sec.id,tSib.id);
+    }else{
+      S.skillSections[i1]=tSib; S.skillSections[i2]=sec;
+    }
+  }
   hooks.renderMain?.(); save(); return true;
 }
 export function openSkSecPicker(anchorEl,skId){
@@ -132,7 +158,15 @@ export function openSkMenu(anchorEl,skId,isChron=false,forceOpen=false){
     }
   ];
   if(!isChron){
+    const pinnedDash=isPinnedOnDashboard('skill',skId,S);
     items.push({sep:true});
+    items.push({
+      icon:'📌',
+      label:pinnedDash?'Vom Dashboard lösen':'Auf Dashboard anpinnen',
+      sub:pinnedDash?'Entfernt das Mini-Widget aus Tab 1 (Fertigkeit bleibt erhalten)':'Zeigt diese Fertigkeit als kompaktes Mini-Widget im Dashboard',
+      active:pinnedDash,
+      onClick:()=>{toggleDashboardPin('skill',skId);}
+    });
     items.push({icon:'✎',label:'Namen bearbeiten',action:'toggle-sk-edit',dataset:{id:skId}});
     if(S.skillSections.length){
       items.push({
@@ -228,7 +262,7 @@ export function openSkSecFilterPicker(anchorEl,secId){
 }
 export function openSkSecMenu(anchorEl,secId,forceOpen=false){
   const sec=S.skillSections.find(s=>s.id===secId); if(!sec) return;
-  const pId=sec.parentSectionId||'', sibs=S.skillSections.filter(s=>(s.parentSectionId||'')===pId);
+  const sibs=getSkSecSiblings(sec);
   const sIdx=sibs.findIndex(s=>s.id===secId);
   const secSkills=S.skills.filter(sk=>sk.sectionId===sec.id);
   const filterLbl=sec.filterAttr?(sec.filterAttr.startsWith('cat:')?SK_CATS[sec.filterAttr.slice(4)]?.l:sec.filterAttr):'';
@@ -504,6 +538,17 @@ export function renderSkMobileList(skList){
   return `${sortBar}<div class="space-y-2">${cards}</div>`;
 }
 
+function renderSkCompactRankBoxes(sk, bm){
+  const rkObj=SK_RANKS[sk.rank]||SK_RANKS[0];
+  const tip=`${rkObj.n} (${fmtSign(bm.effB)})${bm.hasOvr?` • Manuell, Grad: +${bm.autoB}`:''}`;
+  const boxes=[1,2,3,4].map(rk=>{
+    const on=sk.rank>=rk;
+    const cls=on?(rk===4?'is-on is-master':'is-on'):'';
+    return `<span class="sk-rank-box ${cls}" aria-hidden="true">${on?'✓':''}</span>`;
+  }).join('');
+  return `<span class="sk-rank-boxes ${bm.hasOvr?'is-ovr':''}" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${boxes}</span>`;
+}
+
 export function renderSkCompactTable(skList){
   const arr=skList||S.skills;
   if(!arr.length) return `<div class="py-4 text-center text-xs t-mut">Keine Fertigkeiten vorhanden.</div>`;
@@ -512,10 +557,8 @@ export function renderSkCompactTable(skList){
   if(isMobileLayout()){
     return `<div class="space-y-1.5">${arr.map(sk=>{
       const bm=buildSkRollBtnMeta(sk,M);
-      const rkObj=SK_RANKS[sk.rank]||SK_RANKS[0];
       const dispName=String(sk.name||'').trim()||'Unbenannte Fertigkeit';
       const noteTxt=String(sk.notes||'').trim();
-      const rkCls=sk.rank===4?'border-amber-400/60 bg-amber-500/15 text-amber-300':sk.rank>0?'bdr-acc bg-acc-soft/35 text-acc':'bdr-line bg-black/20 t-mut';
       const cardStyleParts=[];
       if(isHex(sk.bgColor)) cardStyleParts.push(`background:color-mix(in srgb,${esc(sk.bgColor)} 20%,var(--surf2))`);
       if(isHex(sk.badgeColor)) cardStyleParts.push(`border-left:4px solid ${esc(sk.badgeColor)}`);
@@ -524,8 +567,10 @@ export function renderSkCompactTable(skList){
         <div class="flex items-center gap-1.5 min-w-0">
           ${renderItemBadgeHtml(sk,{compact:true})}
           <button type="button" id="skRollBtn_${sk.id}" data-action="roll-skill" data-id="${sk.id}" data-tip="${esc(bm.tip)}" class="btn sk-compact-roll-btn bg-acc-soft/45 hover:bg-acc-soft bdr-acc flex-1 min-w-0 justify-start gap-1.5 py-1 px-2 text-left tabular">${bm.innerHtml}</button>
-          <select data-sk-sel="${sk.id}:linkedAttr" aria-label="Attribut für ${esc(dispName)}" class="inp !py-1 !px-1.5 text-xs font-bold shrink-0 w-[86px]">${skAttrOpts(sk.linkedAttr,M)}</select>
-          <span class="px-1.5 py-0.5 rounded-md border text-[11px] font-extrabold shrink-0 select-none ${rkCls}">${esc(rkObj.n)}</span>
+        </div>
+        <div class="flex items-center justify-between gap-2 pl-0.5 min-w-0">
+          <select data-sk-sel="${sk.id}:linkedAttr" aria-label="Attribut für ${esc(dispName)}" class="inp !py-0.5 !px-1.5 text-xs font-bold shrink-0 w-[96px]">${skAttrOpts(sk.linkedAttr,M)}</select>
+          ${renderSkCompactRankBoxes(sk,bm)}
         </div>
         ${noteTxt?`<div class="text-[11px] t-mut pl-1 break-words leading-snug">${esc(noteTxt)}</div>`:''}
       </div>`;
@@ -534,24 +579,22 @@ export function renderSkCompactTable(skList){
   return `<div class="overflow-x-auto max-w-full min-w-0"><table class="wg-inv-tbl sk-compact-tbl ${anyNotes?'':'sk-no-notes'} tabular">
     <thead><tr>
       <th class="sk-compact-name-col">${skSortBtn('name','🎲 Fertigkeit','text-left','Alphabetisch sortieren')}</th>
-      <th class="w-24">${skSortBtn('attr','Attribut','text-left','Nach Attribut sortieren')}</th>
-      <th class="w-20 text-center">${skSortBtn('bonus','Grad','text-center','Nach Grad/Bonus sortieren')}</th>
-      ${anyNotes?'<th>Notizen</th>':''}
+      <th class="sk-compact-attr-col">${skSortBtn('attr','Attribut','text-left','Nach Attribut sortieren')}</th>
+      <th class="sk-compact-rank-col text-center">${skSortBtn('bonus','Grad','text-center','Nach Grad/Bonus sortieren (Nov / Ges / Exp / Mei)')}</th>
+      ${anyNotes?'<th class="sk-compact-notes-col">Notizen</th>':''}
     </tr></thead>
     <tbody>${arr.map(sk=>{
       const bm=buildSkRollBtnMeta(sk,M);
-      const rkObj=SK_RANKS[sk.rank]||SK_RANKS[0];
       const dispName=String(sk.name||'').trim()||'Unbenannte Fertigkeit';
       const noteTxt=String(sk.notes||'').trim();
-      const rkCls=sk.rank===4?'border-amber-400/60 bg-amber-500/15 text-amber-300':sk.rank>0?'bdr-acc bg-acc-soft/35 text-acc':'bdr-line bg-black/20 t-mut';
       const trStyleParts=[];
       if(isHex(sk.bgColor)) trStyleParts.push(`background:color-mix(in srgb,${esc(sk.bgColor)} 18%,transparent)`);
       if(isHex(sk.badgeColor)) trStyleParts.push(`box-shadow:inset 4px 0 0 ${esc(sk.badgeColor)}`);
       return `<tr data-sk-row="${sk.id}" ${trStyleParts.length?`style="${trStyleParts.join(';')}"`:''}>
-        <td class="sk-compact-name-col"><div class="flex items-center gap-1.5 min-w-0">${renderItemBadgeHtml(sk,{compact:true})}<button type="button" id="skRollBtn_${sk.id}" data-action="roll-skill" data-id="${sk.id}" data-tip="${esc(bm.tip)}" class="btn sk-compact-roll-btn bg-acc-soft/40 hover:bg-acc-soft bdr-acc justify-start gap-1.5 py-1 px-2 text-left tabular">${bm.innerHtml}</button></div></td>
-        <td><select data-sk-sel="${sk.id}:linkedAttr" aria-label="Attribut für ${esc(dispName)}" class="inp py-1 px-1.5 text-xs font-bold w-full">${skAttrOpts(sk.linkedAttr,M)}</select></td>
-        <td class="text-center"><span class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-extrabold select-none ${rkCls}" data-tip="${esc(`${rkObj.n} (${fmtSign(bm.effB)})`)}">${esc(rkObj.n)}</span></td>
-        ${anyNotes?`<td class="text-xs t-mut break-words max-w-[260px]">${noteTxt?esc(noteTxt):'<span class="opacity-40">—</span>'}</td>`:''}
+        <td class="sk-compact-name-col"><div class="flex items-center gap-1.5 min-w-0">${renderItemBadgeHtml(sk,{compact:true})}<button type="button" id="skRollBtn_${sk.id}" data-action="roll-skill" data-id="${sk.id}" data-tip="${esc(bm.tip)}" class="btn sk-compact-roll-btn bg-acc-soft/40 hover:bg-acc-soft bdr-acc flex-1 min-w-0 justify-start gap-1.5 py-1 px-2 text-left tabular">${bm.innerHtml}</button></div></td>
+        <td class="sk-compact-attr-col"><select data-sk-sel="${sk.id}:linkedAttr" aria-label="Attribut für ${esc(dispName)}" class="inp py-1 px-1.5 text-xs font-bold w-full">${skAttrOpts(sk.linkedAttr,M)}</select></td>
+        <td class="sk-compact-rank-col text-center">${renderSkCompactRankBoxes(sk,bm)}</td>
+        ${anyNotes?`<td class="sk-compact-notes-col text-xs t-mut break-words">${noteTxt?esc(noteTxt):'<span class="opacity-40">—</span>'}</td>`:''}
       </tr>`;
     }).join('')}</tbody>
   </table></div>`;
@@ -573,7 +616,7 @@ export function renderSkSection(sec,sIdx,sibLen=1,depth=0,rootCompact=null){
     <div class="flex flex-wrap items-center justify-between gap-2 ${sec.collapsed?'':'border-b bdr-line pb-2'}">
       <div class="flex items-center gap-1.5 flex-1 min-w-0">
         <button type="button" data-action="toggle-sksec-collapse" data-id="${sec.id}" data-tip="${sec.collapsed?'Sektion ausklappen':'Sektion einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${sec.collapsed?'▸':'▾'}</button>
-        ${!compact&&depth>0?`<span draggable="true" data-drag-sksec="${sec.id}" data-tip="Ziehen zum Sortieren oder in eine andere Sektion legen" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>`:''}
+        <span draggable="true" data-drag-sksec="${sec.id}" data-tip="Ziehen zum Sortieren oder in eine andere Sektion legen" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
         ${depth>0?`<span class="text-xs font-black text-acc shrink-0" data-tip="Untersektion (Ebene ${depth+1})">↳</span>`:''}
         ${renderItemBadgeHtml(sec,{compact})}
         ${compact
@@ -583,7 +626,8 @@ export function renderSkSection(sec,sIdx,sibLen=1,depth=0,rootCompact=null){
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
         <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular">${secSkills.length}${childSecs.length?` • ${childSecs.length}📁`:''}</span>
         ${!compact&&filterLbl?`<span class="tag text-[10px]">🔍 ${esc(filterLbl)}</span>`:''}
-        ${!compact?`<button type="button" data-action="add-sk-in-sec" data-sec="${sec.id}" data-tip="Neue Fertigkeit direkt in dieser Sektion anlegen" class="btn btn-pri py-1 px-2 text-xs">+ Fertigkeit</button><button type="button" data-action="open-sksec-menu" data-id="${sec.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Sektions-Aktionen für ${esc(sec.name||'Sektion')}" data-tip="Sortieren (▲/▼), Verschachteln, Filter/Sammler, Farben &amp; Löschen" class="btn w-8 h-8 p-0 text-base font-black shrink-0">⋮</button>`:''}
+        ${!compact?`<button type="button" data-action="add-sk-in-sec" data-sec="${sec.id}" data-tip="Neue Fertigkeit direkt in dieser Sektion anlegen" class="btn btn-pri py-1 px-2 text-xs">+ Fertigkeit</button>`:''}
+        <button type="button" data-action="open-sksec-menu" data-id="${sec.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Sektions-Aktionen für ${esc(sec.name||'Sektion')}" data-tip="Sortieren (▲/▼), Verschachteln, Filter/Sammler, Farben &amp; Löschen" class="btn ${compact?'w-7 h-7 text-sm':'w-8 h-8 text-base'} p-0 font-black shrink-0">⋮</button>
         ${depth===0?renderWidgetCtrlGroup('skills',wid,{compactLabel:true}):''}
       </div>
     </div>

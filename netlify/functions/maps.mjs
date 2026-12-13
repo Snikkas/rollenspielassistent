@@ -11,7 +11,7 @@ const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
 const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMap", "setMapLayout", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "galleryDelete", "setGalleryLayout", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
-const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "setTokenMarkers", "setTokenAura", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene"]);
+const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "setTokenMarkers", "setTokenAura", "setTokenVision", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene", "fowOp", "fowReset", "putWall", "delWall", "clearWalls"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
 const json = (data, status = 200) => sharedJson(data, status, MAP_METHODS);
@@ -64,10 +64,12 @@ function authFor(reg, body, campId) {
 }
 
 const blankBag = () => ({ tokens: [], strokes: [], images: [], shapes: [], texts: [] });
+const blankFow = () => ({ baseCovered: true, resetSeq: 0, ops: [], walls: [] });
 const blankScene = () => ({
   rev: 0,
   updatedAtMs: 0,
-  settings: { gridOn: true, metersPerCell: 1.5, bgImageId: "", bgW: 0, bgH: 0, bgColor: "#d4d4d8", gridColor: "#64748b", cols: 40, rows: 28 },
+  settings: { gridOn: true, metersPerCell: 1.5, bgImageId: "", bgW: 0, bgH: 0, bgColor: "#d4d4d8", gridColor: "#64748b", cols: 40, rows: 28, fowMode: "off", fowDimOpacity: 0.62 },
+  fow: blankFow(),
   play: blankBag(),
   map: blankBag()
 });
@@ -76,6 +78,8 @@ const blankIndex = () => ({ rev: 0, activeMapId: "", maps: [], playerMaps: {}, c
 const idxKey = (campId) => `_mapidx_${campId}`;
 const sceneKey = (campId, mapId) => `_mapscene_${campId}_${mapId}`;
 const gmKey = (campId, mapId) => `_mapgm_${campId}_${mapId}`;
+const fowExpKey = (campId, mapId, actor) => `_mapfow_${campId}_${mapId}_${String(actor || "").replace(/[^a-z0-9_-]/gi, "_").slice(0, 60)}`;
+const fowActorsKey = (campId, mapId) => `_mapfow_actors_${campId}_${mapId}`;
 const imgKey = (id) => `_mapimg_${id}`;
 
 function ensureBag(doc, layer) {
@@ -138,7 +142,21 @@ function publicToken(t) {
   if (t?.auraOn) out.auraOn = true;
   if (auraRadius > 0) out.auraRadius = auraRadius;
   if (t?.auraOn || auraRadius > 0 || hexOk(t?.auraColor)) out.auraColor = hexOk(t?.auraColor) ? t.auraColor : "#38bdf8";
+  if (t?.unlinked) out.unlinked = true;
+  const maxValues = valueMap(t?.maxValues);
+  if (Object.keys(maxValues).length) out.maxValues = maxValues;
+  const vis = publicVision(t?.vision);
+  if (vis) out.vision = vis;
   return out;
+}
+function publicVision(v) {
+  if (!v || typeof v !== "object") return null;
+  const on = Boolean(v.on);
+  const radius = clamp(Math.round(num(v.radius, 10) * 100) / 100, 0.5, 500);
+  const angle = clamp(Math.round(num(v.angle, 360)), 10, 360);
+  const facing = ["north", "east", "south", "west"].includes(v.facing) ? v.facing : "north";
+  if (!on && radius === 10 && angle === 360 && facing === "north") return null;
+  return { on, radius, angle, facing };
 }
 function publicStroke(s) {
   const pts = Array.isArray(s?.points) ? s.points.slice(0, MAX_POINTS).map((p) => [
@@ -279,9 +297,60 @@ function publicBag(bag, clip) {
     texts: keep(b.texts, "text", publicText)
   };
 }
+function publicFowOp(o) {
+  const kind = o?.kind === "circle" ? "circle" : (o?.kind === "polygon" ? "polygon" : "rect");
+  const op = o?.op === "hide" ? "hide" : "reveal";
+  const out = {
+    id: String(o?.id || ""),
+    op,
+    kind,
+    at: int(o?.at, 0)
+  };
+  if (kind === "polygon") {
+    const pts = Array.isArray(o?.points) ? o.points.slice(0, MAX_POINTS).map((p) => [
+      clamp(Math.round(num(p?.[0], 0)), -20000, 20000),
+      clamp(Math.round(num(p?.[1], 0)), -20000, 20000)
+    ]) : [];
+    if (pts.length < 3) return null;
+    out.points = pts;
+  } else {
+    out.x = clamp(Math.round(num(o?.x, 0)), -20000, 20000);
+    out.y = clamp(Math.round(num(o?.y, 0)), -20000, 20000);
+    out.w = clamp(int(o?.w, 16), 2, 16384);
+    out.h = clamp(int(o?.h, 16), 2, 16384);
+  }
+  return out;
+}
+function publicWall(w) {
+  const pts = Array.isArray(w?.points) ? w.points.slice(0, MAX_POINTS).map((p) => [
+    clamp(Math.round(num(p?.[0], 0)), -20000, 20000),
+    clamp(Math.round(num(p?.[1], 0)), -20000, 20000)
+  ]) : [];
+  if (pts.length < 2) return null;
+  return {
+    id: String(w?.id || ""),
+    points: pts,
+    closed: Boolean(w?.closed),
+    color: hexOk(w?.color) ? w.color : "#f97316",
+    width: clamp(int(w?.width, 4), 1, 24),
+    seq: int(w?.seq, 0)
+  };
+}
+function publicFow(raw) {
+  const f = raw && typeof raw === "object" ? raw : blankFow();
+  const ops = (Array.isArray(f.ops) ? f.ops : []).slice(-320).map(publicFowOp).filter(Boolean);
+  const walls = (Array.isArray(f.walls) ? f.walls : []).slice(0, 240).map(publicWall).filter(Boolean);
+  return {
+    baseCovered: f.baseCovered !== false,
+    resetSeq: clamp(int(f.resetSeq, 0), 0, 1000000),
+    ops,
+    walls
+  };
+}
 function publicScene(scene, hideOffGrid) {
   const s = scene || blankScene();
   const bg = s.settings || {};
+  const fowMode = bg.fowMode === "static" ? "static" : (bg.fowMode === "dynamic" ? "dynamic" : "off");
   const settings = {
     gridOn: Boolean(bg.gridOn),
     metersPerCell: clamp(num(bg.metersPerCell, 1.5), 0.1, 100),
@@ -291,13 +360,16 @@ function publicScene(scene, hideOffGrid) {
     bgColor: hexOk(bg.bgColor) ? bg.bgColor : "#d4d4d8",
     gridColor: hexOk(bg.gridColor) ? bg.gridColor : "#64748b",
     cols: clamp(int(bg.cols, 40), 4, 200),
-    rows: clamp(int(bg.rows, 28), 4, 200)
+    rows: clamp(int(bg.rows, 28), 4, 200),
+    fowMode,
+    fowDimOpacity: clamp(Math.round(num(bg.fowDimOpacity, 0.62) * 100) / 100, 0.1, 0.95)
   };
   const clip = hideOffGrid ? settings : null;
   return {
     rev: int(s.rev, 0),
     updatedAtMs: int(s.updatedAtMs, 0),
     settings,
+    fow: publicFow(s.fow),
     play: publicBag(s.play, clip),
     map: publicBag(s.map, clip)
   };
@@ -402,12 +474,15 @@ function publicDefaults(index) {
   const out = {};
   for (const [id, box] of Object.entries(raw)) {
     if (!id) continue;
+    const vis = publicVision(box?.vision);
     out[id] = {
       w: clamp(int(box?.w, 64), 16, 512),
       h: clamp(int(box?.h, 64), 16, 512),
       bars: Array.isArray(box?.bars) ? box.bars.map((x) => String(x || "")).slice(0, 8) : ["lp", "mlp"],
       barPlace: ["below", "above", "over-top", "over-bottom"].includes(box?.barPlace) ? box.barPlace : "below",
-      namePlace: box?.namePlace === "above" ? "above" : "below"
+      namePlace: box?.namePlace === "above" ? "above" : "below",
+      ...(box?.unlinked ? { unlinked: true } : {}),
+      ...(vis ? { vision: vis } : {})
     };
   }
   return out;
@@ -596,7 +671,40 @@ async function handleLoad(chars, maps, body, auth) {
   if (!mapId || !known) return json({ ...payloadFor(auth, index, null, null, ""), presence });
   const scene = (await loadJson(maps, sceneKey(campId, mapId))) || blankScene();
   const gm = auth.canControl ? ((await loadJson(maps, gmKey(campId, mapId))) || blankGm()) : null;
-  return json({ ...payloadFor(auth, index, scene, gm, mapId), presence });
+  let fowExplored = null;
+  if (scene?.settings?.fowMode === "dynamic") {
+    const curResetSeq = int(scene?.fow?.resetSeq, 0);
+    const actorKey = auth.actor || (auth.isAdmin ? "__admin__" : "");
+    if (!auth.canControl && actorKey) {
+      const expDoc = await loadJson(maps, fowExpKey(campId, mapId, actorKey));
+      if (expDoc && int(expDoc.resetSeq, -1) === curResetSeq) {
+        fowExplored = {
+          resetSeq: curResetSeq,
+          stamps: Array.isArray(expDoc.stamps) ? expDoc.stamps.slice(-160) : []
+        };
+      }
+    } else if (auth.canControl) {
+      const actorsDoc = await loadJson(maps, fowActorsKey(campId, mapId));
+      const list = new Set(Array.isArray(actorsDoc?.actors) ? actorsDoc.actors.map(String).filter(Boolean) : []);
+      if (actorKey) list.add(actorKey);
+      const docs = await Promise.all([...list].slice(0, 32).map((u) => loadJson(maps, fowExpKey(campId, mapId, u))));
+      const merged = [];
+      const seen = new Set();
+      for (const d of docs) {
+        if (!d || int(d.resetSeq, -1) !== curResetSeq || !Array.isArray(d.stamps)) continue;
+        for (const st of d.stamps) {
+          if (!st || !Array.isArray(st.poly) || st.poly.length < 3) continue;
+          const sig = `${int(st.at, 0)}:${st.poly.length}:${st.poly[0]?.[0]},${st.poly[0]?.[1]}`;
+          if (seen.has(sig)) continue;
+          seen.add(sig);
+          merged.push({ at: int(st.at, 0), poly: st.poly });
+        }
+      }
+      merged.sort((a, b) => a.at - b.at);
+      fowExplored = { resetSeq: curResetSeq, stamps: merged.slice(-240) };
+    }
+  }
+  return json({ ...payloadFor(auth, index, scene, gm, mapId), presence, ...(fowExplored ? { fowExplored } : {}) });
 }
 
 async function handleImage(maps, body, auth) {
@@ -717,7 +825,9 @@ async function handleMutate(maps, body, auth) {
   const op = body.op && typeof body.op === "object" ? body.op : null;
   const kind = String(op?.kind || "");
   if (!INDEX_KINDS.has(kind) && !SCENE_KINDS.has(kind)) return json({ error: "Unbekannte Aktion." }, 400);
-  if (!auth.canControl && kind !== "setCharImage" && (INDEX_KINDS.has(kind) || kind === "settings" || kind === "setBg" || kind === "clearBg")) {
+  const GM_ONLY_SCENE = new Set(["settings", "setBg", "clearBg", "importScene", "fowOp", "fowReset", "putWall", "delWall", "clearWalls", "setTokenVision"]);
+  const SCENE_WIDE_NO_LAYER = new Set(["settings", "setBg", "clearBg", "importScene", "fowOp", "fowReset", "putWall", "delWall", "clearWalls"]);
+  if (!auth.canControl && kind !== "setCharImage" && (INDEX_KINDS.has(kind) || GM_ONLY_SCENE.has(kind))) {
     return json({ error: "Nur Spielleitung." }, 403);
   }
   const layer = String(op.layer || "");
@@ -727,7 +837,7 @@ async function handleMutate(maps, body, auth) {
     if (!auth.canControl && (from !== "play" || to !== "play")) return json({ error: "Nur Spielleitung." }, 403);
   } else if (kind === "importScene") {
     if (!auth.canControl) return json({ error: "Nur Spielleitung." }, 403);
-  } else if (SCENE_KINDS.has(kind) && !["settings", "setBg", "clearBg", "importScene"].includes(kind)) {
+  } else if (SCENE_KINDS.has(kind) && !SCENE_WIDE_NO_LAYER.has(kind)) {
     if (!canWriteLayer(layer, auth)) return json({ error: "Diese Ebene ist gesperrt." }, 403);
   }
   const index = await readIndex(maps, campId);
@@ -744,6 +854,7 @@ async function handleMutate(maps, body, auth) {
 async function writeImportedScene(maps, campId, auth, index, mapId, op) {
   const scene = (await loadJson(maps, sceneKey(campId, mapId))) || blankScene();
   const settings = op.settings && typeof op.settings === "object" ? op.settings : {};
+  const fowMode = settings.fowMode === "static" ? "static" : (settings.fowMode === "dynamic" ? "dynamic" : "off");
   scene.settings = {
     ...blankScene().settings,
     ...scene.settings,
@@ -755,8 +866,11 @@ async function writeImportedScene(maps, campId, auth, index, mapId, op) {
     gridColor: hexOk(settings.gridColor) ? settings.gridColor : "#64748b",
     bgImageId: idOk(settings.bgImageId) ? settings.bgImageId : "",
     bgW: clamp(int(settings.bgW, 0), 0, 8192),
-    bgH: clamp(int(settings.bgH, 0), 0, 8192)
+    bgH: clamp(int(settings.bgH, 0), 0, 8192),
+    fowMode,
+    fowDimOpacity: clamp(Math.round(num(settings.fowDimOpacity, 0.62) * 100) / 100, 0.1, 0.95)
   };
+  scene.fow = publicFow(op.fow || blankFow());
   scene.play = publicBag(op.play || {});
   scene.map = publicBag(op.map || {});
   scene.rev = int(scene.rev, 0) + 1;
@@ -1028,13 +1142,18 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev, reqMapI
     const id = String(op.id || "");
     if (!id) return json({ error: "Kein Token." }, 400);
     if (op.reset) delete index.tokenDefaults[id];
-    else index.tokenDefaults[id] = {
-      w: clamp(int(op.w, 64), 16, 512),
-      h: clamp(int(op.h, 64), 16, 512),
-      bars: Array.isArray(op.bars) ? op.bars.map((x) => String(x || "")).filter(Boolean).slice(0, 8) : ["lp", "mlp"],
-      barPlace: ["below", "above", "over-top", "over-bottom"].includes(op.barPlace) ? op.barPlace : "below",
-      namePlace: op.namePlace === "above" ? "above" : "below"
-    };
+    else {
+      const vis = publicVision(op.vision);
+      index.tokenDefaults[id] = {
+        w: clamp(int(op.w, 64), 16, 512),
+        h: clamp(int(op.h, 64), 16, 512),
+        bars: Array.isArray(op.bars) ? op.bars.map((x) => String(x || "")).filter(Boolean).slice(0, 8) : ["lp", "mlp"],
+        barPlace: ["below", "above", "over-top", "over-bottom"].includes(op.barPlace) ? op.barPlace : "below",
+        namePlace: op.namePlace === "above" ? "above" : "below",
+        ...(op.unlinked ? { unlinked: true } : {}),
+        ...(vis ? { vision: vis } : {})
+      };
+    }
   } else if (kind === "setMapThumb") {
     const hit = index.maps.find((m) => m && m.id === String(op.mapId || ""));
     if (!hit) return json({ error: "Karte nicht gefunden." }, 404);
@@ -1099,6 +1218,53 @@ async function applySceneOp(scene, op, kind, layer, auth, index) {
     if (hexOk(op.gridColor)) scene.settings.gridColor = op.gridColor;
     if (op.cols !== undefined) scene.settings.cols = clamp(int(op.cols, 40), 4, 200);
     if (op.rows !== undefined) scene.settings.rows = clamp(int(op.rows, 28), 4, 200);
+    if (op.fowMode !== undefined) {
+      scene.settings.fowMode = op.fowMode === "static" ? "static" : (op.fowMode === "dynamic" ? "dynamic" : "off");
+    }
+    if (op.fowDimOpacity !== undefined) {
+      scene.settings.fowDimOpacity = clamp(Math.round(num(op.fowDimOpacity, 0.62) * 100) / 100, 0.1, 0.95);
+    }
+    return null;
+  }
+  if (kind === "fowOp") {
+    if (!scene.fow || typeof scene.fow !== "object") scene.fow = blankFow();
+    if (!Array.isArray(scene.fow.ops)) scene.fow.ops = [];
+    const entry = publicFowOp({ ...(op.entry || {}), at: Date.now() });
+    if (!entry) return json({ error: "Ungültige Fog-of-War-Form." }, 400);
+    if (!idOk(entry.id)) entry.id = "fow_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    scene.fow.ops.push(entry);
+    if (scene.fow.ops.length > 320) scene.fow.ops = scene.fow.ops.slice(-320);
+    return null;
+  }
+  if (kind === "fowReset") {
+    if (!scene.fow || typeof scene.fow !== "object") scene.fow = blankFow();
+    scene.fow.baseCovered = op.covered !== false;
+    scene.fow.ops = [];
+    scene.fow.resetSeq = int(scene.fow.resetSeq, 0) + 1;
+    return null;
+  }
+  if (kind === "putWall") {
+    if (!scene.fow || typeof scene.fow !== "object") scene.fow = blankFow();
+    if (!Array.isArray(scene.fow.walls)) scene.fow.walls = [];
+    const w = publicWall(op.wall || {});
+    if (!w || !idOk(w.id)) return json({ error: "Ungültige Wand." }, 400);
+    const i = scene.fow.walls.findIndex((x) => x && x.id === w.id);
+    if (i >= 0) scene.fow.walls[i] = w;
+    else {
+      if (scene.fow.walls.length >= 240) return json({ error: "Zu viele Wände." }, 400);
+      scene.fow.walls.push(w);
+    }
+    return null;
+  }
+  if (kind === "delWall") {
+    if (!scene.fow || typeof scene.fow !== "object") scene.fow = blankFow();
+    const ids = new Set([String(op.id || ""), ...(Array.isArray(op.ids) ? op.ids.map(String) : [])].filter(Boolean));
+    scene.fow.walls = (scene.fow.walls || []).filter((x) => x && !ids.has(x.id));
+    return null;
+  }
+  if (kind === "clearWalls") {
+    if (!scene.fow || typeof scene.fow !== "object") scene.fow = blankFow();
+    scene.fow.walls = [];
     return null;
   }
   if (kind === "setBg") {
@@ -1183,6 +1349,16 @@ async function applyBagOp(bag, op, kind, auth, index) {
     tok.seq = int(tok.seq, 0) + 1;
     return null;
   }
+  if (kind === "setTokenVision") {
+    if (!auth.canControl) return json({ error: "Nur Spielleitung." }, 403);
+    const tok = (bag.tokens || []).find((x) => x && x.id === String(op.id || ""));
+    if (!tok) return json({ error: "Token nicht gefunden." }, 404);
+    const vis = publicVision(op.vision);
+    if (vis) tok.vision = vis;
+    else delete tok.vision;
+    tok.seq = int(tok.seq, 0) + 1;
+    return null;
+  }
   if (kind === "setGroup") {
     const ids = new Set(Array.isArray(op.ids) ? op.ids.map(String).filter(Boolean) : []);
     const gid = idOk(op.groupId) ? String(op.groupId) : "";
@@ -1225,6 +1401,10 @@ async function applyBagOp(bag, op, kind, auth, index) {
     if (i >= 0) {
       if (!(await canControlTokenServer(bag.tokens[i], index, auth))) return json({ error: "Keine Kontrolle über dieses Token." }, 403);
       t.owner = low(bag.tokens[i].owner);
+      if (!auth.canControl) {
+        if (bag.tokens[i].vision) t.vision = bag.tokens[i].vision;
+        else delete t.vision;
+      }
       if (int(t.seq, 0) < int(bag.tokens[i].seq, 0)) t.seq = bag.tokens[i].seq;
       bag.tokens[i] = t;
       return null;
@@ -1233,6 +1413,10 @@ async function applyBagOp(bag, op, kind, auth, index) {
       if (!(await canControlTokenServer({ ...t, owner: "" }, index, auth))) {
         return json({ error: "Keine Kontrolle über dieses Token." }, 403);
       }
+      const defKey = t.actorId || t.charId;
+      const defVis = defKey ? publicVision(index?.tokenDefaults?.[defKey]?.vision) : null;
+      if (defVis) t.vision = defVis;
+      else delete t.vision;
     }
     if (bag.tokens.length >= MAX_TOKENS) return json({ error: "Zu viele Token." }, 400);
     t.owner = auth.actor;
@@ -2223,6 +2407,36 @@ async function handleWatch(maps, body, auth) {
   });
 }
 
+async function handleFowExplored(maps, body, auth) {
+  const campId = String(body.campId || "");
+  const denied = deny(auth, campId);
+  if (denied) return denied;
+  const actorKey = auth.actor || (auth.isAdmin ? "__admin__" : "");
+  if (!actorKey) return json({ error: "Nicht angemeldet." }, 403);
+  const index = await readIndex(maps, campId);
+  const mapId = String(body.mapId || playerVisibleMap(index, auth) || "");
+  if (!keyOk(mapId) || !knownMap(index, mapId)) return json({ error: "Karte nicht gefunden." }, 404);
+  if (!auth.canControl && mapId !== playerVisibleMap(index, auth)) return json({ error: "Nur die zugewiesene Karte." }, 403);
+  const resetSeq = clamp(int(body.resetSeq, 0), 0, 1000000);
+  const rawStamps = Array.isArray(body.stamps) ? body.stamps.slice(-200) : [];
+  const stamps = rawStamps.map((st) => {
+    const pts = Array.isArray(st?.poly) ? st.poly.slice(0, 120).map((p) => [
+      clamp(Math.round(num(p?.[0], 0)), -20000, 20000),
+      clamp(Math.round(num(p?.[1], 0)), -20000, 20000)
+    ]) : [];
+    if (pts.length < 3) return null;
+    return { at: int(st?.at, 0), poly: pts };
+  }).filter(Boolean);
+  await maps.setJSON(fowExpKey(campId, mapId, actorKey), { resetSeq, stamps, updatedAtMs: Date.now() });
+  const actorsDoc = (await loadJson(maps, fowActorsKey(campId, mapId))) || { actors: [] };
+  const actors = new Set(Array.isArray(actorsDoc.actors) ? actorsDoc.actors.map(String).filter(Boolean) : []);
+  if (!actors.has(actorKey)) {
+    actors.add(actorKey);
+    await maps.setJSON(fowActorsKey(campId, mapId), { actors: [...actors].slice(-40) });
+  }
+  return json({ ok: true });
+}
+
 export default async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
@@ -2243,6 +2457,7 @@ export default async (req) => {
     if (action === "presence") return await handlePresence(maps, body, auth);
     if (action === "ephemeral") return await handleEphemeral(maps, body, auth);
     if (action === "watch") return await handleWatch(maps, body, auth);
+    if (action === "fowExplored") return await handleFowExplored(maps, body, auth);
     return json({ error: "Ungültige Anfrage." }, 400);
   } catch (err) {
     return json({ error: "Serverfehler: " + (err?.message || String(err)) }, 500);

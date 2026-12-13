@@ -3016,6 +3016,7 @@ export function calcProg(M=null,sheet=S){
 
 export function isWeaponOneHanded(w){
   if(!w) return false;
+  if(w.hand==='none') return false;
   if(w.grip==='2h'||w.hand==='both') return false;
   if(w.grip==='1h'||w.hand==='main'||w.hand==='off') return true;
   return Array.isArray(w.tags)&&w.tags.some(t=>/^(?:einh[äa]ndig|beidh[äa]ndig)\b/i.test(String(t?.name||'').trim()));
@@ -3030,7 +3031,7 @@ export function getEquippedWeaponsForSkill(skillId,sheet=S){
 export function getWeaponDualWieldInfo(weapon,sheet=S){
   const target=sheet||S;
   const handRole=weapon?.hand||(weapon?.grip==='2h'?'both':'');
-  const baseLabel=handRole==='main'?'Haupthand':handRole==='off'?'Nebenhand':handRole==='both'?'Zweihändig':'';
+  const baseLabel=handRole==='main'?'Haupthand':handRole==='off'?'Nebenhand':handRole==='both'?'Zweihändig':handRole==='none'?'Keine Hand':'';
   if(!weapon||weapon.equipped===false||!isWeaponOneHanded(weapon)){
     return {isDualWield:false,role:handRole,label:baseLabel,dis:0,peers:[]};
   }
@@ -3056,7 +3057,15 @@ export function getWeaponDualWieldInfo(weapon,sheet=S){
 
 export function getWeaponHandCount(weapon){
   if(!weapon) return 1;
+  if(weapon.hand==='none') return 0;
   return (weapon.hand==='both'||weapon.grip==='2h')?2:1;
+}
+
+export function getShieldHandCount(ar){
+  if(!ar) return 1;
+  if(ar.hand==='none') return 0;
+  if(ar.hand==='both') return 2;
+  return 1;
 }
 
 export function getHandAllocationInfo(sheet=S){
@@ -3065,13 +3074,16 @@ export function getHandAllocationInfo(sheet=S){
   (target?.weapons||[]).forEach(w=>{
     if(!w||w.equipped===false) return;
     const hands=getWeaponHandCount(w);
+    if(hands<=0) return;
     const name=String(w.name||'').trim()||getWeaponSubtype(w.wType).label;
     items.push({id:w.id,name,kind:'weapon',hands});
   });
   (target?.armors||[]).forEach(ar=>{
     if(!ar||!isArmorShield(ar)||ar.equipped===false) return;
+    const hands=getShieldHandCount(ar);
+    if(hands<=0) return;
     const name=String(ar.name||'').trim()||'Schild';
-    items.push({id:ar.id,name,kind:'shield',hands:1});
+    items.push({id:ar.id,name,kind:'shield',hands});
   });
   const totalHands=items.reduce((sum,it)=>sum+it.hands,0);
   const has2H=items.some(it=>it.hands>=2);
