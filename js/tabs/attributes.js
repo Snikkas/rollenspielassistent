@@ -969,6 +969,6 @@ export function tplAttributes(){
   const visibleItems=lay.items.filter(x=>x.visible);
 
   return `${renderActiveFxStrip()}
-  ${renderTabWidgetBar('attributes',{label:'Attribute & Status'})}
+  ${renderTabWidgetBar('attributes',{label:'Attribute & Dashboard'})}
   ${renderWidgetGrid('attributes',visibleItems,renderByWidgetId)}`;
 }
