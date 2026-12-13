@@ -2554,13 +2554,13 @@ export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH,compa
 }
 
 function renderBioWidget(compact){
-  const bioSecCol=!compact&&Boolean(UI.tab5?.bioSec);
+  const bioSecCol=Boolean(UI.tab5?.bioSec);
   const bioGalCol=isTab5BioGalleryCollapsed();
   const filledBio=BIO_FIELDS.filter(b=>Boolean(stripHtml(S.bio?.[b.k]||'').trim()));
   return `<section class="card p-3 sm:p-4 space-y-3 min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-2 ${bioSecCol?'':'border-b bdr-line pb-2'}">
       <div class="flex items-center gap-1.5 min-w-0 flex-1">
-        ${!compact?`<button type="button" data-action="toggle-t5-sec" data-sec="bioSec" aria-expanded="${!bioSecCol}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${bioSecCol?'▸':'▾'}</button>`:''}
+        <button type="button" data-action="toggle-t5-sec" data-sec="bioSec" aria-expanded="${!bioSecCol}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${bioSecCol?'▸':'▾'}</button>
         <h2 class="text-sm sm:text-base font-extrabold truncate">📖 Bio &amp; Beschreibung</h2>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -2568,14 +2568,14 @@ function renderBioWidget(compact){
         ${renderWidgetCtrlGroup('equipment','eq_bio',{compactLabel:true})}
       </div>
     </div>
-    ${compact
+    ${bioSecCol?'':(compact
       ?`<div class="space-y-2.5">
           ${S.bioImages.length?`<div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">${S.bioImages.map(im=>`<div role="button" tabindex="0" data-action="pick-bio-img" data-id="${im.id}" data-tip="${esc(im.caption||'Bio-Bild ansehen')}" class="rounded-lg overflow-hidden border bdr-line bg-black/25 cursor-pointer hover:opacity-90" style="aspect-ratio:1/1"><img src="${im.url}" alt="${esc(im.caption||'Bio-Bild')}" class="w-full h-full object-cover"/></div>`).join('')}</div>`:''}
           ${filledBio.length
             ?`<div class="space-y-2">${filledBio.map(b=>`<div class="subcard p-2.5 space-y-1"><div class="text-[11px] font-extrabold text-acc">${b.l}</div><div class="text-xs rtf-box">${toRtfHtml(S.bio[b.k])}</div></div>`).join('')}</div>`
             :(!S.bioImages.length?`<div class="text-xs t-mut italic py-2">Noch keine Bio-Einträge vorhanden. Zum Schreiben auf ✏️ wechseln.</div>`:'')}
         </div>`
-      :(!bioSecCol?`<div class="space-y-3">
+      :`<div class="space-y-3">
         <div class="subcard p-2.5 sm:p-3 space-y-2.5 min-w-0">
           <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
             <button type="button" data-action="toggle-t5-sec" data-sec="bioGallery" aria-expanded="${!bioGalCol}" class="t1-hdr-title flex-1 min-w-0">
@@ -2606,7 +2606,7 @@ function renderBioWidget(compact){
             ${!fCol?`<div contenteditable="true" data-bio="${b.k}" data-boxh="bio:${b.k}" ${bh} data-ph="Notizen" class="inp w-full autogrow rtf-box">${toRtfHtml(S.bio[b.k])}</div>`:''}
           </div>`;
         }).join('')}</div>
-      </div>`:'')}
+      </div>`)}
   </section>`;
 }
 

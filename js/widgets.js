@@ -563,7 +563,15 @@ export function setWidgetHeight(tabId, widgetId, height) {
   it.height = clampWidgetHeight(height);
   if (it.rowSpan > 0 || lay.trackRows) {
     const rowPx = Math.max(8, getGridConfig(S).rowPx || 40);
-    it.rowSpan = it.height > 0 ? clampWidgetRowSpan(Math.max(1, Math.round(it.height / rowPx))) : it.rowSpan;
+    if (it.height > 0) {
+      it.rowSpan = clampWidgetRowSpan(Math.max(1, Math.round(it.height / rowPx)));
+    } else {
+      const cardEl = document.querySelector(`.wg-item[data-wg-tab="${CSS.escape(tabId)}"][data-wg-id="${CSS.escape(widgetId)}"] > .card`);
+      const natH = cardEl ? Math.max(cardEl.scrollHeight || 0, 80) : 0;
+      it.rowSpan = natH > 0
+        ? clampWidgetRowSpan(Math.max(1, Math.ceil(natH / rowPx)))
+        : clampWidgetRowSpan(Math.min(it.rowSpan || 6, 6));
+    }
   }
   save();
   hooks.renderMain?.();
@@ -1113,31 +1121,79 @@ export function renderWidgetCtrlGroup(tabId, widgetId, { compactLabel = false } 
   </div>`;
 }
 
-export function renderWidgetSlotWrap(tabId, item, innerHtml, { extraCls = '' } = {}) {
+export function isWidgetCollapsed(tabId, widgetId, sheet = S) {
+  if (!tabId || !widgetId) return false;
+  if (tabId === 'equipment') {
+    if (widgetId === 'eq_weapons') return Boolean(sheet?.equipSecMeta?.weapons?.collapsed);
+    if (widgetId === 'eq_ammos') return Boolean(sheet?.equipSecMeta?.ammos?.collapsed);
+    if (widgetId === 'eq_armors') return Boolean(sheet?.equipSecMeta?.armors?.collapsed);
+    if (widgetId === 'eq_inventory') return Boolean(sheet?.equipSecMeta?.inventory?.collapsed);
+    if (widgetId === 'eq_bio') return Boolean(UI.tab5?.bioSec);
+    return false;
+  }
+  if (tabId === 'skills') {
+    if (widgetId.startsWith('sk_sec:')) {
+      const sid = widgetId.slice(7);
+      const sec = (sheet?.skillSections || []).find(s => s && s.id === sid);
+      return Boolean(sec?.collapsed);
+    }
+    return false;
+  }
+  if (tabId === 'powers') {
+    if (widgetId.startsWith('pw_sec:')) {
+      const sid = widgetId.slice(7);
+      const sec = (sheet?.powerSections || []).find(s => s && s.id === sid);
+      return Boolean(sec?.collapsed);
+    }
+    return false;
+  }
+  if (tabId === 'attributes') {
+    const rawItems = sheet?.sheetLayout?.tabs?.attributes?.items;
+    const rawIt = Array.isArray(rawItems) ? rawItems.find(x => x && x.id === widgetId) : null;
+    if (widgetId.startsWith('pin_pw:') || widgetId.startsWith('pin_aug:') || widgetId.startsWith('pin_sk:')) {
+      return Boolean(rawIt?.collapsed);
+    }
+    const isCompact = rawIt?.mode === 'view';
+    if (isCompact) return false;
+    if (widgetId === 'status') {
+      const v = UI.tab1?.status;
+      if (v === true || v === false) return v;
+      return Boolean(sheet?.statusCollapsed);
+    }
+    if (['prep', 'insp', 'res', 'sec', 'thresholds', 'move', 'hz', 'quick'].includes(widgetId)) {
+      return UI.tab1?.[widgetId] === true;
+    }
+  }
+  return false;
+}
+
+export function renderWidgetSlotWrap(tabId, item, innerHtml, { extraCls = '', collapsed = false } = {}) {
   const span = clampWidgetSpan(item?.span || WG_COLS, 4);
   const colStart = clampWidgetColStart(item?.colStart || 0, span);
   const rowStart = clampWidgetRowStart(item?.rowStart || 0);
   const rowSpan = clampWidgetRowSpan(item?.rowSpan || 0);
   const height = clampWidgetHeight(item?.height || 0);
   const mode = item?.mode === 'view' ? 'view' : 'edit';
+  const isCol = Boolean(collapsed || item?._collapsed);
   const styles = [`--wg-span:${span}`];
   if (colStart > 0) styles.push(`--wg-start:${colStart}`);
   if (rowStart > 0 && rowSpan > 0) {
     styles.push(`--wg-row:${rowStart}`);
     styles.push(`--wg-rows:${rowSpan}`);
   } else if (rowStart > 0) styles.push(`--wg-row:${rowStart}`);
-  if (height > 0) styles.push(`--wg-h:${height}px`);
+  if (height > 0 && !isCol) styles.push(`--wg-h:${height}px`);
   const cls = [
     'wg-item',
     `wg-mode-${mode}`,
     colStart > 0 ? 'wg-has-start' : '',
     rowStart > 0 ? 'wg-has-row' : '',
     rowSpan > 0 ? 'wg-has-rows' : '',
-    height > 0 ? 'wg-has-h' : '',
+    height > 0 && !isCol ? 'wg-has-h' : '',
+    isCol ? 'wg-collapsed' : '',
     extraCls
   ].filter(Boolean).join(' ');
   const keyAttr = `${esc(tabId)}:${esc(item.id)}`;
-  return `<div class="${cls}" data-wg-tab="${esc(tabId)}" data-wg-id="${esc(item.id)}" data-wg-span="${span}" data-wg-colstart="${colStart}" data-wg-rowstart="${rowStart}" data-wg-h="${height}" style="${styles.join(';')}">
+  return `<div class="${cls}" data-wg-tab="${esc(tabId)}" data-wg-id="${esc(item.id)}" data-wg-span="${span}" data-wg-colstart="${colStart}" data-wg-rowstart="${rowStart}" data-wg-h="${isCol ? 0 : height}" style="${styles.join(';')}">
     ${innerHtml}
     <div class="wg-resize-x wg-resize-l" data-wg-resize-l="${keyAttr}" data-tip="Links ziehen: Breite &amp; Position anpassen / zentrieren (${span}/${WG_COLS} Spalten)" aria-hidden="true"></div>
     <div class="wg-resize-x wg-resize-r" data-wg-resize-r="${keyAttr}" data-tip="Rechts ziehen: Fensterbreite anpassen (${span}/${WG_COLS} Spalten)" aria-hidden="true"></div>
@@ -1148,9 +1204,15 @@ export function renderWidgetSlotWrap(tabId, item, innerHtml, { extraCls = '' } =
 function decorateTrackItems(tabId, items) {
   const lay = getTabLayout(tabId, S);
   const useTrack = Boolean(lay.trackRows) || items.some((it) => toInt(it.rowSpan, 0) > 0);
-  if (!useTrack) return { useTrack: false, items };
+  if (!useTrack) {
+    return {
+      useTrack: false,
+      items: items.map((it) => ({ ...it, _collapsed: isWidgetCollapsed(tabId, it.id, S) }))
+    };
+  }
   const rowPx = Math.max(8, getGridConfig(S).rowPx || 40);
-  const out = items.map((it) => ({ ...it }));
+  const colSpanRows = Math.max(1, Math.ceil(58 / rowPx));
+  const out = items.map((it) => ({ ...it, _collapsed: isWidgetCollapsed(tabId, it.id, S) }));
   let cursor = 1;
   out.forEach((it) => {
     if (toInt(it.rowSpan, 0) > 0 && toInt(it.rowStart, 0) > 0) cursor = Math.max(cursor, it.rowStart + it.rowSpan);
@@ -1162,6 +1224,38 @@ function decorateTrackItems(tabId, items) {
     it.rowSpan = span;
     cursor += span;
   });
+  const anyCollapsed = out.some((it) => it._collapsed);
+  if (anyCollapsed) {
+    const meta = out.map((it, idx) => {
+      const sp = clampWidgetSpan(it.span || WG_COLS, 4);
+      const c1 = sp >= WG_COLS ? 1 : Math.max(1, clampWidgetColStart(it.colStart || 0, sp) || 1);
+      const c2 = Math.min(WG_COLS, c1 + sp - 1);
+      const origRow = Math.max(1, toInt(it.rowStart, 1));
+      const origSpan = Math.max(1, toInt(it.rowSpan, 1));
+      const curSpan = it._collapsed ? Math.min(origSpan, colSpanRows) : origSpan;
+      it.rowSpan = curSpan;
+      return { it, idx, c1, c2, origRow, origSpan, curSpan, freed: Math.max(0, origSpan - curSpan) };
+    });
+    const sorted = [...meta].sort((a, b) => (a.origRow - b.origRow) || (a.c1 - b.c1) || (a.idx - b.idx));
+    const placed = [];
+    sorted.forEach((m) => {
+      const aboveCollapsedFreed = sorted
+        .filter((o) => o !== m && o.it._collapsed && o.freed > 0 && (o.origRow + o.origSpan - 1) < m.origRow && !(o.c2 < m.c1 || o.c1 > m.c2))
+        .reduce((sum, o) => sum + o.freed, 0);
+      let nextRow = m.origRow;
+      if (aboveCollapsedFreed > 0) {
+        let minSafe = 1;
+        placed.forEach((p) => {
+          if (!(p.c2 < m.c1 || p.c1 > m.c2)) {
+            minSafe = Math.max(minSafe, p.rowEnd + 1);
+          }
+        });
+        nextRow = Math.max(minSafe, m.origRow - aboveCollapsedFreed);
+      }
+      m.it.rowStart = nextRow;
+      placed.push({ c1: m.c1, c2: m.c2, rowStart: nextRow, rowEnd: nextRow + m.curSpan - 1 });
+    });
+  }
   return { useTrack: true, items: out };
 }
 export function renderWidgetGrid(tabId, visibleItems, renderFn) {
@@ -1180,7 +1274,7 @@ export function renderWidgetGrid(tabId, visibleItems, renderFn) {
   const gridCls = `wg-grid${laid.useTrack ? ' wg-track' : ''}${gridCfg.showGrid ? ' wg-grid-visible' : ''}`;
   return `<div class="${gridCls}" data-wg-grid="${esc(tabId)}" style="${gridStyle}">${laid.items.map(item => {
     const html = renderFn(item);
-    return html ? renderWidgetSlotWrap(tabId, item, html) : '';
+    return html ? renderWidgetSlotWrap(tabId, item, html, { collapsed: item._collapsed }) : '';
   }).join('')}</div>`;
 }
 
@@ -1271,7 +1365,9 @@ function commitDrop(tabId, wid, snapCol, snapRow, rowSpan, others) {
   });
   moved.colStart = moved.span >= WG_COLS ? 0 : clampWidgetColStart(snapCol, moved.span);
   moved.rowStart = clampWidgetRowStart(snapRow);
-  moved.rowSpan = clampWidgetRowSpan(rowSpan);
+  if (!(isWidgetCollapsed(tabId, wid, S) && moved.rowSpan > 0)) {
+    moved.rowSpan = clampWidgetRowSpan(rowSpan);
+  }
   syncEqSecOrderFromLayout(tabId);
   save();
   hooks.renderMain?.();
