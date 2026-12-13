@@ -20,7 +20,7 @@ import {
   renderDiceMagazineStripHtml, getEffectiveWeaponAmmo
 } from './magazines.js';
 import { getCampaignInitiative, getActiveInitiativeCampaignId } from './initiative.js';
-import { mirrorEntryFx, fxLeftLabel, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget, rollTargetSaveTest, applyStatusFromDeployOrOffer } from './fx.js';
+import { mirrorEntryFx, fxLeftLabel, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget, rollTargetSaveTest, applyStatusFromDeployOrOffer, beginDeploy, needsDeployPrompt } from './fx.js';
 export const getCSkVal=()=>D.cSkill==='custom'?toInt(D.cCustom):toInt(D.cSkill);
 export const getDSkVal=()=>D.dSkill==='custom'?toInt(D.dCustom):toInt(D.dSkill);
 export const getEffC=()=>D.cMode==='direct'?toInt(D.cDirect):toInt(D.cAttr)+getCSkVal();
@@ -2236,6 +2236,10 @@ export function executeAllPowerTests(opts = {}){
   }
   const doRoll = typeof opts.rollFn === 'function' ? opts.rollFn : rollW100;
   const shouldSpend = D.autoSpendPwCost !== false;
+  if(shouldSpend && !D.pwCostAlreadySpent && needsDeployPrompt(effPw.item)){
+    beginDeploy(effPw.kind, effPw.item.id, { rollIdx: effPw.rollIdx || 0, autoRollAfter: 'all' });
+    return;
+  }
   const dep = applyPowerRollDeployment(effPw.kind, effPw.item.id, { spendResources: shouldSpend });
   if(!dep.ok){
     toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);
@@ -2457,6 +2461,10 @@ export function executeDiceRoll(opts={}){
   const effPw=isLobRoll?null:getEffectiveDicePower();
   const statusSyncAllowed=Boolean(D.autoSpendPwCost!==false || D.pwCostAlreadySpent);
   if(effPw){
+    if(D.autoSpendPwCost!==false && !D.pwCostAlreadySpent && needsDeployPrompt(effPw.item)){
+      beginDeploy(effPw.kind, effPw.item.id, { rollIdx: effPw.rollIdx || 0, autoRollAfter: 'single' });
+      return;
+    }
     const dep=applyPowerRollDeployment(effPw.kind,effPw.item.id,{spendResources:D.autoSpendPwCost!==false});
     if(!dep.ok){
       toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);

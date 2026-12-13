@@ -59,7 +59,7 @@ import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
+  beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
@@ -1707,8 +1707,20 @@ document.addEventListener('click',async e=>{
     }
     case 'roll-weapon': openWeaponRoll(el.dataset.id,el.dataset.wcat); break;
     case 'roll-shield': openShieldRoll(el.dataset.id,el.dataset.wcat); break;
-    case 'roll-power': openPowerRoll(el.dataset.kind,el.dataset.id,{rollIdx:toInt(el.dataset.ridx,0)}); break;
-    case 'roll-power-all': openPowerRoll(el.dataset.kind,el.dataset.id,{rollIdx:0}); break;
+    case 'roll-power': {
+      const k=el.dataset.kind, pid=el.dataset.id, rIdx=toInt(el.dataset.ridx,0);
+      const pwIt=findPwItem(k,pid);
+      if(pwIt&&needsDeployPrompt(pwIt)) beginDeploy(k,pid,{rollIdx:rIdx});
+      else openPowerRoll(k,pid,{rollIdx:rIdx});
+      break;
+    }
+    case 'roll-power-all': {
+      const k=el.dataset.kind, pid=el.dataset.id;
+      const pwIt=findPwItem(k,pid);
+      if(pwIt&&needsDeployPrompt(pwIt)) beginDeploy(k,pid,{rollIdx:0});
+      else openPowerRoll(k,pid,{rollIdx:0});
+      break;
+    }
     case 'dice-switch-power-roll': {
       if(D.powerId) openPowerRoll(D.powerKind||'power',D.powerId,{rollIdx:toInt(el.dataset.ridx,0),keepCostState:true});
       break;
@@ -2744,7 +2756,7 @@ document.addEventListener('click',async e=>{
       document.querySelectorAll('[data-fx-sp-durn]').forEach(inp=>{const i=toInt(inp.dataset.fxSpDurn,-1);if(statusPicks[i])statusPicks[i].durN=Math.max(1,toInt(inp.value,1));});
       document.querySelectorAll('[data-fx-sp-durowner]').forEach(sel=>{const i=toInt(sel.dataset.fxSpDurowner,-1);if(statusPicks[i])statusPicks[i].durOwner=sel.value==='caster'?'caster':'target';});
       document.querySelectorAll('[data-fx-sp-target]').forEach(sel=>{const i=toInt(sel.dataset.fxSpTarget,-1);if(statusPicks[i])statusPicks[i].targetId=sel.value;});
-      finishDeploy(p.kind, p.id, {res, dmg, targetId, targetIds, healTargetId, healTargetIds, healAmts, statusPicks});
+      finishDeploy(p.kind, p.id, {res, dmg, targetId, targetIds, healTargetId, healTargetIds, healAmts, statusPicks, rollIdx: p.rollIdx, autoRollAfter: p.autoRollAfter});
       break;
     }
     case 'toggle-eq-stspec-open': {
@@ -10116,7 +10128,24 @@ registerHooks({
   renderFbAdminWin,
   renderLiveDice,
   renderInitiativeWindow,
-  afterDeploy(info){ if(info) openPowerRoll(info.kind, info.id, { skipAutoSpend: true }); renderAll(); },
+  afterDeploy(info){
+    if(info){
+      if(info.autoRollAfter==='all'){
+        D.pwCostAlreadySpent=true; D.autoSpendPwCost=false;
+        renderAll();
+        executeAllPowerTests();
+        return;
+      }
+      if(info.autoRollAfter==='single'){
+        D.pwCostAlreadySpent=true; D.autoSpendPwCost=false;
+        renderAll();
+        executeDiceRoll();
+        return;
+      }
+      openPowerRoll(info.kind, info.id, { skipAutoSpend: true, rollIdx: info.rollIdx || 0 });
+    }
+    renderAll();
+  },
   onPwMode(prev, next){ if(next==='edit') notePwBaseline(); if(prev==='edit'&&next==='view') flushPwEditLog(); },
   renderFxPrompt,
   updateInitiativeUI,

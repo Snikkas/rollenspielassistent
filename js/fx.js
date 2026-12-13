@@ -1172,15 +1172,19 @@ export function declineStatusOffer(offerId){
   toast('Statuseffekt-Vorschlag verworfen.');
 }
 
-export function beginDeploy(kind, id){
+export function beginDeploy(kind, id, deployOpts = {}){
   const it = findPwItem(kind, id);
   if(!it) return { ok:false };
+  const rollIdx = toInt(deployOpts?.rollIdx, 0);
+  const autoRollAfter = String(deployOpts?.autoRollAfter || '');
   if(needsDeployPrompt(it)){
     const healEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
     const statusSpecs = getActiveStatusSpecs(it);
     const isAoE = Boolean(it.fxAoE);
     UI.fxPrompt = {
       kind, id,
+      rollIdx,
+      autoRollAfter,
       dmg: String(it.fxDmg || '0'),
       res: {},
       targetId: '',
@@ -1217,7 +1221,7 @@ export function beginDeploy(kind, id){
     hooks.renderFxPrompt?.();
     return { ok:true, prompted:true };
   }
-  return finishDeploy(kind, id, {});
+  return finishDeploy(kind, id, { rollIdx, autoRollAfter });
 }
 
 export function finishDeploy(kind, id, opts = {}){
@@ -1531,7 +1535,7 @@ export function finishDeploy(kind, id, opts = {}){
   save();
   toast(`⚡ „${nm}“ eingesetzt${parts.length ? ` (${parts.join(', ')})` : ''}.`);
   const openDice = Boolean(it.actionRoll?.enabled);
-  hooks.afterDeploy?.(openDice ? { kind, id } : null);
+  hooks.afterDeploy?.(openDice ? { kind, id, rollIdx: toInt(opts.rollIdx, 0), autoRollAfter: String(opts.autoRollAfter || '') } : null);
   return { ok:true, openDice };
 }
 
