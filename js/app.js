@@ -68,7 +68,7 @@ import {
   OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled
 } from './state.js';
 import {
-  getTabLayout, toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, openDashboardPinPicker, toggleWidgetCollapsed, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput, syncSectionOrderToLayout
+  getTabLayout, toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, openDashboardPinPicker, toggleWidgetCollapsed, toggleDashboardGroupEntryExpanded, openDashboardGroupRowMenu, renameDashboardGroup, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput, syncSectionOrderToLayout
 } from './widgets.js';
 
 function resolveStatusSpecHost(owner, id){
@@ -468,7 +468,17 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'open-dash-pin-picker': {
-      openDashboardPinPicker(el);
+      openDashboardPinPicker(el, false, String(el.dataset.grpid||'').trim());
+      break;
+    }
+    case 'toggle-dash-grp-row': {
+      const gid=String(el.dataset.grpid||'').trim(), kind=String(el.dataset.kind||'').trim(), id=String(el.dataset.id||'').trim();
+      if(gid&&kind&&id) toggleDashboardGroupEntryExpanded(gid, kind, id);
+      break;
+    }
+    case 'open-dash-grp-row-menu': {
+      const gid=String(el.dataset.grpid||'').trim(), kind=String(el.dataset.kind||'').trim(), id=String(el.dataset.id||'').trim();
+      if(gid&&kind&&id) openDashboardGroupRowMenu(el, gid, kind, id);
       break;
     }
     case 'jump-to-power': {
@@ -9778,6 +9788,22 @@ document.addEventListener('paste',e=>{
 });
 
 document.addEventListener('keydown',e=>{
+  if(e.target?.dataset?.dashGrpTitle){
+    const gid=String(e.target.dataset.dashGrpTitle||'').trim();
+    if(e.key==='Enter'){
+      e.preventDefault();
+      renameDashboardGroup(gid, e.target.value);
+      UI.dashGrpEditId='';
+      renderMain();
+      return;
+    }
+    if(e.key==='Escape'){
+      e.preventDefault();
+      UI.dashGrpEditId='';
+      renderMain();
+      return;
+    }
+  }
   if((e.key==='Enter'||e.key===' ')&&e.target?.getAttribute?.('role')==='button'&&e.target?.dataset?.action&&!e.target.closest('input,textarea,select,[contenteditable="true"]')){
     e.preventDefault();
     e.target.click();
@@ -10211,6 +10237,15 @@ document.addEventListener('focusin',e=>{
   }
 });
 document.addEventListener('focusout',e=>{
+  if(e.target?.dataset?.dashGrpTitle){
+    const gid=String(e.target.dataset.dashGrpTitle||'').trim();
+    if(UI.dashGrpEditId===gid){
+      renameDashboardGroup(gid, e.target.value);
+      UI.dashGrpEditId='';
+      renderMain();
+    }
+    return;
+  }
   const wrap=e.target?.closest?.('.rtf-wrap');
   if(!wrap) return;
   const rel=e.relatedTarget;

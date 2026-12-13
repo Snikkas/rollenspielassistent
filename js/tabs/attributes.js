@@ -15,7 +15,7 @@ import {
 } from '../notes.js';
 import { renderActiveFxStrip, getStatusActiveTimer, fxLeftLabel, evalCustomStatusMaxStacks, needsDeployPrompt } from '../fx.js';
 import {
-  getTabLayout, isWidgetCompact, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid, parseDashboardPinId
+  getTabLayout, isWidgetCompact, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid, parseDashboardPinId, isDashboardGroupId, getValidGroupEntries, inferDashboardGroupTitle
 } from '../widgets.js';
 import { buildPwActionRollTooltip } from './powers.js';
 import { buildSkRollBtnMeta } from './skills.js';
@@ -1109,7 +1109,162 @@ export function tplAttributes(){
     </section>`;
   };
 
+  const renderDashboardGroupWidget=(item)=>{
+    const entries=getValidGroupEntries(item,S);
+    const col=Boolean(item.collapsed);
+    const grpTitle=String(item.title||'').trim()||inferDashboardGroupTitle(entries);
+    const isEditingTitle=UI.dashGrpEditId===item.id;
+    const colBtn=`<button type="button" data-action="wg-toggle-collapse" data-tab="attributes" data-wid="${esc(item.id)}" aria-expanded="${!col}" data-tip="${col?'Gruppe ausklappen':'Gruppe einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${col?'▸':'▾'}</button>`;
+    const addBtn=`<button type="button" data-action="open-dash-pin-picker" data-grpid="${esc(item.id)}" data-tip="Kräfte, Augmente oder Fertigkeiten zu dieser Gruppe hinzufügen" aria-label="Einträge hinzufügen" class="btn h-7 px-2 text-xs font-black bdr-acc bg-acc-soft text-acc shrink-0">+</button>`;
+    const gearBtn=`<button type="button" data-action="wg-menu" data-tab="attributes" data-wid="${esc(item.id)}" aria-haspopup="menu" aria-label="Gruppen-Optionen" data-tip="Umbenennen, alle auf-/zuklappen, auflösen, Breite/Höhe" class="btn w-7 h-7 p-0 text-xs shrink-0 opacity-85 hover:opacity-100">⚙️</button>`;
+    const titleHtml=isEditingTitle
+      ?`<input type="text" data-dash-grp-title="${esc(item.id)}" value="${esc(grpTitle)}" placeholder="Gruppenname..." class="inp py-0.5 px-2 text-xs sm:text-sm font-extrabold flex-1 min-w-0"/>`
+      :`<h3 class="text-sm sm:text-base font-extrabold truncate min-w-0" data-tip="Ziehen zum Verschieben oder Zusammenlegen mit anderen Mini-Widgets/Gruppen">📂 ${esc(grpTitle)}</h3>`;
+    const hdrRow=`<div class="flex items-center justify-between gap-1.5 min-w-0 ${col?'':'border-b bdr-line pb-2'}">
+      <div class="flex items-center gap-1.5 min-w-0 flex-1">
+        ${colBtn}
+        ${titleHtml}
+        <span class="pill cursor-default text-[10px] py-0 px-1.5 font-black tabular shrink-0">${entries.length}</span>
+      </div>
+      <div class="wg-ctrls inline-flex items-center gap-1 shrink-0">
+        ${addBtn}
+        ${gearBtn}
+      </div>
+    </div>`;
+
+    if(col){
+      return `<section data-dash-grp="${esc(item.id)}" class="card p-2.5 sm:p-3 min-w-0">${hdrRow}</section>`;
+    }
+
+    const renderGroupRow=(e)=>{
+      if(e.kind==='skill'){
+        const sk=(S.skills||[]).find(s=>s&&s.id===e.id);
+        if(!sk) return '';
+        const bm=buildSkRollBtnMeta(sk,M);
+        const dispName=String(sk.name||'').trim()||'Unbenannte Fertigkeit';
+        const colStyle=sk.color?`style="color:${esc(sk.color)}"`:'';
+        const rankObj=SK_RANKS[toInt(sk.rank,0)]||SK_RANKS[0];
+        const attrKey=sk.linkedAttr||'PR';
+        const noteTxt=String(sk.notes||'').trim();
+        const exp=Boolean(e.expanded);
+        return `<div class="dash-grp-row" data-dash-grp-row="skill:${esc(sk.id)}">
+          <div class="dash-grp-row-main">
+            <button type="button" data-action="toggle-dash-grp-row" data-grpid="${esc(item.id)}" data-kind="skill" data-id="${esc(sk.id)}" aria-expanded="${exp}" data-tip="${exp?'Details einklappen':'Details & Kurzinfo aufklappen'}" class="btn w-6 h-6 p-0 text-[10px] font-black shrink-0">${exp?'▾':'▸'}</button>
+            <div class="flex items-center gap-1.5 min-w-0 flex-1">
+              ${renderItemBadgeHtml(sk,{compact:true})}
+              <span class="text-xs shrink-0" aria-hidden="true">🎯</span>
+              <span class="text-xs sm:text-[13px] font-extrabold truncate min-w-0" ${colStyle} data-tip="${esc(dispName)}">${esc(dispName)}</span>
+              <span class="hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-acc bg-acc-soft text-acc tabular shrink-0">${esc(attrKey)}</span>
+              <span class="hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border border-emerald-500/40 bg-emerald-500/12 text-emerald-300 tabular shrink-0">${esc(rankObj.n)} ${fmtSign(bm.effB)}</span>
+              ${bm.wpBadge||''}${bm.shBadge||''}
+            </div>
+            <div class="inline-flex items-center gap-1 shrink-0 tabular">
+              <button type="button" data-action="roll-skill" data-id="${esc(sk.id)}" data-tip="${esc(bm.tip)}" class="btn btn-pri h-7 px-2 text-[11px] font-black whitespace-nowrap">🎲 ${bm.pool}</button>
+              <button type="button" data-action="jump-to-skill" data-id="${esc(sk.id)}" data-tip="Zur Fertigkeit im Fertigkeiten-Tab springen (behält Modus bei)" aria-label="Zur Fertigkeit" class="btn w-7 h-7 p-0 text-[11px] font-extrabold opacity-85 hover:opacity-100">↗</button>
+              <button type="button" data-action="open-dash-grp-row-menu" data-grpid="${esc(item.id)}" data-kind="skill" data-id="${esc(sk.id)}" aria-haspopup="menu" aria-label="Eintrags-Aktionen" data-tip="Sortieren, als eigenes Widget herauslösen oder entfernen" class="btn w-6 h-7 p-0 text-xs font-black opacity-75 hover:opacity-100">⋮</button>
+            </div>
+          </div>
+          ${exp?`<div class="dash-grp-row-detail space-y-1.5 text-xs">
+            <div class="flex flex-wrap items-center gap-1">
+              <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-black border bdr-acc bg-acc-soft text-acc tabular">${esc(attrKey)} ${bm.av}</span>
+              <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-extrabold border border-emerald-500/45 bg-emerald-500/15 text-emerald-300 tabular">${esc(rankObj.n)} ${fmtSign(bm.effB)}</span>
+              ${sk.category?`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-black/20 t-mut">${esc(sk.category)}</span>`:''}
+              <span class="text-[11px] t-mut tabular ml-1">Pool: <strong class="text-acc">${bm.pool}</strong></span>
+            </div>
+            ${noteTxt?`<div class="text-xs leading-snug break-words">${esc(noteTxt)}</div>`:`<div class="text-[11px] t-mut italic">Keine Notizen hinterlegt.</div>`}
+            <div class="flex justify-end"><button type="button" data-action="jump-to-skill" data-id="${esc(sk.id)}" class="btn py-0.5 px-2 text-[10px] font-extrabold">↗ Zur Fertigkeit</button></div>
+          </div>`:''}
+        </div>`;
+      }
+
+      const it=findPwItem(e.kind,e.id,S);
+      if(!it) return '';
+      const isAug=e.kind==='augment';
+      const dispName=String(it.name||'').trim()||(isAug?'Unbenanntes Augment':'Unbenannte Kraft');
+      const colStyle=it.color?`style="color:${esc(it.color)}"`:'';
+      const pwRollMeta=it.actionRoll?.enabled?getPowerActionRollMeta(it,M,S,0):null;
+      const rollCount=it.actionRoll?.enabled?getPowerRollCount(it):0;
+      const costSummary=formatPwUseCosts(it);
+      const hasUseCost=Boolean(costSummary);
+      const stToks=parseStatusTokens(it.effects);
+      const hasDeployAction=Boolean(hasUseCost||needsDeployPrompt(it)||stToks.length||(Array.isArray(it.fxStatusSpecs)&&it.fxStatusSpecs.length)||it.fxHealOn||it.fxResOn||it.fxDmgOn);
+      const tKey=getPwTierKey(it,isAug), tMeta=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
+      const rollTip=pwRollMeta?esc(`${buildPwActionRollTooltip(it,pwRollMeta)}${hasUseCost?`\n⚡ Einsatzkosten (${costSummary}) werden beim Würfeln automatisch berücksichtigt`:''}`):'';
+      const jumpLabel=isAug?'Zum Original-Augment':'Zur Originalkraft';
+      const exp=Boolean(e.expanded);
+      const actionBtn=pwRollMeta
+        ?`<button type="button" data-action="roll-power" data-kind="${e.kind}" data-id="${esc(it.id)}" data-ridx="0" data-tip="${rollTip}" class="btn btn-pri h-7 px-2 text-[11px] font-black whitespace-nowrap">🎲 ${pwRollMeta.pool}</button>`
+        :(hasDeployAction?`<button type="button" data-action="spend-pw" data-kind="${e.kind}" data-id="${esc(it.id)}" data-tip="${hasUseCost?`Einsetzen (${esc(costSummary)})`:'Effekte / Status aktivieren'}" class="btn btn-pri h-7 px-2 text-[11px] font-extrabold whitespace-nowrap">⚡ ${hasUseCost?esc(costSummary):'Einsetzen'}</button>`:'');
+
+      let detailHtml='';
+      if(exp){
+        const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
+        const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()&&!isReservedPwTerm(t)):[];
+        const tagPills=[`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-extrabold border ${tBadgeCls}">${esc(tMeta.l)}</span>`];
+        if(it.art) tagPills.push(`<span class="tag text-[10px] py-0 px-1.5">${esc(it.art)}</span>`);
+        itemActionSubs.forEach(a=>tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 !border-indigo-400/50 !bg-indigo-500/15 !text-indigo-200">${esc(a)}</span>`));
+        itemTags.forEach(tg=>tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-black/20 t-mut">${esc(tg)}</span>`));
+        if(hasUseCost) tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-black border border-amber-400/60 bg-amber-500/15 text-amber-300 tabular">⚡ ${esc(costSummary)}</span>`);
+        const hasDesc=Boolean(stripHtml(it.desc).trim());
+        const hasEffects=Boolean(stripHtml(it.effects).trim());
+        const hasRules=Boolean(stripHtml(it.rules).trim());
+        const effChips=hasEffects?getAllParsedEffectChips(it.effects):[];
+        const effChipsHtml=effChips.length?`<div class="flex flex-wrap items-center gap-1 mt-1">${effChips.map(tk=>`<span class="tag text-[10px] py-0 px-1.5 tabular">${esc(tk.raw)}</span>`).join('')}</div>`:'';
+        const extraRolls=[];
+        if(pwRollMeta&&rollCount>1){
+          for(let rIdx=1;rIdx<rollCount;rIdx++){
+            const rPm=getPowerActionRollMeta(it,M,S,rIdx);
+            const rNm=String(rPm.rollName||'').trim()||`#${rIdx+1}`;
+            extraRolls.push(`<button type="button" data-action="roll-power" data-kind="${e.kind}" data-id="${esc(it.id)}" data-ridx="${rIdx}" data-tip="${esc(buildPwActionRollTooltip(it,rPm))}" class="btn py-0.5 px-2 text-[10px] font-black bdr-acc bg-acc-soft text-acc tabular">🎲 ${esc(rNm)} · ${rPm.pool}</button>`);
+          }
+        }
+        detailHtml=`<div class="dash-grp-row-detail space-y-1.5 text-xs">
+          <div class="flex flex-wrap items-center gap-1">${tagPills.join('')}</div>
+          ${hasDesc?`<div class="italic t-mut rtf-box break-words">${renderDynamicRtfHtml(it.desc,M)}</div>`:''}
+          ${hasEffects?`<div class="${hasDesc?'pt-1 border-t border-white/10':''}"><div class="rtf-box break-words">${renderDynamicRtfHtml(it.effects,M)}</div>${effChipsHtml}</div>`:''}
+          ${(!hasDesc&&!hasEffects&&hasRules)?`<div class="t-mut rtf-box break-words">${renderDynamicRtfHtml(it.rules,M)}</div>`:''}
+          ${(!hasDesc&&!hasEffects&&!hasRules)?`<div class="text-[11px] t-mut italic">Keine Kurzbeschreibung hinterlegt.</div>`:''}
+          <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-white/10">
+            <div class="flex flex-wrap items-center gap-1">${extraRolls.join('')}</div>
+            <button type="button" data-action="jump-to-power" data-kind="${e.kind}" data-id="${esc(it.id)}" class="btn py-0.5 px-2 text-[10px] font-extrabold">↗ ${jumpLabel}</button>
+          </div>
+        </div>`;
+      }
+
+      return `<div class="dash-grp-row" data-dash-grp-row="${e.kind}:${esc(it.id)}">
+        <div class="dash-grp-row-main">
+          <button type="button" data-action="toggle-dash-grp-row" data-grpid="${esc(item.id)}" data-kind="${e.kind}" data-id="${esc(it.id)}" aria-expanded="${exp}" data-tip="${exp?'Details einklappen':'Kurzbeschreibung & Tags aufklappen'}" class="btn w-6 h-6 p-0 text-[10px] font-black shrink-0">${exp?'▾':'▸'}</button>
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">
+            ${renderItemBadgeHtml(it,{compact:true})}
+            <span class="text-xs shrink-0" aria-hidden="true">${isAug?'🔸':'✨'}</span>
+            <span class="text-xs sm:text-[13px] font-extrabold truncate min-w-0" ${colStyle} data-tip="${esc(dispName)}">${esc(dispName)}</span>
+            <span class="hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-extrabold border shrink-0 ${tBadgeCls}">${esc(tMeta.l)}</span>
+            ${it.art?`<span class="hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-line bg-black/20 t-mut shrink-0">${esc(it.art)}</span>`:''}
+            ${hasUseCost?`<span class="hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-black border border-amber-400/50 bg-amber-500/15 text-amber-300 tabular shrink-0">⚡ ${esc(costSummary)}</span>`:''}
+          </div>
+          <div class="inline-flex items-center gap-1 shrink-0 tabular">
+            ${actionBtn}
+            <button type="button" data-action="jump-to-power" data-kind="${e.kind}" data-id="${esc(it.id)}" data-tip="${jumpLabel} im Kräfte-Tab öffnen (behält Modus bei)" aria-label="${jumpLabel}" class="btn w-7 h-7 p-0 text-[11px] font-extrabold opacity-85 hover:opacity-100">↗</button>
+            <button type="button" data-action="open-dash-grp-row-menu" data-grpid="${esc(item.id)}" data-kind="${e.kind}" data-id="${esc(it.id)}" aria-haspopup="menu" aria-label="Eintrags-Aktionen" data-tip="Sortieren, als eigenes Widget herauslösen oder entfernen" class="btn w-6 h-7 p-0 text-xs font-black opacity-75 hover:opacity-100">⋮</button>
+          </div>
+        </div>
+        ${detailHtml}
+      </div>`;
+    };
+
+    return `<section data-dash-grp="${esc(item.id)}" class="card p-2.5 sm:p-3 space-y-2 min-w-0">
+      ${hdrRow}
+      ${entries.length
+        ?`<div class="dash-grp-list">${entries.map(renderGroupRow).join('')}</div>`
+        :`<div class="subcard border-dashed py-4 px-3 text-center space-y-1.5 text-xs t-mut">
+            <div>Noch keine Einträge in dieser Gruppe.</div>
+            <div class="text-[11px] opacity-80">Ziehe Mini-Widgets per Drag &amp; Drop hierher oder klicke oben auf <strong>+</strong>.</div>
+          </div>`}
+    </section>`;
+  };
+
   const renderByWidgetId=(item)=>{
+    if(isDashboardGroupId(item.id)) return renderDashboardGroupWidget(item);
     const pin=parseDashboardPinId(item.id);
     if(pin){
       if(pin.kind==='skill') return renderPinnedSkillWidget(item,pin.id);
@@ -1132,7 +1287,7 @@ export function tplAttributes(){
 
   const lay=getTabLayout('attributes',S);
   const visibleItems=lay.items.filter(x=>x.visible);
-  const pinAddBtn=`<button type="button" data-action="open-dash-pin-picker" data-tip="Einzelne Kräfte, Augmente oder Fertigkeiten als Mini-Widget ins Dashboard holen" class="btn py-1 px-2.5 text-xs font-extrabold bdr-acc bg-acc-soft text-acc whitespace-nowrap">📌 + Kraft / Fertigkeit</button>`;
+  const pinAddBtn=`<button type="button" data-action="open-dash-pin-picker" data-tip="Einzelne Kräfte, Augmente, Fertigkeiten oder Gruppen ins Dashboard holen" class="btn py-1 px-2.5 text-xs font-extrabold bdr-acc bg-acc-soft text-acc whitespace-nowrap">📌 + Kraft / Fertigkeit</button>`;
 
   return `${renderActiveFxStrip()}
   ${renderTabWidgetBar('attributes',{label:'Attribute & Dashboard',extraRightHtml:pinAddBtn})}
