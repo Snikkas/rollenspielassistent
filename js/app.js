@@ -68,7 +68,7 @@ import {
   OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled
 } from './state.js';
 import {
-  toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput
+  toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput, syncSectionOrderToLayout
 } from './widgets.js';
 
 function resolveStatusSpecHost(owner, id){
@@ -8602,6 +8602,36 @@ function placePowerSection(secId,newParentId,beforeSecId,afterSecId){
   if(insertIdx<0||insertIdx>S.powerSections.length) insertIdx=S.powerSections.length;
   S.powerSections.splice(insertIdx,0,moved);
   sanitizeSecHierarchy(S.powerSections);
+  syncSectionOrderToLayout('powers');
+  save();
+  renderMain();
+  return true;
+}
+function placeSkillSection(secId,newParentId,beforeSecId,afterSecId){
+  if(!secId||secId===beforeSecId||secId===afterSecId) return false;
+  const targetParent=String(newParentId||'');
+  if(!canSetSecParent(S.skillSections,secId,targetParent)) return false;
+  const oldIdx=S.skillSections.findIndex(s=>s.id===secId);
+  if(oldIdx<0) return false;
+  const [moved]=S.skillSections.splice(oldIdx,1);
+  moved.parentSectionId=targetParent;
+  let insertIdx=-1;
+  if(beforeSecId){
+    insertIdx=S.skillSections.findIndex(s=>s.id===beforeSecId);
+  }else if(afterSecId){
+    const ai=S.skillSections.findIndex(s=>s.id===afterSecId);
+    if(ai>-1) insertIdx=ai+1;
+  }else{
+    let lastSibIdx=-1;
+    for(let i=0;i<S.skillSections.length;i++){
+      if(String(S.skillSections[i].parentSectionId||'')===targetParent) lastSibIdx=i;
+    }
+    insertIdx=lastSibIdx>-1?lastSibIdx+1:S.skillSections.length;
+  }
+  if(insertIdx<0||insertIdx>S.skillSections.length) insertIdx=S.skillSections.length;
+  S.skillSections.splice(insertIdx,0,moved);
+  sanitizeSecHierarchy(S.skillSections);
+  syncSectionOrderToLayout('skills');
   save();
   renderMain();
   return true;
@@ -8724,6 +8754,35 @@ document.addEventListener('dragover',e=>{
             if(canSetSecParent(S.powerSections,dragSecId,sibParentId)) secBox.classList.add('pw-drop-after');
           }else{
             if(canSetSecParent(S.powerSections,dragSecId,targetSec.id)) secBox.classList.add('pw-drop-over');
+          }
+        }
+      }
+    }
+    return;
+  }
+  if(dragSkSecId){
+    clearPwSecDropIndicators();
+    const tgt=e.target&&e.target.nodeType===1?e.target:e.target?.parentElement;
+    const secBox=tgt?.closest?.('[data-sk-sec]');
+    if(secBox){
+      const targetId=secBox.dataset.skSec||'';
+      if(!targetId){
+        const dragged=S.skillSections.find(s=>s.id===dragSkSecId);
+        if(dragged&&dragged.parentSectionId) secBox.classList.add('pw-drop-over');
+        return;
+      }
+      if(targetId!==dragSkSecId){
+        const targetSec=S.skillSections.find(s=>s.id===targetId);
+        if(targetSec){
+          const rect=secBox.getBoundingClientRect();
+          const relY=rect.height>0?(e.clientY-rect.top)/rect.height:0.5;
+          const sibParentId=String(targetSec.parentSectionId||'');
+          if(relY<0.25){
+            if(canSetSecParent(S.skillSections,dragSkSecId,sibParentId)) secBox.classList.add('pw-drop-before');
+          }else if(relY>0.75){
+            if(canSetSecParent(S.skillSections,dragSkSecId,sibParentId)) secBox.classList.add('pw-drop-after');
+          }else{
+            if(canSetSecParent(S.skillSections,dragSkSecId,targetSec.id)) secBox.classList.add('pw-drop-over');
           }
         }
       }
@@ -8887,6 +8946,12 @@ document.addEventListener('dragleave',e=>{
     const sl=tgt?.closest?.('[data-pw-sec-slot]');
     if(sl&&(!e.relatedTarget||!sl.contains(e.relatedTarget))) sl.classList.remove('active');
     const sb=tgt?.closest?.('[data-pw-sec]');
+    if(sb&&(!e.relatedTarget||!sb.contains(e.relatedTarget))) sb.classList.remove('pw-drop-before','pw-drop-after','pw-drop-over');
+    return;
+  }
+  if(dragSkSecId){
+    const tgt=e.target&&e.target.nodeType===1?e.target:e.target?.parentElement;
+    const sb=tgt?.closest?.('[data-sk-sec]');
     if(sb&&(!e.relatedTarget||!sb.contains(e.relatedTarget))) sb.classList.remove('pw-drop-before','pw-drop-after','pw-drop-over');
     return;
   }
@@ -9200,22 +9265,53 @@ document.addEventListener('drop',e=>{
       }
     }
   }else if(dragSkSecId){
-    const skSecBox=e.target.closest('[data-sk-sec]');
-    if(skSecBox){
-      const targetId=skSecBox.dataset.skSec||'', dragged=S.skillSections.find(s=>s.id===dragSkSecId);
-      if(dragged&&targetId!==dragSkSecId){
-        e.preventDefault();
-        if(!canSetSecParent(S.skillSections,dragSkSecId,targetId)){
-          toast('⚠️ Zyklus verhindert: Eine Sektion kann nicht in ihre eigene Untersektion verschoben werden.');
-        }else{
-          dragged.parentSectionId=targetId;
-          if(targetId){const par=S.skillSections.find(s=>s.id===targetId);if(par)par.collapsed=false;}
-          renderMain();save();
-          toast(targetId?`Sektion „${dragged.name||'Sektion'}“ in Sektion verschoben`:`Sektion „${dragged.name||'Sektion'}“ auf Hauptebene verschoben`);
+    const srcId=dragSkSecId;
+    dragSkSecId=null;
+    clearPwSecDropIndicators();
+    const tgt=e.target&&e.target.nodeType===1?e.target:e.target?.parentElement;
+    const skSecBox=tgt?.closest?.('[data-sk-sec]');
+    const dragged=S.skillSections.find(s=>s.id===srcId);
+    if(skSecBox&&dragged){
+      const targetId=skSecBox.dataset.skSec||'';
+      if(!targetId){
+        if(dragged.parentSectionId){
+          e.preventDefault();
+          if(placeSkillSection(srcId,'','','')){
+            toast(`Sektion „${dragged.name||'Sektion'}“ auf Hauptebene verschoben`);
+          }
+        }
+      }else if(targetId!==srcId){
+        const targetSec=S.skillSections.find(s=>s.id===targetId);
+        if(targetSec){
+          e.preventDefault();
+          const rect=skSecBox.getBoundingClientRect();
+          const relY=rect.height>0?(e.clientY-rect.top)/rect.height:0.5;
+          const sibParentId=String(targetSec.parentSectionId||'');
+          if(relY<0.25){
+            if(!canSetSecParent(S.skillSections,srcId,sibParentId)){
+              toast('⚠️ Zyklus verhindert: Eine Sektion kann nicht in ihre eigene Untersektion verschoben werden.');
+            }else if(placeSkillSection(srcId,sibParentId,targetSec.id,'')){
+              toast(`Sektion „${dragged.name||'Sektion'}“ vor „${targetSec.name||'Sektion'}“ einsortiert`);
+            }
+          }else if(relY>0.75){
+            if(!canSetSecParent(S.skillSections,srcId,sibParentId)){
+              toast('⚠️ Zyklus verhindert: Eine Sektion kann nicht in ihre eigene Untersektion verschoben werden.');
+            }else if(placeSkillSection(srcId,sibParentId,'',targetSec.id)){
+              toast(`Sektion „${dragged.name||'Sektion'}“ nach „${targetSec.name||'Sektion'}“ einsortiert`);
+            }
+          }else{
+            if(!canSetSecParent(S.skillSections,srcId,targetSec.id)){
+              toast('⚠️ Zyklus verhindert: Eine Sektion kann nicht in ihre eigene Untersektion verschoben werden.');
+            }else{
+              targetSec.collapsed=false;
+              if(placeSkillSection(srcId,targetSec.id,'','')){
+                toast(`Sektion „${dragged.name||'Sektion'}“ in „${targetSec.name||'Sektion'}“ verschoben`);
+              }
+            }
+          }
         }
       }
     }
-    dragSkSecId=null;
   }else if(dragSkId){
     const skRow=e.target.closest('[data-sk-row]'), skSecBox=e.target.closest('[data-sk-sec]');
     if(skRow&&skRow.dataset.skRow!==dragSkId){

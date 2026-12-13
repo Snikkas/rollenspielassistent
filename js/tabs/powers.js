@@ -23,7 +23,7 @@ import {
   renderPwFxEditor, renderPwFxBadge
 } from '../fx.js';
 import {
-  getTabLayout, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid
+  getTabLayout, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid, syncSectionOrderToLayout
 } from '../widgets.js';
 
 export function renderPwCostSelect(kind,it){
@@ -200,14 +200,34 @@ export function openAugParentPicker(anchorEl,augId){
 }
 export function getPwSecSiblings(sec){
   const pId=sec?.parentSectionId&&S.powerSections.some(p=>p.id===sec.parentSectionId)?sec.parentSectionId:'';
-  return S.powerSections.filter(s=>(s.parentSectionId&&S.powerSections.some(p=>p.id===s.parentSectionId)?s.parentSectionId:'')===pId);
+  const sibs=S.powerSections.filter(s=>(s.parentSectionId&&S.powerSections.some(p=>p.id===s.parentSectionId)?s.parentSectionId:'')===pId);
+  if(!pId&&sibs.length>1){
+    const lay=getTabLayout('powers',S);
+    const pos=new Map();
+    lay.items.forEach((it,idx)=>{if(it?.id?.startsWith('pw_sec:')) pos.set(it.id.slice(7),idx);});
+    if(pos.size){
+      return [...sibs].sort((a,b)=>(pos.has(a.id)?pos.get(a.id):9999)-(pos.has(b.id)?pos.get(b.id):9999));
+    }
+  }
+  return sibs;
 }
 export function movePwSecOrder(secId,dir){
   const sec=S.powerSections.find(s=>s.id===secId); if(!sec) return false;
   const sibs=getPwSecSiblings(sec), si=sibs.findIndex(s=>s.id===sec.id), tSib=sibs[si+Number(dir)];
   if(!tSib) return false;
-  const i1=S.powerSections.indexOf(sec), i2=S.powerSections.indexOf(tSib);
-  S.powerSections[i1]=tSib; S.powerSections[i2]=sec;
+  if(!sec.parentSectionId){
+    const nextRootIds=sibs.map(s=>s.id);
+    const a=nextRootIds.indexOf(sec.id), b=nextRootIds.indexOf(tSib.id);
+    if(a>=0&&b>=0){nextRootIds[a]=tSib.id; nextRootIds[b]=sec.id;}
+    const byId=new Map(S.powerSections.map(s=>[s.id,s]));
+    const orderedRoots=nextRootIds.map(id=>byId.get(id)).filter(Boolean);
+    const children=S.powerSections.filter(s=>Boolean(s.parentSectionId));
+    S.powerSections.splice(0,S.powerSections.length,...orderedRoots,...children);
+    syncSectionOrderToLayout('powers',sec.id,tSib.id);
+  }else{
+    const i1=S.powerSections.indexOf(sec), i2=S.powerSections.indexOf(tSib);
+    S.powerSections[i1]=tSib; S.powerSections[i2]=sec;
+  }
   save(); hooks.renderMain?.(); return true;
 }
 export function getPwPowerSiblings(p){
@@ -1407,7 +1427,7 @@ export function renderPwSection(sec,sIdx,sibLen=1,depth=0,pwCtx={}){
     <div class="flex ${isViewMode?'flex-wrap items-center justify-between':'flex-col sm:flex-row sm:items-center sm:justify-between'} gap-2 min-w-0 ${showBody?(isViewMode?'border-b bdr-line pb-1.5':'border-b bdr-line pb-2.5'):''}">
       <div class="flex items-center gap-1.5 min-w-0 ${isViewMode?'flex-1':'w-full sm:flex-1 sm:w-auto sm:min-w-[180px]'}">
         <button type="button" data-action="toggle-sec-collapse" data-id="${sec.id}" aria-expanded="${!sec.collapsed}" data-tip="${sec.collapsed?'Sektion ausklappen':'Sektion einklappen'}" class="btn ${isViewMode?'w-9 h-9 md:w-7 md:h-7':'w-9 h-9 sm:w-7 sm:h-7'} p-0 text-xs font-black shrink-0">${sec.collapsed?'▸':'▾'}</button>
-        ${!isViewMode&&depth>0?`<span draggable="true" data-drag-sec="${sec.id}" data-tip="Ziehen zum Sortieren oder in eine andere Sektion legen" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>`:''}
+        <span draggable="true" data-drag-sec="${sec.id}" data-tip="Ziehen zum Sortieren oder in eine andere Sektion legen" class="${isViewMode?'w-7 h-7':'w-7 h-7'} rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
         ${depth>0?`<span class="text-xs font-black text-acc shrink-0" data-tip="Untersektion (Ebene ${depth+1})">↳</span>`:''}
         ${renderItemBadgeHtml(sec,{compact:isViewMode})}
         ${isViewMode?`<button type="button" data-action="toggle-sec-collapse" data-id="${sec.id}" ${colStyle} class="flex-1 min-w-0 text-left text-sm sm:text-base font-black truncate py-1 cursor-pointer">${esc(sec.name||'Sektion')}</button>`:`<input data-secf="${sec.id}:name" type="text" value="${esc(sec.name)}" ${colStyle} placeholder="Sektionsname (z.B. Eigenschaften)..." class="inp-line flex-1 min-w-0 text-base font-black"/>`}

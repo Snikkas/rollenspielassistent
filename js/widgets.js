@@ -605,6 +605,70 @@ export function setWidgetVisible(tabId, widgetId, visible) {
   hooks.renderMain?.();
 }
 
+export function syncSectionOrderToLayout(tabId, swapSecA = '', swapSecB = '') {
+  if (tabId !== 'skills' && tabId !== 'powers') return;
+  const prefix = tabId === 'skills' ? 'sk_sec:' : 'pw_sec:';
+  const secs = tabId === 'skills' ? (S.skillSections || []) : (S.powerSections || []);
+  const rootIds = secs
+    .filter(s => s && (!s.parentSectionId || !secs.some(p => p && p.id === s.parentSectionId)))
+    .map(s => prefix + s.id);
+  const lay = getTabLayout(tabId, S);
+  if (!lay || !Array.isArray(lay.items)) return;
+
+  if (swapSecA && swapSecB && lay.trackRows) {
+    const itA = lay.items.find(x => x.id === prefix + swapSecA);
+    const itB = lay.items.find(x => x.id === prefix + swapSecB);
+    if (itA && itB) {
+      const rA = itA.rowStart || 0, cA = itA.colStart || 0;
+      itA.rowStart = itB.rowStart || 0;
+      itA.colStart = clampWidgetColStart(itB.colStart || 0, itA.span);
+      itB.rowStart = rA;
+      itB.colStart = clampWidgetColStart(cA, itB.span);
+    }
+  } else if (lay.trackRows) {
+    lay.trackRows = false;
+    lay.items.forEach(it => {
+      if (it && it.id && it.id.startsWith(prefix)) {
+        it.rowStart = 0;
+        it.rowSpan = 0;
+      }
+    });
+  }
+
+  const secItemsById = new Map();
+  lay.items.forEach(it => { if (it && it.id && it.id.startsWith(prefix)) secItemsById.set(it.id, it); });
+  const orderedSecItems = rootIds.map(id => secItemsById.get(id)).filter(Boolean);
+  let cursor = 0;
+  lay.items = lay.items.map(it => {
+    if (it && it.id && it.id.startsWith(prefix) && cursor < orderedSecItems.length) {
+      return orderedSecItems[cursor++];
+    }
+    return it;
+  });
+}
+
+function syncSectionsFromWidgetLayout(tabId) {
+  if (tabId !== 'skills' && tabId !== 'powers') return;
+  const prefix = tabId === 'skills' ? 'sk_sec:' : 'pw_sec:';
+  const arr = tabId === 'skills' ? S.skillSections : S.powerSections;
+  if (!Array.isArray(arr) || arr.length < 2) return;
+  const lay = getTabLayout(tabId, S);
+  const desiredRootOrder = lay.items
+    .filter(x => x && x.id && x.id.startsWith(prefix))
+    .map(x => x.id.slice(prefix.length));
+  if (desiredRootOrder.length < 2) return;
+  const byId = new Map(arr.map(s => [s.id, s]));
+  const roots = [];
+  const seen = new Set();
+  desiredRootOrder.forEach(id => {
+    const s = byId.get(id);
+    if (s && !s.parentSectionId && !seen.has(id)) { roots.push(s); seen.add(id); }
+  });
+  arr.forEach(s => { if (s && !s.parentSectionId && !seen.has(s.id)) { roots.push(s); seen.add(s.id); } });
+  const children = arr.filter(s => s && Boolean(s.parentSectionId));
+  arr.splice(0, arr.length, ...roots, ...children);
+}
+
 export function moveWidgetOrder(tabId, widgetId, dir) {
   const lay = getTabLayout(tabId, S);
   const vis = lay.items.filter(x => x.visible);
@@ -615,9 +679,18 @@ export function moveWidgetOrder(tabId, widgetId, dir) {
   const i2 = lay.items.findIndex(x => x.id === target.id);
   if (i1 < 0 || i2 < 0) return false;
   const tmp = lay.items[i1];
-  lay.items[i1] = lay.items[i2];
+  const tgt = lay.items[i2];
+  if (lay.trackRows) {
+    const r1 = tmp.rowStart || 0, c1 = tmp.colStart || 0;
+    tmp.rowStart = tgt.rowStart || 0;
+    tmp.colStart = clampWidgetColStart(tgt.colStart || 0, tmp.span);
+    tgt.rowStart = r1;
+    tgt.colStart = clampWidgetColStart(c1, tgt.span);
+  }
+  lay.items[i1] = tgt;
   lay.items[i2] = tmp;
   syncEqSecOrderFromLayout(tabId);
+  syncSectionsFromWidgetLayout(tabId);
   save();
   hooks.renderMain?.();
   return true;

@@ -17,7 +17,7 @@ import {
   syncDiceFromSheet
 } from '../dice.js';
 import {
-  getTabLayout, isWidgetCompact, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid
+  getTabLayout, isWidgetCompact, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid, syncSectionOrderToLayout
 } from '../widgets.js';
 
 export const skAttrOpts=(sel,M=calcActiveMods())=>ATTRS.map(a=>`<option value="${a.k}" ${a.k===sel?'selected':''}>${a.k} (${getAttrTot(a.k,M)})</option>`).join('');
@@ -76,13 +76,39 @@ export function moveSkillOrder(skId,dir,isChron=false){
   const [it]=S.skills.splice(i,1); S.skills.splice(ni,0,it);
   hooks.renderMain?.(); save(); return true;
 }
+export function getSkSecSiblings(sec){
+  const pId=sec?.parentSectionId&&S.skillSections.some(p=>p.id===sec.parentSectionId)?sec.parentSectionId:'';
+  const sibs=S.skillSections.filter(s=>(s.parentSectionId&&S.skillSections.some(p=>p.id===s.parentSectionId)?s.parentSectionId:'')===pId);
+  if(!pId&&sibs.length>1){
+    const lay=getTabLayout('skills',S);
+    const pos=new Map();
+    lay.items.forEach((it,idx)=>{if(it?.id?.startsWith('sk_sec:')) pos.set(it.id.slice(7),idx);});
+    if(pos.size){
+      return [...sibs].sort((a,b)=>(pos.has(a.id)?pos.get(a.id):9999)-(pos.has(b.id)?pos.get(b.id):9999));
+    }
+  }
+  return sibs;
+}
 export function moveSkSecOrder(secId,dir){
   const sec=S.skillSections.find(s=>s.id===secId); if(!sec) return false;
-  const pId=sec.parentSectionId||'', sibs=S.skillSections.filter(s=>(s.parentSectionId||'')===pId);
+  const sibs=getSkSecSiblings(sec);
   const si=sibs.findIndex(s=>s.id===sec.id), tSib=sibs[si+Number(dir)];
   if(!tSib) return false;
   const i1=S.skillSections.indexOf(sec), i2=S.skillSections.indexOf(tSib);
-  S.skillSections[i1]=tSib; S.skillSections[i2]=sec;
+  if(i1>=0&&i2>=0){
+    const nextRootIds=sibs.map(s=>s.id);
+    const a=nextRootIds.indexOf(sec.id), b=nextRootIds.indexOf(tSib.id);
+    if(a>=0&&b>=0){nextRootIds[a]=tSib.id; nextRootIds[b]=sec.id;}
+    if(!sec.parentSectionId){
+      const byId=new Map(S.skillSections.map(s=>[s.id,s]));
+      const orderedRoots=nextRootIds.map(id=>byId.get(id)).filter(Boolean);
+      const children=S.skillSections.filter(s=>Boolean(s.parentSectionId));
+      S.skillSections.splice(0,S.skillSections.length,...orderedRoots,...children);
+      syncSectionOrderToLayout('skills',sec.id,tSib.id);
+    }else{
+      S.skillSections[i1]=tSib; S.skillSections[i2]=sec;
+    }
+  }
   hooks.renderMain?.(); save(); return true;
 }
 export function openSkSecPicker(anchorEl,skId){
@@ -228,7 +254,7 @@ export function openSkSecFilterPicker(anchorEl,secId){
 }
 export function openSkSecMenu(anchorEl,secId,forceOpen=false){
   const sec=S.skillSections.find(s=>s.id===secId); if(!sec) return;
-  const pId=sec.parentSectionId||'', sibs=S.skillSections.filter(s=>(s.parentSectionId||'')===pId);
+  const sibs=getSkSecSiblings(sec);
   const sIdx=sibs.findIndex(s=>s.id===secId);
   const secSkills=S.skills.filter(sk=>sk.sectionId===sec.id);
   const filterLbl=sec.filterAttr?(sec.filterAttr.startsWith('cat:')?SK_CATS[sec.filterAttr.slice(4)]?.l:sec.filterAttr):'';
@@ -582,7 +608,7 @@ export function renderSkSection(sec,sIdx,sibLen=1,depth=0,rootCompact=null){
     <div class="flex flex-wrap items-center justify-between gap-2 ${sec.collapsed?'':'border-b bdr-line pb-2'}">
       <div class="flex items-center gap-1.5 flex-1 min-w-0">
         <button type="button" data-action="toggle-sksec-collapse" data-id="${sec.id}" data-tip="${sec.collapsed?'Sektion ausklappen':'Sektion einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${sec.collapsed?'▸':'▾'}</button>
-        ${!compact&&depth>0?`<span draggable="true" data-drag-sksec="${sec.id}" data-tip="Ziehen zum Sortieren oder in eine andere Sektion legen" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>`:''}
+        <span draggable="true" data-drag-sksec="${sec.id}" data-tip="Ziehen zum Sortieren oder in eine andere Sektion legen" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
         ${depth>0?`<span class="text-xs font-black text-acc shrink-0" data-tip="Untersektion (Ebene ${depth+1})">↳</span>`:''}
         ${renderItemBadgeHtml(sec,{compact})}
         ${compact
@@ -592,7 +618,8 @@ export function renderSkSection(sec,sIdx,sibLen=1,depth=0,rootCompact=null){
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
         <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular">${secSkills.length}${childSecs.length?` • ${childSecs.length}📁`:''}</span>
         ${!compact&&filterLbl?`<span class="tag text-[10px]">🔍 ${esc(filterLbl)}</span>`:''}
-        ${!compact?`<button type="button" data-action="add-sk-in-sec" data-sec="${sec.id}" data-tip="Neue Fertigkeit direkt in dieser Sektion anlegen" class="btn btn-pri py-1 px-2 text-xs">+ Fertigkeit</button><button type="button" data-action="open-sksec-menu" data-id="${sec.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Sektions-Aktionen für ${esc(sec.name||'Sektion')}" data-tip="Sortieren (▲/▼), Verschachteln, Filter/Sammler, Farben &amp; Löschen" class="btn w-8 h-8 p-0 text-base font-black shrink-0">⋮</button>`:''}
+        ${!compact?`<button type="button" data-action="add-sk-in-sec" data-sec="${sec.id}" data-tip="Neue Fertigkeit direkt in dieser Sektion anlegen" class="btn btn-pri py-1 px-2 text-xs">+ Fertigkeit</button>`:''}
+        <button type="button" data-action="open-sksec-menu" data-id="${sec.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Sektions-Aktionen für ${esc(sec.name||'Sektion')}" data-tip="Sortieren (▲/▼), Verschachteln, Filter/Sammler, Farben &amp; Löschen" class="btn ${compact?'w-7 h-7 text-sm':'w-8 h-8 text-base'} p-0 font-black shrink-0">⋮</button>
         ${depth===0?renderWidgetCtrlGroup('skills',wid,{compactLabel:true}):''}
       </div>
     </div>
