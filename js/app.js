@@ -3291,17 +3291,30 @@ document.addEventListener('click',async e=>{
     }
     case 'set-wp-hand': {
       const w=(S.weapons||[]).find(x=>x.id===el.dataset.id), h=el.dataset.hand;
-      if(w&&(h==='main'||h==='off'||h==='both')){
+      if(w&&(h==='main'||h==='off'||h==='both'||h==='none')){
         if(w.hand===h){
           w.hand='';
-          if(h==='both') w.grip='';
+          if(h==='both'||h==='none') w.grip='';
         }else{
           w.hand=h;
-          w.grip=h==='both'?'2h':'1h';
+          w.grip=h==='both'?'2h':(h==='none'?'':'1h');
         }
         invalidateModsCache(); syncDiceFromSheet();
         renderMain(); if(D.open) renderDice(); save();
         if(w.equipped!==false&&w.hand==='both'){
+          const hi=getHandAllocationInfo(S);
+          if(hi.hasConflict) toast(`✋ Hinweis: ${hi.totalHands} Hände belegt (${hi.itemsSummary}) – erlaubt, aber ungewöhnlich für 2 Arme.`,5200);
+        }
+      }
+      break;
+    }
+    case 'set-sh-hand': {
+      const ar=(S.armors||[]).find(x=>x.id===el.dataset.id&&isArmorShield(x)), h=el.dataset.hand;
+      if(ar&&(h==='main'||h==='off'||h==='both'||h==='none')){
+        ar.hand=ar.hand===h?'':h;
+        invalidateModsCache(); syncDiceFromSheet();
+        renderMain(); if(D.open) renderDice(); save();
+        if(ar.equipped!==false&&ar.hand!=='none'){
           const hi=getHandAllocationInfo(S);
           if(hi.hasConflict) toast(`✋ Hinweis: ${hi.totalHands} Hände belegt (${hi.itemsSummary}) – erlaubt, aber ungewöhnlich für 2 Arme.`,5200);
         }

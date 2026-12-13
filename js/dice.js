@@ -1605,7 +1605,7 @@ export function renderDice(){
         const wpPool=normDmgPool(w.dmgPool);
         const pTag=fmtAtkPoolSfx(wpPool);
         const isEq=w.equipped!==false;
-        const hTag=w.hand==='main'?' [HH]':w.hand==='off'?' [NH]':(w.hand==='both'||w.grip==='2h')?' [2H]':'';
+        const hTag=w.hand==='main'?' [HH]':w.hand==='off'?' [NH]':(w.hand==='both'||w.grip==='2h')?' [2H]':w.hand==='none'?' [0H]':'';
         const eqTag=isEq?'':' (Abgelegt)';
         const wm=getWeaponRollMeta(w);
         return `<option value="${esc(w.id)}" ${curSelVal===w.id?'selected':''}>${wSub.icon} ${esc(wNm)}${hTag}${pTag}${sfx}${eqTag} (${wm.pool})</option>`;
@@ -1720,10 +1720,11 @@ export function renderDice(){
             </div>
             <div class="min-w-0 col-span-2 sm:col-span-1">
               <label class="block text-[9px] font-bold t-mut uppercase mb-0.5">Hand / Führung</label>
-              <div class="grid grid-cols-3 gap-1">
+              <div class="grid grid-cols-4 gap-1">
                 <button type="button" data-action="set-wp-hand" data-id="${esc(aw.id)}" data-hand="main" class="btn py-1 px-1 text-[10px] ${aw.hand==='main'?'btn-ok':''}">HH</button>
                 <button type="button" data-action="set-wp-hand" data-id="${esc(aw.id)}" data-hand="off" class="btn py-1 px-1 text-[10px] ${aw.hand==='off'?'btn-ok':''}">NH</button>
                 <button type="button" data-action="set-wp-hand" data-id="${esc(aw.id)}" data-hand="both" class="btn py-1 px-1 text-[10px] ${(aw.hand==='both'||aw.grip==='2h')?'btn-ok':''}">2H</button>
+                <button type="button" data-action="set-wp-hand" data-id="${esc(aw.id)}" data-hand="none" data-tip="Keine Hand (0H)" class="btn py-1 px-1 text-[10px] ${aw.hand==='none'?'btn-ok':''}">0H</button>
               </div>
             </div>
           </div>
@@ -1775,7 +1776,7 @@ export function renderDice(){
               <button type="button" data-action="set-ar-dmgpool" data-id="${esc(ash.id)}" data-pool="ap_map" class="px-1.5 py-0.5 rounded font-black ${shPool==='ap_map'?'bg-cyan-500/35 text-cyan-200':'t-mut'}">⚡+🔷</button>
             </div>
           </div>
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
             <div class="min-w-0">
               <label class="block text-[9px] font-bold text-cyan-300 uppercase mb-0.5">Block-Mod (${esc(formatBlockModShort(bm))})</label>
               <div class="flex items-center gap-1 tabular">
@@ -1785,10 +1786,19 @@ export function renderDice(){
               </div>
             </div>
             <div class="min-w-0">
+              <label class="block text-[9px] font-bold t-mut uppercase mb-0.5">Hand / Führung</label>
+              <div class="grid grid-cols-4 gap-1">
+                <button type="button" data-action="set-sh-hand" data-id="${esc(ash.id)}" data-hand="main" class="btn py-1 px-1 text-[10px] ${ash.hand==='main'?'btn-ok':''}">HH</button>
+                <button type="button" data-action="set-sh-hand" data-id="${esc(ash.id)}" data-hand="off" class="btn py-1 px-1 text-[10px] ${ash.hand==='off'?'btn-ok':''}">NH</button>
+                <button type="button" data-action="set-sh-hand" data-id="${esc(ash.id)}" data-hand="both" class="btn py-1 px-1 text-[10px] ${ash.hand==='both'?'btn-ok':''}">2H</button>
+                <button type="button" data-action="set-sh-hand" data-id="${esc(ash.id)}" data-hand="none" data-tip="Keine Hand (0H)" class="btn py-1 px-1 text-[10px] ${ash.hand==='none'?'btn-ok':''}">0H</button>
+              </div>
+            </div>
+            <div class="min-w-0">
               <label class="block text-[9px] font-bold t-mut uppercase mb-0.5">Attribut</label>
               <select data-dice-sh-edit="wAttr" data-sid="${esc(ash.id)}" class="inp w-full text-xs font-bold py-1">${ATTRS.map(a=>`<option value="${a.k}" ${(ash.wAttr||'ST')===a.k?'selected':''}>${a.k} (${getAttrTot(a.k)})</option>`).join('')}</select>
             </div>
-            <div class="min-w-0 col-span-2 sm:col-span-1">
+            <div class="min-w-0">
               <label class="block text-[9px] font-bold t-mut uppercase mb-0.5">Fertigkeit</label>
               <select data-dice-sh-edit="skillId" data-sid="${esc(ash.id)}" class="inp w-full text-xs font-bold py-1"><option value="" ${!ash.skillId?'selected':''}>Keine (+0)</option>${(S.skills||[]).map(sk=>`<option value="${esc(sk.id)}" ${ash.skillId===sk.id?'selected':''}>${esc(sk.name||'Fert.')} (${fmtSign(getSkBonus(sk))})</option>`).join('')}</select>
             </div>

@@ -1319,7 +1319,9 @@ export function renderWeaponCard(w,idx,len){
       ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-amber-300 font-bold${handMute}"${handTip}>🤚 Nebenhand</span>`
       :(w.hand==='both'||w.grip==='2h')
         ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc font-bold${handMute}"${handTip}>👐 Zweihändig</span>`
-        :(w.grip==='1h'?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc${handMute}"${handTip}>Einhändig</span>`:'');
+        :w.hand==='none'
+          ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 t-mut font-bold${handMute}"${handTip}>🚫 Keine Hand</span>`
+          :(w.grip==='1h'?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc${handMute}"${handTip}>Einhändig</span>`:'');
   const dwBadge=dw.isDualWield?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-rose-400/50 bg-rose-500/15 text-rose-200 font-black" data-tip="2 einhändige Waffen gleichzeitig angelegt → Beidhändiger Kampf verfügbar (+1N HH / +2N NH bei Parallel-Angriff)">⚔️ ${dw.label} (+${dw.dis}N)</span>`:'';
   if(w.collapsed){
     return `<div data-eqitem="weapon:${w.id}" class="subcard py-2 px-2.5 sm:px-3 space-y-1.5 min-w-0 ${isEq?'':'opacity-75'}" ${winStyle}>
@@ -1347,11 +1349,12 @@ export function renderWeaponCard(w,idx,len){
         <button type="button" data-action="open-wp-type-picker" data-id="${w.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-bold flex items-center justify-between gap-2 text-left cursor-pointer hover:border-sky-400/70"><span class="truncate">${esc(wSub.icon)} ${esc(wSub.label)}</span><span class="t-mut text-[10px] shrink-0">▾</span></button>
       </div>
       <div class="min-w-0">
-        <label class="block text-[10px] font-bold t-mut mb-0.5" data-tip="Wird fest pro Waffe gespeichert und zählt erst, wenn die Waffe angelegt ist. Mehrere Waffen dürfen unabhängig HH, NH oder 2H sein.">HAND / FÜHRUNG${isEq?'':' <span class="text-[9px] opacity-70">(inaktiv)</span>'}</label>
-        <div class="grid grid-cols-3 gap-1">
-          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="main" data-tip="Haupthand (1H, fest an dieser Waffe gespeichert – zählt erst wenn angelegt)" class="btn py-1.5 px-1.5 text-[11px] w-full ${w.hand==='main'?'btn-ok':'opacity-75'}"><span class="truncate">🖐️ HH</span></button>
-          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="off" data-tip="Nebenhand (1H, fest an dieser Waffe gespeichert – zählt erst wenn angelegt)" class="btn py-1.5 px-1.5 text-[11px] w-full ${w.hand==='off'?'btn-ok':'opacity-75'}"><span class="truncate">🤚 NH</span></button>
-          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="both" data-tip="Zweihändig (2H, fest an dieser Waffe gespeichert – zählt erst wenn angelegt)" class="btn py-1.5 px-1.5 text-[11px] w-full ${(w.hand==='both'||w.grip==='2h')?'btn-ok':'opacity-75'}"><span class="truncate">👐 2H</span></button>
+        <label class="block text-[10px] font-bold t-mut mb-0.5" data-tip="Wird fest pro Waffe gespeichert und zählt erst, wenn die Waffe angelegt ist. „Keine“ belegt 0 Hände (z. B. montierte, natürliche oder freischwebende Waffe).">HAND / FÜHRUNG${isEq?'':' <span class="text-[9px] opacity-70">(inaktiv)</span>'}</label>
+        <div class="grid grid-cols-4 gap-1">
+          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="main" data-tip="Haupthand (1H, fest an dieser Waffe gespeichert – zählt erst wenn angelegt)" class="btn py-1.5 px-1 text-[11px] w-full ${w.hand==='main'?'btn-ok':'opacity-75'}"><span class="truncate">🖐️ HH</span></button>
+          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="off" data-tip="Nebenhand (1H, fest an dieser Waffe gespeichert – zählt erst wenn angelegt)" class="btn py-1.5 px-1 text-[11px] w-full ${w.hand==='off'?'btn-ok':'opacity-75'}"><span class="truncate">🤚 NH</span></button>
+          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="both" data-tip="Zweihändig (2H, fest an dieser Waffe gespeichert – zählt erst wenn angelegt)" class="btn py-1.5 px-1 text-[11px] w-full ${(w.hand==='both'||w.grip==='2h')?'btn-ok':'opacity-75'}"><span class="truncate">👐 2H</span></button>
+          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="none" data-tip="Keine Hand (0H – Waffe muss nicht in der Hand geführt werden, belegt 0 Hände)" class="btn py-1.5 px-1 text-[11px] w-full ${w.hand==='none'?'btn-ok':'opacity-75'}"><span class="truncate">🚫 0H</span></button>
         </div>
       </div>
       <div class="min-w-0">
@@ -1707,11 +1710,23 @@ export function renderShieldCard(ar,idx,len){
     :shPool==='ap_map'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-cyan-400/50 bg-cyan-500/15 text-cyan-200 font-black">⚡+🔷 AP/mAP</span>':'';
   const customDmgSuffix=fmtEvalCustomValSummarySuffix(ar.customDmg,M,S);
   const hasAnyDmg=Boolean(evDCut.val||evDCut.isFormula||evDPrc.val||evDPrc.isFormula||evDImp.val||evDImp.isFormula||customDmgSuffix||String(ar.dmgApBonus||'').trim()||String(ar.dmgMapBonus||'').trim());
+  const shHandTip=isEq?'':' data-tip="Gespeicherte Hand-Konfiguration (erst wirksam, wenn Schild angelegt ist)"';
+  const shHandMute=isEq?'':' opacity-60';
+  const shHandBadge=ar.hand==='main'
+    ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc font-bold${shHandMute}"${shHandTip}>🖐️ Haupthand</span>`
+    :ar.hand==='off'
+      ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-amber-300 font-bold${shHandMute}"${shHandTip}>🤚 Nebenhand</span>`
+      :ar.hand==='both'
+        ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc font-bold${shHandMute}"${shHandTip}>👐 Zweihändig</span>`
+        :ar.hand==='none'
+          ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 t-mut font-bold${shHandMute}"${shHandTip}>🚫 Keine Hand</span>`
+          :'';
   if(ar.collapsed){
     return `<div data-eqitem="armor:${ar.id}" class="subcard py-2 px-2.5 sm:px-3 border-cyan-400/40 space-y-1.5 min-w-0 ${isEq?'':'opacity-75'}" ${winStyle}>
       ${hdrRow}
       <div class="flex flex-wrap items-center gap-1.5 tabular min-w-0">
         <span class="pill cursor-default text-[11px] py-0.5 px-2 border-cyan-400/50 bg-cyan-500/15 text-cyan-300 font-black">🛡️ Schild</span>
+        ${shHandBadge}
         <span class="pill cursor-default text-[11px] py-0.5 px-2 font-black ${bmCls}" data-tip="${esc(bmEv.isFormula?`Block-Mod: ${bmLong}\nFormel: ${bmEv.expr} → ${bmEv.breakdown}`:`Block-Mod: ${bmLong} auf Blocken-Tests`).replace(/\n/g,'&#10;')}">🧱 Block ${esc(bmShort)}${bmEv.isFormula?' 🧮':''}</span>
         <span class="pill cursor-default text-[11px] py-0.5 px-2 border-cyan-400/40 bg-cyan-500/10 text-cyan-200 font-bold" data-tip="Blockzone beim Blocken mit diesem Schild">🎯 ${esc(getEffectiveBlockZoneLabel(ar))}</span>
         <span class="pill cursor-default text-[11px] py-0.5 px-2 text-emerald-400 font-black" ${evGrp.isFormula?`data-tip="${esc(`Formel: ${evGrp.expr}\nRechnung: ${evGrp.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evGrp,'gRP '))}</span>
@@ -1729,7 +1744,7 @@ export function renderShieldCard(ar,idx,len){
   const dynOpen=Boolean(UI.eqDynOpen?.[ar.id]);
   return `<div data-eqitem="armor:${ar.id}" class="subcard p-2.5 sm:p-3 space-y-3 border-cyan-400/40 min-w-0 ${isEq?'':'opacity-80'}" ${winStyle}>
     ${hdrRow}
-    <div class="pt-2 border-t bdr-line grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+    <div class="pt-2 border-t bdr-line grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
       <div class="min-w-0">
         <div class="flex items-center justify-between gap-1 mb-0.5">
           <label class="block text-[10px] font-extrabold text-cyan-300 truncate" data-tip="Größe &amp; Handlichkeit beim Blocken: +X = Vorteile, −X = Nachteile auf Blocken-Tests (z. B. −1 kleiner Buckler, +1 großer Turmschild). Auch Formeln wie floor(WK/20) möglich!">BLOCK-MOD (VOR-/NACHT.)</label>
@@ -1744,6 +1759,15 @@ export function renderShieldCard(ar,idx,len){
           <button type="button" data-action="shield-blockmod-step" data-id="${ar.id}" data-d="1" aria-label="Block-Mod plus 1" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">+</button>
         </div>
         ${renderEqStatEvalBadge('data-arf-eval',`${ar.id}:blockMod`,bmEv,true)}
+      </div>
+      <div class="min-w-0">
+        <label class="block text-[10px] font-bold t-mut mb-0.5 truncate" data-tip="Standardmäßig belegt ein Schild 1 Hand. „🚫 0H“ erlaubt Schilde, die nicht in der Hand gehalten werden müssen (z. B. Energieschild, Armschiene, schwebender Schild).">HAND / FÜHRUNG${!ar.hand?' <span class="text-[9px] opacity-70">(Std: 1H)</span>':''}</label>
+        <div class="grid grid-cols-4 gap-1">
+          <button type="button" data-action="set-sh-hand" data-id="${ar.id}" data-hand="main" data-tip="Haupthand (1H)" class="btn py-1.5 px-1 text-[11px] w-full ${ar.hand==='main'?'btn-ok':'opacity-75'}"><span class="truncate">🖐️ HH</span></button>
+          <button type="button" data-action="set-sh-hand" data-id="${ar.id}" data-hand="off" data-tip="Nebenhand (1H)" class="btn py-1.5 px-1 text-[11px] w-full ${ar.hand==='off'?'btn-ok':'opacity-75'}"><span class="truncate">🤚 NH</span></button>
+          <button type="button" data-action="set-sh-hand" data-id="${ar.id}" data-hand="both" data-tip="Zweihändig (2H)" class="btn py-1.5 px-1 text-[11px] w-full ${ar.hand==='both'?'btn-ok':'opacity-75'}"><span class="truncate">👐 2H</span></button>
+          <button type="button" data-action="set-sh-hand" data-id="${ar.id}" data-hand="none" data-tip="Keine Hand (0H – Schild muss nicht in der Hand gehalten werden, belegt 0 Hände)" class="btn py-1.5 px-1 text-[11px] w-full ${ar.hand==='none'?'btn-ok':'opacity-75'}"><span class="truncate">🚫 0H</span></button>
+        </div>
       </div>
       <div class="min-w-0">
         <label class="block text-[10px] font-extrabold text-acc mb-0.5 truncate" data-tip="Attribut für Blocken- und Schildangriffs-Proben (bestimmt beim Schildangriff den Schadenstyp: ST = Einschlag, PR = Durchstoß, GW = Schnitt)">ATTRIBUT ${shAttrDmg?`<span class="text-emerald-300">→ ${esc(getDmgTypeLabel(shAttrDmg))}</span>`:`<span class="t-mut font-semibold">(Std: ST)</span>`}</label>
