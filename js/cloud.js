@@ -2191,10 +2191,10 @@ export function getCloudSyncBadgeInfo(){
     return {
       state:'saving',
       icon:'⏳',
-      text:'Speichert…',
-      tip:'Änderungen werden automatisch auf dem Server gespeichert…',
+      text:'',
+      tip:'Speichert… Änderungen werden automatisch auf dem Server gespeichert',
       aria:'Speichert automatisch auf dem Server',
-      cls:'btn h-8 sm:h-9 w-8 sm:w-auto sm:px-2 p-0 text-xs font-bold shrink-0 bdr-acc bg-acc-soft text-acc whitespace-nowrap cursor-default'
+      cls:'btn h-8 sm:h-9 w-8 sm:w-9 p-0 text-sm shrink-0 bdr-acc bg-acc-soft text-acc animate-pulse cursor-default'
     };
   }
   if(CLOUD_SYNC.status==='error'||(isOffline&&(CLOUD_SYNC.dirty||CLOUD_SYNC.debounceTimer!==null||CLOUD_SYNC.retryTimer!==null))){
@@ -2217,10 +2217,10 @@ export function getCloudSyncBadgeInfo(){
     return {
       state:'pending',
       icon:'⏳',
-      text:'Speichert…',
-      tip:'Änderungen lokal gesichert – automatischer Server-Sync startet gleich…'+(CLOUD.lastSyncTs?`\nZuletzt gespeichert: ${CLOUD.lastSyncTs}`:''),
+      text:'',
+      tip:'Speichert… Änderungen lokal gesichert – automatischer Server-Sync startet gleich'+(CLOUD.lastSyncTs?`\nZuletzt gespeichert: ${CLOUD.lastSyncTs}`:''),
       aria:'Änderungen ausstehend, speichert automatisch',
-      cls:'btn h-8 sm:h-9 w-8 sm:w-auto sm:px-2 p-0 text-xs font-bold shrink-0 bdr-acc bg-acc-soft text-acc opacity-90 whitespace-nowrap cursor-default'
+      cls:'btn h-8 sm:h-9 w-8 sm:w-9 p-0 text-sm shrink-0 bdr-acc bg-acc-soft text-acc opacity-90 cursor-default'
     };
   }
   if(isOffline){
