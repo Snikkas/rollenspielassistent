@@ -8,7 +8,7 @@ import {
   hooks
 } from '../ui-hooks.js';
 import {
-  openCtxMenu, toast, save, getWeaponSubtype, isArmorShield, fmtCustomValSummarySuffix, renderLinkedAmmoCustomDmgHtml, isWeaponMassiv, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, getMeleeAttrDmgType, getDmgTypeLabel, getSheetMlpDmgTypeList, syncEquipmentToInventory, getStatusSpecKeys, S, D, isMobileLayout, UI
+  openCtxMenu, toast, save, getWeaponSubtype, isArmorShield, fmtCustomValSummarySuffix, renderLinkedAmmoCustomDmgHtml, isWeaponMassiv, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, getMeleeAttrDmgType, getDmgTypeLabel, getSheetMlpDmgTypeList, syncEquipmentToInventory, getStatusSpecKeys, S, D, isMobileLayout, UI
 } from '../state.js';
 import {
   invalidateModsCache, calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, getEqModStatOptions, getEqModAdvDisOptions, formatEqModTargetLabel, formatEqModShort, getTagDesc, fmtAdvSrcLines, getAttrTot, getSkBonus, findEqItem, getMentalArmorSummary, getAvailableUseResources, getResLabel, getSecCol, evalEqStatVal, buildEqDynFormulaSpec, fmtEvalCustomValSummarySuffix, getDynVarGroups, getDynPresetSelectVal
@@ -1228,6 +1228,7 @@ export function renderBlockZoneFieldHtml(kind,item){
   const eff=getEffectiveBlockZoneLabel(item);
   const inpAttr=kind==='weapon'?`data-wpf="${esc(item.id)}:blockZone"`:`data-arf="${esc(item.id)}:blockZone"`;
   if(isMulti){
+    const noPrimary=hasNoPrimaryBlockZone(item);
     const selZones=getShieldBlockZones(item);
     const selLow=new Set(selZones.map(z=>z.toLowerCase()));
     const hzZones=(S.hitZones||[]).map(z=>String(z?.zone||'').trim()).filter(Boolean);
@@ -1241,20 +1242,24 @@ export function renderBlockZoneFieldHtml(kind,item){
     });
     return `<div class="p-2 rounded-xl border border-cyan-400/35 bg-cyan-500/8 space-y-1.5 min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
-        <label class="text-[10px] font-extrabold text-cyan-300 uppercase tracking-wider" data-tip="Mehrere Blockzonen gleichzeitig auswählbar. Wenn Schaden durch den Block kommt, wird bei 2+ Zonen automatisch ausgewürfelt, welche Zone getroffen wird. Leer = Standard „Arm / Hand“.">🛡️ Blockzonen <span class="normal-case font-bold text-cyan-200/80">(aktiv: ${esc(eff)})</span></label>
+        <label class="text-[10px] font-extrabold text-cyan-300 uppercase tracking-wider" data-tip="Mehrere Blockzonen gleichzeitig auswählbar. Wenn Schaden durch den Block kommt, wird bei 2+ Zonen automatisch ausgewürfelt, welche Zone getroffen wird. Leer = Standard „Arm / Hand“. Alternativ kann „Keine primäre Blockzone“ für normalen W100-Trefferwurf auf alle Zonen aktiviert werden.">🛡️ Blockzonen <span class="normal-case font-bold text-cyan-200/80">(aktiv: ${esc(eff)})</span></label>
         <div class="flex items-center gap-1.5">
           <span class="text-[10px] t-mut">Mehrfachauswahl</span>
-          ${selZones.length?`<button type="button" data-action="set-block-zone" data-kind="armor" data-id="${esc(item.id)}" data-zone="" data-tip="Alle Blockzonen zurücksetzen auf Standard „Arm / Hand“" class="text-[10px] font-extrabold text-amber-300 hover:underline">↺ Std</button>`:''}
+          ${(selZones.length||noPrimary)?`<button type="button" data-action="set-block-zone" data-kind="armor" data-id="${esc(item.id)}" data-zone="" data-tip="Blockzonen zurücksetzen auf Standard „Arm / Hand“" class="text-[10px] font-extrabold text-amber-300 hover:underline">↺ Std</button>`:''}
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-1">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" data-action="toggle-shield-no-blockzone" data-id="${esc(item.id)}" aria-pressed="${noPrimary?'true':'false'}" data-tip="Deaktiviert die primäre Blockzone: Bei Durchschlag wird wie im Würfelassistent üblich ein normaler W100-Trefferwurf auf alle Trefferzonen gleichzeitig gewürfelt." class="btn py-1 px-2 text-[11px] font-extrabold ${noPrimary?'btn-pri':'opacity-85 hover:opacity-100'}">${noPrimary?'✓ ':''}🎲 Keine primäre Blockzone (alle Zonen)</button>
+      </div>
+      ${noPrimary?`<div class="text-[10px] font-bold text-amber-200 bg-amber-500/12 border border-amber-400/45 rounded-lg px-2 py-1">🎲 <strong>Keine primäre Blockzone aktiv:</strong> Beim Blocken wird keine feste Blockzone erzwungen – ein normaler W100-Trefferwurf auf alle Zonen gleichzeitig entscheidet bei Durchschlag.</div>`:''}
+      <div class="flex flex-wrap items-center gap-1 ${noPrimary?'opacity-55':''}">
         ${presets.map(z=>{
-          const isSel=selLow.has(z.toLowerCase());
+          const isSel=!noPrimary&&selLow.has(z.toLowerCase());
           return `<button type="button" data-action="toggle-block-zone" data-kind="armor" data-id="${esc(item.id)}" data-zone="${esc(z)}" class="btn py-0.5 px-2 text-[10px] font-extrabold ${isSel?'btn-pri':'opacity-80 hover:opacity-100'}">${isSel?'☑ ':'☐ '}${esc(z)}</button>`;
         }).join('')}
       </div>
-      ${selZones.length>1?`<div class="text-[10px] font-bold text-cyan-200/90 bg-cyan-500/15 border border-cyan-400/35 rounded-lg px-2 py-1">🎲 <strong>${selZones.length} Blockzonen gewählt:</strong> Beim Blocken wird ausgewürfelt, welche dieser Zonen getroffen wird, falls Schaden durchkommt.</div>`:''}
-      <input ${inpAttr} type="text" value="${esc(cur)}" placeholder="Arm / Hand (Standard) oder mehrere per Komma trennen..." class="inp w-full text-xs font-bold py-1 px-2"/>
+      ${!noPrimary&&selZones.length>1?`<div class="text-[10px] font-bold text-cyan-200/90 bg-cyan-500/15 border border-cyan-400/35 rounded-lg px-2 py-1">🎲 <strong>${selZones.length} Blockzonen gewählt:</strong> Beim Blocken wird ausgewürfelt, welche dieser Zonen getroffen wird, falls Schaden durchkommt.</div>`:''}
+      <input ${inpAttr} type="text" value="${esc(cur)}" placeholder="${noPrimary?'Keine primäre Blockzone aktiv (Eingabe aktiviert feste Zone)...':'Arm / Hand (Standard) oder mehrere per Komma trennen...'}" class="inp w-full text-xs font-bold py-1 px-2 ${noPrimary?'opacity-65':''}"/>
     </div>`;
   }
   const presets=[

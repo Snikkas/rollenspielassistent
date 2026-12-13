@@ -3350,12 +3350,22 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
+    case 'toggle-shield-no-blockzone': {
+      const ar=(S.armors||[]).find(x=>x.id===el.dataset.id&&isArmorShield(x));
+      if(ar){
+        ar.noPrimaryBlockZone=!ar.noPrimaryBlockZone;
+        invalidateModsCache(); syncDiceFromSheet();
+        renderMain(); if(D.open) renderDice(); save();
+      }
+      break;
+    }
     case 'toggle-block-zone': {
       const kind=el.dataset.kind, id=el.dataset.id, z=String(el.dataset.zone||'').trim();
       const item=kind==='weapon'
         ?(S.weapons||[]).find(x=>x.id===id)
         :(S.armors||[]).find(x=>x.id===id);
       if(item&&z){
+        if(kind==='armor') item.noPrimaryBlockZone=false;
         const cur=getShieldBlockZones(item);
         const idx=cur.findIndex(x=>x.toLowerCase()===z.toLowerCase());
         if(idx>=0) cur.splice(idx,1);
@@ -3372,8 +3382,10 @@ document.addEventListener('click',async e=>{
         ?(S.weapons||[]).find(x=>x.id===id)
         :(S.armors||[]).find(x=>x.id===id);
       if(item){
-        if(kind==='armor') syncItemBlockZones(item,z?[z]:[]);
-        else item.blockZone=z;
+        if(kind==='armor'){
+          item.noPrimaryBlockZone=false;
+          syncItemBlockZones(item,z?[z]:[]);
+        }else item.blockZone=z;
         invalidateModsCache(); syncDiceFromSheet();
         renderMain(); if(D.open) renderDice(); save();
       }
@@ -6984,6 +6996,7 @@ document.addEventListener('input',e=>{
       if(f==='blockZone'){
         ar.blockZone=el.value;
         ar.blockZones=el.value.split(/[,;]+/).map(s=>s.trim()).filter(Boolean);
+        if(ar.blockZones.length) ar.noPrimaryBlockZone=false;
       }else{
         ar[f]=el.value;
       }
@@ -7149,8 +7162,10 @@ document.addEventListener('input',e=>{
     const [id,f]=el.dataset.diceShInp.split(':');
     const ar=(S.armors||[]).find(x=>x.id===id&&isArmorShield(x));
     if(ar&&['dmgCut','dmgPierce','dmgImpact','blockZone'].includes(f)){
-      if(f==='blockZone') syncItemBlockZones(ar,el.value);
-      else ar[f]=el.value;
+      if(f==='blockZone'){
+        syncItemBlockZones(ar,el.value);
+        if(ar.blockZones.length) ar.noPrimaryBlockZone=false;
+      }else ar[f]=el.value;
       const twin=document.querySelector(`[data-arf="${CSS.escape(`${id}:${f}`)}"]`);
       if(twin&&twin!==el&&twin.value!==el.value) twin.value=el.value;
       saveSoon();
