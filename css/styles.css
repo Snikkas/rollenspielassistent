@@ -289,8 +289,8 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 .wg-resize-badge{position:absolute;top:.45rem;right:.65rem;z-index:30;padding:.2rem .55rem;border-radius:.5rem;background:var(--surf-solid);border:1.5px solid var(--acc);color:var(--accT);font-size:.7rem;font-weight:900;box-shadow:0 8px 20px rgba(0,0,0,.45);pointer-events:none;font-variant-numeric:tabular-nums}
 .wg-compact-sec-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(155px,100%),1fr));gap:.5rem}
 .wg-compact-st-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(148px,100%),1fr));gap:.4rem}
-.wg-compact-wp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:.6rem}
-.wg-compact-ar-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:.6rem}
+.wg-compact-wp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:.6rem;align-items:start}
+.wg-compact-ar-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:.6rem;align-items:start}
 .wg-inv-tbl{width:100%;border-collapse:collapse;font-size:.78rem}
 .wg-inv-tbl th{font-size:.66rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);padding:.35rem .45rem;border-bottom:1px solid var(--bdr);font-weight:800;text-align:left;white-space:nowrap}
 .wg-inv-tbl td{padding:.38rem .45rem;border-bottom:1px solid rgba(148,163,184,.14);vertical-align:middle}

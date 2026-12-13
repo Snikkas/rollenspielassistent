@@ -2093,6 +2093,7 @@ export function renderInvItemCard(it,idx,len,invSecs){
 function renderWeaponCompactTile(w, M){
   const wm=getWeaponRollMeta(w,M), dw=getWeaponDualWieldInfo(w,S);
   const wSub=getWeaponSubtype(w.wType), isRng=w.wType==='ranged', isEq=w.equipped!==false;
+  const col=Boolean(w.collapsed);
   const hasMags=hasActiveMagazines(w);
   const magInfo=hasMags?getWeaponNextShotInfo(w,S):null;
   const linkedAmmo=isRng&&w.ammoId?S.ammos.find(a=>a.id===w.ammoId):null;
@@ -2101,6 +2102,22 @@ function renderWeaponCompactTile(w, M){
   const wName=String(w.name||'').trim()||wSub.label;
   const rollLabel=`${wm.attrKey}${wm.sk?` + ${wm.sk.name}`:''}`;
   const rollTip=esc(`Trefferwurf mit ${wName}\nPool: ${wm.attrKey} ${wm.attrVal}${wm.sk?` ${fmtSign(wm.skBonus)} (${wm.sk.name})`:''} = ${wm.pool}${dw.isDualWield?`\n⚔️ Mehrhändig (${dw.label}): +${dw.dis}N`:''}`);
+  const colBtn=`<button type="button" data-action="toggle-eqitem-collapse" data-kind="weapon" data-id="${w.id}" data-tip="${col?'Waffe ausklappen':'Waffe einklappen'}" aria-expanded="${!col}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0">${col?'▸':'▾'}</button>`;
+  const eqBtn=`<button type="button" data-action="toggle-wp-eq" data-id="${w.id}" data-tip="${isEq?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0 ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓':'○'}</button>`;
+  if(col){
+    return `<article data-eqitem="weapon:${w.id}" class="subcard px-2 py-1.5 flex items-center justify-between gap-1.5 min-w-0 ${isEq?'':'opacity-65'}" ${winStyle}>
+      <div class="flex items-center gap-1.5 min-w-0 flex-1">
+        ${colBtn}
+        ${renderItemBadgeHtml(w,{compact:true})}
+        <span class="text-sm shrink-0">${esc(wSub.icon)}</span>
+        <h4 class="text-xs sm:text-sm font-black leading-tight truncate min-w-0 flex-1" ${colStyle} data-tip="${esc(wName)}">${esc(wName)}</h4>
+      </div>
+      <div class="flex items-center gap-1 shrink-0 tabular">
+        <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Trefferwurf" data-tip="${rollTip}" class="btn btn-pri py-0.5 px-1.5 text-[11px] font-black shrink-0">🎲 ${wm.pool}</button>
+        ${eqBtn}
+      </div>
+    </article>`;
+  }
   const dmgParts=[];
   const addDmg=(lbl,v)=>{const s=String(v??'').trim();if(s&&s!=='0'&&s!=='-')dmgParts.push(`${lbl} ${s}`);};
   addDmg('Schnitt',w.dmgCut);
@@ -2112,18 +2129,19 @@ function renderWeaponCompactTile(w, M){
   const dmgTypeTxt=!isRng?(meleeAttrDmg?getDmgTypeLabel(meleeAttrDmg):''):(rngEffDmgKey?getDmgTypeLabel(rngEffDmgKey,[...(w.customDmg||[]),...(effAmmo?.customDmg||[])]):'');
   const wPool=normDmgPool(w.dmgPool);
   const poolBadge=wPool!=='lp'?`<span class="px-1.5 py-0.2 rounded border border-indigo-400/50 bg-indigo-500/15 text-indigo-200 text-[10px] font-black uppercase">${esc(wPool)}</span>`:'';
-  const handTxt=w.hand==='main'?'🖐️ Haupt':w.hand==='off'?'🤚 Neben':(w.hand==='both'||w.grip==='2h')?'👐 2H':(w.grip==='1h'?'1H':'');
+  const handTxt=w.hand==='main'?'🖐️ Haupt':w.hand==='off'?'🤚 Neben':(w.hand==='both'||w.grip==='2h')?'👐 2H':w.hand==='none'?'🚫 Keine Hand':(w.grip==='1h'?'1H':'');
   const thumbHtml=w.img
     ?`<button type="button" data-action="pick-item-img" data-kind="weapon" data-id="${w.id}" data-tip="Bild ansehen / ändern" class="w-11 h-11 rounded-lg overflow-hidden border bdr-line bg-black/25 shrink-0 p-0 cursor-pointer"><img src="${w.img}" alt="${esc(wName)}" class="w-full h-full object-cover"/></button>`
     :`<div class="w-10 h-10 rounded-lg border bdr-line bg-black/25 flex items-center justify-center text-lg shrink-0">${esc(wSub.icon)}</div>`;
 
   return `<article data-eqitem="weapon:${w.id}" class="subcard p-2.5 flex flex-col justify-between gap-2 min-w-0 ${isEq?'':'opacity-65'}" ${winStyle}>
     <div class="flex items-start gap-2 min-w-0">
+      ${colBtn}
       ${thumbHtml}
       <div class="min-w-0 flex-1">
         <div class="flex items-start justify-between gap-1 min-w-0">
           <div class="flex items-center gap-1.5 min-w-0 flex-1">${renderItemBadgeHtml(w,{compact:true})}<h4 class="text-sm font-black leading-tight truncate" ${colStyle} data-tip="${esc(wName)}">${esc(wName)}</h4></div>
-          <button type="button" data-action="toggle-wp-eq" data-id="${w.id}" data-tip="${isEq?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0 ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓':'○'}</button>
+          ${eqBtn}
         </div>
         <div class="flex flex-wrap items-center gap-1 mt-0.5 text-[10px] t-mut">
           <span>${esc(wSub.label)}</span>
@@ -2188,10 +2206,29 @@ function renderAmmoCompactTile(am){
 
 function renderArmorCompactTile(ar, M){
   const isSh=isArmorShield(ar), isEq=ar.equipped!==false;
+  const col=Boolean(ar.collapsed);
   const colStyle=ar.color?`style="color:${esc(ar.color)}"`:'', winStyle=cardColorStyle(ar);
   const name=String(ar.name||'').trim()||(isSh?'Schild':'Rüstung');
   const evGrp=evalEqStatVal(ar.grp,M,S), evMrs=evalEqStatVal(ar.mentalProt,M,S), evCut=evalEqStatVal(ar.protCut,M,S), evPrc=evalEqStatVal(ar.protPierce,M,S), evImp=evalEqStatVal(ar.protImpact,M,S);
   const sm=isSh?getShieldRollMeta(ar,M):null;
+  const colBtn=`<button type="button" data-action="toggle-eqitem-collapse" data-kind="armor" data-id="${ar.id}" data-tip="${col?(isSh?'Schild ausklappen':'Rüstung ausklappen'):(isSh?'Schild einklappen':'Rüstung einklappen')}" aria-expanded="${!col}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0">${col?'▸':'▾'}</button>`;
+  const eqBtn=`<button type="button" data-action="toggle-ar-eq" data-id="${ar.id}" data-tip="${isEq?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0 ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓':'○'}</button>`;
+  if(col){
+    return `<article data-eqitem="armor:${ar.id}" class="subcard px-2 py-1.5 flex items-center justify-between gap-1.5 min-w-0 ${isSh?'border-cyan-400/40':'border-emerald-500/30'} ${isEq?'':'opacity-65'}" ${winStyle}>
+      <div class="flex items-center gap-1.5 min-w-0 flex-1">
+        ${colBtn}
+        ${renderItemBadgeHtml(ar,{compact:true})}
+        <span class="text-sm shrink-0">🛡️</span>
+        <h4 class="text-xs sm:text-sm font-black leading-tight truncate min-w-0 flex-1" ${colStyle} data-tip="${esc(name)}">${esc(name)}</h4>
+      </div>
+      <div class="flex items-center gap-1 shrink-0 tabular">
+        <span class="px-1.5 py-0.2 rounded border border-emerald-400/45 bg-emerald-500/15 text-emerald-300 text-[10px] font-black">${esc(fmtArmorPillStat(evGrp,'gRP '))}</span>
+        ${isSh&&sm?`<button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="Blocken mit ${esc(name)} (${sm.pool})" class="btn py-0.5 px-1.5 text-[11px] font-black border-cyan-400/60 bg-cyan-500/20 text-cyan-200 shrink-0">🧱 ${sm.pool}</button>`:''}
+        ${eqBtn}
+      </div>
+    </article>`;
+  }
+  const shHandTxt=isSh?(ar.hand==='main'?'🖐️ Haupt':ar.hand==='off'?'🤚 Neben':ar.hand==='both'?'👐 2H':ar.hand==='none'?'🚫 Keine Hand':''):'';
   const thumbHtml=ar.img
     ?`<button type="button" data-action="pick-item-img" data-kind="armor" data-id="${ar.id}" data-tip="Bild ansehen / ändern" class="w-10 h-10 rounded-lg overflow-hidden border bdr-line bg-black/25 shrink-0 p-0 cursor-pointer"><img src="${ar.img}" alt="${esc(name)}" class="w-full h-full object-cover"/></button>`
     :`<div class="w-9 h-9 rounded-lg border bdr-line bg-black/25 flex items-center justify-center text-base shrink-0">🛡️</div>`;
@@ -2203,16 +2240,18 @@ function renderArmorCompactTile(ar, M){
 
   return `<article data-eqitem="armor:${ar.id}" class="subcard p-2.5 flex flex-col justify-between gap-2 min-w-0 ${isSh?'border-cyan-400/40':'border-emerald-500/30'} ${isEq?'':'opacity-65'}" ${winStyle}>
     <div class="flex items-start gap-2 min-w-0">
+      ${colBtn}
       ${thumbHtml}
       <div class="min-w-0 flex-1">
         <div class="flex items-start justify-between gap-1">
           <div class="flex items-center gap-1.5 min-w-0 flex-1">${renderItemBadgeHtml(ar,{compact:true})}<h4 class="text-sm font-black leading-tight truncate" ${colStyle}>${esc(name)}</h4></div>
-          <button type="button" data-action="toggle-ar-eq" data-id="${ar.id}" data-tip="${isEq?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0 ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓':'○'}</button>
+          ${eqBtn}
         </div>
         <div class="flex flex-wrap items-center gap-1 mt-1 tabular">
           <span class="px-1.5 py-0.2 rounded border border-emerald-400/45 bg-emerald-500/15 text-emerald-300 text-[10px] font-black">${esc(fmtArmorPillStat(evGrp,'gRP '))}</span>
           ${(evMrs.val||evMrs.isFormula)?`<span class="px-1.5 py-0.2 rounded border border-indigo-400/45 bg-indigo-500/15 text-indigo-300 text-[10px] font-black">🧠 ${esc(fmtArmorPillStat(evMrs,'mRP '))}</span>`:''}
           ${isSh&&sm?`<span class="px-1.5 py-0.2 rounded border border-cyan-400/45 bg-cyan-500/15 text-cyan-200 text-[10px] font-black">🧱 ${esc(formatBlockModShort(sm.blockMod))}</span>`:''}
+          ${shHandTxt?`<span class="px-1.5 py-0.2 rounded border bdr-line bg-black/25 text-[10px] font-bold">${shHandTxt}</span>`:''}
         </div>
       </div>
     </div>
@@ -2408,7 +2447,7 @@ export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH,compa
   const M=calcActiveMods();
   const hdrCommon=(titleHtml,rightAddHtml)=>`<div class="flex flex-wrap items-center justify-between gap-2 ${meta.collapsed?'':'border-b bdr-line pb-2'}">
     <div class="flex items-center gap-1.5 min-w-0 flex-1">
-      ${!compact?`<button type="button" data-action="toggle-eqsec-collapse" data-sec="${secKey}" data-tip="${meta.collapsed?'Kategorie ausklappen':'Kategorie einklappen'}" aria-expanded="${!meta.collapsed}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${meta.collapsed?'▸':'▾'}</button>`:''}
+      <button type="button" data-action="toggle-eqsec-collapse" data-sec="${secKey}" data-tip="${meta.collapsed?'Kategorie ausklappen':'Kategorie einklappen'}" aria-expanded="${!meta.collapsed}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${meta.collapsed?'▸':'▾'}</button>
       ${renderItemBadgeHtml(meta)}
       <h3 class="text-sm sm:text-base font-extrabold truncate" ${colStyle}>${titleHtml}</h3>
     </div>
@@ -2432,17 +2471,17 @@ export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH,compa
   if(secKey==='weapons'){
     return `<section data-eqsec="weapons" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
       ${hdrCommon(`⚔️ Waffen (${S.weapons.length})${handInfo.hasConflict?`<span class="ml-1.5 px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-300 text-[10px] font-black tabular" data-tip="${esc(handInfo.itemsSummary+'\n'+handInfo.hint)}">✋ ${handInfo.totalHands}H</span>`:''}`,renderAddWeaponDropdown('eq-add-weapon:sec','btn py-1 px-2 text-xs',true))}
-      ${compact
+      ${meta.collapsed?'':(compact
         ?`${renderHandWarnBanner(true)}${!S.weapons.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Waffen eingetragen.</div>`:`<div class="wg-compact-wp-grid">${S.weapons.map(w=>renderWeaponCompactTile(w,M)).join('')}</div>`}`
-        :(!meta.collapsed?`${renderHandWarnBanner(false)}${!S.weapons.length?`<div class="py-4 text-center text-xs t-mut">Noch keine Waffen eingetragen.</div>`:`<div class="space-y-2.5">${S.weapons.map((w,i)=>renderWeaponCard(w,i,S.weapons.length)).join('')}</div>`}`:'')}
+        :`${renderHandWarnBanner(false)}${!S.weapons.length?`<div class="py-4 text-center text-xs t-mut">Noch keine Waffen eingetragen.</div>`:`<div class="space-y-2.5">${S.weapons.map((w,i)=>renderWeaponCard(w,i,S.weapons.length)).join('')}</div>`}`)}
     </section>`;
   }
   if(secKey==='ammos'){
     return `<section data-eqsec="ammos" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
       ${hdrCommon(`<span class="${meta.color?'':'text-amber-400'}">🎯 Munition (${S.ammos.length})</span>`,`<button type="button" data-action="add-ammo" class="btn border-amber-400/60 text-amber-400 py-1 px-2 text-xs">+ Munition</button>`)}
-      ${compact
+      ${meta.collapsed?'':(compact
         ?(!S.ammos.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Munition eingetragen.</div>`:`<div class="wg-compact-wp-grid">${S.ammos.map(am=>renderAmmoCompactTile(am)).join('')}</div>`)
-        :(!meta.collapsed?(!S.ammos.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Munition. „+ Munition“ legt einen Eintrag an.</div>`:`<div class="space-y-2.5">${S.ammos.map((am,i)=>renderAmmoCard(am,i,S.ammos.length)).join('')}</div>`):'')}
+        :(!S.ammos.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Munition. „+ Munition“ legt einen Eintrag an.</div>`:`<div class="space-y-2.5">${S.ammos.map((am,i)=>renderAmmoCard(am,i,S.ammos.length)).join('')}</div>`))}
     </section>`;
   }
   if(secKey==='armors'){
@@ -2452,9 +2491,9 @@ export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH,compa
     const mRsBadge=mRs.total?`<span id="eqMentalArmorPill" data-tip="${esc(mRs.tip)}" class="ml-1.5 px-2 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-300 text-[11px] font-black cursor-help tabular">🧠 mRP ${mRs.total}</span>`:`<span id="eqMentalArmorPill" class="hidden"></span>`;
     return `<section data-eqsec="armors" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
       ${hdrCommon(`<span class="${meta.color?'':'text-emerald-400'}">🛡️ Rüstungen &amp; Schilde (${S.armors.length})</span>${shieldPill}${mRsBadge}`,renderAddArmorDropdown('eq-add-armor:sec','btn border-emerald-400/60 text-emerald-400 py-1 px-2 text-xs',true,'+ Rüstung ▾'))}
-      ${compact
+      ${meta.collapsed?'':(compact
         ?`${handInfo.hasShield?renderHandWarnBanner(true):''}${!S.armors.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Rüstungen oder Schilde eingetragen.</div>`:`<div class="wg-compact-ar-grid">${S.armors.map(ar=>renderArmorCompactTile(ar,M)).join('')}</div>`}`
-        :(!meta.collapsed?`${handInfo.hasShield?renderHandWarnBanner(true):''}${!S.armors.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Rüstungen oder Schilde eingetragen.</div>`:`<div class="space-y-2.5">${S.armors.map((ar,i)=>renderArmorCard(ar,i,S.armors.length,hzNames)).join('')}</div>`}`:'')}
+        :`${handInfo.hasShield?renderHandWarnBanner(true):''}${!S.armors.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Rüstungen oder Schilde eingetragen.</div>`:`<div class="space-y-2.5">${S.armors.map((ar,i)=>renderArmorCard(ar,i,S.armors.length,hzNames)).join('')}</div>`}`)}
     </section>`;
   }
   const invSecs=Array.isArray(S.invSections)?S.invSections:[];
@@ -2466,10 +2505,10 @@ export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH,compa
   const eqNotesPlain=stripHtml(S.equipNotes||'').replace(/\s+/g,' ').trim();
   return `<section data-eqsec="inventory" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
     ${hdrCommon(`🎒 Inventar (${S.inventory.length})`,invRightBtns)}
-    ${compact
+    ${meta.collapsed?'':(compact
       ?`${!hasInvSec?renderInvTable(S.inventory,true):`<div class="space-y-2.5">${rootInvSecs.map((sec,sIdx)=>renderInvSection(sec,sIdx,rootInvSecs.length,0,true)).join('')}</div>${unsecInvItems.length?`<div class="subcard p-2.5 space-y-1.5"><div class="text-xs font-extrabold t-mut">Ohne Beutel (${unsecInvItems.length})</div>${renderInvTable(unsecInvItems,true)}</div>`:''}`}
         ${eqNotesPlain?`<div class="subcard p-2.5 space-y-1"><div class="text-[11px] font-extrabold t-mut">📝 Notizen</div><div class="text-xs rtf-box">${toRtfHtml(S.equipNotes)}</div></div>`:''}`
-      :(!meta.collapsed?`${!hasInvSec?renderInvTable(S.inventory,false):`<div class="pw-sec-list space-y-2">${rootInvSecs.map((sec,sIdx)=>renderInvSecSlot('',sec.id)+renderInvSection(sec,sIdx,rootInvSecs.length,0,false)).join('')}${renderInvSecSlot('','')}</div>${unsecInvItems.length?`<div data-inv-sec="" class="subcard p-2.5 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2 px-1"><h4 class="text-xs font-extrabold t-mut">Gegenstände ohne Beutel (${unsecInvItems.length})</h4><span class="hidden md:inline text-[11px] t-mut">Hierher ziehen zum Herauslösen</span></div>${renderInvTable(unsecInvItems,false)}</div>`:`<div data-inv-sec="" class="subcard border-dashed text-center py-3 text-xs t-mut">Ohne Beutel – Gegenstände hierher ziehen oder im ⋮-Menü „Ohne Beutel“ wählen</div>`}`}
+      :`${!hasInvSec?renderInvTable(S.inventory,false):`<div class="pw-sec-list space-y-2">${rootInvSecs.map((sec,sIdx)=>renderInvSecSlot('',sec.id)+renderInvSection(sec,sIdx,rootInvSecs.length,0,false)).join('')}${renderInvSecSlot('','')}</div>${unsecInvItems.length?`<div data-inv-sec="" class="subcard p-2.5 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2 px-1"><h4 class="text-xs font-extrabold t-mut">Gegenstände ohne Beutel (${unsecInvItems.length})</h4><span class="hidden md:inline text-[11px] t-mut">Hierher ziehen zum Herauslösen</span></div>${renderInvTable(unsecInvItems,false)}</div>`:`<div data-inv-sec="" class="subcard border-dashed text-center py-3 text-xs t-mut">Ohne Beutel – Gegenstände hierher ziehen oder im ⋮-Menü „Ohne Beutel“ wählen</div>`}`}
       <div class="subcard p-2.5 sm:p-3 space-y-2 rtf-wrap min-w-0">
         <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
           <button type="button" data-action="toggle-t5-sec" data-sec="equipNotes" aria-expanded="${!eqNotesCol}" class="t1-hdr-title flex-1 min-w-0">
@@ -2481,7 +2520,7 @@ export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH,compa
         </div>
         ${eqNotesCol&&eqNotesPlain?`<div class="text-[11px] t-mut truncate sm:hidden">${esc(eqNotesPlain.slice(0,80))}</div>`:''}
         ${!eqNotesCol?`<div contenteditable="true" data-bind-rtf="equipNotes" data-boxh="bio:equipNotes" ${eqH} data-ph="Notizen" class="inp w-full autogrow rtf-box">${toRtfHtml(S.equipNotes)}</div>`:''}
-      </div>`:'')}
+      </div>`)}
   </section>`;
 }
 
