@@ -614,6 +614,146 @@ export function extractDashboardGroupEntry(groupWid, kind, id) {
   return true;
 }
 
+export function extractDashboardGroupEntryAt(groupWid, kind, id, opts = {}) {
+  const lay = getTabLayout('attributes', S);
+  const grpIdx = lay.items.findIndex(x => x && x.id === groupWid && isDashboardGroupId(x.id));
+  if (grpIdx < 0) return false;
+  const grp = lay.items[grpIdx];
+  if (!Array.isArray(grp.entries)) return false;
+  const eIdx = grp.entries.findIndex(e => e && e.kind === kind && e.id === id);
+  if (eIdx < 0) return false;
+  const obj = resolveDashboardEntryObj(kind, id, S);
+  const entryName = String(obj?.name || '').trim() || (kind === 'skill' ? 'Fertigkeit' : (kind === 'augment' ? 'Augment' : 'Kraft'));
+  grp.entries.splice(eIdx, 1);
+
+  lay.trackRows = true;
+  lay.freeGrid = true;
+  (Array.isArray(opts.others) ? opts.others : []).forEach((bx) => {
+    const it = lay.items.find((x) => x && x.id === bx.id);
+    if (!it || (it.rowSpan > 0 && it.rowStart > 0)) return;
+    it.rowStart = clampWidgetRowStart(bx.rowStart);
+    it.rowSpan = clampWidgetRowSpan(bx.rowSpan);
+    it.colStart = it.span >= WG_COLS ? 0 : clampWidgetColStart(bx.colStart, it.span);
+  });
+
+  const wid = makeDashboardPinId(kind, id);
+  const wSpan = clampWidgetSpan(opts.span || 8, 4);
+  const colStart = wSpan >= WG_COLS ? 0 : clampWidgetColStart(opts.snapCol || 1, wSpan);
+  const rowStart = clampWidgetRowStart(opts.snapRow || nextDashboardTrackRow(lay));
+  const rowSpan = clampWidgetRowSpan(opts.rowSpan || 4);
+  const existing = lay.items.find(x => x && x.id === wid);
+  if (existing) {
+    existing.span = wSpan;
+    existing.colStart = colStart;
+    existing.rowStart = rowStart;
+    existing.rowSpan = rowSpan;
+    existing.visible = true;
+    existing.collapsed = false;
+  } else {
+    lay.items.splice(grpIdx + 1, 0, {
+      id: wid,
+      span: wSpan,
+      colStart,
+      rowStart,
+      rowSpan,
+      height: 0,
+      mode: 'view',
+      visible: true,
+      collapsed: false
+    });
+  }
+
+  if (!getValidGroupEntries(grp, S).length) {
+    const curGIdx = lay.items.indexOf(grp);
+    if (curGIdx >= 0) lay.items.splice(curGIdx, 1);
+  }
+  save();
+  hooks.renderMain?.();
+  toast(`🔓 „${entryName}“ als eigenes Mini-Widget herausgelöst.`);
+  return true;
+}
+
+export function transferDashboardGroupEntry(sourceGroupWid, kind, id, targetWid) {
+  if (!sourceGroupWid || !targetWid || sourceGroupWid === targetWid) return false;
+  if (!isDashboardGroupId(sourceGroupWid) || !isDashboardMergeableId(targetWid)) return false;
+  const lay = getTabLayout('attributes', S);
+  const srcGrp = lay.items.find(x => x && x.id === sourceGroupWid);
+  const tgtIdx = lay.items.findIndex(x => x && x.id === targetWid);
+  if (!srcGrp || !Array.isArray(srcGrp.entries) || tgtIdx < 0) return false;
+  const eIdx = srcGrp.entries.findIndex(e => e && e.kind === kind && e.id === id);
+  if (eIdx < 0) return false;
+  const obj = resolveDashboardEntryObj(kind, id, S);
+  if (!obj) return false;
+  const entryName = String(obj.name || '').trim() || (kind === 'skill' ? 'Fertigkeit' : (kind === 'augment' ? 'Augment' : 'Kraft'));
+  const [movedEntry] = srcGrp.entries.splice(eIdx, 1);
+  const tgt = lay.items[tgtIdx];
+
+  if (isDashboardGroupId(tgt.id)) {
+    if (!Array.isArray(tgt.entries)) tgt.entries = [];
+    if (!tgt.entries.some(e => e && e.kind === kind && e.id === id)) {
+      tgt.entries.push({ kind, id: String(id), expanded: Boolean(movedEntry.expanded) });
+    }
+    tgt.collapsed = false;
+    tgt.visible = true;
+    if (!getValidGroupEntries(srcGrp, S).length) {
+      const sIdx = lay.items.indexOf(srcGrp);
+      if (sIdx >= 0) lay.items.splice(sIdx, 1);
+    }
+    save();
+    hooks.renderMain?.();
+    toast(`📂 „${entryName}“ in „${tgt.title || inferDashboardGroupTitle(tgt.entries)}“ verschoben.`);
+    return true;
+  }
+
+  const tgtPin = parseDashboardPinId(tgt.id);
+  if (!tgtPin || !resolveDashboardEntryObj(tgtPin.kind, tgtPin.id, S)) {
+    srcGrp.entries.splice(eIdx, 0, movedEntry);
+    return false;
+  }
+  const merged = [{ kind: tgtPin.kind, id: tgtPin.id, expanded: false }];
+  if (!(tgtPin.kind === kind && tgtPin.id === id)) {
+    merged.push({ kind, id: String(id), expanded: Boolean(movedEntry.expanded) });
+  }
+  const grpSpan = Math.max(clampWidgetSpan(tgt.span || 8, 4), 12);
+  const grpItem = {
+    id: `pin_grp:${uid()}`,
+    span: grpSpan,
+    colStart: clampWidgetColStart(tgt.colStart || 0, grpSpan),
+    rowStart: tgt.rowStart || 0,
+    rowSpan: tgt.rowSpan || 0,
+    height: 0,
+    mode: 'view',
+    visible: true,
+    collapsed: false,
+    title: inferDashboardGroupTitle(merged),
+    entries: merged
+  };
+  lay.items[tgtIdx] = grpItem;
+  if (!getValidGroupEntries(srcGrp, S).length) {
+    const sIdx = lay.items.indexOf(srcGrp);
+    if (sIdx >= 0) lay.items.splice(sIdx, 1);
+  }
+  save();
+  hooks.renderMain?.();
+  toast(`📂 Neue Gruppe „${grpItem.title}“ erstellt (${merged.length} Einträge).`);
+  return true;
+}
+
+export function reorderDashboardGroupEntry(groupWid, kind, id, targetIndex) {
+  const lay = getTabLayout('attributes', S);
+  const grp = lay.items.find(x => x && x.id === groupWid && isDashboardGroupId(x.id));
+  if (!grp || !Array.isArray(grp.entries)) return false;
+  grp.entries = getValidGroupEntries(grp, S);
+  const fromIdx = grp.entries.findIndex(e => e && e.kind === kind && e.id === id);
+  const toIdx = Math.max(0, Math.min(grp.entries.length - 1, Number(targetIndex)));
+  if (fromIdx < 0 || fromIdx === toIdx) return false;
+  const [moved] = grp.entries.splice(fromIdx, 1);
+  grp.entries.splice(toIdx, 0, moved);
+  save();
+  hooks.renderMain?.();
+  return true;
+}
+
 export function removeDashboardGroupEntry(groupWid, kind, id) {
   const lay = getTabLayout('attributes', S);
   const grpIdx = lay.items.findIndex(x => x && x.id === groupWid && isDashboardGroupId(x.id));
@@ -2083,7 +2223,273 @@ function commitTrackPlacement(tabId, wid, snapCol, snapRow, rowSpan, others, ori
   save();
   hooks.renderMain?.();
 }
+function handleDashGroupRowDragPointerDown(e) {
+  if (e.button > 0 || e.pointerType === 'touch') return false;
+  if (e.target?.closest?.('button,a,input,select,textarea,label,[data-action],[contenteditable="true"],.wg-resize-x,.wg-resize-b')) return false;
+  const handle = e.target?.closest?.('[data-dash-grp-drag="1"]');
+  if (!handle) return false;
+  const sourceGroupWid = String(handle.dataset.grpid || '');
+  const kind = String(handle.dataset.kind || '');
+  const id = String(handle.dataset.id || '');
+  const rowTitle = String(handle.dataset.title || '').trim() || 'Eintrag';
+  const rowEl = handle.closest('.dash-grp-row');
+  const wgItem = handle.closest('.wg-item');
+  const grid = wgItem?.closest('.wg-grid');
+  if (!sourceGroupWid || !kind || !id || !rowEl || !wgItem || !grid) return false;
+  if (String(grid.dataset.wgGrid || '') !== 'attributes' || !isDashboardGroupId(sourceGroupWid)) return false;
+  const srcGrpItem = getWidgetItem('attributes', sourceGroupWid, S);
+  if (!srcGrpItem) return false;
+
+  e.preventDefault();
+  e.stopPropagation();
+
+  const defs = getTabWidgetDefs('attributes', S);
+  const defById = new Map(defs.map((d) => [d.id, d]));
+  const metrics = trackMetrics(grid);
+  const allBoxes = [...grid.querySelectorAll(':scope > .wg-item')].map((el) => itemTrackBox(el, metrics)).filter((b) => b.id);
+  const sourceEntryCount = getValidGroupEntries(srcGrpItem, S).length;
+  const overlapBoxes = sourceEntryCount <= 1 ? allBoxes.filter((b) => b.id !== sourceGroupWid) : allBoxes;
+  const rowEls = [...wgItem.querySelectorAll('.dash-grp-row')];
+  const fromIdx = rowEls.indexOf(rowEl);
+  const mergeCandidates = [...grid.querySelectorAll(':scope > .wg-item')]
+    .filter((el) => {
+      const cid = String(el.dataset.wgId || '');
+      return cid && cid !== sourceGroupWid && isDashboardMergeableId(cid);
+    })
+    .map((el) => ({ id: String(el.dataset.wgId || ''), el }));
+
+  const extractSpan = 8;
+  const extractRowSpan = 4;
+  const kindIcon = kind === 'skill' ? '🎯' : (kind === 'augment' ? '🔸' : '✨');
+
+  let ghost = null;
+  let ghostBadge = null;
+  let floatCard = null;
+  let floatSub = null;
+  let mounted = false;
+  let scrollRaf = 0;
+  let lastClientY = e.clientY;
+  let curMode = 'none';
+  let curMergeTargetId = '';
+  let curMergeEl = null;
+  let curReorderEl = null;
+  let curReorderToIdx = -1;
+  let curSnapCol = 1;
+  let curSnapRow = 1;
+  let curBlocked = false;
+
+  const clearMergeHighlight = () => {
+    if (curMergeEl) {
+      curMergeEl.classList.remove('wg-merge-target');
+      curMergeEl = null;
+    }
+    curMergeTargetId = '';
+  };
+  const clearReorderHighlight = () => {
+    if (curReorderEl) {
+      curReorderEl.classList.remove('is-drop-before', 'is-drop-after');
+      curReorderEl = null;
+    }
+    curReorderToIdx = -1;
+  };
+  const tickAutoScroll = () => {
+    if (!_dragState) return;
+    const edge = 76;
+    if (lastClientY < edge) window.scrollBy(0, -12);
+    else if (lastClientY > window.innerHeight - edge) window.scrollBy(0, 12);
+    scrollRaf = requestAnimationFrame(tickAutoScroll);
+  };
+  const mountDragUi = () => {
+    if (mounted) return;
+    mounted = true;
+    ghost = document.createElement('div');
+    ghost.className = 'wg-snap-ghost is-live';
+    ghost.innerHTML = `<div class="wg-snap-badge"></div>`;
+    ghostBadge = ghost.querySelector('.wg-snap-badge');
+    grid.appendChild(ghost);
+    floatCard = document.createElement('div');
+    floatCard.className = 'wg-drag-float';
+    floatCard.innerHTML = `<span>⠿ ${kindIcon} ${esc(rowTitle)}</span><small>🔓 Herauslösen</small>`;
+    floatSub = floatCard.querySelector('small');
+    floatCard.style.maxWidth = '320px';
+    document.body.appendChild(floatCard);
+    grid.classList.add('wg-grid-dragging');
+    rowEl.classList.add('is-dragging');
+    scrollRaf = requestAnimationFrame(tickAutoScroll);
+  };
+
+  const updateTarget = (clientX, clientY) => {
+    lastClientY = clientY;
+    if (!mounted) return;
+    floatCard.style.left = `${Math.round(clientX + 14)}px`;
+    floatCard.style.top = `${Math.round(clientY - 14)}px`;
+    const gRect = grid.getBoundingClientRect();
+
+    // 1) Prüfen, ob über einem anderen zusammenlegbaren Widget/Gruppe
+    let hitCand = null;
+    for (const c of mergeCandidates) {
+      const cr = c.el.getBoundingClientRect();
+      if (clientX >= cr.left && clientX <= cr.right && clientY >= cr.top && clientY <= cr.bottom) {
+        hitCand = { ...c, rect: cr };
+        break;
+      }
+    }
+    if (hitCand) {
+      clearReorderHighlight();
+      if (curMergeEl && curMergeEl !== hitCand.el) curMergeEl.classList.remove('wg-merge-target');
+      curMergeEl = hitCand.el;
+      curMergeEl.classList.add('wg-merge-target');
+      curMergeTargetId = hitCand.id;
+      curMode = 'merge';
+      curBlocked = false;
+      ghost.style.display = '';
+      ghost.style.left = `${Math.round(hitCand.rect.left - gRect.left)}px`;
+      ghost.style.top = `${Math.round(hitCand.rect.top - gRect.top)}px`;
+      ghost.style.width = `${Math.round(hitCand.rect.width)}px`;
+      ghost.style.height = `${Math.round(hitCand.rect.height)}px`;
+      ghost.classList.remove('is-blocked', 'is-insert');
+      ghost.classList.add('is-merge');
+      const tTitle = defById.get(hitCand.id)?.title || 'Gruppe';
+      ghostBadge.textContent = isDashboardGroupId(hitCand.id)
+        ? `📂 In „${tTitle}“ ablegen`
+        : `📂 Mit „${tTitle}“ zu Gruppe zusammenlegen`;
+      floatSub.textContent = '📂 Ablegen';
+      return;
+    }
+
+    clearMergeHighlight();
+    ghost.classList.remove('is-merge');
+
+    // 2) Prüfen, ob noch innerhalb des eigenen Gruppen-Widgets (Umsortieren)
+    const srcRect = wgItem.getBoundingClientRect();
+    if (clientX >= srcRect.left && clientX <= srcRect.right && clientY >= srcRect.top && clientY <= srcRect.bottom) {
+      ghost.style.display = 'none';
+      if (rowEls.length > 1 && fromIdx >= 0) {
+        let targetIdx = -1;
+        let isAfter = false;
+        let bestDist = Infinity;
+        rowEls.forEach((rEl, idx) => {
+          const rr = rEl.getBoundingClientRect();
+          const mid = rr.top + rr.height / 2;
+          const dist = Math.abs(clientY - mid);
+          if (dist < bestDist) {
+            bestDist = dist;
+            targetIdx = idx;
+            isAfter = clientY > mid;
+          }
+        });
+        if (targetIdx >= 0) {
+          const insertBeforeIdx = targetIdx + (isAfter ? 1 : 0);
+          const toIdx = fromIdx < insertBeforeIdx ? insertBeforeIdx - 1 : insertBeforeIdx;
+          if (toIdx !== fromIdx) {
+            clearReorderHighlight();
+            curReorderEl = rowEls[targetIdx];
+            curReorderEl.classList.add(isAfter ? 'is-drop-after' : 'is-drop-before');
+            curReorderToIdx = toIdx;
+            curMode = 'reorder';
+            curBlocked = false;
+            floatSub.textContent = '↕ Umsortieren';
+            return;
+          }
+        }
+      }
+      clearReorderHighlight();
+      curMode = 'none';
+      curBlocked = false;
+      floatSub.textContent = 'Nach außen ziehen';
+      return;
+    }
+
+    // 3) Außerhalb der Gruppe -> als eigenes Mini-Widget aufs Dashboard-Grid herauslösen
+    clearReorderHighlight();
+    ghost.style.display = '';
+    const rowPx = Math.max(8, parseFloat(getComputedStyle(grid).getPropertyValue('--wg-row-px')) || metrics.rowPx);
+    const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
+    const colPitch = Math.max(8, (gRect.width - gap * (WG_COLS - 1)) / WG_COLS);
+    const maxStart = Math.max(1, WG_COLS - extractSpan + 1);
+    const estW = extractSpan * colPitch + Math.max(0, extractSpan - 1) * gap;
+    const relLeft = clientX - gRect.left - estW / 2;
+    const snapCol = Math.max(1, Math.min(maxStart, Math.round(relLeft / (colPitch + gap) + 1)));
+    const relTop = clientY - gRect.top - (extractRowSpan * rowPx) / 2;
+    const rawRow = Math.max(1, Math.min(400, Math.round(relTop / rowPx) + 1));
+    const allowOverlap = layoutPrefs().allowOverlap;
+    const endCol = snapCol + extractSpan - 1;
+    const overlapsAt = (row) => overlapBoxes.some((b) => tracksOverlap({ colStart: snapCol, colEnd: endCol, rowStart: row, rowEnd: row + extractRowSpan - 1 }, b));
+    let placeRow = rawRow;
+    let blocked = false;
+    if (!allowOverlap && overlapsAt(rawRow)) {
+      let cleared = false;
+      for (let d = 1; d <= 3 && !cleared; d++) {
+        if (!overlapsAt(rawRow + d)) { placeRow = rawRow + d; cleared = true; }
+        else if (rawRow - d >= 1 && !overlapsAt(rawRow - d)) { placeRow = rawRow - d; cleared = true; }
+      }
+      if (!cleared) blocked = true;
+    }
+    curMode = 'extract';
+    curBlocked = blocked;
+    curSnapCol = snapCol;
+    curSnapRow = placeRow;
+    ghost.style.left = `${Math.round((snapCol - 1) * (colPitch + gap))}px`;
+    ghost.style.width = `${Math.round(estW)}px`;
+    ghost.style.top = `${Math.round((placeRow - 1) * rowPx)}px`;
+    ghost.style.height = `${Math.round(extractRowSpan * rowPx)}px`;
+    ghost.classList.toggle('is-blocked', blocked);
+    ghost.classList.toggle('is-insert', !blocked);
+    ghostBadge.textContent = blocked
+      ? 'Belegt – auf freie Stelle ziehen'
+      : `🔓 Herauslösen · Spalte ${snapCol}–${endCol} · Zeile ${placeRow}`;
+    floatSub.textContent = blocked ? 'Belegt' : '🔓 Herauslösen';
+  };
+
+  _dragState = { tabId: 'attributes', wid: sourceGroupWid, startX: e.clientX, startY: e.clientY, moved: false };
+  const onMove = (ev) => {
+    if (!_dragState) return;
+    if (!_dragState.moved && (Math.abs(ev.clientX - _dragState.startX) > 4 || Math.abs(ev.clientY - _dragState.startY) > 4)) {
+      _dragState.moved = true;
+      mountDragUi();
+    }
+    if (_dragState.moved) updateTarget(ev.clientX, ev.clientY);
+  };
+  const onUp = () => {
+    cancelAnimationFrame(scrollRaf);
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    const st = _dragState;
+    const mode = curMode;
+    const mergeId = curMergeTargetId;
+    const reorderIdx = curReorderToIdx;
+    const snapCol = curSnapCol;
+    const snapRow = curSnapRow;
+    const blocked = curBlocked;
+    clearMergeHighlight();
+    clearReorderHighlight();
+    _dragState = null;
+    if (mounted) {
+      grid.classList.remove('wg-grid-dragging');
+      rowEl.classList.remove('is-dragging');
+      ghost?.remove();
+      floatCard?.remove();
+    }
+    if (!st || !st.moved) return;
+    if (mode === 'merge' && mergeId) {
+      transferDashboardGroupEntry(sourceGroupWid, kind, id, mergeId);
+    } else if (mode === 'reorder' && reorderIdx >= 0) {
+      reorderDashboardGroupEntry(sourceGroupWid, kind, id, reorderIdx);
+    } else if (mode === 'extract' && !blocked) {
+      extractDashboardGroupEntryAt(sourceGroupWid, kind, id, { snapCol, snapRow, span: extractSpan, rowSpan: extractRowSpan, others: allBoxes });
+    } else if (mode === 'extract' && blocked) {
+      toast('Platz ist belegt. Zieh auf eine freie Stelle oder erlaube Überlappung im Zahnrad.');
+    }
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+  return true;
+}
+
 export function handleWgDragPointerDown(e) {
+  if (handleDashGroupRowDragPointerDown(e)) return true;
   if (e.button > 0) return false;
   if (e.target?.closest?.('button,a,input,select,textarea,label,[data-action],[contenteditable="true"],.wg-resize-x,.wg-resize-b')) return false;
   const heading = e.target?.closest?.('h2, h3, h4');

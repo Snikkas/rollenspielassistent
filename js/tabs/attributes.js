@@ -1098,10 +1098,7 @@ export function tplAttributes(){
         </div>
         ${gearCtrl}
       </div>
-      <div class="space-y-1 text-xs min-w-0">
-        <div class="text-[11px] t-mut tabular">Pool: <strong class="text-acc">${esc(attrKey)} ${bm.av} ${fmtSign(bm.effB)} = ${bm.pool}</strong></div>
-        ${noteTxt?`<div class="text-xs leading-snug break-words">${esc(noteTxt)}</div>`:''}
-      </div>
+      ${noteTxt?`<div class="text-xs leading-snug break-words min-w-0">${esc(noteTxt)}</div>`:''}
       <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-white/10">
         <button type="button" data-action="roll-skill" data-id="${esc(sk.id)}" data-tip="${esc(bm.tip)}" class="btn btn-pri py-1 px-2.5 text-xs font-black tabular whitespace-nowrap">🎲 Würfeln <span class="px-1.5 py-0.2 rounded bg-black/25 text-[11px]">${bm.pool}</span></button>
         <button type="button" data-action="jump-to-skill" data-id="${esc(sk.id)}" data-tip="Zur Fertigkeit im Fertigkeiten-Tab öffnen (behält deinen eingestellten Ansichts-/Bearbeitungsmodus bei)" class="btn py-1 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap opacity-90 hover:opacity-100">↗ Zur Fertigkeit</button>
@@ -1147,13 +1144,13 @@ export function tplAttributes(){
         const attrKey=sk.linkedAttr||'PR';
         const noteTxt=String(sk.notes||'').trim();
         const exp=Boolean(e.expanded);
-        return `<div class="dash-grp-row" data-dash-grp-row="skill:${esc(sk.id)}">
+        return `<div class="dash-grp-row" data-dash-grp-row="skill:${esc(sk.id)}" data-grpid="${esc(item.id)}" data-kind="skill" data-id="${esc(sk.id)}">
           <div class="dash-grp-row-main">
             <button type="button" data-action="toggle-dash-grp-row" data-grpid="${esc(item.id)}" data-kind="skill" data-id="${esc(sk.id)}" aria-expanded="${exp}" data-tip="${exp?'Details einklappen':'Details & Kurzinfo aufklappen'}" class="btn w-6 h-6 p-0 text-[10px] font-black shrink-0">${exp?'▾':'▸'}</button>
-            <div class="flex items-center gap-1.5 min-w-0 flex-1">
+            <div class="dash-grp-drag-handle flex items-center gap-1.5 min-w-0 flex-1" data-dash-grp-drag="1" data-grpid="${esc(item.id)}" data-kind="skill" data-id="${esc(sk.id)}" data-title="${esc(dispName)}" data-tip="${esc(dispName)}&#10;Ziehen zum Herauslösen, Umsortieren oder Ablegen in einer anderen Gruppe">
               ${renderItemBadgeHtml(sk,{compact:true})}
               <span class="text-xs shrink-0" aria-hidden="true">🎯</span>
-              <span class="text-xs sm:text-[13px] font-extrabold truncate min-w-0" ${colStyle} data-tip="${esc(dispName)}">${esc(dispName)}</span>
+              <span class="text-xs sm:text-[13px] font-extrabold truncate min-w-0" ${colStyle}>${esc(dispName)}</span>
               <span class="hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-acc bg-acc-soft text-acc tabular shrink-0">${esc(attrKey)}</span>
               <span class="hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border border-emerald-500/40 bg-emerald-500/12 text-emerald-300 tabular shrink-0">${esc(rankObj.n)} ${fmtSign(bm.effB)}</span>
               ${bm.wpBadge||''}${bm.shBadge||''}
@@ -1169,7 +1166,6 @@ export function tplAttributes(){
               <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-black border bdr-acc bg-acc-soft text-acc tabular">${esc(attrKey)} ${bm.av}</span>
               <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-extrabold border border-emerald-500/45 bg-emerald-500/15 text-emerald-300 tabular">${esc(rankObj.n)} ${fmtSign(bm.effB)}</span>
               ${sk.category?`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-black/20 t-mut">${esc(sk.category)}</span>`:''}
-              <span class="text-[11px] t-mut tabular ml-1">Pool: <strong class="text-acc">${bm.pool}</strong></span>
             </div>
             ${noteTxt?`<div class="text-xs leading-snug break-words">${esc(noteTxt)}</div>`:`<div class="text-[11px] t-mut italic">Keine Notizen hinterlegt.</div>`}
             <div class="flex justify-end"><button type="button" data-action="jump-to-skill" data-id="${esc(sk.id)}" class="btn py-0.5 px-2 text-[10px] font-extrabold">↗ Zur Fertigkeit</button></div>
@@ -1231,13 +1227,13 @@ export function tplAttributes(){
         </div>`;
       }
 
-      return `<div class="dash-grp-row" data-dash-grp-row="${e.kind}:${esc(it.id)}">
+      return `<div class="dash-grp-row" data-dash-grp-row="${e.kind}:${esc(it.id)}" data-grpid="${esc(item.id)}" data-kind="${e.kind}" data-id="${esc(it.id)}">
         <div class="dash-grp-row-main">
           <button type="button" data-action="toggle-dash-grp-row" data-grpid="${esc(item.id)}" data-kind="${e.kind}" data-id="${esc(it.id)}" aria-expanded="${exp}" data-tip="${exp?'Details einklappen':'Kurzbeschreibung & Tags aufklappen'}" class="btn w-6 h-6 p-0 text-[10px] font-black shrink-0">${exp?'▾':'▸'}</button>
-          <div class="flex items-center gap-1.5 min-w-0 flex-1">
+          <div class="dash-grp-drag-handle flex items-center gap-1.5 min-w-0 flex-1" data-dash-grp-drag="1" data-grpid="${esc(item.id)}" data-kind="${e.kind}" data-id="${esc(it.id)}" data-title="${esc(dispName)}" data-tip="${esc(dispName)}&#10;Ziehen zum Herauslösen, Umsortieren oder Ablegen in einer anderen Gruppe">
             ${renderItemBadgeHtml(it,{compact:true})}
             <span class="text-xs shrink-0" aria-hidden="true">${isAug?'🔸':'✨'}</span>
-            <span class="text-xs sm:text-[13px] font-extrabold truncate min-w-0" ${colStyle} data-tip="${esc(dispName)}">${esc(dispName)}</span>
+            <span class="text-xs sm:text-[13px] font-extrabold truncate min-w-0" ${colStyle}>${esc(dispName)}</span>
             <span class="hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-extrabold border shrink-0 ${tBadgeCls}">${esc(tMeta.l)}</span>
             ${it.art?`<span class="hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-line bg-black/20 t-mut shrink-0">${esc(it.art)}</span>`:''}
             ${hasUseCost?`<span class="hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-black border border-amber-400/50 bg-amber-500/15 text-amber-300 tabular shrink-0">⚡ ${esc(costSummary)}</span>`:''}

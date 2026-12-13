@@ -274,6 +274,11 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 .dash-grp-row-main{display:flex;align-items:center;gap:.4rem;padding:.38rem .5rem;min-width:0}
 .dash-grp-row-main:hover{background:rgba(148,163,184,.07)}
 .dash-grp-row-detail{padding:.4rem .6rem .5rem 2.15rem;border-top:1px dashed rgba(148,163,184,.16);background:rgba(0,0,0,.18)}
+.dash-grp-drag-handle{cursor:grab;user-select:none;-webkit-user-select:none}
+.dash-grp-row.is-dragging{opacity:.36;filter:saturate(.45)}
+.dash-grp-row.is-dragging .dash-grp-drag-handle{cursor:grabbing}
+.dash-grp-row.is-drop-before{box-shadow:inset 0 2.5px 0 #22d3ee}
+.dash-grp-row.is-drop-after{box-shadow:inset 0 -2.5px 0 #22d3ee}
 .wg-item h2,.wg-item h3,.wg-item h4{cursor:grab}
 .wg-item.wg-dragging h2,.wg-item.wg-dragging h3,.wg-item.wg-dragging h4{cursor:grabbing}
 .wg-sheet-gear-row{display:flex;align-items:center;justify-content:flex-end;gap:.5rem;min-width:0;margin:0 0 .4rem}
