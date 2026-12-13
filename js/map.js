@@ -1081,21 +1081,26 @@ function adoptFowExplored(mapId, resetSeq, serverDoc) {
   M.fowExplored = { mapId, resetSeq, stamps: dedup.slice(-160) };
 }
 function saveFowExploredDebounced() {
-  if (!M.mapId || canControl() || fowModeNow() !== 'dynamic') return;
-  const payload = { resetSeq: M.fowExplored.resetSeq, stamps: M.fowExplored.stamps.slice(-160) };
+  if (!M.mapId || fowModeNow() !== 'dynamic') return;
+  const payload = { resetSeq: M.fowExplored.resetSeq, stamps: M.fowExplored.stamps.slice(-200) };
   safeStorageSet(fowLocalKey(M.mapId), JSON.stringify(payload));
   if (M.offline) return;
   clearTimeout(fowExploredTimer);
   fowExploredTimer = setTimeout(() => {
     fowExploredTimer = 0;
-    if (!M.mapId || canControl() || fowModeNow() !== 'dynamic') return;
+    if (!M.mapId || fowModeNow() !== 'dynamic') return;
     post({
       action: 'fowExplored',
       mapId: M.mapId,
       resetSeq: M.fowExplored.resetSeq,
-      stamps: M.fowExplored.stamps.slice(-160)
+      stamps: M.fowExplored.stamps.slice(-200)
     }).catch(() => {});
-  }, 1200);
+  }, 900);
+}
+function emitFowStampLive(stamp) {
+  if (M.offline || !M.campId || !M.mapId || !stamp || !Array.isArray(stamp.poly) || stamp.poly.length < 3) return;
+  const op = { kind: 'fowStamp', resetSeq: M.fowExplored.resetSeq, stamp };
+  broadcast(op, { ephemeral: true });
 }
 
 function adopt(data) {
@@ -1621,7 +1626,6 @@ function wallsLayerHtml() {
   const { w, h } = worldSize();
   const walls = ensureSceneFow().walls;
   const inv = 1 / Math.max(0.15, M.cam.s || 1);
-  const sw = Math.max(2.5, 3.2 * inv);
   const showVerts = M.layer === 'walls' || (M.tool === 'fow' && M.fowShape === 'wall');
   const dotR = Math.max(3, 4.2 * inv);
   const parts = [];
@@ -1629,16 +1633,18 @@ function wallsLayerHtml() {
     const wall = walls[i];
     if (!wall || !Array.isArray(wall.points) || wall.points.length < 2) continue;
     const sel = M.selectedWallId === wall.id;
-    const stroke = sel ? '#38bdf8' : '#f97316';
-    const glow = sel ? 'rgba(56,189,248,0.38)' : 'rgba(249,115,22,0.28)';
+    const baseCol = hexOk(wall.color) ? wall.color : '#f97316';
+    const stroke = sel ? '#38bdf8' : baseCol;
+    const baseW = clamp(Number(wall.width) || 4, 1, 24);
+    const sw = Math.max(baseW, 3 * inv);
     const ptsStr = wall.points.map((p) => `${Math.round(p[0] * 10) / 10},${Math.round(p[1] * 10) / 10}`).join(' ');
     const tag = wall.closed && wall.points.length >= 3 ? 'polygon' : 'polyline';
-    parts.push(`<${tag} points="${ptsStr}" fill="none" stroke="${glow}" stroke-width="${sw * 2.5}" stroke-linecap="round" stroke-linejoin="round"/>`);
+    parts.push(`<${tag} points="${ptsStr}" fill="none" stroke="${stroke}" stroke-opacity="0.32" stroke-width="${sw * 2.4}" stroke-linecap="round" stroke-linejoin="round"/>`);
     parts.push(`<${tag} points="${ptsStr}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`);
     if (showVerts) {
       for (let k = 0; k < wall.points.length; k++) {
         const p = wall.points[k];
-        parts.push(`<circle cx="${Math.round(p[0] * 10) / 10}" cy="${Math.round(p[1] * 10) / 10}" r="${dotR}" fill="${sel ? '#e0f2fe' : '#fff7ed'}" stroke="${stroke}" stroke-width="${Math.max(1.2, 1.6 * inv)}"/>`);
+        parts.push(`<circle cx="${Math.round(p[0] * 10) / 10}" cy="${Math.round(p[1] * 10) / 10}" r="${dotR}" fill="${sel ? '#e0f2fe' : '#ffffff'}" stroke="${stroke}" stroke-width="${Math.max(1.2, 1.6 * inv)}"/>`);
       }
     }
   }
@@ -1698,9 +1704,8 @@ function computeActiveVisionEntries() {
   const pxPerMeter = CELL / Math.max(0.1, Number(g.meters) || 1.5);
   const tokens = M.scene.play?.tokens || [];
   const gm = canControl();
-  const selTok = gm && M.selectedId ? tokens.find((t) => t && t.id === M.selectedId && t.vision?.on) : null;
   const sources = gm
-    ? (selTok ? [selTok] : tokens.filter((t) => t && t.vision?.on))
+    ? tokens.filter((t) => t && t.vision?.on)
     : tokens.filter((t) => t && canControlToken(t) && t.vision?.on);
   const entries = [];
   for (let i = 0; i < sources.length; i++) {
@@ -1714,7 +1719,7 @@ function computeActiveVisionEntries() {
     const rot = Number(t.rot) || 0;
     const poly = computeVisionPolygon(cx, cy, radiusPx, vis.angle, vis.facing, rot, segs);
     if (poly.length >= 3) {
-      entries.push({ tok: t, cx, cy, rot, vis, poly, bounds: polygonBounds(poly) });
+      entries.push({ tok: t, cx, cy, rot, vis, radiusPx, poly, bounds: polygonBounds(poly) });
     }
   }
   return entries;
@@ -1737,12 +1742,13 @@ function renderFowAndVisibility({ stampExplored = false } = {}) {
   const gm = canControl();
   const visionEntries = mode === 'dynamic' ? computeActiveVisionEntries() : [];
 
-  if (mode === 'dynamic' && !gm) {
+  if (mode === 'dynamic') {
     if (M.fowExplored.mapId !== M.mapId || M.fowExplored.resetSeq !== fowDoc.resetSeq) {
       adoptFowExplored(M.mapId, fowDoc.resetSeq, null);
     }
     if (stampExplored && visionEntries.length) {
       let stamped = false;
+      const newStamps = [];
       for (let i = 0; i < visionEntries.length; i++) {
         const ve = visionEntries[i];
         const prev = M.fowLastStampByTok.get(ve.tok.id);
@@ -1752,16 +1758,21 @@ function renderFowAndVisibility({ stampExplored = false } = {}) {
         if (moved || turned || cfgChanged) {
           const simp = simplifyPolygon(ve.poly, 8);
           if (simp.length >= 3) {
-            M.fowExplored.stamps.push({ at: Date.now(), poly: simp });
-            if (M.fowExplored.stamps.length > 160) M.fowExplored.stamps = M.fowExplored.stamps.slice(-160);
+            const st = { at: Date.now(), poly: simp };
+            M.fowExplored.stamps.push(st);
+            if (M.fowExplored.stamps.length > 240) M.fowExplored.stamps = M.fowExplored.stamps.slice(-240);
             M.fowLastStampByTok.set(ve.tok.id, { cx: ve.cx, cy: ve.cy, rot: ve.rot, r: ve.vis.radius, a: ve.vis.angle, f: ve.vis.facing, wCnt: fowDoc.walls.length });
+            newStamps.push(st);
             stamped = true;
           }
         }
       }
-      if (stamped) saveFowExploredDebounced();
+      if (stamped) {
+        saveFowExploredDebounced();
+        if (!gm) newStamps.forEach((st) => emitFowStampLive(st));
+      }
     }
-    if (playLayer) {
+    if (!gm && playLayer) {
       playLayer.querySelectorAll('.map-hit').forEach((el) => {
         const id = el.dataset.id;
         const found = id ? findObj('play', id) : null;
@@ -1776,6 +1787,8 @@ function renderFowAndVisibility({ stampExplored = false } = {}) {
         const visible = isBoxVisibleInPolys(boxOf(found.obj, found.kind), visionEntries);
         el.classList.toggle('fow-hidden', !visible);
       });
+    } else if (playLayer) {
+      playLayer.querySelectorAll('.map-hit.fow-hidden').forEach((el) => el.classList.remove('fow-hidden'));
     }
   } else if (playLayer) {
     playLayer.querySelectorAll('.map-hit.fow-hidden').forEach((el) => el.classList.remove('fow-hidden'));
@@ -3051,7 +3064,10 @@ function applyStyleToSelected(kinds, mutator, { commitNow = true, rechrome = tru
 }
 
 function syncChrome() {
-  if (mount) mount.dataset.layer = M.layer;
+  if (mount) {
+    mount.dataset.layer = M.layer;
+    mount.dataset.wallDraw = (canControl() && fowModeNow() === 'dynamic' && M.tool === 'fow' && M.fowShape === 'wall') ? '1' : '';
+  }
   const rail = mount?.querySelector('.map-rail');
   if (rail) rail.classList.toggle('shut', !M.railOpen);
   mount?.querySelectorAll('[data-map="tool"]').forEach((el) => {
@@ -3091,6 +3107,7 @@ function paint(full, fitCam = false) {
   if (!mount) return;
   mount.dataset.layer = M.layer;
   mount.dataset.gm = canControl() ? '1' : '';
+  mount.dataset.wallDraw = (canControl() && fowModeNow() === 'dynamic' && M.tool === 'fow' && M.fowShape === 'wall') ? '1' : '';
   const nameEl = $('mapNewName');
   const typing = nameEl && document.activeElement === nameEl;
   if ((full || !$('mapStage')) && !typing) {
@@ -3750,7 +3767,7 @@ async function saveSettings(partial) {
   const meters = Number(String(read('mapMeters', M.scene.settings.metersPerCell)).replace(',', '.'));
   const bgColor = partial?.bgColor || read('mapBgColor', M.scene.settings.bgColor);
   const gridColor = partial?.gridColor || read('mapGridColor', M.scene.settings.gridColor);
-  const rawFowMode = partial && partial.fowMode !== undefined ? partial.fowMode : read('mapFowMode', fowModeNow());
+  const rawFowMode = partial && partial.fowMode !== undefined ? partial.fowMode : fowModeNow();
   const fowMode = rawFowMode === 'static' ? 'static' : (rawFowMode === 'dynamic' ? 'dynamic' : 'off');
   const rawDim = partial && partial.fowDimOpacity !== undefined ? Number(partial.fowDimOpacity) : fowDimOpacityNow();
   const fowDimOpacity = Number.isFinite(rawDim) ? clamp(Math.round(rawDim * 100) / 100, 0.1, 0.95) : 0.62;
@@ -3781,6 +3798,9 @@ async function saveSettings(partial) {
   const dlg = $('mapGearDlg');
   if (dlg) dlg.dataset.sig = '';
   fillGear();
+  const side = $('mapSide');
+  if (side) side.dataset.sig = '';
+  fillSide();
   await commit(op);
   paint(false);
 }
@@ -3826,6 +3846,7 @@ function placeToken(charId, label, at, extra = {}) {
 function placeImage(at) {
   const pending = M.place;
   if (!pending || pending.kind !== 'image') return;
+  const targetLayer = M.layer === 'walls' ? 'map' : M.layer;
   const rawX = at.x - pending.w / 2;
   const rawY = at.y - pending.h / 2;
   const gridOn = Boolean(M.scene?.settings?.gridOn);
@@ -3836,17 +3857,17 @@ function placeImage(at) {
     y: gridOn ? Math.round(rawY / CELL) * CELL : Math.round(rawY),
     w: Math.max(16, Math.round(pending.w)),
     h: Math.max(16, Math.round(pending.h)),
-    z: nextTopZ(M.layer),
+    z: nextTopZ(targetLayer),
     rot: 0,
     seq: 1,
     owner: low(CLOUD.currentUser)
   };
-  addLocal(M.layer, 'images', image);
+  addLocal(targetLayer, 'images', image);
   M.place = null;
   M.tool = 'select';
   fillWorld();
-  commit({ kind: 'putImage', layer: M.layer, image });
-  rememberNew(M.layer, image.id, 'image');
+  commit({ kind: 'putImage', layer: targetLayer, image });
+  rememberNew(targetLayer, image.id, 'image');
 }
 async function setBackground() {
   const pending = M.place;
@@ -4996,6 +5017,27 @@ function cancelPolygon() {
   M.poly = null;
   previewLine(null);
 }
+function addWallFromPoints(points, closed = false, { color = M.color, width = M.width } = {}) {
+  if (!canControl() || !M.scene) return null;
+  const pts = copyPts(points);
+  if (pts.length < 2) return null;
+  const wall = {
+    id: newId('wll_'),
+    points: pts,
+    closed: Boolean(closed && pts.length >= 3),
+    color: hexOk(color) ? color : '#f97316',
+    width: clamp(toInt(width, 4), 1, 24),
+    seq: 1
+  };
+  const fow = ensureSceneFow();
+  fow.walls.push(wall);
+  M.wallClearArm = false;
+  syncWallsDom();
+  renderFowAndVisibility({ stampExplored: false });
+  syncChrome();
+  commit({ kind: 'putWall', wall });
+  return wall;
+}
 function finishPolygon(closed) {
   const poly = M.poly;
   if (!poly) return;
@@ -5004,6 +5046,10 @@ function finishPolygon(closed) {
   const pts = copyPts(poly.points);
   if (pts.length < 2) return;
   const layer = poly.layer || M.layer;
+  if (layer === 'walls') {
+    addWallFromPoints(pts, Boolean(closed && pts.length >= 3), { color: M.color, width: M.width });
+    return;
+  }
   const shape = {
     id: newId('shp_'),
     kind: 'polygon',
@@ -5052,7 +5098,7 @@ function previewFowPoly(shiftKey = M.shiftDown) {
   const snapStart = Boolean(fp.snapStart);
   const isWall = fp.kind === 'wall';
   const reveal = M.fowAction !== 'hide';
-  const stroke = isWall ? '#f97316' : (reveal ? '#22c55e' : '#f43f5e');
+  const stroke = isWall ? (hexOk(M.color) ? M.color : '#f97316') : (reveal ? '#22c55e' : '#f43f5e');
   const fill = isWall ? 'none' : (reveal ? 'rgba(34, 197, 94, 0.2)' : 'rgba(15, 23, 42, 0.5)');
   const inv = 1 / Math.max(0.15, M.cam.s || 1);
   const sw = Math.max(2.2, (isWall ? 3.2 : 2.5) * inv);
@@ -5094,15 +5140,7 @@ function flushFowPoly({ close = false, cancel = false } = {}) {
   if (cancel || !canControl() || !M.scene) return;
   const pts = copyPts(fp.points);
   if (fp.kind === 'wall') {
-    if (pts.length < 2) return;
-    const wall = { id: newId('wll_'), points: pts, closed: Boolean(close && pts.length >= 3) };
-    const fow = ensureSceneFow();
-    fow.walls.push(wall);
-    M.wallClearArm = false;
-    syncWallsDom();
-    renderFowAndVisibility({ stampExplored: false });
-    syncChrome();
-    commit({ kind: 'putWall', wall });
+    addWallFromPoints(pts, Boolean(close && pts.length >= 3), { color: M.color, width: M.width });
     return;
   }
   if (pts.length < 3) return;
@@ -5492,6 +5530,16 @@ function startSingle(e) {
       hideFloats();
       syncWallsDom();
       syncMask();
+      if (hitW) {
+        gesture = {
+          type: 'wall-drag',
+          id: hitW.obj.id,
+          start: world,
+          points0: copyPts(hitW.obj.points),
+          moved: false,
+          pointerId: e.pointerId
+        };
+      }
       return;
     }
     const rawFound = hitAt(world);
@@ -5610,6 +5658,10 @@ function startSingle(e) {
     return;
   }
   if (M.tool === 'text') {
+    if (M.layer === 'walls') {
+      toast('Auf der Wände-Ebene können nur Wände (Polygon, Form, Malen) gezeichnet werden.');
+      return;
+    }
     const existing = hitAt(world);
     if (existing && existing.kind === 'text') {
       beginTextEdit(existing.obj.id, { keepTool: true });
@@ -5799,6 +5851,17 @@ function onPointerMove(e) {
     M.cam.x = gesture.ox + dx;
     M.cam.y = gesture.oy + dy;
     applyCam();
+    return;
+  }
+  if (gesture.type === 'wall-drag') {
+    const dx = world.x - gesture.start.x;
+    const dy = world.y - gesture.start.y;
+    if (Math.hypot(dx * (M.cam.s || 1), dy * (M.cam.s || 1)) > 3) gesture.moved = true;
+    const wall = ensureSceneFow().walls.find((w) => w && w.id === gesture.id);
+    if (!wall || !gesture.points0) return;
+    wall.points = gesture.points0.map((p) => [Math.round((p[0] + dx) * 10) / 10, Math.round((p[1] + dy) * 10) / 10]);
+    syncWallsDom();
+    renderFowAndVisibility({ stampExplored: false });
     return;
   }
   if (gesture.type === 'marquee') {
@@ -5994,6 +6057,21 @@ function upsertStrokeDom(stroke, layer) {
   return true;
 }
 function commitPaint(points, layer) {
+  if (layer === 'walls') {
+    previewLine(null);
+    emitOwnStrokeLive(null, layer, { clear: true, immediate: true });
+    if (!canControl() || !Array.isArray(points) || points.length < 2) return;
+    const simp = [points[0]];
+    for (let i = 1; i < points.length - 1; i++) {
+      const prev = simp[simp.length - 1];
+      if (Math.hypot(points[i][0] - prev[0], points[i][1] - prev[1]) >= 8) {
+        simp.push(points[i]);
+      }
+    }
+    simp.push(points[points.length - 1]);
+    addWallFromPoints(simp, false, { color: M.color, width: M.width });
+    return;
+  }
   const strokes = [];
   const op = objOpacity({ opacity: M.opacity });
   let topZ = nextTopZ(layer);
@@ -6032,11 +6110,31 @@ function pointNearStroke(stroke, p) {
   return false;
 }
 function eraseAlong(g) {
-  const bag = layerDoc(g.layer);
-  if (!bag) return;
   g.ids = g.ids || new Set();
   const last = g.points[g.points.length - 1];
   const p = { x: last[0], y: last[1] };
+  if (g.layer === 'walls') {
+    if (!canControl() || !M.scene) return;
+    const fow = ensureSceneFow();
+    let hitAny = false;
+    (fow.walls || []).forEach((w) => {
+      if (!w || g.ids.has(w.id)) return;
+      const pts = w.points || [];
+      const testPts = w.closed && pts.length >= 3 ? [...pts, pts[0]] : pts;
+      if (pointNearStroke({ points: testPts, width: w.width || 6 }, p)) {
+        g.ids.add(w.id);
+        hitAny = true;
+      }
+    });
+    if (!hitAny) return;
+    fow.walls = (fow.walls || []).filter((w) => w && !g.ids.has(w.id));
+    if (g.ids.has(M.selectedWallId)) M.selectedWallId = '';
+    syncWallsDom();
+    renderFowAndVisibility({ stampExplored: false });
+    return;
+  }
+  const bag = layerDoc(g.layer);
+  if (!bag) return;
   let added = false;
   const take = (arr, kind) => {
     (arr || []).forEach((obj) => {
@@ -6067,6 +6165,31 @@ function placeShape(a, b, alt, shift = false) {
     w: Math.max(8, Math.round(raw.w)),
     h: Math.max(8, Math.round(raw.h))
   };
+  if (M.layer === 'walls') {
+    if (!canControl()) return;
+    let pts;
+    if (M.shapeKind === 'circle') {
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2;
+      const rx = box.w / 2;
+      const ry = box.h / 2;
+      const n = 28;
+      pts = [];
+      for (let i = 0; i < n; i++) {
+        const ang = (i / n) * Math.PI * 2;
+        pts.push([Math.round(cx + Math.cos(ang) * rx), Math.round(cy + Math.sin(ang) * ry)]);
+      }
+    } else {
+      pts = [
+        [box.x, box.y],
+        [box.x + box.w, box.y],
+        [box.x + box.w, box.y + box.h],
+        [box.x, box.y + box.h]
+      ];
+    }
+    addWallFromPoints(pts, true, { color: M.color, width: M.width });
+    return;
+  }
   const shape = { id: newId('shp_'), kind: M.shapeKind === 'circle' ? 'circle' : 'rect', x: box.x, y: box.y, w: box.w, h: box.h, color: M.color, fill: M.fill, width: M.width, opacity: objOpacity({ opacity: M.opacity }), owner: low(CLOUD.currentUser), seq: 1, z: nextTopZ(M.layer), rot: 0 };
   addLocal(M.layer, 'shapes', shape);
   fillWorld();
@@ -6265,6 +6388,16 @@ function finishPointer(e) {
     fillWorld();
     syncMask();
     syncPop();
+  } else if (g.type === 'wall-drag') {
+    if (g.moved && canControl() && M.scene) {
+      const wall = ensureSceneFow().walls.find((w) => w && w.id === g.id);
+      if (wall) {
+        wall.seq = (wall.seq || 0) + 1;
+        syncWallsDom();
+        renderFowAndVisibility({ stampExplored: false });
+        commit({ kind: 'putWall', wall });
+      }
+    }
   } else if (g.type === 'paint') {
     if (g.moved && g.points.length >= 2) commitPaint(g.points, g.layer || M.layer);
     else {
@@ -6274,8 +6407,17 @@ function finishPointer(e) {
   } else if (g.type === 'erase') {
     const ids = [...(g.ids || [])];
     previewLine(null);
-    if (ids.length) commit({ kind: 'erase', layer: g.layer, ids });
-    fillWorld();
+    if (g.layer === 'walls') {
+      if (ids.length) {
+        syncWallsDom();
+        renderFowAndVisibility({ stampExplored: false });
+        syncChrome();
+        commit({ kind: 'delWall', ids });
+      }
+    } else {
+      if (ids.length) commit({ kind: 'erase', layer: g.layer, ids });
+      fillWorld();
+    }
   } else if (g.type === 'shape' && g.moved) {
     placeShape(g.start, world, e.altKey, e.shiftKey);
     previewLine(null);
@@ -8062,6 +8204,20 @@ function handleLiveMapOp(msg) {
     applyIncomingMoveOp(msg.op);
     return;
   }
+  if (msg.ephemeral && msg.op?.kind === 'fowStamp') {
+    if (canControl() && fowModeNow() === 'dynamic' && msg.op.stamp && Array.isArray(msg.op.stamp.poly) && msg.op.stamp.poly.length >= 3) {
+      const curReset = ensureSceneFow().resetSeq;
+      if (toInt(msg.op.resetSeq, -1) === curReset) {
+        if (M.fowExplored.mapId !== M.mapId || M.fowExplored.resetSeq !== curReset) {
+          adoptFowExplored(M.mapId, curReset, null);
+        }
+        M.fowExplored.stamps.push({ at: toInt(msg.op.stamp.at, Date.now()), poly: msg.op.stamp.poly });
+        if (M.fowExplored.stamps.length > 240) M.fowExplored.stamps = M.fowExplored.stamps.slice(-240);
+        renderFowAndVisibility({ stampExplored: false });
+      }
+    }
+    return;
+  }
   if (msg.opId && !rememberCommittedOpId(msg.opId)) return;
   if (msg.op?.kind === 'setTokenAura') {
     const op = msg.op;
@@ -8693,7 +8849,7 @@ function bind() {
     }
     if (e.target.dataset?.map === 'fow-gm-alpha') {
       if (!canControl()) return;
-      const pct = clamp(Math.round(Number(e.target.value) || 55), 10, 95);
+      const pct = clamp(Math.round(Number(e.target.value) || 55), 10, 100);
       M.fowGmAlpha = pct / 100;
       writeMapUi('fowGmAlpha', M.fowGmAlpha);
       const lbl = $('mapFowGmVal');
@@ -8705,6 +8861,9 @@ function bind() {
       if (!canControl() || !M.scene?.settings) return;
       const pct = clamp(Math.round(Number(e.target.value) || 62), 10, 95);
       M.scene.settings.fowDimOpacity = pct / 100;
+      mount?.querySelectorAll('input[data-map="fow-dim"]').forEach((inp) => {
+        if (inp !== e.target) inp.value = String(pct);
+      });
       const l1 = $('mapFowDimVal');
       if (l1) l1.textContent = `${pct}%`;
       const l2 = $('mapFowDimSetVal');
@@ -8922,7 +9081,7 @@ function ensureCss() {
    }
    const savedGmAlpha = readMapUi('fowGmAlpha', '');
    if (savedGmAlpha !== '' && Number.isFinite(Number(savedGmAlpha))) {
-     M.fowGmAlpha = clamp(Number(savedGmAlpha), 0.1, 0.95);
+     M.fowGmAlpha = clamp(Number(savedGmAlpha), 0.1, 1);
    }
    const galSort = mapPref('galSort');
    if (['date-desc', 'date-asc', 'name-asc', 'name-desc'].includes(galSort)) M.galSort = galSort;

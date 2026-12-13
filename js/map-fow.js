@@ -278,8 +278,41 @@ function getMaskCanvas(cw, ch) {
   return _maskCanvas;
 }
 
+function punchVisionLight(ctx, entry, sc) {
+  if (!entry || !Array.isArray(entry.poly) || entry.poly.length < 3) return;
+  const cx = Number(entry.cx);
+  const cy = Number(entry.cy);
+  const rPx = Math.max(12, Number(entry.radiusPx) || 0) * sc;
+  ctx.save();
+  if (!tracePoly(ctx, entry.poly, sc)) {
+    ctx.restore();
+    return;
+  }
+  ctx.clip();
+  ctx.globalCompositeOperation = 'destination-out';
+  if (Number.isFinite(cx) && Number.isFinite(cy) && rPx > 4) {
+    const gx = cx * sc;
+    const gy = cy * sc;
+    const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, rPx);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    grad.addColorStop(0.76, 'rgba(0, 0, 0, 1)');
+    grad.addColorStop(0.92, 'rgba(0, 0, 0, 0.58)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(gx - rPx - 2, gy - rPx - 2, rPx * 2 + 4, rPx * 2 + 4);
+  } else {
+    ctx.fillStyle = '#000000';
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 /**
- * Rendert das Fog-of-War-Canvas (statisch oder dynamisch, für SL oder Spieler).
+ * Rendert das Fog-of-War-Canvas (statisch oder dynamisch, für SL und Spieler).
+ * Im dynamischen Modus sehen sowohl Spieler als auch SL:
+ * - Unentdecktes: Schwarz (Spieler 100%, SL per SL-Transparenz 10%–100% einstellbar)
+ * - Bereits Erkundetes (ohne aktuelle Sicht): ausgegraut
+ * - Aktuelles Sichtfeld: natürlich weich aufgedecktes Licht (ohne Rahmen), an Wänden dynamisch gebrochen
  */
 export function renderFowCanvas(canvas, {
   worldW,
@@ -312,8 +345,9 @@ export function renderFowCanvas(canvas, {
   ctx.clearRect(0, 0, cw, ch);
 
   const doc = normalizeFowDoc(fowDoc);
+  const gmA = Math.max(0.1, Math.min(1, Number(gmAlpha) || 0.55));
 
-  // 1. Statische / Erkundete Maske auf Offscreen-Buffer aufbauen (Schwarz = komplett verdeckt)
+  // 1. Maske für komplett unentdeckte / verdeckte Bereiche auf Offscreen-Buffer aufbauen
   const mask = getMaskCanvas(cw, ch);
   const mctx = mask.getContext('2d');
   mctx.clearRect(0, 0, cw, ch);
@@ -323,8 +357,8 @@ export function renderFowCanvas(canvas, {
     mctx.fillRect(0, 0, cw, ch);
   }
 
-  // Bei statischem FoW oder SL-Ansicht: nur manuelle SL-Operationen anwenden
-  if (fowMode === 'static' || isGm) {
+  // Statisches Fog of War: nur manuelle SL-Operationen (Spieler 100% schwarz, SL mit gmAlpha)
+  if (fowMode === 'static') {
     for (let i = 0; i < doc.ops.length; i++) {
       const op = doc.ops[i];
       if (!op) continue;
@@ -333,29 +367,14 @@ export function renderFowCanvas(canvas, {
       if (traceFowShape(mctx, op, sc)) mctx.fill();
     }
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = isGm ? Math.max(0.08, Math.min(0.95, Number(gmAlpha) || 0.55)) : 1;
+    ctx.globalAlpha = isGm ? gmA : 1;
     ctx.drawImage(mask, 0, 0);
     ctx.globalAlpha = 1;
-
-    // Für den SL im dynamischen Modus: dezente Sichtkegel-Umrisse für ausgewählte/sichtbare Tokens
-    if (isGm && fowMode === 'dynamic' && visionEntries.length) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
-      ctx.lineWidth = Math.max(1, 1.5 * sc);
-      for (let i = 0; i < visionEntries.length; i++) {
-        if (tracePoly(ctx, visionEntries[i].poly, sc)) {
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
-      ctx.restore();
-    }
     return;
   }
 
-  // 2. Dynamisches Fog of War für SPIELER:
-  // Chronologische Zusammenführung von manuellen SL-Ops (reveal/hide) und eigenen Erkundungs-Polygonen
+  // 2. Dynamisches Fog of War (für Spieler UND Spielleitung!):
+  // Chronologische Zusammenführung von manuellen SL-Ops (reveal/hide) und Erkundungs-Polygonen
   const timeline = [];
   for (let i = 0; i < doc.ops.length; i++) {
     const op = doc.ops[i];
@@ -381,29 +400,40 @@ export function renderFowCanvas(canvas, {
       if (tracePoly(mctx, ev.poly, sc)) mctx.fill();
     }
   }
-  // Aktuelles Live-Sichtfeld ist immer aufgedeckt
-  mctx.globalCompositeOperation = 'destination-out';
-  mctx.fillStyle = '#000000';
+  // Aktuelles Live-Sichtfeld ist immer aus dem Schwarz ausgestanzt (weicher Lichtrand)
   for (let i = 0; i < visionEntries.length; i++) {
-    if (tracePoly(mctx, visionEntries[i].poly, sc)) mctx.fill();
+    punchVisionLight(mctx, visionEntries[i], sc);
   }
 
-  // Schritt A: Ganze Karte mit Ausgrauen (Dimming) füllen
-  const dim = Math.max(0.1, Math.min(0.95, Number(dimOpacity) || 0.62));
+  // Schritt A: Ganze Karte mit Ausgrauen (Dimming) füllen (für erkundete Bereiche ohne aktuelle Sicht)
+  const rawDim = Math.max(0.1, Math.min(0.95, Number(dimOpacity) || 0.62));
+  const effDim = isGm
+    ? (gmA >= 0.98 ? rawDim : Math.max(0.16, Math.min(rawDim, gmA * 0.62)))
+    : rawDim;
   ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = `rgba(12, 16, 26, ${dim})`;
+  ctx.fillStyle = `rgba(12, 16, 26, ${effDim})`;
   ctx.fillRect(0, 0, cw, ch);
 
-  // Schritt B: Aktuelle Live-Sichtfelder komplett klar ausstanzen
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.fillStyle = '#000000';
+  // Schritt B: Aktuelle Live-Sichtfelder als natürliches, weich auslaufendes Licht ausstanzen (100% echte Map-Farbe!)
   for (let i = 0; i < visionEntries.length; i++) {
-    if (tracePoly(ctx, visionEntries[i].poly, sc)) ctx.fill();
+    punchVisionLight(ctx, visionEntries[i], sc);
   }
 
-  // Schritt C: Noch nie gesehene / verdeckte Bereiche komplett SCHWARZ übermalen
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.drawImage(mask, 0, 0);
+  // Schritt C: Noch nie gesehene / verdeckte Bereiche über das Ausgrauen legen
+  // Erst unentdeckten Bereich auf Ziel-Canvas löschen, damit SL-Transparenz (gmA) nicht doppelt abgedunkelt wird
+  if (isGm && gmA < 0.995) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.drawImage(mask, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = gmA;
+    ctx.drawImage(mask, 0, 0);
+    ctx.restore();
+  } else {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.drawImage(mask, 0, 0);
+  }
 }
 
 /**

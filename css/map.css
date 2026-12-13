@@ -34,8 +34,8 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
 .map-layer{position:absolute;inset:0;pointer-events:none;isolation:isolate}
 .map-layer-map{z-index:3}
 .map-layer-play{z-index:4}
-.map-layer-walls{z-index:5;opacity:.5;transition:opacity .15s ease}
-.map-app[data-layer="walls"] .map-layer-walls{opacity:.96}
+.map-layer-walls{z-index:5;opacity:0;transition:opacity .15s ease;pointer-events:none}
+.map-app[data-layer="walls"] .map-layer-walls,.map-app[data-wall-draw="1"] .map-layer-walls{opacity:1}
 .map-fow-canvas{position:absolute;left:0;top:0;width:100%;height:100%;z-index:6;pointer-events:none;display:block}
 .map-fow-canvas[hidden]{display:none!important}
 .map-hit.fow-hidden{display:none!important}
@@ -55,6 +55,9 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
 .map-app[data-layer="gm"] .map-gm-wrap{opacity:.82}
 .map-hit[data-layer="gm"]{outline:1px dashed #fbbf24}
 .map-wall-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.map-opt .btn.on,.map-pop .btn.on{background:linear-gradient(135deg,var(--acc),var(--acc2))!important;border-color:var(--acc)!important;color:var(--btnTxt,#fff)!important;font-weight:900!important;box-shadow:0 0 0 1px var(--accB),0 3px 10px var(--accS)}
+.map-opt [data-map="fow-action"][data-val="reveal"].on{background:linear-gradient(135deg,#16a34a,#22c55e)!important;border-color:#4ade80!important;color:#fff!important;box-shadow:0 0 0 1px rgba(74,222,128,.6),0 3px 10px rgba(34,197,94,.32)}
+.map-opt [data-map="fow-action"][data-val="hide"].on{background:linear-gradient(135deg,#be123c,#e11d48)!important;border-color:#fb7185!important;color:#fff!important;box-shadow:0 0 0 1px rgba(251,113,133,.6),0 3px 10px rgba(244,63,94,.32)}
 .map-pop-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid var(--bdr)}
 .map-pop-tabs .btn{justify-content:center!important;min-height:30px!important;padding:4px 6px!important;font-size:11px!important}
 .map-fow-btn-row{display:grid;grid-template-columns:1fr 1fr;gap:4px}

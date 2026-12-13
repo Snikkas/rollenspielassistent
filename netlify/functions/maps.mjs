@@ -79,6 +79,7 @@ const idxKey = (campId) => `_mapidx_${campId}`;
 const sceneKey = (campId, mapId) => `_mapscene_${campId}_${mapId}`;
 const gmKey = (campId, mapId) => `_mapgm_${campId}_${mapId}`;
 const fowExpKey = (campId, mapId, actor) => `_mapfow_${campId}_${mapId}_${String(actor || "").replace(/[^a-z0-9_-]/gi, "_").slice(0, 60)}`;
+const fowActorsKey = (campId, mapId) => `_mapfow_actors_${campId}_${mapId}`;
 const imgKey = (id) => `_mapimg_${id}`;
 
 function ensureBag(doc, layer) {
@@ -331,6 +332,7 @@ function publicWall(w) {
     points: pts,
     closed: Boolean(w?.closed),
     color: hexOk(w?.color) ? w.color : "#f97316",
+    width: clamp(int(w?.width, 4), 1, 24),
     seq: int(w?.seq, 0)
   };
 }
@@ -670,13 +672,36 @@ async function handleLoad(chars, maps, body, auth) {
   const scene = (await loadJson(maps, sceneKey(campId, mapId))) || blankScene();
   const gm = auth.canControl ? ((await loadJson(maps, gmKey(campId, mapId))) || blankGm()) : null;
   let fowExplored = null;
-  if (!auth.canControl && auth.actor && scene?.settings?.fowMode === "dynamic") {
-    const expDoc = await loadJson(maps, fowExpKey(campId, mapId, auth.actor));
-    if (expDoc && int(expDoc.resetSeq, -1) === int(scene?.fow?.resetSeq, 0)) {
-      fowExplored = {
-        resetSeq: int(expDoc.resetSeq, 0),
-        stamps: Array.isArray(expDoc.stamps) ? expDoc.stamps.slice(-160) : []
-      };
+  if (scene?.settings?.fowMode === "dynamic") {
+    const curResetSeq = int(scene?.fow?.resetSeq, 0);
+    const actorKey = auth.actor || (auth.isAdmin ? "__admin__" : "");
+    if (!auth.canControl && actorKey) {
+      const expDoc = await loadJson(maps, fowExpKey(campId, mapId, actorKey));
+      if (expDoc && int(expDoc.resetSeq, -1) === curResetSeq) {
+        fowExplored = {
+          resetSeq: curResetSeq,
+          stamps: Array.isArray(expDoc.stamps) ? expDoc.stamps.slice(-160) : []
+        };
+      }
+    } else if (auth.canControl) {
+      const actorsDoc = await loadJson(maps, fowActorsKey(campId, mapId));
+      const list = new Set(Array.isArray(actorsDoc?.actors) ? actorsDoc.actors.map(String).filter(Boolean) : []);
+      if (actorKey) list.add(actorKey);
+      const docs = await Promise.all([...list].slice(0, 32).map((u) => loadJson(maps, fowExpKey(campId, mapId, u))));
+      const merged = [];
+      const seen = new Set();
+      for (const d of docs) {
+        if (!d || int(d.resetSeq, -1) !== curResetSeq || !Array.isArray(d.stamps)) continue;
+        for (const st of d.stamps) {
+          if (!st || !Array.isArray(st.poly) || st.poly.length < 3) continue;
+          const sig = `${int(st.at, 0)}:${st.poly.length}:${st.poly[0]?.[0]},${st.poly[0]?.[1]}`;
+          if (seen.has(sig)) continue;
+          seen.add(sig);
+          merged.push({ at: int(st.at, 0), poly: st.poly });
+        }
+      }
+      merged.sort((a, b) => a.at - b.at);
+      fowExplored = { resetSeq: curResetSeq, stamps: merged.slice(-240) };
     }
   }
   return json({ ...payloadFor(auth, index, scene, gm, mapId), presence, ...(fowExplored ? { fowExplored } : {}) });
@@ -2386,13 +2411,14 @@ async function handleFowExplored(maps, body, auth) {
   const campId = String(body.campId || "");
   const denied = deny(auth, campId);
   if (denied) return denied;
-  if (!auth.actor) return json({ error: "Nicht angemeldet." }, 403);
+  const actorKey = auth.actor || (auth.isAdmin ? "__admin__" : "");
+  if (!actorKey) return json({ error: "Nicht angemeldet." }, 403);
   const index = await readIndex(maps, campId);
   const mapId = String(body.mapId || playerVisibleMap(index, auth) || "");
   if (!keyOk(mapId) || !knownMap(index, mapId)) return json({ error: "Karte nicht gefunden." }, 404);
   if (!auth.canControl && mapId !== playerVisibleMap(index, auth)) return json({ error: "Nur die zugewiesene Karte." }, 403);
   const resetSeq = clamp(int(body.resetSeq, 0), 0, 1000000);
-  const rawStamps = Array.isArray(body.stamps) ? body.stamps.slice(-160) : [];
+  const rawStamps = Array.isArray(body.stamps) ? body.stamps.slice(-200) : [];
   const stamps = rawStamps.map((st) => {
     const pts = Array.isArray(st?.poly) ? st.poly.slice(0, 120).map((p) => [
       clamp(Math.round(num(p?.[0], 0)), -20000, 20000),
@@ -2401,7 +2427,13 @@ async function handleFowExplored(maps, body, auth) {
     if (pts.length < 3) return null;
     return { at: int(st?.at, 0), poly: pts };
   }).filter(Boolean);
-  await maps.setJSON(fowExpKey(campId, mapId, auth.actor), { resetSeq, stamps, updatedAtMs: Date.now() });
+  await maps.setJSON(fowExpKey(campId, mapId, actorKey), { resetSeq, stamps, updatedAtMs: Date.now() });
+  const actorsDoc = (await loadJson(maps, fowActorsKey(campId, mapId))) || { actors: [] };
+  const actors = new Set(Array.isArray(actorsDoc.actors) ? actorsDoc.actors.map(String).filter(Boolean) : []);
+  if (!actors.has(actorKey)) {
+    actors.add(actorKey);
+    await maps.setJSON(fowActorsKey(campId, mapId), { actors: [...actors].slice(-40) });
+  }
   return json({ ok: true });
 }
 

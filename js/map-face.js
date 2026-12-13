@@ -505,30 +505,30 @@ export function optMarkup(c) {
     const fMode = c.fowMode === 'static' ? 'static' : (c.fowMode === 'dynamic' ? 'dynamic' : 'off');
     const fAct = c.fowAction === 'hide' ? 'hide' : 'reveal';
     const fShape = ['rect', 'circle', 'polygon', 'wall'].includes(c.fowShape) ? c.fowShape : 'rect';
-    const gmPct = Math.max(10, Math.min(95, Math.round((Number(c.fowGmAlpha) || 0.55) * 100)));
+    const gmPct = Math.max(10, Math.min(100, Math.round((Number(c.fowGmAlpha) || 0.55) * 100)));
     const dimPct = Math.max(10, Math.min(95, Math.round((Number(c.fowDimOpacity) || 0.62) * 100)));
     const modeBtns = `<div class="map-fow-mode-row" role="group" aria-label="Fog of War Modus">
-      <button type="button" class="btn ${fMode === 'off' ? 'on' : ''}" data-map="fow-mode" data-mode="off">Aus</button>
-      <button type="button" class="btn ${fMode === 'static' ? 'on' : ''}" data-map="fow-mode" data-mode="static">Statisch</button>
-      <button type="button" class="btn ${fMode === 'dynamic' ? 'on' : ''}" data-map="fow-mode" data-mode="dynamic">Dynamisch</button>
+      <button type="button" class="btn ${fMode === 'off' ? 'on' : ''}" aria-pressed="${fMode === 'off' ? 'true' : 'false'}" data-map="fow-mode" data-mode="off">Aus</button>
+      <button type="button" class="btn ${fMode === 'static' ? 'on' : ''}" aria-pressed="${fMode === 'static' ? 'true' : 'false'}" data-map="fow-mode" data-mode="static">Statisch</button>
+      <button type="button" class="btn ${fMode === 'dynamic' ? 'on' : ''}" aria-pressed="${fMode === 'dynamic' ? 'true' : 'false'}" data-map="fow-mode" data-mode="dynamic">Dynamisch</button>
     </div>`;
     if (fMode === 'off') {
       return optShell(`<p class="map-note">☁️ Fog of War (Spielleitung)</p>${modeBtns}<p class="map-note">Wähle „Statisch“ (manuell aufdecken/verdecken) oder „Dynamisch“ (Token-Sicht, Ausgrauen &amp; Wände).</p>`, editAttr);
     }
     const shapeBtns = `<div class="${fMode === 'dynamic' ? 'map-draw-modes' : 'map-fow-mode-row'}" role="group" aria-label="Fog of War Werkzeug">
-      <button type="button" class="btn ${fShape === 'rect' ? 'on' : ''}" data-map="fow-shape" data-kind="rect">Quadrat</button>
-      <button type="button" class="btn ${fShape === 'circle' ? 'on' : ''}" data-map="fow-shape" data-kind="circle">Kreis</button>
-      <button type="button" class="btn ${fShape === 'polygon' ? 'on' : ''}" data-map="fow-shape" data-kind="polygon">Polygon</button>
-      ${fMode === 'dynamic' ? `<button type="button" class="btn ${fShape === 'wall' ? 'on' : ''}" data-map="fow-shape" data-kind="wall">🧱 Wand</button>` : ''}
+      <button type="button" class="btn ${fShape === 'rect' ? 'on' : ''}" aria-pressed="${fShape === 'rect' ? 'true' : 'false'}" data-map="fow-shape" data-kind="rect">Quadrat</button>
+      <button type="button" class="btn ${fShape === 'circle' ? 'on' : ''}" aria-pressed="${fShape === 'circle' ? 'true' : 'false'}" data-map="fow-shape" data-kind="circle">Kreis</button>
+      <button type="button" class="btn ${fShape === 'polygon' ? 'on' : ''}" aria-pressed="${fShape === 'polygon' ? 'true' : 'false'}" data-map="fow-shape" data-kind="polygon">Polygon</button>
+      ${fMode === 'dynamic' ? `<button type="button" class="btn ${fShape === 'wall' ? 'on' : ''}" aria-pressed="${fShape === 'wall' ? 'true' : 'false'}" data-map="fow-shape" data-kind="wall">🧱 Wand</button>` : ''}
     </div>`;
     const actionBtns = fShape !== 'wall'
       ? `<div class="map-fow-btn-row" role="group" aria-label="Aufdecken oder Verdecken">
-          <button type="button" class="btn ${fAct === 'reveal' ? 'on' : ''}" data-map="fow-action" data-val="reveal">☀️ Aufdecken</button>
-          <button type="button" class="btn ${fAct === 'hide' ? 'on' : ''}" data-map="fow-action" data-val="hide">⬛ Verdecken</button>
+          <button type="button" class="btn ${fAct === 'reveal' ? 'on' : ''}" aria-pressed="${fAct === 'reveal' ? 'true' : 'false'}" data-map="fow-action" data-val="reveal">☀️ Aufdecken</button>
+          <button type="button" class="btn ${fAct === 'hide' ? 'on' : ''}" aria-pressed="${fAct === 'hide' ? 'true' : 'false'}" data-map="fow-action" data-val="hide">⬛ Verdecken</button>
         </div>`
       : '';
     const hint = fShape === 'wall'
-      ? '<p class="map-note">Linksklick setzt Wandpunkte · Shift = Raster · Startpunkt schließt · Enter/Esc beendet. Wände blockieren dynamische Sicht (auf Ebene „Wände“ löschbar).</p>'
+      ? '<p class="map-note">Linksklick setzt Wandpunkte · Shift = Raster · Startpunkt schließt · Enter/Esc beendet. Du kannst auch direkt auf die Ebene „Wände“ wechseln und dort mit Polygon, Form oder Malen farbige Wände zeichnen.</p>'
       : (fShape === 'polygon'
         ? '<p class="map-note">Linksklick setzt Punkte · Startpunkt (oder Enter) schließt das Polygon und wendet die Fläche an · Esc bricht ab.</p>'
         : '<p class="map-note">Ziehen wendet die Fläche an (Shift = Quadrat/Kreis).</p>');
@@ -544,7 +544,7 @@ export function optMarkup(c) {
       ${actionBtns}
       ${shapeBtns}
       ${hint}
-      <label class="map-note map-ruler-thick">SL-Transparenz (Verdecktes) <strong id="mapFowGmVal">${gmPct}%</strong><input type="range" min="10" max="95" step="5" data-map="fow-gm-alpha" value="${gmPct}" aria-label="Transparenz des Fog of War für die Spielleitung"></label>
+      <label class="map-note map-ruler-thick">SL-Deckkraft (Unentdecktes) <strong id="mapFowGmVal">${gmPct}%</strong><input type="range" min="10" max="100" step="5" data-map="fow-gm-alpha" value="${gmPct}" aria-label="Deckkraft des unentdeckten Fog of War für die Spielleitung"></label>
       ${fMode === 'dynamic' ? `<label class="map-note map-ruler-thick">Ausgrauen (erkundet) <strong id="mapFowDimVal">${dimPct}%</strong><input type="range" min="10" max="95" step="5" data-map="fow-dim" value="${dimPct}" aria-label="Stärke des Ausgrauens für erkundete Bereiche"></label>` : ''}
       ${wallClear}`, editAttr);
   }
