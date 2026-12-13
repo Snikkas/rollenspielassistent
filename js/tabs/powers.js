@@ -23,7 +23,7 @@ import {
   renderPwFxEditor, renderPwFxBadge
 } from '../fx.js';
 import {
-  getTabLayout, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid, syncSectionOrderToLayout
+  getTabLayout, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid, syncSectionOrderToLayout, isPinnedOnDashboard, toggleDashboardPin
 } from '../widgets.js';
 
 export function renderPwCostSelect(kind,it){
@@ -338,9 +338,17 @@ export function openPwCardMenu(anchorEl,kind,id,forceOpen=false){
     action:'gift-pw',
     dataset:{kind,id}
   });
+  const pinnedDash=isPinnedOnDashboard(kind,id,S);
   items.push({icon:it.collapsed?'▾':'▸',label:it.collapsed?'Karte ausklappen':'Karte einklappen',action:'toggle-pw-collapse',dataset:{kind,id}});
   items.push({sep:true});
   items.push({type:'label',label:'Aktionen'});
+  items.push({
+    icon:'📌',
+    label:pinnedDash?'Vom Dashboard lösen':'Auf Dashboard anpinnen',
+    sub:pinnedDash?'Entfernt das Mini-Widget aus Tab 1 (Original bleibt erhalten)':'Zeigt diese Karte als kompaktes Mini-Widget im Dashboard',
+    active:pinnedDash,
+    onClick:()=>{toggleDashboardPin(kind,id);}
+  });
   items.push({icon:'📋',label:'Duplizieren',action:'dup-pw',dataset:{kind,id}});
   items.push({icon:'📄',label:'Als Text exportieren (für SL)',action:'open-pw-text-export',dataset:{scope:'item',kind,id}});
   items.push({icon:'📤',label:'Als .json exportieren',action:'export-pw-item',dataset:{kind,id}});

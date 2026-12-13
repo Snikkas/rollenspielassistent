@@ -282,8 +282,120 @@ export function snapColStartToStep(rawStart, span, colStep = 1) {
   return Math.max(1, Math.min(maxStart, snapped));
 }
 
+export function parseDashboardPinId(widgetId) {
+  const s = String(widgetId || '').trim();
+  if (s.startsWith('pin_pw:')) return { kind: 'power', id: s.slice(7) };
+  if (s.startsWith('pin_aug:')) return { kind: 'augment', id: s.slice(8) };
+  if (s.startsWith('pin_sk:')) return { kind: 'skill', id: s.slice(7) };
+  return null;
+}
+
+export function makeDashboardPinId(kind, id) {
+  const k = kind === 'augment' ? 'pin_aug' : (kind === 'skill' ? 'pin_sk' : 'pin_pw');
+  return `${k}:${String(id || '').trim()}`;
+}
+
+export function isPinnedOnDashboard(kind, id, sheet = S) {
+  const wid = makeDashboardPinId(kind, id);
+  const items = sheet?.sheetLayout?.tabs?.attributes?.items;
+  if (!Array.isArray(items)) return false;
+  const hit = items.find(x => x && x.id === wid);
+  return Boolean(hit && hit.visible !== false);
+}
+
+export function toggleDashboardPin(kind, id, { silent = false } = {}) {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return false;
+  const wid = makeDashboardPinId(kind, cleanId);
+  const lay = getTabLayout('attributes', S);
+  const idx = lay.items.findIndex(x => x && x.id === wid);
+  const targetObj = kind === 'augment'
+    ? (S.augments || []).find(a => a && a.id === cleanId)
+    : (kind === 'skill'
+      ? (S.skills || []).find(s => s && s.id === cleanId)
+      : (S.powers || []).find(p => p && p.id === cleanId));
+  const label = String(targetObj?.name || '').trim() || (kind === 'augment' ? 'Augment' : (kind === 'skill' ? 'Fertigkeit' : 'Kraft'));
+  if (idx >= 0 && lay.items[idx].visible !== false) {
+    lay.items.splice(idx, 1);
+    save();
+    hooks.renderMain?.();
+    if (!silent) toast(`📌 „${label}“ vom Dashboard entfernt.`);
+    return false;
+  }
+  if (!targetObj) return false;
+  let nextRow = 0;
+  if (lay.trackRows) {
+    nextRow = 1;
+    lay.items.forEach(it => {
+      if (it && it.visible !== false && toInt(it.rowStart, 0) > 0) {
+        nextRow = Math.max(nextRow, toInt(it.rowStart, 1) + Math.max(1, toInt(it.rowSpan, 4)));
+      }
+    });
+  }
+  const newItem = {
+    id: wid,
+    span: 8,
+    colStart: 0,
+    rowStart: nextRow,
+    rowSpan: lay.trackRows ? 4 : 0,
+    height: 0,
+    mode: 'view',
+    visible: true,
+    collapsed: false
+  };
+  if (idx >= 0) lay.items[idx] = { ...lay.items[idx], ...newItem, visible: true };
+  else lay.items.push(newItem);
+  save();
+  hooks.renderMain?.();
+  if (!silent) toast(`📌 „${label}“ zum Dashboard hinzugefügt.`);
+  return true;
+}
+
+export function toggleWidgetCollapsed(tabId, widgetId) {
+  const it = getWidgetItem(tabId, widgetId, S);
+  if (!it) return;
+  it.collapsed = !it.collapsed;
+  save();
+  hooks.renderMain?.();
+}
+
 export function getTabWidgetDefs(tabId, sheet = S) {
-  if (tabId === 'attributes') return TAB1_WIDGET_DEFS;
+  if (tabId === 'attributes') {
+    const defs = [...TAB1_WIDGET_DEFS];
+    const rawItems = sheet?.sheetLayout?.tabs?.attributes?.items;
+    if (Array.isArray(rawItems)) {
+      const seen = new Set(defs.map(d => d.id));
+      rawItems.forEach(raw => {
+        const wid = String(raw?.id || '').trim();
+        if (!wid || seen.has(wid)) return;
+        const pin = parseDashboardPinId(wid);
+        if (!pin) return;
+        let obj = null;
+        if (pin.kind === 'power') obj = (sheet?.powers || []).find(p => p && p.id === pin.id);
+        else if (pin.kind === 'augment') obj = (sheet?.augments || []).find(a => a && a.id === pin.id);
+        else if (pin.kind === 'skill') obj = (sheet?.skills || []).find(s => s && s.id === pin.id);
+        if (!obj) return;
+        seen.add(wid);
+        const nm = String(obj.name || '').trim() || (pin.kind === 'augment' ? 'Augment' : (pin.kind === 'skill' ? 'Fertigkeit' : 'Kraft'));
+        defs.push({
+          id: wid,
+          icon: pin.kind === 'augment' ? '🔸' : (pin.kind === 'skill' ? '🎯' : '✨'),
+          title: nm,
+          tooltip: pin.kind === 'skill'
+            ? `Angepinnte Fertigkeit „${nm}“ inkl. Direktwurf & Sprung zur Fertigkeit.`
+            : `Angepinnte${pin.kind === 'augment' ? 's Augment' : ' Kraft'} „${nm}“ inkl. Kurzinfo, Wurf/Einsetzen & Sprung zum Original.`,
+          defaultSpan: 8,
+          minSpan: 4,
+          optional: true,
+          defaultVisible: true,
+          isPin: true,
+          pinKind: pin.kind,
+          pinTargetId: pin.id
+        });
+      });
+    }
+    return defs;
+  }
   if (tabId === 'equipment') {
     const ammoOn = sheet?.ammoPanel === true || (sheet?.ammoPanel !== false && Array.isArray(sheet?.ammos) && sheet.ammos.length > 0);
     return TAB4_WIDGET_DEFS.map(d => d.id === 'eq_ammos' ? { ...d, defaultVisible: ammoOn } : d);
@@ -457,7 +569,8 @@ export function getTabLayout(tabId, sheet = S) {
       rowSpan: clampWidgetRowSpan(raw.rowSpan),
       height: clampWidgetHeight(raw.height),
       mode: raw.mode === 'view' ? 'view' : 'edit',
-      visible
+      visible,
+      collapsed: Boolean(raw.collapsed)
     });
   });
 
@@ -474,8 +587,9 @@ export function getTabLayout(tabId, sheet = S) {
       colStart: 0,
       rowStart: 0,
       height: 0,
-      mode: fallbackNewMode,
-      visible: def.defaultVisible !== false
+      mode: def.isPin ? 'view' : fallbackNewMode,
+      visible: def.defaultVisible !== false,
+      collapsed: false
     });
   });
 
@@ -847,32 +961,119 @@ export function resetTabLayout(tabId) {
   toast('↺ Bereich erfolgreich auf Standard-Layout zurückgesetzt.');
 }
 
+export function openDashboardPinPicker(anchorEl, forceOpen = false) {
+  const powers = Array.isArray(S.powers) ? S.powers : [];
+  const augments = Array.isArray(S.augments) ? S.augments : [];
+  const skills = Array.isArray(S.skills) ? S.skills : [];
+  const reopen = () => {
+    const fresh = document.querySelector('[data-action="open-dash-pin-picker"]') || document.querySelector('[data-action="wg-sheet-menu"][data-tab="attributes"]');
+    openDashboardPinPicker(fresh || anchorEl, true);
+  };
+  const items = [];
+  if (powers.length) {
+    items.push({ type: 'label', label: `✨ Kräfte (${powers.length})` });
+    powers.forEach(p => {
+      const on = isPinnedOnDashboard('power', p.id, S);
+      const nm = String(p.name || '').trim() || 'Unbenannte Kraft';
+      const subBits = [p.art, ...(Array.isArray(p.tags) ? p.tags.slice(0, 3) : [])].filter(Boolean);
+      items.push({
+        icon: on ? '📌' : '✨',
+        label: nm,
+        sub: subBits.join(' • '),
+        badge: on ? '✓ Im Dashboard' : '+ Anpinnen',
+        active: on,
+        keepOpen: true,
+        onClick: () => { toggleDashboardPin('power', p.id); reopen(); }
+      });
+    });
+  }
+  if (augments.length) {
+    if (items.length) items.push({ sep: true });
+    items.push({ type: 'label', label: `🔸 Augmente (${augments.length})` });
+    augments.forEach(a => {
+      const on = isPinnedOnDashboard('augment', a.id, S);
+      const nm = String(a.name || '').trim() || 'Unbenanntes Augment';
+      const par = a.parentPowerId ? powers.find(p => p.id === a.parentPowerId) : null;
+      const subBits = [par ? `↳ ${par.name || 'Kraft'}` : '', a.art].filter(Boolean);
+      items.push({
+        icon: on ? '📌' : '🔸',
+        label: nm,
+        sub: subBits.join(' • '),
+        badge: on ? '✓ Im Dashboard' : '+ Anpinnen',
+        active: on,
+        keepOpen: true,
+        onClick: () => { toggleDashboardPin('augment', a.id); reopen(); }
+      });
+    });
+  }
+  if (skills.length) {
+    if (items.length) items.push({ sep: true });
+    items.push({ type: 'label', label: `🎯 Fertigkeiten (${skills.length})` });
+    skills.forEach(sk => {
+      const on = isPinnedOnDashboard('skill', sk.id, S);
+      const nm = String(sk.name || '').trim() || 'Unbenannte Fertigkeit';
+      const subBits = [sk.linkedAttr || 'PR', sk.category].filter(Boolean);
+      items.push({
+        icon: on ? '📌' : '🎯',
+        label: nm,
+        sub: subBits.join(' • '),
+        badge: on ? '✓ Im Dashboard' : '+ Anpinnen',
+        active: on,
+        keepOpen: true,
+        onClick: () => { toggleDashboardPin('skill', sk.id); reopen(); }
+      });
+    });
+  }
+  if (!items.length) {
+    items.push({ type: 'label', label: 'Noch keine Kräfte, Augmente oder Fertigkeiten vorhanden.' });
+  }
+  openCtxMenu({
+    key: 'dash-pin-picker',
+    title: '📌 Kraft / Fertigkeit ans Dashboard anpinnen',
+    anchorEl,
+    align: 'right',
+    minWidth: 300,
+    forceOpen,
+    showClose: true,
+    items
+  });
+}
+
 export function openWidgetCatalogMenu(anchorEl, tabId, forceOpen = false) {
   const defs = getTabWidgetDefs(tabId, S);
   const lay = getTabLayout(tabId, S);
   const byId = new Map(lay.items.map(x => [x.id, x]));
-  const items = [
-    { type: 'label', label: 'Widgets ein- oder ausblenden (Daten bleiben erhalten)' },
-    ...defs.map(def => {
-      const st = byId.get(def.id);
-      const on = st ? st.visible : def.defaultVisible !== false;
-      return {
-        icon: def.icon || '🧩',
-        label: def.title,
-        sub: def.tooltip,
-        tip: def.tooltip,
-        badge: on ? '✓ Aktiv' : '+ Hinzufügen',
-        active: on,
-        disabled: def.optional === false && on,
-        keepOpen: true,
-        onClick: () => {
-          setWidgetVisible(tabId, def.id, !on);
-          const fresh = document.querySelector(`[data-action="wg-catalog"][data-tab="${tabId}"]`);
-          openWidgetCatalogMenu(fresh || anchorEl, tabId, true);
-        }
-      };
-    })
-  ];
+  const items = [];
+  if (tabId === 'attributes') {
+    items.push({
+      icon: '📌',
+      label: 'Einzelne Kraft / Fertigkeit anpinnen…',
+      sub: 'Kräfte, Augmente oder Fertigkeiten als Mini-Widget im Dashboard anzeigen',
+      onClick: () => openDashboardPinPicker(anchorEl)
+    });
+    items.push({ sep: true });
+  }
+  items.push({ type: 'label', label: 'Widgets ein- oder ausblenden (Daten bleiben erhalten)' });
+  defs.forEach(def => {
+    const st = byId.get(def.id);
+    const on = st ? st.visible : def.defaultVisible !== false;
+    items.push({
+      icon: def.icon || '🧩',
+      label: def.title,
+      sub: def.tooltip,
+      tip: def.tooltip,
+      badge: def.isPin ? (on ? '✓ Angepinnt' : '+ Anpinnen') : (on ? '✓ Aktiv' : '+ Hinzufügen'),
+      active: on,
+      disabled: def.optional === false && on,
+      keepOpen: true,
+      onClick: () => {
+        if (def.isPin) toggleDashboardPin(def.pinKind, def.pinTargetId);
+        else setWidgetVisible(tabId, def.id, !on);
+        const fresh = document.querySelector(`[data-action="wg-catalog"][data-tab="${tabId}"]`) || document.querySelector(`[data-action="wg-sheet-menu"][data-tab="${tabId}"]`);
+        openWidgetCatalogMenu(fresh || anchorEl, tabId, true);
+      }
+    });
+  });
   openCtxMenu({
     key: `wg-catalog:${tabId}`,
     title: '🧩 Widgets konfigurieren',
@@ -927,6 +1128,7 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
   const item = lay.items.find(x => x.id === widgetId);
   if (!item) return;
   const isView = item.mode === 'view';
+  const isPin = Boolean(def?.isPin);
   const minSpan = def?.minSpan || 4;
   const mob = isMobileLayout();
   const reopen = () => {
@@ -934,15 +1136,22 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
     openWidgetGearMenu(fresh || anchorEl, tabId, widgetId, true);
   };
 
-  const items = [
-    { type: 'label', label: 'Darstellungsmodus' },
-    {
+  const items = [];
+  if (isPin) {
+    items.push({
+      icon: item.collapsed ? '▾' : '▸',
+      label: item.collapsed ? 'Mini-Widget ausklappen' : 'Mini-Widget einklappen',
+      onClick: () => { toggleWidgetCollapsed(tabId, widgetId); }
+    });
+  } else {
+    items.push({ type: 'label', label: 'Darstellungsmodus' });
+    items.push({
       icon: isView ? '✏️' : '👁️',
       label: isView ? 'Bearbeitung / Komplex öffnen' : 'Kompakt / Ansicht aktivieren',
       sub: isView ? 'Zeigt alle Felder, Overwrites und Einstellungen' : 'Reduzierte, aufgeräumte Spielansicht',
       onClick: () => { setWidgetMode(tabId, widgetId, isView ? 'edit' : 'view'); }
-    },
-  ];
+    });
+  }
 
   if (!mob) {
     const curStart = clampWidgetColStart(item.colStart, item.span);
@@ -1013,16 +1222,26 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
 
   if (!def || def.optional !== false) {
     items.push({ sep: true });
-    items.push({
-      icon: '🙈',
-      label: 'Widget ausblenden',
-      sub: 'Daten bleiben gespeichert – jederzeit über „+ Widgets“ wieder hinzufügbar',
-      danger: true,
-      onClick: () => {
-        setWidgetVisible(tabId, widgetId, false);
-        toast(`🙈 Widget „${def?.title || widgetId}“ ausgeblendet (über „+ Widgets“ wiederherstellbar).`);
-      }
-    });
+    if (isPin) {
+      items.push({
+        icon: '📌',
+        label: 'Vom Dashboard lösen',
+        sub: 'Original bleibt im jeweiligen Tab vollständig erhalten',
+        danger: true,
+        onClick: () => { toggleDashboardPin(def.pinKind, def.pinTargetId); }
+      });
+    } else {
+      items.push({
+        icon: '🙈',
+        label: 'Widget ausblenden',
+        sub: 'Daten bleiben gespeichert – jederzeit über „+ Widgets“ wieder hinzufügbar',
+        danger: true,
+        onClick: () => {
+          setWidgetVisible(tabId, widgetId, false);
+          toast(`🙈 Widget „${def?.title || widgetId}“ ausgeblendet (über „+ Widgets“ wiederherstellbar).`);
+        }
+      });
+    }
   }
 
   openCtxMenu({
@@ -1086,6 +1305,7 @@ export function openWidgetSheetMenu(anchorEl, tabId, forceOpen = false) {
       }
     },
     { sep: true },
+    ...(tabId === 'attributes' ? [{ icon: '📌', label: 'Kraft / Fertigkeit ans Dashboard anpinnen…', onClick: () => openDashboardPinPicker(anchorEl) }] : []),
     { icon: '🧩', label: 'Widgets ein- oder ausblenden', onClick: () => openWidgetCatalogMenu(anchorEl, tabId) },
     resetAsk
       ? { icon: '⚠️', label: 'Wirklich zurücksetzen?', danger: true, onClick: () => { UI.confirmResetTabLayout = ''; resetTabLayout(tabId); } }

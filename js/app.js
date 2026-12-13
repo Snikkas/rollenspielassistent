@@ -68,7 +68,7 @@ import {
   OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled
 } from './state.js';
 import {
-  toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput, syncSectionOrderToLayout
+  getTabLayout, toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, openDashboardPinPicker, toggleWidgetCollapsed, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput, syncSectionOrderToLayout
 } from './widgets.js';
 
 function resolveStatusSpecHost(owner, id){
@@ -460,6 +460,96 @@ document.addEventListener('click',async e=>{
     case 'wg-reset-confirm': {
       const tab=String(el.dataset.tab||'').trim();
       if(tab) resetTabLayout(tab);
+      break;
+    }
+    case 'wg-toggle-collapse': {
+      const tab=String(el.dataset.tab||'').trim(), wid=String(el.dataset.wid||'').trim();
+      if(tab&&wid) toggleWidgetCollapsed(tab, wid);
+      break;
+    }
+    case 'open-dash-pin-picker': {
+      openDashboardPinPicker(el);
+      break;
+    }
+    case 'jump-to-power': {
+      const kind=el.dataset.kind==='augment'?'augment':'power';
+      const pid=String(el.dataset.id||'').trim();
+      const item=findPwItem(kind,pid,S);
+      if(!item){toast('Kraft wurde nicht mehr gefunden.'); break;}
+      item.collapsed=false;
+      const parentPw=kind==='augment'&&item.parentPowerId?(S.powers||[]).find(p=>p&&p.id===item.parentPowerId):null;
+      if(parentPw) parentPw.collapsed=false;
+      let curSecId=parentPw?parentPw.sectionId:item.sectionId;
+      let rootSecId='';
+      const seenSec=new Set();
+      while(curSecId&&!seenSec.has(curSecId)){
+        seenSec.add(curSecId);
+        const sec=(S.powerSections||[]).find(s=>s&&s.id===curSecId);
+        if(!sec) break;
+        sec.collapsed=false;
+        rootSecId=sec.id;
+        curSecId=sec.parentSectionId||'';
+      }
+      const pwLay=getTabLayout('powers',S);
+      const targetWid=rootSecId?`pw_sec:${rootSecId}`:(kind==='augment'&&!parentPw?'pw_free_augs':'pw_unsec');
+      const wIt=pwLay.items.find(x=>x&&x.id===targetWid)||pwLay.items.find(x=>x&&x.id==='pw_unsec');
+      if(wIt) wIt.visible=true;
+      closeCtxMenu({silent:true});
+      UI.mobileHdrOpen=false; UI.confirmResetTabLayout=''; UI.openPwMenu=''; UI.confirmDelId=null; UI.confirmDelExSecId=null;
+      S.activeTab='powers';
+      saveLastActiveTab(S.charId,'powers');
+      applyTheme(); renderHeader(); renderMain(); save(false);
+      setTimeout(()=>{
+        const sel=`[data-fx-anchor="${CSS.escape(`${kind}:${pid}`)}"]`;
+        let card=document.querySelector(sel);
+        if(!card){
+          const hadFilter=Boolean(UI.pwSearch||UI.pwFilterTypes?.length||UI.pwFilterArts?.length||UI.pwFilterActionSubs?.length||UI.pwFilterTiers?.length||UI.pwFilterTags?.length);
+          if(hadFilter){
+            UI.pwSearch=''; UI.pwFilterTypes=[]; UI.pwFilterArts=[]; UI.pwFilterActionSubs=[]; UI.pwFilterTiers=[]; UI.pwFilterTags=[];
+            renderMain();
+            card=document.querySelector(sel);
+          }
+        }
+        if(card){
+          card.scrollIntoView({behavior:'smooth',block:'center'});
+          card.classList.add('ring-2','ring-sky-400');
+          setTimeout(()=>card.classList.remove('ring-2','ring-sky-400'),1600);
+        }
+      },45);
+      break;
+    }
+    case 'jump-to-skill': {
+      const sid=String(el.dataset.id||'').trim();
+      const sk=(S.skills||[]).find(s=>s&&s.id===sid);
+      if(!sk){toast('Fertigkeit wurde nicht mehr gefunden.'); break;}
+      let curSecId=sk.sectionId||'';
+      let rootSecId='';
+      const seenSec=new Set();
+      while(curSecId&&!seenSec.has(curSecId)){
+        seenSec.add(curSecId);
+        const sec=(S.skillSections||[]).find(s=>s&&s.id===curSecId);
+        if(!sec) break;
+        sec.collapsed=false;
+        rootSecId=sec.id;
+        curSecId=sec.parentSectionId||'';
+      }
+      const skLay=getTabLayout('skills',S);
+      const targetWid=rootSecId?`sk_sec:${rootSecId}`:(skLay.items.some(x=>x&&x.id==='sk_unsec')?'sk_unsec':'sk_all');
+      const wIt=skLay.items.find(x=>x&&x.id===targetWid)||skLay.items.find(x=>x&&x.id==='sk_all');
+      if(wIt) wIt.visible=true;
+      closeCtxMenu({silent:true});
+      UI.mobileHdrOpen=false; UI.confirmResetTabLayout=''; UI.openPwMenu=''; UI.confirmDelId=null; UI.confirmDelExSecId=null;
+      S.activeTab='skills';
+      saveLastActiveTab(S.charId,'skills');
+      applyTheme(); renderHeader(); renderMain(); save(false);
+      setTimeout(()=>{
+        const row=document.querySelector(`[data-sk-row="${CSS.escape(sid)}"]`);
+        if(row){
+          row.scrollIntoView({behavior:'smooth',block:'center'});
+          row.classList.add('ring-2','ring-sky-400');
+          setTimeout(()=>row.classList.remove('ring-2','ring-sky-400'),1600);
+        }
+      },45);
       break;
     }
     case 'toggle-inv-edit-exp': {

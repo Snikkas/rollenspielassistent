@@ -17,7 +17,7 @@ import {
   syncDiceFromSheet
 } from '../dice.js';
 import {
-  getTabLayout, isWidgetCompact, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid, syncSectionOrderToLayout
+  getTabLayout, isWidgetCompact, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid, syncSectionOrderToLayout, isPinnedOnDashboard, toggleDashboardPin
 } from '../widgets.js';
 
 export const skAttrOpts=(sel,M=calcActiveMods())=>ATTRS.map(a=>`<option value="${a.k}" ${a.k===sel?'selected':''}>${a.k} (${getAttrTot(a.k,M)})</option>`).join('');
@@ -158,7 +158,15 @@ export function openSkMenu(anchorEl,skId,isChron=false,forceOpen=false){
     }
   ];
   if(!isChron){
+    const pinnedDash=isPinnedOnDashboard('skill',skId,S);
     items.push({sep:true});
+    items.push({
+      icon:'📌',
+      label:pinnedDash?'Vom Dashboard lösen':'Auf Dashboard anpinnen',
+      sub:pinnedDash?'Entfernt das Mini-Widget aus Tab 1 (Fertigkeit bleibt erhalten)':'Zeigt diese Fertigkeit als kompaktes Mini-Widget im Dashboard',
+      active:pinnedDash,
+      onClick:()=>{toggleDashboardPin('skill',skId);}
+    });
     items.push({icon:'✎',label:'Namen bearbeiten',action:'toggle-sk-edit',dataset:{id:skId}});
     if(S.skillSections.length){
       items.push({

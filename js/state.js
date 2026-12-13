@@ -2701,25 +2701,41 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
       const tRaw=raw.sheetLayout.tabs[tk];
       if(!tRaw||!Array.isArray(tRaw.items)) return;
       cleanTabs[tk]={
+        trackRows:Boolean(tRaw.trackRows),
+        freeGrid:Boolean(tRaw.freeGrid),
+        allowOverlap:Boolean(tRaw.allowOverlap),
         items:tRaw.items.filter(x=>x&&typeof x==='object'&&String(x.id||'').trim()).map(x=>{
           const rawSp=toInt(x.span,isV1?12:24);
           const span=Math.max(4,Math.min(24,isV1&&rawSp<=12?rawSp*2:rawSp));
           const rawStart=toInt(x.colStart,0);
           const colStart=(rawStart>=1&&rawStart<=25-span)?rawStart:0;
+          const rawRow=toInt(x.rowStart,0);
+          const rowStart=rawRow>0?Math.max(1,Math.min(400,rawRow)):0;
+          const rawRSpan=toInt(x.rowSpan,0);
+          const rowSpan=rawRSpan>0?Math.max(1,Math.min(120,rawRSpan)):0;
           const rawH=toInt(x.height,0);
           const height=rawH>0?Math.max(120,Math.min(1400,rawH)):0;
           return {
             id:String(x.id).trim(),
             span,
             colStart,
+            rowStart,
+            rowSpan,
             height,
             mode:x.mode==='view'?'view':'edit',
-            visible:x.visible!==false
+            visible:x.visible!==false,
+            collapsed:Boolean(x.collapsed)
           };
         })
       };
     });
-    sheet.sheetLayout={version:2,tabs:cleanTabs};
+    sheet.sheetLayout={
+      version:2,
+      gridLevel:Math.max(1,Math.min(5,toInt(raw.sheetLayout.gridLevel,3))),
+      showGrid:Boolean(raw.sheetLayout.showGrid),
+      allowOverlap:Boolean(raw.sheetLayout.allowOverlap),
+      tabs:cleanTabs
+    };
   }else{
     sheet.sheetLayout={version:2,tabs:{}};
   }
