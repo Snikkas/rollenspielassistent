@@ -504,6 +504,17 @@ export function renderSkMobileList(skList){
   return `${sortBar}<div class="space-y-2">${cards}</div>`;
 }
 
+function renderSkCompactRankBoxes(sk, bm){
+  const rkObj=SK_RANKS[sk.rank]||SK_RANKS[0];
+  const tip=`${rkObj.n} (${fmtSign(bm.effB)})${bm.hasOvr?` • Manuell, Grad: +${bm.autoB}`:''}`;
+  const boxes=[1,2,3,4].map(rk=>{
+    const on=sk.rank>=rk;
+    const cls=on?(rk===4?'is-on is-master':'is-on'):'';
+    return `<span class="sk-rank-box ${cls}" aria-hidden="true">${on?'✓':''}</span>`;
+  }).join('');
+  return `<span class="sk-rank-boxes ${bm.hasOvr?'is-ovr':''}" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${boxes}</span>`;
+}
+
 export function renderSkCompactTable(skList){
   const arr=skList||S.skills;
   if(!arr.length) return `<div class="py-4 text-center text-xs t-mut">Keine Fertigkeiten vorhanden.</div>`;
@@ -512,10 +523,8 @@ export function renderSkCompactTable(skList){
   if(isMobileLayout()){
     return `<div class="space-y-1.5">${arr.map(sk=>{
       const bm=buildSkRollBtnMeta(sk,M);
-      const rkObj=SK_RANKS[sk.rank]||SK_RANKS[0];
       const dispName=String(sk.name||'').trim()||'Unbenannte Fertigkeit';
       const noteTxt=String(sk.notes||'').trim();
-      const rkCls=sk.rank===4?'border-amber-400/60 bg-amber-500/15 text-amber-300':sk.rank>0?'bdr-acc bg-acc-soft/35 text-acc':'bdr-line bg-black/20 t-mut';
       const cardStyleParts=[];
       if(isHex(sk.bgColor)) cardStyleParts.push(`background:color-mix(in srgb,${esc(sk.bgColor)} 20%,var(--surf2))`);
       if(isHex(sk.badgeColor)) cardStyleParts.push(`border-left:4px solid ${esc(sk.badgeColor)}`);
@@ -524,8 +533,10 @@ export function renderSkCompactTable(skList){
         <div class="flex items-center gap-1.5 min-w-0">
           ${renderItemBadgeHtml(sk,{compact:true})}
           <button type="button" id="skRollBtn_${sk.id}" data-action="roll-skill" data-id="${sk.id}" data-tip="${esc(bm.tip)}" class="btn sk-compact-roll-btn bg-acc-soft/45 hover:bg-acc-soft bdr-acc flex-1 min-w-0 justify-start gap-1.5 py-1 px-2 text-left tabular">${bm.innerHtml}</button>
-          <select data-sk-sel="${sk.id}:linkedAttr" aria-label="Attribut für ${esc(dispName)}" class="inp !py-1 !px-1.5 text-xs font-bold shrink-0 w-[86px]">${skAttrOpts(sk.linkedAttr,M)}</select>
-          <span class="px-1.5 py-0.5 rounded-md border text-[11px] font-extrabold shrink-0 select-none ${rkCls}">${esc(rkObj.n)}</span>
+        </div>
+        <div class="flex items-center justify-between gap-2 pl-0.5 min-w-0">
+          <select data-sk-sel="${sk.id}:linkedAttr" aria-label="Attribut für ${esc(dispName)}" class="inp !py-0.5 !px-1.5 text-xs font-bold shrink-0 w-[96px]">${skAttrOpts(sk.linkedAttr,M)}</select>
+          ${renderSkCompactRankBoxes(sk,bm)}
         </div>
         ${noteTxt?`<div class="text-[11px] t-mut pl-1 break-words leading-snug">${esc(noteTxt)}</div>`:''}
       </div>`;
@@ -534,24 +545,22 @@ export function renderSkCompactTable(skList){
   return `<div class="overflow-x-auto max-w-full min-w-0"><table class="wg-inv-tbl sk-compact-tbl ${anyNotes?'':'sk-no-notes'} tabular">
     <thead><tr>
       <th class="sk-compact-name-col">${skSortBtn('name','🎲 Fertigkeit','text-left','Alphabetisch sortieren')}</th>
-      <th class="w-24">${skSortBtn('attr','Attribut','text-left','Nach Attribut sortieren')}</th>
-      <th class="w-20 text-center">${skSortBtn('bonus','Grad','text-center','Nach Grad/Bonus sortieren')}</th>
-      ${anyNotes?'<th>Notizen</th>':''}
+      <th class="sk-compact-attr-col">${skSortBtn('attr','Attribut','text-left','Nach Attribut sortieren')}</th>
+      <th class="sk-compact-rank-col text-center">${skSortBtn('bonus','Grad','text-center','Nach Grad/Bonus sortieren (Nov / Ges / Exp / Mei)')}</th>
+      ${anyNotes?'<th class="sk-compact-notes-col">Notizen</th>':''}
     </tr></thead>
     <tbody>${arr.map(sk=>{
       const bm=buildSkRollBtnMeta(sk,M);
-      const rkObj=SK_RANKS[sk.rank]||SK_RANKS[0];
       const dispName=String(sk.name||'').trim()||'Unbenannte Fertigkeit';
       const noteTxt=String(sk.notes||'').trim();
-      const rkCls=sk.rank===4?'border-amber-400/60 bg-amber-500/15 text-amber-300':sk.rank>0?'bdr-acc bg-acc-soft/35 text-acc':'bdr-line bg-black/20 t-mut';
       const trStyleParts=[];
       if(isHex(sk.bgColor)) trStyleParts.push(`background:color-mix(in srgb,${esc(sk.bgColor)} 18%,transparent)`);
       if(isHex(sk.badgeColor)) trStyleParts.push(`box-shadow:inset 4px 0 0 ${esc(sk.badgeColor)}`);
       return `<tr data-sk-row="${sk.id}" ${trStyleParts.length?`style="${trStyleParts.join(';')}"`:''}>
-        <td class="sk-compact-name-col"><div class="flex items-center gap-1.5 min-w-0">${renderItemBadgeHtml(sk,{compact:true})}<button type="button" id="skRollBtn_${sk.id}" data-action="roll-skill" data-id="${sk.id}" data-tip="${esc(bm.tip)}" class="btn sk-compact-roll-btn bg-acc-soft/40 hover:bg-acc-soft bdr-acc justify-start gap-1.5 py-1 px-2 text-left tabular">${bm.innerHtml}</button></div></td>
-        <td><select data-sk-sel="${sk.id}:linkedAttr" aria-label="Attribut für ${esc(dispName)}" class="inp py-1 px-1.5 text-xs font-bold w-full">${skAttrOpts(sk.linkedAttr,M)}</select></td>
-        <td class="text-center"><span class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-extrabold select-none ${rkCls}" data-tip="${esc(`${rkObj.n} (${fmtSign(bm.effB)})`)}">${esc(rkObj.n)}</span></td>
-        ${anyNotes?`<td class="text-xs t-mut break-words max-w-[260px]">${noteTxt?esc(noteTxt):'<span class="opacity-40">—</span>'}</td>`:''}
+        <td class="sk-compact-name-col"><div class="flex items-center gap-1.5 min-w-0">${renderItemBadgeHtml(sk,{compact:true})}<button type="button" id="skRollBtn_${sk.id}" data-action="roll-skill" data-id="${sk.id}" data-tip="${esc(bm.tip)}" class="btn sk-compact-roll-btn bg-acc-soft/40 hover:bg-acc-soft bdr-acc flex-1 min-w-0 justify-start gap-1.5 py-1 px-2 text-left tabular">${bm.innerHtml}</button></div></td>
+        <td class="sk-compact-attr-col"><select data-sk-sel="${sk.id}:linkedAttr" aria-label="Attribut für ${esc(dispName)}" class="inp py-1 px-1.5 text-xs font-bold w-full">${skAttrOpts(sk.linkedAttr,M)}</select></td>
+        <td class="sk-compact-rank-col text-center">${renderSkCompactRankBoxes(sk,bm)}</td>
+        ${anyNotes?`<td class="sk-compact-notes-col text-xs t-mut break-words">${noteTxt?esc(noteTxt):'<span class="opacity-40">—</span>'}</td>`:''}
       </tr>`;
     }).join('')}</tbody>
   </table></div>`;

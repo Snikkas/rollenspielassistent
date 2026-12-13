@@ -314,12 +314,22 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 @container widget (max-width:520px){
   .wg-th-stack{grid-template-columns:minmax(0,1fr)!important}
 }
-.sk-compact-tbl.sk-no-notes{width:auto;min-width:min(100%,380px)}
-.sk-compact-name-col{width:1%;max-width:215px}
-.sk-compact-roll-btn{width:100%;max-width:190px;min-width:118px;padding:.24rem .45rem!important}
+.sk-compact-tbl{width:100%;table-layout:auto}
+.sk-compact-name-col{width:auto;min-width:165px}
+.sk-compact-attr-col{width:1%;min-width:92px;white-space:nowrap}
+.sk-compact-rank-col{width:1%;min-width:96px;white-space:nowrap}
+.sk-compact-notes-col{width:34%;min-width:120px;max-width:340px}
+.sk-compact-roll-btn{width:100%;max-width:100%;min-width:0;padding:.24rem .48rem!important}
+.sk-rank-boxes{display:inline-flex;align-items:center;gap:3px;padding:2px 4px;border-radius:.45rem;border:1px solid transparent;vertical-align:middle;user-select:none}
+.sk-rank-boxes.is-ovr{border-color:rgba(251,191,36,.65);background:rgba(245,158,11,.12)}
+.sk-rank-box{width:17px;height:17px;border-radius:4px;border:1.5px solid var(--bdr);background:color-mix(in srgb,var(--surf2) 85%,transparent);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;line-height:1;color:transparent;flex:none}
+.sk-rank-box.is-on{background:#059669;border-color:#10b981;color:#fff}
+.sk-rank-box.is-on.is-master{background:#f59e0b;border-color:#fbbf24;color:#0f172a}
 @container widget (max-width:440px){
-  .sk-compact-name-col{max-width:170px}
-  .sk-compact-roll-btn{max-width:152px;min-width:100px}
+  .sk-compact-name-col{min-width:130px}
+  .sk-compact-attr-col{min-width:82px}
+  .sk-compact-rank-col{min-width:86px}
+  .sk-rank-box{width:15px;height:15px;font-size:10px}
 }
 
 /* === Farbige Markierungs-Badges (links an Elementen) === */
