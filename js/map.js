@@ -3048,6 +3048,19 @@ async function hideChat(id) {
   if (!data?.ok) { toast(data?.error || 'Konnte Nachricht nicht verstecken.'); return; }
   if (Array.isArray(data.msgs)) M.chat = data.msgs;
 }
+async function loadChat() {
+  if (M.offline || !CLOUD.currentUser) return;
+  const data = await post({ action: 'chat', op: 'load' });
+  if (!data?.ok) return;
+  const next = Array.isArray(data.msgs) ? data.msgs : [];
+  const prevSig = (M.chat || []).map((m) => `${m?.id || ''}:${m?.hidden ? '1' : '0'}:${m?.text || ''}`).join('\n');
+  const nextSig = next.map((m) => `${m?.id || ''}:${m?.hidden ? '1' : '0'}:${m?.text || ''}`).join('\n');
+  if (prevSig === nextSig) return;
+  M.chat = next;
+  const side = $('mapSide');
+  if (side) side.dataset.sig = '';
+  if (M.sideTab === 'chat' && !M.optsOpen) fillSide();
+}
 function publishChatLive(msg) {
   if (!msg?.id) return;
   const live = { kind: 'chat', msg };
