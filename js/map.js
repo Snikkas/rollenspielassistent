@@ -264,7 +264,8 @@ async function saveOffline(op) {
       h: op.h,
       bars: op.bars,
       barPlace: ['below', 'above', 'over-top', 'over-bottom'].includes(op.barPlace) ? op.barPlace : 'below',
-      namePlace: op.namePlace === 'above' ? 'above' : 'below'
+      namePlace: op.namePlace === 'above' ? 'above' : 'below',
+      ...(op.unlinked ? { unlinked: true } : {})
     };
   }
   if (op?.kind === 'setCharImage') { pack.charImages = pack.charImages || {}; if (op.imgId) pack.charImages[op.charId] = op.imgId; else delete pack.charImages[op.charId]; }
@@ -831,6 +832,51 @@ function barsHtml(charId, keys) {
     return `<i class="${b.over ? 'over' : ''}" style="--w:${pct}%;--c:${b.color}"></i>`;
   }).join('');
 }
+function snapshotCharResources(charId) {
+  const values = {};
+  const maxValues = {};
+  if (!charId) return { values, maxValues };
+  const keys = ['lp', 'mlp', 'ap', 'map', ...extraBars(charId).map((x) => x.id)];
+  keys.forEach((k) => {
+    const b = barInfo(charId, k);
+    if (!b) return;
+    values[k] = toInt(b.current, 0);
+    maxValues[k] = toInt(b.rawMax, 0);
+  });
+  return { values, maxValues };
+}
+function tokenBarInfo(t, key) {
+  if (!t) return null;
+  if (t.charId && !t.unlinked) return barInfo(t.charId, key);
+  const base = t.charId ? barInfo(t.charId, key) : null;
+  const hasLocalVal = t.values && Object.prototype.hasOwnProperty.call(t.values, key);
+  const hasLocalMax = t.maxValues && Object.prototype.hasOwnProperty.call(t.maxValues, key);
+  if (!t.charId) {
+    const cur = toInt(t.values?.[key], 0);
+    const rawMax = hasLocalMax ? toInt(t.maxValues?.[key], 0) : Math.max(cur, 1);
+    const max = Math.max(rawMax, 1);
+    const color = CORE[key]?.color || M.index?.resColors?.[key] || '#38bdf8';
+    return { label: CORE[key]?.label || key, color, current: cur, max, rawMax, over: rawMax > 0 && cur > rawMax };
+  }
+  const current = hasLocalVal ? toInt(t.values[key], 0) : toInt(base?.current, 0);
+  const rawMax = hasLocalMax ? toInt(t.maxValues[key], 0) : toInt(base?.rawMax, 0);
+  const max = Math.max(rawMax, 1);
+  const over = rawMax > 0 && current > rawMax;
+  const color = base?.color || CORE[key]?.color || M.index?.resColors?.[key] || '#38bdf8';
+  const label = base?.label || CORE[key]?.label || key;
+  return { label, color, current, max, rawMax, over };
+}
+function tokenBarsHtml(t, keys) {
+  const list = Array.isArray(keys) ? keys : ['lp', 'mlp'];
+  if (!list.length) return '';
+  if (!t?.charId && !t?.values) return '';
+  return list.map((k) => {
+    const b = tokenBarInfo(t, k);
+    if (!b) return '';
+    const pct = Math.max(0, Math.min(100, Math.round(b.current / b.max * 100)));
+    return `<i class="${b.over ? 'over' : ''}" style="--w:${pct}%;--c:${b.color}"></i>`;
+  }).join('');
+}
 function portrait(charId) {
   const ch = charRow(charId);
   const src = (S.charId === charId && S.profile?.avatar) ? S.profile.avatar : (ch?.avatar || '');
@@ -1125,7 +1171,7 @@ function tokenSelectedMarkerIds(t) {
 function tokenBadgesHtml(t) {
   if (!t) return '';
   const parts = [];
-  const statuses = tokenActiveStatuses(t.charId);
+  const statuses = t.unlinked ? [] : tokenActiveStatuses(t.charId);
   statuses.forEach((st) => {
     const def = STATUS_DEFS.find((d) => d.k === st.k);
     if (!def) return;
@@ -1292,7 +1338,7 @@ function tokenHtml(t, layer) {
      <div class="map-tok-face">${face}</div>
      <div class="map-tok-overlay">${tokenOverlayHtml(t)}</div>
      <div class="map-tok-badges">${tokenBadgesHtml(t)}</div>
-     <div class="map-tok-bars place-${barPlace}">${barsHtml(t.charId, bars)}</div>
+     <div class="map-tok-bars place-${barPlace}">${tokenBarsHtml(t, bars)}</div>
      <span class="map-tok-name place-${namePlace}">${esc(t.label || '')}</span>
   </div>`;
 }
@@ -2190,6 +2236,7 @@ function fillTokOptDlg({ force = false } = {}) {
       sections: sectionsState(),
       players: campUsers(),
       perm: getTokenPerm('char', ch.id),
+      defaultUnlinked: Boolean(M.index?.tokenDefaults?.[ch.id]?.unlinked),
       delArmed: false
     };
   } else {
@@ -3418,6 +3465,8 @@ function placeToken(charId, label, at, extra = {}) {
   const h = def.h || 64;
   const raw = { x: at.x - w / 2, y: at.y - h / 2, w, h };
   const box = snapBox(raw, !M.scene?.settings?.gridOn);
+  const isUnlinked = Boolean(charId && (extra.unlinked !== undefined ? extra.unlinked : def.unlinked));
+  const snap = isUnlinked ? snapshotCharResources(charId) : null;
   const token = {
     id: newId('tok_'),
     x: box.x,
@@ -3431,6 +3480,7 @@ function placeToken(charId, label, at, extra = {}) {
     bars: Array.isArray(def.bars) ? def.bars.slice() : ['lp', 'mlp'],
     barPlace: ['below', 'above', 'over-top', 'over-bottom'].includes(def.barPlace) ? def.barPlace : 'below',
     namePlace: def.namePlace === 'above' ? 'above' : 'below',
+    ...(isUnlinked ? { unlinked: true, values: snap.values, maxValues: snap.maxValues } : {}),
     z: nextTopZ('play'),
     seq: 1,
     owner: low(CLOUD.currentUser)
@@ -4731,7 +4781,12 @@ function syncPop() {
           </div>
           <div class="map-aura-swatches">${AURA_SWATCHES.map((c) => `<button type="button" class="map-aura-sw${auraColor.toLowerCase() === c.toLowerCase() ? ' on' : ''}" style="background:${c}" data-map="aura-swatch" data-id="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" data-color="${c}" aria-label="Aura-Farbe ${c}"></button>`).join('')}</div>`
         : '';
-      pop.innerHTML = auraHtml + `<h3>Balken zeigen</h3>` + keys.map((k) => `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(hit.obj.id)}" data-bar="${k}" ${on.has(k) ? 'checked' : ''}>${esc(labels[k] || extraBars(hit.obj.charId).find((x) => x.id === k)?.name || k)}</label>`).join('')
+      const linkHtml = (canControl() && hit.obj.charId)
+        ? `<h3>Charakter-Verknüpfung</h3>
+          <label class="map-check"><input type="checkbox" data-map="tok-unlinked" data-id="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" ${hit.obj.unlinked ? 'checked' : ''}>Eigenständige Ressourcen (unverknüpft)</label>
+          <p class="map-note">${hit.obj.unlinked ? 'Änderungen an LP/mLP/AP/mAP betreffen nur dieses Token.' : 'Änderungen werden live mit dem Charakterbogen synchronisiert.'}</p>`
+        : '';
+      pop.innerHTML = linkHtml + auraHtml + `<h3>Balken zeigen</h3>` + keys.map((k) => `<label class="map-check"><input type="checkbox" data-map="bar" data-id="${esc(hit.obj.id)}" data-bar="${k}" ${on.has(k) ? 'checked' : ''}>${esc(labels[k] || extraBars(hit.obj.charId).find((x) => x.id === k)?.name || k)}</label>`).join('')
         + `<h3>Balken</h3>${placeBtn('bar-place', 'below', 'Unter dem Token', barPlace === 'below')}${placeBtn('bar-place', 'above', 'Über dem Token', barPlace === 'above')}${placeBtn('bar-place', 'over-top', 'Oben überlappend', barPlace === 'over-top')}${placeBtn('bar-place', 'over-bottom', 'Unten überlappend', barPlace === 'over-bottom')}`
         + `<h3>Name</h3>${placeBtn('name-place', 'below', 'Name unten', namePlace === 'below')}${placeBtn('name-place', 'above', 'Name oben', namePlace === 'above')}`
         + (canControl() ? `<h3>Token</h3><button type="button" class="btn" data-map="save-default" data-id="${esc(hit.obj.id)}">Default-Token aktualisieren</button><button type="button" class="btn btn-reset" data-map="reset-default" data-id="${esc(hit.obj.actorId || hit.obj.charId || hit.obj.id)}">${M.resetArm === (hit.obj.actorId || hit.obj.charId || hit.obj.id) ? 'Wirklich zurücksetzen?' : 'Reset'}</button>` : '');
@@ -4746,7 +4801,7 @@ function syncPop() {
      ? `<button type="button" class="map-pip-marker-btn${activeMarkCnt ? ' on' : ''}" data-map="markers" data-id="${esc(hit.obj.id)}" data-layer="${esc(hit.layer)}" title="Token-Markierungen (${activeMarkCnt} aktiv)" aria-label="Token-Markierungen">${MARKER_BTN_SVG}${activeMarkCnt ? `<em class="map-pip-marker-cnt">${activeMarkCnt}</em>` : ''}</button>`
      : '';
    pop.innerHTML = `<div class="map-pips">${keys.map((k) => {
-     const info = hit.obj.charId ? barInfo(hit.obj.charId, k) : { current: toInt(hit.obj.values?.[k], 0), color: M.index?.resColors?.[k] || '#38bdf8' };
+     const info = tokenBarInfo(hit.obj, k);
      if (!info) return '';
      return `<button type="button" class="map-pip" style="--c:${info.color}" data-map="pip" data-key="${esc(k)}" data-id="${esc(hit.obj.id)}">${info.current}</button>`;
   }).join('')}${markBtn}<button type="button" class="btn" data-map="gear" aria-label="Token-Einstellungen">⚙</button></div>`;
@@ -4756,15 +4811,20 @@ async function applyPip(id, key, delta) {
   const hit = findObj('play', id) || selected();
   if (!hit || !Number.isFinite(delta) || !delta) return;
   if (hit.kind === 'token' && !canControlToken(hit.obj)) { toast('Keine Kontrolle über dieses Token.'); return; }
-  if (hit.obj.charId) {
+  if (hit.obj.charId && !hit.obj.unlinked) {
     const deltas = key === 'cres' ? { cres: delta } : { [key + 'Current']: delta };
     const data = await applyCloudResourceDelta(hit.obj.charId, deltas, 'Karte');
     if (!data?.ok) toast(data?.error || 'Nicht gespeichert.');
     else fillWorld();
     return;
   }
+  const curInfo = tokenBarInfo(hit.obj, key);
   hit.obj.values = hit.obj.values || {};
-  hit.obj.values[key] = toInt(hit.obj.values[key], 0) + delta;
+  hit.obj.values[key] = toInt(curInfo ? curInfo.current : hit.obj.values[key], 0) + delta;
+  if (hit.obj.charId && hit.obj.unlinked && curInfo && (!hit.obj.maxValues || hit.obj.maxValues[key] === undefined)) {
+    hit.obj.maxValues = hit.obj.maxValues || {};
+    hit.obj.maxValues[key] = toInt(curInfo.rawMax, 0);
+  }
   hit.obj.seq = (hit.obj.seq || 0) + 1;
   await commit({ kind: 'putToken', layer: hit.layer, token: hit.obj });
   fillWorld();
@@ -5867,7 +5927,7 @@ function onClick(e) {
     const box = boxOf(hit.obj, 'token');
     const barPlace = ['below', 'above', 'over-top', 'over-bottom'].includes(hit.obj.barPlace) ? hit.obj.barPlace : 'below';
     const namePlace = hit.obj.namePlace === 'above' ? 'above' : 'below';
-    commitIndex({ kind: 'setTokenDefault', id, w: Math.round(box.w), h: Math.round(box.h), bars: tokenBarsList(hit.obj), barPlace, namePlace }).then((res) => {
+    commitIndex({ kind: 'setTokenDefault', id, w: Math.round(box.w), h: Math.round(box.h), bars: tokenBarsList(hit.obj), barPlace, namePlace, unlinked: Boolean(hit.obj.unlinked) }).then((res) => {
       if (res?.ok) toast('✓ Default-Token aktualisiert.');
     });
     return;
@@ -5880,6 +5940,7 @@ function onClick(e) {
     if (hit && hit.kind === 'token') {
       hit.obj.w = 64; hit.obj.h = 64; hit.obj.bars = ['lp', 'mlp'];
       hit.obj.barPlace = 'below'; hit.obj.namePlace = 'below';
+      delete hit.obj.unlinked;
       hit.obj.seq = (hit.obj.seq || 0) + 1;
       commit({ kind: 'putToken', layer: hit.layer, token: hit.obj });
       fillWorld();
@@ -6507,6 +6568,49 @@ function onChange(e) {
       fillDeck();
       fillSide();
     });
+  }
+  if (e.target.dataset.map === 'tok-unlinked') {
+    if (!canControl()) return;
+    const hit = findObj(e.target.dataset.layer || M.layer, e.target.dataset.id);
+    if (!hit || hit.kind !== 'token' || !hit.obj.charId) return;
+    const nextUnlinked = Boolean(e.target.checked);
+    hit.obj.unlinked = nextUnlinked;
+    if (nextUnlinked) {
+      const snap = snapshotCharResources(hit.obj.charId);
+      hit.obj.values = { ...snap.values, ...(hit.obj.values || {}) };
+      hit.obj.maxValues = { ...snap.maxValues, ...(hit.obj.maxValues || {}) };
+    } else {
+      delete hit.obj.unlinked;
+    }
+    hit.obj.seq = (hit.obj.seq || 0) + 1;
+    M.gearDirty = true;
+    fillWorld();
+    syncPop();
+    commit({ kind: 'putToken', layer: hit.layer, token: hit.obj });
+    return;
+  }
+  if (e.target.dataset.map === 'tok-default-unlinked') {
+    if (!canControl()) return;
+    const charId = String(e.target.dataset.id || '');
+    if (!charId) return;
+    const prev = M.index?.tokenDefaults?.[charId] || {};
+    const nextUnlinked = Boolean(e.target.checked);
+    commitIndex({
+      kind: 'setTokenDefault',
+      id: charId,
+      w: prev.w || 64,
+      h: prev.h || 64,
+      bars: Array.isArray(prev.bars) ? prev.bars : ['lp', 'mlp'],
+      barPlace: prev.barPlace || 'below',
+      namePlace: prev.namePlace || 'below',
+      unlinked: nextUnlinked
+    }).then((res) => {
+      if (res?.ok) {
+        fillTokOptDlg({ force: true });
+        toast(nextUnlinked ? '✓ Neue Kopien starten unverknüpft (eigenständige Werte).' : '✓ Neue Kopien starten wieder mit Charakterbogen verknüpft.');
+      }
+    });
+    return;
   }
   if (e.target.dataset.map === 'bar') toggleBar(e.target.dataset.id, e.target.dataset.bar, e.target.checked);
   if (e.target.dataset.map === 'aura-on') {

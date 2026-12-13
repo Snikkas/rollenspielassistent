@@ -138,6 +138,9 @@ function publicToken(t) {
   if (t?.auraOn) out.auraOn = true;
   if (auraRadius > 0) out.auraRadius = auraRadius;
   if (t?.auraOn || auraRadius > 0 || hexOk(t?.auraColor)) out.auraColor = hexOk(t?.auraColor) ? t.auraColor : "#38bdf8";
+  if (t?.unlinked) out.unlinked = true;
+  const maxValues = valueMap(t?.maxValues);
+  if (Object.keys(maxValues).length) out.maxValues = maxValues;
   return out;
 }
 function publicStroke(s) {
@@ -407,7 +410,8 @@ function publicDefaults(index) {
       h: clamp(int(box?.h, 64), 16, 512),
       bars: Array.isArray(box?.bars) ? box.bars.map((x) => String(x || "")).slice(0, 8) : ["lp", "mlp"],
       barPlace: ["below", "above", "over-top", "over-bottom"].includes(box?.barPlace) ? box.barPlace : "below",
-      namePlace: box?.namePlace === "above" ? "above" : "below"
+      namePlace: box?.namePlace === "above" ? "above" : "below",
+      ...(box?.unlinked ? { unlinked: true } : {})
     };
   }
   return out;
@@ -1033,7 +1037,8 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev, reqMapI
       h: clamp(int(op.h, 64), 16, 512),
       bars: Array.isArray(op.bars) ? op.bars.map((x) => String(x || "")).filter(Boolean).slice(0, 8) : ["lp", "mlp"],
       barPlace: ["below", "above", "over-top", "over-bottom"].includes(op.barPlace) ? op.barPlace : "below",
-      namePlace: op.namePlace === "above" ? "above" : "below"
+      namePlace: op.namePlace === "above" ? "above" : "below",
+      ...(op.unlinked ? { unlinked: true } : {})
     };
   } else if (kind === "setMapThumb") {
     const hit = index.maps.find((m) => m && m.id === String(op.mapId || ""));

@@ -196,6 +196,7 @@ export function tokenOptionsMarkup(c) {
         <label class="map-note">Abschnitt
           <select class="inp" data-map="sec-move" data-key="${esc(secKey)}">${secOpts}</select>
         </label>
+        ${c.kind === 'char' ? `<label class="map-check"><input type="checkbox" data-map="tok-default-unlinked" data-id="${esc(c.id)}" ${c.defaultUnlinked ? 'checked' : ''}>Neue Tokens unverknüpft platzieren (eigenständige LP/mLP/AP/mAP je Kopie)</label>` : ''}
       </section>
       <section class="map-tok-sec">
         <h3>Sichtbarkeit &amp; Kontrolle</h3>
