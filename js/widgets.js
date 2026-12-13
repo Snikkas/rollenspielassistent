@@ -1,4 +1,4 @@
-import { $, esc, toInt } from './utils.js';
+import { $, uid, esc, toInt } from './utils.js';
 import { S, UI, openCtxMenu, toast, save, isMobileLayout, setPwMode } from './state.js';
 import { hooks } from './ui-hooks.js';
 
@@ -290,17 +290,85 @@ export function parseDashboardPinId(widgetId) {
   return null;
 }
 
+export function isDashboardGroupId(widgetId) {
+  return String(widgetId || '').trim().startsWith('pin_grp:');
+}
+
+export function isDashboardMergeableId(widgetId) {
+  return Boolean(parseDashboardPinId(widgetId) || isDashboardGroupId(widgetId));
+}
+
 export function makeDashboardPinId(kind, id) {
   const k = kind === 'augment' ? 'pin_aug' : (kind === 'skill' ? 'pin_sk' : 'pin_pw');
   return `${k}:${String(id || '').trim()}`;
 }
 
-export function isPinnedOnDashboard(kind, id, sheet = S) {
+function resolveDashboardEntryObj(kind, id, sheet = S) {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return null;
+  if (kind === 'augment') return (sheet?.augments || []).find(a => a && a.id === cleanId) || null;
+  if (kind === 'skill') return (sheet?.skills || []).find(s => s && s.id === cleanId) || null;
+  if (kind === 'power') return (sheet?.powers || []).find(p => p && p.id === cleanId) || null;
+  return null;
+}
+
+export function getValidGroupEntries(item, sheet = S) {
+  const raw = Array.isArray(item?.entries) ? item.entries : [];
+  const seen = new Set();
+  const out = [];
+  raw.forEach(e => {
+    if (!e || typeof e !== 'object') return;
+    const kind = ['power', 'augment', 'skill'].includes(e.kind) ? e.kind : '';
+    const id = String(e.id || '').trim();
+    if (!kind || !id) return;
+    const key = `${kind}:${id}`;
+    if (seen.has(key)) return;
+    if (!resolveDashboardEntryObj(kind, id, sheet)) return;
+    seen.add(key);
+    out.push({ kind, id, expanded: Boolean(e.expanded) });
+  });
+  return out;
+}
+
+export function inferDashboardGroupTitle(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  if (!list.length) return 'Dashboard-Gruppe';
+  const hasSk = list.some(e => e.kind === 'skill');
+  const hasPw = list.some(e => e.kind === 'power' || e.kind === 'augment');
+  if (hasSk && !hasPw) return 'Fertigkeiten-Übersicht';
+  if (hasPw && !hasSk) return 'Kräfte-Übersicht';
+  return 'Kräfte & Fertigkeiten';
+}
+
+export function findDashboardPinLocation(kind, id, sheet = S) {
   const wid = makeDashboardPinId(kind, id);
   const items = sheet?.sheetLayout?.tabs?.attributes?.items;
-  if (!Array.isArray(items)) return false;
-  const hit = items.find(x => x && x.id === wid);
-  return Boolean(hit && hit.visible !== false);
+  if (!Array.isArray(items)) return null;
+  const standalone = items.find(x => x && x.id === wid && x.visible !== false);
+  if (standalone) return { type: 'standalone', item: standalone };
+  for (const it of items) {
+    if (!it || it.visible === false || !isDashboardGroupId(it.id)) continue;
+    const entries = Array.isArray(it.entries) ? it.entries : [];
+    if (entries.some(e => e && e.kind === kind && e.id === id)) {
+      return { type: 'group', item: it };
+    }
+  }
+  return null;
+}
+
+export function isPinnedOnDashboard(kind, id, sheet = S) {
+  return Boolean(findDashboardPinLocation(kind, id, sheet));
+}
+
+function nextDashboardTrackRow(lay) {
+  if (!lay?.trackRows) return 0;
+  let nextRow = 1;
+  (lay.items || []).forEach(it => {
+    if (it && it.visible !== false && toInt(it.rowStart, 0) > 0) {
+      nextRow = Math.max(nextRow, toInt(it.rowStart, 1) + Math.max(1, toInt(it.rowSpan, 4)));
+    }
+  });
+  return nextRow;
 }
 
 export function toggleDashboardPin(kind, id, { silent = false } = {}) {
@@ -308,30 +376,27 @@ export function toggleDashboardPin(kind, id, { silent = false } = {}) {
   if (!cleanId) return false;
   const wid = makeDashboardPinId(kind, cleanId);
   const lay = getTabLayout('attributes', S);
-  const idx = lay.items.findIndex(x => x && x.id === wid);
-  const targetObj = kind === 'augment'
-    ? (S.augments || []).find(a => a && a.id === cleanId)
-    : (kind === 'skill'
-      ? (S.skills || []).find(s => s && s.id === cleanId)
-      : (S.powers || []).find(p => p && p.id === cleanId));
+  const targetObj = resolveDashboardEntryObj(kind, cleanId, S);
   const label = String(targetObj?.name || '').trim() || (kind === 'augment' ? 'Augment' : (kind === 'skill' ? 'Fertigkeit' : 'Kraft'));
-  if (idx >= 0 && lay.items[idx].visible !== false) {
-    lay.items.splice(idx, 1);
+  const loc = findDashboardPinLocation(kind, cleanId, S);
+  if (loc) {
+    if (loc.type === 'standalone') {
+      const idx = lay.items.indexOf(loc.item);
+      if (idx >= 0) lay.items.splice(idx, 1);
+    } else if (loc.type === 'group') {
+      loc.item.entries = (loc.item.entries || []).filter(e => !(e && e.kind === kind && e.id === cleanId));
+      if (!getValidGroupEntries(loc.item, S).length) {
+        const idx = lay.items.indexOf(loc.item);
+        if (idx >= 0) lay.items.splice(idx, 1);
+      }
+    }
     save();
     hooks.renderMain?.();
     if (!silent) toast(`📌 „${label}“ vom Dashboard entfernt.`);
     return false;
   }
   if (!targetObj) return false;
-  let nextRow = 0;
-  if (lay.trackRows) {
-    nextRow = 1;
-    lay.items.forEach(it => {
-      if (it && it.visible !== false && toInt(it.rowStart, 0) > 0) {
-        nextRow = Math.max(nextRow, toInt(it.rowStart, 1) + Math.max(1, toInt(it.rowSpan, 4)));
-      }
-    });
-  }
+  const nextRow = nextDashboardTrackRow(lay);
   const newItem = {
     id: wid,
     span: 8,
@@ -343,12 +408,276 @@ export function toggleDashboardPin(kind, id, { silent = false } = {}) {
     visible: true,
     collapsed: false
   };
-  if (idx >= 0) lay.items[idx] = { ...lay.items[idx], ...newItem, visible: true };
+  const existingIdx = lay.items.findIndex(x => x && x.id === wid);
+  if (existingIdx >= 0) lay.items[existingIdx] = { ...lay.items[existingIdx], ...newItem, visible: true };
   else lay.items.push(newItem);
   save();
   hooks.renderMain?.();
   if (!silent) toast(`📌 „${label}“ zum Dashboard hinzugefügt.`);
   return true;
+}
+
+export function createDashboardGroup(initialEntries = [], title = '') {
+  const lay = getTabLayout('attributes', S);
+  const cleanEntries = [];
+  const seen = new Set();
+  (Array.isArray(initialEntries) ? initialEntries : []).forEach(e => {
+    if (!e || !['power', 'augment', 'skill'].includes(e.kind) || !e.id) return;
+    const k = `${e.kind}:${e.id}`;
+    if (seen.has(k) || !resolveDashboardEntryObj(e.kind, e.id, S)) return;
+    seen.add(k);
+    cleanEntries.push({ kind: e.kind, id: String(e.id), expanded: Boolean(e.expanded) });
+  });
+  const grpId = `pin_grp:${uid()}`;
+  const nextRow = nextDashboardTrackRow(lay);
+  const grp = {
+    id: grpId,
+    span: 12,
+    colStart: 0,
+    rowStart: nextRow,
+    rowSpan: lay.trackRows ? 5 : 0,
+    height: 0,
+    mode: 'view',
+    visible: true,
+    collapsed: false,
+    title: String(title || '').trim() || inferDashboardGroupTitle(cleanEntries),
+    entries: cleanEntries
+  };
+  lay.items.push(grp);
+  save();
+  hooks.renderMain?.();
+  return grp;
+}
+
+export function mergeDashboardPins(sourceWid, targetWid) {
+  if (!sourceWid || !targetWid || sourceWid === targetWid) return false;
+  if (!isDashboardMergeableId(sourceWid) || !isDashboardMergeableId(targetWid)) return false;
+  const lay = getTabLayout('attributes', S);
+  const srcIdx = lay.items.findIndex(x => x && x.id === sourceWid);
+  const tgtIdx = lay.items.findIndex(x => x && x.id === targetWid);
+  if (srcIdx < 0 || tgtIdx < 0) return false;
+  const src = lay.items[srcIdx];
+  const tgt = lay.items[tgtIdx];
+  const extract = (it) => {
+    if (isDashboardGroupId(it.id)) return getValidGroupEntries(it, S);
+    const p = parseDashboardPinId(it.id);
+    if (!p || !resolveDashboardEntryObj(p.kind, p.id, S)) return [];
+    return [{ kind: p.kind, id: p.id, expanded: false }];
+  };
+  const tgtEntries = extract(tgt);
+  const srcEntries = extract(src);
+  if (!tgtEntries.length && !srcEntries.length) return false;
+  const merged = [];
+  const seen = new Set();
+  [...tgtEntries, ...srcEntries].forEach(e => {
+    const k = `${e.kind}:${e.id}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    merged.push({ kind: e.kind, id: e.id, expanded: Boolean(e.expanded) });
+  });
+
+  if (isDashboardGroupId(tgt.id)) {
+    tgt.entries = merged;
+    tgt.collapsed = false;
+    tgt.visible = true;
+    lay.items.splice(srcIdx, 1);
+    save();
+    hooks.renderMain?.();
+    toast(`📂 In „${tgt.title || inferDashboardGroupTitle(merged)}“ zusammengelegt (${merged.length} Einträge).`);
+    return true;
+  }
+
+  if (isDashboardGroupId(src.id)) {
+    src.entries = merged;
+    src.collapsed = false;
+    src.visible = true;
+    src.colStart = clampWidgetColStart(tgt.colStart || 0, src.span);
+    src.rowStart = tgt.rowStart || src.rowStart || 0;
+    lay.items.splice(tgtIdx, 1);
+    save();
+    hooks.renderMain?.();
+    toast(`📂 In „${src.title || inferDashboardGroupTitle(merged)}“ zusammengelegt (${merged.length} Einträge).`);
+    return true;
+  }
+
+  const grpSpan = Math.max(clampWidgetSpan(tgt.span || 8, 4), 12);
+  const grpItem = {
+    id: `pin_grp:${uid()}`,
+    span: grpSpan,
+    colStart: clampWidgetColStart(tgt.colStart || 0, grpSpan),
+    rowStart: tgt.rowStart || 0,
+    rowSpan: tgt.rowSpan || 0,
+    height: 0,
+    mode: 'view',
+    visible: true,
+    collapsed: false,
+    title: inferDashboardGroupTitle(merged),
+    entries: merged
+  };
+  lay.items[tgtIdx] = grpItem;
+  const removeIdx = lay.items.findIndex(x => x && x.id === sourceWid);
+  if (removeIdx >= 0) lay.items.splice(removeIdx, 1);
+  save();
+  hooks.renderMain?.();
+  toast(`📂 Neue Gruppe „${grpItem.title}“ erstellt (${merged.length} Einträge).`);
+  return true;
+}
+
+export function toggleEntryInDashboardGroup(groupWid, kind, id) {
+  const lay = getTabLayout('attributes', S);
+  const grp = lay.items.find(x => x && x.id === groupWid && isDashboardGroupId(x.id));
+  if (!grp) return false;
+  if (!Array.isArray(grp.entries)) grp.entries = [];
+  const idx = grp.entries.findIndex(e => e && e.kind === kind && e.id === id);
+  if (idx >= 0) {
+    grp.entries.splice(idx, 1);
+    save();
+    hooks.renderMain?.();
+    return false;
+  }
+  if (!resolveDashboardEntryObj(kind, id, S)) return false;
+  const standaloneWid = makeDashboardPinId(kind, id);
+  const sIdx = lay.items.findIndex(x => x && x.id === standaloneWid);
+  if (sIdx >= 0) lay.items.splice(sIdx, 1);
+  grp.entries.push({ kind, id: String(id), expanded: false });
+  grp.collapsed = false;
+  save();
+  hooks.renderMain?.();
+  return true;
+}
+
+export function toggleDashboardGroupEntryExpanded(groupWid, kind, id) {
+  const lay = getTabLayout('attributes', S);
+  const grp = lay.items.find(x => x && x.id === groupWid && isDashboardGroupId(x.id));
+  if (!grp || !Array.isArray(grp.entries)) return;
+  const e = grp.entries.find(x => x && x.kind === kind && x.id === id);
+  if (!e) return;
+  e.expanded = !e.expanded;
+  save();
+  hooks.renderMain?.();
+}
+
+export function setAllDashboardGroupEntriesExpanded(groupWid, expanded) {
+  const lay = getTabLayout('attributes', S);
+  const grp = lay.items.find(x => x && x.id === groupWid && isDashboardGroupId(x.id));
+  if (!grp || !Array.isArray(grp.entries)) return;
+  grp.entries.forEach(e => { if (e) e.expanded = Boolean(expanded); });
+  save();
+  hooks.renderMain?.();
+}
+
+export function moveDashboardGroupEntry(groupWid, kind, id, dir) {
+  const lay = getTabLayout('attributes', S);
+  const grp = lay.items.find(x => x && x.id === groupWid && isDashboardGroupId(x.id));
+  if (!grp || !Array.isArray(grp.entries)) return false;
+  const i = grp.entries.findIndex(e => e && e.kind === kind && e.id === id);
+  const ni = i + Number(dir);
+  if (i < 0 || ni < 0 || ni >= grp.entries.length) return false;
+  const [it] = grp.entries.splice(i, 1);
+  grp.entries.splice(ni, 0, it);
+  save();
+  hooks.renderMain?.();
+  return true;
+}
+
+export function extractDashboardGroupEntry(groupWid, kind, id) {
+  const lay = getTabLayout('attributes', S);
+  const grpIdx = lay.items.findIndex(x => x && x.id === groupWid && isDashboardGroupId(x.id));
+  if (grpIdx < 0) return false;
+  const grp = lay.items[grpIdx];
+  if (!Array.isArray(grp.entries)) return false;
+  const eIdx = grp.entries.findIndex(e => e && e.kind === kind && e.id === id);
+  if (eIdx < 0) return false;
+  grp.entries.splice(eIdx, 1);
+  const wid = makeDashboardPinId(kind, id);
+  if (!lay.items.some(x => x && x.id === wid)) {
+    const nextRow = nextDashboardTrackRow(lay);
+    lay.items.splice(grpIdx + 1, 0, {
+      id: wid,
+      span: 8,
+      colStart: 0,
+      rowStart: nextRow,
+      rowSpan: lay.trackRows ? 4 : 0,
+      height: 0,
+      mode: 'view',
+      visible: true,
+      collapsed: false
+    });
+  }
+  if (!getValidGroupEntries(grp, S).length) {
+    const curGIdx = lay.items.indexOf(grp);
+    if (curGIdx >= 0) lay.items.splice(curGIdx, 1);
+  }
+  save();
+  hooks.renderMain?.();
+  toast('🔓 Als eigenes Mini-Widget herausgelöst.');
+  return true;
+}
+
+export function removeDashboardGroupEntry(groupWid, kind, id) {
+  const lay = getTabLayout('attributes', S);
+  const grpIdx = lay.items.findIndex(x => x && x.id === groupWid && isDashboardGroupId(x.id));
+  if (grpIdx < 0) return false;
+  const grp = lay.items[grpIdx];
+  if (!Array.isArray(grp.entries)) return false;
+  grp.entries = grp.entries.filter(e => !(e && e.kind === kind && e.id === id));
+  if (!getValidGroupEntries(grp, S).length) {
+    lay.items.splice(grpIdx, 1);
+  }
+  save();
+  hooks.renderMain?.();
+  toast('📌 Eintrag aus Dashboard-Gruppe entfernt.');
+  return true;
+}
+
+export function dissolveDashboardGroup(groupWid) {
+  const lay = getTabLayout('attributes', S);
+  const grpIdx = lay.items.findIndex(x => x && x.id === groupWid && isDashboardGroupId(x.id));
+  if (grpIdx < 0) return false;
+  const grp = lay.items[grpIdx];
+  const entries = getValidGroupEntries(grp, S);
+  lay.items.splice(grpIdx, 1);
+  let cursorRow = nextDashboardTrackRow(lay);
+  entries.forEach((e, idx) => {
+    const wid = makeDashboardPinId(e.kind, e.id);
+    if (lay.items.some(x => x && x.id === wid)) return;
+    lay.items.splice(grpIdx + idx, 0, {
+      id: wid,
+      span: 8,
+      colStart: 0,
+      rowStart: lay.trackRows ? cursorRow : 0,
+      rowSpan: lay.trackRows ? 4 : 0,
+      height: 0,
+      mode: 'view',
+      visible: true,
+      collapsed: false
+    });
+    if (lay.trackRows) cursorRow += 4;
+  });
+  save();
+  hooks.renderMain?.();
+  toast(`🔓 Gruppe in ${entries.length} einzelne Mini-Widgets aufgelöst.`);
+  return true;
+}
+
+export function removeDashboardGroup(groupWid) {
+  const lay = getTabLayout('attributes', S);
+  const grpIdx = lay.items.findIndex(x => x && x.id === groupWid && isDashboardGroupId(x.id));
+  if (grpIdx < 0) return false;
+  const title = lay.items[grpIdx]?.title || 'Gruppe';
+  lay.items.splice(grpIdx, 1);
+  save();
+  hooks.renderMain?.();
+  toast(`📌 Gruppe „${title}“ vom Dashboard entfernt.`);
+  return true;
+}
+
+export function renameDashboardGroup(groupWid, nextTitle) {
+  const lay = getTabLayout('attributes', S);
+  const grp = lay.items.find(x => x && x.id === groupWid && isDashboardGroupId(x.id));
+  if (!grp) return;
+  grp.title = String(nextTitle || '').trim() || inferDashboardGroupTitle(getValidGroupEntries(grp, S));
+  save();
 }
 
 export function toggleWidgetCollapsed(tabId, widgetId) {
@@ -368,12 +697,27 @@ export function getTabWidgetDefs(tabId, sheet = S) {
       rawItems.forEach(raw => {
         const wid = String(raw?.id || '').trim();
         if (!wid || seen.has(wid)) return;
+        if (isDashboardGroupId(wid)) {
+          seen.add(wid);
+          const entries = getValidGroupEntries(raw, sheet);
+          const title = String(raw.title || '').trim() || inferDashboardGroupTitle(entries);
+          defs.push({
+            id: wid,
+            icon: '📂',
+            title,
+            tooltip: `Zusammengelegte Dashboard-Gruppe „${title}“ (${entries.length} Einträge) in kompakter Tabellenansicht.`,
+            defaultSpan: 12,
+            minSpan: 6,
+            optional: true,
+            defaultVisible: true,
+            isPin: true,
+            isGroup: true
+          });
+          return;
+        }
         const pin = parseDashboardPinId(wid);
         if (!pin) return;
-        let obj = null;
-        if (pin.kind === 'power') obj = (sheet?.powers || []).find(p => p && p.id === pin.id);
-        else if (pin.kind === 'augment') obj = (sheet?.augments || []).find(a => a && a.id === pin.id);
-        else if (pin.kind === 'skill') obj = (sheet?.skills || []).find(s => s && s.id === pin.id);
+        const obj = resolveDashboardEntryObj(pin.kind, pin.id, sheet);
         if (!obj) return;
         seen.add(wid);
         const nm = String(obj.name || '').trim() || (pin.kind === 'augment' ? 'Augment' : (pin.kind === 'skill' ? 'Fertigkeit' : 'Kraft'));
@@ -561,7 +905,7 @@ export function getTabLayout(tabId, sheet = S) {
       else if (sheet?.ammoPanel === true && raw.visible === undefined) visible = true;
     }
     const span = clampWidgetSpan(raw.span ?? def.defaultSpan, def.minSpan);
-    clean.push({
+    const entryObj = {
       id,
       span,
       colStart: clampWidgetColStart(raw.colStart, span),
@@ -571,7 +915,15 @@ export function getTabLayout(tabId, sheet = S) {
       mode: raw.mode === 'view' ? 'view' : 'edit',
       visible,
       collapsed: Boolean(raw.collapsed)
-    });
+    };
+    if (isDashboardGroupId(id)) {
+      entryObj.title = String(raw.title || '').trim();
+      entryObj.entries = Array.isArray(raw.entries)
+        ? raw.entries.filter(e => e && typeof e === 'object' && ['power', 'augment', 'skill'].includes(e.kind) && String(e.id || '').trim())
+            .map(e => ({ kind: e.kind, id: String(e.id).trim(), expanded: Boolean(e.expanded) }))
+        : [];
+    }
+    clean.push(entryObj);
   });
 
   const existingModes = clean.filter(x => x.visible).map(x => x.mode);
@@ -961,79 +1313,134 @@ export function resetTabLayout(tabId) {
   toast('↺ Bereich erfolgreich auf Standard-Layout zurückgesetzt.');
 }
 
-export function openDashboardPinPicker(anchorEl, forceOpen = false) {
+export function openDashboardPinPicker(anchorEl, forceOpen = false, targetGroupWid = '') {
   const powers = Array.isArray(S.powers) ? S.powers : [];
   const augments = Array.isArray(S.augments) ? S.augments : [];
   const skills = Array.isArray(S.skills) ? S.skills : [];
-  const reopen = () => {
-    const fresh = document.querySelector('[data-action="open-dash-pin-picker"]') || document.querySelector('[data-action="wg-sheet-menu"][data-tab="attributes"]');
-    openDashboardPinPicker(fresh || anchorEl, true);
+  const lay = getTabLayout('attributes', S);
+  const targetGrp = targetGroupWid ? lay.items.find(x => x && x.id === targetGroupWid && isDashboardGroupId(x.id)) : null;
+  const grpEntries = targetGrp ? getValidGroupEntries(targetGrp, S) : [];
+  const inTargetGrp = (kind, id) => grpEntries.some(e => e.kind === kind && e.id === id);
+  const reopen = (nextGrpWid = targetGroupWid) => {
+    const fresh = (nextGrpWid
+      ? document.querySelector(`[data-action="open-dash-pin-picker"][data-grpid="${CSS.escape(nextGrpWid)}"]`)
+      : document.querySelector('[data-action="open-dash-pin-picker"]:not([data-grpid])'))
+      || document.querySelector('[data-action="wg-sheet-menu"][data-tab="attributes"]');
+    openDashboardPinPicker(fresh || anchorEl, true, nextGrpWid);
   };
   const items = [];
+  if (!targetGrp) {
+    items.push({
+      icon: '📂',
+      label: 'Neue tabellarische Gruppe erstellen',
+      sub: 'Legt eine neue Gruppe an (oder ziehe 2 Mini-Widgets per Drag & Drop übereinander)',
+      onClick: () => {
+        const g = createDashboardGroup([], 'Neue Gruppe');
+        toast('📂 Neue Dashboard-Gruppe erstellt – wähle jetzt Einträge aus!');
+        setTimeout(() => reopen(g.id), 30);
+      }
+    });
+    if (powers.length || augments.length || skills.length) items.push({ sep: true });
+  }
+  const makeEntryItem = (kind, obj, fallbackLbl, iconIdle, subText) => {
+    const nm = String(obj.name || '').trim() || fallbackLbl;
+    if (targetGrp) {
+      const on = inTargetGrp(kind, obj.id);
+      return {
+        icon: on ? '✓' : iconIdle,
+        label: nm,
+        sub: subText,
+        badge: on ? '✓ In Gruppe' : '+ Hinzufügen',
+        active: on,
+        keepOpen: true,
+        onClick: () => { toggleEntryInDashboardGroup(targetGrp.id, kind, obj.id); reopen(targetGrp.id); }
+      };
+    }
+    const loc = findDashboardPinLocation(kind, obj.id, S);
+    const on = Boolean(loc);
+    const badge = !loc ? '+ Anpinnen' : (loc.type === 'group' ? `📂 ${String(loc.item?.title || 'Gruppe').slice(0, 14)}` : '✓ Im Dashboard');
+    return {
+      icon: on ? '📌' : iconIdle,
+      label: nm,
+      sub: subText,
+      badge,
+      active: on,
+      keepOpen: true,
+      onClick: () => { toggleDashboardPin(kind, obj.id); reopen(''); }
+    };
+  };
   if (powers.length) {
     items.push({ type: 'label', label: `✨ Kräfte (${powers.length})` });
     powers.forEach(p => {
-      const on = isPinnedOnDashboard('power', p.id, S);
-      const nm = String(p.name || '').trim() || 'Unbenannte Kraft';
       const subBits = [p.art, ...(Array.isArray(p.tags) ? p.tags.slice(0, 3) : [])].filter(Boolean);
-      items.push({
-        icon: on ? '📌' : '✨',
-        label: nm,
-        sub: subBits.join(' • '),
-        badge: on ? '✓ Im Dashboard' : '+ Anpinnen',
-        active: on,
-        keepOpen: true,
-        onClick: () => { toggleDashboardPin('power', p.id); reopen(); }
-      });
+      items.push(makeEntryItem('power', p, 'Unbenannte Kraft', '✨', subBits.join(' • ')));
     });
   }
   if (augments.length) {
     if (items.length) items.push({ sep: true });
     items.push({ type: 'label', label: `🔸 Augmente (${augments.length})` });
     augments.forEach(a => {
-      const on = isPinnedOnDashboard('augment', a.id, S);
-      const nm = String(a.name || '').trim() || 'Unbenanntes Augment';
       const par = a.parentPowerId ? powers.find(p => p.id === a.parentPowerId) : null;
       const subBits = [par ? `↳ ${par.name || 'Kraft'}` : '', a.art].filter(Boolean);
-      items.push({
-        icon: on ? '📌' : '🔸',
-        label: nm,
-        sub: subBits.join(' • '),
-        badge: on ? '✓ Im Dashboard' : '+ Anpinnen',
-        active: on,
-        keepOpen: true,
-        onClick: () => { toggleDashboardPin('augment', a.id); reopen(); }
-      });
+      items.push(makeEntryItem('augment', a, 'Unbenanntes Augment', '🔸', subBits.join(' • ')));
     });
   }
   if (skills.length) {
     if (items.length) items.push({ sep: true });
     items.push({ type: 'label', label: `🎯 Fertigkeiten (${skills.length})` });
     skills.forEach(sk => {
-      const on = isPinnedOnDashboard('skill', sk.id, S);
-      const nm = String(sk.name || '').trim() || 'Unbenannte Fertigkeit';
       const subBits = [sk.linkedAttr || 'PR', sk.category].filter(Boolean);
-      items.push({
-        icon: on ? '📌' : '🎯',
-        label: nm,
-        sub: subBits.join(' • '),
-        badge: on ? '✓ Im Dashboard' : '+ Anpinnen',
-        active: on,
-        keepOpen: true,
-        onClick: () => { toggleDashboardPin('skill', sk.id); reopen(); }
-      });
+      items.push(makeEntryItem('skill', sk, 'Unbenannte Fertigkeit', '🎯', subBits.join(' • ')));
     });
   }
-  if (!items.length) {
+  if (!powers.length && !augments.length && !skills.length) {
     items.push({ type: 'label', label: 'Noch keine Kräfte, Augmente oder Fertigkeiten vorhanden.' });
   }
   openCtxMenu({
-    key: 'dash-pin-picker',
-    title: '📌 Kraft / Fertigkeit ans Dashboard anpinnen',
+    key: targetGrp ? `dash-pin-picker:${targetGrp.id}` : 'dash-pin-picker',
+    title: targetGrp ? `📂 Einträge für „${targetGrp.title || 'Gruppe'}“` : '📌 Kraft / Fertigkeit ans Dashboard anpinnen',
     anchorEl,
     align: 'right',
     minWidth: 300,
     forceOpen,
+    showClose: true,
+    items
+  });
+}
+
+export function openDashboardGroupRowMenu(anchorEl, groupWid, kind, id) {
+  const lay = getTabLayout('attributes', S);
+  const grp = lay.items.find(x => x && x.id === groupWid && isDashboardGroupId(x.id));
+  if (!grp) return;
+  const entries = getValidGroupEntries(grp, S);
+  const idx = entries.findIndex(e => e.kind === kind && e.id === id);
+  const obj = resolveDashboardEntryObj(kind, id, S);
+  const nm = String(obj?.name || '').trim() || (kind === 'augment' ? 'Augment' : (kind === 'skill' ? 'Fertigkeit' : 'Kraft'));
+  const items = [
+    { type: 'label', label: 'Reihenfolge in der Gruppe' },
+    { icon: '▲', label: 'Nach oben', disabled: idx <= 0, onClick: () => moveDashboardGroupEntry(groupWid, kind, id, -1) },
+    { icon: '▼', label: 'Nach unten', disabled: idx < 0 || idx >= entries.length - 1, onClick: () => moveDashboardGroupEntry(groupWid, kind, id, 1) },
+    { sep: true },
+    {
+      icon: '🔓',
+      label: 'Als eigenes Mini-Widget herauslösen',
+      sub: 'Löst diesen Eintrag als frei verschiebbares Einzel-Widget heraus',
+      onClick: () => extractDashboardGroupEntry(groupWid, kind, id)
+    },
+    {
+      icon: '✕',
+      label: 'Aus Gruppe entfernen',
+      sub: 'Original bleibt im jeweiligen Tab erhalten',
+      danger: true,
+      onClick: () => removeDashboardGroupEntry(groupWid, kind, id)
+    }
+  ];
+  openCtxMenu({
+    key: `dash-grp-row:${groupWid}:${kind}:${id}`,
+    title: nm,
+    anchorEl,
+    align: 'right',
+    minWidth: 250,
     showClose: true,
     items
   });
@@ -1047,8 +1454,8 @@ export function openWidgetCatalogMenu(anchorEl, tabId, forceOpen = false) {
   if (tabId === 'attributes') {
     items.push({
       icon: '📌',
-      label: 'Einzelne Kraft / Fertigkeit anpinnen…',
-      sub: 'Kräfte, Augmente oder Fertigkeiten als Mini-Widget im Dashboard anzeigen',
+      label: 'Einzelne Kraft / Fertigkeit / Gruppe anpinnen…',
+      sub: 'Kräfte, Augmente, Fertigkeiten oder Gruppen im Dashboard konfigurieren',
       onClick: () => openDashboardPinPicker(anchorEl)
     });
     items.push({ sep: true });
@@ -1062,12 +1469,13 @@ export function openWidgetCatalogMenu(anchorEl, tabId, forceOpen = false) {
       label: def.title,
       sub: def.tooltip,
       tip: def.tooltip,
-      badge: def.isPin ? (on ? '✓ Angepinnt' : '+ Anpinnen') : (on ? '✓ Aktiv' : '+ Hinzufügen'),
+      badge: def.isGroup ? '📂 Gruppe' : (def.isPin ? (on ? '✓ Angepinnt' : '+ Anpinnen') : (on ? '✓ Aktiv' : '+ Hinzufügen')),
       active: on,
       disabled: def.optional === false && on,
       keepOpen: true,
       onClick: () => {
-        if (def.isPin) toggleDashboardPin(def.pinKind, def.pinTargetId);
+        if (def.isGroup) removeDashboardGroup(def.id);
+        else if (def.isPin) toggleDashboardPin(def.pinKind, def.pinTargetId);
         else setWidgetVisible(tabId, def.id, !on);
         const fresh = document.querySelector(`[data-action="wg-catalog"][data-tab="${tabId}"]`) || document.querySelector(`[data-action="wg-sheet-menu"][data-tab="${tabId}"]`);
         openWidgetCatalogMenu(fresh || anchorEl, tabId, true);
@@ -1129,6 +1537,7 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
   if (!item) return;
   const isView = item.mode === 'view';
   const isPin = Boolean(def?.isPin);
+  const isGroup = Boolean(def?.isGroup);
   const minSpan = def?.minSpan || 4;
   const mob = isMobileLayout();
   const reopen = () => {
@@ -1137,7 +1546,40 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
   };
 
   const items = [];
-  if (isPin) {
+  if (isGroup) {
+    items.push({
+      icon: item.collapsed ? '▾' : '▸',
+      label: item.collapsed ? 'Gruppe ausklappen' : 'Gruppe einklappen',
+      onClick: () => { toggleWidgetCollapsed(tabId, widgetId); }
+    });
+    items.push({
+      icon: '✏️',
+      label: 'Gruppennamen bearbeiten',
+      onClick: () => {
+        UI.dashGrpEditId = widgetId;
+        hooks.renderMain?.();
+        setTimeout(() => {
+          const inp = document.querySelector(`input[data-dash-grp-title="${CSS.escape(widgetId)}"]`);
+          if (inp) { inp.focus(); inp.select(); }
+        }, 30);
+      }
+    });
+    items.push({
+      icon: '➕',
+      label: 'Kräfte / Fertigkeiten hinzufügen…',
+      onClick: () => { openDashboardPinPicker(anchorEl, false, widgetId); }
+    });
+    items.push({
+      icon: '▾',
+      label: 'Alle Einträge aufklappen',
+      onClick: () => { setAllDashboardGroupEntriesExpanded(widgetId, true); }
+    });
+    items.push({
+      icon: '▸',
+      label: 'Alle Einträge einklappen',
+      onClick: () => { setAllDashboardGroupEntriesExpanded(widgetId, false); }
+    });
+  } else if (isPin) {
     items.push({
       icon: item.collapsed ? '▾' : '▸',
       label: item.collapsed ? 'Mini-Widget ausklappen' : 'Mini-Widget einklappen',
@@ -1222,7 +1664,21 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
 
   if (!def || def.optional !== false) {
     items.push({ sep: true });
-    if (isPin) {
+    if (isGroup) {
+      items.push({
+        icon: '🔓',
+        label: 'In einzelne Mini-Widgets auflösen',
+        sub: 'Alle Einträge werden wieder einzeln im Dashboard platziert',
+        onClick: () => { dissolveDashboardGroup(widgetId); }
+      });
+      items.push({
+        icon: '📌',
+        label: 'Gruppe vom Dashboard entfernen',
+        sub: 'Alle Originale in Kräfte/Fertigkeiten bleiben erhalten',
+        danger: true,
+        onClick: () => { removeDashboardGroup(widgetId); }
+      });
+    } else if (isPin) {
       items.push({
         icon: '📌',
         label: 'Vom Dashboard lösen',
@@ -1370,7 +1826,7 @@ export function isWidgetCollapsed(tabId, widgetId, sheet = S) {
   if (tabId === 'attributes') {
     const rawItems = sheet?.sheetLayout?.tabs?.attributes?.items;
     const rawIt = Array.isArray(rawItems) ? rawItems.find(x => x && x.id === widgetId) : null;
-    if (widgetId.startsWith('pin_pw:') || widgetId.startsWith('pin_aug:') || widgetId.startsWith('pin_sk:')) {
+    if (isDashboardMergeableId(widgetId)) {
       return Boolean(rawIt?.collapsed);
     }
     const isCompact = rawIt?.mode === 'view';
@@ -1678,16 +2134,64 @@ export function handleWgDragPointerDown(e) {
   document.body.appendChild(floatCard);
   grid.classList.add('wg-grid-dragging');
   wgItem.classList.add('wg-dragging');
+  const canMerge = tabId === 'attributes' && isDashboardMergeableId(wid);
+  const mergeCandidates = canMerge
+    ? [...grid.querySelectorAll(':scope > .wg-item')]
+        .filter((el) => {
+          const cid = String(el.dataset.wgId || '');
+          return cid && cid !== wid && isDashboardMergeableId(cid);
+        })
+        .map((el) => ({ id: String(el.dataset.wgId || ''), el }))
+    : [];
   let curSnapCol = origin.colStart || 1;
   let curSnapRow = origin.rowStart || 1;
   let curBlocked = false;
+  let curMergeTargetId = '';
+  let curMergeEl = null;
   let scrollRaf = 0;
   let lastClientY = e.clientY;
+  const clearMergeHighlight = () => {
+    if (curMergeEl) {
+      curMergeEl.classList.remove('wg-merge-target');
+      curMergeEl = null;
+    }
+    curMergeTargetId = '';
+  };
   const updateGhost = (clientX, clientY) => {
     lastClientY = clientY;
     floatCard.style.left = `${Math.round(clientX + 14)}px`;
     floatCard.style.top = `${Math.round(clientY - 14)}px`;
     const gRect = grid.getBoundingClientRect();
+    if (canMerge && mergeCandidates.length) {
+      let hitCand = null;
+      for (const c of mergeCandidates) {
+        const cr = c.el.getBoundingClientRect();
+        if (clientX >= cr.left && clientX <= cr.right && clientY >= cr.top && clientY <= cr.bottom) {
+          hitCand = { ...c, rect: cr };
+          break;
+        }
+      }
+      if (hitCand) {
+        if (curMergeEl && curMergeEl !== hitCand.el) curMergeEl.classList.remove('wg-merge-target');
+        curMergeEl = hitCand.el;
+        curMergeEl.classList.add('wg-merge-target');
+        curMergeTargetId = hitCand.id;
+        curBlocked = false;
+        ghost.style.left = `${Math.round(hitCand.rect.left - gRect.left)}px`;
+        ghost.style.top = `${Math.round(hitCand.rect.top - gRect.top)}px`;
+        ghost.style.width = `${Math.round(hitCand.rect.width)}px`;
+        ghost.style.height = `${Math.round(hitCand.rect.height)}px`;
+        ghost.classList.remove('is-blocked', 'is-insert');
+        ghost.classList.add('is-merge');
+        const tTitle = defById.get(hitCand.id)?.title || 'Gruppe';
+        ghostBadge.textContent = isDashboardGroupId(hitCand.id)
+          ? `📂 In „${tTitle}“ zusammenlegen`
+          : `📂 Mit „${tTitle}“ zu Gruppe zusammenlegen`;
+        return;
+      }
+    }
+    clearMergeHighlight();
+    ghost.classList.remove('is-merge');
     const rowPx = Math.max(8, parseFloat(getComputedStyle(grid).getPropertyValue('--wg-row-px')) || metrics.rowPx);
     const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
     const colPitch = Math.max(8, (gRect.width - gap * (WG_COLS - 1)) / WG_COLS);
@@ -1744,13 +2248,20 @@ export function handleWgDragPointerDown(e) {
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onUp);
     const st = _dragState;
+    const mergeId = curMergeTargetId;
+    clearMergeHighlight();
     _dragState = null;
     grid.classList.remove('wg-grid-dragging');
     wgItem.classList.remove('wg-dragging');
     ghost.remove();
     floatCard.remove();
-    if (st && st.moved && !curBlocked) commitDrop(tabId, wid, curSnapCol, curSnapRow, rowSpan, others);
-    else if (st && st.moved && curBlocked) toast('Platz ist belegt. Zieh auf eine freie Stelle oder erlaube Überlappung im Zahnrad.');
+    if (st && st.moved && mergeId) {
+      mergeDashboardPins(wid, mergeId);
+    } else if (st && st.moved && !curBlocked) {
+      commitDrop(tabId, wid, curSnapCol, curSnapRow, rowSpan, others);
+    } else if (st && st.moved && curBlocked) {
+      toast('Platz ist belegt. Zieh auf eine freie Stelle oder erlaube Überlappung im Zahnrad.');
+    }
   };
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);

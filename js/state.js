@@ -2715,7 +2715,7 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
           const rowSpan=rawRSpan>0?Math.max(1,Math.min(120,rawRSpan)):0;
           const rawH=toInt(x.height,0);
           const height=rawH>0?Math.max(120,Math.min(1400,rawH)):0;
-          return {
+          const baseItem={
             id:String(x.id).trim(),
             span,
             colStart,
@@ -2726,6 +2726,14 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
             visible:x.visible!==false,
             collapsed:Boolean(x.collapsed)
           };
+          if(baseItem.id.startsWith('pin_grp:')){
+            baseItem.title=String(x.title||'').trim();
+            baseItem.entries=Array.isArray(x.entries)
+              ?x.entries.filter(e=>e&&typeof e==='object'&&['power','augment','skill'].includes(e.kind)&&String(e.id||'').trim())
+                .map(e=>({kind:e.kind,id:String(e.id).trim(),expanded:Boolean(e.expanded)}))
+              :[];
+          }
+          return baseItem;
         })
       };
     });

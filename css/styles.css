@@ -265,6 +265,15 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 .wg-snap-ghost.is-insert{border-style:dashed;background:color-mix(in srgb,var(--acc) 24%,transparent)}
 .wg-snap-badge{padding:.22rem .6rem;border-radius:.55rem;background:var(--surf-solid);border:1.5px solid var(--acc);color:var(--accT);font-size:.72rem;font-weight:900;box-shadow:0 6px 18px rgba(0,0,0,.45);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .wg-snap-ghost.is-blocked{border-color:#f59e0b;background:color-mix(in srgb,#f59e0b 18%,transparent)}
+.wg-snap-ghost.is-merge{border-style:solid;border-width:2.5px;border-color:#22d3ee;background:color-mix(in srgb,#06b6d4 24%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,#22d3ee 32%,transparent) inset,0 12px 28px rgba(0,0,0,.45)}
+.wg-snap-ghost.is-merge .wg-snap-badge{border-color:#22d3ee;color:#a5f3fc;background:rgba(8,47,73,.94)}
+.wg-item.wg-merge-target{outline:2.5px solid #22d3ee;outline-offset:2px;border-radius:1rem}
+.dash-grp-list{display:flex;flex-direction:column;border:1px solid var(--bdr);border-radius:.7rem;overflow:hidden;background:rgba(0,0,0,.16)}
+.dash-grp-row{border-bottom:1px solid rgba(148,163,184,.15);transition:background .12s}
+.dash-grp-row:last-child{border-bottom:none}
+.dash-grp-row-main{display:flex;align-items:center;gap:.4rem;padding:.38rem .5rem;min-width:0}
+.dash-grp-row-main:hover{background:rgba(148,163,184,.07)}
+.dash-grp-row-detail{padding:.4rem .6rem .5rem 2.15rem;border-top:1px dashed rgba(148,163,184,.16);background:rgba(0,0,0,.18)}
 .wg-item h2,.wg-item h3,.wg-item h4{cursor:grab}
 .wg-item.wg-dragging h2,.wg-item.wg-dragging h3,.wg-item.wg-dragging h4{cursor:grabbing}
 .wg-sheet-gear-row{display:flex;align-items:center;justify-content:flex-end;gap:.5rem;min-width:0;margin:0 0 .4rem}
