@@ -1151,8 +1151,8 @@ export function tplAttributes(){
               ${renderItemBadgeHtml(sk,{compact:true})}
               <span class="text-xs shrink-0" aria-hidden="true">🎯</span>
               <span class="text-xs sm:text-[13px] font-extrabold truncate min-w-0" ${colStyle}>${esc(dispName)}</span>
-              <span class="hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-acc bg-acc-soft text-acc tabular shrink-0">${esc(attrKey)}</span>
-              <span class="hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border border-emerald-500/40 bg-emerald-500/12 text-emerald-300 tabular shrink-0">${esc(rankObj.n)} ${fmtSign(bm.effB)}</span>
+              <span class="dash-grp-sub-tag hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-acc bg-acc-soft text-acc tabular shrink-0">${esc(attrKey)}</span>
+              <span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border border-emerald-500/40 bg-emerald-500/12 text-emerald-300 tabular shrink-0">${esc(rankObj.n)} ${fmtSign(bm.effB)}</span>
               ${bm.wpBadge||''}${bm.shBadge||''}
             </div>
             <div class="inline-flex items-center gap-1 shrink-0 tabular">
@@ -1234,9 +1234,9 @@ export function tplAttributes(){
             ${renderItemBadgeHtml(it,{compact:true})}
             <span class="text-xs shrink-0" aria-hidden="true">${isAug?'🔸':'✨'}</span>
             <span class="text-xs sm:text-[13px] font-extrabold truncate min-w-0" ${colStyle}>${esc(dispName)}</span>
-            <span class="hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-extrabold border shrink-0 ${tBadgeCls}">${esc(tMeta.l)}</span>
-            ${it.art?`<span class="hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-line bg-black/20 t-mut shrink-0">${esc(it.art)}</span>`:''}
-            ${hasUseCost?`<span class="hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-black border border-amber-400/50 bg-amber-500/15 text-amber-300 tabular shrink-0">⚡ ${esc(costSummary)}</span>`:''}
+            <span class="dash-grp-sub-tag hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-extrabold border shrink-0 ${tBadgeCls}">${esc(tMeta.l)}</span>
+            ${it.art?`<span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-line bg-black/20 t-mut shrink-0">${esc(it.art)}</span>`:''}
+            ${hasUseCost?`<span class="dash-grp-sub-tag hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-black border border-amber-400/50 bg-amber-500/15 text-amber-300 tabular shrink-0">⚡ ${esc(costSummary)}</span>`:''}
           </div>
           <div class="inline-flex items-center gap-1 shrink-0 tabular">
             ${actionBtn}

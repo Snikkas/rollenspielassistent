@@ -317,22 +317,37 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 .wg-inv-tbl tbody tr:last-child td{border-bottom:none}
 .wg-inv-tbl tbody tr:hover{background:rgba(148,163,184,.06)}
 @media (max-width:1023px) and (min-width:768px){
+  .wg-grid.wg-track{grid-auto-rows:auto;row-gap:.85rem}
+  .wg-grid.wg-track>.wg-item{padding:0}
+  .wg-grid::before{display:none!important}
+  .wg-item.wg-has-start{grid-column:span var(--wg-span,24) / span var(--wg-span,24)}
   .wg-item[data-wg-span="4"],.wg-item[data-wg-span="5"],.wg-item[data-wg-span="6"],.wg-item[data-wg-span="7"],.wg-item[data-wg-span="8"],.wg-item[data-wg-span="9"],.wg-item[data-wg-span="10"]{grid-column:span 12 / span 12}
-  .wg-item.wg-has-row,.wg-grid.wg-track>.wg-item.wg-has-row{grid-row:auto}
+  .wg-item[data-wg-span="18"],.wg-item[data-wg-span="19"],.wg-item[data-wg-span="20"],.wg-item[data-wg-span="21"],.wg-item[data-wg-span="22"],.wg-item[data-wg-span="23"],.wg-item[data-wg-span="24"]{grid-column:1 / -1}
+  .wg-item.wg-has-row,.wg-grid.wg-track>.wg-item.wg-has-row,.wg-grid.wg-track>.wg-item.wg-has-rows{grid-row:auto!important}
+  .wg-item.wg-has-h,.wg-grid.wg-track>.wg-item.wg-has-h:not(.wg-collapsed){height:auto!important;max-height:none!important}
+  .wg-item.wg-has-h>.card{overflow-y:visible!important}
+  .wg-item h2,.wg-item h3,.wg-item h4,.dash-grp-drag-handle{cursor:default}
+  .wg-resize-x,.wg-resize-b,.wg-drag-handle,.wg-grid-ctrl{display:none!important}
 }
 @media (max-width:767px), ((max-height:540px) and (pointer:coarse)){
-  .wg-grid{grid-template-columns:minmax(0,1fr);gap:.85rem}
+  .wg-grid,.wg-grid.wg-track{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto;gap:.85rem;row-gap:.85rem}
+  .wg-grid.wg-track>.wg-item{padding:0}
   .wg-grid::before{display:none!important}
-  .wg-item,.wg-item.wg-has-start,.wg-item.wg-has-row{grid-column:1 / -1 !important;grid-row:auto !important}
-  .wg-item.wg-has-h{height:auto !important}
-  .wg-item.wg-has-h>.card{overflow-y:visible}
+  .wg-item,.wg-item[data-wg-span="24"],.wg-item.wg-has-start,.wg-item.wg-has-row,.wg-grid.wg-track>.wg-item.wg-has-rows{grid-column:1 / -1 !important;grid-row:auto !important}
+  .wg-item.wg-has-h,.wg-grid.wg-track>.wg-item.wg-has-h:not(.wg-collapsed){height:auto !important;max-height:none !important}
+  .wg-item.wg-has-h>.card{overflow-y:visible !important}
+  .wg-item h2,.wg-item h3,.wg-item h4,.dash-grp-drag-handle{cursor:default}
   .wg-resize-x,.wg-resize-b,.wg-drag-handle,.wg-grid-ctrl{display:none!important}
 }
 @media (pointer:coarse){
+  .wg-item h2,.wg-item h3,.wg-item h4,.dash-grp-drag-handle{cursor:default}
   .wg-resize-x,.wg-resize-b,.wg-drag-handle,.wg-grid-ctrl{display:none!important}
 }
 @container widget (max-width:520px){
   .wg-th-stack{grid-template-columns:minmax(0,1fr)!important}
+}
+@container widget (max-width:440px){
+  .dash-grp-sub-tag{display:none!important}
 }
 .sk-compact-tbl{width:100%;table-layout:auto}
 .sk-compact-name-col{width:auto;min-width:165px}
