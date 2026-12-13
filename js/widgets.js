@@ -49,6 +49,10 @@ export function setGridLevel(level, { saveNow = true, peek = true } = {}) {
   lay.gridLevel = lvl;
   const cfg = getGridConfig(S);
   if (prevPx !== cfg.rowPx) rescaleTrackRows(lay, prevPx, cfg.rowPx);
+  if (saveNow) save();
+  if (prevPx !== cfg.rowPx) {
+    hooks.renderMain?.();
+  }
   document.querySelectorAll('.wg-grid').forEach(g => {
     g.style.setProperty('--wg-vis-cols', String(cfg.visCols));
     g.style.setProperty('--wg-row-px', `${cfg.rowPx}px`);
@@ -64,7 +68,6 @@ export function setGridLevel(level, { saveNow = true, peek = true } = {}) {
       document.querySelectorAll('.wg-grid.wg-grid-peek').forEach(g => g.classList.remove('wg-grid-peek'));
     }, 1500);
   }
-  if (saveNow) save();
 }
 
 export function toggleGridVisible() {
@@ -628,18 +631,15 @@ export function extractDashboardGroupEntryAt(groupWid, kind, id, opts = {}) {
 
   lay.trackRows = true;
   lay.freeGrid = true;
-  (Array.isArray(opts.others) ? opts.others : []).forEach((bx) => {
-    const it = lay.items.find((x) => x && x.id === bx.id);
-    if (!it || (it.rowSpan > 0 && it.rowStart > 0)) return;
-    it.rowStart = clampWidgetRowStart(bx.rowStart);
-    it.rowSpan = clampWidgetRowSpan(bx.rowSpan);
-    it.colStart = it.span >= WG_COLS ? 0 : clampWidgetColStart(bx.colStart, it.span);
-  });
+  freezeOtherTrackBoxes('attributes', lay, opts.others);
 
   const wid = makeDashboardPinId(kind, id);
   const wSpan = clampWidgetSpan(opts.span || 8, 4);
   const colStart = wSpan >= WG_COLS ? 0 : clampWidgetColStart(opts.snapCol || 1, wSpan);
-  const rowStart = clampWidgetRowStart(opts.snapRow || nextDashboardTrackRow(lay));
+  const targetVisRow = clampWidgetRowStart(opts.snapRow || nextDashboardTrackRow(lay));
+  const rowStart = opts.snapRow
+    ? invertCollapsedRowShift('attributes', lay, colStart || 1, wSpan, targetVisRow, wid)
+    : targetVisRow;
   const rowSpan = clampWidgetRowSpan(opts.rowSpan || 4);
   const existing = lay.items.find(x => x && x.id === wid);
   if (existing) {
@@ -2017,8 +2017,8 @@ export function renderWidgetSlotWrap(tabId, item, innerHtml, { extraCls = '', co
   </div>`;
 }
 
-function decorateTrackItems(tabId, items) {
-  const lay = getTabLayout(tabId, S);
+function decorateTrackItems(tabId, items, layRef = null) {
+  const lay = layRef || getTabLayout(tabId, S);
   const useTrack = Boolean(lay.trackRows) || items.some((it) => toInt(it.rowSpan, 0) > 0);
   if (!useTrack) {
     return {
@@ -2050,29 +2050,63 @@ function decorateTrackItems(tabId, items) {
       const origSpan = Math.max(1, toInt(it.rowSpan, 1));
       const curSpan = it._collapsed ? Math.min(origSpan, colSpanRows) : origSpan;
       it.rowSpan = curSpan;
-      return { it, idx, c1, c2, origRow, origSpan, curSpan, freed: Math.max(0, origSpan - curSpan) };
+      const freed = Math.max(0, origSpan - curSpan);
+      it._freed = freed;
+      return { it, idx, c1, c2, origRow, origSpan, curSpan, freed };
     });
     const sorted = [...meta].sort((a, b) => (a.origRow - b.origRow) || (a.c1 - b.c1) || (a.idx - b.idx));
     const placed = [];
     sorted.forEach((m) => {
-      const aboveCollapsedFreed = sorted
-        .filter((o) => o !== m && o.it._collapsed && o.freed > 0 && (o.origRow + o.origSpan - 1) < m.origRow && !(o.c2 < m.c1 || o.c1 > m.c2))
-        .reduce((sum, o) => sum + o.freed, 0);
+      let maxColFreed = 0;
+      for (let c = m.c1; c <= m.c2; c++) {
+        let colSum = 0;
+        for (const o of sorted) {
+          if (o !== m && o.it._collapsed && o.freed > 0 && (o.origRow + o.origSpan - 1) < m.origRow && c >= o.c1 && c <= o.c2) {
+            colSum += o.freed;
+          }
+        }
+        if (colSum > maxColFreed) maxColFreed = colSum;
+      }
       let nextRow = m.origRow;
-      if (aboveCollapsedFreed > 0) {
+      if (maxColFreed > 0) {
         let minSafe = 1;
         placed.forEach((p) => {
           if (!(p.c2 < m.c1 || p.c1 > m.c2)) {
             minSafe = Math.max(minSafe, p.rowEnd + 1);
           }
         });
-        nextRow = Math.max(minSafe, m.origRow - aboveCollapsedFreed);
+        nextRow = Math.max(minSafe, m.origRow - maxColFreed);
       }
       m.it.rowStart = nextRow;
       placed.push({ c1: m.c1, c2: m.c2, rowStart: nextRow, rowEnd: nextRow + m.curSpan - 1 });
     });
   }
   return { useTrack: true, items: out };
+}
+function invertCollapsedRowShift(tabId, lay, colStart, span, visualRow, excludeWid = '') {
+  const vRow = clampWidgetRowStart(visualRow);
+  const visItems = (lay?.items || []).filter((x) => x && x.visible !== false && x.id !== excludeWid);
+  if (!visItems.some((it) => isWidgetCollapsed(tabId, it.id, S))) return vRow;
+  const laid = decorateTrackItems(tabId, visItems, lay);
+  if (!laid.useTrack) return vRow;
+  const sp = clampWidgetSpan(span || WG_COLS, 4);
+  const c1 = sp >= WG_COLS ? 1 : Math.max(1, clampWidgetColStart(colStart || 0, sp) || 1);
+  const c2 = Math.min(WG_COLS, c1 + sp - 1);
+  let maxColFreed = 0;
+  for (let c = c1; c <= c2; c++) {
+    let colSum = 0;
+    for (const o of laid.items) {
+      if (!o._collapsed || !(o._freed > 0)) continue;
+      const osp = clampWidgetSpan(o.span || WG_COLS, 4);
+      const oc1 = osp >= WG_COLS ? 1 : Math.max(1, clampWidgetColStart(o.colStart || 0, osp) || 1);
+      const oc2 = Math.min(WG_COLS, oc1 + osp - 1);
+      if (c < oc1 || c > oc2) continue;
+      const oVisEnd = Math.max(1, toInt(o.rowStart, 1)) + Math.max(1, toInt(o.rowSpan, 1)) - 1;
+      if (oVisEnd < vRow) colSum += o._freed;
+    }
+    if (colSum > maxColFreed) maxColFreed = colSum;
+  }
+  return clampWidgetRowStart(vRow + maxColFreed);
 }
 export function renderWidgetGrid(tabId, visibleItems, renderFn) {
   if (!visibleItems.length) {
@@ -2107,21 +2141,25 @@ export function handleWgDragEnd() {}
 
 function trackMetrics(grid) {
   const rect = grid.getBoundingClientRect();
-  const rowPx = Math.max(8, parseFloat(getComputedStyle(grid).getPropertyValue('--wg-row-px')) || getGridConfig(S).rowPx || 40);
+  const cs = getComputedStyle(grid);
+  const rowPx = Math.max(8, parseFloat(cs.getPropertyValue('--wg-row-px')) || getGridConfig(S).rowPx || 40);
+  const gap = parseFloat(cs.columnGap) || 0;
+  const colPitch = Math.max(8, (rect.width - gap * (WG_COLS - 1)) / WG_COLS);
   const colW = Math.max(8, rect.width / WG_COLS);
-  return { rect, rowPx, colW };
+  return { rect, rowPx, gap, colPitch, colW };
 }
 function itemTrackBox(el, m) {
   const id = el.dataset.wgId || '';
   const r = el.getBoundingClientRect();
   const span = clampWidgetSpan(el.dataset.wgSpan || WG_COLS, 4);
   const savedCol = toInt(el.dataset.wgColstart, 0);
+  const stepX = Math.max(8, (m.colPitch || m.colW) + (m.gap || 0));
   const colStart = savedCol > 0
     ? savedCol
-    : Math.max(1, Math.min(WG_COLS - span + 1, Math.round((r.left - m.rect.left) / m.colW) + 1));
+    : Math.max(1, Math.min(WG_COLS - span + 1, Math.round((r.left - m.rect.left) / stepX) + 1));
   const top = Math.max(0, r.top - m.rect.top);
   const rowStart = Math.max(1, Math.round(top / m.rowPx) + 1);
-  const rowSpan = Math.max(1, Math.min(120, Math.round(Math.max(m.rowPx, r.height) / m.rowPx)));
+  const rowSpan = Math.max(1, Math.min(120, Math.ceil(Math.max(m.rowPx, r.height - 2) / m.rowPx)));
   return {
     id,
     span,
@@ -2166,21 +2204,53 @@ function nearestFreeCell(boxes, preferCol, span, rowSpan, preferRow) {
   }
   return best || { col: prefer, row: Math.max(1, preferRow) };
 }
+function freezeOtherTrackBoxes(tabId, lay, others) {
+  const placed = [];
+  (Array.isArray(others) ? others : []).forEach((bx) => {
+    const it = lay.items.find((x) => x && x.id === bx.id);
+    if (!it) return;
+    if (it.rowSpan > 0 && it.rowStart > 0) {
+      if (!it.height && !isWidgetCollapsed(tabId, it.id, S)) {
+        it.rowSpan = clampWidgetRowSpan(bx.rowSpan);
+      }
+      const sp = clampWidgetSpan(it.span || WG_COLS, 4);
+      const c1 = sp >= WG_COLS ? 1 : Math.max(1, clampWidgetColStart(it.colStart || 0, sp) || 1);
+      const c2 = Math.min(WG_COLS, c1 + sp - 1);
+      placed.push({ c1, c2, rowStart: it.rowStart, rowEnd: it.rowStart + it.rowSpan - 1 });
+    }
+  });
+  const toFreeze = (Array.isArray(others) ? others : [])
+    .map((bx) => ({ bx, it: lay.items.find((x) => x && x.id === bx.id) }))
+    .filter(({ it }) => it && !(it.rowSpan > 0 && it.rowStart > 0))
+    .sort((a, b) => (a.bx.rowStart - b.bx.rowStart) || (a.bx.colStart - b.bx.colStart));
+  toFreeze.forEach(({ bx, it }) => {
+    const sp = clampWidgetSpan(it.span || WG_COLS, 4);
+    const colStart = sp >= WG_COLS ? 0 : clampWidgetColStart(bx.colStart, sp);
+    const c1 = sp >= WG_COLS ? 1 : Math.max(1, colStart || 1);
+    const c2 = Math.min(WG_COLS, c1 + sp - 1);
+    const rSpan = clampWidgetRowSpan(bx.rowSpan);
+    let rStart = clampWidgetRowStart(bx.rowStart);
+    for (const p of placed) {
+      if (!(p.c2 < c1 || p.c1 > c2) && p.rowStart <= rStart && p.rowEnd >= rStart) {
+        rStart = p.rowEnd + 1;
+      }
+    }
+    it.colStart = colStart;
+    it.rowStart = rStart;
+    it.rowSpan = rSpan;
+    placed.push({ c1, c2, rowStart: rStart, rowEnd: rStart + rSpan - 1 });
+  });
+}
 function commitDrop(tabId, wid, snapCol, snapRow, rowSpan, others) {
   const lay = getTabLayout(tabId, S);
   const moved = lay.items.find((x) => x.id === wid);
   if (!moved) return;
   lay.trackRows = true;
   lay.freeGrid = true;
-  others.forEach((bx) => {
-    const it = lay.items.find((x) => x.id === bx.id);
-    if (!it || (it.rowSpan > 0 && it.rowStart > 0)) return;
-    it.rowStart = clampWidgetRowStart(bx.rowStart);
-    it.rowSpan = clampWidgetRowSpan(bx.rowSpan);
-    it.colStart = it.span >= WG_COLS ? 0 : clampWidgetColStart(bx.colStart, it.span);
-  });
-  moved.colStart = moved.span >= WG_COLS ? 0 : clampWidgetColStart(snapCol, moved.span);
-  moved.rowStart = clampWidgetRowStart(snapRow);
+  freezeOtherTrackBoxes(tabId, lay, others);
+  const nextColStart = moved.span >= WG_COLS ? 0 : clampWidgetColStart(snapCol, moved.span);
+  moved.colStart = nextColStart;
+  moved.rowStart = invertCollapsedRowShift(tabId, lay, nextColStart || 1, moved.span || WG_COLS, snapRow, wid);
   if (!(isWidgetCollapsed(tabId, wid, S) && moved.rowSpan > 0)) {
     moved.rowSpan = clampWidgetRowSpan(rowSpan);
   }
@@ -2413,31 +2483,36 @@ function handleDashGroupRowDragPointerDown(e) {
     const relTop = clientY - gRect.top - (extractRowSpan * rowPx) / 2;
     const rawRow = Math.max(1, Math.min(400, Math.round(relTop / rowPx) + 1));
     const allowOverlap = layoutPrefs().allowOverlap;
-    const endCol = snapCol + extractSpan - 1;
-    const overlapsAt = (row) => overlapBoxes.some((b) => tracksOverlap({ colStart: snapCol, colEnd: endCol, rowStart: row, rowEnd: row + extractRowSpan - 1 }, b));
+    const overlapsAt = (col, row) => overlapBoxes.some((b) => tracksOverlap({ colStart: col, colEnd: col + extractSpan - 1, rowStart: row, rowEnd: row + extractRowSpan - 1 }, b));
+    let placeCol = snapCol;
     let placeRow = rawRow;
     let blocked = false;
-    if (!allowOverlap && overlapsAt(rawRow)) {
+    if (!allowOverlap && overlapsAt(snapCol, rawRow)) {
       let cleared = false;
-      for (let d = 1; d <= 3 && !cleared; d++) {
-        if (!overlapsAt(rawRow + d)) { placeRow = rawRow + d; cleared = true; }
-        else if (rawRow - d >= 1 && !overlapsAt(rawRow - d)) { placeRow = rawRow - d; cleared = true; }
+      for (let dc = 1; dc <= 2 && !cleared; dc++) {
+        if (snapCol + dc <= maxStart && !overlapsAt(snapCol + dc, rawRow)) { placeCol = snapCol + dc; cleared = true; }
+        else if (snapCol - dc >= 1 && !overlapsAt(snapCol - dc, rawRow)) { placeCol = snapCol - dc; cleared = true; }
+      }
+      for (let dr = 1; dr <= 3 && !cleared; dr++) {
+        if (rawRow - dr >= 1 && !overlapsAt(snapCol, rawRow - dr)) { placeRow = rawRow - dr; cleared = true; }
+        else if (!overlapsAt(snapCol, rawRow + dr)) { placeRow = rawRow + dr; cleared = true; }
       }
       if (!cleared) blocked = true;
     }
+    const endCol = placeCol + extractSpan - 1;
     curMode = 'extract';
     curBlocked = blocked;
-    curSnapCol = snapCol;
+    curSnapCol = placeCol;
     curSnapRow = placeRow;
-    ghost.style.left = `${Math.round((snapCol - 1) * (colPitch + gap))}px`;
+    ghost.style.left = `${Math.round((placeCol - 1) * (colPitch + gap))}px`;
     ghost.style.width = `${Math.round(estW)}px`;
     ghost.style.top = `${Math.round((placeRow - 1) * rowPx)}px`;
     ghost.style.height = `${Math.round(extractRowSpan * rowPx)}px`;
     ghost.classList.toggle('is-blocked', blocked);
     ghost.classList.toggle('is-insert', !blocked);
     ghostBadge.textContent = blocked
-      ? 'Belegt – auf freie Stelle ziehen'
-      : `🔓 Herauslösen · Spalte ${snapCol}–${endCol} · Zeile ${placeRow}`;
+      ? '⚠️ Belegt – auf freie Stelle ziehen'
+      : `🔓 Herauslösen · Spalte ${placeCol}–${endCol} · Zeile ${placeRow}`;
     floatSub.textContent = blocked ? 'Belegt' : '🔓 Herauslösen';
   };
 
@@ -2608,30 +2683,35 @@ export function handleWgDragPointerDown(e) {
     const relTop = clientY - gRect.top - grabOffsetY;
     const rawRow = Math.max(1, Math.min(400, Math.round(relTop / rowPx) + 1));
     const allowOverlap = layoutPrefs().allowOverlap;
-    const endCol = snapCol + span - 1;
-    const overlapsAt = (row) => others.some((b) => tracksOverlap({ colStart: snapCol, colEnd: endCol, rowStart: row, rowEnd: row + rowSpan - 1 }, b));
+    const overlapsAt = (col, row) => others.some((b) => tracksOverlap({ colStart: col, colEnd: col + span - 1, rowStart: row, rowEnd: row + rowSpan - 1 }, b));
+    let placeCol = snapCol;
     let placeRow = rawRow;
     let blocked = false;
-    if (!allowOverlap && overlapsAt(rawRow)) {
+    if (!allowOverlap && overlapsAt(snapCol, rawRow)) {
       let cleared = false;
-      for (let d = 1; d <= 2 && !cleared; d++) {
-        if (!overlapsAt(rawRow + d)) { placeRow = rawRow + d; cleared = true; }
-        else if (rawRow - d >= 1 && !overlapsAt(rawRow - d)) { placeRow = rawRow - d; cleared = true; }
+      for (let dc = 1; dc <= 2 && !cleared; dc++) {
+        if (snapCol + dc <= maxStart && !overlapsAt(snapCol + dc, rawRow)) { placeCol = snapCol + dc; cleared = true; }
+        else if (snapCol - dc >= 1 && !overlapsAt(snapCol - dc, rawRow)) { placeCol = snapCol - dc; cleared = true; }
+      }
+      for (let dr = 1; dr <= 2 && !cleared; dr++) {
+        if (rawRow - dr >= 1 && !overlapsAt(snapCol, rawRow - dr)) { placeRow = rawRow - dr; cleared = true; }
+        else if (!overlapsAt(snapCol, rawRow + dr)) { placeRow = rawRow + dr; cleared = true; }
       }
       if (!cleared) blocked = true;
     }
+    const endCol = placeCol + span - 1;
     curBlocked = blocked;
-    curSnapCol = snapCol;
+    curSnapCol = placeCol;
     curSnapRow = placeRow;
-    ghost.style.left = `${Math.round((snapCol - 1) * (colPitch + gap))}px`;
+    ghost.style.left = `${Math.round((placeCol - 1) * (colPitch + gap))}px`;
     ghost.style.width = `${Math.round(span * colPitch + Math.max(0, span - 1) * gap)}px`;
     ghost.style.top = `${Math.round((placeRow - 1) * rowPx)}px`;
     ghost.style.height = `${Math.round(rowSpan * rowPx)}px`;
     ghost.classList.toggle('is-blocked', blocked);
     ghost.classList.toggle('is-insert', !blocked);
     ghostBadge.textContent = blocked
-      ? 'Belegt – freie Stelle oder Überlappung im Zahnrad'
-      : `Spalte ${snapCol}–${endCol} · Zeile ${placeRow}`;
+      ? '⚠️ Belegt – freie Stelle oder Überlappung im Zahnrad'
+      : `✓ Spalte ${placeCol}–${endCol} · Zeile ${placeRow}`;
   };
   const tickAutoScroll = () => {
     if (!_dragState) return;
