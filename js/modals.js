@@ -9,7 +9,7 @@ import {
 } from './ui-hooks.js';
 import { renderAccountStatsBody, isCharLobbyVisible } from './account.js';
 import {
-  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
+  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, getBaseForm, getActiveForm, isAlternateFormActive, syncActiveFormSnapshot, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
 } from './state.js';
 import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem
@@ -32,6 +32,9 @@ import {
 import {
   formatPowersAsPlainText, hasActivePwFilter
 } from './tabs/powers.js';
+import {
+  renderHeaderFormBarHtml, renderFormsModalHtml, getFormEffectiveAvatar, ensureSheetFormsReady
+} from './forms.js';
 
 export function openUserProfile(targetUser){
   if(ensureAllRegistryUsers()) saveRegistryLocal();
@@ -593,6 +596,15 @@ export function openSheetCtxMenu(anchorEl){
     ...(isCompact?[{icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Live-Würfel-Fenster öffnen/schließen'}]:[]),
     ...(isCompact&&(iniSt.active||iniIsGm)?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Phase ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`P${iniSt.round}`:(INI.open?'Offen':''),tip:'Initiative-Reihenfolge öffnen/schließen'}]:[]),
     {icon:'📝',label:'Kampagnennotizen',sub:'Geteilte & private Notizen',action:'toggle-cnotes',active:Boolean(CN.open),badge:CN.open?'Offen':'',tip:'Kampagnennotizen öffnen/schließen (frei andockbar wie der Würfelassistent)'},
+    ...(!CLOUD.viewingRemote?[{
+      icon:'🦋',
+      label:'Formen & Extrabilder',
+      sub:S.forms?.enabled?`Aktiv: ${getActiveForm(S)?.name||'Grundform'} (${(S.forms.items||[]).length} Formen)`:'Verwandlungen, Tierformen, Extrabilder & eigene Farblayouts',
+      action:'open-forms-modal',
+      active:Boolean(S.forms?.enabled),
+      badge:S.forms?.enabled?`${(S.forms.items||[]).length}`:'Aus',
+      tip:'Alternative Charakter-Formen (Attribute, Größe, Schwellen, Bewegung, Trefferzonen, Bild & Farblayout) aktivieren und verwalten'
+    }]:[]),
     {type:'sep'},
     {type:'label',label:'Navigation'},
     {icon:'🏠',label:'Zur Lobby',sub:'Kampagnenzentrale & Charakterauswahl',action:'open-lobby',href:'?lobby=1',badge:(CLOUD.syncing||CLOUD_SYNC.inFlight)?'⏳':(CLOUD_SYNC.status==='error'?'⚠️':''),tip:'Zurück zur zentralen Lobby (?lobby=1)'},
@@ -820,6 +832,7 @@ export function renderHeader(){
           <span class="min-w-0 flex-1 flex flex-col">
             <span class="flex items-center gap-1.5 min-w-0">
               <span id="hdrCompactName" class="font-black text-xs sm:text-sm truncate">${esc(charDispName)}</span>
+              ${(()=>{const af=isAlternateFormActive(S)?getActiveForm(S):null;return af?`<span class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-md border bdr-acc bg-acc-soft text-acc text-[10px] font-black shrink-0 max-w-[90px] truncate">${esc(af.icon||'🦋')} ${esc(af.name)}</span>`:'';})()}
               <span id="hdrCompactLvl" class="hidden sm:inline-flex px-1.5 py-0.2 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black tabular shrink-0">St. ${P.lvl}</span>
               <span id="hdrCompactSp" class="hidden md:inline-flex px-1.5 py-0.2 rounded-md border bdr-line bg-black/20 text-[10px] font-extrabold tabular shrink-0 ${P.spRem<0?'!border-rose-500 text-rose-400':'t-mut'}">SP ${P.spSpent}/${P.totSp}</span>
             </span>
@@ -836,12 +849,12 @@ export function renderHeader(){
           <button type="button" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen" class="btn ${D.open?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} w-8 h-8 sm:w-9 sm:h-9 p-0 text-sm sm:text-base shrink-0">🎲</button>
           <button type="button" data-action="toggle-livedice" aria-label="Live-Würfel öffnen oder schließen" data-tip="Live-Würfel-Fenster öffnen/schließen" class="hidden md:inline-flex btn ${LD.open?'btn-pri':'bdr-acc bg-acc-soft'} h-8 sm:h-9 px-1.5 sm:px-2 text-xs font-extrabold shrink-0">📡<span data-live-dice-cnt="1" class="px-1 rounded-full text-[9px] bg-black/25 tabular">${liveDiceCnt}</span></button>
           <span class="hidden md:inline-flex">${renderNotifBellBtnHtml(true)}</span>
-          <button type="button" data-action="open-sheet-ctx-menu" aria-label="Weitere Aktionen und Menü öffnen" aria-haspopup="menu" aria-expanded="${sheetMenuOpen?'true':'false'}" data-tip="Menü: Rast, Werkzeuge, Lobby, Profil, Regeln, Feedback &amp; Optionen" class="btn relative ${sheetMenuOpen?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} w-8 h-8 sm:w-9 sm:h-9 p-0 text-lg font-black leading-none shrink-0">⋮<span data-hdr-menu-dot="sheet" data-ini-act="${iniSt.active?'1':'0'}" aria-hidden="true" class="md:hidden absolute top-1 right-1 w-2 h-2 rounded-full ${sheetDotCls}"></span></button>
+          <button type="button" data-action="open-sheet-ctx-menu" aria-label="Weitere Aktionen und Menü öffnen" aria-haspopup="menu" aria-expanded="${sheetMenuOpen?'true':'false'}" data-tip="Menü: Rast, Formen, Werkzeuge, Lobby, Profil, Regeln, Feedback &amp; Optionen" class="btn relative ${sheetMenuOpen?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} w-8 h-8 sm:w-9 sm:h-9 p-0 text-lg font-black leading-none shrink-0">⋮<span data-hdr-menu-dot="sheet" data-ini-act="${iniSt.active?'1':'0'}" aria-hidden="true" class="md:hidden absolute top-1 right-1 w-2 h-2 rounded-full ${sheetDotCls}"></span></button>
         </div>
       </div>
       <div class="${UI.mobileHdrOpen ? 'flex pt-1.5 border-t bdr-line' : 'hidden'} xl:flex xl:pt-0 xl:border-t-0 xl:order-1 flex-col md:flex-row md:items-center gap-2 xl:gap-2.5 flex-1 min-w-0">
         <div class="flex items-center gap-2 sm:gap-2.5 flex-1 min-w-0">
-          <div role="button" tabindex="0" data-action="pick-avatar" aria-label="Charakter-Portrait ändern" data-tip="Charakter-Portrait verwalten (ändern, Großansicht, herunterladen oder entfernen) — Rechtsklick auf Bild zum direkten Speichern" class="w-11 h-11 xl:w-10 xl:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center shrink-0 shadow cursor-pointer hover:opacity-90 transition-opacity">${hasAv?`<img src="${S.profile.avatar}" class="w-full h-full object-cover" alt="${esc(charDispName)}"/>`:`<span class="text-[10px] font-black text-acc leading-tight text-center">BILD<br/>+</span>`}</div>
+          <div role="button" tabindex="0" data-action="pick-avatar" aria-label="Charakter-Portrait ändern" data-tip="Charakter-Portrait verwalten (ändern, Großansicht, herunterladen, Extrabilder/Formen oder entfernen) — Rechtsklick auf Bild zum direkten Speichern" class="w-11 h-11 xl:w-10 xl:h-10 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center shrink-0 shadow cursor-pointer hover:opacity-90 transition-opacity">${hasAv?`<img src="${S.profile.avatar}" class="w-full h-full object-cover" alt="${esc(charDispName)}"/>`:`<span class="text-[10px] font-black text-acc leading-tight text-center">BILD<br/>+</span>`}</div>
           <div class="grid grid-cols-2 sm:grid-cols-12 gap-x-2 gap-y-1 flex-1 min-w-0 items-end">
             <div class="col-span-2 sm:col-span-5 min-w-0"><label class="block text-[9px] font-extrabold tracking-wider text-acc leading-none mb-0.5 truncate">NAME</label><input data-bind="profile.name" type="text" value="${esc(S.profile.name)}" placeholder="Charaktername" class="inp-line w-full text-sm xl:text-base font-black py-0"/></div>
             <div class="col-span-1 sm:col-span-4 min-w-0"><label class="block text-[9px] font-bold tracking-wider t-mut leading-none mb-0.5 truncate">VOLK</label><input data-bind="profile.ancestry" type="text" value="${esc(S.profile.ancestry)}" placeholder="Volk / Abstammung" class="inp-line w-full text-xs font-semibold py-0"/></div>
@@ -851,6 +864,7 @@ export function renderHeader(){
         <div id="hdrPills" class="flex flex-wrap items-center gap-1 sm:gap-1.5 tabular shrink-0 max-w-full">${buildHdrPillsHtml(P)}</div>
       </div>
     </div>
+    ${renderHeaderFormBarHtml(S)}
     <nav aria-label="Charakterbogen-Bereiche" class="pt-1.5 sm:pt-2 border-t bdr-line grid grid-cols-5 gap-1 sm:gap-1.5 md:flex md:items-center md:gap-1.5 lg:gap-2">
       ${TABS.map(t=>{
         const isAct=S.activeTab===t.id;
@@ -1213,7 +1227,19 @@ export function getImgMenuContext(kindOverride,idOverride){
   const kind=String(kindOverride!==undefined?kindOverride:(UI.imgTargetKind||(UI.modal==='avatar'?'avatar':'')));
   const id=String(idOverride!==undefined?idOverride:(UI.imgTargetId||''));
   if(kind==='avatar'){
-    return {kind,id:'',title:'🖼️ Charakterbild',subtitle:'Profilbild hochladen/ändern, per Drag &amp; Drop ersetzen, vergrößern oder entfernen.',url:S.profile.avatar||'',fileInputId:'fileAvatar',maxDim:240,quality:0.85,canEdit:true,caption:S.profile.name||'',isWide:false};
+    const altForm=isAlternateFormActive(S)?getActiveForm(S):null;
+    const title=altForm?`🖼️ Charakterbild (${altForm.icon||'🦋'} ${altForm.name})`:'🖼️ Charakterbild';
+    const sub=altForm
+      ?`Bild für Form „${altForm.name}“ hochladen/ändern, vergrößern, entfernen oder zwischen Formbildern wechseln.`
+      :'Profilbild hochladen/ändern, per Drag &amp; Drop ersetzen, vergrößern oder entfernen.';
+    return {kind,id:'',title,subtitle:sub,url:S.profile.avatar||'',fileInputId:'fileAvatar',maxDim:240,quality:0.85,canEdit:!CLOUD.viewingRemote,caption:altForm?`${S.profile.name||'Charakter'} (${altForm.name})`:(S.profile.name||''),isWide:false};
+  }
+  if(kind==='formAvatar'){
+    const fs=ensureSheetFormsReady(S);
+    const form=fs.items.find(f=>f&&f.id===id);
+    if(!form) return null;
+    const url=form.isBase?String(form.avatar||''):(form.useOwnAvatar?String(form.avatar||''):'');
+    return {kind,id:form.id,title:`🖼️ Form-Bild: ${form.icon||'🦋'} ${form.name}`,subtitle:form.isBase?'Portrait der Grundform hochladen/ändern, vergrößern oder entfernen.':'Eigenes Portrait für diese Form hochladen/ändern (oder entfernen, um wieder das Grundform-Bild zu nutzen).',url,fileInputId:'fileAvatar',maxDim:240,quality:0.85,canEdit:!CLOUD.viewingRemote,caption:`${S.profile.name||'Charakter'} – ${form.name}`,isWide:false};
   }
   if(kind==='lobbyLogo'){
     return {kind,id:'',title:'🏰 Lobby-Bild',subtitle:CLOUD.isAdmin?'👑 Admin: Lobby-Logo für alle ändern, vergrößern oder entfernen.':'Aktuelles Lobby-Bild',url:CLOUD.registry?.lobbyLogo||'',fileInputId:'fileLobbyLogo',maxDim:256,quality:0.82,canEdit:Boolean(CLOUD.isAdmin),caption:'Scherbensturm – Lobby',isWide:false};
@@ -1262,7 +1288,30 @@ export function applyImgUrlForContext(ctx,url,fromDrop=false){
   if(!ctx||!ctx.canEdit||!url) return;
   const dSfx=fromDrop?' per Drag & Drop':'';
   if(ctx.kind==='avatar'){
-    S.profile.avatar=url; renderHeader(); save(); toast(`Profilbild${dSfx} gespeichert`);
+    S.profile.avatar=url;
+    if(S.forms?.enabled){
+      const af=getActiveForm(S);
+      if(af){
+        af.avatar=url;
+        if(!af.isBase) af.useOwnAvatar=true;
+      }
+      syncActiveFormSnapshot(S);
+    }
+    renderHeader(); save(); toast(`Profilbild${dSfx} gespeichert`);
+  }else if(ctx.kind==='formAvatar'){
+    const fs=ensureSheetFormsReady(S);
+    const form=fs.items.find(f=>f&&f.id===ctx.id);
+    if(form){
+      form.avatar=url;
+      form.useOwnAvatar=true;
+      if(fs.activeFormId===form.id){
+        S.profile.avatar=url;
+      }else if(form.isBase){
+        const af=getActiveForm(S);
+        if(af&&!af.isBase&&!af.useOwnAvatar) S.profile.avatar=url;
+      }
+      renderHeader(); save(); toast(`Form-Bild für „${form.name}“${dSfx} gespeichert`);
+    }
   }else if(ctx.kind==='lobbyLogo'){
     CLOUD.registry.lobbyLogo=url; saveRegistryLocal(); renderHeader(); hooks.renderMain?.(); syncCloudRegistry(true); toast(`🖼️ Lobby-Bild${dSfx} für alle aktualisiert!`);
   }else if(ctx.kind==='campImg'){
@@ -1308,7 +1357,7 @@ export function applyImgUrlForContext(ctx,url,fromDrop=false){
     }
     return;
   }
-  if(UI.modal==='imgMenu'||UI.modal==='avatar'||UI.modal==='settings'||UI.modal==='adminPanel') renderModal();
+  if(UI.modal==='imgMenu'||UI.modal==='avatar'||UI.modal==='settings'||UI.modal==='adminPanel'||UI.modal==='forms') renderModal();
 }
 export function applyImgFileForCurrentTarget(file,fromDrop=false){
   const ctx=getImgMenuContext();
@@ -1320,7 +1369,32 @@ export function removeImgForCurrentTarget(){
   const ctx=getImgMenuContext();
   if(!ctx||!ctx.canEdit||!ctx.url) return;
   if(ctx.kind==='avatar'){
-    S.profile.avatar=''; renderHeader(); save(); toast('🗑️ Profilbild entfernt');
+    if(S.forms?.enabled&&isAlternateFormActive(S)){
+      const af=getActiveForm(S), bf=getBaseForm(S);
+      if(af){af.avatar=''; af.useOwnAvatar=false;}
+      S.profile.avatar=String(bf?.avatar||'');
+      syncActiveFormSnapshot(S);
+      renderHeader(); save(); toast('🗑️ Eigenes Form-Bild entfernt (nutzt wieder Grundform-Bild)');
+    }else{
+      S.profile.avatar='';
+      if(S.forms?.enabled){const bf=getBaseForm(S); if(bf) bf.avatar='';}
+      renderHeader(); save(); toast('🗑️ Profilbild entfernt');
+    }
+  }else if(ctx.kind==='formAvatar'){
+    const fs=ensureSheetFormsReady(S);
+    const form=fs.items.find(f=>f&&f.id===ctx.id);
+    if(form){
+      form.avatar='';
+      if(!form.isBase) form.useOwnAvatar=false;
+      const bf=getBaseForm(S);
+      if(fs.activeFormId===form.id){
+        S.profile.avatar=form.isBase?'':String(bf?.avatar||'');
+      }else if(form.isBase){
+        const af=getActiveForm(S);
+        if(af&&!af.isBase&&!af.useOwnAvatar) S.profile.avatar='';
+      }
+      renderHeader(); save(); toast(`🗑️ Bild für „${form.name}“ entfernt.`);
+    }
   }else if(ctx.kind==='lobbyLogo'){
     CLOUD.registry.lobbyLogo=''; saveRegistryLocal(); renderHeader(); hooks.renderMain?.(); syncCloudRegistry(true); toast('🗑️ Lobby-Bild entfernt.');
   }else if(ctx.kind==='campImg'){
@@ -2234,6 +2308,10 @@ export function renderModalBody(m,fromRenderAll=false){
       `${UI.adminReturnModal==='adminPanel'?`<button type="button" data-action="admin-return-panel" class="btn mr-auto">← Zurück zum Admin-Fenster</button>`:''}<button type="button" data-action="close-modal" class="btn btn-pri px-6">${UI.adminReturnModal==='adminPanel'?'Zurück':'Schließen'}</button>`,'max-w-xl');
     return;
   }
+  if(UI.modal==='forms'){
+    m.innerHTML=renderFormsModalHtml();
+    return;
+  }
   if(UI.modal==='imgMenu'||UI.modal==='avatar'){
     const ctx=getImgMenuContext();
     if(!ctx){UI.modal=null; m.innerHTML=''; return;}
@@ -2259,6 +2337,30 @@ export function renderModalBody(m,fromRenderAll=false){
       return;
     }
     const prevCls=ctx.isWide?'w-full max-w-[280px] h-32':'w-32 h-32';
+    const formImgStripHtml=ctx.kind==='avatar'?(()=>{
+      const formsOn=Boolean(S.forms?.enabled);
+      const fItems=formsOn&&Array.isArray(S.forms.items)?S.forms.items:[];
+      const actId=S.forms?.activeFormId||'base';
+      if(formsOn&&fItems.length>1){
+        return `<div class="subcard p-2.5 space-y-2 border bdr-line">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="font-extrabold text-acc">🦋 Form-Bilder wechseln</span>
+            ${ctx.canEdit?`<button type="button" data-action="open-forms-modal" class="text-[11px] font-bold text-acc hover:underline">⚙️ Formen verwalten</button>`:''}
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${fItems.map(f=>{
+              const isAct=f.id===actId;
+              const av=getFormEffectiveAvatar(f,S);
+              return `<button type="button" data-action="form-switch" data-id="${esc(f.id)}" data-tip="${esc(`Zu Form „${f.name}“ wechseln`)}" class="btn py-1 px-2 text-xs gap-1.5 ${isAct?'btn-pri':'opacity-85 hover:opacity-100'}">${av?`<span class="w-5 h-5 rounded-full overflow-hidden border border-white/30 shrink-0"><img src="${av}" alt="" class="w-full h-full object-cover"/></span>`:`<span>${esc(f.icon||(f.isBase?'🧑':'🐺'))}</span>`}<span class="font-extrabold">${esc(f.name)}</span></button>`;
+            }).join('')}
+          </div>
+        </div>`;
+      }
+      if(ctx.canEdit){
+        return `<div class="pt-1 text-center"><button type="button" data-action="open-forms-modal" data-tip="Mehrere Charakterbilder &amp; alternative Formen (z. B. Tiergestalten) einrichten" class="btn py-1 px-3 text-xs bdr-acc bg-acc-soft text-acc font-bold">🦋 ${formsOn?'Weitere Formen / Bilder anlegen…':'Extrabilder &amp; Formen aktivieren…'}</button></div>`;
+      }
+      return '';
+    })():'';
     m.innerHTML=modalShell(ctx.title,ctx.subtitle,
       `<div class="space-y-3">
         ${ctx.canEdit?`<div id="imgDropZone" data-action="img-menu-upload" class="subcard border-2 border-dashed bdr-acc bg-acc-soft/40 hover:bg-acc-soft transition-colors cursor-pointer p-5 flex flex-col items-center justify-center gap-3 text-center">
@@ -2274,8 +2376,9 @@ export function renderModalBody(m,fromRenderAll=false){
           ${ctx.canEdit?`<button type="button" data-action="img-menu-upload" class="btn btn-pri py-1.5 px-4 text-xs">${hasImg?'📁 Bild ändern':'📁 Bild hochladen'}</button>`:''}
           ${hasImg?`<button type="button" data-action="img-menu-zoom" class="btn bdr-acc bg-acc-soft text-acc py-1.5 px-4 text-xs">🔍 Großansicht</button><a href="${esc(ctx.url)}" download="${esc(dlFilename)}" class="btn btn-ok py-1.5 px-4 text-xs font-extrabold">⬇️ Herunterladen</a>`:''}
         </div>
+        ${formImgStripHtml}
       </div>`,
-      `${ctx.canEdit&&hasImg?`<button type="button" data-action="img-menu-remove" class="btn btn-err mr-auto">🗑️ Bild entfernen</button>`:''}<button type="button" data-action="close-modal" class="btn px-5">${UI.imgReturnModal==='adminPanel'?'← Zurück zum Admin-Fenster':(UI.imgReturnModal?'Zurück':'Schließen')}</button>`,'max-w-md');
+      `${ctx.canEdit&&hasImg?`<button type="button" data-action="img-menu-remove" class="btn btn-err mr-auto">🗑️ Bild entfernen</button>`:''}<button type="button" data-action="close-modal" class="btn px-5">${UI.imgReturnModal==='adminPanel'?'← Zurück zum Admin-Fenster':(UI.imgReturnModal==='forms'?'← Zurück zu Formen':(UI.imgReturnModal?'Zurück':'Schließen'))}</button>`,'max-w-md');
     return;
   }
   if(UI.modal==='editEnemyCategory'&&UI.editEnemyCatId){
@@ -2617,11 +2720,16 @@ export function renderModalBody(m,fromRenderAll=false){
   if(UI.modal==='settings'){
     const isLobbyScope=UI.inLobby||S.appearance.editScope==='lobby', isPer=!isLobbyScope&&S.appearance.mode==='perTab', tgt=getEditStyleSlot();
     const sheetIsEnemy=isEnemySheet(S), sheetDispName=String(S.profile?.name||'').trim()||(sheetIsEnemy?'Unbenannter Gegner':'Unbenannter Held');
+    const actFormObj=(!isLobbyScope&&S.forms?.enabled)?getActiveForm(S):null;
+    const isFormOwnTheme=Boolean(actFormObj&&!actFormObj.isBase&&actFormObj.useOwnTheme);
     const curScopeDark=isLobbyScope?(S.appearance.lobbyDark!==undefined?Boolean(S.appearance.lobbyDark):Boolean(S.appearance.dark)):Boolean(S.appearance.dark);
-    const scopeLbl=isLobbyScope?'🏠 Lobby (nur Lobby)':(isPer?`${sheetDispName} • ${TABS.find(t=>t.id===S.appearance.editScope)?.l||''}`:`${sheetDispName} • Alle Reiter`);
+    const scopeBaseName=isFormOwnTheme?`${sheetDispName} (${actFormObj.icon||'🦋'} ${actFormObj.name})`:sheetDispName;
+    const scopeLbl=isLobbyScope?'🏠 Lobby (nur Lobby)':(isPer?`${scopeBaseName} • ${TABS.find(t=>t.id===S.appearance.editScope)?.l||''}`:`${scopeBaseName} • Alle Reiter`);
     const scopePill=isLobbyScope
       ?`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border bdr-acc bg-acc-soft text-acc" data-tip="Gilt nur für die Lobby – Charakter- und Gegnerbögen behalten jeweils ihr eigenes Farbschema.">🏠 Nur Lobby${CLOUD.currentUser?` (${esc(CLOUD.currentUser)})`:''}</span>`
-      :`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${sheetIsEnemy?'border-rose-400/50 bg-rose-500/15 text-rose-200':'bdr-acc bg-acc-soft text-acc'}" data-tip="Farbschemata gelten immer spezifisch pro Charakter-/Gegnerbogen. Andere Bögen bleiben davon unberührt.">${sheetIsEnemy?'👹':'🎭'} Nur dieser Bogen: ${esc(sheetDispName)}</span>`;
+      :(isFormOwnTheme
+        ?`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border border-amber-400/60 bg-amber-500/15 text-amber-200" data-tip="Du bearbeitest das eigene Farblayout dieser Form. Das Grundform-Design bleibt unberührt.">${esc(actFormObj.icon||'🦋')} Form-Design: ${esc(actFormObj.name)}</span>`
+        :`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${sheetIsEnemy?'border-rose-400/50 bg-rose-500/15 text-rose-200':'bdr-acc bg-acc-soft text-acc'}" data-tip="Farbschemata gelten immer spezifisch pro Charakter-/Gegnerbogen. Andere Bögen bleiben davon unberührt.">${sheetIsEnemy?'👹':'🎭'} Nur dieser Bogen: ${esc(sheetDispName)}</span>`);
     const d=UI.palDraft||{}, activeCp=(S.customPalettes||[]).find(p=>p.id===tgt.palette);
     const colFields=[
       ['bg','Hintergrund',d.bg||'#020617'],
@@ -2631,6 +2739,13 @@ export function renderModalBody(m,fromRenderAll=false){
       ['mut','Sekundärtext',d.mut||'#94a3b8'],
       ['btnTxt','Button-Text',d.btnTxt||'#ffffff']
     ];
+    const formsSettingsCard=(!UI.inLobby&&!CLOUD.viewingRemote)?`<div class="subcard p-2.5 flex flex-wrap items-center justify-between gap-2 border ${S.forms?.enabled?'bdr-acc bg-acc-soft/15':'bdr-line'}">
+      <div class="space-y-0.5 min-w-0">
+        <div class="text-xs font-extrabold text-acc flex items-center gap-1.5"><span>🦋 CHARAKTER-FORMEN &amp; EXTRABILDER</span><span class="px-1.5 py-0.2 rounded text-[10px] font-black ${S.forms?.enabled?'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50':'bg-black/25 t-mut border bdr-line'}">${S.forms?.enabled?`${(S.forms.items||[]).length} Formen`:'Aus'}</span></div>
+        <p class="text-[11px] t-mut">Alternative Formen (z. B. Tiergestalten) mit eigenen Attributen, Größe, Schwellen, Bewegung, Trefferzonen, Bildern &amp; Farblayouts.</p>
+      </div>
+      <button type="button" data-action="open-forms-modal" class="btn py-1.5 px-3 text-xs font-black bdr-acc bg-acc-soft text-acc shrink-0">🦋 Formen verwalten</button>
+    </div>`:'';
     m.innerHTML=modalShell('⚙️ Optionen, Datei &amp; Design','Kompletter Export &amp; Import inkl. eigenen Farbpaletten, Listen, Box-Größen &amp; Bildern.',
       `${canManageIconsOrMarkers()?`<div class="subcard p-2.5 border-amber-400/50 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2">
       <div class="text-xs font-extrabold text-amber-200">${CLOUD.isAdmin?'👑 Admin- &amp; Spielleiter-Verwaltung (Server)':'🎲 Spielleiter-Verwaltung (Server)'}</div>
@@ -2639,6 +2754,7 @@ export function renderModalBody(m,fromRenderAll=false){
         <button type="button" data-action="open-token-markers" data-tip="Markierungs-Symbole für Spieler-Tokens auf der Kampagnenkarte importieren, per Drag &amp; Drop sortieren und löschen" class="btn py-1 px-3 text-xs font-extrabold border-sky-400/60 bg-sky-500/20 text-sky-200">🏷️ Karten-Markierungen (${(TOKEN_MARKERS?.items||[]).length})</button>
       </div>
     </div>`:''}
+    ${formsSettingsCard}
     <div class="subcard space-y-2.5"><h3 class="text-xs font-extrabold text-acc">1. EXPORT, IMPORT &amp; RESET</h3><div class="flex flex-wrap items-center gap-2"><button type="button" data-action="export-json" class="btn btn-pri">⬇ Charakter exportieren (.json)</button><button type="button" data-action="import-json" class="btn">⬆ Charakter importieren (.json)</button>${UI.confirmNew?`<div class="flex gap-1.5 ml-auto"><button type="button" data-action="new-sheet-yes" class="btn bg-rose-600 text-white">Alles leeren!</button><button type="button" data-action="new-sheet-no" class="btn">Abbrechen</button></div>`:`<button type="button" data-action="new-sheet-ask" class="btn btn-err ml-auto">Neuer Charakterbogen</button>`}</div></div><div class="subcard space-y-2"><h3 class="text-xs font-extrabold text-acc">Karten-Editor</h3><p class="text-[11px] t-mut">Eigene Seite zum Bauen von Karten. Nicht die Kampagnenkarte. Export und Import liegen nur dort.</p><a class="btn btn-pri" href="?editor=1">Karten-Editor öffnen</a></div>
       <div class="subcard space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex flex-wrap items-center gap-2"><h3 class="text-xs font-extrabold text-acc">2. MODUS &amp; REITER-DESIGN</h3>${scopePill}</div><button type="button" data-action="toggle-dark" class="btn">🌓 ${curScopeDark?'Dunkles Design':'Helles Design'}</button></div>${isLobbyScope
       ?`<div class="pt-2 border-t bdr-line flex flex-wrap items-center justify-between gap-2 text-xs"><span class="text-acc font-extrabold">🏠 Eigenes Farbschema für deine Lobby${CLOUD.currentUser?` (${esc(CLOUD.currentUser)})`:''} – unabhängig von deinen Charakter- &amp; Gegnerbögen.</span>${!UI.inLobby?`<button type="button" data-action="edit-scope" data-scope="${esc(S.activeTab||'attributes')}" class="btn py-1 px-2.5 text-[11px]">← Bogen-Design bearbeiten</button>`:''}</div>`

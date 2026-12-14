@@ -5,7 +5,7 @@ import {
   $, esc, toInt, toFlt, fmtN, fmtSign, toRtfHtml, stripHtml, cardColorStyle, renderItemBadgeHtml
 } from '../utils.js';
 import {
-  renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getPwTierKey, getPwTermTip, isReservedPwTerm, getPowerRollCount
+  renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getPwTierKey, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, getActiveForm
 } from '../state.js';
 import {
   getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneArmorModEntries, getZoneGrpSummary, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize, findPwItem, formatPwUseCosts, getPowerActionRollMeta, parseStatusTokens, renderDynamicRtfHtml, getAllParsedEffectChips, getSkBonus
@@ -22,7 +22,12 @@ import { buildSkRollBtnMeta } from './skills.js';
 
 export const renderTrPairs=(ak,n,src)=>{
   const tr=S.attributes[ak].tr;
-  const tipFor=i=>{const tc=getTrCost(ak,i);return `${ak} Training ${i+1}: +${TR_DEFS[i].b} ${n} (${tc.sp} SP${tc.msp?` + ${tc.msp} MsP`:''}${tc.manual?' • Manuell':''})`;};
+  const altForm=isAlternateFormActive(S);
+  const tipFor=i=>{
+    if(altForm) return `${ak} Form-Training ${i+1}: +${TR_DEFS[i].b} ${n} (0 SP – SP-Kosten zählen immer nur für die Grundform)`;
+    const tc=getTrCost(ak,i);
+    return `${ak} Training ${i+1}: +${TR_DEFS[i].b} ${n} (${tc.sp} SP${tc.msp?` + ${tc.msp} MsP`:''}${tc.manual?' • Manuell':''})`;
+  };
   return `<div class="grid grid-cols-2 gap-1 w-full">${TR_DEFS.map(b=>`<button type="button" data-action="toggle-tr" data-attr="${ak}" data-idx="${b.i}" data-src="${src}" data-tip="${tipFor(b.i)}" class="tr-sm ${tr[b.i]?'on':''}">${tr[b.i]?'✓':b.i+1}</button>`).join('')}</div>`;
 };
 export const secGearBtn=(t,col)=>`<button type="button" data-action="open-sec-color" data-target="${t}" data-tip="Farbe anpassen" class="btn w-7 h-7 p-0 text-xs shrink-0" style="border-color:color-mix(in srgb,${esc(col)} 55%,var(--bdr))">⚙️</button>`;
@@ -714,11 +719,13 @@ export function tplAttributes(){
   const renderAttrsWidget=()=>{
     const compact=isWidgetCompact('attributes','attrs');
     const attrsCol=compact?true:isTab1SecCollapsed('attrs');
+    const altForm=isAlternateFormActive(S)?getActiveForm(S):null;
     return `<section class="card t1-card">
       <div class="flex flex-wrap items-center justify-between gap-2 ${attrsCol?'mb-2.5':'mb-3'}">
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
           ${!compact?`<button type="button" data-action="toggle-t1-sec" data-sec="attrs" aria-expanded="${!attrsCol}" data-tip="${attrsCol?'Attribut-Details (Vw, Pot, Tr, Mod) öffnen':'Auf kompakte 4×2-Schnellleiste einklappen'}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${attrsCol?'▸':'▾'}</button>`:''}
           <h2 class="text-base sm:text-lg font-extrabold cursor-help" data-tip="4 gekoppelte Attributpaare:\n• ST &amp; KO (Körper / LP)\n• PR &amp; GW (Geschick)\n• WA &amp; IN (Verstand / Ini)\n• AU &amp; WK (Geist / mLP)">Attribute</h2>
+          ${altForm?`<span class="px-2 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[11px] font-extrabold cursor-help shrink-0" data-tip="Du bearbeitest die Attribute von Form „${esc(altForm.name)}“. SP-Kosten bleiben immer an der Grundform verankert.">${esc(altForm.icon||'🦋')} ${esc(altForm.name)} <span class="opacity-80 font-bold">(SP → Grundform)</span></span>`:''}
           ${!compact?`<button type="button" data-action="open-attr-colors" data-tip="Farben der 4 Attributpaare anpassen" class="btn w-7 h-7 p-0 text-xs shrink-0">🎨</button>`:''}
           ${!compact
             ?`<button type="button" data-action="toggle-t1-sec" data-sec="size" aria-expanded="${!sizeCol}" data-tip="Charaktergröße ein-/ausklappen &amp; festlegen (wirkt automatisch bei Trefferwürfen im Würfelassistenten)" class="btn py-1 px-2 text-xs font-extrabold tabular shrink-0 ${sizeInfo.level!==0||sizeInfo.hasOvr?'border-amber-400/65 bg-amber-500/15 text-amber-200':'bdr-acc bg-acc-soft/50 text-acc'}">📏 <span class="hidden sm:inline">Größe: </span>${esc(sizeInfo.formatted)} ${sizeCol?'▸':'▾'}</button>`

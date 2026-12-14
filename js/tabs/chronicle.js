@@ -8,7 +8,7 @@ import {
   hooks
 } from '../ui-hooks.js';
 import {
-  openCtxMenu, toast, logChron, save, S, UI
+  openCtxMenu, toast, logChron, save, getBaseFormAttributes, isAlternateFormActive, getActiveForm, S, UI
 } from '../state.js';
 import {
   getTrCost, calcPwCost, calcProg, getAttrCol, getTrBonus
@@ -193,9 +193,12 @@ export function renderChrSection(secKey,secIdx,totalSecs,P,activeTrRows,trainedA
   </div>`;
 
   if(secKey==='training'){
+    const altForm=isAlternateFormActive(S)?getActiveForm(S):null;
+    const altBanner=altForm?`<div class="p-2 rounded-lg border border-amber-400/50 bg-amber-500/12 text-xs flex flex-wrap items-center justify-between gap-2"><span class="text-amber-200 font-bold">${esc(altForm.icon||'🦋')} Aktive Form: <strong>${esc(altForm.name)}</strong> – Trainings-SP zählen immer nur für die Grundform.</span><button type="button" data-action="form-switch" data-id="base" class="btn py-0.5 px-2 text-[11px] border-amber-400/60 bg-amber-500/20 text-amber-100 font-extrabold shrink-0">↩️ Zur Grundform wechseln</button></div>`:'';
+    const baseAttrs=getBaseFormAttributes(S);
     return `<section data-chrsec="training" class="card space-y-3" ${winStyle}>
       ${hdrCommon('Training','Block 1 & 2: je 2 SP (+5)\nBlock 3 & 4: je 3 SP (+5)\nBlock 5 & 6: je 4 SP (+5)\nIn der Tabelle pro Attribut zusammengefasst; per Klick auf ▸ lassen sich die einzelnen Stufen aufklappen & editieren.',`<span id="chrTrBadge" class="pill cursor-default text-acc tabular">${P.trSp} SP | ${P.trMsp||'-'} MsP</span>`)}
-      ${!meta.collapsed?`<div class="t4-tr-grid grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">${ATTRS.map(a=>`<div class="subcard p-2.5 space-y-1.5 min-w-0" style="--ac:${getAttrCol(a.k)}"><div class="flex justify-between text-xs font-extrabold"><span style="color:${getAttrCol(a.k)}">${a.k}</span><span class="tabular">+${getTrBonus(a.k)}</span></div>${renderTrPairs(a.k,a.n,'Steigerungschronik')}</div>`).join('')}</div>
+      ${!meta.collapsed?`${altBanner}${!altForm?`<div class="t4-tr-grid grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">${ATTRS.map(a=>`<div class="subcard p-2.5 space-y-1.5 min-w-0" style="--ac:${getAttrCol(a.k)}"><div class="flex justify-between text-xs font-extrabold"><span style="color:${getAttrCol(a.k)}">${a.k}</span><span class="tabular">+${TR_DEFS.reduce((s,b)=>s+(baseAttrs?.[a.k]?.tr?.[b.i]?b.b:0),0)}</span></div>${renderTrPairs(a.k,a.n,'Steigerungschronik')}</div>`).join('')}</div>`:''}
       <div class="overflow-x-auto"><table class="tbl r-tbl text-xs sm:text-sm tabular"><thead><tr><th class="text-left">Attribut / Stufe</th><th class="text-center">Bonus</th><th class="text-center">SP (Summe / editierbar)</th><th class="text-center">MsP</th><th class="text-center">Status</th><th class="text-left">Notizen &amp; Details</th></tr></thead><tbody>${activeTrRows.length?activeTrRows.join(''):`<tr><td colspan="6" class="text-center justify-center text-xs t-mut py-3">Keine Trainingsblöcke aktiv.</td></tr>`}</tbody></table></div>`:''}
     </section>`;
   }
@@ -215,21 +218,23 @@ export function renderChrSection(secKey,secIdx,totalSecs,P,activeTrRows,trainedA
 
 export function tplChronicle(){
   const P=calcProg(), activeTrRows=[];
+  const baseAttrs=getBaseFormAttributes(S);
+  const altActive=isAlternateFormActive(S);
   let trainedAttrCnt=0;
   ATTRS.forEach(a=>{
-    const actBlocks=TR_DEFS.filter(b=>S.attributes[a.k].tr[b.i]);
+    const actBlocks=TR_DEFS.filter(b=>baseAttrs?.[a.k]?.tr?.[b.i]);
     if(!actBlocks.length) return;
     trainedAttrCnt++;
-    const col=getAttrCol(a.k), sumBon=getTrBonus(a.k), isExp=Boolean(S.chrTrExpanded?.[a.k]);
+    const col=getAttrCol(a.k), sumBon=TR_DEFS.reduce((s,b)=>s+(baseAttrs?.[a.k]?.tr?.[b.i]?b.b:0),0), isExp=Boolean(S.chrTrExpanded?.[a.k]);
     let sumSp=0, sumMsp=0, sumDefSp=0, sumDefMsp=0, anyManual=false, allGift=true;
     actBlocks.forEach(b=>{
-      const tc=getTrCost(a.k,b.i);
+      const tc=getTrCost(a.k,b.i,S,baseAttrs);
       sumSp+=tc.sp; sumMsp+=tc.msp; sumDefSp+=tc.defSp; sumDefMsp+=tc.defMsp;
       if(tc.manual) anyManual=true;
       if(!(tc.manual&&tc.sp===0&&tc.msp===0)) allGift=false;
     });
     const rangeLbl=actBlocks.length===1?`Stufe ${actBlocks[0].i+1}`:`Stufe 1–${actBlocks[actBlocks.length-1].i+1} (${actBlocks.length}×)`;
-    const notesArr=actBlocks.map(b=>String(S.attributes[a.k].trNotes[b.i]||'').trim()).filter(Boolean);
+    const notesArr=actBlocks.map(b=>String(baseAttrs?.[a.k]?.trNotes?.[b.i]||'').trim()).filter(Boolean);
     const notesPreview=notesArr.length?notesArr.join(' • '):'';
     activeTrRows.push(`<tr class="bg-black/15" style="border-left:3px solid ${col}">
       <td class="r-card-hdr">
@@ -247,7 +252,7 @@ export function tplChronicle(){
       <td data-lbl="MsP" class="text-center"><span id="trSumMsp_${a.k}" class="px-2 py-0.5 rounded-lg text-xs font-black ${sumMsp?'text-amber-400 bg-amber-500/15 border border-amber-400/50':'t-mut'}">${sumMsp||0}</span></td>
       <td data-lbl="Status" class="text-center">
         <div class="inline-flex items-center gap-1.5">
-          <button type="button" data-action="gift-tr-attr" data-attr="${a.k}" data-tip="${allGift?`Geschenkt aktiv (0 SP) – Klicken für Standardkosten (${sumDefSp} SP${sumDefMsp?` + ${sumDefMsp} MsP`:''})`:`Alle aktiven Stufen von ${a.n} als geschenkt setzen (0 SP / 0 MsP) – Toggle`}" class="btn py-1 md:py-0.5 px-2 md:px-1.5 text-xs md:text-[10px] ${allGift?'btn-ok':''}">🎁</button>
+          ${!altActive?`<button type="button" data-action="gift-tr-attr" data-attr="${a.k}" data-tip="${allGift?`Geschenkt aktiv (0 SP) – Klicken für Standardkosten (${sumDefSp} SP${sumDefMsp?` + ${sumDefMsp} MsP`:''})`:`Alle aktiven Stufen von ${a.n} als geschenkt setzen (0 SP / 0 MsP) – Toggle`}" class="btn py-1 md:py-0.5 px-2 md:px-1.5 text-xs md:text-[10px] ${allGift?'btn-ok':''}">🎁</button>`:''}
           ${anyManual?`<span class="text-[10px] font-extrabold text-amber-400">Manuell</span>`:''}
         </div>
       </td>
@@ -260,14 +265,14 @@ export function tplChronicle(){
     </tr>`);
     if(isExp){
       actBlocks.forEach(b=>{
-        const tc=getTrCost(a.k,b.i);
+        const tc=getTrCost(a.k,b.i,S,baseAttrs);
         activeTrRows.push(`<tr style="border-left:4px solid ${col};background:color-mix(in srgb,${col} 9%,transparent)">
           <td data-lbl="Stufe" class="md:pl-8 font-bold text-xs"><span><span class="t-mut mr-1">↳</span>${a.k} ${b.i+1} <span class="text-[11px] font-normal t-mut">(Stufe ${b.i+1})</span></span></td>
           <td data-lbl="Bonus" class="text-center font-bold text-acc text-xs">+${b.b}</td>
-          <td data-lbl="SP" class="text-center"><input data-trcost="${a.k}:${b.i}:sp" type="text" inputmode="numeric" value="${tc.sp}" data-tip="SP-Kosten für ${a.k} Block ${b.i+1} direkt überschreiben (Standard: ${tc.defSp} SP)" class="inp w-16 md:w-14 text-center py-1 md:py-0.5 px-1 font-extrabold ${tc.manual?'!border-amber-400 text-amber-300':''}"/></td>
-          <td data-lbl="MsP" class="text-center"><input data-trcost="${a.k}:${b.i}:msp" type="text" inputmode="numeric" value="${tc.msp}" data-tip="MsP-Kosten direkt überschreiben (Standard: ${tc.defMsp} MsP)" class="inp w-16 md:w-14 text-center py-1 md:py-0.5 px-1 font-extrabold ${tc.msp?'text-amber-400':''}"/></td>
-          <td data-lbl="Status" class="text-center"><div class="inline-flex items-center gap-1.5"><button type="button" data-action="gift-tr" data-attr="${a.k}" data-idx="${b.i}" data-tip="${tc.manual&&tc.sp===0&&tc.msp===0?`Geschenkt aktiv (0 SP) – Klicken für Standardkosten (${tc.defSp} SP)`:'Als geschenkt setzen (0 SP / 0 MsP) – Toggle'}" class="btn py-1 md:py-0.5 px-2 md:px-1.5 text-xs md:text-[10px] ${tc.manual&&tc.sp===0&&tc.msp===0?'btn-ok':''}">🎁</button>${tc.manual?`<span class="text-[10px] font-extrabold text-amber-400">Manuell</span>`:''}</div></td>
-          <td data-lbl="Notiz"><input data-trnote="${a.k}:${b.i}" type="text" value="${esc(S.attributes[a.k].trNotes[b.i])}" placeholder="Notiz zu ${a.k} ${b.i+1}..." class="inp-line w-full min-w-0 text-right md:text-left text-xs"/></td>
+          <td data-lbl="SP" class="text-center">${altActive?`<span class="font-extrabold">${tc.sp}</span>`:`<input data-trcost="${a.k}:${b.i}:sp" type="text" inputmode="numeric" value="${tc.sp}" data-tip="SP-Kosten für ${a.k} Block ${b.i+1} direkt überschreiben (Standard: ${tc.defSp} SP)" class="inp w-16 md:w-14 text-center py-1 md:py-0.5 px-1 font-extrabold ${tc.manual?'!border-amber-400 text-amber-300':''}"/>`}</td>
+          <td data-lbl="MsP" class="text-center">${altActive?`<span class="font-extrabold">${tc.msp}</span>`:`<input data-trcost="${a.k}:${b.i}:msp" type="text" inputmode="numeric" value="${tc.msp}" data-tip="MsP-Kosten direkt überschreiben (Standard: ${tc.defMsp} MsP)" class="inp w-16 md:w-14 text-center py-1 md:py-0.5 px-1 font-extrabold ${tc.msp?'text-amber-400':''}"/>`}</td>
+          <td data-lbl="Status" class="text-center"><div class="inline-flex items-center gap-1.5">${!altActive?`<button type="button" data-action="gift-tr" data-attr="${a.k}" data-idx="${b.i}" data-tip="${tc.manual&&tc.sp===0&&tc.msp===0?`Geschenkt aktiv (0 SP) – Klicken für Standardkosten (${tc.defSp} SP)`:'Als geschenkt setzen (0 SP / 0 MsP) – Toggle'}" class="btn py-1 md:py-0.5 px-2 md:px-1.5 text-xs md:text-[10px] ${tc.manual&&tc.sp===0&&tc.msp===0?'btn-ok':''}">🎁</button>`:''}${tc.manual?`<span class="text-[10px] font-extrabold text-amber-400">Manuell</span>`:''}</div></td>
+          <td data-lbl="Notiz">${altActive?`<span class="text-xs t-mut">${esc(baseAttrs?.[a.k]?.trNotes?.[b.i]||'—')}</span>`:`<input data-trnote="${a.k}:${b.i}" type="text" value="${esc(baseAttrs?.[a.k]?.trNotes?.[b.i]||'')}" placeholder="Notiz zu ${a.k} ${b.i+1}..." class="inp-line w-full min-w-0 text-right md:text-left text-xs"/>`}</td>
         </tr>`);
       });
     }

@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, findStatusDef, describeArmorTagModsShort, S, D, UI
+  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, findStatusDef, describeArmorTagModsShort, getBaseFormAttributes, S, D, UI
 } from './state.js';
 import {
   getEffectiveWeaponAmmo
@@ -2957,8 +2957,8 @@ export const getSecCol=(k,sheet=S)=>{
   return ks==='cres'?(sheet.customRes?.color||'#c084fc'):(sheet.secColors?.[ks]||DEF_SEC_COLS[ks]);
 };
 export const getTrBonus=(k,sheet=S)=>TR_DEFS.reduce((s,b)=>s+(sheet.attributes[k].tr[b.i]?b.b:0),0);
-export function getTrCost(k,i,sheet=S){
-  const def=TR_DEFS[i], a=sheet.attributes[k], ms=a.trSp?.[i], mm=a.trMsp?.[i];
+export function getTrCost(k,i,sheet=S,attrsObj=null){
+  const def=TR_DEFS[i], src=attrsObj||sheet.attributes, a=src?.[k]||{}, ms=a.trSp?.[i], mm=a.trMsp?.[i];
   const sp=(ms!==null&&ms!==undefined)?toInt(ms,def.sp):def.sp;
   const msp=(mm!==null&&mm!==undefined)?toInt(mm,def.msp):def.msp;
   return {sp,msp,defSp:def.sp,defMsp:def.msp,manual:(ms!==null&&ms!==undefined&&sp!==def.sp)||(mm!==null&&mm!==undefined&&msp!==def.msp)};
@@ -3139,7 +3139,8 @@ export function calcProg(M=null,sheet=S){
   const spMod=mods.spMod||0,spModSrc=fmtSrcLines(mods,'spMod');
   const lvl=Math.max(1,toInt(sheet.progression.level,1)),baseSp=lvl*5,baseMsp=Math.floor(lvl/10),bonusSp=toInt(sheet.progression.bonusSp),totSp=baseSp+bonusSp+spMod,totMsp=baseMsp+toInt(sheet.progression.bonusMsp);
   let trSp=0,trMsp=0,skSp=0,skMsp=0,pwSp=0,pwMsp=0;
-  ATTRS.forEach(a=>TR_DEFS.forEach(b=>{if(sheet.attributes[a.k].tr[b.i]){const tc=getTrCost(a.k,b.i,sheet);trSp+=tc.sp;trMsp+=tc.msp;}}));
+  const baseAttrs=getBaseFormAttributes(sheet);
+  ATTRS.forEach(a=>TR_DEFS.forEach(b=>{if(baseAttrs?.[a.k]?.tr?.[b.i]){const tc=getTrCost(a.k,b.i,sheet,baseAttrs);trSp+=tc.sp;trMsp+=tc.msp;}}));
   (sheet.skills||[]).forEach(sk=>{const c=calcSkCost(sk);skSp+=c.sp;skMsp+=c.msp;});
   [...(sheet.powers||[]),...(sheet.augments||[])].forEach(it=>{const c=calcPwCost(it);pwSp+=c.sp;pwMsp+=c.msp;});
   const spSpent=trSp+skSp+pwSp,mspSpent=trMsp+skMsp+pwMsp;
