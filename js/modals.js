@@ -2309,7 +2309,13 @@ export function renderModalBody(m,fromRenderAll=false){
     return;
   }
   if(UI.modal==='forms'){
-    m.innerHTML=renderFormsModalHtml();
+    m.innerHTML=modalShell(
+      '🦋 Charakter-Formen &amp; Extrabilder',
+      'Alternative Formen (z. B. Tiergestalt, Verwandlung) mit eigenen Attributen, Größe, Schwellen, Bewegung, Trefferzonen, Bildern &amp; Farblayouts.',
+      renderFormsModalHtml(),
+      `<button type="button" data-action="close-modal" class="btn btn-pri px-5">Schließen</button>`,
+      'max-w-3xl'
+    );
     return;
   }
   if(UI.modal==='imgMenu'||UI.modal==='avatar'){

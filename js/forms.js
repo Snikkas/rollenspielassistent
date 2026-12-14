@@ -565,56 +565,45 @@ export function renderFormsModalHtml(){
     </div>`;
   }).join('');
 
-  return `<div class="card w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden p-0">
-    <div class="p-3.5 sm:p-4 border-b bdr-line flex items-center justify-between gap-2 shrink-0">
-      <div class="min-w-0">
-        <h3 class="text-base sm:text-lg font-black truncate">🦋 Charakter-Formen &amp; Extrabilder</h3>
-        <p class="text-[11px] t-mut">Alternative Formen (z. B. Tiergestalt, Verwandlung) mit eigenen Attributen, Größe, Schwellen, Bewegung, Trefferzonen, Bildern &amp; Farblayouts.</p>
+  return `<div class="subcard p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border ${enabled?'bdr-acc bg-acc-soft/20':'bdr-line'}">
+      <div class="space-y-0.5 min-w-0">
+        <div class="font-extrabold text-sm flex items-center gap-2">
+          <span>Form-Umschalter für diesen Charakter</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-black ${enabled?'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300':'bg-black/25 border bdr-line t-mut'}">${enabled?'AKTIV':'AUS'}</span>
+        </div>
+        <p class="text-[11px] t-mut leading-snug">Wenn aktiviert, erscheint im Header ein Schnell-Umschalter. <strong>SP-Kosten &amp; Steigerungschronik bleiben immer an der Grundform</strong>; Kräfte, Fertigkeiten &amp; Ausrüstung bleiben geteilt.</p>
       </div>
-      <button type="button" data-action="close-modal" aria-label="Schließen" class="btn w-8 h-8 p-0 text-sm font-black shrink-0">✕</button>
+      <button type="button" role="switch" aria-checked="${enabled?'true':'false'}" data-action="form-toggle-enabled" class="btn py-1.5 px-3 text-xs font-black shrink-0 ${enabled?'btn-ok':'btn-pri'}">${enabled?'✓ Formen aktiv (Ausschalten)':'🦋 Formen aktivieren'}</button>
     </div>
-    <div class="modal-body p-3.5 sm:p-4 overflow-y-auto space-y-4">
-      <div class="subcard p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border ${enabled?'bdr-acc bg-acc-soft/20':'bdr-line'}">
-        <div class="space-y-0.5 min-w-0">
-          <div class="font-extrabold text-sm flex items-center gap-2">
-            <span>Form-Umschalter für diesen Charakter</span>
-            <span class="px-1.5 py-0.5 rounded text-[10px] font-black ${enabled?'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300':'bg-black/25 border bdr-line t-mut'}">${enabled?'AKTIV':'AUS'}</span>
-          </div>
-          <p class="text-[11px] t-mut leading-snug">Wenn aktiviert, erscheint im Header ein Schnell-Umschalter. <strong>SP-Kosten &amp; Steigerungschronik bleiben immer an der Grundform</strong>; Kräfte, Fertigkeiten &amp; Ausrüstung bleiben geteilt.</p>
-        </div>
-        <button type="button" role="switch" aria-checked="${enabled?'true':'false'}" data-action="form-toggle-enabled" class="btn py-1.5 px-3 text-xs font-black shrink-0 ${enabled?'btn-ok':'btn-pri'}">${enabled?'✓ Formen aktiv (Ausschalten)':'🦋 Formen aktivieren'}</button>
-      </div>
 
-      ${enabled?`<div class="subcard p-3 space-y-2">
-        <div class="text-xs font-extrabold text-acc">🔄 Übertragung aktueller Sekundärwerte (LP, mLP, AP, mAP) beim Formwechsel</div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          ${FORM_TRANSFER_MODES.map(m=>{
-            const on=curMode===m.k;
-            return `<button type="button" data-action="form-set-transfer" data-val="${m.k}" aria-pressed="${on?'true':'false'}" class="text-left p-2.5 rounded-xl border transition-all cursor-pointer space-y-1 ${on?'bdr-acc bg-acc-soft/30 ring-1 ring-sky-400/30':'bdr-line bg-black/15 hover:border-sky-400/50'}">
-              <div class="text-xs font-black flex items-center justify-between gap-1"><span>${m.icon} ${esc(m.label)}</span>${on?'<span class="text-acc">✓</span>':''}</div>
-              <p class="text-[11px] t-mut leading-snug">${esc(m.desc)}</p>
-            </button>`;
-          }).join('')}
-        </div>
+    ${enabled?`<div class="subcard p-3 space-y-2">
+      <div class="text-xs font-extrabold text-acc">🔄 Übertragung aktueller Sekundärwerte (LP, mLP, AP, mAP) beim Formwechsel</div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        ${FORM_TRANSFER_MODES.map(m=>{
+          const on=curMode===m.k;
+          return `<button type="button" data-action="form-set-transfer" data-val="${m.k}" aria-pressed="${on?'true':'false'}" class="text-left p-2.5 rounded-xl border transition-all cursor-pointer space-y-1 ${on?'bdr-acc bg-acc-soft/30 ring-1 ring-sky-400/30':'bdr-line bg-black/15 hover:border-sky-400/50'}">
+            <div class="text-xs font-black flex items-center justify-between gap-1"><span>${m.icon} ${esc(m.label)}</span>${on?'<span class="text-acc">✓</span>':''}</div>
+            <p class="text-[11px] t-mut leading-snug">${esc(m.desc)}</p>
+          </button>`;
+        }).join('')}
       </div>
-
-      <div class="space-y-2.5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h4 class="text-xs font-extrabold uppercase tracking-wider t-mut">Angelegte Formen (${fs.items.length})</h4>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" data-action="form-add" data-switch="0" class="btn btn-pri py-1 px-2.5 text-xs font-black">+ Neue Form</button>
-            <button type="button" data-action="form-add" data-switch="1" data-tip="Legt eine neue Form als Kopie der Grundform an und wechselt direkt hinein" class="btn py-1 px-2.5 text-xs bdr-acc bg-acc-soft text-acc font-bold">+ Neue Form &amp; aktivieren</button>
-          </div>
-        </div>
-        ${formCardsHtml}
-      </div>
-
-      <div class="text-[11px] t-mut leading-relaxed px-1">
-        💡 <strong>Tipp für Extrabilder:</strong> Du kannst auch einfach eine Form mit denselben Werten anlegen und nur ein anderes <strong>Bild</strong> (und optional ein eigenes <strong>Farblayout</strong>) hinterlegen – schon kannst du per 1 Klick im Header oder im Portrait-Menü dazwischen wechseln!
-      </div>`:`<div class="subcard p-4 text-center space-y-2 border-dashed">
-        <div class="text-sm font-extrabold">Formen sind für diesen Charakter derzeit ausgeschaltet.</div>
-        <p class="text-xs t-mut max-w-md mx-auto">Aktiviere oben den Umschalter, um z. B. Tiergestalten, Kampfhaltungen, Verwandlungen oder zusätzliche Charakterbilder &amp; Farblayouts anzulegen.</p>
-      </div>`}
     </div>
-  </div>`;
+
+    <div class="space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h4 class="text-xs font-extrabold uppercase tracking-wider t-mut">Angelegte Formen (${fs.items.length})</h4>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-action="form-add" data-switch="0" class="btn btn-pri py-1 px-2.5 text-xs font-black">+ Neue Form</button>
+          <button type="button" data-action="form-add" data-switch="1" data-tip="Legt eine neue Form als Kopie der Grundform an und wechselt direkt hinein" class="btn py-1 px-2.5 text-xs bdr-acc bg-acc-soft text-acc font-bold">+ Neue Form &amp; aktivieren</button>
+        </div>
+      </div>
+      ${formCardsHtml}
+    </div>
+
+    <div class="text-[11px] t-mut leading-relaxed px-1">
+      💡 <strong>Tipp für Extrabilder:</strong> Du kannst auch einfach eine Form mit denselben Werten anlegen und nur ein anderes <strong>Bild</strong> (und optional ein eigenes <strong>Farblayout</strong>) hinterlegen – schon kannst du per 1 Klick im Header oder im Portrait-Menü dazwischen wechseln!
+    </div>`:`<div class="subcard p-4 text-center space-y-2 border-dashed">
+      <div class="text-sm font-extrabold">Formen sind für diesen Charakter derzeit ausgeschaltet.</div>
+      <p class="text-xs t-mut max-w-md mx-auto">Aktiviere oben den Umschalter, um z. B. Tiergestalten, Kampfhaltungen, Verwandlungen oder zusätzliche Charakterbilder &amp; Farblayouts anzulegen.</p>
+    </div>`}`;
 }
