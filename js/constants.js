@@ -360,6 +360,13 @@ export const WIN_DEFAULTS={
   fbadmin:{w:740,dockClass:'xl:w-[480px] 2xl:w-[520px]'}
 };
 export const PW_MODE_KEY='scherbensturm_pw_mode';
+export const PW_READ_WIDTH_KEY='scherbensturm_pw_read_width';
+export const PW_READ_WIDTH_PRESETS=[
+  {k:'narrow',l:'Schmal',css:'56ch',tip:'Schmale Textbreite (~56 Zeichen pro Zeile) im Ansichtsmodus'},
+  {k:'normal',l:'Standard',css:'72ch',tip:'Lesefreundliche Textbreite (~72 Zeichen pro Zeile, Standard) im Ansichtsmodus'},
+  {k:'wide',l:'Breit',css:'96ch',tip:'Breite Textspalte (~96 Zeichen pro Zeile) im Ansichtsmodus'},
+  {k:'full',l:'Voll',css:'none',tip:'Volle Kartenbreite (ohne Zeilenbegrenzung) im Ansichtsmodus'}
+];
 export const REGISTRY_ID='_lobby_meta_registry_';
 export const LIBRARY_ID='_power_library_';
 export const REPO_LIBRARY_URL='./data/powers-library.json';

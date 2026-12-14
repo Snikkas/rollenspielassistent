@@ -42,6 +42,7 @@ tr.pw-drop-after>td{box-shadow:inset 0 -3px 0 0 var(--acc)!important}
 .sk-drop-over{background:var(--accS)!important;outline:2px dashed var(--acc)}
 .autogrow{min-height:58px;resize:vertical;overflow-y:auto;line-height:1.45;-webkit-overflow-scrolling:touch}
 .rtf-box{white-space:pre-wrap;word-break:break-word;cursor:text;color:var(--txt);font-weight:400}
+.pw-view-text{max-width:var(--pw-view-max-w,72ch);width:100%}
 .rtf-box *:not(h1):not(h2):not(h3):not(.dyn-val-pill):not(.dyn-val-pill *){color:inherit!important;background-color:transparent!important;font-family:inherit!important;font-size:inherit!important;line-height:inherit!important}
 .rtf-box h1,.rtf-box h2,.rtf-box h3{background-color:transparent!important;font-family:inherit!important;white-space:pre-wrap}
 .rtf-box h1 { font-size: 1.25rem !important; line-height: 1.35 !important; font-weight: 900 !important; color: var(--accT) !important; margin: .35rem 0 .15rem; border-bottom: 1px solid var(--bdr); padding-bottom: .1rem; }
