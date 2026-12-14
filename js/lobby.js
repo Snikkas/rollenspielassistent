@@ -180,15 +180,15 @@ function resolveFreshAnchor(anchorEl, selector){
 export function openEnemyCampaignPicker(anchorEl,cid,forceOpen=false){
   if(!canToggleEnemyStatus()) return;
   const ch=CLOUD.list.find(x=>x&&x.id===cid);
-  const dispName=String(ch?.name||(S.charId===cid?S.profile?.name:'')||'').trim()||'Gegner-Vorlage';
+  const dispName=String(ch?.name||(S.charId===cid?S.profile?.name:'')||'').trim()||'NPC-Vorlage';
   const meta=getEnemyMeta(cid);
   const gmCamps=getGmManageableCampaigns();
   const sel=`[data-action="open-enemy-camp-picker"][data-id="${CSS.escape?CSS.escape(cid):cid}"]`;
   const items=[
-    {type:'label',label:`Gegner-Status für „${dispName}“`},
+    {type:'label',label:`NPC-Status für „${dispName}“`},
     {
-      icon:meta.isEnemy?'👹':'📋',
-      label:meta.isEnemy?'Als Gegner aktiv (klicken → Vorlage)':'Nur Vorlage (klicken → als Gegner aktivieren)',
+      icon:meta.isEnemy?'🎭':'📋',
+      label:meta.isEnemy?'Als aktiver NPC (klicken → Vorlage)':'Nur Vorlage (klicken → als NPC aktivieren)',
       sub:meta.isEnemy?'Nur für Spielleiter & Admin sichtbar':'Normale Vorlage – noch keinem Würfelassistenten zugeordnet',
       active:Boolean(meta.isEnemy),
       badge:meta.isEnemy?'AN':'AUS',
@@ -211,7 +211,7 @@ export function openEnemyCampaignPicker(anchorEl,cid,forceOpen=false){
       items.push({
         icon:checked?'☑️':'⬜',
         label:c.name||'Kampagne',
-        sub:checked?(vis?'👁️ Im Würfelassistenten sichtbar':'🙈 Zugeordnet (im Würfelassistenten verborgen)'):'Ankreuzen, um als Gegner zuzuordnen',
+        sub:checked?(vis?'👁️ Im Würfelassistenten sichtbar':'🙈 Zugeordnet (im Würfelassistenten verborgen)'):'Ankreuzen, um als NPC zuzuordnen',
         badge:checked?(vis?'👁️ AN':'🙈 AUS'):'',
         active:checked,
         keepOpen:true,
@@ -246,10 +246,10 @@ export function openGmTemplateAddPicker(anchorEl,campId,forceOpen=false){
     .filter(ch=>ch&&isEnemySheet(ch.id)&&canViewEnemySheet(ch.id))
     .sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'de'));
   const items=[
-    {type:'label',label:`Vorlagen & Gegner für „${campName}“ ankreuzen`}
+    {type:'label',label:`NPCs & Vorlagen für „${campName}“ ankreuzen`}
   ];
   if(!allSheets.length){
-    items.push({icon:'ℹ️',label:'Noch keine Gegner-Vorlagen vorhanden',sub:'Erstelle zuerst unten oder über „+ Neuer Gegner“ eine Vorlage.',disabled:true});
+    items.push({icon:'ℹ️',label:'Noch keine NPCs oder Vorlagen vorhanden',sub:'Erstelle zuerst unten in der NPC-Sammlung oder über „+ Neuer NPC“ einen Eintrag.',disabled:true});
   }else{
     allSheets.forEach(ch=>{
       const m=getEnemyMeta(ch.id);
@@ -259,11 +259,11 @@ export function openGmTemplateAddPicker(anchorEl,campId,forceOpen=false){
       if(m.category) subParts.push(m.category);
       if(owner) subParts.push(`von ${owner}`);
       if(m.archived) subParts.push('📦 wegsortiert');
-      else if(m.isEnemy) subParts.push('👹 Gegner');
+      else if(m.isEnemy) subParts.push('🎭 NPC');
       else subParts.push('📋 Vorlage');
       items.push({
         icon:checked?'☑️':'⬜',
-        label:String(ch.name||'').trim()||'Unbenannte Vorlage',
+        label:String(ch.name||'').trim()||'Unbenannter NPC',
         sub:subParts.join(' • '),
         badge:checked?(m.diceVisibleByCamp?.[cid]?'👁️':'✓'):'',
         active:checked,
@@ -279,7 +279,7 @@ export function openGmTemplateAddPicker(anchorEl,campId,forceOpen=false){
   items.push({icon:'✓',label:'Fertig',onClick:()=>closeCtxMenu()});
   openCtxMenu({
     key:`gm-tpl-add-picker:${cid}`,
-    title:`Vorlagen → ${campName}`,
+    title:`NPC-Sammlung → ${campName}`,
     anchorEl,
     align:'right',
     minWidth:285,
@@ -297,7 +297,7 @@ export function openEnemyFolderPicker(anchorEl, cid, scopeCampId='__templates__'
   const curFid=String(meta.folderByCamp?.[sc]||'').trim();
   const folders=getEnemyFoldersForScope(sc);
   const items=[
-    {type:'label',label:sc==='__templates__'?'Vorlagen-Ordner wählen':'Gegner-Ordner dieser Kampagne'},
+    {type:'label',label:sc==='__templates__'?'Ordner in der NPC-Sammlung':'NPC-Ordner dieser Kampagne'},
     {
       icon:'🏠',
       label:'Hauptebene (Ohne Ordner)',
@@ -334,7 +334,7 @@ export function openEnemyFolderPicker(anchorEl, cid, scopeCampId='__templates__'
   ];
   openCtxMenu({
     key:`enemy-folder-picker:${cid}:${sc}`,
-    title:`📁 Verschieben: ${ch.name||'Gegner'}`,
+    title:`📁 Verschieben: ${ch.name||'NPC'}`,
     anchorEl,
     align:'right',
     minWidth:240,
@@ -346,7 +346,7 @@ export function openEnemyFolderPicker(anchorEl, cid, scopeCampId='__templates__'
 export function openLobbyEnemyMenu(anchorEl,cid,contextCampId='',forceOpen=false){
   const ch=CLOUD.list.find(x=>x&&x.id===cid);
   if(!ch) return;
-  const dispName=String(ch.name||'').trim()||'Unbenannte Vorlage';
+  const dispName=String(ch.name||'').trim()||'Unbenannter NPC';
   const meta=getEnemyMeta(cid);
   const canManage=canManageEnemySheet(cid);
   const canToggle=canToggleEnemyStatus();
@@ -359,7 +359,7 @@ export function openLobbyEnemyMenu(anchorEl,cid,contextCampId='',forceOpen=false
   const curFolderId=String(meta.folderByCamp?.[folderScope]||'').trim();
   const curFolderObj=curFolderId?getEnemyFoldersForScope(folderScope).find(f=>f.id===curFolderId):null;
   const items=[];
-  items.push({type:'label',label:meta.isEnemy?'Gegner-Aktionen':'Vorlagen-Aktionen'});
+  items.push({type:'label',label:meta.isEnemy?'NPC-Aktionen':'Vorlagen-Aktionen'});
   if(canManage){
     items.push({icon:'✏️',label:'Bogen bearbeiten',sub:'Mittelklick = neuer Tab',action:'cloud-edit-char',href:`?char=${encodeURIComponent(cid)}`,dataset:{id:cid}});
   }
@@ -369,9 +369,9 @@ export function openLobbyEnemyMenu(anchorEl,cid,contextCampId='',forceOpen=false
     items.push({sep:true});
     items.push({type:'label',label:'Spielleiter-Steuerung'});
     items.push({
-      icon:meta.isEnemy?'👹':'📋',
-      label:meta.isEnemy?'Zurück zu Vorlage setzen':'Als Gegner aktivieren',
-      badge:meta.isEnemy?'GEGNER':'VORLAGE',
+      icon:meta.isEnemy?'🎭':'📋',
+      label:meta.isEnemy?'Zurück zu Vorlage setzen':'Als NPC aktivieren',
+      badge:meta.isEnemy?'NPC':'VORLAGE',
       active:Boolean(meta.isEnemy),
       onClick:()=>{toggleEnemyActiveStatus(cid,effCamp);}
     });
@@ -419,7 +419,7 @@ export function openLobbyEnemyMenu(anchorEl,cid,contextCampId='',forceOpen=false
       items.push({
         icon:'🧬',
         label:`Als Instanz für „${effCampName}“ klonen`,
-        sub:'Legt z. B. „… #1“ als eigenständigen Gegner an',
+        sub:'Legt z. B. „… #1“ als eigenständigen NPC an',
         onClick:()=>{cloneEnemyToCampaign(cid,effCamp);}
       });
     }
@@ -437,13 +437,13 @@ export function openLobbyEnemyMenu(anchorEl,cid,contextCampId='',forceOpen=false
     items.push({
       icon:'📋',
       label:'Als neue Vorlage kopieren',
-      sub:'Eigenständige Vorlagen-Kopie anlegen',
+      sub:'Eigenständige Kopie in der NPC-Sammlung anlegen',
       onClick:()=>{cloneEnemyToCampaign(cid,'');}
     });
     items.push({
       icon:meta.archived?'↩️':'📦',
       label:meta.archived?'Aus Archiv wiederherstellen':'Wegsortieren (Archivieren)',
-      sub:meta.archived?'Wieder aktiv anzeigen':'Räumt den Gegner aus der aktiven Liste & verbirgt ihn',
+      sub:meta.archived?'Wieder aktiv anzeigen':'Räumt den NPC aus der aktiven Liste & verbirgt ihn',
       onClick:()=>{toggleEnemyArchived(cid);}
     });
     items.push({sep:true});
@@ -489,8 +489,8 @@ function renderInlineTemplateCreateFormHtml(activeCampId, isGmContext=false){
   const targetCamp=targetCampId?getCampaigns().find(c=>c.id===targetCampId):null;
   const asEnemy=Boolean(targetCamp&&targetCamp.id!=='default'&&canManageCampaign(targetCamp.id));
   const title=asEnemy
-    ?`👹 Neuen Gegner für „${esc(targetCamp.name)}“ erstellen`
-    :`📋 Neue Gegner-Vorlage für „${esc(CLOUD.currentUser||'Admin')}“ anlegen`;
+    ?`🎭 Neuen NPC für „${esc(targetCamp.name)}“ erstellen`
+    :`📚 Neue NPC-Vorlage für „${esc(CLOUD.currentUser||'Admin')}“ anlegen`;
   const borderCls=asEnemy?'border-rose-500/60 bg-rose-500/10':'border-purple-500/55 bg-purple-500/10';
   const hdrCls=asEnemy?'text-rose-300':'text-purple-300';
   return `<div class="subcard border-2 ${borderCls} p-3.5 sm:p-4 space-y-3 min-w-0 max-w-full">
@@ -501,29 +501,29 @@ function renderInlineTemplateCreateFormHtml(activeCampId, isGmContext=false){
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
       <div class="lg:col-span-4 min-w-0">
         <label class="block text-xs font-extrabold ${hdrCls} mb-1">Name</label>
-        <input id="inpNewTplName" type="text" value="${esc(CLOUD.newTemplateName||'')}" placeholder="${asEnemy?'z.B. Schattenwolf-Alpha':'z.B. Goblin-Plünderer'}" class="inp w-full py-2 px-3 text-sm font-bold"/>
+        <input id="inpNewTplName" type="text" value="${esc(CLOUD.newTemplateName||'')}" placeholder="${asEnemy?'z.B. Stadtwache / Schattenwolf':'z.B. Händler / Goblin-Späher'}" class="inp w-full py-2 px-3 text-sm font-bold"/>
       </div>
       <div class="lg:col-span-3 min-w-0">
         <label class="block text-xs font-bold t-mut mb-1">Volk / Typ <span class="opacity-65">(opt.)</span></label>
-        <input id="inpNewTplAncestry" type="text" value="${esc(CLOUD.newTemplateAncestry||'')}" placeholder="z.B. Bestie / Mensch" class="inp w-full py-2 px-3 text-sm font-semibold"/>
+        <input id="inpNewTplAncestry" type="text" value="${esc(CLOUD.newTemplateAncestry||'')}" placeholder="z.B. Mensch / Bestie" class="inp w-full py-2 px-3 text-sm font-semibold"/>
       </div>
       <div class="lg:col-span-3 min-w-0">
         <label class="block text-xs font-bold t-mut mb-1">Rolle / Konzept <span class="opacity-65">(opt.)</span></label>
-        <input id="inpNewTplConcept" type="text" value="${esc(CLOUD.newTemplateConcept||'')}" placeholder="z.B. Fernkämpfer" class="inp w-full py-2 px-3 text-sm font-semibold"/>
+        <input id="inpNewTplConcept" type="text" value="${esc(CLOUD.newTemplateConcept||'')}" placeholder="z.B. Questgeber / Fernkämpfer" class="inp w-full py-2 px-3 text-sm font-semibold"/>
       </div>
       <div class="lg:col-span-2 min-w-0">
         <label class="block text-xs font-bold t-mut mb-1">Kategorie <span class="opacity-65">(opt.)</span></label>
-        <input id="inpNewTplCategory" type="text" value="${esc(CLOUD.newTemplateCategory||'')}" placeholder="Minion / Boss" class="inp w-full py-2 px-3 text-sm font-semibold"/>
+        <input id="inpNewTplCategory" type="text" value="${esc(CLOUD.newTemplateCategory||'')}" placeholder="Verbündeter / Boss" class="inp w-full py-2 px-3 text-sm font-semibold"/>
       </div>
     </div>
     <div class="p-2.5 rounded-xl bg-black/25 border border-white/10 text-xs t-mut leading-relaxed">
       ${asEnemy
-        ?`🔒 Wird direkt als <strong>Gegner</strong> für „${esc(targetCamp.name)}“ angelegt – <strong>nur für Spielleitung &amp; Admin sichtbar</strong> und zunächst im Würfelassistenten <strong>verborgen</strong>, bis du den Toggle aktivierst.`
-        :`💡 Wird als <strong>Gegner-Vorlage</strong> gespeichert (erscheint nicht in der normalen Helden-Galerie). Spielleiter können Vorlagen später als Gegner aktivieren und beliebigen Kampagnen zuordnen.`}
+        ?`🔒 Wird direkt als <strong>NPC</strong> für „${esc(targetCamp.name)}“ angelegt – <strong>nur für Spielleitung &amp; Admin sichtbar</strong> und zunächst im Würfelassistenten <strong>verborgen</strong>, bis du den Toggle aktivierst.`
+        :`💡 Wird als <strong>NPC-Vorlage</strong> in der Sammlung gespeichert (erscheint nicht in der normalen Helden-Galerie). Spielleiter können Vorlagen jederzeit als NPC aktivieren und beliebigen Kampagnen zuordnen.`}
     </div>
     <div class="flex flex-wrap items-center justify-end gap-2 pt-0.5">
       <button type="button" data-action="create-template-cancel" class="btn py-2 px-3.5 text-xs">Abbrechen</button>
-      <button type="button" data-action="create-template-confirm" class="btn ${asEnemy?'bg-rose-600 text-white border-rose-500 hover:brightness-110':'btn-ok'} py-2 px-4 text-xs sm:text-sm font-black">${asEnemy?'👹 Gegner erstellen &amp; Bogen öffnen':'📋 Vorlage erstellen &amp; Bogen öffnen'}</button>
+      <button type="button" data-action="create-template-confirm" class="btn ${asEnemy?'bg-rose-600 text-white border-rose-500 hover:brightness-110':'btn-ok'} py-2 px-4 text-xs sm:text-sm font-black">${asEnemy?'🎭 NPC erstellen &amp; Bogen öffnen':'📋 Vorlage erstellen &amp; Bogen öffnen'}</button>
     </div>
   </div>`;
 }
@@ -546,7 +546,7 @@ function renderEnemyFolderBarHtml(scopeCampId, items, canManageFolders){
   return `<div class="p-2 rounded-xl border border-white/10 bg-black/20 space-y-2 min-w-0">
     <div class="flex flex-wrap items-center gap-1.5 min-w-0 text-xs">
       <button type="button" data-action="select-enemy-folder" data-scope="${esc(sc)}" data-fid="" class="btn py-1 px-2 text-[11px] font-extrabold ${effActive===''?'btn-pri':'opacity-85 hover:opacity-100'}">📋 Alle <span class="opacity-75 tabular">(${items.length})</span></button>
-      <button type="button" data-action="select-enemy-folder" data-scope="${esc(sc)}" data-fid="__root__" data-enemy-folder-drop="" data-drop-scope="${esc(sc)}" data-tip="Gegner ohne Ordner (Gegner-Karte hierher ziehen, um ihn aus einem Ordner zu entfernen)" class="btn py-1 px-2 text-[11px] font-bold transition-all ${effActive==='__root__'?'btn-pri':'opacity-85 hover:opacity-100'}">🏠 Ohne Ordner <span class="opacity-75 tabular">(${countIn('__root__')})</span></button>
+      <button type="button" data-action="select-enemy-folder" data-scope="${esc(sc)}" data-fid="__root__" data-enemy-folder-drop="" data-drop-scope="${esc(sc)}" data-tip="NPCs ohne Ordner (NPC-Karte hierher ziehen, um ihn aus einem Ordner zu entfernen)" class="btn py-1 px-2 text-[11px] font-bold transition-all ${effActive==='__root__'?'btn-pri':'opacity-85 hover:opacity-100'}">🏠 Ohne Ordner <span class="opacity-75 tabular">(${countIn('__root__')})</span></button>
       ${folders.map(f=>{
         const isAct=effActive===f.id;
         const cnt=countIn(f.id);
@@ -557,21 +557,21 @@ function renderEnemyFolderBarHtml(scopeCampId, items, canManageFolders){
             <button type="button" data-action="cancel-enemy-folder-edit" class="btn !py-0.5 !px-1.5 text-[10px]">✕</button>
           </span>`;
         }
-        return `<span data-enemy-folder-drop="${esc(f.id)}" data-drop-scope="${esc(sc)}" data-tip="Klicken zum Filtern · Gegner-Karte hierher ziehen zum Verschieben" class="inline-flex items-center rounded-lg border transition-all ${isAct?'border-amber-400/75 bg-amber-500/20 text-amber-100 shadow-sm':'bdr-line bg-black/25'}">
+        return `<span data-enemy-folder-drop="${esc(f.id)}" data-drop-scope="${esc(sc)}" data-tip="Klicken zum Filtern · NPC-Karte hierher ziehen zum Verschieben" class="inline-flex items-center rounded-lg border transition-all ${isAct?'border-amber-400/75 bg-amber-500/20 text-amber-100 shadow-sm':'bdr-line bg-black/25'}">
           <button type="button" data-action="select-enemy-folder" data-scope="${esc(sc)}" data-fid="${esc(f.id)}" class="px-2 py-1 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"><span>📁</span><span class="truncate max-w-[140px]">${esc(f.name)}</span><span class="opacity-75 tabular">(${cnt})</span></button>
           ${canManageFolders?(delAskId===f.id
             ?`<button type="button" data-action="confirm-del-enemy-folder" data-fid="${esc(f.id)}" class="px-1.5 py-0.5 mr-0.5 rounded bg-rose-600 text-white text-[10px] font-black cursor-pointer">Löschen?</button><button type="button" data-action="cancel-enemy-folder-edit" class="px-1 py-0.5 text-[10px] t-mut cursor-pointer">✕</button>`
-            :`<button type="button" data-action="ask-rename-enemy-folder" data-fid="${esc(f.id)}" data-tip="Ordner umbenennen" class="px-1 py-0.5 text-[10px] opacity-65 hover:opacity-100 cursor-pointer">✏️</button><button type="button" data-action="ask-del-enemy-folder" data-fid="${esc(f.id)}" data-tip="Ordner löschen (enthaltene Gegner bleiben auf der Hauptebene)" class="px-1 py-0.5 mr-0.5 text-[10px] opacity-65 hover:text-rose-400 hover:opacity-100 cursor-pointer">✕</button>`):''}
+            :`<button type="button" data-action="ask-rename-enemy-folder" data-fid="${esc(f.id)}" data-tip="Ordner umbenennen" class="px-1 py-0.5 text-[10px] opacity-65 hover:opacity-100 cursor-pointer">✏️</button><button type="button" data-action="ask-del-enemy-folder" data-fid="${esc(f.id)}" data-tip="Ordner löschen (enthaltene NPCs bleiben auf der Hauptebene)" class="px-1 py-0.5 mr-0.5 text-[10px] opacity-65 hover:text-rose-400 hover:opacity-100 cursor-pointer">✕</button>`):''}
         </span>`;
       }).join('')}
-      ${canManageFolders?`<button type="button" data-action="open-create-enemy-folder" data-scope="${esc(sc)}" data-tip="Neuen Ordner für Gegner erstellen" class="btn py-1 px-2 text-[11px] font-bold border-emerald-400/45 bg-emerald-500/12 text-emerald-200">+ 📁 Ordner</button>`:''}
+      ${canManageFolders?`<button type="button" data-action="open-create-enemy-folder" data-scope="${esc(sc)}" data-tip="Neuen Ordner für NPCs erstellen" class="btn py-1 px-2 text-[11px] font-bold border-emerald-400/45 bg-emerald-500/12 text-emerald-200">+ 📁 Ordner</button>`:''}
     </div>
     ${canManageFolders&&createTarget!==undefined&&createTarget!==false?`<div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10">
-      <input data-enemy-folder-new-inp="${esc(sc)}" type="text" placeholder="Neuer Ordnername (z. B. Bosskämpfe, Stadt-Wachen, Akt 2)…" class="inp flex-1 min-w-[180px] py-1 px-2 text-xs font-bold"/>
+      <input data-enemy-folder-new-inp="${esc(sc)}" type="text" placeholder="Neuer Ordnername (z. B. Verbündete, Stadt-Wachen, Bosskämpfe)…" class="inp flex-1 min-w-[180px] py-1 px-2 text-xs font-bold"/>
       <button type="button" data-action="create-enemy-folder-confirm" data-scope="${esc(sc)}" data-move-cid="${esc(typeof createTarget==='string'?createTarget:'')}" class="btn btn-ok py-1 px-2.5 text-xs font-black">✓ Erstellen${typeof createTarget==='string'&&createTarget?' &amp; verschieben':''}</button>
       <button type="button" data-action="cancel-enemy-folder-edit" data-scope="${esc(sc)}" class="btn py-1 px-2 text-xs">Abbrechen</button>
     </div>`:''}
-    ${canManageFolders&&folders.length?`<div class="text-[10px] t-mut">💡 Ziehe Gegner-Karten per <strong>Drag &amp; Drop</strong> auf einen Ordner (oder nutze das <strong>⋮</strong>-Menü → „📁 In Ordner verschieben“).</div>`:''}
+    ${canManageFolders&&folders.length?`<div class="text-[10px] t-mut">💡 Ziehe NPC-Karten per <strong>Drag &amp; Drop</strong> auf einen Ordner (oder nutze das <strong>⋮</strong>-Menü → „📁 In Ordner verschieben“).</div>`:''}
   </div>`;
 }
 
@@ -619,12 +619,12 @@ export function renderGmEnemiesListInnerHtml(activeCamp){
   if(!filtered.length){
     return `${folderBarHtml}<div class="subcard border-dashed py-6 px-4 text-center text-xs t-mut space-y-2 mt-2.5">
       <div>${q
-        ?`Keine Gegner passend zu „${esc(CLOUD.gmEnemySearch)}“ gefunden.`
+        ?`Keine NPCs passend zu „${esc(CLOUD.gmEnemySearch)}“ gefunden.`
         :(selFolder
-          ?'In diesem Ordner liegen aktuell keine Gegner. Ziehe Gegner-Karten hierher oder nutze das ⋮-Menü.'
+          ?'In diesem Ordner liegen aktuell keine NPCs. Ziehe NPC-Karten hierher oder nutze das ⋮-Menü.'
           :(tab==='archived'
-            ?'In dieser Kampagne sind aktuell keine Gegner wegsortiert.'
-            :'Noch keine aktiven Gegner dieser Kampagne zugeordnet. Erstelle oben einen neuen Gegner oder ordne vorhandene Vorlagen per Checkbox zu.'))}</div>
+            ?'In dieser Kampagne sind aktuell keine NPCs wegsortiert.'
+            :'Noch keine aktiven NPCs dieser Kampagne zugeordnet. Erstelle oben einen neuen NPC oder ordne vorhandene Einträge aus der NPC-Sammlung per Checkbox zu.'))}</div>
     </div>`;
   }
   return `${folderBarHtml}<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 min-w-0 mt-2.5">
@@ -642,14 +642,14 @@ export function renderGmEnemiesListInnerHtml(activeCamp){
       return `<div draggable="true" data-drag-enemy="${esc(ch.id)}" data-drag-enemy-scope="${esc(campId)}" class="card p-3 sm:p-4 flex flex-col justify-between gap-3 min-w-0 max-w-full ${cardBorder}">
         <div class="flex items-start gap-2.5 sm:gap-3 min-w-0">
           <div class="w-12 h-12 rounded-xl overflow-hidden border-2 ${isVis?'border-emerald-400':'border-rose-400/60'} bg-black/35 shrink-0 flex items-center justify-center shadow">
-            ${ch.avatar?`<img src="${ch.avatar}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-lg leading-none">👹</span>`}
+            ${ch.avatar?`<img src="${ch.avatar}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-lg leading-none">🎭</span>`}
           </div>
           <div class="min-w-0 flex-1 space-y-1">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
               <span data-tip="Ziehen zum Verschieben in einen Ordner" class="text-[11px] t-mut cursor-grab select-none shrink-0">⠿</span>
-              <span class="text-sm sm:text-base font-black break-words line-clamp-2 min-w-0">${esc(ch.name||'Unbenannter Gegner')}</span>
+              <span class="text-sm sm:text-base font-black break-words line-clamp-2 min-w-0">${esc(ch.name||'Unbenannter NPC')}</span>
             </div>
-            <div class="text-[11px] t-mut truncate">${esc(ch.ancestry||'Gegner')}${ch.concept?` • ${esc(ch.concept)}`:''}</div>
+            <div class="text-[11px] t-mut truncate">${esc(ch.ancestry||'NPC')}${ch.concept?` • ${esc(ch.concept)}`:''}</div>
             <div class="flex flex-wrap items-center gap-1 pt-0.5 min-w-0">
               <span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/40 tabular shrink-0">St. ${ch.level||1}</span>
               ${canManage
@@ -684,17 +684,17 @@ export function renderGmEnemiesListInnerHtml(activeCamp){
 
         ${m.archived
           ?`<button type="button" data-action="toggle-enemy-archive" data-id="${esc(ch.id)}" class="btn w-full min-h-[40px] py-2 px-3 text-xs font-black border-amber-400/50 bg-amber-500/15 text-amber-200">↩️ Aus Archiv wiederherstellen</button>`
-          :`<button type="button" role="switch" aria-checked="${isVis?'true':'false'}" data-action="toggle-enemy-dice-vis" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" data-tip="${isVis?'Klicken, um diesen Gegner wieder aus der Gegnerliste des Würfelassistenten zu verbergen':'Klicken, um diesen Gegner in der Gegnerliste des Würfelassistenten dieser Kampagne freizuschalten (Spieler-Details bleiben verborgen)'}" class="btn w-full min-h-[40px] py-2 px-3 text-xs font-black justify-between transition-all ${isVis?'!border-emerald-400 !bg-emerald-500/25 text-emerald-200 shadow-sm':'opacity-90 hover:opacity-100'}">
+          :`<button type="button" role="switch" aria-checked="${isVis?'true':'false'}" data-action="toggle-enemy-dice-vis" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" data-tip="${isVis?'Klicken, um diesen NPC wieder aus der Liste des Würfelassistenten zu verbergen':'Klicken, um diesen NPC im Würfelassistenten dieser Kampagne freizuschalten (Spieler-Details bleiben verborgen)'}" class="btn w-full min-h-[40px] py-2 px-3 text-xs font-black justify-between transition-all ${isVis?'!border-emerald-400 !bg-emerald-500/25 text-emerald-200 shadow-sm':'opacity-90 hover:opacity-100'}">
               <span class="truncate">${isVis?'👁️ Im Würfelassistent sichtbar':'🙈 Im Würfelassistent verborgen'}</span>
               <span class="px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${isVis?'bg-emerald-500 text-slate-950':'bg-black/35 t-mut'}">${isVis?'AN':'AUS'}</span>
             </button>`}
 
         <div class="flex items-center gap-1.5 pt-2 border-t bdr-line min-w-0">
-          <a href="?char=${encodeURIComponent(ch.id)}" data-action="cloud-edit-char" data-id="${esc(ch.id)}" data-tip="Gegnerbogen öffnen und bearbeiten (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-pri min-h-[38px] py-1.5 px-2.5 text-xs font-black flex-1 min-w-0"><span class="truncate">✏️ Öffnen</span></a>
-          ${!m.archived?(()=>{const iniCnt=getEnemyInitiativeCount(campId,ch.id);return `<button type="button" data-action="ini-add-enemy" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" data-tip="${iniCnt>0?`Bereits ${iniCnt}× in der Initiative – erneut klicken für weitere Instanz`:'Diesen Gegner direkt in die Initiative dieser Kampagne aufnehmen'}" class="btn min-h-[38px] py-1.5 px-2.5 text-xs font-black shrink-0 tabular ${iniCnt>0?'border-amber-400/70 bg-amber-500/20 text-amber-200':'border-amber-400/45 bg-amber-500/10 text-amber-200'}">⚡${iniCnt>0?` ${iniCnt}×`:' Ini'}</button>`;})():''}
+          <a href="?char=${encodeURIComponent(ch.id)}" data-action="cloud-edit-char" data-id="${esc(ch.id)}" data-tip="NPC-Bogen öffnen und bearbeiten (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-pri min-h-[38px] py-1.5 px-2.5 text-xs font-black flex-1 min-w-0"><span class="truncate">✏️ Öffnen</span></a>
+          ${!m.archived?(()=>{const iniCnt=getEnemyInitiativeCount(campId,ch.id);return `<button type="button" data-action="ini-add-enemy" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" data-tip="${iniCnt>0?`Bereits ${iniCnt}× in der Initiative – erneut klicken für weitere Instanz`:'Diesen NPC direkt in die Initiative dieser Kampagne aufnehmen'}" class="btn min-h-[38px] py-1.5 px-2.5 text-xs font-black shrink-0 tabular ${iniCnt>0?'border-amber-400/70 bg-amber-500/20 text-amber-200':'border-amber-400/45 bg-amber-500/10 text-amber-200'}">⚡${iniCnt>0?` ${iniCnt}×`:' Ini'}</button>`;})():''}
           <button type="button" data-action="open-enemy-camp-picker" data-id="${esc(ch.id)}" aria-haspopup="menu" data-tip="Kampagnen-Zuordnung per Checkbox ändern" class="btn min-h-[38px] py-1.5 px-2 text-xs font-extrabold shrink-0">🗺️ <span class="tabular">${m.campaignIds.length}</span></button>
-          <button type="button" data-action="clone-enemy-camp" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" data-tip="Klon für diese Kampagne anlegen (z. B. #1, #2)" class="btn min-h-[38px] py-1.5 px-2 text-xs font-extrabold shrink-0" aria-label="Gegner für Kampagne klonen">🧬</button>
-          <button type="button" data-action="open-lobby-enemy-menu" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" aria-haspopup="menu" aria-label="Weitere Aktionen für ${esc(ch.name||'Gegner')}" data-tip="Weitere Aktionen (Ordner, Kategorie, In Ini, Klonen, Wegsortieren, Löschen)" class="btn min-h-[38px] min-w-[38px] py-1.5 px-2 text-base font-black shrink-0">⋮</button>
+          <button type="button" data-action="clone-enemy-camp" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" data-tip="Klon für diese Kampagne anlegen (z. B. #1, #2)" class="btn min-h-[38px] py-1.5 px-2 text-xs font-extrabold shrink-0" aria-label="NPC für Kampagne klonen">🧬</button>
+          <button type="button" data-action="open-lobby-enemy-menu" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" aria-haspopup="menu" aria-label="Weitere Aktionen für ${esc(ch.name||'NPC')}" data-tip="Weitere Aktionen (Ordner, Kategorie, In Ini, Klonen, Wegsortieren, Löschen)" class="btn min-h-[38px] min-w-[38px] py-1.5 px-2 text-base font-black shrink-0">⋮</button>
         </div>
       </div>`;
     }).join('')}
@@ -717,17 +717,17 @@ export function renderGmEnemiesPanelHtml(activeCamp){
   return `<div class="subcard p-2.5 sm:p-4 space-y-3 border-2 border-rose-500/45 bg-rose-500/10 min-w-0 max-w-full">
     <div class="flex flex-wrap items-center justify-between gap-2 min-w-0 ${CLOUD.gmEnemiesOpen||showInlineCreate?'border-b bdr-line pb-2.5':''}">
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 max-w-full">
-        <a href="?lobby=1&amp;camp=${encodeURIComponent(campId)}&amp;gmenemies=1" data-action="toggle-gm-enemies-open" aria-expanded="${CLOUD.gmEnemiesOpen?'true':'false'}" aria-label="${CLOUD.gmEnemiesOpen?'Spielleiter-Gegner einklappen':'Spielleiter-Gegner ausklappen'}" data-tip="${CLOUD.gmEnemiesOpen?'Spielleiter-Gegner einklappen':'Spielleiter-Gegner ausklappen'} (Mittelklick = neuer Tab)" class="btn w-8 h-8 p-0 text-xs font-black shrink-0 border-rose-400/50 text-rose-200">${CLOUD.gmEnemiesOpen?'▾':'▸'}</a>
-        <h3 class="text-xs sm:text-sm font-black text-rose-300 uppercase tracking-wider break-words min-w-0">👹 Spielleiter-Gegner</h3>
+        <a href="?lobby=1&amp;camp=${encodeURIComponent(campId)}&amp;gmenemies=1" data-action="toggle-gm-enemies-open" aria-expanded="${CLOUD.gmEnemiesOpen?'true':'false'}" aria-label="${CLOUD.gmEnemiesOpen?'NPCs einklappen':'NPCs ausklappen'}" data-tip="${CLOUD.gmEnemiesOpen?'NPCs einklappen':'NPCs ausklappen'} (Mittelklick = neuer Tab)" class="btn w-8 h-8 p-0 text-xs font-black shrink-0 border-rose-400/50 text-rose-200">${CLOUD.gmEnemiesOpen?'▾':'▸'}</a>
+        <h3 class="text-xs sm:text-sm font-black text-rose-300 uppercase tracking-wider break-words min-w-0">🎭 NPCs</h3>
         <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-black/30 text-rose-200 border border-rose-400/40 inline-flex items-center gap-1 max-w-full min-w-0"><span class="shrink-0">🔒</span><span class="truncate">Nur SL · ${esc(activeCamp.name||'Kampagne')}</span></span>
         <span class="px-2 py-0.5 rounded-full text-[10px] font-black tabular shrink-0 ${diceVisCnt>0?'bg-emerald-500/25 text-emerald-300 border border-emerald-400/60':'bg-black/25 t-mut border bdr-line'}">👁️ ${diceVisCnt} im Würfel</span>
-        <span class="pill cursor-default text-[10px] py-0.5 px-2 tabular shrink-0">⚔️ ${activeCnt} aktiv${archCnt?` · 📦 ${archCnt}`:''}</span>
+        <span class="pill cursor-default text-[10px] py-0.5 px-2 tabular shrink-0">🎭 ${activeCnt} aktiv${archCnt?` · 📦 ${archCnt}`:''}</span>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
-        <a href="?lobby=1&amp;camp=${encodeURIComponent(campId)}&amp;newtpl=1&amp;tplcamp=${encodeURIComponent(campId)}" data-action="open-new-template" data-camp="${esc(campId)}" data-tip="Neuen Gegner direkt für diese Kampagne erstellen (Mittelklick / Rechtsklick = neuer Tab)" class="btn bg-rose-600/85 hover:bg-rose-600 text-white border-rose-400/60 py-1 px-2.5 text-xs font-extrabold shrink-0">+ Neuer Gegner</a>
-        <button type="button" data-action="open-gm-template-add-picker" data-camp="${esc(campId)}" aria-haspopup="menu" data-tip="Vorhandene Vorlagen oder Gegner per Checkbox dieser Kampagne zuordnen" class="btn py-1 px-2.5 text-xs font-extrabold border-purple-400/50 bg-purple-500/15 text-purple-200 shrink-0">📋 <span class="hidden sm:inline">Aus </span>Vorlagen</button>
-        ${activeCnt>0?`<button type="button" data-action="ini-add-visible-enemies" data-camp="${esc(campId)}" data-tip="${diceVisCnt>0?`Alle ${diceVisCnt} im Würfelassistent sichtbaren Gegner dieser Kampagne in die Initiative laden`:`Alle ${activeCnt} aktiven Gegner dieser Kampagne in die Initiative laden`}" class="btn py-1 px-2.5 text-xs font-extrabold border-amber-400/55 bg-amber-500/15 text-amber-200 shrink-0">⚡ <span class="hidden sm:inline">${diceVisCnt>0?'Sichtbare':'Gegner'} </span>→ Ini</button>`:''}
-        ${diceVisCnt>0?`<button type="button" data-action="hide-all-camp-enemies-dice" data-camp="${esc(campId)}" data-tip="Alle Gegner dieser Kampagne sofort wieder aus dem Würfelassistenten ausblenden" class="btn py-1 px-2.5 text-xs font-extrabold border-amber-400/50 bg-amber-500/15 text-amber-200 shrink-0">🙈 Alle ausblenden</button>`:''}
+        <a href="?lobby=1&amp;camp=${encodeURIComponent(campId)}&amp;newtpl=1&amp;tplcamp=${encodeURIComponent(campId)}" data-action="open-new-template" data-camp="${esc(campId)}" data-tip="Neuen NPC direkt für diese Kampagne erstellen (Mittelklick / Rechtsklick = neuer Tab)" class="btn bg-rose-600/85 hover:bg-rose-600 text-white border-rose-400/60 py-1 px-2.5 text-xs font-extrabold shrink-0">+ Neuer NPC</a>
+        <button type="button" data-action="open-gm-template-add-picker" data-camp="${esc(campId)}" aria-haspopup="menu" data-tip="Vorhandene NPCs oder Vorlagen aus der Sammlung per Checkbox dieser Kampagne zuordnen" class="btn py-1 px-2.5 text-xs font-extrabold border-purple-400/50 bg-purple-500/15 text-purple-200 shrink-0">📚 <span class="hidden sm:inline">Aus </span>Sammlung</button>
+        ${activeCnt>0?`<button type="button" data-action="ini-add-visible-enemies" data-camp="${esc(campId)}" data-tip="${diceVisCnt>0?`Alle ${diceVisCnt} im Würfelassistent sichtbaren NPCs dieser Kampagne in die Initiative laden`:`Alle ${activeCnt} aktiven NPCs dieser Kampagne in die Initiative laden`}" class="btn py-1 px-2.5 text-xs font-extrabold border-amber-400/55 bg-amber-500/15 text-amber-200 shrink-0">⚡ <span class="hidden sm:inline">${diceVisCnt>0?'Sichtbare':'NPCs'} </span>→ Ini</button>`:''}
+        ${diceVisCnt>0?`<button type="button" data-action="hide-all-camp-enemies-dice" data-camp="${esc(campId)}" data-tip="Alle NPCs dieser Kampagne sofort wieder aus dem Würfelassistenten ausblenden" class="btn py-1 px-2.5 text-xs font-extrabold border-amber-400/50 bg-amber-500/15 text-amber-200 shrink-0">🙈 Alle ausblenden</button>`:''}
         <a href="?lobby=1&amp;camp=${encodeURIComponent(campId)}&amp;gmenemies=1" data-action="toggle-gm-enemies-open" class="btn py-1 px-2 text-xs shrink-0">${CLOUD.gmEnemiesOpen?'▴':'▾'}<span class="hidden sm:inline"> ${CLOUD.gmEnemiesOpen?'Einklappen':'Öffnen'}</span></a>
       </div>
     </div>
@@ -735,15 +735,15 @@ export function renderGmEnemiesPanelHtml(activeCamp){
     ${CLOUD.gmEnemiesOpen?`
       <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
         <div class="inline-flex rounded-xl p-0.5 bg-black/25 border bdr-line text-xs shrink-0">
-          <button type="button" data-action="set-gm-enemy-tab" data-tab="active" class="px-2.5 py-1 rounded-lg font-extrabold transition-all ${tab==='active'?'bg-rose-500/30 text-rose-200 shadow-sm':'t-mut hover:text-white'}">⚔️ Aktiv (${activeCnt})</button>
+          <button type="button" data-action="set-gm-enemy-tab" data-tab="active" class="px-2.5 py-1 rounded-lg font-extrabold transition-all ${tab==='active'?'bg-rose-500/30 text-rose-200 shadow-sm':'t-mut hover:text-white'}">🎭 Aktiv (${activeCnt})</button>
           <button type="button" data-action="set-gm-enemy-tab" data-tab="archived" class="px-2.5 py-1 rounded-lg font-extrabold transition-all ${tab==='archived'?'bg-amber-500/30 text-amber-200 shadow-sm':'t-mut hover:text-white'}">📦 Wegsortiert (${archCnt})</button>
         </div>
         <div class="flex-1 min-w-[160px] max-w-xs">
-          <input type="search" data-gm-enemy-search="1" value="${esc(CLOUD.gmEnemySearch||'')}" placeholder="Gegner filtern..." class="inp w-full py-1 px-2.5 text-xs font-semibold"/>
+          <input type="search" data-gm-enemy-search="1" value="${esc(CLOUD.gmEnemySearch||'')}" placeholder="NPCs filtern..." class="inp w-full py-1 px-2.5 text-xs font-semibold"/>
         </div>
       </div>
       <div class="text-[11px] t-mut leading-relaxed">
-        💡 Nur Gegner mit aktivem <strong class="text-emerald-300">👁️ AN</strong>-Toggle erscheinen in der Gegnerliste des Würfelassistenten dieser Kampagne. Für Spieler bleiben Attribute, Waffen, Fertigkeiten &amp; Rüstung verborgen.
+        💡 Nur NPCs mit aktivem <strong class="text-emerald-300">👁️ AN</strong>-Toggle erscheinen in der Auswahl des Würfelassistenten dieser Kampagne. Für Spieler bleiben Attribute, Waffen, Fertigkeiten &amp; Rüstung verborgen.
       </div>
       <div data-gm-enemies-grid="1" class="min-w-0">${renderGmEnemiesListInnerHtml(activeCamp)}</div>
     `:''}
@@ -797,12 +797,12 @@ export function renderTemplatesGridInnerHtml(activeCamp){
   if(!filtered.length){
     return `${folderBarHtml}<div class="subcard border-dashed py-8 px-4 text-center text-xs t-mut space-y-2 mt-2.5">
       <div>${q
-        ?`Keine Vorlagen passend zu „${esc(CLOUD.templateSearch)}“ gefunden.`
+        ?`Keine NPCs oder Vorlagen passend zu „${esc(CLOUD.templateSearch)}“ gefunden.`
         :(selFolder
-          ?'In diesem Ordner liegen aktuell keine Vorlagen/Gegner. Ziehe Karten hierher oder nutze das ⋮-Menü.'
+          ?'In diesem Ordner liegen aktuell keine NPCs/Vorlagen. Ziehe Karten hierher oder nutze das ⋮-Menü.'
           :(isGmOrAdmin
-            ?(flt==='archived'?'Keine wegsortierten Vorlagen/Gegner vorhanden.':'In diesem Filter liegen aktuell keine Vorlagen oder Gegner.')
-            :'Du hast noch keine eigenen Gegner-Vorlagen angelegt. Klicke oben auf „+ Neue Vorlage“, um eine zu bauen!'))}</div>
+            ?(flt==='archived'?'Keine wegsortierten NPCs/Vorlagen vorhanden.':'In diesem Filter liegen aktuell keine NPCs oder Vorlagen.')
+            :'Du hast noch keine eigenen NPC-Vorlagen angelegt. Klicke oben auf „+ Neue Vorlage“, um eine zu bauen!'))}</div>
     </div>`;
   }
   return `${folderBarHtml}<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 min-w-0 mt-2.5">
@@ -820,16 +820,16 @@ export function renderTemplatesGridInnerHtml(activeCamp){
       return `<div ${isGmOrAdmin?`draggable="true" data-drag-enemy="${esc(ch.id)}" data-drag-enemy-scope="${tplScope}"`:''} class="card p-3.5 sm:p-4 flex flex-col justify-between gap-3 min-w-0 max-w-full ${cardCls}">
         <div class="flex items-start gap-3 min-w-0">
           <div class="w-12 h-12 rounded-xl overflow-hidden border-2 ${m.isEnemy?'border-rose-400/70':'border-purple-400/60'} bg-black/35 shrink-0 flex items-center justify-center shadow">
-            ${ch.avatar?`<img src="${ch.avatar}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-lg leading-none">${m.isEnemy?'👹':'📋'}</span>`}
+            ${ch.avatar?`<img src="${ch.avatar}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-lg leading-none">${m.isEnemy?'🎭':'📋'}</span>`}
           </div>
           <div class="min-w-0 flex-1 space-y-1">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
               ${isGmOrAdmin?`<span data-tip="Ziehen zum Verschieben in einen Ordner" class="text-[11px] t-mut cursor-grab select-none shrink-0">⠿</span>`:''}
-              <span class="text-sm sm:text-base font-black break-words line-clamp-2 min-w-0">${esc(ch.name||'Unbenannte Vorlage')}</span>
+              <span class="text-sm sm:text-base font-black break-words line-clamp-2 min-w-0">${esc(ch.name||'Unbenannter NPC')}</span>
             </div>
             <div class="text-[11px] t-mut truncate">${esc(ch.ancestry||'Volk')} • ${esc(ch.concept||'Konzept')}</div>
             <div class="flex flex-wrap items-center gap-1 pt-0.5 min-w-0">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-black ${m.isEnemy?'bg-rose-500/25 text-rose-200 border border-rose-400/50':'bg-purple-500/20 text-purple-200 border border-purple-400/40'} shrink-0">${m.isEnemy?'👹 Gegner':'📋 Vorlage'}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-black ${m.isEnemy?'bg-rose-500/25 text-rose-200 border border-rose-400/50':'bg-purple-500/20 text-purple-200 border border-purple-400/40'} shrink-0">${m.isEnemy?'🎭 NPC':'📋 Vorlage'}</span>
               <span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-acc-soft text-acc border bdr-acc tabular shrink-0">St. ${ch.level||1}</span>
               ${canManage
                 ?`<button type="button" data-action="edit-enemy-category" data-id="${esc(ch.id)}" data-tip="Kategorie bearbeiten" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/30 hover:bg-amber-500/20 text-amber-200 border border-amber-400/35 truncate max-w-[130px] cursor-pointer">${m.category?`🏷️ ${esc(m.category)}`:'+ 🏷️ Kat.'}</button>`
@@ -852,8 +852,8 @@ export function renderTemplatesGridInnerHtml(activeCamp){
         ${isGmOrAdmin?`
           <div class="space-y-1.5 min-w-0">
             <div class="grid grid-cols-2 gap-1.5 min-w-0">
-              <button type="button" role="switch" aria-checked="${m.isEnemy?'true':'false'}" data-action="toggle-enemy-active" data-id="${esc(ch.id)}" data-tip="${m.isEnemy?'Als Gegner aktiv – klicken, um wieder als normale Vorlage zu markieren':'Als Gegner aktivieren, um diese Vorlage Kampagnen zuzuordnen'}" class="btn min-h-[40px] py-1.5 px-2.5 text-xs font-black justify-between min-w-0 ${m.isEnemy?'!border-rose-400 !bg-rose-500/25 text-rose-200':'opacity-90'}">
-                <span class="truncate">${m.isEnemy?'👹 Gegner':'📋 Vorlage'}</span>
+              <button type="button" role="switch" aria-checked="${m.isEnemy?'true':'false'}" data-action="toggle-enemy-active" data-id="${esc(ch.id)}" data-tip="${m.isEnemy?'Als NPC aktiv – klicken, um wieder als normale Vorlage zu markieren':'Als NPC aktivieren, um diesen Eintrag Kampagnen zuzuordnen'}" class="btn min-h-[40px] py-1.5 px-2.5 text-xs font-black justify-between min-w-0 ${m.isEnemy?'!border-rose-400 !bg-rose-500/25 text-rose-200':'opacity-90'}">
+                <span class="truncate">${m.isEnemy?'🎭 NPC':'📋 Vorlage'}</span>
                 <span class="px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${m.isEnemy?'bg-rose-500 text-white':'bg-black/35 t-mut'}">${m.isEnemy?'AN':'AUS'}</span>
               </button>
               <button type="button" data-action="open-enemy-camp-picker" data-id="${esc(ch.id)}" aria-haspopup="menu" data-tip="Kampagnen per Mehrfachauswahl (Checkboxen) zuordnen" class="btn min-h-[40px] py-1.5 px-2.5 text-xs font-extrabold min-w-0 ${assignedCamps.length?'border-sky-400/55 bg-sky-500/15 text-sky-200':''}">
@@ -868,10 +868,10 @@ export function renderTemplatesGridInnerHtml(activeCamp){
 
         <div class="flex items-center gap-1.5 pt-2 border-t bdr-line min-w-0">
           ${canManage
-            ?`<a href="?char=${encodeURIComponent(ch.id)}" data-action="cloud-edit-char" data-id="${esc(ch.id)}" data-tip="Vorlage / Gegnerbogen öffnen (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-pri min-h-[38px] py-1.5 px-2.5 text-xs font-black flex-1 min-w-0"><span class="truncate">✏️ Bogen öffnen</span></a>`
-            :`<a href="?char=${encodeURIComponent(ch.id)}&amp;view=1" data-action="cloud-view-char" data-id="${esc(ch.id)}" data-tip="Vorlage im Ansichtsmodus öffnen (Mittelklick / Rechtsklick = neuer Tab)" class="btn bdr-acc bg-acc-soft text-acc min-h-[38px] py-1.5 px-2.5 text-xs font-black flex-1 min-w-0"><span class="truncate">👁️ Ansehen</span></a>`}
-          ${canCloneToActiveCamp?`<button type="button" data-action="clone-enemy-camp" data-id="${esc(ch.id)}" data-camp="${esc(activeCampId)}" data-tip="Als eigenständigen Gegner in „${esc(activeCampName)}“ klonen" class="btn min-h-[38px] py-1.5 px-2.5 text-xs font-extrabold border-rose-400/45 bg-rose-500/15 text-rose-200 shrink-0">⚡ <span class="hidden sm:inline">Klonen</span></button>`:''}
-          <button type="button" data-action="open-lobby-enemy-menu" data-id="${esc(ch.id)}" data-camp="" aria-haspopup="menu" aria-label="Weitere Aktionen für ${esc(ch.name||'Vorlage')}" class="btn min-h-[38px] min-w-[38px] py-1.5 px-2 text-base font-black shrink-0">⋮</button>
+            ?`<a href="?char=${encodeURIComponent(ch.id)}" data-action="cloud-edit-char" data-id="${esc(ch.id)}" data-tip="NPC- / Vorlagenbogen öffnen (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-pri min-h-[38px] py-1.5 px-2.5 text-xs font-black flex-1 min-w-0"><span class="truncate">✏️ Bogen öffnen</span></a>`
+            :`<a href="?char=${encodeURIComponent(ch.id)}&amp;view=1" data-action="cloud-view-char" data-id="${esc(ch.id)}" data-tip="NPC-Vorlage im Ansichtsmodus öffnen (Mittelklick / Rechtsklick = neuer Tab)" class="btn bdr-acc bg-acc-soft text-acc min-h-[38px] py-1.5 px-2.5 text-xs font-black flex-1 min-w-0"><span class="truncate">👁️ Ansehen</span></a>`}
+          ${canCloneToActiveCamp?`<button type="button" data-action="clone-enemy-camp" data-id="${esc(ch.id)}" data-camp="${esc(activeCampId)}" data-tip="Als eigenständigen NPC in „${esc(activeCampName)}“ klonen" class="btn min-h-[38px] py-1.5 px-2.5 text-xs font-extrabold border-rose-400/45 bg-rose-500/15 text-rose-200 shrink-0">⚡ <span class="hidden sm:inline">Klonen</span></button>`:''}
+          <button type="button" data-action="open-lobby-enemy-menu" data-id="${esc(ch.id)}" data-camp="" aria-haspopup="menu" aria-label="Weitere Aktionen für ${esc(ch.name||'NPC')}" class="btn min-h-[38px] min-w-[38px] py-1.5 px-2 text-base font-black shrink-0">⋮</button>
         </div>
       </div>`;
     }).join('')}
@@ -894,13 +894,14 @@ export function renderLobbyTemplatesSectionHtml(activeCamp){
   return `<section class="card p-3 sm:p-6 space-y-4 min-w-0 max-w-full">
     <div class="flex flex-wrap items-center justify-between gap-2.5 min-w-0 ${CLOUD.templatesOpen||showInlineCreate?'border-b bdr-line pb-2.5':''}">
       <div class="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
-        <a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}&amp;templates=1" data-action="toggle-lobby-templates-open" aria-expanded="${CLOUD.templatesOpen?'true':'false'}" aria-label="${CLOUD.templatesOpen?'Gegner-Vorlagen einklappen':'Gegner-Vorlagen ausklappen'}" data-tip="${CLOUD.templatesOpen?'Gegner-Vorlagen einklappen':'Gegner-Vorlagen ausklappen'} (Mittelklick = neuer Tab)" class="btn w-8 h-8 p-0 text-xs font-black shrink-0">${CLOUD.templatesOpen?'▾':'▸'}</a>
-        <h2 class="text-sm sm:text-lg font-black break-words min-w-0">${isGmOrAdmin?'📋 Gegner-Vorlagen &amp; Bestiarium':'📋 Meine Gegner-Vorlagen'}</h2>
+        <a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}&amp;templates=1" data-action="toggle-lobby-templates-open" aria-expanded="${CLOUD.templatesOpen?'true':'false'}" aria-label="${CLOUD.templatesOpen?'NPC-Sammlung einklappen':'NPC-Sammlung ausklappen'}" data-tip="${CLOUD.templatesOpen?'NPC-Sammlung einklappen':'NPC-Sammlung ausklappen'} (Mittelklick = neuer Tab)" class="btn w-8 h-8 p-0 text-xs font-black shrink-0">${CLOUD.templatesOpen?'▾':'▸'}</a>
+        <h2 class="text-sm sm:text-lg font-black break-words min-w-0">${isGmOrAdmin?'📚 NPC-Sammlung (Alle Kampagnen)':'📚 Meine NPC-Sammlung'}</h2>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-black/30 text-purple-200 border border-purple-400/40 inline-flex items-center gap-1 shrink-0"><span>🔒</span><span>Nur SL</span></span>
         <span class="pill cursor-default text-[10px] py-0.5 px-2 tabular shrink-0">${allVisible.length} ${allVisible.length===1?'Eintrag':'Einträge'}</span>
-        ${isGmOrAdmin&&enCnt?`<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/45 tabular shrink-0">👹 ${enCnt} aktiv</span>`:''}
+        ${isGmOrAdmin&&enCnt?`<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/45 tabular shrink-0">🎭 ${enCnt} aktiv</span>`:''}
       </div>
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-        <a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}&amp;newtpl=1" data-action="open-new-template" data-camp="" data-tip="Neue Gegner-Vorlage anlegen (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-ok py-1.5 px-3 text-xs font-black">+ Neue Vorlage</a>
+        <a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}&amp;newtpl=1" data-action="open-new-template" data-camp="" data-tip="Neue NPC-Vorlage in der Sammlung anlegen (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-ok py-1.5 px-3 text-xs font-black">+ Neue Vorlage</a>
         <a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}&amp;templates=1" data-action="toggle-lobby-templates-open" class="btn py-1.5 px-2.5 text-xs shrink-0">${CLOUD.templatesOpen?'▴':'▾'}<span class="hidden sm:inline"> ${CLOUD.templatesOpen?'Einklappen':'Öffnen'}</span></a>
       </div>
     </div>
@@ -909,8 +910,8 @@ export function renderLobbyTemplatesSectionHtml(activeCamp){
       <div class="space-y-3 min-w-0">
         <div class="text-xs t-mut leading-relaxed">
           ${isGmOrAdmin
-            ?'💡 Erstelle hier Gegnertemplates oder aktiviere Vorlagen als <strong class="text-rose-300">👹 Gegner</strong> und ordne sie per Checkbox-Menü beliebig vielen deiner Kampagnen zu. Im Kampagnen-Panel oben steuerst du dann pro Gegner die Sichtbarkeit im Würfelassistenten.'
-            :'💡 Hier kannst du eigene Gegner-Vorlagen bauen, ohne Kampagnen zu überfluten. Spielleiter können Vorlagen später als Gegner aktivieren und ihren Kampagnen zuordnen – fremde Vorlagen und SL-Gegner bleiben dabei verborgen.'}
+            ?'💡 Erstelle hier NPC-Vorlagen (Verbündete, Händler, Gegner usw.) oder aktiviere Einträge als <strong class="text-rose-300">🎭 NPC</strong> und ordne sie per Checkbox-Menü beliebig vielen deiner Kampagnen zu. Im Kampagnen-Panel oben steuerst du dann pro NPC die Sichtbarkeit im Würfelassistenten.'
+            :'💡 Hier kannst du eigene NPC-Vorlagen bauen, ohne Kampagnen zu überfluten. Spielleiter können Vorlagen später als NPC aktivieren und ihren Kampagnen zuordnen – fremde Einträge bleiben dabei verborgen.'}
         </div>
         ${isGmOrAdmin||allVisible.length>=4?`
           <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
@@ -918,13 +919,13 @@ export function renderLobbyTemplatesSectionHtml(activeCamp){
               ${[
                 ['all',`Alle (${tplCnt+enCnt})`],
                 ['templates',`📋 Vorlagen (${tplCnt})`],
-                ['enemies',`👹 Gegner (${enCnt})`],
+                ['enemies',`🎭 NPCs (${enCnt})`],
                 ...(curUserLow?[['mine',`👤 Meine (${mineCnt})`]]:[]),
                 ['archived',`📦 Archiv (${archCnt})`]
               ].map(([k,lbl])=>`<button type="button" data-action="set-template-filter" data-filter="${k}" class="btn py-1 px-2.5 text-[11px] font-extrabold ${flt===k?'btn-pri':'opacity-85 hover:opacity-100'}">${lbl}</button>`).join('')}
             </div>`:'<div></div>'}
             <div class="flex-1 min-w-[160px] max-w-xs">
-              <input type="search" data-template-search="1" value="${esc(CLOUD.templateSearch||'')}" placeholder="Vorlagen suchen..." class="inp w-full py-1 px-2.5 text-xs font-semibold"/>
+              <input type="search" data-template-search="1" value="${esc(CLOUD.templateSearch||'')}" placeholder="NPCs & Vorlagen suchen..." class="inp w-full py-1 px-2.5 text-xs font-semibold"/>
             </div>
           </div>
         `:''}
