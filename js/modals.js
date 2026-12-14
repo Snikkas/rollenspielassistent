@@ -514,9 +514,9 @@ export function openEnemyBannerMenu(anchorEl){
   const items=[];
   if(canToggle){
     items.push({
-      icon:em.isEnemy?'👹':'📋',
-      label:em.isEnemy?'Gegner-Status: Aktiv':'Vorlage (nicht als Gegner aktiv)',
-      sub:'Zwischen aktivem Gegnerbogen und Vorlage umschalten',
+      icon:em.isEnemy?'🎭':'📋',
+      label:em.isEnemy?'NPC-Status: Aktiv':'Vorlage (nicht als NPC aktiv)',
+      sub:'Zwischen aktivem NPC-Bogen und Vorlage umschalten',
       action:'toggle-enemy-active',
       dataset:{id:S.charId},
       active:Boolean(em.isEnemy),
@@ -554,7 +554,7 @@ export function openEnemyBannerMenu(anchorEl){
     items.push({
       icon:em.archived?'↩️':'📦',
       label:em.archived?'Aus Archiv aktivieren':'Wegsortieren (Archivieren)',
-      sub:em.archived?'Gegnerbogen wieder aktiv anzeigen':'In das Gegner-Archiv verschieben',
+      sub:em.archived?'NPC-Bogen wieder aktiv anzeigen':'In das NPC-Archiv verschieben',
       action:'toggle-enemy-archive',
       dataset:{id:S.charId}
     });
@@ -562,7 +562,7 @@ export function openEnemyBannerMenu(anchorEl){
   if(!items.length) return;
   openCtxMenu({
     key:'hdr-enemy-banner-menu',
-    title:em.isEnemy?'Gegnerbogen-Optionen':'Vorlagen-Optionen',
+    title:em.isEnemy?'NPC-Bogen-Optionen':'Vorlagen-Optionen',
     anchorEl,
     align:'right',
     minWidth:250,
@@ -768,7 +768,7 @@ export function renderHeader(){
     syncSheetPresenceLifecycle();
     return;
   }
-  const P=calcProg(), hasAv=Boolean(S.profile.avatar), pwTot=S.powers.length+S.augments.length, sheetIsEnemy=isEnemySheet(S), charDispName=String(S.profile.name||'').trim()||(sheetIsEnemy?'Unbenannter Gegner':'Unbenannter Held');
+  const P=calcProg(), hasAv=Boolean(S.profile.avatar), pwTot=S.powers.length+S.augments.length, sheetIsEnemy=isEnemySheet(S), charDispName=String(S.profile.name||'').trim()||(sheetIsEnemy?'Unbenannter NPC':'Unbenannter Held');
   const metaSub=[String(S.profile.ancestry||'').trim(),String(S.profile.concept||'').trim()].filter(Boolean).join(' • ');
   const sheetMenuOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-sheet-menu');
   const sheetDotCls=(notifCnt>0||hasSyncAlert)
@@ -794,7 +794,7 @@ export function renderHeader(){
     const barCls=em.isEnemy?'bg-rose-500/15 border-b border-rose-400/45':'bg-purple-500/15 border-b border-purple-400/45';
     return `<div class="${barCls} px-2.5 sm:px-5 lg:px-8 py-1.5 text-xs"><div class="max-w-[1600px] mx-auto flex items-center justify-between gap-2 min-w-0">
       <div class="flex items-center flex-wrap gap-1.5 min-w-0 flex-1">
-        <span class="px-2 py-0.5 rounded-md text-[11px] font-black shrink-0 ${em.isEnemy?'bg-rose-500/25 text-rose-200 border border-rose-400/55':'bg-purple-500/25 text-purple-200 border border-purple-400/55'}">${em.isEnemy?'👹 GEGNER':'📋 VORLAGE'}<span class="hidden sm:inline">${em.isEnemy?'BOGEN':''}</span></span>
+        <span class="px-2 py-0.5 rounded-md text-[11px] font-black shrink-0 ${em.isEnemy?'bg-rose-500/25 text-rose-200 border border-rose-400/55':'bg-purple-500/25 text-purple-200 border border-purple-400/55'}">${em.isEnemy?'🎭 NPC':'📋 VORLAGE'}<span class="hidden sm:inline">${em.isEnemy?'-BOGEN':''}</span></span>
         ${canManage
           ?`<button type="button" data-action="edit-enemy-category" data-id="${esc(S.charId)}" data-tip="Kategorie nachträglich ändern oder entfernen" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/30 hover:bg-amber-500/20 text-amber-200 border border-amber-400/40 truncate max-w-[160px] cursor-pointer transition-colors">${em.category?`🏷️ ${esc(em.category)} ✏️`:'+ 🏷️ Kategorie'}</button>`
           :(em.category?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/30 text-amber-200 border border-amber-400/35 truncate max-w-[120px] sm:max-w-[140px]">${esc(em.category)}</span>`:'')}
@@ -803,7 +803,7 @@ export function renderHeader(){
       </div>
       ${hasMobileEnemyActs?`<button type="button" data-action="open-enemy-banner-menu" aria-haspopup="menu" aria-expanded="${enemyMenuOpen?'true':'false'}" class="md:hidden btn py-1 px-2 text-[11px] font-extrabold shrink-0 ${enemyMenuOpen?'btn-pri':''}">⚙️ Optionen ▾</button>`:''}
       <div class="hidden md:flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">
-        ${canToggle?`<button type="button" role="switch" aria-checked="${em.isEnemy?'true':'false'}" data-action="toggle-enemy-active" data-id="${esc(S.charId)}" data-tip="Vorlage als Gegner aktivieren oder deaktivieren" class="btn py-1 px-2 text-[11px] font-black ${em.isEnemy?'!border-rose-400 !bg-rose-500/25 text-rose-200':''}">${em.isEnemy?'👹 Gegner: AN':'📋 Vorlage'}</button>
+        ${canToggle?`<button type="button" role="switch" aria-checked="${em.isEnemy?'true':'false'}" data-action="toggle-enemy-active" data-id="${esc(S.charId)}" data-tip="Vorlage als NPC aktivieren oder deaktivieren" class="btn py-1 px-2 text-[11px] font-black ${em.isEnemy?'!border-rose-400 !bg-rose-500/25 text-rose-200':''}">${em.isEnemy?'🎭 NPC: AN':'📋 Vorlage'}</button>
         <button type="button" data-action="open-enemy-camp-picker" data-id="${esc(S.charId)}" aria-haspopup="menu" data-tip="Kampagnen per Mehrfachauswahl (Checkboxen) zuordnen" class="btn py-1 px-2 text-[11px] font-extrabold">🗺️ Kampagnen (${assigned.length})</button>`:''}
         ${quickCampId?`<button type="button" role="switch" aria-checked="${quickVis?'true':'false'}" data-action="toggle-enemy-dice-vis" data-id="${esc(S.charId)}" data-camp="${esc(quickCampId)}" data-tip="Sichtbarkeit im Würfelassistenten für „${esc(quickCampName)}“ umschalten" class="btn py-1 px-2 text-[11px] font-black ${quickVis?'!border-emerald-400 !bg-emerald-500/25 text-emerald-200':''}">${quickVis?'👁️ Würfel: AN':'🙈 Würfel: AUS'}</button>`:''}
         ${canManage?`<button type="button" data-action="toggle-enemy-archive" data-id="${esc(S.charId)}" data-tip="${em.archived?'Aus Archiv wiederherstellen':'Wegsortieren (Archivieren)'}" class="btn py-1 px-2 text-[11px] font-bold">${em.archived?'↩️ Aktivieren':'📦 Wegsortieren'}</button>`:''}
@@ -1632,7 +1632,7 @@ export function renderAdminPanelModalHtml(){
             <span>🗑️ Papierkorb (Gelöschte Charakterbögen)</span>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-black tabular ${trashedList.length?'bg-rose-500/25 text-rose-200 border border-rose-400/50':'bg-black/25 t-mut border bdr-line'}">${trashedList.length}</span>
           </div>
-          <div class="text-[11px] t-mut">Gelöschte Helden, Gegner &amp; Vorlagen landen zuerst hier und können wiederhergestellt oder endgültig entfernt werden.</div>
+          <div class="text-[11px] t-mut">Gelöschte Helden, NPCs &amp; Vorlagen landen zuerst hier und können wiederhergestellt oder endgültig entfernt werden.</div>
         </div>
         <div class="flex flex-wrap items-center gap-1.5 shrink-0">
           <button type="button" data-action="admin-refresh-trash" ${CLOUD.trashedLoading?'disabled':''} data-tip="Papierkorb vom Server neu laden" class="btn py-1 px-2 text-xs font-extrabold ${CLOUD.trashedLoading?'animate-spin':''}">🔄</button>
@@ -1647,13 +1647,13 @@ export function renderAdminPanelModalHtml(){
         :(trashedList.length
           ?`<div class="space-y-2 max-h-72 overflow-y-auto pr-0.5" data-scroll-key="adminTrashList">${trashedList.map(ch=>{
             const isEn=ch.sheetType==='enemy';
-            const typeBadge=isEn?(ch.enemyMeta?.isEnemy?'👹 Gegner':'📋 Vorlage'):'👤 Held';
+            const typeBadge=isEn?(ch.enemyMeta?.isEnemy?'🎭 NPC':'📋 Vorlage'):'👤 Held';
             const campNm=campNameMap.get(ch.campaignId||'default')||'Allgemein';
             const isConfirm=CLOUD.confirmPermDelTrashId===ch.id;
             return `<div class="p-2.5 rounded-xl bg-black/25 border bdr-line flex flex-wrap items-center justify-between gap-2.5 text-xs min-w-0">
               <div class="flex items-center gap-2.5 min-w-0 flex-1">
                 <div class="w-9 h-9 rounded-lg overflow-hidden border bdr-line bg-black/35 shrink-0 flex items-center justify-center">
-                  ${ch.avatar?`<img src="${ch.avatar}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-sm leading-none">${isEn?'👹':'👤'}</span>`}
+                  ${ch.avatar?`<img src="${ch.avatar}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-sm leading-none">${isEn?'🎭':'👤'}</span>`}
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -2281,7 +2281,7 @@ export function renderModalBody(m,fromRenderAll=false){
   if(UI.modal==='editEnemyCategory'&&UI.editEnemyCatId){
     const cid=String(UI.editEnemyCatId);
     const ch=(CLOUD.list||[]).find(x=>x&&x.id===cid);
-    const nm=ch?.name||(S?.charId===cid?S.profile?.name:'')||'Gegner / Vorlage';
+    const nm=ch?.name||(S?.charId===cid?S.profile?.name:'')||'NPC / Vorlage';
     const curCat=getEnemyMeta(cid).category||'';
     const existingCats=[...new Set([
       ...Object.values(CLOUD.registry?.enemyMeta||{}).map(m=>String(m?.category||'').trim()),

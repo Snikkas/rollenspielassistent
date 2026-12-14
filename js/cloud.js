@@ -2621,7 +2621,7 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
       data.sheetType='enemy';
       data.enemyMeta=clone(normEm);
       if(!canViewEnemySheet({...data,id,charId:id})){
-        toast('🔒 Dieser Gegnerbogen ist nur für die Spielleitung einsehbar.');
+        toast('🔒 Dieser NPC-Bogen ist nur für die Spielleitung einsehbar.');
         return;
       }
     }
@@ -2653,7 +2653,7 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
       resetCloudSyncState({status:'saved',metaCharId:S.charId,metaSig:computeCharMetaSignature(S),lastSyncTs:data._summary?.updatedAt||stamp()});
       try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(id)}`);}catch(e){}
       UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
-      toast(`✏️ „${S.profile.name||(isEnemy?'Gegner':'Charakter')}“ zum Bearbeiten geladen!`);
+      toast(`✏️ „${S.profile.name||(isEnemy?'NPC':'Charakter')}“ zum Bearbeiten geladen!`);
     }
   }catch(err){
     toast('⚠️ Verbindung zur Cloud-Lobby fehlgeschlagen.');
@@ -3043,7 +3043,7 @@ export async function deleteCloudCharacter(id){
     const owner=getCharOwner(cid);
     const allowed=canManageChar(cid);
     if((owner||isEnemy)&&!allowed){
-      toast(isEnemy?'🔒 Keine Berechtigung zum Löschen dieses Gegners/dieser Vorlage.':`🔒 Nur „${owner}“, der Kampagnen-Spielleiter oder der Admin kann diesen Charakter löschen.`);
+      toast(isEnemy?'🔒 Keine Berechtigung zum Löschen dieses NPCs/dieser Vorlage.':`🔒 Nur „${owner}“, der Kampagnen-Spielleiter oder der Admin kann diesen Charakter löschen.`);
       return;
     }
     const actorUser=String(CLOUD.currentUser||(CLOUD.isAdmin?'Admin':'')).trim();
@@ -3089,7 +3089,7 @@ export async function deleteCloudCharacter(id){
       senderTabId:LIVE_TAB_ID,
       tsMs:Date.now()
     });
-    toast(isEnemy?'🗑️ Gegner/Vorlage in den Admin-Papierkorb verschoben.':'🗑️ Charakter in den Admin-Papierkorb verschoben.');
+    toast(isEnemy?'🗑️ NPC/Vorlage in den Admin-Papierkorb verschoben.':'🗑️ Charakter in den Admin-Papierkorb verschoben.');
     await syncCloudRegistry(true);
     await fetchLobbyList(true);
     refreshUIAfterSheetListChange();
@@ -3345,7 +3345,7 @@ export async function createNewEnemyOrTemplate(opts={}){
   setS(defaultState());
   applySessionTheme({allowSheetFallback:false,forSheet:true});
   S.sheetType='enemy';
-  S.profile.name=String(opts.name||'').trim()||(canMakeEnemy?'Neuer Gegner':'Neue Vorlage');
+  S.profile.name=String(opts.name||'').trim()||(canMakeEnemy?'Neuer NPC':'Neue Vorlage');
   S.profile.ancestry=String(opts.ancestry||'').trim();
   S.profile.concept=String(opts.concept||'').trim();
   S.owner=CLOUD.currentUser||(CLOUD.isAdmin?'Admin':'');
@@ -3374,13 +3374,13 @@ export async function createNewEnemyOrTemplate(opts={}){
 }
 export async function toggleEnemyActiveStatus(charId,defaultCampId=''){
   if(!canToggleEnemyStatus()){
-    toast('🔒 Nur Spielleiter oder der Admin können Vorlagen als Gegner aktivieren.');
+    toast('🔒 Nur Spielleiter oder der Admin können Vorlagen als NPC aktivieren.');
     return false;
   }
   const cur=getEnemyMeta(charId);
   const nextIsEnemy=!cur.isEnemy;
   const ch=(CLOUD.list||[]).find(x=>x&&x.id===charId);
-  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'Gegner';
+  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'NPC';
   return await updateEnemyMetaCloud(charId,m=>{
     m.isEnemy=nextIsEnemy;
     if(!nextIsEnemy){
@@ -3394,18 +3394,18 @@ export async function toggleEnemyActiveStatus(charId,defaultCampId=''){
         if(mg.length===1) m.campaignIds=[mg[0].id];
       }
     }
-  },nextIsEnemy?`👹 „${nm}“ als Gegner aktiviert (Kampagnen über Checkboxen wählbar)`:`📋 „${nm}“ zurück in den Vorlagen-Status gesetzt`);
+  },nextIsEnemy?`🎭 „${nm}“ als NPC aktiviert (Kampagnen über Checkboxen wählbar)`:`📋 „${nm}“ zurück in den Vorlagen-Status gesetzt`);
 }
 export async function toggleEnemyCampaignAssignment(charId,campId){
   const cid=String(campId||'').trim();
   if(!cid||cid==='default') return false;
   if(!canManageCampaign(cid)){
-    toast('🔒 Nur Spielleiter dieser Kampagne oder der Admin können Gegner hier zuordnen.');
+    toast('🔒 Nur Spielleiter dieser Kampagne oder der Admin können NPCs hier zuordnen.');
     return false;
   }
   const campName=getCampaigns().find(c=>c.id===cid)?.name||'Kampagne';
   const ch=(CLOUD.list||[]).find(x=>x&&x.id===charId);
-  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'Gegner';
+  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'NPC';
   let added=false;
   await updateEnemyMetaCloud(charId,m=>{
     const idx=m.campaignIds.indexOf(cid);
@@ -3419,7 +3419,7 @@ export async function toggleEnemyCampaignAssignment(charId,campId){
       m.archived=false;
       added=true;
     }
-  },added?`👹 „${nm}“ zu „${campName}“ hinzugefügt (noch verborgen im Würfelassistenten)`:`🗺️ „${nm}“ aus „${campName}“ entfernt`);
+  },added?`🎭 „${nm}“ zu „${campName}“ hinzugefügt (noch verborgen im Würfelassistenten)`:`🗺️ „${nm}“ aus „${campName}“ entfernt`);
   return true;
 }
 export async function toggleEnemyDiceVisibility(charId,campId){
@@ -3430,7 +3430,7 @@ export async function toggleEnemyDiceVisibility(charId,campId){
     return false;
   }
   const ch=(CLOUD.list||[]).find(x=>x&&x.id===charId);
-  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'Gegner';
+  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'NPC';
   let nowVis=false;
   await updateEnemyMetaCloud(charId,m=>{
     if(!m.isEnemy) m.isEnemy=true;
@@ -3447,7 +3447,7 @@ export async function hideAllEnemiesInCampaignDice(campId){
   const cid=String(campId||'').trim();
   if(!cid||cid==='default'||!canManageCampaign(cid)) return 0;
   const targets=(CLOUD.list||[]).filter(ch=>ch&&isEnemySheet(ch.id)&&getEnemyMeta(ch.id).diceVisibleByCamp?.[cid]);
-  if(!targets.length){toast('ℹ️ In dieser Kampagne sind bereits alle Gegner verborgen.');return 0;}
+  if(!targets.length){toast('ℹ️ In dieser Kampagne sind bereits alle NPCs verborgen.');return 0;}
   const nowMs=Date.now();
   const validCampIds=new Set(getCampaigns().map(c=>c.id));
   targets.forEach(ch=>{
@@ -3463,7 +3463,7 @@ export async function hideAllEnemiesInCampaignDice(campId){
   saveRegistryLocal();
   if(UI.inLobby){hooks.renderHeader?.();hooks.renderMain?.();}
   if(D.open) hooks.renderDice?.();
-  toast(`🙈 ${targets.length} ${targets.length===1?'Gegner':'Gegner'} im Würfelassistenten verborgen.`);
+  toast(`🙈 ${targets.length} ${targets.length===1?'NPC':'NPCs'} im Würfelassistenten verborgen.`);
   await syncCloudRegistry(true);
   return targets.length;
 }
@@ -3473,7 +3473,7 @@ export async function toggleEnemyArchived(charId){
     return false;
   }
   const ch=(CLOUD.list||[]).find(x=>x&&x.id===charId);
-  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'Gegner';
+  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'NPC';
   let nowArch=false;
   await updateEnemyMetaCloud(charId,m=>{
     nowArch=!Boolean(m.archived);
@@ -3489,7 +3489,7 @@ export async function updateEnemyCategory(charId, newCategory=''){
   }
   const clean=String(newCategory||'').trim().slice(0,60);
   const ch=(CLOUD.list||[]).find(x=>x&&x.id===charId);
-  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'Gegner';
+  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'NPC';
   await updateEnemyMetaCloud(charId,m=>{
     m.category=clean;
   },clean?`🏷️ Kategorie von „${nm}“ geändert: ${clean}`:`🏷️ Kategorie von „${nm}“ entfernt`);
@@ -3505,7 +3505,7 @@ export async function createEnemyFolder(scopeCampId='__templates__', name=''){
   const clean=String(name||'').trim().slice(0,60);
   if(!clean){ toast('Bitte einen Ordnernamen eingeben.'); return null; }
   const canDo=sc==='__templates__'?canToggleEnemyStatus():canManageCampaign(sc);
-  if(!canDo){ toast('🔒 Nur Spielleitung oder Admin können Gegner-Ordner verwalten.'); return null; }
+  if(!canDo){ toast('🔒 Nur Spielleitung oder Admin können NPC-Ordner verwalten.'); return null; }
   const list=normalizeEnemyFolders(CLOUD.registry?.enemyFolders);
   if(list.some(f=>f.campId===sc&&f.name.toLowerCase()===clean.toLowerCase())){
     toast(`⚠️ Ordner „${clean}“ existiert bereits.`);
@@ -3564,7 +3564,7 @@ export async function deleteEnemyFolder(folderId){
     CLOUD.gmEnemyFolderByCamp[f.campId]='';
   }
   saveRegistryLocal();
-  toast(`🗑️ Ordner „${f.name}“ gelöscht (Gegner wurden auf die Hauptebene verschoben).`);
+  toast(`🗑️ Ordner „${f.name}“ gelöscht (NPCs wurden auf die Hauptebene verschoben).`);
   hooks.renderMain?.();
   await syncCloudRegistry(true);
   return true;
@@ -3578,7 +3578,7 @@ export async function moveEnemyToFolder(charId, scopeCampId='__templates__', fol
   if(!canDo){ toast('🔒 Keine Berechtigung zum Verschieben in Ordner.'); return false; }
   const folderObj=fid?getEnemyFoldersForScope(sc).find(f=>f.id===fid):null;
   const ch=(CLOUD.list||[]).find(x=>x&&x.id===cid);
-  const nm=ch?.name||(S?.charId===cid?S.profile?.name:'')||'Gegner';
+  const nm=ch?.name||(S?.charId===cid?S.profile?.name:'')||'NPC';
   await updateEnemyMetaCloud(cid,m=>{
     if(!m.folderByCamp||typeof m.folderByCamp!=='object') m.folderByCamp={};
     if(folderObj) m.folderByCamp[sc]=folderObj.id;
@@ -3599,7 +3599,7 @@ export async function cloneEnemyToCampaign(srcCharId,campId=''){
       if(res.ok) srcData=await res.json();
     }
     if(!srcData||srcData.error){toast('⚠️ Vorlage konnte nicht geladen werden.');return null;}
-    const baseName=String(srcData.profile?.name||'Gegner').trim().replace(/\s+#\d+$/,'');
+    const baseName=String(srcData.profile?.name||'NPC').trim().replace(/\s+#\d+$/,'');
     const existingNames=new Set((CLOUD.list||[]).filter(c=>c&&isEnemySheet(c.id)).map(c=>String(c.name||'').trim().toLowerCase()));
     let nextName=asEnemy?`${baseName} #1`:`${baseName} (Kopie)`;
     if(asEnemy){
@@ -3639,7 +3639,7 @@ export async function cloneEnemyToCampaign(srcCharId,campId=''){
     await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(srcData)});
     publishLiveEnemyMeta(newId,newMeta,{name:nextName});
     await fetchLobbyList(true);
-    toast(asEnemy?`⚡ Gegner-Instanz „${nextName}“ erstellt (noch verborgen im Würfelassistenten)`:`📋 Vorlagen-Kopie „${nextName}“ erstellt!`);
+    toast(asEnemy?`⚡ NPC-Instanz „${nextName}“ erstellt (noch verborgen im Würfelassistenten)`:`📋 Vorlagen-Kopie „${nextName}“ erstellt!`);
     return newId;
   }catch(err){
     toast('⚠️ Erstellen der Kopie fehlgeschlagen.');

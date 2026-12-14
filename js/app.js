@@ -4804,7 +4804,7 @@ document.addEventListener('click',async e=>{
     case 'toggle-lobby-templates-open': CLOUD.templatesOpen=!CLOUD.templatesOpen; safeStorageSet('scherbensturm_lobby_templates_open',CLOUD.templatesOpen?'1':'0'); renderMain(); break;
     case 'set-template-filter': CLOUD.templateFilter=el.dataset.filter||'all'; renderMain(); break;
     case 'open-new-template': {
-      if(!CLOUD.currentUser&&!CLOUD.isAdmin){toast('🔒 Bitte melde dich zuerst an, um Gegner-Vorlagen zu erstellen.');break;}
+      if(!CLOUD.currentUser&&!CLOUD.isAdmin){toast('🔒 Bitte melde dich zuerst an, um NPC-Vorlagen zu erstellen.');break;}
       const reqCamp=String(el.dataset.camp||'').trim();
       const sameTarget=CLOUD.newTemplateOpen&&CLOUD.newTemplateAsEnemyCampId===reqCamp;
       if(sameTarget){
@@ -5231,7 +5231,7 @@ document.addEventListener('click',async e=>{
       }
       resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:''});
       persistCurrentThemeChange({scope:'sheet'});
-      renderAll(true); toast(isEnemySheet(S)?'📥 Als eigene Gegner-Vorlage übernommen!':'📥 Charakter als eigene Kopie übernommen!');
+      renderAll(true); toast(isEnemySheet(S)?'📥 Als eigene NPC-Vorlage übernommen!':'📥 Charakter als eigene Kopie übernommen!');
       break;
     }
     case 'cloud-exit-view': {

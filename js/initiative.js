@@ -397,7 +397,7 @@ export function getEnemyInitiativeCount(campId, charId){
 export async function addAllCampaignEnemiesToInitiative(campId = getActiveInitiativeCampaignId(), { onlyDiceVisible = true, hidden = false } = {}){
   const cid = String(campId || 'default').trim() || 'default';
   if(!canManageCampaign(cid)){
-    toast('🔒 Nur Spielleitung oder Admin kann Gegner in die Initiative laden.');
+    toast('🔒 Nur Spielleitung oder Admin kann NPCs in die Initiative laden.');
     return;
   }
   const allCampEnemies = (CLOUD.list || []).filter(c => {
@@ -408,7 +408,7 @@ export async function addAllCampaignEnemiesToInitiative(campId = getActiveInitia
   const diceVisEnemies = allCampEnemies.filter(c => isEnemyDiceVisibleInCampaign(c.id, cid));
   const targetList = (onlyDiceVisible && diceVisEnemies.length) ? diceVisEnemies : allCampEnemies;
   if(!targetList.length){
-    toast('Keine aktiven Gegner in dieser Kampagne gefunden.');
+    toast('Keine aktiven NPCs in dieser Kampagne gefunden.');
     return;
   }
   const cur = getCampaignInitiative(cid);
@@ -431,10 +431,10 @@ export async function addAllCampaignEnemiesToInitiative(campId = getActiveInitia
   commitInitiativeChange(cid, cur);
   if(added > 0){
     const scopeLbl = (onlyDiceVisible && diceVisEnemies.length) ? 'sichtbare ' : '';
-    toast(`👹 ${added} ${scopeLbl}Gegner zur Initiative hinzugefügt.`);
+    toast(`🎭 ${added} ${scopeLbl}NPCs zur Initiative hinzugefügt.`);
   }else{
     await refreshAllInitiativeEntries(cid, { silent: true });
-    toast('🔄 Alle ausgewählten Kampagnen-Gegner sind bereits in der Initiative (Werte aktualisiert).');
+    toast('🔄 Alle ausgewählten Kampagnen-NPCs sind bereits in der Initiative (Werte aktualisiert).');
   }
 }
 
@@ -495,7 +495,7 @@ export function openInitiativeAddEnemyPicker(anchorEl, campId = getActiveInitiat
     {
       icon: addHidden ? '🙈' : '👁️',
       label: addHidden ? 'Modus: Verborgen (Hinterhalt)' : 'Modus: Direkt sichtbar hinzufügen',
-      sub: 'Klicken zum Umschalten für neu hinzugefügte Gegner',
+      sub: 'Klicken zum Umschalten für neu hinzugefügte NPCs',
       active: addHidden,
       badge: addHidden ? 'VERBORGEN' : 'SICHTBAR',
       keepOpen: true,
@@ -511,8 +511,8 @@ export function openInitiativeAddEnemyPicker(anchorEl, campId = getActiveInitiat
     if(diceVisCnt > 0){
       items.push({
         icon: '⚡',
-        label: `Alle sichtbaren Gegner laden (${diceVisCnt})`,
-        sub: 'Fügt alle im Würfelassistent sichtbaren Gegner dieser Kampagne ein',
+        label: `Alle sichtbaren NPCs laden (${diceVisCnt})`,
+        sub: 'Fügt alle im Würfelassistent sichtbaren NPCs dieser Kampagne ein',
         keepOpen: true,
         onClick: async () => {
           await addAllCampaignEnemiesToInitiative(cid, { onlyDiceVisible: true, hidden: Boolean(INI.pickerHidden) });
@@ -522,9 +522,9 @@ export function openInitiativeAddEnemyPicker(anchorEl, campId = getActiveInitiat
     }
     if(campEnemies.length > diceVisCnt){
       items.push({
-        icon: '👹',
-        label: `Alle aktiven SL-Gegner laden (${campEnemies.length})`,
-        sub: 'Fügt alle nicht archivierten Gegner dieser Kampagne ein',
+        icon: '🎭',
+        label: `Alle aktiven SL-NPCs laden (${campEnemies.length})`,
+        sub: 'Fügt alle nicht archivierten NPCs dieser Kampagne ein',
         keepOpen: true,
         onClick: async () => {
           await addAllCampaignEnemiesToInitiative(cid, { onlyDiceVisible: false, hidden: Boolean(INI.pickerHidden) });
@@ -532,7 +532,7 @@ export function openInitiativeAddEnemyPicker(anchorEl, campId = getActiveInitiat
         }
       });
     }
-    items.push({ type: 'label', label: '👹 Gegner dieser Kampagne (mehrfach wählbar)' });
+    items.push({ type: 'label', label: '🎭 NPCs dieser Kampagne (mehrfach wählbar)' });
     campEnemies.forEach(e => {
       const vis = isEnemyDiceVisibleInCampaign(e.id, cid);
       const cnt = getEnemyInitiativeCount(cid, e.id);
@@ -540,8 +540,8 @@ export function openInitiativeAddEnemyPicker(anchorEl, campId = getActiveInitiat
       if(vis) subParts.push('👁️ Im Würfel');
       if(cnt > 0) subParts.push(`im Kampf: ${cnt}×`);
       items.push({
-        icon: vis ? '👁️' : '👹',
-        label: String(e.name || 'Gegner').trim(),
+        icon: vis ? '👁️' : '🎭',
+        label: String(e.name || 'NPC').trim(),
         sub: subParts.join(' • '),
         badge: cnt > 0 ? `${cnt}× | ${fmtSign(toInt(e.ini, 0))}` : fmtSign(toInt(e.ini, 0)),
         active: cnt > 0,
@@ -555,7 +555,7 @@ export function openInitiativeAddEnemyPicker(anchorEl, campId = getActiveInitiat
   }
   if(templates.length){
     items.push({ sep: true });
-    items.push({ type: 'label', label: '📋 Gegner-Vorlagen / Andere Kampagnen' });
+    items.push({ type: 'label', label: '📚 NPC-Sammlung / Andere Kampagnen' });
     templates.forEach(t => {
       const m = getEnemyMeta(t.id);
       const cat = m.category;
@@ -567,7 +567,7 @@ export function openInitiativeAddEnemyPicker(anchorEl, campId = getActiveInitiat
       subParts.push(`Basis-Ini ${fmtSign(toInt(t.ini, 0))}`);
       if(cnt > 0) subParts.push(`im Kampf: ${cnt}×`);
       items.push({
-        icon: m.isEnemy ? '👹' : '📋',
+        icon: m.isEnemy ? '🎭' : '📋',
         label: String(t.name || 'Vorlage').trim(),
         sub: subParts.join(' • '),
         badge: cnt > 0 ? `${cnt}× | ${fmtSign(toInt(t.ini, 0))}` : fmtSign(toInt(t.ini, 0)),
@@ -622,7 +622,7 @@ export function openInitiativeAddEnemyPicker(anchorEl, campId = getActiveInitiat
   }
   if(items.length <= 1){
     items.push({ sep: true });
-    items.push({ label: 'Keine Gegner, Vorlagen oder Helden gefunden', disabled: true });
+    items.push({ label: 'Keine NPCs, Vorlagen oder Helden gefunden', disabled: true });
   }
   openCtxMenu({
     key: `ini-add-picker:${cid}`,
@@ -1215,7 +1215,7 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
     <div class="flex flex-wrap items-center gap-1.5">
       <button type="button" data-action="ini-toggle-active" data-camp="${esc(cid)}" class="btn py-1 px-2.5 text-xs font-black ${st.active ? 'bg-rose-600/85 text-white border-rose-400/70' : 'btn-ok'}">${st.active ? '⏹️ Initiative beenden' : '⚡ Initiative aktivieren'}</button>
       <button type="button" data-action="ini-load-heroes" data-camp="${esc(cid)}" data-tip="Alle Spielercharaktere dieser Kampagne laden" class="btn py-1 px-2 text-xs font-extrabold bdr-acc bg-acc-soft text-acc">👥 Spielercharaktere</button>
-      <button type="button" data-action="ini-open-add-picker" data-camp="${esc(cid)}" aria-haspopup="menu" data-tip="Gegner, Vorlagen oder Charaktere (auch aus anderen Kampagnen) hinzufügen" class="btn py-1 px-2 text-xs font-extrabold border-rose-400/55 bg-rose-500/15 text-rose-200">+ 👹 Gegner / Vorlage</button>
+      <button type="button" data-action="ini-open-add-picker" data-camp="${esc(cid)}" aria-haspopup="menu" data-tip="NPCs, Vorlagen oder Charaktere (auch aus anderen Kampagnen) hinzufügen" class="btn py-1 px-2 text-xs font-extrabold border-rose-400/55 bg-rose-500/15 text-rose-200">+ 🎭 NPC / Vorlage</button>
       <button type="button" data-action="ini-toggle-custom" class="btn py-1 px-2 text-xs font-extrabold ${INI.addCustomOpen ? 'btn-pri' : ''}">+ Frei</button>
       <button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" data-tip="Alle verknüpften Bögen (inkl. Konzentriert/Abgelenkt ±10) frisch aus der Cloud abgleichen" class="btn py-1 px-2 text-xs font-bold">🔄</button>
       ${st.entries.length ? `<button type="button" data-action="ini-clear" data-camp="${esc(cid)}" data-tip="Alle Teilnehmer aus der Liste entfernen" class="btn btn-err py-1 px-2 text-xs">🗑️</button>` : ''}
@@ -1274,7 +1274,7 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
   const rowsHtml = !st.active && !isGm
     ? `<div class="subcard border-dashed py-6 px-4 text-center text-xs t-mut">Die Spielleitung hat aktuell keine Initiative-Reihenfolge für „${esc(campName)}“ aktiviert.</div>`
     : !sorted.length
-      ? `<div class="subcard border-dashed py-6 px-4 text-center text-xs t-mut">${isGm ? 'Noch keine Teilnehmer. Oben <strong>Spielercharaktere</strong> oder <strong>Gegner</strong> laden.' : 'Noch keine sichtbaren Teilnehmer.'}</div>`
+      ? `<div class="subcard border-dashed py-6 px-4 text-center text-xs t-mut">${isGm ? 'Noch keine Teilnehmer. Oben <strong>Spielercharaktere</strong> oder <strong>NPCs</strong> laden.' : 'Noch keine sichtbaren Teilnehmer.'}</div>`
       : `<div class="space-y-1.5">${sorted.map((e, idx) => {
           const isCur = !st.atPhaseEnd && st.activeEntryId === e.id;
           const isOwn = Boolean(!UI.inLobby && S?.charId && e.charId === S.charId);
@@ -1313,14 +1313,14 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
               ${isGm
                 ? `<button type="button" data-action="ini-set-active" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Als aktiven Zug setzen" class="w-7 h-7 rounded-lg font-black text-xs shrink-0 flex items-center justify-center cursor-pointer ${isCur ? 'bg-amber-500 text-slate-950 shadow' : 'bg-black/30 border bdr-line t-mut hover:text-white'}">${isCur ? '▶' : (idx + 1)}</button>`
                 : `<span class="w-7 h-7 rounded-lg font-black text-xs shrink-0 flex items-center justify-center ${isCur ? 'bg-amber-500 text-slate-950 shadow' : 'bg-black/30 border bdr-line t-mut'}">${isCur ? '▶' : (idx + 1)}</span>`}
-              <div class="w-8 h-8 rounded-lg overflow-hidden border ${e.isEnemy ? 'border-rose-400/45' : 'bdr-acc'} bg-black/30 shrink-0 flex items-center justify-center">${av ? `<img src="${av}" class="w-full h-full object-cover"/>` : `<span class="text-xs">${e.isEnemy ? '👹' : '👤'}</span>`}</div>
+              <div class="w-8 h-8 rounded-lg overflow-hidden border ${e.isEnemy ? 'border-rose-400/45' : 'bdr-acc'} bg-black/30 shrink-0 flex items-center justify-center">${av ? `<img src="${av}" class="w-full h-full object-cover"/>` : `<span class="text-xs">${e.isEnemy ? '🎭' : '👤'}</span>`}</div>
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-1 min-w-0">
                   <span class="font-black text-xs sm:text-sm truncate">${esc(e.name)}</span>
                   ${isCur ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-amber-500 text-slate-950 shrink-0">Am Zug</span>` : ''}
                   ${isOwn ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-sky-500/25 text-sky-200 border border-sky-400/45 shrink-0">Du</span>` : ''}
                   ${isOwn ? `<button type="button" data-action="toggle-ini-automode" data-tip="${iniManual ? 'Alle automatischen Initiative-Tracker sind AUS (klicken zum Einschalten)' : 'Auto-Tracker aktiv (klicken zum Abschalten für rein manuellen Modus)'}" class="px-1.5 py-0.2 rounded text-[9px] font-black shrink-0 cursor-pointer hover:brightness-125 ${iniManual ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60' : 'bg-emerald-500/15 text-emerald-200 border border-emerald-400/40'}">${iniManual ? '✋ Manuell' : '⚡ Auto'}</button>` : ''}
-                  ${e.isEnemy ? `<span class="px-1 py-0.2 rounded text-[9px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/40 shrink-0">Gegner</span>` : ''}
+                  ${e.isEnemy ? `<span class="px-1 py-0.2 rounded text-[9px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/40 shrink-0">NPC</span>` : ''}
                   ${tideHtml}
                   ${(e.fx||[]).slice(0,4).map(f=>{const isSt=Array.isArray(f.statusEffects)&&f.statusEffects.length>0;return `<span data-tip="${esc(`${f.name} · ${fxLeftLabel(f)}`)}" class="px-1 py-0.2 rounded text-[9px] font-bold shrink-0 ${isSt?'bg-sky-500/20 text-sky-200 border border-sky-400/45':'bg-black/30 border bdr-line'}">${isSt?'✨ ':'⏱ '}${esc(f.name)} · ${f.left}</span>`;}).join('')}${(e.fx||[]).length>4?`<span class="text-[9px] font-bold t-mut">+${(e.fx||[]).length-4}</span>`:''}
                   ${e.hidden && isGm ? `<span class="px-1 py-0.2 rounded text-[9px] font-black bg-slate-600/50 text-slate-200 shrink-0">🙈 Verborgen</span>` : ''}
@@ -1376,7 +1376,7 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
         </div>
         <div class="flex items-center gap-1">
           ${autoMiniBtn}
-          <button type="button" data-action="ini-open-add-picker" data-camp="${esc(cid)}" aria-haspopup="menu" data-tip="Gegner, Vorlage oder Held hinzufügen" class="btn h-7 px-2 text-[11px] font-extrabold border-rose-400/55 bg-rose-500/15 text-rose-200">+ 👹</button>
+          <button type="button" data-action="ini-open-add-picker" data-camp="${esc(cid)}" aria-haspopup="menu" data-tip="NPC, Vorlage oder Held hinzufügen" class="btn h-7 px-2 text-[11px] font-extrabold border-rose-400/55 bg-rose-500/15 text-rose-200">+ 🎭</button>
           <button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" data-tip="Werte aktualisieren" class="btn h-7 px-1.5 text-xs">🔄</button>
           <button type="button" data-action="ini-toggle-active" data-camp="${esc(cid)}" data-tip="${st.active ? 'Initiative beenden' : 'Initiative aktivieren'}" class="btn h-7 px-2 text-[11px] font-black ${st.active ? 'bg-rose-600/80 text-white border-rose-400/60' : 'btn-ok'}">${st.active ? '⏹️' : '⚡'}</button>
         </div>
@@ -1389,7 +1389,7 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
   const rowsHtml = !st.active && !isGm
     ? `<div class="subcard border-dashed py-4 px-3 text-center text-[11px] t-mut">Aktuell keine Initiative aktiv.</div>`
     : !sorted.length
-      ? `<div class="subcard border-dashed py-4 px-3 text-center text-[11px] t-mut">${isGm ? 'Liste leer – über <strong>+ 👹</strong> Gegner/Helden hinzufügen.' : 'Keine sichtbaren Teilnehmer.'}</div>`
+      ? `<div class="subcard border-dashed py-4 px-3 text-center text-[11px] t-mut">${isGm ? 'Liste leer – über <strong>+ 🎭</strong> NPCs/Helden hinzufügen.' : 'Keine sichtbaren Teilnehmer.'}</div>`
       : `<div class="space-y-1">${sorted.map((e, idx) => {
           const isCur = st.activeEntryId === e.id;
           const isOwn = Boolean(!UI.inLobby && S?.charId && e.charId === S.charId);
