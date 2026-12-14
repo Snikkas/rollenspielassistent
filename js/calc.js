@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, findStatusDef, describeArmorTagModsShort, getBaseFormAttributes, S, D, UI
+  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, findStatusDef, describeArmorTagModsShort, getBaseFormAttributes, getBaseFormSkills, getBaseFormPowers, isPowerAvailableInActiveForm, S, D, UI
 } from './state.js';
 import {
   getEffectiveWeaponAmmo
@@ -986,6 +986,7 @@ export function calcActiveMods(sheet=S){
   const cnLow=cresName(target).toLowerCase();
   const proc=(it,isAug)=>{
     if(it.applyMods===false) return;
+    if(!isPowerAvailableInActiveForm(it,target,isAug)) return;
     const srcNm=String(it.name||'').trim()||(isAug?'Unbenanntes Augment':'Unbenannte Kraft'),srcKd=isAug?'Augment':'Kraft';
     parseSitTokens(it.effects,target).forEach(st=>{if(st.val)M.customSit.push({...st,srcName:srcNm,srcKind:srcKd,srcId:it.id||''});});
     const arToks=parseZoneArmorTokens(it.effects);
@@ -3140,9 +3141,11 @@ export function calcProg(M=null,sheet=S){
   const lvl=Math.max(1,toInt(sheet.progression.level,1)),baseSp=lvl*5,baseMsp=Math.floor(lvl/10),bonusSp=toInt(sheet.progression.bonusSp),totSp=baseSp+bonusSp+spMod,totMsp=baseMsp+toInt(sheet.progression.bonusMsp);
   let trSp=0,trMsp=0,skSp=0,skMsp=0,pwSp=0,pwMsp=0;
   const baseAttrs=getBaseFormAttributes(sheet);
+  const baseSkills=getBaseFormSkills(sheet);
+  const basePw=getBaseFormPowers(sheet);
   ATTRS.forEach(a=>TR_DEFS.forEach(b=>{if(baseAttrs?.[a.k]?.tr?.[b.i]){const tc=getTrCost(a.k,b.i,sheet,baseAttrs);trSp+=tc.sp;trMsp+=tc.msp;}}));
-  (sheet.skills||[]).forEach(sk=>{const c=calcSkCost(sk);skSp+=c.sp;skMsp+=c.msp;});
-  [...(sheet.powers||[]),...(sheet.augments||[])].forEach(it=>{const c=calcPwCost(it);pwSp+=c.sp;pwMsp+=c.msp;});
+  baseSkills.forEach(sk=>{const c=calcSkCost(sk);skSp+=c.sp;skMsp+=c.msp;});
+  [...basePw.powers,...basePw.augments].forEach(it=>{const c=calcPwCost(it);pwSp+=c.sp;pwMsp+=c.msp;});
   const spSpent=trSp+skSp+pwSp,mspSpent=trMsp+skMsp+pwMsp;
   return {lvl,baseSp,baseMsp,bonusSp,spMod,spModSrc,totSp,totMsp,trSp,trMsp,skSp,skMsp,pwSp,pwMsp,spSpent,mspSpent,spRem:totSp-spSpent,mspRem:totMsp-mspSpent};
 }

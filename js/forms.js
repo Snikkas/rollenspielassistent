@@ -11,7 +11,9 @@ import {
   S, D, UI, CLOUD, openCtxMenu, closeCtxMenu, toast, save, applyTheme,
   makeDefaultFormsState, normFormEntry, getBaseForm, getActiveForm, isAlternateFormActive,
   syncActiveFormSnapshot, extractFormAppearance, applyFormAppearanceToSheet,
-  normalizeThemeSlot, makeStyleSlot
+  normalizeThemeSlot, makeStyleSlot, copyAttrPot, copyAttrTr,
+  sanitizePowerFormIdsOnList, hasMultipleForms, isPowerFormSelectionActive,
+  getEffectivePowerFormIds, getSharedFormPowerTargets
 } from './state.js';
 import {
   invalidateModsCache, calcActiveMods, getLpMax, getMlpMax, getApMax, getMapMax, getCharSizeInfo
@@ -44,6 +46,13 @@ export const FORM_TRANSFER_MODES=[
     short:'Getrennt',
     desc:'Keine Übertragung: Jede Form behält ihre eigenen gespeicherten aktuellen LP, mLP, AP & mAP.'
   }
+];
+
+export const FORM_SEPARATE_OPTS=[
+  {k:'separatePot',label:'Potenzial',tip:'Aktiv: Diese Form hat eigenes Attributs-Potenzial (nicht live mit der Grundform synchronisiert).'},
+  {k:'separateTr',label:'Training',tip:'Aktiv: Diese Form hat eigenes Attributs-Training (0 SP, nicht live mit der Grundform synchronisiert).'},
+  {k:'separateSkills',label:'Fertigkeiten',tip:'Aktiv: Diese Form hat eine komplett eigene, getrennte Fertigkeiten-Liste (SP bleiben an der Grundform).'},
+  {k:'separatePowers',label:'Kräfte',tip:'Aktiv: Diese Form hat eine komplett eigene, getrennte Kräfte- & Augmente-Liste (SP bleiben an der Grundform).'}
 ];
 
 export function ensureSheetFormsReady(sheet=S){
@@ -82,6 +91,7 @@ export function ensureSheetFormsReady(sheet=S){
   if(!['ratio','absolute','none'].includes(t.forms.secTransferMode)){
     t.forms.secTransferMode='ratio';
   }
+  t.forms.potTrSyncMigrated=true;
   return t.forms;
 }
 
@@ -122,10 +132,44 @@ export function switchCharacterForm(targetFormId,opts={}){
     map:{cur:toInt(S.secondary.mapCurrent,0),max:Math.max(0,getMapMax(M1,S))}
   };
 
-  // Save current live sheet fields into the form we are leaving
+  // Save current live sheet fields & sync shared pot/tr/skills/powers before switching
   syncActiveFormSnapshot(S);
 
   const baseForm=getBaseForm(S);
+  const prevSepSkills=Boolean(current&&!current.isBase&&current.separateSkills);
+  const nextSepSkills=Boolean(!target.isBase&&target.separateSkills);
+  const prevSepPowers=Boolean(current&&!current.isBase&&current.separatePowers);
+  const nextSepPowers=Boolean(!target.isBase&&target.separatePowers);
+
+  // Swap skills if crossing a separateSkills boundary
+  if(nextSepSkills){
+    if(!prevSepSkills&&baseForm){
+      baseForm.skills=clone(S.skills||[]);
+      baseForm.skillSections=clone(S.skillSections||[]);
+    }
+    S.skills=Array.isArray(target.skills)?clone(target.skills):clone(baseForm?.skills||S.skills||[]);
+    S.skillSections=Array.isArray(target.skillSections)?clone(target.skillSections):clone(baseForm?.skillSections||S.skillSections||[]);
+  }else if(prevSepSkills&&baseForm){
+    if(Array.isArray(baseForm.skills)) S.skills=clone(baseForm.skills);
+    if(Array.isArray(baseForm.skillSections)) S.skillSections=clone(baseForm.skillSections);
+  }
+
+  // Swap powers if crossing a separatePowers boundary
+  if(nextSepPowers){
+    if(!prevSepPowers&&baseForm){
+      baseForm.powers=clone(S.powers||[]);
+      baseForm.augments=clone(S.augments||[]);
+      baseForm.powerSections=clone(S.powerSections||[]);
+    }
+    S.powers=Array.isArray(target.powers)?clone(target.powers):clone(baseForm?.powers||S.powers||[]);
+    S.augments=Array.isArray(target.augments)?clone(target.augments):clone(baseForm?.augments||S.augments||[]);
+    S.powerSections=Array.isArray(target.powerSections)?clone(target.powerSections):clone(baseForm?.powerSections||S.powerSections||[]);
+  }else if(prevSepPowers&&baseForm){
+    if(Array.isArray(baseForm.powers)) S.powers=clone(baseForm.powers);
+    if(Array.isArray(baseForm.augments)) S.augments=clone(baseForm.augments);
+    if(Array.isArray(baseForm.powerSections)) S.powerSections=clone(baseForm.powerSections);
+  }
+
   fs.activeFormId=target.id;
 
   // Apply target form's fields onto S
@@ -135,6 +179,11 @@ export function switchCharacterForm(targetFormId,opts={}){
     ?String(target.avatar||'')
     :(target.useOwnAvatar?String(target.avatar||''):String(baseForm?.avatar||''));
   S.attributes=clone(target.attributes);
+  // Guarantee shared pot & training match base form if not separated
+  if(!target.isBase&&baseForm?.attributes){
+    if(!target.separatePot) copyAttrPot(baseForm.attributes,S.attributes);
+    if(!target.separateTr) copyAttrTr(baseForm.attributes,S.attributes);
+  }
   S.secondary=clone(target.secondary);
   S.charSize=clone(target.charSize);
   S.thresholds=clone(target.thresholds);
@@ -301,12 +350,19 @@ export function deleteCharacterForm(formId){
     switchCharacterForm('base',{force:true,silent:true});
   }
   fs.items=fs.items.filter(f=>f&&f.id!==target.id);
+  const validIds=new Set(fs.items.map(f=>f.id));
+  const bf=getBaseForm(S);
+  sanitizePowerFormIdsOnList(S.powers,validIds);
+  sanitizePowerFormIdsOnList(S.augments,validIds);
+  if(bf?.powers) sanitizePowerFormIdsOnList(bf.powers,validIds);
+  if(bf?.augments) sanitizePowerFormIdsOnList(bf.augments,validIds);
   if(UI.confirmDelFormId===target.id) UI.confirmDelFormId=null;
+  invalidateModsCache(S);
   save(true);
   hooks.renderHeader?.();
   hooks.renderMain?.();
   if(UI.modal==='forms') hooks.renderModal?.();
-  toast(`🗑️ Form „${target.name}“ entfernt.`);
+  toast(`🗑️ Form „${target.name}“ entfernt (exklusive Kräfte wurden der Grundform zugeordnet).`);
   return true;
 }
 
@@ -321,6 +377,87 @@ export function moveCharacterForm(formId,dir){
   save(true);
   hooks.renderHeader?.();
   if(UI.modal==='forms') hooks.renderModal?.();
+  return true;
+}
+
+export function setFormSeparateField(formId,field,enabled){
+  if(!['separatePot','separateTr','separateSkills','separatePowers'].includes(field)) return false;
+  const fs=ensureSheetFormsReady(S);
+  syncActiveFormSnapshot(S);
+  const form=fs.items.find(f=>f&&f.id===formId);
+  const bf=getBaseForm(S);
+  if(!form||form.isBase||!bf) return false;
+  const nextOn=Boolean(enabled);
+  const isAct=fs.activeFormId===form.id;
+  form[field]=nextOn;
+  if(field==='separatePot'){
+    if(!nextOn){
+      copyAttrPot(bf.attributes,form.attributes);
+      if(isAct) copyAttrPot(bf.attributes,S.attributes);
+    }
+  }else if(field==='separateTr'){
+    if(!nextOn){
+      copyAttrTr(bf.attributes,form.attributes);
+      if(isAct) copyAttrTr(bf.attributes,S.attributes);
+    }
+  }else if(field==='separateSkills'){
+    if(nextOn){
+      if(!Array.isArray(bf.skills)){
+        bf.skills=clone(S.skills||[]);
+        bf.skillSections=clone(S.skillSections||[]);
+      }
+      if(!Array.isArray(form.skills)){
+        form.skills=clone(bf.skills||S.skills||[]);
+        form.skillSections=clone(bf.skillSections||S.skillSections||[]);
+      }
+      if(isAct){
+        S.skills=clone(form.skills);
+        S.skillSections=clone(form.skillSections||[]);
+      }
+    }else{
+      form.skills=null;
+      form.skillSections=null;
+      if(isAct&&Array.isArray(bf.skills)){
+        S.skills=clone(bf.skills);
+        S.skillSections=clone(bf.skillSections||[]);
+      }
+    }
+  }else if(field==='separatePowers'){
+    if(nextOn){
+      if(!Array.isArray(bf.powers)){
+        bf.powers=clone(S.powers||[]);
+        bf.augments=clone(S.augments||[]);
+        bf.powerSections=clone(S.powerSections||[]);
+      }
+      if(!Array.isArray(form.powers)){
+        form.powers=clone(bf.powers||S.powers||[]);
+        form.augments=clone(bf.augments||S.augments||[]);
+        form.powerSections=clone(bf.powerSections||S.powerSections||[]);
+      }
+      if(isAct){
+        S.powers=clone(form.powers);
+        S.augments=clone(form.augments||[]);
+        S.powerSections=clone(form.powerSections||[]);
+      }
+    }else{
+      form.powers=null;
+      form.augments=null;
+      form.powerSections=null;
+      if(isAct&&Array.isArray(bf.powers)){
+        S.powers=clone(bf.powers);
+        S.augments=clone(bf.augments||[]);
+        S.powerSections=clone(bf.powerSections||[]);
+      }
+    }
+  }
+  syncActiveFormSnapshot(S);
+  invalidateModsCache(S);
+  syncDiceFromSheet();
+  hooks.renderHeader?.();
+  hooks.renderMain?.();
+  if(D.open) renderDice();
+  if(UI.modal==='forms') hooks.renderModal?.();
+  save(true);
   return true;
 }
 
@@ -395,6 +532,135 @@ export function setFormUseOwnAvatar(formId,enabled){
   }
   save(true);
   if(UI.modal==='forms') hooks.renderModal?.();
+}
+
+export function togglePowerFormAccess(kind,itemId,targetFormId){
+  if(!isPowerFormSelectionActive(S)) return false;
+  const list=kind==='augment'?S.augments:S.powers;
+  const it=(list||[]).find(x=>x&&x.id===itemId);
+  if(!it) return false;
+  const allForms=getSharedFormPowerTargets(S);
+  const allIds=allForms.map(f=>f.id);
+  if(allIds.length<2) return false;
+
+  if(targetFormId==='__all__'){
+    it.formIds=[];
+  }else{
+    if(!allIds.includes(targetFormId)) return false;
+    const eff=getEffectivePowerFormIds(it,S);
+    const curSet=new Set(eff||allIds);
+    if(curSet.has(targetFormId)){
+      if(curSet.size<=1){
+        toast('⚠️ Eine Kraft muss mindestens einer Form zugewiesen bleiben.');
+        return false;
+      }
+      curSet.delete(targetFormId);
+    }else{
+      curSet.add(targetFormId);
+    }
+    const nextIds=allIds.filter(id=>curSet.has(id));
+    if(!nextIds.length){
+      toast('⚠️ Eine Kraft muss mindestens einer Form zugewiesen bleiben.');
+      return false;
+    }
+    it.formIds=nextIds.length>=allIds.length?[]:nextIds;
+  }
+  syncActiveFormSnapshot(S);
+  invalidateModsCache(S);
+  syncDiceFromSheet();
+  hooks.renderHeader?.();
+  hooks.renderMain?.();
+  if(D.open) renderDice();
+  save(true);
+  return true;
+}
+
+export function openPowerFormsMenu(anchorEl,kind,itemId,forceOpen=false){
+  if(!isPowerFormSelectionActive(S)) return;
+  const list=kind==='augment'?S.augments:S.powers;
+  const it=(list||[]).find(x=>x&&x.id===itemId);
+  if(!it) return;
+  const allForms=getSharedFormPowerTargets(S);
+  if(allForms.length<2) return;
+  const eff=getEffectivePowerFormIds(it,S);
+  const isAll=!eff;
+  const curSet=new Set(eff||allForms.map(f=>f.id));
+  const sel=`[data-action="open-pw-forms-menu"][data-kind="${kind}"][data-id="${itemId}"]`;
+  const resolveAnchor=()=>document.querySelector(sel)||anchorEl;
+  const nm=String(it.name||'').trim()||(kind==='augment'?'Augment':'Kraft');
+  const items=[
+    {type:'label',label:`Verfügbarkeit für „${nm}“`},
+    {
+      icon:isAll?'☑️':'⬜',
+      label:'In allen Formen verfügbar',
+      sub:'Standard (auch in künftigen Formen sichtbar)',
+      active:isAll,
+      badge:isAll?'Alle':'',
+      keepOpen:true,
+      onClick:()=>{
+        togglePowerFormAccess(kind,itemId,'__all__');
+        openPowerFormsMenu(resolveAnchor(),kind,itemId,true);
+      }
+    },
+    {sep:true},
+    {type:'label',label:'Einzelne Formen (mind. 1 Form Pflicht)'},
+    ...allForms.map(f=>{
+      const on=curSet.has(f.id);
+      const isLast=on&&curSet.size===1;
+      return {
+        icon:on?'☑️':'⬜',
+        label:`${f.icon||(f.isBase?'🧑':'🐺')} ${f.name}`,
+        sub:isLast?'Mindestens 1 Form erforderlich (nicht abwählbar)':(f.isBase?'Grundform':'Alternativform'),
+        active:on,
+        badge:isLast?'Min. 1':(f.id===S.forms.activeFormId?'Aktiv':''),
+        keepOpen:true,
+        onClick:()=>{
+          togglePowerFormAccess(kind,itemId,f.id);
+          const fresh=document.querySelector(sel);
+          if(fresh){
+            openPowerFormsMenu(fresh,kind,itemId,true);
+          }else{
+            closeCtxMenu({silent:true});
+            toast(`🦋 „${nm}“ ist in dieser Form ausgeblendet (über „Alle Formen“ in Tab 3 erreichbar).`);
+          }
+        }
+      };
+    }),
+    {sep:true},
+    {icon:'✓',label:'Fertig',onClick:()=>closeCtxMenu()}
+  ];
+  openCtxMenu({
+    key:`pw-forms-menu:${kind}:${itemId}`,
+    title:'🦋 Formen für diese Kraft',
+    anchorEl,
+    align:'right',
+    minWidth:255,
+    showClose:true,
+    forceOpen,
+    items
+  });
+}
+
+export function renderPowerFormsBadgeHtml(it,kind='power',{compact=false}={}){
+  if(!it||!isPowerFormSelectionActive(S)) return '';
+  if(kind==='augment'&&it.parentPowerId) return '';
+  const allForms=getSharedFormPowerTargets(S);
+  if(allForms.length<2) return '';
+  const eff=getEffectivePowerFormIds(it,S);
+  const isAll=!eff;
+  const matched=isAll?allForms:allForms.filter(f=>eff.includes(f.id));
+  const label=isAll
+    ?(compact?'🦋 Alle':'🦋 Formen: Alle')
+    :(matched.length===1
+      ?`${matched[0].icon||'🦋'} ${matched[0].name}`
+      :`🦋 ${matched.length}/${allForms.length} Formen`);
+  const tip=isAll
+    ?'In allen Charakter-Formen verfügbar – klicken, um auf bestimmte Formen einzuschränken'
+    :`Verfügbar in: ${matched.map(f=>`${f.icon||'🦋'} ${f.name}`).join(', ')}\nKlicken zum Anpassen (mind. 1 Form Pflicht)`;
+  const cls=isAll
+    ?'bdr-line bg-black/20 t-mut hover:text-[var(--txt)]'
+    :'border-sky-400/60 bg-sky-500/15 text-sky-200';
+  return `<button type="button" data-action="open-pw-forms-menu" data-kind="${kind}" data-id="${esc(it.id)}" aria-haspopup="menu" data-tip="${esc(tip)}" class="btn ${compact?'py-0.5 px-1.5 text-[10px]':'py-1 px-2 text-[11px]'} font-extrabold shrink-0 max-w-[150px] ${cls}"><span class="truncate">${esc(label)}</span></button>`;
 }
 
 export function openFormSwitcherMenu(anchorEl){
@@ -548,9 +814,24 @@ export function renderFormsModalHtml(){
               <button type="button" data-action="form-toggle-dark" data-id="${esc(f.id)}" data-tip="Zwischen Dunkel- und Hellmodus für diese Form wechseln" class="btn py-1 px-2 text-xs font-bold shrink-0">${curDark?'🌙 Dunkel':'☀️ Hell'}</button>
               <button type="button" data-action="form-open-theme-settings" data-id="${esc(f.id)}" data-tip="Aktiviert diese Form und öffnet Optionen &amp; Design (z. B. für eigenes Hintergrundbild oder Tab-Farben)" class="btn py-1 px-2 text-xs bdr-acc bg-acc-soft text-acc font-bold shrink-0">⚙️ Design &amp; Hintergrund…</button>
             </div>`:''}
+            <div class="p-2 rounded-lg bg-black/20 border bdr-line space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-1">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">🔓 Getrennt von Grundform (Overwrite)</span>
+                <span class="text-[10px] t-mut">Ohne Haken = live synchronisiert</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5">
+                ${FORM_SEPARATE_OPTS.map(opt=>{
+                  const on=Boolean(f[opt.k]);
+                  return `<label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-[11px] ${on?'text-amber-200':''}" data-tip="${esc(opt.tip)}">
+                    <input type="checkbox" data-action="form-toggle-sep" data-id="${esc(f.id)}" data-field="${opt.k}" ${on?'checked':''}/>
+                    <span>${esc(opt.label)}</span>
+                  </label>`;
+                }).join('')}
+              </div>
+            </div>
           </div>`:''}
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t bdr-line">
-            <span class="text-[10px] t-mut">${isAct?'Änderungen in Tab 1 (Attribute, Größe, Schwellen, Bewegung, Trefferzonen) &amp; Header speichern direkt in dieser Form.':'Aktiviere diese Form, um ihre Attribute, Größe, Schwellen, Bewegung, Trefferzonen &amp; Volk/Konzept direkt im Bogen zu bearbeiten.'}</span>
+            <span class="text-[10px] t-mut">${isAct?'Änderungen in Tab 1 (Volkswert, Mod, Größe, Schwellen, Bewegung, Trefferzonen) &amp; Header speichern in dieser Form. Potenzial &amp; Training synchronisieren sich live, sofern oben nicht getrennt.':'Aktiviere diese Form, um ihre Werte direkt im Bogen zu bearbeiten.'}</span>
             <div class="flex items-center gap-1 shrink-0">
               ${!isBase&&idx>1?`<button type="button" data-action="form-move" data-id="${esc(f.id)}" data-dir="-1" data-tip="Nach oben" class="btn py-0.5 px-1.5 text-[11px]">▲</button>`:''}
               ${!isBase&&idx<fs.items.length-1?`<button type="button" data-action="form-move" data-id="${esc(f.id)}" data-dir="1" data-tip="Nach unten" class="btn py-0.5 px-1.5 text-[11px]">▼</button>`:''}
@@ -571,7 +852,7 @@ export function renderFormsModalHtml(){
           <span>Form-Umschalter für diesen Charakter</span>
           <span class="px-1.5 py-0.5 rounded text-[10px] font-black ${enabled?'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300':'bg-black/25 border bdr-line t-mut'}">${enabled?'AKTIV':'AUS'}</span>
         </div>
-        <p class="text-[11px] t-mut leading-snug">Wenn aktiviert, erscheint im Header ein Schnell-Umschalter. <strong>SP-Kosten &amp; Steigerungschronik bleiben immer an der Grundform</strong>; Kräfte, Fertigkeiten &amp; Ausrüstung bleiben geteilt.</p>
+        <p class="text-[11px] t-mut leading-snug">Wenn aktiviert, erscheint im Header ein Schnell-Umschalter. <strong>Potenzial, Training, Fertigkeiten &amp; Kräfte synchronisieren sich standardmäßig live über alle Formen</strong> (SP &amp; Chronik bleiben immer an der Grundform). Einzelne Bereiche lassen sich pro Form per Overwrite-Checkbox trennen.</p>
       </div>
       <button type="button" role="switch" aria-checked="${enabled?'true':'false'}" data-action="form-toggle-enabled" class="btn py-1.5 px-3 text-xs font-black shrink-0 ${enabled?'btn-ok':'btn-pri'}">${enabled?'✓ Formen aktiv (Ausschalten)':'🦋 Formen aktivieren'}</button>
     </div>

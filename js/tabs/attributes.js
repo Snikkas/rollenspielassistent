@@ -5,7 +5,7 @@ import {
   $, esc, toInt, toFlt, fmtN, fmtSign, toRtfHtml, stripHtml, cardColorStyle, renderItemBadgeHtml
 } from '../utils.js';
 import {
-  renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getPwTierKey, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, getActiveForm
+  renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getPwTierKey, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, isActiveFormSeparate, getActiveForm
 } from '../state.js';
 import {
   getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneArmorModEntries, getZoneGrpSummary, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize, findPwItem, formatPwUseCosts, getPowerActionRollMeta, parseStatusTokens, renderDynamicRtfHtml, getAllParsedEffectChips, getSkBonus
@@ -22,9 +22,9 @@ import { buildSkRollBtnMeta } from './skills.js';
 
 export const renderTrPairs=(ak,n,src)=>{
   const tr=S.attributes[ak].tr;
-  const altForm=isAlternateFormActive(S);
+  const sepTr=isActiveFormSeparate('separateTr',S);
   const tipFor=i=>{
-    if(altForm) return `${ak} Form-Training ${i+1}: +${TR_DEFS[i].b} ${n} (0 SP – SP-Kosten zählen immer nur für die Grundform)`;
+    if(sepTr) return `${ak} Form-Training ${i+1}: +${TR_DEFS[i].b} ${n} (0 SP – eigenes Form-Training aktiv; SP zählen nur für die Grundform)`;
     const tc=getTrCost(ak,i);
     return `${ak} Training ${i+1}: +${TR_DEFS[i].b} ${n} (${tc.sp} SP${tc.msp?` + ${tc.msp} MsP`:''}${tc.manual?' • Manuell':''})`;
   };
@@ -725,7 +725,15 @@ export function tplAttributes(){
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
           ${!compact?`<button type="button" data-action="toggle-t1-sec" data-sec="attrs" aria-expanded="${!attrsCol}" data-tip="${attrsCol?'Attribut-Details (Vw, Pot, Tr, Mod) öffnen':'Auf kompakte 4×2-Schnellleiste einklappen'}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${attrsCol?'▸':'▾'}</button>`:''}
           <h2 class="text-base sm:text-lg font-extrabold cursor-help" data-tip="4 gekoppelte Attributpaare:\n• ST &amp; KO (Körper / LP)\n• PR &amp; GW (Geschick)\n• WA &amp; IN (Verstand / Ini)\n• AU &amp; WK (Geist / mLP)">Attribute</h2>
-          ${altForm?`<span class="px-2 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[11px] font-extrabold cursor-help shrink-0" data-tip="Du bearbeitest die Attribute von Form „${esc(altForm.name)}“. SP-Kosten bleiben immer an der Grundform verankert.">${esc(altForm.icon||'🦋')} ${esc(altForm.name)} <span class="opacity-80 font-bold">(SP → Grundform)</span></span>`:''}
+          ${altForm?(()=>{
+            const sepParts=[];
+            if(altForm.separatePot) sepParts.push('Potenzial');
+            if(altForm.separateTr) sepParts.push('Training');
+            const tip=sepParts.length
+              ?`Du bearbeitest Form „${altForm.name}“. Getrennt von Grundform: ${sepParts.join(' & ')} (SP-Kosten bleiben immer an der Grundform).`
+              :`Du bearbeitest Form „${altForm.name}“ (Volkswert & Mod). Potenzial & Training synchronisieren sich live mit der Grundform.`;
+            return `<span class="px-2 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[11px] font-extrabold cursor-help shrink-0" data-tip="${esc(tip)}">${esc(altForm.icon||'🦋')} ${esc(altForm.name)}${sepParts.length?` <span class="opacity-80 font-bold">(Getrennt: ${esc(sepParts.join(', '))})</span>`:' <span class="opacity-80 font-bold">(Pot/Tr live)</span>'}</span>`;
+          })():''}
           ${!compact?`<button type="button" data-action="open-attr-colors" data-tip="Farben der 4 Attributpaare anpassen" class="btn w-7 h-7 p-0 text-xs shrink-0">🎨</button>`:''}
           ${!compact
             ?`<button type="button" data-action="toggle-t1-sec" data-sec="size" aria-expanded="${!sizeCol}" data-tip="Charaktergröße ein-/ausklappen &amp; festlegen (wirkt automatisch bei Trefferwürfen im Würfelassistenten)" class="btn py-1 px-2 text-xs font-extrabold tabular shrink-0 ${sizeInfo.level!==0||sizeInfo.hasOvr?'border-amber-400/65 bg-amber-500/15 text-amber-200':'bdr-acc bg-acc-soft/50 text-acc'}">📏 <span class="hidden sm:inline">Größe: </span>${esc(sizeInfo.formatted)} ${sizeCol?'▸':'▾'}</button>`

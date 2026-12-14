@@ -65,13 +65,13 @@ import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
 } from './modals.js';
 import {
-  OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled
+  OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled, syncActiveFormSnapshot
 } from './state.js';
 import {
   getTabLayout, toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, openDashboardPinPicker, toggleWidgetCollapsed, toggleDashboardGroupEntryExpanded, openDashboardGroupRowMenu, renameDashboardGroup, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput, syncSectionOrderToLayout
 } from './widgets.js';
 import {
-  ensureSheetFormsReady, switchCharacterForm, toggleFormsEnabled, setFormSecTransferMode, createCharacterForm, duplicateCharacterForm, deleteCharacterForm, moveCharacterForm, setFormUseOwnTheme, setFormPalette, setFormDarkMode, setFormUseOwnAvatar
+  ensureSheetFormsReady, switchCharacterForm, toggleFormsEnabled, setFormSecTransferMode, createCharacterForm, duplicateCharacterForm, deleteCharacterForm, moveCharacterForm, setFormSeparateField, setFormUseOwnTheme, setFormPalette, setFormDarkMode, setFormUseOwnAvatar, openPowerFormsMenu
 } from './forms.js';
 
 function resolveStatusSpecHost(owner, id){
@@ -166,6 +166,7 @@ function renderAll(userSave=true){
   setPageFavicon(viewKey==='home'?'home':(viewKey==='lobby'?'lobby':'sheet'));
   const sameView=Boolean(mainEl&&mainEl.childElementCount>0&&mainEl.dataset.lastViewKey===viewKey);
   const prevWinX=window.scrollX, prevWinY=window.scrollY;
+  if(!UI.inHome&&!UI.inLobby) syncActiveFormSnapshot(S);
   applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);
   if(sameView&&(window.scrollY!==prevWinY||window.scrollX!==prevWinX)){
     window.scrollTo(prevWinX,prevWinY);
@@ -176,6 +177,7 @@ function renderFxPrompt(){let mount=$('fxPromptMount');if(!mount){mount=document
 
 const updateCalcDOM=()=>syncLiveCalculations();
 function syncLiveCalculations(deferSave=false){
+  if(!UI.inHome&&!UI.inLobby) syncActiveFormSnapshot(S);
   const P=calcProg(), M=calcActiveMods();
   const hp=$('hdrPills'); if(hp) hp.innerHTML=buildHdrPillsHtml(P);
   const hcl=$('hdrCompactLvl'); if(hcl) hcl.textContent=`St. ${P.lvl}`;
@@ -535,6 +537,17 @@ document.addEventListener('click',async e=>{
     case 'pick-form-avatar':
       if(CLOUD.viewingRemote) break;
       openImgMenu('formAvatar', el.dataset.id, 'forms');
+      break;
+    case 'form-toggle-sep':
+      if(CLOUD.viewingRemote) break;
+      setFormSeparateField(el.dataset.id, el.dataset.field, Boolean(el.checked));
+      break;
+    case 'open-pw-forms-menu':
+      openPowerFormsMenu(el, el.dataset.kind || 'power', el.dataset.id);
+      break;
+    case 'toggle-pw-show-all-forms':
+      UI.pwShowAllForms = !UI.pwShowAllForms;
+      renderMain();
       break;
     case 'wg-toggle-mode': {
       const tab=String(el.dataset.tab||'').trim(), wid=String(el.dataset.wid||'').trim();
@@ -6888,7 +6901,7 @@ document.addEventListener('input',e=>{
     return;
   }
   if(el.dataset.qnote){S.combatNotes[el.dataset.qnote]=val;saveSoon();return;}
-  if(el.dataset.trnote){const [k,i]=el.dataset.trnote.split(':');S.attributes[k].trNotes[+i]=el.value;saveSoon();return;}
+  if(el.dataset.trnote){const [k,i]=el.dataset.trnote.split(':');S.attributes[k].trNotes[+i]=el.value;syncActiveFormSnapshot(S);saveSoon();return;}
   if(el.dataset.trcost){
     const [k,i,f]=el.dataset.trcost.split(':'),a=S.attributes[k],idx=+i;
     if(a){

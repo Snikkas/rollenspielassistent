@@ -356,7 +356,7 @@ export function normFxAdv(raw){
     sitEnabled:raw.sitEnabled!==false
   };
 }
-export const makePower=(secId='')=>({id:uid(),templateId:'',name:'',color:'',bgColor:'',sectionId:secId,collapsed:false,req:'',tier:'marginal',manualCost:false,sp:1,msp:0,showManual:false,art:'Grundaktion',artManual:false,actionSubs:[],tags:[],useCosts:[],useAmt:0,useRes:'',reserved:false,reservedCosts:[],desc:'',effects:'',rules:'',applyMods:true,bldAmt:'+1',bldStat:'LP-Max',bldMode:'stat',bldSkCnt:'1',bldSkKind:'adv',bldSkId:'',bldSitCnt:'1',bldSitKind:'adv',bldSitLabel:'',bldSitScope:'all',bldArmorKind:'grp',bldArmorAmt:'+1',bldArmorAll:true,bldArmorZones:[],bldDynVar:'WA',bldDynFactor:'/2',bldDynRound:'',bldDynTarget:'desc',actionRoll:makeDefaultActionRoll(),extraRolls:[],boxH:{desc:0,effects:0,rules:0},fxDurOn:false,fxDurMode:'phases',fxDurN:1,fxDmg:'0',fxAskDmg:false,fxAskRes:false,fxAoE:false,fxXferOn:false,fxXferKind:'adv',fxXferN:1,fxXferList:[],fxHealOn:false,fxHealEffects:[],fxHealAskAmt:false,fxHealOverMax:false,fxSelfStatuses:[],fxStatusSpecs:[]});
+export const makePower=(secId='')=>({id:uid(),templateId:'',name:'',color:'',bgColor:'',sectionId:secId,collapsed:false,req:'',tier:'marginal',manualCost:false,sp:1,msp:0,showManual:false,art:'Grundaktion',artManual:false,actionSubs:[],tags:[],formIds:[],useCosts:[],useAmt:0,useRes:'',reserved:false,reservedCosts:[],desc:'',effects:'',rules:'',applyMods:true,bldAmt:'+1',bldStat:'LP-Max',bldMode:'stat',bldSkCnt:'1',bldSkKind:'adv',bldSkId:'',bldSitCnt:'1',bldSitKind:'adv',bldSitLabel:'',bldSitScope:'all',bldArmorKind:'grp',bldArmorAmt:'+1',bldArmorAll:true,bldArmorZones:[],bldDynVar:'WA',bldDynFactor:'/2',bldDynRound:'',bldDynTarget:'desc',actionRoll:makeDefaultActionRoll(),extraRolls:[],boxH:{desc:0,effects:0,rules:0},fxDurOn:false,fxDurMode:'phases',fxDurN:1,fxDmg:'0',fxAskDmg:false,fxAskRes:false,fxAoE:false,fxXferOn:false,fxXferKind:'adv',fxXferN:1,fxXferList:[],fxHealOn:false,fxHealEffects:[],fxHealAskAmt:false,fxHealOverMax:false,fxSelfStatuses:[],fxStatusSpecs:[]});
 export const makeAugment=(pid='',secId='')=>({...makePower(pid?'':String(secId||'')),id:uid(),parentPowerId:String(pid||''),art:'',actionSubs:[],tags:['Eigenschaft'],useCosts:[],useAmt:0,useRes:'',actionRoll:makeDefaultActionRoll(),extraRolls:[]});
 export function getPowerRollCount(it){
   if(!it||!it.actionRoll?.enabled) return 0;
@@ -886,7 +886,26 @@ export function normalizeEnemyFolders(rawArr){
   return out;
 }
 export function makeDefaultFormsState(){
-  return { enabled:false, activeFormId:'base', secTransferMode:'ratio', items:[] };
+  return { enabled:false, activeFormId:'base', secTransferMode:'ratio', potTrSyncMigrated:true, items:[] };
+}
+export function copyAttrPot(srcAttrs,dstAttrs){
+  if(!srcAttrs||!dstAttrs) return;
+  ATTRS.forEach(a=>{
+    if(!dstAttrs[a.k]) dstAttrs[a.k]={vw:20,pot:0,mod:0,tr:TR_DEFS.map(()=>false),trNotes:TR_DEFS.map(()=>''),trSp:TR_DEFS.map(()=>null),trMsp:TR_DEFS.map(()=>null)};
+    if(srcAttrs[a.k]) dstAttrs[a.k].pot=toInt(srcAttrs[a.k].pot,0);
+  });
+}
+export function copyAttrTr(srcAttrs,dstAttrs){
+  if(!srcAttrs||!dstAttrs) return;
+  ATTRS.forEach(a=>{
+    if(!dstAttrs[a.k]) dstAttrs[a.k]={vw:20,pot:0,mod:0,tr:TR_DEFS.map(()=>false),trNotes:TR_DEFS.map(()=>''),trSp:TR_DEFS.map(()=>null),trMsp:TR_DEFS.map(()=>null)};
+    const s=srcAttrs[a.k];
+    if(!s) return;
+    dstAttrs[a.k].tr=TR_DEFS.map((_,i)=>Boolean(s.tr?.[i]));
+    dstAttrs[a.k].trNotes=TR_DEFS.map((_,i)=>String(s.trNotes?.[i]||''));
+    dstAttrs[a.k].trSp=TR_DEFS.map((_,i)=>(s.trSp?.[i]!==null&&s.trSp?.[i]!==undefined&&s.trSp?.[i]!=='')?toInt(s.trSp[i],0):null);
+    dstAttrs[a.k].trMsp=TR_DEFS.map((_,i)=>(s.trMsp?.[i]!==null&&s.trMsp?.[i]!==undefined&&s.trMsp?.[i]!=='')?toInt(s.trMsp[i],0):null);
+  });
 }
 export function extractFormAppearance(ap,customPals=[]){
   const raw=(ap&&typeof ap==='object')?ap:{};
@@ -996,6 +1015,10 @@ export function normFormEntry(raw,fallbackSheet,customPals=[]){
   const theme=(r.theme&&typeof r.theme==='object')?extractFormAppearance(r.theme,customPals):(isBase?extractFormAppearance(fallbackSheet?.appearance,customPals):null);
   const avatar=String(r.avatar??(isBase?fb.avatar:''));
   const useOwnAvatar=isBase?true:(r.useOwnAvatar!==undefined?Boolean(r.useOwnAvatar):Boolean(avatar));
+  const separatePot=isBase?false:Boolean(r.separatePot);
+  const separateTr=isBase?false:Boolean(r.separateTr);
+  const separateSkills=isBase?false:Boolean(r.separateSkills);
+  const separatePowers=isBase?false:Boolean(r.separatePowers);
   return {
     id,
     isBase,
@@ -1007,6 +1030,15 @@ export function normFormEntry(raw,fallbackSheet,customPals=[]){
     avatar,
     useOwnTheme,
     theme,
+    separatePot,
+    separateTr,
+    separateSkills,
+    separatePowers,
+    skills:Array.isArray(r.skills)?clone(r.skills):null,
+    skillSections:Array.isArray(r.skillSections)?clone(r.skillSections):null,
+    powers:Array.isArray(r.powers)?clone(r.powers):null,
+    augments:Array.isArray(r.augments)?clone(r.augments):null,
+    powerSections:Array.isArray(r.powerSections)?clone(r.powerSections):null,
     ancestry:String(r.ancestry??fb.ancestry),
     concept:String(r.concept??fb.concept),
     attributes:normFormAttributes(r.attributes,fb.attributes),
@@ -1021,6 +1053,25 @@ export function normFormEntry(raw,fallbackSheet,customPals=[]){
     lastSubHzRoll:r.lastSubHzRoll!==undefined?r.lastSubHzRoll:null,
     lastSubHzZone:String(r.lastSubHzZone||'')
   };
+}
+export function sanitizePowerFormIdsOnList(list,validFormIdSet){
+  if(!Array.isArray(list)||!(validFormIdSet instanceof Set)||!validFormIdSet.size) return;
+  const fallbackId=validFormIdSet.has('base')?'base':[...validFormIdSet][0];
+  list.forEach(it=>{
+    if(!it||typeof it!=='object') return;
+    if(!Array.isArray(it.formIds)||!it.formIds.length){
+      it.formIds=[];
+      return;
+    }
+    const clean=[...new Set(it.formIds.map(x=>String(x||'').trim()).filter(id=>validFormIdSet.has(id)))];
+    if(!clean.length){
+      it.formIds=[fallbackId];
+    }else if(clean.length>=validFormIdSet.size){
+      it.formIds=[];
+    }else{
+      it.formIds=clean;
+    }
+  });
 }
 export function normFormsState(raw,sheet,customPals=[]){
   const def=makeDefaultFormsState();
@@ -1040,8 +1091,46 @@ export function normFormsState(raw,sheet,customPals=[]){
   }
   let activeFormId=String(raw.activeFormId||'base').trim()||'base';
   if(items.length&&!items.some(f=>f.id===activeFormId)) activeFormId=items[0].id;
-  if(!enabled&&!items.length) return {enabled:false,activeFormId:'base',secTransferMode,items:[]};
-  return {enabled,activeFormId,secTransferMode,items};
+  const baseForm=items.find(f=>f&&(f.isBase||f.id==='base'))||items[0]||null;
+  // Einmalige Migration (Force Overwrite) beim Ausrollen des Patches:
+  // Bestehende Bögen mit mehreren Formen übernehmen bereits vergebenes Potenzial & Training der Grundform auf alle anderen Formen.
+  const alreadyMigrated=raw.potTrSyncMigrated===true;
+  if(items.length>1&&baseForm&&!alreadyMigrated){
+    const srcAttrs=(activeFormId===baseForm.id&&sheet?.attributes)?normFormAttributes(sheet.attributes,baseForm.attributes):baseForm.attributes;
+    copyAttrPot(srcAttrs,baseForm.attributes);
+    copyAttrTr(srcAttrs,baseForm.attributes);
+    items.forEach(f=>{
+      if(!f||f.id===baseForm.id) return;
+      copyAttrPot(srcAttrs,f.attributes);
+      copyAttrTr(srcAttrs,f.attributes);
+    });
+    if(activeFormId!==baseForm.id&&sheet?.attributes){
+      copyAttrPot(srcAttrs,sheet.attributes);
+      copyAttrTr(srcAttrs,sheet.attributes);
+    }
+  }
+  // Reguläre Konsistenz für nicht-getrennte Formen sicherstellen
+  if(items.length>1&&baseForm){
+    const activeForm=items.find(f=>f.id===activeFormId)||baseForm;
+    const potSrc=(activeForm.isBase||!activeForm.separatePot)?(sheet?.attributes||activeForm.attributes):baseForm.attributes;
+    const trSrc=(activeForm.isBase||!activeForm.separateTr)?(sheet?.attributes||activeForm.attributes):baseForm.attributes;
+    copyAttrPot(potSrc,baseForm.attributes);
+    copyAttrTr(trSrc,baseForm.attributes);
+    items.forEach(f=>{
+      if(!f||f.isBase) return;
+      if(!f.separatePot) copyAttrPot(baseForm.attributes,f.attributes);
+      if(!f.separateTr) copyAttrTr(baseForm.attributes,f.attributes);
+    });
+  }
+  if(items.length){
+    const validIds=new Set(items.map(f=>f.id));
+    sanitizePowerFormIdsOnList(sheet?.powers,validIds);
+    sanitizePowerFormIdsOnList(sheet?.augments,validIds);
+    if(baseForm?.powers) sanitizePowerFormIdsOnList(baseForm.powers,validIds);
+    if(baseForm?.augments) sanitizePowerFormIdsOnList(baseForm.augments,validIds);
+  }
+  if(!enabled&&!items.length) return {enabled:false,activeFormId:'base',secTransferMode,potTrSyncMigrated:true,items:[]};
+  return {enabled,activeFormId,secTransferMode,potTrSyncMigrated:true,items};
 }
 export function getBaseForm(sheet=S){
   const items=sheet?.forms?.items;
@@ -1058,14 +1147,91 @@ export function isAlternateFormActive(sheet=S){
   const af=getActiveForm(sheet);
   return Boolean(af&&!af.isBase&&af.id!=='base');
 }
+export function isActiveFormSeparate(field,sheet=S){
+  const t=sheet||S;
+  if(!t?.forms?.enabled) return false;
+  const af=getActiveForm(t);
+  return Boolean(af&&!af.isBase&&af[field]);
+}
+export function hasMultipleForms(sheet=S){
+  const t=sheet||S;
+  return Boolean(t?.forms?.enabled&&Array.isArray(t.forms.items)&&t.forms.items.length>1);
+}
+export function isPowerFormSelectionActive(sheet=S){
+  const t=sheet||S;
+  return Boolean(hasMultipleForms(t)&&!isActiveFormSeparate('separatePowers',t));
+}
+export function getSharedFormPowerTargets(sheet=S){
+  const t=sheet||S;
+  if(!t?.forms?.enabled||!Array.isArray(t.forms.items)) return [];
+  return t.forms.items.filter(f=>f&&(f.isBase||!f.separatePowers));
+}
+export function getEffectivePowerFormIds(item,sheet=S){
+  const t=sheet||S;
+  if(!item||!hasMultipleForms(t)) return null;
+  const items=Array.isArray(t.forms.items)?t.forms.items:[];
+  if(!items.length) return null;
+  if(!Array.isArray(item.formIds)||!item.formIds.length) return null; // null = Alle Formen
+  const validSet=new Set(items.map(f=>f.id));
+  const clean=[...new Set(item.formIds.map(x=>String(x||'').trim()).filter(id=>validSet.has(id)))];
+  if(!clean.length) return [getBaseForm(t)?.id||'base'];
+  if(clean.length>=items.length) return null;
+  return clean;
+}
+export function isPowerAvailableInActiveForm(item,sheet=S,isAug=false){
+  const t=sheet||S;
+  if(!item) return true;
+  if(!hasMultipleForms(t)) return true;
+  const af=getActiveForm(t);
+  if(!af||af.separatePowers) return true;
+  if(isAug&&item.parentPowerId){
+    const par=(t.powers||[]).find(p=>p&&p.id===item.parentPowerId);
+    if(par&&!isPowerAvailableInActiveForm(par,t,false)) return false;
+  }
+  const eff=getEffectivePowerFormIds(item,t);
+  if(!eff) return true;
+  return eff.includes(af.id);
+}
 export function getBaseFormAttributes(sheet=S){
   const t=sheet||S;
   if(t?.forms?.enabled){
     const af=getActiveForm(t);
     const bf=getBaseForm(t);
-    if(af&&!af.isBase&&bf&&bf.attributes) return bf.attributes;
+    if(af&&!af.isBase&&bf&&bf.attributes){
+      if(!af.separateTr&&t.attributes) copyAttrTr(t.attributes,bf.attributes);
+      if(!af.separatePot&&t.attributes) copyAttrPot(t.attributes,bf.attributes);
+      return bf.attributes;
+    }
   }
   return t.attributes;
+}
+export function getBaseFormSkills(sheet=S){
+  const t=sheet||S;
+  if(t?.forms?.enabled){
+    const af=getActiveForm(t);
+    const bf=getBaseForm(t);
+    if(af&&!af.isBase&&af.separateSkills&&bf&&Array.isArray(bf.skills)) return bf.skills;
+  }
+  return Array.isArray(t.skills)?t.skills:[];
+}
+export function getBaseFormPowers(sheet=S){
+  const t=sheet||S;
+  if(t?.forms?.enabled){
+    const af=getActiveForm(t);
+    const bf=getBaseForm(t);
+    if(af&&!af.isBase&&af.separatePowers&&bf&&Array.isArray(bf.powers)){
+      return {
+        powers:bf.powers,
+        augments:Array.isArray(bf.augments)?bf.augments:[],
+        powerSections:Array.isArray(bf.powerSections)?bf.powerSections:[]
+      };
+    }
+  }
+  return {
+    powers:Array.isArray(t.powers)?t.powers:[],
+    augments:Array.isArray(t.augments)?t.augments:[],
+    powerSections:Array.isArray(t.powerSections)?t.powerSections:[]
+  };
 }
 export function syncActiveFormSnapshot(sheet=S){
   const t=sheet||S;
@@ -1075,6 +1241,7 @@ export function syncActiveFormSnapshot(sheet=S){
     t.forms.activeFormId='base';
   }
   const af=getActiveForm(t);
+  const bf=getBaseForm(t);
   if(!af) return;
   const snap=captureSheetFormFields(t);
   af.ancestry=snap.ancestry;
@@ -1097,6 +1264,35 @@ export function syncActiveFormSnapshot(sheet=S){
   }else{
     if(af.useOwnAvatar) af.avatar=snap.avatar;
     if(af.useOwnTheme) af.theme=extractFormAppearance(t.appearance,t.customPalettes||[]);
+  }
+  // Live-Synchronisation für Potenzial & Training in Grundform + alle nicht-getrennten Formen
+  const sharePot=af.isBase||!af.separatePot;
+  const shareTr=af.isBase||!af.separateTr;
+  if(sharePot||shareTr){
+    t.forms.items.forEach(f=>{
+      if(!f||f.id===af.id) return;
+      if(sharePot&&(f.isBase||!f.separatePot)) copyAttrPot(t.attributes,f.attributes);
+      if(shareTr&&(f.isBase||!f.separateTr)) copyAttrTr(t.attributes,f.attributes);
+    });
+  }
+  // Fertigkeiten & Kräfte synchron halten, falls mindestens eine Form getrennte Listen nutzt
+  const anySepSkills=t.forms.items.some(f=>f&&!f.isBase&&f.separateSkills);
+  if(af.separateSkills){
+    af.skills=clone(t.skills||[]);
+    af.skillSections=clone(t.skillSections||[]);
+  }else if(anySepSkills&&bf){
+    bf.skills=clone(t.skills||[]);
+    bf.skillSections=clone(t.skillSections||[]);
+  }
+  const anySepPowers=t.forms.items.some(f=>f&&!f.isBase&&f.separatePowers);
+  if(af.separatePowers){
+    af.powers=clone(t.powers||[]);
+    af.augments=clone(t.augments||[]);
+    af.powerSections=clone(t.powerSections||[]);
+  }else if(anySepPowers&&bf){
+    bf.powers=clone(t.powers||[]);
+    bf.augments=clone(t.augments||[]);
+    bf.powerSections=clone(t.powerSections||[]);
   }
 }
 
@@ -1748,7 +1944,7 @@ export function applyPwReadWidthCss(key=UI?.pwReadWidth||'normal'){
   try{document.documentElement.style.setProperty('--pw-view-max-w',p.css);}catch(_){}
 }
 export const pwQuickKey=(kind,id)=>`${kind==='augment'?'augment':'power'}:${id}`;
-export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,infoTab:'dice',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
+export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,infoTab:'dice',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
 applyPwReadWidthCss(UI.pwReadWidth);
 export function setPwReadWidth(key){
   const p=PW_READ_WIDTH_PRESETS.find(x=>x.k===key)||PW_READ_WIDTH_PRESETS[1];
@@ -2620,7 +2816,8 @@ export function normPwEntry(raw,isAug){
   const fxXferList=Array.isArray(raw?.fxXferList)&&raw.fxXferList.length
     ? normXferList(raw.fxXferList)
     : (raw?.fxXferOn ? [normXferEntry({id:'legacy_xfer',kind:raw.fxXferKind==='dis'?'dis':'adv',scope:raw.fxXferScope||'all',attrKey:raw.fxXferAttr||'',skillId:raw.fxXferSkillId||'',n:Math.max(1,toInt(raw.fxXferN,1)),situativ:Boolean(raw.fxXferSituativ),sitLabel:String(raw.fxXferSitLabel||''),durMode:'',durN:1})].filter(Boolean) : []);
-  return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,badgeColor:badgeCol,badgeIcon:badgeIco,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,artManual:Boolean(raw?.artManual),actionSubs,tags,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,bldSkCnt,bldSkKind,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldArmorKind,bldArmorAmt,bldArmorAll,bldArmorZones,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,extraRolls,boxH:bh,fxAoE,fxHealOn,fxHealEffects,fxHealAskAmt,fxHealOverMax,fxSelfStatuses,fxStatusSpecs,fxXferList};
+  const formIds=Array.isArray(raw?.formIds)?[...new Set(raw.formIds.map(x=>String(x||'').trim()).filter(Boolean))]:[];
+  return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,badgeColor:badgeCol,badgeIcon:badgeIco,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,artManual:Boolean(raw?.artManual),actionSubs,tags,formIds,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,bldSkCnt,bldSkKind,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldArmorKind,bldArmorAmt,bldArmorAll,bldArmorZones,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,extraRolls,boxH:bh,fxAoE,fxHealOn,fxHealEffects,fxHealAskAmt,fxHealOverMax,fxSelfStatuses,fxStatusSpecs,fxXferList};
 }
 
 function normalizeSheetObject(raw, { isForeign = false } = {}){
