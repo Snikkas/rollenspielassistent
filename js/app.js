@@ -8515,7 +8515,11 @@ document.addEventListener('change',e=>{
     addEqTagToItem(kind,id,el.value);
     return;
   }
-  if(el.id==='fileAvatar'&&el.files[0]){const ctx=getImgMenuContext('avatar','');compressImg(el.files[0],ctx.maxDim,ctx.quality,url=>applyImgUrlForContext(ctx,url,false));el.value='';return;}
+  if(el.id==='fileAvatar'&&el.files[0]){
+    const ctx=UI.imgTargetKind==='formAvatar'?getImgMenuContext('formAvatar',UI.imgTargetId):getImgMenuContext('avatar','');
+    if(ctx) compressImg(el.files[0],ctx.maxDim,ctx.quality,url=>applyImgUrlForContext(ctx,url,false));
+    el.value='';return;
+  }
   if(el.id==='fileBg'&&el.files[0]){const ctx=getImgMenuContext('bg','');compressImg(el.files[0],ctx.maxDim,ctx.quality,url=>applyImgUrlForContext(ctx,url,false));el.value='';return;}
   if(el.id==='fileItemImg'&&el.files[0]){
     const ctx=getImgMenuContext(UI.imgTargetKind,UI.imgTargetId);
