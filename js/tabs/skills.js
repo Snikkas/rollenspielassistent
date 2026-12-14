@@ -8,7 +8,7 @@ import {
   hooks
 } from '../ui-hooks.js';
 import {
-  openCtxMenu, toast, logChron, save, getWeaponSubtype, S, D, isMobileLayout, UI
+  openCtxMenu, toast, logChron, save, getWeaponSubtype, isActiveFormSeparate, getActiveForm, S, D, isMobileLayout, UI
 } from '../state.js';
 import {
   calcActiveMods, getAdvDisForContext, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, calcAutoSkCost, calcSkCost, calcProg, fmtAdvSrcLines, getAttrCol, getAttrTot, getSkAutoBonus, hasSkBonusOvr, getSkBonus, evalEqStatVal
@@ -647,10 +647,13 @@ export function tplSkills(){
     ${!allCompact?`<button type="button" data-action="add-sk-section" class="btn py-1 px-2 text-xs bg-acc-soft bdr-acc text-acc">+ Sektion</button>`:''}
   </div>`;
 
+  const sepSkForm=isActiveFormSeparate('separateSkills',S)?getActiveForm(S):null;
+  const sepSkBadgeHtml=sepSkForm?`<span class="px-2 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[11px] font-extrabold cursor-help shrink-0" data-tip="Diese Form nutzt getrennte Fertigkeiten (Overwrite). SP &amp; Chronik bleiben bei der Grundform.">${esc(sepSkForm.icon||'🦋')} ${esc(sepSkForm.name)} (Getrennt)</span>`:'';
+
   const addFormHtml=!allCompact?`<section class="card !py-2.5 !px-3 space-y-2">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
-        <h2 class="text-sm sm:text-base font-extrabold cursor-help" data-tip="Live synchron mit der Steigerungschronik.\nErstelle Sektionen, passe Fensterbreiten am rechten Rand oder über ⚙️ an und wechsle pro Fenster zwischen Kompakt/Ansicht und Bearbeitung.">Fertigkeiten</h2>
+        <h2 class="text-sm sm:text-base font-extrabold cursor-help" data-tip="Live synchron mit der Steigerungschronik.\nErstelle Sektionen, passe Fensterbreiten am rechten Rand oder über ⚙️ an und wechsle pro Fenster zwischen Kompakt/Ansicht und Bearbeitung.">Fertigkeiten</h2>${sepSkBadgeHtml}
         <span class="text-xs t-mut">Aktuelle Kosten: <strong id="skSummaryHdr" class="text-acc tabular">${P.skSp} SP${P.skMsp?` + ${P.skMsp} MsP`:''}</strong></span>
       </div>
     </div>

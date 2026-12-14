@@ -8,7 +8,7 @@ import {
   hooks
 } from '../ui-hooks.js';
 import {
-  openCtxMenu, toast, save, getPwTermTip, isReservedPwTerm, getPwTierKey, getSheetDmgTypeList, getSheetMlpDmgTypeList, getPowerRollCount, getPowerRollAt, setPowerRollAt, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, S, D, isMobileLayout, pwQuickKey, UI
+  openCtxMenu, toast, save, getPwTermTip, isReservedPwTerm, getPwTierKey, getSheetDmgTypeList, getSheetMlpDmgTypeList, getPowerRollCount, getPowerRollAt, setPowerRollAt, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, isPowerFormSelectionActive, isPowerAvailableInActiveForm, isActiveFormSeparate, getActiveForm, getEffectivePowerFormIds, S, D, isMobileLayout, pwQuickKey, UI
 } from '../state.js';
 import {
   getStatusEffValues, getAvailableUseResources, getActivePwUseCosts, formatPwUseCosts, getReservablePwCosts, getStatGroups, getDynVarGroups, buildDynFormulaSpec, getDynPresetSelectVal, getPwBuilderToken, SIT_SCOPE_LABELS, evalDynamicFormula, extractDynamicFormulas, renderDynamicRtfHtml, parseStatusTokens, getAllParsedEffectChips, calcActiveMods, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, getGroupMspInfo, calcProg, getPwSecOptionsFlat, getResLabel, getSecCol, getBstBase, getEffBst, findPwItem, getLinkedAugs, getUnlinkedAugs, getValidPwSecId, getUnlinkedAugsInSec, getRootUnlinkedAugs, getPowerActionRollMeta, getAttrTot, getSkBonus
@@ -25,6 +25,9 @@ import {
 import {
   getTabLayout, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid, syncSectionOrderToLayout, isPinnedOnDashboard, toggleDashboardPin
 } from '../widgets.js';
+import {
+  renderPowerFormsBadgeHtml, openPowerFormsMenu
+} from '../forms.js';
 
 export function renderPwCostSelect(kind,it){
   const c=calcPwCost(it), gi=getGroupMspInfo(kind,it);
@@ -317,6 +320,17 @@ export function openPwCardMenu(anchorEl,kind,id,forceOpen=false){
         onClick:()=>{openPwCardSecPicker(anchorEl,'augment',id);}
       });
     }
+    items.push({sep:true});
+  }
+  if(isPowerFormSelectionActive(S)&&!(isAug&&it.parentPowerId)){
+    const effForms=getEffectivePowerFormIds(it,S);
+    const formBadge=effForms?`${effForms.length} Form${effForms.length===1?'':'en'}`:'Alle';
+    items.push({
+      icon:'🦋',
+      label:'Formen-Verfügbarkeit…',
+      badge:formBadge,
+      onClick:()=>{openPowerFormsMenu(anchorEl,kind,id,true);}
+    });
     items.push({sep:true});
   }
   items.push({type:'label',label:'Darstellung & Kosten'});
@@ -866,12 +880,18 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
   const costPillHtml=`<span class="pill cursor-default text-[11px] py-0.5 px-2 tabular shrink-0">${c.sp} SP${c.msp?` + ${c.msp} MsP`:''}</span>`;
   const spendSlot = pwSpendSlot(canSpendPw, kind, it.id, hasUseCost ? esc(costSummary) : 'Einsetzen', hasUseCost ? `Einsatzkosten (${esc(costSummary)}) abziehen` : 'Effekte / Status aktivieren', Boolean(pwRollMeta));
   const quickDoneBtnHtml=opts.isQuickEdit?`<button type="button" data-action="close-pw-quick-edit" data-kind="${kind}" data-id="${it.id}" data-tip="Einzelbearbeitung beenden und zurück in die kompakte Ansicht klappen" class="btn btn-ok h-9 px-2.5 text-xs font-extrabold shrink-0">Fertig</button>`:'';
+  const pwAvailInForm=isPowerAvailableInActiveForm(it,S,isAug);
+  const actFormObj=!pwAvailInForm?getActiveForm(S):null;
+  const offFormBadgeHtml=!pwAvailInForm?`<span data-tip="${esc(`Diese ${isAug?'Augment-Karte':'Kraft'} ist in der aktiven Form „${actFormObj?.name||'Form'}“ nicht verfügbar (Effekte & Mods sind inaktiv).`)}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-300 text-[10px] font-extrabold shrink-0">🚫 Nicht in ${esc(actFormObj?.name||'Form')}</span>`:'';
+  const pwFormsBtnCompact=renderPowerFormsBadgeHtml(it,kind,{compact:true});
+  const pwFormsBtnFull=renderPowerFormsBadgeHtml(it,kind);
+  const offFormCardCls=!pwAvailInForm?' opacity-65 border-dashed':'';
   const hdrRight=`<div class="flex flex-wrap md:flex-nowrap items-center justify-end gap-1 min-w-0 w-full md:w-auto md:shrink-0 md:ml-auto">
     ${quickDoneBtnHtml}${rollSlot}${spendSlot}${pwIconSlot(lockBtn)}${pwIconSlot('')}<button type="button" data-action="open-pw-card-menu" data-kind="${kind}" data-id="${it.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Aktionen für ${esc(it.name||(isAug?'Augment':'Kraft'))}" data-tip="Sortieren, Farben, Zuordnung, Duplizieren, Export, Kosten &amp; Löschen" class="btn h-9 w-9 p-0 text-base font-black shrink-0">⋮</button>
   </div>`;
 
   if(it.collapsed){
-    return `<div ${isAug?`data-aug-card="${it.id}"`:""} class="card py-2 px-2.5 sm:px-3 min-w-0 max-w-full ${isAug?'border-amber-500/45 max-w-4xl':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}" ${winStyle}><div class="flex flex-col md:flex-row md:items-center gap-1.5 md:gap-2 min-w-0">${hdrLeft}<span class="hidden lg:inline-flex items-center gap-1 shrink-0">${tierBadgeHtml}${artBadgeHtml}${costPillHtml}</span>${hdrRight}</div></div>`;
+    return `<div ${isAug?`data-aug-card="${it.id}"`:""} class="card py-2 px-2.5 sm:px-3 min-w-0 max-w-full ${isAug?'border-amber-500/45 max-w-4xl':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}><div class="flex flex-col md:flex-row md:items-center gap-1.5 md:gap-2 min-w-0">${hdrLeft}${offFormBadgeHtml}${pwFormsBtnCompact}<span class="hidden lg:inline-flex items-center gap-1 shrink-0">${tierBadgeHtml}${artBadgeHtml}${costPillHtml}</span>${hdrRight}</div></div>`;
   }
 
   const statGroups=Array.isArray(opts.statGroups)?opts.statGroups:getStatGroups();
@@ -899,16 +919,19 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
   const canChooseSec=(!isAug||!linkedParent)&&S.powerSections.length>0;
   const flatSecs=canChooseSec?(Array.isArray(opts.flatSecs)?opts.flatSecs:getPwSecOptionsFlat()):[];
   const curSecId=canChooseSec?getValidPwSecId(it.sectionId):'';
-  const secSelectBarHtml=canChooseSec?`<div class="flex flex-wrap items-center gap-2 text-xs">
-      <label class="font-bold t-mut shrink-0">📁 Sektion</label>
-      <select ${isAug?`data-aug-sec-sel="${it.id}"`:`data-pw-sec-sel="${it.id}"`} class="inp py-1 px-2 text-xs font-semibold flex-1 min-w-0 sm:max-w-xs">
-        <option value="">📁 Keine Sektion / Allgemein</option>
-        ${flatSecs.map(fs=>`<option value="${esc(fs.id)}" ${curSecId===fs.id?'selected':''}>${'↳ '.repeat(Math.min(3,fs.depth))}📁 ${esc(fs.name)}</option>`).join('')}
-      </select>
+  const secAndFormsBarHtml=(canChooseSec||pwFormsBtnFull||offFormBadgeHtml)?`<div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      ${canChooseSec?`<div class="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+        <label class="font-bold t-mut shrink-0">📁 Sektion</label>
+        <select ${isAug?`data-aug-sec-sel="${it.id}"`:`data-pw-sec-sel="${it.id}"`} class="inp py-1 px-2 text-xs font-semibold flex-1 min-w-0 sm:max-w-xs">
+          <option value="">📁 Keine Sektion / Allgemein</option>
+          ${flatSecs.map(fs=>`<option value="${esc(fs.id)}" ${curSecId===fs.id?'selected':''}>${'↳ '.repeat(Math.min(3,fs.depth))}📁 ${esc(fs.name)}</option>`).join('')}
+        </select>
+      </div>`:'<div></div>'}
+      ${(pwFormsBtnFull||offFormBadgeHtml)?`<div class="flex flex-wrap items-center gap-1.5 shrink-0">${offFormBadgeHtml}${pwFormsBtnFull}</div>`:''}
     </div>`:'';
-  return `<div data-fx-anchor="${kind}:${it.id}" ${isAug?`data-aug-card="${it.id}"`:""} class="card space-y-3 min-w-0 max-w-full ${isAug?'border-amber-500/45':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}" ${winStyle}>
+  return `<div data-fx-anchor="${kind}:${it.id}" ${isAug?`data-aug-card="${it.id}"`:""} class="card space-y-3 min-w-0 max-w-full ${isAug?'border-amber-500/45':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}>
     <div class="flex flex-col md:flex-row md:items-center gap-2 border-b bdr-line pb-2 min-w-0">${hdrLeft}<span class="hidden lg:inline-flex items-center gap-1 shrink-0">${tierBadgeHtml}${artBadgeHtml}${costPillHtml}</span>${hdrRight}</div>
-    ${secSelectBarHtml}
+    ${secAndFormsBarHtml}
     <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs min-w-0">
       <div class="md:col-span-4"><label class="font-bold t-mut block mb-1">Voraussetzungen</label><input data-pwf="${kind}:${it.id}:req" type="text" value="${esc(it.req)}" placeholder="z.B. ST 30..." class="inp w-full"/></div>
       <div class="md:col-span-4">
@@ -1087,6 +1110,11 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
   const reserveBtnHtml=(isReserved||reservableCosts.length>0)?`<button type="button" data-action="toggle-reserve-pw" data-kind="${kind}" data-id="${it.id}" data-tip="${isReserved?`Reserviert: ${esc(resTxt)}. Tippen hebt auf.`:`Reservieren: ${esc(resTxt)}`}" aria-label="${isReserved?'Reservierung aufheben':'Reservieren'}" class="btn h-9 w-9 p-0 text-xs ${isReserved?'bg-amber-500/25 border-amber-400 text-amber-300':''}">🔒</button>`:'';
   const editBtnHtml=`<button type="button" data-action="open-pw-quick-edit" data-kind="${kind}" data-id="${it.id}" data-tip="Diese Karte direkt bearbeiten" aria-label="${esc(dispName||(isAug?'Augment':'Kraft'))} bearbeiten" class="btn h-9 w-9 p-0 text-xs">✏️</button>`;
   const menuBtnHtml=`<button type="button" data-action="open-pw-card-menu" data-kind="${kind}" data-id="${it.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Aktionen für ${esc(dispName||(isAug?'Augment':'Kraft'))}" data-tip="Farben, Zuordnung, Duplizieren, Export, Kosten &amp; Löschen" class="btn h-9 w-9 p-0 text-sm font-black">⋮</button>`;
+  const pwAvailInForm=isPowerAvailableInActiveForm(it,S,isAug);
+  const actFormObj=!pwAvailInForm?getActiveForm(S):null;
+  const offFormBadgeHtml=!pwAvailInForm?`<span data-tip="${esc(`Diese ${isAug?'Augment-Karte':'Kraft'} ist in der aktiven Form „${actFormObj?.name||'Form'}“ nicht verfügbar (Effekte & Mods sind inaktiv).`)}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-300 text-[10px] font-extrabold shrink-0">🚫 Nicht in ${esc(actFormObj?.name||'Form')}</span>`:'';
+  const pwFormsBtnCompact=renderPowerFormsBadgeHtml(it,kind,{compact:true});
+  const offFormCardCls=!pwAvailInForm?' opacity-65 border-dashed':'';
   const headerRow=`<div class="flex flex-col md:flex-row md:items-center gap-1.5 md:gap-2 min-w-0">
     <div class="flex items-center gap-1.5 min-w-0 flex-1">
       <button type="button" data-action="toggle-pw-collapse" data-kind="${kind}" data-id="${it.id}" data-tip="${it.collapsed?'Ausklappen':'Einklappen (nur Kopfzeile anzeigen)'}" aria-label="${it.collapsed?'Ausklappen':'Einklappen'}" aria-expanded="${!it.collapsed}" class="btn w-9 h-9 p-0 text-xs font-black shrink-0">${it.collapsed?'▸':'▾'}</button>
@@ -1094,13 +1122,13 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
       <button type="button" data-action="toggle-pw-collapse" data-kind="${kind}" data-id="${it.id}" class="flex-1 min-w-0 text-left flex flex-wrap items-center gap-x-1.5 gap-y-0.5 py-1 cursor-pointer">
         ${renderItemBadgeHtml(it,{compact:true})}
         <span class="font-extrabold text-sm sm:text-[15px] leading-tight truncate min-w-0 max-w-full ${dispName?'':'t-mut italic font-semibold'}" ${dispName?colStyle:''}>${dispName?esc(dispName):(isAug?'Unbenanntes Augment':'Unbenannte Kraft')}</span>
-        ${parentBadgeHtml}${viaParentBadgeHtml}
+        ${parentBadgeHtml}${viaParentBadgeHtml}${offFormBadgeHtml}
       </button>
     </div>
-    <div class="flex flex-wrap md:flex-nowrap items-center justify-end gap-1 min-w-0 w-full md:w-auto md:shrink-0 md:ml-auto">${rollSlot}${spendSlot}${pwIconSlot(reserveBtnHtml)}${pwIconSlot(editBtnHtml)}${pwIconSlot(menuBtnHtml)}</div>
+    <div class="flex flex-wrap md:flex-nowrap items-center justify-end gap-1 min-w-0 w-full md:w-auto md:shrink-0 md:ml-auto">${it.collapsed&&pwFormsBtnCompact?pwFormsBtnCompact:''}${rollSlot}${spendSlot}${pwIconSlot(reserveBtnHtml)}${pwIconSlot(editBtnHtml)}${pwIconSlot(menuBtnHtml)}</div>
   </div>`;
   if(it.collapsed){
-    return `<div ${isAug?`data-aug-card="${it.id}"`:''} class="card py-1.5 px-2.5 sm:px-3 min-w-0 max-w-full ${isAug?'border-amber-500/45':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}" ${winStyle}>${headerRow}</div>`;
+    return `<div ${isAug?`data-aug-card="${it.id}"`:''} class="card py-1.5 px-2.5 sm:px-3 min-w-0 max-w-full ${isAug?'border-amber-500/45':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}>${headerRow}</div>`;
   }
   const curArtTip=getPwTermTip(it.art);
   const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
@@ -1112,8 +1140,8 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
   itemTags.forEach(tg=>{const tip=getPwTermTip(tg);metaPills.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-black/20 t-mut ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(tg)}</span>`);});
   const costBadgeHtml=hasUseCost?`<span class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-black border border-amber-400/60 bg-amber-500/15 text-amber-300 tabular shrink-0" data-tip="Einsatzkosten">⚡ ${esc(costSummary)}</span>`:'';
   const fxBadgeHtml=renderPwFxBadge(it);
-  const hasMeta=metaPills.length>0||Boolean(costBadgeHtml)||Boolean(fxBadgeHtml);
-  const metaRow=hasMeta?`<div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t bdr-line min-w-0"><div class="flex flex-wrap items-center gap-1 min-w-0">${metaPills.join('')}${fxBadgeHtml}</div>${costBadgeHtml}</div>`:'';
+  const hasMeta=metaPills.length>0||Boolean(costBadgeHtml)||Boolean(fxBadgeHtml)||Boolean(pwFormsBtnCompact);
+  const metaRow=hasMeta?`<div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t bdr-line min-w-0"><div class="flex flex-wrap items-center gap-1 min-w-0">${metaPills.join('')}${fxBadgeHtml}${pwFormsBtnCompact}</div>${costBadgeHtml}</div>`:'';
   const actionRollViewStrip=pwRollMeta?renderPwActionRollViewStrip(kind,it,pwRollMeta):'';
   const hasDesc=Boolean(stripHtml(it.desc).trim());
   const hasEffects=Boolean(stripHtml(it.effects).trim());
@@ -1138,7 +1166,7 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
   const rulesIsBlock=hasRules&&/<(ul|ol|div|p|h1|h2|h3|br)\b/i.test(rulesHtml);
   const rulesRow=hasRules?`<div class="text-[11px] leading-snug min-w-0 break-words pw-view-text${(hasDesc||hasEffects)?' pt-1 border-t border-white/10':''} t-mut"><span class="font-extrabold text-acc mr-1">Zusatzinfos:</span>${rulesIsBlock?`<div data-pw-view-rtf="${kind}:${it.id}:rules" class="rtf-box cursor-auto mt-0.5">${rulesHtml}</div>`:`<span data-pw-view-rtf="${kind}:${it.id}:rules" class="rtf-box cursor-auto">${rulesHtml}</span>`}</div>`:'';
   const hasBody=hasDesc||hasEffects||hasRules;
-  return `<div data-fx-anchor="${kind}:${it.id}" ${isAug?`data-aug-card="${it.id}"`:''} class="card py-2 px-2.5 sm:px-3 space-y-1.5 min-w-0 max-w-full ${isAug?'border-amber-500/45':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}" ${winStyle}>
+  return `<div data-fx-anchor="${kind}:${it.id}" ${isAug?`data-aug-card="${it.id}"`:''} class="card py-2 px-2.5 sm:px-3 space-y-1.5 min-w-0 max-w-full ${isAug?'border-amber-500/45':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}>
     ${headerRow}
     ${metaRow}
     ${actionRollViewStrip}
@@ -1153,13 +1181,19 @@ export function renderPwItem(kind,it,idx,listLen,opts={}){
   return renderPwViewCard(kind,it,idx,listLen,opts);
 }
 
+export const isPwVisibleForForm=(it,kind='power')=>{
+  if(!it) return false;
+  if(UI.pwShowAllForms) return true;
+  return isPowerAvailableInActiveForm(it,S,kind==='augment');
+};
 export const getPwFilterCnt=()=>(UI.pwFilterTypes?.length||0)+(UI.pwFilterArts?.length||0)+(UI.pwFilterActionSubs?.length||0)+(UI.pwFilterTiers?.length||0)+(UI.pwFilterTags?.length||0);
 export const hasActivePwFilter=()=>getPwFilterCnt()>0;
 export const isOnlyPowersFilter=()=>Array.isArray(UI.pwFilterTypes)&&UI.pwFilterTypes.length===1&&UI.pwFilterTypes[0]==='power';
 export const isOnlyAugsFilter=()=>Array.isArray(UI.pwFilterTypes)&&UI.pwFilterTypes.length===1&&UI.pwFilterTypes[0]==='augment';
 export function matchesPwItemFilter(it,kind){
-  if(!hasActivePwFilter()) return true;
   const itemKind=kind||(S.augments.includes(it)?'augment':'power');
+  if(!isPwVisibleForForm(it,itemKind)) return false;
+  if(!hasActivePwFilter()) return true;
   const hasTypes=(UI.pwFilterTypes?.length||0)>0;
   if(hasTypes&&!UI.pwFilterTypes.includes(itemKind)) return false;
   const hasArts=(UI.pwFilterArts?.length||0)>0;
@@ -1182,6 +1216,7 @@ export function matchesPwItemFilter(it,kind){
   return Boolean(matchArt||matchAsub||matchTier||matchTag);
 }
 export function matchesPwGroupFilter(p){
+  if(!isPwVisibleForForm(p,'power')) return false;
   if(!hasActivePwFilter()) return true;
   return matchesPwItemFilter(p,'power')||getLinkedAugs(p.id).some(ag=>matchesPwItemFilter(ag,'augment'));
 }
@@ -1190,9 +1225,9 @@ export function renderPwGroupList(pwArr,pwCtx={}){
   const fAct=hasActivePwFilter();
   const onlyPw=isOnlyPowersFilter();
   const isView=pwCtx.viewMode!==undefined?Boolean(pwCtx.viewMode):(UI.pwMode!=='edit');
-  return pwArr.map((p,i)=>{
+  return pwArr.filter(p=>isPwVisibleForForm(p,'power')).map((p,i,visArr)=>{
     const pMatches=!fAct||matchesPwItemFilter(p,'power');
-    const allLinked=getLinkedAugs(p.id);
+    const allLinked=getLinkedAugs(p.id).filter(ag=>isPwVisibleForForm(ag,'augment'));
     let linked;
     if(!fAct){
       linked=allLinked;
@@ -1208,13 +1243,24 @@ export function renderPwGroupList(pwArr,pwCtx={}){
     if(!pMatches){
       return `<div data-pw-group="${p.id}" class="${spCls} min-w-0 max-w-full">${linked.map((ag,ai)=>renderPwItem('augment',ag,ai,linked.length,{...pwCtx,showParentBadge:true})).join('')}</div>`;
     }
-    return `<div data-pw-group="${p.id}" class="${spCls} min-w-0 max-w-full">${renderPwItem('power',p,i,pwArr.length,pwCtx)}${linked.length?`<div class="pl-2 sm:pl-6 border-l-2 border-amber-500/45 ${spCls} min-w-0 max-w-full">${linked.map((ag,ai)=>{
+    return `<div data-pw-group="${p.id}" class="${spCls} min-w-0 max-w-full">${renderPwItem('power',p,i,visArr.length,pwCtx)}${linked.length?`<div class="pl-2 sm:pl-6 border-l-2 border-amber-500/45 ${spCls} min-w-0 max-w-full">${linked.map((ag,ai)=>{
       const viaParent=fAct&&!matchesPwItemFilter(ag,'augment');
       return renderPwItem('augment',ag,ai,linked.length,{...pwCtx,viaParentPower:viaParent});
     }).join('')}</div>`:''}</div>`;
   }).filter(Boolean).join('');
 }
 
+export function secHasVisiblePowersForForm(secId){
+  const rawP=S.powers.filter(p=>p.sectionId===secId);
+  const rawA=getUnlinkedAugsInSec(secId);
+  const childSecs=S.powerSections.filter(s=>(s.parentSectionId||'')===secId);
+  const hasVisibleHere=rawP.some(p=>isPwVisibleForForm(p,'power'))||rawA.some(ag=>isPwVisibleForForm(ag,'augment'));
+  if(hasVisibleHere) return true;
+  if(childSecs.some(cs=>secHasVisiblePowersForForm(cs.id))) return true;
+  // Genuinely empty section (no powers/augments/children at all) stays visible so user can add powers to it
+  if(rawP.length===0&&rawA.length===0&&childSecs.length===0) return true;
+  return false;
+}
 export function secHasFilteredPowers(secId){
   if(S.powers.filter(p=>p.sectionId===secId).some(matchesPwGroupFilter)) return true;
   if(getUnlinkedAugsInSec(secId).some(ag=>matchesPwItemFilter(ag,'augment'))) return true;
@@ -1409,11 +1455,13 @@ export function openPwSecMenu(anchorEl,secId,forceOpen=false){
 }
 
 export function renderPwSection(sec,sIdx,sibLen=1,depth=0,pwCtx={}){
-  const allSecPowers=S.powers.filter(p=>p.sectionId===sec.id), fAct=hasActivePwFilter(), secPowers=fAct?allSecPowers.filter(matchesPwGroupFilter):allSecPowers;
-  const allSecFreeAugs=getUnlinkedAugsInSec(sec.id), secFreeAugs=fAct?allSecFreeAugs.filter(ag=>matchesPwItemFilter(ag,'augment')):allSecFreeAugs;
+  const fAct=hasActivePwFilter();
   if(fAct&&!secHasFilteredPowers(sec.id)) return '';
+  if(!fAct&&!secHasVisiblePowersForForm(sec.id)) return '';
+  const allSecPowers=S.powers.filter(p=>p.sectionId===sec.id&&isPwVisibleForForm(p,'power')), secPowers=fAct?allSecPowers.filter(matchesPwGroupFilter):allSecPowers;
+  const allSecFreeAugs=getUnlinkedAugsInSec(sec.id).filter(ag=>isPwVisibleForForm(ag,'augment')), secFreeAugs=fAct?allSecFreeAugs.filter(ag=>matchesPwItemFilter(ag,'augment')):allSecFreeAugs;
   const rawChildSecs=S.powerSections.filter(s=>(s.parentSectionId||'')===sec.id);
-  const childSecs=fAct?rawChildSecs.filter(cs=>secHasFilteredPowers(cs.id)):rawChildSecs;
+  const childSecs=fAct?rawChildSecs.filter(cs=>secHasFilteredPowers(cs.id)):rawChildSecs.filter(cs=>secHasVisiblePowersForForm(cs.id));
   const colStyle=sec.color?`style="color:${esc(sec.color)}"`:'', winStyle=cardColorStyle(sec);
   const showBody=!sec.collapsed||fAct;
   const secDirectPwCnt=fAct?allSecPowers.filter(p=>matchesPwItemFilter(p,'power')).length:allSecPowers.length;
@@ -1461,14 +1509,30 @@ export function tplPowers(){
     flatSecs:getPwSecOptionsFlat()
   };
   const onlyPw=isOnlyPowersFilter(), onlyAugs=isOnlyAugsFilter();
-  const allUnlinked=getUnlinkedAugs(), unlinked=fAct?allUnlinked.filter(ag=>matchesPwItemFilter(ag,'augment')):allUnlinked;
-  const allRootUnlinked=getRootUnlinkedAugs(), rootUnlinked=fAct?allRootUnlinked.filter(ag=>matchesPwItemFilter(ag,'augment')):allRootUnlinked;
-  const allUnsecPowers=S.powers.filter(p=>!p.sectionId||!S.powerSections.some(s=>s.id===p.sectionId)), unsecPowers=fAct?allUnsecPowers.filter(matchesPwGroupFilter):allUnsecPowers;
+  const pwFormSelAct=isPowerFormSelectionActive(S);
+  const sepPwForm=isActiveFormSeparate('separatePowers',S)?getActiveForm(S):null;
+  const actForm=pwFormSelAct?getActiveForm(S):null;
+  const hiddenByFormPwCnt=pwFormSelAct?S.powers.filter(p=>!isPowerAvailableInActiveForm(p,S,false)).length:0;
+  const hiddenByFormAugCnt=pwFormSelAct?getUnlinkedAugs().filter(ag=>!isPowerAvailableInActiveForm(ag,S,true)).length:0;
+  const hiddenByFormTotal=hiddenByFormPwCnt+hiddenByFormAugCnt;
+  const allUnlinked=getUnlinkedAugs().filter(ag=>isPwVisibleForForm(ag,'augment')), unlinked=fAct?allUnlinked.filter(ag=>matchesPwItemFilter(ag,'augment')):allUnlinked;
+  const allRootUnlinked=getRootUnlinkedAugs().filter(ag=>isPwVisibleForForm(ag,'augment')), rootUnlinked=fAct?allRootUnlinked.filter(ag=>matchesPwItemFilter(ag,'augment')):allRootUnlinked;
+  const allUnsecPowers=S.powers.filter(p=>(!p.sectionId||!S.powerSections.some(s=>s.id===p.sectionId))&&isPwVisibleForForm(p,'power')), unsecPowers=fAct?allUnsecPowers.filter(matchesPwGroupFilter):allUnsecPowers;
   const hasAny=S.powers.length>0||S.augments.length>0||S.powerSections.length>0;
   const allPwTags=sortAlpha([...(S.pwTagList||DEF_PW_TAGS),...S.powers.flatMap(p=>p.tags||[]),...S.augments.flatMap(a=>a.tags||[])].filter(t=>!isReservedPwTerm(t)));
-  const matchedPwCnt=fAct?S.powers.filter(p=>matchesPwItemFilter(p,'power')).length:S.powers.length;
-  const matchedAugCnt=fAct?S.augments.filter(ag=>matchesPwItemFilter(ag,'augment')).length:S.augments.length;
+  const visPowersAll=S.powers.filter(p=>isPwVisibleForForm(p,'power'));
+  const visAugsAll=S.augments.filter(ag=>isPwVisibleForForm(ag,'augment'));
+  const matchedPwCnt=fAct?visPowersAll.filter(p=>matchesPwItemFilter(p,'power')).length:visPowersAll.length;
+  const matchedAugCnt=fAct?visAugsAll.filter(ag=>matchesPwItemFilter(ag,'augment')).length:visAugsAll.length;
   const totalMatchedCnt=matchedPwCnt+matchedAugCnt;
+  const formFilterBarHtml=pwFormSelAct&&(hiddenByFormTotal>0||UI.pwShowAllForms)?`<div class="subcard p-2 border ${UI.pwShowAllForms?'border-amber-400/60 bg-amber-500/12':'border-sky-400/50 bg-sky-500/10'} flex flex-wrap items-center justify-between gap-2 text-xs min-w-0 max-w-full">
+    <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+      <span class="font-extrabold ${UI.pwShowAllForms?'text-amber-300':'text-sky-200'}">${UI.pwShowAllForms
+        ?`👁️ Alle Formen eingeblendet (${hiddenByFormTotal} davon nicht in „${esc(actForm?.name||'Form')}“ aktiv – Mods bleiben inaktiv)`
+        :`${esc(actForm?.icon||'🦋')} Form „${esc(actForm?.name||'Form')}“: ${hiddenByFormTotal} ${hiddenByFormTotal===1?'Kraft/Augment':'Kräfte/Augmente'} anderer Formen ausgeblendet`}</span>
+    </div>
+    <button type="button" data-action="toggle-pw-show-all-forms" class="btn py-0.5 px-2.5 text-[11px] font-extrabold shrink-0 ${UI.pwShowAllForms?'border-amber-400/60 bg-amber-500/20 text-amber-100':'border-sky-400/60 bg-sky-500/20 text-sky-100'}">${UI.pwShowAllForms?`🦋 Nur „${esc(actForm?.name||'Form')}“`:'👁️ Alle Formen anzeigen'}</button>
+  </div>`:'';
   const activeTagsHtml=fAct?`<div class="subcard p-2.5 border bdr-acc bg-acc-soft/30 flex flex-wrap items-center justify-between gap-2 text-xs min-w-0 max-w-full">
     <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
       <span class="font-extrabold text-acc">🎯 Aktiver Filter (${totalMatchedCnt} ${totalMatchedCnt===1?'Treffer':'Treffer'}):</span>
@@ -1547,6 +1611,7 @@ export function tplPowers(){
       const sec=S.powerSections.find(s=>s.id===secId);
       if(!sec) return '';
       if(fAct&&!secHasFilteredPowers(sec.id)) return '';
+      if(!fAct&&!secHasVisiblePowersForForm(sec.id)) return '';
       return renderPwSection(sec,0,1,0,ctx);
     }
     if(item.id==='pw_unsec'){
@@ -1588,10 +1653,12 @@ export function tplPowers(){
     <span class="px-1.5 text-[10px] font-extrabold t-mut select-none">↔ Breite:</span>
     ${PW_READ_WIDTH_PRESETS.map(p=>`<button type="button" data-action="set-pw-read-width" data-val="${p.k}" aria-pressed="${curReadW===p.k?'true':'false'}" data-tip="${esc(p.tip)}" class="px-2 py-0.5 rounded-md font-extrabold transition-colors cursor-pointer ${curReadW===p.k?'btn-pri':'t-mut hover:text-white'}">${esc(p.l)}</button>`).join('')}
   </div>`;
+  const allHiddenByForm=!fAct&&!UI.pwShowAllForms&&pwFormSelAct&&hiddenByFormTotal>0&&visPowersAll.length===0&&visAugsAll.length===0;
 
   return `${renderTabWidgetBar('powers',{label:'Kräfte & Augmente',extraLeftHtml:`<span class="text-xs t-mut hidden md:inline"><strong id="pwSummaryHdr" class="text-acc tabular">${P.pwSp} SP${P.pwMsp?` + ${P.pwMsp} MsP`:''}</strong></span>${readWidthBarHtml}`})}
-  <section class="card space-y-3"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><div class="flex flex-wrap items-center gap-2 min-w-0"><h2 class="text-base sm:text-lg font-extrabold cursor-help" data-tip="Erstelle Sektionen, passe Fensterbreiten am rechten Rand oder über ⚙️ an und wechsle pro Bereich zwischen Kompakt/Ansicht und Bearbeitung.">Kräfte &amp; Augmente</h2><span class="text-xs t-mut md:hidden"><strong class="text-acc tabular">${P.pwSp} SP${P.pwMsp?` + ${P.pwMsp} MsP`:''}</strong></span></div><div class="flex flex-wrap items-center gap-1.5"><button type="button" data-action="toggle-pw-filter" data-tip="Kräfte &amp; Augmente nach Typ, Hauptaktionsart, Aktionsunterarten, Lernkosten-Stufe oder Tags live filtern" class="btn py-1 px-2.5 text-xs ${(UI.pwFilterOpen||fAct)?'bdr-acc bg-acc-soft text-acc font-extrabold':''}">🔍 Filter${fAct?` (${fCnt})`:''} ${UI.pwFilterOpen?'▴':'▾'}</button>${fAct&&!UI.pwFilterOpen?`<button type="button" data-action="reset-pw-filter" data-tip="Aktiven Kräfte-Filter zurücksetzen" class="btn btn-err py-1 px-2 text-xs">✕</button>`:''}${hasAny?`<button type="button" data-action="collapse-all-pw" data-val="1" class="btn py-1 px-2 text-xs">▸ Alle zu</button><button type="button" data-action="collapse-all-pw" data-val="0" class="btn py-1 px-2 text-xs">▾ Alle auf</button>`:''}<button type="button" data-action="open-pw-library" data-tip="Server-Bibliothek durchsuchen, Basisaktionen abrufen oder lokale .json-Pakete importieren" class="btn py-1 px-2.5 text-xs bg-acc-soft bdr-acc text-acc">📚 Bibliothek</button><button type="button" data-action="open-pw-text-export" data-scope="${fAct?'filtered':'all'}" data-tip="Kräfte &amp; Augmente in gut lesbarer Textform kopieren oder als .txt speichern (z. B. für die Spielleitung)" class="btn py-1 px-2.5 text-xs">📄 Text-Export</button><button type="button" data-action="export-pw-all" data-tip="Alle Kräfte, Augmente &amp; Sektionen als .json-Paket herunterladen" class="btn py-1 px-2 text-xs">📤 JSON</button><button type="button" data-action="add-pw-section" class="btn py-1 px-2.5 text-xs bg-acc-soft bdr-acc text-acc">+ Sektion</button><button type="button" data-action="add-power" class="btn btn-pri py-1 px-2.5 text-xs">+ Kraft</button><button type="button" data-action="add-augment" class="btn py-1 px-2.5 text-xs border-amber-400 text-amber-500">+ Augment</button></div></div>${filterMenuHtml}${activeTagsHtml}</section>
+  <section class="card space-y-3"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><div class="flex flex-wrap items-center gap-2 min-w-0"><h2 class="text-base sm:text-lg font-extrabold cursor-help" data-tip="Erstelle Sektionen, passe Fensterbreiten am rechten Rand oder über ⚙️ an und wechsle pro Bereich zwischen Kompakt/Ansicht und Bearbeitung.">Kräfte &amp; Augmente</h2>${sepPwForm?`<span class="px-2 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[11px] font-extrabold cursor-help shrink-0" data-tip="Diese Form nutzt getrennte Kräfte (Overwrite). SP &amp; Chronik bleiben bei der Grundform.">${esc(sepPwForm.icon||'🦋')} ${esc(sepPwForm.name)} (Getrennt)</span>`:''}<span class="text-xs t-mut md:hidden"><strong class="text-acc tabular">${P.pwSp} SP${P.pwMsp?` + ${P.pwMsp} MsP`:''}</strong></span></div><div class="flex flex-wrap items-center gap-1.5"><button type="button" data-action="toggle-pw-filter" data-tip="Kräfte &amp; Augmente nach Typ, Hauptaktionsart, Aktionsunterarten, Lernkosten-Stufe oder Tags live filtern" class="btn py-1 px-2.5 text-xs ${(UI.pwFilterOpen||fAct)?'bdr-acc bg-acc-soft text-acc font-extrabold':''}">🔍 Filter${fAct?` (${fCnt})`:''} ${UI.pwFilterOpen?'▴':'▾'}</button>${fAct&&!UI.pwFilterOpen?`<button type="button" data-action="reset-pw-filter" data-tip="Aktiven Kräfte-Filter zurücksetzen" class="btn btn-err py-1 px-2 text-xs">✕</button>`:''}${hasAny?`<button type="button" data-action="collapse-all-pw" data-val="1" class="btn py-1 px-2 text-xs">▸ Alle zu</button><button type="button" data-action="collapse-all-pw" data-val="0" class="btn py-1 px-2 text-xs">▾ Alle auf</button>`:''}<button type="button" data-action="open-pw-library" data-tip="Server-Bibliothek durchsuchen, Basisaktionen abrufen oder lokale .json-Pakete importieren" class="btn py-1 px-2.5 text-xs bg-acc-soft bdr-acc text-acc">📚 Bibliothek</button><button type="button" data-action="open-pw-text-export" data-scope="${fAct?'filtered':'all'}" data-tip="Kräfte &amp; Augmente in gut lesbarer Textform kopieren oder als .txt speichern (z. B. für die Spielleitung)" class="btn py-1 px-2.5 text-xs">📄 Text-Export</button><button type="button" data-action="export-pw-all" data-tip="Alle Kräfte, Augmente &amp; Sektionen als .json-Paket herunterladen" class="btn py-1 px-2 text-xs">📤 JSON</button><button type="button" data-action="add-pw-section" class="btn py-1 px-2.5 text-xs bg-acc-soft bdr-acc text-acc">+ Sektion</button><button type="button" data-action="add-power" class="btn btn-pri py-1 px-2.5 text-xs">+ Kraft</button><button type="button" data-action="add-augment" class="btn py-1 px-2.5 text-xs border-amber-400 text-amber-500">+ Augment</button></div></div>${formFilterBarHtml}${filterMenuHtml}${activeTagsHtml}</section>
   ${!hasAny?`<div class="card text-center py-8 space-y-2.5 text-xs t-mut"><div class="font-extrabold text-sm text-acc">Noch keine Sektionen, Kräfte oder Augmente vorhanden.</div><div>Über die Bibliothek kannst du bei Bedarf Basisaktionen, Vorlagen vom Server oder eigene .json-Pakete importieren.</div><div class="pt-1"><button type="button" data-action="open-pw-library" class="btn btn-pri py-1.5 px-3.5 text-xs">📚 Bibliothek / Import öffnen</button></div></div>`:''}
+  ${allHiddenByForm?`<div class="card text-center py-8 space-y-2 text-xs t-mut"><div class="font-extrabold text-sm text-sky-200">${esc(actForm?.icon||'🦋')} Keine Kräfte für Form „${esc(actForm?.name||'Form')}“ freigeschaltet.</div><div>${hiddenByFormTotal} ${hiddenByFormTotal===1?'Kraft/Augment gehört':'Kräfte/Augmente gehören'} zu anderen Formen. Du kannst sie einblenden, um deren Form-Zuordnung anzupassen.</div><div><button type="button" data-action="toggle-pw-show-all-forms" class="btn btn-pri py-1 px-3 text-xs mt-1">👁️ Alle Formen anzeigen</button></div></div>`:''}
   ${fAct&&totalMatchedCnt===0?`<div class="card text-center py-8 space-y-2 text-xs t-mut"><div class="font-extrabold text-sm text-acc">Keine Kräfte oder Augmente mit Überschneidung zum gewählten Filter gefunden.</div><div>Passe die Filterauswahl oben an oder setze den Filter zurück.</div><div><button type="button" data-action="reset-pw-filter" class="btn btn-pri py-1 px-3 text-xs mt-1">↺ Filter zurücksetzen</button></div></div>`:''}
   ${onlyAugs?onlyAugsListHtml:(hasAny?renderWidgetGrid('powers',visibleItems,renderPowerWidget):'')}`;
 }

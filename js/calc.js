@@ -3362,6 +3362,7 @@ export function getRollablePowersList(sheet=S){
   const out=[];
   (sheet?.powers||[]).forEach(p=>{
     if(!p||!p.actionRoll?.enabled) return;
+    if(!isPowerAvailableInActiveForm(p,sheet,false)) return;
     out.push({
       kind:'power',
       item:p,
@@ -3372,6 +3373,7 @@ export function getRollablePowersList(sheet=S){
   });
   (sheet?.augments||[]).forEach(ag=>{
     if(!ag||!ag.actionRoll?.enabled) return;
+    if(!isPowerAvailableInActiveForm(ag,sheet,true)) return;
     const par=ag.parentPowerId?(sheet?.powers||[]).find(p=>p&&p.id===ag.parentPowerId):null;
     out.push({
       kind:'augment',
