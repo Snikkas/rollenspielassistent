@@ -8,10 +8,10 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
-  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
+  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, ensureRestActions, resetRestActionsFor, consumeRestAction, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
   updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails
@@ -22,7 +22,7 @@ import {
   noteRollStats, noteDamageDealt, noteDamageTaken, noteCharRest
 } from './account.js';
 import {
-  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, executeDiceRoll, executeAllPowerTests, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
+  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
 } from './dice.js';
 import {
   renderDuelBanner
@@ -59,7 +59,7 @@ import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
+  beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
@@ -723,7 +723,7 @@ document.addEventListener('click',async e=>{
       const totalTplCnt=OPTIONAL_STATUS_KEYS.length+CUSTOM_STATUS_TEMPLATES.length;
       const items=[
         {type:'label',label:'Statuseffekte & Vorlagen'},
-        {icon:'📋',label:`Vorlagen importieren (${totalTplCnt})`,sub:'Unruhe, Nass, Schock, Frost, Regeneration, Schutz, Blenden …',action:'open-cust-st-templates'},
+        {icon:'📋',label:`Vorlagen importieren (${totalTplCnt})`,sub:'Unruhe, Nass, Schock, Leidenschaft, Schmerz, Frost, Regeneration …',action:'open-cust-st-templates'},
         {icon:'✨',label:'+ Neuen Statuseffekt erstellen',sub:'Eigenen Statuseffekt mit Text oder Regel-Bausteinen bauen',action:'open-cust-st-editor',dataset:{key:''}},
         {sep:true},
         {icon:'📥',label:'Statuseffekte aus JSON importieren',action:'import-cust-st'},
@@ -732,8 +732,227 @@ document.addEventListener('click',async e=>{
       openCtxMenu({key:'status-add-menu',title:'✨ Statuseffekte konfigurieren',anchorEl:el,align:'right',minWidth:285,showClose:true,items});
       break;
     }
-    case 'rest-simple': performSimpleRest(); broadcastSheetResources(S, { force: true }); break;
+    case 'rest-simple': performSimpleRest(); broadcastSheetStatuses(S); broadcastSheetResources(S, { force: true }); break;
     case 'rest-full': performFullRest(); broadcastSheetStatuses(S); broadcastSheetResources(S, { force: true }); break;
+    case 'open-rest-assist': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus kann keine Pause/Rast ausgelöst werden.'); break; }
+      const kind=el.dataset.kind==='rest'?'rest':'pause';
+      const ra=ensureRestActions(S);
+      const prev=(UI.modal==='restAssist'&&UI.restAssist)?UI.restAssist:null;
+      UI.restAssist={
+        kind,
+        limit:kind==='rest'?ra.restLimit:ra.pauseLimit,
+        picks:prev?.picks?{...prev.picks}:{},
+        keepUnused:prev?prev.keepUnused!==false:true
+      };
+      UI.modal='restAssist';
+      renderModal();
+      break;
+    }
+    case 'fx-prompt-open-rest': {
+      UI.fxPrompt=null;
+      renderFxPrompt();
+      const kind=el.dataset.kind==='rest'?'rest':'pause';
+      const ra=ensureRestActions(S);
+      UI.restAssist={ kind, limit:kind==='rest'?ra.restLimit:ra.pauseLimit, picks:{}, keepUnused:true };
+      UI.modal='restAssist';
+      renderModal();
+      break;
+    }
+    case 'rest-assist-step-limit': {
+      if(!UI.restAssist) break;
+      const d=toInt(el.dataset.d,0);
+      UI.restAssist.limit=Math.max(0,Math.min(50,toInt(UI.restAssist.limit,1)+d));
+      renderModal();
+      break;
+    }
+    case 'rest-assist-pick-step': {
+      if(!UI.restAssist) break;
+      const pKey=String(el.dataset.pkey||'');
+      if(!pKey) break;
+      if(!UI.restAssist.picks||typeof UI.restAssist.picks!=='object') UI.restAssist.picks={};
+      const cur=Math.max(0,toInt(UI.restAssist.picks[pKey],0));
+      const next=Math.max(0,Math.min(20,cur+toInt(el.dataset.d,0)));
+      if(next<=0) delete UI.restAssist.picks[pKey];
+      else UI.restAssist.picks[pKey]=next;
+      renderModal();
+      break;
+    }
+    case 'rest-assist-toggle-keep': {
+      if(!UI.restAssist) break;
+      UI.restAssist.keepUnused=Boolean(el.checked);
+      renderModal();
+      break;
+    }
+    case 'rest-assist-quick': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus nicht verfügbar.'); break; }
+      const raSt=UI.restAssist||{kind:'pause',limit:1};
+      const isFull=raSt.kind==='rest';
+      const limit=Math.max(0,Math.min(50,toInt(raSt.limit,isFull?3:1)));
+      UI.modal=null; UI.restAssist=null; renderModal();
+      if(isFull) performFullRest({ restActionLimit: limit });
+      else performSimpleRest({ restActionLimit: limit });
+      broadcastSheetStatuses(S);
+      broadcastSheetResources(S, { force: true });
+      break;
+    }
+    case 'rest-assist-confirm': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus nicht verfügbar.'); break; }
+      const raSt=UI.restAssist||{kind:'pause',limit:1,picks:{},keepUnused:true};
+      const isFull=raSt.kind==='rest';
+      const limit=Math.max(0,Math.min(50,toInt(raSt.limit,isFull?3:1)));
+      const picks=raSt.picks&&typeof raSt.picks==='object'?{...raSt.picks}:{};
+      const keepUnused=raSt.keepUnused!==false;
+      const pickedList=[];
+      Object.entries(picks).forEach(([pKey,cntRaw])=>{
+        const cnt=Math.max(0,toInt(cntRaw,0));
+        if(!cnt) return;
+        const sep=pKey.indexOf(':');
+        if(sep<=0) return;
+        const pKind=pKey.slice(0,sep), pId=pKey.slice(sep+1);
+        const it=findPwItem(pKind,pId);
+        if(it) pickedList.push({kind:pKind,id:pId,item:it,count:cnt});
+      });
+      UI.modal=null; UI.restAssist=null; renderModal();
+      if(isFull) performFullRest({ restActionLimit: limit, silent: pickedList.length>0 });
+      else performSimpleRest({ restActionLimit: limit, silent: pickedList.length>0 });
+      let executed=0, promptedName='', extraPromptSkipped=0;
+      const promptedQueue=[];
+      pickedList.forEach(entry=>{
+        if(needsDeployPrompt(entry.item)){
+          for(let i=0;i<entry.count;i++) promptedQueue.push(entry);
+        }else{
+          for(let i=0;i<entry.count;i++){
+            const res=finishDeploy(entry.kind,entry.id,{ skipRestConsume: false });
+            if(res&&res.ok) executed++;
+          }
+        }
+      });
+      if(promptedQueue.length){
+        const first=promptedQueue[0];
+        promptedName=String(first.item.name||'Ruheaktion');
+        extraPromptSkipped=promptedQueue.length-1;
+        beginDeploy(first.kind,first.id,{ bypassRestCheck: true });
+      }
+      if(!keepUnused){
+        const raNow=ensureRestActions(S);
+        raNow.remaining=promptedQueue.length?Math.min(raNow.remaining,promptedQueue.length):0;
+      }
+      save(); renderHeader(); renderMain();
+      broadcastSheetStatuses(S);
+      broadcastSheetResources(S, { force: true });
+      if(pickedList.length>0){
+        const baseLbl=isFull?'🌙 Erholsame Rast':'🔥 Pause';
+        const raNow=ensureRestActions(S);
+        const extraMsg=promptedName
+          ?` • „${promptedName}“ im Dialog bestätigen${extraPromptSkipped>0?` (+${extraPromptSkipped} weitere im Tab einsetzbar)`:''}`
+          :` • ${executed} Ruheaktion${executed===1?'':'en'} ausgeführt (${raNow.remaining}/${raNow.max} übrig)`;
+        toast(`${baseLbl} abgeschlossen${extraMsg}`);
+      }
+      break;
+    }
+    case 'rest-act-step': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus kann das Budget nicht geändert werden.'); break; }
+      const d=toInt(el.dataset.d,0);
+      const ra=ensureRestActions(S);
+      ra.remaining=Math.max(0,Math.min(50,ra.remaining+d));
+      if(ra.remaining>ra.max) ra.max=ra.remaining;
+      if(!ra.mode) ra.mode='custom';
+      save(); renderMain(); renderHeader();
+      break;
+    }
+    case 'rest-act-set-preset': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus kann das Budget nicht geändert werden.'); break; }
+      const mode=String(el.dataset.mode||'pause');
+      const ra=ensureRestActions(S);
+      if(mode==='clear'){
+        ra.remaining=0; ra.max=0; ra.mode=''; ra.usedLog=[];
+        save(); renderMain(); renderHeader();
+        toast('🏕️ Ruheaktionen-Budget auf 0 gesetzt.');
+      }else{
+        const lim=mode==='rest'?ra.restLimit:ra.pauseLimit;
+        resetRestActionsFor(mode,lim,S);
+        save(); renderMain(); renderHeader();
+        toast(`🏕️ Ruheaktionen manuell auf ${lim}/${lim} (${mode==='rest'?'Erholsame Rast':'Pause'}) gesetzt.`);
+      }
+      break;
+    }
+    case 'rest-act-filter-toggle': {
+      const onlyRuhe=Array.isArray(UI.pwFilterArts)&&UI.pwFilterArts.length===1&&UI.pwFilterArts[0]==='Ruheaktion'&&!(UI.pwFilterTypes?.length||UI.pwFilterActionSubs?.length||UI.pwFilterTiers?.length||UI.pwFilterTags?.length);
+      UI.pwFilterTypes=[]; UI.pwFilterActionSubs=[]; UI.pwFilterTiers=[]; UI.pwFilterTags=[];
+      UI.pwFilterArts=onlyRuhe?[]:['Ruheaktion'];
+      renderMain();
+      break;
+    }
+    case 'toggle-wound-draft': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus können Verwundungen/Traumata nicht bearbeitet werden.'); break; }
+      if(!UI.woundDraft||typeof UI.woundDraft!=='object') UI.woundDraft={open:false,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''};
+      UI.woundDraft.open=!UI.woundDraft.open;
+      renderMain();
+      break;
+    }
+    case 'wound-draft-set-kind': {
+      if(!UI.woundDraft||typeof UI.woundDraft!=='object') UI.woundDraft={open:true,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''};
+      UI.woundDraft.kind=el.dataset.kind==='trauma'?'trauma':'wound';
+      renderMain();
+      break;
+    }
+    case 'wound-draft-set-sev': {
+      if(!UI.woundDraft||typeof UI.woundDraft!=='object') UI.woundDraft={open:true,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''};
+      const sev=String(el.dataset.sev||'light');
+      UI.woundDraft.severity=['light','medium','heavy'].includes(sev)?sev:'light';
+      renderMain();
+      break;
+    }
+    case 'add-wound-entry': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus können Verwundungen/Traumata nicht eingetragen werden.'); break; }
+      const wd=UI.woundDraft||{kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''};
+      const entry=makeWoundEntry({
+        kind:wd.kind==='trauma'?'trauma':'wound',
+        severity:wd.severity||'light',
+        dmgType:wd.dmgType||'',
+        location:wd.location||'',
+        source:wd.source||'',
+        note:wd.note||'',
+        auto:false,
+        ts:stamp()
+      });
+      if(!Array.isArray(S.wounds)) S.wounds=[];
+      S.wounds.unshift(entry);
+      if(S.wounds.length>100) S.wounds.length=100;
+      const isT=entry.kind==='trauma';
+      const sevTxt=isT
+        ?({light:'Leichtes Trauma',medium:'Mittleres Trauma',heavy:'Schweres Trauma'}[entry.severity]||'Trauma')
+        :({light:'Leichte Verwundung',medium:'Mittlere Verwundung',heavy:'Schwere Verwundung'}[entry.severity]||'Verwundung');
+      const det=[entry.dmgType,entry.location,entry.source].filter(Boolean).join(' • ');
+      logChron(`${isT?'🧠':'🩸'} ${sevTxt} eingetragen${det?` (${det})`:''}${entry.note?` — ${entry.note.slice(0,90)}`:''}.`);
+      UI.woundDraft={open:false,kind:entry.kind,severity:'light',dmgType:'',location:'',source:'',note:''};
+      save(); renderMain();
+      toast(`${isT?'🧠':'🩸'} ${sevTxt} hinzugefügt.`);
+      break;
+    }
+    case 'toggle-wound-edit': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus nicht bearbeitbar.'); break; }
+      const wid=String(el.dataset.id||'').trim();
+      UI.woundEditId=UI.woundEditId===wid?null:wid;
+      renderMain();
+      break;
+    }
+    case 'del-wound-entry': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus nicht bearbeitbar.'); break; }
+      const wid=String(el.dataset.id||'').trim();
+      if(!Array.isArray(S.wounds)) break;
+      const hit=S.wounds.find(w=>w&&w.id===wid);
+      if(!hit) break;
+      S.wounds=S.wounds.filter(w=>w&&w.id!==wid);
+      if(UI.woundEditId===wid) UI.woundEditId=null;
+      const isT=hit.kind==='trauma';
+      const det=[hit.dmgType,hit.location,hit.source].filter(Boolean).join(' • ');
+      logChron(`🩹 ${isT?'Trauma':'Verwundung'} entfernt${det?` (${det})`:''}.`);
+      save(); renderMain();
+      toast(`🩹 ${isT?'Trauma':'Verwundung'} entfernt.`);
+      break;
+    }
     case 'set-phase':{
       if(CLOUD.viewingRemote){toast('👁️ Im Ansichtsmodus kann die Phase nicht geändert werden.');break;}
       const next=el.dataset.phase==='flut'?'flut':'ebbe';
@@ -2909,7 +3128,7 @@ document.addEventListener('click',async e=>{
     case 'fx-prompt-sp-mtoggle-preset': {
       const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1), preset=String(el.dataset.preset||'');
       if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]){
-        const tgts=campaignTargets();
+        const tgts=campaignTargets({ restActionOnly: Boolean(p.isRestAction) });
         if(preset==='enemies') p.statusPicks[sIdx].targetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
         else if(preset==='allies') p.statusPicks[sIdx].targetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
         else p.statusPicks[sIdx].targetIds=[];
@@ -2931,7 +3150,7 @@ document.addEventListener('click',async e=>{
     case 'fx-prompt-heal-mtoggle-preset': {
       const p=UI.fxPrompt, preset=String(el.dataset.preset||'');
       if(p){
-        const tgts=campaignTargets();
+        const tgts=campaignTargets({ restActionOnly: Boolean(p.isRestAction) });
         if(preset==='enemies') p.healTargetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
         else if(preset==='allies') p.healTargetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
         else p.healTargetIds=[];
@@ -2953,7 +3172,7 @@ document.addEventListener('click',async e=>{
     case 'fx-prompt-xfer-mtoggle-preset': {
       const p=UI.fxPrompt, preset=String(el.dataset.preset||'');
       if(p){
-        const tgts=campaignTargets();
+        const tgts=campaignTargets({ restActionOnly: Boolean(p.isRestAction) });
         if(preset==='enemies') p.targetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
         else if(preset==='allies') p.targetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
         else p.targetIds=[];
@@ -3970,7 +4189,8 @@ document.addEventListener('click',async e=>{
       renderHeader();
       break;
     }
-    case 'reset-dice': resetCombatState(); setD({...DICE_DEF,sitActive:{},oppSitActive:{},open:true,docked:D.docked,floating:D.floating,maximized:D.maximized,x:D.x,y:D.y,w:D.w,h:D.h,z:D.z}); if(isLobbyNeutralDice()) resetDiceToLobbyNeutral(); UI.lastRollHtml=''; UI.lastBlockBaseHtml=''; UI.lastBlockFollowRes=null; UI.lastSecretRollId=''; renderDice(); updateLobbyLiveDiceDOM(); break;
+    case 'spend-leidenschaft-roll': spendLeidenschaftOnRoll(toInt(el.dataset.idx, 0)); break;
+    case 'reset-dice': resetCombatState(); setD({...DICE_DEF,sitActive:{},oppSitActive:{},open:true,docked:D.docked,floating:D.floating,maximized:D.maximized,x:D.x,y:D.y,w:D.w,h:D.h,z:D.z}); if(isLobbyNeutralDice()) resetDiceToLobbyNeutral(); UI.lastRollHtml=''; UI.lastRollPassion=null; UI.lastBlockBaseHtml=''; UI.lastBlockFollowRes=null; UI.lastSecretRollId=''; renderDice(); updateLobbyLiveDiceDOM(); break;
     case 'toggle-cnotes': {
       if(CN.open&&isWinOccluded('cnotes')){bringWinToFront('cnotes');}
       else CN.open=!CN.open;
@@ -6409,6 +6629,53 @@ document.addEventListener('focusin',e=>{if(e.target.dataset?.cres==='name') e.ta
 
 document.addEventListener('input',e=>{
   if(handleWgGridSliderInput(e.target)) return;
+  if(e.target?.dataset?.restAssistLimit&&UI.restAssist){
+    UI.restAssist.limit=Math.max(0,Math.min(50,toInt(e.target.value,0)));
+    return;
+  }
+  if(e.target?.dataset?.restActInp){
+    if(CLOUD.viewingRemote) return;
+    const fld=e.target.dataset.restActInp;
+    const ra=ensureRestActions(S);
+    const val=Math.max(0,Math.min(50,toInt(e.target.value,0)));
+    if(fld==='remaining'){ ra.remaining=val; if(!ra.mode) ra.mode='custom'; }
+    else if(fld==='max'){ ra.max=val; if(!ra.mode) ra.mode='custom'; }
+    saveSoon();
+    return;
+  }
+  if(e.target?.dataset?.woundDraft){
+    if(!UI.woundDraft||typeof UI.woundDraft!=='object') UI.woundDraft={open:true,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''};
+    const fld=e.target.dataset.woundDraft;
+    if(['dmgType','location','source','note'].includes(fld)){
+      UI.woundDraft[fld]=String(e.target.value||'');
+    }
+    return;
+  }
+  if(e.target?.dataset?.woundNote){
+    if(CLOUD.viewingRemote) return;
+    const wid=String(e.target.dataset.woundNote||'');
+    const w=(S.wounds||[]).find(x=>x&&x.id===wid);
+    if(w){
+      w.note=String(e.target.value||'').slice(0,600);
+      saveSoon();
+    }
+    return;
+  }
+  if(e.target?.dataset?.woundEdit){
+    if(CLOUD.viewingRemote) return;
+    const raw=String(e.target.dataset.woundEdit||'');
+    const sep=raw.lastIndexOf(':');
+    if(sep>0){
+      const wid=raw.slice(0,sep), fld=raw.slice(sep+1);
+      const w=(S.wounds||[]).find(x=>x&&x.id===wid);
+      if(w&&['dmgType','location','source'].includes(fld)){
+        const maxLen=fld==='dmgType'?60:(fld==='location'?80:110);
+        w[fld]=String(e.target.value||'').slice(0,maxLen);
+        saveSoon();
+      }
+    }
+    return;
+  }
   if(e.target?.dataset?.formField){
     if(CLOUD.viewingRemote) return;
     const raw=String(e.target.dataset.formField||'');
@@ -7577,6 +7844,55 @@ $('fileTokenMarker')?.addEventListener('change',e=>{
   e.target.value='';
 });
 document.addEventListener('change',e=>{
+  if(e.target?.dataset?.restAssistLimit&&UI.restAssist){
+    UI.restAssist.limit=Math.max(0,Math.min(50,toInt(e.target.value,0)));
+    renderModal();
+    return;
+  }
+  if(e.target?.dataset?.restActInp){
+    if(CLOUD.viewingRemote) return;
+    const fld=e.target.dataset.restActInp;
+    const ra=ensureRestActions(S);
+    const val=Math.max(0,Math.min(50,toInt(e.target.value,0)));
+    if(fld==='remaining'){
+      ra.remaining=val;
+      if(ra.remaining>ra.max) ra.max=ra.remaining;
+      if(!ra.mode) ra.mode='custom';
+    }else if(fld==='max'){
+      ra.max=val;
+      if(!ra.mode) ra.mode='custom';
+    }
+    save(); renderMain(); renderHeader();
+    return;
+  }
+  if(e.target?.dataset?.woundNote){
+    if(CLOUD.viewingRemote) return;
+    const wid=String(e.target.dataset.woundNote||'');
+    const w=(S.wounds||[]).find(x=>x&&x.id===wid);
+    if(w){
+      w.note=String(e.target.value||'').slice(0,600);
+      save();
+    }
+    return;
+  }
+  if(e.target?.dataset?.woundEdit){
+    if(CLOUD.viewingRemote) return;
+    const raw=String(e.target.dataset.woundEdit||'');
+    const sep=raw.lastIndexOf(':');
+    if(sep>0){
+      const wid=raw.slice(0,sep), fld=raw.slice(sep+1);
+      const w=(S.wounds||[]).find(x=>x&&x.id===wid);
+      if(w){
+        if(fld==='kind') w.kind=e.target.value==='trauma'?'trauma':'wound';
+        else if(fld==='severity') w.severity=['light','medium','heavy'].includes(e.target.value)?e.target.value:'light';
+        else if(fld==='dmgType') w.dmgType=String(e.target.value||'').trim().slice(0,60);
+        else if(fld==='location') w.location=String(e.target.value||'').trim().slice(0,80);
+        else if(fld==='source') w.source=String(e.target.value||'').trim().slice(0,110);
+        save(); renderMain();
+      }
+    }
+    return;
+  }
   if(e.target?.dataset?.formPalette){
     if(CLOUD.viewingRemote) return;
     setFormPalette(e.target.dataset.formPalette, e.target.value);
@@ -8037,6 +8353,43 @@ document.addEventListener('change',e=>{
     const [,fld]=el.dataset.cstModInp.split(':');
     if(UI.custStDraft&&['expr','val','dmgType','dmgTypes','sitLabel','skillName','diff','advPerFail'].includes(fld)){
       renderModal();
+    }
+    return;
+  }
+  if(el.dataset.stTimer){
+    const k=el.dataset.stTimer, val=String(el.value||'manual');
+    if(val!=='__keep__'){
+      const def=findStatusDef(k,S);
+      if(setManualStatusTimer(k,val,1,S)){
+        renderMain(); renderHeader(); save();
+        toast(val==='manual'?`📌 Timer für „${def?.name||k}“ gelöst (manuell aktiv).`:`⏱ Laufzeit für „${def?.name||k}“ gesetzt: ${durLabel(val,1)}.`);
+      }
+    }
+    return;
+  }
+  if(el.dataset.invStDurtype){
+    const [id,sIdxRaw]=String(el.dataset.invStDurtype).split(':');
+    const it=(S.inventory||[]).find(x=>x.id===id);
+    const sIdx=toInt(sIdxRaw,-1);
+    if(it&&Array.isArray(it.consumeStatuses)&&it.consumeStatuses[sIdx]){
+      const val=String(el.value||'phases');
+      it.consumeStatuses[sIdx].durType=val;
+      if(val==='manual') it.consumeStatuses[sIdx].phases=0;
+      else if(val==='phases'&&toInt(it.consumeStatuses[sIdx].phases,0)<=0) it.consumeStatuses[sIdx].phases=1;
+      renderMain(); save();
+    }
+    return;
+  }
+  if(el.dataset.pwStDurtype){
+    const [kind,id,sIdxRaw]=String(el.dataset.pwStDurtype).split(':');
+    const it=findPwItem(kind,id);
+    const sIdx=toInt(sIdxRaw,-1);
+    if(it&&Array.isArray(it.fxStatuses)&&it.fxStatuses[sIdx]){
+      const val=String(el.value||'phases');
+      it.fxStatuses[sIdx].durType=val;
+      if(val==='manual') it.fxStatuses[sIdx].phases=0;
+      else if(val==='phases'&&toInt(it.fxStatuses[sIdx].phases,0)<=0) it.fxStatuses[sIdx].phases=1;
+      renderMain(); save();
     }
     return;
   }
@@ -10501,7 +10854,7 @@ registerHooks({
   resetCombatState,
   renderCombatDamageBox,
   handleCombatLiveEvent,
-  tickRestEvents: (kind) => tickSheet(kind, S),
+  tickRestEvents: (kind) => tickSheet(kind, S, { forceRest: true }),
   syncLinkedAmmoDOM,
   refreshGmEnemiesGridDOM,
   invalidateModsCache,

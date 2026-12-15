@@ -8,19 +8,19 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, isPowerAvailableInActiveForm, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, logChron, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, isPowerAvailableInActiveForm, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, canUserViewCampaignTarget, shouldHideOpponentDetails
 } from './state.js';
 import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal, evalDynamicFormula
 } from './calc.js';
 import {
-  renderLobbyLiveDiceHtml, publishLiveRoll, formatSecretRollSummary, isSecretRollActive, getCachedForeignSheet, getForeignSheetLoadedAt, isForeignSheetLoading, getForeignSheetError, fetchForeignCharacterSheet, fetchLobbyList
+  renderLobbyLiveDiceHtml, publishLiveRoll, broadcastSheetStatuses, formatSecretRollSummary, isSecretRollActive, getCachedForeignSheet, getForeignSheetLoadedAt, isForeignSheetLoading, getForeignSheetError, fetchForeignCharacterSheet, fetchLobbyList
 } from './cloud.js';
 import {
   renderDiceMagazineStripHtml, getEffectiveWeaponAmmo
 } from './magazines.js';
 import { getCampaignInitiative, getActiveInitiativeCampaignId } from './initiative.js';
-import { mirrorEntryFx, fxLeftLabel, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget, rollTargetSaveTest, applyStatusFromDeployOrOffer, beginDeploy, needsDeployPrompt } from './fx.js';
+import { mirrorEntryFx, fxLeftLabel, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget, rollTargetSaveTest, applyStatusFromDeployOrOffer, beginDeploy, needsDeployPrompt, detachStatusTimer } from './fx.js';
 export const getCSkVal=()=>D.cSkill==='custom'?toInt(D.cCustom):toInt(D.cSkill);
 export const getDSkVal=()=>D.dSkill==='custom'?toInt(D.dCustom):toInt(D.dSkill);
 export const getEffC=()=>D.cMode==='direct'?toInt(D.cDirect):toInt(D.cAttr)+getCSkVal();
@@ -76,9 +76,8 @@ export function getCampaignOpponents(){
       pushItem(c.id,c.name,true,isEnemyDiceVisibleInCampaign(c.id,activeCamp)||inIni);
       return;
     }
-    const inCamp=getCharCampaignId(c.id)===activeCamp;
     const inIni=isCharInCampaignInitiative(c.id,activeCamp,{activeOnly:!isGm,visibleOnly:!isGm});
-    if(!inCamp&&!inIni) return;
+    if(!inIni&&!canUserViewCampaignTarget(c,activeCamp,{includeInitiative:false})) return;
     pushItem(c.id,c.name,false,true);
   });
   // Falls ein Initiative-Teilnehmer noch nicht in CLOUD.list steht, direkt aus der Initiative übernehmen
@@ -1997,6 +1996,7 @@ export function renderDice(){
 
       ${secretBannerHtml}
       ${UI.lastRollHtml?`<div>${UI.lastRollHtml}</div>`:''}
+      ${renderLeidenschaftFollowUpBox()}
       ${hooks.renderCombatDamageBox?.()||''}
 
       <div class="space-y-1.5 pt-1 border-t border-white/10">
@@ -2599,6 +2599,23 @@ export function executeDiceRoll(opts={}){
       </div>`;
     };
     renderMultiRollCard();
+    UI.lastRollPassion = !isLobRoll ? {
+      rollId: uid(),
+      title: rollTitle,
+      feedTitle: rollTitle,
+      isMultiTarget: true,
+      items: multiOutcomes.map((o, idx) => ({
+        idx,
+        label: o.oppName || `Ziel #${idx + 1}`,
+        ok: Boolean(o.roll?.ok),
+        eg: toInt(o.roll?.eg, 0),
+        r: toInt(o.roll?.r, 0),
+        crit: Boolean(o.roll?.crit),
+        used: false,
+        rollRef: o.roll,
+        outcomeRef: o
+      }))
+    } : null;
     diceLogs.unshift({
       t:new Date().toLocaleTimeString('de-DE'),
       lbl:`🌐 ${rollTitle} (${multiOutcomes.length} Ziele)`,
@@ -2755,6 +2772,23 @@ export function executeDiceRoll(opts={}){
     UI.lastBlockZoneRoll=null;
     UI.lastRollHtml=baseHtml+shakeOffFollowHtml;
   }
+  UI.lastRollPassion = !isLobRoll ? {
+    rollId: uid(),
+    title: rollTitle,
+    feedTitle: feedTitle || 'Freie Probe',
+    isMultiTarget: false,
+    th,
+    items: res.map((x, idx) => ({
+      idx,
+      label: res.length > 1 ? `Wurf #${idx + 1}` : (rollTitle || 'Test'),
+      ok: Boolean(x.ok),
+      eg: toInt(x.eg, 0),
+      r: toInt(x.r, 0),
+      crit: Boolean(x.crit),
+      used: false,
+      rollRef: x
+    }))
+  } : null;
   const cs=getCSkVal(), ds=getDSkVal();
   const cBreak=rollerIsEnemy?'Gegnerwert (verborgen)':(D.cMode==='breakdown'?`${D.attrKey||'Attr.'} ${D.cAttr} ${fmtSign(cs)} Fert. = ${T.cv}`:`Direkt ${T.cv}`);
   const dBreak=isVsOpp
@@ -2854,13 +2888,14 @@ export function openStatusShakeOffRoll(statusKey){
   D.cnt=1;
   D.shakeOffKey=statusKey;
   UI.lastRollHtml='';
+  UI.lastRollPassion=null;
   applyDiceAutoAdvDis(false,M);
   renderDice();
   toast(`🔓 Abschüttel-Test für „${def.name}“ geladen (${ak} vs. ${D.dDirect}${failAdv?`, +${failAdv}V durch ${failCnt} Fehlversuch(e)`:''}).`);
 }
 export function rollCustomDice(){
   const cnt=Math.max(1,Math.min(100,toInt(D.customCnt,1)));
-  const sides=Math.max(1,toInt(D.customSides,20));
+  const sides=Math.max(1,Math.min(1000,toInt(D.customSides,20)));
   const mod=0;
   D.customCnt=cnt; D.customSides=sides; D.customMod=0;
   const rolls=[];
@@ -2882,6 +2917,7 @@ export function rollCustomDice(){
   UI.lastBlockBaseHtml=customHtml;
   UI.lastBlockFollowRes=null;
   UI.lastRollHtml=customHtml;
+  UI.lastRollPassion=null;
   diceLogs.unshift({
     t:new Date().toLocaleTimeString('de-DE'),
     isCustomDice:true,
@@ -2912,5 +2948,124 @@ export function rollCustomDice(){
   };
   publishLiveRoll(entry);
   renderDice();
+}
+
+export function renderLeidenschaftFollowUpBox(){
+  if(isLobbyNeutralDice()) return '';
+  const lp=UI.lastRollPassion;
+  if(!lp||!Array.isArray(lp.items)||!lp.items.length) return '';
+  const okItems=lp.items.filter(it=>it&&it.ok);
+  if(!okItems.length) return '';
+  const st=S.statusEffects?.leidenschaft;
+  const hasStacks=Boolean(st&&st.active&&!st.rulesPaused&&Math.max(1,toInt(st.stacks,1))>=1);
+  const stacks=hasStacks?Math.max(1,toInt(st.stacks,1)):0;
+  const anyUsed=okItems.some(it=>it.used);
+  if(!hasStacks&&!anyUsed) return '';
+  const single=lp.items.length===1;
+  if(single){
+    const it=okItems[0];
+    if(it.used){
+      return `<div class="subcard p-2.5 border-2 border-orange-400/75 bg-orange-500/15 flex flex-wrap items-center justify-between gap-2 text-xs tabular">
+        <span class="font-extrabold text-orange-200">🔥 Leidenschaft eingesetzt (−1 Stapel) → <strong class="text-white">${it.eg} EG</strong> <span class="text-[11px] opacity-80">(+1 EG • max. 1×/Test)</span></span>
+        ${stacks>0?`<span class="px-1.5 py-0.5 rounded bg-black/30 text-[10px] font-black text-orange-200">Rest: ${stacks}×</span>`:`<span class="px-1.5 py-0.5 rounded bg-black/30 text-[10px] font-bold t-mut">0× übrig</span>`}
+      </div>`;
+    }
+    return `<div class="subcard p-2.5 border-2 border-orange-400/70 bg-orange-500/12 flex flex-wrap items-center justify-between gap-2 text-xs tabular">
+      <div class="min-w-0 flex-1">
+        <div class="font-black text-orange-200">🔥 Leidenschaft aktiv (${stacks}× Stapel)</div>
+        <div class="text-[11px] text-orange-100/85">Bestandener Test (${it.eg} EG): 1 Stapel verbrauchen für <strong>+1 EG</strong> (→ ${it.eg + 1} EG, nur 1× pro Test).</div>
+      </div>
+      <button type="button" data-action="spend-leidenschaft-roll" data-idx="${it.idx}" class="btn py-1.5 px-3 text-xs font-black border-orange-400 bg-orange-500 text-slate-950 hover:bg-orange-400 shrink-0">🔥 +1 EG (−1 Stapel)</button>
+    </div>`;
+  }
+  return `<div class="subcard p-2.5 border-2 border-orange-400/70 bg-orange-500/12 space-y-1.5 text-xs tabular">
+    <div class="flex flex-wrap items-center justify-between gap-1.5">
+      <span class="font-black text-orange-200">🔥 Leidenschaft ${hasStacks?`(${stacks}× verfügbar)`:'(aufgebraucht)'}</span>
+      <span class="text-[10px] text-orange-100/80">Max. 1 Stapel pro bestandenem Test (+1 EG)</span>
+    </div>
+    <div class="flex flex-wrap gap-1.5">
+      ${okItems.map(it=>it.used
+        ?`<span class="px-2 py-1 rounded-lg border border-orange-400/60 bg-orange-500/20 text-orange-100 text-[11px] font-black">✓ ${esc(it.label)}: ${it.eg} EG (+1)</span>`
+        :(hasStacks
+          ?`<button type="button" data-action="spend-leidenschaft-roll" data-idx="${it.idx}" class="btn py-1 px-2 text-[11px] font-black border-orange-400/70 bg-orange-500/25 text-orange-100 hover:bg-orange-500 hover:text-slate-950">🔥 ${esc(it.label)}: ${it.eg}→${it.eg + 1} EG</button>`
+          :'')).join('')}
+    </div>
+  </div>`;
+}
+
+export function spendLeidenschaftOnRoll(rollIdx = 0){
+  if(isLobbyNeutralDice()) return;
+  const lp=UI.lastRollPassion;
+  if(!lp||!Array.isArray(lp.items)) return;
+  const item=lp.items.find(it=>it&&it.idx===toInt(rollIdx,0));
+  if(!item||!item.ok){ toast('Leidenschaft kann nur nach einem bestandenen Test eingesetzt werden.'); return; }
+  if(item.used){ toast('Leidenschaft wurde für diesen Test bereits eingesetzt (max. 1× pro Test).'); return; }
+  const st=S.statusEffects?.leidenschaft;
+  if(!st||!st.active||st.rulesPaused){ toast('Kein aktiver Leidenschafts-Stapel vorhanden.'); return; }
+  const prevStacks=Math.max(1,toInt(st.stacks,1));
+  if(prevStacks>1){
+    st.stacks=prevStacks-1;
+  }else{
+    st.active=false;
+    st.stacks=1;
+    st.failCount=0;
+    detachStatusTimer('leidenschaft',S);
+  }
+  const prevEg=toInt(item.eg,0);
+  const nextEg=prevEg+1;
+  item.eg=nextEg;
+  item.used=true;
+  if(item.rollRef){
+    item.rollRef.eg=nextEg;
+    item.rollRef.baseEg=toInt(item.rollRef.baseEg,prevEg)+1;
+  }
+  if(COMBAT.active&&Array.isArray(COMBAT.hits)&&COMBAT.hits.length){
+    const hit=lp.isMultiTarget
+      ?COMBAT.hits[0]
+      :COMBAT.hits.find(h=>h&&toInt(h.rollIdx,1)===item.idx+1);
+    if(hit&&!hit.isBlocked){
+      hit.eg=toInt(hit.eg,prevEg)+1;
+      hit.baseEg=toInt(hit.baseEg,prevEg)+1;
+      if(COMBAT.hits[0]===hit){
+        COMBAT.eg=hit.eg;
+        COMBAT.baseEg=hit.baseEg;
+      }
+    }
+  }
+  if(lp.items.length===1&&UI.lastRollHtml){
+    UI.lastRollHtml=UI.lastRollHtml.replace(new RegExp(`EG: ${prevEg}(?=<)`),`EG: ${nextEg} (+1 🔥)`);
+  }
+  const restTxt=prevStacks>1?`${prevStacks-1}× übrig`:'verbraucht';
+  const charName=String(S.profile?.name||'').trim()||'Unbenannter Held';
+  diceLogs.unshift({
+    t:new Date().toLocaleTimeString('de-DE'),
+    lbl:`🔥 Leidenschaft (${lp.title||item.label})`,
+    th:lp.th||'—',
+    sum:`EG ${prevEg} → ${nextEg} (+1 EG, ${restTxt})`
+  });
+  if(diceLogs.length>40) diceLogs.length=40;
+  logChron(`🔥 Leidenschaft eingesetzt (${lp.title||item.label}): +1 EG (${prevEg} → ${nextEg} EG, ${restTxt}).`);
+  publishLiveRoll({
+    id:uid(),
+    tsMs:Date.now(),
+    ts:new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'}),
+    senderTabId:LIVE_TAB_ID,
+    charId:S.charId||'',
+    charName,
+    playerName:isEnemySheet(S)?'SL':String(CLOUD.currentUser||S.owner||'').trim(),
+    campaignId:getActiveDiceCampaignId(),
+    label:`🔥 Leidenschaft (+1 EG): ${lp.feedTitle||lp.title||item.label}`,
+    isCustomDice:true,
+    customFormula:`EG ${prevEg} → ${nextEg} (+1 EG)`,
+    customTotal:nextEg,
+    cnt:1,
+    res:[{r:item.r||1,ok:true,crit:Boolean(item.crit),eg:nextEg,meg:0}]
+  });
+  broadcastSheetStatuses(S);
+  save();
+  hooks.renderMain?.();
+  hooks.renderHeader?.();
+  renderDice();
+  toast(`🔥 Leidenschaft eingesetzt: EG ${prevEg} → ${nextEg} (${restTxt})!`);
 }
 

@@ -5,15 +5,15 @@ import {
   $, esc, toInt, toFlt, fmtN, fmtSign, toRtfHtml, stripHtml, cardColorStyle, renderItemBadgeHtml
 } from '../utils.js';
 import {
-  renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getPwTierKey, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, isActiveFormSeparate, getActiveForm
+  renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getPwTierKey, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, isActiveFormSeparate, getActiveForm, getSheetDmgTypeList, getSheetMlpDmgTypeList
 } from '../state.js';
 import {
-  getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneArmorModEntries, getZoneGrpSummary, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize, findPwItem, formatPwUseCosts, getPowerActionRollMeta, parseStatusTokens, renderDynamicRtfHtml, getAllParsedEffectChips, getSkBonus
+  getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneArmorModEntries, getZoneGrpSummary, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize, findPwItem, formatPwUseCosts, getPowerActionRollMeta, parseStatusTokens, renderDynamicRtfHtml, getAllParsedEffectChips, getSkBonus, ensureRestActions, getRestActionItems
 } from '../calc.js';
 import {
   renderRtfToolbarHtml
 } from '../notes.js';
-import { renderActiveFxStrip, getStatusActiveTimer, fxLeftLabel, evalCustomStatusMaxStacks, needsDeployPrompt } from '../fx.js';
+import { renderActiveFxStrip, getStatusActiveTimer, fxLeftLabel, evalCustomStatusMaxStacks, needsDeployPrompt, normStatusDurType } from '../fx.js';
 import {
   getTabLayout, isWidgetCompact, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid, parseDashboardPinId, isDashboardGroupId, getValidGroupEntries, inferDashboardGroupTitle
 } from '../widgets.js';
@@ -45,6 +45,23 @@ export function isTab1SecCollapsed(key){
   return false;
 }
 
+function renderInlineStatusTimerSelect(statusKey, timerFx){
+  const curMode=timerFx?normStatusDurType(timerFx.mode):'manual';
+  const presets=[
+    ['manual','⏱ ∞ (manuell)'],
+    ['pauseStart','🔥 Anfang Pause'],
+    ['pauseEnd','🔥 Ende Pause'],
+    ['restStart','🌙 Anfang Rast'],
+    ['restEnd','🌙 Ende Rast'],
+    ['phaseEnd','🌅 Phasenende'],
+    ['turnEnd','⏹ Zugende (1)'],
+    ['nextOwnTurn','⏭ Nächster Zug']
+  ];
+  const hasCur=presets.some(([k])=>k===curMode);
+  const extraOpt=(timerFx&&!hasCur)?`<option value="__keep__" selected>⏱ ${esc(fxLeftLabel(timerFx))}</option>`:'';
+  return `<select data-st-timer="${esc(statusKey)}" aria-label="Laufzeit festlegen" data-tip="Laufzeit dieses Statuseffekts direkt anpassen (z. B. bis Anfang/Ende Pause oder Erholsame Rast)" class="inp !py-0.5 !px-1.5 text-[11px] font-bold max-w-[148px] shrink-0 ${timerFx?'border-sky-400/60 bg-sky-500/15 text-sky-200':'opacity-80'}">${extraOpt}${presets.map(([k,l])=>`<option value="${k}" ${hasCur&&curMode===k?'selected':''}>${l}</option>`).join('')}</select>`;
+}
+
 export function renderStatusEffectCard(def){
   const v=getStatusEffValues(def.k), ac=S.attrColors?.[def.group]||'#38bdf8';
   const isPos=def.isPos, on=v.active;
@@ -64,6 +81,7 @@ export function renderStatusEffectCard(def){
           ${on&&v.stacks>1?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}×</span>`:''}
         </button>
         ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}<button type="button" data-action="detach-status-timer" data-key="${def.k}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="ml-0.5 hover:text-amber-300 cursor-pointer">📌</button></span>`:''}
+        ${on?renderInlineStatusTimerSelect(def.k,timerFx):''}
         <div class="flex items-center gap-1 shrink-0">
           ${def.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">${ak}</span>`).join('')}
         </div>
@@ -280,31 +298,36 @@ export function renderReservationsSection(){
 export function renderExtendedStatusEffectCard(def){
   const v=getStatusEffValues(def.k);
   const ac=def.accent||S.attrColors?.[def.group]||'#818cf8';
-  const on=v.active;
+  const on=v.active, isPos=Boolean(def.isPos);
   const timerFx=on?getStatusActiveTimer(def.k):null;
   const isStackable=def.stackable!==false;
-  const hasAdv=Array.isArray(def.attrs)&&def.attrs.length>0&&toInt(def.baseAdv,0)>0;
-  const advSummary=hasAdv?`+${v.effAdv} ${def.isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`:(def.summaryBadge||'');
-  const bdrCls=on?'border-rose-500/70 bg-rose-500/10 ring-1 ring-rose-400/30':'bdr-line opacity-90 hover:opacity-100';
+  const hasAdv=(Boolean(def.allTestsAdv)||(Array.isArray(def.attrs)&&def.attrs.length>0))&&toInt(def.baseAdv,0)>0;
+  const scopeTxt=def.allTestsAdv?'alle Tests':(def.attrs||[]).join('/');
+  const advSummary=hasAdv?`+${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${scopeTxt})`:(def.summaryBadge||'');
+  const bdrCls=on?(isPos?'border-emerald-500/70 bg-emerald-500/10 ring-1 ring-emerald-400/30':'border-rose-500/70 bg-rose-500/10 ring-1 ring-rose-400/30'):'bdr-line opacity-90 hover:opacity-100';
+  const btnOnCls=isPos?'btn-ok':'bg-rose-600 text-white border-rose-500';
+  const sumOnCls=isPos?'bg-emerald-500/20 text-emerald-200 border-emerald-500/45':'bg-rose-500/20 text-rose-200 border-rose-500/45';
   const isEnabledInSheet=getEnabledOptionalStatusKeys(S).includes(def.k);
   return `<div id="stCard_${def.k}" class="subcard p-2.5 sm:p-3 flex flex-col justify-between gap-2 border transition-all min-w-0 ${bdrCls}" style="border-left:4px solid ${esc(ac)}">
     <div class="space-y-2 min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-          <button type="button" data-action="toggle-status-eff" data-key="${def.k}" data-tip="${esc(def.desc+'\nKlicken zum '+(on?'Deaktivieren':'Aktivieren'))}" class="btn py-1.5 sm:py-1 px-2.5 text-xs font-black shrink-0 min-h-[36px] sm:min-h-0 ${on?'bg-rose-600 text-white border-rose-500':''}">
+          <button type="button" data-action="toggle-status-eff" data-key="${def.k}" data-tip="${esc(def.desc+'\nKlicken zum '+(on?'Deaktivieren':'Aktivieren'))}" class="btn py-1.5 sm:py-1 px-2.5 text-xs font-black shrink-0 min-h-[36px] sm:min-h-0 ${on?btnOnCls:''}">
             <span>${on?'☑':'☐'}</span>
             ${renderSystemIconHtml('status_' + def.k, 'w-4 h-4')}
             <span>${esc(def.name)}</span>
             ${isStackable&&on&&v.stacks>1?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}×</span>`:''}
           </button>
           ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}<button type="button" data-action="detach-status-timer" data-key="${def.k}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="ml-0.5 hover:text-amber-300 cursor-pointer">📌</button></span>`:''}
+          ${on?renderInlineStatusTimerSelect(def.k,timerFx):''}
         </div>
         <div class="flex items-center gap-1 shrink-0">
+          ${def.allTestsAdv?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">Alle Tests</span>`:''}
           ${(def.attrs&&def.attrs.length)?def.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">${ak}</span>`).join(''):''}
           ${isEnabledInSheet?`<button type="button" data-action="toggle-opt-status" data-key="${def.k}" data-tip="Optionalen Statuseffekt „${esc(def.name)}“ aus diesem Charakterbogen entfernen (über „+ Statuseffekt“ jederzeit wieder hinzufügbar)" class="btn w-7 h-7 p-0 text-[11px] hover:text-rose-400">🗑️</button>`:`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold border border-amber-400/45 bg-amber-500/15 text-amber-200" data-tip="Temporär eingeblendet, da dieser Effekt gerade aktiv ist">Aktiv</span>`}
         </div>
       </div>
-      ${advSummary?`<div><span id="stSumBadge_${def.k}" class="inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] font-extrabold max-w-full break-words whitespace-normal leading-snug ${on?'bg-rose-500/20 text-rose-200 border-rose-500/45':'bg-black/20 bdr-line t-mut'}">${esc(advSummary)}</span></div>`:''}
+      ${advSummary?`<div><span id="stSumBadge_${def.k}" class="inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] font-extrabold max-w-full break-words whitespace-normal leading-snug ${on?sumOnCls:'bg-black/20 bdr-line t-mut'}">${esc(advSummary)}</span></div>`:''}
       <p class="text-[11px] leading-relaxed t-mut break-words">${esc(def.desc)}</p>
     </div>
     ${isStackable?`<div class="flex items-center gap-1 flex-wrap pt-1.5 border-t border-white/10 text-[11px] tabular min-w-0">
@@ -315,9 +338,9 @@ export function renderExtendedStatusEffectCard(def){
       <input id="stStackInp_${def.k}" data-st-stacks="${def.k}" type="text" inputmode="numeric" value="${v.stacks}" data-tip="Stapel-Anzahl direkt eingeben" class="inp w-14 md:w-10 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px]"/>
     </div>`:''}
     ${hasAdv?`<div class="flex flex-wrap items-center justify-end gap-2 pt-1.5 border-t border-white/10 text-[11px] tabular">
-      <label class="inline-flex items-center gap-1" data-tip="Manueller Overwrite für Nachteile auf ${def.attrs.join(', ')} (Standard: +${v.autoAdv})">
-        <span class="font-bold text-rose-400">Nacht.:</span>
-        <input id="stAdvOvr_${def.k}" data-st-ovr="${def.k}:adv" type="text" inputmode="numeric" value="+${v.effAdv}" class="inp w-16 md:w-12 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px] ${v.hasAdvOvr?'!border-amber-400 text-amber-300':'text-rose-300'}"/>
+      <label class="inline-flex items-center gap-1" data-tip="Manueller Overwrite für ${isPos?'Vorteile':'Nachteile'} auf ${scopeTxt} (Standard: +${v.autoAdv})">
+        <span class="font-bold ${isPos?'text-emerald-400':'text-rose-400'}">${isPos?'Vort.':'Nacht.'}:</span>
+        <input id="stAdvOvr_${def.k}" data-st-ovr="${def.k}:adv" type="text" inputmode="numeric" value="+${v.effAdv}" class="inp w-16 md:w-12 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px] ${v.hasAdvOvr?'!border-amber-400 text-amber-300':(isPos?'text-emerald-300':'text-rose-300')}"/>
         <button type="button" id="stAdvRst_${def.k}" data-action="reset-status-ovr" data-key="${def.k}" data-field="adv" data-tip="Manueller Overwrite aktiv – Klicken für Standard (+${v.autoAdv})" class="text-[10px] font-black text-amber-400 hover:underline ${v.hasAdvOvr?'':'hidden'}">(+${v.autoAdv})</button>
       </label>
     </div>`:''}
@@ -341,7 +364,7 @@ export function fmtCustomStatusModuleSummary(mod){
     return `💥 ${dirLbl} ${pLbl} ${fmtSign(toInt(mod.val,0))}${mod.perStack!==false?' /Stapel':''}${mod.dmgTypes?` (${mod.dmgTypes})`:''}`;
   }
   if(mod.type==='trigger'){
-    const evMap={turnStart:'Zugbeginn',turnEnd:'Zugende',phaseStart:'Phasenbeginn',phaseEnd:'Phasenende',pause:'Pause',rest:'Rast',attack:'Angriff',damaged:'Schaden',expire:'Ablauf'};
+    const evMap={turnStart:'Zugbeginn',turnEnd:'Zugende',phaseStart:'Phasenbeginn',phaseEnd:'Phasenende',pause:'Pause',pauseStart:'Anfang Pause',pauseEnd:'Ende Pause',rest:'Rast',restStart:'Anfang Rast',restEnd:'Ende Rast',attack:'Angriff',damaged:'Schaden',expire:'Ablauf'};
     let actTxt='';
     if(mod.action==='heal'){
       actTxt=mod.res==='lp_mlp_regen'?'💚 LP & mLP Regen':`💚 +${mod.expr||mod.delta} ${getResLabel(mod.res||'lp')}`;
@@ -393,6 +416,7 @@ export function renderCustomStatusCard(def,idx,total,M){
             ${isStackable&&on?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}${maxSt!==null?`/${maxSt}`:'×'}</span>`:''}
           </button>
           ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}<button type="button" data-action="detach-status-timer" data-key="${esc(def.k)}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="ml-0.5 hover:text-amber-300 cursor-pointer">📌</button></span>`:''}
+          ${on?renderInlineStatusTimerSelect(def.k,timerFx):''}
           <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${def.polarity==='pos'?'border-emerald-400/45 bg-emerald-500/15 text-emerald-300':def.polarity==='neutral'?'border-sky-400/45 bg-sky-500/15 text-sky-300':'border-rose-400/45 bg-rose-500/15 text-rose-300'}">${polTag}</span>
           ${def.isResource?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border border-cyan-400/50 bg-cyan-500/15 text-cyan-200" data-tip="Als Kraft-Ressource nutzbar (z. B. bei den Kosten einer Kraft/eines Augments auswählbar)">🌀 Ressource</span>`:''}
           ${paused?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border border-amber-400/60 bg-amber-500/20 text-amber-200">⏸ Regeln pausiert</span>`:''}
@@ -820,11 +844,19 @@ export function tplAttributes(){
       }).join('')}
     </div>`:'';
 
+    const ra=ensureRestActions(S), raItems=getRestActionItems(S);
+    const showRaPill=raItems.length>0||ra.remaining>0||ra.max>0;
+    const raPillHtml=showRaPill?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border ${ra.remaining>0?'border-teal-400/55 bg-teal-500/15 text-teal-200':'bdr-line bg-black/25 t-mut'} text-[11px] font-black tabular" data-tip="Verfügbare Ruheaktionen (Pause: 1×, Erholsame Rast: 3×) – mit −/+ überschreibbar oder auf 🏕️ klicken für Rast-Assistent">
+      <button type="button" data-action="open-rest-assist" data-kind="${ra.mode==='rest'?'rest':'pause'}" class="cursor-pointer hover:underline bg-transparent border-none p-0 text-inherit font-black">🏕️ ${ra.remaining}/${ra.max}</button>
+      <button type="button" data-action="rest-act-step" data-d="-1" ${ra.remaining<=0?'disabled':''} aria-label="Ruheaktionen minus 1" class="px-1 rounded hover:bg-white/10 disabled:opacity-35 cursor-pointer">−</button>
+      <button type="button" data-action="rest-act-step" data-d="1" aria-label="Ruheaktionen plus 1" class="px-1 rounded hover:bg-white/10 cursor-pointer">+</button>
+    </span>`:'';
     return `<section class="card t1-card space-y-3 tabular">
       <div class="flex flex-wrap items-center justify-between gap-2 ${secCol?'':'border-b bdr-line pb-2'}">
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
           ${!compact?`<button type="button" data-action="toggle-t1-sec" data-sec="sec" aria-expanded="${!secCol}" data-tip="${secCol?'Sekundärwerte ausklappen':'Sekundärwerte einklappen'}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${secCol?'▸':'▾'}</button>`:''}
           <h3 class="text-sm sm:text-base font-extrabold">Sekundärwerte &amp; Ressourcen</h3>
+          ${raPillHtml}
           ${!compact&&secCol?`<div class="flex flex-wrap items-center gap-1 text-[11px] font-black tabular">
             <span id="t1Prev_lp" class="px-1.5 py-0.5 rounded-md border bg-black/20" style="color:${esc(getSecCol('lp'))};border-color:color-mix(in srgb,${esc(getSecCol('lp'))} 45%,var(--bdr))">LP ${esc(S.secondary.lpCurrent)}/${lpMax}</span>
             <span id="t1Prev_mlp" class="px-1.5 py-0.5 rounded-md border bg-black/20" style="color:${esc(getSecCol('mlp'))};border-color:color-mix(in srgb,${esc(getSecCol('mlp'))} 45%,var(--bdr))">mLP ${esc(S.secondary.mlpCurrent)}/${mlpMax}</span>
@@ -853,6 +885,171 @@ export function tplAttributes(){
   const renderThresholdsWidget=()=>{
     const compact=isWidgetCompact('attributes','thresholds');
     const thCol=!compact&&isTab1SecCollapsed('thresholds');
+    const wounds=Array.isArray(S.wounds)?S.wounds:[];
+    const woundCnt=wounds.filter(w=>w&&w.kind!=='trauma').length;
+    const traumaCnt=wounds.filter(w=>w&&w.kind==='trauma').length;
+    const wd=UI.woundDraft||{open:false,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''};
+    const isDraftTrauma=wd.kind==='trauma';
+    const dmgTypeSuggestions=[...new Set([
+      ...(isDraftTrauma?getSheetMlpDmgTypeList(S):getSheetDmgTypeList(S)),
+      ...(isDraftTrauma?['Stress','Angst','Schock','Alptraum','Erschöpfung','Verlust']:['Sturz','Quetschung','Gift','Verbrennung','Kälte','Ertrinken'])
+    ])].filter(Boolean);
+    const allDmgTypeSuggestions=[...new Set([...getSheetDmgTypeList(S),...getSheetMlpDmgTypeList(S),'Sturz','Gift','Verbrennung','Kälte','Stress','Angst','Schock'])].filter(Boolean);
+    const locSuggestions=[];
+    (Array.isArray(S.hitZones)?S.hitZones:[]).forEach(hz=>{
+      const zn=String(hz?.zone||'').trim();
+      if(!zn) return;
+      locSuggestions.push(zn);
+      if(Array.isArray(hz.subZones)){
+        hz.subZones.forEach(sz=>{
+          const sn=String(sz?.name||'').trim();
+          if(sn) locSuggestions.push(`${zn} → ${sn}`);
+        });
+      }
+    });
+    const sevMeta=(kind,sev)=>{
+      const isT=kind==='trauma';
+      if(sev==='heavy') return {
+        lbl:isT?'Schweres Trauma':'Schwere Verwundung',
+        ico:'🔴',
+        cardCls:isT?'border-fuchsia-400/65 bg-fuchsia-500/12':'border-rose-500/65 bg-rose-500/12',
+        badgeCls:isT?'border-fuchsia-400/60 bg-fuchsia-500/20 text-fuchsia-200':'border-rose-400/60 bg-rose-500/20 text-rose-200'
+      };
+      if(sev==='medium') return {
+        lbl:isT?'Mittleres Trauma':'Mittlere Verwundung',
+        ico:'🟠',
+        cardCls:isT?'border-indigo-400/60 bg-indigo-500/12':'border-orange-400/60 bg-orange-500/12',
+        badgeCls:isT?'border-indigo-400/55 bg-indigo-500/20 text-indigo-200':'border-orange-400/55 bg-orange-500/20 text-orange-200'
+      };
+      return {
+        lbl:isT?'Leichtes Trauma':'Leichte Verwundung',
+        ico:'🟡',
+        cardCls:isT?'border-sky-400/50 bg-sky-500/10':'border-amber-400/50 bg-amber-500/10',
+        badgeCls:isT?'border-sky-400/50 bg-sky-500/18 text-sky-200':'border-amber-400/50 bg-amber-500/18 text-amber-200'
+      };
+    };
+
+    const renderWoundEntryCard=(w)=>{
+      const isT=w.kind==='trauma';
+      const sm=sevMeta(w.kind,w.severity);
+      const isEditing=UI.woundEditId===w.id;
+      const hasNote=Boolean(String(w.note||'').trim());
+      return `<div class="rounded-xl border p-2 sm:p-2.5 space-y-1.5 min-w-0 ${sm.cardCls}">
+        <div class="flex flex-wrap items-start justify-between gap-1.5 min-w-0">
+          <div class="flex flex-wrap items-center gap-1 min-w-0 flex-1">
+            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[11px] font-black leading-tight ${sm.badgeCls}">${sm.ico} ${isT?'🧠':'🩸'} ${sm.lbl}</span>
+            ${w.dmgType?`<span class="px-1.5 py-0.5 rounded-md border bdr-line bg-black/25 text-[10px] font-extrabold">${isT?'💭':'⚔️'} ${esc(w.dmgType)}</span>`:''}
+            ${w.location?`<span class="px-1.5 py-0.5 rounded-md border bdr-line bg-black/25 text-[10px] font-extrabold">📍 ${esc(w.location)}</span>`:''}
+            ${w.dmgAmount>0?`<span class="px-1.5 py-0.5 rounded-md border bdr-line bg-black/25 text-[10px] font-black tabular ${isT?'text-indigo-300':'text-rose-300'}">−${w.dmgAmount} ${isT?'mLP':'LP'}</span>`:''}
+            ${w.auto?`<span data-tip="Automatisch durch Trefferwurf/Schaden eingetragen" class="px-1.5 py-0.5 rounded-md border border-sky-400/40 bg-sky-500/12 text-sky-200 text-[10px] font-bold">⚡ Auto</span>`:''}
+          </div>
+          <div class="inline-flex items-center gap-1 shrink-0">
+            ${w.ts?`<span class="text-[10px] t-mut hidden sm:inline tabular">${esc(w.ts)}</span>`:''}
+            <button type="button" data-action="toggle-wound-edit" data-id="${esc(w.id)}" data-tip="${isEditing?'Details schließen':'Typ, Schwere, Schadensart, Ort oder Ursache bearbeiten'}" class="btn w-7 h-7 sm:w-6 sm:h-6 p-0 text-[11px] ${isEditing?'btn-pri':''}">✏️</button>
+            <button type="button" data-action="del-wound-entry" data-id="${esc(w.id)}" data-tip="Verwundung / Trauma entfernen (geheilt)" class="btn btn-err w-7 h-7 sm:w-6 sm:h-6 p-0 text-[11px] font-black">✕</button>
+          </div>
+        </div>
+        ${w.source?`<div class="text-[11px] leading-snug"><span class="t-mut font-bold">Auslöser:</span> <span class="font-semibold">${esc(w.source)}</span></div>`:''}
+        ${isEditing?`<div class="p-2 rounded-lg bg-black/25 border bdr-line space-y-2 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <label class="space-y-0.5 min-w-0">
+              <span class="text-[10px] font-extrabold t-mut uppercase">Typ</span>
+              <select data-wound-edit="${esc(w.id)}:kind" class="inp w-full py-1 px-2 text-xs font-bold">
+                <option value="wound" ${!isT?'selected':''}>🩸 Verwundung (LP)</option>
+                <option value="trauma" ${isT?'selected':''}>🧠 Trauma (mLP)</option>
+              </select>
+            </label>
+            <label class="space-y-0.5 min-w-0">
+              <span class="text-[10px] font-extrabold t-mut uppercase">Schwere</span>
+              <select data-wound-edit="${esc(w.id)}:severity" class="inp w-full py-1 px-2 text-xs font-bold">
+                <option value="light" ${w.severity==='light'?'selected':''}>🟡 Leicht</option>
+                <option value="medium" ${w.severity==='medium'?'selected':''}>🟠 Mittel</option>
+                <option value="heavy" ${w.severity==='heavy'?'selected':''}>🔴 Schwer</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+            <label class="space-y-0.5 min-w-0">
+              <span class="text-[10px] font-extrabold t-mut uppercase">Schadensart</span>
+              <input data-wound-edit="${esc(w.id)}:dmgType" list="dlWoundAllDmgTypes" type="text" value="${esc(w.dmgType||'')}" placeholder="z. B. Schnitt, Sturz…" class="inp w-full py-1 px-2 text-xs"/>
+            </label>
+            <label class="space-y-0.5 min-w-0">
+              <span class="text-[10px] font-extrabold t-mut uppercase">Ort / Zone</span>
+              <input data-wound-edit="${esc(w.id)}:location" list="dlWoundLocations" type="text" value="${esc(w.location||'')}" placeholder="z. B. Rumpf, Kopf…" class="inp w-full py-1 px-2 text-xs"/>
+            </label>
+            <label class="space-y-0.5 min-w-0">
+              <span class="text-[10px] font-extrabold t-mut uppercase">Ursache / Auslöser</span>
+              <input data-wound-edit="${esc(w.id)}:source" type="text" value="${esc(w.source||'')}" placeholder="z. B. Vom Baum gefallen" class="inp w-full py-1 px-2 text-xs"/>
+            </label>
+          </div>
+        </div>`:''}
+        <div class="space-y-0.5">
+          <div class="flex items-center justify-between gap-1">
+            <label for="wndNote_${esc(w.id)}" class="text-[10px] font-extrabold uppercase tracking-wider ${hasNote?'text-acc':'t-mut'}">📝 Effekt / Notiz</label>
+            ${!hasNote?`<span class="text-[10px] t-mut italic">Auswirkung hier ergänzen</span>`:''}
+          </div>
+          <textarea id="wndNote_${esc(w.id)}" data-wound-note="${esc(w.id)}" rows="${hasNote&&String(w.note).length>65?2:1}" placeholder="Konkreten Effekt notieren (z. B. −1N auf Klettern, blutet, zittert, Angst vor Feuer)…" class="inp w-full text-xs leading-snug resize-y py-1.5 px-2 ${hasNote?'border-acc/40':'border-dashed'}">${esc(w.note||'')}</textarea>
+        </div>
+      </div>`;
+    };
+
+    const renderWoundDraftForm=()=>!wd.open?'':`<div class="subcard p-2.5 sm:p-3 border border-rose-400/50 bg-rose-500/5 space-y-2.5 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-black text-xs text-rose-200">+ Neue Verwundung / Neues Trauma eintragen</span>
+        <div class="inline-flex rounded-lg p-0.5 bg-black/30 border bdr-line text-[11px]">
+          <button type="button" data-action="wound-draft-set-kind" data-kind="wound" class="px-2 py-0.5 rounded font-extrabold cursor-pointer ${!isDraftTrauma?'btn-pri':'t-mut'}">🩸 Verwundung (LP)</button>
+          <button type="button" data-action="wound-draft-set-kind" data-kind="trauma" class="px-2 py-0.5 rounded font-extrabold cursor-pointer ${isDraftTrauma?'btn-pri':'t-mut'}">🧠 Trauma (mLP)</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-[11px] font-extrabold t-mut mr-1">Schwere:</span>
+        ${[['light','🟡 Leicht'],['medium','🟠 Mittel'],['heavy','🔴 Schwer']].map(([sk,sl])=>`<button type="button" data-action="wound-draft-set-sev" data-sev="${sk}" class="btn py-1 px-2.5 text-xs font-extrabold ${wd.severity===sk?'btn-pri':''}">${sl}</button>`).join('')}
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <label class="space-y-0.5 min-w-0">
+          <span class="text-[10px] font-extrabold t-mut uppercase">Schadensart</span>
+          <input data-wound-draft="dmgType" list="dlWoundDmgTypes" type="text" value="${esc(wd.dmgType||'')}" placeholder="${isDraftTrauma?'z. B. Stress, Angst, Schock…':'z. B. Schnitt, Sturz, Feuer…'}" class="inp w-full py-1.5 px-2 text-xs"/>
+        </label>
+        <label class="space-y-0.5 min-w-0">
+          <span class="text-[10px] font-extrabold t-mut uppercase">Ort / Trefferzone ${isDraftTrauma?'(optional)':''}</span>
+          <input data-wound-draft="location" list="dlWoundLocations" type="text" value="${esc(wd.location||'')}" placeholder="${isDraftTrauma?'z. B. Psyche, Erinnerung…':'z. B. Rechtes Bein, Kopf…'}" class="inp w-full py-1.5 px-2 text-xs"/>
+        </label>
+        <label class="space-y-0.5 min-w-0">
+          <span class="text-[10px] font-extrabold t-mut uppercase">Ursache / Auslöser</span>
+          <input data-wound-draft="source" type="text" value="${esc(wd.source||'')}" placeholder="${isDraftTrauma?'z. B. Grausiger Anblick…':'z. B. Vom Baum gefallen…'}" class="inp w-full py-1.5 px-2 text-xs"/>
+        </label>
+      </div>
+      <label class="block space-y-0.5">
+        <span class="text-[10px] font-extrabold t-mut uppercase">📝 Effekt / Notiz (optional, jederzeit editierbar)</span>
+        <textarea data-wound-draft="note" rows="2" placeholder="Was bewirkt die Verwundung / das Trauma konkret im Spiel? (z. B. Hinkt, −1N auf Klettern, zitternde Hände…)" class="inp w-full py-1.5 px-2 text-xs leading-snug resize-y">${esc(wd.note||'')}</textarea>
+      </label>
+      <div class="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
+        <button type="button" data-action="toggle-wound-draft" class="btn py-1 px-3 text-xs">Abbrechen</button>
+        <button type="button" data-action="add-wound-entry" class="btn btn-pri py-1 px-3.5 text-xs font-black">✓ ${isDraftTrauma?'Trauma eintragen':'Verwundung eintragen'}</button>
+      </div>
+    </div>`;
+
+    const datalistsHtml=`<datalist id="dlWoundDmgTypes">${dmgTypeSuggestions.map(t=>`<option value="${esc(t)}"></option>`).join('')}</datalist>
+      <datalist id="dlWoundAllDmgTypes">${allDmgTypeSuggestions.map(t=>`<option value="${esc(t)}"></option>`).join('')}</datalist>
+      <datalist id="dlWoundLocations">${locSuggestions.map(l=>`<option value="${esc(l)}"></option>`).join('')}</datalist>`;
+
+    const renderWoundsTrackerBlock=()=>`<div class="pt-2.5 border-t bdr-line space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span class="text-xs font-extrabold tracking-wide">🩸 Verwundungen &amp; Traumata</span>
+          <span class="px-1.5 py-0.2 rounded-md border bdr-line bg-black/25 text-[10px] font-black tabular t-mut">${wounds.length}</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <button type="button" data-action="toggle-wound-draft" class="btn py-1 px-2.5 text-[11px] font-extrabold ${wd.open?'btn-pri':'border-rose-400/55 bg-rose-500/12 text-rose-200'}">${wd.open?'✕ Formular schließen':'+ Verwundung / Trauma'}</button>
+        </div>
+      </div>
+      ${renderWoundDraftForm()}
+      ${wounds.length
+        ?`<div class="space-y-2">${wounds.map(renderWoundEntryCard).join('')}</div>`
+        :(!wd.open?`<div class="text-[11px] t-mut italic px-1">Keine aktiven Verwundungen oder Traumata. Bei Treffern ab einer Schwelle werden sie automatisch hier protokolliert – oder jederzeit manuell über „+ Verwundung / Trauma“ ergänzen.</div>`:'')}
+      ${datalistsHtml}
+    </div>`;
+
     const mkCompactRow=(title,col,vals)=>`<div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border bdr-line bg-black/20">
       <span class="text-[11px] font-black uppercase tracking-wider shrink-0" style="color:${esc(col)}">${title}</span>
       <div class="grid grid-cols-3 gap-1.5 text-center tabular">
@@ -865,6 +1062,8 @@ export function tplAttributes(){
           ${!compact?`<button type="button" data-action="toggle-t1-sec" data-sec="thresholds" aria-expanded="${!thCol}" data-tip="${thCol?'Verwundungs- &amp; Traumaschwellen ausklappen':'Verwundungs- &amp; Traumaschwellen einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${thCol?'▸':'▾'}</button>`:''}
           <h3 class="text-sm sm:text-base font-extrabold">Schwellen</h3>
           ${!compact&&thCol?`<span id="t1Prev_wound" class="px-2 py-0.5 rounded-md border text-[11px] font-black bg-black/20 tabular" style="color:${esc(getSecCol('lp'))};border-color:color-mix(in srgb,${esc(getSecCol('lp'))} 45%,var(--bdr))">Verw. ${wL}/${wM}/${wH}</span><span id="t1Prev_trauma" class="px-2 py-0.5 rounded-md border text-[11px] font-black bg-black/20 tabular" style="color:${esc(getSecCol('mlp'))};border-color:color-mix(in srgb,${esc(getSecCol('mlp'))} 45%,var(--bdr))">Trauma ${tL}/${tM}/${tH}</span>`:''}
+          ${woundCnt>0?`<span data-tip="${woundCnt} aktive Verwundung${woundCnt===1?'':'en'}" class="px-2 py-0.5 rounded-md border border-rose-400/55 bg-rose-500/15 text-rose-200 text-[11px] font-black tabular">🩸 ${woundCnt}</span>`:''}
+          ${traumaCnt>0?`<span data-tip="${traumaCnt} aktive${traumaCnt===1?'s Trauma':' Traumata'}" class="px-2 py-0.5 rounded-md border border-indigo-400/55 bg-indigo-500/15 text-indigo-200 text-[11px] font-black tabular">🧠 ${traumaCnt}</span>`:''}
           <span id="t1Prev_mRs" data-tip="${esc(mRsInfo.tip)}" class="px-2 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-300 text-[11px] font-black cursor-help tabular ${mRsInfo.total?'':'hidden'}">🧠 mRP ${mRsInfo.total}</span>
         </div>
         ${renderWidgetCtrlGroup('attributes','thresholds')}
@@ -873,8 +1072,12 @@ export function tplAttributes(){
         ?`<div class="space-y-1.5">
             ${mkCompactRow('Verwundung',getSecCol('lp'),[['woundLight','leicht',wL,'t-mut'],['woundMedium','mittel',wM,'text-amber-400'],['woundHeavy','schwer',wH,'text-rose-400']])}
             ${mkCompactRow('Trauma',getSecCol('mlp'),[['traumaLight','leicht',tL,'t-mut'],['traumaMedium','mittel',tM,'text-amber-400'],['traumaHeavy','schwer',tH,'text-indigo-400']])}
+            ${renderWoundsTrackerBlock()}
           </div>`
-        :(!thCol?`<div class="grid grid-cols-1 md:grid-cols-2 wg-th-stack gap-3 tabular">${[['VERWUNDUNGSSCHWELLEN',getSecCol('lp'),[['woundLight','leicht','t-mut'],['woundMedium','mittel','text-amber-500'],['woundHeavy','schwer','text-rose-500']]],['TRAUMASCHWELLEN',getSecCol('mlp'),[['traumaLight','leicht','t-mut'],['traumaMedium','mittel','text-amber-500'],['traumaHeavy','schwer','text-indigo-400']]]].map(([h,hc,arr])=>`<div class="subcard p-2.5"><h4 class="text-xs font-extrabold tracking-wider mb-2" style="color:${esc(hc)}">${h}</h4><div class="grid grid-cols-3 gap-2 text-center">${arr.map(([k,l,c])=>{const b=toInt(S.thresholds[k],0),em=M[k]||0,eff=b+em,thTip=esc(buildSecTip(k,M));return `<div id="thBox_${k}" data-tip="${thTip}" class="rounded-lg border bdr-line bg-black/20 p-2 cursor-help min-w-0"><label class="block text-[11px] font-bold ${c} mb-1">${l} <span id="thEff_${k}" class="text-[10px] text-emerald-400 ${em?'':'hidden'}">(${b})</span></label><input id="thInp_${k}" data-th="${k}" type="text" inputmode="numeric" value="${eff}" class="inp w-full min-w-0 text-center text-lg font-black py-1 sm:py-0.5 ${em?'!border-emerald-500/60 text-emerald-300':''}"/></div>`;}).join('')}</div></div>`).join('')}</div>`:'')}
+        :(!thCol?`<div class="space-y-3">
+            <div class="grid grid-cols-1 md:grid-cols-2 wg-th-stack gap-3 tabular">${[['VERWUNDUNGSSCHWELLEN',getSecCol('lp'),[['woundLight','leicht','t-mut'],['woundMedium','mittel','text-amber-500'],['woundHeavy','schwer','text-rose-500']]],['TRAUMASCHWELLEN',getSecCol('mlp'),[['traumaLight','leicht','t-mut'],['traumaMedium','mittel','text-amber-500'],['traumaHeavy','schwer','text-indigo-400']]]].map(([h,hc,arr])=>`<div class="subcard p-2.5"><h4 class="text-xs font-extrabold tracking-wider mb-2" style="color:${esc(hc)}">${h}</h4><div class="grid grid-cols-3 gap-2 text-center">${arr.map(([k,l,c])=>{const b=toInt(S.thresholds[k],0),em=M[k]||0,eff=b+em,thTip=esc(buildSecTip(k,M));return `<div id="thBox_${k}" data-tip="${thTip}" class="rounded-lg border bdr-line bg-black/20 p-2 cursor-help min-w-0"><label class="block text-[11px] font-bold ${c} mb-1">${l} <span id="thEff_${k}" class="text-[10px] text-emerald-400 ${em?'':'hidden'}">(${b})</span></label><input id="thInp_${k}" data-th="${k}" type="text" inputmode="numeric" value="${eff}" class="inp w-full min-w-0 text-center text-lg font-black py-1 sm:py-0.5 ${em?'!border-emerald-500/60 text-emerald-300':''}"/></div>`;}).join('')}</div></div>`).join('')}</div>
+            ${renderWoundsTrackerBlock()}
+          </div>`:'')}
     </section>`;
   };
 

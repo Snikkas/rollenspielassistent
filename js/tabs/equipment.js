@@ -23,7 +23,7 @@ import {
   hasActiveMagazines, getWeaponNextShotInfo, getAmmoMagStats, purgeDeletedAmmoFromMagazines, renderWeaponMagazineSectionHtml
 } from '../magazines.js';
 import {
-  renderTimedStatusOptionsHtml, renderTimedStatusChipRowHtml, renderStatusSpecEditorHtml, listActiveFx, fxLeftLabel
+  renderTimedStatusOptionsHtml, renderTimedStatusChipRowHtml, renderStatusSpecEditorHtml, listActiveFx, fxLeftLabel, durLabel
 } from '../fx.js';
 import {
   getTabLayout, isWidgetCompact, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid
@@ -2070,9 +2070,10 @@ export function renderInvItemCard(it,idx,len,invSecs){
   const consMax=Math.max(1,toInt(it.maxCharges,Math.max(1,consCharges)));
   const consUnlimited=Boolean(it.unlimitedCharges);
   const canUseCons=isCons&&(consEffs.length>0||consSts.length>0)&&(consUnlimited||consCharges>0);
+  const fmtConsDur=s=>s.durType&&s.durType!=='phases'?(s.durType==='manual'?'':durLabel(s.durType,s.phases)):(toInt(s.phases,0)>0?`${toInt(s.phases,0)} Ph.`:'');
   const consTipParts=[
     ...consEffs.map(e=>`+${e.amt} ${getResLabel(e.res)}`),
-    ...consSts.map(s=>{const d=STATUS_DEFS.find(x=>x.k===s.k);if(!d)return '';const st=d.stackable!==false&&toInt(s.stacks,1)>1?` ×${toInt(s.stacks,1)}`:'';const ph=toInt(s.phases,0)>0?` (${toInt(s.phases,0)} Ph.)`:'';return `${d.name}${st}${ph}`;}).filter(Boolean)
+    ...consSts.map(s=>{const d=STATUS_DEFS.find(x=>x.k===s.k);if(!d)return '';const st=d.stackable!==false&&toInt(s.stacks,1)>1?` ×${toInt(s.stacks,1)}`:'';const dl=fmtConsDur(s);const ph=dl?` (${dl})`:'';return `${d.name}${st}${ph}`;}).filter(Boolean)
   ];
   const consTip=consTipParts.length?`Verwenden: ${consTipParts.join(', ')}${consUnlimited?' (unbegrenzt)':` (Aufladungen: ${consCharges}/${consMax})`}`:'Erst Effekt oder Statuseffekt konfigurieren';
   const useBtnHtml=isCons?`<button type="button" data-action="use-inv-item" data-id="${esc(it.id)}" ${canUseCons?'':'disabled'} data-tip="${esc(consTip)}" class="btn h-8 sm:h-7 px-2 text-[11px] font-black shrink-0 whitespace-nowrap tabular ${canUseCons?'btn-ok':'opacity-50'}">🧪 <span class="hidden sm:inline">Verwenden </span><span class="px-1 py-0.2 rounded bg-black/25 text-[10px]">${consUnlimited?'∞':`${consCharges}/${consMax}`}</span></button>`:'';
@@ -2093,7 +2094,7 @@ export function renderInvItemCard(it,idx,len,invSecs){
   const invModsPills=!lnk?renderEqModsSummaryPills(it):'';
   const consPillsHtml=[
     ...consEffs.map(e=>`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-emerald-400/50 bg-emerald-500/15 font-black tabular" style="color:${esc(getSecCol(e.res)||'#34d399')}">🧪 +${e.amt} ${esc(getResLabel(e.res))}</span>`),
-    ...consSts.map(s=>{const d=STATUS_DEFS.find(x=>x.k===s.k);if(!d)return '';const st=d.stackable!==false&&toInt(s.stacks,1)>1?` ×${toInt(s.stacks,1)}`:'';const ph=toInt(s.phases,0)>0?` · ⏱ ${toInt(s.phases,0)} Ph.`:'';const cls=d.extended?'border-amber-400/55 bg-amber-500/15 text-amber-200':(d.isPos?'border-emerald-400/55 bg-emerald-500/15 text-emerald-200':'border-rose-400/55 bg-rose-500/15 text-rose-200');return `<span class="pill cursor-default text-[11px] py-0.5 px-2 font-black tabular ${cls}">✨ ${esc(d.name)}${st}${ph}</span>`;})
+    ...consSts.map(s=>{const d=STATUS_DEFS.find(x=>x.k===s.k);if(!d)return '';const st=d.stackable!==false&&toInt(s.stacks,1)>1?` ×${toInt(s.stacks,1)}`:'';const dl=fmtConsDur(s);const ph=dl?` · ⏱ ${dl}`:'';const cls=d.extended?'border-amber-400/55 bg-amber-500/15 text-amber-200':(d.isPos?'border-emerald-400/55 bg-emerald-500/15 text-emerald-200':'border-rose-400/55 bg-rose-500/15 text-rose-200');return `<span class="pill cursor-default text-[11px] py-0.5 px-2 font-black tabular ${cls}">✨ ${esc(d.name)}${st}${ph}</span>`;})
   ].join('');
   if(it.collapsed){
     const hasBadges=Boolean((catTxt&&catTxt!=='Inventar'&&!lnk)||curSecObj||noteTxt||invModsPills||consPillsHtml);

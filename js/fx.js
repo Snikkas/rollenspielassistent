@@ -2,10 +2,10 @@ import { ATTRS, PW_TIERS, SK_RANKS, STATUS_DEFS, STATUS_DUR_TYPES } from './cons
 import { uid, esc, toInt, clone } from './utils.js';
 import { hooks } from './ui-hooks.js';
 import {
-  S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, toast, logChron, save
+  S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, resolveSheetCampaignId, canUserViewCampaignTarget, toast, logChron, save
 } from './state.js';
 import {
-  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods
+  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods, ensureRestActions, isRestActionItem, consumeRestAction
 } from './calc.js';
 import { applyCloudResourceDelta, applyCloudStatusOps, broadcastSheetStatuses, sendLiveBroadcast, getCachedForeignSheet, publishLiveRoll } from './cloud.js';
 
@@ -17,14 +17,25 @@ export const DUR_MODES = [
   { k:'turnEnd', l:'Bis Ende von X Zügen' },
   { k:'turnStart', l:'Bis Anfang von X Zügen' },
   { k:'nextOwnTurn', l:'Bis Ende des nächsten eigenen Zuges' },
-  { k:'until_pause', l:'Bis zur nächsten Pause' },
-  { k:'until_rest', l:'Bis zur nächsten Rast' },
+  { k:'pauseStart', l:'Bis Anfang der nächsten Pause' },
+  { k:'pauseEnd', l:'Bis Ende der nächsten Pause' },
+  { k:'restStart', l:'Bis Anfang der nächsten Erholsamen Rast' },
+  { k:'restEnd', l:'Bis Ende der nächsten Erholsamen Rast' },
   { k:'manual', l:'Ohne Timer (∞ / manuell)' }
 ];
 
 export function normDurMode(raw){
   const m = String(raw || '').trim();
+  if(m === 'until_pause') return 'pauseStart';
+  if(m === 'until_rest') return 'restStart';
   return DUR_MODES.some(d => d.k === m) ? m : 'phases';
+}
+
+export function normStatusDurType(raw){
+  const m = String(raw || '').trim();
+  if(m === 'until_pause') return 'pauseStart';
+  if(m === 'until_rest') return 'restStart';
+  return m;
 }
 
 export function getActiveXferList(it){
@@ -144,8 +155,10 @@ export function durLabel(mode, n){
   if(mode === 'nextOwnTurn') return 'bis Ende des nächsten eigenen Zuges';
   if(mode === 'turnStart') return c === 1 ? 'bis Zuganfang' : `bis Anfang in ${c} Zügen`;
   if(mode === 'turnEnd' || mode === 'turns') return c === 1 ? 'bis Zugende' : `${c} Züge (Zugende)`;
-  if(mode === 'until_pause') return 'bis zur nächsten Pause';
-  if(mode === 'until_rest') return 'bis zur nächsten Rast';
+  if(mode === 'pauseStart' || mode === 'until_pause') return 'bis Anfang Pause';
+  if(mode === 'pauseEnd') return 'bis Ende Pause';
+  if(mode === 'restStart' || mode === 'until_rest') return 'bis Anfang Erholsame Rast';
+  if(mode === 'restEnd') return 'bis Ende Erholsame Rast';
   return c === 1 ? '1 Phase' : `${c} Phasen`;
 }
 
@@ -157,15 +170,17 @@ export function fxLeftLabel(fx){
   if(fx.mode === 'nextOwnTurn') return fx.left > 1 ? 'nächster Zug' : 'dieser Zug';
   if(fx.mode === 'turnStart') return fx.left <= 1 ? 'bis Zuganfang' : `${fx.left} Züge (Anfang)`;
   if(fx.mode === 'turnEnd' || fx.mode === 'turns') return `${Math.max(0, toInt(fx.left, 0))} Zug/Züge`;
-  if(fx.mode === 'until_pause') return 'bis Pause';
-  if(fx.mode === 'until_rest') return 'bis Rast';
+  if(fx.mode === 'pauseStart' || fx.mode === 'until_pause') return 'Anfang Pause';
+  if(fx.mode === 'pauseEnd') return 'Ende Pause';
+  if(fx.mode === 'restStart' || fx.mode === 'until_rest') return 'Anfang Rast';
+  if(fx.mode === 'restEnd') return 'Ende Rast';
   return `${Math.max(0, toInt(fx.left, 0))} Phase(n)`;
 }
 
 export function startLeft(mode, n){
   const c = Math.max(1, toInt(n, 1));
   if(mode === 'manual') return 0;
-  if(mode === 'phaseEnd' || mode === 'until_pause' || mode === 'until_rest') return 1;
+  if(mode === 'phaseEnd' || mode === 'pauseStart' || mode === 'pauseEnd' || mode === 'restStart' || mode === 'restEnd' || mode === 'until_pause' || mode === 'until_rest') return 1;
   if(mode === 'nextOwnTurn') return 2;
   return c;
 }
@@ -208,6 +223,43 @@ export function detachStatusTimer(statusKey, sheet = S){
   return changed;
 }
 
+export function setManualStatusTimer(statusKey, durMode, durN = 1, sheet = S){
+  const def = findStatusDef(statusKey, sheet);
+  if(!def) return false;
+  ensureFxState(sheet);
+  const st = sheet.statusEffects?.[statusKey];
+  if(!st || !st.active) return false;
+  const mode = normStatusDurType(durMode);
+  detachStatusTimer(statusKey, sheet);
+  if(!mode || mode === 'manual' || mode === 'default'){
+    st.source = 'manual';
+    return true;
+  }
+  const left = startLeft(mode, durN);
+  if(left <= 0) return false;
+  const stacks = def.stackable === false ? 1 : Math.max(1, toInt(st.stacks, 1));
+  const iniDir = toInt(st.iniDir, def.k === 'abgelenkt' ? -1 : 1) < 0 ? -1 : 1;
+  st.source = 'deploy';
+  upsertActiveFx({
+    id: uid(),
+    powerId: `manual_timer:${def.k}`,
+    kind: 'status',
+    name: `${def.name}${stacks > 1 ? ` ×${stacks}` : ''}`,
+    mode,
+    left,
+    durOwner: 'target',
+    casterCharId: sheet === S ? (S.charId || '') : '',
+    dmg: 0,
+    fromIni: true,
+    createdAtMs: Date.now(),
+    adv: null,
+    statusEffects: [{ k: def.k, stacks, addedStacks: stacks, stackMode: 'set', iniDir }]
+  }, sheet);
+  if(sheet === S) pushFxToIni(sheet);
+  invalidateModsCache(sheet);
+  return true;
+}
+
 export function evalCustomStatusMaxStacks(def, M = null, sheet = S){
   if(!def) return null;
   if(def.stackable === false) return 1;
@@ -219,41 +271,66 @@ export function evalCustomStatusMaxStacks(def, M = null, sheet = S){
   return null;
 }
 
-export function deactivateExpiredStatusEffects(removedFxList, sheet = S, { force = false } = {}){
+export function deactivateExpiredStatusEffects(removedFxList, sheet = S, { force = false, isRest = false } = {}){
   const list = Array.isArray(removedFxList) ? removedFxList : [];
-  const candidateKeys = new Set();
+  const expiredInfoByKey = new Map();
   list.forEach(fx => {
     if(Array.isArray(fx?.statusEffects)){
-      fx.statusEffects.forEach(st => { if(st && st.k) candidateKeys.add(st.k); });
+      fx.statusEffects.forEach(st => {
+        if(!st || !st.k) return;
+        const prev = expiredInfoByKey.get(st.k) || { addedSum: 0, anySet: false };
+        const addAmt = Math.max(1, toInt(st.addedStacks ?? st.stacks, 1));
+        prev.addedSum += addAmt;
+        if(st.stackMode === 'set' || st.addedStacks === undefined) prev.anySet = true;
+        expiredInfoByKey.set(st.k, prev);
+      });
     }
   });
-  if(!candidateKeys.size) return [];
-  const stillHeld = new Set();
+  if(!expiredInfoByKey.size) return [];
+  const stillHeldStacks = new Map();
   listActiveFx(sheet).forEach(fx => {
     if(Array.isArray(fx?.statusEffects)){
-      fx.statusEffects.forEach(st => { if(st && st.k) stillHeld.add(st.k); });
+      fx.statusEffects.forEach(st => {
+        if(!st || !st.k) return;
+        const amt = Math.max(1, toInt(st.addedStacks ?? st.stacks, 1));
+        stillHeldStacks.set(st.k, (stillHeldStacks.get(st.k) || 0) + amt);
+      });
     }
   });
-  // STRICT INI AUTO-PROTECTION: Never touch manually toggled statuses (source !== 'deploy')!
-  const toDrop = [...candidateKeys].filter(k => {
-    if(stillHeld.has(k)) return false;
+  const toProcess = [...expiredInfoByKey.entries()].filter(([k]) => {
     const st = sheet.statusEffects?.[k];
     if(!st || !st.active) return false;
-    if(!force && st.source !== 'deploy') return false;
+    if(!force && !isRest && st.source !== 'deploy') return false;
     return true;
   });
-  if(!toDrop.length) return [];
+  if(!toProcess.length) return [];
   const names = [];
   const doDrop = () => {
-    toDrop.forEach(k => {
+    toProcess.forEach(([k, info]) => {
       const def = findStatusDef(k, sheet);
       const st = sheet.statusEffects?.[k];
-      if(!st) return;
-      if(!force && def?.isCustom && def.stackDecayMode === 'decay_one' && toInt(st.stacks, 1) > 1){
-        st.stacks = Math.max(1, toInt(st.stacks, 1) - 1);
+      if(!st || !st.active) return;
+      const curStacks = def?.stackable === false ? 1 : Math.max(1, toInt(st.stacks, 1));
+      const heldAmt = stillHeldStacks.get(k) || 0;
+      if(heldAmt > 0){
+        if(def?.stackable !== false && curStacks > heldAmt){
+          const next = Math.max(heldAmt, curStacks - info.addedSum);
+          if(next < curStacks){
+            st.stacks = next;
+            names.push(`${def?.name || k} (−${curStacks - next} → ${next}×)`);
+          }
+        }
+        return;
+      }
+      if(!force && def?.isCustom && def.stackDecayMode === 'decay_one' && curStacks > 1){
+        st.stacks = Math.max(1, curStacks - 1);
         names.push(`${def.name} (−1 → ${st.stacks}×)`);
+      }else if(def?.stackable !== false && !info.anySet && curStacks > info.addedSum){
+        st.stacks = curStacks - info.addedSum;
+        names.push(`${def?.name || k} (−${info.addedSum} → ${st.stacks}×)`);
       }else{
         st.active = false;
+        st.stacks = 1;
         st.failCount = 0;
         names.push(def?.name || k);
       }
@@ -373,12 +450,13 @@ export function applyStatusFromDeployOrOffer(entries, { srcKind = 'power', srcId
   let timedCount = 0;
   valid.forEach(item => {
     if(item.op === 'remove') return;
-    const { def, finalStacks, durMode, durN, durOwner, iniDir } = item;
+    const { def, reqStacks, stackMode, finalStacks, durMode: rawDurMode, durN, durOwner, iniDir } = item;
+    const durMode = normStatusDurType(rawDurMode);
     const stkTxt = finalStacks > 1 ? ` ×${finalStacks}` : '';
     const iniTxt = def.hasIniChoice ? ` (${iniDir > 0 ? '+10' : '−10'} Ini)` : '';
     const left = startLeft(durMode, durN);
     if(durMode !== 'manual' && left > 0){
-      const fxPid = def.stackDecayMode === 'independent' ? `${srcKind}:${srcId}:${def.k}:${uid()}` : `${srcKind}:${srcId}:${def.k}`;
+      const fxPid = (def.stackDecayMode === 'independent' || stackMode === 'add') ? `${srcKind}:${srcId}:${def.k}:${uid()}` : `${srcKind}:${srcId}:${def.k}`;
       upsertActiveFx({
         id: uid(),
         powerId: fxPid,
@@ -392,7 +470,7 @@ export function applyStatusFromDeployOrOffer(entries, { srcKind = 'power', srcId
         fromIni: true,
         createdAtMs: Date.now(),
         adv: null,
-        statusEffects: [{ k: def.k, stacks: finalStacks, iniDir }]
+        statusEffects: [{ k: def.k, stacks: finalStacks, addedStacks: def.stackable === false ? 1 : Math.max(1, toInt(reqStacks, 1)), stackMode: stackMode || 'set', iniDir }]
       }, sheet);
       timedCount++;
       appliedParts.push(`${def.name}${stkTxt}${iniTxt} (${durLabel(durMode, left)})`);
@@ -446,6 +524,17 @@ export function upsertActiveFx(entry, sheet = S){
   invalidateModsCache(sheet);
 }
 
+function matchesRestMode(mode, kind){
+  const m = String(mode || '').trim();
+  if(kind === 'pauseStart') return m === 'pauseStart' || m === 'until_pause';
+  if(kind === 'pauseEnd') return m === 'pauseEnd';
+  if(kind === 'pause') return m === 'pauseStart' || m === 'pauseEnd' || m === 'until_pause';
+  if(kind === 'restStart') return m === 'restStart' || m === 'until_rest' || m === 'pauseStart' || m === 'until_pause';
+  if(kind === 'restEnd') return m === 'restEnd' || m === 'pauseEnd';
+  if(kind === 'rest') return m === 'pauseStart' || m === 'pauseEnd' || m === 'restStart' || m === 'restEnd' || m === 'until_pause' || m === 'until_rest';
+  return false;
+}
+
 function tickList(list, kind, { ownerCharId = '', actorCharId = '' } = {}){
   const ended = [];
   (list || []).forEach(fx => {
@@ -464,11 +553,40 @@ function tickList(list, kind, { ownerCharId = '', actorCharId = '' } = {}){
     else if(kind === 'phaseStart' && phaseStartLike) fx.left = toInt(fx.left, 0) - 1;
     else if((kind === 'turn' || kind === 'turnEnd') && turnEndLike && matchesOwner()) fx.left = toInt(fx.left, 0) - 1;
     else if(kind === 'turnStart' && turnStartLike && matchesOwner()) fx.left = toInt(fx.left, 0) - 1;
-    else if(kind === 'pause' && fx.mode === 'until_pause') fx.left = 0;
-    else if(kind === 'rest' && (fx.mode === 'until_pause' || fx.mode === 'until_rest')) fx.left = 0;
+    else if(matchesRestMode(fx.mode, kind)) fx.left = 0;
     if(toInt(fx.left, 0) <= 0) ended.push(fx.name || 'Effekt');
   });
   return ended;
+}
+
+export function previewRestExpiringEffects(restKind, sheet = S){
+  ensureFxState(sheet);
+  const startKind = restKind === 'rest' ? 'restStart' : 'pauseStart';
+  const endKind = restKind === 'rest' ? 'restEnd' : 'pauseEnd';
+  const before = [];
+  const after = [];
+  listActiveFx(sheet).forEach(fx => {
+    if(!fx || fx.mode === 'manual') return;
+    const lbl = fx.name || 'Effekt';
+    if(matchesRestMode(fx.mode, startKind)) before.push(lbl);
+    else if(matchesRestMode(fx.mode, endKind)) after.push(lbl);
+  });
+  const defs = Array.isArray(sheet.customStatusDefs) ? sheet.customStatusDefs : [];
+  defs.forEach(def => {
+    if(!def || !def.k) return;
+    const st = sheet.statusEffects?.[def.k];
+    if(!st || !st.active || st.rulesPaused) return;
+    (Array.isArray(def.modules) ? def.modules : []).forEach(mod => {
+      if(!mod || mod.type !== 'trigger') return;
+      const ev = String(mod.event || '');
+      const hitStart = (startKind === 'pauseStart' && ev === 'pauseStart') || (startKind === 'restStart' && (ev === 'restStart' || ev === 'pauseStart'));
+      const hitEnd = (endKind === 'pauseEnd' && (ev === 'pauseEnd' || ev === 'pause')) || (endKind === 'restEnd' && (ev === 'restEnd' || ev === 'rest' || ev === 'pauseEnd' || ev === 'pause'));
+      const txt = `${def.name}: ${mod.note || (mod.action === 'remove' ? 'entfernt Status' : mod.action === 'mod_stacks' ? `${mod.expr || mod.delta} Stapel` : mod.action)}`;
+      if(hitStart) before.push(txt);
+      else if(hitEnd) after.push(txt);
+    });
+  });
+  return { before, after };
 }
 
 export function hasInternalStatusRules(def){
@@ -483,7 +601,7 @@ export function hasInternalStatusRules(def){
   mods.forEach(m => {
     if(!m) return;
     if(m.type === 'trigger' && (m.action === 'mod_stacks' || m.action === 'remove')){
-      const evMap = { turnStart:'Zugbeginn', turnEnd:'Zugende', phaseStart:'Phasenbeginn', phaseEnd:'Phasenende', pause:'Pause', rest:'Rast', expire:'Ablauf' };
+      const evMap = { turnStart:'Zugbeginn', turnEnd:'Zugende', phaseStart:'Phasenbeginn', phaseEnd:'Phasenende', pause:'Pause', pauseStart:'Anfang Pause', pauseEnd:'Ende Pause', rest:'Rast', restStart:'Anfang Rast', restEnd:'Ende Rast', expire:'Ablauf' };
       const ev = evMap[m.event] || m.event;
       parts.push(m.action === 'remove' ? `entfernt sich bei ${ev}` : `${m.expr || m.delta} Stapel bei ${ev}`);
     }else if(m.type === 'shake_off'){
@@ -498,7 +616,7 @@ export function getDefaultStatusDuration(def){
   if(def.k === 'schock') return { durType: 'nextOwnTurn', durN: 1, durOwner: 'target' };
   if(def.defaultDurType && def.defaultDurType !== 'default'){
     return {
-      durType: def.defaultDurType,
+      durType: normStatusDurType(def.defaultDurType),
       durN: Math.max(1, toInt(def.defaultDurN, 1)),
       durOwner: def.defaultDurOwner === 'caster' ? 'caster' : 'target'
     };
@@ -522,9 +640,18 @@ export function evalCustomStatusTriggerVal(mod, stacks = 1, M = null, sheet = S)
   return { ok: false, val: toInt(mod?.delta, 0), breakdown: ev?.error || 'Formel ungültig' };
 }
 
-export function runCustomStatusTriggers(eventName, sheet = S, { forceManual = false, onlyStatusKey = '' } = {}){
+function matchesTriggerEvent(modEvent, eventName){
+  if(!eventName) return true;
+  if(modEvent === eventName) return true;
+  if(eventName === 'pauseEnd' && modEvent === 'pause') return true;
+  if(eventName === 'restStart' && modEvent === 'pauseStart') return true;
+  if(eventName === 'restEnd' && (modEvent === 'rest' || modEvent === 'pauseEnd' || modEvent === 'pause')) return true;
+  return false;
+}
+
+export function runCustomStatusTriggers(eventName, sheet = S, { forceManual = false, forceRest = false, onlyStatusKey = '' } = {}){
   if(!sheet) return { notes: [], reminders: [], changed: false };
-  if(!forceManual && sheet.iniAutoMode === 'manual') return { notes: [], reminders: [], changed: false };
+  if(!forceManual && !forceRest && sheet.iniAutoMode === 'manual') return { notes: [], reminders: [], changed: false };
   const defs = Array.isArray(sheet.customStatusDefs) ? sheet.customStatusDefs : [];
   if(!defs.length) return { notes: [], reminders: [], changed: false };
   const notes = [];
@@ -542,13 +669,13 @@ export function runCustomStatusTriggers(eventName, sheet = S, { forceManual = fa
         reminders.push(`🎲 ${def.name}: Abschüttel-Test möglich (${mod.attrKey} vs. ${mod.diff})`);
       }
       if(mod.type !== 'trigger') return;
-      if(eventName && mod.event !== eventName) return;
+      if(eventName && !matchesTriggerEvent(mod.event, eventName)) return;
       if(mod.action === 'reminder'){
         reminders.push(`🔔 ${def.name}: ${mod.note || eventName || 'Hinweis'}`);
         return;
       }
-      // STRICT INI AUTO-PROTECTION: Automatic mutations ONLY for deploy/roll-triggered statuses (unless explicitly triggered manually)!
-      if(!forceManual && st.source !== 'deploy'){
+      // STRICT INI AUTO-PROTECTION: Automatic mutations ONLY for deploy/roll-triggered statuses (unless explicitly triggered manually or via Pause/Rast)!
+      if(!forceManual && !forceRest && st.source !== 'deploy'){
         const descHint = mod.note || (mod.action === 'mod_stacks' ? `${mod.expr || mod.delta} Stapel` : mod.action === 'heal' ? `Heilung (${mod.res === 'lp_mlp_regen' ? 'LP & mLP Regen' : (mod.expr || '')})` : mod.action === 'damage' ? `Schaden (${mod.expr || ''}${mod.dmgType ? ' ' + mod.dmgType : ''})` : 'Effekt auslösen');
         reminders.push(`🔔 ${def.name} (manuell): ${descHint}`);
         return;
@@ -674,17 +801,20 @@ export function runCustomStatusTriggersManual(statusKey, eventName = '', sheet =
   return res;
 }
 
-export function tickSheet(kind, sheet = S){
-  if(!sheet || sheet.iniAutoMode === 'manual') return [];
+export function tickSheet(kind, sheet = S, { forceRest = false } = {}){
+  if(!sheet || (!forceRest && sheet.iniAutoMode === 'manual')) return [];
   ensureFxState(sheet);
   const before = sheet.activeFx.slice();
   const ended = tickList(sheet.activeFx, kind, { ownerCharId: sheet.charId, actorCharId: sheet.charId });
   const removed = before.filter(fx => fx && toInt(fx.left, 0) <= 0);
   sheet.activeFx = sheet.activeFx.filter(fx => fx && toInt(fx.left, 0) > 0);
-  if(removed.length) deactivateExpiredStatusEffects(removed, sheet);
-  const trig = runCustomStatusTriggers(kind, sheet);
-  if(ended.length || trig.changed) invalidateModsCache(sheet);
-  return [...ended, ...trig.notes];
+  const droppedStatuses = removed.length ? deactivateExpiredStatusEffects(removed, sheet, { isRest: forceRest }) : [];
+  const trig = runCustomStatusTriggers(kind, sheet, { forceRest });
+  if(ended.length || droppedStatuses.length || trig.changed){
+    invalidateModsCache(sheet);
+    if(sheet === S && forceRest) pushFxToIni(sheet);
+  }
+  return [...new Set([...ended, ...droppedStatuses, ...trig.notes].filter(Boolean))];
 }
 
 export function tickEntryFx(entry, kind, actorCharId = ''){
@@ -885,18 +1015,26 @@ export function needsDeployPrompt(it){
   return Boolean(it.fxAskDmg || it.fxAskRes || it.fxXferOn || (it.fxHealOn && getActiveHealEffects(it).length > 0) || hasInteractiveStatus);
 }
 
-export function campaignTargets(){
-  const camp = String(S.campaignId || 'default');
+export function campaignTargets(opts = {}){
+  const camp = resolveSheetCampaignId(S);
+  const includeInitiative = !opts?.restActionOnly;
   const out = [];
+  const seen = new Set();
   (CLOUD.list || []).forEach(ch => {
-    if(!ch || ch.id === S.charId) return;
-    const cid = String(ch.campaignId || ch._summary?.campaignId || CLOUD.registry?.charCampaigns?.[ch.id] || '');
-    const enemy = ch.sheetType === 'enemy' || ch._summary?.sheetType === 'enemy' || Boolean(CLOUD.registry?.enemyMeta?.[ch.id]);
-    const meta = CLOUD.registry?.enemyMeta?.[ch.id] || {};
-    const inCamp = cid === camp || (Array.isArray(meta.campaignIds) && meta.campaignIds.includes(camp));
-    if(!inCamp && camp !== 'default') return;
-    if(enemy && !canSeeEnemyInDice(ch.id, camp)) return;
-    out.push({ id:ch.id, name:String(ch.name || ch.profile?.name || ch._summary?.name || 'Charakter'), enemy, activeStatuses: Array.isArray(ch.activeStatuses) ? ch.activeStatuses : [] });
+    if(!ch || !ch.id || ch.id === S.charId || seen.has(ch.id)) return;
+    if(!canUserViewCampaignTarget(ch, camp, { includeInitiative })) return;
+    seen.add(ch.id);
+    const enemy = isEnemySheet(ch.id);
+    out.push({
+      id: ch.id,
+      name: String(ch.name || ch.profile?.name || ch._summary?.name || (enemy ? 'NPC' : 'Charakter')),
+      enemy,
+      activeStatuses: Array.isArray(ch.activeStatuses) ? ch.activeStatuses : []
+    });
+  });
+  out.sort((a, b) => {
+    if(a.enemy !== b.enemy) return a.enemy ? 1 : -1;
+    return a.name.localeCompare(b.name, 'de');
   });
   return out;
 }
@@ -1177,7 +1315,10 @@ export function beginDeploy(kind, id, deployOpts = {}){
   if(!it) return { ok:false };
   const rollIdx = toInt(deployOpts?.rollIdx, 0);
   const autoRollAfter = String(deployOpts?.autoRollAfter || '');
-  if(needsDeployPrompt(it)){
+  const isRestAct = isRestActionItem(it);
+  const ra = isRestAct ? ensureRestActions(S) : null;
+  const restBlocked = Boolean(isRestAct && !deployOpts?.bypassRestCheck && ra.remaining <= 0);
+  if(restBlocked || needsDeployPrompt(it)){
     const healEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
     const statusSpecs = getActiveStatusSpecs(it);
     const isAoE = Boolean(it.fxAoE);
@@ -1185,6 +1326,8 @@ export function beginDeploy(kind, id, deployOpts = {}){
       kind, id,
       rollIdx,
       autoRollAfter,
+      isRestAction: isRestAct,
+      restActionBlocked: restBlocked,
       dmg: String(it.fxDmg || '0'),
       res: {},
       targetId: '',
@@ -1221,7 +1364,7 @@ export function beginDeploy(kind, id, deployOpts = {}){
     hooks.renderFxPrompt?.();
     return { ok:true, prompted:true };
   }
-  return finishDeploy(kind, id, { rollIdx, autoRollAfter });
+  return finishDeploy(kind, id, { rollIdx, autoRollAfter, skipRestConsume: Boolean(deployOpts?.skipRestConsume) });
 }
 
 export function finishDeploy(kind, id, opts = {}){
@@ -1237,6 +1380,10 @@ export function finishDeploy(kind, id, opts = {}){
   const dmg = Math.max(0, toInt(opts.dmg !== undefined ? opts.dmg : it.fxDmg, 0));
   const dmgName = String(it.fxDmgName || '').trim();
   const parts = [...spent.parts];
+  if(isRestActionItem(it) && !opts.skipRestConsume){
+    const raRes = consumeRestAction(it, kind, { force: true }, S);
+    parts.push(raRes.override ? '🏕️ Ruheaktion (Override)' : `🏕️ Ruheaktion (${raRes.remaining}/${raRes.max} übrig)`);
+  }
   const stToks = parseStatusTokens(it.effects) || [];
   const tokStatusEntries = stToks.map(tk => {
     const def = findStatusDef(tk.statusKey, S);
@@ -1260,13 +1407,15 @@ export function finishDeploy(kind, id, opts = {}){
   const xferTargets = (it.fxAoE && Array.isArray(opts.targetIds) && opts.targetIds.length)
     ? [...new Set(opts.targetIds.map(x => String(x || '').trim()).filter(Boolean))]
     : (String(opts.targetId || '').trim() ? [String(opts.targetId || '').trim()] : []);
+  const targetOpts = { restActionOnly: isRestActionItem(it) };
   if(xferList.length > 0 && xferTargets.length > 0){
-    const allT = campaignTargets();
+    const allT = campaignTargets(targetOpts);
     const selfName = String(S.profile?.name || '').trim() || 'Charakter';
     xferTargets.forEach(tgtId => {
       const isSelf = tgtId === S.charId;
       const tgt = isSelf ? { id: S.charId, name: selfName } : allT.find(t => t.id === tgtId);
-      const tgtName = tgt?.name || 'Ziel';
+      if(!tgt) return;
+      const tgtName = tgt.name || 'Ziel';
       let missingIniNoted = false;
       let anyPlaced = false;
       xferList.forEach((xe, xIdx) => {
@@ -1336,7 +1485,7 @@ export function finishDeploy(kind, id, opts = {}){
       : (String(opts.healTargetId || '').trim() ? [String(opts.healTargetId || '').trim()] : []);
     if(effHealList.length > 0 && healTargets.length > 0){
       const actorName = String(S.profile?.name || '').trim() || 'Charakter';
-      const allT = campaignTargets();
+      const allT = campaignTargets(targetOpts);
       healTargets.forEach(healTargetId => {
         if(healTargetId === S.charId){
           const applied = applyResourceRestoreLocal(effHealList, { overMax: Boolean(it.fxHealOverMax) }, S);
@@ -1346,7 +1495,8 @@ export function finishDeploy(kind, id, opts = {}){
           }
         }else{
           const tgt = allT.find(t => t.id === healTargetId);
-          const tgtName = tgt?.name || 'Ziel';
+          if(!tgt) return;
+          const tgtName = tgt.name || 'Ziel';
           const { deltas, labels } = buildCloudHealDeltas(effHealList, S);
           if(Object.keys(deltas).length){
             parts.push(`💚 → ${tgtName}: ${labels.join(', ')}`);
@@ -1412,9 +1562,10 @@ export function finishDeploy(kind, id, opts = {}){
     });
     const selfSpecEntries = [];
     const byRemoteTarget = new Map();
-    const allTargets = campaignTargets();
+    const allTargets = campaignTargets(targetOpts);
     const saveNotes = [];
     const casterName = String(S.profile?.name || '').trim() || CLOUD.currentUser || 'Charakter';
+    const effCampId = resolveSheetCampaignId(S);
     picks.forEach((pk, idx) => {
       if(!pk || pk.enabled === false) return;
       const sp = statusSpecs[idx] || {};
@@ -1449,7 +1600,8 @@ export function finishDeploy(kind, id, opts = {}){
       targetIdList.forEach(tid => {
         const isSelfTgt = !tid || tid === S.charId;
         const tObj = isSelfTgt ? null : allTargets.find(t => t.id === tid);
-        const tName = isSelfTgt ? casterName : (tObj?.name || 'Ziel');
+        if(!isSelfTgt && !tObj) return;
+        const tName = isSelfTgt ? casterName : (tObj.name || 'Ziel');
         if(hasSave){
           const tSheet = isSelfTgt ? S : getCachedForeignSheet(tid);
           const sv = rollTargetSaveTest(sp.saveTest, tSheet, { casterSheet: S, rollFn: opts.rollFn || null });
@@ -1462,7 +1614,7 @@ export function finishDeploy(kind, id, opts = {}){
             charId: sv.rollerIsCaster ? (S.charId || '') : (isSelfTgt ? (S.charId || '') : tid),
             charName: sv.rollerIsCaster ? casterName : tName,
             playerName: (sv.rollerIsCaster ? rollerIsEnemy : tgtIsEnemy) ? 'SL' : String(CLOUD.currentUser || S.owner || '').trim(),
-            campaignId: String(S.campaignId || 'default'),
+            campaignId: effCampId,
             label: `🎲 „${nm}“ (${sv.shortLabel})${sv.rollerIsCaster && !isSelfTgt ? ` → ${tName}` : ''}`,
             vsCharId: sv.rollerIsCaster && !isSelfTgt ? tid : '',
             vsCharName: sv.rollerIsCaster && !isSelfTgt ? tName : '',
@@ -1506,10 +1658,10 @@ export function finishDeploy(kind, id, opts = {}){
       }
     }
     if(byRemoteTarget.size){
-      const allTargets = campaignTargets();
       for(const [tid, rawList] of byRemoteTarget.entries()){
         const tObj = allTargets.find(t => t.id === tid);
-        const tName = tObj?.name || 'Ziel';
+        if(!tObj) continue;
+        const tName = tObj.name || 'Ziel';
         const guarded = guardStatusOpsNoConflict(rawList);
         if(guarded.conflictKeys.length){
           const cNames = guarded.conflictKeys.map(ck => findStatusDef(ck, S)?.name || ck).join(', ');
@@ -1679,8 +1831,10 @@ export function renderFxPromptHtml(){
   const healEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
   const statusSpecs = getActiveStatusSpecs(it);
   const isAoE = Boolean(it.fxAoE);
+  const isRestAct = Boolean(p.isRestAction || isRestActionItem(it));
   const needTargets = Boolean(it.fxXferOn || healEffects.length > 0 || statusSpecs.some(sp => sp.target !== 'self'));
-  const targets = needTargets ? campaignTargets() : [];
+  const targets = needTargets ? campaignTargets({ restActionOnly: isRestAct }) : [];
+  const hasEnemyTargets = targets.some(t => t.enemy);
   const selfName = String(S.profile?.name || '').trim() || 'Eigener Charakter';
   const curHealTarget = p.healTargetId !== undefined ? p.healTargetId : (S.charId || '');
   const curHealTargets = Array.isArray(p.healTargetIds) ? p.healTargetIds : [];
@@ -1694,7 +1848,7 @@ export function renderFxPromptHtml(){
       <div class="flex flex-wrap items-center justify-between gap-1">
         <span class="text-[11px] font-bold">🌐 Ziele wählen (${selSet.size} gewählt):</span>
         <div class="flex flex-wrap gap-1">
-          <button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="enemies" class="px-1.5 py-0.5 rounded border border-rose-400/45 bg-rose-500/12 text-rose-200 text-[10px] font-bold">👹 Alle Gegner</button>
+          ${hasEnemyTargets ? `<button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="enemies" class="px-1.5 py-0.5 rounded border border-rose-400/45 bg-rose-500/12 text-rose-200 text-[10px] font-bold">👹 Alle NPCs</button>` : ''}
           <button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="allies" class="px-1.5 py-0.5 rounded border border-emerald-400/45 bg-emerald-500/12 text-emerald-200 text-[10px] font-bold">🎭 Alle Verbündeten</button>
           <button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="clear" class="px-1.5 py-0.5 rounded border bdr-line bg-black/25 t-mut text-[10px] font-bold">✕ Leeren</button>
         </div>
@@ -1784,7 +1938,7 @@ export function renderFxPromptHtml(){
         ${showDurInput ? `<div class="flex flex-wrap items-center gap-1.5 text-xs">
           <span class="t-mut font-bold">⏱ Dauer:</span>
           <select data-fx-sp-dur="${sIdx}" class="inp flex-1 min-w-[140px] py-1 px-2 text-xs font-bold">
-            ${STATUS_DUR_TYPES.map(dt => `<option value="${dt.k}" ${pk.durType === dt.k ? 'selected' : ''}>${dt.l}</option>`).join('')}
+            ${STATUS_DUR_TYPES.map(dt => `<option value="${dt.k}" ${normStatusDurType(pk.durType) === dt.k ? 'selected' : ''}>${dt.l}</option>`).join('')}
           </select>
           ${hasN ? `<label class="inline-flex items-center gap-1"><input data-fx-sp-durn="${sIdx}" type="number" min="1" max="999" value="${Math.max(1, toInt(pk.durN, 1))}" class="inp w-14 text-center font-black py-1 text-xs tabular"/><span class="text-[11px] t-mut">${unitLbl}</span></label>` : ''}
           ${(pk.durType === 'turnEnd' || pk.durType === 'turnStart' || pk.durType === 'turns') ? `<select data-fx-sp-durowner="${sIdx}" class="inp py-1 px-1.5 text-[11px] font-bold">
@@ -1797,15 +1951,30 @@ export function renderFxPromptHtml(){
           : `<label class="block text-xs font-bold">Ziel
               <select data-fx-sp-target="${sIdx}" class="inp w-full mt-1 text-xs font-bold">
                 <option value="${esc(S.charId || '')}" ${pk.targetId === (S.charId || '') ? 'selected' : ''}>🙋 Selbst (${esc(selfName)})</option>
-                ${targets.map(t => `<option value="${esc(t.id)}" ${pk.targetId === t.id ? 'selected' : ''}>${t.enemy ? '👹 ' : '🎭 '}${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}
+                ${targets.map(t => `<option value="${esc(t.id)}" ${pk.targetId === t.id ? 'selected' : ''}>${t.enemy ? '👹 ' : '🎭 '}${esc(t.name)}${t.enemy ? ' (NPC)' : ''}</option>`).join('')}
               </select>
             </label>`) : ''}
       ` : ''}
     </div>`;
   }).join('');
+  const raNow = isRestAct ? ensureRestActions(S) : null;
+  const restEmpty = Boolean(isRestAct && raNow.remaining <= 0);
+  const restBannerHtml = isRestAct
+    ? (restEmpty
+      ? `<div class="p-2.5 rounded-xl border-2 border-amber-400/75 bg-amber-500/15 space-y-2 text-xs">
+          <div class="font-black text-amber-200">⚠️ Keine Ruheaktionen mehr übrig (${raNow.remaining}/${raNow.max})</div>
+          <p class="text-[11px] text-amber-100/85 leading-snug">Pro <strong>Pause</strong> darf max. <strong>1 Ruheaktion</strong>, pro <strong>Erholsamer Rast</strong> max. <strong>3 Ruheaktionen</strong> eingesetzt werden. Du kannst das Limit hier manuell überschreiben oder erst Pause/Rast ausführen:</p>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-action="fx-prompt-open-rest" data-kind="pause" class="btn py-1 px-2 text-[11px] font-extrabold border-amber-400/60 bg-amber-500/20 text-amber-200">🔥 Pause starten (1)</button>
+            <button type="button" data-action="fx-prompt-open-rest" data-kind="rest" class="btn py-1 px-2 text-[11px] font-extrabold border-indigo-400/60 bg-indigo-500/20 text-indigo-200">🌙 Erholsame Rast (3)</button>
+          </div>
+        </div>`
+      : `<div class="px-2.5 py-1.5 rounded-xl border border-teal-400/55 bg-teal-500/12 text-xs font-extrabold text-teal-200 tabular">🏕️ Ruheaktion: verbraucht 1 von ${raNow.remaining}/${raNow.max} (danach ${raNow.remaining - 1}/${raNow.max} übrig)</div>`)
+    : '';
   return `<div class="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-3 bg-black/55" data-fx-prompt="1">
     <form class="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-2xl border bdr-line bg-[var(--surf)] p-3 space-y-3 shadow-2xl" data-action="noop">
-      <div class="font-black text-sm">⚡ Einsetzen: ${esc(it.name || 'Kraft')}${isAoE ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 align-middle">🌐 Fläche</span>' : ''}</div>
+      <div class="font-black text-sm">${isRestAct ? '🏕️' : '⚡'} Einsetzen: ${esc(it.name || 'Kraft')}${isAoE ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 align-middle">🌐 Fläche</span>' : ''}</div>
+      ${restBannerHtml}
       ${it.fxAskRes && costs.length ? `<div class="space-y-1">${costs.map(c => `<label class="flex items-center justify-between gap-2 text-xs"><span>${esc(getResLabel(c.res))}</span><input data-fx-res="${esc(c.res)}" type="number" min="0" value="${esc(p.res[c.res] ?? c.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')}</div>` : ''}
       ${it.fxAskDmg ? `<label class="flex items-center justify-between gap-2 text-xs"><span>Schadensbonus</span><input data-fx-dmg="1" type="number" value="${esc(p.dmg || '0')}" class="inp w-20 text-center font-black py-1 text-xs"></label>` : ''}
       ${statusBlocksHtml}
@@ -1854,7 +2023,7 @@ export function renderFxPromptHtml(){
       </div>` : ''}
       <div class="flex justify-end gap-2">
         <button type="button" data-action="fx-prompt-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
-        <button type="button" data-action="fx-prompt-ok" class="btn btn-pri py-1.5 px-3 text-xs font-black">Einsetzen</button>
+        <button type="button" data-action="fx-prompt-ok" class="btn ${restEmpty ? 'border-amber-400 bg-amber-500 text-slate-950 hover:bg-amber-400' : 'btn-pri'} py-1.5 px-3 text-xs font-black">${restEmpty ? '⚡ Trotzdem einsetzen (Überschreiben)' : 'Einsetzen'}</button>
       </div>
     </form>
   </div>`;
@@ -1910,6 +2079,14 @@ export function renderTimedStatusOptionsHtml(sheet = S){
 export function renderTimedStatusChipRowHtml(list, { prefix, itemKey, rmAction, rmDataAttrs }){
   const arr = Array.isArray(list) ? list : [];
   if(!arr.length) return '';
+  const dtOpts = [
+    ['phases', 'Phasen'],
+    ['pauseStart', 'Anfang Pause'],
+    ['pauseEnd', 'Ende Pause'],
+    ['restStart', 'Anfang Rast'],
+    ['restEnd', 'Ende Rast'],
+    ['manual', '∞ Manuell']
+  ];
   return arr.map((se, sIdx) => {
     const def = findStatusDef(se?.k, S);
     if(!def) return '';
@@ -1918,15 +2095,19 @@ export function renderTimedStatusChipRowHtml(list, { prefix, itemKey, rmAction, 
     const cls = def.isCustom ? 'border-indigo-400/55 bg-indigo-500/12 text-indigo-100' : (isExt ? 'border-amber-400/55 bg-amber-500/12 text-amber-100' : (isPos ? 'border-emerald-400/55 bg-emerald-500/12 text-emerald-100' : 'border-rose-400/55 bg-rose-500/12 text-rose-100'));
     const stacks = def.stackable === false ? 1 : Math.max(1, toInt(se.stacks, 1));
     const phases = Math.max(0, toInt(se.phases, 1));
+    const rawDt = se.durType ? normStatusDurType(se.durType) : (phases === 0 ? 'manual' : 'phases');
+    const curDt = dtOpts.some(([k]) => k === rawDt) ? rawDt : 'phases';
     const iniDir = def.hasIniChoice ? (toInt(se.iniDir, def.k === 'abgelenkt' ? -1 : 1) < 0 ? -1 : 1) : 1;
     return `<span class="inline-flex flex-wrap items-center gap-1 px-2 py-1 rounded-lg border text-xs tabular ${cls}">
       <span class="font-extrabold">${def.isCustom ? esc(def.icon || '✨') : (isExt ? '⚡' : (isPos ? '🟢' : '🔴'))} ${esc(def.name)}</span>
       ${def.stackable !== false ? `<label class="inline-flex items-center gap-0.5" data-tip="Stapel-Stufe"><input data-${prefix}-st-stacks="${esc(itemKey)}:${sIdx}" type="text" inputmode="numeric" value="${stacks}" class="inp !py-0 !px-1 w-9 h-6 text-center font-black text-xs tabular"/><span class="text-[10px] opacity-80">×</span></label>` : ''}
       ${def.hasIniChoice ? `<button type="button" data-action="${prefix}-st-inidir" ${rmDataAttrs} data-sidx="${sIdx}" data-tip="Initiative-Richtung umschalten (+10 oder −10 pro Stapel)" class="px-1.5 py-0.5 rounded bg-black/30 border border-white/20 text-[10px] font-black cursor-pointer hover:brightness-125">${iniDir > 0 ? '+10 Ini' : '−10 Ini'}</button>` : ''}
-      <label class="inline-flex items-center gap-0.5" data-tip="Laufzeit in Phasen (0 = ohne Timer, ≥1 = wird automatisch per Initiative heruntergezählt und beendet)">
+      <label class="inline-flex items-center gap-0.5" data-tip="Laufzeit festlegen (Phasen, Anfang/Ende Pause, Anfang/Ende Erholsame Rast oder manuell)">
         <span class="text-[10px] opacity-80">⏱</span>
-        <input data-${prefix}-st-phases="${esc(itemKey)}:${sIdx}" type="text" inputmode="numeric" value="${phases}" class="inp !py-0 !px-1 w-11 h-6 text-center font-black text-xs tabular"/>
-        <span class="text-[10px] opacity-80">${phases === 0 ? '∞' : 'Ph.'}</span>
+        <select data-${prefix}-st-durtype="${esc(itemKey)}:${sIdx}" class="inp !py-0 !px-1 h-6 text-[10px] font-bold">
+          ${dtOpts.map(([k, l]) => `<option value="${k}" ${curDt === k ? 'selected' : ''}>${l}</option>`).join('')}
+        </select>
+        ${curDt === 'phases' ? `<input data-${prefix}-st-phases="${esc(itemKey)}:${sIdx}" type="text" inputmode="numeric" value="${Math.max(1, phases)}" class="inp !py-0 !px-1 w-10 h-6 text-center font-black text-xs tabular"/><span class="text-[10px] opacity-80">Ph.</span>` : ''}
       </label>
       <button type="button" data-action="${rmAction}" ${rmDataAttrs} data-sidx="${sIdx}" data-tip="Statuseffekt entfernen" class="t-mut hover:text-rose-400 font-black text-xs px-0.5">✕</button>
     </span>`;
@@ -2068,10 +2249,14 @@ export function describeStatusSpecHuman(sp, { hasRoll = false, sheet = S, powerR
     durSentence = 'Läuft zu Beginn der nächsten Phase ab.';
   }else if(effDurType === 'nextOwnTurn'){
     durSentence = 'Läuft zu Beginn des nächsten eigenen Zugs ab.';
-  }else if(effDurType === 'until_pause'){
-    durSentence = 'Hält bis zur nächsten kurzen Pause.';
-  }else if(effDurType === 'until_rest'){
-    durSentence = 'Hält bis zur nächsten erholsamen Rast.';
+  }else if(effDurType === 'pauseStart' || effDurType === 'until_pause'){
+    durSentence = 'Endet zu Beginn der nächsten Pause (beeinflusst die Pause nicht).';
+  }else if(effDurType === 'pauseEnd'){
+    durSentence = 'Hält bis zum Ende der nächsten Pause.';
+  }else if(effDurType === 'restStart' || effDurType === 'until_rest'){
+    durSentence = 'Endet zu Beginn der nächsten Erholsamen Rast (beeinflusst die Rast nicht).';
+  }else if(effDurType === 'restEnd'){
+    durSentence = 'Hält bis zum Ende der nächsten Erholsamen Rast.';
   }
   if(internal && sp.overrideInternal && effDurType !== 'default' && effDurType !== 'manual'){
     durSentence += ' (⚠️ Überschreibt zusätzlich mit eigenem Ablauf-Timer.)';
@@ -2206,8 +2391,8 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
           </label>` : ''}
           ${(!internal || sp.overrideInternal) ? `<label class="inline-flex items-center gap-1" data-tip="Legt fest, wie lange der Effekt läuft. ‚Standard des Effekts behalten‘ schützt interne Zähler!">
             <span class="t-mut font-bold">⏱ Dauer:</span>
-            <select data-stspec-sel="${esc(keyBase)}:durType" class="inp py-0.5 px-1.5 text-[11px] font-bold max-w-[215px]">
-              ${STATUS_DUR_TYPES.map(dt => `<option value="${dt.k}" ${sp.durType === dt.k ? 'selected' : ''}>${dt.l}</option>`).join('')}
+            <select data-stspec-sel="${esc(keyBase)}:durType" class="inp py-0.5 px-1.5 text-[11px] font-bold max-w-[235px]">
+              ${STATUS_DUR_TYPES.map(dt => `<option value="${dt.k}" ${normStatusDurType(sp.durType) === dt.k ? 'selected' : ''}>${dt.l}</option>`).join('')}
             </select>
           </label>
           ${hasN ? `<label class="inline-flex items-center gap-1" data-tip="Genaue Anzahl der ${unitLbl} bis zum Ablauf">

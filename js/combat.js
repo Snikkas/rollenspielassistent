@@ -2,13 +2,13 @@ import {
   DEF_HZ
 } from './constants.js';
 import {
-  uid, esc, toInt, fmtSign
+  uid, stamp, esc, toInt, fmtSign
 } from './utils.js';
 import {
   hooks
 } from './ui-hooks.js';
 import {
-  S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, hasNoPrimaryBlockZone, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save
+  S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, hasNoPrimaryBlockZone, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save, makeWoundEntry, normWoundsList
 } from './state.js';
 import {
   calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal, evalDynamicFormula, getStatusDamageMods, getArmorTagProtBonus
@@ -576,6 +576,36 @@ export function evaluateThresholds(targetSheet, targetM, finalDmg, pool = 'lp'){
     thresholdVal = light;
   }
   return { level, label, thresholdVal, light, medium, heavy, kindWord };
+}
+
+export function buildWoundEntryFromDamage({ pool = 'lp', thresholdLevel = 'none', dmgType = '', location = '', source = '', dmgAmount = 0 } = {}){
+  if(pool !== 'lp' && pool !== 'mlp') return null;
+  if(!['light', 'medium', 'heavy'].includes(thresholdLevel)) return null;
+  const cleanDmgType = String(dmgType || '').replace(/\s*★\s*Krit\b/gi, '').trim();
+  const rawLoc = String(location || '').trim();
+  const loc = (pool === 'mlp' && (/^Mentale?\b/i.test(rawLoc) || /Keine Trefferzone/i.test(rawLoc) || rawLoc === '—')) ? '' : rawLoc;
+  return makeWoundEntry({
+    kind: pool === 'mlp' ? 'trauma' : 'wound',
+    severity: thresholdLevel,
+    dmgType: cleanDmgType,
+    location: loc,
+    source: String(source || '').trim(),
+    dmgAmount: Math.max(0, toInt(dmgAmount, 0)),
+    note: '',
+    auto: true,
+    ts: stamp()
+  });
+}
+
+function buildWoundSummaryLabel(w){
+  if(!w) return '';
+  const isT = w.kind === 'trauma';
+  const sevMap = isT
+    ? { light: 'Leichtes Trauma', medium: 'Mittleres Trauma', heavy: 'Schweres Trauma' }
+    : { light: 'Leichte Verwundung', medium: 'Mittlere Verwundung', heavy: 'Schwere Verwundung' };
+  const base = sevMap[w.severity] || (isT ? 'Trauma' : 'Verwundung');
+  const details = [w.dmgType, w.location].filter(Boolean).join(' • ');
+  return `${isT ? '🧠' : '🩸'} ${base}${details ? ` (${details})` : ''}`;
 }
 
 export function getCombatHits(){
@@ -1829,6 +1859,7 @@ export function sendCombatDamageOffer(hitIdx = 0){
     apOverflowToLp: Boolean(calc.applyApOverflow),
     statusOffers: checkedStatuses,
     zoneName: calc.fullZoneName,
+    rawDmgType: calc.selOpt.shortLabel || calc.selOpt.label || '',
     dmgTypeLabel: `${calc.selOpt.shortLabel || calc.selOpt.label || 'Schaden'}${calc.isCrit ? ' ★ Krit' : ''}`,
     thresholdLevel: calc.threshold.level,
     thresholdLabel: calc.threshold.label,
@@ -1904,6 +1935,16 @@ export function sendCombinedCombatDamageOffer(){
       const rank = l => l === 'heavy' ? 3 : l === 'medium' ? 2 : l === 'light' ? 1 : 0;
       return rank(c.threshold.level) > rank(best.level) ? c.threshold : best;
     }, { level: 'none', label: '' });
+    const woundCandidates = (pool === 'lp' || pool === 'mlp')
+      ? group.filter(c => c.threshold.level !== 'none').map(c => ({
+          pool: c.pool,
+          thresholdLevel: c.threshold.level,
+          dmgType: c.selOpt.shortLabel || c.selOpt.label || '',
+          location: c.fullZoneName || '',
+          source: `${atkName} – ${c.weaponName}${c.isCrit ? ' ★ Krit' : ''}`,
+          dmgAmount: c.finalDmg
+        }))
+      : [];
     const offer = {
       type: 'combat_damage_offer',
       offerId,
@@ -1923,6 +1964,7 @@ export function sendCombinedCombatDamageOffer(){
       dmgTypeLabel: `${group.length} Treffer (${group.map(c => `${c.finalDmg}${c.isCrit ? '★' : ''}`).join(' + ')})`,
       thresholdLevel: maxTh.level,
       thresholdLabel: maxTh.label,
+      woundCandidates,
       formula: formulaTxt,
       armorDetail: '',
       isBlocked: group.some(c => c.hit.isBlocked),
@@ -1966,6 +2008,33 @@ export async function acceptCombatDamageOffer(offerId){
   let overflow = { apExcess: 0, lpLoss: 0, mapExcess: 0, mlpLoss: 0 };
   let ovPrevLife = null, ovNewLife = null;
   const checkedStatuses = (Array.isArray(offer.statusOffers) ? offer.statusOffers : []).filter(st => st && st.checked !== false);
+  const autoWounds = [];
+  if(amt > 0){
+    if(Array.isArray(offer.woundCandidates) && offer.woundCandidates.length && !offer.editOpen){
+      offer.woundCandidates.forEach(wc => {
+        const entry = buildWoundEntryFromDamage(wc);
+        if(entry) autoWounds.push(entry);
+      });
+    }else if(pool === 'lp' || pool === 'mlp'){
+      let effThLevel = offer.thresholdLevel || 'none';
+      if(offer.editOpen){
+        const refSheet = isOwnOpen ? S : getCachedForeignSheet(offer.targetCharId);
+        if(refSheet){
+          const refM = isOwnOpen ? calcActiveMods(S) : calcActiveMods(refSheet);
+          effThLevel = evaluateThresholds(refSheet, refM, amt, pool).level;
+        }
+      }
+      const entry = buildWoundEntryFromDamage({
+        pool,
+        thresholdLevel: effThLevel,
+        dmgType: offer.rawDmgType || offer.dmgTypeLabel || '',
+        location: offer.zoneName || '',
+        source: [offer.attackerName, offer.weaponName].filter(Boolean).join(' – '),
+        dmgAmount: amt
+      });
+      if(entry) autoWounds.push(entry);
+    }
+  }
 
   if(isOwnOpen){
     if(amt > 0){
@@ -1982,6 +2051,17 @@ export async function acceptCombatDamageOffer(offerId){
           ovPrevLife = toInt(S.secondary?.[pMeta.overflowResKey], 8);
           ovNewLife = ovPrevLife - loss;
           S.secondary[pMeta.overflowResKey] = ovNewLife;
+          const ovPool = pool === 'ap' ? 'lp' : 'mlp';
+          const ovTh = evaluateThresholds(S, calcActiveMods(S), loss, ovPool);
+          const ovWound = buildWoundEntryFromDamage({
+            pool: ovPool,
+            thresholdLevel: ovTh.level,
+            dmgType: offer.rawDmgType || offer.dmgTypeLabel || (pool === 'ap' ? 'Überlauf' : 'Mentaler Überlauf'),
+            location: offer.zoneName || '',
+            source: `${[offer.attackerName, offer.weaponName].filter(Boolean).join(' – ')} (${poolLbl}-Überlauf)`.trim(),
+            dmgAmount: loss
+          });
+          if(ovWound) autoWounds.push(ovWound);
         }
       }else{
         newVal = prevVal - amt;
@@ -1989,6 +2069,11 @@ export async function acceptCombatDamageOffer(offerId){
       }
       const ovTxt = formatOverflowSummaryText(overflow);
       if(ovTxt) logText += ` • ⚠️ ${ovTxt}`;
+    }
+    if(autoWounds.length){
+      if(!Array.isArray(S.wounds)) S.wounds = [];
+      S.wounds = [...autoWounds, ...S.wounds].slice(0, 100);
+      logText += ` • ${autoWounds.map(buildWoundSummaryLabel).join(', ')}`;
     }
     if(checkedStatuses.length){
       const stApplied = applyStatusFromDeployOrOffer(checkedStatuses, {
@@ -2005,7 +2090,10 @@ export async function acceptCombatDamageOffer(offerId){
     hooks.renderMain?.();
   }else{
     if(amt > 0){
-      const res = await applyCloudResourceDelta(offer.targetCharId, { [resKey]: -amt }, logText, { apOverflowToLp: useOverflow });
+      const res = await applyCloudResourceDelta(offer.targetCharId, { [resKey]: -amt }, logText, {
+        apOverflowToLp: useOverflow,
+        appendWounds: autoWounds
+      });
       if(!res.ok){
         toast(`⚠️ ${res.error || 'Schaden konnte nicht übernommen werden.'}`);
         return;
@@ -2092,7 +2180,8 @@ export async function acceptCombatDamageOffer(offerId){
     });
     if(diceLogs.length > 40) diceLogs.length = 40;
   }
-  toast(`✅ Schaden übernommen: −${amt} ${poolLbl}${valSuffix}${ovFullSuffix}`);
+  const woundToastSuffix = autoWounds.length ? ` • ${autoWounds.map(buildWoundSummaryLabel).join(', ')} eingetragen` : '';
+  toast(`✅ Schaden übernommen: −${amt} ${poolLbl}${valSuffix}${ovFullSuffix}${woundToastSuffix}`);
 }
 
 export function declineCombatDamageOffer(offerId){
@@ -2343,10 +2432,23 @@ export async function applyCombatDamageDirectly(hitIdx = 0){
   const atkName = COMBAT.attackerName || (isLob ? (CLOUD.currentUser || 'Gast') : (String(S.profile?.name || '').trim() || 'Unbenannter Held'));
   const logText = `💥 Schaden${hitTag} (SL-Direktabzug • ${atkName}, ${calc.weaponName}, ${calc.fullZoneName}): −${calc.finalDmg} ${calc.poolLbl}${calc.isCrit ? ' [★ Krit +2]' : ''}${calc.threshold.label ? ` [${calc.threshold.label}]` : ''}`;
 
+  const autoWound = buildWoundEntryFromDamage({
+    pool: calc.pool,
+    thresholdLevel: calc.threshold.level,
+    dmgType: calc.selOpt.shortLabel || calc.selOpt.label || '',
+    location: calc.fullZoneName,
+    source: `${atkName} – ${calc.weaponName}${hitTag}${calc.isCrit ? ' ★ Krit' : ''}`,
+    dmgAmount: calc.finalDmg
+  });
+  const autoWounds = autoWound ? [autoWound] : [];
+
   hitEntry.directApplying = true;
   syncLegacyCombatFields();
   renderDice();
-  const res = await applyCloudResourceDelta(tid, { [resKey]: -calc.finalDmg }, logText, { apOverflowToLp: calc.applyApOverflow });
+  const res = await applyCloudResourceDelta(tid, { [resKey]: -calc.finalDmg }, logText, {
+    apOverflowToLp: calc.applyApOverflow,
+    appendWounds: autoWounds
+  });
   if(res.ok){ noteOwnDealt(hitEntry, calc.finalDmg); noteTaken(tid, calc.finalDmg); }
   let statusAppliedTxt = '';
   if(res.ok && pendingStatuses.length){
@@ -2379,8 +2481,9 @@ export async function applyCombatDamageDirectly(hitIdx = 0){
     ? ` (${pMeta.overflowLabel} ${res.before[pMeta.overflowResKey]} → ${res.after[pMeta.overflowResKey]})`
     : '';
   const targetIsEnemy = isEnemySheet(tid);
-  const valTxt = ((prevVal !== undefined && newVal !== undefined) ? `${calc.poolLbl} ${prevVal} → ${newVal}` : `−${calc.finalDmg} ${calc.poolLbl}`) + (ovSummary ? ` • ⚠️ ${ovSummary}${ovLifeTxt}` : '') + statusAppliedTxt;
-  const publicValTxt = (targetIsEnemy ? `−${calc.finalDmg} ${calc.poolLbl}` : ((prevVal !== undefined && newVal !== undefined) ? `${calc.poolLbl} ${prevVal} → ${newVal}` : `−${calc.finalDmg} ${calc.poolLbl}`)) + (ovSummary ? ` • ⚠️ ${ovSummary}${targetIsEnemy ? '' : ovLifeTxt}` : '') + statusAppliedTxt;
+  const woundTxt = autoWound ? ` • ${buildWoundSummaryLabel(autoWound)}` : '';
+  const valTxt = ((prevVal !== undefined && newVal !== undefined) ? `${calc.poolLbl} ${prevVal} → ${newVal}` : `−${calc.finalDmg} ${calc.poolLbl}`) + (ovSummary ? ` • ⚠️ ${ovSummary}${ovLifeTxt}` : '') + woundTxt + statusAppliedTxt;
+  const publicValTxt = (targetIsEnemy ? `−${calc.finalDmg} ${calc.poolLbl}` : ((prevVal !== undefined && newVal !== undefined) ? `${calc.poolLbl} ${prevVal} → ${newVal}` : `−${calc.finalDmg} ${calc.poolLbl}`)) + (ovSummary ? ` • ⚠️ ${ovSummary}${targetIsEnemy ? '' : ovLifeTxt}` : '') + (targetIsEnemy ? '' : woundTxt) + statusAppliedTxt;
   hitEntry.directAppliedNote = `✅ ${calc.targetName || 'Ziel'}: ${valTxt}`;
   if(hitEntry.offerId){
     sendLiveBroadcast({
@@ -2493,10 +2596,23 @@ export async function applyCombinedCombatDamageDirectly(){
   const zonesTxt = calcs.map(c => `#${c.hit.rollIdx}: ${c.fullZoneName} (${c.finalDmg} ${c.poolLbl}${c.isCrit ? ' ★' : ''})`).join(', ');
   const logText = `💥 Gesamtschaden (${hits.length} Treffer, SL-Direktabzug • ${atkName}, ${c0.weaponName}): ${dmgParts.join(' / ')} [${zonesTxt}]`;
 
+  const autoWounds = [];
+  calcs.forEach(c => {
+    const w = buildWoundEntryFromDamage({
+      pool: c.pool,
+      thresholdLevel: c.threshold.level,
+      dmgType: c.selOpt.shortLabel || c.selOpt.label || '',
+      location: c.fullZoneName,
+      source: `${atkName} – ${c.weaponName} #${c.hit.rollIdx}${c.isCrit ? ' ★ Krit' : ''}`,
+      dmgAmount: c.finalDmg
+    });
+    if(w) autoWounds.push(w);
+  });
+
   COMBAT.combinedDirectApplying = true;
   renderDice();
   const res = totalAny > 0
-    ? await applyCloudResourceDelta(tid, deltas, logText, { apOverflowToLp: anyOverflowOn })
+    ? await applyCloudResourceDelta(tid, deltas, logText, { apOverflowToLp: anyOverflowOn, appendWounds: autoWounds })
     : { ok: true, before: {}, after: {}, secondary: {}, overflow: null };
   if(res.ok){ calcs.forEach(c => noteOwnDealt(c.hit, c.finalDmg)); noteTaken(tid, calcs.reduce((s,c)=>s+Math.max(0, toInt(c.finalDmg, 0)), 0)); }
   if(res.ok && allPendingStatuses.length){
@@ -2526,6 +2642,7 @@ export async function applyCombinedCombatDamageDirectly(){
     valParts.push((prev !== undefined && nxt !== undefined) ? `${pm.label} ${prev} → ${nxt}` : `−${sums[pk]} ${pm.label}`);
   });
   if(ovSummary) valParts.push(`⚠️ ${ovSummary}`);
+  if(autoWounds.length) valParts.push(autoWounds.map(buildWoundSummaryLabel).join(', '));
   const valTxt = valParts.join(' • ');
   const publicValTxt = targetIsEnemy ? `${dmgParts.join(' / ')}${ovSummary ? ` • ⚠️ ${ovSummary}` : ''}` : valTxt;
   COMBAT.combinedDirectAppliedNote = `✅ ${c0.targetName || 'Ziel'}: ${valTxt}`;

@@ -12,7 +12,7 @@ import {
   renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, getBaseForm, getActiveForm, isAlternateFormActive, syncActiveFormSnapshot, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
 } from './state.js';
 import {
-  formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem
+  formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem, ensureRestActions, getRestActionItems
 } from './calc.js';
 import {
   updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, isSecretRollActive, fetchTrashedCharacters, syncSheetPresenceLifecycle
@@ -27,7 +27,7 @@ import {
   getActiveInitiativeCampaignId, getCampaignInitiative
 } from './initiative.js';
 import {
-  evalCustomStatusMaxStacks, evalCustomStatusTriggerVal
+  evalCustomStatusMaxStacks, evalCustomStatusTriggerVal, previewRestExpiringEffects
 } from './fx.js';
 import {
   formatPowersAsPlainText, hasActivePwFilter
@@ -589,10 +589,11 @@ export function openSheetCtxMenu(anchorEl){
   const iniIsGm=canManageCampaign(iniCampId);
   const canSeeNotifs=Boolean(CLOUD.currentUser||CLOUD.isAdmin);
   const notifCnt=canSeeNotifs?getUserNotifications().unreadCount:0;
+  const raNow=ensureRestActions(S);
   const items=[
     {type:'label',label:'Rast & Werkzeuge'},
-    {icon:'🔥',label:'Pause',sub:`AP (${apCap.effMax}) & mAP (${mapCap.effMax}) auffüllen`,action:'rest-simple',tip:simpleRestTip},
-    {icon:'🌙',label:'Erholsame Rast',sub:unruheOn?`+${lpReg} LP, Unruhe ${unruheSt}× (−2 mLP, −1 Stapel), AP & mAP`:`+${lpReg} LP, +${mlpReg} mLP, AP & mAP`,action:'rest-full',tip:fullRestTip},
+    {icon:'🔥',label:'Pause',sub:`AP (${apCap.effMax}) & mAP (${mapCap.effMax}) • max. ${raNow.pauseLimit} Ruheaktion`,action:'open-rest-assist',dataset:{kind:'pause'},badge:`🏕️ ${raNow.pauseLimit}`,tip:simpleRestTip},
+    {icon:'🌙',label:'Erholsame Rast',sub:unruheOn?`+${lpReg} LP, Unruhe ${unruheSt}× (−2 mLP, −1 Stapel), AP/mAP • ${raNow.restLimit} Ruheakt.`:`+${lpReg} LP, +${mlpReg} mLP, AP/mAP • max. ${raNow.restLimit} Ruheakt.`,action:'open-rest-assist',dataset:{kind:'rest'},badge:`🏕️ ${raNow.restLimit}`,tip:fullRestTip},
     ...(isCompact?[{icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Live-Würfel-Fenster öffnen/schließen'}]:[]),
     ...(isCompact&&(iniSt.active||iniIsGm)?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Phase ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`P${iniSt.round}`:(INI.open?'Offen':''),tip:'Initiative-Reihenfolge öffnen/schließen'}]:[]),
     {icon:'📝',label:'Kampagnennotizen',sub:'Geteilte & private Notizen',action:'toggle-cnotes',active:Boolean(CN.open),badge:CN.open?'Offen':'',tip:'Kampagnennotizen öffnen/schließen (frei andockbar wie der Würfelassistent)'},
@@ -3053,6 +3054,20 @@ export function renderModalBody(m,fromRenderAll=false){
     );
     return;
   }
+  if(UI.modal==='restAssist'){
+    const raSt=UI.restAssist||{kind:'pause',limit:1,picks:{},keepUnused:true};
+    const isFull=raSt.kind==='rest';
+    const pickedTotal=Object.values(raSt.picks||{}).reduce((s,n)=>s+Math.max(0,toInt(n,0)),0);
+    const title=isFull?'🌙 Erholsame Rast durchführen':'🔥 Pause durchführen';
+    const sub=isFull
+      ?`LP/mLP-Regeneration, AP/mAP & Ausgebranntes wiederherstellen • max. ${raSt.limit} Ruheaktionen`
+      :`AP & mAP wiederherstellen • max. ${raSt.limit} Ruheaktion`;
+    const foot=`<button type="button" data-action="close-modal" class="btn px-3 text-xs">Abbrechen</button>
+      <button type="button" data-action="rest-assist-quick" data-tip="Führt sofort nur die ${isFull?'Erholsame Rast':'Pause'} aus und setzt das Ruheaktionen-Budget auf ${raSt.limit}/${raSt.limit}" class="btn px-3 text-xs font-extrabold">⚡ Direkt ohne Auswahl</button>
+      <button type="button" data-action="rest-assist-confirm" class="btn btn-pri px-4 text-xs font-black">${isFull?'🌙 Erholsame Rast abschließen':'🔥 Pause abschließen'}${pickedTotal>0?` (${pickedTotal} Ruheakt.)`:''}</button>`;
+    m.innerHTML=modalShell(title,sub,renderRestAssistModalHtml(),foot,'max-w-2xl');
+    return;
+  }
   if(UI.modal==='info'){
     const tabs=[['dice','1. Würfelsystem'],['prog','2. Steigerung'],['gloss','3. Glossar'],['patchnotes','📋 Patchnotes']].map(([k,l])=>`<button type="button" data-action="info-tab" data-itab="${k}" class="btn py-1 px-2.5 text-xs ${UI.infoTab===k?'btn-pri':''}">${l}</button>`).join('');
     const body=UI.infoTab==='dice'?renderInfoDiceWikiHtml()
@@ -3061,6 +3076,111 @@ export function renderModalBody(m,fromRenderAll=false){
     :renderInfoGlossaryHtml();
     m.innerHTML=modalShell('','',body,`<button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`,'max-w-4xl',tabs);
   }
+}
+
+export function renderRestAssistModalHtml(){
+  const raSt=UI.restAssist||{kind:'pause',limit:1,picks:{},keepUnused:true};
+  const isFull=raSt.kind==='rest';
+  const limit=Math.max(0,toInt(raSt.limit,isFull?3:1));
+  const picks=(raSt.picks&&typeof raSt.picks==='object')?raSt.picks:{};
+  const keepUnused=raSt.keepUnused!==false;
+  const M=calcActiveMods();
+  const lpReg=getLpRegen(M), mlpReg=getMlpRegen(M);
+  const lpCap=getEffectivePoolCap('lp',M), mlpCap=getEffectivePoolCap('mlp',M), apCap=getEffectivePoolCap('ap',M), mapCap=getEffectivePoolCap('map',M);
+  const unruheOn=Boolean(S.statusEffects?.unruhe?.active), unruheSt=unruheOn?Math.max(1,toInt(S.statusEffects?.unruhe?.stacks,1)):0;
+  const burnedList=Object.entries(S.burned||{}).filter(([,n])=>toInt(n,0)>0);
+  const fxPreview=previewRestExpiringEffects(isFull?'rest':'pause',S);
+  const restItems=getRestActionItems(S);
+  const pickedTotal=Object.values(picks).reduce((s,n)=>s+Math.max(0,toInt(n,0)),0);
+  const overLimit=pickedTotal>limit;
+  const remainingAfter=Math.max(0,limit-pickedTotal);
+
+  const healSummaryHtml=isFull
+    ?`<div class="flex flex-wrap gap-1.5 text-[11px] font-extrabold tabular">
+        <span class="px-2 py-0.5 rounded-md border border-rose-400/45 bg-rose-500/12 text-rose-200">+${lpReg} LP (max. ${lpCap.effMax})</span>
+        ${unruheOn
+          ?`<span class="px-2 py-0.5 rounded-md border border-purple-400/55 bg-purple-500/18 text-purple-200">🌙 Unruhe ${unruheSt}×: −2 mLP, −1 Stapel (keine mLP-Reg.)</span>`
+          :`<span class="px-2 py-0.5 rounded-md border border-indigo-400/45 bg-indigo-500/12 text-indigo-200">+${mlpReg} mLP (max. ${mlpCap.effMax})</span>`}
+        <span class="px-2 py-0.5 rounded-md border border-amber-400/45 bg-amber-500/12 text-amber-200">AP → ${apCap.effMax}</span>
+        <span class="px-2 py-0.5 rounded-md border border-sky-400/45 bg-sky-500/12 text-sky-200">mAP → ${mapCap.effMax}</span>
+        ${burnedList.length?`<span class="px-2 py-0.5 rounded-md border border-emerald-400/50 bg-emerald-500/12 text-emerald-200">🔥 Ausgebranntes entfernt (${burnedList.map(([r,n])=>`${n} ${getResLabel(r)}`).join(', ')})</span>`:''}
+      </div>`
+    :`<div class="flex flex-wrap gap-1.5 text-[11px] font-extrabold tabular">
+        <span class="px-2 py-0.5 rounded-md border border-amber-400/45 bg-amber-500/12 text-amber-200">AP → ${apCap.effMax}</span>
+        <span class="px-2 py-0.5 rounded-md border border-sky-400/45 bg-sky-500/12 text-sky-200">mAP → ${mapCap.effMax}</span>
+        ${burnedList.length?`<span class="px-2 py-0.5 rounded-md border bdr-line bg-black/25 t-mut">🔥 Ausgebrannt bleibt bis zur Erholsamen Rast</span>`:''}
+      </div>`;
+
+  const timingHtml=(fxPreview.before.length||fxPreview.after.length)?`<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+    ${fxPreview.before.length?`<div class="p-2 rounded-lg border border-sky-400/45 bg-sky-500/10 space-y-1">
+      <div class="font-black text-sky-200">⏱ Endet VOR der ${isFull?'Rast':'Pause'} (wirkt nicht auf Erholung)</div>
+      <div class="flex flex-wrap gap-1">${fxPreview.before.map(n=>`<span class="px-1.5 py-0.5 rounded bg-black/30 border border-sky-400/35 text-sky-100 font-bold">${esc(n)}</span>`).join('')}</div>
+    </div>`:''}
+    ${fxPreview.after.length?`<div class="p-2 rounded-lg border border-indigo-400/45 bg-indigo-500/10 space-y-1">
+      <div class="font-black text-indigo-200">⏱ Endet NACH der ${isFull?'Rast':'Pause'}</div>
+      <div class="flex flex-wrap gap-1">${fxPreview.after.map(n=>`<span class="px-1.5 py-0.5 rounded bg-black/30 border border-indigo-400/35 text-indigo-100 font-bold">${esc(n)}</span>`).join('')}</div>
+    </div>`:''}
+  </div>`:'';
+
+  const itemsHtml=restItems.length
+    ?`<div class="space-y-1.5">${restItems.map(({kind,item})=>{
+        const pKey=`${kind}:${item.id}`;
+        const cnt=Math.max(0,toInt(picks[pKey],0));
+        const costTxt=formatPwUseCosts(item);
+        const brief=stripHtml(item.effects||item.desc||'').trim().slice(0,130);
+        const on=cnt>0;
+        return `<div class="subcard p-2.5 border transition-colors ${on?'border-teal-400/75 bg-teal-500/12':'bdr-line'} flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0 flex-1 space-y-0.5">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span class="font-extrabold text-xs sm:text-sm truncate">${kind==='augment'?'✨':'🏕️'} ${esc(item.name||(kind==='augment'?'Unbenanntes Augment':'Unbenannte Kraft'))}</span>
+              <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border ${kind==='augment'?'border-amber-400/50 bg-amber-500/15 text-amber-300':'border-teal-400/50 bg-teal-500/15 text-teal-200'}">${kind==='augment'?'Augment':'Kraft'}</span>
+              ${costTxt?`<span class="px-1.5 py-0.2 rounded text-[10px] font-black border border-amber-400/50 bg-amber-500/15 text-amber-200 tabular">⚡ ${esc(costTxt)}</span>`:''}
+            </div>
+            ${brief?`<div class="text-[11px] t-mut leading-snug line-clamp-2">${esc(brief)}</div>`:''}
+          </div>
+          <div class="inline-flex items-center gap-1 tabular shrink-0">
+            <button type="button" data-action="rest-assist-pick-step" data-pkey="${esc(pKey)}" data-d="-1" ${cnt<=0?'disabled':''} class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black">−</button>
+            <span class="min-w-[2rem] text-center font-black text-sm ${on?'text-teal-300':'t-mut'}">${cnt}×</span>
+            <button type="button" data-action="rest-assist-pick-step" data-pkey="${esc(pKey)}" data-d="1" class="btn ${on?'btn-ok':'btn-pri'} w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black">+</button>
+          </div>
+        </div>`;
+      }).join('')}</div>`
+    :`<div class="subcard p-3 text-xs t-mut leading-relaxed text-center">Dieser Charakter hat aktuell keine Kräfte oder Augmente mit Hauptaktionsart <strong class="text-teal-300">„Ruheaktion“</strong>. Das Budget (<strong>${limit}</strong>) wird trotzdem gesetzt und kann jederzeit genutzt oder manuell angepasst werden.</div>`;
+
+  return `<div class="space-y-3">
+    <div class="subcard p-2.5 space-y-2 border ${isFull?'border-indigo-400/45 bg-indigo-500/8':'border-amber-400/45 bg-amber-500/8'}">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="text-xs font-black ${isFull?'text-indigo-200':'text-amber-200'}">${isFull?'🌙 Erholsame Rast – Übersicht':'🔥 Pause – Übersicht'}</span>
+        <div class="inline-flex rounded-lg p-0.5 bg-black/30 border bdr-line text-[11px]">
+          <button type="button" data-action="open-rest-assist" data-kind="pause" class="px-2 py-0.5 rounded font-extrabold cursor-pointer ${!isFull?'btn-pri':'t-mut'}">🔥 Pause (1)</button>
+          <button type="button" data-action="open-rest-assist" data-kind="rest" class="px-2 py-0.5 rounded font-extrabold cursor-pointer ${isFull?'btn-pri':'t-mut'}">🌙 Rast (3)</button>
+        </div>
+      </div>
+      ${healSummaryHtml}
+      ${timingHtml}
+    </div>
+
+    <div class="subcard p-2.5 space-y-2.5 border border-teal-400/45">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="space-y-0.5">
+          <div class="text-xs font-black text-teal-200">🏕️ Ruheaktionen (${pickedTotal} / ${limit} gewählt)</div>
+          <div class="text-[11px] t-mut">Standard: max. 1 pro Pause, max. 3 pro Erholsamer Rast — Limit jederzeit überschreibbar.</div>
+        </div>
+        <div class="inline-flex items-center gap-1 text-xs tabular shrink-0" data-tip="Budget-Limit für diese ${isFull?'Erholsame Rast':'Pause'} manuell anpassen / überschreiben">
+          <span class="text-[11px] font-bold t-mut">Limit:</span>
+          <button type="button" data-action="rest-assist-step-limit" data-d="-1" ${limit<=0?'disabled':''} class="btn w-7 h-7 p-0 text-xs font-black">−</button>
+          <input data-rest-assist-limit="1" type="number" min="0" max="50" value="${limit}" class="inp w-12 text-center font-black py-0.5 px-1 text-xs"/>
+          <button type="button" data-action="rest-assist-step-limit" data-d="1" class="btn w-7 h-7 p-0 text-xs font-black">+</button>
+        </div>
+      </div>
+      ${overLimit?`<div class="px-2.5 py-1.5 rounded-lg border border-amber-400/65 bg-amber-500/15 text-[11px] font-extrabold text-amber-200">⚠️ ${pickedTotal} von ${limit} Ruheaktionen gewählt (Überschreitung aktiv – wird beim Abschließen trotzdem als Override ausgeführt).</div>`:''}
+      ${itemsHtml}
+      <label class="flex items-center gap-2 text-[11px] font-bold cursor-pointer pt-1 border-t border-white/10">
+        <input type="checkbox" data-action="rest-assist-toggle-keep" ${keepUnused?'checked':''}/>
+        <span>Nicht sofort gewählte Ruheaktionen im Budget-Tracker behalten (<strong class="text-teal-300 tabular">${keepUnused?remainingAfter:0}</strong> danach noch frei anklickbar)</span>
+      </label>
+    </div>
+  </div>`;
 }
 
 export function describeCustomStatusDraftHuman(dr, M, sheet = S){
@@ -3072,13 +3192,18 @@ export function describeCustomStatusDraftHuman(dr, M, sheet = S){
     turnEnd: 'Am Ende des eigenen Zuges',
     phaseStart: 'Zum Beginn der eigenen Phase',
     phaseEnd: 'Am Ende der eigenen Phase',
-    pause: 'Bei einer Pause',
-    rest: 'Bei einer erholsamen Rast',
+    pause: 'Am Ende einer Pause',
+    pauseStart: 'Zum Anfang einer Pause',
+    pauseEnd: 'Am Ende einer Pause',
+    rest: 'Am Ende einer Erholsamen Rast',
+    restStart: 'Zum Anfang einer Erholsamen Rast',
+    restEnd: 'Am Ende einer Erholsamen Rast',
     expire: 'Beim Auslaufen'
   };
   const sentences = [];
   if(dr.defaultDurType && dr.defaultDurType !== 'manual'){
-    const dMeta = STATUS_DUR_TYPES.find(d => d.k === dr.defaultDurType);
+    const normDur = dr.defaultDurType === 'until_pause' ? 'pauseStart' : dr.defaultDurType === 'until_rest' ? 'restStart' : dr.defaultDurType;
+    const dMeta = STATUS_DUR_TYPES.find(d => d.k === normDur);
     const nTxt = dMeta?.hasN ? ` (${Math.max(1, toInt(dr.defaultDurN, 1))})` : '';
     sentences.push(`Standard-Laufzeit: ${dMeta?.l || dr.defaultDurType}${nTxt}.`);
   }
@@ -3319,8 +3444,10 @@ export function renderCustomStatusEditorModalHtml(){
               <option value="turnEnd" ${mod.event==='turnEnd'?'selected':''}>⏹ Am Ende des eigenen Zuges</option>
               <option value="phaseStart" ${mod.event==='phaseStart'?'selected':''}>🌊 Zum Beginn der eigenen Phase</option>
               <option value="phaseEnd" ${mod.event==='phaseEnd'?'selected':''}>🌅 Am Ende der eigenen Phase</option>
-              <option value="pause" ${mod.event==='pause'?'selected':''}>🔥 Bei einer Pause</option>
-              <option value="rest" ${mod.event==='rest'?'selected':''}>🌙 Bei einer erholsamen Rast</option>
+              <option value="pauseStart" ${mod.event==='pauseStart'?'selected':''}>🔥 Zum Anfang einer Pause</option>
+              <option value="pauseEnd" ${mod.event==='pauseEnd'||mod.event==='pause'?'selected':''}>🔥 Am Ende einer Pause</option>
+              <option value="restStart" ${mod.event==='restStart'?'selected':''}>🌙 Zum Anfang einer Erholsamen Rast</option>
+              <option value="restEnd" ${mod.event==='restEnd'||mod.event==='rest'?'selected':''}>🌙 Am Ende einer Erholsamen Rast</option>
               <option value="expire" ${mod.event==='expire'?'selected':''}>⌛ Beim Auslaufen des Effekts</option>
             </select>
           </label>
@@ -3502,7 +3629,7 @@ export function renderCustomStatusEditorModalHtml(){
           <span class="text-[11px] font-bold t-mut">Standard-Laufzeit dieses Effekts (optional – wird bei Kräften automatisch genutzt)</span>
           <select data-cst-sel="defaultDurType" class="inp w-full py-1.5 px-2 text-xs font-bold">
             <option value="" ${!dr.defaultDurType?'selected':''}>Kein fester Timer (nur eigene Trigger / manuell)</option>
-            ${defDurChoices.map(dt=>`<option value="${dt.k}" ${dr.defaultDurType===dt.k?'selected':''}>${dt.l}</option>`).join('')}
+            ${defDurChoices.map(dt=>{const normDrDur=dr.defaultDurType==='until_pause'?'pauseStart':dr.defaultDurType==='until_rest'?'restStart':dr.defaultDurType;return `<option value="${dt.k}" ${normDrDur===dt.k?'selected':''}>${dt.l}</option>`;}).join('')}
           </select>
         </label>
         ${defDurMeta?.hasN?`<label class="sm:col-span-2 space-y-1"><span class="text-[11px] font-bold t-mut">Anzahl (X)</span>
@@ -3547,15 +3674,19 @@ export function renderCustomStatusTemplatesModalHtml(){
   const enabledOpt=new Set(getEnabledOptionalStatusKeys(S));
   const optDefs=STATUS_DEFS.filter(d=>d.extended);
   const totalCnt=optDefs.length+CUSTOM_STATUS_TEMPLATES.length;
+  const optIconMap={unruhe:'🌙',nass:'💧',schock:'⚡',leidenschaft:'🔥',schmerz:'🩸'};
+  const optColMap={unruhe:'#a855f7',nass:'#38bdf8',schock:'#f59e0b',leidenschaft:'#f97316',schmerz:'#f43f5e'};
   const optCardsHtml=optDefs.map(d=>{
     const on=enabledOpt.has(d.k);
-    const ico=d.k==='unruhe'?'🌙':d.k==='nass'?'💧':'⚡';
-    const col=d.k==='unruhe'?'#a855f7':d.k==='nass'?'#38bdf8':'#f59e0b';
+    const ico=optIconMap[d.k]||'✨';
+    const col=optColMap[d.k]||d.accent||'#38bdf8';
+    const polTag=d.isPos?'Positiv • System':'System-Vorlage';
+    const polCls=d.isPos?'border-emerald-400/50 text-emerald-300 bg-emerald-500/12':'border-amber-400/50 text-amber-300 bg-amber-500/12';
     return `<div class="subcard p-3 border bdr-line flex flex-col justify-between gap-2.5" style="border-left:4px solid ${col}">
       <div class="space-y-1.5">
         <div class="flex flex-wrap items-center justify-between gap-1.5">
           <span class="font-black text-sm">${ico} ${esc(d.name)}</span>
-          <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border border-amber-400/50 text-amber-300 bg-amber-500/12">System-Vorlage</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${polCls}">${polTag}</span>
         </div>
         <p class="text-[11px] t-mut leading-relaxed">${esc(d.desc)}</p>
         ${d.summaryBadge?`<div class="flex flex-wrap gap-1"><span class="px-1.5 py-0.5 rounded bg-black/25 border bdr-line text-[10px] font-bold">${esc(d.summaryBadge)}</span></div>`:''}
@@ -3564,7 +3695,7 @@ export function renderCustomStatusTemplatesModalHtml(){
     </div>`;
   }).join('');
   return `<div class="space-y-2.5">
-    <p class="text-xs t-mut leading-relaxed">Alle ${totalCnt} Vorlagen (inkl. 🌙 Unruhe, 💧 Nass, ⚡ Schock, 💚 Regeneration &amp; ❄️ Frost) lassen sich pro Charakterbogen einzeln importieren.</p>
+    <p class="text-xs t-mut leading-relaxed">Alle ${totalCnt} Vorlagen (inkl. 🌙 Unruhe, 💧 Nass, ⚡ Schock, 🔥 Leidenschaft, 🩸 Schmerz, 💚 Regeneration &amp; ❄️ Frost) lassen sich pro Charakterbogen einzeln importieren.</p>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
       ${optCardsHtml}
       ${CUSTOM_STATUS_TEMPLATES.map(tpl=>{

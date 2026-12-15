@@ -310,7 +310,9 @@ export const normTimedStatusList=arr=>Array.isArray(arr)?arr.filter(x=>x&&typeof
   const stacks=def?.stackable===false?1:Math.max(1,Math.min(20,toInt(x.stacks,1)));
   const phases=Math.max(0,Math.min(999,toInt(x.phases,1)));
   const iniDir=def?.hasIniChoice?(toInt(x.iniDir,def.k==='abgelenkt'?-1:1)<0?-1:1):1;
-  return {k:def.k,stacks,phases,iniDir};
+  const rawDt=String(x.durType||'').trim();
+  const durType=VALID_FX_MODES.includes(rawDt)?rawDt:'';
+  return durType?{k:def.k,stacks,phases,iniDir,durType}:{k:def.k,stacks,phases,iniDir};
 }):[];
 export const makeInvItem=(secId='')=>({id:uid(),name:'',color:'',bgColor:'',collapsed:false,equipped:false,img:'',category:'Inventar',qty:'1',notes:'',sectionId:String(secId||''),linkedEq:null,eqMods:[],consumable:false,charges:1,maxCharges:1,unlimitedCharges:false,consumeOverMax:false,consumeEffects:[],consumeStatuses:[]});
 export const makeEqSecMeta=()=>({weapons:{collapsed:false,color:'',bgColor:''},ammos:{collapsed:false,color:'',bgColor:''},armors:{collapsed:false,color:'',bgColor:''},inventory:{collapsed:false,color:'',bgColor:''}});
@@ -319,7 +321,7 @@ export const makeBaseSection=(parentSectionId='',extra={})=>({id:uid(),name:'Neu
 export const makeSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{filterArt:''});
 export const makeSkSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{filterAttr:''});
 export const makeInvSection=(parentSectionId='')=>makeBaseSection(parentSectionId,{name:'Neuer Beutel'});
-export const VALID_FX_MODES=['manual','phaseEnd','phases','phaseStart','turns','turnEnd','turnStart','nextOwnTurn','until_pause','until_rest'];
+export const VALID_FX_MODES=['manual','phaseEnd','phases','phaseStart','turns','turnEnd','turnStart','nextOwnTurn','pauseStart','pauseEnd','restStart','restEnd','until_pause','until_rest'];
 export function normXferEntry(raw){
   if(!raw||typeof raw!=='object') return null;
   const scope=['all','hit','attr','skill','vsHit'].includes(raw.scope)?raw.scope:'all';
@@ -444,7 +446,7 @@ export function normCustomStatusModule(raw){
     };
   }
   if(t==='trigger'){
-    const event=['turnStart','turnEnd','phaseStart','phaseEnd','pause','rest','attack','damaged','expire'].includes(raw.event)?raw.event:'turnEnd';
+    const event=['turnStart','turnEnd','phaseStart','phaseEnd','pause','pauseStart','pauseEnd','rest','restStart','restEnd','attack','damaged','expire'].includes(raw.event)?raw.event:'turnEnd';
     const action=['mod_stacks','remove','heal','damage','mod_res','reminder'].includes(raw.action)?raw.action:'mod_stacks';
     const fallbackDelta=action==='heal'||action==='damage'?1:-1;
     const delta=toInt(raw.delta,fallbackDelta);
@@ -494,7 +496,7 @@ export function normCustomStatusDef(raw){
   const stackable=raw.stackable!==false;
   const stackDecayMode=['refresh_all','decay_one','independent'].includes(raw.stackDecayMode)?raw.stackDecayMode:'refresh_all';
   const modules=Array.isArray(raw.modules)?raw.modules.map(normCustomStatusModule).filter(Boolean):[];
-  const validDefDurs=['','manual','turnEnd','turnStart','phaseEnd','phases','phaseStart','turns','nextOwnTurn','until_pause','until_rest'];
+  const validDefDurs=['','manual','turnEnd','turnStart','phaseEnd','phases','phaseStart','turns','nextOwnTurn','pauseStart','pauseEnd','restStart','restEnd','until_pause','until_rest'];
   const defaultDurType=validDefDurs.includes(String(raw.defaultDurType||''))?String(raw.defaultDurType||''):'';
   const defaultDurN=Math.max(1,Math.min(999,toInt(raw.defaultDurN,1)));
   const defaultDurOwner=raw.defaultDurOwner==='caster'?'caster':'target';
@@ -753,7 +755,7 @@ export function normStatusSpec(raw){
   const op=raw.op==='remove'?'remove':'apply';
   const removeMode=raw.removeMode==='stacks'?'stacks':'all';
   const mode=raw.mode==='choice'?'choice':(raw.mode==='any'&&op==='remove'?'any':'fixed');
-  const validDurs=['default','manual','turnEnd','turnStart','phaseEnd','phases','phaseStart','turns','nextOwnTurn','until_pause','until_rest'];
+  const validDurs=['default','manual','turnEnd','turnStart','phaseEnd','phases','phaseStart','turns','nextOwnTurn','pauseStart','pauseEnd','restStart','restEnd','until_pause','until_rest'];
   const durType=validDurs.includes(raw.durType)?raw.durType:'default';
   const choices=Array.isArray(raw.choices)?[...new Set(raw.choices.map(c=>String(c||'').trim()).filter(Boolean))]:[];
   const rawKeys=Array.isArray(raw.statusKeys)?[...new Set(raw.statusKeys.map(c=>String(c||'').trim()).filter(Boolean))]:[];
@@ -1296,6 +1298,60 @@ export function syncActiveFormSnapshot(sheet=S){
   }
 }
 
+export function makeDefaultRestActions(){
+  return { remaining:0, max:0, mode:'', pauseLimit:1, restLimit:3, usedLog:[] };
+}
+export function normRestActions(raw){
+  const r=(raw&&typeof raw==='object')?raw:{};
+  const pauseLimit=Math.max(0,Math.min(20,toInt(r.pauseLimit,1)));
+  const restLimit=Math.max(0,Math.min(20,toInt(r.restLimit,3)));
+  const max=Math.max(0,Math.min(50,toInt(r.max,0)));
+  const remaining=Math.max(0,Math.min(50,toInt(r.remaining,0)));
+  const mode=['','pause','rest','custom'].includes(String(r.mode||''))?String(r.mode||''):'';
+  const usedLog=Array.isArray(r.usedLog)
+    ?r.usedLog.filter(x=>x&&typeof x==='object'&&String(x.name||'').trim()).slice(0,25).map(x=>({
+      id:String(x.id||''),
+      kind:x.kind==='augment'?'augment':'power',
+      name:String(x.name||'').trim().slice(0,80),
+      ts:String(x.ts||''),
+      override:Boolean(x.override)
+    }))
+    :[];
+  return { remaining, max, mode, pauseLimit, restLimit, usedLog };
+}
+
+export function makeWoundEntry(raw = {}){
+  const r = (raw && typeof raw === 'object') ? raw : {};
+  const kind = r.kind === 'trauma' ? 'trauma' : 'wound';
+  const sev = ['light', 'medium', 'heavy'].includes(String(r.severity || '')) ? String(r.severity) : 'light';
+  return {
+    id: String(r.id || '').trim() || `wnd_${uid()}`,
+    kind,
+    severity: sev,
+    dmgType: String(r.dmgType || '').trim().slice(0, 60),
+    location: String(r.location || '').trim().slice(0, 80),
+    source: String(r.source || '').trim().slice(0, 110),
+    dmgAmount: Math.max(0, toInt(r.dmgAmount, 0)),
+    note: String(r.note || '').slice(0, 600),
+    auto: Boolean(r.auto),
+    ts: String(r.ts || '').trim() || stamp()
+  };
+}
+export function normWoundsList(arr){
+  if(!Array.isArray(arr)) return [];
+  const seen = new Set();
+  const out = [];
+  for(const raw of arr){
+    if(!raw || typeof raw !== 'object') continue;
+    const e = makeWoundEntry(raw);
+    if(seen.has(e.id)) continue;
+    seen.add(e.id);
+    out.push(e);
+    if(out.length >= 100) break;
+  }
+  return out;
+}
+
 export function defaultState(){
   const attributes={},tabStyles={};
   ATTRS.forEach(a=>{attributes[a.k]={vw:20,pot:0,mod:0,tr:TR_DEFS.map(()=>false),trNotes:TR_DEFS.map(()=>''),trSp:TR_DEFS.map(()=>null),trMsp:TR_DEFS.map(()=>null)};});
@@ -1310,7 +1366,9 @@ export function defaultState(){
     attributes,secondary:{lpCurrent:8,lpMod:0,lpRegenOvr:'',iniMod:0,mlpCurrent:8,mlpMod:0,mlpRegenOvr:'',apCurrent:3,apMax:3,mapCurrent:3,mapMax:3},
     customRes:{name:'Benutzerdefiniert',current:3,max:3,color:'#c084fc'},extraSecList:[],
     statusCollapsed:false,statusEffects:makeDefaultStatusEffects(),enabledOptionalStatuses:[],customStatusDefs:[],preparations:[],inspiration:0,inspirationActive:false,
+    restActions:makeDefaultRestActions(),
     thresholds:{woundLight:4,woundMedium:7,woundHeavy:10,traumaLight:4,traumaMedium:7,traumaHeavy:10},thresholdsV2:true,
+    wounds:[],
     charSize:{level:0,ovr:'',customLevels:[]},
     bst:1,bstOvr:'',movements:[{id:'mv1',type:'Laufen',base:5,ovr:''}],hitZones:clone(DEF_HZ),lastHzRoll:null,lastSubHzRoll:null,lastSubHzZone:'',
     combatNotes:{bestehen:'',schaden:'',ruestung:''},skillSections:[],skills:[],powerSections:[],powers:[],augments:[],
@@ -1944,7 +2002,7 @@ export function applyPwReadWidthCss(key=UI?.pwReadWidth||'normal'){
   try{document.documentElement.style.setProperty('--pw-view-max-w',p.css);}catch(_){}
 }
 export const pwQuickKey=(kind,id)=>`${kind==='augment'?'augment':'power'}:${id}`;
-export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,infoTab:'dice',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
+export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,restAssist:null,woundDraft:{open:false,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''},woundEditId:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,infoTab:'dice',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastRollPassion:null,lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
 applyPwReadWidthCss(UI.pwReadWidth);
 export function setPwReadWidth(key){
   const p=PW_READ_WIDTH_PRESETS.find(x=>x.k===key)||PW_READ_WIDTH_PRESETS[1];
@@ -2252,7 +2310,7 @@ export function normalizeInitiativeEntry(raw){
     tide:raw.tide==='flut'?'flut':'ebbe',
     tideManual:Boolean(raw.tideManual),
     usedKraft:Boolean(raw.usedKraft),
-    fx:Array.isArray(raw.fx)?raw.fx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:VALID_FX_MODES.includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),durOwner:f.durOwner==='caster'?'caster':'target',casterCharId:String(f.casterCharId||''),dmg:toInt(f.dmg,0),xfer:Boolean(f.xfer),adv:normFxAdv(f.adv),...(Array.isArray(f.statusEffects)&&f.statusEffects.length?{statusEffects:f.statusEffects.filter(s=>s&&STATUS_DEFS.some(d=>d.k===s.k)).map(s=>({k:String(s.k),stacks:Math.max(1,toInt(s.stacks,1)),iniDir:toInt(s.iniDir,1)<0?-1:1}))}:{}) })):[],
+    fx:Array.isArray(raw.fx)?raw.fx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:VALID_FX_MODES.includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),durOwner:f.durOwner==='caster'?'caster':'target',casterCharId:String(f.casterCharId||''),dmg:toInt(f.dmg,0),xfer:Boolean(f.xfer),adv:normFxAdv(f.adv),...(Array.isArray(f.statusEffects)&&f.statusEffects.length?{statusEffects:f.statusEffects.filter(s=>s&&String(s.k||'').trim()).map(s=>({k:String(s.k),stacks:Math.max(1,toInt(s.stacks,1)),...(s.addedStacks!==undefined?{addedStacks:Math.max(1,toInt(s.addedStacks,1))}:{}),...(s.stackMode?{stackMode:String(s.stackMode)}:{}),iniDir:toInt(s.iniDir,1)<0?-1:1}))}:{}) })):[],
     vitals:(raw.vitals&&typeof raw.vitals==='object')?{lp:toInt(raw.vitals.lp,0),mlp:toInt(raw.vitals.mlp,0),ap:toInt(raw.vitals.ap,0),map:toInt(raw.vitals.map,0),status:Array.isArray(raw.vitals.status)?raw.vitals.status.map(s=>String(s||'').trim()).filter(Boolean).slice(0,12):[]}:null
   };
 }
@@ -2787,11 +2845,16 @@ export function normPwEntry(raw,isAug){
       pushActionSub(subFromArt);
     }
   }
+  let legacyRuheaktion=false;
   if(hasNewArrays){
-    if(Array.isArray(raw?.actionSubs)) raw.actionSubs.forEach(pushActionSub);
+    if(Array.isArray(raw?.actionSubs)) raw.actionSubs.forEach(v=>{
+      if(String(v||'').trim().toLowerCase()==='ruheaktion'){ legacyRuheaktion=true; return; }
+      pushActionSub(v);
+    });
     if(Array.isArray(raw?.tags)) raw.tags.forEach(pushTag);
   }else if(Array.isArray(raw?.subcats)){
     raw.subcats.forEach(sc=>{
+      if(String(sc||'').trim().toLowerCase()==='ruheaktion'){ legacyRuheaktion=true; return; }
       const subM=findActionSub(sc);
       if(subM) actionSubSet.add(subM);
       else pushTag(sc);
@@ -2799,6 +2862,7 @@ export function normPwEntry(raw,isAug){
   }else if(isAug&&raw?.art===undefined&&raw?.kind===undefined){
     base.tags.forEach(pushTag);
   }
+  if(legacyRuheaktion) art='Ruheaktion';
   const actionSubs=DEF_ACTION_SUBS.filter(s=>actionSubSet.has(s));
   const reserved=Boolean(raw?.reserved);
   const reservedCosts=Array.isArray(raw?.reservedCosts)?raw.reservedCosts.filter(c=>c&&String(c.res||'').trim()&&toInt(c.amt,0)>0).map(c=>({res:String(c.res).trim(),amt:Math.max(0,toInt(c.amt,0))})):[];
@@ -2840,7 +2904,7 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   }):{...def.thresholds};
   const customStatusDefs=normCustomStatusDefs(raw.customStatusDefs);
   const iniAutoMode=raw.iniAutoMode==='manual'?'manual':'deploy_only';
-  const sheet={...def,...raw,version:11,charId:cid,activeTab:restoredTab,phase:raw.phase==='flut'?'flut':'ebbe',iniAutoMode,owner:String(raw.owner||''),campaignId:rawCampId,sheetType:rawSheetType,enemyMeta:normalizeEnemyMeta(chosenEnemyMeta),cloudAutoSync:Boolean(raw.cloudAutoSync),profile:{...def.profile,...(raw.profile||{})},secondary:{...def.secondary,...(raw.secondary||{})},customRes:{...def.customRes,...(raw.customRes||{})},statusCollapsed:Boolean(raw.statusCollapsed),customStatusDefs,statusEffects:normStatusEffects(raw.statusEffects,customStatusDefs),inspiration:Math.max(0,toInt(raw.inspiration,0)),inspirationActive:Boolean(raw.inspirationActive),thresholds:normTh,thresholdsV2:true,combatNotes:{...def.combatNotes,...(raw.combatNotes||{})},progression:{...def.progression,...(raw.progression||{})},bio:{...def.bio,...(raw.bio||{})},equipNotes:raw.equipNotes??raw.equipFreeNotes??''};
+  const sheet={...def,...raw,version:11,charId:cid,activeTab:restoredTab,phase:raw.phase==='flut'?'flut':'ebbe',iniAutoMode,owner:String(raw.owner||''),campaignId:rawCampId,sheetType:rawSheetType,enemyMeta:normalizeEnemyMeta(chosenEnemyMeta),cloudAutoSync:Boolean(raw.cloudAutoSync),profile:{...def.profile,...(raw.profile||{})},secondary:{...def.secondary,...(raw.secondary||{})},customRes:{...def.customRes,...(raw.customRes||{})},statusCollapsed:Boolean(raw.statusCollapsed),customStatusDefs,statusEffects:normStatusEffects(raw.statusEffects,customStatusDefs),inspiration:Math.max(0,toInt(raw.inspiration,0)),inspirationActive:Boolean(raw.inspirationActive),restActions:normRestActions(raw.restActions),thresholds:normTh,thresholdsV2:true,wounds:normWoundsList(raw.wounds),combatNotes:{...def.combatNotes,...(raw.combatNotes||{})},progression:{...def.progression,...(raw.progression||{})},bio:{...def.bio,...(raw.bio||{})},equipNotes:raw.equipNotes??raw.equipFreeNotes??''};
   sheet.preparations=Array.isArray(raw.preparations)
     ?raw.preparations.filter(p=>p&&typeof p==='object').map(p=>{
         const kind=['attr','skill','action'].includes(p.kind)?p.kind:'action';
@@ -3111,7 +3175,7 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
     ];
   }
   if(!sheet.campaignNotes.some(n=>n.id===sheet.activeCampNoteId)) sheet.activeCampNoteId=sheet.campaignNotes[0].id;
-  sheet.activeFx=Array.isArray(raw.activeFx)?raw.activeFx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:VALID_FX_MODES.includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),durOwner:f.durOwner==='caster'?'caster':'target',casterCharId:String(f.casterCharId||''),dmg:toInt(f.dmg,0),dmgName:String(f.dmgName||''),fromIni:Boolean(f.fromIni),xfer:Boolean(f.xfer),adv:normFxAdv(f.adv),...(Array.isArray(f.statusEffects)&&f.statusEffects.length?{statusEffects:f.statusEffects.filter(s=>s&&STATUS_DEFS.some(d=>d.k===s.k)).map(s=>({k:String(s.k),stacks:Math.max(1,toInt(s.stacks,1)),iniDir:toInt(s.iniDir,1)<0?-1:1}))}:{}) })).filter(f=>f.left>0):[];
+  sheet.activeFx=Array.isArray(raw.activeFx)?raw.activeFx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:VALID_FX_MODES.includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),durOwner:f.durOwner==='caster'?'caster':'target',casterCharId:String(f.casterCharId||''),dmg:toInt(f.dmg,0),dmgName:String(f.dmgName||''),fromIni:Boolean(f.fromIni),xfer:Boolean(f.xfer),adv:normFxAdv(f.adv),...(Array.isArray(f.statusEffects)&&f.statusEffects.length?{statusEffects:f.statusEffects.filter(s=>s&&String(s.k||'').trim()).map(s=>({k:String(s.k),stacks:Math.max(1,toInt(s.stacks,1)),...(s.addedStacks!==undefined?{addedStacks:Math.max(1,toInt(s.addedStacks,1))}:{}),...(s.stackMode?{stackMode:String(s.stackMode)}:{}),iniDir:toInt(s.iniDir,1)<0?-1:1}))}:{}) })).filter(f=>f.left>0):[];
   sheet.burned=(raw.burned&&typeof raw.burned==='object')?Object.fromEntries(Object.entries(raw.burned).filter(([,n])=>toInt(n,0)>0).map(([k,n])=>[String(k),toInt(n,0)])):{};
   sheet.burnedWhy=(raw.burnedWhy&&typeof raw.burnedWhy==='object')?Object.fromEntries(Object.entries(raw.burnedWhy).map(([k,v])=>[String(k),Array.isArray(v)?v.map(x=>String(x||'').trim()).filter(Boolean).slice(-6):[]]).filter(([,v])=>v.length)):{};
   if(Array.isArray(raw.enabledOptionalStatuses)){
@@ -3404,6 +3468,49 @@ export function canSeeEnemyInDice(charId,campId,username=CLOUD.currentUser){
   if(!meta.campaignIds.includes(cid)) return false;
   if(isGm) return true;
   return Boolean(meta.diceVisibleByCamp?.[cid]);
+}
+export function resolveSheetCampaignId(sheetOrId=S,username=CLOUD.currentUser){
+  const id=typeof sheetOrId==='string'?String(sheetOrId||'').trim():String(sheetOrId?.charId||sheetOrId?.id||'').trim();
+  if(!id) return 'default';
+  if(isEnemySheet(id)){
+    const meta=getEnemyMeta(id);
+    const allowedIds=new Set(getAccessibleCampaigns(username).map(c=>c.id));
+    const activeCamp=String(CLOUD.activeCampaignId||'').trim();
+    if(activeCamp&&activeCamp!=='default'&&meta.campaignIds.includes(activeCamp)&&(CLOUD.isAdmin||allowedIds.has(activeCamp))) return activeCamp;
+    const accessibleMetaCamp=meta.campaignIds.find(cid=>cid&&cid!=='default'&&(CLOUD.isAdmin||allowedIds.has(cid)));
+    if(accessibleMetaCamp) return accessibleMetaCamp;
+    if(meta.campaignIds.length) return meta.campaignIds[0];
+    return 'default';
+  }
+  return getCharCampaignId(id);
+}
+export function canUserViewCampaignTarget(targetCharOrId,campId,{username=CLOUD.currentUser,includeInitiative=true}={}){
+  const tid=typeof targetCharOrId==='string'?String(targetCharOrId||'').trim():String(targetCharOrId?.id||targetCharOrId?.charId||'').trim();
+  if(!tid) return false;
+  const chObj=typeof targetCharOrId==='object'&&targetCharOrId?targetCharOrId:(CLOUD.list||[]).find(c=>c&&c.id===tid);
+  if(chObj&&chObj._trashed) return false;
+  const cid=String(campId||'').trim()||'default';
+  if(cid!=='default'&&!CLOUD.isAdmin){
+    const hasCampAccess=getAccessibleCampaigns(username).some(c=>c&&c.id===cid);
+    if(!hasCampAccess) return false;
+  }
+  const isGm=canManageCampaign(cid,username);
+  if(isEnemySheet(tid)){
+    if(cid==='default') return false;
+    if(includeInitiative&&isCharInCampaignInitiative(tid,cid,{activeOnly:!isGm,visibleOnly:!isGm})) return true;
+    const meta=getEnemyMeta(tid);
+    if(!meta.isEnemy||meta.archived) return false;
+    if(!meta.campaignIds.includes(cid)) return false;
+    if(isGm) return true;
+    return Boolean(meta.diceVisibleByCamp?.[cid]);
+  }
+  if(getCharCampaignId(tid)!==cid) return false;
+  const isPublicInLobby=CLOUD.registry?.charLobby?.[tid]!==false;
+  if(isPublicInLobby) return true;
+  if(CLOUD.isAdmin||isGm) return true;
+  const userLow=String(username||'').trim().toLowerCase();
+  const ownLow=String(getCharOwner(tid)||'').trim().toLowerCase();
+  return Boolean(userLow&&ownLow&&ownLow===userLow);
 }
 export function shouldHideOpponentDetails(charOrId,campId=''){
   if(!isEnemySheet(charOrId)) return false;

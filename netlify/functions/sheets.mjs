@@ -348,6 +348,34 @@ async function handleDeltaResource(store, body, attempt = 0) {
     if (sheet.chronicleLog.length > 300) sheet.chronicleLog.length = 300;
   }
 
+  const rawAppendWounds = Array.isArray(body?.appendWounds) ? body.appendWounds : [];
+  if (rawAppendWounds.length) {
+    if (!Array.isArray(sheet.wounds)) sheet.wounds = [];
+    const existingIds = new Set(sheet.wounds.map((w) => String(w?.id || "")));
+    const toAdd = [];
+    for (const rawW of rawAppendWounds.slice(0, 20)) {
+      if (!rawW || typeof rawW !== "object") continue;
+      const wid = String(rawW.id || "").trim() || ("wnd_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+      if (existingIds.has(wid)) continue;
+      existingIds.add(wid);
+      toAdd.push({
+        id: wid,
+        kind: rawW.kind === "trauma" ? "trauma" : "wound",
+        severity: ["light", "medium", "heavy"].includes(String(rawW.severity || "")) ? String(rawW.severity) : "light",
+        dmgType: String(rawW.dmgType || "").trim().slice(0, 60),
+        location: String(rawW.location || "").trim().slice(0, 80),
+        source: String(rawW.source || "").trim().slice(0, 110),
+        dmgAmount: Math.max(0, toIntSafe(rawW.dmgAmount, 0)),
+        note: String(rawW.note || "").slice(0, 600),
+        auto: Boolean(rawW.auto),
+        ts: String(rawW.ts || "").trim() || ts
+      });
+    }
+    if (toAdd.length) {
+      sheet.wounds = [...toAdd, ...sheet.wounds].slice(0, 100);
+    }
+  }
+
   if (!sheet._summary || typeof sheet._summary !== "object") sheet._summary = {};
   sheet._summary.updatedAt = ts;
   delete sheet.cloudPin;
@@ -375,11 +403,12 @@ async function handleDeltaResource(store, body, attempt = 0) {
       cres: sheet.customRes ? toIntSafe(sheet.customRes.current, 0) : undefined
     },
     extra: extraOut,
+    wounds: Array.isArray(sheet.wounds) ? sheet.wounds : [],
     updatedAt: ts
   });
 }
 
-const VALID_STATUS_DURS = new Set(["default", "manual", "turnEnd", "turnStart", "phaseEnd", "phases", "phaseStart", "turns", "nextOwnTurn", "until_pause", "until_rest"]);
+const VALID_STATUS_DURS = new Set(["default", "manual", "turnEnd", "turnStart", "phaseEnd", "phases", "phaseStart", "turns", "nextOwnTurn", "until_pause", "until_rest", "pauseStart", "pauseEnd", "restStart", "restEnd"]);
 
 function isSameCampMemberServer(reg, campId, actorLow) {
   if (!actorLow) return false;

@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  defaultState, setS, normalizeCampaigns, normalizeEnemyMeta, normalizeEnemyFolders, normalizeInitiativeState, mergeThemePrefs, migrateUserLocalBgMap, sanitizeThemePrefsForRegistry, getCampaigns, getActiveCampaigns, setActiveCampaign, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canToggleEnemyStatus, canClearLiveDice, getCreatableCampaigns, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, renderUserNamePill, saveRegistryLocal, saveDiceFeedLocal, saveSecretRollsLocal, getActiveLiveCampaignId, getRollVisibleCampaignIds, getInitiativeCampaignsForChar, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, hasNiceRoll, triggerNiceEasterEgg, normalizeForeignSheet, normCustomStatusDefs, mergeLoaded, saveLastActiveTab, getSavedTabForChar, save, flushPendingSave, applySessionTheme, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getSheetActiveStatuses, S, D, CN, LD, INI, FBW, isMobileLayout, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, canSeeEnemyInDice
+  defaultState, setS, normalizeCampaigns, normalizeEnemyMeta, normalizeEnemyFolders, normalizeInitiativeState, mergeThemePrefs, migrateUserLocalBgMap, sanitizeThemePrefsForRegistry, getCampaigns, getActiveCampaigns, setActiveCampaign, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canToggleEnemyStatus, canClearLiveDice, getCreatableCampaigns, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, renderUserNamePill, saveRegistryLocal, saveDiceFeedLocal, saveSecretRollsLocal, getActiveLiveCampaignId, getRollVisibleCampaignIds, getInitiativeCampaignsForChar, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, hasNiceRoll, triggerNiceEasterEgg, normalizeForeignSheet, normCustomStatusDefs, normWoundsList, mergeLoaded, saveLastActiveTab, getSavedTabForChar, save, flushPendingSave, applySessionTheme, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getSheetActiveStatuses, S, D, CN, LD, INI, FBW, isMobileLayout, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, canSeeEnemyInDice
 } from './state.js';
 import {
   invalidateModsCache, withPoolSync, calcActiveMods, importPowerPackIntoSheet, getLpMax, getMlpMax, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax
@@ -556,7 +556,25 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
             });
           }
         }
+        if(Array.isArray(rawObj.appendedWounds)&&rawObj.appendedWounds.length){
+          const curW=normWoundsList(hit.sheet.wounds);
+          const addW=normWoundsList(rawObj.appendedWounds);
+          const seen=new Set(curW.map(w=>w.id));
+          const fresh=addW.filter(w=>!seen.has(w.id));
+          if(fresh.length) hit.sheet.wounds=[...fresh,...curW].slice(0,100);
+        }
         hit.ts=Date.now();
+      }
+      if(!UI.inLobby&&S?.charId&&S.charId===cid&&Array.isArray(rawObj.appendedWounds)&&rawObj.appendedWounds.length){
+        const curW=normWoundsList(S.wounds);
+        const addW=normWoundsList(rawObj.appendedWounds);
+        const seen=new Set(curW.map(w=>w.id));
+        const fresh=addW.filter(w=>!seen.has(w.id));
+        if(fresh.length){
+          S.wounds=[...fresh,...curW].slice(0,100);
+          save(false);
+          hooks.renderMain?.();
+        }
       }
       emitLiveMap(rawObj);
       if(UI.inLobby) hooks.renderMain?.();
@@ -2760,12 +2778,14 @@ export async function fetchForeignCharacterSheet(charId,{force=false,silent=true
 export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={}){
   const id=String(charId||'').trim();
   if(!id) return {ok:false,error:'Keine Ziel-Charakter-ID.'};
+  const appendWounds=Array.isArray(opts?.appendWounds)&&opts.appendWounds.length?normWoundsList(opts.appendWounds):[];
   const payload={
     action:'deltaResource',
     charId:id,
     deltas,
     clampMax:Boolean(opts?.clampMax),
     apOverflowToLp:Boolean(opts?.apOverflowToLp),
+    ...(appendWounds.length?{appendWounds}:{}),
     logText:String(logText||'').trim(),
     ts:stamp(),
     actorUser:String(CLOUD.currentUser||'').trim(),
@@ -2812,6 +2832,7 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
           if(row) row.current=val;
         });
       }
+      if(Array.isArray(data.wounds)) hit.sheet.wounds=normWoundsList(data.wounds);
       hit.ts=Date.now();
     }
     if(!UI.inLobby&&S?.charId&&S.charId===id&&S.secondary){
@@ -2823,6 +2844,7 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
           if(row) row.current=val;
         });
       }
+      if(Array.isArray(data.wounds)) S.wounds=normWoundsList(data.wounds);
       const effLog=String(data.logText||payload.logText||'').trim();
       if(effLog){
         if(!Array.isArray(S.chronicleLog)) S.chronicleLog=[];
@@ -2831,10 +2853,11 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
       }
       save(false);
       hooks.syncLiveCalculations?.(true);
+      if(appendWounds.length) hooks.renderMain?.();
     }else if(UI.inLobby){
       hooks.renderMain?.();
     }
-    sendLiveBroadcast({ type:'resource_live', charId:id, secondary:sec, extra:extraOut, senderTabId:LIVE_TAB_ID, tsMs:Date.now() });
+    sendLiveBroadcast({ type:'resource_live', charId:id, secondary:sec, extra:extraOut, ...(appendWounds.length?{appendedWounds:appendWounds}:{}), senderTabId:LIVE_TAB_ID, tsMs:Date.now() });
     return {ok:true,...data};
   }catch(err){
     return {ok:false,error:'Cloud-Endpunkt nicht erreichbar (Ressourcenänderung fehlgeschlagen).'};
