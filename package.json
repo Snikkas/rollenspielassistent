@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node scripts/check-syntax.mjs"
+    "check": "node scripts/check-syntax.mjs",
+    "test": "node scripts/test-themes-forms-campaigns.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^8.1.0"
