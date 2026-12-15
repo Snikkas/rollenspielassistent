@@ -33,6 +33,166 @@ function emitLiveMap(raw){
   liveMapListeners.forEach(fn=>{try{fn(raw);}catch(e){}});
 }
 
+let lastOpenSheetLiveCharId='';
+let lastOpenSheetLiveRev=0;
+let openSheetLiveRefreshInFlight=false;
+
+export function isOpenSheetMatching(cid){
+  const id=String(cid||'').trim();
+  return Boolean(id&&!UI.inLobby&&!UI.inHome&&!UI.mapOpen&&UI.sheetLoaded&&S?.charId&&S.charId===id);
+}
+export function isEditableOpenSheet(cid){
+  return Boolean(isOpenSheetMatching(cid)&&!CLOUD.viewingRemote);
+}
+function noteOpenSheetLiveRev(cid, rev){
+  const id=String(cid||'').trim();
+  const r=Math.max(0,toInt(rev,0));
+  if(!id) return;
+  if(lastOpenSheetLiveCharId!==id){
+    lastOpenSheetLiveCharId=id;
+    lastOpenSheetLiveRev=r;
+  }else if(r>lastOpenSheetLiveRev){
+    lastOpenSheetLiveRev=r;
+  }
+  if(isOpenSheetMatching(id)&&r>toInt(S._liveRev,0)){
+    S._liveRev=r;
+  }
+}
+function utf8ByteLength(str){
+  const s=String(str||'');
+  try{ return new TextEncoder().encode(s).length; }catch(e){ return s.length*2; }
+}
+function mergeCustomStatusDefsList(existing, incoming, partial=false){
+  const inc=normCustomStatusDefs(incoming);
+  if(!partial) return inc;
+  const base=normCustomStatusDefs(existing);
+  const byKey=new Map(base.map(d=>[d.k,d]));
+  inc.forEach(d=>{ if(d&&d.k) byKey.set(d.k,d); });
+  return [...byKey.values()];
+}
+function mergeActiveFxList(existing, incoming, { partial=false, removedKeys=[] }={}){
+  const inc=Array.isArray(incoming)?clone(incoming):[];
+  if(!partial) return inc;
+  const rmSet=new Set((Array.isArray(removedKeys)?removedKeys:[]).map(k=>String(k||'').trim()).filter(Boolean));
+  const cur=(Array.isArray(existing)?existing:[]).filter(fx=>{
+    if(!fx) return false;
+    if(rmSet.size&&Array.isArray(fx.statusEffects)&&fx.statusEffects.some(se=>se&&rmSet.has(String(se.k||'')))) return false;
+    return true;
+  });
+  inc.forEach(nf=>{
+    if(!nf) return;
+    const pid=String(nf.powerId||'').trim();
+    const idx=pid?cur.findIndex(x=>x&&x.powerId===pid&&x.kind===nf.kind):-1;
+    if(idx>=0) cur[idx]=nf;
+    else cur.push(nf);
+  });
+  return cur;
+}
+function prependChronicleLogIfNew(sheet, text, ts){
+  const clean=String(text||'').trim();
+  if(!clean||!sheet) return false;
+  if(!Array.isArray(sheet.chronicleLog)) sheet.chronicleLog=[];
+  const head=sheet.chronicleLog[0];
+  if(head&&String(head.text||'').trim()===clean) return false;
+  sheet.chronicleLog.unshift({id:uid(),ts:ts||stamp(),text:clean});
+  if(sheet.chronicleLog.length>300) sheet.chronicleLog.length=300;
+  return true;
+}
+export async function refreshOpenSheetLiveState(force=false){
+  if(openSheetLiveRefreshInFlight) return false;
+  if(!isOpenSheetMatching(S?.charId)) return false;
+  if(!force&&(CLOUD_SYNC.dirty||CLOUD_SYNC.inFlight||CLOUD_SYNC.debounceTimer!==null)) return false;
+  const cid=String(S.charId||'').trim();
+  openSheetLiveRefreshInFlight=true;
+  try{
+    const res=await fetchJsonNoStore(`${getCloudEndpoint()}?id=${encodeURIComponent(cid)}`);
+    if(!res.ok) return false;
+    const data=await res.json().catch(()=>null);
+    if(!data||typeof data!=='object'||data.error) return false;
+    if(!isOpenSheetMatching(cid)) return false;
+    if(CLOUD_SYNC.dirty||CLOUD_SYNC.inFlight||CLOUD_SYNC.debounceTimer!==null) return false;
+    const remoteRev=Math.max(toInt(data._liveRev,0),toInt(data._summary?.liveRev,0));
+    const localRev=lastOpenSheetLiveCharId===cid?lastOpenSheetLiveRev:toInt(S._liveRev,0);
+    if(!force&&(!remoteRev||remoteRev<=localRev)) return false;
+    let changed=false;
+    if(data.secondary&&typeof data.secondary==='object'&&S.secondary){
+      ['lpCurrent','mlpCurrent','apCurrent','mapCurrent'].forEach(k=>{
+        if(data.secondary[k]!==undefined&&data.secondary[k]!==null){
+          const v=toInt(data.secondary[k],S.secondary[k]);
+          if(toInt(S.secondary[k],v)!==v){ S.secondary[k]=v; changed=true; }
+        }
+      });
+    }
+    if(data.customRes&&S.customRes&&data.customRes.current!==undefined){
+      const cv=toInt(data.customRes.current,S.customRes.current);
+      if(toInt(S.customRes.current,cv)!==cv){ S.customRes.current=cv; changed=true; }
+    }
+    if(Array.isArray(data.extraSecList)&&Array.isArray(S.extraSecList)){
+      data.extraSecList.forEach(rx=>{
+        if(!rx||!rx.id) return;
+        const loc=S.extraSecList.find(x=>x&&String(x.id)===String(rx.id));
+        if(loc&&rx.current!==undefined){
+          const nv=toInt(rx.current,loc.current);
+          if(toInt(loc.current,nv)!==nv){ loc.current=nv; changed=true; }
+        }
+      });
+    }
+    if(data.statusEffects&&typeof data.statusEffects==='object'){
+      const prevStSig=JSON.stringify(S.statusEffects||{});
+      const nextSt=clone(data.statusEffects);
+      if(JSON.stringify(nextSt)!==prevStSig){
+        S.statusEffects=nextSt;
+        changed=true;
+      }
+    }
+    if(Array.isArray(data.customStatusDefs)){
+      const nextDefs=normCustomStatusDefs(data.customStatusDefs);
+      if(JSON.stringify(nextDefs)!==JSON.stringify(S.customStatusDefs||[])){
+        S.customStatusDefs=nextDefs;
+        changed=true;
+      }
+    }
+    if(Array.isArray(data.activeFx)){
+      const nextFx=clone(data.activeFx);
+      if(JSON.stringify(nextFx)!==JSON.stringify(S.activeFx||[])){
+        S.activeFx=nextFx;
+        changed=true;
+      }
+    }
+    if(Array.isArray(data.wounds)){
+      const nextW=normWoundsList(data.wounds);
+      if(JSON.stringify(nextW)!==JSON.stringify(S.wounds||[])){
+        S.wounds=nextW;
+        changed=true;
+      }
+    }
+    if(Array.isArray(data.chronicleLog)&&data.chronicleLog.length){
+      if(!Array.isArray(S.chronicleLog)) S.chronicleLog=[];
+      const seenIds=new Set(S.chronicleLog.map(x=>String(x?.id||'')));
+      const freshLogs=data.chronicleLog.slice(0,12).filter(x=>x&&x.id&&!seenIds.has(String(x.id)));
+      if(freshLogs.length){
+        S.chronicleLog=[...clone(freshLogs),...S.chronicleLog].slice(0,300);
+        changed=true;
+      }
+    }
+    noteOpenSheetLiveRev(cid,remoteRev);
+    if(changed){
+      invalidateModsCache(S);
+      save(false);
+      hooks.syncLiveCalculations?.(true);
+      hooks.renderHeader?.();
+      hooks.renderMain?.();
+      if(D.open) hooks.renderDice?.();
+      hooks.syncOwnCharToInitiative?.(S);
+    }
+    return changed;
+  }catch(e){
+    return false;
+  }finally{
+    openSheetLiveRefreshInFlight=false;
+  }
+}
+
 const SHEET_PRESENCE_TTL_MS=45000;
 const sheetPresByChar=new Map();
 let activeSheetPresCharId='';
@@ -532,6 +692,7 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
           });
         }
         if(Array.isArray(rawObj.activeStatuses)) li.activeStatuses=rawObj.activeStatuses;
+        if(rawObj.updatedAt) li.updatedAt=rawObj.updatedAt;
       }
       const hit=foreignSheetCache.get(cid);
       if(hit&&hit.sheet&&hit.sheet.secondary){
@@ -565,54 +726,172 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
         }
         hit.ts=Date.now();
       }
-      if(!UI.inLobby&&S?.charId&&S.charId===cid&&Array.isArray(rawObj.appendedWounds)&&rawObj.appendedWounds.length){
-        const curW=normWoundsList(S.wounds);
-        const addW=normWoundsList(rawObj.appendedWounds);
-        const seen=new Set(curW.map(w=>w.id));
-        const fresh=addW.filter(w=>!seen.has(w.id));
-        if(fresh.length){
-          S.wounds=[...fresh,...curW].slice(0,100);
+      if(isOpenSheetMatching(cid)&&rawObj.senderTabId!==LIVE_TAB_ID&&S.secondary){
+        const changeParts=[];
+        const poolLabels={lpCurrent:'LP',mlpCurrent:'mLP',apCurrent:'AP',mapCurrent:'mAP'};
+        let resChanged=false;
+        let woundsAdded=false;
+        ['lpCurrent','mlpCurrent','apCurrent','mapCurrent'].forEach(k=>{
+          if(sec[k]!==undefined&&sec[k]!==null){
+            const prev=toInt(S.secondary[k],0);
+            const next=toInt(sec[k],prev);
+            if(next!==prev){
+              S.secondary[k]=next;
+              resChanged=true;
+              changeParts.push(`${poolLabels[k]} ${prev} → ${next}`);
+            }
+          }
+        });
+        if(sec.cres!==undefined&&S.customRes){
+          const prev=toInt(S.customRes.current,0);
+          const next=toInt(sec.cres,prev);
+          if(next!==prev){
+            S.customRes.current=next;
+            resChanged=true;
+            changeParts.push(`${S.customRes.name||'Ressource'} ${prev} → ${next}`);
+          }
+        }
+        if(Array.isArray(S.extraSecList)){
+          Object.entries(exOut).forEach(([exId,val])=>{
+            const row=S.extraSecList.find(x=>x&&String(x.id)===String(exId));
+            if(row){
+              const prev=toInt(row.current,0);
+              const next=toInt(val,prev);
+              if(next!==prev){
+                row.current=next;
+                resChanged=true;
+                changeParts.push(`${row.name||'Ressource'} ${prev} → ${next}`);
+              }
+            }
+          });
+        }
+        if(Array.isArray(rawObj.extraBars)){
+          const crBar=rawObj.extraBars.find(b=>b&&b.id==='cres');
+          if(crBar&&S.customRes){
+            const prev=toInt(S.customRes.current,0);
+            const next=toInt(crBar.current,prev);
+            if(next!==prev){
+              S.customRes.current=next;
+              resChanged=true;
+              changeParts.push(`${S.customRes.name||'Ressource'} ${prev} → ${next}`);
+            }
+          }
+          if(Array.isArray(S.extraSecList)){
+            rawObj.extraBars.forEach(b=>{
+              if(!b||b.id==='cres') return;
+              const row=S.extraSecList.find(x=>x&&String(x.id)===String(b.id));
+              if(row){
+                const prev=toInt(row.current,0);
+                const next=toInt(b.current,prev);
+                if(next!==prev){
+                  row.current=next;
+                  resChanged=true;
+                  changeParts.push(`${row.name||'Ressource'} ${prev} → ${next}`);
+                }
+              }
+            });
+          }
+        }
+        if(Array.isArray(rawObj.appendedWounds)&&rawObj.appendedWounds.length){
+          const curW=normWoundsList(S.wounds);
+          const addW=normWoundsList(rawObj.appendedWounds);
+          const seen=new Set(curW.map(w=>w.id));
+          const fresh=addW.filter(w=>!seen.has(w.id));
+          if(fresh.length){
+            S.wounds=[...fresh,...curW].slice(0,100);
+            woundsAdded=true;
+          }
+        }
+        const logAdded=rawObj.logText?prependChronicleLogIfNew(S,rawObj.logText,rawObj.updatedAt||stamp()):false;
+        if(rawObj.liveRev) noteOpenSheetLiveRev(cid,rawObj.liveRev);
+        if(resChanged||woundsAdded||logAdded){
           save(false);
-          hooks.renderMain?.();
+          hooks.syncLiveCalculations?.(true);
+          hooks.renderHeader?.();
+          if(woundsAdded||S.activeTab==='chronicle') hooks.renderMain?.();
+          if(D.open) hooks.renderDice?.();
+          hooks.syncOwnCharToInitiative?.(S);
+          if(changeParts.length&&isRealtimePush){
+            const actorSfx=rawObj.actorName?` (${rawObj.actorName})`:'';
+            toast(`🔄 Live-Werte aktualisiert${actorSfx}: ${changeParts.join(' • ')}`, 3600);
+          }
         }
       }
       emitLiveMap(rawObj);
       if(UI.inLobby) hooks.renderMain?.();
+      else if(D.open&&D.oppCharId===cid) hooks.renderDice?.();
     }
     return;
   }
   if(rawObj.type==='status_applied_sync'){
     const cid=String(rawObj.targetCharId||'').trim();
     if(!cid) return;
+    const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
     if(Array.isArray(rawObj.activeStatuses)){
-      const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
       if(li){
         li.activeStatuses=rawObj.activeStatuses;
         if(rawObj.updatedAt) li.updatedAt=rawObj.updatedAt;
       }
       emitLiveMap({ type:'status_live', charId:cid, activeStatuses:rawObj.activeStatuses });
     }
+    if(rawObj.secondary&&typeof rawObj.secondary==='object'){
+      if(li){
+        ['lpCurrent','lpMax','mlpCurrent','mlpMax'].forEach(k=>{
+          if(rawObj.secondary[k]!==undefined&&rawObj.secondary[k]!==null) li[k]=toInt(rawObj.secondary[k],li[k]);
+        });
+      }
+      emitLiveMap({ type:'resource_live', charId:cid, secondary:rawObj.secondary, ...(Array.isArray(rawObj.activeStatuses)?{activeStatuses:rawObj.activeStatuses}:{}) });
+    }
     const hit=foreignSheetCache.get(cid);
     if(hit&&hit.sheet){
-      if(rawObj.statusEffects&&typeof rawObj.statusEffects==='object') hit.sheet.statusEffects=clone(rawObj.statusEffects);
-      if(Array.isArray(rawObj.customStatusDefs)) hit.sheet.customStatusDefs=normCustomStatusDefs(rawObj.customStatusDefs);
-      if(Array.isArray(rawObj.activeFx)) hit.sheet.activeFx=clone(rawObj.activeFx);
+      if(rawObj.statusEffects&&typeof rawObj.statusEffects==='object'){
+        if(!hit.sheet.statusEffects||typeof hit.sheet.statusEffects!=='object') hit.sheet.statusEffects={};
+        Object.assign(hit.sheet.statusEffects,clone(rawObj.statusEffects));
+      }
+      if(Array.isArray(rawObj.customStatusDefs)){
+        hit.sheet.customStatusDefs=mergeCustomStatusDefsList(hit.sheet.customStatusDefs,rawObj.customStatusDefs,Boolean(rawObj.partialDefs));
+      }
+      if(Array.isArray(rawObj.activeFx)){
+        hit.sheet.activeFx=mergeActiveFxList(hit.sheet.activeFx,rawObj.activeFx,{partial:Boolean(rawObj.partialFx),removedKeys:rawObj.removedKeys});
+      }
+      if(rawObj.secondary&&typeof rawObj.secondary==='object'&&hit.sheet.secondary){
+        ['lpCurrent','mlpCurrent'].forEach(k=>{
+          if(rawObj.secondary[k]!==undefined&&rawObj.secondary[k]!==null) hit.sheet.secondary[k]=toInt(rawObj.secondary[k],hit.sheet.secondary[k]);
+        });
+      }
       hit.ts=Date.now();
     }
     if(rawObj.senderTabId&&rawObj.senderTabId===LIVE_TAB_ID) return;
-    if(!UI.inLobby&&S?.charId&&S.charId===cid){
-      withPoolSync(()=>{
+    if(isOpenSheetMatching(cid)){
+      if(rawObj.needsSheetSync){
+        refreshOpenSheetLiveState(true);
+        const lbls=Array.isArray(rawObj.appliedLabels)&&rawObj.appliedLabels.length?rawObj.appliedLabels.join(', '):'aktualisiert';
+        const fromTxt=rawObj.actorName?` (${rawObj.actorName}${rawObj.sourceName?` • „${rawObj.sourceName}“`:''})`:'';
+        toast(`✨ Statuseffekt synchronisiert${fromTxt}: ${lbls}`, 4200);
+        return;
+      }
+      const applyIncomingStatus=()=>{
         if(rawObj.statusEffects&&typeof rawObj.statusEffects==='object'){
           if(!S.statusEffects||typeof S.statusEffects!=='object') S.statusEffects={};
           Object.assign(S.statusEffects,clone(rawObj.statusEffects));
         }
         if(Array.isArray(rawObj.customStatusDefs)){
-          S.customStatusDefs=normCustomStatusDefs(rawObj.customStatusDefs);
+          S.customStatusDefs=mergeCustomStatusDefsList(S.customStatusDefs,rawObj.customStatusDefs,Boolean(rawObj.partialDefs));
         }
         if(Array.isArray(rawObj.activeFx)){
-          S.activeFx=clone(rawObj.activeFx);
+          S.activeFx=mergeActiveFxList(S.activeFx,rawObj.activeFx,{partial:Boolean(rawObj.partialFx),removedKeys:rawObj.removedKeys});
         }
-      });
+      };
+      if(rawObj.secondary&&typeof rawObj.secondary==='object'&&S.secondary){
+        applyIncomingStatus();
+        ['lpCurrent','mlpCurrent'].forEach(k=>{
+          if(rawObj.secondary[k]!==undefined&&rawObj.secondary[k]!==null) S.secondary[k]=toInt(rawObj.secondary[k],S.secondary[k]);
+        });
+      }else{
+        withPoolSync(applyIncomingStatus);
+      }
+      if(rawObj.logText) prependChronicleLogIfNew(S,rawObj.logText,rawObj.updatedAt||stamp());
+      if(rawObj.liveRev) noteOpenSheetLiveRev(cid,rawObj.liveRev);
       invalidateModsCache(S);
       save(false);
       hooks.syncLiveCalculations?.(true);
@@ -1002,8 +1281,16 @@ export function initLiveDiceChannel(){
           if(!ev?.data) return;
           try{
             const outer=JSON.parse(ev.data);
-            if(outer&&outer.event==='message'&&typeof outer.message==='string'){
-              handleIncomingDicePayload(JSON.parse(outer.message),true);
+            if(outer&&outer.event==='message'){
+              const rawMsg=typeof outer.message==='string'?outer.message.trim():'';
+              if(rawMsg.startsWith('{')||rawMsg.startsWith('[')){
+                handleIncomingDicePayload(JSON.parse(rawMsg),true);
+              }else if(outer.attachment&&typeof outer.attachment.url==='string'&&/^https:\/\//i.test(outer.attachment.url)){
+                fetch(outer.attachment.url).then(r=>r.ok?r.text():'').then(txt=>{
+                  const t=String(txt||'').trim();
+                  if(t.startsWith('{')||t.startsWith('[')) handleIncomingDicePayload(JSON.parse(t),true);
+                }).catch(()=>{});
+              }
             }else if(outer&&((outer.id&&Array.isArray(outer.res))||LIVE_EVENT_TYPES.has(outer.type))){
               handleIncomingDicePayload(outer,true);
             }
@@ -1019,22 +1306,32 @@ export function initLiveDiceChannel(){
       if(!document.hidden){
         connectSSE(false);
         syncCloudRegistry(false);
+        refreshOpenSheetLiveState(false);
       }
     });
     window.addEventListener('online',()=>{
       connectSSE(true);
       syncCloudRegistry(false);
+      refreshOpenSheetLiveState(false);
     });
   }
   if(!liveDicePollTimer){
     let lastLivePollMs=0;
+    let lastSheetPollMs=0;
     liveDicePollTimer=setInterval(()=>{
       if(document.hidden) return;
       if(liveDiceES&&liveDiceES.readyState===2) connectSSE(true);
+      const now=Date.now();
+      if(isOpenSheetMatching(S?.charId)){
+        const sheetGap=CLOUD.diceConnected?12000:6000;
+        if(now-lastSheetPollMs>=sheetGap-250){
+          lastSheetPollMs=now;
+          refreshOpenSheetLiveState(false);
+        }
+      }
       const iniActive=hasAnyRelevantActiveInitiative();
       const needsFast=Boolean(INI.open||iniActive);
       const needsPoll=Boolean(UI.inLobby||LD.open||needsFast);
-      const now=Date.now();
       const minGap=needsPoll
         ?(CLOUD.diceConnected?(needsFast?8000:15000):4000)
         :(CLOUD.diceConnected?30000:10000);
@@ -2438,7 +2735,8 @@ export function buildCloudPushSnapshot(opts={}){
     liSelf.extraBars=extraBars;
     liSelf.activeStatuses=activeStatuses;
   }
-  const payload={...S,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):undefined,cloudAutoSync:true,campaignId:S.campaignId,_AdminOverride:CLOUD.isAdmin,_summary:{owner:S.owner||'',campaignId:S.campaignId,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):null,lpMax,mlpMax,apMax,mapMax,activeStatuses,ini:getIniTot(M),publicNote:pubNoteContent,publicPages:pubPages,updatedAt:nowTs}};
+  const effLiveRev=Math.max(toInt(S._liveRev,0),lastOpenSheetLiveCharId===S.charId?lastOpenSheetLiveRev:0);
+  const payload={...S,_liveRev:effLiveRev,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):undefined,cloudAutoSync:true,campaignId:S.campaignId,_AdminOverride:CLOUD.isAdmin,_summary:{owner:S.owner||'',campaignId:S.campaignId,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):null,lpMax,mlpMax,apMax,mapMax,activeStatuses,ini:getIniTot(M),publicNote:pubNoteContent,publicPages:pubPages,liveRev:effLiveRev,updatedAt:nowTs}};
   const bodyJson=JSON.stringify(payload);
   const byteSize=(typeof Blob!=='undefined')?new Blob([bodyJson]).size:(bodyJson.length*2);
   return {blocked:false,charId:S.charId,charName:S.profile.name||(isEnemy?'Gegner':'Charakter'),metaSig,needRegistryPush,bodyJson,byteSize};
@@ -2654,9 +2952,13 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
     if(asViewOnly){
       CLOUD.viewingRemote=true; CLOUD.remoteCharId=id;
       mergeLoaded(data);
+      const loadedRev=Math.max(toInt(data._liveRev,0),toInt(data._summary?.liveRev,0));
+      S._liveRev=loadedRev;
       resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:data._summary?.updatedAt||''});
       try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(id)}&view=1`);}catch(e){}
-      UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
+      UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null;
+      noteOpenSheetLiveRev(S.charId,loadedRev);
+      hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
       toast(`👁️ 👄 👁️ Ansichtsmodus: „${S.profile.name||'Charakter'}“ geladen`);
     }else{
       if(owner&&!allowedToEdit){
@@ -2665,12 +2967,16 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
       }
       CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
       mergeLoaded(data);
+      const loadedRev=Math.max(toInt(data._liveRev,0),toInt(data._summary?.liveRev,0));
+      S._liveRev=loadedRev;
       S.activeTab=getSavedTabForChar(S.charId,data.activeTab);
       saveLastActiveTab(S.charId,S.activeTab);
       if(owner&&!S.owner) S.owner=owner;
       resetCloudSyncState({status:'saved',metaCharId:S.charId,metaSig:computeCharMetaSignature(S),lastSyncTs:data._summary?.updatedAt||stamp()});
       try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(id)}`);}catch(e){}
-      UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
+      UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null;
+      noteOpenSheetLiveRev(S.charId,loadedRev);
+      hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
       toast(`✏️ „${S.profile.name||(isEnemy?'NPC':'Charakter')}“ zum Bearbeiten geladen!`);
     }
   }catch(err){
@@ -2684,13 +2990,13 @@ const foreignSheetErrors=new Map();
 export function getCachedForeignSheet(charId){
   const id=String(charId||'').trim();
   if(!id) return null;
-  if(!UI.inLobby&&S?.charId&&id===S.charId) return S;
+  if(isOpenSheetMatching(id)) return S;
   return foreignSheetCache.get(id)?.sheet||null;
 }
 export function getForeignSheetLoadedAt(charId){
   const id=String(charId||'').trim();
   if(!id) return 0;
-  if(!UI.inLobby&&S?.charId&&id===S.charId) return Date.now();
+  if(isOpenSheetMatching(id)) return Date.now();
   return foreignSheetCache.get(id)?.ts||0;
 }
 export function isForeignSheetLoading(charId){
@@ -2704,7 +3010,7 @@ export function getForeignSheetError(charId){
 export async function fetchForeignCharacterSheet(charId,{force=false,silent=true}={}){
   const id=String(charId||'').trim();
   if(!id) return null;
-  if(!UI.inLobby&&S?.charId&&id===S.charId){
+  if(isOpenSheetMatching(id)){
     foreignSheetErrors.delete(id);
     if(D.open) hooks.renderDice?.();
     return S;
@@ -2810,7 +3116,9 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
       if(sec.mlpCurrent!==undefined) li.mlpCurrent=sec.mlpCurrent;
       if(sec.apCurrent!==undefined) li.apCurrent=sec.apCurrent;
       if(sec.mapCurrent!==undefined) li.mapCurrent=sec.mapCurrent;
-      if(Array.isArray(li.extraBars)){
+      if(Array.isArray(data.extraBars)){
+        li.extraBars=data.extraBars;
+      }else if(Array.isArray(li.extraBars)){
         if(sec.cres!==undefined){
           const crBar=li.extraBars.find(b=>b&&b.id==='cres');
           if(crBar) crBar.current=sec.cres;
@@ -2835,7 +3143,8 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
       if(Array.isArray(data.wounds)) hit.sheet.wounds=normWoundsList(data.wounds);
       hit.ts=Date.now();
     }
-    if(!UI.inLobby&&S?.charId&&S.charId===id&&S.secondary){
+    const effLog=String(data.logText||payload.logText||'').trim();
+    if(isOpenSheetMatching(id)&&S.secondary){
       Object.assign(S.secondary,sec);
       if(sec.cres!==undefined&&S.customRes) S.customRes.current=sec.cres;
       if(Array.isArray(S.extraSecList)){
@@ -2845,19 +3154,37 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
         });
       }
       if(Array.isArray(data.wounds)) S.wounds=normWoundsList(data.wounds);
-      const effLog=String(data.logText||payload.logText||'').trim();
-      if(effLog){
-        if(!Array.isArray(S.chronicleLog)) S.chronicleLog=[];
-        S.chronicleLog.unshift({id:uid(),ts:data.updatedAt||payload.ts,text:effLog});
-        if(S.chronicleLog.length>300) S.chronicleLog.length=300;
-      }
+      if(effLog) prependChronicleLogIfNew(S,effLog,data.updatedAt||payload.ts);
+      if(data.liveRev) noteOpenSheetLiveRev(id,data.liveRev);
       save(false);
       hooks.syncLiveCalculations?.(true);
-      if(appendWounds.length) hooks.renderMain?.();
+      hooks.renderHeader?.();
+      if(appendWounds.length||S.activeTab==='chronicle') hooks.renderMain?.();
+      if(D.open) hooks.renderDice?.();
+      hooks.syncOwnCharToInitiative?.(S);
     }else if(UI.inLobby){
       hooks.renderMain?.();
     }
-    sendLiveBroadcast({ type:'resource_live', charId:id, secondary:sec, extra:extraOut, ...(appendWounds.length?{appendedWounds:appendWounds}:{}), senderTabId:LIVE_TAB_ID, tsMs:Date.now() });
+    const resEv={
+      type:'resource_live',
+      charId:id,
+      secondary:sec,
+      extra:extraOut,
+      ...(Array.isArray(data.extraBars)?{extraBars:data.extraBars}:{}),
+      ...(appendWounds.length?{appendedWounds:appendWounds}:{}),
+      ...(effLog?{logText:effLog.slice(0,220)}:{}),
+      actorName:String(opts?.actorName||CLOUD.currentUser||(isOpenSheetMatching(S?.charId)?S?.profile?.name:'')||'').trim().slice(0,48),
+      updatedAt:data.updatedAt||payload.ts,
+      ...(data.liveRev?{liveRev:data.liveRev}:{}),
+      senderTabId:LIVE_TAB_ID,
+      tsMs:Date.now()
+    };
+    if(utf8ByteLength(JSON.stringify(resEv))>3200){
+      delete resEv.appendedWounds;
+      delete resEv.extraBars;
+    }
+    emitLiveMap(resEv);
+    sendLiveBroadcast(resEv);
     return {ok:true,...data};
   }catch(err){
     return {ok:false,error:'Cloud-Endpunkt nicht erreichbar (Ressourcenänderung fehlgeschlagen).'};
@@ -2893,9 +3220,15 @@ export async function applyCloudStatusOps(charId,ops=[],meta={}){
       return {ok:false,error:data?.error||`Fehler (${res.status}) beim Synchronisieren der Statuseffekte.`};
     }
     const activeStatuses=Array.isArray(data.activeStatuses)?data.activeStatuses:[];
+    const secOut=data.secondary&&typeof data.secondary==='object'?data.secondary:null;
     const li=(CLOUD.list||[]).find(c=>c&&c.id===id);
     if(li){
       li.activeStatuses=activeStatuses;
+      if(secOut){
+        ['lpCurrent','lpMax','mlpCurrent','mlpMax'].forEach(k=>{
+          if(secOut[k]!==undefined&&secOut[k]!==null) li[k]=toInt(secOut[k],li[k]);
+        });
+      }
       if(data.updatedAt) li.updatedAt=data.updatedAt;
     }
     const hit=foreignSheetCache.get(id);
@@ -2903,17 +3236,33 @@ export async function applyCloudStatusOps(charId,ops=[],meta={}){
       if(data.statusEffects&&typeof data.statusEffects==='object') hit.sheet.statusEffects=clone(data.statusEffects);
       if(Array.isArray(data.customStatusDefs)) hit.sheet.customStatusDefs=normCustomStatusDefs(data.customStatusDefs);
       if(Array.isArray(data.activeFx)) hit.sheet.activeFx=clone(data.activeFx);
+      if(secOut&&hit.sheet.secondary){
+        ['lpCurrent','mlpCurrent'].forEach(k=>{
+          if(secOut[k]!==undefined&&secOut[k]!==null) hit.sheet.secondary[k]=toInt(secOut[k],hit.sheet.secondary[k]);
+        });
+      }
       hit.ts=Date.now();
     }
-    if(!UI.inLobby&&S?.charId&&S.charId===id){
-      withPoolSync(()=>{
+    if(isOpenSheetMatching(id)){
+      const applyLocalStatus=()=>{
         if(data.statusEffects&&typeof data.statusEffects==='object'){
           if(!S.statusEffects||typeof S.statusEffects!=='object') S.statusEffects={};
           Object.assign(S.statusEffects,clone(data.statusEffects));
         }
         if(Array.isArray(data.customStatusDefs)) S.customStatusDefs=normCustomStatusDefs(data.customStatusDefs);
         if(Array.isArray(data.activeFx)) S.activeFx=clone(data.activeFx);
-      });
+      };
+      if(secOut&&S.secondary){
+        applyLocalStatus();
+        ['lpCurrent','mlpCurrent'].forEach(k=>{
+          if(secOut[k]!==undefined&&secOut[k]!==null) S.secondary[k]=toInt(secOut[k],S.secondary[k]);
+        });
+      }else{
+        withPoolSync(applyLocalStatus);
+      }
+      const effLog=String(data.logText||payload.logText||'').trim();
+      if(effLog) prependChronicleLogIfNew(S,effLog,data.updatedAt||payload.ts);
+      if(data.liveRev) noteOpenSheetLiveRev(id,data.liveRev);
       invalidateModsCache(S);
       save(false);
       hooks.syncLiveCalculations?.(true);
@@ -2925,22 +3274,60 @@ export async function applyCloudStatusOps(charId,ops=[],meta={}){
       hooks.renderMain?.();
     }
     emitLiveMap({ type:'status_live', charId:id, activeStatuses });
-    sendLiveBroadcast({
+    if(secOut){
+      emitLiveMap({ type:'resource_live', charId:id, secondary:secOut, activeStatuses });
+    }
+    // Kompaktes Live-Payload (< 3200 Bytes) bauen, damit ntfy.sh Nachrichten nie als Anhang abschneidet
+    const chKeys=new Set([
+      ...(Array.isArray(data.changedKeys)?data.changedKeys:[]),
+      ...cleanOps.map(o=>String(o.k||'').trim())
+    ].filter(Boolean));
+    const removedKeys=cleanOps.filter(o=>o.op==='remove').map(o=>String(o.k||'').trim()).filter(Boolean);
+    const partialStatusEffects={};
+    if(data.statusEffects&&typeof data.statusEffects==='object'){
+      chKeys.forEach(k=>{
+        if(data.statusEffects[k]!==undefined) partialStatusEffects[k]=data.statusEffects[k];
+      });
+    }
+    const partialCustomDefs=Array.isArray(data.customStatusDefs)
+      ? data.customStatusDefs.filter(d=>d&&chKeys.has(String(d.k||'')))
+      : [];
+    const partialActiveFx=Array.isArray(data.activeFx)
+      ? data.activeFx.filter(fx=>fx&&Array.isArray(fx.statusEffects)&&fx.statusEffects.some(se=>se&&chKeys.has(String(se.k||''))))
+      : [];
+    const effLog=String(data.logText||payload.logText||'').trim();
+    const syncEv={
       type:'status_applied_sync',
-      campaignId:String(meta?.campaignId||S?.campaignId||getActiveLiveCampaignId()||'default'),
+      campaignId:String(meta?.campaignId||getActiveLiveCampaignId()||'default'),
       targetCharId:id,
-      targetName:String(data.name||meta?.targetName||'Ziel'),
-      actorName:String(meta?.actorName||S?.profile?.name||CLOUD.currentUser||'Charakter'),
-      sourceName:payload.srcName,
-      statusEffects:data.statusEffects,
-      customStatusDefs:data.customStatusDefs,
-      activeFx:data.activeFx,
+      targetName:String(data.name||meta?.targetName||'Ziel').slice(0,60),
+      actorName:String(meta?.actorName||(isOpenSheetMatching(S?.charId)?S?.profile?.name:'')||CLOUD.currentUser||'Charakter').slice(0,60),
+      sourceName:String(payload.srcName||'Effekt').slice(0,60),
+      statusEffects:partialStatusEffects,
+      ...(partialCustomDefs.length?{customStatusDefs:partialCustomDefs,partialDefs:true}:{}),
+      ...(partialActiveFx.length||removedKeys.length?{activeFx:partialActiveFx,partialFx:true,removedKeys}:{}),
+      ...(secOut?{secondary:secOut}:{}),
       activeStatuses,
       appliedLabels:Array.isArray(data.appliedLabels)?data.appliedLabels:[],
+      ...(effLog?{logText:effLog.slice(0,220)}:{}),
+      ...(data.liveRev?{liveRev:data.liveRev}:{}),
       updatedAt:data.updatedAt||payload.ts,
       senderTabId:LIVE_TAB_ID,
       tsMs:Date.now()
-    });
+    };
+    if(utf8ByteLength(JSON.stringify(syncEv))>3200){
+      delete syncEv.customStatusDefs;
+      delete syncEv.partialDefs;
+      delete syncEv.activeFx;
+      delete syncEv.partialFx;
+      delete syncEv.removedKeys;
+      syncEv.needsSheetSync=true;
+      if(utf8ByteLength(JSON.stringify(syncEv))>3200){
+        delete syncEv.statusEffects;
+        delete syncEv.logText;
+      }
+    }
+    sendLiveBroadcast(syncEv);
     return {ok:true,...data};
   }catch(err){
     return {ok:false,error:'Cloud-Endpunkt nicht erreichbar (Statuseffekt-Sync fehlgeschlagen).'};
