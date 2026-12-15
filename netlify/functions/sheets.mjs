@@ -143,10 +143,30 @@ function buildExtraBars(d) {
 function buildActiveStatuses(d) {
   const se = d && d.statusEffects && typeof d.statusEffects === "object" ? d.statusEffects : null;
   if (!se) return Array.isArray(d?._summary?.activeStatuses) ? d._summary.activeStatuses : [];
+  const custByKey = new Map();
+  if (Array.isArray(d?.customStatusDefs)) {
+    for (const def of d.customStatusDefs) {
+      if (def && def.k) custByKey.set(String(def.k), def);
+    }
+  }
   const out = [];
   for (const [k, v] of Object.entries(se)) {
     if (v && v.active) {
-      out.push({ k: String(k).slice(0, 64), stacks: Math.max(1, toIntSafe(v.stacks, 1)) });
+      const key = String(k).slice(0, 64);
+      const cdef = custByKey.get(key);
+      if (cdef) {
+        out.push({
+          k: key,
+          stacks: cdef.stackable === false ? 1 : Math.max(1, toIntSafe(v.stacks, 1)),
+          custom: true,
+          name: String(cdef.name || cdef.l || key).slice(0, 48),
+          icon: String(cdef.icon || "✨").slice(0, 8),
+          color: String(cdef.color || "").slice(0, 24),
+          positive: Boolean(cdef.positive)
+        });
+      } else {
+        out.push({ k: key, stacks: Math.max(1, toIntSafe(v.stacks, 1)) });
+      }
     }
   }
   return out;

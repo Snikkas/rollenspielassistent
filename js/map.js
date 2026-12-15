@@ -1,7 +1,7 @@
 import { $, esc, toInt, uid, safeStorageSet, warnCatch, setPageFavicon } from './utils.js';
  import { CLOUD, S, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
 import { isCharLobbyVisible } from './account.js';
- import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers } from './cloud.js';
+ import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers, getLiveStatusOverride, recordLiveStatusOverride } from './cloud.js';
  import { compressImg } from './modals.js';
 import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml } from './map-face.js';
  import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine, setDiceChatListener } from './map-chat.js';
@@ -130,6 +130,8 @@ const presenceMap = new Map();
 let gesture = null;
 let pointers = new Map();
 let reloadQueued = false;
+let barsRefreshQueued = false;
+const seenStatusRelaySigs = new Map();
 let loading = false;
 let loadAgain = false;
 let loadSeq = 0;
@@ -1307,6 +1309,8 @@ function campVisibleMarkers() {
 }
 function tokenActiveStatuses(charId) {
   if (!charId) return [];
+  const liveOv = getLiveStatusOverride(charId);
+  if (Array.isArray(liveOv)) return liveOv;
   const ch = charRow(charId);
   if (ch && Array.isArray(ch.activeStatuses)) return ch.activeStatuses;
   const sheet = S.charId === charId ? S : getCachedForeignSheet(charId);
@@ -1324,14 +1328,22 @@ function tokenBadgesHtml(t) {
   const parts = [];
   const statuses = t.unlinked ? [] : tokenActiveStatuses(t.charId);
   statuses.forEach((st) => {
+    if (!st || !st.k) return;
     const def = STATUS_DEFS.find((d) => d.k === st.k);
-    if (!def) return;
     const stacks = Math.max(1, toInt(st.stacks, 1));
-    const cat = def.extended ? 'ext' : (def.positive ? 'pos' : 'neg');
-    const title = `${def.l}${stacks > 1 ? ` (×${stacks})` : ''}`;
-    const hasCustom = Boolean(CUSTOM_ICONS?.icons && CUSTOM_ICONS.icons['status_' + def.k]);
-    const ico = renderSystemIconHtml('status_' + def.k, hasCustom ? 'map-tok-badge-img' : 'map-tok-badge-svg');
-    parts.push(`<span class="map-tok-badge status ${cat}${hasCustom ? ' has-img' : ''}" title="${esc(title)}">${ico}${stacks > 1 ? `<em class="map-tok-badge-stk">${stacks}</em>` : ''}</span>`);
+    if (def) {
+      const cat = def.extended ? 'ext' : (def.positive ? 'pos' : 'neg');
+      const title = `${def.l}${stacks > 1 ? ` (×${stacks})` : ''}`;
+      const hasCustom = Boolean(CUSTOM_ICONS?.icons && CUSTOM_ICONS.icons['status_' + def.k]);
+      const ico = renderSystemIconHtml('status_' + def.k, hasCustom ? 'map-tok-badge-img' : 'map-tok-badge-svg');
+      parts.push(`<span class="map-tok-badge status ${cat}${hasCustom ? ' has-img' : ''}" title="${esc(title)}">${ico}${stacks > 1 ? `<em class="map-tok-badge-stk">${stacks}</em>` : ''}</span>`);
+      return;
+    }
+    const custName = String(st.name || st.k).trim();
+    const custIcon = String(st.icon || '✨').trim() || '✨';
+    const cat = st.positive ? 'pos' : 'neg';
+    const title = `${custName}${stacks > 1 ? ` (×${stacks})` : ''}`;
+    parts.push(`<span class="map-tok-badge status custom ${cat}" title="${esc(title)}"><span class="map-tok-badge-emoji" aria-hidden="true">${esc(custIcon)}</span>${stacks > 1 ? `<em class="map-tok-badge-stk">${stacks}</em>` : ''}</span>`);
   });
   const rawIds = Array.isArray(t.markers) ? t.markers : [];
   if (rawIds.length) {
@@ -6830,6 +6842,7 @@ function finishPointer(e) {
       fillSide();
     }
   }
+  if (barsRefreshQueued) { barsRefreshQueued = false; refreshBars(); }
   if (reloadQueued && !holdLoads) { reloadQueued = false; reload({ quiet: true }); }
   syncMask();
   anchorFloats();
@@ -8712,6 +8725,19 @@ function handleLiveMapOp(msg) {
   if (applyIncrementalMapOp(msg.op, msg.rev, msg.senderTabId)) return;
   requestReload();
 }
+function relaySheetLiveOverRtc(msg) {
+  if (M.offline || !msg || msg._fromRtc || !msg.charId) return;
+  const sig = `${msg.type}:${msg.charId}:${toInt(msg.tsMs, 0)}:${JSON.stringify(msg.activeStatuses || '')}`;
+  const now = Date.now();
+  if (seenStatusRelaySigs.has(sig)) return;
+  seenStatusRelaySigs.set(sig, now);
+  if (seenStatusRelaySigs.size > 80) {
+    for (const [k, ts] of seenStatusRelaySigs.entries()) {
+      if (now - ts > 30000) seenStatusRelaySigs.delete(k);
+    }
+  }
+  sendRtcPacket({ ...msg, _fromRtc: true }, { reliable: true });
+}
 function onLive(msg) {
   if (msg?.type === 'resource_live' && msg.charId) {
     const li = (CLOUD.list || []).find((c) => c && c.id === msg.charId);
@@ -8721,14 +8747,18 @@ function onLive(msg) {
       });
     }
     if (li && Array.isArray(msg.extraBars)) li.extraBars = msg.extraBars;
-    if (li && Array.isArray(msg.activeStatuses)) li.activeStatuses = msg.activeStatuses;
+    if (Array.isArray(msg.activeStatuses)) {
+      recordLiveStatusOverride(msg.charId, msg.activeStatuses, toInt(msg.tsMs, Date.now()));
+    }
     refreshBars();
+    relaySheetLiveOverRtc(msg);
     return;
   }
   if (msg?.type === 'status_live' && msg.charId) {
-    const li = (CLOUD.list || []).find((c) => c && c.id === msg.charId);
-    if (li) li.activeStatuses = Array.isArray(msg.activeStatuses) ? msg.activeStatuses : [];
+    const statuses = Array.isArray(msg.activeStatuses) ? msg.activeStatuses : [];
+    recordLiveStatusOverride(msg.charId, statuses, toInt(msg.tsMs, Date.now()));
     refreshBars();
+    relaySheetLiveOverRtc(msg);
     return;
   }
   if (msg?.type === 'custom_icons_live') {
@@ -8780,7 +8810,9 @@ function requestReload() {
   reload({ quiet: true });
 }
 function refreshBars() {
-  if (gesture || !$('mapWorld')) return;
+  if (gesture) { barsRefreshQueued = true; return; }
+  if (!$('mapWorld')) return;
+  barsRefreshQueued = false;
   mount.querySelectorAll('.map-hit[data-kind="token"]').forEach((el) => {
     const found = findObj(el.dataset.layer, el.dataset.id);
     if (!found) return;
@@ -9668,6 +9700,7 @@ function ensureCss() {
       if (!pkt || typeof pkt !== 'object') return;
       if (pkt.type === 'map_op') handleLiveMapOp(pkt);
       else if (pkt.type === 'map_watch_seek') handleWatchRtcSeek(pkt);
+      else if (pkt.type === 'status_live' || pkt.type === 'resource_live') onLive({ ...pkt, _fromRtc: true });
     }
   });
   if (typeof window !== 'undefined') {

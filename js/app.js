@@ -715,7 +715,7 @@ document.addEventListener('click',async e=>{
         withPoolSync(()=>{ S.statusEffects[k].active=false; S.statusEffects[k].failCount=0; });
         detachStatusTimer(k,S);
       }
-      invalidateModsCache(); syncDiceFromSheet(); renderMain(); renderHeader(); if(UI.modal==='customStatusTemplates') renderModal(); if(D.open) renderDice(); save();
+      invalidateModsCache(); syncDiceFromSheet(); renderMain(); renderHeader(); if(UI.modal==='customStatusTemplates') renderModal(); if(D.open) renderDice(); broadcastSheetStatuses(S); save();
       toast(!cur?`✓ Vorlage „${def?.name||k}“ zum Charakterbogen hinzugefügt!`:`Vorlage „${def?.name||k}“ aus diesem Bogen entfernt.`);
       break;
     }
@@ -1505,6 +1505,7 @@ document.addEventListener('click',async e=>{
       UI.statusExtOpen=true;
       invalidateModsCache();
       renderAll();
+      broadcastSheetStatuses(S);
       toast(`✓ Statuseffekt „${def.name}“ gespeichert!`);
       break;
     }
@@ -6818,7 +6819,7 @@ document.addEventListener('input',e=>{
       const raw=String(stEl.value||'').trim();
       if(raw!==''&&/^\d+$/.test(raw)){
         withPoolSync(()=>{S.statusEffects[k].stacks=Math.max(1,toInt(raw,1));});
-        syncLiveCalculations(); renderHeader();
+        syncLiveCalculations(); renderHeader(); broadcastSheetStatuses(S);
       }
     }
     return;

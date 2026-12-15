@@ -437,7 +437,8 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
 
 /* Token miniature status & custom marker badges (top-right overlapping corner) */
 .map-tok-badges{position:absolute;top:-5px;right:-5px;z-index:5;display:flex;flex-direction:row-reverse;flex-wrap:wrap;justify-content:flex-start;align-content:flex-start;gap:2px;max-width:calc(100% + 10px);pointer-events:none}
-.map-tok-badge{position:relative;width:14px;height:14px;min-width:14px;min-height:14px;border-radius:50%;display:inline-block;margin-right:4px;font-size:11px;line-height:1;align-items:center;justify-content:center;background:rgba(15,23,42,.92);border:1.5px solid rgba(248,250,252,.85);box-shadow:0 1px 3px rgba(0,0,0,.85);box-sizing:border-box;overflow:visible;flex:none;color:#f8fafc}
+.map-tok-badge{position:relative;width:14px;height:14px;min-width:14px;min-height:14px;border-radius:50%;display:inline-flex;margin-right:4px;font-size:11px;line-height:1;align-items:center;justify-content:center;background:rgba(15,23,42,.92);border:1.5px solid rgba(248,250,252,.85);box-shadow:0 1px 3px rgba(0,0,0,.85);box-sizing:border-box;overflow:visible;flex:none;color:#f8fafc}
+.map-tok-badge-emoji{font-size:8.5px;line-height:1;display:block;pointer-events:none}
 .map-tok-badge.status.pos{border-color:#34d399;color:#6ee7b7}
 .map-tok-badge.status.neg{border-color:#fb7185;color:#fda4af}
 .map-tok-badge.status.ext{border-color:#fbbf24;color:#fde68a}
