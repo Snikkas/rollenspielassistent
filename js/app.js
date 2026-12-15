@@ -2128,12 +2128,14 @@ document.addEventListener('click',async e=>{
           eqWps.forEach(w=>{
             const sub=getWeaponSubtype(w.wType), wm=getWeaponRollMeta(w), dw=getWeaponDualWieldInfo(w,S);
             const wNm=String(w.name||'').trim()||sub.label;
-            const handSub=dw.isDualWield?`${dw.label} (+${dw.dis} Nachteil${dw.dis>1?'e':''}) • `:(dw.label?`${dw.label} • `:'');
+            const handSub=dw.isDualWield
+              ?`${dw.label} (Einzel ${dw.singleDis?`+${dw.singleDis}N`:'0N'} • Beidh. +${dw.dualDis}N) • `
+              :(dw.isOffHand?'Nebenhand (+1N) • ':(dw.label?`${dw.label} • `:''));
             items.push({
               icon:sub.icon,
               label:wNm,
               sub:`${handSub}Pool ${wm.pool} (${wm.attrKey} ${wm.attrVal} ${fmtSign(wm.skBonus)})`,
-              badge:dw.isDualWield?`+${dw.dis}N`:`🎲 ${wm.pool}`,
+              badge:dw.isOffHand?'+1N':`🎲 ${wm.pool}`,
               onClick:()=>{openWeaponRoll(w.id,'Trefferwurf');}
             });
           });
