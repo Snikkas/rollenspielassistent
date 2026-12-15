@@ -1200,7 +1200,7 @@ export function tplAttributes(){
     }
     itemActionSubs.forEach(asub=>{
       const tip=getPwTermTip(asub);
-      tagPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 !border-indigo-400/50 !bg-indigo-500/15 !text-indigo-200 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`);
+      tagPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 !border-indigo-400/55 !bg-indigo-500/15 !text-indigo-700 dark:!text-indigo-200 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`);
     });
     itemTags.forEach(tg=>{
       const tip=getPwTermTip(tg);
@@ -1217,12 +1217,14 @@ export function tplAttributes(){
     const colBtn=`<button type="button" data-action="wg-toggle-collapse" data-tab="attributes" data-wid="${esc(item.id)}" aria-expanded="${!col}" data-tip="${col?'Mini-Widget ausklappen':'Mini-Widget einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${col?'▸':'▾'}</button>`;
 
     if(col){
+      const colActionSubsHtml=itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border border-indigo-400/55 bg-indigo-500/15 text-indigo-700 dark:text-indigo-200 shrink-0 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('');
       return `<section data-dash-pin="${kind}:${esc(it.id)}" class="card p-2.5 min-w-0 ${isAug?'border-amber-500/45':''}" ${winStyle}>
         <div class="flex items-center justify-between gap-1.5 min-w-0">
           <div class="flex items-center gap-1.5 min-w-0 flex-1">
             ${colBtn}
             ${renderItemBadgeHtml(it,{compact:true})}
             <h3 class="text-xs sm:text-sm font-extrabold truncate min-w-0" ${colStyle} data-tip="${esc(dispName)}">${esc(dispName)}</h3>
+            ${colActionSubsHtml}
           </div>
           ${gearCtrl}
         </div>
@@ -1418,13 +1420,13 @@ export function tplAttributes(){
         ?`<button type="button" data-action="roll-power" data-kind="${e.kind}" data-id="${esc(it.id)}" data-ridx="0" data-tip="${rollTip}" class="btn btn-pri h-7 px-2 text-[11px] font-black whitespace-nowrap">🎲 ${pwRollMeta.pool}</button>`
         :(hasDeployAction?`<button type="button" data-action="spend-pw" data-kind="${e.kind}" data-id="${esc(it.id)}" data-tip="${hasUseCost?`Einsetzen (${esc(costSummary)})`:'Effekte / Status aktivieren'}" class="btn btn-pri h-7 px-2 text-[11px] font-extrabold whitespace-nowrap">⚡ ${hasUseCost?esc(costSummary):'Einsetzen'}</button>`:'');
 
+      const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
       let detailHtml='';
       if(exp){
-        const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
         const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()&&!isReservedPwTerm(t)):[];
         const tagPills=[`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-extrabold border ${tBadgeCls}">${esc(tMeta.l)}</span>`];
-        if(it.art) tagPills.push(`<span class="tag text-[10px] py-0 px-1.5">${esc(it.art)}</span>`);
-        itemActionSubs.forEach(a=>tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 !border-indigo-400/50 !bg-indigo-500/15 !text-indigo-200">${esc(a)}</span>`));
+        if(it.art){const artTip=getPwTermTip(it.art);tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 ${artTip?'cursor-help':''}" ${artTip?`data-tip="${esc(artTip)}"`:''}>${esc(it.art)}</span>`);}
+        itemActionSubs.forEach(a=>{const tip=getPwTermTip(a);tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 !border-indigo-400/55 !bg-indigo-500/15 !text-indigo-700 dark:!text-indigo-200 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(a)}</span>`);});
         itemTags.forEach(tg=>tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-black/20 t-mut">${esc(tg)}</span>`));
         if(hasUseCost) tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-black border border-amber-400/60 bg-amber-500/15 text-amber-300 tabular">⚡ ${esc(costSummary)}</span>`);
         const hasDesc=Boolean(stripHtml(it.desc).trim());
@@ -1462,6 +1464,7 @@ export function tplAttributes(){
             <span class="text-xs sm:text-[13px] font-extrabold truncate min-w-0" ${colStyle}>${esc(dispName)}</span>
             <span class="dash-grp-sub-tag hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-extrabold border shrink-0 ${tBadgeCls}">${esc(tMeta.l)}</span>
             ${it.art?`<span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-line bg-black/20 t-mut shrink-0">${esc(it.art)}</span>`:''}
+            ${itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border border-indigo-400/55 bg-indigo-500/15 text-indigo-700 dark:text-indigo-200 shrink-0 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('')}
             ${hasUseCost?`<span class="dash-grp-sub-tag hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-black border border-amber-400/50 bg-amber-500/15 text-amber-300 tabular shrink-0">⚡ ${esc(costSummary)}</span>`:''}
           </div>
           <div class="inline-flex items-center gap-1 shrink-0 tabular">
