@@ -1422,7 +1422,7 @@ export function setOptionalStatusEnabled(k,enabled,sheet=S){
 
 export let S=defaultState();
 export function setS(next){ S=next; return S; }
-export let D={...DICE_DEF};
+export let D={...DICE_DEF,sitActive:{},oppSitActive:{},oppCharIds:[],oppMultiConfigs:{},oppMultiExpanded:{}};
 export function setD(next){ D=next; return D; }
 export const CN={...CNOTES_DEF};
 export const LD={...LIVEDICE_DEF};
