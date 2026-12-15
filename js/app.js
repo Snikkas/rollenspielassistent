@@ -5345,7 +5345,7 @@ document.addEventListener('click',async e=>{
       const allowed=getCreatableCampaigns(CLOUD.currentUser);
       CLOUD.newCharCampId=allowed.some(x=>x.id===CLOUD.activeCampaignId)?CLOUD.activeCampaignId:'default';
       renderMain(); renderModal();
-      if(CLOUD.newCharOpen) setTimeout(()=>$('inpNewCharName')?.focus(),40);
+      if(CLOUD.newCharOpen) setTimeout(()=>($('inpNewCharName')||$('inpHomeCharName'))?.focus(),40);
       break;
     }
     case 'create-user-char-cancel': {
@@ -5358,12 +5358,12 @@ document.addEventListener('click',async e=>{
       const anc=($('inpNewCharAncestry')?.value??CLOUD.newCharAncestry??'').trim();
       const con=($('inpNewCharConcept')?.value??CLOUD.newCharConcept??'').trim();
       const cmp=$('selNewCharCamp')?.value||CLOUD.newCharCampId||CLOUD.activeCampaignId||'default';
-      createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:cmp});
+      createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:cmp,private:false});
       break;
     }
     case 'open-home':
       await flushBeforeCharacterSwitch();
-      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.confirmDelCloudId=null;
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
       applySessionTheme({allowSheetFallback:false});
       try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
@@ -5376,9 +5376,17 @@ document.addEventListener('click',async e=>{
       const anc=($('inpHomeCharAnc')?.value||'').trim();
       const con=($('inpHomeCharCon')?.value||'').trim();
       if(!nm){toast('Bitte einen Namen eingeben.');break;}
-      createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:'default'});
+      createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:'default',private:true});
       break;
     }
+    case 'home-char-del-ask':
+      CLOUD.confirmDelCloudId=el.dataset.id||null;
+      renderMain();
+      break;
+    case 'home-char-del-cancel':
+      CLOUD.confirmDelCloudId=null;
+      renderMain();
+      break;
     case 'home-char-move': moveOwnChar(el.dataset.id, toInt(el.dataset.dir, 0)); break;
     case 'toggle-char-lobby': toggleCharLobby(el.dataset.id); break;
     case 'toggle-char-stats': toggleCharStats(el.dataset.id); break;

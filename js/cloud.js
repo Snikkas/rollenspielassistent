@@ -13,7 +13,7 @@ import {
 import {
   invalidateModsCache, withPoolSync, calcActiveMods, importPowerPackIntoSheet, getLpMax, getMlpMax, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax
 } from './calc.js';
-import { applyUserAccountFields, mergeAccountRegistry, markCharPrivate, dropCharAccountMeta } from './account.js';
+import { applyUserAccountFields, mergeAccountRegistry, markCharPrivate, markCharLobbyVisible, dropCharAccountMeta } from './account.js';
 
 let cloudSyncTimer=null, liveDiceES=null, liveDiceBC=null, liveDiceTopicCur='', liveDicePollTimer=null, liveFocusListenersBound=false, registryPushInFlight=0, registryPushQueued=false, lastRegistryPushMs=0;
 let pwLibFetchPromise=null;
@@ -282,7 +282,7 @@ function removeLobbyListItem(charId){
   CLOUD.list=(CLOUD.list||[]).filter(c=>c&&c.id!==cid);
 }
 function refreshUIAfterSheetListChange(){
-  if(UI.inLobby){
+  if(UI.inLobby||UI.inHome){
     hooks.renderHeader?.();
     hooks.renderMain?.();
   }
@@ -2958,6 +2958,7 @@ export async function createNewUserCharacter(opts={}){
   const allowedCamps=getCreatableCampaigns(CLOUD.currentUser);
   const reqCamp=String(opts.campaignId??CLOUD.newCharCampId??CLOUD.activeCampaignId??'default').trim()||'default';
   const targetCampId=allowedCamps.some(c=>c.id===reqCamp)?reqCamp:'default';
+  const isPrivate=opts.private!==undefined?Boolean(opts.private):(targetCampId==='default');
   CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
   setS(defaultState());
   applySessionTheme({allowSheetFallback:false,forSheet:true});
@@ -2970,7 +2971,31 @@ export async function createNewUserCharacter(opts={}){
   CLOUD.registry.claims[S.charId]=CLOUD.currentUser;
   if(!CLOUD.registry.charCampaigns||typeof CLOUD.registry.charCampaigns!=='object') CLOUD.registry.charCampaigns={};
   CLOUD.registry.charCampaigns[S.charId]=targetCampId;
-  markCharPrivate(S.charId);
+  if(isPrivate) markCharPrivate(S.charId);
+  else markCharLobbyVisible(S.charId);
+  saveRegistryLocal();
+  const M=calcActiveMods(S);
+  upsertLobbyListItem({
+    id:S.charId,
+    name:S.profile.name||'Unbenannter Held',
+    ancestry:S.profile.ancestry||'',
+    concept:S.profile.concept||'',
+    avatar:S.profile.avatar||'',
+    level:S.progression?.level||1,
+    owner:S.owner,
+    campaignId:targetCampId,
+    sheetType:'character',
+    lpCurrent:S.secondary?.lpCurrent??8,
+    lpMax:getLpMax(M,S),
+    mlpCurrent:S.secondary?.mlpCurrent??8,
+    mlpMax:getMlpMax(M,S),
+    apCurrent:S.secondary?.apCurrent??3,
+    apMax:getApMax(M,S),
+    mapCurrent:S.secondary?.mapCurrent??3,
+    mapMax:getMapMax(M,S),
+    ini:getIniTot(M,S),
+    updatedAt:stamp()
+  });
   CLOUD.newCharOpen=false; CLOUD.newCharName=''; CLOUD.newCharAncestry=''; CLOUD.newCharConcept='';
   setActiveCampaign(targetCampId);
   resetCloudSyncState({clearMeta:true,status:'pending',lastSyncTs:''});

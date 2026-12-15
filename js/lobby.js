@@ -1138,14 +1138,14 @@ export function tplLobbyScreen(){
         <div class="md:col-span-4">
           <label class="block text-xs font-extrabold text-emerald-300 mb-1">Kampagnen-Zuordnung</label>
           <select id="selNewCharCamp" class="inp w-full py-2 px-3 text-sm font-bold">
-            ${creatableCamps.map(c=>`<option value="${esc(c.id)}" ${selNewCampId===c.id?'selected':''}>${c.id==='default'?'🌐 Ohne Kampagne (privat, bis du freigibst)':`📁 Kampagne: ${esc(c.name)} (erst nach Freigabe in der Lobby)`}</option>`).join('')}
+            ${creatableCamps.map(c=>`<option value="${esc(c.id)}" ${selNewCampId===c.id?'selected':''}>${c.id==='default'?'🌐 Ohne Kampagne / Allgemein (direkt in Lobby & Startseite)':`📁 Kampagne: ${esc(c.name)} (direkt in Kampagne & Startseite)`}</option>`).join('')}
           </select>
         </div>
       </div>
       <div class="p-3 rounded-xl bg-black/25 border border-emerald-500/30 text-xs text-emerald-200/95">
         ${hasSpecificCamp
-          ?`💡 Neue Charaktere bleiben privat auf deiner Startseite, bis du sie für die Lobby freigibst. Die Kampagne gilt erst, wenn der Bogen freigegeben ist.`
-          :`ℹ️ Der Charakter wird privat deinem Account „${esc(CLOUD.currentUser)}“ zugeordnet. In der Lobby erscheint er erst nach Freigabe.`}
+          ?`💡 Der Charakter wird direkt der gewählten Kampagne (bzw. Lobby) zugewiesen und erscheint gleichzeitig auf deiner Startseite. Für einen rein privaten Charakter erstelle ihn auf deiner Startseite.`
+          :`ℹ️ Der Charakter wird deinem Account „${esc(CLOUD.currentUser)}“ zugeordnet und erscheint direkt in der Lobby sowie auf deiner Startseite.`}
       </div>
       <div class="flex flex-wrap items-center justify-end gap-2.5 pt-1">
         <button type="button" data-action="create-user-char-cancel" class="btn py-2 px-4 text-xs">Abbrechen</button>
@@ -1201,7 +1201,7 @@ export function tplLobbyScreen(){
       <div data-lobby-camp-tabs="1" class="flex items-center gap-2 sm:gap-2.5 overflow-x-auto pb-1 max-w-full">
         ${visibleCampaigns.map(c=>{
           const isAct=c.id===activeCampId;
-          const cCnt=heroList.filter(ch=>getCharCampaignId(ch.id)===c.id).length;
+          const cCnt=heroList.filter(ch=>getCharCampaignId(ch.id)===c.id&&isCharLobbyVisible(ch.id)).length;
           const icon=c.id==='default'?'🌐':'📁';
           const label=c.id==='default'?esc(c.name||'Ohne Kampagne / Allgemein'):esc(c.name||'Kampagne');
           const tabBgStyle=isHex(c.bgColor)?`background:${isAct?`linear-gradient(135deg,color-mix(in srgb,${c.bgColor} 78%,var(--surf2)),color-mix(in srgb,${c.bgColor} 58%,var(--surf)))`:`color-mix(in srgb,${c.bgColor} 34%,var(--surf2))`};border-color:color-mix(in srgb,${c.bgColor} ${isAct?'95%':'65%'},var(--bdr));${isAct?`box-shadow:0 0 0 2px color-mix(in srgb,${c.bgColor} 65%,transparent),0 6px 16px rgba(0,0,0,.28);`:''}`:'';
