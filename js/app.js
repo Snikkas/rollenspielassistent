@@ -2215,16 +2215,23 @@ document.addEventListener('click',async e=>{
           if(pickSh){
             const sm=getShieldRollMeta(pickSh);
             D.shieldId=pickSh.id;
+            D.weaponFlutToEbbe=pickSh.flutToEbbe!==false;
             D.attrKey=sm.attrKey;
             D.skillId=sm.sk?sm.sk.id:null;
           }else if(pickWp){
             const wm=getWeaponRollMeta(pickWp);
             D.weaponId=pickWp.id;
             D.shieldId=null;
+            D.weaponFlutToEbbe=pickWp.flutToEbbe!==false;
             D.attrKey=wm.attrKey;
             D.skillId=wm.sk?wm.sk.id:null;
           }
         }
+      }else if(wc==='Trefferwurf'){
+        const curWp=D.weaponId?(S.weapons||[]).find(w=>w.id===D.weaponId):null;
+        const curSh=!curWp&&D.shieldId?(S.armors||[]).find(a=>a.id===D.shieldId&&isArmorShield(a)):null;
+        if(curWp) D.weaponFlutToEbbe=curWp.flutToEbbe!==false;
+        else if(curSh) D.weaponFlutToEbbe=curSh.flutToEbbe!==false;
       }
       if(D.dMode==='character'){
         if(wc==='Trefferwurf'){D.oppKind='preset';if(!['dodge','parry','block'].includes(D.oppPreset))D.oppPreset='dodge';D.oppSitActive={};}
@@ -3741,6 +3748,29 @@ document.addEventListener('click',async e=>{
           if(hi.hasConflict) toast(`✋ Hinweis: ${hi.totalHands} Hände belegt (${hi.itemsSummary}) – erlaubt, aber ungewöhnlich für 2 Arme.`,5200);
         }
       }
+      break;
+    }
+    case 'toggle-wp-flut-ebbe': {
+      const w=(S.weapons||[]).find(x=>x.id===el.dataset.id);
+      if(w){
+        w.flutToEbbe=w.flutToEbbe===false?true:false;
+        if(D.weaponId===w.id) D.weaponFlutToEbbe=w.flutToEbbe;
+        renderMain(); if(D.open) renderDice(); save();
+      }
+      break;
+    }
+    case 'toggle-ar-flut-ebbe': {
+      const ar=(S.armors||[]).find(x=>x.id===el.dataset.id);
+      if(ar){
+        ar.flutToEbbe=ar.flutToEbbe===false?true:false;
+        if(D.shieldId===ar.id) D.weaponFlutToEbbe=ar.flutToEbbe;
+        renderMain(); if(D.open) renderDice(); save();
+      }
+      break;
+    }
+    case 'toggle-dice-wp-flut-ebbe': {
+      D.weaponFlutToEbbe=D.weaponFlutToEbbe===false?true:false;
+      renderDice();
       break;
     }
     case 'set-wp-hand': {
