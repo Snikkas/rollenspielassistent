@@ -2725,15 +2725,17 @@ export function renderModalBody(m,fromRenderAll=false){
     return;
   }
   if(UI.modal==='settings'){
-    const isLobbyScope=UI.inLobby||S.appearance.editScope==='lobby', isPer=!isLobbyScope&&S.appearance.mode==='perTab', tgt=getEditStyleSlot();
+    const inLobbyView=Boolean(UI.inLobby||UI.inHome);
+    const isLobbyScope=inLobbyView||S.appearance.editScope==='lobby', isPer=!isLobbyScope&&S.appearance.mode==='perTab', tgt=getEditStyleSlot();
     const sheetIsEnemy=isEnemySheet(S), sheetDispName=String(S.profile?.name||'').trim()||(sheetIsEnemy?'Unbenannter Gegner':'Unbenannter Held');
     const actFormObj=(!isLobbyScope&&S.forms?.enabled)?getActiveForm(S):null;
-    const isFormOwnTheme=Boolean(actFormObj&&!actFormObj.isBase&&actFormObj.useOwnTheme);
+    const isAltForm=Boolean(actFormObj&&!actFormObj.isBase);
+    const isFormOwnTheme=Boolean(isAltForm&&actFormObj.useOwnTheme);
     const curScopeDark=isLobbyScope?(S.appearance.lobbyDark!==undefined?Boolean(S.appearance.lobbyDark):Boolean(S.appearance.dark)):Boolean(S.appearance.dark);
     const scopeBaseName=isFormOwnTheme?`${sheetDispName} (${actFormObj.icon||'🦋'} ${actFormObj.name})`:sheetDispName;
-    const scopeLbl=isLobbyScope?'🏠 Lobby (nur Lobby)':(isPer?`${scopeBaseName} • ${TABS.find(t=>t.id===S.appearance.editScope)?.l||''}`:`${scopeBaseName} • Alle Reiter`);
+    const scopeLbl=isLobbyScope?'🏠 Lobby & Startseite':(isPer?`${scopeBaseName} • ${TABS.find(t=>t.id===S.appearance.editScope)?.l||''}`:`${scopeBaseName} • Alle Reiter`);
     const scopePill=isLobbyScope
-      ?`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border bdr-acc bg-acc-soft text-acc" data-tip="Gilt nur für die Lobby – Charakter- und Gegnerbögen behalten jeweils ihr eigenes Farbschema.">🏠 Nur Lobby${CLOUD.currentUser?` (${esc(CLOUD.currentUser)})`:''}</span>`
+      ?`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border bdr-acc bg-acc-soft text-acc" data-tip="Gilt nur für Lobby &amp; Startseite – Charakter- und Gegnerbögen behalten jeweils ihr eigenes Farbschema.">🏠 Nur Lobby${CLOUD.currentUser?` (${esc(CLOUD.currentUser)})`:''}</span>`
       :(isFormOwnTheme
         ?`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border border-amber-400/60 bg-amber-500/15 text-amber-200" data-tip="Du bearbeitest das eigene Farblayout dieser Form. Das Grundform-Design bleibt unberührt.">${esc(actFormObj.icon||'🦋')} Form-Design: ${esc(actFormObj.name)}</span>`
         :`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${sheetIsEnemy?'border-rose-400/50 bg-rose-500/15 text-rose-200':'bdr-acc bg-acc-soft text-acc'}" data-tip="Farbschemata gelten immer spezifisch pro Charakter-/Gegnerbogen. Andere Bögen bleiben davon unberührt.">${sheetIsEnemy?'👹':'🎭'} Nur dieser Bogen: ${esc(sheetDispName)}</span>`);
@@ -2746,12 +2748,19 @@ export function renderModalBody(m,fromRenderAll=false){
       ['mut','Sekundärtext',d.mut||'#94a3b8'],
       ['btnTxt','Button-Text',d.btnTxt||'#ffffff']
     ];
-    const formsSettingsCard=(!UI.inLobby&&!CLOUD.viewingRemote)?`<div class="subcard p-2.5 flex flex-wrap items-center justify-between gap-2 border ${S.forms?.enabled?'bdr-acc bg-acc-soft/15':'bdr-line'}">
+    const formsSettingsCard=(!inLobbyView&&!CLOUD.viewingRemote)?`<div class="subcard p-2.5 flex flex-wrap items-center justify-between gap-2 border ${S.forms?.enabled?'bdr-acc bg-acc-soft/15':'bdr-line'}">
       <div class="space-y-0.5 min-w-0">
         <div class="text-xs font-extrabold text-acc flex items-center gap-1.5"><span>🦋 CHARAKTER-FORMEN &amp; EXTRABILDER</span><span class="px-1.5 py-0.2 rounded text-[10px] font-black ${S.forms?.enabled?'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50':'bg-black/25 t-mut border bdr-line'}">${S.forms?.enabled?`${(S.forms.items||[]).length} Formen`:'Aus'}</span></div>
         <p class="text-[11px] t-mut">Alternative Formen (z. B. Tiergestalten) mit eigenen Attributen, Größe, Schwellen, Bewegung, Trefferzonen, Bildern &amp; Farblayouts.</p>
       </div>
       <button type="button" data-action="open-forms-modal" class="btn py-1.5 px-3 text-xs font-black bdr-acc bg-acc-soft text-acc shrink-0">🦋 Formen verwalten</button>
+    </div>`:'';
+    const altFormDesignBanner=(isAltForm&&!CLOUD.viewingRemote)?`<div class="p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs ${isFormOwnTheme?'border-amber-400/55 bg-amber-500/12':'bdr-line bg-black/20'}">
+      <div class="min-w-0 flex-1 space-y-0.5">
+        <div class="font-extrabold ${isFormOwnTheme?'text-amber-200':'text-acc'}">${esc(actFormObj.icon||'🦋')} ${isFormOwnTheme?`Eigenes Design aktiv für „${esc(actFormObj.name)}“`:`Aktive Form „${esc(actFormObj.name)}“ erbt Grundform-Design`}</div>
+        <div class="text-[11px] t-mut">${isFormOwnTheme?'Änderungen an Farbschema, Hell/Dunkel, Reitern oder Hintergrund gelten nur für diese Form. Die Grundform bleibt unverändert.':'Sobald du hier das Design änderst, erhält diese Form automatisch ihr eigenes Design (die Grundform bleibt unverändert).'}</div>
+      </div>
+      <button type="button" data-action="settings-toggle-form-own-theme" data-id="${esc(actFormObj.id)}" data-on="${isFormOwnTheme?'0':'1'}" class="btn py-1 px-2.5 text-xs font-bold shrink-0 ${isFormOwnTheme?'':'bdr-acc bg-acc-soft text-acc'}">${isFormOwnTheme?'↺ Grundform-Design erben':'🎨 Eigenes Design aktivieren'}</button>
     </div>`:'';
     m.innerHTML=modalShell('⚙️ Optionen, Datei &amp; Design','Kompletter Export &amp; Import inkl. eigenen Farbpaletten, Listen, Box-Größen &amp; Bildern.',
       `${canManageIconsOrMarkers()?`<div class="subcard p-2.5 border-amber-400/50 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2">
@@ -2763,8 +2772,8 @@ export function renderModalBody(m,fromRenderAll=false){
     </div>`:''}
     ${formsSettingsCard}
     <div class="subcard space-y-2.5"><h3 class="text-xs font-extrabold text-acc">1. EXPORT, IMPORT &amp; RESET</h3><div class="flex flex-wrap items-center gap-2"><button type="button" data-action="export-json" class="btn btn-pri">⬇ Charakter exportieren (.json)</button><button type="button" data-action="import-json" class="btn">⬆ Charakter importieren (.json)</button>${UI.confirmNew?`<div class="flex gap-1.5 ml-auto"><button type="button" data-action="new-sheet-yes" class="btn bg-rose-600 text-white">Alles leeren!</button><button type="button" data-action="new-sheet-no" class="btn">Abbrechen</button></div>`:`<button type="button" data-action="new-sheet-ask" class="btn btn-err ml-auto">Neuer Charakterbogen</button>`}</div></div><div class="subcard space-y-2"><h3 class="text-xs font-extrabold text-acc">Karten-Editor</h3><p class="text-[11px] t-mut">Eigene Seite zum Bauen von Karten. Nicht die Kampagnenkarte. Export und Import liegen nur dort.</p><a class="btn btn-pri" href="?editor=1">Karten-Editor öffnen</a></div>
-      <div class="subcard space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex flex-wrap items-center gap-2"><h3 class="text-xs font-extrabold text-acc">2. MODUS &amp; REITER-DESIGN</h3>${scopePill}</div><button type="button" data-action="toggle-dark" class="btn">🌓 ${curScopeDark?'Dunkles Design':'Helles Design'}</button></div>${isLobbyScope
-      ?`<div class="pt-2 border-t bdr-line flex flex-wrap items-center justify-between gap-2 text-xs"><span class="text-acc font-extrabold">🏠 Eigenes Farbschema für deine Lobby${CLOUD.currentUser?` (${esc(CLOUD.currentUser)})`:''} – unabhängig von deinen Charakter- &amp; Gegnerbögen.</span>${!UI.inLobby?`<button type="button" data-action="edit-scope" data-scope="${esc(S.activeTab||'attributes')}" class="btn py-1 px-2.5 text-[11px]">← Bogen-Design bearbeiten</button>`:''}</div>`
+      <div class="subcard space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex flex-wrap items-center gap-2"><h3 class="text-xs font-extrabold text-acc">2. MODUS &amp; REITER-DESIGN</h3>${scopePill}</div><button type="button" data-action="toggle-dark" class="btn">🌓 ${curScopeDark?'Dunkles Design':'Helles Design'}</button></div>${altFormDesignBanner}${isLobbyScope
+      ?`<div class="pt-2 border-t bdr-line flex flex-wrap items-center justify-between gap-2 text-xs"><span class="text-acc font-extrabold">🏠 Eigenes Farbschema für deine Lobby &amp; Startseite${CLOUD.currentUser?` (${esc(CLOUD.currentUser)})`:''} – unabhängig von deinen Charakter- &amp; Gegnerbögen.</span>${!inLobbyView?`<button type="button" data-action="edit-scope" data-scope="${esc(S.activeTab||'attributes')}" class="btn py-1 px-2.5 text-[11px]">← Bogen-Design bearbeiten</button>`:''}</div>`
       :`<div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t bdr-line"><span class="text-xs font-bold">Bogen-Design:</span><div class="inline-flex flex-wrap rounded-xl p-1 bg-black/20 border bdr-line"><button type="button" data-action="app-mode" data-mode="global" class="px-3 py-1 rounded-lg text-xs font-extrabold ${!isPer?'bg-acc-soft text-acc':''}">Ganzer Bogen</button><button type="button" data-action="app-mode" data-mode="perTab" class="px-3 py-1 rounded-lg text-xs font-extrabold ${isPer?'bg-acc-soft text-acc':''}">Pro Reiter</button><button type="button" data-action="edit-scope" data-scope="lobby" class="px-3 py-1 rounded-lg text-xs font-extrabold hover:text-acc">🏠 Lobby-Design</button></div></div>${isPer?`<div class="flex flex-wrap gap-1.5">${TABS.map(t=>`<button type="button" data-action="edit-scope" data-scope="${t.id}" class="btn text-xs ${S.appearance.editScope===t.id?'btn-pri':''}">${t.l}</button>`).join('')}</div>`:''}`}</div>
       <div class="subcard space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">

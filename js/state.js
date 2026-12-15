@@ -2968,8 +2968,8 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
     tabs:{}
   };
   TABS.forEach(t=>{sheetFallbackAppearance.tabs[t.id]=normalizeThemeSlot(ap.tabs?.[t.id],sheetFallbackPalettes);});
+  sheet.appearance=clone(sheetFallbackAppearance);
   if(isForeign){
-    sheet.appearance=sheetFallbackAppearance;
     sheet.customPalettes=sheetFallbackPalettes;
   }
   sheet.attributes={};
@@ -3237,7 +3237,10 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   }else{
     sheet.sheetLayout={version:2,tabs:{}};
   }
-  sheet.forms=normFormsState(raw.forms,sheet,sheetFallbackPalettes);
+  const formKnownPalettes=isForeign
+    ?sheetFallbackPalettes
+    :normalizeCustomPalettesList([...sheetFallbackPalettes,...getKnownSessionCustomPalettes()]);
+  sheet.forms=normFormsState(raw.forms,sheet,formKnownPalettes);
   return { sheet, sheetFallbackAppearance, sheetFallbackPalettes };
 }
 
@@ -3607,10 +3610,25 @@ export function saveSoon(delay=250){
 }
 export function load(){try{let r=localStorage.getItem(STORE_KEY);if(!r){for(const k of OLD_KEYS){r=localStorage.getItem(k);if(r)break;}}if(r){const parsed=JSON.parse(r);mergeLoaded(parsed);S.activeTab=getSavedTabForChar(S.charId,parsed.activeTab);return true;}else{S=defaultState();applySessionTheme({allowSheetFallback:false});S.activeTab=getSavedTabForChar(S.charId,S.activeTab);return false;}}catch(e){S=defaultState();applySessionTheme({allowSheetFallback:false});return false;}}
 
+export function getKnownSessionCustomPalettes(){
+  try{
+    if(CLOUD.currentUser){
+      const uk=findUserKeyByName(CLOUD.currentUser);
+      const rawTp=uk?CLOUD.registry?.users?.[uk]?.themePrefs:null;
+      return normalizeCustomPalettesList(rawTp?.customPalettes);
+    }
+    const raw=localStorage.getItem(GUEST_THEME_KEY);
+    if(raw){
+      const parsed=JSON.parse(raw);
+      return normalizeCustomPalettesList(parsed?.customPalettes);
+    }
+  }catch(e){}
+  return [];
+}
 export const getLobbyStyleSlot=()=>(S.appearance.lobby||(S.appearance.lobby=makeStyleSlot()));
-export const isEditingLobbyStyle=()=>Boolean(UI.modal==='settings'&&(UI.inLobby||S.appearance.editScope==='lobby'));
-export const getEditStyleSlot=()=>(UI.inLobby||S.appearance.editScope==='lobby')?getLobbyStyleSlot():(S.appearance.mode==='perTab'?(S.appearance.tabs[S.appearance.editScope]||(S.appearance.tabs[S.appearance.editScope]=makeStyleSlot())):S.appearance.global);
-export const getDisplayStyleSlot=()=>{if(isEditingLobbyStyle()||UI.inLobby)return getLobbyStyleSlot();return S.appearance.mode==='perTab'?(S.appearance.tabs[UI.modal==='settings'?S.appearance.editScope:S.activeTab]||S.appearance.global):S.appearance.global;};
+export const isEditingLobbyStyle=()=>Boolean(UI.modal==='settings'&&(UI.inLobby||UI.inHome||S.appearance.editScope==='lobby'));
+export const getEditStyleSlot=()=>(UI.inLobby||UI.inHome||S.appearance.editScope==='lobby')?getLobbyStyleSlot():(S.appearance.mode==='perTab'?(S.appearance.tabs[S.appearance.editScope]||(S.appearance.tabs[S.appearance.editScope]=makeStyleSlot())):S.appearance.global);
+export const getDisplayStyleSlot=()=>{if(isEditingLobbyStyle()||UI.inLobby||UI.inHome)return getLobbyStyleSlot();return S.appearance.mode==='perTab'?(S.appearance.tabs[UI.modal==='settings'?S.appearance.editScope:S.activeTab]||S.appearance.global):S.appearance.global;};
 
 export function loadGuestThemePrefs(){
   try{
@@ -3688,7 +3706,7 @@ export function cancelThemePrefsSync(){
 }
 export function applySessionTheme(opts={}){
   const allowSheetFallback=Boolean(opts.allowSheetFallback);
-  const forSheet=opts.forSheet!==undefined?Boolean(opts.forSheet):!UI.inLobby;
+  const forSheet=opts.forSheet!==undefined?Boolean(opts.forSheet):(!UI.inLobby&&!UI.inHome);
   const fbAp=(opts.sheetFallbackAppearance&&typeof opts.sheetFallbackAppearance==='object')?opts.sheetFallbackAppearance:null;
   const fbPals=Array.isArray(opts.sheetFallbackPalettes)?normalizeCustomPalettesList(opts.sheetFallbackPalettes):[];
   const prevScope=S.appearance?.editScope;
@@ -3696,6 +3714,11 @@ export function applySessionTheme(opts={}){
   const nextScope=(opts.preserveEditScope&&(prevScope==='lobby'||TABS.some(t=>t.id===prevScope)))?prevScope:defaultScope;
   const isLoggedIn=Boolean(CLOUD.currentUser);
   const cid=String(S.charId||'').trim();
+  const formsActive=Boolean(forSheet&&S.forms?.enabled);
+  const bfPre=formsActive?getBaseForm(S):null;
+  const afPre=formsActive?getActiveForm(S):null;
+  const altOwnThemeActive=Boolean(afPre&&!afPre.isBase&&afPre.useOwnTheme&&afPre.theme);
+  const effFbAp=(altOwnThemeActive&&bfPre?.theme)?bfPre.theme:fbAp;
 
   const buildDefaultTabs=()=>{
     const tabsObj={};
@@ -3719,13 +3742,13 @@ export function applySessionTheme(opts={}){
         tabsObj
       };
     }
-    if(allowSheetFallback&&fbAp){
+    if(allowSheetFallback&&effFbAp){
       const tabsObj={};
-      TABS.forEach(t=>{tabsObj[t.id]=normalizeThemeSlot(fbAp.tabs?.[t.id],customPals);});
+      TABS.forEach(t=>{tabsObj[t.id]=normalizeThemeSlot(effFbAp.tabs?.[t.id],customPals);});
       return {
-        darkVal:fbAp.dark!==undefined?Boolean(fbAp.dark):true,
-        modeVal:fbAp.mode==='perTab'?'perTab':'global',
-        globalSlot:normalizeThemeSlot(fbAp.global,customPals),
+        darkVal:effFbAp.dark!==undefined?Boolean(effFbAp.dark):true,
+        modeVal:effFbAp.mode==='perTab'?'perTab':'global',
+        globalSlot:normalizeThemeSlot(effFbAp.global,customPals),
         tabsObj
       };
     }
@@ -3735,6 +3758,12 @@ export function applySessionTheme(opts={}){
       globalSlot:makeStyleSlot(),
       tabsObj:buildDefaultTabs()
     };
+  };
+  const syncFormsAfterBaseTheme=()=>{
+    if(!formsActive) return;
+    const bf=getBaseForm(S), af=getActiveForm(S);
+    if(bf) bf.theme=extractFormAppearance(S.appearance,S.customPalettes||[]);
+    if(af&&!af.isBase&&af.useOwnTheme&&af.theme) applyFormAppearanceToSheet(S,af.theme);
   };
 
   if(isLoggedIn){
@@ -3759,11 +3788,7 @@ export function applySessionTheme(opts={}){
       const {darkVal,modeVal,globalSlot,tabsObj}=resolveCharTheme(null,null,customPals);
       S.appearance={dark:darkVal,lobbyDark,mode:modeVal,editScope:nextScope,global:globalSlot,lobby:lobbySlot,tabs:tabsObj};
     }
-    if(forSheet&&S.forms?.enabled){
-      const bf=getBaseForm(S), af=getActiveForm(S);
-      if(bf) bf.theme=extractFormAppearance(S.appearance,S.customPalettes||[]);
-      if(af&&!af.isBase&&af.useOwnTheme&&af.theme) applyFormAppearanceToSheet(S,af.theme);
-    }
+    syncFormsAfterBaseTheme();
     return;
   }
 
@@ -3776,17 +3801,14 @@ export function applySessionTheme(opts={}){
   const charEntry=(cid&&gp.sheetByChar?.[cid])?gp.sheetByChar[cid]:null;
   const {darkVal,modeVal,globalSlot,tabsObj}=resolveCharTheme(charEntry,null,guestPals);
   S.appearance={dark:darkVal,lobbyDark,mode:modeVal,editScope:nextScope,global:globalSlot,lobby:lobbySlot,tabs:tabsObj};
-  if(forSheet&&S.forms?.enabled){
-    const bf=getBaseForm(S), af=getActiveForm(S);
-    if(bf) bf.theme=extractFormAppearance(S.appearance,S.customPalettes||[]);
-    if(af&&!af.isBase&&af.useOwnTheme&&af.theme) applyFormAppearanceToSheet(S,af.theme);
-  }
+  syncFormsAfterBaseTheme();
 }
 export function persistCurrentThemeChange(opts={}){
   const rawScope=opts.scope||'auto';
-  const inLobbyScope=Boolean(UI.inLobby||S.appearance.editScope==='lobby');
+  const inLobbyView=Boolean(UI.inLobby||UI.inHome);
+  const inLobbyScope=Boolean(inLobbyView||S.appearance.editScope==='lobby');
   const isLobbyTarget=rawScope==='lobby'||(rawScope==='auto'&&inLobbyScope)||(rawScope==='dark'&&inLobbyScope);
-  const isSheetTarget=rawScope==='sheet'||(rawScope==='auto'&&!isLobbyTarget)||(rawScope==='dark'&&!isLobbyTarget&&!UI.inLobby)||(!inLobbyScope&&rawScope==='palettes');
+  const isSheetTarget=rawScope==='sheet'||(rawScope==='auto'&&!isLobbyTarget)||(rawScope==='dark'&&!isLobbyTarget&&!inLobbyView)||(!inLobbyScope&&rawScope==='palettes');
   const nowMs=Date.now();
   const curPals=normalizeCustomPalettesList(S.customPalettes||[]);
   S.customPalettes=curPals;
@@ -3794,15 +3816,20 @@ export function persistCurrentThemeChange(opts={}){
   const curLobbyDark=S.appearance.lobbyDark!==undefined?Boolean(S.appearance.lobbyDark):Boolean(S.appearance.dark);
   const curSheet=normalizeThemeSheet({mode:S.appearance.mode,global:S.appearance.global,tabs:S.appearance.tabs},curPals);
   const cid=String(S.charId||'').trim();
-  const activeAltFormTheme=Boolean(isSheetTarget&&!UI.inLobby&&S.forms?.enabled&&(()=>{const af=getActiveForm(S);return af&&!af.isBase&&af.useOwnTheme;})());
+  const af=isSheetTarget&&!inLobbyView&&S.forms?.enabled?getActiveForm(S):null;
+  let activeAltFormTheme=Boolean(af&&!af.isBase&&af.useOwnTheme);
+  if(af&&!af.isBase&&!af.useOwnTheme&&!opts.keepFormInheritance){
+    af.useOwnTheme=true;
+    activeAltFormTheme=true;
+    toast(`🎨 Eigenes Design für „${af.name}“ aktiviert (Grundform bleibt unverändert).`);
+  }
   if(activeAltFormTheme){
-    const af=getActiveForm(S);
     if(af) af.theme=extractFormAppearance(S.appearance,curPals);
     if(rawScope!=='palettes'){
       save(true);
       return;
     }
-  }else if(isSheetTarget&&!UI.inLobby&&S.forms?.enabled){
+  }else if(isSheetTarget&&!inLobbyView&&S.forms?.enabled&&(!af||af.isBase)){
     const bf=getBaseForm(S);
     if(bf) bf.theme=extractFormAppearance(S.appearance,curPals);
   }
@@ -3824,7 +3851,7 @@ export function persistCurrentThemeChange(opts={}){
     }else if(rawScope==='palettes'){
       baseTp.lobby=clone(curLobby);
     }
-    if(isSheetTarget&&!activeAltFormTheme&&cid&&(!UI.inLobby||UI.sheetLoaded)){
+    if(isSheetTarget&&!activeAltFormTheme&&cid&&(!inLobbyView||UI.sheetLoaded)){
       baseTp.sheetByChar[cid]={
         dark:Boolean(S.appearance.dark),
         mode:curSheet.mode,
@@ -3865,7 +3892,7 @@ export function persistCurrentThemeChange(opts={}){
   }else if(rawScope==='palettes'){
     gp.lobby=clone(curLobby);
   }
-  if(isSheetTarget&&!activeAltFormTheme&&cid&&(!UI.inLobby||UI.sheetLoaded)){
+  if(isSheetTarget&&!activeAltFormTheme&&cid&&(!inLobbyView||UI.sheetLoaded)){
     gp.sheetByChar[cid]={
       dark:Boolean(S.appearance.dark),
       mode:curSheet.mode,
@@ -3893,7 +3920,7 @@ export function resolvePaletteColors(sc,isLobbyCtx=false){
 }
 
 export function syncPalDraftFromSlot(sc=getEditStyleSlot()){
-  const isLobbyEdit=Boolean(UI.inLobby||S.appearance.editScope==='lobby');
+  const isLobbyEdit=Boolean(UI.inLobby||UI.inHome||S.appearance.editScope==='lobby');
   const [isLt,bg,acc,acc2,txt,mut,btnTxt]=resolvePaletteColors(sc,isLobbyEdit);
   const cp=(S.customPalettes||[]).find(p=>p.id===sc?.palette);
   UI.palDraft={
@@ -3909,7 +3936,7 @@ export function syncPalDraftFromSlot(sc=getEditStyleSlot()){
 }
 
 export function applyTheme(){
-  const isLobbyDisplay=Boolean(isEditingLobbyStyle()||UI.inLobby);
+  const isLobbyDisplay=Boolean(isEditingLobbyStyle()||UI.inLobby||UI.inHome);
   const sc=getDisplayStyleSlot(), [isLt,bg,acc,acc2,txt,mut,btnTxt]=resolvePaletteColors(sc,isLobbyDisplay);
   document.documentElement.classList.toggle('dark',!isLt);
   const st=document.documentElement.style;
