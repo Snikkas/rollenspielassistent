@@ -521,12 +521,28 @@ function publicGalleryFolders(raw) {
   const list = Array.isArray(raw) ? raw : [];
   const seen = new Set();
   const out = [];
-  for (const f of list.slice(0, 60)) {
+  for (const f of list.slice(0, 80)) {
     const id = idOk(f?.id) ? String(f.id) : "";
     if (!id || seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, name: cleanName(f?.name, "Ordner") });
+    out.push({
+      id,
+      name: cleanName(f?.name, "Ordner"),
+      parentId: idOk(f?.parentId) ? String(f.parentId) : "",
+      open: f?.open !== false
+    });
   }
+  const byId = new Map(out.map((f) => [f.id, f]));
+  out.forEach((f) => {
+    if (!f.parentId || !byId.has(f.parentId) || f.parentId === f.id) { f.parentId = ""; return; }
+    const trail = new Set([f.id]);
+    let cur = f.parentId;
+    while (cur && byId.has(cur)) {
+      if (trail.has(cur)) { f.parentId = ""; break; }
+      trail.add(cur);
+      cur = byId.get(cur).parentId;
+    }
+  });
   return out;
 }
 

@@ -2640,30 +2640,60 @@ function sortedGalleryItems(rawItems, sort) {
   });
   return list;
 }
+function buildGalleryFolderPathMap(byId) {
+  const out = new Map();
+  byId.forEach((f, id) => {
+    const parts = [];
+    let cur = id;
+    const seen = new Set();
+    while (cur && byId.has(cur) && !seen.has(cur)) {
+      seen.add(cur);
+      const node = byId.get(cur);
+      parts.unshift(node.name || 'Ordner');
+      cur = node.parentId || '';
+    }
+    out.set(id, parts.join(' / '));
+  });
+  return out;
+}
+function buildGalleryBreadcrumbs(byId, selectedFolder) {
+  if (!selectedFolder || selectedFolder === '__all__') return [];
+  const trail = [];
+  let cur = selectedFolder;
+  const seen = new Set();
+  while (cur && byId.has(cur) && !seen.has(cur)) {
+    seen.add(cur);
+    const f = byId.get(cur);
+    trail.unshift({ id: f.id, label: `📁 ${f.name}` });
+    cur = f.parentId || '';
+  }
+  return trail.length ? [{ id: '', label: '🏠 Hauptebene' }, ...trail] : [];
+}
 function buildGallerySidebarHtml() {
   const folders = galleryFoldersList();
-  const validIds = new Set(folders.map((f) => f.id));
   const all = (M.index?.gallery || []).filter((g) => g && g.id);
-  const counts = {};
-  let rootCount = 0;
-  all.forEach((g) => {
-    const fid = (g.folderId && validIds.has(g.folderId)) ? g.folderId : '';
-    if (!fid) rootCount += 1;
-    else counts[fid] = (counts[fid] || 0) + 1;
-  });
+  const meta = buildFolderMeta(folders, all);
+  const validIds = new Set(meta.byId.keys());
   if (M.galFolder && M.galFolder !== '__all__' && !validIds.has(M.galFolder)) M.galFolder = '__all__';
-  const filtered = M.galFolder === '__all__'
+  const selFolder = M.galFolder ?? '__all__';
+  const filtered = selFolder === '__all__'
     ? all
-    : all.filter((g) => ((g.folderId && validIds.has(g.folderId)) ? g.folderId : '') === (M.galFolder || ''));
+    : all.filter((g) => ((g.folderId && validIds.has(g.folderId)) ? g.folderId : '') === (selFolder || ''));
   const sorted = sortedGalleryItems(filtered, M.galSort);
+  const selectedRec = (selFolder && selFolder !== '__all__') ? meta.byId.get(selFolder) : null;
+  const selectedHasSubfolders = Boolean(selectedRec && folders.some((f) => f && f.parentId === selectedRec.id));
   return galleryMarkup({
     esc,
     folders,
+    folderTree: meta.folderTree,
+    folderPathById: buildGalleryFolderPathMap(meta.byId),
+    breadcrumbs: buildGalleryBreadcrumbs(meta.byId, selFolder),
     items: sorted,
-    counts,
-    rootCount,
-    totalCount: all.length,
-    selectedFolder: M.galFolder ?? '__all__',
+    rootCount: meta.rootCount,
+    totalCount: meta.totalCount,
+    selectedFolder: selFolder,
+    selectedFolderName: selectedRec?.name || '',
+    selectedHasSubfolders,
     sort: M.galSort || 'date-desc',
     editingFolderId: M.gfldEdit || '',
     delArmFolderId: M.gfldDelArm || '',
@@ -2674,9 +2704,12 @@ function buildGallerySidebarHtml() {
 function commitGalleryLayout({ galleryFolders, galleryFolderIds } = {}) {
   if (!canControl() || !M.index) return Promise.resolve(null);
   const folders = Array.isArray(galleryFolders)
-    ? galleryFolders.map((f) => ({ id: f.id, name: f.name }))
-    : galleryFoldersList();
+    ? galleryFolders.map((f) => ({ id: f.id, name: f.name, parentId: f.parentId || '', open: f.open !== false }))
+    : galleryFoldersList().map((f) => ({ id: f.id, name: f.name, parentId: f.parentId || '', open: f.open !== false }));
   const valid = new Set(folders.map((f) => f.id));
+  folders.forEach((f) => {
+    if (!f.parentId || !valid.has(f.parentId) || f.parentId === f.id) f.parentId = '';
+  });
   M.index.galleryFolders = folders;
   if (galleryFolderIds && typeof galleryFolderIds === 'object') {
     (M.index.gallery || []).forEach((g) => {
@@ -2703,6 +2736,55 @@ function commitGalleryLayout({ galleryFolders, galleryFolderIds } = {}) {
     return data;
   });
 }
+function createGalleryFolder(parentId = '') {
+  if (!canControl()) return;
+  const list = galleryFoldersList();
+  const validParent = (parentId && list.some((f) => f && f.id === parentId)) ? parentId : '';
+  const parent = validParent ? list.find((f) => f && f.id === validParent) : null;
+  const title = parent ? `Unterordner in „${parent.name}“` : 'Neuer Galerie-Ordner';
+  askName(title, (name) => {
+    const fid = newId('gfld_');
+    const folders = galleryFoldersList().map((f) => f.id === validParent ? { ...f, open: true } : { ...f });
+    folders.push({ id: fid, name, parentId: validParent, open: true });
+    M.galFolder = fid;
+    commitGalleryLayout({ galleryFolders: folders }).then((res) => { if (res?.ok) toast(`✓ Ordner „${name}“ erstellt.`); });
+  });
+}
+function reorderOrNestGalleryFolder(dragId, targetId, mode) {
+  if (!dragId || !M.index || !canControl()) return;
+  const folders = galleryFoldersList().map((f) => ({ id: f.id, name: f.name, parentId: f.parentId || '', open: f.open !== false }));
+  const src = folders.find((f) => f.id === dragId);
+  if (!src) return;
+  if (mode === 'into') {
+    const destId = String(targetId || '');
+    if (destId === dragId || (destId && isFolderDescendant(folders, destId, dragId))) {
+      toast('⚠️ Ein Ordner kann nicht in sich selbst verschoben werden.');
+      return;
+    }
+    if ((src.parentId || '') === destId) return;
+    src.parentId = destId;
+    if (destId) {
+      const parent = folders.find((f) => f.id === destId);
+      if (parent) parent.open = true;
+    }
+    commitGalleryLayout({ galleryFolders: folders });
+    return;
+  }
+  if (!targetId || dragId === targetId) return;
+  const dst = folders.find((f) => f.id === targetId);
+  if (!dst) return;
+  const newParent = dst.parentId || '';
+  if (newParent === dragId || (newParent && isFolderDescendant(folders, newParent, dragId))) {
+    toast('⚠️ Ungültige Ordner-Verschachtelung.');
+    return;
+  }
+  const without = folders.filter((f) => f.id !== dragId);
+  const idx = without.findIndex((f) => f.id === targetId);
+  if (idx < 0) return;
+  src.parentId = newParent;
+  without.splice(mode === 'after' ? idx + 1 : idx, 0, src);
+  commitGalleryLayout({ galleryFolders: without });
+}
 function moveGalleryToFolder(imgId, folderId) {
   if (!imgId || !M.index || !canControl()) return;
   const fid = String(folderId || '');
@@ -2726,22 +2808,27 @@ function saveGalleryFolderName(folderId, rawName) {
 function deleteGalleryFolder(folderId) {
   if (!folderId || !M.index || !canControl()) return;
   const folders = galleryFoldersList();
-  if (!folders.some((f) => f.id === folderId)) return;
-  const nextFolders = folders.filter((f) => f.id !== folderId);
+  const target = folders.find((f) => f.id === folderId);
+  if (!target) return;
+  const parentId = target.parentId || '';
+  const nextFolders = folders
+    .filter((f) => f.id !== folderId)
+    .map((f) => f.parentId === folderId ? { ...f, parentId } : { ...f });
   const galleryFolderIds = {};
   let moved = 0;
   (M.index.gallery || []).forEach((g) => {
     if (g && g.folderId === folderId) {
-      galleryFolderIds[g.id] = '';
+      galleryFolderIds[g.id] = parentId;
       moved += 1;
     }
   });
   M.gfldDelArm = '';
-  if (M.galFolder === folderId) M.galFolder = '';
+  if (M.galFolder === folderId) M.galFolder = parentId || '__all__';
   commitGalleryLayout({ galleryFolders: nextFolders, galleryFolderIds }).then((res) => {
     if (res?.ok) {
+      const destName = parentId ? `„${nextFolders.find((f) => f.id === parentId)?.name || 'übergeordneten Ordner'}“` : 'die Hauptebene';
       toast(moved
-        ? `✓ Ordner gelöscht – ${moved} ${moved === 1 ? 'Bild wurde' : 'Bilder wurden'} in die Hauptebene verschoben.`
+        ? `✓ Ordner gelöscht – ${moved} ${moved === 1 ? 'Bild wurde' : 'Bilder wurden'} in ${destName} verschoben.`
         : '✓ Ordner gelöscht.');
     }
   });
@@ -2873,10 +2960,12 @@ function fillGalDlg({ force = false } = {}) {
   if (toInt(item.at, 0) > 0) {
     try { dateStr = new Date(item.at).toLocaleDateString('de-DE'); } catch (e) {}
   }
+  const galMeta = buildFolderMeta(galleryFoldersList(), M.index?.gallery || []);
   const html = galleryModalMarkup({
     esc,
     item,
     folders: galleryFoldersList(),
+    folderOptions: galMeta.folderOptions,
     url,
     natW: ref.natW || 0,
     natH: ref.natH || 0,
@@ -7326,14 +7415,22 @@ function onClick(e) {
     fillSide();
     return;
   }
+  if (act === 'gfld-toggle') {
+    if (!canControl()) return;
+    const fid = b.dataset.id;
+    const folders = galleryFoldersList().map((f) => f.id === fid ? { ...f, open: f.open === false } : { ...f });
+    commitGalleryLayout({ galleryFolders: folders });
+    return;
+  }
   if (act === 'gfld-add') {
     if (!canControl()) return;
-    askName('Neuer Galerie-Ordner', (name) => {
-      const fid = newId('gfld_');
-      const folders = galleryFoldersList().concat([{ id: fid, name }]);
-      M.galFolder = fid;
-      commitGalleryLayout({ galleryFolders: folders }).then((res) => { if (res?.ok) toast(`✓ Ordner „${name}“ erstellt.`); });
-    });
+    const parentId = (M.galFolder && M.galFolder !== '__all__') ? M.galFolder : '';
+    createGalleryFolder(parentId);
+    return;
+  }
+  if (act === 'gfld-add-sub') {
+    if (!canControl()) return;
+    createGalleryFolder(b.dataset.id || '');
     return;
   }
   if (act === 'gfld-edit') {
@@ -8453,7 +8550,7 @@ function bind() {
    };
 
   const clearDeckMarks = () => {
-    mount.querySelectorAll('.map-deck-card.drop,.map-deck-card.drop-before,.map-deck-card.drop-after,.map-fld-row.drop-into,.map-fld-row.drop-before,.map-fld-row.drop-after,.map-sec.drop-into,.map-gal-fld.drop-into').forEach((el) => {
+    mount.querySelectorAll('.map-deck-card.drop,.map-deck-card.drop-before,.map-deck-card.drop-after,.map-fld-row.drop-into,.map-fld-row.drop-before,.map-fld-row.drop-after,.map-sec.drop-into,.map-gal-fld.drop-into,.map-gal-fld.drop-before,.map-gal-fld.drop-after').forEach((el) => {
       el.classList.remove('drop', 'drop-before', 'drop-after', 'drop-into');
     });
   };
@@ -8471,6 +8568,29 @@ function bind() {
         clearDeckMarks();
         e.preventDefault();
         if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+        return;
+      }
+      clearDeckMarks();
+      return;
+    }
+    if (dk?.kind === 'gal-folder' && canControl()) {
+      const galFld = e.target.closest('.map-gal-fld[data-gal-folder-drop]');
+      if (galFld) {
+        const fid = galFld.dataset.galFolderDrop;
+        if (fid === dk.id || (fid && isFolderDescendant(galleryFoldersList(), fid, dk.id))) {
+          clearDeckMarks();
+          return;
+        }
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        let cls = 'drop-into';
+        if (fid) {
+          const rect = galFld.getBoundingClientRect();
+          const rel = (e.clientY - rect.top) / Math.max(1, rect.height);
+          if (rel < 0.25) cls = 'drop-before';
+          else if (rel > 0.75) cls = 'drop-after';
+        }
+        if (!galFld.classList.contains(cls)) { clearDeckMarks(); galFld.classList.add(cls); }
         return;
       }
       clearDeckMarks();
@@ -8551,15 +8671,15 @@ function bind() {
     box.innerHTML = '<p>Bild ablegen</p><button type="button" data-map="drop-keep">Auflösung behalten</button><button type="button" data-map="drop-grid">Aufs Raster strecken</button><button type="button" data-map="drop-cancel">Abbrechen</button>';
   });
   mount.addEventListener('dragstart', (e) => {
-    if (e.target.closest('input,textarea,select,.map-tok-gear,.map-fld-act,.map-sheet')) { e.preventDefault(); return; }
+    if (e.target.closest('input,textarea,select,.map-tok-gear,.map-fld-act,.map-fld-exp,.map-sheet')) { e.preventDefault(); return; }
     const row = e.target.closest('[data-drag-kind]');
     if (!row || row.getAttribute('draggable') === 'false') { e.preventDefault(); return; }
     const payload = { id: row.dataset.id, label: row.dataset.label || '', kind: row.dataset.dragKind, imgId: row.dataset.img || '', secKey: row.dataset.secKey || '' };
-    M.deckDrag = ['map-card', 'map-folder', 'player', 'players-all', 'token', 'actor', 'gallery'].includes(payload.kind) ? { kind: payload.kind, id: payload.id, secKey: payload.secKey } : null;
+    M.deckDrag = ['map-card', 'map-folder', 'gal-folder', 'player', 'players-all', 'token', 'actor', 'gallery'].includes(payload.kind) ? { kind: payload.kind, id: payload.id, secKey: payload.secKey } : null;
     e.dataTransfer.setData('application/x-map-token', JSON.stringify(payload));
     try { e.dataTransfer.setData('text/plain', payload.id || payload.label || 'map'); } catch (err) {}
-    e.dataTransfer.effectAllowed = ['map-card', 'map-folder'].includes(payload.kind) ? 'move' : 'copyMove';
-    if (['map-card', 'map-folder', 'token', 'actor', 'gallery'].includes(payload.kind)) row.classList.add('dragging');
+    e.dataTransfer.effectAllowed = ['map-card', 'map-folder', 'gal-folder'].includes(payload.kind) ? 'move' : 'copyMove';
+    if (['map-card', 'map-folder', 'gal-folder', 'token', 'actor', 'gallery'].includes(payload.kind)) row.classList.add('dragging');
   });
   mount.addEventListener('dragend', () => {
     M.deckDrag = null;
@@ -8578,6 +8698,22 @@ function bind() {
         clearDeckMarks();
         M.deckDrag = null;
         moveGalleryToFolder(dropped.id, galFldDrop.dataset.galFolderDrop);
+        return;
+      }
+      if (dropped && dropped.kind === 'gal-folder' && dropped.id) {
+        const fid = galFldDrop.dataset.galFolderDrop;
+        let mode = 'into';
+        if (fid) {
+          const rect = galFldDrop.getBoundingClientRect();
+          const rel = (e.clientY - rect.top) / Math.max(1, rect.height);
+          if (rel < 0.25) mode = 'before';
+          else if (rel > 0.75) mode = 'after';
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        clearDeckMarks();
+        M.deckDrag = null;
+        reorderOrNestGalleryFolder(dropped.id, fid, mode);
         return;
       }
     }
