@@ -394,46 +394,84 @@ export function mapSettingsMarkup(c) {
   const s = c.settings;
   const colors = ['lp', 'mlp', 'ap', 'map'].map((k) => {
     const label = { lp: 'LP', mlp: 'mLP', ap: 'AP', map: 'mAP' }[k];
-    return `<label class="map-note">${label} <input type="color" data-map="res-color" data-key="${k}" value="${c.resColors[k] || c.fallback[k]}"></label>`;
+    return `<label class="map-gear-color-chip"><span>${label}</span><input type="color" data-map="res-color" data-key="${k}" value="${c.resColors[k] || c.fallback[k]}"></label>`;
   }).join('');
   const layerLabel = { play: 'Token', map: 'Map', gm: 'GM' };
-  const objs = (c.objects || []).map((o) => `<div class="map-row ${c.selectedId === o.id ? 'on' : ''}">
-    <button type="button" data-map="z-step" data-dir="1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach vorne" title="Nach vorne">↑</button>
-    <button type="button" data-map="z-step" data-dir="-1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach hinten" title="Nach hinten">↓</button>
-    <button type="button" data-map="select-obj" data-id="${c.esc(o.id)}" data-layer="${o.layer}"><span>${c.esc(o.label)}</span></button>
-    <span class="map-note">${layerLabel[o.layer] || o.layer}</span>
-    <button type="button" class="btn" data-map="del" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Löschen">✕</button>
-  </div>`).join('');
+  const objList = Array.isArray(c.objects) ? c.objects : [];
+  const objs = c.objOpen
+    ? objList.map((o) => `<div class="map-row ${c.selectedId === o.id ? 'on' : ''}">
+        <button type="button" data-map="z-step" data-dir="1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach vorne" title="Nach vorne">↑</button>
+        <button type="button" data-map="z-step" data-dir="-1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach hinten" title="Nach hinten">↓</button>
+        <button type="button" data-map="select-obj" data-id="${c.esc(o.id)}" data-layer="${o.layer}"><span>${c.esc(o.label)}</span></button>
+        <span class="map-note">${layerLabel[o.layer] || o.layer}</span>
+        <button type="button" class="btn" data-map="del" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Löschen">✕</button>
+      </div>`).join('')
+    : '';
   const face = c.thumb ? `<img src="${c.esc(c.thumb)}" alt="">` : mapIcon();
   const curFid = String(c.currentFolderId || '');
   const folderOpts = `<option value="" ${curFid === '' ? 'selected' : ''}>Hauptebene (Kein Ordner)</option>`
     + (c.folderOptions || []).map((f) => `<option value="${c.esc(f.id)}" ${curFid === f.id ? 'selected' : ''}>${c.esc(f.label)}</option>`).join('');
   const fowMode = s.fowMode === 'static' ? 'static' : (s.fowMode === 'dynamic' ? 'dynamic' : 'off');
   const fowDimPct = Math.max(10, Math.min(95, Math.round((Number(s.fowDimOpacity) || 0.62) * 100)));
-  const fowSec = `<h2>☁️ Fog of War</h2>
-    <label class="map-note">Modus
-      <select id="mapFowMode" class="inp" data-map="fow-mode-sel">
-        <option value="off" ${fowMode === 'off' ? 'selected' : ''}>Aus</option>
-        <option value="static" ${fowMode === 'static' ? 'selected' : ''}>Statisches Fog of War</option>
-        <option value="dynamic" ${fowMode === 'dynamic' ? 'selected' : ''}>Dynamisches Fog of War (Sicht &amp; Wände)</option>
-      </select>
-    </label>
-    ${fowMode === 'dynamic' ? `<label class="map-note map-ruler-thick">Ausgrauen (erkundeter Bereich) <strong id="mapFowDimSetVal">${fowDimPct}%</strong><input type="range" min="10" max="95" step="5" data-map="fow-dim" value="${fowDimPct}" aria-label="Stärke des Ausgrauens für erkundete Bereiche"></label>` : ''}
-    ${fowMode !== 'off' ? `<div class="map-fow-btn-row"><button type="button" class="btn" data-map="fow-cover-all">⬛ Alles verdecken</button><button type="button" class="btn" data-map="fow-reveal-all">☀️ Alles aufdecken</button></div>` : ''}`;
-  return `<div class="map-thumb-edit">${face}<div><p class="map-note">Thumbnail (1:1 Einpassung)</p><button type="button" class="btn" data-map="thumb-pick">Bild wählen</button><button type="button" class="btn" data-map="thumb-clear">Standard-Icon</button></div></div>
-    <label class="map-note">Name <input id="mapName" class="inp" maxlength="48" value="${c.esc(s.name)}"></label>
-    <label class="map-note">Ordner <select id="mapFolderPick" class="inp" data-map="map-folder-pick">${folderOpts}</select></label>
-    <button type="button" class="btn ${s.gridOn ? 'on' : ''}" data-map="grid">${s.gridOn ? 'Raster an' : 'Raster aus'}</button>
-    <label class="map-note">Meter/Zelle <input id="mapMeters" class="inp" inputmode="decimal" value="${String(s.meters).replace('.', ',')}"></label>
-    <label class="map-note">Breite <input id="mapCols" class="inp" inputmode="numeric" value="${s.cols}"></label>
-    <label class="map-note">Höhe <input id="mapRows" class="inp" inputmode="numeric" value="${s.rows}"></label>
-    <label class="map-note">Hintergrund <input id="mapBgColor" type="color" value="${s.bg}"></label>
-    <label class="map-note">Rasterfarbe <input id="mapGridColor" type="color" value="${s.grid}"></label>
+  const fowSec = `<section class="map-gear-sec">
+      <h3 class="map-gear-sec-title">☁️ Fog of War</h3>
+      <label class="map-gear-field">
+        <span class="map-note">Modus</span>
+        <select id="mapFowMode" class="inp" data-map="fow-mode-sel">
+          <option value="off" ${fowMode === 'off' ? 'selected' : ''}>Aus</option>
+          <option value="static" ${fowMode === 'static' ? 'selected' : ''}>Statisches Fog of War</option>
+          <option value="dynamic" ${fowMode === 'dynamic' ? 'selected' : ''}>Dynamisches Fog of War (Sicht &amp; Wände)</option>
+        </select>
+      </label>
+      ${fowMode === 'dynamic' ? `<label class="map-note map-ruler-thick">Ausgrauen (erkundeter Bereich) <strong id="mapFowDimSetVal">${fowDimPct}%</strong><input type="range" min="10" max="95" step="5" data-map="fow-dim" value="${fowDimPct}" aria-label="Stärke des Ausgrauens für erkundete Bereiche"></label>` : ''}
+      ${fowMode !== 'off' ? `<div class="map-fow-btn-row"><button type="button" class="btn" data-map="fow-cover-all">⬛ Alles verdecken</button><button type="button" class="btn" data-map="fow-reveal-all">☀️ Alles aufdecken</button></div>` : ''}
+    </section>`;
+  return `<section class="map-gear-sec">
+      <h3 class="map-gear-sec-title">Allgemein</h3>
+      <div class="map-thumb-edit">
+        ${face}
+        <div class="map-thumb-acts">
+          <p class="map-note">Thumbnail (1:1 Einpassung)</p>
+          <div class="map-thumb-btns">
+            <button type="button" class="btn" data-map="thumb-pick">Bild wählen</button>
+            <button type="button" class="btn" data-map="thumb-clear">Standard-Icon</button>
+          </div>
+        </div>
+      </div>
+      <div class="map-gear-grid-2">
+        <label class="map-gear-field"><span class="map-note">Name</span><input id="mapName" class="inp" maxlength="48" value="${c.esc(s.name)}"></label>
+        <label class="map-gear-field"><span class="map-note">Ordner</span><select id="mapFolderPick" class="inp" data-map="map-folder-pick">${folderOpts}</select></label>
+      </div>
+    </section>
+    <section class="map-gear-sec">
+      <h3 class="map-gear-sec-title">Raster &amp; Spielfläche</h3>
+      <div class="map-gear-grid-top">
+        <button type="button" class="btn map-gear-grid-btn ${s.gridOn ? 'on' : ''}" data-map="grid">${s.gridOn ? '✓ Raster an' : 'Raster aus'}</button>
+        <div class="map-gear-grid-2 map-gear-colors-inline">
+          <label class="map-gear-color-chip"><span>Hintergrund</span><input id="mapBgColor" type="color" value="${s.bg}"></label>
+          <label class="map-gear-color-chip"><span>Rasterfarbe</span><input id="mapGridColor" type="color" value="${s.grid}"></label>
+        </div>
+      </div>
+      <div class="map-gear-grid-3">
+        <label class="map-gear-field"><span class="map-note">Meter / Zelle</span><input id="mapMeters" class="inp" inputmode="decimal" value="${String(s.meters).replace('.', ',')}"></label>
+        <label class="map-gear-field"><span class="map-note">Breite (Zellen)</span><input id="mapCols" class="inp" inputmode="numeric" value="${s.cols}"></label>
+        <label class="map-gear-field"><span class="map-note">Höhe (Zellen)</span><input id="mapRows" class="inp" inputmode="numeric" value="${s.rows}"></label>
+      </div>
+    </section>
     ${fowSec}
-    <h2>Ressourcenfarben</h2><div class="map-color-grid">${colors}</div>
-    <p class="map-note">Wer welche Karte sieht, steht rechts bei den Spielern. „Alle Spieler“ auf eine Karte ziehen ist der Normalfall.</p>
-    <section class="map-sec"><button type="button" class="btn" data-map="obj-folder" aria-expanded="${c.objOpen ? 'true' : 'false'}">${c.objOpen ? '▾' : '▸'} Objekte (${(c.objects || []).length})</button>
-      <div class="map-list" ${c.objOpen ? '' : 'hidden'}>${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div></section>
+    <section class="map-gear-sec">
+      <h3 class="map-gear-sec-title">Ressourcenfarben</h3>
+      <div class="map-gear-res-grid">${colors}</div>
+      <p class="map-note">Wer welche Karte sieht, steht rechts bei den Spielern. „Alle Spieler“ auf eine Karte ziehen ist der Normalfall.</p>
+    </section>
+    <section class="map-gear-sec map-gear-obj-sec">
+      <button type="button" class="btn map-obj-toggle ${c.objOpen ? 'open' : ''}" data-map="obj-folder" aria-expanded="${c.objOpen ? 'true' : 'false'}">
+        <span class="map-obj-chev" aria-hidden="true">${c.objOpen ? '▾' : '▸'}</span>
+        <span class="map-obj-lbl">Objekte</span>
+        <span class="map-fld-cnt">${objList.length}</span>
+      </button>
+      ${c.objOpen ? `<div class="map-list map-gear-obj-list">${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div>` : ''}
+    </section>
     <div class="map-gear-actions">
       <button type="button" class="btn" data-map="dup-map">📋 Karte duplizieren</button>
       <button type="button" class="btn btn-reset" data-map="del-map">Karte löschen</button>

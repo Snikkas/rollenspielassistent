@@ -2492,20 +2492,27 @@ async function sendMapPresence(op = 'ping', { keepalive = false } = {}) {
     }
   } catch (e) {}
 }
-function fillGear() {
+function fillGear({ force = false } = {}) {
   const dlg = $('mapGearDlg');
   if (!dlg) return;
   const open = Boolean(canControl() && M.deckGear && M.deckGear === M.mapId && M.scene);
-  if (!open) { dlg.hidden = true; dlg.innerHTML = ''; dlg.dataset.sig = ''; return; }
+  if (!open) {
+    dlg.hidden = true;
+    dlg.innerHTML = '';
+    dlg.dataset.sig = '';
+    M.objOpen = false;
+    M.gearScroll = 0;
+    return;
+  }
   const active = document.activeElement;
-  if (active && dlg.contains(active) && active.matches('input,textarea,select')) return;
+  if (!force && active && dlg.contains(active) && active.matches('input,textarea,select')) return;
   const maps = M.index?.maps || [];
   const folders = mapFoldersList();
   const meta = buildFolderMeta(folders, maps);
   const current = maps.find((m) => m.id === M.mapId);
   const g = gridSpec();
   const curFid = (current?.folderId && meta.byId.has(current.folderId)) ? current.folderId : '';
-  const html = `<div class="map-gear-head"><h2>${esc(current?.name || 'Karte')}</h2><button type="button" class="btn" data-map="gear-close" aria-label="Schließen">✕</button></div>` + mapSettingsMarkup({
+  const html = `<div class="map-gear-head"><h2>${esc(current?.name || 'Karte')}</h2><button type="button" class="btn map-marker-x" data-map="gear-close" aria-label="Schließen">✕</button></div><div class="map-gear-body">${mapSettingsMarkup({
     esc,
     settings: { name: current?.name || '', gridOn: Boolean(M.scene?.settings?.gridOn), meters: g.meters, cols: g.cols, rows: g.rows, bg: g.bg, grid: g.grid, fowMode: fowModeNow(), fowDimOpacity: fowDimOpacityNow() },
     resColors: M.index?.resColors || {},
@@ -2516,11 +2523,18 @@ function fillGear() {
     thumb: current?.thumbId ? (M.images.get(current.thumbId) || '') : '',
     folderOptions: meta.folderOptions,
     currentFolderId: curFid
-  });
-  if (dlg.dataset.sig === html && !dlg.hidden) return;
+  })}</div>`;
+  if (!force && dlg.dataset.sig === html && !dlg.hidden) return;
+  const prevBody = dlg.querySelector('.map-gear-body');
+  const savedScroll = prevBody ? prevBody.scrollTop : (M.gearScroll || 0);
   dlg.dataset.sig = html;
   dlg.hidden = false;
   dlg.innerHTML = html;
+  const nextBody = dlg.querySelector('.map-gear-body');
+  if (nextBody) {
+    nextBody.scrollTop = savedScroll;
+    M.gearScroll = savedScroll;
+  }
 }
 function fillTokOptDlg({ force = false } = {}) {
   const dlg = $('mapTokOptDlg');
@@ -3797,7 +3811,7 @@ async function saveSettings(partial) {
   fillWorld();
   const dlg = $('mapGearDlg');
   if (dlg) dlg.dataset.sig = '';
-  fillGear();
+  fillGear({ force: Boolean(partial && (partial.fowMode !== undefined || partial.gridOn !== undefined)) });
   const side = $('mapSide');
   if (side) side.dataset.sig = '';
   fillSide();
@@ -6807,7 +6821,7 @@ function onClick(e) {
     M.objOpen = !M.objOpen;
     const dlg = $('mapGearDlg');
     if (dlg) dlg.dataset.sig = '';
-    fillGear();
+    fillGear({ force: true });
     const side = $('mapSide');
     if (side) side.dataset.sig = '';
     fillSide();
@@ -6824,7 +6838,7 @@ function onClick(e) {
     fillWorld();
     const dlg = $('mapGearDlg');
     if (dlg) dlg.dataset.sig = '';
-    fillGear();
+    fillGear({ force: true });
     const side = $('mapSide');
     if (side) side.dataset.sig = '';
     fillSide();
