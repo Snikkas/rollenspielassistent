@@ -788,18 +788,22 @@ export function calculateCombatDamage(hitOrIdx = 0){
   const rawPowerMeta = activePower ? getPowerActionRollMeta(activePower, null, S, pwRollIdx) : null;
   const powerMeta = (rawPowerMeta && rawPowerMeta.enabled && rawPowerMeta.dealsEgDmg) ? rawPowerMeta : null;
   const allowWeapon = !powerMeta || powerMeta.useWeapon;
-  const rawWeapon = (!isLob && allowWeapon && COMBAT.weaponId) ? (S.weapons || []).find(w => w.id === COMBAT.weaponId) : null;
-  const rawShield = (!isLob && allowWeapon && !rawWeapon && COMBAT.shieldId) ? (S.armors || []).find(a => a.id === COMBAT.shieldId && isArmorShield(a)) : null;
+  const effHitWpId = hit.weaponId || COMBAT.weaponId;
+  const effHitShId = hit.shieldId || COMBAT.shieldId;
+  const effHitAmmoId = hit.ammoId || COMBAT.ammoId;
+  const effHitAttrKey = hit.attrKey || COMBAT.attrKey;
+  const rawWeapon = (!isLob && allowWeapon && effHitWpId) ? (S.weapons || []).find(w => w.id === effHitWpId) : null;
+  const rawShield = (!isLob && allowWeapon && !rawWeapon && effHitShId) ? (S.armors || []).find(a => a.id === effHitShId && isArmorShield(a)) : null;
   const rawAtkItem = rawWeapon || rawShield;
   const weaponApplies = rawAtkItem ? doesWeaponApplyToPool(rawAtkItem, pool, 'Trefferwurf') : false;
   const weapon = (rawWeapon && weaponApplies) ? rawWeapon : null;
   const atkShield = (rawShield && weaponApplies) ? rawShield : null;
   const atkItem = weapon || atkShield;
   const ammo = (!isLob && weapon && weapon.wType === 'ranged')
-    ? (COMBAT.ammoId ? (S.ammos || []).find(a => a.id === COMBAT.ammoId) : getEffectiveWeaponAmmo(weapon, S))
+    ? (effHitAmmoId ? (S.ammos || []).find(a => a.id === effHitAmmoId) : getEffectiveWeaponAmmo(weapon, S))
     : null;
   const tags = getWeaponAllTags(atkItem, ammo);
-  const opts = getCombatDamageOptions({ powerMeta, weapon, atkShield, ammo, attrKey: COMBAT.attrKey, tags, pool, extraSelectedKey: hit.dmgType, extraSelectedKeys: hit.dmgTypes });
+  const opts = getCombatDamageOptions({ powerMeta, weapon, atkShield, ammo, attrKey: effHitAttrKey, tags, pool, extraSelectedKey: hit.dmgType, extraSelectedKeys: hit.dmgTypes });
   const { selOpt, selectedKeys } = buildEffectiveCombatDmgOpt(hit, opts);
 
   const targetSheet = resolveCombatTargetSheet(COMBAT.targetCharId);
@@ -2709,14 +2713,15 @@ export async function applyCombinedCombatDamageDirectly(){
 export function spendCombatAmmo(hitIdx = 0){
   if(isLobbyNeutralDice()) return;
   const hitEntry = getCombatHit(hitIdx);
-  const weapon = COMBAT.weaponId ? (S.weapons || []).find(w => w.id === COMBAT.weaponId) : null;
+  const effWpId = hitEntry?.weaponId || COMBAT.weaponId;
+  const weapon = effWpId ? (S.weapons || []).find(w => w.id === effWpId) : null;
   if(weapon && hasActiveMagazines(weapon)){
     fireWeaponMagazineShot(weapon.id, { fromCombat: true });
     hitEntry.ammoSpent = true;
     syncLegacyCombatFields();
     return;
   }
-  const ammoId = COMBAT.ammoId || weapon?.ammoId || '';
+  const ammoId = hitEntry?.ammoId || COMBAT.ammoId || weapon?.ammoId || '';
   if(!ammoId) return;
   const am = (S.ammos || []).find(a => a.id === ammoId);
   if(!am) return;
@@ -3091,13 +3096,19 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
     <button type="button" data-action="combat-post-feed" ${hiAttr} class="btn ${hitEntry.posted ? 'btn-ok' : 'btn-pri'} w-full py-1.5 px-3 text-xs font-black">${hitEntry.posted ? '✓ Im Live-Feed gepostet (erneut senden)' : (isMulti ? `📡 Treffer #${hitEntry.rollIdx || (hitIdx + 1)} in Live-Feed posten` : '📡 Schaden in Live-Feed posten')}</button>
   `;
 
-  if(!isMulti) return { calc, html: bodyInner };
+  const handPill = hitEntry.handLabel
+    ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500/20 text-amber-200 border border-amber-400/45 shrink-0">${esc(hitEntry.handLabel)}</span>`
+    : '';
+  if(!isMulti){
+    const singleHandBar = handPill ? `<div class="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold text-amber-200">${handPill}<span class="truncate">${esc(calc.weaponName || '')}</span></div>` : '';
+    return { calc, html: singleHandBar + bodyInner };
+  }
 
   const rollLbl = hitEntry.rollVal ? `Wurf ${hitEntry.rollVal}` : '';
   const hitHdr = `<div class="flex items-center justify-between gap-2 min-w-0">
     <button type="button" data-action="combat-hit-toggle-collapse" ${hiAttr} class="flex flex-wrap items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer">
       <span class="text-xs font-black text-rose-400 w-3 shrink-0">${hitEntry.collapsed ? '▸' : '▾'}</span>
-      <span class="text-xs font-black text-rose-200">Treffer #${hitEntry.rollIdx || (hitIdx + 1)}</span>
+      ${handPill || `<span class="text-xs font-black text-rose-200">Treffer #${hitEntry.rollIdx || (hitIdx + 1)}</span>`}
       <span class="px-1.5 py-0.2 rounded text-[10px] font-black shrink-0 ${pMeta.badgeCls}">${pMeta.icon} ${pMeta.label}</span>
       ${rollLbl ? `<span class="text-[10px] font-bold t-mut tabular">(${rollLbl} • ${calc.eg} EG)</span>` : ''}
       ${!noZonePool && hitEntry.isBlocked ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500/25 text-amber-200 border border-amber-400/50 shrink-0">🛡️ GEBLOCKT (3 EG)</span>` : ''}
@@ -3162,7 +3173,7 @@ export function renderCombatDamageBox(){
       ${lpHitCnt > 0 ? `<button type="button" data-action="combat-roll-all-hz" class="btn py-1 px-2.5 text-[11px] font-extrabold border-amber-400/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25">🎯 ${lpHitCnt === 1 ? 'LP-Zone würfeln' : `Alle ${lpHitCnt} LP-Zonen würfeln`}</button>` : ''}
     </div>
     <div class="flex flex-wrap gap-1 text-[10px] font-bold">
-      ${calcs.map((c, i) => `<span class="px-1.5 py-0.5 rounded border ${c.isCrit ? 'border-amber-400/70 bg-amber-500/20 text-amber-200' : 'bdr-line bg-black/30'}">#${c.hit.rollIdx || (i + 1)}: ${esc(c.fullZoneName)} → <strong class="text-rose-300">${c.finalDmg} ${c.poolLbl}</strong>${c.isCrit ? ' ★' : ''}</span>`).join('')}
+      ${calcs.map((c, i) => `<span class="px-1.5 py-0.5 rounded border ${c.isCrit ? 'border-amber-400/70 bg-amber-500/20 text-amber-200' : 'bdr-line bg-black/30'}">${c.hit.handLabel ? esc(c.hit.handLabel) : `#${c.hit.rollIdx || (i + 1)}`}: ${esc(c.fullZoneName)} → <strong class="text-rose-300">${c.finalDmg} ${c.poolLbl}</strong>${c.isCrit ? ' ★' : ''}</span>`).join('')}
     </div>
     <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10">
       ${COMBAT.targetCharId ? `<button type="button" data-action="combat-send-combined-offer" ${sumDmg <= 0 ? 'disabled' : ''} class="btn flex-1 py-1.5 px-2.5 text-xs font-black border-rose-400/60 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30">${targetIsEnemy ? '💥 Gesamt an SL senden' : '💥 Gesamt an Ziel senden'}</button>` : ''}
@@ -3194,13 +3205,17 @@ export function addParallelPoolToCombatHit(hitIdx = 0, requestedPool = ''){
   const pwRollIdx = Math.max(0, toInt(COMBAT.powerRollIdx, 0));
   const rawPowerMeta = activePower ? getPowerActionRollMeta(activePower, null, S, pwRollIdx) : null;
   const powerMeta = (rawPowerMeta && rawPowerMeta.enabled && rawPowerMeta.dealsEgDmg) ? rawPowerMeta : null;
-  const weapon = (!isLob && COMBAT.weaponId) ? (S.weapons || []).find(w => w.id === COMBAT.weaponId) : null;
-  const atkShield = (!isLob && !weapon && COMBAT.shieldId) ? (S.armors || []).find(a => a.id === COMBAT.shieldId && isArmorShield(a)) : null;
+  const effWpId = base.weaponId || COMBAT.weaponId;
+  const effShId = base.shieldId || COMBAT.shieldId;
+  const effAmmoId = base.ammoId || COMBAT.ammoId;
+  const effAttrKey = base.attrKey || COMBAT.attrKey;
+  const weapon = (!isLob && effWpId) ? (S.weapons || []).find(w => w.id === effWpId) : null;
+  const atkShield = (!isLob && !weapon && effShId) ? (S.armors || []).find(a => a.id === effShId && isArmorShield(a)) : null;
   const ammo = (!isLob && weapon && weapon.wType === 'ranged')
-    ? (COMBAT.ammoId ? (S.ammos || []).find(a => a.id === COMBAT.ammoId) : getEffectiveWeaponAmmo(weapon, S))
+    ? (effAmmoId ? (S.ammos || []).find(a => a.id === effAmmoId) : getEffectiveWeaponAmmo(weapon, S))
     : null;
   const tags = getWeaponAllTags(weapon || atkShield, ammo);
-  const opts = getCombatDamageOptions({ powerMeta, weapon, atkShield, ammo, attrKey: COMBAT.attrKey, tags, pool: otherPool });
+  const opts = getCombatDamageOptions({ powerMeta, weapon, atkShield, ammo, attrKey: effAttrKey, tags, pool: otherPool });
   const otherMeta = getCombatPoolMeta(otherPool);
   let defKeys = [];
   if(otherMeta.isStamina){
@@ -3332,4 +3347,69 @@ export async function applyAllMultiTargetDamageDirectly(attackerName = ''){
   else toast('ℹ️ Alle getroffenen Ziele wurden bereits abgezogen oder haben 0 Endschaden.');
   return appliedCount;
 }
+
+export function initCombatFromDualWieldRolls({ hands = [], attackerName = '' } = {}){
+  const list = Array.isArray(hands) ? hands.filter(h => h && h.weapon && h.roll && (h.roll.ok || h.roll.isBlocked)) : [];
+  if(!list.length){
+    resetCombatState();
+    return [];
+  }
+  const savedD = {
+    weaponId: D.weaponId,
+    shieldId: D.shieldId,
+    attrKey: D.attrKey,
+    atkPool: D.atkPool,
+    wRollCat: D.wRollCat
+  };
+  const mergedHits = [];
+  let baseCombatSnap = null;
+  try{
+    list.forEach((hand, idx) => {
+      D.weaponId = hand.weapon.id;
+      D.shieldId = null;
+      D.wRollCat = 'Trefferwurf';
+      D.attrKey = hand.attrKey || '';
+      D.atkPool = normDmgPool(hand.atkPool || hand.weapon.dmgPool);
+      const handHits = initCombatFromRoll({
+        T: hand.T,
+        res: [hand.roll],
+        attackerName,
+        skipAutoStatusSync: false,
+        skipSelfStatusSync: idx > 0
+      }) || [];
+      if(handHits.length){
+        if(!baseCombatSnap) baseCombatSnap = snapshotCombatState();
+        const wpName = String(hand.weapon.name || '').trim() || getWeaponSubtype(hand.weapon.wType).label;
+        const ammoId = COMBAT.ammoId || null;
+        handHits.forEach(hh => {
+          mergedHits.push({
+            ...clone(hh),
+            rollIdx: hand.handIdx || (idx + 1),
+            weaponId: hand.weapon.id,
+            shieldId: null,
+            ammoId,
+            attrKey: hand.attrKey || COMBAT.attrKey || '',
+            handLabel: `${hand.handLabel || (idx === 0 ? '🖐️ Haupthand' : '🤚 Nebenhand')} · ${wpName}`
+          });
+        });
+      }
+    });
+  }finally{
+    Object.assign(D, savedD);
+  }
+  if(!mergedHits.length || !baseCombatSnap){
+    resetCombatState();
+    return [];
+  }
+  restoreCombatSnapshot(baseCombatSnap);
+  COMBAT.hits = mergedHits;
+  COMBAT.active = true;
+  COMBAT.hitOk = true;
+  if(mergedHits[0]?.weaponId) COMBAT.weaponId = mergedHits[0].weaponId;
+  if(mergedHits[0]?.ammoId !== undefined) COMBAT.ammoId = mergedHits[0].ammoId;
+  if(mergedHits[0]?.attrKey) COMBAT.attrKey = mergedHits[0].attrKey;
+  syncLegacyCombatFields();
+  return COMBAT.hits;
+}
+
 

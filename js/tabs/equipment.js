@@ -1299,7 +1299,7 @@ export function renderWeaponCard(w,idx,len){
     :(rngEffDmgLbl?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-amber-400/50 bg-amber-500/15 text-amber-200 font-extrabold" data-tip="${normDmgType(effAmmo?.dmgType)?'Schadenstyp vorgegeben durch aktive Munition':'Standard-Schadenstyp dieser Fernkampfwaffe'}">💥 ${normDmgType(effAmmo?.dmgType)?'Munition':'Waffe'} → ${esc(rngEffDmgLbl)}</span>`:'');
   const colStyle=w.color?`style="color:${esc(w.color)}"`:'', winStyle=cardColorStyle(w);
   const wRaw=String(w.name||'').trim()||wSub.label;
-  const hdrRollTip=esc(`Trefferwurf mit ${wRaw} starten (Pool: ${wm.attrKey} ${wm.attrVal}${wm.sk?` ${fmtSign(wm.skBonus)}`:''} = ${wm.pool}${dw.isDualWield?`\n⚔️ Mehrhändiger Kampf (${dw.label}): +${dw.dis} Nachteil${dw.dis>1?'e':''}`:''})`);
+  const hdrRollTip=esc(`Trefferwurf mit ${wRaw} starten (Pool: ${wm.attrKey} ${wm.attrVal}${wm.sk?` ${fmtSign(wm.skBonus)}`:''} = ${wm.pool}${dw.isDualWield?`\n⚔️ Beidhändig bereit (${dw.label}): Einzel ${dw.singleOffhand?'+1N':'0N'} / Beidhändig +${dw.dis}N`:''})`);
   const hdrRow=`<div class="flex items-center gap-1.5 min-w-0">
     <button type="button" data-action="toggle-eqitem-collapse" data-kind="weapon" data-id="${w.id}" data-tip="${w.collapsed?'Waffe ausklappen':'Waffe einklappen'}" aria-expanded="${!w.collapsed}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${w.collapsed?'▸':'▾'}</button>
     <span draggable="true" data-drag-eqitem="weapon:${w.id}" data-tip="Ziehen zum Sortieren" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
@@ -1371,7 +1371,7 @@ export function renderWeaponCard(w,idx,len){
         <button type="button" data-action="open-wp-skill-picker" data-id="${w.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-bold tabular flex items-center justify-between gap-2 text-left cursor-pointer hover:border-sky-400/70"><span class="truncate">${wm.sk?`${esc(wm.sk.name||'Unbenannt')} (${fmtSign(wm.skBonus)})`:'— Keine (+0) —'}</span><span class="t-mut text-[10px] shrink-0">▾</span></button>
       </div>
     </div>
-    ${dw.isDualWield?`<div class="px-2.5 py-1.5 rounded-lg border border-rose-400/45 bg-rose-500/10 text-[11px] font-extrabold text-rose-200 flex flex-wrap items-center justify-between gap-1.5"><span>⚔️ Mehrhändiger Kampf aktiv: <strong>${dw.label} (+${dw.dis} Nachteil${dw.dis>1?'e':''} auf Trefferwürfe)</strong></span><span class="text-[10px] opacity-80">2+ einhändige Waffen angelegt</span></div>`:''}
+    ${dw.isDualWield?`<div class="px-2.5 py-1.5 rounded-lg border border-sky-400/45 bg-sky-500/10 text-[11px] font-bold text-sky-200 flex flex-wrap items-center justify-between gap-1.5"><span>⚔️ Beidhändiger Kampf bereit: <strong>${dw.label}</strong> <span class="opacity-85">(Einzelangriff ${dw.singleOffhand?'+1N':'0N'} · Beidhändig HH +1N / NH +2N)</span></span><span class="text-[10px] opacity-80">${dw.isSplitDouble?'Tag „Beidhändig“':'2+ einhändige Waffen angelegt'}</span></div>`:''}
     <div class="p-2.5 rounded-xl border bdr-acc bg-acc-soft/25 flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-1.5 text-xs font-bold t-mut tabular min-w-0">
         <span>Pool: <strong class="text-acc">${wm.attrKey} ${wm.attrVal}${wm.sk?` ${fmtSign(wm.skBonus)}`:''} = ${wm.pool}</strong></span>
@@ -2145,7 +2145,7 @@ function renderWeaponCompactTile(w, M){
   const colStyle=w.color?`style="color:${esc(w.color)}"`:'', winStyle=cardColorStyle(w);
   const wName=String(w.name||'').trim()||wSub.label;
   const rollLabel=`${wm.attrKey}${wm.sk?` + ${wm.sk.name}`:''}`;
-  const rollTip=esc(`Trefferwurf mit ${wName}\nPool: ${wm.attrKey} ${wm.attrVal}${wm.sk?` ${fmtSign(wm.skBonus)} (${wm.sk.name})`:''} = ${wm.pool}${dw.isDualWield?`\n⚔️ Mehrhändig (${dw.label}): +${dw.dis}N`:''}`);
+  const rollTip=esc(`Trefferwurf mit ${wName}\nPool: ${wm.attrKey} ${wm.attrVal}${wm.sk?` ${fmtSign(wm.skBonus)} (${wm.sk.name})`:''} = ${wm.pool}${dw.isDualWield?`\n⚔️ Beidhändig bereit (${dw.label}): Einzel ${dw.singleOffhand?'+1N':'0N'} / Beidhändig +${dw.dis}N`:''}`);
   const colBtn=`<button type="button" data-action="toggle-eqitem-collapse" data-kind="weapon" data-id="${w.id}" data-tip="${col?'Waffe ausklappen':'Waffe einklappen'}" aria-expanded="${!col}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0">${col?'▸':'▾'}</button>`;
   const eqBtn=`<button type="button" data-action="toggle-wp-eq" data-id="${w.id}" data-tip="${isEq?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0 ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓':'○'}</button>`;
   if(col){

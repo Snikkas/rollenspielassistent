@@ -22,13 +22,13 @@ import {
   noteRollStats, noteDamageDealt, noteDamageTaken, noteCharRest
 } from './account.js';
 import {
-  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents, ensureOppConfig, getActiveMultiFocusId, syncDFromOppConfig, syncFocusedOppConfigFromD, setOppConfig, focusMultiOpp, applyOppConfigToAllTargets, renderMultiRollCardHtml, focusMultiRollOutcome
+  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, executeDualWieldSingleHand, swapDualWieldHands, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents, ensureOppConfig, getActiveMultiFocusId, syncDFromOppConfig, syncFocusedOppConfigFromD, setOppConfig, focusMultiOpp, applyOppConfigToAllTargets, renderMultiRollCardHtml, focusMultiRollOutcome
 } from './dice.js';
 import {
   renderDuelBanner
 } from './duel.js';
 import {
-  normCombatPool, initCombatFromRoll, resetCombatState, snapshotCombatState, restoreCombatSnapshot, canDirectApplyCombatDamage, sendAllMultiTargetDamageOffers, applyAllMultiTargetDamageDirectly, mutateCombatHit, addParallelPoolToCombatHit, rollCombatHitZone, rollAllCombatHitZones, rollCombatSubHitZone, publishCombatDamageToFeed, publishAllCombatDamageToFeed, renderCombatDamageBox, sendCombatDamageOffer, sendCombinedCombatDamageOffer, applyCombatDamageDirectly, applyCombinedCombatDamageDirectly, applyCombatStatusesDirectly, rollCombatHitSaveTest, spendCombatAmmo, handleCombatLiveEvent, acceptCombatDamageOffer, declineCombatDamageOffer, resolveCombatTargetSheet, resolveBlockZoneForTarget, applyBlockItemZoneToHit
+  normCombatPool, initCombatFromRoll, initCombatFromDualWieldRolls, resetCombatState, snapshotCombatState, restoreCombatSnapshot, canDirectApplyCombatDamage, sendAllMultiTargetDamageOffers, applyAllMultiTargetDamageDirectly, mutateCombatHit, addParallelPoolToCombatHit, rollCombatHitZone, rollAllCombatHitZones, rollCombatSubHitZone, publishCombatDamageToFeed, publishAllCombatDamageToFeed, renderCombatDamageBox, sendCombatDamageOffer, sendCombinedCombatDamageOffer, applyCombatDamageDirectly, applyCombinedCombatDamageDirectly, applyCombatStatusesDirectly, rollCombatHitSaveTest, spendCombatAmmo, handleCombatLiveEvent, acceptCombatDamageOffer, declineCombatDamageOffer, resolveCombatTargetSheet, resolveBlockZoneForTarget, applyBlockItemZoneToHit
 } from './combat.js';
 import {
   ensureWeaponMagCfg, purgeDeletedAmmoFromMagazines, toggleWeaponMagazines, toggleWeaponMagAutoSync, setWeaponMagDefaultCap, setWeaponMagCount, addWeaponMagazine, deleteWeaponMagazine, selectWeaponActiveMag, reloadWeaponMagazine, fireWeaponMagazineShot, stepMagazineCount, fillMagazine, fillAllWeaponMagazines, emptyMagazine, syncWeaponAmmoExactFromMags, clearMagSlotOverrides, openMagDefaultAmmoPicker, openMagSlotAmmoPicker, syncAmmoTotalsFromMagazines
@@ -2193,23 +2193,59 @@ document.addEventListener('click',async e=>{
     }
     case 'dice-roll-all-power-tests': executeAllPowerTests(); break;
     case 'dice-roll-dual-wield': executeDualWieldBothRolls(); break;
+    case 'dice-roll-dw-single': executeDualWieldSingleHand(el.dataset.hand || 'main'); break;
+    case 'dice-dw-swap-hands': swapDualWieldHands(); break;
     case 'combat-roll-save-test': rollCombatHitSaveTest(toInt(el.dataset.hidx,0), el.dataset.specid||'__all__'); break;
     case 'dice-clear-power': selectDicePower('__none__'); break;
     case 'set-dice-dw-ovr': {
-      const ovr=['auto','off','main','offhand'].includes(el.dataset.ovr)?el.dataset.ovr:'auto';
+      const ovr=['auto','off','single_offhand','both','main','offhand'].includes(el.dataset.ovr)?el.dataset.ovr:'off';
       D.dualWieldOvr=ovr;
+      const r=applyDiceAutoAdvDis(false);
+      // Clamp manual adj so a previous negative disAdj never sticks when disabling dual-wield
+      D.advAdj=Math.max(-r.autoAdv,toInt(D.advAdj,0));
+      D.disAdj=Math.max(-r.autoDis,toInt(D.disAdj,0));
       applyDiceAutoAdvDis(false);
       renderDice();
       break;
     }
+    case 'dice-dw-hand-vn': {
+      const isOff=el.dataset.hand==='off';
+      const isDis=el.dataset.kind==='dis';
+      const delta=toInt(el.dataset.d,0);
+      if(delta){
+        const key=isOff?(isDis?'dwOffDisAdj':'dwOffAdvAdj'):(isDis?'dwMainDisAdj':'dwMainAdvAdj');
+        D[key]=Math.max(-10,Math.min(10,toInt(D[key],0)+delta));
+        renderDice();
+      }
+      break;
+    }
+    case 'dice-dw-hand-sit': {
+      const isOff=el.dataset.hand==='off';
+      const sk=String(el.dataset.sit||'').trim();
+      if(sk){
+        if(isOff){ if(!D.dwOffSit) D.dwOffSit={}; D.dwOffSit[sk]=!D.dwOffSit[sk]; }
+        else { if(!D.dwMainSit) D.dwMainSit={}; D.dwMainSit[sk]=!D.dwMainSit[sk]; }
+        renderDice();
+      }
+      break;
+    }
     case 'dice-switch-dw-weapon': {
       const wid=String(el.dataset.id||'').trim();
-      if(wid) selectDiceWeapon(wid);
+      if(wid){
+        const keepDw=Boolean(D.dualWieldOvr&&D.dualWieldOvr!=='off'&&D.dualWieldOvr!=='single_offhand');
+        selectDiceWeapon(wid,{preserveDualWield:keepDw});
+      }
       break;
     }
     case 'set-dice-wcat': {
       const wc=el.dataset.wcat||'Normaler Test';
       D.wRollCat=wc;D.sitActive={};
+      if(wc!=='Trefferwurf'){
+        D.dualWieldOvr='off';
+      }else if(D.weaponId){
+        const curWp=(S.weapons||[]).find(w=>w&&w.id===D.weaponId);
+        if(curWp&&curWp.hand==='off'&&D.dualWieldOvr==='off') D.dualWieldOvr='single_offhand';
+      }
       if(wc==='Normaler Test'||wc==='Ausweichen'){
         D.wpEditOpen=false;
       }else if(wc==='Parieren'&&D.shieldId){
@@ -3760,7 +3796,7 @@ document.addEventListener('click',async e=>{
       if(w&&(h==='main'||h==='off'||h==='both'||h==='none')){
         if(w.hand===h){
           w.hand='';
-          if(h==='both'||h==='none') w.grip='';
+          w.grip='';
         }else{
           w.hand=h;
           w.grip=h==='both'?'2h':(h==='none'?'':'1h');
@@ -8851,6 +8887,15 @@ document.addEventListener('change',e=>{
     if(f==='weaponId'){D.oppWeaponId=el.value;D.oppSitActive={};syncFocusedOppConfigFromD();applyDiceAutoAdvDis(false);renderDice();return;}
     if(f==='skillId'){D.oppSkillId=el.value;D.oppSitActive={};syncFocusedOppConfigFromD();applyDiceAutoAdvDis(false);renderDice();return;}
   }
+  if(el.dataset.diceDw){
+    const f=el.dataset.diceDw;
+    if(f==='offWeaponId'){
+      D.dwOffWeaponId=String(el.value||'').trim();
+      D.dwOffSit={};
+      renderDice();
+      return;
+    }
+  }
   if(el.dataset.wpmagCfg){
     const [wid,f]=el.dataset.wpmagCfg.split(':');
     if(f==='count') setWeaponMagCount(wid,el.value);
@@ -10958,6 +11003,7 @@ registerHooks({
   updatePwDynPreviewDOM,
   renderDuelBanner,
   initCombatFromRoll,
+  initCombatFromDualWieldRolls,
   resetCombatState,
   snapshotCombatState,
   restoreCombatSnapshot,
