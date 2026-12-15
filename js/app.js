@@ -176,7 +176,7 @@ function renderAll(userSave=true){
 function renderFxPrompt(){let mount=$('fxPromptMount');if(!mount){mount=document.createElement('div');mount.id='fxPromptMount';document.body.appendChild(mount);}mount.innerHTML=renderFxPromptHtml();}
 
 const updateCalcDOM=()=>syncLiveCalculations();
-function syncLiveCalculations(deferSave=false){
+function syncLiveCalculations(deferSave=false, opts={}){
   if(!UI.inHome&&!UI.inLobby) syncActiveFormSnapshot(S);
   const P=calcProg(), M=calcActiveMods();
   const hp=$('hdrPills'); if(hp) hp.innerHTML=buildHdrPillsHtml(P);
@@ -199,6 +199,7 @@ function syncLiveCalculations(deferSave=false){
     const lpTip=buildSecTip('lp',M), mlpTip=buildSecTip('mlp',M), iniTip=buildSecTip('ini',M), apTip=buildSecTip('ap',M), mapTip=buildSecTip('map',M), cresTip=buildSecTip('cres',M), bstTip=buildSecTip('bst',M);
     const lpBase=getLpBase(), lpMax=getLpMax(M), lpDiff=lpMax-lpBase, lm=$('val_lpMax');
     if($('inp_lpCurrent')&&document.activeElement!==$('inp_lpCurrent'))$('inp_lpCurrent').value=S.secondary.lpCurrent;
+    if($('val_compact_lp_max'))$('val_compact_lp_max').textContent=lpMax;
     if(lm){if(document.activeElement!==lm)lm.value=lpMax;lm.dataset.tip=lpTip;}
     if($('inp_lpMod')&&document.activeElement!==$('inp_lpMod'))$('inp_lpMod').value=S.secondary.lpMod;
     if($('val_lpMaxEff')){$('val_lpMaxEff').textContent=`(${lpBase})`;$('val_lpMaxEff').dataset.tip=lpTip;$('val_lpMaxEff').classList.toggle('hidden',!lpDiff);}
@@ -206,6 +207,7 @@ function syncLiveCalculations(deferSave=false){
     if($('tip_val_lpMax_hdr'))$('tip_val_lpMax_hdr').dataset.tip=lpTip;
     const mlpBase=getMlpBase(), mlpMax=getMlpMax(M), mlpDiff=mlpMax-mlpBase, mm=$('val_mlpMax');
     if($('inp_mlpCurrent')&&document.activeElement!==$('inp_mlpCurrent'))$('inp_mlpCurrent').value=S.secondary.mlpCurrent;
+    if($('val_compact_mlp_max'))$('val_compact_mlp_max').textContent=mlpMax;
     if(mm){if(document.activeElement!==mm)mm.value=mlpMax;mm.dataset.tip=mlpTip;}
     if($('inp_mlpMod')&&document.activeElement!==$('inp_mlpMod'))$('inp_mlpMod').value=S.secondary.mlpMod;
     if($('val_mlpMaxEff')){$('val_mlpMaxEff').textContent=`(${mlpBase})`;$('val_mlpMaxEff').dataset.tip=mlpTip;$('val_mlpMaxEff').classList.toggle('hidden',!mlpDiff);}
@@ -219,17 +221,23 @@ function syncLiveCalculations(deferSave=false){
     if($('tip_ini_hdr'))$('tip_ini_hdr').dataset.tip=iniTip;
     if(is) is.textContent=`${getAttrTot('WA',M)} (WA) − ${getAttrTot('IN',M)} (IN)${S.secondary.iniMod||M.ini?` + (${toInt(S.secondary.iniMod)+M.ini})`:''} = ${ini}`;
     const apBase=getApBase(), apMax=getApMax(M);
+    if($('inp_apCurrent')&&document.activeElement!==$('inp_apCurrent'))$('inp_apCurrent').value=S.secondary.apCurrent;
+    if($('val_compact_ap_max'))$('val_compact_ap_max').textContent=apMax;
     if($('inp_apMax')){if(document.activeElement!==$('inp_apMax'))$('inp_apMax').value=apMax;$('inp_apMax').dataset.tip=apTip;}
     if($('tip_apMax_hdr'))$('tip_apMax_hdr').dataset.tip=apTip;
     if($('chip_apMax'))$('chip_apMax').innerHTML=modChip(M.apMax);
     if($('val_apMaxEff')){$('val_apMaxEff').textContent=`(${apBase})`;$('val_apMaxEff').dataset.tip=apTip;$('val_apMaxEff').classList.toggle('hidden',!M.apMax);}
     const mapBase=getMapBase(), mapMax=getMapMax(M);
+    if($('inp_mapCurrent')&&document.activeElement!==$('inp_mapCurrent'))$('inp_mapCurrent').value=S.secondary.mapCurrent;
+    if($('val_compact_map_max'))$('val_compact_map_max').textContent=mapMax;
     if($('inp_mapMax')){if(document.activeElement!==$('inp_mapMax'))$('inp_mapMax').value=mapMax;$('inp_mapMax').dataset.tip=mapTip;}
     if($('tip_mapMax_hdr'))$('tip_mapMax_hdr').dataset.tip=mapTip;
     if($('chip_mapMax'))$('chip_mapMax').innerHTML=modChip(M.mapMax);
     if($('val_mapMaxEff')){$('val_mapMaxEff').textContent=`(${mapBase})`;$('val_mapMaxEff').dataset.tip=mapTip;$('val_mapMaxEff').classList.toggle('hidden',!M.mapMax);}
     const cresBase=getCresBase(), cresMax=getCresMax(M);
     if($('cresNameInp'))$('cresNameInp').dataset.tip=cresTip;
+    if($('inp_cresCurrent')&&document.activeElement!==$('inp_cresCurrent'))$('inp_cresCurrent').value=S.customRes?.current??0;
+    if($('val_compact_cres_max'))$('val_compact_cres_max').textContent=cresMax;
     if($('inp_cresMax')){if(document.activeElement!==$('inp_cresMax'))$('inp_cresMax').value=cresMax;$('inp_cresMax').dataset.tip=cresTip;}
     if($('chip_cresMax'))$('chip_cresMax').innerHTML=modChip(M.cresMax);
     if($('val_cresMaxEff')){$('val_cresMaxEff').textContent=`(${cresBase})`;$('val_cresMaxEff').dataset.tip=cresTip;$('val_cresMaxEff').classList.toggle('hidden',!M.cresMax);}
@@ -237,6 +245,7 @@ function syncLiveCalculations(deferSave=false){
       const exKey='ex_'+ex.id,exBase=getExtraSecBase(ex),exEff=M.extraSec?.[ex.id]||0,exMax=exBase+exEff,exTip=buildSecTip(exKey,M);
       if($(`exName_${ex.id}`))$(`exName_${ex.id}`).dataset.tip=exTip;
       if($(`inp_ex_${ex.id}_cur`)&&document.activeElement!==$(`inp_ex_${ex.id}_cur`))$(`inp_ex_${ex.id}_cur`).value=ex.current;
+      if($(`val_compact_ex_${ex.id}_max`))$(`val_compact_ex_${ex.id}_max`).textContent=exMax;
       if($(`inp_ex_${ex.id}_max`)){if(document.activeElement!==$(`inp_ex_${ex.id}_max`))$(`inp_ex_${ex.id}_max`).value=exMax;$(`inp_ex_${ex.id}_max`).dataset.tip=exTip;}
       if($(`chip_ex_${ex.id}Max`))$(`chip_ex_${ex.id}Max`).innerHTML=modChip(exEff);
       if($(`val_ex_${ex.id}_eff`)){$(`val_ex_${ex.id}_eff`).textContent=`(${exBase})`;$(`val_ex_${ex.id}_eff`).dataset.tip=exTip;$(`val_ex_${ex.id}_eff`).classList.toggle('hidden',!exEff);}
@@ -380,7 +389,9 @@ function syncLiveCalculations(deferSave=false){
     else{const dT=calcThreshold();if($('diceAdvDisBox'))$('diceAdvDisBox').innerHTML=buildAdvDisInnerHtml(dT);if($('diceThBox'))$('diceThBox').innerHTML=buildThresholdInnerHtml(dT);}
   }
   syncOwnCharToInitiative();
-  if(deferSave) saveSoon(); else save();
+  if(!opts?.skipSave){
+    if(deferSave) saveSoon(); else save();
+  }
 }
 
 document.addEventListener('click',async e=>{
@@ -927,7 +938,7 @@ document.addEventListener('click',async e=>{
       const det=[entry.dmgType,entry.location,entry.source].filter(Boolean).join(' • ');
       logChron(`${isT?'🧠':'🩸'} ${sevTxt} eingetragen${det?` (${det})`:''}${entry.note?` — ${entry.note.slice(0,90)}`:''}.`);
       UI.woundDraft={open:false,kind:entry.kind,severity:'light',dmgType:'',location:'',source:'',note:''};
-      save(); renderMain();
+      save(); broadcastSheetResources(S,{force:true}); renderMain();
       toast(`${isT?'🧠':'🩸'} ${sevTxt} hinzugefügt.`);
       break;
     }
@@ -949,7 +960,7 @@ document.addEventListener('click',async e=>{
       const isT=hit.kind==='trauma';
       const det=[hit.dmgType,hit.location,hit.source].filter(Boolean).join(' • ');
       logChron(`🩹 ${isT?'Trauma':'Verwundung'} entfernt${det?` (${det})`:''}.`);
-      save(); renderMain();
+      save(); broadcastSheetResources(S,{force:true}); renderMain();
       toast(`🩹 ${isT?'Trauma':'Verwundung'} entfernt.`);
       break;
     }
@@ -1255,7 +1266,7 @@ document.addEventListener('click',async e=>{
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
       if(S.statusEffects[k]){
         withPoolSync(()=>{if(fld==='stat')S.statusEffects[k].statOvr='';else if(fld==='adv')S.statusEffects[k].advOvr='';});
-        syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); save();
+        syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
       }
       break;
     }
@@ -1505,6 +1516,7 @@ document.addEventListener('click',async e=>{
       UI.statusExtOpen=true;
       invalidateModsCache();
       renderAll();
+      broadcastSheetStatuses(S);
       toast(`✓ Statuseffekt „${def.name}“ gespeichert!`);
       break;
     }
@@ -1556,7 +1568,7 @@ document.addEventListener('click',async e=>{
       if(S.statusEffects[key]){
         withPoolSync(()=>{ S.statusEffects[key].rulesPaused=!S.statusEffects[key].rulesPaused; });
         invalidateModsCache();
-        syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); save();
+        syncLiveCalculations(); renderMain(); renderHeader(); renderDice(); broadcastSheetStatuses(S); save();
         toast(S.statusEffects[key].rulesPaused?'⏸ Systemische Bausteine pausiert (rein visuell)':'▶ Systemische Bausteine wieder aktiv');
       }
       break;
@@ -1567,7 +1579,7 @@ document.addEventListener('click',async e=>{
       if(!S.statusEffects[key]&&findStatusDef(key,S)) S.statusEffects[key]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
       if(S.statusEffects[key]){
         S.statusEffects[key].failCount=Math.max(0,toInt(S.statusEffects[key].failCount,0)+d);
-        renderMain(); save();
+        renderMain(); broadcastSheetStatuses(S); save();
       }
       break;
     }
@@ -1718,7 +1730,7 @@ document.addEventListener('click',async e=>{
           toast(`🔒 ${cap.reserved} ${getResLabel(rKey)} reserviert (max. ${cap.effMax}/${cap.fullMax}) – zum Freigeben Reservierung aufheben.`);
         }
       }
-      S.secondary[f]=next; renderMain(); save(); break;
+      S.secondary[f]=next; renderMain(); broadcastSheetResources(S,{force:true}); syncOwnCharToInitiative(); save(); break;
     }
     case 'cres-step': {
       const d=Number(el.dataset.delta);
@@ -1730,7 +1742,7 @@ document.addEventListener('click',async e=>{
           toast(`🔒 ${cap.reserved} ${getResLabel('cres')} reserviert (max. ${cap.effMax}/${cap.fullMax}) – zum Freigeben Reservierung aufheben.`);
         }
       }
-      S.customRes.current=next; renderMain(); save(); break;
+      S.customRes.current=next; renderMain(); broadcastSheetResources(S,{force:true}); syncOwnCharToInitiative(); save(); break;
     }
     case 'add-extra-sec': if(!Array.isArray(S.extraSecList))S.extraSecList=[]; S.extraSecList.push(makeExtraSec(S.extraSecList.length+1)); renderMain(); save(); toast('Sekundärattribut hinzugefügt'); break;
     case 'ask-del-extra-sec': UI.confirmDelExSecId=el.dataset.id; renderMain(); break;
@@ -1760,7 +1772,7 @@ document.addEventListener('click',async e=>{
             toast(`🔒 ${cap.reserved} ${getResLabel(rKey)} reserviert (max. ${cap.effMax}/${cap.fullMax}) – zum Freigeben Reservierung aufheben.`);
           }
         }
-        ex.current=next; renderMain(); save();
+        ex.current=next; renderMain(); broadcastSheetResources(S,{force:true}); syncOwnCharToInitiative(); save();
       }
       break;
     }

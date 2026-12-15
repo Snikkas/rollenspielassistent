@@ -1,7 +1,7 @@
 import { $, esc, toInt, uid, safeStorageSet, warnCatch, setPageFavicon } from './utils.js';
- import { CLOUD, S, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
+ import { CLOUD, S, UI, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
 import { isCharLobbyVisible } from './account.js';
- import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers } from './cloud.js';
+ import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, setLiveRtcRelay, handleIncomingDicePayload, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers } from './cloud.js';
  import { compressImg } from './modals.js';
 import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml } from './map-face.js';
  import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine, setDiceChatListener } from './map-chat.js';
@@ -779,10 +779,10 @@ function tokenBarsList(t) {
   return Array.isArray(t?.bars) ? t.bars : ['lp', 'mlp'];
 }
 function extraBars(id) {
-  const own = S.charId === id && S.secondary;
   const ch = charRow(id);
-  const sheet = own ? S : getCachedForeignSheet(id);
-  if (!own && Array.isArray(ch?.extraBars) && ch.extraBars.length) {
+  const ownActiveSheet = Boolean(!UI.mapOpen && UI.sheetLoaded && S.charId === id && S.secondary);
+  const sheet = ownActiveSheet ? S : (getCachedForeignSheet(id) || (S.charId === id ? S : null));
+  if (!ownActiveSheet && Array.isArray(ch?.extraBars) && ch.extraBars.length) {
     return ch.extraBars.map((x) => ({
       id: String(x.id || ''),
       name: String(x.name || x.id || ''),
@@ -808,14 +808,16 @@ function extraBars(id) {
 }
 function barInfo(charId, key) {
   const ch = charRow(charId);
-  const own = S.charId === charId && S.secondary;
-  const sheet = own ? S : getCachedForeignSheet(charId);
+  const ownActiveSheet = Boolean(!UI.mapOpen && UI.sheetLoaded && S.charId === charId && S.secondary);
+  const sheet = ownActiveSheet ? S : (getCachedForeignSheet(charId) || (S.charId === charId ? S : null));
   if (CORE[key]) {
     const curKey = key + 'Current';
     const maxKey = key + 'Max';
-    const current = own ? toInt(S.secondary[curKey], toInt(ch?.[curKey], 0)) : toInt(ch?.[curKey], 0);
+    const current = ownActiveSheet
+      ? toInt(S.secondary[curKey], toInt(ch?.[curKey], 0))
+      : (ch && ch[curKey] !== undefined && ch[curKey] !== null ? toInt(ch[curKey], 0) : toInt(sheet?.secondary?.[curKey], 0));
     let rawMax = toInt(ch?.[maxKey], 0);
-    if ((own || rawMax <= 0) && sheet?.attributes) {
+    if ((ownActiveSheet || rawMax <= 0) && sheet?.attributes) {
       try {
         if (key === 'lp') rawMax = getLpMax(null, sheet);
         else if (key === 'mlp') rawMax = getMlpMax(null, sheet);
@@ -1301,14 +1303,23 @@ function tokenBadgesHtml(t) {
   const parts = [];
   const statuses = t.unlinked ? [] : tokenActiveStatuses(t.charId);
   statuses.forEach((st) => {
-    const def = STATUS_DEFS.find((d) => d.k === st.k);
-    if (!def) return;
+    if (!st || !st.k) return;
     const stacks = Math.max(1, toInt(st.stacks, 1));
-    const cat = def.extended ? 'ext' : (def.positive ? 'pos' : 'neg');
-    const title = `${def.l}${stacks > 1 ? ` (×${stacks})` : ''}`;
-    const hasCustom = Boolean(CUSTOM_ICONS?.icons && CUSTOM_ICONS.icons['status_' + def.k]);
-    const ico = renderSystemIconHtml('status_' + def.k, hasCustom ? 'map-tok-badge-img' : 'map-tok-badge-svg');
-    parts.push(`<span class="map-tok-badge status ${cat}${hasCustom ? ' has-img' : ''}" title="${esc(title)}">${ico}${stacks > 1 ? `<em class="map-tok-badge-stk">${stacks}</em>` : ''}</span>`);
+    const def = STATUS_DEFS.find((d) => d.k === st.k);
+    if (def) {
+      const cat = def.extended ? 'ext' : (def.positive ? 'pos' : 'neg');
+      const title = `${def.l}${stacks > 1 ? ` (×${stacks})` : ''}`;
+      const hasCustom = Boolean(CUSTOM_ICONS?.icons && CUSTOM_ICONS.icons['status_' + def.k]);
+      const ico = renderSystemIconHtml('status_' + def.k, hasCustom ? 'map-tok-badge-img' : 'map-tok-badge-svg');
+      parts.push(`<span class="map-tok-badge status ${cat}${hasCustom ? ' has-img' : ''}" title="${esc(title)}">${ico}${stacks > 1 ? `<em class="map-tok-badge-stk">${stacks}</em>` : ''}</span>`);
+      return;
+    }
+    const custName = String(st.name || st.k).trim();
+    const custIcon = String(st.icon || '✦').trim().slice(0, 4) || '✦';
+    const cat = st.isPos ? 'pos' : 'neg';
+    const colStyle = hexOk(st.color) ? ` style="border-color:${esc(st.color)};color:${esc(st.color)}"` : '';
+    const title = `${custName}${stacks > 1 ? ` (×${stacks})` : ''}`;
+    parts.push(`<span class="map-tok-badge status ${cat} custom"${colStyle} title="${esc(title)}"><span class="map-tok-badge-txt" aria-hidden="true">${esc(custIcon)}</span>${stacks > 1 ? `<em class="map-tok-badge-stk">${stacks}</em>` : ''}</span>`);
   });
   const rawIds = Array.isArray(t.markers) ? t.markers : [];
   if (rawIds.length) {
@@ -5438,10 +5449,12 @@ async function applyPip(id, key, delta) {
   if (!hit || !Number.isFinite(delta) || !delta) return;
   if (hit.kind === 'token' && !canControlToken(hit.obj)) { toast('Keine Kontrolle über dieses Token.'); return; }
   if (hit.obj.charId && !hit.obj.unlinked) {
-    const deltas = key === 'cres' ? { cres: delta } : { [key + 'Current']: delta };
+    const deltas = CORE[key]
+      ? { [key + 'Current']: delta }
+      : (key === 'cres' ? { cres: delta } : { extra: { [key]: delta } });
     const data = await applyCloudResourceDelta(hit.obj.charId, deltas, 'Karte');
     if (!data?.ok) toast(data?.error || 'Nicht gespeichert.');
-    else fillWorld();
+    else refreshBars();
     return;
   }
   const curInfo = tokenBarInfo(hit.obj, key);
@@ -5452,8 +5465,9 @@ async function applyPip(id, key, delta) {
     hit.obj.maxValues[key] = toInt(curInfo.rawMax, 0);
   }
   hit.obj.seq = (hit.obj.seq || 0) + 1;
+  refreshBars();
   await commit({ kind: 'putToken', layer: hit.layer, token: hit.obj });
-  fillWorld();
+  refreshBars();
 }
 
 function hitAt(world) {
@@ -8199,8 +8213,36 @@ function applyIncrementalMapOp(op, rev, senderKey) {
     const found = findObj(op.layer || 'play', op.id);
     if (!found || found.kind !== 'token') return false;
     found.obj.vision = normalizeVision(op.vision);
+    found.obj.seq = toInt(found.obj.seq, 0) + 1;
     renderFowAndVisibility({ stampExplored: true });
     if (M.selectedId === op.id) { M.gearDirty = true; syncPop(); }
+    advanceSceneRevIfConsecutive(op.layer || 'play', rev);
+    return true;
+  }
+  if (op.kind === 'putToken' && op.token && op.token.id) {
+    const bag = M.scene?.layers?.[op.layer || 'play'];
+    if (!bag) return false;
+    const list = bag.tokens || (bag.tokens = []);
+    const idx = list.findIndex((t) => t && t.id === op.token.id);
+    const nextTok = { ...op.token };
+    if (idx >= 0) {
+      if (toInt(nextTok.seq, 0) < toInt(list[idx].seq, 0)) {
+        nextTok.seq = toInt(list[idx].seq, 0) + 1;
+      }
+      list[idx] = nextTok;
+      const el = mount?.querySelector(`.map-hit[data-id="${cssEsc(nextTok.id)}"][data-layer="${op.layer || 'play'}"]`);
+      if (el) {
+        el.outerHTML = tokenHtml(nextTok, op.layer || 'play');
+      } else {
+        fillWorld();
+      }
+    } else {
+      list.push(nextTok);
+      fillWorld();
+    }
+    refreshBars();
+    if (M.selectedId === nextTok.id) { M.gearDirty = true; syncPop(); }
+    renderFowAndVisibility({ stampExplored: false });
     advanceSceneRevIfConsecutive(op.layer || 'play', rev);
     return true;
   }
@@ -8340,6 +8382,7 @@ function handleLiveMapOp(msg) {
       if (rad > 0) found.obj.auraRadius = rad;
       else delete found.obj.auraRadius;
       found.obj.auraColor = hexOk(op.auraColor) ? op.auraColor : '#38bdf8';
+      found.obj.seq = toInt(found.obj.seq, 0) + 1;
       refreshBars();
       if (M.selectedId === op.id) { M.gearDirty = true; syncPop(); }
       advanceSceneRevIfConsecutive(op.layer, msg.rev);
@@ -8355,6 +8398,7 @@ function handleLiveMapOp(msg) {
       const mks = Array.isArray(op.markers) ? op.markers : [];
       if (mks.length) found.obj.markers = mks;
       else delete found.obj.markers;
+      found.obj.seq = toInt(found.obj.seq, 0) + 1;
       refreshBars();
       fillMarkerDlg();
       if (M.selectedId === op.id) { M.gearDirty = true; syncPop(); }
@@ -8375,7 +8419,20 @@ function onLive(msg) {
         if (msg.secondary[k] !== undefined && msg.secondary[k] !== null) li[k] = msg.secondary[k];
       });
     }
-    if (li && Array.isArray(msg.extraBars)) li.extraBars = msg.extraBars;
+    if (li && Array.isArray(msg.extraBars)) {
+      li.extraBars = msg.extraBars;
+    } else if (li && Array.isArray(li.extraBars)) {
+      if (msg.secondary?.cres !== undefined) {
+        const crBar = li.extraBars.find((b) => b && b.id === 'cres');
+        if (crBar) crBar.current = toInt(msg.secondary.cres, crBar.current);
+      }
+      if (msg.extra && typeof msg.extra === 'object') {
+        Object.entries(msg.extra).forEach(([exId, val]) => {
+          const eb = li.extraBars.find((b) => b && String(b.id) === String(exId));
+          if (eb) eb.current = toInt(val, eb.current);
+        });
+      }
+    }
     if (li && Array.isArray(msg.activeStatuses)) li.activeStatuses = msg.activeStatuses;
     refreshBars();
     return;
@@ -8446,7 +8503,7 @@ function refreshBars() {
     const auraWrap = el.querySelector('.map-tok-aura-wrap');
     if (auraWrap) auraWrap.innerHTML = tokenAuraHtml(found.obj);
     const box = el.querySelector('.map-tok-bars');
-    if (box) box.innerHTML = barsHtml(found.obj.charId, bars);
+    if (box) box.innerHTML = tokenBarsHtml(found.obj, bars);
     const badges = el.querySelector('.map-tok-badges');
     if (badges) badges.innerHTML = tokenBadgesHtml(found.obj);
     const ov = el.querySelector('.map-tok-overlay');
@@ -9318,8 +9375,10 @@ function ensureCss() {
       if (!pkt || typeof pkt !== 'object') return;
       if (pkt.type === 'map_op') handleLiveMapOp(pkt);
       else if (pkt.type === 'map_watch_seek') handleWatchRtcSeek(pkt);
+      else handleIncomingDicePayload(pkt, true);
     }
   });
+  setLiveRtcRelay((pkt) => sendRtcPacket(pkt, { reliable: true }));
   if (typeof window !== 'undefined') {
     window.__mapSyncStats = () => ({
       rtc: getRtcStats(),

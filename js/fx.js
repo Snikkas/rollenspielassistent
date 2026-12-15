@@ -7,7 +7,7 @@ import {
 import {
   findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods, ensureRestActions, isRestActionItem, consumeRestAction
 } from './calc.js';
-import { applyCloudResourceDelta, applyCloudStatusOps, broadcastSheetStatuses, sendLiveBroadcast, getCachedForeignSheet, publishLiveRoll } from './cloud.js';
+import { applyCloudResourceDelta, applyCloudStatusOps, broadcastSheetResources, broadcastSheetStatuses, sendLiveBroadcast, getCachedForeignSheet, publishLiveRoll } from './cloud.js';
 
 export const DUR_MODES = [
   { k:'phaseEnd', l:'Bis Phasenende' },
@@ -784,6 +784,7 @@ export function runCustomStatusTriggers(eventName, sheet = S, { forceManual = fa
   if(changed){
     invalidateModsCache(sheet);
     if(sheet === S){
+      broadcastSheetResources(sheet, { force: true });
       broadcastSheetStatuses(sheet);
       hooks.syncOwnCharToInitiative?.(sheet);
     }

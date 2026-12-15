@@ -1,4 +1,4 @@
-import { json, openStore, int, loadRegistry } from "../lib/shared.mjs";
+import { json, corsHeaders, openStore, int, loadRegistry } from "../lib/shared.mjs";
 
 const REGISTRY_ID = "_lobby_meta_registry_";
 const ALLOWED_DELTA_KEYS = ["lpCurrent", "mlpCurrent", "apCurrent", "mapCurrent"];
@@ -143,10 +143,26 @@ function buildExtraBars(d) {
 function buildActiveStatuses(d) {
   const se = d && d.statusEffects && typeof d.statusEffects === "object" ? d.statusEffects : null;
   if (!se) return Array.isArray(d?._summary?.activeStatuses) ? d._summary.activeStatuses : [];
+  const customByKey = new Map();
+  if (Array.isArray(d?.customStatusDefs)) {
+    for (const cd of d.customStatusDefs) {
+      if (cd && cd.k) customByKey.set(String(cd.k), cd);
+    }
+  }
   const out = [];
   for (const [k, v] of Object.entries(se)) {
     if (v && v.active) {
-      out.push({ k: String(k).slice(0, 64), stacks: Math.max(1, toIntSafe(v.stacks, 1)) });
+      const key = String(k).slice(0, 64);
+      const item = { k: key, stacks: Math.max(1, toIntSafe(v.stacks, 1)) };
+      const cd = customByKey.get(key);
+      if (cd) {
+        item.custom = true;
+        item.name = String(cd.name || key).trim().slice(0, 48);
+        item.icon = String(cd.icon || "✦").trim().slice(0, 8);
+        if (/^#[0-9a-fA-F]{6}$/.test(String(cd.color || ""))) item.color = String(cd.color);
+        item.isPos = Boolean(cd.isPos);
+      }
+      out.push(item);
     }
   }
   return out;
@@ -348,17 +364,68 @@ async function handleDeltaResource(store, body, attempt = 0) {
     if (sheet.chronicleLog.length > 300) sheet.chronicleLog.length = 300;
   }
 
-  const rawAppendWounds = Array.isArray(body?.appendWounds) ? body.appendWounds : [];
+  const evalServerThreshold = (lossAmt, poolKind) => {
+    const amt = Math.max(0, toIntSafe(lossAmt, 0));
+    const th = sheet.thresholds && typeof sheet.thresholds === "object" ? sheet.thresholds : null;
+    if (!amt || !th) return null;
+    const isTrauma = poolKind === "mlp";
+    const heavy = toIntSafe(isTrauma ? th.traumaHeavy : th.woundHeavy, 0);
+    const med = toIntSafe(isTrauma ? th.traumaMedium : th.woundMedium, 0);
+    const light = toIntSafe(isTrauma ? th.traumaLight : th.woundLight, 0);
+    if (heavy > 0 && amt >= heavy) return { kind: isTrauma ? "trauma" : "wound", severity: "heavy" };
+    if (med > 0 && amt >= med) return { kind: isTrauma ? "trauma" : "wound", severity: "medium" };
+    if (light > 0 && amt >= light) return { kind: isTrauma ? "trauma" : "wound", severity: "light" };
+    return null;
+  };
+
+  const rawAppendWounds = Array.isArray(body?.appendWounds) ? [...body.appendWounds] : [];
+  if (body?.autoOverflowWounds !== false) {
+    if (overflow.lpLoss > 0) {
+      const ovTh = evalServerThreshold(overflow.lpLoss, "lp");
+      if (ovTh && !rawAppendWounds.some((w) => w && w.kind !== "trauma" && /überlauf/i.test(String(w.source || "")))) {
+        rawAppendWounds.push({
+          id: "wnd_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          kind: ovTh.kind,
+          severity: ovTh.severity,
+          dmgType: "AP-Überlauf",
+          location: "",
+          source: "AP-Überlauf",
+          dmgAmount: overflow.lpLoss,
+          note: "",
+          auto: true,
+          ts
+        });
+      }
+    }
+    if (overflow.mlpLoss > 0) {
+      const ovTh = evalServerThreshold(overflow.mlpLoss, "mlp");
+      if (ovTh && !rawAppendWounds.some((w) => w && w.kind === "trauma" && /überlauf/i.test(String(w.source || "")))) {
+        rawAppendWounds.push({
+          id: "wnd_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          kind: ovTh.kind,
+          severity: ovTh.severity,
+          dmgType: "mAP-Überlauf",
+          location: "",
+          source: "mAP-Überlauf",
+          dmgAmount: overflow.mlpLoss,
+          note: "",
+          auto: true,
+          ts
+        });
+      }
+    }
+  }
+
+  const addedWounds = [];
   if (rawAppendWounds.length) {
     if (!Array.isArray(sheet.wounds)) sheet.wounds = [];
     const existingIds = new Set(sheet.wounds.map((w) => String(w?.id || "")));
-    const toAdd = [];
     for (const rawW of rawAppendWounds.slice(0, 20)) {
       if (!rawW || typeof rawW !== "object") continue;
       const wid = String(rawW.id || "").trim() || ("wnd_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
       if (existingIds.has(wid)) continue;
       existingIds.add(wid);
-      toAdd.push({
+      addedWounds.push({
         id: wid,
         kind: rawW.kind === "trauma" ? "trauma" : "wound",
         severity: ["light", "medium", "heavy"].includes(String(rawW.severity || "")) ? String(rawW.severity) : "light",
@@ -371,13 +438,18 @@ async function handleDeltaResource(store, body, attempt = 0) {
         ts: String(rawW.ts || "").trim() || ts
       });
     }
-    if (toAdd.length) {
-      sheet.wounds = [...toAdd, ...sheet.wounds].slice(0, 100);
+    if (addedWounds.length) {
+      sheet.wounds = [...addedWounds, ...sheet.wounds].slice(0, 100);
     }
   }
 
+  const nowMs = Date.now();
   if (!sheet._summary || typeof sheet._summary !== "object") sheet._summary = {};
   sheet._summary.updatedAt = ts;
+  sheet._summary.updatedAtMs = nowMs;
+  sheet._livePatchAt = nowMs;
+  sheet._liveResAt = nowMs;
+  if (addedWounds.length) sheet._liveWoundsAt = nowMs;
   delete sheet.cloudPin;
   delete sheet._pinProtected;
   delete sheet._pinVerified;
@@ -397,14 +469,21 @@ async function handleDeltaResource(store, body, attempt = 0) {
     logText,
     secondary: {
       lpCurrent: toIntSafe(sheet.secondary.lpCurrent, 8),
+      lpMax: toIntSafe(sheet._summary?.lpMax, 0) || undefined,
       mlpCurrent: toIntSafe(sheet.secondary.mlpCurrent, 8),
+      mlpMax: toIntSafe(sheet._summary?.mlpMax, 0) || undefined,
       apCurrent: toIntSafe(sheet.secondary.apCurrent, 3),
+      apMax: toIntSafe(sheet._summary?.apMax, 0) || undefined,
       mapCurrent: toIntSafe(sheet.secondary.mapCurrent, 3),
+      mapMax: toIntSafe(sheet._summary?.mapMax, 0) || undefined,
       cres: sheet.customRes ? toIntSafe(sheet.customRes.current, 0) : undefined
     },
     extra: extraOut,
+    extraBars: buildExtraBars(sheet),
     wounds: Array.isArray(sheet.wounds) ? sheet.wounds : [],
-    updatedAt: ts
+    appendedWounds: addedWounds,
+    updatedAt: ts,
+    serverAt: nowMs
   });
 }
 
@@ -521,16 +600,25 @@ async function handleApplyStatus(store, body, attempt = 0) {
 
     // Apply status effect
     const stackable = custDef ? (custDef.stackable !== false) : !["unruhe", "nass", "schock"].includes(k);
-    let reqStacks = stackable ? Math.max(1, toIntSafe(rawOp.stacks, 1)) : 1;
+    const reqStacksRaw = stackable ? Math.max(1, toIntSafe(rawOp.stacks, 1)) : 1;
+    let maxCap = 0;
     if (custDef && custDef.maxStacksExpr && /^\d+$/.test(String(custDef.maxStacksExpr).trim())) {
-      const cap = Math.max(1, toIntSafe(custDef.maxStacksExpr, 999));
-      reqStacks = Math.min(reqStacks, cap);
+      maxCap = Math.max(1, toIntSafe(custDef.maxStacksExpr, 999));
     }
     const iniDir = toIntSafe(rawOp.iniDir, k === "abgelenkt" ? -1 : 1) < 0 ? -1 : 1;
     if (!sheet.statusEffects[k] || typeof sheet.statusEffects[k] !== "object") {
       sheet.statusEffects[k] = { active: false, stacks: 1, iniDir, statOvr: "", advOvr: "", source: "deploy", failCount: 0, rulesPaused: false };
     }
     const stObj = sheet.statusEffects[k];
+    const rawStackMode = String(rawOp.stackMode || "").trim();
+    const stackMode = (rawStackMode === "add" || rawStackMode === "max" || rawStackMode === "set")
+      ? rawStackMode
+      : (custDef ? "add" : "max");
+    const prevStacks = Math.max(1, toIntSafe(stObj.stacks, 1));
+    const baseStacks = stObj.active
+      ? (stackMode === "add" ? prevStacks + reqStacksRaw : stackMode === "max" ? Math.max(prevStacks, reqStacksRaw) : reqStacksRaw)
+      : reqStacksRaw;
+    const reqStacks = !stackable ? 1 : (maxCap ? Math.min(maxCap, Math.max(1, baseStacks)) : Math.max(1, baseStacks));
     stObj.active = true;
     stObj.stacks = reqStacks;
     stObj.source = "deploy";
@@ -563,7 +651,9 @@ async function handleApplyStatus(store, body, attempt = 0) {
 
     if (effDur !== "manual") {
       const fxPowerId = `st:${srcKind}:${srcId}:${k}`;
-      const leftVal = (effDur === "phases" || effDur === "turnEnd" || effDur === "turnStart") ? effN : 1;
+      const leftVal = effDur === "nextOwnTurn"
+        ? 2
+        : ((effDur === "phases" || effDur === "turnEnd" || effDur === "turnStart") ? effN : 1);
       const fxEntry = {
         id: "fx_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
         powerId: fxPowerId,
@@ -599,10 +689,14 @@ async function handleApplyStatus(store, body, attempt = 0) {
     if (sheet.chronicleLog.length > 300) sheet.chronicleLog.length = 300;
   }
 
+  const nowMs = Date.now();
   const activeStatuses = buildActiveStatuses(sheet);
   if (!sheet._summary || typeof sheet._summary !== "object") sheet._summary = {};
   sheet._summary.activeStatuses = activeStatuses;
   sheet._summary.updatedAt = ts;
+  sheet._summary.updatedAtMs = nowMs;
+  sheet._livePatchAt = nowMs;
+  sheet._liveStatusAt = nowMs;
   delete sheet.cloudPin;
   delete sheet._pinProtected;
   delete sheet._pinVerified;
@@ -621,7 +715,8 @@ async function handleApplyStatus(store, body, attempt = 0) {
     activeFx: sheet.activeFx,
     activeStatuses,
     appliedLabels,
-    updatedAt: ts
+    updatedAt: ts,
+    serverAt: nowMs
   });
 }
 
@@ -779,7 +874,7 @@ async function handleSheetPresence(store, body) {
 
 export default async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
+    return new Response(null, { status: 204, headers: corsHeaders(SHEET_METHODS) });
   }
 
   try {
@@ -787,11 +882,34 @@ export default async (req) => {
     const url = new URL(req.url);
     const id = url.searchParams.get("id");
     const wantTrashed = url.searchParams.get("trashed") === "1";
+    const wantMeta = url.searchParams.get("meta") === "1";
 
-    // 1. Einzelnen Charakterbogen abrufen
+    // 1. Einzelnen Charakterbogen (oder leichte Live-Metadaten) abrufen
     if (req.method === "GET" && id) {
       const data = await store.get(id, { type: "json" });
       if (!data) return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
+      if (wantMeta) {
+        const serverAt = Math.max(
+          toIntSafe(data._summary?.updatedAtMs, 0),
+          toIntSafe(data._livePatchAt, 0),
+          toIntSafe(data._liveResAt, 0),
+          toIntSafe(data._liveStatusAt, 0)
+        );
+        return jsonResp({
+          ok: true,
+          id,
+          updatedAt: data._summary?.updatedAt || "",
+          serverAt,
+          liveResAt: toIntSafe(data._liveResAt, 0),
+          liveStatusAt: toIntSafe(data._liveStatusAt, 0),
+          lpCurrent: data.secondary?.lpCurrent ?? 8,
+          mlpCurrent: data.secondary?.mlpCurrent ?? 8,
+          apCurrent: data.secondary?.apCurrent ?? 3,
+          mapCurrent: data.secondary?.mapCurrent ?? 3,
+          extraBars: buildExtraBars(data),
+          activeStatuses: buildActiveStatuses(data)
+        });
+      }
       const safeData = { ...data };
       delete safeData.cloudPin;
       delete safeData._pinProtected;
@@ -872,12 +990,82 @@ export default async (req) => {
         return await handleSheetPresence(store, body);
       }
       const charId = String(body.charId || "").trim() || "char_" + Date.now();
+      const baseServerAt = toIntSafe(body._baseServerAt, 0);
+      const localResEditedAt = toIntSafe(body._localResEditedAt, 0);
+      const localStatusEditedAt = toIntSafe(body._localStatusEditedAt, 0);
+      delete body._baseServerAt;
+      delete body._localResEditedAt;
+      delete body._localStatusEditedAt;
       delete body.cloudPin;
       delete body._pinProtected;
       delete body._pinVerified;
       body.charId = charId;
+
+      let mergedRemote = null;
+      if (baseServerAt > 0 && !charId.startsWith("_")) {
+        try {
+          const existing = await store.get(charId, { type: "json" });
+          if (existing && typeof existing === "object") {
+            const srvResAt = toIntSafe(existing._liveResAt, 0);
+            const srvStatusAt = toIntSafe(existing._liveStatusAt, 0);
+            if (srvResAt > baseServerAt && localResEditedAt <= srvResAt) {
+              if (existing.secondary && typeof existing.secondary === "object") {
+                if (!body.secondary || typeof body.secondary !== "object") body.secondary = {};
+                for (const k of ALLOWED_DELTA_KEYS) {
+                  if (existing.secondary[k] !== undefined) body.secondary[k] = existing.secondary[k];
+                }
+              }
+              if (existing.customRes && body.customRes && existing.customRes.current !== undefined) {
+                body.customRes.current = existing.customRes.current;
+              }
+              if (Array.isArray(existing.extraSecList) && Array.isArray(body.extraSecList)) {
+                const srvCurById = new Map(existing.extraSecList.filter((x) => x && x.id).map((x) => [String(x.id), x.current]));
+                body.extraSecList.forEach((row) => {
+                  if (row && row.id && srvCurById.has(String(row.id))) row.current = srvCurById.get(String(row.id));
+                });
+              }
+              if (Array.isArray(existing.wounds) && existing.wounds.length) {
+                const curW = Array.isArray(body.wounds) ? body.wounds : [];
+                const seenIds = new Set(curW.map((w) => String(w?.id || "")));
+                const missing = existing.wounds.filter((w) => w && w.id && !seenIds.has(String(w.id)));
+                if (missing.length) body.wounds = [...missing, ...curW].slice(0, 100);
+              }
+              mergedRemote = mergedRemote || {};
+              mergedRemote.secondary = body.secondary;
+              mergedRemote.customRes = body.customRes;
+              mergedRemote.extraSecList = body.extraSecList;
+              mergedRemote.wounds = body.wounds;
+              body._liveResAt = srvResAt;
+            }
+            if (srvStatusAt > baseServerAt && localStatusEditedAt <= srvStatusAt) {
+              if (existing.statusEffects && typeof existing.statusEffects === "object") {
+                body.statusEffects = existing.statusEffects;
+              }
+              if (Array.isArray(existing.customStatusDefs)) {
+                body.customStatusDefs = existing.customStatusDefs;
+              }
+              if (Array.isArray(existing.activeFx)) {
+                body.activeFx = existing.activeFx;
+              }
+              mergedRemote = mergedRemote || {};
+              mergedRemote.statusEffects = body.statusEffects;
+              mergedRemote.customStatusDefs = body.customStatusDefs;
+              mergedRemote.activeFx = body.activeFx;
+              body._liveStatusAt = srvStatusAt;
+            }
+          }
+        } catch (err) {
+          console.warn("Merge-Check beim Voll-Speichern fehlgeschlagen:", charId, err);
+        }
+      }
+
+      const nowMs = Date.now();
+      if (!body._summary || typeof body._summary !== "object") body._summary = {};
+      body._summary.activeStatuses = buildActiveStatuses(body);
+      body._summary.updatedAtMs = nowMs;
+      body._livePatchAt = Math.max(nowMs, toIntSafe(body._liveResAt, 0), toIntSafe(body._liveStatusAt, 0));
       await store.setJSON(charId, body);
-      return jsonResp({ ok: true, id: charId });
+      return jsonResp({ ok: true, id: charId, serverAt: body._livePatchAt, ...(mergedRemote ? { mergedRemote } : {}) });
     }
 
     // 6. Charakterbogen in den Papierkorb verschieben (Soft-Delete als sicherer Standard)

@@ -14,11 +14,31 @@ export function getSheetActiveStatuses(sheet=S){
   const se=sheet&&sheet.statusEffects&&typeof sheet.statusEffects==='object'?sheet.statusEffects:null;
   if(!se) return [];
   const out=[];
+  const seen=new Set();
   STATUS_DEFS.forEach(def=>{
     const st=se[def.k];
     if(st&&st.active){
+      seen.add(def.k);
       const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
       out.push({k:def.k,stacks});
+    }
+  });
+  const custDefs=Array.isArray(sheet?.customStatusDefs)?sheet.customStatusDefs:[];
+  custDefs.forEach(cd=>{
+    if(!cd||!cd.k||seen.has(cd.k)) return;
+    const st=se[cd.k];
+    if(st&&st.active){
+      seen.add(cd.k);
+      const stacks=cd.stackable===false?1:Math.max(1,toInt(st.stacks,1));
+      out.push({
+        k:String(cd.k).slice(0,64),
+        stacks,
+        custom:true,
+        name:String(cd.name||cd.k).trim().slice(0,48),
+        icon:String(cd.icon||'✦').trim().slice(0,8),
+        color:/^#[0-9a-fA-F]{6}$/.test(String(cd.color||''))?String(cd.color):'',
+        isPos:Boolean(cd.isPos)
+      });
     }
   });
   return out;

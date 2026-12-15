@@ -819,7 +819,7 @@ export function tplAttributes(){
         <button type="button" data-action="${stepAct}" ${stepAttrs} data-delta="-1" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">−</button>
         <div class="flex items-baseline justify-center gap-0.5 min-w-0 flex-1">
           <input ${curAttr} type="text" inputmode="numeric" value="${esc(curVal)}" class="inp !py-0.5 !px-1 w-11 text-center text-sm font-black"/>
-          ${maxVal!==null?`<span class="text-xs font-bold t-mut">/</span><span class="text-sm font-black" style="color:${esc(col)}">${esc(maxVal)}</span>`:''}
+          ${maxVal!==null?`<span class="text-xs font-bold t-mut">/</span><span id="val_compact_${esc(key)}_max" class="text-sm font-black" style="color:${esc(col)}">${esc(maxVal)}</span>`:''}
         </div>
         <button type="button" data-action="${stepAct}" ${stepAttrs} data-delta="1" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">+</button>
       </div>

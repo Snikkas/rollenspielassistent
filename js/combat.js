@@ -14,7 +14,7 @@ import {
   calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal, evalDynamicFormula, getStatusDamageMods, getArmorTagProtBonus
 } from './calc.js';
 import {
-  getCachedForeignSheet, publishLiveRoll, sendLiveBroadcast, applyCloudResourceDelta, applyCloudStatusOps, isSecretRollActive
+  getCachedForeignSheet, publishLiveRoll, sendLiveBroadcast, applyCloudResourceDelta, applyCloudStatusOps, broadcastSheetResources, broadcastSheetStatuses, isSecretRollActive
 } from './cloud.js';
 import {
   getActiveDiceCampaignId, isLobbyNeutralDice, rollW100, renderDice, getEffectiveDiceWeaponId, getEffectiveDiceShieldId, getEffectiveDicePower, doesWeaponApplyToPool
@@ -2086,7 +2086,9 @@ export async function acceptCombatDamageOffer(offerId){
     }
     logChron(logText);
     save();
-    hooks.syncLiveCalculations?.(false);
+    broadcastSheetResources(S, { force: true });
+    if(checkedStatuses.length) broadcastSheetStatuses(S);
+    hooks.syncLiveCalculations?.(false, { skipSave: true });
     hooks.renderMain?.();
   }else{
     if(amt > 0){
