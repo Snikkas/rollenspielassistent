@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, findStatusDef, describeArmorTagModsShort, S, D, UI
+  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, findStatusDef, describeArmorTagModsShort, getBaseFormAttributes, getBaseFormSkills, getBaseFormPowers, isPowerAvailableInActiveForm, S, D, UI
 } from './state.js';
 import {
   getEffectiveWeaponAmmo
@@ -986,6 +986,7 @@ export function calcActiveMods(sheet=S){
   const cnLow=cresName(target).toLowerCase();
   const proc=(it,isAug)=>{
     if(it.applyMods===false) return;
+    if(!isPowerAvailableInActiveForm(it,target,isAug)) return;
     const srcNm=String(it.name||'').trim()||(isAug?'Unbenanntes Augment':'Unbenannte Kraft'),srcKd=isAug?'Augment':'Kraft';
     parseSitTokens(it.effects,target).forEach(st=>{if(st.val)M.customSit.push({...st,srcName:srcNm,srcKind:srcKd,srcId:it.id||''});});
     const arToks=parseZoneArmorTokens(it.effects);
@@ -2145,21 +2146,153 @@ export function getMentalArmorSummary(M=null,sheet=S){
   let equipSum=0;
   (target.armors||[]).forEach(ar=>{
     if(!ar||ar.equipped===false||isArmorShield(ar)) return;
-    const v=evalEqStatVal(ar.mentalProt,mods,target).val;
+    const baseV=evalEqStatVal(ar.mentalProt,mods,target).val;
+    const tagB=getArmorTagProtBonus(ar,null,'mlp',target);
+    const v=baseV+tagB.spec;
     if(!v) return;
     equipSum+=v;
-    equipPieces.push({id:ar.id,name:String(ar.name||'').trim()||'Rüstung',val:v});
+    equipPieces.push({id:ar.id,name:String(ar.name||'').trim()||'Rüstung',val:v,tagNotes:tagB.notes});
   });
   const modSum=toInt(mods?.mentalArmor,0);
   const modSources=Array.isArray(mods?.src?.mentalArmor)?mods.src.mentalArmor:[];
   const total=Math.max(0,equipSum+modSum);
-  const lines=[`Mentale Rüstungspunkte (mRP) Gesamt: ${total}`];
-  equipPieces.forEach(p=>lines.push(`• Ausrüstung: ${p.name} (${fmtSign(p.val)})`));
-  modSources.forEach(s=>lines.push(`• ${s.kind}: ${s.name} (${fmtSign(s.val)})`));
+  const lines=[`Mentale Rüstungspunkte (mRP) Gesamt: ${total} (immer global für Geist/Seele – ohne Trefferzonen)`];
+  equipPieces.forEach(p=>lines.push(`• Rüstung: ${p.name} (${fmtSign(p.val)} mRP${p.tagNotes?.length?` • ${p.tagNotes.join(', ')}`:''})`));
+  modSources.forEach(s=>lines.push(`• ${s.kind}: ${s.name} (${fmtSign(s.val)} mRP)`));
   if(!equipPieces.length&&!modSources.length){
-    lines.push('• Keine mentalen Rüstungspunkte aktiv (über Rüstungen in Tab 5 oder Kräfte/Augmente [+X mRP] konfigurierbar)');
+    lines.push('• Keine mentalen Rüstungspunkte aktiv (über Rüstungen in Tab 4 oder Kräfte/Augmente [+X mRP] konfigurierbar)');
   }
   return {total,equipSum,modSum,equipPieces,modSources,tip:lines.join('\n')};
+}
+
+export function getArmorPieceEffectiveGrp(ar,M=null,sheet=S){
+  const target=sheet||S;
+  const mods=M||calcActiveMods(target);
+  if(!ar) return {base:0,tag:0,total:0,notes:[]};
+  const base=evalEqStatVal(ar.grp,mods,target).val;
+  const tagB=getArmorTagProtBonus(ar,null,'lp',target);
+  return {base,tag:tagB.grp,total:base+tagB.grp,notes:tagB.notes};
+}
+
+export function getZoneGrpSummary(zoneName,subZoneName='',M=null,sheet=S){
+  const target=sheet||S;
+  const mods=M||calcActiveMods(target);
+  const znClean=String(zoneName||'').trim();
+  const znLow=znClean.toLowerCase();
+  const subClean=String(subZoneName||'').trim();
+  const subLow=subClean.toLowerCase();
+  const entries=[];
+  const subOnlyEntries=[];
+  let equipGrp=0, modGrp=0;
+
+  if(znLow){
+    (target.armors||[]).forEach(ar=>{
+      if(!ar||ar.equipped===false||isArmorShield(ar)) return;
+      const gInfo=getArmorPieceEffectiveGrp(ar,mods,target);
+      if(!gInfo.total) return;
+      const rawZones=(Array.isArray(ar.zones)?ar.zones:[]).map(z=>String(z||'').trim()).filter(Boolean);
+      const zLowList=rawZones.map(z=>z.toLowerCase());
+      const arName=String(ar.name||'').trim()||'Rüstung';
+      const coversFull=zLowList.includes(znLow);
+      if(subLow){
+        const coversSub=zLowList.some(z=>z===`${znLow}: ${subLow}`||z===`${znLow}:${subLow}`||z===subLow);
+        if(!coversFull&&!coversSub) return;
+        equipGrp+=gInfo.total;
+        entries.push({srcKind:'Rüstung',srcName:arName,val:gInfo.total,matchType:coversFull?'full':'sub',notes:gInfo.notes});
+      }else{
+        if(coversFull){
+          equipGrp+=gInfo.total;
+          entries.push({srcKind:'Rüstung',srcName:arName,val:gInfo.total,matchType:'full',notes:gInfo.notes});
+        }else{
+          const matchedSubs=rawZones.filter(z=>{
+            const zl=z.toLowerCase();
+            return zl.startsWith(`${znLow}:`)&&zl.slice(znLow.length+1).trim().length>0;
+          }).map(z=>z.slice(znClean.length+1).trim());
+          if(matchedSubs.length){
+            subOnlyEntries.push({srcKind:'Rüstung',srcName:arName,val:gInfo.total,subs:matchedSubs,notes:gInfo.notes});
+          }
+        }
+      }
+    });
+
+    const zMod=getZoneArmorModEntries(mods,znClean,subClean);
+    zMod.entries.forEach(ze=>{
+      modGrp+=ze.val;
+      entries.push({srcKind:ze.srcKind||'Kraft',srcName:ze.srcName||'Effekt',val:ze.val,matchType:ze.matchType||'full',notes:[]});
+    });
+
+    if(!subLow){
+      const rawZoneMods=Array.isArray(mods?.zoneArmor)?mods.zoneArmor:[];
+      rawZoneMods.forEach(entry=>{
+        if(!entry||!entry.val||!Array.isArray(entry.zones)) return;
+        const zLowList=entry.zones.map(z=>String(z||'').trim().toLowerCase());
+        if(zLowList.includes(znLow)) return;
+        const matchedSubs=entry.zones.filter(z=>{
+          const zl=String(z||'').trim().toLowerCase();
+          return zl.startsWith(`${znLow}:`)&&zl.slice(znLow.length+1).trim().length>0;
+        }).map(z=>String(z||'').trim().slice(znClean.length+1).trim());
+        if(matchedSubs.length){
+          subOnlyEntries.push({srcKind:entry.srcKind||'Kraft',srcName:entry.srcName||'Effekt',val:toInt(entry.val,0),subs:matchedSubs,notes:[]});
+        }
+      });
+    }
+  }
+
+  const globalGrp=toInt(mods?.armor,0);
+  const globalSources=Array.isArray(mods?.src?.armor)?mods.src.armor:[];
+  const rawTotal=equipGrp+modGrp+globalGrp;
+  const total=rawTotal<0?rawTotal:Math.max(0,rawTotal);
+  const label=subClean?`${znClean} → ${subClean}`:(znClean||'Zone');
+  const tipLines=[`gRP an ${label}: ${total}`];
+  entries.forEach(e=>tipLines.push(`• ${e.srcKind}: ${e.srcName} (${fmtSign(e.val)} gRP${e.matchType==='sub'&&subClean?` • Detailzone`:''}${e.notes?.length?` • ${e.notes.join(', ')}`:''})`));
+  globalSources.forEach(s=>tipLines.push(`• ${s.kind}: ${s.name} (${fmtSign(s.val)} gRP überall)`));
+  if(!entries.length&&!globalSources.length){
+    tipLines.push('• Keine gRP an dieser Trefferzone aktiv');
+  }
+  const subOnlyTip=subOnlyEntries.length
+    ?`Teilzonen-gRP an ${znClean}:\n`+subOnlyEntries.map(e=>`• ${e.subs.join(', ')}: ${e.srcName} (${fmtSign(e.val)} gRP)`).join('\n')
+    :'';
+  return {total,rawTotal,equipGrp,modGrp,globalGrp,entries,globalSources,subOnlyEntries,tip:tipLines.join('\n'),subOnlyTip};
+}
+
+export function getSheetArmorGrpOverview(M=null,sheet=S){
+  const target=sheet||S;
+  const mods=M||calcActiveMods(target);
+  const hzList=Array.isArray(target.hitZones)?target.hitZones:[];
+  const hzLowSet=new Set();
+  const zones=hzList.map(z=>{
+    const zn=String(z?.zone||'').trim();
+    if(zn) hzLowSet.add(zn.toLowerCase());
+    const info=getZoneGrpSummary(zn,'',mods,target);
+    return {id:z.id,zone:zn,info};
+  }).filter(x=>x.zone);
+
+  const extraZonesMap=new Map();
+  const unassignedArmors=[];
+  (target.armors||[]).forEach(ar=>{
+    if(!ar||ar.equipped===false||isArmorShield(ar)) return;
+    const gInfo=getArmorPieceEffectiveGrp(ar,mods,target);
+    if(!gInfo.total) return;
+    const arName=String(ar.name||'').trim()||'Rüstung';
+    const rawZones=(Array.isArray(ar.zones)?ar.zones:[]).map(z=>String(z||'').trim()).filter(Boolean);
+    if(!rawZones.length){
+      unassignedArmors.push({id:ar.id,name:arName,val:gInfo.total});
+      return;
+    }
+    rawZones.forEach(rz=>{
+      const rLow=rz.toLowerCase();
+      const basePart=rLow.includes(':')?rLow.split(':')[0].trim():rLow;
+      if(hzLowSet.has(rLow)||hzLowSet.has(basePart)) return;
+      const cur=extraZonesMap.get(rLow)||{zone:rz,total:0,pieces:[]};
+      cur.total+=gInfo.total;
+      cur.pieces.push({name:arName,val:gInfo.total});
+      extraZonesMap.set(rLow,cur);
+    });
+  });
+
+  const extraZones=[...extraZonesMap.values()];
+  const hasAnyActiveGrp=zones.some(z=>z.info.total!==0||z.info.subOnlyEntries.length>0)||extraZones.length>0||unassignedArmors.length>0;
+  return {zones,extraZones,unassignedArmors,hasAnyActiveGrp};
 }
 
 export function syncCresRenameInTokens(oldN,newN){
@@ -2825,8 +2958,8 @@ export const getSecCol=(k,sheet=S)=>{
   return ks==='cres'?(sheet.customRes?.color||'#c084fc'):(sheet.secColors?.[ks]||DEF_SEC_COLS[ks]);
 };
 export const getTrBonus=(k,sheet=S)=>TR_DEFS.reduce((s,b)=>s+(sheet.attributes[k].tr[b.i]?b.b:0),0);
-export function getTrCost(k,i,sheet=S){
-  const def=TR_DEFS[i], a=sheet.attributes[k], ms=a.trSp?.[i], mm=a.trMsp?.[i];
+export function getTrCost(k,i,sheet=S,attrsObj=null){
+  const def=TR_DEFS[i], src=attrsObj||sheet.attributes, a=src?.[k]||{}, ms=a.trSp?.[i], mm=a.trMsp?.[i];
   const sp=(ms!==null&&ms!==undefined)?toInt(ms,def.sp):def.sp;
   const msp=(mm!==null&&mm!==undefined)?toInt(mm,def.msp):def.msp;
   return {sp,msp,defSp:def.sp,defMsp:def.msp,manual:(ms!==null&&ms!==undefined&&sp!==def.sp)||(mm!==null&&mm!==undefined&&msp!==def.msp)};
@@ -3007,9 +3140,12 @@ export function calcProg(M=null,sheet=S){
   const spMod=mods.spMod||0,spModSrc=fmtSrcLines(mods,'spMod');
   const lvl=Math.max(1,toInt(sheet.progression.level,1)),baseSp=lvl*5,baseMsp=Math.floor(lvl/10),bonusSp=toInt(sheet.progression.bonusSp),totSp=baseSp+bonusSp+spMod,totMsp=baseMsp+toInt(sheet.progression.bonusMsp);
   let trSp=0,trMsp=0,skSp=0,skMsp=0,pwSp=0,pwMsp=0;
-  ATTRS.forEach(a=>TR_DEFS.forEach(b=>{if(sheet.attributes[a.k].tr[b.i]){const tc=getTrCost(a.k,b.i,sheet);trSp+=tc.sp;trMsp+=tc.msp;}}));
-  (sheet.skills||[]).forEach(sk=>{const c=calcSkCost(sk);skSp+=c.sp;skMsp+=c.msp;});
-  [...(sheet.powers||[]),...(sheet.augments||[])].forEach(it=>{const c=calcPwCost(it);pwSp+=c.sp;pwMsp+=c.msp;});
+  const baseAttrs=getBaseFormAttributes(sheet);
+  const baseSkills=getBaseFormSkills(sheet);
+  const basePw=getBaseFormPowers(sheet);
+  ATTRS.forEach(a=>TR_DEFS.forEach(b=>{if(baseAttrs?.[a.k]?.tr?.[b.i]){const tc=getTrCost(a.k,b.i,sheet,baseAttrs);trSp+=tc.sp;trMsp+=tc.msp;}}));
+  baseSkills.forEach(sk=>{const c=calcSkCost(sk);skSp+=c.sp;skMsp+=c.msp;});
+  [...basePw.powers,...basePw.augments].forEach(it=>{const c=calcPwCost(it);pwSp+=c.sp;pwMsp+=c.msp;});
   const spSpent=trSp+skSp+pwSp,mspSpent=trMsp+skMsp+pwMsp;
   return {lvl,baseSp,baseMsp,bonusSp,spMod,spModSrc,totSp,totMsp,trSp,trMsp,skSp,skMsp,pwSp,pwMsp,spSpent,mspSpent,spRem:totSp-spSpent,mspRem:totMsp-mspSpent};
 }
@@ -3226,6 +3362,7 @@ export function getRollablePowersList(sheet=S){
   const out=[];
   (sheet?.powers||[]).forEach(p=>{
     if(!p||!p.actionRoll?.enabled) return;
+    if(!isPowerAvailableInActiveForm(p,sheet,false)) return;
     out.push({
       kind:'power',
       item:p,
@@ -3236,6 +3373,7 @@ export function getRollablePowersList(sheet=S){
   });
   (sheet?.augments||[]).forEach(ag=>{
     if(!ag||!ag.actionRoll?.enabled) return;
+    if(!isPowerAvailableInActiveForm(ag,sheet,true)) return;
     const par=ag.parentPowerId?(sheet?.powers||[]).find(p=>p&&p.id===ag.parentPowerId):null;
     out.push({
       kind:'augment',

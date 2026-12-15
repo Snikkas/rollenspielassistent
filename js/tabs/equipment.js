@@ -11,7 +11,7 @@ import {
   openCtxMenu, toast, save, getWeaponSubtype, isArmorShield, fmtCustomValSummarySuffix, renderLinkedAmmoCustomDmgHtml, isWeaponMassiv, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, getMeleeAttrDmgType, getDmgTypeLabel, getSheetMlpDmgTypeList, syncEquipmentToInventory, getStatusSpecKeys, S, D, isMobileLayout, UI
 } from '../state.js';
 import {
-  invalidateModsCache, calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, getEqModStatOptions, getEqModAdvDisOptions, formatEqModTargetLabel, formatEqModShort, getTagDesc, fmtAdvSrcLines, getAttrTot, getSkBonus, findEqItem, getMentalArmorSummary, getAvailableUseResources, getResLabel, getSecCol, evalEqStatVal, buildEqDynFormulaSpec, fmtEvalCustomValSummarySuffix, getDynVarGroups, getDynPresetSelectVal
+  invalidateModsCache, calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, getEqModStatOptions, getEqModAdvDisOptions, formatEqModTargetLabel, formatEqModShort, getTagDesc, fmtAdvSrcLines, getAttrTot, getSkBonus, findEqItem, getMentalArmorSummary, getArmorPieceEffectiveGrp, getSheetArmorGrpOverview, getAvailableUseResources, getResLabel, getSecCol, evalEqStatVal, buildEqDynFormulaSpec, fmtEvalCustomValSummarySuffix, getDynVarGroups, getDynPresetSelectVal
 } from '../calc.js';
 import {
   applyDiceAutoAdvDis, syncDiceFromSheet, renderDice
@@ -1867,14 +1867,21 @@ export function renderArmorCard(ar,idx,len,hzNames){
     ${renderEqItemMenuBtn('armor',ar.id)}
   </div>`;
   const evGrp=evalEqStatVal(ar.grp,M,S), evMrs=evalEqStatVal(ar.mentalProt,M,S), evCut=evalEqStatVal(ar.protCut,M,S), evPrc=evalEqStatVal(ar.protPierce,M,S), evImp=evalEqStatVal(ar.protImpact,M,S);
+  const effGrpInfo=getArmorPieceEffectiveGrp(ar,M,S);
+  const hasGrpVal=effGrpInfo.total!==0||evGrp.isFormula;
+  const hasMrsVal=evMrs.val!==0||evMrs.isFormula;
+  const grpDispTxt=effGrpInfo.tag?`gRP ${effGrpInfo.total} (${evGrp.val}${fmtSign(effGrpInfo.tag)})`:fmtArmorPillStat(evGrp,'gRP ');
+  const zonesList=Array.isArray(ar.zones)?ar.zones.filter(Boolean):[];
+  const missingZonesWarn=isEq&&hasGrpVal&&!zonesList.length;
   if(ar.collapsed){
     return `<div data-eqitem="armor:${ar.id}" class="subcard py-2 px-2.5 sm:px-3 border-emerald-500/30 space-y-1.5 min-w-0" ${winStyle}>
       ${hdrRow}
       <div class="flex flex-wrap items-center gap-1.5 tabular min-w-0">
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 text-emerald-400 font-black" ${evGrp.isFormula?`data-tip="${esc(`Formel: ${evGrp.expr}\nRechnung: ${evGrp.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evGrp,'gRP '))}</span>
-        ${(evMrs.val||evMrs.isFormula)?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black" ${evMrs.isFormula?`data-tip="${esc(`Formel: ${evMrs.expr}\nRechnung: ${evMrs.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evMrs,'🧠 mRP '))}</span>`:''}
+        <span class="pill cursor-default text-[11px] py-0.5 px-2 text-emerald-400 font-black" data-tip="${esc(evGrp.isFormula?`gRP (physisch, gilt an markierten Zonen)\nFormel: ${evGrp.expr}\nRechnung: ${evGrp.breakdown}`:`Generelle Rüstungspunkte (gRP): gilt an den markierten Trefferzonen${zonesList.length?` (${zonesList.join(', ')})`:' (noch keine Zone markiert)'}`).replace(/\n/g,'&#10;')}">🛡️ ${esc(grpDispTxt)}${zonesList.length&&hasGrpVal?` → ${esc(zonesList.join(', '))}`:''}</span>
+        ${missingZonesWarn?`<span class="pill cursor-default text-[10px] py-0.5 px-1.5 border-amber-400/60 bg-amber-500/15 text-amber-300 font-extrabold" data-tip="Diese Rüstung gibt gRP, hat aber noch keine Trefferzone markiert – bitte ausklappen und Zonen wählen">⚠️ Keine Zone</span>`:''}
+        ${hasMrsVal?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black" data-tip="${esc(evMrs.isFormula?`mRP (Geist/Seele • immer global ohne Trefferzonen)\nFormel: ${evMrs.expr}\nRechnung: ${evMrs.breakdown}`:'Mentale Rüstungspunkte (mRP): wirkt immer global für Geist/Seele – unabhängig von Trefferzonen').replace(/\n/g,'&#10;')}">${esc(fmtArmorPillStat(evMrs,'🧠 mRP '))} <span class="opacity-80 font-bold">(Geist)</span></span>`:''}
         <span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">Schnitt ${esc(fmtArmorPillStat(evCut))} • Durchstoß ${esc(fmtArmorPillStat(evPrc))} • Einschlag ${esc(fmtArmorPillStat(evImp))}${fmtEvalCustomValSummarySuffix(ar.customProt,M,S)}</span>
-        ${(ar.zones||[]).length?`<span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">🎯 ${esc(ar.zones.join(', '))}</span>`:''}
+        ${zonesList.length&&!hasGrpVal?`<span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">🎯 ${esc(zonesList.join(', '))}</span>`:''}
         ${renderEqModsSummaryPills(ar)}
       </div>
     </div>`;
@@ -1895,13 +1902,17 @@ export function renderArmorCard(ar,idx,len,hzNames){
       </div>
       ${renderArmorDynBuilderHtml(ar,M)}
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 tabular">
-        ${renderArmorStatBox(ar,'grp','gRP','Generelle Rüstungspunkte (gRP) gegen physischen Schaden – Zahl oder Formel wie floor(WK/10)',M,{wrapCls:'bg-emerald-500/10 border border-emerald-500/40',lblCls:'font-extrabold text-emerald-400',inpCls:'border-emerald-500/50'})}
-        ${renderArmorStatBox(ar,'mentalProt','🧠 mRP','Mentale Rüstungspunkte (mRP) gegen mLP-Schaden – wirkt bei angelegter Rüstung global, unabhängig von Trefferzonen',M,{wrapCls:'bg-indigo-500/10 border border-indigo-400/45',lblCls:'font-extrabold text-indigo-300',inpCls:'border-indigo-400/50 text-indigo-200'})}
+        ${renderArmorStatBox(ar,'grp','gRP','Generelle Rüstungspunkte (gRP) gegen physischen Schaden – gilt an allen unten markierten Trefferzonen. Zahl oder Formel wie floor(WK/10)',M,{wrapCls:'bg-emerald-500/10 border border-emerald-500/40',lblCls:'font-extrabold text-emerald-400',inpCls:'border-emerald-500/50'})}
+        ${renderArmorStatBox(ar,'mentalProt','🧠 mRP','Mentale Rüstungspunkte (mRP) gegen mLP-Schaden – wirkt bei angelegter Rüstung immer global für Geist/Seele (nie an Trefferzonen gebunden)',M,{wrapCls:'bg-indigo-500/10 border border-indigo-400/45',lblCls:'font-extrabold text-indigo-300',inpCls:'border-indigo-400/50 text-indigo-200'})}
         ${renderArmorStatBox(ar,'protCut','Schnitt','Rüstung gegen Schnitt – Zahl oder Formel',M)}
         ${renderArmorStatBox(ar,'protPierce','Durchstoß','Rüstung gegen Durchstoß – Zahl oder Formel',M)}
         ${renderArmorStatBox(ar,'protImpact','Einschlag','Rüstung gegen Einschlag – Zahl oder Formel',M)}
         ${renderEqCustomValBoxes('armor',ar.id,ar.customProt,'del-armor-prot',M)}
       </div>
+      ${(hasGrpVal&&hasMrsVal)?`<div class="flex flex-wrap items-center gap-1.5 text-[11px] pt-0.5">
+        <span class="px-2 py-0.5 rounded-md border border-emerald-500/45 bg-emerald-500/12 text-emerald-300 font-bold">🛡️ gRP (${effGrpInfo.total}): ${zonesList.length?esc(zonesList.join(', ')):'noch keine Trefferzone gewählt'}</span>
+        <span class="px-2 py-0.5 rounded-md border border-indigo-400/45 bg-indigo-500/12 text-indigo-200 font-bold">🧠 mRP (${evMrs.val}): Geist/Seele (immer global, ohne Trefferzonen)</span>
+      </div>`:''}
     </div>
     <div class="pt-2 border-t bdr-line space-y-2 text-xs">
       ${(()=>{
@@ -1911,7 +1922,10 @@ export function renderArmorCard(ar,idx,len,hzNames){
         const subOpen=Boolean(UI.arSubZonesOpen?.[ar.id]);
         const customOnly=[...new Set([...(ar.extraZones||[]),...(ar.zones||[])])].filter(zn=>zn&&!hzNames.some(h=>h.toLowerCase()===zn.toLowerCase())&&!allSubKeys.has(zn.toLowerCase()));
         return `<div class="flex flex-wrap items-center justify-between gap-2">
-          <label class="block text-[11px] font-bold t-mut">Abgedeckte Trefferzonen</label>
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+            <label class="block text-[11px] font-bold t-mut">Abgedeckte Trefferzonen <span class="font-normal opacity-80">(für physische gRP &amp; RS – mRP gilt immer global)</span></label>
+            ${missingZonesWarn?`<span class="px-1.5 py-0.5 rounded border border-amber-400/60 bg-amber-500/15 text-amber-300 text-[10px] font-extrabold">⚠️ Bitte Zonen für gRP markieren</span>`:''}
+          </div>
           <div class="flex flex-wrap items-center gap-1.5">
             ${subGroups.length?`<button type="button" data-action="toggle-ar-subzones" data-id="${ar.id}" data-tip="Spezifische Teilzonen wie „Kopf: Gesicht“ oder „Arm links: Hand“ auswählen (für Teilrüstungen)" class="btn py-0.5 px-2 text-[11px] ${subOpen?'btn-pri':activeSubZones.length?'border-cyan-400/60 bg-cyan-500/15 text-cyan-200':'opacity-85'}">🔍 Teilzonen${activeSubZones.length?` (${activeSubZones.length})`:''} ${subOpen?'▾':'▸'}</button>`:''}
             <button type="button" data-action="open-ar-zone-picker" data-id="${ar.id}" aria-haspopup="menu" aria-expanded="false" data-tip="Trefferzonen &amp; Teilzonen bequem per Popover/Bottom-Sheet mehrfach an- &amp; abwählen" class="btn py-0.5 px-2 text-[11px] bdr-acc bg-acc-soft text-acc">🎯 Zonen (${(ar.zones||[]).length}) ▾</button>
@@ -2239,6 +2253,12 @@ function renderArmorCompactTile(ar, M){
   const colStyle=ar.color?`style="color:${esc(ar.color)}"`:'', winStyle=cardColorStyle(ar);
   const name=String(ar.name||'').trim()||(isSh?'Schild':'Rüstung');
   const evGrp=evalEqStatVal(ar.grp,M,S), evMrs=evalEqStatVal(ar.mentalProt,M,S), evCut=evalEqStatVal(ar.protCut,M,S), evPrc=evalEqStatVal(ar.protPierce,M,S), evImp=evalEqStatVal(ar.protImpact,M,S);
+  const effGrpInfo=getArmorPieceEffectiveGrp(ar,M,S);
+  const hasGrpVal=effGrpInfo.total!==0||evGrp.isFormula;
+  const hasMrsVal=evMrs.val!==0||evMrs.isFormula;
+  const grpDispTxt=effGrpInfo.tag?`gRP ${effGrpInfo.total}`:fmtArmorPillStat(evGrp,'gRP ');
+  const zonesList=Array.isArray(ar.zones)?ar.zones.filter(Boolean):[];
+  const missingZonesWarn=!isSh&&isEq&&hasGrpVal&&!zonesList.length;
   const sm=isSh?getShieldRollMeta(ar,M):null;
   const colBtn=`<button type="button" data-action="toggle-eqitem-collapse" data-kind="armor" data-id="${ar.id}" data-tip="${col?(isSh?'Schild ausklappen':'Rüstung ausklappen'):(isSh?'Schild einklappen':'Rüstung einklappen')}" aria-expanded="${!col}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0">${col?'▸':'▾'}</button>`;
   const eqBtn=`<button type="button" data-action="toggle-ar-eq" data-id="${ar.id}" data-tip="${isEq?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0 ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓':'○'}</button>`;
@@ -2251,7 +2271,8 @@ function renderArmorCompactTile(ar, M){
         <h4 class="text-xs sm:text-sm font-black leading-tight truncate min-w-0 flex-1" ${colStyle} data-tip="${esc(name)}">${esc(name)}</h4>
       </div>
       <div class="flex items-center gap-1 shrink-0 tabular">
-        <span class="px-1.5 py-0.2 rounded border border-emerald-400/45 bg-emerald-500/15 text-emerald-300 text-[10px] font-black">${esc(fmtArmorPillStat(evGrp,'gRP '))}</span>
+        <span class="px-1.5 py-0.2 rounded border border-emerald-400/45 bg-emerald-500/15 text-emerald-300 text-[10px] font-black" data-tip="${esc(isSh?'gRP beim Blocken':(zonesList.length?`gRP an: ${zonesList.join(', ')}`:'gRP (keine Trefferzone markiert)'))}">${esc(grpDispTxt)}</span>
+        ${hasMrsVal?`<span class="px-1.5 py-0.2 rounded border border-indigo-400/45 bg-indigo-500/15 text-indigo-300 text-[10px] font-black" data-tip="mRP (Geist/Seele • immer global ohne Trefferzonen)">🧠 ${esc(fmtArmorPillStat(evMrs,'mRP '))}</span>`:''}
         ${isSh&&sm?`<button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="Blocken mit ${esc(name)} (${sm.pool})" class="btn py-0.5 px-1.5 text-[11px] font-black border-cyan-400/60 bg-cyan-500/20 text-cyan-200 shrink-0">🧱 ${sm.pool}</button>`:''}
         ${eqBtn}
       </div>
@@ -2277,8 +2298,8 @@ function renderArmorCompactTile(ar, M){
           ${eqBtn}
         </div>
         <div class="flex flex-wrap items-center gap-1 mt-1 tabular">
-          <span class="px-1.5 py-0.2 rounded border border-emerald-400/45 bg-emerald-500/15 text-emerald-300 text-[10px] font-black">${esc(fmtArmorPillStat(evGrp,'gRP '))}</span>
-          ${(evMrs.val||evMrs.isFormula)?`<span class="px-1.5 py-0.2 rounded border border-indigo-400/45 bg-indigo-500/15 text-indigo-300 text-[10px] font-black">🧠 ${esc(fmtArmorPillStat(evMrs,'mRP '))}</span>`:''}
+          <span class="px-1.5 py-0.2 rounded border border-emerald-400/45 bg-emerald-500/15 text-emerald-300 text-[10px] font-black" data-tip="${esc(isSh?'gRP beim Blocken':(zonesList.length?`gRP an: ${zonesList.join(', ')}`:'gRP (keine Trefferzone markiert)'))}">🛡️ ${esc(grpDispTxt)}</span>
+          ${hasMrsVal?`<span class="px-1.5 py-0.2 rounded border border-indigo-400/45 bg-indigo-500/15 text-indigo-300 text-[10px] font-black" data-tip="mRP gilt immer global für Geist/Seele (nie für Trefferzonen)">🧠 ${esc(fmtArmorPillStat(evMrs,'mRP '))} (Geist)</span>`:''}
           ${isSh&&sm?`<span class="px-1.5 py-0.2 rounded border border-cyan-400/45 bg-cyan-500/15 text-cyan-200 text-[10px] font-black">🧱 ${esc(formatBlockModShort(sm.blockMod))}</span>`:''}
           ${shHandTxt?`<span class="px-1.5 py-0.2 rounded border bdr-line bg-black/25 text-[10px] font-bold">${shHandTxt}</span>`:''}
         </div>
@@ -2288,7 +2309,9 @@ function renderArmorCompactTile(ar, M){
       ${protParts.length||customProt?`<div class="px-2 py-1 rounded-lg bg-black/25 border bdr-line font-bold">${esc(protParts.join(' • '))}${customProt}</div>`:''}
       ${isSh
         ?`<div class="text-[10px] text-cyan-200 font-bold">🎯 Blockzone: ${esc(getEffectiveBlockZoneLabel(ar))}</div>`
-        :((ar.zones||[]).length?`<div class="text-[10px] t-mut break-words">Zonen: <strong class="text-inherit">${esc(ar.zones.join(', '))}</strong></div>`:'')}
+        :(zonesList.length
+          ?`<div class="text-[10px] t-mut break-words">${hasGrpVal?'🛡️ gRP-Zonen':'Zonen'}: <strong class="text-emerald-300">${esc(zonesList.join(', '))}</strong></div>`
+          :(missingZonesWarn?`<div class="text-[10px] text-amber-300 font-bold">⚠️ gRP aktiv, aber keine Trefferzone markiert</div>`:''))}
       ${(ar.tags||[]).length?`<div class="flex flex-wrap gap-1">${ar.tags.map(tg=>`<span data-tip="${esc(getTagDesc(S.armorTagList,tg.name,tg.x))}" class="tag text-[10px] py-0 px-1.5 cursor-help">${esc(fmtTagLabel(tg.name,tg.x))}</span>`).join('')}</div>`:''}
     </div>
     ${isSh&&sm?`<div class="grid grid-cols-2 gap-1.5">
@@ -2514,15 +2537,31 @@ export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH,compa
     </section>`;
   }
   if(secKey==='armors'){
-    const mRs=getMentalArmorSummary();
+    const mRs=getMentalArmorSummary(M,S);
+    const grpOv=getSheetArmorGrpOverview(M,S);
     const shieldCnt=(S.armors||[]).filter(a=>isArmorShield(a)).length;
     const shieldPill=shieldCnt?`<span class="ml-1.5 px-2 py-0.5 rounded-md border border-cyan-400/50 bg-cyan-500/15 text-cyan-300 text-[11px] font-black tabular">${shieldCnt} ${shieldCnt===1?'Schild':'Schilde'}</span>`:'';
-    const mRsBadge=mRs.total?`<span id="eqMentalArmorPill" data-tip="${esc(mRs.tip)}" class="ml-1.5 px-2 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-300 text-[11px] font-black cursor-help tabular">🧠 mRP ${mRs.total}</span>`:`<span id="eqMentalArmorPill" class="hidden"></span>`;
+    const mRsBadge=mRs.total?`<span id="eqMentalArmorPill" data-tip="${esc(mRs.tip)}" class="ml-1.5 px-2 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-300 text-[11px] font-black cursor-help tabular">🧠 mRP ${mRs.total} (Geist)</span>`:`<span id="eqMentalArmorPill" class="hidden"></span>`;
+    const grpSummaryHtml=(grpOv.hasAnyActiveGrp||mRs.total)?`<div class="subcard p-2 sm:p-2.5 flex flex-wrap items-center gap-1.5 text-[11px] tabular border-emerald-500/25">
+      <span class="text-[10px] font-extrabold text-emerald-400 uppercase tracking-wider mr-0.5">🛡️ gRP je Zone:</span>
+      ${grpOv.zones.map(z=>{
+        const tot=z.info.total, hasSub=z.info.subOnlyEntries.length>0;
+        const cls=tot>0?'border-emerald-500/45 bg-emerald-500/15 text-emerald-200 font-black':tot<0?'border-rose-500/45 bg-rose-500/15 text-rose-200 font-black':hasSub?'border-cyan-400/45 bg-cyan-500/12 text-cyan-200 font-bold':'bdr-line bg-black/20 t-mut';
+        const tipTxt=hasSub&&!tot?z.info.subOnlyTip:(hasSub?`${z.info.tip}\n\n${z.info.subOnlyTip}`:z.info.tip);
+        return `<span data-tip="${esc(tipTxt)}" class="px-1.5 py-0.5 rounded-md border cursor-help ${cls}">${esc(z.zone)}: ${tot}${hasSub?' +Detail':''}</span>`;
+      }).join('')}
+      ${grpOv.extraZones.map(ez=>{
+        const ezTip=`Weitere markierte Zone „${ez.zone}“: ${ez.total} gRP\n`+ez.pieces.map(p=>`• Rüstung: ${p.name} (${fmtSign(p.val)} gRP)`).join('\n');
+        return `<span data-tip="${esc(ezTip)}" class="px-1.5 py-0.5 rounded-md border border-emerald-500/45 bg-emerald-500/12 text-emerald-200 font-black cursor-help">${esc(ez.zone)}: ${ez.total}</span>`;
+      }).join('')}
+      ${grpOv.unassignedArmors.map(ua=>`<span data-tip="${esc(`Angelegte Rüstung „${ua.name}“ gibt ${ua.val} gRP, hat aber keine Trefferzone markiert – bitte unten Zonen auswählen`)}" class="px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-300 font-extrabold cursor-help">⚠️ ${esc(ua.name)}: ${ua.val} gRP (ohne Zone)</span>`).join('')}
+      ${mRs.total?`<span data-tip="${esc(mRs.tip)}" class="px-1.5 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-200 font-black cursor-help ml-auto">🧠 mRP ${mRs.total} (Geist • immer global)</span>`:''}
+    </div>`:'';
     return `<section data-eqsec="armors" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
       ${hdrCommon(`<span class="${meta.color?'':'text-emerald-400'}">🛡️ Rüstungen &amp; Schilde (${S.armors.length})</span>${shieldPill}${mRsBadge}`,renderAddArmorDropdown('eq-add-armor:sec','btn border-emerald-400/60 text-emerald-400 py-1 px-2 text-xs',true,'+ Rüstung ▾'))}
       ${meta.collapsed?'':(compact
-        ?`${handInfo.hasShield?renderHandWarnBanner(true):''}${!S.armors.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Rüstungen oder Schilde eingetragen.</div>`:`<div class="wg-compact-ar-grid">${S.armors.map(ar=>renderArmorCompactTile(ar,M)).join('')}</div>`}`
-        :`${handInfo.hasShield?renderHandWarnBanner(true):''}${!S.armors.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Rüstungen oder Schilde eingetragen.</div>`:`<div class="space-y-2.5">${S.armors.map((ar,i)=>renderArmorCard(ar,i,S.armors.length,hzNames)).join('')}</div>`}`)}
+        ?`${handInfo.hasShield?renderHandWarnBanner(true):''}${grpSummaryHtml}${!S.armors.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Rüstungen oder Schilde eingetragen.</div>`:`<div class="wg-compact-ar-grid">${S.armors.map(ar=>renderArmorCompactTile(ar,M)).join('')}</div>`}`
+        :`${handInfo.hasShield?renderHandWarnBanner(false):''}${grpSummaryHtml}${!S.armors.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Rüstungen oder Schilde eingetragen.</div>`:`<div class="space-y-2.5">${S.armors.map((ar,i)=>renderArmorCard(ar,i,S.armors.length,hzNames)).join('')}</div>`}`)}
     </section>`;
   }
   const invSecs=Array.isArray(S.invSections)?S.invSections:[];

@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, isPowerAvailableInActiveForm, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, shouldHideOpponentDetails
 } from './state.js';
 import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal, evalDynamicFormula
@@ -463,7 +463,7 @@ export function getEffectiveDicePower(M=null){
   if(isLobbyNeutralDice() || !D.powerId) return null;
   const kind = D.powerKind === 'augment' ? 'augment' : 'power';
   const item = findPwItem(kind, D.powerId);
-  if(!item || !item.actionRoll?.enabled) return null;
+  if(!item || !item.actionRoll?.enabled || !isPowerAvailableInActiveForm(item, S, kind === 'augment')) return null;
   const rollCount = getPowerRollCount(item);
   const rollIdx = Math.max(0, Math.min(rollCount - 1, toInt(D.powerRollIdx, 0)));
   const meta = getPowerActionRollMeta(item, M, S, rollIdx);
@@ -933,7 +933,7 @@ export function syncDiceFromSheet(){
   if(D.powerId){
     const k=D.powerKind==='augment'?'augment':'power';
     const pw=findPwItem(k,D.powerId);
-    if(pw&&pw.actionRoll?.enabled){
+    if(pw&&pw.actionRoll?.enabled&&isPowerAvailableInActiveForm(pw,S,k==='augment')){
       const rollCount=getPowerRollCount(pw);
       const rIdx=Math.max(0,Math.min(rollCount-1,toInt(D.powerRollIdx,0)));
       D.powerRollIdx=rIdx;

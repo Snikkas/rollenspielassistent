@@ -1,5 +1,5 @@
 import {
-  STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, PW_MODE_KEY, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
+  STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, PW_MODE_KEY, PW_READ_WIDTH_KEY, PW_READ_WIDTH_PRESETS, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, toFlt, isHex, sortAlpha, simpleHash, sortTagDefs, sanitizeSecHierarchy, safeStorageSet, setStorageToast, warnCatch
@@ -356,7 +356,7 @@ export function normFxAdv(raw){
     sitEnabled:raw.sitEnabled!==false
   };
 }
-export const makePower=(secId='')=>({id:uid(),templateId:'',name:'',color:'',bgColor:'',sectionId:secId,collapsed:false,req:'',tier:'marginal',manualCost:false,sp:1,msp:0,showManual:false,art:'Grundaktion',artManual:false,actionSubs:[],tags:[],useCosts:[],useAmt:0,useRes:'',reserved:false,reservedCosts:[],desc:'',effects:'',rules:'',applyMods:true,bldAmt:'+1',bldStat:'LP-Max',bldMode:'stat',bldSkCnt:'1',bldSkKind:'adv',bldSkId:'',bldSitCnt:'1',bldSitKind:'adv',bldSitLabel:'',bldSitScope:'all',bldArmorKind:'grp',bldArmorAmt:'+1',bldArmorAll:true,bldArmorZones:[],bldDynVar:'WA',bldDynFactor:'/2',bldDynRound:'',bldDynTarget:'desc',actionRoll:makeDefaultActionRoll(),extraRolls:[],boxH:{desc:0,effects:0,rules:0},fxDurOn:false,fxDurMode:'phases',fxDurN:1,fxDmg:'0',fxAskDmg:false,fxAskRes:false,fxAoE:false,fxXferOn:false,fxXferKind:'adv',fxXferN:1,fxXferList:[],fxHealOn:false,fxHealEffects:[],fxHealAskAmt:false,fxHealOverMax:false,fxSelfStatuses:[],fxStatusSpecs:[]});
+export const makePower=(secId='')=>({id:uid(),templateId:'',name:'',color:'',bgColor:'',sectionId:secId,collapsed:false,req:'',tier:'marginal',manualCost:false,sp:1,msp:0,showManual:false,art:'Grundaktion',artManual:false,actionSubs:[],tags:[],formIds:[],useCosts:[],useAmt:0,useRes:'',reserved:false,reservedCosts:[],desc:'',effects:'',rules:'',applyMods:true,bldAmt:'+1',bldStat:'LP-Max',bldMode:'stat',bldSkCnt:'1',bldSkKind:'adv',bldSkId:'',bldSitCnt:'1',bldSitKind:'adv',bldSitLabel:'',bldSitScope:'all',bldArmorKind:'grp',bldArmorAmt:'+1',bldArmorAll:true,bldArmorZones:[],bldDynVar:'WA',bldDynFactor:'/2',bldDynRound:'',bldDynTarget:'desc',actionRoll:makeDefaultActionRoll(),extraRolls:[],boxH:{desc:0,effects:0,rules:0},fxDurOn:false,fxDurMode:'phases',fxDurN:1,fxDmg:'0',fxAskDmg:false,fxAskRes:false,fxAoE:false,fxXferOn:false,fxXferKind:'adv',fxXferN:1,fxXferList:[],fxHealOn:false,fxHealEffects:[],fxHealAskAmt:false,fxHealOverMax:false,fxSelfStatuses:[],fxStatusSpecs:[]});
 export const makeAugment=(pid='',secId='')=>({...makePower(pid?'':String(secId||'')),id:uid(),parentPowerId:String(pid||''),art:'',actionSubs:[],tags:['Eigenschaft'],useCosts:[],useAmt:0,useRes:'',actionRoll:makeDefaultActionRoll(),extraRolls:[]});
 export function getPowerRollCount(it){
   if(!it||!it.actionRoll?.enabled) return 0;
@@ -885,6 +885,417 @@ export function normalizeEnemyFolders(rawArr){
   });
   return out;
 }
+export function makeDefaultFormsState(){
+  return { enabled:false, activeFormId:'base', secTransferMode:'ratio', potTrSyncMigrated:true, items:[] };
+}
+export function copyAttrPot(srcAttrs,dstAttrs){
+  if(!srcAttrs||!dstAttrs) return;
+  ATTRS.forEach(a=>{
+    if(!dstAttrs[a.k]) dstAttrs[a.k]={vw:20,pot:0,mod:0,tr:TR_DEFS.map(()=>false),trNotes:TR_DEFS.map(()=>''),trSp:TR_DEFS.map(()=>null),trMsp:TR_DEFS.map(()=>null)};
+    if(srcAttrs[a.k]) dstAttrs[a.k].pot=toInt(srcAttrs[a.k].pot,0);
+  });
+}
+export function copyAttrTr(srcAttrs,dstAttrs){
+  if(!srcAttrs||!dstAttrs) return;
+  ATTRS.forEach(a=>{
+    if(!dstAttrs[a.k]) dstAttrs[a.k]={vw:20,pot:0,mod:0,tr:TR_DEFS.map(()=>false),trNotes:TR_DEFS.map(()=>''),trSp:TR_DEFS.map(()=>null),trMsp:TR_DEFS.map(()=>null)};
+    const s=srcAttrs[a.k];
+    if(!s) return;
+    dstAttrs[a.k].tr=TR_DEFS.map((_,i)=>Boolean(s.tr?.[i]));
+    dstAttrs[a.k].trNotes=TR_DEFS.map((_,i)=>String(s.trNotes?.[i]||''));
+    dstAttrs[a.k].trSp=TR_DEFS.map((_,i)=>(s.trSp?.[i]!==null&&s.trSp?.[i]!==undefined&&s.trSp?.[i]!=='')?toInt(s.trSp[i],0):null);
+    dstAttrs[a.k].trMsp=TR_DEFS.map((_,i)=>(s.trMsp?.[i]!==null&&s.trMsp?.[i]!==undefined&&s.trMsp?.[i]!=='')?toInt(s.trMsp[i],0):null);
+  });
+}
+export function extractFormAppearance(ap,customPals=[]){
+  const raw=(ap&&typeof ap==='object')?ap:{};
+  const normSh=normalizeThemeSheet({mode:raw.mode,global:raw.global,tabs:raw.tabs},customPals);
+  return { dark:raw.dark!==undefined?Boolean(raw.dark):true, mode:normSh.mode, global:clone(normSh.global), tabs:clone(normSh.tabs) };
+}
+export function applyFormAppearanceToSheet(sheet,formTheme){
+  if(!sheet||!formTheme||typeof formTheme!=='object') return;
+  const pals=Array.isArray(sheet.customPalettes)?sheet.customPalettes:[];
+  const norm=extractFormAppearance(formTheme,pals);
+  const cur=sheet.appearance||{};
+  sheet.appearance={
+    dark:norm.dark,
+    lobbyDark:cur.lobbyDark!==undefined?Boolean(cur.lobbyDark):true,
+    mode:norm.mode,
+    editScope:cur.editScope||sheet.activeTab||'attributes',
+    global:clone(norm.global),
+    lobby:cur.lobby?clone(cur.lobby):makeStyleSlot(),
+    tabs:clone(norm.tabs)
+  };
+}
+export function captureSheetFormFields(sheet=S){
+  const t=sheet||S;
+  return {
+    ancestry:String(t.profile?.ancestry||''),
+    concept:String(t.profile?.concept||''),
+    avatar:String(t.profile?.avatar||''),
+    attributes:clone(t.attributes||{}),
+    secondary:clone(t.secondary||{}),
+    charSize:clone(t.charSize||{level:0,ovr:'',customLevels:[]}),
+    thresholds:clone(t.thresholds||{woundLight:4,woundMedium:7,woundHeavy:10,traumaLight:4,traumaMedium:7,traumaHeavy:10}),
+    bst:toInt(t.bst,1),
+    bstOvr:t.bstOvr!==undefined&&t.bstOvr!==null&&String(t.bstOvr).trim()!==''?String(toInt(t.bstOvr,toInt(t.bst,1))):'',
+    movements:clone(Array.isArray(t.movements)&&t.movements.length?t.movements:[{id:'mv1',type:'Laufen',base:5,ovr:''}]),
+    hitZones:clone(Array.isArray(t.hitZones)&&t.hitZones.length?t.hitZones:DEF_HZ),
+    lastHzRoll:t.lastHzRoll??null,
+    lastSubHzRoll:t.lastSubHzRoll??null,
+    lastSubHzZone:String(t.lastSubHzZone||'')
+  };
+}
+export function normFormAttributes(rawAttrs,fallbackAttrs){
+  const out={};
+  ATTRS.forEach(a=>{
+    const src=rawAttrs?.[a.k]||fallbackAttrs?.[a.k]||{};
+    out[a.k]={
+      vw:toInt(src.vw,20),
+      pot:toInt(src.pot,0),
+      mod:toInt(src.mod,0),
+      tr:TR_DEFS.map((_,i)=>Boolean(src.tr?.[i])),
+      trNotes:TR_DEFS.map((_,i)=>String(src.trNotes?.[i]||'')),
+      trSp:TR_DEFS.map((_,i)=>(src.trSp?.[i]!==null&&src.trSp?.[i]!==undefined&&src.trSp?.[i]!=='')?toInt(src.trSp[i],0):null),
+      trMsp:TR_DEFS.map((_,i)=>(src.trMsp?.[i]!==null&&src.trMsp?.[i]!==undefined&&src.trMsp?.[i]!=='')?toInt(src.trMsp[i],0):null)
+    };
+  });
+  return out;
+}
+export function normFormEntry(raw,fallbackSheet,customPals=[]){
+  const fb=captureSheetFormFields(fallbackSheet);
+  const r=(raw&&typeof raw==='object')?raw:{};
+  const isBase=Boolean(r.isBase||r.id==='base');
+  const id=isBase?'base':(String(r.id||'').trim()||uid());
+  const rawSec=(r.secondary&&typeof r.secondary==='object')?r.secondary:fb.secondary;
+  const secondary={
+    lpCurrent:toInt(rawSec.lpCurrent,toInt(fb.secondary.lpCurrent,8)),
+    lpMod:toInt(rawSec.lpMod,0),
+    lpRegenOvr:rawSec.lpRegenOvr!==undefined&&rawSec.lpRegenOvr!==null&&String(rawSec.lpRegenOvr).trim()!==''?String(Math.max(0,toInt(rawSec.lpRegenOvr,5))):'',
+    iniMod:toInt(rawSec.iniMod,0),
+    mlpCurrent:toInt(rawSec.mlpCurrent,toInt(fb.secondary.mlpCurrent,8)),
+    mlpMod:toInt(rawSec.mlpMod,0),
+    mlpRegenOvr:rawSec.mlpRegenOvr!==undefined&&rawSec.mlpRegenOvr!==null&&String(rawSec.mlpRegenOvr).trim()!==''?String(Math.max(0,toInt(rawSec.mlpRegenOvr,5))):'',
+    apCurrent:toInt(rawSec.apCurrent,3),
+    apMax:toInt(rawSec.apMax,3),
+    mapCurrent:toInt(rawSec.mapCurrent,3),
+    mapMax:toInt(rawSec.mapMax,3)
+  };
+  const rawSz=(r.charSize&&typeof r.charSize==='object')?r.charSize:fb.charSize;
+  const szLvl=toInt(rawSz.level,0);
+  const szOvr=rawSz.ovr!==undefined&&rawSz.ovr!==null&&String(rawSz.ovr).trim()!==''?String(toInt(rawSz.ovr,szLvl)):'';
+  const seenSz=new Map();
+  if(Array.isArray(rawSz.customLevels)){
+    rawSz.customLevels.forEach(x=>{
+      if(!x||typeof x!=='object') return;
+      const lv=toInt(x.level,NaN), lb=String(x.label||'').trim();
+      if(Number.isFinite(lv)&&lb) seenSz.set(lv,{level:lv,label:lb});
+    });
+  }
+  const charSize={level:szLvl,ovr:szOvr,customLevels:[...seenSz.values()].sort((a,b)=>a.level-b.level)};
+  const rawTh=(r.thresholds&&typeof r.thresholds==='object')?r.thresholds:fb.thresholds;
+  const thresholds={
+    woundLight:toInt(rawTh.woundLight,4),woundMedium:toInt(rawTh.woundMedium,7),woundHeavy:toInt(rawTh.woundHeavy,10),
+    traumaLight:toInt(rawTh.traumaLight,4),traumaMedium:toInt(rawTh.traumaMedium,7),traumaHeavy:toInt(rawTh.traumaHeavy,10)
+  };
+  const movements=Array.isArray(r.movements)&&r.movements.length
+    ?r.movements.map(m=>({id:m?.id||uid(),type:String(m?.type||'Laufen'),base:m?.base??5,ovr:m?.ovr!==undefined&&m?.ovr!==null&&String(m.ovr).trim()!==''?String(m.ovr).trim():''}))
+    :clone(fb.movements);
+  const hitZones=Array.isArray(r.hitZones)&&r.hitZones.length
+    ?r.hitZones.map(z=>({
+      id:z?.id||uid(),
+      range:String(z?.range||''),
+      zone:String(z?.zone||'Zone'),
+      size:['groß','normal','klein'].includes(String(z?.size||'').toLowerCase())?String(z.size).toLowerCase():'',
+      armor:String(z?.armor||''),
+      subZones:Array.isArray(z?.subZones)?z.subZones.filter(sz=>sz&&typeof sz==='object').map(sz=>({id:sz.id||uid(),range:String(sz.range||''),zone:String(sz.zone||'')})):[]
+    }))
+    :clone(fb.hitZones);
+  const useOwnTheme=isBase?true:Boolean(r.useOwnTheme);
+  const theme=(r.theme&&typeof r.theme==='object')?extractFormAppearance(r.theme,customPals):(isBase?extractFormAppearance(fallbackSheet?.appearance,customPals):null);
+  const avatar=String(r.avatar??(isBase?fb.avatar:''));
+  const useOwnAvatar=isBase?true:(r.useOwnAvatar!==undefined?Boolean(r.useOwnAvatar):Boolean(avatar));
+  const separatePot=isBase?false:Boolean(r.separatePot);
+  const separateTr=isBase?false:Boolean(r.separateTr);
+  const separateSkills=isBase?false:Boolean(r.separateSkills);
+  const separatePowers=isBase?false:Boolean(r.separatePowers);
+  return {
+    id,
+    isBase,
+    name:String(r.name||(isBase?'Grundform':'Neue Form')).trim()||(isBase?'Grundform':'Neue Form'),
+    icon:String(r.icon||(isBase?'🧑':'🐺')).trim().slice(0,8)||(isBase?'🧑':'🐺'),
+    color:isHex(r.color)?r.color:'',
+    notes:String(r.notes||'').trim(),
+    useOwnAvatar,
+    avatar,
+    useOwnTheme,
+    theme,
+    separatePot,
+    separateTr,
+    separateSkills,
+    separatePowers,
+    skills:Array.isArray(r.skills)?clone(r.skills):null,
+    skillSections:Array.isArray(r.skillSections)?clone(r.skillSections):null,
+    powers:Array.isArray(r.powers)?clone(r.powers):null,
+    augments:Array.isArray(r.augments)?clone(r.augments):null,
+    powerSections:Array.isArray(r.powerSections)?clone(r.powerSections):null,
+    ancestry:String(r.ancestry??fb.ancestry),
+    concept:String(r.concept??fb.concept),
+    attributes:normFormAttributes(r.attributes,fb.attributes),
+    secondary,
+    charSize,
+    thresholds,
+    bst:toInt(r.bst,fb.bst),
+    bstOvr:r.bstOvr!==undefined&&r.bstOvr!==null&&String(r.bstOvr).trim()!==''?String(toInt(r.bstOvr,toInt(r.bst,1))):'',
+    movements,
+    hitZones,
+    lastHzRoll:r.lastHzRoll!==undefined?r.lastHzRoll:null,
+    lastSubHzRoll:r.lastSubHzRoll!==undefined?r.lastSubHzRoll:null,
+    lastSubHzZone:String(r.lastSubHzZone||'')
+  };
+}
+export function sanitizePowerFormIdsOnList(list,validFormIdSet){
+  if(!Array.isArray(list)||!(validFormIdSet instanceof Set)||!validFormIdSet.size) return;
+  const fallbackId=validFormIdSet.has('base')?'base':[...validFormIdSet][0];
+  list.forEach(it=>{
+    if(!it||typeof it!=='object') return;
+    if(!Array.isArray(it.formIds)||!it.formIds.length){
+      it.formIds=[];
+      return;
+    }
+    const clean=[...new Set(it.formIds.map(x=>String(x||'').trim()).filter(id=>validFormIdSet.has(id)))];
+    if(!clean.length){
+      it.formIds=[fallbackId];
+    }else if(clean.length>=validFormIdSet.size){
+      it.formIds=[];
+    }else{
+      it.formIds=clean;
+    }
+  });
+}
+export function normFormsState(raw,sheet,customPals=[]){
+  const def=makeDefaultFormsState();
+  if(!raw||typeof raw!=='object') return def;
+  const enabled=Boolean(raw.enabled);
+  const secTransferMode=['ratio','absolute','none'].includes(raw.secTransferMode)?raw.secTransferMode:'ratio';
+  const rawItems=Array.isArray(raw.items)?raw.items.filter(x=>x&&typeof x==='object'):[];
+  const seen=new Set(), items=[];
+  rawItems.forEach(it=>{
+    const nf=normFormEntry(it,sheet,customPals);
+    if(seen.has(nf.id)) return;
+    seen.add(nf.id);
+    items.push(nf);
+  });
+  if(items.length&&!items.some(f=>f.isBase||f.id==='base')){
+    items.unshift(normFormEntry({id:'base',isBase:true,name:'Grundform',icon:'🧑'},sheet,customPals));
+  }
+  let activeFormId=String(raw.activeFormId||'base').trim()||'base';
+  if(items.length&&!items.some(f=>f.id===activeFormId)) activeFormId=items[0].id;
+  const baseForm=items.find(f=>f&&(f.isBase||f.id==='base'))||items[0]||null;
+  // Einmalige Migration (Force Overwrite) beim Ausrollen des Patches:
+  // Bestehende Bögen mit mehreren Formen übernehmen bereits vergebenes Potenzial & Training der Grundform auf alle anderen Formen.
+  const alreadyMigrated=raw.potTrSyncMigrated===true;
+  if(items.length>1&&baseForm&&!alreadyMigrated){
+    const srcAttrs=(activeFormId===baseForm.id&&sheet?.attributes)?normFormAttributes(sheet.attributes,baseForm.attributes):baseForm.attributes;
+    copyAttrPot(srcAttrs,baseForm.attributes);
+    copyAttrTr(srcAttrs,baseForm.attributes);
+    items.forEach(f=>{
+      if(!f||f.id===baseForm.id) return;
+      copyAttrPot(srcAttrs,f.attributes);
+      copyAttrTr(srcAttrs,f.attributes);
+    });
+    if(activeFormId!==baseForm.id&&sheet?.attributes){
+      copyAttrPot(srcAttrs,sheet.attributes);
+      copyAttrTr(srcAttrs,sheet.attributes);
+    }
+  }
+  // Reguläre Konsistenz für nicht-getrennte Formen sicherstellen
+  if(items.length>1&&baseForm){
+    const activeForm=items.find(f=>f.id===activeFormId)||baseForm;
+    const potSrc=(activeForm.isBase||!activeForm.separatePot)?(sheet?.attributes||activeForm.attributes):baseForm.attributes;
+    const trSrc=(activeForm.isBase||!activeForm.separateTr)?(sheet?.attributes||activeForm.attributes):baseForm.attributes;
+    copyAttrPot(potSrc,baseForm.attributes);
+    copyAttrTr(trSrc,baseForm.attributes);
+    items.forEach(f=>{
+      if(!f||f.isBase) return;
+      if(!f.separatePot) copyAttrPot(baseForm.attributes,f.attributes);
+      if(!f.separateTr) copyAttrTr(baseForm.attributes,f.attributes);
+    });
+  }
+  if(items.length){
+    const validIds=new Set(items.map(f=>f.id));
+    sanitizePowerFormIdsOnList(sheet?.powers,validIds);
+    sanitizePowerFormIdsOnList(sheet?.augments,validIds);
+    if(baseForm?.powers) sanitizePowerFormIdsOnList(baseForm.powers,validIds);
+    if(baseForm?.augments) sanitizePowerFormIdsOnList(baseForm.augments,validIds);
+  }
+  if(!enabled&&!items.length) return {enabled:false,activeFormId:'base',secTransferMode,potTrSyncMigrated:true,items:[]};
+  return {enabled,activeFormId,secTransferMode,potTrSyncMigrated:true,items};
+}
+export function getBaseForm(sheet=S){
+  const items=sheet?.forms?.items;
+  if(!Array.isArray(items)||!items.length) return null;
+  return items.find(f=>f&&(f.isBase||f.id==='base'))||items[0]||null;
+}
+export function getActiveForm(sheet=S){
+  const fs=sheet?.forms;
+  if(!fs||!Array.isArray(fs.items)||!fs.items.length) return null;
+  return fs.items.find(f=>f&&f.id===fs.activeFormId)||getBaseForm(sheet);
+}
+export function isAlternateFormActive(sheet=S){
+  if(!sheet?.forms?.enabled) return false;
+  const af=getActiveForm(sheet);
+  return Boolean(af&&!af.isBase&&af.id!=='base');
+}
+export function isActiveFormSeparate(field,sheet=S){
+  const t=sheet||S;
+  if(!t?.forms?.enabled) return false;
+  const af=getActiveForm(t);
+  return Boolean(af&&!af.isBase&&af[field]);
+}
+export function hasMultipleForms(sheet=S){
+  const t=sheet||S;
+  return Boolean(t?.forms?.enabled&&Array.isArray(t.forms.items)&&t.forms.items.length>1);
+}
+export function isPowerFormSelectionActive(sheet=S){
+  const t=sheet||S;
+  return Boolean(hasMultipleForms(t)&&!isActiveFormSeparate('separatePowers',t));
+}
+export function getSharedFormPowerTargets(sheet=S){
+  const t=sheet||S;
+  if(!t?.forms?.enabled||!Array.isArray(t.forms.items)) return [];
+  return t.forms.items.filter(f=>f&&(f.isBase||!f.separatePowers));
+}
+export function getEffectivePowerFormIds(item,sheet=S){
+  const t=sheet||S;
+  if(!item||!hasMultipleForms(t)) return null;
+  const items=Array.isArray(t.forms.items)?t.forms.items:[];
+  if(!items.length) return null;
+  if(!Array.isArray(item.formIds)||!item.formIds.length) return null; // null = Alle Formen
+  const validSet=new Set(items.map(f=>f.id));
+  const clean=[...new Set(item.formIds.map(x=>String(x||'').trim()).filter(id=>validSet.has(id)))];
+  if(!clean.length) return [getBaseForm(t)?.id||'base'];
+  if(clean.length>=items.length) return null;
+  return clean;
+}
+export function isPowerAvailableInActiveForm(item,sheet=S,isAug=false){
+  const t=sheet||S;
+  if(!item) return true;
+  if(!hasMultipleForms(t)) return true;
+  const af=getActiveForm(t);
+  if(!af||af.separatePowers) return true;
+  if(isAug&&item.parentPowerId){
+    const par=(t.powers||[]).find(p=>p&&p.id===item.parentPowerId);
+    if(par&&!isPowerAvailableInActiveForm(par,t,false)) return false;
+  }
+  const eff=getEffectivePowerFormIds(item,t);
+  if(!eff) return true;
+  return eff.includes(af.id);
+}
+export function getBaseFormAttributes(sheet=S){
+  const t=sheet||S;
+  if(t?.forms?.enabled){
+    const af=getActiveForm(t);
+    const bf=getBaseForm(t);
+    if(af&&!af.isBase&&bf&&bf.attributes){
+      if(!af.separateTr&&t.attributes) copyAttrTr(t.attributes,bf.attributes);
+      if(!af.separatePot&&t.attributes) copyAttrPot(t.attributes,bf.attributes);
+      return bf.attributes;
+    }
+  }
+  return t.attributes;
+}
+export function getBaseFormSkills(sheet=S){
+  const t=sheet||S;
+  if(t?.forms?.enabled){
+    const af=getActiveForm(t);
+    const bf=getBaseForm(t);
+    if(af&&!af.isBase&&af.separateSkills&&bf&&Array.isArray(bf.skills)) return bf.skills;
+  }
+  return Array.isArray(t.skills)?t.skills:[];
+}
+export function getBaseFormPowers(sheet=S){
+  const t=sheet||S;
+  if(t?.forms?.enabled){
+    const af=getActiveForm(t);
+    const bf=getBaseForm(t);
+    if(af&&!af.isBase&&af.separatePowers&&bf&&Array.isArray(bf.powers)){
+      return {
+        powers:bf.powers,
+        augments:Array.isArray(bf.augments)?bf.augments:[],
+        powerSections:Array.isArray(bf.powerSections)?bf.powerSections:[]
+      };
+    }
+  }
+  return {
+    powers:Array.isArray(t.powers)?t.powers:[],
+    augments:Array.isArray(t.augments)?t.augments:[],
+    powerSections:Array.isArray(t.powerSections)?t.powerSections:[]
+  };
+}
+export function syncActiveFormSnapshot(sheet=S){
+  const t=sheet||S;
+  if(!t?.forms?.enabled) return;
+  if(!Array.isArray(t.forms.items)||!t.forms.items.length){
+    t.forms.items=[normFormEntry({id:'base',isBase:true,name:'Grundform',icon:'🧑'},t,t.customPalettes||[])];
+    t.forms.activeFormId='base';
+  }
+  const af=getActiveForm(t);
+  const bf=getBaseForm(t);
+  if(!af) return;
+  const snap=captureSheetFormFields(t);
+  af.ancestry=snap.ancestry;
+  af.concept=snap.concept;
+  af.attributes=snap.attributes;
+  af.secondary=snap.secondary;
+  af.charSize=snap.charSize;
+  af.thresholds=snap.thresholds;
+  af.bst=snap.bst;
+  af.bstOvr=snap.bstOvr;
+  af.movements=snap.movements;
+  af.hitZones=snap.hitZones;
+  af.lastHzRoll=snap.lastHzRoll;
+  af.lastSubHzRoll=snap.lastSubHzRoll;
+  af.lastSubHzZone=snap.lastSubHzZone;
+  if(af.isBase){
+    af.avatar=snap.avatar;
+    af.useOwnAvatar=true;
+    af.theme=extractFormAppearance(t.appearance,t.customPalettes||[]);
+  }else{
+    if(af.useOwnAvatar) af.avatar=snap.avatar;
+    if(af.useOwnTheme) af.theme=extractFormAppearance(t.appearance,t.customPalettes||[]);
+  }
+  // Live-Synchronisation für Potenzial & Training in Grundform + alle nicht-getrennten Formen
+  const sharePot=af.isBase||!af.separatePot;
+  const shareTr=af.isBase||!af.separateTr;
+  if(sharePot||shareTr){
+    t.forms.items.forEach(f=>{
+      if(!f||f.id===af.id) return;
+      if(sharePot&&(f.isBase||!f.separatePot)) copyAttrPot(t.attributes,f.attributes);
+      if(shareTr&&(f.isBase||!f.separateTr)) copyAttrTr(t.attributes,f.attributes);
+    });
+  }
+  // Fertigkeiten & Kräfte synchron halten, falls mindestens eine Form getrennte Listen nutzt
+  const anySepSkills=t.forms.items.some(f=>f&&!f.isBase&&f.separateSkills);
+  if(af.separateSkills){
+    af.skills=clone(t.skills||[]);
+    af.skillSections=clone(t.skillSections||[]);
+  }else if(anySepSkills&&bf){
+    bf.skills=clone(t.skills||[]);
+    bf.skillSections=clone(t.skillSections||[]);
+  }
+  const anySepPowers=t.forms.items.some(f=>f&&!f.isBase&&f.separatePowers);
+  if(af.separatePowers){
+    af.powers=clone(t.powers||[]);
+    af.augments=clone(t.augments||[]);
+    af.powerSections=clone(t.powerSections||[]);
+  }else if(anySepPowers&&bf){
+    bf.powers=clone(t.powers||[]);
+    bf.augments=clone(t.augments||[]);
+    bf.powerSections=clone(t.powerSections||[]);
+  }
+}
+
 export function defaultState(){
   const attributes={},tabStyles={};
   ATTRS.forEach(a=>{attributes[a.k]={vw:20,pot:0,mod:0,tr:TR_DEFS.map(()=>false),trNotes:TR_DEFS.map(()=>''),trSp:TR_DEFS.map(()=>null),trMsp:TR_DEFS.map(()=>null)};});
@@ -913,7 +1324,8 @@ export function defaultState(){
     bioImages:[],bioBoxH:{equipNotes:0,aussehen:0,persoenlichkeit:0,faehigkeiten:0,persoenlicheDaten:0,geschichte:0,notizen:0},
     campNoteFolders:[{id:'cf_private',name:'🔒 Private Notizen',isPublic:false,collapsed:false,isSystem:true},{id:'cf_public',name:'🌐 Öffentliche Notizen',isPublic:true,collapsed:false,isSystem:true}],campaignNotes:[{id:'cn_main',title:'Allgemein',content:'',isPublic:false,folderId:'cf_private',updatedAt:''},{id:'cn_public',title:'Öffentliche Notiz',content:'',isPublic:true,folderId:'cf_public',updatedAt:''}],activeCampNoteId:'cn_main',
     customPalettes:[],
-    sheetLayout:{version:2,tabs:{}}
+    sheetLayout:{version:2,tabs:{}},
+    forms:makeDefaultFormsState()
   };
 }
 export const OPTIONAL_STATUS_KEYS=STATUS_DEFS.filter(d=>d.extended).map(d=>d.k);
@@ -1526,8 +1938,21 @@ let modalSwipeCleanup=null;
 export function setModalSwipeCleanup(fn){ modalSwipeCleanup=fn; }
 export function cleanupModalSwipe(){if(typeof modalSwipeCleanup==='function'){try{modalSwipeCleanup();}catch(_){}}modalSwipeCleanup=null;}
 export const loadPwMode=()=>{try{return localStorage.getItem(PW_MODE_KEY)==='edit'?'edit':'view';}catch(e){return 'view';}};
+export const loadPwReadWidth=()=>{try{const v=String(localStorage.getItem(PW_READ_WIDTH_KEY)||'').trim();return PW_READ_WIDTH_PRESETS.some(p=>p.k===v)?v:'normal';}catch(e){return 'normal';}};
+export function applyPwReadWidthCss(key=UI?.pwReadWidth||'normal'){
+  const p=PW_READ_WIDTH_PRESETS.find(x=>x.k===key)||PW_READ_WIDTH_PRESETS[1];
+  try{document.documentElement.style.setProperty('--pw-view-max-w',p.css);}catch(_){}
+}
 export const pwQuickKey=(kind,id)=>`${kind==='augment'?'augment':'power'}:${id}`;
-export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,infoTab:'dice',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
+export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,infoTab:'dice',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
+applyPwReadWidthCss(UI.pwReadWidth);
+export function setPwReadWidth(key){
+  const p=PW_READ_WIDTH_PRESETS.find(x=>x.k===key)||PW_READ_WIDTH_PRESETS[1];
+  UI.pwReadWidth=p.k;
+  applyPwReadWidthCss(p.k);
+  safeStorageSet(PW_READ_WIDTH_KEY,p.k);
+  hooks.renderMain?.();
+}
 export function setPwMode(mode){
   const prev=UI.pwMode==='edit'?'edit':'view';
   const m=mode==='edit'?'edit':'view';
@@ -2391,7 +2816,8 @@ export function normPwEntry(raw,isAug){
   const fxXferList=Array.isArray(raw?.fxXferList)&&raw.fxXferList.length
     ? normXferList(raw.fxXferList)
     : (raw?.fxXferOn ? [normXferEntry({id:'legacy_xfer',kind:raw.fxXferKind==='dis'?'dis':'adv',scope:raw.fxXferScope||'all',attrKey:raw.fxXferAttr||'',skillId:raw.fxXferSkillId||'',n:Math.max(1,toInt(raw.fxXferN,1)),situativ:Boolean(raw.fxXferSituativ),sitLabel:String(raw.fxXferSitLabel||''),durMode:'',durN:1})].filter(Boolean) : []);
-  return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,badgeColor:badgeCol,badgeIcon:badgeIco,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,artManual:Boolean(raw?.artManual),actionSubs,tags,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,bldSkCnt,bldSkKind,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldArmorKind,bldArmorAmt,bldArmorAll,bldArmorZones,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,extraRolls,boxH:bh,fxAoE,fxHealOn,fxHealEffects,fxHealAskAmt,fxHealOverMax,fxSelfStatuses,fxStatusSpecs,fxXferList};
+  const formIds=Array.isArray(raw?.formIds)?[...new Set(raw.formIds.map(x=>String(x||'').trim()).filter(Boolean))]:[];
+  return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,badgeColor:badgeCol,badgeIcon:badgeIco,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,artManual:Boolean(raw?.artManual),actionSubs,tags,formIds,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,bldSkCnt,bldSkKind,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldArmorKind,bldArmorAmt,bldArmorAll,bldArmorZones,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,extraRolls,boxH:bh,fxAoE,fxHealOn,fxHealEffects,fxHealAskAmt,fxHealOverMax,fxSelfStatuses,fxStatusSpecs,fxXferList};
 }
 
 function normalizeSheetObject(raw, { isForeign = false } = {}){
@@ -2747,6 +3173,7 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   }else{
     sheet.sheetLayout={version:2,tabs:{}};
   }
+  sheet.forms=normFormsState(raw.forms,sheet,sheetFallbackPalettes);
   return { sheet, sheetFallbackAppearance, sheetFallbackPalettes };
 }
 
@@ -3040,6 +3467,7 @@ export function save(fromUser=true){
   saveDebounceTimer=null;
   if(CLOUD.viewingRemote) return;
   try{
+    syncActiveFormSnapshot(S);
     saveLastActiveTab(S.charId,S.activeTab);
     if(!safeStorageSet(STORE_KEY,JSON.stringify(S),{toast:false})) toast('Speicherlimit erreicht – bitte kleinere Bilder nutzen oder JSON exportieren.');
     if(fromUser&&UI.sheetLoaded&&!UI.inLobby&&hooks.canWriteCurrentSheetToCloud?.()){
@@ -3224,6 +3652,11 @@ export function applySessionTheme(opts={}){
       const {darkVal,modeVal,globalSlot,tabsObj}=resolveCharTheme(null,null,customPals);
       S.appearance={dark:darkVal,lobbyDark,mode:modeVal,editScope:nextScope,global:globalSlot,lobby:lobbySlot,tabs:tabsObj};
     }
+    if(forSheet&&S.forms?.enabled){
+      const bf=getBaseForm(S), af=getActiveForm(S);
+      if(bf) bf.theme=extractFormAppearance(S.appearance,S.customPalettes||[]);
+      if(af&&!af.isBase&&af.useOwnTheme&&af.theme) applyFormAppearanceToSheet(S,af.theme);
+    }
     return;
   }
 
@@ -3236,6 +3669,11 @@ export function applySessionTheme(opts={}){
   const charEntry=(cid&&gp.sheetByChar?.[cid])?gp.sheetByChar[cid]:null;
   const {darkVal,modeVal,globalSlot,tabsObj}=resolveCharTheme(charEntry,null,guestPals);
   S.appearance={dark:darkVal,lobbyDark,mode:modeVal,editScope:nextScope,global:globalSlot,lobby:lobbySlot,tabs:tabsObj};
+  if(forSheet&&S.forms?.enabled){
+    const bf=getBaseForm(S), af=getActiveForm(S);
+    if(bf) bf.theme=extractFormAppearance(S.appearance,S.customPalettes||[]);
+    if(af&&!af.isBase&&af.useOwnTheme&&af.theme) applyFormAppearanceToSheet(S,af.theme);
+  }
 }
 export function persistCurrentThemeChange(opts={}){
   const rawScope=opts.scope||'auto';
@@ -3249,6 +3687,18 @@ export function persistCurrentThemeChange(opts={}){
   const curLobbyDark=S.appearance.lobbyDark!==undefined?Boolean(S.appearance.lobbyDark):Boolean(S.appearance.dark);
   const curSheet=normalizeThemeSheet({mode:S.appearance.mode,global:S.appearance.global,tabs:S.appearance.tabs},curPals);
   const cid=String(S.charId||'').trim();
+  const activeAltFormTheme=Boolean(isSheetTarget&&!UI.inLobby&&S.forms?.enabled&&(()=>{const af=getActiveForm(S);return af&&!af.isBase&&af.useOwnTheme;})());
+  if(activeAltFormTheme){
+    const af=getActiveForm(S);
+    if(af) af.theme=extractFormAppearance(S.appearance,curPals);
+    if(rawScope!=='palettes'){
+      save(true);
+      return;
+    }
+  }else if(isSheetTarget&&!UI.inLobby&&S.forms?.enabled){
+    const bf=getBaseForm(S);
+    if(bf) bf.theme=extractFormAppearance(S.appearance,curPals);
+  }
 
   if(CLOUD.currentUser){
     let uk=findUserKeyByName(CLOUD.currentUser);
@@ -3267,7 +3717,7 @@ export function persistCurrentThemeChange(opts={}){
     }else if(rawScope==='palettes'){
       baseTp.lobby=clone(curLobby);
     }
-    if(isSheetTarget&&cid&&(!UI.inLobby||UI.sheetLoaded)){
+    if(isSheetTarget&&!activeAltFormTheme&&cid&&(!UI.inLobby||UI.sheetLoaded)){
       baseTp.sheetByChar[cid]={
         dark:Boolean(S.appearance.dark),
         mode:curSheet.mode,
@@ -3276,7 +3726,7 @@ export function persistCurrentThemeChange(opts={}){
         updatedAtMs:nowMs
       };
     }
-    if(opts.clearBgSlot){
+    if(opts.clearBgSlot&&!activeAltFormTheme){
       if(isLobbyTarget){
         delete localBgMap.lobby;
       }else if(S.appearance.mode==='perTab'){
@@ -3308,7 +3758,7 @@ export function persistCurrentThemeChange(opts={}){
   }else if(rawScope==='palettes'){
     gp.lobby=clone(curLobby);
   }
-  if(isSheetTarget&&cid&&(!UI.inLobby||UI.sheetLoaded)){
+  if(isSheetTarget&&!activeAltFormTheme&&cid&&(!UI.inLobby||UI.sheetLoaded)){
     gp.sheetByChar[cid]={
       dark:Boolean(S.appearance.dark),
       mode:curSheet.mode,

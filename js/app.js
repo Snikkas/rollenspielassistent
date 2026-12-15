@@ -8,10 +8,10 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
-  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
+  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
   updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails
@@ -65,11 +65,14 @@ import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
 } from './modals.js';
 import {
-  OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled
+  OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled, syncActiveFormSnapshot
 } from './state.js';
 import {
   getTabLayout, toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, openDashboardPinPicker, toggleWidgetCollapsed, toggleDashboardGroupEntryExpanded, openDashboardGroupRowMenu, renameDashboardGroup, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput, syncSectionOrderToLayout
 } from './widgets.js';
+import {
+  ensureSheetFormsReady, switchCharacterForm, toggleFormsEnabled, setFormSecTransferMode, createCharacterForm, duplicateCharacterForm, deleteCharacterForm, moveCharacterForm, setFormSeparateField, setFormUseOwnTheme, setFormPalette, setFormDarkMode, setFormUseOwnAvatar, openPowerFormsMenu
+} from './forms.js';
 
 function resolveStatusSpecHost(owner, id){
   if(owner==='power'||owner==='augment'){
@@ -163,6 +166,7 @@ function renderAll(userSave=true){
   setPageFavicon(viewKey==='home'?'home':(viewKey==='lobby'?'lobby':'sheet'));
   const sameView=Boolean(mainEl&&mainEl.childElementCount>0&&mainEl.dataset.lastViewKey===viewKey);
   const prevWinX=window.scrollX, prevWinY=window.scrollY;
+  if(!UI.inHome&&!UI.inLobby) syncActiveFormSnapshot(S);
   applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);
   if(sameView&&(window.scrollY!==prevWinY||window.scrollX!==prevWinX)){
     window.scrollTo(prevWinX,prevWinY);
@@ -173,6 +177,7 @@ function renderFxPrompt(){let mount=$('fxPromptMount');if(!mount){mount=document
 
 const updateCalcDOM=()=>syncLiveCalculations();
 function syncLiveCalculations(deferSave=false){
+  if(!UI.inHome&&!UI.inLobby) syncActiveFormSnapshot(S);
   const P=calcProg(), M=calcActiveMods();
   const hp=$('hdrPills'); if(hp) hp.innerHTML=buildHdrPillsHtml(P);
   const hcl=$('hdrCompactLvl'); if(hcl) hcl.textContent=`St. ${P.lvl}`;
@@ -296,7 +301,25 @@ function syncLiveCalculations(deferSave=false){
     if($('t1Prev_trauma')) $('t1Prev_trauma').textContent=`Trauma ${toInt(S.thresholds.traumaLight,0)+(M.traumaLight||0)}/${toInt(S.thresholds.traumaMedium,0)+(M.traumaMedium||0)}/${toInt(S.thresholds.traumaHeavy,0)+(M.traumaHeavy||0)}`;
     const mRsLive=getMentalArmorSummary(M);
     if($('t1Prev_mRs')){$('t1Prev_mRs').textContent=`🧠 mRP ${mRsLive.total}`;$('t1Prev_mRs').dataset.tip=mRsLive.tip;$('t1Prev_mRs').classList.toggle('hidden',!mRsLive.total);}
-    if($('t1Hz_mRs')){$('t1Hz_mRs').textContent=`🧠 ${mRsLive.total} mRP`;$('t1Hz_mRs').dataset.tip=mRsLive.tip;$('t1Hz_mRs').classList.toggle('hidden',!mRsLive.total);}
+    if($('t1Hz_mRs')){$('t1Hz_mRs').textContent=`🧠 ${mRsLive.total} mRP (Geist)`;$('t1Hz_mRs').dataset.tip=mRsLive.tip;$('t1Hz_mRs').classList.toggle('hidden',!mRsLive.total);}
+    (S.hitZones||[]).forEach(z=>{
+      const zb=$(`hzGrpBadge_${z.id}`);
+      if(zb){
+        const g=getZoneGrpSummary(z.zone,'',M,S);
+        zb.textContent=`🛡️ ${g.total} gRP`;
+        zb.dataset.tip=g.tip;
+        zb.classList.toggle('hidden',g.total===0);
+      }
+      (Array.isArray(z.subZones)?z.subZones:[]).forEach(sz=>{
+        const sb=$(`hzGrpSubBadge_${z.id}_${sz.id}`);
+        if(sb){
+          const sg=getZoneGrpSummary(z.zone,sz.zone,M,S);
+          sb.textContent=`🛡️ ${sg.total} gRP`;
+          sb.dataset.tip=sg.tip;
+          sb.classList.toggle('hidden',sg.total===0);
+        }
+      });
+    });
     if($('t1Prev_bst')){$('t1Prev_bst').textContent=`BSt ${bst}`;$('t1Prev_bst').dataset.tip=bstTip;}
     if($('t1Prev_move0')&&S.movements[0]){
       const mv0=S.movements[0], bstDelta0=bst-bstAuto, autoBew0=Math.max(0,toFlt(mv0.base,5)+M.moveBase+bstDelta0), hasOvr0=mv0.ovr!==undefined&&mv0.ovr!==null&&String(mv0.ovr).trim()!=='', bew0=hasOvr0?Math.max(0,toFlt(mv0.ovr,autoBew0)):autoBew0;
@@ -318,11 +341,12 @@ function syncLiveCalculations(deferSave=false){
     if($('chrSkBadge'))$('chrSkBadge').textContent=`${P.skSp} SP | ${P.skMsp||'-'} MsP`;
     if($('chrPwBadge'))$('chrPwBadge').textContent=`${P.pwSp} SP | ${P.pwMsp||'-'} MsP`;
     if($('chrPwCats'))$('chrPwCats').innerHTML=buildPwCatPillsHtml();
+    const baseAttrs=getBaseFormAttributes(S);
     ATTRS.forEach(a=>{
       const spEl=$(`trSumSp_${a.k}`), mspEl=$(`trSumMsp_${a.k}`);
       if(spEl||mspEl){
         let sSp=0, sMsp=0;
-        TR_DEFS.forEach(b=>{if(S.attributes[a.k].tr[b.i]){const tc=getTrCost(a.k,b.i);sSp+=tc.sp;sMsp+=tc.msp;}});
+        TR_DEFS.forEach(b=>{if(baseAttrs?.[a.k]?.tr?.[b.i]){const tc=getTrCost(a.k,b.i,S,baseAttrs);sSp+=tc.sp;sMsp+=tc.msp;}});
         if(spEl) spEl.textContent=`${sSp} SP`;
         if(mspEl) mspEl.textContent=sMsp||0;
       }
@@ -418,6 +442,113 @@ document.addEventListener('click',async e=>{
   if(act==='close-fbadmin'){ FBW.open=false; renderFbAdminWin(); return; }
   switch(act){
     case 'switch-tab': closeCtxMenu({silent:true}); UI.mobileHdrOpen=false; UI.confirmResetTabLayout=''; S.activeTab=el.dataset.tab; UI.openPwMenu=''; UI.confirmDelId=null; UI.confirmDelExSecId=null; saveLastActiveTab(S.charId,S.activeTab); applyTheme(); renderHeader(); renderMain(); save(false); break;
+    case 'open-forms-modal':
+      if(CLOUD.viewingRemote) break;
+      closeCtxMenu({silent:true});
+      UI.confirmDelFormId=null;
+      UI.modal='forms';
+      renderModal();
+      break;
+    case 'form-toggle-enabled':
+      if(CLOUD.viewingRemote) break;
+      toggleFormsEnabled(!S.forms?.enabled);
+      break;
+    case 'form-set-transfer':
+      if(CLOUD.viewingRemote) break;
+      setFormSecTransferMode(el.dataset.val);
+      break;
+    case 'form-switch':
+      switchCharacterForm(el.dataset.id);
+      break;
+    case 'form-add':
+      if(CLOUD.viewingRemote) break;
+      createCharacterForm({switchNow:el.dataset.switch==='1'});
+      break;
+    case 'form-dup':
+      if(CLOUD.viewingRemote) break;
+      duplicateCharacterForm(el.dataset.id);
+      break;
+    case 'form-del-ask':
+      if(CLOUD.viewingRemote) break;
+      UI.confirmDelFormId=el.dataset.id;
+      renderModal();
+      break;
+    case 'form-del-cancel':
+      UI.confirmDelFormId=null;
+      renderModal();
+      break;
+    case 'form-del-confirm':
+      if(CLOUD.viewingRemote) break;
+      deleteCharacterForm(el.dataset.id);
+      break;
+    case 'form-move':
+      if(CLOUD.viewingRemote) break;
+      moveCharacterForm(el.dataset.id,toInt(el.dataset.dir,0));
+      break;
+    case 'form-set-icon': {
+      if(CLOUD.viewingRemote) break;
+      const fs=ensureSheetFormsReady(S);
+      const fm=fs.items.find(f=>f&&f.id===el.dataset.id);
+      if(fm){
+        fm.icon=String(el.dataset.val||'🦋').trim().slice(0,8)||'🦋';
+        save(true); renderHeader(); renderModal();
+      }
+      break;
+    }
+    case 'form-clear-color': {
+      if(CLOUD.viewingRemote) break;
+      const fs=ensureSheetFormsReady(S);
+      const fm=fs.items.find(f=>f&&f.id===el.dataset.id);
+      if(fm){
+        fm.color='';
+        save(true); renderHeader(); renderModal();
+      }
+      break;
+    }
+    case 'form-toggle-own-avatar':
+      if(CLOUD.viewingRemote) break;
+      setFormUseOwnAvatar(el.dataset.id, Boolean(el.checked));
+      break;
+    case 'form-toggle-own-theme':
+      if(CLOUD.viewingRemote) break;
+      setFormUseOwnTheme(el.dataset.id, Boolean(el.checked));
+      break;
+    case 'form-toggle-dark': {
+      if(CLOUD.viewingRemote) break;
+      const fs=ensureSheetFormsReady(S);
+      const fm=fs.items.find(f=>f&&f.id===el.dataset.id);
+      if(fm){
+        const curDark=fm.theme?.dark!==undefined?Boolean(fm.theme.dark):true;
+        setFormDarkMode(fm.id,!curDark);
+      }
+      break;
+    }
+    case 'form-open-theme-settings': {
+      if(CLOUD.viewingRemote) break;
+      const fid=el.dataset.id;
+      setFormUseOwnTheme(fid,true);
+      switchCharacterForm(fid,{silent:true});
+      S.appearance.editScope=S.activeTab||'attributes';
+      syncPalDraftFromSlot();
+      UI.modal='settings';
+      renderModal();
+      break;
+    }
+    case 'pick-form-avatar':
+      if(CLOUD.viewingRemote) break;
+      openImgMenu('formAvatar', el.dataset.id, 'forms');
+      break;
+    case 'form-toggle-sep':
+      if(CLOUD.viewingRemote) break;
+      setFormSeparateField(el.dataset.id, el.dataset.field, Boolean(el.checked));
+      break;
+    case 'open-pw-forms-menu':
+      openPowerFormsMenu(el, el.dataset.kind || 'power', el.dataset.id);
+      break;
+    case 'toggle-pw-show-all-forms':
+      UI.pwShowAllForms = !UI.pwShowAllForms;
+      renderMain();
+      break;
     case 'wg-toggle-mode': {
       const tab=String(el.dataset.tab||'').trim(), wid=String(el.dataset.wid||'').trim();
       if(tab&&wid) toggleWidgetMode(tab,wid);
@@ -426,6 +557,10 @@ document.addEventListener('click',async e=>{
     case 'wg-tab-mode': {
       const tab=String(el.dataset.tab||'').trim(), mode=el.dataset.mode==='view'?'view':'edit';
       if(tab) setAllTabWidgetsMode(tab,mode);
+      break;
+    }
+    case 'set-pw-read-width': {
+      setPwReadWidth(el.dataset.val);
       break;
     }
     case 'wg-menu': {
@@ -6274,6 +6409,24 @@ document.addEventListener('focusin',e=>{if(e.target.dataset?.cres==='name') e.ta
 
 document.addEventListener('input',e=>{
   if(handleWgGridSliderInput(e.target)) return;
+  if(e.target?.dataset?.formField){
+    if(CLOUD.viewingRemote) return;
+    const raw=String(e.target.dataset.formField||'');
+    const sep=raw.lastIndexOf(':');
+    if(sep>0){
+      const fid=raw.slice(0,sep), fld=raw.slice(sep+1);
+      const fs=ensureSheetFormsReady(S);
+      const fm=fs.items.find(f=>f&&f.id===fid);
+      if(fm){
+        if(fld==='name') fm.name=String(e.target.value||'').slice(0,48);
+        else if(fld==='icon') fm.icon=String(e.target.value||'').trim().slice(0,8);
+        else if(fld==='color') fm.color=isHex(e.target.value)?e.target.value:'';
+        renderHeader();
+        saveSoon();
+      }
+    }
+    return;
+  }
   if(e.target?.dataset?.atagField&&UI.editArmorTagDraft){
     const f=e.target.dataset.atagField;
     if(f==='name'||f==='desc') UI.editArmorTagDraft[f]=e.target.value;
@@ -6748,7 +6901,7 @@ document.addEventListener('input',e=>{
     return;
   }
   if(el.dataset.qnote){S.combatNotes[el.dataset.qnote]=val;saveSoon();return;}
-  if(el.dataset.trnote){const [k,i]=el.dataset.trnote.split(':');S.attributes[k].trNotes[+i]=el.value;saveSoon();return;}
+  if(el.dataset.trnote){const [k,i]=el.dataset.trnote.split(':');S.attributes[k].trNotes[+i]=el.value;syncActiveFormSnapshot(S);saveSoon();return;}
   if(el.dataset.trcost){
     const [k,i,f]=el.dataset.trcost.split(':'),a=S.attributes[k],idx=+i;
     if(a){
@@ -7127,7 +7280,7 @@ document.addEventListener('input',e=>{
         const mp=$('eqMentalArmorPill');
         if(mp){
           const mRs=getMentalArmorSummary();
-          mp.textContent=`🧠 mRP ${mRs.total}`;
+          mp.textContent=`🧠 mRP ${mRs.total} (Geist)`;
           mp.dataset.tip=mRs.tip;
           mp.className=mRs.total?'ml-1.5 px-2 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-300 text-[11px] font-black cursor-help tabular':'hidden';
         }
@@ -7424,6 +7577,38 @@ $('fileTokenMarker')?.addEventListener('change',e=>{
   e.target.value='';
 });
 document.addEventListener('change',e=>{
+  if(e.target?.dataset?.formPalette){
+    if(CLOUD.viewingRemote) return;
+    setFormPalette(e.target.dataset.formPalette, e.target.value);
+    return;
+  }
+  if(e.target?.dataset?.formField){
+    if(CLOUD.viewingRemote) return;
+    const raw=String(e.target.dataset.formField||'');
+    const sep=raw.lastIndexOf(':');
+    if(sep>0){
+      const fid=raw.slice(0,sep), fld=raw.slice(sep+1);
+      const fs=ensureSheetFormsReady(S);
+      const fm=fs.items.find(f=>f&&f.id===fid);
+      if(fm){
+        if(fld==='name'){
+          const v=String(e.target.value||'').trim().slice(0,48);
+          fm.name=v||(fm.isBase?'Grundform':'Form');
+          if(!v) e.target.value=fm.name;
+        }else if(fld==='icon'){
+          const v=String(e.target.value||'').trim().slice(0,8);
+          fm.icon=v||(fm.isBase?'🧑':'🐺');
+          if(!v) e.target.value=fm.icon;
+        }else if(fld==='color'){
+          fm.color=isHex(e.target.value)?e.target.value:'';
+          if(UI.modal==='forms') renderModal();
+        }
+        renderHeader();
+        save(true);
+      }
+    }
+    return;
+  }
   if(e.target?.dataset?.pwTxtexpSel&&UI.pwTextExport){
     const mode=e.target.dataset.pwTxtexpSel;
     if(mode==='section'){
@@ -8286,6 +8471,7 @@ document.addEventListener('change',e=>{
     if(!isW&&['grp','mentalProt','protCut','protPierce','protImpact','dmgCut','dmgPierce','dmgImpact'].includes(f)){
       invalidateModsCache();
       renderHeader();
+      if(f==='grp'||f==='mentalProt') renderMain();
     }
     syncEquipmentToInventory(S);
     const inv=(S.inventory||[]).find(it=>it?.linkedEq&&it.linkedEq.kind===kind&&it.linkedEq.id===id);
@@ -8342,7 +8528,11 @@ document.addEventListener('change',e=>{
     addEqTagToItem(kind,id,el.value);
     return;
   }
-  if(el.id==='fileAvatar'&&el.files[0]){const ctx=getImgMenuContext('avatar','');compressImg(el.files[0],ctx.maxDim,ctx.quality,url=>applyImgUrlForContext(ctx,url,false));el.value='';return;}
+  if(el.id==='fileAvatar'&&el.files[0]){
+    const ctx=UI.imgTargetKind==='formAvatar'?getImgMenuContext('formAvatar',UI.imgTargetId):getImgMenuContext('avatar','');
+    if(ctx) compressImg(el.files[0],ctx.maxDim,ctx.quality,url=>applyImgUrlForContext(ctx,url,false));
+    el.value='';return;
+  }
   if(el.id==='fileBg'&&el.files[0]){const ctx=getImgMenuContext('bg','');compressImg(el.files[0],ctx.maxDim,ctx.quality,url=>applyImgUrlForContext(ctx,url,false));el.value='';return;}
   if(el.id==='fileItemImg'&&el.files[0]){
     const ctx=getImgMenuContext(UI.imgTargetKind,UI.imgTargetId);
@@ -10318,7 +10508,9 @@ registerHooks({
   noteRollStats,
   noteDamageDealt,
   noteDamageTaken,
-  noteCharRest
+  noteCharRest,
+  syncOwnCharToInitiative,
+  broadcastSheetResources: (sheet, opts) => broadcastSheetResources(sheet || S, opts || { force: true })
 });
 startAccountPresence();
 hydrateWinPrefs();

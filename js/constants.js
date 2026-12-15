@@ -241,7 +241,7 @@ export const CUSTOM_STATUS_TEMPLATES=[
 ];
 export const SEC_META={lp:'LP • Lebenspunkte',ini:'Ini • Initiative',mlp:'mLP • Mentale LP',ap:'AP • Ausdauerpunkte',map:'mAP • Mentale Ausdauerpunkte',cres:'Benutzerdefinierte Ressource'};
 export const DEF_MAIN_ARTS=['Freiaktion','Schnellaktion','Grundaktion','Einsatz'];
-export const DEF_ACTION_SUBS=['Kraftaktion','Reaktion','Sofortaktion'];
+export const DEF_ACTION_SUBS=['Fokusaktion','Kraftaktion','Reaktion','Ruheaktion','Sofortaktion'];
 export const DEF_PW_TAGS=['Abwehr','Angriff','Berührungsangriff','Bewegung','Eigenschaft','Unterstützung','Wurfmanipulation','Zauber'];
 export const PW_ACTION_TIPS={
   'Freiaktion':'Du kannst während deines Zuges beliebig viele Freiaktionen einsetzen.',
@@ -249,8 +249,10 @@ export const PW_ACTION_TIPS={
   'Grundaktion':'Du kannst pro Phase nur eine Grundaktion einsetzen.',
   'Einsatz':'Diese Aktion braucht so viel Zeit, dass sie üblicherweise nur außerhalb des Kampfes eingesetzt werden kann.',
   'Eigenschaft':'Dies ist eine passive Befähigung.',
+  'Fokusaktion':'Du kannst diese Aktion nur einsetzen, wenn sie in der vorherigen Phase angesagt wurde.',
   'Kraftaktion':'Nur in der Flutphase. Wurde sie eingesetzt, wechselt der Charakter erst beim Phasenende in die Ebbephase.',
   'Reaktion':'Diese Aktion kann unter bestimmten Umständen außerhalb deines Zuges eingesetzt werden, um auf eine andere Aktion zu reagieren.',
+  'Ruheaktion':'Du kannst diese Aktion während einer Pause oder Rast einsetzen, ohne diese zu unterbrechen.',
   'Sofortaktion':'Du kannst diese Aktion jederzeit - auch als Reaktion auf eine beliebige Aktion - einsetzen, solange du nicht handlungsunfähig bist.'
 };
 export const DEF_USERES=['ap','map'];
@@ -311,7 +313,7 @@ export const GLOSSARY=[
   ["Zonen / GRP","Trefferzonen & Rüstung","W100-Trefferzonentabelle (Kopf 01–10, Rumpf 11–50, Arme 51–74, Beine 75–100) sowie Rüstungsschutz gegen Schnitt, Stich, Einschlag und Gesamt-Rüstungspunkte (GRP).","Würfel & Kampf"],
   ["Zielen","🎯 Gezielter Trefferwurf","Erlaubt das Anvisieren einer Körperzone beim Trefferwurf: Große Zone (Standard: Rumpf) = +1 Vorteil, Normale/Mittlere Zone (Standard: Arme, Beine) = ±0, Kleine Zone (Standard: Kopf) = +1 Nachteil. Pro Trefferzone anpassbar und beim Zielen per Overwrite überschreibbar.","Würfel & Kampf"],
   ["Größe","Charaktergröße & Trefferwürfe","Größenkategorien von Sehr klein (−2) über Klein (−1), Normal (0), Groß (+1) bis Sehr Groß (+2) sowie frei erweiterbare Stufen (±3+). Bei Trefferwürfen gilt relativ zum Ziel: Ziel-Stufe − Angreifer-Stufe = Vorteile (+) bzw. Nachteile (−) ausschließlich auf Trefferwürfe.","Würfel & Kampf"],
-  ["Aktionsarten","Frei-, Schnell-, Grundaktion & Einsatz","Freiaktionen beliebig oft im Zug; erste Schnellaktion pro Phase frei (weitere = Grundaktion); 1 Grundaktion pro Phase; Einsatz außerhalb des Kampfes. Ergänzend: Reaktion & Sofortaktion.","Aktionen, Zustände & Ressourcen"],
+  ["Aktionsarten","Frei-, Schnell-, Grundaktion & Einsatz","Freiaktionen beliebig oft im Zug; erste Schnellaktion pro Phase frei (weitere = Grundaktion); 1 Grundaktion pro Phase; Einsatz außerhalb des Kampfes. Ergänzend: Reaktion, Sofortaktion, Ruheaktion (während Pause/Rast ohne Unterbrechung) & Fokusaktion (nur nach Ansage in der vorherigen Phase).","Aktionen, Zustände & Ressourcen"],
   ["Flut / Ebbe","Phasen & Kraftaktion","Kraftaktionen können nur in einer Flutphase eingesetzt werden; danach ist die nächste eigene Phase automatisch eine Ebbephase.","Aktionen, Zustände & Ressourcen"],
   ["Statuseffekte","Positive & Negative Zustände","Stapelbare Effekte je Attributpaar: Gestärkt/Geschwächt (±2 LP, ST/KO), Beweglich/Eingeschränkt (±1 BSt, PR/GW), Konzentriert/Abgelenkt (±10 Ini nach Wahl, WA/IN), Entschlossen/Verunsichert (±2 mLP, AU/WK) – jeweils +1 Vorteil bzw. Nachteil pro Stapel.","Aktionen, Zustände & Ressourcen"],
   ["Vorbereiten","🎯 Vorbereitung (+2 Vorteile)","Gibt +2 Vorteile auf ein vorbereitetes Attribut, eine vorbereitete Fertigkeit oder eine angesagte Aktion. Beliebig viele Einträge können vorbereitet sein, aber ein Test profitiert maximal einmal (+2 Vorteile) von Vorbereitung.","Aktionen, Zustände & Ressourcen"],
@@ -358,6 +360,13 @@ export const WIN_DEFAULTS={
   fbadmin:{w:740,dockClass:'xl:w-[480px] 2xl:w-[520px]'}
 };
 export const PW_MODE_KEY='scherbensturm_pw_mode';
+export const PW_READ_WIDTH_KEY='scherbensturm_pw_read_width';
+export const PW_READ_WIDTH_PRESETS=[
+  {k:'narrow',l:'Schmal',css:'56ch',tip:'Schmale Textbreite (~56 Zeichen pro Zeile) im Ansichtsmodus'},
+  {k:'normal',l:'Standard',css:'72ch',tip:'Lesefreundliche Textbreite (~72 Zeichen pro Zeile, Standard) im Ansichtsmodus'},
+  {k:'wide',l:'Breit',css:'96ch',tip:'Breite Textspalte (~96 Zeichen pro Zeile) im Ansichtsmodus'},
+  {k:'full',l:'Voll',css:'none',tip:'Volle Kartenbreite (ohne Zeilenbegrenzung) im Ansichtsmodus'}
+];
 export const REGISTRY_ID='_lobby_meta_registry_';
 export const LIBRARY_ID='_power_library_';
 export const REPO_LIBRARY_URL='./data/powers-library.json';
