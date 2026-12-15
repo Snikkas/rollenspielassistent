@@ -11,7 +11,7 @@ import {
   applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, logChron, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, isPowerAvailableInActiveForm, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, canUserViewCampaignTarget, shouldHideOpponentDetails
 } from './state.js';
 import {
-  calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal, evalDynamicFormula
+  calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal, evalDynamicFormula
 } from './calc.js';
 import {
   renderLobbyLiveDiceHtml, publishLiveRoll, broadcastSheetStatuses, formatSecretRollSummary, isSecretRollActive, getCachedForeignSheet, getForeignSheetLoadedAt, isForeignSheetLoading, getForeignSheetError, fetchForeignCharacterSheet, fetchLobbyList
@@ -509,23 +509,21 @@ export function resolveDiceAimInfo(opp=null){
     mod:effMeta.mod
   };
 }
-export function applyDiceAutoAdvDis(resetManual=false,M=isLobbyNeutralDice()?{testTh:0}:calcActiveMods()){
-  if(resetManual){D.advAdj=0;D.disAdj=0;}
-  const normCat=D.wRollCat==='Parade'?'Parieren':D.wRollCat;
-  const effCat=['Normaler Test','Trefferwurf','Parieren','Blocken','Ausweichen'].includes(normCat)?normCat:(D.weaponId?'Trefferwurf':D.shieldId?'Blocken':'Normaler Test');
-  D.wRollCat=effCat;
-  const effPw=getEffectiveDicePower(M);
-  const effWeaponId=(effPw&&!effPw.meta.useWeapon)?null:getEffectiveDiceWeaponId();
-  const effShieldId=(effPw&&!effPw.meta.useWeapon)?null:getEffectiveDiceShieldId();
-  const opp=D.dMode==='character'?resolveOpponentComparison(effCat):null;
+function computeAdvDisForRollContext({
+  effCat,
+  effPw = null,
+  effWeaponId = null,
+  effShieldId = null,
+  skillId = null,
+  attrKey = null,
+  atkPool = 'lp',
+  dualWieldOvr = 'off',
+  opp = null
+}, M){
   const oppDefCat=(opp&&opp.ready)?opp.oppRollCat:'';
-  if(!isLobbyNeutralDice()){
-    const iniNow=getCampaignInitiative(getActiveInitiativeCampaignId());
-    (iniNow.entries||[]).forEach(e=>{ if(e&&e.charId===S.charId) mirrorEntryFx(e,S); });
-  }
   const r1=isLobbyNeutralDice()
     ?{autoAdv:0,autoDis:0,rawAutoAdv:0,rawAutoDis:0,src:[],autoCrit:0,critSrc:[],autoRollMod:0,rollModSrc:[],sitOptions:[],matchedPrep:null,pausedPrep:null,powerTargetMod:null}
-    :getAdvDisForContext({weaponId:effWeaponId,shieldId:effShieldId,powerKind:effPw?effPw.kind:null,powerId:effPw?effPw.item.id:null,wRollCat:effCat,skillId:D.skillId||null,attrKey:D.attrKey||null,sitActive:D.sitActive||{},dualWieldOvr:D.dualWieldOvr||'auto',includeInspiration:true,includePreparation:true,includeActionPreparation:true,prepPaused:Boolean(D.prepPaused),oppDefenseCat:oppDefCat},M);
+    :getAdvDisForContext({weaponId:effWeaponId,shieldId:effShieldId,powerKind:effPw?effPw.kind:null,powerId:effPw?effPw.item.id:null,wRollCat:effCat,skillId:skillId||null,attrKey:attrKey||null,sitActive:D.sitActive||{},dualWieldOvr:dualWieldOvr||'off',includeInspiration:true,includePreparation:true,includeActionPreparation:true,prepPaused:Boolean(D.prepPaused),oppDefenseCat:oppDefCat},M);
   if(effCat==='Trefferwurf'){
     const vsId=(D.dMode==='character'&&D.oppCharId)?D.oppCharId:(COMBAT.targetCharId||'');
     if(vsId){
@@ -574,7 +572,7 @@ export function applyDiceAutoAdvDis(resetManual=false,M=isLobbyNeutralDice()?{te
   let c1RawAutoAdv=r1.rawAutoAdv||0;
   let c1RawAutoDis=r1.rawAutoDis||0;
   const c1AdvSrc=[...(r1.src||[])];
-  const isAimCapable=(effCat==='Trefferwurf'||Boolean(effPw?.meta?.dealsEgDmg))&&expandDmgPools(D.atkPool).includes('lp');
+  const isAimCapable=(effCat==='Trefferwurf'||Boolean(effPw?.meta?.dealsEgDmg))&&expandDmgPools(atkPool).includes('lp');
   const aimInfo=isAimCapable?resolveDiceAimInfo(opp):null;
   if(isAimCapable&&aimInfo&&aimInfo.active){
     const ovrSfx=aimInfo.isOvr?' • Overwrite':'';
@@ -648,8 +646,6 @@ export function applyDiceAutoAdvDis(resetManual=false,M=isLobbyNeutralDice()?{te
   }
   const totalAutoAdv=c1AutoAdv+oppAutoDis;
   const totalAutoDis=c1AutoDis+oppAutoAdv;
-  D.adv=Math.max(0,totalAutoAdv+toInt(D.advAdj,0));
-  D.dis=Math.max(0,totalAutoDis+toInt(D.disAdj,0));
   return {
     ...r1,
     aimInfo,
@@ -668,6 +664,132 @@ export function applyDiceAutoAdvDis(resetManual=false,M=isLobbyNeutralDice()?{te
     src:[...c1AdvSrc,...oppAdvSrc]
   };
 }
+
+function resolveActiveDualWieldContext(M = isLobbyNeutralDice() ? { testTh: 0 } : calcActiveMods()){
+  if(isLobbyNeutralDice()) return null;
+  if(D.wRollCat !== 'Trefferwurf') return null;
+  if(String(D.dualWieldOvr || 'off') !== 'auto') return null;
+  if(D.dMode === 'character' && D.oppMultiMode && Array.isArray(D.oppCharIds) && D.oppCharIds.length > 0) return null;
+  const effPw = getEffectiveDicePower(M);
+  if(effPw && !effPw.meta.useWeapon) return null;
+  const effWpId = getEffectiveDiceWeaponId();
+  const aw = effWpId ? (S.weapons || []).find(w => w && w.id === effWpId) : null;
+  if(!aw) return null;
+  const pair = getDualWieldPair(aw, S);
+  if(!pair.active) return null;
+  return {
+    active: true,
+    aw,
+    mainWeapon: pair.mainWeapon,
+    offWeapon: pair.offWeapon,
+    selectedRole: pair.selectedRole,
+    effPw,
+    pair
+  };
+}
+
+function calcDualWieldHandState(wp, role, M, baseOpp = null, effPw = null){
+  const wm = getWeaponRollMeta(wp, M);
+  const isSelectedWp = Boolean(D.weaponId && wp && D.weaponId === wp.id);
+  const useDiceOverride = Boolean(isSelectedWp && (!effPw || !effPw.meta.useWeapon));
+  const attrKey = (useDiceOverride && D.attrKey) ? D.attrKey : wm.attrKey;
+  const skillId = useDiceOverride ? (D.skillId || null) : (wm.sk ? wm.sk.id : null);
+  const cv = useDiceOverride ? getEffC() : wm.pool;
+  const skObj = skillId ? (S.skills || []).find(x => x && x.id === skillId) : null;
+  const skBonus = skObj ? getSkBonus(skObj) : 0;
+  const attrVal = getAttrTot(attrKey, M);
+  const cBreak = useDiceOverride
+    ? (D.cMode === 'breakdown' ? `${attrKey || 'Attr.'} ${D.cAttr} ${fmtSign(getCSkVal())} Fert. = ${cv}` : `Direkt ${cv}`)
+    : (skObj ? `${attrKey} ${attrVal} ${fmtSign(skBonus)} Fert. = ${cv}` : `${attrKey} ${attrVal} = ${cv}`);
+  const atkPool = normDmgPool(wp.dmgPool);
+  const opp = baseOpp || (D.dMode === 'character' ? resolveOpponentComparison('Trefferwurf') : null);
+  const ad = computeAdvDisForRollContext({
+    effCat: 'Trefferwurf',
+    effPw,
+    effWeaponId: wp.id,
+    effShieldId: null,
+    skillId,
+    attrKey,
+    atkPool,
+    dualWieldOvr: role === 'off' ? 'dw_offhand' : 'dw_main',
+    opp
+  }, M);
+  const effAdv = Math.max(0, ad.autoAdv + toInt(D.advAdj, 0));
+  const effDis = Math.max(0, ad.autoDis + toInt(D.disAdj, 0));
+  const dv = (opp && opp.ready) ? opp.oppVal : getEffD();
+  const rawNet = effAdv - effDis;
+  const net = Math.max(-5, Math.min(5, rawNet));
+  const bonus = (net === 0 ? 0 : Math.sign(net) * (10 + (Math.abs(net) - 1) * 5)) + (M.testTh || 0);
+  const th = cv + 50 - dv + bonus;
+  const chance = Math.max(1, Math.min(99, th));
+  const effCritIdx = Math.max(0, Math.min(CRIT_SEQ.length - 1, (ad.autoCrit || 0) + toInt(D.critOff, 0)));
+  const effCrit = CRIT_SEQ[effCritIdx];
+  const rollTwice = ad.rollTwice || { pick: null, canceled: false, lowestSrc: [], highestSrc: [] };
+  const rtOvr = String(D.rollTwiceOvr || 'auto');
+  const effRollTwice = rtOvr === 'off' ? null : (rtOvr === 'lowest' || rtOvr === 'highest' ? rtOvr : (rollTwice.pick || null));
+  const weaponName = String(wp.name || '').trim() || getWeaponSubtype(wp.wType).label;
+  return {
+    role: role === 'off' ? 'off' : 'main',
+    handLabel: role === 'off' ? 'Nebenhand' : 'Haupthand',
+    shortHandLabel: role === 'off' ? 'NH' : 'HH',
+    handIcon: role === 'off' ? '🤚' : '🖐️',
+    penaltyDis: role === 'off' ? 2 : 1,
+    weapon: wp,
+    weaponName,
+    wm,
+    attrKey,
+    skillId,
+    skObj,
+    skBonus,
+    attrVal,
+    atkPool,
+    cBreak,
+    T: {
+      cv, dv, effAdv, effDis,
+      autoAdv: ad.autoAdv, autoDis: ad.autoDis,
+      c1AutoAdv: ad.c1AutoAdv || 0, c1AutoDis: ad.c1AutoDis || 0, c1AdvSrc: ad.c1AdvSrc || [],
+      opp: ad.opp || null, oppAutoAdv: ad.oppAutoAdv || 0, oppAutoDis: ad.oppAutoDis || 0, oppAdvSrc: ad.oppAdvSrc || [],
+      oppSitOptions: ad.oppSitOptions || [],
+      advAdj: toInt(D.advAdj, 0), disAdj: toInt(D.disAdj, 0),
+      advSrc: ad.src, sitOptions: ad.sitOptions || [],
+      matchedPrep: ad.matchedPrep || null, pausedPrep: ad.pausedPrep || null,
+      aimInfo: ad.aimInfo || null,
+      autoCrit: ad.autoCrit || 0, critSrc: ad.critSrc || [],
+      rollMod: ad.autoRollMod || 0, rollModSrc: ad.rollModSrc || [],
+      rollTwice, effRollTwice, effCrit, effCritIdx,
+      rawNet, net, bonus, th, egMult: 1, effTh: M.testTh || 0, chance
+    }
+  };
+}
+
+export function applyDiceAutoAdvDis(resetManual=false,M=isLobbyNeutralDice()?{testTh:0}:calcActiveMods()){
+  if(resetManual){D.advAdj=0;D.disAdj=0;}
+  const normCat=D.wRollCat==='Parade'?'Parieren':D.wRollCat;
+  const effCat=['Normaler Test','Trefferwurf','Parieren','Blocken','Ausweichen'].includes(normCat)?normCat:(D.weaponId?'Trefferwurf':D.shieldId?'Blocken':'Normaler Test');
+  D.wRollCat=effCat;
+  const effPw=getEffectiveDicePower(M);
+  const effWeaponId=(effPw&&!effPw.meta.useWeapon)?null:getEffectiveDiceWeaponId();
+  const effShieldId=(effPw&&!effPw.meta.useWeapon)?null:getEffectiveDiceShieldId();
+  const opp=D.dMode==='character'?resolveOpponentComparison(effCat):null;
+  if(!isLobbyNeutralDice()){
+    const iniNow=getCampaignInitiative(getActiveInitiativeCampaignId());
+    (iniNow.entries||[]).forEach(e=>{ if(e&&e.charId===S.charId) mirrorEntryFx(e,S); });
+  }
+  const res=computeAdvDisForRollContext({
+    effCat,
+    effPw,
+    effWeaponId,
+    effShieldId,
+    skillId:D.skillId||null,
+    attrKey:D.attrKey||null,
+    atkPool:D.atkPool||'lp',
+    dualWieldOvr:D.dualWieldOvr||'off',
+    opp
+  },M);
+  D.adv=Math.max(0,res.autoAdv+toInt(D.advAdj,0));
+  D.dis=Math.max(0,res.autoDis+toInt(D.disAdj,0));
+  return res;
+}
 export function calcRollAdvDis(M=isLobbyNeutralDice()?{testTh:0}:calcActiveMods()){
   const r=applyDiceAutoAdvDis(false,M);
   return {...r,effAdv:D.adv,effDis:D.dis};
@@ -682,7 +804,22 @@ export function calcThreshold(){
   const rtOvr=String(D.rollTwiceOvr||'auto');
   const effRollTwice=rtOvr==='off'?null:(rtOvr==='lowest'||rtOvr==='highest'?rtOvr:(rollTwice.pick||null));
   D.crit=effCrit;
-  return {cv,dv,effAdv:D.adv,effDis:D.dis,autoAdv:ad.autoAdv,autoDis:ad.autoDis,c1AutoAdv:ad.c1AutoAdv||0,c1AutoDis:ad.c1AutoDis||0,c1AdvSrc:ad.c1AdvSrc||[],opp:ad.opp||null,oppAutoAdv:ad.oppAutoAdv||0,oppAutoDis:ad.oppAutoDis||0,oppAdvSrc:ad.oppAdvSrc||[],oppSitOptions:ad.oppSitOptions||[],advAdj:toInt(D.advAdj,0),disAdj:toInt(D.disAdj,0),advSrc:ad.src,sitOptions:ad.sitOptions||[],matchedPrep:ad.matchedPrep||null,pausedPrep:ad.pausedPrep||null,aimInfo:ad.aimInfo||null,autoCrit:ad.autoCrit||0,critSrc:ad.critSrc||[],rollMod:ad.autoRollMod||0,rollModSrc:ad.rollModSrc||[],rollTwice,effRollTwice,effCrit,effCritIdx,rawNet,net,bonus,th,egMult:1,effTh:M.testTh||0,chance:Math.max(1,Math.min(99,th))};
+  const dwCtx=isNeutral?null:resolveActiveDualWieldContext(M);
+  let dualWield=null;
+  let mergedSitOptions=ad.sitOptions||[];
+  if(dwCtx){
+    const mainHand=calcDualWieldHandState(dwCtx.mainWeapon,'main',M,ad.opp,dwCtx.effPw);
+    const offHand=calcDualWieldHandState(dwCtx.offWeapon,'off',M,ad.opp,dwCtx.effPw);
+    dualWield={active:true,main:mainHand,off:offHand};
+    const seenSit=new Set(mergedSitOptions.map(s=>s.sitKey));
+    const extras=[...(mainHand.T.sitOptions||[]),...(offHand.T.sitOptions||[])].filter(s=>{
+      if(!s||seenSit.has(s.sitKey)) return false;
+      seenSit.add(s.sitKey);
+      return true;
+    });
+    if(extras.length) mergedSitOptions=[...mergedSitOptions,...extras];
+  }
+  return {cv,dv,effAdv:D.adv,effDis:D.dis,autoAdv:ad.autoAdv,autoDis:ad.autoDis,c1AutoAdv:ad.c1AutoAdv||0,c1AutoDis:ad.c1AutoDis||0,c1AdvSrc:ad.c1AdvSrc||[],opp:ad.opp||null,oppAutoAdv:ad.oppAutoAdv||0,oppAutoDis:ad.oppAutoDis||0,oppAdvSrc:ad.oppAdvSrc||[],oppSitOptions:ad.oppSitOptions||[],advAdj:toInt(D.advAdj,0),disAdj:toInt(D.disAdj,0),advSrc:ad.src,sitOptions:mergedSitOptions,matchedPrep:ad.matchedPrep||null,pausedPrep:ad.pausedPrep||null,aimInfo:ad.aimInfo||null,autoCrit:ad.autoCrit||0,critSrc:ad.critSrc||[],rollMod:ad.autoRollMod||0,rollModSrc:ad.rollModSrc||[],rollTwice,effRollTwice,effCrit,effCritIdx,rawNet,net,bonus,th,egMult:1,effTh:M.testTh||0,chance:Math.max(1,Math.min(99,th)),dualWield};
 }
 export function selectDiceWeapon(itemRef){
   if(isLobbyNeutralDice()) return;
@@ -761,13 +898,14 @@ export function selectDiceWeapon(itemRef){
   applyDiceAutoAdvDis(false);
   renderDice();
 }
-export function openWeaponRoll(weaponId,wRollCat='Trefferwurf'){
+export function openWeaponRoll(weaponId,wRollCat='Trefferwurf',opts={}){
   const w=S.weapons.find(x=>x.id===weaponId); if(!w) return;
   const normCat=wRollCat==='Parade'?'Parieren':wRollCat;
   const cat=['Normaler Test','Trefferwurf','Parieren','Blocken','Ausweichen'].includes(normCat)?normCat:'Trefferwurf';
   const wm=getWeaponRollMeta(w);
+  const canStartDw=Boolean(opts&&opts.dualWield&&cat==='Trefferwurf'&&getDualWieldPair(w,S).active);
   D.powerKind=null; D.powerId=null;
-  D.weaponId=w.id; D.shieldId=null; D.wRollCat=cat; D.dualWieldOvr='off'; D.prepPaused=false; D.critOff=0; D.sitActive={};
+  D.weaponId=w.id; D.shieldId=null; D.wRollCat=cat; D.dualWieldOvr=canStartDw?'auto':'off'; D.prepPaused=false; D.critOff=0; D.sitActive={};
   D.atkPool=normDmgPool(w.dmgPool);
   D.attrKey=wm.attrKey; D.skillId=wm.sk?wm.sk.id:null;
   if(D.dMode==='character'){
@@ -1068,6 +1206,15 @@ export function buildAdvDisInnerHtml(T){
   const srcCount=c1Src.length+oppSrc.length+(T.critSrc?.length||0)+(T.rollModSrc?.length||0)+(T.advAdj?1:0)+(T.disAdj?1:0)+(hasHiddenOppModNote?1:0);
   const netCls=T.net>0?'bg-emerald-500/20 text-emerald-300 border-emerald-500/40':T.net<0?'bg-rose-500/20 text-rose-300 border-rose-500/40':'bg-black/25 t-mut bdr-line';
   const netShort=T.net>0?`${fmtSign(netBonus)} (${Math.abs(T.rawNet)}V)`:T.net<0?`${netBonus} (${Math.abs(T.rawNet)}N)`:'±0';
+  const dwAdvRowHtml=(T.dualWield&&T.dualWield.active&&T.dualWield.main&&T.dualWield.off)?(()=>{
+    const hm=T.dualWield.main.T, ho=T.dualWield.off.T;
+    const bm=hm.bonus-hm.effTh, bo=ho.bonus-ho.effTh;
+    return `<div class="rounded-lg border border-amber-400/35 bg-amber-500/8 px-2 py-1 flex flex-wrap items-center justify-between gap-1.5 text-[10px] tabular min-w-0">
+      <span class="font-extrabold text-cyan-200">🖐️ HH: ${hm.effAdv}V/${hm.effDis}N (${bm===0?'±0':fmtSign(bm)})</span>
+      <span class="font-extrabold text-rose-200">🤚 NH: ${ho.effAdv}V/${ho.effDis}N (${bo===0?'±0':fmtSign(bo)})</span>
+      <span class="t-mut font-bold">± gilt für beide</span>
+    </div>`;
+  })():'';
   return `<div class="grid grid-cols-[1fr_auto_1fr] gap-1.5 items-center min-w-0 tabular">
     <div ${aTip} class="min-w-0 flex items-center justify-between gap-1 px-2 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 ${aTip?'cursor-help':''}">
       <div class="min-w-0">
@@ -1088,6 +1235,7 @@ export function buildAdvDisInnerHtml(T){
       <div class="flex gap-1 shrink-0"><button type="button" data-action="dis-step" data-d="-1" ${D.dis<=0?'disabled':''} aria-label="Nachteile minus 1" class="btn w-7 h-7 p-0">−</button><button type="button" data-action="dis-step" data-d="1" aria-label="Nachteile plus 1" class="btn bg-rose-600 text-white border-rose-600 w-7 h-7 p-0">+</button></div>
     </div>
   </div>
+  ${dwAdvRowHtml}
   ${srcCount>0?`<div class="rounded-lg bg-black/20 border bdr-line px-2 py-1.5 space-y-1.5 min-w-0">
     <button type="button" data-action="toggle-dice-advsrc" aria-expanded="${D.advSrcOpen?'true':'false'}" class="w-full flex items-center justify-between gap-2 text-left cursor-pointer min-w-0">
       <span class="text-[10px] font-extrabold text-acc truncate">${D.advSrcOpen?'▾':'▸'} ⚡ ${srcCount} aktive ${srcCount===1?'Quelle':'Quellen'}${T.opp?.ready?(hideOpp?` • 👹 ${esc(T.opp.oppName)} (verborgen)`:` • vs. ${esc(T.opp.oppName)}`):''}</span>
@@ -1217,6 +1365,29 @@ export const buildThresholdInnerHtml=T=>{
   const c1Lbl=T.opp?.ready?(isLobbyNeutralDice()?(CLOUD.currentUser||'Gast'):(String(S.profile?.name||'').trim()||'Wert')):'Wert';
   const dLbl=T.opp?.ready?T.opp.oppName:'Schw.';
   const hideOpp=Boolean(T.opp?.ready&&T.opp?.hideDetails);
+  if(T.dualWield&&T.dualWield.active&&T.dualWield.main&&T.dualWield.off){
+    const renderHandBox=h=>{
+      const ht=h.T;
+      const fLine=hideOpp
+        ?`${ht.cv} (${esc(h.weaponName)}) vs. 👹 ${esc(dLbl)}`
+        :`${ht.cv} + 50 − ${ht.dv} ${ht.bonus>=0?'+ '+ht.bonus:'− '+Math.abs(ht.bonus)}${ht.effTh?` (inkl. ${fmtSign(ht.effTh)})`:''}`;
+      const isOff=h.role==='off';
+      const boxCls=isOff?'border-rose-400/45 bg-rose-500/10':'border-cyan-400/45 bg-cyan-500/10';
+      const lblCls=isOff?'text-rose-200':'text-cyan-200';
+      return `<div class="rounded-lg border px-2 py-1.5 min-w-0 ${boxCls}" data-tip="${esc(`${h.handLabel} (+${h.penaltyDis}N): ${h.weaponName}\n${fLine} = ${ht.th} (${ht.chance}%)\nVor-/Nachteile: ${ht.effAdv}V / ${ht.effDis}N (Netto ${fmtSign(ht.rawNet)})`)}">
+        <div class="flex items-center justify-between gap-1 text-[10px] font-black ${lblCls} min-w-0">
+          <span class="truncate">${h.handIcon} ${h.shortHandLabel} (+${h.penaltyDis}N) · ${esc(h.weaponName)}</span>
+        </div>
+        <div class="flex items-baseline gap-1.5 flex-wrap mt-0.5 tabular">
+          <span class="text-2xl font-black leading-none">${ht.th}</span>
+          <span class="px-1 py-0.2 rounded bg-black/30 border border-white/10 text-[10px] font-black">${ht.chance}%</span>
+          <span class="text-[10px] t-mut font-bold">${ht.effAdv}V/${ht.effDis}N</span>
+        </div>
+        ${ht.rollMod?`<div class="text-[9px] font-extrabold text-cyan-300 mt-0.5">⚡ Wurf ${fmtSign(ht.rollMod)}</div>`:''}
+      </div>`;
+    };
+    return `<div class="grid grid-cols-2 gap-1.5 min-w-0">${renderHandBox(T.dualWield.main)}${renderHandBox(T.dualWield.off)}</div>`;
+  }
   const formulaLine=hideOpp
     ?`${T.cv} (${esc(c1Lbl)}) vs. 👹 ${esc(dLbl)} (verborgen)`
     :`${T.cv} + 50 − ${T.dv} ${T.bonus>=0?'+ '+T.bonus:'− '+Math.abs(T.bonus)}${T.effTh?` (inkl. ${fmtSign(T.effTh)})`:''}`;
@@ -1663,28 +1834,50 @@ export function renderDice(){
       </div>`:'';
 
       const dwInfo=(aw&&isHitMode&&wpApplies)?getWeaponDualWieldInfo(aw,S):null;
+      const dwPair=(aw&&isHitMode&&wpApplies)?getDualWieldPair(aw,S):{active:false,mainWeapon:null,offWeapon:null,info:dwInfo};
       const dwOvr=String(D.dualWieldOvr||'off');
       const showDwBar=Boolean(dwInfo&&(dwInfo.isDualWield||dwOvr==='main'||dwOvr==='offhand'));
       const dwPeer=dwInfo?.peers?.[0]||null;
-      const dwMainWp=dwInfo?.isDualWield?(dwInfo.role==='main'?aw:(dwInfo.peers.find(p=>p.hand==='main')||dwPeer)):null;
-      const dwOffWp=dwInfo?.isDualWield?(dwInfo.role==='off'?aw:(dwInfo.peers.find(p=>p.hand==='off')||dwPeer)):null;
+      const dwMainWp=dwPair.active?dwPair.mainWeapon:null;
+      const dwOffWp=dwPair.active?dwPair.offWeapon:null;
       const dwMainName=String(dwMainWp?.name||'').trim()||'Haupthand';
       const dwOffName=String(dwOffWp?.name||'').trim()||'Nebenhand';
+      const isDualBothMode=Boolean(T.dualWield?.active&&dwOvr==='auto');
       const isSingleNoPenalty=dwOvr==='off';
+      const dwActivePairHtml=isDualBothMode?(()=>{
+        const renderPairRow=h=>{
+          const ht=h.T;
+          const isOff=h.role==='off';
+          const badgeCls=isOff?'bg-rose-500/25 text-rose-200 border-rose-400/50':'bg-cyan-500/20 text-cyan-200 border-cyan-400/50';
+          return `<div class="flex flex-wrap items-center justify-between gap-1.5 px-2 py-1 rounded-md bg-black/25 border border-white/10 text-[10px] tabular min-w-0">
+            <div class="flex items-center gap-1.5 min-w-0 flex-1">
+              <span class="px-1.5 py-0.2 rounded border font-black shrink-0 ${badgeCls}">${h.handIcon} ${h.shortHandLabel} (+${h.penaltyDis}N)</span>
+              <span class="font-extrabold truncate">${esc(h.weaponName)}</span>
+              <span class="t-mut shrink-0">(${esc(h.attrKey)}${h.skObj?`+${h.skBonus}`:''}=${ht.cv})</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0 font-black">
+              <span class="t-mut">${ht.effAdv}V/${ht.effDis}N</span>
+              <span class="${isOff?'text-rose-200':'text-cyan-200'}">≤ ${ht.th} (${ht.chance}%)</span>
+            </div>
+          </div>`;
+        };
+        return `<div class="space-y-1 pt-1 border-t border-white/10">
+          ${renderPairRow(T.dualWield.main)}
+          ${renderPairRow(T.dualWield.off)}
+        </div>`;
+      })():'';
       const dwBarHtml=showDwBar?`<div class="p-2 rounded-lg border ${isSingleNoPenalty?'border-emerald-400/45 bg-emerald-500/8':'border-rose-400/55 bg-rose-500/12'} text-[11px] space-y-1.5 min-w-0">
         <div class="flex flex-wrap items-center justify-between gap-1.5">
-          <span class="font-extrabold ${isSingleNoPenalty?'text-emerald-200':'text-rose-200'}">⚔️ Beidhändiger Kampf ${isSingleNoPenalty?'(Nur diese Waffe · 0N)':(dwInfo.isDualWield?`(${dwInfo.label}: +${dwInfo.dis}N)`:'')}</span>
-          ${dwPeer?`<button type="button" data-action="dice-switch-dw-weapon" data-id="${esc(dwPeer.id)}" data-tip="Zur anderen ausgerüsteten Hand wechseln" class="btn py-0.5 px-2 text-[10px] font-black bdr-acc bg-acc-soft text-acc shrink-0">⇄ ${esc(String(dwPeer.name||'').trim()||'Andere Hand')}</button>`:''}
+          <span class="font-extrabold ${isSingleNoPenalty?'text-emerald-200':'text-rose-200'}">⚔️ Beidhändiger Kampf ${isSingleNoPenalty?'(Einzelwaffe · 0N)':isDualBothMode?'(2 Würfe: HH +1N & NH +2N)':(dwOvr==='offhand'?'(Nur NH · +2N)':dwOvr==='main'?'(Nur HH · +1N)':(dwInfo.isDualWield?`(${dwInfo.label}: +${dwInfo.dis}N)`:''))}</span>
+          ${(!isDualBothMode&&dwPeer)?`<button type="button" data-action="dice-switch-dw-weapon" data-id="${esc(dwPeer.id)}" data-tip="Zur anderen ausgerüsteten Hand wechseln" class="btn py-0.5 px-2 text-[10px] font-black bdr-acc bg-acc-soft text-acc shrink-0">⇄ ${esc(String(dwPeer.name||'').trim()||'Andere Hand')}</button>`:''}
         </div>
         <div class="flex flex-wrap items-center gap-1 text-[10px]">
-          <button type="button" data-action="set-dice-dw-ovr" data-ovr="off" data-tip="Nur diese eine Waffe angreifen lassen – KEINE Nachteile für beidhändigen Kampf" class="btn py-0.5 px-2 text-[10px] font-extrabold ${dwOvr==='off'?'btn-ok':''}">🗡️ Nur diese Waffe (0N)</button>
-          <button type="button" data-action="set-dice-dw-ovr" data-ovr="auto" data-tip="Beidhändiger Parallel-Angriff aktivieren (+1N Haupthand / +2N Nebenhand)" class="btn py-0.5 px-2 text-[10px] font-extrabold ${dwOvr==='auto'?'bg-rose-600 text-white border-rose-500':''}">⚔️ Beidhändig${dwInfo.isDualWield?` (+${dwInfo.dis}N)`:''}</button>
-          <button type="button" data-action="set-dice-dw-ovr" data-ovr="main" data-tip="Manuell Haupthand-Malus (+1N) anwenden" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${dwOvr==='main'?'bg-rose-600 text-white border-rose-500':''}">🖐️ HH (+1N)</button>
-          <button type="button" data-action="set-dice-dw-ovr" data-ovr="offhand" data-tip="Manuell Nebenhand-Malus (+2N) anwenden" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${dwOvr==='offhand'?'bg-rose-600 text-white border-rose-500':''}">🤚 NH (+2N)</button>
+          <button type="button" data-action="set-dice-dw-ovr" data-ovr="off" data-tip="Nur diese eine Waffe angreifen lassen – KEINE Nachteile für beidhändigen Kampf (1 Würfel)" class="btn py-0.5 px-2 text-[10px] font-extrabold ${dwOvr==='off'?'btn-ok':''}">🗡️ Einzelwaffe (0N)</button>
+          <button type="button" data-action="set-dice-dw-ovr" data-ovr="auto" data-tip="Beidhändiger Angriff: würfelt direkt beide ausgerüsteten Waffen (${esc(dwMainName)} HH +1N &amp; ${esc(dwOffName)} NH +2N)" class="btn py-0.5 px-2 text-[10px] font-extrabold ${dwOvr==='auto'?'bg-rose-600 text-white border-rose-500':''}">⚔️ Beidhändig${dwPair.active?' (2 Würfe)':(dwInfo.isDualWield?` (+${dwInfo.dis}N)`:'')}</button>
+          <button type="button" data-action="set-dice-dw-ovr" data-ovr="main" data-tip="Einzelwurf mit Haupthand-Malus (+1N)" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${dwOvr==='main'?'bg-rose-600 text-white border-rose-500':''}">🖐️ Nur HH (+1N)</button>
+          <button type="button" data-action="set-dice-dw-ovr" data-ovr="offhand" data-tip="Einzelwurf mit Nebenhand-Malus (+2N)" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${dwOvr==='offhand'?'bg-rose-600 text-white border-rose-500':''}">🤚 Nur NH (+2N)</button>
         </div>
-        ${dwMainWp&&dwOffWp&&dwMainWp.id!==dwOffWp.id?`<div class="pt-1 border-t border-white/10">
-          <button type="button" data-action="dice-roll-dual-wield" data-tip="Würfelt mit einem Klick BEIDE Trefferwürfe nacheinander: ${esc(dwMainName)} (HH, +1N) und ${esc(dwOffName)} (NH, +2N)" class="btn w-full py-1.5 px-2.5 text-[11px] font-black border-amber-400/65 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30">⚔️ Beide Waffen würfeln: ${esc(dwMainName)} (+1N) &amp; ${esc(dwOffName)} (+2N)</button>
-        </div>`:''}
+        ${dwActivePairHtml}
       </div>`:'';
 
       let quickEditHtml='';
@@ -1972,7 +2165,7 @@ export function renderDice(){
       <div class="subcard p-3 border-2 ${secAct?'border-amber-400/70 bg-amber-500/5':'bdr-acc bg-acc-soft/15'} space-y-2.5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0">
           <div id="diceThBox" class="min-w-0 flex-1">${buildThresholdInnerHtml(T)}</div>
-          <button type="button" data-action="roll-d100" class="btn ${secAct?'bg-gradient-to-r from-amber-500 to-purple-600 text-white border-amber-300 ring-2 ring-amber-400/50 shadow-lg':'btn-pri'} w-full sm:w-auto sm:min-w-[152px] h-[44px] text-sm font-black px-5 shrink-0">${secAct?'🕵️ ':'🎲 '}${D.cnt===1?(secAct?'Geheim würfeln!':'Würfeln!'):D.cnt+(secAct?'× Geheim!':'× Würfeln!')}</button>
+          <button type="button" data-action="roll-d100" class="btn ${secAct?'bg-gradient-to-r from-amber-500 to-purple-600 text-white border-amber-300 ring-2 ring-amber-400/50 shadow-lg':'btn-pri'} w-full sm:w-auto sm:min-w-[152px] h-[44px] text-sm font-black px-5 shrink-0">${T.dualWield?.active?(secAct?(D.cnt===1?'🕵️ 2× Beidh. geheim!':`🕵️ ${D.cnt*2}× Beidh. geheim!`):(D.cnt===1?'⚔️ Beidhändig würfeln! (2×)':`⚔️ ${D.cnt*2}× Beidhändig!`)):`${secAct?'🕵️ ':'🎲 '}${D.cnt===1?(secAct?'Geheim würfeln!':'Würfeln!'):D.cnt+(secAct?'× Geheim!':'× Würfeln!')}`}</button>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 tabular">
           <div class="inline-flex items-center gap-1">
@@ -2128,74 +2321,360 @@ export function executeBlockFollowUpRoll(){
 }
 export function executeDualWieldBothRolls(opts = {}){
   const prevWinY = window.scrollY, prevWinX = window.scrollX;
-  const aw = D.weaponId ? (S.weapons || []).find(w => w && w.id === D.weaponId) : null;
-  const dwInfo = aw ? getWeaponDualWieldInfo(aw, S) : null;
-  if(!aw || !dwInfo || !dwInfo.isDualWield || !dwInfo.peers.length){
-    executeDiceRoll(opts);
+  const isLobRoll = Boolean(UI.inLobby);
+  if(isLobRoll){
+    executeDiceRoll({ ...opts, _skipDualWieldDispatch: true });
     return;
   }
-  const wMain = dwInfo.role === 'main' ? aw : (dwInfo.peers.find(p => p.hand === 'main') || dwInfo.peers[0]);
-  const wOff = dwInfo.role === 'off' ? aw : (dwInfo.peers.find(p => p.hand === 'off') || dwInfo.peers[0]);
-  if(!wMain || !wOff || wMain.id === wOff.id){
-    executeDiceRoll(opts);
+  const M = calcActiveMods();
+  const effPw = getEffectiveDicePower(M);
+  if(effPw && !effPw.meta.useWeapon){
+    executeDiceRoll({ ...opts, _skipDualWieldDispatch: true });
     return;
   }
-  const saved = {
-    weaponId: D.weaponId,
-    shieldId: D.shieldId,
-    attrKey: D.attrKey,
-    skillId: D.skillId,
-    label: D.label,
-    atkPool: D.atkPool,
-    dualWieldOvr: D.dualWieldOvr,
-    wRollCat: D.wRollCat,
-    cMode: D.cMode,
-    cAttr: D.cAttr,
-    cSkill: D.cSkill,
-    cCustom: D.cCustom,
-    cDirect: D.cDirect
-  };
-  const prepHand = (wp, ovr, tagLbl) => {
-    const wm = getWeaponRollMeta(wp);
-    D.weaponId = wp.id;
-    D.shieldId = null;
-    D.wRollCat = 'Trefferwurf';
-    D.atkPool = normDmgPool(wp.dmgPool);
-    D.attrKey = wm.attrKey;
-    D.skillId = wm.sk ? wm.sk.id : null;
-    D.dualWieldOvr = ovr;
-    D.cMode = 'breakdown';
-    D.cAttr = wm.attrVal;
-    if(wm.sk){
-      if(['0','10','15','20','30'].includes(String(wm.skBonus))) D.cSkill = String(wm.skBonus);
-      else { D.cSkill = 'custom'; D.cCustom = wm.skBonus; }
-    }else{
-      D.cSkill = '0';
+  const effWpId = getEffectiveDiceWeaponId();
+  const aw = effWpId ? (S.weapons || []).find(w => w && w.id === effWpId) : null;
+  const pair = aw ? getDualWieldPair(aw, S) : { active: false };
+  if(!aw || !pair.active || !pair.mainWeapon || !pair.offWeapon){
+    executeDiceRoll({ ...opts, _skipDualWieldDispatch: true });
+    return;
+  }
+
+  if(!opts._fromExecuteDiceRoll && effPw){
+    if(D.autoSpendPwCost !== false && !D.pwCostAlreadySpent && needsDeployPrompt(effPw.item)){
+      beginDeploy(effPw.kind, effPw.item.id, { rollIdx: effPw.rollIdx || 0, autoRollAfter: 'single' });
+      return;
     }
-    D.cDirect = wm.pool;
-    const wName = String(wp.name || '').trim() || getWeaponSubtype(wp.wType).label;
-    const poolSfx = fmtAtkPoolSfx(D.atkPool);
-    D.label = wm.sk
-      ? `Trefferwurf${poolSfx} [${tagLbl}]: ${wName} • ${wm.sk.name} (${fmtSign(wm.skBonus)}) + ${wm.attrKey} (${wm.attrVal})`
-      : `Trefferwurf${poolSfx} [${tagLbl}]: ${wName} • ${wm.attrKey} (${wm.attrVal})`;
-    syncDiceFromSheet();
-    applyDiceAutoAdvDis(false);
-  };
-  try{
-    prepHand(wMain, 'main', 'HH +1N');
-    executeDiceRoll(opts);
-    prepHand(wOff, 'offhand', 'NH +2N');
-    executeDiceRoll(opts);
-  }finally{
-    Object.assign(D, saved);
-    syncDiceFromSheet();
-    applyDiceAutoAdvDis(false);
-    renderDice();
-    try{ window.scrollTo(prevWinX, prevWinY); }catch(e){}
+    const dep = applyPowerRollDeployment(effPw.kind, effPw.item.id, { spendResources: D.autoSpendPwCost !== false });
+    if(!dep.ok){
+      toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);
+      return;
+    }
+    if(effPw.rollCount > 1 && D.autoSpendPwCost !== false){
+      D.pwCostAlreadySpent = true;
+      D.autoSpendPwCost = false;
+    }
+    if(dep.parts?.length || dep.isKraftaktion){
+      const msgParts = [...(dep.parts || [])];
+      if(dep.isKraftaktion) msgParts.push('Kraftaktion → Ebbe am Phasenende');
+      toast(`⚡ „${dep.name}“: ${msgParts.join(' • ')}`);
+      hooks.renderHeader?.();
+      hooks.renderMain?.();
+    }
   }
-  const mNm = String(wMain.name || '').trim() || 'Haupthand';
-  const oNm = String(wOff.name || '').trim() || 'Nebenhand';
-  toast(`⚔️ Beidhändiger Angriff gewürfelt: ${mNm} (HH +1N) & ${oNm} (NH +2N)`);
+
+  const baseOpp = D.dMode === 'character' ? resolveOpponentComparison('Trefferwurf') : null;
+  const handMain = calcDualWieldHandState(pair.mainWeapon, 'main', M, baseOpp, effPw);
+  const handOff = calcDualWieldHandState(pair.offWeapon, 'off', M, baseOpp, effPw);
+  const cnt = Math.max(1, toInt(D.cnt, 1));
+
+  const rollBatchForHand = (hand) => {
+    const ht = hand.T;
+    const rtPick = ht.effRollTwice || null;
+    const rollMod = toInt(ht.rollMod, 0);
+    const critDigit = String(ht.effCrit || '1');
+    const out = [];
+    for(let i = 0; i < cnt; i++){
+      let rawR = rollW100(), altR = null;
+      if(rtPick === 'lowest' || rtPick === 'highest'){
+        const rawR2 = rollW100();
+        if(rtPick === 'lowest'){ altR = Math.max(rawR, rawR2); rawR = Math.min(rawR, rawR2); }
+        else { altR = Math.min(rawR, rawR2); rawR = Math.max(rawR, rawR2); }
+      }
+      const r = rollMod ? Math.max(1, Math.min(100, rawR + rollMod)) : rawR;
+      const ok = r !== 100 && (r === 1 || r <= ht.th);
+      let crit = false;
+      if(ok){
+        const ed = r % 10, td = parseInt(critDigit, 10), rk = x => x === 0 ? 10 : x;
+        crit = (critDigit === '1' || D.critMode === 'range') ? rk(ed) <= rk(td) : ed === td;
+      }
+      const eg = ok ? Math.ceil(r / 10) : 0;
+      const meg = !ok ? Math.ceil((101 - r) / 10) : 0;
+      out.push({ r, rawR, altR, rollTwicePick: rtPick, rollMod, ok, crit, baseEg: eg, eg, egMult: 1, meg });
+    }
+    return out;
+  };
+
+  const resMain = rollBatchForHand(handMain);
+  const resOff = rollBatchForHand(handOff);
+  const rollerIsEnemy = Boolean(isEnemySheet(S));
+  const c1Name = String(S.profile.name || '').trim() || (rollerIsEnemy ? 'Gegner' : 'Unbenannter Held');
+
+  const handsSpec = [
+    { ...handMain, res: resMain, rollStartIdx: 1 },
+    { ...handOff, res: resOff, rollStartIdx: cnt + 1 }
+  ];
+
+  const combatHits = hooks.initCombatFromDualWieldRoll?.({
+    hands: handsSpec.map(h => ({
+      role: h.role,
+      handLabel: `${h.handIcon} ${h.shortHandLabel}`,
+      weapon: h.weapon,
+      attrKey: h.attrKey,
+      atkPool: h.atkPool,
+      T: h.T,
+      res: h.res
+    })),
+    attackerName: c1Name
+  }) || [];
+
+  const fmtHitZoneSummary = (h) => {
+    if(!h || !h.zoneName) return '';
+    const zFull = h.subZoneName ? `${h.zoneName} → ${h.subZoneName}` : h.zoneName;
+    if(h.isBlocked && h.blockZoneUsed){
+      const rollTxt = (h.blockZoneRoll && h.blockZoneRoll.total > 1) ? ` • 🎲 ${h.blockZoneRoll.roll}/${h.blockZoneRoll.total}` : '';
+      return `🛡️ Blockzone: ${zFull}${rollTxt}${h.blockZoneSource ? ` (${h.blockZoneSource})` : ''}`;
+    }
+    if(h.isBlocked){
+      if(h.aimedZone) return `🛡️ Geblockt • 🎯 Gezielte Zone: ${zFull}`;
+      if(h.lastHzRoll !== null) return `🛡️ Geblockt • 🎯 Trefferzone: ${zFull} (W100 = ${h.lastHzRoll}${h.lastSubHzRoll !== null ? `, Detail = ${h.lastSubHzRoll}` : ''})`;
+      return `🛡️ Geblockt • 🎯 Trefferzone: ${zFull}`;
+    }
+    if(h.aimedZone) return `🎯 Gezielte Zone: ${zFull}`;
+    if(h.lastHzRoll !== null) return `🎯 Trefferzone: ${zFull} (W100 = ${h.lastHzRoll}${h.lastSubHzRoll !== null ? `, Detail = ${h.lastSubHzRoll}` : ''})`;
+    return `🎯 Trefferzone: ${zFull}`;
+  };
+
+  const opp = handMain.T.opp && handMain.T.opp.ready ? handMain.T.opp : null;
+  const isVsOpp = Boolean(opp);
+  const hideOppLocal = Boolean(isVsOpp && opp.hideDetails);
+  const hideOppInFeed = Boolean(isVsOpp && opp.isEnemy);
+  const baseTsMs = Date.now();
+  const tsStr = new Date(baseTsMs).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const ds = getDSkVal();
+
+  let totalHits = 0, totalRolls = 0, totalCrits = 0, totalBlocked = 0;
+  const handCardHtmls = [];
+  const logSummaryParts = [];
+  const allAdvSrcSummary = [];
+
+  handsSpec.forEach((h, hIdx) => {
+    const ht = h.T;
+    const res = h.res;
+    const isOff = h.role === 'off';
+    const hasNichtParierbar = Boolean((h.weapon?.tags || []).some(tg => /^nicht\s+parierbar\b/i.test(String(tg?.name || '').trim())));
+    const isHitVsBlock = Boolean(isVsOpp && (opp.oppRollCat === 'Blocken' || (opp.oppRollCat === 'Parieren' && hasNichtParierbar)));
+    const poolSfx = fmtAtkPoolSfx(h.atkPool);
+    const aimTitleSfx = (ht.aimInfo && ht.aimInfo.active) ? ` • 🎯 ${ht.aimInfo.zoneName}` : '';
+    const handTagShort = `${h.shortHandLabel} +${h.penaltyDis}N`;
+    const localLabel = `Trefferwurf${poolSfx} [${handTagShort}]: ${h.weaponName}${aimTitleSfx}`;
+    const c1Short = h.skObj ? `${h.weaponName} (${h.skObj.name} ${ht.cv})` : `${h.weaponName} (${h.attrKey} ${ht.cv})`;
+    const vsSummaryFeed = isVsOpp
+      ? (hideOppInFeed
+        ? `${c1Name} [${handTagShort}] (${rollerIsEnemy ? 'Trefferwurf' : c1Short}) vs. ${opp.oppName}`
+        : `${c1Name} [${handTagShort}] (${rollerIsEnemy ? 'Trefferwurf' : c1Short}) vs. ${opp.oppName} (${opp.oppShortLabel})`)
+      : '';
+    const feedTitle = (isVsOpp ? vsSummaryFeed : (rollerIsEnemy ? `Trefferwurf [${handTagShort}]` : localLabel)) + aimTitleSfx;
+
+    const rawAdvSrcParts = buildAdvSrcShortList(ht);
+    const noOppAdvT = (hideOppLocal || hideOppInFeed) ? { ...ht, advSrc: (ht.advSrc || []).filter(s => !s?.fromOpponent) } : ht;
+    const advSrcParts = hideOppLocal ? buildAdvSrcShortList(noOppAdvT) : rawAdvSrcParts;
+    const advSrcPartsFeed = rollerIsEnemy ? [] : (hideOppInFeed ? buildAdvSrcShortList(noOppAdvT) : rawAdvSrcParts);
+    if(advSrcParts.length) allAdvSrcSummary.push(`${h.shortHandLabel}: ${advSrcParts.join(', ')}`);
+
+    const advSrcChipsHtml = advSrcParts.map(pt => {
+      const isN = /^[+-]\d+N\b/.test(pt), isRed = /^-\d+N\b/.test(pt), isMan = /\(Manuell\)$/.test(pt);
+      const cls = isMan ? 'bg-amber-500/15 text-amber-200 border-amber-400/40' : (isN && !isRed) ? 'bg-rose-500/15 text-rose-200 border-rose-500/35' : 'bg-emerald-500/15 text-emerald-200 border-emerald-500/35';
+      return `<span class="px-1 py-0.2 rounded border font-bold tabular max-w-full break-words ${cls}">${esc(pt)}</span>`;
+    }).join('');
+
+    const handHits = combatHits.filter(ch => ch && ch.rollIdx >= h.rollStartIdx && ch.rollIdx < h.rollStartIdx + cnt);
+    const findHitForLocalRoll = (localIdx) => {
+      const gIdx = h.rollStartIdx + localIdx;
+      return handHits.find(ch => ch.rollIdx === gIdx && ch.zoneName) || handHits.find(ch => ch.rollIdx === gIdx) || null;
+    };
+
+    const okCnt = res.filter(x => x.ok).length;
+    const critCnt = res.filter(x => x.crit).length;
+    const blkCnt = isHitVsBlock ? res.filter(x => !x.ok && x.r !== 100).length : 0;
+    totalHits += okCnt;
+    totalRolls += res.length;
+    totalCrits += critCnt;
+    totalBlocked += blkCnt;
+
+    let hzFeedSummary = '';
+    const hdrBadgeCls = isOff ? 'bg-rose-500/25 text-rose-200 border-rose-400/50' : 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50';
+    let innerBodyHtml = '';
+    if(res.length === 1){
+      const x = res[0];
+      const isBlockedMiss = Boolean(isHitVsBlock && !x.ok && x.r !== 100);
+      const h0 = findHitForLocalRoll(0);
+      const hzTxt = fmtHitZoneSummary(h0);
+      if(hzTxt) hzFeedSummary = hzTxt;
+      const hzRowHtml = hzTxt
+        ? `<div class="mt-1.5 inline-flex flex-wrap items-center justify-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-extrabold tabular ${h0?.isBlocked ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-200' : 'border-amber-400/55 bg-amber-500/15 text-amber-200'}">${esc(hzTxt)}</div>`
+        : '';
+      const rtBadge = (x.altR !== null && x.altR !== undefined)
+        ? `<div class="text-[10px] font-extrabold ${x.rollTwicePick === 'lowest' ? 'text-sky-300' : 'text-rose-300'} tabular">${x.rollTwicePick === 'lowest' ? '⚖️ 2×W100 (Niedr.)' : '👑 2×W100 (Höher)'}: <span class="underline">${x.rawR}</span> vs. <span class="line-through opacity-60">${x.altR}</span></div>`
+        : '';
+      const cardCls = x.crit ? 'crit-glow border-amber-400 bg-amber-500/15' : x.ok ? 'border-emerald-500/60 bg-emerald-500/10' : isBlockedMiss ? 'border-amber-400/75 bg-amber-500/10' : 'border-rose-500/60 bg-rose-500/10';
+      innerBodyHtml = `<div class="subcard text-center p-2.5 border-2 ${cardCls} flex flex-col justify-between min-w-0">
+        <div class="space-y-1">
+          <div class="flex items-center justify-between gap-1 text-[10px] font-black min-w-0">
+            <span class="px-1.5 py-0.2 rounded border shrink-0 ${hdrBadgeCls}">${h.handIcon} ${h.shortHandLabel} (+${h.penaltyDis}N)</span>
+            <span class="t-mut tabular shrink-0">≤ ${ht.th} (${ht.chance}%)</span>
+          </div>
+          <div class="text-xs font-black truncate" title="${esc(h.weaponName)}">${esc(h.weaponName)}</div>
+          <div class="text-4xl font-black tabular my-0.5 leading-none">🎲 ${x.r}${x.rollMod && x.rawR !== undefined ? `<span class="text-[11px] font-bold text-cyan-300 ml-1">(${x.rawR}${fmtSign(x.rollMod)})</span>` : ''}</div>
+          ${rtBadge}
+          <div class="text-[11px] font-black uppercase ${x.crit ? 'text-amber-400' : x.ok ? 'text-emerald-400' : isBlockedMiss ? 'text-amber-300' : 'text-rose-400'}">${x.crit ? '★ Kritischer Erfolg! ★' : x.ok ? 'Erfolg' : (x.r === 100 ? '💀 Patzer (100)' : (isBlockedMiss ? '🛡️ Geblockt (3 EG)' : 'Misserfolg'))}</div>
+          <div><span class="inline-block px-2.5 py-0.5 rounded-md text-white font-extrabold text-xs tabular ${x.ok ? 'bg-emerald-600' : isBlockedMiss ? 'bg-amber-600' : 'bg-rose-600'}">${x.ok ? (`EG: ${x.eg}`) : (isBlockedMiss ? `Geblockt → 3 EG` : `MEG: ${x.meg}`)}</span></div>
+          ${hzRowHtml}
+        </div>
+        ${advSrcParts.length ? `<div class="mt-2 pt-1.5 border-t border-white/10 flex flex-wrap items-center justify-center gap-1 text-[9px] min-w-0">${advSrcChipsHtml}</div>` : ''}
+      </div>`;
+    }else{
+      const hzList = [];
+      const rowsHtml = res.map((x, i) => {
+        const isBlkM = Boolean(isHitVsBlock && !x.ok && x.r !== 100);
+        const hi = findHitForLocalRoll(i);
+        const zFull = hi && hi.zoneName ? (hi.subZoneName ? `${hi.zoneName} → ${hi.subZoneName}` : hi.zoneName) : '';
+        if(zFull) hzList.push(`#${i + 1}: ${hi.isBlocked ? `🛡️ ${zFull}` : `🎯 ${zFull}${hi.lastHzRoll !== null ? ` (${hi.lastHzRoll})` : ''}`}`);
+        const altTxt = (x.altR !== null && x.altR !== undefined) ? ` <span class="text-[9px] line-through opacity-60">${x.altR}</span>` : '';
+        return `<div class="p-1.5 rounded-lg border text-[11px] tabular ${x.crit ? 'border-amber-400 bg-amber-500/15' : x.ok ? 'border-emerald-500/50 bg-emerald-500/10' : isBlkM ? 'border-amber-400/60 bg-amber-500/10' : 'border-rose-500/50 bg-rose-500/10'}">
+          <div class="flex justify-between items-center gap-1">
+            <span class="font-black">#${i + 1}: ${x.r}${altTxt}</span>
+            <span class="text-[10px] font-extrabold">${x.crit ? '★ ' : ''}${x.ok ? `EG ${x.eg}` : (isBlkM ? '🛡️ 3 EG' : `MEG ${x.meg}`)}</span>
+          </div>
+          ${zFull ? `<div class="text-[9px] font-bold truncate ${hi.isBlocked ? 'text-cyan-300' : 'text-amber-300'}">${hi.isBlocked ? '🛡️ ' : '🎯 '}${esc(zFull)}${hi.lastHzRoll !== null ? ` (${hi.lastHzRoll})` : ''}</div>` : ''}
+        </div>`;
+      }).join('');
+      hzFeedSummary = hzList.join(' • ');
+      innerBodyHtml = `<div class="subcard p-2.5 border ${isOff ? 'border-rose-400/50 bg-rose-500/5' : 'border-cyan-400/50 bg-cyan-500/5'} space-y-1.5 min-w-0">
+        <div class="flex items-center justify-between gap-1 text-[10px] font-black">
+          <span class="px-1.5 py-0.2 rounded border shrink-0 ${hdrBadgeCls}">${h.handIcon} ${h.shortHandLabel} (+${h.penaltyDis}N)</span>
+          <span class="t-mut tabular shrink-0">≤ ${ht.th} (${okCnt}/${res.length})</span>
+        </div>
+        <div class="text-xs font-black truncate">${esc(h.weaponName)}</div>
+        <div class="space-y-1">${rowsHtml}</div>
+        ${advSrcParts.length ? `<div class="pt-1 border-t border-white/10 flex flex-wrap gap-1 text-[9px]">${advSrcChipsHtml}</div>` : ''}
+      </div>`;
+    }
+    handCardHtmls.push(innerBodyHtml);
+
+    const dBreak = isVsOpp
+      ? (hideOppInFeed ? `${opp.oppName} (Werte verborgen)` : opp.oppBreak)
+      : (D.dMode === 'breakdown' ? `${D.dAttr} ${fmtSign(ds)} = ${ht.dv}` : `${ht.dv}`);
+    const advBreak = (rollerIsEnemy || hideOppInFeed)
+      ? (advSrcPartsFeed.length ? `Verrechnet • ${advSrcPartsFeed.join(', ')}` : 'Verrechnet (Gegnerdetails verborgen)')
+      : ((ht.effAdv || ht.effDis || advSrcPartsFeed.length) ? `${ht.effAdv}V/${ht.effDis}N (Netto ${fmtSign(ht.rawNet)} → ${fmtSign(ht.bonus - ht.effTh)})${advSrcPartsFeed.length ? ` • ${advSrcPartsFeed.join(', ')}` : ''}` : '±0');
+    const critLbl = (ht.effCrit === '1' ? 'Endziffer 1' : (D.critMode === 'range' ? `Endziffer 1–${ht.effCrit}` : `nur Endziffer ${ht.effCrit}`)) + (ht.autoCrit && !rollerIsEnemy ? ` [inkl. +${ht.autoCrit} Krit-Bonus]` : '');
+    const formula = (rollerIsEnemy || hideOppInFeed)
+      ? (isVsOpp ? `${rollerIsEnemy ? c1Name : `${ht.cv} (${h.weaponName})`} vs. ${opp.oppName} (Gegnerwerte verborgen) → Schwelle ${ht.th} (${ht.chance}%)` : `${c1Name} (Gegnerwerte verborgen) → Schwelle ${ht.th} (${ht.chance}%)`)
+      : (isVsOpp
+        ? `${ht.cv} (${h.weaponName}) + 50 − ${ht.dv} (${opp.oppName}) ${ht.bonus >= 0 ? '+ ' + ht.bonus : '− ' + Math.abs(ht.bonus)}${ht.effTh ? ` [inkl. ${fmtSign(ht.effTh)} Effekt]` : ''} = ${ht.th} (${ht.chance}%)`
+        : `${ht.cv} (${h.weaponName}) + 50 − ${ht.dv} (Schw.) ${ht.bonus >= 0 ? '+ ' + ht.bonus : '− ' + Math.abs(ht.bonus)}${ht.effTh ? ` [inkl. ${fmtSign(ht.effTh)} Effekt]` : ''} = ${ht.th} (${ht.chance}%)`);
+
+    const livePayload = {
+      id: uid(),
+      tsMs: baseTsMs + hIdx,
+      ts: tsStr,
+      senderTabId: LIVE_TAB_ID,
+      charId: S.charId || '',
+      charName: c1Name,
+      playerName: rollerIsEnemy ? 'SL' : String(CLOUD.currentUser || S.owner || '').trim(),
+      campaignId: getActiveDiceCampaignId(),
+      label: `⚔️ ${feedTitle}`,
+      weaponId: h.weapon?.id || null,
+      wRollCat: 'Trefferwurf',
+      th: ht.th,
+      egMult: 1,
+      chance: ht.chance,
+      cv: rollerIsEnemy ? '?' : ht.cv,
+      dv: hideOppInFeed ? '?' : ht.dv,
+      adv: ht.effAdv,
+      dis: ht.effDis,
+      net: ht.rawNet,
+      bonus: ht.bonus,
+      effTh: ht.effTh,
+      cBreak: rollerIsEnemy ? 'Gegnerwert (verborgen)' : h.cBreak,
+      dBreak,
+      advBreak,
+      critLbl,
+      formula,
+      cnt,
+      res
+    };
+    if(hzFeedSummary) livePayload.hzSummary = hzFeedSummary;
+    if(isVsOpp){
+      livePayload.vsCharId = opp.charId;
+      livePayload.vsCharName = opp.oppName;
+      livePayload.vsSummary = vsSummaryFeed;
+    }
+    publishLiveRoll(livePayload);
+
+    const logSumHand = res.map((x, i) => {
+      const hi = findHitForLocalRoll(i);
+      const zSfx = (hi && hi.zoneName) ? ` [${hi.isBlocked ? '🛡️' : '🎯'}${hi.subZoneName ? `${hi.zoneName}→${hi.subZoneName}` : hi.zoneName}${hi.lastHzRoll !== null ? `/${hi.lastHzRoll}` : ''}]` : '';
+      return `${x.r}(${x.crit ? '★' : ''}${x.ok ? `EG${x.eg}` : ((isHitVsBlock && x.r !== 100) ? '🛡️3EG' : `MEG${x.meg}`)})${zSfx}`;
+    }).join(', ');
+    logSummaryParts.push(`${h.shortHandLabel} ${h.weaponName} [≤${ht.th}]: ${logSumHand}`);
+  });
+
+  const vsHeaderHtml = isVsOpp
+    ? `<div class="text-[10px] font-bold text-indigo-300 tabular break-words">⚔️ ${esc(c1Name)} vs. ${opp.isEnemy ? '👹 ' : ''}${esc(opp.oppName)}${hideOppLocal ? ' (Gegnerwerte verborgen)' : ` (${esc(opp.oppShortLabel)})`}</div>`
+    : '';
+  const summaryPillCls = totalHits > 0 ? 'bg-emerald-600/85 text-white' : (totalBlocked > 0 ? 'bg-amber-600/85 text-white' : 'bg-rose-600/85 text-white');
+  const combinedCardHtml = `<div class="subcard p-2.5 border-2 border-amber-400/55 bg-amber-500/5 space-y-2 min-w-0">
+    <div class="flex flex-wrap items-center justify-between gap-1.5">
+      <span class="text-xs font-black text-amber-200">⚔️ Beidhändiger Angriff</span>
+      <span class="px-2 py-0.5 rounded-md text-[11px] font-black tabular ${summaryPillCls}">${totalHits}/${totalRolls} Treffer${totalBlocked ? ` • 🛡️ ${totalBlocked} gebl.` : ''}${totalCrits ? ` • ★ ${totalCrits}` : ''}</span>
+    </div>
+    ${vsHeaderHtml}
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0">${handCardHtmls.join('')}</div>
+  </div>`;
+
+  UI.lastBlockBaseHtml = combinedCardHtml;
+  UI.lastBlockFollowRes = null;
+  UI.lastBlockZoneRoll = null;
+  UI.lastRollHtml = combinedCardHtml;
+
+  const passionItems = [];
+  handsSpec.forEach((h) => {
+    h.res.forEach((x, i) => {
+      const gIdx = (h.rollStartIdx - 1) + i;
+      const numSfx = cnt > 1 ? ` #${i + 1}` : '';
+      passionItems.push({
+        idx: gIdx,
+        label: `${h.handIcon} ${h.shortHandLabel}: ${h.weaponName}${numSfx}`,
+        ok: Boolean(x.ok),
+        eg: toInt(x.eg, 0),
+        r: toInt(x.r, 0),
+        crit: Boolean(x.crit),
+        used: false,
+        rollRef: x
+      });
+    });
+  });
+  UI.lastRollPassion = {
+    rollId: uid(),
+    title: `⚔️ Beidhändig: ${handMain.weaponName} & ${handOff.weaponName}`,
+    feedTitle: `Beidhändig: ${handMain.weaponName} & ${handOff.weaponName}`,
+    isMultiTarget: false,
+    th: `${handMain.T.th}/${handOff.T.th}`,
+    items: passionItems
+  };
+
+  diceLogs.unshift({
+    t: new Date().toLocaleTimeString('de-DE'),
+    lbl: `⚔️ Beidhändig: ${handMain.weaponName} (HH) & ${handOff.weaponName} (NH)`,
+    th: `${handMain.T.th}/${handOff.T.th}`,
+    sum: logSummaryParts.join(' | '),
+    advSrc: allAdvSrcSummary.join(' • ')
+  });
+  if(diceLogs.length > 40) diceLogs.length = 40;
+
+  hooks.noteRollStats?.(S.charId || '', [...resMain, ...resOff]);
+
+  if(S.inspirationActive){
+    S.inspirationActive = false;
+    applyDiceAutoAdvDis(false);
+    if(S.activeTab === 'attributes') hooks.renderMain?.();
+    save();
+  }
+  if(window.scrollY !== prevWinY) window.scrollTo(prevWinX, prevWinY);
+  renderDice();
+  if(window.scrollY !== prevWinY) requestAnimationFrame(() => { if(window.scrollY !== prevWinY) window.scrollTo(prevWinX, prevWinY); });
 }
 function configureDiceStateForPowerRoll(it, rIdx, { hasTargetChar = false } = {}){
   const pm = getPowerActionRollMeta(it, null, S, rIdx);
@@ -2498,6 +2977,10 @@ export function executeDiceRoll(opts={}){
       hooks.renderHeader?.();
       hooks.renderMain?.();
     }
+  }
+  if(!opts._skipDualWieldDispatch && !isLobRoll && resolveActiveDualWieldContext()){
+    executeDualWieldBothRolls({ ...opts, _fromExecuteDiceRoll: true });
+    return;
   }
   if(D.dMode==='character'&&D.oppMultiMode&&Array.isArray(D.oppCharIds)&&D.oppCharIds.length>0){
     const targetIds=[...new Set(D.oppCharIds.map(x=>String(x||'').trim()).filter(Boolean))];
@@ -3020,17 +3503,19 @@ export function spendLeidenschaftOnRoll(rollIdx = 0){
     item.rollRef.baseEg=toInt(item.rollRef.baseEg,prevEg)+1;
   }
   if(COMBAT.active&&Array.isArray(COMBAT.hits)&&COMBAT.hits.length){
-    const hit=lp.isMultiTarget
-      ?COMBAT.hits[0]
-      :COMBAT.hits.find(h=>h&&toInt(h.rollIdx,1)===item.idx+1);
-    if(hit&&!hit.isBlocked){
-      hit.eg=toInt(hit.eg,prevEg)+1;
-      hit.baseEg=toInt(hit.baseEg,prevEg)+1;
-      if(COMBAT.hits[0]===hit){
-        COMBAT.eg=hit.eg;
-        COMBAT.baseEg=hit.baseEg;
+    const matchedHits=lp.isMultiTarget
+      ?[COMBAT.hits[0]].filter(Boolean)
+      :COMBAT.hits.filter(h=>h&&toInt(h.rollIdx,1)===item.idx+1);
+    matchedHits.forEach(hit=>{
+      if(hit&&!hit.isBlocked){
+        hit.eg=toInt(hit.eg,prevEg)+1;
+        hit.baseEg=toInt(hit.baseEg,prevEg)+1;
+        if(COMBAT.hits[0]===hit){
+          COMBAT.eg=hit.eg;
+          COMBAT.baseEg=hit.baseEg;
+        }
       }
-    }
+    });
   }
   if(lp.items.length===1&&UI.lastRollHtml){
     UI.lastRollHtml=UI.lastRollHtml.replace(new RegExp(`EG: ${prevEg}(?=<)`),`EG: ${nextEg} (+1 🔥)`);
