@@ -1,7 +1,7 @@
 import { $, esc, toInt, uid, safeStorageSet, warnCatch, setPageFavicon } from './utils.js';
  import { CLOUD, S, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
 import { isCharLobbyVisible } from './account.js';
- import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers } from './cloud.js';
+ import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers, isOpenSheetMatching } from './cloud.js';
  import { compressImg } from './modals.js';
 import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml } from './map-face.js';
  import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine, setDiceChatListener } from './map-chat.js';
@@ -130,6 +130,7 @@ const presenceMap = new Map();
 let gesture = null;
 let pointers = new Map();
 let reloadQueued = false;
+let barsRefreshQueued = false;
 let loading = false;
 let loadAgain = false;
 let loadSeq = 0;
@@ -779,7 +780,7 @@ function tokenBarsList(t) {
   return Array.isArray(t?.bars) ? t.bars : ['lp', 'mlp'];
 }
 function extraBars(id) {
-  const own = S.charId === id && S.secondary;
+  const own = isOpenSheetMatching(id) && S.secondary;
   const ch = charRow(id);
   const sheet = own ? S : getCachedForeignSheet(id);
   if (!own && Array.isArray(ch?.extraBars) && ch.extraBars.length) {
@@ -808,7 +809,7 @@ function extraBars(id) {
 }
 function barInfo(charId, key) {
   const ch = charRow(charId);
-  const own = S.charId === charId && S.secondary;
+  const own = isOpenSheetMatching(charId) && S.secondary;
   const sheet = own ? S : getCachedForeignSheet(charId);
   if (CORE[key]) {
     const curKey = key + 'Current';
@@ -1286,7 +1287,7 @@ function tokenActiveStatuses(charId) {
   if (!charId) return [];
   const ch = charRow(charId);
   if (ch && Array.isArray(ch.activeStatuses)) return ch.activeStatuses;
-  const sheet = S.charId === charId ? S : getCachedForeignSheet(charId);
+  const sheet = isOpenSheetMatching(charId) ? S : getCachedForeignSheet(charId);
   if (sheet?.statusEffects) return getSheetActiveStatuses(sheet);
   return [];
 }
@@ -1300,15 +1301,30 @@ function tokenBadgesHtml(t) {
   if (!t) return '';
   const parts = [];
   const statuses = t.unlinked ? [] : tokenActiveStatuses(t.charId);
+  const sheet = (!t.unlinked && t.charId) ? (isOpenSheetMatching(t.charId) ? S : getCachedForeignSheet(t.charId)) : null;
+  const custDefs = Array.isArray(sheet?.customStatusDefs) ? sheet.customStatusDefs : [];
   statuses.forEach((st) => {
+    if (!st || !st.k) return;
     const def = STATUS_DEFS.find((d) => d.k === st.k);
-    if (!def) return;
-    const stacks = Math.max(1, toInt(st.stacks, 1));
-    const cat = def.extended ? 'ext' : (def.positive ? 'pos' : 'neg');
-    const title = `${def.l}${stacks > 1 ? ` (×${stacks})` : ''}`;
-    const hasCustom = Boolean(CUSTOM_ICONS?.icons && CUSTOM_ICONS.icons['status_' + def.k]);
-    const ico = renderSystemIconHtml('status_' + def.k, hasCustom ? 'map-tok-badge-img' : 'map-tok-badge-svg');
-    parts.push(`<span class="map-tok-badge status ${cat}${hasCustom ? ' has-img' : ''}" title="${esc(title)}">${ico}${stacks > 1 ? `<em class="map-tok-badge-stk">${stacks}</em>` : ''}</span>`);
+    if (def) {
+      const stacks = def.stackable === false ? 1 : Math.max(1, toInt(st.stacks, 1));
+      const cat = def.extended ? 'ext' : (def.isPos ? 'pos' : 'neg');
+      const title = `${def.name}${stacks > 1 ? ` (×${stacks})` : ''}`;
+      const hasCustom = Boolean(CUSTOM_ICONS?.icons && CUSTOM_ICONS.icons['status_' + def.k]);
+      const ico = renderSystemIconHtml('status_' + def.k, hasCustom ? 'map-tok-badge-img' : 'map-tok-badge-svg');
+      parts.push(`<span class="map-tok-badge status ${cat}${hasCustom ? ' has-img' : ''}" title="${esc(title)}">${ico}${stacks > 1 ? `<em class="map-tok-badge-stk">${stacks}</em>` : ''}</span>`);
+      return;
+    }
+    const cust = custDefs.find((d) => d && d.k === st.k);
+    const name = String(st.name || cust?.name || st.k).trim() || st.k;
+    const stacks = (cust?.stackable === false) ? 1 : Math.max(1, toInt(st.stacks, 1));
+    const pol = st.polarity || cust?.polarity || 'neutral';
+    const cat = pol === 'pos' ? 'pos' : pol === 'neg' ? 'neg' : 'ext';
+    const col = hexOk(st.color) ? st.color : (hexOk(cust?.color) ? cust.color : '');
+    const styleAttr = col ? ` style="border-color:${col};color:${col}"` : '';
+    const iconTxt = String(st.icon || cust?.icon || '✨').trim() || '✨';
+    const title = `${name}${stacks > 1 ? ` (×${stacks})` : ''}`;
+    parts.push(`<span class="map-tok-badge status ${cat}"${styleAttr} title="${esc(title)}"><span class="map-tok-badge-ico">${esc(iconTxt)}</span>${stacks > 1 ? `<em class="map-tok-badge-stk">${stacks}</em>` : ''}</span>`);
   });
   const rawIds = Array.isArray(t.markers) ? t.markers : [];
   if (rawIds.length) {
@@ -5438,7 +5454,7 @@ async function applyPip(id, key, delta) {
   if (!hit || !Number.isFinite(delta) || !delta) return;
   if (hit.kind === 'token' && !canControlToken(hit.obj)) { toast('Keine Kontrolle über dieses Token.'); return; }
   if (hit.obj.charId && !hit.obj.unlinked) {
-    const deltas = key === 'cres' ? { cres: delta } : { [key + 'Current']: delta };
+    const deltas = CORE[key] ? { [key + 'Current']: delta } : key === 'cres' ? { cres: delta } : { extra: { [key]: delta } };
     const data = await applyCloudResourceDelta(hit.obj.charId, deltas, 'Karte');
     if (!data?.ok) toast(data?.error || 'Nicht gespeichert.');
     else fillWorld();
@@ -6579,6 +6595,7 @@ function finishPointer(e) {
     }
   }
   if (reloadQueued && !holdLoads) { reloadQueued = false; reload({ quiet: true }); }
+  if (barsRefreshQueued) { barsRefreshQueued = false; refreshBars(); }
   syncMask();
   anchorFloats();
 }
@@ -8375,7 +8392,20 @@ function onLive(msg) {
         if (msg.secondary[k] !== undefined && msg.secondary[k] !== null) li[k] = msg.secondary[k];
       });
     }
-    if (li && Array.isArray(msg.extraBars)) li.extraBars = msg.extraBars;
+    if (li && Array.isArray(msg.extraBars)) {
+      li.extraBars = msg.extraBars;
+    } else if (li && Array.isArray(li.extraBars)) {
+      if (msg.secondary && msg.secondary.cres !== undefined) {
+        const crBar = li.extraBars.find((b) => b && b.id === 'cres');
+        if (crBar) crBar.current = toInt(msg.secondary.cres, crBar.current);
+      }
+      if (msg.extra && typeof msg.extra === 'object') {
+        Object.entries(msg.extra).forEach(([exId, val]) => {
+          const eb = li.extraBars.find((b) => b && String(b.id) === String(exId));
+          if (eb) eb.current = toInt(val, eb.current);
+        });
+      }
+    }
     if (li && Array.isArray(msg.activeStatuses)) li.activeStatuses = msg.activeStatuses;
     refreshBars();
     return;
@@ -8435,7 +8465,8 @@ function requestReload() {
   reload({ quiet: true });
 }
 function refreshBars() {
-  if (gesture || !$('mapWorld')) return;
+  if (gesture) { barsRefreshQueued = true; return; }
+  if (!$('mapWorld')) return;
   mount.querySelectorAll('.map-hit[data-kind="token"]').forEach((el) => {
     const found = findObj(el.dataset.layer, el.dataset.id);
     if (!found) return;
@@ -8446,7 +8477,7 @@ function refreshBars() {
     const auraWrap = el.querySelector('.map-tok-aura-wrap');
     if (auraWrap) auraWrap.innerHTML = tokenAuraHtml(found.obj);
     const box = el.querySelector('.map-tok-bars');
-    if (box) box.innerHTML = barsHtml(found.obj.charId, bars);
+    if (box) box.innerHTML = tokenBarsHtml(found.obj, bars);
     const badges = el.querySelector('.map-tok-badges');
     if (badges) badges.innerHTML = tokenBadgesHtml(found.obj);
     const ov = el.querySelector('.map-tok-overlay');
