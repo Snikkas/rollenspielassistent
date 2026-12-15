@@ -224,7 +224,7 @@ function idbDel(key) {
 }
 function emptyBags() { return { tokens: [], strokes: [], images: [], shapes: [], texts: [] }; }
 function emptyPack(name) {
-  return { name: name || 'Karte', rev: 1, settings: { gridOn: true, metersPerCell: 1.5, cols: 40, rows: 28, bgColor: '#d4d4d8', gridColor: '#64748b', bgImageId: '', bgW: 0, bgH: 0, fowMode: 'off', fowDimOpacity: 0.62 }, fow: normalizeFowDoc(null), play: emptyBags(), map: emptyBags(), gm: { rev: 1, ...emptyBags() }, images: {}, gallery: [], galleryFolders: [], actors: [], sections: [], resColors: {}, tokenDefaults: {}, charImages: {} };
+  return { name: name || 'Karte', rev: 1, settings: { gridOn: true, metersPerCell: 1, cols: 40, rows: 28, bgColor: '#d4d4d8', gridColor: '#64748b', bgImageId: '', bgW: 0, bgH: 0, fowMode: 'off', fowDimOpacity: 0.62 }, fow: normalizeFowDoc(null), play: emptyBags(), map: emptyBags(), gm: { rev: 1, ...emptyBags() }, images: {}, gallery: [], galleryFolders: [], actors: [], sections: [], resColors: {}, tokenDefaults: {}, charImages: {} };
 }
 async function offlinePayload(mapId) {
   const indexRec = (await idbGet('index')) || { maps: [], mapFolders: [], activeMapId: '' };
@@ -420,7 +420,7 @@ function gridSpec() {
     rows: Math.max(4, toInt(s.rows, 28)),
     bg: hexOk(s.bgColor) ? s.bgColor : '#d4d4d8',
     grid: hexOk(s.gridColor) ? s.gridColor : '#64748b',
-    meters: Number(s.metersPerCell) || 1.5
+    meters: Number(s.metersPerCell) || 1
   };
 }
 function worldSize() {
@@ -1404,7 +1404,7 @@ function tokenAuraHtml(t) {
   if (!t || !t.auraOn) return '';
   const radius = parseAuraRadius(t.auraRadius);
   if (!(radius > 0)) return '';
-  const mpc = Math.max(0.1, Number(M.scene?.settings?.metersPerCell) || 1.5);
+  const mpc = Math.max(0.1, Number(M.scene?.settings?.metersPerCell) || 1);
   const rPx = (radius / mpc) * CELL;
   const dia = Math.max(4, Math.round(rPx * 2));
   const color = hexOk(t.auraColor) ? t.auraColor : '#38bdf8';
@@ -1701,7 +1701,7 @@ function computeActiveVisionEntries() {
   const fow = ensureSceneFow();
   const segs = extractWallSegments(fow.walls, w, h);
   const g = gridSpec();
-  const pxPerMeter = CELL / Math.max(0.1, Number(g.meters) || 1.5);
+  const pxPerMeter = CELL / Math.max(0.1, Number(g.meters) || 1);
   const tokens = M.scene.play?.tokens || [];
   const gm = canControl();
   const sources = gm
@@ -3788,7 +3788,7 @@ async function saveSettings(partial) {
   const op = {
     kind: 'settings',
     gridOn: partial && partial.gridOn !== undefined ? partial.gridOn : Boolean(M.scene.settings.gridOn),
-    metersPerCell: Number.isFinite(meters) ? meters : 1.5,
+    metersPerCell: Number.isFinite(meters) ? meters : 1,
     cols: toInt(partial?.cols ?? read('mapCols', M.scene.settings.cols), 40),
     rows: toInt(partial?.rows ?? read('mapRows', M.scene.settings.rows), 28),
     bgColor: hexOk(bgColor) ? bgColor : '#d4d4d8',
@@ -4220,7 +4220,7 @@ function renderSingleRuler(r, isOwn) {
   const mode = ['line', 'angle', 'radius'].includes(r.mode) ? r.mode : 'line';
   const angle = clamp(toInt(r.angle, 45), 1, 179);
   const alpha = rulerAlphaFromTransparency(r.transparency ?? 45);
-  const mPerCell = M.scene?.settings?.metersPerCell || 1.5;
+  const mPerCell = M.scene?.settings?.metersPerCell || 1;
 
   const last = pts[pts.length - 1];
   const prev = pts[pts.length - 2];
@@ -8109,7 +8109,7 @@ function applyIncrementalMapOp(op, rev, senderKey) {
   }
   if (op.kind === 'settings' && M.scene?.settings) {
     if (op.gridOn !== undefined) M.scene.settings.gridOn = Boolean(op.gridOn);
-    if (op.metersPerCell !== undefined) M.scene.settings.metersPerCell = Number(op.metersPerCell) || 1.5;
+    if (op.metersPerCell !== undefined) M.scene.settings.metersPerCell = Number(op.metersPerCell) || 1;
     if (hexOk(op.bgColor)) M.scene.settings.bgColor = op.bgColor;
     if (hexOk(op.gridColor)) M.scene.settings.gridColor = op.gridColor;
     if (op.cols !== undefined) M.scene.settings.cols = toInt(op.cols, 40);

@@ -68,7 +68,7 @@ const blankFow = () => ({ baseCovered: true, resetSeq: 0, ops: [], walls: [] });
 const blankScene = () => ({
   rev: 0,
   updatedAtMs: 0,
-  settings: { gridOn: true, metersPerCell: 1.5, bgImageId: "", bgW: 0, bgH: 0, bgColor: "#d4d4d8", gridColor: "#64748b", cols: 40, rows: 28, fowMode: "off", fowDimOpacity: 0.62 },
+  settings: { gridOn: true, metersPerCell: 1, bgImageId: "", bgW: 0, bgH: 0, bgColor: "#d4d4d8", gridColor: "#64748b", cols: 40, rows: 28, fowMode: "off", fowDimOpacity: 0.62 },
   fow: blankFow(),
   play: blankBag(),
   map: blankBag()
@@ -353,7 +353,7 @@ function publicScene(scene, hideOffGrid) {
   const fowMode = bg.fowMode === "static" ? "static" : (bg.fowMode === "dynamic" ? "dynamic" : "off");
   const settings = {
     gridOn: Boolean(bg.gridOn),
-    metersPerCell: clamp(num(bg.metersPerCell, 1.5), 0.1, 100),
+    metersPerCell: clamp(num(bg.metersPerCell, 1), 0.1, 100),
     bgImageId: idOk(bg.bgImageId) ? bg.bgImageId : "",
     bgW: clamp(int(bg.bgW, 0), 0, 8192),
     bgH: clamp(int(bg.bgH, 0), 0, 8192),
@@ -859,7 +859,7 @@ async function writeImportedScene(maps, campId, auth, index, mapId, op) {
     ...blankScene().settings,
     ...scene.settings,
     gridOn: Boolean(settings.gridOn),
-    metersPerCell: clamp(num(settings.metersPerCell, 1.5), 0.1, 100),
+    metersPerCell: clamp(num(settings.metersPerCell, 1), 0.1, 100),
     cols: clamp(int(settings.cols, 40), 4, 200),
     rows: clamp(int(settings.rows, 28), 4, 200),
     bgColor: hexOk(settings.bgColor) ? settings.bgColor : "#d4d4d8",
@@ -1213,7 +1213,7 @@ async function applySceneOp(scene, op, kind, layer, auth, index) {
   if (!scene.settings) scene.settings = blankScene().settings;
   if (kind === "settings") {
     if (op.gridOn !== undefined) scene.settings.gridOn = Boolean(op.gridOn);
-    if (op.metersPerCell !== undefined) scene.settings.metersPerCell = clamp(num(op.metersPerCell, 1.5), 0.1, 100);
+    if (op.metersPerCell !== undefined) scene.settings.metersPerCell = clamp(num(op.metersPerCell, 1), 0.1, 100);
     if (hexOk(op.bgColor)) scene.settings.bgColor = op.bgColor;
     if (hexOk(op.gridColor)) scene.settings.gridColor = op.gridColor;
     if (op.cols !== undefined) scene.settings.cols = clamp(int(op.cols, 40), 4, 200);
