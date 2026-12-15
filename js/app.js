@@ -22,13 +22,13 @@ import {
   noteRollStats, noteDamageDealt, noteDamageTaken, noteCharRest
 } from './account.js';
 import {
-  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
+  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents, ensureOppConfig, getActiveMultiFocusId, syncDFromOppConfig, syncFocusedOppConfigFromD, setOppConfig, focusMultiOpp, applyOppConfigToAllTargets, renderMultiRollCardHtml, focusMultiRollOutcome
 } from './dice.js';
 import {
   renderDuelBanner
 } from './duel.js';
 import {
-  normCombatPool, initCombatFromRoll, resetCombatState, mutateCombatHit, addParallelPoolToCombatHit, rollCombatHitZone, rollAllCombatHitZones, rollCombatSubHitZone, publishCombatDamageToFeed, publishAllCombatDamageToFeed, renderCombatDamageBox, sendCombatDamageOffer, sendCombinedCombatDamageOffer, applyCombatDamageDirectly, applyCombinedCombatDamageDirectly, applyCombatStatusesDirectly, rollCombatHitSaveTest, spendCombatAmmo, handleCombatLiveEvent, acceptCombatDamageOffer, declineCombatDamageOffer, resolveCombatTargetSheet, resolveBlockZoneForTarget, applyBlockItemZoneToHit
+  normCombatPool, initCombatFromRoll, resetCombatState, snapshotCombatState, restoreCombatSnapshot, canDirectApplyCombatDamage, sendAllMultiTargetDamageOffers, applyAllMultiTargetDamageDirectly, mutateCombatHit, addParallelPoolToCombatHit, rollCombatHitZone, rollAllCombatHitZones, rollCombatSubHitZone, publishCombatDamageToFeed, publishAllCombatDamageToFeed, renderCombatDamageBox, sendCombatDamageOffer, sendCombinedCombatDamageOffer, applyCombatDamageDirectly, applyCombinedCombatDamageDirectly, applyCombatStatusesDirectly, rollCombatHitSaveTest, spendCombatAmmo, handleCombatLiveEvent, acceptCombatDamageOffer, declineCombatDamageOffer, resolveCombatTargetSheet, resolveBlockZoneForTarget, applyBlockItemZoneToHit
 } from './combat.js';
 import {
   ensureWeaponMagCfg, purgeDeletedAmmoFromMagazines, toggleWeaponMagazines, toggleWeaponMagAutoSync, setWeaponMagDefaultCap, setWeaponMagCount, addWeaponMagazine, deleteWeaponMagazine, selectWeaponActiveMag, reloadWeaponMagazine, fireWeaponMagazineShot, stepMagazineCount, fillMagazine, fillAllWeaponMagazines, emptyMagazine, syncWeaponAmmoExactFromMags, clearMagSlotOverrides, openMagDefaultAmmoPicker, openMagSlotAmmoPicker, syncAmmoTotalsFromMagazines
@@ -4202,7 +4202,7 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'spend-leidenschaft-roll': spendLeidenschaftOnRoll(toInt(el.dataset.idx, 0)); break;
-    case 'reset-dice': resetCombatState(); setD({...DICE_DEF,sitActive:{},oppSitActive:{},open:true,docked:D.docked,floating:D.floating,maximized:D.maximized,x:D.x,y:D.y,w:D.w,h:D.h,z:D.z}); if(isLobbyNeutralDice()) resetDiceToLobbyNeutral(); UI.lastRollHtml=''; UI.lastRollPassion=null; UI.lastBlockBaseHtml=''; UI.lastBlockFollowRes=null; UI.lastSecretRollId=''; renderDice(); updateLobbyLiveDiceDOM(); break;
+    case 'reset-dice': resetCombatState(); setD({...clone(DICE_DEF),open:true,docked:D.docked,floating:D.floating,maximized:D.maximized,x:D.x,y:D.y,w:D.w,h:D.h,z:D.z}); if(isLobbyNeutralDice()) resetDiceToLobbyNeutral(); UI.lastRollHtml=''; UI.lastRollPassion=null; UI.lastBlockBaseHtml=''; UI.lastBlockFollowRes=null; UI.lastSecretRollId=''; renderDice(); updateLobbyLiveDiceDOM(); break;
     case 'toggle-cnotes': {
       if(CN.open&&isWinOccluded('cnotes')){bringWinToFront('cnotes');}
       else CN.open=!CN.open;
@@ -4628,19 +4628,23 @@ document.addEventListener('click',async e=>{
       D.dMode=m; applyDiceAutoAdvDis(false); renderDice(); break;
     }
     case 'refresh-dice-opp': {
-      if(D.oppCharId){fetchForeignCharacterSheet(D.oppCharId,{force:true,silent:false});renderDice();}
+      if(D.oppMultiMode&&Array.isArray(D.oppCharIds)&&D.oppCharIds.length){
+        D.oppCharIds.forEach(cid=>{ if(cid&&cid!==S?.charId) fetchForeignCharacterSheet(cid,{force:true,silent:true}); });
+        toast(`🔄 ${D.oppCharIds.length} Ziele werden aus der Cloud aktualisiert…`,1800);
+        renderDice();
+      }else if(D.oppCharId){fetchForeignCharacterSheet(D.oppCharId,{force:true,silent:false});renderDice();}
       else{fetchLobbyList(true).then(()=>{if(D.dMode==='character')activateVsCharMode();});}
       break;
     }
-    case 'dice-opp-kind': {D.oppKind=el.dataset.kind||'preset';D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();break;}
-    case 'dice-set-opp-manual-diff': {D.oppKind='manual';D.oppManualDiff=toInt(el.dataset.val,40);applyDiceAutoAdvDis(false);renderDice();break;}
+    case 'dice-opp-kind': {D.oppKind=el.dataset.kind||'preset';D.oppSitActive={};syncFocusedOppConfigFromD();applyDiceAutoAdvDis(false);renderDice();break;}
+    case 'dice-set-opp-manual-diff': {D.oppKind='manual';D.oppManualDiff=toInt(el.dataset.val,40);syncFocusedOppConfigFromD();applyDiceAutoAdvDis(false);renderDice();break;}
     case 'toggle-dice-pw-autospend': {D.autoSpendPwCost=(D.autoSpendPwCost===false);D.pwCostAlreadySpent=false;renderDice();break;}
-    case 'dice-opp-preset': {D.oppPreset=el.dataset.preset||'dodge';D.oppWeaponId='';D.oppSkillId='';D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();break;}
-    case 'dice-opp-attr': {D.oppAttrKey=el.dataset.attr||'GW';D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();break;}
-    case 'toggle-dice-opp-sit': {const sk=el.dataset.sit;if(sk){if(!D.oppSitActive)D.oppSitActive={};D.oppSitActive[sk]=!D.oppSitActive[sk];applyDiceAutoAdvDis(false);renderDice();}break;}
+    case 'dice-opp-preset': {D.oppPreset=el.dataset.preset||'dodge';D.oppWeaponId='';D.oppSkillId='';D.oppSitActive={};syncFocusedOppConfigFromD();applyDiceAutoAdvDis(false);renderDice();break;}
+    case 'dice-opp-attr': {D.oppAttrKey=el.dataset.attr||'GW';D.oppSitActive={};syncFocusedOppConfigFromD();applyDiceAutoAdvDis(false);renderDice();break;}
+    case 'toggle-dice-opp-sit': {const sk=el.dataset.sit;if(sk){if(!D.oppSitActive)D.oppSitActive={};D.oppSitActive[sk]=!D.oppSitActive[sk];syncFocusedOppConfigFromD();applyDiceAutoAdvDis(false);renderDice();}break;}
     case 'adv-step': {const r=applyDiceAutoAdvDis(false);D.advAdj=Math.max(-r.autoAdv,toInt(D.advAdj,0)+Number(el.dataset.d));applyDiceAutoAdvDis(false);renderDice();break;}
     case 'dis-step': {const r=applyDiceAutoAdvDis(false);D.disAdj=Math.max(-r.autoDis,toInt(D.disAdj,0)+Number(el.dataset.d));applyDiceAutoAdvDis(false);renderDice();break;}
-    case 'reset-dice-diff': D.dMode='direct'; D.dDirect=40; D.dAttr=30; D.dSkill='10'; D.dCustom=25; applyDiceAutoAdvDis(false); renderDice(); break;
+    case 'reset-dice-diff': D.dMode='direct'; D.dDirect=40; D.dAttr=30; D.dSkill='10'; D.dCustom=25; D.oppMultiMode=false; applyDiceAutoAdvDis(false); renderDice(); break;
     case 'dice-set-diff': D.dMode='direct'; D.dDirect=toInt(el.dataset.val,40); applyDiceAutoAdvDis(false); renderDice(); break;
     case 'reset-dice-advdis': D.advAdj=0; D.disAdj=0; applyDiceAutoAdvDis(true); renderDice(); break;
     case 'cnt-step': D.cnt=Math.max(1,Math.min(10,D.cnt+Number(el.dataset.d))); renderDice(); break;
@@ -4648,7 +4652,13 @@ document.addEventListener('click',async e=>{
     case 'crit-mode': D.critMode=D.critMode==='range'?'exact':'range'; renderDice(); break;
     case 'roll-d100': executeDiceRoll(); break;
     case 'roll-block-followup': executeBlockFollowUpRoll(); break;
-    case 'combat-open-blocked-3eg':
+    case 'combat-open-blocked-3eg': {
+      const Tblk=calcThreshold();
+      const atkNm=Boolean(UI.inLobby)?(CLOUD.currentUser||'Gast'):(String(S.profile?.name||'').trim()||'Unbenannter Held');
+      initCombatFromRoll({ T:Tblk, res:[{ r:0, ok:false, crit:false, isBlocked:true, eg:3, baseEg:3, egMult:1, meg:0 }], isManualBlocked:true, attackerName:atkNm });
+      renderDice();
+      break;
+    }
     case 'combat-close': resetCombatState(); renderDice(); break;
     case 'combat-toggle-collapse': COMBAT.collapsed=!COMBAT.collapsed; renderDice(); break;
     case 'combat-hit-toggle-collapse': {
@@ -4835,8 +4845,14 @@ document.addEventListener('click',async e=>{
         D.dMode='character';
         if(!Array.isArray(D.oppCharIds)) D.oppCharIds=[];
         if(!D.oppCharIds.length&&D.oppCharId) D.oppCharIds=[D.oppCharId];
-        D.oppCharIds.forEach(cid=>fetchForeignCharacterSheet(cid,{force:false,silent:true}));
+        D.oppCharIds.forEach(cid=>{
+          ensureOppConfig(cid);
+          if(cid&&cid!==S?.charId) fetchForeignCharacterSheet(cid,{force:false,silent:true});
+        });
+        const fid=getActiveMultiFocusId();
+        if(fid){ D.oppCharId=fid; syncDFromOppConfig(fid); }
       }
+      applyDiceAutoAdvDis(false);
       renderDice();
       break;
     }
@@ -4845,8 +4861,19 @@ document.addEventListener('click',async e=>{
       if(cid){
         if(!Array.isArray(D.oppCharIds)) D.oppCharIds=[];
         const idx=D.oppCharIds.indexOf(cid);
-        if(idx>=0) D.oppCharIds.splice(idx,1);
-        else { D.oppCharIds.push(cid); fetchForeignCharacterSheet(cid,{force:false,silent:true}); }
+        if(idx>=0){
+          D.oppCharIds.splice(idx,1);
+          if(D.oppFocusId===cid) D.oppFocusId=D.oppCharIds[0]||'';
+          if(D.oppFocusId){ D.oppCharId=D.oppFocusId; syncDFromOppConfig(D.oppFocusId); }
+        }else{
+          D.oppCharIds.push(cid);
+          ensureOppConfig(cid);
+          D.oppFocusId=cid;
+          D.oppCharId=cid;
+          syncDFromOppConfig(cid);
+          if(cid!==S?.charId) fetchForeignCharacterSheet(cid,{force:false,silent:true});
+        }
+        applyDiceAutoAdvDis(false);
         renderDice();
       }
       break;
@@ -4856,22 +4883,75 @@ document.addEventListener('click',async e=>{
       if(pr==='enemies'){
         const ens=getCampaignOpponents().filter(o=>o.isEnemy).map(o=>o.id);
         D.oppCharIds=ens;
-        ens.forEach(cid=>fetchForeignCharacterSheet(cid,{force:false,silent:true}));
+        ens.forEach(cid=>{ ensureOppConfig(cid); if(cid!==S?.charId) fetchForeignCharacterSheet(cid,{force:false,silent:true}); });
+      }else if(pr==='allies'){
+        const als=getCampaignOpponents().filter(o=>!o.isEnemy).map(o=>o.id);
+        D.oppCharIds=als;
+        als.forEach(cid=>{ ensureOppConfig(cid); if(cid!==S?.charId) fetchForeignCharacterSheet(cid,{force:false,silent:true}); });
       }else{
         D.oppCharIds=[];
+        D.oppFocusId='';
       }
+      const fid=getActiveMultiFocusId();
+      if(fid){ D.oppCharId=fid; syncDFromOppConfig(fid); }
+      applyDiceAutoAdvDis(false);
       renderDice();
       break;
     }
-    case 'dice-multi-focus-hit': {
-      const idx=toInt(el.dataset.idx,-1);
-      const o=Array.isArray(D.lastMultiOutcomes)?D.lastMultiOutcomes[idx]:null;
-      if(o&&o.roll&&o.roll.ok){
-        D.oppCharId=o.tid;
-        const atkName=Boolean(UI.inLobby)?(CLOUD.currentUser||'Gast'):(String(S.profile.name||'').trim()||'Held');
-        initCombatFromRoll({ T:o.T, res:[o.roll], attackerName:atkName, skipAutoStatusSync:true });
+    case 'dice-opp-multi-focus': {
+      const cid=String(el.dataset.id||'').trim();
+      if(cid) focusMultiOpp(cid);
+      break;
+    }
+    case 'dice-opp-multi-quick-def': {
+      const cid=String(el.dataset.id||'').trim();
+      const mode=String(el.dataset.mode||'dodge').trim();
+      if(cid){
+        if(mode==='dodge'||mode==='parry'||mode==='block'||mode==='attack'){
+          setOppConfig(cid,{ kind:'preset', preset:mode, weaponId:'', skillId:'', sitActive:{} });
+        }else if(mode==='attr'){
+          setOppConfig(cid,{ kind:'attr', sitActive:{} });
+        }else if(mode==='manual'){
+          setOppConfig(cid,{ kind:'manual', sitActive:{} });
+        }
+        focusMultiOpp(cid,{ fetchIfMissing:true });
+      }
+      break;
+    }
+    case 'dice-opp-multi-apply-all': {
+      applyOppConfigToAllTargets(getActiveMultiFocusId());
+      toast('📋 Abwehr-Modus für alle ausgewählten Ziele übernommen (Waffen/Schilde/Fertigkeiten je Ziel automatisch).');
+      break;
+    }
+    case 'dice-opp-multi-vn': {
+      const cid=String(el.dataset.id||'').trim();
+      const kind=el.dataset.kind==='dis'?'dis':'adv';
+      const delta=toInt(el.dataset.d,0);
+      if(cid&&delta){
+        const cfg=ensureOppConfig(cid);
+        if(kind==='adv') cfg.advAdj=Math.max(-10,Math.min(10,toInt(cfg.advAdj,0)+delta));
+        else cfg.disAdj=Math.max(-10,Math.min(10,toInt(cfg.disAdj,0)+delta));
+        applyDiceAutoAdvDis(false);
         renderDice();
       }
+      break;
+    }
+    case 'dice-multi-focus-hit': {
+      focusMultiRollOutcome(toInt(el.dataset.idx,-1));
+      break;
+    }
+    case 'dice-multi-send-all-offers': {
+      const atkNm=Boolean(UI.inLobby)?(CLOUD.currentUser||'Gast'):(String(S.profile?.name||'').trim()||'Held');
+      sendAllMultiTargetDamageOffers(atkNm);
+      UI.lastRollHtml=renderMultiRollCardHtml(D.lastMultiOutcomes,UI.lastMultiRollTitle||'');
+      renderDice();
+      break;
+    }
+    case 'dice-multi-apply-all-direct': {
+      const atkNm=Boolean(UI.inLobby)?(CLOUD.currentUser||'Gast'):(String(S.profile?.name||'').trim()||'Held');
+      await applyAllMultiTargetDamageDirectly(atkNm);
+      UI.lastRollHtml=renderMultiRollCardHtml(D.lastMultiOutcomes,UI.lastMultiRollTitle||'');
+      renderDice();
       break;
     }
     case 'combat-spend-ammo': spendCombatAmmo(toInt(el.dataset.hitIdx,0)); break;
@@ -7747,6 +7827,7 @@ document.addEventListener('input',e=>{
       b.classList.toggle('opacity-85',!act);
     });
     if(el.dataset.dice==='oppManualDiff'){
+      syncFocusedOppConfigFromD();
       document.querySelectorAll('#diceMount [data-action="dice-set-opp-manual-diff"]').forEach(b=>{
         const act=D.oppKind==='manual'&&toInt(D.oppManualDiff,40)===toInt(b.dataset.val,0);
         b.classList.toggle('btn-pri',act);
@@ -8767,8 +8848,8 @@ document.addEventListener('change',e=>{
   if(el.dataset.diceOpp){
     const f=el.dataset.diceOpp;
     if(f==='charId'){selectDiceOpponent(el.value,{force:false,silent:true});return;}
-    if(f==='weaponId'){D.oppWeaponId=el.value;D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();return;}
-    if(f==='skillId'){D.oppSkillId=el.value;D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();return;}
+    if(f==='weaponId'){D.oppWeaponId=el.value;D.oppSitActive={};syncFocusedOppConfigFromD();applyDiceAutoAdvDis(false);renderDice();return;}
+    if(f==='skillId'){D.oppSkillId=el.value;D.oppSitActive={};syncFocusedOppConfigFromD();applyDiceAutoAdvDis(false);renderDice();return;}
   }
   if(el.dataset.wpmagCfg){
     const [wid,f]=el.dataset.wpmagCfg.split(':');
@@ -9215,6 +9296,7 @@ document.addEventListener('wheel',ev=>{
     b.classList.toggle('opacity-85',!act);
   });
   if(targetField==='oppManualDiff'){
+    syncFocusedOppConfigFromD();
     diceMount.querySelectorAll('[data-action="dice-set-opp-manual-diff"]').forEach(b=>{
       const act=D.oppKind==='manual'&&toInt(D.oppManualDiff,40)===toInt(b.dataset.val,0);
       b.classList.toggle('btn-pri',act);
@@ -10838,6 +10920,19 @@ registerHooks({
   renderInitiativeWindow,
   afterDeploy(info){
     if(info){
+      const fwdTargets=Array.isArray(info.targetIds)?info.targetIds:[];
+      if(fwdTargets.length){
+        D.dMode='character';
+        if(fwdTargets.length>1||D.oppMultiMode){
+          D.oppMultiMode=true;
+          D.oppCharIds=[...new Set(fwdTargets)];
+          D.oppCharIds.forEach(cid=>ensureOppConfig(cid));
+          D.oppFocusId=D.oppCharIds[0]||'';
+          D.oppCharId=D.oppFocusId;
+        }else{
+          D.oppCharId=fwdTargets[0];
+        }
+      }
       if(info.autoRollAfter==='all'){
         D.pwCostAlreadySpent=true; D.autoSpendPwCost=false;
         renderAll();
@@ -10850,7 +10945,7 @@ registerHooks({
         executeDiceRoll();
         return;
       }
-      openPowerRoll(info.kind, info.id, { skipAutoSpend: true, rollIdx: info.rollIdx || 0 });
+      openPowerRoll(info.kind, info.id, { skipAutoSpend: true, rollIdx: info.rollIdx || 0, targetIds: fwdTargets });
     }
     renderAll();
   },
@@ -10864,6 +10959,9 @@ registerHooks({
   renderDuelBanner,
   initCombatFromRoll,
   resetCombatState,
+  snapshotCombatState,
+  restoreCombatSnapshot,
+  canDirectApplyCombatDamage,
   renderCombatDamageBox,
   handleCombatLiveEvent,
   tickRestEvents: (kind) => tickSheet(kind, S, { forceRest: true }),

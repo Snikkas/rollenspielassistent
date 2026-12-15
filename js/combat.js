@@ -1063,7 +1063,19 @@ export function resetCombatState(){
   COMBAT.combinedDirectAppliedNote = '';
 }
 
-export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20 = false, attackerName = '', skipAutoStatusSync = false }){
+export function snapshotCombatState(){
+  return clone(COMBAT);
+}
+
+export function restoreCombatSnapshot(snap){
+  resetCombatState();
+  if(!snap || typeof snap !== 'object') return;
+  const copy = clone(snap);
+  Object.keys(copy).forEach(k => { COMBAT[k] = copy[k]; });
+  syncLegacyCombatFields();
+}
+
+export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20 = false, attackerName = '', skipAutoStatusSync = false, skipSelfStatusSync = false, alreadySyncedStatusSigs = null }){
   const manualBlk = Boolean(isManualBlocked || isAtkBlk20);
   const isLob = isLobbyNeutralDice();
   const effPw = isLob ? null : getEffectiveDicePower();
@@ -1074,10 +1086,10 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
   const isWeaponHit = Boolean(manualBlk || D.wRollCat === 'Trefferwurf' || powerDealsDmg);
   const isStatusOnlyHit = Boolean(!isWeaponHit && powerHasTargetStatus);
 
-  // Always apply self on_hit / on_crit status specs when the test succeeds!
+  // Always apply self on_hit / on_crit status specs when the test succeeds (unless already applied for AoE/switch)!
   const anyHitOk = Boolean(manualBlk || (Array.isArray(res) && res.some(x => x && x.ok)));
   const anyHitCrit = Boolean(Array.isArray(res) && res.some(x => x && x.ok && x.crit));
-  if(!isLob && effPw && anyHitOk && (D.autoSpendPwCost !== false || D.pwCostAlreadySpent)){
+  if(!isLob && !skipSelfStatusSync && effPw && anyHitOk && (D.autoSpendPwCost !== false || D.pwCostAlreadySpent)){
     const selfTrigSpecs = pwSpecs.filter(sp => sp && sp.target === 'self' && sp.mode === 'fixed' && (sp.triggerWhen === 'on_hit' || (sp.triggerWhen === 'on_crit' && anyHitCrit)));
     if(selfTrigSpecs.length){
       const rawEntries = selfTrigSpecs.flatMap(sp => {
@@ -1415,6 +1427,21 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
     COMBAT.powerRollIdx = Math.max(0, toInt(D.powerRollIdx, 0));
   }
   syncLegacyCombatFields();
+
+  // Mark statuses already synced during AoE roll so they are never applied a second time when sending/applying damage!
+  if(Array.isArray(alreadySyncedStatusSigs) && alreadySyncedStatusSigs.length && builtHits.length){
+    const syncedSet = new Set(alreadySyncedStatusSigs);
+    builtHits.forEach(h => {
+      (h.statusOffers || []).forEach(st => {
+        if(!st) return;
+        const sig = `${st.op}:${st.k}`;
+        if(syncedSet.has(sig)){
+          st.autoApplied = true;
+          st.checked = false;
+        }
+      });
+    });
+  }
 
   // Automatically sync eligible fixed target status effects onto the hit target!
   if(!isLob && !skipAutoStatusSync && targetCharId && (D.autoSpendPwCost !== false || D.pwCostAlreadySpent) && builtHits.length){
@@ -2235,7 +2262,7 @@ export function handleCombatLiveEvent(rawObj, isRealtimePush = false){
       apOverflowToLp: rawObj.apOverflowToLp !== false,
       statusOffers: Array.isArray(rawObj.statusOffers) ? rawObj.statusOffers.map(s => ({ ...s, checked: s.checked !== false })) : []
     });
-    if(DUEL.damageOffers.length > 5) DUEL.damageOffers.length = 5;
+    if(DUEL.damageOffers.length > 24) DUEL.damageOffers.length = 24;
     hooks.renderDuelBanner?.();
     if(isRealtimePush){
       const pl = getCombatPoolMeta(rawObj.pool).label;
@@ -3226,3 +3253,83 @@ export function addParallelPoolToCombatHit(hitIdx = 0, requestedPool = ''){
   syncLegacyCombatFields();
   return true;
 }
+
+export function sendAllMultiTargetDamageOffers(attackerName = ''){
+  const outcomes = Array.isArray(D.lastMultiOutcomes) ? D.lastMultiOutcomes : [];
+  const targets = outcomes.filter(o => o && o.roll && (o.roll.ok || o.roll.isBlocked) && o.tid);
+  if(!targets.length){ toast('Keine getroffenen Ziele für Schadensversand.'); return 0; }
+  if(!D.multiCombatByTid || typeof D.multiCombatByTid !== 'object') D.multiCombatByTid = {};
+  const origTid = COMBAT.active ? COMBAT.targetCharId : '';
+  const origOppId = D.oppCharId;
+  if(COMBAT.active && origTid) D.multiCombatByTid[origTid] = snapshotCombatState();
+  let sentCount = 0;
+  targets.forEach(o => {
+    D.oppCharId = o.tid;
+    if(D.multiCombatByTid[o.tid]){
+      restoreCombatSnapshot(D.multiCombatByTid[o.tid]);
+      if(COMBAT.hits?.[0] && !COMBAT.hits[0].isBlocked && o.roll?.ok){
+        COMBAT.hits[0].eg = toInt(o.roll.eg, COMBAT.hits[0].eg);
+        COMBAT.hits[0].baseEg = toInt(o.roll.baseEg, COMBAT.hits[0].baseEg);
+      }
+    }else{
+      initCombatFromRoll({ T: o.T, res: [o.roll], attackerName, skipAutoStatusSync: true, skipSelfStatusSync: true, alreadySyncedStatusSigs: o.syncedStatusSigs || null });
+    }
+    if(!COMBAT.active || !COMBAT.hitOk) return;
+    const hits = getCombatHits();
+    let anySentForTarget = false;
+    hits.forEach((h, hi) => {
+      if(!h || h.offerStatus === 'sent' || h.offerStatus === 'accepted' || h.directAppliedNote) return;
+      sendCombatDamageOffer(hi);
+      if(h.offerStatus === 'sent') anySentForTarget = true;
+    });
+    if(anySentForTarget) sentCount++;
+    D.multiCombatByTid[o.tid] = snapshotCombatState();
+  });
+  D.oppCharId = origOppId;
+  if(origTid && D.multiCombatByTid[origTid]) restoreCombatSnapshot(D.multiCombatByTid[origTid]);
+  renderDice();
+  if(sentCount > 0) toast(`📨 Schaden an ${sentCount} ${sentCount === 1 ? 'Ziel' : 'Ziele'} gesendet!`);
+  else toast('ℹ️ Alle getroffenen Ziele wurden bereits gesendet oder haben 0 Endschaden.');
+  return sentCount;
+}
+
+export async function applyAllMultiTargetDamageDirectly(attackerName = ''){
+  const outcomes = Array.isArray(D.lastMultiOutcomes) ? D.lastMultiOutcomes : [];
+  const targets = outcomes.filter(o => o && o.roll && (o.roll.ok || o.roll.isBlocked) && o.tid && canDirectApplyCombatDamage(o.tid));
+  if(!targets.length){ toast('Keine direkt bearbeitbaren Ziele getroffen.'); return 0; }
+  if(!D.multiCombatByTid || typeof D.multiCombatByTid !== 'object') D.multiCombatByTid = {};
+  const origTid = COMBAT.active ? COMBAT.targetCharId : '';
+  const origOppId = D.oppCharId;
+  if(COMBAT.active && origTid) D.multiCombatByTid[origTid] = snapshotCombatState();
+  let appliedCount = 0;
+  for(const o of targets){
+    D.oppCharId = o.tid;
+    if(D.multiCombatByTid[o.tid]){
+      restoreCombatSnapshot(D.multiCombatByTid[o.tid]);
+      if(COMBAT.hits?.[0] && !COMBAT.hits[0].isBlocked && o.roll?.ok){
+        COMBAT.hits[0].eg = toInt(o.roll.eg, COMBAT.hits[0].eg);
+        COMBAT.hits[0].baseEg = toInt(o.roll.baseEg, COMBAT.hits[0].baseEg);
+      }
+    }else{
+      initCombatFromRoll({ T: o.T, res: [o.roll], attackerName, skipAutoStatusSync: true, skipSelfStatusSync: true, alreadySyncedStatusSigs: o.syncedStatusSigs || null });
+    }
+    if(!COMBAT.active || !COMBAT.hitOk) continue;
+    const hits = getCombatHits();
+    let anyApplied = false;
+    for(let hi = 0; hi < hits.length; hi++){
+      const h = hits[hi];
+      if(!h || h.directAppliedNote || h.offerStatus === 'accepted') continue;
+      await applyCombatDamageDirectly(hi);
+      if(h.directAppliedNote) anyApplied = true;
+    }
+    if(anyApplied) appliedCount++;
+    D.multiCombatByTid[o.tid] = snapshotCombatState();
+  }
+  D.oppCharId = origOppId;
+  if(origTid && D.multiCombatByTid[origTid]) restoreCombatSnapshot(D.multiCombatByTid[origTid]);
+  renderDice();
+  if(appliedCount > 0) toast(`⚡ Schaden direkt bei ${appliedCount} ${appliedCount === 1 ? 'Ziel' : 'Zielen'} abgezogen!`);
+  else toast('ℹ️ Alle getroffenen Ziele wurden bereits abgezogen oder haben 0 Endschaden.');
+  return appliedCount;
+}
+

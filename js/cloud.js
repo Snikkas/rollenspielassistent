@@ -1085,13 +1085,20 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
       save(false);
     }
     saveRegistryLocal();
-    if(D.dMode==='character'&&D.oppCharId===cid){
+    if(D.dMode==='character'){
       const activeCamp=UI.inLobby?getActiveLiveCampaignId():getCharCampaignId(S.charId);
       if(!canSeeEnemyInDice(cid,activeCamp)){
-        D.oppCharId='';
-        D.oppWeaponId='';
-        D.oppSkillId='';
-        D.oppSitActive={};
+        if(D.oppCharId===cid){
+          D.oppCharId='';
+          D.oppWeaponId='';
+          D.oppSkillId='';
+          D.oppSitActive={};
+        }
+        if(Array.isArray(D.oppCharIds)&&D.oppCharIds.includes(cid)){
+          D.oppCharIds=D.oppCharIds.filter(x=>x!==cid);
+          if(D.oppConfigs) delete D.oppConfigs[cid];
+          if(D.oppFocusId===cid) D.oppFocusId=D.oppCharIds[0]||'';
+        }
       }
     }
     if(D.open) hooks.renderDice?.();
@@ -1114,8 +1121,15 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
       if(CLOUD.registry.enemyMeta) delete CLOUD.registry.enemyMeta[cid];
       if(CLOUD.registry.claims) delete CLOUD.registry.claims[cid];
       if(CLOUD.registry.charCampaigns) delete CLOUD.registry.charCampaigns[cid];
-      if(D.dMode==='character'&&D.oppCharId===cid){
-        D.oppCharId=''; D.oppWeaponId=''; D.oppSkillId=''; D.oppSitActive={};
+      if(D.dMode==='character'){
+        if(D.oppCharId===cid){
+          D.oppCharId=''; D.oppWeaponId=''; D.oppSkillId=''; D.oppSitActive={};
+        }
+        if(Array.isArray(D.oppCharIds)&&D.oppCharIds.includes(cid)){
+          D.oppCharIds=D.oppCharIds.filter(x=>x!==cid);
+          if(D.oppConfigs) delete D.oppConfigs[cid];
+          if(D.oppFocusId===cid) D.oppFocusId=D.oppCharIds[0]||'';
+        }
       }
       saveRegistryLocal();
       refreshUIAfterSheetListChange();
@@ -1705,10 +1719,18 @@ export async function syncCloudRegistry(push=false){
           if(D.open) hooks.renderDice?.();
         }
         if(enemyChanged){
-          if(D.dMode==='character'&&D.oppCharId&&isEnemySheet(D.oppCharId)){
+          if(D.dMode==='character'){
             const activeCamp=UI.inLobby?getActiveLiveCampaignId():getCharCampaignId(S.charId);
-            if(!canSeeEnemyInDice(D.oppCharId,activeCamp)){
+            if(D.oppCharId&&isEnemySheet(D.oppCharId)&&!canSeeEnemyInDice(D.oppCharId,activeCamp)){
               D.oppCharId=''; D.oppWeaponId=''; D.oppSkillId=''; D.oppSitActive={};
+            }
+            if(Array.isArray(D.oppCharIds)&&D.oppCharIds.length){
+              const nextIds=D.oppCharIds.filter(id=>!isEnemySheet(id)||canSeeEnemyInDice(id,activeCamp));
+              if(nextIds.length!==D.oppCharIds.length){
+                D.oppCharIds.forEach(id=>{ if(!nextIds.includes(id)&&D.oppConfigs) delete D.oppConfigs[id]; });
+                D.oppCharIds=nextIds;
+                if(D.oppFocusId&&!nextIds.includes(D.oppFocusId)) D.oppFocusId=nextIds[0]||'';
+              }
             }
           }
           if(D.open) hooks.renderDice?.();
@@ -3461,8 +3483,15 @@ export async function deleteCloudCharacter(id){
     if(out?.item){
       CLOUD.trashedList=[clone(out.item),...(CLOUD.trashedList||[]).filter(t=>t&&t.id!==cid)];
     }
-    if(D.dMode==='character'&&D.oppCharId===cid){
-      D.oppCharId=''; D.oppWeaponId=''; D.oppSkillId=''; D.oppSitActive={};
+    if(D.dMode==='character'){
+      if(D.oppCharId===cid){
+        D.oppCharId=''; D.oppWeaponId=''; D.oppSkillId=''; D.oppSitActive={};
+      }
+      if(Array.isArray(D.oppCharIds)&&D.oppCharIds.includes(cid)){
+        D.oppCharIds=D.oppCharIds.filter(x=>x!==cid);
+        if(D.oppConfigs) delete D.oppConfigs[cid];
+        if(D.oppFocusId===cid) D.oppFocusId=D.oppCharIds[0]||'';
+      }
     }
     CLOUD.confirmDelCloudId=null;
     saveRegistryLocal();

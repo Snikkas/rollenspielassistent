@@ -1948,7 +1948,11 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
     const isAugPw=ctx.powerKind==='augment';
     const pwList=isAugPw?(target.augments||[]):(target.powers||[]);
     const pwItem=pwList.find(x=>x&&x.id===ctx.powerId)||null;
-    const ar=pwItem?.actionRoll?.enabled?normActionRoll(pwItem.actionRoll):null;
+    const rIdx=Math.max(0,toInt(ctx.powerRollIdx,0));
+    const rawAr=(rIdx>0&&Array.isArray(pwItem?.extraRolls)&&pwItem.extraRolls[rIdx-1])
+      ?pwItem.extraRolls[rIdx-1]
+      :pwItem?.actionRoll;
+    const ar=(rIdx>0?Boolean(rawAr):Boolean(pwItem?.actionRoll?.enabled))?normActionRoll(rawAr):null;
     if(ar){
       const pwNm=String(pwItem.name||'').trim()||(isAugPw?'Unbenanntes Augment':'Unbenannte Kraft');
       const pwKindLbl=isAugPw?'Augment':'Kraft';
@@ -2002,7 +2006,12 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
       });
     }
   }
-  if(ignoreDisTotal>0) autoDis=Math.max(0,autoDis-ignoreDisTotal);
+  let ignoreDisRemaining=0;
+  if(ignoreDisTotal>0){
+    const usedIgnore=Math.min(autoDis,ignoreDisTotal);
+    autoDis=Math.max(0,autoDis-usedIgnore);
+    ignoreDisRemaining=Math.max(0,ignoreDisTotal-usedIgnore);
+  }
   (mods.statusRollMod||[]).forEach(rm=>{
     if(!rm||!rm.val) return;
     if(matchesScope(rm)){
@@ -2023,7 +2032,7 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
     lowestSrc:rtLow,
     highestSrc:rtHigh
   };
-  return {autoAdv:Math.max(0,autoAdv),autoDis:Math.max(0,autoDis),rawAutoAdv:autoAdv,rawAutoDis:autoDis,src,autoCrit,critSrc,autoRollMod,rollModSrc,sitOptions,matchedPrep,pausedPrep,powerTargetMod,rollTwice};
+  return {autoAdv:Math.max(0,autoAdv),autoDis:Math.max(0,autoDis),rawAutoAdv:autoAdv,rawAutoDis:autoDis,ignoreDisRemaining,src,autoCrit,critSrc,autoRollMod,rollModSrc,sitOptions,matchedPrep,pausedPrep,powerTargetMod,rollTwice};
 }
 export function getStatusDamageMods(dir='outgoing',pool='lp',dmgTypeLabel='',sheet=S,M=null){
   const mods=M||calcActiveMods(sheet);

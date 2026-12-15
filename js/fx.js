@@ -1124,7 +1124,17 @@ export function rollTargetSaveTest(saveTest, targetSheet = null, { casterSheet =
   const net = Math.max(-5, Math.min(5, rawNet));
   const bonus = (net === 0 ? 0 : Math.sign(net) * (10 + (Math.abs(net) - 1) * 5)) + effTh;
   const th = baseCv + 50 - baseDv + bonus;
-  const doRoll = typeof rollFn === 'function' ? rollFn : (() => Math.floor(Math.random() * 100) + 1);
+  const doRoll = typeof rollFn === 'function' ? rollFn : (() => {
+    try{
+      if(globalThis.crypto?.getRandomValues){
+        const u = new Uint32Array(1);
+        let r;
+        do{ globalThis.crypto.getRandomValues(u); r = u[0]; }while(r >= 4294967200);
+        return (r % 100) + 1;
+      }
+    }catch(e){}
+    return Math.floor(Math.random() * 100) + 1;
+  });
   let rawR = doRoll(), altR = null;
   if(rtPick === 'lowest' || rtPick === 'highest'){
     const rawR2 = doRoll();
@@ -1256,7 +1266,7 @@ export function handleStatusOfferLiveEvent(msg){
     ...msg,
     entries: (Array.isArray(msg.entries) ? msg.entries : []).map(e => ({ ...e, checked: e.checked !== false }))
   });
-  if(DUEL.statusOffers.length > 8) DUEL.statusOffers.length = 8;
+  if(DUEL.statusOffers.length > 24) DUEL.statusOffers.length = 24;
   hooks.renderDuelBanner?.();
 }
 
@@ -1563,6 +1573,8 @@ export function finishDeploy(kind, id, opts = {}){
     });
     const selfSpecEntries = [];
     const byRemoteTarget = new Map();
+    const deployCollectedTargetIds = new Set();
+    const hasActionRoll = Boolean(it.actionRoll?.enabled);
     const allTargets = campaignTargets(targetOpts);
     const saveNotes = [];
     const casterName = String(S.profile?.name || '').trim() || CLOUD.currentUser || 'Charakter';
@@ -1570,17 +1582,22 @@ export function finishDeploy(kind, id, opts = {}){
     picks.forEach((pk, idx) => {
       if(!pk || pk.enabled === false) return;
       const sp = statusSpecs[idx] || {};
-      const keysToApply = sp.mode === 'fixed'
-        ? (Array.isArray(pk.statusKeys) && pk.statusKeys.length ? pk.statusKeys : getStatusSpecKeys(sp))
-        : (pk.statusKey ? [pk.statusKey] : []);
-      if(!keysToApply.length) return;
-      const rawDur = pk.durType || sp.durType || 'default';
       const isMulti = sp.target === 'multi' || (Boolean(it.fxAoE) && sp.target !== 'self');
       const targetIdList = sp.target === 'self'
         ? [S.charId || '']
         : (isMulti && Array.isArray(pk.targetIds) && pk.targetIds.length)
         ? [...new Set(pk.targetIds.map(x => String(x || '').trim()).filter(Boolean))]
         : (String(pk.targetId || '').trim() ? [String(pk.targetId || '').trim()] : []);
+      if(sp.target !== 'self'){
+        targetIdList.forEach(tid => { if(tid && tid !== S.charId) deployCollectedTargetIds.add(tid); });
+      }
+      // If this power has an action roll, defer on_hit / on_crit status specs to the actual roll result!
+      if(hasActionRoll && (sp.triggerWhen === 'on_hit' || sp.triggerWhen === 'on_crit')) return;
+      const keysToApply = sp.mode === 'fixed'
+        ? (Array.isArray(pk.statusKeys) && pk.statusKeys.length ? pk.statusKeys : getStatusSpecKeys(sp))
+        : (pk.statusKey ? [pk.statusKey] : []);
+      if(!keysToApply.length) return;
+      const rawDur = pk.durType || sp.durType || 'default';
       const hasSave = Boolean(sp.saveTest?.enabled);
       const specEntries = keysToApply.map(stKey => {
         const fbStk = getStatusSpecStacksForKey(sp, stKey, pk.stacks ?? sp.stacks ?? '1');
@@ -1682,13 +1699,23 @@ export function finishDeploy(kind, id, opts = {}){
         });
       }
     }
+    if(Array.isArray(opts.targetIds)){
+      opts.targetIds.forEach(tid => { const t = String(tid || '').trim(); if(t && t !== S.charId) deployCollectedTargetIds.add(t); });
+    }
+    if(String(opts.targetId || '').trim() && String(opts.targetId).trim() !== S.charId){
+      deployCollectedTargetIds.add(String(opts.targetId).trim());
+    }
+    opts._collectedTargetIds = [...deployCollectedTargetIds];
   }
   pushFxToIni(S);
 
   save();
   toast(`⚡ „${nm}“ eingesetzt${parts.length ? ` (${parts.join(', ')})` : ''}.`);
   const openDice = Boolean(it.actionRoll?.enabled);
-  hooks.afterDeploy?.(openDice ? { kind, id, rollIdx: toInt(opts.rollIdx, 0), autoRollAfter: String(opts.autoRollAfter || '') } : null);
+  const forwardedTargetIds = Array.isArray(opts._collectedTargetIds) ? opts._collectedTargetIds
+    : (Array.isArray(opts.targetIds) && opts.targetIds.length ? opts.targetIds.map(x => String(x || '').trim()).filter(Boolean)
+      : (String(opts.targetId || '').trim() ? [String(opts.targetId).trim()] : []));
+  hooks.afterDeploy?.(openDice ? { kind, id, rollIdx: toInt(opts.rollIdx, 0), autoRollAfter: String(opts.autoRollAfter || ''), targetIds: forwardedTargetIds } : null);
   return { ok:true, openDice };
 }
 
