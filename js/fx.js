@@ -7,7 +7,7 @@ import {
 import {
   findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods, ensureRestActions, isRestActionItem, consumeRestAction
 } from './calc.js';
-import { applyCloudResourceDelta, applyCloudStatusOps, broadcastSheetStatuses, sendLiveBroadcast, getCachedForeignSheet, publishLiveRoll } from './cloud.js';
+import { applyCloudResourceDelta, applyCloudStatusOps, broadcastSheetStatuses, broadcastSheetResources, flushCloudSyncNow, sendLiveBroadcast, getCachedForeignSheet, publishLiveRoll, isOpenSheetMatching, isEditableOpenSheet } from './cloud.js';
 
 export const DUR_MODES = [
   { k:'phaseEnd', l:'Bis Phasenende' },
@@ -1042,7 +1042,7 @@ export function campaignTargets(opts = {}){
 export function isStatusOfferTargetForMe(offer){
   if(!offer || !offer.targetCharId) return false;
   const tid = String(offer.targetCharId).trim();
-  if(!UI.inLobby && S?.charId && S.charId === tid) return true;
+  if(isOpenSheetMatching(tid)) return true;
   if(isEnemySheet(tid)){
     if(CLOUD.isAdmin) return true;
     const ofCamp = String(offer.campaignId || '').trim();
@@ -1055,6 +1055,8 @@ export function isStatusOfferTargetForMe(offer){
     const own = String(getCharOwner(tid) || '').trim().toLowerCase();
     if(own && own === curUser) return true;
   }
+  const ofCamp = String(offer.campaignId || '').trim();
+  if(ofCamp && ofCamp !== 'default' && canManageCampaign(ofCamp)) return true;
   return false;
 }
 
@@ -1186,11 +1188,16 @@ export function buildStatusOfferPayloadEntry(entry, sheet = S){
   return out;
 }
 
+function resolveLiveActionCampaignId(){
+  if((UI.inLobby || UI.mapOpen || UI.inHome) && CLOUD.activeCampaignId) return String(CLOUD.activeCampaignId);
+  return resolveSheetCampaignId(S);
+}
+
 export async function syncStatusOpsToTarget(targetCharId, targetName, entries, { srcKind = 'power', srcId = '', srcName = 'Effekt', casterCharId = '', logText = '', fallbackToOffer = true } = {}){
   const tid = String(targetCharId || '').trim();
   const cleanEntries = (Array.isArray(entries) ? entries : []).map(e => buildStatusOfferPayloadEntry(e, S)).filter(Boolean);
   if(!tid || !cleanEntries.length) return { ok:false, appliedLabels:[] };
-  if(tid === S.charId){
+  if(isEditableOpenSheet(tid)){
     const res = applyStatusFromDeployOrOffer(cleanEntries, { srcKind, srcId, srcName, casterCharId: casterCharId || S.charId || '' }, S);
     if(res.appliedParts.length){
       save();
@@ -1198,15 +1205,19 @@ export async function syncStatusOpsToTarget(targetCharId, targetName, entries, {
       hooks.renderHeader?.();
       hooks.renderMain?.();
       hooks.renderDice?.();
+      broadcastSheetStatuses(S);
+      broadcastSheetResources(S, { force: true });
+      flushCloudSyncNow({ silent: true });
     }
     return { ok:true, local:true, appliedLabels: res.appliedParts };
   }
-  const actorName = String(S.profile?.name || '').trim() || CLOUD.currentUser || 'Charakter';
+  const actorName = (isOpenSheetMatching(S?.charId) ? String(S.profile?.name || '').trim() : '') || CLOUD.currentUser || 'Charakter';
+  const effCampId = resolveLiveActionCampaignId();
   const res = await applyCloudStatusOps(tid, cleanEntries, {
     srcKind, srcId, srcName,
-    casterCharId: casterCharId || S.charId || '',
+    casterCharId: casterCharId || (isOpenSheetMatching(S?.charId) ? S.charId : ''),
     targetName, actorName,
-    campaignId: String(S.campaignId || 'default'),
+    campaignId: effCampId,
     logText: logText || `✨ Statuseffekte durch ${actorName} („${srcName}“): ${cleanEntries.map(e => e.op === 'remove' ? `−${e.name}` : `${e.name}${e.stacks > 1 ? ` ×${e.stacks}` : ''}`).join(', ')}.`
   });
   if(res && res.ok){
@@ -1223,14 +1234,14 @@ export function sendStatusOffer({ targetCharId, targetName = '', sourceName = 'E
   const cleanEntries = (Array.isArray(entries) ? entries : []).map(e => buildStatusOfferPayloadEntry(e, S)).filter(Boolean);
   if(!tid || !cleanEntries.length) return false;
   const offerId = uid();
-  const actorName = String(S.profile?.name || '').trim() || CLOUD.currentUser || 'Charakter';
+  const actorName = (isOpenSheetMatching(S?.charId) ? String(S.profile?.name || '').trim() : '') || CLOUD.currentUser || 'Charakter';
   const payload = {
     type: 'status_offer',
     offerId,
-    campaignId: String(S.campaignId || 'default'),
+    campaignId: resolveLiveActionCampaignId(),
     senderTabId: LIVE_TAB_ID,
     tsMs: Date.now(),
-    fromCharId: S.charId || '',
+    fromCharId: isOpenSheetMatching(S?.charId) ? (S.charId || '') : '',
     fromName: actorName,
     targetCharId: tid,
     targetName: String(targetName || '').trim(),
@@ -1239,6 +1250,14 @@ export function sendStatusOffer({ targetCharId, targetName = '', sourceName = 'E
     srcId,
     entries: cleanEntries
   };
+  if(JSON.stringify(payload).length > 3400){
+    payload.entries = cleanEntries.map(e => {
+      if(!e.customDef) return e;
+      const copy = { ...e };
+      copy.customDef = { k: e.customDef.k, name: e.customDef.name, icon: e.customDef.icon, color: e.customDef.color, polarity: e.customDef.polarity, stackable: e.customDef.stackable, maxStacksExpr: e.customDef.maxStacksExpr || '' };
+      return copy;
+    });
+  }
   sendLiveBroadcast(payload);
   return true;
 }
@@ -1269,7 +1288,7 @@ export async function acceptStatusOffer(offerId){
   const picked = (of.entries || []).filter(e => e && e.checked !== false);
   hooks.renderDuelBanner?.();
   if(!picked.length) return;
-  if(S?.charId === of.targetCharId){
+  if(isEditableOpenSheet(of.targetCharId)){
     const res = applyStatusFromDeployOrOffer(picked, {
       srcKind: of.srcKind || 'power',
       srcId: of.srcId || of.offerId,
@@ -1280,9 +1299,13 @@ export async function acceptStatusOffer(offerId){
       logChron(`✨ Statuseffekt übernommen (von ${of.fromName || 'Aktion'} • „${of.sourceName || 'Effekt'}“): ${res.appliedParts.join(', ')}.`, { kind:'status', refId:of.offerId, name:of.sourceName || '' });
       toast(`✨ Statuseffekt übernommen: ${res.appliedParts.join(', ')}`);
       save();
+      hooks.syncLiveCalculations?.(false);
       hooks.renderHeader?.();
       hooks.renderMain?.();
       hooks.renderDice?.();
+      broadcastSheetStatuses(S);
+      broadcastSheetResources(S, { force: true });
+      flushCloudSyncNow({ silent: true });
     }
   }else{
     const res = await applyCloudStatusOps(of.targetCharId, picked, {
@@ -1292,7 +1315,7 @@ export async function acceptStatusOffer(offerId){
       casterCharId: of.fromCharId || '',
       targetName: of.targetName || 'Ziel',
       actorName: of.fromName || 'Aktion',
-      campaignId: of.campaignId || S.campaignId || 'default'
+      campaignId: of.campaignId || resolveLiveActionCampaignId()
     });
     if(res?.ok){
       toast(`✨ Statuseffekte direkt auf „${of.targetName || 'Ziel'}“ synchronisiert: ${(res.appliedLabels || []).join(', ') || 'OK'}`);
