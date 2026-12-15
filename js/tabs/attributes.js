@@ -5,7 +5,7 @@ import {
   $, esc, toInt, toFlt, fmtN, fmtSign, toRtfHtml, stripHtml, cardColorStyle, renderItemBadgeHtml
 } from '../utils.js';
 import {
-  renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getPwTierKey, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, isActiveFormSeparate, getActiveForm, getSheetDmgTypeList, getSheetMlpDmgTypeList
+  renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getPwTierKey, getPwMainArts, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, isActiveFormSeparate, getActiveForm, getSheetDmgTypeList, getSheetMlpDmgTypeList
 } from '../state.js';
 import {
   getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneArmorModEntries, getZoneGrpSummary, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize, findPwItem, formatPwUseCosts, getPowerActionRollMeta, parseStatusTokens, renderDynamicRtfHtml, getAllParsedEffectChips, getSkBonus, ensureRestActions, getRestActionItems
@@ -1194,10 +1194,11 @@ export function tplAttributes(){
     const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
     const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()&&!isReservedPwTerm(t)):[];
     const tagPills=[`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border ${tBadgeCls}" data-tip="${esc(tMeta.full)}">${esc(tMeta.l)}</span>`];
-    if(it.art){
-      const artTip=getPwTermTip(it.art);
-      tagPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 ${artTip?'cursor-help':''}" ${artTip?`data-tip="${esc(artTip)}"`:''}>${esc(it.art)}</span>`);
-    }
+    getPwMainArts(it).forEach(a=>{
+      const isRuhe=a.toLowerCase()==='ruheaktion';
+      const artTip=getPwTermTip(a);
+      tagPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !text-teal-200':''} ${artTip?'cursor-help':''}" ${artTip?`data-tip="${esc(artTip)}"`:''}>${isRuhe?'🏕️ ':''}${esc(a)}</span>`);
+    });
     itemActionSubs.forEach(asub=>{
       const tip=getPwTermTip(asub);
       tagPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 !border-indigo-400/50 !bg-indigo-500/15 !text-indigo-200 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`);
@@ -1420,10 +1421,11 @@ export function tplAttributes(){
 
       let detailHtml='';
       if(exp){
+        const itemMainArts=getPwMainArts(it);
         const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
         const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()&&!isReservedPwTerm(t)):[];
         const tagPills=[`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-extrabold border ${tBadgeCls}">${esc(tMeta.l)}</span>`];
-        if(it.art) tagPills.push(`<span class="tag text-[10px] py-0 px-1.5">${esc(it.art)}</span>`);
+        itemMainArts.forEach(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !text-teal-200':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?'🏕️ ':''}${esc(a)}</span>`);});
         itemActionSubs.forEach(a=>tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 !border-indigo-400/50 !bg-indigo-500/15 !text-indigo-200">${esc(a)}</span>`));
         itemTags.forEach(tg=>tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-black/20 t-mut">${esc(tg)}</span>`));
         if(hasUseCost) tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-black border border-amber-400/60 bg-amber-500/15 text-amber-300 tabular">⚡ ${esc(costSummary)}</span>`);
@@ -1453,6 +1455,7 @@ export function tplAttributes(){
         </div>`;
       }
 
+      const rowMainArts=getPwMainArts(it);
       return `<div class="dash-grp-row" data-dash-grp-row="${e.kind}:${esc(it.id)}" data-grpid="${esc(item.id)}" data-kind="${e.kind}" data-id="${esc(it.id)}">
         <div class="dash-grp-row-main">
           <button type="button" data-action="toggle-dash-grp-row" data-grpid="${esc(item.id)}" data-kind="${e.kind}" data-id="${esc(it.id)}" aria-expanded="${exp}" data-tip="${exp?'Details einklappen':'Kurzbeschreibung & Tags aufklappen'}" class="btn w-6 h-6 p-0 text-[10px] font-black shrink-0">${exp?'▾':'▸'}</button>
@@ -1461,7 +1464,7 @@ export function tplAttributes(){
             <span class="text-xs shrink-0" aria-hidden="true">${isAug?'🔸':'✨'}</span>
             <span class="text-xs sm:text-[13px] font-extrabold truncate min-w-0" ${colStyle}>${esc(dispName)}</span>
             <span class="dash-grp-sub-tag hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-extrabold border shrink-0 ${tBadgeCls}">${esc(tMeta.l)}</span>
-            ${it.art?`<span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-line bg-black/20 t-mut shrink-0">${esc(it.art)}</span>`:''}
+            ${rowMainArts.length?`<span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-line bg-black/20 t-mut shrink-0">${esc(rowMainArts.join(' / '))}</span>`:''}
             ${hasUseCost?`<span class="dash-grp-sub-tag hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-black border border-amber-400/50 bg-amber-500/15 text-amber-300 tabular shrink-0">⚡ ${esc(costSummary)}</span>`:''}
           </div>
           <div class="inline-flex items-center gap-1 shrink-0 tabular">
