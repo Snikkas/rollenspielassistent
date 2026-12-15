@@ -11,7 +11,7 @@ import {
   syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
-  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
+  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, ensureRestActions, resetRestActionsFor, consumeRestAction, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
   updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails
@@ -734,6 +734,156 @@ document.addEventListener('click',async e=>{
     }
     case 'rest-simple': performSimpleRest(); broadcastSheetStatuses(S); broadcastSheetResources(S, { force: true }); break;
     case 'rest-full': performFullRest(); broadcastSheetStatuses(S); broadcastSheetResources(S, { force: true }); break;
+    case 'open-rest-assist': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus kann keine Pause/Rast ausgelöst werden.'); break; }
+      const kind=el.dataset.kind==='rest'?'rest':'pause';
+      const ra=ensureRestActions(S);
+      const prev=(UI.modal==='restAssist'&&UI.restAssist)?UI.restAssist:null;
+      UI.restAssist={
+        kind,
+        limit:kind==='rest'?ra.restLimit:ra.pauseLimit,
+        picks:prev?.picks?{...prev.picks}:{},
+        keepUnused:prev?prev.keepUnused!==false:true
+      };
+      UI.modal='restAssist';
+      renderModal();
+      break;
+    }
+    case 'fx-prompt-open-rest': {
+      UI.fxPrompt=null;
+      renderFxPrompt();
+      const kind=el.dataset.kind==='rest'?'rest':'pause';
+      const ra=ensureRestActions(S);
+      UI.restAssist={ kind, limit:kind==='rest'?ra.restLimit:ra.pauseLimit, picks:{}, keepUnused:true };
+      UI.modal='restAssist';
+      renderModal();
+      break;
+    }
+    case 'rest-assist-step-limit': {
+      if(!UI.restAssist) break;
+      const d=toInt(el.dataset.d,0);
+      UI.restAssist.limit=Math.max(0,Math.min(50,toInt(UI.restAssist.limit,1)+d));
+      renderModal();
+      break;
+    }
+    case 'rest-assist-pick-step': {
+      if(!UI.restAssist) break;
+      const pKey=String(el.dataset.pkey||'');
+      if(!pKey) break;
+      if(!UI.restAssist.picks||typeof UI.restAssist.picks!=='object') UI.restAssist.picks={};
+      const cur=Math.max(0,toInt(UI.restAssist.picks[pKey],0));
+      const next=Math.max(0,Math.min(20,cur+toInt(el.dataset.d,0)));
+      if(next<=0) delete UI.restAssist.picks[pKey];
+      else UI.restAssist.picks[pKey]=next;
+      renderModal();
+      break;
+    }
+    case 'rest-assist-toggle-keep': {
+      if(!UI.restAssist) break;
+      UI.restAssist.keepUnused=Boolean(el.checked);
+      renderModal();
+      break;
+    }
+    case 'rest-assist-quick': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus nicht verfügbar.'); break; }
+      const raSt=UI.restAssist||{kind:'pause',limit:1};
+      const isFull=raSt.kind==='rest';
+      const limit=Math.max(0,Math.min(50,toInt(raSt.limit,isFull?3:1)));
+      UI.modal=null; UI.restAssist=null; renderModal();
+      if(isFull) performFullRest({ restActionLimit: limit });
+      else performSimpleRest({ restActionLimit: limit });
+      broadcastSheetStatuses(S);
+      broadcastSheetResources(S, { force: true });
+      break;
+    }
+    case 'rest-assist-confirm': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus nicht verfügbar.'); break; }
+      const raSt=UI.restAssist||{kind:'pause',limit:1,picks:{},keepUnused:true};
+      const isFull=raSt.kind==='rest';
+      const limit=Math.max(0,Math.min(50,toInt(raSt.limit,isFull?3:1)));
+      const picks=raSt.picks&&typeof raSt.picks==='object'?{...raSt.picks}:{};
+      const keepUnused=raSt.keepUnused!==false;
+      const pickedList=[];
+      Object.entries(picks).forEach(([pKey,cntRaw])=>{
+        const cnt=Math.max(0,toInt(cntRaw,0));
+        if(!cnt) return;
+        const sep=pKey.indexOf(':');
+        if(sep<=0) return;
+        const pKind=pKey.slice(0,sep), pId=pKey.slice(sep+1);
+        const it=findPwItem(pKind,pId);
+        if(it) pickedList.push({kind:pKind,id:pId,item:it,count:cnt});
+      });
+      UI.modal=null; UI.restAssist=null; renderModal();
+      if(isFull) performFullRest({ restActionLimit: limit, silent: pickedList.length>0 });
+      else performSimpleRest({ restActionLimit: limit, silent: pickedList.length>0 });
+      let executed=0, promptedName='', extraPromptSkipped=0;
+      const promptedQueue=[];
+      pickedList.forEach(entry=>{
+        if(needsDeployPrompt(entry.item)){
+          for(let i=0;i<entry.count;i++) promptedQueue.push(entry);
+        }else{
+          for(let i=0;i<entry.count;i++){
+            const res=finishDeploy(entry.kind,entry.id,{ skipRestConsume: false });
+            if(res&&res.ok) executed++;
+          }
+        }
+      });
+      if(promptedQueue.length){
+        const first=promptedQueue[0];
+        promptedName=String(first.item.name||'Ruheaktion');
+        extraPromptSkipped=promptedQueue.length-1;
+        beginDeploy(first.kind,first.id,{ bypassRestCheck: true });
+      }
+      if(!keepUnused){
+        const raNow=ensureRestActions(S);
+        raNow.remaining=promptedQueue.length?Math.min(raNow.remaining,promptedQueue.length):0;
+      }
+      save(); renderHeader(); renderMain();
+      broadcastSheetStatuses(S);
+      broadcastSheetResources(S, { force: true });
+      if(pickedList.length>0){
+        const baseLbl=isFull?'🌙 Erholsame Rast':'🔥 Pause';
+        const raNow=ensureRestActions(S);
+        const extraMsg=promptedName
+          ?` • „${promptedName}“ im Dialog bestätigen${extraPromptSkipped>0?` (+${extraPromptSkipped} weitere im Tab einsetzbar)`:''}`
+          :` • ${executed} Ruheaktion${executed===1?'':'en'} ausgeführt (${raNow.remaining}/${raNow.max} übrig)`;
+        toast(`${baseLbl} abgeschlossen${extraMsg}`);
+      }
+      break;
+    }
+    case 'rest-act-step': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus kann das Budget nicht geändert werden.'); break; }
+      const d=toInt(el.dataset.d,0);
+      const ra=ensureRestActions(S);
+      ra.remaining=Math.max(0,Math.min(50,ra.remaining+d));
+      if(ra.remaining>ra.max) ra.max=ra.remaining;
+      if(!ra.mode) ra.mode='custom';
+      save(); renderMain(); renderHeader();
+      break;
+    }
+    case 'rest-act-set-preset': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus kann das Budget nicht geändert werden.'); break; }
+      const mode=String(el.dataset.mode||'pause');
+      const ra=ensureRestActions(S);
+      if(mode==='clear'){
+        ra.remaining=0; ra.max=0; ra.mode=''; ra.usedLog=[];
+        save(); renderMain(); renderHeader();
+        toast('🏕️ Ruheaktionen-Budget auf 0 gesetzt.');
+      }else{
+        const lim=mode==='rest'?ra.restLimit:ra.pauseLimit;
+        resetRestActionsFor(mode,lim,S);
+        save(); renderMain(); renderHeader();
+        toast(`🏕️ Ruheaktionen manuell auf ${lim}/${lim} (${mode==='rest'?'Erholsame Rast':'Pause'}) gesetzt.`);
+      }
+      break;
+    }
+    case 'rest-act-filter-toggle': {
+      const onlyRuhe=Array.isArray(UI.pwFilterArts)&&UI.pwFilterArts.length===1&&UI.pwFilterArts[0]==='Ruheaktion'&&!(UI.pwFilterTypes?.length||UI.pwFilterActionSubs?.length||UI.pwFilterTiers?.length||UI.pwFilterTags?.length);
+      UI.pwFilterTypes=[]; UI.pwFilterActionSubs=[]; UI.pwFilterTiers=[]; UI.pwFilterTags=[];
+      UI.pwFilterArts=onlyRuhe?[]:['Ruheaktion'];
+      renderMain();
+      break;
+    }
     case 'set-phase':{
       if(CLOUD.viewingRemote){toast('👁️ Im Ansichtsmodus kann die Phase nicht geändert werden.');break;}
       const next=el.dataset.phase==='flut'?'flut':'ebbe';
@@ -6410,6 +6560,20 @@ document.addEventListener('focusin',e=>{if(e.target.dataset?.cres==='name') e.ta
 
 document.addEventListener('input',e=>{
   if(handleWgGridSliderInput(e.target)) return;
+  if(e.target?.dataset?.restAssistLimit&&UI.restAssist){
+    UI.restAssist.limit=Math.max(0,Math.min(50,toInt(e.target.value,0)));
+    return;
+  }
+  if(e.target?.dataset?.restActInp){
+    if(CLOUD.viewingRemote) return;
+    const fld=e.target.dataset.restActInp;
+    const ra=ensureRestActions(S);
+    const val=Math.max(0,Math.min(50,toInt(e.target.value,0)));
+    if(fld==='remaining'){ ra.remaining=val; if(!ra.mode) ra.mode='custom'; }
+    else if(fld==='max'){ ra.max=val; if(!ra.mode) ra.mode='custom'; }
+    saveSoon();
+    return;
+  }
   if(e.target?.dataset?.formField){
     if(CLOUD.viewingRemote) return;
     const raw=String(e.target.dataset.formField||'');
@@ -7578,6 +7742,27 @@ $('fileTokenMarker')?.addEventListener('change',e=>{
   e.target.value='';
 });
 document.addEventListener('change',e=>{
+  if(e.target?.dataset?.restAssistLimit&&UI.restAssist){
+    UI.restAssist.limit=Math.max(0,Math.min(50,toInt(e.target.value,0)));
+    renderModal();
+    return;
+  }
+  if(e.target?.dataset?.restActInp){
+    if(CLOUD.viewingRemote) return;
+    const fld=e.target.dataset.restActInp;
+    const ra=ensureRestActions(S);
+    const val=Math.max(0,Math.min(50,toInt(e.target.value,0)));
+    if(fld==='remaining'){
+      ra.remaining=val;
+      if(ra.remaining>ra.max) ra.max=ra.remaining;
+      if(!ra.mode) ra.mode='custom';
+    }else if(fld==='max'){
+      ra.max=val;
+      if(!ra.mode) ra.mode='custom';
+    }
+    save(); renderMain(); renderHeader();
+    return;
+  }
   if(e.target?.dataset?.formPalette){
     if(CLOUD.viewingRemote) return;
     setFormPalette(e.target.dataset.formPalette, e.target.value);

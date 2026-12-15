@@ -1298,6 +1298,28 @@ export function syncActiveFormSnapshot(sheet=S){
   }
 }
 
+export function makeDefaultRestActions(){
+  return { remaining:0, max:0, mode:'', pauseLimit:1, restLimit:3, usedLog:[] };
+}
+export function normRestActions(raw){
+  const r=(raw&&typeof raw==='object')?raw:{};
+  const pauseLimit=Math.max(0,Math.min(20,toInt(r.pauseLimit,1)));
+  const restLimit=Math.max(0,Math.min(20,toInt(r.restLimit,3)));
+  const max=Math.max(0,Math.min(50,toInt(r.max,0)));
+  const remaining=Math.max(0,Math.min(50,toInt(r.remaining,0)));
+  const mode=['','pause','rest','custom'].includes(String(r.mode||''))?String(r.mode||''):'';
+  const usedLog=Array.isArray(r.usedLog)
+    ?r.usedLog.filter(x=>x&&typeof x==='object'&&String(x.name||'').trim()).slice(0,25).map(x=>({
+      id:String(x.id||''),
+      kind:x.kind==='augment'?'augment':'power',
+      name:String(x.name||'').trim().slice(0,80),
+      ts:String(x.ts||''),
+      override:Boolean(x.override)
+    }))
+    :[];
+  return { remaining, max, mode, pauseLimit, restLimit, usedLog };
+}
+
 export function defaultState(){
   const attributes={},tabStyles={};
   ATTRS.forEach(a=>{attributes[a.k]={vw:20,pot:0,mod:0,tr:TR_DEFS.map(()=>false),trNotes:TR_DEFS.map(()=>''),trSp:TR_DEFS.map(()=>null),trMsp:TR_DEFS.map(()=>null)};});
@@ -1312,6 +1334,7 @@ export function defaultState(){
     attributes,secondary:{lpCurrent:8,lpMod:0,lpRegenOvr:'',iniMod:0,mlpCurrent:8,mlpMod:0,mlpRegenOvr:'',apCurrent:3,apMax:3,mapCurrent:3,mapMax:3},
     customRes:{name:'Benutzerdefiniert',current:3,max:3,color:'#c084fc'},extraSecList:[],
     statusCollapsed:false,statusEffects:makeDefaultStatusEffects(),enabledOptionalStatuses:[],customStatusDefs:[],preparations:[],inspiration:0,inspirationActive:false,
+    restActions:makeDefaultRestActions(),
     thresholds:{woundLight:4,woundMedium:7,woundHeavy:10,traumaLight:4,traumaMedium:7,traumaHeavy:10},thresholdsV2:true,
     charSize:{level:0,ovr:'',customLevels:[]},
     bst:1,bstOvr:'',movements:[{id:'mv1',type:'Laufen',base:5,ovr:''}],hitZones:clone(DEF_HZ),lastHzRoll:null,lastSubHzRoll:null,lastSubHzZone:'',
@@ -1946,7 +1969,7 @@ export function applyPwReadWidthCss(key=UI?.pwReadWidth||'normal'){
   try{document.documentElement.style.setProperty('--pw-view-max-w',p.css);}catch(_){}
 }
 export const pwQuickKey=(kind,id)=>`${kind==='augment'?'augment':'power'}:${id}`;
-export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,infoTab:'dice',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastRollPassion:null,lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
+export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,restAssist:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,infoTab:'dice',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastRollPassion:null,lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
 applyPwReadWidthCss(UI.pwReadWidth);
 export function setPwReadWidth(key){
   const p=PW_READ_WIDTH_PRESETS.find(x=>x.k===key)||PW_READ_WIDTH_PRESETS[1];
@@ -2789,11 +2812,16 @@ export function normPwEntry(raw,isAug){
       pushActionSub(subFromArt);
     }
   }
+  let legacyRuheaktion=false;
   if(hasNewArrays){
-    if(Array.isArray(raw?.actionSubs)) raw.actionSubs.forEach(pushActionSub);
+    if(Array.isArray(raw?.actionSubs)) raw.actionSubs.forEach(v=>{
+      if(String(v||'').trim().toLowerCase()==='ruheaktion'){ legacyRuheaktion=true; return; }
+      pushActionSub(v);
+    });
     if(Array.isArray(raw?.tags)) raw.tags.forEach(pushTag);
   }else if(Array.isArray(raw?.subcats)){
     raw.subcats.forEach(sc=>{
+      if(String(sc||'').trim().toLowerCase()==='ruheaktion'){ legacyRuheaktion=true; return; }
       const subM=findActionSub(sc);
       if(subM) actionSubSet.add(subM);
       else pushTag(sc);
@@ -2801,6 +2829,7 @@ export function normPwEntry(raw,isAug){
   }else if(isAug&&raw?.art===undefined&&raw?.kind===undefined){
     base.tags.forEach(pushTag);
   }
+  if(legacyRuheaktion) art='Ruheaktion';
   const actionSubs=DEF_ACTION_SUBS.filter(s=>actionSubSet.has(s));
   const reserved=Boolean(raw?.reserved);
   const reservedCosts=Array.isArray(raw?.reservedCosts)?raw.reservedCosts.filter(c=>c&&String(c.res||'').trim()&&toInt(c.amt,0)>0).map(c=>({res:String(c.res).trim(),amt:Math.max(0,toInt(c.amt,0))})):[];
@@ -2842,7 +2871,7 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   }):{...def.thresholds};
   const customStatusDefs=normCustomStatusDefs(raw.customStatusDefs);
   const iniAutoMode=raw.iniAutoMode==='manual'?'manual':'deploy_only';
-  const sheet={...def,...raw,version:11,charId:cid,activeTab:restoredTab,phase:raw.phase==='flut'?'flut':'ebbe',iniAutoMode,owner:String(raw.owner||''),campaignId:rawCampId,sheetType:rawSheetType,enemyMeta:normalizeEnemyMeta(chosenEnemyMeta),cloudAutoSync:Boolean(raw.cloudAutoSync),profile:{...def.profile,...(raw.profile||{})},secondary:{...def.secondary,...(raw.secondary||{})},customRes:{...def.customRes,...(raw.customRes||{})},statusCollapsed:Boolean(raw.statusCollapsed),customStatusDefs,statusEffects:normStatusEffects(raw.statusEffects,customStatusDefs),inspiration:Math.max(0,toInt(raw.inspiration,0)),inspirationActive:Boolean(raw.inspirationActive),thresholds:normTh,thresholdsV2:true,combatNotes:{...def.combatNotes,...(raw.combatNotes||{})},progression:{...def.progression,...(raw.progression||{})},bio:{...def.bio,...(raw.bio||{})},equipNotes:raw.equipNotes??raw.equipFreeNotes??''};
+  const sheet={...def,...raw,version:11,charId:cid,activeTab:restoredTab,phase:raw.phase==='flut'?'flut':'ebbe',iniAutoMode,owner:String(raw.owner||''),campaignId:rawCampId,sheetType:rawSheetType,enemyMeta:normalizeEnemyMeta(chosenEnemyMeta),cloudAutoSync:Boolean(raw.cloudAutoSync),profile:{...def.profile,...(raw.profile||{})},secondary:{...def.secondary,...(raw.secondary||{})},customRes:{...def.customRes,...(raw.customRes||{})},statusCollapsed:Boolean(raw.statusCollapsed),customStatusDefs,statusEffects:normStatusEffects(raw.statusEffects,customStatusDefs),inspiration:Math.max(0,toInt(raw.inspiration,0)),inspirationActive:Boolean(raw.inspirationActive),restActions:normRestActions(raw.restActions),thresholds:normTh,thresholdsV2:true,combatNotes:{...def.combatNotes,...(raw.combatNotes||{})},progression:{...def.progression,...(raw.progression||{})},bio:{...def.bio,...(raw.bio||{})},equipNotes:raw.equipNotes??raw.equipFreeNotes??''};
   sheet.preparations=Array.isArray(raw.preparations)
     ?raw.preparations.filter(p=>p&&typeof p==='object').map(p=>{
         const kind=['attr','skill','action'].includes(p.kind)?p.kind:'action';

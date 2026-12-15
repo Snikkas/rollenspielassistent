@@ -2987,15 +2987,76 @@ export const hasLpRegenOvr=(sheet=S)=>sheet.secondary.lpRegenOvr!==undefined&&sh
 export const hasMlpRegenOvr=(sheet=S)=>sheet.secondary.mlpRegenOvr!==undefined&&sheet.secondary.mlpRegenOvr!==null&&String(sheet.secondary.mlpRegenOvr).trim()!=='';
 export const getLpRegen=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return hasLpRegenOvr(sheet)?Math.max(0,toInt(sheet.secondary.lpRegenOvr,getLpRegenAuto(mods,sheet))):getLpRegenAuto(mods,sheet);};
 export const getMlpRegen=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return hasMlpRegenOvr(sheet)?Math.max(0,toInt(sheet.secondary.mlpRegenOvr,getMlpRegenAuto(mods,sheet))):getMlpRegenAuto(mods,sheet);};
-export function performSimpleRest(){
+export function ensureRestActions(sheet = S){
+  if(!sheet || typeof sheet !== 'object') return { remaining:0, max:0, mode:'', pauseLimit:1, restLimit:3, usedLog:[] };
+  if(!sheet.restActions || typeof sheet.restActions !== 'object'){
+    sheet.restActions = { remaining:0, max:0, mode:'', pauseLimit:1, restLimit:3, usedLog:[] };
+  }
+  const ra = sheet.restActions;
+  if(!Number.isFinite(Number(ra.pauseLimit))) ra.pauseLimit = 1;
+  if(!Number.isFinite(Number(ra.restLimit))) ra.restLimit = 3;
+  if(!Number.isFinite(Number(ra.max))) ra.max = 0;
+  if(!Number.isFinite(Number(ra.remaining))) ra.remaining = 0;
+  if(!Array.isArray(ra.usedLog)) ra.usedLog = [];
+  return ra;
+}
+export const isRestActionItem = it => Boolean(it && String(it.art || '').trim().toLowerCase() === 'ruheaktion');
+export function getRestActionItems(sheet = S){
+  if(!sheet) return [];
+  const out = [];
+  (sheet.powers || []).forEach(p => {
+    if(isRestActionItem(p) && isPowerAvailableInActiveForm(p, sheet, false)){
+      out.push({ kind:'power', item:p });
+    }
+  });
+  (sheet.augments || []).forEach(a => {
+    if(isRestActionItem(a) && isPowerAvailableInActiveForm(a, sheet, true)){
+      out.push({ kind:'augment', item:a });
+    }
+  });
+  return out;
+}
+export function resetRestActionsFor(mode, customLimit = null, sheet = S){
+  const ra = ensureRestActions(sheet);
+  const defLimit = mode === 'rest' ? Math.max(0, toInt(ra.restLimit, 3)) : (mode === 'pause' ? Math.max(0, toInt(ra.pauseLimit, 1)) : 0);
+  const limit = (customLimit !== null && customLimit !== undefined && String(customLimit).trim() !== '') ? Math.max(0, Math.min(50, toInt(customLimit, defLimit))) : defLimit;
+  ra.mode = ['pause','rest','custom'].includes(mode) ? mode : '';
+  ra.max = limit;
+  ra.remaining = limit;
+  ra.usedLog = [];
+  return ra;
+}
+export function consumeRestAction(it, kind = 'power', { force = false } = {}, sheet = S){
+  const ra = ensureRestActions(sheet);
+  const nm = String(it?.name || '').trim() || (kind === 'augment' ? 'Augment' : 'Kraft');
+  const hadRemaining = ra.remaining > 0;
+  if(!hadRemaining && !force){
+    return { ok:false, remaining:ra.remaining, max:ra.max };
+  }
+  if(hadRemaining) ra.remaining = Math.max(0, ra.remaining - 1);
+  ra.usedLog.unshift({
+    id: String(it?.id || ''),
+    kind: kind === 'augment' ? 'augment' : 'power',
+    name: nm,
+    ts: stamp(),
+    override: !hadRemaining
+  });
+  if(ra.usedLog.length > 25) ra.usedLog.length = 25;
+  return { ok:true, remaining:ra.remaining, max:ra.max, override:!hadRemaining };
+}
+
+export function performSimpleRest(opts = {}){
   const endedBefore=hooks.tickRestEvents?.('pauseStart')||[];
   invalidateModsCache(S);
   const M=calcActiveMods(), apInfo=getEffectivePoolCap('ap',M), mapInfo=getEffectivePoolCap('map',M);
   const apCap=apInfo.effMax, mapCap=mapInfo.effMax;
   if(toInt(S.secondary.apCurrent,apCap)<apCap) S.secondary.apCurrent=apCap;
   if(toInt(S.secondary.mapCurrent,mapCap)<mapCap) S.secondary.mapCurrent=mapCap;
+  if(!opts?.skipRestBudgetReset) resetRestActionsFor('pause', opts?.restActionLimit ?? null, S);
   const endedAfter=hooks.tickRestEvents?.('pauseEnd')||[];
   invalidateModsCache(S);
+  const ra=ensureRestActions(S);
+  const raTxt=ra.max>0?` • 🏕️ ${ra.remaining}/${ra.max} Ruheaktion`:'';
   const resNotes=[];
   if(apInfo.reserved>0) resNotes.push(`−${apInfo.reserved} AP`);
   if(mapInfo.reserved>0) resNotes.push(`−${mapInfo.reserved} mAP`);
@@ -3004,12 +3065,15 @@ export function performSimpleRest(){
   if(endedBefore.length) fxParts.push(`vor Pause beendet: ${endedBefore.join(', ')}`);
   if(endedAfter.length) fxParts.push(`nach Pause beendet: ${endedAfter.join(', ')}`);
   const fxTxt=fxParts.length?` • ⏱ ${fxParts.join(' | ')}`:'';
-  logChron(`🔥 Pause: AP (${S.secondary.apCurrent}/${apCap}${apInfo.reserved?` von ${apInfo.fullMax}`:''}) und mAP (${S.secondary.mapCurrent}/${mapCap}${mapInfo.reserved?` von ${mapInfo.fullMax}`:''}) wiederhergestellt${resTxt}${fxTxt}.`);
+  logChron(`🔥 Pause: AP (${S.secondary.apCurrent}/${apCap}${apInfo.reserved?` von ${apInfo.fullMax}`:''}) und mAP (${S.secondary.mapCurrent}/${mapCap}${mapInfo.reserved?` von ${mapInfo.fullMax}`:''}) wiederhergestellt${resTxt}${raTxt}${fxTxt}.`);
   hooks.noteCharRest?.('pause');
-  save(); hooks.renderHeader?.(); hooks.renderMain?.();
-  toast(`🔥 Pause: AP (${S.secondary.apCurrent}) & mAP (${S.secondary.mapCurrent}) wiederhergestellt${resTxt}${fxTxt}!`);
+  if(!opts?.silent){
+    save(); hooks.renderHeader?.(); hooks.renderMain?.();
+    toast(`🔥 Pause: AP (${S.secondary.apCurrent}) & mAP (${S.secondary.mapCurrent}) wiederhergestellt${resTxt}${raTxt}${fxTxt}!`);
+  }
+  return { endedBefore, endedAfter };
 }
-export function performFullRest(){
+export function performFullRest(opts = {}){
   const endedBefore=hooks.tickRestEvents?.('restStart')||[];
   invalidateModsCache(S);
   const preM=calcActiveMods();
@@ -3045,9 +3109,12 @@ export function performFullRest(){
   }
   if(toInt(S.secondary.apCurrent,apCap)<apCap) S.secondary.apCurrent=apCap;
   if(toInt(S.secondary.mapCurrent,mapCap)<mapCap) S.secondary.mapCurrent=mapCap;
+  if(!opts?.skipRestBudgetReset) resetRestActionsFor('rest', opts?.restActionLimit ?? null, S);
   const endedAfter=hooks.tickRestEvents?.('restEnd')||[];
   invalidateModsCache(S);
   hooks.noteCharRest?.('rest');
+  const ra=ensureRestActions(S);
+  const raTxt=ra.max>0?` • 🏕️ ${ra.remaining}/${ra.max} Ruheaktionen`:'';
   const resNotes=[];
   if(lpInfo.reserved>0) resNotes.push(`−${lpInfo.reserved} LP`);
   if(mlpInfo.reserved>0) resNotes.push(`−${mlpInfo.reserved} mLP`);
@@ -3069,11 +3136,14 @@ export function performFullRest(){
     :(blockMlpByStatus.length
       ?`keine mLP-Regeneration (${blockMlpByStatus.join(', ')}; ${S.secondary.mlpCurrent}/${mlpCap})`
       :`+${mlpHeal} mLP (${mlpReg} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''})`);
-  logChron(`🌙 Erholsame Rast: ${lpLogPart}, ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}${fxTxt}.`);
-  save(); hooks.renderHeader?.(); hooks.renderMain?.();
-  toast(hasUnruhe
-    ?`🌙 Erholsame Rast (${unruheStatusTxt}): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}${fxTxt}!`
-    :`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}${fxTxt}!`);
+  logChron(`🌙 Erholsame Rast: ${lpLogPart}, ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}${raTxt}${fxTxt}.`);
+  if(!opts?.silent){
+    save(); hooks.renderHeader?.(); hooks.renderMain?.();
+    toast(hasUnruhe
+      ?`🌙 Erholsame Rast (${unruheStatusTxt}): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}${raTxt}${fxTxt}!`
+      :`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}${raTxt}${fxTxt}!`);
+  }
+  return { endedBefore, endedAfter };
 }
 export const getIniBase=(sheet=S)=>getAttrBase('WA',sheet)-getAttrBase('IN',sheet)+toInt(sheet.secondary.iniMod);
 export const getIniTot=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return getAttrTot('WA',mods,sheet)-getAttrTot('IN',mods,sheet)+toInt(sheet.secondary.iniMod)+mods.ini;};

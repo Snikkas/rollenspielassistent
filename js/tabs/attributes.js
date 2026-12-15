@@ -8,7 +8,7 @@ import {
   renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getPwTierKey, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, isActiveFormSeparate, getActiveForm
 } from '../state.js';
 import {
-  getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneArmorModEntries, getZoneGrpSummary, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize, findPwItem, formatPwUseCosts, getPowerActionRollMeta, parseStatusTokens, renderDynamicRtfHtml, getAllParsedEffectChips, getSkBonus
+  getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneArmorModEntries, getZoneGrpSummary, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize, findPwItem, formatPwUseCosts, getPowerActionRollMeta, parseStatusTokens, renderDynamicRtfHtml, getAllParsedEffectChips, getSkBonus, ensureRestActions, getRestActionItems
 } from '../calc.js';
 import {
   renderRtfToolbarHtml
@@ -844,11 +844,19 @@ export function tplAttributes(){
       }).join('')}
     </div>`:'';
 
+    const ra=ensureRestActions(S), raItems=getRestActionItems(S);
+    const showRaPill=raItems.length>0||ra.remaining>0||ra.max>0;
+    const raPillHtml=showRaPill?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border ${ra.remaining>0?'border-teal-400/55 bg-teal-500/15 text-teal-200':'bdr-line bg-black/25 t-mut'} text-[11px] font-black tabular" data-tip="Verfügbare Ruheaktionen (Pause: 1×, Erholsame Rast: 3×) – mit −/+ überschreibbar oder auf 🏕️ klicken für Rast-Assistent">
+      <button type="button" data-action="open-rest-assist" data-kind="${ra.mode==='rest'?'rest':'pause'}" class="cursor-pointer hover:underline bg-transparent border-none p-0 text-inherit font-black">🏕️ ${ra.remaining}/${ra.max}</button>
+      <button type="button" data-action="rest-act-step" data-d="-1" ${ra.remaining<=0?'disabled':''} aria-label="Ruheaktionen minus 1" class="px-1 rounded hover:bg-white/10 disabled:opacity-35 cursor-pointer">−</button>
+      <button type="button" data-action="rest-act-step" data-d="1" aria-label="Ruheaktionen plus 1" class="px-1 rounded hover:bg-white/10 cursor-pointer">+</button>
+    </span>`:'';
     return `<section class="card t1-card space-y-3 tabular">
       <div class="flex flex-wrap items-center justify-between gap-2 ${secCol?'':'border-b bdr-line pb-2'}">
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
           ${!compact?`<button type="button" data-action="toggle-t1-sec" data-sec="sec" aria-expanded="${!secCol}" data-tip="${secCol?'Sekundärwerte ausklappen':'Sekundärwerte einklappen'}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${secCol?'▸':'▾'}</button>`:''}
           <h3 class="text-sm sm:text-base font-extrabold">Sekundärwerte &amp; Ressourcen</h3>
+          ${raPillHtml}
           ${!compact&&secCol?`<div class="flex flex-wrap items-center gap-1 text-[11px] font-black tabular">
             <span id="t1Prev_lp" class="px-1.5 py-0.5 rounded-md border bg-black/20" style="color:${esc(getSecCol('lp'))};border-color:color-mix(in srgb,${esc(getSecCol('lp'))} 45%,var(--bdr))">LP ${esc(S.secondary.lpCurrent)}/${lpMax}</span>
             <span id="t1Prev_mlp" class="px-1.5 py-0.5 rounded-md border bg-black/20" style="color:${esc(getSecCol('mlp'))};border-color:color-mix(in srgb,${esc(getSecCol('mlp'))} 45%,var(--bdr))">mLP ${esc(S.secondary.mlpCurrent)}/${mlpMax}</span>

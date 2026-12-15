@@ -5,7 +5,7 @@ import {
   S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, toast, logChron, save
 } from './state.js';
 import {
-  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods
+  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods, ensureRestActions, isRestActionItem, consumeRestAction
 } from './calc.js';
 import { applyCloudResourceDelta, applyCloudStatusOps, broadcastSheetStatuses, sendLiveBroadcast, getCachedForeignSheet, publishLiveRoll } from './cloud.js';
 
@@ -1307,7 +1307,10 @@ export function beginDeploy(kind, id, deployOpts = {}){
   if(!it) return { ok:false };
   const rollIdx = toInt(deployOpts?.rollIdx, 0);
   const autoRollAfter = String(deployOpts?.autoRollAfter || '');
-  if(needsDeployPrompt(it)){
+  const isRestAct = isRestActionItem(it);
+  const ra = isRestAct ? ensureRestActions(S) : null;
+  const restBlocked = Boolean(isRestAct && !deployOpts?.bypassRestCheck && ra.remaining <= 0);
+  if(restBlocked || needsDeployPrompt(it)){
     const healEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
     const statusSpecs = getActiveStatusSpecs(it);
     const isAoE = Boolean(it.fxAoE);
@@ -1315,6 +1318,8 @@ export function beginDeploy(kind, id, deployOpts = {}){
       kind, id,
       rollIdx,
       autoRollAfter,
+      isRestAction: isRestAct,
+      restActionBlocked: restBlocked,
       dmg: String(it.fxDmg || '0'),
       res: {},
       targetId: '',
@@ -1351,7 +1356,7 @@ export function beginDeploy(kind, id, deployOpts = {}){
     hooks.renderFxPrompt?.();
     return { ok:true, prompted:true };
   }
-  return finishDeploy(kind, id, { rollIdx, autoRollAfter });
+  return finishDeploy(kind, id, { rollIdx, autoRollAfter, skipRestConsume: Boolean(deployOpts?.skipRestConsume) });
 }
 
 export function finishDeploy(kind, id, opts = {}){
@@ -1367,6 +1372,10 @@ export function finishDeploy(kind, id, opts = {}){
   const dmg = Math.max(0, toInt(opts.dmg !== undefined ? opts.dmg : it.fxDmg, 0));
   const dmgName = String(it.fxDmgName || '').trim();
   const parts = [...spent.parts];
+  if(isRestActionItem(it) && !opts.skipRestConsume){
+    const raRes = consumeRestAction(it, kind, { force: true }, S);
+    parts.push(raRes.override ? '🏕️ Ruheaktion (Override)' : `🏕️ Ruheaktion (${raRes.remaining}/${raRes.max} übrig)`);
+  }
   const stToks = parseStatusTokens(it.effects) || [];
   const tokStatusEntries = stToks.map(tk => {
     const def = findStatusDef(tk.statusKey, S);
@@ -1933,9 +1942,25 @@ export function renderFxPromptHtml(){
       ` : ''}
     </div>`;
   }).join('');
+  const isRestAct = Boolean(p.isRestAction || isRestActionItem(it));
+  const raNow = isRestAct ? ensureRestActions(S) : null;
+  const restEmpty = Boolean(isRestAct && raNow.remaining <= 0);
+  const restBannerHtml = isRestAct
+    ? (restEmpty
+      ? `<div class="p-2.5 rounded-xl border-2 border-amber-400/75 bg-amber-500/15 space-y-2 text-xs">
+          <div class="font-black text-amber-200">⚠️ Keine Ruheaktionen mehr übrig (${raNow.remaining}/${raNow.max})</div>
+          <p class="text-[11px] text-amber-100/85 leading-snug">Pro <strong>Pause</strong> darf max. <strong>1 Ruheaktion</strong>, pro <strong>Erholsamer Rast</strong> max. <strong>3 Ruheaktionen</strong> eingesetzt werden. Du kannst das Limit hier manuell überschreiben oder erst Pause/Rast ausführen:</p>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-action="fx-prompt-open-rest" data-kind="pause" class="btn py-1 px-2 text-[11px] font-extrabold border-amber-400/60 bg-amber-500/20 text-amber-200">🔥 Pause starten (1)</button>
+            <button type="button" data-action="fx-prompt-open-rest" data-kind="rest" class="btn py-1 px-2 text-[11px] font-extrabold border-indigo-400/60 bg-indigo-500/20 text-indigo-200">🌙 Erholsame Rast (3)</button>
+          </div>
+        </div>`
+      : `<div class="px-2.5 py-1.5 rounded-xl border border-teal-400/55 bg-teal-500/12 text-xs font-extrabold text-teal-200 tabular">🏕️ Ruheaktion: verbraucht 1 von ${raNow.remaining}/${raNow.max} (danach ${raNow.remaining - 1}/${raNow.max} übrig)</div>`)
+    : '';
   return `<div class="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-3 bg-black/55" data-fx-prompt="1">
     <form class="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-2xl border bdr-line bg-[var(--surf)] p-3 space-y-3 shadow-2xl" data-action="noop">
-      <div class="font-black text-sm">⚡ Einsetzen: ${esc(it.name || 'Kraft')}${isAoE ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 align-middle">🌐 Fläche</span>' : ''}</div>
+      <div class="font-black text-sm">${isRestAct ? '🏕️' : '⚡'} Einsetzen: ${esc(it.name || 'Kraft')}${isAoE ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 align-middle">🌐 Fläche</span>' : ''}</div>
+      ${restBannerHtml}
       ${it.fxAskRes && costs.length ? `<div class="space-y-1">${costs.map(c => `<label class="flex items-center justify-between gap-2 text-xs"><span>${esc(getResLabel(c.res))}</span><input data-fx-res="${esc(c.res)}" type="number" min="0" value="${esc(p.res[c.res] ?? c.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')}</div>` : ''}
       ${it.fxAskDmg ? `<label class="flex items-center justify-between gap-2 text-xs"><span>Schadensbonus</span><input data-fx-dmg="1" type="number" value="${esc(p.dmg || '0')}" class="inp w-20 text-center font-black py-1 text-xs"></label>` : ''}
       ${statusBlocksHtml}
@@ -1984,7 +2009,7 @@ export function renderFxPromptHtml(){
       </div>` : ''}
       <div class="flex justify-end gap-2">
         <button type="button" data-action="fx-prompt-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
-        <button type="button" data-action="fx-prompt-ok" class="btn btn-pri py-1.5 px-3 text-xs font-black">Einsetzen</button>
+        <button type="button" data-action="fx-prompt-ok" class="btn ${restEmpty ? 'border-amber-400 bg-amber-500 text-slate-950 hover:bg-amber-400' : 'btn-pri'} py-1.5 px-3 text-xs font-black">${restEmpty ? '⚡ Trotzdem einsetzen (Überschreiben)' : 'Einsetzen'}</button>
       </div>
     </form>
   </div>`;
