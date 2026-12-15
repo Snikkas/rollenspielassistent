@@ -2,7 +2,7 @@ import { ATTRS, PW_TIERS, SK_RANKS, STATUS_DEFS, STATUS_DUR_TYPES } from './cons
 import { uid, esc, toInt, clone } from './utils.js';
 import { hooks } from './ui-hooks.js';
 import {
-  S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, toast, logChron, save
+  S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, resolveSheetCampaignId, canUserViewCampaignTarget, toast, logChron, save
 } from './state.js';
 import {
   findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods, ensureRestActions, isRestActionItem, consumeRestAction
@@ -1015,18 +1015,26 @@ export function needsDeployPrompt(it){
   return Boolean(it.fxAskDmg || it.fxAskRes || it.fxXferOn || (it.fxHealOn && getActiveHealEffects(it).length > 0) || hasInteractiveStatus);
 }
 
-export function campaignTargets(){
-  const camp = String(S.campaignId || 'default');
+export function campaignTargets(opts = {}){
+  const camp = resolveSheetCampaignId(S);
+  const includeInitiative = !opts?.restActionOnly;
   const out = [];
+  const seen = new Set();
   (CLOUD.list || []).forEach(ch => {
-    if(!ch || ch.id === S.charId) return;
-    const cid = String(ch.campaignId || ch._summary?.campaignId || CLOUD.registry?.charCampaigns?.[ch.id] || '');
-    const enemy = ch.sheetType === 'enemy' || ch._summary?.sheetType === 'enemy' || Boolean(CLOUD.registry?.enemyMeta?.[ch.id]);
-    const meta = CLOUD.registry?.enemyMeta?.[ch.id] || {};
-    const inCamp = cid === camp || (Array.isArray(meta.campaignIds) && meta.campaignIds.includes(camp));
-    if(!inCamp && camp !== 'default') return;
-    if(enemy && !canSeeEnemyInDice(ch.id, camp)) return;
-    out.push({ id:ch.id, name:String(ch.name || ch.profile?.name || ch._summary?.name || 'Charakter'), enemy, activeStatuses: Array.isArray(ch.activeStatuses) ? ch.activeStatuses : [] });
+    if(!ch || !ch.id || ch.id === S.charId || seen.has(ch.id)) return;
+    if(!canUserViewCampaignTarget(ch, camp, { includeInitiative })) return;
+    seen.add(ch.id);
+    const enemy = isEnemySheet(ch.id);
+    out.push({
+      id: ch.id,
+      name: String(ch.name || ch.profile?.name || ch._summary?.name || (enemy ? 'NPC' : 'Charakter')),
+      enemy,
+      activeStatuses: Array.isArray(ch.activeStatuses) ? ch.activeStatuses : []
+    });
+  });
+  out.sort((a, b) => {
+    if(a.enemy !== b.enemy) return a.enemy ? 1 : -1;
+    return a.name.localeCompare(b.name, 'de');
   });
   return out;
 }
@@ -1399,13 +1407,15 @@ export function finishDeploy(kind, id, opts = {}){
   const xferTargets = (it.fxAoE && Array.isArray(opts.targetIds) && opts.targetIds.length)
     ? [...new Set(opts.targetIds.map(x => String(x || '').trim()).filter(Boolean))]
     : (String(opts.targetId || '').trim() ? [String(opts.targetId || '').trim()] : []);
+  const targetOpts = { restActionOnly: isRestActionItem(it) };
   if(xferList.length > 0 && xferTargets.length > 0){
-    const allT = campaignTargets();
+    const allT = campaignTargets(targetOpts);
     const selfName = String(S.profile?.name || '').trim() || 'Charakter';
     xferTargets.forEach(tgtId => {
       const isSelf = tgtId === S.charId;
       const tgt = isSelf ? { id: S.charId, name: selfName } : allT.find(t => t.id === tgtId);
-      const tgtName = tgt?.name || 'Ziel';
+      if(!tgt) return;
+      const tgtName = tgt.name || 'Ziel';
       let missingIniNoted = false;
       let anyPlaced = false;
       xferList.forEach((xe, xIdx) => {
@@ -1475,7 +1485,7 @@ export function finishDeploy(kind, id, opts = {}){
       : (String(opts.healTargetId || '').trim() ? [String(opts.healTargetId || '').trim()] : []);
     if(effHealList.length > 0 && healTargets.length > 0){
       const actorName = String(S.profile?.name || '').trim() || 'Charakter';
-      const allT = campaignTargets();
+      const allT = campaignTargets(targetOpts);
       healTargets.forEach(healTargetId => {
         if(healTargetId === S.charId){
           const applied = applyResourceRestoreLocal(effHealList, { overMax: Boolean(it.fxHealOverMax) }, S);
@@ -1485,7 +1495,8 @@ export function finishDeploy(kind, id, opts = {}){
           }
         }else{
           const tgt = allT.find(t => t.id === healTargetId);
-          const tgtName = tgt?.name || 'Ziel';
+          if(!tgt) return;
+          const tgtName = tgt.name || 'Ziel';
           const { deltas, labels } = buildCloudHealDeltas(effHealList, S);
           if(Object.keys(deltas).length){
             parts.push(`💚 → ${tgtName}: ${labels.join(', ')}`);
@@ -1551,9 +1562,10 @@ export function finishDeploy(kind, id, opts = {}){
     });
     const selfSpecEntries = [];
     const byRemoteTarget = new Map();
-    const allTargets = campaignTargets();
+    const allTargets = campaignTargets(targetOpts);
     const saveNotes = [];
     const casterName = String(S.profile?.name || '').trim() || CLOUD.currentUser || 'Charakter';
+    const effCampId = resolveSheetCampaignId(S);
     picks.forEach((pk, idx) => {
       if(!pk || pk.enabled === false) return;
       const sp = statusSpecs[idx] || {};
@@ -1588,7 +1600,8 @@ export function finishDeploy(kind, id, opts = {}){
       targetIdList.forEach(tid => {
         const isSelfTgt = !tid || tid === S.charId;
         const tObj = isSelfTgt ? null : allTargets.find(t => t.id === tid);
-        const tName = isSelfTgt ? casterName : (tObj?.name || 'Ziel');
+        if(!isSelfTgt && !tObj) return;
+        const tName = isSelfTgt ? casterName : (tObj.name || 'Ziel');
         if(hasSave){
           const tSheet = isSelfTgt ? S : getCachedForeignSheet(tid);
           const sv = rollTargetSaveTest(sp.saveTest, tSheet, { casterSheet: S, rollFn: opts.rollFn || null });
@@ -1601,7 +1614,7 @@ export function finishDeploy(kind, id, opts = {}){
             charId: sv.rollerIsCaster ? (S.charId || '') : (isSelfTgt ? (S.charId || '') : tid),
             charName: sv.rollerIsCaster ? casterName : tName,
             playerName: (sv.rollerIsCaster ? rollerIsEnemy : tgtIsEnemy) ? 'SL' : String(CLOUD.currentUser || S.owner || '').trim(),
-            campaignId: String(S.campaignId || 'default'),
+            campaignId: effCampId,
             label: `🎲 „${nm}“ (${sv.shortLabel})${sv.rollerIsCaster && !isSelfTgt ? ` → ${tName}` : ''}`,
             vsCharId: sv.rollerIsCaster && !isSelfTgt ? tid : '',
             vsCharName: sv.rollerIsCaster && !isSelfTgt ? tName : '',
@@ -1645,10 +1658,10 @@ export function finishDeploy(kind, id, opts = {}){
       }
     }
     if(byRemoteTarget.size){
-      const allTargets = campaignTargets();
       for(const [tid, rawList] of byRemoteTarget.entries()){
         const tObj = allTargets.find(t => t.id === tid);
-        const tName = tObj?.name || 'Ziel';
+        if(!tObj) continue;
+        const tName = tObj.name || 'Ziel';
         const guarded = guardStatusOpsNoConflict(rawList);
         if(guarded.conflictKeys.length){
           const cNames = guarded.conflictKeys.map(ck => findStatusDef(ck, S)?.name || ck).join(', ');
@@ -1818,8 +1831,10 @@ export function renderFxPromptHtml(){
   const healEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
   const statusSpecs = getActiveStatusSpecs(it);
   const isAoE = Boolean(it.fxAoE);
+  const isRestAct = Boolean(p.isRestAction || isRestActionItem(it));
   const needTargets = Boolean(it.fxXferOn || healEffects.length > 0 || statusSpecs.some(sp => sp.target !== 'self'));
-  const targets = needTargets ? campaignTargets() : [];
+  const targets = needTargets ? campaignTargets({ restActionOnly: isRestAct }) : [];
+  const hasEnemyTargets = targets.some(t => t.enemy);
   const selfName = String(S.profile?.name || '').trim() || 'Eigener Charakter';
   const curHealTarget = p.healTargetId !== undefined ? p.healTargetId : (S.charId || '');
   const curHealTargets = Array.isArray(p.healTargetIds) ? p.healTargetIds : [];
@@ -1833,7 +1848,7 @@ export function renderFxPromptHtml(){
       <div class="flex flex-wrap items-center justify-between gap-1">
         <span class="text-[11px] font-bold">🌐 Ziele wählen (${selSet.size} gewählt):</span>
         <div class="flex flex-wrap gap-1">
-          <button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="enemies" class="px-1.5 py-0.5 rounded border border-rose-400/45 bg-rose-500/12 text-rose-200 text-[10px] font-bold">👹 Alle Gegner</button>
+          ${hasEnemyTargets ? `<button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="enemies" class="px-1.5 py-0.5 rounded border border-rose-400/45 bg-rose-500/12 text-rose-200 text-[10px] font-bold">👹 Alle NPCs</button>` : ''}
           <button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="allies" class="px-1.5 py-0.5 rounded border border-emerald-400/45 bg-emerald-500/12 text-emerald-200 text-[10px] font-bold">🎭 Alle Verbündeten</button>
           <button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="clear" class="px-1.5 py-0.5 rounded border bdr-line bg-black/25 t-mut text-[10px] font-bold">✕ Leeren</button>
         </div>
@@ -1936,13 +1951,12 @@ export function renderFxPromptHtml(){
           : `<label class="block text-xs font-bold">Ziel
               <select data-fx-sp-target="${sIdx}" class="inp w-full mt-1 text-xs font-bold">
                 <option value="${esc(S.charId || '')}" ${pk.targetId === (S.charId || '') ? 'selected' : ''}>🙋 Selbst (${esc(selfName)})</option>
-                ${targets.map(t => `<option value="${esc(t.id)}" ${pk.targetId === t.id ? 'selected' : ''}>${t.enemy ? '👹 ' : '🎭 '}${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}
+                ${targets.map(t => `<option value="${esc(t.id)}" ${pk.targetId === t.id ? 'selected' : ''}>${t.enemy ? '👹 ' : '🎭 '}${esc(t.name)}${t.enemy ? ' (NPC)' : ''}</option>`).join('')}
               </select>
             </label>`) : ''}
       ` : ''}
     </div>`;
   }).join('');
-  const isRestAct = Boolean(p.isRestAction || isRestActionItem(it));
   const raNow = isRestAct ? ensureRestActions(S) : null;
   const restEmpty = Boolean(isRestAct && raNow.remaining <= 0);
   const restBannerHtml = isRestAct

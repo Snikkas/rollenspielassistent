@@ -3469,6 +3469,49 @@ export function canSeeEnemyInDice(charId,campId,username=CLOUD.currentUser){
   if(isGm) return true;
   return Boolean(meta.diceVisibleByCamp?.[cid]);
 }
+export function resolveSheetCampaignId(sheetOrId=S,username=CLOUD.currentUser){
+  const id=typeof sheetOrId==='string'?String(sheetOrId||'').trim():String(sheetOrId?.charId||sheetOrId?.id||'').trim();
+  if(!id) return 'default';
+  if(isEnemySheet(id)){
+    const meta=getEnemyMeta(id);
+    const allowedIds=new Set(getAccessibleCampaigns(username).map(c=>c.id));
+    const activeCamp=String(CLOUD.activeCampaignId||'').trim();
+    if(activeCamp&&activeCamp!=='default'&&meta.campaignIds.includes(activeCamp)&&(CLOUD.isAdmin||allowedIds.has(activeCamp))) return activeCamp;
+    const accessibleMetaCamp=meta.campaignIds.find(cid=>cid&&cid!=='default'&&(CLOUD.isAdmin||allowedIds.has(cid)));
+    if(accessibleMetaCamp) return accessibleMetaCamp;
+    if(meta.campaignIds.length) return meta.campaignIds[0];
+    return 'default';
+  }
+  return getCharCampaignId(id);
+}
+export function canUserViewCampaignTarget(targetCharOrId,campId,{username=CLOUD.currentUser,includeInitiative=true}={}){
+  const tid=typeof targetCharOrId==='string'?String(targetCharOrId||'').trim():String(targetCharOrId?.id||targetCharOrId?.charId||'').trim();
+  if(!tid) return false;
+  const chObj=typeof targetCharOrId==='object'&&targetCharOrId?targetCharOrId:(CLOUD.list||[]).find(c=>c&&c.id===tid);
+  if(chObj&&chObj._trashed) return false;
+  const cid=String(campId||'').trim()||'default';
+  if(cid!=='default'&&!CLOUD.isAdmin){
+    const hasCampAccess=getAccessibleCampaigns(username).some(c=>c&&c.id===cid);
+    if(!hasCampAccess) return false;
+  }
+  const isGm=canManageCampaign(cid,username);
+  if(isEnemySheet(tid)){
+    if(cid==='default') return false;
+    if(includeInitiative&&isCharInCampaignInitiative(tid,cid,{activeOnly:!isGm,visibleOnly:!isGm})) return true;
+    const meta=getEnemyMeta(tid);
+    if(!meta.isEnemy||meta.archived) return false;
+    if(!meta.campaignIds.includes(cid)) return false;
+    if(isGm) return true;
+    return Boolean(meta.diceVisibleByCamp?.[cid]);
+  }
+  if(getCharCampaignId(tid)!==cid) return false;
+  const isPublicInLobby=CLOUD.registry?.charLobby?.[tid]!==false;
+  if(isPublicInLobby) return true;
+  if(CLOUD.isAdmin||isGm) return true;
+  const userLow=String(username||'').trim().toLowerCase();
+  const ownLow=String(getCharOwner(tid)||'').trim().toLowerCase();
+  return Boolean(userLow&&ownLow&&ownLow===userLow);
+}
 export function shouldHideOpponentDetails(charOrId,campId=''){
   if(!isEnemySheet(charOrId)) return false;
   if(CLOUD.isAdmin) return false;

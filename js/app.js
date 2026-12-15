@@ -3128,7 +3128,7 @@ document.addEventListener('click',async e=>{
     case 'fx-prompt-sp-mtoggle-preset': {
       const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1), preset=String(el.dataset.preset||'');
       if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]){
-        const tgts=campaignTargets();
+        const tgts=campaignTargets({ restActionOnly: Boolean(p.isRestAction) });
         if(preset==='enemies') p.statusPicks[sIdx].targetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
         else if(preset==='allies') p.statusPicks[sIdx].targetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
         else p.statusPicks[sIdx].targetIds=[];
@@ -3150,7 +3150,7 @@ document.addEventListener('click',async e=>{
     case 'fx-prompt-heal-mtoggle-preset': {
       const p=UI.fxPrompt, preset=String(el.dataset.preset||'');
       if(p){
-        const tgts=campaignTargets();
+        const tgts=campaignTargets({ restActionOnly: Boolean(p.isRestAction) });
         if(preset==='enemies') p.healTargetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
         else if(preset==='allies') p.healTargetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
         else p.healTargetIds=[];
@@ -3172,7 +3172,7 @@ document.addEventListener('click',async e=>{
     case 'fx-prompt-xfer-mtoggle-preset': {
       const p=UI.fxPrompt, preset=String(el.dataset.preset||'');
       if(p){
-        const tgts=campaignTargets();
+        const tgts=campaignTargets({ restActionOnly: Boolean(p.isRestAction) });
         if(preset==='enemies') p.targetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
         else if(preset==='allies') p.targetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
         else p.targetIds=[];
