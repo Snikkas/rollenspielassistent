@@ -8,7 +8,7 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, makeDefaultStatusEffects, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, ensureRestActions, resetRestActionsFor, consumeRestAction, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
@@ -882,6 +882,75 @@ document.addEventListener('click',async e=>{
       UI.pwFilterTypes=[]; UI.pwFilterActionSubs=[]; UI.pwFilterTiers=[]; UI.pwFilterTags=[];
       UI.pwFilterArts=onlyRuhe?[]:['Ruheaktion'];
       renderMain();
+      break;
+    }
+    case 'toggle-wound-draft': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus können Verwundungen/Traumata nicht bearbeitet werden.'); break; }
+      if(!UI.woundDraft||typeof UI.woundDraft!=='object') UI.woundDraft={open:false,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''};
+      UI.woundDraft.open=!UI.woundDraft.open;
+      renderMain();
+      break;
+    }
+    case 'wound-draft-set-kind': {
+      if(!UI.woundDraft||typeof UI.woundDraft!=='object') UI.woundDraft={open:true,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''};
+      UI.woundDraft.kind=el.dataset.kind==='trauma'?'trauma':'wound';
+      renderMain();
+      break;
+    }
+    case 'wound-draft-set-sev': {
+      if(!UI.woundDraft||typeof UI.woundDraft!=='object') UI.woundDraft={open:true,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''};
+      const sev=String(el.dataset.sev||'light');
+      UI.woundDraft.severity=['light','medium','heavy'].includes(sev)?sev:'light';
+      renderMain();
+      break;
+    }
+    case 'add-wound-entry': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus können Verwundungen/Traumata nicht eingetragen werden.'); break; }
+      const wd=UI.woundDraft||{kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''};
+      const entry=makeWoundEntry({
+        kind:wd.kind==='trauma'?'trauma':'wound',
+        severity:wd.severity||'light',
+        dmgType:wd.dmgType||'',
+        location:wd.location||'',
+        source:wd.source||'',
+        note:wd.note||'',
+        auto:false,
+        ts:stamp()
+      });
+      if(!Array.isArray(S.wounds)) S.wounds=[];
+      S.wounds.unshift(entry);
+      if(S.wounds.length>100) S.wounds.length=100;
+      const isT=entry.kind==='trauma';
+      const sevTxt=isT
+        ?({light:'Leichtes Trauma',medium:'Mittleres Trauma',heavy:'Schweres Trauma'}[entry.severity]||'Trauma')
+        :({light:'Leichte Verwundung',medium:'Mittlere Verwundung',heavy:'Schwere Verwundung'}[entry.severity]||'Verwundung');
+      const det=[entry.dmgType,entry.location,entry.source].filter(Boolean).join(' • ');
+      logChron(`${isT?'🧠':'🩸'} ${sevTxt} eingetragen${det?` (${det})`:''}${entry.note?` — ${entry.note.slice(0,90)}`:''}.`);
+      UI.woundDraft={open:false,kind:entry.kind,severity:'light',dmgType:'',location:'',source:'',note:''};
+      save(); renderMain();
+      toast(`${isT?'🧠':'🩸'} ${sevTxt} hinzugefügt.`);
+      break;
+    }
+    case 'toggle-wound-edit': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus nicht bearbeitbar.'); break; }
+      const wid=String(el.dataset.id||'').trim();
+      UI.woundEditId=UI.woundEditId===wid?null:wid;
+      renderMain();
+      break;
+    }
+    case 'del-wound-entry': {
+      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus nicht bearbeitbar.'); break; }
+      const wid=String(el.dataset.id||'').trim();
+      if(!Array.isArray(S.wounds)) break;
+      const hit=S.wounds.find(w=>w&&w.id===wid);
+      if(!hit) break;
+      S.wounds=S.wounds.filter(w=>w&&w.id!==wid);
+      if(UI.woundEditId===wid) UI.woundEditId=null;
+      const isT=hit.kind==='trauma';
+      const det=[hit.dmgType,hit.location,hit.source].filter(Boolean).join(' • ');
+      logChron(`🩹 ${isT?'Trauma':'Verwundung'} entfernt${det?` (${det})`:''}.`);
+      save(); renderMain();
+      toast(`🩹 ${isT?'Trauma':'Verwundung'} entfernt.`);
       break;
     }
     case 'set-phase':{
@@ -6574,6 +6643,39 @@ document.addEventListener('input',e=>{
     saveSoon();
     return;
   }
+  if(e.target?.dataset?.woundDraft){
+    if(!UI.woundDraft||typeof UI.woundDraft!=='object') UI.woundDraft={open:true,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''};
+    const fld=e.target.dataset.woundDraft;
+    if(['dmgType','location','source','note'].includes(fld)){
+      UI.woundDraft[fld]=String(e.target.value||'');
+    }
+    return;
+  }
+  if(e.target?.dataset?.woundNote){
+    if(CLOUD.viewingRemote) return;
+    const wid=String(e.target.dataset.woundNote||'');
+    const w=(S.wounds||[]).find(x=>x&&x.id===wid);
+    if(w){
+      w.note=String(e.target.value||'').slice(0,600);
+      saveSoon();
+    }
+    return;
+  }
+  if(e.target?.dataset?.woundEdit){
+    if(CLOUD.viewingRemote) return;
+    const raw=String(e.target.dataset.woundEdit||'');
+    const sep=raw.lastIndexOf(':');
+    if(sep>0){
+      const wid=raw.slice(0,sep), fld=raw.slice(sep+1);
+      const w=(S.wounds||[]).find(x=>x&&x.id===wid);
+      if(w&&['dmgType','location','source'].includes(fld)){
+        const maxLen=fld==='dmgType'?60:(fld==='location'?80:110);
+        w[fld]=String(e.target.value||'').slice(0,maxLen);
+        saveSoon();
+      }
+    }
+    return;
+  }
   if(e.target?.dataset?.formField){
     if(CLOUD.viewingRemote) return;
     const raw=String(e.target.dataset.formField||'');
@@ -7761,6 +7863,34 @@ document.addEventListener('change',e=>{
       if(!ra.mode) ra.mode='custom';
     }
     save(); renderMain(); renderHeader();
+    return;
+  }
+  if(e.target?.dataset?.woundNote){
+    if(CLOUD.viewingRemote) return;
+    const wid=String(e.target.dataset.woundNote||'');
+    const w=(S.wounds||[]).find(x=>x&&x.id===wid);
+    if(w){
+      w.note=String(e.target.value||'').slice(0,600);
+      save();
+    }
+    return;
+  }
+  if(e.target?.dataset?.woundEdit){
+    if(CLOUD.viewingRemote) return;
+    const raw=String(e.target.dataset.woundEdit||'');
+    const sep=raw.lastIndexOf(':');
+    if(sep>0){
+      const wid=raw.slice(0,sep), fld=raw.slice(sep+1);
+      const w=(S.wounds||[]).find(x=>x&&x.id===wid);
+      if(w){
+        if(fld==='kind') w.kind=e.target.value==='trauma'?'trauma':'wound';
+        else if(fld==='severity') w.severity=['light','medium','heavy'].includes(e.target.value)?e.target.value:'light';
+        else if(fld==='dmgType') w.dmgType=String(e.target.value||'').trim().slice(0,60);
+        else if(fld==='location') w.location=String(e.target.value||'').trim().slice(0,80);
+        else if(fld==='source') w.source=String(e.target.value||'').trim().slice(0,110);
+        save(); renderMain();
+      }
+    }
     return;
   }
   if(e.target?.dataset?.formPalette){
