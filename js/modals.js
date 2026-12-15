@@ -2777,7 +2777,10 @@ export function renderModalBody(m,fromRenderAll=false){
       :`<div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t bdr-line"><span class="text-xs font-bold">Bogen-Design:</span><div class="inline-flex flex-wrap rounded-xl p-1 bg-black/20 border bdr-line"><button type="button" data-action="app-mode" data-mode="global" class="px-3 py-1 rounded-lg text-xs font-extrabold ${!isPer?'bg-acc-soft text-acc':''}">Ganzer Bogen</button><button type="button" data-action="app-mode" data-mode="perTab" class="px-3 py-1 rounded-lg text-xs font-extrabold ${isPer?'bg-acc-soft text-acc':''}">Pro Reiter</button><button type="button" data-action="edit-scope" data-scope="lobby" class="px-3 py-1 rounded-lg text-xs font-extrabold hover:text-acc">🏠 Lobby-Design</button></div></div>${isPer?`<div class="flex flex-wrap gap-1.5">${TABS.map(t=>`<button type="button" data-action="edit-scope" data-scope="${t.id}" class="btn text-xs ${S.appearance.editScope===t.id?'btn-pri':''}">${t.l}</button>`).join('')}</div>`:''}`}</div>
       <div class="subcard space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-xs font-extrabold text-acc">3. LAYOUT-THEMA &amp; EIGENE FARBPALETTEN (${esc(scopeLbl)})</h3>
+          <div>
+            <h3 class="text-xs font-extrabold text-acc">3. LAYOUT-THEMA &amp; EIGENE FARBPALETTEN (${esc(scopeLbl)})</h3>
+            <div class="text-[10px] t-mut">Vorauswahl inspiriert von Sanzo Wadas „A Dictionary of Color Combinations“ · bisherige Farbschemata bleiben als eigene Paletten erhalten</div>
+          </div>
           <button type="button" data-action="toggle-pal-builder" class="btn ${UI.palBuilderOpen?'btn-pri':'bdr-acc bg-acc-soft text-acc'} py-1 px-2.5 text-xs">🎨 ${UI.palBuilderOpen?'Farb-Konfigurator schließen':'Eigenes Farbschema konfigurieren'}</button>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">

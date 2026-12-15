@@ -1,5 +1,5 @@
 import {
-  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
+  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, DEFAULT_PALETTE_ID, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch, setPageFavicon
@@ -6351,14 +6351,14 @@ document.addEventListener('click',async e=>{
     case 'del-custom-pal': {
       const pid=el.dataset.id;
       S.customPalettes=(S.customPalettes||[]).filter(p=>p.id!==pid);
-      if(S.appearance.global.palette===pid) S.appearance.global.palette='azur';
-      if(S.appearance.lobby?.palette===pid) S.appearance.lobby.palette='azur';
-      TABS.forEach(t=>{if(S.appearance.tabs[t.id]?.palette===pid)S.appearance.tabs[t.id].palette='azur';});
+      if(S.appearance.global.palette===pid) S.appearance.global.palette=DEFAULT_PALETTE_ID;
+      if(S.appearance.lobby?.palette===pid) S.appearance.lobby.palette=DEFAULT_PALETTE_ID;
+      TABS.forEach(t=>{if(S.appearance.tabs[t.id]?.palette===pid)S.appearance.tabs[t.id].palette=DEFAULT_PALETTE_ID;});
       if(Array.isArray(S.forms?.items)){
         S.forms.items.forEach(fm=>{
           if(!fm?.theme) return;
-          if(fm.theme.global?.palette===pid) fm.theme.global.palette='azur';
-          TABS.forEach(t=>{if(fm.theme.tabs?.[t.id]?.palette===pid) fm.theme.tabs[t.id].palette='azur';});
+          if(fm.theme.global?.palette===pid) fm.theme.global.palette=DEFAULT_PALETTE_ID;
+          TABS.forEach(t=>{if(fm.theme.tabs?.[t.id]?.palette===pid) fm.theme.tabs[t.id].palette=DEFAULT_PALETTE_ID;});
         });
       }
       syncPalDraftFromSlot(); applyTheme(); persistCurrentThemeChange({scope:'palettes',keepFormInheritance:true}); renderModal(); if(!UI.inLobby&&!UI.inHome) save(); toast('Eigene Farbpalette gelöscht');

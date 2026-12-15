@@ -283,7 +283,26 @@ export const QTABS=[{k:'bestehen',l:'Testen / Bestehen',ph:'Notizen zu Proben, V
 export const BIO_FIELDS=[{k:'aussehen',l:'Aussehen'},{k:'persoenlichkeit',l:'Persönlichkeit'},{k:'faehigkeiten',l:'Fähigkeiten & Volksmerkmale'},{k:'persoenlicheDaten',l:'Persönliche Daten'},{k:'geschichte',l:'Geschichte'},{k:'notizen',l:'Allgemeine Notizen'}];
 export const COL_PRESETS=['#ffffff','#000000','#d97777','#f43f5e','#fb923c','#f59e0b','#fde047','#6eb888','#34d399','#22d3ee','#38bdf8','#6aa3d8','#818cf8','#a58ad6','#c084fc','#f472b6','#e2d9c5','#94a3b8'];
 export const CRIT_SEQ=['1','2','3','4','5','6','7','8','9','0'];
+export const DEFAULT_PALETTE_ID='wada_indigo';
 export const PALETTES={
+  wada_indigo:['Indigo & Ocker','Wada #219 · Indigo & Roh-Ocker',['#141c2e','#d89c4a','#6d96bf'],[0,'#111827','#d89c4a','#6d96bf','#f3eee3','#a9b0bc','#16120a'],[1,'#f5f1e6','#264573','#9c601c','#161f30','#4c576b','#fbf8f1']],
+  wada_bremen:['Bremen & Zinnober','Wada #139 · Bremen-Türkis & Terrakotta',['#102026','#52afa6','#df7249'],[0,'#0e1d22','#52afa6','#df7249','#f2ece1','#9db5b5','#081917'],[1,'#f6efe3','#1b6c66','#b54724','#14262b','#486166','#faf6ee']],
+  wada_cinnabar:['Zinnober & Pflaume','Wada #247 · Karmin & Aprikosen-Gold',['#1b1116','#e06360','#e2a656'],[0,'#191015','#e06360','#e2a656','#f6efe9','#bca9ae','#1f0a0b'],[1,'#f7f0e9','#a82b33','#9c5d18','#261419','#674d54','#fdf8f4']],
+  wada_celadon:['Seladon & Kiefer','Wada #197 · Jade-Moos & Zitronengold',['#101b15','#74b889','#cfc065'],[0,'#0f1914','#74b889','#cfc065','#eff2e8','#9eb2a4','#0b1a11'],[1,'#f3f2e8','#296643','#7d6c18','#15241b','#4c6053','#f8f7f0']],
+  wada_wisteria:['Glyzinie & Altrosa','Wada #271 · Wisteria & Rosenholz',['#181326','#a98ed9','#db849b'],[0,'#161124','#a98ed9','#db849b','#f3eff8','#afa6c2','#160f24'],[1,'#f5f1f8','#5b3e91','#9e3e58','#211933','#5d5273','#fbf9fc']],
+  wada_ochre:['Umbra & Pfau','Wada #120 · Senfgold & Pfauenblau',['#1a140e','#dfa543','#4da8a6'],[0,'#17120d','#dfa543','#4da8a6','#f5efe4','#b5aa98','#1c1306'],[1,'#f6f0e4','#8a560f','#1b696b','#241c12','#635645','#fbf7ee']],
+  wada_coral:['Koralle & Meerschaum','Wada #089 · Lachskoralle & Türkis',['#12181e','#e37f6b','#5cb8aa'],[0,'#11171c','#e37f6b','#5cb8aa','#f5f1ea','#a2b0b8','#210d0a'],[1,'#f7f4ee','#ad4230','#1d6e64','#1a2329','#505f68','#fcfaf6']],
+  wada_cerulean:['Himmel & Messing','Wada #340 · Coelinblau & Sandgold',['#0f1924','#5ea8db','#d4b36a'],[0,'#0e1823','#5ea8db','#d4b36a','#eff4f8','#9db0c2','#0a1724'],[1,'#eef3f8','#1d6091','#8c671a','#122233','#4a5f75','#f7fafd']],
+  wada_garnet:['Granat & Antikgold','Wada #205 · Burgund & Altgold',['#180e13','#db687f','#d9b25e'],[0,'#170d12','#db687f','#d9b25e','#f7f0ec','#ba9fa7','#210a10'],[1,'#f8f2ee','#94243c','#8a6316','#261219','#694b55','#fdf9f7']],
+  wada_matcha:['Matcha & Terrakotta','Wada #152 · Salbei & Tonerde',['#141913','#92b874','#d68156'],[0,'#131812','#92b874','#d68156','#f3f1e7','#a8b0a1','#111a0c'],[1,'#f4f1e7','#41692e','#9e4722','#1d2419','#555f4d','#faf8f2']],
+  wada_kurokin:['Kuro & Kin','Wada #311 · Tusche & Blattgold',['#131210','#dab24e','#b39c7a'],[0,'#121110','#dab24e','#b39c7a','#f5f0e5','#b2a898','#1a1407'],[1,'#f6f1e5','#855e10','#5e4a30','#1f1b15','#5e5547','#fbf8f0']],
+  wada_orchid:['Orchidee & Jade','Wada #225 · Pflaumenmauve & Minze',['#171220','#cc82bf','#64bba5'],[0,'#15111e','#cc82bf','#64bba5','#f5f0f5','#b0a4ba','#1d0f1c'],[1,'#f7f3f6','#7a3670','#1d6e5d','#241929','#605069','#fcf9fb']],
+  wada_copper:['Kupfer & Stahl','Wada #064 · Rostkupfer & Stahlblau',['#13171d','#df7d4d','#6fa0c9'],[0,'#12161c','#df7d4d','#6fa0c9','#f2f3f5','#a1adb8','#211008'],[1,'#f2f3f5','#a3431b','#265982','#182029','#4e5c6b','#fafbfc']],
+  wada_glacier:['Gletscher & Kobalt','Wada #184 · Eisminze & Periwinkle',['#0c1923','#5fc4cf','#8ca6e3'],[0,'#0b1822','#5fc4cf','#8ca6e3','#edf6f9','#9bb4c2','#07191c'],[1,'#eef6f9','#156875','#385696','#102430','#466170','#f7fbfc']],
+  wada_saffron:['Safran & Lackrot','Wada #103 · Safrangelb & Lackrot',['#121626','#e6b447','#df6259'],[0,'#111524','#e6b447','#df6259','#f6f2e8','#a6acc0','#1c1405'],[1,'#f7f3e8','#915e0a','#a82b24','#181d30','#505870','#fcfaf2']],
+  wada_sumi:['Sumi & Nebel','Wada #042 · Tusche & Silbergrün',['#131519','#a1b3c4','#75aba0'],[0,'#121417','#a1b3c4','#75aba0','#f0f2f4','#a1aab3','#0f141a'],[1,'#f2f3f2','#364759','#29665c','#181e24','#515d69','#f8fafb']]
+};
+export const LEGACY_PALETTES={
   azur:['Azur-Sturm','Blau & Indigo',['#020617','#0ea5e9','#6366f1'],[0,'#020617','#0ea5e9','#6366f1','#f1f5f9','#94a3b8','#fff'],[1,'#f1f5f9','#0284c7','#4f46e5','#0f172a','#64748b','#fff']],
   necro:['Knochig & Nekrotisch','Elfenbein & Grün',['#07120b','#dfd5b8','#22c55e'],[0,'#07120b','#22c55e','#d6c79c','#f3ebd7','#a9b8a4','#061209'],[1,'#f2ead7','#15803d','#3f6212','#0d2114','#4c5e4f','#f7f3e8']],
   bloodfire:['Blut & Feuer','Scharlach & Glut',['#140608','#ef4444','#f97316'],[0,'#140608','#ef4444','#f97316','#fef2f2','#cda3a8','#fff'],[1,'#fff5f5','#dc2626','#ea580c','#29090d','#7f434a','#fff']],

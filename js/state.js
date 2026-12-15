@@ -1,5 +1,5 @@
 import {
-  STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, PW_MODE_KEY, PW_READ_WIDTH_KEY, PW_READ_WIDTH_PRESETS, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
+  STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, DEFAULT_PALETTE_ID, PALETTES, LEGACY_PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, PW_MODE_KEY, PW_READ_WIDTH_KEY, PW_READ_WIDTH_PRESETS, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, toFlt, isHex, sortAlpha, simpleHash, sortTagDefs, sanitizeSecHierarchy, safeStorageSet, setStorageToast, warnCatch
@@ -38,7 +38,7 @@ export const getPwTermTip=term=>{const low=String(term||'').trim().toLowerCase()
 export const isReservedPwTerm=name=>{const low=String(name||'').trim().toLowerCase();return Boolean(low&&(DEF_MAIN_ARTS.some(a=>a.toLowerCase()===low)||DEF_ACTION_SUBS.some(a=>a.toLowerCase()===low)));};
 export const getPwTierKey=(it,isAug=false)=>{const isLeg=!isAug&&!it?.parentPowerId&&it?.tier==='marginal'&&it?.manualCost&&toInt(it?.sp,0)===0&&toInt(it?.msp,0)===0;return isLeg?'basisaktion':(PW_TIERS[it?.tier]?it.tier:'marginal');};
 
-export const makeStyleSlot=()=>({palette:'azur',bg:'',overlay:75,blur:0,fit:'cover',pos:'center'});
+export const makeStyleSlot=()=>({palette:DEFAULT_PALETTE_ID,bg:'',overlay:75,blur:0,fit:'cover',pos:'center'});
 export const normWeaponType=t=>{const s=String(t||'').trim();return s||WEAPON_SUBTYPES[0].key;};
 export const getWeaponSubtype=k=>{
   const key=normWeaponType(k);
@@ -2053,6 +2053,66 @@ export function normalizeCampaigns(rawCamps){
 }
 let themeSyncTimer=null, themeSyncPending=false, lastThemeBgWarnMs=0;
 
+function expandHex6(raw, fb = '#ffffff'){
+  const s=String(raw||'').trim();
+  if(/^#[0-9a-fA-F]{6}$/.test(s)) return s.toLowerCase();
+  if(/^#[0-9a-fA-F]{3}$/.test(s)) return ('#'+s[1]+s[1]+s[2]+s[2]+s[3]+s[3]).toLowerCase();
+  return fb;
+}
+export function makeLegacyCustomPaletteEntry(legKey, isDark = true){
+  const key=String(legKey||'').trim();
+  const leg=LEGACY_PALETTES[key];
+  if(!leg) return null;
+  const variant=isDark?leg[3]:leg[4];
+  const [isLt,bg,acc,acc2,txt,mut,btnTxt]=variant;
+  const lt=Boolean(isLt);
+  const modeTag=lt?'lt':'dk';
+  return {
+    id:`legacy_${key}_${modeTag}`,
+    name:`${leg[0]} (Bisherig${lt?' · Hell':''})`,
+    isLt:lt,
+    bg:expandHex6(bg,lt?'#f5f1e6':'#111827'),
+    acc:expandHex6(acc,'#d89c4a'),
+    acc2:expandHex6(acc2,'#6d96bf'),
+    txt:expandHex6(txt,lt?'#161f30':'#f3eee3'),
+    mut:expandHex6(mut,lt?'#4c576b':'#a9b0bc'),
+    btnTxt:expandHex6(btnTxt,'#ffffff')
+  };
+}
+export function migrateLegacyPaletteSlot(rawSlot, isDark, customPalsMap, { allowDefaultAzMigration = true } = {}){
+  if(!rawSlot||typeof rawSlot!=='object') return rawSlot;
+  const palId=String(rawSlot.palette||'').trim();
+  if(!palId||!LEGACY_PALETTES[palId]) return rawSlot;
+  if(rawSlot.customColors&&isHex(rawSlot.customColors.bg)){
+    return {...rawSlot,palette:DEFAULT_PALETTE_ID};
+  }
+  if(!allowDefaultAzMigration&&palId==='azur'){
+    return {...rawSlot,palette:DEFAULT_PALETTE_ID};
+  }
+  const entry=makeLegacyCustomPaletteEntry(palId,isDark);
+  if(!entry) return {...rawSlot,palette:DEFAULT_PALETTE_ID};
+  if(customPalsMap instanceof Map&&!customPalsMap.has(entry.id)){
+    customPalsMap.set(entry.id,entry);
+  }
+  return {...rawSlot,palette:entry.id,customColors:null};
+}
+export function migrateLegacyThemeSheet(rawSheet, isDark, customPalsMap, { allowDefaultAzMigration = true } = {}){
+  if(!rawSheet||typeof rawSheet!=='object') return rawSheet;
+  const mode=rawSheet.mode==='perTab'?'perTab':'global';
+  const nextGlobal=migrateLegacyPaletteSlot(rawSheet.global,isDark,customPalsMap,{allowDefaultAzMigration});
+  const nextTabs={};
+  if(rawSheet.tabs&&typeof rawSheet.tabs==='object'){
+    TABS.forEach(t=>{
+      if(rawSheet.tabs[t.id]){
+        nextTabs[t.id]=migrateLegacyPaletteSlot(rawSheet.tabs[t.id],isDark,customPalsMap,{
+          allowDefaultAzMigration:allowDefaultAzMigration&&mode==='perTab'
+        });
+      }
+    });
+  }
+  return {...rawSheet,mode,global:nextGlobal,tabs:nextTabs};
+}
+
 export function normalizeCustomPalettesList(rawList){
   const map=new Map();
   (Array.isArray(rawList)?rawList:[]).forEach(cp=>{
@@ -2077,7 +2137,7 @@ export function normalizeCustomPalettesList(rawList){
 }
 export function normalizeThemeSlot(rawSlot,customPals=[]){
   const s=(rawSlot&&typeof rawSlot==='object')?rawSlot:{};
-  const palId=String(s.palette||'azur');
+  const palId=String(s.palette||DEFAULT_PALETTE_ID);
   const isValidPal=Boolean(PALETTES[palId]||(Array.isArray(customPals)&&customPals.some(cp=>cp&&cp.id===palId)));
   let cc=null;
   if(s.customColors&&typeof s.customColors==='object'&&isHex(s.customColors.bg)){
@@ -2086,15 +2146,15 @@ export function normalizeThemeSlot(rawSlot,customPals=[]){
       name:String(s.customColors.name||''),
       isLt,
       bg:String(s.customColors.bg).trim(),
-      acc:isHex(s.customColors.acc)?String(s.customColors.acc).trim():'#0ea5e9',
-      acc2:isHex(s.customColors.acc2)?String(s.customColors.acc2).trim():'#6366f1',
-      txt:isHex(s.customColors.txt)?String(s.customColors.txt).trim():(isLt?'#0f172a':'#f1f5f9'),
-      mut:isHex(s.customColors.mut)?String(s.customColors.mut).trim():(isLt?'#64748b':'#94a3b8'),
+      acc:isHex(s.customColors.acc)?String(s.customColors.acc).trim():'#d89c4a',
+      acc2:isHex(s.customColors.acc2)?String(s.customColors.acc2).trim():'#6d96bf',
+      txt:isHex(s.customColors.txt)?String(s.customColors.txt).trim():(isLt?'#161f30':'#f3eee3'),
+      mut:isHex(s.customColors.mut)?String(s.customColors.mut).trim():(isLt?'#4c576b':'#a9b0bc'),
       btnTxt:isHex(s.customColors.btnTxt)?String(s.customColors.btnTxt).trim():'#ffffff'
     };
   }
   return {
-    palette:isValidPal?palId:'azur',
+    palette:isValidPal?palId:DEFAULT_PALETTE_ID,
     bg:typeof s.bg==='string'?s.bg:'',
     overlay:Math.max(0,Math.min(95,toInt(s.overlay,75))),
     blur:Math.max(0,Math.min(20,toInt(s.blur,0))),
@@ -2115,26 +2175,34 @@ export function normalizeThemeSheet(rawSheet,customPals=[]){
 }
 export function normalizeThemePrefs(raw){
   if(!raw||typeof raw!=='object') return null;
-  const customPalettes=normalizeCustomPalettesList(raw.customPalettes);
+  const palMap=new Map(normalizeCustomPalettesList(raw.customPalettes).map(p=>[p.id,p]));
   const dark=raw.dark!==undefined?Boolean(raw.dark):true;
-  const lobby=normalizeThemeSlot(raw.lobby,customPalettes);
-  const sheet=normalizeThemeSheet(raw.sheet,customPalettes);
-  const sheetByChar={};
+  const migLobby=migrateLegacyPaletteSlot(raw.lobby,dark,palMap,{allowDefaultAzMigration:true});
+  const migSheet=migrateLegacyThemeSheet(raw.sheet,dark,palMap,{allowDefaultAzMigration:Boolean(raw.sheetCustomized)});
+  const migByChar={};
   if(raw.sheetByChar&&typeof raw.sheetByChar==='object'){
     Object.entries(raw.sheetByChar).forEach(([cid,entry])=>{
       const id=String(cid||'').trim();
       if(!id||!entry||typeof entry!=='object') return;
-      const normSh=normalizeThemeSheet(entry,customPalettes);
-      sheetByChar[id]={
-        dark:entry.dark!==undefined?Boolean(entry.dark):dark,
-        mode:normSh.mode,
-        global:normSh.global,
-        tabs:normSh.tabs,
-        updatedAtMs:Math.max(0,toInt(entry.updatedAtMs,0))
-      };
+      const entryDark=entry.dark!==undefined?Boolean(entry.dark):dark;
+      migByChar[id]={entry,entryDark,mig:migrateLegacyThemeSheet(entry,entryDark,palMap,{allowDefaultAzMigration:true})};
     });
   }
-  const isSlotNonDefault=sl=>Boolean(sl&&(sl.palette!=='azur'||sl.bg||sl.customColors||sl.overlay!==75||sl.blur!==0||sl.fit!=='cover'||sl.pos!=='center'));
+  const customPalettes=[...palMap.values()];
+  const lobby=normalizeThemeSlot(migLobby,customPalettes);
+  const sheet=normalizeThemeSheet(migSheet,customPalettes);
+  const sheetByChar={};
+  Object.entries(migByChar).forEach(([id,{entry,entryDark,mig}])=>{
+    const normSh=normalizeThemeSheet(mig,customPalettes);
+    sheetByChar[id]={
+      dark:entryDark,
+      mode:normSh.mode,
+      global:normSh.global,
+      tabs:normSh.tabs,
+      updatedAtMs:Math.max(0,toInt(entry.updatedAtMs,0))
+    };
+  });
+  const isSlotNonDefault=sl=>Boolean(sl&&(sl.palette!==DEFAULT_PALETTE_ID||sl.bg||sl.customColors||sl.overlay!==75||sl.blur!==0||sl.fit!=='cover'||sl.pos!=='center'));
   const inferredSheetCustomized=Boolean(
     sheet.mode==='perTab'||
     isSlotNonDefault(sheet.global)||
@@ -2173,12 +2241,19 @@ export function mergeThemePrefs(localRaw,remoteRaw,preferLocalOnTie=false){
       mergedByChar[cid]=clone(lTs>wTs?eL:eW);
     }
   });
+  const referencedPals=new Set();
+  Object.values(mergedByChar).forEach(entry=>{
+    if(entry?.global?.palette) referencedPals.add(entry.global.palette);
+    TABS.forEach(t=>{if(entry?.tabs?.[t.id]?.palette) referencedPals.add(entry.tabs[t.id].palette);});
+  });
+  const winPalIds=new Set((win.customPalettes||[]).map(p=>p.id));
+  const extraFromLose=(lose.customPalettes||[]).filter(p=>p&&!winPalIds.has(p.id)&&referencedPals.has(p.id));
   return normalizeThemePrefs({
     dark:win.dark,
     lobby:clone(win.lobby),
     sheet:clone(win.sheet),
     sheetByChar:mergedByChar,
-    customPalettes:clone(win.customPalettes),
+    customPalettes:clone([...(win.customPalettes||[]),...extraFromLose]),
     sheetCustomized:Boolean(win.sheetCustomized||Object.keys(mergedByChar).length>0),
     updatedAtMs:Math.max(locTs,remTs)
   });
@@ -2957,21 +3032,22 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   sheet.weaponTagList=mergeDefTags(raw.weaponTagList,DEF_WEAPON_TAGS);
   sheet.armorTagList=sortTagDefs(mergeDefTags(raw.armorTagList,DEF_ARMOR_TAGS).map(normArmorTagDef).filter(Boolean));
   sheet.ammoTagList=Array.isArray(raw.ammoTagList)?sortTagDefs(raw.ammoTagList):[];
-  const sheetFallbackPalettes=normalizeCustomPalettesList(Array.isArray(raw.customPalettes)?raw.customPalettes:[]);
+  const sheetPalMap=new Map(normalizeCustomPalettesList(Array.isArray(raw.customPalettes)?raw.customPalettes:[]).map(p=>[p.id,p]));
   const ap=(raw.appearance&&typeof raw.appearance==='object')?raw.appearance:{};
+  const apDark=ap.dark!==undefined?Boolean(ap.dark):true;
+  const migAp=migrateLegacyThemeSheet(ap,apDark,sheetPalMap,{allowDefaultAzMigration:Boolean(ap.global&&typeof ap.global==='object'&&ap.global.palette)});
+  const migApLobby=migrateLegacyPaletteSlot(ap.lobby,apDark,sheetPalMap,{allowDefaultAzMigration:false});
+  const initSheetPals=[...sheetPalMap.values()];
   const sheetFallbackAppearance={
-    dark:ap.dark!==undefined?Boolean(ap.dark):true,
-    mode:ap.mode==='perTab'?'perTab':'global',
+    dark:apDark,
+    mode:migAp.mode==='perTab'?'perTab':'global',
     editScope:(ap.editScope==='lobby'||TABS.some(t=>t.id===ap.editScope))?ap.editScope:'attributes',
-    global:normalizeThemeSlot(ap.global,sheetFallbackPalettes),
-    lobby:normalizeThemeSlot(ap.lobby,sheetFallbackPalettes),
+    global:normalizeThemeSlot(migAp.global,initSheetPals),
+    lobby:normalizeThemeSlot(migApLobby,initSheetPals),
     tabs:{}
   };
-  TABS.forEach(t=>{sheetFallbackAppearance.tabs[t.id]=normalizeThemeSlot(ap.tabs?.[t.id],sheetFallbackPalettes);});
+  TABS.forEach(t=>{sheetFallbackAppearance.tabs[t.id]=normalizeThemeSlot(migAp.tabs?.[t.id],initSheetPals);});
   sheet.appearance=clone(sheetFallbackAppearance);
-  if(isForeign){
-    sheet.customPalettes=sheetFallbackPalettes;
-  }
   sheet.attributes={};
   ATTRS.forEach(a=>{
     const inc=raw.attributes?.[a.k]||{}, rawHi=Array.isArray(inc.tr)?inc.tr.lastIndexOf(true):-1, hi=Math.min(TR_DEFS.length-1,rawHi);
@@ -3237,10 +3313,26 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   }else{
     sheet.sheetLayout={version:2,tabs:{}};
   }
+  let formsInput=raw.forms;
+  if(raw.forms&&typeof raw.forms==='object'&&Array.isArray(raw.forms.items)){
+    formsInput={
+      ...raw.forms,
+      items:raw.forms.items.map(it=>{
+        if(!it||typeof it!=='object'||!it.theme||typeof it.theme!=='object') return it;
+        const fDark=it.theme.dark!==undefined?Boolean(it.theme.dark):true;
+        const allowAz=Boolean(it.isBase||it.id==='base'||it.useOwnTheme);
+        return {...it,theme:migrateLegacyThemeSheet(it.theme,fDark,sheetPalMap,{allowDefaultAzMigration:allowAz})};
+      })
+    };
+  }
+  const sheetFallbackPalettes=[...sheetPalMap.values()];
+  if(isForeign){
+    sheet.customPalettes=sheetFallbackPalettes;
+  }
   const formKnownPalettes=isForeign
     ?sheetFallbackPalettes
     :normalizeCustomPalettesList([...sheetFallbackPalettes,...getKnownSessionCustomPalettes()]);
-  sheet.forms=normFormsState(raw.forms,sheet,formKnownPalettes);
+  sheet.forms=normFormsState(formsInput,sheet,formKnownPalettes);
   return { sheet, sheetFallbackAppearance, sheetFallbackPalettes };
 }
 
@@ -3781,10 +3873,12 @@ export function applySessionTheme(opts={}){
       S.appearance={dark:darkVal,lobbyDark,mode:modeVal,editScope:nextScope,global:globalSlot,lobby:lobbySlot,tabs:tabsObj};
     }else{
       const legLobby=getLegacyUserLobbySlot(userKey);
-      const customPals=allowSheetFallback?fbPals:[];
-      S.customPalettes=clone(customPals);
+      const palMap=new Map((allowSheetFallback?fbPals:[]).map(p=>[p.id,p]));
       const lobbyDark=true;
-      const lobbySlot=hydrateThemeSlotBg(normalizeThemeSlot(legLobby||makeStyleSlot(),customPals),localBgMap,'lobby');
+      const migLegLobby=legLobby?migrateLegacyPaletteSlot(legLobby,lobbyDark,palMap,{allowDefaultAzMigration:true}):null;
+      const customPals=[...palMap.values()];
+      S.customPalettes=clone(customPals);
+      const lobbySlot=hydrateThemeSlotBg(normalizeThemeSlot(migLegLobby||makeStyleSlot(),customPals),localBgMap,'lobby');
       const {darkVal,modeVal,globalSlot,tabsObj}=resolveCharTheme(null,null,customPals);
       S.appearance={dark:darkVal,lobbyDark,mode:modeVal,editScope:nextScope,global:globalSlot,lobby:lobbySlot,tabs:tabsObj};
     }
@@ -3908,11 +4002,11 @@ export function persistCurrentThemeChange(opts={}){
 export function resolvePaletteColors(sc,isLobbyCtx=false){
   if(sc?.customColors&&isHex(sc.customColors.bg)){
     const cc=sc.customColors;
-    return [cc.isLt?1:0,cc.bg,cc.acc||'#0ea5e9',cc.acc2||'#6366f1',cc.txt||'#f1f5f9',cc.mut||'#94a3b8',cc.btnTxt||'#ffffff'];
+    return [cc.isLt?1:0,cc.bg,cc.acc||'#d89c4a',cc.acc2||'#6d96bf',cc.txt||'#f3eee3',cc.mut||'#a9b0bc',cc.btnTxt||'#16120a'];
   }
   const cp=(S.customPalettes||[]).find(p=>p.id===sc?.palette);
   if(cp) return [cp.isLt?1:0,cp.bg,cp.acc,cp.acc2,cp.txt,cp.mut,cp.btnTxt];
-  const pal=PALETTES[sc?.palette]||PALETTES.azur;
+  const pal=PALETTES[sc?.palette]||LEGACY_PALETTES[sc?.palette]||PALETTES[DEFAULT_PALETTE_ID];
   const useDark=isLobbyCtx
     ?(S.appearance.lobbyDark!==undefined?Boolean(S.appearance.lobbyDark):Boolean(S.appearance.dark))
     :Boolean(S.appearance.dark);
@@ -3926,12 +4020,12 @@ export function syncPalDraftFromSlot(sc=getEditStyleSlot()){
   UI.palDraft={
     name:cp?cp.name:'',
     isLt:Boolean(isLt),
-    bg:bg||'#020617',
-    acc:acc||'#0ea5e9',
-    acc2:acc2||'#6366f1',
-    txt:txt||'#f1f5f9',
-    mut:mut||'#94a3b8',
-    btnTxt:btnTxt||'#ffffff'
+    bg:bg||'#111827',
+    acc:acc||'#d89c4a',
+    acc2:acc2||'#6d96bf',
+    txt:txt||'#f3eee3',
+    mut:mut||'#a9b0bc',
+    btnTxt:btnTxt||'#16120a'
   };
 }
 

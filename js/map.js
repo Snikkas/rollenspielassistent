@@ -7,7 +7,7 @@ import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, galleryMo
  import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine, setDiceChatListener } from './map-chat.js';
  import { initWatch, loadWatchState, watchSideHtml, handleWatchSideAction, handleWatchSideInput, handleWatchLiveEvent, handleWatchRtcSeek, getWatchTabBadge } from './map-watch.js';
 import { initMapRtc, syncMapRtcRoom, handleMapRtcSignal, sendRtcPacket, getRtcStats, destroyMapRtc } from './map-rtc.js';
- import { PALETTES, STATUS_DEFS, SPECIAL_NEUTRALIZED_MARKER_ID } from './constants.js';
+ import { PALETTES, LEGACY_PALETTES, STATUS_DEFS, SPECIAL_NEUTRALIZED_MARKER_ID } from './constants.js';
 import { hooks } from './ui-hooks.js';
 import { openInitiativePopout } from './initiative.js';
 import { getLpMax, getMlpMax, getApMax, getMapMax, getCresMax, getExtraSecMax } from './calc.js';
@@ -3447,7 +3447,7 @@ function commit(op) {
    return builtin.concat((S.customPalettes || []).map((p) => ({ id: p.id, name: p.name || 'Eigen', acc: p.acc || '#38bdf8' })));
  }
  function applyScheme(id) {
-   const pal = PALETTES[id];
+   const pal = PALETTES[id] || LEGACY_PALETTES[id];
    const custom = (S.customPalettes || []).find((p) => p.id === id);
    const colors = pal ? pal[3] : (custom ? [custom.isLt ? 1 : 0, custom.bg, custom.acc, custom.acc2, custom.txt, custom.mut, custom.btnTxt] : null);
    const root = document.getElementById('mapApp');

@@ -1,5 +1,5 @@
 import {
-  PALETTES, COL_PRESETS, ATTRS, DEF_SIZE_CATS, TABS
+  DEFAULT_PALETTE_ID, PALETTES, COL_PRESETS, ATTRS, DEF_SIZE_CATS, TABS
 } from './constants.js';
 import {
   esc, clone, uid, toInt, isHex, fmtSign
@@ -765,7 +765,7 @@ export function renderFormsModalHtml(){
     const mlpBase=Math.max(0,Math.floor((auTot+wkTot)/5)+toInt(f.secondary?.mlpMod,0));
     const mv0=Array.isArray(f.movements)&&f.movements[0]?`${f.movements[0].type} ${f.movements[0].base}m`:'—';
     const hasCustomCols=Boolean(f.theme?.global?.customColors&&isHex(f.theme.global.customColors.bg));
-    const curPalId=hasCustomCols?'__custom__':(f.theme?.global?.palette||'azur');
+    const curPalId=hasCustomCols?'__custom__':(f.theme?.global?.palette||DEFAULT_PALETTE_ID);
     const curDark=f.theme?.dark!==undefined?Boolean(f.theme.dark):true;
     const isPerTabTheme=f.theme?.mode==='perTab';
     const isDelConfirm=UI.confirmDelFormId===f.id;
