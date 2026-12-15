@@ -2,7 +2,7 @@ import {
   DEF_HZ
 } from './constants.js';
 import {
-  uid, stamp, esc, toInt, fmtSign
+  uid, stamp, esc, clone, toInt, fmtSign
 } from './utils.js';
 import {
   hooks
