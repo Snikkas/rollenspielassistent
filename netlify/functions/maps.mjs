@@ -1,4 +1,4 @@
-import { json as sharedJson, openStore, int, loadRegistry } from "../lib/shared.mjs";
+import { json as sharedJson, corsHeaders, openStore, int, loadRegistry } from "../lib/shared.mjs";
 
 const MAP_METHODS = "POST, OPTIONS";
 const REGISTRY_ID = "_lobby_meta_registry_";
@@ -11,7 +11,7 @@ const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
 const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMap", "setMapLayout", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "galleryDelete", "setGalleryLayout", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
-const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "setTokenMarkers", "setTokenAura", "setTokenVision", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene", "fowOp", "fowReset", "putWall", "delWall", "clearWalls"]);
+const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "setTokenMarkers", "setTokenAura", "setTokenVision", "move", "resize", "transformBatch", "putBatch", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene", "fowOp", "fowReset", "putWall", "delWall", "clearWalls"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
 const json = (data, status = 200) => sharedJson(data, status, MAP_METHODS);
@@ -1316,14 +1316,49 @@ function putCapped(arr, item, max, auth, label) {
   return null;
 }
 async function applyBagOp(bag, op, kind, auth, index) {
+  if (kind === "transformBatch") {
+    const items = Array.isArray(op.items) ? op.items.slice(0, 120) : [];
+    if (!items.length) return json({ error: "Keine Objekte im Batch." }, 400);
+    for (const it of items) {
+      if (!it || typeof it !== "object") continue;
+      const hit = findHit(bag, String(it.id || ""));
+      if (!hit) continue;
+      if (hit.key === "tokens" && !(await canControlTokenServer(hit.obj, index, auth))) continue;
+      if (it.x !== undefined) hit.obj.x = clamp(num(it.x, hit.obj.x), -20000, 20000);
+      if (it.y !== undefined) hit.obj.y = clamp(num(it.y, hit.obj.y), -20000, 20000);
+      if (it.rot !== undefined) hit.obj.rot = clamp(Math.round(num(it.rot, 0)), -360, 360);
+      if (it.z !== undefined) hit.obj.z = clamp(int(it.z, 0), -100000, 100000);
+      if (it.w !== undefined) hit.obj.w = clamp(int(it.w, hit.obj.w || 64), 8, 8192);
+      if (it.h !== undefined) hit.obj.h = clamp(int(it.h, hit.obj.h || 64), 8, 8192);
+      if (Array.isArray(it.points) && (hit.key === "strokes" || (hit.key === "shapes" && hit.obj.kind === "polygon"))) {
+        hit.obj.points = publicStroke({ points: it.points }).points;
+      }
+      hit.obj.seq = Math.max(int(hit.obj.seq, 0) + 1, int(it.seq, 0));
+    }
+    return null;
+  }
+  if (kind === "putBatch") {
+    const items = Array.isArray(op.items) ? op.items.slice(0, 80) : [];
+    if (!items.length) return json({ error: "Keine Objekte zum Einfügen." }, 400);
+    for (const entry of items) {
+      if (!entry || typeof entry !== "object") continue;
+      const subKind = String(entry.kind || "");
+      if (["putToken", "putStroke", "putImage", "putShape", "putText"].includes(subKind)) {
+        const err = await applyBagOp(bag, entry, subKind, auth, index);
+        if (err) return err;
+      }
+    }
+    return null;
+  }
   if (kind === "move" || kind === "resize") {
     const hit = findHit(bag, String(op.id || ""));
     if (!hit) return json({ error: "Objekt nicht gefunden." }, 404);
     if (hit.key === "tokens" && !(await canControlTokenServer(hit.obj, index, auth))) {
       return json({ error: "Keine Kontrolle über dieses Token." }, 403);
     }
+    const curSeq = int(hit.obj.seq, 0);
     const seq = int(op.seq, 0);
-    if (seq < int(hit.obj.seq, 0)) return null;
+    if (!op.forceSeq && seq > 0 && seq < curSeq) return null;
     hit.obj.x = clamp(num(op.x, hit.obj.x), -20000, 20000);
     hit.obj.y = clamp(num(op.y, hit.obj.y), -20000, 20000);
     if (op.rot !== undefined) hit.obj.rot = clamp(Math.round(num(op.rot, 0)), -360, 360);
@@ -1335,7 +1370,7 @@ async function applyBagOp(bag, op, kind, auth, index) {
         hit.obj.points = publicStroke({ points: op.points }).points;
       }
     }
-    hit.obj.seq = seq;
+    hit.obj.seq = Math.max(curSeq + 1, seq);
     return null;
   }
   if (kind === "setTokenMarkers") {
@@ -1519,19 +1554,25 @@ function prunePresence(doc, now) {
     const key = low(k);
     if (!key || !rec || typeof rec !== "object") continue;
     const rawTabs = rec.tabs && typeof rec.tabs === "object" ? rec.tabs : {};
+    const rawTabMaps = rec.tabMaps && typeof rec.tabMaps === "object" ? rec.tabMaps : {};
     const tabs = {};
+    const tabMaps = {};
+    const tabList = [];
     let latest = 0;
     for (const [tid, ts] of Object.entries(rawTabs)) {
       const t = int(ts, 0);
       if (t > 0 && now - t <= PRESENCE_TTL_MS) {
         tabs[tid] = t;
+        const mid = idOk(rawTabMaps[tid]) ? String(rawTabMaps[tid]) : "";
+        if (mid) tabMaps[tid] = mid;
+        tabList.push({ tabId: tid, mapId: mid, at: t });
         if (t > latest) latest = t;
       }
     }
     if (!latest) continue;
     const name = cleanName(rec.name, key);
-    users[key] = { name, tabs, at: latest };
-    list.push({ key, user: name, at: latest });
+    users[key] = { name, tabs, tabMaps, at: latest };
+    list.push({ key, user: name, at: latest, tabs: tabList });
   }
   list.sort((a, b) => String(a.user).localeCompare(String(b.user), "de"));
   return { users, list };
@@ -1545,20 +1586,24 @@ async function handlePresence(maps, body, auth) {
   const actorName = cleanName(rawName, "");
   const actorKey = low(actorName);
   const tabId = String(body.tabId || "").replace(/[^\w-]/g, "").slice(0, 64) || "tab";
+  const mapId = idOk(body.mapId) ? String(body.mapId) : "";
   const op = String(body.op || "ping");
   const cur = await loadJson(maps, presKey(campId));
   const { users } = prunePresence(cur, now);
   let dirty = false;
   if (op === "ping" && actorKey) {
-    const rec = users[actorKey] || { name: actorName, tabs: {}, at: now };
+    const rec = users[actorKey] || { name: actorName, tabs: {}, tabMaps: {}, at: now };
     rec.name = actorName;
     rec.tabs[tabId] = now;
+    if (!rec.tabMaps || typeof rec.tabMaps !== "object") rec.tabMaps = {};
+    if (mapId) rec.tabMaps[tabId] = mapId;
     rec.at = now;
     users[actorKey] = rec;
     dirty = true;
   } else if (op === "leave" && actorKey) {
     if (users[actorKey]?.tabs) {
       delete users[actorKey].tabs[tabId];
+      if (users[actorKey].tabMaps) delete users[actorKey].tabMaps[tabId];
       if (!Object.keys(users[actorKey].tabs).length) delete users[actorKey];
       dirty = true;
     }
@@ -1573,6 +1618,7 @@ const RULER_STICKY_TTL_MS = 300000;
 const PING_TTL_MS = 6000;
 const STROKE_LIVE_TTL_MS = 12000;
 const MOVE_LIVE_TTL_MS = 8000;
+const MOVE_CLEAR_TTL_MS = 20000;
 const RTC_SIG_TTL_MS = 25000;
 function liveKey(campId, mapId) { return `_maplive_${campId}_${mapId}`; }
 function cleanLivePts(raw, maxPts = 32) {
@@ -1597,7 +1643,7 @@ function cleanLiveStrokePts(raw) {
   return out;
 }
 function cleanLiveMoveItems(raw) {
-  const arr = Array.isArray(raw) ? raw.slice(0, 40) : [];
+  const arr = Array.isArray(raw) ? raw.slice(0, 80) : [];
   const out = [];
   for (const it of arr) {
     if (!it || typeof it !== "object") continue;
@@ -1614,7 +1660,8 @@ function cleanLiveMoveItems(raw) {
       y: clamp(Math.round(y * 10) / 10, -20000, 20000),
       seq: int(it.seq, 0)
     };
-    if (it.kind === "stroke" || it.kind === "token" || it.kind === "prop") item.kind = it.kind;
+    if (it.kind === "stroke" || it.kind === "token" || it.kind === "prop" || it.kind === "shape") item.kind = it.kind;
+    if (it.hasPts) item.hasPts = true;
     out.push(item);
   }
   return out;
@@ -1647,9 +1694,17 @@ function pruneLiveDoc(doc, now) {
       moves[k] = m;
     }
   }
+  const srcMc = doc && typeof doc.moveCleared === "object" && doc.moveCleared ? doc.moveCleared : {};
+  const moveCleared = {};
+  for (const [k, mc] of Object.entries(srcMc)) {
+    if (!mc || typeof mc !== "object") continue;
+    if (now - int(mc.at, 0) <= MOVE_CLEAR_TTL_MS) {
+      moveCleared[k] = mc;
+    }
+  }
   const srcSig = Array.isArray(doc?.signals) ? doc.signals : [];
   const signals = srcSig.filter((s) => s && s.id && s.from && now - int(s.at, 0) <= RTC_SIG_TTL_MS).slice(-48);
-  return { rulers, pings, strokes, moves, signals };
+  return { rulers, pings, strokes, moves, moveCleared, signals };
 }
 async function handleEphemeral(maps, body, auth) {
   const campId = String(body.campId || "").trim();
@@ -1728,19 +1783,41 @@ async function handleEphemeral(maps, body, auth) {
       }
     }
   } else if (op === "move" && ownerKey) {
+    const dragId = String(body.dragId || "").replace(/[^\w:-]/g, "").slice(0, 64);
+    const tick = Math.max(0, int(body.tick, 0));
+    const clientTs = int(body.clientTs, 0) || now;
     if (body.clear) {
-      if (state.moves[ownerKey]) { delete state.moves[ownerKey]; dirty = true; }
+      if (state.moves[ownerKey]) { delete state.moves[ownerKey]; }
+      state.moveCleared[ownerKey] = { at: now, clientTs, dragId };
+      dirty = true;
     } else {
-      const rawItems = Array.isArray(body.items) ? body.items : (body.id ? [body] : []);
-      const items = cleanLiveMoveItems(rawItems);
-      if (items.length) {
-        state.moves[ownerKey] = {
-          key: ownerKey,
-          user: cleanName(body.user || body.actorUser || auth.actor, "").slice(0, 40),
-          items,
-          updatedAt: now
-        };
-        dirty = true;
+      const cleared = state.moveCleared[ownerKey];
+      const staleByClear = Boolean(
+        cleared && (
+          (dragId && cleared.dragId && dragId === cleared.dragId) ||
+          (clientTs <= int(cleared.clientTs, 0))
+        )
+      );
+      const curMove = state.moves[ownerKey];
+      const staleByTick = Boolean(
+        curMove && dragId && curMove.dragId === dragId && tick > 0 && tick <= int(curMove.tick, 0)
+      );
+      if (!staleByClear && !staleByTick) {
+        const rawItems = Array.isArray(body.items) ? body.items : (body.id ? [body] : []);
+        const items = cleanLiveMoveItems(rawItems);
+        if (items.length) {
+          state.moves[ownerKey] = {
+            key: ownerKey,
+            user: cleanName(body.user || body.actorUser || auth.actor, "").slice(0, 40),
+            dragId,
+            tick,
+            clientTs,
+            final: Boolean(body.final),
+            items,
+            updatedAt: now
+          };
+          dirty = true;
+        }
       }
     }
   } else if (op === "rtc" && tabId) {
@@ -2454,7 +2531,7 @@ async function handleFowExplored(maps, body, auth) {
 }
 
 export default async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(MAP_METHODS) });
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
   try {
     const body = await req.json();
