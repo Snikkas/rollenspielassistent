@@ -22,7 +22,7 @@ import {
   noteRollStats, noteDamageDealt, noteDamageTaken, noteCharRest
 } from './account.js';
 import {
-  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, executeDiceRoll, executeAllPowerTests, rollCustomDice, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
+  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
 } from './dice.js';
 import {
   renderDuelBanner
@@ -59,7 +59,7 @@ import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
+  beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
@@ -723,7 +723,7 @@ document.addEventListener('click',async e=>{
       const totalTplCnt=OPTIONAL_STATUS_KEYS.length+CUSTOM_STATUS_TEMPLATES.length;
       const items=[
         {type:'label',label:'Statuseffekte & Vorlagen'},
-        {icon:'📋',label:`Vorlagen importieren (${totalTplCnt})`,sub:'Unruhe, Nass, Schock, Frost, Regeneration, Schutz, Blenden …',action:'open-cust-st-templates'},
+        {icon:'📋',label:`Vorlagen importieren (${totalTplCnt})`,sub:'Unruhe, Nass, Schock, Leidenschaft, Schmerz, Frost, Regeneration …',action:'open-cust-st-templates'},
         {icon:'✨',label:'+ Neuen Statuseffekt erstellen',sub:'Eigenen Statuseffekt mit Text oder Regel-Bausteinen bauen',action:'open-cust-st-editor',dataset:{key:''}},
         {sep:true},
         {icon:'📥',label:'Statuseffekte aus JSON importieren',action:'import-cust-st'},
@@ -732,7 +732,7 @@ document.addEventListener('click',async e=>{
       openCtxMenu({key:'status-add-menu',title:'✨ Statuseffekte konfigurieren',anchorEl:el,align:'right',minWidth:285,showClose:true,items});
       break;
     }
-    case 'rest-simple': performSimpleRest(); broadcastSheetResources(S, { force: true }); break;
+    case 'rest-simple': performSimpleRest(); broadcastSheetStatuses(S); broadcastSheetResources(S, { force: true }); break;
     case 'rest-full': performFullRest(); broadcastSheetStatuses(S); broadcastSheetResources(S, { force: true }); break;
     case 'set-phase':{
       if(CLOUD.viewingRemote){toast('👁️ Im Ansichtsmodus kann die Phase nicht geändert werden.');break;}
@@ -3970,7 +3970,8 @@ document.addEventListener('click',async e=>{
       renderHeader();
       break;
     }
-    case 'reset-dice': resetCombatState(); setD({...DICE_DEF,sitActive:{},oppSitActive:{},open:true,docked:D.docked,floating:D.floating,maximized:D.maximized,x:D.x,y:D.y,w:D.w,h:D.h,z:D.z}); if(isLobbyNeutralDice()) resetDiceToLobbyNeutral(); UI.lastRollHtml=''; UI.lastBlockBaseHtml=''; UI.lastBlockFollowRes=null; UI.lastSecretRollId=''; renderDice(); updateLobbyLiveDiceDOM(); break;
+    case 'spend-leidenschaft-roll': spendLeidenschaftOnRoll(toInt(el.dataset.idx, 0)); break;
+    case 'reset-dice': resetCombatState(); setD({...DICE_DEF,sitActive:{},oppSitActive:{},open:true,docked:D.docked,floating:D.floating,maximized:D.maximized,x:D.x,y:D.y,w:D.w,h:D.h,z:D.z}); if(isLobbyNeutralDice()) resetDiceToLobbyNeutral(); UI.lastRollHtml=''; UI.lastRollPassion=null; UI.lastBlockBaseHtml=''; UI.lastBlockFollowRes=null; UI.lastSecretRollId=''; renderDice(); updateLobbyLiveDiceDOM(); break;
     case 'toggle-cnotes': {
       if(CN.open&&isWinOccluded('cnotes')){bringWinToFront('cnotes');}
       else CN.open=!CN.open;
@@ -8040,6 +8041,43 @@ document.addEventListener('change',e=>{
     }
     return;
   }
+  if(el.dataset.stTimer){
+    const k=el.dataset.stTimer, val=String(el.value||'manual');
+    if(val!=='__keep__'){
+      const def=findStatusDef(k,S);
+      if(setManualStatusTimer(k,val,1,S)){
+        renderMain(); renderHeader(); save();
+        toast(val==='manual'?`📌 Timer für „${def?.name||k}“ gelöst (manuell aktiv).`:`⏱ Laufzeit für „${def?.name||k}“ gesetzt: ${durLabel(val,1)}.`);
+      }
+    }
+    return;
+  }
+  if(el.dataset.invStDurtype){
+    const [id,sIdxRaw]=String(el.dataset.invStDurtype).split(':');
+    const it=(S.inventory||[]).find(x=>x.id===id);
+    const sIdx=toInt(sIdxRaw,-1);
+    if(it&&Array.isArray(it.consumeStatuses)&&it.consumeStatuses[sIdx]){
+      const val=String(el.value||'phases');
+      it.consumeStatuses[sIdx].durType=val;
+      if(val==='manual') it.consumeStatuses[sIdx].phases=0;
+      else if(val==='phases'&&toInt(it.consumeStatuses[sIdx].phases,0)<=0) it.consumeStatuses[sIdx].phases=1;
+      renderMain(); save();
+    }
+    return;
+  }
+  if(el.dataset.pwStDurtype){
+    const [kind,id,sIdxRaw]=String(el.dataset.pwStDurtype).split(':');
+    const it=findPwItem(kind,id);
+    const sIdx=toInt(sIdxRaw,-1);
+    if(it&&Array.isArray(it.fxStatuses)&&it.fxStatuses[sIdx]){
+      const val=String(el.value||'phases');
+      it.fxStatuses[sIdx].durType=val;
+      if(val==='manual') it.fxStatuses[sIdx].phases=0;
+      else if(val==='phases'&&toInt(it.fxStatuses[sIdx].phases,0)<=0) it.fxStatuses[sIdx].phases=1;
+      renderMain(); save();
+    }
+    return;
+  }
   if(el.dataset.cstSel){
     if(UI.custStDraft){
       const k=el.dataset.cstSel;
@@ -10501,7 +10539,7 @@ registerHooks({
   resetCombatState,
   renderCombatDamageBox,
   handleCombatLiveEvent,
-  tickRestEvents: (kind) => tickSheet(kind, S),
+  tickRestEvents: (kind) => tickSheet(kind, S, { forceRest: true }),
   syncLinkedAmmoDOM,
   refreshGmEnemiesGridDOM,
   invalidateModsCache,

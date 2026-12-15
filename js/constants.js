@@ -49,7 +49,9 @@ export const STATUS_DEFS=[
   {k:'verunsichert',name:'Verunsichert',isPos:false,group:'AU_WK',attrs:['AU','WK'],statKey:'mlp',statLbl:'akt. & max. mLP',baseStat:-2,baseAdv:1,hasIniChoice:false,desc:'Deine aktuellen und maximalen mLP sind um 2 pro Stapel verringert. Du hast +1 Nachteil pro Stapel auf alle AU- und WK-Tests.'},
   {k:'unruhe',name:'Unruhe',extended:true,stackable:true,isPos:false,group:'AU_WK',accent:'#818cf8',attrs:[],statKey:null,statLbl:'',baseStat:0,baseAdv:0,hasIniChoice:false,summaryBadge:'Rast: −2 mLP, −1 Stapel (keine mLP-Reg.)',desc:'Du kannst bei einer erholsamen Rast keine mLP regenerieren und verlierst stattdessen 2 mLP. Jede erholsame Rast baut automatisch 1 Stapel Unruhe ab; erst wenn alle Stapel entfernt sind, ist der Effekt weg und du regenerierst wieder normal.'},
   {k:'nass',name:'Nass',extended:true,stackable:false,isPos:false,group:'WA_IN',accent:'#38bdf8',attrs:[],statKey:null,statLbl:'',baseStat:0,baseAdv:0,hasIniChoice:false,summaryBadge:'+1 Blitzschaden • Nachteil vs. Blitz',desc:'Nasse Ziele erleiden 1 zusätzlichen Schaden durch Blitzschaden und haben Nachteile auf direkte Tests durch verursachte Blitzeffekte.'},
-  {k:'schock',name:'Schock',extended:true,stackable:false,isPos:false,group:'PR_GW',accent:'#facc15',attrs:['ST','PR','GW'],statKey:null,statLbl:'',baseStat:0,baseAdv:1,hasIniChoice:false,summaryBadge:'−1N auf ST/PR/GW',desc:'Du hast einen Nachteil auf ST-, PR- und GW-Tests bis zum Ende deines nächsten Zuges.'}
+  {k:'schock',name:'Schock',extended:true,stackable:false,isPos:false,group:'PR_GW',accent:'#facc15',attrs:['ST','PR','GW'],statKey:null,statLbl:'',baseStat:0,baseAdv:1,hasIniChoice:false,summaryBadge:'−1N auf ST/PR/GW',desc:'Du hast einen Nachteil auf ST-, PR- und GW-Tests bis zum Ende deines nächsten Zuges.'},
+  {k:'leidenschaft',name:'Leidenschaft',extended:true,stackable:true,isPos:true,group:'AU_WK',accent:'#f97316',attrs:[],statKey:null,statLbl:'',baseStat:0,baseAdv:0,hasIniChoice:false,summaryBadge:'Bestandener Test: −1 Stapel → +1 EG (1×/Test)',desc:'Du kannst direkt nachdem du einen Test bestanden hast, einen Stapel verbrauchen, um die Erfolgsgrade bei einem Test um 1 zu erhöhen. (Nur einmal pro Test)'},
+  {k:'schmerz',name:'Schmerz',extended:true,stackable:false,isPos:false,group:'ST_KO',accent:'#f43f5e',attrs:[],allTestsAdv:true,statKey:null,statLbl:'',baseStat:0,baseAdv:1,hasIniChoice:false,summaryBadge:'−1N auf alle Tests',desc:'Du hast auf alle Tests einen Nachteil.'}
 ];
 export const SYSTEM_ICON_DEFS=[
   {key:'phase_ebbe',group:'phase',groupLabel:'Kampfphasen',label:'Ebbephase'},
@@ -69,7 +71,9 @@ export const DEFAULT_SYSTEM_ICON_SVGS={
   status_verunsichert:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="#fb7185" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M3.5 17.5L5 8l4 3.5L12 6l3 5.5L19 8l1.5 9.5z" fill="#fb7185" fill-opacity=".16"/><path d="M12 10.5v3.5M12 16.6h.01M4.5 20h15"/></svg>`,
   status_unruhe:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="#818cf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M18.5 14.5A6.5 6.5 0 0 1 9.5 5.5a6.5 6.5 0 1 0 9 9z" fill="#818cf8" fill-opacity=".2"/><path d="M14.5 4.5l1.5 2-1.5 2M18 6.5l1.5 2-1.5 2"/></svg>`,
   status_nass:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M12 3.2C9.5 7 6 10.5 6 14.2a6 6 0 0 0 12 0C18 10.5 14.5 7 12 3.2z" fill="#38bdf8" fill-opacity=".22"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/></svg>`,
-  status_schock:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="#facc15" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M13.5 2.5L5.5 13h6l-1 8.5L18.5 11h-6l1-8.5z" fill="#facc15" fill-opacity=".24"/></svg>`
+  status_schock:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="#facc15" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M13.5 2.5L5.5 13h6l-1 8.5L18.5 11h-6l1-8.5z" fill="#facc15" fill-opacity=".24"/></svg>`,
+  status_leidenschaft:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M12.5 2.8c1.5 3.3 5.2 5.4 5.2 10.2a5.7 5.7 0 0 1-11.4 0c0-2.6 1.4-4.7 2.8-6.2 0 1.8 1.1 2.7 1.7 2.7-.4-2.8.5-5 1.7-6.7z" fill="#f97316" fill-opacity=".24"/><path d="M12 11.8c1.1 1.7 2.5 3 2.5 5a2.5 2.5 0 0 1-5 0c0-1.3.8-2.3 1.5-3.2.2.8.7 1.1 1 1.1z" fill="#fde047" stroke="none"/></svg>`,
+  status_schmerz:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="#f43f5e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M12 3l2.2 4.8 5.3-.5-3.1 4.2 3.1 4.2-5.3-.5L12 20l-2.2-4.8-5.3.5 3.1-4.2-3.1-4.2 5.3.5L12 3z" fill="#f43f5e" fill-opacity=".2"/><path d="M12 8.5v4.2M12 15.6h.01"/></svg>`
 };
 export const DEF_SEC_COLS={lp:'#f43f5e',ini:'#f59e0b',mlp:'#818cf8',ap:'#fde047',map:'#38bdf8'};
 export const STATUS_DUR_TYPES=[
@@ -81,8 +85,10 @@ export const STATUS_DUR_TYPES=[
   {k:'phases',l:'Bis Ende von X Phasen',hasN:true},
   {k:'phaseStart',l:'Bis Anfang von X Phasen',hasN:true},
   {k:'nextOwnTurn',l:'Bis Ende des nächsten Zugs',hasN:false},
-  {k:'until_pause',l:'Bis zur nächsten Pause',hasN:false},
-  {k:'until_rest',l:'Bis zur nächsten Rast',hasN:false}
+  {k:'pauseStart',l:'Bis Anfang der nächsten Pause',hasN:false},
+  {k:'pauseEnd',l:'Bis Ende der nächsten Pause',hasN:false},
+  {k:'restStart',l:'Bis Anfang der nächsten Erholsamen Rast',hasN:false},
+  {k:'restEnd',l:'Bis Ende der nächsten Erholsamen Rast',hasN:false}
 ];
 export const CUSTOM_STATUS_TEMPLATES=[
   {

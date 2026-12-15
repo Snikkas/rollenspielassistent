@@ -3072,13 +3072,18 @@ export function describeCustomStatusDraftHuman(dr, M, sheet = S){
     turnEnd: 'Am Ende des eigenen Zuges',
     phaseStart: 'Zum Beginn der eigenen Phase',
     phaseEnd: 'Am Ende der eigenen Phase',
-    pause: 'Bei einer Pause',
-    rest: 'Bei einer erholsamen Rast',
+    pause: 'Am Ende einer Pause',
+    pauseStart: 'Zum Anfang einer Pause',
+    pauseEnd: 'Am Ende einer Pause',
+    rest: 'Am Ende einer Erholsamen Rast',
+    restStart: 'Zum Anfang einer Erholsamen Rast',
+    restEnd: 'Am Ende einer Erholsamen Rast',
     expire: 'Beim Auslaufen'
   };
   const sentences = [];
   if(dr.defaultDurType && dr.defaultDurType !== 'manual'){
-    const dMeta = STATUS_DUR_TYPES.find(d => d.k === dr.defaultDurType);
+    const normDur = dr.defaultDurType === 'until_pause' ? 'pauseStart' : dr.defaultDurType === 'until_rest' ? 'restStart' : dr.defaultDurType;
+    const dMeta = STATUS_DUR_TYPES.find(d => d.k === normDur);
     const nTxt = dMeta?.hasN ? ` (${Math.max(1, toInt(dr.defaultDurN, 1))})` : '';
     sentences.push(`Standard-Laufzeit: ${dMeta?.l || dr.defaultDurType}${nTxt}.`);
   }
@@ -3319,8 +3324,10 @@ export function renderCustomStatusEditorModalHtml(){
               <option value="turnEnd" ${mod.event==='turnEnd'?'selected':''}>⏹ Am Ende des eigenen Zuges</option>
               <option value="phaseStart" ${mod.event==='phaseStart'?'selected':''}>🌊 Zum Beginn der eigenen Phase</option>
               <option value="phaseEnd" ${mod.event==='phaseEnd'?'selected':''}>🌅 Am Ende der eigenen Phase</option>
-              <option value="pause" ${mod.event==='pause'?'selected':''}>🔥 Bei einer Pause</option>
-              <option value="rest" ${mod.event==='rest'?'selected':''}>🌙 Bei einer erholsamen Rast</option>
+              <option value="pauseStart" ${mod.event==='pauseStart'?'selected':''}>🔥 Zum Anfang einer Pause</option>
+              <option value="pauseEnd" ${mod.event==='pauseEnd'||mod.event==='pause'?'selected':''}>🔥 Am Ende einer Pause</option>
+              <option value="restStart" ${mod.event==='restStart'?'selected':''}>🌙 Zum Anfang einer Erholsamen Rast</option>
+              <option value="restEnd" ${mod.event==='restEnd'||mod.event==='rest'?'selected':''}>🌙 Am Ende einer Erholsamen Rast</option>
               <option value="expire" ${mod.event==='expire'?'selected':''}>⌛ Beim Auslaufen des Effekts</option>
             </select>
           </label>
@@ -3502,7 +3509,7 @@ export function renderCustomStatusEditorModalHtml(){
           <span class="text-[11px] font-bold t-mut">Standard-Laufzeit dieses Effekts (optional – wird bei Kräften automatisch genutzt)</span>
           <select data-cst-sel="defaultDurType" class="inp w-full py-1.5 px-2 text-xs font-bold">
             <option value="" ${!dr.defaultDurType?'selected':''}>Kein fester Timer (nur eigene Trigger / manuell)</option>
-            ${defDurChoices.map(dt=>`<option value="${dt.k}" ${dr.defaultDurType===dt.k?'selected':''}>${dt.l}</option>`).join('')}
+            ${defDurChoices.map(dt=>{const normDrDur=dr.defaultDurType==='until_pause'?'pauseStart':dr.defaultDurType==='until_rest'?'restStart':dr.defaultDurType;return `<option value="${dt.k}" ${normDrDur===dt.k?'selected':''}>${dt.l}</option>`;}).join('')}
           </select>
         </label>
         ${defDurMeta?.hasN?`<label class="sm:col-span-2 space-y-1"><span class="text-[11px] font-bold t-mut">Anzahl (X)</span>
@@ -3547,15 +3554,19 @@ export function renderCustomStatusTemplatesModalHtml(){
   const enabledOpt=new Set(getEnabledOptionalStatusKeys(S));
   const optDefs=STATUS_DEFS.filter(d=>d.extended);
   const totalCnt=optDefs.length+CUSTOM_STATUS_TEMPLATES.length;
+  const optIconMap={unruhe:'🌙',nass:'💧',schock:'⚡',leidenschaft:'🔥',schmerz:'🩸'};
+  const optColMap={unruhe:'#a855f7',nass:'#38bdf8',schock:'#f59e0b',leidenschaft:'#f97316',schmerz:'#f43f5e'};
   const optCardsHtml=optDefs.map(d=>{
     const on=enabledOpt.has(d.k);
-    const ico=d.k==='unruhe'?'🌙':d.k==='nass'?'💧':'⚡';
-    const col=d.k==='unruhe'?'#a855f7':d.k==='nass'?'#38bdf8':'#f59e0b';
+    const ico=optIconMap[d.k]||'✨';
+    const col=optColMap[d.k]||d.accent||'#38bdf8';
+    const polTag=d.isPos?'Positiv • System':'System-Vorlage';
+    const polCls=d.isPos?'border-emerald-400/50 text-emerald-300 bg-emerald-500/12':'border-amber-400/50 text-amber-300 bg-amber-500/12';
     return `<div class="subcard p-3 border bdr-line flex flex-col justify-between gap-2.5" style="border-left:4px solid ${col}">
       <div class="space-y-1.5">
         <div class="flex flex-wrap items-center justify-between gap-1.5">
           <span class="font-black text-sm">${ico} ${esc(d.name)}</span>
-          <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border border-amber-400/50 text-amber-300 bg-amber-500/12">System-Vorlage</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${polCls}">${polTag}</span>
         </div>
         <p class="text-[11px] t-mut leading-relaxed">${esc(d.desc)}</p>
         ${d.summaryBadge?`<div class="flex flex-wrap gap-1"><span class="px-1.5 py-0.5 rounded bg-black/25 border bdr-line text-[10px] font-bold">${esc(d.summaryBadge)}</span></div>`:''}
@@ -3564,7 +3575,7 @@ export function renderCustomStatusTemplatesModalHtml(){
     </div>`;
   }).join('');
   return `<div class="space-y-2.5">
-    <p class="text-xs t-mut leading-relaxed">Alle ${totalCnt} Vorlagen (inkl. 🌙 Unruhe, 💧 Nass, ⚡ Schock, 💚 Regeneration &amp; ❄️ Frost) lassen sich pro Charakterbogen einzeln importieren.</p>
+    <p class="text-xs t-mut leading-relaxed">Alle ${totalCnt} Vorlagen (inkl. 🌙 Unruhe, 💧 Nass, ⚡ Schock, 🔥 Leidenschaft, 🩸 Schmerz, 💚 Regeneration &amp; ❄️ Frost) lassen sich pro Charakterbogen einzeln importieren.</p>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
       ${optCardsHtml}
       ${CUSTOM_STATUS_TEMPLATES.map(tpl=>{

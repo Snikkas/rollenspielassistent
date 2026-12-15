@@ -33,7 +33,7 @@ export function getStatusEffValues(k,sheet=S){
   const autoStat=hasStat?((def.hasIniChoice?(Math.abs(def.baseStat)*iniDir):def.baseStat)*stacks):0;
   const hasStatOvr=hasStat&&st.statOvr!==undefined&&st.statOvr!==null&&String(st.statOvr).trim()!=='';
   const effStat=hasStat?(hasStatOvr?toInt(st.statOvr,autoStat):autoStat):0;
-  const hasAdv=Array.isArray(def.attrs)&&def.attrs.length>0&&toInt(def.baseAdv,0)>0;
+  const hasAdv=(Boolean(def.allTestsAdv)||(Array.isArray(def.attrs)&&def.attrs.length>0))&&toInt(def.baseAdv,0)>0;
   const autoAdv=hasAdv?(def.baseAdv*stacks):0;
   const hasAdvOvr=hasAdv&&st.advOvr!==undefined&&st.advOvr!==null&&String(st.advOvr).trim()!=='';
   const effAdv=hasAdv?Math.max(0,hasAdvOvr?toInt(st.advOvr,autoAdv):autoAdv):0;
@@ -1098,7 +1098,18 @@ export function calcActiveMods(sheet=S){
         M.src.ini.push({val:v.effStat,name:srcNm,kind:'Statuseffekt'});
       }
     }
-    if(v.effAdv>0&&Array.isArray(def.attrs)&&def.attrs.length){
+    if(v.effAdv>0&&def.allTestsAdv){
+      M.advDis.push({
+        raw:`${fmtSign(v.effAdv)} ${def.isPos?'Vorteil':'Nachteil'} (alle Tests)`,
+        val:v.effAdv,
+        kind:def.isPos?'adv':'dis',
+        scope:'all',
+        attrKey:'',
+        label:'alle Tests',
+        srcName:srcNm,
+        srcKind:'Statuseffekt'
+      });
+    }else if(v.effAdv>0&&Array.isArray(def.attrs)&&def.attrs.length){
       def.attrs.forEach(ak=>{
         M.advDis.push({
           raw:`${fmtSign(v.effAdv)} ${def.isPos?'Vorteil':'Nachteil'} (${ak})`,
@@ -2977,28 +2988,36 @@ export const hasMlpRegenOvr=(sheet=S)=>sheet.secondary.mlpRegenOvr!==undefined&&
 export const getLpRegen=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return hasLpRegenOvr(sheet)?Math.max(0,toInt(sheet.secondary.lpRegenOvr,getLpRegenAuto(mods,sheet))):getLpRegenAuto(mods,sheet);};
 export const getMlpRegen=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return hasMlpRegenOvr(sheet)?Math.max(0,toInt(sheet.secondary.mlpRegenOvr,getMlpRegenAuto(mods,sheet))):getMlpRegenAuto(mods,sheet);};
 export function performSimpleRest(){
+  const endedBefore=hooks.tickRestEvents?.('pauseStart')||[];
+  invalidateModsCache(S);
   const M=calcActiveMods(), apInfo=getEffectivePoolCap('ap',M), mapInfo=getEffectivePoolCap('map',M);
   const apCap=apInfo.effMax, mapCap=mapInfo.effMax;
   if(toInt(S.secondary.apCurrent,apCap)<apCap) S.secondary.apCurrent=apCap;
   if(toInt(S.secondary.mapCurrent,mapCap)<mapCap) S.secondary.mapCurrent=mapCap;
+  const endedAfter=hooks.tickRestEvents?.('pauseEnd')||[];
+  invalidateModsCache(S);
   const resNotes=[];
   if(apInfo.reserved>0) resNotes.push(`−${apInfo.reserved} AP`);
   if(mapInfo.reserved>0) resNotes.push(`−${mapInfo.reserved} mAP`);
   const resTxt=resNotes.length?` (🔒 reserviert: ${resNotes.join(', ')})`:'';
-  logChron(`🔥 Pause: AP (${S.secondary.apCurrent}/${apCap}${apInfo.reserved?` von ${apInfo.fullMax}`:''}) und mAP (${S.secondary.mapCurrent}/${mapCap}${mapInfo.reserved?` von ${mapInfo.fullMax}`:''}) wiederhergestellt${resTxt}.`);
-  hooks.tickRestEvents?.('pause');
+  const fxParts=[];
+  if(endedBefore.length) fxParts.push(`vor Pause beendet: ${endedBefore.join(', ')}`);
+  if(endedAfter.length) fxParts.push(`nach Pause beendet: ${endedAfter.join(', ')}`);
+  const fxTxt=fxParts.length?` • ⏱ ${fxParts.join(' | ')}`:'';
+  logChron(`🔥 Pause: AP (${S.secondary.apCurrent}/${apCap}${apInfo.reserved?` von ${apInfo.fullMax}`:''}) und mAP (${S.secondary.mapCurrent}/${mapCap}${mapInfo.reserved?` von ${mapInfo.fullMax}`:''}) wiederhergestellt${resTxt}${fxTxt}.`);
   hooks.noteCharRest?.('pause');
   save(); hooks.renderHeader?.(); hooks.renderMain?.();
-  toast(`🔥 Pause: AP (${S.secondary.apCurrent}) & mAP (${S.secondary.mapCurrent}) wiederhergestellt${resTxt}!`);
+  toast(`🔥 Pause: AP (${S.secondary.apCurrent}) & mAP (${S.secondary.mapCurrent}) wiederhergestellt${resTxt}${fxTxt}!`);
 }
 export function performFullRest(){
+  const endedBefore=hooks.tickRestEvents?.('restStart')||[];
+  invalidateModsCache(S);
   const preM=calcActiveMods();
   const blockLpByStatus=Array.isArray(preM.blockRestLp)&&preM.blockRestLp.length>0?preM.blockRestLp:[];
   const blockMlpByStatus=Array.isArray(preM.blockRestMlp)&&preM.blockRestMlp.length>0?preM.blockRestMlp:[];
-  hooks.tickRestEvents?.('rest');
-  hooks.noteCharRest?.('rest');
   if(S.burned&&typeof S.burned==='object') S.burned={};
   if(S.burnedWhy&&typeof S.burnedWhy==='object') S.burnedWhy={};
+  invalidateModsCache(S);
   const M=calcActiveMods(), lpReg=getLpRegen(M), mlpReg=getMlpRegen(M);
   const lpHeal=blockLpByStatus.length?0:lpReg, mlpHeal=blockMlpByStatus.length?0:mlpReg;
   const lpInfo=getEffectivePoolCap('lp',M), mlpInfo=getEffectivePoolCap('mlp',M), apInfo=getEffectivePoolCap('ap',M), mapInfo=getEffectivePoolCap('map',M);
@@ -3026,12 +3045,19 @@ export function performFullRest(){
   }
   if(toInt(S.secondary.apCurrent,apCap)<apCap) S.secondary.apCurrent=apCap;
   if(toInt(S.secondary.mapCurrent,mapCap)<mapCap) S.secondary.mapCurrent=mapCap;
+  const endedAfter=hooks.tickRestEvents?.('restEnd')||[];
+  invalidateModsCache(S);
+  hooks.noteCharRest?.('rest');
   const resNotes=[];
   if(lpInfo.reserved>0) resNotes.push(`−${lpInfo.reserved} LP`);
   if(mlpInfo.reserved>0) resNotes.push(`−${mlpInfo.reserved} mLP`);
   if(apInfo.reserved>0) resNotes.push(`−${apInfo.reserved} AP`);
   if(mapInfo.reserved>0) resNotes.push(`−${mapInfo.reserved} mAP`);
   const resTxt=resNotes.length?` (🔒 blockiert: ${resNotes.join(', ')})`:'';
+  const fxParts=[];
+  if(endedBefore.length) fxParts.push(`vor Rast beendet: ${endedBefore.join(', ')}`);
+  if(endedAfter.length) fxParts.push(`nach Rast beendet: ${endedAfter.join(', ')}`);
+  const fxTxt=fxParts.length?` • ⏱ ${fxParts.join(' | ')}`:'';
   const unruheStatusTxt=unruheStacksAfter>0
     ?`Unruhe ${unruheStacksBefore}× → ${unruheStacksAfter}×`
     :`Unruhe (${unruheStacksBefore}×) vollständig abgebaut`;
@@ -3043,11 +3069,11 @@ export function performFullRest(){
     :(blockMlpByStatus.length
       ?`keine mLP-Regeneration (${blockMlpByStatus.join(', ')}; ${S.secondary.mlpCurrent}/${mlpCap})`
       :`+${mlpHeal} mLP (${mlpReg} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''})`);
-  logChron(`🌙 Erholsame Rast: ${lpLogPart}, ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}.`);
+  logChron(`🌙 Erholsame Rast: ${lpLogPart}, ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}${fxTxt}.`);
   save(); hooks.renderHeader?.(); hooks.renderMain?.();
   toast(hasUnruhe
-    ?`🌙 Erholsame Rast (${unruheStatusTxt}): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}!`
-    :`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}!`);
+    ?`🌙 Erholsame Rast (${unruheStatusTxt}): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}${fxTxt}!`
+    :`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}${fxTxt}!`);
 }
 export const getIniBase=(sheet=S)=>getAttrBase('WA',sheet)-getAttrBase('IN',sheet)+toInt(sheet.secondary.iniMod);
 export const getIniTot=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return getAttrTot('WA',mods,sheet)-getAttrTot('IN',mods,sheet)+toInt(sheet.secondary.iniMod)+mods.ini;};

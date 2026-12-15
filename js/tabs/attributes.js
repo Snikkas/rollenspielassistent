@@ -13,7 +13,7 @@ import {
 import {
   renderRtfToolbarHtml
 } from '../notes.js';
-import { renderActiveFxStrip, getStatusActiveTimer, fxLeftLabel, evalCustomStatusMaxStacks, needsDeployPrompt } from '../fx.js';
+import { renderActiveFxStrip, getStatusActiveTimer, fxLeftLabel, evalCustomStatusMaxStacks, needsDeployPrompt, normStatusDurType } from '../fx.js';
 import {
   getTabLayout, isWidgetCompact, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid, parseDashboardPinId, isDashboardGroupId, getValidGroupEntries, inferDashboardGroupTitle
 } from '../widgets.js';
@@ -45,6 +45,23 @@ export function isTab1SecCollapsed(key){
   return false;
 }
 
+function renderInlineStatusTimerSelect(statusKey, timerFx){
+  const curMode=timerFx?normStatusDurType(timerFx.mode):'manual';
+  const presets=[
+    ['manual','⏱ ∞ (manuell)'],
+    ['pauseStart','🔥 Anfang Pause'],
+    ['pauseEnd','🔥 Ende Pause'],
+    ['restStart','🌙 Anfang Rast'],
+    ['restEnd','🌙 Ende Rast'],
+    ['phaseEnd','🌅 Phasenende'],
+    ['turnEnd','⏹ Zugende (1)'],
+    ['nextOwnTurn','⏭ Nächster Zug']
+  ];
+  const hasCur=presets.some(([k])=>k===curMode);
+  const extraOpt=(timerFx&&!hasCur)?`<option value="__keep__" selected>⏱ ${esc(fxLeftLabel(timerFx))}</option>`:'';
+  return `<select data-st-timer="${esc(statusKey)}" aria-label="Laufzeit festlegen" data-tip="Laufzeit dieses Statuseffekts direkt anpassen (z. B. bis Anfang/Ende Pause oder Erholsame Rast)" class="inp !py-0.5 !px-1.5 text-[11px] font-bold max-w-[148px] shrink-0 ${timerFx?'border-sky-400/60 bg-sky-500/15 text-sky-200':'opacity-80'}">${extraOpt}${presets.map(([k,l])=>`<option value="${k}" ${hasCur&&curMode===k?'selected':''}>${l}</option>`).join('')}</select>`;
+}
+
 export function renderStatusEffectCard(def){
   const v=getStatusEffValues(def.k), ac=S.attrColors?.[def.group]||'#38bdf8';
   const isPos=def.isPos, on=v.active;
@@ -64,6 +81,7 @@ export function renderStatusEffectCard(def){
           ${on&&v.stacks>1?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}×</span>`:''}
         </button>
         ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}<button type="button" data-action="detach-status-timer" data-key="${def.k}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="ml-0.5 hover:text-amber-300 cursor-pointer">📌</button></span>`:''}
+        ${on?renderInlineStatusTimerSelect(def.k,timerFx):''}
         <div class="flex items-center gap-1 shrink-0">
           ${def.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">${ak}</span>`).join('')}
         </div>
@@ -280,31 +298,36 @@ export function renderReservationsSection(){
 export function renderExtendedStatusEffectCard(def){
   const v=getStatusEffValues(def.k);
   const ac=def.accent||S.attrColors?.[def.group]||'#818cf8';
-  const on=v.active;
+  const on=v.active, isPos=Boolean(def.isPos);
   const timerFx=on?getStatusActiveTimer(def.k):null;
   const isStackable=def.stackable!==false;
-  const hasAdv=Array.isArray(def.attrs)&&def.attrs.length>0&&toInt(def.baseAdv,0)>0;
-  const advSummary=hasAdv?`+${v.effAdv} ${def.isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`:(def.summaryBadge||'');
-  const bdrCls=on?'border-rose-500/70 bg-rose-500/10 ring-1 ring-rose-400/30':'bdr-line opacity-90 hover:opacity-100';
+  const hasAdv=(Boolean(def.allTestsAdv)||(Array.isArray(def.attrs)&&def.attrs.length>0))&&toInt(def.baseAdv,0)>0;
+  const scopeTxt=def.allTestsAdv?'alle Tests':(def.attrs||[]).join('/');
+  const advSummary=hasAdv?`+${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${scopeTxt})`:(def.summaryBadge||'');
+  const bdrCls=on?(isPos?'border-emerald-500/70 bg-emerald-500/10 ring-1 ring-emerald-400/30':'border-rose-500/70 bg-rose-500/10 ring-1 ring-rose-400/30'):'bdr-line opacity-90 hover:opacity-100';
+  const btnOnCls=isPos?'btn-ok':'bg-rose-600 text-white border-rose-500';
+  const sumOnCls=isPos?'bg-emerald-500/20 text-emerald-200 border-emerald-500/45':'bg-rose-500/20 text-rose-200 border-rose-500/45';
   const isEnabledInSheet=getEnabledOptionalStatusKeys(S).includes(def.k);
   return `<div id="stCard_${def.k}" class="subcard p-2.5 sm:p-3 flex flex-col justify-between gap-2 border transition-all min-w-0 ${bdrCls}" style="border-left:4px solid ${esc(ac)}">
     <div class="space-y-2 min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-          <button type="button" data-action="toggle-status-eff" data-key="${def.k}" data-tip="${esc(def.desc+'\nKlicken zum '+(on?'Deaktivieren':'Aktivieren'))}" class="btn py-1.5 sm:py-1 px-2.5 text-xs font-black shrink-0 min-h-[36px] sm:min-h-0 ${on?'bg-rose-600 text-white border-rose-500':''}">
+          <button type="button" data-action="toggle-status-eff" data-key="${def.k}" data-tip="${esc(def.desc+'\nKlicken zum '+(on?'Deaktivieren':'Aktivieren'))}" class="btn py-1.5 sm:py-1 px-2.5 text-xs font-black shrink-0 min-h-[36px] sm:min-h-0 ${on?btnOnCls:''}">
             <span>${on?'☑':'☐'}</span>
             ${renderSystemIconHtml('status_' + def.k, 'w-4 h-4')}
             <span>${esc(def.name)}</span>
             ${isStackable&&on&&v.stacks>1?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}×</span>`:''}
           </button>
           ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}<button type="button" data-action="detach-status-timer" data-key="${def.k}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="ml-0.5 hover:text-amber-300 cursor-pointer">📌</button></span>`:''}
+          ${on?renderInlineStatusTimerSelect(def.k,timerFx):''}
         </div>
         <div class="flex items-center gap-1 shrink-0">
+          ${def.allTestsAdv?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">Alle Tests</span>`:''}
           ${(def.attrs&&def.attrs.length)?def.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">${ak}</span>`).join(''):''}
           ${isEnabledInSheet?`<button type="button" data-action="toggle-opt-status" data-key="${def.k}" data-tip="Optionalen Statuseffekt „${esc(def.name)}“ aus diesem Charakterbogen entfernen (über „+ Statuseffekt“ jederzeit wieder hinzufügbar)" class="btn w-7 h-7 p-0 text-[11px] hover:text-rose-400">🗑️</button>`:`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold border border-amber-400/45 bg-amber-500/15 text-amber-200" data-tip="Temporär eingeblendet, da dieser Effekt gerade aktiv ist">Aktiv</span>`}
         </div>
       </div>
-      ${advSummary?`<div><span id="stSumBadge_${def.k}" class="inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] font-extrabold max-w-full break-words whitespace-normal leading-snug ${on?'bg-rose-500/20 text-rose-200 border-rose-500/45':'bg-black/20 bdr-line t-mut'}">${esc(advSummary)}</span></div>`:''}
+      ${advSummary?`<div><span id="stSumBadge_${def.k}" class="inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] font-extrabold max-w-full break-words whitespace-normal leading-snug ${on?sumOnCls:'bg-black/20 bdr-line t-mut'}">${esc(advSummary)}</span></div>`:''}
       <p class="text-[11px] leading-relaxed t-mut break-words">${esc(def.desc)}</p>
     </div>
     ${isStackable?`<div class="flex items-center gap-1 flex-wrap pt-1.5 border-t border-white/10 text-[11px] tabular min-w-0">
@@ -315,9 +338,9 @@ export function renderExtendedStatusEffectCard(def){
       <input id="stStackInp_${def.k}" data-st-stacks="${def.k}" type="text" inputmode="numeric" value="${v.stacks}" data-tip="Stapel-Anzahl direkt eingeben" class="inp w-14 md:w-10 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px]"/>
     </div>`:''}
     ${hasAdv?`<div class="flex flex-wrap items-center justify-end gap-2 pt-1.5 border-t border-white/10 text-[11px] tabular">
-      <label class="inline-flex items-center gap-1" data-tip="Manueller Overwrite für Nachteile auf ${def.attrs.join(', ')} (Standard: +${v.autoAdv})">
-        <span class="font-bold text-rose-400">Nacht.:</span>
-        <input id="stAdvOvr_${def.k}" data-st-ovr="${def.k}:adv" type="text" inputmode="numeric" value="+${v.effAdv}" class="inp w-16 md:w-12 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px] ${v.hasAdvOvr?'!border-amber-400 text-amber-300':'text-rose-300'}"/>
+      <label class="inline-flex items-center gap-1" data-tip="Manueller Overwrite für ${isPos?'Vorteile':'Nachteile'} auf ${scopeTxt} (Standard: +${v.autoAdv})">
+        <span class="font-bold ${isPos?'text-emerald-400':'text-rose-400'}">${isPos?'Vort.':'Nacht.'}:</span>
+        <input id="stAdvOvr_${def.k}" data-st-ovr="${def.k}:adv" type="text" inputmode="numeric" value="+${v.effAdv}" class="inp w-16 md:w-12 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px] ${v.hasAdvOvr?'!border-amber-400 text-amber-300':(isPos?'text-emerald-300':'text-rose-300')}"/>
         <button type="button" id="stAdvRst_${def.k}" data-action="reset-status-ovr" data-key="${def.k}" data-field="adv" data-tip="Manueller Overwrite aktiv – Klicken für Standard (+${v.autoAdv})" class="text-[10px] font-black text-amber-400 hover:underline ${v.hasAdvOvr?'':'hidden'}">(+${v.autoAdv})</button>
       </label>
     </div>`:''}
@@ -341,7 +364,7 @@ export function fmtCustomStatusModuleSummary(mod){
     return `💥 ${dirLbl} ${pLbl} ${fmtSign(toInt(mod.val,0))}${mod.perStack!==false?' /Stapel':''}${mod.dmgTypes?` (${mod.dmgTypes})`:''}`;
   }
   if(mod.type==='trigger'){
-    const evMap={turnStart:'Zugbeginn',turnEnd:'Zugende',phaseStart:'Phasenbeginn',phaseEnd:'Phasenende',pause:'Pause',rest:'Rast',attack:'Angriff',damaged:'Schaden',expire:'Ablauf'};
+    const evMap={turnStart:'Zugbeginn',turnEnd:'Zugende',phaseStart:'Phasenbeginn',phaseEnd:'Phasenende',pause:'Pause',pauseStart:'Anfang Pause',pauseEnd:'Ende Pause',rest:'Rast',restStart:'Anfang Rast',restEnd:'Ende Rast',attack:'Angriff',damaged:'Schaden',expire:'Ablauf'};
     let actTxt='';
     if(mod.action==='heal'){
       actTxt=mod.res==='lp_mlp_regen'?'💚 LP & mLP Regen':`💚 +${mod.expr||mod.delta} ${getResLabel(mod.res||'lp')}`;
@@ -393,6 +416,7 @@ export function renderCustomStatusCard(def,idx,total,M){
             ${isStackable&&on?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}${maxSt!==null?`/${maxSt}`:'×'}</span>`:''}
           </button>
           ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}<button type="button" data-action="detach-status-timer" data-key="${esc(def.k)}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="ml-0.5 hover:text-amber-300 cursor-pointer">📌</button></span>`:''}
+          ${on?renderInlineStatusTimerSelect(def.k,timerFx):''}
           <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${def.polarity==='pos'?'border-emerald-400/45 bg-emerald-500/15 text-emerald-300':def.polarity==='neutral'?'border-sky-400/45 bg-sky-500/15 text-sky-300':'border-rose-400/45 bg-rose-500/15 text-rose-300'}">${polTag}</span>
           ${def.isResource?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border border-cyan-400/50 bg-cyan-500/15 text-cyan-200" data-tip="Als Kraft-Ressource nutzbar (z. B. bei den Kosten einer Kraft/eines Augments auswählbar)">🌀 Ressource</span>`:''}
           ${paused?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border border-amber-400/60 bg-amber-500/20 text-amber-200">⏸ Regeln pausiert</span>`:''}
