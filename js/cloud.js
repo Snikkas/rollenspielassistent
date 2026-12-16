@@ -397,6 +397,45 @@ function recordTrashOverride(charId,status,item=null){
   if(!cid) return;
   recentTrashOverrides.set(cid,{status,item:item?clone(item):null,tsMs:Date.now()});
 }
+const STATUS_LIVE_OVERRIDE_TTL_MS=12000;
+const recentStatusOverrides=new Map();
+function statusListSig(arr){
+  if(!Array.isArray(arr)||!arr.length) return '';
+  return arr
+    .filter(x=>x&&x.k)
+    .map(x=>`${String(x.k)}:${Math.max(1,toInt(x.stacks,1))}:${String(x.name||'')}:${String(x.icon||'')}`)
+    .sort()
+    .join('|');
+}
+function pruneStatusOverrides(){
+  const now=Date.now();
+  for(const [k,v] of recentStatusOverrides.entries()){
+    if(!v||now-toInt(v.tsMs,0)>STATUS_LIVE_OVERRIDE_TTL_MS) recentStatusOverrides.delete(k);
+  }
+}
+export function recordLiveStatusOverride(charId,activeStatuses,tsMs=Date.now()){
+  const cid=String(charId||'').trim();
+  if(!cid||!Array.isArray(activeStatuses)) return false;
+  const ts=toInt(tsMs,Date.now())||Date.now();
+  const prev=recentStatusOverrides.get(cid);
+  if(prev&&ts<toInt(prev.tsMs,0)) return false;
+  const copy=clone(activeStatuses);
+  recentStatusOverrides.set(cid,{activeStatuses:copy,sig:statusListSig(copy),tsMs:ts});
+  const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
+  if(li) li.activeStatuses=copy;
+  return true;
+}
+export function getLiveStatusOverride(charId){
+  const cid=String(charId||'').trim();
+  if(!cid) return null;
+  const ov=recentStatusOverrides.get(cid);
+  if(!ov) return null;
+  if(Date.now()-toInt(ov.tsMs,0)>STATUS_LIVE_OVERRIDE_TTL_MS){
+    recentStatusOverrides.delete(cid);
+    return null;
+  }
+  return ov.activeStatuses;
+}
 function normalizeLobbySummaryItem(rawItem,validCampIds){
   if(!rawItem||typeof rawItem!=='object'||!rawItem.id) return null;
   const ch=clone(rawItem);
@@ -663,8 +702,7 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
   if(rawObj.type==='status_live'){
     const cid=String(rawObj.charId||'').trim();
     if(cid&&Array.isArray(rawObj.activeStatuses)){
-      const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
-      if(li) li.activeStatuses=rawObj.activeStatuses;
+      recordLiveStatusOverride(cid,rawObj.activeStatuses,toInt(rawObj.tsMs,Date.now()));
       emitLiveMap(rawObj);
     }
     return;
@@ -693,6 +731,9 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
         }
         if(Array.isArray(rawObj.activeStatuses)) li.activeStatuses=rawObj.activeStatuses;
         if(rawObj.updatedAt) li.updatedAt=rawObj.updatedAt;
+      }
+      if(Array.isArray(rawObj.activeStatuses)){
+        recordLiveStatusOverride(cid,rawObj.activeStatuses,toInt(rawObj.tsMs,Date.now()));
       }
       const hit=foreignSheetCache.get(cid);
       if(hit&&hit.sheet&&hit.sheet.secondary){
@@ -828,11 +869,13 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
     if(!cid) return;
     const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
     if(Array.isArray(rawObj.activeStatuses)){
+      const ts=toInt(rawObj.tsMs,Date.now());
+      recordLiveStatusOverride(cid,rawObj.activeStatuses,ts);
       if(li){
         li.activeStatuses=rawObj.activeStatuses;
         if(rawObj.updatedAt) li.updatedAt=rawObj.updatedAt;
       }
-      emitLiveMap({ type:'status_live', charId:cid, activeStatuses:rawObj.activeStatuses });
+      emitLiveMap({ type:'status_live', charId:cid, activeStatuses:rawObj.activeStatuses, tsMs:ts, senderTabId:rawObj.senderTabId });
     }
     if(rawObj.secondary&&typeof rawObj.secondary==='object'){
       if(li){
@@ -1303,11 +1346,15 @@ export function initLiveDiceChannel(){
   if(!liveFocusListenersBound&&typeof document!=='undefined'){
     liveFocusListenersBound=true;
     document.addEventListener('visibilitychange',()=>{
-      if(!document.hidden){
-        connectSSE(false);
-        syncCloudRegistry(false);
-        refreshOpenSheetLiveState(false);
+      if(document.hidden){
+        if(CLOUD_SYNC.dirty&&!CLOUD.viewingRemote&&UI.sheetLoaded&&!UI.inLobby&&canWriteCurrentSheetToCloud()){
+          sendKeepaliveSnapshot();
+        }
+        return;
       }
+      refreshOpenSheetLiveState(false);
+      connectSSE(false);
+      syncCloudRegistry(false);
     });
     window.addEventListener('online',()=>{
       connectSSE(true);
@@ -2371,6 +2418,7 @@ async function fetchLobbyListJob(silent=false){
     if(!CLOUD.registry.enemyMeta||typeof CLOUD.registry.enemyMeta!=='object') CLOUD.registry.enemyMeta={};
     if(!Array.isArray(CLOUD.registry.deletedCharIds)) CLOUD.registry.deletedCharIds=[];
     pruneTrashOverrides();
+    pruneStatusOverrides();
     const delSet=new Set(CLOUD.registry.deletedCharIds);
     const rawItems=(Array.isArray(data)?data:[]).filter(ch=>ch&&ch.id!==REGISTRY_ID&&ch.name!=='__REGISTRY__'&&ch.id!==LIBRARY_ID&&ch.name!=='__POWER_LIBRARY__'&&ch.id!==PATCHNOTES_ID&&ch.name!=='__PATCHNOTES__'&&ch.id!==FEEDBACK_ID&&ch.name!=='__FEEDBACK__'&&ch.id!==ICON_STORE_ID&&ch.name!=='__CUSTOM_ICONS__'&&!delSet.has(ch.id));
     const serverIds=new Set(rawItems.map(ch=>ch.id));
@@ -2387,6 +2435,14 @@ async function fetchLobbyListJob(silent=false){
     filteredItems.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'de'));
     CLOUD.list=filteredItems;
     CLOUD.list.forEach(ch=>{
+      const stOv=recentStatusOverrides.get(ch.id);
+      if(stOv){
+        if(statusListSig(ch.activeStatuses)===stOv.sig){
+          recentStatusOverrides.delete(ch.id);
+        }else{
+          ch.activeStatuses=clone(stOv.activeStatuses);
+        }
+      }
       if(ch.owner&&CLOUD.registry.claims[ch.id]===undefined) CLOUD.registry.claims[ch.id]=ch.owner;
       if(CLOUD.registry.charCampaigns[ch.id]===undefined){
         CLOUD.registry.charCampaigns[ch.id]=String(ch.campaignId||ch._summary?.campaignId||'default').trim()||'default';
@@ -2744,15 +2800,26 @@ export function buildCloudPushSnapshot(opts={}){
   const byteSize=(typeof Blob!=='undefined')?new Blob([bodyJson]).size:(bodyJson.length*2);
   return {blocked:false,charId:S.charId,charName:S.profile.name||(isEnemy?'Gegner':'Charakter'),metaSig,needRegistryPush,bodyJson,byteSize};
 }
+let _quickStatusPushTimer=null;
 export function broadcastSheetStatuses(sheet=S){
   const cid=String(sheet?.charId||'').trim();
   if(!cid) return;
   const activeStatuses=getSheetActiveStatuses(sheet);
-  const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
-  if(li) li.activeStatuses=activeStatuses;
-  const ev={type:'status_live',charId:cid,activeStatuses,senderTabId:LIVE_TAB_ID,tsMs:Date.now()};
+  const tsMs=Date.now();
+  recordLiveStatusOverride(cid,activeStatuses,tsMs);
+  const ev={type:'status_live',charId:cid,activeStatuses,senderTabId:LIVE_TAB_ID,tsMs};
   sendLiveBroadcast(ev);
   emitLiveMap(ev);
+  if(sheet===S&&!CLOUD.viewingRemote&&UI.sheetLoaded&&!UI.inLobby&&canWriteCurrentSheetToCloud()){
+    clearTimeout(_quickStatusPushTimer);
+    _quickStatusPushTimer=setTimeout(()=>{
+      _quickStatusPushTimer=null;
+      if(CLOUD.viewingRemote||!UI.sheetLoaded||UI.inLobby||S?.charId!==cid||!canWriteCurrentSheetToCloud()) return;
+      if(typeof navigator!=='undefined'&&navigator.onLine===false) return;
+      if(CLOUD_SYNC.inFlight){ CLOUD_SYNC.dirty=true; return; }
+      pushToCloud(true,{fromDebounce:true});
+    },150);
+  }
 }
 export function sendKeepaliveSnapshot(){
   if(CLOUD.viewingRemote||!canWriteCurrentSheetToCloud()) return false;
@@ -3276,7 +3343,9 @@ export async function applyCloudStatusOps(charId,ops=[],meta={}){
     }else if(UI.inLobby){
       hooks.renderMain?.();
     }
-    emitLiveMap({ type:'status_live', charId:id, activeStatuses });
+    const nowMs=Date.now();
+    recordLiveStatusOverride(id,activeStatuses,nowMs);
+    emitLiveMap({ type:'status_live', charId:id, activeStatuses, senderTabId:LIVE_TAB_ID, tsMs:nowMs });
     if(secOut){
       emitLiveMap({ type:'resource_live', charId:id, secondary:secOut, activeStatuses });
     }

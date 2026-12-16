@@ -22,7 +22,7 @@ import {
   noteRollStats, noteDamageDealt, noteDamageTaken, noteCharRest
 } from './account.js';
 import {
-  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, focusDualWieldOutcome, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
+  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, focusDualWieldOutcome, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, refreshMultiOppThresholdBadges, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents, getSelectedMultiOppIds, getMultiOppConfig, ensureMultiOppConfig, updateMultiOppConfig, setAllMultiOppConfigs, resetMultiOppConfigs
 } from './dice.js';
 import {
   renderDuelBanner
@@ -380,7 +380,7 @@ function syncLiveCalculations(deferSave=false){
   if(D.open){
     const ae=document.activeElement, inDice=Boolean(ae&&ae.closest&&ae.closest('#diceMount'));
     if(!inDice){renderDice();}
-    else{const dT=calcThreshold();if($('diceAdvDisBox'))$('diceAdvDisBox').innerHTML=buildAdvDisInnerHtml(dT);if($('diceThBox'))$('diceThBox').innerHTML=buildThresholdInnerHtml(dT);}
+    else{const dT=calcThreshold();if($('diceAdvDisBox'))$('diceAdvDisBox').innerHTML=buildAdvDisInnerHtml(dT);if($('diceThBox'))$('diceThBox').innerHTML=buildThresholdInnerHtml(dT);refreshMultiOppThresholdBadges();}
   }
   syncOwnCharToInitiative();
   if(deferSave) saveSoon(); else save();
@@ -724,7 +724,7 @@ document.addEventListener('click',async e=>{
         withPoolSync(()=>{ S.statusEffects[k].active=false; S.statusEffects[k].failCount=0; });
         detachStatusTimer(k,S);
       }
-      invalidateModsCache(); syncDiceFromSheet(); renderMain(); renderHeader(); if(UI.modal==='customStatusTemplates') renderModal(); if(D.open) renderDice(); save();
+      invalidateModsCache(); syncDiceFromSheet(); renderMain(); renderHeader(); if(UI.modal==='customStatusTemplates') renderModal(); if(D.open) renderDice(); broadcastSheetStatuses(S); save();
       toast(!cur?`✓ Vorlage „${def?.name||k}“ zum Charakterbogen hinzugefügt!`:`Vorlage „${def?.name||k}“ aus diesem Bogen entfernt.`);
       break;
     }
@@ -1514,6 +1514,7 @@ document.addEventListener('click',async e=>{
       UI.statusExtOpen=true;
       invalidateModsCache();
       renderAll();
+      broadcastSheetStatuses(S);
       toast(`✓ Statuseffekt „${def.name}“ gespeichert!`);
       break;
     }
@@ -4271,7 +4272,7 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'spend-leidenschaft-roll': spendLeidenschaftOnRoll(toInt(el.dataset.idx, 0)); break;
-    case 'reset-dice': resetCombatState(); setD({...DICE_DEF,sitActive:{},oppSitActive:{},open:true,docked:D.docked,floating:D.floating,maximized:D.maximized,x:D.x,y:D.y,w:D.w,h:D.h,z:D.z}); if(isLobbyNeutralDice()) resetDiceToLobbyNeutral(); UI.lastRollHtml=''; UI.lastRollPassion=null; UI.lastBlockBaseHtml=''; UI.lastBlockFollowRes=null; UI.lastSecretRollId=''; renderDice(); updateLobbyLiveDiceDOM(); break;
+    case 'reset-dice': resetCombatState(); setD({...DICE_DEF,sitActive:{},oppSitActive:{},oppCharIds:[],oppMultiConfigs:{},oppMultiExpanded:{},open:true,docked:D.docked,floating:D.floating,maximized:D.maximized,x:D.x,y:D.y,w:D.w,h:D.h,z:D.z}); if(isLobbyNeutralDice()) resetDiceToLobbyNeutral(); UI.lastRollHtml=''; UI.lastRollPassion=null; UI.lastBlockBaseHtml=''; UI.lastBlockFollowRes=null; UI.lastSecretRollId=''; renderDice(); updateLobbyLiveDiceDOM(); break;
     case 'toggle-cnotes': {
       if(CN.open&&isWinOccluded('cnotes')){bringWinToFront('cnotes');}
       else CN.open=!CN.open;
@@ -4697,8 +4698,19 @@ document.addEventListener('click',async e=>{
       D.dMode=m; applyDiceAutoAdvDis(false); renderDice(); break;
     }
     case 'refresh-dice-opp': {
-      if(D.oppCharId){fetchForeignCharacterSheet(D.oppCharId,{force:true,silent:false});renderDice();}
-      else{fetchLobbyList(true).then(()=>{if(D.dMode==='character')activateVsCharMode();});}
+      if(D.oppMultiMode){
+        const ids=getSelectedMultiOppIds();
+        if(ids.length){
+          ids.forEach(cid=>fetchForeignCharacterSheet(cid,{force:true,silent:true}));
+          renderDice();
+        }else{
+          fetchLobbyList(true).then(()=>{if(D.open)renderDice();});
+        }
+      }else if(D.oppCharId){
+        fetchForeignCharacterSheet(D.oppCharId,{force:true,silent:false});renderDice();
+      }else{
+        fetchLobbyList(true).then(()=>{if(D.dMode==='character')activateVsCharMode();});
+      }
       break;
     }
     case 'dice-opp-kind': {D.oppKind=el.dataset.kind||'preset';D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();break;}
@@ -4904,8 +4916,16 @@ document.addEventListener('click',async e=>{
         D.dMode='character';
         if(!Array.isArray(D.oppCharIds)) D.oppCharIds=[];
         if(!D.oppCharIds.length&&D.oppCharId) D.oppCharIds=[D.oppCharId];
-        D.oppCharIds.forEach(cid=>fetchForeignCharacterSheet(cid,{force:false,silent:true}));
+        D.oppCharIds.forEach(cid=>{
+          ensureMultiOppConfig(cid);
+          fetchForeignCharacterSheet(cid,{force:false,silent:true});
+        });
+      }else{
+        const ids=getSelectedMultiOppIds();
+        if(!D.oppCharId&&ids.length) D.oppCharId=ids[0];
+        if(D.oppCharId) fetchForeignCharacterSheet(D.oppCharId,{force:false,silent:true});
       }
+      applyDiceAutoAdvDis(false);
       renderDice();
       break;
     }
@@ -4915,7 +4935,11 @@ document.addEventListener('click',async e=>{
         if(!Array.isArray(D.oppCharIds)) D.oppCharIds=[];
         const idx=D.oppCharIds.indexOf(cid);
         if(idx>=0) D.oppCharIds.splice(idx,1);
-        else { D.oppCharIds.push(cid); fetchForeignCharacterSheet(cid,{force:false,silent:true}); }
+        else {
+          D.oppCharIds.push(cid);
+          ensureMultiOppConfig(cid);
+          fetchForeignCharacterSheet(cid,{force:false,silent:true});
+        }
         renderDice();
       }
       break;
@@ -4925,17 +4949,143 @@ document.addEventListener('click',async e=>{
       if(pr==='enemies'){
         const ens=getCampaignOpponents().filter(o=>o.isEnemy).map(o=>o.id);
         D.oppCharIds=ens;
-        ens.forEach(cid=>fetchForeignCharacterSheet(cid,{force:false,silent:true}));
+        ens.forEach(cid=>{
+          ensureMultiOppConfig(cid);
+          fetchForeignCharacterSheet(cid,{force:false,silent:true});
+        });
       }else{
         D.oppCharIds=[];
       }
       renderDice();
       break;
     }
+    case 'dice-multi-remove': {
+      const cid=String(el.dataset.cid||'').trim();
+      if(cid&&Array.isArray(D.oppCharIds)){
+        D.oppCharIds=D.oppCharIds.filter(x=>x!==cid);
+        renderDice();
+      }
+      break;
+    }
+    case 'dice-multi-toggle-expand': {
+      const cid=String(el.dataset.cid||'').trim();
+      if(cid){
+        if(!D.oppMultiExpanded||typeof D.oppMultiExpanded!=='object') D.oppMultiExpanded={};
+        const cfg=getMultiOppConfig(cid);
+        const autoOpen=(cfg.oppKind==='attr'||cfg.oppKind==='skill'||cfg.oppKind==='manual');
+        const curOpen=D.oppMultiExpanded[cid]!==undefined?Boolean(D.oppMultiExpanded[cid]):autoOpen;
+        D.oppMultiExpanded[cid]=!curOpen;
+        renderDice();
+      }
+      break;
+    }
+    case 'dice-multi-all-preset': {
+      const pr=String(el.dataset.preset||'dodge');
+      D.oppKind='preset';
+      D.oppPreset=pr;
+      setAllMultiOppConfigs({oppKind:'preset',oppPreset:pr,oppWeaponId:'',oppSkillId:''});
+      renderDice();
+      break;
+    }
+    case 'dice-multi-all-kind': {
+      const k=String(el.dataset.kind||'attr');
+      D.oppKind=k;
+      setAllMultiOppConfigs({oppKind:k,oppWeaponId:'',oppSkillId:''});
+      if(k==='attr'||k==='skill'||k==='manual'){
+        if(!D.oppMultiExpanded||typeof D.oppMultiExpanded!=='object') D.oppMultiExpanded={};
+        getSelectedMultiOppIds().forEach(cid=>{D.oppMultiExpanded[cid]=true;});
+      }
+      renderDice();
+      break;
+    }
+    case 'dice-multi-kind': {
+      const cid=String(el.dataset.cid||'').trim();
+      const k=String(el.dataset.kind||'preset');
+      if(cid){
+        updateMultiOppConfig(cid,{oppKind:k,oppSitActive:{}});
+        if(!D.oppMultiExpanded||typeof D.oppMultiExpanded!=='object') D.oppMultiExpanded={};
+        if(k==='attr'||k==='skill'||k==='manual') D.oppMultiExpanded[cid]=true;
+        renderDice();
+      }
+      break;
+    }
+    case 'dice-multi-preset': {
+      const cid=String(el.dataset.cid||'').trim();
+      const pr=String(el.dataset.preset||'dodge');
+      if(cid){
+        const cur=getMultiOppConfig(cid);
+        if(cur.oppKind==='preset'&&cur.oppPreset===pr){
+          if(!D.oppMultiExpanded||typeof D.oppMultiExpanded!=='object') D.oppMultiExpanded={};
+          D.oppMultiExpanded[cid]=!Boolean(D.oppMultiExpanded[cid]);
+        }else{
+          updateMultiOppConfig(cid,{oppKind:'preset',oppPreset:pr,oppWeaponId:'',oppSkillId:'',oppSitActive:{}});
+        }
+        renderDice();
+      }
+      break;
+    }
+    case 'dice-multi-attr': {
+      const cid=String(el.dataset.cid||'').trim();
+      const attr=String(el.dataset.attr||'GW');
+      if(cid){
+        updateMultiOppConfig(cid,{oppKind:'attr',oppAttrKey:attr,oppSitActive:{}});
+        renderDice();
+      }
+      break;
+    }
+    case 'dice-multi-manual-diff': {
+      const cid=String(el.dataset.cid||'').trim();
+      const val=toInt(el.dataset.val,40);
+      if(cid){
+        updateMultiOppConfig(cid,{oppKind:'manual',oppManualDiff:val});
+        renderDice();
+      }
+      break;
+    }
+    case 'dice-multi-sit': {
+      const cid=String(el.dataset.cid||'').trim();
+      const sk=String(el.dataset.sit||'').trim();
+      if(cid&&sk){
+        const cur=getMultiOppConfig(cid);
+        const nextSit={...(cur.oppSitActive||{})};
+        nextSit[sk]=!nextSit[sk];
+        updateMultiOppConfig(cid,{oppSitActive:nextSit});
+        renderDice();
+      }
+      break;
+    }
+    case 'dice-multi-adv-step': {
+      const cid=String(el.dataset.cid||'').trim();
+      const d=Number(el.dataset.d)||0;
+      if(cid&&d){
+        const cur=getMultiOppConfig(cid);
+        updateMultiOppConfig(cid,{advAdj:Math.max(-10,Math.min(10,toInt(cur.advAdj,0)+d))});
+        renderDice();
+      }
+      break;
+    }
+    case 'dice-multi-dis-step': {
+      const cid=String(el.dataset.cid||'').trim();
+      const d=Number(el.dataset.d)||0;
+      if(cid&&d){
+        const cur=getMultiOppConfig(cid);
+        updateMultiOppConfig(cid,{disAdj:Math.max(-10,Math.min(10,toInt(cur.disAdj,0)+d))});
+        renderDice();
+      }
+      break;
+    }
+    case 'dice-multi-reset-mod': {
+      const cid=String(el.dataset.cid||'').trim();
+      if(cid){
+        updateMultiOppConfig(cid,{advAdj:0,disAdj:0});
+        renderDice();
+      }
+      break;
+    }
     case 'dice-multi-focus-hit': {
       const idx=toInt(el.dataset.idx,-1);
       const o=Array.isArray(D.lastMultiOutcomes)?D.lastMultiOutcomes[idx]:null;
-      if(o&&o.roll&&o.roll.ok){
+      if(o&&o.roll&&(o.roll.ok||o.isBlockedMiss)){
         D.oppCharId=o.tid;
         const atkName=Boolean(UI.inLobby)?(CLOUD.currentUser||'Gast'):(String(S.profile.name||'').trim()||'Held');
         initCombatFromRoll({ T:o.T, res:[o.roll], attackerName:atkName, skipAutoStatusSync:true });
@@ -6917,7 +7067,7 @@ document.addEventListener('input',e=>{
       const raw=String(stEl.value||'').trim();
       if(raw!==''&&/^\d+$/.test(raw)){
         withPoolSync(()=>{S.statusEffects[k].stacks=Math.max(1,toInt(raw,1));});
-        syncLiveCalculations(); renderHeader();
+        syncLiveCalculations(); renderHeader(); broadcastSheetStatuses(S);
       }
     }
     return;
@@ -7805,6 +7955,23 @@ document.addEventListener('input',e=>{
       b.classList.toggle('font-black',act);
       b.classList.toggle('opacity-85',!act);
     });
+    return;
+  }
+  if(el.dataset.diceMultiManual){
+    const cid=String(el.dataset.diceMultiManual||'').trim();
+    const val=toInt(el.value,40);
+    if(cid){
+      updateMultiOppConfig(cid,{oppKind:'manual',oppManualDiff:val});
+      document.querySelectorAll(`#diceMount [data-action="dice-multi-manual-diff"][data-cid="${CSS.escape(cid)}"]`).forEach(b=>{
+        const act=val===toInt(b.dataset.val,0);
+        b.classList.toggle('btn-pri',act);
+        b.classList.toggle('font-black',act);
+        b.classList.toggle('opacity-80',!act);
+      });
+      const dT=calcThreshold();
+      if($('diceThBox')) $('diceThBox').innerHTML=buildThresholdInnerHtml(dT);
+      refreshMultiOppThresholdBadges();
+    }
     return;
   }
   if(el.dataset.dice){
@@ -8851,6 +9018,15 @@ document.addEventListener('change',e=>{
     return;
   }
   if(el.dataset.diceSel){const f=el.dataset.diceSel;if(f==='crit'){const T=calcThreshold(),si=Math.max(0,CRIT_SEQ.indexOf(el.value));D.critOff=si-T.autoCrit;D.crit=CRIT_SEQ[si];}else{D[f]=f==='cnt'?toInt(el.value,1):el.value;}renderDice();return;}
+  if(el.dataset.diceMultiOpp){
+    const f=el.dataset.diceMultiOpp;
+    const cid=String(el.dataset.cid||'').trim();
+    if(cid){
+      if(f==='weaponId'){updateMultiOppConfig(cid,{oppWeaponId:el.value,oppSitActive:{}});renderDice();return;}
+      if(f==='skillId'){updateMultiOppConfig(cid,{oppSkillId:el.value,oppSitActive:{}});renderDice();return;}
+    }
+    return;
+  }
   if(el.dataset.diceOpp){
     const f=el.dataset.diceOpp;
     if(f==='charId'){selectDiceOpponent(el.value,{force:false,silent:true});return;}
@@ -9256,6 +9432,28 @@ document.addEventListener('wheel',ev=>{
   if(!D.open) return;
   const diceMount=$('diceMount');
   if(!diceMount||!diceMount.contains(ev.target)) return;
+  const multiManInp=ev.target.closest?.('input[data-dice-multi-manual]');
+  if(multiManInp&&document.activeElement===multiManInp&&ev.deltaY){
+    const cid=String(multiManInp.dataset.diceMultiManual||'').trim();
+    if(cid){
+      ev.preventDefault();
+      const step=ev.deltaY<0?1:-1;
+      const cur=getMultiOppConfig(cid);
+      const nextVal=toInt(cur.oppManualDiff,40)+step;
+      updateMultiOppConfig(cid,{oppKind:'manual',oppManualDiff:nextVal});
+      multiManInp.value=nextVal;
+      diceMount.querySelectorAll(`[data-action="dice-multi-manual-diff"][data-cid="${CSS.escape(cid)}"]`).forEach(b=>{
+        const act=nextVal===toInt(b.dataset.val,0);
+        b.classList.toggle('btn-pri',act);
+        b.classList.toggle('font-black',act);
+        b.classList.toggle('opacity-80',!act);
+      });
+      const dT=calcThreshold();
+      if($('diceThBox')) $('diceThBox').innerHTML=buildThresholdInnerHtml(dT);
+      refreshMultiOppThresholdBadges();
+    }
+    return;
+  }
   const inp=ev.target.closest?.('input[data-dice]');
   if(!inp) return;
   if(document.activeElement!==inp) return;
@@ -9312,6 +9510,7 @@ document.addEventListener('wheel',ev=>{
   const dT=calcThreshold();
   if($('diceAdvDisBox')) $('diceAdvDisBox').innerHTML=buildAdvDisInnerHtml(dT);
   if($('diceThBox')) $('diceThBox').innerHTML=buildThresholdInnerHtml(dT);
+  refreshMultiOppThresholdBadges();
 },{passive:false});
 
 document.addEventListener('dragstart',e=>{
