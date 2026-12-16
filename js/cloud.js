@@ -703,6 +703,9 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
     const cid=String(rawObj.charId||'').trim();
     if(cid&&Array.isArray(rawObj.activeStatuses)){
       recordLiveStatusOverride(cid,rawObj.activeStatuses,toInt(rawObj.tsMs,Date.now()));
+      noteLiveChar(cid,{activeStatuses:rawObj.activeStatuses});
+      const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
+      if(li) li.activeStatuses=rawObj.activeStatuses;
       emitLiveMap(rawObj);
     }
     return;
@@ -712,6 +715,7 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
     if(cid){
       const sec=rawObj.secondary&&typeof rawObj.secondary==='object'?rawObj.secondary:{};
       const exOut=rawObj.extra&&typeof rawObj.extra==='object'?rawObj.extra:{};
+      noteLiveChar(cid,{secondary:sec,extra:exOut,extraBars:rawObj.extraBars,activeStatuses:rawObj.activeStatuses});
       const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
       if(li){
         ['lpCurrent','lpMax','mlpCurrent','mlpMax','apCurrent','apMax','mapCurrent','mapMax'].forEach(k=>{
@@ -767,99 +771,16 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
         }
         hit.ts=Date.now();
       }
-      if(isOpenSheetMatching(cid)&&rawObj.senderTabId!==LIVE_TAB_ID&&S.secondary){
-        const changeParts=[];
-        const poolLabels={lpCurrent:'LP',mlpCurrent:'mLP',apCurrent:'AP',mapCurrent:'mAP'};
-        let resChanged=false;
-        let woundsAdded=false;
-        ['lpCurrent','mlpCurrent','apCurrent','mapCurrent'].forEach(k=>{
-          if(sec[k]!==undefined&&sec[k]!==null){
-            const prev=toInt(S.secondary[k],0);
-            const next=toInt(sec[k],prev);
-            if(next!==prev){
-              S.secondary[k]=next;
-              resChanged=true;
-              changeParts.push(`${poolLabels[k]} ${prev} → ${next}`);
-            }
-          }
-        });
-        if(sec.cres!==undefined&&S.customRes){
-          const prev=toInt(S.customRes.current,0);
-          const next=toInt(sec.cres,prev);
-          if(next!==prev){
-            S.customRes.current=next;
-            resChanged=true;
-            changeParts.push(`${S.customRes.name||'Ressource'} ${prev} → ${next}`);
-          }
-        }
-        if(Array.isArray(S.extraSecList)){
-          Object.entries(exOut).forEach(([exId,val])=>{
-            const row=S.extraSecList.find(x=>x&&String(x.id)===String(exId));
-            if(row){
-              const prev=toInt(row.current,0);
-              const next=toInt(val,prev);
-              if(next!==prev){
-                row.current=next;
-                resChanged=true;
-                changeParts.push(`${row.name||'Ressource'} ${prev} → ${next}`);
-              }
-            }
-          });
-        }
-        if(Array.isArray(rawObj.extraBars)){
-          const crBar=rawObj.extraBars.find(b=>b&&b.id==='cres');
-          if(crBar&&S.customRes){
-            const prev=toInt(S.customRes.current,0);
-            const next=toInt(crBar.current,prev);
-            if(next!==prev){
-              S.customRes.current=next;
-              resChanged=true;
-              changeParts.push(`${S.customRes.name||'Ressource'} ${prev} → ${next}`);
-            }
-          }
-          if(Array.isArray(S.extraSecList)){
-            rawObj.extraBars.forEach(b=>{
-              if(!b||b.id==='cres') return;
-              const row=S.extraSecList.find(x=>x&&String(x.id)===String(b.id));
-              if(row){
-                const prev=toInt(row.current,0);
-                const next=toInt(b.current,prev);
-                if(next!==prev){
-                  row.current=next;
-                  resChanged=true;
-                  changeParts.push(`${row.name||'Ressource'} ${prev} → ${next}`);
-                }
-              }
-            });
-          }
-        }
-        if(Array.isArray(rawObj.appendedWounds)&&rawObj.appendedWounds.length){
-          const curW=normWoundsList(S.wounds);
-          const addW=normWoundsList(rawObj.appendedWounds);
-          const seen=new Set(curW.map(w=>w.id));
-          const fresh=addW.filter(w=>!seen.has(w.id));
-          if(fresh.length){
-            S.wounds=[...fresh,...curW].slice(0,100);
-            woundsAdded=true;
-          }
-        }
-        const logAdded=rawObj.logText?prependChronicleLogIfNew(S,rawObj.logText,rawObj.updatedAt||stamp()):false;
-        if(rawObj.liveRev) noteOpenSheetLiveRev(cid,rawObj.liveRev);
-        if(resChanged||woundsAdded||logAdded){
-          save(false);
-          hooks.syncLiveCalculations?.(true);
-          hooks.renderHeader?.();
-          if(woundsAdded||S.activeTab==='chronicle') hooks.renderMain?.();
-          if(D.open) hooks.renderDice?.();
-          hooks.syncOwnCharToInitiative?.(S);
-          if(changeParts.length&&isRealtimePush){
-            const actorSfx=rawObj.actorName?` (${rawObj.actorName})`:'';
-            toast(`🔄 Live-Werte aktualisiert${actorSfx}: ${changeParts.join(' • ')}`, 3600);
-          }
-        }
-      }
+      const sheetChanged=applyOpenSheetResourceSnapshot(cid,rawObj,sec,exOut);
       emitLiveMap(rawObj);
-      if(UI.inLobby) hooks.renderMain?.();
+      if(sheetChanged){
+        save(false);
+        hooks.syncLiveCalculations?.(true);
+        hooks.renderHeader?.();
+        hooks.renderMain?.();
+        hooks.syncOwnCharToInitiative?.(S);
+        if(D.open) hooks.renderDice?.();
+      }else if(UI.inLobby) hooks.renderMain?.();
       else if(D.open&&D.oppCharId===cid) hooks.renderDice?.();
     }
     return;
@@ -871,6 +792,7 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
     if(Array.isArray(rawObj.activeStatuses)){
       const ts=toInt(rawObj.tsMs,Date.now());
       recordLiveStatusOverride(cid,rawObj.activeStatuses,ts);
+      noteLiveChar(cid,{activeStatuses:rawObj.activeStatuses});
       if(li){
         li.activeStatuses=rawObj.activeStatuses;
         if(rawObj.updatedAt) li.updatedAt=rawObj.updatedAt;
@@ -1380,8 +1302,8 @@ export function initLiveDiceChannel(){
       const needsFast=Boolean(INI.open||iniActive);
       const needsPoll=Boolean(UI.inLobby||LD.open||needsFast);
       const minGap=needsPoll
-        ?(CLOUD.diceConnected?(needsFast?8000:15000):4000)
-        :(CLOUD.diceConnected?30000:10000);
+        ?(CLOUD.diceConnected?(needsFast?2000:6000):1200)
+        :(CLOUD.diceConnected?20000:8000);
       if(now-lastLivePollMs<minGap-250) return;
       lastLivePollMs=now;
       syncCloudRegistry(false);
@@ -1390,6 +1312,7 @@ export function initLiveDiceChannel(){
 }
 export function sendLiveBroadcast(payload){
   try{if(liveDiceBC) liveDiceBC.postMessage(payload);}catch(e){}
+  try{hooks.sendRtcLive?.(payload);}catch(e){}
   try{
     const topic=getLiveDiceTopic();
     fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`,{method:'POST',body:JSON.stringify(payload)}).catch(()=>{});
@@ -2656,6 +2579,63 @@ export function scheduleCloudSyncRetry(){
   updateCloudSyncStatusDOM();
 }
 let _resLiveTimer=null, _lastResLiveCharId='', _lastResLiveSig='';
+const liveCharPatch=new Map();
+export function getLiveCharPatch(charId){
+  return liveCharPatch.get(String(charId||'').trim())||null;
+}
+function noteLiveChar(charId,patch){
+  const id=String(charId||'').trim();
+  if(!id||!patch||typeof patch!=='object') return;
+  const prev=liveCharPatch.get(id)||{};
+  const next={...prev,tsMs:Date.now()};
+  if(Array.isArray(patch.activeStatuses)) next.activeStatuses=patch.activeStatuses;
+  if(patch.secondary&&typeof patch.secondary==='object') next.secondary={...(prev.secondary||{}),...patch.secondary};
+  if(patch.extra&&typeof patch.extra==='object') next.extra={...(prev.extra||{}),...patch.extra};
+  if(Array.isArray(patch.extraBars)) next.extraBars=patch.extraBars;
+  liveCharPatch.set(id,next);
+}
+function applyOpenSheetResourceSnapshot(cid,rawObj,sec,exOut){
+  if(rawObj?.senderTabId&&rawObj.senderTabId===LIVE_TAB_ID) return false;
+  if(UI.inLobby||!S?.charId||S.charId!==cid||!S.secondary) return false;
+  let changed=false;
+  ['lpCurrent','mlpCurrent','apCurrent','mapCurrent'].forEach(k=>{
+    if(sec[k]===undefined||sec[k]===null) return;
+    const next=toInt(sec[k],S.secondary[k]);
+    if(toInt(S.secondary[k],next)!==next){ S.secondary[k]=next; changed=true; }
+  });
+  if(sec.cres!==undefined&&S.customRes){
+    const next=toInt(sec.cres,S.customRes.current);
+    if(toInt(S.customRes.current,next)!==next){ S.customRes.current=next; changed=true; }
+  }
+  if(Array.isArray(S.extraSecList)){
+    Object.entries(exOut||{}).forEach(([exId,val])=>{
+      const row=S.extraSecList.find(x=>x&&String(x.id)===String(exId));
+      if(!row) return;
+      const next=toInt(val,row.current);
+      if(toInt(row.current,next)!==next){ row.current=next; changed=true; }
+    });
+    if(Array.isArray(rawObj.extraBars)){
+      rawObj.extraBars.forEach(b=>{
+        if(!b||b.id==='cres') return;
+        const row=S.extraSecList.find(x=>x&&String(x.id)===String(b.id));
+        if(!row) return;
+        const next=toInt(b.current,row.current);
+        if(toInt(row.current,next)!==next){ row.current=next; changed=true; }
+      });
+    }
+  }
+  if(Array.isArray(rawObj.appendedWounds)&&rawObj.appendedWounds.length){
+    const curW=normWoundsList(S.wounds);
+    const addW=normWoundsList(rawObj.appendedWounds);
+    const seen=new Set(curW.map(w=>w.id));
+    const fresh=addW.filter(w=>w&&!seen.has(w.id));
+    if(fresh.length){
+      S.wounds=[...fresh,...curW].slice(0,100);
+      changed=true;
+    }
+  }
+  return changed;
+}
 function buildSheetExtraBarsLive(sheet, M){
   const out=[];
   const cr=sheet?.customRes;
@@ -2668,7 +2648,7 @@ function buildSheetExtraBarsLive(sheet, M){
   });
   return out;
 }
-export function broadcastSheetResources(sheet=S, { force=false }={}){
+export function broadcastSheetResources(sheet=S, { force=false, appendedWounds=null }={}){
   const cid=String(sheet?.charId||'').trim();
   if(!cid||!sheet?.secondary) return;
   const M=calcActiveMods(sheet);
@@ -2684,17 +2664,19 @@ export function broadcastSheetResources(sheet=S, { force=false }={}){
   };
   const extraBars=buildSheetExtraBarsLive(sheet,M);
   const activeStatuses=getSheetActiveStatuses(sheet);
-  const sig=JSON.stringify([secondary,extraBars,activeStatuses]);
-  if(!force&&_lastResLiveCharId===cid&&_lastResLiveSig===sig) return;
+  const wounds=Array.isArray(appendedWounds)?normWoundsList(appendedWounds).slice(0,20):[];
+  const sig=JSON.stringify([secondary,extraBars,activeStatuses,wounds.map(w=>w.id)]);
+  if(!force&&!wounds.length&&_lastResLiveCharId===cid&&_lastResLiveSig===sig) return;
   _lastResLiveCharId=cid;
   _lastResLiveSig=sig;
+  noteLiveChar(cid,{secondary,extraBars,activeStatuses});
   const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
   if(li){
     Object.assign(li,secondary);
     li.extraBars=extraBars;
     li.activeStatuses=activeStatuses;
   }
-  const ev={type:'resource_live',charId:cid,secondary,extraBars,activeStatuses,senderTabId:LIVE_TAB_ID,tsMs:Date.now()};
+  const ev={type:'resource_live',charId:cid,secondary,extraBars,activeStatuses,...(wounds.length?{appendedWounds:wounds}:{}),senderTabId:LIVE_TAB_ID,tsMs:Date.now()};
   sendLiveBroadcast(ev);
   emitLiveMap(ev);
 }
@@ -2807,6 +2789,9 @@ export function broadcastSheetStatuses(sheet=S){
   const activeStatuses=getSheetActiveStatuses(sheet);
   const tsMs=Date.now();
   recordLiveStatusOverride(cid,activeStatuses,tsMs);
+  noteLiveChar(cid,{activeStatuses});
+  const li=(CLOUD.list||[]).find(c=>c&&c.id===cid);
+  if(li) li.activeStatuses=activeStatuses;
   const ev={type:'status_live',charId:cid,activeStatuses,senderTabId:LIVE_TAB_ID,tsMs};
   sendLiveBroadcast(ev);
   emitLiveMap(ev);
@@ -3249,6 +3234,7 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
       senderTabId:LIVE_TAB_ID,
       tsMs:Date.now()
     };
+    noteLiveChar(id,{secondary:sec,extra:extraOut,extraBars:resEv.extraBars,appendedWounds:appendWounds});
     if(utf8ByteLength(JSON.stringify(resEv))>3200){
       delete resEv.appendedWounds;
       delete resEv.extraBars;

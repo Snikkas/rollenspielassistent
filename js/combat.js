@@ -2524,8 +2524,8 @@ export async function acceptCombatDamageOffer(offerId){
     hooks.renderMain?.();
     if(D.open) hooks.renderDice?.();
     hooks.syncOwnCharToInitiative?.(S);
-    broadcastSheetResources(S, { force: true });
-    if(checkedStatuses.length) broadcastSheetStatuses(S);
+    broadcastSheetResources(S, { force: true, appendedWounds: autoWounds });
+    broadcastSheetStatuses(S);
     flushCloudSyncNow({ silent: true });
   }else{
     if(amt > 0){

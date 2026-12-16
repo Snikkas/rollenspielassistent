@@ -1341,6 +1341,10 @@ export function beginDeploy(kind, id, deployOpts = {}){
   const isPureRest = isPureRestActionItem(it);
   const asRestAct = Boolean(deployOpts?.asRestAction || isPureRest);
   const ra = asRestAct ? ensureRestActions(S) : null;
+  if(asRestAct && ra?.mode==='pause' && !deployOpts?.bypassRestCheck){
+    toast('Ruheaktionen sind in einer Pause nicht möglich. Erst eine erholsame Rast gibt genau 1 Ruheaktion.');
+    return { ok:false, blocked:'pause' };
+  }
   const restBlocked = Boolean(asRestAct && !deployOpts?.bypassRestCheck && ra.remaining <= 0);
   if(restBlocked || needsDeployPrompt(it)){
     const healEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
@@ -1395,11 +1399,14 @@ export function beginDeploy(kind, id, deployOpts = {}){
 export function finishDeploy(kind, id, opts = {}){
   const it = findPwItem(kind, id);
   if(!it) return { ok:false };
+  if(isRestActionItem(it) && !opts.skipRestConsume && ensureRestActions(S).mode==='pause'){
+    toast('Ruheaktionen sind in einer Pause nicht möglich.');
+    return { ok:false };
+  }
   UI.fxPrompt = null;
   const nm = String(it.name || '').trim() || (kind === 'augment' ? 'Augment' : 'Kraft');
   const reservedNow = maybeReserveOnUse(it);
   const spent = spendCosts(it, opts.res || null, reservedNow);
-
   if(!spent.ok){ toast(`⚠️ ${spent.msg}`); hooks.renderFxPrompt?.(); return { ok:false }; }
   const mode = it.fxDurOn ? normDurMode(it.fxDurMode) : '';
   const dmg = Math.max(0, toInt(opts.dmg !== undefined ? opts.dmg : it.fxDmg, 0));
@@ -1990,10 +1997,10 @@ export function renderFxPromptHtml(){
     ? (restEmpty
       ? `<div class="p-2.5 rounded-xl border-2 border-amber-400/75 bg-amber-500/15 space-y-2 text-xs">
           <div class="font-black text-amber-200">⚠️ Keine Ruheaktionen mehr übrig (${raNow.remaining}/${raNow.max})</div>
-          <p class="text-[11px] text-amber-100/85 leading-snug">Pro <strong>Pause</strong> darf max. <strong>1 Ruheaktion</strong>, pro <strong>Erholsamer Rast</strong> max. <strong>3 Ruheaktionen</strong> eingesetzt werden. Du kannst das Limit hier manuell überschreiben oder erst Pause/Rast ausführen:</p>
+          <p class="text-[11px] text-amber-100/85 leading-snug">In einer <strong>Pause</strong> ist keine Ruheaktion möglich. Eine <strong>erholsame Rast</strong> gibt genau <strong>1 Ruheaktion</strong>. Danach kannst du das Budget nur noch manuell überschreiben:</p>
           <div class="flex flex-wrap gap-1.5">
-            <button type="button" data-action="fx-prompt-open-rest" data-kind="pause" class="btn py-1 px-2 text-[11px] font-extrabold border-amber-400/60 bg-amber-500/20 text-amber-200">🔥 Pause starten (1)</button>
-            <button type="button" data-action="fx-prompt-open-rest" data-kind="rest" class="btn py-1 px-2 text-[11px] font-extrabold border-indigo-400/60 bg-indigo-500/20 text-indigo-200">🌙 Erholsame Rast (3)</button>
+            <button type="button" data-action="fx-prompt-open-rest" data-kind="pause" class="btn py-1 px-2 text-[11px] font-extrabold border-amber-400/60 bg-amber-500/20 text-amber-200">🔥 Pause (0)</button>
+            <button type="button" data-action="fx-prompt-open-rest" data-kind="rest" class="btn py-1 px-2 text-[11px] font-extrabold border-indigo-400/60 bg-indigo-500/20 text-indigo-200">🌙 Erholsame Rast (1)</button>
           </div>
         </div>`
       : `<div class="px-2.5 py-1.5 rounded-xl border border-teal-400/55 bg-teal-500/12 text-xs font-extrabold text-teal-200 tabular">🏕️ Ruheaktion: verbraucht 1 von ${raNow.remaining}/${raNow.max} (danach ${raNow.remaining - 1}/${raNow.max} übrig)</div>`)

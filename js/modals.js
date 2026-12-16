@@ -592,8 +592,8 @@ export function openSheetCtxMenu(anchorEl){
   const raNow=ensureRestActions(S);
   const items=[
     {type:'label',label:'Rast & Werkzeuge'},
-    {icon:'🔥',label:'Pause',sub:`AP (${apCap.effMax}) & mAP (${mapCap.effMax}) • max. ${raNow.pauseLimit} Ruheaktion`,action:'open-rest-assist',dataset:{kind:'pause'},badge:`🏕️ ${raNow.pauseLimit}`,tip:simpleRestTip},
-    {icon:'🌙',label:'Erholsame Rast',sub:unruheOn?`+${lpReg} LP, Unruhe ${unruheSt}× (−2 mLP, −1 Stapel), AP/mAP • ${raNow.restLimit} Ruheakt.`:`+${lpReg} LP, +${mlpReg} mLP, AP/mAP • max. ${raNow.restLimit} Ruheakt.`,action:'open-rest-assist',dataset:{kind:'rest'},badge:`🏕️ ${raNow.restLimit}`,tip:fullRestTip},
+    {icon:'🔥',label:'Pause',sub:`AP (${apCap.effMax}) & mAP (${mapCap.effMax}) • keine Ruheaktion`,action:'open-rest-assist',dataset:{kind:'pause'},badge:'🏕️ 0',tip:simpleRestTip},
+    {icon:'🌙',label:'Erholsame Rast',sub:unruheOn?`+${lpReg} LP, Unruhe ${unruheSt}× (−2 mLP, −1 Stapel), AP/mAP • 1 Ruheaktion`:`+${lpReg} LP, +${mlpReg} mLP, AP/mAP • 1 Ruheaktion`,action:'open-rest-assist',dataset:{kind:'rest'},badge:'🏕️ 1',tip:fullRestTip},
     ...(isCompact?[{icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Live-Würfel-Fenster öffnen/schließen'}]:[]),
     ...(isCompact&&(iniSt.active||iniIsGm)?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Phase ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`P${iniSt.round}`:(INI.open?'Offen':''),tip:'Initiative-Reihenfolge öffnen/schließen'}]:[]),
     {icon:'📝',label:'Kampagnennotizen',sub:'Geteilte & private Notizen',action:'toggle-cnotes',active:Boolean(CN.open),badge:CN.open?'Offen':'',tip:'Kampagnennotizen öffnen/schließen (frei andockbar wie der Würfelassistent)'},
@@ -3074,8 +3074,8 @@ export function renderModalBody(m,fromRenderAll=false){
     const pickedTotal=Object.values(raSt.picks||{}).reduce((s,n)=>s+Math.max(0,toInt(n,0)),0);
     const title=isFull?'🌙 Erholsame Rast durchführen':'🔥 Pause durchführen';
     const sub=isFull
-      ?`LP/mLP-Regeneration, AP/mAP & Ausgebranntes wiederherstellen • max. ${raSt.limit} Ruheaktionen`
-      :`AP & mAP wiederherstellen • max. ${raSt.limit} Ruheaktion`;
+      ?`LP/mLP-Regeneration, AP/mAP & Ausgebranntes wiederherstellen • genau 1 Ruheaktion`
+      :`AP & mAP wiederherstellen • keine Ruheaktion`;
     const foot=`<button type="button" data-action="close-modal" class="btn px-3 text-xs">Abbrechen</button>
       <button type="button" data-action="rest-assist-quick" data-tip="Führt sofort nur die ${isFull?'Erholsame Rast':'Pause'} aus und setzt das Ruheaktionen-Budget auf ${raSt.limit}/${raSt.limit}" class="btn px-3 text-xs font-extrabold">⚡ Direkt ohne Auswahl</button>
       <button type="button" data-action="rest-assist-confirm" class="btn btn-pri px-4 text-xs font-black">${isFull?'🌙 Erholsame Rast abschließen':'🔥 Pause abschließen'}${pickedTotal>0?` (${pickedTotal} Ruheakt.)`:''}</button>`;
@@ -3178,7 +3178,7 @@ export function renderRestAssistModalHtml(){
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="space-y-0.5">
           <div class="text-xs font-black text-teal-200">🏕️ Ruheaktionen (${pickedTotal} / ${limit} gewählt)</div>
-          <div class="text-[11px] t-mut">Standard: max. 1 pro Pause, max. 3 pro Erholsamer Rast — Limit jederzeit überschreibbar.</div>
+          <div class="text-[11px] t-mut">Regel: keine Ruheaktion in einer Pause, genau 1 pro erholsamer Rast. Das Budget danach ist manuell überschreibbar.</div>
         </div>
         <div class="inline-flex items-center gap-1 text-xs tabular shrink-0" data-tip="Budget-Limit für diese ${isFull?'Erholsame Rast':'Pause'} manuell anpassen / überschreiben">
           <span class="text-[11px] font-bold t-mut">Limit:</span>

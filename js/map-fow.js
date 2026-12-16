@@ -1,5 +1,3 @@
-// Fog of War & 2D Dynamic Visibility Engine für Scherbensturm Kampagnenkarten
-
 const TAU = Math.PI * 2;
 const EPS = 1e-6;
 
@@ -37,7 +35,6 @@ export function normalizeFowDoc(raw) {
 
 export function extractWallSegments(walls, worldW, worldH) {
   const segs = [];
-  // Kartenränder als äußere Begrenzung
   if (worldW > 0 && worldH > 0) {
     segs.push(
       { ax: 0, ay: 0, bx: worldW, by: 0, minX: 0, maxX: worldW, minY: 0, maxY: 0 },
@@ -93,17 +90,11 @@ function castRay(ox, oy, dx, dy, maxDist, segs) {
     const t = (qx * sy - qy * sx) / denom;
     if (t < 0 || t >= best) continue;
     const u = (qx * dy - qy * dx) / denom;
-    if (u >= -1e-5 && u <= 1 + 1e-5) {
-      best = t;
-    }
+    if (u >= -1e-5 && u <= 1 + 1e-5) best = t;
   }
   return best;
 }
 
-/**
- * Berechnet ein exaktes 2D-Sichtpolygon für einen Token (Radius, Sichtwinkel, Ausrichtung + Rotation, Wände).
- * Gibt ein Array von [x, y]-Punkten in Weltkoordinaten zurück.
- */
 export function computeVisionPolygon(ox, oy, radiusPx, angleDeg, facing, rotDeg, allSegs) {
   const R = Math.max(8, Number(radiusPx) || 0);
   const coneDeg = Math.max(10, Math.min(360, Number(angleDeg) || 360));
@@ -113,7 +104,6 @@ export function computeVisionPolygon(ox, oy, radiusPx, angleDeg, facing, rotDeg,
   const spanRad = fullCircle ? TAU : (coneDeg * Math.PI) / 180;
   const startRad = fullCircle ? 0 : normAngleRad(centerRad - spanRad / 2);
 
-  // Nur Segmente innerhalb der Bounding-Box des Sichtkreises testen
   const minX = ox - R - 2;
   const maxX = ox + R + 2;
   const minY = oy - R - 2;
@@ -126,7 +116,6 @@ export function computeVisionPolygon(ox, oy, radiusPx, angleDeg, facing, rotDeg,
   }
 
   const angles = [];
-  // Gleichmäßige Kreis-/Kegel-Stützpunkte für saubere Rundung am Radius-Ende
   const steps = Math.max(16, Math.ceil((fullCircle ? 360 : coneDeg) / 3));
   for (let i = 0; i <= steps; i++) {
     const frac = i / steps;
@@ -134,7 +123,6 @@ export function computeVisionPolygon(ox, oy, radiusPx, angleDeg, facing, rotDeg,
     angles.push(normAngleRad(startRad + frac * spanRad));
   }
 
-  // Exakte Strahlen zu allen Wand-Eckpunkten (+ leichte Versetzung um Kanten herum)
   for (let i = 0; i < nearSegs.length; i++) {
     const s = nearSegs[i];
     const pts = [[s.ax, s.ay], [s.bx, s.by]];
@@ -153,7 +141,6 @@ export function computeVisionPolygon(ox, oy, radiusPx, angleDeg, facing, rotDeg,
     }
   }
 
-  // Relativ zu startRad sortieren und nahe Duplikate entfernen
   const relList = angles.map((a) => ({ a, rel: fullCircle ? a : normAngleRad(a - startRad) }));
   relList.sort((p, q) => p.rel - q.rel);
 
@@ -165,9 +152,7 @@ export function computeVisionPolygon(ox, oy, radiusPx, angleDeg, facing, rotDeg,
   }
 
   const poly = [];
-  if (!fullCircle) {
-    poly.push([Math.round(ox * 10) / 10, Math.round(oy * 10) / 10]);
-  }
+  if (!fullCircle) poly.push([Math.round(ox * 10) / 10, Math.round(oy * 10) / 10]);
   for (let i = 0; i < unique.length; i++) {
     const ang = unique[i].a;
     const dx = Math.cos(ang);
@@ -267,15 +252,102 @@ function tracePoly(ctx, poly, sc) {
   return true;
 }
 
-// Wiederverwendbarer Offscreen-Buffer für schnelle 60fps-Komposition
-let _maskCanvas = null;
-function getMaskCanvas(cw, ch) {
-  if (!_maskCanvas) _maskCanvas = document.createElement('canvas');
-  if (_maskCanvas.width !== cw || _maskCanvas.height !== ch) {
-    _maskCanvas.width = cw;
-    _maskCanvas.height = ch;
+function mix32(h, n) {
+  return Math.imul(h ^ (n | 0), 0x9e3779b1);
+}
+
+function mixPoly(h, poly) {
+  if (!Array.isArray(poly)) return mix32(h, 0);
+  h = mix32(h, poly.length);
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    h = mix32(h, Math.round(Number(p?.[0]) * 10) || 0);
+    h = mix32(h, Math.round(Number(p?.[1]) * 10) || 0);
   }
-  return _maskCanvas;
+  return h;
+}
+
+function fogStaticKey(cw, ch, doc, stamps) {
+  let h = mix32(0x811c9dc5, cw);
+  h = mix32(h, ch);
+  h = mix32(h, doc.resetSeq);
+  h = mix32(h, doc.baseCovered ? 1 : 0);
+  const ops = doc.ops;
+  h = mix32(h, ops.length);
+  for (let i = 0; i < ops.length; i++) {
+    const op = ops[i];
+    h = mix32(h, op.op === 'hide' ? 1 : 2);
+    h = mix32(h, op.kind === 'circle' ? 3 : (op.kind === 'polygon' ? 5 : 7));
+    h = mix32(h, Math.round(Number(op.x) * 10) || 0);
+    h = mix32(h, Math.round(Number(op.y) * 10) || 0);
+    h = mix32(h, Math.round(Number(op.w) * 10) || 0);
+    h = mix32(h, Math.round(Number(op.h) * 10) || 0);
+    h = mix32(h, Number(op.at) || i);
+    if (op.kind === 'polygon') h = mixPoly(h, op.points);
+  }
+  h = mix32(h, stamps.length);
+  for (let i = 0; i < stamps.length; i++) {
+    const st = stamps[i];
+    h = mix32(h, Number(st?.at) || 0);
+    h = mixPoly(h, st?.poly);
+  }
+  return h + ':' + cw + 'x' + ch;
+}
+
+let _maskCanvas = null;
+let _staticMask = null;
+let _staticKey = '';
+
+function sizedCanvas(slot, cw, ch) {
+  let canvas = slot === 'static' ? _staticMask : _maskCanvas;
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    if (slot === 'static') _staticMask = canvas;
+    else _maskCanvas = canvas;
+  }
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw;
+    canvas.height = ch;
+    if (slot === 'static') _staticKey = '';
+  }
+  return canvas;
+}
+
+function paintStaticMask(mctx, cw, ch, doc, stamps, sc) {
+  mctx.setTransform(1, 0, 0, 1, 0, 0);
+  mctx.globalAlpha = 1;
+  mctx.globalCompositeOperation = 'source-over';
+  mctx.clearRect(0, 0, cw, ch);
+  if (doc.baseCovered) {
+    mctx.fillStyle = '#000000';
+    mctx.fillRect(0, 0, cw, ch);
+  }
+  const timeline = [];
+  for (let i = 0; i < doc.ops.length; i++) {
+    const op = doc.ops[i];
+    if (op) timeline.push({ kind: 'gm', at: Number(op.at) || i, order: i, op });
+  }
+  for (let i = 0; i < stamps.length; i++) {
+    const st = stamps[i];
+    if (st && Array.isArray(st.poly) && st.poly.length >= 3) {
+      timeline.push({ kind: 'exp', at: Number(st.at) || 0, order: 100000 + i, poly: st.poly });
+    }
+  }
+  timeline.sort((a, b) => (a.at - b.at) || (a.order - b.order));
+  for (let i = 0; i < timeline.length; i++) {
+    const ev = timeline[i];
+    if (ev.kind === 'gm') {
+      mctx.globalCompositeOperation = ev.op.op === 'hide' ? 'source-over' : 'destination-out';
+      mctx.fillStyle = '#000000';
+      if (traceFowShape(mctx, ev.op, sc)) mctx.fill();
+    } else {
+      mctx.globalCompositeOperation = 'destination-out';
+      mctx.fillStyle = '#000000';
+      if (tracePoly(mctx, ev.poly, sc)) mctx.fill();
+    }
+  }
+  mctx.globalCompositeOperation = 'source-over';
+  mctx.globalAlpha = 1;
 }
 
 function punchVisionLight(ctx, entry, sc) {
@@ -307,13 +379,6 @@ function punchVisionLight(ctx, entry, sc) {
   ctx.restore();
 }
 
-/**
- * Rendert das Fog-of-War-Canvas (statisch oder dynamisch, für SL und Spieler).
- * Im dynamischen Modus sehen sowohl Spieler als auch SL:
- * - Unentdecktes: Schwarz (Spieler 100%, SL per SL-Transparenz 10%–100% einstellbar)
- * - Bereits Erkundetes (ohne aktuelle Sicht): ausgegraut
- * - Aktuelles Sichtfeld: natürlich weich aufgedecktes Licht (ohne Rahmen), an Wänden dynamisch gebrochen
- */
 export function renderFowCanvas(canvas, {
   worldW,
   worldH,
@@ -342,23 +407,26 @@ export function renderFowCanvas(canvas, {
   }
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
   ctx.clearRect(0, 0, cw, ch);
 
   const doc = normalizeFowDoc(fowDoc);
   const gmA = Math.max(0.1, Math.min(1, Number(gmAlpha) || 0.55));
-
-  // 1. Maske für komplett unentdeckte / verdeckte Bereiche auf Offscreen-Buffer aufbauen
-  const mask = getMaskCanvas(cw, ch);
+  const mask = sizedCanvas('work', cw, ch);
   const mctx = mask.getContext('2d');
-  mctx.clearRect(0, 0, cw, ch);
-  mctx.globalCompositeOperation = 'source-over';
-  if (doc.baseCovered) {
-    mctx.fillStyle = '#000000';
-    mctx.fillRect(0, 0, cw, ch);
-  }
+  if (!mctx) return;
 
-  // Statisches Fog of War: nur manuelle SL-Operationen (Spieler 100% schwarz, SL mit gmAlpha)
   if (fowMode === 'static') {
+    mctx.setTransform(1, 0, 0, 1, 0, 0);
+    mctx.globalAlpha = 1;
+    mctx.globalCompositeOperation = 'source-over';
+    mctx.clearRect(0, 0, cw, ch);
+    if (doc.baseCovered) {
+      mctx.fillStyle = '#000000';
+      mctx.fillRect(0, 0, cw, ch);
+    }
     for (let i = 0; i < doc.ops.length; i++) {
       const op = doc.ops[i];
       if (!op) continue;
@@ -370,42 +438,26 @@ export function renderFowCanvas(canvas, {
     ctx.globalAlpha = isGm ? gmA : 1;
     ctx.drawImage(mask, 0, 0);
     ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     return;
   }
 
-  // 2. Dynamisches Fog of War (für Spieler UND Spielleitung!):
-  // Chronologische Zusammenführung von manuellen SL-Ops (reveal/hide) und Erkundungs-Polygonen
-  const timeline = [];
-  for (let i = 0; i < doc.ops.length; i++) {
-    const op = doc.ops[i];
-    if (op) timeline.push({ kind: 'gm', at: Number(op.at) || i, order: i, op });
+  const stamps = Array.isArray(exploredStamps) ? exploredStamps : [];
+  const key = fogStaticKey(cw, ch, doc, stamps);
+  const stat = sizedCanvas('static', cw, ch);
+  if (key !== _staticKey) {
+    const sctx = stat.getContext('2d');
+    if (!sctx) return;
+    paintStaticMask(sctx, cw, ch, doc, stamps, sc);
+    _staticKey = key;
   }
-  for (let i = 0; i < exploredStamps.length; i++) {
-    const st = exploredStamps[i];
-    if (st && Array.isArray(st.poly) && st.poly.length >= 3) {
-      timeline.push({ kind: 'exp', at: Number(st.at) || 0, order: 100000 + i, poly: st.poly });
-    }
-  }
-  timeline.sort((a, b) => (a.at - b.at) || (a.order - b.order));
+  mctx.setTransform(1, 0, 0, 1, 0, 0);
+  mctx.globalAlpha = 1;
+  mctx.globalCompositeOperation = 'source-over';
+  mctx.clearRect(0, 0, cw, ch);
+  mctx.drawImage(stat, 0, 0);
+  for (let i = 0; i < visionEntries.length; i++) punchVisionLight(mctx, visionEntries[i], sc);
 
-  for (let i = 0; i < timeline.length; i++) {
-    const ev = timeline[i];
-    if (ev.kind === 'gm') {
-      mctx.globalCompositeOperation = ev.op.op === 'hide' ? 'source-over' : 'destination-out';
-      mctx.fillStyle = '#000000';
-      if (traceFowShape(mctx, ev.op, sc)) mctx.fill();
-    } else {
-      mctx.globalCompositeOperation = 'destination-out';
-      mctx.fillStyle = '#000000';
-      if (tracePoly(mctx, ev.poly, sc)) mctx.fill();
-    }
-  }
-  // Aktuelles Live-Sichtfeld ist immer aus dem Schwarz ausgestanzt (weicher Lichtrand)
-  for (let i = 0; i < visionEntries.length; i++) {
-    punchVisionLight(mctx, visionEntries[i], sc);
-  }
-
-  // Schritt A: Ganze Karte mit Ausgrauen (Dimming) füllen (für erkundete Bereiche ohne aktuelle Sicht)
   const rawDim = Math.max(0.1, Math.min(0.95, Number(dimOpacity) || 0.62));
   const effDim = isGm
     ? (gmA >= 0.98 ? rawDim : Math.max(0.16, Math.min(rawDim, gmA * 0.62)))
@@ -414,13 +466,8 @@ export function renderFowCanvas(canvas, {
   ctx.fillStyle = `rgba(12, 16, 26, ${effDim})`;
   ctx.fillRect(0, 0, cw, ch);
 
-  // Schritt B: Aktuelle Live-Sichtfelder als natürliches, weich auslaufendes Licht ausstanzen (100% echte Map-Farbe!)
-  for (let i = 0; i < visionEntries.length; i++) {
-    punchVisionLight(ctx, visionEntries[i], sc);
-  }
+  for (let i = 0; i < visionEntries.length; i++) punchVisionLight(ctx, visionEntries[i], sc);
 
-  // Schritt C: Noch nie gesehene / verdeckte Bereiche über das Ausgrauen legen
-  // Erst unentdeckten Bereich auf Ziel-Canvas löschen, damit SL-Transparenz (gmA) nicht doppelt abgedunkelt wird
   if (isGm && gmA < 0.995) {
     ctx.save();
     ctx.globalCompositeOperation = 'destination-out';
@@ -434,11 +481,10 @@ export function renderFowCanvas(canvas, {
     ctx.globalAlpha = 1;
     ctx.drawImage(mask, 0, 0);
   }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
 }
 
-/**
- * Reduziert ein Sichtpolygon sanft (Punkt-Ausdünnung) für kompakte Erkundungs-Speicherung.
- */
 export function simplifyPolygon(poly, minDist = 6) {
   if (!Array.isArray(poly) || poly.length < 3) return [];
   const out = [poly[0]];
@@ -448,9 +494,7 @@ export function simplifyPolygon(poly, minDist = 6) {
     const cur = poly[i];
     const dx = cur[0] - prev[0];
     const dy = cur[1] - prev[1];
-    if (dx * dx + dy * dy >= minD2) {
-      out.push([Math.round(cur[0]), Math.round(cur[1])]);
-    }
+    if (dx * dx + dy * dy >= minD2) out.push([Math.round(cur[0]), Math.round(cur[1])]);
   }
   return out.length >= 3 ? out : poly.map((p) => [Math.round(p[0]), Math.round(p[1])]);
 }

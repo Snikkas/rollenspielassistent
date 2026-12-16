@@ -1680,21 +1680,21 @@ export function tplPowers(){
   const restTrackerBarHtml=showRestTracker?`<div class="p-2.5 rounded-xl border ${ra.remaining>0?'border-teal-400/55 bg-teal-500/10':'bdr-line bg-black/20'} flex flex-col gap-2 text-xs tabular">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2 min-w-0">
-        <span class="font-black text-teal-200 cursor-help" data-tip="Ruheaktionen-Tracker: Pro Pause darf max. 1 Ruheaktion, pro Erholsamer Rast max. 3 Ruheaktionen ausgeführt werden. Alle Werte sind jederzeit manuell überschreibbar.">🏕️ Ruheaktionen:</span>
+        <span class="font-black text-teal-200 cursor-help" data-tip="Ruheaktionen-Tracker: In einer Pause ist keine Ruheaktion möglich. Eine erholsame Rast gibt genau 1 Ruheaktion. Das Budget danach ist manuell überschreibbar.">🏕️ Ruheaktionen:</span>
         <div class="inline-flex items-center gap-1">
           <button type="button" data-action="rest-act-step" data-d="-1" ${ra.remaining<=0?'disabled':''} aria-label="Ruheaktionen minus 1" class="btn w-7 h-7 p-0 text-xs font-black">−</button>
           <input data-rest-act-inp="remaining" type="text" inputmode="numeric" value="${ra.remaining}" data-tip="Verfügbare Ruheaktionen direkt überschreiben" class="inp w-12 text-center font-black !py-0.5 !px-1 text-xs ${ra.remaining>0?'text-teal-300 border-teal-400/60':'t-mut'}"/>
           <span class="t-mut font-bold">/</span>
-          <input data-rest-act-inp="max" type="text" inputmode="numeric" value="${ra.max}" data-tip="Aktuelles Maximum direkt überschreiben (Standard: 1 Pause / 3 Erholsame Rast)" class="inp w-12 text-center font-bold !py-0.5 !px-1 text-xs t-mut"/>
+          <input data-rest-act-inp="max" type="text" inputmode="numeric" value="${ra.max}" data-tip="Aktuelles Maximum direkt überschreiben (Regel: 0 in der Pause, 1 nach erholsamer Rast)" class="inp w-12 text-center font-bold !py-0.5 !px-1 text-xs t-mut"/>
           <button type="button" data-action="rest-act-step" data-d="1" aria-label="Ruheaktionen plus 1" class="btn w-7 h-7 p-0 text-xs font-black">+</button>
         </div>
         ${ra.mode?`<span class="px-1.5 py-0.5 rounded bg-black/30 border bdr-line text-[10px] font-bold t-mut">${ra.mode==='pause'?'🔥 Letzte Pause':ra.mode==='rest'?'🌙 Letzte Rast':'✎ Manuell'}</span>`:''}
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" data-action="open-rest-assist" data-kind="pause" data-tip="Pause über den Rast-Assistenten ausführen (AP/mAP + 1 Ruheaktion)" class="btn py-1 px-2 text-[11px] font-extrabold border-amber-400/55 bg-amber-500/12 text-amber-200">🔥 Pause (1)</button>
-        <button type="button" data-action="open-rest-assist" data-kind="rest" data-tip="Erholsame Rast über den Rast-Assistenten ausführen (LP/mLP + 3 Ruheaktionen)" class="btn py-1 px-2 text-[11px] font-extrabold border-indigo-400/55 bg-indigo-500/12 text-indigo-200">🌙 Rast (3)</button>
-        <button type="button" data-action="rest-act-set-preset" data-mode="pause" data-tip="Nur Budget manuell auf 1/1 setzen (ohne Pause auszulösen)" class="btn py-1 px-1.5 text-[10px] font-bold">↺ 1</button>
-        <button type="button" data-action="rest-act-set-preset" data-mode="rest" data-tip="Nur Budget manuell auf 3/3 setzen (ohne Rast auszulösen)" class="btn py-1 px-1.5 text-[10px] font-bold">↺ 3</button>
+        <button type="button" data-action="open-rest-assist" data-kind="pause" data-tip="Pause ausführen: AP/mAP wiederherstellen, keine Ruheaktion" class="btn py-1 px-2 text-[11px] font-extrabold border-amber-400/55 bg-amber-500/12 text-amber-200">🔥 Pause (0)</button>
+        <button type="button" data-action="open-rest-assist" data-kind="rest" data-tip="Erholsame Rast ausführen: LP/mLP und genau 1 Ruheaktion" class="btn py-1 px-2 text-[11px] font-extrabold border-indigo-400/55 bg-indigo-500/12 text-indigo-200">🌙 Rast (1)</button>
+        <button type="button" data-action="rest-act-set-preset" data-mode="pause" data-tip="Budget auf 0 setzen, ohne eine Pause auszulösen" class="btn py-1 px-1.5 text-[10px] font-bold">↺ 0</button>
+        <button type="button" data-action="rest-act-set-preset" data-mode="rest" data-tip="Budget manuell auf 1/1 setzen, ohne eine Rast auszulösen" class="btn py-1 px-1.5 text-[10px] font-bold">↺ 1</button>
         <button type="button" data-action="rest-act-set-preset" data-mode="clear" data-tip="Budget manuell auf 0 setzen" class="btn py-1 px-1.5 text-[10px] font-bold">0</button>
         ${restItemsAll.length>0?`<button type="button" data-action="rest-act-filter-toggle" data-tip="Liste schnell auf deine Ruheaktionen filtern / Filter aufheben" class="btn py-1 px-2 text-[11px] font-extrabold ${onlyRuheFilter?'btn-pri':'border-teal-400/50 bg-teal-500/10 text-teal-200'}">🏕️ Nur Ruheaktionen (${restItemsAll.length})</button>`:''}
       </div>
