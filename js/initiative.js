@@ -777,6 +777,7 @@ export function toggleInitiativeEntryTide(campId = getActiveInitiativeCampaignId
   const next = entry.tide === 'flut' ? 'ebbe' : 'flut';
   entry.tide = next;
   entry.tideManual = true;
+  entry.usedKraft = false;
   if(isGm){
     commitInitiativeChange(cid, cur);
   }else{
@@ -805,16 +806,21 @@ export function markKraftaktion(charId){
   const cid = getActiveInitiativeCampaignId();
   const cur = getCampaignInitiative(cid);
   let hit = false;
+  let inFlut = false;
+  let alreadyMarked = true;
   cur.entries.forEach(e => {
     if(e.charId !== charId) return;
-    e.usedKraft = true;
     hit = true;
+    if(e.tide === 'flut') inFlut = true;
+    if(!e.usedKraft) alreadyMarked = false;
+    e.usedKraft = true;
   });
-  if(!hit) return;
+  if(!hit) return { hit: false, active: Boolean(cur.active), inFlut: false, alreadyMarked: false };
   if(canManageCampaign(cid)){
     commitInitiativeChange(cid, cur, { broadcast:true });
   }else{
     cur.updatedAtMs = Date.now();
+    CLOUD.registry.initiatives[cid] = cur;
     saveRegistryLocal();
     sendLiveBroadcast({
       type: 'initiative_kraft',
@@ -825,6 +831,7 @@ export function markKraftaktion(charId){
     });
     updateInitiativeUI();
   }
+  return { hit, active: Boolean(cur.active), inFlut: Boolean(cur.active && inFlut), alreadyMarked };
 }
 
 export function focusPhaseEnd(campId = getActiveInitiativeCampaignId()){
@@ -1300,13 +1307,17 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
                 : isOwn
                   ? 'border border-sky-400/55 bg-sky-500/10'
                   : 'border bdr-line bg-black/20';
+          const pendingEbbe = e.tide === 'flut' && Boolean(e.usedKraft);
           const tideCls = e.tide === 'flut'
-            ? 'bg-amber-500/20 text-amber-200 border border-amber-400/45'
+            ? (pendingEbbe ? 'bg-gradient-to-r from-amber-500/25 to-sky-500/25 text-sky-100 border border-sky-400/60' : 'bg-amber-500/20 text-amber-200 border border-amber-400/45')
             : 'bg-sky-500/20 text-sky-200 border border-sky-400/45';
-          const tideLbl = `${e.tide === 'flut' ? 'Flut' : 'Ebbe'}${e.tideManual ? ' ✎' : ''}`;
+          const tideLbl = `${e.tide === 'flut' ? (pendingEbbe ? 'Flut → Ebbe' : 'Flut') : 'Ebbe'}${e.tideManual ? ' ✎' : ''}`;
+          const tideTip = pendingEbbe
+            ? 'Flutphase aktiv – Kraftaktion/Waffen-Trefferwurf eingesetzt: wechselt beim Phasenwechsel automatisch in die Ebbephase. Klicken zum manuellen Umschalten.'
+            : 'Startet standardmäßig auf Ebbephase. Klicken zum manuellen Umschalten zwischen Ebbe &amp; Flut.';
           const tideHtml = canToggleTide
-            ? `<button type="button" data-action="ini-toggle-tide" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Startet standardmäßig auf Ebbephase. Klicken zum manuellen Umschalten zwischen Ebbe &amp; Flut." class="px-1.5 py-0.2 rounded text-[9px] font-black shrink-0 cursor-pointer hover:brightness-125 ${tideCls}">${tideLbl}</button>`
-            : `<span class="px-1.5 py-0.2 rounded text-[9px] font-black shrink-0 ${tideCls}">${tideLbl}</span>`;
+            ? `<button type="button" data-action="ini-toggle-tide" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="${tideTip}" class="px-1.5 py-0.2 rounded text-[9px] font-black shrink-0 cursor-pointer hover:brightness-125 ${tideCls}">${tideLbl}</button>`
+            : `<span data-tip="${tideTip}" class="px-1.5 py-0.2 rounded text-[9px] font-black shrink-0 ${tideCls}">${tideLbl}</span>`;
           return `<div class="rounded-xl p-2 ${rowCls} flex flex-col gap-1.5 min-w-0 max-w-full tabular transition-colors">
             <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-w-0">
             <div class="flex items-center gap-2 min-w-0 flex-1">
@@ -1413,10 +1424,17 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
             ...(e.statusIni || e.statusNote ? [e.statusNote || `Status ${fmtSign(e.statusIni)}`] : []),
             ...(e.manualMod ? [`Mod ${fmtSign(e.manualMod)}`] : [])
           ];
-          const tideCls = e.tide === 'flut' ? 'bg-amber-500/20 text-amber-200 border border-amber-400/45' : 'bg-sky-500/20 text-sky-200 border border-sky-400/45';
+          const pendingEbbe = e.tide === 'flut' && Boolean(e.usedKraft);
+          const tideCls = e.tide === 'flut'
+            ? (pendingEbbe ? 'bg-gradient-to-r from-amber-500/25 to-sky-500/25 text-sky-100 border border-sky-400/60' : 'bg-amber-500/20 text-amber-200 border border-amber-400/45')
+            : 'bg-sky-500/20 text-sky-200 border border-sky-400/45';
+          const tideMiniLbl = e.tide === 'flut' ? (pendingEbbe ? 'F→E' : 'F') : 'E';
+          const tideMiniTip = pendingEbbe
+            ? 'Flutphase → wechselt beim Phasenwechsel automatisch auf Ebbe (Klicken zum manuellen Umschalten)'
+            : 'Phase manuell umschalten (Ebbe / Flut)';
           const tideMini = canToggleTide
-            ? `<button type="button" data-action="ini-toggle-tide" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Phase manuell umschalten (Ebbe / Flut)" class="px-1 rounded text-[9px] font-black shrink-0 cursor-pointer ${tideCls}">${e.tide === 'flut' ? 'F' : 'E'}</button>`
-            : `<span class="px-1 rounded text-[9px] font-black shrink-0 ${tideCls}">${e.tide === 'flut' ? 'F' : 'E'}</span>`;
+            ? `<button type="button" data-action="ini-toggle-tide" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="${tideMiniTip}" class="px-1 rounded text-[9px] font-black shrink-0 cursor-pointer ${tideCls}">${tideMiniLbl}</button>`
+            : `<span data-tip="${tideMiniTip}" class="px-1 rounded text-[9px] font-black shrink-0 ${tideCls}">${tideMiniLbl}</span>`;
           return `<div class="rounded-lg px-2 py-1.5 ${rowCls} flex items-center justify-between gap-1.5 min-w-0 tabular transition-colors">
             <div class="flex items-center gap-1.5 min-w-0 flex-1">
               ${isGm
