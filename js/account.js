@@ -46,6 +46,13 @@ export function markCharPrivate(charId) {
   CLOUD.registry.charLobby[cid] = false;
 }
 
+export function markCharLobbyVisible(charId) {
+  const cid = String(charId || '').trim();
+  if (!cid) return;
+  if (!CLOUD.registry.charLobby || typeof CLOUD.registry.charLobby !== 'object') CLOUD.registry.charLobby = {};
+  CLOUD.registry.charLobby[cid] = true;
+}
+
 export function dropCharAccountMeta(charId) {
   const cid = String(charId || '').trim();
   if (!cid || !CLOUD.registry) return;
@@ -292,6 +299,7 @@ export function renderHomeHtml() {
     const shared = isCharLobbyVisible(ch.id);
     const st = statOf(ch.id, false);
     const on = Boolean(st?.on);
+    const isDelAsk = CLOUD.confirmDelCloudId === ch.id;
     return `<article class="subcard p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 min-w-0">
       <div class="min-w-0 flex-1">
         <div class="font-black truncate">${esc(ch.name || 'Unbenannter Held')}</div>
@@ -302,6 +310,9 @@ export function renderHomeHtml() {
         <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="1" class="btn min-h-[34px] sm:min-h-0 py-1 px-2 text-xs" ${i === chars.length - 1 ? 'disabled' : ''}>↓</button>
         <button type="button" data-action="toggle-char-lobby" data-id="${esc(ch.id)}" class="btn min-h-[34px] sm:min-h-0 py-1 px-2 text-xs ${shared ? 'btn-pri' : ''}">${shared ? 'Lobby an' : 'Für Lobby freigeben'}</button>
         <a href="?char=${encodeURIComponent(ch.id)}" class="btn min-h-[34px] sm:min-h-0 py-1 px-2.5 text-xs btn-ok">Bogen</a>
+        ${isDelAsk
+          ? `<button type="button" data-action="cloud-del-yes" data-id="${esc(ch.id)}" class="btn bg-rose-600 text-white border-rose-500 min-h-[34px] sm:min-h-0 py-1 px-2.5 text-xs font-black">Wirklich löschen?</button><button type="button" data-action="home-char-del-cancel" class="btn min-h-[34px] sm:min-h-0 py-1 px-2 text-xs">Abbrechen</button>`
+          : `<button type="button" data-action="home-char-del-ask" data-id="${esc(ch.id)}" aria-label="${esc(`Charakter ${ch.name || 'Unbenannter Held'} löschen`)}" data-tip="Charakter in den Admin-Papierkorb verschieben" class="btn btn-err min-h-[34px] sm:min-h-0 py-1 px-2 text-xs">🗑️</button>`}
       </div>
     </article>`;
   }).join('');
@@ -323,7 +334,7 @@ export function renderHomeHtml() {
         <button type="button" data-action="user-logout" class="btn btn-err py-1.5 px-3 text-xs font-extrabold">Abmelden</button>
       </div>
     </div>
-    <p class="text-xs t-mut leading-relaxed break-words">Neue Charaktere bleiben privat, bis du sie für die Lobby freigibst. Die Spielleitung weist nur freigegebene Bögen einer Kampagne zu. Bögen, die schon vor dieser Änderung existierten, bleiben in der Lobby. Profile werden nicht gelöscht.</p>
+    <p class="text-xs t-mut leading-relaxed break-words">Charaktere, die du hier auf der Startseite anlegst, bleiben privat, bis du sie für die Lobby freigibst. Charaktere, die du direkt in einer Kampagne erstellst, erscheinen dort sofort zugewiesen und sind ebenfalls hier sichtbar. Profile werden nicht gelöscht.</p>
     ${CLOUD.newCharOpen ? `<form class="subcard p-3 space-y-2 border-emerald-500/40 min-w-0" onsubmit="return false">
       <div class="text-xs font-extrabold text-emerald-300">Neuer privater Charakter</div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">

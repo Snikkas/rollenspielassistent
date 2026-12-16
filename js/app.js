@@ -1,5 +1,5 @@
 import {
-  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
+  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, DEFAULT_PALETTE_ID, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch, setPageFavicon
@@ -512,6 +512,12 @@ document.addEventListener('click',async e=>{
     case 'form-toggle-own-theme':
       if(CLOUD.viewingRemote) break;
       setFormUseOwnTheme(el.dataset.id, Boolean(el.checked));
+      break;
+    case 'settings-toggle-form-own-theme':
+      if(CLOUD.viewingRemote) break;
+      setFormUseOwnTheme(el.dataset.id, el.dataset.on==='1');
+      syncPalDraftFromSlot();
+      renderModal();
       break;
     case 'form-toggle-dark': {
       if(CLOUD.viewingRemote) break;
@@ -5395,7 +5401,7 @@ document.addEventListener('click',async e=>{
       const allowed=getCreatableCampaigns(CLOUD.currentUser);
       CLOUD.newCharCampId=allowed.some(x=>x.id===CLOUD.activeCampaignId)?CLOUD.activeCampaignId:'default';
       renderMain(); renderModal();
-      if(CLOUD.newCharOpen) setTimeout(()=>$('inpNewCharName')?.focus(),40);
+      if(CLOUD.newCharOpen) setTimeout(()=>($('inpNewCharName')||$('inpHomeCharName'))?.focus(),40);
       break;
     }
     case 'create-user-char-cancel': {
@@ -5408,12 +5414,12 @@ document.addEventListener('click',async e=>{
       const anc=($('inpNewCharAncestry')?.value??CLOUD.newCharAncestry??'').trim();
       const con=($('inpNewCharConcept')?.value??CLOUD.newCharConcept??'').trim();
       const cmp=$('selNewCharCamp')?.value||CLOUD.newCharCampId||CLOUD.activeCampaignId||'default';
-      createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:cmp});
+      createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:cmp,private:false});
       break;
     }
     case 'open-home':
       await flushBeforeCharacterSwitch();
-      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.confirmDelCloudId=null;
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
       applySessionTheme({allowSheetFallback:false});
       try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
@@ -5426,9 +5432,17 @@ document.addEventListener('click',async e=>{
       const anc=($('inpHomeCharAnc')?.value||'').trim();
       const con=($('inpHomeCharCon')?.value||'').trim();
       if(!nm){toast('Bitte einen Namen eingeben.');break;}
-      createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:'default'});
+      createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:'default',private:true});
       break;
     }
+    case 'home-char-del-ask':
+      CLOUD.confirmDelCloudId=el.dataset.id||null;
+      renderMain();
+      break;
+    case 'home-char-del-cancel':
+      CLOUD.confirmDelCloudId=null;
+      renderMain();
+      break;
     case 'home-char-move': moveOwnChar(el.dataset.id, toInt(el.dataset.dir, 0)); break;
     case 'toggle-char-lobby': toggleCharLobby(el.dataset.id); break;
     case 'toggle-char-stats': toggleCharStats(el.dataset.id); break;
@@ -6359,49 +6373,59 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'toggle-dark': {
-      const isLobbyScope=UI.inLobby||S.appearance.editScope==='lobby';
+      const inLobView=Boolean(UI.inLobby||UI.inHome);
+      const isLobbyScope=inLobView||S.appearance.editScope==='lobby';
       if(isLobbyScope){
         S.appearance.lobbyDark=!(S.appearance.lobbyDark!==undefined?S.appearance.lobbyDark:S.appearance.dark);
-        if(UI.inLobby) S.appearance.dark=S.appearance.lobbyDark;
+        if(inLobView) S.appearance.dark=S.appearance.lobbyDark;
       }else{
         S.appearance.dark=!S.appearance.dark;
       }
-      syncPalDraftFromSlot(); applyTheme(); persistCurrentThemeChange({scope:'dark'}); renderModal(); if(!isLobbyScope&&!UI.inLobby) save(); break;
+      syncPalDraftFromSlot(); applyTheme(); persistCurrentThemeChange({scope:'dark'}); renderModal(); if(!isLobbyScope&&!inLobView) save(); break;
     }
-    case 'app-mode': S.appearance.mode=el.dataset.mode; S.appearance.editScope=S.activeTab; syncPalDraftFromSlot(); applyTheme(); persistCurrentThemeChange({scope:'sheet'}); renderModal(); if(!UI.inLobby) save(); break;
+    case 'app-mode': S.appearance.mode=el.dataset.mode; S.appearance.editScope=S.activeTab; syncPalDraftFromSlot(); applyTheme(); persistCurrentThemeChange({scope:'sheet'}); renderModal(); if(!UI.inLobby&&!UI.inHome) save(); break;
     case 'edit-scope': S.appearance.editScope=el.dataset.scope; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
-    case 'pick-pal': {const isLob=UI.inLobby||S.appearance.editScope==='lobby';const sl=getEditStyleSlot();sl.palette=el.dataset.pal;sl.customColors=null;syncPalDraftFromSlot(sl);applyTheme();persistCurrentThemeChange({scope:'auto'});renderModal();if(!isLob&&!UI.inLobby) save();break;}
+    case 'pick-pal': {const inLobView=Boolean(UI.inLobby||UI.inHome);const isLob=inLobView||S.appearance.editScope==='lobby';const sl=getEditStyleSlot();sl.palette=el.dataset.pal;sl.customColors=null;syncPalDraftFromSlot(sl);applyTheme();persistCurrentThemeChange({scope:'auto'});renderModal();if(!isLob&&!inLobView) save();break;}
     case 'toggle-pal-builder': UI.palBuilderOpen=!UI.palBuilderOpen; if(UI.palBuilderOpen)syncPalDraftFromSlot(); renderModal(); break;
-    case 'pal-draft-islt': {const isLob=UI.inLobby||S.appearance.editScope==='lobby';UI.palDraft.isLt=!UI.palDraft.isLt;const sl=getEditStyleSlot();sl.customColors={...UI.palDraft};applyTheme();persistCurrentThemeChange({scope:'auto'});renderModal();if(!isLob&&!UI.inLobby) save();break;}
+    case 'pal-draft-islt': {const inLobView=Boolean(UI.inLobby||UI.inHome);const isLob=inLobView||S.appearance.editScope==='lobby';UI.palDraft.isLt=!UI.palDraft.isLt;const sl=getEditStyleSlot();sl.customColors={...UI.palDraft};applyTheme();persistCurrentThemeChange({scope:'auto'});renderModal();if(!isLob&&!inLobView) save();break;}
     case 'save-custom-pal': {
-      const isLob=UI.inLobby||S.appearance.editScope==='lobby';
+      const inLobView=Boolean(UI.inLobby||UI.inHome);
+      const isLob=inLobView||S.appearance.editScope==='lobby';
       const nm=(($('inpCustomPalName')?.value||UI.palDraft.name||'').trim())||`Eigene Palette ${(S.customPalettes?.length||0)+1}`;
       const np={id:'cp_'+uid(),name:nm,isLt:Boolean(UI.palDraft.isLt),bg:UI.palDraft.bg||'#020617',acc:UI.palDraft.acc||'#0ea5e9',acc2:UI.palDraft.acc2||'#6366f1',txt:UI.palDraft.txt||'#f1f5f9',mut:UI.palDraft.mut||'#94a3b8',btnTxt:UI.palDraft.btnTxt||'#ffffff'};
       if(!Array.isArray(S.customPalettes)) S.customPalettes=[];
       S.customPalettes.push(np);
       const sl=getEditStyleSlot(); sl.palette=np.id; sl.customColors=null;
       UI.palDraft.name=np.name;
-      applyTheme(); persistCurrentThemeChange({scope:'palettes'}); renderModal(); if(!isLob&&!UI.inLobby) save(); toast(`🎨 Farbpalette „${nm}“ gespeichert!`);
+      applyTheme(); persistCurrentThemeChange({scope:'palettes'}); renderModal(); if(!isLob&&!inLobView) save(); toast(`🎨 Farbpalette „${nm}“ gespeichert!`);
       break;
     }
     case 'update-custom-pal': {
-      const isLob=UI.inLobby||S.appearance.editScope==='lobby';
+      const inLobView=Boolean(UI.inLobby||UI.inHome);
+      const isLob=inLobView||S.appearance.editScope==='lobby';
       const cp=(S.customPalettes||[]).find(p=>p.id===el.dataset.id);
       if(cp){
         const nm=(($('inpCustomPalName')?.value||UI.palDraft.name||cp.name).trim())||cp.name;
         Object.assign(cp,{name:nm,isLt:Boolean(UI.palDraft.isLt),bg:UI.palDraft.bg,acc:UI.palDraft.acc,acc2:UI.palDraft.acc2,txt:UI.palDraft.txt,mut:UI.palDraft.mut,btnTxt:UI.palDraft.btnTxt});
         const sl=getEditStyleSlot(); sl.palette=cp.id; sl.customColors=null;
-        applyTheme(); persistCurrentThemeChange({scope:'palettes'}); renderModal(); if(!isLob&&!UI.inLobby) save(); toast(`✓ Farbpalette „${nm}“ aktualisiert!`);
+        applyTheme(); persistCurrentThemeChange({scope:'palettes'}); renderModal(); if(!isLob&&!inLobView) save(); toast(`✓ Farbpalette „${nm}“ aktualisiert!`);
       }
       break;
     }
     case 'del-custom-pal': {
       const pid=el.dataset.id;
       S.customPalettes=(S.customPalettes||[]).filter(p=>p.id!==pid);
-      if(S.appearance.global.palette===pid) S.appearance.global.palette='azur';
-      if(S.appearance.lobby?.palette===pid) S.appearance.lobby.palette='azur';
-      TABS.forEach(t=>{if(S.appearance.tabs[t.id]?.palette===pid)S.appearance.tabs[t.id].palette='azur';});
-      syncPalDraftFromSlot(); applyTheme(); persistCurrentThemeChange({scope:'palettes'}); renderModal(); if(!UI.inLobby) save(); toast('Eigene Farbpalette gelöscht');
+      if(S.appearance.global.palette===pid) S.appearance.global.palette=DEFAULT_PALETTE_ID;
+      if(S.appearance.lobby?.palette===pid) S.appearance.lobby.palette=DEFAULT_PALETTE_ID;
+      TABS.forEach(t=>{if(S.appearance.tabs[t.id]?.palette===pid)S.appearance.tabs[t.id].palette=DEFAULT_PALETTE_ID;});
+      if(Array.isArray(S.forms?.items)){
+        S.forms.items.forEach(fm=>{
+          if(!fm?.theme) return;
+          if(fm.theme.global?.palette===pid) fm.theme.global.palette=DEFAULT_PALETTE_ID;
+          TABS.forEach(t=>{if(fm.theme.tabs?.[t.id]?.palette===pid) fm.theme.tabs[t.id].palette=DEFAULT_PALETTE_ID;});
+        });
+      }
+      syncPalDraftFromSlot(); applyTheme(); persistCurrentThemeChange({scope:'palettes',keepFormInheritance:true}); renderModal(); if(!UI.inLobby&&!UI.inHome) save(); toast('Eigene Farbpalette gelöscht');
       break;
     }
     case 'pick-bg': openImgMenu('bg','',UI.modal==='settings'?'settings':''); break;

@@ -1,5 +1,5 @@
 import {
-  PALETTES, COL_PRESETS, ATTRS, DEF_SIZE_CATS
+  DEFAULT_PALETTE_ID, PALETTES, COL_PRESETS, ATTRS, DEF_SIZE_CATS, TABS
 } from './constants.js';
 import {
   esc, clone, uid, toInt, isHex, fmtSign
@@ -466,41 +466,54 @@ export function setFormUseOwnTheme(formId,enabled){
   syncActiveFormSnapshot(S);
   const form=fs.items.find(f=>f&&f.id===formId);
   if(!form||form.isBase) return;
+  const bf=getBaseForm(S);
   form.useOwnTheme=Boolean(enabled);
   if(form.useOwnTheme&&!form.theme){
-    const bf=getBaseForm(S);
     form.theme=extractFormAppearance(bf?.theme||S.appearance,S.customPalettes||[]);
   }
   if(fs.activeFormId===form.id){
-    const bf=getBaseForm(S);
     if(form.useOwnTheme&&form.theme) applyFormAppearanceToSheet(S,form.theme);
     else if(bf?.theme) applyFormAppearanceToSheet(S,bf.theme);
     applyTheme();
   }
   save(true);
-  if(UI.modal==='forms') hooks.renderModal?.();
+  if(UI.modal==='forms'||UI.modal==='settings') hooks.renderModal?.();
 }
 
 export function setFormPalette(formId,palId){
+  if(!palId||palId==='__custom__') return;
   const fs=ensureSheetFormsReady(S);
   syncActiveFormSnapshot(S);
   const form=fs.items.find(f=>f&&f.id===formId);
   if(!form) return;
+  const bf=getBaseForm(S);
   if(!form.isBase) form.useOwnTheme=true;
-  if(!form.theme) form.theme=extractFormAppearance(S.appearance,S.customPalettes||[]);
+  if(!form.theme) form.theme=extractFormAppearance(bf?.theme||S.appearance,S.customPalettes||[]);
   const cp=(S.customPalettes||[]).find(p=>p.id===palId);
-  if(cp){
-    form.theme.global=normalizeThemeSlot({...form.theme.global,palette:cp.id,customColors:{...cp}},S.customPalettes||[]);
-    form.theme.dark=!cp.isLt;
-  }else if(PALETTES[palId]){
-    form.theme.global=normalizeThemeSlot({...form.theme.global,palette:palId,customColors:null},S.customPalettes||[]);
+  const applyPalToSlot=slot=>{
+    if(cp){
+      return normalizeThemeSlot({...slot,palette:cp.id,customColors:null},S.customPalettes||[]);
+    }
+    if(PALETTES[palId]){
+      return normalizeThemeSlot({...slot,palette:palId,customColors:null},S.customPalettes||[]);
+    }
+    return slot;
+  };
+  if(cp||PALETTES[palId]){
+    form.theme.global=applyPalToSlot(form.theme.global);
+    if(form.theme.mode==='perTab'&&form.theme.tabs&&typeof form.theme.tabs==='object'){
+      TABS.forEach(t=>{
+        form.theme.tabs[t.id]=applyPalToSlot(form.theme.tabs[t.id]||makeStyleSlot());
+      });
+    }
+    if(cp) form.theme.dark=!cp.isLt;
   }
   if(fs.activeFormId===form.id){
     applyFormAppearanceToSheet(S,form.theme);
     applyTheme();
   }
   save(true);
-  if(UI.modal==='forms') hooks.renderModal?.();
+  if(UI.modal==='forms'||UI.modal==='settings') hooks.renderModal?.();
 }
 
 export function setFormDarkMode(formId,isDark){
@@ -508,15 +521,16 @@ export function setFormDarkMode(formId,isDark){
   syncActiveFormSnapshot(S);
   const form=fs.items.find(f=>f&&f.id===formId);
   if(!form) return;
+  const bf=getBaseForm(S);
   if(!form.isBase) form.useOwnTheme=true;
-  if(!form.theme) form.theme=extractFormAppearance(S.appearance,S.customPalettes||[]);
+  if(!form.theme) form.theme=extractFormAppearance(bf?.theme||S.appearance,S.customPalettes||[]);
   form.theme.dark=Boolean(isDark);
   if(fs.activeFormId===form.id){
     applyFormAppearanceToSheet(S,form.theme);
     applyTheme();
   }
   save(true);
-  if(UI.modal==='forms') hooks.renderModal?.();
+  if(UI.modal==='forms'||UI.modal==='settings') hooks.renderModal?.();
 }
 
 export function setFormUseOwnAvatar(formId,enabled){
@@ -750,8 +764,10 @@ export function renderFormsModalHtml(){
     const lpBase=Math.max(0,Math.floor((koTot+stTot)/5)+toInt(f.secondary?.lpMod,0));
     const mlpBase=Math.max(0,Math.floor((auTot+wkTot)/5)+toInt(f.secondary?.mlpMod,0));
     const mv0=Array.isArray(f.movements)&&f.movements[0]?`${f.movements[0].type} ${f.movements[0].base}m`:'—';
-    const curPalId=f.theme?.global?.palette||'azur';
+    const hasCustomCols=Boolean(f.theme?.global?.customColors&&isHex(f.theme.global.customColors.bg));
+    const curPalId=hasCustomCols?'__custom__':(f.theme?.global?.palette||DEFAULT_PALETTE_ID);
     const curDark=f.theme?.dark!==undefined?Boolean(f.theme.dark):true;
+    const isPerTabTheme=f.theme?.mode==='perTab';
     const isDelConfirm=UI.confirmDelFormId===f.id;
 
     return `<div class="subcard p-3 space-y-2.5 border ${isAct?'border-2 bdr-acc ring-1 ring-sky-400/25':'bdr-line'}" ${isHex(f.color)?`style="border-left:4px solid ${esc(f.color)}"`:''}>
@@ -809,8 +825,10 @@ export function renderFormsModalHtml(){
             </div>
             ${f.useOwnTheme?`<div class="p-2 rounded-lg bg-black/20 border bdr-line flex flex-wrap items-center gap-2">
               <select data-form-palette="${esc(f.id)}" aria-label="Farbpalette für ${esc(f.name)}" class="inp py-1 px-2 text-xs font-bold flex-1 min-w-[150px]">
+                ${hasCustomCols?`<option value="__custom__" selected>🎨 Benutzerdefinierte Farben</option>`:''}
                 ${palsList.map(p=>`<option value="${esc(p.id)}" ${curPalId===p.id?'selected':''}>${esc(p.name)} (${esc(p.sub)})</option>`).join('')}
               </select>
+              ${isPerTabTheme?`<span class="px-1.5 py-0.5 rounded bg-acc-soft border bdr-acc text-acc text-[10px] font-bold shrink-0">Pro Reiter</span>`:''}
               <button type="button" data-action="form-toggle-dark" data-id="${esc(f.id)}" data-tip="Zwischen Dunkel- und Hellmodus für diese Form wechseln" class="btn py-1 px-2 text-xs font-bold shrink-0">${curDark?'🌙 Dunkel':'☀️ Hell'}</button>
               <button type="button" data-action="form-open-theme-settings" data-id="${esc(f.id)}" data-tip="Aktiviert diese Form und öffnet Optionen &amp; Design (z. B. für eigenes Hintergrundbild oder Tab-Farben)" class="btn py-1 px-2 text-xs bdr-acc bg-acc-soft text-acc font-bold shrink-0">⚙️ Design &amp; Hintergrund…</button>
             </div>`:''}
