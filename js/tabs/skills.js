@@ -33,11 +33,12 @@ export function buildSkRollBtnMeta(sk,M=calcActiveMods()){
   if(eqWps.length===1){
     const w0=eqWps[0], sub=getWeaponSubtype(w0.wType), dw=getWeaponDualWieldInfo(w0,S);
     const wNm=String(w0.name||'').trim()||sub.label;
-    wpBadge=`<span class="text-[10px] font-black shrink-0 text-amber-300">${sub.icon}${dw.isDualWield?`+${dw.dis}N`:''}</span>`;
-    wpTip=`\n${sub.icon} Angelegte Waffe: ${wNm} (öffnet Trefferwurf inkl. Waffenschaden${dw.isDualWield?` • ${dw.label}: +${dw.dis}N`:''})`;
+    const dwLbl=dw.isDualWield?` • Beidhändig bereit (${dw.label}: Einzel ${dw.singleDis?`+${dw.singleDis}N`:'0N'} / Beidh. +${dw.dualDis}N)`:(dw.isOffHand?' • Nebenhand: +1N':'');
+    wpBadge=`<span class="text-[10px] font-black shrink-0 text-amber-300">${sub.icon}${dw.isOffHand?'+1N':''}</span>`;
+    wpTip=`\n${sub.icon} Angelegte Waffe: ${wNm} (öffnet Trefferwurf inkl. Waffenschaden${dwLbl})`;
   }else if(eqWps.length>=2){
     wpBadge=`<span class="text-[10px] font-black shrink-0 text-amber-300">⚔️×${eqWps.length}</span>`;
-    const names=eqWps.map(w=>{const dw=getWeaponDualWieldInfo(w,S);const nm=String(w.name||'').trim()||getWeaponSubtype(w.wType).label;return dw.isDualWield?`${nm} (${dw.label} +${dw.dis}N)`:nm;}).join(', ');
+    const names=eqWps.map(w=>{const dw=getWeaponDualWieldInfo(w,S);const nm=String(w.name||'').trim()||getWeaponSubtype(w.wType).label;return dw.isDualWield?`${nm} (${dw.role==='off'?'NH +1N/+2N':'HH 0N/+1N'})`:(dw.isOffHand?`${nm} (NH +1N)`:nm);}).join(', ');
     wpTip=`\n⚔️ ${eqWps.length} angelegte Waffen: ${names} (Klick öffnet Waffenwahl)`;
   }
   let shBadge='', shTip='';

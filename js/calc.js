@@ -1917,23 +1917,20 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
     }
   });
   if(w&&cat==='Trefferwurf'){
-    const dwOvr=String(ctx.dualWieldOvr||'off');
-    if(dwOvr==='main'||dwOvr==='offhand'){
-      const dVal=dwOvr==='offhand'?2:1;
-      const hLbl=dwOvr==='offhand'?'Nebenhand (Manuell)':'Haupthand (Manuell)';
-      autoDis+=dVal;
-      src.push({val:dVal,kind:'dis',scope:'hit',label:hLbl,tagLbl:'⚔️ Mehrhändig',srcName:`Mehrhändiger Kampf (${hLbl})`,srcKind:'Mehrhändig'});
-    }else if(dwOvr==='dw_main'||dwOvr==='dw_offhand'){
-      const dVal=dwOvr==='dw_offhand'?2:1;
-      const hLbl=dwOvr==='dw_offhand'?'Nebenhand':'Haupthand';
-      autoDis+=dVal;
-      src.push({val:dVal,kind:'dis',scope:'hit',label:`${hLbl} (Beidhändig)`,tagLbl:`⚔️ ${hLbl}`,srcName:`Beidhändiger Kampf • ${hLbl}`,srcKind:'Mehrhändig'});
-    }else if(dwOvr!=='off'){
-      const dw=getWeaponDualWieldInfo(w,target);
-      if(dw.isDualWield&&dw.dis>0){
-        autoDis+=dw.dis;
-        src.push({val:dw.dis,kind:'dis',scope:'hit',label:`${dw.label} (Beidhändig)`,tagLbl:`⚔️ ${dw.label}`,srcName:`Beidhändiger Kampf • ${dw.label}`,srcKind:'Mehrhändig'});
-      }
+    const rawOvr=String(ctx.dualWieldOvr||'off');
+    const mappedOvr=rawOvr==='dw_main'?'main':rawOvr==='dw_offhand'?'offhand':rawOvr;
+    const dwPen=resolveDualWieldPenalty(w,mappedOvr,target);
+    if(dwPen.dis>0){
+      autoDis+=dwPen.dis;
+      src.push({
+        val:dwPen.dis,
+        kind:'dis',
+        scope:'hit',
+        label:dwPen.detail,
+        tagLbl:`⚔️ ${dwPen.label}`,
+        srcName:dwPen.srcName,
+        srcKind:'Mehrhändig'
+      });
     }
   }
   if(sh&&(cat==='Blocken'||(isNormTest&&isSkBlock))){
@@ -3274,12 +3271,39 @@ export function getWeaponDualWieldInfo(weapon,sheet=S){
   const target=sheet||S;
   const handRole=weapon?.hand||(weapon?.grip==='2h'?'both':'');
   const baseLabel=handRole==='main'?'Haupthand':handRole==='off'?'Nebenhand':handRole==='both'?'Zweihändig':handRole==='none'?'Keine Hand':'';
+  const isExplicitOffHand=Boolean(weapon&&weapon.equipped!==false&&weapon.hand==='off');
   if(!weapon||weapon.equipped===false||!isWeaponOneHanded(weapon)){
-    return {isDualWield:false,role:handRole,label:baseLabel,dis:0,peers:[]};
+    return {
+      isDualWield:false,
+      isOffHand:isExplicitOffHand,
+      role:handRole,
+      label:baseLabel,
+      dis:0,
+      singleDis:isExplicitOffHand?1:0,
+      dualDis:isExplicitOffHand?2:1,
+      peer:null,
+      mainWp:handRole==='main'?weapon:null,
+      offWp:isExplicitOffHand?weapon:null,
+      sameHandConflict:'',
+      peers:[]
+    };
   }
   const eq1h=(target?.weapons||[]).filter(x=>x&&x.equipped!==false&&isWeaponOneHanded(x));
   if(eq1h.length<2){
-    return {isDualWield:false,role:handRole,label:baseLabel,dis:0,peers:[]};
+    return {
+      isDualWield:false,
+      isOffHand:isExplicitOffHand,
+      role:handRole,
+      label:baseLabel,
+      dis:0,
+      singleDis:isExplicitOffHand?1:0,
+      dualDis:isExplicitOffHand?2:1,
+      peer:null,
+      mainWp:handRole==='main'?weapon:null,
+      offWp:isExplicitOffHand?weapon:null,
+      sameHandConflict:'',
+      peers:[]
+    };
   }
   const peers=eq1h.filter(x=>x.id!==weapon.id);
   let role='main';
@@ -3288,11 +3312,29 @@ export function getWeaponDualWieldInfo(weapon,sheet=S){
   else if(peers.some(x=>x.hand==='main')) role='off';
   else if(peers.some(x=>x.hand==='off')) role='main';
   else role=eq1h[0]?.id===weapon.id?'main':'off';
+  const prefPeer=role==='main'
+    ?(peers.find(x=>x.hand==='off')||peers.find(x=>x.hand!=='main')||peers[0]||null)
+    :(peers.find(x=>x.hand==='main')||peers.find(x=>x.hand!=='off')||peers[0]||null);
+  const mainWp=role==='main'?weapon:(peers.find(x=>x.hand==='main')||prefPeer);
+  const offWp=role==='off'?weapon:(peers.find(x=>x.hand==='off')||prefPeer);
+  let sameHandConflict='';
+  if(weapon.hand==='main'&&peers.length&&!peers.some(x=>x.hand==='off')&&peers.every(x=>x.hand==='main')){
+    sameHandConflict='main';
+  }else if(weapon.hand==='off'&&peers.length&&!peers.some(x=>x.hand==='main')&&peers.every(x=>x.hand==='off')){
+    sameHandConflict='off';
+  }
   return {
     isDualWield:true,
+    isOffHand:isExplicitOffHand,
     role,
     label:role==='off'?'Nebenhand':'Haupthand',
     dis:role==='off'?2:1,
+    singleDis:isExplicitOffHand?1:0,
+    dualDis:role==='off'?2:1,
+    peer:prefPeer,
+    mainWp,
+    offWp,
+    sameHandConflict,
     peers
   };
 }
@@ -3318,6 +3360,111 @@ export function getDualWieldPair(weapon,sheet=S){
     offWeapon,
     selectedRole:weapon.id===offWeapon.id?'off':'main',
     info
+  };
+}
+
+export function resolveDualWieldPenalty(weapon,dualWieldOvr='off',sheet=S){
+  const dw=getWeaponDualWieldInfo(weapon,sheet);
+  const rawOvr=String(dualWieldOvr||'').trim();
+  const ovr=['off','auto','main','offhand','none'].includes(rawOvr)?rawOvr:'off';
+  const isExplicitOffHand=Boolean(dw.isOffHand);
+  if(!weapon){
+    return {mode:ovr,dis:0,isDualAttack:false,isOffHand:false,label:'',detail:'',srcName:'',dw};
+  }
+  if(ovr==='none'){
+    return {
+      mode:'none',
+      dis:0,
+      isDualAttack:false,
+      isOffHand:isExplicitOffHand,
+      label:'Kein Hand-Malus',
+      detail:'0N (ignoriert)',
+      srcName:'',
+      dw
+    };
+  }
+  if(ovr==='off'){
+    if(isExplicitOffHand){
+      return {
+        mode:'off',
+        dis:1,
+        isDualAttack:false,
+        isOffHand:true,
+        label:'Einzelangriff · Nebenhand',
+        detail:'+1N Nebenhand',
+        srcName:'Nebenhand (Einzelangriff)',
+        dw
+      };
+    }
+    return {
+      mode:'off',
+      dis:0,
+      isDualAttack:false,
+      isOffHand:false,
+      label:dw.role==='main'?'Einzelangriff · Haupthand':'Nur diese Waffe',
+      detail:'0N',
+      srcName:'',
+      dw
+    };
+  }
+  if(ovr==='main'){
+    return {
+      mode:'main',
+      dis:1,
+      isDualAttack:true,
+      isOffHand:false,
+      label:'Beidhändig · Haupthand',
+      detail:'+1N Beidhändig',
+      srcName:'Beidhändiger Angriff • Haupthand',
+      dw
+    };
+  }
+  if(ovr==='offhand'){
+    return {
+      mode:'offhand',
+      dis:2,
+      isDualAttack:true,
+      isOffHand:true,
+      label:'Beidhändig · Nebenhand',
+      detail:'+1N Beidhändig + 1N Nebenhand',
+      srcName:'Beidhändiger Angriff • Nebenhand',
+      dw
+    };
+  }
+  if(dw.isDualWield){
+    const isOff=dw.role==='off';
+    return {
+      mode:'auto',
+      dis:isOff?2:1,
+      isDualAttack:true,
+      isOffHand:isOff,
+      label:isOff?'Beidhändig · Nebenhand':'Beidhändig · Haupthand',
+      detail:isOff?'+1N Beidhändig + 1N Nebenhand':'+1N Beidhändig',
+      srcName:isOff?'Beidhändiger Angriff • Nebenhand':'Beidhändiger Angriff • Haupthand',
+      dw
+    };
+  }
+  if(isExplicitOffHand){
+    return {
+      mode:'auto',
+      dis:1,
+      isDualAttack:false,
+      isOffHand:true,
+      label:'Einzelangriff · Nebenhand',
+      detail:'+1N Nebenhand',
+      srcName:'Nebenhand (Einzelangriff)',
+      dw
+    };
+  }
+  return {
+    mode:'auto',
+    dis:0,
+    isDualAttack:false,
+    isOffHand:false,
+    label:'Nur diese Waffe',
+    detail:'0N',
+    srcName:'',
+    dw
   };
 }
 
