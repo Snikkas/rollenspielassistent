@@ -235,6 +235,16 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
   .sheet-pres-desk{display:none}
   .sheet-pres-mob-btn{display:inline-flex;align-items:center;gap:.2rem}
 }
+.sheet-locus-row{display:flex;flex-wrap:wrap;gap:.28rem;max-width:100%}
+.sheet-locus-follow,.sheet-locus-warn{border:1px solid var(--bdr);background:var(--surf2);color:var(--txt);border-radius:999px;padding:.08rem .45rem;font-size:.68rem;font-weight:700;cursor:pointer}
+.sheet-locus-warn{cursor:default;border-color:rgba(251,191,36,.55);color:#fde68a}
+.sheet-locus-c1{--locus:#38bdf8}.sheet-locus-c2{--locus:#34d399}.sheet-locus-c3{--locus:#fbbf24}.sheet-locus-c4{--locus:#f472b6}.sheet-locus-c5{--locus:#a78bfa}.sheet-locus-c6{--locus:#fb7185}
+.sheet-locus-follow.sheet-locus-c1,.sheet-locus-follow.sheet-locus-c2,.sheet-locus-follow.sheet-locus-c3,.sheet-locus-follow.sheet-locus-c4,.sheet-locus-follow.sheet-locus-c5,.sheet-locus-follow.sheet-locus-c6{border-color:var(--locus);color:var(--locus)}
+.sheet-locus-ring{outline:2px solid var(--locus,#38bdf8);outline-offset:2px;border-radius:8px}
+.sheet-tab-locus{position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--locus,#38bdf8);box-shadow:0 0 0 1px rgba(0,0,0,.45)}
+.sheet-locus-layer{position:fixed;inset:0;pointer-events:none;z-index:80}
+.sheet-caret{position:fixed;width:2px;background:var(--locus,#38bdf8);pointer-events:none}
+.sheet-caret-name{position:absolute;left:0;top:-14px;padding:0 .28rem;border-radius:4px;background:var(--locus,#38bdf8);color:#0b1220;font-size:.62rem;font-weight:800;white-space:nowrap}
 
 /* === Widget-Grid & Kompakt/Ansicht-System (24-Spalten-2D-Raster mit Feinheits-Slider) === */
 .wg-grid{position:relative;display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:.85rem;align-items:start;width:100%;max-width:100%}
