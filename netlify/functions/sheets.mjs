@@ -867,6 +867,46 @@ async function handleSheetPresence(store, body) {
   return jsonResp({ ok: true, charId, presence: final.list });
 }
 
+function keepServerLiveFields(server, body) {
+  if (!server || !body) return;
+  if (server.secondary && body.secondary && typeof body.secondary === "object") {
+    for (const k of ["lpCurrent", "mlpCurrent", "apCurrent", "mapCurrent"]) {
+      if (server.secondary[k] !== undefined) body.secondary[k] = server.secondary[k];
+    }
+  }
+  if (server.customRes && body.customRes && server.customRes.current !== undefined) {
+    body.customRes.current = server.customRes.current;
+  }
+  if (Array.isArray(server.extraSecList) && Array.isArray(body.extraSecList)) {
+    const byId = new Map(server.extraSecList.filter((x) => x && x.id).map((x) => [String(x.id), x]));
+    body.extraSecList.forEach((row) => {
+      const prev = row && byId.get(String(row.id));
+      if (prev && prev.current !== undefined) row.current = prev.current;
+    });
+  }
+  if (Array.isArray(server.wounds)) body.wounds = server.wounds;
+  if (server.statusEffects && typeof server.statusEffects === "object") body.statusEffects = server.statusEffects;
+  if (Array.isArray(server.activeFx)) body.activeFx = server.activeFx;
+  if (Array.isArray(server._summary?.activeStatuses)) {
+    if (!body._summary || typeof body._summary !== "object") body._summary = {};
+    body._summary.activeStatuses = server._summary.activeStatuses;
+  }
+  body._liveRev = server._liveRev;
+  if (body._summary && typeof body._summary === "object") body._summary.liveRev = server._liveRev;
+}
+async function saveSheetSnapshot(store, charId, body, attempt = 0) {
+  const loaded = await readSheet(store, charId);
+  if (!loaded.missing && loaded.sheet) {
+    const serverRev = toIntSafe(loaded.sheet._liveRev, 0);
+    const clientRev = toIntSafe(body._liveRev, 0);
+    if (serverRev > clientRev) keepServerLiveFields(loaded.sheet, body);
+    if (loaded.etag && (await etagChanged(store, charId, loaded.etag)) && attempt < 2) {
+      return saveSheetSnapshot(store, charId, body, attempt + 1);
+    }
+  }
+  await writeSheet(store, charId, body);
+  return jsonResp({ ok: true, id: charId });
+}
 export default async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -962,12 +1002,18 @@ export default async (req) => {
         return await handleSheetPresence(store, body);
       }
       const charId = String(body.charId || "").trim() || "char_" + Date.now();
+      if (charId.startsWith("_") && charId !== REGISTRY_ID) {
+        return jsonResp({ error: "Geschützte System-ID." }, 403);
+      }
       delete body.cloudPin;
       delete body._pinProtected;
       delete body._pinVerified;
       body.charId = charId;
-      await store.setJSON(charId, body);
-      return jsonResp({ ok: true, id: charId });
+      if (charId === REGISTRY_ID) {
+        await store.setJSON(charId, body);
+        return jsonResp({ ok: true, id: charId });
+      }
+      return await saveSheetSnapshot(store, charId, body);
     }
 
     // 6. Charakterbogen in den Papierkorb verschieben (Soft-Delete als sicherer Standard)

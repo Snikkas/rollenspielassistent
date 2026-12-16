@@ -451,10 +451,11 @@ export function sendRtcPacket(packet, { reliable = false } = {}) {
       sentCount++;
     } catch (e) {}
   }
+  const covered = sentCount > 0 && sentCount === openPeers && expected > 0 && openPeers >= expected;
   return {
     sentCount,
     openPeers,
-    allCovered: openPeers > 0 && expected > 0 && openPeers >= expected
+    allCovered: covered
   };
 }
 
