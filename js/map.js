@@ -1,7 +1,7 @@
 import { $, esc, toInt, uid, safeStorageSet, warnCatch, setPageFavicon } from './utils.js';
  import { CLOUD, S, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
 import { isCharLobbyVisible } from './account.js';
- import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers, isOpenSheetMatching, getLiveStatusOverride, recordLiveStatusOverride } from './cloud.js';
+ import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, getLiveCharPatch, handleIncomingDicePayload, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers, isOpenSheetMatching, getLiveStatusOverride, recordLiveStatusOverride } from './cloud.js';
  import { compressImg } from './modals.js';
 import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml } from './map-face.js';
  import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine, setDiceChatListener } from './map-chat.js';
@@ -838,7 +838,10 @@ function barInfo(charId, key) {
   if (CORE[key]) {
     const curKey = key + 'Current';
     const maxKey = key + 'Max';
-    const current = own ? toInt(S.secondary[curKey], toInt(ch?.[curKey], 0)) : toInt(ch?.[curKey], 0);
+    const live = getLiveCharPatch(charId);
+    const rowCur = ch && ch[curKey] !== undefined && ch[curKey] !== null ? toInt(ch[curKey], 0) : null;
+    const liveCur = !own && rowCur === null && live?.secondary && live.secondary[curKey] !== undefined && live.secondary[curKey] !== null ? toInt(live.secondary[curKey], 0) : null;
+    const current = own ? toInt(S.secondary[curKey], rowCur ?? 0) : (rowCur !== null ? rowCur : (liveCur ?? 0));
     let rawMax = toInt(ch?.[maxKey], 0);
     if ((own || rawMax <= 0) && sheet?.attributes) {
       try {
@@ -1313,6 +1316,8 @@ function tokenActiveStatuses(charId) {
   if (Array.isArray(liveOv)) return liveOv;
   const ch = charRow(charId);
   if (ch && Array.isArray(ch.activeStatuses)) return ch.activeStatuses;
+  const live = getLiveCharPatch(charId);
+  if (live && Array.isArray(live.activeStatuses)) return live.activeStatuses;
   const sheet = isOpenSheetMatching(charId) ? S : getCachedForeignSheet(charId);
   if (sheet?.statusEffects) return getSheetActiveStatuses(sheet);
   return [];
@@ -1737,11 +1742,53 @@ function hitWallAt(world) {
   }
   return best ? { kind: 'wall', obj: best, layer: 'walls' } : null;
 }
+let visionSegKey = '';
+let visionSegs = null;
+const visionPolyCache = new Map();
+let fowRaf = 0;
+let fowRafStamp = false;
+
+function wallFingerprint(walls, w, h) {
+  const list = Array.isArray(walls) ? walls : [];
+  let a = Math.imul((w | 0) ^ 0x9e3779b1, 0x85ebca6b) ^ (h | 0);
+  let b = Math.imul(list.length ^ 0xc2b2ae35, 0x27d4eb2f);
+  for (let i = 0; i < list.length; i++) {
+    const wall = list[i];
+    const pts = wall?.points;
+    if (!pts) continue;
+    a = Math.imul(a ^ pts.length ^ (wall.closed ? 0x5bd1e995 : 0), 0x9e3779b1);
+    for (let k = 0; k < pts.length; k++) {
+      a = Math.imul(a ^ (Math.round(Number(pts[k]?.[0]) * 10) || 0), 0x9e3779b1);
+      b = Math.imul(b ^ (Math.round(Number(pts[k]?.[1]) * 10) || 0), 0x85ebca6b);
+    }
+  }
+  return a + ':' + b + ':' + list.length + ':' + w + 'x' + h + ':' + (M.mapId || '');
+}
+
+function scheduleFow(stampExplored) {
+  if (!M.scene) return;
+  if (stampExplored) fowRafStamp = true;
+  if (fowRaf) return;
+  fowRaf = requestAnimationFrame(() => {
+    fowRaf = 0;
+    const stamp = fowRafStamp;
+    fowRafStamp = false;
+    renderFowAndVisibility({ stampExplored: stamp });
+  });
+}
+
 function computeActiveVisionEntries() {
   if (!M.scene || fowModeNow() !== 'dynamic') return [];
   const { w, h } = worldSize();
   const fow = ensureSceneFow();
-  const segs = extractWallSegments(fow.walls, w, h);
+  const walls = fow.walls || [];
+  const segKey = wallFingerprint(walls, w, h);
+  if (segKey !== visionSegKey) {
+    visionSegs = extractWallSegments(walls, w, h);
+    visionSegKey = segKey;
+    visionPolyCache.clear();
+  }
+  const segs = visionSegs || [];
   const g = gridSpec();
   const pxPerMeter = CELL / Math.max(0.1, Number(g.meters) || 1);
   const tokens = M.scene.play?.tokens || [];
@@ -1749,24 +1796,45 @@ function computeActiveVisionEntries() {
   const sources = gm
     ? tokens.filter((t) => t && t.vision?.on)
     : tokens.filter((t) => t && canControlToken(t) && t.vision?.on);
+  const liveIds = new Set();
   const entries = [];
   for (let i = 0; i < sources.length; i++) {
     const t = sources[i];
     const vis = normalizeVision(t.vision);
     if (!vis.on || !(vis.radius > 0)) continue;
-    const b = boxOf(t, 'token');
-    const cx = b.x + b.w / 2;
-    const cy = b.y + b.h / 2;
+    const box = boxOf(t, 'token');
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
     const radiusPx = Math.max(12, vis.radius * pxPerMeter);
     const rot = Number(t.rot) || 0;
-    const poly = computeVisionPolygon(cx, cy, radiusPx, vis.angle, vis.facing, rot, segs);
-    if (poly.length >= 3) {
-      entries.push({ tok: t, cx, cy, rot, vis, radiusPx, poly, bounds: polygonBounds(poly) });
+    const polyKey = segKey + '|' + t.id + '|' + cx.toFixed(2) + '|' + cy.toFixed(2) + '|' + rot + '|' + radiusPx.toFixed(2) + '|' + vis.angle + '|' + vis.facing;
+    liveIds.add(t.id);
+    let hit = visionPolyCache.get(t.id);
+    if (!hit || hit.key !== polyKey) {
+      const poly = computeVisionPolygon(cx, cy, radiusPx, vis.angle, vis.facing, rot, segs);
+      hit = { key: polyKey, poly, bounds: polygonBounds(poly), cx, cy, rot, radiusPx };
+      visionPolyCache.set(t.id, hit);
+    }
+    if (hit.poly.length >= 3) {
+      entries.push({ tok: t, cx: hit.cx, cy: hit.cy, rot: hit.rot, vis, radiusPx: hit.radiusPx, poly: hit.poly, bounds: hit.bounds });
+    }
+  }
+  if (visionPolyCache.size > liveIds.size) {
+    for (const id of visionPolyCache.keys()) {
+      if (!liveIds.has(id)) visionPolyCache.delete(id);
     }
   }
   return entries;
 }
 function renderFowAndVisibility({ stampExplored = false } = {}) {
+  if (fowRaf) {
+    cancelAnimationFrame(fowRaf);
+    fowRaf = 0;
+  }
+  if (fowRafStamp) {
+    stampExplored = true;
+    fowRafStamp = false;
+  }
   const canvas = $('mapFowCanvas');
   if (!M.scene) {
     if (canvas) canvas.hidden = true;
@@ -6236,7 +6304,7 @@ function onPointerMove(e) {
     if (!wall || !gesture.points0) return;
     wall.points = gesture.points0.map((p) => [Math.round((p[0] + dx) * 10) / 10, Math.round((p[1] + dy) * 10) / 10]);
     syncWallsDom();
-    renderFowAndVisibility({ stampExplored: false });
+    scheduleFow(false);
     return;
   }
   if (gesture.type === 'marquee') {
@@ -6296,7 +6364,7 @@ function onPointerMove(e) {
     gesture.moved = true;
     syncMask();
     if (fowModeNow() === 'dynamic' && gesture.layer === 'play') {
-      renderFowAndVisibility({ stampExplored: true });
+      scheduleFow(true);
     }
     return;
   }
@@ -8831,6 +8899,7 @@ function requestReload() {
   if (gesture) { reloadQueued = true; return; }
   reload({ quiet: true });
 }
+let barsQueued = false;
 function refreshBars() {
   if (gesture) { barsRefreshQueued = true; return; }
   if (!$('mapWorld')) return;
@@ -9723,8 +9792,13 @@ function ensureCss() {
       if (pkt.type === 'map_op') handleLiveMapOp(pkt);
       else if (pkt.type === 'map_watch_seek') handleWatchRtcSeek(pkt);
       else if (pkt.type === 'status_live' || pkt.type === 'resource_live') onLive({ ...pkt, _fromRtc: true });
+      else if (pkt.type === 'live_relay' && pkt.payload) handleIncomingDicePayload(pkt.payload, true);
     }
   });
+  hooks.sendRtcLive = (payload) => {
+    if (!payload || M.offline || !M.campId) return;
+    sendRtcPacket({ type: 'live_relay', payload }, { reliable: true });
+  };
   if (typeof window !== 'undefined') {
     window.__mapSyncStats = () => ({
       rtc: getRtcStats(),
@@ -9742,6 +9816,10 @@ function ensureCss() {
     getCurrentUser: () => CLOUD.currentUser || (CLOUD.isAdmin ? 'Admin' : ''),
     sendLive: sendLiveBroadcast,
     sendRtc: (pkt) => sendRtcPacket(pkt, { reliable: true }),
+    sendRtcLive: (payload) => {
+      if (!payload || M.offline || !M.campId) return;
+      sendRtcPacket({ type: 'live_relay', payload }, { reliable: true });
+    },
     leaveKeepalive: () => {
       try {
         fetch(endpoint(), {

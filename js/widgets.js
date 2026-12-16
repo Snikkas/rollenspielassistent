@@ -2294,7 +2294,7 @@ function commitTrackPlacement(tabId, wid, snapCol, snapRow, rowSpan, others, ori
   hooks.renderMain?.();
 }
 function handleDashGroupRowDragPointerDown(e) {
-  if (e.button > 0 || e.pointerType === 'touch' || window.innerWidth < 1024) return false;
+  if (e.button > 0 || e.pointerType === 'touch' || isMobileLayout()) return false;
   if (e.target?.closest?.('button,a,input,select,textarea,label,[data-action],[contenteditable="true"],.wg-resize-x,.wg-resize-b')) return false;
   const handle = e.target?.closest?.('[data-dash-grp-drag="1"]');
   if (!handle) return false;
@@ -2565,7 +2565,7 @@ function handleDashGroupRowDragPointerDown(e) {
 
 export function handleWgDragPointerDown(e) {
   if (handleDashGroupRowDragPointerDown(e)) return true;
-  if (e.button > 0 || e.pointerType === 'touch' || window.innerWidth < 1024) return false;
+  if (e.button > 0 || e.pointerType === 'touch' || isMobileLayout()) return false;
   if (e.target?.closest?.('button,a,input,select,textarea,label,[data-action],[contenteditable="true"],.wg-resize-x,.wg-resize-b')) return false;
   const heading = e.target?.closest?.('h2, h3, h4');
   let wgItem = null;
@@ -2776,7 +2776,7 @@ export function handleWgResizePointerDown(e) {
   const gripR = e.target?.closest?.('[data-wg-resize-r], [data-wg-resize]');
   const gripB = e.target?.closest?.('[data-wg-resize-b]');
   const grip = gripL || gripR || gripB;
-  if (!grip || e.button > 0) return false;
+  if (!grip || e.button > 0 || e.pointerType === 'touch' || isMobileLayout()) return false;
 
   const axis = gripB ? 'b' : (gripL ? 'l' : 'r');
   const raw = String(grip.dataset.wgResizeL || grip.dataset.wgResizeR || grip.dataset.wgResizeB || grip.dataset.wgResize || '');
