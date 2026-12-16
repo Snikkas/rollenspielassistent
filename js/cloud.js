@@ -137,7 +137,8 @@ export async function refreshOpenSheetLiveState(force=false){
         }
       });
     }
-    if(data.statusEffects&&typeof data.statusEffects==='object'){
+    const roomOwnsStatus = Boolean(hooks.sheetRoomIsActive?.());
+    if (!roomOwnsStatus && data.statusEffects && typeof data.statusEffects === 'object') {
       const prevStSig=JSON.stringify(S.statusEffects||{});
       const nextSt=clone(data.statusEffects);
       if(JSON.stringify(nextSt)!==prevStSig){
@@ -145,7 +146,7 @@ export async function refreshOpenSheetLiveState(force=false){
         changed=true;
       }
     }
-    if(Array.isArray(data.customStatusDefs)){
+    if (!roomOwnsStatus && Array.isArray(data.customStatusDefs)) {
       const nextDefs=normCustomStatusDefs(data.customStatusDefs);
       if(JSON.stringify(nextDefs)!==JSON.stringify(S.customStatusDefs||[])){
         S.customStatusDefs=nextDefs;

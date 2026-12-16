@@ -73,7 +73,7 @@ import {
 import {
   ensureSheetFormsReady, switchCharacterForm, toggleFormsEnabled, setFormSecTransferMode, createCharacterForm, duplicateCharacterForm, deleteCharacterForm, moveCharacterForm, setFormSeparateField, setFormUseOwnTheme, setFormPalette, setFormDarkMode, setFormUseOwnAvatar, openPowerFormsMenu
 } from './forms.js';
-import { syncSheetRoom, stopSheetRoom, onSheetRoomEvent, onSheetEdited } from './sheet-room.js';
+import { syncSheetRoom, stopSheetRoom, onSheetRoomEvent, onSheetEdited, sheetRoomIsActive } from './sheet-room.js';
 
 function resolveStatusSpecHost(owner, id){
   if(owner==='power'||owner==='augment'){
@@ -11176,6 +11176,7 @@ registerHooks({
   stopSheetRoom,
   onSheetRoomEvent,
   onSheetEdited,
+  sheetRoomIsActive,
   isWgDragging
 });
 startAccountPresence();

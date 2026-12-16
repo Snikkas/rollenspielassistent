@@ -337,7 +337,7 @@ async function flushPush() {
 }
 
 function publishLocal() {
-  if (!ready || applying || !canWrite || !doc || Date.now() < quietUntil) return;
+  if (!ready || applying || !canWrite || !doc) return;
   const local = projectSheet(S);
   if (projSig(local) === projSig(echo)) return;
   mergeLocal(Y, tree(), echo || local, local);
@@ -346,9 +346,9 @@ function publishLocal() {
 }
 
 export function onSheetEdited() {
-  if (!ready || applying || Date.now() < quietUntil) return;
+  if (!ready || applying) return;
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(publishLocal, 80);
+  publishLocal();
 }
 
 function onInput() {
@@ -585,6 +585,10 @@ export function stopSheetRoom() {
   stopInternals();
 }
 
+export function sheetRoomIsActive() {
+  return Boolean(ready && doc && charId && S?.charId === charId);
+}
+
 export function syncSheetRoom(cid, writable) {
   const id = String(cid || '').trim();
   if (!id || id.startsWith('_')) { stopSheetRoom(); return; }
@@ -601,7 +605,7 @@ export function syncSheetRoom(cid, writable) {
   doc.getMap('tree');
   doc.on('update', onUpdate);
   bindUi();
-  pullTimer = setInterval(() => { if (!document.hidden) pull(); }, 2000);
+  pullTimer = setInterval(() => { if (!document.hidden) pull(); }, 700);
   pull().then(() => { if (my === epoch) sendLocus(false); });
 }
 

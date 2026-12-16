@@ -99,4 +99,16 @@ const kept = readTree(a.getMap('tree'));
 assert.equal(kept.secondary.lpCurrent, undefined);
 assert.equal(kept.secondary.lpMod, 0);
 
+const stBase = { statusEffects: { gestaerkt: { active: true, stacks: 1 } }, profile: { name: 'Kael' } };
+const stA = new Y.Doc();
+const stB = new Y.Doc();
+writeTree(Y, stA.getMap('tree'), stBase);
+Y.applyUpdate(stB, Y.encodeStateAsUpdate(stA));
+mergeLocal(Y, stA.getMap('tree'), stBase, { statusEffects: { gestaerkt: { active: false, stacks: 1 } }, profile: { name: 'Kael' } });
+mergeLocal(Y, stB.getMap('tree'), stBase, { statusEffects: { gestaerkt: { active: true, stacks: 1 } }, profile: { name: 'Kael Voss' } });
+sync(stA, stB);
+assert.equal(readTree(stA.getMap('tree')).statusEffects.gestaerkt.active, false);
+assert.equal(readTree(stB.getMap('tree')).statusEffects.gestaerkt.active, false);
+assert.equal(readTree(stA.getMap('tree')).profile.name, 'Kael Voss');
+
 console.log('sheet-room ok');
