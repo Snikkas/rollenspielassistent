@@ -9,7 +9,7 @@ import {
 } from './ui-hooks.js';
 import { renderAccountStatsBody, isCharLobbyVisible } from './account.js';
 import {
-  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, getBaseForm, getActiveForm, isAlternateFormActive, syncActiveFormSnapshot, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
+  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwMainArts, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, getBaseForm, getActiveForm, isAlternateFormActive, syncActiveFormSnapshot, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
 } from './state.js';
 import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem, ensureRestActions, getRestActionItems
@@ -964,7 +964,7 @@ export function renderPwLibPackListHtml(){
   const itemMatchesTier=it=>!fTier||itemTierKey(it)===fTier;
   const itemMatchesQuery=it=>{
     if(!q) return true;
-    const hay=[it?.name,it?.art,it?.req,...(Array.isArray(it?.actionSubs)?it.actionSubs:[]),...(Array.isArray(it?.tags)?it.tags:[]),...(Array.isArray(it?.subcats)?it.subcats:[]),stripHtml(it?.desc||''),stripHtml(it?.effects||'')].join(' ').toLowerCase();
+    const hay=[it?.name,...getPwMainArts(it),it?.req,...(Array.isArray(it?.actionSubs)?it.actionSubs:[]),...(Array.isArray(it?.tags)?it.tags:[]),...(Array.isArray(it?.subcats)?it.subcats:[]),stripHtml(it?.desc||''),stripHtml(it?.effects||'')].join(' ').toLowerCase();
     return hay.includes(q);
   };
   const suggCache=new Map();
@@ -1066,7 +1066,7 @@ export function renderPwLibPackListHtml(){
               <div class="flex flex-wrap items-center gap-1.5 min-w-0">
                 ${isAug?`<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/40 shrink-0">${indent?'↳ Augment':'Augment'}</span>`:''}
                 <span class="font-extrabold text-xs break-words">${esc(it.name||(isAug?'Unbenanntes Augment':'Unbenannte Kraft'))}</span>
-                ${it.art?`<span class="text-[10px] t-mut">• ${esc(it.art)}</span>`:''}
+                ${(()=>{const mArts=getPwMainArts(it);return mArts.length?`<span class="text-[10px] t-mut">• ${esc(mArts.join(', '))}</span>`:'';})()}
                 ${extraBadge}
               </div>
               ${prevTxt?`<div class="text-[11px] t-mut truncate mt-0.5">${esc(prevTxt.slice(0,110))}${prevTxt.length>110?'…':''}</div>`:''}

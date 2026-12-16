@@ -5,7 +5,7 @@ import {
   S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, resolveSheetCampaignId, canUserViewCampaignTarget, toast, logChron, save
 } from './state.js';
 import {
-  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods, ensureRestActions, isRestActionItem, consumeRestAction
+  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods, ensureRestActions, isRestActionItem, isPureRestActionItem, consumeRestAction
 } from './calc.js';
 import { applyCloudResourceDelta, applyCloudStatusOps, broadcastSheetStatuses, sendLiveBroadcast, getCachedForeignSheet, publishLiveRoll } from './cloud.js';
 
@@ -1315,9 +1315,10 @@ export function beginDeploy(kind, id, deployOpts = {}){
   if(!it) return { ok:false };
   const rollIdx = toInt(deployOpts?.rollIdx, 0);
   const autoRollAfter = String(deployOpts?.autoRollAfter || '');
-  const isRestAct = isRestActionItem(it);
-  const ra = isRestAct ? ensureRestActions(S) : null;
-  const restBlocked = Boolean(isRestAct && !deployOpts?.bypassRestCheck && ra.remaining <= 0);
+  const isPureRest = isPureRestActionItem(it);
+  const asRestAct = Boolean(deployOpts?.asRestAction || isPureRest);
+  const ra = asRestAct ? ensureRestActions(S) : null;
+  const restBlocked = Boolean(asRestAct && !deployOpts?.bypassRestCheck && ra.remaining <= 0);
   if(restBlocked || needsDeployPrompt(it)){
     const healEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
     const statusSpecs = getActiveStatusSpecs(it);
@@ -1326,7 +1327,8 @@ export function beginDeploy(kind, id, deployOpts = {}){
       kind, id,
       rollIdx,
       autoRollAfter,
-      isRestAction: isRestAct,
+      isRestAction: asRestAct,
+      consumeRestAction: asRestAct,
       restActionBlocked: restBlocked,
       dmg: String(it.fxDmg || '0'),
       res: {},
@@ -1364,7 +1366,7 @@ export function beginDeploy(kind, id, deployOpts = {}){
     hooks.renderFxPrompt?.();
     return { ok:true, prompted:true };
   }
-  return finishDeploy(kind, id, { rollIdx, autoRollAfter, skipRestConsume: Boolean(deployOpts?.skipRestConsume) });
+  return finishDeploy(kind, id, { rollIdx, autoRollAfter, skipRestConsume: Boolean(deployOpts?.skipRestConsume), asRestAction: asRestAct });
 }
 
 export function finishDeploy(kind, id, opts = {}){
@@ -1380,7 +1382,8 @@ export function finishDeploy(kind, id, opts = {}){
   const dmg = Math.max(0, toInt(opts.dmg !== undefined ? opts.dmg : it.fxDmg, 0));
   const dmgName = String(it.fxDmgName || '').trim();
   const parts = [...spent.parts];
-  if(isRestActionItem(it) && !opts.skipRestConsume){
+  const asRest = opts.asRestAction !== undefined ? Boolean(opts.asRestAction) : isPureRestActionItem(it);
+  if(asRest && isRestActionItem(it) && !opts.skipRestConsume){
     const raRes = consumeRestAction(it, kind, { force: true }, S);
     parts.push(raRes.override ? '🏕️ Ruheaktion (Override)' : `🏕️ Ruheaktion (${raRes.remaining}/${raRes.max} übrig)`);
   }
@@ -1407,7 +1410,7 @@ export function finishDeploy(kind, id, opts = {}){
   const xferTargets = (it.fxAoE && Array.isArray(opts.targetIds) && opts.targetIds.length)
     ? [...new Set(opts.targetIds.map(x => String(x || '').trim()).filter(Boolean))]
     : (String(opts.targetId || '').trim() ? [String(opts.targetId || '').trim()] : []);
-  const targetOpts = { restActionOnly: isRestActionItem(it) };
+  const targetOpts = { restActionOnly: Boolean(asRest && isRestActionItem(it)) };
   if(xferList.length > 0 && xferTargets.length > 0){
     const allT = campaignTargets(targetOpts);
     const selfName = String(S.profile?.name || '').trim() || 'Charakter';
@@ -1831,7 +1834,8 @@ export function renderFxPromptHtml(){
   const healEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
   const statusSpecs = getActiveStatusSpecs(it);
   const isAoE = Boolean(it.fxAoE);
-  const isRestAct = Boolean(p.isRestAction || isRestActionItem(it));
+  const isRestAct = Boolean(p.isRestAction || isPureRestActionItem(it));
+  const isHybridRest = !isRestAct && isRestActionItem(it);
   const needTargets = Boolean(it.fxXferOn || healEffects.length > 0 || statusSpecs.some(sp => sp.target !== 'self'));
   const targets = needTargets ? campaignTargets({ restActionOnly: isRestAct }) : [];
   const hasEnemyTargets = targets.some(t => t.enemy);
@@ -1957,7 +1961,7 @@ export function renderFxPromptHtml(){
       ` : ''}
     </div>`;
   }).join('');
-  const raNow = isRestAct ? ensureRestActions(S) : null;
+  const raNow = (isRestAct || isHybridRest) ? ensureRestActions(S) : null;
   const restEmpty = Boolean(isRestAct && raNow.remaining <= 0);
   const restBannerHtml = isRestAct
     ? (restEmpty
@@ -1970,7 +1974,9 @@ export function renderFxPromptHtml(){
           </div>
         </div>`
       : `<div class="px-2.5 py-1.5 rounded-xl border border-teal-400/55 bg-teal-500/12 text-xs font-extrabold text-teal-200 tabular">🏕️ Ruheaktion: verbraucht 1 von ${raNow.remaining}/${raNow.max} (danach ${raNow.remaining - 1}/${raNow.max} übrig)</div>`)
-    : '';
+    : (isHybridRest
+      ? `<label class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-teal-400/45 bg-teal-500/10 text-xs font-bold text-teal-200 cursor-pointer tabular"><input type="checkbox" data-fx-use-rest="1" ${p.consumeRestAction ? 'checked' : ''}> <span>🏕️ Als Ruheaktion einsetzen (${raNow.remaining}/${raNow.max} verfügbar)</span></label>`
+      : '');
   return `<div class="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-3 bg-black/55" data-fx-prompt="1">
     <form class="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-2xl border bdr-line bg-[var(--surf)] p-3 space-y-3 shadow-2xl" data-action="noop">
       <div class="font-black text-sm">${isRestAct ? '🏕️' : '⚡'} Einsetzen: ${esc(it.name || 'Kraft')}${isAoE ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 align-middle">🌐 Fläche</span>' : ''}</div>

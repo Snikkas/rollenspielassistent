@@ -8,10 +8,10 @@ import {
   hooks
 } from '../ui-hooks.js';
 import {
-  openCtxMenu, toast, save, getPwTermTip, isReservedPwTerm, getPwTierKey, getSheetDmgTypeList, getSheetMlpDmgTypeList, getPowerRollCount, getPowerRollAt, setPowerRollAt, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, isPowerFormSelectionActive, isPowerAvailableInActiveForm, isActiveFormSeparate, getActiveForm, getEffectivePowerFormIds, S, D, isMobileLayout, pwQuickKey, UI
+  openCtxMenu, toast, save, getPwMainArts, getPwTermTip, isReservedPwTerm, getPwTierKey, getSheetDmgTypeList, getSheetMlpDmgTypeList, getPowerRollCount, getPowerRollAt, setPowerRollAt, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, isPowerFormSelectionActive, isPowerAvailableInActiveForm, isActiveFormSeparate, getActiveForm, getEffectivePowerFormIds, S, D, isMobileLayout, pwQuickKey, UI
 } from '../state.js';
 import {
-  getStatusEffValues, getAvailableUseResources, getActivePwUseCosts, formatPwUseCosts, getReservablePwCosts, getStatGroups, getDynVarGroups, buildDynFormulaSpec, getDynPresetSelectVal, getPwBuilderToken, SIT_SCOPE_LABELS, evalDynamicFormula, extractDynamicFormulas, renderDynamicRtfHtml, parseStatusTokens, getAllParsedEffectChips, calcActiveMods, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, getGroupMspInfo, calcProg, getPwSecOptionsFlat, getResLabel, getSecCol, getBstBase, getEffBst, findPwItem, getLinkedAugs, getUnlinkedAugs, getValidPwSecId, getUnlinkedAugsInSec, getRootUnlinkedAugs, getPowerActionRollMeta, getAttrTot, getSkBonus, ensureRestActions, isRestActionItem, getRestActionItems
+  getStatusEffValues, getAvailableUseResources, getActivePwUseCosts, formatPwUseCosts, getReservablePwCosts, getStatGroups, getDynVarGroups, buildDynFormulaSpec, getDynPresetSelectVal, getPwBuilderToken, SIT_SCOPE_LABELS, evalDynamicFormula, extractDynamicFormulas, renderDynamicRtfHtml, parseStatusTokens, getAllParsedEffectChips, calcActiveMods, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, getGroupMspInfo, calcProg, getPwSecOptionsFlat, getResLabel, getSecCol, getBstBase, getEffBst, findPwItem, getLinkedAugs, getUnlinkedAugs, getValidPwSecId, getUnlinkedAugsInSec, getRootUnlinkedAugs, getPowerActionRollMeta, getAttrTot, getSkBonus, ensureRestActions, isRestActionItem, isPureRestActionItem, getRestActionItems
 } from '../calc.js';
 import {
   syncDiceFromSheet, renderDice
@@ -862,14 +862,14 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
   const viaParentPower=Boolean(opts.viaParentPower&&isAug);
   const parentBadgeHtml=showParentBadge?`<span data-tip="${esc(`Verknüpft mit Kraft „${linkedParent.name||'Unbenannte Kraft'}“ (Zuordnung bleibt beim Filtern unverändert)`)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/20 text-amber-300 text-[11px] font-extrabold shrink-0 max-w-full sm:max-w-[240px] truncate">↳ Kraft: ${esc(linkedParent.name||'Unbenannte Kraft')}</span>`:'';
   const viaParentBadgeHtml=viaParentPower?`<span data-tip="Mitangezeigt, weil die übergeordnete Hauptkraft dem Filter entspricht (erfüllt den Filter selbst nicht direkt)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-500/35 bg-amber-500/10 text-amber-300/85 text-[10px] font-bold shrink-0">↳ an Kraft gebunden</span>`:'';
-  const curArtTipHdr=getPwTermTip(it.art);
+  const itemMainArts=getPwMainArts(it);
   const hdrLeft=`<div class="flex flex-wrap md:flex-nowrap items-center gap-1.5 sm:gap-2 flex-1 min-w-0 w-full md:w-auto"><button type="button" data-action="toggle-pw-collapse" data-kind="${kind}" data-id="${it.id}" aria-expanded="${!it.collapsed}" data-tip="${it.collapsed?'Ausklappen':'Einklappen (nur Titel anzeigen)'}" class="btn w-9 h-9 md:w-7 md:h-7 p-0 text-xs font-black shrink-0">${it.collapsed?'▸':'▾'}</button>
     ${!isAug?`<span draggable="true" data-drag-pw="${it.id}" data-tip="Ziehen zum Verschieben der Kraft (inkl. gebundener Augmente)" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>`:`<span draggable="true" data-drag-aug="${it.id}" data-tip="Ziehen zum Sortieren, in eine Sektion verschieben oder auf eine Kraft verknüpfen" class="w-7 h-7 rounded text-xs font-black bg-amber-500/15 text-amber-400 border border-amber-500/40 cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>`}
     ${renderItemBadgeHtml(it)}
     <input data-pwf="${kind}:${it.id}:name" type="text" value="${esc(it.name)}" ${colStyle} placeholder="Name ${isAug?'des Augments':'der Kraft'}..." class="inp-line flex-1 min-w-0 ${it.collapsed?'text-sm':'text-base'} font-extrabold"/>
     ${parentBadgeHtml}${viaParentBadgeHtml}</div>`;
   const stToksInCard=parseStatusTokens(it.effects), uCosts=Array.isArray(it.useCosts)?it.useCosts:(it.useRes&&toInt(it.useAmt,0)>0?[{res:it.useRes,amt:toInt(it.useAmt,0)}]:[]), costSummary=formatPwUseCosts(it), hasUseCost=Boolean(costSummary), canSpendPw=true;
-  const isRestAct=isRestActionItem(it), raInfo=isRestAct?ensureRestActions(S):null;
+  const isRestAct=isRestActionItem(it), isPureRest=isPureRestActionItem(it), raInfo=isRestAct?ensureRestActions(S):null;
   const cardM=opts.M||calcActiveMods();
   const pwRollMeta=it.actionRoll?.enabled?getPowerActionRollMeta(it,cardM,S):null;
   const rollSlot = pwRollSlot(pwRollMeta, kind, it.id, esc(buildPwActionRollTooltip(it, pwRollMeta)));
@@ -877,10 +877,10 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
   const lockBtn=(isReserved||(it.collapsed&&reservableCosts.length>0))?`<button type="button" data-action="toggle-reserve-pw" data-kind="${kind}" data-id="${it.id}" data-tip="${isReserved?`Reserviert: ${esc(resTxt)}. Tippen hebt auf, Kosten kommen nicht zurück.`:esc(resTxt)}" aria-label="${isReserved?'Reservierung aufheben':'Reservieren'}" class="btn h-9 w-9 p-0 text-xs shrink-0 ${isReserved?'bg-amber-500/25 border-amber-400 text-amber-300':''}">🔒</button>`:'';
   const tKey=getPwTierKey(it,isAug), tMeta=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
   const tierBadgeHtml=`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border shrink-0 ${tBadgeCls}" data-tip="${esc(tMeta.full)}">${esc(tMeta.l)}</span>`;
-  const artBadgeHtml=it.art?`<span class="tag text-[10px] py-0.5 px-1.5 shrink-0 ${isRestAct?'!border-teal-400/60 !bg-teal-500/18 !text-teal-200':''} ${curArtTipHdr?'cursor-help':''}" ${curArtTipHdr?`data-tip="${esc(curArtTipHdr)}"`:''}>${isRestAct?'🏕️ ':''}${esc(it.art)}</span>`:'';
+  const artBadgeHtml=itemMainArts.map(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);return `<span class="tag text-[10px] py-0.5 px-1.5 shrink-0 ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !text-teal-200':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?'🏕️ ':''}${esc(a)}</span>`;}).join('');
   const costPillHtml=`<span class="pill cursor-default text-[11px] py-0.5 px-2 tabular shrink-0">${c.sp} SP${c.msp?` + ${c.msp} MsP`:''}</span>`;
-  const restTipSfx=isRestAct?`\n🏕️ Ruheaktion-Budget: ${raInfo.remaining}/${raInfo.max} verfügbar${raInfo.remaining<=0?' (Klick erlaubt Override oder Pause/Rast)':''}`:'';
-  const spendSlot = pwSpendSlot(canSpendPw, kind, it.id, hasUseCost ? esc(costSummary) : 'Einsetzen', esc((hasUseCost ? `Einsatzkosten (${costSummary}) abziehen` : 'Effekte / Status aktivieren') + restTipSfx), Boolean(pwRollMeta || (isRestAct && raInfo.remaining <= 0)), isRestAct ? '🏕️' : '⚡');
+  const restTipSfx=isPureRest?`\n🏕️ Ruheaktion-Budget: ${raInfo.remaining}/${raInfo.max} verfügbar${raInfo.remaining<=0?' (Klick erlaubt Override oder Pause/Rast)':''}`:(isRestAct?`\n🏕️ Auch als Ruheaktion nutzbar (Budget: ${raInfo.remaining}/${raInfo.max})`:'');
+  const spendSlot = pwSpendSlot(canSpendPw, kind, it.id, hasUseCost ? esc(costSummary) : 'Einsetzen', esc((hasUseCost ? `Einsatzkosten (${costSummary}) abziehen` : 'Effekte / Status aktivieren') + restTipSfx), Boolean(pwRollMeta || (isPureRest && raInfo.remaining <= 0)), isPureRest ? '🏕️' : '⚡');
   const quickDoneBtnHtml=opts.isQuickEdit?`<button type="button" data-action="close-pw-quick-edit" data-kind="${kind}" data-id="${it.id}" data-tip="Einzelbearbeitung beenden und zurück in die kompakte Ansicht klappen" class="btn btn-ok h-9 px-2.5 text-xs font-extrabold shrink-0">Fertig</button>`:'';
   const pwAvailInForm=isPowerAvailableInActiveForm(it,S,isAug);
   const actFormObj=!pwAvailInForm?getActiveForm(S):null;
@@ -893,7 +893,7 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
   </div>`;
 
   if(it.collapsed){
-    return `<div ${isAug?`data-aug-card="${it.id}"`:""} class="card py-2 px-2.5 sm:px-3 min-w-0 max-w-full ${isAug?'border-amber-500/45 max-w-4xl':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}><div class="flex flex-col md:flex-row md:items-center gap-1.5 md:gap-2 min-w-0">${hdrLeft}${offFormBadgeHtml}${pwFormsBtnCompact}<span class="hidden lg:inline-flex items-center gap-1 shrink-0">${tierBadgeHtml}${artBadgeHtml}${costPillHtml}</span>${hdrRight}</div></div>`;
+    return `<div ${isAug?`data-aug-card="${it.id}"`:""} class="card py-2 px-2.5 sm:px-3 min-w-0 max-w-full ${isAug?'border-amber-500/45 max-w-4xl':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}><div class="flex flex-col md:flex-row md:items-center gap-1.5 md:gap-2 min-w-0">${hdrLeft}${offFormBadgeHtml}${pwFormsBtnCompact}<span class="hidden lg:inline-flex flex-wrap items-center justify-end gap-1 min-w-0">${tierBadgeHtml}${artBadgeHtml}${costPillHtml}</span>${hdrRight}</div></div>`;
   }
 
   const statGroups=Array.isArray(opts.statGroups)?opts.statGroups:getStatGroups();
@@ -916,7 +916,6 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
   const availPwTags=sortAlpha((S.pwTagList||DEF_PW_TAGS).filter(t=>!isReservedPwTerm(t)&&!itemTags.some(x=>x.toLowerCase()===t.toLowerCase())));
   const artDdKey=`art:${kind}:${it.id}`, asubDdKey=`asub:${kind}:${it.id}`;
   const artOpen=UI.openPwMenu===artDdKey, asubOpen=UI.openPwMenu===asubDdKey;
-  const curArtTip=getPwTermTip(it.art);
   const linked=!isAug?getLinkedAugs(it.id):[], unlinked=!isAug?getUnlinkedAugs():[];
   const canChooseSec=(!isAug||!linkedParent)&&S.powerSections.length>0;
   const flatSecs=canChooseSec?(Array.isArray(opts.flatSecs)?opts.flatSecs:getPwSecOptionsFlat()):[];
@@ -932,7 +931,7 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
       ${(pwFormsBtnFull||offFormBadgeHtml)?`<div class="flex flex-wrap items-center gap-1.5 shrink-0">${offFormBadgeHtml}${pwFormsBtnFull}</div>`:''}
     </div>`:'';
   return `<div data-fx-anchor="${kind}:${it.id}" ${isAug?`data-aug-card="${it.id}"`:""} class="card space-y-3 min-w-0 max-w-full ${isAug?'border-amber-500/45':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}>
-    <div class="flex flex-col md:flex-row md:items-center gap-2 border-b bdr-line pb-2 min-w-0">${hdrLeft}<span class="hidden lg:inline-flex items-center gap-1 shrink-0">${tierBadgeHtml}${artBadgeHtml}${costPillHtml}</span>${hdrRight}</div>
+    <div class="flex flex-col md:flex-row md:items-center gap-2 border-b bdr-line pb-2 min-w-0">${hdrLeft}<span class="hidden lg:inline-flex flex-wrap items-center justify-end gap-1 min-w-0">${tierBadgeHtml}${artBadgeHtml}${costPillHtml}</span>${hdrRight}</div>
     ${secAndFormsBarHtml}
     <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs min-w-0">
       <div class="md:col-span-4"><label class="font-bold t-mut block mb-1">Voraussetzungen</label><input data-pwf="${kind}:${it.id}:req" type="text" value="${esc(it.req)}" placeholder="z.B. ST 30..." class="inp w-full"/></div>
@@ -965,16 +964,18 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
     </div>
     <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs subcard p-2.5">
       <div class="md:col-span-4 space-y-1">
-        <label class="font-bold t-mut block">Hauptaktionsart</label>
-        <div class="pw-dd-wrap">
-          <button type="button" data-action="toggle-pw-dd" data-ddkey="${artDdKey}" ${curArtTip?`data-tip="${esc(curArtTip)}"`:''} class="inp w-full font-bold flex items-center justify-between gap-2 text-left cursor-pointer ${artOpen?'bdr-acc':''}">
-            <span class="truncate ${it.art?'':'t-mut font-semibold'}">${it.art?esc(it.art):'— Keine Hauptaktionsart —'}</span>
-            <span class="text-[10px] t-mut shrink-0">${artOpen?'▴':'▾'}</span>
-          </button>
-          ${artOpen?`<div class="pw-dd-menu">
-            <button type="button" class="pw-dd-item ${!it.art?'on':''}" data-action="set-pw-main-art" data-kind="${kind}" data-id="${it.id}" data-val=""><span>— Keine —</span>${!it.art?'<span>✓</span>':''}</button>
-            ${DEF_MAIN_ARTS.map(a=>`<button type="button" class="pw-dd-item ${it.art===a?'on':''}" data-action="set-pw-main-art" data-kind="${kind}" data-id="${it.id}" data-val="${esc(a)}" data-tip="${esc(getPwTermTip(a))}"><span>${esc(a)}</span>${it.art===a?'<span>✓</span>':''}</button>`).join('')}
-          </div>`:''}
+        <label class="font-bold t-mut block">Hauptaktionsarten</label>
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${itemMainArts.map(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);return `<span class="tag ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !text-teal-200':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}><span>${isRuhe?'🏕️ ':''}${esc(a)}</span><button type="button" data-action="toggle-pw-main-art" data-kind="${kind}" data-id="${it.id}" data-val="${esc(a)}" aria-label="${esc(a)} entfernen" class="hover:text-rose-400 font-black ml-0.5">✕</button></span>`;}).join('')}
+          <div class="pw-dd-wrap ${itemMainArts.length?'':'w-full'}">
+            <button type="button" data-action="toggle-pw-dd" data-ddkey="${artDdKey}" aria-expanded="${artOpen}" class="inp py-1 px-2 text-xs font-bold flex items-center justify-between gap-1.5 cursor-pointer ${itemMainArts.length?'':'w-full'} ${artOpen?'bdr-acc':''}">
+              <span>+ Hauptaktionsart</span>
+              <span class="text-[10px] t-mut shrink-0">${artOpen?'▴':'▾'}</span>
+            </button>
+            ${artOpen?`<div class="pw-dd-menu">
+              ${DEF_MAIN_ARTS.map(a=>{const on=itemMainArts.includes(a);const isRuhe=a.toLowerCase()==='ruheaktion';return `<button type="button" class="pw-dd-item ${on?'on':''}" data-action="toggle-pw-main-art" data-kind="${kind}" data-id="${it.id}" data-val="${esc(a)}" data-tip="${esc(getPwTermTip(a))}"><span class="inline-flex items-center gap-1.5"><span>${on?'☑':'☐'}</span><span>${isRuhe?'🏕️ ':''}${esc(a)}</span></span></button>`;}).join('')}
+            </div>`:''}
+          </div>
         </div>
       </div>
       <div class="md:col-span-4 space-y-1">
@@ -982,7 +983,7 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
         <div class="flex flex-wrap items-center gap-1.5">
           ${itemActionSubs.map(asub=>`<span class="tag cursor-help" data-tip="${esc(getPwTermTip(asub))}"><span>${esc(asub)}</span><button type="button" data-action="toggle-pw-asub" data-kind="${kind}" data-id="${it.id}" data-val="${esc(asub)}" class="hover:text-rose-400 font-black ml-0.5">✕</button></span>`).join('')}
           <div class="pw-dd-wrap ${itemActionSubs.length?'':'w-full'}">
-            <button type="button" data-action="toggle-pw-dd" data-ddkey="${asubDdKey}" class="inp py-1 px-2 text-xs font-bold flex items-center justify-between gap-1.5 cursor-pointer ${itemActionSubs.length?'':'w-full'} ${asubOpen?'bdr-acc':''}">
+            <button type="button" data-action="toggle-pw-dd" data-ddkey="${asubDdKey}" aria-expanded="${asubOpen}" class="inp py-1 px-2 text-xs font-bold flex items-center justify-between gap-1.5 cursor-pointer ${itemActionSubs.length?'':'w-full'} ${asubOpen?'bdr-acc':''}">
               <span>+ Aktionsunterart</span>
               <span class="text-[10px] t-mut shrink-0">${asubOpen?'▴':'▾'}</span>
             </button>
@@ -1106,11 +1107,11 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
   const M=opts.M||calcActiveMods();
   const pwRollMeta=it.actionRoll?.enabled?getPowerActionRollMeta(it,M,S):null;
   const stToksInCard=parseStatusTokens(it.effects), costSummary=formatPwUseCosts(it), hasUseCost=Boolean(costSummary), canSpendPw=true;
-  const isRestAct=isRestActionItem(it), raInfo=isRestAct?ensureRestActions(S):null;
+  const isRestAct=isRestActionItem(it), isPureRest=isPureRestActionItem(it), raInfo=isRestAct?ensureRestActions(S):null;
   const reservableCosts=getReservablePwCosts(it), isReserved=Boolean(it.reserved), activeResCosts=(isReserved&&Array.isArray(it.reservedCosts)&&it.reservedCosts.length)?it.reservedCosts:reservableCosts, resTxt=activeResCosts.map(rc=>`${rc.amt} ${getResLabel(rc.res)}`).join(' + ');
   const rollSlot=pwRollSlot(pwRollMeta, kind, it.id, esc(buildPwActionRollTooltip(it, pwRollMeta)));
-  const restTipSfx=isRestAct?`\n🏕️ Ruheaktion-Budget: ${raInfo.remaining}/${raInfo.max} verfügbar${raInfo.remaining<=0?' (Klick erlaubt Override oder Pause/Rast)':''}`:'';
-  const spendSlot=pwSpendSlot(canSpendPw, kind, it.id, hasUseCost?esc(costSummary):'Einsetzen', esc((hasUseCost?`Einsatzkosten (${costSummary}) abziehen`:'Effekte / Status aktivieren')+restTipSfx), Boolean(pwRollMeta||(isRestAct&&raInfo.remaining<=0)), isRestAct?'🏕️':'⚡');
+  const restTipSfx=isPureRest?`\n🏕️ Ruheaktion-Budget: ${raInfo.remaining}/${raInfo.max} verfügbar${raInfo.remaining<=0?' (Klick erlaubt Override oder Pause/Rast)':''}`:(isRestAct?`\n🏕️ Auch als Ruheaktion nutzbar (Budget: ${raInfo.remaining}/${raInfo.max})`:'');
+  const spendSlot=pwSpendSlot(canSpendPw, kind, it.id, hasUseCost?esc(costSummary):'Einsetzen', esc((hasUseCost?`Einsatzkosten (${costSummary}) abziehen`:'Effekte / Status aktivieren')+restTipSfx), Boolean(pwRollMeta||(isPureRest&&raInfo.remaining<=0)), isPureRest?'🏕️':'⚡');
   const reserveBtnHtml=(isReserved||reservableCosts.length>0)?`<button type="button" data-action="toggle-reserve-pw" data-kind="${kind}" data-id="${it.id}" data-tip="${isReserved?`Reserviert: ${esc(resTxt)}. Tippen hebt auf.`:`Reservieren: ${esc(resTxt)}`}" aria-label="${isReserved?'Reservierung aufheben':'Reservieren'}" class="btn h-9 w-9 p-0 text-xs ${isReserved?'bg-amber-500/25 border-amber-400 text-amber-300':''}">🔒</button>`:'';
   const editBtnHtml=`<button type="button" data-action="open-pw-quick-edit" data-kind="${kind}" data-id="${it.id}" data-tip="Diese Karte direkt bearbeiten" aria-label="${esc(dispName||(isAug?'Augment':'Kraft'))} bearbeiten" class="btn h-9 w-9 p-0 text-xs">✏️</button>`;
   const menuBtnHtml=`<button type="button" data-action="open-pw-card-menu" data-kind="${kind}" data-id="${it.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Aktionen für ${esc(dispName||(isAug?'Augment':'Kraft'))}" data-tip="Farben, Zuordnung, Duplizieren, Export, Kosten &amp; Löschen" class="btn h-9 w-9 p-0 text-sm font-black">⋮</button>`;
@@ -1134,12 +1135,12 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
   if(it.collapsed){
     return `<div ${isAug?`data-aug-card="${it.id}"`:''} class="card py-1.5 px-2.5 sm:px-3 min-w-0 max-w-full ${isAug?'border-amber-500/45':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}>${headerRow}</div>`;
   }
-  const curArtTip=getPwTermTip(it.art);
+  const itemMainArts=getPwMainArts(it);
   const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
   const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()&&!isReservedPwTerm(t)):[];
   const tKey=getPwTierKey(it,isAug), tMeta=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
   const metaPills=[`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border ${tBadgeCls}" data-tip="${esc(tMeta.full)}">${esc(tMeta.l)}</span>`];
-  if(it.art) metaPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 ${isRestAct?'!border-teal-400/60 !bg-teal-500/18 !text-teal-200':''} ${curArtTip?'cursor-help':''}" ${curArtTip?`data-tip="${esc(curArtTip)}"`:''}>${isRestAct?'🏕️ ':''}${esc(it.art)}</span>`);
+  itemMainArts.forEach(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);metaPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !text-teal-200':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?'🏕️ ':''}${esc(a)}</span>`);});
   itemActionSubs.forEach(asub=>{const tip=getPwTermTip(asub);metaPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 !border-indigo-400/50 !bg-indigo-500/15 !text-indigo-200 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`);});
   itemTags.forEach(tg=>{const tip=getPwTermTip(tg);metaPills.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-black/20 t-mut ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(tg)}</span>`);});
   const costBadgeHtml=hasUseCost?`<span class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-black border border-amber-400/60 bg-amber-500/15 text-amber-300 tabular shrink-0" data-tip="Einsatzkosten">⚡ ${esc(costSummary)}</span>`:'';
@@ -1205,12 +1206,12 @@ export function matchesPwItemFilter(it,kind){
   const hasTiers=(UI.pwFilterTiers?.length||0)>0;
   const hasTags=(UI.pwFilterTags?.length||0)>0;
   if(!hasArts&&!hasAsubs&&!hasTiers&&!hasTags) return true;
-  const itemArt=String(it?.art||'').trim();
+  const itemArts=getPwMainArts(it);
   const itemAsubs=Array.isArray(it?.actionSubs)?it.actionSubs.map(s=>String(s||'').trim()):[];
   const isLegacyBasis=itemKind!=='augment'&&!it?.parentPowerId&&it?.tier==='marginal'&&it?.manualCost&&toInt(it?.sp,0)===0&&toInt(it?.msp,0)===0;
   const tKey=isLegacyBasis?'basisaktion':(PW_TIERS[it?.tier]?it.tier:'marginal');
   const itemTags=Array.isArray(it?.tags)?it.tags.map(s=>String(s||'').trim()):[];
-  const matchArt=hasArts&&UI.pwFilterArts.includes(itemArt);
+  const matchArt=hasArts&&itemArts.some(a=>UI.pwFilterArts.includes(a));
   const matchAsub=hasAsubs&&itemAsubs.some(s=>UI.pwFilterActionSubs.includes(s));
   const matchTier=hasTiers&&UI.pwFilterTiers.includes(tKey);
   const matchTag=hasTags&&itemTags.some(tg=>UI.pwFilterTags.includes(tg));
@@ -1573,7 +1574,7 @@ export function tplPowers(){
       </div>
     </div>
     <div class="space-y-1.5 min-w-0">
-      <div class="text-[11px] font-extrabold t-mut uppercase tracking-wider">Hauptaktionsart (${DEF_MAIN_ARTS.length})</div>
+      <div class="text-[11px] font-extrabold t-mut uppercase tracking-wider">Hauptaktionsarten (${DEF_MAIN_ARTS.length})</div>
       <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 min-w-0">${DEF_MAIN_ARTS.map(a=>{const on=(UI.pwFilterArts||[]).includes(a);return `<button type="button" data-action="toggle-pw-filter-opt" data-fkind="art" data-fval="${esc(a)}" data-tip="${esc(getPwTermTip(a))}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-lg border cursor-pointer select-none transition-colors min-w-0 max-w-full text-left ${on?'bdr-acc bg-acc-soft text-acc font-extrabold':'bdr-line bg-black/20 hover:border-sky-400/50'}"><span class="text-xs leading-none shrink-0">${on?'☑':'☐'}</span><span class="min-w-0 truncate">${esc(a)}</span></button>`;}).join('')}</div>
     </div>
     <div class="space-y-1.5 pt-1 border-t bdr-line min-w-0">
@@ -1891,7 +1892,8 @@ export function formatPowerItemAsText(kind, it, M = calcActiveMods(), opts = {})
   lines.push(title);
 
   const metaParts = [];
-  if(it.art) metaParts.push(`Aktionsart: ${it.art}`);
+  const mainArts = getPwMainArts(it);
+  if(mainArts.length) metaParts.push(`Aktionsart: ${mainArts.join(', ')}`);
   if(Array.isArray(it.actionSubs) && it.actionSubs.length) metaParts.push(`Unterart: ${it.actionSubs.join(', ')}`);
   const useStr = formatPwUseCosts(it, S);
   if(useStr) metaParts.push(`Kosten: ${useStr}`);

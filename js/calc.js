@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, findStatusDef, describeArmorTagModsShort, getBaseFormAttributes, getBaseFormSkills, getBaseFormPowers, isPowerAvailableInActiveForm, S, D, UI
+  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, getPwMainArts, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, findStatusDef, describeArmorTagModsShort, getBaseFormAttributes, getBaseFormSkills, getBaseFormPowers, isPowerAvailableInActiveForm, S, D, UI
 } from './state.js';
 import {
   getEffectiveWeaponAmmo
@@ -2449,6 +2449,7 @@ export function cleanPwForPowerExport(rawIt,isAug=false){
     msp:toInt(n.msp,0),
     showManual:false,
     art:String(n.art||''),
+    arts:Array.isArray(n.arts)?[...n.arts]:getPwMainArts(n),
     artManual:Boolean(n.artManual),
     actionSubs:Array.isArray(n.actionSubs)?[...n.actionSubs]:[],
     tags:Array.isArray(n.tags)?[...n.tags]:[],
@@ -3000,7 +3001,11 @@ export function ensureRestActions(sheet = S){
   if(!Array.isArray(ra.usedLog)) ra.usedLog = [];
   return ra;
 }
-export const isRestActionItem = it => Boolean(it && String(it.art || '').trim().toLowerCase() === 'ruheaktion');
+export const isRestActionItem = it => getPwMainArts(it).some(a => a.toLowerCase() === 'ruheaktion');
+export const isPureRestActionItem = it => {
+  const arts = getPwMainArts(it);
+  return arts.length === 1 && arts[0].toLowerCase() === 'ruheaktion';
+};
 export function getRestActionItems(sheet = S){
   if(!sheet) return [];
   const out = [];

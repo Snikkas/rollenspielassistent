@@ -1,5 +1,5 @@
 import { $, uid, esc, toInt } from './utils.js';
-import { S, UI, openCtxMenu, toast, save, isMobileLayout, setPwMode } from './state.js';
+import { S, UI, openCtxMenu, toast, save, isMobileLayout, setPwMode, getPwMainArts } from './state.js';
 import { hooks } from './ui-hooks.js';
 
 export const WG_COLS = 24;
@@ -1512,7 +1512,7 @@ export function openDashboardPinPicker(anchorEl, forceOpen = false, targetGroupW
   if (powers.length) {
     items.push({ type: 'label', label: `✨ Kräfte (${powers.length})` });
     powers.forEach(p => {
-      const subBits = [p.art, ...(Array.isArray(p.tags) ? p.tags.slice(0, 3) : [])].filter(Boolean);
+      const subBits = [getPwMainArts(p).join(' / '), ...(Array.isArray(p.tags) ? p.tags.slice(0, 3) : [])].filter(Boolean);
       items.push(makeEntryItem('power', p, 'Unbenannte Kraft', '✨', subBits.join(' • ')));
     });
   }
@@ -1521,7 +1521,7 @@ export function openDashboardPinPicker(anchorEl, forceOpen = false, targetGroupW
     items.push({ type: 'label', label: `🔸 Augmente (${augments.length})` });
     augments.forEach(a => {
       const par = a.parentPowerId ? powers.find(p => p.id === a.parentPowerId) : null;
-      const subBits = [par ? `↳ ${par.name || 'Kraft'}` : '', a.art].filter(Boolean);
+      const subBits = [par ? `↳ ${par.name || 'Kraft'}` : '', getPwMainArts(a).join(' / ')].filter(Boolean);
       items.push(makeEntryItem('augment', a, 'Unbenanntes Augment', '🔸', subBits.join(' • ')));
     });
   }
