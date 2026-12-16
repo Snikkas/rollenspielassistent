@@ -219,17 +219,20 @@ function syncLiveCalculations(deferSave=false){
     if($('tip_ini_hdr'))$('tip_ini_hdr').dataset.tip=iniTip;
     if(is) is.textContent=`${getAttrTot('WA',M)} (WA) − ${getAttrTot('IN',M)} (IN)${S.secondary.iniMod||M.ini?` + (${toInt(S.secondary.iniMod)+M.ini})`:''} = ${ini}`;
     const apBase=getApBase(), apMax=getApMax(M);
+    if($('inp_apCurrent')&&document.activeElement!==$('inp_apCurrent'))$('inp_apCurrent').value=S.secondary.apCurrent;
     if($('inp_apMax')){if(document.activeElement!==$('inp_apMax'))$('inp_apMax').value=apMax;$('inp_apMax').dataset.tip=apTip;}
     if($('tip_apMax_hdr'))$('tip_apMax_hdr').dataset.tip=apTip;
     if($('chip_apMax'))$('chip_apMax').innerHTML=modChip(M.apMax);
     if($('val_apMaxEff')){$('val_apMaxEff').textContent=`(${apBase})`;$('val_apMaxEff').dataset.tip=apTip;$('val_apMaxEff').classList.toggle('hidden',!M.apMax);}
     const mapBase=getMapBase(), mapMax=getMapMax(M);
+    if($('inp_mapCurrent')&&document.activeElement!==$('inp_mapCurrent'))$('inp_mapCurrent').value=S.secondary.mapCurrent;
     if($('inp_mapMax')){if(document.activeElement!==$('inp_mapMax'))$('inp_mapMax').value=mapMax;$('inp_mapMax').dataset.tip=mapTip;}
     if($('tip_mapMax_hdr'))$('tip_mapMax_hdr').dataset.tip=mapTip;
     if($('chip_mapMax'))$('chip_mapMax').innerHTML=modChip(M.mapMax);
     if($('val_mapMaxEff')){$('val_mapMaxEff').textContent=`(${mapBase})`;$('val_mapMaxEff').dataset.tip=mapTip;$('val_mapMaxEff').classList.toggle('hidden',!M.mapMax);}
     const cresBase=getCresBase(), cresMax=getCresMax(M);
     if($('cresNameInp'))$('cresNameInp').dataset.tip=cresTip;
+    if($('inp_cresCurrent')&&document.activeElement!==$('inp_cresCurrent'))$('inp_cresCurrent').value=S.customRes.current;
     if($('inp_cresMax')){if(document.activeElement!==$('inp_cresMax'))$('inp_cresMax').value=cresMax;$('inp_cresMax').dataset.tip=cresTip;}
     if($('chip_cresMax'))$('chip_cresMax').innerHTML=modChip(M.cresMax);
     if($('val_cresMaxEff')){$('val_cresMaxEff').textContent=`(${cresBase})`;$('val_cresMaxEff').dataset.tip=cresTip;$('val_cresMaxEff').classList.toggle('hidden',!M.cresMax);}

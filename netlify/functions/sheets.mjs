@@ -140,13 +140,36 @@ function buildExtraBars(d) {
   return out;
 }
 
+const NON_STACKABLE_STD_STATUSES = new Set(["nass", "schock", "schmerz"]);
+
 function buildActiveStatuses(d) {
   const se = d && d.statusEffects && typeof d.statusEffects === "object" ? d.statusEffects : null;
   if (!se) return Array.isArray(d?._summary?.activeStatuses) ? d._summary.activeStatuses : [];
+  const custList = Array.isArray(d?.customStatusDefs) ? d.customStatusDefs : [];
+  const custByKey = new Map();
+  for (const c of custList) {
+    if (c && c.k) custByKey.set(String(c.k), c);
+  }
   const out = [];
   for (const [k, v] of Object.entries(se)) {
     if (v && v.active) {
-      out.push({ k: String(k).slice(0, 64), stacks: Math.max(1, toIntSafe(v.stacks, 1)) });
+      const key = String(k).slice(0, 64);
+      const cust = custByKey.get(key);
+      const nonStack = cust ? (cust.stackable === false) : NON_STACKABLE_STD_STATUSES.has(key);
+      const stacks = nonStack ? 1 : Math.max(1, toIntSafe(v.stacks, 1));
+      if (cust) {
+        out.push({
+          k: key,
+          stacks,
+          isCustom: true,
+          name: String(cust.name || key).slice(0, 48),
+          icon: String(cust.icon || "✨").slice(0, 8),
+          color: /^#[0-9a-fA-F]{6}$/.test(String(cust.color || "")) ? String(cust.color) : "",
+          polarity: cust.polarity === "pos" ? "pos" : cust.polarity === "neg" ? "neg" : "neutral"
+        });
+      } else {
+        out.push({ k: key, stacks });
+      }
     }
   }
   return out;
@@ -377,6 +400,9 @@ async function handleDeltaResource(store, body, attempt = 0) {
   }
 
   if (!sheet._summary || typeof sheet._summary !== "object") sheet._summary = {};
+  const liveRev = Math.max(Date.now(), toIntSafe(sheet._liveRev, 0) + 1);
+  sheet._liveRev = liveRev;
+  sheet._summary.liveRev = liveRev;
   sheet._summary.updatedAt = ts;
   delete sheet.cloudPin;
   delete sheet._pinProtected;
@@ -403,12 +429,32 @@ async function handleDeltaResource(store, body, attempt = 0) {
       cres: sheet.customRes ? toIntSafe(sheet.customRes.current, 0) : undefined
     },
     extra: extraOut,
+    extraBars: buildExtraBars(sheet),
     wounds: Array.isArray(sheet.wounds) ? sheet.wounds : [],
+    liveRev,
     updatedAt: ts
   });
 }
 
 const VALID_STATUS_DURS = new Set(["default", "manual", "turnEnd", "turnStart", "phaseEnd", "phases", "phaseStart", "turns", "nextOwnTurn", "until_pause", "until_rest", "pauseStart", "pauseEnd", "restStart", "restEnd"]);
+
+function calcStdStatusPoolMods(se) {
+  let lp = 0;
+  let mlp = 0;
+  if (!se || typeof se !== "object") return { lp, mlp };
+  const calcOne = (k, basePerStack) => {
+    const st = se[k];
+    if (!st || !st.active || st.rulesPaused) return 0;
+    const ovr = String(st.statOvr ?? "").trim();
+    if (ovr !== "" && Number.isFinite(Number(ovr))) return toIntSafe(ovr, 0);
+    return basePerStack * Math.max(1, toIntSafe(st.stacks, 1));
+  };
+  lp += calcOne("gestaerkt", 2);
+  lp += calcOne("geschwaecht", -2);
+  mlp += calcOne("entschlossen", 2);
+  mlp += calcOne("verunsichert", -2);
+  return { lp, mlp };
+}
 
 function isSameCampMemberServer(reg, campId, actorLow) {
   if (!actorLow) return false;
@@ -471,15 +517,18 @@ async function handleApplyStatus(store, body, attempt = 0) {
   if (!Array.isArray(sheet.customStatusDefs)) sheet.customStatusDefs = [];
   if (!Array.isArray(sheet.activeFx)) sheet.activeFx = [];
 
+  const beforePoolMods = calcStdStatusPoolMods(sheet.statusEffects);
   const srcKind = String(body?.srcKind || "power").slice(0, 32);
   const srcId = String(body?.srcId || ("st_" + Date.now().toString(36))).slice(0, 80);
   const srcName = String(body?.srcName || "Effekt").trim().slice(0, 80) || "Effekt";
   const casterCharId = String(body?.casterCharId || "").trim().slice(0, 80);
   const appliedLabels = [];
+  const changedKeys = new Set();
 
   for (const rawOp of ops) {
     const k = String(rawOp.k || "").trim().slice(0, 64);
     if (!k) continue;
+    changedKeys.add(k);
     const op = rawOp.op === "remove" ? "remove" : "apply";
     // Import custom status definition onto target sheet if missing
     if (rawOp.customDef && typeof rawOp.customDef === "object" && String(rawOp.customDef.k || "").trim() === k) {
@@ -520,19 +569,24 @@ async function handleApplyStatus(store, body, attempt = 0) {
     }
 
     // Apply status effect
-    const stackable = custDef ? (custDef.stackable !== false) : !["unruhe", "nass", "schock"].includes(k);
-    let reqStacks = stackable ? Math.max(1, toIntSafe(rawOp.stacks, 1)) : 1;
-    if (custDef && custDef.maxStacksExpr && /^\d+$/.test(String(custDef.maxStacksExpr).trim())) {
-      const cap = Math.max(1, toIntSafe(custDef.maxStacksExpr, 999));
-      reqStacks = Math.min(reqStacks, cap);
-    }
+    const stackable = custDef ? (custDef.stackable !== false) : !NON_STACKABLE_STD_STATUSES.has(k);
+    const reqStacks = stackable ? Math.max(1, toIntSafe(rawOp.stacks, 1)) : 1;
+    const cap = (custDef && custDef.maxStacksExpr && /^\d+$/.test(String(custDef.maxStacksExpr).trim()))
+      ? Math.max(1, toIntSafe(custDef.maxStacksExpr, 999))
+      : 0;
     const iniDir = toIntSafe(rawOp.iniDir, k === "abgelenkt" ? -1 : 1) < 0 ? -1 : 1;
     if (!sheet.statusEffects[k] || typeof sheet.statusEffects[k] !== "object") {
       sheet.statusEffects[k] = { active: false, stacks: 1, iniDir, statOvr: "", advOvr: "", source: "deploy", failCount: 0, rulesPaused: false };
     }
     const stObj = sheet.statusEffects[k];
+    const stackMode = rawOp.stackMode === "add" ? "add" : (rawOp.stackMode === "set" ? "set" : (custDef && stackable ? "add" : "max"));
+    const prevStacks = Math.max(1, toIntSafe(stObj.stacks, 1));
+    const combinedStacks = stObj.active
+      ? (stackMode === "add" ? prevStacks + reqStacks : stackMode === "max" ? Math.max(prevStacks, reqStacks) : reqStacks)
+      : reqStacks;
+    const finalStacks = stackable ? (cap ? Math.min(cap, Math.max(1, combinedStacks)) : Math.max(1, combinedStacks)) : 1;
     stObj.active = true;
-    stObj.stacks = reqStacks;
+    stObj.stacks = finalStacks;
     stObj.source = "deploy";
     stObj.rulesPaused = false;
     if (k === "konzentriert" || k === "abgelenkt" || custDef?.hasIniChoice) {
@@ -568,7 +622,7 @@ async function handleApplyStatus(store, body, attempt = 0) {
         id: "fx_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
         powerId: fxPowerId,
         kind: "status",
-        name: `${dispName}${reqStacks > 1 ? ` ×${reqStacks}` : ""} (${srcName})`,
+        name: `${dispName}${finalStacks > 1 ? ` ×${finalStacks}` : ""} (${srcName})`,
         mode: effDur,
         left: leftVal,
         durOwner: effOwner,
@@ -577,13 +631,42 @@ async function handleApplyStatus(store, body, attempt = 0) {
         fromIni: true,
         createdAtMs: Date.now(),
         adv: null,
-        statusEffects: [{ k, stacks: reqStacks, iniDir }]
+        statusEffects: [{ k, stacks: finalStacks, addedStacks: reqStacks, stackMode, iniDir }]
       };
       const exIdx = sheet.activeFx.findIndex((x) => x && x.powerId === fxPowerId && x.kind === "status");
       if (exIdx >= 0) sheet.activeFx[exIdx] = fxEntry;
       else sheet.activeFx.push(fxEntry);
     }
-    appliedLabels.push(`${dispName}${reqStacks > 1 ? ` ×${reqStacks}` : ""}`);
+    appliedLabels.push(`${dispName}${finalStacks > 1 ? ` ×${finalStacks}` : ""}`);
+  }
+
+  const afterPoolMods = calcStdStatusPoolMods(sheet.statusEffects);
+  const dLp = afterPoolMods.lp - beforePoolMods.lp;
+  const dMlp = afterPoolMods.mlp - beforePoolMods.mlp;
+  let secondaryOut = null;
+  if (dLp !== 0 || dMlp !== 0) {
+    if (!sheet.secondary || typeof sheet.secondary !== "object") {
+      sheet.secondary = { lpCurrent: 8, mlpCurrent: 8, apCurrent: 3, mapCurrent: 3 };
+    }
+    if (!sheet._summary || typeof sheet._summary !== "object") sheet._summary = {};
+    if (dLp !== 0) {
+      sheet.secondary.lpCurrent = toIntSafe(sheet.secondary.lpCurrent, 8) + dLp;
+      if (sheet._summary.lpMax !== undefined) {
+        sheet._summary.lpMax = Math.max(0, toIntSafe(sheet._summary.lpMax, 8) + dLp);
+      }
+    }
+    if (dMlp !== 0) {
+      sheet.secondary.mlpCurrent = toIntSafe(sheet.secondary.mlpCurrent, 8) + dMlp;
+      if (sheet._summary.mlpMax !== undefined) {
+        sheet._summary.mlpMax = Math.max(0, toIntSafe(sheet._summary.mlpMax, 8) + dMlp);
+      }
+    }
+    secondaryOut = {
+      lpCurrent: toIntSafe(sheet.secondary.lpCurrent, 8),
+      ...(sheet._summary.lpMax !== undefined ? { lpMax: toIntSafe(sheet._summary.lpMax, 8) } : {}),
+      mlpCurrent: toIntSafe(sheet.secondary.mlpCurrent, 8),
+      ...(sheet._summary.mlpMax !== undefined ? { mlpMax: toIntSafe(sheet._summary.mlpMax, 8) } : {})
+    };
   }
 
   const ts = String(body?.ts || "").trim() || makeDeStamp();
@@ -601,6 +684,9 @@ async function handleApplyStatus(store, body, attempt = 0) {
 
   const activeStatuses = buildActiveStatuses(sheet);
   if (!sheet._summary || typeof sheet._summary !== "object") sheet._summary = {};
+  const liveRev = Math.max(Date.now(), toIntSafe(sheet._liveRev, 0) + 1);
+  sheet._liveRev = liveRev;
+  sheet._summary.liveRev = liveRev;
   sheet._summary.activeStatuses = activeStatuses;
   sheet._summary.updatedAt = ts;
   delete sheet.cloudPin;
@@ -620,7 +706,11 @@ async function handleApplyStatus(store, body, attempt = 0) {
     customStatusDefs: sheet.customStatusDefs,
     activeFx: sheet.activeFx,
     activeStatuses,
+    changedKeys: [...changedKeys],
+    ...(secondaryOut ? { secondary: secondaryOut } : {}),
     appliedLabels,
+    logText,
+    liveRev,
     updatedAt: ts
   });
 }

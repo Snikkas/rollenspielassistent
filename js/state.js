@@ -14,11 +14,31 @@ export function getSheetActiveStatuses(sheet=S){
   const se=sheet&&sheet.statusEffects&&typeof sheet.statusEffects==='object'?sheet.statusEffects:null;
   if(!se) return [];
   const out=[];
+  const seen=new Set();
   STATUS_DEFS.forEach(def=>{
     const st=se[def.k];
     if(st&&st.active){
       const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
       out.push({k:def.k,stacks});
+      seen.add(def.k);
+    }
+  });
+  const custList=Array.isArray(sheet?.customStatusDefs)?sheet.customStatusDefs:[];
+  custList.forEach(def=>{
+    if(!def||!def.k||seen.has(def.k)) return;
+    const st=se[def.k];
+    if(st&&st.active){
+      const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
+      out.push({
+        k:String(def.k).slice(0,64),
+        stacks,
+        isCustom:true,
+        name:String(def.name||def.k).slice(0,48),
+        icon:String(def.icon||'✨').slice(0,8),
+        color:/^#[0-9a-fA-F]{6}$/.test(String(def.color||''))?String(def.color):'',
+        polarity:def.polarity==='pos'?'pos':def.polarity==='neg'?'neg':'neutral'
+      });
+      seen.add(def.k);
     }
   });
   return out;

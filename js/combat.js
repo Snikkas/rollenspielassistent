@@ -14,7 +14,7 @@ import {
   calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal, evalDynamicFormula, getStatusDamageMods, getArmorTagProtBonus
 } from './calc.js';
 import {
-  getCachedForeignSheet, publishLiveRoll, sendLiveBroadcast, applyCloudResourceDelta, applyCloudStatusOps, isSecretRollActive
+  getCachedForeignSheet, publishLiveRoll, sendLiveBroadcast, applyCloudResourceDelta, applyCloudStatusOps, isSecretRollActive, isOpenSheetMatching, isEditableOpenSheet, broadcastSheetResources, broadcastSheetStatuses, flushCloudSyncNow
 } from './cloud.js';
 import {
   getActiveDiceCampaignId, isLobbyNeutralDice, rollW100, renderDice, getEffectiveDiceWeaponId, getEffectiveDiceShieldId, getEffectiveDicePower, doesWeaponApplyToPool
@@ -230,7 +230,7 @@ export function resolveDefaultDamageType({ weapon = null, atkShield = null, ammo
 export function resolveCombatTargetSheet(charId = COMBAT.targetCharId){
   const id = String(charId || '').trim();
   if(!id) return null;
-  if(!UI.inLobby && S?.charId && S.charId === id) return S;
+  if(isOpenSheetMatching(id)) return S;
   return getCachedForeignSheet(id);
 }
 
@@ -1758,6 +1758,34 @@ export function publishAllCombatDamageToFeed(){
 
 const handledOfferIds = new Set();
 
+function compactDamageOfferPayload(offer){
+  if(!offer || typeof offer !== 'object') return offer;
+  if(JSON.stringify(offer).length <= 3400) return offer;
+  const copy = { ...offer };
+  if(Array.isArray(copy.statusOffers)){
+    copy.statusOffers = copy.statusOffers.map(st => {
+      if(!st || !st.customDef) return st;
+      return {
+        ...st,
+        customDef: {
+          k: st.customDef.k,
+          name: st.customDef.name,
+          icon: st.customDef.icon,
+          color: st.customDef.color,
+          polarity: st.customDef.polarity,
+          stackable: st.customDef.stackable,
+          maxStacksExpr: st.customDef.maxStacksExpr || ''
+        }
+      };
+    });
+  }
+  if(JSON.stringify(copy).length > 3400){
+    copy.formula = String(copy.formula || '').slice(0, 180);
+    copy.armorDetail = String(copy.armorDetail || '').slice(0, 120);
+  }
+  return copy;
+}
+
 export function isDamageOfferTargetForMe(offer){
   if(!offer || !offer.targetCharId) return false;
   const tid = String(offer.targetCharId).trim();
@@ -1768,7 +1796,7 @@ export function isDamageOfferTargetForMe(offer){
     const meta = getEnemyMeta(tid);
     return meta.campaignIds.some(cid => canManageCampaign(cid));
   }
-  if(!UI.inLobby && S?.charId && S.charId === tid) return true;
+  if(isOpenSheetMatching(tid)) return true;
   const curUser = String(CLOUD.currentUser || '').trim().toLowerCase();
   if(curUser){
     const own = String(getCharOwner(tid) || '').trim().toLowerCase();
@@ -1789,7 +1817,7 @@ export function canDirectApplyCombatDamage(targetCharId = COMBAT.targetCharId){
     const meta = getEnemyMeta(tid);
     return meta.campaignIds.some(cid => canManageCampaign(cid));
   }
-  if(!UI.inLobby && S?.charId && S.charId === tid) return true;
+  if(isEditableOpenSheet(tid)) return true;
   const curUser = String(CLOUD.currentUser || '').trim().toLowerCase();
   if(curUser){
     const own = String(getCharOwner(tid) || '').trim().toLowerCase();
@@ -1842,7 +1870,7 @@ export function sendCombatDamageOffer(hitIdx = 0){
   const campId = getActiveDiceCampaignId();
   const offerId = `dmg_${uid()}`;
   const hitTag = isMulti ? ` #${hitEntry.rollIdx || (toInt(hitIdx, 0) + 1)}` : '';
-  const offer = {
+  const offer = compactDamageOfferPayload({
     type: 'combat_damage_offer',
     offerId,
     campaignId: campId,
@@ -1867,7 +1895,7 @@ export function sendCombatDamageOffer(hitIdx = 0){
     armorDetail: calc.armor.detailText,
     isBlocked: Boolean(hitEntry.isBlocked),
     durchschlagApplied: calc.durchschlagApplied
-  };
+  });
   hitEntry.offerId = offerId;
   hitEntry.offerStatus = 'sent';
   const targetIsEnemy = isEnemySheet(tid);
@@ -1902,15 +1930,6 @@ export function sendCombinedCombatDamageOffer(){
     if(c.finalDmg > 0 && byPool[c.pool]) byPool[c.pool].push(c);
   });
   const activePools = SINGLE_COMBAT_POOLS.filter(p => byPool[p].length > 0);
-  if(!activePools.length){
-    toast('Gesamtschaden ist 0 – kein Abzug nötig.');
-    return;
-  }
-  const isLob = isLobbyNeutralDice();
-  const atkName = COMBAT.attackerName || (isLob ? (CLOUD.currentUser || 'Gast') : (String(S.profile?.name || '').trim() || 'Unbenannter Held'));
-  const campId = getActiveDiceCampaignId();
-  const targetIsEnemy = isEnemySheet(tid);
-  const notes = [];
   const allCheckedStatuses = [];
   const seenSt = new Set();
   hits.forEach(h => {
@@ -1919,9 +1938,36 @@ export function sendCombinedCombatDamageOffer(){
       const sig = `${st.op || 'apply'}:${st.k}`;
       if(seenSt.has(sig)) return;
       seenSt.add(sig);
-      allCheckedStatuses.push(st);
+      const entry = buildStatusOfferPayloadEntry(st, S);
+      if(entry) allCheckedStatuses.push(entry);
     });
   });
+  if(!activePools.length && !allCheckedStatuses.length){
+    toast('Gesamtschaden ist 0 – kein Abzug nötig.');
+    return;
+  }
+  if(!activePools.length && allCheckedStatuses.length){
+    const c0 = calcs[0];
+    sendStatusOffer({
+      targetCharId: tid,
+      targetName: c0?.targetName || COMBAT.targetName || 'Ziel',
+      sourceName: c0?.weaponName || 'Treffer',
+      entries: allCheckedStatuses,
+      srcKind: COMBAT.powerId ? (COMBAT.powerKind || 'power') : 'weapon',
+      srcId: COMBAT.powerId || COMBAT.weaponId || ''
+    });
+    const stTxt = allCheckedStatuses.map(s => `${s.name}${s.stacks > 1 ? ` ×${s.stacks}` : ''}`).join(', ');
+    COMBAT.combinedOfferStatus = 'sent';
+    COMBAT.combinedOfferNote = `📨 Statuseffekt-Vorschlag (${stTxt}) an ${c0?.targetName || COMBAT.targetName || 'Ziel'} gesendet.`;
+    toast(`✨ Statuseffekt-Vorschlag gesendet: ${stTxt}`);
+    renderDice();
+    return;
+  }
+  const isLob = isLobbyNeutralDice();
+  const atkName = COMBAT.attackerName || (isLob ? (CLOUD.currentUser || 'Gast') : (String(S.profile?.name || '').trim() || 'Unbenannter Held'));
+  const campId = getActiveDiceCampaignId();
+  const targetIsEnemy = isEnemySheet(tid);
+  const notes = [];
   activePools.forEach((pool, pIdx) => {
     const group = byPool[pool];
     const sumAmt = group.reduce((s, c) => s + c.finalDmg, 0);
@@ -1945,7 +1991,7 @@ export function sendCombinedCombatDamageOffer(){
           dmgAmount: c.finalDmg
         }))
       : [];
-    const offer = {
+    const offer = compactDamageOfferPayload({
       type: 'combat_damage_offer',
       offerId,
       campaignId: campId,
@@ -1970,7 +2016,7 @@ export function sendCombinedCombatDamageOffer(){
       isBlocked: group.some(c => c.hit.isBlocked),
       durchschlagApplied: group.some(c => c.durchschlagApplied),
       statusOffers: pIdx === 0 ? allCheckedStatuses : []
-    };
+    });
     COMBAT.combinedOfferId = offerId;
     COMBAT.combinedOfferStatus = 'sent';
     group.forEach(c => noteOwnDealt(c.hit, c.finalDmg));
@@ -2003,10 +2049,11 @@ export async function acceptCombatDamageOffer(offerId){
   const useOverflow = Boolean(pMeta.isStamina && offer.apOverflowToLp !== false);
   const targetIsEnemy = isEnemySheet(offer.targetCharId);
   let logText = `💥 Schaden erhalten (${offer.attackerName || 'Gegner'}, ${offer.weaponName || 'Angriff'}, ${offer.zoneName || 'Zone'}): −${amt} ${poolLbl}${offer.thresholdLabel ? ` [${offer.thresholdLabel}]` : ''}`;
-  const isOwnOpen = Boolean(!UI.inLobby && S?.charId && S.charId === offer.targetCharId);
+  const isOwnOpen = isEditableOpenSheet(offer.targetCharId);
   let prevVal = null, newVal = null;
   let overflow = { apExcess: 0, lpLoss: 0, mapExcess: 0, mlpLoss: 0 };
   let ovPrevLife = null, ovNewLife = null;
+  let statusAppliedTxt = '';
   const checkedStatuses = (Array.isArray(offer.statusOffers) ? offer.statusOffers : []).filter(st => st && st.checked !== false);
   const autoWounds = [];
   if(amt > 0){
@@ -2082,17 +2129,27 @@ export async function acceptCombatDamageOffer(offerId){
         srcName: offer.weaponName || offer.attackerName || 'Treffer',
         casterCharId: offer.attackerCharId || ''
       }, S);
-      if(stApplied.appliedParts.length) logText += ` • ✨ ${stApplied.appliedParts.join(', ')}`;
+      if(stApplied.appliedParts.length){
+        logText += ` • ✨ ${stApplied.appliedParts.join(', ')}`;
+        statusAppliedTxt = ` • ✨ ${stApplied.appliedParts.join(', ')}`;
+      }
     }
     logChron(logText);
     save();
     hooks.syncLiveCalculations?.(false);
+    hooks.renderHeader?.();
     hooks.renderMain?.();
+    if(D.open) hooks.renderDice?.();
+    hooks.syncOwnCharToInitiative?.(S);
+    broadcastSheetResources(S, { force: true });
+    if(checkedStatuses.length) broadcastSheetStatuses(S);
+    flushCloudSyncNow({ silent: true });
   }else{
     if(amt > 0){
       const res = await applyCloudResourceDelta(offer.targetCharId, { [resKey]: -amt }, logText, {
         apOverflowToLp: useOverflow,
-        appendWounds: autoWounds
+        appendWounds: autoWounds,
+        actorName: offer.attackerName || CLOUD.currentUser || ''
       });
       if(!res.ok){
         toast(`⚠️ ${res.error || 'Schaden konnte nicht übernommen werden.'}`);
@@ -2109,7 +2166,7 @@ export async function acceptCombatDamageOffer(offerId){
       }
     }
     if(checkedStatuses.length){
-      await applyCloudStatusOps(offer.targetCharId, checkedStatuses, {
+      const stRes = await applyCloudStatusOps(offer.targetCharId, checkedStatuses, {
         srcKind: 'combat',
         srcId: offer.offerId,
         srcName: offer.weaponName || offer.attackerName || 'Treffer',
@@ -2118,6 +2175,14 @@ export async function acceptCombatDamageOffer(offerId){
         actorName: offer.attackerName || 'Gegner',
         campaignId: offer.campaignId || getActiveDiceCampaignId()
       });
+      if(stRes?.ok){
+        const lbls = (Array.isArray(stRes.appliedLabels) && stRes.appliedLabels.length)
+          ? stRes.appliedLabels.join(', ')
+          : checkedStatuses.map(e => `${e.op === 'remove' ? '−' : ''}${e.name || e.k}`).join(', ');
+        statusAppliedTxt = ` • ✨ ${lbls}`;
+      }else{
+        toast(`⚠️ Statuseffekte konnten nicht übernommen werden: ${stRes?.error || 'Fehler'}`);
+      }
     }
   }
 
@@ -2130,7 +2195,7 @@ export async function acceptCombatDamageOffer(offerId){
   const ovLifeSuffix = (ovSummary && ovPrevLife !== null && ovNewLife !== null) ? ` (${pMeta.overflowLabel} ${ovPrevLife} → ${ovNewLife})` : '';
   const ovFullSuffix = ovSummary ? ` • ⚠️ ${ovSummary}${ovLifeSuffix}` : '';
   const ovPublicSuffix = ovSummary ? ` • ⚠️ ${ovSummary}${targetIsEnemy ? '' : ovLifeSuffix}` : '';
-  const publicSuffix = (targetIsEnemy ? '' : valSuffix) + ovPublicSuffix;
+  const publicSuffix = (targetIsEnemy ? '' : valSuffix) + ovPublicSuffix + statusAppliedTxt;
   sendLiveBroadcast({
     type: 'combat_damage_applied',
     status: 'applied',
@@ -2181,7 +2246,7 @@ export async function acceptCombatDamageOffer(offerId){
     if(diceLogs.length > 40) diceLogs.length = 40;
   }
   const woundToastSuffix = autoWounds.length ? ` • ${autoWounds.map(buildWoundSummaryLabel).join(', ')} eingetragen` : '';
-  toast(`✅ Schaden übernommen: −${amt} ${poolLbl}${valSuffix}${ovFullSuffix}${woundToastSuffix}`);
+  toast(`✅ Schaden übernommen: −${amt} ${poolLbl}${valSuffix}${ovFullSuffix}${woundToastSuffix}${statusAppliedTxt}`);
 }
 
 export function declineCombatDamageOffer(offerId){
@@ -2447,7 +2512,8 @@ export async function applyCombatDamageDirectly(hitIdx = 0){
   renderDice();
   const res = await applyCloudResourceDelta(tid, { [resKey]: -calc.finalDmg }, logText, {
     apOverflowToLp: calc.applyApOverflow,
-    appendWounds: autoWounds
+    appendWounds: autoWounds,
+    actorName: atkName
   });
   if(res.ok){ noteOwnDealt(hitEntry, calc.finalDmg); noteTaken(tid, calc.finalDmg); }
   let statusAppliedTxt = '';
@@ -2458,11 +2524,18 @@ export async function applyCombatDamageDirectly(hitIdx = 0){
       srcName: calc.weaponName || 'Treffer',
       casterCharId: S.charId || ''
     });
+    const stFallbackLbls = pendingStatuses.map(e => `${e.op === 'remove' ? '−' : ''}${e.name}${e.stacks > 1 ? ` ×${e.stacks}` : ''}`).join(', ');
     if(stRes?.ok){
       pendingStatuses.forEach(st => { st.autoApplied = true; });
-      const lbls = (stRes.appliedLabels && stRes.appliedLabels.length) ? stRes.appliedLabels.join(', ') : pendingStatuses.map(e => e.name).join(', ');
+      const lbls = (stRes.appliedLabels && stRes.appliedLabels.length) ? stRes.appliedLabels.join(', ') : stFallbackLbls;
       statusAppliedTxt = ` • ✨ ${lbls}`;
       hitEntry.statusAppliedNote = `✅ Direkt auf „${calc.targetName || 'Ziel'}“ synchronisiert: ${lbls}`;
+    }else if(stRes?.fallbackSent){
+      hitEntry.statusAppliedNote = `📨 Status-Vorschlag an „${calc.targetName || 'Ziel'}“ gesendet (${stFallbackLbls})`;
+      toast(hitEntry.statusAppliedNote);
+    }else{
+      hitEntry.statusAppliedNote = `⚠️ Status-Sync fehlgeschlagen: ${stRes?.error || 'Fehler'}`;
+      toast(hitEntry.statusAppliedNote);
     }
   }
   hitEntry.directApplying = false;
@@ -2612,9 +2685,10 @@ export async function applyCombinedCombatDamageDirectly(){
   COMBAT.combinedDirectApplying = true;
   renderDice();
   const res = totalAny > 0
-    ? await applyCloudResourceDelta(tid, deltas, logText, { apOverflowToLp: anyOverflowOn, appendWounds: autoWounds })
+    ? await applyCloudResourceDelta(tid, deltas, logText, { apOverflowToLp: anyOverflowOn, appendWounds: autoWounds, actorName: atkName })
     : { ok: true, before: {}, after: {}, secondary: {}, overflow: null };
   if(res.ok){ calcs.forEach(c => noteOwnDealt(c.hit, c.finalDmg)); noteTaken(tid, calcs.reduce((s,c)=>s+Math.max(0, toInt(c.finalDmg, 0)), 0)); }
+  let combinedStatusTxt = '';
   if(res.ok && allPendingStatuses.length){
     const stRes = await syncStatusOpsToTarget(tid, c0.targetName || 'Ziel', allPendingStatuses, {
       srcKind: COMBAT.powerId ? (COMBAT.powerKind || 'power') : 'combat',
@@ -2622,7 +2696,16 @@ export async function applyCombinedCombatDamageDirectly(){
       srcName: c0.weaponName || 'Treffer',
       casterCharId: S.charId || ''
     });
-    if(stRes?.ok) allPendingStatuses.forEach(st => { st.autoApplied = true; });
+    const stFallbackLbls = allPendingStatuses.map(e => `${e.op === 'remove' ? '−' : ''}${e.name}${e.stacks > 1 ? ` ×${e.stacks}` : ''}`).join(', ');
+    if(stRes?.ok){
+      allPendingStatuses.forEach(st => { st.autoApplied = true; });
+      const lbls = (stRes.appliedLabels && stRes.appliedLabels.length) ? stRes.appliedLabels.join(', ') : stFallbackLbls;
+      combinedStatusTxt = `✨ ${lbls}`;
+    }else if(stRes?.fallbackSent){
+      toast(`📨 Status-Vorschlag an „${c0.targetName || 'Ziel'}“ gesendet (${stFallbackLbls})`);
+    }else{
+      toast(`⚠️ Status-Sync fehlgeschlagen: ${stRes?.error || 'Fehler'}`);
+    }
   }
   COMBAT.combinedDirectApplying = false;
 
@@ -2643,8 +2726,9 @@ export async function applyCombinedCombatDamageDirectly(){
   });
   if(ovSummary) valParts.push(`⚠️ ${ovSummary}`);
   if(autoWounds.length) valParts.push(autoWounds.map(buildWoundSummaryLabel).join(', '));
+  if(combinedStatusTxt) valParts.push(combinedStatusTxt);
   const valTxt = valParts.join(' • ');
-  const publicValTxt = targetIsEnemy ? `${dmgParts.join(' / ')}${ovSummary ? ` • ⚠️ ${ovSummary}` : ''}` : valTxt;
+  const publicValTxt = targetIsEnemy ? `${dmgParts.join(' / ')}${ovSummary ? ` • ⚠️ ${ovSummary}` : ''}${combinedStatusTxt ? ` • ${combinedStatusTxt}` : ''}` : valTxt;
   COMBAT.combinedDirectAppliedNote = `✅ ${c0.targetName || 'Ziel'}: ${valTxt}`;
   publishLiveRoll({
     id: uid(),
@@ -3126,6 +3210,8 @@ export function renderCombatDamageBox(){
 
   const canDirect = canDirectApplyCombatDamage(COMBAT.targetCharId);
   const sumDmg = totalsByPool.lp + totalsByPool.mlp + totalsByPool.ap + totalsByPool.map;
+  const hasPendingCombinedStatuses = effHits.some(h => Array.isArray(h?.statusOffers) && h.statusOffers.some(st => st && st.checked !== false && !st.autoApplied));
+  const canSendCombined = sumDmg > 0 || hasPendingCombinedStatuses;
   const lpHitCnt = effHits.filter(h => normCombatPool(h.pool) === 'lp').length;
   const multiSummaryBar = `<div class="p-2.5 rounded-xl border border-rose-400/55 bg-rose-500/12 space-y-2 tabular min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -3136,8 +3222,8 @@ export function renderCombatDamageBox(){
       ${calcs.map((c, i) => `<span class="px-1.5 py-0.5 rounded border ${c.isCrit ? 'border-amber-400/70 bg-amber-500/20 text-amber-200' : 'bdr-line bg-black/30'}">#${c.hit.rollIdx || (i + 1)}: ${esc(c.fullZoneName)} → <strong class="text-rose-300">${c.finalDmg} ${c.poolLbl}</strong>${c.isCrit ? ' ★' : ''}</span>`).join('')}
     </div>
     <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10">
-      ${COMBAT.targetCharId ? `<button type="button" data-action="combat-send-combined-offer" ${sumDmg <= 0 ? 'disabled' : ''} class="btn flex-1 py-1.5 px-2.5 text-xs font-black border-rose-400/60 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30">${targetIsEnemy ? '💥 Gesamt an SL senden' : '💥 Gesamt an Ziel senden'}</button>` : ''}
-      ${(COMBAT.targetCharId && canDirect) ? `<button type="button" data-action="combat-apply-combined-direct" ${(sumDmg <= 0 || COMBAT.combinedDirectApplying) ? 'disabled' : ''} class="btn flex-1 py-1.5 px-2.5 text-xs font-black border-amber-400/65 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30">${COMBAT.combinedDirectApplying ? '⏳ Wende an...' : '⚡ Gesamt direkt abziehen (SL)'}</button>` : ''}
+      ${COMBAT.targetCharId ? `<button type="button" data-action="combat-send-combined-offer" ${!canSendCombined ? 'disabled' : ''} class="btn flex-1 py-1.5 px-2.5 text-xs font-black border-rose-400/60 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30">${sumDmg > 0 ? (targetIsEnemy ? '💥 Gesamt an SL senden' : '💥 Gesamt an Ziel senden') : '✨ Status-Vorschlag senden'}</button>` : ''}
+      ${(COMBAT.targetCharId && canDirect) ? `<button type="button" data-action="combat-apply-combined-direct" ${(!canSendCombined || COMBAT.combinedDirectApplying) ? 'disabled' : ''} class="btn flex-1 py-1.5 px-2.5 text-xs font-black border-amber-400/65 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30">${COMBAT.combinedDirectApplying ? '⏳ Wende an...' : (sumDmg > 0 ? '⚡ Gesamt direkt abziehen (SL)' : '⚡ Status anwenden (SL)')}</button>` : ''}
       <button type="button" data-action="combat-post-all-feed" class="btn ${COMBAT.combinedPosted ? 'btn-ok' : 'btn-pri'} flex-1 py-1.5 px-2.5 text-xs font-black">${COMBAT.combinedPosted ? '✓ Gesamt gepostet' : '📡 Gesamt in Live-Feed'}</button>
     </div>
     ${COMBAT.combinedOfferNote ? `<div class="text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg border break-words ${COMBAT.combinedOfferStatus === 'applied' ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200' : COMBAT.combinedOfferStatus === 'declined' ? 'border-amber-400/50 bg-amber-500/10 text-amber-200' : 'border-indigo-400/50 bg-indigo-500/15 text-indigo-200'}">${esc(COMBAT.combinedOfferNote)}</div>` : ''}

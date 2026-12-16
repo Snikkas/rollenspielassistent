@@ -25,6 +25,7 @@ export const getCSkVal=()=>D.cSkill==='custom'?toInt(D.cCustom):toInt(D.cSkill);
 export const getDSkVal=()=>D.dSkill==='custom'?toInt(D.dCustom):toInt(D.dSkill);
 export const getEffC=()=>D.cMode==='direct'?toInt(D.cDirect):toInt(D.cAttr)+getCSkVal();
 export function getActiveDiceCampaignId(){
+  if(UI.mapOpen&&CLOUD.activeCampaignId) return CLOUD.activeCampaignId;
   if(isLobbyNeutralDice()) return getActiveLiveCampaignId();
   const charId=String(S?.charId||'').trim();
   if(isEnemySheet(S)){
