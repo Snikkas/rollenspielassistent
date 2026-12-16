@@ -34,10 +34,15 @@ let pullTimer = 0;
 let syncTimer = 0;
 let locusTimer = 0;
 let renderAf = 0;
-let pendingRel = null;
+let renderHold = 0;
 let paintAf = 0;
 let bound = false;
 let obs = null;
+let quietUntil = 0;
+let lastSig = '';
+let locusSig = '';
+let lastSentLocus = '';
+let heldLocus = null;
 const seen = new Set();
 const loci = new Map();
 let roomWarn = '';
@@ -203,49 +208,68 @@ function restoreField(rel) {
   try { el.setSelectionRange(index, index); } catch (e) {}
 }
 
-function applyDocToSheet(rel) {
+function editingText() {
+  const el = document.activeElement;
+  if (!el || el === document.body) return false;
+  if (el.isContentEditable) return true;
+  if (el.tagName === 'TEXTAREA') return true;
+  if (el.tagName === 'INPUT') {
+    const type = String(el.type || 'text');
+    return !['checkbox', 'radio', 'button', 'range', 'color', 'file'].includes(type);
+  }
+  return false;
+}
+
+function projSig(proj) {
+  try { return JSON.stringify(proj ?? null); } catch (e) { return ''; }
+}
+
+function applyDocToSheet() {
   const ymap = tree();
   if (!ymap) return;
   applying = true;
   try {
     const proj = readTree(ymap);
+    const sig = projSig(proj);
     applyProjection(S, proj);
     echo = proj;
-    pendingRel = rel || pendingRel;
+    if (sig && sig === lastSig) return;
+    lastSig = sig;
     scheduleRender();
     if (!CLOUD.viewingRemote) save(false);
   } finally {
     applying = false;
   }
-  schedulePaint();
 }
 
 function absorb(data) {
   if (!doc || !data?.snap?.stateB64) return;
-  const rel = captureRel();
   const during = projectSheet(S);
   const base = ready ? (echo || during) : joined;
+  let changed = false;
   if (data.snap.gen && data.snap.gen !== appliedGen && appliedGen) {
     const fresh = new Y.Doc();
     doc.destroy();
     doc = fresh;
     doc.on('update', onUpdate);
     ackSv = null;
+    changed = true;
   }
   if (!appliedGen || data.snap.gen !== appliedGen) {
-    try { Y.applyUpdate(doc, b64ToBytes(data.snap.stateB64), 'remote'); } catch (e) { roomWarn = 'Raum-Snapshot unlesbar'; }
+    try { Y.applyUpdate(doc, b64ToBytes(data.snap.stateB64), 'remote'); changed = true; } catch (e) { roomWarn = 'Raum-Snapshot unlesbar'; }
   }
   for (const op of data.ops || []) {
     if (!op?.updateB64 || (op.id && seen.has(op.id))) continue;
-    try { Y.applyUpdate(doc, b64ToBytes(op.updateB64), 'remote'); } catch (e) { continue; }
+    try { Y.applyUpdate(doc, b64ToBytes(op.updateB64), 'remote'); changed = true; } catch (e) { continue; }
     if (op.id) seen.add(op.id);
   }
   appliedGen = data.snap.gen || appliedGen;
+  if (!changed && ready) return;
   ackSv = Y.encodeStateVector(doc);
   ready = true;
   roomWarn = '';
   if (canWrite && base) mergeLocal(Y, tree(), base, during);
-  applyDocToSheet(rel);
+  applyDocToSheet();
 }
 
 async function pull() {
@@ -313,45 +337,55 @@ async function flushPush() {
 }
 
 function publishLocal() {
-  if (!ready || applying || !canWrite || !doc) return;
+  if (!ready || applying || !canWrite || !doc || Date.now() < quietUntil) return;
   const local = projectSheet(S);
+  if (projSig(local) === projSig(echo)) return;
   mergeLocal(Y, tree(), echo || local, local);
   echo = readTree(tree());
+  lastSig = projSig(echo);
 }
 
 export function onSheetEdited() {
-  if (!ready || applying) return;
+  if (!ready || applying || Date.now() < quietUntil) return;
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(publishLocal, 30);
+  syncTimer = setTimeout(publishLocal, 80);
 }
 
 function onInput() {
-  if (!charId || applying) return;
+  if (!charId || applying || Date.now() < quietUntil) return;
   onSheetEdited();
-  scheduleLocus(true);
 }
 
-function scheduleLocus(writing) {
+function scheduleLocus() {
   clearTimeout(locusTimer);
-  locusTimer = setTimeout(() => sendLocus(writing), 70);
+  locusTimer = setTimeout(() => sendLocus(), 120);
 }
 
-function sendLocus(writing) {
+function sendLocus() {
   if (!charId || !actorName()) return;
   const el = document.activeElement;
-  const path = pathOf(el);
-  const widget = el?.closest?.('[data-wg-id]')?.dataset?.wgId || '';
-  const offset = path ? caretOffset(el) : 0;
+  let path = pathOf(el);
+  let tab = S.activeTab || '';
+  let widget = el?.closest?.('[data-wg-id]')?.dataset?.wgId || '';
+  if (path) heldLocus = { path, tab, widget, at: Date.now() };
+  else if (heldLocus && Date.now() - heldLocus.at < 5000) {
+    path = heldLocus.path;
+    tab = heldLocus.tab;
+    widget = heldLocus.widget;
+  } else {
+    heldLocus = null;
+  }
+  const key = `${tab}|${widget}|${path}`;
+  if (key === lastSentLocus) return;
+  lastSentLocus = key;
   hooks.sendLiveBroadcast?.({
     type: 'sheet_locus',
     charId,
     user: actorName(),
     tabId: LIVE_TAB_ID,
-    tab: S.activeTab || '',
+    tab,
     widget,
     path,
-    offset,
-    writing: Boolean(writing && path),
     tsMs: Date.now()
   });
 }
@@ -379,7 +413,7 @@ function liveLoci() {
   const now = Date.now();
   const out = [];
   for (const [tabId, loc] of loci) {
-    if (!loc || now - loc.at > 8000) { loci.delete(tabId); continue; }
+    if (!loc || now - loc.at > 20000) { loci.delete(tabId); continue; }
     out.push({ tabId, ...loc });
   }
   return out;
@@ -396,49 +430,42 @@ function clearPaint() {
     el.removeAttribute('data-locus-user');
   });
   document.querySelectorAll('.sheet-tab-locus').forEach((el) => el.remove());
-  const layer = $('sheetLocusLayer');
-  if (layer) layer.innerHTML = '';
   const row = $('sheetLocusRow');
   if (row) row.remove();
 }
 
 export function paintLocus() {
   if (typeof document === 'undefined') return;
-  clearPaint();
   const list = liveLoci();
-  const host = $('sheetPresenceMount');
-  if (host && (list.length || roomWarn)) {
-    host.hidden = false;
-    const row = document.createElement('div');
-    row.id = 'sheetLocusRow';
-    row.className = 'sheet-locus-row';
-    if (roomWarn) {
-      const warn = document.createElement('span');
-      warn.className = 'sheet-locus-warn';
-      warn.textContent = roomWarn;
-      row.appendChild(warn);
-    }
-    for (const loc of list) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `sheet-locus-follow sheet-locus-${loc.color}`;
-      btn.dataset.followTab = loc.tabId;
-      const where = loc.path ? fieldLabel(loc.path, loc.tab) : (TAB_LABEL[loc.tab] || 'Bogen');
-      const mine = actorName() && loc.user.toLowerCase() === actorName().toLowerCase();
-      btn.textContent = `${mine ? 'Du' : loc.user} · ${where}${loc.writing ? ' schreibt' : ''}`;
-      btn.title = 'Zu dieser Stelle springen';
-      row.appendChild(btn);
-    }
-    host.appendChild(row);
+  const sig = list.map((loc) => `${loc.tabId}|${loc.tab}|${loc.path}|${loc.user}`).join('\n') + '|' + roomWarn;
+  if (sig === locusSig) return;
+  locusSig = sig;
+  clearPaint();
+  let float = $('sheetLocusFloat');
+  if (!float) {
+    float = document.createElement('div');
+    float.id = 'sheetLocusFloat';
+    float.className = 'sheet-locus-float';
+    document.body.appendChild(float);
   }
-  let layer = $('sheetLocusLayer');
-  if (!layer) {
-    layer = document.createElement('div');
-    layer.id = 'sheetLocusLayer';
-    layer.className = 'sheet-locus-layer';
-    document.body.appendChild(layer);
+  float.replaceChildren();
+  if (!list.length && !roomWarn) return;
+  if (roomWarn) {
+    const warn = document.createElement('span');
+    warn.className = 'sheet-locus-warn';
+    warn.textContent = roomWarn;
+    float.appendChild(warn);
   }
   for (const loc of list) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `sheet-locus-follow sheet-locus-${loc.color}`;
+    btn.dataset.followTab = loc.tabId;
+    const where = loc.path ? fieldLabel(loc.path, loc.tab) : (TAB_LABEL[loc.tab] || 'Bogen');
+    const mine = actorName() && loc.user.toLowerCase() === actorName().toLowerCase();
+    btn.textContent = `${mine ? 'Du, anderes Fenster' : loc.user} · ${where}`;
+    btn.title = 'Zu dieser Stelle springen';
+    float.appendChild(btn);
     const tabBtn = document.querySelector(`[data-action="switch-tab"][data-tab="${CSS.escape(loc.tab)}"]`);
     if (tabBtn && loc.tab && loc.tab !== S.activeTab) {
       const dot = document.createElement('span');
@@ -450,21 +477,6 @@ export function paintLocus() {
     if (!el) continue;
     el.classList.add('sheet-locus-ring', `sheet-locus-${loc.color}`);
     el.dataset.locusUser = loc.user;
-    if (loc.path && el.isContentEditable && typeof loc.offset === 'number') {
-      const rect = caretRect(el, loc.offset);
-      if (rect) {
-        const caret = document.createElement('div');
-        caret.className = `sheet-caret sheet-locus-${loc.color}`;
-        caret.style.left = `${rect.left}px`;
-        caret.style.top = `${rect.top}px`;
-        caret.style.height = `${Math.max(14, rect.height)}px`;
-        const name = document.createElement('span');
-        name.className = 'sheet-caret-name';
-        name.textContent = loc.user;
-        caret.appendChild(name);
-        layer.appendChild(caret);
-      }
-    }
   }
 }
 
@@ -489,19 +501,22 @@ function caretRect(el, offset) {
 }
 
 function scheduleRender() {
-  if (hooks.isWgDragging?.()) { setTimeout(scheduleRender, 140); return; }
+  if (hooks.isWgDragging?.() || editingText()) {
+    clearTimeout(renderHold);
+    renderHold = setTimeout(() => { renderHold = 0; scheduleRender(); }, 900);
+    return;
+  }
   if (renderAf) return;
   renderAf = requestAnimationFrame(() => {
     renderAf = 0;
-    const rel = pendingRel;
-    pendingRel = null;
+    quietUntil = Date.now() + 1000;
     const main = $('mainMount');
     const snap = main ? captureScrollState(main) : null;
     hooks.renderHeader?.();
     hooks.renderMain?.();
     hooks.syncLiveCalculations?.(true);
     if (main && snap) restoreScrollState(main, snap);
-    restoreField(rel);
+    locusSig = '';
     paintLocus();
   });
 }
@@ -510,20 +525,15 @@ function bindUi() {
   if (bound || typeof document === 'undefined') return;
   bound = true;
   document.addEventListener('input', onInput);
-  document.addEventListener('focusin', () => scheduleLocus(false));
-  document.addEventListener('focusout', () => scheduleLocus(false));
-  document.addEventListener('selectionchange', () => { if (charId) scheduleLocus(false); });
+  document.addEventListener('focusin', () => scheduleLocus());
+  document.addEventListener('focusout', () => scheduleLocus());
   document.addEventListener('click', (e) => {
     const btn = e.target?.closest?.('[data-follow-tab]');
     if (!btn) return;
     e.preventDefault();
     followLocus(btn.dataset.followTab);
   });
-  const main = $('mainMount');
-  if (main && typeof MutationObserver !== 'undefined') {
-    obs = new MutationObserver(() => { if (charId) schedulePaint(); });
-    obs.observe(main, { childList: true });
-  }
+
 }
 
 function followLocus(tabId) {
@@ -544,8 +554,10 @@ function followLocus(tabId) {
 function stopInternals() {
   clearTimeout(syncTimer);
   clearTimeout(locusTimer);
+  clearTimeout(renderHold);
   clearInterval(pullTimer);
   pullTimer = 0;
+  renderHold = 0;
   if (doc) { try { doc.destroy(); } catch (e) {} }
   doc = null;
   ready = false;
@@ -553,10 +565,17 @@ function stopInternals() {
   joined = null;
   appliedGen = '';
   ackSv = null;
+  quietUntil = 0;
+  lastSig = '';
+  locusSig = '';
+  lastSentLocus = '';
+  heldLocus = null;
   seen.clear();
   loci.clear();
   roomWarn = '';
   clearPaint();
+  const float = $('sheetLocusFloat');
+  if (float) float.remove();
 }
 
 export function stopSheetRoom() {
@@ -596,10 +615,9 @@ export function onSheetRoomEvent(msg) {
   if (msg.id && seen.has(msg.id)) return;
   if (!doc) return;
   publishLocal();
-  const rel = captureRel();
   try { Y.applyUpdate(doc, b64ToBytes(msg.updateB64), 'remote'); } catch (e) { pull(); return; }
   if (msg.id) seen.add(msg.id);
-  applyDocToSheet(rel);
+  applyDocToSheet();
 }
 
 export function sheetRoomLocusOf(user) {

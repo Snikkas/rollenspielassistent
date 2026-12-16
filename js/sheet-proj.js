@@ -1,5 +1,6 @@
 // Kollaborativer Ausschnitt eines Charakterbogens.
-// Persönliches Chrome und der Tischkanal (LP, Status, Wunden) gehören nicht hinein.
+// Persönliches Chrome und die Kampf-Zähler (LP, Wunden) gehören nicht hinein.
+// Statuseffekte gehören hinein: ihr An- und Ausschalten muss live ankommen.
 
 export const ROOT_SKIP = new Set([
   'activeTab', 'quickTab', 'sheetLayout', 'bioBoxH', 'statusCollapsed', 'chrTrExpanded',
@@ -8,7 +9,7 @@ export const ROOT_SKIP = new Set([
   'cloudPin', '_pinProtected', '_pinVerified', 'cloudAutoSync'
 ]);
 
-export const BRANCH_SKIP = new Set(['wounds', 'statusEffects', 'activeFx', 'burned']);
+export const BRANCH_SKIP = new Set(['wounds', 'activeFx', 'burned']);
 
 const TABLE_AT = {
   secondary: new Set(['lpCurrent', 'mlpCurrent', 'apCurrent', 'mapCurrent']),

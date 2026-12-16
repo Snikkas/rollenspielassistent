@@ -24,7 +24,7 @@ const proj = projectSheet(sheet());
 assert.equal(proj.activeTab, undefined);
 assert.equal(proj.appearance, undefined);
 assert.equal(proj.wounds, undefined);
-assert.equal(proj.statusEffects, undefined);
+assert.equal(proj.statusEffects.nass.active, true);
 assert.equal(proj.secondary.lpCurrent, undefined);
 assert.equal(proj.secondary.lpMod, 0);
 assert.equal(proj.customRes.current, undefined);
