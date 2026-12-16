@@ -1923,11 +1923,16 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
       const hLbl=dwOvr==='offhand'?'Nebenhand (Manuell)':'Haupthand (Manuell)';
       autoDis+=dVal;
       src.push({val:dVal,kind:'dis',scope:'hit',label:hLbl,tagLbl:'⚔️ Mehrhändig',srcName:`Mehrhändiger Kampf (${hLbl})`,srcKind:'Mehrhändig'});
+    }else if(dwOvr==='dw_main'||dwOvr==='dw_offhand'){
+      const dVal=dwOvr==='dw_offhand'?2:1;
+      const hLbl=dwOvr==='dw_offhand'?'Nebenhand':'Haupthand';
+      autoDis+=dVal;
+      src.push({val:dVal,kind:'dis',scope:'hit',label:`${hLbl} (Beidhändig)`,tagLbl:`⚔️ ${hLbl}`,srcName:`Beidhändiger Kampf • ${hLbl}`,srcKind:'Mehrhändig'});
     }else if(dwOvr!=='off'){
       const dw=getWeaponDualWieldInfo(w,target);
       if(dw.isDualWield&&dw.dis>0){
         autoDis+=dw.dis;
-        src.push({val:dw.dis,kind:'dis',scope:'hit',label:`${dw.label} (2× 1H angelegt)`,tagLbl:`⚔️ ${dw.label}`,srcName:`Mehrhändiger Kampf • ${dw.label}`,srcKind:'Mehrhändig'});
+        src.push({val:dw.dis,kind:'dis',scope:'hit',label:`${dw.label} (Beidhändig)`,tagLbl:`⚔️ ${dw.label}`,srcName:`Beidhändiger Kampf • ${dw.label}`,srcKind:'Mehrhändig'});
       }
     }
   }
@@ -3289,6 +3294,30 @@ export function getWeaponDualWieldInfo(weapon,sheet=S){
     label:role==='off'?'Nebenhand':'Haupthand',
     dis:role==='off'?2:1,
     peers
+  };
+}
+
+export function getDualWieldPair(weapon,sheet=S){
+  const target=sheet||S;
+  const info=weapon?getWeaponDualWieldInfo(weapon,target):null;
+  if(!weapon||!info||!info.isDualWield||!info.peers.length){
+    return {active:false,mainWeapon:null,offWeapon:null,selectedRole:info?.role||'',info};
+  }
+  const mainWeapon=info.role==='main'
+    ?weapon
+    :(info.peers.find(p=>p.hand==='main')||info.peers[0]);
+  const offWeapon=info.role==='off'
+    ?weapon
+    :(info.peers.find(p=>p.hand==='off'&&p.id!==mainWeapon?.id)||info.peers.find(p=>p.id!==mainWeapon?.id)||info.peers[0]);
+  if(!mainWeapon||!offWeapon||mainWeapon.id===offWeapon.id){
+    return {active:false,mainWeapon:null,offWeapon:null,selectedRole:info.role||'',info};
+  }
+  return {
+    active:true,
+    mainWeapon,
+    offWeapon,
+    selectedRole:weapon.id===offWeapon.id?'off':'main',
+    info
   };
 }
 

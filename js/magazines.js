@@ -419,9 +419,12 @@ export function selectWeaponActiveMag(weaponId, magId, { silent = false } = {}){
   const m = w.magCfg.mags.find(x => x.id === magId);
   if(!m) return;
   w.magCfg.activeMagId = m.id;
-  if(COMBAT.active && COMBAT.weaponId === w.id){
+  if(COMBAT.active){
     const info = getWeaponNextShotInfo(w, S);
-    COMBAT.ammoId = info.ammoId || null;
+    if(COMBAT.weaponId === w.id) COMBAT.ammoId = info.ammoId || null;
+    if(Array.isArray(COMBAT.hits)){
+      COMBAT.hits.forEach(h => { if(h && h.weaponId === w.id) h.ammoId = info.ammoId || null; });
+    }
   }
   notifyMagChange(w);
   if(!silent) toast(`🔄 ${m.name} eingelegt (${m.count}/${m.cap} Schuss).`);
@@ -442,10 +445,20 @@ export function reloadWeaponMagazine(weaponId){
     return false;
   }
   w.magCfg.activeMagId = nextMag.id;
-  if(COMBAT.active && COMBAT.weaponId === w.id){
+  if(COMBAT.active){
     const info = getWeaponNextShotInfo(w, S);
-    COMBAT.ammoId = info.ammoId || null;
-    COMBAT.ammoSpent = false;
+    if(COMBAT.weaponId === w.id){
+      COMBAT.ammoId = info.ammoId || null;
+      COMBAT.ammoSpent = false;
+    }
+    if(Array.isArray(COMBAT.hits)){
+      COMBAT.hits.forEach(h => {
+        if(h && h.weaponId === w.id){
+          h.ammoId = info.ammoId || null;
+          h.ammoSpent = false;
+        }
+      });
+    }
   }
   logChron(`🔄 Nachgeladen (${wName}): ${nextMag.name} eingelegt (${nextMag.count}/${nextMag.cap} Schuss).`);
   notifyMagChange(w);
