@@ -2399,7 +2399,7 @@ async function handleWatch(maps, body, auth) {
     }
     revBump = true;
   } else {
-    return json({ error: "Ungültige Watch-Together-Aktion." }, 400);
+    return json({ error: "Ungültige Stream-Aktion." }, 400);
   }
 
   const finalListeners = pruneWatchListeners(doc.listeners, now);

@@ -902,10 +902,10 @@ function ensureRoot() {
   rootEl.id = 'mapWatchRoot';
   rootEl.className = 'wt-root';
   rootEl.innerHTML = `
-    <section id="mapWatchWin" class="wt-win wt-win-off" role="dialog" aria-label="Watch-Together Player" aria-hidden="true">
+    <section id="mapWatchWin" class="wt-win wt-win-off" role="dialog" aria-label="Stream-Player" aria-hidden="true">
       <header id="wtWinHead" class="wt-head"></header>
       <div id="wtSearchBar" class="wt-search-wrap"></div>
-      <nav id="wtTabsBar" class="wt-tabs" role="tablist" aria-label="Watch-Together Bereiche"></nav>
+      <nav id="wtTabsBar" class="wt-tabs" role="tablist" aria-label="Stream-Bereiche"></nav>
       <div id="wtPlayerRegion" class="wt-player-region">
         <div id="wtStageBox" class="wt-stage-box">
           <div id="wtPlayerHost" class="wt-player-host"></div>
@@ -941,14 +941,14 @@ function renderHead() {
     : '<span class="wt-pill idle">BEREIT</span>';
   const html = `
     <div class="wt-head-drag" data-wt="win-drag" title="Zum Verschieben ziehen (Doppelklick: Vergrößern)">
-      <span class="wt-head-title">📺 Watch-Together</span>
+      <span class="wt-head-title">📺 Stream</span>
       ${statusPill}
       <span class="wt-pill listeners" title="${esc(names ? 'Aktiv im Stream: ' + names : 'Noch keine Zuhörer')}">👥 ${listeners.length}</span>
     </div>
     <div class="wt-head-acts">
       <button type="button" class="btn wt-icon-btn" data-wt="win-max" title="${W.winMax ? 'Normale Größe' : 'Vergrößern'}" aria-label="Fenstergröße umschalten">${W.winMax ? '🗗' : '⤢'}</button>
       <button type="button" class="btn wt-icon-btn" data-wt="win-close" title="Fenster schließen (Ton läuft weiter)" aria-label="Fenster schließen, Ton läuft weiter">✕</button>
-      <button type="button" class="btn btn-reset wt-leave-btn" data-wt="leave" title="Watch-Together verlassen und Ton stoppen">Verlassen</button>
+      <button type="button" class="btn btn-reset wt-leave-btn" data-wt="leave" title="Stream verlassen und Ton stoppen">Verlassen</button>
     </div>`;
   if (head.dataset.sig !== html) {
     head.dataset.sig = html;
@@ -1338,12 +1338,12 @@ function renderMini() {
   miniEl.hidden = !showMini;
   if (!showMini) return;
   const cur = W.state.current;
-  const title = cur ? cur.title : 'Watch-Together aktiv';
+  const title = cur ? cur.title : 'Stream aktiv';
   const effectiveVol = W.localMuted ? 0 : W.localVol;
   const volIco = W.localMuted || W.localVol <= 0 ? '🔇' : (W.localVol < 45 ? '🔉' : '🔊');
   const html = `
     <span class="wt-mini-dot ${W.state.playing ? 'live' : ''}" aria-hidden="true"></span>
-    <button type="button" class="wt-mini-title" data-wt="open-win" title="Watch-Together Fenster wieder öffnen">${esc(title)}</button>
+    <button type="button" class="wt-mini-title" data-wt="open-win" title="Stream-Fenster wieder öffnen">${esc(title)}</button>
     ${W.autoplayBlocked && W.state.playing ? `<button type="button" class="btn btn-pri wt-mini-btn" data-wt="unlock-autoplay" title="Ton aktivieren">🔊 Start</button>` : ''}
     ${W.canControl && cur ? `<button type="button" class="btn wt-mini-btn" data-wt="toggle-play" title="${W.state.playing ? 'Für alle pausieren' : 'Für alle abspielen'}">${W.state.playing ? '❚❚' : '▶'}</button>` : ''}
     <button type="button" class="btn wt-mini-btn" data-wt="mute" data-wt-vol-ico title="Stummschalten">${volIco}</button>
@@ -1388,7 +1388,7 @@ export function watchSideHtml() {
       </div>`
     : `<div class="wt-side-card">
         <div class="wt-side-status">
-          <span class="wt-pill ${cur && st.playing ? 'live' : 'idle'}">${cur && st.playing ? '● Stream läuft' : 'Watch-Together'}</span>
+          <span class="wt-pill ${cur && st.playing ? 'live' : 'idle'}">${cur && st.playing ? '● Stream läuft' : 'Stream'}</span>
           <span class="map-note">👥 ${listeners.length} aktiv</span>
         </div>
         <p class="map-note">Schau &amp; hör synchronisierte YouTube-Videos gemeinsam mit der Gruppe. Nur wer beitritt, hört den Stream – deine Lautstärke bleibt lokal.</p>
