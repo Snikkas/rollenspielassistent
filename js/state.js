@@ -18,6 +18,7 @@ export function getSheetActiveStatuses(sheet=S){
   STATUS_DEFS.forEach(def=>{
     const st=se[def.k];
     if(st&&st.active){
+      seen.add(def.k);
       const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
       out.push({k:def.k,stacks});
       seen.add(def.k);
