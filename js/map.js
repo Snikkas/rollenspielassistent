@@ -154,6 +154,10 @@ let moveRtcSendAt = 0;
 let moveBroadcastSendAt = 0;
 let moveEphemeralSendAt = 0;
 let ownMoveEphemeralSent = false;
+let moveRtcLanded = false;
+let strokeRtcLanded = false;
+let rulerRtcLanded = false;
+let lastDragFowAt = 0;
 let strokeRtcSendAt = 0;
 let strokeBroadcastSendAt = 0;
 let strokeEphemeralSendAt = 0;
@@ -1775,6 +1779,15 @@ function scheduleFow(stampExplored) {
     fowRafStamp = false;
     renderFowAndVisibility({ stampExplored: stamp });
   });
+}
+function scheduleDragFow() {
+  const now = performance.now();
+  if (now - lastDragFowAt < 90) {
+    if (fowRaf) fowRafStamp = true;
+    return;
+  }
+  lastDragFowAt = now;
+  scheduleFow(true);
 }
 
 function computeActiveVisionEntries() {
@@ -3442,21 +3455,108 @@ function rememberCommittedOpId(opId) {
   }
   return true;
 }
+function slimMoveItem(it) {
+  if (!it || !it.id) return null;
+  const item = { id: it.id, layer: it.layer, x: it.x, y: it.y, seq: it.seq };
+  if (it.kind) item.kind = it.kind;
+  if (it.w) { item.w = it.w; item.h = it.h; }
+  return item;
+}
+function chunkMoveItems(items, maxBytes = 2600) {
+  const src = (Array.isArray(items) ? items : []).filter((it) => it && it.id);
+  const chunks = [];
+  let cur = [];
+  let size = 2;
+  const flush = () => {
+    if (!cur.length) return;
+    chunks.push(cur);
+    cur = [];
+    size = 2;
+  };
+  for (const raw of src) {
+    let piece = raw;
+    let encoded = '';
+    try { encoded = JSON.stringify(piece); } catch (e) { continue; }
+    if (encoded.length > maxBytes && Array.isArray(piece.points)) {
+      piece = slimMoveItem(piece);
+      if (!piece) continue;
+      try { encoded = JSON.stringify(piece); } catch (e) { continue; }
+    }
+    if (cur.length && size + encoded.length + 1 > maxBytes) flush();
+    cur.push(piece);
+    size += encoded.length + 1;
+  }
+  flush();
+  return chunks;
+}
+function rtcFullyLanded(rtc) {
+  const open = Number(rtc?.openPeers) || 0;
+  const sent = Number(rtc?.sentCount) || 0;
+  return Boolean(rtc?.allCovered && open > 0 && sent === open);
+}
+function keepNewerSeq(localBag, incomingBag) {
+  if (!localBag || !incomingBag || !remoteMoveTargets.size) return;
+  const live = new Set();
+  for (const t of remoteMoveTargets.values()) if (t && t.id) live.add(t.id);
+  if (!live.size) return;
+  for (const key of ['tokens', 'strokes', 'images', 'shapes', 'texts']) {
+    const local = new Map((localBag[key] || []).filter((x) => x && x.id && live.has(x.id)).map((x) => [x.id, x]));
+    if (!local.size || !Array.isArray(incomingBag[key])) continue;
+    incomingBag[key] = incomingBag[key].map((obj) => {
+      if (!obj || !obj.id) return obj;
+      const prev = local.get(obj.id);
+      if (prev && (prev.seq || 0) > (obj.seq || 0)) return prev;
+      return obj;
+    });
+  }
+}
+function rebindRemoteMoves() {
+  if (!remoteMoveTargets.size) return;
+  for (const t of remoteMoveTargets.values()) {
+    const found = findObj(t.layer, t.id);
+    if (!found) continue;
+    const box = t.isPointGeom ? boxOf(found.obj, found.kind) : null;
+    t.baseX = box ? box.x : nnum(found.obj.x);
+    t.baseY = box ? box.y : nnum(found.obj.y);
+    t.curX = t.baseX;
+    t.curY = t.baseY;
+    t.basePoints = t.isPointGeom ? copyPts(found.obj.points) : null;
+    t.el = mount?.querySelector(`.map-hit[data-id="${CSS.escape(t.id)}"]`) || null;
+    if (t.el) {
+      t.el.classList.add('is-remote-moving');
+      t.el.style.transform = `rotate(${t.baseRot}deg)`;
+    }
+  }
+}
 function broadcast(op, extra = {}) {
   if (!mayBroadcast(op)) return;
-  const payload = { type: 'map_op', campaignId: M.campId, mapId: M.mapId, senderTabId: LIVE_TAB_ID, op, ...extra };
+  const base = { type: 'map_op', campaignId: M.campId, mapId: M.mapId, senderTabId: LIVE_TAB_ID, ...extra };
   if (!extra.ephemeral && !extra.skipRtc) {
-    sendRtcPacket(payload, { reliable: true });
-  }
-  try {
-    if (JSON.stringify(payload).length > 3800) {
-      if (!extra.ephemeral && op?.kind === 'moveBatch') {
-        sendLiveBroadcast({ ...payload, op: { kind: 'syncHint', layer: op.layer } });
+    let rtcOp = op;
+    try {
+      if (op?.kind === 'moveBatch' && JSON.stringify(op).length > 48000 && Array.isArray(op.items)) {
+        rtcOp = { ...op, items: op.items.map(slimMoveItem).filter(Boolean) };
       }
+    } catch (e) {}
+    sendRtcPacket({ ...base, op: rtcOp }, { reliable: true });
+  }
+  const deliver = (nextOp) => {
+    const payload = { ...base, op: nextOp };
+    let raw = '';
+    try { raw = JSON.stringify(payload); } catch (e) { return; }
+    if (raw.length <= 3500) {
+      sendLiveBroadcast(payload);
       return;
     }
-  } catch (e) { return; }
-  sendLiveBroadcast(payload);
+    if (nextOp?.kind !== 'moveBatch' || !Array.isArray(nextOp.items) || !nextOp.items.length) return;
+    const slim = nextOp.items.map((it) => (Array.isArray(it?.points) ? slimMoveItem(it) : it)).filter(Boolean);
+    const chunks = chunkMoveItems(slim, 2600);
+    chunks.forEach((items) => {
+      if (!items.length) return;
+      sendLiveBroadcast({ ...payload, op: { ...nextOp, items } });
+    });
+  };
+  deliver(op);
 }
 function baseRevFor(op) {
   if (op.layer === 'gm') return M.gm?.rev || 0;
@@ -3766,8 +3866,15 @@ async function reload({ quiet = false, fitCam = false, force = false } = {}) {
       if (data.scene && sceneRev && data.scene.rev < sceneRev) return;
       if (data.scene && M.scene && data.scene.rev < M.scene.rev) return;
       if (data.gm && gmRev && data.gm.rev < gmRev) return;
-      if (data.scene && M.scene && data.scene.rev === M.scene.rev && data.index?.rev === M.index?.rev && (!data.gm || !M.gm || data.gm.rev === M.gm.rev)) {
+      if (data.scene && M.scene && data.scene.rev === M.scene.rev) {
+        const prevIndexRev = M.index?.rev || 0;
+        const prevGmRev = M.gm?.rev || 0;
+        if (data.role) M.role = data.role;
+        if (data.index) M.index = data.index;
+        if (data.gm && canControl() && (data.gm.rev || 0) > prevGmRev) M.gm = data.gm;
         M.live = true;
+        if ((M.index?.rev || 0) !== prevIndexRev) fillDeck();
+        if (canControl() && (M.gm?.rev || 0) > prevGmRev && !remoteMoveTargets.size) fillWorld();
         return;
       }
     }
@@ -3776,12 +3883,18 @@ async function reload({ quiet = false, fitCam = false, force = false } = {}) {
       return;
     }
     const switchedMap = Boolean(data.mapId && data.mapId !== prevLoadedMapId);
+    if (sameMap && M.scene && data.scene) {
+      keepNewerSeq(M.scene.play, data.scene.play);
+      keepNewerSeq(M.scene.map, data.scene.map);
+    }
+    if (sameMap && M.gm && data.gm) keepNewerSeq(M.gm, data.gm);
     adopt(data);
     await ensureImages();
     if (mySeq !== loadSeq) return;
     M.live = true;
     const full = switchedMap || shellKey() !== prev || !$('mapStage');
     paint(full, Boolean((fitCam || switchedMap) && full));
+    rebindRemoteMoves();
     if (canControl() && !M.deckBooted) {
       M.deckBooted = true;
       requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -4692,9 +4805,7 @@ function stepLiveAnim(nowMs) {
         if (selSet.has(t.id)) selTouched = true;
       }
     }
-    if (playMoved && fowModeNow() === 'dynamic') {
-      renderFowAndVisibility({ stampExplored: true });
-    }
+    if (playMoved && fowModeNow() === 'dynamic') scheduleDragFow();
     if (selTouched) {
       syncMask();
       syncPop();
@@ -4749,7 +4860,7 @@ function enqueueRemoteMove(layer, id, x, y, seq = 0, { snapImmediate = false, gr
   const startX = existing ? existing.curX : (isPointGeom ? curBox.x : nnum(found.obj.x));
   const startY = existing ? existing.curY : (isPointGeom ? curBox.y : nnum(found.obj.y));
   const dist = Math.hypot(x - startX, y - startY);
-  if (snapImmediate || (!groupKey && dist < 0.35) || dist > 2400) {
+  if (snapImmediate || (!groupKey && (dist < 0.35 || dist > 2400))) {
     if (existing) {
       remoteMoveTargets.delete(key);
       if (existing.el) existing.el.classList.remove('is-remote-moving');
@@ -4806,7 +4917,7 @@ function applyIncomingMoveOp(op) {
   const list = Array.isArray(op.items) && op.items.length
     ? op.items
     : (op.id ? [op] : []);
-  const gk = list.length > 1 ? String(op.batchId || op.ownerKey || op.key || 'grp') : '';
+  const gk = (list.length > 1 || op.batchId) ? String(op.batchId || op.ownerKey || op.key || 'grp') : '';
   for (const it of list) {
     if (!it || !it.id || it.layer === 'gm') continue;
     enqueueRemoteMove(it.layer || 'play', it.id, Number(it.x), Number(it.y), Number(it.seq) || 0, { groupKey: gk });
@@ -4816,52 +4927,53 @@ function applyIncomingMoveOp(op) {
 function emitOwnMoveLive(items, { clear = false, immediate = false, batchId = '' } = {}) {
   if (M.offline || !M.campId || !M.mapId) return;
   if (clear) {
+    moveRtcLanded = false;
     if (ownMoveEphemeralSent) {
       ownMoveEphemeralSent = false;
       post({ action: 'ephemeral', op: 'move', mapId: M.mapId, ownerKey: LIVE_TAB_ID, clear: true }).catch(() => {});
     }
     return;
   }
-  const clean = (Array.isArray(items) ? items : []).filter((it) => it && it.id && it.layer !== 'gm').slice(0, 80);
+  const clean = (Array.isArray(items) ? items : []).filter((it) => it && it.id && it.layer !== 'gm').slice(0, 200);
   if (!clean.length) return;
   const now = Date.now();
-  const payload = clean.length === 1
+  const batch = batchId || (clean.length > 1 ? LIVE_TAB_ID : '');
+  const payloadFor = (list) => (list.length === 1 && !batch
     ? {
         kind: 'move',
         ownerKey: LIVE_TAB_ID,
         user: rulerUserLabel(),
-        layer: clean[0].layer,
-        id: clean[0].id,
-        x: clean[0].x,
-        y: clean[0].y,
-        seq: clean[0].seq,
-        items: clean
+        layer: list[0].layer,
+        id: list[0].id,
+        x: list[0].x,
+        y: list[0].y,
+        seq: list[0].seq,
+        items: list
       }
     : {
         kind: 'move',
         ownerKey: LIVE_TAB_ID,
-        batchId: batchId || LIVE_TAB_ID,
+        batchId: batch || LIVE_TAB_ID,
         user: rulerUserLabel(),
-        layer: clean[0].layer,
-        items: clean
-      };
-  let allCovered = false;
+        layer: list[0].layer,
+        items: list
+      });
   if (immediate || now - moveRtcSendAt >= 33) {
     moveRtcSendAt = now;
-    const rtc = liveRtcPacket(payload, { reliable: false });
-    allCovered = rtc.allCovered;
-  } else {
-    allCovered = getRtcStats().allCovered;
+    moveRtcLanded = rtcFullyLanded(liveRtcPacket(payloadFor(clean), { reliable: false }));
   }
-  if (!allCovered) {
+  if (!moveRtcLanded) {
     if (immediate || now - moveBroadcastSendAt >= 110) {
       moveBroadcastSendAt = now;
-      broadcast(payload, { ephemeral: true, skipRtc: true });
+      const chunks = chunkMoveItems(clean, 2600);
+      for (const chunk of (chunks.length ? chunks : [clean])) {
+        broadcast(payloadFor(chunk), { ephemeral: true, skipRtc: true });
+      }
     }
     if (immediate || now - moveEphemeralSendAt >= 450) {
       moveEphemeralSendAt = now;
       ownMoveEphemeralSent = true;
-      post({ action: 'ephemeral', op: 'move', mapId: M.mapId, ownerKey: LIVE_TAB_ID, user: payload.user, items: clean }).catch(() => {});
+      post({ action: 'ephemeral', op: 'move', mapId: M.mapId, ownerKey: LIVE_TAB_ID, user: rulerUserLabel(), items: clean }).catch(() => {});
     }
   }
 }
@@ -4972,15 +5084,11 @@ function emitOwnStrokeLive(points, layer, { clear = false, immediate = false } =
     opacity: objOpacity({ opacity: M.opacity }),
     points: compactStrokePts(points, 140)
   };
-  let allCovered = false;
   if (immediate || now - strokeRtcSendAt >= 33) {
     strokeRtcSendAt = now;
-    const rtc = liveRtcPacket(base, { reliable: false });
-    allCovered = rtc.allCovered;
-  } else {
-    allCovered = getRtcStats().allCovered;
+    strokeRtcLanded = rtcFullyLanded(liveRtcPacket(base, { reliable: false }));
   }
-  if (!allCovered) {
+  if (!strokeRtcLanded) {
     if (immediate || now - strokeBroadcastSendAt >= 110) {
       strokeBroadcastSendAt = now;
       const small = base.points.length > 95 ? { ...base, points: compactStrokePts(points, 95) } : base;
@@ -5025,19 +5133,15 @@ function emitOwnRulerLive(ruler, { immediate = false } = {}) {
     transparency: ruler.transparency,
     sticky: Boolean(ruler.sticky)
   };
-  let allCovered = false;
   if (immediate || now - rulerRtcSendAt >= 33) {
     rulerRtcSendAt = now;
-    const rtc = liveRtcPacket(payload, { reliable: Boolean(immediate) });
-    allCovered = rtc.allCovered;
-  } else {
-    allCovered = getRtcStats().allCovered;
+    rulerRtcLanded = rtcFullyLanded(liveRtcPacket(payload, { reliable: Boolean(immediate) }));
   }
-  if (immediate || (!allCovered && now - rulerBroadcastSendAt >= 110)) {
+  if (immediate || (!rulerRtcLanded && now - rulerBroadcastSendAt >= 110)) {
     rulerBroadcastSendAt = now;
     broadcast(payload, { ephemeral: true, skipRtc: true });
   }
-  if (immediate || (!allCovered && now - ephemeralMoveSendAt >= 480)) {
+  if (immediate || (!rulerRtcLanded && now - ephemeralMoveSendAt >= 480)) {
     ephemeralMoveSendAt = now;
     post({ action: 'ephemeral', op: 'measure', mapId: M.mapId, ...payload }).catch(() => {});
   }
@@ -5861,7 +5965,7 @@ function applyDragVisual(g, dx, dy) {
     anchorPop(g.popEl, primaryHit);
   }
   if (fowModeNow() === 'dynamic' && g.layer === 'play' && (g.hasVisionItem || !canControl())) {
-    renderFowAndVisibility({ stampExplored: true });
+    scheduleDragFow();
   }
   if (g.moved && liveItems.length) {
     emitOwnMoveLive(liveItems, { batchId: g.batchId });
@@ -6726,16 +6830,13 @@ function finishPointer(e) {
           const box = boxOf(f.obj, f.kind);
           batchItems.push({ id: it.id, x: box.x, y: box.y, w: box.w, h: box.h, points: f.obj.points, seq: f.obj.seq });
         } else {
-          if (f.kind === 'token' && !f.obj.w && it.baseBox) {
-            writeBox(f.obj, 'token', { x: it.baseBox.x + finalDx, y: it.baseBox.y + finalDy, w: it.baseBox.w, h: it.baseBox.h });
-          } else {
-            f.obj.x = nnum(it.origin?.x, f.obj.x) + finalDx;
-            f.obj.y = nnum(it.origin?.y, f.obj.y) + finalDy;
-          }
+          f.obj.x = nnum(it.origin?.x, f.obj.x) + finalDx;
+          f.obj.y = nnum(it.origin?.y, f.obj.y) + finalDy;
           f.obj.seq = (f.obj.seq || 0) + 1;
           positionHit(f.obj.id, f.obj, f.kind);
-          const box = boxOf(f.obj, f.kind);
-          batchItems.push({ id: it.id, x: f.obj.x, y: f.obj.y, w: f.obj.w || box.w, h: f.obj.h || box.h, seq: f.obj.seq });
+          const item = { id: it.id, x: f.obj.x, y: f.obj.y, seq: f.obj.seq };
+          if (f.obj.w) { item.w = f.obj.w; item.h = f.obj.h; }
+          batchItems.push(item);
         }
         if (it.before) undos.push({ layer: it.layer, id: it.id, kind: it.kind, obj: it.before });
       });
@@ -6770,15 +6871,23 @@ function finishPointer(e) {
     } else if (found && g.moved) {
       const pIt = list[0];
       const baseB = pIt?.baseBox || boxOf(found.obj, found.kind);
-      const box = snapPos({ x: baseB.x + rawDx, y: baseB.y + rawDy, w: baseB.w, h: baseB.h }, Boolean(e?.altKey) || !M.scene?.settings?.gridOn);
-      writeBox(found.obj, found.kind, box);
+      const free = Boolean(e?.altKey) || !M.scene?.settings?.gridOn;
+      const snapped = snapPos({ x: baseB.x + rawDx, y: baseB.y + rawDy, w: baseB.w, h: baseB.h }, free);
+      if (found.kind === 'token' && !found.obj.w) {
+        found.obj.x = nnum(pIt?.origin?.x, found.obj.x) + (snapped.x - baseB.x);
+        found.obj.y = nnum(pIt?.origin?.y, found.obj.y) + (snapped.y - baseB.y);
+      } else {
+        writeBox(found.obj, found.kind, snapped);
+      }
       found.obj.seq = (found.obj.seq || 0) + 1;
       positionHit(found.obj.id, found.obj, found.kind);
       syncMask();
       syncPop();
       if (fowModeNow() === 'dynamic' && g.layer === 'play') renderFowAndVisibility({ stampExplored: true });
       if (g.before) pushUndo([{ layer: g.layer, id: g.id, kind: g.kind, obj: g.before }]);
-      commit({ kind: 'resize', layer: g.layer, id: g.id, x: found.obj.x, y: found.obj.y, w: found.obj.w || box.w, h: found.obj.h || box.h, seq: found.obj.seq });
+      const moveOp = { kind: found.obj.w ? 'resize' : 'move', layer: g.layer, id: g.id, x: found.obj.x, y: found.obj.y, seq: found.obj.seq };
+      if (found.obj.w) { moveOp.w = found.obj.w; moveOp.h = found.obj.h || snapped.h; }
+      commit(moveOp);
     } else if (found) {
       const now = Date.now();
       if (g.clickReset) M.sel = g.clickReset;
@@ -8588,24 +8697,25 @@ function applyIncrementalMapOp(op, rev, senderKey) {
     return true;
   }
   if (op.kind === 'moveBatch' && Array.isArray(op.items)) {
-    const gk = `mb_${senderKey || 'net'}_${rev || Date.now()}`;
+    const gk = String(op.batchId || `mb_${senderKey || 'net'}_${rev || 0}`);
     const selSet = new Set([M.selectedId, ...(M.sel || [])].filter(Boolean));
     let selTouched = false;
     let zChanged = false;
-    let missing = false;
+    let applied = 0;
+    let skippedLocal = 0;
     for (const it of op.items) {
       if (!it || !it.id) continue;
       const found = findObj(layer, it.id);
-      if (!found) { missing = true; continue; }
-      if (isLocalDraggingId(it.id)) continue;
+      if (!found) continue;
+      if (isLocalDraggingId(it.id)) { skippedLocal++; continue; }
       const seq = toInt(it.seq, 0);
       if (seq > 0 && seq < (found.obj.seq || 0)) continue;
       if (seq > 0) found.obj.seq = seq;
       const prevW = found.obj.w;
       const prevH = found.obj.h;
       const prevRot = found.obj.rot;
-      if (Number.isFinite(Number(it.w)) && Number(it.w) > 0) found.obj.w = Number(it.w);
-      if (Number.isFinite(Number(it.h)) && Number(it.h) > 0) found.obj.h = Number(it.h);
+      if (found.obj.w && Number.isFinite(Number(it.w)) && Number(it.w) > 0) found.obj.w = Number(it.w);
+      if (found.obj.h && Number.isFinite(Number(it.h)) && Number(it.h) > 0) found.obj.h = Number(it.h);
       if (it.rot !== undefined && Number.isFinite(Number(it.rot))) found.obj.rot = Number(it.rot);
       if (it.z !== undefined && Number.isFinite(Number(it.z)) && toInt(found.obj.z, 0) !== toInt(it.z, 0)) {
         found.obj.z = toInt(it.z, 0);
@@ -8630,8 +8740,9 @@ function applyIncrementalMapOp(op, rev, senderKey) {
         enqueueRemoteMove(layer, it.id, Number(it.x), Number(it.y), seq, { groupKey: gk });
       }
       if (selSet.has(it.id)) selTouched = true;
+      applied++;
     }
-    if (missing) return false;
+    if (!applied && !skippedLocal) return false;
     if (zChanged) {
       op.items.forEach((it) => { if (it?.id) cancelRemoteMove(layer, it.id); });
       fillWorld();
@@ -8656,8 +8767,8 @@ function applyIncrementalMapOp(op, rev, senderKey) {
     const prevH = found.obj.h;
     const prevRot = found.obj.rot;
     const prevZ = found.obj.z;
-    if (Number.isFinite(Number(op.w)) && Number(op.w) > 0) found.obj.w = Number(op.w);
-    if (Number.isFinite(Number(op.h)) && Number(op.h) > 0) found.obj.h = Number(op.h);
+    if (Number.isFinite(Number(op.w)) && Number(op.w) > 0 && (op.kind === 'resize' || found.obj.w)) found.obj.w = Number(op.w);
+    if (Number.isFinite(Number(op.h)) && Number(op.h) > 0 && (op.kind === 'resize' || found.obj.h)) found.obj.h = Number(op.h);
     if (op.rot !== undefined && Number.isFinite(Number(op.rot))) found.obj.rot = Number(op.rot);
     if (op.z !== undefined && Number.isFinite(Number(op.z))) found.obj.z = toInt(op.z, 0);
     const geomChanged = prevW !== found.obj.w || prevH !== found.obj.h || prevRot !== found.obj.rot;

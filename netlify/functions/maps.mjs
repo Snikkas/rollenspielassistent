@@ -1352,11 +1352,11 @@ async function applyBagOp(bag, op, kind, auth, index) {
       if (it.y !== undefined) hit.obj.y = clamp(num(it.y, hit.obj.y), -20000, 20000);
       if (it.rot !== undefined) hit.obj.rot = clamp(Math.round(num(it.rot, 0)), -360, 360);
       if (it.z !== undefined) hit.obj.z = clamp(int(it.z, 0), -100000, 100000);
-      if (it.w !== undefined && Number.isFinite(Number(it.w)) && Number(it.w) > 0) {
-        hit.obj.w = clamp(int(it.w, hit.obj.w || 64), 8, 8192);
+      if (it.w !== undefined && hit.obj.w && Number.isFinite(Number(it.w)) && Number(it.w) > 0) {
+        hit.obj.w = clamp(int(it.w, hit.obj.w), 8, 8192);
       }
-      if (it.h !== undefined && Number.isFinite(Number(it.h)) && Number(it.h) > 0) {
-        hit.obj.h = clamp(int(it.h, hit.obj.h || 64), 8, 8192);
+      if (it.h !== undefined && hit.obj.h && Number.isFinite(Number(it.h)) && Number(it.h) > 0) {
+        hit.obj.h = clamp(int(it.h, hit.obj.h || hit.obj.w), 8, 8192);
       }
       if (Array.isArray(it.points) && (hit.key === "strokes" || (hit.key === "shapes" && hit.obj.kind === "polygon"))) {
         hit.obj.points = publicStroke({ points: it.points }).points;
@@ -1624,7 +1624,7 @@ function cleanLiveStrokePts(raw) {
   return out;
 }
 function cleanLiveMoveItems(raw) {
-  const arr = Array.isArray(raw) ? raw.slice(0, 80) : [];
+  const arr = Array.isArray(raw) ? raw.slice(0, 200) : [];
   const out = [];
   for (const it of arr) {
     if (!it || typeof it !== "object") continue;
@@ -1781,7 +1781,30 @@ async function handleEphemeral(maps, body, auth) {
       dirty = true;
     }
   }
-  if (dirty) await maps.setJSON(key, state);
+  if (dirty) {
+    const latest = pruneLiveDoc(await loadJson(maps, key), now);
+    const ownMove = op === "move" ? ownerKey : "";
+    const ownStroke = op === "stroke" ? ownerKey : "";
+    const ownRuler = op === "measure" ? ownerKey : "";
+    const takeNewer = (dst, src, skip) => {
+      if (!src || typeof src !== "object") return;
+      for (const [k, v] of Object.entries(src)) {
+        if (!v || typeof v !== "object" || k === skip) continue;
+        const cur = dst[k];
+        if (!cur || int(v.updatedAt, 0) >= int(cur.updatedAt, 0)) dst[k] = v;
+      }
+    };
+    takeNewer(state.moves, latest.moves, ownMove);
+    takeNewer(state.strokes, latest.strokes, ownStroke);
+    takeNewer(state.rulers, latest.rulers, ownRuler);
+    const pingIds = new Set(state.pings.map((p) => p && p.id).filter(Boolean));
+    for (const p of latest.pings) if (p && p.id && !pingIds.has(p.id)) state.pings.push(p);
+    state.pings = state.pings.slice(-16);
+    const sigIds = new Set(state.signals.map((s) => s && s.id).filter(Boolean));
+    for (const s of latest.signals) if (s && s.id && !sigIds.has(s.id)) state.signals.push(s);
+    state.signals = state.signals.slice(-48);
+    await maps.setJSON(key, state);
+  }
   const signals = tabId
     ? state.signals.filter((s) => s.from !== tabId && (!s.to || s.to === tabId))
     : [];

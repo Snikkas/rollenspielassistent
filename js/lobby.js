@@ -642,7 +642,7 @@ export function renderGmEnemiesListInnerHtml(activeCamp){
       return `<div draggable="true" data-drag-enemy="${esc(ch.id)}" data-drag-enemy-scope="${esc(campId)}" class="card p-3 sm:p-4 flex flex-col justify-between gap-3 min-w-0 max-w-full ${cardBorder}">
         <div class="flex items-start gap-2.5 sm:gap-3 min-w-0">
           <div class="w-12 h-12 rounded-xl overflow-hidden border-2 ${isVis?'border-emerald-400':'border-rose-400/60'} bg-black/35 shrink-0 flex items-center justify-center shadow">
-            ${ch.avatar?`<img src="${ch.avatar}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-lg leading-none">🎭</span>`}
+            ${ch.avatar?`<img src="${esc(ch.avatar)}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-lg leading-none">🎭</span>`}
           </div>
           <div class="min-w-0 flex-1 space-y-1">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -820,7 +820,7 @@ export function renderTemplatesGridInnerHtml(activeCamp){
       return `<div ${isGmOrAdmin?`draggable="true" data-drag-enemy="${esc(ch.id)}" data-drag-enemy-scope="${tplScope}"`:''} class="card p-3.5 sm:p-4 flex flex-col justify-between gap-3 min-w-0 max-w-full ${cardCls}">
         <div class="flex items-start gap-3 min-w-0">
           <div class="w-12 h-12 rounded-xl overflow-hidden border-2 ${m.isEnemy?'border-rose-400/70':'border-purple-400/60'} bg-black/35 shrink-0 flex items-center justify-center shadow">
-            ${ch.avatar?`<img src="${ch.avatar}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-lg leading-none">${m.isEnemy?'🎭':'📋'}</span>`}
+            ${ch.avatar?`<img src="${esc(ch.avatar)}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-lg leading-none">${m.isEnemy?'🎭':'📋'}</span>`}
           </div>
           <div class="min-w-0 flex-1 space-y-1">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -1089,7 +1089,7 @@ export function tplLobbyScreen(){
       `:`
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div class="flex flex-wrap items-center gap-3">
-          ${(()=>{const uAv=getUserAvatar(CLOUD.currentUser);return `<div role="button" tabindex="0" data-action="open-user-avatar" data-user="${esc(CLOUD.currentUser)}" data-return="" data-tip="Profilbild ändern, vergrößern oder entfernen" class="w-12 h-12 rounded-2xl border-2 border-emerald-500/60 bg-emerald-500/15 text-emerald-300 flex items-center justify-center text-xl font-black shadow-md shrink-0 overflow-hidden cursor-pointer hover:brightness-110 transition-all">${uAv?`<img src="${uAv}" class="w-full h-full object-cover" alt=""/>`:`👤`}</div>`;})()}
+          ${(()=>{const uAv=getUserAvatar(CLOUD.currentUser);return `<div role="button" tabindex="0" data-action="open-user-avatar" data-user="${esc(CLOUD.currentUser)}" data-return="" data-tip="Profilbild ändern, vergrößern oder entfernen" class="w-12 h-12 rounded-2xl border-2 border-emerald-500/60 bg-emerald-500/15 text-emerald-300 flex items-center justify-center text-xl font-black shadow-md shrink-0 overflow-hidden cursor-pointer hover:brightness-110 transition-all">${uAv?`<img src="${esc(uAv)}" class="w-full h-full object-cover" alt=""/>`:`👤`}</div>`;})()}
           <div>
             <div class="flex flex-wrap items-center gap-2">
               ${renderUserNamePill(CLOUD.currentUser,{cls:'px-2.5 py-0.5 rounded-lg text-xs sm:text-sm font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/50',tip:'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild)'})}
@@ -1286,7 +1286,7 @@ export function tplLobbyScreen(){
             <!-- Oben: Portrait, Name, Volk & Konzept, Badges -->
             <div class="flex items-start gap-3 sm:gap-3.5 min-w-0">
               <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden border-2 bdr-acc bg-black/30 shrink-0 flex items-center justify-center shadow-md">
-                ${ch.avatar?`<img src="${ch.avatar}" class="w-full h-full object-cover"/>`:`<span class="text-xs font-black text-acc text-center leading-tight">HELD</span>`}
+                ${ch.avatar?`<img src="${esc(ch.avatar)}" class="w-full h-full object-cover"/>`:`<span class="text-xs font-black text-acc text-center leading-tight">HELD</span>`}
               </div>
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -1441,7 +1441,7 @@ export function tplLobbyScreen(){
                 `:`
                   <div class="flex flex-wrap items-center gap-2 flex-[1_1_240px] sm:flex-[1_1_320px] w-full min-w-0 max-w-full">
                     <div class="w-9 h-9 rounded-xl overflow-hidden border bdr-acc bg-black/40 shrink-0 flex items-center justify-center shadow-sm">
-                      ${activePubPage.avatar?`<img src="${activePubPage.avatar}" class="w-full h-full object-cover"/>`:`<span class="text-xs font-black text-acc">📝</span>`}
+                      ${activePubPage.avatar?`<img src="${esc(activePubPage.avatar)}" class="w-full h-full object-cover"/>`:`<span class="text-xs font-black text-acc">📝</span>`}
                     </div>
                     <span class="text-xs sm:text-sm font-black text-acc break-words min-w-0"><span class="hidden sm:inline">Von Charakterbogen: </span>${esc(activePubPage.charName)}</span>
                     ${activePubPage.owner?renderUserNamePill(activePubPage.owner,{cls:`px-2 py-0.5 rounded-md text-[10px] font-black max-w-full ${activePubPage.isMyChar?'bg-emerald-500/25 text-emerald-300 border border-emerald-400/50':'bg-indigo-500/20 text-indigo-300 border border-indigo-400/40'}`}):`<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-black/25 t-mut shrink-0">⚪ Frei</span>`}
