@@ -438,23 +438,24 @@ export function paintLocus() {
   if (typeof document === 'undefined') return;
   const list = liveLoci();
   const sig = list.map((loc) => `${loc.tabId}|${loc.tab}|${loc.path}|${loc.user}`).join('\n') + '|' + roomWarn;
-  if (sig === locusSig) return;
+  if (sig === locusSig && $('sheetLocusMount')?.childElementCount) return;
   locusSig = sig;
   clearPaint();
-  let float = $('sheetLocusFloat');
-  if (!float) {
-    float = document.createElement('div');
-    float.id = 'sheetLocusFloat';
-    float.className = 'sheet-locus-float';
-    document.body.appendChild(float);
+  const host = $('sheetLocusMount');
+  const stray = $('sheetLocusFloat');
+  if (stray) stray.remove();
+  if (!host) return;
+  host.replaceChildren();
+  if (!list.length && !roomWarn) {
+    host.hidden = true;
+    return;
   }
-  float.replaceChildren();
-  if (!list.length && !roomWarn) return;
+  host.hidden = false;
   if (roomWarn) {
     const warn = document.createElement('span');
     warn.className = 'sheet-locus-warn';
     warn.textContent = roomWarn;
-    float.appendChild(warn);
+    host.appendChild(warn);
   }
   for (const loc of list) {
     const btn = document.createElement('button');
@@ -465,7 +466,7 @@ export function paintLocus() {
     const mine = actorName() && loc.user.toLowerCase() === actorName().toLowerCase();
     btn.textContent = `${mine ? 'Du, anderes Fenster' : loc.user} · ${where}`;
     btn.title = 'Zu dieser Stelle springen';
-    float.appendChild(btn);
+    host.appendChild(btn);
     const tabBtn = document.querySelector(`[data-action="switch-tab"][data-tab="${CSS.escape(loc.tab)}"]`);
     if (tabBtn && loc.tab && loc.tab !== S.activeTab) {
       const dot = document.createElement('span');
@@ -474,7 +475,7 @@ export function paintLocus() {
       tabBtn.appendChild(dot);
     }
     const el = findEl(loc.path) || (loc.widget ? document.querySelector(`[data-wg-id="${CSS.escape(loc.widget)}"]`) : null);
-    if (!el) continue;
+    if (!el || el.closest('#sheetLocusMount')) continue;
     el.classList.add('sheet-locus-ring', `sheet-locus-${loc.color}`);
     el.dataset.locusUser = loc.user;
   }

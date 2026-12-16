@@ -880,6 +880,7 @@ export function renderHeader(){
       }).join('')}
     </nav>
     <div id="sheetPresenceMount" class="sheet-presence-bar" aria-live="polite" hidden></div>
+    <div id="sheetLocusMount" class="sheet-locus-mount" hidden></div>
   </div></header>`;
   if(sheetMenuOpen){const nb=document.querySelector('[data-action="open-sheet-ctx-menu"]');if(nb)CTX_MENU.anchorEl=nb;}
   syncSheetPresenceLifecycle();
