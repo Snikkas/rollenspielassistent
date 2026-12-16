@@ -855,6 +855,16 @@ function pwIconSlot(html) {
   return pwActSlot(html, 'md:w-9 md:shrink-0', 'w-9 shrink-0');
 }
 
+function getOrderedActionSubs(it){
+  return DEF_ACTION_SUBS.filter(a=>Array.isArray(it?.actionSubs)&&it.actionSubs.includes(a));
+}
+function renderActionSubBadgesHtml(actionSubs,extraCls=''){
+  return actionSubs.map(asub=>{
+    const tip=getPwTermTip(asub);
+    return `<span class="tag text-[10px] py-0.5 px-1.5 !border-indigo-400/55 !bg-indigo-500/15 !text-indigo-700 dark:!text-indigo-200 ${extraCls} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;
+  }).join('');
+}
+
 export function renderPwCard(kind,it,idx,listLen,opts={}){
   const isAug=kind==='augment', c=calcPwCost(it), gi=getGroupMspInfo(kind,it), colStyle=it.color?`style="color:${esc(it.color)}"`:'', winStyle=cardColorStyle(it);
   const linkedParent=isAug&&it.parentPowerId?S.powers.find(p=>p.id===it.parentPowerId):null;
@@ -875,9 +885,11 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
   const rollSlot = pwRollSlot(pwRollMeta, kind, it.id, esc(buildPwActionRollTooltip(it, pwRollMeta)));
   const reservableCosts=getReservablePwCosts(it), isReserved=Boolean(it.reserved), activeResCosts=(isReserved&&Array.isArray(it.reservedCosts)&&it.reservedCosts.length)?it.reservedCosts:reservableCosts, resTxt=activeResCosts.map(rc=>`${rc.amt} ${getResLabel(rc.res)}`).join(' + ');
   const lockBtn=(isReserved||(it.collapsed&&reservableCosts.length>0))?`<button type="button" data-action="toggle-reserve-pw" data-kind="${kind}" data-id="${it.id}" data-tip="${isReserved?`Reserviert: ${esc(resTxt)}. Tippen hebt auf, Kosten kommen nicht zurück.`:esc(resTxt)}" aria-label="${isReserved?'Reservierung aufheben':'Reservieren'}" class="btn h-9 w-9 p-0 text-xs shrink-0 ${isReserved?'bg-amber-500/25 border-amber-400 text-amber-300':''}">🔒</button>`:'';
+  const itemActionSubs=getOrderedActionSubs(it);
   const tKey=getPwTierKey(it,isAug), tMeta=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
   const tierBadgeHtml=`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border shrink-0 ${tBadgeCls}" data-tip="${esc(tMeta.full)}">${esc(tMeta.l)}</span>`;
   const artBadgeHtml=itemMainArts.map(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);return `<span class="tag text-[10px] py-0.5 px-1.5 shrink-0 ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !text-teal-200':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?'🏕️ ':''}${esc(a)}</span>`;}).join('');
+  const actionSubsBadgeHtml=renderActionSubBadgesHtml(itemActionSubs,'shrink-0');
   const costPillHtml=`<span class="pill cursor-default text-[11px] py-0.5 px-2 tabular shrink-0">${c.sp} SP${c.msp?` + ${c.msp} MsP`:''}</span>`;
   const restTipSfx=isPureRest?`\n🏕️ Ruheaktion-Budget: ${raInfo.remaining}/${raInfo.max} verfügbar${raInfo.remaining<=0?' (Klick erlaubt Override oder Pause/Rast)':''}`:(isRestAct?`\n🏕️ Auch als Ruheaktion nutzbar (Budget: ${raInfo.remaining}/${raInfo.max})`:'');
   const spendSlot = pwSpendSlot(canSpendPw, kind, it.id, hasUseCost ? esc(costSummary) : 'Einsetzen', esc((hasUseCost ? `Einsatzkosten (${costSummary}) abziehen` : 'Effekte / Status aktivieren') + restTipSfx), Boolean(pwRollMeta || (isPureRest && raInfo.remaining <= 0)), isPureRest ? '🏕️' : '⚡');
@@ -893,7 +905,7 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
   </div>`;
 
   if(it.collapsed){
-    return `<div ${isAug?`data-aug-card="${it.id}"`:""} class="card py-2 px-2.5 sm:px-3 min-w-0 max-w-full ${isAug?'border-amber-500/45 max-w-4xl':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}><div class="flex flex-col md:flex-row md:items-center gap-1.5 md:gap-2 min-w-0">${hdrLeft}${offFormBadgeHtml}${pwFormsBtnCompact}<span class="hidden lg:inline-flex flex-wrap items-center justify-end gap-1 min-w-0">${tierBadgeHtml}${artBadgeHtml}${costPillHtml}</span>${hdrRight}</div></div>`;
+    return `<div ${isAug?`data-aug-card="${it.id}"`:""} class="card py-2 px-2.5 sm:px-3 min-w-0 max-w-full ${isAug?'border-amber-500/45 max-w-4xl':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}><div class="flex flex-col md:flex-row md:items-center gap-1.5 md:gap-2 min-w-0">${hdrLeft}${offFormBadgeHtml}${pwFormsBtnCompact}<span class="hidden lg:inline-flex flex-wrap items-center justify-end gap-1 min-w-0">${tierBadgeHtml}${artBadgeHtml}${actionSubsBadgeHtml}${costPillHtml}</span>${hdrRight}</div></div>`;
   }
 
   const statGroups=Array.isArray(opts.statGroups)?opts.statGroups:getStatGroups();
@@ -911,7 +923,6 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
   const dynTargetVal=['desc','effects','rules'].includes(it.bldDynTarget)?it.bldDynTarget:'desc';
   const bldToken=isDynBld?(dynSpec.evalRes.ok?dynSpec.token:''):getPwBuilderToken(it,sortedSkills,cardM);
   const hD=it.boxH?.desc>0?`style="height:${it.boxH.desc}px"`:'', hE=it.boxH?.effects>0?`style="height:${it.boxH.effects}px"`:'', hR=it.boxH?.rules>0?`style="height:${it.boxH.rules}px"`:'';
-  const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
   const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()&&!isReservedPwTerm(t)):[];
   const availPwTags=sortAlpha((S.pwTagList||DEF_PW_TAGS).filter(t=>!isReservedPwTerm(t)&&!itemTags.some(x=>x.toLowerCase()===t.toLowerCase())));
   const artDdKey=`art:${kind}:${it.id}`, asubDdKey=`asub:${kind}:${it.id}`;
@@ -931,7 +942,7 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
       ${(pwFormsBtnFull||offFormBadgeHtml)?`<div class="flex flex-wrap items-center gap-1.5 shrink-0">${offFormBadgeHtml}${pwFormsBtnFull}</div>`:''}
     </div>`:'';
   return `<div data-fx-anchor="${kind}:${it.id}" ${isAug?`data-aug-card="${it.id}"`:""} class="card space-y-3 min-w-0 max-w-full ${isAug?'border-amber-500/45':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}>
-    <div class="flex flex-col md:flex-row md:items-center gap-2 border-b bdr-line pb-2 min-w-0">${hdrLeft}<span class="hidden lg:inline-flex flex-wrap items-center justify-end gap-1 min-w-0">${tierBadgeHtml}${artBadgeHtml}${costPillHtml}</span>${hdrRight}</div>
+    <div class="flex flex-col md:flex-row md:items-center gap-2 border-b bdr-line pb-2 min-w-0">${hdrLeft}<span class="hidden lg:inline-flex flex-wrap items-center justify-end gap-1 min-w-0">${tierBadgeHtml}${artBadgeHtml}${actionSubsBadgeHtml}${costPillHtml}</span>${hdrRight}</div>
     ${secAndFormsBarHtml}
     <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs min-w-0">
       <div class="md:col-span-4"><label class="font-bold t-mut block mb-1">Voraussetzungen</label><input data-pwf="${kind}:${it.id}:req" type="text" value="${esc(it.req)}" placeholder="z.B. ST 30..." class="inp w-full"/></div>
@@ -1120,6 +1131,10 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
   const offFormBadgeHtml=!pwAvailInForm?`<span data-tip="${esc(`Diese ${isAug?'Augment-Karte':'Kraft'} ist in der aktiven Form „${actFormObj?.name||'Form'}“ nicht verfügbar (Effekte & Mods sind inaktiv).`)}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-300 text-[10px] font-extrabold shrink-0">🚫 Nicht in ${esc(actFormObj?.name||'Form')}</span>`:'';
   const pwFormsBtnCompact=renderPowerFormsBadgeHtml(it,kind,{compact:true});
   const offFormCardCls=!pwAvailInForm?' opacity-65 border-dashed':'';
+  const itemActionSubs=getOrderedActionSubs(it);
+  const artBadgeHtml=getPwMainArts(it).map(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);return `<span class="tag text-[10px] py-0.5 px-1.5 shrink-0 ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !text-teal-200':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?'🏕️ ':''}${esc(a)}</span>`;}).join('');
+  const actionSubsBadgeHtml=renderActionSubBadgesHtml(itemActionSubs,'shrink-0');
+  const collapsedActionMetaHtml=it.collapsed&&(artBadgeHtml||actionSubsBadgeHtml)?`${artBadgeHtml}${actionSubsBadgeHtml}`:'';
   const headerRow=`<div class="flex flex-col md:flex-row md:items-center gap-1.5 md:gap-2 min-w-0">
     <div class="flex items-center gap-1.5 min-w-0 flex-1">
       <button type="button" data-action="toggle-pw-collapse" data-kind="${kind}" data-id="${it.id}" data-tip="${it.collapsed?'Ausklappen':'Einklappen (nur Kopfzeile anzeigen)'}" aria-label="${it.collapsed?'Ausklappen':'Einklappen'}" aria-expanded="${!it.collapsed}" class="btn w-9 h-9 p-0 text-xs font-black shrink-0">${it.collapsed?'▸':'▾'}</button>
@@ -1127,7 +1142,7 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
       <button type="button" data-action="toggle-pw-collapse" data-kind="${kind}" data-id="${it.id}" class="flex-1 min-w-0 text-left flex flex-wrap items-center gap-x-1.5 gap-y-0.5 py-1 cursor-pointer">
         ${renderItemBadgeHtml(it,{compact:true})}
         <span class="font-extrabold text-sm sm:text-[15px] leading-tight truncate min-w-0 max-w-full ${dispName?'':'t-mut italic font-semibold'}" ${dispName?colStyle:''}>${dispName?esc(dispName):(isAug?'Unbenanntes Augment':'Unbenannte Kraft')}</span>
-        ${parentBadgeHtml}${viaParentBadgeHtml}${offFormBadgeHtml}
+        ${collapsedActionMetaHtml}${parentBadgeHtml}${viaParentBadgeHtml}${offFormBadgeHtml}
       </button>
     </div>
     <div class="flex flex-wrap md:flex-nowrap items-center justify-end gap-1 min-w-0 w-full md:w-auto md:shrink-0 md:ml-auto">${it.collapsed&&pwFormsBtnCompact?pwFormsBtnCompact:''}${rollSlot}${spendSlot}${pwIconSlot(reserveBtnHtml)}${pwIconSlot(editBtnHtml)}${pwIconSlot(menuBtnHtml)}</div>
@@ -1135,13 +1150,11 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
   if(it.collapsed){
     return `<div ${isAug?`data-aug-card="${it.id}"`:''} class="card py-1.5 px-2.5 sm:px-3 min-w-0 max-w-full ${isAug?'border-amber-500/45':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}>${headerRow}</div>`;
   }
-  const itemMainArts=getPwMainArts(it);
-  const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
   const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()&&!isReservedPwTerm(t)):[];
   const tKey=getPwTierKey(it,isAug), tMeta=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
   const metaPills=[`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border ${tBadgeCls}" data-tip="${esc(tMeta.full)}">${esc(tMeta.l)}</span>`];
-  itemMainArts.forEach(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);metaPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !text-teal-200':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?'🏕️ ':''}${esc(a)}</span>`);});
-  itemActionSubs.forEach(asub=>{const tip=getPwTermTip(asub);metaPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 !border-indigo-400/50 !bg-indigo-500/15 !text-indigo-200 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`);});
+  getPwMainArts(it).forEach(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);metaPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !text-teal-200':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?'🏕️ ':''}${esc(a)}</span>`);});
+  if(actionSubsBadgeHtml) metaPills.push(actionSubsBadgeHtml);
   itemTags.forEach(tg=>{const tip=getPwTermTip(tg);metaPills.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-black/20 t-mut ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(tg)}</span>`);});
   const costBadgeHtml=hasUseCost?`<span class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-black border border-amber-400/60 bg-amber-500/15 text-amber-300 tabular shrink-0" data-tip="Einsatzkosten">⚡ ${esc(costSummary)}</span>`:'';
   const fxBadgeHtml=renderPwFxBadge(it);

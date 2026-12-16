@@ -1,5 +1,5 @@
 import {
-  ATTRS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, STATUS_DUR_TYPES, CUSTOM_STATUS_TEMPLATES, SYSTEM_ICON_DEFS, SEC_META, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
+  ATTRS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, STATUS_DUR_TYPES, CUSTOM_STATUS_TEMPLATES, SYSTEM_ICON_DEFS, SEC_META, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, simpleHash, safeStorageSet, renderItemBadgeHtml, ITEM_BADGE_ICONS
@@ -1059,6 +1059,7 @@ export function renderPwLibPackListHtml(){
         const uCostTxt=formatPwUseCosts(it);
         const prevTxt=stripHtml(it.desc||it.effects||'').replace(/\s+/g,' ').trim();
         const isQueryHit=Boolean(q&&itemMatchesQuery(it));
+        const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
         return `<button type="button" data-action="pwlib-toggle-sel" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" class="w-full text-left p-2 rounded-lg border transition-colors flex flex-wrap items-start justify-between gap-2 min-w-0 ${checked?'bdr-acc bg-acc-soft/25':'bdr-line bg-black/20 hover:border-sky-400/45'} ${indent?'border-amber-500/40':''} ${isQueryHit?'ring-1 ring-amber-400/50':''}">
           <div class="flex items-start gap-2 min-w-0 flex-1">
             <span class="text-sm leading-none mt-0.5 shrink-0 ${checked?'text-acc':'t-mut'}">${checked?'☑':'☐'}</span>
@@ -1067,6 +1068,7 @@ export function renderPwLibPackListHtml(){
                 ${isAug?`<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/40 shrink-0">${indent?'↳ Augment':'Augment'}</span>`:''}
                 <span class="font-extrabold text-xs break-words">${esc(it.name||(isAug?'Unbenanntes Augment':'Unbenannte Kraft'))}</span>
                 ${(()=>{const mArts=getPwMainArts(it);return mArts.length?`<span class="text-[10px] t-mut">• ${esc(mArts.join(', '))}</span>`:'';})()}
+                ${itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="px-1.5 py-0.2 rounded text-[10px] font-bold border border-indigo-400/55 bg-indigo-500/15 text-indigo-700 dark:text-indigo-200 shrink-0 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('')}
                 ${extraBadge}
               </div>
               ${prevTxt?`<div class="text-[11px] t-mut truncate mt-0.5">${esc(prevTxt.slice(0,110))}${prevTxt.length>110?'…':''}</div>`:''}
