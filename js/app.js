@@ -22,7 +22,7 @@ import {
   noteRollStats, noteDamageDealt, noteDamageTaken, noteCharRest
 } from './account.js';
 import {
-  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
+  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, focusDualWieldOutcome, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents
 } from './dice.js';
 import {
   renderDuelBanner
@@ -2149,12 +2149,14 @@ document.addEventListener('click',async e=>{
           eqWps.forEach(w=>{
             const sub=getWeaponSubtype(w.wType), wm=getWeaponRollMeta(w), dw=getWeaponDualWieldInfo(w,S);
             const wNm=String(w.name||'').trim()||sub.label;
-            const handSub=dw.isDualWield?`${dw.label} (+${dw.dis} Nachteil${dw.dis>1?'e':''}) • `:(dw.label?`${dw.label} • `:'');
+            const handSub=dw.isDualWield
+              ?`${dw.label} (Einzel ${dw.singleDis?`+${dw.singleDis}N`:'0N'} • Beidh. +${dw.dualDis}N) • `
+              :(dw.isOffHand?'Nebenhand (+1N) • ':(dw.label?`${dw.label} • `:''));
             items.push({
               icon:sub.icon,
               label:wNm,
               sub:`${handSub}Pool ${wm.pool} (${wm.attrKey} ${wm.attrVal} ${fmtSign(wm.skBonus)})`,
-              badge:dw.isDualWield?`+${dw.dis}N`:`🎲 ${wm.pool}`,
+              badge:dw.isOffHand?'+1N':`🎲 ${wm.pool}`,
               onClick:()=>{openWeaponRoll(w.id,'Trefferwurf');}
             });
           });
@@ -2203,10 +2205,11 @@ document.addEventListener('click',async e=>{
     }
     case 'dice-roll-all-power-tests': executeAllPowerTests(); break;
     case 'dice-roll-dual-wield': executeDualWieldBothRolls(); break;
+    case 'dice-dw-focus-hit': focusDualWieldOutcome(toInt(el.dataset.idx,-1)); break;
     case 'combat-roll-save-test': rollCombatHitSaveTest(toInt(el.dataset.hidx,0), el.dataset.specid||'__all__'); break;
     case 'dice-clear-power': selectDicePower('__none__'); break;
     case 'set-dice-dw-ovr': {
-      const ovr=['auto','off','main','offhand'].includes(el.dataset.ovr)?el.dataset.ovr:'auto';
+      const ovr=['auto','off','none','main','offhand'].includes(el.dataset.ovr)?el.dataset.ovr:'off';
       D.dualWieldOvr=ovr;
       applyDiceAutoAdvDis(false);
       renderDice();
@@ -2214,7 +2217,7 @@ document.addEventListener('click',async e=>{
     }
     case 'dice-switch-dw-weapon': {
       const wid=String(el.dataset.id||'').trim();
-      if(wid) selectDiceWeapon(wid);
+      if(wid) selectDiceWeapon(wid,{keepDualWield:true});
       break;
     }
     case 'set-dice-wcat': {
