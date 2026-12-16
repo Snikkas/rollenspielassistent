@@ -22,7 +22,7 @@ import {
   calcActiveMods, getIniTot, getStatusEffValues
 } from './calc.js';
 import {
-  syncCloudRegistry, sendLiveBroadcast, getCachedForeignSheet, fetchForeignCharacterSheet, updateLobbyLiveDiceDOM
+  syncCloudRegistry, sendLiveBroadcast, getCachedForeignSheet, fetchForeignCharacterSheet, updateLobbyLiveDiceDOM, broadcastSheetResources, broadcastSheetStatuses
 } from './cloud.js';
 import {
   tickEntryFx, cycleEntryTide, mirrorEntryFx, fxLeftLabel
@@ -185,7 +185,7 @@ function buildLightweightInitiativeBroadcastState(state){
   };
 }
 
-export function commitInitiativeChange(campId, nextState, { broadcast = true, pushRegistry = true } = {}){
+export function commitInitiativeChange(campId, nextState, { broadcast = true, pushRegistry = true, tickEvents = null } = {}){
   const cid = String(campId || getActiveInitiativeCampaignId() || 'default').trim() || 'default';
   if(!CLOUD.registry.initiatives || typeof CLOUD.registry.initiatives !== 'object') CLOUD.registry.initiatives = {};
   const prev = getCampaignInitiative(cid);
@@ -200,6 +200,7 @@ export function commitInitiativeChange(campId, nextState, { broadcast = true, pu
       type: 'initiative_live',
       campaignId: cid,
       state: liteState,
+      ...(tickEvents && Object.keys(tickEvents).length ? { tickEvents } : {}),
       senderTabId: LIVE_TAB_ID,
       rev: clean.rev,
       tsMs: clean.updatedAtMs
@@ -721,7 +722,8 @@ export function stepInitiativeTurn(campId = getActiveInitiativeCampaignId(), del
   }else{
     cur.activeEntryId = sorted[idx - 1].id;
   }
-  commitInitiativeChange(cid, cur);
+  const tickEventsObj = eventsByEntryId.size ? Object.fromEntries(eventsByEntryId.entries()) : null;
+  commitInitiativeChange(cid, cur, { tickEvents: tickEventsObj });
   let needHeader = false, needMain = false;
   const expiredAll = [], triggerAll = [], reminderAll = [];
   cur.entries.forEach(e => {
@@ -733,7 +735,14 @@ export function stepInitiativeTurn(campId = getActiveInitiativeCampaignId(), del
     if(res.triggerNotes?.length) triggerAll.push(...res.triggerNotes);
     if(res.reminders?.length) reminderAll.push(...res.reminders);
   });
-  if(needHeader){ hooks.renderHeader?.(); save(false); }
+  if(needHeader){
+    hooks.renderHeader?.();
+    if(!CLOUD.viewingRemote) save(true);
+    if(needMain){
+      broadcastSheetResources(S, { force: true });
+      broadcastSheetStatuses(S);
+    }
+  }
   if(needMain){ hooks.renderMain?.(); if(D.open) hooks.renderDice?.(); }
   if(expiredAll.length) toast(`⏱ Statuseffekt abgelaufen: ${[...new Set(expiredAll)].join(', ')}`);
   else if(triggerAll.length) toast(`⚡ Statuseffekt: ${[...new Set(triggerAll)].join(' • ')}`);
@@ -854,7 +863,8 @@ export function focusPhaseEnd(campId = getActiveInitiativeCampaignId()){
   }
   sorted.forEach(e => { tickEntryFx(e, 'phaseEnd'); cycleEntryTide(e); pushEv(e.id, 'phaseEnd'); });
   cur.atPhaseEnd = true;
-  commitInitiativeChange(cid, cur);
+  const tickEventsObj = eventsByEntryId.size ? Object.fromEntries(eventsByEntryId.entries()) : null;
+  commitInitiativeChange(cid, cur, { tickEvents: tickEventsObj });
   let needHeader = false, needMain = false;
   const expiredAll = [], triggerAll = [], reminderAll = [];
   cur.entries.forEach(e => {
@@ -866,7 +876,14 @@ export function focusPhaseEnd(campId = getActiveInitiativeCampaignId()){
     if(res.triggerNotes?.length) triggerAll.push(...res.triggerNotes);
     if(res.reminders?.length) reminderAll.push(...res.reminders);
   });
-  if(needHeader){ hooks.renderHeader?.(); save(false); }
+  if(needHeader){
+    hooks.renderHeader?.();
+    if(!CLOUD.viewingRemote) save(true);
+    if(needMain){
+      broadcastSheetResources(S, { force: true });
+      broadcastSheetStatuses(S);
+    }
+  }
   if(needMain){ hooks.renderMain?.(); if(D.open) hooks.renderDice?.(); }
   if(expiredAll.length) toast(`⏱ Statuseffekt abgelaufen: ${[...new Set(expiredAll)].join(', ')}`);
   else if(triggerAll.length) toast(`⚡ Statuseffekt: ${[...new Set(triggerAll)].join(' • ')}`);
@@ -1028,13 +1045,26 @@ export function toggleIniExpand(id){
 export function sheetVitals(sheet){
   const se = sheet?.statusEffects || {};
   const sec = sheet?.secondary || {};
+  const statuses = [];
+  const seen = new Set();
+  STATUS_DEFS.forEach(d => {
+    if(se[d.k]?.active){
+      seen.add(d.k);
+      const n = Math.max(1, toInt(se[d.k].stacks, 1));
+      statuses.push(n > 1 ? `${d.name} ×${n}` : d.name);
+    }
+  });
+  (Array.isArray(sheet?.customStatusDefs) ? sheet.customStatusDefs : []).forEach(cd => {
+    if(!cd || !cd.k || seen.has(cd.k) || !se[cd.k]?.active) return;
+    seen.add(cd.k);
+    const n = Math.max(1, toInt(se[cd.k].stacks, 1));
+    const nm = String(cd.name || cd.k).trim();
+    statuses.push(n > 1 ? `${nm} ×${n}` : nm);
+  });
   return {
     lp: toInt(sec.lpCurrent, 0), mlp: toInt(sec.mlpCurrent, 0),
     ap: toInt(sec.apCurrent, 0), map: toInt(sec.mapCurrent, 0),
-    status: STATUS_DEFS.filter(d => se[d.k]?.active).map(d => {
-      const n = Math.max(1, toInt(se[d.k].stacks, 1));
-      return n > 1 ? `${d.name} ×${n}` : d.name;
-    })
+    status: statuses
   };
 }
 export function syncOwnCharToInitiative(sheet = S){
@@ -1082,6 +1112,7 @@ export function syncOwnCharToInitiative(sheet = S){
         baseIni: parts.baseIni,
         statusIni: parts.statusIni,
         statusNote: parts.statusNote,
+        vitals: vit,
         rev: cur.rev,
         senderTabId: LIVE_TAB_ID,
         tsMs: cur.updatedAtMs
@@ -1126,17 +1157,30 @@ export function handleInitiativeLiveEvent(rawObj, isRealtimePush = false){
     CLOUD.registry.initiatives[cid] = inc;
     saveRegistryLocal();
     let needHeader = false, needMain = false;
-    const expiredAll = [];
+    const expiredAll = [], triggerAll = [], reminderAll = [];
+    const tickEventsMap = rawObj.tickEvents && typeof rawObj.tickEvents === 'object' ? rawObj.tickEvents : null;
     inc.entries.forEach(e => {
       if(e.charId !== S.charId) return;
-      const res = mirrorEntryFx(e, S);
+      const entryTicks = tickEventsMap && Array.isArray(tickEventsMap[e.id]) ? tickEventsMap[e.id] : [];
+      const res = mirrorEntryFx(e, S, entryTicks.length ? { fromTick: true, tickEvents: entryTicks } : {});
       if(res.phaseChanged) needHeader = true;
       if(res.changed || res.expiredStatuses.length){ needHeader = true; needMain = true; }
       if(res.expiredStatuses.length) expiredAll.push(...res.expiredStatuses);
+      if(res.triggerNotes?.length) triggerAll.push(...res.triggerNotes);
+      if(res.reminders?.length) reminderAll.push(...res.reminders);
     });
-    if(needHeader){ hooks.renderHeader?.(); save(false); }
+    if(needHeader){
+      hooks.renderHeader?.();
+      if(!CLOUD.viewingRemote && !UI.inLobby && UI.sheetLoaded) save(true);
+      if(needMain && !CLOUD.viewingRemote && !UI.inLobby && UI.sheetLoaded){
+        broadcastSheetResources(S, { force: true });
+        broadcastSheetStatuses(S);
+      }
+    }
     if(needMain){ hooks.renderMain?.(); }
     if(expiredAll.length) toast(`⏱ Statuseffekt abgelaufen: ${[...new Set(expiredAll)].join(', ')}`);
+    else if(triggerAll.length) toast(`⚡ Statuseffekt: ${[...new Set(triggerAll)].join(' • ')}`);
+    else if(reminderAll.length) toast(reminderAll[0], 4500);
     updateInitiativeUI();
     if(D.open) hooks.renderDice?.();
     updateLobbyLiveDiceDOM();
@@ -1197,6 +1241,7 @@ export function handleInitiativeLiveEvent(rawObj, isRealtimePush = false){
       e.baseIni = toInt(rawObj.baseIni, e.baseIni);
       e.statusIni = toInt(rawObj.statusIni, 0);
       e.statusNote = String(rawObj.statusNote || '').trim();
+      if(rawObj.vitals && typeof rawObj.vitals === 'object') e.vitals = rawObj.vitals;
       hit = true;
     });
     if(hit){
