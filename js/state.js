@@ -3727,6 +3727,7 @@ export function save(fromUser=true){
       if(!safeStorageSet(STORE_KEY,raw,{toast:false})) toast('Speicherlimit erreicht – bitte kleinere Bilder nutzen oder JSON exportieren.');
       else lastPersistedSheet=raw;
     }
+    if(fromUser) hooks.onSheetEdited?.();
     if(fromUser&&UI.sheetLoaded&&!UI.inLobby&&hooks.canWriteCurrentSheetToCloud?.()){
       hooks.scheduleCloudSync?.();
     }

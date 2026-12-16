@@ -8,6 +8,7 @@
     "test": "node scripts/test-themes-forms-campaigns.mjs"
   },
   "dependencies": {
-    "@netlify/blobs": "^8.1.0"
+    "@netlify/blobs": "^8.1.0",
+    "yjs": "^13.6.33"
   }
 }

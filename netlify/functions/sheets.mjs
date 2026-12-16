@@ -1,4 +1,5 @@
 import { json, openStore, int, loadRegistry } from "../lib/shared.mjs";
+import { handleSheetRoom } from "../lib/sheet-room.mjs";
 
 const REGISTRY_ID = "_lobby_meta_registry_";
 const ALLOWED_DELTA_KEYS = ["lpCurrent", "mlpCurrent", "apCurrent", "mapCurrent"];
@@ -1000,6 +1001,9 @@ export default async (req) => {
       }
       if (body && body.action === "sheetPresence") {
         return await handleSheetPresence(store, body);
+      }
+      if (body && (body.action === "sheetRoomPull" || body.action === "sheetRoomPush")) {
+        return await handleSheetRoom(store, body);
       }
       const charId = String(body.charId || "").trim() || "char_" + Date.now();
       if (charId.startsWith("_") && charId !== REGISTRY_ID) {

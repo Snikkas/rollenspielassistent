@@ -21,7 +21,7 @@ const LIVE_EVENT_TYPES=new Set([
   'campnote_live','clear_dice','duel_challenge','duel_response','duel_cancel',
   'combat_damage_offer','combat_damage_applied','status_offer','status_applied_sync','initiative_live','initiative_live_ping','initiative_char_sync',
   'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active','map_assign','map_presence','map_watch','map_rtc','sheet_presence','resource_live',
-  'status_live','custom_icons_live','token_markers_live'
+  'status_live','custom_icons_live','token_markers_live','sheet_room','sheet_locus'
 ]);
 const liveMapListeners=new Set();
 export function onLiveMapEvent(fn){
@@ -137,7 +137,8 @@ export async function refreshOpenSheetLiveState(force=false){
         }
       });
     }
-    if(data.statusEffects&&typeof data.statusEffects==='object'){
+    const roomOwnsStatus = Boolean(hooks.sheetRoomIsActive?.());
+    if (!roomOwnsStatus && data.statusEffects && typeof data.statusEffects === 'object') {
       const prevStSig=JSON.stringify(S.statusEffects||{});
       const nextSt=clone(data.statusEffects);
       if(JSON.stringify(nextSt)!==prevStSig){
@@ -145,7 +146,7 @@ export async function refreshOpenSheetLiveState(force=false){
         changed=true;
       }
     }
-    if(Array.isArray(data.customStatusDefs)){
+    if (!roomOwnsStatus && Array.isArray(data.customStatusDefs)) {
       const nextDefs=normCustomStatusDefs(data.customStatusDefs);
       if(JSON.stringify(nextDefs)!==JSON.stringify(S.customStatusDefs||[])){
         S.customStatusDefs=nextDefs;
@@ -360,6 +361,7 @@ function bindSheetPresenceListeners(){
 export function syncSheetPresenceLifecycle(){
   const onSheet=Boolean(!UI.inLobby&&!UI.inHome&&!UI.mapOpen&&UI.sheetLoaded&&S?.charId&&!String(S.charId).startsWith('_'));
   if(!onSheet){
+    hooks.stopSheetRoom?.();
     if(activeSheetPresCharId) stopSheetPresence();
     else updateSheetPresenceDOM();
     return;
@@ -381,6 +383,7 @@ export function syncSheetPresenceLifecycle(){
       if(activeSheetPresCharId) updateSheetPresenceDOM();
     },10000);
   }
+  hooks.syncSheetRoom?.(cid, !CLOUD.viewingRemote);
   updateSheetPresenceDOM();
 }
 const TRASH_OVERRIDE_TTL_MS=25000;
@@ -698,6 +701,7 @@ export function updateLobbyLiveDiceDOM(){
 export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
   if(!rawObj||typeof rawObj!=='object') return;
   if(rawObj.type==='map_op'||rawObj.type==='map_active'||rawObj.type==='map_assign'||rawObj.type==='map_presence'||rawObj.type==='map_watch'||rawObj.type==='map_rtc'){emitLiveMap(rawObj);return;}
+  if(rawObj.type==='sheet_room'||rawObj.type==='sheet_locus'){hooks.onSheetRoomEvent?.(rawObj);return;}
   if(rawObj.type==='sheet_presence'){handleIncomingSheetPresence(rawObj);return;}
   if(rawObj.type==='status_live'){
     const cid=String(rawObj.charId||'').trim();
