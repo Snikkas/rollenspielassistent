@@ -15,17 +15,102 @@ export function mapPref(name, value) {
 let onDiceChat = null;
 export function setDiceChatListener(fn) { onDiceChat = typeof fn === 'function' ? fn : null; }
 
+const DICE_CHAT_MAX = 240;
+
+function fitDiceChatLine(label, summary, maxLen = DICE_CHAT_MAX) {
+  const sep = ' → ';
+  const cleanSum = String(summary || '').trim();
+  const cleanLbl = String(label || 'Probe').trim() || 'Probe';
+  if (cleanLbl.length + sep.length + cleanSum.length <= maxLen) {
+    return `${cleanLbl}${sep}${cleanSum}`;
+  }
+  const availLbl = Math.max(12, maxLen - sep.length - cleanSum.length - 1);
+  if (cleanSum.length + sep.length + 13 <= maxLen) {
+    return `${cleanLbl.slice(0, availLbl).trimEnd()}…${sep}${cleanSum}`;
+  }
+  return `${cleanLbl.slice(0, 24).trimEnd()}…${sep}${cleanSum}`.slice(0, maxLen);
+}
+
 export function diceLine(raw) {
   if (!raw || raw.wasSecret || !Array.isArray(raw.res)) return '';
+  const label = raw.label || 'Probe';
   const r0 = raw.res[0] || {};
-  const sum = raw.isDamage
-    ? `${raw.finalDmg || 0} ${raw.pool === 'mlp' ? 'mLP' : 'LP'}`
-    : raw.isCustomDice
-      ? `${raw.customFormula || 'Wurf'} = ${raw.customTotal ?? ''}`
-      : raw.res.length === 1
-        ? `${r0.r}${r0.crit ? ' KRIT' : ''}`
-        : `${raw.res.filter((x) => x && x.ok).length}/${raw.res.length} Erfolge`;
-  return `${raw.label || 'Probe'} → ${sum}`;
+  if (raw.isDamage) {
+    const pool = raw.pool === 'mlp' ? 'mLP' : 'LP';
+    const critTxt = raw.isCrit ? ' • ★ Krit' : '';
+    const thrTxt = raw.thresholdLabel ? ` • ${raw.thresholdLabel}` : '';
+    return fitDiceChatLine(label, `${raw.finalDmg || 0} ${pool}${critTxt}${thrTxt}`);
+  }
+  if (raw.isHz) {
+    const rollVal = r0.r ?? '-';
+    const zone = raw.hzZone ? ` • ${raw.hzZone}` : '';
+    return fitDiceChatLine(label, `W100 = ${rollVal}${zone}`);
+  }
+  if (raw.isCustomDice) {
+    const form = raw.customFormula || 'Wurf';
+    const hasTot = raw.customTotal !== undefined && raw.customTotal !== null && raw.customTotal !== '';
+    return fitDiceChatLine(label, hasTot ? `${form} = ${raw.customTotal}` : form);
+  }
+  const hasTh = raw.th !== undefined && raw.th !== null && raw.th !== '' && Number.isFinite(Number(raw.th));
+  const thTxt = hasTh ? ` [≤${Math.round(Number(raw.th))}]` : '';
+  if (raw.res.length === 1) {
+    const rollNum = Number(r0.r);
+    const modTxt = r0.rollMod && r0.rawR !== undefined
+      ? ` (${r0.rawR}${Number(r0.rollMod) > 0 ? '+' : ''}${r0.rollMod})`
+      : '';
+    let verdict;
+    if (r0.crit) {
+      verdict = `★ Kritischer Erfolg (EG ${r0.eg ?? 0})`;
+    } else if (r0.ok) {
+      verdict = `✓ Bestanden (EG ${r0.eg ?? 0})`;
+    } else if (rollNum === 100) {
+      verdict = `💀 Patzer (MEG ${r0.meg ?? 1})`;
+    } else {
+      verdict = `✕ Versagt (MEG ${r0.meg ?? 0})`;
+    }
+    return fitDiceChatLine(label, `${r0.r ?? '-'}${modTxt}${thTxt} • ${verdict}`);
+  }
+  if (raw.res.length > 1) {
+    const wins = raw.res.filter((x) => x && x.ok).length;
+    const total = raw.res.length;
+    const crits = raw.res.filter((x) => x && x.crit).length;
+    const fumbles = raw.res.filter((x) => x && !x.ok && Number(x.r) === 100).length;
+    const verdict = wins === total
+      ? `✓ Alle bestanden (${wins}/${total})`
+      : wins > 0
+        ? `✓ ${wins}/${total} bestanden`
+        : `✕ Versagt (0/${total})`;
+    const extras = [];
+    if (crits) extras.push(`★ ${crits} Krit`);
+    if (fumbles) extras.push(`💀 ${fumbles} Patzer`);
+    const head = `${total}× W100${thTxt} • ${verdict}${extras.length ? ` • ${extras.join(' • ')}` : ''}`;
+    const rollsBrief = `[${raw.res.map((x) => `${x?.r ?? '-'}${x?.crit ? '★' : x?.ok ? '✓' : (Number(x?.r) === 100 ? '💀' : '✕')}`).join(', ')}]`;
+    const withDetails = `${head} ${rollsBrief}`;
+    if (String(label).length + 3 + withDetails.length <= DICE_CHAT_MAX) {
+      return fitDiceChatLine(label, withDetails);
+    }
+    return fitDiceChatLine(label, head);
+  }
+  return fitDiceChatLine(label, 'Gewürfelt');
+}
+
+function diceOutcomeMeta(text) {
+  const s = String(text || '');
+  if (!s) return { cls: '', html: '' };
+  let cls = '';
+  if (/★\s*Kritischer Erfolg/i.test(s)) cls = 'dice-crit';
+  else if (/✓\s*(?:Bestanden|Alle bestanden|\d+\/\d+\s+bestanden)/i.test(s)) cls = 'dice-ok';
+  else if (/💀\s*Patzer/i.test(s)) cls = 'dice-fumble';
+  else if (/✕\s*Versagt/i.test(s)) cls = 'dice-fail';
+  const m = s.match(/^(.*?\s•\s)((?:★\s*Kritischer Erfolg|✓\s*(?:Bestanden|Alle bestanden|\d+\/\d+\s+bestanden)|💀\s*Patzer|✕\s*Versagt)[^•\[]*)(.*)$/);
+  if (!m) return { cls, html: esc(s) };
+  const badgeCls = cls || 'dice-ok';
+  const tailTxt = m[3] ? m[3].trim() : '';
+  const tail = tailTxt ? ` <span class="map-chat-dice-tail">${esc(tailTxt)}</span>` : '';
+  return {
+    cls,
+    html: `${esc(m[1])}<span class="map-chat-verdict ${badgeCls}">${esc(m[2].trim())}</span>${tail}`
+  };
 }
 
 export function chatLineHtml(m, c) {
@@ -45,10 +130,14 @@ export function chatLineHtml(m, c) {
         ${menuOpen ? `<div class="map-chat-pop"><button type="button" class="btn" data-map="chat-hide" data-id="${esc(m.id)}">Verstecken</button></div>` : ''}
       </div>`
     : '';
+  const isDice = m.kind === 'dice';
+  const diceMeta = isDice && !isHidden ? diceOutcomeMeta(m.text || '') : { cls: '', html: '' };
   const body = isHidden
     ? `<p class="map-chat-hidden"><em>Versteckt</em></p>`
-    : `<p>${esc(m.text || '')}</p>`;
-  return `<article class="map-chat-line ${m.kind === 'dice' ? 'dice' : ''} ${mine ? 'mine' : ''} ${isGmMsg ? 'gm' : ''} ${isHidden ? 'hidden-msg' : ''}" data-msg-id="${esc(m.id || '')}"><div class="map-chat-head"><span class="map-chat-name">${ava}<strong>${esc(who)}</strong></span>${actHtml}</div>${body}</article>`;
+    : isDice
+      ? `<p class="map-chat-dice-body">${diceMeta.html}</p>`
+      : `<p>${esc(m.text || '')}</p>`;
+  return `<article class="map-chat-line ${isDice ? 'dice' : ''} ${diceMeta.cls} ${mine ? 'mine' : ''} ${isGmMsg ? 'gm' : ''} ${isHidden ? 'hidden-msg' : ''}" data-msg-id="${esc(m.id || '')}"><div class="map-chat-head"><span class="map-chat-name">${ava}<strong>${esc(who)}</strong></span>${actHtml}</div>${body}</article>`;
 }
 
 export function chatHtml(c) {

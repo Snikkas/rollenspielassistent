@@ -1,7 +1,7 @@
 import { $, esc, toInt, uid, safeStorageSet, warnCatch, setPageFavicon } from './utils.js';
  import { CLOUD, S, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
 import { isCharLobbyVisible } from './account.js';
- import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers, isOpenSheetMatching } from './cloud.js';
+ import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers, isOpenSheetMatching, getLiveStatusOverride, recordLiveStatusOverride } from './cloud.js';
  import { compressImg } from './modals.js';
 import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml } from './map-face.js';
  import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine, setDiceChatListener } from './map-chat.js';
@@ -131,6 +131,7 @@ let gesture = null;
 let pointers = new Map();
 let reloadQueued = false;
 let barsRefreshQueued = false;
+const seenStatusRelaySigs = new Map();
 let loading = false;
 let loadAgain = false;
 let loadSeq = 0;
@@ -138,6 +139,7 @@ let loadedMapId = '';
 let holdLoads = 0;
 let commitQueue = Promise.resolve();
 let pendingCommits = 0;
+let batchCommitDepth = 0;
 let styleDraft = null;
 let moveSendAt = 0;
 let arrowNav = null;
@@ -147,6 +149,7 @@ const remoteRulerTargets = new Map();
 const seenCommittedOpIds = new Set();
 let liveAnimRaf = 0;
 let liveAnimLastMs = 0;
+let dragRaf = 0;
 let moveRtcSendAt = 0;
 let moveBroadcastSendAt = 0;
 let moveEphemeralSendAt = 0;
@@ -616,7 +619,7 @@ function paintStrokeEl(obj) {
   const svg = el.querySelector('svg');
   const line = el.querySelector('polyline');
   if (svg) svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-  if (line) line.setAttribute('points', (obj.points || []).map((p) => `${Math.round(p[0] - b.x)},${Math.round(p[1] - b.y)}`).join(' '));
+  if (line) line.setAttribute('points', (obj.points || []).map((p) => `${Math.round((p[0] - b.x) * 10) / 10},${Math.round((p[1] - b.y) * 10) / 10}`).join(' '));
 }
 function paintPolyEl(obj) {
   const el = mount?.querySelector(`.map-poly[data-id="${CSS.escape(obj.id)}"]`);
@@ -759,8 +762,29 @@ function applyGroupLocal(layer, ids, groupId) {
   });
 }
 async function commitSequential(ops) {
+  const list = Array.isArray(ops) ? ops.filter(Boolean) : [];
+  if (!list.length) return null;
+  if (list.length === 1) return commit(list[0]);
+  batchCommitDepth += 1;
+  holdLoads += 1;
+  let decremented = false;
   let last = null;
-  for (const op of (ops || [])) last = await commit(op);
+  try {
+    for (let i = 0; i < list.length; i++) {
+      if (i === list.length - 1 && !decremented) {
+        batchCommitDepth = Math.max(0, batchCommitDepth - 1);
+        decremented = true;
+      }
+      last = await commit(list[i]);
+    }
+  } finally {
+    if (!decremented) batchCommitDepth = Math.max(0, batchCommitDepth - 1);
+    holdLoads = Math.max(0, holdLoads - 1);
+    if (!pendingCommits && !holdLoads && loadAgain && !gesture && !styleDraft) {
+      loadAgain = false;
+      reload({ quiet: true });
+    }
+  }
   return last;
 }
 function selected() {
@@ -1285,6 +1309,8 @@ function campVisibleMarkers() {
 }
 function tokenActiveStatuses(charId) {
   if (!charId) return [];
+  const liveOv = getLiveStatusOverride(charId);
+  if (Array.isArray(liveOv)) return liveOv;
   const ch = charRow(charId);
   if (ch && Array.isArray(ch.activeStatuses)) return ch.activeStatuses;
   const sheet = isOpenSheetMatching(charId) ? S : getCachedForeignSheet(charId);
@@ -1607,7 +1633,7 @@ function textHtml(t, layer) {
 }
 function strokeHitHtml(s, layer) {
   const b = boxOf(s, 'stroke');
-  const pts = (s.points || []).map((p) => `${Math.round(p[0] - b.x)},${Math.round(p[1] - b.y)}`).join(' ');
+  const pts = (s.points || []).map((p) => `${Math.round((p[0] - b.x) * 10) / 10},${Math.round((p[1] - b.y) * 10) / 10}`).join(' ');
   const color = hexOk(s.color) ? s.color : '#f43f5e';
   return `<div class="map-hit map-stroke ${picked(s.id) ? 'on' : ''}" data-id="${esc(s.id)}" data-kind="stroke" data-layer="${layer}" style="left:${b.x}px;top:${b.y}px;width:${Math.max(12, b.w)}px;height:${Math.max(12, b.h)}px;opacity:${objOpacity(s)};z-index:${toInt(s.z, 0)};transform:rotate(${nnum(s.rot)}deg)"><svg viewBox="0 0 ${Math.max(12, b.w)} ${Math.max(12, b.h)}" width="100%" height="100%"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="${clamp(toInt(s.width, 4), 1, 48)}" stroke-linecap="round" stroke-linejoin="round"></polyline></svg></div>`;
 }
@@ -3300,8 +3326,8 @@ function applyCam() {
 function stageBox() {
   return $('mapStage')?.getBoundingClientRect() || null;
 }
-function eventToWorld(e) {
-  const box = stageBox();
+function eventToWorld(e, cachedRect = null) {
+  const box = cachedRect || stageBox();
   if (!box) return { x: 0, y: 0 };
   return { x: (e.clientX - box.left - M.cam.x) / M.cam.s, y: (e.clientY - box.top - M.cam.y) / M.cam.s };
 }
@@ -3354,7 +3380,14 @@ function broadcast(op, extra = {}) {
   if (!extra.ephemeral && !extra.skipRtc) {
     sendRtcPacket(payload, { reliable: true });
   }
-  try { if (JSON.stringify(payload).length > 3800) return; } catch (e) { return; }
+  try {
+    if (JSON.stringify(payload).length > 3800) {
+      if (!extra.ephemeral && op?.kind === 'moveBatch') {
+        sendLiveBroadcast({ ...payload, op: { kind: 'syncHint', layer: op.layer } });
+      }
+      return;
+    }
+  } catch (e) { return; }
   sendLiveBroadcast(payload);
 }
 function baseRevFor(op) {
@@ -3375,7 +3408,7 @@ async function runCommitOp(op, attempts = 3) {
     if (pendingCommits <= 1 && !styleDraft) loadAgain = true;
     return null;
   }
-  if (pendingCommits <= 1 && !gesture && !styleDraft) {
+  if (pendingCommits <= 1 && !batchCommitDepth && !gesture && !styleDraft) {
     adopt(data);
   } else {
     if (data.role) M.role = data.role;
@@ -4487,12 +4520,37 @@ function isLocalDraggingId(id) {
   return Boolean(gesture.items?.some((it) => it && it.id === id));
 }
 
+function finishRemoteMoveEntry(t, snapToTarget = false) {
+  if (!t) return;
+  const found = findObj(t.layer, t.id);
+  const el = (t.el && t.el.isConnected) ? t.el : (mount?.querySelector(`.map-hit[data-id="${CSS.escape(t.id)}"]`) || null);
+  if (el) el.classList.remove('is-remote-moving');
+  if (!found) return;
+  const finalX = snapToTarget ? t.targetX : t.curX;
+  const finalY = snapToTarget ? t.targetY : t.curY;
+  if (t.isPointGeom) {
+    if (snapToTarget && Array.isArray(t.finalPoints)) {
+      found.obj.points = t.finalPoints;
+      syncPolyBounds(found.obj);
+    } else if (t.basePoints) {
+      shiftStroke(found.obj, t.basePoints, finalX - t.baseX, finalY - t.baseY);
+    }
+    paintPointsEl(found.obj, found.kind);
+  } else {
+    found.obj.x = finalX;
+    found.obj.y = finalY;
+    positionHit(t.id, found.obj, found.kind);
+  }
+}
+
 function cancelRemoteMove(layer, id) {
   if (!id) return;
-  if (layer) remoteMoveTargets.delete(`${layer}::${id}`);
-  else {
-    remoteMoveTargets.delete(`play::${id}`);
-    remoteMoveTargets.delete(`map::${id}`);
+  const keys = layer ? [`${layer}::${id}`] : [`play::${id}`, `map::${id}`];
+  for (const k of keys) {
+    const t = remoteMoveTargets.get(k);
+    if (!t) continue;
+    remoteMoveTargets.delete(k);
+    finishRemoteMoveEntry(t, false);
   }
 }
 
@@ -4512,9 +4570,12 @@ function stepLiveAnim(nowMs) {
     let selTouched = false;
     const selSet = new Set([M.selectedId, ...(M.sel || [])].filter(Boolean));
     let playMoved = false;
+    const groups = new Map();
     for (const [key, t] of [...remoteMoveTargets.entries()]) {
       if (isLocalDraggingId(t.id) || nowMs - t.updatedAt > 9000) {
         remoteMoveTargets.delete(key);
+        if (t.el) t.el.classList.remove('is-remote-moving');
+        if (!isLocalDraggingId(t.id)) finishRemoteMoveEntry(t, false);
         continue;
       }
       const found = findObj(t.layer, t.id);
@@ -4522,21 +4583,46 @@ function stepLiveAnim(nowMs) {
         remoteMoveTargets.delete(key);
         continue;
       }
-      const dx = t.targetX - t.curX;
-      const dy = t.targetY - t.curY;
-      if (Math.hypot(dx, dy) < 0.35) {
-        t.curX = t.targetX;
-        t.curY = t.targetY;
-        remoteMoveTargets.delete(key);
-      } else {
-        t.curX += dx * alpha;
-        t.curY += dy * alpha;
+      const gk = t.groupKey || key;
+      let grp = groups.get(gk);
+      if (!grp) {
+        grp = { maxDist: 0, entries: [] };
+        groups.set(gk, grp);
       }
-      found.obj.x = t.curX;
-      found.obj.y = t.curY;
-      positionHit(t.id, found.obj, found.kind);
-      if (t.layer === 'play') playMoved = true;
-      if (selSet.has(t.id)) selTouched = true;
+      const dist = Math.hypot(t.targetX - t.curX, t.targetY - t.curY);
+      if (dist > grp.maxDist) grp.maxDist = dist;
+      grp.entries.push({ key, t, found });
+    }
+    for (const grp of groups.values()) {
+      const done = grp.maxDist < 0.35;
+      for (const { key, t, found } of grp.entries) {
+        if (done) {
+          t.curX = t.targetX;
+          t.curY = t.targetY;
+          remoteMoveTargets.delete(key);
+          finishRemoteMoveEntry(t, true);
+        } else {
+          t.curX += (t.targetX - t.curX) * alpha;
+          t.curY += (t.targetY - t.curY) * alpha;
+          const offX = t.curX - t.baseX;
+          const offY = t.curY - t.baseY;
+          if (t.isPointGeom && t.basePoints) {
+            shiftStroke(found.obj, t.basePoints, offX, offY);
+          } else {
+            found.obj.x = t.curX;
+            found.obj.y = t.curY;
+          }
+          if (!t.el || !t.el.isConnected) {
+            t.el = mount?.querySelector(`.map-hit[data-id="${CSS.escape(t.id)}"]`) || null;
+          }
+          if (t.el) {
+            t.el.classList.add('is-remote-moving');
+            t.el.style.transform = `translate3d(${offX}px, ${offY}px, 0) rotate(${t.baseRot}deg)`;
+          }
+        }
+        if (t.layer === 'play') playMoved = true;
+        if (selSet.has(t.id)) selTouched = true;
+      }
     }
     if (playMoved && fowModeNow() === 'dynamic') {
       renderFowAndVisibility({ stampExplored: true });
@@ -4579,35 +4665,66 @@ function stepLiveAnim(nowMs) {
   }
 }
 
-function enqueueRemoteMove(layer, id, x, y, seq = 0, { snapImmediate = false } = {}) {
+function enqueueRemoteMove(layer, id, x, y, seq = 0, { snapImmediate = false, groupKey = '', finalPoints = null } = {}) {
   if (!id || layer === 'gm') return false;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
   if (isLocalDraggingId(id)) return false;
   const found = findObj(layer, id);
-  if (!found || hasPointGeom(found.obj, found.kind)) return false;
+  if (!found) return false;
+  const isPointGeom = hasPointGeom(found.obj, found.kind);
   const curSeq = found.obj.seq || 0;
   if (seq > 0 && seq < curSeq) return false;
   if (seq > curSeq) found.obj.seq = seq;
   const key = `${layer}::${id}`;
   const existing = remoteMoveTargets.get(key);
-  const startX = existing ? existing.curX : nnum(found.obj.x);
-  const startY = existing ? existing.curY : nnum(found.obj.y);
+  const curBox = isPointGeom ? boxOf(found.obj, found.kind) : null;
+  const startX = existing ? existing.curX : (isPointGeom ? curBox.x : nnum(found.obj.x));
+  const startY = existing ? existing.curY : (isPointGeom ? curBox.y : nnum(found.obj.y));
   const dist = Math.hypot(x - startX, y - startY);
-  if (snapImmediate || dist < 0.35 || dist > 2400) {
-    remoteMoveTargets.delete(key);
-    found.obj.x = x;
-    found.obj.y = y;
-    positionHit(id, found.obj, found.kind);
+  if (snapImmediate || (!groupKey && dist < 0.35) || dist > 2400) {
+    if (existing) {
+      remoteMoveTargets.delete(key);
+      if (existing.el) existing.el.classList.remove('is-remote-moving');
+    }
+    if (isPointGeom) {
+      if (Array.isArray(finalPoints)) {
+        found.obj.points = finalPoints;
+        syncPolyBounds(found.obj);
+      } else if (found.obj.points?.length) {
+        const dx = x - curBox.x;
+        const dy = y - curBox.y;
+        shiftStroke(found.obj, found.obj.points, dx, dy);
+      }
+      paintPointsEl(found.obj, found.kind);
+    } else {
+      found.obj.x = x;
+      found.obj.y = y;
+      positionHit(id, found.obj, found.kind);
+    }
     return true;
   }
+  const el = (existing?.el && existing.el.isConnected)
+    ? existing.el
+    : (mount?.querySelector(`.map-hit[data-id="${CSS.escape(id)}"]`) || null);
+  const baseX = existing ? existing.baseX : startX;
+  const baseY = existing ? existing.baseY : startY;
+  const basePoints = existing ? existing.basePoints : (isPointGeom ? copyPts(found.obj.points) : null);
   remoteMoveTargets.set(key, {
     id,
     layer,
     kind: found.kind,
+    isPointGeom,
+    el,
+    baseRot: nnum(found.obj.rot),
+    baseX,
+    baseY,
+    basePoints,
+    finalPoints: Array.isArray(finalPoints) ? finalPoints : null,
     curX: startX,
     curY: startY,
     targetX: x,
     targetY: y,
+    groupKey: String(groupKey || ''),
     seq: found.obj.seq || 0,
     updatedAt: performance.now()
   });
@@ -4621,13 +4738,14 @@ function applyIncomingMoveOp(op) {
   const list = Array.isArray(op.items) && op.items.length
     ? op.items
     : (op.id ? [op] : []);
+  const gk = list.length > 1 ? String(op.batchId || op.ownerKey || op.key || 'grp') : '';
   for (const it of list) {
     if (!it || !it.id || it.layer === 'gm') continue;
-    enqueueRemoteMove(it.layer || 'play', it.id, Number(it.x), Number(it.y), Number(it.seq) || 0);
+    enqueueRemoteMove(it.layer || 'play', it.id, Number(it.x), Number(it.y), Number(it.seq) || 0, { groupKey: gk });
   }
 }
 
-function emitOwnMoveLive(items, { clear = false, immediate = false } = {}) {
+function emitOwnMoveLive(items, { clear = false, immediate = false, batchId = '' } = {}) {
   if (M.offline || !M.campId || !M.mapId) return;
   if (clear) {
     if (ownMoveEphemeralSent) {
@@ -4636,7 +4754,7 @@ function emitOwnMoveLive(items, { clear = false, immediate = false } = {}) {
     }
     return;
   }
-  const clean = (Array.isArray(items) ? items : []).filter((it) => it && it.id && it.layer !== 'gm').slice(0, 40);
+  const clean = (Array.isArray(items) ? items : []).filter((it) => it && it.id && it.layer !== 'gm').slice(0, 80);
   if (!clean.length) return;
   const now = Date.now();
   const payload = clean.length === 1
@@ -4654,6 +4772,7 @@ function emitOwnMoveLive(items, { clear = false, immediate = false } = {}) {
     : {
         kind: 'move',
         ownerKey: LIVE_TAB_ID,
+        batchId: batchId || LIVE_TAB_ID,
         user: rulerUserLabel(),
         layer: clean[0].layer,
         items: clean
@@ -5008,6 +5127,10 @@ function syncMask() {
   const inv = M.cam.s ? String(1 / M.cam.s) : '1';
   mask.style.setProperty('--inv', inv);
   group.style.setProperty('--inv', inv);
+  if (gesture?.type === 'drag' && gesture.visualActive) return;
+  mask.classList.remove('is-dragging');
+  group.classList.remove('is-dragging');
+  group.style.transform = '';
   const hits = selectionHits().filter((h) => findObj(M.layer, h.obj.id) && (h.kind !== 'token' || canControlToken(h.obj)));
   const rawHit = hits.length === 1 && findObj(M.layer, M.selectedId) ? selected() : null;
   const hit = rawHit && (rawHit.kind !== 'token' || canControlToken(rawHit.obj)) ? rawHit : null;
@@ -5575,6 +5698,116 @@ function centerOn(x, y) {
   M.cam.y = box.height / 2 - y * M.cam.s;
   applyCam();
 }
+function cancelDragFrame() {
+  if (dragRaf) {
+    cancelAnimationFrame(dragRaf);
+    dragRaf = 0;
+  }
+}
+function clearDragVisual(g) {
+  if (!g) return;
+  const list = g.items || [];
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    if (it?.el) {
+      it.el.classList.remove('is-dragging');
+      it.el.style.transform = `rotate(${nnum(it.baseRot)}deg)`;
+    }
+  }
+  if (g.overlayEl) {
+    g.overlayEl.classList.remove('is-dragging');
+    g.overlayEl.style.transform = list.length === 1 ? `rotate(${nnum(g.overlayRot)}deg)` : '';
+  }
+  g.visualActive = false;
+}
+function applyDragVisual(g, dx, dy) {
+  if (!g || g.type !== 'drag') return;
+  const list = g.items || [];
+  if (!list.length) return;
+  if (!g.visualActive) {
+    g.visualActive = true;
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      cancelRemoteMove(it.layer, it.id);
+      if (!it.el || !it.el.isConnected) {
+        it.el = mount?.querySelector(`.map-hit[data-id="${CSS.escape(it.id)}"]`) || null;
+      }
+      if (it.el) it.el.classList.add('is-dragging');
+    }
+    if (!g.overlayEl || !g.overlayEl.isConnected) {
+      g.overlayEl = list.length > 1 ? $('mapGroup') : $('mapMask');
+    }
+    if (g.overlayEl) g.overlayEl.classList.add('is-dragging');
+  }
+  g.dx = dx;
+  g.dy = dy;
+  const liveItems = [];
+  let primaryHit = null;
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    if (!it.el || !it.el.isConnected) {
+      it.el = mount?.querySelector(`.map-hit[data-id="${CSS.escape(it.id)}"]`) || null;
+      if (it.el) it.el.classList.add('is-dragging');
+    }
+    if (it.el) {
+      it.el.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${it.baseRot}deg)`;
+    }
+    const f = findObj(it.layer, it.id);
+    if (!f) continue;
+    if (i === 0 || it.id === g.id) primaryHit = f;
+    if (hasPointGeom(f.obj, f.kind) && it.points0) {
+      shiftStroke(f.obj, it.points0, dx, dy);
+      if (g.moved && it.layer !== 'gm') {
+        f.obj.seq = (f.obj.seq || 0) + 1;
+        liveItems.push({
+          id: it.id,
+          layer: it.layer,
+          kind: f.kind,
+          x: Math.round((it.baseBox.x + dx) * 10) / 10,
+          y: Math.round((it.baseBox.y + dy) * 10) / 10,
+          seq: f.obj.seq
+        });
+      }
+    } else {
+      f.obj.x = it.origin.x + dx;
+      f.obj.y = it.origin.y + dy;
+      if (g.moved && it.layer !== 'gm') {
+        f.obj.seq = (f.obj.seq || 0) + 1;
+        liveItems.push({
+          id: it.id,
+          layer: it.layer,
+          kind: f.kind,
+          x: Math.round(f.obj.x * 10) / 10,
+          y: Math.round(f.obj.y * 10) / 10,
+          seq: f.obj.seq
+        });
+      }
+    }
+  }
+  if (g.overlayEl) {
+    g.overlayEl.style.transform = list.length === 1
+      ? `translate3d(${dx}px, ${dy}px, 0) rotate(${g.overlayRot}deg)`
+      : `translate3d(${dx}px, ${dy}px, 0)`;
+  }
+  if (list.length === 1 && primaryHit && primaryHit.kind === 'token' && g.popEl && !g.popEl.hidden) {
+    anchorPop(g.popEl, primaryHit);
+  }
+  if (fowModeNow() === 'dynamic' && g.layer === 'play' && (g.hasVisionItem || !canControl())) {
+    renderFowAndVisibility({ stampExplored: true });
+  }
+  if (g.moved && liveItems.length) {
+    emitOwnMoveLive(liveItems, { batchId: g.batchId });
+  }
+}
+function flushDragFrame() {
+  dragRaf = 0;
+  if (!gesture || gesture.type !== 'drag' || !gesture.moved) return;
+  applyDragVisual(gesture, gesture.targetDx || 0, gesture.targetDy || 0);
+}
+function scheduleDragFrame() {
+  if (dragRaf) return;
+  dragRaf = requestAnimationFrame(flushDragFrame);
+}
 function armHold(e, world) {
   clearHold();
   M.holdPinged = false;
@@ -5583,6 +5816,10 @@ function armHold(e, world) {
   holdStartScreen = { x: e.clientX, y: e.clientY };
   holdTimer = setTimeout(() => {
     M.holdPinged = true;
+    if (gesture?.type === 'drag') {
+      cancelDragFrame();
+      clearDragVisual(gesture);
+    }
     gesture = null;
     const band = $('mapBand');
     if (band) band.hidden = true;
@@ -5592,7 +5829,8 @@ function armHold(e, world) {
 }
 
 function startSingle(e) {
-  const world = eventToWorld(e);
+  const rect = stageBox();
+  const world = eventToWorld(e, rect);
   M.pointer = world;
   M.stageFocused = true;
   if (M.tool === 'ping') {
@@ -5686,12 +5924,17 @@ function startSingle(e) {
       const items = M.sel.map((id) => {
         const h = findObj(found.layer, id);
         if (!h || (h.kind === 'token' && !canControlToken(h.obj))) return null;
+        cancelRemoteMove(h.layer, h.obj.id);
         return {
           id: h.obj.id,
           kind: h.kind,
           layer: h.layer,
-          origin: { x: h.obj.x, y: h.obj.y },
+          el: mount?.querySelector(`.map-hit[data-id="${CSS.escape(h.obj.id)}"]`) || null,
+          baseRot: nnum(h.obj.rot),
+          baseBox: boxOf(h.obj, h.kind),
+          origin: { x: nnum(h.obj.x), y: nnum(h.obj.y) },
           points0: hasPointGeom(h.obj, h.kind) ? copyPts(h.obj.points) : null,
+          hasVision: h.kind === 'token' && Boolean(h.obj.vision?.on),
           before: cloneJson(h.obj)
         };
       }).filter(Boolean);
@@ -5701,10 +5944,21 @@ function startSingle(e) {
         kind: found.kind,
         layer: found.layer,
         start: world,
-        origin: { x: found.obj.x, y: found.obj.y },
+        stageRect: rect,
+        origin: { x: nnum(found.obj.x), y: nnum(found.obj.y) },
         points0: hasPointGeom(found.obj, found.kind) ? copyPts(found.obj.points) : null,
         before: cloneJson(found.obj),
         items,
+        hasVisionItem: items.some((it) => it.hasVision),
+        overlayEl: null,
+        overlayRot: items.length === 1 ? nnum(found.obj.rot) : 0,
+        popEl: null,
+        batchId: newId('mv_'),
+        dx: 0,
+        dy: 0,
+        targetDx: 0,
+        targetDy: 0,
+        visualActive: false,
         clickReset: (alreadyInMulti && !found.obj.groupId) ? grpIds : null,
         moved: false,
         pointerId: e.pointerId
@@ -5716,6 +5970,8 @@ function startSingle(e) {
       syncChrome();
       syncMask();
       syncPop();
+      gesture.overlayEl = items.length > 1 ? $('mapGroup') : $('mapMask');
+      gesture.popEl = items.length === 1 ? $('mapPop') : null;
       if (canControl() && fowModeNow() === 'dynamic') renderFowAndVisibility({ stampExplored: false });
       return;
     }
@@ -5960,9 +6216,9 @@ function onPointerMove(e) {
     return;
   }
   if (!gesture || gesture.pointerId !== e.pointerId) return;
-  const world = eventToWorld(e);
+  const world = eventToWorld(e, gesture.type === 'drag' ? gesture.stageRect : null);
   M.pointer = world;
-  if (holdTimer && holdStartScreen && Math.hypot(e.clientX - holdStartScreen.x, e.clientY - holdStartScreen.y) > 10) { gesture.moved = true; clearHold(); }
+  if (gesture.type !== 'drag' && holdTimer && holdStartScreen && Math.hypot(e.clientX - holdStartScreen.x, e.clientY - holdStartScreen.y) > 10) { gesture.moved = true; clearHold(); }
   if (gesture.type === 'pan') {
     const dx = e.clientX - gesture.sx;
     const dy = e.clientY - gesture.sy;
@@ -6047,41 +6303,14 @@ function onPointerMove(e) {
   if (gesture.type === 'drag') {
     const dx = world.x - gesture.start.x;
     const dy = world.y - gesture.start.y;
-    if (Math.hypot(dx * (M.cam.s || 1), dy * (M.cam.s || 1)) > 4) gesture.moved = true;
-    const list = gesture.items?.length ? gesture.items : [{ id: gesture.id, kind: gesture.kind, layer: gesture.layer, origin: gesture.origin, points0: gesture.points0 }];
-    const liveItems = [];
-    list.forEach((it) => {
-      cancelRemoteMove(it.layer, it.id);
-      const f = findObj(it.layer, it.id);
-      if (!f) return;
-      if (hasPointGeom(f.obj, f.kind) && it.points0) {
-        shiftStroke(f.obj, it.points0, dx, dy);
-        paintPointsEl(f.obj, f.kind);
-      } else {
-        f.obj.x = it.origin.x + dx;
-        f.obj.y = it.origin.y + dy;
-        positionHit(it.id, f.obj, f.kind);
-        if (gesture.moved && it.layer !== 'gm') {
-          f.obj.seq = (f.obj.seq || 0) + 1;
-          liveItems.push({
-            id: it.id,
-            layer: it.layer,
-            kind: f.kind,
-            x: Math.round(f.obj.x * 10) / 10,
-            y: Math.round(f.obj.y * 10) / 10,
-            seq: f.obj.seq
-          });
-        }
-      }
-    });
-    syncMask();
-    syncPop();
-    if (fowModeNow() === 'dynamic' && gesture.layer === 'play') {
-      renderFowAndVisibility({ stampExplored: true });
+    if (!gesture.moved) {
+      if (Math.hypot(dx * (M.cam.s || 1), dy * (M.cam.s || 1)) <= 3) return;
+      gesture.moved = true;
+      clearHold();
     }
-    if (gesture.moved && liveItems.length) {
-      emitOwnMoveLive(liveItems);
-    }
+    gesture.targetDx = dx;
+    gesture.targetDy = dy;
+    scheduleDragFrame();
     return;
   }
   if (gesture.type === 'paint') {
@@ -6388,42 +6617,57 @@ function finishPointer(e) {
     else if (M.place.kind === 'marker') placeToken('', M.place.label || 'X', world);
     else if (M.place.kind === 'image') placeImage(world);
   } else if (g.type === 'drag') {
+    cancelDragFrame();
+    clearDragVisual(g);
     const found = findObj(g.layer, g.id);
-    const list = g.items?.length ? g.items : (found ? [{ id: g.id, kind: g.kind, layer: g.layer, origin: g.origin, points0: g.points0, before: g.before }] : []);
+    const list = g.items?.length ? g.items : (found ? [{ id: g.id, kind: g.kind, layer: g.layer, origin: g.origin, baseBox: boxOf(found.obj, found.kind), points0: g.points0, before: g.before }] : []);
+    const hasPtr = e && e.type !== 'pointercancel' && Number.isFinite(e.clientX) && Number.isFinite(e.clientY);
+    const endWorld = hasPtr ? eventToWorld(e, g.stageRect) : null;
+    const rawDx = endWorld ? (endWorld.x - g.start.x) : nnum(g.targetDx);
+    const rawDy = endWorld ? (endWorld.y - g.start.y) : nnum(g.targetDy);
     if (found && g.moved && list.length > 1) {
-      const free = e.altKey || !M.scene?.settings?.gridOn;
+      const free = Boolean(e?.altKey) || !M.scene?.settings?.gridOn;
+      const pIt = list.find((it) => it.id === g.id) || list[0];
       let adjX = 0;
       let adjY = 0;
       if (!free) {
-        if (hasPointGeom(found.obj, found.kind) && found.obj.points?.length) {
-          const pb = pointBounds(found.obj.points);
+        if (hasPointGeom(found.obj, found.kind) && pIt?.points0?.length) {
+          const shiftedPts = pIt.points0.map((p) => [p[0] + rawDx, p[1] + rawDy]);
+          const pb = pointBounds(shiftedPts);
           adjX = Math.round(pb.minX / CELL) * CELL - pb.minX;
           adjY = Math.round(pb.minY / CELL) * CELL - pb.minY;
         } else {
-          const pLive = boxOf(found.obj, found.kind);
+          const baseB = pIt?.baseBox || boxOf(found.obj, found.kind);
+          const pLive = { x: baseB.x + rawDx, y: baseB.y + rawDy, w: baseB.w, h: baseB.h };
           const pSnap = snapPos(pLive, false);
           adjX = pSnap.x - pLive.x;
           adjY = pSnap.y - pLive.y;
         }
       }
+      const finalDx = rawDx + adjX;
+      const finalDy = rawDy + adjY;
       const undos = [];
-      const ops = [];
+      const batchItems = [];
       list.forEach((it) => {
         const f = findObj(it.layer, it.id);
         if (!f) return;
-        if (hasPointGeom(f.obj, f.kind) && f.obj.points) {
-          if (adjX || adjY) shiftStroke(f.obj, f.obj.points, adjX, adjY);
+        if (hasPointGeom(f.obj, f.kind) && it.points0) {
+          shiftStroke(f.obj, it.points0, finalDx, finalDy);
           f.obj.seq = (f.obj.seq || 0) + 1;
           paintPointsEl(f.obj, f.kind);
           const box = boxOf(f.obj, f.kind);
-          ops.push({ kind: 'resize', layer: it.layer, id: it.id, x: box.x, y: box.y, w: box.w, h: box.h, points: f.obj.points, seq: f.obj.seq });
+          batchItems.push({ id: it.id, x: box.x, y: box.y, w: box.w, h: box.h, points: f.obj.points, seq: f.obj.seq });
         } else {
-          f.obj.x = nnum(f.obj.x) + adjX;
-          f.obj.y = nnum(f.obj.y) + adjY;
+          if (f.kind === 'token' && !f.obj.w && it.baseBox) {
+            writeBox(f.obj, 'token', { x: it.baseBox.x + finalDx, y: it.baseBox.y + finalDy, w: it.baseBox.w, h: it.baseBox.h });
+          } else {
+            f.obj.x = nnum(it.origin?.x, f.obj.x) + finalDx;
+            f.obj.y = nnum(it.origin?.y, f.obj.y) + finalDy;
+          }
           f.obj.seq = (f.obj.seq || 0) + 1;
           positionHit(f.obj.id, f.obj, f.kind);
           const box = boxOf(f.obj, f.kind);
-          ops.push({ kind: 'resize', layer: it.layer, id: it.id, x: f.obj.x, y: f.obj.y, w: f.obj.w || box.w, h: f.obj.h || box.h, seq: f.obj.seq });
+          batchItems.push({ id: it.id, x: f.obj.x, y: f.obj.y, w: f.obj.w || box.w, h: f.obj.h || box.h, seq: f.obj.seq });
         }
         if (it.before) undos.push({ layer: it.layer, id: it.id, kind: it.kind, obj: it.before });
       });
@@ -6431,14 +6675,23 @@ function finishPointer(e) {
       syncPop();
       if (fowModeNow() === 'dynamic' && g.layer === 'play') renderFowAndVisibility({ stampExplored: true });
       if (undos.length) pushUndo(undos);
-      commitSequential(ops);
+      if (batchItems.length <= 200) {
+        commit({ kind: 'moveBatch', layer: g.layer, items: batchItems });
+      } else {
+        const chunks = [];
+        for (let i = 0; i < batchItems.length; i += 200) {
+          chunks.push({ kind: 'moveBatch', layer: g.layer, items: batchItems.slice(i, i + 200) });
+        }
+        commitSequential(chunks);
+      }
     } else if (found && g.moved && hasPointGeom(found.obj, found.kind) && g.points0) {
-      const free = e.altKey || !M.scene?.settings?.gridOn;
+      const free = Boolean(e?.altKey) || !M.scene?.settings?.gridOn;
+      shiftStroke(found.obj, g.points0, rawDx, rawDy);
       if (!free && found.obj.points?.length) {
         const pb = pointBounds(found.obj.points);
         const sx = Math.round(pb.minX / CELL) * CELL;
         const sy = Math.round(pb.minY / CELL) * CELL;
-        shiftStroke(found.obj, found.obj.points, sx - pb.minX, sy - pb.minY);
+        shiftStroke(found.obj, g.points0, rawDx + (sx - pb.minX), rawDy + (sy - pb.minY));
       }
       found.obj.seq = (found.obj.seq || 0) + 1;
       paintPointsEl(found.obj, found.kind);
@@ -6447,7 +6700,9 @@ function finishPointer(e) {
       const box = boxOf(found.obj, found.kind);
       commit({ kind: 'resize', layer: g.layer, id: g.id, x: box.x, y: box.y, w: box.w, h: box.h, points: found.obj.points, seq: found.obj.seq });
     } else if (found && g.moved) {
-      const box = snapPos(boxOf(found.obj, found.kind), e.altKey || !M.scene?.settings?.gridOn);
+      const pIt = list[0];
+      const baseB = pIt?.baseBox || boxOf(found.obj, found.kind);
+      const box = snapPos({ x: baseB.x + rawDx, y: baseB.y + rawDy, w: baseB.w, h: baseB.h }, Boolean(e?.altKey) || !M.scene?.settings?.gridOn);
       writeBox(found.obj, found.kind, box);
       found.obj.seq = (found.obj.seq || 0) + 1;
       positionHit(found.obj.id, found.obj, found.kind);
@@ -6594,6 +6849,7 @@ function finishPointer(e) {
       fillSide();
     }
   }
+  if (barsRefreshQueued) { barsRefreshQueued = false; refreshBars(); }
   if (reloadQueued && !holdLoads) { reloadQueued = false; reload({ quiet: true }); }
   if (barsRefreshQueued) { barsRefreshQueued = false; refreshBars(); }
   syncMask();
@@ -7033,7 +7289,7 @@ function onClick(e) {
     const bag = layerDoc(layer);
     const otherZs = ['tokens', 'shapes', 'images', 'texts', 'strokes']
       .flatMap((k) => (bag?.[k] || []).filter((o) => o && !targetSet.has(o.id)).map((o) => toInt(o?.z, 0)));
-    const ops = [];
+    const items = [];
     if (act === 'z-front') {
       let baseZ = otherZs.length ? Math.max(0, ...otherZs) : 0;
       targets.forEach(({ h }) => {
@@ -7041,7 +7297,7 @@ function onClick(e) {
         h.obj.z = baseZ;
         h.obj.seq = (h.obj.seq || 0) + 1;
         const bx = boxOf(h.obj, h.kind);
-        ops.push({ kind: 'resize', layer: h.layer, id: h.obj.id, x: h.obj.x ?? bx.x, y: h.obj.y ?? bx.y, w: h.obj.w || bx.w, h: h.obj.h || bx.h, z: h.obj.z, seq: h.obj.seq });
+        items.push({ id: h.obj.id, x: h.obj.x ?? bx.x, y: h.obj.y ?? bx.y, w: h.obj.w || bx.w, h: h.obj.h || bx.h, z: h.obj.z, seq: h.obj.seq });
       });
     } else {
       const minZ = otherZs.length ? Math.min(0, ...otherZs) : 0;
@@ -7050,14 +7306,15 @@ function onClick(e) {
         h.obj.z = baseZ++;
         h.obj.seq = (h.obj.seq || 0) + 1;
         const bx = boxOf(h.obj, h.kind);
-        ops.push({ kind: 'resize', layer: h.layer, id: h.obj.id, x: h.obj.x ?? bx.x, y: h.obj.y ?? bx.y, w: h.obj.w || bx.w, h: h.obj.h || bx.h, z: h.obj.z, seq: h.obj.seq });
+        items.push({ id: h.obj.id, x: h.obj.x ?? bx.x, y: h.obj.y ?? bx.y, w: h.obj.w || bx.w, h: h.obj.h || bx.h, z: h.obj.z, seq: h.obj.seq });
       });
     }
     $('mapMenu').hidden = true;
     M.menuAt = null;
     fillWorld();
     fillGear();
-    commitSequential(ops);
+    if (items.length === 1) commit({ kind: 'resize', layer, ...items[0] });
+    else if (items.length > 1) commit({ kind: 'moveBatch', layer, items });
     return;
   }
   if (act === 'tool') {
@@ -7885,20 +8142,27 @@ function arrowStep() {
   const dx = (arrowNav.keys.has('ArrowRight') ? CELL : 0) - (arrowNav.keys.has('ArrowLeft') ? CELL : 0);
   const dy = (arrowNav.keys.has('ArrowDown') ? CELL : 0) - (arrowNav.keys.has('ArrowUp') ? CELL : 0);
   if (!dx && !dy) return;
-  let primary = null;
-  let count = 0;
+  const liveItems = [];
   arrowNav.hits.forEach((it) => {
     const f = findObj(it.layer, it.id);
     if (!f) return;
-    count += 1;
-    if (!primary) primary = f;
+    cancelRemoteMove(it.layer, it.id);
     if (hasPointGeom(f.obj, f.kind) && f.obj.points?.length) {
       shiftStroke(f.obj, f.obj.points, dx, dy);
       paintPointsEl(f.obj, f.kind);
+      if (it.layer !== 'gm') {
+        f.obj.seq = (f.obj.seq || 0) + 1;
+        const b = boxOf(f.obj, f.kind);
+        liveItems.push({ id: it.id, layer: it.layer, kind: f.kind, x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10, seq: f.obj.seq });
+      }
     } else {
       f.obj.x = nnum(f.obj.x) + dx;
       f.obj.y = nnum(f.obj.y) + dy;
       positionHit(f.obj.id, f.obj, f.kind);
+      if (it.layer !== 'gm') {
+        f.obj.seq = (f.obj.seq || 0) + 1;
+        liveItems.push({ id: it.id, layer: it.layer, kind: f.kind, x: Math.round(f.obj.x * 10) / 10, y: Math.round(f.obj.y * 10) / 10, seq: f.obj.seq });
+      }
     }
     arrowNav.moved = true;
   });
@@ -7907,11 +8171,9 @@ function arrowStep() {
   if (fowModeNow() === 'dynamic' && M.layer === 'play') {
     renderFowAndVisibility({ stampExplored: true });
   }
-  const now = Date.now();
-  if (arrowNav.moved && primary && count === 1 && !hasPointGeom(primary.obj, primary.kind) && now - moveSendAt > 50) {
-    moveSendAt = now;
-    primary.obj.seq = (primary.obj.seq || 0) + 1;
-    broadcast({ kind: 'move', layer: primary.layer, id: primary.obj.id, x: primary.obj.x, y: primary.obj.y, seq: primary.obj.seq }, { ephemeral: true });
+  if (arrowNav.moved && liveItems.length) {
+    if (!arrowNav.batchId) arrowNav.batchId = newId('mv_');
+    emitOwnMoveLive(liveItems, { batchId: arrowNav.batchId });
   }
 }
 function flushArrowNav() {
@@ -7921,20 +8183,30 @@ function flushArrowNav() {
   if (nav.delayTimer) clearTimeout(nav.delayTimer);
   if (nav.intervalTimer) clearInterval(nav.intervalTimer);
   if (!nav.moved) return;
-  const ops = [];
+  const byLayer = new Map();
   nav.hits.forEach((it) => {
     const f = findObj(it.layer, it.id);
     if (!f) return;
     f.obj.seq = (f.obj.seq || 0) + 1;
     const box = boxOf(f.obj, f.kind);
+    if (f.kind === 'token' && !f.obj.w) writeBox(f.obj, 'token', box);
+    const list = byLayer.get(f.layer) || [];
     if (hasPointGeom(f.obj, f.kind)) {
-      ops.push({ kind: 'resize', layer: f.layer, id: f.obj.id, x: box.x, y: box.y, w: box.w, h: box.h, points: f.obj.points, seq: f.obj.seq });
+      list.push({ id: f.obj.id, x: box.x, y: box.y, w: box.w, h: box.h, points: f.obj.points, seq: f.obj.seq });
     } else {
-      ops.push({ kind: 'resize', layer: f.layer, id: f.obj.id, x: f.obj.x, y: f.obj.y, w: f.obj.w || box.w, h: f.obj.h || box.h, seq: f.obj.seq });
+      list.push({ id: f.obj.id, x: f.obj.x, y: f.obj.y, w: f.obj.w || box.w, h: f.obj.h || box.h, seq: f.obj.seq });
     }
+    byLayer.set(f.layer, list);
   });
   if (nav.beforeList?.length) pushUndo(nav.beforeList);
-  if (ops.length) commitSequential(ops);
+  const ops = [];
+  for (const [layer, items] of byLayer.entries()) {
+    if (items.length === 1) ops.push({ kind: 'resize', layer, ...items[0] });
+    else if (items.length > 1) ops.push({ kind: 'moveBatch', layer, items });
+  }
+  if (ops.length === 1) commit(ops[0]);
+  else if (ops.length > 1) commitSequential(ops);
+  emitOwnMoveLive(null, { clear: true });
 }
 function syncShiftPreview(shiftOn, altOn = M.altDown) {
   M.shiftDown = Boolean(shiftOn);
@@ -8247,6 +8519,61 @@ function applyIncrementalMapOp(op, rev, senderKey) {
     advanceSceneRevIfConsecutive(layer, rev);
     return true;
   }
+  if (op.kind === 'moveBatch' && Array.isArray(op.items)) {
+    const gk = `mb_${senderKey || 'net'}_${rev || Date.now()}`;
+    const selSet = new Set([M.selectedId, ...(M.sel || [])].filter(Boolean));
+    let selTouched = false;
+    let zChanged = false;
+    let missing = false;
+    for (const it of op.items) {
+      if (!it || !it.id) continue;
+      const found = findObj(layer, it.id);
+      if (!found) { missing = true; continue; }
+      if (isLocalDraggingId(it.id)) continue;
+      const seq = toInt(it.seq, 0);
+      if (seq > 0 && seq < (found.obj.seq || 0)) continue;
+      if (seq > 0) found.obj.seq = seq;
+      const prevW = found.obj.w;
+      const prevH = found.obj.h;
+      const prevRot = found.obj.rot;
+      if (Number.isFinite(Number(it.w)) && Number(it.w) > 0) found.obj.w = Number(it.w);
+      if (Number.isFinite(Number(it.h)) && Number(it.h) > 0) found.obj.h = Number(it.h);
+      if (it.rot !== undefined && Number.isFinite(Number(it.rot))) found.obj.rot = Number(it.rot);
+      if (it.z !== undefined && Number.isFinite(Number(it.z)) && toInt(found.obj.z, 0) !== toInt(it.z, 0)) {
+        found.obj.z = toInt(it.z, 0);
+        zChanged = true;
+      }
+      const geomChanged = prevW !== found.obj.w || prevH !== found.obj.h || prevRot !== found.obj.rot;
+      if (geomChanged) {
+        cancelRemoteMove(layer, it.id);
+        if (!hasPointGeom(found.obj, found.kind)) positionHit(it.id, found.obj, found.kind);
+      }
+      if (hasPointGeom(found.obj, found.kind) && Array.isArray(it.points)) {
+        if (it.points.length && it.points.length === (found.obj.points?.length || 0)) {
+          const pb = pointBounds(it.points);
+          enqueueRemoteMove(layer, it.id, pb.minX - 8, pb.minY - 8, seq, { groupKey: gk, finalPoints: it.points });
+        } else {
+          cancelRemoteMove(layer, it.id);
+          found.obj.points = it.points;
+          syncPolyBounds(found.obj);
+          paintPointsEl(found.obj, found.kind);
+        }
+      } else if (Number.isFinite(Number(it.x)) && Number.isFinite(Number(it.y))) {
+        enqueueRemoteMove(layer, it.id, Number(it.x), Number(it.y), seq, { groupKey: gk });
+      }
+      if (selSet.has(it.id)) selTouched = true;
+    }
+    if (missing) return false;
+    if (zChanged) {
+      op.items.forEach((it) => { if (it?.id) cancelRemoteMove(layer, it.id); });
+      fillWorld();
+    } else {
+      if (layer === 'play' && fowModeNow() === 'dynamic') renderFowAndVisibility({ stampExplored: true });
+      if (selTouched) { syncMask(); syncPop(); }
+    }
+    advanceSceneRevIfConsecutive(layer, rev);
+    return true;
+  }
   if ((op.kind === 'resize' || op.kind === 'move') && op.id) {
     const found = findObj(layer, op.id);
     if (!found) return false;
@@ -8257,24 +8584,46 @@ function applyIncrementalMapOp(op, rev, senderKey) {
     const seq = toInt(op.seq, 0);
     if (seq > 0 && seq < (found.obj.seq || 0)) return true;
     if (seq > 0) found.obj.seq = seq;
+    const prevW = found.obj.w;
+    const prevH = found.obj.h;
+    const prevRot = found.obj.rot;
+    const prevZ = found.obj.z;
     if (Number.isFinite(Number(op.w)) && Number(op.w) > 0) found.obj.w = Number(op.w);
     if (Number.isFinite(Number(op.h)) && Number(op.h) > 0) found.obj.h = Number(op.h);
     if (op.rot !== undefined && Number.isFinite(Number(op.rot))) found.obj.rot = Number(op.rot);
+    if (op.z !== undefined && Number.isFinite(Number(op.z))) found.obj.z = toInt(op.z, 0);
+    const geomChanged = prevW !== found.obj.w || prevH !== found.obj.h || prevRot !== found.obj.rot;
     if (hasPointGeom(found.obj, found.kind) && Array.isArray(op.points)) {
-      found.obj.points = op.points;
-      paintPointsEl(found.obj, found.kind);
+      if (!geomChanged && op.points.length && op.points.length === (found.obj.points?.length || 0)) {
+        const pb = pointBounds(op.points);
+        enqueueRemoteMove(layer, op.id, pb.minX - 8, pb.minY - 8, seq, { finalPoints: op.points });
+      } else {
+        cancelRemoteMove(layer, op.id);
+        found.obj.points = op.points;
+        syncPolyBounds(found.obj);
+        paintPointsEl(found.obj, found.kind);
+      }
     } else if (Number.isFinite(Number(op.x)) && Number.isFinite(Number(op.y))) {
-      positionHit(op.id, found.obj, found.kind);
+      if (geomChanged) {
+        cancelRemoteMove(layer, op.id);
+        positionHit(op.id, found.obj, found.kind);
+      }
       enqueueRemoteMove(layer, op.id, Number(op.x), Number(op.y), seq);
     } else {
+      cancelRemoteMove(layer, op.id);
       positionHit(op.id, found.obj, found.kind);
     }
-    if (layer === 'play' && fowModeNow() === 'dynamic') {
-      renderFowAndVisibility({ stampExplored: true });
-    }
-    if (M.selectedId === op.id || (M.sel || []).includes(op.id)) {
-      syncMask();
-      syncPop();
+    if (prevZ !== found.obj.z) {
+      cancelRemoteMove(layer, op.id);
+      fillWorld();
+    } else {
+      if (layer === 'play' && fowModeNow() === 'dynamic') {
+        renderFowAndVisibility({ stampExplored: true });
+      }
+      if (M.selectedId === op.id || (M.sel || []).includes(op.id)) {
+        syncMask();
+        syncPop();
+      }
     }
     advanceSceneRevIfConsecutive(layer, rev);
     return true;
@@ -8384,6 +8733,19 @@ function handleLiveMapOp(msg) {
   if (applyIncrementalMapOp(msg.op, msg.rev, msg.senderTabId)) return;
   requestReload();
 }
+function relaySheetLiveOverRtc(msg) {
+  if (M.offline || !msg || msg._fromRtc || !msg.charId) return;
+  const sig = `${msg.type}:${msg.charId}:${toInt(msg.tsMs, 0)}:${JSON.stringify(msg.activeStatuses || '')}`;
+  const now = Date.now();
+  if (seenStatusRelaySigs.has(sig)) return;
+  seenStatusRelaySigs.set(sig, now);
+  if (seenStatusRelaySigs.size > 80) {
+    for (const [k, ts] of seenStatusRelaySigs.entries()) {
+      if (now - ts > 30000) seenStatusRelaySigs.delete(k);
+    }
+  }
+  sendRtcPacket({ ...msg, _fromRtc: true }, { reliable: true });
+}
 function onLive(msg) {
   if (msg?.type === 'resource_live' && msg.charId) {
     const li = (CLOUD.list || []).find((c) => c && c.id === msg.charId);
@@ -8406,14 +8768,19 @@ function onLive(msg) {
         });
       }
     }
-    if (li && Array.isArray(msg.activeStatuses)) li.activeStatuses = msg.activeStatuses;
+    if (Array.isArray(msg.activeStatuses)) {
+      if (li) li.activeStatuses = msg.activeStatuses;
+      recordLiveStatusOverride(msg.charId, msg.activeStatuses, toInt(msg.tsMs, Date.now()));
+    }
     refreshBars();
+    relaySheetLiveOverRtc(msg);
     return;
   }
   if (msg?.type === 'status_live' && msg.charId) {
-    const li = (CLOUD.list || []).find((c) => c && c.id === msg.charId);
-    if (li) li.activeStatuses = Array.isArray(msg.activeStatuses) ? msg.activeStatuses : [];
+    const statuses = Array.isArray(msg.activeStatuses) ? msg.activeStatuses : [];
+    recordLiveStatusOverride(msg.charId, statuses, toInt(msg.tsMs, Date.now()));
     refreshBars();
+    relaySheetLiveOverRtc(msg);
     return;
   }
   if (msg?.type === 'custom_icons_live') {
@@ -8467,6 +8834,7 @@ function requestReload() {
 function refreshBars() {
   if (gesture) { barsRefreshQueued = true; return; }
   if (!$('mapWorld')) return;
+  barsRefreshQueued = false;
   mount.querySelectorAll('.map-hit[data-kind="token"]').forEach((el) => {
     const found = findObj(el.dataset.layer, el.dataset.id);
     if (!found) return;
@@ -8688,7 +9056,7 @@ function bind() {
     clearDeckMarks();
     if (e.target.closest('#mapStage') || [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault();
   });
-  mount.addEventListener('pointermove', (e) => { if (e.target.closest('#mapStage')) M.pointer = eventToWorld(e); });
+  mount.addEventListener('pointermove', (e) => { if (!gesture && e.target.closest('#mapStage')) M.pointer = eventToWorld(e); });
   mount.addEventListener('drop', (e) => {
     if ([...(e.dataTransfer?.types || [])].includes('application/x-map-token')) return;
     const file = e.dataTransfer?.files?.[0];
@@ -9185,7 +9553,12 @@ function bind() {
   }, true);
   document.addEventListener('keydown', onKey);
   document.addEventListener('keyup', onKeyUp);
-  window.addEventListener('blur', () => { M.shiftDown = false; M.altDown = false; flushArrowNav(); });
+  window.addEventListener('blur', () => {
+    M.shiftDown = false;
+    M.altDown = false;
+    flushArrowNav();
+    if (gesture?.type === 'drag') finishPointer({ pointerId: gesture.pointerId, type: 'pointercancel', altKey: false });
+  });
   window.addEventListener('resize', () => { if (M.deckOpen) applyDeckHeight(); });
   offLive = onLiveMapEvent(onLive);
   armMapTimers();
@@ -9349,6 +9722,7 @@ function ensureCss() {
       if (!pkt || typeof pkt !== 'object') return;
       if (pkt.type === 'map_op') handleLiveMapOp(pkt);
       else if (pkt.type === 'map_watch_seek') handleWatchRtcSeek(pkt);
+      else if (pkt.type === 'status_live' || pkt.type === 'resource_live') onLive({ ...pkt, _fromRtc: true });
     }
   });
   if (typeof window !== 'undefined') {

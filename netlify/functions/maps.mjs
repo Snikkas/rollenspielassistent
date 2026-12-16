@@ -11,7 +11,7 @@ const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
 const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMap", "setMapLayout", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "galleryDelete", "setGalleryLayout", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
-const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "setTokenMarkers", "setTokenAura", "setTokenVision", "move", "resize", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene", "fowOp", "fowReset", "putWall", "delWall", "clearWalls"]);
+const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "setTokenMarkers", "setTokenAura", "setTokenVision", "move", "resize", "moveBatch", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene", "fowOp", "fowReset", "putWall", "delWall", "clearWalls"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
 const json = (data, status = 200) => sharedJson(data, status, MAP_METHODS);
@@ -1338,6 +1338,33 @@ async function applyBagOp(bag, op, kind, auth, index) {
     hit.obj.seq = seq;
     return null;
   }
+  if (kind === "moveBatch") {
+    const items = Array.isArray(op.items) ? op.items.slice(0, 200) : [];
+    if (!items.length) return null;
+    for (const it of items) {
+      if (!it || typeof it !== "object") continue;
+      const hit = findHit(bag, String(it.id || ""));
+      if (!hit) continue;
+      if (hit.key === "tokens" && !(await canControlTokenServer(hit.obj, index, auth))) continue;
+      const seq = int(it.seq, 0);
+      if (seq < int(hit.obj.seq, 0)) continue;
+      if (it.x !== undefined) hit.obj.x = clamp(num(it.x, hit.obj.x), -20000, 20000);
+      if (it.y !== undefined) hit.obj.y = clamp(num(it.y, hit.obj.y), -20000, 20000);
+      if (it.rot !== undefined) hit.obj.rot = clamp(Math.round(num(it.rot, 0)), -360, 360);
+      if (it.z !== undefined) hit.obj.z = clamp(int(it.z, 0), -100000, 100000);
+      if (it.w !== undefined && Number.isFinite(Number(it.w)) && Number(it.w) > 0) {
+        hit.obj.w = clamp(int(it.w, hit.obj.w || 64), 8, 8192);
+      }
+      if (it.h !== undefined && Number.isFinite(Number(it.h)) && Number(it.h) > 0) {
+        hit.obj.h = clamp(int(it.h, hit.obj.h || 64), 8, 8192);
+      }
+      if (Array.isArray(it.points) && (hit.key === "strokes" || (hit.key === "shapes" && hit.obj.kind === "polygon"))) {
+        hit.obj.points = publicStroke({ points: it.points }).points;
+      }
+      hit.obj.seq = seq;
+    }
+    return null;
+  }
   if (kind === "setTokenMarkers") {
     const tok = (bag.tokens || []).find((x) => x && x.id === String(op.id || ""));
     if (!tok) return json({ error: "Token nicht gefunden." }, 404);
@@ -1597,7 +1624,7 @@ function cleanLiveStrokePts(raw) {
   return out;
 }
 function cleanLiveMoveItems(raw) {
-  const arr = Array.isArray(raw) ? raw.slice(0, 40) : [];
+  const arr = Array.isArray(raw) ? raw.slice(0, 80) : [];
   const out = [];
   for (const it of arr) {
     if (!it || typeof it !== "object") continue;
@@ -1614,7 +1641,7 @@ function cleanLiveMoveItems(raw) {
       y: clamp(Math.round(y * 10) / 10, -20000, 20000),
       seq: int(it.seq, 0)
     };
-    if (it.kind === "stroke" || it.kind === "token" || it.kind === "prop") item.kind = it.kind;
+    if (["stroke", "token", "shape", "text", "image", "prop"].includes(it.kind)) item.kind = it.kind;
     out.push(item);
   }
   return out;

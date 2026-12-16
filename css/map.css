@@ -109,7 +109,8 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
  .map-live-svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
  .map-remote-stroke{pointer-events:none}
  .map-remote-stroke-lbl{font-family:system-ui,-apple-system,sans-serif;font-weight:800;text-anchor:middle;paint-order:stroke;stroke:rgba(15,23,42,.88);stroke-width:3px;stroke-linejoin:round;pointer-events:none;user-select:none}
- .map-hit[data-kind="token"]{will-change:left,top,transform}
+ .map-hit[data-kind="token"]{will-change:transform}
+ .map-hit.is-dragging,.map-hit.is-remote-moving,.map-mask.is-dragging,.map-group.is-dragging{will-change:transform}
  .map-mask{position:absolute;z-index:8;border:none;box-shadow:inset 0 0 0 calc(1.5px * var(--inv, 1)) var(--acc);pointer-events:none;display:none;box-sizing:border-box}
  .map-mask.on{display:block}
  .map-mask i{position:absolute;width:12px;height:12px;margin:-6px;background:#fff;border:1px solid var(--acc);border-radius:2px;pointer-events:auto;transform:scale(var(--inv, 1))}
@@ -187,7 +188,18 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
  .map-chat-log{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px;padding-bottom:8px}
  .map-chat-line{position:relative;padding:6px 8px;border-radius:8px;background:color-mix(in srgb,var(--surf) 86%,var(--bg));border:1px solid var(--bdr)}
  .map-chat-line.mine{border-color:color-mix(in srgb,var(--acc) 45%,var(--bdr))}
- .map-chat-line.dice{font-size:12px;color:var(--mut)}
+ .map-chat-line.dice{font-size:12px;color:var(--txt)}
+ .map-chat-line.dice.dice-ok{border-left:3px solid #10b981;background:color-mix(in srgb,#10b981 9%,var(--surf))}
+ .map-chat-line.dice.dice-crit{border-left:3px solid #f59e0b;background:color-mix(in srgb,#f59e0b 12%,var(--surf))}
+ .map-chat-line.dice.dice-fail{border-left:3px solid #f43f5e;background:color-mix(in srgb,#f43f5e 9%,var(--surf))}
+ .map-chat-line.dice.dice-fumble{border-left:3px solid #dc2626;background:color-mix(in srgb,#dc2626 14%,var(--surf))}
+ .map-chat-dice-body{line-height:1.45}
+ .map-chat-verdict{display:inline-block;padding:1px 6px;border-radius:6px;font-size:11px;font-weight:900;line-height:1.3;vertical-align:baseline;white-space:nowrap}
+ .map-chat-verdict.dice-ok{background:color-mix(in srgb,#10b981 22%,transparent);color:#10b981;border:1px solid color-mix(in srgb,#10b981 48%,transparent)}
+ .map-chat-verdict.dice-crit{background:color-mix(in srgb,#f59e0b 24%,transparent);color:#d97706;border:1px solid color-mix(in srgb,#f59e0b 55%,transparent)}
+ .map-chat-verdict.dice-fail{background:color-mix(in srgb,#f43f5e 20%,transparent);color:#f43f5e;border:1px solid color-mix(in srgb,#f43f5e 48%,transparent)}
+ .map-chat-verdict.dice-fumble{background:color-mix(in srgb,#dc2626 24%,transparent);color:#ef4444;border:1px solid color-mix(in srgb,#dc2626 58%,transparent)}
+ .map-chat-dice-tail{color:var(--mut);font-size:11px}
  .map-chat-line.hidden-msg{opacity:.72;background:color-mix(in srgb,var(--bg) 65%,var(--surf))}
  .map-chat-line p{margin:2px 0 0;white-space:pre-wrap;word-break:break-word}
  .map-chat-hidden{color:var(--mut);font-size:12px;font-style:italic}
@@ -426,6 +438,7 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
 /* Token miniature status & custom marker badges (top-right overlapping corner) */
 .map-tok-badges{position:absolute;top:-5px;right:-5px;z-index:5;display:flex;flex-direction:row-reverse;flex-wrap:wrap;justify-content:flex-start;align-content:flex-start;gap:2px;max-width:calc(100% + 10px);pointer-events:none}
 .map-tok-badge{position:relative;width:14px;height:14px;min-width:14px;min-height:14px;border-radius:50%;display:inline-flex;margin-right:4px;font-size:11px;line-height:1;align-items:center;justify-content:center;background:rgba(15,23,42,.92);border:1.5px solid rgba(248,250,252,.85);box-shadow:0 1px 3px rgba(0,0,0,.85);box-sizing:border-box;overflow:visible;flex:none;color:#f8fafc}
+.map-tok-badge-emoji{font-size:8.5px;line-height:1;display:block;pointer-events:none}
 .map-tok-badge.status.pos{border-color:#34d399;color:#6ee7b7}
 .map-tok-badge.status.neg{border-color:#fb7185;color:#fda4af}
 .map-tok-badge.status.ext{border-color:#fbbf24;color:#fde68a}
