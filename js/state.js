@@ -18,7 +18,15 @@ export function getSheetActiveStatuses(sheet=S){
     const st=se[def.k];
     if(st&&st.active){
       const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
-      out.push({k:def.k,stacks});
+      out.push({k:def.k,stacks,name:def.name||def.l||def.k});
+    }
+  });
+  (Array.isArray(sheet.customStatusDefs)?sheet.customStatusDefs:[]).forEach(def=>{
+    if(!def||!def.k||out.some(x=>x.k===def.k)) return;
+    const st=se[def.k];
+    if(st&&st.active){
+      const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
+      out.push({k:def.k,stacks,name:String(def.name||def.k)});
     }
   });
   return out;
@@ -1299,12 +1307,13 @@ export function syncActiveFormSnapshot(sheet=S){
 }
 
 export function makeDefaultRestActions(){
-  return { remaining:0, max:0, mode:'', pauseLimit:1, restLimit:3, usedLog:[] };
+  return { remaining:0, max:0, mode:'', pauseLimit:0, restLimit:1, usedLog:[] };
 }
 export function normRestActions(raw){
   const r=(raw&&typeof raw==='object')?raw:{};
-  const pauseLimit=Math.max(0,Math.min(20,toInt(r.pauseLimit,1)));
-  const restLimit=Math.max(0,Math.min(20,toInt(r.restLimit,3)));
+  const pauseLimit=0;
+  let restLimit=Math.max(0,Math.min(20,toInt(r.restLimit,1)));
+  if(restLimit===3 && toInt(r.pauseLimit,1)===1) restLimit=1;
   const max=Math.max(0,Math.min(50,toInt(r.max,0)));
   const remaining=Math.max(0,Math.min(50,toInt(r.remaining,0)));
   const mode=['','pause','rest','custom'].includes(String(r.mode||''))?String(r.mode||''):'';
@@ -3568,7 +3577,7 @@ export function getSavedTabForChar(charId,fallbackTab=''){
   }catch(e){warnCatch('Letzten Tab lesen',e);}
   return isValidTab(fallbackTab)?fallbackTab:'attributes';
 }
-let saveDebounceTimer=null;
+let saveDebounceTimer=null, lastPersistedSheet=null;
 export function save(fromUser=true){
   clearTimeout(saveDebounceTimer);
   saveDebounceTimer=null;
@@ -3576,7 +3585,11 @@ export function save(fromUser=true){
   try{
     syncActiveFormSnapshot(S);
     saveLastActiveTab(S.charId,S.activeTab);
-    if(!safeStorageSet(STORE_KEY,JSON.stringify(S),{toast:false})) toast('Speicherlimit erreicht – bitte kleinere Bilder nutzen oder JSON exportieren.');
+    const raw=JSON.stringify(S);
+    if(raw!==lastPersistedSheet){
+      if(!safeStorageSet(STORE_KEY,raw,{toast:false})) toast('Speicherlimit erreicht – bitte kleinere Bilder nutzen oder JSON exportieren.');
+      else lastPersistedSheet=raw;
+    }
     if(fromUser&&UI.sheetLoaded&&!UI.inLobby&&hooks.canWriteCurrentSheetToCloud?.()){
       hooks.scheduleCloudSync?.();
     }

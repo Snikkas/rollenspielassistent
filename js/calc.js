@@ -2988,13 +2988,14 @@ export const hasMlpRegenOvr=(sheet=S)=>sheet.secondary.mlpRegenOvr!==undefined&&
 export const getLpRegen=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return hasLpRegenOvr(sheet)?Math.max(0,toInt(sheet.secondary.lpRegenOvr,getLpRegenAuto(mods,sheet))):getLpRegenAuto(mods,sheet);};
 export const getMlpRegen=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return hasMlpRegenOvr(sheet)?Math.max(0,toInt(sheet.secondary.mlpRegenOvr,getMlpRegenAuto(mods,sheet))):getMlpRegenAuto(mods,sheet);};
 export function ensureRestActions(sheet = S){
-  if(!sheet || typeof sheet !== 'object') return { remaining:0, max:0, mode:'', pauseLimit:1, restLimit:3, usedLog:[] };
+  if(!sheet || typeof sheet !== 'object') return { remaining:0, max:0, mode:'', pauseLimit:0, restLimit:1, usedLog:[] };
   if(!sheet.restActions || typeof sheet.restActions !== 'object'){
-    sheet.restActions = { remaining:0, max:0, mode:'', pauseLimit:1, restLimit:3, usedLog:[] };
+    sheet.restActions = { remaining:0, max:0, mode:'', pauseLimit:0, restLimit:1, usedLog:[] };
   }
   const ra = sheet.restActions;
-  if(!Number.isFinite(Number(ra.pauseLimit))) ra.pauseLimit = 1;
-  if(!Number.isFinite(Number(ra.restLimit))) ra.restLimit = 3;
+  ra.pauseLimit = 0;
+  if(toInt(ra.restLimit,1)===3) ra.restLimit = 1;
+  if(!Number.isFinite(Number(ra.restLimit))) ra.restLimit = 1;
   if(!Number.isFinite(Number(ra.max))) ra.max = 0;
   if(!Number.isFinite(Number(ra.remaining))) ra.remaining = 0;
   if(!Array.isArray(ra.usedLog)) ra.usedLog = [];
@@ -3018,8 +3019,8 @@ export function getRestActionItems(sheet = S){
 }
 export function resetRestActionsFor(mode, customLimit = null, sheet = S){
   const ra = ensureRestActions(sheet);
-  const defLimit = mode === 'rest' ? Math.max(0, toInt(ra.restLimit, 3)) : (mode === 'pause' ? Math.max(0, toInt(ra.pauseLimit, 1)) : 0);
-  const limit = (customLimit !== null && customLimit !== undefined && String(customLimit).trim() !== '') ? Math.max(0, Math.min(50, toInt(customLimit, defLimit))) : defLimit;
+  const defLimit = mode === 'rest' ? Math.max(0, toInt(ra.restLimit, 1)) : 0;
+  const limit = mode === 'pause' ? 0 : ((customLimit !== null && customLimit !== undefined && String(customLimit).trim() !== '') ? Math.max(0, Math.min(50, toInt(customLimit, defLimit))) : defLimit);
   ra.mode = ['pause','rest','custom'].includes(mode) ? mode : '';
   ra.max = limit;
   ra.remaining = limit;
@@ -3028,6 +3029,7 @@ export function resetRestActionsFor(mode, customLimit = null, sheet = S){
 }
 export function consumeRestAction(it, kind = 'power', { force = false } = {}, sheet = S){
   const ra = ensureRestActions(sheet);
+  if(ra.mode==='pause') return { ok:false, remaining:0, max:0, blocked:'pause' };
   const nm = String(it?.name || '').trim() || (kind === 'augment' ? 'Augment' : 'Kraft');
   const hadRemaining = ra.remaining > 0;
   if(!hadRemaining && !force){
@@ -3052,7 +3054,7 @@ export function performSimpleRest(opts = {}){
   const apCap=apInfo.effMax, mapCap=mapInfo.effMax;
   if(toInt(S.secondary.apCurrent,apCap)<apCap) S.secondary.apCurrent=apCap;
   if(toInt(S.secondary.mapCurrent,mapCap)<mapCap) S.secondary.mapCurrent=mapCap;
-  if(!opts?.skipRestBudgetReset) resetRestActionsFor('pause', opts?.restActionLimit ?? null, S);
+  if(!opts?.skipRestBudgetReset) resetRestActionsFor('pause', 0, S);
   const endedAfter=hooks.tickRestEvents?.('pauseEnd')||[];
   invalidateModsCache(S);
   const ra=ensureRestActions(S);
@@ -3109,7 +3111,7 @@ export function performFullRest(opts = {}){
   }
   if(toInt(S.secondary.apCurrent,apCap)<apCap) S.secondary.apCurrent=apCap;
   if(toInt(S.secondary.mapCurrent,mapCap)<mapCap) S.secondary.mapCurrent=mapCap;
-  if(!opts?.skipRestBudgetReset) resetRestActionsFor('rest', opts?.restActionLimit ?? null, S);
+  if(!opts?.skipRestBudgetReset) resetRestActionsFor('rest', opts?.restActionLimit ?? 1, S);
   const endedAfter=hooks.tickRestEvents?.('restEnd')||[];
   invalidateModsCache(S);
   hooks.noteCharRest?.('rest');

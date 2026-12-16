@@ -741,7 +741,7 @@ document.addEventListener('click',async e=>{
       const prev=(UI.modal==='restAssist'&&UI.restAssist)?UI.restAssist:null;
       UI.restAssist={
         kind,
-        limit:kind==='rest'?ra.restLimit:ra.pauseLimit,
+        limit:kind==='rest'?1:0,
         picks:prev?.picks?{...prev.picks}:{},
         keepUnused:prev?prev.keepUnused!==false:true
       };
@@ -754,7 +754,7 @@ document.addEventListener('click',async e=>{
       renderFxPrompt();
       const kind=el.dataset.kind==='rest'?'rest':'pause';
       const ra=ensureRestActions(S);
-      UI.restAssist={ kind, limit:kind==='rest'?ra.restLimit:ra.pauseLimit, picks:{}, keepUnused:true };
+      UI.restAssist={ kind, limit:kind==='rest'?1:0, picks:{}, keepUnused:true };
       UI.modal='restAssist';
       renderModal();
       break;
@@ -786,9 +786,9 @@ document.addEventListener('click',async e=>{
     }
     case 'rest-assist-quick': {
       if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus nicht verfügbar.'); break; }
-      const raSt=UI.restAssist||{kind:'pause',limit:1};
+      const raSt=UI.restAssist||{kind:'pause',limit:0};
       const isFull=raSt.kind==='rest';
-      const limit=Math.max(0,Math.min(50,toInt(raSt.limit,isFull?3:1)));
+      const limit=isFull?Math.max(0,Math.min(50,toInt(raSt.limit,1))):0;
       UI.modal=null; UI.restAssist=null; renderModal();
       if(isFull) performFullRest({ restActionLimit: limit });
       else performSimpleRest({ restActionLimit: limit });
@@ -798,9 +798,9 @@ document.addEventListener('click',async e=>{
     }
     case 'rest-assist-confirm': {
       if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus nicht verfügbar.'); break; }
-      const raSt=UI.restAssist||{kind:'pause',limit:1,picks:{},keepUnused:true};
+      const raSt=UI.restAssist||{kind:'pause',limit:0,picks:{},keepUnused:true};
       const isFull=raSt.kind==='rest';
-      const limit=Math.max(0,Math.min(50,toInt(raSt.limit,isFull?3:1)));
+      const limit=isFull?Math.max(0,Math.min(50,toInt(raSt.limit,1))):0;
       const picks=raSt.picks&&typeof raSt.picks==='object'?{...raSt.picks}:{};
       const keepUnused=raSt.keepUnused!==false;
       const pickedList=[];
@@ -815,7 +815,13 @@ document.addEventListener('click',async e=>{
       });
       UI.modal=null; UI.restAssist=null; renderModal();
       if(isFull) performFullRest({ restActionLimit: limit, silent: pickedList.length>0 });
-      else performSimpleRest({ restActionLimit: limit, silent: pickedList.length>0 });
+      else {
+        performSimpleRest({ restActionLimit: 0 });
+        broadcastSheetStatuses(S);
+        broadcastSheetResources(S, { force: true });
+        toast('🔥 Pause abgeschlossen. Ruheaktionen sind in einer Pause nicht möglich.');
+        break;
+      }
       let executed=0, promptedName='', extraPromptSkipped=0;
       const promptedQueue=[];
       pickedList.forEach(entry=>{

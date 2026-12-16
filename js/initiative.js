@@ -222,7 +222,6 @@ export function commitInitiativeChange(campId, nextState, { broadcast = true, pu
   }
   updateInitiativeUI();
   if(D.open) hooks.renderDice?.();
-  updateLobbyLiveDiceDOM();
   return clean;
 }
 
@@ -1075,6 +1074,7 @@ export function syncOwnCharToInitiative(sheet = S){
         baseIni: parts.baseIni,
         statusIni: parts.statusIni,
         statusNote: parts.statusNote,
+        vitals: vit,
         rev: cur.rev,
         senderTabId: LIVE_TAB_ID,
         tsMs: cur.updatedAtMs
@@ -1132,7 +1132,6 @@ export function handleInitiativeLiveEvent(rawObj, isRealtimePush = false){
     if(expiredAll.length) toast(`⏱ Statuseffekt abgelaufen: ${[...new Set(expiredAll)].join(', ')}`);
     updateInitiativeUI();
     if(D.open) hooks.renderDice?.();
-    updateLobbyLiveDiceDOM();
     if(isRealtimePush && justActivated && cid === getActiveInitiativeCampaignId()){
       toast('⚡ Spielleitung hat die Initiative-Reihenfolge aktiviert!');
     }
@@ -1190,6 +1189,15 @@ export function handleInitiativeLiveEvent(rawObj, isRealtimePush = false){
       e.baseIni = toInt(rawObj.baseIni, e.baseIni);
       e.statusIni = toInt(rawObj.statusIni, 0);
       e.statusNote = String(rawObj.statusNote || '').trim();
+      if(rawObj.vitals && typeof rawObj.vitals === 'object'){
+        e.vitals = {
+          lp: toInt(rawObj.vitals.lp, e.vitals?.lp || 0),
+          mlp: toInt(rawObj.vitals.mlp, e.vitals?.mlp || 0),
+          ap: toInt(rawObj.vitals.ap, e.vitals?.ap || 0),
+          map: toInt(rawObj.vitals.map, e.vitals?.map || 0),
+          status: Array.isArray(rawObj.vitals.status) ? rawObj.vitals.status.map(s => String(s || '')).filter(Boolean).slice(0, 12) : (e.vitals?.status || [])
+        };
+      }
       hit = true;
     });
     if(hit){

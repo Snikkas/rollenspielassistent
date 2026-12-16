@@ -846,7 +846,7 @@ export function tplAttributes(){
 
     const ra=ensureRestActions(S), raItems=getRestActionItems(S);
     const showRaPill=raItems.length>0||ra.remaining>0||ra.max>0;
-    const raPillHtml=showRaPill?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border ${ra.remaining>0?'border-teal-400/55 bg-teal-500/15 text-teal-200':'bdr-line bg-black/25 t-mut'} text-[11px] font-black tabular" data-tip="Verfügbare Ruheaktionen (Pause: 1×, Erholsame Rast: 3×) – mit −/+ überschreibbar oder auf 🏕️ klicken für Rast-Assistent">
+    const raPillHtml=showRaPill?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border ${ra.remaining>0?'border-teal-400/55 bg-teal-500/15 text-teal-200':'bdr-line bg-black/25 t-mut'} text-[11px] font-black tabular" data-tip="Verfügbare Ruheaktionen (Pause: keine, erholsame Rast: 1×) – mit −/+ überschreibbar oder auf 🏕️ klicken für den Rast-Assistenten">
       <button type="button" data-action="open-rest-assist" data-kind="${ra.mode==='rest'?'rest':'pause'}" class="cursor-pointer hover:underline bg-transparent border-none p-0 text-inherit font-black">🏕️ ${ra.remaining}/${ra.max}</button>
       <button type="button" data-action="rest-act-step" data-d="-1" ${ra.remaining<=0?'disabled':''} aria-label="Ruheaktionen minus 1" class="px-1 rounded hover:bg-white/10 disabled:opacity-35 cursor-pointer">−</button>
       <button type="button" data-action="rest-act-step" data-d="1" aria-label="Ruheaktionen plus 1" class="px-1 rounded hover:bg-white/10 cursor-pointer">+</button>
