@@ -888,7 +888,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
     }
   }
   const afterArmor = Math.max(0, afterBlock - armor.total);
-  const afterStatusIn = Math.max(0, afterArmor + statusDmgIn.total);
+  const afterStatusIn = rawDmg > 0 ? Math.max(0, afterArmor + statusDmgIn.total) : 0;
 
   const durchschlagApplied = Boolean(!noZone && hit.isBlocked && durchschlagX > 0 && afterStatusIn === 0);
   const uncappedDmg = durchschlagApplied ? durchschlagX : afterStatusIn;

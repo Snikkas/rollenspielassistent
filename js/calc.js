@@ -1090,6 +1090,10 @@ export function calcActiveMods(sheet=S){
         M.mlpMax+=v.effStat;
         M.statusMlp+=v.effStat;
         M.src.mlpMax.push({val:v.effStat,name:srcNm,kind:'Statuseffekt'});
+      }else if(def.statKey==='dmgInPhys'){
+        M.statusDmgIn.push({val:v.effStat,pool:'lp',dmgTypes:'',srcName:srcNm,icon:v.effStat<0?'🛡️':'💥',statusKey:def.k});
+      }else if(def.statKey==='dmgInMent'){
+        M.statusDmgIn.push({val:v.effStat,pool:'mlp',dmgTypes:'',srcName:srcNm,icon:v.effStat<0?'🛡️':'💥',statusKey:def.k});
       }else if(def.statKey==='bst'){
         M.bst+=v.effStat;
         M.src.bst.push({val:v.effStat,name:srcNm,kind:'Statuseffekt'});
@@ -1305,6 +1309,8 @@ export function calcActiveMods(sheet=S){
               const sv=stdDef.baseStat*refStacks;
               if(stdDef.statKey==='lp'){ M.lpMax+=sv; M.statusLp+=sv; M.src.lpMax.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
               else if(stdDef.statKey==='mlp'){ M.mlpMax+=sv; M.statusMlp+=sv; M.src.mlpMax.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+              else if(stdDef.statKey==='dmgInPhys'){ M.statusDmgIn.push({val:sv,pool:'lp',dmgTypes:'',srcName:refSrc,icon:sv<0?'🛡️':'💥',statusKey:stdDef.k}); }
+              else if(stdDef.statKey==='dmgInMent'){ M.statusDmgIn.push({val:sv,pool:'mlp',dmgTypes:'',srcName:refSrc,icon:sv<0?'🛡️':'💥',statusKey:stdDef.k}); }
               else if(stdDef.statKey==='bst'){ M.bst+=sv; M.src.bst.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
               else if(stdDef.statKey==='ini'){ M.ini+=sv; M.src.ini.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
             }

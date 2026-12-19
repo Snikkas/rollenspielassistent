@@ -448,21 +448,8 @@ async function handleDeltaResource(store, body, attempt = 0) {
 const VALID_STATUS_DURS = new Set(["default", "manual", "turnEnd", "turnStart", "phaseEnd", "phases", "phaseStart", "turns", "nextOwnTurn", "until_pause", "until_rest", "pauseStart", "pauseEnd", "restStart", "restEnd"]);
 
 function calcStdStatusPoolMods(se) {
-  let lp = 0;
-  let mlp = 0;
-  if (!se || typeof se !== "object") return { lp, mlp };
-  const calcOne = (k, basePerStack) => {
-    const st = se[k];
-    if (!st || !st.active || st.rulesPaused) return 0;
-    const ovr = String(st.statOvr ?? "").trim();
-    if (ovr !== "" && Number.isFinite(Number(ovr))) return toIntSafe(ovr, 0);
-    return basePerStack * Math.max(1, toIntSafe(st.stacks, 1));
-  };
-  lp += calcOne("gestaerkt", 2);
-  lp += calcOne("geschwaecht", -2);
-  mlp += calcOne("entschlossen", 2);
-  mlp += calcOne("verunsichert", -2);
-  return { lp, mlp };
+  // Gestärkt/Geschwächt & Entschlossen/Verunsichert modifizieren eintreffenden physischen bzw. mentalen Schaden (±1), nicht mehr LP/mLP-Pools.
+  return { lp: 0, mlp: 0 };
 }
 
 function isSameCampMemberServer(reg, campId, actorLow) {
