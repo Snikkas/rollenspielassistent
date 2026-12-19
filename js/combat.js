@@ -11,7 +11,7 @@ import {
   S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, hasNoPrimaryBlockZone, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save, makeWoundEntry, normWoundsList
 } from './state.js';
 import {
-  calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal, evalDynamicFormula, getStatusDamageMods, getArmorTagProtBonus
+  calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal, evalDynamicFormula, getStatusDamageMods, getPowerDamageBonusMods, getArmorTagProtBonus
 } from './calc.js';
 import {
   getCachedForeignSheet, publishLiveRoll, sendLiveBroadcast, applyCloudResourceDelta, applyCloudStatusOps, isSecretRollActive, isOpenSheetMatching, isEditableOpenSheet, broadcastSheetResources, broadcastSheetStatuses, flushCloudSyncNow
@@ -852,12 +852,21 @@ export function calculateCombatDamage(hitOrIdx = 0){
   const nichtParierbar = hasTagMatch(tags, /^nicht\s+parierbar\b/i);
   const dmgMod = toInt(hit.dmgMod, 0);
   const dmgTypeLblFull = String(selOpt.customLabel || selOpt.label || '').trim();
+  const atkSub = isMlp ? 'all' : (() => {
+    if(weapon) return weapon.wType === 'ranged' ? 'ranged' : 'melee';
+    if(atkShield) return 'melee';
+    const ctxTxt = `${String(COMBAT.skillName || '')} ${String(powerMeta?.skillName || '')} ${(activePower?.tags || []).join(' ')} ${String(activePower?.name || '')}`.toLowerCase();
+    if(/\b(?:fernkampf|bogen|armbrust|schuss|werfen|wurf|projektil|pistole|gewehr)\b/i.test(ctxTxt)) return 'ranged';
+    if(/\b(?:nahkampf|waffenlos|faust|tritt|klinge|hieb|stich|schlag)\b/i.test(ctxTxt)) return 'melee';
+    return 'all';
+  })();
+  const pwDmgOut = (isLob || isStamina) ? { total: 0, items: [] } : getPowerDamageBonusMods(pool, atkSub, dmgTypeLblFull, S, atkMods);
   const statusDmgOut = isLob ? { total: 0, items: [] } : getStatusDamageMods('outgoing', pool, dmgTypeLblFull, S, atkMods);
   const statusDmgIn = targetSheet ? getStatusDamageMods('incoming', pool, dmgTypeLblFull, targetSheet, targetM) : { total: 0, items: [] };
   const hasLightningDmg = (!noZone) && (/\bblitz\b/i.test(String(selOpt.label || '')) || /\bblitz\b/i.test(String(selOpt.customLabel || '')));
   const nassLightningBonus = (hasLightningDmg && Boolean(targetSheet?.statusEffects?.nass?.active)) ? 1 : 0;
   const baseEgPart = isFixedDmg ? 0 : eg;
-  const rawDmg = Math.max(0, baseEgPart + critBonus + weaponDmg + powerDmgBonus + fxDmgBonus + statusDmgOut.total + verheerendBonus + mehrfachschussBonus + nassLightningBonus + dmgMod);
+  const rawDmg = Math.max(0, baseEgPart + critBonus + weaponDmg + powerDmgBonus + pwDmgOut.total + fxDmgBonus + statusDmgOut.total + verheerendBonus + mehrfachschussBonus + nassLightningBonus + dmgMod);
 
   const blockRed = (!noZone && hit.isBlocked && !blockShield && hit.blockItemRed) ? 2 : 0;
   const afterBlock = Math.max(0, rawDmg - blockRed);
@@ -888,7 +897,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
     }
   }
   const afterArmor = Math.max(0, afterBlock - armor.total);
-  const afterStatusIn = Math.max(0, afterArmor + statusDmgIn.total);
+  const afterStatusIn = rawDmg > 0 ? Math.max(0, afterArmor + statusDmgIn.total) : 0;
 
   const durchschlagApplied = Boolean(!noZone && hit.isBlocked && durchschlagX > 0 && afterStatusIn === 0);
   const uncappedDmg = durchschlagApplied ? durchschlagX : afterStatusIn;
@@ -907,6 +916,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
   if(weaponDmg) parts.push(`${parts.length ? '+ ' : ''}${weaponDmg} ${atkShield ? 'Schild' : `Waffe${ammo ? '/Mun.' : ''}`}`);
   if(powerDmgBonus) parts.push(`${parts.length ? (powerDmgBonus > 0 ? '+ ' : '− ') : (powerDmgBonus < 0 ? '−' : '')}${Math.abs(powerDmgBonus)} ${String(activePower?.name || '').trim() || (COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft')}`);
   if(!isStamina) fxParts.forEach(p => { if(!isLob && p.val) parts.push(`${parts.length ? '+ ' : ''}${p.val} ${p.name}`); });
+  pwDmgOut.items.forEach(pd => { if(pd.val) parts.push(`${pd.val > 0 ? (parts.length ? '+ ' : '') : '− '}${Math.abs(pd.val)} ${pd.srcName}`); });
   statusDmgOut.items.forEach(st => { if(st.val) parts.push(`${st.val > 0 ? (parts.length ? '+ ' : '') : '− '}${Math.abs(st.val)} ${st.srcName}`); });
 
   if(verheerendBonus) parts.push(`+ ${verheerendBonus} Verheerend`);
@@ -960,6 +970,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
     activePower,
     powerMeta,
     powerDmgBonus,
+    pwDmgOut,
     isFixedDmg,
     fxDmgBonus,
     fxParts,
@@ -1988,6 +1999,7 @@ function buildHiddenEnemyDmgFormula(calc){
   if(calc.critBonus) parts.push(`+ ${calc.critBonus} Krit`);
   if(calc.weaponDmg) parts.push(`+ ${calc.weaponDmg} ${calc.atkShield ? 'Schild' : `Waffe${calc.ammo ? '/Mun.' : ''}`}`);
   if(calc.powerDmgBonus) parts.push(`+ ${calc.powerDmgBonus} ${String(calc.activePower?.name || '').trim() || (COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft')}`);
+  (calc.pwDmgOut?.items || []).forEach(pd => { if(pd.val) parts.push(`${pd.val > 0 ? '+ ' : '− '}${Math.abs(pd.val)} ${pd.srcName}`); });
   (calc.fxParts || []).forEach(p => { if(p.val) parts.push(`+ ${p.val} ${p.name}`); });
   if(calc.verheerendBonus) parts.push(`+ ${calc.verheerendBonus} Verheerend`);
   if(calc.mehrfachschussBonus) parts.push(`+ ${calc.mehrfachschussBonus} Mehrfachschuss (${calc.mehrfachschussX})`);
@@ -3453,7 +3465,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
     <div class="text-[11px] t-mut flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular">
       <span>${calc.activePower ? '' : (isStaminaPool ? `${pMeta.icon} ` : (isMlpPool ? '🧠 ' : (calc.atkShield ? '🛡️ ' : '🗡️ ')))}<strong>${esc(calc.weaponName)}</strong>${calc.ammoName ? ` + 🎯 ${esc(calc.ammoName)}` : ''}</span>
       <span>•</span>
-      <span>${calc.isFixedDmg ? 'Fester Wert:' : 'Grundschaden:'} ${calc.isFixedDmg ? '' : `<strong class="text-emerald-300">${calc.eg} EG</strong>`}${calc.powerDmgBonus ? ` <strong class="text-acc">${calc.isFixedDmg ? calc.powerDmgBonus : (calc.powerDmgBonus > 0 ? `+ ${calc.powerDmgBonus}` : `− ${Math.abs(calc.powerDmgBonus)}`)} ${esc(String(calc.activePower?.name || '').trim() || (COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft'))}</strong>` : ''}${(!isStaminaPool ? (calc.fxParts||[]) : []).map(p=>` <strong class="text-amber-200">+ ${p.val} ${esc(p.name)}</strong>`).join('')}${calc.critBonus ? ' <strong class="text-amber-300">+ 2 Krit</strong>' : ''}${hitEntry.isBlocked ? ' <span class="text-amber-300">(Geblockt • kein Krit)</span>' : ''}</span>
+      <span>${calc.isFixedDmg ? 'Fester Wert:' : 'Grundschaden:'} ${calc.isFixedDmg ? '' : `<strong class="text-emerald-300">${calc.eg} EG</strong>`}${calc.powerDmgBonus ? ` <strong class="text-acc">${calc.isFixedDmg ? calc.powerDmgBonus : (calc.powerDmgBonus > 0 ? `+ ${calc.powerDmgBonus}` : `− ${Math.abs(calc.powerDmgBonus)}`)} ${esc(String(calc.activePower?.name || '').trim() || (COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft'))}</strong>` : ''}${(calc.pwDmgOut?.items||[]).map(pd=>` <strong class="text-rose-300">${pd.val > 0 ? `+ ${pd.val}` : `− ${Math.abs(pd.val)}`} ${esc(pd.srcName)}</strong>`).join('')}${(!isStaminaPool ? (calc.fxParts||[]) : []).map(p=>` <strong class="text-amber-200">+ ${p.val} ${esc(p.name)}</strong>`).join('')}${calc.critBonus ? ' <strong class="text-amber-300">+ 2 Krit</strong>' : ''}${hitEntry.isBlocked ? ' <span class="text-amber-300">(Geblockt • kein Krit)</span>' : ''}</span>
     </div>
     ${critBannerHtml}
     ${blockedBannerHtml}

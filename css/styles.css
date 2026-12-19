@@ -270,6 +270,8 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 .wg-item>.card{height:100%}
 .wg-item.wg-has-h:not(.wg-collapsed){height:var(--wg-h);display:flex;flex-direction:column}
 .wg-item.wg-has-h:not(.wg-collapsed)>.card{flex:1 1 auto;min-height:0;height:100%;overflow-y:auto;overscroll-behavior:auto;-webkit-overflow-scrolling:touch}
+.wg-grid[data-wg-grid="powers"]>.wg-item{height:auto!important;max-height:none!important}
+.wg-grid[data-wg-grid="powers"]>.wg-item>.card{height:auto!important;max-height:none!important;overflow-y:visible!important}
 .wg-item.wg-collapsed{height:auto!important;max-height:none!important;min-height:0!important;align-self:start!important}
 .wg-item.wg-collapsed>.card{height:auto!important;min-height:0!important;overflow:visible!important}
 .wg-item.wg-collapsed>.wg-resize-b{display:none!important}

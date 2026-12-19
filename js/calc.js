@@ -158,7 +158,7 @@ export function getDynVarGroups(sheet=S){
   const ownRes=[`${cn}-Max`,...(sheet.extraSecList||[]).map(x=>`${getExtraSecName(x)}-Max`)];
   return [
     ['Attribute',ATTRS.map(a=>a.k)],
-    ['Sekundärwerte',['LP-Max','mLP-Max','AP-Max','mAP-Max','Ini','BSt','Stufe','Bew']],
+    ['Sekundärwerte',['LP-Max','mLP-Max','LP-Regeneration','mLP-Regeneration','AP-Max','mAP-Max','Ini','BSt','Stufe','Bew']],
     ['Eigene Ressourcen',ownRes]
   ];
 }
@@ -210,6 +210,42 @@ export function getPwBuilderToken(it,sortedSkillsOpt=null,M=null,sheet=S){
     const zones=(Array.isArray(it.bldArmorZones)?it.bldArmorZones:[]).map(z=>String(z||'').replace(/[\[\]()]/g,'').trim()).filter(Boolean);
     if(!zones.length) return '';
     return `[${amtStr} gRP (${zones.join(', ')})]`;
+  }
+  if(it.bldMode==='dmg'){
+    const rawAmt=String(it.bldDmgAmt??'+1').trim().replace(/−/g,'-');
+    const numVal=parseInt(rawAmt,10);
+    if(!Number.isFinite(numVal)||numVal===0) return '';
+    const amtStr=numVal>0?`+${numVal}`:`${numVal}`;
+    const isMent=it.bldDmgPool==='ment';
+    const baseLbl=isMent?'Ment. Schaden':'Phys. Schaden';
+    const sub=(!isMent&&(it.bldDmgSub==='melee'||it.bldDmgSub==='ranged'))?it.bldDmgSub:'all';
+    const subLbl=sub==='melee'?'Nahkampf':sub==='ranged'?'Fernkampf':'';
+    const allTypes=it.bldDmgAllTypes!==false;
+    const types=allTypes?[]:(Array.isArray(it.bldDmgTypes)?it.bldDmgTypes:[]).map(t=>String(t||'').replace(/[\[\]()]/g,'').trim()).filter(Boolean);
+    if(!allTypes&&!types.length) return '';
+    const metaParts=[];
+    if(subLbl) metaParts.push(subLbl);
+    if(types.length) metaParts.push(types.join(', '));
+    return metaParts.length?`[${amtStr} ${baseLbl} (${metaParts.join('; ')})]`:`[${amtStr} ${baseLbl}]`;
+  }
+  if(it.bldMode==='regen'){
+    const op=['add','mult','set'].includes(it.bldRegenOp)?it.bldRegenOp:'add';
+    const pool=it.bldRegenPool==='mlp'?'mLP-Regeneration':(it.bldRegenPool==='both'?'Regeneration (LP & mLP)':'LP-Regeneration');
+    const raw=String(it.bldRegenVal??(op==='mult'?'2':op==='set'?'0':'+1')).trim().replace(/−/g,'-').replace(/,/g,'.');
+    if(op==='mult'){
+      const f=parseFloat(raw.replace(/^[×x*]\s*/i,''));
+      if(!Number.isFinite(f)||f<=0) return '';
+      const fStr=String(Math.round(f*100)/100);
+      return `[×${fStr} ${pool}]`;
+    }
+    if(op==='set'){
+      const n=parseInt(raw.replace(/^=\s*/,''),10);
+      if(!Number.isFinite(n)||n<0) return '';
+      return `[=${n} ${pool}]`;
+    }
+    const n=parseInt(raw,10);
+    if(!Number.isFinite(n)||n===0) return '';
+    return `[${n>0?`+${n}`:n} ${pool}]`;
   }
   if(it.bldMode==='sit'){
     const lbl=String(it.bldSitLabel||'').replace(/[\[\]()]/g,'').trim();
@@ -961,14 +997,82 @@ export function getZoneArmorModEntries(mods,zoneName,subZoneName=''){
   });
   return {entries,total};
 }
+export const RE_DMG_BONUS_BR=/\[([+-]?\d+)\s+(Phys\.?\s*Schaden|Physische[rn]?\s*Schaden|LP-Schaden|Ment\.?\s*Schaden|Mentale[rn]?\s*Schaden|mLP-Schaden)(?:\s*\(([^)\]]+)\))?\]/gi;
+export function parseDamageBonusTokens(text){
+  const plain=maskDynFormulas(stripHtml(text)), out=[];
+  RE_DMG_BONUS_BR.lastIndex=0;
+  let m;
+  while((m=RE_DMG_BONUS_BR.exec(plain))!==null){
+    const val=parseInt(m[1],10);
+    if(!Number.isFinite(val)||val===0) continue;
+    const kindRaw=String(m[2]||'').toLowerCase();
+    const isMent=/^ment|^mlp/.test(kindRaw);
+    const pool=isMent?'mlp':'lp';
+    const rawMeta=String(m[3]||'').trim();
+    let sub='all';
+    const dmgTypes=[];
+    if(rawMeta){
+      const segs=rawMeta.split(/;+/).map(s=>s.trim()).filter(Boolean);
+      segs.forEach(seg=>{
+        const parts=seg.split(/,+/).map(s=>s.trim()).filter(Boolean);
+        parts.forEach(p=>{
+          const pl=p.toLowerCase();
+          if(!isMent&&(pl==='nahkampf'||pl==='melee')){ sub='melee'; return; }
+          if(!isMent&&(pl==='fernkampf'||pl==='ranged')){ sub='ranged'; return; }
+          if(/^(?:alle|alle\s+schadensarten|allgemein|gesamt|nah-\s*(?:&|und)\s*fernkampf)$/i.test(pl)) return;
+          dmgTypes.push(p);
+        });
+      });
+    }
+    out.push({
+      raw:m[0],
+      val,
+      pool,
+      sub:isMent?'all':sub,
+      dmgTypes,
+      idx:m.index,
+      len:m[0].length,
+      isBracket:true,
+      chipType:'dmg'
+    });
+  }
+  return out;
+}
+export const RE_REGEN_OP_BR=/\[([×x*]\s*\d+(?:[.,]\d+)?|=\s*\d+)\s+(LP-Regeneration|LP-Regen|LP-Reg|mLP-Regeneration|mLP-Regen|mLP-Reg|Regeneration\s*\(LP\s*(?:&|und)\s*mLP\)|Alle\s+Regenerationsraten|Regenerationsrate|Regeneration)\]/gi;
+export function parseRegenModTokens(text){
+  const plain=maskDynFormulas(stripHtml(text)), out=[];
+  RE_REGEN_OP_BR.lastIndex=0;
+  let m;
+  while((m=RE_REGEN_OP_BR.exec(plain))!==null){
+    const opRaw=String(m[1]||'').trim().replace(/,/g,'.');
+    const isSet=opRaw.startsWith('=');
+    const val=isSet?parseInt(opRaw.slice(1).trim(),10):parseFloat(opRaw.replace(/^[×x*]\s*/i,''));
+    if(!Number.isFinite(val)||(isSet?val<0:val<=0)) continue;
+    const tgtLow=String(m[2]||'').trim().toLowerCase();
+    const target=tgtLow.startsWith('mlp')?'mlp':(tgtLow.startsWith('lp')?'lp':'both');
+    out.push({
+      raw:m[0],
+      op:isSet?'set':'mult',
+      val:isSet?Math.max(0,val):Math.round(val*100)/100,
+      target,
+      idx:m.index,
+      len:m[0].length,
+      isBracket:true,
+      chipType:'regen'
+    });
+  }
+  return out;
+}
 export function getAllParsedEffectChips(text,sheet=S){
   const stToks=parseStatusTokens(text);
   const sitToks=parseSitTokens(text,sheet).map(t=>({...t,chipType:'sit'}));
   const arToks=parseZoneArmorTokens(text).map(t=>({...t,chipType:'armor'}));
-  const overlapsSpecial=(s,e)=>stToks.some(k=>s<k.idx+k.len&&e>k.idx)||sitToks.some(k=>s<k.idx+k.len&&e>k.idx)||arToks.some(k=>s<k.idx+k.len&&e>k.idx);
+  const dmgToks=parseDamageBonusTokens(text);
+  const regToks=parseRegenModTokens(text);
+  const overlapsSpecial=(s,e)=>stToks.some(k=>s<k.idx+k.len&&e>k.idx)||sitToks.some(k=>s<k.idx+k.len&&e>k.idx)||arToks.some(k=>s<k.idx+k.len&&e>k.idx)||dmgToks.some(k=>s<k.idx+k.len&&e>k.idx)||regToks.some(k=>s<k.idx+k.len&&e>k.idx);
   const ad=parseAdvDisTokens(text,sheet).filter(t=>!overlapsSpecial(t.idx,t.idx+t.len)).map(t=>({...t,chipType:t.kind==='dis'?'dis':'adv'}));
   const st=parseEffectTokens(text,sheet).filter(t=>!overlapsSpecial(t.idx,t.idx+t.len)&&!ad.some(a=>t.idx<a.idx+a.len&&t.idx+t.len>a.idx)).map(t=>({...t,chipType:'stat'}));
-  return [...st,...ad,...sitToks,...arToks,...stToks].sort((a,b)=>a.idx-b.idx);
+  return [...st,...ad,...sitToks,...arToks,...dmgToks,...regToks,...stToks].sort((a,b)=>a.idx-b.idx);
 }
 let _modsCacheMap=new WeakMap(), _modsCacheQueued=false;
 export function invalidateModsCache(sheet=null){
@@ -980,7 +1084,7 @@ export function calcActiveMods(sheet=S){
   const cached=_modsCacheMap.get(target);
   if(cached) return cached;
   const keys=['ST','KO','PR','GW','WA','IN','AU','WK','lpMax','mlpMax','lpRegen','mlpRegen','ini','apMax','mapMax','cresMax','spMod','woundLight','woundMedium','woundHeavy','traumaLight','traumaMedium','traumaHeavy','bst','moveBase','armor','mentalArmor','testTh','critHit','critAll'];
-  const M={src:{},extraSec:{},advDis:[],crits:[],customSit:[],zoneArmor:[],rollTwice:[],statusDmgOut:[],statusDmgIn:[],statusRollMod:[],blockRestLp:[],blockRestMlp:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
+  const M={src:{},extraSec:{},advDis:[],crits:[],customSit:[],zoneArmor:[],rollTwice:[],statusDmgOut:[],statusDmgIn:[],powerDmgOut:[],lpRegenMult:1,mlpRegenMult:1,lpRegenSet:null,mlpRegenSet:null,lpRegenOps:[],mlpRegenOps:[],statusRollMod:[],blockRestLp:[],blockRestMlp:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
   (target.extraSecList||[]).forEach(x=>{M.extraSec[x.id]=0;M.src['ex_'+x.id]=[];});
   const add=(k,v,it,isAug)=>{if(!v)return;M[k]+=v;const nm=String(it.name||'').trim()||(isAug?'Unbenanntes Augment':'Unbenannte Kraft');M.src[k].push({val:v,name:nm,kind:isAug?'Augment':'Kraft'});};
   const cnLow=cresName(target).toLowerCase();
@@ -1000,15 +1104,35 @@ export function calcActiveMods(sheet=S){
         M.zoneArmor.push({val:at.val,zones:at.zones,srcName:srcNm,srcKind:srcKd,raw:at.raw});
       }
     });
+    const dmgToks=parseDamageBonusTokens(it.effects);
+    dmgToks.forEach(dt=>{
+      if(!dt.val) return;
+      M.powerDmgOut.push({val:dt.val,pool:dt.pool,sub:dt.sub,dmgTypes:dt.dmgTypes,srcName:srcNm,srcKind:srcKd,raw:dt.raw});
+    });
+    const regToks=parseRegenModTokens(it.effects);
+    regToks.forEach(rt=>{
+      const applyTo=(key)=>{
+        if(rt.op==='mult'){
+          M[key+'Mult']*=rt.val;
+          M[key+'Ops'].push({op:'mult',val:rt.val,name:srcNm,kind:srcKd});
+        }else if(rt.op==='set'){
+          M[key+'Set']=M[key+'Set']===null?rt.val:Math.min(M[key+'Set'],rt.val);
+          M[key+'Ops'].push({op:'set',val:rt.val,name:srcNm,kind:srcKd});
+        }
+      };
+      if(rt.target==='lp'||rt.target==='both') applyTo('lpRegen');
+      if(rt.target==='mlp'||rt.target==='both') applyTo('mlpRegen');
+    });
     parseAdvDisTokens(it.effects,target).forEach(ad=>{if(ad.val)M.advDis.push({...ad,srcName:srcNm,srcKind:srcKd});});
-    parseEffectTokens(it.effects,target).filter(tk=>!arToks.some(a=>tk.idx<a.idx+a.len&&tk.idx+tk.len>a.idx)).forEach(({val,name})=>{
+    const specialSpans=[...arToks,...dmgToks,...regToks];
+    parseEffectTokens(it.effects,target).filter(tk=>!specialSpans.some(a=>tk.idx<a.idx+a.len&&tk.idx+tk.len>a.idx)).forEach(({val,name})=>{
       const nl=name.toLowerCase(), nu=name.toUpperCase();
       if(M[nu]!==undefined&&nu.length===2) add(nu,val,it,isAug);
       else if(nl==='alle attribute') ATTRS.forEach(a=>add(a.k,val,it,isAug));
       else if(nl==='lp-max'||nl==='lp') add('lpMax',val,it,isAug);
       else if(nl==='mlp-max'||nl==='mlp') add('mlpMax',val,it,isAug);
-      else if(nl==='lp-regeneration'||nl==='lp-reg'||nl==='lp regeneration'||nl==='regenerationsrate lp') add('lpRegen',val,it,isAug);
-      else if(nl==='mlp-regeneration'||nl==='mlp-reg'||nl==='mlp regeneration'||nl==='regenerationsrate mlp') add('mlpRegen',val,it,isAug);
+      else if(nl==='lp-regeneration'||nl==='lp-regen'||nl==='lp-reg'||nl==='lp regeneration'||nl==='regenerationsrate lp') add('lpRegen',val,it,isAug);
+      else if(nl==='mlp-regeneration'||nl==='mlp-regen'||nl==='mlp-reg'||nl==='mlp regeneration'||nl==='regenerationsrate mlp') add('mlpRegen',val,it,isAug);
       else if(nl==='regeneration (lp & mlp)'||nl==='alle regenerationsraten'||nl==='regenerationsrate'||nl==='regeneration'){add('lpRegen',val,it,isAug);add('mlpRegen',val,it,isAug);}
       else if(nl==='ini'||nl==='initiative') add('ini',val,it,isAug);
       else if(nl==='ap-max'||nl==='ap') add('apMax',val,it,isAug);
@@ -1090,6 +1214,10 @@ export function calcActiveMods(sheet=S){
         M.mlpMax+=v.effStat;
         M.statusMlp+=v.effStat;
         M.src.mlpMax.push({val:v.effStat,name:srcNm,kind:'Statuseffekt'});
+      }else if(def.statKey==='dmgInPhys'){
+        M.statusDmgIn.push({val:v.effStat,pool:'lp',dmgTypes:'',srcName:srcNm,icon:v.effStat<0?'🛡️':'💥',statusKey:def.k});
+      }else if(def.statKey==='dmgInMent'){
+        M.statusDmgIn.push({val:v.effStat,pool:'mlp',dmgTypes:'',srcName:srcNm,icon:v.effStat<0?'🛡️':'💥',statusKey:def.k});
       }else if(def.statKey==='bst'){
         M.bst+=v.effStat;
         M.src.bst.push({val:v.effStat,name:srcNm,kind:'Statuseffekt'});
@@ -1305,6 +1433,8 @@ export function calcActiveMods(sheet=S){
               const sv=stdDef.baseStat*refStacks;
               if(stdDef.statKey==='lp'){ M.lpMax+=sv; M.statusLp+=sv; M.src.lpMax.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
               else if(stdDef.statKey==='mlp'){ M.mlpMax+=sv; M.statusMlp+=sv; M.src.mlpMax.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+              else if(stdDef.statKey==='dmgInPhys'){ M.statusDmgIn.push({val:sv,pool:'lp',dmgTypes:'',srcName:refSrc,icon:sv<0?'🛡️':'💥',statusKey:stdDef.k}); }
+              else if(stdDef.statKey==='dmgInMent'){ M.statusDmgIn.push({val:sv,pool:'mlp',dmgTypes:'',srcName:refSrc,icon:sv<0?'🛡️':'💥',statusKey:stdDef.k}); }
               else if(stdDef.statKey==='bst'){ M.bst+=sv; M.src.bst.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
               else if(stdDef.statKey==='ini'){ M.ini+=sv; M.src.ini.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
             }
@@ -2046,6 +2176,30 @@ export function getStatusDamageMods(dir='outgoing',pool='lp',dmgTypeLabel='',she
   });
   return {total,items};
 }
+export function getPowerDamageBonusMods(pool='lp',atkSub='all',dmgTypeLabel='',sheet=S,M=null){
+  const mods=M||calcActiveMods(sheet);
+  const list=Array.isArray(mods?.powerDmgOut)?mods.powerDmgOut:[];
+  const pLow=String(pool||'lp').trim().toLowerCase();
+  if(pLow!=='lp'&&pLow!=='mlp') return {total:0,items:[]};
+  const subLow=String(atkSub||'all').trim().toLowerCase();
+  const dtLow=String(dmgTypeLabel||'').trim().toLowerCase();
+  const items=[];
+  let total=0;
+  list.forEach(entry=>{
+    if(!entry||!entry.val) return;
+    if(entry.pool!==pLow) return;
+    if(pLow==='lp'&&entry.sub&&entry.sub!=='all'){
+      if(subLow!==entry.sub) return;
+    }
+    if(Array.isArray(entry.dmgTypes)&&entry.dmgTypes.length){
+      const allowed=entry.dmgTypes.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
+      if(allowed.length&&(!dtLow||!allowed.some(t=>dtLow.includes(t)))) return;
+    }
+    total+=entry.val;
+    items.push(entry);
+  });
+  return {total,items};
+}
 export function formatPreparationLabel(p,sheet=S){
   if(!p||typeof p!=='object') return 'Aktion';
   if(p.kind==='attr') return `Attribut (${String(p.attrKey||'?').trim()})`;
@@ -2113,11 +2267,13 @@ export function buildSecTip(key,M=null,sheet=S){
   }
   if(key==='lpRegen'){
     const auto=getLpRegenAuto(mods,sheet),tot=getLpRegen(mods,sheet),ovr=hasLpRegenOvr(sheet),sl=fmtSrcLines(mods,'lpRegen');
-    return `LP-Regenerationsrate: ${tot} (Erholsame Rast: +${tot} LP)\n• Basiswert: ${LP_REGEN_BASE}${sl?`\n${sl}`:''}${ovr?`\n• Manueller Overwrite aktiv (Automatisch: ${auto})`:''}`;
+    const ops=(mods.lpRegenOps||[]).map(o=>`• ${o.op==='set'?`=${o.val}`:`×${o.val}`} (${o.name} · ${o.kind})`).join('\n');
+    return `LP-Regenerationsrate: ${tot} (Erholsame Rast: +${tot} LP)\n• Basiswert: ${LP_REGEN_BASE}${sl?`\n${sl}`:''}${ops?`\n${ops}`:''}${ovr?`\n• Manueller Overwrite aktiv (Automatisch: ${auto})`:''}`;
   }
   if(key==='mlpRegen'){
     const auto=getMlpRegenAuto(mods,sheet),tot=getMlpRegen(mods,sheet),ovr=hasMlpRegenOvr(sheet),sl=fmtSrcLines(mods,'mlpRegen');
-    return `mLP-Regenerationsrate: ${tot} (Erholsame Rast: +${tot} mLP)\n• Basiswert: ${MLP_REGEN_BASE}${sl?`\n${sl}`:''}${ovr?`\n• Manueller Overwrite aktiv (Automatisch: ${auto})`:''}`;
+    const ops=(mods.mlpRegenOps||[]).map(o=>`• ${o.op==='set'?`=${o.val}`:`×${o.val}`} (${o.name} · ${o.kind})`).join('\n');
+    return `mLP-Regenerationsrate: ${tot} (Erholsame Rast: +${tot} mLP)\n• Basiswert: ${MLP_REGEN_BASE}${sl?`\n${sl}`:''}${ops?`\n${ops}`:''}${ovr?`\n• Manueller Overwrite aktiv (Automatisch: ${auto})`:''}`;
   }
   if(key==='ini'){
     const wa=getAttrTot('WA',mods,sheet),inV=getAttrTot('IN',mods,sheet),base=wa-inV,mod=toInt(sheet.secondary.iniMod),tot=getIniTot(mods,sheet),sl=fmtSrcLines(mods,'ini');
@@ -2984,8 +3140,20 @@ export const getLpBase=(sheet=S)=>Math.floor((getAttrBase('KO',sheet)+getAttrBas
 export const getLpMax=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return Math.floor((getAttrTot('KO',mods,sheet)+getAttrTot('ST',mods,sheet))/5)+toInt(sheet.secondary.lpMod)+mods.lpMax;};
 export const getMlpBase=(sheet=S)=>Math.floor((getAttrBase('AU',sheet)+getAttrBase('WK',sheet))/5)+toInt(sheet.secondary.mlpMod);
 export const getMlpMax=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return Math.floor((getAttrTot('AU',mods,sheet)+getAttrTot('WK',mods,sheet))/5)+toInt(sheet.secondary.mlpMod)+mods.mlpMax;};
-export const getLpRegenAuto=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return Math.max(0,LP_REGEN_BASE+(mods.lpRegen||0));};
-export const getMlpRegenAuto=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return Math.max(0,MLP_REGEN_BASE+(mods.mlpRegen||0));};
+export const getLpRegenAuto=(M=null,sheet=S)=>{
+  const mods=M||calcActiveMods(sheet);
+  if(mods.lpRegenSet!==null&&mods.lpRegenSet!==undefined) return Math.max(0,toInt(mods.lpRegenSet,0));
+  const base=Math.max(0,LP_REGEN_BASE+(mods.lpRegen||0));
+  const mult=Number.isFinite(mods.lpRegenMult)?mods.lpRegenMult:1;
+  return Math.max(0,Math.floor(base*mult));
+};
+export const getMlpRegenAuto=(M=null,sheet=S)=>{
+  const mods=M||calcActiveMods(sheet);
+  if(mods.mlpRegenSet!==null&&mods.mlpRegenSet!==undefined) return Math.max(0,toInt(mods.mlpRegenSet,0));
+  const base=Math.max(0,MLP_REGEN_BASE+(mods.mlpRegen||0));
+  const mult=Number.isFinite(mods.mlpRegenMult)?mods.mlpRegenMult:1;
+  return Math.max(0,Math.floor(base*mult));
+};
 export const hasLpRegenOvr=(sheet=S)=>sheet.secondary.lpRegenOvr!==undefined&&sheet.secondary.lpRegenOvr!==null&&String(sheet.secondary.lpRegenOvr).trim()!=='';
 export const hasMlpRegenOvr=(sheet=S)=>sheet.secondary.mlpRegenOvr!==undefined&&sheet.secondary.mlpRegenOvr!==null&&String(sheet.secondary.mlpRegenOvr).trim()!=='';
 export const getLpRegen=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return hasLpRegenOvr(sheet)?Math.max(0,toInt(sheet.secondary.lpRegenOvr,getLpRegenAuto(mods,sheet))):getLpRegenAuto(mods,sheet);};

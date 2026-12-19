@@ -1,5 +1,5 @@
 import {
-  ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, SEC_META, TR_DEFS, QTABS, HZ_SIZE_OPTS, PW_TIERS, PW_TIER_BADGE_CLS, DEF_ACTION_SUBS, SK_RANKS
+  ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, SEC_META, TR_DEFS, QTABS, HZ_SIZE_OPTS, PW_TIERS, PW_TIER_BADGE_CLS, DEF_ACTION_SUBS, SK_RANKS, LP_REGEN_BASE, MLP_REGEN_BASE
 } from '../constants.js';
 import {
   $, esc, toInt, toFlt, fmtN, fmtSign, toRtfHtml, stripHtml, cardColorStyle, renderItemBadgeHtml
@@ -103,7 +103,7 @@ export function renderStatusEffectCard(def){
     </div>`:''}
     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1.5 border-t border-white/10 text-[11px] tabular min-w-0">
       <div class="sm:col-span-5 flex items-center gap-1 flex-wrap min-w-0">
-        <span class="font-bold t-mut mr-0.5" data-tip="Stapel-Stufe: Bei 2× oder 3× verdoppeln bzw. verdreifachen sich LP/mLP/BSt/Ini sowie Vor-/Nachteile (höchste Stapel-Instanz zählt).">Stapel:</span>
+        <span class="font-bold t-mut mr-0.5" data-tip="Stapel-Stufe: Bei 2× oder 3× verdoppeln bzw. verdreifachen sich Schadensmodifikatoren/BSt/Ini sowie Vor-/Nachteile (höchste Stapel-Instanz zählt).">Stapel:</span>
         <button type="button" data-action="step-status-stack" data-key="${def.k}" data-d="-1" ${v.stacks<=1?'disabled':''} class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">−</button>
         ${[1,2,3].map(n=>`<button type="button" data-action="set-status-stack" data-key="${def.k}" data-val="${n}" class="btn min-h-[32px] sm:min-h-0 py-1 sm:py-0.5 px-2 sm:px-1.5 text-[11px] font-black ${v.stacks===n?(on?'btn-pri':'bdr-acc bg-acc-soft text-acc'):'opacity-75'}">${n}×</button>`).join('')}
         <button type="button" data-action="step-status-stack" data-key="${def.k}" data-d="1" class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">+</button>
@@ -111,7 +111,7 @@ export function renderStatusEffectCard(def){
       </div>
       <div class="sm:col-span-7 flex flex-wrap items-center justify-start sm:justify-end gap-2 min-w-0">
         <label class="inline-flex flex-wrap items-center gap-1 min-w-0" data-tip="Manueller Overwrite für ${esc(def.statLbl)} (Standard bei ${v.stacks}× Stapel: ${fmtSign(v.autoStat)})">
-          <span class="font-bold t-mut">${esc(def.statKey==='lp'?'LP':def.statKey==='mlp'?'mLP':def.statKey==='bst'?'BSt':'Ini')}:</span>
+          <span class="font-bold t-mut">${esc(def.statKey==='lp'?'LP':def.statKey==='mlp'?'mLP':def.statKey==='dmgInPhys'?'Phys. Sch.':def.statKey==='dmgInMent'?'Ment. Sch.':def.statKey==='bst'?'BSt':'Ini')}:</span>
           <input id="stStatOvr_${def.k}" data-st-ovr="${def.k}:stat" type="text" inputmode="numeric" value="${fmtSign(v.effStat)}" class="inp w-[72px] md:w-14 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px] ${v.hasStatOvr?'!border-amber-400 text-amber-300':'text-acc'}"/>
           <button type="button" id="stStatRst_${def.k}" data-action="reset-status-ovr" data-key="${def.k}" data-field="stat" data-tip="Manueller Overwrite aktiv – Klicken für Standard (${fmtSign(v.autoStat)})" class="text-[10px] font-black text-amber-400 hover:underline ${v.hasStatOvr?'':'hidden'}">(${fmtSign(v.autoStat)})</button>
         </label>
@@ -793,14 +793,14 @@ export function tplAttributes(){
             <label id="tip_lpRegen" data-tip="${lpRegTip}" class="inline-flex flex-wrap items-center gap-1 cursor-help max-w-full">
               <span class="font-extrabold" style="color:${esc(getSecCol('lp'))}">LP</span>
               <input id="inp_lpRegenOvr" data-regen-ovr="lp" type="text" inputmode="numeric" value="${lpReg}" class="inp !py-0 !px-1 w-14 h-9 md:w-10 md:h-6 text-center text-[11px] font-black ${lpRegOvr?'!border-amber-400 text-amber-300':'text-acc'}"/>
-              <span id="chip_lpRegen">${modChip(M.lpRegen)}</span>
+              <span id="chip_lpRegen">${modChip(lpRegAuto - LP_REGEN_BASE)}</span>
               <button type="button" id="rst_lpRegenOvr" data-action="reset-regen-ovr" data-key="lp" data-tip="Manueller Overwrite aktiv – Klicken für Standardberechnung (${lpRegAuto})" class="text-[10px] font-black text-amber-400 hover:underline ${lpRegOvr?'':'hidden'}">(${lpRegAuto})</button>
             </label>
             <span class="opacity-40">•</span>
             <label id="tip_mlpRegen" data-tip="${mlpRegTip}" class="inline-flex flex-wrap items-center gap-1 cursor-help max-w-full">
               <span class="font-extrabold" style="color:${esc(getSecCol('mlp'))}">mLP</span>
               <input id="inp_mlpRegenOvr" data-regen-ovr="mlp" type="text" inputmode="numeric" value="${mlpReg}" class="inp !py-0 !px-1 w-14 h-9 md:w-10 md:h-6 text-center text-[11px] font-black ${mlpRegOvr?'!border-amber-400 text-amber-300':'text-acc'}"/>
-              <span id="chip_mlpRegen">${modChip(M.mlpRegen)}</span>
+              <span id="chip_mlpRegen">${modChip(mlpRegAuto - MLP_REGEN_BASE)}</span>
               <button type="button" id="rst_mlpRegenOvr" data-action="reset-regen-ovr" data-key="mlp" data-tip="Manueller Overwrite aktiv – Klicken für Standardberechnung (${mlpRegAuto})" class="text-[10px] font-black text-amber-400 hover:underline ${mlpRegOvr?'':'hidden'}">(${mlpRegAuto})</button>
             </label>
           </div>

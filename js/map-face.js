@@ -467,9 +467,10 @@ export function mapSettingsMarkup(c) {
       <h3 class="map-gear-sec-title">Raster &amp; Spielfläche</h3>
       <div class="map-gear-grid-top">
         <button type="button" class="btn map-gear-grid-btn ${s.gridOn ? 'on' : ''}" data-map="grid">${s.gridOn ? '✓ Raster an' : 'Raster aus'}</button>
-        <div class="map-gear-grid-2 map-gear-colors-inline">
-          <label class="map-gear-color-chip"><span>Hintergrund</span><input id="mapBgColor" type="color" value="${s.bg}"></label>
-          <label class="map-gear-color-chip"><span>Rasterfarbe</span><input id="mapGridColor" type="color" value="${s.grid}"></label>
+        <div class="map-gear-grid-3 map-gear-colors-inline">
+          <label class="map-gear-color-chip" title="Hintergrundfarbe innerhalb des Rasters"><span>Spielfläche</span><input id="mapBgColor" type="color" value="${s.bg}"></label>
+          <label class="map-gear-color-chip" title="Hintergrundfarbe außerhalb des Rasters (gesamte Kartenfläche)"><span>Außenfläche</span><input id="mapOuterBgColor" type="color" value="${s.outerBg || s.bg}"></label>
+          <label class="map-gear-color-chip" title="Farbe der Rasterlinien"><span>Rasterfarbe</span><input id="mapGridColor" type="color" value="${s.grid}"></label>
         </div>
       </div>
       <div class="map-gear-grid-3">

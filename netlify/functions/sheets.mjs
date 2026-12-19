@@ -2,6 +2,14 @@ import { json, openStore, int, loadRegistry } from "../lib/shared.mjs";
 import { handleSheetRoom } from "../lib/sheet-room.mjs";
 
 const REGISTRY_ID = "_lobby_meta_registry_";
+const ALLOWED_SYSTEM_STORE_IDS = new Set([
+  REGISTRY_ID,
+  "_power_library_",
+  "_patchnotes_",
+  "_feedback_store_",
+  "_custom_icons_",
+  "_token_markers_",
+]);
 const ALLOWED_DELTA_KEYS = ["lpCurrent", "mlpCurrent", "apCurrent", "mapCurrent"];
 const SHEET_METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
 
@@ -193,6 +201,8 @@ function buildSheetSummaryItem(key, d) {
     lpMax: d._summary?.lpMax ?? 8,
     mlpCurrent: d.secondary?.mlpCurrent ?? 8,
     mlpMax: d._summary?.mlpMax ?? 8,
+    lpRegen: d._summary?.lpRegen ?? (String(d.secondary?.lpRegenOvr ?? "").trim() !== "" ? toIntSafe(d.secondary.lpRegenOvr, 5) : 5),
+    mlpRegen: d._summary?.mlpRegen ?? (String(d.secondary?.mlpRegenOvr ?? "").trim() !== "" ? toIntSafe(d.secondary.mlpRegenOvr, 5) : 5),
     apCurrent: d.secondary?.apCurrent ?? 3,
     apMax: d._summary?.apMax ?? 3,
     mapCurrent: d.secondary?.mapCurrent ?? 3,
@@ -227,9 +237,13 @@ async function handleDeltaResource(store, body, attempt = 0) {
 
   const rawDeltas = (body?.deltas && typeof body.deltas === "object") ? body.deltas : {};
   const extraIn = rawDeltas.extra && typeof rawDeltas.extra === "object" ? rawDeltas.extra : {};
+  const lpRegenMult = Math.max(0, toIntSafe(rawDeltas.lpRegenMult, 0));
+  const mlpRegenMult = Math.max(0, toIntSafe(rawDeltas.mlpRegenMult, 0));
   const allDeltaVals = [
     ...ALLOWED_DELTA_KEYS.map((k) => toIntSafe(rawDeltas[k], 0)),
     toIntSafe(rawDeltas.cres, 0),
+    lpRegenMult,
+    mlpRegenMult,
     ...Object.values(extraIn).map((v) => toIntSafe(v, 0))
   ].filter((v) => v !== 0);
   const isPositiveOnly = allDeltaVals.length > 0 && allDeltaVals.every((v) => v > 0);
@@ -268,6 +282,16 @@ async function handleDeltaResource(store, body, attempt = 0) {
     }
     return rawNext;
   };
+  const resolveSheetRegen = (key) => {
+    const ovrField = key === "mlp" ? "mlpRegenOvr" : "lpRegenOvr";
+    const rawOvr = String(sheet.secondary?.[ovrField] ?? "").trim();
+    if (rawOvr !== "" && Number.isFinite(Number(rawOvr))) return Math.max(0, toIntSafe(rawOvr, 5));
+    const sumField = key === "mlp" ? "mlpRegen" : "lpRegen";
+    if (sheet._summary && sheet._summary[sumField] !== undefined && Number.isFinite(Number(sheet._summary[sumField]))) {
+      return Math.max(0, toIntSafe(sheet._summary[sumField], 5));
+    }
+    return 5;
+  };
   const appliedDeltas = {};
   const before = {};
   const after = {};
@@ -276,6 +300,14 @@ async function handleDeltaResource(store, body, attempt = 0) {
       const d = toIntSafe(rawDeltas[k], 0);
       if (d !== 0) appliedDeltas[k] = d;
     }
+  }
+  if (lpRegenMult > 0) {
+    const regAmt = resolveSheetRegen("lp") * lpRegenMult;
+    if (regAmt > 0) appliedDeltas.lpCurrent = (appliedDeltas.lpCurrent || 0) + regAmt;
+  }
+  if (mlpRegenMult > 0) {
+    const regAmt = resolveSheetRegen("mlp") * mlpRegenMult;
+    if (regAmt > 0) appliedDeltas.mlpCurrent = (appliedDeltas.mlpCurrent || 0) + regAmt;
   }
   if (rawDeltas.cres !== undefined && rawDeltas.cres !== null && rawDeltas.cres !== "") {
     const d = toIntSafe(rawDeltas.cres, 0);
@@ -302,6 +334,9 @@ async function handleDeltaResource(store, body, attempt = 0) {
     }
   }
   if (!Object.keys(appliedDeltas).length && !Object.keys(before).length && !Object.keys(extraOut).length) {
+    if (lpRegenMult > 0 || mlpRegenMult > 0) {
+      return jsonResp({ ok: true, id: charId, before, after, appliedDeltas, note: "Regeneration des Ziels ist 0." });
+    }
     return jsonResp({ error: "Keine gültigen Ressourcen-Änderungen angegeben." }, 400);
   }
 
@@ -440,21 +475,8 @@ async function handleDeltaResource(store, body, attempt = 0) {
 const VALID_STATUS_DURS = new Set(["default", "manual", "turnEnd", "turnStart", "phaseEnd", "phases", "phaseStart", "turns", "nextOwnTurn", "until_pause", "until_rest", "pauseStart", "pauseEnd", "restStart", "restEnd"]);
 
 function calcStdStatusPoolMods(se) {
-  let lp = 0;
-  let mlp = 0;
-  if (!se || typeof se !== "object") return { lp, mlp };
-  const calcOne = (k, basePerStack) => {
-    const st = se[k];
-    if (!st || !st.active || st.rulesPaused) return 0;
-    const ovr = String(st.statOvr ?? "").trim();
-    if (ovr !== "" && Number.isFinite(Number(ovr))) return toIntSafe(ovr, 0);
-    return basePerStack * Math.max(1, toIntSafe(st.stacks, 1));
-  };
-  lp += calcOne("gestaerkt", 2);
-  lp += calcOne("geschwaecht", -2);
-  mlp += calcOne("entschlossen", 2);
-  mlp += calcOne("verunsichert", -2);
-  return { lp, mlp };
+  // Gestärkt/Geschwächt & Entschlossen/Verunsichert modifizieren eintreffenden physischen bzw. mentalen Schaden (±1), nicht mehr LP/mLP-Pools.
+  return { lp: 0, mlp: 0 };
 }
 
 function isSameCampMemberServer(reg, campId, actorLow) {
@@ -1006,14 +1028,15 @@ export default async (req) => {
         return await handleSheetRoom(store, body);
       }
       const charId = String(body.charId || "").trim() || "char_" + Date.now();
-      if (charId.startsWith("_") && charId !== REGISTRY_ID) {
+      const isAllowedSystemStore = ALLOWED_SYSTEM_STORE_IDS.has(charId);
+      if (charId.startsWith("_") && !isAllowedSystemStore) {
         return jsonResp({ error: "Geschützte System-ID." }, 403);
       }
       delete body.cloudPin;
       delete body._pinProtected;
       delete body._pinVerified;
       body.charId = charId;
-      if (charId === REGISTRY_ID) {
+      if (isAllowedSystemStore) {
         await store.setJSON(charId, body);
         return jsonResp({ ok: true, id: charId });
       }
