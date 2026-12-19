@@ -2,7 +2,8 @@ import { json as sharedJson, openStore, int, loadRegistry } from "../lib/shared.
 
 const MAP_METHODS = "POST, OPTIONS";
 const REGISTRY_ID = "_lobby_meta_registry_";
-const MAX_IMAGE = 1800000;
+const MAX_IMAGE = 5400000;
+const MAX_OBJ_DIM = 32768;
 const MAX_MAPS = 24;
 const MAX_TOKENS = 80;
 const MAX_STROKES = 180;
@@ -68,7 +69,7 @@ const blankFow = () => ({ baseCovered: true, resetSeq: 0, ops: [], walls: [] });
 const blankScene = () => ({
   rev: 0,
   updatedAtMs: 0,
-  settings: { gridOn: true, metersPerCell: 1, bgImageId: "", bgW: 0, bgH: 0, bgColor: "#d4d4d8", gridColor: "#64748b", cols: 40, rows: 28, fowMode: "off", fowDimOpacity: 0.62 },
+  settings: { gridOn: true, metersPerCell: 1, bgImageId: "", bgW: 0, bgH: 0, bgColor: "#d4d4d8", outerBgColor: "#d4d4d8", gridColor: "#64748b", cols: 40, rows: 28, fowMode: "off", fowDimOpacity: 0.62 },
   fow: blankFow(),
   play: blankBag(),
   map: blankBag()
@@ -182,10 +183,10 @@ function publicImage(im) {
     id: String(im?.id || ""),
     owner: low(im?.owner),
     imgId: idOk(im?.imgId) ? im.imgId : "",
-    x: clamp(num(im?.x, 0), -20000, 20000),
-    y: clamp(num(im?.y, 0), -20000, 20000),
-    w: clamp(int(im?.w, 128), 16, 8192),
-    h: clamp(int(im?.h, 128), 16, 8192),
+    x: clamp(num(im?.x, 0), -MAX_OBJ_DIM, MAX_OBJ_DIM),
+    y: clamp(num(im?.y, 0), -MAX_OBJ_DIM, MAX_OBJ_DIM),
+    w: clamp(int(im?.w, 128), 16, MAX_OBJ_DIM),
+    h: clamp(int(im?.h, 128), 16, MAX_OBJ_DIM),
     seq: int(im?.seq, 0),
     z: clamp(int(im?.z, 0), -100000, 100000),
     rot: clamp(Math.round(num(im?.rot, 0)), -360, 360)
@@ -198,10 +199,10 @@ function publicShape(s) {
   const out = {
     id: String(s?.id || ""),
     owner: low(s?.owner),
-    x: clamp(num(s?.x, 0), -20000, 20000),
-    y: clamp(num(s?.y, 0), -20000, 20000),
-    w: clamp(int(s?.w, 64), 8, 8192),
-    h: clamp(int(s?.h, 64), 8, 8192),
+    x: clamp(num(s?.x, 0), -MAX_OBJ_DIM, MAX_OBJ_DIM),
+    y: clamp(num(s?.y, 0), -MAX_OBJ_DIM, MAX_OBJ_DIM),
+    w: clamp(int(s?.w, 64), 8, MAX_OBJ_DIM),
+    h: clamp(int(s?.h, 64), 8, MAX_OBJ_DIM),
     color: (s?.color === "" || s?.color === "transparent") ? "transparent" : (hexOk(s?.color) ? s.color : "#38bdf8"),
     fill: hexOk(s?.fill) ? s.fill : "",
     kind,
@@ -213,8 +214,8 @@ function publicShape(s) {
   };
   if (kind === "polygon") {
     const pts = Array.isArray(s?.points) ? s.points.slice(0, MAX_POINTS).map((p) => [
-      clamp(Math.round(num(p?.[0], 0)), -20000, 20000),
-      clamp(Math.round(num(p?.[1], 0)), -20000, 20000)
+      clamp(Math.round(num(p?.[0], 0)), -MAX_OBJ_DIM, MAX_OBJ_DIM),
+      clamp(Math.round(num(p?.[1], 0)), -MAX_OBJ_DIM, MAX_OBJ_DIM)
     ]) : [];
     out.points = pts;
     out.closed = Boolean(s?.closed);
@@ -226,10 +227,10 @@ function publicShape(s) {
         if (p[1] < minY) minY = p[1];
         if (p[1] > maxY) maxY = p[1];
       }
-      out.x = clamp(minX - 8, -20000, 20000);
-      out.y = clamp(minY - 8, -20000, 20000);
-      out.w = clamp(Math.round(maxX - minX + 16), 16, 8192);
-      out.h = clamp(Math.round(maxY - minY + 16), 16, 8192);
+      out.x = clamp(minX - 8, -MAX_OBJ_DIM, MAX_OBJ_DIM);
+      out.y = clamp(minY - 8, -MAX_OBJ_DIM, MAX_OBJ_DIM);
+      out.w = clamp(Math.round(maxX - minX + 16), 16, MAX_OBJ_DIM);
+      out.h = clamp(Math.round(maxY - minY + 16), 16, MAX_OBJ_DIM);
     }
   }
   if (idOk(s?.groupId)) out.groupId = s.groupId;
@@ -355,9 +356,10 @@ function publicScene(scene, hideOffGrid) {
     gridOn: Boolean(bg.gridOn),
     metersPerCell: clamp(num(bg.metersPerCell, 1), 0.1, 100),
     bgImageId: idOk(bg.bgImageId) ? bg.bgImageId : "",
-    bgW: clamp(int(bg.bgW, 0), 0, 8192),
-    bgH: clamp(int(bg.bgH, 0), 0, 8192),
+    bgW: clamp(int(bg.bgW, 0), 0, MAX_OBJ_DIM),
+    bgH: clamp(int(bg.bgH, 0), 0, MAX_OBJ_DIM),
     bgColor: hexOk(bg.bgColor) ? bg.bgColor : "#d4d4d8",
+    outerBgColor: hexOk(bg.outerBgColor) ? bg.outerBgColor : "#d4d4d8",
     gridColor: hexOk(bg.gridColor) ? bg.gridColor : "#64748b",
     cols: clamp(int(bg.cols, 40), 4, 200),
     rows: clamp(int(bg.rows, 28), 4, 200),
@@ -879,10 +881,11 @@ async function writeImportedScene(maps, campId, auth, index, mapId, op) {
     cols: clamp(int(settings.cols, 40), 4, 200),
     rows: clamp(int(settings.rows, 28), 4, 200),
     bgColor: hexOk(settings.bgColor) ? settings.bgColor : "#d4d4d8",
+    outerBgColor: hexOk(settings.outerBgColor) ? settings.outerBgColor : "#d4d4d8",
     gridColor: hexOk(settings.gridColor) ? settings.gridColor : "#64748b",
     bgImageId: idOk(settings.bgImageId) ? settings.bgImageId : "",
-    bgW: clamp(int(settings.bgW, 0), 0, 8192),
-    bgH: clamp(int(settings.bgH, 0), 0, 8192),
+    bgW: clamp(int(settings.bgW, 0), 0, MAX_OBJ_DIM),
+    bgH: clamp(int(settings.bgH, 0), 0, MAX_OBJ_DIM),
     fowMode,
     fowDimOpacity: clamp(Math.round(num(settings.fowDimOpacity, 0.62) * 100) / 100, 0.1, 0.95)
   };
@@ -1231,6 +1234,7 @@ async function applySceneOp(scene, op, kind, layer, auth, index) {
     if (op.gridOn !== undefined) scene.settings.gridOn = Boolean(op.gridOn);
     if (op.metersPerCell !== undefined) scene.settings.metersPerCell = clamp(num(op.metersPerCell, 1), 0.1, 100);
     if (hexOk(op.bgColor)) scene.settings.bgColor = op.bgColor;
+    if (hexOk(op.outerBgColor)) scene.settings.outerBgColor = op.outerBgColor;
     if (hexOk(op.gridColor)) scene.settings.gridColor = op.gridColor;
     if (op.cols !== undefined) scene.settings.cols = clamp(int(op.cols, 40), 4, 200);
     if (op.rows !== undefined) scene.settings.rows = clamp(int(op.rows, 28), 4, 200);
@@ -1286,8 +1290,8 @@ async function applySceneOp(scene, op, kind, layer, auth, index) {
   if (kind === "setBg") {
     if (!idOk(op.imgId)) return json({ error: "Kein Bild." }, 400);
     scene.settings.bgImageId = op.imgId;
-    scene.settings.bgW = clamp(int(op.w, 0), 1, 8192);
-    scene.settings.bgH = clamp(int(op.h, 0), 1, 8192);
+    scene.settings.bgW = clamp(int(op.w, 0), 1, MAX_OBJ_DIM);
+    scene.settings.bgH = clamp(int(op.h, 0), 1, MAX_OBJ_DIM);
     return null;
   }
   if (kind === "clearBg") {
@@ -1324,13 +1328,13 @@ async function applyBagOp(bag, op, kind, auth, index) {
     }
     const seq = int(op.seq, 0);
     if (seq < int(hit.obj.seq, 0)) return null;
-    hit.obj.x = clamp(num(op.x, hit.obj.x), -20000, 20000);
-    hit.obj.y = clamp(num(op.y, hit.obj.y), -20000, 20000);
+    hit.obj.x = clamp(num(op.x, hit.obj.x), -MAX_OBJ_DIM, MAX_OBJ_DIM);
+    hit.obj.y = clamp(num(op.y, hit.obj.y), -MAX_OBJ_DIM, MAX_OBJ_DIM);
     if (op.rot !== undefined) hit.obj.rot = clamp(Math.round(num(op.rot, 0)), -360, 360);
     if (op.z !== undefined) hit.obj.z = clamp(int(op.z, 0), -100000, 100000);
     if (kind === "resize") {
-      hit.obj.w = clamp(int(op.w, hit.obj.w || 64), 8, 8192);
-      hit.obj.h = clamp(int(op.h, hit.obj.h || 64), 8, 8192);
+      hit.obj.w = clamp(int(op.w, hit.obj.w || 64), 8, MAX_OBJ_DIM);
+      hit.obj.h = clamp(int(op.h, hit.obj.h || 64), 8, MAX_OBJ_DIM);
       if (Array.isArray(op.points) && (hit.key === "strokes" || (hit.key === "shapes" && hit.obj.kind === "polygon"))) {
         hit.obj.points = publicStroke({ points: op.points }).points;
       }
@@ -1348,15 +1352,15 @@ async function applyBagOp(bag, op, kind, auth, index) {
       if (hit.key === "tokens" && !(await canControlTokenServer(hit.obj, index, auth))) continue;
       const seq = int(it.seq, 0);
       if (seq < int(hit.obj.seq, 0)) continue;
-      if (it.x !== undefined) hit.obj.x = clamp(num(it.x, hit.obj.x), -20000, 20000);
-      if (it.y !== undefined) hit.obj.y = clamp(num(it.y, hit.obj.y), -20000, 20000);
+      if (it.x !== undefined) hit.obj.x = clamp(num(it.x, hit.obj.x), -MAX_OBJ_DIM, MAX_OBJ_DIM);
+      if (it.y !== undefined) hit.obj.y = clamp(num(it.y, hit.obj.y), -MAX_OBJ_DIM, MAX_OBJ_DIM);
       if (it.rot !== undefined) hit.obj.rot = clamp(Math.round(num(it.rot, 0)), -360, 360);
       if (it.z !== undefined) hit.obj.z = clamp(int(it.z, 0), -100000, 100000);
       if (it.w !== undefined && hit.obj.w && Number.isFinite(Number(it.w)) && Number(it.w) > 0) {
-        hit.obj.w = clamp(int(it.w, hit.obj.w), 8, 8192);
+        hit.obj.w = clamp(int(it.w, hit.obj.w), 8, MAX_OBJ_DIM);
       }
       if (it.h !== undefined && hit.obj.h && Number.isFinite(Number(it.h)) && Number(it.h) > 0) {
-        hit.obj.h = clamp(int(it.h, hit.obj.h || hit.obj.w), 8, 8192);
+        hit.obj.h = clamp(int(it.h, hit.obj.h || hit.obj.w), 8, MAX_OBJ_DIM);
       }
       if (Array.isArray(it.points) && (hit.key === "strokes" || (hit.key === "shapes" && hit.obj.kind === "polygon"))) {
         hit.obj.points = publicStroke({ points: it.points }).points;

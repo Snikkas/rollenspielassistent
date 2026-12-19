@@ -232,7 +232,7 @@ function idbDel(key) {
 }
 function emptyBags() { return { tokens: [], strokes: [], images: [], shapes: [], texts: [] }; }
 function emptyPack(name) {
-  return { name: name || 'Karte', rev: 1, settings: { gridOn: true, metersPerCell: 1, cols: 40, rows: 28, bgColor: '#d4d4d8', gridColor: '#64748b', bgImageId: '', bgW: 0, bgH: 0, fowMode: 'off', fowDimOpacity: 0.62 }, fow: normalizeFowDoc(null), play: emptyBags(), map: emptyBags(), gm: { rev: 1, ...emptyBags() }, images: {}, gallery: [], galleryFolders: [], actors: [], sections: [], resColors: {}, tokenDefaults: {}, charImages: {} };
+  return { name: name || 'Karte', rev: 1, settings: { gridOn: true, metersPerCell: 1, cols: 40, rows: 28, bgColor: '#d4d4d8', outerBgColor: '#d4d4d8', gridColor: '#64748b', bgImageId: '', bgW: 0, bgH: 0, fowMode: 'off', fowDimOpacity: 0.62 }, fow: normalizeFowDoc(null), play: emptyBags(), map: emptyBags(), gm: { rev: 1, ...emptyBags() }, images: {}, gallery: [], galleryFolders: [], actors: [], sections: [], resColors: {}, tokenDefaults: {}, charImages: {} };
 }
 async function offlinePayload(mapId) {
   const indexRec = (await idbGet('index')) || { maps: [], mapFolders: [], activeMapId: '' };
@@ -427,6 +427,7 @@ function gridSpec() {
     cols: Math.max(4, toInt(s.cols, 40)),
     rows: Math.max(4, toInt(s.rows, 28)),
     bg: hexOk(s.bgColor) ? s.bgColor : '#d4d4d8',
+    outerBg: hexOk(s.outerBgColor) ? s.outerBgColor : '#d4d4d8',
     grid: hexOk(s.gridColor) ? s.gridColor : '#64748b',
     meters: Number(s.metersPerCell) || 1
   };
@@ -1523,7 +1524,9 @@ function tokenHtml(t, layer) {
 }
 function imageHtml(im, layer) {
   const src = M.images.get(im.imgId) || '';
-  return `<div class="map-hit map-img ${picked(im.id) ? 'on' : ''}" data-id="${esc(im.id)}" data-kind="image" data-layer="${layer}" style="left:${im.x}px;top:${im.y}px;width:${im.w}px;height:${im.h}px;z-index:${toInt(im.z, 0)};transform:rotate(${nnum(im.rot)}deg)">${src ? `<img src="${esc(src)}" alt="">` : ''}</div>`;
+  const rotDeg = nnum(im.rot);
+  const rotStyle = rotDeg ? `;transform:rotate(${rotDeg}deg)` : '';
+  return `<div class="map-hit map-img ${picked(im.id) ? 'on' : ''}" data-id="${esc(im.id)}" data-kind="image" data-layer="${layer}" style="left:${im.x}px;top:${im.y}px;width:${im.w}px;height:${im.h}px;z-index:${toInt(im.z, 0)}${rotStyle}">${src ? `<img src="${esc(src)}" alt="" decoding="async">` : ''}</div>`;
 }
 function shapeHtml(s, layer) {
   if (s.kind === 'polygon' && Array.isArray(s.points) && s.points.length >= 2) {
@@ -1941,6 +1944,8 @@ function fillWorld() {
   world.style.width = w + 'px';
   world.style.height = h + 'px';
   world.style.background = g.bg;
+  const stage = $('mapStage');
+  if (stage) stage.style.background = g.outerBg;
   const bgId = M.scene.settings?.bgImageId || '';
   const bgSrc = bgId ? (M.images.get(bgId) || '') : '';
   const gm = canControl() ? M.gm : null;
@@ -2040,7 +2045,7 @@ function fillSide() {
       mapId: M.mapId,
       activeMapId: M.index?.activeMapId || '',
       mapList: M.index?.maps || [],
-      settings: { name: current?.name || '', gridOn: Boolean(M.scene?.settings?.gridOn), meters: g.meters, cols: g.cols, rows: g.rows, bg: g.bg, grid: g.grid, fowMode: fowModeNow(), fowDimOpacity: fowDimOpacityNow(), active: M.index?.activeMapId === M.mapId },
+      settings: { name: current?.name || '', gridOn: Boolean(M.scene?.settings?.gridOn), meters: g.meters, cols: g.cols, rows: g.rows, bg: g.bg, outerBg: g.outerBg, grid: g.grid, fowMode: fowModeNow(), fowDimOpacity: fowDimOpacityNow(), active: M.index?.activeMapId === M.mapId },
       users: campUsers(),
       playerMaps: M.index?.playerMaps || {},
       resColors: M.index?.resColors || {},
@@ -2637,7 +2642,7 @@ function fillGear({ force = false } = {}) {
   const curFid = (current?.folderId && meta.byId.has(current.folderId)) ? current.folderId : '';
   const html = `<div class="map-gear-head"><h2>${esc(current?.name || 'Karte')}</h2><button type="button" class="btn map-marker-x" data-map="gear-close" aria-label="Schließen">✕</button></div><div class="map-gear-body">${mapSettingsMarkup({
     esc,
-    settings: { name: current?.name || '', gridOn: Boolean(M.scene?.settings?.gridOn), meters: g.meters, cols: g.cols, rows: g.rows, bg: g.bg, grid: g.grid, fowMode: fowModeNow(), fowDimOpacity: fowDimOpacityNow() },
+    settings: { name: current?.name || '', gridOn: Boolean(M.scene?.settings?.gridOn), meters: g.meters, cols: g.cols, rows: g.rows, bg: g.bg, outerBg: g.outerBg, grid: g.grid, fowMode: fowModeNow(), fowDimOpacity: fowDimOpacityNow() },
     resColors: M.index?.resColors || {},
     fallback: { lp: '#f43f5e', mlp: '#818cf8', ap: '#fbbf24', map: '#38bdf8' },
     objects: sceneObjects(),
@@ -4099,6 +4104,7 @@ async function saveSettings(partial) {
   const read = (id, fallback) => { const el = $(id); return el ? el.value : fallback; };
   const meters = Number(String(read('mapMeters', M.scene.settings.metersPerCell)).replace(',', '.'));
   const bgColor = partial?.bgColor || read('mapBgColor', M.scene.settings.bgColor);
+  const outerBgColor = partial?.outerBgColor || read('mapOuterBgColor', M.scene.settings.outerBgColor || '#d4d4d8');
   const gridColor = partial?.gridColor || read('mapGridColor', M.scene.settings.gridColor);
   const rawFowMode = partial && partial.fowMode !== undefined ? partial.fowMode : fowModeNow();
   const fowMode = rawFowMode === 'static' ? 'static' : (rawFowMode === 'dynamic' ? 'dynamic' : 'off');
@@ -4111,6 +4117,7 @@ async function saveSettings(partial) {
     cols: toInt(partial?.cols ?? read('mapCols', M.scene.settings.cols), 40),
     rows: toInt(partial?.rows ?? read('mapRows', M.scene.settings.rows), 28),
     bgColor: hexOk(bgColor) ? bgColor : '#d4d4d8',
+    outerBgColor: hexOk(outerBgColor) ? outerBgColor : '#d4d4d8',
     gridColor: hexOk(gridColor) ? gridColor : '#64748b',
     fowMode,
     fowDimOpacity
@@ -4120,6 +4127,7 @@ async function saveSettings(partial) {
   M.scene.settings.cols = op.cols;
   M.scene.settings.rows = op.rows;
   M.scene.settings.bgColor = op.bgColor;
+  M.scene.settings.outerBgColor = op.outerBgColor;
   M.scene.settings.gridColor = op.gridColor;
   M.scene.settings.fowMode = op.fowMode;
   M.scene.settings.fowDimOpacity = op.fowDimOpacity;
@@ -4214,7 +4222,8 @@ async function setBackground() {
   await ensureImages();
   paint(true, true);
 }
-const MAX_CLIENT_IMG = 1750000;
+const MAX_CLIENT_IMG = 5250000;
+const MAX_SERVER_IMG = 5400000;
 function fileToDataUrl(file) {
   return new Promise((resolve) => {
     const rd = new FileReader();
@@ -4235,6 +4244,8 @@ function fitSquareThumb(file, size = 360) {
       cv.width = size;
       cv.height = size;
       const ctx = cv.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.clearRect(0, 0, size, size);
       const scale = Math.min(size / iw, size / ih);
       const dw = Math.max(1, Math.round(iw * scale));
@@ -4243,12 +4254,12 @@ function fitSquareThumb(file, size = 360) {
       const dy = Math.floor((size - dh) / 2);
       ctx.drawImage(im, dx, dy, dw, dh);
       let out = '';
-      try { out = cv.toDataURL('image/webp', 0.86); } catch (e) {}
+      try { out = cv.toDataURL('image/webp', 0.88); } catch (e) {}
       if (!out || !out.startsWith('data:image/webp')) {
         try { out = cv.toDataURL('image/png'); } catch (e) {}
       }
       if (!out || out.length > MAX_CLIENT_IMG) {
-        try { out = cv.toDataURL('image/jpeg', 0.82); } catch (e) {}
+        try { out = cv.toDataURL('image/jpeg', 0.86); } catch (e) {}
       }
       resolve(out || raw);
     };
@@ -4256,33 +4267,35 @@ function fitSquareThumb(file, size = 360) {
     im.src = raw;
   });
 }
-function reencodeImage(file, maxDim, quality) {
-  return new Promise(async (resolve) => {
-    const raw = await fileToDataUrl(file);
-    if (!raw) { resolve(''); return; }
+function reencodeImageFromImg(im, maxDim, quality, fallbackRaw) {
+  let w = im.naturalWidth || im.width || 1;
+  let h = im.naturalHeight || im.height || 1;
+  if (maxDim > 0 && (w > maxDim || h > maxDim)) {
+    if (w > h) { h = Math.max(1, Math.round(h * maxDim / w)); w = maxDim; }
+    else { w = Math.max(1, Math.round(w * maxDim / h)); h = maxDim; }
+  }
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const ctx = cv.getContext('2d');
+  if (!ctx) return fallbackRaw;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(im, 0, 0, w, h);
+  let out = '';
+  try { out = cv.toDataURL('image/webp', quality); } catch (e) {}
+  if (!out || !out.startsWith('data:image/webp')) {
+    try { out = cv.toDataURL('image/jpeg', quality); } catch (e) {}
+  }
+  return out || fallbackRaw;
+}
+function loadImageElement(src) {
+  return new Promise((resolve) => {
     const im = new Image();
-    im.onload = () => {
-      let w = im.naturalWidth || im.width || 1;
-      let h = im.naturalHeight || im.height || 1;
-      if (w > maxDim || h > maxDim) {
-        if (w > h) { h = Math.max(1, Math.round(h * maxDim / w)); w = maxDim; }
-        else { w = Math.max(1, Math.round(w * maxDim / h)); h = maxDim; }
-      }
-      const cv = document.createElement('canvas');
-      cv.width = w;
-      cv.height = h;
-      const ctx = cv.getContext('2d');
-      ctx.clearRect(0, 0, w, h);
-      ctx.drawImage(im, 0, 0, w, h);
-      let out = '';
-      try { out = cv.toDataURL('image/webp', quality); } catch (e) {}
-      if (!out || !out.startsWith('data:image/webp')) {
-        try { out = cv.toDataURL('image/jpeg', quality); } catch (e) {}
-      }
-      resolve(out || raw);
-    };
-    im.onerror = () => resolve(raw);
-    im.src = raw;
+    im.onload = () => resolve(im);
+    im.onerror = () => resolve(null);
+    im.src = src;
   });
 }
 async function onFile(file) {
@@ -4299,9 +4312,23 @@ async function onFile(file) {
     uploadImage(raw);
     return;
   }
-  let url = await reencodeImage(file, 1600, 0.8);
-  if (url.length > MAX_CLIENT_IMG) url = await reencodeImage(file, 1200, 0.68);
-  if (url.length > MAX_CLIENT_IMG) url = await reencodeImage(file, 900, 0.56);
+  const im = await loadImageElement(raw);
+  if (!im) { uploadImage(raw); return; }
+  const steps = [
+    [8192, 0.92],
+    [6144, 0.88],
+    [4096, 0.90],
+    [4096, 0.82],
+    [3200, 0.84],
+    [2560, 0.82],
+    [2048, 0.78],
+    [1600, 0.72]
+  ];
+  let url = raw;
+  for (const [maxDim, q] of steps) {
+    url = reencodeImageFromImg(im, maxDim, q, raw);
+    if (url.length <= MAX_CLIENT_IMG) break;
+  }
   uploadImage(url);
 }
 async function uploadImage(dataUrl) {
@@ -4311,9 +4338,9 @@ async function uploadImage(dataUrl) {
     M.uploadName = '';
     return;
   }
-  if (dataUrl.length > 1800000) {
+  if (dataUrl.length > MAX_SERVER_IMG) {
     const kb = Math.round(dataUrl.length * 0.75 / 1024);
-    const maxKb = Math.round(1800000 * 0.75 / 1024);
+    const maxKb = Math.round(MAX_SERVER_IMG * 0.75 / 1024);
     toast(`Bild-Dateigröße zu groß (${kb} KB, maximal ${maxKb} KB).`);
     M.thumbFor = '';
     M.uploadName = '';
@@ -7945,7 +7972,7 @@ function onChange(e) {
     return;
   }
   if (e.target.id === 'mapName') renameMap(e.target.value);
-  if (['mapMeters', 'mapCols', 'mapRows', 'mapBgColor', 'mapGridColor', 'mapText', 'mapTextSize'].includes(e.target.id) || ['mapTextBold', 'mapTextItalic', 'mapTextUnder'].includes(e.target.id)) {
+  if (['mapMeters', 'mapCols', 'mapRows', 'mapBgColor', 'mapOuterBgColor', 'mapGridColor', 'mapText', 'mapTextSize'].includes(e.target.id) || ['mapTextBold', 'mapTextItalic', 'mapTextUnder'].includes(e.target.id)) {
     if (e.target.id.startsWith('mapText')) saveText();
     else saveSettings();
   }
@@ -8674,6 +8701,7 @@ function applyIncrementalMapOp(op, rev, senderKey) {
     if (op.gridOn !== undefined) M.scene.settings.gridOn = Boolean(op.gridOn);
     if (op.metersPerCell !== undefined) M.scene.settings.metersPerCell = Number(op.metersPerCell) || 1;
     if (hexOk(op.bgColor)) M.scene.settings.bgColor = op.bgColor;
+    if (hexOk(op.outerBgColor)) M.scene.settings.outerBgColor = op.outerBgColor;
     if (hexOk(op.gridColor)) M.scene.settings.gridColor = op.gridColor;
     if (op.cols !== undefined) M.scene.settings.cols = toInt(op.cols, 40);
     if (op.rows !== undefined) M.scene.settings.rows = toInt(op.rows, 28);
