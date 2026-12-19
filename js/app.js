@@ -3067,7 +3067,7 @@ document.addEventListener('click',async e=>{
       const it=findPwItem(el.dataset.kind,el.dataset.id);
       if(it){
         const rawM=el.dataset.mode;
-        const mode=rawM==='skill'?'skill':(rawM==='dyn'?'dyn':(rawM==='sit'?'sit':(rawM==='armor'?'armor':(rawM==='stat'?'stat':(it.bldMode==='skill'?'stat':'skill')))));
+        const mode=['skill','dyn','sit','armor','dmg','regen','stat'].includes(rawM)?rawM:(it.bldMode==='skill'?'stat':'skill');
         if(it.bldMode!==mode){
           it.bldMode=mode;
           if(mode==='skill'){
@@ -3084,6 +3084,16 @@ document.addEventListener('click',async e=>{
             if(!String(it.bldArmorAmt||'').trim()) it.bldArmorAmt='+1';
             if(it.bldArmorAll===undefined) it.bldArmorAll=true;
             if(!Array.isArray(it.bldArmorZones)) it.bldArmorZones=[];
+          }else if(mode==='dmg'){
+            if(it.bldDmgPool!=='ment') it.bldDmgPool='phys';
+            if(!['all','melee','ranged'].includes(it.bldDmgSub)) it.bldDmgSub='all';
+            if(!String(it.bldDmgAmt||'').trim()) it.bldDmgAmt='+1';
+            if(it.bldDmgAllTypes===undefined) it.bldDmgAllTypes=true;
+            if(!Array.isArray(it.bldDmgTypes)) it.bldDmgTypes=[];
+          }else if(mode==='regen'){
+            if(!['add','mult','set'].includes(it.bldRegenOp)) it.bldRegenOp='add';
+            if(!['lp','mlp','both'].includes(it.bldRegenPool)) it.bldRegenPool='lp';
+            if(it.bldRegenVal===undefined||it.bldRegenVal===null||String(it.bldRegenVal).trim()==='') it.bldRegenVal=it.bldRegenOp==='mult'?'2':it.bldRegenOp==='set'?'0':'+1';
           }else if(mode==='dyn'){
             if(!String(it.bldDynVar||'').trim()) it.bldDynVar='WA';
             if(it.bldDynFactor===undefined||it.bldDynFactor===null) it.bldDynFactor='/2';
@@ -3114,6 +3124,29 @@ document.addEventListener('click',async e=>{
         else cur.push(zn);
         it.bldArmorZones=cur;
         it.bldArmorAll=false;
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'pw-bld-dmg-scope': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id);
+      if(it){
+        it.bldDmgAllTypes=el.dataset.all==='1';
+        if(!Array.isArray(it.bldDmgTypes)) it.bldDmgTypes=[];
+        renderMain(); save();
+      }
+      break;
+    }
+    case 'pw-bld-dmg-type': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id);
+      const dt=String(el.dataset.dtype||'').trim();
+      if(it&&dt){
+        const cur=Array.isArray(it.bldDmgTypes)?[...it.bldDmgTypes]:[];
+        const idx=cur.findIndex(x=>String(x||'').toLowerCase()===dt.toLowerCase());
+        if(idx>=0) cur.splice(idx,1);
+        else cur.push(dt);
+        it.bldDmgTypes=cur;
+        it.bldDmgAllTypes=false;
         renderMain(); save();
       }
       break;
@@ -7709,7 +7742,7 @@ document.addEventListener('input',e=>{
       }else{
         it[f]=f==='useAmt'?toInt(el.value,0):val;
         if(f==='useAmt'){if(Array.isArray(it.useCosts)&&it.useCosts[0])it.useCosts[0].amt=Math.max(0,it.useAmt);syncPwUseCostsLegacy(it);}
-        if(f==='bldAmt'||f==='bldDynFactor'||f==='bldSitLabel'||f==='bldArmorAmt') updatePwBuilderChipDOM(kind,id);
+        if(f==='bldAmt'||f==='bldDynFactor'||f==='bldSitLabel'||f==='bldArmorAmt'||f==='bldDmgAmt'||f==='bldRegenVal') updatePwBuilderChipDOM(kind,id);
         if(f==='desc'||f==='rules') updatePwDynPreviewDOM(kind,id);
         if(f==='useAmt') save();
         else saveSoon();
@@ -8391,7 +8424,8 @@ document.addEventListener('change',e=>{
     const [kind,id]=el.dataset.addPwHeal.split(':'), it=findPwItem(kind,id), res=String(el.value||'').trim();
     if(it&&res){
       if(!Array.isArray(it.fxHealEffects)) it.fxHealEffects=[];
-      it.fxHealEffects.push({res,amt:5});
+      const defAmt=(res==='lp_regen'||res==='mlp_regen'||res==='lp_mlp_regen')?1:5;
+      it.fxHealEffects.push({res,amt:defAmt});
       it.fxHealOn=true;
       renderMain(); save();
     }
@@ -8507,7 +8541,18 @@ document.addEventListener('change',e=>{
     const [kind,id,f]=el.dataset.pwSel.split(':'),it=findPwItem(kind,id);
     if(it){
       it[f]=el.value;
-      if(f==='bldSkKind'||f==='bldSkId'||f==='bldSitKind'||f==='bldSitScope'||f==='bldStat'||f==='bldDynVar'||f==='bldDynRound'||f==='bldDynTarget'){
+      if(f==='bldDmgPool'){
+        if(el.value==='ment') it.bldDmgSub='all';
+        it.bldDmgTypes=[];
+        renderMain(); save();
+        return;
+      }
+      if(f==='bldRegenOp'){
+        it.bldRegenVal=el.value==='mult'?'2':(el.value==='set'?'0':'+1');
+        renderMain(); save();
+        return;
+      }
+      if(f==='bldSkKind'||f==='bldSkId'||f==='bldSitKind'||f==='bldSitScope'||f==='bldStat'||f==='bldDynVar'||f==='bldDynRound'||f==='bldDynTarget'||f==='bldDmgSub'||f==='bldRegenPool'){
         if(f==='bldDynTarget'&&['desc','effects','rules'].includes(el.value)){
           lastPwFieldById[id]=el.value;
           if(RTF_STATE.lastActiveRtfEl&&RTF_STATE.lastActiveRtfEl.dataset?.pwf?.startsWith(`${kind}:${id}:`)&&!RTF_STATE.lastActiveRtfEl.dataset.pwf.endsWith(`:${el.value}`)){

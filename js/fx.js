@@ -943,6 +943,54 @@ export function maybeReserveOnUse(it){
   return new Set(costs.map(c => c.res));
 }
 
+export function isRegenHealRes(res){
+  return res === 'lp_regen' || res === 'mlp_regen' || res === 'lp_mlp_regen';
+}
+
+export function getHealResLabel(res, sheet = S){
+  if(res === 'lp_regen') return 'LP-Regen (Ziel)';
+  if(res === 'mlp_regen') return 'mLP-Regen (Ziel)';
+  if(res === 'lp_mlp_regen') return 'LP- & mLP-Regen (Ziel)';
+  return getResLabel(res, sheet);
+}
+
+export function getHealResColor(res){
+  if(res === 'lp_regen') return getSecCol('lp') || '#34d399';
+  if(res === 'mlp_regen') return getSecCol('mlp') || '#818cf8';
+  if(res === 'lp_mlp_regen') return '#2dd4bf';
+  return getSecCol(res) || '#34d399';
+}
+
+export function formatHealEntryShort(e, sheet = S){
+  const res = String(e?.res || '').trim();
+  const amt = Math.max(0, toInt(e?.amt, 0));
+  if(isRegenHealRes(res)) return `${amt}× ${getHealResLabel(res, sheet)}`;
+  return `+${amt} ${getResLabel(res, sheet)}`;
+}
+
+export function resolveLocalHealEffects(effects, sheet = S){
+  const out = [];
+  const M = calcActiveMods(sheet);
+  const lpR = Math.max(0, getLpRegen(M, sheet));
+  const mlpR = Math.max(0, getMlpRegen(M, sheet));
+  (Array.isArray(effects) ? effects : []).forEach(e => {
+    const res = String(e?.res || '').trim();
+    const amt = Math.max(0, toInt(e?.amt, 0));
+    if(!res || !amt) return;
+    if(res === 'lp_regen'){
+      if(lpR > 0) out.push({ res: 'lp', amt: lpR * amt });
+    }else if(res === 'mlp_regen'){
+      if(mlpR > 0) out.push({ res: 'mlp', amt: mlpR * amt });
+    }else if(res === 'lp_mlp_regen'){
+      if(lpR > 0) out.push({ res: 'lp', amt: lpR * amt });
+      if(mlpR > 0) out.push({ res: 'mlp', amt: mlpR * amt });
+    }else{
+      out.push({ res, amt });
+    }
+  });
+  return out;
+}
+
 export function getActiveHealEffects(it){
   const raw = Array.isArray(it?.fxHealEffects) ? it.fxHealEffects : [];
   return raw.filter(e => e && String(e.res || '').trim() && toInt(e.amt, 0) > 0)
@@ -950,7 +998,7 @@ export function getActiveHealEffects(it){
 }
 
 export function applyResourceRestoreLocal(effects, { overMax = false } = {}, sheet = S){
-  const list = Array.isArray(effects) ? effects : [];
+  const list = resolveLocalHealEffects(effects, sheet);
   const grouped = new Map();
   list.forEach(e => {
     const r = String(e?.res || '').trim();
@@ -988,6 +1036,22 @@ export function buildCloudHealDeltas(effects, sheet = S){
     const res = String(e?.res || '').trim();
     const amt = Math.max(0, toInt(e?.amt, 0));
     if(!res || !amt) return;
+    if(res === 'lp_regen'){
+      deltas.lpRegenMult = (deltas.lpRegenMult || 0) + amt;
+      labels.push(`${amt}× LP-Regen`);
+      return;
+    }
+    if(res === 'mlp_regen'){
+      deltas.mlpRegenMult = (deltas.mlpRegenMult || 0) + amt;
+      labels.push(`${amt}× mLP-Regen`);
+      return;
+    }
+    if(res === 'lp_mlp_regen'){
+      deltas.lpRegenMult = (deltas.lpRegenMult || 0) + amt;
+      deltas.mlpRegenMult = (deltas.mlpRegenMult || 0) + amt;
+      labels.push(`${amt}× LP- & mLP-Regen`);
+      return;
+    }
     if(res === 'lp') deltas.lpCurrent = (deltas.lpCurrent || 0) + amt;
     else if(res === 'mlp') deltas.mlpCurrent = (deltas.mlpCurrent || 0) + amt;
     else if(res === 'ap') deltas.apCurrent = (deltas.apCurrent || 0) + amt;
@@ -2052,8 +2116,8 @@ export function renderFxPromptHtml(){
             </label>`}
         <div class="space-y-1">
           ${it.fxHealAskAmt
-            ? healEffects.map((e, idx) => `<label class="flex items-center justify-between gap-2 text-xs"><span class="font-bold" style="color:${esc(getSecCol(e.res) || '#34d399')}">+ ${esc(getResLabel(e.res))}</span><input data-fx-heal-idx="${idx}" type="number" min="0" value="${esc(p.healAmts?.[idx] ?? e.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')
-            : `<div class="flex flex-wrap gap-1.5">${healEffects.map(e => `<span class="px-2 py-0.5 rounded-lg border border-emerald-400/50 bg-black/25 text-xs font-black tabular" style="color:${esc(getSecCol(e.res) || '#34d399')}">+${e.amt} ${esc(getResLabel(e.res))}</span>`).join('')}</div>`}
+            ? healEffects.map((e, idx) => `<label class="flex items-center justify-between gap-2 text-xs"><span class="font-bold" style="color:${esc(getHealResColor(e.res))}">${isRegenHealRes(e.res) ? '×' : '+'} ${esc(getHealResLabel(e.res))}</span><input data-fx-heal-idx="${idx}" type="number" min="0" value="${esc(p.healAmts?.[idx] ?? e.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')
+            : `<div class="flex flex-wrap gap-1.5">${healEffects.map(e => `<span class="px-2 py-0.5 rounded-lg border border-emerald-400/50 bg-black/25 text-xs font-black tabular" style="color:${esc(getHealResColor(e.res))}">${esc(formatHealEntryShort(e))}</span>`).join('')}</div>`}
         </div>
         <div class="text-[10px] t-mut">${it.fxHealOverMax ? 'Über Maximum hinaus erlaubt.' : 'Wird bis zum Maximum des Ziels aufgefüllt.'}</div>
       </div>` : ''}
@@ -2533,17 +2597,25 @@ export function renderPwFxEditor(kind, it){
       ${it.fxHealOn ? `<div class="p-2 rounded-lg border border-emerald-400/35 bg-emerald-500/8 space-y-2">
         <div class="flex flex-wrap items-center gap-1.5">
           ${healList.map((he, hIdx) => {
-            const rCol = getSecCol(he.res) || '#34d399';
+            const isReg = isRegenHealRes(he.res);
+            const rCol = getHealResColor(he.res);
             return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border bg-black/25 tabular" style="border-color:color-mix(in srgb,${esc(rCol)} 55%,var(--bdr))">
-              <span class="text-xs font-black text-emerald-300">+</span>
-              <input data-pw-heal-amt="${kind}:${it.id}:${hIdx}" type="text" inputmode="numeric" value="${esc(he.amt)}" class="inp !py-0 !px-1 w-11 h-6 text-center font-black text-xs tabular"/>
-              <span class="text-xs font-extrabold px-0.5" style="color:${esc(rCol)}">${esc(getResLabel(he.res))}</span>
+              <span class="text-xs font-black text-emerald-300">${isReg ? '♻️' : '+'}</span>
+              <input data-pw-heal-amt="${kind}:${it.id}:${hIdx}" type="text" inputmode="numeric" value="${esc(he.amt)}" data-tip="${isReg ? 'Faktor für die Regeneration des Ziels (z. B. 1 = 1× Ziel-Regeneration, 2 = 2×)' : 'Fester Heilbetrag'}" class="inp !py-0 !px-1 w-11 h-6 text-center font-black text-xs tabular"/>
+              <span class="text-xs font-extrabold px-0.5" style="color:${esc(rCol)}">${isReg ? '× ' : ''}${esc(getHealResLabel(he.res))}</span>
               <button type="button" data-action="rm-pw-heal" data-kind="${kind}" data-id="${it.id}" data-hidx="${hIdx}" data-tip="Heileffekt entfernen" class="t-mut hover:text-rose-400 font-black text-xs px-0.5">✕</button>
             </span>`;
           }).join('')}
           <select data-add-pw-heal="${kind}:${it.id}" class="inp py-1 px-2 text-xs font-bold ${healList.length ? 'w-auto max-w-full' : 'flex-1 min-w-[150px] max-w-full'}">
             <option value="">+ Ressource wiederherstellen...</option>
-            ${availRes.map(r => `<option value="${esc(r.res)}">${esc(r.label)}</option>`).join('')}
+            <optgroup label="Regeneration des Ziels">
+              <option value="lp_regen">♻️ LP-Regeneration (Ziel)</option>
+              <option value="mlp_regen">🧠 mLP-Regeneration (Ziel)</option>
+              <option value="lp_mlp_regen">✨ LP- &amp; mLP-Regeneration (Ziel)</option>
+            </optgroup>
+            <optgroup label="Fester Betrag (Ressourcen)">
+              ${availRes.map(r => `<option value="${esc(r.res)}">${esc(r.label)}</option>`).join('')}
+            </optgroup>
           </select>
         </div>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
@@ -2644,7 +2716,7 @@ export function renderPwFxBadge(it){
   }
   const heals = it.fxHealOn ? getActiveHealEffects(it) : [];
   if(heals.length){
-    const txt = heals.map(h => `+${h.amt} ${getResLabel(h.res)}`).join(', ');
+    const txt = heals.map(h => formatHealEntryShort(h)).join(', ');
     parts.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border border-emerald-400/60 bg-emerald-500/15 text-emerald-200 text-[10px] font-black shrink-0" data-tip="Heilt/stellt beim Einsetzen auf gewähltem Ziel wieder her: ${esc(txt)}">💚 ${esc(txt)}</span>`);
   }
   return parts.join('');

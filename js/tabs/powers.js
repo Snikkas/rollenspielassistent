@@ -41,14 +41,16 @@ export function renderPwCostSelect(kind,it){
 export function buildTokBarInnerHtml(kind,it){
   const tokens=getAllParsedEffectChips(it.effects);
   return `<div class="flex flex-wrap items-center gap-1">${tokens.length?tokens.map((tk,ti)=>{
-    const isAdv=tk.chipType==='adv', isDis=tk.chipType==='dis', isSt=tk.chipType==='status', isSit=tk.chipType==='sit', isAr=tk.chipType==='armor';
-    const cls=isSt?'!border-amber-400/60 !bg-amber-500/15 !text-amber-300':isAr?(tk.kind==='gmrp'?'!border-indigo-400/60 !bg-indigo-500/15 !text-indigo-200':'!border-emerald-400/60 !bg-emerald-500/15 !text-emerald-200'):isSit?(tk.kind==='dis'?'!border-fuchsia-400/60 !bg-fuchsia-500/15 !text-fuchsia-200':'!border-cyan-400/60 !bg-cyan-500/15 !text-cyan-200'):isDis?'!border-rose-500/45 !bg-rose-500/15 !text-rose-300':isAdv?'!border-sky-400/50 !bg-sky-500/15 !text-sky-300':'!border-emerald-500/40 !bg-emerald-500/10 !text-emerald-300';
+    const isAdv=tk.chipType==='adv', isDis=tk.chipType==='dis', isSt=tk.chipType==='status', isSit=tk.chipType==='sit', isAr=tk.chipType==='armor', isDmg=tk.chipType==='dmg', isReg=tk.chipType==='regen';
+    const cls=isSt?'!border-amber-400/60 !bg-amber-500/15 !text-amber-300':isAr?(tk.kind==='gmrp'?'!border-indigo-400/60 !bg-indigo-500/15 !text-indigo-200':'!border-emerald-400/60 !bg-emerald-500/15 !text-emerald-200'):isDmg?(tk.pool==='mlp'?'!border-violet-400/60 !bg-violet-500/15 !text-violet-200':'!border-orange-400/60 !bg-orange-500/15 !text-orange-200'):isReg?'!border-teal-400/60 !bg-teal-500/15 !text-teal-200':isSit?(tk.kind==='dis'?'!border-fuchsia-400/60 !bg-fuchsia-500/15 !text-fuchsia-200':'!border-cyan-400/60 !bg-cyan-500/15 !text-cyan-200'):isDis?'!border-rose-500/45 !bg-rose-500/15 !text-rose-300':isAdv?'!border-sky-400/50 !bg-sky-500/15 !text-sky-300':'!border-emerald-500/40 !bg-emerald-500/10 !text-emerald-300';
     const arTip=isAr?(tk.kind==='gmrp'?`Mentale Rüstungspunkte: ${fmtSign(tk.val)} mRP (wirkt immer für den ganzen Geist gegen mLP-Schaden).`:`Generelle Rüstungspunkte: ${fmtSign(tk.val)} gRP (${tk.isAll?'alle Körperteile / Überall':`nur an: ${tk.zones.join(', ')}`}, wirkt nur gegen physischen LP-Schaden).`):'';
-    const tip=isSt?`data-tip="${esc(`Statuseffekt-Baustein: Aktiviert „${tk.statusName}“ (${tk.stacks}× Stapel) erst beim Klick auf „⚡ Einsetzen“ (nicht passiv dauerhaft).`)}"`:isAr?`data-tip="${esc(arTip)}"`:isSit?`data-tip="${esc(`Situative Checkbox im Würfelassistenten: „${tk.sitLabel}“ (${fmtSign(tk.val)} ${tk.kind==='dis'?'Nachteil(e)':'Vorteil(e)'} • ${tk.label||'Alle Proben'}). Aktiv solange „Auf Bogen aktiv“ eingeschaltet ist.`)}"`:(isAdv||isDis)?`data-tip="${esc(`Erkannter Proben-Effekt: ${fmtSign(tk.val)} ${isDis?'Nachteil(e)':'Vorteil(e)'} → ${tk.label}`)}"`:'';
-    const sub=isSt?`<span class="opacity-85 text-[10px]">⚡ bei Einsetzen</span>`:isAr?`<span class="opacity-85 text-[10px]">${tk.kind==='gmrp'?'🧠 Geist':(tk.isAll?'🛡️ Überall':`🛡️ ${esc(tk.zones.join(', '))}`)}</span>`:isSit?`<span class="opacity-85 text-[10px]">☑️ Würfel-Option</span>`:(isAdv||isDis)&&!tk.isBracket?`<span class="opacity-75 text-[10px]">→ ${esc(tk.label)}</span>`:'';
+    const dmgTip=isDmg?`Verursachter ${tk.pool==='mlp'?'mentaler (mLP)':'physischer (LP)'} Schaden: ${fmtSign(tk.val)}${tk.pool==='lp'&&tk.sub&&tk.sub!=='all'?` • ${tk.sub==='ranged'?'Fernkampf':'Nahkampf'}`:''}${tk.dmgTypes?.length?` • Schadensarten: ${tk.dmgTypes.join(', ')}`:' • alle Schadensarten'}`:'';
+    const regTip=isReg?`Regenerations-Manipulation (${tk.target==='mlp'?'mLP':tk.target==='lp'?'LP':'LP & mLP'}): ${tk.op==='set'?`Festwert =${tk.val}`:`Faktor ×${tk.val}`}`:'';
+    const tip=isSt?`data-tip="${esc(`Statuseffekt-Baustein: Aktiviert „${tk.statusName}“ (${tk.stacks}× Stapel) erst beim Klick auf „⚡ Einsetzen“ (nicht passiv dauerhaft).`)}"`:isAr?`data-tip="${esc(arTip)}"`:isDmg?`data-tip="${esc(dmgTip)}"`:isReg?`data-tip="${esc(regTip)}"`:isSit?`data-tip="${esc(`Situative Checkbox im Würfelassistenten: „${tk.sitLabel}“ (${fmtSign(tk.val)} ${tk.kind==='dis'?'Nachteil(e)':'Vorteil(e)'} • ${tk.label||'Alle Proben'}). Aktiv solange „Auf Bogen aktiv“ eingeschaltet ist.`)}"`:(isAdv||isDis)?`data-tip="${esc(`Erkannter Proben-Effekt: ${fmtSign(tk.val)} ${isDis?'Nachteil(e)':'Vorteil(e)'} → ${tk.label}`)}"`:'';
+    const sub=isSt?`<span class="opacity-85 text-[10px]">⚡ bei Einsetzen</span>`:isAr?`<span class="opacity-85 text-[10px]">${tk.kind==='gmrp'?'🧠 Geist':(tk.isAll?'🛡️ Überall':`🛡️ ${esc(tk.zones.join(', '))}`)}</span>`:isDmg?`<span class="opacity-85 text-[10px]">${tk.pool==='mlp'?'🧠 Mental':(tk.sub==='melee'?'⚔️ Nahkampf':tk.sub==='ranged'?'🏹 Fernkampf':'💥 Physisch')}${tk.dmgTypes?.length?` · ${esc(tk.dmgTypes.join(', '))}`:''}</span>`:isReg?`<span class="opacity-85 text-[10px]">♻️ ${tk.op==='set'?`=${tk.val}`:`×${tk.val}`}</span>`:isSit?`<span class="opacity-85 text-[10px]">☑️ Würfel-Option</span>`:(isAdv||isDis)&&!tk.isBracket?`<span class="opacity-75 text-[10px]">→ ${esc(tk.label)}</span>`:'';
     return `<span ${tip} class="tag ${cls} tabular ${tip?'cursor-help':''}"><span>${esc(tk.raw)}</span>${sub}<button type="button" data-action="rm-token" data-kind="${kind}" data-id="${it.id}" data-tidx="${ti}" class="hover:text-rose-400 font-black ml-0.5">✕</button></span>`;
-  }).join(''):`<span class="text-[11px] t-mut">Keine Werte-/Proben-Bausteine erkannt (z.B. [+5 LP-Max], [+2 gRP (Kopf)], [+2 mRP], [Status: Gestärkt], [Situativ: +1 Vorteil (Im Schatten)]).</span>`}</div>
-  <button type="button" data-action="toggle-apply-mods" data-kind="${kind}" data-id="${it.id}" data-tip="Verrechnet alle Werte-, Rüstungs-, Vor-/Nachteils- &amp; Situativ-Bausteine dieser Karte live mit Bogen und Würfelassistent" class="btn py-1 px-2.5 text-[11px] ${it.applyMods?'btn-ok':'opacity-80'}">${it.applyMods?'✓ Auf Bogen aktiv':'⚡ Auf Bogen anwenden'}</button>`;
+  }).join(''):`<span class="text-[11px] t-mut">Keine Werte-/Proben-Bausteine erkannt (z.B. [+5 LP-Max], [+2 Phys. Schaden (Nahkampf)], [×2 LP-Regeneration], [+2 gRP (Kopf)], [Status: Gestärkt]).</span>`}</div>
+  <button type="button" data-action="toggle-apply-mods" data-kind="${kind}" data-id="${it.id}" data-tip="Verrechnet alle Werte-, Schadens-, Regenerations-, Rüstungs-, Vor-/Nachteils- &amp; Situativ-Bausteine dieser Karte live mit Bogen und Würfelassistent" class="btn py-1 px-2.5 text-[11px] ${it.applyMods?'btn-ok':'opacity-80'}">${it.applyMods?'✓ Auf Bogen aktiv':'⚡ Auf Bogen anwenden'}</button>`;
 }
 
 export function buildDynPreviewBarInnerHtml(it,M=calcActiveMods()){
@@ -105,7 +107,7 @@ export function refreshTab3DynamicDOM(M=calcActiveMods()){
 
 export function updatePwBuilderChipDOM(kind,id,M=null){
   const it=findPwItem(kind,id); if(!it) return '';
-  const isDyn=it.bldMode==='dyn', isSit=it.bldMode==='sit', isArmor=it.bldMode==='armor';
+  const isDyn=it.bldMode==='dyn', isSit=it.bldMode==='sit', isArmor=it.bldMode==='armor', isDmg=it.bldMode==='dmg', isRegen=it.bldMode==='regen';
   const dynSpec=isDyn?buildDynFormulaSpec(it,M||calcActiveMods()):null;
   const tok=isDyn?(dynSpec.evalRes.ok?dynSpec.token:''):getPwBuilderToken(it);
   const ch=$(`chip_${id}`);
@@ -124,6 +126,24 @@ export function updatePwBuilderChipDOM(kind,id,M=null){
       ch.textContent=tok?`⠿ ${tok}`:emptyReason;
       ch.dataset.tip=tok
         ?`${tok}\nIns Effektfeld ziehen oder „+ Baustein“ klicken (${it.bldArmorKind==='gmrp'?'mRP schützt immer den gesamten Geist gegen mLP-Schaden':'gRP schützt gegen physischen LP-Schaden'})`
+        :emptyReason;
+    }else if(isDmg){
+      const emptyReason=it.bldDmgAllTypes===false&&!(Array.isArray(it.bldDmgTypes)&&it.bldDmgTypes.length)
+        ?'⚠ Mindestens eine Schadensart wählen'
+        :'⚠ Gültigen Wert ≠ 0 eingeben';
+      ch.textContent=tok?`⠿ ${tok}`:emptyReason;
+      ch.dataset.tip=tok
+        ?`${tok}\nIns Effektfeld ziehen oder „+ Baustein“ klicken (erhöht/senkt verursachten Schaden automatisch im Kampfsystem)`
+        :emptyReason;
+    }else if(isRegen){
+      const emptyReason=it.bldRegenOp==='mult'
+        ?'⚠ Gültigen Faktor > 0 eingeben (z. B. 2 oder 0,5)'
+        :it.bldRegenOp==='set'
+          ?'⚠ Gültigen Festwert ≥ 0 eingeben (0 = keine Regeneration)'
+          :'⚠ Gültigen Wert ≠ 0 eingeben (z. B. +2 oder -1)';
+      ch.textContent=tok?`⠿ ${tok}`:emptyReason;
+      ch.dataset.tip=tok
+        ?`${tok}\nIns Effektfeld ziehen oder „+ Baustein“ klicken (manipuliert die Regenerationsrate live)`
         :emptyReason;
     }else if(isSit){
       ch.textContent=tok?`⠿ ${tok}`:'⚠ Bedingung / Name eingeben';
@@ -909,7 +929,7 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
   }
 
   const statGroups=Array.isArray(opts.statGroups)?opts.statGroups:getStatGroups();
-  const isSkBld=it.bldMode==='skill', isDynBld=it.bldMode==='dyn', isSitBld=it.bldMode==='sit', isArmorBld=it.bldMode==='armor';
+  const isSkBld=it.bldMode==='skill', isDynBld=it.bldMode==='dyn', isSitBld=it.bldMode==='sit', isArmorBld=it.bldMode==='armor', isDmgBld=it.bldMode==='dmg', isRegenBld=it.bldMode==='regen';
   const sortedSkills=Array.isArray(opts.sortedSkills)?opts.sortedSkills:[...(S.skills||[])].filter(s=>s&&String(s.name||'').trim()).sort((a,b)=>String(a.name).trim().localeCompare(String(b.name).trim(),'de'));
   const selSkId=(it.bldSkId&&sortedSkills.some(s=>s.id===it.bldSkId))?it.bldSkId:(sortedSkills[0]?.id||'');
   const selSitScope=String(it.bldSitScope||'all').trim()||'all';
@@ -917,6 +937,14 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
   const armorAll=armorKind==='gmrp'||it.bldArmorAll!==false;
   const armorSelZones=Array.isArray(it.bldArmorZones)?it.bldArmorZones:[];
   const hzNames=isArmorBld?[...new Set((S.hitZones||[]).map(z=>String(z?.zone||'').trim()).filter(Boolean))]:[];
+  const dmgPool=it.bldDmgPool==='ment'?'ment':'phys';
+  const dmgSub=(dmgPool==='phys'&&(it.bldDmgSub==='melee'||it.bldDmgSub==='ranged'))?it.bldDmgSub:'all';
+  const dmgAllTypes=it.bldDmgAllTypes!==false;
+  const dmgSelTypes=Array.isArray(it.bldDmgTypes)?it.bldDmgTypes:[];
+  const availDmgTypes=isDmgBld?(dmgPool==='ment'?getSheetMlpDmgTypeList(S):getSheetDmgTypeList(S)):[];
+  const regenOp=['add','mult','set'].includes(it.bldRegenOp)?it.bldRegenOp:'add';
+  const regenPool=['lp','mlp','both'].includes(it.bldRegenPool)?it.bldRegenPool:'lp';
+  const regenVal=it.bldRegenVal!==undefined&&it.bldRegenVal!==null?String(it.bldRegenVal):(regenOp==='mult'?'2':regenOp==='set'?'0':'+1');
   const dynGroups=isDynBld?getDynVarGroups():null;
   const dynSpec=isDynBld?buildDynFormulaSpec(it,cardM):null;
   const dynPresetVal=isDynBld?getDynPresetSelectVal(it.bldDynFactor):'/2';
@@ -1027,11 +1055,13 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
               <label class="font-bold t-mut cursor-help" data-tip="Freitext &amp; Baukasten: Erkennt Werte wie [+5 LP-Max], Vor-/Nachteile samt Einsatzgebiet sowie dynamische Formeln wie {{WA/2}} (in Beschreibung, Effekte oder Zusatzinfos).">Effekte</label>
               ${renderRtfToolbarHtml(true)}
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-5 md:inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[11px] w-full md:w-auto md:shrink-0 min-w-0 max-w-full" role="group" aria-label="Baukasten-Modus">
-              <button type="button" data-action="set-pw-bld-mode" data-kind="${kind}" data-id="${it.id}" data-mode="stat" data-tip="Werte-Baukasten (Attribute, Sekundärwerte, Status)" class="px-1.5 md:px-2 py-1 md:py-0.5 rounded font-extrabold transition-colors whitespace-nowrap truncate text-center ${!isSkBld&&!isDynBld&&!isSitBld&&!isArmorBld?'bg-acc-soft text-acc':'t-mut hover:text-acc'}">Werte</button>
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:inline-flex lg:flex-wrap rounded-lg p-0.5 bg-black/25 border bdr-line text-[11px] gap-0.5 w-full lg:w-auto lg:shrink-0 min-w-0 max-w-full" role="group" aria-label="Baukasten-Modus">
+              <button type="button" data-action="set-pw-bld-mode" data-kind="${kind}" data-id="${it.id}" data-mode="stat" data-tip="Werte-Baukasten (Attribute, Sekundärwerte, Status)" class="px-1.5 md:px-2 py-1 md:py-0.5 rounded font-extrabold transition-colors whitespace-nowrap truncate text-center ${!isSkBld&&!isDynBld&&!isSitBld&&!isArmorBld&&!isDmgBld&&!isRegenBld?'bg-acc-soft text-acc':'t-mut hover:text-acc'}">Werte</button>
               <button type="button" data-action="set-pw-bld-mode" data-kind="${kind}" data-id="${it.id}" data-mode="skill" data-tip="Vor- oder Nachteile auf eine konkrete Fertigkeit aus Tab 2 bauen" class="px-1.5 md:px-2 py-1 md:py-0.5 rounded font-extrabold transition-colors whitespace-nowrap truncate text-center ${isSkBld?'bg-acc-soft text-acc':'t-mut hover:text-acc'}"><span class="md:hidden">Fert. V/N</span><span class="hidden md:inline">Fertigkeit V/N</span></button>
               <button type="button" data-action="set-pw-bld-mode" data-kind="${kind}" data-id="${it.id}" data-mode="sit" data-tip="Situativen Vor- oder Nachteil als auswählbare Checkbox im Würfelassistenten bauen (aktiv solange „Auf Bogen aktiv“ eingeschaltet ist)" class="px-1.5 md:px-2 py-1 md:py-0.5 rounded font-extrabold transition-colors whitespace-nowrap truncate text-center ${isSitBld?'bg-acc-soft text-acc':'t-mut hover:text-acc'}">☑️ Situativ</button>
               <button type="button" data-action="set-pw-bld-mode" data-kind="${kind}" data-id="${it.id}" data-mode="armor" data-tip="Rüstungs-Baustein für gRP (generelle Rüstungspunkte, überall oder pro Körperteil) oder mRP (mentale Rüstungspunkte für den ganzen Geist)" class="px-1.5 md:px-2 py-1 md:py-0.5 rounded font-extrabold transition-colors whitespace-nowrap truncate text-center ${isArmorBld?'bg-acc-soft text-acc':'t-mut hover:text-acc'}">🛡️ Rüstung</button>
+              <button type="button" data-action="set-pw-bld-mode" data-kind="${kind}" data-id="${it.id}" data-mode="dmg" data-tip="Schadensbonus-Baustein für verursachten physischen (Alle, Nahkampf oder Fernkampf) oder mentalen Schaden – optional eingeschränkt auf bestimmte Schadensarten" class="px-1.5 md:px-2 py-1 md:py-0.5 rounded font-extrabold transition-colors whitespace-nowrap truncate text-center ${isDmgBld?'bg-acc-soft text-acc':'t-mut hover:text-acc'}">💥 Schaden</button>
+              <button type="button" data-action="set-pw-bld-mode" data-kind="${kind}" data-id="${it.id}" data-mode="regen" data-tip="Regenerations-Baustein für LP- und/oder mLP-Regeneration (+/− Wert, × Faktor wie ×2 / ×0,5 oder = Festwert)" class="px-1.5 md:px-2 py-1 md:py-0.5 rounded font-extrabold transition-colors whitespace-nowrap truncate text-center ${isRegenBld?'bg-acc-soft text-acc':'t-mut hover:text-acc'}">♻️ Regen.</button>
               <button type="button" data-action="set-pw-bld-mode" data-kind="${kind}" data-id="${it.id}" data-mode="dyn" data-tip="Dynamischer Wert ({{WA/2}} etc.) für Beschreibung, Effekte oder Zusatzinfos – wird live aus den Charakterwerten berechnet" class="px-1.5 md:px-2 py-1 md:py-0.5 rounded font-extrabold transition-colors whitespace-nowrap truncate text-center ${isDynBld?'bg-acc-soft text-acc':'t-mut hover:text-acc'}">🧮 Dyn. Wert</button>
             </div>
           </div>
@@ -1047,6 +1077,48 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
               <button type="button" id="insTok_${it.id}" data-action="ins-token" data-kind="${kind}" data-id="${it.id}" data-bld-mode="dyn" ${bldToken?'':'disabled'} data-tip="${esc(dynSpec.evalRes.ok?`Rechnung: ${dynSpec.evalRes.breakdown}\nFügt ${dynSpec.token} an der letzten Cursor-Position (Beschreibung/Effekte/Zusatzinfos) oder im gewählten Zielfeld ein.\nBeispiel: „Die Reichweite beträgt ${dynSpec.token} Meter.“`:`Ungültige Formel: ${dynSpec.expr}\nFehler: ${dynSpec.evalRes.error||'Syntaxfehler'}`).replace(/\n/g,'&#10;')}" class="btn btn-ok py-1 md:py-0.5 px-2.5 text-xs md:text-[11px] font-extrabold tabular shrink-0 max-w-full truncate">${dynSpec.evalRes.ok?`+ ${esc(dynSpec.token)} (= ${esc(dynSpec.evalRes.formatted)})`:`⚠ ${esc(dynSpec.evalRes.error||'Ungültige Formel')}`}</button>
               <span id="chip_${it.id}" draggable="${bldToken?'true':'false'}" data-drag-tok="${esc(bldToken)}" data-pw-kind="${kind}" data-pw-id="${it.id}" data-tip="${esc(dynSpec.evalRes.ok?`Formel: ${dynSpec.expr}\nRechnung: ${dynSpec.evalRes.breakdown}\nIn Beschreibung, Effekte oder Zusatzinfos ziehen oder Einfüge-Button klicken.`:`Ungültige Formel: ${dynSpec.expr}\nFehler: ${dynSpec.evalRes.error||'Syntaxfehler'}`).replace(/\n/g,'&#10;')}" class="tag select-none tabular min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-nowrap ${bldToken?'cursor-grab':'opacity-60 cursor-not-allowed'}">${dynSpec.evalRes.ok?`⠿ ${esc(dynSpec.token)} (= ${esc(dynSpec.evalRes.formatted)})`:`⚠ ${esc(dynSpec.evalRes.error||'Ungültige Formel')}`}</span>
               <span class="t-mut text-[11px] leading-snug basis-full cursor-help" data-tip="Du kannst {{...}}-Formeln jederzeit auch direkt per Hand eintippen – z. B. {{WA/2}}, {{floor(LP-Max/4)+1}} oder {{max(ST,GW)}}.">💡 Beispiel: „Die Reichweite beträgt <code class="text-acc font-bold">{{WA/2}}</code> Meter.“ → wird automatisch live berechnet.</span>
+            </div>`:isDmgBld?`<div class="grid grid-cols-[minmax(3.75rem,4.5rem)_minmax(0,1fr)] md:flex md:flex-wrap md:items-center gap-1.5 min-w-0">
+              <input data-pwf="${kind}:${it.id}:bldDmgAmt" type="text" value="${esc(it.bldDmgAmt||'+1')}" placeholder="+1" data-tip="Schadensbonus (z. B. +1, +2, +3 oder −1)" class="inp w-full md:w-14 text-center py-1 md:py-0.5 px-1.5 md:px-1 text-xs font-black tabular min-w-0 md:shrink-0"/>
+              <select data-pw-sel="${kind}:${it.id}:bldDmgPool" data-tip="Physischer (LP) oder mentaler (mLP) verursachter Schaden" class="inp w-full md:w-auto py-1 md:py-0.5 px-2 md:px-1.5 text-xs font-bold min-w-0 max-w-full md:shrink-0">
+                <option value="phys" ${dmgPool==='phys'?'selected':''}>⚔️ Physischer Schaden (LP)</option>
+                <option value="ment" ${dmgPool==='ment'?'selected':''}>🧠 Mentaler Schaden (mLP)</option>
+              </select>
+              ${dmgPool==='phys'?`<select data-pw-sel="${kind}:${it.id}:bldDmgSub" data-tip="Gilt für alle physischen Angriffe oder nur Nahkampf bzw. Fernkampf" class="inp col-span-2 md:col-span-1 w-full md:w-auto py-1 md:py-0.5 px-2 md:px-1.5 text-xs font-bold min-w-0 max-w-full md:shrink-0">
+                <option value="all" ${dmgSub==='all'?'selected':''}>⚔️🏹 Nah- &amp; Fernkampf</option>
+                <option value="melee" ${dmgSub==='melee'?'selected':''}>⚔️ Nur Nahkampf</option>
+                <option value="ranged" ${dmgSub==='ranged'?'selected':''}>🏹 Nur Fernkampf</option>
+              </select>`:''}
+              <div class="col-span-2 md:col-span-1 inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[11px] shrink-0" role="group" aria-label="Schadensarten-Filter">
+                <button type="button" data-action="pw-bld-dmg-scope" data-kind="${kind}" data-id="${it.id}" data-all="1" class="px-2 py-0.5 rounded font-extrabold transition-colors ${dmgAllTypes?'bg-orange-500/30 text-orange-200':'t-mut hover:text-white'}">💥 Alle Arten</button>
+                <button type="button" data-action="pw-bld-dmg-scope" data-kind="${kind}" data-id="${it.id}" data-all="0" class="px-2 py-0.5 rounded font-extrabold transition-colors ${!dmgAllTypes?'bg-orange-500/30 text-orange-200':'t-mut hover:text-white'}">🎯 Bestimmte Arten</button>
+              </div>
+            </div>
+            ${!dmgAllTypes?`<div class="flex flex-wrap items-center gap-1 pt-0.5 min-w-0">
+              <span class="text-[10px] font-extrabold t-mut uppercase mr-1">Schadensarten:</span>
+              ${availDmgTypes.map(dt=>{
+                const on=dmgSelTypes.some(x=>String(x||'').toLowerCase()===dt.toLowerCase());
+                return `<button type="button" data-action="pw-bld-dmg-type" data-kind="${kind}" data-id="${it.id}" data-dtype="${esc(dt)}" class="btn py-0.5 px-2 text-[11px] font-bold ${on?'border-orange-400/75 bg-orange-500/25 text-orange-100':'opacity-75 hover:opacity-100'}">${on?'☑':'☐'} ${esc(dt)}</button>`;
+              }).join('')}
+            </div>`:''}
+            <div class="flex items-center gap-1.5 min-w-0 overflow-hidden">
+              <button type="button" id="insTok_${it.id}" data-action="ins-token" data-kind="${kind}" data-id="${it.id}" data-bld-mode="dmg" ${bldToken?'':'disabled'} class="btn btn-ok py-1 md:py-0.5 px-2.5 text-xs md:text-[11px] shrink-0">+ Baustein</button>
+              <span id="chip_${it.id}" draggable="${bldToken?'true':'false'}" data-drag-tok="${esc(bldToken)}" data-pw-kind="${kind}" data-pw-id="${it.id}" data-tip="${esc(bldToken?`${bldToken}\nIns Effektfeld ziehen oder „+ Baustein“ klicken (wirkt automatisch beim verursachten Schaden im Kampfsystem)`:(!dmgAllTypes&&!dmgSelTypes.length?'Mindestens eine Schadensart auswählen':'Gültigen Wert ≠ 0 eingeben')).replace(/\n/g,'&#10;')}" class="tag select-none tabular min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-nowrap ${bldToken?'cursor-grab':'opacity-60 cursor-not-allowed'}">${bldToken?`⠿ ${esc(bldToken)}`:(!dmgAllTypes&&!dmgSelTypes.length?'⚠ Mindestens eine Schadensart wählen':'⚠ Gültigen Wert ≠ 0 eingeben')}</span>
+            </div>`:isRegenBld?`<div class="grid grid-cols-[minmax(4.25rem,5rem)_minmax(0,1fr)] md:flex md:flex-wrap md:items-center gap-1.5 min-w-0">
+              <input data-pwf="${kind}:${it.id}:bldRegenVal" type="text" value="${esc(regenVal)}" placeholder="${regenOp==='mult'?'2':regenOp==='set'?'0':'+1'}" data-tip="${regenOp==='mult'?'Multiplikator (z. B. 2 für doppelt, 0,5 für halbiert)':regenOp==='set'?'Festwert für die Regeneration (0 = keine Regeneration)':'Änderungswert (z. B. +2 oder −1)'}" class="inp w-full md:w-16 text-center py-1 md:py-0.5 px-1.5 md:px-1 text-xs font-black tabular min-w-0 md:shrink-0"/>
+              <select data-pw-sel="${kind}:${it.id}:bldRegenOp" data-tip="Art der Regenerations-Manipulation wählen" class="inp w-full md:w-auto py-1 md:py-0.5 px-2 md:px-1.5 text-xs font-bold min-w-0 max-w-full md:shrink-0">
+                <option value="add" ${regenOp==='add'?'selected':''}>+/− Wert ändern</option>
+                <option value="mult" ${regenOp==='mult'?'selected':''}>× Faktor (z. B. ×2 / ×0,5)</option>
+                <option value="set" ${regenOp==='set'?'selected':''}>= Festwert (0 = blockiert)</option>
+              </select>
+              <select data-pw-sel="${kind}:${it.id}:bldRegenPool" data-tip="Welche Regenerationsrate soll manipuliert werden?" class="inp col-span-2 md:col-span-1 w-full md:w-auto py-1 md:py-0.5 px-2 md:px-1.5 text-xs font-bold min-w-0 max-w-full md:shrink-0">
+                <option value="lp" ${regenPool==='lp'?'selected':''}>❤️ LP-Regeneration</option>
+                <option value="mlp" ${regenPool==='mlp'?'selected':''}>🧠 mLP-Regeneration</option>
+                <option value="both" ${regenPool==='both'?'selected':''}>✨ Regeneration (LP &amp; mLP)</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-1.5 min-w-0 overflow-hidden">
+              <button type="button" id="insTok_${it.id}" data-action="ins-token" data-kind="${kind}" data-id="${it.id}" data-bld-mode="regen" ${bldToken?'':'disabled'} class="btn btn-ok py-1 md:py-0.5 px-2.5 text-xs md:text-[11px] shrink-0">+ Baustein</button>
+              <span id="chip_${it.id}" draggable="${bldToken?'true':'false'}" data-drag-tok="${esc(bldToken)}" data-pw-kind="${kind}" data-pw-id="${it.id}" data-tip="${esc(bldToken?`${bldToken}\nIns Effektfeld ziehen oder „+ Baustein“ klicken (manipuliert die Regenerationsrate live)`:'Bitte einen gültigen Wert eingeben').replace(/\n/g,'&#10;')}" class="tag select-none tabular min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-nowrap ${bldToken?'cursor-grab':'opacity-60 cursor-not-allowed'}">${bldToken?`⠿ ${esc(bldToken)}`:'⚠ Gültigen Wert eingeben'}</span>
             </div>`:isArmorBld?`<div class="grid grid-cols-[minmax(3.75rem,4.5rem)_minmax(0,1fr)] md:flex md:flex-wrap md:items-center gap-1.5 min-w-0">
               <input data-pwf="${kind}:${it.id}:bldArmorAmt" type="text" value="${esc(it.bldArmorAmt||'+1')}" placeholder="+1" data-tip="Rüstungswert (z. B. +1, +2, +3 oder −1)" class="inp w-full md:w-14 text-center py-1 md:py-0.5 px-1.5 md:px-1 text-xs font-black tabular min-w-0 md:shrink-0"/>
               <select data-pw-sel="${kind}:${it.id}:bldArmorKind" data-tip="gRP (generelle Rüstungspunkte für den Körper) oder mRP (mentale Rüstungspunkte für den gesamten Geist)" class="inp w-full md:w-auto py-1 md:py-0.5 px-2 md:px-1.5 text-xs font-bold min-w-0 max-w-full md:shrink-0">
