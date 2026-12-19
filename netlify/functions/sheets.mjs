@@ -2,6 +2,14 @@ import { json, openStore, int, loadRegistry } from "../lib/shared.mjs";
 import { handleSheetRoom } from "../lib/sheet-room.mjs";
 
 const REGISTRY_ID = "_lobby_meta_registry_";
+const ALLOWED_SYSTEM_STORE_IDS = new Set([
+  REGISTRY_ID,
+  "_power_library_",
+  "_patchnotes_",
+  "_feedback_store_",
+  "_custom_icons_",
+  "_token_markers_",
+]);
 const ALLOWED_DELTA_KEYS = ["lpCurrent", "mlpCurrent", "apCurrent", "mapCurrent"];
 const SHEET_METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
 
@@ -1006,14 +1014,15 @@ export default async (req) => {
         return await handleSheetRoom(store, body);
       }
       const charId = String(body.charId || "").trim() || "char_" + Date.now();
-      if (charId.startsWith("_") && charId !== REGISTRY_ID) {
+      const isAllowedSystemStore = ALLOWED_SYSTEM_STORE_IDS.has(charId);
+      if (charId.startsWith("_") && !isAllowedSystemStore) {
         return jsonResp({ error: "Geschützte System-ID." }, 403);
       }
       delete body.cloudPin;
       delete body._pinProtected;
       delete body._pinVerified;
       body.charId = charId;
-      if (charId === REGISTRY_ID) {
+      if (isAllowedSystemStore) {
         await store.setJSON(charId, body);
         return jsonResp({ ok: true, id: charId });
       }
