@@ -68,7 +68,7 @@ import {
   OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled, syncActiveFormSnapshot
 } from './state.js';
 import {
-  getTabLayout, toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, openDashboardPinPicker, toggleWidgetCollapsed, toggleDashboardGroupEntryExpanded, openDashboardGroupRowMenu, renameDashboardGroup, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput, syncSectionOrderToLayout
+  getTabLayout, toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, openDashboardPinPicker, toggleWidgetCollapsed, toggleDashboardGroupEntryExpanded, openDashboardGroupRowMenu, renameDashboardGroup, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput, syncSectionOrderToLayout, syncDynamicTrackRows
 } from './widgets.js';
 import {
   ensureSheetFormsReady, switchCharacterForm, toggleFormsEnabled, setFormSecTransferMode, createCharacterForm, duplicateCharacterForm, deleteCharacterForm, moveCharacterForm, setFormSeparateField, setFormUseOwnTheme, setFormPalette, setFormDarkMode, setFormUseOwnAvatar, openPowerFormsMenu
@@ -150,6 +150,7 @@ function renderMain(){
   mainEl.innerHTML=S.activeTab==='attributes'?tplAttributes():S.activeTab==='skills'?tplSkills():S.activeTab==='powers'?tplPowers():S.activeTab==='chronicle'?tplChronicle():tplEquipment();
   mainEl.dataset.lastViewKey=viewKey;
   if(S.activeTab==='powers'||S.activeTab==='equipment') autoSizeAllTextareas();
+  if(S.activeTab==='powers') requestAnimationFrame(()=>syncDynamicTrackRows('powers'));
   if(snap) restoreScrollState(mainEl,snap);
   if(sameView){
     requestAnimationFrame(()=>{

@@ -1735,7 +1735,8 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
     });
   }
 
-  if (!mob) {
+  const isPowersPinnedBottom = tabId === 'powers' && widgetId === 'pw_unsec';
+  if (!mob && !isPowersPinnedBottom) {
     const curStart = clampWidgetColStart(item.colStart, item.span);
     const isCentered = curStart > 0 && (curStart - 1) === (WG_COLS - (curStart + item.span - 1));
     items.push({ sep: true });
@@ -1781,18 +1782,20 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
       onClick: () => { alignWidgetHorizontally(tabId, widgetId, 'right'); reopen(); }
     });
 
-    items.push({ sep: true });
-    items.push({ type: 'label', label: `Fensterhöhe (${item.height ? `${item.height} px` : 'Automatisch'})` });
-    items.push({
-      icon: item.height ? '↺' : '●',
-      label: item.height ? `Höhe auf Auto zurücksetzen (aktuell ${item.height} px)` : 'Höhe: Automatisch (am unteren Rand ziehbar)',
-      active: !item.height,
-      keepOpen: true,
-      onClick: () => { setWidgetHeight(tabId, widgetId, 0); reopen(); }
-    });
+    if (tabId !== 'powers') {
+      items.push({ sep: true });
+      items.push({ type: 'label', label: `Fensterhöhe (${item.height ? `${item.height} px` : 'Automatisch'})` });
+      items.push({
+        icon: item.height ? '↺' : '●',
+        label: item.height ? `Höhe auf Auto zurücksetzen (aktuell ${item.height} px)` : 'Höhe: Automatisch (am unteren Rand ziehbar)',
+        active: !item.height,
+        keepOpen: true,
+        onClick: () => { setWidgetHeight(tabId, widgetId, 0); reopen(); }
+      });
+    }
   }
 
-  if (defs.length > 1) {
+  if (defs.length > 1 && !isPowersPinnedBottom) {
     items.push({ sep: true });
     items.push({
       icon: '🔄',
@@ -1984,11 +1987,12 @@ export function isWidgetCollapsed(tabId, widgetId, sheet = S) {
 }
 
 export function renderWidgetSlotWrap(tabId, item, innerHtml, { extraCls = '', collapsed = false } = {}) {
+  const isPowersTab = tabId === 'powers';
   const span = clampWidgetSpan(item?.span || WG_COLS, 4);
   const colStart = clampWidgetColStart(item?.colStart || 0, span);
   const rowStart = clampWidgetRowStart(item?.rowStart || 0);
   const rowSpan = clampWidgetRowSpan(item?.rowSpan || 0);
-  const height = clampWidgetHeight(item?.height || 0);
+  const height = isPowersTab ? 0 : clampWidgetHeight(item?.height || 0);
   const mode = item?.mode === 'view' ? 'view' : 'edit';
   const isCol = Boolean(collapsed || item?._collapsed);
   const styles = [`--wg-span:${span}`];
@@ -2013,7 +2017,7 @@ export function renderWidgetSlotWrap(tabId, item, innerHtml, { extraCls = '', co
     ${innerHtml}
     <div class="wg-resize-x wg-resize-l" data-wg-resize-l="${keyAttr}" data-tip="Links ziehen: Breite &amp; Position anpassen / zentrieren (${span}/${WG_COLS} Spalten)" aria-hidden="true"></div>
     <div class="wg-resize-x wg-resize-r" data-wg-resize-r="${keyAttr}" data-tip="Rechts ziehen: Fensterbreite anpassen (${span}/${WG_COLS} Spalten)" aria-hidden="true"></div>
-    <div class="wg-resize-b" data-wg-resize-b="${keyAttr}" data-tip="${height ? `Unten ziehen: Höhe ändern (${height} px) • Doppelklick = Auto` : 'Unten ziehen: Fensterhöhe anpassen • Doppelklick = Auto'}" aria-hidden="true"></div>
+    ${isPowersTab ? '' : `<div class="wg-resize-b" data-wg-resize-b="${keyAttr}" data-tip="${height ? `Unten ziehen: Höhe ändern (${height} px) • Doppelklick = Auto` : 'Unten ziehen: Fensterhöhe anpassen • Doppelklick = Auto'}" aria-hidden="true"></div>`}
   </div>`;
 }
 
@@ -2126,6 +2130,42 @@ export function renderWidgetGrid(tabId, visibleItems, renderFn) {
     const html = renderFn(item);
     return html ? renderWidgetSlotWrap(tabId, item, html, { collapsed: item._collapsed }) : '';
   }).join('')}</div>`;
+}
+
+export function syncDynamicTrackRows(tabId = 'powers') {
+  if (typeof document === 'undefined' || isMobileLayout() || window.innerWidth < 1024) return;
+  const grid = document.querySelector(`.wg-grid.wg-track[data-wg-grid="${CSS.escape(tabId)}"]`);
+  if (!grid) return;
+  const cs = getComputedStyle(grid);
+  const rowPx = Math.max(8, parseFloat(cs.getPropertyValue('--wg-row-px')) || getGridConfig(S).rowPx || 40);
+  const els = [...grid.querySelectorAll(':scope > .wg-item')];
+  if (!els.length) return;
+  const entries = els.map((el, idx) => {
+    const span = clampWidgetSpan(el.dataset.wgSpan || WG_COLS, 4);
+    const savedCol = toInt(el.dataset.wgColstart, 0);
+    const c1 = span >= WG_COLS ? 1 : Math.max(1, savedCol || 1);
+    const c2 = Math.min(WG_COLS, c1 + span - 1);
+    const origRow = Math.max(1, toInt(el.dataset.wgRowstart, 1));
+    const child = el.firstElementChild;
+    const natH = Math.max(child ? Math.max(child.scrollHeight || 0, child.offsetHeight || 0) : (el.scrollHeight || 0), rowPx);
+    const padB = parseFloat(getComputedStyle(el).paddingBottom) || 6;
+    const rows = Math.max(1, Math.ceil((natH + padB + 4) / rowPx));
+    return { el, idx, c1, c2, origRow, rows };
+  });
+  entries.sort((a, b) => (a.origRow - b.origRow) || (a.c1 - b.c1) || (a.idx - b.idx));
+  const placed = [];
+  entries.forEach((m) => {
+    let rStart = m.origRow;
+    placed.forEach((p) => {
+      if (!(p.c2 < m.c1 || p.c1 > m.c2) && p.rowEnd >= rStart) {
+        rStart = p.rowEnd + 1;
+      }
+    });
+    m.el.style.setProperty('--wg-row', String(rStart));
+    m.el.style.setProperty('--wg-rows', String(m.rows));
+    m.el.classList.add('wg-has-row', 'wg-has-rows');
+    placed.push({ c1: m.c1, c2: m.c2, rowStart: rStart, rowEnd: rStart + m.rows - 1 });
+  });
 }
 
 // --- Freies 2D-Grid-Snapping per Pointer-Drag & Drop + 3-Wege Pointer-Resize ---
@@ -2784,6 +2824,7 @@ export function handleWgResizePointerDown(e) {
   if (idx < 0) return false;
   const tabId = raw.slice(0, idx);
   const wid = raw.slice(idx + 1);
+  if (axis === 'b' && tabId === 'powers') return false;
   const wgItem = grip.closest('.wg-item');
   const grid = grip.closest('.wg-grid');
   if (!wgItem || !grid) return false;

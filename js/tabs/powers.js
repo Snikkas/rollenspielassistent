@@ -1692,6 +1692,8 @@ export function tplPowers(){
 
   const lay=getTabLayout('powers',S);
   const visibleItems=lay.items.filter(x=>x.visible);
+  const gridVisibleItems=visibleItems.filter(x=>x.id!=='pw_unsec');
+  const unsecWidgetItem=lay.items.find(x=>x&&x.id==='pw_unsec')||{id:'pw_unsec',mode:UI.pwMode==='edit'?'edit':'view',visible:true};
 
   const renderPowerWidget=(item)=>{
     const wView=item.mode==='view';
@@ -1703,24 +1705,6 @@ export function tplPowers(){
       if(fAct&&!secHasFilteredPowers(sec.id)) return '';
       if(!fAct&&!secHasVisiblePowersForForm(sec.id)) return '';
       return renderPwSection(sec,0,1,0,ctx);
-    }
-    if(item.id==='pw_unsec'){
-      if(unsecPowers.length){
-        return `<section data-pw-sec="" class="card min-w-0 max-w-full ${wView?'py-2.5 px-2.5 sm:px-3 space-y-2':'space-y-3'}">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <h3 class="text-sm font-extrabold ${S.powerSections.length?'t-mut':''}">${S.powerSections.length?'Kräfte ohne Sektion':'✨ Kräfte'}</h3>
-              <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular">${fAct?`${unsecPowers.length}/${allUnsecPowers.length}`:unsecPowers.length}</span>
-            </div>
-            ${renderWidgetCtrlGroup('powers','pw_unsec',{compactLabel:true})}
-          </div>
-          <div class="${wView?'space-y-1.5':'space-y-3'}">${renderPwGroupList(unsecPowers,ctx)}</div>
-        </section>`;
-      }
-      if(S.powerSections.length&&(S.powers.length||S.augments.length)&&!fAct&&!wView){
-        return `<div data-pw-sec="" class="subcard border-dashed text-center py-3 text-xs t-mut">Hierher ziehen, um eine Kraft oder ein freies Augment aus einer Sektion herauszulösen</div>`;
-      }
-      return '';
     }
     if(item.id==='pw_free_augs'){
       if(!rootUnlinked.length) return '';
@@ -1737,6 +1721,28 @@ export function tplPowers(){
     }
     return '';
   };
+
+  const unsecBottomHtml=(()=>{
+    if(onlyAugs||!hasAny||allHiddenByForm||(fAct&&totalMatchedCnt===0)) return '';
+    const uView=unsecWidgetItem.mode==='view';
+    const uCtx={...basePwCtx,viewMode:uView};
+    if(unsecPowers.length){
+      return `<section data-pw-sec="" class="card min-w-0 max-w-full ${uView?'py-2.5 px-2.5 sm:px-3 space-y-2':'space-y-3'}">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <h3 class="text-sm font-extrabold ${S.powerSections.length?'t-mut':''}">${S.powerSections.length?'Kräfte ohne Sektion':'✨ Kräfte'}</h3>
+            <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular">${fAct?`${unsecPowers.length}/${allUnsecPowers.length}`:unsecPowers.length}</span>
+          </div>
+          ${renderWidgetCtrlGroup('powers','pw_unsec',{compactLabel:true})}
+        </div>
+        <div class="${uView?'space-y-1.5':'space-y-3'}">${renderPwGroupList(unsecPowers,uCtx)}</div>
+      </section>`;
+    }
+    if(S.powerSections.length&&(S.powers.length||S.augments.length)&&!fAct){
+      return `<div data-pw-sec="" class="subcard border-dashed text-center py-3 text-xs t-mut">Hierher ziehen, um eine Kraft oder ein freies Augment aus einer Sektion herauszulösen</div>`;
+    }
+    return '';
+  })();
 
   const curReadW=PW_READ_WIDTH_PRESETS.some(p=>p.k===UI.pwReadWidth)?UI.pwReadWidth:'normal';
   const readWidthBarHtml=`<div class="hidden sm:inline-flex items-center gap-1 rounded-lg p-0.5 bg-black/25 border bdr-line text-[11px] shrink-0" role="group" aria-label="Lesebreite im Ansichtsmodus" data-tip="Begrenzt die Zeilenbreite von Beschreibung, Effekten &amp; Zusatzinfos im Ansichtsmodus (Bearbeitungsmodus bleibt vollbreit)">
@@ -1782,7 +1788,7 @@ export function tplPowers(){
   ${!hasAny?`<div class="card text-center py-8 space-y-2.5 text-xs t-mut"><div class="font-extrabold text-sm text-acc">Noch keine Sektionen, Kräfte oder Augmente vorhanden.</div><div>Über die Bibliothek kannst du bei Bedarf Basisaktionen, Vorlagen vom Server oder eigene .json-Pakete importieren.</div><div class="pt-1"><button type="button" data-action="open-pw-library" class="btn btn-pri py-1.5 px-3.5 text-xs">📚 Bibliothek / Import öffnen</button></div></div>`:''}
   ${allHiddenByForm?`<div class="card text-center py-8 space-y-2 text-xs t-mut"><div class="font-extrabold text-sm text-sky-200">${esc(actForm?.icon||'🦋')} Keine Kräfte für Form „${esc(actForm?.name||'Form')}“ freigeschaltet.</div><div>${hiddenByFormTotal} ${hiddenByFormTotal===1?'Kraft/Augment gehört':'Kräfte/Augmente gehören'} zu anderen Formen. Du kannst sie einblenden, um deren Form-Zuordnung anzupassen.</div><div><button type="button" data-action="toggle-pw-show-all-forms" class="btn btn-pri py-1 px-3 text-xs mt-1">👁️ Alle Formen anzeigen</button></div></div>`:''}
   ${fAct&&totalMatchedCnt===0?`<div class="card text-center py-8 space-y-2 text-xs t-mut"><div class="font-extrabold text-sm text-acc">Keine Kräfte oder Augmente mit Überschneidung zum gewählten Filter gefunden.</div><div>Passe die Filterauswahl oben an oder setze den Filter zurück.</div><div><button type="button" data-action="reset-pw-filter" class="btn btn-pri py-1 px-3 text-xs mt-1">↺ Filter zurücksetzen</button></div></div>`:''}
-  ${onlyAugs?onlyAugsListHtml:(hasAny?renderWidgetGrid('powers',visibleItems,renderPowerWidget):'')}`;
+  ${onlyAugs?onlyAugsListHtml:(hasAny?`${(gridVisibleItems.length||!unsecBottomHtml)?renderWidgetGrid('powers',gridVisibleItems,renderPowerWidget):''}${unsecBottomHtml}`:'')}`;
 }
 
 export function spendResource(kind,id){
