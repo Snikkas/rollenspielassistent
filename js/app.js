@@ -2833,6 +2833,14 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
+    case 'set-pw-edit-tab': {
+      const id=String(el.dataset.id||''), tab=String(el.dataset.tab||'general');
+      if(!id) break;
+      if(!UI.pwEditTab) UI.pwEditTab={};
+      UI.pwEditTab[id]=['general','roll','fx'].includes(tab)?tab:'general';
+      renderMain();
+      break;
+    }
     case 'pw-ar-select-roll': {
       const id=String(el.dataset.id||'').trim();
       if(id){
@@ -8840,6 +8848,18 @@ document.addEventListener('change',e=>{
   }
   if(el.dataset.agLink){const ag=S.augments.find(a=>a.id===el.dataset.agLink);if(ag){if(el.value&&getLinkedAugs(el.value).length>=3){toast('Maximal 3 Augmente pro Kraft!');renderMain();return;}if(el.value)linkAugToPower(ag,el.value);else unlinkAugFromPower(ag);renderMain();save();}return;}
   if(el.dataset.linkSlot){const pid=el.dataset.linkSlot,ag=S.augments.find(a=>a.id===el.value);if(ag&&getLinkedAugs(pid).length<3){linkAugToPower(ag,pid);renderMain();save();toast('Augment in Slot verknüpft');}return;}
+  if(el.dataset.augQuickLink){
+    const aid=el.dataset.augQuickLink, pid=String(el.value||'').trim();
+    const ag=S.augments.find(a=>a&&a.id===aid), pw=S.powers.find(p=>p&&p.id===pid);
+    if(ag&&pw){
+      if(getLinkedAugs(pid).length>=3){toast(`⚠️ „${pw.name||'Kraft'}“ hat bereits 3/3 Augmente.`);renderMain();return;}
+      linkAugToPower(ag,pid);
+      renderMain();
+      save();
+      toast(`🧩 „${ag.name||'Augment'}“ an „${pw.name||'Kraft'}“ zugeordnet!`);
+    }
+    return;
+  }
   if(el.dataset.campAddUserSel){
     if(!canManageCampaign(CLOUD.activeCampaignId)) return;
     const val=el.value.trim();

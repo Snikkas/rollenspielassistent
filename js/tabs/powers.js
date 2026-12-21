@@ -8,7 +8,7 @@ import {
   hooks
 } from '../ui-hooks.js';
 import {
-  openCtxMenu, toast, save, getPwMainArts, getPwTermTip, isReservedPwTerm, getPwTierKey, getSheetDmgTypeList, getSheetMlpDmgTypeList, getPowerRollCount, getPowerRollAt, setPowerRollAt, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, isPowerFormSelectionActive, isPowerAvailableInActiveForm, isActiveFormSeparate, getActiveForm, getEffectivePowerFormIds, S, D, isMobileLayout, pwQuickKey, UI
+  openCtxMenu, toast, save, getPwMainArts, getPwTermTip, isReservedPwTerm, getPwTierKey, getSheetDmgTypeList, getSheetMlpDmgTypeList, getPowerRollCount, getPowerRollAt, setPowerRollAt, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, isPowerFormSelectionActive, isPowerAvailableInActiveForm, isActiveFormSeparate, getActiveForm, getEffectivePowerFormIds, S, D, CLOUD, isMobileLayout, pwQuickKey, UI
 } from '../state.js';
 import {
   getStatusEffValues, getAvailableUseResources, getActivePwUseCosts, formatPwUseCosts, getReservablePwCosts, getStatGroups, getDynVarGroups, buildDynFormulaSpec, getDynPresetSelectVal, getPwBuilderToken, SIT_SCOPE_LABELS, evalDynamicFormula, extractDynamicFormulas, renderDynamicRtfHtml, parseStatusTokens, getAllParsedEffectChips, calcActiveMods, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, getGroupMspInfo, calcProg, getPwSecOptionsFlat, getResLabel, getSecCol, getBstBase, getEffBst, findPwItem, getLinkedAugs, getUnlinkedAugs, getValidPwSecId, getUnlinkedAugsInSec, getRootUnlinkedAugs, getPowerActionRollMeta, getAttrTot, getSkBonus, ensureRestActions, isRestActionItem, isPureRestActionItem, getRestActionItems
@@ -969,9 +969,46 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
       </div>`:'<div></div>'}
       ${(pwFormsBtnFull||offFormBadgeHtml)?`<div class="flex flex-wrap items-center gap-1.5 shrink-0">${offFormBadgeHtml}${pwFormsBtnFull}</div>`:''}
     </div>`:'';
-  return `<div data-fx-anchor="${kind}:${it.id}" ${isAug?`data-aug-card="${it.id}"`:""} class="card space-y-3 min-w-0 max-w-full ${isAug?'border-amber-500/45':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}>
-    <div class="flex flex-col md:flex-row md:items-center gap-2 border-b bdr-line pb-2 min-w-0">${hdrLeft}<span class="hidden lg:inline-flex flex-wrap items-center justify-end gap-1 min-w-0">${tierBadgeHtml}${artBadgeHtml}${actionSubsBadgeHtml}${costPillHtml}</span>${hdrRight}</div>
+  const freeAugAssignBarHtml=(isAug&&!linkedParent)?(()=>{
+    const availPowers=(S.powers||[]).filter(Boolean);
+    const grpTxt=String(it.genericGroup||'').trim();
+    const condTxt=String(it.genericCond||'').trim();
+    return `<div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-xl border bdr-acc/50 bg-acc-soft/10 text-xs">
+      <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+        <span class="font-extrabold text-acc">${it.isGeneric?'🧩 Generisches Augment':'🧩 Freies Augment'}</span>
+        ${grpTxt?`<span class="px-1.5 py-0.2 rounded border bdr-line bg-[var(--surf)] text-[10px] font-bold">${esc(grpTxt)}</span>`:''}
+        ${condTxt?`<span class="text-[11px] t-mut">(${esc(condTxt)})</span>`:''}
+        ${it.allowDuplicate?`<span class="px-1.5 py-0.2 rounded border border-cyan-400/45 bg-cyan-500/12 text-cyan-500 dark:text-cyan-300 text-[10px] font-bold">∞ Mehrfach</span>`:''}
+      </div>
+      ${availPowers.length?`<select data-aug-quick-link="${esc(it.id)}" class="inp py-1 px-2 text-xs font-bold min-w-[170px] max-w-full">
+        <option value="">↳ Einer Kraft zuordnen…</option>
+        ${availPowers.map(p=>{
+          const cnt=getLinkedAugs(p.id).length;
+          return `<option value="${esc(p.id)}" ${cnt>=3?'disabled':''}>${esc(p.name||'Unbenannte Kraft')} (${cnt}/3 Slots)${cnt>=3?' – voll':''}</option>`;
+        }).join('')}
+      </select>`:`<span class="text-[11px] t-mut italic">Noch keine Kräfte angelegt</span>`}
+    </div>`;
+  })():'';
+
+  const curEditTab=(UI.pwEditTab&&UI.pwEditTab[it.id])||'general';
+  const rollCnt=it.actionRoll?.enabled?getPowerRollCount(it):0;
+  const fxActiveCnt=(it.fxDurOn?1:0)+(it.fxAoE?1:0)+(toInt(it.fxDmg,0)!==0||it.fxAskDmg||it.fxAskRes?1:0)+(Array.isArray(it.fxStatusSpecs)?it.fxStatusSpecs.length:0)+(it.fxHealOn?1:0)+(it.fxXferOn?1:0);
+
+  const editTabsBarHtml=`<div class="pw-cfg-tabs" role="tablist" aria-label="Kraft-Konfiguration">
+    <button type="button" role="tab" aria-selected="${curEditTab==='general'}" data-action="set-pw-edit-tab" data-id="${esc(it.id)}" data-tab="general" class="pw-cfg-tab ${curEditTab==='general'?'is-active':''}">
+      <span>📝</span><span class="truncate">Allgemein &amp; Text</span>
+    </button>
+    <button type="button" role="tab" aria-selected="${curEditTab==='roll'}" data-action="set-pw-edit-tab" data-id="${esc(it.id)}" data-tab="roll" class="pw-cfg-tab ${curEditTab==='roll'?'is-active':''}">
+      <span>🎲</span><span class="truncate">Würfel-Aktion</span>${rollCnt?`<span class="pw-cfg-dot tabular">${rollCnt}</span>`:''}
+    </button>
+    <button type="button" role="tab" aria-selected="${curEditTab==='fx'}" data-action="set-pw-edit-tab" data-id="${esc(it.id)}" data-tab="fx" class="pw-cfg-tab ${curEditTab==='fx'?'is-active':''}">
+      <span>⚙️</span><span class="truncate">Automatik &amp; Effekte</span>${fxActiveCnt?`<span class="pw-cfg-dot tabular">${fxActiveCnt}</span>`:''}
+    </button>
+  </div>`;
+
+  const generalPanelHtml=`<div class="space-y-3">
     ${secAndFormsBarHtml}
+    ${freeAugAssignBarHtml}
     <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs min-w-0">
       <div class="md:col-span-4"><label class="font-bold t-mut block mb-1">Voraussetzungen</label><input data-pwf="${kind}:${it.id}:req" type="text" value="${esc(it.req)}" placeholder="z.B. ST 30..." class="inp w-full"/></div>
       <div class="md:col-span-4">
@@ -984,20 +1021,18 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
         <div class="flex flex-wrap items-center gap-1.5">
           ${uCosts.map((uc,cIdx)=>{
             const rCol=getSecCol(uc.res)||'var(--acc)';
-            return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border bg-black/25 tabular" style="border-color:color-mix(in srgb,${esc(rCol)} 55%,var(--bdr))">
+            return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border bg-[var(--surf2)] tabular" style="border-color:color-mix(in srgb,${esc(rCol)} 55%,var(--bdr))">
               <input data-pw-ucost-amt="${kind}:${it.id}:${cIdx}" type="text" inputmode="numeric" value="${esc(uc.amt)}" class="inp !py-0 !px-1 w-10 h-6 text-center font-black text-xs tabular"/>
               <span class="text-xs font-extrabold px-0.5" style="color:${esc(rCol)}">${esc(getResLabel(uc.res))}</span>
               <button type="button" data-action="rm-pw-ucost" data-kind="${kind}" data-id="${it.id}" data-cidx="${cIdx}" data-tip="Kosten-Ressource entfernen" class="t-mut hover:text-rose-400 font-black text-xs px-0.5">✕</button>
-
             </span>`;
           }).join('')}
           <select data-add-pw-ucost="${kind}:${it.id}" class="inp py-1 px-2 text-xs font-bold ${uCosts.length?'w-auto max-w-full':'flex-1 min-w-0 sm:min-w-[130px] max-w-full'}">
             <option value="">+ Kosten-Ressource...</option>
             ${getAvailableUseResources().map(r=>`<option value="${esc(r.res)}">${esc(r.label)}</option>`).join('')}
           </select>
-          <button type="button" data-action="spend-pw" data-kind="${kind}" data-id="${it.id}" ${!canSpendPw?'disabled':''} class="btn btn-pri py-1.5 px-2.5 text-xs shrink-0">⚡ ${hasUseCost?esc(costSummary):'Einsetzen'}</button>
-          <button type="button" data-action="toggle-reserve-pw" data-kind="${kind}" data-id="${it.id}" ${!isReserved&&reservableCosts.length===0?'disabled':''} data-tip="${isReserved?'Aktive Reservierung aufheben. Verbrauchte Kosten kommen nicht zurück.':it.reserveOnUse?'Beim Einsetzen werden die Kosten reserviert. Nochmal klicken schaltet das aus.':'Kosten erst beim Einsetzen reservieren, nicht jetzt.'}" class="btn py-1.5 px-2.5 text-xs shrink-0 ${isReserved||it.reserveOnUse?'bg-amber-500/25 border-amber-400 text-amber-300 font-black':''}">${isReserved?`🔒 Reserviert (${esc(resTxt)})`:(it.reserveOnUse?'🔒 beim Einsatz':'🔒 Reservieren')}</button>
-          <button type="button" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxBurn" data-tip="Ausbrennen: Einsatzkosten kommen bei einer Pause nicht zurück, nur bei erholsamer Rast." class="btn py-1.5 px-2.5 text-xs shrink-0 ${it.fxBurn?'bg-rose-500/20 border-rose-400 text-rose-200 font-black':''}">${it.fxBurn?'🔥 Ausbrennen':'Ausbrennen'}</button>
+          <button type="button" data-action="toggle-reserve-pw" data-kind="${kind}" data-id="${it.id}" ${!isReserved&&reservableCosts.length===0?'disabled':''} data-tip="${isReserved?'Aktive Reservierung aufheben. Verbrauchte Kosten kommen nicht zurück.':it.reserveOnUse?'Beim Einsetzen werden die Kosten reserviert. Nochmal klicken schaltet das aus.':'Kosten erst beim Einsetzen reservieren, nicht jetzt.'}" class="btn py-1 px-2 text-[11px] shrink-0 ${isReserved||it.reserveOnUse?'bg-amber-500/20 border-amber-400 text-amber-500 dark:text-amber-300 font-black':''}">${isReserved?`🔒 Reserviert (${esc(resTxt)})`:(it.reserveOnUse?'🔒 beim Einsatz':'🔒 Reservieren')}</button>
+          <button type="button" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxBurn" data-tip="Ausbrennen: Einsatzkosten kommen bei einer Pause nicht zurück, nur bei erholsamer Rast." class="btn py-1 px-2 text-[11px] shrink-0 ${it.fxBurn?'bg-rose-500/20 border-rose-400 text-rose-500 dark:text-rose-200 font-black':''}">${it.fxBurn?'🔥 Ausbrennen':'Ausbrennen'}</button>
         </div>
       </div>
     </div>
@@ -1046,7 +1081,6 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
       </div>
     </div>
     <div class="space-y-2.5 text-xs">
-      ${renderPwFxEditor(kind,it)}
       <div class="rtf-wrap"><div class="flex flex-wrap items-center justify-between gap-1.5 mb-1"><label class="font-bold t-mut">Beschreibung</label>${renderRtfToolbarHtml(true)}</div><div contenteditable="true" id="desc_${it.id}" data-pwf="${kind}:${it.id}:desc" data-boxh="${kind}:${it.id}:desc" ${hD} data-ph="Kursiver Beschreibungstext..." class="inp w-full autogrow italic rtf-box">${toRtfHtml(it.desc)}</div></div>
       <div class="rtf-wrap min-w-0">
         <div class="space-y-1.5 mb-1.5 min-w-0">
@@ -1065,7 +1099,7 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
               <button type="button" data-action="set-pw-bld-mode" data-kind="${kind}" data-id="${it.id}" data-mode="dyn" data-tip="Dynamischer Wert ({{WA/2}} etc.) für Beschreibung, Effekte oder Zusatzinfos – wird live aus den Charakterwerten berechnet" class="px-1.5 md:px-2 py-1 md:py-0.5 rounded font-extrabold transition-colors whitespace-nowrap truncate text-center ${isDynBld?'bg-acc-soft text-acc':'t-mut hover:text-acc'}">🧮 Dyn. Wert</button>
             </div>
           </div>
-          <div class="w-full min-w-0 max-w-full p-2 rounded-lg bg-black/15 border bdr-line space-y-1.5">
+          <div class="w-full min-w-0 max-w-full p-2 rounded-lg bg-[var(--surf2)]/65 border bdr-line space-y-1.5">
             ${isDynBld?`<div class="grid grid-cols-2 md:flex md:flex-wrap md:items-center gap-1.5 min-w-0">
               <select data-pw-sel="${kind}:${it.id}:bldDynVar" data-tip="Bezugswert wählen (Attribut, Sekundärwert oder eigene Ressource)" class="inp w-full md:w-auto py-1 md:py-0.5 px-2 md:px-1.5 text-xs font-bold min-w-0 max-w-full md:max-w-[150px]">${dynGroups.map(([gl,arr])=>`<optgroup label="${esc(gl)}">${arr.map(v=>`<option value="${esc(v)}" ${dynSpec.varName===v?'selected':''}>${esc(v)}</option>`).join('')}</optgroup>`).join('')}${!dynGroups.some(([,arr])=>arr.includes(dynSpec.varName))?`<option value="${esc(dynSpec.varName)}" selected>${esc(dynSpec.varName)}</option>`:''}</select>
               <select data-pw-dyn-preset="${kind}:${it.id}" data-tip="Schnell-Faktor oder Operation wählen (kann rechts daneben frei bearbeitet werden)" class="inp w-full md:w-auto py-1 md:py-0.5 px-2 md:px-1.5 text-xs font-bold min-w-0 max-w-full md:max-w-[125px]">${DYN_FACTOR_PRESETS.map(p=>`<option value="${esc(p.v)}" ${dynPresetVal===p.v?'selected':''}>${esc(p.l)}</option>`).join('')}<option value="__custom__" ${dynPresetVal==='__custom__'?'selected':''}>Eigene…</option></select>
@@ -1165,16 +1199,21 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
         <div id="tokBar_${it.id}" class="flex flex-wrap items-center justify-between gap-2 mt-1.5">${buildTokBarInnerHtml(kind,it)}</div>
         ${(()=>{const prDef=UI.statusIniPromptKey&&stToksInCard.some(t=>t.statusKey===UI.statusIniPromptKey)?STATUS_DEFS.find(d=>d.k===UI.statusIniPromptKey):null;if(!prDef)return '';const pv=getStatusEffValues(prDef.k);return `<div class="mt-2 p-2.5 rounded-lg border border-amber-400/70 bg-amber-500/15 flex flex-wrap items-center justify-between gap-2 text-xs"><span class="font-extrabold text-amber-300">⚡ ${esc(prDef.name)} aktiviert: Initiative +${10*pv.stacks} oder −${10*pv.stacks} wählen?</span><div class="flex items-center gap-1.5"><button type="button" data-action="confirm-status-inidir" data-key="${prDef.k}" data-dir="1" class="btn py-0.5 px-2.5 text-xs font-black ${pv.iniDir>0?'bg-amber-500 text-slate-950 border-amber-400':'border-amber-400/50 text-amber-200'}">⚡ +${10*pv.stacks} Initiative</button><button type="button" data-action="confirm-status-inidir" data-key="${prDef.k}" data-dir="-1" class="btn py-0.5 px-2.5 text-xs font-black ${pv.iniDir<0?'bg-amber-500 text-slate-950 border-amber-400':'border-amber-400/50 text-amber-200'}">⚡ −${10*pv.stacks} Initiative</button></div></div>`;})()}
       </div>
-      ${renderPwActionRollEditor(kind,it,{M:cardM,sortedSkills})}
       <div class="rtf-wrap"><div class="flex flex-wrap items-center justify-between gap-1.5 mb-1"><label class="font-bold t-mut">Zusätzliche Regeln &amp; Infos</label>${renderRtfToolbarHtml(true)}</div><div contenteditable="true" id="rules_${it.id}" data-pwf="${kind}:${it.id}:rules" data-boxh="${kind}:${it.id}:rules" ${hR} data-ph="Reichweite, Dauer, Spezialregeln..." class="inp w-full autogrow rtf-box">${toRtfHtml(it.rules)}</div></div>
       ${(()=>{const dynPrevInner=buildDynPreviewBarInnerHtml(it,cardM);return `<div id="dynPrev_${it.id}" data-dyn-prev="${kind}:${it.id}" class="dyn-prev-bar${dynPrevInner?'':' hidden'}">${dynPrevInner}</div>`;})()}
     </div>
-    ${!isAug?`<div class="subcard space-y-2"><div class="flex items-center justify-between text-xs"><span class="font-extrabold text-amber-400">Augment-Slots (${linked.length} / 3 ausgerüstet)</span>${gi.overLimit?`<span class="text-[11px] font-bold text-rose-400">⚠ Kollektiv ${gi.totalMsp} MsP in dieser Gruppe</span>`:''}</div>
+    ${!isAug?`<div class="subcard space-y-2"><div class="flex items-center justify-between text-xs"><span class="font-extrabold text-acc">🧩 Augment-Slots (${linked.length} / 3 ausgerüstet)</span>${gi.overLimit?`<span class="text-[11px] font-bold text-rose-400">⚠ Kollektiv ${gi.totalMsp} MsP in dieser Gruppe</span>`:''}</div>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-2">${[0,1,2].map(sIdx=>{
       const ag=linked[sIdx];
-      if(ag) return `<div class="p-2 rounded-lg border border-amber-500/45 bg-amber-500/10 flex items-center justify-between gap-1.5 text-xs"><div class="min-w-0"><span class="block text-[10px] font-black text-amber-400">SLOT ${sIdx+1} • AKTIV</span><span class="block font-extrabold truncate" ${ag.color?`style="color:${esc(ag.color)}"`:''}>${esc(ag.name||'Unbenanntes Augment')}</span></div><button type="button" data-action="unlink-aug" data-id="${ag.id}" data-tip="Verknüpfung lösen" class="btn py-0.5 px-2 text-[11px] border-amber-500/40 text-amber-300">✕</button></div>`;
-      return `<div class="p-2 rounded-lg border border-dashed bdr-line flex flex-col gap-1.5 text-xs"><div class="flex items-center justify-between"><span class="text-[10px] font-bold t-mut">SLOT ${sIdx+1} • FREI</span><button type="button" data-action="new-linked-aug" data-pid="${it.id}" class="text-[10px] font-extrabold text-amber-400 hover:underline">+ Neu</button></div>${unlinked.length?`<select data-link-slot="${it.id}" class="inp py-0.5 px-1.5 text-[11px]"><option value="">Freies Augment linken...</option>${unlinked.map(u=>`<option value="${u.id}">${esc(u.name||'Unbenanntes Augment')}</option>`).join('')}</select>`:`<span class="text-[10px] t-mut italic">Kein freies Augment offen</span>`}</div>`;
+      if(ag) return `<div class="p-2 rounded-lg border bdr-acc/50 bg-acc-soft/10 flex items-center justify-between gap-1.5 text-xs"><div class="min-w-0"><span class="block text-[10px] font-black text-acc">SLOT ${sIdx+1} · AKTIV</span><span class="block font-extrabold truncate" ${ag.color?`style="color:${esc(ag.color)}"`:''}>${esc(ag.name||'Unbenanntes Augment')}</span></div><button type="button" data-action="unlink-aug" data-id="${ag.id}" data-tip="Verknüpfung lösen" class="btn py-0.5 px-2 text-[11px]">✕</button></div>`;
+      return `<div class="p-2 rounded-lg border border-dashed bdr-line flex flex-col gap-1.5 text-xs"><div class="flex items-center justify-between"><span class="text-[10px] font-bold t-mut">SLOT ${sIdx+1} · FREI</span><button type="button" data-action="new-linked-aug" data-pid="${it.id}" class="text-[10px] font-extrabold text-acc hover:underline">+ Neu</button></div>${unlinked.length?`<select data-link-slot="${it.id}" class="inp py-0.5 px-1.5 text-[11px]"><option value="">Freies Augment linken…</option>${unlinked.map(u=>`<option value="${u.id}">${esc(u.name||'Unbenanntes Augment')}${u.isGeneric?' (Generisch)':''}</option>`).join('')}</select>`:`<span class="text-[10px] t-mut italic">Kein freies Augment offen</span>`}</div>`;
     }).join('')}</div></div>`:''}
+  </div>`;
+
+  return `<div data-fx-anchor="${kind}:${it.id}" ${isAug?`data-aug-card="${it.id}"`:""} class="card space-y-3 min-w-0 max-w-full ${isAug?'border-l-2 border-l-amber-400/70':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}>
+    <div class="flex flex-col md:flex-row md:items-center gap-2 border-b bdr-line pb-2 min-w-0">${hdrLeft}<span class="hidden lg:inline-flex flex-wrap items-center justify-end gap-1 min-w-0">${tierBadgeHtml}${artBadgeHtml}${actionSubsBadgeHtml}${costPillHtml}</span>${hdrRight}</div>
+    ${editTabsBarHtml}
+    ${curEditTab==='roll'?renderPwActionRollEditor(kind,it,{M:cardM,sortedSkills}):(curEditTab==='fx'?renderPwFxEditor(kind,it):generalPanelHtml)}
   </div>`;
 }
 
@@ -1256,9 +1295,28 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
   const rulesIsBlock=hasRules&&/<(ul|ol|div|p|h1|h2|h3|br)\b/i.test(rulesHtml);
   const rulesRow=hasRules?`<div class="text-[11px] leading-snug min-w-0 break-words pw-view-text${(hasDesc||hasEffects)?' pt-1 border-t border-white/10':''} t-mut"><span class="font-extrabold text-acc mr-1">Zusatzinfos:</span>${rulesIsBlock?`<div data-pw-view-rtf="${kind}:${it.id}:rules" class="rtf-box cursor-auto mt-0.5">${rulesHtml}</div>`:`<span data-pw-view-rtf="${kind}:${it.id}:rules" class="rtf-box cursor-auto">${rulesHtml}</span>`}</div>`:'';
   const hasBody=hasDesc||hasEffects||hasRules;
-  return `<div data-fx-anchor="${kind}:${it.id}" ${isAug?`data-aug-card="${it.id}"`:''} class="card py-2 px-2.5 sm:px-3 space-y-1.5 min-w-0 max-w-full ${isAug?'border-amber-500/45':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}>
+  const viewGenericAssignBar=(isAug&&!linkedParent&&it.isGeneric&&!CLOUD.viewingRemote)?(()=>{
+    const availPowers=(S.powers||[]).filter(Boolean);
+    const grpTxt=String(it.genericGroup||'').trim();
+    const condTxt=String(it.genericCond||'').trim();
+    return `<div class="flex flex-wrap items-center justify-between gap-2 px-2 py-1.5 rounded-lg border bdr-acc/45 bg-acc-soft/10 text-[11px]">
+      <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+        <span class="font-extrabold text-acc">🧩 Generisch${grpTxt?` · ${esc(grpTxt)}`:''}</span>
+        ${condTxt?`<span class="t-mut">(${esc(condTxt)})</span>`:''}
+      </div>
+      ${availPowers.length?`<select data-aug-quick-link="${esc(it.id)}" class="inp py-0.5 px-2 text-[11px] font-bold max-w-full">
+        <option value="">↳ Kraft zuordnen…</option>
+        ${availPowers.map(p=>{
+          const cnt=getLinkedAugs(p.id).length;
+          return `<option value="${esc(p.id)}" ${cnt>=3?'disabled':''}>${esc(p.name||'Unbenannte Kraft')} (${cnt}/3)${cnt>=3?' voll':''}</option>`;
+        }).join('')}
+      </select>`:''}
+    </div>`;
+  })():'';
+  return `<div data-fx-anchor="${kind}:${it.id}" ${isAug?`data-aug-card="${it.id}"`:''} class="card py-2 px-2.5 sm:px-3 space-y-1.5 min-w-0 max-w-full ${isAug?'border-l-2 border-l-amber-400/70':''}${viaParentPower?' opacity-75 hover:opacity-100 transition-opacity':''}${offFormCardCls}" ${winStyle}>
     ${headerRow}
     ${metaRow}
+    ${viewGenericAssignBar}
     ${actionRollViewStrip}
     ${hasBody?`<div class="space-y-1.5 pt-1 border-t border-white/10 min-w-0">${descRow}${effectsRow}${rulesRow}</div>`:''}
   </div>`;
