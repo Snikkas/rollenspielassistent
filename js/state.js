@@ -2408,7 +2408,7 @@ export function compressBgDataUrlForProfile(dataUrl,maxChars,cb){
 }
 
 export function makeDefaultEntryActions(){
-  return { mainUsed:false, quickUsed:false, fullUsed:false, quickAsMain:false, overdrawn:0, history:[] };
+  return { mainUsed:false, quickUsed:false, fullUsed:false, quickAsMain:false, overdrawn:0, updatedAt:0, history:[] };
 }
 export function normalizeEntryActions(raw){
   if(!raw||typeof raw!=='object') return makeDefaultEntryActions();
@@ -2417,14 +2417,16 @@ export function normalizeEntryActions(raw){
   const quickUsed=fullUsed||Boolean(raw.quickUsed);
   const quickAsMain=!fullUsed&&mainUsed&&Boolean(raw.quickAsMain);
   const overdrawn=Math.max(0,Math.min(20,toInt(raw.overdrawn,0)));
-  const history=Array.isArray(raw.history)?raw.history.filter(h=>h&&typeof h==='object').slice(-8).map(h=>({
+  const updatedAt=Math.max(0,toInt(raw.updatedAt,0));
+  const history=Array.isArray(raw.history)?raw.history.filter(h=>h&&typeof h==='object').slice(-12).map(h=>({
     art:String(h.art||'').trim(),
     label:String(h.label||'').trim().slice(0,48),
     weight:Number(h.weight)||0,
     ...(h.accelerated?{accelerated:true}:{}),
-    ...(h.override?{override:true}:{})
+    ...((h.overdrawn||h.override)?{overdrawn:true}:{}),
+    ...(toInt(h.ts,0)?{ts:toInt(h.ts,0)}:{})
   })):[];
-  return { mainUsed, quickUsed, fullUsed, quickAsMain, overdrawn, history };
+  return { mainUsed, quickUsed, fullUsed, quickAsMain, overdrawn, updatedAt, history };
 }
 export function normalizeInitiativeEntry(raw){
   if(!raw||typeof raw!=='object') return null;

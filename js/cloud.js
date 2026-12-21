@@ -1624,13 +1624,25 @@ export async function syncCloudRegistry(push=false){
             const rTs=toInt(rIn.updatedAtMs,0), lTs=toInt(lIn.updatedAtMs,0);
             const pickLoc=(lRev!==rRev)?(lRev>rRev):((lTs>rTs)||(lTs===rTs&&push));
             let chosen=pickLoc?lIn:rIn;
+            const other=pickLoc?rIn:lIn;
             const lWipe=toInt(lIn.wipedAt,0), rWipe=toInt(rIn.wipedAt,0);
             if(lWipe && lWipe>=toInt(rIn.updatedAtMs,0) && lWipe>=rWipe) chosen=lIn;
             else if(rWipe && rWipe>=toInt(lIn.updatedAtMs,0) && rWipe>lWipe) chosen=rIn;
             const live=CLOUD.registry?.initiatives?.[cid];
             if(live && (toInt(live.rev,0)>toInt(chosen.rev,0) || (toInt(live.wipedAt,0) && toInt(live.wipedAt,0)>=toInt(chosen.updatedAtMs,0) && !(chosen.entries||[]).length===false && toInt(live.wipedAt,0)>=toInt(chosen.wipedAt,0)))) chosen=live;
-            mergedInitiatives[cid]=normalizeInitiativeState(chosen);
-
+            const normChosen=normalizeInitiativeState(chosen);
+            const normOther=normalizeInitiativeState(other);
+            if(normChosen.active&&normOther.active&&normChosen.round===normOther.round&&toInt(normChosen.wipedAt,0)===toInt(normOther.wipedAt,0)){
+              const otherById=new Map(normOther.entries.map(e=>[e.id,e]));
+              const otherByChar=new Map(normOther.entries.filter(e=>e.charId).map(e=>[e.charId,e]));
+              normChosen.entries.forEach(e=>{
+                const oe=otherById.get(e.id)||(e.charId?otherByChar.get(e.charId):null);
+                if(oe&&toInt(oe.actions?.updatedAt,0)>toInt(e.actions?.updatedAt,0)){
+                  e.actions=oe.actions;
+                }
+              });
+            }
+            mergedInitiatives[cid]=normChosen;
           }
         });
         const accountMeta=mergeAccountRegistry(rem.registry, localSnap||CLOUD.registry, push, delSet);

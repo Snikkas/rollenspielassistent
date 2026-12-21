@@ -989,12 +989,21 @@ export function evaluateActionFit(actions, art, { accelerated = false } = {}){
 function findActiveInitiativeEntryForChar(charId){
   const tid = String(charId || '').trim();
   if(!tid) return null;
-  const cid = getActiveInitiativeCampaignId();
-  const st = getCampaignInitiative(cid);
-  if(!st.active) return null;
-  const entry = (st.entries || []).find(e => e && e.charId === tid);
-  if(!entry) return null;
-  return { cid, st, entry };
+  const prefCid = getActiveInitiativeCampaignId();
+  const prefSt = getCampaignInitiative(prefCid);
+  if(prefSt.active){
+    const entry = (prefSt.entries || []).find(e => e && e.charId === tid);
+    if(entry) return { cid: prefCid, st: prefSt, entry };
+  }
+  const iniMap = CLOUD.registry?.initiatives || {};
+  for(const cid of Object.keys(iniMap)){
+    if(cid === prefCid) continue;
+    const st = getCampaignInitiative(cid);
+    if(!st.active) continue;
+    const entry = (st.entries || []).find(e => e && e.charId === tid);
+    if(entry) return { cid, st, entry };
+  }
+  return null;
 }
 
 export function checkInitiativeActionBudget(charId, actionArt, { accelerated = false } = {}){
@@ -1018,12 +1027,15 @@ export function checkInitiativeActionBudget(charId, actionArt, { accelerated = f
 }
 
 function pushInitiativeActionsSync(cid, cur, entry){
+  const now = Math.max(Date.now(), toInt(cur.updatedAtMs, 0) + 1);
+  const normAct = normalizeEntryActions({ ...(entry.actions || {}), updatedAt: Math.max(now, toInt(entry.actions?.updatedAt, 0)) });
+  entry.actions = normAct;
   if(canManageCampaign(cid)){
     commitInitiativeChange(cid, cur, { broadcast: true, pushRegistry: true });
     return;
   }
   cur.rev = toInt(cur.rev, 0) + 1;
-  cur.updatedAtMs = Math.max(Date.now(), toInt(cur.updatedAtMs, 0) + 1);
+  cur.updatedAtMs = now;
   if(!CLOUD.registry.initiatives || typeof CLOUD.registry.initiatives !== 'object') CLOUD.registry.initiatives = {};
   CLOUD.registry.initiatives[cid] = cur;
   saveRegistryLocal();
@@ -1032,11 +1044,13 @@ function pushInitiativeActionsSync(cid, cur, entry){
     campaignId: cid,
     entryId: entry.id,
     charId: entry.charId || '',
-    actions: normalizeEntryActions(entry.actions),
+    round: cur.round,
+    actions: normAct,
     rev: cur.rev,
     senderTabId: LIVE_TAB_ID,
     tsMs: cur.updatedAtMs
   });
+  syncCloudRegistry(true);
   updateInitiativeUI();
   if(D.open) hooks.renderDice?.();
 }
@@ -1052,10 +1066,12 @@ export function spendInitiativeAction(charId, actionArt, { label = '', accelerat
   const e = cur.entries.find(x => x && x.charId === tid);
   if(!e) return { ok: true, tracked: false };
   const fit = evaluateActionFit(e.actions, actionArt, { accelerated });
+  const now = Date.now();
   if(fit.cost <= 0){
     if(accelerated && label){
       const a = normalizeEntryActions(e.actions);
-      a.history = [...(a.history || []), { art: fit.effArt, label: String(label).slice(0, 60), accelerated: true, overdrawn: false, ts: Date.now() }].slice(-12);
+      a.updatedAt = now;
+      a.history = [...(a.history || []), { art: fit.effArt, label: String(label).slice(0, 48), weight: 0, accelerated: true, overdrawn: false, ts: now }].slice(-12);
       e.actions = a;
       pushInitiativeActionsSync(cid, cur, e);
     }
@@ -1089,12 +1105,14 @@ export function spendInitiativeAction(charId, actionArt, { label = '', accelerat
     else if(fit.slot === 'main'){ a.mainUsed = true; }
     else if(fit.slot === 'quick'){ a.quickUsed = true; }
   }
+  a.updatedAt = now;
   a.history = [...(a.history || []), {
     art: fit.effArt,
-    label: String(label || fit.effArt).slice(0, 60),
+    label: String(label || fit.effArt).slice(0, 48),
+    weight: fit.cost,
     accelerated: Boolean(accelerated),
     overdrawn: !fit.fits,
-    ts: Date.now()
+    ts: now
   }].slice(-12);
   e.actions = a;
   pushInitiativeActionsSync(cid, cur, e);
@@ -1117,7 +1135,7 @@ export function toggleInitiativeEntryActionSlot(campId, entryId, slot){
   if(!e || !canUserEditInitiativeEntry(e, cid)) return;
   const a = normalizeEntryActions(e.actions);
   if(slot === 'reset'){
-    e.actions = makeDefaultEntryActions();
+    e.actions = { ...makeDefaultEntryActions(), updatedAt: Date.now() };
   }else if(slot === 'full'){
     if(a.fullUsed || (a.mainUsed && a.quickUsed)){
       e.actions = makeDefaultEntryActions();
@@ -1366,10 +1384,15 @@ export function handleInitiativeLiveEvent(rawObj, isRealtimePush = false){
 
   if(rawObj.type === 'initiative_actions_sync' && (rawObj.entryId || rawObj.charId)){
     const cur = getCampaignInitiative(cid);
+    const incRound = toInt(rawObj.round, 0);
+    if(incRound > 0 && cur.round > 0 && incRound < cur.round) return;
     const normAct = normalizeEntryActions(rawObj.actions);
+    const incTs = Math.max(toInt(normAct.updatedAt, 0), toInt(rawObj.tsMs, 0));
+    if(incTs && !normAct.updatedAt) normAct.updatedAt = incTs;
     let hit = false;
     cur.entries.forEach(e => {
       if((rawObj.entryId && e.id === rawObj.entryId) || (rawObj.charId && e.charId === rawObj.charId)){
+        if(incTs > 0 && toInt(e.actions?.updatedAt, 0) > incTs) return;
         e.actions = normAct;
         hit = true;
       }
