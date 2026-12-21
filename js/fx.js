@@ -2537,9 +2537,9 @@ export function renderStatusSpecEditorHtml(specs, { ownerKind, ownerId, allowCho
           <label class="inline-flex items-center gap-1 cursor-pointer text-[10px] ${sp.overrideInternal ? 'text-acc font-bold' : 't-mut'}" data-tip="Zusätzlichen Ablauf-Timer erzwingen (Overwrite)">
             <input type="checkbox" data-action="stspec-toggle" data-owner="${ownerKind}" data-id="${esc(ownerId)}" data-sidx="${sIdx}" data-field="overrideInternal" ${sp.overrideInternal ? 'checked' : ''}> Kraft-Timer erzwingen
           </label>` : ''}
-          ${(!internal || sp.overrideInternal) ? `<label class="inline-flex items-center gap-1">
-            <span class="t-mut font-bold">⏱ Dauer:</span>
-            <select data-stspec-sel="${esc(keyBase)}:durType" class="inp py-0.5 px-1.5 text-[11px] font-bold max-w-[235px]">
+          ${(!internal || sp.overrideInternal) ? `<label class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full flex-1 sm:flex-initial">
+            <span class="t-mut font-bold shrink-0 whitespace-nowrap">⏱ Dauer:</span>
+            <select data-stspec-sel="${esc(keyBase)}:durType" class="inp py-0.5 px-1.5 text-[11px] font-bold min-w-0 max-w-full w-full sm:w-auto sm:max-w-[235px]">
               ${STATUS_DUR_TYPES.map(dt => `<option value="${dt.k}" ${normStatusDurType(sp.durType) === dt.k ? 'selected' : ''}>${dt.l}</option>`).join('')}
             </select>
           </label>

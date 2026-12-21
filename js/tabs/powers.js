@@ -996,13 +996,13 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
 
   const editTabsBarHtml=`<div class="pw-cfg-tabs" role="tablist" aria-label="Kraft-Konfiguration">
     <button type="button" role="tab" aria-selected="${curEditTab==='general'}" data-action="set-pw-edit-tab" data-id="${esc(it.id)}" data-tab="general" class="pw-cfg-tab ${curEditTab==='general'?'is-active':''}">
-      <span>📝</span><span class="truncate">Allgemein &amp; Text</span>
+      <span>📝</span><span class="sm:hidden truncate">Allgemein</span><span class="hidden sm:inline truncate">Allgemein &amp; Text</span>
     </button>
     <button type="button" role="tab" aria-selected="${curEditTab==='roll'}" data-action="set-pw-edit-tab" data-id="${esc(it.id)}" data-tab="roll" class="pw-cfg-tab ${curEditTab==='roll'?'is-active':''}">
-      <span>🎲</span><span class="truncate">Würfel-Aktion</span>${rollCnt?`<span class="pw-cfg-dot tabular">${rollCnt}</span>`:''}
+      <span>🎲</span><span class="sm:hidden truncate">Würfeln</span><span class="hidden sm:inline truncate">Würfel-Aktion</span>${rollCnt?`<span class="pw-cfg-dot tabular">${rollCnt}</span>`:''}
     </button>
     <button type="button" role="tab" aria-selected="${curEditTab==='fx'}" data-action="set-pw-edit-tab" data-id="${esc(it.id)}" data-tab="fx" class="pw-cfg-tab ${curEditTab==='fx'?'is-active':''}">
-      <span>⚙️</span><span class="truncate">Automatik &amp; Effekte</span>${fxActiveCnt?`<span class="pw-cfg-dot tabular">${fxActiveCnt}</span>`:''}
+      <span>⚙️</span><span class="sm:hidden truncate">Automatik</span><span class="hidden sm:inline truncate">Automatik &amp; Effekte</span>${fxActiveCnt?`<span class="pw-cfg-dot tabular">${fxActiveCnt}</span>`:''}
     </button>
   </div>`;
 
