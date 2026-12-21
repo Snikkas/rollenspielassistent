@@ -1,5 +1,5 @@
 import {
-  STATUS_DEFS, WIN_DEFAULTS
+  STATUS_DEFS, WIN_DEFAULTS, ACTION_WEIGHTS
 } from './constants.js';
 import {
   $, uid, esc, toInt, fmtSign
@@ -902,6 +902,256 @@ export function listFxRequests(){
   return (cur.requests || []).filter(r => r.toCharId === S.charId);
 }
 
+export function accelerateActionArt(art){
+  const a = String(art || '').trim();
+  if(a === 'Vollaktion') return 'Hauptaktion';
+  if(a === 'Hauptaktion') return 'Schnellaktion';
+  if(a === 'Schnellaktion') return 'Freiaktion';
+  return a;
+}
+
+export function getEntryActionUsage(actions){
+  const a = normalizeEntryActions(actions);
+  const usedRaw = a.fullUsed ? 1 : ((a.mainUsed ? 0.6 : 0) + (a.quickUsed ? 0.4 : 0));
+  const used = Math.round(usedRaw * 10) / 10;
+  const remaining = Math.max(0, Math.round((1 - used) * 10) / 10);
+  const pct = Math.min(100, Math.round(used * 100));
+  return {
+    ...a,
+    used,
+    remaining,
+    pct,
+    isFull: used >= 1,
+    isOverdrawn: a.overdrawn > 0
+  };
+}
+
+export function evaluateActionFit(actions, art, { accelerated = false } = {}){
+  const baseArt = String(art || '').trim();
+  const effArt = accelerated ? accelerateActionArt(baseArt) : baseArt;
+  const cost = ACTION_WEIGHTS[effArt] ?? 0;
+  const a = normalizeEntryActions(actions);
+  if(cost <= 0){
+    return {
+      fits: true,
+      cost: 0,
+      baseArt,
+      effArt,
+      slot: 'free',
+      usesQuickAsMain: false,
+      canAccelerate: false,
+      accelArt: effArt,
+      accelFits: true
+    };
+  }
+  let fits = false;
+  let slot = 'main';
+  let usesQuickAsMain = false;
+  if(effArt === 'Vollaktion'){
+    slot = 'full';
+    fits = !a.fullUsed && !a.mainUsed && !a.quickUsed;
+  }else if(effArt === 'Hauptaktion'){
+    slot = 'main';
+    fits = !a.fullUsed && !a.mainUsed;
+  }else if(effArt === 'Schnellaktion'){
+    if(!a.fullUsed && !a.quickUsed){
+      slot = 'quick';
+      fits = true;
+    }else if(!a.fullUsed && !a.mainUsed){
+      slot = 'main';
+      fits = true;
+      usesQuickAsMain = true;
+    }else{
+      slot = 'quick';
+      fits = false;
+    }
+  }
+  const accelArt = accelerateActionArt(baseArt);
+  const canAccelerate = !accelerated && accelArt !== baseArt;
+  let accelFits = false;
+  if(canAccelerate){
+    const ac = evaluateActionFit(a, baseArt, { accelerated: true });
+    accelFits = ac.fits;
+  }
+  return {
+    fits,
+    cost,
+    baseArt,
+    effArt,
+    slot,
+    usesQuickAsMain,
+    canAccelerate,
+    accelArt,
+    accelFits
+  };
+}
+
+function findActiveInitiativeEntryForChar(charId){
+  const tid = String(charId || '').trim();
+  if(!tid) return null;
+  const cid = getActiveInitiativeCampaignId();
+  const st = getCampaignInitiative(cid);
+  if(!st.active) return null;
+  const entry = (st.entries || []).find(e => e && e.charId === tid);
+  if(!entry) return null;
+  return { cid, st, entry };
+}
+
+export function checkInitiativeActionBudget(charId, actionArt, { accelerated = false } = {}){
+  const tid = String(charId || '').trim();
+  if(!tid) return { tracked: false, fits: true };
+  if(tid === S?.charId && S?.iniAutoMode === 'manual') return { tracked: false, fits: true, manualMode: true };
+  const found = findActiveInitiativeEntryForChar(tid);
+  if(!found) return { tracked: false, fits: true };
+  const { cid, st, entry } = found;
+  const usage = getEntryActionUsage(entry.actions);
+  const fit = evaluateActionFit(entry.actions, actionArt, { accelerated });
+  return {
+    tracked: true,
+    cid,
+    round: st.round,
+    entryId: entry.id,
+    entryName: entry.name,
+    usage,
+    ...fit
+  };
+}
+
+function pushInitiativeActionsSync(cid, cur, entry){
+  if(canManageCampaign(cid)){
+    commitInitiativeChange(cid, cur, { broadcast: true, pushRegistry: true });
+    return;
+  }
+  cur.rev = toInt(cur.rev, 0) + 1;
+  cur.updatedAtMs = Math.max(Date.now(), toInt(cur.updatedAtMs, 0) + 1);
+  if(!CLOUD.registry.initiatives || typeof CLOUD.registry.initiatives !== 'object') CLOUD.registry.initiatives = {};
+  CLOUD.registry.initiatives[cid] = cur;
+  saveRegistryLocal();
+  sendLiveBroadcast({
+    type: 'initiative_actions_sync',
+    campaignId: cid,
+    entryId: entry.id,
+    charId: entry.charId || '',
+    actions: normalizeEntryActions(entry.actions),
+    rev: cur.rev,
+    senderTabId: LIVE_TAB_ID,
+    tsMs: cur.updatedAtMs
+  });
+  updateInitiativeUI();
+  if(D.open) hooks.renderDice?.();
+}
+
+export function spendInitiativeAction(charId, actionArt, { label = '', accelerated = false, force = false } = {}){
+  const tid = String(charId || '').trim();
+  if(!tid) return { ok: true, tracked: false };
+  if(tid === S?.charId && S?.iniAutoMode === 'manual') return { ok: true, tracked: false, manualMode: true };
+  const found = findActiveInitiativeEntryForChar(tid);
+  if(!found) return { ok: true, tracked: false };
+  const { cid } = found;
+  const cur = getCampaignInitiative(cid);
+  const e = cur.entries.find(x => x && x.charId === tid);
+  if(!e) return { ok: true, tracked: false };
+  const fit = evaluateActionFit(e.actions, actionArt, { accelerated });
+  if(fit.cost <= 0){
+    if(accelerated && label){
+      const a = normalizeEntryActions(e.actions);
+      a.history = [...(a.history || []), { art: fit.effArt, label: String(label).slice(0, 60), accelerated: true, overdrawn: false, ts: Date.now() }].slice(-12);
+      e.actions = a;
+      pushInitiativeActionsSync(cid, cur, e);
+    }
+    return { ok: true, tracked: true, spent: false, effArt: fit.effArt, cost: 0, usage: getEntryActionUsage(e.actions) };
+  }
+  if(!fit.fits && !force){
+    return {
+      ok: false,
+      overflow: true,
+      tracked: true,
+      ...fit,
+      usage: getEntryActionUsage(e.actions)
+    };
+  }
+  const a = normalizeEntryActions(e.actions);
+  if(fit.fits){
+    if(fit.slot === 'full'){
+      a.fullUsed = true;
+      a.mainUsed = true;
+      a.quickUsed = true;
+      a.quickAsMain = false;
+    }else if(fit.slot === 'main'){
+      a.mainUsed = true;
+      if(fit.usesQuickAsMain) a.quickAsMain = true;
+    }else if(fit.slot === 'quick'){
+      a.quickUsed = true;
+    }
+  }else{
+    a.overdrawn = Math.min(20, toInt(a.overdrawn, 0) + 1);
+    if(fit.slot === 'full'){ a.fullUsed = true; a.mainUsed = true; a.quickUsed = true; }
+    else if(fit.slot === 'main'){ a.mainUsed = true; }
+    else if(fit.slot === 'quick'){ a.quickUsed = true; }
+  }
+  a.history = [...(a.history || []), {
+    art: fit.effArt,
+    label: String(label || fit.effArt).slice(0, 60),
+    accelerated: Boolean(accelerated),
+    overdrawn: !fit.fits,
+    ts: Date.now()
+  }].slice(-12);
+  e.actions = a;
+  pushInitiativeActionsSync(cid, cur, e);
+  return {
+    ok: true,
+    tracked: true,
+    spent: true,
+    forced: !fit.fits,
+    effArt: fit.effArt,
+    cost: fit.cost,
+    usesQuickAsMain: fit.usesQuickAsMain,
+    usage: getEntryActionUsage(e.actions)
+  };
+}
+
+export function toggleInitiativeEntryActionSlot(campId, entryId, slot){
+  const cid = String(campId || getActiveInitiativeCampaignId() || 'default').trim() || 'default';
+  const cur = getCampaignInitiative(cid);
+  const e = cur.entries.find(x => x && x.id === entryId);
+  if(!e || !canUserEditInitiativeEntry(e, cid)) return;
+  const a = normalizeEntryActions(e.actions);
+  if(slot === 'reset'){
+    e.actions = makeDefaultEntryActions();
+  }else if(slot === 'full'){
+    if(a.fullUsed || (a.mainUsed && a.quickUsed)){
+      e.actions = makeDefaultEntryActions();
+    }else{
+      a.fullUsed = true;
+      a.mainUsed = true;
+      a.quickUsed = true;
+      a.quickAsMain = false;
+      a.history = [...(a.history || []), { art: 'Vollaktion', label: 'Manuell (Vollaktion)', accelerated: false, overdrawn: false, ts: Date.now() }].slice(-12);
+      e.actions = a;
+    }
+  }else if(slot === 'main'){
+    if(a.mainUsed){
+      a.mainUsed = false;
+      a.fullUsed = false;
+      a.quickAsMain = false;
+    }else{
+      a.mainUsed = true;
+      a.history = [...(a.history || []), { art: 'Hauptaktion', label: 'Manuell (Hauptaktion)', accelerated: false, overdrawn: false, ts: Date.now() }].slice(-12);
+    }
+    e.actions = a;
+  }else if(slot === 'quick'){
+    if(a.quickUsed){
+      a.quickUsed = false;
+      a.fullUsed = false;
+    }else{
+      a.quickUsed = true;
+      a.history = [...(a.history || []), { art: 'Schnellaktion', label: 'Manuell (Schnellaktion)', accelerated: false, overdrawn: false, ts: Date.now() }].slice(-12);
+    }
+    e.actions = a;
+  }
+  pushInitiativeActionsSync(cid, cur, e);
+}
+
 hooks.syncFxToIni = syncFxToIni;
 hooks.pushFxRequest = pushFxRequest;
 hooks.dropFxRequest = dropFxRequest;
@@ -909,6 +1159,8 @@ hooks.listFxRequests = listFxRequests;
 hooks.placeFxOnChar = placeFxOnChar;
 hooks.clearPlacedFx = clearPlacedFx;
 hooks.syncOwnCharToInitiative = syncOwnCharToInitiative;
+hooks.checkInitiativeActionBudget = checkInitiativeActionBudget;
+hooks.spendInitiativeAction = spendInitiativeAction;
 
 export function adjustInitiativeEntryMod(campId, entryId, delta){
   const cid = String(campId || getActiveInitiativeCampaignId() || 'default').trim() || 'default';
@@ -1112,6 +1364,31 @@ export function handleInitiativeLiveEvent(rawObj, isRealtimePush = false){
     return;
   }
 
+  if(rawObj.type === 'initiative_actions_sync' && (rawObj.entryId || rawObj.charId)){
+    const cur = getCampaignInitiative(cid);
+    const normAct = normalizeEntryActions(rawObj.actions);
+    let hit = false;
+    cur.entries.forEach(e => {
+      if((rawObj.entryId && e.id === rawObj.entryId) || (rawObj.charId && e.charId === rawObj.charId)){
+        e.actions = normAct;
+        hit = true;
+      }
+    });
+    if(hit){
+      if(canManageCampaign(cid)){
+        commitInitiativeChange(cid, cur, { broadcast:true, pushRegistry:true });
+      }else{
+        cur.rev = Math.max(toInt(cur.rev, 0), toInt(rawObj.rev, 0));
+        cur.updatedAtMs = Math.max(cur.updatedAtMs, toInt(rawObj.tsMs, Date.now()));
+        CLOUD.registry.initiatives[cid] = cur;
+        saveRegistryLocal();
+        updateInitiativeUI();
+        if(D.open) hooks.renderDice?.();
+      }
+    }
+    return;
+  }
+
   if(rawObj.type === 'initiative_fx_sync' && rawObj.charId){
     const cur = getCampaignInitiative(cid);
     const normFx = normalizeInitiativeEntry({ id:'tmp', fx: rawObj.fx })?.fx || [];
@@ -1161,6 +1438,60 @@ export function handleInitiativeLiveEvent(rawObj, isRealtimePush = false){
       updateInitiativeUI();
     }
   }
+}
+
+function renderEntryActionBudgetHtml(e, cid, { compact = false } = {}){
+  const u = getEntryActionUsage(e.actions);
+  const canEdit = canUserEditInitiativeEntry(e, cid);
+  const histLines = (u.history || []).map(h => `• ${h.label || h.art} (${h.art}${h.accelerated ? ', beschl.' : ''}${h.overdrawn ? ', Override' : ''})`);
+  const baseTip = `Runden-Aktionen: ${u.remaining.toFixed(1)} / 1.0 frei (Verbraucht: ${u.used.toFixed(1)})${u.overdrawn ? ` · ⚠️ ${u.overdrawn}× überzogen` : ''}${histLines.length ? '\n' + histLines.join('\n') : ''}`;
+  if(compact){
+    const tag = (slot, lbl, used, tip) => {
+      const cls = used
+        ? 'bg-slate-600/45 border-slate-400/35 text-slate-300/75 line-through'
+        : 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200';
+      return canEdit
+        ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="${slot}" data-tip="${esc(tip)}" class="px-1.5 h-5 rounded text-[9px] font-black border cursor-pointer hover:brightness-125 transition ${cls}">${lbl}</button>`
+        : `<span data-tip="${esc(tip)}" class="px-1.5 h-5 rounded text-[9px] font-black border inline-flex items-center ${cls}">${lbl}</span>`;
+    };
+    const overBadge = u.overdrawn ? `<span data-tip="${esc(baseTip)}" class="px-1 h-5 rounded text-[9px] font-black bg-amber-500/25 border border-amber-400/60 text-amber-200 inline-flex items-center">!+${u.overdrawn}</span>` : '';
+    return `<div class="inline-flex items-center gap-0.5 shrink-0">${tag('main', u.fullUsed ? 'V' : 'H', u.mainUsed, `Hauptaktion (0.6)${u.quickAsMain ? ' – durch 2. Schnellaktion belegt' : ''}\n${baseTip}`)}${tag('quick', 'S', u.quickUsed, `Schnellaktion (0.4)\n${baseTip}`)}${overBadge}</div>`;
+  }
+  const mainCls = u.mainUsed
+    ? (u.fullUsed
+      ? 'bg-indigo-500/25 border-indigo-400/50 text-indigo-200/90'
+      : 'bg-slate-500/25 border-slate-400/40 t-mut')
+    : 'bg-emerald-500/12 border-emerald-400/45 text-emerald-300 hover:bg-emerald-500/20';
+  const quickCls = u.quickUsed
+    ? (u.fullUsed
+      ? 'bg-indigo-500/25 border-indigo-400/50 text-indigo-200/90'
+      : 'bg-slate-500/25 border-slate-400/40 t-mut')
+    : 'bg-sky-500/12 border-sky-400/45 text-sky-300 hover:bg-sky-500/20';
+  const mainLbl = u.fullUsed ? '✓ Vollaktion (1.0)' : (u.mainUsed ? (u.quickAsMain ? '✓ Schnell (als Haupt)' : '✓ Haupt · 0.6') : 'Haupt · 0.6');
+  const quickLbl = u.quickUsed ? '✓ Schnell · 0.4' : 'Schnell · 0.4';
+  const segWrap = u.fullUsed
+    ? (canEdit
+      ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="full" data-tip="${esc('Vollaktion verbraucht (1.0) – klicken zum Freigeben\n' + baseTip)}" class="flex-1 min-w-0 h-6 px-2 rounded-lg border text-[10px] font-extrabold truncate transition cursor-pointer ${mainCls}">${mainLbl}</button>`
+      : `<span data-tip="${esc(baseTip)}" class="flex-1 min-w-0 h-6 px-2 rounded-lg border text-[10px] font-extrabold truncate inline-flex items-center justify-center ${mainCls}">${mainLbl}</span>`)
+    : `<div class="flex-1 min-w-0 grid gap-1" style="grid-template-columns:6fr 4fr">
+        ${canEdit
+          ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="main" data-tip="${esc((u.mainUsed ? 'Hauptaktion (0.6) verbraucht – klicken zum Freigeben' : 'Hauptaktion (0.6) frei – klicken zum Verbrauchen') + '\n' + baseTip)}" class="h-6 px-1.5 rounded-lg border text-[10px] font-extrabold truncate transition cursor-pointer ${mainCls}">${mainLbl}</button>`
+          : `<span data-tip="${esc(baseTip)}" class="h-6 px-1.5 rounded-lg border text-[10px] font-extrabold truncate inline-flex items-center justify-center ${mainCls}">${mainLbl}</span>`}
+        ${canEdit
+          ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="quick" data-tip="${esc((u.quickUsed ? 'Schnellaktion (0.4) verbraucht – klicken zum Freigeben' : 'Schnellaktion (0.4) frei – klicken zum Verbrauchen') + '\n' + baseTip)}" class="h-6 px-1.5 rounded-lg border text-[10px] font-extrabold truncate transition cursor-pointer ${quickCls}">${quickLbl}</button>`
+          : `<span data-tip="${esc(baseTip)}" class="h-6 px-1.5 rounded-lg border text-[10px] font-extrabold truncate inline-flex items-center justify-center ${quickCls}">${quickLbl}</span>`}
+      </div>`;
+  const remCls = u.overdrawn
+    ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+    : u.remaining <= 0
+      ? 'bdr-line bg-black/25 t-mut'
+      : 'border-emerald-400/40 bg-emerald-500/12 text-emerald-300';
+  return `<div class="flex items-center gap-1 pt-1 border-t border-white/10 min-w-0">
+    ${segWrap}
+    ${canEdit && !u.fullUsed ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="full" data-tip="Vollaktion (1.0) direkt als verbraucht markieren" class="h-6 px-1.5 rounded-lg border bdr-line bg-black/25 hover:bg-indigo-500/20 hover:border-indigo-400/50 text-[10px] font-black t-mut hover:text-indigo-200 shrink-0 cursor-pointer">V</button>` : ''}
+    <span data-tip="${esc(baseTip)}" class="h-6 px-1.5 rounded-lg border text-[10px] font-black tabular inline-flex items-center shrink-0 ${remCls}">${u.overdrawn ? `⚠️ +${u.overdrawn}` : `${u.remaining.toFixed(1)}`}</span>
+    ${canEdit && (u.used > 0 || u.overdrawn > 0) ? `<button type="button" data-action="ini-action-reset" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Aktionsbudget dieser Runde zurücksetzen" class="h-6 w-6 rounded-lg border bdr-line bg-black/25 hover:bg-white/10 text-[10px] font-black t-mut hover:text-[var(--txt)] shrink-0 inline-flex items-center justify-center cursor-pointer">↺</button>` : ''}
+  </div>`;
 }
 
 export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(), { inWindow = false } = {}){
@@ -1294,11 +1625,12 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
               <button type="button" data-action="ini-remove" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Aus Initiative entfernen" class="btn w-7 h-7 p-0 text-xs hover:text-rose-400">✕</button>` : ''}
             </div>
             </div>
+            ${renderEntryActionBudgetHtml(e, cid, { compact: false })}
             ${iniOpen.has(e.id) ? `<div class="ini-detail">${(() => { const v = e.charId === S.charId ? sheetVitals(S) : e.vitals; const fxTags = (e.fx || []).map(f => `<span class="px-1.5 py-0.5 rounded border border-sky-400/45 bg-sky-500/15 text-[10px] font-bold text-sky-200" data-tip="${esc(fxLeftLabel(f))}">⏱ ${esc(f.name)} (${esc(fxLeftLabel(f))})</span>`).join(''); if(!v) return (fxTags || '<span class="text-[10px] t-mut">Noch keine Werte synchronisiert.</span>'); const pools=[['LP',v.lp],['mLP',v.mlp],['AP',v.ap],['mAP',v.map]].map(([l,n])=>`<span class="px-1.5 py-0.5 rounded border bdr-line text-[10px] font-bold tabular" data-tip="${l} aktuell">${l} ${n}</span>`).join(''); const st=(v.status||[]).map(s=>`<span class="px-1.5 py-0.5 rounded border border-amber-400/40 text-[10px] text-amber-200" data-tip="${esc(s)}">${esc(s)}</span>`).join(''); return pools + fxTags + (st || (!fxTags ? '<span class="text-[10px] t-mut" data-tip="Aktive Statuseffekte">Keine Statuseffekte</span>' : '')); })()}</div>` : ''}
           </div>`;
         }).join('')}${sorted.length?`<button type="button" data-action="ini-set-phase-end" data-camp="${esc(cid)}" class="w-full rounded-xl border ${st.atPhaseEnd?'border-amber-400 bg-amber-500/15':'border-dashed bdr-line'} px-2 py-1.5 text-xs font-black text-amber-200">Rundenende${st.atPhaseEnd?' · aktiv':''}</button>`:''}</div>`;
 
-  const statusHintHtml = `<div class="text-[10px] t-mut pt-1">Runden-Timer zählen am <strong>Rundenende</strong> herunter; Aktionsbudgets setzen sich zu Beginn der nächsten Runde automatisch zurück.</div>`;
+  const statusHintHtml = `<div class="text-[10px] t-mut pt-1">Runden-Timer zählen am <strong>Rundenende</strong> herunter; Aktionsbudgets (Haupt 0.6 + Schnell 0.4 = Voll 1.0) setzen sich zu Beginn der nächsten Runde automatisch zurück.</div>`;
   const listWrapCls = inWindow
     ? (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'flex-1 min-h-0 min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5')
     : (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'ini-list-cap min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5');
@@ -1372,7 +1704,8 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
               ${fxCount ? `<span class="px-1 rounded text-[9px] font-black bg-sky-500/20 border border-sky-400/45 text-sky-200 shrink-0" data-tip="${esc(fxTip.trim())}">⏱ ${fxCount}</span>` : ''}
               ${e.hidden && isGm ? `<span class="text-[10px] shrink-0" data-tip="Vor Spielern verborgen">🙈</span>` : ''}
             </div>
-            <div class="flex items-center gap-0.5 shrink-0">
+            <div class="flex items-center gap-1 shrink-0">
+              ${renderEntryActionBudgetHtml(e, cid, { compact: true })}
               ${!hideVal
                 ? `<span class="px-1.5 py-0.5 rounded bg-black/40 border ${e.statusIni ? 'border-amber-400/55 text-amber-300' : 'bdr-line text-acc'} text-[11px] font-black min-w-[34px] text-center" data-tip="${esc(tipParts.join(' • '))}">${fmtSign(tot)}</span>`
                 : `<span class="px-1.5 py-0.5 rounded bg-black/30 border bdr-line text-[10px] font-black t-mut">🔒</span>`}

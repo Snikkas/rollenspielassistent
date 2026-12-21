@@ -1,8 +1,8 @@
-import { ATTRS, PW_TIERS, SK_RANKS, STATUS_DEFS, STATUS_DUR_TYPES } from './constants.js';
+import { ATTRS, PW_TIERS, SK_RANKS, STATUS_DEFS, STATUS_DUR_TYPES, ACTION_WEIGHTS } from './constants.js';
 import { uid, esc, toInt, clone } from './utils.js';
 import { hooks } from './ui-hooks.js';
 import {
-  S, UI, CLOUD, DUEL, LIVE_TAB_ID, findStatusDef, getAllStatusDefs, normCustomStatusDef, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, resolveSheetCampaignId, canUserViewCampaignTarget, toast, logChron, save
+  S, UI, CLOUD, DUEL, LIVE_TAB_ID, getPwMainArts, findStatusDef, getAllStatusDefs, normCustomStatusDef, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, resolveSheetCampaignId, canUserViewCampaignTarget, toast, logChron, save
 } from './state.js';
 import {
   findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods, ensureRestActions, isRestActionItem, isPureRestActionItem, consumeRestAction
@@ -1381,6 +1381,14 @@ export function declineStatusOffer(offerId){
   toast('Statuseffekt-Vorschlag verworfen.');
 }
 
+export function getPrimaryCombatActionArt(it){
+  if(!it) return '';
+  const arts = getPwMainArts(it);
+  const combat = arts.find(a => (ACTION_WEIGHTS[a] || 0) > 0);
+  if(combat) return combat;
+  return arts[0] || '';
+}
+
 export function beginDeploy(kind, id, deployOpts = {}){
   const it = findPwItem(kind, id);
   if(!it) return { ok:false };
@@ -1394,7 +1402,12 @@ export function beginDeploy(kind, id, deployOpts = {}){
     return { ok:false, blocked:'pause' };
   }
   const restBlocked = Boolean(asRestAct && !deployOpts?.bypassRestCheck && ra.remaining <= 0);
-  if(restBlocked || needsDeployPrompt(it)){
+  const actionArt = asRestAct ? '' : getPrimaryCombatActionArt(it);
+  const actCheck = (!deployOpts?.skipActionSpend && actionArt && (ACTION_WEIGHTS[actionArt] || 0) > 0)
+    ? hooks.checkInitiativeActionBudget?.(S.charId, actionArt)
+    : null;
+  const actionBlocked = Boolean(actCheck?.tracked && !actCheck.fits);
+  if(restBlocked || actionBlocked || needsDeployPrompt(it)){
     const healEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
     const statusSpecs = getActiveStatusSpecs(it);
     const isAoE = Boolean(it.fxAoE);
@@ -1405,6 +1418,10 @@ export function beginDeploy(kind, id, deployOpts = {}){
       isRestAction: asRestAct,
       consumeRestAction: asRestAct,
       restActionBlocked: restBlocked,
+      actionArt,
+      actionAccel: false,
+      actionSkip: Boolean(deployOpts?.skipActionSpend),
+      actionBlocked,
       dmg: String(it.fxDmg || '0'),
       res: {},
       targetId: '',
@@ -1441,7 +1458,13 @@ export function beginDeploy(kind, id, deployOpts = {}){
     hooks.renderFxPrompt?.();
     return { ok:true, prompted:true };
   }
-  return finishDeploy(kind, id, { rollIdx, autoRollAfter, skipRestConsume: Boolean(deployOpts?.skipRestConsume), asRestAction: asRestAct });
+  return finishDeploy(kind, id, {
+    rollIdx,
+    autoRollAfter,
+    skipRestConsume: Boolean(deployOpts?.skipRestConsume),
+    asRestAction: asRestAct,
+    skipActionSpend: Boolean(deployOpts?.skipActionSpend)
+  });
 }
 
 export function finishDeploy(kind, id, opts = {}){
@@ -1464,6 +1487,24 @@ export function finishDeploy(kind, id, opts = {}){
   if(asRest && isRestActionItem(it) && !opts.skipRestConsume){
     const raRes = consumeRestAction(it, kind, { force: true }, S);
     parts.push(raRes.override ? '🏕️ Ruheaktion (Override)' : `🏕️ Ruheaktion (${raRes.remaining}/${raRes.max} übrig)`);
+  }else if(!opts.skipActionSpend && !opts.actionSkip){
+    const actArt = opts.actionArt || getPrimaryCombatActionArt(it);
+    if(actArt && (ACTION_WEIGHTS[actArt] || 0) > 0){
+      const actRes = hooks.spendInitiativeAction?.(S.charId, actArt, {
+        label: nm,
+        accelerated: Boolean(opts.actionAccel),
+        force: Boolean(opts.forceAction)
+      });
+      if(actRes?.tracked && (actRes.spent || opts.actionAccel)){
+        parts.push(
+          actRes.forced
+            ? `⏱ ${actRes.effArt} (Override)`
+            : opts.actionAccel
+              ? `⚡ ${actRes.effArt} (beschl.)`
+              : `⏱ ${actRes.effArt}${actRes.usesQuickAsMain ? ' (als Haupt)' : ''}`
+        );
+      }
+    }
   }
   const stToks = parseStatusTokens(it.effects) || [];
   const tokStatusEntries = stToks.map(tk => {
@@ -2050,10 +2091,38 @@ export function renderFxPromptHtml(){
     : (isHybridRest
       ? `<label class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-teal-400/45 bg-teal-500/10 text-xs font-bold text-teal-200 cursor-pointer tabular"><input type="checkbox" data-fx-use-rest="1" ${p.consumeRestAction ? 'checked' : ''}> <span>🏕️ Als Ruheaktion einsetzen (${raNow.remaining}/${raNow.max} verfügbar)</span></label>`
       : '');
+  const promptActArt = !isRestAct ? (p.actionArt || getPrimaryCombatActionArt(it)) : '';
+  const baseActCheck = (promptActArt && (ACTION_WEIGHTS[promptActArt] || 0) > 0)
+    ? hooks.checkInitiativeActionBudget?.(S.charId, promptActArt, { accelerated: false })
+    : null;
+  const effActCheck = (promptActArt && (ACTION_WEIGHTS[promptActArt] || 0) > 0)
+    ? hooks.checkInitiativeActionBudget?.(S.charId, promptActArt, { accelerated: Boolean(p.actionAccel) })
+    : null;
+  const actOverflow = Boolean(effActCheck?.tracked && !p.actionSkip && !effActCheck.fits);
+  const actionBannerHtml = (effActCheck?.tracked && promptActArt)
+    ? (actOverflow
+      ? `<div class="p-2.5 rounded-xl border-2 border-amber-400/75 bg-amber-500/15 space-y-2 text-xs">
+          <div class="font-black text-amber-200">⚠️ Runden-Aktionsbudget überschritten</div>
+          <p class="text-[11px] text-amber-100/90 leading-snug">Benötigt <strong>${esc(effActCheck.effArt)} (${effActCheck.cost.toFixed(1)})</strong>, aber in Runde ${effActCheck.round} sind nur noch <strong>${effActCheck.usage.remaining.toFixed(1)} / 1.0</strong> frei.</p>
+          <div class="flex flex-wrap gap-1.5">
+            ${baseActCheck?.canAccelerate ? `<button type="button" data-action="fx-prompt-toggle-accel" class="btn py-1 px-2 text-[11px] font-black ${baseActCheck.accelFits ? 'btn-ok' : 'border-sky-400/60 bg-sky-500/15 text-sky-200'}">⚡ Beschleunigt (${esc(baseActCheck.baseArt)} → ${esc(baseActCheck.accelArt)})</button>` : ''}
+            <button type="button" data-action="fx-prompt-toggle-skip-action" class="btn py-1 px-2 text-[11px] font-bold">Ohne Aktionsabzug</button>
+          </div>
+        </div>`
+      : `<div class="px-2.5 py-1.5 rounded-xl border ${p.actionSkip ? 'bdr-line bg-black/20 t-mut' : (p.actionAccel ? 'border-sky-400/55 bg-sky-500/12 text-sky-200' : 'border-emerald-400/45 bg-emerald-500/10 text-emerald-200')} flex flex-wrap items-center justify-between gap-1.5 text-[11px] tabular">
+          <span class="font-extrabold">${p.actionSkip ? '⏱ Ohne Aktionsabzug in Initiative' : `${p.actionAccel ? '⚡ Beschleunigt: ' : '⏱ Aktion: '}${esc(effActCheck.effArt)} (${effActCheck.cost.toFixed(1)}) · Rest ${Math.max(0, effActCheck.usage.remaining - effActCheck.cost).toFixed(1)}`}</span>
+          <div class="inline-flex items-center gap-1">
+            ${baseActCheck?.canAccelerate && !p.actionSkip ? `<button type="button" data-action="fx-prompt-toggle-accel" class="btn py-0.5 px-1.5 text-[10px] font-black ${p.actionAccel ? 'btn-pri' : ''}">${p.actionAccel ? '✓ Beschl.' : '⚡ Beschl.'}</button>` : ''}
+            <button type="button" data-action="fx-prompt-toggle-skip-action" class="btn py-0.5 px-1.5 text-[10px] font-bold">${p.actionSkip ? 'Abzug AN' : 'Ohne Abzug'}</button>
+          </div>
+        </div>`)
+    : '';
+  const needOverrideBtn = restEmpty || actOverflow;
   return `<div class="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-3 bg-black/55" data-fx-prompt="1">
     <form class="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-2xl border bdr-line bg-[var(--surf)] p-3 space-y-3 shadow-2xl" data-action="noop">
       <div class="font-black text-sm">${isRestAct ? '🏕️' : '⚡'} Einsetzen: ${esc(it.name || 'Kraft')}${isAoE ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 align-middle">🌐 Fläche</span>' : ''}</div>
       ${restBannerHtml}
+      ${actionBannerHtml}
       ${it.fxAskRes && costs.length ? `<div class="space-y-1">${costs.map(c => `<label class="flex items-center justify-between gap-2 text-xs"><span>${esc(getResLabel(c.res))}</span><input data-fx-res="${esc(c.res)}" type="number" min="0" value="${esc(p.res[c.res] ?? c.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')}</div>` : ''}
       ${it.fxAskDmg ? `<label class="flex items-center justify-between gap-2 text-xs"><span>Schadensbonus</span><input data-fx-dmg="1" type="number" value="${esc(p.dmg || '0')}" class="inp w-20 text-center font-black py-1 text-xs"></label>` : ''}
       ${statusBlocksHtml}
@@ -2102,7 +2171,7 @@ export function renderFxPromptHtml(){
       </div>` : ''}
       <div class="flex justify-end gap-2">
         <button type="button" data-action="fx-prompt-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
-        <button type="button" data-action="fx-prompt-ok" class="btn ${restEmpty ? 'border-amber-400 bg-amber-500 text-slate-950 hover:bg-amber-400' : 'btn-pri'} py-1.5 px-3 text-xs font-black">${restEmpty ? '⚡ Trotzdem einsetzen (Überschreiben)' : 'Einsetzen'}</button>
+        <button type="button" data-action="fx-prompt-ok" class="btn ${needOverrideBtn ? 'border-amber-400 bg-amber-500 text-slate-950 hover:bg-amber-400' : 'btn-pri'} py-1.5 px-3 text-xs font-black">${needOverrideBtn ? '⚡ Trotzdem einsetzen (Override)' : 'Einsetzen'}</button>
       </div>
     </form>
   </div>`;

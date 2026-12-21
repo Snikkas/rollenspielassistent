@@ -1,5 +1,5 @@
 import {
-  ATTRS, CRIT_SEQ, WIN_DEFAULTS, DEF_HZ, HZ_SIZE_OPTS
+  ATTRS, CRIT_SEQ, WIN_DEFAULTS, DEF_HZ, HZ_SIZE_OPTS, ACTION_WEIGHTS
 } from './constants.js';
 import {
   $, uid, esc, toInt, fmtSign
@@ -20,7 +20,7 @@ import {
   renderDiceMagazineStripHtml, getEffectiveWeaponAmmo
 } from './magazines.js';
 import { getCampaignInitiative, getActiveInitiativeCampaignId } from './initiative.js';
-import { mirrorEntryFx, fxLeftLabel, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget, rollTargetSaveTest, applyStatusFromDeployOrOffer, beginDeploy, needsDeployPrompt, detachStatusTimer } from './fx.js';
+import { mirrorEntryFx, fxLeftLabel, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget, rollTargetSaveTest, applyStatusFromDeployOrOffer, beginDeploy, needsDeployPrompt, detachStatusTimer, getPrimaryCombatActionArt } from './fx.js';
 export const getCSkVal=()=>D.cSkill==='custom'?toInt(D.cCustom):toInt(D.cSkill);
 export const getDSkVal=()=>D.dSkill==='custom'?toInt(D.dCustom):toInt(D.dSkill);
 export const getEffC=()=>D.cMode==='direct'?toInt(D.cDirect):toInt(D.cAttr)+getCSkVal();
@@ -1562,6 +1562,115 @@ export function refreshMultiOppThresholdBadges(){
   });
 }
 
+function resolveDiceActionContext(effPw){
+  if(isLobbyNeutralDice() || !S?.charId || S.iniAutoMode === 'manual'){
+    return { tracked: false, baseArt: '', label: '', ovr: 'auto', fits: true, overflow: false };
+  }
+  let baseArt = '';
+  let label = '';
+  if(effPw && effPw.item){
+    if(D.pwCostAlreadySpent || D.autoSpendPwCost === false){
+      return { tracked: false, baseArt: '', label: '', ovr: 'auto', fits: true, overflow: false, alreadySpent: Boolean(D.pwCostAlreadySpent) };
+    }
+    baseArt = getPrimaryCombatActionArt(effPw.item);
+    label = String(effPw.item.name || '').trim() || 'Kraft';
+  }else if(D.wRollCat === 'Trefferwurf'){
+    baseArt = 'Hauptaktion';
+    const wpId = getEffectiveDiceWeaponId();
+    const wp = wpId ? (S.weapons || []).find(w => w && w.id === wpId) : null;
+    const sh = (!wp && D.shieldId) ? (S.armors || []).find(a => a && a.id === D.shieldId) : null;
+    label = String(wp?.name || sh?.name || D.label || 'Angriff').trim();
+  }else{
+    return { tracked: false, baseArt: '', label: '', ovr: 'auto', fits: true, overflow: false };
+  }
+  if(!baseArt || (ACTION_WEIGHTS[baseArt] || 0) <= 0){
+    return { tracked: false, baseArt, label, ovr: 'auto', fits: true, overflow: false };
+  }
+  const ovr = ['auto', 'accel', 'none', 'override'].includes(D.actionCostOvr) ? D.actionCostOvr : 'auto';
+  const accelerated = ovr === 'accel';
+  const baseCheck = hooks.checkInitiativeActionBudget?.(S.charId, baseArt, { accelerated: false });
+  if(!baseCheck?.tracked){
+    return { tracked: false, baseArt, label, ovr, fits: true, overflow: false };
+  }
+  const effCheck = accelerated
+    ? hooks.checkInitiativeActionBudget?.(S.charId, baseArt, { accelerated: true })
+    : baseCheck;
+  const skip = ovr === 'none';
+  const fits = skip || Boolean(effCheck?.fits);
+  const overflow = !skip && !fits;
+  return {
+    tracked: true,
+    baseArt,
+    label,
+    ovr,
+    accelerated,
+    skip,
+    baseCheck,
+    check: effCheck,
+    fits,
+    overflow
+  };
+}
+
+function consumeDiceRollAction(effPw, opts = {}){
+  if(opts._actionAlreadyHandled) return { ok: true, skipped: true };
+  const ctx = resolveDiceActionContext(effPw);
+  if(!ctx.tracked || ctx.skip) return { ok: true, skipped: true };
+  const force = Boolean(opts.forceAction || ctx.ovr === 'override');
+  if(ctx.overflow && !force){
+    toast(`⚠️ Runden-Aktionsbudget überschritten (${ctx.check.effArt} ${ctx.check.cost.toFixed(1)}, Rest ${ctx.check.usage.remaining.toFixed(1)}) – wähle „⚡ Beschleunigt“, „Ohne Abzug“ oder „Trotzdem würfeln“.`, 4500);
+    renderDice();
+    return { ok: false, blocked: true, ctx };
+  }
+  const spent = hooks.spendInitiativeAction?.(S.charId, ctx.baseArt, {
+    label: ctx.label,
+    accelerated: ctx.accelerated,
+    force
+  });
+  if(D.actionCostOvr === 'override' || D.actionCostOvr === 'accel'){
+    D.actionCostOvr = 'auto';
+  }
+  return { ok: true, spent, ctx };
+}
+
+function renderDiceActionBudgetBarHtml(effPw){
+  const ctx = resolveDiceActionContext(effPw);
+  if(!ctx.tracked || !ctx.check) return '';
+  const ch = ctx.check;
+  const bch = ctx.baseCheck || ch;
+  const ovr = ctx.ovr;
+  if(ctx.overflow && ovr !== 'override'){
+    return `<div class="rounded-xl border-2 border-amber-400/75 bg-amber-500/12 px-2.5 py-2 space-y-1.5 text-[11px] tabular">
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
+        <span class="font-black text-amber-200">⚠️ Aktionsbudget voll (R${ch.round} · ${ch.usage.remaining.toFixed(1)} frei, braucht ${esc(ch.effArt)} ${ch.cost.toFixed(1)})</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        ${bch.canAccelerate ? `<button type="button" data-action="dice-set-action-ovr" data-val="accel" class="btn py-0.5 px-2 text-[10px] font-black ${bch.accelFits ? 'btn-ok' : 'border-sky-400/60 bg-sky-500/15 text-sky-200'}">⚡ Beschleunigt (${esc(bch.baseArt)} → ${esc(bch.accelArt)})</button>` : ''}
+        <button type="button" data-action="dice-set-action-ovr" data-val="none" class="btn py-0.5 px-2 text-[10px] font-bold">Ohne Abzug</button>
+        <button type="button" data-action="dice-roll-override-action" class="btn py-0.5 px-2 text-[10px] font-black border-amber-400 bg-amber-500 text-slate-950 hover:bg-amber-400 ml-auto">⚡ Trotzdem würfeln (Override)</button>
+      </div>
+    </div>`;
+  }
+  const barCls = ctx.skip
+    ? 'bdr-line bg-black/20 t-mut'
+    : ovr === 'override'
+      ? 'border-amber-400/60 bg-amber-500/12 text-amber-200'
+      : ctx.accelerated
+        ? 'border-sky-400/55 bg-sky-500/12 text-sky-200'
+        : 'border-emerald-400/40 bg-emerald-500/8 text-emerald-200';
+  const statusTxt = ctx.skip
+    ? `⏱ Ohne Aktionsabzug (Rest ${ch.usage.remaining.toFixed(1)}/1.0)`
+    : `${ctx.accelerated ? '⚡ Beschleunigt: ' : '⏱ '}${esc(ch.effArt)} (${ch.cost.toFixed(1)}) · Rest ${Math.max(0, ch.usage.remaining - ch.cost).toFixed(1)}/1.0`;
+  return `<div class="rounded-lg border px-2 py-1 flex flex-wrap items-center justify-between gap-1.5 text-[10px] tabular ${barCls}">
+    <span class="font-extrabold min-w-0 truncate" data-tip="Wird beim Würfeln automatisch vom Runden-Aktionsbudget in der Initiative abgezogen">${statusTxt}</span>
+    <div class="inline-flex rounded-md p-0.5 bg-black/30 border bdr-line text-[10px] shrink-0">
+      <button type="button" data-action="dice-set-action-ovr" data-val="auto" class="px-1.5 py-0.5 rounded font-black ${ovr==='auto'?'bg-acc-soft text-acc':'t-mut'}">Auto</button>
+      ${bch.canAccelerate ? `<button type="button" data-action="dice-set-action-ovr" data-val="accel" data-tip="Beschleunigt einsetzen (${esc(bch.baseArt)} → ${esc(bch.accelArt)})" class="px-1.5 py-0.5 rounded font-black ${ovr==='accel'?'bg-sky-500 text-slate-950':'t-mut'}">⚡ Beschl.</button>` : ''}
+      <button type="button" data-action="dice-set-action-ovr" data-val="none" data-tip="Diesen Wurf ohne Abzug im Rundentracker ausführen" class="px-1.5 py-0.5 rounded font-black ${ovr==='none'?'bg-slate-600 text-white':'t-mut'}">Aus</button>
+    </div>
+  </div>`;
+}
+
 export function renderDice(){
   const mount=$('diceMount'), p=mount, bd=$('diceBackdrop'), xl=window.innerWidth>=1280;
   if(!mount||!bd) return;
@@ -2572,6 +2681,7 @@ export function renderDice(){
           <div id="diceThBox" class="min-w-0 flex-1">${buildThresholdInnerHtml(T)}</div>
           <button type="button" data-action="roll-d100" ${multiActive&&!multiCnt?'disabled':''} class="btn ${secAct?'bg-gradient-to-r from-amber-500 to-purple-600 text-white border-amber-300 ring-2 ring-amber-400/50 shadow-lg':'btn-pri'} w-full sm:w-auto sm:min-w-[152px] h-[44px] text-sm font-black px-5 shrink-0">${T.dualWield?.active?(secAct?(D.cnt===1?'🕵️ 2× Beidh. geheim!':`🕵️ ${D.cnt*2}× Beidh. geheim!`):(D.cnt===1?'⚔️ Beidhändig würfeln! (2×)':`⚔️ ${D.cnt*2}× Beidhändig!`)):rollBtnLabel}</button>
         </div>
+        ${renderDiceActionBudgetBarHtml(activePwForBar)}
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 tabular">
           <div class="inline-flex items-center gap-1">
             <span class="text-[10px] font-extrabold t-mut uppercase mr-0.5">Würfe</span>
@@ -2857,6 +2967,8 @@ export function executeDualWieldBothRolls(opts = {}){
       beginDeploy(effPw.kind, effPw.item.id, { rollIdx: effPw.rollIdx || 0, autoRollAfter: 'single' });
       return;
     }
+    const actCheck = consumeDiceRollAction(effPw, opts);
+    if(!actCheck.ok) return;
     const dep = applyPowerRollDeployment(effPw.kind, effPw.item.id, { spendResources: D.autoSpendPwCost !== false });
     if(!dep.ok){
       toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);
@@ -2871,6 +2983,9 @@ export function executeDualWieldBothRolls(opts = {}){
       hooks.renderHeader?.();
       hooks.renderMain?.();
     }
+  }else if(!opts._fromExecuteDiceRoll){
+    const actCheck = consumeDiceRollAction(null, opts);
+    if(!actCheck.ok) return;
   }
 
   const baseOpp = D.dMode === 'character' ? resolveOpponentComparison('Trefferwurf') : null;
@@ -3246,6 +3361,8 @@ export function executeAllPowerTests(opts = {}){
     beginDeploy(effPw.kind, effPw.item.id, { rollIdx: effPw.rollIdx || 0, autoRollAfter: 'all' });
     return;
   }
+  const actCheck = consumeDiceRollAction(effPw, opts);
+  if(!actCheck.ok) return;
   const dep = applyPowerRollDeployment(effPw.kind, effPw.item.id, { spendResources: shouldSpend });
   if(!dep.ok){
     toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);
@@ -3504,6 +3621,8 @@ export function executeDiceRoll(opts={}){
       beginDeploy(effPw.kind, effPw.item.id, { rollIdx: effPw.rollIdx || 0, autoRollAfter: 'single' });
       return;
     }
+    const actCheck=consumeDiceRollAction(effPw, opts);
+    if(!actCheck.ok) return;
     const dep=applyPowerRollDeployment(effPw.kind,effPw.item.id,{spendResources:D.autoSpendPwCost!==false});
     if(!dep.ok){
       toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);
@@ -3518,9 +3637,12 @@ export function executeDiceRoll(opts={}){
       hooks.renderHeader?.();
       hooks.renderMain?.();
     }
+  }else{
+    const actCheck=consumeDiceRollAction(null, opts);
+    if(!actCheck.ok) return;
   }
   if(!opts._skipDualWieldDispatch && !isLobRoll && resolveActiveDualWieldContext()){
-    executeDualWieldBothRolls({ ...opts, _fromExecuteDiceRoll: true });
+    executeDualWieldBothRolls({ ...opts, _fromExecuteDiceRoll: true, _actionAlreadyHandled: true });
     return;
   }
   if(isMultiRoll){

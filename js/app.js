@@ -36,7 +36,7 @@ import {
 import {
   getActiveInitiativeCampaignId, toggleCampaignInitiativeActive, loadCampaignHeroesIntoInitiative, addCharacterOrEnemyToInitiative, addAllCampaignEnemiesToInitiative, openInitiativePopout, addCustomInitiativeEntry, openInitiativeAddEnemyPicker, refreshAllInitiativeEntries, stepInitiativeTurn, setInitiativeActiveEntry, resetInitiativeRound, toggleInitiativeEntryHidden, removeInitiativeEntry, clearInitiativeEntries, syncOwnCharToInitiative, handleInitiativeLiveEvent, renderInitiativeWindow, updateInitiativeUI
 } from './initiative.js';
-import { listFxRequests, toggleIniExpand, focusPhaseEnd } from './initiative.js';
+import { listFxRequests, toggleIniExpand, focusPhaseEnd, toggleInitiativeEntryActionSlot } from './initiative.js';
 import {
   applyRtfCommand, syncPatchnoteAutogrowBox, autoSizeAllTextareas, ensureCampNotesStructure, syncPublicNotesAfterChange, renderCampNotes, getCaretRangeAtPoint, syncPwFieldCursorState, saveEffRangeIfActive, insertTokenAtCursor, placeCaretAtStart, indentRtfLi, outdentRtfLi, RTF_STATE, getOrderedCampNoteFolders
 } from './notes.js';
@@ -3259,6 +3259,20 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
+    case 'fx-prompt-toggle-accel': {
+      const p=UI.fxPrompt; if(!p) break;
+      p.actionAccel=!p.actionAccel;
+      if(p.actionAccel) p.actionSkip=false;
+      renderFxPrompt();
+      break;
+    }
+    case 'fx-prompt-toggle-skip-action': {
+      const p=UI.fxPrompt; if(!p) break;
+      p.actionSkip=!p.actionSkip;
+      if(p.actionSkip) p.actionAccel=false;
+      renderFxPrompt();
+      break;
+    }
     case 'fx-prompt-ok': {
       const p=UI.fxPrompt; if(!p) break;
       const res={};
@@ -3291,7 +3305,11 @@ document.addEventListener('click',async e=>{
       document.querySelectorAll('[data-fx-sp-target]').forEach(sel=>{const i=toInt(sel.dataset.fxSpTarget,-1);if(statusPicks[i])statusPicks[i].targetId=sel.value;});
       const useRestCb=document.querySelector('[data-fx-use-rest]');
       const asRestAction=useRestCb?useRestCb.checked:Boolean(p.isRestAction);
-      finishDeploy(p.kind, p.id, {res, dmg, targetId, targetIds, healTargetId, healTargetIds, healAmts, statusPicks, rollIdx: p.rollIdx, autoRollAfter: p.autoRollAfter, asRestAction});
+      finishDeploy(p.kind, p.id, {
+        res, dmg, targetId, targetIds, healTargetId, healTargetIds, healAmts, statusPicks,
+        rollIdx: p.rollIdx, autoRollAfter: p.autoRollAfter, asRestAction,
+        actionArt: p.actionArt || '', actionAccel: Boolean(p.actionAccel), actionSkip: Boolean(p.actionSkip), forceAction: true
+      });
       break;
     }
     case 'toggle-eq-stspec-open': {
@@ -4254,6 +4272,8 @@ document.addEventListener('click',async e=>{
     case 'ini-step': stepInitiativeTurn(el.dataset.camp||getActiveInitiativeCampaignId(),Number(el.dataset.delta||1)); break;
     case 'ini-expand': toggleIniExpand(el.dataset.id); break;
     case 'ini-set-phase-end': focusPhaseEnd(el.dataset.camp||getActiveInitiativeCampaignId()); break;
+    case 'ini-action-slot': toggleInitiativeEntryActionSlot(el.dataset.camp||getActiveInitiativeCampaignId(), el.dataset.id||'', el.dataset.slot||'main'); break;
+    case 'ini-action-reset': toggleInitiativeEntryActionSlot(el.dataset.camp||getActiveInitiativeCampaignId(), el.dataset.id||'', 'reset'); break;
     case 'ini-set-active': setInitiativeActiveEntry(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-reset-round': resetInitiativeRound(el.dataset.camp||getActiveInitiativeCampaignId()); break;
     case 'ini-toggle-hidden': toggleInitiativeEntryHidden(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
@@ -4725,6 +4745,13 @@ document.addEventListener('click',async e=>{
     case 'cnt-step': D.cnt=Math.max(1,Math.min(10,D.cnt+Number(el.dataset.d))); renderDice(); break;
     case 'crit-step': {const T=calcThreshold(),i=CRIT_SEQ.indexOf(T.effCrit),ni=Math.max(0,Math.min(CRIT_SEQ.length-1,i+Number(el.dataset.d)));D.critOff=ni-T.autoCrit;D.crit=CRIT_SEQ[ni];renderDice();break;}
     case 'crit-mode': D.critMode=D.critMode==='range'?'exact':'range'; renderDice(); break;
+    case 'dice-set-action-ovr': {
+      const v=String(el.dataset.val||'auto');
+      D.actionCostOvr=['auto','accel','none','override'].includes(v)?v:'auto';
+      renderDice();
+      break;
+    }
+    case 'dice-roll-override-action': executeDiceRoll({ forceAction: true }); break;
     case 'roll-d100': executeDiceRoll(); break;
     case 'roll-block-followup': executeBlockFollowUpRoll(); break;
     case 'combat-open-blocked-3eg':
