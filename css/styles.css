@@ -326,7 +326,12 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 .wg-resize-b:hover,.wg-item.wg-resizing>.wg-resize-b{background:color-mix(in srgb,var(--acc) 26%,transparent)}
 .wg-resize-badge{position:absolute;top:.45rem;right:.65rem;z-index:30;padding:.2rem .55rem;border-radius:.5rem;background:var(--surf-solid);border:1.5px solid var(--acc);color:var(--accT);font-size:.7rem;font-weight:900;box-shadow:0 8px 20px rgba(0,0,0,.45);pointer-events:none;font-variant-numeric:tabular-nums}
 .wg-compact-sec-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(155px,100%),1fr));gap:.5rem}
-.wg-compact-st-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(148px,100%),1fr));gap:.4rem}
+.wg-compact-st-wrap{container-type:inline-size}
+.wg-compact-st-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+@container (max-width:300px){.wg-compact-st-grid{grid-template-columns:minmax(0,1fr)}}
+@container (min-width:640px){.wg-compact-st-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.st-tile-dragging{opacity:.42}
+.st-tile-drop-over{outline:2px solid var(--acc);outline-offset:-1px;background:color-mix(in srgb,var(--acc) 14%,var(--surf2)) !important}
 .wg-compact-wp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:.6rem;align-items:start}
 .wg-compact-ar-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:.6rem;align-items:start}
 .wg-inv-tbl{width:100%;border-collapse:collapse;font-size:.78rem}

@@ -103,7 +103,7 @@ function resolveStatusSpecHost(owner, id){
   return null;
 }
 
-let dragPwId=null, dragAugId=null, dragSecId=null, dragSkSecId=null, dragSkId=null, dragChrPw=null, dragChrSec=null, dragEqSec=null, dragEqItem=null, dragInvSecId=null, dragInvItemId=null, dragCampId=null, dragCnPageId=null, dragCnFolderId=null, dragTokenMarkerId=null, dragEnemyId=null, dragEnemyScope='', dragToken='';
+let dragPwId=null, dragAugId=null, dragSecId=null, dragSkSecId=null, dragSkId=null, dragChrPw=null, dragChrSec=null, dragEqSec=null, dragEqItem=null, dragInvSecId=null, dragInvItemId=null, dragCampId=null, dragCnPageId=null, dragCnFolderId=null, dragTokenMarkerId=null, dragEnemyId=null, dragEnemyScope='', dragStatusKey=null, dragToken='';
 let dragMouseY=null, dragScrollRaf=null;
 {
   const _initIconsCache=loadCustomIconsCache();
@@ -9745,7 +9745,7 @@ document.addEventListener('submit',e=>{
   }
 });
 
-const isAnyDragging=()=>Boolean(isWgDragging()||dragPwId||dragAugId||dragSecId||dragSkSecId||dragSkId||dragChrPw||dragChrSec||dragEqSec||dragEqItem||dragInvSecId||dragInvItemId||dragCampId||dragCnPageId||dragCnFolderId||dragEnemyId||dragToken);
+const isAnyDragging=()=>Boolean(isWgDragging()||dragPwId||dragAugId||dragSecId||dragSkSecId||dragSkId||dragChrPw||dragChrSec||dragEqSec||dragEqItem||dragInvSecId||dragInvItemId||dragCampId||dragCnPageId||dragCnFolderId||dragEnemyId||dragStatusKey||dragToken);
 function stopDragAutoScroll(){
   dragMouseY=null;
   if(dragScrollRaf){cancelAnimationFrame(dragScrollRaf);dragScrollRaf=null;}
@@ -9868,7 +9868,19 @@ document.addEventListener('wheel',ev=>{
 },{passive:false});
 
 document.addEventListener('dragstart',e=>{
-  dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope=''; dragToken='';
+  dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope=''; dragStatusKey=null; dragToken='';
+  const stTile=e.target.closest?.('[data-drag-status]');
+  if(stTile&&!CLOUD.viewingRemote){
+    dragStatusKey=String(stTile.dataset.dragStatus||'').trim();
+    if(dragStatusKey){
+      e.stopPropagation();
+      e.dataTransfer.effectAllowed='move';
+      e.dataTransfer.setData('text/plain',dragStatusKey);
+      stTile.classList.add('st-tile-dragging');
+      dragMouseY=e.clientY; startDragAutoScroll();
+      return;
+    }
+  }
   if(handleWgDragStart(e)){dragMouseY=e.clientY;startDragAutoScroll();return;}
   const tmEl=e.target.closest?.('[data-drag-tmarker]');
   if(tmEl&&UI.modal==='tokenMarkers'&&canManageIconsOrMarkers()){
@@ -10009,10 +10021,22 @@ document.addEventListener('dragend',()=>{
   document.querySelectorAll('[data-admin-icon-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400'));
   document.querySelectorAll('[data-enemy-folder-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400','bg-amber-500/25'));
   document.querySelectorAll('[data-drag-enemy].opacity-60').forEach(el=>el.classList.remove('opacity-60'));
-  dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope='';
+  document.querySelectorAll('.st-tile-dragging,.st-tile-drop-over').forEach(el=>el.classList.remove('st-tile-dragging','st-tile-drop-over'));
+  dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope=''; dragStatusKey=null;
   dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragToken='';
 });
 document.addEventListener('dragover',e=>{
+  if(dragStatusKey){
+    const tgt=e.target?.closest?.('[data-status-tile]');
+    if(tgt){
+      e.preventDefault();
+      if(e.dataTransfer) e.dataTransfer.dropEffect='move';
+      document.querySelectorAll('.st-tile-drop-over').forEach(el=>{if(el!==tgt) el.classList.remove('st-tile-drop-over');});
+      if(tgt.dataset.statusTile!==dragStatusKey) tgt.classList.add('st-tile-drop-over');
+      dragMouseY=e.clientY; startDragAutoScroll();
+      return;
+    }
+  }
   if(handleWgDragOver(e)){dragMouseY=e.clientY;startDragAutoScroll();return;}
   if(dragEnemyId){
     const dropFld=e.target?.closest?.('[data-enemy-folder-drop]');
@@ -10320,6 +10344,34 @@ document.addEventListener('dragleave',e=>{
   ['[data-sk-row]','[data-chr-pw]','[data-drop-cnpage]'].forEach(sel=>{const x=e.target.closest?.(sel);if(x)x.classList.remove('sk-drop-over');});
 });
 document.addEventListener('drop',e=>{
+  if(dragStatusKey){
+    const srcKey=dragStatusKey;
+    dragStatusKey=null;
+    document.querySelectorAll('.st-tile-dragging,.st-tile-drop-over').forEach(el=>el.classList.remove('st-tile-dragging','st-tile-drop-over'));
+    stopDragAutoScroll();
+    const tgt=e.target?.closest?.('[data-status-tile]');
+    const tgtKey=String(tgt?.dataset?.statusTile||'').trim();
+    if(tgt&&tgtKey&&tgtKey!==srcKey&&!CLOUD.viewingRemote){
+      e.preventDefault();
+      e.stopPropagation();
+      const grid=tgt.closest('.wg-compact-st-grid');
+      const curKeys=grid?[...grid.querySelectorAll('[data-status-tile]')].map(n=>String(n.dataset.statusTile||'').trim()).filter(Boolean):[];
+      const fromIdx=curKeys.indexOf(srcKey);
+      const toIdx=curKeys.indexOf(tgtKey);
+      if(fromIdx>=0&&toIdx>=0){
+        const next=[...curKeys];
+        const [moved]=next.splice(fromIdx,1);
+        const insIdx=next.indexOf(tgtKey);
+        const rect=tgt.getBoundingClientRect();
+        const after=(e.clientX-rect.left)>(rect.width/2);
+        next.splice(after?insIdx+1:insIdx,0,moved);
+        S.statusOrder=next;
+        save();
+        renderMain();
+      }
+    }
+    return;
+  }
   if(handleWgDrop(e)){stopDragAutoScroll();return;}
   if(dragEnemyId){
     document.querySelectorAll('[data-enemy-folder-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400','bg-amber-500/25'));

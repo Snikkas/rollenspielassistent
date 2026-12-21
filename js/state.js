@@ -585,6 +585,21 @@ export function findStatusDef(k,sheet=S){
   if(!key) return null;
   return STATUS_DEFS.find(d=>d.k===key)||(Array.isArray(sheet?.customStatusDefs)?sheet.customStatusDefs.find(d=>d&&d.k===key):null)||null;
 }
+export function getOrderedCompactStatusDefs(baseList, visibleExtList, customList, sheet=S){
+  const defList=[...(baseList||[]),...(visibleExtList||[]),...(customList||[])];
+  const ord=Array.isArray(sheet?.statusOrder)?sheet.statusOrder:[];
+  if(!ord.length) return defList;
+  const byKey=new Map(defList.map(d=>[d.k,d]));
+  const out=[], seen=new Set();
+  ord.forEach(k=>{
+    const item=byKey.get(k);
+    if(item&&!seen.has(k)){ out.push(item); seen.add(k); }
+  });
+  defList.forEach(d=>{
+    if(!seen.has(d.k)){ out.push(d); seen.add(d.k); }
+  });
+  return out;
+}
 
 export function normArmorTagMod(raw){
   if(!raw||typeof raw!=='object') return null;
@@ -1407,7 +1422,7 @@ export function defaultState(){
     weaponTagList:clone(DEF_WEAPON_TAGS),armorTagList:clone(DEF_ARMOR_TAGS),ammoTagList:[],
     attributes,secondary:{lpCurrent:8,lpMod:0,lpRegenOvr:'',iniMod:0,mlpCurrent:8,mlpMod:0,mlpRegenOvr:'',apCurrent:3,apMax:3,mapCurrent:3,mapMax:3},
     customRes:{name:'Benutzerdefiniert',current:3,max:3,color:'#c084fc'},extraSecList:[],
-    statusCollapsed:false,statusEffects:makeDefaultStatusEffects(),enabledOptionalStatuses:[],customStatusDefs:[],preparations:[],inspiration:0,inspirationActive:false,
+    statusCollapsed:false,statusEffects:makeDefaultStatusEffects(),enabledOptionalStatuses:[],customStatusDefs:[],statusOrder:[],preparations:[],inspiration:0,inspirationActive:false,
     restActions:makeDefaultRestActions(),
     thresholds:{woundLight:4,woundMedium:7,woundHeavy:10,traumaLight:4,traumaMedium:7,traumaHeavy:10},thresholdsV2:true,
     wounds:[],
@@ -3345,6 +3360,7 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   }else{
     sheet.enabledOptionalStatuses=OPTIONAL_STATUS_KEYS.filter(k=>Boolean(sheet.statusEffects?.[k]?.active));
   }
+  sheet.statusOrder=Array.isArray(raw.statusOrder)?[...new Set(raw.statusOrder.map(k=>String(k||'').trim()).filter(Boolean))]:[];
   if(raw.sheetLayout&&typeof raw.sheetLayout==='object'&&raw.sheetLayout.tabs&&typeof raw.sheetLayout.tabs==='object'){
     const rawVer=toInt(raw.sheetLayout.version,1);
     const isV1=rawVer<2;

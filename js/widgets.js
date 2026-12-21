@@ -1735,6 +1735,25 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
     });
   }
 
+  if (tabId === 'attributes' && widgetId === 'status') {
+    const hasCustomOrder = Array.isArray(S.statusOrder) && S.statusOrder.length > 0;
+    items.push({ sep: true });
+    items.push({ type: 'label', label: 'Statuseffekte-Reihenfolge (Drag & Drop)' });
+    items.push({
+      icon: '↺',
+      label: 'Standard-Reihenfolge wiederherstellen',
+      sub: hasCustomOrder ? 'Setzt deine manuelle Kachel-Sortierung auf Standard zurück' : 'Standard-Sortierung (paarweise) aktiv – Kacheln zum Umsortieren ziehen',
+      badge: hasCustomOrder ? 'Angepasst' : 'Standard',
+      disabled: !hasCustomOrder,
+      onClick: () => {
+        S.statusOrder = [];
+        save();
+        hooks.renderMain?.();
+        toast('↺ Statuseffekt-Reihenfolge auf Standard zurückgesetzt.');
+      }
+    });
+  }
+
   const isPowersPinnedBottom = tabId === 'powers' && widgetId === 'pw_unsec';
   if (!mob && !isPowersPinnedBottom) {
     const curStart = clampWidgetColStart(item.colStart, item.span);

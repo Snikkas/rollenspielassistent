@@ -5,7 +5,7 @@ import {
   $, esc, toInt, toFlt, fmtN, fmtSign, toRtfHtml, stripHtml, cardColorStyle, renderItemBadgeHtml
 } from '../utils.js';
 import {
-  renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getPwTierKey, getPwMainArts, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, isActiveFormSeparate, getActiveForm, getSheetDmgTypeList, getSheetMlpDmgTypeList
+  renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getOrderedCompactStatusDefs, getPwTierKey, getPwMainArts, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, isActiveFormSeparate, getActiveForm, getSheetDmgTypeList, getSheetMlpDmgTypeList
 } from '../state.js';
 import {
   getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneArmorModEntries, getZoneGrpSummary, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize, findPwItem, formatPwUseCosts, getPowerActionRollMeta, parseStatusTokens, renderDynamicRtfHtml, getAllParsedEffectChips, getSkBonus, ensureRestActions, getRestActionItems
@@ -467,10 +467,10 @@ function renderCompactStatusTile(def, M){
   const pol=isCustom?(def.polarity||'neg'):(def.isPos?'pos':'neg');
   const ac=def.accent||def.color||(S.attrColors?.[def.group])||(pol==='pos'?'#34d399':pol==='neutral'?'#38bdf8':'#fb7185');
   const onTileCls=pol==='pos'
-    ?'border-emerald-500/75 bg-emerald-500/18 text-emerald-100'
+    ?'border-emerald-500/75 bg-emerald-500/18 text-emerald-900 dark:text-emerald-100'
     :pol==='neutral'
-      ?'border-sky-500/75 bg-sky-500/18 text-sky-100'
-      :'border-rose-500/75 bg-rose-500/18 text-rose-100';
+      ?'border-sky-500/75 bg-sky-500/18 text-sky-900 dark:text-sky-100'
+      :'border-rose-500/75 bg-rose-500/18 text-rose-900 dark:text-rose-100';
   const icoHtml=isCustom?`<span class="text-sm leading-none shrink-0">${esc(def.icon||'✨')}</span>`:renderSystemIconHtml('status_'+def.k,'w-4 h-4');
   const maxSt=isCustom&&def.maxStacksExpr?evalCustomStatusMaxStacks(def,M,S):null;
   const tipLines=[def.name];
@@ -480,38 +480,40 @@ function renderCompactStatusTile(def, M){
   if(def.desc) tipLines.push(def.desc);
   if(timerFx) tipLines.push(`⏱ Laufzeit: ${fxLeftLabel(timerFx)}`);
   tipLines.push(on?'Klicken zum Deaktivieren':'Klicken zum Aktivieren');
+  tipLines.push('Ziehen zum Umsortieren');
   const mods=isCustom&&Array.isArray(def.modules)?def.modules:[];
   const soMod=mods.find(m=>m&&m.type==='shake_off')||null;
   const trigMods=mods.filter(m=>m&&m.type==='trigger'&&m.action!=='reminder');
   const showIniPrompt=def.hasIniChoice&&on&&UI.statusIniPromptKey===def.k;
 
   const hasActiveCtrls=Boolean(on&&(isStackable||def.hasIniChoice||(!v.rulesPaused&&trigMods.length)||soMod));
-  return `<div class="rounded-xl border transition-all min-w-0 flex flex-col justify-between ${on?onTileCls:'bdr-line bg-black/20 hover:bg-white/5'}" style="border-left:3px solid ${esc(ac)}">
-    <div class="flex items-center justify-between gap-1.5 px-2.5 py-1.5 min-w-0">
+  return `<div draggable="true" data-drag-status="${esc(def.k)}" data-status-tile="${esc(def.k)}" class="rounded-xl border transition-all min-w-0 flex flex-col justify-between ${on?onTileCls:'bdr-line bg-[var(--surf2)] hover:brightness-105'}" style="border-left:3px solid ${esc(ac)}">
+    <div class="flex items-center justify-between gap-1 px-2 py-1.5 min-w-0">
+      <span class="text-[10px] leading-none t-mut opacity-45 hover:opacity-100 cursor-grab select-none shrink-0" title="Ziehen zum Umsortieren" aria-hidden="true">⠿</span>
       <button type="button" data-action="toggle-status-eff" data-key="${esc(def.k)}" data-tip="${esc(tipLines.join('\n'))}" class="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer bg-transparent border-none p-0 text-inherit">
         <span class="text-xs leading-none shrink-0 ${on?'opacity-100':'opacity-45'}">${on?'☑':'☐'}</span>
         ${icoHtml}
         <span class="text-xs font-extrabold truncate">${esc(def.name)}</span>
       </button>
-      ${timerFx?`<span class="text-[10px] font-black text-sky-300 tabular shrink-0" data-tip="${esc(`Laufzeit: ${fxLeftLabel(timerFx)}`)}">⏱</span>`:''}
+      ${timerFx?`<span class="text-[10px] font-black text-sky-600 dark:text-sky-300 tabular shrink-0" data-tip="${esc(`Laufzeit: ${fxLeftLabel(timerFx)}`)}">⏱</span>`:''}
     </div>
-    ${hasActiveCtrls?`<div class="px-2 pb-1.5 pt-1 border-t border-white/10 flex flex-wrap items-center justify-between gap-1 tabular">
+    ${hasActiveCtrls?`<div class="px-2 pb-1.5 pt-1 border-t bdr-line flex flex-wrap items-center justify-between gap-1 tabular">
       ${isStackable?`<div class="inline-flex items-center gap-0.5 shrink-0">
         <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="-1" ${v.stacks<=1?'disabled':''} aria-label="Stapel minus 1" class="btn w-6 h-6 p-0 text-[11px] font-black">−</button>
         <span class="px-1.5 text-[11px] font-black">${v.stacks}${maxSt!==null?`/${maxSt}`:'×'}</span>
         <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="1" aria-label="Stapel plus 1" class="btn w-6 h-6 p-0 text-[11px] font-black">+</button>
       </div>`:'<span></span>'}
       <div class="inline-flex items-center gap-1 shrink-0">
-        ${def.hasIniChoice?`<button type="button" data-action="set-status-inidir" data-key="${esc(def.k)}" data-dir="${v.iniDir>0?-1:1}" data-tip="Initiative-Richtung wechseln (+10 / −10 pro Stapel)" class="px-1.5 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-black">${v.iniDir>0?'+':'−'}${10*v.stacks} Ini</button>`:''}
-        ${!v.rulesPaused&&trigMods.length?`<button type="button" data-action="run-cust-st-triggers" data-key="${esc(def.k)}" data-tip="Trigger manuell auslösen" class="btn w-6 h-6 p-0 text-[10px] border-amber-400/50 text-amber-200">▶</button>`:''}
+        ${def.hasIniChoice?`<button type="button" data-action="set-status-inidir" data-key="${esc(def.k)}" data-dir="${v.iniDir>0?-1:1}" data-tip="Initiative-Richtung wechseln (+10 / −10 pro Stapel)" class="px-1.5 py-0.5 rounded bg-amber-500/25 border border-amber-500/50 text-amber-800 dark:text-amber-200 text-[10px] font-black">${v.iniDir>0?'+':'−'}${10*v.stacks} Ini</button>`:''}
+        ${!v.rulesPaused&&trigMods.length?`<button type="button" data-action="run-cust-st-triggers" data-key="${esc(def.k)}" data-tip="Trigger manuell auslösen" class="btn w-6 h-6 p-0 text-[10px] border-amber-500/50 text-amber-700 dark:text-amber-200">▶</button>`:''}
         ${soMod?`<button type="button" data-action="roll-cust-st-shakeoff" data-key="${esc(def.k)}" data-tip="Abschütteln würfeln (${esc(soMod.attrKey||'WK')} vs. ${toInt(soMod.diff,50)})" class="btn w-6 h-6 p-0 text-[10px] btn-pri">🎲</button>`:''}
       </div>
     </div>`:''}
-    ${showIniPrompt?`<div class="px-2 pb-1.5 flex items-center justify-between gap-1 text-[10px] border-t border-white/10 pt-1">
-      <span class="font-bold text-amber-300">Ini?</span>
+    ${showIniPrompt?`<div class="px-2 pb-1.5 flex items-center justify-between gap-1 text-[10px] border-t bdr-line pt-1">
+      <span class="font-bold text-amber-700 dark:text-amber-300">Ini?</span>
       <div class="inline-flex gap-1">
-        <button type="button" data-action="confirm-status-inidir" data-key="${esc(def.k)}" data-dir="1" class="btn py-0 px-1.5 text-[10px] font-black border-amber-400/60 text-amber-200">+${10*v.stacks}</button>
-        <button type="button" data-action="confirm-status-inidir" data-key="${esc(def.k)}" data-dir="-1" class="btn py-0 px-1.5 text-[10px] font-black border-amber-400/60 text-amber-200">−${10*v.stacks}</button>
+        <button type="button" data-action="confirm-status-inidir" data-key="${esc(def.k)}" data-dir="1" class="btn py-0 px-1.5 text-[10px] font-black border-amber-500/60 text-amber-700 dark:text-amber-200">+${10*v.stacks}</button>
+        <button type="button" data-action="confirm-status-inidir" data-key="${esc(def.k)}" data-dir="-1" class="btn py-0 px-1.5 text-[10px] font-black border-amber-500/60 text-amber-700 dark:text-amber-200">−${10*v.stacks}</button>
       </div>
     </div>`:''}
   </div>`;
@@ -546,7 +548,7 @@ export function renderStatusEffectsSection(){
     return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(v.def.name+' ('+v.stacks+'×): '+fmtSign(v.effStat)+' '+v.def.statLbl+', +'+v.effAdv+' '+(v.def.isPos?'Vort.':'Nacht.')+' auf '+v.def.attrs.join('/')+'\nKlicken zum Deaktivieren')}" class="tag inline-flex items-center gap-1 ${v.def.isPos?'!border-emerald-500/50 !bg-emerald-500/15 !text-emerald-300':'!border-rose-500/50 !bg-rose-500/15 !text-rose-300'} tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${v.stacks>1?` ${v.stacks}×`:''} ✕</span></button>`;
   };
 
-  const compactAllList=[...posList,...negList,...visibleExtList,...customList];
+  const compactAllList=getOrderedCompactStatusDefs(baseList,visibleExtList,customList,S);
 
   return `<section id="statusEffectsSec" class="card t1-card space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2 ${isCol?'':'border-b bdr-line pb-2'}">
@@ -564,7 +566,7 @@ export function renderStatusEffectsSection(){
       </div>
     </div>
     ${compact
-      ?`<div class="wg-compact-st-grid">${compactAllList.map(d=>renderCompactStatusTile(d,M)).join('')}</div>`
+      ?`<div class="wg-compact-st-wrap"><div class="wg-compact-st-grid">${compactAllList.map(d=>renderCompactStatusTile(d,M)).join('')}</div></div>`
       :(!isCol?`<div class="space-y-4">
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div class="space-y-2.5">
