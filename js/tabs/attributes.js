@@ -1189,7 +1189,7 @@ export function tplAttributes(){
     const costSummary=formatPwUseCosts(it);
     const hasUseCost=Boolean(costSummary);
     const stToks=parseStatusTokens(it.effects);
-    const hasDeployAction=Boolean(hasUseCost||needsDeployPrompt(it)||stToks.length||(Array.isArray(it.fxStatusSpecs)&&it.fxStatusSpecs.length)||it.fxHealOn||it.fxResOn||it.fxDmgOn);
+    const hasDeployAction=Boolean(!it.hideSpendBtn&&(hasUseCost||needsDeployPrompt(it)||stToks.length||(Array.isArray(it.fxStatusSpecs)&&it.fxStatusSpecs.length)||it.fxHealOn||it.fxResOn||it.fxDmgOn));
     const tKey=getPwTierKey(it,isAug), tMeta=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
     const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
     const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()&&!isReservedPwTerm(t)):[];
@@ -1412,7 +1412,7 @@ export function tplAttributes(){
       const costSummary=formatPwUseCosts(it);
       const hasUseCost=Boolean(costSummary);
       const stToks=parseStatusTokens(it.effects);
-      const hasDeployAction=Boolean(hasUseCost||needsDeployPrompt(it)||stToks.length||(Array.isArray(it.fxStatusSpecs)&&it.fxStatusSpecs.length)||it.fxHealOn||it.fxResOn||it.fxDmgOn);
+      const hasDeployAction=Boolean(!it.hideSpendBtn&&(hasUseCost||needsDeployPrompt(it)||stToks.length||(Array.isArray(it.fxStatusSpecs)&&it.fxStatusSpecs.length)||it.fxHealOn||it.fxResOn||it.fxDmgOn));
       const tKey=getPwTierKey(it,isAug), tMeta=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
       const rollTip=pwRollMeta?esc(`${buildPwActionRollTooltip(it,pwRollMeta)}${hasUseCost?`\n⚡ Einsatzkosten (${costSummary}) werden beim Würfeln automatisch berücksichtigt`:''}`):'';
       const jumpLabel=isAug?'Zum Original-Augment':'Zur Originalkraft';

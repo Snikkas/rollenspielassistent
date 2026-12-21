@@ -536,7 +536,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_schub_launischer_schub",
@@ -576,7 +577,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_schub_elan_brillanz",
@@ -996,7 +998,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_ausweichen_letzte_ausflucht",
@@ -1150,7 +1153,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_ausweichen_ruhefokus",
@@ -1190,7 +1194,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_blocken_zonenschutz",
@@ -1230,7 +1235,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_blocken_gegenkraft",
@@ -1308,7 +1314,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_blocken_beschuetzen",
@@ -1348,7 +1355,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_blocken_abfangen",
@@ -1464,7 +1472,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_parieren_geschaerfter_fokus",
@@ -1504,7 +1513,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_parieren_kampfreflexe",
@@ -1544,7 +1554,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_parieren_vorteilhaftes_parieren",
@@ -2897,7 +2908,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "pw_basics_integritaet",
@@ -2936,7 +2948,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "pw_basics_hart_im_nehmen",
@@ -2975,7 +2988,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "pw_basics_starke_nerven",
@@ -3014,7 +3028,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "pw_basics_kraftreserve",
@@ -3053,7 +3068,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "pw_basics_geisteskraft",
@@ -3092,7 +3108,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         }
       ],
       "augments": [
@@ -3134,7 +3151,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_lebendige_vitalitaet",
@@ -3174,7 +3192,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_durchatmen",
@@ -3252,7 +3271,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_integre_gefuehle",
@@ -3292,7 +3312,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_integrer_wille",
@@ -3332,7 +3353,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_ausblenden",
@@ -3410,7 +3432,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_staehlern",
@@ -3450,7 +3473,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_mentale_stabilitaet",
@@ -3490,7 +3514,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_verschnaufen",
@@ -3628,7 +3653,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         }
       ],
       "augments": []

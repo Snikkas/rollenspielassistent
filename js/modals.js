@@ -2905,6 +2905,12 @@ export function renderModalBody(m,fromRenderAll=false){
                 </div>
               </div>
             `)}
+            <div class="sm:col-span-12 flex flex-wrap items-center gap-3 pt-0.5">
+              <label class="inline-flex items-center gap-1.5 font-bold cursor-pointer select-none">
+                <input data-pwlib-ed-chk="hideSpendBtn" type="checkbox" ${dr.hideSpendBtn?'checked':''} class="w-4 h-4 accent-amber-400"/>
+                <span>🚫 Passiv (Einsetzen-Button ausblenden)</span>
+              </label>
+            </div>
             <div class="sm:col-span-12 min-w-0">
               <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Beschreibung</label>
               <textarea data-pwlib-ed="desc" rows="2" class="inp w-full text-xs">${esc(stripHtml(dr.desc||''))}</textarea>

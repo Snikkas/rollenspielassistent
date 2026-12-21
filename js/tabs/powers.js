@@ -898,7 +898,7 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
     ${renderItemBadgeHtml(it)}
     <input data-pwf="${kind}:${it.id}:name" type="text" value="${esc(it.name)}" ${colStyle} placeholder="Name ${isAug?'des Augments':'der Kraft'}..." class="inp-line flex-1 min-w-0 ${it.collapsed?'text-sm':'text-base'} font-extrabold"/>
     ${parentBadgeHtml}${viaParentBadgeHtml}</div>`;
-  const stToksInCard=parseStatusTokens(it.effects), uCosts=Array.isArray(it.useCosts)?it.useCosts:(it.useRes&&toInt(it.useAmt,0)>0?[{res:it.useRes,amt:toInt(it.useAmt,0)}]:[]), costSummary=formatPwUseCosts(it), hasUseCost=Boolean(costSummary), canSpendPw=true;
+  const stToksInCard=parseStatusTokens(it.effects), uCosts=Array.isArray(it.useCosts)?it.useCosts:(it.useRes&&toInt(it.useAmt,0)>0?[{res:it.useRes,amt:toInt(it.useAmt,0)}]:[]), costSummary=formatPwUseCosts(it), hasUseCost=Boolean(costSummary), canSpendPw=!it.hideSpendBtn;
   const isRestAct=isRestActionItem(it), isPureRest=isPureRestActionItem(it), raInfo=isRestAct?ensureRestActions(S):null;
   const cardM=opts.M||calcActiveMods();
   const pwRollMeta=it.actionRoll?.enabled?getPowerActionRollMeta(it,cardM,S):null;
@@ -1033,6 +1033,7 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
           </select>
           <button type="button" data-action="toggle-reserve-pw" data-kind="${kind}" data-id="${it.id}" ${!isReserved&&reservableCosts.length===0?'disabled':''} data-tip="${isReserved?'Aktive Reservierung aufheben. Verbrauchte Kosten kommen nicht zurück.':it.reserveOnUse?'Beim Einsetzen werden die Kosten reserviert. Nochmal klicken schaltet das aus.':'Kosten erst beim Einsetzen reservieren, nicht jetzt.'}" class="btn py-1 px-2 text-[11px] shrink-0 ${isReserved||it.reserveOnUse?'bg-amber-500/20 border-amber-400 text-amber-500 dark:text-amber-300 font-black':''}">${isReserved?`🔒 Reserviert (${esc(resTxt)})`:(it.reserveOnUse?'🔒 beim Einsatz':'🔒 Reservieren')}</button>
           <button type="button" data-action="toggle-fx-flag" data-kind="${kind}" data-id="${it.id}" data-flag="fxBurn" data-tip="Ausbrennen: Einsatzkosten kommen bei einer Pause nicht zurück, nur bei erholsamer Rast." class="btn py-1 px-2 text-[11px] shrink-0 ${it.fxBurn?'bg-rose-500/20 border-rose-400 text-rose-500 dark:text-rose-200 font-black':''}">${it.fxBurn?'🔥 Ausbrennen':'Ausbrennen'}</button>
+          <button type="button" data-action="toggle-pw-hide-spend" data-kind="${kind}" data-id="${it.id}" data-tip="Blendet den „⚡ Einsetzen“-Knopf für diese Karte aus (ideal für passive Eigenschaften). Jederzeit individuell pro Kraft oder Augment umschaltbar." class="btn py-1 px-2 text-[11px] shrink-0 ${it.hideSpendBtn?'bdr-acc bg-acc-soft text-acc font-black':''}">${it.hideSpendBtn?'🚫 Passiv (kein Einsetzen)':'⚡ Einsetzen an'}</button>
         </div>
       </div>
     </div>
@@ -1228,7 +1229,7 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
   const viaParentBadgeHtml=viaParentPower?`<span data-tip="Mitangezeigt, weil die übergeordnete Hauptkraft dem Filter entspricht (erfüllt den Filter selbst nicht direkt)" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-amber-500/35 bg-amber-500/10 text-amber-300/85 text-[10px] font-bold shrink-0">↳ gebunden</span>`:'';
   const M=opts.M||calcActiveMods();
   const pwRollMeta=it.actionRoll?.enabled?getPowerActionRollMeta(it,M,S):null;
-  const stToksInCard=parseStatusTokens(it.effects), costSummary=formatPwUseCosts(it), hasUseCost=Boolean(costSummary), canSpendPw=true;
+  const stToksInCard=parseStatusTokens(it.effects), costSummary=formatPwUseCosts(it), hasUseCost=Boolean(costSummary), canSpendPw=!it.hideSpendBtn;
   const isRestAct=isRestActionItem(it), isPureRest=isPureRestActionItem(it), raInfo=isRestAct?ensureRestActions(S):null;
   const reservableCosts=getReservablePwCosts(it), isReserved=Boolean(it.reserved), activeResCosts=(isReserved&&Array.isArray(it.reservedCosts)&&it.reservedCosts.length)?it.reservedCosts:reservableCosts, resTxt=activeResCosts.map(rc=>`${rc.amt} ${getResLabel(rc.res)}`).join(' + ');
   const rollSlot=pwRollSlot(pwRollMeta, kind, it.id, esc(buildPwActionRollTooltip(it, pwRollMeta)));

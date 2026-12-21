@@ -3536,6 +3536,15 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
+    case 'toggle-pw-hide-spend': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id);
+      if(it){
+        it.hideSpendBtn=!it.hideSpendBtn;
+        save(); renderMain();
+        toast(it.hideSpendBtn?'🚫 Einsetzen-Button ausgeblendet (passiv).':'⚡ Einsetzen-Button wieder eingeblendet.');
+      }
+      break;
+    }
     case 'rm-pw-ucost': {
       const it=findPwItem(el.dataset.kind,el.dataset.id), idx=toInt(el.dataset.cidx,-1);
       if(it){
@@ -8840,7 +8849,16 @@ document.addEventListener('change',e=>{
         toast(`„${val}“ gehört zu Hauptaktionsart / Aktionsunterarten und kann nicht als Tag hinzugefügt werden.`);
       }else{
         if(!Array.isArray(it.tags)) it.tags=[];
-        if(!it.tags.some(t=>t.toLowerCase()===val.toLowerCase())) it.tags.push(val);
+        const isNew=!it.tags.some(t=>t.toLowerCase()===val.toLowerCase());
+        if(isNew) it.tags.push(val);
+        if(isNew&&val.toLowerCase()==='eigenschaft'&&!it.hideSpendBtn){
+          const hasCombatArt=getPwMainArts(it).some(a=>['Vollaktion','Hauptaktion','Schnellaktion'].includes(a));
+          const hasCosts=Boolean(formatPwUseCosts(it));
+          if(!hasCombatArt&&!hasCosts&&!it.actionRoll?.enabled){
+            it.hideSpendBtn=true;
+            toast('🚫 Tag „Eigenschaft“ gesetzt – Einsetzen-Button ausgeblendet (jederzeit individuell umschaltbar).');
+          }
+        }
         save(); renderMain();
       }
     }
