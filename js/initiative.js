@@ -1446,33 +1446,32 @@ function renderEntryActionBudgetHtml(e, cid, { compact = false } = {}){
   const histLines = (u.history || []).map(h => `• ${h.label || h.art} (${h.art}${h.accelerated ? ', beschl.' : ''}${h.overdrawn ? ', Override' : ''})`);
   const baseTip = `Runden-Aktionen: ${u.remaining.toFixed(1)} / 1.0 frei (Verbraucht: ${u.used.toFixed(1)})${u.overdrawn ? ` · ⚠️ ${u.overdrawn}× überzogen` : ''}${histLines.length ? '\n' + histLines.join('\n') : ''}`;
   if(compact){
-    const tag = (slot, lbl, used, tip) => {
-      const cls = used
-        ? 'bg-[var(--surf2)] bdr-line t-mut line-through opacity-75'
-        : 'bg-emerald-500/18 border-emerald-500/50 text-emerald-700 dark:text-emerald-200';
+    const tag = (slot, lbl, used, tip, isQuick = false) => {
+      const freeCls = isQuick
+        ? 'bg-sky-500/25 border-sky-500/75 text-sky-900 dark:text-sky-100 shadow-xs'
+        : 'bg-emerald-500/25 border-emerald-500/75 text-emerald-900 dark:text-emerald-100 shadow-xs';
+      const usedCls = 'bg-slate-500/15 dark:bg-black/55 border-dashed border-slate-500/35 text-slate-500 dark:text-slate-400 opacity-35 line-through';
+      const cls = used ? usedCls : freeCls;
       return canEdit
         ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="${slot}" data-tip="${esc(tip)}" class="px-1.5 h-5 rounded text-[9px] font-black border cursor-pointer hover:brightness-110 transition ${cls}">${lbl}</button>`
         : `<span data-tip="${esc(tip)}" class="px-1.5 h-5 rounded text-[9px] font-black border inline-flex items-center ${cls}">${lbl}</span>`;
     };
-    const overBadge = u.overdrawn ? `<span data-tip="${esc(baseTip)}" class="px-1 h-5 rounded text-[9px] font-black bg-amber-500/20 border border-amber-500/55 text-amber-700 dark:text-amber-200 inline-flex items-center">!+${u.overdrawn}</span>` : '';
-    return `<div class="inline-flex items-center gap-0.5 shrink-0">${tag('main', u.fullUsed ? 'V' : 'H', u.mainUsed, `Hauptaktion (0.6)${u.quickAsMain ? ' – durch 2. Schnellaktion belegt' : ''}\n${baseTip}`)}${tag('quick', 'S', u.quickUsed, `Schnellaktion (0.4)\n${baseTip}`)}${overBadge}</div>`;
+    const overBadge = u.overdrawn ? `<span data-tip="${esc(baseTip)}" class="px-1 h-5 rounded text-[9px] font-black bg-amber-500/25 border border-amber-500/75 text-amber-800 dark:text-amber-200 inline-flex items-center">!+${u.overdrawn}</span>` : '';
+    return `<div class="inline-flex items-center gap-0.5 shrink-0">${tag('main', u.fullUsed ? 'V' : 'H', u.mainUsed, `Hauptaktion (0.6)${u.quickAsMain ? ' – durch 2. Schnellaktion belegt' : ''}\n${baseTip}`, false)}${tag('quick', 'S', u.quickUsed, `Schnellaktion (0.4)\n${baseTip}`, true)}${overBadge}</div>`;
   }
+  const usedSlotCls = 'bg-slate-500/15 dark:bg-black/55 border-dashed border-slate-500/35 text-slate-500 dark:text-slate-400 opacity-40 line-through hover:opacity-65';
   const mainCls = u.mainUsed
-    ? (u.fullUsed
-      ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-700 dark:text-indigo-200'
-      : 'bg-[var(--surf2)] bdr-line t-mut')
-    : 'bg-emerald-500/12 border-emerald-500/45 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20';
+    ? usedSlotCls
+    : 'bg-emerald-500/20 border-emerald-500/70 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-500/30 shadow-xs';
   const quickCls = u.quickUsed
-    ? (u.fullUsed
-      ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-700 dark:text-indigo-200'
-      : 'bg-[var(--surf2)] bdr-line t-mut')
-    : 'bg-sky-500/12 border-sky-500/45 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20';
-  const mainLbl = u.fullUsed ? '✓ Vollaktion (1.0)' : (u.mainUsed ? (u.quickAsMain ? '✓ Schnell (als Haupt)' : '✓ Haupt · 0.6') : 'Haupt · 0.6');
-  const quickLbl = u.quickUsed ? '✓ Schnell · 0.4' : 'Schnell · 0.4';
+    ? usedSlotCls
+    : 'bg-sky-500/20 border-sky-500/70 text-sky-900 dark:text-sky-200 hover:bg-sky-500/30 shadow-xs';
+  const mainLbl = u.fullUsed ? '✗ Vollaktion (1.0)' : (u.mainUsed ? (u.quickAsMain ? '✗ Schnell (als Haupt)' : '✗ Haupt · 0.6') : '● Haupt · 0.6');
+  const quickLbl = u.quickUsed ? '✗ Schnell · 0.4' : '● Schnell · 0.4';
   const segWrap = u.fullUsed
     ? (canEdit
-      ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="full" data-tip="${esc('Vollaktion verbraucht (1.0) – klicken zum Freigeben\n' + baseTip)}" class="flex-1 min-w-0 h-6 px-2 rounded-lg border text-[10px] font-extrabold truncate transition cursor-pointer ${mainCls}">${mainLbl}</button>`
-      : `<span data-tip="${esc(baseTip)}" class="flex-1 min-w-0 h-6 px-2 rounded-lg border text-[10px] font-extrabold truncate inline-flex items-center justify-center ${mainCls}">${mainLbl}</span>`)
+      ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="full" data-tip="${esc('Vollaktion verbraucht (1.0) – klicken zum Freigeben\n' + baseTip)}" class="flex-1 min-w-0 h-6 px-2 rounded-lg border text-[10px] font-extrabold truncate transition cursor-pointer ${usedSlotCls}">${mainLbl}</button>`
+      : `<span data-tip="${esc(baseTip)}" class="flex-1 min-w-0 h-6 px-2 rounded-lg border text-[10px] font-extrabold truncate inline-flex items-center justify-center ${usedSlotCls}">${mainLbl}</span>`)
     : `<div class="flex-1 min-w-0 grid gap-1" style="grid-template-columns:6fr 4fr">
         ${canEdit
           ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="main" data-tip="${esc((u.mainUsed ? 'Hauptaktion (0.6) verbraucht – klicken zum Freigeben' : 'Hauptaktion (0.6) frei – klicken zum Verbrauchen') + '\n' + baseTip)}" class="h-6 px-1.5 rounded-lg border text-[10px] font-extrabold truncate transition cursor-pointer ${mainCls}">${mainLbl}</button>`
@@ -1482,10 +1481,10 @@ function renderEntryActionBudgetHtml(e, cid, { compact = false } = {}){
           : `<span data-tip="${esc(baseTip)}" class="h-6 px-1.5 rounded-lg border text-[10px] font-extrabold truncate inline-flex items-center justify-center ${quickCls}">${quickLbl}</span>`}
       </div>`;
   const remCls = u.overdrawn
-    ? 'border-amber-500/55 bg-amber-500/20 text-amber-700 dark:text-amber-200'
+    ? 'border-amber-500/75 bg-amber-500/25 text-amber-800 dark:text-amber-200'
     : u.remaining <= 0
-      ? 'bdr-line bg-[var(--surf2)] t-mut'
-      : 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300';
+      ? 'border-dashed border-slate-500/35 bg-slate-500/15 dark:bg-black/55 text-slate-500 dark:text-slate-400 opacity-50'
+      : 'border-emerald-500/65 bg-emerald-500/20 text-emerald-900 dark:text-emerald-200';
   return `<div class="flex items-center gap-1 pt-1 border-t bdr-line min-w-0">
     ${segWrap}
     ${canEdit && !u.fullUsed ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="full" data-tip="Vollaktion (1.0) direkt als verbraucht markieren" class="h-6 px-1.5 rounded-lg border bdr-line bg-[var(--surf2)] hover:bg-indigo-500/20 hover:border-indigo-500/50 text-[10px] font-black t-mut hover:text-indigo-700 dark:hover:text-indigo-200 shrink-0 cursor-pointer">V</button>` : ''}
