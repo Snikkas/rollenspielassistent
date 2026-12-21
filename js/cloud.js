@@ -4160,6 +4160,7 @@ export function normalizeLibraryPack(raw,origin='repo'){
     category:String(raw.category||'Allgemein').trim()||'Allgemein',
     description:String(raw.description||''),
     isBasisPack:Boolean(raw.isBasisPack||id.toLowerCase()==='basisaktionen'),
+    isGenericPack:Boolean(raw.isGenericPack||id.toLowerCase()==='generische_augmente'),
     updatedAt:String(raw.updatedAt||''),
     sections,
     powers,
@@ -4214,6 +4215,7 @@ export function getAllLibraryPacks(){
   const merged=new Map();
   const repoKeyByName=new Map();
   let repoBasisKey='';
+  let repoGenericKey='';
   (PWLIB.repoPacks||[]).forEach(p=>{
     const norm=normalizeLibraryPack(p,'repo');
     if(!norm) return;
@@ -4221,12 +4223,16 @@ export function getAllLibraryPacks(){
     const nk=normLibPackName(norm.name);
     if(nk&&!repoKeyByName.has(nk)) repoKeyByName.set(nk,norm.id);
     if(norm.isBasisPack&&!repoBasisKey) repoBasisKey=norm.id;
+    if(norm.isGenericPack&&!repoGenericKey) repoGenericKey=norm.id;
   });
   (PWLIB.cloudPacks||[]).forEach(p=>{
     const norm=normalizeLibraryPack(p,'cloud');
     if(!norm) return;
+    // Ignoriere veraltete einzelne aug_basis_* Cloud-Pakete, da Basis-Augmente konsolidiert in basisaktionen liegen
+    if(/^aug_basis_/i.test(norm.id) && repoBasisKey) return;
     let targetKey=merged.has(norm.id)?norm.id:'';
     if(!targetKey&&norm.isBasisPack&&repoBasisKey) targetKey=repoBasisKey;
+    if(!targetKey&&norm.isGenericPack&&repoGenericKey) targetKey=repoGenericKey;
     if(!targetKey){
       const nk=normLibPackName(norm.name);
       if(nk&&repoKeyByName.has(nk)) targetKey=repoKeyByName.get(nk);
@@ -4244,11 +4250,7 @@ export function getAllLibraryPacks(){
   return [...merged.values()];
 }
 export function canPublishPowerLibrary(){
-  if(CLOUD.isAdmin) return true;
-  const u=String(CLOUD.currentUser||'').trim().toLowerCase();
-  if(!u) return false;
-  if(isGlobalGM(u)) return true;
-  return getCampaigns().some(c=>c&&c.id!=='default'&&Array.isArray(c.gmUsers)&&c.gmUsers.some(x=>String(x||'').trim().toLowerCase()===u));
+  return Boolean(CLOUD.isAdmin);
 }
 export async function fetchPowerLibrary(force=false){
   if(PWLIB.loaded&&!force) return getAllLibraryPacks();
@@ -4312,7 +4314,7 @@ export async function fetchPowerLibrary(force=false){
 }
 export async function publishPackToCloudLibrary(pack){
   if(!canPublishPowerLibrary()){
-    toast('🔒 Nur Admin oder Spielleiter können Pakete in der Server-Bibliothek veröffentlichen.');
+    toast('🔒 Nur der Admin kann Pakete in der Server-Bibliothek bearbeiten oder veröffentlichen.');
     return false;
   }
   if(!pack||typeof pack!=='object'){
@@ -5400,7 +5402,8 @@ export async function fetchAndSyncBasisPowers(mode='skipExisting',opts={}){
       return null;
     }
     if(silent&&(CLOUD.viewingRemote||S.charId!==targetCharId)) return null;
-    const res=importPowerPackIntoSheet(basisPack,{dedupeMode:mode,silent});
+    const basisPowersOnly={...basisPack, augments:[]};
+    const res=importPowerPackIntoSheet(basisPowersOnly,{dedupeMode:mode,silent});
     let removedObsolete=0, keptObsolete=0;
     if(mode==='updateExisting'&&Array.isArray(S.powers)){
       const activeTids=new Set();

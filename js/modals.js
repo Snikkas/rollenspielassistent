@@ -1,5 +1,5 @@
 import {
-  ATTRS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, STATUS_DUR_TYPES, CUSTOM_STATUS_TEMPLATES, SYSTEM_ICON_DEFS, SEC_META, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
+  ATTRS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, STATUS_DUR_TYPES, CUSTOM_STATUS_TEMPLATES, SYSTEM_ICON_DEFS, SEC_META, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, simpleHash, safeStorageSet, renderItemBadgeHtml, ITEM_BADGE_ICONS
@@ -874,6 +874,9 @@ export function formatPwLibImportToast(res,label=''){
   if(res.skipped) parts.push(`${res.skipped} übersprungen`);
   const pfx=label?`📥 „${label}“: `:'📥 Import: ';
   const extras=[];
+  if(res.addedGenericAug){
+    extras.push(`🧩 ${res.addedGenericAug} Generisch als frei importiert (im Kräfte-Reiter einer Kraft zuordnen)`);
+  }
   const dupNames=Array.isArray(res.duplicateNames)?res.duplicateNames:[];
   if(dupNames.length){
     const dupList=dupNames.slice(0,5).map(n=>`„${n}“`).join(', ')+(dupNames.length>5?` (+${dupNames.length-5} weitere)`:'');
@@ -892,6 +895,11 @@ export function clearPwLibSelection(){
   PWLIB.selSecIds={};
   PWLIB.selPwIds={};
   PWLIB.selAugIds={};
+}
+export function countPwLibSelectedTotal(){
+  return Object.values(PWLIB.selSecIds||{}).filter(Boolean).length
+    + Object.values(PWLIB.selPwIds||{}).filter(Boolean).length
+    + Object.values(PWLIB.selAugIds||{}).filter(Boolean).length;
 }
 export function renderPwLibImportOptsHtml(){
   const flatSecs=getPwSecOptionsFlat();
@@ -925,13 +933,23 @@ export function refreshPwLibListDOM(){
     const prev=scrollMap.get(el.dataset.pwlibScroll);
     if(prev!==undefined) el.scrollTop=prev;
   });
+  const footCnt=$('pwlibSelFootBtn');
+  if(footCnt){
+    const tot=countPwLibSelectedTotal();
+    footCnt.disabled=tot===0;
+    footCnt.textContent=tot?`📥 Auswahl importieren (${tot})`:'📥 Auswahl importieren';
+  }
+  const clearBtn=$('pwlibSelClearBtn');
+  if(clearBtn){
+    clearBtn.classList.toggle('hidden',countPwLibSelectedTotal()===0);
+  }
 }
+
 export function renderPwLibPackListHtml(){
   const allPacks=getAllLibraryPacks();
+  const curTab=PWLIB.tab==='server'?'basis':(PWLIB.tab||'basis');
   const q=String(PWLIB.search||'').trim().toLowerCase();
-  const fCat=String(PWLIB.filterCat||'').trim();
   const fTier=String(PWLIB.filterTier||'').trim();
-  const openCats=PWLIB.openCats||(PWLIB.openCats={});
   const openPacks=PWLIB.openPacks||(PWLIB.openPacks={});
   const openAugFolders=PWLIB.openAugFolders||(PWLIB.openAugFolders={});
   const isNodeOpen=(map,key,autoOpen)=>Object.prototype.hasOwnProperty.call(map,key)?Boolean(map[key]):Boolean(autoOpen);
@@ -939,251 +957,200 @@ export function renderPwLibPackListHtml(){
   const itemMatchesTier=it=>!fTier||itemTierKey(it)===fTier;
   const itemMatchesQuery=it=>{
     if(!q) return true;
-    const hay=[it?.name,...getPwMainArts(it),it?.req,...(Array.isArray(it?.actionSubs)?it.actionSubs:[]),...(Array.isArray(it?.tags)?it.tags:[]),...(Array.isArray(it?.subcats)?it.subcats:[]),stripHtml(it?.desc||''),stripHtml(it?.effects||'')].join(' ').toLowerCase();
+    const hay=[it?.name,it?.genericGroup,it?.genericCond,...getPwMainArts(it),it?.req,...(Array.isArray(it?.actionSubs)?it.actionSubs:[]),...(Array.isArray(it?.tags)?it.tags:[]),stripHtml(it?.desc||''),stripHtml(it?.effects||''),stripHtml(it?.notes||'')].join(' ').toLowerCase();
     return hay.includes(q);
   };
-  const suggCache=new Map();
-  const getSuggFor=(pw,pk)=>{
-    const k=`${pk.id}::${String(pw.id||'')}`;
-    if(!suggCache.has(k)) suggCache.set(k,getSuggestedAugmentsForPower(pw,pk,allPacks));
-    return suggCache.get(k);
-  };
-  const calcPackHits=pk=>{
-    const pws=Array.isArray(pk.powers)?pk.powers:[];
-    const augs=Array.isArray(pk.augments)?pk.augments:[];
-    const secs=Array.isArray(pk.sections)?pk.sections:[];
-    const metaHit=q?[pk.name,pk.category,pk.description].join(' ').toLowerCase().includes(q):false;
-    const secHit=q?secs.some(s=>String(s?.name||'').toLowerCase().includes(q)):false;
-    const matchedPws=pws.filter(p=>itemMatchesTier(p)&&itemMatchesQuery(p));
-    const matchedOwnAugs=augs.filter(a=>itemMatchesTier(a)&&itemMatchesQuery(a));
-    const crossAugMatchedIds=new Set();
-    if(q){
-      pws.forEach(p=>{
-        getSuggFor(p,pk).forEach(entry=>{
-          if(entry.isCrossPack&&itemMatchesTier(entry.aug)&&itemMatchesQuery(entry.aug)){
-            crossAugMatchedIds.add(String(entry.aug.id||''));
-          }
-        });
-      });
-    }
-    const itemHitCount=q?(matchedPws.length+matchedOwnAugs.length+crossAugMatchedIds.size):0;
-    const anyHit=!q||(metaHit||secHit||itemHitCount>0);
-    return {metaHit,secHit,itemHitCount,anyHit,hasDirectItemHit:itemHitCount>0};
-  };
-  const filteredPacks=allPacks.filter(pk=>{
-    if(fCat&&String(pk.category||'Allgemein')!==fCat) return false;
-    const pws=Array.isArray(pk.powers)?pk.powers:[];
-    const augs=Array.isArray(pk.augments)?pk.augments:[];
-    if(fTier){
-      const tierMatchOwn=pws.some(itemMatchesTier)||augs.some(itemMatchesTier);
-      const tierMatchCross=pws.some(p=>getSuggFor(p,pk).some(e=>itemMatchesTier(e.aug)));
-      if(!tierMatchOwn&&!tierMatchCross) return false;
-    }
-    if(q){
-      if(!calcPackHits(pk).anyHit) return false;
-    }
-    return true;
-  });
+
   if(PWLIB.loading&&!allPacks.length){
-    return `<div class="subcard py-8 text-center text-xs t-mut">⏳ Lade Kräfte-Bibliothek vom Server...</div>`;
+    return `<div class="subcard py-10 text-center text-xs t-mut">⏳ Lade Kräfte-Bibliothek vom Server…</div>`;
   }
-  if(!filteredPacks.length){
-    return `<div class="subcard border-dashed py-7 text-center space-y-2 text-xs t-mut">
-      <div class="font-extrabold text-sm text-acc">${allPacks.length?'Keine Pakete für diesen Filter gefunden.':'Noch keine Pakete in der Server-Bibliothek gefunden.'}</div>
-      <div>${allPacks.length?'Passe Suchbegriff, Kategorie oder Stufe an.':'Klicke oben auf „🔄 Neu laden“ oder importiere eine lokale .json-Datei im zweiten Reiter.'}</div>
+
+  const renderItemPreviewHtml=(it,isGeneric)=>{
+    const reqTxt=String(it?.req||'').trim();
+    const descHtml=String(it?.desc||'').trim();
+    const effHtml=String(it?.effects||'').trim();
+    const notesHtml=String(it?.notes||'').trim();
+    const condTxt=String(it?.genericCond||'').trim();
+    return `<div class="mt-2 pt-2 border-t bdr-line space-y-1.5 text-xs leading-relaxed">
+      ${isGeneric&&condTxt?`<div class="text-[11px] font-bold text-acc">🔗 Gilt für: <span class="font-normal">${esc(condTxt)}</span></div>`:''}
+      ${reqTxt&&reqTxt!=='-'?`<div class="text-[11px]"><span class="font-extrabold t-mut uppercase text-[10px]">Voraussetzungen:</span> ${esc(reqTxt)}</div>`:''}
+      ${descHtml?`<div class="t-mut italic">${descHtml}</div>`:''}
+      ${effHtml?`<div class="p-2 rounded-lg border bdr-line bg-black/15"><div class="text-[10px] font-extrabold t-mut uppercase tracking-wider mb-0.5">Effekte</div><div>${effHtml}</div></div>`:''}
+      ${notesHtml?`<div class="text-[11px] t-mut"><span class="font-extrabold uppercase text-[10px]">Zusatzinfos:</span> ${notesHtml}</div>`:''}
     </div>`;
-  }
+  };
 
-  const catGroups=new Map();
-  filteredPacks.forEach(pk=>{
-    const cat=String(pk.category||'Allgemein').trim()||'Allgemein';
-    if(!catGroups.has(cat)) catGroups.set(cat,[]);
-    catGroups.get(cat).push(pk);
-  });
-
-  const renderPackCard=pk=>{
-    const secs=Array.isArray(pk.sections)?pk.sections:[];
-    const pws=Array.isArray(pk.powers)?pk.powers:[];
-    const augs=Array.isArray(pk.augments)?pk.augments:[];
-    const hits=calcPackHits(pk);
-    const isPackOpen=isNodeOpen(openPacks,pk.id,Boolean(q&&hits.hasDirectItemHit));
-    const originBadge=pk._origin==='cloud'
-      ?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-indigo-500/20 text-indigo-300 border border-indigo-400/45 shrink-0">☁️ Cloud</span>`
-      :`<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-emerald-500/15 text-emerald-300 border border-emerald-400/40 shrink-0">📁 Repo</span>`;
-    const secIds=new Set(secs.map(s=>String(s.id||'')));
-    const pwIds=new Set(pws.map(p=>String(p.id||'')));
-    const validAugIdsForPack=new Set(augs.map(a=>String(a.id||'')).filter(Boolean));
-    pws.forEach(p=>{
-      getSuggFor(p,pk).forEach(entry=>{
-        const aid=String(entry.aug?.id||'');
-        if(aid) validAugIdsForPack.add(aid);
-      });
-    });
-    const selSecCnt=Object.keys(PWLIB.selSecIds||{}).filter(k=>PWLIB.selSecIds[k]&&secIds.has(k)).length;
-    const selPwCnt=Object.keys(PWLIB.selPwIds||{}).filter(k=>PWLIB.selPwIds[k]&&pwIds.has(k)).length;
-    const selAugCnt=Object.keys(PWLIB.selAugIds||{}).filter(k=>PWLIB.selAugIds[k]&&validAugIdsForPack.has(k)).length;
-    const selTotal=selSecCnt+selPwCnt+selAugCnt;
-    let detailHtml='';
-    if(isPackOpen){
-      const renderItemRow=(it,isAug,indent=false,extraBadge='')=>{
-        if(fTier&&!itemMatchesTier(it)) return '';
-        const id=String(it.id||'');
-        const checked=Boolean(isAug?PWLIB.selAugIds?.[id]:PWLIB.selPwIds?.[id]);
-        const tKey=itemTierKey(it), tInfo=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
-        const c=calcPwCost(it);
-        const uCostTxt=formatPwUseCosts(it);
-        const prevTxt=stripHtml(it.desc||it.effects||'').replace(/\s+/g,' ').trim();
-        const isQueryHit=Boolean(q&&itemMatchesQuery(it));
-        const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
-        return `<button type="button" data-action="pwlib-toggle-sel" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" class="w-full text-left p-2 rounded-lg border transition-colors flex flex-wrap items-start justify-between gap-2 min-w-0 ${checked?'bdr-acc bg-acc-soft/25':'bdr-line bg-black/20 hover:border-sky-400/45'} ${indent?'border-amber-500/40':''} ${isQueryHit?'ring-1 ring-amber-400/50':''}">
-          <div class="flex items-start gap-2 min-w-0 flex-1">
-            <span class="text-sm leading-none mt-0.5 shrink-0 ${checked?'text-acc':'t-mut'}">${checked?'☑':'☐'}</span>
-            <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                ${isAug?`<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/40 shrink-0">${indent?'↳ Augment':'Augment'}</span>`:''}
-                <span class="font-extrabold text-xs break-words">${esc(it.name||(isAug?'Unbenanntes Augment':'Unbenannte Kraft'))}</span>
-                ${(()=>{const mArts=getPwMainArts(it);return mArts.length?`<span class="text-[10px] t-mut">• ${esc(mArts.join(', '))}</span>`:'';})()}
-                ${itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="px-1.5 py-0.2 rounded text-[10px] font-bold border border-indigo-400/55 bg-indigo-500/15 text-indigo-700 dark:text-indigo-200 shrink-0 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('')}
-                ${extraBadge}
-              </div>
-              ${prevTxt?`<div class="text-[11px] t-mut truncate mt-0.5">${esc(prevTxt.slice(0,110))}${prevTxt.length>110?'…':''}</div>`:''}
-            </div>
-          </div>
-          <div class="flex flex-wrap items-center gap-1 shrink-0 tabular">
-            <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${tBadgeCls}">${esc(tInfo.l)} (${c.sp} SP${c.msp?`+${c.msp}M`:''})</span>
-            ${uCostTxt?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold text-acc bg-acc-soft/30 border bdr-acc">⚡ ${esc(uCostTxt)}</span>`:''}
-          </div>
-        </button>`;
-      };
-      const renderPowerWithAugs=p=>{
-        const pid=String(p.id||'');
-        const allSugg=getSuggFor(p,pk);
-        const tierSugg=allSugg.filter(e=>itemMatchesTier(e.aug));
-        const matchingSugg=q?tierSugg.filter(e=>itemMatchesQuery(e.aug)):tierSugg;
-        const pMatchesQ=!q||hits.metaHit||hits.secHit||itemMatchesQuery(p);
-        const showPower=(!fTier||itemMatchesTier(p))&&(pMatchesQ||matchingSugg.length>0);
-        const showAugList=q&&!pMatchesQ?matchingSugg:tierSugg;
-        if(!showPower&&!showAugList.length) return '';
-        const pRow=showPower?renderItemRow(p,false,false):'';
-        let augFolderHtml='';
-        if(showAugList.length){
-          const fkey=`${pk.id}::${pid}`;
-          const augIds=showAugList.map(e=>String(e.aug.id||'')).filter(Boolean);
-          const selInFolder=augIds.filter(id=>Boolean(PWLIB.selAugIds?.[id])).length;
-          const allInFolderSel=augIds.length>0&&selInFolder===augIds.length;
-          const qAugHits=q?showAugList.filter(e=>itemMatchesQuery(e.aug)).length:0;
-          const isFolderOpen=isNodeOpen(openAugFolders,fkey,Boolean(q&&qAugHits>0));
-          augFolderHtml=`<div class="ml-3 sm:ml-6 pl-2.5 border-l-2 border-amber-500/45 space-y-1.5">
-            <div class="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 py-1.5 min-w-0">
-              <button type="button" data-action="pwlib-toggle-aug-folder" data-fkey="${esc(fkey)}" data-open="${isFolderOpen?'1':'0'}" class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 text-left text-xs font-extrabold text-amber-300 cursor-pointer">
-                <span class="w-4 text-center shrink-0">${isFolderOpen?'▾':'▸'}</span>
-                <span>📁 Vorgeschlagene Augmente (${showAugList.length})</span>
-                ${selInFolder?`<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-acc-soft text-acc border bdr-acc tabular">${selInFolder}/${showAugList.length} gewählt</span>`:''}
-                ${q&&qAugHits?`<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500/25 text-amber-200 border border-amber-400/50 tabular">🎯 ${qAugHits} Treffer</span>`:''}
-              </button>
-              <button type="button" data-action="pwlib-toggle-aug-folder-all" data-pack="${esc(pk.id)}" data-power="${esc(pid)}" data-tip="${allInFolderSel?'Alle Augmente in diesem Ordner abwählen':'Alle Augmente in diesem Ordner explizit anhaken'}" class="btn py-0.5 px-2 text-[10px] shrink-0 border-amber-400/45 text-amber-200">${allInFolderSel?'Alle abwählen':'Alle wählen'}</button>
-            </div>
-            ${isFolderOpen?`<div class="space-y-1.5 pt-0.5">${showAugList.map(e=>renderItemRow(e.aug,true,true,e.isCrossPack?`<span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-black/30 border bdr-line t-mut shrink-0">${esc(e.sourcePack?.name||'Augment-Paket')}</span>`:'')).filter(Boolean).join('')}</div>`:''}
-          </div>`;
-        }
-        if(!pRow&&!augFolderHtml) return '';
-        return `<div class="space-y-1.5">${pRow}${augFolderHtml}</div>`;
-      };
-      const visitedSec=new Set();
-      const renderPackSec=(sec,depth=0)=>{
-        const sid=String(sec.id||'');
-        if(!sid||visitedSec.has(sid)) return '';
-        visitedSec.add(sid);
-        const secPws=pws.filter(p=>String(p.sectionId||'')===sid);
-        const secFreeAugs=augs.filter(a=>(!a.parentPowerId||!pwIds.has(String(a.parentPowerId)))&&String(a.sectionId||'')===sid).filter(a=>(!fTier||itemMatchesTier(a))&&(!q||hits.metaHit||hits.secHit||itemMatchesQuery(a)));
-        const childSecs=secs.filter(s=>String(s.parentSectionId||'')===sid);
-        const pwHtml=secPws.map(renderPowerWithAugs).filter(Boolean).join('');
-        const freeAugHtml=secFreeAugs.map(a=>renderItemRow(a,true,false)).filter(Boolean).join('');
-        const childHtml=childSecs.map(cs=>renderPackSec(cs,depth+1)).filter(Boolean).join('');
-        if((fTier||q)&&!pwHtml&&!freeAugHtml&&!childHtml) return '';
-        const secChecked=Boolean(PWLIB.selSecIds?.[sid]);
-        const rawSecFreeAugCnt=augs.filter(a=>(!a.parentPowerId||!pwIds.has(String(a.parentPowerId)))&&String(a.sectionId||'')===sid).length;
-        const secCountLbl=secPws.length&&rawSecFreeAugCnt?`${secPws.length} ${secPws.length===1?'Kraft':'Kräfte'} • ${rawSecFreeAugCnt} Augm.`:(!secPws.length&&rawSecFreeAugCnt?`${rawSecFreeAugCnt} ${rawSecFreeAugCnt===1?'Augment':'Augmente'}`:`${secPws.length} ${secPws.length===1?'Kraft':'Kräfte'}`);
-        return `<div class="subcard p-2.5 space-y-2 border bdr-acc/60 ${depth>0?'bg-black/20':''} min-w-0">
-          <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-            <button type="button" data-action="pwlib-toggle-sel" data-kind="section" data-pack="${esc(pk.id)}" data-id="${esc(sid)}" class="flex items-center gap-2 min-w-0 flex-1 text-left">
-              <span class="text-sm leading-none shrink-0 ${secChecked?'text-acc':'t-mut'}">${secChecked?'☑':'☐'}</span>
-              <span class="font-extrabold text-xs sm:text-sm truncate">${depth>0?'↳ ':''}📁 ${esc(sec.name||'Sektion')}</span>
-              <span class="pill cursor-default text-[10px] py-0.5 px-1.5 tabular shrink-0">${secCountLbl}</span>
-            </button>
-            <button type="button" data-action="pwlib-import-sec" data-pack="${esc(pk.id)}" data-sec="${esc(sid)}" data-tip="Diese Sektion inkl. Untersektionen, Kräften &amp; Augmenten importieren" class="btn bg-acc-soft bdr-acc text-acc py-1 px-2.5 text-[11px] shrink-0">📥 Ganze Sektion</button>
-          </div>
-          ${pwHtml?`<div class="space-y-1.5">${pwHtml}</div>`:''}
-          ${freeAugHtml?`<div class="space-y-1.5">${freeAugHtml}</div>`:''}
-          ${childHtml?`<div class="pl-2.5 sm:pl-4 border-l-2 bdr-acc space-y-2 pt-1">${childHtml}</div>`:''}
-        </div>`;
-      };
-      const rootPackSecs=secs.filter(s=>!s.parentSectionId||!secIds.has(String(s.parentSectionId)));
-      const secsHtml=rootPackSecs.map(s=>renderPackSec(s,0)).filter(Boolean).join('');
-      const loosePws=pws.filter(p=>!p.sectionId||!secIds.has(String(p.sectionId)));
-      const loosePwsHtml=loosePws.map(renderPowerWithAugs).filter(Boolean).join('');
-      const looseAugs=augs.filter(a=>(!a.parentPowerId||!pwIds.has(String(a.parentPowerId)))&&(!a.sectionId||!secIds.has(String(a.sectionId)))).filter(a=>!q||hits.metaHit||itemMatchesQuery(a));
-      const looseAugsHtml=looseAugs.map(a=>renderItemRow(a,true,false)).filter(Boolean).join('');
-      detailHtml=`<div class="pt-2.5 border-t bdr-line space-y-3 min-w-0">
-        ${renderPwLibImportOptsHtml()}
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <button type="button" data-action="pwlib-import-pack" data-id="${esc(pk.id)}" class="btn btn-pri py-1.5 px-3 text-xs">📥 Komplettes Paket importieren</button>
-          <button type="button" data-action="pwlib-import-selected" data-id="${esc(pk.id)}" ${selTotal===0?'disabled':''} class="btn btn-ok py-1.5 px-3 text-xs">📥 Auswahl importieren${selTotal?` (${selTotal})`:''}</button>
-        </div>
-        <div data-pwlib-scroll="pk_${esc(pk.id)}" class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
-          ${secsHtml}
-          ${loosePwsHtml?`<div class="space-y-1.5">${secs.length?`<div class="text-[11px] font-extrabold t-mut px-1">Kräfte ohne Sektion (${loosePws.length})</div>`:''}${loosePwsHtml}</div>`:''}
-          ${looseAugsHtml?`<div class="space-y-1.5">${pws.length?`<div class="text-[11px] font-extrabold text-amber-400 px-1">Weitere Augmente (${looseAugs.length})</div>`:`<div class="text-[11px] font-extrabold text-amber-400 px-1">Augmente (${looseAugs.length})</div>`}${looseAugsHtml}</div>`:''}
-          ${!secsHtml&&!loosePwsHtml&&!looseAugsHtml?`<div class="text-xs t-mut text-center py-4">Keine Einträge in diesem Paket für die gewählte Suche/Stufe.</div>`:''}
-        </div>
-      </div>`;
-    }
-    return `<div class="subcard p-2.5 sm:p-3 space-y-2 min-w-0 transition-colors ${isPackOpen?'border-2 bdr-acc bg-acc-soft/10':'hover:border-sky-400/45'}">
-      <div role="button" tabindex="0" data-action="pwlib-select-pack" data-id="${esc(pk.id)}" data-open="${isPackOpen?'1':'0'}" class="flex flex-wrap items-start justify-between gap-2 cursor-pointer select-none min-w-0">
-        <div class="flex items-start gap-2 min-w-0 flex-1">
-          <span class="btn w-6 h-6 p-0 text-xs font-black shrink-0 mt-0.5">${isPackOpen?'▾':'▸'}</span>
+  const renderItemRow=(it,pk,isAug,{ indent=false, isGeneric=false }={})=>{
+    if(fTier&&!itemMatchesTier(it)) return '';
+    const id=String(it.id||'');
+    const prevKey=`${pk.id}::${id}`;
+    const isPrevOpen=PWLIB.previewId===prevKey;
+    const checked=Boolean(isAug?PWLIB.selAugIds?.[id]:PWLIB.selPwIds?.[id]);
+    const tKey=itemTierKey(it), tInfo=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
+    const c=calcPwCost(it);
+    const uCostTxt=formatPwUseCosts(it);
+    const prevTxt=stripHtml(it.desc||it.effects||'').replace(/\s+/g,' ').trim();
+    const isQueryHit=Boolean(q&&itemMatchesQuery(it));
+    const mArts=getPwMainArts(it);
+    const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
+    const spLabel=tKey==='basisaktion'&&c.sp===0?'Basis':`${c.sp} SP${c.msp?` + ${c.msp}M`:''}`;
+    return `<div class="rounded-xl border transition-colors p-2.5 min-w-0 ${checked?'bdr-acc bg-acc-soft/20':'bdr-line bg-[var(--surf2)]/65 hover:border-sky-400/45'} ${indent?'border-l-2 border-l-amber-400/60':''} ${isQueryHit?'ring-1 ring-amber-400/45':''}">
+      <div class="flex flex-wrap items-start justify-between gap-2 min-w-0">
+        <button type="button" data-action="pwlib-toggle-sel" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" class="flex items-start gap-2.5 min-w-0 flex-1 text-left cursor-pointer">
+          <span class="w-5 h-5 rounded-md border flex items-center justify-center text-xs font-black shrink-0 mt-0.5 transition-colors ${checked?'bg-[var(--acc)] text-slate-950 border-transparent':'bdr-line bg-black/20 t-mut'}">${checked?'✓':''}</span>
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-              <span class="font-black text-xs sm:text-sm break-words">${esc(pk.name)}</span>
-              ${originBadge}
-              ${pk.isBasisPack?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/45 shrink-0">⭐ Basisaktionen</span>`:''}
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/25 border bdr-line t-mut shrink-0">${esc(pk.category||'Allgemein')}</span>
-              ${selTotal?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-acc-soft text-acc border bdr-acc shrink-0 tabular">${selTotal} gewählt</span>`:''}
-              ${q&&hits.itemHitCount?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/50 shrink-0 tabular">🎯 ${hits.itemHitCount} Treffer</span>`:''}
+              <span class="font-extrabold text-xs sm:text-[13px] break-words">${esc(it.name||(isAug?'Unbenanntes Augment':'Unbenannte Kraft'))}</span>
+              ${mArts.map(a=>`<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-black/20 border bdr-line t-mut shrink-0">${esc(a)}</span>`).join('')}
+              ${itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="px-1.5 py-0.2 rounded text-[10px] font-bold border border-indigo-400/50 bg-indigo-500/12 text-indigo-300 shrink-0 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('')}
+              ${isGeneric&&it.allowDuplicate?`<span data-tip="Dieses Augment kann mehrfach für dieselbe Kraft erworben werden" class="px-1.5 py-0.2 rounded text-[10px] font-extrabold border border-cyan-400/50 bg-cyan-500/12 text-cyan-300 shrink-0">∞ Mehrfach</span>`:''}
             </div>
-            ${pk.description?`<p class="text-[11px] t-mut mt-0.5 break-words">${esc(pk.description)}</p>`:''}
+            ${!isPrevOpen&&prevTxt?`<div class="text-[11px] t-mut line-clamp-1 mt-0.5">${esc(prevTxt.slice(0,130))}${prevTxt.length>130?'…':''}</div>`:''}
           </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5 shrink-0 tabular">
-          <span class="pill cursor-default text-[10px] py-0.5 px-2">${pws.length} ${pws.length===1?'Kraft':'Kräfte'} • ${augs.length} Augm.</span>
-          ${pk.updatedAt?`<span class="text-[10px] t-mut hidden sm:inline">${esc(pk.updatedAt)}</span>`:''}
+        </button>
+        <div class="flex items-center gap-1 shrink-0 tabular">
+          <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border ${tBadgeCls}" data-tip="${esc(tInfo.l)}">${esc(spLabel)}</span>
+          ${uCostTxt?`<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold text-acc bg-acc-soft/30 border bdr-acc">⚡ ${esc(uCostTxt)}</span>`:''}
+          <button type="button" data-action="pwlib-toggle-preview" data-key="${esc(prevKey)}" data-tip="${isPrevOpen?'Details ausblenden':'Vollständige Regeln anzeigen'}" class="btn h-6 w-6 p-0 text-[11px] ${isPrevOpen?'btn-pri':''}">${isPrevOpen?'▾':'ⓘ'}</button>
+          <button type="button" data-action="pwlib-quick-import" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" data-tip="Direkt in den Charakterbogen importieren" class="btn h-6 px-2 text-[10px] font-black bg-acc-soft bdr-acc text-acc">+ Import</button>
         </div>
       </div>
-      ${detailHtml}
+      ${isPrevOpen?renderItemPreviewHtml(it,isGeneric):''}
     </div>`;
   };
 
-  return Array.from(catGroups.entries()).map(([cat,catPacks])=>{
-    const catPwCnt=catPacks.reduce((s,p)=>s+(Array.isArray(p.powers)?p.powers.length:0),0);
-    const catAugCnt=catPacks.reduce((s,p)=>s+(Array.isArray(p.augments)?p.augments.length:0),0);
-    const catHitCnt=q?catPacks.reduce((s,p)=>s+calcPackHits(p).itemHitCount,0):0;
-    const isCatOpen=isNodeOpen(openCats,cat,Boolean(q||fCat));
-    return `<div class="rounded-xl border bdr-line bg-black/15 p-2 sm:p-2.5 space-y-2 min-w-0">
-      <div role="button" tabindex="0" data-action="pwlib-toggle-cat" data-cat="${esc(cat)}" data-open="${isCatOpen?'1':'0'}" class="flex flex-wrap items-center justify-between gap-2 cursor-pointer select-none min-w-0 px-1 py-0.5 rounded-lg hover:bg-white/5 transition-colors">
-        <div class="flex items-center gap-2 min-w-0 flex-1">
-          <span class="btn w-6 h-6 p-0 text-xs font-black shrink-0">${isCatOpen?'▾':'▸'}</span>
-          <span class="font-black text-xs sm:text-sm text-acc truncate">📂 ${esc(cat)}</span>
-          <span class="text-[11px] t-mut tabular shrink-0">(${catPacks.length} ${catPacks.length===1?'Paket':'Pakete'})</span>
-          ${q&&catHitCnt?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/50 shrink-0 tabular">🎯 ${catHitCnt} Treffer</span>`:''}
+  const renderPowerBlock=(p,pk)=>{
+    const pid=String(p.id||'');
+    const ownAugs=(pk.augments||[]).filter(a=>a&&!a.isGeneric&&String(a.parentPowerId||'')===pid);
+    const tierAugs=ownAugs.filter(itemMatchesTier);
+    const qAugs=q?tierAugs.filter(itemMatchesQuery):tierAugs;
+    const pMatchesQ=!q||itemMatchesQuery(p);
+    const showP=(!fTier||itemMatchesTier(p))&&(pMatchesQ||qAugs.length>0);
+    const showAugs=q&&!pMatchesQ?qAugs:tierAugs;
+    if(!showP&&!showAugs.length) return '';
+    const fkey=`${pk.id}::${pid}`;
+    const augIds=showAugs.map(a=>String(a.id||'')).filter(Boolean);
+    const selInAugs=augIds.filter(id=>Boolean(PWLIB.selAugIds?.[id])).length;
+    const allAugsSel=augIds.length>0&&selInAugs===augIds.length;
+    const isAugOpen=isNodeOpen(openAugFolders,fkey,Boolean(q&&qAugs.length>0));
+    const pRow=showP?renderItemRow(p,pk,false):'';
+    const augBlock=showAugs.length?`<div class="ml-3 sm:ml-5 pl-2.5 border-l-2 bdr-line space-y-1.5">
+      <div class="flex items-center justify-between gap-1.5 py-0.5">
+        <button type="button" data-action="pwlib-toggle-aug-folder" data-fkey="${esc(fkey)}" data-open="${isAugOpen?'1':'0'}" class="inline-flex items-center gap-1.5 text-[11px] font-extrabold t-mut hover:text-[var(--txt)] cursor-pointer">
+          <span class="w-3.5 text-center">${isAugOpen?'▾':'▸'}</span>
+          <span>🧩 ${showAugs.length} ${showAugs.length===1?'Augment':'Augmente'}</span>
+          ${selInAugs?`<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-acc-soft text-acc border bdr-acc tabular">${selInAugs}/${showAugs.length}</span>`:''}
+        </button>
+        ${isAugOpen?`<button type="button" data-action="pwlib-toggle-aug-folder-all" data-pack="${esc(pk.id)}" data-power="${esc(pid)}" class="text-[10px] font-extrabold text-acc hover:underline cursor-pointer">${allAugsSel?'Alle abwählen':'Alle wählen'}</button>`:''}
+      </div>
+      ${isAugOpen?`<div class="space-y-1.5">${showAugs.map(a=>renderItemRow(a,pk,true,{indent:true})).filter(Boolean).join('')}</div>`:''}
+    </div>`:'';
+    return `<div class="space-y-1.5">${pRow}${augBlock}</div>`;
+  };
+
+  if(curTab==='basis'){
+    const basisPack=allPacks.find(p=>p.isBasisPack||p.id==='basisaktionen');
+    if(!basisPack){
+      return `<div class="subcard border-dashed py-8 text-center text-xs t-mut">Kein Basisaktionen-Paket gefunden. Klicke oben auf „🔄 Neu laden“.</div>`;
+    }
+    const blocks=(basisPack.powers||[]).map(p=>renderPowerBlock(p,basisPack)).filter(Boolean);
+    const pwIds=new Set((basisPack.powers||[]).map(p=>String(p.id||'')));
+    const orphanAugs=(basisPack.augments||[]).filter(a=>a&&(!a.parentPowerId||!pwIds.has(String(a.parentPowerId)))&&itemMatchesTier(a)&&itemMatchesQuery(a));
+    if(!blocks.length&&!orphanAugs.length){
+      return `<div class="subcard border-dashed py-8 text-center text-xs t-mut">Keine Basisaktionen oder Augmente für diesen Filter gefunden.</div>`;
+    }
+    return `<div class="space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-xl border bdr-line bg-[var(--surf2)]/50 text-xs">
+        <div class="min-w-0">
+          <span class="font-extrabold">⭐ Basisaktionen</span>
+          <span class="t-mut ml-1.5 text-[11px]">Immer verfügbar (0 SP) · zugehörige Augmente direkt darunter aufklappbar</span>
         </div>
-        <div class="flex flex-wrap items-center gap-1.5 shrink-0 tabular">
-          <span class="pill cursor-default text-[10px] py-0.5 px-2">${catPwCnt} ${catPwCnt===1?'Kraft':'Kräfte'} • ${catAugCnt} Augm.</span>
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <button type="button" data-action="pwlib-sync-basis" data-mode="skipExisting" ${PWLIB.loading?'disabled':''} data-tip="Ergänzt fehlende kostenlose Basisaktionen auf deinem Bogen" class="btn bg-acc-soft bdr-acc text-acc py-1 px-2 text-[11px] font-bold">Fehlende ergänzen</button>
+          <button type="button" data-action="pwlib-sync-basis" data-mode="updateExisting" ${PWLIB.loading?'disabled':''} data-tip="Aktualisiert Texte &amp; Aktionsarten bestehender Basisaktionen" class="btn py-1 px-2 text-[11px] font-bold">Texte aktualisieren</button>
         </div>
       </div>
-      ${isCatOpen?`<div class="space-y-2 pt-1">${catPacks.map(renderPackCard).join('')}</div>`:''}
+      <div class="space-y-2">${blocks.join('')}${orphanAugs.map(a=>renderItemRow(a,basisPack,true)).join('')}</div>
     </div>`;
-  }).join('');
+  }
+
+  if(curTab==='generic'){
+    const genPacks=allPacks.filter(p=>p.isGenericPack||p.id==='generische_augmente');
+    const allGenEntries=[];
+    genPacks.forEach(pk=>{
+      (pk.augments||[]).forEach(a=>{
+        if(!a) return;
+        if(!itemMatchesTier(a)||!itemMatchesQuery(a)) return;
+        const sec=Array.isArray(pk.sections)?pk.sections.find(s=>s&&s.id===a.sectionId):null;
+        const grp=String(a.genericGroup||sec?.name||'Allgemein').trim()||'Allgemein';
+        allGenEntries.push({ aug:a, pk, grp });
+      });
+    });
+    const infoBar=`<div class="px-3 py-2 rounded-xl border bdr-acc/45 bg-acc-soft/10 text-[11px] leading-snug flex items-start gap-2">
+      <span class="text-sm shrink-0">🧩</span>
+      <div><strong class="text-acc">Generische Augmente</strong> gehören zu keiner festen Kraft. Nach dem Import landen sie als <strong>Freie Augmente</strong> in deinem Kräfte-Reiter und können dort manuell jeder passenden Kraft zugeordnet werden.</div>
+    </div>`;
+    if(!allGenEntries.length){
+      return `${infoBar}<div class="subcard border-dashed py-8 text-center text-xs t-mut">${genPacks.length?'Keine generischen Augmente für diesen Filter gefunden.':'Noch keine generischen Augmente in der Bibliothek hinterlegt.'}</div>`;
+    }
+    const groups=new Map();
+    allGenEntries.forEach(entry=>{
+      if(!groups.has(entry.grp)) groups.set(entry.grp,[]);
+      groups.get(entry.grp).push(entry);
+    });
+    return `${infoBar}<div class="space-y-3">${Array.from(groups.entries()).map(([grp,items])=>{
+      const conds=[...new Set(items.map(x=>String(x.aug.genericCond||'').trim()).filter(Boolean))];
+      return `<section class="space-y-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+            <h4 class="text-xs font-black uppercase tracking-wider text-acc">${esc(grp)}</h4>
+            <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-black/20 border bdr-line t-mut tabular">${items.length}</span>
+            ${conds.length===1?`<span class="text-[11px] t-mut">(${esc(conds[0])})</span>`:''}
+          </div>
+        </div>
+        <div class="space-y-1.5">${items.map(({aug,pk})=>renderItemRow(aug,pk,true,{isGeneric:true})).join('')}</div>
+      </section>`;
+    }).join('')}</div>`;
+  }
+
+  // curTab === 'packs' (all other packs: Basics, Expertise, custom packs)
+  const otherPacks=allPacks.filter(p=>!p.isBasisPack&&p.id!=='basisaktionen'&&!p.isGenericPack&&p.id!=='generische_augmente');
+  const renderedPacks=otherPacks.map(pk=>{
+    const secs=Array.isArray(pk.sections)?pk.sections:[];
+    const pws=Array.isArray(pk.powers)?pk.powers:[];
+    const augs=Array.isArray(pk.augments)?pk.augments:[];
+    const pwIds=new Set(pws.map(p=>String(p.id||'')));
+    const secIds=new Set(secs.map(s=>String(s.id||'')));
+    const blocksHtml=pws.map(p=>renderPowerBlock(p,pk)).filter(Boolean).join('');
+    const looseAugs=augs.filter(a=>a&&(!a.parentPowerId||!pwIds.has(String(a.parentPowerId)))&&itemMatchesTier(a)&&itemMatchesQuery(a));
+    const looseAugsHtml=looseAugs.map(a=>renderItemRow(a,pk,true)).filter(Boolean).join('');
+    if((q||fTier)&&!blocksHtml&&!looseAugsHtml&&!String(pk.name||'').toLowerCase().includes(q)) return '';
+    const isPackOpen=isNodeOpen(openPacks,pk.id,otherPacks.length<=4||Boolean(q));
+    return `<div class="rounded-xl border bdr-line bg-[var(--surf)] overflow-hidden min-w-0">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-[var(--surf2)]/60">
+        <button type="button" data-action="pwlib-select-pack" data-id="${esc(pk.id)}" data-open="${isPackOpen?'1':'0'}" class="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer">
+          <span class="text-xs font-black t-mut w-4 shrink-0">${isPackOpen?'▾':'▸'}</span>
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-black text-xs sm:text-sm break-words">${esc(pk.name)}</span>
+              <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-black/20 border bdr-line t-mut">${esc(pk.category||'Allgemein')}</span>
+              <span class="text-[10px] t-mut tabular">${pws.length} ${pws.length===1?'Kraft':'Kräfte'}${augs.length?` · ${augs.length} Augm.`:''}</span>
+            </div>
+            ${pk.description?`<div class="text-[11px] t-mut truncate">${esc(pk.description)}</div>`:''}
+          </div>
+        </button>
+        <button type="button" data-action="pwlib-import-pack" data-id="${esc(pk.id)}" class="btn py-1 px-2.5 text-[11px] font-bold bg-acc-soft bdr-acc text-acc shrink-0">📥 Ganzes Paket</button>
+      </div>
+      ${isPackOpen?`<div class="p-2.5 space-y-2 border-t bdr-line">${blocksHtml}${looseAugsHtml}${!blocksHtml&&!looseAugsHtml?'<div class="text-xs t-mut text-center py-3">Keine passenden Einträge in diesem Paket.</div>':''}</div>`:''}
+    </div>`;
+  }).filter(Boolean);
+
+  if(!renderedPacks.length){
+    return `<div class="subcard border-dashed py-8 text-center text-xs t-mut">Keine Kräfte-Pakete für diesen Filter gefunden.</div>`;
+  }
+  return `<div class="space-y-2.5">${renderedPacks.join('')}</div>`;
 }
+
 export function buildAdminDraftPack(){
   const srcVal=String(PWLIB.adminSrc||'all');
   const isSec=srcVal.startsWith('sec:');
@@ -2797,47 +2764,46 @@ export function renderModalBody(m,fromRenderAll=false){
     return;
   }
   if(UI.modal==='powerLibrary'){
-    if(!CLOUD.isAdmin&&PWLIB.tab==='admin') PWLIB.tab='server';
-    const curTab=PWLIB.tab||'server';
+    if(PWLIB.tab==='server') PWLIB.tab='basis';
+    if(!CLOUD.isAdmin&&PWLIB.tab==='admin') PWLIB.tab='basis';
+    const curTab=PWLIB.tab||'basis';
     const allPacks=getAllLibraryPacks();
-    const allCats=sortAlpha(allPacks.map(p=>p.category||'Allgemein'));
-    const modalTabs=`<div class="flex flex-wrap items-center gap-1.5 pb-2.5 border-b bdr-line">
-      <button type="button" data-action="pwlib-tab" data-tab="server" class="btn py-1.5 px-3 text-xs ${curTab==='server'?'btn-pri':''}">🌐 Server-Bibliothek <span class="px-1.5 rounded-full text-[10px] bg-black/20 tabular">${allPacks.length}</span></button>
-      <button type="button" data-action="pwlib-tab" data-tab="local" class="btn py-1.5 px-3 text-xs ${curTab==='local'?'btn-pri':''}">📁 Lokale .json-Datei</button>
-      ${CLOUD.isAdmin?`<button type="button" data-action="pwlib-tab" data-tab="admin" class="btn py-1.5 px-3 text-xs ${curTab==='admin'?'!border-amber-400 !bg-amber-500/20 text-amber-300 font-extrabold':'border-amber-400/40 text-amber-300'}">👑 Admin / Veröffentlichen</button>`:''}
+    const basisPack=allPacks.find(p=>p.isBasisPack||p.id==='basisaktionen');
+    const genPacks=allPacks.filter(p=>p.isGenericPack||p.id==='generische_augmente');
+    const otherPacks=allPacks.filter(p=>!p.isBasisPack&&p.id!=='basisaktionen'&&!p.isGenericPack&&p.id!=='generische_augmente');
+    const basisCnt=(basisPack?.powers?.length||0);
+    const genCnt=genPacks.reduce((s,p)=>s+(p.augments?.length||0),0);
+    const otherCnt=otherPacks.reduce((s,p)=>s+(p.powers?.length||0)+(p.augments?.length||0),0);
+    const isCatalogTab=(curTab==='basis'||curTab==='packs'||curTab==='generic');
+    const selTot=countPwLibSelectedTotal();
+
+    const modalTabs=`<div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b bdr-line">
+      <div class="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl border bdr-line bg-[var(--surf2)]">
+        <button type="button" data-action="pwlib-tab" data-tab="basis" class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${curTab==='basis'?'bg-[var(--acc)] text-slate-950 shadow-sm':'t-mut hover:text-[var(--txt)]'}">⭐ Basisaktionen <span class="opacity-75 tabular ml-0.5">${basisCnt}</span></button>
+        <button type="button" data-action="pwlib-tab" data-tab="packs" class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${curTab==='packs'?'bg-[var(--acc)] text-slate-950 shadow-sm':'t-mut hover:text-[var(--txt)]'}">📦 Kräfte &amp; Pakete <span class="opacity-75 tabular ml-0.5">${otherCnt}</span></button>
+        <button type="button" data-action="pwlib-tab" data-tab="generic" class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${curTab==='generic'?'bg-[var(--acc)] text-slate-950 shadow-sm':'t-mut hover:text-[var(--txt)]'}">🧩 Generisch <span class="opacity-75 tabular ml-0.5">${genCnt}</span></button>
+        <button type="button" data-action="pwlib-tab" data-tab="local" class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${curTab==='local'?'bg-[var(--acc)] text-slate-950 shadow-sm':'t-mut hover:text-[var(--txt)]'}">📁 Lokal</button>
+        ${CLOUD.isAdmin?`<button type="button" data-action="pwlib-tab" data-tab="admin" class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${curTab==='admin'?'bg-amber-500 text-slate-950 shadow-sm':'text-amber-300 hover:bg-amber-500/15'}">👑 Admin</button>`:''}
+      </div>
+      <button type="button" data-action="pwlib-reload" ${PWLIB.loading?'disabled':''} data-tip="${PWLIB.lastLoadedTs?`Stand: ${esc(PWLIB.lastLoadedTs)}`:'Bibliothek neu laden'}" class="btn py-1 px-2.5 text-xs shrink-0">${PWLIB.loading?'⏳':'🔄'}</button>
     </div>`;
+
     let tabBody='';
-    if(curTab==='server'){
+    if(isCatalogTab){
+      const tierPills=[
+        { k:'', l:'Alle' },
+        ...Object.entries(PW_TIERS).filter(([k])=>curTab==='basis'||k!=='basisaktion').map(([k,t])=>({ k, l:t.l }))
+      ];
       tabBody=`<div class="space-y-3 min-w-0">
-        <div class="subcard p-2.5 space-y-2.5 min-w-0">
-          <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button type="button" data-action="pwlib-reload" ${PWLIB.loading?'disabled':''} class="btn py-1 px-2.5 text-xs">${PWLIB.loading?'⏳ Lädt...':'🔄 Neu laden'}</button>
-              ${PWLIB.lastLoadedTs?`<span class="text-[11px] t-mut tabular">Stand: ${esc(PWLIB.lastLoadedTs)}</span>`:''}
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="text-[11px] font-extrabold text-acc">🔄 Basisaktionen abrufen:</span>
-              <button type="button" data-action="pwlib-sync-basis" data-mode="skipExisting" ${PWLIB.loading?'disabled':''} data-tip="Lädt das Basisaktionen-Paket vom Server und ergänzt fehlende Basisaktionen ohne deine bestehenden zu überschreiben" class="btn bg-acc-soft bdr-acc text-acc py-1 px-2 text-xs">Fehlende ergänzen</button>
-              <button type="button" data-action="pwlib-sync-basis" data-mode="updateExisting" ${PWLIB.loading?'disabled':''} data-tip="Lädt das Basisaktionen-Paket vom Server, aktualisiert Texte &amp; Regeln vorhandener Basisaktionen und entfernt veraltete Basisaktionen ohne verknüpfte Augmente" class="btn py-1 px-2 text-xs">Texte aktualisieren</button>
-            </div>
+        <div class="space-y-2 min-w-0">
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <input id="pwlibSearchInp" data-pwlib-inp="search" type="text" value="${esc(PWLIB.search)}" placeholder="🔍 Nach Name, Aktionsart, Effekt oder Tag filtern…" class="inp flex-1 min-w-[180px] text-xs"/>
+            <button type="button" data-action="pwlib-toggle-opts" class="btn py-1.5 px-2.5 text-xs font-bold shrink-0 ${PWLIB.optsOpen?'btn-pri':''}" data-tip="Ziel-Sektion &amp; Duplikat-Verhalten für Import einstellen">⚙️ Optionen${PWLIB.targetSecId?' •':''}</button>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <div class="sm:col-span-6 min-w-0">
-              <input id="pwlibSearchInp" data-pwlib-inp="search" type="text" value="${esc(PWLIB.search)}" placeholder="🔍 Pakete, Sektionen, Kräfte oder Augmente suchen..." class="inp w-full min-w-0 text-xs"/>
-            </div>
-            <div class="sm:col-span-3 min-w-0">
-              <select data-pwlib-sel="filterCat" class="inp w-full min-w-0 text-xs font-semibold">
-                <option value="" ${!PWLIB.filterCat?'selected':''}>Alle Kategorien</option>
-                ${allCats.map(c=>`<option value="${esc(c)}" ${PWLIB.filterCat===c?'selected':''}>${esc(c)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="sm:col-span-3 min-w-0">
-              <select data-pwlib-sel="filterTier" class="inp w-full min-w-0 text-xs font-semibold">
-                <option value="" ${!PWLIB.filterTier?'selected':''}>Alle Stufen</option>
-                ${Object.entries(PW_TIERS).map(([k,t])=>`<option value="${k}" ${PWLIB.filterTier===k?'selected':''}>${esc(t.l)}</option>`).join('')}
-              </select>
-            </div>
+          <div class="flex flex-wrap items-center gap-1">
+            ${tierPills.map(tp=>`<button type="button" data-action="pwlib-set-tier" data-tier="${esc(tp.k)}" class="px-2 py-0.5 rounded-full border text-[11px] font-bold transition-colors cursor-pointer ${PWLIB.filterTier===tp.k?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-black/15 t-mut hover:text-[var(--txt)]'}">${esc(tp.l)}</button>`).join('')}
           </div>
+          ${PWLIB.optsOpen?renderPwLibImportOptsHtml():''}
         </div>
         ${PWLIB.error?`<div class="p-2.5 rounded-xl border border-amber-500/50 bg-amber-500/10 text-amber-300 text-xs font-semibold">ℹ️ ${esc(PWLIB.error)}</div>`:''}
         <div id="pwlibPackList" class="space-y-2.5 min-w-0">${renderPwLibPackListHtml()}</div>
@@ -2845,98 +2811,257 @@ export function renderModalBody(m,fromRenderAll=false){
     }else if(curTab==='local'){
       tabBody=`<div class="space-y-3.5 min-w-0">
         ${renderPwLibImportOptsHtml()}
-        <div class="subcard p-4 space-y-3 border-2 border-dashed bdr-acc bg-acc-soft/15">
+        <div class="subcard p-4 space-y-3 border-2 border-dashed bdr-acc bg-acc-soft/10">
           <div class="space-y-1">
             <h3 class="text-sm font-extrabold text-acc">📥 Lokale .json-Datei importieren</h3>
-            <p class="text-xs t-mut">Importiere ein exportiertes Kräfte-Paket (<code>.json</code>), eine <code>powers-library.json</code> oder extrahiere direkt alle Kräfte, Augmente &amp; Sektionen aus einem anderen Scherbensturm-Charakterbogen – ohne deinen aktuellen Charakter zu überschreiben.</p>
+            <p class="text-xs t-mut">Importiere ein exportiertes Kräfte-Paket (<code>.json</code>), eine <code>powers-library.json</code> oder extrahiere Kräfte, Augmente &amp; Sektionen aus einem anderen Scherbensturm-Charakterbogen.</p>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" data-action="pwlib-pick-file" class="btn btn-pri py-2 px-4 text-xs">📁 .json-Datei auswählen &amp; importieren</button>
-          </div>
+          <button type="button" data-action="pwlib-pick-file" class="btn btn-pri py-2 px-4 text-xs">📁 .json-Datei auswählen &amp; importieren</button>
         </div>
         <div class="subcard p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="space-y-0.5 min-w-0 flex-1">
               <h3 class="text-sm font-extrabold">📤 Eigene Kräfte als Paket (.json) exportieren</h3>
-              <p class="text-xs t-mut">Exportiert alle Sektionen (inkl. Verschachtelung), Kräfte &amp; gebundenen Augmente dieses Bogens – perfekt zum Teilen oder für GitHub <code>data/powers-library.json</code>.</p>
+              <p class="text-xs t-mut">Exportiert alle Sektionen, Kräfte &amp; Augmente dieses Bogens.</p>
             </div>
-            <span class="pill cursor-default text-[11px] tabular shrink-0">${S.powerSections.length} Sekt. • ${S.powers.length} Kräfte • ${S.augments.length} Augm.</span>
+            <span class="pill cursor-default text-[11px] tabular shrink-0">${S.powerSections.length} Sekt. · ${S.powers.length} Kräfte · ${S.augments.length} Augm.</span>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" data-action="export-pw-all" class="btn btn-ok py-2 px-4 text-xs">📤 Alle eigenen Kräfte als Paket (.json) exportieren</button>
-          </div>
+          <button type="button" data-action="export-pw-all" class="btn btn-ok py-2 px-4 text-xs">📤 Alle eigenen Kräfte exportieren (.json)</button>
         </div>
       </div>`;
     }else if(curTab==='admin'&&CLOUD.isAdmin){
       const flatSecs=getPwSecOptionsFlat();
-      const cloudPacks=Array.isArray(PWLIB.cloudPacks)?PWLIB.cloudPacks:[];
-      tabBody=`<div class="space-y-4 min-w-0">
-        <div class="subcard p-3.5 space-y-3 border bdr-acc">
+      const selPack=allPacks.find(p=>p.id===PWLIB.adminPackId)||allPacks[0]||null;
+      if(selPack&&PWLIB.adminPackId!==selPack.id) PWLIB.adminPackId=selPack.id;
+      const ed=PWLIB.adminEdit;
+      const isGenericPack=Boolean(selPack&&(selPack.isGenericPack||selPack.id==='generische_augmente'));
+
+      const renderAdminItemEditor=()=>{
+        if(!ed||!ed.draft) return '';
+        const dr=ed.draft;
+        const isAug=(ed.kind==='augment'||ed.kind==='generic');
+        const isGen=(ed.kind==='generic'||Boolean(dr.isGeneric));
+        const drArts=Array.isArray(dr.arts)&&dr.arts.length?dr.arts:(dr.art?[dr.art]:[]);
+        const drSubs=Array.isArray(dr.actionSubs)?dr.actionSubs:[];
+        const parentOpts=(selPack?.powers||[]).map(p=>`<option value="${esc(p.id)}" ${dr.parentPowerId===p.id?'selected':''}>${esc(p.name||'Unbenannte Kraft')}</option>`).join('');
+        return `<div class="rounded-xl border-2 bdr-acc bg-[var(--surf2)] p-3 space-y-3 text-xs">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
-            <div>
-              <h3 class="text-sm font-extrabold text-amber-300">👑 Paket aus aktuellem Charakterbogen veröffentlichen</h3>
-              <p class="text-[11px] t-mut">Stelle alle Kräfte oder eine einzelne Sektion (rekursiv) direkt in die Cloud-Bibliothek oder lade eine fertige <code>powers-library.json</code> für GitHub herunter.</p>
-            </div>
+            <div class="font-black text-acc">${ed.mode==='new'?'➕ Neu anlegen':'✎ Bearbeiten'}: ${isGen?'Generisches Augment':(isAug?'Augment':'Kraft')}</div>
+            <button type="button" data-action="pwlib-admin-edit-cancel" class="btn py-0.5 px-2 text-[11px]">Abbrechen</button>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
             <div class="sm:col-span-6 min-w-0">
-              <label class="block text-[10px] font-extrabold t-mut uppercase tracking-wider mb-1">Quelle aus diesem Bogen</label>
-              <select data-pwlib-sel="adminSrc" class="inp w-full min-w-0 text-xs font-semibold">
-                <option value="all" ${PWLIB.adminSrc==='all'?'selected':''}>Alle Kräfte, Augmente &amp; Sektionen (${S.powerSections.length} Sekt. / ${S.powers.length} Kräfte)</option>
-                ${flatSecs.map(s=>`<option value="sec:${esc(s.id)}" ${PWLIB.adminSrc==='sec:'+s.id?'selected':''}>${'↳ '.repeat(Math.min(3,s.depth))}📁 Sektion: ${esc(s.name)} (rekursiv)</option>`).join('')}
+              <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Name *</label>
+              <input data-pwlib-ed="name" type="text" value="${esc(dr.name||'')}" placeholder="z.B. Bewegungsstufe" class="inp w-full text-xs font-bold"/>
+            </div>
+            <div class="sm:col-span-3 min-w-0">
+              <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Stufe / Lernkosten</label>
+              <select data-pwlib-ed="tier" class="inp w-full text-xs font-semibold">
+                ${Object.entries(PW_TIERS).map(([k,t])=>`<option value="${k}" ${(dr.tier||'marginal')===k?'selected':''}>${esc(t.l)} (${t.sp} SP${t.msp?'+1M':''})</option>`).join('')}
               </select>
             </div>
-            <div class="sm:col-span-6 min-w-0">
-              <label class="block text-[10px] font-extrabold t-mut uppercase tracking-wider mb-1">Paketname</label>
-              <input data-pwlib-inp="adminName" type="text" value="${esc(PWLIB.adminName)}" placeholder="z.B. Basisaktionen oder Kampfmanöver..." class="inp w-full min-w-0 text-xs font-bold"/>
+            <div class="sm:col-span-3 min-w-0">
+              <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Voraussetzungen</label>
+              <input data-pwlib-ed="req" type="text" value="${esc(dr.req||'-')}" placeholder="-" class="inp w-full text-xs"/>
             </div>
-            <div class="sm:col-span-5 min-w-0">
-              <label class="block text-[10px] font-extrabold t-mut uppercase tracking-wider mb-1">Kategorie</label>
-              <input data-pwlib-inp="adminCat" list="pwlibCatHints" type="text" value="${esc(PWLIB.adminCat||'Allgemein')}" placeholder="z.B. Basisaktionen, Kampf, Magie..." class="inp w-full min-w-0 text-xs"/>
-              <datalist id="pwlibCatHints"><option value="Allgemein"></option><option value="Basisaktionen"></option><option value="Kampf"></option><option value="Magie"></option><option value="Handwerk &amp; Wissen"></option><option value="Spezial"></option></datalist>
-            </div>
-            <div class="sm:col-span-7 min-w-0">
-              <label class="block text-[10px] font-extrabold t-mut uppercase tracking-wider mb-1">Kurzbeschreibung (optional)</label>
-              <input data-pwlib-inp="adminDesc" type="text" value="${esc(PWLIB.adminDesc)}" placeholder="Kurze Info zum Inhalt des Pakets..." class="inp w-full min-w-0 text-xs"/>
-            </div>
-          </div>
-          <label class="inline-flex items-center gap-2 text-xs font-bold cursor-pointer select-none">
-            <input data-pwlib-chk="adminIsBasis" type="checkbox" ${PWLIB.adminIsBasis?'checked':''} class="w-4 h-4 accent-amber-400"/>
-            <span>⭐ Als <strong>Basisaktionen-Paket</strong> markieren <span class="t-mut font-normal">(wird über „🔄 Basisaktionen abrufen“ synchronisiert)</span></span>
-          </label>
-          <div class="flex flex-wrap items-center gap-2 pt-1">
-            <button type="button" data-action="pwlib-publish-cloud" ${PWLIB.saving?'disabled':''} class="btn btn-pri py-1.5 px-3.5 text-xs">${PWLIB.saving?'⏳ Speichere...':'☁️ In Cloud-Bibliothek veröffentlichen'}</button>
-            <button type="button" data-action="pwlib-download-repo-json" class="btn btn-ok py-1.5 px-3.5 text-xs">📥 Als powers-library.json für GitHub herunterladen</button>
-          </div>
-        </div>
-        <div class="subcard p-3.5 space-y-2.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-extrabold">☁️ Bestehende Cloud-Pakete (${cloudPacks.length})</h3>
-            <button type="button" data-action="pwlib-reload" ${PWLIB.loading?'disabled':''} class="btn py-1 px-2 text-xs">🔄 Aktualisieren</button>
-          </div>
-          ${cloudPacks.length?`<div class="space-y-2 max-h-64 overflow-y-auto pr-1">${cloudPacks.map(pk=>{
-            const isDelAsk=PWLIB.confirmDelPackId===pk.id;
-            const sc=(pk.sections||[]).length, pc=(pk.powers||[]).length, ac=(pk.augments||[]).length;
-            return `<div class="p-2.5 rounded-lg border bdr-line bg-black/20 flex flex-wrap items-center justify-between gap-2 min-w-0 text-xs">
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <span class="font-extrabold break-words">${esc(pk.name)}</span>
-                  ${pk.isBasisPack?`<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/40">⭐ Basis</span>`:''}
-                  <span class="text-[10px] t-mut">(${esc(pk.category||'Allgemein')})</span>
+            ${isGen?`
+              <div class="sm:col-span-4 min-w-0">
+                <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Kategorie / Gruppe</label>
+                <input data-pwlib-ed="genericGroup" type="text" value="${esc(dr.genericGroup||'Bewegung')}" placeholder="z.B. Bewegung, Kampf, Magie" class="inp w-full text-xs font-bold"/>
+              </div>
+              <div class="sm:col-span-5 min-w-0">
+                <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Bedingung / Gilt für</label>
+                <input data-pwlib-ed="genericCond" type="text" value="${esc(dr.genericCond||'')}" placeholder="z.B. Kraft, bei der du dich bewegst" class="inp w-full text-xs"/>
+              </div>
+              <div class="sm:col-span-3 flex items-end pb-1">
+                <label class="inline-flex items-center gap-1.5 font-bold cursor-pointer select-none">
+                  <input data-pwlib-ed-chk="allowDuplicate" type="checkbox" ${dr.allowDuplicate?'checked':''} class="w-4 h-4 accent-cyan-400"/>
+                  <span>∞ Duplikat erlaubt</span>
+                </label>
+              </div>
+            `:(isAug?`
+              <div class="sm:col-span-6 min-w-0">
+                <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Zugeordnete Kraft (im Paket)</label>
+                <select data-pwlib-ed="parentPowerId" class="inp w-full text-xs font-semibold">
+                  <option value="">— Freies Augment —</option>
+                  ${parentOpts}
+                </select>
+              </div>
+              <div class="sm:col-span-6 flex items-end pb-1">
+                <label class="inline-flex items-center gap-1.5 font-bold cursor-pointer select-none">
+                  <input data-pwlib-ed-chk="allowDuplicate" type="checkbox" ${dr.allowDuplicate?'checked':''} class="w-4 h-4 accent-cyan-400"/>
+                  <span>∞ Mehrfach erwerbbar (Duplikat)</span>
+                </label>
+              </div>
+            `:`
+              <div class="sm:col-span-12 space-y-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[10px] font-extrabold t-mut uppercase mr-1">Aktionsart:</span>
+                  ${DEF_MAIN_ARTS.map(a=>`<button type="button" data-action="pwlib-admin-ed-art" data-val="${esc(a)}" class="px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer ${drArts.includes(a)?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-black/20 t-mut'}">${esc(a)}</button>`).join('')}
                 </div>
-                <div class="text-[11px] t-mut tabular">${sc} Sekt. • ${pc} Kräfte • ${ac} Augm.${pk.updatedAt?` • ${esc(pk.updatedAt)}`:''}</div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[10px] font-extrabold t-mut uppercase mr-1">Unterart:</span>
+                  ${DEF_ACTION_SUBS.map(a=>`<button type="button" data-action="pwlib-admin-ed-sub" data-val="${esc(a)}" class="px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer ${drSubs.includes(a)?'border-indigo-400 bg-indigo-500/20 text-indigo-200':'bdr-line bg-black/20 t-mut'}">${esc(a)}</button>`).join('')}
+                </div>
               </div>
-              <div class="flex items-center gap-1 shrink-0">
-                ${isDelAsk
-                  ?`<button type="button" data-action="pwlib-del-cloud" data-id="${esc(pk.id)}" ${PWLIB.saving?'disabled':''} class="btn bg-rose-600 text-white border-rose-600 py-1 px-2 text-[11px] font-black">Löschen? (2/2)</button><button type="button" data-action="pwlib-cancel-del-cloud" class="btn py-1 px-2 text-[11px]">✕</button>`
-                  :`<button type="button" data-action="pwlib-del-cloud" data-id="${esc(pk.id)}" ${PWLIB.saving?'disabled':''} data-tip="Paket aus der Cloud-Bibliothek entfernen" class="btn btn-err py-1 px-2 text-xs">🗑️</button>`}
+            `)}
+            <div class="sm:col-span-12 min-w-0">
+              <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Beschreibung</label>
+              <textarea data-pwlib-ed="desc" rows="2" class="inp w-full text-xs">${esc(stripHtml(dr.desc||''))}</textarea>
+            </div>
+            <div class="sm:col-span-12 min-w-0">
+              <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Effekte / Regeln</label>
+              <textarea data-pwlib-ed="effects" rows="3" class="inp w-full text-xs">${esc(stripHtml(dr.effects||''))}</textarea>
+            </div>
+            <div class="sm:col-span-12 min-w-0">
+              <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Zusatzinfos (optional)</label>
+              <textarea data-pwlib-ed="notes" rows="2" class="inp w-full text-xs">${esc(stripHtml(dr.notes||''))}</textarea>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <button type="button" data-action="pwlib-admin-edit-cancel" class="btn py-1 px-3 text-xs">Abbrechen</button>
+            <button type="button" data-action="pwlib-admin-edit-save" ${PWLIB.saving?'disabled':''} class="btn btn-pri py-1 px-4 text-xs font-black">${PWLIB.saving?'⏳ Speichere…':'💾 In Bibliothek speichern'}</button>
+          </div>
+        </div>`;
+      };
+
+      const packItemsList=selPack?[
+        ...(selPack.powers||[]).map(p=>({ kind:'power', it:p })),
+        ...(selPack.augments||[]).map(a=>({ kind:(a.isGeneric||isGenericPack)?'generic':'augment', it:a }))
+      ]:[];
+      const admQ=String(PWLIB.search||'').trim().toLowerCase();
+      const filteredAdminItems=admQ?packItemsList.filter(({it})=>`${it.name||''} ${it.genericGroup||''} ${stripHtml(it.effects||'')}`.toLowerCase().includes(admQ)):packItemsList;
+
+      tabBody=`<div class="space-y-3.5 min-w-0">
+        <div class="subcard p-3 space-y-3 border bdr-acc/60">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-extrabold text-amber-300">👑 Bibliotheks-Editor (Nur Admin)</h3>
+              <p class="text-[11px] t-mut">Erstelle, bearbeite oder entferne Kräfte, Augmente, Generische Augmente &amp; Pakete direkt in der Cloud-Bibliothek.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" data-action="pwlib-admin-toggle-newpack" class="btn py-1 px-2.5 text-xs font-bold ${PWLIB.adminNewPackOpen?'btn-pri':''}">+ Neues Paket</button>
+              <button type="button" data-action="pwlib-download-full-repo-json" data-tip="Exportiert alle aktuellen Repo- &amp; Cloud-Pakete als fertige data/powers-library.json für GitHub" class="btn btn-ok py-1 px-2.5 text-xs font-bold">📥 powers-library.json</button>
+            </div>
+          </div>
+
+          ${PWLIB.adminNewPackOpen?`<div class="p-2.5 rounded-xl border bdr-line bg-[var(--surf2)] space-y-2 text-xs">
+            <div class="font-extrabold">Neues Bibliotheks-Paket erstellen</div>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <input data-pwlib-inp="adminNewPackName" type="text" value="${esc(PWLIB.adminNewPackName||'')}" placeholder="Paketname (z.B. Kampfmanöver)" class="inp sm:col-span-5 text-xs font-bold"/>
+              <input data-pwlib-inp="adminNewPackCat" type="text" value="${esc(PWLIB.adminNewPackCat||'Allgemein')}" placeholder="Kategorie" class="inp sm:col-span-3 text-xs"/>
+              <input data-pwlib-inp="adminNewPackDesc" type="text" value="${esc(PWLIB.adminNewPackDesc||'')}" placeholder="Kurzbeschreibung" class="inp sm:col-span-4 text-xs"/>
+            </div>
+            <div class="flex justify-end gap-1.5">
+              <button type="button" data-action="pwlib-admin-toggle-newpack" class="btn py-1 px-2.5 text-xs">Abbrechen</button>
+              <button type="button" data-action="pwlib-admin-create-pack" ${PWLIB.saving?'disabled':''} class="btn btn-pri py-1 px-3 text-xs font-black">✓ Paket anlegen</button>
+            </div>
+          </div>`:''}
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${allPacks.map(pk=>`<button type="button" data-action="pwlib-admin-pick-pack" data-id="${esc(pk.id)}" class="px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${selPack?.id===pk.id?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-black/15 t-mut hover:text-[var(--txt)]'}">${pk.isBasisPack?'⭐ ':pk.isGenericPack?'🧩 ':'📦 '}${esc(pk.name)} <span class="opacity-70 text-[10px] tabular">(${(pk.powers||[]).length+(pk.augments||[]).length})</span></button>`).join('')}
+          </div>
+
+          ${selPack?`<div class="space-y-2.5 pt-2 border-t bdr-line">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-black">${esc(selPack.name)}</span>
+                <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border ${selPack._origin==='cloud'?'border-indigo-400/50 bg-indigo-500/15 text-indigo-300':'border-emerald-400/40 bg-emerald-500/12 text-emerald-300'}">${selPack._origin==='cloud'?'☁️ Cloud':'📁 Repo'}</span>
+                ${selPack.updatedAt?`<span class="text-[10px] t-mut tabular">${esc(selPack.updatedAt)}</span>`:''}
               </div>
-            </div>`;
-          }).join('')}</div>`:`<div class="text-xs t-mut text-center py-4">Derzeit sind noch keine Pakete in der Cloud-Bibliothek gespeichert.</div>`}
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${!isGenericPack?`<button type="button" data-action="pwlib-admin-new-item" data-pack="${esc(selPack.id)}" data-kind="power" class="btn py-1 px-2.5 text-[11px] font-bold bg-acc-soft bdr-acc text-acc">+ Kraft</button>`:''}
+                ${!isGenericPack?`<button type="button" data-action="pwlib-admin-new-item" data-pack="${esc(selPack.id)}" data-kind="augment" class="btn py-1 px-2.5 text-[11px] font-bold">+ Augment</button>`:''}
+                ${isGenericPack?`<button type="button" data-action="pwlib-admin-new-item" data-pack="${esc(selPack.id)}" data-kind="generic" class="btn btn-pri py-1 px-2.5 text-[11px] font-black">+ Generisches Augment</button>`:''}
+                ${selPack._origin==='cloud'?((PWLIB.confirmDelPackId===selPack.id)
+                  ?`<button type="button" data-action="pwlib-del-cloud" data-id="${esc(selPack.id)}" ${PWLIB.saving?'disabled':''} class="btn bg-rose-600 text-white border-rose-600 py-1 px-2 text-[11px] font-black">Cloud-Paket löschen? (2/2)</button><button type="button" data-action="pwlib-cancel-del-cloud" class="btn py-1 px-2 text-[11px]">✕</button>`
+                  :`<button type="button" data-action="pwlib-del-cloud" data-id="${esc(selPack.id)}" ${PWLIB.saving?'disabled':''} data-tip="Cloud-Version dieses Pakets entfernen" class="btn btn-err py-1 px-2 text-[11px]">🗑️</button>`):''}
+              </div>
+            </div>
+
+            ${renderAdminItemEditor()}
+
+            <input data-pwlib-inp="search" type="text" value="${esc(PWLIB.search)}" placeholder="🔍 Einträge in „${esc(selPack.name)}“ filtern…" class="inp w-full text-xs"/>
+            <div class="space-y-1.5 max-h-[320px] overflow-y-auto pr-0.5">
+              ${filteredAdminItems.length?filteredAdminItems.map(({kind,it})=>{
+                const tInfo=PW_TIERS[it.tier]||PW_TIERS.marginal;
+                const par=it.parentPowerId?(selPack.powers||[]).find(p=>p.id===it.parentPowerId):null;
+                const isDelAsk=PWLIB.confirmDelPackId===`item:${selPack.id}:${it.id}`;
+                return `<div class="p-2 rounded-lg border bdr-line bg-[var(--surf2)]/50 flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border bdr-line bg-black/20 t-mut">${kind==='power'?'✨ Kraft':(kind==='generic'?'🧩 Generisch':'↳ Augment')}</span>
+                      <span class="font-extrabold break-words">${esc(it.name||'Unbenannt')}</span>
+                      ${it.genericGroup?`<span class="text-[10px] text-acc font-bold">· ${esc(it.genericGroup)}</span>`:''}
+                      ${par?`<span class="text-[10px] t-mut">→ ${esc(par.name)}</span>`:''}
+                      <span class="text-[10px] t-mut tabular">(${esc(tInfo.l)})</span>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-action="pwlib-admin-edit-item" data-pack="${esc(selPack.id)}" data-kind="${kind}" data-id="${esc(it.id)}" class="btn py-0.5 px-2 text-[11px] font-bold">✎ Bearbeiten</button>
+                    ${isDelAsk
+                      ?`<button type="button" data-action="pwlib-admin-del-item" data-pack="${esc(selPack.id)}" data-kind="${kind}" data-id="${esc(it.id)}" class="btn bg-rose-600 text-white border-rose-600 py-0.5 px-2 text-[11px] font-black">Löschen?</button><button type="button" data-action="pwlib-cancel-del-cloud" class="btn py-0.5 px-1.5 text-[11px]">✕</button>`
+                      :`<button type="button" data-action="pwlib-admin-del-item" data-pack="${esc(selPack.id)}" data-kind="${kind}" data-id="${esc(it.id)}" class="btn btn-err py-0.5 px-2 text-[11px]">🗑️</button>`}
+                  </div>
+                </div>`;
+              }).join(''):`<div class="text-xs t-mut text-center py-4">Keine Einträge in diesem Paket.</div>`}
+            </div>
+          </div>`:''}
+        </div>
+
+        <div class="subcard p-3 space-y-2.5">
+          <button type="button" data-action="pwlib-admin-toggle-publish" class="w-full flex items-center justify-between text-left cursor-pointer">
+            <span class="text-xs font-extrabold">📤 Aus aktuellem Charakterbogen als Paket veröffentlichen</span>
+            <span class="text-xs t-mut font-black">${PWLIB.adminPublishOpen?'▾':'▸'}</span>
+          </button>
+          ${PWLIB.adminPublishOpen?`<div class="space-y-2.5 pt-2 border-t bdr-line text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <div class="sm:col-span-6 min-w-0">
+                <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Quelle</label>
+                <select data-pwlib-sel="adminSrc" class="inp w-full text-xs font-semibold">
+                  <option value="all" ${PWLIB.adminSrc==='all'?'selected':''}>Alle Kräfte &amp; Sektionen (${S.powers.length} Kräfte)</option>
+                  ${flatSecs.map(s=>`<option value="sec:${esc(s.id)}" ${PWLIB.adminSrc==='sec:'+s.id?'selected':''}>${'↳ '.repeat(Math.min(3,s.depth))}📁 ${esc(s.name)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="sm:col-span-6 min-w-0">
+                <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Paketname</label>
+                <input data-pwlib-inp="adminName" type="text" value="${esc(PWLIB.adminName)}" placeholder="z.B. Kampfmanöver" class="inp w-full text-xs font-bold"/>
+              </div>
+              <div class="sm:col-span-5 min-w-0">
+                <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Kategorie</label>
+                <input data-pwlib-inp="adminCat" type="text" value="${esc(PWLIB.adminCat||'Allgemein')}" class="inp w-full text-xs"/>
+              </div>
+              <div class="sm:col-span-7 min-w-0">
+                <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Kurzbeschreibung</label>
+                <input data-pwlib-inp="adminDesc" type="text" value="${esc(PWLIB.adminDesc)}" class="inp w-full text-xs"/>
+              </div>
+            </div>
+            <label class="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
+              <input data-pwlib-chk="adminIsBasis" type="checkbox" ${PWLIB.adminIsBasis?'checked':''} class="w-4 h-4 accent-amber-400"/>
+              <span>⭐ Als Basisaktionen-Paket markieren</span>
+            </label>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" data-action="pwlib-publish-cloud" ${PWLIB.saving?'disabled':''} class="btn btn-pri py-1.5 px-3 text-xs">${PWLIB.saving?'⏳ Speichere…':'☁️ Veröffentlichen'}</button>
+              <button type="button" data-action="pwlib-download-repo-json" class="btn btn-ok py-1.5 px-3 text-xs">📥 Als powers-library.json laden</button>
+            </div>
+          </div>`:''}
         </div>
       </div>`;
     }
-    m.innerHTML=modalShell('📚 Kräfte-Bibliothek, Import &amp; Export','Pakete vom Server laden, lokale .json-Dateien importieren oder eigene Kräfte teilen.',`${modalTabs}${tabBody}`,`<button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`,'max-w-4xl');
+
+    const footHtml=isCatalogTab
+      ?`<div class="w-full flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button id="pwlibSelClearBtn" type="button" data-action="pwlib-clear-sel" class="btn py-1.5 px-2.5 text-xs ${selTot===0?'hidden':''}">✕ Auswahl leeren</button>
+          </div>
+          <div class="flex items-center gap-2 ml-auto">
+            <button id="pwlibSelFootBtn" type="button" data-action="pwlib-import-selected-all" ${selTot===0?'disabled':''} class="btn btn-ok py-1.5 px-4 text-xs font-black">📥 Auswahl importieren${selTot?` (${selTot})`:''}</button>
+            <button type="button" data-action="close-modal" class="btn btn-pri py-1.5 px-4 text-xs">Schließen</button>
+          </div>
+        </div>`
+      :`<button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`;
+
+    m.innerHTML=modalShell('📚 Kräfte-Bibliothek','Basisaktionen, Kräfte-Pakete &amp; Generische Augmente durchsuchen und importieren.',`${modalTabs}${tabBody}`,footHtml,'max-w-4xl');
     return;
   }
   if(UI.modal==='powerTextExport'){

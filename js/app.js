@@ -6639,9 +6639,10 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'pwlib-tab': {
-      const nextTab=String(el.dataset.tab||'server');
-      PWLIB.tab=(nextTab==='admin'&&!CLOUD.isAdmin)?'server':nextTab;
+      const nextTab=String(el.dataset.tab||'basis');
+      PWLIB.tab=(nextTab==='admin'&&!CLOUD.isAdmin)?'basis':nextTab;
       PWLIB.confirmDelPackId='';
+      PWLIB.adminEdit=null;
       renderModal();
       break;
     }
@@ -6654,6 +6655,79 @@ document.addEventListener('click',async e=>{
       const mode=el.dataset.mode==='updateExisting'?'updateExisting':'skipExisting';
       await fetchAndSyncBasisPowers(mode);
       if(UI.modal==='powerLibrary') renderModal();
+      break;
+    }
+    case 'pwlib-toggle-opts': {
+      PWLIB.optsOpen=!PWLIB.optsOpen;
+      renderModal();
+      break;
+    }
+    case 'pwlib-set-tier': {
+      PWLIB.filterTier=String(el.dataset.tier||'');
+      renderModal();
+      break;
+    }
+    case 'pwlib-toggle-preview': {
+      const key=String(el.dataset.key||'');
+      PWLIB.previewId=(PWLIB.previewId===key)?'':key;
+      refreshPwLibListDOM();
+      break;
+    }
+    case 'pwlib-clear-sel': {
+      clearPwLibSelection();
+      refreshPwLibListDOM();
+      break;
+    }
+    case 'pwlib-quick-import': {
+      const pid=String(el.dataset.pack||''), kind=String(el.dataset.kind||''), id=String(el.dataset.id||'');
+      const allPacks=getAllLibraryPacks();
+      const pk=allPacks.find(p=>p.id===pid);
+      if(!pk||!id){toast('⚠️ Eintrag nicht gefunden.');break;}
+      const importOpts={
+        targetSectionId:PWLIB.targetSecId,
+        dedupeMode:PWLIB.dedupeMode,
+        onlySectionIds:[],
+        onlyPowerIds:kind==='power'?[id]:[],
+        onlyAugmentIds:kind==='augment'?[id]:[],
+        allPacks
+      };
+      const res=importPowerPackIntoSheet(pk,importOpts);
+      toast(formatPwLibImportToast(res,pk.name),4500);
+      if(UI.modal==='powerLibrary') refreshPwLibListDOM();
+      break;
+    }
+    case 'pwlib-import-selected-all': {
+      const allPacks=getAllLibraryPacks();
+      const selSec=PWLIB.selSecIds||{}, selPw=PWLIB.selPwIds||{}, selAug=PWLIB.selAugIds||{};
+      const totals={addedSec:0,addedPw:0,addedAug:0,addedGenericAug:0,autoLinkedAugs:0,updatedPw:0,skipped:0,duplicateNames:[],fullSlotNotices:[]};
+      allPacks.forEach(pk=>{
+        const secIdSet=new Set((pk.sections||[]).map(s=>String(s.id||'')));
+        const pwIdSet=new Set((pk.powers||[]).map(p=>String(p.id||'')));
+        const augIdSet=new Set((pk.augments||[]).map(a=>String(a.id||'')));
+        const onlySectionIds=Object.keys(selSec).filter(k=>selSec[k]&&secIdSet.has(k));
+        const onlyPowerIds=Object.keys(selPw).filter(k=>selPw[k]&&pwIdSet.has(k));
+        const onlyAugmentIds=Object.keys(selAug).filter(k=>selAug[k]&&augIdSet.has(k));
+        if(!onlySectionIds.length&&!onlyPowerIds.length&&!onlyAugmentIds.length) return;
+        const r=importPowerPackIntoSheet(pk,{
+          targetSectionId:PWLIB.targetSecId,
+          dedupeMode:PWLIB.dedupeMode,
+          onlySectionIds,onlyPowerIds,onlyAugmentIds,
+          allPacks,silent:true
+        });
+        totals.addedSec+=r.addedSec;
+        totals.addedPw+=r.addedPw;
+        totals.addedAug+=r.addedAug;
+        totals.addedGenericAug+=(r.addedGenericAug||0);
+        totals.autoLinkedAugs+=r.autoLinkedAugs;
+        totals.updatedPw+=r.updatedPw;
+        totals.skipped+=r.skipped;
+        (r.duplicateNames||[]).forEach(n=>{if(!totals.duplicateNames.includes(n))totals.duplicateNames.push(n);});
+        (r.fullSlotNotices||[]).forEach(n=>totals.fullSlotNotices.push(n));
+      });
+      clearPwLibSelection();
+      toast(formatPwLibImportToast(totals,'Auswahl'),5000);
+      renderAll();
+      if(UI.modal==='powerLibrary') refreshPwLibListDOM();
       break;
     }
     case 'pwlib-toggle-cat': {
@@ -6669,7 +6743,6 @@ document.addEventListener('click',async e=>{
       if(!pid) break;
       if(!PWLIB.openPacks) PWLIB.openPacks={};
       const nextOpen=!(el.dataset.open==='1');
-      if(nextOpen&&PWLIB.selectedPackId&&PWLIB.selectedPackId!==pid) clearPwLibSelection();
       PWLIB.openPacks[pid]=nextOpen;
       PWLIB.selectedPackId=nextOpen?pid:(PWLIB.selectedPackId===pid?'':PWLIB.selectedPackId);
       refreshPwLibListDOM();
@@ -6687,9 +6760,8 @@ document.addEventListener('click',async e=>{
       const packId=String(el.dataset.pack||''), pwId=String(el.dataset.power||'');
       const allPacks=getAllLibraryPacks();
       const pk=allPacks.find(p=>p.id===packId);
-      const pw=(pk?.powers||[]).find(p=>String(p.id||'')===pwId);
-      if(!pk||!pw) break;
-      const ids=getSuggestedAugmentsForPower(pw,pk,allPacks).map(x=>String(x.aug?.id||'')).filter(Boolean);
+      if(!pk) break;
+      const ids=(pk.augments||[]).filter(a=>a&&!a.isGeneric&&String(a.parentPowerId||'')===pwId).map(a=>String(a.id||'')).filter(Boolean);
       if(!ids.length) break;
       const allSel=ids.every(id=>Boolean(PWLIB.selAugIds?.[id]));
       ids.forEach(id=>{if(allSel) delete PWLIB.selAugIds[id]; else PWLIB.selAugIds[id]=true;});
@@ -6738,7 +6810,6 @@ document.addEventListener('click',async e=>{
       const allPacks=getAllLibraryPacks();
       const pk=allPacks.find(p=>p.id===pid);
       if(!pk||!secId){toast('⚠️ Sektion nicht gefunden.');break;}
-      const secObj=(pk.sections||[]).find(s=>String(s.id||'')===secId);
       const res=importPowerPackIntoSheet(pk,{targetSectionId:PWLIB.targetSecId,dedupeMode:PWLIB.dedupeMode,onlySectionIds:[secId],allPacks});
       clearPwLibSelection();
       if(UI.modal==='powerLibrary') refreshPwLibListDOM();
@@ -6752,28 +6823,217 @@ document.addEventListener('click',async e=>{
       const secIdSet=new Set((pk.sections||[]).map(s=>String(s.id||'')));
       const pwIdSet=new Set((pk.powers||[]).map(p=>String(p.id||'')));
       const packAugIdSet=new Set((pk.augments||[]).map(a=>String(a.id||'')));
-      const extraCrossAugs=[], extraCrossSeen=new Set();
-      (pk.powers||[]).forEach(p=>{
-        getSuggestedAugmentsForPower(p,pk,allPacks).forEach(entry=>{
-          const aid=String(entry.aug?.id||'');
-          if(entry.isCrossPack&&aid&&PWLIB.selAugIds?.[aid]&&!packAugIdSet.has(aid)&&!extraCrossSeen.has(aid)){
-            extraCrossSeen.add(aid);
-            const augCopy=clone(entry.aug);
-            if(!augCopy.parentPowerName&&!augCopy.parentPower){
-              augCopy.parentPowerName=resolveLibraryAugmentParentName(entry.aug,entry.sourcePack,allPacks)||String(p.name||'');
-            }
-            extraCrossAugs.push(augCopy);
-          }
-        });
-      });
       const onlySectionIds=Object.keys(PWLIB.selSecIds||{}).filter(k=>PWLIB.selSecIds[k]&&secIdSet.has(k));
       const onlyPowerIds=Object.keys(PWLIB.selPwIds||{}).filter(k=>PWLIB.selPwIds[k]&&pwIdSet.has(k));
-      const onlyAugmentIds=Object.keys(PWLIB.selAugIds||{}).filter(k=>PWLIB.selAugIds[k]&&(packAugIdSet.has(k)||extraCrossSeen.has(k)));
+      const onlyAugmentIds=Object.keys(PWLIB.selAugIds||{}).filter(k=>PWLIB.selAugIds[k]&&packAugIdSet.has(k));
       if(!onlySectionIds.length&&!onlyPowerIds.length&&!onlyAugmentIds.length){toast('ℹ️ Bitte zuerst mindestens eine Sektion, Kraft oder ein Augment auswählen.');break;}
-      const importPack=extraCrossAugs.length?{...pk,augments:[...(pk.augments||[]),...extraCrossAugs]}:pk;
-      const res=importPowerPackIntoSheet(importPack,{targetSectionId:PWLIB.targetSecId,dedupeMode:PWLIB.dedupeMode,onlySectionIds,onlyPowerIds,onlyAugmentIds,allPacks});
+      const res=importPowerPackIntoSheet(pk,{targetSectionId:PWLIB.targetSecId,dedupeMode:PWLIB.dedupeMode,onlySectionIds,onlyPowerIds,onlyAugmentIds,allPacks});
       clearPwLibSelection();
       if(UI.modal==='powerLibrary') refreshPwLibListDOM();
+      break;
+    }
+    case 'pwlib-admin-pick-pack': {
+      if(!CLOUD.isAdmin) break;
+      PWLIB.adminPackId=String(el.dataset.id||'');
+      PWLIB.adminEdit=null;
+      PWLIB.confirmDelPackId='';
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-toggle-newpack': {
+      if(!CLOUD.isAdmin) break;
+      PWLIB.adminNewPackOpen=!PWLIB.adminNewPackOpen;
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-toggle-publish': {
+      if(!CLOUD.isAdmin) break;
+      PWLIB.adminPublishOpen=!PWLIB.adminPublishOpen;
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-create-pack': {
+      if(!CLOUD.isAdmin){toast('🔒 Nur der Admin kann Bibliotheks-Pakete erstellen.');break;}
+      const nm=String(PWLIB.adminNewPackName||'').trim();
+      if(!nm){toast('⚠️ Bitte einen Paketnamen eingeben.');break;}
+      const slug=nm.toLowerCase().replace(/[^a-z0-9äöüß]+/g,'_').replace(/^_|_$/g,'').slice(0,32)||uid();
+      const newPack={
+        schema:'scherbensturm_power_pack_v1',
+        id:`pack_${slug}_${uid().slice(0,5)}`,
+        name:nm,
+        category:String(PWLIB.adminNewPackCat||'Allgemein').trim()||'Allgemein',
+        description:String(PWLIB.adminNewPackDesc||'').trim(),
+        isBasisPack:false,
+        isGenericPack:false,
+        updatedAt:stamp(),
+        sections:[],
+        powers:[],
+        augments:[]
+      };
+      const ok=await publishPackToCloudLibrary(newPack);
+      if(ok){
+        PWLIB.adminPackId=newPack.id;
+        PWLIB.adminNewPackOpen=false;
+        PWLIB.adminNewPackName='';
+        PWLIB.adminNewPackDesc='';
+        renderModal();
+      }
+      break;
+    }
+    case 'pwlib-admin-new-item': {
+      if(!CLOUD.isAdmin) break;
+      const packId=String(el.dataset.pack||PWLIB.adminPackId||'');
+      const kind=String(el.dataset.kind||'power');
+      const isGen=(kind==='generic');
+      PWLIB.adminEdit={
+        mode:'new',
+        packId,
+        kind,
+        itemId:'',
+        draft:{
+          id:(isGen?'gen_aug_':'lib_')+uid(),
+          name:'',
+          tier:isGen?'marginal':(kind==='power'?'fundamental':'marginal'),
+          req:'-',
+          art:kind==='power'?'Hauptaktion':'',
+          arts:kind==='power'?['Hauptaktion']:[],
+          actionSubs:[],
+          parentPowerId:'',
+          isGeneric:isGen,
+          genericGroup:isGen?'Bewegung':'',
+          genericCond:isGen?'':'',
+          allowDuplicate:false,
+          desc:'',
+          effects:'',
+          notes:''
+        }
+      };
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-edit-item': {
+      if(!CLOUD.isAdmin) break;
+      const packId=String(el.dataset.pack||''), kind=String(el.dataset.kind||''), id=String(el.dataset.id||'');
+      const pk=getAllLibraryPacks().find(p=>p.id===packId);
+      if(!pk) break;
+      const list=kind==='power'?(pk.powers||[]):(pk.augments||[]);
+      const found=list.find(x=>x&&String(x.id||'')===id);
+      if(!found) break;
+      PWLIB.adminEdit={
+        mode:'edit',
+        packId,
+        kind,
+        itemId:id,
+        draft:clone(found)
+      };
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-edit-cancel': {
+      PWLIB.adminEdit=null;
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-ed-art': {
+      if(!CLOUD.isAdmin||!PWLIB.adminEdit?.draft) break;
+      const val=String(el.dataset.val||'');
+      const dr=PWLIB.adminEdit.draft;
+      const cur=Array.isArray(dr.arts)&&dr.arts.length?[...dr.arts]:(dr.art?[dr.art]:[]);
+      const idx=cur.indexOf(val);
+      if(idx>=0){if(cur.length>1) cur.splice(idx,1);}else cur.push(val);
+      dr.arts=cur;
+      dr.art=cur[0]||'Hauptaktion';
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-ed-sub': {
+      if(!CLOUD.isAdmin||!PWLIB.adminEdit?.draft) break;
+      const val=String(el.dataset.val||'');
+      const dr=PWLIB.adminEdit.draft;
+      const cur=Array.isArray(dr.actionSubs)?[...dr.actionSubs]:[];
+      const idx=cur.indexOf(val);
+      if(idx>=0) cur.splice(idx,1); else cur.push(val);
+      dr.actionSubs=cur;
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-edit-save': {
+      if(!CLOUD.isAdmin){toast('🔒 Nur der Admin kann die Bibliothek bearbeiten.');break;}
+      const ed=PWLIB.adminEdit;
+      if(!ed||!ed.draft) break;
+      const dr=clone(ed.draft);
+      dr.name=String(dr.name||'').trim();
+      if(!dr.name){toast('⚠️ Bitte einen Namen angeben.');break;}
+      const pkRaw=getAllLibraryPacks().find(p=>p.id===ed.packId);
+      if(!pkRaw){toast('⚠️ Paket nicht gefunden.');break;}
+      const nextPack=stripLibraryPackMeta(pkRaw);
+      const isPower=(ed.kind==='power');
+      const isGen=(ed.kind==='generic'||Boolean(nextPack.isGenericPack));
+      const toHtml=v=>String(v||'').trim().replace(/\n/g,'<br>');
+      dr.desc=toHtml(dr.desc);
+      dr.effects=toHtml(dr.effects);
+      dr.notes=toHtml(dr.notes);
+      dr.templateId=dr.templateId||dr.id;
+      if(isGen){
+        dr.isGeneric=true;
+        dr.parentPowerId='';
+        dr.genericGroup=String(dr.genericGroup||'Allgemein').trim()||'Allgemein';
+        dr.genericCond=String(dr.genericCond||'').trim();
+        dr.allowDuplicate=Boolean(dr.allowDuplicate);
+        if(!Array.isArray(nextPack.sections)) nextPack.sections=[];
+        let grpSec=nextPack.sections.find(s=>s&&String(s.name||'').trim().toLowerCase()===dr.genericGroup.toLowerCase());
+        if(!grpSec){
+          grpSec={id:'sec_gen_'+uid(),name:dr.genericGroup,color:'',bgColor:'',collapsed:false,filterArt:'',parentSectionId:''};
+          nextPack.sections.push(grpSec);
+        }
+        dr.sectionId=grpSec.id;
+      }else if(!isPower){
+        dr.isGeneric=false;
+        dr.allowDuplicate=Boolean(dr.allowDuplicate);
+      }
+      const listKey=isPower?'powers':'augments';
+      if(!Array.isArray(nextPack[listKey])) nextPack[listKey]=[];
+      if(ed.mode==='edit'){
+        const idx=nextPack[listKey].findIndex(x=>x&&String(x.id||'')===ed.itemId);
+        if(idx>=0) nextPack[listKey][idx]=dr; else nextPack[listKey].push(dr);
+      }else{
+        nextPack[listKey].push(dr);
+      }
+      const ok=await publishPackToCloudLibrary(nextPack);
+      if(ok){
+        PWLIB.adminEdit=null;
+        renderModal();
+      }
+      break;
+    }
+    case 'pwlib-admin-del-item': {
+      if(!CLOUD.isAdmin) break;
+      const packId=String(el.dataset.pack||''), kind=String(el.dataset.kind||''), id=String(el.dataset.id||'');
+      const key=`item:${packId}:${id}`;
+      if(PWLIB.confirmDelPackId!==key){
+        PWLIB.confirmDelPackId=key;
+        renderModal();
+        break;
+      }
+      PWLIB.confirmDelPackId='';
+      const pkRaw=getAllLibraryPacks().find(p=>p.id===packId);
+      if(!pkRaw) break;
+      const nextPack=stripLibraryPackMeta(pkRaw);
+      if(kind==='power'){
+        nextPack.powers=(nextPack.powers||[]).filter(p=>p&&String(p.id||'')!==id);
+      }else{
+        nextPack.augments=(nextPack.augments||[]).filter(a=>a&&String(a.id||'')!==id);
+      }
+      await publishPackToCloudLibrary(nextPack);
+      renderModal();
+      break;
+    }
+    case 'pwlib-download-full-repo-json': {
+      if(!CLOUD.isAdmin){toast('🔒 Nur für Admins verfügbar.');break;}
+      const merged=getAllLibraryPacks().map(stripLibraryPackMeta);
+      const repoPayload={schema:'scherbensturm_power_library_v1',updatedAt:stamp(),packs:merged};
+      downloadPowerPackJson(repoPayload,'powers-library');
+      toast(`📥 Komplette powers-library.json (${merged.length} Pakete) heruntergeladen!`);
       break;
     }
     case 'pwlib-publish-cloud': {
@@ -6787,7 +7047,7 @@ document.addEventListener('click',async e=>{
       if(!CLOUD.isAdmin){toast('🔒 Nur für Admins verfügbar.');break;}
       const newPack=stripLibraryPackMeta(buildAdminDraftPack());
       if(!newPack.sections.length&&!newPack.powers.length&&!newPack.augments.length){toast('⚠️ Die gewählte Quelle enthält keine Sektionen, Kräfte oder Augmente.');break;}
-      const existing=(PWLIB.repoPacks||[]).map(stripLibraryPackMeta);
+      const existing=getAllLibraryPacks().map(stripLibraryPackMeta);
       const idx=existing.findIndex(p=>p&&(p.id===newPack.id||(newPack.isBasisPack&&p.isBasisPack)));
       if(idx>=0) existing[idx]=newPack; else existing.push(newPack);
       const repoPayload={schema:'scherbensturm_power_library_v1',updatedAt:stamp(),packs:existing};
@@ -7028,12 +7288,23 @@ document.addEventListener('input',e=>{
     }
     return;
   }
+  if(e.target?.dataset?.pwlibEd && CLOUD.isAdmin && PWLIB.adminEdit?.draft){
+    PWLIB.adminEdit.draft[e.target.dataset.pwlibEd]=e.target.value;
+    return;
+  }
   if(e.target?.dataset?.pwlibInp){
     const f=e.target.dataset.pwlibInp;
     PWLIB[f]=e.target.value;
     if(f==='search'){
       if(!String(PWLIB.search||'').trim()){PWLIB.openCats={};PWLIB.openPacks={};PWLIB.openAugFolders={};}
-      refreshPwLibListDOM();
+      if(PWLIB.tab==='admin'){
+        const pos=e.target.selectionStart;
+        renderModal();
+        const nextInp=document.querySelector('[data-pwlib-inp="search"]');
+        if(nextInp){nextInp.focus();if(pos!=null)nextInp.setSelectionRange(pos,pos);}
+      }else{
+        refreshPwLibListDOM();
+      }
     }
     return;
   }
@@ -9219,6 +9490,14 @@ document.addEventListener('change',e=>{
       }
     }
     if(UI.modal==='powerLibrary') renderModal();
+    return;
+  }
+  if(el.dataset.pwlibEd && CLOUD.isAdmin && PWLIB.adminEdit?.draft){
+    PWLIB.adminEdit.draft[el.dataset.pwlibEd]=el.value;
+    return;
+  }
+  if(el.dataset.pwlibEdChk && CLOUD.isAdmin && PWLIB.adminEdit?.draft){
+    PWLIB.adminEdit.draft[el.dataset.pwlibEdChk]=Boolean(el.checked);
     return;
   }
   if(el.dataset.pwlibChk==='adminIsBasis'){
