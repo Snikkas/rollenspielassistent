@@ -1780,6 +1780,8 @@ export function tplPowers(){
     return '';
   };
 
+  const allHiddenByForm=!fAct&&!UI.pwShowAllForms&&pwFormSelAct&&hiddenByFormTotal>0&&visPowersAll.length===0&&visAugsAll.length===0;
+
   const unsecBottomHtml=(()=>{
     if(onlyAugs||!hasAny||allHiddenByForm||(fAct&&totalMatchedCnt===0)) return '';
     const uView=unsecWidgetItem.mode==='view';
@@ -1807,7 +1809,6 @@ export function tplPowers(){
     <span class="px-1.5 text-[10px] font-extrabold t-mut select-none">↔ Breite:</span>
     ${PW_READ_WIDTH_PRESETS.map(p=>`<button type="button" data-action="set-pw-read-width" data-val="${p.k}" aria-pressed="${curReadW===p.k?'true':'false'}" data-tip="${esc(p.tip)}" class="px-2 py-0.5 rounded-md font-extrabold transition-colors cursor-pointer ${curReadW===p.k?'btn-pri':'t-mut hover:text-white'}">${esc(p.l)}</button>`).join('')}
   </div>`;
-  const allHiddenByForm=!fAct&&!UI.pwShowAllForms&&pwFormSelAct&&hiddenByFormTotal>0&&visPowersAll.length===0&&visAugsAll.length===0;
 
   const restItemsAll=getRestActionItems(S);
   const ra=ensureRestActions(S);
