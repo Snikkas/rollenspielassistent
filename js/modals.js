@@ -595,7 +595,7 @@ export function openSheetCtxMenu(anchorEl){
     {icon:'🔥',label:'Pause',sub:`AP (${apCap.effMax}) & mAP (${mapCap.effMax}) • keine Ruheaktion`,action:'open-rest-assist',dataset:{kind:'pause'},badge:'🏕️ 0',tip:simpleRestTip},
     {icon:'🌙',label:'Erholsame Rast',sub:unruheOn?`+${lpReg} LP, Unruhe ${unruheSt}× (−2 mLP, −1 Stapel), AP/mAP • 1 Ruheaktion`:`+${lpReg} LP, +${mlpReg} mLP, AP/mAP • 1 Ruheaktion`,action:'open-rest-assist',dataset:{kind:'rest'},badge:'🏕️ 1',tip:fullRestTip},
     ...(isCompact?[{icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Live-Würfel-Fenster öffnen/schließen'}]:[]),
-    ...(isCompact&&(iniSt.active||iniIsGm)?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Phase ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`P${iniSt.round}`:(INI.open?'Offen':''),tip:'Initiative-Reihenfolge öffnen/schließen'}]:[]),
+    ...(isCompact&&(iniSt.active||iniIsGm)?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Runde ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`R${iniSt.round}`:(INI.open?'Offen':''),tip:'Initiative-Reihenfolge öffnen/schließen'}]:[]),
     {icon:'📝',label:'Kampagnennotizen',sub:'Geteilte & private Notizen',action:'toggle-cnotes',active:Boolean(CN.open),badge:CN.open?'Offen':'',tip:'Kampagnennotizen öffnen/schließen (frei andockbar wie der Würfelassistent)'},
     ...(!CLOUD.viewingRemote?[{
       icon:'🦋',
@@ -679,7 +679,7 @@ export function openLobbyCtxMenu(anchorEl){
     {icon:'🛠️',label:'Lokalen Bogen öffnen',sub:'Lokal gespeicherten Bogen direkt öffnen / testen',action:'open-local-sheet',href:'?sheet=1',tip:'Öffnet den lokal gespeicherten Charakterbogen (oder einen Test-Bogen) direkt ohne Cloud-Zwang (Mittelklick = neuer Tab)'},
     ...(isUnderXl?[{icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',href:`?lobby=1${campQ}&win=livedice`,active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Eigenständiges Live-Würfel-Fenster öffnen/schließen (Mittelklick = neuer Tab)'}]:[]),
     {icon:'🗺️',label:'Kampagnenkarte',sub:'Tokens, Paint und Maß',href:mapPageHref(),tip:'Öffnet die Kampagnenkarte als eigene Seite. Mittelklick öffnet einen neuen Tab.'},
-    ...(isCompact&&(iniSt.active||iniIsGm)?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Phase ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',href:`?lobby=1${campQ}&win=ini`,active:Boolean(INI.open),badge:iniSt.active?`P${iniSt.round}`:(INI.open?'Offen':''),tip:'Eigenständiges Initiative-Fenster öffnen/schließen (Mittelklick = neuer Tab)'}]:[]),
+    ...(isCompact&&(iniSt.active||iniIsGm)?[{icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Runde ${iniSt.round}`:'SL-Kampftracker öffnen',action:'toggle-ini',href:`?lobby=1${campQ}&win=ini`,active:Boolean(INI.open),badge:iniSt.active?`R${iniSt.round}`:(INI.open?'Offen':''),tip:'Eigenständiges Initiative-Fenster öffnen/schließen (Mittelklick = neuer Tab)'}]:[]),
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},
     ...(isCompact&&canSeeNotifs?[{icon:'🔔',label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',href:`?lobby=1${campQ}&modal=notifs`,active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen (Mittelklick = neuer Tab)'}]:[]),
@@ -701,30 +701,6 @@ export function openLobbyCtxMenu(anchorEl){
   syncHdrCtxBtnState();
 }
 
-export function renderPhaseToggleHtml(compact = false){
-  const isFlut=S.phase==='flut';
-  const ebbeTip='Ebbephase aktivieren (Standard)\nIn einer Ebbephase können keine Kraftaktionen eingesetzt werden.';
-  const flutTip='Flutphase aktivieren\nKraftaktionen können nur innerhalb einer Flutphase eingesetzt werden (danach folgt automatisch eine Ebbephase).';
-  if(compact){
-    const actTip=isFlut
-      ?'Aktuell: Flutphase (Tippen zum Wechseln auf Ebbephase)\nKraftaktionen können nur innerhalb einer Flutphase eingesetzt werden (danach folgt automatisch eine Ebbephase).'
-      :'Aktuell: Ebbephase (Tippen zum Wechseln auf Flutphase)\nIn einer Ebbephase können keine Kraftaktionen eingesetzt werden.';
-    const cls=isFlut
-      ?'bg-gradient-to-r from-cyan-500 to-sky-500 text-slate-950 border-cyan-300 shadow-sm ring-1 ring-cyan-200/70 font-black'
-      :'bg-gradient-to-r from-indigo-600 to-slate-700 text-white border-indigo-400 shadow-sm ring-1 ring-indigo-300/60 font-black';
-    return `<button type="button" data-action="toggle-phase" data-tip="${esc(actTip)}" aria-label="Kampfphase umschalten (aktuell ${isFlut?'Flutphase':'Ebbephase'})" class="inline-flex items-center justify-center gap-1 h-8 sm:h-9 px-1.5 sm:px-2 rounded-lg border text-[11px] leading-tight shrink-0 cursor-pointer transition-all active:scale-95 ${cls}">${renderSystemIconHtml(isFlut?'phase_flut':'phase_ebbe','w-3.5 h-3.5')}<span class="hidden min-[360px]:inline">${isFlut?'Flut':'Ebbe'}</span></button>`;
-  }
-  const ebbeCls=!isFlut
-    ?'bg-gradient-to-r from-indigo-600 to-slate-700 text-white border-indigo-400 shadow-sm ring-1 ring-indigo-300/60 font-black'
-    :'border-transparent bg-transparent text-indigo-300 opacity-60 hover:opacity-100 hover:bg-indigo-500/10 font-bold';
-  const flutCls=isFlut
-    ?'bg-gradient-to-r from-cyan-500 to-sky-500 text-slate-950 border-cyan-300 shadow-sm ring-1 ring-cyan-200/70 font-black'
-    :'border-transparent bg-transparent text-cyan-300 opacity-60 hover:opacity-100 hover:bg-cyan-500/10 font-bold';
-  return `<div role="radiogroup" aria-label="Kampfphase" class="inline-flex items-center p-0.5 rounded-xl border bdr-line bg-black/25 gap-0.5 shadow-inner shrink-0">
-    <button type="button" role="radio" aria-checked="${!isFlut?'true':'false'}" data-action="set-phase" data-phase="ebbe" aria-label="Ebbephase aktivieren" data-tip="${esc(ebbeTip)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs whitespace-nowrap cursor-pointer transition-all active:scale-95 ${ebbeCls}">${renderSystemIconHtml('phase_ebbe','w-3.5 h-3.5')}<span>Ebbe<span class="hidden 2xl:inline">phase</span></span></button>
-    <button type="button" role="radio" aria-checked="${isFlut?'true':'false'}" data-action="set-phase" data-phase="flut" aria-label="Flutphase aktivieren" data-tip="${esc(flutTip)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs whitespace-nowrap cursor-pointer transition-all active:scale-95 ${flutCls}">${renderSystemIconHtml('phase_flut','w-3.5 h-3.5')}<span>Flut<span class="hidden 2xl:inline">phase</span></span></button>
-  </div>`;
-}
 function homeLobbyNavHtml(mode = 'inline') {
   const homeOn = Boolean(UI.inHome && !UI.sheetLoaded);
   const lobbyOn = Boolean(UI.inLobby && !UI.sheetLoaded);
@@ -749,8 +725,8 @@ export function renderHeader(){
   const hasSyncAlert=syncState==='error'||syncState==='offline';
   const campQ=CLOUD.activeCampaignId?`&amp;camp=${encodeURIComponent(CLOUD.activeCampaignId)}`:'';
   const iniHdrBtn=(isLobby=false,extraCls='')=>showIniBtn?(isLobby
-    ?`<a href="?lobby=1${campQ}&amp;win=ini" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Phase ${iniSt.round}) – Mittelklick / Rechtsklick = neuer Tab`:'Initiative-Reihenfolge (SL) öffnen – Mittelklick / Rechtsklick = neuer Tab'}" class="${extraCls} btn ${INI.open?'btn-pri ring-1 ring-amber-400':iniSt.active?'border-amber-400/70 bg-amber-500/20 text-amber-200':'bdr-acc bg-acc-soft'} h-8 sm:h-9 px-2 sm:px-2.5 text-xs font-black shrink-0 tabular">⚡${iniSt.active?`<span class="px-1 rounded-full text-[9px] bg-amber-500 text-slate-950 font-black">P${iniSt.round}</span>`:'<span class="hidden xl:inline"> Ini</span>'}</a>`
-    :`<button type="button" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Phase ${iniSt.round}) – klicken zum Öffnen/Schließen`:'Initiative-Reihenfolge (SL) öffnen'}" class="${extraCls} btn ${INI.open?'btn-pri ring-1 ring-amber-400':iniSt.active?'border-amber-400/70 bg-amber-500/20 text-amber-200':'bdr-acc bg-acc-soft'} h-8 sm:h-9 px-1.5 sm:px-2 text-xs font-black shrink-0 tabular">⚡${iniSt.active?`<span class="px-1 rounded-full text-[9px] bg-amber-500 text-slate-950 font-black">P${iniSt.round}</span>`:''}</button>`):'';
+    ?`<a href="?lobby=1${campQ}&amp;win=ini" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Runde ${iniSt.round}) – Mittelklick / Rechtsklick = neuer Tab`:'Initiative-Reihenfolge (SL) öffnen – Mittelklick / Rechtsklick = neuer Tab'}" class="${extraCls} btn ${INI.open?'btn-pri ring-1 ring-amber-400':iniSt.active?'border-amber-400/70 bg-amber-500/20 text-amber-200':'bdr-acc bg-acc-soft'} h-8 sm:h-9 px-2 sm:px-2.5 text-xs font-black shrink-0 tabular">⚡${iniSt.active?`<span class="px-1 rounded-full text-[9px] bg-amber-500 text-slate-950 font-black">R${iniSt.round}</span>`:'<span class="hidden xl:inline"> Ini</span>'}</a>`
+    :`<button type="button" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Runde ${iniSt.round}) – klicken zum Öffnen/Schließen`:'Initiative-Reihenfolge (SL) öffnen'}" class="${extraCls} btn ${INI.open?'btn-pri ring-1 ring-amber-400':iniSt.active?'border-amber-400/70 bg-amber-500/20 text-amber-200':'bdr-acc bg-acc-soft'} h-8 sm:h-9 px-1.5 sm:px-2 text-xs font-black shrink-0 tabular">⚡${iniSt.active?`<span class="px-1 rounded-full text-[9px] bg-amber-500 text-slate-950 font-black">R${iniSt.round}</span>`:''}</button>`):'';
   if((UI.inLobby||UI.inHome)&&!UI.sheetLoaded){
     const lobbyMenuOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-lobby-menu');
     const lobbyDotCls=notifCnt>0
@@ -843,8 +819,6 @@ export function renderHeader(){
         </button>
         <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <div class="hidden md:flex items-center shrink-0">${homeLobbyNavHtml('inline')}</div>
-          <span class="inline-flex xl:hidden">${renderPhaseToggleHtml(true)}</span>
-          <span class="hidden xl:inline-flex">${renderPhaseToggleHtml(false)}</span>
           ${!CLOUD.viewingRemote?`<span class="hidden md:inline-flex">${renderCloudSyncBadgeHtml()}</span>`:''}
           ${iniHdrBtn(false,'hidden md:inline-flex')}
           <button type="button" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen" class="btn ${D.open?'btn-pri ring-1 ring-amber-400':'bdr-acc bg-acc-soft'} w-8 h-8 sm:w-9 sm:h-9 p-0 text-sm sm:text-base shrink-0">🎲</button>
@@ -1792,7 +1766,7 @@ export function renderAdminPanelModalHtml(){
               <span class="text-xs sm:text-sm font-black text-acc">🎨 Icons &amp; Karten-Markierungen</span>
               <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-acc-soft border bdr-acc text-acc tabular">${customIconCnt}/${SYSTEM_ICON_DEFS.length} • ${(TOKEN_MARKERS?.items||[]).length} Badges</span>
             </div>
-            <p class="text-[11px] t-mut leading-snug">Globale Icons für Phasen, alle Statuseffekte (inkl. Erweitert) sowie Token-Markierungen für die Kampagnenkarte verwalten.</p>
+            <p class="text-[11px] t-mut leading-snug">Globale Icons für alle Statuseffekte (inkl. Erweitert) sowie Token-Markierungen für die Kampagnenkarte verwalten.</p>
           </div>
           <div class="flex flex-wrap gap-1.5">
             <button type="button" data-action="open-admin-icons" class="btn btn-pri flex-1 py-1.5 px-2.5 text-xs font-extrabold">🎨 Status-Icons</button>
@@ -1964,12 +1938,11 @@ export function renderAdminIconsModalHtml(){
       <div class="text-sm font-black text-rose-300">Zugriff verweigert – Die Verwaltung globaler Icons ist Spielleitern und dem Admin vorbehalten.</div>
     </div>`;
     const lockFoot=`<button type="button" data-action="close-modal" class="btn btn-pri">Schließen</button>`;
-    return modalShell('🎨 Phasen- &amp; Statuseffekt-Icons verwalten','Globale Icons für Phasen sowie Standard- &amp; erweiterte Statuseffekte zentral auf dem Server hinterlegen.',lockBody,lockFoot,'max-w-4xl');
+    return modalShell('🎨 Statuseffekt-Icons verwalten','Globale Icons für Standard- &amp; erweiterte Statuseffekte zentral auf dem Server hinterlegen.',lockBody,lockFoot,'max-w-4xl');
   }
   const iconsMap=CUSTOM_ICONS?.icons||{};
   const totalSlots=SYSTEM_ICON_DEFS.length;
   const customCount=SYSTEM_ICON_DEFS.filter(d=>Boolean(iconsMap[d.key])).length;
-  const phaseDefs=SYSTEM_ICON_DEFS.filter(d=>d.group==='phase');
   const statusDefs=SYSTEM_ICON_DEFS.filter(d=>d.group==='status');
   const baseStatusDefs=statusDefs.filter(d=>!STATUS_DEFS.find(s=>s.k===d.statusKey)?.extended);
   const extStatusDefs=statusDefs.filter(d=>Boolean(STATUS_DEFS.find(s=>s.k===d.statusKey)?.extended));
@@ -1977,10 +1950,8 @@ export function renderAdminIconsModalHtml(){
   const renderTile=def=>{
     const hasCustom=Boolean(iconsMap[def.key]);
     const stDef=def.statusKey?STATUS_DEFS.find(x=>x.k===def.statusKey):null;
-    const grpCol=stDef?(stDef.accent||S.attrColors?.[stDef.group]||'#38bdf8'):(def.key==='phase_flut'?'#38bdf8':'#818cf8');
-    const pillCls=def.group==='phase'
-      ?(def.key==='phase_flut'?'bg-gradient-to-r from-cyan-500 to-sky-500 text-slate-950 border-cyan-300 font-black':'bg-gradient-to-r from-indigo-600 to-slate-700 text-white border-indigo-400 font-black')
-      :(stDef?.isPos?'bg-emerald-500/20 text-emerald-200 border-emerald-500/45 font-bold':'bg-rose-500/20 text-rose-200 border-rose-500/45 font-bold');
+    const grpCol=stDef?(stDef.accent||S.attrColors?.[stDef.group]||'#38bdf8'):'#38bdf8';
+    const pillCls=stDef?.isPos?'bg-emerald-500/20 text-emerald-200 border-emerald-500/45 font-bold':'bg-rose-500/20 text-rose-200 border-rose-500/45 font-bold';
     const statusBadge=hasCustom
       ?`<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">✨ Custom aktiv</span>`
       :`<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/5 t-mut border bdr-line">Standard</span>`;
@@ -2042,13 +2013,6 @@ export function renderAdminIconsModalHtml(){
     </div>
     <section class="space-y-2.5">
       <div class="flex items-center justify-between gap-2 border-b bdr-line pb-1.5">
-        <h4 class="text-xs sm:text-sm font-black text-acc uppercase tracking-wider">🌊 Kampfphasen (${phaseDefs.length})</h4>
-        <span class="text-[11px] t-mut">Header &amp; Phasen-Umschalter</span>
-      </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${phaseDefs.map(renderTile).join('')}</div>
-    </section>
-    <section class="space-y-2.5">
-      <div class="flex items-center justify-between gap-2 border-b bdr-line pb-1.5">
         <h4 class="text-xs sm:text-sm font-black text-acc uppercase tracking-wider">⚡ Standard-Statuseffekte (${baseStatusDefs.length})</h4>
         <span class="text-[11px] t-mut">Attributbogen &amp; Karten-Tokens</span>
       </div>
@@ -2066,7 +2030,7 @@ export function renderAdminIconsModalHtml(){
     ?`<button type="button" data-action="admin-return-panel" class="btn mr-auto">← Zurück zum Admin-Fenster</button>`
     :(UI.adminReturnModal==='settings'?`<button type="button" data-action="open-settings" class="btn mr-auto">← Zurück zu Optionen</button>`:'');
   const foot=`${backBtn}<button type="button" data-action="close-modal" class="btn btn-pri">Schließen</button>`;
-  return modalShell('🎨 Phasen- &amp; Statuseffekt-Icons verwalten','Globale Icons für Kampfphasen, Standard- &amp; erweiterte Statuseffekte zentral auf dem Server verwalten.',body,foot,'max-w-4xl');
+  return modalShell('🎨 Statuseffekt-Icons verwalten','Globale Icons für Standard- &amp; erweiterte Statuseffekte zentral auf dem Server verwalten.',body,foot,'max-w-4xl');
 }
 
 function renderTokenMarkersModalHtml(){
@@ -2769,7 +2733,7 @@ export function renderModalBody(m,fromRenderAll=false){
       `${canManageIconsOrMarkers()?`<div class="subcard p-2.5 border-amber-400/50 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2">
       <div class="text-xs font-extrabold text-amber-200">${CLOUD.isAdmin?'👑 Admin- &amp; Spielleiter-Verwaltung (Server)':'🎲 Spielleiter-Verwaltung (Server)'}</div>
       <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" data-action="open-admin-icons" data-tip="Globale Icons für Phasen, Standard- &amp; erweiterte Statuseffekte (Unruhe, Nass, Schock) zentral verwalten" class="btn py-1 px-3 text-xs font-extrabold border-amber-400/60 bg-amber-500/20 text-amber-200">🎨 Status- &amp; Phasen-Icons</button>
+        <button type="button" data-action="open-admin-icons" data-tip="Globale Icons für Standard- &amp; erweiterte Statuseffekte (Unruhe, Nass, Schock) zentral verwalten" class="btn py-1 px-3 text-xs font-extrabold border-amber-400/60 bg-amber-500/20 text-amber-200">🎨 Status-Icons</button>
         <button type="button" data-action="open-token-markers" data-tip="Markierungs-Symbole für Spieler-Tokens auf der Kampagnenkarte importieren, per Drag &amp; Drop sortieren und löschen" class="btn py-1 px-3 text-xs font-extrabold border-sky-400/60 bg-sky-500/20 text-sky-200">🏷️ Karten-Markierungen (${(TOKEN_MARKERS?.items||[]).length})</button>
       </div>
     </div>`:''}
@@ -3205,8 +3169,8 @@ export function describeCustomStatusDraftHuman(dr, M, sheet = S){
   const evMap = {
     turnStart: 'Zum Beginn des eigenen Zuges',
     turnEnd: 'Am Ende des eigenen Zuges',
-    phaseStart: 'Zum Beginn der eigenen Phase',
-    phaseEnd: 'Am Ende der eigenen Phase',
+    phaseStart: 'Zum Beginn der Runde',
+    phaseEnd: 'Am Ende der Runde',
     pause: 'Am Ende einer Pause',
     pauseStart: 'Zum Anfang einer Pause',
     pauseEnd: 'Am Ende einer Pause',
@@ -3457,8 +3421,8 @@ export function renderCustomStatusEditorModalHtml(){
             <select data-cst-mod-sel="${mIdx}:event" class="inp w-full py-1.5 px-2 text-xs font-bold">
               <option value="turnStart" ${mod.event==='turnStart'?'selected':''}>▶ Zum Beginn des eigenen Zuges</option>
               <option value="turnEnd" ${mod.event==='turnEnd'?'selected':''}>⏹ Am Ende des eigenen Zuges</option>
-              <option value="phaseStart" ${mod.event==='phaseStart'?'selected':''}>🌊 Zum Beginn der eigenen Phase</option>
-              <option value="phaseEnd" ${mod.event==='phaseEnd'?'selected':''}>🌅 Am Ende der eigenen Phase</option>
+              <option value="phaseStart" ${mod.event==='phaseStart'?'selected':''}>🔄 Zum Beginn der Runde</option>
+              <option value="phaseEnd" ${mod.event==='phaseEnd'?'selected':''}>🏁 Am Ende der Runde</option>
               <option value="pauseStart" ${mod.event==='pauseStart'?'selected':''}>🔥 Zum Anfang einer Pause</option>
               <option value="pauseEnd" ${mod.event==='pauseEnd'||mod.event==='pause'?'selected':''}>🔥 Am Ende einer Pause</option>
               <option value="restStart" ${mod.event==='restStart'?'selected':''}>🌙 Zum Anfang einer Erholsamen Rast</option>

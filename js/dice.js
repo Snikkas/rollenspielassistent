@@ -551,7 +551,7 @@ export function getEffectiveDicePower(M=null){
 }
 export function resetDiceToLobbyNeutral(){
   hooks.resetCombatState?.();
-  D.weaponId=null; D.shieldId=null; D.powerKind=null; D.powerId=null; D.powerRollIdx=0; D.skillId=null; D.attrKey=null; D.wRollCat='Normaler Test'; D.atkPool='lp'; D.dualWieldOvr='off'; D.weaponFlutToEbbe=true; D.aimActive=false; D.aimZone=''; D.aimSizeOvr='auto'; D.wpEditOpen=false; D.sitActive={}; D.oppSitActive={}; D.prepPaused=false; D.critOff=0; D.advAdj=0; D.disAdj=0; D.adv=0; D.dis=0;
+  D.weaponId=null; D.shieldId=null; D.powerKind=null; D.powerId=null; D.powerRollIdx=0; D.skillId=null; D.attrKey=null; D.wRollCat='Normaler Test'; D.atkPool='lp'; D.dualWieldOvr='off'; D.actionCostOvr='auto'; D.aimActive=false; D.aimZone=''; D.aimSizeOvr='auto'; D.wpEditOpen=false; D.sitActive={}; D.oppSitActive={}; D.prepPaused=false; D.critOff=0; D.advAdj=0; D.disAdj=0; D.adv=0; D.dis=0;
   D.label='Freie Probe (Lobby)';
   D.cMode='direct'; D.cDirect=50; D.cAttr=50; D.cSkill='0';
   D.dMode='direct'; D.dDirect=40; D.oppCharId=''; D.oppMultiMode=false; D.oppCharIds=[]; D.oppMultiConfigs={}; D.oppMultiExpanded={};
@@ -931,7 +931,7 @@ export function selectDiceWeapon(itemRef, opts={}){
     D.weaponId=null;
     D.shieldId=null;
     D.dualWieldOvr='off';
-    D.weaponFlutToEbbe=true;
+    D.actionCostOvr='auto';
     D.wpEditOpen=false;
     D.sitActive={};
     D.critOff=0;
@@ -953,7 +953,7 @@ export function selectDiceWeapon(itemRef, opts={}){
     D.weaponId=null;
     D.shieldId=sh.id;
     D.dualWieldOvr='off';
-    D.weaponFlutToEbbe=sh.flutToEbbe!==false;
+    D.actionCostOvr='auto';
     D.critOff=0;
     D.sitActive={};
     if(!curPw||!curPw.meta.useWeapon){
@@ -982,7 +982,7 @@ export function selectDiceWeapon(itemRef, opts={}){
   D.weaponId=w.id;
   D.shieldId=null;
   D.dualWieldOvr=keepDw?((prevDw==='main'||prevDw==='offhand')?'auto':prevDw):'off';
-  D.weaponFlutToEbbe=w.flutToEbbe!==false;
+  D.actionCostOvr='auto';
   D.critOff=0;
   D.sitActive={};
   if(!curPw||!curPw.meta.useWeapon){
@@ -1010,7 +1010,7 @@ export function openWeaponRoll(weaponId,wRollCat='Trefferwurf',opts={}){
   const wm=getWeaponRollMeta(w);
   const canStartDw=Boolean(opts&&opts.dualWield&&cat==='Trefferwurf'&&getDualWieldPair(w,S).active);
   D.powerKind=null; D.powerId=null;
-  D.weaponId=w.id; D.shieldId=null; D.wRollCat=cat; D.dualWieldOvr=canStartDw?'auto':'off'; D.weaponFlutToEbbe=w.flutToEbbe!==false; D.prepPaused=false; D.critOff=0; D.sitActive={};
+  D.weaponId=w.id; D.shieldId=null; D.wRollCat=cat; D.dualWieldOvr=canStartDw?'auto':'off'; D.actionCostOvr='auto'; D.prepPaused=false; D.critOff=0; D.sitActive={};
   D.atkPool=normDmgPool(w.dmgPool);
   D.attrKey=wm.attrKey; D.skillId=wm.sk?wm.sk.id:null;
   if(D.dMode==='character'){
@@ -1037,7 +1037,7 @@ export function openShieldRoll(armorId,wRollCat='Blocken'){
   const cat=['Normaler Test','Trefferwurf','Parieren','Blocken','Ausweichen'].includes(normCat)?normCat:'Blocken';
   const sm=getShieldRollMeta(sh);
   D.powerKind=null; D.powerId=null;
-  D.weaponId=null; D.shieldId=sh.id; D.wRollCat=cat; D.dualWieldOvr='off'; D.weaponFlutToEbbe=sh.flutToEbbe!==false; D.prepPaused=false; D.critOff=0; D.sitActive={};
+  D.weaponId=null; D.shieldId=sh.id; D.wRollCat=cat; D.dualWieldOvr='off'; D.actionCostOvr='auto'; D.prepPaused=false; D.critOff=0; D.sitActive={};
   D.atkPool=normDmgPool(sh.dmgPool);
   D.attrKey=sm.attrKey; D.skillId=sm.sk?sm.sk.id:null;
   if(D.dMode==='character'){
@@ -1074,6 +1074,7 @@ export function openPowerRoll(kind,powerId,opts={}){
   if(!(opts.keepCostState&&samePower)){
     D.autoSpendPwCost=!opts.skipAutoSpend;
     D.pwCostAlreadySpent=Boolean(opts.skipAutoSpend);
+    D.actionCostOvr='auto';
   }
   D.wRollCat=pm.rollCat||'Normaler Test';
   D.atkPool=pm.dealsEgDmg?pm.dmgPool:'lp';
@@ -1102,7 +1103,6 @@ export function openPowerRoll(kind,powerId,opts={}){
   }
   const wp=pm.useWeapon&&D.weaponId?(S.weapons||[]).find(x=>x.id===D.weaponId):null;
   const sh=pm.useWeapon&&!wp&&D.shieldId?(S.armors||[]).find(a=>a&&a.id===D.shieldId&&isArmorShield(a)):null;
-  D.weaponFlutToEbbe=wp?wp.flutToEbbe!==false:(sh?sh.flutToEbbe!==false:true);
   const wpMeta=wp?getWeaponRollMeta(wp):(sh?getShieldRollMeta(sh):null);
   const effSk=pm.sk||(pm.useWeapon&&!pm.ar.skillId&&!pm.ar.skillName?wpMeta?.sk||null:null);
   const effAttr=pm.attrKey||(effSk?.linkedAttr)||(pm.useWeapon?wpMeta?.attrKey||'':'');
@@ -2100,11 +2100,7 @@ export function renderDice(){
         }
         const stToks=parseStatusTokens(it.effects);
         const costSum=formatPwUseCosts(it);
-        const isKraftPw=Array.isArray(it.actionSubs)&&it.actionSubs.includes('Kraftaktion');
         const hasFx=Boolean(it.fxDurOn||toInt(it.fxDmg,0)>0);
-        if(isKraftPw){
-          pills.push(`<span class="px-1.5 py-0.5 rounded border border-sky-400/50 bg-sky-500/15 text-sky-200 text-[10px] font-black" data-tip="Kraftaktion: wechselt den Charakter am Phasenende automatisch in die Ebbephase">🌊 Kraftaktion</span>`);
-        }
         const hasAutoWork=Boolean(costSum)||stToks.length>0||hasFx;
         const autoOn=D.autoSpendPwCost!==false;
         const spendToggleBtn=hasAutoWork
@@ -2288,13 +2284,11 @@ export function renderDice(){
         const hasMas=isWeaponMassiv(aw);
         const isRng=aw.wType==='ranged';
         const isEq=aw.equipped!==false;
-        const wFlutOn=aw.flutToEbbe!==false;
         quickEditHtml=`<div class="p-2.5 rounded-lg border bdr-acc bg-black/25 space-y-2 text-xs min-w-0">
           <div class="flex flex-wrap items-center justify-between gap-1.5 border-b border-white/10 pb-1.5">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="text-[10px] font-black text-acc uppercase tracking-wider">⚙️ Waffe anpassen</span>
               <button type="button" data-action="toggle-wp-eq" data-id="${esc(aw.id)}" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${isEq?'btn-ok':'opacity-70'}">${isEq?'✓ Angelegt':'○ Abgelegt'}</button>
-              <button type="button" data-action="toggle-wp-flut-ebbe" data-id="${esc(aw.id)}" aria-pressed="${wFlutOn?'true':'false'}" data-tip="${wFlutOn?'Standardmäßig aktiv: Trefferwurf bringt beim Phasenwechsel von Flut → Ebbe':'Deaktiviert: Trefferwurf löst keinen automatischen Flut → Ebbe Wechsel aus'}" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${wFlutOn?'border-sky-400/55 bg-sky-500/15 text-sky-200':'opacity-65'}">${wFlutOn?'☑':'☐'} 🌊 Flut → Ebbe</button>
             </div>
             <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/30 border bdr-line text-[10px]">
               <button type="button" data-action="dice-wp-set-pool" data-id="${esc(aw.id)}" data-pool="lp" class="px-1.5 py-0.5 rounded font-black ${wPool==='lp'?'bg-rose-500/35 text-rose-200':'t-mut'}">❤️ LP</button>
@@ -2356,14 +2350,12 @@ export function renderDice(){
       }else if(ash&&D.wpEditOpen){
         const shPool=normDmgPool(ash.dmgPool);
         const isEq=ash.equipped!==false;
-        const shFlutOn=ash.flutToEbbe!==false;
         const bm=evalEqStatVal(ash.blockMod,null,S,{clampMin:-10,clampMax:10}).val;
         quickEditHtml=`<div class="p-2.5 rounded-lg border border-cyan-400/50 bg-black/25 space-y-2 text-xs min-w-0">
           <div class="flex flex-wrap items-center justify-between gap-1.5 border-b border-white/10 pb-1.5">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="text-[10px] font-black text-cyan-300 uppercase tracking-wider">⚙️ Schild anpassen</span>
               <button type="button" data-action="toggle-ar-eq" data-id="${esc(ash.id)}" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${isEq?'btn-ok':'opacity-70'}">${isEq?'✓ Angelegt':'○ Abgelegt'}</button>
-              <button type="button" data-action="toggle-ar-flut-ebbe" data-id="${esc(ash.id)}" aria-pressed="${shFlutOn?'true':'false'}" data-tip="${shFlutOn?'Standardmäßig aktiv: Schildangriff (Trefferwurf) bringt beim Phasenwechsel von Flut → Ebbe':'Deaktiviert: Schildangriff löst keinen automatischen Flut → Ebbe Wechsel aus'}" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${shFlutOn?'border-sky-400/55 bg-sky-500/15 text-sky-200':'opacity-65'}">${shFlutOn?'☑':'☐'} 🌊 Flut → Ebbe</button>
             </div>
             <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/30 border bdr-line text-[10px]">
               <button type="button" data-action="set-ar-dmgpool" data-id="${esc(ash.id)}" data-pool="lp" class="px-1.5 py-0.5 rounded font-black ${shPool==='lp'?'bg-rose-500/35 text-rose-200':'t-mut'}">❤️ LP</button>
@@ -2446,15 +2438,6 @@ export function renderDice(){
         }
       }
 
-      const pwAlreadyKraft=Boolean(activePw&&Array.isArray(activePw.item?.actionSubs)&&activePw.item.actionSubs.includes('Kraftaktion'));
-      const wpFlutOn=D.weaponFlutToEbbe!==false;
-      const weaponFlutStripHtml=(isHitMode&&activeItem&&wpApplies&&!pwAlreadyKraft)
-        ?`<div class="px-2 py-1 rounded-lg border ${wpFlutOn?'border-sky-400/45 bg-sky-500/10':'bdr-line bg-black/20'} text-[10px] flex flex-wrap items-center justify-between gap-1.5">
-          <button type="button" data-action="toggle-dice-wp-flut-ebbe" aria-pressed="${wpFlutOn?'true':'false'}" data-tip="${wpFlutOn?'Standardmäßig aktiv: Dieser Waffen-Trefferwurf wechselt den Charakter in der Initiative beim Phasenwechsel automatisch von Flut → Ebbe. Anklicken, um dies für diesen Wurf auszuschalten.':'Für diesen Wurf deaktiviert: Kein automatischer Wechsel von Flut → Ebbe beim Phasenwechsel. Anklicken zum Aktivieren.'}" class="inline-flex items-center gap-1 font-black cursor-pointer hover:brightness-125 ${wpFlutOn?'text-sky-200':'t-mut'}">${wpFlutOn?'☑':'☐'} 🌊 ${wpFlutOn?'Flut → Ebbe am Phasenende':'Kein Flut → Ebbe Wechsel'}</button>
-          <span class="t-mut font-semibold">${wpFlutOn?'Standard bei Waffe':'Für diesen Wurf aus'}</span>
-        </div>`
-        :'';
-
       const handInfo=getHandAllocationInfo(S);
       const handWarnHtml=handInfo.hasConflict?`<div class="px-2 py-1.5 rounded-lg border border-amber-400/55 bg-amber-500/12 text-[10px] space-y-0.5 min-w-0" data-tip="${esc(handInfo.hint)}">
         <div class="font-extrabold text-amber-300">✋ ${esc(handInfo.headline)}</div>
@@ -2470,7 +2453,6 @@ export function renderDice(){
         </div>
         ${blockInfoStripHtml}
         ${dmgTypePreviewHtml}
-        ${weaponFlutStripHtml}
         ${handWarnHtml}
         ${aw?renderDiceMagazineStripHtml(aw):''}
         ${mismatchHtml}
@@ -2884,10 +2866,8 @@ export function executeDualWieldBothRolls(opts = {}){
       D.pwCostAlreadySpent = true;
       D.autoSpendPwCost = false;
     }
-    if(dep.parts?.length || dep.isKraftaktion){
-      const msgParts = [...(dep.parts || [])];
-      if(dep.isKraftaktion) msgParts.push('Kraftaktion → Ebbe am Phasenende');
-      toast(`⚡ „${dep.name}“: ${msgParts.join(' • ')}`);
+    if(dep.parts?.length){
+      toast(`⚡ „${dep.name}“: ${dep.parts.join(' • ')}`);
       hooks.renderHeader?.();
       hooks.renderMain?.();
     }
@@ -3206,24 +3186,6 @@ export function executeDualWieldBothRolls(opts = {}){
   renderDice();
   if(window.scrollY !== prevWinY) requestAnimationFrame(() => { if(window.scrollY !== prevWinY) window.scrollTo(prevWinX, prevWinY); });
 }
-function maybeMarkWeaponFlutToEbbe({ isLobRoll = false, effPw = null, powerMarkedKraft = false } = {}){
-  if(isLobRoll || !S?.charId || powerMarkedKraft) return false;
-  if(D.wRollCat !== 'Trefferwurf') return false;
-  if(D.weaponFlutToEbbe === false) return false;
-  if(effPw && !effPw.meta?.useWeapon) return false;
-  const effWeaponId = getEffectiveDiceWeaponId();
-  const effShieldId = effWeaponId ? null : getEffectiveDiceShieldId();
-  const wp = effWeaponId ? (S.weapons || []).find(x => x && x.id === effWeaponId) : null;
-  const sh = (!wp && effShieldId) ? (S.armors || []).find(x => x && x.id === effShieldId && isArmorShield(x)) : null;
-  const item = wp || sh;
-  if(!item) return false;
-  const res = hooks.markKraftaktion?.(S.charId);
-  if(res?.inFlut && !res?.alreadyMarked){
-    const itemName = String(item.name || '').trim() || (sh ? 'Schildangriff' : 'Waffen-Trefferwurf');
-    toast(`🌊 ${itemName}: wechselt beim Phasenwechsel von Flut → Ebbe.`);
-  }
-  return Boolean(res?.hit);
-}
 function configureDiceStateForPowerRoll(it, rIdx, { hasTargetChar = false } = {}){
   const pm = getPowerActionRollMeta(it, null, S, rIdx);
   D.powerRollIdx = rIdx;
@@ -3293,10 +3255,8 @@ export function executeAllPowerTests(opts = {}){
     D.pwCostAlreadySpent = true;
     D.autoSpendPwCost = false;
   }
-  if(dep.parts?.length || dep.isKraftaktion){
-    const msgParts = [...(dep.parts || [])];
-    if(dep.isKraftaktion) msgParts.push('Kraftaktion → Ebbe am Phasenende');
-    toast(`⚡ „${dep.name}“: ${msgParts.join(' • ')}`);
+  if(dep.parts?.length){
+    toast(`⚡ „${dep.name}“: ${dep.parts.join(' • ')}`);
     hooks.renderHeader?.();
     hooks.renderMain?.();
   }
@@ -3356,7 +3316,6 @@ export function executeAllPowerTests(opts = {}){
     </div>`;
   };
 
-  let markedWeaponKraft = Boolean(dep.isKraftaktion);
   const wasMultiMode = Boolean(D.dMode === 'character' && D.oppMultiMode);
   const savedMultiConfigs = D.oppMultiConfigs ? { ...D.oppMultiConfigs } : {};
 
@@ -3371,11 +3330,6 @@ export function executeAllPowerTests(opts = {}){
 
     for(let rIdx = 0; rIdx < rollCount; rIdx++){
       const pm = configureDiceStateForPowerRoll(it, rIdx, { hasTargetChar: hasTgt });
-      if(!markedWeaponKraft && pm.useWeapon && pm.rollCat === 'Trefferwurf'){
-        if(maybeMarkWeaponFlutToEbbe({ isLobRoll, effPw: { ...effPw, meta: pm }, powerMarkedKraft: markedWeaponKraft })){
-          markedWeaponKraft = true;
-        }
-      }
       let targetOvr = null;
       if(wasMultiMode && hasTgt){
         const hasCustomDefForIdx = (rIdx === saved.powerRollIdx) || !pm.oppDefMode || pm.oppDefMode === 'none';
@@ -3545,7 +3499,6 @@ export function executeDiceRoll(opts={}){
     return;
   }
   const statusSyncAllowed=Boolean(D.autoSpendPwCost!==false || D.pwCostAlreadySpent);
-  let powerMarkedKraft=false;
   if(effPw){
     if(D.autoSpendPwCost!==false && !D.pwCostAlreadySpent && needsDeployPrompt(effPw.item)){
       beginDeploy(effPw.kind, effPw.item.id, { rollIdx: effPw.rollIdx || 0, autoRollAfter: 'single' });
@@ -3556,20 +3509,16 @@ export function executeDiceRoll(opts={}){
       toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);
       return;
     }
-    if(dep.isKraftaktion) powerMarkedKraft=true;
     if(effPw.rollCount>1 && D.autoSpendPwCost!==false){
       D.pwCostAlreadySpent=true;
       D.autoSpendPwCost=false;
     }
-    if(dep.parts?.length||dep.isKraftaktion){
-      const msgParts=[...(dep.parts||[])];
-      if(dep.isKraftaktion) msgParts.push('Kraftaktion → Ebbe am Phasenende');
-      toast(`⚡ „${dep.name}“: ${msgParts.join(' • ')}`);
+    if(dep.parts?.length){
+      toast(`⚡ „${dep.name}“: ${dep.parts.join(' • ')}`);
       hooks.renderHeader?.();
       hooks.renderMain?.();
     }
   }
-  maybeMarkWeaponFlutToEbbe({ isLobRoll, effPw, powerMarkedKraft });
   if(!opts._skipDualWieldDispatch && !isLobRoll && resolveActiveDualWieldContext()){
     executeDualWieldBothRolls({ ...opts, _fromExecuteDiceRoll: true });
     return;

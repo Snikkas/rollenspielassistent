@@ -1388,7 +1388,6 @@ export function renderWeaponCard(w,idx,len){
       <div class="flex flex-wrap items-center gap-1.5 text-xs font-bold t-mut tabular min-w-0">
         <span>Pool: <strong class="text-acc">${wm.attrKey} ${wm.attrVal}${wm.sk?` ${fmtSign(wm.skBonus)}`:''} = ${wm.pool}</strong></span>
         ${dmgTypePillHtml}
-        <button type="button" data-action="toggle-wp-flut-ebbe" data-id="${w.id}" aria-pressed="${w.flutToEbbe!==false?'true':'false'}" data-tip="${w.flutToEbbe!==false?'Standardmäßig aktiv: Ein Trefferwurf mit dieser Waffe wechselt den Charakter in der Initiative beim Phasenwechsel automatisch von Flut → Ebbe. Klicken zum Deaktivieren.':'Deaktiviert: Trefferwürfe mit dieser Waffe lösen keinen automatischen Wechsel von Flut → Ebbe aus. Klicken zum Aktivieren.'}" class="btn py-0.5 px-2 text-[10px] font-black shrink-0 ${w.flutToEbbe!==false?'border-sky-400/50 bg-sky-500/15 text-sky-200':'opacity-65 hover:opacity-100'}">${w.flutToEbbe!==false?'☑':'☐'} 🌊 Flut → Ebbe</button>
       </div>
       ${renderWeaponRollBtns(w,wm,true)}
     </div>
@@ -1801,7 +1800,6 @@ export function renderShieldCard(ar,idx,len){
         <span>Pool: <strong class="text-cyan-300">${sm.attrKey} ${sm.attrVal}${sm.sk?` ${fmtSign(sm.skBonus)}`:''} = ${sm.pool}</strong></span>
         <span class="px-1.5 py-0.5 rounded border text-[10px] font-black ${bmCls}">Block-Mod ${esc(bmShort)}</span>
         ${shAttrDmgPill}
-        <button type="button" data-action="toggle-ar-flut-ebbe" data-id="${ar.id}" aria-pressed="${ar.flutToEbbe!==false?'true':'false'}" data-tip="${ar.flutToEbbe!==false?'Standardmäßig aktiv: Ein Schildangriff (Trefferwurf) wechselt den Charakter in der Initiative beim Phasenwechsel automatisch von Flut → Ebbe. Klicken zum Deaktivieren.':'Deaktiviert: Schildangriffe lösen keinen automatischen Wechsel von Flut → Ebbe aus. Klicken zum Aktivieren.'}" class="btn py-0.5 px-2 text-[10px] font-black shrink-0 ${ar.flutToEbbe!==false?'border-sky-400/50 bg-sky-500/15 text-sky-200':'opacity-65 hover:opacity-100'}">${ar.flutToEbbe!==false?'☑':'☐'} 🌊 Flut → Ebbe</button>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 tabular w-full sm:w-auto sm:inline-flex sm:shrink-0 max-w-full">
         <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="${shTip('Blocken')}" class="btn btn-pri py-1 px-2.5 text-xs font-black whitespace-nowrap">🧱 Blocken <span class="px-1.5 py-0.5 rounded bg-black/25 text-[11px] font-black">${sm.pool}</span></button>
@@ -2040,7 +2038,7 @@ function renderInvConsumableBlock(it){
       </div>
       <div class="pt-1.5 border-t border-white/10 space-y-1.5">
         <div class="flex flex-wrap items-center justify-between gap-1">
-          <span class="text-[11px] font-extrabold text-sky-300">✨ Statuseffekte an sich selbst (mit Laufzeit in Phasen)</span>
+          <span class="text-[11px] font-extrabold text-sky-300">✨ Statuseffekte an sich selbst (mit Laufzeit in Runden)</span>
           <span class="text-[10px] t-mut">Wird bei „Verwenden“ aktiviert &amp; per Initiative getrackt</span>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
@@ -2084,7 +2082,7 @@ export function renderInvItemCard(it,idx,len,invSecs){
   const consMax=Math.max(1,toInt(it.maxCharges,Math.max(1,consCharges)));
   const consUnlimited=Boolean(it.unlimitedCharges);
   const canUseCons=isCons&&(consEffs.length>0||consSts.length>0)&&(consUnlimited||consCharges>0);
-  const fmtConsDur=s=>s.durType&&s.durType!=='phases'?(s.durType==='manual'?'':durLabel(s.durType,s.phases)):(toInt(s.phases,0)>0?`${toInt(s.phases,0)} Ph.`:'');
+  const fmtConsDur=s=>s.durType&&s.durType!=='phases'?(s.durType==='manual'?'':durLabel(s.durType,s.phases)):(toInt(s.phases,0)>0?`${toInt(s.phases,0)} R.`:'');
   const consTipParts=[
     ...consEffs.map(e=>`+${e.amt} ${getResLabel(e.res)}`),
     ...consSts.map(s=>{const d=STATUS_DEFS.find(x=>x.k===s.k);if(!d)return '';const st=d.stackable!==false&&toInt(s.stacks,1)>1?` ×${toInt(s.stacks,1)}`:'';const dl=fmtConsDur(s);const ph=dl?` (${dl})`:'';return `${d.name}${st}${ph}`;}).filter(Boolean)

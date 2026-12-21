@@ -53,7 +53,7 @@ function renderInlineStatusTimerSelect(statusKey, timerFx){
     ['pauseEnd','🔥 Ende Pause'],
     ['restStart','🌙 Anfang Rast'],
     ['restEnd','🌙 Ende Rast'],
-    ['phaseEnd','🌅 Phasenende'],
+    ['phaseEnd','🏁 Rundenende'],
     ['turnEnd','⏹ Zugende (1)'],
     ['nextOwnTurn','⏭ Nächster Zug']
   ];
@@ -364,7 +364,7 @@ export function fmtCustomStatusModuleSummary(mod){
     return `💥 ${dirLbl} ${pLbl} ${fmtSign(toInt(mod.val,0))}${mod.perStack!==false?' /Stapel':''}${mod.dmgTypes?` (${mod.dmgTypes})`:''}`;
   }
   if(mod.type==='trigger'){
-    const evMap={turnStart:'Zugbeginn',turnEnd:'Zugende',phaseStart:'Phasenbeginn',phaseEnd:'Phasenende',pause:'Pause',pauseStart:'Anfang Pause',pauseEnd:'Ende Pause',rest:'Rast',restStart:'Anfang Rast',restEnd:'Ende Rast',attack:'Angriff',damaged:'Schaden',expire:'Ablauf'};
+    const evMap={turnStart:'Zugbeginn',turnEnd:'Zugende',phaseStart:'Rundenbeginn',phaseEnd:'Rundenende',pause:'Pause',pauseStart:'Anfang Pause',pauseEnd:'Ende Pause',rest:'Rast',restStart:'Anfang Rast',restEnd:'Ende Rast',attack:'Angriff',damaged:'Schaden',expire:'Ablauf'};
     let actTxt='';
     if(mod.action==='heal'){
       actTxt=mod.res==='lp_mlp_regen'?'💚 LP & mLP Regen':`💚 +${mod.expr||mod.delta} ${getResLabel(mod.res||'lp')}`;
@@ -558,7 +558,7 @@ export function renderStatusEffectsSection(){
       </div>
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
         ${!compact?`<button type="button" data-action="open-status-add-menu" aria-haspopup="menu" data-tip="Vorlagen (inkl. Unruhe, Nass, Schock) importieren oder eigene Statuseffekte erstellen" class="btn py-1 px-2 text-xs font-extrabold bdr-acc bg-acc-soft text-acc">+ Statuseffekt</button>`:''}
-        ${!compact?`<button type="button" data-action="toggle-ini-automode" data-tip="${iniManual?'Alle automatischen Initiative-Tracker sind AUS: Die Initiative verändert NICHTS automatisch am Charakterbogen. Anklicken zum Aktivieren.':'Auto-Tracker AN: Die Initiative synchronisiert Phase, Effekt-Timer &amp; Trigger automatisch. Anklicken, um alles manuell zu steuern.'}" class="btn py-1 px-2 text-[11px] font-extrabold ${iniManual?'border-amber-400/70 bg-amber-500/20 text-amber-200':'opacity-85 hover:opacity-100'}">${iniManual?'✋ Ini-Auto: AUS':'⚡ Ini-Auto: AN'}</button>`:''}
+        ${!compact?`<button type="button" data-action="toggle-ini-automode" data-tip="${iniManual?'Alle automatischen Initiative-Tracker sind AUS: Die Initiative verändert NICHTS automatisch am Charakterbogen. Anklicken zum Aktivieren.':'Auto-Tracker AN: Die Initiative synchronisiert Runden-Aktionen, Effekt-Timer &amp; Trigger automatisch. Anklicken, um alles manuell zu steuern.'}" class="btn py-1 px-2 text-[11px] font-extrabold ${iniManual?'border-amber-400/70 bg-amber-500/20 text-amber-200':'opacity-85 hover:opacity-100'}">${iniManual?'✋ Ini-Auto: AUS':'⚡ Ini-Auto: AN'}</button>`:''}
         ${actList.length?`<button type="button" data-action="reset-all-status" data-tip="Alle aktiven Statuseffekte deaktivieren" class="btn btn-err py-1 px-2 text-xs">↺</button>`:''}
         ${renderWidgetCtrlGroup('attributes','status')}
       </div>

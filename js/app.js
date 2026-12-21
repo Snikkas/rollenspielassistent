@@ -36,7 +36,7 @@ import {
 import {
   getActiveInitiativeCampaignId, toggleCampaignInitiativeActive, loadCampaignHeroesIntoInitiative, addCharacterOrEnemyToInitiative, addAllCampaignEnemiesToInitiative, openInitiativePopout, addCustomInitiativeEntry, openInitiativeAddEnemyPicker, refreshAllInitiativeEntries, stepInitiativeTurn, setInitiativeActiveEntry, resetInitiativeRound, toggleInitiativeEntryHidden, removeInitiativeEntry, clearInitiativeEntries, syncOwnCharToInitiative, handleInitiativeLiveEvent, renderInitiativeWindow, updateInitiativeUI
 } from './initiative.js';
-import { listFxRequests, toggleIniExpand, focusPhaseEnd, toggleInitiativeEntryTide } from './initiative.js';
+import { listFxRequests, toggleIniExpand, focusPhaseEnd } from './initiative.js';
 import {
   applyRtfCommand, syncPatchnoteAutogrowBox, autoSizeAllTextareas, ensureCampNotesStructure, syncPublicNotesAfterChange, renderCampNotes, getCaretRangeAtPoint, syncPwFieldCursorState, saveEffRangeIfActive, insertTokenAtCursor, placeCaretAtStart, indentRtfLi, outdentRtfLi, RTF_STATE, getOrderedCampNoteFolders
 } from './notes.js';
@@ -970,18 +970,6 @@ document.addEventListener('click',async e=>{
       toast(`🩹 ${isT?'Trauma':'Verwundung'} entfernt.`);
       break;
     }
-    case 'set-phase':{
-      if(CLOUD.viewingRemote){toast('👁️ Im Ansichtsmodus kann die Phase nicht geändert werden.');break;}
-      const next=el.dataset.phase==='flut'?'flut':'ebbe';
-      if(S.phase!==next){S.phase=next;renderHeader();save();}
-      break;
-    }
-    case 'toggle-phase':{
-      if(CLOUD.viewingRemote){toast('👁️ Im Ansichtsmodus kann die Phase nicht geändert werden.');break;}
-      S.phase=S.phase==='flut'?'ebbe':'flut';
-      renderHeader();save();
-      break;
-    }
     case 'clear-burn':{
       if(CLOUD.viewingRemote||!canWriteCurrentSheetToCloud()){
         toast('👁️ Im Ansichtsmodus kann Ausgebrannt nicht zurückgesetzt werden.');
@@ -1204,7 +1192,7 @@ document.addEventListener('click',async e=>{
       renderMain(); renderHeader(); updateInitiativeUI(); save();
       toast(S.iniAutoMode === 'manual'
         ? '✋ Alle automatischen Initiative-Tracker AUS: Du steuerst alles manuell!'
-        : '⚡ Automatische Initiative-Tracker AN: Phase, Timer & Trigger laufen automatisch.');
+        : '⚡ Automatische Initiative-Tracker AN: Runden-Aktionen, Timer & Trigger laufen automatisch.');
       break;
     }
     case 'detach-status-timer': {
@@ -2249,23 +2237,16 @@ document.addEventListener('click',async e=>{
           if(pickSh){
             const sm=getShieldRollMeta(pickSh);
             D.shieldId=pickSh.id;
-            D.weaponFlutToEbbe=pickSh.flutToEbbe!==false;
             D.attrKey=sm.attrKey;
             D.skillId=sm.sk?sm.sk.id:null;
           }else if(pickWp){
             const wm=getWeaponRollMeta(pickWp);
             D.weaponId=pickWp.id;
             D.shieldId=null;
-            D.weaponFlutToEbbe=pickWp.flutToEbbe!==false;
             D.attrKey=wm.attrKey;
             D.skillId=wm.sk?wm.sk.id:null;
           }
         }
-      }else if(wc==='Trefferwurf'){
-        const curWp=D.weaponId?(S.weapons||[]).find(w=>w.id===D.weaponId):null;
-        const curSh=!curWp&&D.shieldId?(S.armors||[]).find(a=>a.id===D.shieldId&&isArmorShield(a)):null;
-        if(curWp) D.weaponFlutToEbbe=curWp.flutToEbbe!==false;
-        else if(curSh) D.weaponFlutToEbbe=curSh.flutToEbbe!==false;
       }
       if(D.dMode==='character'){
         if(wc==='Trefferwurf'){D.oppKind='preset';if(!['dodge','parry','block'].includes(D.oppPreset))D.oppPreset='dodge';D.oppSitActive={};}
@@ -3843,29 +3824,6 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
-    case 'toggle-wp-flut-ebbe': {
-      const w=(S.weapons||[]).find(x=>x.id===el.dataset.id);
-      if(w){
-        w.flutToEbbe=w.flutToEbbe===false?true:false;
-        if(D.weaponId===w.id) D.weaponFlutToEbbe=w.flutToEbbe;
-        renderMain(); if(D.open) renderDice(); save();
-      }
-      break;
-    }
-    case 'toggle-ar-flut-ebbe': {
-      const ar=(S.armors||[]).find(x=>x.id===el.dataset.id);
-      if(ar){
-        ar.flutToEbbe=ar.flutToEbbe===false?true:false;
-        if(D.shieldId===ar.id) D.weaponFlutToEbbe=ar.flutToEbbe;
-        renderMain(); if(D.open) renderDice(); save();
-      }
-      break;
-    }
-    case 'toggle-dice-wp-flut-ebbe': {
-      D.weaponFlutToEbbe=D.weaponFlutToEbbe===false?true:false;
-      renderDice();
-      break;
-    }
     case 'set-wp-hand': {
       const w=(S.weapons||[]).find(x=>x.id===el.dataset.id), h=el.dataset.hand;
       if(w&&(h==='main'||h==='off'||h==='both'||h==='none')){
@@ -4298,7 +4256,6 @@ document.addEventListener('click',async e=>{
     case 'ini-set-phase-end': focusPhaseEnd(el.dataset.camp||getActiveInitiativeCampaignId()); break;
     case 'ini-set-active': setInitiativeActiveEntry(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-reset-round': resetInitiativeRound(el.dataset.camp||getActiveInitiativeCampaignId()); break;
-    case 'ini-toggle-tide': toggleInitiativeEntryTide(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-toggle-hidden': toggleInitiativeEntryHidden(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-remove': removeInitiativeEntry(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-target-dice': {

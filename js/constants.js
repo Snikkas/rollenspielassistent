@@ -54,13 +54,9 @@ export const STATUS_DEFS=[
   {k:'schmerz',name:'Schmerz',extended:true,stackable:false,isPos:false,group:'ST_KO',accent:'#f43f5e',attrs:[],allTestsAdv:true,statKey:null,statLbl:'',baseStat:0,baseAdv:1,hasIniChoice:false,summaryBadge:'−1N auf alle Tests',desc:'Du hast auf alle Tests einen Nachteil.'}
 ];
 export const SYSTEM_ICON_DEFS=[
-  {key:'phase_ebbe',group:'phase',groupLabel:'Kampfphasen',label:'Ebbephase'},
-  {key:'phase_flut',group:'phase',groupLabel:'Kampfphasen',label:'Flutphase'},
   ...STATUS_DEFS.map(d=>({key:`status_${d.k}`,group:'status',groupLabel:'Statuseffekte',label:d.name,statusKey:d.k,isPos:Boolean(d.isPos)}))
 ];
 export const DEFAULT_SYSTEM_ICON_SVGS={
-  phase_ebbe:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M16.5 4.2a5 5 0 1 0 3.3 7.6 4 4 0 0 1-3.3-7.6z" fill="currentColor" fill-opacity=".24"/><path d="M2.5 15.5c2 0 2.5-1.4 4.5-1.4s2.5 1.4 4.5 1.4 2.5-1.4 4.5-1.4 2.5 1.4 5.5 1.4"/><path d="M4 19.5c2 0 2.5-1.2 4.5-1.2s2.5 1.2 4.5 1.2 2.5-1.2 4.5-1.2 1.8.8 2.5 1.2" opacity=".7"/></svg>`,
-  phase_flut:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M2.5 16.5c2.2-5 6.4-9.5 12-9.5 2.7 0 4.5 1.3 4.5 3.3 0 1.8-1.4 2.8-2.9 2.8-1.4 0-2.3-.9-2.1-2.2" fill="currentColor" fill-opacity=".2"/><path d="M2.5 16.5c2.3 0 3.2-1.8 5.5-1.8s3.2 1.8 5.5 1.8 3.2-1.8 5.5-1.8c1 0 1.8.4 2.5 1"/><path d="M4.5 20c2.2 0 3-1.4 5-1.4s2.8 1.4 5 1.4 2.8-1.4 5-1.4" opacity=".75"/><path d="M18.5 3.5l.6 1.5 1.4.6-1.4.6-.6 1.5-.6-1.5-1.4-.6 1.4-.6z" fill="currentColor" stroke="none"/></svg>`,
   status_gestaerkt:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M12 3l7 3v5.5c0 4.5-3 7.8-7 9.5-4-1.7-7-5-7-9.5V6l7-3z" fill="#34d399" fill-opacity=".18"/><path d="M9 13l3-3 3 3M12 10v6"/></svg>`,
   status_geschwaecht:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="#fb7185" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M12 3l7 3v5.5c0 4.5-3 7.8-7 9.5-4-1.7-7-5-7-9.5V6l7-3z" fill="#fb7185" fill-opacity=".16"/><path d="M13 6l-2.5 4.5H14L11 16"/></svg>`,
   status_beweglich:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M13.5 2.5L5.5 13h6l-1 8.5L18.5 11h-6l1-8.5z" fill="#34d399" fill-opacity=".2"/></svg>`,
@@ -81,9 +77,9 @@ export const STATUS_DUR_TYPES=[
   {k:'manual',l:'Ohne Timer (∞ / manuell)',hasN:false},
   {k:'turnEnd',l:'Bis Ende von X Zügen',hasN:true},
   {k:'turnStart',l:'Bis Anfang von X Zügen',hasN:true},
-  {k:'phaseEnd',l:'Bis Phasenende (diese Phase)',hasN:false},
-  {k:'phases',l:'Bis Ende von X Phasen',hasN:true},
-  {k:'phaseStart',l:'Bis Anfang von X Phasen',hasN:true},
+  {k:'phaseEnd',l:'Bis Rundenende (diese Runde)',hasN:false},
+  {k:'phases',l:'Bis Ende von X Runden',hasN:true},
+  {k:'phaseStart',l:'Bis Anfang von X Runden',hasN:true},
   {k:'nextOwnTurn',l:'Bis Ende des nächsten Zugs',hasN:false},
   {k:'pauseStart',l:'Bis Anfang der nächsten Pause',hasN:false},
   {k:'pauseEnd',l:'Bis Ende der nächsten Pause',hasN:false},
@@ -246,20 +242,21 @@ export const CUSTOM_STATUS_TEMPLATES=[
   }
 ];
 export const SEC_META={lp:'LP • Lebenspunkte',ini:'Ini • Initiative',mlp:'mLP • Mentale LP',ap:'AP • Ausdauerpunkte',map:'mAP • Mentale Ausdauerpunkte',cres:'Benutzerdefinierte Ressource'};
-export const DEF_MAIN_ARTS=['Freiaktion','Schnellaktion','Grundaktion','Einsatz','Ruheaktion'];
-export const DEF_ACTION_SUBS=['Fokusaktion','Kraftaktion','Reaktion','Sofortaktion'];
+export const DEF_MAIN_ARTS=['Vollaktion','Hauptaktion','Schnellaktion','Freiaktion','Ruheaktion','Einsatz'];
+export const DEF_ACTION_SUBS=['Reaktion','Sofortaktion','Fokusaktion'];
+export const ACTION_WEIGHTS={Vollaktion:1,Hauptaktion:0.6,Schnellaktion:0.4,Freiaktion:0,Ruheaktion:0,Einsatz:0};
 export const DEF_PW_TAGS=['Abwehr','Angriff','Berührungsangriff','Bewegung','Eigenschaft','Unterstützung','Wurfmanipulation','Zauber'];
 export const PW_ACTION_TIPS={
-  'Freiaktion':'Du kannst während deines Zuges beliebig viele Freiaktionen einsetzen.',
-  'Schnellaktion':'Deine erste Schnellaktion pro Phase ist eine Freiaktion, alle weiteren deiner Schnellaktionen sind Grundaktionen.',
-  'Grundaktion':'Du kannst pro Phase nur eine Grundaktion einsetzen.',
-  'Einsatz':'Diese Aktion braucht so viel Zeit, dass sie üblicherweise nur außerhalb des Kampfes eingesetzt werden kann.',
-  'Eigenschaft':'Dies ist eine passive Befähigung.',
-  'Fokusaktion':'Du kannst diese Aktion nur einsetzen, wenn sie in der vorherigen Phase angesagt wurde.',
-  'Kraftaktion':'Nur in der Flutphase. Wurde sie eingesetzt, wechselt der Charakter erst beim Phasenende in die Ebbephase.',
-  'Reaktion':'Diese Aktion kann unter bestimmten Umständen außerhalb deines Zuges eingesetzt werden, um auf eine andere Aktion zu reagieren.',
-  'Ruheaktion':'Hauptaktionsart: In einer Pause ist keine Ruheaktion möglich. Eine erholsame Rast gibt genau 1 Ruheaktion, ohne die Erholung zu unterbrechen.',
-  'Sofortaktion':'Du kannst diese Aktion jederzeit - auch als Reaktion auf eine beliebige Aktion - einsetzen, solange du nicht handlungsunfähig bist.'
+  'Vollaktion':'Du kannst pro Runde eine Vollaktion einsetzen. Tust du das, kannst du keine Hauptaktion und keine Schnellaktion mehr für dieselbe Runde einsetzen.',
+  'Hauptaktion':'Du kannst pro Runde nur eine Hauptaktion einsetzen.',
+  'Schnellaktion':'Du kannst pro Runde nur eine Schnellaktion einsetzen. Jede Schnellaktion kann auch als Hauptaktion eingesetzt werden.',
+  'Freiaktion':'Du kannst pro Runde beliebig viele Freiaktionen einsetzen. (Du musst trotzdem am Zug sein!)',
+  'Ruheaktion':'Du kannst in jeder Rast bis zu eine Ruheaktion einsetzen, ohne die Rast zu unterbrechen.',
+  'Einsatz':'Diese Aktion benötigt eine bestimmte Menge an Zeit, um ausgeführt zu werden.',
+  'Reaktion':'Du kannst diese Aktion außerhalb deines Zuges einsetzen, wenn bestimmte Umstände eintreten.',
+  'Sofortaktion':'Du kannst diese Aktion jederzeit einsetzen. (Auch außerhalb deines Zuges und sogar innerhalb von laufenden Aktionen!)',
+  'Fokusaktion':'Diese Aktion benötigt zusätzliche vorangegangene Handlungen, bevor sie einsetzbar ist.',
+  'Eigenschaft':'Dies ist eine passive Befähigung.'
 };
 export const DEF_USERES=['ap','map'];
 export const DEF_DMG_TYPES=['Schnitt','Durchstoß','Einschlag','Blitz','Feuer','Energie','Säure','Explosion'];
@@ -338,8 +335,8 @@ export const GLOSSARY=[
   ["Zonen / GRP","Trefferzonen & Rüstung","W100-Trefferzonentabelle (Kopf 01–10, Rumpf 11–50, Arme 51–74, Beine 75–100) sowie Rüstungsschutz gegen Schnitt, Stich, Einschlag und Gesamt-Rüstungspunkte (GRP).","Würfel & Kampf"],
   ["Zielen","🎯 Gezielter Trefferwurf","Erlaubt das Anvisieren einer Körperzone beim Trefferwurf: Große Zone (Standard: Rumpf) = +1 Vorteil, Normale/Mittlere Zone (Standard: Arme, Beine) = ±0, Kleine Zone (Standard: Kopf) = +1 Nachteil. Pro Trefferzone anpassbar und beim Zielen per Overwrite überschreibbar.","Würfel & Kampf"],
   ["Größe","Charaktergröße & Trefferwürfe","Größenkategorien von Sehr klein (−2) über Klein (−1), Normal (0), Groß (+1) bis Sehr Groß (+2) sowie frei erweiterbare Stufen (±3+). Bei Trefferwürfen gilt relativ zum Ziel: Ziel-Stufe − Angreifer-Stufe = Vorteile (+) bzw. Nachteile (−) ausschließlich auf Trefferwürfe.","Würfel & Kampf"],
-  ["Aktionsarten","Frei-, Schnell-, Grundaktion, Einsatz & Ruheaktion","Freiaktionen beliebig oft im Zug; erste Schnellaktion pro Phase frei (weitere = Grundaktion); 1 Grundaktion pro Phase; Einsatz außerhalb des Kampfes; Ruheaktion nur bei einer erholsamen Rast (genau 1×), nicht in einer Pause. Ergänzende Unterarten: Reaktion, Sofortaktion, Kraftaktion & Fokusaktion.","Aktionen, Zustände & Ressourcen"],
-  ["Flut / Ebbe","Phasen & Kraftaktion","Kraftaktionen können nur in einer Flutphase eingesetzt werden; danach ist die nächste eigene Phase automatisch eine Ebbephase.","Aktionen, Zustände & Ressourcen"],
+  ["Aktionsarten","Voll-, Haupt-, Schnell-, Frei-, Ruheaktion & Einsatz","Vollaktion (1,0): max. 1 pro Runde (blockiert Haupt- & Schnellaktion). Hauptaktion (0,6): max. 1 pro Runde. Schnellaktion (0,4): max. 1 pro Runde, kann auch als Hauptaktion eingesetzt werden. Freiaktion (0): beliebig oft im eigenen Zug. Ruheaktion: bis zu 1 pro Rast. Einsatz: benötigt Zeit. Unterarten: Reaktion, Sofortaktion & Fokusaktion.","Aktionen, Zustände & Ressourcen"],
+  ["Runde & Zug","Kampfrunden & Initiative","Eine Kampfsituation wird in Runden ausgeführt. In jeder Runde bekommen alle Charaktere in absteigender Initiative-Reihenfolge einen Zug, also die Gelegenheit, Aktionen einzusetzen. Das Aktionsbudget wird zu Beginn jeder neuen Runde automatisch zurückgesetzt.","Aktionen, Zustände & Ressourcen"],
   ["Statuseffekte","Positive & Negative Zustände","Stapelbare Effekte je Attributpaar: Gestärkt/Geschwächt (−1/+1 eintr. phys. Schaden, ST/KO), Beweglich/Eingeschränkt (±1 BSt, PR/GW), Konzentriert/Abgelenkt (±10 Ini nach Wahl, WA/IN), Entschlossen/Verunsichert (−1/+1 eintr. ment. Schaden, AU/WK) – jeweils +1 Vorteil bzw. Nachteil pro Stapel.","Aktionen, Zustände & Ressourcen"],
   ["Vorbereiten","🎯 Vorbereitung (+2 Vorteile)","Gibt +2 Vorteile auf ein vorbereitetes Attribut, eine vorbereitete Fertigkeit oder eine angesagte Aktion. Beliebig viele Einträge können vorbereitet sein, aber ein Test profitiert maximal einmal (+2 Vorteile) von Vorbereitung.","Aktionen, Zustände & Ressourcen"],
   ["Inspiration","✨ Inspirations-Stapel","Vor einem Test kann 1 Stapel verbraucht werden für +1 Vorteil auf genau diesen Wurf (max. 1 Stapel pro Wurf).","Aktionen, Zustände & Ressourcen"],
@@ -370,7 +367,7 @@ export const ARMOR_SUBTYPES = [
 ];
 export const DEF_EQ_SEC_ORDER=['weapons','ammos','armors','inventory'];
 export const DEF_CHR_SEC_ORDER=['training','skills','powers'];
-export const DICE_DEF={open:false,docked:false,floating:false,maximized:false,x:null,y:null,w:0,h:0,z:50,label:'Freie Probe',skillId:null,attrKey:null,weaponId:null,shieldId:null,powerKind:null,powerId:null,powerRollIdx:0,wRollCat:'Normaler Test',atkPool:'lp',dualWieldOvr:'off',rollTwiceOvr:'auto',shakeOffKey:'',aimActive:false,aimZone:'',aimSizeOvr:'auto',wpEditOpen:false,advSrcOpen:false,logOpen:false,cMode:'direct',cDirect:0,cAttr:0,cSkill:'0',cCustom:25,dMode:'direct',dDirect:40,dAttr:30,dSkill:'10',dCustom:25,oppCharId:'',oppMultiMode:false,oppCharIds:[],oppMultiConfigs:{},oppMultiExpanded:{},oppKind:'preset',oppPreset:'dodge',oppAttrKey:'GW',oppSkillId:'',oppWeaponId:'',oppManualDiff:40,oppSitActive:{},autoSpendPwCost:true,pwCostAlreadySpent:false,weaponFlutToEbbe:true,adv:0,dis:0,advAdj:0,disAdj:0,cnt:1,crit:'1',critOff:0,critMode:'range',sitActive:{},prepPaused:false,blockFollowAtk:40,customCnt:1,customSides:20,customMod:0,customOpen:false,_lobbyNeutral:false,secretMode:false};
+export const DICE_DEF={open:false,docked:false,floating:false,maximized:false,x:null,y:null,w:0,h:0,z:50,label:'Freie Probe',skillId:null,attrKey:null,weaponId:null,shieldId:null,powerKind:null,powerId:null,powerRollIdx:0,wRollCat:'Normaler Test',atkPool:'lp',dualWieldOvr:'off',rollTwiceOvr:'auto',shakeOffKey:'',aimActive:false,aimZone:'',aimSizeOvr:'auto',wpEditOpen:false,advSrcOpen:false,logOpen:false,cMode:'direct',cDirect:0,cAttr:0,cSkill:'0',cCustom:25,dMode:'direct',dDirect:40,dAttr:30,dSkill:'10',dCustom:25,oppCharId:'',oppMultiMode:false,oppCharIds:[],oppMultiConfigs:{},oppMultiExpanded:{},oppKind:'preset',oppPreset:'dodge',oppAttrKey:'GW',oppSkillId:'',oppWeaponId:'',oppManualDiff:40,oppSitActive:{},autoSpendPwCost:true,pwCostAlreadySpent:false,actionCostOvr:'auto',adv:0,dis:0,advAdj:0,disAdj:0,cnt:1,crit:'1',critOff:0,critMode:'range',sitActive:{},prepPaused:false,blockFollowAtk:40,customCnt:1,customSides:20,customMod:0,customOpen:false,_lobbyNeutral:false,secretMode:false};
 export const CNOTES_DEF={open:false,docked:false,floating:false,maximized:false,x:null,y:null,w:0,h:0,z:50,tocOpen:true,confirmDelId:null,confirmDelFolderId:null,newFolderOpen:false,newFolderName:'',newFolderPublic:false};
 export const LIVEDICE_DEF={open:false,docked:false,floating:false,maximized:false,x:null,y:null,w:0,h:0,z:50};
 export const INI_DEF={open:false,docked:false,floating:false,maximized:false,compact:false,collapsed:false,pickerHidden:false,x:null,y:null,w:0,h:0,z:50,addCustomOpen:false,customName:'',customIni:'0',customIsEnemy:true,customHidden:false};

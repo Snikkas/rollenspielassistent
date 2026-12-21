@@ -9,7 +9,7 @@ import {
 } from './ui-hooks.js';
 import {
   S, D, INI, UI, CLOUD, LIVE_TAB_ID,
-  normalizeInitiativeState, normalizeInitiativeEntry,
+  normalizeInitiativeState, normalizeInitiativeEntry, makeDefaultEntryActions, normalizeEntryActions,
   getCampaigns, getActiveLiveCampaignId, getCharCampaignId, getCharOwner,
   getInitiativeCampaignsForChar,
   canManageCampaign, isEnemySheet, getEnemyMeta, canViewEnemySheet, isEnemyDiceVisibleInCampaign,
@@ -25,7 +25,7 @@ import {
   syncCloudRegistry, sendLiveBroadcast, getCachedForeignSheet, fetchForeignCharacterSheet, updateLobbyLiveDiceDOM, broadcastSheetResources, broadcastSheetStatuses
 } from './cloud.js';
 import {
-  tickEntryFx, cycleEntryTide, mirrorEntryFx, fxLeftLabel
+  tickEntryFx, mirrorEntryFx, fxLeftLabel
 } from './fx.js';
 
 export function getActiveInitiativeCampaignId(){
@@ -175,9 +175,7 @@ function buildLightweightInitiativeBroadcastState(state){
       manualMod: toInt(e.manualMod, 0),
       avatar: (e.avatar && !String(e.avatar).startsWith('data:') && String(e.avatar).length <= 240) ? e.avatar : '',
       note: e.note || '',
-      tide: e.tide === 'flut' ? 'flut' : 'ebbe',
-      tideManual: Boolean(e.tideManual),
-      usedKraft: Boolean(e.usedKraft),
+      actions: normalizeEntryActions(e.actions),
       fx: Array.isArray(e.fx) ? e.fx.map(f => ({ id:f.id, powerId:f.powerId, kind:f.kind, name:f.name, mode:f.mode, left:toInt(f.left,0), dmg:toInt(f.dmg,0), xfer:Boolean(f.xfer), adv:f.adv||null, ...(Array.isArray(f.statusEffects)&&f.statusEffects.length?{statusEffects:f.statusEffects}:{}) })) : []
     })),
     requests: Array.isArray(state.requests) ? state.requests : []
@@ -265,19 +263,17 @@ export async function toggleCampaignInitiativeActive(campId = getActiveInitiativ
     if(sorted.length) cur.activeEntryId = sorted[0].id;
   }
   cur.entries.forEach(e => {
-    if(!e.tideManual) e.tide = 'ebbe';
-    e.usedKraft = false;
+    e.actions = makeDefaultEntryActions();
   });
   commitInitiativeChange(cid, cur);
   if(!UI.inLobby && S?.charId){
     const own = cur.entries.find(e => e.charId === S.charId);
     if(own){
       const res = mirrorEntryFx(own, S);
-      if(res.phaseChanged) hooks.renderHeader?.();
-      if(res.changed || res.phaseChanged) save();
+      if(res.changed) save();
     }
   }
-  toast('⚡ Initiative gestartet (Startphase: Ebbephase)!');
+  toast('⚡ Initiative gestartet (Runde 1)!');
   refreshAllInitiativeEntries(cid, { silent: true });
 }
 
@@ -693,6 +689,7 @@ export function stepInitiativeTurn(campId = getActiveInitiativeCampaignId(), del
       cur.atPhaseEnd = false;
       cur.round = Math.max(1, toInt(cur.round, 1) + 1);
       cur.activeEntryId = sorted[0].id;
+      cur.entries.forEach(e => { e.actions = makeDefaultEntryActions(); });
       sorted.forEach(e => { tickEntryFx(e, 'phaseStart'); pushEv(e.id, 'phaseStart'); });
       sorted.forEach(e => { tickEntryFx(e, 'turnStart', sorted[0].charId || ''); });
       pushEv(sorted[0].id, 'turnStart');
@@ -703,7 +700,7 @@ export function stepInitiativeTurn(campId = getActiveInitiativeCampaignId(), del
     }else if(idx === last){
       sorted.forEach(e => { tickEntryFx(e, 'turnEnd', sorted[idx].charId || ''); });
       pushEv(sorted[idx].id, 'turnEnd');
-      sorted.forEach(e => { tickEntryFx(e, 'phaseEnd'); cycleEntryTide(e); pushEv(e.id, 'phaseEnd'); });
+      sorted.forEach(e => { tickEntryFx(e, 'phaseEnd'); pushEv(e.id, 'phaseEnd'); });
       cur.atPhaseEnd = true;
     }else{
       sorted.forEach(e => { tickEntryFx(e, 'turnEnd', sorted[idx].charId || ''); });
@@ -728,7 +725,6 @@ export function stepInitiativeTurn(campId = getActiveInitiativeCampaignId(), del
   cur.entries.forEach(e => {
     if(e.charId !== S.charId) return;
     const res = mirrorEntryFx(e, S, { fromTick: true, tickEvents: eventsByEntryId.get(e.id) || [] });
-    if(res.phaseChanged) needHeader = true;
     if(res.changed || res.expiredStatuses.length){ needHeader = true; needMain = true; }
     if(res.expiredStatuses.length) expiredAll.push(...res.expiredStatuses);
     if(res.triggerNotes?.length) triggerAll.push(...res.triggerNotes);
@@ -767,79 +763,10 @@ export function resetInitiativeRound(campId = getActiveInitiativeCampaignId()){
   cur.atPhaseEnd = false;
   cur.activeEntryId = sorted[0]?.id || '';
   cur.entries.forEach(e => {
-    if(!e.tideManual) e.tide = 'ebbe';
-    e.usedKraft = false;
+    e.actions = makeDefaultEntryActions();
   });
   commitInitiativeChange(cid, cur);
-  toast('↺ Initiative auf Phase 1 (Ebbephase) zurückgesetzt.');
-}
-
-export function toggleInitiativeEntryTide(campId = getActiveInitiativeCampaignId(), entryId = ''){
-  const cid = String(campId || 'default').trim() || 'default';
-  const cur = getCampaignInitiative(cid);
-  const entry = cur.entries.find(e => e.id === entryId);
-  if(!entry) return;
-  const isGm = canManageCampaign(cid);
-  const isOwn = Boolean(!UI.inLobby && S?.charId && entry.charId === S.charId);
-  if(!isGm && !isOwn) return;
-  const next = entry.tide === 'flut' ? 'ebbe' : 'flut';
-  entry.tide = next;
-  entry.tideManual = true;
-  entry.usedKraft = false;
-  if(isGm){
-    commitInitiativeChange(cid, cur);
-  }else{
-    cur.updatedAtMs = Date.now();
-    CLOUD.registry.initiatives[cid] = cur;
-    saveRegistryLocal();
-    sendLiveBroadcast({
-      type: 'initiative_live',
-      campaignId: cid,
-      state: buildLightweightInitiativeBroadcastState(cur),
-      senderTabId: LIVE_TAB_ID,
-      rev: cur.rev,
-      tsMs: cur.updatedAtMs
-    });
-    updateInitiativeUI();
-  }
-  if(isOwn && S.iniAutoMode !== 'manual' && S.phase !== next){
-    S.phase = next;
-    hooks.renderHeader?.();
-    save();
-  }
-  toast(`${next === 'flut' ? '🌊' : '🌙'} ${entry.name}: Manuell auf ${next === 'flut' ? 'Flutphase' : 'Ebbephase'} gesetzt.`);
-}
-
-export function markKraftaktion(charId){
-  const cid = getActiveInitiativeCampaignId();
-  const cur = getCampaignInitiative(cid);
-  let hit = false;
-  let inFlut = false;
-  let alreadyMarked = true;
-  cur.entries.forEach(e => {
-    if(e.charId !== charId) return;
-    hit = true;
-    if(e.tide === 'flut') inFlut = true;
-    if(!e.usedKraft) alreadyMarked = false;
-    e.usedKraft = true;
-  });
-  if(!hit) return { hit: false, active: Boolean(cur.active), inFlut: false, alreadyMarked: false };
-  if(canManageCampaign(cid)){
-    commitInitiativeChange(cid, cur, { broadcast:true });
-  }else{
-    cur.updatedAtMs = Date.now();
-    CLOUD.registry.initiatives[cid] = cur;
-    saveRegistryLocal();
-    sendLiveBroadcast({
-      type: 'initiative_kraft',
-      campaignId: cid,
-      charId,
-      senderTabId: LIVE_TAB_ID,
-      tsMs: cur.updatedAtMs
-    });
-    updateInitiativeUI();
-  }
-  return { hit, active: Boolean(cur.active), inFlut: Boolean(cur.active && inFlut), alreadyMarked };
+  toast('↺ Initiative auf Runde 1 zurückgesetzt.');
 }
 
 export function focusPhaseEnd(campId = getActiveInitiativeCampaignId()){
@@ -860,7 +787,7 @@ export function focusPhaseEnd(campId = getActiveInitiativeCampaignId()){
     sorted.forEach(e => { tickEntryFx(e, 'turnEnd', sorted[idx].charId || ''); });
     pushEv(sorted[idx].id, 'turnEnd');
   }
-  sorted.forEach(e => { tickEntryFx(e, 'phaseEnd'); cycleEntryTide(e); pushEv(e.id, 'phaseEnd'); });
+  sorted.forEach(e => { tickEntryFx(e, 'phaseEnd'); pushEv(e.id, 'phaseEnd'); });
   cur.atPhaseEnd = true;
   const tickEventsObj = eventsByEntryId.size ? Object.fromEntries(eventsByEntryId.entries()) : null;
   commitInitiativeChange(cid, cur, { tickEvents: tickEventsObj });
@@ -869,7 +796,6 @@ export function focusPhaseEnd(campId = getActiveInitiativeCampaignId()){
   cur.entries.forEach(e => {
     if(e.charId !== S.charId) return;
     const res = mirrorEntryFx(e, S, { fromTick: true, tickEvents: eventsByEntryId.get(e.id) || [] });
-    if(res.phaseChanged) needHeader = true;
     if(res.changed || res.expiredStatuses.length){ needHeader = true; needMain = true; }
     if(res.expiredStatuses.length) expiredAll.push(...res.expiredStatuses);
     if(res.triggerNotes?.length) triggerAll.push(...res.triggerNotes);
@@ -889,7 +815,7 @@ export function focusPhaseEnd(campId = getActiveInitiativeCampaignId()){
   else if(reminderAll.length) toast(reminderAll[0], 4500);
 }
 
-export function syncFxToIni(charId, fx, phase){
+export function syncFxToIni(charId, fx){
   const cid = getActiveInitiativeCampaignId();
   const cur = getCampaignInitiative(cid);
   let hit = false;
@@ -976,7 +902,6 @@ export function listFxRequests(){
   return (cur.requests || []).filter(r => r.toCharId === S.charId);
 }
 
-hooks.markKraftaktion = markKraftaktion;
 hooks.syncFxToIni = syncFxToIni;
 hooks.pushFxRequest = pushFxRequest;
 hooks.dropFxRequest = dropFxRequest;
@@ -1162,7 +1087,6 @@ export function handleInitiativeLiveEvent(rawObj, isRealtimePush = false){
       if(e.charId !== S.charId) return;
       const entryTicks = tickEventsMap && Array.isArray(tickEventsMap[e.id]) ? tickEventsMap[e.id] : [];
       const res = mirrorEntryFx(e, S, entryTicks.length ? { fromTick: true, tickEvents: entryTicks } : {});
-      if(res.phaseChanged) needHeader = true;
       if(res.changed || res.expiredStatuses.length){ needHeader = true; needMain = true; }
       if(res.expiredStatuses.length) expiredAll.push(...res.expiredStatuses);
       if(res.triggerNotes?.length) triggerAll.push(...res.triggerNotes);
@@ -1195,27 +1119,6 @@ export function handleInitiativeLiveEvent(rawObj, isRealtimePush = false){
     cur.entries.forEach(e => {
       if(e.charId !== rawObj.charId) return;
       e.fx = normFx;
-      hit = true;
-    });
-    if(hit){
-      if(canManageCampaign(cid)){
-        commitInitiativeChange(cid, cur, { broadcast:true, pushRegistry:true });
-      }else{
-        cur.updatedAtMs = Math.max(cur.updatedAtMs, toInt(rawObj.tsMs, Date.now()));
-        CLOUD.registry.initiatives[cid] = cur;
-        saveRegistryLocal();
-        updateInitiativeUI();
-      }
-    }
-    return;
-  }
-
-  if(rawObj.type === 'initiative_kraft' && rawObj.charId){
-    const cur = getCampaignInitiative(cid);
-    let hit = false;
-    cur.entries.forEach(e => {
-      if(e.charId !== rawObj.charId) return;
-      e.usedKraft = true;
       hit = true;
     });
     if(hit){
@@ -1299,18 +1202,18 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
     </div>` : ''}
     ${sorted.length ? `<div class="flex flex-wrap items-center justify-between gap-1.5 pt-1">
       <div class="flex items-center gap-1.5">
-        <span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-black tabular">Phase ${st.round}</span>
+        <span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-black tabular">Runde ${st.round}</span>
         ${activeEntry ? `<span class="text-xs font-extrabold truncate max-w-[180px]">▶ ${esc(activeEntry.name)}</span>` : ''}
       </div>
       <div class="flex items-center gap-1">
         <button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="-1" data-tip="Vorheriger Zug" class="btn py-1 px-2 text-xs font-black">◀</button>
         <button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="1" data-tip="Nächster Zug in der Reihenfolge" class="btn btn-pri py-1 px-2.5 text-xs font-black">Nächster Zug ▶</button>
-        <button type="button" data-action="ini-reset-round" data-camp="${esc(cid)}" data-tip="Auf Phase 1 &amp; ersten Platz zurücksetzen" class="btn py-1 px-2 text-xs font-bold">↺</button>
+        <button type="button" data-action="ini-reset-round" data-camp="${esc(cid)}" data-tip="Auf Runde 1 &amp; ersten Platz zurücksetzen" class="btn py-1 px-2 text-xs font-bold">↺</button>
       </div>
     </div>` : ''}
   </div>` : (st.active ? `<div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b bdr-line text-xs">
     <div class="flex items-center gap-1.5 min-w-0">
-      <span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-300 font-black tabular shrink-0">Phase ${st.round}</span>
+      <span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-300 font-black tabular shrink-0">Runde ${st.round}</span>
       ${activeEntry ? `<span class="font-extrabold truncate">▶ Am Zug: <strong class="text-amber-300">${esc(activeEntry.name)}</strong></span>` : '<span class="t-mut font-semibold">Initiative aktiv</span>'}
     </div>
     <button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" data-tip="Initiative-Werte abgleichen" class="btn py-0.5 px-2 text-[11px] shrink-0">🔄</button>
@@ -1323,7 +1226,7 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
       <span class="text-sm shrink-0">${iniManual ? '✋' : '⚡'}</span>
       <div class="min-w-0 leading-tight">
         <div class="font-extrabold ${iniManual ? 'text-amber-200' : 'text-sky-200'}">${iniManual ? 'Auto-Tracker AUS (Alles manuell)' : 'Auto-Tracker AN (Eigener Bogen)'}</div>
-        <div class="text-[10px] t-mut truncate">${iniManual ? 'Die Initiative ändert nichts automatisch an deinem Bogen.' : 'Phase (Ebbe/Flut), Effekt-Timer &amp; Trigger laufen automatisch.'}</div>
+        <div class="text-[10px] t-mut truncate">${iniManual ? 'Die Initiative ändert nichts automatisch an deinem Bogen.' : 'Runden-Aktionen, Effekt-Timer &amp; Trigger laufen automatisch.'}</div>
       </div>
     </div>
     <button type="button" data-action="toggle-ini-automode" data-tip="${iniManual ? 'Automatische Initiative-Tracker wieder einschalten' : 'Alle automatischen Initiative-Tracker für deinen Bogen abschalten (reiner manueller Modus)'}" class="btn py-1 px-2.5 text-[11px] font-black shrink-0 ${iniManual ? 'btn-ok' : 'border-amber-400/65 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'}">${iniManual ? '⚡ Auto wieder AN' : '✋ Alles manuell'}</button>
@@ -1336,8 +1239,6 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
       : `<div class="space-y-1.5">${sorted.map((e, idx) => {
           const isCur = !st.atPhaseEnd && st.activeEntryId === e.id;
           const isOwn = Boolean(!UI.inLobby && S?.charId && e.charId === S.charId);
-          const canEdit = canUserEditInitiativeEntry(e, cid);
-          const canToggleTide = isGm || isOwn;
           const hideVal = Boolean(e.isEnemy && !isGm);
           const tot = getEntryTotalIni(e);
           const av = getLiveEntryAvatar(e);
@@ -1358,17 +1259,6 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
                 : isOwn
                   ? 'border border-sky-400/55 bg-sky-500/10'
                   : 'border bdr-line bg-black/20';
-          const pendingEbbe = e.tide === 'flut' && Boolean(e.usedKraft);
-          const tideCls = e.tide === 'flut'
-            ? (pendingEbbe ? 'bg-gradient-to-r from-amber-500/25 to-sky-500/25 text-sky-100 border border-sky-400/60' : 'bg-amber-500/20 text-amber-200 border border-amber-400/45')
-            : 'bg-sky-500/20 text-sky-200 border border-sky-400/45';
-          const tideLbl = `${e.tide === 'flut' ? (pendingEbbe ? 'Flut → Ebbe' : 'Flut') : 'Ebbe'}${e.tideManual ? ' ✎' : ''}`;
-          const tideTip = pendingEbbe
-            ? 'Flutphase aktiv – Kraftaktion/Waffen-Trefferwurf eingesetzt: wechselt beim Phasenwechsel automatisch in die Ebbephase. Klicken zum manuellen Umschalten.'
-            : 'Startet standardmäßig auf Ebbephase. Klicken zum manuellen Umschalten zwischen Ebbe &amp; Flut.';
-          const tideHtml = canToggleTide
-            ? `<button type="button" data-action="ini-toggle-tide" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="${tideTip}" class="px-1.5 py-0.2 rounded text-[9px] font-black shrink-0 cursor-pointer hover:brightness-125 ${tideCls}">${tideLbl}</button>`
-            : `<span data-tip="${tideTip}" class="px-1.5 py-0.2 rounded text-[9px] font-black shrink-0 ${tideCls}">${tideLbl}</span>`;
           return `<div class="rounded-xl p-2 ${rowCls} flex flex-col gap-1.5 min-w-0 max-w-full tabular transition-colors">
             <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-w-0">
             <div class="flex items-center gap-2 min-w-0 flex-1">
@@ -1383,7 +1273,6 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
                   ${isOwn ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-sky-500/25 text-sky-200 border border-sky-400/45 shrink-0">Du</span>` : ''}
                   ${isOwn ? `<button type="button" data-action="toggle-ini-automode" data-tip="${iniManual ? 'Alle automatischen Initiative-Tracker sind AUS (klicken zum Einschalten)' : 'Auto-Tracker aktiv (klicken zum Abschalten für rein manuellen Modus)'}" class="px-1.5 py-0.2 rounded text-[9px] font-black shrink-0 cursor-pointer hover:brightness-125 ${iniManual ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60' : 'bg-emerald-500/15 text-emerald-200 border border-emerald-400/40'}">${iniManual ? '✋ Manuell' : '⚡ Auto'}</button>` : ''}
                   ${e.isEnemy ? `<span class="px-1 py-0.2 rounded text-[9px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/40 shrink-0">NPC</span>` : ''}
-                  ${tideHtml}
                   ${(e.fx||[]).slice(0,4).map(f=>{const isSt=Array.isArray(f.statusEffects)&&f.statusEffects.length>0;return `<span data-tip="${esc(`${f.name} · ${fxLeftLabel(f)}`)}" class="px-1 py-0.2 rounded text-[9px] font-bold shrink-0 ${isSt?'bg-sky-500/20 text-sky-200 border border-sky-400/45':'bg-black/30 border bdr-line'}">${isSt?'✨ ':'⏱ '}${esc(f.name)} · ${f.left}</span>`;}).join('')}${(e.fx||[]).length>4?`<span class="text-[9px] font-bold t-mut">+${(e.fx||[]).length-4}</span>`:''}
                   ${e.hidden && isGm ? `<span class="px-1 py-0.2 rounded text-[9px] font-black bg-slate-600/50 text-slate-200 shrink-0">🙈 Verborgen</span>` : ''}
                 </div>
@@ -1407,9 +1296,9 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
             </div>
             ${iniOpen.has(e.id) ? `<div class="ini-detail">${(() => { const v = e.charId === S.charId ? sheetVitals(S) : e.vitals; const fxTags = (e.fx || []).map(f => `<span class="px-1.5 py-0.5 rounded border border-sky-400/45 bg-sky-500/15 text-[10px] font-bold text-sky-200" data-tip="${esc(fxLeftLabel(f))}">⏱ ${esc(f.name)} (${esc(fxLeftLabel(f))})</span>`).join(''); if(!v) return (fxTags || '<span class="text-[10px] t-mut">Noch keine Werte synchronisiert.</span>'); const pools=[['LP',v.lp],['mLP',v.mlp],['AP',v.ap],['mAP',v.map]].map(([l,n])=>`<span class="px-1.5 py-0.5 rounded border bdr-line text-[10px] font-bold tabular" data-tip="${l} aktuell">${l} ${n}</span>`).join(''); const st=(v.status||[]).map(s=>`<span class="px-1.5 py-0.5 rounded border border-amber-400/40 text-[10px] text-amber-200" data-tip="${esc(s)}">${esc(s)}</span>`).join(''); return pools + fxTags + (st || (!fxTags ? '<span class="text-[10px] t-mut" data-tip="Aktive Statuseffekte">Keine Statuseffekte</span>' : '')); })()}</div>` : ''}
           </div>`;
-        }).join('')}${sorted.length?`<button type="button" data-action="ini-set-phase-end" data-camp="${esc(cid)}" class="w-full rounded-xl border ${st.atPhaseEnd?'border-amber-400 bg-amber-500/15':'border-dashed bdr-line'} px-2 py-1.5 text-xs font-black text-amber-200">Phasenende${st.atPhaseEnd?' · aktiv':''}</button>`:''}</div>`;
+        }).join('')}${sorted.length?`<button type="button" data-action="ini-set-phase-end" data-camp="${esc(cid)}" class="w-full rounded-xl border ${st.atPhaseEnd?'border-amber-400 bg-amber-500/15':'border-dashed bdr-line'} px-2 py-1.5 text-xs font-black text-amber-200">Rundenende${st.atPhaseEnd?' · aktiv':''}</button>`:''}</div>`;
 
-  const statusHintHtml = `<div class="text-[10px] t-mut pt-1">Startphase ist immer <strong>Ebbe</strong> (klickbar zum manuellen Überschreiben). Ebbe/Flut &amp; Phasen-Timer zählen am Phasenende herunter.</div>`;
+  const statusHintHtml = `<div class="text-[10px] t-mut pt-1">Runden-Timer zählen am <strong>Rundenende</strong> herunter; Aktionsbudgets setzen sich zu Beginn der nächsten Runde automatisch zurück.</div>`;
   const listWrapCls = inWindow
     ? (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'flex-1 min-h-0 min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5')
     : (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'ini-list-cap min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5');
@@ -1434,7 +1323,7 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
         <div class="flex items-center gap-1">
           <button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="-1" data-tip="Vorheriger Zug" class="btn h-7 px-2 text-xs font-black">◀</button>
           <button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="1" data-tip="Nächster Zug" class="btn btn-pri h-7 px-2.5 text-xs font-black">Weiter ▶</button>
-          <button type="button" data-action="ini-reset-round" data-camp="${esc(cid)}" data-tip="Auf Phase 1 zurücksetzen" class="btn h-7 px-1.5 text-xs">↺</button>
+          <button type="button" data-action="ini-reset-round" data-camp="${esc(cid)}" data-tip="Auf Runde 1 zurücksetzen" class="btn h-7 px-1.5 text-xs">↺</button>
         </div>
         <div class="flex items-center gap-1">
           ${autoMiniBtn}
@@ -1455,8 +1344,6 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
       : `<div class="space-y-1">${sorted.map((e, idx) => {
           const isCur = st.activeEntryId === e.id;
           const isOwn = Boolean(!UI.inLobby && S?.charId && e.charId === S.charId);
-          const canEdit = canUserEditInitiativeEntry(e, cid);
-          const canToggleTide = isGm || isOwn;
           const hideVal = Boolean(e.isEnemy && !isGm);
           const tot = getEntryTotalIni(e);
           const rowCls = isCur
@@ -1475,17 +1362,6 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
             ...(e.statusIni || e.statusNote ? [e.statusNote || `Status ${fmtSign(e.statusIni)}`] : []),
             ...(e.manualMod ? [`Mod ${fmtSign(e.manualMod)}`] : [])
           ];
-          const pendingEbbe = e.tide === 'flut' && Boolean(e.usedKraft);
-          const tideCls = e.tide === 'flut'
-            ? (pendingEbbe ? 'bg-gradient-to-r from-amber-500/25 to-sky-500/25 text-sky-100 border border-sky-400/60' : 'bg-amber-500/20 text-amber-200 border border-amber-400/45')
-            : 'bg-sky-500/20 text-sky-200 border border-sky-400/45';
-          const tideMiniLbl = e.tide === 'flut' ? (pendingEbbe ? 'F→E' : 'F') : 'E';
-          const tideMiniTip = pendingEbbe
-            ? 'Flutphase → wechselt beim Phasenwechsel automatisch auf Ebbe (Klicken zum manuellen Umschalten)'
-            : 'Phase manuell umschalten (Ebbe / Flut)';
-          const tideMini = canToggleTide
-            ? `<button type="button" data-action="ini-toggle-tide" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="${tideMiniTip}" class="px-1 rounded text-[9px] font-black shrink-0 cursor-pointer ${tideCls}">${tideMiniLbl}</button>`
-            : `<span data-tip="${tideMiniTip}" class="px-1 rounded text-[9px] font-black shrink-0 ${tideCls}">${tideMiniLbl}</span>`;
           return `<div class="rounded-lg px-2 py-1.5 ${rowCls} flex items-center justify-between gap-1.5 min-w-0 tabular transition-colors">
             <div class="flex items-center gap-1.5 min-w-0 flex-1">
               ${isGm
@@ -1493,7 +1369,6 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
                 : `<span class="w-6 h-6 rounded-md font-black text-[11px] shrink-0 flex items-center justify-center ${isCur ? 'bg-amber-500 text-slate-950' : 'bg-black/35 border bdr-line t-mut'}">${isCur ? '▶' : (idx + 1)}</span>`}
               <span class="font-extrabold text-xs truncate min-w-0 ${isCur ? 'text-amber-200' : ''}" data-tip="${esc(`${e.name} • ${tipParts.join(' • ')}${fxTip}`)}">${e.isEnemy ? '👹 ' : ''}${esc(e.name)}</span>
               ${isOwn ? `<span class="px-1 rounded text-[9px] font-black bg-sky-500/25 text-sky-200 shrink-0">Du</span>` : ''}
-              ${tideMini}
               ${fxCount ? `<span class="px-1 rounded text-[9px] font-black bg-sky-500/20 border border-sky-400/45 text-sky-200 shrink-0" data-tip="${esc(fxTip.trim())}">⏱ ${fxCount}</span>` : ''}
               ${e.hidden && isGm ? `<span class="text-[10px] shrink-0" data-tip="Vor Spielern verborgen">🙈</span>` : ''}
             </div>
@@ -1572,7 +1447,7 @@ export function renderInitiativeWindow(){
         ${isCollapsed && isGm && sorted.length ? `<button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="1" data-tip="Nächster Zug" class="btn btn-pri h-7 px-2 text-[11px] font-black">▶</button>` : ''}
         ${!mobFlow && !INI.floating ? `<button type="button" data-action="ini-popout" data-tip="Als schwebendes Overlay (Pop-Out ohne dunklen Hintergrund) lösen" class="hidden md:inline-flex btn py-1 px-2 text-xs border-amber-400/55 bg-amber-500/15 text-amber-200 font-extrabold">📌 Pop-Out</button>` : ''}
         ${isOverlay ? `<button type="button" data-action="ini-toggle-compact" data-tip="${INI.compact ? 'Zur ausführlichen Overlay-Ansicht wechseln' : 'Kompaktes HUD-Overlay aktivieren (ideal neben dem Charakterbogen)'}" class="hidden md:inline-flex btn py-1 px-2 text-xs font-extrabold ${INI.compact ? 'btn-pri' : ''}">${INI.compact ? '⊞ Voll' : '⊟ Kompakt'}</button>` : ''}
-        ${isOverlay ? `<button type="button" data-action="ini-toggle-collapsed" data-tip="${INI.collapsed ? 'Overlay aufklappen' : 'Auf schmale Phasen-Leiste einklappen'}" aria-label="${INI.collapsed ? 'Aufklappen' : 'Einklappen'}" class="hidden md:inline-flex btn w-7 h-7 p-0 text-xs font-black">${INI.collapsed ? '▾' : '▴'}</button>` : ''}
+        ${isOverlay ? `<button type="button" data-action="ini-toggle-collapsed" data-tip="${INI.collapsed ? 'Overlay aufklappen' : 'Auf schmale Runden-Leiste einklappen'}" aria-label="${INI.collapsed ? 'Aufklappen' : 'Einklappen'}" class="hidden md:inline-flex btn w-7 h-7 p-0 text-xs font-black">${INI.collapsed ? '▾' : '▴'}</button>` : ''}
         ${xl && !UI.inLobby && !INI.floating ? `<button type="button" data-action="toggle-ini-dock" data-tip="An rechte Seite andocken" class="btn py-1 px-2 text-xs ${INI.docked ? 'btn-pri' : ''}">${INI.docked ? '📌' : '📍'}</button>` : ''}
         ${!isOverlay ? renderWinCtrlBtns('ini') : `<button type="button" data-action="win-reset" data-win="ini" data-tip="Overlay-Position &amp; Größe zurücksetzen" class="hidden md:inline-flex btn py-1 px-1.5 text-xs">↺</button>`}
         <button type="button" data-action="close-ini" aria-label="Initiative schließen" class="btn ${mobFlow ? 'w-9 h-9 text-sm btn-err' : 'w-8 h-8 sm:w-7 sm:h-7 text-xs'} p-0 font-black">✕</button>
