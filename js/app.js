@@ -3536,12 +3536,14 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
-    case 'toggle-pw-hide-spend': {
+    case 'set-pw-hide-spend': {
       const it=findPwItem(el.dataset.kind,el.dataset.id);
       if(it){
-        it.hideSpendBtn=!it.hideSpendBtn;
+        const next=el.dataset.val==='1';
+        if(Boolean(it.hideSpendBtn)===next) break;
+        it.hideSpendBtn=next;
         save(); renderMain();
-        toast(it.hideSpendBtn?'🚫 Einsetzen-Button ausgeblendet (passiv).':'⚡ Einsetzen-Button wieder eingeblendet.');
+        toast(it.hideSpendBtn?'🚫 Auf Passiv gestellt (Einsetzen-Button ausgeblendet).':'⚡ Einsetzen-Button aktiviert.');
       }
       break;
     }
