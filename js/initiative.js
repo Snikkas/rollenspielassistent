@@ -947,7 +947,7 @@ export function evaluateActionFit(actions, art, { accelerated = false } = {}){
   let fits = false;
   let slot = 'main';
   let usesQuickAsMain = false;
-  if(effArt === 'Vollaktion'){
+  if(effArt === 'Vollaktion' || effArt === 'Übergreifende Aktion'){
     slot = 'full';
     fits = !a.fullUsed && !a.mainUsed && !a.quickUsed;
   }else if(effArt === 'Hauptaktion'){

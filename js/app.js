@@ -8854,7 +8854,7 @@ document.addEventListener('change',e=>{
         const isNew=!it.tags.some(t=>t.toLowerCase()===val.toLowerCase());
         if(isNew) it.tags.push(val);
         if(isNew&&val.toLowerCase()==='eigenschaft'&&!it.hideSpendBtn){
-          const hasCombatArt=getPwMainArts(it).some(a=>['Vollaktion','Hauptaktion','Schnellaktion'].includes(a));
+          const hasCombatArt=getPwMainArts(it).some(a=>['Vollaktion','Hauptaktion','Schnellaktion','Übergreifende Aktion'].includes(a));
           const hasCosts=Boolean(formatPwUseCosts(it));
           if(!hasCombatArt&&!hasCosts&&!it.actionRoll?.enabled){
             it.hideSpendBtn=true;

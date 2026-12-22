@@ -620,7 +620,7 @@ export function openSheetCtxMenu(anchorEl){
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},
     ...(isCompact&&canSeeNotifs?[{icon:'🔔',label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen'}]:[]),
-    {icon:'📖',label:'Regeln & News',sub:'Regel-Wiki, Glossar & Patchnotes',action:'open-info',tip:'Regel-Wiki (Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen'},
+    {icon:'📖',label:'Regeln & News',sub:'Crashcourse, Regel-Wiki, Glossar & Patchnotes',action:'open-info',tip:'Regel-Wiki (Crashcourse, Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen'},
     {icon:'💬',label:'Feedback',sub:'Nachricht an Admin & eigenes Log',action:'open-feedback',tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen'},
     {icon:'⚙️',label:'Optionen & Design',sub:'Export/Import, Themen & Hintergrund',action:'open-settings',tip:'Optionen & Design (JSON Export/Import, Themen, Hintergrund)'},
     {icon:'🗺️',label:'Karten-Editor',sub:'Eigene Seite unter den Optionen',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Nicht die Kampagnenkarte.'}
@@ -683,7 +683,7 @@ export function openLobbyCtxMenu(anchorEl){
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},
     ...(isCompact&&canSeeNotifs?[{icon:'🔔',label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',href:`?lobby=1${campQ}&modal=notifs`,active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen (Mittelklick = neuer Tab)'}]:[]),
-    {icon:'📖',label:'Regeln & News',sub:'Regel-Wiki, Glossar & Patchnotes',action:'open-info',href:`?lobby=1${campQ}&modal=info`,tip:'Regel-Wiki (Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen (Mittelklick = neuer Tab)'},
+    {icon:'📖',label:'Regeln & News',sub:'Crashcourse, Regel-Wiki, Glossar & Patchnotes',action:'open-info',href:`?lobby=1${campQ}&modal=info`,tip:'Regel-Wiki (Crashcourse, Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen (Mittelklick = neuer Tab)'},
     {icon:'💬',label:'Feedback',sub:'An Admin senden & Antworten lesen',action:'open-feedback',href:`?lobby=1${campQ}&modal=feedback`,tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen (Mittelklick = neuer Tab)'},
     {icon:'⚙️',label:'Optionen',sub:'Design, Farbschema & Hintergrund',action:'open-settings',href:`?lobby=1${campQ}&modal=settings`,tip:'Optionen & Design öffnen (Mittelklick = neuer Tab)'},
     {icon:'🗺️',label:'Karten-Editor',sub:'Eigene Seite, nicht die Kampagnenkarte',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Dort Karten bauen, exportieren und importieren.'},
@@ -3179,8 +3179,9 @@ export function renderModalBody(m,fromRenderAll=false){
     return;
   }
   if(UI.modal==='info'){
-    const tabs=[['dice','1. Würfelsystem'],['prog','2. Steigerung'],['gloss','3. Glossar'],['patchnotes','📋 Patchnotes']].map(([k,l])=>`<button type="button" data-action="info-tab" data-itab="${k}" class="btn py-1 px-2.5 text-xs ${UI.infoTab===k?'btn-pri':''}">${l}</button>`).join('');
-    const body=UI.infoTab==='dice'?renderInfoDiceWikiHtml()
+    const tabs=[['crashcourse','1. Crashcourse'],['dice','2. Würfelsystem'],['prog','3. Steigerung'],['gloss','4. Glossar'],['patchnotes','📋 Patchnotes']].map(([k,l])=>`<button type="button" data-action="info-tab" data-itab="${k}" class="btn py-1 px-2.5 text-xs ${UI.infoTab===k?'btn-pri':''}">${l}</button>`).join('');
+    const body=UI.infoTab==='crashcourse'?renderInfoCrashcourseWikiHtml()
+    :UI.infoTab==='dice'?renderInfoDiceWikiHtml()
     :UI.infoTab==='prog'?renderInfoProgWikiHtml()
     :UI.infoTab==='patchnotes'?renderPatchnotesTabHtml()
     :renderInfoGlossaryHtml();
@@ -4091,6 +4092,166 @@ export function renderInfoDiceWikiHtml(){
           <div class="text-[10px] font-bold uppercase t-mut">3. W100-Ergebnis: 51</div>
           <div class="mt-0.5 font-semibold"><strong class="text-emerald-300">51 ≤ 65 (Bestanden)</strong><br/>Endziffer <strong class="text-amber-300">1 = ★ Kritisch</strong> • ⌈51/10⌉ = <strong class="text-emerald-300">6 EG</strong></div>
         </div>
+      </div>
+    </section>
+  </div>`;
+}
+
+export function renderInfoCrashcourseWikiHtml(){
+  const combatArts=[
+    {
+      name:'Hauptaktion',
+      weight:'0.6',
+      desc:'Deine hauptsächliche Handlung für diese Runde.',
+      badgeCls:'border-emerald-500/60 bg-emerald-500/18 text-emerald-800 dark:text-emerald-200',
+      borderCls:'border-emerald-500/40 bg-emerald-500/5'
+    },
+    {
+      name:'Schnellaktion',
+      weight:'0.4',
+      desc:'Eine schnelle Aktion, die zusätzlich zu deiner Hauptaktion ausgeführt werden kann.',
+      badgeCls:'border-sky-500/60 bg-sky-500/18 text-sky-800 dark:text-sky-200',
+      borderCls:'border-sky-500/40 bg-sky-500/5'
+    },
+    {
+      name:'Vollaktion',
+      weight:'1',
+      desc:'Eine langwierige Aktion, die deinen gesamten Zug verbraucht.',
+      badgeCls:'border-indigo-500/60 bg-indigo-500/18 text-indigo-800 dark:text-indigo-200',
+      borderCls:'border-indigo-500/40 bg-indigo-500/5'
+    },
+    {
+      name:'Freiaktion',
+      weight:'0',
+      desc:'Eine blitzschnelle Aktion, die kaum Zeit verbraucht.',
+      badgeCls:'border-amber-500/60 bg-amber-500/18 text-amber-800 dark:text-amber-200',
+      borderCls:'border-amber-500/40 bg-amber-500/5'
+    },
+    {
+      name:'Übergreifende Aktion',
+      weight:'>1',
+      desc:'Diese Aktion braucht so viel Zeit, dass sie über mehrere Runden hinweg in einzelnen Teilaktionen ausgeführt werden muss.',
+      badgeCls:'border-fuchsia-500/60 bg-fuchsia-500/18 text-fuchsia-800 dark:text-fuchsia-200',
+      borderCls:'border-fuchsia-500/40 bg-fuchsia-500/5'
+    }
+  ];
+  const outsideArts=[
+    {
+      icon:'🏕️',
+      name:'Ruheaktion',
+      desc:'Du kannst in jeder Rast bis zu eine Ruheaktion einsetzen, ohne die Rast zu unterbrechen.',
+      cls:'border-teal-500/45 bg-teal-500/8',
+      titleCls:'text-teal-700 dark:text-teal-300'
+    },
+    {
+      icon:'⏳',
+      name:'Einsatz',
+      desc:'Diese Aktion benötigt eine bestimmte Menge an Zeit, um ausgeführt zu werden.',
+      cls:'bdr-line bg-[var(--surf2)]',
+      titleCls:'text-acc'
+    }
+  ];
+  const subArts=[
+    {name:'Reaktion',desc:'Du kannst diese Aktion außerhalb deines Zuges einsetzen, wenn bestimmte Umstände eintreten.'},
+    {name:'Sofortaktion',desc:'Du kannst diese Aktion jederzeit einsetzen — auch außerhalb deines Zuges und sogar innerhalb laufender Aktionen.'},
+    {name:'Fokusaktion',desc:'Diese Aktion benötigt zusätzliche vorangegangene Handlungen, bevor sie einsetzbar ist.'},
+    {name:'Eigenschaft',desc:'Passive Befähigung. Kann im Charakterbogen ohne „Einsetzen“-Knopf geführt werden (zugehörige Augmente bleiben individuell einstellbar).'}
+  ];
+  return `<div class="space-y-5">
+    <section class="space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b bdr-line">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Crashcourse</span>
+          <h3 class="text-sm font-black tracking-tight">Runden, Initiative &amp; Zug-Aufbau</h3>
+        </div>
+        <span class="text-[11px] font-bold t-mut tabular">Zug-Budget = 1.0</span>
+      </div>
+      <div class="subcard rounded-xl p-3.5 border bdr-acc/50 bg-acc-soft/15 text-xs sm:text-[13px] leading-relaxed">
+        Eine Kampfsituation wird in <strong class="text-acc">Runden</strong> ausgeführt. In jeder Runde bekommen alle Charaktere in absteigender Initiative-Reihenfolge einen <strong class="text-acc">Zug</strong>, also die Gelegenheit, Aktionen einzusetzen.
+      </div>
+      <div class="space-y-2">
+        <div class="text-[11px] font-extrabold uppercase tracking-wider t-mut px-0.5">Ein Zug kann bestehen aus:</div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 tabular">
+          <div class="subcard rounded-xl p-3.5 border bdr-line bg-[var(--surf2)]/75 space-y-2.5 flex flex-col justify-between">
+            <div class="space-y-1">
+              <div class="text-[10px] font-black uppercase tracking-wider t-mut">Option A · Standard</div>
+              <div class="text-xs sm:text-sm font-black">1 Hauptaktion + 1 Schnellaktion</div>
+            </div>
+            <div class="grid gap-1" style="grid-template-columns:6fr 4fr">
+              <div class="h-7 px-2 rounded-lg border border-emerald-500/65 bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 text-[10px] font-black flex items-center justify-center truncate">Haupt · 0.6</div>
+              <div class="h-7 px-1.5 rounded-lg border border-sky-500/65 bg-sky-500/20 text-sky-800 dark:text-sky-200 text-[10px] font-black flex items-center justify-center truncate">Schnell · 0.4</div>
+            </div>
+          </div>
+          <div class="subcard rounded-xl p-3.5 border bdr-line bg-[var(--surf2)]/75 space-y-2.5 flex flex-col justify-between">
+            <div class="space-y-1">
+              <div class="text-[10px] font-black uppercase tracking-wider t-mut">Option B · Flink</div>
+              <div class="text-xs sm:text-sm font-black">2 Schnellaktionen</div>
+            </div>
+            <div class="grid grid-cols-2 gap-1">
+              <div class="h-7 px-1.5 rounded-lg border border-sky-500/65 bg-sky-500/20 text-sky-800 dark:text-sky-200 text-[10px] font-black flex items-center justify-center truncate">Schnell · 0.4</div>
+              <div class="h-7 px-1.5 rounded-lg border border-sky-500/65 bg-sky-500/20 text-sky-800 dark:text-sky-200 text-[10px] font-black flex items-center justify-center truncate">Schnell (als Haupt)</div>
+            </div>
+          </div>
+          <div class="subcard rounded-xl p-3.5 border bdr-line bg-[var(--surf2)]/75 space-y-2.5 flex flex-col justify-between">
+            <div class="space-y-1">
+              <div class="text-[10px] font-black uppercase tracking-wider t-mut">Option C · Voller Einsatz</div>
+              <div class="text-xs sm:text-sm font-black">1 Vollaktion</div>
+            </div>
+            <div class="h-7 px-2 rounded-lg border border-indigo-500/65 bg-indigo-500/20 text-indigo-800 dark:text-indigo-200 text-[10px] font-black flex items-center justify-center">Vollaktion · 1.0</div>
+          </div>
+        </div>
+      </div>
+      <div class="subcard rounded-xl p-3 border border-amber-500/45 bg-amber-500/10 flex items-center gap-2.5 text-xs leading-relaxed">
+        <span class="px-2 py-0.5 rounded-md border border-amber-500/60 bg-amber-500/20 text-amber-800 dark:text-amber-200 font-black tabular shrink-0">0</span>
+        <span>Zusätzlich kannst du während deines Zuges <strong class="text-amber-800 dark:text-amber-200">beliebig viele Freiaktionen</strong> einsetzen.</span>
+      </div>
+    </section>
+
+    <section class="space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b bdr-line">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Aktionsarten</span>
+          <h3 class="text-sm font-black tracking-tight">Übersicht aller Aktionsarten</h3>
+        </div>
+        <span class="text-[11px] font-bold t-mut">Anteil an einer Runde in Klammern</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        ${combatArts.map((a,i)=>`<div class="subcard rounded-xl p-3 border ${a.borderCls} space-y-1.5 min-w-0 ${i===4?'md:col-span-2':''}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-black text-xs sm:text-sm">${esc(a.name)}</span>
+            <span class="px-2 py-0.5 rounded-md border text-[11px] font-black tabular shrink-0 ${a.badgeCls}">${esc(a.weight)}</span>
+          </div>
+          <p class="text-xs t-mut leading-relaxed">${esc(a.desc)}</p>
+        </div>`).join('')}
+      </div>
+      <div class="pt-2 border-t bdr-line grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        ${outsideArts.map(a=>`<div class="subcard rounded-xl p-3 border ${a.cls} space-y-1 min-w-0">
+          <div class="font-black text-xs sm:text-sm flex items-center gap-1.5 ${a.titleCls}"><span>${a.icon}</span><span>${esc(a.name)}</span></div>
+          <p class="text-xs t-mut leading-relaxed">${esc(a.desc)}</p>
+        </div>`).join('')}
+      </div>
+    </section>
+
+    <section class="space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b bdr-line">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Unterarten</span>
+          <h3 class="text-sm font-black tracking-tight">Aktionsunterarten &amp; Eigenschaften</h3>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        ${subArts.map(s=>`<div class="subcard rounded-xl p-3 border bdr-line bg-[var(--surf2)]/65 space-y-1 min-w-0">
+          <div class="font-black text-xs text-acc">${esc(s.name)}</div>
+          <p class="text-xs t-mut leading-relaxed">${esc(s.desc)}</p>
+        </div>`).join('')}
+      </div>
+    </section>
+
+    <section class="subcard rounded-xl p-3.5 border border-sky-500/40 bg-sky-500/10 flex items-start gap-2.5">
+      <span class="text-base leading-none shrink-0 mt-0.5">⚡</span>
+      <div class="space-y-0.5 text-xs leading-relaxed">
+        <div class="font-black text-sky-700 dark:text-sky-300">Runden-Tracker in der Initiative</div>
+        <p class="t-mut">Bei aktiver Initiative wird dein Runden-Aktionsbudget (<strong class="tabular">0.6 / 0.4 / 1.0</strong>) automatisch live für alle mitgeführt: Waffen-Trefferwürfe ziehen eine <strong>Hauptaktion (0.6)</strong> ab, Kräfte &amp; Augmente ihre hinterlegte Aktionsart. Ist das Budget voll, greift eine weiche Warnung mit 1-Klick-Option für <strong>⚡ Beschleunigt</strong> oder <strong>Override</strong>; zu jeder neuen Runde wird automatisch zurückgesetzt.</p>
       </div>
     </section>
   </div>`;

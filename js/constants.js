@@ -242,15 +242,16 @@ export const CUSTOM_STATUS_TEMPLATES=[
   }
 ];
 export const SEC_META={lp:'LP • Lebenspunkte',ini:'Ini • Initiative',mlp:'mLP • Mentale LP',ap:'AP • Ausdauerpunkte',map:'mAP • Mentale Ausdauerpunkte',cres:'Benutzerdefinierte Ressource'};
-export const DEF_MAIN_ARTS=['Vollaktion','Hauptaktion','Schnellaktion','Freiaktion','Ruheaktion','Einsatz'];
+export const DEF_MAIN_ARTS=['Vollaktion','Hauptaktion','Schnellaktion','Freiaktion','Übergreifende Aktion','Ruheaktion','Einsatz'];
 export const DEF_ACTION_SUBS=['Reaktion','Sofortaktion','Fokusaktion'];
-export const ACTION_WEIGHTS={Vollaktion:1,Hauptaktion:0.6,Schnellaktion:0.4,Freiaktion:0,Ruheaktion:0,Einsatz:0};
+export const ACTION_WEIGHTS={Vollaktion:1,Hauptaktion:0.6,Schnellaktion:0.4,Freiaktion:0,'Übergreifende Aktion':1,Ruheaktion:0,Einsatz:0};
 export const DEF_PW_TAGS=['Abwehr','Angriff','Berührungsangriff','Bewegung','Eigenschaft','Unterstützung','Wurfmanipulation','Zauber'];
 export const PW_ACTION_TIPS={
-  'Vollaktion':'Du kannst pro Runde eine Vollaktion einsetzen. Tust du das, kannst du keine Hauptaktion und keine Schnellaktion mehr für dieselbe Runde einsetzen.',
-  'Hauptaktion':'Du kannst pro Runde nur eine Hauptaktion einsetzen.',
-  'Schnellaktion':'Du kannst pro Runde nur eine Schnellaktion einsetzen. Jede Schnellaktion kann auch als Hauptaktion eingesetzt werden.',
-  'Freiaktion':'Du kannst pro Runde beliebig viele Freiaktionen einsetzen. (Du musst trotzdem am Zug sein!)',
+  'Vollaktion':'Eine langwierige Aktion, die deinen gesamten Zug verbraucht (1). Du kannst keine Hauptaktion und keine Schnellaktion mehr in derselben Runde einsetzen.',
+  'Hauptaktion':'Deine hauptsächliche Handlung für diese Runde (0.6). Pro Zug ist maximal eine Hauptaktion möglich.',
+  'Schnellaktion':'Eine schnelle Aktion, die zusätzlich zu deiner Hauptaktion ausgeführt werden kann (0.4). Jede Schnellaktion kann auch als Hauptaktion eingesetzt werden (2 Schnellaktionen pro Zug).',
+  'Freiaktion':'Eine blitzschnelle Aktion, die kaum Zeit verbraucht (0). Du kannst während deines Zuges beliebig viele Freiaktionen einsetzen.',
+  'Übergreifende Aktion':'Diese Aktion braucht so viel Zeit (>1), dass sie über mehrere Runden hinweg in einzelnen Teilaktionen ausgeführt werden muss.',
   'Ruheaktion':'Du kannst in jeder Rast bis zu eine Ruheaktion einsetzen, ohne die Rast zu unterbrechen.',
   'Einsatz':'Diese Aktion benötigt eine bestimmte Menge an Zeit, um ausgeführt zu werden.',
   'Reaktion':'Du kannst diese Aktion außerhalb deines Zuges einsetzen, wenn bestimmte Umstände eintreten.',
@@ -335,8 +336,8 @@ export const GLOSSARY=[
   ["Zonen / GRP","Trefferzonen & Rüstung","W100-Trefferzonentabelle (Kopf 01–10, Rumpf 11–50, Arme 51–74, Beine 75–100) sowie Rüstungsschutz gegen Schnitt, Stich, Einschlag und Gesamt-Rüstungspunkte (GRP).","Würfel & Kampf"],
   ["Zielen","🎯 Gezielter Trefferwurf","Erlaubt das Anvisieren einer Körperzone beim Trefferwurf: Große Zone (Standard: Rumpf) = +1 Vorteil, Normale/Mittlere Zone (Standard: Arme, Beine) = ±0, Kleine Zone (Standard: Kopf) = +1 Nachteil. Pro Trefferzone anpassbar und beim Zielen per Overwrite überschreibbar.","Würfel & Kampf"],
   ["Größe","Charaktergröße & Trefferwürfe","Größenkategorien von Sehr klein (−2) über Klein (−1), Normal (0), Groß (+1) bis Sehr Groß (+2) sowie frei erweiterbare Stufen (±3+). Bei Trefferwürfen gilt relativ zum Ziel: Ziel-Stufe − Angreifer-Stufe = Vorteile (+) bzw. Nachteile (−) ausschließlich auf Trefferwürfe.","Würfel & Kampf"],
-  ["Aktionsarten","Voll-, Haupt-, Schnell-, Frei-, Ruheaktion & Einsatz","Vollaktion (1,0): max. 1 pro Runde (blockiert Haupt- & Schnellaktion). Hauptaktion (0,6): max. 1 pro Runde. Schnellaktion (0,4): max. 1 pro Runde, kann auch als Hauptaktion eingesetzt werden. Freiaktion (0): beliebig oft im eigenen Zug. Ruheaktion: bis zu 1 pro Rast. Einsatz: benötigt Zeit. Unterarten: Reaktion, Sofortaktion & Fokusaktion.","Aktionen, Zustände & Ressourcen"],
-  ["Runde & Zug","Kampfrunden & Initiative","Eine Kampfsituation wird in Runden ausgeführt. In jeder Runde bekommen alle Charaktere in absteigender Initiative-Reihenfolge einen Zug, also die Gelegenheit, Aktionen einzusetzen. Das Aktionsbudget wird zu Beginn jeder neuen Runde automatisch zurückgesetzt.","Aktionen, Zustände & Ressourcen"],
+  ["Aktionsarten","Haupt-, Schnell-, Voll-, Frei-, Übergreifende-, Ruheaktion & Einsatz","Hauptaktion (0.6): hauptsächliche Handlung für die Runde. Schnellaktion (0.4): zusätzlich zur Hauptaktion (oder 2 Schnellaktionen). Vollaktion (1): verbraucht den gesamten Zug. Freiaktion (0): blitzschnell, beliebig viele im Zug. Übergreifende Aktion (>1): über mehrere Runden in einzelnen Teilaktionen. Ruheaktion: bis zu 1 pro Rast ohne Unterbrechung. Einsatz: benötigt bestimmte Zeit. Unterarten: Reaktion, Sofortaktion & Fokusaktion.","Aktionen, Zustände & Ressourcen"],
+  ["Runde & Zug","Kampfrunden, Zug-Budget & Initiative","Eine Kampfsituation wird in Runden ausgeführt. In absteigender Initiative-Reihenfolge bekommt jeder Charakter einen Zug aus: 1 Hauptaktion + 1 Schnellaktion, 2 Schnellaktionen oder 1 Vollaktion — plus beliebig viele Freiaktionen. Das Aktionsbudget wird zu Beginn jeder neuen Runde automatisch zurückgesetzt.","Aktionen, Zustände & Ressourcen"],
   ["Statuseffekte","Positive & Negative Zustände","Stapelbare Effekte je Attributpaar: Gestärkt/Geschwächt (−1/+1 eintr. phys. Schaden, ST/KO), Beweglich/Eingeschränkt (±1 BSt, PR/GW), Konzentriert/Abgelenkt (±10 Ini nach Wahl, WA/IN), Entschlossen/Verunsichert (−1/+1 eintr. ment. Schaden, AU/WK) – jeweils +1 Vorteil bzw. Nachteil pro Stapel.","Aktionen, Zustände & Ressourcen"],
   ["Vorbereiten","🎯 Vorbereitung (+2 Vorteile)","Gibt +2 Vorteile auf ein vorbereitetes Attribut, eine vorbereitete Fertigkeit oder eine angesagte Aktion. Beliebig viele Einträge können vorbereitet sein, aber ein Test profitiert maximal einmal (+2 Vorteile) von Vorbereitung.","Aktionen, Zustände & Ressourcen"],
   ["Inspiration","✨ Inspirations-Stapel","Vor einem Test kann 1 Stapel verbraucht werden für +1 Vorteil auf genau diesen Wurf (max. 1 Stapel pro Wurf).","Aktionen, Zustände & Ressourcen"],
