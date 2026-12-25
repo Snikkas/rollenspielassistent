@@ -751,13 +751,13 @@ document.addEventListener('click',async e=>{
       const totalTplCnt=OPTIONAL_STATUS_KEYS.length+CUSTOM_STATUS_TEMPLATES.length;
       const items=[
         {type:'label',label:'Statuseffekte & Vorlagen'},
-        {icon:'📋',label:`Vorlagen importieren (${totalTplCnt})`,sub:'Unruhe, Nass, Schock, Leidenschaft, Schmerz, Frost, Regeneration …',action:'open-cust-st-templates'},
-        {icon:'✨',label:'+ Neuen Statuseffekt erstellen',sub:'Eigenen Statuseffekt mit Text oder Regel-Bausteinen bauen',action:'open-cust-st-editor',dataset:{key:''}},
+        {icon:icon('fileText','w-3.5 h-3.5'),iconHtml:true,label:`Vorlagen importieren (${totalTplCnt})`,sub:'Unruhe, Nass, Schock, Leidenschaft, Schmerz, Frost, Regeneration …',action:'open-cust-st-templates'},
+        {icon:icon('plus','w-3.5 h-3.5'),iconHtml:true,label:'Neuen Statuseffekt erstellen',sub:'Eigenen Statuseffekt mit Text oder Regel-Bausteinen bauen',action:'open-cust-st-editor',dataset:{key:''}},
         {sep:true},
-        {icon:'📥',label:'Statuseffekte aus JSON importieren',action:'import-cust-st'},
-        ...((Array.isArray(S.customStatusDefs)&&S.customStatusDefs.length)?[{icon:'📤',label:'Eigene Statuseffekte exportieren',action:'export-cust-st'}]:[])
+        {icon:icon('download','w-3.5 h-3.5'),iconHtml:true,label:'Statuseffekte aus JSON importieren',action:'import-cust-st'},
+        ...((Array.isArray(S.customStatusDefs)&&S.customStatusDefs.length)?[{icon:icon('upload','w-3.5 h-3.5'),iconHtml:true,label:'Eigene Statuseffekte exportieren',action:'export-cust-st'}]:[])
       ];
-      openCtxMenu({key:'status-add-menu',title:'✨ Statuseffekte konfigurieren',anchorEl:el,align:'right',minWidth:285,showClose:true,items});
+      openCtxMenu({key:'status-add-menu',title:'Statuseffekte konfigurieren',anchorEl:el,align:'right',minWidth:285,showClose:true,items});
       break;
     }
     case 'rest-simple': performSimpleRest(); broadcastSheetStatuses(S); broadcastSheetResources(S, { force: true }); break;

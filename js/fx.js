@@ -1,5 +1,6 @@
 import { ATTRS, PW_TIERS, SK_RANKS, STATUS_DEFS, STATUS_DUR_TYPES, ACTION_WEIGHTS } from './constants.js';
 import { uid, esc, toInt, clone } from './utils.js';
+import { icon } from './icons.js';
 import { hooks } from './ui-hooks.js';
 import {
   S, UI, CLOUD, DUEL, LIVE_TAB_ID, getPwMainArts, findStatusDef, getAllStatusDefs, normCustomStatusDef, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, resolveSheetCampaignId, canUserViewCampaignTarget, toast, logChron, save
@@ -2200,15 +2201,15 @@ export function renderActiveFxStrip(){
   const burned = Object.entries(S.burned || {}).filter(([, n]) => toInt(n, 0) > 0);
   const reqs = hooks.listFxRequests?.() || [];
   if(!fx.length && !burned.length && !reqs.length) return '';
-  return `<section class="card space-y-2 border border-amber-400/50 bg-amber-500/10">
-    <div class="text-xs font-black text-amber-300">Aktive Effekte</div>
+  return `<section class="card space-y-2 border st-tone-warn">
+    <div class="text-xs font-extrabold st-txt-warn flex items-center gap-1.5">${icon('zap','w-3.5 h-3.5')}<span>Aktive Effekte</span></div>
     ${fx.length ? `<div class="flex flex-wrap gap-1.5">${fx.map(f => {
       const hasSt = Array.isArray(f.statusEffects) && f.statusEffects.length > 0;
       const isSit = Boolean(f.adv?.situativ);
-      const cls = hasSt ? 'border-sky-400/60 bg-sky-500/15 text-sky-100' : (isSit ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-amber-400/50 bg-black/25');
-      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border ${cls} text-[11px] font-bold">${hasSt ? '✨ ' : (isSit ? '☑️ ' : '')}${esc(f.name)} · ${esc(fxLeftLabel(f))}<button type="button" data-action="fx-end" data-kind="${esc(f.kind)}" data-id="${esc(f.powerId)}" data-tip="Effekt beenden${hasSt ? ' (deaktiviert verknüpfte Statuseffekte)' : ''}" class="text-[10px] font-black ml-0.5 hover:text-rose-400">✕</button></span>`;
+      const cls = hasSt ? 'st-tone-info' : (isSit ? 'st-tone-teal' : 'st-tone-warn');
+      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border ${cls} text-[11px] font-bold">${hasSt ? icon('sparkles','w-3 h-3') : (isSit ? icon('check','w-3 h-3') : '')}<span>${esc(f.name)} · ${esc(fxLeftLabel(f))}</span><button type="button" data-action="fx-end" data-kind="${esc(f.kind)}" data-id="${esc(f.powerId)}" data-tip="Effekt beenden${hasSt ? ' (deaktiviert verknüpfte Statuseffekte)' : ''}" class="inline-flex items-center justify-center ml-0.5 hover:opacity-75">${icon('close','w-3 h-3')}</button></span>`;
     }).join('')}</div>` : ''}
-    ${burned.length ? `<div class="flex flex-wrap gap-1.5">${burned.map(([res, n]) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-rose-400/50 text-[11px] font-bold text-rose-200">${esc(getResLabel(res))} ausgebrannt: ${toInt(n, 0)} <button type="button" data-action="clear-burn" data-res="${esc(res)}" class="btn py-0 px-1.5 text-[10px]">zurück</button></span>`).join('')}</div>` : ''}
+    ${burned.length ? `<div class="flex flex-wrap gap-1.5">${burned.map(([res, n]) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border st-tone-danger text-[11px] font-bold">${icon('flame','w-3 h-3')}<span>${esc(getResLabel(res))} ausgebrannt: ${toInt(n, 0)}</span><button type="button" data-action="clear-burn" data-res="${esc(res)}" class="btn py-0 px-1.5 text-[10px]">zurück</button></span>`).join('')}</div>` : ''}
     ${reqs.map(r => {
       const scTxt = r.scope === 'attr' ? (r.attrKey || 'Attribut') : r.scope === 'skill' ? (r.skillName || 'Fertigkeit') : r.scope === 'hit' ? 'Trefferwürfe' : r.scope === 'vsHit' ? 'Treffer gegen dich' : 'Alle Tests';
       return `<div class="flex flex-wrap items-center justify-between gap-2 text-xs"><span>${esc(r.fromName || 'Jemand')} gibt dir ${r.situativ ? '<strong>[Situativ]</strong> ' : ''}${toInt(r.n, 1)} ${r.kind === 'dis' ? 'Nachteil' : 'Vorteil'}${r.situativ && r.sitLabel ? ` („${esc(r.sitLabel)}“)` : ''} auf ${esc(scTxt)} (${esc(durLabel(r.mode, r.left))}).</span><span class="inline-flex gap-1"><button type="button" data-action="fx-accept" data-id="${esc(r.id)}" class="btn btn-ok py-0.5 px-2 text-[11px]">Annehmen</button><button type="button" data-action="fx-decline" data-id="${esc(r.id)}" class="btn py-0.5 px-2 text-[11px]">Ablehnen</button></span></div>`;

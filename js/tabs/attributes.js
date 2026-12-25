@@ -19,6 +19,7 @@ import {
 } from '../widgets.js';
 import { buildPwActionRollTooltip } from './powers.js';
 import { buildSkRollBtnMeta } from './skills.js';
+import { icon } from '../icons.js';
 
 export const renderTrPairs=(ak,n,src)=>{
   const tr=S.attributes[ak].tr;
@@ -59,66 +60,66 @@ function renderInlineStatusTimerSelect(statusKey, timerFx){
   ];
   const hasCur=presets.some(([k])=>k===curMode);
   const extraOpt=(timerFx&&!hasCur)?`<option value="__keep__" selected>⏱ ${esc(fxLeftLabel(timerFx))}</option>`:'';
-  return `<select data-st-timer="${esc(statusKey)}" aria-label="Laufzeit festlegen" data-tip="Laufzeit dieses Statuseffekts direkt anpassen (z. B. bis Anfang/Ende Pause oder Erholsame Rast)" class="inp !py-0.5 !px-1.5 text-[11px] font-bold max-w-[148px] shrink-0 ${timerFx?'border-sky-400/60 bg-sky-500/15 text-sky-200':'opacity-80'}">${extraOpt}${presets.map(([k,l])=>`<option value="${k}" ${hasCur&&curMode===k?'selected':''}>${l}</option>`).join('')}</select>`;
+  return `<select data-st-timer="${esc(statusKey)}" aria-label="Laufzeit festlegen" data-tip="Laufzeit dieses Statuseffekts direkt anpassen (z. B. bis Anfang/Ende Pause oder Erholsame Rast)" class="inp !py-0.5 !px-1.5 text-[11px] font-bold max-w-[148px] shrink-0 ${timerFx?'border-sky-400/60 bg-sky-500/15 st-txt-info':'opacity-80'}">${extraOpt}${presets.map(([k,l])=>`<option value="${k}" ${hasCur&&curMode===k?'selected':''}>${l}</option>`).join('')}</select>`;
 }
 
 export function renderStatusEffectCard(def){
-  const v=getStatusEffValues(def.k), ac=S.attrColors?.[def.group]||'#38bdf8';
+  const v=getStatusEffValues(def.k), ac=S.attrColors?.[def.group]||'var(--acc)';
   const isPos=def.isPos, on=v.active;
   const timerFx=on?getStatusActiveTimer(def.k):null;
-  const bdrCls=on?(isPos?'border-emerald-500/70 bg-emerald-500/10 ring-1 ring-emerald-400/30':'border-rose-500/70 bg-rose-500/10 ring-1 ring-rose-400/30'):'bdr-line opacity-90 hover:opacity-100';
-  const badgeCls=isPos?'bg-emerald-500/20 text-emerald-300 border-emerald-500/40':'bg-rose-500/20 text-rose-300 border-rose-500/40';
+  const stCardCls=`st-status-card ${on?(isPos?'is-pos':'is-neg'):''}`;
+  const badgeCls=isPos?'st-tone-ok':'st-tone-danger';
   const statSummary=`${fmtSign(v.effStat)} ${def.statLbl}`;
   const advSummary=`+${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`;
   const showIniPrompt=def.hasIniChoice&&UI.statusIniPromptKey===def.k;
-  return `<div id="stCard_${def.k}" class="subcard p-2.5 sm:p-3 space-y-2.5 border transition-all min-w-0 ${bdrCls}" style="border-left:4px solid ${esc(ac)}">
+  return `<div id="stCard_${def.k}" class="${stCardCls} space-y-2.5 min-w-0" style="border-left:3px solid ${esc(ac)}">
     <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
       <div class="flex flex-wrap items-center gap-2 min-w-0">
-        <button type="button" data-action="toggle-status-eff" data-key="${def.k}" data-tip="${esc(def.desc+'\nKlicken zum '+(on?'Deaktivieren':'Aktivieren'))}" class="btn py-1.5 sm:py-1 px-2.5 text-xs font-black shrink-0 min-h-[36px] sm:min-h-0 ${on?(isPos?'btn-ok':'bg-rose-600 text-white border-rose-500'):''}">
-          <span>${on?'☑':'☐'}</span>
+        <button type="button" data-action="toggle-status-eff" data-key="${def.k}" data-tip="${esc(def.desc+'\nKlicken zum '+(on?'Deaktivieren':'Aktivieren'))}" class="btn py-1.5 sm:py-1 px-2.5 text-xs font-bold shrink-0 min-h-[36px] sm:min-h-0 ${on?(isPos?'btn-ok':'btn-err'):''}">
+          ${on?icon('check','w-3.5 h-3.5'):''}
           ${renderSystemIconHtml('status_' + def.k, 'w-4 h-4')}
           <span>${esc(def.name)}</span>
-          ${on&&v.stacks>1?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}×</span>`:''}
+          ${on&&v.stacks>1?`<span class="px-1.5 py-0.2 rounded st-subtle-box text-[10px] tabular">${v.stacks}×</span>`:''}
         </button>
-        ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}<button type="button" data-action="detach-status-timer" data-key="${def.k}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="ml-0.5 hover:text-amber-300 cursor-pointer">📌</button></span>`:''}
+        ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border st-tone-info text-[10px] font-bold tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">${icon('clock','w-3 h-3')}<span>${esc(fxLeftLabel(timerFx))}</span><button type="button" data-action="detach-status-timer" data-key="${def.k}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="inline-flex items-center ml-0.5 hover:opacity-75 cursor-pointer">${icon('pin','w-3 h-3')}</button></span>`:''}
         ${on?renderInlineStatusTimerSelect(def.k,timerFx):''}
         <div class="flex items-center gap-1 shrink-0">
-          ${def.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">${ak}</span>`).join('')}
+          ${def.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 12%,transparent)">${ak}</span>`).join('')}
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 tabular min-w-0 max-w-full">
-        ${def.hasIniChoice?`<div class="inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[11px] shrink-0" data-tip="Initiative-Wahl beim Aktivieren (+10 oder −10 Initiative pro Stapel)">
-          <button type="button" data-action="set-status-inidir" data-key="${def.k}" data-dir="1" class="px-2 py-1 sm:py-0.5 rounded font-extrabold transition-colors ${v.iniDir>0?(on?'bg-amber-500 text-slate-950 font-black':'bg-acc-soft text-acc'):'t-mut hover:text-white'}">+10 Ini</button>
-          <button type="button" data-action="set-status-inidir" data-key="${def.k}" data-dir="-1" class="px-2 py-1 sm:py-0.5 rounded font-extrabold transition-colors ${v.iniDir<0?(on?'bg-amber-500 text-slate-950 font-black':'bg-acc-soft text-acc'):'t-mut hover:text-white'}">−10 Ini</button>
+        ${def.hasIniChoice?`<div class="inline-flex rounded-lg p-0.5 st-subtle-box text-[11px] shrink-0" data-tip="Initiative-Wahl beim Aktivieren (+10 oder −10 Initiative pro Stapel)">
+          <button type="button" data-action="set-status-inidir" data-key="${def.k}" data-dir="1" class="px-2 py-1 sm:py-0.5 rounded font-bold transition-colors ${v.iniDir>0?(on?'st-tone-warn border':'bg-acc-soft text-acc'):'t-mut hover:text-[var(--txt)]'}">+10 Ini</button>
+          <button type="button" data-action="set-status-inidir" data-key="${def.k}" data-dir="-1" class="px-2 py-1 sm:py-0.5 rounded font-bold transition-colors ${v.iniDir<0?(on?'st-tone-warn border':'bg-acc-soft text-acc'):'t-mut hover:text-[var(--txt)]'}">−10 Ini</button>
         </div>`:''}
-        <span id="stSumBadge_${def.k}" data-tip="${esc(def.desc)}" class="px-2 py-0.5 rounded-lg border text-[11px] font-extrabold cursor-help max-w-full break-words whitespace-normal leading-snug ${on?badgeCls:'bg-black/20 bdr-line t-mut'}">${esc(statSummary)} • ${esc(advSummary)}</span>
+        <span id="stSumBadge_${def.k}" data-tip="${esc(def.desc)}" class="px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-help max-w-full break-words whitespace-normal leading-snug ${on?badgeCls:'st-tone-muted'}">${esc(statSummary)} • ${esc(advSummary)}</span>
       </div>
     </div>
-    ${showIniPrompt?`<div class="p-2 rounded-lg border border-amber-400/70 bg-amber-500/15 flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
-      <span class="font-extrabold text-amber-300 min-w-0 break-words">⚡ Auswahl-Abfrage (${esc(def.name)}): Initiative +10 oder −10 wählen?</span>
+    ${showIniPrompt?`<div class="p-2 rounded-lg border st-tone-warn flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
+      <span class="font-bold inline-flex items-center gap-1.5 min-w-0 break-words">${icon('zap','w-3.5 h-3.5')}<span>Auswahl-Abfrage (${esc(def.name)}): Initiative +10 oder −10 wählen?</span></span>
       <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" data-action="confirm-status-inidir" data-key="${def.k}" data-dir="1" class="btn py-1 sm:py-0.5 px-2.5 text-xs font-black ${v.iniDir>0?'bg-amber-500 text-slate-950 border-amber-400':'border-amber-400/50 text-amber-200'}">⚡ +${10*v.stacks} Initiative</button>
-        <button type="button" data-action="confirm-status-inidir" data-key="${def.k}" data-dir="-1" class="btn py-1 sm:py-0.5 px-2.5 text-xs font-black ${v.iniDir<0?'bg-amber-500 text-slate-950 border-amber-400':'border-amber-400/50 text-amber-200'}">⚡ −${10*v.stacks} Initiative</button>
+        <button type="button" data-action="confirm-status-inidir" data-key="${def.k}" data-dir="1" class="btn py-1 sm:py-0.5 px-2.5 text-xs font-bold ${v.iniDir>0?'st-tone-warn':'opacity-85'}">+${10*v.stacks} Initiative</button>
+        <button type="button" data-action="confirm-status-inidir" data-key="${def.k}" data-dir="-1" class="btn py-1 sm:py-0.5 px-2.5 text-xs font-bold ${v.iniDir<0?'st-tone-warn':'opacity-85'}">−${10*v.stacks} Initiative</button>
       </div>
     </div>`:''}
-    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1.5 border-t border-white/10 text-[11px] tabular min-w-0">
+    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1.5 border-t bdr-line text-[11px] tabular min-w-0">
       <div class="sm:col-span-5 flex items-center gap-1 flex-wrap min-w-0">
         <span class="font-bold t-mut mr-0.5" data-tip="Stapel-Stufe: Bei 2× oder 3× verdoppeln bzw. verdreifachen sich Schadensmodifikatoren/BSt/Ini sowie Vor-/Nachteile (höchste Stapel-Instanz zählt).">Stapel:</span>
         <button type="button" data-action="step-status-stack" data-key="${def.k}" data-d="-1" ${v.stacks<=1?'disabled':''} class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">−</button>
-        ${[1,2,3].map(n=>`<button type="button" data-action="set-status-stack" data-key="${def.k}" data-val="${n}" class="btn min-h-[32px] sm:min-h-0 py-1 sm:py-0.5 px-2 sm:px-1.5 text-[11px] font-black ${v.stacks===n?(on?'btn-pri':'bdr-acc bg-acc-soft text-acc'):'opacity-75'}">${n}×</button>`).join('')}
+        ${[1,2,3].map(n=>`<button type="button" data-action="set-status-stack" data-key="${def.k}" data-val="${n}" class="btn min-h-[32px] sm:min-h-0 py-1 sm:py-0.5 px-2 sm:px-1.5 text-[11px] font-bold ${v.stacks===n?(on?'btn-pri':'st-tone-acc'):'opacity-75'}">${n}×</button>`).join('')}
         <button type="button" data-action="step-status-stack" data-key="${def.k}" data-d="1" class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">+</button>
-        <input id="stStackInp_${def.k}" data-st-stacks="${def.k}" type="text" inputmode="numeric" value="${v.stacks}" data-tip="Stapel-Stufe direkt eingeben" class="inp w-14 md:w-10 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px]"/>
+        <input id="stStackInp_${def.k}" data-st-stacks="${def.k}" type="text" inputmode="numeric" value="${v.stacks}" data-tip="Stapel-Stufe direkt eingeben" class="inp w-14 md:w-10 text-center font-bold !py-1 md:!py-0.5 !px-1 text-[11px]"/>
       </div>
       <div class="sm:col-span-7 flex flex-wrap items-center justify-start sm:justify-end gap-2 min-w-0">
         <label class="inline-flex flex-wrap items-center gap-1 min-w-0" data-tip="Manueller Overwrite für ${esc(def.statLbl)} (Standard bei ${v.stacks}× Stapel: ${fmtSign(v.autoStat)})">
           <span class="font-bold t-mut">${esc(def.statKey==='lp'?'LP':def.statKey==='mlp'?'mLP':def.statKey==='dmgInPhys'?'Phys. Sch.':def.statKey==='dmgInMent'?'Ment. Sch.':def.statKey==='bst'?'BSt':'Ini')}:</span>
-          <input id="stStatOvr_${def.k}" data-st-ovr="${def.k}:stat" type="text" inputmode="numeric" value="${fmtSign(v.effStat)}" class="inp w-[72px] md:w-14 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px] ${v.hasStatOvr?'!border-amber-400 text-amber-300':'text-acc'}"/>
-          <button type="button" id="stStatRst_${def.k}" data-action="reset-status-ovr" data-key="${def.k}" data-field="stat" data-tip="Manueller Overwrite aktiv – Klicken für Standard (${fmtSign(v.autoStat)})" class="text-[10px] font-black text-amber-400 hover:underline ${v.hasStatOvr?'':'hidden'}">(${fmtSign(v.autoStat)})</button>
+          <input id="stStatOvr_${def.k}" data-st-ovr="${def.k}:stat" type="text" inputmode="numeric" value="${fmtSign(v.effStat)}" class="inp w-[72px] md:w-14 text-center font-bold !py-1 md:!py-0.5 !px-1 text-[11px] ${v.hasStatOvr?'st-tone-warn':'text-acc'}"/>
+          <button type="button" id="stStatRst_${def.k}" data-action="reset-status-ovr" data-key="${def.k}" data-field="stat" data-tip="Manueller Overwrite aktiv – Klicken für Standard (${fmtSign(v.autoStat)})" class="text-[10px] font-bold st-txt-warn hover:underline ${v.hasStatOvr?'':'hidden'}">(${fmtSign(v.autoStat)})</button>
         </label>
         <label class="inline-flex flex-wrap items-center gap-1 min-w-0" data-tip="Manueller Overwrite für ${isPos?'Vorteile':'Nachteile'} auf ${def.attrs.join(' & ')} (Standard bei ${v.stacks}× Stapel: +${v.autoAdv})">
-          <span class="font-bold ${isPos?'text-emerald-400':'text-rose-400'}">${isPos?'Vort.':'Nacht.'}:</span>
-          <input id="stAdvOvr_${def.k}" data-st-ovr="${def.k}:adv" type="text" inputmode="numeric" value="+${v.effAdv}" class="inp w-16 md:w-12 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px] ${v.hasAdvOvr?'!border-amber-400 text-amber-300':(isPos?'text-emerald-300':'text-rose-300')}"/>
-          <button type="button" id="stAdvRst_${def.k}" data-action="reset-status-ovr" data-key="${def.k}" data-field="adv" data-tip="Manueller Overwrite aktiv – Klicken für Standard (+${v.autoAdv})" class="text-[10px] font-black text-amber-400 hover:underline ${v.hasAdvOvr?'':'hidden'}">(+${v.autoAdv})</button>
+          <span class="font-bold ${isPos?'st-txt-ok':'st-txt-danger'}">${isPos?'Vort.':'Nacht.'}:</span>
+          <input id="stAdvOvr_${def.k}" data-st-ovr="${def.k}:adv" type="text" inputmode="numeric" value="+${v.effAdv}" class="inp w-16 md:w-12 text-center font-bold !py-1 md:!py-0.5 !px-1 text-[11px] ${v.hasAdvOvr?'st-tone-warn':(isPos?'st-txt-ok':'st-txt-danger')}"/>
+          <button type="button" id="stAdvRst_${def.k}" data-action="reset-status-ovr" data-key="${def.k}" data-field="adv" data-tip="Manueller Overwrite aktiv – Klicken für Standard (+${v.autoAdv})" class="text-[10px] font-bold st-txt-warn hover:underline ${v.hasAdvOvr?'':'hidden'}">(+${v.autoAdv})</button>
         </label>
       </div>
     </div>
@@ -135,15 +136,16 @@ export function renderPreparationSection(){
   const selAttr=ATTRS.some(a=>a.k===UI.prepDraftAttr)?UI.prepDraftAttr:'PR';
   const selSkillId=sortedSkills.some(sk=>sk.id===UI.prepDraftSkillId)?UI.prepDraftSkillId:(sortedSkills[0]?.id||'');
   const actVal=String(UI.prepDraftAction||'');
-  return `<section id="preparationSec" class="card t1-card space-y-2.5 border-2 ${hasAct?'border-cyan-400/80 bg-cyan-500/10 ring-1 ring-cyan-400/25':'bdr-acc'}">
+  const prepIcon=(pk)=>pk==='attr'?icon('bolt','w-3 h-3'):pk==='skill'?icon('target','w-3 h-3'):icon('zap','w-3 h-3');
+  return `<section id="preparationSec" class="card t1-card space-y-2.5 ${hasAct?'border-l-2':''}" ${hasAct?'style="border-left-color:var(--st-info)"':''}>
     <div class="flex flex-wrap items-center justify-between gap-2 ${isCol?'':'border-b bdr-line pb-2'}">
       <div class="flex flex-wrap items-center gap-1.5 min-w-0">
         ${!compact?`<button type="button" data-action="toggle-t1-sec" data-sec="prep" aria-expanded="${!isCol}" data-tip="${isCol?'Vorbereiten ausklappen':'Vorbereiten einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${isCol?'▸':'▾'}</button>`:''}
-        <h3 class="text-sm sm:text-base font-extrabold text-cyan-300 cursor-help" data-tip="Vorbereiten: Standard sind 2 Vorteile. Die Zahl lässt sich pro Eintrag überschreiben. Pro Test zählt höchstens eine Vorbereitung.">🎯 Vorbereiten</h3>
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular ${hasAct?'border-cyan-400/60 bg-cyan-500/15 text-cyan-200':''}">${list.length} aktiv</span>
+        <h3 class="text-sm sm:text-base font-extrabold inline-flex items-center gap-1.5 st-txt-info cursor-help" data-tip="Vorbereiten: Standard sind 2 Vorteile. Die Zahl lässt sich pro Eintrag überschreiben. Pro Test zählt höchstens eine Vorbereitung.">${icon('target','w-4 h-4')}<span>Vorbereiten</span></h3>
+        <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular ${hasAct?'st-tone-info':''}">${list.length} aktiv</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
-        ${!compact&&!isCol&&list.length>1?`<button type="button" data-action="prep-clear-all" data-tip="Alle aktiven Vorbereitungen entfernen" class="btn btn-err py-0.5 px-2 text-[10px] font-extrabold shrink-0">↺ Alle</button>`:''}
+        ${!compact&&!isCol&&list.length>1?`<button type="button" data-action="prep-clear-all" data-tip="Alle aktiven Vorbereitungen entfernen" class="btn btn-err py-0.5 px-2 text-[10px] font-bold shrink-0">${icon('rotateCcw','w-3 h-3')}<span>Alle</span></button>`:''}
         ${renderWidgetCtrlGroup('attributes','prep',{compactLabel:true})}
       </div>
     </div>
@@ -151,42 +153,41 @@ export function renderPreparationSection(){
       ?(hasAct
         ?`<div class="flex flex-wrap items-center gap-1.5">${list.map(p=>{
             const lbl=formatPreparationLabel(p);
-            const icon=p.kind==='attr'?'⚡':p.kind==='skill'?'🎯':'🎬';
-            return `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 text-xs font-extrabold tabular" data-tip="${esc(`Vorbereitung: ${lbl} (+${Math.max(0,toInt(p.n,2))} Vorteile)`)}"><span>+${Math.max(0,toInt(p.n,2))}V</span><span>${icon} ${esc(lbl)}</span><button type="button" data-action="prep-remove" data-id="${esc(p.id)}" aria-label="Vorbereitung verbrauchen" data-tip="Vorbereitung verbrauchen / entfernen" class="ml-0.5 hover:text-rose-300 font-black">✕</button></span>`;
+            return `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border st-tone-info text-xs font-bold tabular" data-tip="${esc(`Vorbereitung: ${lbl} (+${Math.max(0,toInt(p.n,2))} Vorteile)`)}"><span>+${Math.max(0,toInt(p.n,2))}V</span>${prepIcon(p.kind)}<span>${esc(lbl)}</span><button type="button" data-action="prep-remove" data-id="${esc(p.id)}" aria-label="Vorbereitung verbrauchen" data-tip="Vorbereitung verbrauchen / entfernen" class="inline-flex items-center ml-0.5 hover:opacity-75">${icon('close','w-3 h-3')}</button></span>`;
           }).join('')}</div>`
-        :`<div class="text-xs t-mut italic">Keine Vorbereitung aktiv. Zum Setzen auf ✏️ wechseln.</div>`)
+        :`<div class="text-xs t-mut italic">Keine Vorbereitung aktiv. Zum Setzen auf Bearbeiten wechseln.</div>`)
       :(!isCol?`<div class="space-y-2.5">
-        <div class="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-black/25 border bdr-line text-[11px]">
-          <button type="button" data-action="prep-set-kind" data-kind="attr" class="btn py-1 px-1 text-[11px] font-extrabold ${kind==='attr'?'btn-pri':'border-transparent bg-transparent'}">⚡ Attribut</button>
-          <button type="button" data-action="prep-set-kind" data-kind="skill" class="btn py-1 px-1 text-[11px] font-extrabold ${kind==='skill'?'btn-pri':'border-transparent bg-transparent'}">🎯 Fertigkeit</button>
-          <button type="button" data-action="prep-set-kind" data-kind="action" class="btn py-1 px-1 text-[11px] font-extrabold ${kind==='action'?'btn-pri':'border-transparent bg-transparent'}">🎬 Aktion</button>
+        <div class="st-prep-seg" role="group" aria-label="Vorbereitungsart">
+          <button type="button" data-action="prep-set-kind" data-kind="attr" class="st-prep-seg-btn ${kind==='attr'?'is-active':''}">${icon('bolt','w-3 h-3')}<span>Attribut</span></button>
+          <button type="button" data-action="prep-set-kind" data-kind="skill" class="st-prep-seg-btn ${kind==='skill'?'is-active':''}">${icon('target','w-3 h-3')}<span>Fertigkeit</span></button>
+          <button type="button" data-action="prep-set-kind" data-kind="action" class="st-prep-seg-btn ${kind==='action'?'is-active':''}">${icon('zap','w-3 h-3')}<span>Aktion</span></button>
         </div>
-        <div class="flex items-center gap-1.5 min-w-0">
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5 min-w-0">
           ${kind==='attr'
-            ?`<select id="selPrepAttr" data-prep-draft="attr" aria-label="Attribut zum Vorbereiten" class="inp flex-1 min-w-0 py-1.5 px-2 text-xs font-bold">${ATTRS.map(a=>`<option value="${a.k}" ${selAttr===a.k?'selected':''}>${a.k} – ${esc(a.n)}</option>`).join('')}</select>`
+            ?`<select id="selPrepAttr" data-prep-draft="attr" aria-label="Attribut zum Vorbereiten" class="inp flex-1 min-w-[120px] py-1.5 px-2 text-xs font-bold">${ATTRS.map(a=>`<option value="${a.k}" ${selAttr===a.k?'selected':''}>${a.k} – ${esc(a.n)}</option>`).join('')}</select>`
             :kind==='skill'
               ?(sortedSkills.length
-                ?`<select id="selPrepSkill" data-prep-draft="skill" aria-label="Fertigkeit zum Vorbereiten" class="inp flex-1 min-w-0 py-1.5 px-2 text-xs font-bold">${sortedSkills.map(sk=>`<option value="${esc(sk.id)}" ${selSkillId===sk.id?'selected':''}>${esc(sk.name)} (${sk.linkedAttr})</option>`).join('')}</select>`
+                ?`<select id="selPrepSkill" data-prep-draft="skill" aria-label="Fertigkeit zum Vorbereiten" class="inp flex-1 min-w-[120px] py-1.5 px-2 text-xs font-bold">${sortedSkills.map(sk=>`<option value="${esc(sk.id)}" ${selSkillId===sk.id?'selected':''}>${esc(sk.name)} (${sk.linkedAttr})</option>`).join('')}</select>`
                 :`<div class="flex-1 min-w-0 text-[11px] t-mut italic px-2 py-1">Keine Fertigkeiten im Tab 2 vorhanden.</div>`)
-              :`<input id="inpPrepAction" data-prep-draft="action" type="text" value="${esc(actVal)}" placeholder="Angesagte Aktion (optional)..." class="inp flex-1 min-w-0 py-1.5 px-2 text-xs font-bold"/>`}
+              :`<input id="inpPrepAction" data-prep-draft="action" type="text" value="${esc(actVal)}" placeholder="Angesagte Aktion (optional)..." class="inp flex-1 min-w-[120px] py-1.5 px-2 text-xs font-bold"/>`}
           <label class="flex items-center gap-1 text-[11px] font-bold shrink-0">V<input id="inpPrepN" data-prep-draft="n" type="number" min="0" max="10" value="${Math.max(0,Math.min(10,toInt(UI.prepDraftN,2)))}" class="inp w-12 text-center font-black py-1 text-xs" data-tip="Vorteile dieser Vorbereitung. Standard 2."></label>
-          <button type="button" data-action="prep-add" ${(kind==='skill'&&!sortedSkills.length)?'disabled':''} data-tip="Vorbereitung mit der eingetragenen Vorteilzahl aktivieren" class="btn btn-pri py-1.5 px-2.5 text-xs font-black shrink-0">+ Setzen</button>
+          <button type="button" data-action="prep-add" ${(kind==='skill'&&!sortedSkills.length)?'disabled':''} data-tip="Vorbereitung mit der eingetragenen Vorteilzahl aktivieren" class="btn btn-pri py-1.5 px-2.5 text-xs font-bold shrink-0">${icon('plus','w-3.5 h-3.5')}<span>Setzen</span></button>
         </div>
         ${hasAct
           ?`<div class="space-y-1.5">
               ${list.map(p=>{
                 const lbl=formatPreparationLabel(p);
-                const icon=p.kind==='attr'?'⚡':p.kind==='skill'?'🎯':'🎬';
-                return `<div class="subcard p-2 flex items-center justify-between gap-2 border border-cyan-400/45 bg-cyan-500/10 min-w-0">
+                return `<div class="subcard p-2 flex items-center justify-between gap-2 border st-tone-info min-w-0">
                   <div class="flex items-center gap-1.5 min-w-0 flex-1">
                     <input data-prep-n="${esc(p.id)}" type="number" min="0" max="10" value="${Math.max(0,toInt(p.n,2))}" class="inp w-12 text-center font-black py-1 text-xs shrink-0" data-tip="Vorteile überschreiben">
-                    <span class="text-xs font-extrabold truncate min-w-0" data-tip="${esc(lbl)}">${icon} ${esc(lbl)}</span>
+                    ${prepIcon(p.kind)}
+                    <span class="text-xs font-bold truncate min-w-0" style="color:var(--txt)" data-tip="${esc(lbl)}">${esc(lbl)}</span>
                   </div>
-                  <button type="button" data-action="prep-remove" data-id="${esc(p.id)}" aria-label="Vorbereitung entfernen" data-tip="Vorbereitung verbrauchen / entfernen" class="btn btn-err w-7 h-7 p-0 text-xs font-black shrink-0">✕</button>
+                  <button type="button" data-action="prep-remove" data-id="${esc(p.id)}" aria-label="Vorbereitung entfernen" data-tip="Vorbereitung verbrauchen / entfernen" class="btn btn-err w-7 h-7 p-0 shrink-0">${icon('close','w-3.5 h-3.5')}</button>
                 </div>`;
               }).join('')}
             </div>`
-          :`<div class="subcard p-2.5 text-[11px] t-mut leading-relaxed">Standard sind <strong class="text-cyan-300">2 Vorteile</strong>. Die Zahl lässt sich pro Eintrag überschreiben. Pro Test zählt höchstens eine Vorbereitung.</div>`}
+          :`<div class="subcard p-2.5 text-[11px] t-mut leading-relaxed">Standard sind <strong class="st-txt-info">2 Vorteile</strong>. Die Zahl lässt sich pro Eintrag überschreiben. Pro Test zählt höchstens eine Vorbereitung.</div>`}
       </div>`:'')}
   </section>`;
 }
@@ -195,13 +196,13 @@ export function renderInspirationSection(){
   const stacks=Math.max(0,toInt(S.inspiration,0)), isAct=Boolean(S.inspirationActive);
   const compact=isWidgetCompact('attributes','insp');
   const isCol=!compact&&isTab1SecCollapsed('insp');
-  return `<section id="inspirationSec" class="card t1-card space-y-2.5 border-2 ${isAct?'border-amber-400 bg-amber-500/10 ring-1 ring-amber-400/30':'bdr-acc'}">
+  return `<section id="inspirationSec" class="card t1-card space-y-2.5" ${isAct?'style="border-left:3px solid var(--st-warn)"':''}>
     <div class="flex flex-wrap items-center justify-between gap-2 ${isCol?'':'border-b bdr-line pb-2'}">
       <div class="flex flex-wrap items-center gap-1.5 min-w-0">
         ${!compact?`<button type="button" data-action="toggle-t1-sec" data-sec="insp" aria-expanded="${!isCol}" data-tip="${isCol?'Inspiration ausklappen':'Inspiration einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${isCol?'▸':'▾'}</button>`:''}
-        <h3 class="text-sm sm:text-base font-extrabold text-amber-400 cursor-help" data-tip="Inspiration: Du kannst direkt vor einem Test entscheiden, 1 Stapel Inspiration zu verbrauchen, um +1 Vorteil auf den Test zu erhalten. Pro Wurf kann nur 1 Stapel Inspiration verbraucht werden.">✨ Inspiration</h3>
-        <span id="inspBadgeCnt" class="pill cursor-default text-[11px] py-0.5 px-2 tabular ${stacks>0?'border-amber-400/60 bg-amber-500/15 text-amber-300':''}">${stacks}×</span>
-        ${isAct?`<span class="px-1.5 py-0.5 rounded-md bg-amber-500 text-slate-950 font-black text-[10px] tabular animate-pulse">+1V aktiv</span>`:''}
+        <h3 class="text-sm sm:text-base font-extrabold inline-flex items-center gap-1.5 st-txt-warn cursor-help" data-tip="Inspiration: Du kannst direkt vor einem Test entscheiden, 1 Stapel Inspiration zu verbrauchen, um +1 Vorteil auf den Test zu erhalten. Pro Wurf kann nur 1 Stapel Inspiration verbraucht werden.">${icon('sparkles','w-4 h-4')}<span>Inspiration</span></h3>
+        <span id="inspBadgeCnt" class="pill cursor-default text-[11px] py-0.5 px-2 tabular ${stacks>0?'st-tone-warn':''}">${stacks}×</span>
+        ${isAct?`<span class="px-1.5 py-0.5 rounded-md border st-tone-warn font-extrabold text-[10px] tabular">+1V aktiv</span>`:''}
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         ${renderWidgetCtrlGroup('attributes','insp',{compactLabel:true})}
@@ -211,29 +212,29 @@ export function renderInspirationSection(){
       ?`<div class="flex flex-wrap items-center justify-between gap-2 tabular">
         <div class="inline-flex items-center gap-1">
           <button type="button" data-action="insp-step" data-d="-1" ${stacks<=0?'disabled':''} class="btn btn-err w-8 h-8 p-0 text-xs font-black">−</button>
-          <span class="px-2.5 py-1 rounded-lg bg-black/25 border bdr-line text-sm font-black text-amber-400">${stacks}</span>
+          <span class="px-2.5 py-1 rounded-lg st-subtle-box text-sm font-black st-txt-warn">${stacks}</span>
           <button type="button" data-action="insp-step" data-d="1" class="btn btn-ok w-8 h-8 p-0 text-xs font-black">+</button>
         </div>
         ${isAct
-          ?`<button type="button" data-action="cancel-inspiration" data-tip="Aktivierung abbrechen und 1 Stapel zurücklegen" class="btn border-amber-400 bg-amber-500/20 text-amber-200 py-1 px-2.5 text-xs font-black">↺ Zurücklegen</button>`
-          :`<button type="button" data-action="use-inspiration" ${stacks<=0?'disabled':''} data-tip="1 Inspirations-Stapel für +1 Vorteil beim nächsten Test verbrauchen" class="btn btn-pri py-1 px-2.5 text-xs font-black">✨ Einsetzen</button>`}
+          ?`<button type="button" data-action="cancel-inspiration" data-tip="Aktivierung abbrechen und 1 Stapel zurücklegen" class="btn st-tone-warn py-1 px-2.5 text-xs font-bold">${icon('undo','w-3.5 h-3.5')}<span>Zurücklegen</span></button>`
+          :`<button type="button" data-action="use-inspiration" ${stacks<=0?'disabled':''} data-tip="1 Inspirations-Stapel für +1 Vorteil beim nächsten Test verbrauchen" class="btn btn-pri py-1 px-2.5 text-xs font-bold">${icon('sparkles','w-3.5 h-3.5')}<span>Einsetzen</span></button>`}
       </div>`
       :(!isCol?`<div class="subcard p-3 flex items-center justify-between gap-2 tabular">
-        <span class="text-xs font-extrabold t-mut">Inspirations-Stapel:</span>
+        <span class="text-xs font-bold t-mut">Inspirations-Stapel:</span>
         <div class="flex items-center gap-1.5">
           <button type="button" data-action="insp-step" data-d="-1" ${stacks<=0?'disabled':''} class="btn btn-err w-10 h-10 sm:w-8 sm:h-8 text-sm font-black shrink-0">−</button>
-          <input id="inp_inspiration" data-insp-inp="1" type="text" inputmode="numeric" value="${stacks}" class="inp w-16 sm:w-14 text-center text-base font-black text-amber-400"/>
+          <input id="inp_inspiration" data-insp-inp="1" type="text" inputmode="numeric" value="${stacks}" class="inp w-16 sm:w-14 text-center text-base font-black st-txt-warn"/>
           <button type="button" data-action="insp-step" data-d="1" class="btn btn-ok w-10 h-10 sm:w-8 sm:h-8 text-sm font-black shrink-0">+</button>
         </div>
       </div>
-      ${isAct?`<div class="p-2.5 rounded-xl border border-amber-400/70 bg-amber-500/20 space-y-2 text-xs">
-        <div class="font-extrabold text-amber-300 flex items-center justify-between gap-1">
-          <span>✨ Inspiration aktiv (+1 Vorteil)</span>
-          <button type="button" data-action="cancel-inspiration" data-tip="Aktivierung abbrechen und 1 Stapel zurücklegen" class="text-[10px] font-bold text-amber-200 hover:underline">↺ Zurücklegen</button>
+      ${isAct?`<div class="p-2.5 rounded-lg border st-tone-warn space-y-1.5 text-xs">
+        <div class="font-bold flex items-center justify-between gap-2">
+          <span class="inline-flex items-center gap-1.5">${icon('sparkles','w-3.5 h-3.5')}<span>Inspiration aktiv (+1 Vorteil)</span></span>
+          <button type="button" data-action="cancel-inspiration" data-tip="Aktivierung abbrechen und 1 Stapel zurücklegen" class="btn py-0.5 px-2 text-[10px] font-bold">${icon('undo','w-3 h-3')}<span>Zurücklegen</span></button>
         </div>
-        <div class="text-[11px] text-amber-100/90">Für deinen nächsten Wurf im Würfelassistenten vorgemerkt (setzt sich nach dem Wurf automatisch zurück).</div>
+        <div class="text-[11px] t-mut">Für deinen nächsten Wurf im Würfelassistenten vorgemerkt (setzt sich nach dem Wurf automatisch zurück).</div>
       </div>`:''}
-      <button type="button" data-action="use-inspiration" ${stacks<=0||isAct?'disabled':''} data-tip="Verbraucht 1 Inspirations-Stapel und aktiviert automatisch +1 Vorteil für deinen nächsten Test im Würfelassistenten." class="btn w-full py-2 px-3 text-xs font-black ${isAct?'bg-amber-500 text-slate-950 border-amber-400':'btn-pri'}">✨ Inspiration einsetzen (1 Stapel verbrauchen)</button>`:'')}
+      <button type="button" data-action="use-inspiration" ${stacks<=0||isAct?'disabled':''} data-tip="Verbraucht 1 Inspirations-Stapel und aktiviert automatisch +1 Vorteil für deinen nächsten Test im Würfelassistenten." class="btn w-full py-2 px-3 text-xs font-bold ${isAct?'st-tone-warn':'btn-pri'}">${icon('sparkles','w-3.5 h-3.5')}<span>Inspiration einsetzen (1 Stapel verbrauchen)</span></button>`:'')}
   </section>`;
 }
 
@@ -244,12 +245,12 @@ export function renderReservationsSection(){
   const hasAct=entries.length>0;
   const resOrder=['lp','mlp','ap','map','cres',...(S.extraSecList||[]).map(x=>'ex_'+x.id)];
   const sumKeys=[...new Set([...resOrder,...Object.keys(R.byRes||{})])].filter(k=>(R.byRes?.[k]||0)>0);
-  return `<section id="reservationsSec" class="card t1-card space-y-2.5 border-2 ${hasAct?'border-amber-400/80 bg-amber-500/10':'bdr-acc'}">
+  return `<section id="reservationsSec" class="card t1-card space-y-2.5" ${hasAct?'style="border-left:3px solid var(--st-warn)"':''}>
     <div class="flex flex-wrap items-center justify-between gap-2 ${isCol?'':'border-b bdr-line pb-2'}">
       <div class="flex flex-wrap items-center gap-1.5 min-w-0">
         ${!compact?`<button type="button" data-action="toggle-t1-sec" data-sec="res" aria-expanded="${!isCol}" data-tip="${isCol?'Reservierungen ausklappen':'Reservierungen einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${isCol?'▸':'▾'}</button>`:''}
-        <h3 class="text-sm sm:text-base font-extrabold text-amber-400 cursor-help" data-tip="Dauerhaft gebundene Ressourcen durch reservierte Kräfte &amp; Augmente. Reservierte Punkte senken das verfügbare Maximum für Pause, Erholsame Rast und Stepper.">🔒 Reservierungen</h3>
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular ${hasAct?'border-amber-400/60 bg-amber-500/15 text-amber-300':''}">${entries.length} aktiv</span>
+        <h3 class="text-sm sm:text-base font-extrabold inline-flex items-center gap-1.5 st-txt-warn cursor-help" data-tip="Dauerhaft gebundene Ressourcen durch reservierte Kräfte &amp; Augmente. Reservierte Punkte senken das verfügbare Maximum für Pause, Erholsame Rast und Stepper.">${icon('lock','w-4 h-4')}<span>Reservierungen</span></h3>
+        <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular ${hasAct?'st-tone-warn':''}">${entries.length} aktiv</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         ${renderWidgetCtrlGroup('attributes','res',{compactLabel:true})}
@@ -261,33 +262,33 @@ export function renderReservationsSection(){
         :`<div class="space-y-1.5 tabular">
             <div class="flex flex-wrap items-center gap-1.5">
               ${sumKeys.map(k=>{
-                const amt=R.byRes[k]||0, cap=getEffectivePoolCap(k,M), col=getSecCol(k)||'#f59e0b';
-                return `<span data-tip="${esc(`${getResLabel(k)}: −${amt} reserviert → Frei max. ${cap.effMax} von ${cap.fullMax}`)}" class="px-2 py-0.5 rounded-lg border border-amber-400/50 bg-amber-500/15 text-xs font-black cursor-help" style="color:${esc(col)}">−${amt} ${esc(getResLabel(k))}</span>`;
+                const amt=R.byRes[k]||0, cap=getEffectivePoolCap(k,M), col=getSecCol(k)||'var(--st-warn)';
+                return `<span data-tip="${esc(`${getResLabel(k)}: −${amt} reserviert → Frei max. ${cap.effMax} von ${cap.fullMax}`)}" class="px-2 py-0.5 rounded-lg border st-tone-warn text-xs font-bold cursor-help" style="color:${esc(col)}">−${amt} ${esc(getResLabel(k))}</span>`;
               }).join('')}
             </div>
-            <div class="flex flex-wrap gap-1.5">${entries.map(e=>`<button type="button" data-action="toggle-reserve-pw" data-kind="${esc(e.kind)}" data-id="${esc(e.id)}" data-tip="${esc(`${e.name}: ${e.costs.map(c=>`−${c.amt} ${getResLabel(c.res)}`).join(', ')}\nKlicken zum Aufheben`)}" class="btn py-0.5 px-2 text-[11px] border-amber-400/55 bg-amber-500/12 text-amber-200 font-bold">🔓 ${esc(e.name)}</button>`).join('')}</div>
+            <div class="flex flex-wrap gap-1.5">${entries.map(e=>`<button type="button" data-action="toggle-reserve-pw" data-kind="${esc(e.kind)}" data-id="${esc(e.id)}" data-tip="${esc(`${e.name}: ${e.costs.map(c=>`−${c.amt} ${getResLabel(c.res)}`).join(', ')}\nKlicken zum Aufheben`)}" class="btn py-0.5 px-2 text-[11px] st-tone-warn font-bold">${icon('unlock','w-3 h-3')}<span>${esc(e.name)}</span></button>`).join('')}</div>
           </div>`)
       :(!isCol?(!hasAct
-        ?`<div class="subcard p-3 text-xs t-mut leading-relaxed">Kräfte &amp; Augmente können im Tab „3. Kräfte &amp; Augmente“ über <strong class="text-amber-300">„🔒 Reservieren“</strong> Ressourcen dauerhaft binden.</div>`
+        ?`<div class="subcard p-3 text-xs t-mut leading-relaxed">Kräfte &amp; Augmente können im Tab „3. Kräfte &amp; Augmente“ über <strong class="st-txt-warn">„Reservieren“</strong> Ressourcen dauerhaft binden.</div>`
         :`<div class="flex flex-wrap items-center gap-1.5 tabular">
             ${sumKeys.map(k=>{
-              const amt=R.byRes[k]||0, cap=getEffectivePoolCap(k,M), col=getSecCol(k)||'#f59e0b';
-              return `<span data-tip="${esc(`${getResLabel(k)}: −${amt} reserviert → Frei max. ${cap.effMax} von ${cap.fullMax}`)}" class="px-2 py-0.5 rounded-lg border border-amber-400/50 bg-amber-500/15 text-xs font-black cursor-help inline-flex items-center gap-1" style="color:${esc(col)}"><span>−${amt} ${esc(getResLabel(k))}</span><span class="text-[10px] t-mut font-bold">(${cap.effMax}/${cap.fullMax})</span></span>`;
+              const amt=R.byRes[k]||0, cap=getEffectivePoolCap(k,M), col=getSecCol(k)||'var(--st-warn)';
+              return `<span data-tip="${esc(`${getResLabel(k)}: −${amt} reserviert → Frei max. ${cap.effMax} von ${cap.fullMax}`)}" class="px-2 py-0.5 rounded-lg border st-tone-warn text-xs font-bold cursor-help inline-flex items-center gap-1" style="color:${esc(col)}"><span>−${amt} ${esc(getResLabel(k))}</span><span class="text-[10px] t-mut font-semibold">(${cap.effMax}/${cap.fullMax})</span></span>`;
             }).join('')}
           </div>
           <div class="space-y-2">
             ${entries.map(e=>{
               const kindLbl=e.kind==='augment'?'Augment':'Kraft';
               const costTxt=e.costs.map(c=>`−${c.amt} ${getResLabel(c.res)}`).join(' • ');
-              return `<div class="subcard p-2.5 flex items-center justify-between gap-2 border border-amber-500/35 min-w-0">
+              return `<div class="subcard p-2.5 flex items-center justify-between gap-2 min-w-0">
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <span class="font-extrabold text-xs truncate" ${e.color?`style="color:${esc(e.color)}"`:''}>${esc(e.name)}</span>
-                    <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border ${e.kind==='augment'?'border-amber-500/40 bg-amber-500/15 text-amber-300':'bdr-acc bg-acc-soft text-acc'} shrink-0">${kindLbl}</span>
+                    <span class="font-bold text-xs truncate" ${e.color?`style="color:${esc(e.color)}"`:''}>${esc(e.name)}</span>
+                    <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border ${e.kind==='augment'?'st-tone-warn':'st-tone-acc'} shrink-0">${kindLbl}</span>
                   </div>
-                  <div class="text-[11px] font-bold text-amber-300 tabular mt-0.5">${esc(costTxt)}</div>
+                  <div class="text-[11px] font-bold st-txt-warn tabular mt-0.5">${esc(costTxt)}</div>
                 </div>
-                <button type="button" data-action="toggle-reserve-pw" data-kind="${esc(e.kind)}" data-id="${esc(e.id)}" data-tip="Reservierung aufheben" class="btn py-1 px-2 text-[11px] border-amber-400/60 bg-amber-500/15 text-amber-200 hover:border-amber-300 shrink-0 font-extrabold">🔓 Aufheben</button>
+                <button type="button" data-action="toggle-reserve-pw" data-kind="${esc(e.kind)}" data-id="${esc(e.id)}" data-tip="Reservierung aufheben" class="btn py-1 px-2 text-[11px] st-tone-warn shrink-0 font-bold">${icon('unlock','w-3 h-3')}<span>Aufheben</span></button>
               </div>`;
             }).join('')}
           </div>
@@ -297,51 +298,51 @@ export function renderReservationsSection(){
 
 export function renderExtendedStatusEffectCard(def){
   const v=getStatusEffValues(def.k);
-  const ac=def.accent||S.attrColors?.[def.group]||'#818cf8';
+  const ac=def.accent||S.attrColors?.[def.group]||'var(--st-mlp)';
   const on=v.active, isPos=Boolean(def.isPos);
   const timerFx=on?getStatusActiveTimer(def.k):null;
   const isStackable=def.stackable!==false;
   const hasAdv=(Boolean(def.allTestsAdv)||(Array.isArray(def.attrs)&&def.attrs.length>0))&&toInt(def.baseAdv,0)>0;
   const scopeTxt=def.allTestsAdv?'alle Tests':(def.attrs||[]).join('/');
   const advSummary=hasAdv?`+${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${scopeTxt})`:(def.summaryBadge||'');
-  const bdrCls=on?(isPos?'border-emerald-500/70 bg-emerald-500/10 ring-1 ring-emerald-400/30':'border-rose-500/70 bg-rose-500/10 ring-1 ring-rose-400/30'):'bdr-line opacity-90 hover:opacity-100';
-  const btnOnCls=isPos?'btn-ok':'bg-rose-600 text-white border-rose-500';
-  const sumOnCls=isPos?'bg-emerald-500/20 text-emerald-200 border-emerald-500/45':'bg-rose-500/20 text-rose-200 border-rose-500/45';
+  const stCardCls=`st-status-card ${on?(isPos?'is-pos':'is-neg'):''}`;
+  const btnOnCls=isPos?'btn-ok':'btn-err';
+  const sumOnCls=isPos?'st-tone-ok':'st-tone-danger';
   const isEnabledInSheet=getEnabledOptionalStatusKeys(S).includes(def.k);
-  return `<div id="stCard_${def.k}" class="subcard p-2.5 sm:p-3 flex flex-col justify-between gap-2 border transition-all min-w-0 ${bdrCls}" style="border-left:4px solid ${esc(ac)}">
+  return `<div id="stCard_${def.k}" class="${stCardCls} flex flex-col justify-between gap-2 min-w-0" style="border-left:3px solid ${esc(ac)}">
     <div class="space-y-2 min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-          <button type="button" data-action="toggle-status-eff" data-key="${def.k}" data-tip="${esc(def.desc+'\nKlicken zum '+(on?'Deaktivieren':'Aktivieren'))}" class="btn py-1.5 sm:py-1 px-2.5 text-xs font-black shrink-0 min-h-[36px] sm:min-h-0 ${on?btnOnCls:''}">
-            <span>${on?'☑':'☐'}</span>
+          <button type="button" data-action="toggle-status-eff" data-key="${def.k}" data-tip="${esc(def.desc+'\nKlicken zum '+(on?'Deaktivieren':'Aktivieren'))}" class="btn py-1.5 sm:py-1 px-2.5 text-xs font-bold shrink-0 min-h-[36px] sm:min-h-0 ${on?btnOnCls:''}">
+            ${on?icon('check','w-3.5 h-3.5'):''}
             ${renderSystemIconHtml('status_' + def.k, 'w-4 h-4')}
             <span>${esc(def.name)}</span>
-            ${isStackable&&on&&v.stacks>1?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}×</span>`:''}
+            ${isStackable&&on&&v.stacks>1?`<span class="px-1.5 py-0.2 rounded st-subtle-box text-[10px] tabular">${v.stacks}×</span>`:''}
           </button>
-          ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}<button type="button" data-action="detach-status-timer" data-key="${def.k}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="ml-0.5 hover:text-amber-300 cursor-pointer">📌</button></span>`:''}
+          ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border st-tone-info text-[10px] font-bold tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">${icon('clock','w-3 h-3')}<span>${esc(fxLeftLabel(timerFx))}</span><button type="button" data-action="detach-status-timer" data-key="${def.k}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="inline-flex items-center ml-0.5 hover:opacity-75 cursor-pointer">${icon('pin','w-3 h-3')}</button></span>`:''}
           ${on?renderInlineStatusTimerSelect(def.k,timerFx):''}
         </div>
         <div class="flex items-center gap-1 shrink-0">
-          ${def.allTestsAdv?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">Alle Tests</span>`:''}
-          ${(def.attrs&&def.attrs.length)?def.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 14%,transparent)">${ak}</span>`).join(''):''}
-          ${isEnabledInSheet?`<button type="button" data-action="toggle-opt-status" data-key="${def.k}" data-tip="Optionalen Statuseffekt „${esc(def.name)}“ aus diesem Charakterbogen entfernen (über „+ Statuseffekt“ jederzeit wieder hinzufügbar)" class="btn w-7 h-7 p-0 text-[11px] hover:text-rose-400">🗑️</button>`:`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold border border-amber-400/45 bg-amber-500/15 text-amber-200" data-tip="Temporär eingeblendet, da dieser Effekt gerade aktiv ist">Aktiv</span>`}
+          ${def.allTestsAdv?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 12%,transparent)">Alle Tests</span>`:''}
+          ${(def.attrs&&def.attrs.length)?def.attrs.map(ak=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold border" style="color:${esc(ac)};border-color:color-mix(in srgb,${esc(ac)} 45%,transparent);background:color-mix(in srgb,${esc(ac)} 12%,transparent)">${ak}</span>`).join(''):''}
+          ${isEnabledInSheet?`<button type="button" data-action="toggle-opt-status" data-key="${def.k}" aria-label="${esc(def.name)} entfernen" data-tip="Optionalen Statuseffekt „${esc(def.name)}“ aus diesem Charakterbogen entfernen (über „+ Statuseffekt“ jederzeit wieder hinzufügbar)" class="btn btn-ghost w-7 h-7 p-0 hover:text-[var(--st-danger)]">${icon('trash','w-3.5 h-3.5')}</button>`:`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold border st-tone-warn" data-tip="Temporär eingeblendet, da dieser Effekt gerade aktiv ist">Aktiv</span>`}
         </div>
       </div>
-      ${advSummary?`<div><span id="stSumBadge_${def.k}" class="inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] font-extrabold max-w-full break-words whitespace-normal leading-snug ${on?sumOnCls:'bg-black/20 bdr-line t-mut'}">${esc(advSummary)}</span></div>`:''}
+      ${advSummary?`<div><span id="stSumBadge_${def.k}" class="inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] font-bold max-w-full break-words whitespace-normal leading-snug ${on?sumOnCls:'st-tone-muted'}">${esc(advSummary)}</span></div>`:''}
       <p class="text-[11px] leading-relaxed t-mut break-words">${esc(def.desc)}</p>
     </div>
-    ${isStackable?`<div class="flex items-center gap-1 flex-wrap pt-1.5 border-t border-white/10 text-[11px] tabular min-w-0">
+    ${isStackable?`<div class="flex items-center gap-1 flex-wrap pt-1.5 border-t bdr-line text-[11px] tabular min-w-0">
       <span class="font-bold t-mut mr-0.5" data-tip="Anzahl der Stapel für ${esc(def.name)}">Stapel:</span>
       <button type="button" data-action="step-status-stack" data-key="${def.k}" data-d="-1" ${v.stacks<=1?'disabled':''} class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">−</button>
-      ${[1,2,3].map(n=>`<button type="button" data-action="set-status-stack" data-key="${def.k}" data-val="${n}" class="btn min-h-[32px] sm:min-h-0 py-1 sm:py-0.5 px-2 sm:px-1.5 text-[11px] font-black ${v.stacks===n?(on?'btn-pri':'bdr-acc bg-acc-soft text-acc'):'opacity-75'}">${n}×</button>`).join('')}
+      ${[1,2,3].map(n=>`<button type="button" data-action="set-status-stack" data-key="${def.k}" data-val="${n}" class="btn min-h-[32px] sm:min-h-0 py-1 sm:py-0.5 px-2 sm:px-1.5 text-[11px] font-bold ${v.stacks===n?(on?'btn-pri':'st-tone-acc'):'opacity-75'}">${n}×</button>`).join('')}
       <button type="button" data-action="step-status-stack" data-key="${def.k}" data-d="1" class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">+</button>
-      <input id="stStackInp_${def.k}" data-st-stacks="${def.k}" type="text" inputmode="numeric" value="${v.stacks}" data-tip="Stapel-Anzahl direkt eingeben" class="inp w-14 md:w-10 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px]"/>
+      <input id="stStackInp_${def.k}" data-st-stacks="${def.k}" type="text" inputmode="numeric" value="${v.stacks}" data-tip="Stapel-Anzahl direkt eingeben" class="inp w-14 md:w-10 text-center font-bold !py-1 md:!py-0.5 !px-1 text-[11px]"/>
     </div>`:''}
-    ${hasAdv?`<div class="flex flex-wrap items-center justify-end gap-2 pt-1.5 border-t border-white/10 text-[11px] tabular">
+    ${hasAdv?`<div class="flex flex-wrap items-center justify-end gap-2 pt-1.5 border-t bdr-line text-[11px] tabular">
       <label class="inline-flex items-center gap-1" data-tip="Manueller Overwrite für ${isPos?'Vorteile':'Nachteile'} auf ${scopeTxt} (Standard: +${v.autoAdv})">
-        <span class="font-bold ${isPos?'text-emerald-400':'text-rose-400'}">${isPos?'Vort.':'Nacht.'}:</span>
-        <input id="stAdvOvr_${def.k}" data-st-ovr="${def.k}:adv" type="text" inputmode="numeric" value="+${v.effAdv}" class="inp w-16 md:w-12 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px] ${v.hasAdvOvr?'!border-amber-400 text-amber-300':(isPos?'text-emerald-300':'text-rose-300')}"/>
-        <button type="button" id="stAdvRst_${def.k}" data-action="reset-status-ovr" data-key="${def.k}" data-field="adv" data-tip="Manueller Overwrite aktiv – Klicken für Standard (+${v.autoAdv})" class="text-[10px] font-black text-amber-400 hover:underline ${v.hasAdvOvr?'':'hidden'}">(+${v.autoAdv})</button>
+        <span class="font-bold ${isPos?'st-txt-ok':'st-txt-danger'}">${isPos?'Vort.':'Nacht.'}:</span>
+        <input id="stAdvOvr_${def.k}" data-st-ovr="${def.k}:adv" type="text" inputmode="numeric" value="+${v.effAdv}" class="inp w-16 md:w-12 text-center font-bold !py-1 md:!py-0.5 !px-1 text-[11px] ${v.hasAdvOvr?'st-tone-warn':(isPos?'st-txt-ok':'st-txt-danger')}"/>
+        <button type="button" id="stAdvRst_${def.k}" data-action="reset-status-ovr" data-key="${def.k}" data-field="adv" data-tip="Manueller Overwrite aktiv – Klicken für Standard (+${v.autoAdv})" class="text-[10px] font-bold st-txt-warn hover:underline ${v.hasAdvOvr?'':'hidden'}">(+${v.autoAdv})</button>
       </label>
     </div>`:''}
   </div>`;
@@ -393,66 +394,67 @@ export function fmtCustomStatusModuleSummary(mod){
 export function renderCustomStatusCard(def,idx,total,M){
   const v=getStatusEffValues(def.k);
   const on=v.active, paused=Boolean(v.rulesPaused);
-  const ac=def.color||(def.polarity==='pos'?'#34d399':def.polarity==='neutral'?'#38bdf8':'#fb7185');
+  const ac=def.color||(def.polarity==='pos'?'var(--st-ok)':def.polarity==='neutral'?'var(--st-info)':'var(--st-danger)');
   const timerFx=on?getStatusActiveTimer(def.k):null;
   const isStackable=def.stackable!==false;
   const maxSt=def.maxStacksExpr?evalCustomStatusMaxStacks(def,M,S):null;
-  const polCls=def.polarity==='pos'?'border-emerald-500/70 bg-emerald-500/10 ring-1 ring-emerald-400/25':def.polarity==='neutral'?'border-sky-500/70 bg-sky-500/10 ring-1 ring-sky-400/25':'border-rose-500/70 bg-rose-500/10 ring-1 ring-rose-400/25';
-  const btnOnCls=def.polarity==='pos'?'btn-ok':def.polarity==='neutral'?'bg-sky-600 text-white border-sky-400':'bg-rose-600 text-white border-rose-500';
+  const polCls=def.polarity==='pos'?'is-pos':def.polarity==='neutral'?'is-neutral':'is-neg';
+  const btnOnCls=def.polarity==='pos'?'btn-ok':def.polarity==='neutral'?'st-tone-info':'btn-err';
+  const polBadgeCls=def.polarity==='pos'?'st-tone-ok':def.polarity==='neutral'?'st-tone-info':'st-tone-danger';
   const polTag=def.polarity==='pos'?'Positiv':def.polarity==='neutral'?'Neutral':'Negativ';
   const mods=Array.isArray(def.modules)?def.modules:[];
   const soMod=mods.find(m=>m&&m.type==='shake_off')||null;
   const trigMods=mods.filter(m=>m&&m.type==='trigger'&&m.action!=='reminder');
   const signMod=mods.find(m=>m&&m.type==='stat'&&m.signChoice)||null;
   const decayLbl=def.stackDecayMode==='decay_one'?'−1 Stapel/Ablauf':def.stackDecayMode==='independent'?'Getrennte Stapel':'Neuster Stapel verlängert alle';
-  return `<div id="stCard_${esc(def.k)}" class="subcard p-2.5 sm:p-3 flex flex-col justify-between gap-2 border transition-all min-w-0 ${on?polCls:'bdr-line opacity-95 hover:opacity-100'}" style="border-left:4px solid ${esc(ac)}">
+  return `<div id="stCard_${esc(def.k)}" class="st-status-card ${on?polCls:''} flex flex-col justify-between gap-2 min-w-0" style="border-left:3px solid ${esc(ac)}">
     <div class="space-y-2 min-w-0">
       <div class="flex flex-wrap items-start justify-between gap-1.5 min-w-0">
         <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
-          <button type="button" data-action="toggle-status-eff" data-key="${esc(def.k)}" data-tip="${esc((def.desc||def.name)+'\nKlicken zum '+(on?'Deaktivieren':'Aktivieren'))}" class="btn py-1.5 sm:py-1 px-2.5 text-xs font-black shrink-0 min-h-[36px] sm:min-h-0 ${on?btnOnCls:''}">
-            <span>${on?'☑':'☐'}</span>
+          <button type="button" data-action="toggle-status-eff" data-key="${esc(def.k)}" data-tip="${esc((def.desc||def.name)+'\nKlicken zum '+(on?'Deaktivieren':'Aktivieren'))}" class="btn py-1.5 sm:py-1 px-2.5 text-xs font-bold shrink-0 min-h-[36px] sm:min-h-0 ${on?btnOnCls:''}">
+            ${on?icon('check','w-3.5 h-3.5'):''}
             <span>${esc(def.icon||'✨')}</span>
             <span>${esc(def.name)}</span>
-            ${isStackable&&on?`<span class="px-1.5 py-0.2 rounded bg-black/30 text-[10px] tabular">${v.stacks}${maxSt!==null?`/${maxSt}`:'×'}</span>`:''}
+            ${isStackable&&on?`<span class="px-1.5 py-0.2 rounded st-subtle-box text-[10px] tabular">${v.stacks}${maxSt!==null?`/${maxSt}`:'×'}</span>`:''}
           </button>
-          ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/20 text-sky-200 text-[10px] font-black tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">⏱ ${esc(fxLeftLabel(timerFx))}<button type="button" data-action="detach-status-timer" data-key="${esc(def.k)}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="ml-0.5 hover:text-amber-300 cursor-pointer">📌</button></span>`:''}
+          ${timerFx?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border st-tone-info text-[10px] font-bold tabular shrink-0" data-tip="${esc(`Laufzeit via ${timerFx.name}: ${fxLeftLabel(timerFx)}`)}">${icon('clock','w-3 h-3')}<span>${esc(fxLeftLabel(timerFx))}</span><button type="button" data-action="detach-status-timer" data-key="${esc(def.k)}" data-tip="Timer lösen &amp; Status manuell behalten (Initiative ändert ihn nicht mehr)" class="inline-flex items-center ml-0.5 hover:opacity-75 cursor-pointer">${icon('pin','w-3 h-3')}</button></span>`:''}
           ${on?renderInlineStatusTimerSelect(def.k,timerFx):''}
-          <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${def.polarity==='pos'?'border-emerald-400/45 bg-emerald-500/15 text-emerald-300':def.polarity==='neutral'?'border-sky-400/45 bg-sky-500/15 text-sky-300':'border-rose-400/45 bg-rose-500/15 text-rose-300'}">${polTag}</span>
-          ${def.isResource?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border border-cyan-400/50 bg-cyan-500/15 text-cyan-200" data-tip="Als Kraft-Ressource nutzbar (z. B. bei den Kosten einer Kraft/eines Augments auswählbar)">🌀 Ressource</span>`:''}
-          ${paused?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black border border-amber-400/60 bg-amber-500/20 text-amber-200">⏸ Regeln pausiert</span>`:''}
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-bold border ${polBadgeCls}">${polTag}</span>
+          ${def.isResource?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold border st-tone-teal" data-tip="Als Kraft-Ressource nutzbar (z. B. bei den Kosten einer Kraft/eines Augments auswählbar)">Ressource</span>`:''}
+          ${paused?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border st-tone-warn">${icon('pause','w-2.5 h-2.5')}<span>Regeln pausiert</span></span>`:''}
         </div>
-        <div class="inline-flex items-center gap-1 shrink-0">
-          ${mods.length?`<button type="button" data-action="toggle-cust-st-pause" data-key="${esc(def.k)}" data-tip="${paused?'Systemische Bausteine wieder aktivieren':'Systemische Bausteine pausieren (Status bleibt rein visuell/manuell)'}" class="btn w-7 h-7 p-0 text-[11px] ${paused?'border-amber-400 bg-amber-500/20 text-amber-200':'opacity-80 hover:opacity-100'}">${paused?'▶':'⏸'}</button>`:''}
-          <button type="button" data-action="move-cust-st" data-key="${esc(def.k)}" data-dir="-1" ${idx<=0?'disabled':''} data-tip="Nach oben sortieren" class="btn w-7 h-7 p-0 text-[11px]">↑</button>
-          <button type="button" data-action="move-cust-st" data-key="${esc(def.k)}" data-dir="1" ${idx>=total-1?'disabled':''} data-tip="Nach unten sortieren" class="btn w-7 h-7 p-0 text-[11px]">↓</button>
-          <button type="button" data-action="open-cust-st-editor" data-key="${esc(def.k)}" data-tip="Statuseffekt &amp; Bausteine bearbeiten" class="btn w-7 h-7 p-0 text-[11px]">✏️</button>
-          <button type="button" data-action="dup-cust-st" data-key="${esc(def.k)}" data-tip="Duplizieren" class="btn w-7 h-7 p-0 text-[11px]">📄</button>
-          <button type="button" data-action="del-cust-st" data-key="${esc(def.k)}" data-tip="Löschen" class="btn w-7 h-7 p-0 text-[11px] hover:text-rose-400">🗑️</button>
+        <div class="inline-flex items-center gap-0.5 shrink-0">
+          ${mods.length?`<button type="button" data-action="toggle-cust-st-pause" data-key="${esc(def.k)}" data-tip="${paused?'Systemische Bausteine wieder aktivieren':'Systemische Bausteine pausieren (Status bleibt rein visuell/manuell)'}" class="btn btn-ghost w-7 h-7 p-0 ${paused?'st-tone-warn border':''}">${icon(paused?'play':'pause','w-3.5 h-3.5')}</button>`:''}
+          <button type="button" data-action="move-cust-st" data-key="${esc(def.k)}" data-dir="-1" ${idx<=0?'disabled':''} aria-label="Nach oben" data-tip="Nach oben sortieren" class="btn btn-ghost w-7 h-7 p-0">${icon('arrowUp','w-3.5 h-3.5')}</button>
+          <button type="button" data-action="move-cust-st" data-key="${esc(def.k)}" data-dir="1" ${idx>=total-1?'disabled':''} aria-label="Nach unten" data-tip="Nach unten sortieren" class="btn btn-ghost w-7 h-7 p-0">${icon('arrowDown','w-3.5 h-3.5')}</button>
+          <button type="button" data-action="open-cust-st-editor" data-key="${esc(def.k)}" aria-label="Bearbeiten" data-tip="Statuseffekt &amp; Bausteine bearbeiten" class="btn btn-ghost w-7 h-7 p-0">${icon('edit','w-3.5 h-3.5')}</button>
+          <button type="button" data-action="dup-cust-st" data-key="${esc(def.k)}" aria-label="Duplizieren" data-tip="Duplizieren" class="btn btn-ghost w-7 h-7 p-0">${icon('copy','w-3.5 h-3.5')}</button>
+          <button type="button" data-action="del-cust-st" data-key="${esc(def.k)}" aria-label="Löschen" data-tip="Löschen" class="btn btn-ghost w-7 h-7 p-0 hover:text-[var(--st-danger)]">${icon('trash','w-3.5 h-3.5')}</button>
         </div>
       </div>
       ${def.desc?`<p class="text-[11px] leading-relaxed t-mut break-words">${esc(def.desc)}</p>`:''}
-      ${mods.length?`<div class="flex flex-wrap gap-1 ${paused?'opacity-50 line-through':''}">${mods.map(m=>{const txt=fmtCustomStatusModuleSummary(m);return txt?`<span class="px-1.5 py-0.5 rounded-md border bdr-line bg-black/25 text-[10px] font-bold break-words">${esc(txt)}</span>`:'';}).join('')}</div>`:`<div class="text-[10px] t-mut italic">Reine Textbeschreibung (keine automatischen Bausteine).</div>`}
-      ${(isStackable&&def.maxStacksExpr)?`<div class="text-[10px] font-bold text-cyan-300 tabular">Max. Stapel: <strong>${maxSt!==null?maxSt:'—'}</strong> <span class="t-mut font-normal">(${esc(def.maxStacksExpr)} • ${decayLbl})</span></div>`:''}
+      ${mods.length?`<div class="flex flex-wrap gap-1 ${paused?'opacity-50 line-through':''}">${mods.map(m=>{const txt=fmtCustomStatusModuleSummary(m);return txt?`<span class="px-1.5 py-0.5 rounded-md st-subtle-box text-[10px] font-semibold break-words">${esc(txt)}</span>`:'';}).join('')}</div>`:`<div class="text-[10px] t-mut italic">Reine Textbeschreibung (keine automatischen Bausteine).</div>`}
+      ${(isStackable&&def.maxStacksExpr)?`<div class="text-[10px] font-bold st-txt-info tabular">Max. Stapel: <strong>${maxSt!==null?maxSt:'—'}</strong> <span class="t-mut font-normal">(${esc(def.maxStacksExpr)} • ${decayLbl})</span></div>`:''}
     </div>
-    ${(isStackable||signMod)?`<div class="flex items-center gap-1 flex-wrap pt-1.5 border-t border-white/10 text-[11px] tabular min-w-0">
+    ${(isStackable||signMod)?`<div class="flex items-center gap-1 flex-wrap pt-1.5 border-t bdr-line text-[11px] tabular min-w-0">
       ${isStackable?`<span class="font-bold t-mut mr-0.5">Stapel:</span>
       <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="-1" ${v.stacks<=1?'disabled':''} class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">−</button>
-      ${[1,2,3].map(n=>`<button type="button" data-action="set-status-stack" data-key="${esc(def.k)}" data-val="${n}" class="btn min-h-[32px] sm:min-h-0 py-1 sm:py-0.5 px-2 sm:px-1.5 text-[11px] font-black ${v.stacks===n?(on?'btn-pri':'bdr-acc bg-acc-soft text-acc'):'opacity-75'}">${n}×</button>`).join('')}
+      ${[1,2,3].map(n=>`<button type="button" data-action="set-status-stack" data-key="${esc(def.k)}" data-val="${n}" class="btn min-h-[32px] sm:min-h-0 py-1 sm:py-0.5 px-2 sm:px-1.5 text-[11px] font-bold ${v.stacks===n?(on?'btn-pri':'st-tone-acc'):'opacity-75'}">${n}×</button>`).join('')}
       <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="1" class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">+</button>
-      <input id="stStackInp_${esc(def.k)}" data-st-stacks="${esc(def.k)}" type="text" inputmode="numeric" value="${v.stacks}" data-tip="Stapel direkt eingeben (manuell auch über Limit hinaus überschreibbar)" class="inp w-14 md:w-10 text-center font-black !py-1 md:!py-0.5 !px-1 text-[11px]"/>`:''}
-      ${signMod?`<div class="inline-flex items-center gap-1 ml-auto"><button type="button" data-action="set-status-inidir" data-key="${esc(def.k)}" data-dir="1" class="btn py-0.5 px-2 text-[10px] font-black ${v.iniDir>0?'bg-amber-500 text-slate-950 border-amber-400':'opacity-75'}">+${esc(String(signMod.val||'').replace(/^[+-]/,''))} ${esc(signMod.target)}</button><button type="button" data-action="set-status-inidir" data-key="${esc(def.k)}" data-dir="-1" class="btn py-0.5 px-2 text-[10px] font-black ${v.iniDir<0?'bg-amber-500 text-slate-950 border-amber-400':'opacity-75'}">−${esc(String(signMod.val||'').replace(/^[+-]/,''))} ${esc(signMod.target)}</button></div>`:''}
+      <input id="stStackInp_${esc(def.k)}" data-st-stacks="${esc(def.k)}" type="text" inputmode="numeric" value="${v.stacks}" data-tip="Stapel direkt eingeben (manuell auch über Limit hinaus überschreibbar)" class="inp w-14 md:w-10 text-center font-bold !py-1 md:!py-0.5 !px-1 text-[11px]"/>`:''}
+      ${signMod?`<div class="inline-flex items-center gap-1 ml-auto"><button type="button" data-action="set-status-inidir" data-key="${esc(def.k)}" data-dir="1" class="btn py-0.5 px-2 text-[10px] font-bold ${v.iniDir>0?'st-tone-warn':'opacity-75'}">+${esc(String(signMod.val||'').replace(/^[+-]/,''))} ${esc(signMod.target)}</button><button type="button" data-action="set-status-inidir" data-key="${esc(def.k)}" data-dir="-1" class="btn py-0.5 px-2 text-[10px] font-bold ${v.iniDir<0?'st-tone-warn':'opacity-75'}">−${esc(String(signMod.val||'').replace(/^[+-]/,''))} ${esc(signMod.target)}</button></div>`:''}
     </div>`:''}
-    ${(on&&!paused&&trigMods.length)?`<div class="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-white/10 text-[11px]">
+    ${(on&&!paused&&trigMods.length)?`<div class="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t bdr-line text-[11px]">
       <span class="text-[10px] t-mut">Trigger manuell ausführen (auch ohne Initiative):</span>
-      <button type="button" data-action="run-cust-st-triggers" data-key="${esc(def.k)}" class="btn py-1 px-2.5 text-[11px] font-black border-amber-400/55 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25">▶ Jetzt auslösen</button>
+      <button type="button" data-action="run-cust-st-triggers" data-key="${esc(def.k)}" class="btn py-1 px-2.5 text-[11px] font-bold st-tone-warn">${icon('play','w-3 h-3')}<span>Jetzt auslösen</span></button>
     </div>`:''}
-    ${soMod?`<div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/10 text-[11px] tabular">
-      <button type="button" data-action="roll-cust-st-shakeoff" data-key="${esc(def.k)}" class="btn btn-pri py-1 px-2.5 text-[11px] font-black">🎲 Abschütteln (${esc(soMod.attrKey||'WK')} vs. ${toInt(soMod.diff,50)}${v.failCount*toInt(soMod.advPerFail,1)>0?` • +${v.failCount*toInt(soMod.advPerFail,1)}V`:''})</button>
+    ${soMod?`<div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t bdr-line text-[11px] tabular">
+      <button type="button" data-action="roll-cust-st-shakeoff" data-key="${esc(def.k)}" class="btn btn-pri py-1 px-2.5 text-[11px] font-bold">${icon('dice','w-3.5 h-3.5')}<span>Abschütteln (${esc(soMod.attrKey||'WK')} vs. ${toInt(soMod.diff,50)}${v.failCount*toInt(soMod.advPerFail,1)>0?` • +${v.failCount*toInt(soMod.advPerFail,1)}V`:''})</span></button>
       <div class="inline-flex items-center gap-1">
         <span class="text-[10px] font-bold t-mut">Fehlversuche:</span>
-        <button type="button" data-action="step-cust-st-fail" data-key="${esc(def.k)}" data-d="-1" ${v.failCount<=0?'disabled':''} class="btn w-6 h-6 p-0 text-[10px] font-black">−</button>
-        <span class="min-w-[1.25rem] text-center font-black text-amber-300">${v.failCount}</span>
-        <button type="button" data-action="step-cust-st-fail" data-key="${esc(def.k)}" data-d="1" class="btn w-6 h-6 p-0 text-[10px] font-black">+</button>
+        <button type="button" data-action="step-cust-st-fail" data-key="${esc(def.k)}" data-d="-1" ${v.failCount<=0?'disabled':''} class="btn w-6 h-6 p-0 text-[10px] font-bold">−</button>
+        <span class="min-w-[1.25rem] text-center font-bold st-txt-warn">${v.failCount}</span>
+        <button type="button" data-action="step-cust-st-fail" data-key="${esc(def.k)}" data-d="1" class="btn w-6 h-6 p-0 text-[10px] font-bold">+</button>
       </div>
     </div>`:''}
   </div>`;
@@ -465,12 +467,8 @@ function renderCompactStatusTile(def, M){
   const isStackable=def.stackable!==false;
   const timerFx=on?getStatusActiveTimer(def.k):null;
   const pol=isCustom?(def.polarity||'neg'):(def.isPos?'pos':'neg');
-  const ac=def.accent||def.color||(S.attrColors?.[def.group])||(pol==='pos'?'#34d399':pol==='neutral'?'#38bdf8':'#fb7185');
-  const onTileCls=pol==='pos'
-    ?'border-emerald-500/75 bg-emerald-500/18 text-emerald-900 dark:text-emerald-100'
-    :pol==='neutral'
-      ?'border-sky-500/75 bg-sky-500/18 text-sky-900 dark:text-sky-100'
-      :'border-rose-500/75 bg-rose-500/18 text-rose-900 dark:text-rose-100';
+  const ac=def.accent||def.color||(S.attrColors?.[def.group])||(pol==='pos'?'var(--st-ok)':pol==='neutral'?'var(--st-info)':'var(--st-danger)');
+  const onTileCls=pol==='pos'?'is-pos':pol==='neutral'?'is-neutral':'is-neg';
   const icoHtml=isCustom?`<span class="text-sm leading-none shrink-0">${esc(def.icon||'✨')}</span>`:renderSystemIconHtml('status_'+def.k,'w-4 h-4');
   const maxSt=isCustom&&def.maxStacksExpr?evalCustomStatusMaxStacks(def,M,S):null;
   const tipLines=[def.name];
@@ -478,7 +476,7 @@ function renderCompactStatusTile(def, M){
     tipLines.push(`${fmtSign(v.effStat)} ${def.statLbl} • +${v.effAdv} ${def.isPos?'Vort.':'Nacht.'} (${def.attrs.join('/')})`);
   }
   if(def.desc) tipLines.push(def.desc);
-  if(timerFx) tipLines.push(`⏱ Laufzeit: ${fxLeftLabel(timerFx)}`);
+  if(timerFx) tipLines.push(`Laufzeit: ${fxLeftLabel(timerFx)}`);
   tipLines.push(on?'Klicken zum Deaktivieren':'Klicken zum Aktivieren');
   tipLines.push('Ziehen zum Umsortieren');
   const mods=isCustom&&Array.isArray(def.modules)?def.modules:[];
@@ -487,33 +485,33 @@ function renderCompactStatusTile(def, M){
   const showIniPrompt=def.hasIniChoice&&on&&UI.statusIniPromptKey===def.k;
 
   const hasActiveCtrls=Boolean(on&&(isStackable||def.hasIniChoice||(!v.rulesPaused&&trigMods.length)||soMod));
-  return `<div draggable="true" data-drag-status="${esc(def.k)}" data-status-tile="${esc(def.k)}" class="rounded-xl border transition-all min-w-0 flex flex-col justify-between ${on?onTileCls:'bdr-line bg-[var(--surf2)] hover:brightness-105'}" style="border-left:3px solid ${esc(ac)}">
+  return `<div draggable="true" data-drag-status="${esc(def.k)}" data-status-tile="${esc(def.k)}" class="st-status-tile min-w-0 flex flex-col justify-between ${on?onTileCls:''}" style="--st-ac:${esc(ac)}">
     <div class="flex items-center justify-between gap-1 px-2 py-1.5 min-w-0">
-      <span class="text-[10px] leading-none t-mut opacity-45 hover:opacity-100 cursor-grab select-none shrink-0" title="Ziehen zum Umsortieren" aria-hidden="true">⠿</span>
+      <span class="t-mut opacity-45 hover:opacity-100 cursor-grab select-none shrink-0 inline-flex items-center" title="Ziehen zum Umsortieren" aria-hidden="true">${icon('grip','w-3 h-3')}</span>
       <button type="button" data-action="toggle-status-eff" data-key="${esc(def.k)}" data-tip="${esc(tipLines.join('\n'))}" class="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer bg-transparent border-none p-0 text-inherit">
-        <span class="text-xs leading-none shrink-0 ${on?'opacity-100':'opacity-45'}">${on?'☑':'☐'}</span>
+        <span class="inline-flex items-center justify-center w-3.5 h-3.5 rounded border ${on?'border-current':'bdr-line opacity-55'} shrink-0">${on?icon('check','w-2.5 h-2.5'):''}</span>
         ${icoHtml}
-        <span class="text-xs font-extrabold truncate">${esc(def.name)}</span>
+        <span class="text-xs font-bold truncate">${esc(def.name)}</span>
       </button>
-      ${timerFx?`<span class="text-[10px] font-black text-sky-600 dark:text-sky-300 tabular shrink-0" data-tip="${esc(`Laufzeit: ${fxLeftLabel(timerFx)}`)}">⏱</span>`:''}
+      ${timerFx?`<span class="inline-flex items-center st-txt-info shrink-0" data-tip="${esc(`Laufzeit: ${fxLeftLabel(timerFx)}`)}">${icon('clock','w-3 h-3')}</span>`:''}
     </div>
     ${hasActiveCtrls?`<div class="px-2 pb-1.5 pt-1 border-t bdr-line flex flex-wrap items-center justify-between gap-1 tabular">
       ${isStackable?`<div class="inline-flex items-center gap-0.5 shrink-0">
-        <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="-1" ${v.stacks<=1?'disabled':''} aria-label="Stapel minus 1" class="btn w-6 h-6 p-0 text-[11px] font-black">−</button>
-        <span class="px-1.5 text-[11px] font-black">${v.stacks}${maxSt!==null?`/${maxSt}`:'×'}</span>
-        <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="1" aria-label="Stapel plus 1" class="btn w-6 h-6 p-0 text-[11px] font-black">+</button>
+        <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="-1" ${v.stacks<=1?'disabled':''} aria-label="Stapel minus 1" class="btn w-6 h-6 p-0 text-[11px] font-bold">−</button>
+        <span class="px-1.5 text-[11px] font-bold">${v.stacks}${maxSt!==null?`/${maxSt}`:'×'}</span>
+        <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="1" aria-label="Stapel plus 1" class="btn w-6 h-6 p-0 text-[11px] font-bold">+</button>
       </div>`:'<span></span>'}
       <div class="inline-flex items-center gap-1 shrink-0">
-        ${def.hasIniChoice?`<button type="button" data-action="set-status-inidir" data-key="${esc(def.k)}" data-dir="${v.iniDir>0?-1:1}" data-tip="Initiative-Richtung wechseln (+10 / −10 pro Stapel)" class="px-1.5 py-0.5 rounded bg-amber-500/25 border border-amber-500/50 text-amber-800 dark:text-amber-200 text-[10px] font-black">${v.iniDir>0?'+':'−'}${10*v.stacks} Ini</button>`:''}
-        ${!v.rulesPaused&&trigMods.length?`<button type="button" data-action="run-cust-st-triggers" data-key="${esc(def.k)}" data-tip="Trigger manuell auslösen" class="btn w-6 h-6 p-0 text-[10px] border-amber-500/50 text-amber-700 dark:text-amber-200">▶</button>`:''}
-        ${soMod?`<button type="button" data-action="roll-cust-st-shakeoff" data-key="${esc(def.k)}" data-tip="Abschütteln würfeln (${esc(soMod.attrKey||'WK')} vs. ${toInt(soMod.diff,50)})" class="btn w-6 h-6 p-0 text-[10px] btn-pri">🎲</button>`:''}
+        ${def.hasIniChoice?`<button type="button" data-action="set-status-inidir" data-key="${esc(def.k)}" data-dir="${v.iniDir>0?-1:1}" data-tip="Initiative-Richtung wechseln (+10 / −10 pro Stapel)" class="px-1.5 py-0.5 rounded border st-tone-warn text-[10px] font-bold">${v.iniDir>0?'+':'−'}${10*v.stacks} Ini</button>`:''}
+        ${!v.rulesPaused&&trigMods.length?`<button type="button" data-action="run-cust-st-triggers" data-key="${esc(def.k)}" aria-label="Trigger auslösen" data-tip="Trigger manuell auslösen" class="btn w-6 h-6 p-0 st-tone-warn">${icon('play','w-3 h-3')}</button>`:''}
+        ${soMod?`<button type="button" data-action="roll-cust-st-shakeoff" data-key="${esc(def.k)}" aria-label="Abschütteln würfeln" data-tip="Abschütteln würfeln (${esc(soMod.attrKey||'WK')} vs. ${toInt(soMod.diff,50)})" class="btn w-6 h-6 p-0 btn-pri">${icon('dice','w-3 h-3')}</button>`:''}
       </div>
     </div>`:''}
     ${showIniPrompt?`<div class="px-2 pb-1.5 flex items-center justify-between gap-1 text-[10px] border-t bdr-line pt-1">
-      <span class="font-bold text-amber-700 dark:text-amber-300">Ini?</span>
+      <span class="font-bold st-txt-warn">Ini?</span>
       <div class="inline-flex gap-1">
-        <button type="button" data-action="confirm-status-inidir" data-key="${esc(def.k)}" data-dir="1" class="btn py-0 px-1.5 text-[10px] font-black border-amber-500/60 text-amber-700 dark:text-amber-200">+${10*v.stacks}</button>
-        <button type="button" data-action="confirm-status-inidir" data-key="${esc(def.k)}" data-dir="-1" class="btn py-0 px-1.5 text-[10px] font-black border-amber-500/60 text-amber-700 dark:text-amber-200">−${10*v.stacks}</button>
+        <button type="button" data-action="confirm-status-inidir" data-key="${esc(def.k)}" data-dir="1" class="btn py-0 px-1.5 text-[10px] font-bold st-tone-warn">+${10*v.stacks}</button>
+        <button type="button" data-action="confirm-status-inidir" data-key="${esc(def.k)}" data-dir="-1" class="btn py-0 px-1.5 text-[10px] font-bold st-tone-warn">−${10*v.stacks}</button>
       </div>
     </div>`:''}
   </div>`;
@@ -536,16 +534,16 @@ export function renderStatusEffectsSection(){
   const fmtActiveChip=(v)=>{
     if(v.def.isCustom){
       const stackTxt=(v.def.stackable!==false&&v.stacks>1)?` ${v.stacks}×`:'';
-      const chipCls=v.def.polarity==='pos'?'!border-emerald-500/50 !bg-emerald-500/15 !text-emerald-300':v.def.polarity==='neutral'?'!border-sky-500/50 !bg-sky-500/15 !text-sky-300':'!border-rose-500/50 !bg-rose-500/15 !text-rose-300';
+      const chipCls=v.def.polarity==='pos'?'!border-emerald-500/50 !bg-emerald-500/15 !st-txt-ok':v.def.polarity==='neutral'?'!border-sky-500/50 !bg-sky-500/15 !st-txt-info':'!border-rose-500/50 !bg-rose-500/15 !st-txt-danger';
       const tip=`${v.def.name}${stackTxt}${v.rulesPaused?' [Regeln pausiert]':''}: ${v.def.desc||'Benutzerdefinierter Statuseffekt'}\nKlicken zum Deaktivieren`;
       return `<button type="button" data-action="toggle-status-eff" data-key="${esc(v.def.k)}" data-tip="${esc(tip)}" class="tag inline-flex items-center gap-1 ${chipCls} tabular cursor-pointer"><span>${esc(v.def.icon||'✨')}</span><span>${esc(v.def.name)}${stackTxt}${v.rulesPaused?' ⏸':''} ✕</span></button>`;
     }
     if(v.def.extended){
       const stackTxt=(v.def.stackable!==false&&v.stacks>1)?` ${v.stacks}×`:'';
       const tip=`${v.def.name}${stackTxt}: ${v.def.desc}\nKlicken zum Deaktivieren`;
-      return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(tip)}" class="tag inline-flex items-center gap-1 !border-rose-500/50 !bg-rose-500/15 !text-rose-300 tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${stackTxt} ✕</span></button>`;
+      return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(tip)}" class="tag inline-flex items-center gap-1 !border-rose-500/50 !bg-rose-500/15 !st-txt-danger tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${stackTxt} ✕</span></button>`;
     }
-    return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(v.def.name+' ('+v.stacks+'×): '+fmtSign(v.effStat)+' '+v.def.statLbl+', +'+v.effAdv+' '+(v.def.isPos?'Vort.':'Nacht.')+' auf '+v.def.attrs.join('/')+'\nKlicken zum Deaktivieren')}" class="tag inline-flex items-center gap-1 ${v.def.isPos?'!border-emerald-500/50 !bg-emerald-500/15 !text-emerald-300':'!border-rose-500/50 !bg-rose-500/15 !text-rose-300'} tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${v.stacks>1?` ${v.stacks}×`:''} ✕</span></button>`;
+    return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(v.def.name+' ('+v.stacks+'×): '+fmtSign(v.effStat)+' '+v.def.statLbl+', +'+v.effAdv+' '+(v.def.isPos?'Vort.':'Nacht.')+' auf '+v.def.attrs.join('/')+'\nKlicken zum Deaktivieren')}" class="tag inline-flex items-center gap-1 ${v.def.isPos?'!border-emerald-500/50 !bg-emerald-500/15 !st-txt-ok':'!border-rose-500/50 !bg-rose-500/15 !st-txt-danger'} tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${v.stacks>1?` ${v.stacks}×`:''} ✕</span></button>`;
   };
 
   const compactAllList=getOrderedCompactStatusDefs(baseList,visibleExtList,customList,S);
@@ -560,7 +558,7 @@ export function renderStatusEffectsSection(){
       </div>
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
         ${!compact?`<button type="button" data-action="open-status-add-menu" aria-haspopup="menu" data-tip="Vorlagen (inkl. Unruhe, Nass, Schock) importieren oder eigene Statuseffekte erstellen" class="btn py-1 px-2 text-xs font-extrabold bdr-acc bg-acc-soft text-acc">+ Statuseffekt</button>`:''}
-        ${!compact?`<button type="button" data-action="toggle-ini-automode" data-tip="${iniManual?'Alle automatischen Initiative-Tracker sind AUS: Die Initiative verändert NICHTS automatisch am Charakterbogen. Anklicken zum Aktivieren.':'Auto-Tracker AN: Die Initiative synchronisiert Runden-Aktionen, Effekt-Timer &amp; Trigger automatisch. Anklicken, um alles manuell zu steuern.'}" class="btn py-1 px-2 text-[11px] font-extrabold ${iniManual?'border-amber-400/70 bg-amber-500/20 text-amber-200':'opacity-85 hover:opacity-100'}">${iniManual?'✋ Ini-Auto: AUS':'⚡ Ini-Auto: AN'}</button>`:''}
+        ${!compact?`<button type="button" data-action="toggle-ini-automode" data-tip="${iniManual?'Alle automatischen Initiative-Tracker sind AUS: Die Initiative verändert NICHTS automatisch am Charakterbogen. Anklicken zum Aktivieren.':'Auto-Tracker AN: Die Initiative synchronisiert Runden-Aktionen, Effekt-Timer &amp; Trigger automatisch. Anklicken, um alles manuell zu steuern.'}" class="btn py-1 px-2 text-[11px] font-extrabold ${iniManual?'border-amber-400/70 bg-amber-500/20 st-txt-warn':'opacity-85 hover:opacity-100'}">${iniManual?'✋ Ini-Auto: AUS':'⚡ Ini-Auto: AN'}</button>`:''}
         ${actList.length?`<button type="button" data-action="reset-all-status" data-tip="Alle aktiven Statuseffekte deaktivieren" class="btn btn-err py-1 px-2 text-xs">↺</button>`:''}
         ${renderWidgetCtrlGroup('attributes','status')}
       </div>
@@ -588,12 +586,12 @@ export function renderStatusEffectsSection(){
           ?`<div class="pt-3 border-t bdr-line space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-xs font-extrabold text-indigo-300 uppercase tracking-wider">🧩 Optionale &amp; eigene Statuseffekte</span>
+                  <span class="text-xs font-extrabold st-txt-mlp uppercase tracking-wider">🧩 Optionale &amp; eigene Statuseffekte</span>
                   <span class="pill cursor-default text-[10px] py-0.5 px-2 tabular">${visibleExtList.length+customList.length}</span>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
                   <button type="button" data-action="open-status-add-menu" class="btn py-1 px-2 text-xs font-bold bdr-acc bg-acc-soft text-acc">+ Verwalten / Import</button>
-                  <button type="button" data-action="open-cust-st-templates" class="btn py-1 px-2 text-xs font-bold border-amber-400/50 bg-amber-500/12 text-amber-200">📋 Vorlagen (${CUSTOM_STATUS_TEMPLATES.length})</button>
+                  <button type="button" data-action="open-cust-st-templates" class="btn py-1 px-2 text-xs font-bold border-amber-400/50 bg-amber-500/12 st-txt-warn">📋 Vorlagen (${CUSTOM_STATUS_TEMPLATES.length})</button>
                 </div>
               </div>
               ${visibleExtList.length?`<div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">${visibleExtList.map(d=>renderExtendedStatusEffectCard(d)).join('')}</div>`:''}
@@ -632,8 +630,8 @@ export function tplAttributes(){
     return `<div class="subcard p-3 mb-3 space-y-2.5 border border-amber-400/35 bg-amber-500/5 min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-          <span class="text-xs font-black text-amber-300">📏 Charaktergröße</span>
-          <span class="px-2 py-0.5 rounded-md border text-[11px] font-black tabular ${sizeInfo.hasOvr?'border-amber-400 bg-amber-500/20 text-amber-200':'bdr-acc bg-acc-soft text-acc'}">${esc(sizeInfo.formatted)}${sizeInfo.hasOvr?' • Overwrite':''}</span>
+          <span class="text-xs font-black st-txt-warn">📏 Charaktergröße</span>
+          <span class="px-2 py-0.5 rounded-md border text-[11px] font-black tabular ${sizeInfo.hasOvr?'border-amber-400 bg-amber-500/20 st-txt-warn':'bdr-acc bg-acc-soft text-acc'}">${esc(sizeInfo.formatted)}${sizeInfo.hasOvr?' • Overwrite':''}</span>
         </div>
         <button type="button" data-action="toggle-t1-sec" data-sec="size" class="btn py-0.5 px-2 text-[11px] shrink-0">▴ Einklappen</button>
       </div>
@@ -649,13 +647,13 @@ export function tplAttributes(){
           <label class="block text-[10px] font-extrabold t-mut uppercase tracking-wider mb-1">Manueller Stufen-Overwrite (beliebige Zahl)</label>
           <div class="flex flex-wrap items-center gap-1.5 tabular">
             <button type="button" data-action="char-size-ovr-step" data-d="-1" class="btn w-9 h-9 md:w-7 md:h-7 p-0 text-xs font-black shrink-0">−</button>
-            <input id="inpCharSizeOvr" data-char-size-ovr="1" type="text" inputmode="numeric" value="${esc(sizeInfo.lvlStr)}" placeholder="${sizeInfo.baseLevel}" data-tip="Direkt eine beliebige Größenstufe eingeben (z. B. -3, 0, +3, +5). Leer lassen für Dropdown-Auswahl." class="inp w-20 md:w-16 text-center font-black py-1 px-1.5 text-xs ${sizeInfo.hasOvr?'!border-amber-400 text-amber-300':'text-acc'}"/>
+            <input id="inpCharSizeOvr" data-char-size-ovr="1" type="text" inputmode="numeric" value="${esc(sizeInfo.lvlStr)}" placeholder="${sizeInfo.baseLevel}" data-tip="Direkt eine beliebige Größenstufe eingeben (z. B. -3, 0, +3, +5). Leer lassen für Dropdown-Auswahl." class="inp w-20 md:w-16 text-center font-black py-1 px-1.5 text-xs ${sizeInfo.hasOvr?'!border-amber-400 st-txt-warn':'text-acc'}"/>
             <button type="button" data-action="char-size-ovr-step" data-d="1" class="btn w-9 h-9 md:w-7 md:h-7 p-0 text-xs font-black shrink-0">+</button>
-            ${sizeInfo.hasOvr?`<button type="button" data-action="char-size-ovr-reset" data-tip="Manuellen Overwrite zurücksetzen auf Dropdown-Stufe (${sizeInfo.baseLevel>0?'+'+sizeInfo.baseLevel:sizeInfo.baseLevel})" class="btn py-1 px-2 text-[10px] font-black border-amber-400/60 bg-amber-500/15 text-amber-200">↺ (${sizeInfo.baseLevel>0?'+'+sizeInfo.baseLevel:sizeInfo.baseLevel})</button>`:`<span class="text-[10px] t-mut">Dropdown aktiv</span>`}
+            ${sizeInfo.hasOvr?`<button type="button" data-action="char-size-ovr-reset" data-tip="Manuellen Overwrite zurücksetzen auf Dropdown-Stufe (${sizeInfo.baseLevel>0?'+'+sizeInfo.baseLevel:sizeInfo.baseLevel})" class="btn py-1 px-2 text-[10px] font-black border-amber-400/60 bg-amber-500/15 st-txt-warn">↺ (${sizeInfo.baseLevel>0?'+'+sizeInfo.baseLevel:sizeInfo.baseLevel})</button>`:`<span class="text-[10px] t-mut">Dropdown aktiv</span>`}
           </div>
         </div>
       </div>
-      <div class="pt-2 border-t border-white/10 space-y-2 min-w-0">
+      <div class="pt-2 border-t bdr-line space-y-2 min-w-0">
         <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">➕ Weitere Größenstufe hinzufügen / Bezeichnung anpassen (z. B. −3, +3, +4 …)</span>
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
           <input id="inpCharSizeNewLvl" type="text" inputmode="numeric" placeholder="Stufe (+3 / -3)" class="inp w-28 sm:w-28 text-center font-bold py-1 px-2 text-xs tabular"/>
@@ -664,14 +662,14 @@ export function tplAttributes(){
         </div>
         ${customSizeEntries.length?`<div class="flex flex-wrap items-center gap-1.5 pt-0.5">
           <span class="text-[10px] font-bold t-mut">Eigene / angepasste Stufen:</span>
-          ${customSizeEntries.map(ce=>`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-400/45 bg-amber-500/10 text-[11px] font-bold text-amber-200 tabular"><span>${esc(ce.label)} (${ce.level>0?'+'+ce.level:ce.level})</span><button type="button" data-action="char-size-del-custom" data-level="${ce.level}" data-tip="Eintrag entfernen / Standard wiederherstellen" class="text-rose-400 hover:text-rose-300 font-black ml-0.5">✕</button></span>`).join('')}
+          ${customSizeEntries.map(ce=>`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-400/45 bg-amber-500/10 text-[11px] font-bold st-txt-warn tabular"><span>${esc(ce.label)} (${ce.level>0?'+'+ce.level:ce.level})</span><button type="button" data-action="char-size-del-custom" data-level="${ce.level}" data-tip="Eintrag entfernen / Standard wiederherstellen" class="text-rose-400 hover:st-txt-danger font-black ml-0.5">✕</button></span>`).join('')}
         </div>`:''}
       </div>
     </div>`;
   };
 
   const mkRow=(lbl,f,tip)=>`<tr><td class="text-left text-xs font-extrabold t-mut cursor-help" data-tip="${tip}">${lbl}</td>${ATTRS.map(a=>`<td class="ac-cell" style="--ac:${getAttrCol(a.k)}"><input data-at="${a.k}:${f}" type="text" inputmode="numeric" value="${esc(S.attributes[a.k][f])}" class="inp w-full text-center font-bold py-1 px-1"/></td>`).join('')}<td class="text-right text-xs font-extrabold t-mut">${lbl}</td></tr>`;
-  const resBadge=(resKey)=>{const cap=getEffectivePoolCap(resKey,M);const burned=toInt(S.burned?.[resKey],0);const why=(S.burnedWhy?.[resKey]||[]).filter(Boolean);const burnTip=`Ausgebrannt: ${burned} ${getResLabel(resKey)}${why.length?`\nDurch: ${why.join(', ')}`:''}\nWeg bei erholsamer Rast oder Antippen.`;const burn=burned?`<button type="button" data-action="clear-burn" data-res="${esc(resKey)}" data-tip="${esc(burnTip)}" class="px-1.5 py-0.5 rounded text-[10px] font-black border border-rose-400/50 bg-rose-500/15 text-rose-200 tabular shrink-0">🔥 ${burned}</button>`:'';if(cap.reserved<=0)return burn;const srcs=getReservedSrcList(resKey);const bTip=`Reserviert: −${cap.reserved} ${getResLabel(resKey)} (Frei max. ${cap.effMax} von ${cap.fullMax})${srcs.length?`\n• ${srcs.join('\n• ')}`:''}`;return `<span data-tip="${esc(bTip)}" class="px-1.5 py-0.5 rounded text-[10px] font-black border border-amber-400/60 bg-amber-500/20 text-amber-300 cursor-help tabular shrink-0 whitespace-nowrap">🔒 ${cap.reserved}</span>${burn}`;};
+  const resBadge=(resKey)=>{const cap=getEffectivePoolCap(resKey,M);const burned=toInt(S.burned?.[resKey],0);const why=(S.burnedWhy?.[resKey]||[]).filter(Boolean);const burnTip=`Ausgebrannt: ${burned} ${getResLabel(resKey)}${why.length?`\nDurch: ${why.join(', ')}`:''}\nWeg bei erholsamer Rast oder Antippen.`;const burn=burned?`<button type="button" data-action="clear-burn" data-res="${esc(resKey)}" data-tip="${esc(burnTip)}" class="px-1.5 py-0.5 rounded text-[10px] font-black border border-rose-400/50 bg-rose-500/15 st-txt-danger tabular shrink-0">🔥 ${burned}</button>`:'';if(cap.reserved<=0)return burn;const srcs=getReservedSrcList(resKey);const bTip=`Reserviert: −${cap.reserved} ${getResLabel(resKey)} (Frei max. ${cap.effMax} von ${cap.fullMax})${srcs.length?`\n• ${srcs.join('\n• ')}`:''}`;return `<span data-tip="${esc(bTip)}" class="px-1.5 py-0.5 rounded text-[10px] font-black border border-amber-400/60 bg-amber-500/20 st-txt-warn cursor-help tabular shrink-0 whitespace-nowrap">🔒 ${cap.reserved}</span>${burn}`;};
   const pool=(key,lbl,form,curF,modF,maxId,baseVal,maxVal)=>{const col=getSecCol(key),diff=maxVal-baseVal,tip=esc(buildSecTip(key,M));return `<div class="md:col-span-4 subcard sc-card flex flex-col justify-between gap-2.5 p-3 min-w-0" style="--sc:${esc(col)}"><div class="flex items-center justify-between gap-2 min-w-0"><div id="tip_${maxId}_hdr" data-tip="${tip}" class="min-w-0 cursor-help"><div class="text-xs font-extrabold flex flex-wrap items-center gap-1.5" style="color:${esc(col)}"><span class="truncate">${lbl}</span><span id="chip_${key}Max">${modChip(diff)}</span>${resBadge(key)}</div><div class="text-[11px] t-mut">${form}</div></div><div class="flex items-center gap-1.5 shrink-0"><label class="text-xs t-mut flex items-center gap-1">Mod <input id="inp_${modF}" data-sec="${modF}" type="text" inputmode="numeric" value="${esc(S.secondary[modF])}" class="inp w-14 sm:w-12 text-center font-bold py-1 px-1"/></label>${secGearBtn(key,col)}</div></div><div class="flex items-center justify-between gap-1.5 min-w-0"><button type="button" data-action="sec-step" data-field="${curF}" data-delta="-1" class="btn btn-err w-10 h-10 sm:w-8 sm:h-8 shrink-0 text-sm">−</button><div class="flex items-center justify-center flex-wrap gap-1.5 min-w-0 flex-1"><input id="inp_${curF}" data-sec="${curF}" type="text" inputmode="numeric" value="${esc(S.secondary[curF])}" class="inp w-[62px] sm:w-14 text-center text-base font-black"/><span class="t-mut font-bold">/</span><input id="${maxId}" data-sec-max="${key}" data-tip="${tip}" type="text" inputmode="numeric" value="${maxVal}" style="color:${esc(col)}" class="inp w-[62px] sm:w-14 text-center text-base font-black cursor-help"/><span id="val_${key}MaxEff" data-tip="${tip}" class="text-xs font-black cursor-help ${diff?'':'hidden'}" style="color:${esc(col)}">(${baseVal})</span></div><button type="button" data-action="sec-step" data-field="${curF}" data-delta="1" class="btn btn-ok w-10 h-10 sm:w-8 sm:h-8 shrink-0 text-sm">+</button></div></div>`;};
   const stam=(key,lbl,curF,maxF,effVal)=>{const col=getSecCol(key),base=toInt(S.secondary[maxF],3),mx=base+effVal,tip=esc(buildSecTip(key,M));return `<div class="md:col-span-4 subcard sc-card flex flex-col justify-between gap-2.5 p-3 min-w-0" style="--sc:${esc(col)}"><div class="flex items-center justify-between gap-2 min-w-0"><span id="tip_${key}Max_hdr" class="text-xs font-extrabold flex flex-wrap items-center gap-1.5 min-w-0 cursor-help" style="color:${esc(col)}" data-tip="${tip}"><span class="truncate">${lbl}</span><span id="chip_${key}Max">${modChip(effVal)}</span>${resBadge(key)}</span>${secGearBtn(key,col)}</div><div class="flex items-center justify-between gap-1.5 min-w-0"><button type="button" data-action="sec-step" data-field="${curF}" data-delta="-1" class="btn w-10 h-10 sm:w-8 sm:h-8 shrink-0 text-sm">−</button><div class="flex items-center justify-center flex-wrap gap-1.5 min-w-0 flex-1"><input id="inp_${curF}" data-sec="${curF}" type="text" inputmode="numeric" value="${esc(S.secondary[curF])}" class="inp w-[62px] sm:w-14 text-center text-base font-black"/><span class="t-mut font-bold">/</span><input id="inp_${maxF}" data-sec="${maxF}" data-tip="${tip}" type="text" inputmode="numeric" value="${mx}" style="color:${esc(col)}" class="inp w-[62px] sm:w-14 text-center text-base font-black cursor-help"/><span id="val_${key}MaxEff" data-tip="${tip}" class="text-xs font-black cursor-help ${effVal?'':'hidden'}" style="color:${esc(col)}">(${base})</span></div><button type="button" data-action="sec-step" data-field="${curF}" data-delta="1" class="btn w-10 h-10 sm:w-8 sm:h-8 shrink-0 text-sm">+</button></div></div>`;};
 
@@ -758,12 +756,12 @@ export function tplAttributes(){
             const tip=sepParts.length
               ?`Du bearbeitest Form „${altForm.name}“. Getrennt von Grundform: ${sepParts.join(' & ')} (SP-Kosten bleiben immer an der Grundform).`
               :`Du bearbeitest Form „${altForm.name}“ (Volkswert & Mod). Potenzial & Training synchronisieren sich live mit der Grundform.`;
-            return `<span class="px-2 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-200 text-[11px] font-extrabold cursor-help shrink-0" data-tip="${esc(tip)}">${esc(altForm.icon||'🦋')} ${esc(altForm.name)}${sepParts.length?` <span class="opacity-80 font-bold">(Getrennt: ${esc(sepParts.join(', '))})</span>`:' <span class="opacity-80 font-bold">(Pot/Tr live)</span>'}</span>`;
+            return `<span class="px-2 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 st-txt-warn text-[11px] font-extrabold cursor-help shrink-0" data-tip="${esc(tip)}">${esc(altForm.icon||'🦋')} ${esc(altForm.name)}${sepParts.length?` <span class="opacity-80 font-bold">(Getrennt: ${esc(sepParts.join(', '))})</span>`:' <span class="opacity-80 font-bold">(Pot/Tr live)</span>'}</span>`;
           })():''}
-          ${!compact?`<button type="button" data-action="open-attr-colors" data-tip="Farben der 4 Attributpaare anpassen" class="btn w-7 h-7 p-0 text-xs shrink-0">🎨</button>`:''}
+          ${!compact?`<button type="button" data-action="open-attr-colors" aria-label="Farben der 4 Attributpaare anpassen" data-tip="Farben der 4 Attributpaare anpassen" class="btn btn-ghost w-7 h-7 p-0 shrink-0">${icon('palette','w-3.5 h-3.5')}</button>`:''}
           ${!compact
-            ?`<button type="button" data-action="toggle-t1-sec" data-sec="size" aria-expanded="${!sizeCol}" data-tip="Charaktergröße ein-/ausklappen &amp; festlegen (wirkt automatisch bei Trefferwürfen im Würfelassistenten)" class="btn py-1 px-2 text-xs font-extrabold tabular shrink-0 ${sizeInfo.level!==0||sizeInfo.hasOvr?'border-amber-400/65 bg-amber-500/15 text-amber-200':'bdr-acc bg-acc-soft/50 text-acc'}">📏 <span class="hidden sm:inline">Größe: </span>${esc(sizeInfo.formatted)} ${sizeCol?'▸':'▾'}</button>`
-            :`<span class="px-2 py-0.5 rounded-md border text-[11px] font-bold tabular cursor-help ${sizeInfo.level!==0||sizeInfo.hasOvr?'border-amber-400/60 bg-amber-500/15 text-amber-200':'bdr-line bg-black/20 t-mut'}" data-tip="Charaktergröße (wirkt bei Trefferwürfen)">📏 ${esc(sizeInfo.formatted)}</span>`}
+            ?`<button type="button" data-action="toggle-t1-sec" data-sec="size" aria-expanded="${!sizeCol}" data-tip="Charaktergröße ein-/ausklappen &amp; festlegen (wirkt automatisch bei Trefferwürfen im Würfelassistenten)" class="btn py-1 px-2 text-xs font-bold tabular shrink-0 ${sizeInfo.level!==0||sizeInfo.hasOvr?'st-tone-warn':'st-tone-acc'}">${icon('ruler','w-3.5 h-3.5')}<span class="hidden sm:inline">Größe: </span>${esc(sizeInfo.formatted)} ${sizeCol?'▸':'▾'}</button>`
+            :`<span class="st-t1-prev-pill cursor-help ${sizeInfo.level!==0||sizeInfo.hasOvr?'st-tone-warn':'t-mut'}" data-tip="Charaktergröße (wirkt bei Trefferwürfen)">${icon('ruler','w-3 h-3')}<span>${esc(sizeInfo.formatted)}</span></span>`}
         </div>
         <div class="flex items-center gap-2 shrink-0">
           ${renderWidgetCtrlGroup('attributes','attrs')}
@@ -794,14 +792,14 @@ export function tplAttributes(){
             </span>
             <label id="tip_lpRegen" data-tip="${lpRegTip}" class="inline-flex flex-wrap items-center gap-1 cursor-help max-w-full">
               <span class="font-extrabold" style="color:${esc(getSecCol('lp'))}">LP</span>
-              <input id="inp_lpRegenOvr" data-regen-ovr="lp" type="text" inputmode="numeric" value="${lpReg}" class="inp !py-0 !px-1 w-14 h-9 md:w-10 md:h-6 text-center text-[11px] font-black ${lpRegOvr?'!border-amber-400 text-amber-300':'text-acc'}"/>
+              <input id="inp_lpRegenOvr" data-regen-ovr="lp" type="text" inputmode="numeric" value="${lpReg}" class="inp !py-0 !px-1 w-14 h-9 md:w-10 md:h-6 text-center text-[11px] font-black ${lpRegOvr?'!border-amber-400 st-txt-warn':'text-acc'}"/>
               <span id="chip_lpRegen">${modChip(lpRegAuto - LP_REGEN_BASE)}</span>
               <button type="button" id="rst_lpRegenOvr" data-action="reset-regen-ovr" data-key="lp" data-tip="Manueller Overwrite aktiv – Klicken für Standardberechnung (${lpRegAuto})" class="text-[10px] font-black text-amber-400 hover:underline ${lpRegOvr?'':'hidden'}">(${lpRegAuto})</button>
             </label>
             <span class="opacity-40">•</span>
             <label id="tip_mlpRegen" data-tip="${mlpRegTip}" class="inline-flex flex-wrap items-center gap-1 cursor-help max-w-full">
               <span class="font-extrabold" style="color:${esc(getSecCol('mlp'))}">mLP</span>
-              <input id="inp_mlpRegenOvr" data-regen-ovr="mlp" type="text" inputmode="numeric" value="${mlpReg}" class="inp !py-0 !px-1 w-14 h-9 md:w-10 md:h-6 text-center text-[11px] font-black ${mlpRegOvr?'!border-amber-400 text-amber-300':'text-acc'}"/>
+              <input id="inp_mlpRegenOvr" data-regen-ovr="mlp" type="text" inputmode="numeric" value="${mlpReg}" class="inp !py-0 !px-1 w-14 h-9 md:w-10 md:h-6 text-center text-[11px] font-black ${mlpRegOvr?'!border-amber-400 st-txt-warn':'text-acc'}"/>
               <span id="chip_mlpRegen">${modChip(mlpRegAuto - MLP_REGEN_BASE)}</span>
               <button type="button" id="rst_mlpRegenOvr" data-action="reset-regen-ovr" data-key="mlp" data-tip="Manueller Overwrite aktiv – Klicken für Standardberechnung (${mlpRegAuto})" class="text-[10px] font-black text-amber-400 hover:underline ${mlpRegOvr?'':'hidden'}">(${mlpRegAuto})</button>
             </label>
@@ -848,10 +846,10 @@ export function tplAttributes(){
 
     const ra=ensureRestActions(S), raItems=getRestActionItems(S);
     const showRaPill=raItems.length>0||ra.remaining>0||ra.max>0;
-    const raPillHtml=showRaPill?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border ${ra.remaining>0?'border-teal-400/55 bg-teal-500/15 text-teal-200':'bdr-line bg-black/25 t-mut'} text-[11px] font-black tabular" data-tip="Verfügbare Ruheaktionen (Pause: keine, erholsame Rast: 1×) – mit −/+ überschreibbar oder auf 🏕️ klicken für den Rast-Assistenten">
-      <button type="button" data-action="open-rest-assist" data-kind="${ra.mode==='rest'?'rest':'pause'}" class="cursor-pointer hover:underline bg-transparent border-none p-0 text-inherit font-black">🏕️ ${ra.remaining}/${ra.max}</button>
-      <button type="button" data-action="rest-act-step" data-d="-1" ${ra.remaining<=0?'disabled':''} aria-label="Ruheaktionen minus 1" class="px-1 rounded hover:bg-white/10 disabled:opacity-35 cursor-pointer">−</button>
-      <button type="button" data-action="rest-act-step" data-d="1" aria-label="Ruheaktionen plus 1" class="px-1 rounded hover:bg-white/10 cursor-pointer">+</button>
+    const raPillHtml=showRaPill?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border ${ra.remaining>0?'st-tone-teal':'st-tone-muted'} text-[11px] font-bold tabular" data-tip="Verfügbare Ruheaktionen (Pause: keine, erholsame Rast: 1×) – mit −/+ überschreibbar oder anklicken für den Rast-Assistenten">
+      <button type="button" data-action="open-rest-assist" data-kind="${ra.mode==='rest'?'rest':'pause'}" class="cursor-pointer hover:underline bg-transparent border-none p-0 text-inherit font-bold inline-flex items-center gap-1">${icon('tent','w-3 h-3')}<span>${ra.remaining}/${ra.max}</span></button>
+      <button type="button" data-action="rest-act-step" data-d="-1" ${ra.remaining<=0?'disabled':''} aria-label="Ruheaktionen minus 1" class="px-1 rounded hover:bg-[var(--st-hover)] disabled:opacity-35 cursor-pointer">−</button>
+      <button type="button" data-action="rest-act-step" data-d="1" aria-label="Ruheaktionen plus 1" class="px-1 rounded hover:bg-[var(--st-hover)] cursor-pointer">+</button>
     </span>`:'';
     return `<section class="card t1-card space-y-3 tabular">
       <div class="flex flex-wrap items-center justify-between gap-2 ${secCol?'':'border-b bdr-line pb-2'}">
@@ -859,12 +857,12 @@ export function tplAttributes(){
           ${!compact?`<button type="button" data-action="toggle-t1-sec" data-sec="sec" aria-expanded="${!secCol}" data-tip="${secCol?'Sekundärwerte ausklappen':'Sekundärwerte einklappen'}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${secCol?'▸':'▾'}</button>`:''}
           <h3 class="text-sm sm:text-base font-extrabold">Sekundärwerte &amp; Ressourcen</h3>
           ${raPillHtml}
-          ${!compact&&secCol?`<div class="flex flex-wrap items-center gap-1 text-[11px] font-black tabular">
-            <span id="t1Prev_lp" class="px-1.5 py-0.5 rounded-md border bg-black/20" style="color:${esc(getSecCol('lp'))};border-color:color-mix(in srgb,${esc(getSecCol('lp'))} 45%,var(--bdr))">LP ${esc(S.secondary.lpCurrent)}/${lpMax}</span>
-            <span id="t1Prev_mlp" class="px-1.5 py-0.5 rounded-md border bg-black/20" style="color:${esc(getSecCol('mlp'))};border-color:color-mix(in srgb,${esc(getSecCol('mlp'))} 45%,var(--bdr))">mLP ${esc(S.secondary.mlpCurrent)}/${mlpMax}</span>
-            <span id="t1Prev_ap" class="px-1.5 py-0.5 rounded-md border bg-black/20" style="color:${esc(getSecCol('ap'))};border-color:color-mix(in srgb,${esc(getSecCol('ap'))} 45%,var(--bdr))">AP ${esc(S.secondary.apCurrent)}/${apMax}</span>
-            <span id="t1Prev_map" class="px-1.5 py-0.5 rounded-md border bg-black/20" style="color:${esc(getSecCol('map'))};border-color:color-mix(in srgb,${esc(getSecCol('map'))} 45%,var(--bdr))">mAP ${esc(S.secondary.mapCurrent)}/${mapMax}</span>
-            <span id="t1Prev_ini" class="px-1.5 py-0.5 rounded-md border bg-black/20" style="color:${esc(iniCol)};border-color:color-mix(in srgb,${esc(iniCol)} 45%,var(--bdr))">Ini ${fmtSign(ini)}</span>
+          ${!compact&&secCol?`<div class="flex flex-wrap items-center gap-1 text-[11px] font-bold tabular">
+            <span id="t1Prev_lp" class="st-t1-prev-pill" style="color:${esc(getSecCol('lp'))};border-color:color-mix(in srgb,${esc(getSecCol('lp'))} 42%,var(--bdr))">LP ${esc(S.secondary.lpCurrent)}/${lpMax}</span>
+            <span id="t1Prev_mlp" class="st-t1-prev-pill" style="color:${esc(getSecCol('mlp'))};border-color:color-mix(in srgb,${esc(getSecCol('mlp'))} 42%,var(--bdr))">mLP ${esc(S.secondary.mlpCurrent)}/${mlpMax}</span>
+            <span id="t1Prev_ap" class="st-t1-prev-pill" style="color:${esc(getSecCol('ap'))};border-color:color-mix(in srgb,${esc(getSecCol('ap'))} 42%,var(--bdr))">AP ${esc(S.secondary.apCurrent)}/${apMax}</span>
+            <span id="t1Prev_map" class="st-t1-prev-pill" style="color:${esc(getSecCol('map'))};border-color:color-mix(in srgb,${esc(getSecCol('map'))} 42%,var(--bdr))">mAP ${esc(S.secondary.mapCurrent)}/${mapMax}</span>
+            <span id="t1Prev_ini" class="st-t1-prev-pill" style="color:${esc(iniCol)};border-color:color-mix(in srgb,${esc(iniCol)} 42%,var(--bdr))">Ini ${fmtSign(ini)}</span>
           </div>`:''}
         </div>
         ${renderWidgetCtrlGroup('attributes','sec')}
@@ -911,23 +909,21 @@ export function tplAttributes(){
     });
     const sevMeta=(kind,sev)=>{
       const isT=kind==='trauma';
+      const tCls=isT?'is-trauma':'';
       if(sev==='heavy') return {
         lbl:isT?'Schweres Trauma':'Schwere Verwundung',
-        ico:'🔴',
-        cardCls:isT?'border-fuchsia-400/65 bg-fuchsia-500/12':'border-rose-500/65 bg-rose-500/12',
-        badgeCls:isT?'border-fuchsia-400/60 bg-fuchsia-500/20 text-fuchsia-200':'border-rose-400/60 bg-rose-500/20 text-rose-200'
+        cardCls:`st-wound-card ${tCls} is-heavy`,
+        badgeCls:isT?'st-tone-mlp':'st-tone-danger'
       };
       if(sev==='medium') return {
         lbl:isT?'Mittleres Trauma':'Mittlere Verwundung',
-        ico:'🟠',
-        cardCls:isT?'border-indigo-400/60 bg-indigo-500/12':'border-orange-400/60 bg-orange-500/12',
-        badgeCls:isT?'border-indigo-400/55 bg-indigo-500/20 text-indigo-200':'border-orange-400/55 bg-orange-500/20 text-orange-200'
+        cardCls:`st-wound-card ${tCls} is-medium`,
+        badgeCls:isT?'st-tone-mlp':'st-tone-warn'
       };
       return {
         lbl:isT?'Leichtes Trauma':'Leichte Verwundung',
-        ico:'🟡',
-        cardCls:isT?'border-sky-400/50 bg-sky-500/10':'border-amber-400/50 bg-amber-500/10',
-        badgeCls:isT?'border-sky-400/50 bg-sky-500/18 text-sky-200':'border-amber-400/50 bg-amber-500/18 text-amber-200'
+        cardCls:`st-wound-card ${tCls} is-light`,
+        badgeCls:isT?'st-tone-info':'st-tone-warn'
       };
     };
 
@@ -936,98 +932,98 @@ export function tplAttributes(){
       const sm=sevMeta(w.kind,w.severity);
       const isEditing=UI.woundEditId===w.id;
       const hasNote=Boolean(String(w.note||'').trim());
-      return `<div class="rounded-xl border p-2 sm:p-2.5 space-y-1.5 min-w-0 ${sm.cardCls}">
+      return `<div class="${sm.cardCls} min-w-0">
         <div class="flex flex-wrap items-start justify-between gap-1.5 min-w-0">
           <div class="flex flex-wrap items-center gap-1 min-w-0 flex-1">
-            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[11px] font-black leading-tight ${sm.badgeCls}">${sm.ico} ${isT?'🧠':'🩸'} ${sm.lbl}</span>
-            ${w.dmgType?`<span class="px-1.5 py-0.5 rounded-md border bdr-line bg-black/25 text-[10px] font-extrabold">${isT?'💭':'⚔️'} ${esc(w.dmgType)}</span>`:''}
-            ${w.location?`<span class="px-1.5 py-0.5 rounded-md border bdr-line bg-black/25 text-[10px] font-extrabold">📍 ${esc(w.location)}</span>`:''}
-            ${w.dmgAmount>0?`<span class="px-1.5 py-0.5 rounded-md border bdr-line bg-black/25 text-[10px] font-black tabular ${isT?'text-indigo-300':'text-rose-300'}">−${w.dmgAmount} ${isT?'mLP':'LP'}</span>`:''}
-            ${w.auto?`<span data-tip="Automatisch durch Trefferwurf/Schaden eingetragen" class="px-1.5 py-0.5 rounded-md border border-sky-400/40 bg-sky-500/12 text-sky-200 text-[10px] font-bold">⚡ Auto</span>`:''}
+            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[11px] font-bold leading-tight ${sm.badgeCls}">${icon(isT?'brain':'heartPulse','w-3 h-3')}<span>${sm.lbl}</span></span>
+            ${w.dmgType?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md st-subtle-box text-[10px] font-bold">${icon(isT?'brain':'sword','w-2.5 h-2.5')}<span>${esc(w.dmgType)}</span></span>`:''}
+            ${w.location?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md st-subtle-box text-[10px] font-bold">${icon('pin','w-2.5 h-2.5')}<span>${esc(w.location)}</span></span>`:''}
+            ${w.dmgAmount>0?`<span class="px-1.5 py-0.5 rounded-md st-subtle-box text-[10px] font-bold tabular ${isT?'st-txt-mlp':'st-txt-danger'}">−${w.dmgAmount} ${isT?'mLP':'LP'}</span>`:''}
+            ${w.auto?`<span data-tip="Automatisch durch Trefferwurf/Schaden eingetragen" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border st-tone-info text-[10px] font-bold">${icon('zap','w-2.5 h-2.5')}<span>Auto</span></span>`:''}
           </div>
           <div class="inline-flex items-center gap-1 shrink-0">
             ${w.ts?`<span class="text-[10px] t-mut hidden sm:inline tabular">${esc(w.ts)}</span>`:''}
-            <button type="button" data-action="toggle-wound-edit" data-id="${esc(w.id)}" data-tip="${isEditing?'Details schließen':'Typ, Schwere, Schadensart, Ort oder Ursache bearbeiten'}" class="btn w-7 h-7 sm:w-6 sm:h-6 p-0 text-[11px] ${isEditing?'btn-pri':''}">✏️</button>
-            <button type="button" data-action="del-wound-entry" data-id="${esc(w.id)}" data-tip="Verwundung / Trauma entfernen (geheilt)" class="btn btn-err w-7 h-7 sm:w-6 sm:h-6 p-0 text-[11px] font-black">✕</button>
+            <button type="button" data-action="toggle-wound-edit" data-id="${esc(w.id)}" aria-label="Eintrag bearbeiten" data-tip="${isEditing?'Details schließen':'Typ, Schwere, Schadensart, Ort oder Ursache bearbeiten'}" class="btn w-7 h-7 sm:w-6 sm:h-6 p-0 ${isEditing?'btn-pri':''}">${icon('edit','w-3 h-3')}</button>
+            <button type="button" data-action="del-wound-entry" data-id="${esc(w.id)}" aria-label="Eintrag entfernen" data-tip="Verwundung / Trauma entfernen (geheilt)" class="btn btn-err w-7 h-7 sm:w-6 sm:h-6 p-0">${icon('close','w-3 h-3')}</button>
           </div>
         </div>
         ${w.source?`<div class="text-[11px] leading-snug"><span class="t-mut font-bold">Auslöser:</span> <span class="font-semibold">${esc(w.source)}</span></div>`:''}
-        ${isEditing?`<div class="p-2 rounded-lg bg-black/25 border bdr-line space-y-2 text-xs">
+        ${isEditing?`<div class="p-2 rounded-lg st-subtle-box space-y-2 text-xs">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
             <label class="space-y-0.5 min-w-0">
-              <span class="text-[10px] font-extrabold t-mut uppercase">Typ</span>
+              <span class="text-[10px] font-bold t-mut uppercase">Typ</span>
               <select data-wound-edit="${esc(w.id)}:kind" class="inp w-full py-1 px-2 text-xs font-bold">
-                <option value="wound" ${!isT?'selected':''}>🩸 Verwundung (LP)</option>
-                <option value="trauma" ${isT?'selected':''}>🧠 Trauma (mLP)</option>
+                <option value="wound" ${!isT?'selected':''}>Verwundung (LP)</option>
+                <option value="trauma" ${isT?'selected':''}>Trauma (mLP)</option>
               </select>
             </label>
             <label class="space-y-0.5 min-w-0">
-              <span class="text-[10px] font-extrabold t-mut uppercase">Schwere</span>
+              <span class="text-[10px] font-bold t-mut uppercase">Schwere</span>
               <select data-wound-edit="${esc(w.id)}:severity" class="inp w-full py-1 px-2 text-xs font-bold">
-                <option value="light" ${w.severity==='light'?'selected':''}>🟡 Leicht</option>
-                <option value="medium" ${w.severity==='medium'?'selected':''}>🟠 Mittel</option>
-                <option value="heavy" ${w.severity==='heavy'?'selected':''}>🔴 Schwer</option>
+                <option value="light" ${w.severity==='light'?'selected':''}>Leicht</option>
+                <option value="medium" ${w.severity==='medium'?'selected':''}>Mittel</option>
+                <option value="heavy" ${w.severity==='heavy'?'selected':''}>Schwer</option>
               </select>
             </label>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
             <label class="space-y-0.5 min-w-0">
-              <span class="text-[10px] font-extrabold t-mut uppercase">Schadensart</span>
+              <span class="text-[10px] font-bold t-mut uppercase">Schadensart</span>
               <input data-wound-edit="${esc(w.id)}:dmgType" list="dlWoundAllDmgTypes" type="text" value="${esc(w.dmgType||'')}" placeholder="z. B. Schnitt, Sturz…" class="inp w-full py-1 px-2 text-xs"/>
             </label>
             <label class="space-y-0.5 min-w-0">
-              <span class="text-[10px] font-extrabold t-mut uppercase">Ort / Zone</span>
+              <span class="text-[10px] font-bold t-mut uppercase">Ort / Zone</span>
               <input data-wound-edit="${esc(w.id)}:location" list="dlWoundLocations" type="text" value="${esc(w.location||'')}" placeholder="z. B. Rumpf, Kopf…" class="inp w-full py-1 px-2 text-xs"/>
             </label>
             <label class="space-y-0.5 min-w-0">
-              <span class="text-[10px] font-extrabold t-mut uppercase">Ursache / Auslöser</span>
+              <span class="text-[10px] font-bold t-mut uppercase">Ursache / Auslöser</span>
               <input data-wound-edit="${esc(w.id)}:source" type="text" value="${esc(w.source||'')}" placeholder="z. B. Vom Baum gefallen" class="inp w-full py-1 px-2 text-xs"/>
             </label>
           </div>
         </div>`:''}
         <div class="space-y-0.5">
           <div class="flex items-center justify-between gap-1">
-            <label for="wndNote_${esc(w.id)}" class="text-[10px] font-extrabold uppercase tracking-wider ${hasNote?'text-acc':'t-mut'}">📝 Effekt / Notiz</label>
+            <label for="wndNote_${esc(w.id)}" class="text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 ${hasNote?'text-acc':'t-mut'}">${icon('notes','w-2.5 h-2.5')}<span>Effekt / Notiz</span></label>
             ${!hasNote?`<span class="text-[10px] t-mut italic">Auswirkung hier ergänzen</span>`:''}
           </div>
-          <textarea id="wndNote_${esc(w.id)}" data-wound-note="${esc(w.id)}" rows="${hasNote&&String(w.note).length>65?2:1}" placeholder="Konkreten Effekt notieren (z. B. −1N auf Klettern, blutet, zittert, Angst vor Feuer)…" class="inp w-full text-xs leading-snug resize-y py-1.5 px-2 ${hasNote?'border-acc/40':'border-dashed'}">${esc(w.note||'')}</textarea>
+          <textarea id="wndNote_${esc(w.id)}" data-wound-note="${esc(w.id)}" rows="${hasNote&&String(w.note).length>65?2:1}" placeholder="Konkreten Effekt notieren (z. B. −1N auf Klettern, blutet, zittert, Angst vor Feuer)…" class="inp w-full text-xs leading-snug resize-y py-1.5 px-2 ${hasNote?'bdr-acc':'border-dashed'}">${esc(w.note||'')}</textarea>
         </div>
       </div>`;
     };
 
-    const renderWoundDraftForm=()=>!wd.open?'':`<div class="subcard p-2.5 sm:p-3 border border-rose-400/50 bg-rose-500/5 space-y-2.5 text-xs">
+    const renderWoundDraftForm=()=>!wd.open?'':`<div class="subcard p-2.5 sm:p-3 border space-y-2.5 text-xs" style="border-color:var(--st-danger-b)">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <span class="font-black text-xs text-rose-200">+ Neue Verwundung / Neues Trauma eintragen</span>
-        <div class="inline-flex rounded-lg p-0.5 bg-black/30 border bdr-line text-[11px]">
-          <button type="button" data-action="wound-draft-set-kind" data-kind="wound" class="px-2 py-0.5 rounded font-extrabold cursor-pointer ${!isDraftTrauma?'btn-pri':'t-mut'}">🩸 Verwundung (LP)</button>
-          <button type="button" data-action="wound-draft-set-kind" data-kind="trauma" class="px-2 py-0.5 rounded font-extrabold cursor-pointer ${isDraftTrauma?'btn-pri':'t-mut'}">🧠 Trauma (mLP)</button>
+        <span class="font-bold text-xs st-txt-danger inline-flex items-center gap-1.5">${icon('plus','w-3.5 h-3.5')}<span>Neue Verwundung / Neues Trauma eintragen</span></span>
+        <div class="inline-flex rounded-lg p-0.5 st-subtle-box text-[11px]">
+          <button type="button" data-action="wound-draft-set-kind" data-kind="wound" class="inline-flex items-center gap-1 px-2 py-0.5 rounded font-bold cursor-pointer ${!isDraftTrauma?'btn-pri':'t-mut'}">${icon('heartPulse','w-3 h-3')}<span>Verwundung (LP)</span></button>
+          <button type="button" data-action="wound-draft-set-kind" data-kind="trauma" class="inline-flex items-center gap-1 px-2 py-0.5 rounded font-bold cursor-pointer ${isDraftTrauma?'btn-pri':'t-mut'}">${icon('brain','w-3 h-3')}<span>Trauma (mLP)</span></button>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
-        <span class="text-[11px] font-extrabold t-mut mr-1">Schwere:</span>
-        ${[['light','🟡 Leicht'],['medium','🟠 Mittel'],['heavy','🔴 Schwer']].map(([sk,sl])=>`<button type="button" data-action="wound-draft-set-sev" data-sev="${sk}" class="btn py-1 px-2.5 text-xs font-extrabold ${wd.severity===sk?'btn-pri':''}">${sl}</button>`).join('')}
+        <span class="text-[11px] font-bold t-mut mr-1">Schwere:</span>
+        ${[['light','Leicht'],['medium','Mittel'],['heavy','Schwer']].map(([sk,sl])=>`<button type="button" data-action="wound-draft-set-sev" data-sev="${sk}" class="btn py-1 px-2.5 text-xs font-bold ${wd.severity===sk?'btn-pri':''}">${sl}</button>`).join('')}
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <label class="space-y-0.5 min-w-0">
-          <span class="text-[10px] font-extrabold t-mut uppercase">Schadensart</span>
+          <span class="text-[10px] font-bold t-mut uppercase">Schadensart</span>
           <input data-wound-draft="dmgType" list="dlWoundDmgTypes" type="text" value="${esc(wd.dmgType||'')}" placeholder="${isDraftTrauma?'z. B. Stress, Angst, Schock…':'z. B. Schnitt, Sturz, Feuer…'}" class="inp w-full py-1.5 px-2 text-xs"/>
         </label>
         <label class="space-y-0.5 min-w-0">
-          <span class="text-[10px] font-extrabold t-mut uppercase">Ort / Trefferzone ${isDraftTrauma?'(optional)':''}</span>
+          <span class="text-[10px] font-bold t-mut uppercase">Ort / Trefferzone ${isDraftTrauma?'(optional)':''}</span>
           <input data-wound-draft="location" list="dlWoundLocations" type="text" value="${esc(wd.location||'')}" placeholder="${isDraftTrauma?'z. B. Psyche, Erinnerung…':'z. B. Rechtes Bein, Kopf…'}" class="inp w-full py-1.5 px-2 text-xs"/>
         </label>
         <label class="space-y-0.5 min-w-0">
-          <span class="text-[10px] font-extrabold t-mut uppercase">Ursache / Auslöser</span>
+          <span class="text-[10px] font-bold t-mut uppercase">Ursache / Auslöser</span>
           <input data-wound-draft="source" type="text" value="${esc(wd.source||'')}" placeholder="${isDraftTrauma?'z. B. Grausiger Anblick…':'z. B. Vom Baum gefallen…'}" class="inp w-full py-1.5 px-2 text-xs"/>
         </label>
       </div>
       <label class="block space-y-0.5">
-        <span class="text-[10px] font-extrabold t-mut uppercase">📝 Effekt / Notiz (optional, jederzeit editierbar)</span>
+        <span class="text-[10px] font-bold t-mut uppercase">Effekt / Notiz (optional, jederzeit editierbar)</span>
         <textarea data-wound-draft="note" rows="2" placeholder="Was bewirkt die Verwundung / das Trauma konkret im Spiel? (z. B. Hinkt, −1N auf Klettern, zitternde Hände…)" class="inp w-full py-1.5 px-2 text-xs leading-snug resize-y">${esc(wd.note||'')}</textarea>
       </label>
       <div class="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
         <button type="button" data-action="toggle-wound-draft" class="btn py-1 px-3 text-xs">Abbrechen</button>
-        <button type="button" data-action="add-wound-entry" class="btn btn-pri py-1 px-3.5 text-xs font-black">✓ ${isDraftTrauma?'Trauma eintragen':'Verwundung eintragen'}</button>
+        <button type="button" data-action="add-wound-entry" class="btn btn-pri py-1 px-3.5 text-xs font-bold">${icon('check','w-3.5 h-3.5')}<span>${isDraftTrauma?'Trauma eintragen':'Verwundung eintragen'}</span></button>
       </div>
     </div>`;
 
@@ -1038,11 +1034,11 @@ export function tplAttributes(){
     const renderWoundsTrackerBlock=()=>`<div class="pt-2.5 border-t bdr-line space-y-2">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-          <span class="text-xs font-extrabold tracking-wide">🩸 Verwundungen &amp; Traumata</span>
-          <span class="px-1.5 py-0.2 rounded-md border bdr-line bg-black/25 text-[10px] font-black tabular t-mut">${wounds.length}</span>
+          <span class="text-xs font-extrabold tracking-wide inline-flex items-center gap-1.5">${icon('heartPulse','w-3.5 h-3.5 st-txt-danger')}<span>Verwundungen &amp; Traumata</span></span>
+          <span class="px-1.5 py-0.2 rounded-md st-subtle-box text-[10px] font-bold tabular t-mut">${wounds.length}</span>
         </div>
         <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-          <button type="button" data-action="toggle-wound-draft" class="btn py-1 px-2.5 text-[11px] font-extrabold ${wd.open?'btn-pri':'border-rose-400/55 bg-rose-500/12 text-rose-200'}">${wd.open?'✕ Formular schließen':'+ Verwundung / Trauma'}</button>
+          <button type="button" data-action="toggle-wound-draft" class="btn py-1 px-2.5 text-[11px] font-bold ${wd.open?'btn-pri':'st-tone-danger'}">${icon(wd.open?'close':'plus','w-3 h-3')}<span>${wd.open?'Formular schließen':'Verwundung / Trauma'}</span></button>
         </div>
       </div>
       ${renderWoundDraftForm()}
@@ -1052,10 +1048,10 @@ export function tplAttributes(){
       ${datalistsHtml}
     </div>`;
 
-    const mkCompactRow=(title,col,vals)=>`<div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border bdr-line bg-black/20">
-      <span class="text-[11px] font-black uppercase tracking-wider shrink-0" style="color:${esc(col)}">${title}</span>
+    const mkCompactRow=(title,col,vals)=>`<div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg st-subtle-box">
+      <span class="text-[11px] font-bold uppercase tracking-wider shrink-0" style="color:${esc(col)}">${title}</span>
       <div class="grid grid-cols-3 gap-1.5 text-center tabular">
-        ${vals.map(([k,lbl,val,cls])=>`<div data-tip="${esc(buildSecTip(k,M))}" class="px-2 py-0.5 rounded-md border bdr-line bg-black/25 cursor-help"><span class="text-[9px] font-bold ${cls} block leading-none">${lbl}</span><span class="text-sm font-black leading-tight">${val}</span></div>`).join('')}
+        ${vals.map(([k,lbl,val,cls])=>`<div data-tip="${esc(buildSecTip(k,M))}" class="px-2 py-0.5 rounded-md st-subtle-box cursor-help"><span class="text-[9px] font-bold ${cls} block leading-none">${lbl}</span><span class="text-sm font-black leading-tight">${val}</span></div>`).join('')}
       </div>
     </div>`;
     return `<section class="card t1-card space-y-2.5 tabular">
@@ -1063,10 +1059,10 @@ export function tplAttributes(){
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
           ${!compact?`<button type="button" data-action="toggle-t1-sec" data-sec="thresholds" aria-expanded="${!thCol}" data-tip="${thCol?'Verwundungs- &amp; Traumaschwellen ausklappen':'Verwundungs- &amp; Traumaschwellen einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${thCol?'▸':'▾'}</button>`:''}
           <h3 class="text-sm sm:text-base font-extrabold">Schwellen</h3>
-          ${!compact&&thCol?`<span id="t1Prev_wound" class="px-2 py-0.5 rounded-md border text-[11px] font-black bg-black/20 tabular" style="color:${esc(getSecCol('lp'))};border-color:color-mix(in srgb,${esc(getSecCol('lp'))} 45%,var(--bdr))">Verw. ${wL}/${wM}/${wH}</span><span id="t1Prev_trauma" class="px-2 py-0.5 rounded-md border text-[11px] font-black bg-black/20 tabular" style="color:${esc(getSecCol('mlp'))};border-color:color-mix(in srgb,${esc(getSecCol('mlp'))} 45%,var(--bdr))">Trauma ${tL}/${tM}/${tH}</span>`:''}
-          ${woundCnt>0?`<span data-tip="${woundCnt} aktive Verwundung${woundCnt===1?'':'en'}" class="px-2 py-0.5 rounded-md border border-rose-400/55 bg-rose-500/15 text-rose-200 text-[11px] font-black tabular">🩸 ${woundCnt}</span>`:''}
-          ${traumaCnt>0?`<span data-tip="${traumaCnt} aktive${traumaCnt===1?'s Trauma':' Traumata'}" class="px-2 py-0.5 rounded-md border border-indigo-400/55 bg-indigo-500/15 text-indigo-200 text-[11px] font-black tabular">🧠 ${traumaCnt}</span>`:''}
-          <span id="t1Prev_mRs" data-tip="${esc(mRsInfo.tip)}" class="px-2 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-300 text-[11px] font-black cursor-help tabular ${mRsInfo.total?'':'hidden'}">🧠 mRP ${mRsInfo.total}</span>
+          ${!compact&&thCol?`<span id="t1Prev_wound" class="st-t1-prev-pill" style="color:${esc(getSecCol('lp'))};border-color:color-mix(in srgb,${esc(getSecCol('lp'))} 42%,var(--bdr))">Verw. ${wL}/${wM}/${wH}</span><span id="t1Prev_trauma" class="st-t1-prev-pill" style="color:${esc(getSecCol('mlp'))};border-color:color-mix(in srgb,${esc(getSecCol('mlp'))} 42%,var(--bdr))">Trauma ${tL}/${tM}/${tH}</span>`:''}
+          ${woundCnt>0?`<span data-tip="${woundCnt} aktive Verwundung${woundCnt===1?'':'en'}" class="st-t1-prev-pill st-tone-danger">${icon('heartPulse','w-3 h-3')}<span>${woundCnt}</span></span>`:''}
+          ${traumaCnt>0?`<span data-tip="${traumaCnt} aktive${traumaCnt===1?'s Trauma':' Traumata'}" class="st-t1-prev-pill st-tone-mlp">${icon('brain','w-3 h-3')}<span>${traumaCnt}</span></span>`:''}
+          <span id="t1Prev_mRs" data-tip="${esc(mRsInfo.tip)}" class="st-t1-prev-pill st-tone-mlp cursor-help ${mRsInfo.total?'':'hidden'}">${icon('brain','w-3 h-3')}<span>mRP ${mRsInfo.total}</span></span>
         </div>
         ${renderWidgetCtrlGroup('attributes','thresholds')}
       </div>
@@ -1077,7 +1073,7 @@ export function tplAttributes(){
             ${renderWoundsTrackerBlock()}
           </div>`
         :(!thCol?`<div class="space-y-3">
-            <div class="grid grid-cols-1 md:grid-cols-2 wg-th-stack gap-3 tabular">${[['VERWUNDUNGSSCHWELLEN',getSecCol('lp'),[['woundLight','leicht','t-mut'],['woundMedium','mittel','text-amber-500'],['woundHeavy','schwer','text-rose-500']]],['TRAUMASCHWELLEN',getSecCol('mlp'),[['traumaLight','leicht','t-mut'],['traumaMedium','mittel','text-amber-500'],['traumaHeavy','schwer','text-indigo-400']]]].map(([h,hc,arr])=>`<div class="subcard p-2.5"><h4 class="text-xs font-extrabold tracking-wider mb-2" style="color:${esc(hc)}">${h}</h4><div class="grid grid-cols-3 gap-2 text-center">${arr.map(([k,l,c])=>{const b=toInt(S.thresholds[k],0),em=M[k]||0,eff=b+em,thTip=esc(buildSecTip(k,M));return `<div id="thBox_${k}" data-tip="${thTip}" class="rounded-lg border bdr-line bg-black/20 p-2 cursor-help min-w-0"><label class="block text-[11px] font-bold ${c} mb-1">${l} <span id="thEff_${k}" class="text-[10px] text-emerald-400 ${em?'':'hidden'}">(${b})</span></label><input id="thInp_${k}" data-th="${k}" type="text" inputmode="numeric" value="${eff}" class="inp w-full min-w-0 text-center text-lg font-black py-1 sm:py-0.5 ${em?'!border-emerald-500/60 text-emerald-300':''}"/></div>`;}).join('')}</div></div>`).join('')}</div>
+            <div class="grid grid-cols-1 md:grid-cols-2 wg-th-stack gap-3 tabular">${[['VERWUNDUNGSSCHWELLEN',getSecCol('lp'),[['woundLight','leicht','t-mut'],['woundMedium','mittel','text-amber-500'],['woundHeavy','schwer','text-rose-500']]],['TRAUMASCHWELLEN',getSecCol('mlp'),[['traumaLight','leicht','t-mut'],['traumaMedium','mittel','text-amber-500'],['traumaHeavy','schwer','text-indigo-400']]]].map(([h,hc,arr])=>`<div class="subcard p-2.5"><h4 class="text-xs font-extrabold tracking-wider mb-2" style="color:${esc(hc)}">${h}</h4><div class="grid grid-cols-3 gap-2 text-center">${arr.map(([k,l,c])=>{const b=toInt(S.thresholds[k],0),em=M[k]||0,eff=b+em,thTip=esc(buildSecTip(k,M));return `<div id="thBox_${k}" data-tip="${thTip}" class="rounded-lg border bdr-line bg-[var(--st-subtle)] p-2 cursor-help min-w-0"><label class="block text-[11px] font-bold ${c} mb-1">${l} <span id="thEff_${k}" class="text-[10px] text-emerald-400 ${em?'':'hidden'}">(${b})</span></label><input id="thInp_${k}" data-th="${k}" type="text" inputmode="numeric" value="${eff}" class="inp w-full min-w-0 text-center text-lg font-black py-1 sm:py-0.5 ${em?'!border-emerald-500/60 st-txt-ok':''}"/></div>`;}).join('')}</div></div>`).join('')}</div>
             ${renderWoundsTrackerBlock()}
           </div>`:'')}
     </section>`;
@@ -1091,9 +1087,9 @@ export function tplAttributes(){
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
           ${!compact?`<button type="button" data-action="toggle-t1-sec" data-sec="move" aria-expanded="${!mvCol}" data-tip="${mvCol?'Bewegungen ausklappen':'Bewegungen einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${mvCol?'▸':'▾'}</button>`:''}
           <h3 class="text-sm sm:text-base font-extrabold cursor-help" data-tip="Meter pro Bewegen-Aktion (Standard-BSt = 1/5 der Basis-Bewegung).">Bewegung</h3>
-          <span id="t1Prev_bst" data-tip="${bstTip}" class="px-2 py-0.5 rounded-md border text-[11px] font-black cursor-help tabular ${hasBstOvr()?'border-amber-400/60 bg-amber-500/15 text-amber-300':'bdr-acc bg-acc-soft text-acc'}">BSt ${bst}</span>
-          ${M.moveBase?`<span data-tip="${esc('Aktive BEW-Modifikatoren:\n'+fmtSrcLines(M,'moveBase'))}" class="px-1.5 py-0.5 rounded-md border text-[10px] font-black cursor-help tabular ${M.moveBase>0?'border-emerald-500/50 bg-emerald-500/15 text-emerald-300':'border-rose-500/50 bg-rose-500/15 text-rose-300'}">BEW ${fmtSign(M.moveBase)}</span>`:''}
-          ${!compact&&mvCol&&mv0?`<span id="t1Prev_move0" class="px-2 py-0.5 rounded-md border bdr-line bg-black/20 text-[11px] font-bold tabular">${esc(mv0.type)}: <strong>${fmtN(mv0Bew)} m</strong>${S.movements.length>1?` <span class="t-mut">(+${S.movements.length-1})</span>`:''}</span>`:''}
+          <span id="t1Prev_bst" data-tip="${bstTip}" class="st-t1-prev-pill cursor-help ${hasBstOvr()?'st-tone-warn':'st-tone-acc'}">BSt ${bst}</span>
+          ${M.moveBase?`<span data-tip="${esc('Aktive BEW-Modifikatoren:\n'+fmtSrcLines(M,'moveBase'))}" class="st-t1-prev-pill cursor-help ${M.moveBase>0?'st-tone-ok':'st-tone-danger'}">BEW ${fmtSign(M.moveBase)}</span>`:''}
+          ${!compact&&mvCol&&mv0?`<span id="t1Prev_move0" class="st-t1-prev-pill"><span>${esc(mv0.type)}: <strong>${fmtN(mv0Bew)} m</strong></span>${S.movements.length>1?` <span class="t-mut">(+${S.movements.length-1})</span>`:''}</span>`:''}
         </div>
         ${renderWidgetCtrlGroup('attributes','move')}
       </div>
@@ -1103,10 +1099,10 @@ export function tplAttributes(){
             return `<tr><td class="font-bold">${esc(mv.type)}</td><td class="text-center font-black text-acc" data-tip="${esc(`Basis ${mv.base} m • BSt ${bst}`)}">${fmtN(bew)} m</td><td class="text-center t-mut font-semibold">${fmtN(bew/2)} m</td><td class="text-center font-semibold">${fmtN(bew*2)} m</td></tr>`;
           }).join('')}</tbody></table></div>`
         :(!mvCol?`<div class="flex flex-wrap items-center justify-between gap-2">
-          <div id="bstBox" data-tip="${bstTip}" class="subcard py-1.5 px-2.5 flex flex-wrap items-center gap-1.5 sm:gap-2 cursor-help max-w-full"><span class="text-xs font-extrabold text-acc">BSt:</span><button type="button" data-action="bst-step" data-delta="-1" class="btn w-9 h-9 md:w-7 md:h-7 p-0">−</button><input id="val_bstEff" data-bst-inp="1" type="text" inputmode="numeric" value="${bst}" class="inp w-16 md:w-12 text-center font-black text-sm tabular py-1 md:py-0.5 px-1 ${hasBstOvr()?'!border-amber-400 text-amber-300':'text-acc'}"/><button type="button" id="rst_bstOvr" data-action="reset-bst-ovr" data-tip="Manueller Overwrite aktiv – Klicken für Standardberechnung (${getBstAuto()})" class="text-[10px] font-black text-amber-400 hover:underline ${hasBstOvr()?'':'hidden'}">(${getBstAuto()})</button><span id="val_bstOrig" class="text-xs font-black text-acc ${M.bst?'':'hidden'}">(${getBstBase()})</span><span id="chip_bstMod">${modChip(M.bst)}</span><button type="button" data-action="bst-step" data-delta="1" class="btn w-9 h-9 md:w-7 md:h-7 p-0">+</button></div>
-          <button type="button" data-action="add-move" class="btn py-1.5 px-2.5 text-xs">+ Bewegungsart</button>
+          <div id="bstBox" data-tip="${bstTip}" class="subcard py-1.5 px-2.5 flex flex-wrap items-center gap-1.5 sm:gap-2 cursor-help max-w-full"><span class="text-xs font-extrabold text-acc">BSt:</span><button type="button" data-action="bst-step" data-delta="-1" class="btn w-9 h-9 md:w-7 md:h-7 p-0">−</button><input id="val_bstEff" data-bst-inp="1" type="text" inputmode="numeric" value="${bst}" class="inp w-16 md:w-12 text-center font-black text-sm tabular py-1 md:py-0.5 px-1 ${hasBstOvr()?'st-tone-warn':'text-acc'}"/><button type="button" id="rst_bstOvr" data-action="reset-bst-ovr" data-tip="Manueller Overwrite aktiv – Klicken für Standardberechnung (${getBstAuto()})" class="text-[10px] font-bold st-txt-warn hover:underline ${hasBstOvr()?'':'hidden'}">(${getBstAuto()})</button><span id="val_bstOrig" class="text-xs font-bold text-acc ${M.bst?'':'hidden'}">(${getBstBase()})</span><span id="chip_bstMod">${modChip(M.bst)}</span><button type="button" data-action="bst-step" data-delta="1" class="btn w-9 h-9 md:w-7 md:h-7 p-0">+</button></div>
+          <button type="button" data-action="add-move" class="btn py-1.5 px-2.5 text-xs">${icon('plus','w-3.5 h-3.5')}<span>Bewegungsart</span></button>
         </div>
-        <div class="overflow-x-auto max-w-full min-w-0"><table class="tbl r-tbl md:min-w-[460px] text-sm tabular"><thead><tr><th class="text-left">Art</th><th class="text-center">Basis (m)</th><th class="text-center">Bew (BSt)</th><th class="text-center">Bew/2</th><th class="text-center">Bew*2</th><th></th></tr></thead><tbody>${S.movements.map((mv,idx)=>{const bstDelta=bst-getBstAuto(),autoBew=Math.max(0,toFlt(mv.base,5)+M.moveBase+bstDelta),hasOvr=mv.ovr!==undefined&&mv.ovr!==null&&String(mv.ovr).trim()!=='',bew=hasOvr?Math.max(0,toFlt(mv.ovr,autoBew)):autoBew;return `<tr><td data-lbl="Art"><input data-mv="${mv.id}:type" type="text" value="${esc(mv.type)}" class="inp-line w-full min-w-0 text-right md:text-left font-bold"/></td><td data-lbl="Basis (m)" class="text-center"><input data-mv="${mv.id}:base" type="text" inputmode="decimal" value="${esc(mv.base)}" class="inp w-20 md:w-16 text-center font-bold py-1"/></td><td data-lbl="Bew (BSt)" class="text-center"><div class="inline-flex flex-wrap items-center justify-end md:justify-center gap-1"><input id="mv1_${mv.id}" data-mv="${mv.id}:ovr" type="text" inputmode="decimal" value="${fmtN(bew)}" data-tip="${hasOvr?`Manueller Overwrite aktiv (Automatisch: ${fmtN(autoBew)} m)\nFeld leeren oder auf (${fmtN(autoBew)}) klicken für Automatik`:`Automatisch berechnet: ${fmtN(autoBew)} m (Basis + BSt)\nDirekt eintippen für manuellen Overwrite`}" class="inp w-20 md:w-16 text-center font-extrabold py-1 text-acc ${hasOvr?'!border-amber-400 text-amber-300':''}"/><span class="text-xs font-bold t-mut">m</span><button type="button" id="mvOvrReset_${mv.id}" data-action="reset-mv-ovr" data-id="${mv.id}" data-tip="Manueller Overwrite aktiv – Klicken für Standardberechnung (${fmtN(autoBew)} m)" class="text-xs font-black text-amber-400 hover:underline ${hasOvr?'':'hidden'}">(${fmtN(autoBew)})</button></div></td><td id="mv2_${mv.id}" data-lbl="Bew/2" class="text-center font-bold">${fmtN(bew/2)} m</td><td id="mv3_${mv.id}" data-lbl="Bew*2" class="text-center font-bold">${fmtN(bew*2)} m</td><td class="text-right justify-end">${idx>0?`<button type="button" data-action="del-move" data-id="${mv.id}" class="t-mut hover:text-rose-500 font-bold px-2 py-1">✕</button>`:''}</td></tr>`;}).join('')}</tbody></table></div>`:'')}
+        <div class="overflow-x-auto max-w-full min-w-0"><table class="tbl r-tbl md:min-w-[460px] text-sm tabular"><thead><tr><th class="text-left">Art</th><th class="text-center">Basis (m)</th><th class="text-center">Bew (BSt)</th><th class="text-center">Bew/2</th><th class="text-center">Bew*2</th><th></th></tr></thead><tbody>${S.movements.map((mv,idx)=>{const bstDelta=bst-getBstAuto(),autoBew=Math.max(0,toFlt(mv.base,5)+M.moveBase+bstDelta),hasOvr=mv.ovr!==undefined&&mv.ovr!==null&&String(mv.ovr).trim()!=='',bew=hasOvr?Math.max(0,toFlt(mv.ovr,autoBew)):autoBew;return `<tr><td data-lbl="Art"><input data-mv="${mv.id}:type" type="text" value="${esc(mv.type)}" class="inp-line w-full min-w-0 text-right md:text-left font-bold"/></td><td data-lbl="Basis (m)" class="text-center"><input data-mv="${mv.id}:base" type="text" inputmode="decimal" value="${esc(mv.base)}" class="inp w-20 md:w-16 text-center font-bold py-1"/></td><td data-lbl="Bew (BSt)" class="text-center"><div class="inline-flex flex-wrap items-center justify-end md:justify-center gap-1"><input id="mv1_${mv.id}" data-mv="${mv.id}:ovr" type="text" inputmode="decimal" value="${fmtN(bew)}" data-tip="${hasOvr?`Manueller Overwrite aktiv (Automatisch: ${fmtN(autoBew)} m)\nFeld leeren oder auf (${fmtN(autoBew)}) klicken für Automatik`:`Automatisch berechnet: ${fmtN(autoBew)} m (Basis + BSt)\nDirekt eintippen für manuellen Overwrite`}" class="inp w-20 md:w-16 text-center font-bold py-1 text-acc ${hasOvr?'st-tone-warn':''}"/><span class="text-xs font-bold t-mut">m</span><button type="button" id="mvOvrReset_${mv.id}" data-action="reset-mv-ovr" data-id="${mv.id}" data-tip="Manueller Overwrite aktiv – Klicken für Standardberechnung (${fmtN(autoBew)} m)" class="text-xs font-bold st-txt-warn hover:underline ${hasOvr?'':'hidden'}">(${fmtN(autoBew)})</button></div></td><td id="mv2_${mv.id}" data-lbl="Bew/2" class="text-center font-bold">${fmtN(bew/2)} m</td><td id="mv3_${mv.id}" data-lbl="Bew*2" class="text-center font-bold">${fmtN(bew*2)} m</td><td class="text-right justify-end">${idx>0?`<button type="button" data-action="del-move" data-id="${mv.id}" aria-label="Bewegungsart entfernen" class="t-mut hover:text-[var(--st-danger)] px-2 py-1 inline-flex items-center">${icon('close','w-3.5 h-3.5')}</button>`:''}</td></tr>`;}).join('')}</tbody></table></div>`:'')}
     </section>`;
   };
 
@@ -1115,12 +1111,12 @@ export function tplAttributes(){
     const hzCol=!compact&&isTab1SecCollapsed('hz');
     const renderZoneGrpBadges=(z,isCompact=false)=>{
       const g=getZoneGrpSummary(z.zone,'',M,S);
-      const mainCls=g.total<0?'!border-rose-400/60 !bg-rose-500/15 !text-rose-300':'!border-emerald-400/60 !bg-emerald-500/15 !text-emerald-300';
+      const mainCls=g.total<0?'st-tone-danger':'st-tone-ok';
       const mainBadge=g.total!==0
-        ?`<span id="hzGrpBadge_${z.id}" data-tip="${esc(g.tip)}" class="tag ${mainCls} text-[10px] py-0 px-1.5 cursor-help shrink-0 tabular${isCompact?' ml-1':''}">🛡️ ${g.total} gRP</span>`
+        ?`<span id="hzGrpBadge_${z.id}" data-tip="${esc(g.tip)}" class="tag ${mainCls} text-[10px] py-0 px-1.5 cursor-help shrink-0 tabular${isCompact?' ml-1':''}">${icon('shield','w-2.5 h-2.5')}<span>${g.total} gRP</span></span>`
         :`<span id="hzGrpBadge_${z.id}" class="hidden"></span>`;
       const subBadge=g.subOnlyEntries.length
-        ?`<span data-tip="${esc(g.subOnlyTip)}" class="tag !border-cyan-400/60 !bg-cyan-500/15 !text-cyan-200 text-[10px] py-0 px-1.5 cursor-help shrink-0 tabular${isCompact?' ml-1':''}">🔍 Teil-gRP</span>`
+        ?`<span data-tip="${esc(g.subOnlyTip)}" class="tag st-tone-info text-[10px] py-0 px-1.5 cursor-help shrink-0 tabular${isCompact?' ml-1':''}">${icon('search','w-2.5 h-2.5')}<span>Teil-gRP</span></span>`
         :'';
       return `${mainBadge}${subBadge}`;
     };
@@ -1129,29 +1125,29 @@ export function tplAttributes(){
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
           ${!compact?`<button type="button" data-action="toggle-t1-sec" data-sec="hz" aria-expanded="${!hzCol}" data-tip="${hzCol?'Trefferzonen ausklappen':'Trefferzonen einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${hzCol?'▸':'▾'}</button>`:''}
           <h3 class="text-sm sm:text-base font-extrabold">Trefferzonen</h3>
-          ${M.armor?`<span class="tag !border-emerald-400/55 !bg-emerald-500/15 !text-emerald-300 cursor-help" data-tip="${esc(`Globale gRP-Effekte (zählen zu jeder Trefferzone hinzu): ${fmtSign(M.armor)} gRP${(M.src?.armor||[]).length?'\n'+fmtSrcLines(M.src.armor):''}`)}">🛡️ ${fmtSign(M.armor)} gRP (Überall)</span>`:''}
-          <span id="t1Hz_mRs" data-tip="${esc(mRsInfo.tip)}" class="tag !border-indigo-400/55 !bg-indigo-500/15 !text-indigo-300 cursor-help ${mRsInfo.total?'':'hidden'}">🧠 ${mRsInfo.total} mRP (Geist)</span>
-          ${S.lastHzRoll!==null?`<span class="pill cursor-default text-amber-400 text-xs tabular">W100 = ${S.lastHzRoll}${hitHzObj?` • ${esc(hitHzObj.zone)}`:''}${S.lastSubHzRoll!==null&&S.lastSubHzZone?` → <strong class="text-cyan-300">${esc(S.lastSubHzZone)}</strong> (${S.lastSubHzRoll})`:''}</span>`:''}
+          ${M.armor?`<span class="tag st-tone-ok cursor-help" data-tip="${esc(`Globale gRP-Effekte (zählen zu jeder Trefferzone hinzu): ${fmtSign(M.armor)} gRP${(M.src?.armor||[]).length?'\n'+fmtSrcLines(M.src.armor):''}`)}">${icon('shield','w-3 h-3')}<span>${fmtSign(M.armor)} gRP (Überall)</span></span>`:''}
+          <span id="t1Hz_mRs" data-tip="${esc(mRsInfo.tip)}" class="tag st-tone-mlp cursor-help ${mRsInfo.total?'':'hidden'}">${icon('brain','w-3 h-3')}<span>${mRsInfo.total} mRP (Geist)</span></span>
+          ${S.lastHzRoll!==null?`<span class="pill cursor-default st-txt-warn text-xs tabular">W100 = ${S.lastHzRoll}${hitHzObj?` • ${esc(hitHzObj.zone)}`:''}${S.lastSubHzRoll!==null&&S.lastSubHzZone?` → <strong class="st-txt-info">${esc(S.lastSubHzZone)}</strong> (${S.lastSubHzRoll})`:''}</span>`:''}
         </div>
         <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-          ${hitHzObj&&Array.isArray(hitHzObj.subZones)&&hitHzObj.subZones.length?`<button type="button" data-action="roll-subhz" data-tip="Würfelt eine Detail-Trefferzone innerhalb von „${esc(hitHzObj.zone)}“ aus (W100)" class="btn border-cyan-400/60 text-cyan-300 py-1 px-2 text-xs font-extrabold">🔍 Detail</button>`:''}
-          <button type="button" data-action="roll-hz" data-tip="Sofort einen W100-Trefferzonenwurf auslösen" class="btn border-amber-400/60 text-amber-400 py-1 px-2 text-xs font-extrabold">🎯 W100</button>
+          ${hitHzObj&&Array.isArray(hitHzObj.subZones)&&hitHzObj.subZones.length?`<button type="button" data-action="roll-subhz" data-tip="Würfelt eine Detail-Trefferzone innerhalb von „${esc(hitHzObj.zone)}“ aus (W100)" class="btn st-tone-info py-1 px-2 text-xs font-bold">${icon('search','w-3.5 h-3.5')}<span>Detail</span></button>`:''}
+          <button type="button" data-action="roll-hz" data-tip="Sofort einen W100-Trefferzonenwurf auslösen" class="btn st-tone-warn py-1 px-2 text-xs font-bold">${icon('crosshair','w-3.5 h-3.5')}<span>W100</span></button>
           ${renderWidgetCtrlGroup('attributes','hz',{compactLabel:true})}
         </div>
       </div>
       ${compact
         ?`<div class="overflow-x-auto max-w-full min-w-0"><table class="wg-inv-tbl tabular"><thead><tr><th class="w-20">Wurf</th><th>Zone</th><th class="text-right">Rüstung / Notiz</th></tr></thead><tbody>${S.hitZones.map(z=>{
             const m=String(z.range||'').match(/\d+/g), hit=S.lastHzRoll!==null&&m&&S.lastHzRoll>=Math.min(+m[0],+(m[1]??m[0]))&&S.lastHzRoll<=Math.max(+m[0],+(m[1]??m[0]));
-            return `<tr class="${hit?'bg-amber-500/20 font-bold':''}"><td class="t-mut font-bold whitespace-nowrap">${esc(z.range)}</td><td class="font-bold"><span class="inline-flex flex-wrap items-center gap-0.5">${hit?'🎯 ':''}${esc(z.zone)}${renderZoneGrpBadges(z,true)}</span></td><td class="text-right text-xs t-mut">${esc(z.armor||'—')}</td></tr>`;
+            return `<tr class="${hit?'st-tone-warn font-bold':''}"><td class="t-mut font-bold whitespace-nowrap">${esc(z.range)}</td><td class="font-bold"><span class="inline-flex flex-wrap items-center gap-1">${hit?icon('crosshair','w-3 h-3 st-txt-warn'):''}${esc(z.zone)}${renderZoneGrpBadges(z,true)}</span></td><td class="text-right text-xs t-mut">${esc(z.armor||'—')}</td></tr>`;
           }).join('')}</tbody></table></div>`
         :(!hzCol?`<div class="flex flex-wrap items-center justify-between gap-1.5">
-          <span class="text-[11px] t-mut">Angelegte Rüstungen zeigen ihre <strong>gRP</strong> automatisch an den markierten Zonen. <strong>mRP</strong> gilt immer global (Geist). Tippe auf <strong>🔍</strong> für Detailzonen.</span>
+          <span class="text-[11px] t-mut">Angelegte Rüstungen zeigen ihre <strong>gRP</strong> automatisch an den markierten Zonen. <strong>mRP</strong> gilt immer global (Geist). Tippe auf die Lupe für Detailzonen.</span>
           <div class="flex flex-wrap gap-1.5">
-            <button type="button" data-action="add-hz" class="btn py-1 px-2.5 text-xs">+ Zone</button>
+            <button type="button" data-action="add-hz" class="btn py-1 px-2.5 text-xs">${icon('plus','w-3.5 h-3.5')}<span>Zone</span></button>
             <button type="button" data-action="reset-hz" data-tip="Standard-Trefferzonen wiederherstellen (mit doppelter Sicherheitsabfrage)" class="btn py-1 px-2.5 text-xs">Standard</button>
           </div>
         </div>
-        <div class="overflow-x-auto max-w-full min-w-0"><table class="tbl r-tbl md:min-w-[500px] text-sm tabular"><thead><tr><th class="text-left w-24">Wurf</th><th class="text-left">Zone</th><th class="text-left w-36">Größe (Zielen)</th><th class="text-right w-40">Rüstung / Notiz</th><th class="w-16 text-right">Detail</th></tr></thead><tbody>${S.hitZones.map(z=>{const m=String(z.range||'').match(/\d+/g),hit=S.lastHzRoll!==null&&m&&S.lastHzRoll>=Math.min(+m[0],+(m[1]??m[0]))&&S.lastHzRoll<=Math.max(+m[0],+(m[1]??m[0]));const subs=Array.isArray(z.subZones)?z.subZones:[];const subOpen=Boolean(UI.hzSubExp?.[z.id]);const curSz=normHitZoneSize(z.size,z.zone), defSz=getDefaultHitZoneSize(z.zone), isSzOvr=curSz!==defSz;const zBadges=renderZoneGrpBadges(z,false);return `<tr class="${hit?'bg-amber-500/20 font-bold':''}"><td data-lbl="Wurf"><input data-hz="${z.id}:range" type="text" value="${esc(z.range)}" class="inp-line w-28 md:w-20 text-right md:text-left font-bold text-xs"/></td><td data-lbl="Zone"><div class="flex flex-wrap md:flex-nowrap items-center justify-end md:justify-start gap-1 min-w-0 flex-1 md:flex-none">${hit?'<span>🎯</span>':''}<input data-hz="${z.id}:zone" type="text" value="${esc(z.zone)}" class="inp-line w-full min-w-0 text-right md:text-left font-bold"/>${zBadges}</div></td><td data-lbl="Größe"><div class="inline-flex items-center gap-1 justify-end md:justify-start"><select data-hz="${z.id}:size" aria-label="Körperzonen-Größe für ${esc(z.zone)}" data-tip="Zielen-Modifikator für „${esc(z.zone)}“: Groß = +1 Vorteil, Normal/Mittel = ±0, Klein = +1 Nachteil (Standard: ${defSz})" class="inp !py-1 !px-1.5 text-xs font-bold ${isSzOvr?'!border-amber-400 text-amber-300':''}">${HZ_SIZE_OPTS.map(o=>`<option value="${o.k}" ${curSz===o.k?'selected':''}>${esc(o.short)}</option>`).join('')}</select>${isSzOvr?`<button type="button" data-action="reset-hz-size" data-id="${z.id}" data-tip="Größe auf Standard (${defSz}) zurücksetzen" class="text-[10px] font-black text-amber-400 hover:underline px-0.5 shrink-0">↺</button>`:''}</div></td><td data-lbl="Rüstung / Notiz" class="text-right"><input data-hz="${z.id}:armor" type="text" value="${esc(z.armor)}" placeholder="Notiz" class="inp w-full min-w-0 text-right text-xs py-1"/></td><td class="text-right justify-end"><div class="inline-flex items-center gap-1"><button type="button" data-action="toggle-hz-sub" data-id="${z.id}" data-tip="Detailzonen von „${esc(z.zone)}“ ${subOpen?'einklappen':'bearbeiten'} (${subs.length})" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${subOpen?'btn-pri':''}">🔍 ${subs.length}</button>${S.hitZones.length>1?`<button type="button" data-action="del-hz" data-id="${z.id}" class="t-mut hover:text-rose-500 text-xs font-bold px-1.5 py-1">✕</button>`:''}</div></td></tr>${subOpen?`<tr class="bg-black/20"><td colspan="5" class="!p-2.5"><div class="space-y-1.5"><div class="flex flex-wrap items-center justify-between gap-2"><span class="text-[10px] font-extrabold text-cyan-300 uppercase tracking-wider">🔍 Detailzonen für ${esc(z.zone)} (W100-Unterwurf)</span><button type="button" data-action="add-hz-sub" data-id="${z.id}" class="btn py-0.5 px-2 text-[10px] border-cyan-400/50 text-cyan-300">+ Detailzone</button></div>${subs.length?`<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${subs.map(sz=>{const sm=String(sz.range||'').match(/\d+/g),sHit=hit&&S.lastSubHzRoll!==null&&sm&&S.lastSubHzRoll>=Math.min(+sm[0],+(sm[1]??sm[0]))&&S.lastSubHzRoll<=Math.max(+sm[0],+(sm[1]??sm[0]));const sg=getZoneGrpSummary(z.zone,sz.zone,M,S);const sgBadge=sg.total!==0?`<span id="hzGrpSubBadge_${z.id}_${sz.id}" data-tip="${esc(sg.tip)}" class="tag ${sg.total<0?'!border-rose-400/60 !bg-rose-500/15 !text-rose-300':'!border-emerald-400/60 !bg-emerald-500/15 !text-emerald-300'} text-[10px] py-0 px-1.5 cursor-help shrink-0 tabular">🛡️ ${sg.total} gRP</span>`:`<span id="hzGrpSubBadge_${z.id}_${sz.id}" class="hidden"></span>`;return `<div class="flex items-center gap-1.5 px-2 py-1 rounded-lg border ${sHit?'border-cyan-400 bg-cyan-500/20':'bdr-line bg-black/25'}"><input data-hz-sub="${z.id}:${sz.id}:range" type="text" value="${esc(sz.range)}" placeholder="01 - 50" class="inp w-20 text-center text-[11px] font-bold py-0.5 px-1 shrink-0"/><input data-hz-sub="${z.id}:${sz.id}:zone" type="text" value="${esc(sz.zone)}" placeholder="Detailzone..." class="inp-line flex-1 min-w-0 text-xs font-bold"/>${sgBadge}<button type="button" data-action="del-hz-sub" data-id="${z.id}" data-subid="${sz.id}" data-tip="Detailzone entfernen" class="t-mut hover:text-rose-400 text-xs font-bold px-1 shrink-0">✕</button></div>`;}).join('')}</div>`:`<div class="text-[11px] t-mut">Keine Detailzonen eingetragen. Klicke auf „+ Detailzone“.</div>`}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>`:'')}
+        <div class="overflow-x-auto max-w-full min-w-0"><table class="tbl r-tbl md:min-w-[500px] text-sm tabular"><thead><tr><th class="text-left w-24">Wurf</th><th class="text-left">Zone</th><th class="text-left w-36">Größe (Zielen)</th><th class="text-right w-40">Rüstung / Notiz</th><th class="w-16 text-right">Detail</th></tr></thead><tbody>${S.hitZones.map(z=>{const m=String(z.range||'').match(/\d+/g),hit=S.lastHzRoll!==null&&m&&S.lastHzRoll>=Math.min(+m[0],+(m[1]??m[0]))&&S.lastHzRoll<=Math.max(+m[0],+(m[1]??m[0]));const subs=Array.isArray(z.subZones)?z.subZones:[];const subOpen=Boolean(UI.hzSubExp?.[z.id]);const curSz=normHitZoneSize(z.size,z.zone), defSz=getDefaultHitZoneSize(z.zone), isSzOvr=curSz!==defSz;const zBadges=renderZoneGrpBadges(z,false);return `<tr class="${hit?'st-tone-warn font-bold':''}"><td data-lbl="Wurf"><input data-hz="${z.id}:range" type="text" value="${esc(z.range)}" class="inp-line w-28 md:w-20 text-right md:text-left font-bold text-xs"/></td><td data-lbl="Zone"><div class="flex flex-wrap md:flex-nowrap items-center justify-end md:justify-start gap-1 min-w-0 flex-1 md:flex-none">${hit?icon('crosshair','w-3.5 h-3.5 st-txt-warn'):''}<input data-hz="${z.id}:zone" type="text" value="${esc(z.zone)}" class="inp-line w-full min-w-0 text-right md:text-left font-bold"/>${zBadges}</div></td><td data-lbl="Größe"><div class="inline-flex items-center gap-1 justify-end md:justify-start"><select data-hz="${z.id}:size" aria-label="Körperzonen-Größe für ${esc(z.zone)}" data-tip="Zielen-Modifikator für „${esc(z.zone)}“: Groß = +1 Vorteil, Normal/Mittel = ±0, Klein = +1 Nachteil (Standard: ${defSz})" class="inp !py-1 !px-1.5 text-xs font-bold ${isSzOvr?'st-tone-warn':''}">${HZ_SIZE_OPTS.map(o=>`<option value="${o.k}" ${curSz===o.k?'selected':''}>${esc(o.short)}</option>`).join('')}</select>${isSzOvr?`<button type="button" data-action="reset-hz-size" data-id="${z.id}" aria-label="Größe zurücksetzen" data-tip="Größe auf Standard (${defSz}) zurücksetzen" class="st-txt-warn hover:opacity-75 px-0.5 shrink-0 inline-flex items-center">${icon('rotateCcw','w-3 h-3')}</button>`:''}</div></td><td data-lbl="Rüstung / Notiz" class="text-right"><input data-hz="${z.id}:armor" type="text" value="${esc(z.armor)}" placeholder="Notiz" class="inp w-full min-w-0 text-right text-xs py-1"/></td><td class="text-right justify-end"><div class="inline-flex items-center gap-1"><button type="button" data-action="toggle-hz-sub" data-id="${z.id}" data-tip="Detailzonen von „${esc(z.zone)}“ ${subOpen?'einklappen':'bearbeiten'} (${subs.length})" class="btn py-0.5 px-1.5 text-[10px] font-bold ${subOpen?'btn-pri':''}">${icon('search','w-3 h-3')}<span>${subs.length}</span></button>${S.hitZones.length>1?`<button type="button" data-action="del-hz" data-id="${z.id}" aria-label="Zone entfernen" class="t-mut hover:text-[var(--st-danger)] px-1.5 py-1 inline-flex items-center">${icon('close','w-3.5 h-3.5')}</button>`:''}</div></td></tr>${subOpen?`<tr class="st-sec-nested"><td colspan="5" class="!p-2.5"><div class="space-y-1.5"><div class="flex flex-wrap items-center justify-between gap-2"><span class="text-[10px] font-bold st-txt-info uppercase tracking-wider inline-flex items-center gap-1">${icon('search','w-3 h-3')}<span>Detailzonen für ${esc(z.zone)} (W100-Unterwurf)</span></span><button type="button" data-action="add-hz-sub" data-id="${z.id}" class="btn py-0.5 px-2 text-[10px] st-tone-info">${icon('plus','w-3 h-3')}<span>Detailzone</span></button></div>${subs.length?`<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${subs.map(sz=>{const sm=String(sz.range||'').match(/\d+/g),sHit=hit&&S.lastSubHzRoll!==null&&sm&&S.lastSubHzRoll>=Math.min(+sm[0],+(sm[1]??sm[0]))&&S.lastSubHzRoll<=Math.max(+sm[0],+(sm[1]??sm[0]));const sg=getZoneGrpSummary(z.zone,sz.zone,M,S);const sgBadge=sg.total!==0?`<span id="hzGrpSubBadge_${z.id}_${sz.id}" data-tip="${esc(sg.tip)}" class="tag ${sg.total<0?'st-tone-danger':'st-tone-ok'} text-[10px] py-0 px-1.5 cursor-help shrink-0 tabular">${icon('shield','w-2.5 h-2.5')}<span>${sg.total} gRP</span></span>`:`<span id="hzGrpSubBadge_${z.id}_${sz.id}" class="hidden"></span>`;return `<div class="flex items-center gap-1.5 px-2 py-1 rounded-lg border ${sHit?'st-tone-info':'st-subtle-box'}"><input data-hz-sub="${z.id}:${sz.id}:range" type="text" value="${esc(sz.range)}" placeholder="01 - 50" class="inp w-20 text-center text-[11px] font-bold py-0.5 px-1 shrink-0"/><input data-hz-sub="${z.id}:${sz.id}:zone" type="text" value="${esc(sz.zone)}" placeholder="Detailzone..." class="inp-line flex-1 min-w-0 text-xs font-bold"/>${sgBadge}<button type="button" data-action="del-hz-sub" data-id="${z.id}" data-subid="${sz.id}" aria-label="Detailzone entfernen" data-tip="Detailzone entfernen" class="t-mut hover:text-[var(--st-danger)] px-1 shrink-0 inline-flex items-center">${icon('close','w-3 h-3')}</button></div>`;}).join('')}</div>`:`<div class="text-[11px] t-mut">Keine Detailzonen eingetragen. Klicke auf „+ Detailzone“.</div>`}</div></td></tr>`:''}`;}).join('')}</tbody></table></div>`:'')}
     </section>`;
   };
 
@@ -1199,28 +1195,28 @@ export function tplAttributes(){
     getPwMainArts(it).forEach(a=>{
       const isRuhe=a.toLowerCase()==='ruheaktion';
       const artTip=getPwTermTip(a);
-      tagPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !text-teal-200':''} ${artTip?'cursor-help':''}" ${artTip?`data-tip="${esc(artTip)}"`:''}>${isRuhe?'🏕️ ':''}${esc(a)}</span>`);
+      tagPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !st-txt-teal':''} ${artTip?'cursor-help':''}" ${artTip?`data-tip="${esc(artTip)}"`:''}>${isRuhe?'🏕️ ':''}${esc(a)}</span>`);
     });
     itemActionSubs.forEach(asub=>{
       const tip=getPwTermTip(asub);
-      tagPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 !border-indigo-400/55 !bg-indigo-500/15 !text-indigo-700 dark:!text-indigo-200 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`);
+      tagPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 !border-indigo-400/55 !bg-indigo-500/15 !text-indigo-700 dark:!st-txt-mlp ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`);
     });
     itemTags.forEach(tg=>{
       const tip=getPwTermTip(tg);
-      tagPills.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-black/20 t-mut ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(tg)}</span>`);
+      tagPills.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-[var(--st-subtle)] t-mut ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(tg)}</span>`);
     });
     if(hasUseCost){
-      tagPills.push(`<span class="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-black border border-amber-400/60 bg-amber-500/15 text-amber-300 tabular" data-tip="Einsatzkosten">⚡ ${esc(costSummary)}</span>`);
+      tagPills.push(`<span class="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-black border border-amber-400/60 bg-amber-500/15 st-txt-warn tabular" data-tip="Einsatzkosten">⚡ ${esc(costSummary)}</span>`);
     }
     const rollTip=pwRollMeta?esc(`${buildPwActionRollTooltip(it,pwRollMeta)}${hasUseCost?`\n⚡ Einsatzkosten (${costSummary}) werden beim Würfeln automatisch berücksichtigt`:''}`):'';
     const rollLabel=pwRollMeta?(String(pwRollMeta.rollName||'').trim()||(pwRollMeta.rollCat&&pwRollMeta.rollCat!=='Normaler Test'?pwRollMeta.rollCat:'Test')):'';
     const jumpLabel=isAug?'Zum Original-Augment':'Zur Originalkraft';
-    const jumpBtnShort=`<button type="button" data-action="jump-to-power" data-kind="${kind}" data-id="${esc(it.id)}" data-tip="${jumpLabel} im Kräfte-Tab springen (öffnet im aktuellen Modus)" aria-label="${jumpLabel}" class="btn h-7 px-2 text-[11px] font-extrabold shrink-0 opacity-85 hover:opacity-100">↗</button>`;
-    const gearCtrl=`<div class="wg-ctrls inline-flex items-center gap-1 shrink-0">${col?(pwRollMeta?`<button type="button" data-action="roll-power" data-kind="${kind}" data-id="${esc(it.id)}" data-ridx="0" data-tip="${rollTip}" class="btn btn-pri h-7 px-2 text-[11px] font-black tabular whitespace-nowrap">🎲 ${pwRollMeta.pool}</button>`:(hasDeployAction?`<button type="button" data-action="spend-pw" data-kind="${kind}" data-id="${esc(it.id)}" data-tip="${hasUseCost?`Einsetzen (${esc(costSummary)})`:'Kraft einsetzen'}" class="btn btn-pri h-7 px-2 text-[11px] font-extrabold whitespace-nowrap">⚡ ${hasUseCost?esc(costSummary):'Einsetzen'}</button>`:'')):''}${col?jumpBtnShort:''}<button type="button" data-action="wg-menu" data-tab="attributes" data-wid="${esc(item.id)}" aria-haspopup="menu" aria-label="Widget-Optionen" data-tip="Breite, Ausrichtung, Höhe, Vom Dashboard lösen" class="btn w-7 h-7 p-0 text-xs shrink-0 opacity-85 hover:opacity-100">⚙️</button></div>`;
+    const jumpBtnShort=`<button type="button" data-action="jump-to-power" data-kind="${kind}" data-id="${esc(it.id)}" data-tip="${jumpLabel} im Kräfte-Tab springen (öffnet im aktuellen Modus)" aria-label="${jumpLabel}" class="btn h-7 px-2 text-[11px] font-extrabold shrink-0 opacity-85 hover:opacity-100">${icon("arrowUpRight","w-3.5 h-3.5")}</button>`;
+    const gearCtrl=`<div class="wg-ctrls inline-flex items-center gap-1 shrink-0">${col?(pwRollMeta?`<button type="button" data-action="roll-power" data-kind="${kind}" data-id="${esc(it.id)}" data-ridx="0" data-tip="${rollTip}" class="btn btn-pri h-7 px-2 text-[11px] font-black tabular whitespace-nowrap">${icon("dice","w-3 h-3")}<span>${pwRollMeta.pool}</span></button>`:(hasDeployAction?`<button type="button" data-action="spend-pw" data-kind="${kind}" data-id="${esc(it.id)}" data-tip="${hasUseCost?`Einsetzen (${esc(costSummary)})`:'Kraft einsetzen'}" class="btn btn-pri h-7 px-2 text-[11px] font-extrabold whitespace-nowrap">${icon("zap","w-3 h-3")}<span>${hasUseCost?esc(costSummary):'Einsetzen'}</span></button>`:'')):''}${col?jumpBtnShort:''}<button type="button" data-action="wg-menu" data-tab="attributes" data-wid="${esc(item.id)}" aria-haspopup="menu" aria-label="Widget-Optionen" data-tip="Breite, Ausrichtung, Höhe, Vom Dashboard lösen" class="st-wg-btn is-icon shrink-0">${icon("settings","w-3.5 h-3.5")}</button></div>`;
     const colBtn=`<button type="button" data-action="wg-toggle-collapse" data-tab="attributes" data-wid="${esc(item.id)}" aria-expanded="${!col}" data-tip="${col?'Mini-Widget ausklappen':'Mini-Widget einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${col?'▸':'▾'}</button>`;
 
     if(col){
-      const colActionSubsHtml=itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border border-indigo-400/55 bg-indigo-500/15 text-indigo-700 dark:text-indigo-200 shrink-0 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('');
+      const colActionSubsHtml=itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border border-indigo-400/55 bg-indigo-500/15 st-txt-mlp shrink-0 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('');
       return `<section data-dash-pin="${kind}:${esc(it.id)}" class="card p-2.5 min-w-0 ${isAug?'border-amber-500/45':''}" ${winStyle}>
         <div class="flex items-center justify-between gap-1.5 min-w-0">
           <div class="flex items-center gap-1.5 min-w-0 flex-1">
@@ -1240,7 +1236,7 @@ export function tplAttributes(){
     const effChips=hasEffects?getAllParsedEffectChips(it.effects):[];
     const effChipsHtml=effChips.length?`<div class="flex flex-wrap items-center gap-1 mt-1">${effChips.map(tk=>{
       const isAdv=tk.chipType==='adv', isDis=tk.chipType==='dis', isSt=tk.chipType==='status', isSit=tk.chipType==='sit', isAr=tk.chipType==='armor';
-      const cls=isSt?'!border-amber-400/60 !bg-amber-500/15 !text-amber-300':isAr?(tk.kind==='gmrp'?'!border-indigo-400/60 !bg-indigo-500/15 !text-indigo-200':'!border-emerald-400/60 !bg-emerald-500/15 !text-emerald-200'):isSit?(tk.kind==='dis'?'!border-fuchsia-400/60 !bg-fuchsia-500/15 !text-fuchsia-200':'!border-cyan-400/60 !bg-cyan-500/15 !text-cyan-200'):isDis?'!border-rose-500/45 !bg-rose-500/15 !text-rose-300':isAdv?'!border-sky-400/50 !bg-sky-500/15 !text-sky-300':'!border-emerald-500/40 !bg-emerald-500/10 !text-emerald-300';
+      const cls=isSt?'!border-amber-400/60 !bg-amber-500/15 !st-txt-warn':isAr?(tk.kind==='gmrp'?'!border-indigo-400/60 !bg-indigo-500/15 !st-txt-mlp':'!border-emerald-400/60 !bg-emerald-500/15 !st-txt-ok'):isSit?(tk.kind==='dis'?'!border-fuchsia-400/60 !bg-fuchsia-500/15 !st-txt-mlp':'!border-cyan-400/60 !bg-cyan-500/15 !st-txt-info'):isDis?'!border-rose-500/45 !bg-rose-500/15 !st-txt-danger':isAdv?'!border-sky-400/50 !bg-sky-500/15 !st-txt-info':'!border-emerald-500/40 !bg-emerald-500/10 !st-txt-ok';
       return `<span class="tag text-[10px] py-0 px-1.5 ${cls} tabular">${esc(tk.raw)}</span>`;
     }).join('')}</div>`:'';
     const extraRollBtns=[];
@@ -1248,12 +1244,12 @@ export function tplAttributes(){
       for(let rIdx=1;rIdx<rollCount;rIdx++){
         const rPm=getPowerActionRollMeta(it,M,S,rIdx);
         const rNm=String(rPm.rollName||'').trim()||`#${rIdx+1}`;
-        extraRollBtns.push(`<button type="button" data-action="roll-power" data-kind="${kind}" data-id="${esc(it.id)}" data-ridx="${rIdx}" data-tip="${esc(buildPwActionRollTooltip(it,rPm))}" class="btn py-1 px-2 text-[11px] font-black bdr-acc bg-acc-soft text-acc tabular whitespace-nowrap">🎲 ${esc(rNm)} · ${rPm.pool}</button>`);
+        extraRollBtns.push(`<button type="button" data-action="roll-power" data-kind="${kind}" data-id="${esc(it.id)}" data-ridx="${rIdx}" data-tip="${esc(buildPwActionRollTooltip(it,rPm))}" class="btn py-1 px-2 text-[11px] font-black bdr-acc bg-acc-soft text-acc tabular whitespace-nowrap">${icon("dice","w-3 h-3")}<span>${esc(rNm)} · ${rPm.pool}</span></button>`);
       }
     }
     const primaryActionHtml=pwRollMeta
-      ?`<button type="button" data-action="roll-power" data-kind="${kind}" data-id="${esc(it.id)}" data-ridx="0" data-tip="${rollTip}" class="btn btn-pri py-1 px-2.5 text-xs font-black tabular whitespace-nowrap">🎲 ${esc(rollLabel)} <span class="px-1.5 py-0.2 rounded bg-black/25 text-[11px]">${pwRollMeta.pool}</span>${hasUseCost?`<span class="text-[10px] opacity-90">· ⚡ ${esc(costSummary)}</span>`:''}</button>${extraRollBtns.join('')}`
-      :(hasDeployAction?`<button type="button" data-action="spend-pw" data-kind="${kind}" data-id="${esc(it.id)}" data-tip="${hasUseCost?`Einsatzkosten (${esc(costSummary)}) abziehen & Effekte auslösen`:'Effekte / Status aktivieren'}" class="btn btn-pri py-1 px-2.5 text-xs font-extrabold whitespace-nowrap">⚡ ${hasUseCost?esc(costSummary):'Einsetzen'}</button>`:'');
+      ?`<button type="button" data-action="roll-power" data-kind="${kind}" data-id="${esc(it.id)}" data-ridx="0" data-tip="${rollTip}" class="btn btn-pri py-1 px-2.5 text-xs font-black tabular whitespace-nowrap">${icon("dice","w-3.5 h-3.5")}<span>${esc(rollLabel)}</span> <span class="px-1.5 py-0.2 rounded st-pri-chip text-[11px]">${pwRollMeta.pool}</span>${hasUseCost?`<span class="text-[10px] opacity-90">· ${esc(costSummary)}</span>`:''}</button>${extraRollBtns.join('')}`
+      :(hasDeployAction?`<button type="button" data-action="spend-pw" data-kind="${kind}" data-id="${esc(it.id)}" data-tip="${hasUseCost?`Einsatzkosten (${esc(costSummary)}) abziehen & Effekte auslösen`:'Effekte / Status aktivieren'}" class="btn btn-pri py-1 px-2.5 text-xs font-extrabold whitespace-nowrap">${icon("zap","w-3 h-3")}<span>${hasUseCost?esc(costSummary):'Einsetzen'}</span></button>`:'');
 
     return `<section data-dash-pin="${kind}:${esc(it.id)}" class="card p-2.5 sm:p-3 space-y-2 min-w-0 ${isAug?'border-amber-500/45':''}" ${winStyle}>
       <div class="flex items-start justify-between gap-1.5 border-b bdr-line pb-1.5 min-w-0">
@@ -1271,13 +1267,13 @@ export function tplAttributes(){
       </div>
       <div class="space-y-1.5 text-xs leading-snug min-w-0">
         ${hasDesc?`<div class="italic t-mut rtf-box break-words">${renderDynamicRtfHtml(it.desc,M)}</div>`:''}
-        ${hasEffects?`<div class="${hasDesc?'pt-1 border-t border-white/10':''}"><div class="rtf-box break-words">${renderDynamicRtfHtml(it.effects,M)}</div>${effChipsHtml}</div>`:''}
+        ${hasEffects?`<div class="${hasDesc?'pt-1 border-t bdr-line':''}"><div class="rtf-box break-words">${renderDynamicRtfHtml(it.effects,M)}</div>${effChipsHtml}</div>`:''}
         ${(!hasDesc&&!hasEffects&&hasRules)?`<div class="t-mut rtf-box break-words">${renderDynamicRtfHtml(it.rules,M)}</div>`:''}
         ${(!hasDesc&&!hasEffects&&!hasRules)?`<div class="text-[11px] t-mut italic">Keine Kurzbeschreibung hinterlegt.</div>`:''}
       </div>
-      <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-white/10">
+      <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t bdr-line">
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">${primaryActionHtml}</div>
-        <button type="button" data-action="jump-to-power" data-kind="${kind}" data-id="${esc(it.id)}" data-tip="${jumpLabel} im Kräfte-Tab öffnen (behält deinen eingestellten Ansichts-/Bearbeitungsmodus bei)" class="btn py-1 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap opacity-90 hover:opacity-100">↗ ${jumpLabel}</button>
+        <button type="button" data-action="jump-to-power" data-kind="${kind}" data-id="${esc(it.id)}" data-tip="${jumpLabel} im Kräfte-Tab öffnen (behält deinen eingestellten Ansichts-/Bearbeitungsmodus bei)" class="btn py-1 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap opacity-90 hover:opacity-100">${icon("arrowUpRight","w-3 h-3")}<span>${jumpLabel}</span></button>
       </div>
     </section>`;
   };
@@ -1292,8 +1288,8 @@ export function tplAttributes(){
     const rankObj=SK_RANKS[toInt(sk.rank,0)]||SK_RANKS[0];
     const attrKey=sk.linkedAttr||'PR';
     const colBtn=`<button type="button" data-action="wg-toggle-collapse" data-tab="attributes" data-wid="${esc(item.id)}" aria-expanded="${!col}" data-tip="${col?'Mini-Widget ausklappen':'Mini-Widget einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${col?'▸':'▾'}</button>`;
-    const jumpBtnShort=`<button type="button" data-action="jump-to-skill" data-id="${esc(sk.id)}" data-tip="Zur Fertigkeit im Fertigkeiten-Tab springen (öffnet im aktuellen Modus)" aria-label="Zur Fertigkeit" class="btn h-7 px-2 text-[11px] font-extrabold shrink-0 opacity-85 hover:opacity-100">↗</button>`;
-    const gearCtrl=`<div class="wg-ctrls inline-flex items-center gap-1 shrink-0">${col?`<button type="button" data-action="roll-skill" data-id="${esc(sk.id)}" data-tip="${esc(bm.tip)}" class="btn btn-pri h-7 px-2 text-[11px] font-black tabular whitespace-nowrap">🎲 ${bm.pool}</button>${jumpBtnShort}`:''}<button type="button" data-action="wg-menu" data-tab="attributes" data-wid="${esc(item.id)}" aria-haspopup="menu" aria-label="Widget-Optionen" data-tip="Breite, Ausrichtung, Höhe, Vom Dashboard lösen" class="btn w-7 h-7 p-0 text-xs shrink-0 opacity-85 hover:opacity-100">⚙️</button></div>`;
+    const jumpBtnShort=`<button type="button" data-action="jump-to-skill" data-id="${esc(sk.id)}" data-tip="Zur Fertigkeit im Fertigkeiten-Tab springen (öffnet im aktuellen Modus)" aria-label="Zur Fertigkeit" class="btn h-7 px-2 text-[11px] font-extrabold shrink-0 opacity-85 hover:opacity-100">${icon("arrowUpRight","w-3.5 h-3.5")}</button>`;
+    const gearCtrl=`<div class="wg-ctrls inline-flex items-center gap-1 shrink-0">${col?`<button type="button" data-action="roll-skill" data-id="${esc(sk.id)}" data-tip="${esc(bm.tip)}" class="btn btn-pri h-7 px-2 text-[11px] font-black tabular whitespace-nowrap">${icon("dice","w-3 h-3")}<span>${bm.pool}</span></button>${jumpBtnShort}`:''}<button type="button" data-action="wg-menu" data-tab="attributes" data-wid="${esc(item.id)}" aria-haspopup="menu" aria-label="Widget-Optionen" data-tip="Breite, Ausrichtung, Höhe, Vom Dashboard lösen" class="st-wg-btn is-icon shrink-0">${icon("settings","w-3.5 h-3.5")}</button></div>`;
 
     if(col){
       return `<section data-dash-pin="skill:${esc(sk.id)}" class="card p-2.5 min-w-0" ${winStyle}>
@@ -1311,8 +1307,8 @@ export function tplAttributes(){
     const noteTxt=String(sk.notes||'').trim();
     const tagsHtml=[
       `<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black border bdr-acc bg-acc-soft text-acc tabular">${esc(attrKey)} ${bm.av}</span>`,
-      `<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border border-emerald-500/45 bg-emerald-500/15 text-emerald-300 tabular">${esc(rankObj.n)} ${fmtSign(bm.effB)}</span>`,
-      sk.category?`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-black/20 t-mut">${esc(sk.category)}</span>`:''
+      `<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border border-emerald-500/45 bg-emerald-500/15 st-txt-ok tabular">${esc(rankObj.n)} ${fmtSign(bm.effB)}</span>`,
+      sk.category?`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-[var(--st-subtle)] t-mut">${esc(sk.category)}</span>`:''
     ].filter(Boolean).join('');
 
     return `<section data-dash-pin="skill:${esc(sk.id)}" class="card p-2.5 sm:p-3 space-y-2 min-w-0" ${winStyle}>
@@ -1330,9 +1326,9 @@ export function tplAttributes(){
         ${gearCtrl}
       </div>
       ${noteTxt?`<div class="text-xs leading-snug break-words min-w-0">${esc(noteTxt)}</div>`:''}
-      <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-white/10">
-        <button type="button" data-action="roll-skill" data-id="${esc(sk.id)}" data-tip="${esc(bm.tip)}" class="btn btn-pri py-1 px-2.5 text-xs font-black tabular whitespace-nowrap">🎲 Würfeln <span class="px-1.5 py-0.2 rounded bg-black/25 text-[11px]">${bm.pool}</span></button>
-        <button type="button" data-action="jump-to-skill" data-id="${esc(sk.id)}" data-tip="Zur Fertigkeit im Fertigkeiten-Tab öffnen (behält deinen eingestellten Ansichts-/Bearbeitungsmodus bei)" class="btn py-1 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap opacity-90 hover:opacity-100">↗ Zur Fertigkeit</button>
+      <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t bdr-line">
+        <button type="button" data-action="roll-skill" data-id="${esc(sk.id)}" data-tip="${esc(bm.tip)}" class="btn btn-pri py-1 px-2.5 text-xs font-black tabular whitespace-nowrap">${icon("dice","w-3.5 h-3.5")}<span>Würfeln</span> <span class="px-1.5 py-0.2 rounded st-pri-chip text-[11px]">${bm.pool}</span></button>
+        <button type="button" data-action="jump-to-skill" data-id="${esc(sk.id)}" data-tip="Zur Fertigkeit im Fertigkeiten-Tab öffnen (behält deinen eingestellten Ansichts-/Bearbeitungsmodus bei)" class="btn py-1 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap opacity-90 hover:opacity-100">${icon("arrowUpRight","w-3 h-3")}<span>Zur Fertigkeit</span></button>
       </div>
     </section>`;
   };
@@ -1344,10 +1340,10 @@ export function tplAttributes(){
     const isEditingTitle=UI.dashGrpEditId===item.id;
     const colBtn=`<button type="button" data-action="wg-toggle-collapse" data-tab="attributes" data-wid="${esc(item.id)}" aria-expanded="${!col}" data-tip="${col?'Gruppe ausklappen':'Gruppe einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${col?'▸':'▾'}</button>`;
     const addBtn=`<button type="button" data-action="open-dash-pin-picker" data-grpid="${esc(item.id)}" data-tip="Kräfte, Augmente oder Fertigkeiten zu dieser Gruppe hinzufügen" aria-label="Einträge hinzufügen" class="btn h-7 px-2 text-xs font-black bdr-acc bg-acc-soft text-acc shrink-0">+</button>`;
-    const gearBtn=`<button type="button" data-action="wg-menu" data-tab="attributes" data-wid="${esc(item.id)}" aria-haspopup="menu" aria-label="Gruppen-Optionen" data-tip="Umbenennen, alle auf-/zuklappen, auflösen, Breite/Höhe" class="btn w-7 h-7 p-0 text-xs shrink-0 opacity-85 hover:opacity-100">⚙️</button>`;
+    const gearBtn=`<button type="button" data-action="wg-menu" data-tab="attributes" data-wid="${esc(item.id)}" aria-haspopup="menu" aria-label="Gruppen-Optionen" data-tip="Umbenennen, alle auf-/zuklappen, auflösen, Breite/Höhe" class="st-wg-btn is-icon shrink-0">${icon("settings","w-3.5 h-3.5")}</button>`;
     const titleHtml=isEditingTitle
       ?`<input type="text" data-dash-grp-title="${esc(item.id)}" value="${esc(grpTitle)}" placeholder="Gruppenname..." class="inp py-0.5 px-2 text-xs sm:text-sm font-extrabold flex-1 min-w-0"/>`
-      :`<h3 class="text-sm sm:text-base font-extrabold truncate min-w-0" data-tip="Ziehen zum Verschieben oder Zusammenlegen mit anderen Mini-Widgets/Gruppen">📂 ${esc(grpTitle)}</h3>`;
+      :`<h3 class="text-sm sm:text-base font-extrabold truncate min-w-0 inline-flex items-center gap-1.5" data-tip="Ziehen zum Verschieben oder Zusammenlegen mit anderen Mini-Widgets/Gruppen">${icon("folder","w-4 h-4 st-txt-warn")}<span>${esc(grpTitle)}</span></h3>`;
     const hdrRow=`<div class="flex items-center justify-between gap-1.5 min-w-0 ${col?'':'border-b bdr-line pb-2'}">
       <div class="flex items-center gap-1.5 min-w-0 flex-1">
         ${colBtn}
@@ -1380,26 +1376,26 @@ export function tplAttributes(){
             <button type="button" data-action="toggle-dash-grp-row" data-grpid="${esc(item.id)}" data-kind="skill" data-id="${esc(sk.id)}" aria-expanded="${exp}" data-tip="${exp?'Details einklappen':'Details & Kurzinfo aufklappen'}" class="btn w-6 h-6 p-0 text-[10px] font-black shrink-0">${exp?'▾':'▸'}</button>
             <div class="dash-grp-drag-handle flex items-center gap-1.5 min-w-0 flex-1" data-dash-grp-drag="1" data-grpid="${esc(item.id)}" data-kind="skill" data-id="${esc(sk.id)}" data-title="${esc(dispName)}" data-tip="${esc(dispName)}&#10;Ziehen zum Herauslösen, Umsortieren oder Ablegen in einer anderen Gruppe">
               ${renderItemBadgeHtml(sk,{compact:true})}
-              <span class="text-xs shrink-0" aria-hidden="true">🎯</span>
+              <span class="text-xs shrink-0" aria-hidden="true">${icon("target","w-3.5 h-3.5 text-acc")}</span>
               <span class="text-xs sm:text-[13px] font-extrabold truncate min-w-0" ${colStyle}>${esc(dispName)}</span>
               <span class="dash-grp-sub-tag hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-acc bg-acc-soft text-acc tabular shrink-0">${esc(attrKey)}</span>
-              <span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border border-emerald-500/40 bg-emerald-500/12 text-emerald-300 tabular shrink-0">${esc(rankObj.n)} ${fmtSign(bm.effB)}</span>
+              <span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border border-emerald-500/40 bg-emerald-500/12 st-txt-ok tabular shrink-0">${esc(rankObj.n)} ${fmtSign(bm.effB)}</span>
               ${bm.wpBadge||''}${bm.shBadge||''}
             </div>
             <div class="inline-flex items-center gap-1 shrink-0 tabular">
-              <button type="button" data-action="roll-skill" data-id="${esc(sk.id)}" data-tip="${esc(bm.tip)}" class="btn btn-pri h-7 px-2 text-[11px] font-black whitespace-nowrap">🎲 ${bm.pool}</button>
-              <button type="button" data-action="jump-to-skill" data-id="${esc(sk.id)}" data-tip="Zur Fertigkeit im Fertigkeiten-Tab springen (behält Modus bei)" aria-label="Zur Fertigkeit" class="btn w-7 h-7 p-0 text-[11px] font-extrabold opacity-85 hover:opacity-100">↗</button>
-              <button type="button" data-action="open-dash-grp-row-menu" data-grpid="${esc(item.id)}" data-kind="skill" data-id="${esc(sk.id)}" aria-haspopup="menu" aria-label="Eintrags-Aktionen" data-tip="Sortieren, als eigenes Widget herauslösen oder entfernen" class="btn w-6 h-7 p-0 text-xs font-black opacity-75 hover:opacity-100">⋮</button>
+              <button type="button" data-action="roll-skill" data-id="${esc(sk.id)}" data-tip="${esc(bm.tip)}" class="btn btn-pri h-7 px-2 text-[11px] font-black whitespace-nowrap">${icon("dice","w-3 h-3")}<span>${bm.pool}</span></button>
+              <button type="button" data-action="jump-to-skill" data-id="${esc(sk.id)}" data-tip="Zur Fertigkeit im Fertigkeiten-Tab springen (behält Modus bei)" aria-label="Zur Fertigkeit" class="btn w-7 h-7 p-0 text-[11px] font-extrabold opacity-85 hover:opacity-100">${icon("arrowUpRight","w-3.5 h-3.5")}</button>
+              <button type="button" data-action="open-dash-grp-row-menu" data-grpid="${esc(item.id)}" data-kind="skill" data-id="${esc(sk.id)}" aria-haspopup="menu" aria-label="Eintrags-Aktionen" data-tip="Sortieren, als eigenes Widget herauslösen oder entfernen" class="btn w-6 h-7 p-0 text-xs font-black opacity-75 hover:opacity-100">${icon("moreVertical","w-3.5 h-3.5")}</button>
             </div>
           </div>
           ${exp?`<div class="dash-grp-row-detail space-y-1.5 text-xs">
             <div class="flex flex-wrap items-center gap-1">
               <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-black border bdr-acc bg-acc-soft text-acc tabular">${esc(attrKey)} ${bm.av}</span>
-              <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-extrabold border border-emerald-500/45 bg-emerald-500/15 text-emerald-300 tabular">${esc(rankObj.n)} ${fmtSign(bm.effB)}</span>
-              ${sk.category?`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-black/20 t-mut">${esc(sk.category)}</span>`:''}
+              <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-extrabold border border-emerald-500/45 bg-emerald-500/15 st-txt-ok tabular">${esc(rankObj.n)} ${fmtSign(bm.effB)}</span>
+              ${sk.category?`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-[var(--st-subtle)] t-mut">${esc(sk.category)}</span>`:''}
             </div>
             ${noteTxt?`<div class="text-xs leading-snug break-words">${esc(noteTxt)}</div>`:`<div class="text-[11px] t-mut italic">Keine Notizen hinterlegt.</div>`}
-            <div class="flex justify-end"><button type="button" data-action="jump-to-skill" data-id="${esc(sk.id)}" class="btn py-0.5 px-2 text-[10px] font-extrabold">↗ Zur Fertigkeit</button></div>
+            <div class="flex justify-end"><button type="button" data-action="jump-to-skill" data-id="${esc(sk.id)}" class="btn py-0.5 px-2 text-[10px] font-extrabold">${icon("arrowUpRight","w-3 h-3")}<span>Zur Fertigkeit</span></button></div>
           </div>`:''}
         </div>`;
       }
@@ -1420,8 +1416,8 @@ export function tplAttributes(){
       const jumpLabel=isAug?'Zum Original-Augment':'Zur Originalkraft';
       const exp=Boolean(e.expanded);
       const actionBtn=pwRollMeta
-        ?`<button type="button" data-action="roll-power" data-kind="${e.kind}" data-id="${esc(it.id)}" data-ridx="0" data-tip="${rollTip}" class="btn btn-pri h-7 px-2 text-[11px] font-black whitespace-nowrap">🎲 ${pwRollMeta.pool}</button>`
-        :(hasDeployAction?`<button type="button" data-action="spend-pw" data-kind="${e.kind}" data-id="${esc(it.id)}" data-tip="${hasUseCost?`Einsetzen (${esc(costSummary)})`:'Effekte / Status aktivieren'}" class="btn btn-pri h-7 px-2 text-[11px] font-extrabold whitespace-nowrap">⚡ ${hasUseCost?esc(costSummary):'Einsetzen'}</button>`:'');
+        ?`<button type="button" data-action="roll-power" data-kind="${e.kind}" data-id="${esc(it.id)}" data-ridx="0" data-tip="${rollTip}" class="btn btn-pri h-7 px-2 text-[11px] font-black whitespace-nowrap">${icon("dice","w-3 h-3")}<span>${pwRollMeta.pool}</span></button>`
+        :(hasDeployAction?`<button type="button" data-action="spend-pw" data-kind="${e.kind}" data-id="${esc(it.id)}" data-tip="${hasUseCost?`Einsetzen (${esc(costSummary)})`:'Effekte / Status aktivieren'}" class="btn btn-pri h-7 px-2 text-[11px] font-extrabold whitespace-nowrap">${icon("zap","w-3 h-3")}<span>${hasUseCost?esc(costSummary):'Einsetzen'}</span></button>`:'');
 
       const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
       let detailHtml='';
@@ -1429,10 +1425,10 @@ export function tplAttributes(){
         const itemMainArts=getPwMainArts(it);
         const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()&&!isReservedPwTerm(t)):[];
         const tagPills=[`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-extrabold border ${tBadgeCls}">${esc(tMeta.l)}</span>`];
-        itemMainArts.forEach(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !text-teal-200':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?'🏕️ ':''}${esc(a)}</span>`);});
-        itemActionSubs.forEach(a=>{const tip=getPwTermTip(a);tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 !border-indigo-400/55 !bg-indigo-500/15 !text-indigo-700 dark:!text-indigo-200 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(a)}</span>`);});
-        itemTags.forEach(tg=>tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-black/20 t-mut">${esc(tg)}</span>`));
-        if(hasUseCost) tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-black border border-amber-400/60 bg-amber-500/15 text-amber-300 tabular">⚡ ${esc(costSummary)}</span>`);
+        itemMainArts.forEach(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !st-txt-teal':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?'🏕️ ':''}${esc(a)}</span>`);});
+        itemActionSubs.forEach(a=>{const tip=getPwTermTip(a);tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 !border-indigo-400/55 !bg-indigo-500/15 !text-indigo-700 dark:!st-txt-mlp ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(a)}</span>`);});
+        itemTags.forEach(tg=>tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-[var(--st-subtle)] t-mut">${esc(tg)}</span>`));
+        if(hasUseCost) tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-black border border-amber-400/60 bg-amber-500/15 st-txt-warn tabular">⚡ ${esc(costSummary)}</span>`);
         const hasDesc=Boolean(stripHtml(it.desc).trim());
         const hasEffects=Boolean(stripHtml(it.effects).trim());
         const hasRules=Boolean(stripHtml(it.rules).trim());
@@ -1443,18 +1439,18 @@ export function tplAttributes(){
           for(let rIdx=1;rIdx<rollCount;rIdx++){
             const rPm=getPowerActionRollMeta(it,M,S,rIdx);
             const rNm=String(rPm.rollName||'').trim()||`#${rIdx+1}`;
-            extraRolls.push(`<button type="button" data-action="roll-power" data-kind="${e.kind}" data-id="${esc(it.id)}" data-ridx="${rIdx}" data-tip="${esc(buildPwActionRollTooltip(it,rPm))}" class="btn py-0.5 px-2 text-[10px] font-black bdr-acc bg-acc-soft text-acc tabular">🎲 ${esc(rNm)} · ${rPm.pool}</button>`);
+            extraRolls.push(`<button type="button" data-action="roll-power" data-kind="${e.kind}" data-id="${esc(it.id)}" data-ridx="${rIdx}" data-tip="${esc(buildPwActionRollTooltip(it,rPm))}" class="btn py-0.5 px-2 text-[10px] font-black bdr-acc bg-acc-soft text-acc tabular">${icon("dice","w-3 h-3")}<span>${esc(rNm)} · ${rPm.pool}</span></button>`);
           }
         }
         detailHtml=`<div class="dash-grp-row-detail space-y-1.5 text-xs">
           <div class="flex flex-wrap items-center gap-1">${tagPills.join('')}</div>
           ${hasDesc?`<div class="italic t-mut rtf-box break-words">${renderDynamicRtfHtml(it.desc,M)}</div>`:''}
-          ${hasEffects?`<div class="${hasDesc?'pt-1 border-t border-white/10':''}"><div class="rtf-box break-words">${renderDynamicRtfHtml(it.effects,M)}</div>${effChipsHtml}</div>`:''}
+          ${hasEffects?`<div class="${hasDesc?'pt-1 border-t bdr-line':''}"><div class="rtf-box break-words">${renderDynamicRtfHtml(it.effects,M)}</div>${effChipsHtml}</div>`:''}
           ${(!hasDesc&&!hasEffects&&hasRules)?`<div class="t-mut rtf-box break-words">${renderDynamicRtfHtml(it.rules,M)}</div>`:''}
           ${(!hasDesc&&!hasEffects&&!hasRules)?`<div class="text-[11px] t-mut italic">Keine Kurzbeschreibung hinterlegt.</div>`:''}
-          <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-white/10">
+          <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t bdr-line">
             <div class="flex flex-wrap items-center gap-1">${extraRolls.join('')}</div>
-            <button type="button" data-action="jump-to-power" data-kind="${e.kind}" data-id="${esc(it.id)}" class="btn py-0.5 px-2 text-[10px] font-extrabold">↗ ${jumpLabel}</button>
+            <button type="button" data-action="jump-to-power" data-kind="${e.kind}" data-id="${esc(it.id)}" class="btn py-0.5 px-2 text-[10px] font-extrabold">${icon("arrowUpRight","w-3 h-3")}<span>${jumpLabel}</span></button>
           </div>
         </div>`;
       }
@@ -1465,17 +1461,17 @@ export function tplAttributes(){
           <button type="button" data-action="toggle-dash-grp-row" data-grpid="${esc(item.id)}" data-kind="${e.kind}" data-id="${esc(it.id)}" aria-expanded="${exp}" data-tip="${exp?'Details einklappen':'Kurzbeschreibung & Tags aufklappen'}" class="btn w-6 h-6 p-0 text-[10px] font-black shrink-0">${exp?'▾':'▸'}</button>
           <div class="dash-grp-drag-handle flex items-center gap-1.5 min-w-0 flex-1" data-dash-grp-drag="1" data-grpid="${esc(item.id)}" data-kind="${e.kind}" data-id="${esc(it.id)}" data-title="${esc(dispName)}" data-tip="${esc(dispName)}&#10;Ziehen zum Herauslösen, Umsortieren oder Ablegen in einer anderen Gruppe">
             ${renderItemBadgeHtml(it,{compact:true})}
-            <span class="text-xs shrink-0" aria-hidden="true">${isAug?'🔸':'✨'}</span>
+            <span class="text-xs shrink-0" aria-hidden="true">${icon(isAug?"puzzle":"sparkles","w-3.5 h-3.5 "+(isAug?"st-txt-warn":"text-acc"))}</span>
             <span class="text-xs sm:text-[13px] font-extrabold truncate min-w-0" ${colStyle}>${esc(dispName)}</span>
             <span class="dash-grp-sub-tag hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-extrabold border shrink-0 ${tBadgeCls}">${esc(tMeta.l)}</span>
-            ${rowMainArts.length?`<span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-line bg-black/20 t-mut shrink-0">${esc(rowMainArts.join(' / '))}</span>`:''}
-            ${itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border border-indigo-400/55 bg-indigo-500/15 text-indigo-700 dark:text-indigo-200 shrink-0 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('')}
-            ${hasUseCost?`<span class="dash-grp-sub-tag hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-black border border-amber-400/50 bg-amber-500/15 text-amber-300 tabular shrink-0">⚡ ${esc(costSummary)}</span>`:''}
+            ${rowMainArts.length?`<span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-line bg-[var(--st-subtle)] t-mut shrink-0">${esc(rowMainArts.join(' / '))}</span>`:''}
+            ${itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border border-indigo-400/55 bg-indigo-500/15 st-txt-mlp shrink-0 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('')}
+            ${hasUseCost?`<span class="dash-grp-sub-tag hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-black border border-amber-400/50 bg-amber-500/15 st-txt-warn tabular shrink-0">⚡ ${esc(costSummary)}</span>`:''}
           </div>
           <div class="inline-flex items-center gap-1 shrink-0 tabular">
             ${actionBtn}
-            <button type="button" data-action="jump-to-power" data-kind="${e.kind}" data-id="${esc(it.id)}" data-tip="${jumpLabel} im Kräfte-Tab öffnen (behält Modus bei)" aria-label="${jumpLabel}" class="btn w-7 h-7 p-0 text-[11px] font-extrabold opacity-85 hover:opacity-100">↗</button>
-            <button type="button" data-action="open-dash-grp-row-menu" data-grpid="${esc(item.id)}" data-kind="${e.kind}" data-id="${esc(it.id)}" aria-haspopup="menu" aria-label="Eintrags-Aktionen" data-tip="Sortieren, als eigenes Widget herauslösen oder entfernen" class="btn w-6 h-7 p-0 text-xs font-black opacity-75 hover:opacity-100">⋮</button>
+            <button type="button" data-action="jump-to-power" data-kind="${e.kind}" data-id="${esc(it.id)}" data-tip="${jumpLabel} im Kräfte-Tab öffnen (behält Modus bei)" aria-label="${jumpLabel}" class="btn w-7 h-7 p-0 text-[11px] font-extrabold opacity-85 hover:opacity-100">${icon("arrowUpRight","w-3.5 h-3.5")}</button>
+            <button type="button" data-action="open-dash-grp-row-menu" data-grpid="${esc(item.id)}" data-kind="${e.kind}" data-id="${esc(it.id)}" aria-haspopup="menu" aria-label="Eintrags-Aktionen" data-tip="Sortieren, als eigenes Widget herauslösen oder entfernen" class="btn w-6 h-7 p-0 text-xs font-black opacity-75 hover:opacity-100">${icon("moreVertical","w-3.5 h-3.5")}</button>
           </div>
         </div>
         ${detailHtml}
@@ -1517,7 +1513,7 @@ export function tplAttributes(){
 
   const lay=getTabLayout('attributes',S);
   const visibleItems=lay.items.filter(x=>x.visible);
-  const pinAddBtn=`<button type="button" data-action="open-dash-pin-picker" data-tip="Einzelne Kräfte, Augmente, Fertigkeiten oder Gruppen ins Dashboard holen" class="btn py-1 px-2.5 text-xs font-extrabold bdr-acc bg-acc-soft text-acc whitespace-nowrap">📌 + Kraft / Fertigkeit</button>`;
+  const pinAddBtn=`<button type="button" data-action="open-dash-pin-picker" data-tip="Einzelne Kräfte, Augmente, Fertigkeiten oder Gruppen ins Dashboard holen" class="btn py-1 px-2.5 text-xs font-bold st-tone-acc whitespace-nowrap">${icon('pin','w-3.5 h-3.5')}<span>Kraft / Fertigkeit</span></button>`;
 
   return `${renderActiveFxStrip()}
   ${renderTabWidgetBar('attributes',{label:'Attribute & Dashboard',extraRightHtml:pinAddBtn})}
