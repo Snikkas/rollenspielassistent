@@ -40,31 +40,57 @@ function validCharId(charId) {
   return Boolean(charId && !charId.startsWith("_") && /^[A-Za-z0-9_-]{1,80}$/.test(charId));
 }
 
-function actorMayWrite(reg, sheet, charId, body) {
+export function actorMayWrite(reg, sheet, charId, body) {
   const actor = String(body?.actorUser || "").trim().toLowerCase();
-  if (!actor) return false;
   const reqHash = String(body?.adminHash || "").trim();
   const regHash = String(reg?.adminHash || "").trim();
   if (regHash && reqHash && reqHash === regHash) return true;
   if (!regHash && body?.isAdmin === true) return true;
+  if (!actor) return false;
+  const isEnemy = Boolean(sheet?.sheetType === "enemy" || sheet?._summary?.sheetType === "enemy" || reg?.enemyMeta?.[charId]);
   const owner = String(reg?.claims?.[charId] || sheet?.owner || sheet?._summary?.owner || "").trim().toLowerCase();
-  if (!owner || actor === owner) return true;
   const gmUsers = Array.isArray(reg?.gmUsers) ? reg.gmUsers.map((u) => String(u || "").trim().toLowerCase()).filter(Boolean) : [];
-  if (!gmUsers.includes(actor)) return false;
+  const isGlobalGm = gmUsers.includes(actor);
   const campId = String(reg?.charCampaigns?.[charId] || sheet?.campaignId || sheet?._summary?.campaignId || "default").trim() || "default";
   const camps = Array.isArray(reg?.campaigns) ? reg.campaigns : [];
-  const check = (cid) => {
-    if (!cid || cid === "default") return campId === "default";
+  const checkCampGm = (cid) => {
+    if (!cid || cid === "default") return false;
     const cObj = camps.find((c) => c && c.id === cid);
     const cGms = Array.isArray(cObj?.gmUsers) ? cObj.gmUsers.map((u) => String(u || "").trim().toLowerCase()) : [];
-    return cGms.includes(actor);
+    return Boolean(isGlobalGm && cGms.includes(actor));
   };
-  if (check(campId)) return true;
-  const enemyCamps = [
-    ...(Array.isArray(reg?.enemyMeta?.[charId]?.campaignIds) ? reg.enemyMeta[charId].campaignIds : []),
-    ...(Array.isArray(sheet?.enemyMeta?.campaignIds) ? sheet.enemyMeta.campaignIds : [])
-  ];
-  return enemyCamps.some((cid) => check(String(cid || "").trim()));
+  if (isEnemy) {
+    const enemyCamps = [
+      ...(Array.isArray(reg?.enemyMeta?.[charId]?.campaignIds) ? reg.enemyMeta[charId].campaignIds : []),
+      ...(Array.isArray(sheet?.enemyMeta?.campaignIds) ? sheet.enemyMeta.campaignIds : []),
+      ...(Array.isArray(sheet?._summary?.enemyMeta?.campaignIds) ? sheet._summary.enemyMeta.campaignIds : [])
+    ].map((c) => String(c || "").trim()).filter(Boolean);
+    if (enemyCamps.some((cid) => checkCampGm(cid))) return true;
+    if (isGlobalGm && enemyCamps.length === 0) return true;
+    return Boolean(isGlobalGm && owner && actor === owner);
+  }
+  if (!owner || actor === owner) return true;
+  return Boolean(campId !== "default" && checkCampGm(campId));
+}
+
+function actorMayReadSheet(reg, sheet, charId, body) {
+  const isEnemy = Boolean(sheet?.sheetType === "enemy" || sheet?._summary?.sheetType === "enemy" || reg?.enemyMeta?.[charId]);
+  if (!isEnemy) return true;
+  if (actorMayWrite(reg, sheet, charId, body)) return true;
+  const actor = String(body?.actorUser || "").trim().toLowerCase();
+  if (!actor) return false;
+  const em = reg?.enemyMeta?.[charId] || sheet?.enemyMeta || sheet?._summary?.enemyMeta || {};
+  const visByCamp = em?.diceVisibleByCamp && typeof em.diceVisibleByCamp === "object" ? em.diceVisibleByCamp : {};
+  const camps = Array.isArray(reg?.campaigns) ? reg.campaigns : [];
+  for (const [cid, vis] of Object.entries(visByCamp)) {
+    if (vis !== true) continue;
+    const cObj = camps.find((c) => c && c.id === cid);
+    if (!cObj) continue;
+    const allowed = Array.isArray(cObj.allowedUsers) ? cObj.allowedUsers.map((u) => String(u || "").trim().toLowerCase()) : [];
+    const gms = Array.isArray(cObj.gmUsers) ? cObj.gmUsers.map((u) => String(u || "").trim().toLowerCase()) : [];
+    if (allowed.includes(actor) || gms.includes(actor)) return true;
+  }
+  return false;
 }
 
 async function listOps(store, charId) {
@@ -142,6 +168,13 @@ export async function handleSheetRoom(chars, body) {
   const action = String(body?.action || "");
   const room = roomStore();
   if (action === "sheetRoomPull") {
+    let sheet = null;
+    let reg = {};
+    try { reg = await loadRegistry(chars, REGISTRY_ID); } catch (e) { reg = {}; }
+    try { sheet = await chars.get(charId, { type: "json" }); } catch (e) { sheet = null; }
+    if (sheet && !actorMayReadSheet(reg, sheet, charId, body)) {
+      return ok({ error: "Dieser NSC-Bogen ist nur für Spielleitung und Admin einsehbar." }, 403);
+    }
     let snap = await ensureSnap(room, chars, charId);
     let ops = await listOps(room, charId);
     if (ops.length >= COMPACT_AT) {

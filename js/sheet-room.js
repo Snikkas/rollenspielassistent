@@ -277,7 +277,13 @@ async function pull() {
   const my = epoch;
   pulling = true;
   try {
-    const { status, data } = await postRoom({ action: 'sheetRoomPull', charId, actorUser: actorName() });
+    const { status, data } = await postRoom({
+      action: 'sheetRoomPull',
+      charId,
+      actorUser: actorName(),
+      isAdmin: Boolean(CLOUD.isAdmin),
+      adminHash: CLOUD.isAdmin ? String(CLOUD.registry?.adminHash || '') : ''
+    });
     if (my !== epoch) return;
     if (status === 200 && data?.ok) absorb(data);
     else roomWarn = 'Raum nicht erreichbar';

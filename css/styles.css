@@ -1155,6 +1155,21 @@ html:not(.dark) [style*="color: #fde047" i]{color:var(--st-ap)!important}
   .st-chr-kpi .inp,.modal-body .inp,.modal-body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),.modal-body select,.modal-body textarea{font-size:16px!important}
 }
 
-
-
-
+/* Admin- & Spielleiter-Highlights sowie strenger Ansicht-Modus */
+.st-badge-admin{display:inline-flex;align-items:center;gap:.28rem;padding:.14rem .48rem;border-radius:999px;font-size:.66rem;font-weight:800;letter-spacing:.03em;text-transform:uppercase;line-height:1.2;background:var(--st-warn-s);color:var(--st-warn);border:1px solid var(--st-warn-b);white-space:nowrap;flex-shrink:0}
+.st-badge-gm{display:inline-flex;align-items:center;gap:.28rem;padding:.14rem .48rem;border-radius:999px;font-size:.66rem;font-weight:800;letter-spacing:.03em;text-transform:uppercase;line-height:1.2;background:var(--st-npc-s);color:var(--st-npc);border:1px solid var(--st-npc-b);white-space:nowrap;flex-shrink:0}
+.st-admin-callout{border:1px solid var(--st-warn-b);border-left:3px solid var(--st-warn);background:color-mix(in srgb,var(--st-warn-s) 65%,transparent);border-radius:.68rem}
+.st-gm-callout{border:1px solid var(--st-npc-b);border-left:3px solid var(--st-npc);background:color-mix(in srgb,var(--st-npc-s) 65%,transparent);border-radius:.68rem}
+.st-priv-banner{border-bottom:1px solid var(--st-warn-b);background:color-mix(in srgb,var(--st-warn-s) 70%,var(--surf));color:var(--txt)}
+.st-priv-banner.is-gm{border-bottom-color:var(--st-npc-b);background:color-mix(in srgb,var(--st-npc-s) 70%,var(--surf))}
+.sb-icon-btn.is-admin-on{color:var(--st-warn);border-color:var(--st-warn-b);background:var(--st-warn-s)}
+.st-sheet-readonly #mainMount input:disabled:not([data-ro-allow]),
+.st-sheet-readonly #mainMount textarea:disabled:not([data-ro-allow]),
+.st-sheet-readonly #mainMount select:disabled:not([data-ro-allow]),
+.st-sheet-readonly #hdrMount input:disabled:not([data-ro-allow]),
+.st-sheet-readonly #notesMount input:disabled:not([data-ro-allow]),
+.st-sheet-readonly #notesMount textarea:disabled:not([data-ro-allow]),
+.st-sheet-readonly #notesMount select:disabled:not([data-ro-allow]){opacity:1;cursor:default;-webkit-text-fill-color:currentColor}
+.st-sheet-readonly .rtf-box[contenteditable="false"]{cursor:default}
+.st-sheet-readonly [data-rtf-toolbar]{display:none!important}
+.st-sheet-readonly .st-ro-hide{display:none!important}

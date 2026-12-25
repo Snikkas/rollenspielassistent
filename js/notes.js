@@ -35,6 +35,7 @@ export const renderRtfToolbarHtml=(compact=true)=>{
   </div>`;
 };
 export function applyRtfCommand(cmd,val='',triggerEl=null){
+  if(CLOUD.viewingRemote) return;
   let rtf=document.activeElement?.closest?.('.rtf-box[contenteditable="true"]');
   if(!rtf&&triggerEl){
     const scope=triggerEl.closest('.rtf-wrap')||triggerEl.closest('div')?.parentElement;
@@ -148,6 +149,7 @@ export function ensureCampNotesStructure(){
 }
 
 export function syncPublicNotesAfterChange(activePage=null,deletedPageId=''){
+  if(CLOUD.viewingRemote) return;
   const campId=getCharCampaignId(S.charId);
   const pubPages=extractPublicPages(S.campaignNotes,'',stamp());
   upsertPublicNoteEntry(S.charId,{
@@ -258,21 +260,24 @@ export function renderCampNotes(){
   const campId=getCharCampaignId(S.charId);
   const campObj=getCampaigns().find(c=>c.id===campId);
   const hasCamp=Boolean(campId&&campId!=='default');
-  const canEdit=!CLOUD.viewingRemote||canManageChar(S.charId);
-  const privFolders=S.campNoteFolders.filter(f=>!f.isPublic);
-  const pubFolders=S.campNoteFolders.filter(f=>f.isPublic);
+  const canEdit=!CLOUD.viewingRemote;
+  const canSeePrivate=!CLOUD.viewingRemote||canManageChar(S.charId);
+  const allFolders=canSeePrivate?S.campNoteFolders:S.campNoteFolders.filter(f=>f&&f.isPublic);
+  const allPages=canSeePrivate?S.campaignNotes:S.campaignNotes.filter(n=>n&&n.isPublic);
+  const privFolders=canSeePrivate?allFolders.filter(f=>!f.isPublic):[];
+  const pubFolders=allFolders.filter(f=>f.isPublic);
   const orderedFolders=[...privFolders,...pubFolders];
   const orderedPages=[];
   orderedFolders.forEach(folder=>{
-    S.campaignNotes.filter(n=>n.folderId===folder.id).forEach(n=>orderedPages.push(n));
+    allPages.filter(n=>n.folderId===folder.id).forEach(n=>orderedPages.push(n));
   });
-  S.campaignNotes.forEach(n=>{if(!orderedPages.includes(n)) orderedPages.push(n);});
-  const activePage=orderedPages.find(n=>n.id===S.activeCampNoteId)||orderedPages[0];
+  allPages.forEach(n=>{if(!orderedPages.includes(n)) orderedPages.push(n);});
+  const activePage=orderedPages.find(n=>n.id===S.activeCampNoteId)||orderedPages[0]||null;
   if(activePage) S.activeCampNoteId=activePage.id;
   const curIdx=Math.max(0,orderedPages.indexOf(activePage));
-  const activeFolder=S.campNoteFolders.find(f=>f.id===activePage?.folderId)||S.campNoteFolders[0];
-  const pubCount=S.campaignNotes.filter(n=>n.isPublic).length;
-  const privCount=S.campaignNotes.length-pubCount;
+  const activeFolder=allFolders.find(f=>f.id===activePage?.folderId)||allFolders[0]||null;
+  const pubCount=allPages.filter(n=>n.isPublic).length;
+  const privCount=canSeePrivate?(allPages.length-pubCount):0;
 
   const renderFolderGroup=(groupFolders,isPubGroup)=>{
     const grpCount=isPubGroup?pubCount:privCount;
@@ -349,8 +354,7 @@ export function renderCampNotes(){
       </div>
     </div>`:''}
     <div data-scroll-key="cnotesToc" class="cn-sidebar-list p-2.5 space-y-3 min-w-0">
-      ${renderFolderGroup(privFolders,false)}
-      <div class="border-t bdr-line"></div>
+      ${privFolders.length?`${renderFolderGroup(privFolders,false)}<div class="border-t bdr-line"></div>`:''}
       ${renderFolderGroup(pubFolders,true)}
     </div>
   </aside>`:'';
@@ -366,11 +370,11 @@ export function renderCampNotes(){
           ${canEdit?`<button type="button" data-action="toggle-cn-public" data-id="${esc(activePage.id)}" data-tip="Wechselt die Seite zwischen dem Öffentlichen Ordner (in der Lobby geteilt) und dem Privaten Ordner" class="btn py-0.5 px-2.5 text-[11px] rounded-full ${activePage.isPublic?'btn-ok':''}">${icon(activePage.isPublic?'globe':'lock','w-3 h-3')}<span>${activePage.isPublic?'Öffentlich (Lobby)':'Privat'}</span></button>
           <select data-cn-folder-sel="${esc(activePage.id)}" data-tip="Seite in einen anderen Ordner / ein anderes Kapitel verschieben" class="inp py-0.5 px-2 text-[11px] font-semibold max-w-[180px] min-w-0">
             ${orderedFolders.map(f=>`<option value="${esc(f.id)}" ${activePage.folderId===f.id?'selected':''}>${f.isPublic?'[Ö] ':'[P] '}${esc(String(f.name||'').replace(/^(?:🔒|🌐)\s*/,''))}</option>`).join('')}
-          </select>`:`<span class="st-chip ${activePage.isPublic?'is-ok':''}">${icon(activePage.isPublic?'globe':'lock','w-3 h-3')}<span>${activePage.isPublic?'Öffentlich':'Privat'} • Ansicht</span></span>`}
+          </select>`:`<span class="st-chip ${activePage.isPublic?'is-ok':''}" data-tip="Schreibgeschützte Ansicht – Änderungen gesperrt">${icon(activePage.isPublic?'globe':'lock','w-3 h-3')}<span>${activePage.isPublic?'Öffentlich':'Privat'} • Nur Ansicht</span></span>`}
         </div>
         <div class="flex flex-wrap items-center gap-1.5 shrink-0">
           <span data-cn-ts="${esc(activePage.id)}" class="text-[10px] t-mut tabular">${activePage.updatedAt?`Geändert: ${esc(activePage.updatedAt)}`:'Noch nicht geändert'}</span>
-          ${canEdit&&S.campaignNotes.length>1?(CN.confirmDelId===activePage.id
+          ${canEdit&&allPages.length>1?(CN.confirmDelId===activePage.id
             ?`<span class="inline-flex items-center gap-1"><button type="button" data-action="confirm-del-cnpage" data-id="${esc(activePage.id)}" class="btn btn-err py-0.5 px-2 text-[10px] font-bold">Löschen? (2/2)</button><button type="button" data-action="cancel-del-cnpage" aria-label="Abbrechen" class="btn btn-ghost !py-0.5 !px-1">${icon('close','w-3 h-3')}</button></span>`
             :`<button type="button" data-action="ask-del-cnpage" data-id="${esc(activePage.id)}" aria-label="Diese Notizseite löschen" data-tip="Diese Notizseite löschen" class="btn btn-ghost !w-7 !h-7 !p-0 hover:text-[var(--st-danger)]">${icon('trash','w-3.5 h-3.5')}</button>`):''}
         </div>
@@ -381,7 +385,7 @@ export function renderCampNotes(){
       ${renderRtfToolbarHtml(true)}
     </div>`:''}
     <div contenteditable="${canEdit?'true':'false'}" id="cnEditorBox" data-scroll-key="cnotesEditor" data-cn-content="${esc(activePage.id)}" data-ph="Schreibe hier deine Notizen für „${esc(activePage.title||'diese Seite')}“..." class="cn-editor-box rtf-box px-3.5 sm:px-5 py-3.5 text-sm">${toRtfHtml(activePage.content)}</div>
-  </section>`:'';
+  </section>`:`<section class="cn-editor-pane min-w-0 flex items-center justify-center p-6 text-center text-xs t-mut"><div class="space-y-1.5">${icon('lock','w-5 h-5 mx-auto opacity-60')}<p>Keine öffentlichen Notizen auf diesem Bogen.</p></div></section>`;
 
   const stepperHtml=`<div class="inline-flex items-center gap-0.5 tabular shrink-0">
     <button type="button" data-action="prev-cn-page" ${curIdx<=0?'disabled':''} aria-label="Vorherige Seite" data-tip="Vorherige Seite" class="st-win-btn">${icon('chevronLeft','w-3.5 h-3.5')}</button>
@@ -407,6 +411,7 @@ export function renderCampNotes(){
       </div>
     </div>`;
     if(snap) restoreScrollState(mount,snap);
+    hooks.applySheetReadOnlyLock?.();
     return;
   }
 
@@ -444,6 +449,7 @@ export function renderCampNotes(){
     ${renderWinResizeHandles('cnotes')}
   </div>`;
   if(snap) restoreScrollState(mount,snap);
+  hooks.applySheetReadOnlyLock?.();
 }
 
 export function getCaretRangeAtPoint(x,y){

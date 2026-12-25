@@ -99,6 +99,19 @@ function prependChronicleLogIfNew(sheet, text, ts){
   if(sheet.chronicleLog.length>300) sheet.chronicleLog.length=300;
   return true;
 }
+export function getSheetAuthPayload(){
+  const actorUser=String(CLOUD.currentUser||(CLOUD.isAdmin?'Admin':'')).trim();
+  const isAdmin=Boolean(CLOUD.isAdmin);
+  const adminHash=isAdmin?String(CLOUD.registry?.adminHash||''):'';
+  return { actorUser, isAdmin, adminHash };
+}
+export function getSheetAuthHeaders(extra={}){
+  const { actorUser, isAdmin, adminHash }=getSheetAuthPayload();
+  const h={ Accept:'application/json', ...extra };
+  if(actorUser) h['X-Actor-User']=actorUser;
+  if(isAdmin&&adminHash) h['X-Admin-Hash']=adminHash;
+  return h;
+}
 export async function refreshOpenSheetLiveState(force=false){
   if(openSheetLiveRefreshInFlight) return false;
   if(!isOpenSheetMatching(S?.charId)) return false;
@@ -106,7 +119,7 @@ export async function refreshOpenSheetLiveState(force=false){
   const cid=String(S.charId||'').trim();
   openSheetLiveRefreshInFlight=true;
   try{
-    const res=await fetchJsonNoStore(`${getCloudEndpoint()}?id=${encodeURIComponent(cid)}`);
+    const res=await fetchJsonNoStore(`${getCloudEndpoint()}?id=${encodeURIComponent(cid)}`,{headers:getSheetAuthHeaders()});
     if(!res.ok) return false;
     const data=await res.json().catch(()=>null);
     if(!data||typeof data!=='object'||data.error) return false;
@@ -384,7 +397,7 @@ export function syncSheetPresenceLifecycle(){
       if(activeSheetPresCharId) updateSheetPresenceDOM();
     },10000);
   }
-  hooks.syncSheetRoom?.(cid, !CLOUD.viewingRemote);
+  hooks.syncSheetRoom?.(cid, !CLOUD.viewingRemote && canWriteCurrentSheetToCloud());
   updateSheetPresenceDOM();
 }
 const TRASH_OVERRIDE_TTL_MS=25000;
@@ -1765,7 +1778,7 @@ export async function syncCloudRegistry(push=false){
       CLOUD.registry.users=cleanPushUsers;
       ensureAllRegistryUsers();
       CLOUD.registry.campaigns=normalizeCampaigns(localSnap?localSnap.campaigns:CLOUD.registry.campaigns);
-      const payload={charId:REGISTRY_ID,profile:{name:'__REGISTRY__'},registry:CLOUD.registry,_summary:{updatedAt:stamp()}};
+      const payload={charId:REGISTRY_ID,profile:{name:'__REGISTRY__'},registry:CLOUD.registry,_summary:{updatedAt:stamp()},_reqAuth:getSheetAuthPayload()};
       await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       lastRegistryPushMs=Date.now();
       saveRegistryLocal();
@@ -1944,7 +1957,7 @@ export async function renameUserAccount(oldName,newName){
   for(const cid of ownedCharIds){
     if(!cid||cid===REGISTRY_ID||cid===LIBRARY_ID||cid===PATCHNOTES_ID||cid===FEEDBACK_ID||cid===ICON_STORE_ID) continue;
     try{
-      const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(cid)}`,{headers:{'Accept':'application/json'}});
+      const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(cid)}`,{headers:getSheetAuthHeaders()});
       if(!res.ok) continue;
       const data=await res.json();
       if(!data||data.error) continue;
@@ -1953,6 +1966,7 @@ export async function renameUserAccount(oldName,newName){
         if(!data._summary||typeof data._summary!=='object') data._summary={};
         data._summary.owner=cleanNew;
         if(CLOUD.isAdmin) data._AdminOverride=true;
+        data._reqAuth=getSheetAuthPayload();
         await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       }
     }catch(e){warnCatch('Charakter umbenennen',e);}
@@ -2279,7 +2293,7 @@ export async function duplicateCharacterSheet(charId){
     let srcData=null;
     if(UI.sheetLoaded&&S.charId===charId&&!CLOUD.viewingRemote){srcData=clone(S);}
     else{
-      const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(charId)}`,{headers:{'Accept':'application/json'}});
+      const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(charId)}`,{headers:getSheetAuthHeaders()});
       if(res.ok) srcData=await res.json();
     }
     if(!srcData||srcData.error){toast('⚠️ Charakterdaten für Kopie konnten nicht geladen werden.');return;}
@@ -2307,6 +2321,7 @@ export async function duplicateCharacterSheet(charId){
     CLOUD.registry.charCampaigns[newId]='default';
     if(!isEnemy) markCharPrivate(newId);
     await syncCloudRegistry(true);
+    srcData._reqAuth=getSheetAuthPayload();
     await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(srcData)});
     await fetchLobbyList(true);
     toast(isEnemy?`📋 Vorlagen-Kopie „${srcData.profile.name}“ angelegt!`:`📋 Kopie „${srcData.profile.name}“ unter „Ohne Kampagne / Allgemein“ angelegt!`);
@@ -2689,6 +2704,7 @@ function buildSheetExtraBarsLive(sheet, M){
   return out;
 }
 export function broadcastSheetResources(sheet=S, { force=false, appendedWounds=null }={}){
+  if(sheet===S&&CLOUD.viewingRemote) return;
   const cid=String(sheet?.charId||'').trim();
   if(!cid||!sheet?.secondary) return;
   const M=calcActiveMods(sheet);
@@ -2819,13 +2835,14 @@ export function buildCloudPushSnapshot(opts={}){
     liSelf.activeStatuses=activeStatuses;
   }
   const effLiveRev=Math.max(toInt(S._liveRev,0),lastOpenSheetLiveCharId===S.charId?lastOpenSheetLiveRev:0);
-  const payload={...S,_liveRev:effLiveRev,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):undefined,cloudAutoSync:true,campaignId:S.campaignId,_AdminOverride:CLOUD.isAdmin,_summary:{owner:S.owner||'',campaignId:S.campaignId,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):null,lpMax,mlpMax,lpRegen,mlpRegen,apMax,mapMax,activeStatuses,ini:getIniTot(M),publicNote:pubNoteContent,publicPages:pubPages,liveRev:effLiveRev,updatedAt:nowTs}};
+  const payload={...S,_liveRev:effLiveRev,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):undefined,cloudAutoSync:true,campaignId:S.campaignId,_AdminOverride:CLOUD.isAdmin,_reqAuth:getSheetAuthPayload(),_summary:{owner:S.owner||'',campaignId:S.campaignId,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):null,lpMax,mlpMax,lpRegen,mlpRegen,apMax,mapMax,activeStatuses,ini:getIniTot(M),publicNote:pubNoteContent,publicPages:pubPages,liveRev:effLiveRev,updatedAt:nowTs}};
   const bodyJson=JSON.stringify(payload);
   const byteSize=(typeof Blob!=='undefined')?new Blob([bodyJson]).size:(bodyJson.length*2);
   return {blocked:false,charId:S.charId,charName:S.profile.name||(isEnemy?'NSC':'Charakter'),metaSig,needRegistryPush,bodyJson,byteSize};
 }
 let _quickStatusPushTimer=null;
 export function broadcastSheetStatuses(sheet=S){
+  if(sheet===S&&CLOUD.viewingRemote) return;
   const cid=String(sheet?.charId||'').trim();
   if(!cid) return;
   const activeStatuses=getSheetActiveStatuses(sheet);
@@ -3019,7 +3036,7 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
       await flushBeforeCharacterSwitch();
     }
     const url=`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`;
-    const res=await fetch(url,{headers:{'Accept':'application/json'}});
+    const res=await fetch(url,{headers:getSheetAuthHeaders()});
     const data=await res.json();
     if(!res.ok||data.error){if(!autoFallbackView)toast(`⚠️ ${data.error||'Charakter konnte nicht geladen werden.'}`);return;}
     const isEnemy=Boolean(data.sheetType==='enemy'||data._summary?.sheetType==='enemy'||isEnemySheet(id));
@@ -3042,12 +3059,12 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
     const charCampId=getCharCampaignId(id);
     const isCampGM=charCampId&&charCampId!=='default'&&canManageCampaign(charCampId,CLOUD.currentUser);
     const isOwner=Boolean(owner&&CLOUD.currentUser&&owner.toLowerCase()===CLOUD.currentUser.toLowerCase());
-    const allowedToEdit=isEnemy?canManageEnemySheet({...data,id,charId:id}):Boolean(CLOUD.isAdmin||isOwner||isCampGM||!owner);
-    if(!asViewOnly&&autoFallbackView&&!allowedToEdit){
+    const allowedToEdit=isEnemy?canManageEnemySheet({...data,id,charId:id}):Boolean(CLOUD.isAdmin||isOwner||isCampGM||(!owner&&CLOUD.currentUser));
+    if(!asViewOnly&&!allowedToEdit){
       asViewOnly=true;
     }
     if(asViewOnly){
-      CLOUD.viewingRemote=true; CLOUD.remoteCharId=id;
+      CLOUD.viewingRemote=true; CLOUD.remoteCharId=id; UI.layoutEditMode=false;
       mergeLoaded(data);
       const loadedRev=Math.max(toInt(data._liveRev,0),toInt(data._summary?.liveRev,0));
       S._liveRev=loadedRev;
@@ -3143,7 +3160,7 @@ export async function fetchForeignCharacterSheet(charId,{force=false,silent=true
   const req=(async()=>{
     try{
       const url=`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`;
-      const res=await fetch(url,{headers:{'Accept':'application/json'}});
+      const res=await fetch(url,{headers:getSheetAuthHeaders()});
       const data=await res.json().catch(()=>({}));
       if(!res.ok||!data||data.error){
         const msg=data?.error||'NSC-Bogen konnte nicht geladen werden.';
@@ -3496,7 +3513,7 @@ export async function updateCloudCharacterMeta(id,mutatorFn,successMsg){
   if(UI.inLobby){hooks.renderHeader?.();hooks.renderMain?.();}
   try{
     const url=`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`;
-    const res=await fetch(url,{headers:{'Accept':'application/json'}});
+    const res=await fetch(url,{headers:getSheetAuthHeaders()});
     if(res.ok){
       const data=await res.json();
       if(data&&!data.error){
@@ -3525,6 +3542,7 @@ export async function updateCloudCharacterMeta(id,mutatorFn,successMsg){
           pages:pPages
         });
         if(CLOUD.isAdmin) data._AdminOverride=true;
+        data._reqAuth=getSheetAuthPayload();
         await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       }
     }
@@ -3548,7 +3566,11 @@ export async function fetchTrashedCharacters(silent=false){
   CLOUD.trashedError='';
   if(!silent && UI.modal==='adminPanel') hooks.renderModal?.();
   try{
-    const res=await fetchJsonNoStore(`${getCloudEndpoint()}?trashed=1`);
+    const res=await fetchJsonNoStore(getCloudEndpoint(),{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ action:'listTrash', ...getSheetAuthPayload() })
+    });
     if(!res.ok) throw new Error(`HTTP ${res.status}`);
     const data=await res.json();
     pruneTrashOverrides();
@@ -3847,7 +3869,7 @@ export async function updateEnemyMetaCloud(charId,mutatorFn,successMsg=''){
   if(successMsg) toast(successMsg);
   try{
     await syncCloudRegistry(true);
-    const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`,{headers:{'Accept':'application/json'}});
+    const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`,{headers:getSheetAuthHeaders()});
     if(res.ok){
       const data=await res.json().catch(()=>null);
       if(data&&!data.error){
@@ -3859,6 +3881,7 @@ export async function updateEnemyMetaCloud(charId,mutatorFn,successMsg=''){
         data._summary.campaignId=effEnemyCamp;
         data._summary.enemyMeta=clone(norm);
         if(CLOUD.isAdmin) data._AdminOverride=true;
+        data._reqAuth=getSheetAuthPayload();
         await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       }
     }
@@ -4140,7 +4163,7 @@ export async function cloneEnemyToCampaign(srcCharId,campId=''){
     let srcData=null;
     if(UI.sheetLoaded&&S.charId===srcCharId&&!CLOUD.viewingRemote){srcData=clone(S);}
     else{
-      const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(srcCharId)}`,{headers:{'Accept':'application/json'}});
+      const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(srcCharId)}`,{headers:getSheetAuthHeaders()});
       if(res.ok) srcData=await res.json();
     }
     if(!srcData||srcData.error){toast('⚠️ Vorlage konnte nicht geladen werden.');return null;}
@@ -4182,6 +4205,7 @@ export async function cloneEnemyToCampaign(srcCharId,campId=''){
     if(!CLOUD.registry.enemyMeta||typeof CLOUD.registry.enemyMeta!=='object') CLOUD.registry.enemyMeta={};
     CLOUD.registry.enemyMeta[newId]=clone(newMeta);
     await syncCloudRegistry(true);
+    srcData._reqAuth=getSheetAuthPayload();
     await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(srcData)});
     publishLiveEnemyMeta(newId,newMeta,{name:nextName});
     await fetchLobbyList(true);
@@ -4393,7 +4417,8 @@ export async function publishPackToCloudLibrary(pack){
       charId:LIBRARY_ID,
       profile:{name:'__POWER_LIBRARY__'},
       packs:currentPacks,
-      _summary:{updatedAt:stamp()}
+      _summary:{updatedAt:stamp()},
+      _reqAuth:getSheetAuthPayload()
     };
     const postRes=await fetch(getCloudEndpoint(),{
       method:'POST',
@@ -4443,7 +4468,8 @@ export async function deletePackFromCloudLibrary(packId){
       charId:LIBRARY_ID,
       profile:{name:'__POWER_LIBRARY__'},
       packs:nextPacks,
-      _summary:{updatedAt:stamp()}
+      _summary:{updatedAt:stamp()},
+      _reqAuth:getSheetAuthPayload()
     };
     const postRes=await fetch(getCloudEndpoint(),{
       method:'POST',
@@ -4609,6 +4635,7 @@ export async function savePatchnotesToServer(nextEntries,successMsg){
       charId:PATCHNOTES_ID,
       profile:{name:'__PATCHNOTES__'},
       _AdminOverride:true,
+      _reqAuth:getSheetAuthPayload(),
       entries:cleaned,
       _summary:{updatedAt:stamp()}
     };
@@ -4824,7 +4851,7 @@ export async function saveFeedbackStore(mutatorFn, successMsg=''){
   }
   store=normalizeFeedbackStore(store);
   try{
-    const payload={ charId: FEEDBACK_ID, profile:{ name:'__FEEDBACK__' }, _AdminOverride: true, feedback: store, _summary:{ updatedAt: stamp() } };
+    const payload={ charId: FEEDBACK_ID, profile:{ name:'__FEEDBACK__' }, _AdminOverride: true, _reqAuth: getSheetAuthPayload(), feedback: store, _summary:{ updatedAt: stamp() } };
     const postRes=await fetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
@@ -4956,6 +4983,7 @@ export async function saveCustomIconsToServer(nextIcons, successMsg = ''){
       charId: ICON_STORE_ID,
       profile: { name: '__CUSTOM_ICONS__' },
       _AdminOverride: true,
+      _reqAuth: getSheetAuthPayload(),
       icons: cleaned,
       _summary: { updatedAt: stamp() }
     };
@@ -5128,6 +5156,7 @@ export async function saveTokenMarkersToServer(nextItems, successMsg = ''){
       charId: TOKEN_MARKERS_STORE_ID,
       profile: { name: '__TOKEN_MARKERS__' },
       _AdminOverride: true,
+      _reqAuth: getSheetAuthPayload(),
       defaultsSeeded: true,
       items: cleaned,
       _summary: { updatedAt: stamp() }

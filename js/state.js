@@ -3777,9 +3777,8 @@ export function shouldHideOpponentDetails(charOrId,campId=''){
 export const canManageChar=id=>{
   if(isEnemySheet(id)) return canManageEnemySheet(id);
   if(CLOUD.isAdmin) return true;
-  if(!CLOUD.viewingRemote&&id===S.charId) return true;
   const own=getCharOwner(id);
-  if(!own) return true;
+  if(!own) return !CLOUD.viewingRemote;
   if(CLOUD.currentUser&&own.toLowerCase()===CLOUD.currentUser.toLowerCase()) return true;
   const charCampId=getCharCampaignId(id);
   return Boolean(charCampId&&charCampId!=='default'&&canManageCampaign(charCampId,CLOUD.currentUser));

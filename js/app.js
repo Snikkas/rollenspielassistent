@@ -128,6 +128,69 @@ let dragMouseY=null, dragScrollRaf=null;
     TOKEN_MARKERS.defaultsSeeded=false;
   }
 }
+const RO_SEARCH_SEL = '[data-ro-allow], #inpPwSearch, #inpSkSearch, #inpInvSearch, #inpChronSearch, [data-pw-search], [data-sk-search], [data-inv-search], [data-chron-search], input[type="search"]';
+const READONLY_SHEET_ACTIONS = new Set([
+  // Navigation & Shell
+  'switch-tab', 'toggle-mobile-nav', 'close-mobile-nav', 'toggle-mobile-hdr', 'toggle-sidebar',
+  'open-home', 'open-lobby', 'sidebar-open-campaign', 'sidebar-open-npc-lib', 'sidebar-new-campaign',
+  'open-account-stats', 'open-info', 'open-settings', 'toggle-dark', 'open-admin-panel',
+  'open-user-profile', 'user-logout', 'open-sheet-ctx-menu', 'open-notifs', 'open-feedback',
+  'toggle-sheet-presence', 'open-lobby-ctx-menu', 'open-enemy-banner-menu',
+  // View-Banner & Teilen
+  'cloud-reload-view', 'cloud-adopt-copy', 'cloud-exit-view', 'cloud-edit-char', 'cloud-view-char', 'copy-char-link',
+  // Dock & Werkzeuge
+  'toggle-dice', 'toggle-livedice', 'toggle-cnotes', 'toggle-ini', 'dock-select-tab',
+  'toggle-studio-dock', 'close-studio-dock', 'dock-undock', 'dock-redock', 'win-maximize',
+  'win-float', 'win-reset', 'close-cnotes', 'toggle-cn-toc', 'sel-cn-page', 'prev-cn-page',
+  'next-cn-page', 'toggle-cnfolder-collapse',
+  // Reines Auf-/Zuklappen, Filtern, Springen, Export & Bild-Vorschau
+  'toggle-status-sec', 'toggle-status-ext', 'toggle-t1-sec', 'toggle-attr-pair',
+  'toggle-inv-edit-exp', 'toggle-inv-inspect', 'wg-toggle-collapse', 'toggle-dash-grp-row',
+  'jump-to-power', 'jump-to-skill', 'toggle-pw-show-all-forms', 'rest-act-filter-toggle',
+  'toggle-pw-collapse', 'toggle-sec-collapse', 'toggle-sksec-collapse', 'toggle-sk-mob-exp',
+  'toggle-chrsec-collapse', 'toggle-tr-grp', 'toggle-all-tr-grp', 'toggle-eqsec-collapse',
+  'toggle-eqitem-collapse', 'toggle-invsec-collapse', 'toggle-t5-sec', 'toggle-t5-bio',
+  'toggle-pw-filter', 'toggle-pw-filter-mode', 'toggle-pw-filter-linked', 'toggle-pw-filter-opt',
+  'toggle-pw-dd', 'pw-filter-type', 'pw-filter-art', 'pw-filter-sub', 'pw-filter-tier',
+  'pw-filter-tag', 'pw-filter-reset', 'pw-filter-toggle', 'sk-filter-attr', 'sk-filter-reset',
+  'chron-filter', 'pick-avatar', 'pick-bio-img', 'pick-item-img',
+  'open-pw-text-export', 'export-json', 'copy-pw-text-export', 'download-pw-text-export',
+  'close-modal', 'close-modal-bg'
+]);
+function isSheetReadOnlyNow(){
+  return Boolean(CLOUD.viewingRemote && UI.sheetLoaded && !UI.inLobby && !UI.inHome && !UI.mapOpen);
+}
+function isInsideSheetSurface(el){
+  return Boolean(el && el.closest && el.closest('#mainMount, #hdrMount, #notesMount'));
+}
+function isRoAllowedControl(el){
+  if(!el || !el.matches) return false;
+  return el.matches(RO_SEARCH_SEL);
+}
+function applySheetReadOnlyLock(){
+  const ro = isSheetReadOnlyNow();
+  if(typeof document === 'undefined') return;
+  document.body.classList.toggle('st-sheet-readonly', ro);
+  if(!ro) return;
+  ['hdrMount', 'mainMount', 'notesMount'].forEach(id => {
+    const root = $(id);
+    if(!root) return;
+    root.querySelectorAll('input, textarea, select').forEach(ctrl => {
+      if(isRoAllowedControl(ctrl)) return;
+      ctrl.disabled = true;
+      if(ctrl.tagName === 'INPUT' || ctrl.tagName === 'TEXTAREA') ctrl.readOnly = true;
+    });
+    root.querySelectorAll('[contenteditable="true"]').forEach(ce => {
+      ce.setAttribute('contenteditable', 'false');
+    });
+    root.querySelectorAll('[draggable="true"]').forEach(dr => {
+      dr.setAttribute('draggable', 'false');
+    });
+    root.querySelectorAll('[data-rtf-toolbar]').forEach(tb => {
+      tb.hidden = true;
+    });
+  });
+}
 function renderMain(){
   if(UI.mapOpen) return;
   const mainEl=$('mainMount');
@@ -143,6 +206,7 @@ function renderMain(){
   if(UI.inHome&&!UI.sheetLoaded){
     mainEl.innerHTML=renderHomeHtml();
     mainEl.dataset.lastViewKey=viewKey;
+    applySheetReadOnlyLock();
     if(snap) restoreScrollState(mainEl,snap);
     if(sameView) requestAnimationFrame(()=>{mainEl.style.minHeight=prevMinH;});
     return;
@@ -150,6 +214,7 @@ function renderMain(){
   if(UI.inLobby&&!UI.sheetLoaded){
     mainEl.innerHTML=tplLobbyScreen();
     mainEl.dataset.lastViewKey=viewKey;
+    applySheetReadOnlyLock();
     if(snap) restoreScrollState(mainEl,snap);
     if(sameView) requestAnimationFrame(()=>{mainEl.style.minHeight=prevMinH;});
     return;
@@ -158,6 +223,7 @@ function renderMain(){
   mainEl.dataset.lastViewKey=viewKey;
   if(S.activeTab==='powers'||S.activeTab==='equipment') autoSizeAllTextareas();
   if(S.activeTab==='powers') requestAnimationFrame(()=>syncDynamicTrackRows('powers'));
+  applySheetReadOnlyLock();
   if(snap) restoreScrollState(mainEl,snap);
   if(sameView){
     requestAnimationFrame(()=>{
@@ -449,6 +515,18 @@ document.addEventListener('click',async e=>{
     e.preventDefault();
   }
   const btn=el, act=el.dataset.action; if(act==='close-modal-bg'&&e.target!==el) return;
+  if(isSheetReadOnlyNow()){
+    if(isInsideSheetSurface(el)&&!READONLY_SHEET_ACTIONS.has(act)){
+      e.preventDefault();
+      toast('🔒 Nur Ansicht – Änderungen sind auf diesem Charakterbogen gesperrt.');
+      return;
+    }
+    if(act==='open-forms-modal'||act==='open-rest-assist'||act==='open-cust-st-editor'||act==='open-cust-st-templates'||act==='open-status-add-menu'||act==='toggle-layout-edit'){
+      e.preventDefault();
+      toast('🔒 Nur Ansicht – Änderungen sind auf diesem Charakterbogen gesperrt.');
+      return;
+    }
+  }
   if(act==='fb-set-backlog-user'){if(!CLOUD.isAdmin)return;FEEDBACK.backlogUser=btn.dataset.user||'all';renderModal();return;}
   if(act==='dock-select-tab'){ openDockTool(btn.dataset.tab||'dice'); return; }
   if(act==='toggle-studio-dock'){ toggleStudioDock(); return; }
@@ -5828,7 +5906,7 @@ document.addEventListener('click',async e=>{
       renderAll(false); fetchLobbyList(true);
       break;
     case 'open-account-stats':
-    case 'open-settings': closeMobileNav(); S.appearance.editScope=(UI.inLobby||UI.inHome)?'lobby':S.activeTab; UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
+    case 'open-settings': closeMobileNav(); S.appearance.editScope=(UI.inLobby||UI.inHome||CLOUD.viewingRemote)?'lobby':S.activeTab; UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
     case 'create-home-char': {
       const nm=($('inpHomeCharName')?.value||'').trim();
       const anc=($('inpHomeCharAnc')?.value||'').trim();
@@ -6052,6 +6130,7 @@ document.addEventListener('click',async e=>{
     case 'cloud-del-yes': deleteCloudCharacter(el.dataset.id); break;
     case 'cloud-reload-view': if(CLOUD.remoteCharId) loadCloudCharacter(CLOUD.remoteCharId,true); break;
     case 'cloud-adopt-copy': {
+      if(isEnemySheet(S)&&!canManageEnemySheet(S)){ toast('🔒 Dieser NSC-Bogen darf nicht kopiert werden.'); break; }
       CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; exitLobbyNeutralDice();
       S.charId=uid(); S.owner=CLOUD.currentUser||''; S.cloudAutoSync=true;
       if(isEnemySheet(S)){
@@ -7372,6 +7451,11 @@ document.addEventListener('click',async e=>{
 document.addEventListener('focusin',e=>{if(e.target.dataset?.cres==='name') e.target.dataset.prevCres=cresName();if(e.target.dataset?.exsec?.endsWith(':name')){const id=e.target.dataset.exsec.split(':')[0],ex=(S.extraSecList||[]).find(x=>x.id===id);if(ex)e.target.dataset.prevExName=getExtraSecName(ex);}if(e.target.dataset?.sk?.endsWith(':name')){const id=e.target.dataset.sk.split(':')[0],sk=S.skills.find(x=>x.id===id);if(sk)e.target.dataset.prevSkName=String(sk.name||'').trim();}if(e.target.dataset?.pwf?.endsWith(':name')){const [kind,id]=e.target.dataset.pwf.split(':'),it=findPwItem(kind,id);if(it)e.target.dataset.prevName=String(it.name||'');}});
 
 document.addEventListener('input',e=>{
+  if(isSheetReadOnlyNow()&&isInsideSheetSurface(e.target)&&!isRoAllowedControl(e.target)){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return;
+  }
   if(handleWgGridSliderInput(e.target)) return;
   if(e.target?.dataset?.restAssistLimit&&UI.restAssist){
     UI.restAssist.limit=Math.max(0,Math.min(50,toInt(e.target.value,0)));
@@ -8629,6 +8713,11 @@ $('fileTokenMarker')?.addEventListener('change',e=>{
   e.target.value='';
 });
 document.addEventListener('change',e=>{
+  if(isSheetReadOnlyNow()&&isInsideSheetSurface(e.target)&&!isRoAllowedControl(e.target)){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return;
+  }
   if(e.target?.dataset?.restAssistLimit&&UI.restAssist){
     UI.restAssist.limit=Math.max(0,Math.min(50,toInt(e.target.value,0)));
     renderModal();
@@ -10076,6 +10165,10 @@ document.addEventListener('wheel',ev=>{
 },{passive:false});
 
 document.addEventListener('dragstart',e=>{
+  if(isSheetReadOnlyNow()&&isInsideSheetSurface(e.target)){
+    e.preventDefault();
+    return;
+  }
   dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope=''; dragStatusKey=null; dragToken='';
   const stTile=e.target.closest?.('[data-drag-status]');
   if(stTile&&!CLOUD.viewingRemote){
@@ -10552,6 +10645,11 @@ document.addEventListener('dragleave',e=>{
   ['[data-sk-row]','[data-chr-pw]','[data-drop-cnpage]'].forEach(sel=>{const x=e.target.closest?.(sel);if(x)x.classList.remove('sk-drop-over');});
 });
 document.addEventListener('drop',e=>{
+  if(isSheetReadOnlyNow()&&isInsideSheetSurface(e.target)){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return;
+  }
   if(dragStatusKey){
     const srcKey=dragStatusKey;
     dragStatusKey=null;
@@ -11243,6 +11341,12 @@ document.addEventListener('paste',e=>{
 });
 
 document.addEventListener('keydown',e=>{
+  if(isSheetReadOnlyNow()&&e.key!=='Escape'&&isInsideSheetSurface(e.target)&&!isRoAllowedControl(e.target)){
+    if(e.target?.isContentEditable||e.target?.tagName==='INPUT'||e.target?.tagName==='TEXTAREA'||e.target?.tagName==='SELECT'){
+      e.preventDefault();
+      return;
+    }
+  }
   if(e.target?.dataset?.dashGrpTitle){
     const gid=String(e.target.dataset.dashGrpTitle||'').trim();
     if(e.key==='Enter'){
@@ -11731,6 +11835,7 @@ document.addEventListener('focusout',e=>{
 });
 
 registerHooks({
+  applySheetReadOnlyLock,
   hideTooltip,
   renderMain,
   updateLobbyLiveDiceDOM,

@@ -4,7 +4,7 @@ export function corsHeaders(methods) {
   return {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": methods,
-    "Access-Control-Allow-Headers": "Content-Type, Accept"
+    "Access-Control-Allow-Headers": "Content-Type, Accept, X-Actor-User, X-Admin-Hash"
   };
 }
 

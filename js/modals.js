@@ -760,7 +760,13 @@ export function renderHeader(){
   const sheetDotCls=(notifCnt>0||hasSyncAlert)
     ?'bg-rose-500 ring-2 ring-slate-950/80'
     :(iniSt.active?'bg-amber-400':'hidden');
-  const viewBanner=CLOUD.viewingRemote?`<div class="st-view-banner px-2.5 sm:px-5 lg:px-8 py-1.5 text-xs"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-1.5 sm:gap-2"><div class="font-bold flex items-center gap-1.5 min-w-0 flex-1"><span class="shrink-0">${icon('eye','w-3.5 h-3.5')}</span><span class="truncate">Ansicht: <strong>${esc(S.profile.name||'Unbenannt')}</strong> (St. ${P.lvl})</span></div><div class="flex items-center gap-1 sm:gap-1.5 shrink-0"><button type="button" data-action="cloud-reload-view" aria-label="Ansicht aktualisieren" data-tip="Ansicht vom Server aktualisieren" class="btn py-1 px-2 text-xs">${icon('refresh','w-3.5 h-3.5')}<span class="hidden sm:inline"> Aktualisieren</span></button><button type="button" data-action="cloud-adopt-copy" data-tip="Übernimmt diesen Charakter als neuen eigenen Bogen in deinen lokalen Speicher" class="btn btn-ok py-1 px-2 text-xs">${icon('copy','w-3.5 h-3.5')}<span class="hidden min-[380px]:inline"> Kopie</span><span class="hidden sm:inline"> übernehmen</span></button><a href="?lobby=1" data-action="cloud-exit-view" class="btn btn-pri py-1 px-2 sm:px-3 text-xs">${icon('chevronLeft','w-3.5 h-3.5')}<span class="hidden min-[360px]:inline"> Lobby</span></a></div></div></div>`:'';
+  const sheetOwnerName=getCharOwner(S.charId)||String(S.owner||'').trim();
+  const isOwnSheet=Boolean(sheetOwnerName&&CLOUD.currentUser&&sheetOwnerName.toLowerCase()===CLOUD.currentUser.toLowerCase());
+  const canEditCurrentSheet=canManageChar(S.charId);
+  const canAdoptCurrentSheet=!sheetIsEnemy||canManageEnemySheet(S.charId);
+  const isForeignPrivileged=!CLOUD.viewingRemote&&!sheetIsEnemy&&Boolean(sheetOwnerName)&&!isOwnSheet&&canEditCurrentSheet;
+  const viewBanner=CLOUD.viewingRemote?`<div class="st-view-banner px-2.5 sm:px-5 lg:px-8 py-1.5 text-xs"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-1.5 sm:gap-2"><div class="font-bold flex items-center gap-1.5 min-w-0 flex-1" data-tip="Fremder Charakterbogen im reinen Ansichtsmodus – alle Änderungen sind gesperrt (nur Besitzer, Kampagnen-SL oder Admin können bearbeiten)."><span class="shrink-0">${icon('lock','w-3.5 h-3.5')}</span><span class="truncate">Nur Ansicht: <strong>${esc(S.profile.name||'Unbenannt')}</strong> (St. ${P.lvl}) · Schreibgeschützt</span>${sheetOwnerName?`<span class="hidden md:inline-flex st-chip !py-0 !px-1.5 text-[10px]">von ${esc(sheetOwnerName)}</span>`:''}</div><div class="flex items-center gap-1 sm:gap-1.5 shrink-0">${canEditCurrentSheet?`<button type="button" data-action="cloud-edit-char" data-id="${esc(S.charId)}" data-tip="${CLOUD.isAdmin&&!isOwnSheet?'Fremden Bogen mit Admin-Rechten bearbeiten':(!isOwnSheet?'Fremden Bogen als Spielleitung bearbeiten':'Eigenen Charakterbogen zum Bearbeiten öffnen')}" class="btn btn-pri py-1 px-2 text-xs">${icon('edit','w-3.5 h-3.5')}<span>Bearbeiten</span>${!isOwnSheet?`<span class="${CLOUD.isAdmin?'st-badge-admin':'st-badge-gm'} !py-0 !px-1.5 !text-[9px]">${CLOUD.isAdmin?'Admin':'SL'}</span>`:''}</button>`:''}<button type="button" data-action="cloud-reload-view" aria-label="Ansicht aktualisieren" data-tip="Ansicht vom Server aktualisieren" class="btn py-1 px-2 text-xs">${icon('refresh','w-3.5 h-3.5')}<span class="hidden sm:inline"> Aktualisieren</span></button>${canAdoptCurrentSheet?`<button type="button" data-action="cloud-adopt-copy" data-tip="Übernimmt diesen Charakter als neuen eigenen Bogen in deinen lokalen Speicher" class="btn btn-ok py-1 px-2 text-xs">${icon('copy','w-3.5 h-3.5')}<span class="hidden min-[380px]:inline"> Kopie</span><span class="hidden sm:inline"> übernehmen</span></button>`:''}<a href="?lobby=1" data-action="cloud-exit-view" data-tip="Zurück zur Lobby" class="btn btn-pri py-1 px-2 sm:px-3 text-xs">${icon('chevronLeft','w-3.5 h-3.5')}<span class="hidden min-[360px]:inline"> Lobby</span></a></div></div></div>`:'';
+  const privEditBanner=isForeignPrivileged?`<div class="st-priv-banner${CLOUD.isAdmin?'':' is-gm'} px-2.5 sm:px-5 lg:px-8 py-1 text-xs"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-1.5 min-w-0" data-tip="Du bearbeitest diesen fremden Charakterbogen mit ${CLOUD.isAdmin?'Admin':'Spielleiter'}-Rechten."><span class="${CLOUD.isAdmin?'st-badge-admin':'st-badge-gm'}">${icon(CLOUD.isAdmin?'crown':'shield','w-3 h-3')}<span>${CLOUD.isAdmin?'Admin-Bearbeitung':'Spielleiter-Bearbeitung'}</span></span><span class="truncate">Bogen von <strong>${esc(sheetOwnerName)}</strong></span></div><button type="button" data-action="cloud-view-char" data-id="${esc(S.charId)}" data-tip="In den schreibgeschützten Ansichtsmodus wechseln" class="btn btn-ghost !py-0.5 !px-2 text-[11px]">${icon('eye','w-3 h-3')}<span>Zur Ansicht</span></button></div></div>`:'';
   const enemyBanner=sheetIsEnemy?(()=>{
     const em=getEnemyMeta(S.charId);
     const allCamps=getCampaigns();
@@ -784,6 +790,7 @@ export function renderHeader(){
     return `<div class="${stMeta.cls} px-2.5 sm:px-5 lg:px-8 py-1.5 text-xs" style="${barStyle}"><div class="max-w-[1600px] mx-auto flex items-center justify-between gap-2 min-w-0">
       <div class="flex items-center flex-wrap gap-1.5 min-w-0 flex-1">
         <span class="st-badge-npc shrink-0">${em.isEnemy?'<span class="st-stance-dot"></span>':icon('notes','w-3 h-3')}<span>${em.isEnemy?`${esc(stMeta.shortLabel)}`:'Vorlage'}<span class="hidden sm:inline">${em.isEnemy?'-Bogen':''}</span></span></span>
+        <span class="st-badge-gm shrink-0" data-tip="NSC-Bogen – nur für Spielleitung &amp; Admin einsehbar">${icon('shield','w-3 h-3')}<span>Nur SL</span></span>
         ${canManage
           ?`<button type="button" data-action="edit-enemy-category" data-id="${esc(S.charId)}" data-tip="Haltung &amp; Kategorie ändern" class="st-chip max-w-[160px] cursor-pointer hover:brightness-110">${icon('tag','w-3 h-3')}<span class="truncate">${em.category?esc(em.category):'Kategorie'}</span></button>`
           :(em.category?`<span class="st-chip max-w-[140px]">${icon('tag','w-3 h-3')}<span class="truncate">${esc(em.category)}</span></span>`:'')}
@@ -804,7 +811,7 @@ export function renderHeader(){
   const tabCntVal=id=>id==='skills'?S.skills.length:id==='powers'?pwTot:id==='chronicle'?S.chronicleLog.length:null;
   const tabCntId=id=>id==='skills'?'hdrSkCnt':id==='powers'?'hdrPwCnt':id==='chronicle'?'hdrLogCnt':'';
 
-  $('hdrMount').innerHTML=`<div class="h-[2px] w-full accent-bar"></div>${viewBanner}${enemyBanner}<header class="hdr-glass"><div class="st-sh-wrap max-w-[1600px] mx-auto">
+  $('hdrMount').innerHTML=`<div class="h-[2px] w-full accent-bar"></div>${viewBanner}${privEditBanner}${enemyBanner}<header class="hdr-glass"><div class="st-sh-wrap max-w-[1600px] mx-auto">
     <div class="st-sh-row1">
       <div class="flex items-center gap-1.5 min-w-0 flex-1 md:hidden">
         <button type="button" data-action="toggle-mobile-nav" class="st-topbar-btn is-icon" aria-label="Navigation öffnen">${icon('menu','w-4 h-4')}</button>
@@ -876,6 +883,7 @@ export function renderHeader(){
   if(sheetMenuOpen){const nb=document.querySelector('[data-action="open-sheet-ctx-menu"]');if(nb)CTX_MENU.anchorEl=nb;}
   renderSidebar();
   hooks.renderStudioDock?.();
+  hooks.applySheetReadOnlyLock?.();
   syncSheetPresenceLifecycle();
 }
 
@@ -1225,16 +1233,16 @@ export function getImgMenuContext(kindOverride,idOverride){
     const lbl={weapon:'Waffenbild',ammo:'Munitionsbild',armor:'Rüstungsbild',inv:'Inventarbild'}[kind];
     const it=(S[k]||[]).find(x=>x.id===id);
     if(!it) return null;
-    return {kind,id,title:`🖼️ ${lbl}${it.name?`: ${it.name}`:''}`,subtitle:'Gegenstandsbild hochladen/ändern, in Großansicht öffnen oder entfernen.',url:it.img||'',fileInputId:'fileItemImg',maxDim:320,quality:0.82,canEdit:true,caption:it.name||lbl,isWide:false};
+    return {kind,id,title:`🖼️ ${lbl}${it.name?`: ${it.name}`:''}`,subtitle:!CLOUD.viewingRemote?'Gegenstandsbild hochladen/ändern, in Großansicht öffnen oder entfernen.':'Nur Ansicht – Gegenstandsbild',url:it.img||'',fileInputId:'fileItemImg',maxDim:320,quality:0.82,canEdit:!CLOUD.viewingRemote,caption:it.name||lbl,isWide:false};
   }
   if(kind==='bio'){
     const im=id?(S.bioImages||[]).find(x=>x.id===id):null;
-    return {kind,id:im?im.id:'',title:im?`🖼️ Aussehen-Bild${im.caption?`: ${im.caption}`:''}`:'🖼️ Aussehen-Bild importieren',subtitle:im?'Galeriebild ersetzen, in Großansicht ansehen oder entfernen (1:1 Ansicht).':'Neues Bild für die Aussehen-Galerie per Klick oder Drag &amp; Drop importieren.',url:im?.url||'',fileInputId:'fileBioImg',maxDim:720,quality:0.82,canEdit:true,caption:im?.caption||'',isWide:false};
+    return {kind,id:im?im.id:'',title:im?`🖼️ Aussehen-Bild${im.caption?`: ${im.caption}`:''}`:'🖼️ Aussehen-Bild importieren',subtitle:!CLOUD.viewingRemote?(im?'Galeriebild ersetzen, in Großansicht ansehen oder entfernen (1:1 Ansicht).':'Neues Bild für die Aussehen-Galerie per Klick oder Drag &amp; Drop importieren.'):'Nur Ansicht – Galeriebild',url:im?.url||'',fileInputId:'fileBioImg',maxDim:720,quality:0.82,canEdit:!CLOUD.viewingRemote,caption:im?.caption||'',isWide:false};
   }
   if(kind==='bg'){
-    const isLob=UI.inLobby||S.appearance.editScope==='lobby';
+    const isLob=UI.inLobby||UI.inHome||S.appearance.editScope==='lobby';
     const scLbl=isLob?'Lobby':(S.appearance.mode==='perTab'?(TABS.find(t=>t.id===S.appearance.editScope)?.l||'Reiter'):'Alle Reiter');
-    return {kind,id:'',title:`🖼️ Hintergrundbild (${scLbl})`,subtitle:'Hintergrundbild hochladen/ändern, in Großansicht ansehen oder entfernen.',url:getEditStyleSlot().bg||'',fileInputId:'fileBg',maxDim:1400,quality:0.78,canEdit:true,caption:`Hintergrund (${scLbl})`,isWide:true};
+    return {kind,id:'',title:`🖼️ Hintergrundbild (${scLbl})`,subtitle:(isLob||!CLOUD.viewingRemote)?'Hintergrundbild hochladen/ändern, in Großansicht ansehen oder entfernen.':'Nur Ansicht – Hintergrundbild',url:getEditStyleSlot().bg||'',fileInputId:'fileBg',maxDim:1400,quality:0.78,canEdit:Boolean(isLob||!CLOUD.viewingRemote),caption:`Hintergrund (${scLbl})`,isWide:true};
   }
   return null;
 }
@@ -1879,6 +1887,10 @@ export function renderModal(fromRenderAll=false,resetScroll=false){
   hooks.hideTooltip?.();
   cleanupModalSwipe();
   const m=$('modalMount');
+  if(CLOUD.viewingRemote&&UI.sheetLoaded&&!UI.inLobby&&!UI.inHome&&!UI.mapOpen&&['forms','customStatusEditor','customStatusTemplates','restAssist','editArmorTag','itemEditor'].includes(UI.modal)){
+    UI.modal=null;
+    toast('🔒 Nur Ansicht – Bearbeitungsdialoge sind auf diesem Charakterbogen gesperrt.');
+  }
   syncBodyScrollLock();
   if(!UI.modal){
     const wasOpen=Boolean(m&&m.childElementCount);
