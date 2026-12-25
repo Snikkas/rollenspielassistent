@@ -804,9 +804,9 @@ export function renderWeaponMagazineSectionHtml(w){
   if(!w || w.wType !== 'ranged') return '';
   const enabled = hasActiveMagazines(w);
   if(!enabled){
-    return `<div class="pt-1.5 border-t border-amber-500/25 flex flex-wrap items-center justify-between gap-2">
-      <span class="text-[11px] t-mut">📦 Optional: Munition in Magazine sortieren, nachladen &amp; einzelne Slots überschreiben</span>
-      <button type="button" data-action="wp-mag-toggle" data-wid="${esc(w.id)}" data-tip="Aktiviert das Magazin-System für diese Fernkampfwaffe (Ordner für Munition, Nachladen &amp; Slot-Overwrites)" class="btn py-1 px-2.5 text-[11px] font-extrabold border-amber-400/50 bg-amber-500/15 text-amber-200">📦 Magazine aktivieren</button>
+    return `<div class="pt-1.5 border-t bdr-line flex flex-wrap items-center justify-between gap-2">
+      <span class="inline-flex items-center gap-1.5 text-[11px] t-mut">${icon('package','w-3.5 h-3.5 shrink-0')}<span>Optional: Munition in Magazine sortieren, nachladen &amp; einzelne Slots überschreiben</span></span>
+      <button type="button" data-action="wp-mag-toggle" data-wid="${esc(w.id)}" data-tip="Aktiviert das Magazin-System für diese Fernkampfwaffe (Ordner für Munition, Nachladen &amp; Slot-Overwrites)" class="btn py-1 px-2.5 text-[11px] font-bold" style="border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)">${icon('package','w-3.5 h-3.5')}<span>Magazine aktivieren</span></button>
     </div>`;
   }
 

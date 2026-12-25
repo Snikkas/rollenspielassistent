@@ -698,10 +698,10 @@ export function renderEqModsSummaryPills(item){
   return list.map(m=>{
     const txt=formatEqModShort(m,S);
     const isNeg=m.kind==='dis'||(m.kind==='stat'&&(m.target==='moveBase'?toFlt(m.val,0):toInt(m.val,0))<0);
-    const cls=m.situational
-      ?(isNeg?'border-fuchsia-400/50 bg-fuchsia-500/15 text-fuchsia-200':'border-cyan-400/50 bg-cyan-500/15 text-cyan-200')
-      :(isNeg?'border-rose-500/45 bg-rose-500/15 text-rose-200':'border-emerald-500/45 bg-emerald-500/15 text-emerald-200');
-    return `<span class="pill cursor-default text-[10px] py-0.5 px-2 font-extrabold tabular ${cls}">${esc(txt)}</span>`;
+    const tone=m.situational
+      ?(isNeg?'is-warn':'is-info')
+      :(isNeg?'is-danger':'is-ok');
+    return `<span class="st-eq-badge ${tone} cursor-default">${esc(txt)}</span>`;
   }).join('');
 }
 
@@ -1267,25 +1267,25 @@ export function renderBlockZoneFieldHtml(kind,item){
       pSeen.add(low);
       presets.push(z);
     });
-    return `<div class="p-2 rounded-xl border border-cyan-400/35 bg-cyan-500/8 space-y-1.5 min-w-0">
+    return `<div class="p-2 rounded-xl border space-y-1.5 min-w-0" style="border-color:var(--st-info-b);background:var(--st-info-s)">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
-        <label class="text-[10px] font-extrabold text-cyan-300 uppercase tracking-wider" data-tip="Mehrere Blockzonen gleichzeitig auswählbar. Wenn Schaden durch den Block kommt, wird bei 2+ Zonen automatisch ausgewürfelt, welche Zone getroffen wird. Leer = Standard „Arm / Hand“. Alternativ kann „Keine primäre Blockzone“ für normalen W100-Trefferwurf auf alle Zonen aktiviert werden.">🛡️ Blockzonen <span class="normal-case font-bold text-cyan-200/80">(aktiv: ${esc(eff)})</span></label>
+        <label class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider" style="color:var(--st-info)" data-tip="Mehrere Blockzonen gleichzeitig auswählbar. Wenn Schaden durch den Block kommt, wird bei 2+ Zonen automatisch ausgewürfelt, welche Zone getroffen wird. Leer = Standard „Arm / Hand“. Alternativ kann „Keine primäre Blockzone“ für normalen W100-Trefferwurf auf alle Zonen aktiviert werden.">${icon('shield','w-3 h-3 shrink-0')}<span>Blockzonen</span> <span class="normal-case font-semibold opacity-85">(aktiv: ${esc(eff)})</span></label>
         <div class="flex items-center gap-1.5">
           <span class="text-[10px] t-mut">Mehrfachauswahl</span>
-          ${(selZones.length||noPrimary)?`<button type="button" data-action="set-block-zone" data-kind="armor" data-id="${esc(item.id)}" data-zone="" data-tip="Blockzonen zurücksetzen auf Standard „Arm / Hand“" class="text-[10px] font-extrabold text-amber-300 hover:underline">↺ Std</button>`:''}
+          ${(selZones.length||noPrimary)?`<button type="button" data-action="set-block-zone" data-kind="armor" data-id="${esc(item.id)}" data-zone="" data-tip="Blockzonen zurücksetzen auf Standard „Arm / Hand“" class="text-[10px] font-bold hover:underline cursor-pointer" style="color:var(--st-warn)">↺ Std</button>`:''}
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" data-action="toggle-shield-no-blockzone" data-id="${esc(item.id)}" aria-pressed="${noPrimary?'true':'false'}" data-tip="Deaktiviert die primäre Blockzone: Bei Durchschlag wird wie im Würfelassistent üblich ein normaler W100-Trefferwurf auf alle Trefferzonen gleichzeitig gewürfelt." class="btn py-1 px-2 text-[11px] font-extrabold ${noPrimary?'btn-pri':'opacity-85 hover:opacity-100'}">${noPrimary?'✓ ':''}🎲 Keine primäre Blockzone (alle Zonen)</button>
+        <button type="button" data-action="toggle-shield-no-blockzone" data-id="${esc(item.id)}" aria-pressed="${noPrimary?'true':'false'}" data-tip="Deaktiviert die primäre Blockzone: Bei Durchschlag wird wie im Würfelassistent üblich ein normaler W100-Trefferwurf auf alle Trefferzonen gleichzeitig gewürfelt." class="btn py-1 px-2 text-[11px] font-bold ${noPrimary?'btn-pri':'opacity-85 hover:opacity-100'}">${noPrimary?icon('check','w-3 h-3'):''}${icon('dice','w-3.5 h-3.5')}<span>Keine primäre Blockzone (alle Zonen)</span></button>
       </div>
-      ${noPrimary?`<div class="text-[10px] font-bold text-amber-200 bg-amber-500/12 border border-amber-400/45 rounded-lg px-2 py-1">🎲 <strong>Keine primäre Blockzone aktiv:</strong> Beim Blocken wird keine feste Blockzone erzwungen – ein normaler W100-Trefferwurf auf alle Zonen gleichzeitig entscheidet bei Durchschlag.</div>`:''}
+      ${noPrimary?`<div class="text-[10px] font-semibold rounded-lg px-2 py-1 border" style="color:var(--st-warn);background:var(--st-warn-s);border-color:var(--st-warn-b)"><strong>Keine primäre Blockzone aktiv:</strong> Beim Blocken wird keine feste Blockzone erzwungen – ein normaler W100-Trefferwurf auf alle Zonen gleichzeitig entscheidet bei Durchschlag.</div>`:''}
       <div class="flex flex-wrap items-center gap-1 ${noPrimary?'opacity-55':''}">
         ${presets.map(z=>{
           const isSel=!noPrimary&&selLow.has(z.toLowerCase());
-          return `<button type="button" data-action="toggle-block-zone" data-kind="armor" data-id="${esc(item.id)}" data-zone="${esc(z)}" class="btn py-0.5 px-2 text-[10px] font-extrabold ${isSel?'btn-pri':'opacity-80 hover:opacity-100'}">${isSel?'☑ ':'☐ '}${esc(z)}</button>`;
+          return `<button type="button" data-action="toggle-block-zone" data-kind="armor" data-id="${esc(item.id)}" data-zone="${esc(z)}" class="btn py-0.5 px-2 text-[10px] font-bold ${isSel?'btn-pri':'opacity-80 hover:opacity-100'}">${isSel?icon('check','w-3 h-3'):''}<span>${esc(z)}</span></button>`;
         }).join('')}
       </div>
-      ${!noPrimary&&selZones.length>1?`<div class="text-[10px] font-bold text-cyan-200/90 bg-cyan-500/15 border border-cyan-400/35 rounded-lg px-2 py-1">🎲 <strong>${selZones.length} Blockzonen gewählt:</strong> Beim Blocken wird ausgewürfelt, welche dieser Zonen getroffen wird, falls Schaden durchkommt.</div>`:''}
+      ${!noPrimary&&selZones.length>1?`<div class="text-[10px] font-semibold rounded-lg px-2 py-1 border" style="color:var(--st-info);background:var(--surf2);border-color:var(--st-info-b)"><strong>${selZones.length} Blockzonen gewählt:</strong> Beim Blocken wird ausgewürfelt, welche dieser Zonen getroffen wird, falls Schaden durchkommt.</div>`:''}
       <input ${inpAttr} type="text" value="${esc(cur)}" placeholder="${noPrimary?'Keine primäre Blockzone aktiv (Eingabe aktiviert feste Zone)...':'Arm / Hand (Standard) oder mehrere per Komma trennen...'}" class="inp w-full text-xs font-bold py-1 px-2 ${noPrimary?'opacity-65':''}"/>
     </div>`;
   }
@@ -1297,16 +1297,16 @@ export function renderBlockZoneFieldHtml(kind,item){
     {val:'Arm rechts: Hand',lbl:'Arm rechts: Hand'},
     {val:'Rumpf',lbl:'Rumpf'}
   ];
-  return `<div class="p-2 rounded-xl border border-cyan-400/35 bg-cyan-500/8 space-y-1.5 min-w-0">
+  return `<div class="p-2 rounded-xl border space-y-1.5 min-w-0" style="border-color:var(--st-info-b);background:var(--st-info-s)">
     <div class="flex flex-wrap items-center justify-between gap-1.5">
-      <label class="text-[10px] font-extrabold text-cyan-300 uppercase tracking-wider" data-tip="Trefferzone, die bei einem Block mit diesem Gegenstand getroffen wird (überschreibt die zufällige Trefferzone). Leer = Standard „Arm / Hand“.">🛡️ Blockzone <span class="normal-case font-bold text-cyan-200/80">(aktiv: ${esc(eff)})</span></label>
+      <label class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider" style="color:var(--st-info)" data-tip="Trefferzone, die bei einem Block mit diesem Gegenstand getroffen wird (überschreibt die zufällige Trefferzone). Leer = Standard „Arm / Hand“.">${icon('shield','w-3 h-3 shrink-0')}<span>Blockzone</span> <span class="normal-case font-semibold opacity-85">(aktiv: ${esc(eff)})</span></label>
       <span class="text-[10px] t-mut">Freitext oder Schnellwahl</span>
     </div>
     <input ${inpAttr} type="text" value="${esc(cur)}" placeholder="Arm / Hand (Standard)" class="inp w-full text-xs font-bold py-1 px-2"/>
     <div class="flex flex-wrap items-center gap-1">
       ${presets.map(p=>{
         const isSel=cur.toLowerCase()===p.val.toLowerCase();
-        return `<button type="button" data-action="set-block-zone" data-kind="${esc(kind)}" data-id="${esc(item.id)}" data-zone="${esc(p.val)}" class="btn py-0.5 px-2 text-[10px] font-extrabold ${isSel?'btn-pri':'opacity-80 hover:opacity-100'}">${esc(p.lbl)}</button>`;
+        return `<button type="button" data-action="set-block-zone" data-kind="${esc(kind)}" data-id="${esc(item.id)}" data-zone="${esc(p.val)}" class="btn py-0.5 px-2 text-[10px] font-bold ${isSel?'btn-pri':'opacity-80 hover:opacity-100'}">${esc(p.lbl)}</button>`;
       }).join('')}
     </div>
   </div>`;
@@ -1656,10 +1656,10 @@ export function renderArmorDynBuilderHtml(ar,M){
   const dispVal=evFinal.ok?(isBm?(evFinal.val>0?'+'+evFinal.val:String(evFinal.val)):evFinal.formatted):'';
   const curRaw=getArmorDynTargetRawVal(ar,validTarget);
   const curEv=evalEqStatVal(curRaw,M,S,isBm?{clampMin:-10,clampMax:10}:{});
-  return `<div data-eq-dyn-box="${ar.id}" class="p-2.5 rounded-xl border border-cyan-400/45 bg-cyan-500/10 space-y-2 min-w-0">
+  return `<div data-eq-dyn-box="${ar.id}" class="p-2.5 rounded-xl border space-y-2 min-w-0" style="border-color:var(--st-info-b);background:var(--st-info-s)">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="text-[11px] font-black text-cyan-200 flex items-center gap-1.5"><span>🧮 Dynamische Stat-Skalierung</span><span class="text-[10px] font-semibold t-mut hidden sm:inline">(z. B. WK/10 abgerundet)</span></div>
-      <button type="button" data-action="close-eq-dyn" data-id="${ar.id}" aria-label="Skalierungs-Baukasten schließen" class="btn py-0.5 px-2 text-[10px] font-black">✕</button>
+      <div class="text-[11px] font-bold flex items-center gap-1.5" style="color:var(--st-info)">${icon('sliders','w-3.5 h-3.5 shrink-0')}<span>Dynamische Stat-Skalierung</span><span class="text-[10px] font-normal t-mut hidden sm:inline">(z. B. WK/10 abgerundet)</span></div>
+      <button type="button" data-action="close-eq-dyn" data-id="${ar.id}" aria-label="Skalierungs-Baukasten schließen" class="st-wg-btn is-icon">${icon('close','w-3.5 h-3.5')}</button>
     </div>
     <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 min-w-0">
       <div class="col-span-2 sm:col-span-1 min-w-0">
@@ -1832,7 +1832,7 @@ export function renderShieldCard(ar,idx,len,opts={}){
         ${shAttrDmgPill}
       </div>
       <div class="flex flex-wrap items-center gap-1.5 tabular w-full sm:w-auto sm:inline-flex sm:shrink-0 max-w-full">
-        <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="${shTip('Blocken')}" class="btn btn-pri py-1 px-2.5 text-xs font-bold whitespace-nowrap">${icon('shield','w-3.5 h-3.5')}<span>Blocken</span><span class="st-eq-badge">${sm.pool}</span></button>
+        <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="${shTip('Blocken')}" class="btn btn-pri py-1 px-2.5 text-xs font-bold whitespace-nowrap">${icon('shield','w-3.5 h-3.5')}<span>Blocken</span><span class="st-eq-badge shrink-0" style="background:color-mix(in srgb,var(--btnTxt) 14%,transparent);border-color:color-mix(in srgb,var(--btnTxt) 24%,transparent);color:var(--btnTxt)">${sm.pool}</span></button>
         <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Trefferwurf" data-tip="${shTip('Trefferwurf')}" class="btn py-1 px-2.5 text-xs font-bold bdr-acc bg-acc-soft text-acc whitespace-nowrap">${icon('sword','w-3.5 h-3.5')}<span>Schildangriff</span></button>
       </div>
     </div>
@@ -2270,7 +2270,7 @@ function renderWeaponCompactTile(w, M){
     </div>
     <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Trefferwurf" data-tip="${rollTip}" class="btn btn-pri w-full py-1.5 px-2.5 text-xs font-bold justify-between tabular">
       <span class="inline-flex items-center gap-1.5 truncate">${icon('dice','w-3.5 h-3.5 shrink-0')}<span class="truncate">${esc(rollLabel)}</span></span>
-      <span class="st-eq-badge !bg-white/15 !border-white/25 !text-white shrink-0">${wm.pool}</span>
+      <span class="st-eq-badge shrink-0" style="background:color-mix(in srgb,var(--btnTxt) 14%,transparent);border-color:color-mix(in srgb,var(--btnTxt) 24%,transparent);color:var(--btnTxt)">${wm.pool}</span>
     </button>
   </article>`;
 }
@@ -2293,7 +2293,7 @@ function renderAmmoCompactTile(am){
       <div class="flex items-center gap-1.5 shrink-0 tabular">
         <div class="st-qty-stepper">
           <button type="button" data-action="ammo-step" data-id="${am.id}" data-delta="-1" aria-label="Munition minus 1" class="st-qty-btn">−</button>
-          <span class="st-qty-val" style="color:var(--st-warn)">${esc(am.qty)}</span>
+          <span data-linked-ammo-qty="${am.id}" class="st-qty-val" style="color:var(--st-warn)">${esc(am.qty)}</span>
           <button type="button" data-action="ammo-step" data-id="${am.id}" data-delta="1" aria-label="Munition plus 1" class="st-qty-btn">+</button>
         </div>
         ${eqCardEditBtn('ammo',am.id,false)}
