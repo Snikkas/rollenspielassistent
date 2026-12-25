@@ -428,13 +428,13 @@ body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 /* === Scherbensturm Studio: App-Shell & Linke Workspace-Seitenleiste (Etappe 1) === */
 .st-ico{display:inline-block;vertical-align:middle}
 .app-shell{display:flex;align-items:stretch;min-height:100vh;min-height:100dvh;width:100%;max-width:100%;position:relative}
-.app-main-col{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+.app-main-col{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;container-type:inline-size;container-name:maincol}
 .app-sidebar-backdrop{position:fixed;inset:0;z-index:61;background:rgba(2,6,23,.58);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .2s ease}
 .app-sidebar-backdrop.is-open{opacity:1;pointer-events:auto}
 .app-sidebar{position:fixed;inset:0 auto 0 0;z-index:62;width:min(290px,86vw);height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--surf-solid);border-right:1px solid var(--bdr);color:var(--txt);transform:translateX(-100%);transition:transform .22s cubic-bezier(.22,1,.36,1),width .18s ease;padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:0 16px 48px rgba(0,0,0,.38);overflow:hidden}
 .app-sidebar.is-mobile-open{transform:translateX(0)}
 @media (min-width:1024px){
-  .app-sidebar{position:sticky;top:0;transform:none;width:var(--sb-w);flex:0 0 var(--sb-w);box-shadow:none;z-index:36;padding-left:0}
+  .app-sidebar{position:sticky;top:0;align-self:flex-start;transform:none;width:var(--sb-w);flex:0 0 var(--sb-w);box-shadow:none;z-index:36;padding-left:0}
   .app-sidebar.is-collapsed{width:var(--sb-w-col);flex:0 0 var(--sb-w-col)}
   .app-sidebar-backdrop{display:none!important}
   /* Regel-Wiki ist auf Desktop dauerhaft in der linken Seitenleiste erreichbar */
@@ -658,7 +658,7 @@ html:not(.dark){--st-lp:#be123c;--st-mlp:#4338ca;--st-ap:#a16207;--st-map:#0369a
 .st-dock{display:none;flex-direction:column;background:var(--surf-solid);border-left:1px solid var(--bdr);color:var(--txt);min-width:0;overflow:hidden}
 .st-dock.is-open{display:flex;position:fixed;inset:0 0 0 auto;z-index:62;width:min(460px,100vw);height:100vh;height:100dvh;box-shadow:-16px 0 48px rgba(0,0,0,.42);padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px)}
 .st-dock-tabs{flex-shrink:0;container-type:inline-size;container-name:docktabs}
-.st-dock-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.st-dock-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;container-type:inline-size;container-name:dockbody}
 .st-dock.is-collapsed .st-dock-body{display:none}
 .st-dock-pane{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;width:100%;height:100%;overflow:hidden}
 .st-dock-subhdr{display:flex;align-items:center;justify-content:space-between;gap:.45rem;padding:.45rem .75rem;border-bottom:1px solid var(--bdr);background:color-mix(in srgb,var(--surf2) 55%,transparent);min-height:42px;flex-shrink:0}
@@ -696,23 +696,39 @@ body.st-dock-resizing{user-select:none!important;-webkit-user-select:none!import
   .st-dock-tab-lbl{display:inline}
 }
 
-@media (max-width:767px), ((max-height:540px) and (pointer:coarse)){
+@media (max-width:767px), ((max-height:540px) and (max-width:1023px)){
   .st-dock.is-open{inset:0;width:100%;border-left:none;box-shadow:none;padding-left:env(safe-area-inset-left,0px)}
   .st-dock-resize{display:none!important}
-  #studioDock .inp,#studioDock select,#studioDock textarea{font-size:16px!important;min-width:0!important;max-width:100%!important}
+  #studioDock .inp,#studioDock input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),#studioDock select,#studioDock textarea{font-size:16px!important;min-width:0!important;max-width:100%!important}
   .st-win-btn{width:34px!important;height:34px!important;min-width:34px;min-height:34px}
 }
 @media (min-width:1024px) and (max-width:1279px){
-  .st-dock.is-collapsed{display:flex;position:sticky;top:0;height:100vh;height:100dvh;width:48px;flex:0 0 48px;flex-direction:column;align-items:center;z-index:36}
+  .st-dock.is-collapsed{display:flex;position:sticky;top:0;align-self:flex-start;height:100vh;height:100dvh;width:48px;flex:0 0 48px;flex-direction:column;align-items:center;z-index:36}
   .st-dock.is-open{width:var(--dock-w,420px);max-width:calc(100vw - 64px);overflow:visible}
   .st-dock.is-open .st-dock-resize{display:block}
 }
 @media (min-width:1280px){
   .st-dock-backdrop{display:none!important}
-  .st-dock{display:flex;position:sticky;top:0;height:100vh;height:100dvh;z-index:36;overflow:visible}
+  .st-dock{display:flex;position:sticky;top:0;align-self:flex-start;height:100vh;height:100dvh;z-index:36;overflow:visible}
   .st-dock.is-collapsed{width:48px;flex:0 0 48px;overflow:hidden}
-  .st-dock.is-open{position:sticky;inset:auto;width:var(--dock-w,420px);flex:0 0 var(--dock-w,420px);box-shadow:none;padding:0;z-index:36}
+  .st-dock.is-open{position:sticky;top:0;right:auto;bottom:auto;left:auto;align-self:flex-start;width:var(--dock-w,420px);flex:0 0 var(--dock-w,420px);box-shadow:none;padding:0;z-index:36}
   .st-dock.is-open .st-dock-resize{display:block}
+}
+@container dockbody (max-width:500px){
+  .st-dice-val-grid{grid-template-columns:minmax(0,1fr)!important}
+}
+@container maincol (max-width:960px){
+  .st-sh-top{flex-direction:column!important;align-items:stretch!important;gap:.45rem!important}
+  .st-sh-acts{order:1!important;justify-content:flex-end!important}
+  .st-sh-identity{order:2!important;flex-direction:column!important;align-items:stretch!important;gap:.45rem!important}
+}
+@container maincol (max-width:760px){
+  .st-sec-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .st-sec-grid > *{grid-column:span 1 / span 1!important}
+  .st-sec-grid > .st-sec-full{grid-column:1 / -1!important}
+}
+@container maincol (max-width:500px){
+  .st-sec-grid{grid-template-columns:minmax(0,1fr)!important}
 }
 
 /* Schwebende Studio-Fenster */

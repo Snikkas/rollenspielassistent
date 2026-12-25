@@ -798,8 +798,8 @@ export function renderHeader(){
     </div></div>`;
   })():'';
   $('hdrMount').innerHTML=`<div class="h-[2px] w-full accent-bar"></div>${viewBanner}${enemyBanner}<header class="hdr-glass"><div class="max-w-[1600px] mx-auto px-2.5 sm:px-5 lg:px-8 py-1.5 sm:py-2 flex flex-col gap-1.5 sm:gap-2 min-w-0">
-    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-1.5 xl:gap-3 min-w-0">
-      <div class="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 xl:order-2 xl:shrink-0">
+    <div class="st-sh-top flex flex-col xl:flex-row xl:items-center xl:justify-between gap-1.5 xl:gap-3 min-w-0">
+      <div class="st-sh-acts flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 xl:order-2 xl:shrink-0">
         <button type="button" data-action="toggle-mobile-nav" class="st-topbar-btn is-icon lg:hidden" aria-label="Navigation öffnen">${icon('menu','w-4 h-4')}</button>
         <button type="button" data-action="toggle-mobile-hdr" aria-expanded="${UI.mobileHdrOpen?'true':'false'}" aria-label="Charakter-Stammdaten und Fortschritt ein- oder ausblenden" data-tip="Stammdaten (Name, Volk, Konzept, Bild) &amp; Stufe/EP/SP/MsP ein-/ausblenden" class="flex xl:hidden items-center gap-1.5 sm:gap-2 min-w-0 flex-1 text-left rounded-lg py-0.5 pr-1.5 cursor-pointer hover:bg-white/5 transition-colors ${UI.mobileHdrOpen?'bg-acc-soft/50 ring-1 ring-sky-400/40':''}">
           <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg overflow-hidden border bdr-acc bg-acc-soft flex items-center justify-center shrink-0">${hasAv?`<img src="${esc(S.profile.avatar)}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-[10px] font-black text-acc">+</span>`}</span>
@@ -824,7 +824,7 @@ export function renderHeader(){
           <button type="button" data-action="open-sheet-ctx-menu" aria-label="Weitere Aktionen und Menü öffnen" aria-haspopup="menu" aria-expanded="${sheetMenuOpen?'true':'false'}" data-tip="Menü: Rast, Formen, Werkzeuge, Lobby, Profil, Regeln, Feedback &amp; Optionen" class="st-topbar-btn is-icon relative ${sheetMenuOpen?'is-active':''}">${icon('moreVertical','w-4 h-4')}<span data-hdr-menu-dot="sheet" data-ini-act="${iniSt.active?'1':'0'}" aria-hidden="true" class="md:hidden absolute top-1 right-1 w-2 h-2 rounded-full ${sheetDotCls}"></span></button>
         </div>
       </div>
-      <div class="${UI.mobileHdrOpen ? 'flex pt-1.5 border-t bdr-line' : 'hidden'} xl:flex xl:pt-0 xl:border-t-0 xl:order-1 flex-col md:flex-row md:items-center gap-2 xl:gap-2.5 flex-1 min-w-0">
+      <div class="st-sh-identity ${UI.mobileHdrOpen ? 'flex pt-1.5 border-t bdr-line' : 'hidden'} xl:flex xl:pt-0 xl:border-t-0 xl:order-1 flex-col md:flex-row md:items-center gap-2 xl:gap-2.5 flex-1 min-w-0">
         <div class="flex items-center gap-2 sm:gap-2.5 flex-1 min-w-0">
           <div role="button" tabindex="0" data-action="pick-avatar" aria-label="Charakter-Portrait ändern" data-tip="Charakter-Portrait verwalten (ändern, Großansicht, herunterladen, Extrabilder/Formen oder entfernen) — Rechtsklick auf Bild zum direkten Speichern" class="w-11 h-11 xl:w-10 xl:h-10 rounded-lg overflow-hidden border bdr-acc bg-acc-soft flex items-center justify-center shrink-0 cursor-pointer hover:opacity-90 transition-opacity">${hasAv?`<img src="${esc(S.profile.avatar)}" class="w-full h-full object-cover" alt="${esc(charDispName)}"/>`:`<span class="text-[10px] font-bold text-acc leading-tight text-center">BILD<br/>+</span>`}</div>
           <div class="grid grid-cols-2 sm:grid-cols-12 gap-x-2 gap-y-1 flex-1 min-w-0 items-end">
