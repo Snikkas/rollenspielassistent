@@ -7,6 +7,7 @@ import {
 import {
   hooks
 } from './ui-hooks.js';
+import { icon } from './icons.js';
 import {
   defaultState, setS, normalizeCampaigns, normalizeEnemyMeta, normalizeEnemyFolders, normalizeInitiativeState, mergeThemePrefs, migrateUserLocalBgMap, sanitizeThemePrefsForRegistry, getCampaigns, getActiveCampaigns, setActiveCampaign, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canToggleEnemyStatus, canClearLiveDice, getCreatableCampaigns, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, renderUserNamePill, saveRegistryLocal, saveDiceFeedLocal, saveSecretRollsLocal, getActiveLiveCampaignId, getRollVisibleCampaignIds, getInitiativeCampaignsForChar, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, hasNiceRoll, triggerNiceEasterEgg, normalizeForeignSheet, normCustomStatusDefs, normWoundsList, mergeLoaded, saveLastActiveTab, getSavedTabForChar, save, flushPendingSave, applySessionTheme, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getSheetActiveStatuses, getBaseForm, getActiveForm, isAlternateFormActive, S, D, CN, LD, INI, FBW, isMobileLayout, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, canSeeEnemyInDice
 } from './state.js';
@@ -530,8 +531,8 @@ export function renderLobbyLiveDiceHtml(inFloatingWin=false){
   const activeCampObj=getCampaigns().find(c=>c.id===activeCampId);
   const feed=getCampaignFilteredDiceFeed(activeCampId);
   const statusBadge=CLOUD.diceConnected
-    ?`<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Echtzeit-Kanal live</span>`
-    :`<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-400/40 inline-flex items-center gap-1">☁️ Cloud-Kanal bereit</span>`;
+    ?`<span class="st-chip is-ok"><span class="w-1.5 h-1.5 rounded-full animate-pulse" style="background:var(--st-ok)"></span><span>Live</span></span>`
+    :`<span class="st-chip is-info">${icon('cloud','w-3 h-3')}<span>Cloud bereit</span></span>`;
   const renderRollCard=(entry,idx)=>{
     const isFirst=idx===0;
     const chMatch=entry.charId?(CLOUD.list||[]).find(c=>c.id===entry.charId):null;
@@ -644,7 +645,7 @@ export function renderLobbyLiveDiceHtml(inFloatingWin=false){
       ${resHtml}
     </div>`;
   };
-  const emptyText=`Noch keine Würfe in der Kampagne „${esc(activeCampObj?.name || 'Hauptkampagne')}“ im Live-Kanal. Klicke oben auf <strong>„⚡ Schnellwurf“</strong> oder öffne den <strong>„🎲 Würfelassistent“</strong> – jeder Wurf erscheint sofort in Echtzeit mit Krits, EG/MEG und kompletter Aufschlüsselung bei allen Spielern in der Lobby!`;
+  const emptyText=`Noch keine Würfe in der Kampagne „${esc(activeCampObj?.name || 'Hauptkampagne')}“ im Live-Kanal. Klicke oben auf <strong>„Schnellwurf“</strong> oder öffne den <strong>„Würfelassistent“</strong> – jeder Wurf erscheint in Echtzeit bei allen Spielern.`;
   const mobWinFlow=Boolean(inFloatingWin&&isMobileLayout());
   const bodyHtml=CLOUD.diceCollapsed?'':(inFloatingWin
     ?(feed.length
@@ -653,29 +654,29 @@ export function renderLobbyLiveDiceHtml(inFloatingWin=false){
     :`${feed.length
       ?`<div data-lobby-dice-body="1" class="space-y-2.5 overflow-y-auto pr-1" style="height:${lobbyH}px">${feed.map((e,i)=>renderRollCard(e,i)).join('')}</div>`
       :`<div data-lobby-dice-body="1" class="subcard border-dashed py-6 px-4 text-center text-xs t-mut overflow-y-auto flex items-center justify-center" style="height:${lobbyH}px"><div>${emptyText}</div></div>`}
-    <div data-lobby-dice-resize="1" title="Ziehen zum vertikalen Vergrößern oder Verkleinern (${lobbyH} px)" class="relative -mx-2.5 sm:-mx-3 -mb-2.5 sm:-mb-3 mt-1 px-3 py-1.5 border-t bdr-line bg-black/20 hover:bg-acc-soft/30 rounded-b-xl grid grid-cols-3 items-center cursor-ns-resize select-none transition-colors" style="touch-action:none">
-      <div class="flex items-center gap-1.5 text-[10px] font-bold t-mut tabular justify-self-start">
+    <div data-lobby-dice-resize="1" title="Ziehen zum vertikalen Vergrößern oder Verkleinern (${lobbyH} px)" class="relative -mx-2.5 sm:-mx-3 -mb-2.5 sm:-mb-3 mt-1 px-3 py-1.5 border-t bdr-line rounded-b-xl grid grid-cols-3 items-center cursor-ns-resize select-none transition-colors" style="touch-action:none;background:var(--st-subtle)">
+      <div class="flex items-center gap-1.5 text-[10px] font-semibold t-mut tabular justify-self-start">
         <span data-lobby-dice-h-lbl="1">${lobbyH} px</span>
-        ${lobbyH!==340?`<button type="button" data-action="reset-lobby-dice-h" data-tip="Höhe des Live-Würfelfensters auf Standard (340 px) zurücksetzen" class="btn py-0 px-1.5 text-[10px] font-black cursor-pointer">↺</button>`:''}
+        ${lobbyH!==340?`<button type="button" data-action="reset-lobby-dice-h" data-tip="Höhe des Live-Würfelfensters auf Standard (340 px) zurücksetzen" class="btn btn-ghost !py-0 !px-1 text-[10px] cursor-pointer">${icon('rotateCcw','w-3 h-3')}</button>`:''}
       </div>
-      <span class="text-sm leading-none font-black text-acc/80 tracking-widest pointer-events-none justify-self-center">⋯</span>
-      <span class="text-[11px] leading-none font-black text-acc/80 pointer-events-none justify-self-end">◢</span>
+      <span class="text-sm leading-none font-bold t-mut tracking-widest pointer-events-none justify-self-center">⋯</span>
+      <span class="text-[11px] leading-none font-bold t-mut pointer-events-none justify-self-end">◢</span>
     </div>`);
-  return `<div class="subcard p-2.5 sm:p-3 border-2 bdr-acc bg-acc-soft/20 min-w-0 max-w-full ${inFloatingWin&&!mobWinFlow?'flex-1 min-h-0 flex flex-col gap-3':'space-y-3'}">
+  return `<div class="subcard p-2.5 sm:p-3 min-w-0 max-w-full ${inFloatingWin&&!mobWinFlow?'flex-1 min-h-0 flex flex-col gap-3':'space-y-3'}">
     <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 min-w-0 max-w-full ${CLOUD.diceCollapsed?'':'border-b bdr-line pb-2'}">
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 max-w-full">
-        <button type="button" data-action="toggle-lobby-dice-collapse" aria-label="${CLOUD.diceCollapsed?'Live-Würfelfenster ausklappen':'Live-Würfelfenster einklappen'}" data-tip="${CLOUD.diceCollapsed?'Live-Würfelfenster ausklappen':'Live-Würfelfenster einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${CLOUD.diceCollapsed?'▸':'▾'}</button>
-        <span class="text-xs sm:text-sm font-black text-acc uppercase tracking-wider break-words min-w-0">🎲 Live-Würfel<span class="hidden sm:inline">fenster der Gruppe</span></span>
-        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-acc-soft text-acc border bdr-acc inline-flex items-center gap-1 max-w-full min-w-0"><span class="shrink-0">📁</span><span class="truncate">${esc(activeCampObj?.name || 'Hauptkampagne')}</span></span>
+        <button type="button" data-action="toggle-lobby-dice-collapse" aria-label="${CLOUD.diceCollapsed?'Live-Würfelfenster ausklappen':'Live-Würfelfenster einklappen'}" data-tip="${CLOUD.diceCollapsed?'Live-Würfelfenster ausklappen':'Live-Würfelfenster einklappen'}" class="btn btn-ghost !w-7 !h-7 !p-0 shrink-0">${icon(CLOUD.diceCollapsed?'chevronRight':'chevronDown','w-3.5 h-3.5')}</button>
+        <span class="text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 min-w-0">${icon('liveDice','w-4 h-4 text-acc')}<span>Live-Würfel</span></span>
+        <span class="st-chip max-w-full min-w-0">${icon('folder','w-3 h-3')}<span class="truncate">${esc(activeCampObj?.name || 'Hauptkampagne')}</span></span>
         ${statusBadge}
-        <span class="pill cursor-default text-[10px] py-0.5 px-2 tabular shrink-0">${feed.length} ${feed.length===1?'Wurf':'Würfe'}</span>
+        <span class="st-count-pill">${feed.length}</span>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
-        <button type="button" data-action="lobby-quick-roll" aria-label="${isSecretRollActive()?'Geheimer ':''}Schnellwurf (${D.cnt}× W100)" data-tip="Wirft sofort mit den aktuellen Einstellungen im Würfelassistenten (${esc(D.label)} • Schwelle ${hooks.calcThreshold().th})" class="btn ${isSecretRollActive()?'bg-amber-500 text-slate-950 border-amber-300':'btn-ok'} py-1 px-2 sm:px-2.5 text-xs font-black shrink-0">${isSecretRollActive()?'🕵️':'⚡'} <span class="hidden sm:inline">${isSecretRollActive()?'Geheimer ':''}Schnellwurf </span>(${D.cnt}×<span class="hidden sm:inline"> W100</span>)</button>
-        <a href="?lobby=1&amp;win=dice" data-action="lobby-open-dice" aria-label="Würfelassistent öffnen" data-tip="Öffnet den Würfelassistenten direkt über der Lobby (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-pri py-1 px-2 sm:px-2.5 text-xs font-extrabold shrink-0">🎲 <span class="hidden sm:inline">Würfelassistent</span><span class="sm:hidden">Würfel</span></a>
-        <button type="button" data-action="toggle-dice-toast" aria-label="${CLOUD.diceToast?'Live-Wurf-Popups deaktivieren':'Live-Wurf-Popups aktivieren'}" data-tip="Toast-Einblendung bei eingehenden Live-Würfen anderer Spieler ein-/ausschalten" class="btn py-1 px-2 text-[11px] shrink-0 ${CLOUD.diceToast?'bdr-acc text-acc':'opacity-70'}">${CLOUD.diceToast?'🔔':'🔕'}<span class="hidden sm:inline"> ${CLOUD.diceToast?'Live-Popup An':'Popup Aus'}</span></button>
-        <button type="button" data-action="lobby-sync-dice" aria-label="Live-Würfelfenster synchronisieren" data-tip="Würfel-Feed jetzt mit dem Server abgleichen" class="btn py-1 px-2 text-[11px] shrink-0">🔄</button>
-        ${(feed.length&&canClearLiveDice(activeCampId))?(CLOUD.confirmClearDice?`<span class="inline-flex items-center gap-1 max-w-full"><button type="button" data-action="confirm-clear-lobby-dice" class="btn bg-rose-600 text-white border-rose-600 py-0.5 px-2 text-[10px] font-black">Löschen? (2/2)</button><button type="button" data-action="cancel-clear-lobby-dice" aria-label="Löschen abbrechen" class="btn py-0.5 px-1.5 text-[10px]">✕</button></span>`:`<button type="button" data-action="ask-clear-lobby-dice" aria-label="Live-Würfellog leeren" data-tip="Live-Würfellog für die Lobby leeren" class="btn btn-err py-1 px-2 text-[11px] shrink-0">🗑️</button>`):''}
+        <button type="button" data-action="lobby-quick-roll" aria-label="${isSecretRollActive()?'Geheimer ':''}Schnellwurf (${D.cnt}× W100)" data-tip="Wirft sofort mit den aktuellen Einstellungen im Würfelassistenten (${esc(D.label)} · Schwelle ${hooks.calcThreshold().th})" class="btn ${isSecretRollActive()?'':'btn-ok'} py-1 px-2 sm:px-2.5 text-xs shrink-0" style="${isSecretRollActive()?'border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)':''}">${icon(isSecretRollActive()?'eyeOff':'bolt','w-3.5 h-3.5')}<span class="hidden sm:inline">${isSecretRollActive()?'Geheimer ':''}Schnellwurf </span><span class="tabular">(${D.cnt}×)</span></button>
+        <a href="?lobby=1&amp;win=dice" data-action="lobby-open-dice" aria-label="Würfelassistent öffnen" data-tip="Öffnet den Würfelassistenten direkt über der Lobby (Mittelklick = neuer Tab)" class="btn btn-pri py-1 px-2 sm:px-2.5 text-xs shrink-0">${icon('dice','w-3.5 h-3.5')}<span class="hidden sm:inline">Würfelassistent</span><span class="sm:hidden">Würfel</span></a>
+        <button type="button" data-action="toggle-dice-toast" aria-label="${CLOUD.diceToast?'Live-Wurf-Popups deaktivieren':'Live-Wurf-Popups aktivieren'}" data-tip="Toast-Einblendung bei eingehenden Live-Würfen ein-/ausschalten" class="btn btn-ghost !h-[30px] !w-[30px] !p-0 shrink-0 ${CLOUD.diceToast?'text-acc':'opacity-60'}">${icon(CLOUD.diceToast?'bell':'bellOff','w-3.5 h-3.5')}</button>
+        <button type="button" data-action="lobby-sync-dice" aria-label="Live-Würfelfenster synchronisieren" data-tip="Würfel-Feed jetzt mit dem Server abgleichen" class="btn btn-ghost !h-[30px] !w-[30px] !p-0 shrink-0">${icon('refresh','w-3.5 h-3.5')}</button>
+        ${(feed.length&&canClearLiveDice(activeCampId))?(CLOUD.confirmClearDice?`<span class="inline-flex items-center gap-1 max-w-full"><button type="button" data-action="confirm-clear-lobby-dice" class="btn btn-err py-0.5 px-2 text-[10px] font-bold">Löschen? (2/2)</button><button type="button" data-action="cancel-clear-lobby-dice" aria-label="Löschen abbrechen" class="btn btn-ghost py-0.5 px-1.5 text-[10px]">${icon('close','w-3 h-3')}</button></span>`:`<button type="button" data-action="ask-clear-lobby-dice" aria-label="Live-Würfellog leeren" data-tip="Live-Würfellog für die Lobby leeren" class="btn btn-ghost !h-[30px] !w-[30px] !p-0 shrink-0 hover:text-[var(--st-danger)]">${icon('trash','w-3.5 h-3.5')}</button>`):''}
       </div>
     </div>
     ${bodyHtml}

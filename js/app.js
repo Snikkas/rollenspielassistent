@@ -8,7 +8,7 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, ensureRestActions, resetRestActionsFor, consumeRestAction, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
@@ -56,7 +56,7 @@ import {
   syncLinkedInvDOM, syncLinkedAmmoDOM, syncInvSecNameDOM, addEqTagToItem, openAddWeaponMenu, openAddArmorMenu, openEqTagPicker, openEqModPicker, openWpTypePicker, openWpAttrPicker, openWpSkillPicker, openWpAmmoPicker, openShieldAttrPicker, openShieldSkillPicker, openArZonePicker, openInvSecPicker, isTab5EquipNotesCollapsed, isTab5BioGalleryCollapsed, isTab5BioFieldCollapsed, openEqItemMenu, openEqSecMenu, openInvSecMenu, tplEquipment, parseEqDynPresetFromVal, getArmorDynTargetRawVal
 } from './tabs/equipment.js';
 import {
-  openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
+  openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshLobbyCharsGridDOM, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
   beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
@@ -5275,6 +5275,7 @@ document.addEventListener('click',async e=>{
       closeMobileNav();
       setActiveCampaign(cid);
       CLOUD.campAction='';
+      if(cid==='default'&&UI.lobbyTab==='notes') UI.lobbyTab='chars';
       if(UI.inLobby&&!UI.sheetLoaded){
         try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1${cid!=='default'?`&camp=${encodeURIComponent(cid)}`:''}`);}catch(e){}
         renderHeader(); renderMain();
@@ -5282,7 +5283,7 @@ document.addEventListener('click',async e=>{
         if(INI.open) renderInitiativeWindow();
       }else{
         await flushBeforeCharacterSwitch();
-        UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+        UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; UI.campDrawerOpen=false; syncBodyScrollLock(); CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
         CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false;
         D.open=false; CN.open=false; resetDiceToLobbyNeutral();
         applySessionTheme({allowSheetFallback:false});
@@ -5312,6 +5313,10 @@ document.addEventListener('click',async e=>{
     case 'sidebar-open-npc-lib': {
       closeMobileNav();
       CLOUD.templatesOpen=true;
+      UI.lobbyTab='npcs';
+      UI.npcSubScope='library';
+      UI.campDrawerOpen=false;
+      syncBodyScrollLock();
       if(!UI.inLobby||UI.sheetLoaded){
         await flushBeforeCharacterSwitch();
         UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
@@ -5326,10 +5331,45 @@ document.addEventListener('click',async e=>{
       setTimeout(()=>{const g=document.querySelector('[data-templates-grid="1"]');if(g)g.scrollIntoView({behavior:'smooth',block:'start'});},80);
       break;
     }
+    case 'set-lobby-tab': {
+      const t=String(el.dataset.tab||'chars');
+      UI.lobbyTab=['chars','npcs','notes','dice'].includes(t)?t:'chars';
+      if(UI.lobbyTab==='notes') CLOUD.publicNotesOpen=true;
+      if(UI.lobbyTab==='npcs') CLOUD.gmEnemiesOpen=true;
+      renderMain();
+      break;
+    }
+    case 'set-lobby-view-mode': {
+      UI.lobbyViewMode=el.dataset.mode==='table'?'table':'cards';
+      safeStorageSet('scherbensturm_lobby_view_mode',UI.lobbyViewMode);
+      renderMain();
+      break;
+    }
+    case 'set-npc-sub-scope': {
+      UI.npcSubScope=el.dataset.scope==='library'?'library':'camp';
+      if(UI.npcSubScope==='library') CLOUD.templatesOpen=true;
+      else CLOUD.gmEnemiesOpen=true;
+      renderMain();
+      break;
+    }
+    case 'toggle-camp-drawer': {
+      UI.campDrawerOpen=!UI.campDrawerOpen;
+      if(!UI.campDrawerOpen) CLOUD.campAction='';
+      syncBodyScrollLock();
+      renderMain();
+      break;
+    }
+    case 'close-camp-drawer': {
+      UI.campDrawerOpen=false;
+      CLOUD.campAction='';
+      syncBodyScrollLock();
+      renderMain();
+      break;
+    }
     case 'open-lobby':
       closeMobileNav();
       await flushBeforeCharacterSwitch();
-      UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+      UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; UI.campDrawerOpen=false; syncBodyScrollLock(); CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
       CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false; CLOUD.campAction='';
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
       applySessionTheme({allowSheetFallback:false});
@@ -5344,23 +5384,24 @@ document.addEventListener('click',async e=>{
       if(CLOUD.currentUser&&!S.owner) S.owner=CLOUD.currentUser;
       if(!S.campaignId) S.campaignId=CLOUD.activeCampaignId||'default';
       resetCloudSyncState({clearMeta:true,status:'saved'});
-      UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; exitLobbyNeutralDice();
+      UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; UI.campDrawerOpen=false; syncBodyScrollLock(); exitLobbyNeutralDice();
       try{window.history.replaceState({},'',S.charId?`${window.location.pathname}?char=${encodeURIComponent(S.charId)}`:window.location.pathname);}catch(e){}
       renderAll(false);
-      toast(`🛠️ Lokaler Charakterbogen „${S.profile.name||'Charakter'}“ geöffnet!`);
+      toast(`Lokaler Charakterbogen „${S.profile.name||'Charakter'}“ geöffnet.`);
       break;
     }
     case 'copy-char-link': {
       const id=el.dataset.id||'';
       const url=`${window.location.origin&&window.location.origin!=='null'?window.location.origin+window.location.pathname:''}?char=${encodeURIComponent(id)}`;
       if(navigator.clipboard) navigator.clipboard.writeText(url);
-      toast('🔗 Direktlink zum Charakterbogen kopiert!');
+      toast('Direktlink zum Charakterbogen kopiert.');
       break;
     }
     case 'select-campaign-tab': {
       const cid=el.dataset.id||'default';
       setActiveCampaign(cid);
       CLOUD.campAction='';
+      if(cid==='default'&&UI.lobbyTab==='notes') UI.lobbyTab='chars';
       if(UI.inLobby){renderHeader();renderMain();}
       if(LD.open) renderLiveDice();
       if(INI.open) renderInitiativeWindow();
@@ -5420,6 +5461,7 @@ document.addEventListener('click',async e=>{
     }
     case 'camp-archive-confirm': {
       if(!CLOUD.isAdmin||CLOUD.activeCampaignId==='default') break;
+      UI.campDrawerOpen=false; syncBodyScrollLock();
       archiveCampaignById(CLOUD.activeCampaignId);
       break;
     }
@@ -5431,6 +5473,7 @@ document.addEventListener('click',async e=>{
     }
     case 'camp-delete-confirm': {
       if(!CLOUD.isAdmin||CLOUD.activeCampaignId==='default') break;
+      UI.campDrawerOpen=false; syncBodyScrollLock();
       deleteCampaignById(CLOUD.activeCampaignId);
       break;
     }
@@ -5502,17 +5545,20 @@ document.addEventListener('click',async e=>{
     case 'toggle-lobby-templates-open': CLOUD.templatesOpen=!CLOUD.templatesOpen; safeStorageSet('scherbensturm_lobby_templates_open',CLOUD.templatesOpen?'1':'0'); renderMain(); break;
     case 'set-template-filter': CLOUD.templateFilter=el.dataset.filter||'all'; renderMain(); break;
     case 'open-new-template': {
-      if(!CLOUD.currentUser&&!CLOUD.isAdmin){toast('🔒 Bitte melde dich zuerst an, um NPC-Vorlagen zu erstellen.');break;}
+      if(!CLOUD.currentUser&&!CLOUD.isAdmin){toast('Bitte melde dich zuerst an, um NSC-Vorlagen zu erstellen.');break;}
       const reqCamp=String(el.dataset.camp||'').trim();
       const sameTarget=CLOUD.newTemplateOpen&&CLOUD.newTemplateAsEnemyCampId===reqCamp;
       if(sameTarget){
         CLOUD.newTemplateOpen=false;
         CLOUD.newTemplateAsEnemyCampId='';
+        CLOUD.newTemplateStance='';
       }else{
         CLOUD.newTemplateOpen=true;
+        CLOUD.newTemplateStance='';
         CLOUD.newTemplateAsEnemyCampId=(reqCamp&&reqCamp!=='default'&&canManageCampaign(reqCamp))?reqCamp:'';
-        if(CLOUD.newTemplateAsEnemyCampId) CLOUD.gmEnemiesOpen=true;
-        else CLOUD.templatesOpen=true;
+        UI.lobbyTab='npcs';
+        if(CLOUD.newTemplateAsEnemyCampId){ CLOUD.gmEnemiesOpen=true; UI.npcSubScope='camp'; }
+        else { CLOUD.templatesOpen=true; UI.npcSubScope='library'; }
       }
       renderMain();
       if(CLOUD.newTemplateOpen) setTimeout(()=>$('inpNewTplName')?.focus(),40);
@@ -5521,6 +5567,7 @@ document.addEventListener('click',async e=>{
     case 'create-template-cancel': {
       CLOUD.newTemplateOpen=false;
       CLOUD.newTemplateAsEnemyCampId='';
+      CLOUD.newTemplateStance='';
       renderMain();
       break;
     }
@@ -5529,7 +5576,8 @@ document.addEventListener('click',async e=>{
       const anc=($('inpNewTplAncestry')?.value??CLOUD.newTemplateAncestry??'').trim();
       const con=($('inpNewTplConcept')?.value??CLOUD.newTemplateConcept??'').trim();
       const cat=($('inpNewTplCategory')?.value??CLOUD.newTemplateCategory??'').trim();
-      createNewEnemyOrTemplate({name:nm,ancestry:anc,concept:con,category:cat,asEnemyCampId:CLOUD.newTemplateAsEnemyCampId||''});
+      const stance=String($('selNewTplStance')?.value??CLOUD.newTemplateStance??'').trim();
+      createNewEnemyOrTemplate({name:nm,ancestry:anc,concept:con,category:cat,stance,asEnemyCampId:CLOUD.newTemplateAsEnemyCampId||''});
       break;
     }
     case 'toggle-enemy-active': {
@@ -5565,10 +5613,21 @@ document.addEventListener('click',async e=>{
     case 'open-lobby-enemy-menu': openLobbyEnemyMenu(el,el.dataset.id,el.dataset.camp||''); break;
     case 'edit-enemy-category': {
       const cid=String(el.dataset.id||(isEnemySheet(S)?S.charId:'')).trim();
-      if(!cid||!canManageEnemySheet(cid)){toast('🔒 Keine Berechtigung, die Kategorie zu ändern.');break;}
+      if(!cid||!canManageEnemySheet(cid)){toast('Keine Berechtigung, Haltung oder Kategorie zu ändern.');break;}
       UI.editEnemyCatId=cid;
+      UI.editEnemyStance=getEnemyMeta(cid).stance||'';
       UI.modal='editEnemyCategory';
       renderModal();
+      break;
+    }
+    case 'pick-enemy-stance': {
+      const st=String(el.dataset.stance||'');
+      UI.editEnemyStance=['ally','neutral','hostile'].includes(st)?st:'';
+      document.querySelectorAll('[data-action="pick-enemy-stance"]').forEach(btn=>{
+        const isOn=String(btn.dataset.stance||'')===UI.editEnemyStance;
+        btn.classList.toggle('is-active',isOn);
+        btn.setAttribute('aria-pressed',isOn?'true':'false');
+      });
       break;
     }
     case 'pick-enemy-cat-preset': {
@@ -5580,9 +5639,9 @@ document.addEventListener('click',async e=>{
       const cid=String(UI.editEnemyCatId||'').trim();
       const val=String($('inpEditEnemyCat')?.value||'').trim();
       if(cid){
-        updateEnemyCategory(cid,val).then(ok=>{
+        updateEnemyCategory(cid,val,UI.editEnemyStance||'').then(ok=>{
           if(ok){
-            UI.modal=null; UI.editEnemyCatId='';
+            UI.modal=null; UI.editEnemyCatId=''; UI.editEnemyStance='';
             renderModal();
             if(UI.inLobby) renderMain();
             else renderHeader();
@@ -5675,9 +5734,13 @@ document.addEventListener('click',async e=>{
     case 'ask-clear-lobby-dice': if(!canClearLiveDice()){toast('🔒 Nur der Admin oder ein Spielleiter dieser Kampagne kann den Live-Würfellog leeren.');return;} CLOUD.confirmClearDice=true; updateLobbyLiveDiceDOM(); break;
     case 'cancel-clear-lobby-dice': CLOUD.confirmClearDice=false; updateLobbyLiveDiceDOM(); break;
     case 'confirm-clear-lobby-dice': if(!canClearLiveDice()){CLOUD.confirmClearDice=false;updateLobbyLiveDiceDOM();toast('🔒 Nur der Admin oder ein Spielleiter dieser Kampagne kann den Live-Würfellog leeren.');return;} clearLiveDiceFeed(); break;
-    case 'toggle-lobby-filter': CLOUD.filterMine=!CLOUD.filterMine; renderModal(); break;
+    case 'toggle-lobby-filter':
+      CLOUD.filterMine=el.dataset.mine!==undefined?(el.dataset.mine==='1'):!CLOUD.filterMine;
+      if(UI.inLobby) renderMain();
+      renderModal();
+      break;
     case 'lobby-new-sheet': {
-      if(!CLOUD.currentUser){toast('🔒 Charaktererstellung ist nur für angemeldete Spieler-Accounts möglich. Bitte melde dich zuerst an!');break;}
+      if(!CLOUD.currentUser){toast('Charaktererstellung ist nur für angemeldete Spieler-Accounts möglich.');break;}
       CLOUD.newCharOpen=!CLOUD.newCharOpen;
       const allowed=getCreatableCampaigns(CLOUD.currentUser);
       CLOUD.newCharCampId=allowed.some(x=>x.id===CLOUD.activeCampaignId)?CLOUD.activeCampaignId:'default';
@@ -5701,7 +5764,7 @@ document.addEventListener('click',async e=>{
     case 'open-home':
       closeMobileNav();
       await flushBeforeCharacterSwitch();
-      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.confirmDelCloudId=null;
+      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null; UI.campDrawerOpen=false; syncBodyScrollLock(); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.confirmDelCloudId=null;
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
       applySessionTheme({allowSheetFallback:false});
       try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
@@ -7405,6 +7468,8 @@ document.addEventListener('input',e=>{
   if(e.target?.id==='inpNewTplAncestry'){CLOUD.newTemplateAncestry=e.target.value;return;}
   if(e.target?.id==='inpNewTplConcept'){CLOUD.newTemplateConcept=e.target.value;return;}
   if(e.target?.id==='inpNewTplCategory'){CLOUD.newTemplateCategory=e.target.value;return;}
+  if(e.target?.dataset?.lobbyCharSearch){CLOUD.lobbyCharSearch=e.target.value;refreshLobbyCharsGridDOM();return;}
+  if(e.target?.id==='selNewTplStance'){CLOUD.newTemplateStance=e.target.value;return;}
   if(e.target?.dataset?.gmEnemySearch){CLOUD.gmEnemySearch=e.target.value;refreshGmEnemiesGridDOM();return;}
   if(e.target?.dataset?.templateSearch){CLOUD.templateSearch=e.target.value;refreshTemplatesGridDOM();return;}
   if(e.target&&e.target.dataset?.regenOvr){
@@ -8632,6 +8697,8 @@ document.addEventListener('change',e=>{
     return;
   }
   const el=e.target, t=el;
+  if(el.dataset.gmEnemyStanceFilter){CLOUD.gmEnemyStanceFilter=String(el.value||'');refreshGmEnemiesGridDOM();return;}
+  if(el.id==='selNewTplStance'){CLOUD.newTemplateStance=String(el.value||'');return;}
   if(el.dataset.lobbyBookSel){
     const val=String(el.value||'').trim();
     if(!val||val==='camp'){
@@ -11376,7 +11443,7 @@ document.addEventListener('keydown',e=>{
     updateCalcDOM();
     return;
   }
-  if(e.key==='Escape'){if(CTX_MENU.open){closeCtxMenu();}else if(UI.openPwMenu){closePwDropdown();}else if(UI.modal){closeActiveModal();}else if(UI.mobileNavOpen){closeMobileNav();}else if(D.open&&!D.docked){D.open=false;renderHeader();renderDice();}else if(INI.open&&!INI.docked&&!INI.floating){INI.open=false;renderHeader();renderInitiativeWindow();}else if(CN.open&&!CN.docked){CN.open=false;renderHeader();renderCampNotes();}}
+  if(e.key==='Escape'){if(CTX_MENU.open){closeCtxMenu();}else if(UI.openPwMenu){closePwDropdown();}else if(UI.modal){closeActiveModal();}else if(UI.mobileNavOpen){closeMobileNav();}else if(UI.campDrawerOpen){UI.campDrawerOpen=false;CLOUD.campAction='';syncBodyScrollLock();renderMain();}else if(D.open&&!D.docked){D.open=false;renderHeader();renderDice();}else if(INI.open&&!INI.docked&&!INI.floating){INI.open=false;renderHeader();renderInitiativeWindow();}else if(CN.open&&!CN.docked){CN.open=false;renderHeader();renderCampNotes();}}
 });
 document.addEventListener('focusout',e=>{
   const inp=e.target;
@@ -11750,13 +11817,14 @@ if(forceMap&&!CLOUD.currentUser){
   if(reqCamp) setActiveCampaign(reqCamp);
   if(reqMine&&CLOUD.currentUser) CLOUD.filterMine=true;
   if(reqNewChar&&CLOUD.currentUser) CLOUD.newCharOpen=true;
-  if(reqTemplates) CLOUD.templatesOpen=true;
-  if(reqGmEnemies) CLOUD.gmEnemiesOpen=true;
-  if(reqPubNotes) CLOUD.publicNotesOpen=true;
+  if(reqTemplates){CLOUD.templatesOpen=true;UI.lobbyTab='npcs';UI.npcSubScope='library';}
+  if(reqGmEnemies){CLOUD.gmEnemiesOpen=true;UI.lobbyTab='npcs';UI.npcSubScope='camp';}
+  if(reqPubNotes){CLOUD.publicNotesOpen=true;UI.lobbyTab='notes';}
   if(reqNewTpl){
     CLOUD.newTemplateOpen=true;
-    if(reqTplCamp){ CLOUD.newTemplateAsEnemyCampId=reqTplCamp; CLOUD.gmEnemiesOpen=true; }
-    else { CLOUD.newTemplateAsEnemyCampId=''; CLOUD.templatesOpen=true; }
+    UI.lobbyTab='npcs';
+    if(reqTplCamp){ CLOUD.newTemplateAsEnemyCampId=reqTplCamp; CLOUD.gmEnemiesOpen=true; UI.npcSubScope='camp'; }
+    else { CLOUD.newTemplateAsEnemyCampId=''; CLOUD.templatesOpen=true; UI.npcSubScope='library'; }
   }
   applySessionTheme({allowSheetFallback:false});
   resetDiceToLobbyNeutral();

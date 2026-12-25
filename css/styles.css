@@ -568,7 +568,7 @@ html:not(.dark){--st-lp:#be123c;--st-mlp:#4338ca;--st-ap:#a16207;--st-map:#0369a
 
 /* Segmented Control (Karten / Tabelle & NSC-Scope) */
 .st-seg{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:.55rem;border:1px solid var(--bdr);background:var(--st-subtle);flex-shrink:0}
-.st-seg-btn{display:inline-flex;align-items:center;gap:.32rem;height:28px;padding:0 .58rem;border-radius:.4rem;border:1px solid transparent;background:transparent;color:var(--mut);font-size:.73rem;font-weight:600;cursor:pointer;white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
+.st-seg-btn{display:inline-flex;align-items:center;gap:.32rem;height:28px;padding:0 .58rem;border-radius:.4rem;border:1px solid transparent;background:transparent;color:var(--mut);font-size:.73rem;font-weight:600;cursor:pointer;white-space:nowrap;text-decoration:none;transition:background .12s,color .12s,border-color .12s}
 .st-seg-btn:hover{color:var(--txt)}
 .st-seg-btn.is-active{background:var(--surf-solid);border-color:var(--st-bdr-strong);color:var(--txt);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.16)}
 @media (max-width:767px), ((max-height:540px) and (pointer:coarse)){
