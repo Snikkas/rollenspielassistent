@@ -8,6 +8,9 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
+  icon
+} from './icons.js';
+import {
   S, D, INI, UI, CLOUD, LIVE_TAB_ID,
   normalizeInitiativeState, normalizeInitiativeEntry, makeDefaultEntryActions, normalizeEntryActions,
   getCampaigns, getActiveLiveCampaignId, getCharCampaignId, getCharOwner,
@@ -15,7 +18,7 @@ import {
   canManageCampaign, isEnemySheet, getEnemyMeta, canViewEnemySheet, isEnemyDiceVisibleInCampaign,
   applyWinFrame, bringWinToFront, renderWinCtrlBtns, renderWinResizeHandles, saveWinPref,
   openCtxMenu, captureScrollState, restoreScrollState, saveRegistryLocal, save,
-  toast, isMobileLayout
+  toast, isMobileLayout, isToolDockedInStudio
 } from './state.js';
 import { isCharLobbyVisible } from './account.js';
 import {
@@ -1467,52 +1470,45 @@ function renderEntryActionBudgetHtml(e, cid, { compact = false } = {}){
   const u = getEntryActionUsage(e.actions);
   const canEdit = canUserEditInitiativeEntry(e, cid);
   const histLines = (u.history || []).map(h => `• ${h.label || h.art} (${h.art}${h.accelerated ? ', beschl.' : ''}${h.overdrawn ? ', Override' : ''})`);
-  const baseTip = `Runden-Aktionen: ${u.remaining.toFixed(1)} / 1.0 frei (Verbraucht: ${u.used.toFixed(1)})${u.overdrawn ? ` · ⚠️ ${u.overdrawn}× überzogen` : ''}${histLines.length ? '\n' + histLines.join('\n') : ''}`;
+  const baseTip = `Runden-Aktionen: ${u.remaining.toFixed(1)} / 1.0 frei (Verbraucht: ${u.used.toFixed(1)})${u.overdrawn ? ` · ${u.overdrawn}× überzogen` : ''}${histLines.length ? '\n' + histLines.join('\n') : ''}`;
   if(compact){
     const tag = (slot, lbl, used, tip, isQuick = false) => {
-      const freeCls = isQuick
-        ? 'bg-sky-500/25 border-sky-500/75 text-sky-900 dark:text-sky-100 shadow-xs'
-        : 'bg-emerald-500/25 border-emerald-500/75 text-emerald-900 dark:text-emerald-100 shadow-xs';
-      const usedCls = 'bg-slate-500/15 dark:bg-black/55 border-dashed border-slate-500/35 text-slate-500 dark:text-slate-400 opacity-35 line-through';
-      const cls = used ? usedCls : freeCls;
+      const cls = used ? 'is-used' : (isQuick ? 'is-quick' : 'is-main');
       return canEdit
-        ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="${slot}" data-tip="${esc(tip)}" class="px-1.5 h-5 rounded text-[9px] font-black border cursor-pointer hover:brightness-110 transition ${cls}">${lbl}</button>`
-        : `<span data-tip="${esc(tip)}" class="px-1.5 h-5 rounded text-[9px] font-black border inline-flex items-center ${cls}">${lbl}</span>`;
+        ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="${slot}" data-tip="${esc(tip)}" class="st-ab-mini-tag cursor-pointer ${cls}">${lbl}</button>`
+        : `<span data-tip="${esc(tip)}" class="st-ab-mini-tag ${cls}">${lbl}</span>`;
     };
-    const overBadge = u.overdrawn ? `<span data-tip="${esc(baseTip)}" class="px-1 h-5 rounded text-[9px] font-black bg-amber-500/25 border border-amber-500/75 text-amber-800 dark:text-amber-200 inline-flex items-center">!+${u.overdrawn}</span>` : '';
-    return `<div class="inline-flex items-center gap-0.5 shrink-0">${tag('main', u.fullUsed ? 'V' : 'H', u.mainUsed, `Hauptaktion (0.6)${u.quickAsMain ? ' – durch 2. Schnellaktion belegt' : ''}\n${baseTip}`, false)}${tag('quick', 'S', u.quickUsed, `Schnellaktion (0.4)\n${baseTip}`, true)}${overBadge}</div>`;
+    const overBadge = u.overdrawn ? `<span data-tip="${esc(baseTip)}" class="st-ab-mini-tag is-over">!+${u.overdrawn}</span>` : '';
+    return `<div class="st-ab-mini">${tag('main', u.fullUsed ? 'V' : 'H', u.mainUsed, `Hauptaktion (0.6)${u.quickAsMain ? ' – durch 2. Schnellaktion belegt' : ''}\n${baseTip}`, false)}${tag('quick', 'S', u.quickUsed, `Schnellaktion (0.4)\n${baseTip}`, true)}${overBadge}</div>`;
   }
-  const usedSlotCls = 'bg-slate-500/15 dark:bg-black/55 border-dashed border-slate-500/35 text-slate-500 dark:text-slate-400 opacity-40 line-through hover:opacity-65';
-  const mainCls = u.mainUsed
-    ? usedSlotCls
-    : 'bg-emerald-500/20 border-emerald-500/70 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-500/30 shadow-xs';
-  const quickCls = u.quickUsed
-    ? usedSlotCls
-    : 'bg-sky-500/20 border-sky-500/70 text-sky-900 dark:text-sky-200 hover:bg-sky-500/30 shadow-xs';
-  const mainLbl = u.fullUsed ? '✗ Vollaktion (1.0)' : (u.mainUsed ? (u.quickAsMain ? '✗ Schnell (als Haupt)' : '✗ Haupt · 0.6') : '● Haupt · 0.6');
-  const quickLbl = u.quickUsed ? '✗ Schnell · 0.4' : '● Schnell · 0.4';
+  const mainCls = u.mainUsed ? 'is-used' : 'is-main';
+  const quickCls = u.quickUsed ? 'is-used' : 'is-quick';
+  const mainLbl = u.fullUsed
+    ? `${icon('close', 'w-2.5 h-2.5')}<span>Vollaktion (1.0)</span>`
+    : (u.mainUsed
+      ? `${icon('close', 'w-2.5 h-2.5')}<span>${u.quickAsMain ? 'Schnell (als Haupt)' : 'Haupt · 0.6'}</span>`
+      : `<span>Haupt · 0.6</span>`);
+  const quickLbl = u.quickUsed
+    ? `${icon('close', 'w-2.5 h-2.5')}<span>Schnell · 0.4</span>`
+    : `<span>Schnell · 0.4</span>`;
   const segWrap = u.fullUsed
     ? (canEdit
-      ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="full" data-tip="${esc('Vollaktion verbraucht (1.0) – klicken zum Freigeben\n' + baseTip)}" class="flex-1 min-w-0 h-6 px-2 rounded-lg border text-[10px] font-extrabold truncate transition cursor-pointer ${usedSlotCls}">${mainLbl}</button>`
-      : `<span data-tip="${esc(baseTip)}" class="flex-1 min-w-0 h-6 px-2 rounded-lg border text-[10px] font-extrabold truncate inline-flex items-center justify-center ${usedSlotCls}">${mainLbl}</span>`)
-    : `<div class="flex-1 min-w-0 grid gap-1" style="grid-template-columns:6fr 4fr">
+      ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="full" data-tip="${esc('Vollaktion verbraucht (1.0) – klicken zum Freigeben\n' + baseTip)}" class="st-ab-slot is-used flex-1 cursor-pointer">${mainLbl}</button>`
+      : `<span data-tip="${esc(baseTip)}" class="st-ab-slot is-used flex-1">${mainLbl}</span>`)
+    : `<div class="st-ab-grid">
         ${canEdit
-          ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="main" data-tip="${esc((u.mainUsed ? 'Hauptaktion (0.6) verbraucht – klicken zum Freigeben' : 'Hauptaktion (0.6) frei – klicken zum Verbrauchen') + '\n' + baseTip)}" class="h-6 px-1.5 rounded-lg border text-[10px] font-extrabold truncate transition cursor-pointer ${mainCls}">${mainLbl}</button>`
-          : `<span data-tip="${esc(baseTip)}" class="h-6 px-1.5 rounded-lg border text-[10px] font-extrabold truncate inline-flex items-center justify-center ${mainCls}">${mainLbl}</span>`}
+          ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="main" data-tip="${esc((u.mainUsed ? 'Hauptaktion (0.6) verbraucht – klicken zum Freigeben' : 'Hauptaktion (0.6) frei – klicken zum Verbrauchen') + '\n' + baseTip)}" class="st-ab-slot cursor-pointer ${mainCls}">${mainLbl}</button>`
+          : `<span data-tip="${esc(baseTip)}" class="st-ab-slot ${mainCls}">${mainLbl}</span>`}
         ${canEdit
-          ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="quick" data-tip="${esc((u.quickUsed ? 'Schnellaktion (0.4) verbraucht – klicken zum Freigeben' : 'Schnellaktion (0.4) frei – klicken zum Verbrauchen') + '\n' + baseTip)}" class="h-6 px-1.5 rounded-lg border text-[10px] font-extrabold truncate transition cursor-pointer ${quickCls}">${quickLbl}</button>`
-          : `<span data-tip="${esc(baseTip)}" class="h-6 px-1.5 rounded-lg border text-[10px] font-extrabold truncate inline-flex items-center justify-center ${quickCls}">${quickLbl}</span>`}
+          ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="quick" data-tip="${esc((u.quickUsed ? 'Schnellaktion (0.4) verbraucht – klicken zum Freigeben' : 'Schnellaktion (0.4) frei – klicken zum Verbrauchen') + '\n' + baseTip)}" class="st-ab-slot cursor-pointer ${quickCls}">${quickLbl}</button>`
+          : `<span data-tip="${esc(baseTip)}" class="st-ab-slot ${quickCls}">${quickLbl}</span>`}
       </div>`;
-  const remCls = u.overdrawn
-    ? 'border-amber-500/75 bg-amber-500/25 text-amber-800 dark:text-amber-200'
-    : u.remaining <= 0
-      ? 'border-dashed border-slate-500/35 bg-slate-500/15 dark:bg-black/55 text-slate-500 dark:text-slate-400 opacity-50'
-      : 'border-emerald-500/65 bg-emerald-500/20 text-emerald-900 dark:text-emerald-200';
-  return `<div class="flex items-center gap-1 pt-1 border-t bdr-line min-w-0">
+  const remCls = u.overdrawn ? 'is-over' : (u.remaining <= 0 ? 'is-empty' : '');
+  return `<div class="st-ab-bar">
     ${segWrap}
-    ${canEdit && !u.fullUsed ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="full" data-tip="Vollaktion (1.0) direkt als verbraucht markieren" class="h-6 px-1.5 rounded-lg border bdr-line bg-[var(--surf2)] hover:bg-indigo-500/20 hover:border-indigo-500/50 text-[10px] font-black t-mut hover:text-indigo-700 dark:hover:text-indigo-200 shrink-0 cursor-pointer">V</button>` : ''}
-    <span data-tip="${esc(baseTip)}" class="h-6 px-1.5 rounded-lg border text-[10px] font-black tabular inline-flex items-center shrink-0 ${remCls}">${u.overdrawn ? `⚠️ +${u.overdrawn}` : `${u.remaining.toFixed(1)}`}</span>
-    ${canEdit && (u.used > 0 || u.overdrawn > 0) ? `<button type="button" data-action="ini-action-reset" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Aktionsbudget dieser Runde zurücksetzen" class="h-6 w-6 rounded-lg border bdr-line bg-[var(--surf2)] hover:bdr-acc text-[10px] font-black t-mut hover:text-[var(--txt)] shrink-0 inline-flex items-center justify-center cursor-pointer">↺</button>` : ''}
+    ${canEdit && !u.fullUsed ? `<button type="button" data-action="ini-action-slot" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-slot="full" data-tip="Vollaktion (1.0) direkt als verbraucht markieren" class="st-ab-full-btn">V</button>` : ''}
+    <span data-tip="${esc(baseTip)}" class="st-ab-rem ${remCls}">${u.overdrawn ? `${icon('alertTriangle', 'w-3 h-3')}<span>+${u.overdrawn}</span>` : `${u.remaining.toFixed(1)}`}</span>
+    ${canEdit && (u.used > 0 || u.overdrawn > 0) ? `<button type="button" data-action="ini-action-reset" data-camp="${esc(cid)}" data-id="${esc(e.id)}" aria-label="Aktionsbudget zurücksetzen" data-tip="Aktionsbudget dieser Runde zurücksetzen" class="st-ab-reset">${icon('rotateCcw', 'w-3 h-3')}</button>` : ''}
   </div>`;
 }
 
@@ -1527,68 +1523,68 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
 
   const gmControlsHtml = isGm ? `<div class="space-y-2 pb-2 border-b bdr-line">
     <div class="flex flex-wrap items-center gap-1.5">
-      <button type="button" data-action="ini-toggle-active" data-camp="${esc(cid)}" class="btn py-1 px-2.5 text-xs font-black ${st.active ? 'bg-rose-600/85 text-white border-rose-400/70' : 'btn-ok'}">${st.active ? '⏹️ Initiative beenden' : '⚡ Initiative aktivieren'}</button>
-      <button type="button" data-action="ini-load-heroes" data-camp="${esc(cid)}" data-tip="Alle Spielercharaktere dieser Kampagne laden" class="btn py-1 px-2 text-xs font-extrabold bdr-acc bg-acc-soft text-acc">👥 Spielercharaktere</button>
-      <button type="button" data-action="ini-open-add-picker" data-camp="${esc(cid)}" aria-haspopup="menu" data-tip="NPCs, Vorlagen oder Charaktere (auch aus anderen Kampagnen) hinzufügen" class="btn py-1 px-2 text-xs font-extrabold border-rose-400/55 bg-rose-500/15 text-rose-200">+ 🎭 NPC / Vorlage</button>
-      <button type="button" data-action="ini-toggle-custom" class="btn py-1 px-2 text-xs font-extrabold ${INI.addCustomOpen ? 'btn-pri' : ''}">+ Frei</button>
-      <button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" data-tip="Alle verknüpften Bögen (inkl. Konzentriert/Abgelenkt ±10) frisch aus der Cloud abgleichen" class="btn py-1 px-2 text-xs font-bold">🔄</button>
-      ${st.entries.length ? `<button type="button" data-action="ini-clear" data-camp="${esc(cid)}" data-tip="Alle Teilnehmer aus der Liste entfernen" class="btn btn-err py-1 px-2 text-xs">🗑️</button>` : ''}
+      <button type="button" data-action="ini-toggle-active" data-camp="${esc(cid)}" class="btn py-1 px-2.5 text-xs ${st.active ? 'btn-err' : 'btn-ok'}">${icon(st.active ? 'stop' : 'play', 'w-3.5 h-3.5')}<span>${st.active ? 'Beenden' : 'Aktivieren'}</span></button>
+      <button type="button" data-action="ini-load-heroes" data-camp="${esc(cid)}" data-tip="Alle Spielercharaktere dieser Kampagne laden" class="btn py-1 px-2 text-xs bdr-acc bg-acc-soft text-acc">${icon('users', 'w-3.5 h-3.5')}<span>Helden</span></button>
+      <button type="button" data-action="ini-open-add-picker" data-camp="${esc(cid)}" aria-haspopup="menu" data-tip="NSCs, Vorlagen oder Charaktere (auch aus anderen Kampagnen) hinzufügen" class="btn py-1 px-2 text-xs" style="border-color:var(--st-npc-b);background:var(--st-npc-s);color:var(--st-npc)">${icon('npc', 'w-3.5 h-3.5')}<span>NSC / Vorlage</span></button>
+      <button type="button" data-action="ini-toggle-custom" class="btn py-1 px-2 text-xs ${INI.addCustomOpen ? 'btn-pri' : ''}">${icon('plus', 'w-3.5 h-3.5')}<span>Frei</span></button>
+      <button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" aria-label="Werte abgleichen" data-tip="Alle verknüpften Bögen (inkl. Konzentriert/Abgelenkt ±10) frisch aus der Cloud abgleichen" class="btn btn-ghost !w-[30px] !h-[30px] !p-0">${icon('refresh', 'w-3.5 h-3.5')}</button>
+      ${st.entries.length ? `<button type="button" data-action="ini-clear" data-camp="${esc(cid)}" aria-label="Alle Teilnehmer entfernen" data-tip="Alle Teilnehmer aus der Liste entfernen" class="btn btn-ghost !w-[30px] !h-[30px] !p-0 hover:text-[var(--st-danger)]">${icon('trash', 'w-3.5 h-3.5')}</button>` : ''}
     </div>
-    ${INI.addCustomOpen ? `<div class="p-2 rounded-xl border bdr-acc bg-black/25 space-y-2 text-xs">
+    ${INI.addCustomOpen ? `<div class="p-2.5 rounded-lg st-subtle-box space-y-2 text-xs">
       <div class="grid grid-cols-1 sm:grid-cols-12 gap-1.5 items-end">
         <div class="sm:col-span-6 min-w-0">
-          <label class="block text-[10px] font-bold t-mut mb-0.5">Name</label>
-          <input data-ini-custom="name" type="text" value="${esc(INI.customName)}" placeholder="z.B. Scharfschütze #1" class="inp w-full py-1 px-2 text-xs font-bold"/>
+          <label class="block text-[10px] font-semibold t-mut mb-0.5">Name</label>
+          <input data-ini-custom="name" type="text" value="${esc(INI.customName)}" placeholder="z.B. Stadtwache #1" class="inp w-full py-1 px-2 text-xs font-semibold"/>
         </div>
         <div class="sm:col-span-3 min-w-0">
-          <label class="block text-[10px] font-bold t-mut mb-0.5">Initiative</label>
-          <input data-ini-custom="ini" type="text" inputmode="numeric" value="${esc(INI.customIni)}" placeholder="0" class="inp w-full py-1 px-2 text-xs font-black text-center tabular"/>
+          <label class="block text-[10px] font-semibold t-mut mb-0.5">Initiative</label>
+          <input data-ini-custom="ini" type="text" inputmode="numeric" value="${esc(INI.customIni)}" placeholder="0" class="inp w-full py-1 px-2 text-xs font-bold text-center tabular"/>
         </div>
         <div class="sm:col-span-3 flex items-center gap-1">
-          <button type="button" data-action="ini-add-custom" data-camp="${esc(cid)}" class="btn btn-ok w-full py-1 px-2 text-xs font-black">+ Einfügen</button>
+          <button type="button" data-action="ini-add-custom" data-camp="${esc(cid)}" class="btn btn-ok w-full py-1 px-2 text-xs">${icon('plus', 'w-3.5 h-3.5')}<span>Einfügen</span></button>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2 text-[11px]">
-        <button type="button" data-action="ini-custom-toggle-enemy" class="btn py-0.5 px-2 text-[11px] font-bold ${INI.customIsEnemy ? '' : 'bdr-acc bg-acc-soft text-acc'}" style="${INI.customIsEnemy ? 'border-color:var(--st-npc-b);background:var(--st-npc-s);color:var(--st-npc)' : ''}">${INI.customIsEnemy ? 'Verborgener NSC (INI für Spieler verdeckt)' : 'Sichtbarer NSC / Verbündeter (INI sichtbar)'}</button>
-        <button type="button" data-action="ini-custom-toggle-hidden" class="btn py-0.5 px-2 text-[11px] font-bold ${INI.customHidden ? 'border-amber-400/60 bg-amber-500/20 text-amber-200' : 'opacity-80'}">${INI.customHidden ? '🙈 Komplett verborgen (Hinterhalt)' : '👁️ In Reihenfolge sichtbar'}</button>
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <button type="button" data-action="ini-custom-toggle-enemy" class="btn py-0.5 px-2 text-[11px] ${INI.customIsEnemy ? '' : 'bdr-acc bg-acc-soft text-acc'}" style="${INI.customIsEnemy ? 'border-color:var(--st-npc-b);background:var(--st-npc-s);color:var(--st-npc)' : ''}">${icon(INI.customIsEnemy ? 'lock' : 'npc', 'w-3 h-3')}<span>${INI.customIsEnemy ? 'Verborgener NSC (INI verdeckt)' : 'Sichtbarer NSC (INI sichtbar)'}</span></button>
+        <button type="button" data-action="ini-custom-toggle-hidden" class="btn py-0.5 px-2 text-[11px]" style="${INI.customHidden ? 'border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)' : ''}">${icon(INI.customHidden ? 'eyeOff' : 'eye', 'w-3 h-3')}<span>${INI.customHidden ? 'Verborgen (Hinterhalt)' : 'In Reihenfolge sichtbar'}</span></button>
       </div>
     </div>` : ''}
     ${sorted.length ? `<div class="flex flex-wrap items-center justify-between gap-1.5 pt-1">
-      <div class="flex items-center gap-1.5">
-        <span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-black tabular">Runde ${st.round}</span>
-        ${activeEntry ? `<span class="text-xs font-extrabold truncate max-w-[180px]">▶ ${esc(activeEntry.name)}</span>` : ''}
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="st-chip is-warn tabular font-bold">Runde ${st.round}</span>
+        ${activeEntry ? `<span class="text-xs font-bold truncate max-w-[165px] inline-flex items-center gap-1">${icon('play', 'w-3 h-3')}<span class="truncate">${esc(activeEntry.name)}</span></span>` : ''}
       </div>
       <div class="flex items-center gap-1">
-        <button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="-1" data-tip="Vorheriger Zug" class="btn py-1 px-2 text-xs font-black">◀</button>
-        <button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="1" data-tip="Nächster Zug in der Reihenfolge" class="btn btn-pri py-1 px-2.5 text-xs font-black">Nächster Zug ▶</button>
-        <button type="button" data-action="ini-reset-round" data-camp="${esc(cid)}" data-tip="Auf Runde 1 &amp; ersten Platz zurücksetzen" class="btn py-1 px-2 text-xs font-bold">↺</button>
+        <button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="-1" aria-label="Vorheriger Zug" data-tip="Vorheriger Zug" class="btn !w-7 !h-7 !p-0">${icon('chevronLeft', 'w-3.5 h-3.5')}</button>
+        <button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="1" data-tip="Nächster Zug in der Reihenfolge" class="btn btn-pri py-1 px-2.5 text-xs"><span>Weiter</span>${icon('chevronRight', 'w-3.5 h-3.5')}</button>
+        <button type="button" data-action="ini-reset-round" data-camp="${esc(cid)}" aria-label="Auf Runde 1 zurücksetzen" data-tip="Auf Runde 1 &amp; ersten Platz zurücksetzen" class="btn btn-ghost !w-7 !h-7 !p-0">${icon('rotateCcw', 'w-3.5 h-3.5')}</button>
       </div>
     </div>` : ''}
   </div>` : (st.active ? `<div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b bdr-line text-xs">
     <div class="flex items-center gap-1.5 min-w-0">
-      <span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-300 font-black tabular shrink-0">Runde ${st.round}</span>
-      ${activeEntry ? `<span class="font-extrabold truncate">▶ Am Zug: <strong class="text-amber-300">${esc(activeEntry.name)}</strong></span>` : '<span class="t-mut font-semibold">Initiative aktiv</span>'}
+      <span class="st-chip is-warn tabular font-bold shrink-0">Runde ${st.round}</span>
+      ${activeEntry ? `<span class="font-bold truncate inline-flex items-center gap-1">${icon('play', 'w-3 h-3')}<span class="truncate">${esc(activeEntry.name)}</span></span>` : '<span class="t-mut font-medium">Initiative aktiv</span>'}
     </div>
-    <button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" data-tip="Initiative-Werte abgleichen" class="btn py-0.5 px-2 text-[11px] shrink-0">🔄</button>
+    <button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" aria-label="Initiative-Werte abgleichen" data-tip="Initiative-Werte abgleichen" class="btn btn-ghost !w-7 !h-7 !p-0 shrink-0">${icon('refresh', 'w-3.5 h-3.5')}</button>
   </div>` : '');
 
   const hasLocalSheet = Boolean(!UI.inLobby && S?.charId);
   const iniManual = hasLocalSheet && S.iniAutoMode === 'manual';
-  const autoTrackerBannerHtml = hasLocalSheet ? `<div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border ${iniManual ? 'border-amber-400/75 bg-amber-500/15' : 'border-sky-400/35 bg-sky-500/8'} text-[11px]">
+  const autoTrackerBannerHtml = hasLocalSheet ? `<div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[11px]" style="${iniManual ? 'border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)' : 'border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)'}">
     <div class="flex items-center gap-2 min-w-0 flex-1">
-      <span class="text-sm shrink-0">${iniManual ? '✋' : '⚡'}</span>
+      ${icon(iniManual ? 'hand' : 'bolt', 'w-3.5 h-3.5')}
       <div class="min-w-0 leading-tight">
-        <div class="font-extrabold ${iniManual ? 'text-amber-200' : 'text-sky-200'}">${iniManual ? 'Auto-Tracker AUS (Alles manuell)' : 'Auto-Tracker AN (Eigener Bogen)'}</div>
-        <div class="text-[10px] t-mut truncate">${iniManual ? 'Die Initiative ändert nichts automatisch an deinem Bogen.' : 'Runden-Aktionen, Effekt-Timer &amp; Trigger laufen automatisch.'}</div>
+        <div class="font-bold">${iniManual ? 'Auto-Tracker aus (Manuell)' : 'Auto-Tracker aktiv'}</div>
+        <div class="text-[10px] t-mut truncate">${iniManual ? 'Keine automatischen Änderungen an deinem Bogen.' : 'Aktionsbudget, Timer &amp; Trigger laufen automatisch.'}</div>
       </div>
     </div>
-    <button type="button" data-action="toggle-ini-automode" data-tip="${iniManual ? 'Automatische Initiative-Tracker wieder einschalten' : 'Alle automatischen Initiative-Tracker für deinen Bogen abschalten (reiner manueller Modus)'}" class="btn py-1 px-2.5 text-[11px] font-black shrink-0 ${iniManual ? 'btn-ok' : 'border-amber-400/65 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'}">${iniManual ? '⚡ Auto wieder AN' : '✋ Alles manuell'}</button>
+    <button type="button" data-action="toggle-ini-automode" data-tip="${iniManual ? 'Automatische Initiative-Tracker wieder einschalten' : 'Alle automatischen Initiative-Tracker für deinen Bogen abschalten (reiner manueller Modus)'}" class="btn py-0.5 px-2 text-[10px] font-bold shrink-0 ${iniManual ? 'btn-ok' : ''}" style="${iniManual ? '' : 'border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)'}">${iniManual ? 'Auto ein' : 'Manuell'}</button>
   </div>` : '';
 
   const rowsHtml = !st.active && !isGm
     ? `<div class="subcard border-dashed py-6 px-4 text-center text-xs t-mut">Die Spielleitung hat aktuell keine Initiative-Reihenfolge für „${esc(campName)}“ aktiviert.</div>`
     : !sorted.length
-      ? `<div class="subcard border-dashed py-6 px-4 text-center text-xs t-mut">${isGm ? 'Noch keine Teilnehmer. Oben <strong>Spielercharaktere</strong> oder <strong>NPCs</strong> laden.' : 'Noch keine sichtbaren Teilnehmer.'}</div>`
+      ? `<div class="subcard border-dashed py-6 px-4 text-center text-xs t-mut">${isGm ? 'Noch keine Teilnehmer. Oben <strong>Helden</strong> oder <strong>NSC / Vorlage</strong> hinzufügen.' : 'Noch keine sichtbaren Teilnehmer.'}</div>`
       : `<div class="space-y-1.5">${sorted.map((e, idx) => {
           const isCur = !st.atPhaseEnd && st.activeEntryId === e.id;
           const isOwn = Boolean(!UI.inLobby && S?.charId && e.charId === S.charId);
@@ -1603,56 +1599,54 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
             if(e.statusIni || e.statusNote) breakParts.push(e.statusNote || `Status ${fmtSign(e.statusIni)}`);
             if(e.manualMod) breakParts.push(`Mod ${fmtSign(e.manualMod)}`);
           }
-          const rowCls = isCur
-            ? 'border-2 border-amber-400 bg-amber-500/15 ring-1 ring-amber-400/30'
-            : e.hidden
-              ? 'border border-dashed border-slate-500/60 bg-black/25 opacity-70'
-              : e.isEnemy
-                ? 'border border-rose-500/35 bg-rose-500/5'
-                : isOwn
-                  ? 'border border-sky-400/55 bg-sky-500/10'
-                  : 'border bdr-line bg-black/20';
-          return `<div class="rounded-xl p-2 ${rowCls} flex flex-col gap-1.5 min-w-0 max-w-full tabular transition-colors">
+          const rowCls = [
+            'st-ini-row',
+            isCur ? 'is-active' : '',
+            !isCur && e.isEnemy ? 'is-npc' : '',
+            !isCur && !e.isEnemy && isOwn ? 'is-own' : '',
+            e.hidden ? 'is-hidden' : ''
+          ].filter(Boolean).join(' ');
+          return `<div class="${rowCls}">
             <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-w-0">
-            <div class="flex items-center gap-2 min-w-0 flex-1">
-              ${isGm
-                ? `<button type="button" data-action="ini-set-active" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Als aktiven Zug setzen" class="w-7 h-7 rounded-lg font-black text-xs shrink-0 flex items-center justify-center cursor-pointer ${isCur ? 'bg-amber-500 text-slate-950 shadow' : 'bg-black/30 border bdr-line t-mut hover:text-white'}">${isCur ? '▶' : (idx + 1)}</button>`
-                : `<span class="w-7 h-7 rounded-lg font-black text-xs shrink-0 flex items-center justify-center ${isCur ? 'bg-amber-500 text-slate-950 shadow' : 'bg-black/30 border bdr-line t-mut'}">${isCur ? '▶' : (idx + 1)}</span>`}
-              <div class="w-8 h-8 rounded-lg overflow-hidden border ${e.isEnemy ? 'border-rose-400/45' : 'bdr-acc'} bg-black/30 shrink-0 flex items-center justify-center">${av ? `<img src="${av}" class="w-full h-full object-cover"/>` : `<span class="text-xs">${e.isEnemy ? '🎭' : '👤'}</span>`}</div>
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-1 min-w-0">
-                  <span class="font-black text-xs sm:text-sm truncate">${esc(e.name)}</span>
-                  ${isCur ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-amber-500 text-slate-950 shrink-0">Am Zug</span>` : ''}
-                  ${isOwn ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-sky-500/25 text-sky-200 border border-sky-400/45 shrink-0">Du</span>` : ''}
-                  ${isOwn ? `<button type="button" data-action="toggle-ini-automode" data-tip="${iniManual ? 'Alle automatischen Initiative-Tracker sind AUS (klicken zum Einschalten)' : 'Auto-Tracker aktiv (klicken zum Abschalten für rein manuellen Modus)'}" class="px-1.5 py-0.2 rounded text-[9px] font-black shrink-0 cursor-pointer hover:brightness-125 ${iniManual ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60' : 'bg-emerald-500/15 text-emerald-200 border border-emerald-400/40'}">${iniManual ? '✋ Manuell' : '⚡ Auto'}</button>` : ''}
-                  ${e.isEnemy ? `<span class="px-1 py-0.2 rounded text-[9px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/40 shrink-0">NPC</span>` : ''}
-                  ${(e.fx||[]).slice(0,4).map(f=>{const isSt=Array.isArray(f.statusEffects)&&f.statusEffects.length>0;return `<span data-tip="${esc(`${f.name} · ${fxLeftLabel(f)}`)}" class="px-1 py-0.2 rounded text-[9px] font-bold shrink-0 ${isSt?'bg-sky-500/20 text-sky-200 border border-sky-400/45':'bg-black/30 border bdr-line'}">${isSt?'✨ ':'⏱ '}${esc(f.name)} · ${f.left}</span>`;}).join('')}${(e.fx||[]).length>4?`<span class="text-[9px] font-bold t-mut">+${(e.fx||[]).length-4}</span>`:''}
-                  ${e.hidden && isGm ? `<span class="px-1 py-0.2 rounded text-[9px] font-black bg-slate-600/50 text-slate-200 shrink-0">🙈 Verborgen</span>` : ''}
-                </div>
-                <div class="text-[10px] t-mut truncate">
-                  ${hideVal
-                    ? '<span>🔒 Initiative verborgen (SL)</span>'
-                    : `<span>${esc(breakParts.join(' • '))}</span>`}
+              <div class="flex items-center gap-2 min-w-0 flex-1">
+                ${isGm
+                  ? `<button type="button" data-action="ini-set-active" data-camp="${esc(cid)}" data-id="${esc(e.id)}" aria-label="Als aktiven Zug setzen" data-tip="Als aktiven Zug setzen" class="w-6 h-6 rounded-md font-bold text-[11px] shrink-0 flex items-center justify-center cursor-pointer border" style="${isCur ? 'background:var(--st-warn);color:#0f172a;border-color:transparent' : 'background:var(--st-subtle);border-color:var(--bdr);color:var(--mut)'}">${isCur ? icon('play', 'w-3 h-3') : (idx + 1)}</button>`
+                  : `<span class="w-6 h-6 rounded-md font-bold text-[11px] shrink-0 flex items-center justify-center border" style="${isCur ? 'background:var(--st-warn);color:#0f172a;border-color:transparent' : 'background:var(--st-subtle);border-color:var(--bdr);color:var(--mut)'}">${isCur ? icon('play', 'w-3 h-3') : (idx + 1)}</span>`}
+                <div class="st-entity-av !w-7 !h-7 ${e.isEnemy ? 'is-npc' : ''}">${av ? `<img src="${av}" alt=""/>` : icon(e.isEnemy ? 'npc' : 'user', 'w-3.5 h-3.5')}</div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1 min-w-0">
+                    <span class="font-bold text-xs truncate">${esc(e.name)}</span>
+                    ${isCur ? `<span class="st-chip is-warn !py-0 !px-1.5 !text-[9px] font-bold uppercase shrink-0">Am Zug</span>` : ''}
+                    ${isOwn ? `<span class="st-chip is-acc !py-0 !px-1.5 !text-[9px] font-bold shrink-0">Du</span>` : ''}
+                    ${isOwn ? `<button type="button" data-action="toggle-ini-automode" data-tip="${iniManual ? 'Alle automatischen Initiative-Tracker sind AUS (klicken zum Einschalten)' : 'Auto-Tracker aktiv (klicken zum Abschalten für rein manuellen Modus)'}" class="st-chip ${iniManual ? 'is-warn' : 'is-ok'} !py-0 !px-1.5 !text-[9px] cursor-pointer shrink-0">${iniManual ? 'Manuell' : 'Auto'}</button>` : ''}
+                    ${e.isEnemy ? `<span class="st-badge-npc">NSC</span>` : ''}
+                    ${(e.fx||[]).slice(0,4).map(f=>{const isSt=Array.isArray(f.statusEffects)&&f.statusEffects.length>0;return `<span data-tip="${esc(`${f.name} · ${fxLeftLabel(f)}`)}" class="st-chip ${isSt?'is-info':''} !py-0 !px-1.5 !text-[9px] shrink-0">${icon(isSt?'sparkles':'clock','w-2.5 h-2.5')}<span>${esc(f.name)} · ${f.left}</span></span>`;}).join('')}${(e.fx||[]).length>4?`<span class="text-[9px] font-semibold t-mut">+${(e.fx||[]).length-4}</span>`:''}
+                    ${e.hidden && isGm ? `<span class="st-chip !py-0 !px-1.5 !text-[9px] shrink-0">${icon('eyeOff', 'w-2.5 h-2.5')}<span>Verborgen</span></span>` : ''}
+                  </div>
+                  <div class="text-[10px] t-mut truncate">
+                    ${hideVal
+                      ? `<span class="inline-flex items-center gap-1">${icon('lock', 'w-2.5 h-2.5')}<span>Initiative verborgen (SL)</span></span>`
+                      : `<span>${esc(breakParts.join(' • '))}</span>`}
+                  </div>
                 </div>
               </div>
-            </div>
-            <div class="flex flex-wrap items-center justify-end gap-1 ml-auto">
-              ${!hideVal
-                ? `<span class="px-2 py-1 rounded-lg bg-black/35 border ${e.statusIni ? 'border-amber-400/55 text-amber-300' : 'bdr-line text-acc'} text-xs sm:text-sm font-black min-w-[42px] text-center" data-tip="${esc(breakParts.join(' • '))}">${fmtSign(tot)}</span>`
-                : `<span class="px-2 py-1 rounded-lg bg-black/30 border bdr-line text-[11px] font-black t-mut">🔒</span>`}
-              ${canTargetDice ? `<button type="button" data-action="ini-target-dice" data-id="${esc(e.charId)}" data-tip="${esc(e.name)} direkt als Ziel im Würfelassistenten auswählen" class="btn w-7 h-7 p-0 text-xs border-indigo-400/50 bg-indigo-500/15 text-indigo-200">🎯</button>` : ''}
-              ${canViewSheet ? `<a href="?char=${encodeURIComponent(e.charId)}${(isGm && e.isEnemy) ? '' : '&amp;view=1'}" data-action="${(isGm && e.isEnemy) ? 'cloud-edit-char' : 'cloud-view-char'}" data-id="${esc(e.charId)}" data-tip="Bogen von ${esc(e.name)} öffnen (Mittelklick / Rechtsklick = neuer Tab)" class="btn w-7 h-7 p-0 text-xs">👁️</a>` : ''}
-              <button type="button" data-action="ini-expand" data-id="${esc(e.id)}" data-tip="LP, Ressourcen und Statuseffekte" class="btn w-7 h-7 p-0 text-xs">${iniOpen.has(e.id)?'▾':'▸'}</button>
-              ${isGm ? `<button type="button" data-action="ini-toggle-hidden" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="${e.hidden ? 'Für Spieler sichtbar schalten' : 'Vor Spielern verbergen'}" class="btn w-7 h-7 p-0 text-xs">${e.hidden ? '🙈' : '👁️'}</button>
-              <button type="button" data-action="ini-remove" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Aus Initiative entfernen" class="btn w-7 h-7 p-0 text-xs hover:text-rose-400">✕</button>` : ''}
-            </div>
+              <div class="flex items-center justify-end gap-1 ml-auto shrink-0">
+                ${!hideVal
+                  ? `<span class="st-ini-val${e.statusIni ? ' is-mod' : ''}" data-tip="${esc(breakParts.join(' • '))}">${fmtSign(tot)}</span>`
+                  : `<span class="st-ini-val is-locked" data-tip="Initiative verborgen">${icon('lock', 'w-3 h-3')}</span>`}
+                ${canTargetDice ? `<button type="button" data-action="ini-target-dice" data-id="${esc(e.charId)}" aria-label="Als Ziel wählen" data-tip="${esc(e.name)} direkt als Ziel im Würfelassistenten auswählen" class="st-ini-act-btn">${icon('target', 'w-3.5 h-3.5')}</button>` : ''}
+                ${canViewSheet ? `<a href="?char=${encodeURIComponent(e.charId)}${(isGm && e.isEnemy) ? '' : '&amp;view=1'}" data-action="${(isGm && e.isEnemy) ? 'cloud-edit-char' : 'cloud-view-char'}" data-id="${esc(e.charId)}" aria-label="Bogen öffnen" data-tip="Bogen von ${esc(e.name)} öffnen (Mittelklick = neuer Tab)" class="st-ini-act-btn">${icon('eye', 'w-3.5 h-3.5')}</a>` : ''}
+                <button type="button" data-action="ini-expand" data-id="${esc(e.id)}" aria-label="Details umschalten" data-tip="LP, Ressourcen und Statuseffekte" class="st-ini-act-btn">${icon(iniOpen.has(e.id)?'chevronDown':'chevronRight', 'w-3.5 h-3.5')}</button>
+                ${isGm ? `<button type="button" data-action="ini-toggle-hidden" data-camp="${esc(cid)}" data-id="${esc(e.id)}" aria-label="${e.hidden ? 'Sichtbar schalten' : 'Verbergen'}" data-tip="${e.hidden ? 'Für Spieler sichtbar schalten' : 'Vor Spielern verbergen'}" class="st-ini-act-btn">${icon(e.hidden ? 'eyeOff' : 'eye', 'w-3.5 h-3.5')}</button>
+                <button type="button" data-action="ini-remove" data-camp="${esc(cid)}" data-id="${esc(e.id)}" aria-label="Entfernen" data-tip="Aus Initiative entfernen" class="st-ini-act-btn is-danger">${icon('close', 'w-3.5 h-3.5')}</button>` : ''}
+              </div>
             </div>
             ${renderEntryActionBudgetHtml(e, cid, { compact: false })}
-            ${iniOpen.has(e.id) ? `<div class="ini-detail">${(() => { const v = e.charId === S.charId ? sheetVitals(S) : e.vitals; const fxTags = (e.fx || []).map(f => `<span class="px-1.5 py-0.5 rounded border border-sky-400/45 bg-sky-500/15 text-[10px] font-bold text-sky-200" data-tip="${esc(fxLeftLabel(f))}">⏱ ${esc(f.name)} (${esc(fxLeftLabel(f))})</span>`).join(''); if(!v) return (fxTags || '<span class="text-[10px] t-mut">Noch keine Werte synchronisiert.</span>'); const pools=[['LP',v.lp],['mLP',v.mlp],['AP',v.ap],['mAP',v.map]].map(([l,n])=>`<span class="px-1.5 py-0.5 rounded border bdr-line text-[10px] font-bold tabular" data-tip="${l} aktuell">${l} ${n}</span>`).join(''); const st=(v.status||[]).map(s=>`<span class="px-1.5 py-0.5 rounded border border-amber-400/40 text-[10px] text-amber-200" data-tip="${esc(s)}">${esc(s)}</span>`).join(''); return pools + fxTags + (st || (!fxTags ? '<span class="text-[10px] t-mut" data-tip="Aktive Statuseffekte">Keine Statuseffekte</span>' : '')); })()}</div>` : ''}
+            ${iniOpen.has(e.id) ? `<div class="ini-detail">${(() => { const v = e.charId === S.charId ? sheetVitals(S) : e.vitals; const fxTags = (e.fx || []).map(f => `<span class="st-chip is-info !text-[10px]" data-tip="${esc(fxLeftLabel(f))}">${icon('clock','w-3 h-3')}<span>${esc(f.name)} (${esc(fxLeftLabel(f))})</span></span>`).join(''); if(!v) return (fxTags || '<span class="text-[10px] t-mut">Noch keine Werte synchronisiert.</span>'); const pools=[['LP','v-lp',v.lp],['mLP','v-mlp',v.mlp],['AP','v-ap',v.ap],['mAP','v-map',v.map]].map(([l,cls,n])=>`<span class="st-vital-chip ${cls}" data-tip="${l} aktuell"><span>${l}</span><strong>${n}</strong></span>`).join(''); const stChips=(v.status||[]).map(s=>`<span class="st-chip is-warn !text-[10px]" data-tip="${esc(s)}">${esc(s)}</span>`).join(''); return pools + fxTags + (stChips || (!fxTags ? '<span class="text-[10px] t-mut" data-tip="Aktive Statuseffekte">Keine Statuseffekte</span>' : '')); })()}</div>` : ''}
           </div>`;
-        }).join('')}${sorted.length?`<button type="button" data-action="ini-set-phase-end" data-camp="${esc(cid)}" class="w-full rounded-xl border ${st.atPhaseEnd?'border-amber-400 bg-amber-500/15':'border-dashed bdr-line'} px-2 py-1.5 text-xs font-black text-amber-200">Rundenende${st.atPhaseEnd?' · aktiv':''}</button>`:''}</div>`;
+        }).join('')}${sorted.length?`<button type="button" data-action="ini-set-phase-end" data-camp="${esc(cid)}" class="w-full rounded-lg border px-2 py-1.5 text-xs font-bold cursor-pointer transition-colors" style="${st.atPhaseEnd?'border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)':'border-style:dashed;border-color:var(--bdr);background:transparent;color:var(--mut)'}">Rundenende${st.atPhaseEnd?' · aktiv':''}</button>`:''}</div>`;
 
-  const statusHintHtml = `<div class="text-[10px] t-mut pt-1">Runden-Timer zählen am <strong>Rundenende</strong> herunter; Aktionsbudgets (Haupt 0.6 + Schnell 0.4 = Voll 1.0) setzen sich zu Beginn der nächsten Runde automatisch zurück.</div>`;
+  const statusHintHtml = `<div class="text-[10px] t-mut pt-1">Runden-Timer zählen am <strong>Rundenende</strong> herunter; Aktionsbudgets (Haupt 0.6 + Schnell 0.4 = Voll 1.0) setzen sich zu Beginn der nächsten Runde zurück.</div>`;
   const listWrapCls = inWindow
     ? (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'flex-1 min-h-0 min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5')
     : (isMobileLayout() ? 'min-w-0 max-w-full overflow-x-hidden' : 'ini-list-cap min-w-0 max-w-full overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5');
@@ -1669,70 +1663,67 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
   const hasLocalSheet = Boolean(!UI.inLobby && S?.charId);
   const iniManual = hasLocalSheet && S.iniAutoMode === 'manual';
   const autoMiniBtn = hasLocalSheet
-    ? `<button type="button" data-action="toggle-ini-automode" data-tip="${iniManual ? 'Auto-Tracker AUS (Alles manuell) – klicken zum Aktivieren' : 'Auto-Tracker AN – klicken, um alle automatischen Initiative-Tracker für dich abzuschalten'}" class="btn h-6 px-1.5 text-[10px] font-black shrink-0 ${iniManual ? 'border-amber-400/75 bg-amber-500/20 text-amber-200' : 'opacity-85 hover:opacity-100'}">${iniManual ? '✋ Manuell' : '⚡ Auto'}</button>`
+    ? `<button type="button" data-action="toggle-ini-automode" data-tip="${iniManual ? 'Auto-Tracker AUS (Alles manuell) – klicken zum Aktivieren' : 'Auto-Tracker AN – klicken, um alle automatischen Initiative-Tracker für dich abzuschalten'}" class="btn h-6 px-1.5 text-[10px] font-bold shrink-0" style="${iniManual ? 'border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)' : ''}">${iniManual ? 'Manuell' : 'Auto'}</button>`
     : '';
 
   const ctrlBar = isGm
     ? `<div class="shrink-0 flex flex-wrap items-center justify-between gap-1 pb-1.5 border-b bdr-line">
         <div class="flex items-center gap-1">
-          <button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="-1" data-tip="Vorheriger Zug" class="btn h-7 px-2 text-xs font-black">◀</button>
-          <button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="1" data-tip="Nächster Zug" class="btn btn-pri h-7 px-2.5 text-xs font-black">Weiter ▶</button>
-          <button type="button" data-action="ini-reset-round" data-camp="${esc(cid)}" data-tip="Auf Runde 1 zurücksetzen" class="btn h-7 px-1.5 text-xs">↺</button>
+          <button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="-1" aria-label="Vorheriger Zug" data-tip="Vorheriger Zug" class="btn !h-7 !w-7 !p-0">${icon('chevronLeft', 'w-3.5 h-3.5')}</button>
+          <button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="1" data-tip="Nächster Zug" class="btn btn-pri h-7 px-2 text-xs"><span>Weiter</span>${icon('chevronRight', 'w-3 h-3')}</button>
+          <button type="button" data-action="ini-reset-round" data-camp="${esc(cid)}" aria-label="Auf Runde 1 zurücksetzen" data-tip="Auf Runde 1 zurücksetzen" class="btn btn-ghost !h-7 !w-7 !p-0">${icon('rotateCcw', 'w-3 h-3')}</button>
         </div>
         <div class="flex items-center gap-1">
           ${autoMiniBtn}
-          <button type="button" data-action="ini-open-add-picker" data-camp="${esc(cid)}" aria-haspopup="menu" data-tip="NPC, Vorlage oder Held hinzufügen" class="btn h-7 px-2 text-[11px] font-extrabold border-rose-400/55 bg-rose-500/15 text-rose-200">+ 🎭</button>
-          <button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" data-tip="Werte aktualisieren" class="btn h-7 px-1.5 text-xs">🔄</button>
-          <button type="button" data-action="ini-toggle-active" data-camp="${esc(cid)}" data-tip="${st.active ? 'Initiative beenden' : 'Initiative aktivieren'}" class="btn h-7 px-2 text-[11px] font-black ${st.active ? 'bg-rose-600/80 text-white border-rose-400/60' : 'btn-ok'}">${st.active ? '⏹️' : '⚡'}</button>
+          <button type="button" data-action="ini-open-add-picker" data-camp="${esc(cid)}" aria-haspopup="menu" aria-label="NSC oder Held hinzufügen" data-tip="NSC, Vorlage oder Held hinzufügen" class="btn h-7 px-2 text-[11px]" style="border-color:var(--st-npc-b);background:var(--st-npc-s);color:var(--st-npc)">${icon('npc', 'w-3.5 h-3.5')}</button>
+          <button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" aria-label="Werte aktualisieren" data-tip="Werte aktualisieren" class="btn btn-ghost !h-7 !w-7 !p-0">${icon('refresh', 'w-3 h-3')}</button>
+          <button type="button" data-action="ini-toggle-active" data-camp="${esc(cid)}" aria-label="${st.active ? 'Initiative beenden' : 'Initiative aktivieren'}" data-tip="${st.active ? 'Initiative beenden' : 'Initiative aktivieren'}" class="btn !h-7 !w-7 !p-0 ${st.active ? 'btn-err' : 'btn-ok'}">${icon(st.active ? 'stop' : 'play', 'w-3 h-3')}</button>
         </div>
       </div>`
     : (st.active || hasLocalSheet ? `<div class="shrink-0 flex items-center justify-between gap-1.5 pb-1.5 border-b bdr-line text-[11px]">
-        <span class="font-extrabold truncate">${activeEntry ? `▶ <strong class="text-amber-300">${esc(activeEntry.name)}</strong>` : 'Initiative aktiv'}</span>
-        <div class="flex items-center gap-1 shrink-0">${autoMiniBtn}<button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" data-tip="Werte abgleichen" class="btn h-6 px-1.5 text-[10px] shrink-0">🔄</button></div>
+        <span class="font-bold truncate inline-flex items-center gap-1">${activeEntry ? `${icon('play', 'w-3 h-3')}<span class="truncate">${esc(activeEntry.name)}</span>` : 'Initiative aktiv'}</span>
+        <div class="flex items-center gap-1 shrink-0">${autoMiniBtn}<button type="button" data-action="ini-refresh-all" data-camp="${esc(cid)}" aria-label="Werte abgleichen" data-tip="Werte abgleichen" class="btn btn-ghost !h-6 !w-6 !p-0 shrink-0">${icon('refresh', 'w-3 h-3')}</button></div>
       </div>` : '');
 
   const rowsHtml = !st.active && !isGm
     ? `<div class="subcard border-dashed py-4 px-3 text-center text-[11px] t-mut">Aktuell keine Initiative aktiv.</div>`
     : !sorted.length
-      ? `<div class="subcard border-dashed py-4 px-3 text-center text-[11px] t-mut">${isGm ? 'Liste leer – über <strong>+ 🎭</strong> NPCs/Helden hinzufügen.' : 'Keine sichtbaren Teilnehmer.'}</div>`
+      ? `<div class="subcard border-dashed py-4 px-3 text-center text-[11px] t-mut">${isGm ? 'Liste leer – über das NSC-Icon Teilnehmer hinzufügen.' : 'Keine sichtbaren Teilnehmer.'}</div>`
       : `<div class="space-y-1">${sorted.map((e, idx) => {
           const isCur = st.activeEntryId === e.id;
           const isOwn = Boolean(!UI.inLobby && S?.charId && e.charId === S.charId);
           const hideVal = Boolean(e.isEnemy && !isGm);
           const tot = getEntryTotalIni(e);
-          const rowCls = isCur
-            ? 'border border-amber-400 bg-amber-500/20'
-            : e.hidden
-              ? 'border border-dashed border-slate-500/55 bg-black/25 opacity-70'
-              : e.isEnemy
-                ? 'border border-rose-500/35 bg-rose-500/10'
-                : isOwn
-                  ? 'border border-sky-400/50 bg-sky-500/12'
-                  : 'border bdr-line bg-black/25';
+          const rowCls = [
+            'st-ini-row !flex-row !items-center !justify-between !gap-1.5 !py-1.5 !px-2',
+            isCur ? 'is-active' : '',
+            !isCur && e.isEnemy ? 'is-npc' : '',
+            !isCur && !e.isEnemy && isOwn ? 'is-own' : '',
+            e.hidden ? 'is-hidden' : ''
+          ].filter(Boolean).join(' ');
           const fxCount = (e.fx || []).length;
-          const fxTip = fxCount ? `\n⏱ ${(e.fx || []).map(f => `${f.name} (${fxLeftLabel(f)})`).join(' • ')}` : '';
+          const fxTip = fxCount ? `\n${(e.fx || []).map(f => `${f.name} (${fxLeftLabel(f)})`).join(' • ')}` : '';
           const tipParts = hideVal ? ['Initiative verborgen (SL)'] : [
             `Basis ${fmtSign(e.baseIni)}`,
             ...(e.statusIni || e.statusNote ? [e.statusNote || `Status ${fmtSign(e.statusIni)}`] : []),
             ...(e.manualMod ? [`Mod ${fmtSign(e.manualMod)}`] : [])
           ];
-          return `<div class="rounded-lg px-2 py-1.5 ${rowCls} flex items-center justify-between gap-1.5 min-w-0 tabular transition-colors">
+          return `<div class="${rowCls}">
             <div class="flex items-center gap-1.5 min-w-0 flex-1">
               ${isGm
-                ? `<button type="button" data-action="ini-set-active" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Als aktiven Zug setzen" class="w-6 h-6 rounded-md font-black text-[11px] shrink-0 flex items-center justify-center cursor-pointer ${isCur ? 'bg-amber-500 text-slate-950 shadow' : 'bg-black/35 border bdr-line t-mut hover:text-white'}">${isCur ? '▶' : (idx + 1)}</button>`
-                : `<span class="w-6 h-6 rounded-md font-black text-[11px] shrink-0 flex items-center justify-center ${isCur ? 'bg-amber-500 text-slate-950' : 'bg-black/35 border bdr-line t-mut'}">${isCur ? '▶' : (idx + 1)}</span>`}
-              <span class="font-extrabold text-xs truncate min-w-0 ${isCur ? 'text-amber-200' : ''}" data-tip="${esc(`${e.name} • ${tipParts.join(' • ')}${fxTip}`)}">${esc(e.name)}${e.isEnemy ? ' <span class="st-badge-npc ml-1">NSC</span>' : ''}</span>
-              ${isOwn ? `<span class="px-1 rounded text-[9px] font-black bg-sky-500/25 text-sky-200 shrink-0">Du</span>` : ''}
-              ${fxCount ? `<span class="px-1 rounded text-[9px] font-black bg-sky-500/20 border border-sky-400/45 text-sky-200 shrink-0" data-tip="${esc(fxTip.trim())}">⏱ ${fxCount}</span>` : ''}
-              ${e.hidden && isGm ? `<span class="text-[10px] shrink-0" data-tip="Vor Spielern verborgen">🙈</span>` : ''}
+                ? `<button type="button" data-action="ini-set-active" data-camp="${esc(cid)}" data-id="${esc(e.id)}" aria-label="Als aktiven Zug setzen" data-tip="Als aktiven Zug setzen" class="w-5 h-5 rounded font-bold text-[10px] shrink-0 flex items-center justify-center cursor-pointer border" style="${isCur ? 'background:var(--st-warn);color:#0f172a;border-color:transparent' : 'background:var(--st-subtle);border-color:var(--bdr);color:var(--mut)'}">${isCur ? icon('play', 'w-2.5 h-2.5') : (idx + 1)}</button>`
+                : `<span class="w-5 h-5 rounded font-bold text-[10px] shrink-0 flex items-center justify-center border" style="${isCur ? 'background:var(--st-warn);color:#0f172a;border-color:transparent' : 'background:var(--st-subtle);border-color:var(--bdr);color:var(--mut)'}">${isCur ? icon('play', 'w-2.5 h-2.5') : (idx + 1)}</span>`}
+              <span class="font-bold text-xs truncate min-w-0" data-tip="${esc(`${e.name} • ${tipParts.join(' • ')}${fxTip}`)}">${esc(e.name)}${e.isEnemy ? ' <span class="st-badge-npc ml-1">NSC</span>' : ''}</span>
+              ${isOwn ? `<span class="st-chip is-acc !py-0 !px-1 !text-[9px] shrink-0">Du</span>` : ''}
+              ${fxCount ? `<span class="st-chip is-info !py-0 !px-1 !text-[9px] shrink-0" data-tip="${esc(fxTip.trim())}">${icon('clock', 'w-2.5 h-2.5')}${fxCount}</span>` : ''}
+              ${e.hidden && isGm ? `<span class="t-mut shrink-0" data-tip="Vor Spielern verborgen">${icon('eyeOff', 'w-3 h-3')}</span>` : ''}
             </div>
             <div class="flex items-center gap-1 shrink-0">
               ${renderEntryActionBudgetHtml(e, cid, { compact: true })}
               ${!hideVal
-                ? `<span class="px-1.5 py-0.5 rounded bg-black/40 border ${e.statusIni ? 'border-amber-400/55 text-amber-300' : 'bdr-line text-acc'} text-[11px] font-black min-w-[34px] text-center" data-tip="${esc(tipParts.join(' • '))}">${fmtSign(tot)}</span>`
-                : `<span class="px-1.5 py-0.5 rounded bg-black/30 border bdr-line text-[10px] font-black t-mut">🔒</span>`}
-
-              ${isGm ? `<button type="button" data-action="ini-remove" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Entfernen" class="btn w-6 h-6 p-0 text-[10px] hover:text-rose-400">✕</button>` : ''}
+                ? `<span class="st-ini-val !min-w-[32px] !py-0.5 !px-1 !text-[11px]${e.statusIni ? ' is-mod' : ''}" data-tip="${esc(tipParts.join(' • '))}">${fmtSign(tot)}</span>`
+                : `<span class="st-ini-val is-locked !min-w-[26px] !py-0.5 !px-1">${icon('lock', 'w-3 h-3')}</span>`}
+              ${isGm ? `<button type="button" data-action="ini-remove" data-camp="${esc(cid)}" data-id="${esc(e.id)}" aria-label="Entfernen" data-tip="Entfernen" class="st-ini-act-btn !w-5 !h-5 !min-w-[20px] is-danger">${icon('close', 'w-3 h-3')}</button>` : ''}
             </div>
           </div>`;
         }).join('')}</div>`;
@@ -1749,18 +1740,18 @@ export function renderLobbyInitiativeCardHtml(campId = getActiveLiveCampaignId()
   const campName = campObj?.name || 'Kampagne';
   const sorted = getSortedInitiativeEntries(st, isGm);
   const isPopoutActive = Boolean(INI.open && INI.floating);
-  return `<section class="subcard p-2.5 sm:p-3 border-2 ${st.active ? 'border-amber-400/65 bg-amber-500/5' : 'bdr-line'} space-y-2.5 min-w-0">
+  return `<section class="subcard p-3 space-y-2.5 min-w-0" style="${st.active ? 'border-color:var(--st-warn-b)' : ''}">
     <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
       <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-        <span class="text-xs sm:text-sm font-black ${st.active ? 'text-amber-300' : 'text-acc'} uppercase tracking-wider">⚡ Initiative-Reihenfolge</span>
-        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-acc-soft text-acc border bdr-acc truncate max-w-[180px]">📁 ${esc(campName)}</span>
+        <span class="text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">${icon('initiative', 'w-4 h-4 text-acc')}<span>Initiative-Reihenfolge</span></span>
+        <span class="st-chip max-w-[180px]">${icon('folder', 'w-3 h-3')}<span class="truncate">${esc(campName)}</span></span>
         ${st.active
-          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Aktiv • R${st.round} (${sorted.length})</span>`
-          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-black/25 t-mut border bdr-line">Inaktiv (SL)</span>`}
+          ? `<span class="st-chip is-ok font-bold tabular"><span class="w-1.5 h-1.5 rounded-full" style="background:var(--st-ok)"></span>Aktiv • R${st.round} (${sorted.length})</span>`
+          : `<span class="st-chip">Inaktiv (SL)</span>`}
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
-        <button type="button" data-action="ini-popout" data-tip="Initiative als schwebendes Pop-Out-Overlay lösen (bleibt ohne Abdunklung über Lobby &amp; Charakterbogen sichtbar)" class="hidden md:inline-flex btn py-1 px-2.5 text-xs font-extrabold ${isPopoutActive ? 'btn-pri ring-1 ring-amber-400' : 'border-amber-400/55 bg-amber-500/15 text-amber-200'}">📌 Pop-Out</button>
-        <button type="button" data-action="toggle-ini" class="btn py-1 px-2.5 text-xs font-extrabold ${INI.open && !INI.floating ? 'btn-pri' : 'bdr-acc bg-acc-soft text-acc'}">🪟 Fenster</button>
+        <button type="button" data-action="ini-popout" data-tip="Initiative als schwebendes Fenster lösen" class="hidden md:inline-flex btn py-1 px-2 text-xs ${isPopoutActive ? 'btn-pri' : ''}">${icon('floatWin', 'w-3.5 h-3.5')}<span>Pop-Out</span></button>
+        <button type="button" data-action="toggle-ini" class="btn py-1 px-2 text-xs ${INI.open && !INI.floating ? 'btn-pri' : 'bdr-acc bg-acc-soft text-acc'}">${icon('dockRight', 'w-3.5 h-3.5')}<span>Im Dock öffnen</span></button>
       </div>
     </div>
     ${st.active || isGm ? renderInitiativeBodyHtml(cid, { inWindow: false }) : ''}
@@ -1768,7 +1759,7 @@ export function renderLobbyInitiativeCardHtml(campId = getActiveLiveCampaignId()
 }
 
 export function renderInitiativeWindow(){
-  const mount = $('iniMount'), bd = $('iniBackdrop'), xl = window.innerWidth >= 1280;
+  const mount = $('iniMount'), bd = $('iniBackdrop');
   if(!mount || !bd) return;
   const snap = mount.childElementCount > 0 ? captureScrollState(mount) : null;
   applyWinFrame('ini', mount, bd, WIN_DEFAULTS.ini.dockClass);
@@ -1779,43 +1770,58 @@ export function renderInitiativeWindow(){
   const campObj = getCampaigns().find(c => c.id === cid);
   const campName = campObj?.name || 'Kampagne';
   const mobFlow = isMobileLayout();
-  const isOverlay = Boolean(INI.floating && !mobFlow);
+  const isDocked = isToolDockedInStudio('ini');
+  const isOverlay = Boolean(!isDocked && INI.floating && !mobFlow);
   const isCompact = Boolean(isOverlay && INI.compact && !INI.maximized);
   const isCollapsed = Boolean(isOverlay && INI.collapsed && !INI.maximized);
   const sorted = getSortedInitiativeEntries(st, isGm);
   const activeEntry = sorted.find(e => e.id === st.activeEntryId) || null;
-  const padCls = isCollapsed ? 'px-2.5 py-2' : (isCompact ? 'p-2.5 gap-2' : (mobFlow ? 'p-0' : 'p-3 sm:p-4 gap-3'));
   const bodyHtml = isCollapsed
     ? ''
     : (isCompact ? renderInitiativeCompactOverlayHtml(cid) : renderInitiativeBodyHtml(cid, { inWindow: true }));
 
-  mount.innerHTML = `<div class="card ${padCls} flex flex-col min-w-0 max-w-full ${mobFlow ? 'rounded-none border-0 flex-1 h-full overflow-hidden' : (isCollapsed ? '' : 'h-full overflow-hidden')} ${mobFlow ? '' : `border-2 ${st.active ? 'border-amber-400/75' : 'bdr-acc'}`} shadow-2xl relative ${isOverlay ? 'ini-overlay-card' : ''}">
-    <div data-win-drag="ini" class="shrink-0 flex items-center justify-between gap-1.5 ${mobFlow ? 'px-3 py-2.5 border-b bdr-line' : (isCollapsed ? '' : 'border-b bdr-line pb-2')} ${INI.floating ? 'cursor-move select-none' : ''}"${mobFlow ? ' style="background:var(--surf2)"' : ''}>
-      <div class="flex items-center gap-1.5 min-w-0 flex-1">
-        <h3 class="${isCompact || isCollapsed ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'} font-black text-amber-300 truncate">⚡${isCompact || isCollapsed ? '' : ' Initiative'}</h3>
-        ${st.active ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 shrink-0 tabular">R${st.round}</span>` : ''}
-        ${isCollapsed && activeEntry
-          ? `<span class="text-xs font-extrabold truncate text-amber-200">▶ ${esc(activeEntry.name)}</span>`
-          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-acc-soft text-acc border bdr-acc truncate max-w-[130px]">${esc(campName)}</span>`}
+  if(isDocked){
+    mount.innerHTML = `<div class="flex-1 h-full min-h-0 flex flex-col overflow-hidden">
+      <div data-win-drag="ini" class="st-dock-subhdr win-drag-hdr">
+        <div class="flex items-center gap-1.5 min-w-0 flex-1">
+          <span class="st-chip max-w-[190px]">${icon('folder', 'w-3 h-3')}<span class="truncate">${esc(campName)}</span></span>
+          ${st.active ? `<span class="st-chip is-warn tabular font-bold shrink-0">R${st.round}</span>` : `<span class="st-chip shrink-0">Inaktiv</span>`}
+        </div>
+        <span class="text-[11px] t-mut tabular shrink-0">${sorted.length} ${sorted.length === 1 ? 'Teiln.' : 'Teiln.'}</span>
       </div>
-      <div class="flex items-center gap-1 shrink-0">
-        ${isCollapsed && isGm && sorted.length ? `<button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="1" data-tip="Nächster Zug" class="btn btn-pri h-7 px-2 text-[11px] font-black">▶</button>` : ''}
-        ${!mobFlow && !INI.floating ? `<button type="button" data-action="ini-popout" data-tip="Als schwebendes Overlay (Pop-Out ohne dunklen Hintergrund) lösen" class="hidden md:inline-flex btn py-1 px-2 text-xs border-amber-400/55 bg-amber-500/15 text-amber-200 font-extrabold">📌 Pop-Out</button>` : ''}
-        ${isOverlay ? `<button type="button" data-action="ini-toggle-compact" data-tip="${INI.compact ? 'Zur ausführlichen Overlay-Ansicht wechseln' : 'Kompaktes HUD-Overlay aktivieren (ideal neben dem Charakterbogen)'}" class="hidden md:inline-flex btn py-1 px-2 text-xs font-extrabold ${INI.compact ? 'btn-pri' : ''}">${INI.compact ? '⊞ Voll' : '⊟ Kompakt'}</button>` : ''}
-        ${isOverlay ? `<button type="button" data-action="ini-toggle-collapsed" data-tip="${INI.collapsed ? 'Overlay aufklappen' : 'Auf schmale Runden-Leiste einklappen'}" aria-label="${INI.collapsed ? 'Aufklappen' : 'Einklappen'}" class="hidden md:inline-flex btn w-7 h-7 p-0 text-xs font-black">${INI.collapsed ? '▾' : '▴'}</button>` : ''}
-        ${xl && !UI.inLobby && !INI.floating ? `<button type="button" data-action="toggle-ini-dock" data-tip="An rechte Seite andocken" class="btn py-1 px-2 text-xs ${INI.docked ? 'btn-pri' : ''}">${INI.docked ? '📌' : '📍'}</button>` : ''}
-        ${!isOverlay ? renderWinCtrlBtns('ini') : `<button type="button" data-action="win-reset" data-win="ini" data-tip="Overlay-Position &amp; Größe zurücksetzen" class="hidden md:inline-flex btn py-1 px-1.5 text-xs">↺</button>`}
-        <button type="button" data-action="close-ini" aria-label="Initiative schließen" class="btn ${mobFlow ? 'w-9 h-9 text-sm btn-err' : 'w-8 h-8 sm:w-7 sm:h-7 text-xs'} p-0 font-black">✕</button>
+      <div data-scroll-key="iniDockBody" class="p-3 flex-1 min-h-0 flex flex-col gap-2.5 ${mobFlow ? 'overflow-y-auto overscroll-contain safe-pb' : 'overflow-hidden'}">${bodyHtml}</div>
+    </div>`;
+    if(snap) restoreScrollState(mount, snap, { preserveWindow: false });
+    return;
+  }
+
+  const padCls = isCollapsed ? 'px-3 py-2' : (isCompact ? 'p-2.5 gap-2' : (mobFlow ? 'p-0' : 'p-3 gap-2.5'));
+  mount.innerHTML = `<div class="st-float-card flex flex-col min-w-0 max-w-full ${mobFlow ? 'rounded-none border-0 flex-1 h-full overflow-hidden' : (isCollapsed ? '' : 'h-full overflow-hidden')} relative ${isOverlay ? 'ini-overlay-card' : ''}">
+    <div data-win-drag="ini" class="st-win-hdr win-drag-hdr">
+      <div class="flex items-center gap-1.5 min-w-0 flex-1">
+        ${icon('initiative', 'w-4 h-4 text-acc')}
+        <h3 class="text-xs sm:text-sm font-bold truncate">Initiative</h3>
+        ${st.active ? `<span class="st-chip is-warn tabular font-bold shrink-0">R${st.round}</span>` : ''}
+        ${isCollapsed && activeEntry
+          ? `<span class="text-xs font-semibold truncate">${esc(activeEntry.name)}</span>`
+          : `<span class="st-chip truncate max-w-[130px] hidden sm:inline-flex">${esc(campName)}</span>`}
+      </div>
+      <div class="flex items-center gap-0.5 shrink-0">
+        ${isCollapsed && isGm && sorted.length ? `<button type="button" data-action="ini-step" data-camp="${esc(cid)}" data-delta="1" aria-label="Nächster Zug" data-tip="Nächster Zug" class="st-win-btn is-active">${icon('play', 'w-3.5 h-3.5')}</button>` : ''}
+        ${isOverlay ? `<button type="button" data-action="ini-toggle-compact" data-tip="${INI.compact ? 'Zur ausführlichen Ansicht wechseln' : 'Kompaktes HUD-Overlay aktivieren'}" class="hidden md:inline-flex btn btn-ghost !py-0.5 !px-2 text-[11px] ${INI.compact ? 'text-acc' : ''}">${INI.compact ? 'Voll' : 'Kompakt'}</button>` : ''}
+        ${isOverlay ? `<button type="button" data-action="ini-toggle-collapsed" data-tip="${INI.collapsed ? 'Overlay aufklappen' : 'Auf schmale Leiste einklappen'}" aria-label="${INI.collapsed ? 'Aufklappen' : 'Einklappen'}" class="hidden md:inline-flex st-win-btn">${icon(INI.collapsed ? 'chevronDown' : 'chevronUp', 'w-3.5 h-3.5')}</button>` : ''}
+        ${renderWinCtrlBtns('ini')}
+        <button type="button" data-action="close-ini" aria-label="Initiative schließen" class="st-win-btn is-danger">${icon('close', 'w-4 h-4')}</button>
       </div>
     </div>
-    ${mobFlow ? `<div data-scroll-key="iniMobileBody" class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 flex flex-col gap-3 safe-pb">${bodyHtml}</div>` : bodyHtml}
+    ${mobFlow ? `<div data-scroll-key="iniMobileBody" class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 flex flex-col gap-3 safe-pb">${bodyHtml}</div>` : (isCollapsed ? '' : `<div class="flex-1 min-h-0 flex flex-col overflow-hidden ${padCls}">${bodyHtml}</div>`)}
     ${!mobFlow && !isCollapsed ? renderWinResizeHandles('ini') : ''}
   </div>`;
   if(snap) restoreScrollState(mount, snap, { preserveWindow: false });
-  if(iniOpen.size && !mobFlow && !INI.maximized){
+  if(iniOpen.size && !mobFlow && !INI.maximized && !isDocked){
     const vw=window.innerWidth, vh=window.innerHeight;
     const rect=mount.getBoundingClientRect();
-    const card=mount.querySelector('.card');
+    const card=mount.querySelector('.st-float-card');
     const need=card?card.scrollHeight:rect.height;
     const maxH=Math.max(220, vh-Math.max(8, rect.top)-8);
     const nextH=Math.min(maxH, Math.max(rect.height, Math.min(need+12, maxH)));
@@ -1842,4 +1848,5 @@ export function updateInitiativeUI(){
   if(UI.inLobby) hooks.refreshGmEnemiesGridDOM?.();
   if(INI.open) renderInitiativeWindow();
   hooks.renderHeader?.();
+  hooks.renderStudioDock?.();
 }
