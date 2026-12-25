@@ -47,7 +47,8 @@ const {
   normalizeThemePrefs, createDefaultThemePrefs, mergeThemePrefs,
   applySessionTheme, persistCurrentThemeChange, resolvePaletteColors, applyTheme,
   getBaseForm, getActiveForm, makeLegacyCustomPaletteEntry, getCharCampaignId,
-  normalizeEnemyMeta, getNpcStanceMeta, clampDockWidth, normalizeDockPrefs
+  normalizeEnemyMeta, getNpcStanceMeta, clampDockWidth, normalizeDockPrefs,
+  stepInvQtyValue, filterInventoryItems
 } = stateMod;
 const {
   toggleFormsEnabled, createCharacterForm, switchCharacterForm,
@@ -524,6 +525,59 @@ test('Studio Dock: DOCK_TOOLS order, width clamping and tab fallback', () => {
   for (const t of DOCK_TOOLS) {
     assert.deepEqual(normalizeDockPrefs({ activeTab: t, width: 500 }), { activeTab: t, width: 500 });
   }
+});
+
+// 8. Inventory quantity stepper (Etappe 4)
+test('Inventar-Mengenstepper: Ganzzahlen, Untergrenze 0, Leerstring, Suffix-Erhalt und Freitext', () => {
+  assert.equal(stepInvQtyValue('5', 1), '6');
+  assert.equal(stepInvQtyValue('5', -1), '4');
+  assert.equal(stepInvQtyValue('0', -1), '0');
+  assert.equal(stepInvQtyValue('', 1), '2');
+  assert.equal(stepInvQtyValue('', -1), '0');
+  assert.equal(stepInvQtyValue('3x', 1), '4x');
+  assert.equal(stepInvQtyValue('2 Pakete', -1), '1 Pakete');
+  assert.equal(stepInvQtyValue('0 Stk', -1), '0 Stk');
+  assert.equal(stepInvQtyValue('viel', 1), '2');
+  assert.equal(stepInvQtyValue('viel', -1), '0');
+});
+
+// 9. Inventory explorer filtering (Etappe 4)
+test('Inventar-Explorer-Filter: Beutel-Hierarchie, Ohne Beutel, Typ-Chips und Live-Suche', () => {
+  const secs = [
+    { id: 'bag_root', name: 'Rucksack', parentSectionId: '' },
+    { id: 'bag_sub', name: 'Seitenfach', parentSectionId: 'bag_root' },
+    { id: 'bag_deep', name: 'Phiole-Etui', parentSectionId: 'bag_sub' },
+    { id: 'bag_belt', name: 'Gürtel', parentSectionId: '' }
+  ];
+  const items = [
+    { id: 'i_rope', name: 'Hanfseil', category: 'Werkzeug', notes: '15 Meter', sectionId: 'bag_root', equipped: false },
+    { id: 'i_salve', name: 'Heilsalbe', category: 'Trank', notes: 'stellt LP her', sectionId: 'bag_sub', consumable: true, equipped: false },
+    { id: 'i_vial', name: 'Manaphiole', category: 'Alchemie', notes: 'kühl lagern', sectionId: 'bag_deep', consumable: true, eqMods: [{ id: 'm1', kind: 'stat', target: 'apMax', val: '2' }] },
+    { id: 'i_ring', name: 'Schutzring', category: 'Schmuck', notes: 'leuchtet blau', sectionId: 'bag_belt', equipped: true, eqMods: [{ id: 'm2', kind: 'adv', target: 'will', val: '1' }] },
+    { id: 'i_sword', name: 'Eisenschwert', category: 'Waffe', notes: 'scharf', sectionId: 'bag_belt', linkedEq: { kind: 'weapon', id: 'w1' } },
+    { id: 'i_ammo', name: 'Pfeile', category: 'Munition', notes: 'Esche', sectionId: 'bag_belt', linkedEq: { kind: 'ammo', id: 'a1' } },
+    { id: 'i_loose', name: 'Proviant', category: 'Nahrung', notes: 'Trockenfleisch', sectionId: '' },
+    { id: 'i_orphan', name: 'Münzbeutel', category: 'Wert', notes: '42 Kupfer', sectionId: 'deleted_bag' }
+  ];
+  const isLinkedEquippedFn = (it) => it?.linkedEq?.id === 'w1';
+  const ids = (opts) => filterInventoryItems(items, secs, { ...opts, isLinkedEquippedFn }).map((x) => x.id);
+
+  assert.deepEqual(ids({ bagFilter: 'all' }), items.map((x) => x.id));
+  assert.deepEqual(ids({ bagFilter: '__none__' }), ['i_loose', 'i_orphan']);
+  assert.deepEqual(ids({ bagFilter: 'bag_root' }), ['i_rope', 'i_salve', 'i_vial']);
+  assert.deepEqual(ids({ bagFilter: 'bag_sub' }), ['i_salve', 'i_vial']);
+  assert.deepEqual(ids({ bagFilter: 'bag_belt' }), ['i_ring', 'i_sword', 'i_ammo']);
+
+  assert.deepEqual(ids({ typeFilter: 'consumable' }), ['i_salve', 'i_vial']);
+  assert.deepEqual(ids({ typeFilter: 'equipped' }), ['i_ring', 'i_sword']);
+  assert.deepEqual(ids({ typeFilter: 'linked' }), ['i_sword', 'i_ammo']);
+  assert.deepEqual(ids({ typeFilter: 'mods' }), ['i_vial', 'i_ring']);
+
+  assert.deepEqual(ids({ query: 'HANF' }), ['i_rope']);
+  assert.deepEqual(ids({ query: 'alchemie' }), ['i_vial']);
+  assert.deepEqual(ids({ query: 'kupfer' }), ['i_orphan']);
+  assert.deepEqual(ids({ query: 'phiole-etui' }), ['i_vial']);
+  assert.deepEqual(ids({ bagFilter: 'bag_root', typeFilter: 'consumable', query: 'LP' }), ['i_salve']);
 });
 
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);
