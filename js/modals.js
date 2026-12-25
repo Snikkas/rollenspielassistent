@@ -462,12 +462,10 @@ export function renderFeedbackModalHtml(){
 }
 export function buildHdrPillsHtml(P,M=calcActiveMods()){
   const spTip=`Steigerungspunkte (aufgewendet / gesamt)\n• Basis (Stufe ${P.lvl}): ${P.baseSp} SP${P.bonusSp?`\n• Bonus-SP: ${fmtSign(P.bonusSp)} SP`:''}${P.spMod?`\n• SP-Mod (Effekte): ${fmtSign(P.spMod)} SP\n${P.spModSrc}`:''}\nNoch frei verfügbar: ${P.spRem} SP`;
-  return `<div class="flex flex-wrap items-center gap-1 sm:gap-1.5">
-    <button type="button" data-action="switch-tab" data-tab="chronicle" data-tip="Charakterstufe\nPro Stufe: +5 SP\nJede 10. Stufe: +1 MsP" class="pill py-0.5 px-2 text-[11px]">Stufe <span class="text-acc">${P.lvl}</span></button>
-    <button type="button" data-action="switch-tab" data-tab="chronicle" data-tip="Erfahrungspunkte\nJe 100 EP = +1 Stufe (mit Rest-Übertrag)\nPro Stufe: +5 SP • Jede 10. Stufe: +1 MsP" class="pill py-0.5 px-2 text-[11px]">EP: <span>${S.progression.ep}/100</span></button>
-    <button type="button" data-action="switch-tab" data-tab="chronicle" data-tip="${esc(spTip)}" class="pill py-0.5 px-2 text-[11px] ${P.spRem<0?'!border-rose-500 !bg-rose-500/15 text-rose-500':''}">SP: <span>${P.spSpent}/${P.totSp}</span></button>
-    <button type="button" data-action="switch-tab" data-tab="chronicle" data-tip="Meisterschaftspunkte (aufgewendet / gesamt)\nNoch frei verfügbar: ${P.mspRem} MsP" class="pill py-0.5 px-2 text-[11px] ${P.mspRem<0?'!border-rose-500 !bg-rose-500/15 text-rose-500':''}">MsP: <span>${P.mspSpent}/${P.totMsp}</span></button>
-  </div>`;
+  return `<button type="button" data-action="switch-tab" data-tab="chronicle" data-tip="Charakterstufe\nPro Stufe: +5 SP\nJede 10. Stufe: +1 MsP" class="st-sh-pill is-acc"><span class="st-sh-pill-lbl">St.</span><span>${P.lvl}</span></button>
+    <button type="button" data-action="switch-tab" data-tab="chronicle" data-tip="Erfahrungspunkte\nJe 100 EP = +1 Stufe (mit Rest-Übertrag)\nPro Stufe: +5 SP • Jede 10. Stufe: +1 MsP" class="st-sh-pill st-sh-pill-ep"><span class="st-sh-pill-lbl">EP</span><span>${S.progression.ep}/100</span></button>
+    <button type="button" data-action="switch-tab" data-tab="chronicle" data-tip="${esc(spTip)}" class="st-sh-pill ${P.spRem<0?'is-danger':''}"><span class="st-sh-pill-lbl">SP</span><span>${P.spSpent}/${P.totSp}</span></button>
+    <button type="button" data-action="switch-tab" data-tab="chronicle" data-tip="Meisterschaftspunkte (aufgewendet / gesamt)\nNoch frei verfügbar: ${P.mspRem} MsP" class="st-sh-pill ${P.mspRem<0?'is-danger':''}"><span class="st-sh-pill-lbl">MsP</span><span>${P.mspSpent}/${P.totMsp}</span></button>`;
 }
 
 export function syncHdrCtxBtnState(){
@@ -476,19 +474,11 @@ export function syncHdrCtxBtnState(){
   const enemyOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-enemy-banner-menu');
   document.querySelectorAll('[data-action="open-sheet-ctx-menu"]').forEach(b=>{
     b.setAttribute('aria-expanded',sheetOpen?'true':'false');
-    b.classList.toggle('btn-pri',sheetOpen);
-    b.classList.toggle('ring-1',sheetOpen);
-    b.classList.toggle('ring-amber-400',sheetOpen);
-    b.classList.toggle('bdr-acc',!sheetOpen);
-    b.classList.toggle('bg-acc-soft',!sheetOpen);
+    b.classList.toggle('is-active',sheetOpen);
   });
   document.querySelectorAll('[data-action="open-lobby-ctx-menu"],[data-action="toggle-mobile-lobby-menu"]').forEach(b=>{
     b.setAttribute('aria-expanded',lobbyOpen?'true':'false');
-    b.classList.toggle('btn-pri',lobbyOpen);
-    b.classList.toggle('ring-1',lobbyOpen);
-    b.classList.toggle('ring-amber-400',lobbyOpen);
-    b.classList.toggle('bdr-acc',!lobbyOpen);
-    b.classList.toggle('bg-acc-soft',!lobbyOpen);
+    b.classList.toggle('is-active',lobbyOpen);
   });
   document.querySelectorAll('[data-action="open-enemy-banner-menu"]').forEach(b=>{
     b.setAttribute('aria-expanded',enemyOpen?'true':'false');
@@ -583,25 +573,27 @@ export function openSheetCtxMenu(anchorEl){
   const M=calcActiveMods(), lpReg=getLpRegen(M), mlpReg=getMlpRegen(M);
   const lpCap=getEffectivePoolCap('lp',M), mlpCap=getEffectivePoolCap('mlp',M), apCap=getEffectivePoolCap('ap',M), mapCap=getEffectivePoolCap('map',M);
   const fmtHdrRes=(k,cap)=>{if(cap.reserved<=0)return '';const s=getReservedSrcList(k);return `\n• Reserviert: −${cap.reserved} ${getResLabel(k)}${s.length?` (${s.join(', ')})`:''} → Frei max: ${cap.effMax}`;};
-  const simpleRestTip=`🔥 Pause ausführen\nStellt AP (${apCap.effMax}${apCap.reserved?` von ${apCap.fullMax}`:''}) und mAP (${mapCap.effMax}${mapCap.reserved?` von ${mapCap.fullMax}`:''}) wieder her.${fmtHdrRes('ap',apCap)}${fmtHdrRes('map',mapCap)}\nHinweis: Ausgebrannte Sekundärattribute (meistens wie AP und mAP) werden durch eine Pause NICHT regeneriert.`;
+  const simpleRestTip=`Pause ausführen\nStellt AP (${apCap.effMax}${apCap.reserved?` von ${apCap.fullMax}`:''}) und mAP (${mapCap.effMax}${mapCap.reserved?` von ${mapCap.fullMax}`:''}) wieder her.${fmtHdrRes('ap',apCap)}${fmtHdrRes('map',mapCap)}\nHinweis: Ausgebrannte Sekundärattribute (meistens wie AP und mAP) werden durch eine Pause NICHT regeneriert.`;
   const unruheOn=Boolean(S.statusEffects?.unruhe?.active), unruheSt=unruheOn?Math.max(1,toInt(S.statusEffects?.unruhe?.stacks,1)):0;
-  const fullRestTip=`🌙 Erholsame Rast ausführen\nStellt einfache Regeneration wieder her:\n• +${lpReg} LP (1 × ${lpReg} LP-Reg., bis max. ${lpCap.effMax}${lpCap.reserved?` von ${lpCap.fullMax}`:''})${fmtHdrRes('lp',lpCap)}\n• ${unruheOn?`⚠️ Unruhe (${unruheSt}× aktiv): Keine mLP-Regeneration, stattdessen −2 mLP & −1 Stapel Unruhe${unruheSt>1?` (→ ${unruheSt-1}×)`:' (danach entfernt)'}`:`+${mlpReg} mLP (1 × ${mlpReg} mLP-Reg., bis max. ${mlpCap.effMax}${mlpCap.reserved?` von ${mlpCap.fullMax}`:''})${fmtHdrRes('mlp',mlpCap)}`}\n• Stellt zudem AP (${apCap.effMax}${apCap.reserved?` von ${apCap.fullMax}`:''}), mAP (${mapCap.effMax}${mapCap.reserved?` von ${mapCap.fullMax}`:''}) sowie ausgebrannte Ressourcen wieder her.${fmtHdrRes('ap',apCap)}${fmtHdrRes('map',mapCap)}`;
+  const fullRestTip=`Erholsame Rast ausführen\nStellt einfache Regeneration wieder her:\n• +${lpReg} LP (1 × ${lpReg} LP-Reg., bis max. ${lpCap.effMax}${lpCap.reserved?` von ${lpCap.fullMax}`:''})${fmtHdrRes('lp',lpCap)}\n• ${unruheOn?`Unruhe (${unruheSt}× aktiv): Keine mLP-Regeneration, stattdessen −2 mLP & −1 Stapel Unruhe${unruheSt>1?` (→ ${unruheSt-1}×)`:' (danach entfernt)'}`:`+${mlpReg} mLP (1 × ${mlpReg} mLP-Reg., bis max. ${mlpCap.effMax}${mlpCap.reserved?` von ${mlpCap.fullMax}`:''})${fmtHdrRes('mlp',mlpCap)}`}\n• Stellt zudem AP (${apCap.effMax}${apCap.reserved?` von ${apCap.fullMax}`:''}), mAP (${mapCap.effMax}${mapCap.reserved?` von ${mapCap.fullMax}`:''}) sowie ausgebrannte Ressourcen wieder her.${fmtHdrRes('ap',apCap)}${fmtHdrRes('map',mapCap)}`;
   const liveDiceCnt=getCampaignFilteredDiceFeed().length;
   const iniCampId=getActiveInitiativeCampaignId();
   const iniSt=getCampaignInitiative(iniCampId);
   const iniIsGm=canManageCampaign(iniCampId);
   const canSeeNotifs=Boolean(CLOUD.currentUser||CLOUD.isAdmin);
   const notifCnt=canSeeNotifs?getUserNotifications().unreadCount:0;
-  const raNow=ensureRestActions(S);
+  const canToggleLayout=!CLOUD.viewingRemote&&S.activeTab!=='chronicle';
   const items=[
     {type:'label',label:'Rast & Werkzeuge'},
-    {icon:'🔥',label:'Pause',sub:`AP (${apCap.effMax}) & mAP (${mapCap.effMax}) • keine Ruheaktion`,action:'open-rest-assist',dataset:{kind:'pause'},badge:'🏕️ 0',tip:simpleRestTip},
-    {icon:'🌙',label:'Erholsame Rast',sub:unruheOn?`+${lpReg} LP, Unruhe ${unruheSt}× (−2 mLP, −1 Stapel), AP/mAP • 1 Ruheaktion`:`+${lpReg} LP, +${mlpReg} mLP, AP/mAP • 1 Ruheaktion`,action:'open-rest-assist',dataset:{kind:'rest'},badge:'🏕️ 1',tip:fullRestTip},
+    {iconHtml:true,icon:icon('flame','w-4 h-4'),label:'Pause',sub:`AP (${apCap.effMax}) & mAP (${mapCap.effMax}) • keine Ruheaktion`,action:'open-rest-assist',dataset:{kind:'pause'},badge:'0 RA',tip:simpleRestTip},
+    {iconHtml:true,icon:icon('moon','w-4 h-4'),label:'Erholsame Rast',sub:unruheOn?`+${lpReg} LP, Unruhe ${unruheSt}× (−2 mLP, −1 Stapel), AP/mAP • 1 Ruheaktion`:`+${lpReg} LP, +${mlpReg} mLP, AP/mAP • 1 Ruheaktion`,action:'open-rest-assist',dataset:{kind:'rest'},badge:'1 RA',tip:fullRestTip},
+    ...(canToggleLayout?[{iconHtml:true,icon:icon(UI.layoutEditMode?'check':'layoutGrid','w-4 h-4'),label:UI.layoutEditMode?'Layout-Modus beenden':'Layout bearbeiten',sub:UI.layoutEditMode?'Zurück zum ruhigen Spiel-Modus':'Widgets ziehen, skalieren & ein-/ausblenden',action:'toggle-layout-edit',active:Boolean(UI.layoutEditMode),tip:'Umschalten zwischen Spielen und 24-Spalten-Layout-Bearbeitung'}]:[]),
     ...(isCompact?[{iconHtml:true,icon:icon('liveDice','w-4 h-4'),label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Studio-Dock',action:'toggle-livedice',active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Live-Würfel öffnen/schließen'}]:[]),
     {iconHtml:true,icon:icon('initiative','w-4 h-4'),label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Runde ${iniSt.round}`:(iniIsGm?'Kampftracker & Runden-Aktionen öffnen':'Kampftracker & Runden-Aktionen ansehen'),action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`R${iniSt.round}`:(INI.open?'Offen':''),tip:'Initiative-Reihenfolge & Runden-Aktionsbudget öffnen/schließen'},
     {iconHtml:true,icon:icon('notes','w-4 h-4'),label:'Kampagnennotizen',sub:'Geteilte & private Notizen',action:'toggle-cnotes',active:Boolean(CN.open),badge:CN.open?'Offen':'',tip:'Kampagnennotizen öffnen/schließen (im Studio-Dock oder abgedockt)'},
     ...(!CLOUD.viewingRemote?[{
-      icon:'🦋',
+      iconHtml:true,
+      icon:icon('layers','w-4 h-4'),
       label:'Formen & Extrabilder',
       sub:S.forms?.enabled?`Aktiv: ${getActiveForm(S)?.name||'Grundform'} (${(S.forms.items||[]).length} Formen)`:'Verwandlungen, Tierformen, Extrabilder & eigene Farblayouts',
       action:'open-forms-modal',
@@ -611,22 +603,22 @@ export function openSheetCtxMenu(anchorEl){
     }]:[]),
     {type:'sep'},
     {type:'label',label:'Navigation'},
-    {icon:'🏠',label:'Zur Lobby',sub:'Kampagnenzentrale & Charakterauswahl',action:'open-lobby',href:'?lobby=1',badge:(CLOUD.syncing||CLOUD_SYNC.inFlight)?'⏳':(CLOUD_SYNC.status==='error'?'⚠️':''),tip:'Zurück zur zentralen Lobby (?lobby=1)'},
-    {icon:'🏡',label:'Startseite',sub:'Eigene Charaktere und Spielzeit',action:'open-home',href:'?home=1',tip:'Eigene Startseite mit privaten Charakteren'},
-    {icon:'📊',label:'Statistiken',sub:'Spielzeit und Bogen-Stats',action:'open-account-stats',tip:'Spielzeit und optionale Charakter-Statistiken'},
-    {icon:'🗺️',label:'Kampagnenkarte',sub:'Tokens, Paint und Maß',href:mapPageHref(),tip:'Öffnet die Kampagnenkarte als eigene Seite. Mittelklick öffnet einen neuen Tab.'}
+    {iconHtml:true,icon:icon('campaigns','w-4 h-4'),label:'Zur Lobby',sub:'Kampagnenzentrale & Charakterauswahl',action:'open-lobby',href:'?lobby=1',badge:(CLOUD.syncing||CLOUD_SYNC.inFlight)?'…':(CLOUD_SYNC.status==='error'?'!':''),tip:'Zurück zur zentralen Lobby (?lobby=1)'},
+    {iconHtml:true,icon:icon('home','w-4 h-4'),label:'Startseite',sub:'Eigene Charaktere und Spielzeit',action:'open-home',href:'?home=1',tip:'Eigene Startseite mit privaten Charakteren'},
+    {iconHtml:true,icon:icon('barChart','w-4 h-4'),label:'Statistiken',sub:'Spielzeit und Bogen-Stats',action:'open-account-stats',tip:'Spielzeit und optionale Charakter-Statistiken'},
+    {iconHtml:true,icon:icon('map','w-4 h-4'),label:'Kampagnenkarte',sub:'Tokens, Paint und Maß',href:mapPageHref(),tip:'Öffnet die Kampagnenkarte als eigene Seite. Mittelklick öffnet einen neuen Tab.'}
   ];
   if(CLOUD.currentUser){
-    items.push({icon:'👤',label:'Eigenes Profil',sub:CLOUD.currentUser,action:'open-user-profile',dataset:{user:CLOUD.currentUser},tip:'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild)'});
+    items.push({iconHtml:true,icon:icon('user','w-4 h-4'),label:'Eigenes Profil',sub:CLOUD.currentUser,action:'open-user-profile',dataset:{user:CLOUD.currentUser},tip:'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild)'});
   }
   items.push(
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},
-    ...(isCompact&&canSeeNotifs?[{icon:'🔔',label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen'}]:[]),
-    {icon:'📖',label:'Regeln & News',sub:'Crashcourse, Regel-Wiki, Glossar & Patchnotes',action:'open-info',tip:'Regel-Wiki (Crashcourse, Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen'},
-    {icon:'💬',label:'Feedback',sub:'Nachricht an Admin & eigenes Log',action:'open-feedback',tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen'},
-    {icon:'⚙️',label:'Optionen & Design',sub:'Export/Import, Themen & Hintergrund',action:'open-settings',tip:'Optionen & Design (JSON Export/Import, Themen, Hintergrund)'},
-    {icon:'🗺️',label:'Karten-Editor',sub:'Eigene Seite unter den Optionen',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Nicht die Kampagnenkarte.'}
+    ...(isCompact&&canSeeNotifs?[{iconHtml:true,icon:icon('bell','w-4 h-4'),label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen'}]:[]),
+    {iconHtml:true,icon:icon('book','w-4 h-4'),label:'Regeln & News',sub:'Crashcourse, Regel-Wiki, Glossar & Patchnotes',action:'open-info',tip:'Regel-Wiki (Crashcourse, Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen'},
+    {iconHtml:true,icon:icon('feedback','w-4 h-4'),label:'Feedback',sub:'Nachricht an Admin & eigenes Log',action:'open-feedback',tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen'},
+    {iconHtml:true,icon:icon('settings','w-4 h-4'),label:'Optionen & Design',sub:'Export/Import, Themen & Hintergrund',action:'open-settings',tip:'Optionen & Design (JSON Export/Import, Themen, Hintergrund)'},
+    {iconHtml:true,icon:icon('mapEdit','w-4 h-4'),label:'Karten-Editor',sub:'Eigene Seite unter den Optionen',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Nicht die Kampagnenkarte.'}
   );
   if(!CLOUD.viewingRemote){
     const syncInfo=getCloudSyncBadgeInfo();
@@ -638,12 +630,13 @@ export function openSheetCtxMenu(anchorEl){
           ?'Sync-Fehler – tippen zum erneuten Senden'
           :(CLOUD.lastSyncTs?`Zuletzt gespeichert: ${CLOUD.lastSyncTs}`:'Noch nicht synchronisiert');
     items.push({
-      icon:'☁️',
+      iconHtml:true,
+      icon:icon(syncInfo.state==='offline'?'cloudOff':'cloud','w-4 h-4'),
       label:'Jetzt synchronisieren',
       sub:syncNowSub,
       action:'cloud-push-now',
       disabled:Boolean(CLOUD.syncing||CLOUD_SYNC.inFlight),
-      badge:(syncInfo.state==='error'||syncInfo.state==='offline'||CLOUD_SYNC.dirty)?'⚠️':(isCompact&&syncInfo.state==='saved'?'✓':''),
+      badge:(syncInfo.state==='error'||syncInfo.state==='offline'||CLOUD_SYNC.dirty)?'!':(isCompact&&syncInfo.state==='saved'?'✓':''),
       tip:'Charakterbogen jetzt sofort manuell mit dem Server abgleichen'+(CLOUD.lastSyncTs?`\nZuletzt gespeichert: ${CLOUD.lastSyncTs}`:'')
     });
   }
@@ -652,7 +645,7 @@ export function openSheetCtxMenu(anchorEl){
     title:'Charakterbogen-Menü',
     anchorEl,
     align:'right',
-    minWidth:250,
+    minWidth:255,
     items,
     onClose:syncHdrCtxBtnState
   });
@@ -672,32 +665,32 @@ export function openLobbyCtxMenu(anchorEl){
   const items=[
     ...(CLOUD.currentUser?[
       {type:'label',label:'Profil & Account'},
-      {icon:'👤',label:'Eigenes Profil',sub:CLOUD.currentUser,action:'open-user-profile',href:`?lobby=1&modal=profile&user=${encodeURIComponent(CLOUD.currentUser)}`,dataset:{user:CLOUD.currentUser},tip:'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild)'},
+      {iconHtml:true,icon:icon('user','w-4 h-4'),label:'Eigenes Profil',sub:CLOUD.currentUser,action:'open-user-profile',href:`?lobby=1&modal=profile&user=${encodeURIComponent(CLOUD.currentUser)}`,dataset:{user:CLOUD.currentUser},tip:'Eigenes Profil öffnen (Name, Passwort, User-ID, Profilbild)'},
       {type:'sep'}
     ]:[]),
     {type:'label',label:'Navigation & Werkzeuge'},
-    {icon:'🏡',label:'Startseite',sub:'Eigene Charaktere und Spielzeit',action:'open-home',href:'?home=1',active:Boolean(UI.inHome&&!UI.sheetLoaded),tip:'Eigene Startseite. Login über einen Lobby-Link bleibt in der Lobby.'},
-    {icon:'🏠',label:'Lobby',sub:'Kampagnenzentrale & Charakterauswahl',action:'open-lobby',href:`?lobby=1${campQ}`,active:Boolean(UI.inLobby&&!UI.sheetLoaded),tip:'Zur Kampagnen-Lobby wechseln'},
-    {icon:'📊',label:'Statistiken',sub:'Spielzeit und Bogen-Stats',action:'open-account-stats',href:'?home=1&modal=stats',tip:'Spielzeit und optionale Charakter-Statistiken'},
-    {icon:'🛠️',label:'Lokalen Bogen öffnen',sub:'Lokal gespeicherten Bogen direkt öffnen / testen',action:'open-local-sheet',href:'?sheet=1',tip:'Öffnet den lokal gespeicherten Charakterbogen (oder einen Test-Bogen) direkt ohne Cloud-Zwang (Mittelklick = neuer Tab)'},
+    {iconHtml:true,icon:icon('home','w-4 h-4'),label:'Startseite',sub:'Eigene Charaktere und Spielzeit',action:'open-home',href:'?home=1',active:Boolean(UI.inHome&&!UI.sheetLoaded),tip:'Eigene Startseite. Login über einen Lobby-Link bleibt in der Lobby.'},
+    {iconHtml:true,icon:icon('campaigns','w-4 h-4'),label:'Lobby',sub:'Kampagnenzentrale & Charakterauswahl',action:'open-lobby',href:`?lobby=1${campQ}`,active:Boolean(UI.inLobby&&!UI.sheetLoaded),tip:'Zur Kampagnen-Lobby wechseln'},
+    {iconHtml:true,icon:icon('barChart','w-4 h-4'),label:'Statistiken',sub:'Spielzeit und Bogen-Stats',action:'open-account-stats',href:'?home=1&modal=stats',tip:'Spielzeit und optionale Charakter-Statistiken'},
+    {iconHtml:true,icon:icon('wrench','w-4 h-4'),label:'Lokalen Bogen öffnen',sub:'Lokal gespeicherten Bogen direkt öffnen / testen',action:'open-local-sheet',href:'?sheet=1',tip:'Öffnet den lokal gespeicherten Charakterbogen (oder einen Test-Bogen) direkt ohne Cloud-Zwang (Mittelklick = neuer Tab)'},
     ...(isUnderXl?[{iconHtml:true,icon:icon('liveDice','w-4 h-4'),label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Studio-Dock',action:'toggle-livedice',href:`?lobby=1${campQ}&win=livedice`,active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Live-Würfel öffnen/schließen (Mittelklick = neuer Tab)'}]:[]),
-    {icon:'🗺️',label:'Kampagnenkarte',sub:'Tokens, Paint und Maß',href:mapPageHref(),tip:'Öffnet die Kampagnenkarte als eigene Seite. Mittelklick öffnet einen neuen Tab.'},
+    {iconHtml:true,icon:icon('map','w-4 h-4'),label:'Kampagnenkarte',sub:'Tokens, Paint und Maß',href:mapPageHref(),tip:'Öffnet die Kampagnenkarte als eigene Seite. Mittelklick öffnet einen neuen Tab.'},
     {iconHtml:true,icon:icon('initiative','w-4 h-4'),label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Runde ${iniSt.round}`:(iniIsGm?'Kampftracker & Runden-Aktionen öffnen':'Kampftracker & Runden-Aktionen ansehen'),action:'toggle-ini',href:`?lobby=1${campQ}&win=ini`,active:Boolean(INI.open),badge:iniSt.active?`R${iniSt.round}`:(INI.open?'Offen':''),tip:'Initiative-Tracker öffnen/schließen (Mittelklick = neuer Tab)'},
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},
-    ...(isCompact&&canSeeNotifs?[{icon:'🔔',label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',href:`?lobby=1${campQ}&modal=notifs`,active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen (Mittelklick = neuer Tab)'}]:[]),
-    {icon:'📖',label:'Regeln & News',sub:'Crashcourse, Regel-Wiki, Glossar & Patchnotes',action:'open-info',href:`?lobby=1${campQ}&modal=info`,tip:'Regel-Wiki (Crashcourse, Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen (Mittelklick = neuer Tab)'},
-    {icon:'💬',label:'Feedback',sub:'An Admin senden & Antworten lesen',action:'open-feedback',href:`?lobby=1${campQ}&modal=feedback`,tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen (Mittelklick = neuer Tab)'},
-    {icon:'⚙️',label:'Optionen',sub:'Design, Farbschema & Hintergrund',action:'open-settings',href:`?lobby=1${campQ}&modal=settings`,tip:'Optionen & Design öffnen (Mittelklick = neuer Tab)'},
-    {icon:'🗺️',label:'Karten-Editor',sub:'Eigene Seite, nicht die Kampagnenkarte',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Dort Karten bauen, exportieren und importieren.'},
-    {icon:'👑',label:'Admin',sub:CLOUD.isAdmin?'Admin-Fenster & Verwaltung öffnen':'Admin-PIN & Verwaltung öffnen',action:'open-admin-panel',href:`?lobby=1${campQ}&modal=admin`,active:Boolean(CLOUD.isAdmin||UI.modal==='adminPanel'),badge:CLOUD.isAdmin?'Aktiv':'',tip:'Eigenständiges Admin-Fenster öffnen (Mittelklick = neuer Tab)'}
+    ...(isCompact&&canSeeNotifs?[{iconHtml:true,icon:icon('bell','w-4 h-4'),label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',href:`?lobby=1${campQ}&modal=notifs`,active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen (Mittelklick = neuer Tab)'}]:[]),
+    {iconHtml:true,icon:icon('book','w-4 h-4'),label:'Regeln & News',sub:'Crashcourse, Regel-Wiki, Glossar & Patchnotes',action:'open-info',href:`?lobby=1${campQ}&modal=info`,tip:'Regel-Wiki (Crashcourse, Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen (Mittelklick = neuer Tab)'},
+    {iconHtml:true,icon:icon('feedback','w-4 h-4'),label:'Feedback',sub:'An Admin senden & Antworten lesen',action:'open-feedback',href:`?lobby=1${campQ}&modal=feedback`,tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen (Mittelklick = neuer Tab)'},
+    {iconHtml:true,icon:icon('settings','w-4 h-4'),label:'Optionen',sub:'Design, Farbschema & Hintergrund',action:'open-settings',href:`?lobby=1${campQ}&modal=settings`,tip:'Optionen & Design öffnen (Mittelklick = neuer Tab)'},
+    {iconHtml:true,icon:icon('mapEdit','w-4 h-4'),label:'Karten-Editor',sub:'Eigene Seite, nicht die Kampagnenkarte',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Dort Karten bauen, exportieren und importieren.'},
+    {iconHtml:true,icon:icon('admin','w-4 h-4'),label:'Admin',sub:CLOUD.isAdmin?'Admin-Fenster & Verwaltung öffnen':'Admin-PIN & Verwaltung öffnen',action:'open-admin-panel',href:`?lobby=1${campQ}&modal=admin`,active:Boolean(CLOUD.isAdmin||UI.modal==='adminPanel'),badge:CLOUD.isAdmin?'Aktiv':'',tip:'Eigenständiges Admin-Fenster öffnen (Mittelklick = neuer Tab)'}
   ];
   openCtxMenu({
     key:'hdr-lobby-menu',
     title:'Lobby-Menü',
     anchorEl,
     align:'right',
-    minWidth:250,
+    minWidth:255,
     items,
     onClose:syncHdrCtxBtnState
   });
@@ -714,10 +707,13 @@ export function renderHeader(){
   const hasSyncAlert=syncState==='error'||syncState==='offline';
   const campQ=CLOUD.activeCampaignId?`&amp;camp=${encodeURIComponent(CLOUD.activeCampaignId)}`:'';
   const isDarkNow=document.documentElement.classList.contains('dark');
+  const mobTabbar=$('mobileTabbarMount');
   const iniHdrBtn=(isLobby=false,extraCls='')=>showIniBtn?(isLobby
     ?`<a href="?lobby=1${campQ}&amp;win=ini" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Runde ${iniSt.round}) – Mittelklick / Rechtsklick = neuer Tab`:'Initiative-Reihenfolge öffnen – Mittelklick / Rechtsklick = neuer Tab'}" class="${extraCls} st-topbar-btn ${INI.open?'is-active':iniSt.active?'is-warn':''} tabular">${icon('initiative','w-4 h-4')}${iniSt.active?`<span class="st-count-pill">R${iniSt.round}</span>`:'<span class="hidden 2xl:inline">Initiative</span>'}</a>`
     :`<button type="button" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Runde ${iniSt.round}) – klicken zum Öffnen/Schließen`:'Initiative-Reihenfolge &amp; Runden-Aktionsbudget öffnen'}" class="${extraCls} st-topbar-btn ${INI.open?'is-active':iniSt.active?'is-warn':''} ${iniSt.active?'':'is-icon'} shrink-0 tabular">${icon('initiative','w-4 h-4')}${iniSt.active?`<span class="st-count-pill">R${iniSt.round}</span>`:''}</button>`):'';
   if((UI.inLobby||UI.inHome)&&!UI.sheetLoaded){
+    if(mobTabbar){mobTabbar.hidden=true;mobTabbar.innerHTML='';}
+    document.body.classList.remove('has-mob-tabbar');
     const lobbyMenuOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-lobby-menu');
     const lobbyDotCls=notifCnt>0
       ?'bg-rose-500 ring-2 ring-slate-950/80'
@@ -752,12 +748,14 @@ export function renderHeader(){
     return;
   }
   const P=calcProg(), hasAv=Boolean(S.profile.avatar), pwTot=S.powers.length+S.augments.length, sheetIsEnemy=isEnemySheet(S), charDispName=String(S.profile.name||'').trim()||(sheetIsEnemy?'Unbenannter NPC':'Unbenannter Held');
-  const metaSub=[String(S.profile.ancestry||'').trim(),String(S.profile.concept||'').trim()].filter(Boolean).join(' • ');
+  const metaSub=[String(S.profile.ancestry||'').trim(),String(S.profile.concept||'').trim()].filter(Boolean).join(' · ');
   const sheetMenuOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-sheet-menu');
+  const showLayoutBtn=!CLOUD.viewingRemote&&S.activeTab!=='chronicle';
+  const layoutOn=Boolean(UI.layoutEditMode&&showLayoutBtn);
   const sheetDotCls=(notifCnt>0||hasSyncAlert)
     ?'bg-rose-500 ring-2 ring-slate-950/80'
     :(iniSt.active?'bg-amber-400':'hidden');
-  const viewBanner=CLOUD.viewingRemote?`<div class="bg-sky-500/20 border-b border-sky-400/50 px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-1.5 sm:gap-2"><div class="font-extrabold text-sky-300 flex items-center gap-1.5 min-w-0 flex-1"><span class="shrink-0">${icon('eye','w-3.5 h-3.5')}</span><span class="truncate">Ansicht: <strong>${esc(S.profile.name||'Unbenannt')}</strong> (St. ${P.lvl})</span></div><div class="flex items-center gap-1 sm:gap-1.5 shrink-0"><button type="button" data-action="cloud-reload-view" aria-label="Ansicht aktualisieren" data-tip="Ansicht vom Server aktualisieren" class="btn py-1 px-2 text-xs border-sky-400/50 text-sky-200">${icon('refresh','w-3.5 h-3.5')}<span class="hidden sm:inline"> Aktualisieren</span></button><button type="button" data-action="cloud-adopt-copy" data-tip="Übernimmt diesen Charakter als neuen eigenen Bogen in deinen lokalen Speicher" class="btn btn-ok py-1 px-2 text-xs">${icon('copy','w-3.5 h-3.5')}<span class="hidden min-[380px]:inline"> Kopie</span><span class="hidden sm:inline"> übernehmen</span></button><a href="?lobby=1" data-action="cloud-exit-view" class="btn btn-pri py-1 px-2 sm:px-3 text-xs">${icon('chevronLeft','w-3.5 h-3.5')}<span class="hidden min-[360px]:inline"> Lobby</span></a></div></div></div>`:'';
+  const viewBanner=CLOUD.viewingRemote?`<div class="st-view-banner px-2.5 sm:px-5 lg:px-8 py-1.5 text-xs"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-1.5 sm:gap-2"><div class="font-bold flex items-center gap-1.5 min-w-0 flex-1"><span class="shrink-0">${icon('eye','w-3.5 h-3.5')}</span><span class="truncate">Ansicht: <strong>${esc(S.profile.name||'Unbenannt')}</strong> (St. ${P.lvl})</span></div><div class="flex items-center gap-1 sm:gap-1.5 shrink-0"><button type="button" data-action="cloud-reload-view" aria-label="Ansicht aktualisieren" data-tip="Ansicht vom Server aktualisieren" class="btn py-1 px-2 text-xs">${icon('refresh','w-3.5 h-3.5')}<span class="hidden sm:inline"> Aktualisieren</span></button><button type="button" data-action="cloud-adopt-copy" data-tip="Übernimmt diesen Charakter als neuen eigenen Bogen in deinen lokalen Speicher" class="btn btn-ok py-1 px-2 text-xs">${icon('copy','w-3.5 h-3.5')}<span class="hidden min-[380px]:inline"> Kopie</span><span class="hidden sm:inline"> übernehmen</span></button><a href="?lobby=1" data-action="cloud-exit-view" class="btn btn-pri py-1 px-2 sm:px-3 text-xs">${icon('chevronLeft','w-3.5 h-3.5')}<span class="hidden min-[360px]:inline"> Lobby</span></a></div></div></div>`:'';
   const enemyBanner=sheetIsEnemy?(()=>{
     const em=getEnemyMeta(S.charId);
     const allCamps=getCampaigns();
@@ -797,62 +795,78 @@ export function renderHeader(){
       </div>
     </div></div>`;
   })():'';
-  $('hdrMount').innerHTML=`<div class="h-[2px] w-full accent-bar"></div>${viewBanner}${enemyBanner}<header class="hdr-glass"><div class="max-w-[1600px] mx-auto px-2.5 sm:px-5 lg:px-8 py-1.5 sm:py-2 flex flex-col gap-1.5 sm:gap-2 min-w-0">
-    <div class="st-sh-top flex flex-col xl:flex-row xl:items-center xl:justify-between gap-1.5 xl:gap-3 min-w-0">
-      <div class="st-sh-acts flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 xl:order-2 xl:shrink-0">
-        <button type="button" data-action="toggle-mobile-nav" class="st-topbar-btn is-icon lg:hidden" aria-label="Navigation öffnen">${icon('menu','w-4 h-4')}</button>
-        <button type="button" data-action="toggle-mobile-hdr" aria-expanded="${UI.mobileHdrOpen?'true':'false'}" aria-label="Charakter-Stammdaten und Fortschritt ein- oder ausblenden" data-tip="Stammdaten (Name, Volk, Konzept, Bild) &amp; Stufe/EP/SP/MsP ein-/ausblenden" class="flex xl:hidden items-center gap-1.5 sm:gap-2 min-w-0 flex-1 text-left rounded-lg py-0.5 pr-1.5 cursor-pointer hover:bg-white/5 transition-colors ${UI.mobileHdrOpen?'bg-acc-soft/50 ring-1 ring-sky-400/40':''}">
-          <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg overflow-hidden border bdr-acc bg-acc-soft flex items-center justify-center shrink-0">${hasAv?`<img src="${esc(S.profile.avatar)}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-[10px] font-black text-acc">+</span>`}</span>
+  const activeFormMob=isAlternateFormActive(S)?getActiveForm(S):null;
+  const tabCntVal=id=>id==='skills'?S.skills.length:id==='powers'?pwTot:id==='chronicle'?S.chronicleLog.length:null;
+  const tabCntId=id=>id==='skills'?'hdrSkCnt':id==='powers'?'hdrPwCnt':id==='chronicle'?'hdrLogCnt':'';
+
+  $('hdrMount').innerHTML=`<div class="h-[2px] w-full accent-bar"></div>${viewBanner}${enemyBanner}<header class="hdr-glass"><div class="st-sh-wrap max-w-[1600px] mx-auto">
+    <div class="st-sh-row1">
+      <div class="flex items-center gap-1.5 min-w-0 flex-1 md:hidden">
+        <button type="button" data-action="toggle-mobile-nav" class="st-topbar-btn is-icon" aria-label="Navigation öffnen">${icon('menu','w-4 h-4')}</button>
+        <button type="button" data-action="toggle-mobile-hdr" aria-expanded="${UI.mobileHdrOpen?'true':'false'}" aria-label="Charakter-Stammdaten ein- oder ausblenden" class="st-sh-mob-toggle ${UI.mobileHdrOpen?'is-open':''}">
+          <span class="w-8 h-8 rounded-lg overflow-hidden border bdr-acc bg-acc-soft flex items-center justify-center shrink-0">${hasAv?`<img src="${esc(S.profile.avatar)}" class="w-full h-full object-cover" alt=""/>`:icon('user','w-4 h-4 text-acc')}</span>
           <span class="min-w-0 flex-1 flex flex-col">
             <span class="flex items-center gap-1.5 min-w-0">
-              <span id="hdrCompactName" class="font-bold text-xs sm:text-sm truncate">${esc(charDispName)}</span>
-              ${(()=>{const af=isAlternateFormActive(S)?getActiveForm(S):null;return af?`<span class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-md border bdr-acc bg-acc-soft text-acc text-[10px] font-bold shrink-0 max-w-[90px] truncate">${esc(af.icon||'🦋')} ${esc(af.name)}</span>`:'';})()}
-              <span id="hdrCompactLvl" class="hidden sm:inline-flex px-1.5 py-0.2 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-bold tabular shrink-0">St. ${P.lvl}</span>
-              <span id="hdrCompactSp" class="hidden md:inline-flex px-1.5 py-0.2 rounded-md border bdr-line text-[10px] font-semibold tabular shrink-0 ${P.spRem<0?'!border-rose-500 text-rose-400':'t-mut'}" style="background:var(--st-subtle)">SP ${P.spSpent}/${P.totSp}</span>
+              <span id="hdrCompactName" class="font-bold text-[13px] truncate">${esc(charDispName)}</span>
+              ${activeFormMob?`<span class="st-eq-badge is-acc max-w-[82px] truncate">${icon('layers','w-3 h-3')}<span class="truncate">${esc(activeFormMob.name)}</span></span>`:''}
+              <span id="hdrCompactLvl" class="hidden min-[400px]:inline-flex st-sh-pill is-acc !h-[18px] !px-1.5 !text-[10px]">St. ${P.lvl}</span>
             </span>
-            <span id="hdrCompactMeta" class="${metaSub?'hidden sm:block':'hidden'} text-[10px] t-mut truncate leading-tight">${esc(metaSub)}</span>
+            <span id="hdrCompactMeta" class="${metaSub?'block':'hidden'} text-[10px] t-mut truncate leading-tight">${esc(metaSub)}</span>
           </span>
-          <span aria-hidden="true" class="text-[10px] font-bold t-mut shrink-0">${icon(UI.mobileHdrOpen?'chevronUp':'chevronDown','w-3.5 h-3.5')}</span>
+          <span aria-hidden="true" class="t-mut shrink-0">${icon(UI.mobileHdrOpen?'chevronUp':'chevronDown','w-3.5 h-3.5')}</span>
         </button>
-        <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          ${!CLOUD.viewingRemote?`<span class="hidden md:inline-flex">${renderCloudSyncBadgeHtml()}</span>`:''}
-          ${iniHdrBtn(false,'hidden md:inline-flex')}
-          <button type="button" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen" class="st-topbar-btn is-icon ${D.open?'is-active':''}">${icon('dice','w-4 h-4')}</button>
-          <button type="button" data-action="toggle-livedice" aria-label="Live-Würfel öffnen oder schließen" data-tip="Live-Würfel-Fenster öffnen/schließen" class="hidden md:inline-flex st-topbar-btn ${LD.open?'is-active':''}">${icon('liveDice','w-4 h-4')}<span data-live-dice-cnt="1" class="st-count-pill">${liveDiceCnt}</span></button>
-          <button type="button" data-action="toggle-cnotes" aria-label="Kampagnennotizen öffnen oder schließen" data-tip="Kampagnennotizen öffnen/schließen" class="hidden md:inline-flex st-topbar-btn is-icon ${CN.open?'is-active':''}">${icon('notes','w-4 h-4')}</button>
-          <span class="hidden md:inline-flex">${renderNotifBellBtnHtml(true)}</span>
-          <button type="button" data-action="open-sheet-ctx-menu" aria-label="Weitere Aktionen und Menü öffnen" aria-haspopup="menu" aria-expanded="${sheetMenuOpen?'true':'false'}" data-tip="Menü: Rast, Formen, Werkzeuge, Lobby, Profil, Regeln, Feedback &amp; Optionen" class="st-topbar-btn is-icon relative ${sheetMenuOpen?'is-active':''}">${icon('moreVertical','w-4 h-4')}<span data-hdr-menu-dot="sheet" data-ini-act="${iniSt.active?'1':'0'}" aria-hidden="true" class="md:hidden absolute top-1 right-1 w-2 h-2 rounded-full ${sheetDotCls}"></span></button>
-        </div>
       </div>
-      <div class="st-sh-identity ${UI.mobileHdrOpen ? 'flex pt-1.5 border-t bdr-line' : 'hidden'} xl:flex xl:pt-0 xl:border-t-0 xl:order-1 flex-col md:flex-row md:items-center gap-2 xl:gap-2.5 flex-1 min-w-0">
-        <div class="flex items-center gap-2 sm:gap-2.5 flex-1 min-w-0">
-          <div role="button" tabindex="0" data-action="pick-avatar" aria-label="Charakter-Portrait ändern" data-tip="Charakter-Portrait verwalten (ändern, Großansicht, herunterladen, Extrabilder/Formen oder entfernen) — Rechtsklick auf Bild zum direkten Speichern" class="w-11 h-11 xl:w-10 xl:h-10 rounded-lg overflow-hidden border bdr-acc bg-acc-soft flex items-center justify-center shrink-0 cursor-pointer hover:opacity-90 transition-opacity">${hasAv?`<img src="${esc(S.profile.avatar)}" class="w-full h-full object-cover" alt="${esc(charDispName)}"/>`:`<span class="text-[10px] font-bold text-acc leading-tight text-center">BILD<br/>+</span>`}</div>
-          <div class="grid grid-cols-2 sm:grid-cols-12 gap-x-2 gap-y-1 flex-1 min-w-0 items-end">
-            <div class="col-span-2 sm:col-span-5 min-w-0"><label class="block text-[9px] font-bold tracking-wider text-acc leading-none mb-0.5 truncate">NAME</label><input data-bind="profile.name" type="text" value="${esc(S.profile.name)}" placeholder="Charaktername" class="inp-line w-full text-sm xl:text-base font-bold py-0"/></div>
-            <div class="col-span-1 sm:col-span-4 min-w-0"><label class="block text-[9px] font-semibold tracking-wider t-mut leading-none mb-0.5 truncate">VOLK</label><input data-bind="profile.ancestry" type="text" value="${esc(S.profile.ancestry)}" placeholder="Volk / Abstammung" class="inp-line w-full text-xs font-medium py-0"/></div>
-            <div class="col-span-1 sm:col-span-3 min-w-0"><label class="block text-[9px] font-semibold tracking-wider t-mut leading-none mb-0.5 truncate">KONZEPT</label><input data-bind="profile.concept" type="text" value="${esc(S.profile.concept)}" placeholder="Konzept / Rolle" class="inp-line w-full text-xs font-medium py-0"/></div>
+      <div class="st-sh-id ${UI.mobileHdrOpen?'flex':'hidden'} md:flex">
+        <button type="button" data-action="toggle-mobile-nav" class="st-topbar-btn is-icon hidden md:inline-flex lg:hidden" aria-label="Navigation öffnen">${icon('menu','w-4 h-4')}</button>
+        <div role="button" tabindex="0" data-action="pick-avatar" aria-label="Charakter-Portrait ändern" data-tip="Charakter-Portrait verwalten (ändern, Großansicht, herunterladen oder entfernen)" class="st-sh-avatar">${hasAv?`<img src="${esc(S.profile.avatar)}" class="w-full h-full object-cover" alt="${esc(charDispName)}"/>`:icon('user','w-4 h-4 text-acc')}</div>
+        <div class="st-sh-id-fields">
+          <input data-bind="profile.name" type="text" value="${esc(S.profile.name)}" placeholder="Charaktername" aria-label="Charaktername" class="st-sh-name-inp"/>
+          <div class="st-sh-sub-row">
+            <input data-bind="profile.ancestry" type="text" value="${esc(S.profile.ancestry)}" placeholder="Volk / Abstammung" aria-label="Volk oder Abstammung" class="st-sh-sub-inp"/>
+            <span class="st-sh-sub-sep" aria-hidden="true">·</span>
+            <input data-bind="profile.concept" type="text" value="${esc(S.profile.concept)}" placeholder="Konzept / Rolle" aria-label="Konzept oder Rolle" class="st-sh-sub-inp"/>
           </div>
         </div>
-        <div id="hdrPills" class="flex flex-wrap items-center gap-1 sm:gap-1.5 tabular shrink-0 max-w-full">${buildHdrPillsHtml(P)}</div>
+      </div>
+      <div class="st-sh-acts flex items-center gap-1 sm:gap-1.5 shrink-0">
+        ${!CLOUD.viewingRemote?`<span class="hidden md:inline-flex">${renderCloudSyncBadgeHtml()}</span>`:''}
+        ${iniHdrBtn(false,'hidden md:inline-flex')}
+        <button type="button" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen" class="st-topbar-btn is-icon ${D.open?'is-active':''}">${icon('dice','w-4 h-4')}</button>
+        <button type="button" data-action="toggle-livedice" aria-label="Live-Würfel öffnen oder schließen" data-tip="Live-Würfel-Fenster öffnen/schließen" class="hidden md:inline-flex st-sh-dock-dup st-topbar-btn ${LD.open?'is-active':''}">${icon('liveDice','w-4 h-4')}<span data-live-dice-cnt="1" class="st-count-pill">${liveDiceCnt}</span></button>
+        <button type="button" data-action="toggle-cnotes" aria-label="Kampagnennotizen öffnen oder schließen" data-tip="Kampagnennotizen öffnen/schließen" class="hidden md:inline-flex st-sh-dock-dup st-topbar-btn is-icon ${CN.open?'is-active':''}">${icon('notes','w-4 h-4')}</button>
+        <span class="hidden md:inline-flex">${renderNotifBellBtnHtml(true)}</span>
+        <button type="button" data-action="open-sheet-ctx-menu" aria-label="Weitere Aktionen und Menü öffnen" aria-haspopup="menu" aria-expanded="${sheetMenuOpen?'true':'false'}" data-tip="Menü: Rast, Layout, Formen, Werkzeuge, Lobby, Profil &amp; Optionen" class="st-topbar-btn is-icon relative ${sheetMenuOpen?'is-active':''}">${icon('moreVertical','w-4 h-4')}<span data-hdr-menu-dot="sheet" data-ini-act="${iniSt.active?'1':'0'}" aria-hidden="true" class="md:hidden absolute top-1 right-1 w-2 h-2 rounded-full ${sheetDotCls}"></span></button>
       </div>
     </div>
     ${renderHeaderFormBarHtml(S)}
-    <nav aria-label="Charakterbogen-Bereiche" class="pt-1.5 sm:pt-2 border-t bdr-line grid grid-cols-5 gap-1 sm:gap-1.5 md:flex md:items-center md:gap-1.5 lg:gap-2">
-      ${TABS.map(t=>{
-        const isAct=S.activeTab===t.id;
-        const cntHtml=t.id==='skills'
-          ?`<span id="hdrSkCnt" class="absolute top-0.5 right-0.5 md:static px-1 md:px-1.5 rounded-full text-[9px] md:text-[10px] leading-[14px] md:leading-normal bg-black/30 md:bg-black/20 tabular">${S.skills.length}</span>`
-          :t.id==='powers'
-            ?`<span id="hdrPwCnt" class="absolute top-0.5 right-0.5 md:static px-1 md:px-1.5 rounded-full text-[9px] md:text-[10px] leading-[14px] md:leading-normal bg-black/30 md:bg-black/20 tabular">${pwTot}</span>`
-            :t.id==='chronicle'
-              ?`<span id="hdrLogCnt" class="absolute top-0.5 right-0.5 md:static px-1 md:px-1.5 rounded-full text-[9px] md:text-[10px] leading-[14px] md:leading-normal bg-black/30 md:bg-black/20 tabular">${S.chronicleLog.length}</span>`
-              :'';
-        return `<button type="button" data-action="switch-tab" data-tab="${t.id}" aria-current="${isAct?'page':'false'}" aria-label="${esc(t.l)}" data-tip="${esc(t.l)}" class="btn relative min-w-0 flex-col md:flex-row gap-0.5 md:gap-1.5 px-1 py-1.5 md:px-2 lg:px-3 md:py-1.5 lg:py-2 md:flex-auto lg:flex-1 ${isAct?'btn-pri':''}"><span class="md:hidden text-sm leading-none" aria-hidden="true">${t.icon}</span><span class="md:hidden text-[10px] sm:text-[11px] font-bold leading-tight truncate max-w-full">${esc(t.short)}</span><span class="hidden md:inline lg:hidden text-[11px] font-bold truncate">${t.icon} ${esc(t.l.replace(/^\d+\.\s*/,''))}</span><span class="hidden lg:inline text-xs font-bold truncate">${esc(t.l)}</span>${cntHtml}</button>`;
-      }).join('')}
-    </nav>
+    <div class="st-sh-row2">
+      <nav aria-label="Charakterbogen-Bereiche" class="st-sh-tabs">
+        ${TABS.map(t=>{
+          const isAct=S.activeTab===t.id;
+          const cnt=tabCntVal(t.id);
+          const cid=tabCntId(t.id);
+          const cntHtml=cnt!==null?`<span${cid?` id="${cid}"`:''} class="st-sh-tab-cnt">${cnt}</span>`:'';
+          return `<button type="button" data-action="switch-tab" data-tab="${t.id}" aria-current="${isAct?'page':'false'}" aria-label="${esc(t.l)}" data-tip="${esc(t.l)}" class="st-sh-tab${isAct?' is-active':''}">${icon(t.svg||'bolt','w-3.5 h-3.5')}<span class="st-sh-tab-full">${esc(t.label||t.short)}</span><span class="st-sh-tab-short">${esc(t.short)}</span>${cntHtml}</button>`;
+        }).join('')}
+      </nav>
+      <div class="st-sh-right-meta">
+        <div id="hdrPills" class="st-sh-pills">${buildHdrPillsHtml(P)}</div>
+        ${showLayoutBtn?`<button type="button" data-action="toggle-layout-edit" aria-pressed="${layoutOn?'true':'false'}" aria-label="${layoutOn?'Layout-Modus beenden':'Layout bearbeiten'}" data-tip="${layoutOn?'Zurück zum ruhigen Spiel-Modus (Drag &amp; Resize gesperrt)':'24-Spalten-Widget-Layout bearbeiten (ziehen, skalieren, ein-/ausblenden)'}" class="st-sh-layout-btn${layoutOn?' is-active':''}">${icon(layoutOn?'check':'layoutGrid','w-3.5 h-3.5')}<span class="st-sh-layout-lbl">${layoutOn?'Fertig':'Layout'}</span></button>`:''}
+      </div>
+    </div>
     <div id="sheetPresenceMount" class="sheet-presence-bar" aria-live="polite" hidden></div>
     <div id="sheetLocusMount" class="sheet-locus-mount" hidden></div>
   </div></header>`;
+
+  if(mobTabbar){
+    mobTabbar.innerHTML=TABS.map(t=>{
+      const isAct=S.activeTab===t.id;
+      const cnt=tabCntVal(t.id);
+      return `<button type="button" data-action="switch-tab" data-tab="${t.id}" aria-current="${isAct?'page':'false'}" aria-label="${esc(t.l)}" class="st-mob-tab${isAct?' is-active':''}">${icon(t.svg||'bolt','w-4 h-4')}<span class="truncate max-w-full">${esc(t.short)}</span>${cnt!==null?`<span data-mob-tab-cnt="${t.id}" class="st-mob-tab-cnt">${cnt}</span>`:''}</button>`;
+    }).join('');
+    mobTabbar.hidden=false;
+    document.body.classList.add('has-mob-tabbar');
+  }
   if(sheetMenuOpen){const nb=document.querySelector('[data-action="open-sheet-ctx-menu"]');if(nb)CTX_MENU.anchorEl=nb;}
   renderSidebar();
   hooks.renderStudioDock?.();

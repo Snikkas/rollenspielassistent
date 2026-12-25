@@ -8,6 +8,9 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
+  icon
+} from './icons.js';
+import {
   S, D, UI, CLOUD, openCtxMenu, closeCtxMenu, toast, save, applyTheme,
   makeDefaultFormsState, normFormEntry, getBaseForm, getActiveForm, isAlternateFormActive,
   syncActiveFormSnapshot, extractFormAppearance, applyFormAppearanceToSheet,
@@ -719,19 +722,19 @@ export function renderHeaderFormBarHtml(sheet=S){
   const active=getActiveForm(t)||items[0];
   const canEdit=!CLOUD.viewingRemote;
   return `<div class="pt-1 border-t bdr-line flex items-center gap-1.5 min-w-0">
-    <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider shrink-0 hidden sm:inline" data-tip="Aktive Charakter-Form (SP bleiben immer bei der Grundform)">🦋 Form:</span>
+    <span class="inline-flex items-center gap-1 text-[10px] font-bold t-mut uppercase tracking-wider shrink-0 hidden sm:inline-flex" data-tip="Aktive Charakter-Form (SP bleiben immer bei der Grundform)">${icon('layers','w-3.5 h-3.5')} Form</span>
     <div class="flex items-center gap-1 overflow-x-auto min-w-0 flex-1 py-0.5 no-scrollbar">
       ${items.map(f=>{
         const isAct=f.id===active.id;
         const av=getFormEffectiveAvatar(f,t);
         const colBdr=isHex(f.color)?(isAct?`border-color:${esc(f.color)};background:color-mix(in srgb,${esc(f.color)} 24%,var(--surf2));color:var(--txt)`:`border-color:color-mix(in srgb,${esc(f.color)} 45%,var(--bdr))`):'';
         const thumb=av
-          ?`<span class="w-4 h-4 rounded-full overflow-hidden border border-white/25 shrink-0 inline-block"><img src="${av}" alt="" class="w-full h-full object-cover"/></span>`
-          :`<span class="text-xs leading-none shrink-0">${esc(f.icon||(f.isBase?'🧑':'🐺'))}</span>`;
-        return `<button type="button" data-action="form-switch" data-id="${esc(f.id)}" aria-pressed="${isAct?'true':'false'}" data-tip="${esc(`${f.name}${f.isBase?' (Grundform)':''}${f.ancestry?` • ${f.ancestry}`:''}${!f.isBase&&f.useOwnTheme?' • eigenes Farblayout':''}\nKlicken zum Wechseln`)}" class="btn py-0.5 px-2 text-[11px] font-extrabold whitespace-nowrap shrink-0 gap-1.5 ${isAct&&!isHex(f.color)?'btn-pri':(!isAct?'opacity-80 hover:opacity-100':'')}" ${colBdr?`style="${colBdr}"`:''}>${thumb}<span>${esc(f.name)}</span>${isAct?`<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>`:''}</button>`;
+          ?`<span class="w-4 h-4 rounded-full overflow-hidden border bdr-line shrink-0 inline-block"><img src="${av}" alt="" class="w-full h-full object-cover"/></span>`
+          :`<span class="text-xs leading-none shrink-0" aria-hidden="true">${esc(f.icon||(f.isBase?'•':'◆'))}</span>`;
+        return `<button type="button" data-action="form-switch" data-id="${esc(f.id)}" aria-pressed="${isAct?'true':'false'}" data-tip="${esc(`${f.name}${f.isBase?' (Grundform)':''}${f.ancestry?` • ${f.ancestry}`:''}${!f.isBase&&f.useOwnTheme?' • eigenes Farblayout':''}\nKlicken zum Wechseln`)}" class="btn py-0.5 px-2 text-[11px] font-semibold whitespace-nowrap shrink-0 gap-1.5 ${isAct&&!isHex(f.color)?'btn-pri':(!isAct?'opacity-80 hover:opacity-100':'')}" ${colBdr?`style="${colBdr}"`:''}>${thumb}<span>${esc(f.name)}</span>${isAct?`<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:var(--st-ok)"></span>`:''}</button>`;
       }).join('')}
     </div>
-    ${canEdit?`<button type="button" data-action="open-forms-modal" data-tip="Formen, Extrabilder, Farblayouts &amp; Sekundärwert-Übertragung verwalten" class="btn py-0.5 px-2 text-[11px] font-bold shrink-0">⚙️<span class="hidden sm:inline"> Formen</span></button>`:''}
+    ${canEdit?`<button type="button" data-action="open-forms-modal" data-tip="Formen, Extrabilder, Farblayouts &amp; Sekundärwert-Übertragung verwalten" class="st-wg-btn px-2 shrink-0">${icon('settings','w-3.5 h-3.5')}<span class="hidden sm:inline">Formen</span></button>`:''}
   </div>`;
 }
 
