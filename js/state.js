@@ -2115,7 +2115,7 @@ export function applyPwReadWidthCss(key=UI?.pwReadWidth||'normal'){
   try{document.documentElement.style.setProperty('--pw-view-max-w',p.css);}catch(_){}
 }
 export const pwQuickKey=(kind,id)=>`${kind==='augment'?'augment':'power'}:${id}`;
-export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,restAssist:null,woundDraft:{open:false,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''},woundEditId:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,sidebarCollapsed:(()=>{try{return localStorage.getItem('scherbensturm_sidebar_collapsed')==='1';}catch{return false;}})(),mobileNavOpen:false,lobbyTab:'chars',lobbyViewMode:(()=>{try{return localStorage.getItem('scherbensturm_lobby_view_mode')==='table'?'table':'cards';}catch{return 'cards';}})(),campDrawerOpen:false,npcSubScope:'camp',editEnemyStance:'',infoTab:'crashcourse',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastRollPassion:null,lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
+export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,restAssist:null,woundDraft:{open:false,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''},woundEditId:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,sidebarCollapsed:(()=>{try{return localStorage.getItem('scherbensturm_sidebar_collapsed')==='1';}catch{return false;}})(),mobileNavOpen:false,layoutEditMode:false,lobbyTab:'chars',lobbyViewMode:(()=>{try{return localStorage.getItem('scherbensturm_lobby_view_mode')==='table'?'table':'cards';}catch{return 'cards';}})(),campDrawerOpen:false,npcSubScope:'camp',editEnemyStance:'',infoTab:'crashcourse',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},invBagFilter:'all',invTypeFilter:'all',invSearch:'',invInspectId:'',invBagMgrOpen:false,eqCardEdit:new Set(),imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastRollPassion:null,lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
 applyPwReadWidthCss(UI.pwReadWidth);
 export function setPwReadWidth(key){
   const p=PW_READ_WIDTH_PRESETS.find(x=>x.k===key)||PW_READ_WIDTH_PRESETS[1];
@@ -4325,3 +4325,77 @@ try{
   const locSecret=localStorage.getItem('scherbensturm_admin_secret_rolls');
   if(locSecret){const parsedSec=JSON.parse(locSecret);if(Array.isArray(parsedSec)) CLOUD.secretRolls=parsedSec.slice(0,30);}
 }catch(e){warnCatch('Lokalen Startstand lesen',e);}
+
+export function stepInvQtyValue(rawQty, delta = 0) {
+  const d = toInt(delta, 0);
+  const str = String(rawQty ?? '').trim();
+  if (!str) return String(Math.max(0, 1 + d));
+  if (/^\d+$/.test(str)) {
+    return String(Math.max(0, toInt(str, 0) + d));
+  }
+  const m = str.match(/^(\d+)([\s\S]*)$/);
+  if (m) {
+    const next = Math.max(0, toInt(m[1], 0) + d);
+    return `${next}${m[2]}`;
+  }
+  return String(Math.max(0, 1 + d));
+}
+
+export function filterInventoryItems(items, invSections = [], opts = {}) {
+  const list = Array.isArray(items) ? items : [];
+  const secs = Array.isArray(invSections) ? invSections : [];
+  const bagFilter = String(opts.bagFilter || 'all');
+  const typeFilter = String(opts.typeFilter || 'all');
+  const q = String(opts.query || '').trim().toLowerCase();
+  const isLinkedEquippedFn = typeof opts.isLinkedEquippedFn === 'function'
+    ? opts.isLinkedEquippedFn
+    : (it) => Boolean(it?.equipped);
+
+  const secById = new Map();
+  secs.forEach((s) => { if (s && s.id) secById.set(s.id, s); });
+
+  let allowedSecIds = null;
+  if (bagFilter && bagFilter !== 'all' && bagFilter !== '__none__' && secById.has(bagFilter)) {
+    allowedSecIds = new Set([bagFilter]);
+    const queue = [bagFilter];
+    while (queue.length) {
+      const curId = queue.shift();
+      for (const s of secs) {
+        if (s && s.id && s.parentSectionId === curId && !allowedSecIds.has(s.id)) {
+          allowedSecIds.add(s.id);
+          queue.push(s.id);
+        }
+      }
+    }
+  }
+
+  return list.filter((it) => {
+    if (!it) return false;
+    const sid = (it.sectionId && secById.has(it.sectionId)) ? it.sectionId : '';
+    if (bagFilter === '__none__') {
+      if (sid) return false;
+    } else if (allowedSecIds) {
+      if (!allowedSecIds.has(sid)) return false;
+    }
+
+    const lnk = it.linkedEq && typeof it.linkedEq === 'object' ? it.linkedEq : null;
+    if (typeFilter === 'consumable') {
+      if (lnk || !it.consumable) return false;
+    } else if (typeFilter === 'equipped') {
+      const eqOn = lnk ? Boolean(isLinkedEquippedFn(it)) : (it.equipped === true);
+      if (!eqOn) return false;
+    } else if (typeFilter === 'linked') {
+      if (!lnk) return false;
+    } else if (typeFilter === 'mods') {
+      if (!Array.isArray(it.eqMods) || !it.eqMods.length) return false;
+    }
+
+    if (q) {
+      const secName = sid ? String(secById.get(sid)?.name || '') : '';
+      const hay = `${it.name || ''}\n${it.category || ''}\n${it.notes || ''}\n${secName}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
