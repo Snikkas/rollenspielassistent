@@ -715,4 +715,256 @@ test('Etappe 6: 20 Karten-Icons, Paletten/Strich/Schrift/Mess-Helfer und Roll20-
   }
 });
 
+// Test #18: Roll20 Standardfarbe-Picker (HSV roundtrip + Markup + 0 Emojis)
+await (async () => {
+  const { hexToHsv, hsvToHex, stdColorPickerMarkup } = await import('../js/map-face.js');
+  const samples = ['#f43f5e', '#38bdf8', '#22c55e', '#f59e0b', '#a855f7', '#ffffff', '#000000', '#808080'];
+  for (const hex of samples) {
+    const hsv = hexToHsv(hex);
+    assert.ok(hsv.h >= 0 && hsv.h < 360, `Hue out of range for ${hex}`);
+    assert.ok(hsv.s >= 0 && hsv.s <= 1 && hsv.v >= 0 && hsv.v <= 1, `SV out of range for ${hex}`);
+    const back = hsvToHex(hsv.h, hsv.s, hsv.v);
+    assert.equal(back, hex, `HSV roundtrip mismatch for ${hex}: got ${back}`);
+  }
+  const html = stdColorPickerMarkup({ esc: (v) => String(v ?? ''), hex: '#38bdf8', hsv: hexToHsv('#38bdf8') });
+  assert.ok(html.includes('id="mapStdColorPop"'));
+  assert.ok(html.includes('data-cp-sv="1"'));
+  assert.ok(html.includes('data-cp-hue="1"'));
+  assert.ok(html.includes('id="mapStdColorHex"'));
+  assert.ok(html.includes('data-map="std-color-clear"') && html.includes('Zurücksetzen'));
+  assert.ok(html.includes('data-map="std-color-ok"') && html.includes('>OK<'));
+  assert.ok(!/\p{Extended_Pictographic}/u.test(html), 'Keine Emojis im Standardfarbe-Picker');
+  passed++;
+  console.log('✓ Test #18: Standardfarbe-Picker HSV-Roundtrip, Markup und Emoji-Freiheit');
+})();
+
+// Node 22 ESM mock hook for @netlify/blobs & yjs
+const { register } = await import('node:module');
+const { pathToFileURL } = await import('node:url');
+const yjsUrl = pathToFileURL(new URL('../js/vendor/yjs.js', import.meta.url).pathname).href;
+const mockLoaderCode = `
+export async function resolve(specifier, context, nextResolve) {
+  if (specifier === '@netlify/blobs') {
+    return {
+      shortCircuit: true,
+      url: 'data:text/javascript,' + encodeURIComponent(\`
+        export function getStore(name) {
+          const storeKey = typeof name === 'string' ? name : String(name?.name || '');
+          globalThis.__MOCK_STORES__ = globalThis.__MOCK_STORES__ || new Map();
+          if (!globalThis.__MOCK_STORES__.has(storeKey)) globalThis.__MOCK_STORES__.set(storeKey, new Map());
+          const map = globalThis.__MOCK_STORES__.get(storeKey);
+          return {
+            async get(k, opts) {
+              const v = map.get(k);
+              if (v === undefined) return null;
+              return opts?.type === 'json' ? JSON.parse(JSON.stringify(v)) : v;
+            },
+            async setJSON(k, v) { map.set(k, JSON.parse(JSON.stringify(v))); },
+            async set(k, v) { map.set(k, v); },
+            async delete(k) { map.delete(k); },
+            async list(opts) {
+              const p = opts?.prefix || '';
+              return { blobs: [...map.keys()].filter(k => k.startsWith(p)).map(key => ({ key })) };
+            }
+          };
+        }
+      \`)
+    };
+  }
+  if (specifier === 'yjs') return { shortCircuit: true, url: ${JSON.stringify(yjsUrl)} };
+  return nextResolve(specifier, context);
+}`;
+register('data:text/javascript,' + encodeURIComponent(mockLoaderCode));
+
+const makeReq = (method, url, body = null, headers = {}) => new Request(url, {
+  method,
+  headers: { 'Content-Type': 'application/json', ...headers },
+  ...(body !== null ? { body: JSON.stringify(body) } : {})
+});
+
+// Test #19: Roll20-Journal, Handouts & STRIKTE Ordner-Sichtbarkeit (Server + Client)
+await (async () => {
+  const mapsMod = await import('../netlify/functions/maps.mjs');
+  const { buildJournalTree, charListMarkup, handoutModalMarkup } = await import('../js/map-face.js');
+
+  globalThis.__MOCK_STORES__ = new Map();
+  const chars = new Map();
+  const mapsStore = new Map();
+  globalThis.__MOCK_STORES__.set('scherbensturm-chars', chars);
+  globalThis.__MOCK_STORES__.set('scherbensturm-maps', mapsStore);
+
+  const reg = {
+    adminHash: 'adm_hash_123',
+    gmUsers: ['sl_user'],
+    campaigns: [{ id: 'camp1', name: 'Nordland', gmUsers: ['sl_user'], allowedUsers: ['Mona', 'Aileen', 'Gast'] }],
+    charCampaigns: { char_mona: 'camp1', char_aileen: 'camp1', char_hidden_hero: 'camp1' },
+    claims: { char_mona: 'Mona', char_aileen: 'Aileen', char_hidden_hero: 'Aileen' },
+    enemyMeta: { npc_secret: { campaignIds: ['camp1'], isEnemy: true } }
+  };
+  chars.set('_lobby_meta_registry_', { charId: '_lobby_meta_registry_', profile: { name: '__REGISTRY__' }, registry: reg });
+  mapsStore.set('_mapidx_camp1', {
+    rev: 1,
+    activeMapId: 'map_1',
+    maps: [{ id: 'map_1', name: 'Hafen', updatedAtMs: 1 }],
+    charAccess: {
+      char_mona: { visMode: 'users', visUsers: ['mona'], show: true, link: true },
+      char_aileen: { visMode: 'users', visUsers: ['aileen'], show: true, link: true },
+      char_hidden_hero: { visMode: 'none', show: false, link: false },
+      npc_secret: { visMode: 'none', show: false, link: false }
+    },
+    actors: [
+      { id: 'act_mona', name: 'Mona Begleiter', bio: 'Öffentliche Info', gmNotes: 'GEHEIM_ACTOR', visMode: 'users', visUsers: ['mona'], show: true },
+      { id: 'act_secret', name: 'Geheimer Boss', bio: 'Geheim', gmNotes: 'NUR_SL', visMode: 'none', show: false }
+    ],
+    handouts: [
+      { id: 'ho_mona', title: 'Brief an Mona', bio: 'Geheimtext für Mona', gmNotes: 'GEHEIM_HO', visMode: 'users', visUsers: ['mona'], show: true },
+      { id: 'ho_secret', title: 'SL Plot', bio: 'Nur SL', gmNotes: 'TOP_SECRET', visMode: 'none', show: false }
+    ],
+    sections: [
+      { id: 'sec_camp', name: 'Kampagne', parentId: '', open: true, members: [] },
+      { id: 'sec_mona', name: 'Mona', parentId: 'sec_camp', open: true, members: ['char:char_mona', 'actor:act_mona', 'handout:ho_mona'] },
+      { id: 'sec_aileen', name: 'Aileen', parentId: 'sec_camp', open: true, members: ['char:char_aileen', 'char:char_hidden_hero'] },
+      { id: 'sec_gm', name: 'Geheime NSCs', parentId: 'sec_camp', open: true, members: ['char:npc_secret', 'actor:act_secret', 'handout:ho_secret'] }
+    ],
+    resColors: {},
+    charImages: { npc_secret: 'im_secret', char_mona: 'im_mona' },
+    gallery: [],
+    playerMaps: {}
+  });
+  mapsStore.set('_mapscene_camp1_map_1', { rev: 1, settings: { gridOn: true, cols: 20, rows: 15 }, fow: { baseCovered: true, resetSeq: 0, ops: [], walls: [] }, play: { tokens: [], strokes: [], images: [], shapes: [], texts: [] }, map: { tokens: [], strokes: [], images: [], shapes: [], texts: [] } });
+
+  // Direkte Unit-Checks der exportierten Server-Helfer
+  assert.equal(mapsMod.isCharVisibleForPlayer('npc_secret', 'camp1', { npc_secret: { visMode: 'none', show: false } }, reg, 'mona'), false);
+  assert.equal(mapsMod.isCharVisibleForPlayer('char_mona', 'camp1', { char_mona: { visMode: 'users', visUsers: ['mona'], show: true } }, reg, 'mona'), true);
+  assert.equal(mapsMod.isCharVisibleForPlayer('char_mona', 'camp1', { char_mona: { visMode: 'users', visUsers: ['mona'], show: true } }, reg, 'aileen'), false);
+  const pruned = mapsMod.filterSectionsForPlayer(mapsStore.get('_mapidx_camp1').sections, new Set(['char:char_mona']), false);
+  assert.deepEqual(pruned.map((s) => s.id).sort(), ['sec_camp', 'sec_mona']);
+
+  // End-to-End Server-Load pro Spieler
+  const loadAs = async (actorUser) => {
+    const res = await mapsMod.default(makeReq('POST', 'https://test.local/.netlify/functions/maps', { action: 'load', campId: 'camp1', actorUser }));
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const monaData = await loadAs('Mona');
+  assert.deepEqual(monaData.index.sections.map((s) => s.id).sort(), ['sec_camp', 'sec_mona']);
+  assert.equal(monaData.index.handouts.length, 1);
+  assert.equal(monaData.index.handouts[0].gmNotes, undefined, 'gmNotes darf nicht an Spieler gehen');
+  assert.equal(monaData.index.handouts[0].visUsers, undefined, 'visUsers darf nicht an Spieler gehen');
+  assert.equal(monaData.index.actors.length, 1);
+  assert.equal(monaData.index.actors[0].gmNotes, undefined, 'Actor-gmNotes darf nicht an Spieler gehen');
+  assert.equal(monaData.index.charPerms.npc_secret, undefined, 'Versteckter NSC darf nicht in charPerms leaken');
+  assert.equal(monaData.index.charImages.im_secret, undefined);
+  assert.equal(monaData.index.charImages.npc_secret, undefined, 'Verstecktes NSC-Bild darf nicht leaken');
+
+  const aileenData = await loadAs('Aileen');
+  assert.deepEqual(aileenData.index.sections.map((s) => s.id).sort(), ['sec_aileen', 'sec_camp']);
+  assert.equal(aileenData.index.handouts.length, 0);
+  assert.equal(aileenData.index.actors.length, 0);
+
+  const gastData = await loadAs('Gast');
+  assert.deepEqual(gastData.index.sections, [], 'Spieler ohne sichtbare Einträge sieht 0 Ordner');
+
+  // Schreibschutz auf Handouts & showHandout für Spieler
+  const mutRes = await mapsMod.default(makeReq('POST', 'https://test.local/.netlify/functions/maps', { action: 'mutate', campId: 'camp1', actorUser: 'Mona', op: { kind: 'putHandout', id: 'ho_hack', title: 'Hack' } }));
+  assert.equal(mutRes.status, 403);
+  const showRes = await mapsMod.default(makeReq('POST', 'https://test.local/.netlify/functions/maps', { action: 'ephemeral', campId: 'camp1', mapId: 'map_1', actorUser: 'Mona', op: 'showHandout', kind: 'handout', targetId: 'ho_secret' }));
+  assert.equal(showRes.status, 403);
+
+  // Client-Spiegel buildJournalTree + Suche + Handout-Modal + 0 Emojis
+  const treeMona = buildJournalTree({
+    gm: false,
+    sections: mapsStore.get('_mapidx_camp1').sections,
+    chars: [{ id: 'char_mona', name: 'Sadbh' }],
+    actors: [{ id: 'act_mona', name: 'Mona Begleiter', visMode: 'users', show: true }],
+    handouts: [{ id: 'ho_mona', title: 'Brief an Mona', visMode: 'users', show: true }],
+    query: 'Brief'
+  });
+  assert.deepEqual(treeMona.flat.map((s) => s.id), ['sec_camp', 'sec_mona']);
+  assert.equal(treeMona.roots[0].open, true, 'Suche klappt Elternordner automatisch auf');
+
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const jrnHtmlGm = charListMarkup({ gm: true, esc, sections: mapsStore.get('_mapidx_camp1').sections, chars: [{ id: 'char_mona', name: 'Sadbh' }], actors: [{ id: 'act_secret', name: 'Geheim', visMode: 'none', show: false }], handouts: [{ id: 'ho_secret', title: 'SL Plot', visMode: 'none', show: false }], own: () => false, canEditChar: () => false, getPerm: () => ({ visMode: 'none', visUsers: [], ctrlMode: 'none', ctrlUsers: [] }) });
+  assert.ok(jrnHtmlGm.includes('Kampagnennotizen') && jrnHtmlGm.includes('Nur SL') && jrnHtmlGm.includes('data-map="handout-add"') && jrnHtmlGm.includes('data-map="jrn-search"'));
+  const jrnHtmlPlayer = charListMarkup({ gm: false, esc, sections: mapsStore.get('_mapidx_camp1').sections, chars: [{ id: 'char_mona', name: 'Sadbh' }], actors: [], handouts: [], own: () => false, canEditChar: () => false });
+  assert.ok((jrnHtmlPlayer.includes('&amp;view=1') || jrnHtmlPlayer.includes('view=1')) && jrnHtmlPlayer.includes('>Ansicht<'), 'Fremder Bogen-Link enthält view=1 für Spieler');
+  const hoPlayer = handoutModalMarkup({ esc, gm: false, kind: 'handout', item: { id: 'ho_1', title: 'Notiz', bio: 'Hallo\nWelt', gmNotes: 'GEHEIM_DARF_NICHT_ERSCHEINEN' }, editMode: false, sections: [] });
+  assert.ok(hoPlayer.includes('Hallo<br>Welt') && !hoPlayer.includes('GEHEIM_DARF_NICHT_ERSCHEINEN') && !hoPlayer.includes('SL-Notizen') && !hoPlayer.includes('Spielern zeigen') && !hoPlayer.includes('Bearbeiten'));
+  const hoGm = handoutModalMarkup({ esc, gm: true, kind: 'handout', item: { id: 'ho_1', title: 'Notiz', bio: 'Hallo', gmNotes: 'GEHEIM_SL' }, editMode: false, sections: [] });
+  assert.ok(hoGm.includes('map-gm-box') && hoGm.includes('map-gm-tag') && hoGm.includes('GEHEIM_SL') && hoGm.includes('Spielern zeigen') && hoGm.includes('Bearbeiten'));
+  assert.ok(!/\p{Extended_Pictographic}/u.test(jrnHtmlGm) && !/\p{Extended_Pictographic}/u.test(hoPlayer) && !/\p{Extended_Pictographic}/u.test(hoGm), 'Keine Emojis im Journal oder Handout-Modal');
+  passed++;
+  console.log('✓ Test #19: Roll20-Journal, Handouts & strikte Ordner-Sichtbarkeit (Server + Client)');
+})();
+
+// Test #20: Backend-Sicherheit sheets.mjs (Auth, Ansicht-Schutz, GM-Grenzen, Notiz-Filter)
+await (async () => {
+  const sheetsMod = await import('../netlify/functions/sheets.mjs');
+  const chars = new Map();
+  globalThis.__MOCK_STORES__.set('scherbensturm-chars', chars);
+
+  const reg = {
+    adminHash: 'real_admin_hash',
+    gmUsers: ['gm_tom'],
+    campaigns: [{ id: 'camp_nord', name: 'Nord', gmUsers: ['gm_tom'], allowedUsers: ['alice', 'bob'] }],
+    charCampaigns: { ch_def_alice: 'default', ch_camp_alice: 'camp_nord' },
+    claims: { ch_def_alice: 'Alice', ch_camp_alice: 'Alice' },
+    enemyMeta: { npc_boss: { campaignIds: ['camp_nord'], isEnemy: true } }
+  };
+  chars.set('_lobby_meta_registry_', { charId: '_lobby_meta_registry_', profile: { name: '__REGISTRY__' }, registry: reg });
+  const baseAliceDef = {
+    charId: 'ch_def_alice',
+    owner: 'Alice',
+    campaignId: 'default',
+    sheetType: 'character',
+    profile: { name: 'Alice Default' },
+    secondary: { lpCurrent: 10 },
+    wounds: [],
+    campNoteFolders: [{ id: 'f_priv', name: 'Privat', isPublic: false }, { id: 'f_pub', name: 'Öffentlich', isPublic: true }],
+    campaignNotes: [{ id: 'n_priv', folderId: 'f_priv', isPublic: false, title: 'Geheim' }, { id: 'n_pub', folderId: 'f_pub', isPublic: true, title: 'Offen' }]
+  };
+  const baseAliceCamp = { ...baseAliceDef, charId: 'ch_camp_alice', campaignId: 'camp_nord' };
+  const secretNpc = { charId: 'npc_boss', sheetType: 'enemy', profile: { name: 'Boss' }, enemyMeta: { campaignIds: ['camp_nord'], isEnemy: true } };
+  chars.set('ch_def_alice', baseAliceDef);
+  chars.set('ch_camp_alice', baseAliceCamp);
+  chars.set('npc_boss', secretNpc);
+
+  // resolveAuthContext
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'Bob' }).canEditSheet, false);
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'gm_tom' }).canEditSheet, false, 'Globaler GM darf fremden default-Bogen nicht bearbeiten');
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceCamp, 'ch_camp_alice', { actorUser: 'gm_tom' }).canEditSheet, true, 'Zugewiesener Kampagnen-GM darf Kampagnenbogen bearbeiten');
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'Alice' }).canEditSheet, true);
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'Bob', isAdmin: true, adminHash: 'wrong' }).isAdmin, false, 'Spoofed isAdmin ohne passenden adminHash wird blockiert');
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { adminHash: 'real_admin_hash' }).canEditSheet, true);
+
+  // filterPrivateNotesForViewer
+  const filtered = sheetsMod.filterPrivateNotesForViewer(baseAliceDef);
+  assert.deepEqual(filtered.campaignNotes.map((n) => n.id), ['n_pub']);
+  assert.deepEqual(filtered.campNoteFolders.map((f) => f.id), ['f_pub']);
+
+  // End-to-End HTTP-Handler Checks
+  const url = 'https://test.local/.netlify/functions/sheets';
+  const bobPost = await sheetsMod.default(makeReq('POST', url, { ...baseAliceDef, _reqAuth: { actorUser: 'Bob', isAdmin: true, adminHash: 'fake' } }));
+  assert.equal(bobPost.status, 403, 'Fremder Spieler + gefälschtes Admin-Flag → 403');
+  const bobDel = await sheetsMod.default(makeReq('DELETE', `${url}?id=ch_def_alice`, null, { 'X-Actor-User': 'Bob' }));
+  assert.equal(bobDel.status, 403, 'Fremder Spieler darf nicht löschen');
+  const gmDefPost = await sheetsMod.default(makeReq('POST', url, { ...baseAliceDef, _reqAuth: { actorUser: 'gm_tom' } }));
+  assert.equal(gmDefPost.status, 403, 'Globaler GM darf fremden default-Bogen per POST nicht speichern');
+  const gmCampPost = await sheetsMod.default(makeReq('POST', url, { ...baseAliceCamp, _reqAuth: { actorUser: 'gm_tom' } }));
+  assert.equal(gmCampPost.status, 200, 'Kampagnen-GM darf Kampagnenbogen speichern');
+  const bobWound = await sheetsMod.default(makeReq('POST', url, { action: 'deltaResource', charId: 'ch_def_alice', actorUser: 'Bob', appendWounds: [{ id: 'w1', note: 'Hack' }] }));
+  assert.equal(bobWound.status, 403, 'Fremder Spieler darf keine Wunden anhängen');
+  const trashedDenied = await sheetsMod.default(makeReq('GET', `${url}?trashed=1`, null, { 'X-Actor-User': 'Bob' }));
+  assert.equal(trashedDenied.status, 403, 'Papierkorb nur für Admin');
+  const bobGet = await sheetsMod.default(makeReq('GET', `${url}?id=ch_def_alice`, null, { 'X-Actor-User': 'Bob' }));
+  assert.equal(bobGet.status, 200);
+  const bobGetData = await bobGet.json();
+  assert.deepEqual(bobGetData.campaignNotes.map((n) => n.id), ['n_pub'], 'Private Notizen beim fremden GET herausgefiltert');
+  const bobGetNpc = await sheetsMod.default(makeReq('GET', `${url}?id=npc_boss`, null, { 'X-Actor-User': 'Bob' }));
+  assert.equal(bobGetNpc.status, 403, 'Versteckter NSC-Bogen für Spieler gesperrt');
+  passed++;
+  console.log('✓ Test #20: Backend-Sicherheit sheets.mjs (Auth, Ansicht-Schutz, GM-Grenzen, Notiz-Filter)');
+})();
+
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);
+

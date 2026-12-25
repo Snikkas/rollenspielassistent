@@ -111,4 +111,30 @@ assert.equal(readTree(stA.getMap('tree')).statusEffects.gestaerkt.active, false)
 assert.equal(readTree(stB.getMap('tree')).statusEffects.gestaerkt.active, false);
 assert.equal(readTree(stA.getMap('tree')).profile.name, 'Kael Voss');
 
+// actorMayWrite Sicherheitsprüfungen (Netlify-Blobs + yjs via Node-22-Hook gemockt)
+const { register } = await import('node:module');
+const { pathToFileURL } = await import('node:url');
+const yjsUrl = pathToFileURL(new URL('../js/vendor/yjs.js', import.meta.url).pathname).href;
+register('data:text/javascript,' + encodeURIComponent(`
+  export async function resolve(s, ctx, next) {
+    if (s === '@netlify/blobs') return { shortCircuit: true, url: 'data:text/javascript,export function getStore(){ return { async get(){return null}, async setJSON(){}, async delete(){}, async list(){return {blobs:[]}} }; }' };
+    if (s === 'yjs') return { shortCircuit: true, url: ${JSON.stringify(yjsUrl)} };
+    return next(s, ctx);
+  }
+`));
+const { actorMayWrite } = await import('../netlify/lib/sheet-room.mjs');
+const reg = {
+  adminHash: 'adm_real',
+  gmUsers: ['gm_tom'],
+  campaigns: [{ id: 'camp1', gmUsers: ['gm_tom'], allowedUsers: ['alice', 'bob'] }],
+  charCampaigns: { c_def: 'default', c_c1: 'camp1' },
+  claims: { c_def: 'Alice', c_c1: 'Alice' },
+  enemyMeta: { e_ownerless: { campaignIds: ['camp1'], isEnemy: true } }
+};
+assert.equal(actorMayWrite(reg, { sheetType: 'enemy' }, 'e_ownerless', { actorUser: 'bob' }), false, 'Besitzerloser NSC darf nicht von Spielern beschrieben werden');
+assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'default' }, 'c_def', { actorUser: 'gm_tom' }), false, 'Globaler GM darf fremden default-Bogen nicht beschreiben');
+assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'camp1' }, 'c_c1', { actorUser: 'gm_tom' }), true, 'Zugewiesener Kampagnen-GM darf Kampagnenbogen beschreiben');
+assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'default' }, 'c_def', { actorUser: 'bob', isAdmin: true, adminHash: 'fake' }), false, 'Spoofed isAdmin wird abgelehnt');
+assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'default' }, 'c_def', { adminHash: 'adm_real' }), true, 'Verifizierter Admin darf schreiben');
+
 console.log('sheet-room ok');
