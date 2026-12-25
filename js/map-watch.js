@@ -1,6 +1,12 @@
 import { esc, safeStorageSet, warnCatch } from './utils.js';
 import { CLOUD, LIVE_TAB_ID, toast } from './state.js';
 import { mapPref } from './map-chat.js';
+import { icon } from './icons.js';
+
+function volIconHtml(muted, vol, cls = 'w-3.5 h-3.5') {
+  const name = (muted || Number(vol) <= 0) ? 'volumeMute' : (Number(vol) < 45 ? 'volumeLow' : 'volumeOn');
+  return icon(name, cls);
+}
 
 const WATCH_RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const QUALITY_OPTS = [
@@ -845,12 +851,12 @@ export function toggleLocalMute() {
 
 function syncVolumeInputs() {
   const effectiveVol = W.localMuted ? 0 : W.localVol;
-  const ico = W.localMuted || W.localVol <= 0 ? '🔇' : (W.localVol < 45 ? '🔉' : '🔊');
+  const icoHtml = volIconHtml(W.localMuted, W.localVol);
   document.querySelectorAll('[data-wt-vol-range]').forEach((el) => {
     if (String(el.value) !== String(effectiveVol)) el.value = String(effectiveVol);
   });
   document.querySelectorAll('[data-wt-vol-ico]').forEach((el) => {
-    el.textContent = ico;
+    el.innerHTML = icoHtml;
   });
   document.querySelectorAll('[data-wt-vol-pct]').forEach((el) => {
     el.textContent = `${effectiveVol}%`;
@@ -912,7 +918,7 @@ function ensureRoot() {
           <div id="wtEmptyOverlay" class="wt-empty-overlay"></div>
           <div id="wtClickShield" class="wt-click-shield" data-wt="stage-click"></div>
           <div id="wtUnlockOverlay" class="wt-unlock-overlay" hidden>
-            <button type="button" class="btn btn-pri wt-unlock-btn" data-wt="unlock-autoplay">🔊 Wiedergabe &amp; Ton aktivieren</button>
+            <button type="button" class="btn btn-pri wt-unlock-btn" data-wt="unlock-autoplay">${icon('volumeOn', 'w-4 h-4')} Wiedergabe &amp; Ton aktivieren</button>
           </div>
           <div id="wtSettingsPop" class="wt-settings-pop" hidden></div>
         </div>
@@ -937,17 +943,17 @@ function renderHead() {
   const listeners = Array.isArray(st.listeners) ? st.listeners : [];
   const names = listeners.map((l) => l.user).join(', ');
   const statusPill = st.current
-    ? (st.playing ? '<span class="wt-pill live">● LIVE</span>' : '<span class="wt-pill paused">❚❚ PAUSE</span>')
+    ? (st.playing ? '<span class="wt-pill live">● LIVE</span>' : `<span class="wt-pill paused">${icon('pause', 'w-3 h-3')} PAUSE</span>`)
     : '<span class="wt-pill idle">BEREIT</span>';
   const html = `
     <div class="wt-head-drag" data-wt="win-drag" title="Zum Verschieben ziehen (Doppelklick: Vergrößern)">
-      <span class="wt-head-title">📺 Stream</span>
+      <span class="wt-head-title inline-flex items-center gap-1.5">${icon('tv', 'w-4 h-4')} Stream</span>
       ${statusPill}
-      <span class="wt-pill listeners" title="${esc(names ? 'Aktiv im Stream: ' + names : 'Noch keine Zuhörer')}">👥 ${listeners.length}</span>
+      <span class="wt-pill listeners inline-flex items-center gap-1" title="${esc(names ? 'Aktiv im Stream: ' + names : 'Noch keine Zuhörer')}">${icon('users', 'w-3 h-3')} ${listeners.length}</span>
     </div>
     <div class="wt-head-acts">
-      <button type="button" class="btn wt-icon-btn" data-wt="win-max" title="${W.winMax ? 'Normale Größe' : 'Vergrößern'}" aria-label="Fenstergröße umschalten">${W.winMax ? '🗗' : '⤢'}</button>
-      <button type="button" class="btn wt-icon-btn" data-wt="win-close" title="Fenster schließen (Ton läuft weiter)" aria-label="Fenster schließen, Ton läuft weiter">✕</button>
+      <button type="button" class="btn wt-icon-btn" data-wt="win-max" title="${W.winMax ? 'Normale Größe' : 'Vergrößern'}" aria-label="Fenstergröße umschalten">${icon(W.winMax ? 'minimize' : 'maximize', 'w-3.5 h-3.5')}</button>
+      <button type="button" class="btn wt-icon-btn" data-wt="win-close" title="Fenster schließen (Ton läuft weiter)" aria-label="Fenster schließen, Ton läuft weiter">${icon('close', 'w-3.5 h-3.5')}</button>
       <button type="button" class="btn btn-reset wt-leave-btn" data-wt="leave" title="Stream verlassen und Ton stoppen">Verlassen</button>
     </div>`;
   if (head.dataset.sig !== html) {
@@ -968,11 +974,11 @@ function renderSearchBar() {
     wrap.innerHTML = `
       <form class="wt-search-form" data-wt="play-form">
         <input id="wtUrlInput" type="text" class="inp wt-url-inp" placeholder="YouTube-Link oder Video-ID einfügen (Enter = Abspielen)…" autocomplete="off" spellcheck="false" aria-label="YouTube-Link einfügen">
-        <button type="submit" class="btn btn-pri wt-search-btn" title="Video sofort für alle abspielen">▶ Abspielen</button>
-        <button type="button" class="btn wt-search-btn" data-wt="quick-queue" title="Zur Merkliste hinzufügen">+ Vormerken</button>
+        <button type="submit" class="btn btn-pri wt-search-btn" title="Video sofort für alle abspielen">${icon('play', 'w-3.5 h-3.5')} Abspielen</button>
+        <button type="button" class="btn wt-search-btn" data-wt="quick-queue" title="Zur Merkliste hinzufügen">${icon('plus', 'w-3.5 h-3.5')} Vormerken</button>
       </form>`;
   } else {
-    wrap.innerHTML = `<div class="wt-viewer-note">🔒 Du hörst/schaust im synchronisierten Stream mit. Deine Lautstärke ist lokal – Steuerung haben Spielleitung &amp; freigegebene Spieler.</div>`;
+    wrap.innerHTML = `<div class="wt-viewer-note inline-flex items-center gap-1.5">${icon('lock', 'w-3.5 h-3.5')}<span>Du hörst/schaust im synchronisierten Stream mit. Deine Lautstärke ist lokal – Steuerung haben Spielleitung &amp; freigegebene Spieler.</span></div>`;
   }
 }
 
@@ -983,10 +989,10 @@ function renderTabsBar() {
   const hCnt = (W.state.history || []).length;
   const tabBtn = (id, label) => `<button type="button" role="tab" aria-selected="${W.winTab === id ? 'true' : 'false'}" class="wt-tab ${W.winTab === id ? 'on' : ''}" data-wt="win-tab" data-tab="${id}">${label}</button>`;
   const html = `
-    ${tabBtn('player', '▶ Player')}
-    ${tabBtn('queue', `📋 Merkliste${qCnt ? ` (${qCnt})` : ''}`)}
-    ${tabBtn('history', `🕘 Historie${hCnt ? ` (${hCnt})` : ''}`)}
-    ${W.isGm ? tabBtn('perms', '🛡️ Rechte') : ''}`;
+    ${tabBtn('player', `<span class="inline-flex items-center gap-1">${icon('play', 'w-3.5 h-3.5')}Player</span>`)}
+    ${tabBtn('queue', `<span class="inline-flex items-center gap-1">${icon('list', 'w-3.5 h-3.5')}Merkliste${qCnt ? ` (${qCnt})` : ''}</span>`)}
+    ${tabBtn('history', `<span class="inline-flex items-center gap-1">${icon('clock', 'w-3.5 h-3.5')}Historie${hCnt ? ` (${hCnt})` : ''}</span>`)}
+    ${W.isGm ? tabBtn('perms', `<span class="inline-flex items-center gap-1">${icon('shield', 'w-3.5 h-3.5')}Rechte</span>`) : ''}`;
   if (bar.dataset.sig !== html) {
     bar.dataset.sig = html;
     bar.innerHTML = html;
@@ -1025,9 +1031,11 @@ function renderPlayerRegion() {
   renderSettingsPopover();
 
   const effectiveVol = W.localMuted ? 0 : W.localVol;
-  const volIco = W.localMuted || W.localVol <= 0 ? '🔇' : (W.localVol < 45 ? '🔉' : '🔊');
+  const volIco = volIconHtml(W.localMuted, W.localVol);
   const rep = W.state.repeatMode || 'off';
-  const repIcon = rep === 'one' ? '🔂' : '🔁';
+  const repIcon = rep === 'one'
+    ? `<span class="inline-flex items-center gap-0.5">${icon('refresh', 'w-3.5 h-3.5')}<span style="font-size:9px;font-weight:800">1</span></span>`
+    : icon('refresh', 'w-3.5 h-3.5');
   const repTitle = rep === 'one' ? 'Wiederholen: Aktuelles Video (Klick zum Wechseln)' : (rep === 'queue' ? 'Wiederholen: Merkliste (Klick zum Wechseln)' : 'Wiederholen: Aus (Klick zum Aktivieren)');
   const durSec = safeDuration();
   const maxVal = Math.max(1, Math.round(durSec || 100));
@@ -1035,7 +1043,7 @@ function renderPlayerRegion() {
   const rateBadge = Number(W.state.playbackRate || 1) !== 1 ? `<span class="wt-rate-tag">${W.state.playbackRate}×</span>` : '';
   const autoMsg = (!W.state.playing && cur && W.state.autoPausedReason) ? autoPauseMessage(W.state.autoPausedReason) : '';
   const removeBtn = (W.canControl && cur)
-    ? `<button type="button" class="btn btn-reset wt-rm-btn ${W.armRemoveTrack ? 'armed' : ''}" data-wt="stop-track" title="${W.armRemoveTrack ? 'Erneut klicken, um das aktive Video komplett zu entfernen' : 'Aktuelles Video aus dem Player entfernen (Doppelabfrage)'}" aria-label="Aktuelles Video entfernen">${W.armRemoveTrack ? '⚠️ Entfernen? (2/2)' : '🗑️'}</button>`
+    ? `<button type="button" class="btn btn-reset wt-rm-btn ${W.armRemoveTrack ? 'armed' : ''}" data-wt="stop-track" title="${W.armRemoveTrack ? 'Erneut klicken, um das aktive Video komplett zu entfernen' : 'Aktuelles Video aus dem Player entfernen (Doppelabfrage)'}" aria-label="Aktuelles Video entfernen">${W.armRemoveTrack ? `${icon('alertTriangle', 'w-3.5 h-3.5')} Entfernen? (2/2)` : icon('trash', 'w-3.5 h-3.5')}</button>`
     : '';
 
   const sig = JSON.stringify([
@@ -1078,9 +1086,9 @@ function renderPlayerRegion() {
       </div>
       <div class="wt-ctrl-row">
         <div class="wt-ctrl-left">
-          <button type="button" class="btn wt-cbtn" data-wt="prev" ${W.canControl && cur ? '' : 'disabled'} title="Zurück / Neustart" aria-label="Vorheriges Video">⏮</button>
-          <button type="button" class="btn btn-pri wt-cbtn wt-play-btn" data-wt="toggle-play" ${W.canControl && cur ? '' : 'disabled'} title="${W.state.playing ? 'Für alle pausieren' : 'Für alle abspielen'}" aria-label="${W.state.playing ? 'Pausieren' : 'Abspielen'}">${W.state.playing ? '❚❚' : '▶'}</button>
-          <button type="button" class="btn wt-cbtn" data-wt="next" ${W.canControl && (W.state.queue || []).length ? '' : 'disabled'} title="Nächstes Video aus Merkliste" aria-label="Nächstes Video">⏭</button>
+          <button type="button" class="btn wt-cbtn" data-wt="prev" ${W.canControl && cur ? '' : 'disabled'} title="Zurück / Neustart" aria-label="Vorheriges Video">${icon('chevronLeft', 'w-3.5 h-3.5')}</button>
+          <button type="button" class="btn btn-pri wt-cbtn wt-play-btn" data-wt="toggle-play" ${W.canControl && cur ? '' : 'disabled'} title="${W.state.playing ? 'Für alle pausieren' : 'Für alle abspielen'}" aria-label="${W.state.playing ? 'Pausieren' : 'Abspielen'}">${icon(W.state.playing ? 'pause' : 'play', 'w-3.5 h-3.5')}</button>
+          <button type="button" class="btn wt-cbtn" data-wt="next" ${W.canControl && (W.state.queue || []).length ? '' : 'disabled'} title="Nächstes Video aus Merkliste" aria-label="Nächstes Video">${icon('chevronRight', 'w-3.5 h-3.5')}</button>
           <button type="button" class="btn wt-cbtn ${rep !== 'off' ? 'on' : ''}" data-wt="cycle-repeat" ${W.canControl ? '' : 'disabled'} title="${esc(repTitle)}" aria-label="Wiederholen umschalten">${repIcon}</button>
         </div>
         <div class="wt-ctrl-vol" title="Deine eigene Lautstärke (nur für dich)">
@@ -1089,8 +1097,8 @@ function renderPlayerRegion() {
           <span class="wt-vol-pct" data-wt-vol-pct>${effectiveVol}%</span>
         </div>
         <div class="wt-ctrl-right">
-          <button type="button" class="btn wt-cbtn ${W.settingsOpen ? 'on' : ''}" data-wt="toggle-settings" title="YouTube-Einstellungen (Geschwindigkeit, Wiederholen, Untertitel, Qualität)" aria-label="YouTube-Einstellungen">⚙</button>
-          <button type="button" class="btn wt-cbtn" data-wt="fullscreen" ${cur && isPlayerTab ? '' : 'disabled'} title="Vollbild umschalten" aria-label="Vollbild">⛶</button>
+          <button type="button" class="btn wt-cbtn ${W.settingsOpen ? 'on' : ''}" data-wt="toggle-settings" title="YouTube-Einstellungen (Geschwindigkeit, Wiederholen, Untertitel, Qualität)" aria-label="YouTube-Einstellungen">${icon('settings', 'w-3.5 h-3.5')}</button>
+          <button type="button" class="btn wt-cbtn" data-wt="fullscreen" ${cur && isPlayerTab ? '' : 'disabled'} title="Vollbild umschalten" aria-label="Vollbild">${icon('maximize', 'w-3.5 h-3.5')}</button>
         </div>
       </div>`;
   }
@@ -1132,7 +1140,7 @@ function renderSettingsPopover() {
   const html = `
     <div class="wt-set-head">
       <strong>YouTube-Einstellungen</strong>
-      <button type="button" class="btn wt-icon-btn" data-wt="toggle-settings" aria-label="Schließen">✕</button>
+      <button type="button" class="btn wt-icon-btn" data-wt="toggle-settings" aria-label="Schließen">${icon('close', 'w-3.5 h-3.5')}</button>
     </div>
     <label class="wt-set-row">
       <span>Wiederholen ${W.canControl ? '(alle)' : ''}</span>
@@ -1160,8 +1168,8 @@ function renderSettingsPopover() {
       <select class="inp" data-wt="set-quality">${qualOpts}</select>
     </label>
     <div class="wt-set-acts">
-      ${curUrl ? `<a class="btn" href="${esc(curUrl)}" target="_blank" rel="noopener noreferrer">↗ YouTube</a>` : ''}
-      ${W.canControl && st.current ? `<button type="button" class="btn btn-reset" data-wt="stop-track">${W.armRemoveTrack ? '⚠️ Wirklich entfernen? (2/2)' : '🗑️ Video entfernen'}</button>` : ''}
+      ${curUrl ? `<a class="btn" href="${esc(curUrl)}" target="_blank" rel="noopener noreferrer">${icon('externalLink', 'w-3.5 h-3.5')} YouTube</a>` : ''}
+      ${W.canControl && st.current ? `<button type="button" class="btn btn-reset" data-wt="stop-track">${W.armRemoveTrack ? `${icon('alertTriangle', 'w-3.5 h-3.5')} Wirklich entfernen? (2/2)` : `${icon('trash', 'w-3.5 h-3.5')} Video entfernen`}</button>` : ''}
     </div>`;
   if (pop.dataset.sig !== html) {
     pop.dataset.sig = html;
@@ -1201,11 +1209,11 @@ function renderQueuePanel() {
     }
     const acts = W.canControl
       ? `<div class="wt-item-acts">
-          <button type="button" class="btn btn-pri wt-mini-btn" data-wt="queue-play" data-id="${esc(item.id)}" title="Jetzt abspielen">▶</button>
-          <button type="button" class="btn wt-mini-btn" data-wt="queue-move" data-id="${esc(item.id)}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} title="Nach oben">↑</button>
-          <button type="button" class="btn wt-mini-btn" data-wt="queue-move" data-id="${esc(item.id)}" data-dir="1" ${idx === list.length - 1 ? 'disabled' : ''} title="Nach unten">↓</button>
-          <button type="button" class="btn wt-mini-btn" data-wt="queue-edit" data-id="${esc(item.id)}" title="Bearbeiten">✏️</button>
-          <button type="button" class="btn btn-reset wt-mini-btn" data-wt="queue-del" data-id="${esc(item.id)}" title="Entfernen">🗑️</button>
+          <button type="button" class="btn btn-pri wt-mini-btn" data-wt="queue-play" data-id="${esc(item.id)}" title="Jetzt abspielen" aria-label="Jetzt abspielen">${icon('play', 'w-3 h-3')}</button>
+          <button type="button" class="btn wt-mini-btn" data-wt="queue-move" data-id="${esc(item.id)}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} title="Nach oben" aria-label="Nach oben">${icon('arrowUp', 'w-3 h-3')}</button>
+          <button type="button" class="btn wt-mini-btn" data-wt="queue-move" data-id="${esc(item.id)}" data-dir="1" ${idx === list.length - 1 ? 'disabled' : ''} title="Nach unten" aria-label="Nach unten">${icon('arrowDown', 'w-3 h-3')}</button>
+          <button type="button" class="btn wt-mini-btn" data-wt="queue-edit" data-id="${esc(item.id)}" title="Bearbeiten" aria-label="Bearbeiten">${icon('edit', 'w-3 h-3')}</button>
+          <button type="button" class="btn btn-reset wt-mini-btn" data-wt="queue-del" data-id="${esc(item.id)}" title="Entfernen" aria-label="Entfernen">${icon('trash', 'w-3 h-3')}</button>
         </div>`
       : '';
     return `<article class="wt-item">
@@ -1252,14 +1260,14 @@ function renderHistoryPanel() {
       </form>`;
     }
     const ctrlBtns = W.canControl
-      ? `<button type="button" class="btn btn-pri wt-mini-btn" data-wt="history-play" data-id="${esc(item.id)}" title="Erneut abspielen">▶</button>
-         <button type="button" class="btn wt-mini-btn" data-wt="history-queue" data-id="${esc(item.id)}" title="Auf Merkliste setzen">+📋</button>`
+      ? `<button type="button" class="btn btn-pri wt-mini-btn" data-wt="history-play" data-id="${esc(item.id)}" title="Erneut abspielen" aria-label="Erneut abspielen">${icon('play', 'w-3 h-3')}</button>
+         <button type="button" class="btn wt-mini-btn" data-wt="history-queue" data-id="${esc(item.id)}" title="Auf Merkliste setzen" aria-label="Auf Merkliste setzen">${icon('list', 'w-3 h-3')}</button>`
       : '';
     const gmBtns = W.isGm
-      ? `<button type="button" class="btn wt-mini-btn" data-wt="history-move" data-id="${esc(item.id)}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} title="Nach oben">↑</button>
-         <button type="button" class="btn wt-mini-btn" data-wt="history-move" data-id="${esc(item.id)}" data-dir="1" ${idx === list.length - 1 ? 'disabled' : ''} title="Nach unten">↓</button>
-         <button type="button" class="btn wt-mini-btn" data-wt="history-edit" data-id="${esc(item.id)}" title="Eintrag bearbeiten (Spielleitung)">✏️</button>
-         <button type="button" class="btn btn-reset wt-mini-btn" data-wt="history-del" data-id="${esc(item.id)}" title="Aus Historie entfernen">🗑️</button>`
+      ? `<button type="button" class="btn wt-mini-btn" data-wt="history-move" data-id="${esc(item.id)}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} title="Nach oben" aria-label="Nach oben">${icon('arrowUp', 'w-3 h-3')}</button>
+         <button type="button" class="btn wt-mini-btn" data-wt="history-move" data-id="${esc(item.id)}" data-dir="1" ${idx === list.length - 1 ? 'disabled' : ''} title="Nach unten" aria-label="Nach unten">${icon('arrowDown', 'w-3 h-3')}</button>
+         <button type="button" class="btn wt-mini-btn" data-wt="history-edit" data-id="${esc(item.id)}" title="Eintrag bearbeiten (Spielleitung)" aria-label="Eintrag bearbeiten">${icon('edit', 'w-3 h-3')}</button>
+         <button type="button" class="btn btn-reset wt-mini-btn" data-wt="history-del" data-id="${esc(item.id)}" title="Aus Historie entfernen" aria-label="Aus Historie entfernen">${icon('trash', 'w-3 h-3')}</button>`
       : '';
     const when = fmtTimeStamp(item.playedAt);
     return `<article class="wt-item">
@@ -1291,7 +1299,7 @@ function buildPermsHtml() {
       }).join('')
     : '<p class="map-note">Keine Spieler in dieser Kampagne eingetragen.</p>';
   const listenerChips = listeners.length
-    ? listeners.map((l) => `<span class="wt-listener-chip">🎧 ${esc(l.user)}</span>`).join('')
+    ? listeners.map((l) => `<span class="wt-listener-chip">${icon('headphones', 'w-3 h-3')} ${esc(l.user)}</span>`).join('')
     : '<span class="map-note">Derzeit niemand aktiv im Stream.</span>';
   return `<div class="wt-perms-box">
     <div class="wt-panel-head"><strong>Steuerungsrechte</strong></div>
@@ -1340,16 +1348,16 @@ function renderMini() {
   const cur = W.state.current;
   const title = cur ? cur.title : 'Stream aktiv';
   const effectiveVol = W.localMuted ? 0 : W.localVol;
-  const volIco = W.localMuted || W.localVol <= 0 ? '🔇' : (W.localVol < 45 ? '🔉' : '🔊');
+  const volIco = volIconHtml(W.localMuted, W.localVol);
   const html = `
     <span class="wt-mini-dot ${W.state.playing ? 'live' : ''}" aria-hidden="true"></span>
     <button type="button" class="wt-mini-title" data-wt="open-win" title="Stream-Fenster wieder öffnen">${esc(title)}</button>
-    ${W.autoplayBlocked && W.state.playing ? `<button type="button" class="btn btn-pri wt-mini-btn" data-wt="unlock-autoplay" title="Ton aktivieren">🔊 Start</button>` : ''}
-    ${W.canControl && cur ? `<button type="button" class="btn wt-mini-btn" data-wt="toggle-play" title="${W.state.playing ? 'Für alle pausieren' : 'Für alle abspielen'}">${W.state.playing ? '❚❚' : '▶'}</button>` : ''}
+    ${W.autoplayBlocked && W.state.playing ? `<button type="button" class="btn btn-pri wt-mini-btn" data-wt="unlock-autoplay" title="Ton aktivieren">${icon('volumeOn', 'w-3.5 h-3.5')} Start</button>` : ''}
+    ${W.canControl && cur ? `<button type="button" class="btn wt-mini-btn" data-wt="toggle-play" title="${W.state.playing ? 'Für alle pausieren' : 'Für alle abspielen'}">${icon(W.state.playing ? 'pause' : 'play', 'w-3 h-3')}</button>` : ''}
     <button type="button" class="btn wt-mini-btn" data-wt="mute" data-wt-vol-ico title="Stummschalten">${volIco}</button>
     <input type="range" class="wt-mini-vol" min="0" max="100" step="1" value="${effectiveVol}" data-wt-vol-range aria-label="Eigene Lautstärke">
-    <button type="button" class="btn btn-pri wt-mini-btn" data-wt="open-win" title="Video-Fenster öffnen">📺</button>
-    <button type="button" class="btn btn-reset wt-mini-btn" data-wt="leave" title="Stream verlassen &amp; Ton stoppen">✕</button>`;
+    <button type="button" class="btn btn-pri wt-mini-btn" data-wt="open-win" title="Video-Fenster öffnen" aria-label="Video-Fenster öffnen">${icon('tv', 'w-3.5 h-3.5')}</button>
+    <button type="button" class="btn btn-reset wt-mini-btn" data-wt="leave" title="Stream verlassen &amp; Ton stoppen" aria-label="Stream verlassen">${icon('close', 'w-3.5 h-3.5')}</button>`;
   if (miniEl.dataset.sig !== html) {
     miniEl.dataset.sig = html;
     miniEl.innerHTML = html;
@@ -1372,7 +1380,7 @@ export function watchSideHtml() {
   const cur = st.current;
   const listeners = Array.isArray(st.listeners) ? st.listeners : [];
   const effectiveVol = W.localMuted ? 0 : W.localVol;
-  const volIco = W.localMuted || W.localVol <= 0 ? '🔇' : (W.localVol < 45 ? '🔉' : '🔊');
+  const volIco = volIconHtml(W.localMuted, W.localVol);
   const statusCard = W.joined
     ? `<div class="wt-side-card joined">
         <div class="wt-side-status">
@@ -1381,18 +1389,18 @@ export function watchSideHtml() {
         </div>
         <div class="wt-side-acts">
           ${W.winOpen
-            ? `<button type="button" class="btn" data-map="watch-close-win">🔽 Fenster schließen (Ton bleibt)</button>`
-            : `<button type="button" class="btn btn-pri" data-map="watch-open-win">📺 Video-Fenster öffnen</button>`}
-          <button type="button" class="btn btn-reset" data-map="watch-leave">🚪 Stream verlassen</button>
+            ? `<button type="button" class="btn" data-map="watch-close-win">${icon('chevronDown', 'w-3.5 h-3.5')}Fenster schließen (Ton bleibt)</button>`
+            : `<button type="button" class="btn btn-pri" data-map="watch-open-win">${icon('tv', 'w-3.5 h-3.5')}Video-Fenster öffnen</button>`}
+          <button type="button" class="btn btn-reset" data-map="watch-leave">${icon('logout', 'w-3.5 h-3.5')}Stream verlassen</button>
         </div>
       </div>`
     : `<div class="wt-side-card">
         <div class="wt-side-status">
           <span class="wt-pill ${cur && st.playing ? 'live' : 'idle'}">${cur && st.playing ? '● Stream läuft' : 'Stream'}</span>
-          <span class="map-note">👥 ${listeners.length} aktiv</span>
+          <span class="map-note inline-flex items-center gap-1">${icon('users', 'w-3.5 h-3.5')}${listeners.length} aktiv</span>
         </div>
         <p class="map-note">Schau &amp; hör synchronisierte YouTube-Videos gemeinsam mit der Gruppe. Nur wer beitritt, hört den Stream – deine Lautstärke bleibt lokal.</p>
-        <button type="button" class="btn btn-pri wt-join-btn" data-map="watch-join">▶ Stream aktivieren &amp; beitreten</button>
+        <button type="button" class="btn btn-pri wt-join-btn" data-map="watch-join">${icon('play', 'w-3.5 h-3.5')}Stream aktivieren &amp; beitreten</button>
       </div>`;
 
   const nowCard = cur
@@ -1400,9 +1408,9 @@ export function watchSideHtml() {
         <img class="wt-side-thumb" src="${esc(ytThumb(cur.videoId))}" alt="">
         <div class="wt-side-now-info">
           <strong title="${esc(cur.title)}">${esc(cur.title)}</strong>
-          <small class="map-note">${st.playing ? '▶ Läuft' : '❚❚ Pausiert'} · von ${esc(cur.addedBy || 'Spieler')}</small>
+          <small class="map-note inline-flex items-center gap-1">${icon(st.playing ? 'play' : 'pause', 'w-3 h-3')}${st.playing ? 'Läuft' : 'Pausiert'} · von ${esc(cur.addedBy || 'Spieler')}</small>
         </div>
-        ${W.joined && W.canControl ? `<button type="button" class="btn wt-mini-btn" data-map="watch-toggle-play" title="${st.playing ? 'Pausieren' : 'Abspielen'}">${st.playing ? '❚❚' : '▶'}</button>` : ''}
+        ${W.joined && W.canControl ? `<button type="button" class="btn wt-mini-btn" data-map="watch-toggle-play" title="${st.playing ? 'Pausieren' : 'Abspielen'}" aria-label="${st.playing ? 'Pausieren' : 'Abspielen'}">${icon(st.playing ? 'pause' : 'play', 'w-3 h-3')}</button>` : ''}
       </div>`
     : `<p class="map-note">Aktuell läuft kein Video im Kampagnen-Stream.</p>`;
 
@@ -1417,22 +1425,22 @@ export function watchSideHtml() {
 
   const quickTabs = W.joined
     ? `<div class="wt-side-quick">
-        <button type="button" class="btn" data-map="watch-open-tab" data-tab="queue">📋 Merkliste (${(st.queue || []).length})</button>
-        <button type="button" class="btn" data-map="watch-open-tab" data-tab="history">🕘 Historie (${(st.history || []).length})</button>
+        <button type="button" class="btn" data-map="watch-open-tab" data-tab="queue">${icon('list', 'w-3.5 h-3.5')}Merkliste (${(st.queue || []).length})</button>
+        <button type="button" class="btn" data-map="watch-open-tab" data-tab="history">${icon('clock', 'w-3.5 h-3.5')}Historie (${(st.history || []).length})</button>
       </div>`
     : '';
 
   const listenerHtml = `<div class="wt-side-sec">
     <strong>Im Stream anwesend (${listeners.length})</strong>
-    <div class="wt-listener-chips">${listeners.length ? listeners.map((l) => `<span class="wt-listener-chip">🎧 ${esc(l.user)}</span>`).join('') : '<span class="map-note">Niemand verbunden.</span>'}</div>
+    <div class="wt-listener-chips">${listeners.length ? listeners.map((l) => `<span class="wt-listener-chip">${icon('headphones', 'w-3 h-3')} ${esc(l.user)}</span>`).join('') : '<span class="map-note">Niemand verbunden.</span>'}</div>
   </div>`;
 
   const gmPermsHtml = W.isGm
     ? `<details class="map-fold wt-side-perms">
-        <summary>🛡️ Erlaubte Spieler (${st.allowAllPlayers ? 'Alle' : (st.allowedUsers || []).length})</summary>
+        <summary class="inline-flex items-center gap-1.5">${icon('shield', 'w-3.5 h-3.5')}Erlaubte Spieler (${st.allowAllPlayers ? 'Alle' : (st.allowedUsers || []).length})</summary>
         ${buildPermsHtml()}
       </details>`
-    : `<p class="map-note">${W.canControl ? '✅ Du darfst Videos hinzufügen und die Wiedergabe steuern.' : '🔒 Nur Spielleitung &amp; freigegebene Spieler können Videos steuern.'}</p>`;
+    : `<p class="map-note inline-flex items-center gap-1.5">${icon(W.canControl ? 'check' : 'lock', 'w-3.5 h-3.5')}<span>${W.canControl ? 'Du darfst Videos hinzufügen und die Wiedergabe steuern.' : 'Nur Spielleitung &amp; freigegebene Spieler können Videos steuern.'}</span></p>`;
 
   return `<div class="wt-side">${statusCard}${nowCard}${volCard}${quickTabs}${listenerHtml}${gmPermsHtml}</div>`;
 }

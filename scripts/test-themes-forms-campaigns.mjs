@@ -42,6 +42,19 @@ globalThis.window = {
 
 const { DEFAULT_PALETTE_ID, PALETTES, LEGACY_PALETTES, TABS, DOCK_TOOLS, STUDIO_DOCK_DEFAULT_W, STUDIO_DOCK_MIN_W, STUDIO_DOCK_MAX_W, PW_TIER_BADGE_CLS } = await import('../js/constants.js');
 const { ICONS, icon } = await import('../js/icons.js');
+const {
+  MAP_PALETTE_GRID,
+  MAP_STROKE_WIDTHS,
+  strokeWidthPreset,
+  MAP_TEXT_FONTS,
+  resolveTextFontStack,
+  MAP_MEASURE_SHAPES,
+  MAP_MEASURE_SNAPS,
+  snapMeasurePoint,
+  railMenuMarkup,
+  drawFlyoutMarkup,
+  optMarkup
+} = await import('../js/map-face.js');
 const stateMod = await import('../js/state.js');
 const {
   UI, CLOUD, defaultState, setS, mergeLoaded, normalizeForeignSheet,
@@ -604,6 +617,101 @@ test('Etappe 5: Semantische PW_TIER_BADGE_CLS und 14 neue Line-SVG-Icons vorhand
     assert.ok(Object.hasOwn(ICONS, name), `Icon fehlt in ICONS: ${name}`);
     const svg = icon(name, 'w-4 h-4');
     assert.ok(svg.includes('<svg') && svg.includes('w-4 h-4'), `icon('${name}') liefert kein gültiges SVG`);
+  }
+});
+
+// 11. Etappe 6: Kampagnenkarte & Roll20-Werkzeugleiste
+test('Etappe 6: 20 Karten-Icons, Paletten/Strich/Schrift/Mess-Helfer und Roll20-Popovers ohne Emojis', () => {
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const mapIcons = [
+    'freehand', 'polyline', 'rect', 'ellipse', 'measureLine', 'measureCone', 'measureBeam',
+    'snapCenter', 'snapCorner', 'snapNone', 'fowMask', 'walls', 'bold', 'italic', 'underline',
+    'volumeOn', 'volumeLow', 'volumeMute', 'tv', 'headphones'
+  ];
+  for (const name of mapIcons) {
+    assert.ok(Object.hasOwn(ICONS, name), `Etappe-6-Icon fehlt in ICONS: ${name}`);
+    const svg = icon(name, 'w-4 h-4');
+    assert.ok(svg.includes('<svg') && svg.includes('w-4 h-4'), `icon('${name}') liefert kein gültiges SVG`);
+  }
+
+  assert.equal(MAP_PALETTE_GRID.length, 64);
+  assert.equal(MAP_STROKE_WIDTHS.length, 5);
+  assert.equal(strokeWidthPreset(2).id, 'thin');
+  assert.equal(strokeWidthPreset(3).id, 'small');
+  assert.equal(strokeWidthPreset(4).id, 'regular');
+  assert.equal(strokeWidthPreset(8).id, 'large');
+  assert.equal(strokeWidthPreset(14).id, 'xlarge');
+
+  assert.ok(MAP_TEXT_FONTS.length >= 5);
+  assert.ok(resolveTextFontStack('serif').includes('Georgia'));
+  assert.ok(resolveTextFontStack('unknown').includes('Inter'));
+
+  assert.deepEqual(MAP_MEASURE_SHAPES.map((s) => s.id), ['line', 'square', 'radius', 'angle', 'beam']);
+  assert.deepEqual(MAP_MEASURE_SNAPS.map((s) => s.id), ['center', 'corner', 'none']);
+  assert.deepEqual(snapMeasurePoint({ x: 70, y: 120 }, 'center', 64, true), { x: 96, y: 96 });
+  assert.deepEqual(snapMeasurePoint({ x: 70, y: 120 }, 'corner', 64, true), { x: 64, y: 128 });
+  assert.deepEqual(snapMeasurePoint({ x: 70, y: 120 }, 'none', 64, true), { x: 70, y: 120 });
+  assert.deepEqual(snapMeasurePoint({ x: 70, y: 120 }, 'center', 64, false), { x: 70, y: 120 });
+
+  const baseCtx = {
+    esc,
+    canControl: true,
+    colors: ['#000000', '#ffffff'],
+    custom: [],
+    color: '#f43f5e',
+    widths: [2, 4, 8, 14],
+    width: 4,
+    opacity: 0.85,
+    shapeKind: 'rect',
+    fill: '#38bdf8',
+    strokeClear: false,
+    textBg: '#ffffff',
+    fontFamily: 'serif',
+    measureMode: 'square',
+    measureSnap: 'center',
+    measureFade: 'linger',
+    measureTokenMove: true,
+    measureBroadcast: true,
+    measureAngle: 45,
+    measureWidth: 4,
+    measureTransparency: 45,
+    metersPerCell: 1.5,
+    font: 22,
+    bold: true,
+    italic: false,
+    underline: true,
+    fowAction: 'reveal',
+    fowShape: 'rect',
+    fowGmAlpha: 0.55,
+    fowDimOpacity: 0.62,
+    wallCount: 2,
+    wallClearArm: false
+  };
+
+  const outputs = [
+    railMenuMarkup({ esc, gm: true, offline: false, deckOpen: false, gridOn: true }),
+    drawFlyoutMarkup({ esc, tool: 'paint', shapeKind: 'rect', clearDrawArm: false }),
+    optMarkup({ ...baseCtx, tool: 'paint', pillPop: 'stroke-color' }),
+    optMarkup({ ...baseCtx, tool: 'shape', pillPop: 'stroke-width' }),
+    optMarkup({ ...baseCtx, tool: 'text', pillPop: 'text-bg' }),
+    optMarkup({ ...baseCtx, tool: 'measure', pillPop: 'measure-shape' }),
+    optMarkup({ ...baseCtx, tool: 'fow', fowMode: 'static' }),
+    optMarkup({ ...baseCtx, tool: 'fow', fowMode: 'dynamic', fowShape: 'wall' })
+  ];
+
+  assert.ok(outputs[1].includes('Freihand') && outputs[1].includes('Linie / Polygon') && outputs[1].includes('Radieren') && outputs[1].includes('Alle löschen'));
+  assert.ok(outputs[2].includes('map-color-grid') && outputs[2].includes('map-ctx-pill'));
+  assert.ok(outputs[3].includes('Dünn') && outputs[3].includes('Sehr groß') && outputs[3].includes('data-pop="fill-color"'));
+  assert.ok(outputs[4].includes('data-map="text-font"') && outputs[4].includes('data-map="font-flag-btn"') && outputs[4].includes('data-map="text-bg-transp-btn"'));
+  assert.ok(outputs[5].includes('Quadrat') && outputs[5].includes('Strahl') && outputs[5].includes('data-map="measure-token-move"') && outputs[5].includes('1 Feld = 1,5 m'));
+  assert.ok(outputs[6].includes('Ganze Karte verdecken') && outputs[6].includes('Ganze Karte aufdecken') && outputs[6].includes('data-map="fow-gm-alpha-num"'));
+  assert.ok(outputs[7].includes('Ausgrauen (erkundet)') && outputs[7].includes('data-map="fow-dim-num"') && outputs[7].includes('Alle Wände löschen (2)'));
+
+  const forbiddenEmojiRe = /[👑🎨✏️📐🗺️📁🏠🔒⚠️⬛☀️🧱📺🎧🔇🔉🔊]/u;
+  const forbiddenRoll20Re = /\b(?:Place Pin|Roll-100|GM-Roll|Fate-Check|FORE|LIGHT)\b/;
+  for (const html of outputs) {
+    assert.ok(!forbiddenEmojiRe.test(html), `Verbotenes Emoji im Markup gefunden: ${html.slice(0, 120)}`);
+    assert.ok(!forbiddenRoll20Re.test(html), `Ausgeschlossenes Roll20-Feature im Markup gefunden: ${html.slice(0, 120)}`);
   }
 });
 
