@@ -620,7 +620,7 @@ html:not(.dark){--st-lp:#be123c;--st-mlp:#4338ca;--st-ap:#a16207;--st-map:#0369a
 .st-table tbody tr.is-npc td:first-child{box-shadow:inset 2px 0 0 var(--npc-c,var(--st-npc))}
 
 /* Home-Dashboard Zeilen */
-.st-char-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;padding:.65rem .8rem;border-radius:.65rem;border:1px solid var(--bdr);background:var(--surf2);min-width:0;transition:border-color .12s,background .12s}
+.st-char-row{display:flex;flex-direction:column;align-items:stretch;gap:.55rem;padding:.7rem .85rem;border-radius:.7rem;border:1px solid var(--bdr);background:var(--surf2);min-width:0;transition:border-color .12s,background .12s}
 .st-char-row:hover{border-color:var(--st-bdr-strong)}
 .st-camp-jump-row{display:flex;align-items:center;gap:.4rem;padding:.5rem .65rem;border-radius:.6rem;border:1px solid var(--bdr);background:var(--surf2);min-width:0;transition:border-color .12s,background .12s}
 .st-camp-jump-row:hover{border-color:var(--st-bdr-strong);background:color-mix(in srgb,var(--st-elev) 48%,var(--surf2))}

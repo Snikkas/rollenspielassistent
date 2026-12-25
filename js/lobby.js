@@ -517,8 +517,8 @@ export function openLobbyEnemyMenu(anchorEl,cid,contextCampId='',forceOpen=false
 function renderViewModeSegHtml(){
   const mode=UI.lobbyViewMode==='table'?'table':'cards';
   return `<div class="st-seg" role="group" aria-label="Ansicht wechseln">
-    <button type="button" data-action="set-lobby-view-mode" data-mode="cards" aria-pressed="${mode==='cards'?'true':'false'}" data-tip="Kompakte Kartenansicht" class="st-seg-btn${mode==='cards'?' is-active':''}">${icon('grid','w-3.5 h-3.5')}<span class="hidden sm:inline">Karten</span></button>
-    <button type="button" data-action="set-lobby-view-mode" data-mode="table" aria-pressed="${mode==='table'?'true':'false'}" data-tip="Kompakte Tabellenansicht" class="st-seg-btn${mode==='table'?' is-active':''}">${icon('list','w-3.5 h-3.5')}<span class="hidden sm:inline">Tabelle</span></button>
+    <button type="button" data-action="set-lobby-view-mode" data-mode="cards" aria-label="Kartenansicht" aria-pressed="${mode==='cards'?'true':'false'}" data-tip="Kompakte Kartenansicht" class="st-seg-btn${mode==='cards'?' is-active':''}">${icon('grid','w-3.5 h-3.5')}<span class="hidden sm:inline">Karten</span></button>
+    <button type="button" data-action="set-lobby-view-mode" data-mode="table" aria-label="Tabellenansicht" aria-pressed="${mode==='table'?'true':'false'}" data-tip="Kompakte Tabellenansicht" class="st-seg-btn${mode==='table'?' is-active':''}">${icon('list','w-3.5 h-3.5')}<span class="hidden sm:inline">Tabelle</span></button>
   </div>`;
 }
 
@@ -917,11 +917,11 @@ export function renderGmEnemiesListInnerHtml(activeCamp){
         ${renderVitalsStripHtml(ch,false)}
         <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t bdr-line min-w-0">
           ${m.archived
-            ?`<button type="button" data-action="toggle-enemy-archive" data-id="${esc(ch.id)}" class="st-switch-btn flex-1 min-w-0">${icon('rotateCcw','w-3.5 h-3.5')}<span>Wiederherstellen</span></button>`
-            :`<button type="button" role="switch" aria-checked="${isVis?'true':'false'}" data-action="toggle-enemy-dice-vis" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" data-tip="${isVis?'Aus dem Würfelassistenten verbergen':'Im Würfelassistenten dieser Kampagne freischalten (Spieler-Details bleiben verborgen)'}" class="st-switch-btn flex-1 min-w-0${isVis?' is-on':''}">${icon(isVis?'eye':'eyeOff','w-3.5 h-3.5')}<span class="truncate">${isVis?'Würfel: AN':'Würfel: AUS'}</span></button>`}
-          <a href="?char=${encodeURIComponent(ch.id)}" data-action="cloud-edit-char" data-id="${esc(ch.id)}" class="btn btn-pri h-[30px] py-0 px-2.5 text-xs shrink-0">Öffnen</a>
-          ${!m.archived?`<button type="button" data-action="ini-add-enemy" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" data-tip="${iniCnt>0?`Bereits ${iniCnt}× in der Initiative – erneut klicken für weitere Instanz`:'In die Initiative aufnehmen'}" class="btn h-[30px] py-0 px-2 text-xs tabular shrink-0">${icon('initiative','w-3.5 h-3.5')}${iniCnt>0?` ${iniCnt}×`:''}</button>`:''}
-          <button type="button" data-action="open-enemy-camp-picker" data-id="${esc(ch.id)}" aria-haspopup="menu" data-tip="Kampagnen-Zuordnung ändern" class="btn btn-ghost h-[30px] py-0 px-1.5 text-xs tabular shrink-0">${icon('campaigns','w-3.5 h-3.5')}<span>${m.campaignIds.length}</span></button>
+            ?`<button type="button" data-action="toggle-enemy-archive" data-id="${esc(ch.id)}" class="st-switch-btn shrink-0">${icon('rotateCcw','w-3.5 h-3.5')}<span>Wiederherstellen</span></button>`
+            :`<button type="button" role="switch" aria-checked="${isVis?'true':'false'}" data-action="toggle-enemy-dice-vis" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" data-tip="${isVis?'Im Würfelassistenten sichtbar – klicken zum Verbergen':'Im Würfelassistenten verborgen – klicken zum Freischalten (Spieler-Details bleiben verborgen)'}" class="st-switch-btn shrink-0${isVis?' is-on':''}">${icon(isVis?'eye':'eyeOff','w-3.5 h-3.5')}<span>${isVis?'Sichtbar':'Verborgen'}</span></button>`}
+          <a href="?char=${encodeURIComponent(ch.id)}" data-action="cloud-edit-char" data-id="${esc(ch.id)}" class="btn btn-pri h-[30px] py-0 px-2.5 text-xs ml-auto shrink-0">Öffnen</a>
+          ${!m.archived?`<button type="button" data-action="ini-add-enemy" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" data-tip="${iniCnt>0?`Bereits ${iniCnt}× in der Initiative – erneut klicken für weitere Instanz`:'In die Initiative aufnehmen'}" aria-label="In Initiative aufnehmen" class="btn h-[30px] py-0 px-2 text-xs tabular shrink-0">${icon('initiative','w-3.5 h-3.5')}${iniCnt>0?` ${iniCnt}×`:''}</button>`:''}
+          <button type="button" data-action="open-enemy-camp-picker" data-id="${esc(ch.id)}" aria-haspopup="menu" aria-label="Kampagnen-Zuordnung ändern" data-tip="Kampagnen-Zuordnung ändern" class="btn btn-ghost h-[30px] py-0 px-1.5 text-xs tabular shrink-0">${icon('campaigns','w-3.5 h-3.5')}<span>${m.campaignIds.length}</span></button>
           <button type="button" data-action="clone-enemy-camp" data-id="${esc(ch.id)}" data-camp="${esc(campId)}" data-tip="Als Instanz für diese Kampagne klonen" aria-label="NSC klonen" class="btn btn-ghost h-[30px] w-[30px] !p-0 shrink-0">${icon('copy','w-3.5 h-3.5')}</button>
         </div>
       </article>`;
@@ -1421,7 +1421,7 @@ export function tplLobbyScreen(){
           </div>`:''}
         </div>
         <div class="flex items-center gap-2 flex-1 sm:flex-initial justify-end min-w-[180px]">
-          <input type="search" data-lobby-char-search="1" value="${esc(CLOUD.lobbyCharSearch||'')}" placeholder="Charaktere suchen..." class="inp flex-1 sm:w-56 py-1 px-2.5 text-xs"/>
+          <input type="search" data-lobby-char-search="1" value="${esc(CLOUD.lobbyCharSearch||'')}" placeholder="Suchen..." aria-label="Charaktere suchen" class="inp flex-1 min-w-[110px] sm:w-56 py-1 px-2.5 text-xs"/>
           ${renderViewModeSegHtml()}
         </div>
       </div>
@@ -1441,10 +1441,10 @@ export function tplLobbyScreen(){
     tabBodyHtml=allPublicPages.length&&activePubPage?`
       <div class="subcard p-3 sm:p-4 space-y-3 min-w-0 max-w-full">
         <div class="space-y-2.5 border-b bdr-line pb-3 min-w-0">
-          <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-            <div class="flex flex-wrap items-center gap-2 flex-1 min-w-0">
-              <button type="button" data-action="select-lobby-pubpage" data-pagekey="camp::${esc(campPages[0]?.id||'camp_main')}" class="btn py-1.5 px-3 text-xs font-semibold ${activePubPage.isCampPage?'btn-pri':''}">${icon('book','w-3.5 h-3.5')}<span>Gemeinsame Notizen (${campPages.length})</span></button>
-              <select data-lobby-book-sel="1" aria-label="Öffentliches Spieler-Notizbuch auswählen" class="inp py-1.5 px-2.5 text-xs font-medium w-full sm:w-auto min-w-0 sm:min-w-[230px] max-w-full">
+          <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 min-w-0">
+            <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:flex-1 min-w-0">
+              <button type="button" data-action="select-lobby-pubpage" data-pagekey="camp::${esc(campPages[0]?.id||'camp_main')}" class="btn py-1.5 px-3 text-xs font-semibold justify-center sm:justify-start ${activePubPage.isCampPage?'btn-pri':''}">${icon('book','w-3.5 h-3.5')}<span>Gemeinsame Notizen (${campPages.length})</span></button>
+              <select data-lobby-book-sel="1" aria-label="Öffentliches Spieler-Notizbuch auswählen" class="inp py-1.5 px-2.5 text-xs font-medium w-full sm:w-auto sm:min-w-[230px] max-w-full">
                 <option value="camp" ${activePubPage.isCampPage?'selected':''}>Spieler-Notizbücher (${pubNotesDocEntries.length})</option>
                 ${pubNotesDocEntries.map(entry=>`<option value="${esc(entry.id)}" ${!activePubPage.isCampPage&&activePubPage.charId===entry.id?'selected':''}>${esc(entry.charName)} (${esc(entry.owner||'Frei')}) – ${(entry.pages||[]).length} S.</option>`).join('')}
               </select>
@@ -1606,20 +1606,20 @@ export function tplLobbyScreen(){
     <!-- Aktiver Kampagnen-Workspace -->
     <section class="card p-3.5 sm:p-5 space-y-3.5 min-w-0 max-w-full">
       <!-- Header -->
-      <div class="flex flex-wrap items-center justify-between gap-3 min-w-0">
-        <div class="flex items-center gap-3 min-w-0 flex-1">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0">
+        <div class="flex items-center gap-3 min-w-0">
           ${canManageActiveCamp
             ?`<button type="button" data-action="pick-camp-img" aria-label="${activeCamp?.img?'Kampagnenbild verwalten':'Kampagnenbild hochladen'}" data-tip="${activeCamp?.img?'Kampagnenbild verwalten':'Kampagnenbild hochladen'}" class="w-12 h-12 rounded-xl border bdr-line bg-[var(--surf2)] overflow-hidden flex items-center justify-center shrink-0 cursor-pointer hover:border-[var(--accB)] transition-colors">${activeCamp?.img?`<img src="${esc(activeCamp.img)}" alt="" class="w-full h-full object-cover"/>`:icon(isDefCamp?'globe':'campaigns','w-5 h-5 t-mut')}</button>`
             :`<div ${activeCamp?.img?'role="button" tabindex="0" data-action="pick-camp-img" aria-label="Kampagnenbild öffnen"':''} class="w-12 h-12 rounded-xl border bdr-line bg-[var(--surf2)] overflow-hidden flex items-center justify-center shrink-0 ${activeCamp?.img?'cursor-pointer':''}">${activeCamp?.img?`<img src="${esc(activeCamp.img)}" alt="" class="w-full h-full object-cover"/>`:icon(isDefCamp?'globe':'campaigns','w-5 h-5 t-mut')}</div>`}
           <div class="min-w-0 flex-1 space-y-0.5">
             <h2 class="text-base sm:text-lg font-extrabold tracking-tight truncate">${esc(activeCamp?.name||'Ohne Kampagne / Allgemein')}</h2>
-            <p class="text-xs t-mut truncate">${esc(campMetaText)}</p>
+            <p class="text-xs t-mut leading-snug">${esc(campMetaText)}</p>
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+        <div class="flex flex-wrap items-center gap-1.5 sm:shrink-0">
           ${CLOUD.currentUser?`<a href="?lobby=1&amp;camp=${encodeURIComponent(activeCampId)}&amp;newchar=1" data-action="lobby-new-sheet" class="btn btn-ok py-1.5 px-3 text-xs">${icon('plus','w-3.5 h-3.5')}<span>Charakter</span></a>`:''}
           <a href="?karte=1${!isDefCamp?`&amp;camp=${encodeURIComponent(activeCampId)}`:''}" data-tip="Öffnet die Kampagnenkarte" class="btn btn-pri py-1.5 px-3 text-xs">${icon('map','w-3.5 h-3.5')}<span>Karte</span></a>
-          ${canManageActiveCamp?`<button type="button" data-action="toggle-camp-drawer" aria-expanded="${UI.campDrawerOpen?'true':'false'}" class="btn py-1.5 px-2.5 text-xs${UI.campDrawerOpen?' bdr-acc bg-acc-soft text-acc':''}">${icon('sliders','w-3.5 h-3.5')}<span class="hidden sm:inline">Verwalten</span></button>`:''}
+          ${canManageActiveCamp?`<button type="button" data-action="toggle-camp-drawer" aria-label="Kampagne verwalten" aria-expanded="${UI.campDrawerOpen?'true':'false'}" class="btn py-1.5 px-2.5 text-xs${UI.campDrawerOpen?' bdr-acc bg-acc-soft text-acc':''}">${icon('sliders','w-3.5 h-3.5')}<span class="hidden sm:inline">Verwalten</span></button>`:''}
           <button type="button" data-action="cloud-refresh-list" ${CLOUD.loading?'disabled':''} aria-label="Aktualisieren" data-tip="Liste vom Server aktualisieren" class="btn btn-ghost !w-[32px] !h-[32px] !p-0">${icon('refresh','w-4 h-4')}</button>
           <a href="${esc(lobbyUrl)}" data-action="copy-share-link" data-url="${esc(lobbyUrl)}" aria-label="Lobby-Link kopieren" data-tip="Lobby-Direktlink kopieren" class="btn btn-ghost !w-[32px] !h-[32px] !p-0">${icon('link','w-4 h-4')}</a>
         </div>

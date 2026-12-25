@@ -329,35 +329,37 @@ export function renderHomeHtml() {
     const metaSub = [`St. ${ch.level || 1}`, ch.ancestry, ch.concept].filter(Boolean).join(' · ');
     const iniVal = ch.ini ?? 0;
     return `<article class="st-char-row">
-      <div class="flex items-center gap-2.5 min-w-0 flex-1">
-        <a href="?char=${encodeURIComponent(ch.id)}" class="st-entity-av !w-9 !h-9 shrink-0" aria-label="${esc(ch.name || 'Unbenannter Held')} öffnen">
+      <div class="flex items-start gap-2.5 min-w-0">
+        <a href="?char=${encodeURIComponent(ch.id)}" class="st-entity-av !w-10 !h-10 shrink-0" aria-label="${esc(ch.name || 'Unbenannter Held')} öffnen">
           ${ch.avatar ? `<img src="${esc(ch.avatar)}" alt=""/>` : esc(initials)}
         </a>
         <div class="min-w-0 flex-1 space-y-0.5">
           <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-            <a href="?char=${encodeURIComponent(ch.id)}" class="text-sm font-bold truncate hover:underline text-[var(--txt)]">${esc(ch.name || 'Unbenannter Held')}</a>
+            <a href="?char=${encodeURIComponent(ch.id)}" class="text-sm font-bold hover:underline text-[var(--txt)] break-words">${esc(ch.name || 'Unbenannter Held')}</a>
             <span class="st-chip ${shared ? 'is-ok' : ''}">${shared ? 'Lobby' : 'Privat'}</span>
             ${on ? '<span class="st-chip is-info">Stats</span>' : ''}
           </div>
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] t-mut min-w-0">
-            <span class="truncate">${esc(metaSub)}</span>
-            <a href="?lobby=1&amp;camp=${encodeURIComponent(cid)}" data-action="sidebar-open-campaign" data-id="${esc(cid)}" class="inline-flex items-center gap-1 text-[11px] font-medium text-acc hover:underline truncate max-w-[180px]">${icon(cid === 'default' ? 'globe' : 'folder', 'w-3 h-3')}<span class="truncate">${esc(cName)}</span></a>
+          <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] t-mut min-w-0">
+            <span>${esc(metaSub)}</span>
+            <a href="?lobby=1&amp;camp=${encodeURIComponent(cid)}" data-action="sidebar-open-campaign" data-id="${esc(cid)}" class="inline-flex items-center gap-1 text-[11px] font-medium text-acc hover:underline">${icon(cid === 'default' ? 'globe' : 'folder', 'w-3 h-3 shrink-0')}<span>${esc(cName)}</span></a>
           </div>
         </div>
       </div>
-      <div class="hidden md:flex items-center gap-1.5 shrink-0 tabular">
-        <span class="st-vital-chip v-lp"><span>LP</span><strong>${ch.lpCurrent ?? 8}/${ch.lpMax ?? 8}</strong></span>
-        <span class="st-vital-chip v-mlp"><span>mLP</span><strong>${ch.mlpCurrent ?? 8}/${ch.mlpMax ?? 8}</strong></span>
-        <span class="st-vital-chip v-ini"><span>Ini</span><strong>${iniVal >= 0 ? `+${iniVal}` : iniVal}</strong></span>
-      </div>
-      <div class="flex flex-wrap items-center gap-1 shrink-0 w-full sm:w-auto justify-end">
-        <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="-1" class="btn btn-ghost min-h-[34px] sm:min-h-[30px] !w-[30px] !p-0" aria-label="Nach oben verschieben" data-tip="Nach oben verschieben" ${i === 0 ? 'disabled' : ''}>${icon('arrowUp', 'w-3.5 h-3.5')}</button>
-        <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="1" class="btn btn-ghost min-h-[34px] sm:min-h-[30px] !w-[30px] !p-0" aria-label="Nach unten verschieben" data-tip="Nach unten verschieben" ${i === chars.length - 1 ? 'disabled' : ''}>${icon('arrowDown', 'w-3.5 h-3.5')}</button>
-        <button type="button" data-action="toggle-char-lobby" data-id="${esc(ch.id)}" class="st-switch-btn min-h-[34px] sm:min-h-[30px] ${shared ? 'is-on' : ''}">${icon(shared ? 'eye' : 'eyeOff', 'w-3.5 h-3.5')}<span>${shared ? 'Lobby an' : 'Freigeben'}</span></button>
-        <a href="?char=${encodeURIComponent(ch.id)}" class="btn btn-pri min-h-[34px] sm:min-h-[30px] py-1 px-2.5 text-xs">Öffnen</a>
-        ${isDelAsk
-          ? `<button type="button" data-action="cloud-del-yes" data-id="${esc(ch.id)}" class="btn btn-err min-h-[34px] sm:min-h-[30px] py-1 px-2.5 text-xs font-bold">Löschen?</button><button type="button" data-action="home-char-del-cancel" class="btn min-h-[34px] sm:min-h-[30px] py-1 px-2 text-xs">Abbrechen</button>`
-          : `<button type="button" data-action="home-char-del-ask" data-id="${esc(ch.id)}" aria-label="${esc(`Charakter ${ch.name || 'Unbenannter Held'} löschen`)}" data-tip="Charakter in den Admin-Papierkorb verschieben" class="btn btn-ghost min-h-[34px] sm:min-h-[30px] !w-[30px] !p-0 hover:text-[var(--st-danger)]">${icon('trash', 'w-3.5 h-3.5')}</button>`}
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t bdr-line min-w-0">
+        <div class="flex flex-wrap items-center gap-1.5 tabular">
+          <span class="st-vital-chip v-lp"><span>LP</span><strong>${ch.lpCurrent ?? 8}/${ch.lpMax ?? 8}</strong></span>
+          <span class="st-vital-chip v-mlp"><span>mLP</span><strong>${ch.mlpCurrent ?? 8}/${ch.mlpMax ?? 8}</strong></span>
+          <span class="st-vital-chip v-ini"><span>Ini</span><strong>${iniVal >= 0 ? `+${iniVal}` : iniVal}</strong></span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1 shrink-0 ml-auto">
+          <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="-1" class="btn btn-ghost min-h-[34px] sm:min-h-[30px] !w-[30px] !p-0" aria-label="Nach oben verschieben" data-tip="Nach oben verschieben" ${i === 0 ? 'disabled' : ''}>${icon('arrowUp', 'w-3.5 h-3.5')}</button>
+          <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="1" class="btn btn-ghost min-h-[34px] sm:min-h-[30px] !w-[30px] !p-0" aria-label="Nach unten verschieben" data-tip="Nach unten verschieben" ${i === chars.length - 1 ? 'disabled' : ''}>${icon('arrowDown', 'w-3.5 h-3.5')}</button>
+          <button type="button" data-action="toggle-char-lobby" data-id="${esc(ch.id)}" class="st-switch-btn min-h-[34px] sm:min-h-[30px] ${shared ? 'is-on' : ''}">${icon(shared ? 'eye' : 'eyeOff', 'w-3.5 h-3.5')}<span>${shared ? 'Lobby an' : 'Freigeben'}</span></button>
+          <a href="?char=${encodeURIComponent(ch.id)}" class="btn btn-pri min-h-[34px] sm:min-h-[30px] py-1 px-2.5 text-xs">Öffnen</a>
+          ${isDelAsk
+            ? `<button type="button" data-action="cloud-del-yes" data-id="${esc(ch.id)}" class="btn btn-err min-h-[34px] sm:min-h-[30px] py-1 px-2.5 text-xs font-bold">Löschen?</button><button type="button" data-action="home-char-del-cancel" class="btn min-h-[34px] sm:min-h-[30px] py-1 px-2 text-xs">Abbrechen</button>`
+            : `<button type="button" data-action="home-char-del-ask" data-id="${esc(ch.id)}" aria-label="${esc(`Charakter ${ch.name || 'Unbenannter Held'} löschen`)}" data-tip="Charakter in den Admin-Papierkorb verschieben" class="btn btn-ghost min-h-[34px] sm:min-h-[30px] !w-[30px] !p-0 hover:text-[var(--st-danger)]">${icon('trash', 'w-3.5 h-3.5')}</button>`}
+        </div>
       </div>
     </article>`;
   }).join('');
@@ -387,8 +389,8 @@ export function renderHomeHtml() {
   return `<div class="space-y-4 min-w-0">
     <!-- Account-Kopf & KPIs -->
     <section class="card p-4 sm:p-5 space-y-4 min-w-0">
-      <div class="flex flex-wrap items-center justify-between gap-3 min-w-0">
-        <div class="flex items-center gap-3 min-w-0 flex-1">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 min-w-0">
+        <div class="flex items-center gap-3 min-w-0">
           <button type="button" data-action="open-user-avatar" data-user="${esc(CLOUD.currentUser)}" data-return="" data-tip="Profilbild ändern, vergrößern oder entfernen" class="w-11 h-11 rounded-xl border border-[var(--st-bdr-strong)] bg-[var(--surf2)] overflow-hidden flex items-center justify-center shrink-0 cursor-pointer hover:border-[var(--accB)] transition-colors">
             ${av ? `<img src="${esc(av)}" alt="" class="w-full h-full object-cover"/>` : icon('user', 'w-5 h-5 t-mut')}
           </button>
@@ -397,15 +399,15 @@ export function renderHomeHtml() {
               <h1 class="text-lg sm:text-xl font-extrabold tracking-tight truncate">${esc(CLOUD.currentUser)}</h1>
               <span class="st-chip ${CLOUD.isAdmin ? 'is-warn' : (isGlobalGM(CLOUD.currentUser) ? 'is-npc' : '')}">${esc(roleLabel)}</span>
             </div>
-            <p class="text-xs t-mut truncate">Persönliche Übersicht · private &amp; aktive Charaktere</p>
+            <p class="text-xs t-mut leading-snug">Persönliche Übersicht · private &amp; aktive Charaktere</p>
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+        <div class="flex flex-wrap items-center gap-1.5 lg:shrink-0">
           <button type="button" data-action="lobby-new-sheet" class="btn btn-ok py-1.5 px-3 text-xs">${icon('plus', 'w-3.5 h-3.5')}<span>Neuer Charakter</span></button>
-          <button type="button" data-action="open-account-stats" class="btn py-1.5 px-2.5 text-xs">${icon('barChart', 'w-3.5 h-3.5')}<span class="hidden sm:inline">Statistiken</span></button>
-          <button type="button" data-action="open-user-profile" data-user="${esc(CLOUD.currentUser)}" class="btn py-1.5 px-2.5 text-xs">${icon('user', 'w-3.5 h-3.5')}<span class="hidden sm:inline">Profil</span></button>
-          <button type="button" data-action="export-own-account" data-tip="Lädt deine eigenen Profildaten und Charakter-Stats als JSON herunter. Ohne Passwort, ohne fremde Profile." class="btn py-1.5 px-2.5 text-xs">${icon('download', 'w-3.5 h-3.5')}<span class="hidden md:inline">Export</span></button>
-          <button type="button" data-action="user-logout" class="btn btn-ghost py-1.5 px-2.5 text-xs hover:text-[var(--st-danger)]">${icon('logout', 'w-3.5 h-3.5')}<span class="hidden sm:inline">Abmelden</span></button>
+          <button type="button" data-action="open-account-stats" class="btn py-1.5 px-2.5 text-xs" aria-label="Statistiken">${icon('barChart', 'w-3.5 h-3.5')}<span class="hidden sm:inline">Statistiken</span></button>
+          <button type="button" data-action="open-user-profile" data-user="${esc(CLOUD.currentUser)}" class="btn py-1.5 px-2.5 text-xs" aria-label="Profil">${icon('user', 'w-3.5 h-3.5')}<span class="hidden sm:inline">Profil</span></button>
+          <button type="button" data-action="export-own-account" aria-label="Account-Daten exportieren" data-tip="Lädt deine eigenen Profildaten und Charakter-Stats als JSON herunter. Ohne Passwort, ohne fremde Profile." class="btn py-1.5 px-2.5 text-xs">${icon('download', 'w-3.5 h-3.5')}<span class="hidden md:inline">Export</span></button>
+          <button type="button" data-action="user-logout" class="btn btn-ghost py-1.5 px-2.5 text-xs hover:text-[var(--st-danger)]" aria-label="Abmelden">${icon('logout', 'w-3.5 h-3.5')}<span class="hidden sm:inline">Abmelden</span></button>
         </div>
       </div>
 

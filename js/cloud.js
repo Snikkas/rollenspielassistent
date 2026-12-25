@@ -2430,6 +2430,10 @@ async function fetchLobbyListJob(silent=false){
   }finally{
     CLOUD.loading=false;
     if(UI.inLobby){hooks.renderHeader?.();hooks.renderMain?.();}
+    else if(UI.inHome){
+      hooks.renderHeader?.();
+      if(!document.activeElement?.closest?.('#formLobbyAuth')) hooks.renderMain?.();
+    }
   }
 }
 export function canWriteCurrentSheetToCloud(){
