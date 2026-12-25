@@ -255,6 +255,9 @@ function publicText(t) {
     rot: clamp(Math.round(num(t?.rot, 0)), -360, 360),
     seq: int(t?.seq, 0)
   };
+  if (hexOk(t?.bgColor)) out.bgColor = t.bgColor;
+  const fam = String(t?.fontFamily || '').trim();
+  if (['sans', 'arial', 'serif', 'mono', 'cursive'].includes(fam) && fam !== 'sans') out.fontFamily = fam;
   if (idOk(t?.groupId)) out.groupId = t.groupId;
   return out;
 }
@@ -1702,7 +1705,7 @@ async function handleEphemeral(maps, body, auth) {
     } else {
       const pts = cleanLivePts(body.points, 32);
       if (pts.length >= 2) {
-        const mode = ["line", "angle", "radius"].includes(body.mode) ? body.mode : "line";
+        const mode = ["line", "square", "radius", "angle", "beam"].includes(body.mode) ? body.mode : "line";
         state.rulers[ownerKey] = {
           key: ownerKey,
           user: cleanName(body.user || body.actorUser || auth.actor, "").slice(0, 40),
