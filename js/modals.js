@@ -826,6 +826,7 @@ export function renderHeader(){
             <span class="st-sh-sub-sep" aria-hidden="true">·</span>
             <input data-bind="profile.concept" type="text" value="${esc(S.profile.concept)}" placeholder="Konzept / Rolle" aria-label="Konzept oder Rolle" class="st-sh-sub-inp"/>
           </div>
+          <div data-mob-hdr-pills="1" class="flex md:hidden flex-wrap items-center gap-1.5 pt-1.5 mt-1 border-t bdr-line w-full">${buildHdrPillsHtml(P)}</div>
         </div>
       </div>
       <div class="st-sh-acts flex items-center gap-1 sm:gap-1.5 shrink-0">

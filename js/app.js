@@ -8,7 +8,7 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, stepInvQtyValue, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, ensureRestActions, resetRestActionsFor, consumeRestAction, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
@@ -53,8 +53,11 @@ import {
   buildPwCatPillsHtml, openChrSecMenu, openChrPwMenu, tplChronicle, applyEp
 } from './tabs/chronicle.js';
 import {
-  syncLinkedInvDOM, syncLinkedAmmoDOM, syncInvSecNameDOM, addEqTagToItem, openAddWeaponMenu, openAddArmorMenu, openEqTagPicker, openEqModPicker, openWpTypePicker, openWpAttrPicker, openWpSkillPicker, openWpAmmoPicker, openShieldAttrPicker, openShieldSkillPicker, openArZonePicker, openInvSecPicker, isTab5EquipNotesCollapsed, isTab5BioGalleryCollapsed, isTab5BioFieldCollapsed, openEqItemMenu, openEqSecMenu, openInvSecMenu, tplEquipment, parseEqDynPresetFromVal, getArmorDynTargetRawVal
+  syncLinkedInvDOM, syncLinkedAmmoDOM, syncInvSecNameDOM, addEqTagToItem, openAddWeaponMenu, openAddArmorMenu, openEqTagPicker, openEqModPicker, openWpTypePicker, openWpAttrPicker, openWpSkillPicker, openWpAmmoPicker, openShieldAttrPicker, openShieldSkillPicker, openArZonePicker, openInvSecPicker, isTab5EquipNotesCollapsed, isTab5BioGalleryCollapsed, isTab5BioFieldCollapsed, openEqItemMenu, openEqSecMenu, openInvSecMenu, refreshInventoryExplorerDOM, tplEquipment, parseEqDynPresetFromVal, getArmorDynTargetRawVal
 } from './tabs/equipment.js';
+import {
+  icon
+} from './icons.js';
 import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshLobbyCharsGridDOM, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
@@ -3715,6 +3718,7 @@ document.addEventListener('click',async e=>{
     case 'wp-mag-fill-all': fillAllWeaponMagazines(el.dataset.wid); break;
     case 'wp-mag-sync-exact': syncWeaponAmmoExactFromMags(el.dataset.wid); break;
     case 'wp-mag-select': selectWeaponActiveMag(el.dataset.wid,el.dataset.mid); break;
+    case 'mag-fire':
     case 'wp-mag-shoot': fireWeaponMagazineShot(el.dataset.wid); break;
     case 'wp-mag-reload': reloadWeaponMagazine(el.dataset.wid); break;
     case 'wp-mag-step': stepMagazineCount(el.dataset.wid,el.dataset.mid,toInt(el.dataset.delta,0)); break;
@@ -4190,11 +4194,81 @@ document.addEventListener('click',async e=>{
     case 'pick-bio-img': openImgMenu('bio',el.dataset.id||''); break;
     case 'rtf-cmd': if(Date.now()-RTF_STATE.lastRtfTouchCmdAt<450) break; applyRtfCommand(el.dataset.cmd,'',el); break;
     case 'add-inv': {
-      const secId=el.dataset.sec||'';
-      S.inventory.push(makeInvItem(secId));
+      const invSecs=Array.isArray(S.invSections)?S.invSections:[];
+      const fallbackBag=(UI.invBagFilter&&UI.invBagFilter!=='all'&&UI.invBagFilter!=='__none__'&&invSecs.some(s=>s.id===UI.invBagFilter))?UI.invBagFilter:'';
+      const secId=el.dataset.sec||fallbackBag;
+      const newIt=makeInvItem(secId);
+      S.inventory.push(newIt);
       if(S.equipSecMeta?.inventory) S.equipSecMeta.inventory.collapsed=false;
-      if(secId){const sec=(S.invSections||[]).find(s=>s.id===secId);if(sec)sec.collapsed=false;}
+      if(secId){const sec=invSecs.find(s=>s.id===secId);if(sec)sec.collapsed=false;}
+      UI.invInspectId=newIt.id;
       renderMain(); save(); break;
+    }
+    case 'inv-set-bag': {
+      UI.invBagFilter=el.dataset.bag||'all';
+      renderMain(); break;
+    }
+    case 'inv-set-filter': {
+      UI.invTypeFilter=el.dataset.filter||'all';
+      renderMain(); break;
+    }
+    case 'inv-search-clear': {
+      UI.invSearch='';
+      const inp=document.querySelector('[data-inv-search="1"]');
+      if(inp){inp.value='';inp.focus();}
+      refreshInventoryExplorerDOM();
+      break;
+    }
+    case 'inv-reset-filters': {
+      UI.invBagFilter='all';
+      UI.invTypeFilter='all';
+      UI.invSearch='';
+      renderMain(); break;
+    }
+    case 'inv-inspect': {
+      const id=el.dataset.id||'';
+      UI.invInspectId=UI.invInspectId===id?'':id;
+      renderMain(); break;
+    }
+    case 'inv-inspect-close': {
+      UI.invInspectId='';
+      renderMain(); break;
+    }
+    case 'toggle-inv-bag-mgr': {
+      UI.invBagMgrOpen=!UI.invBagMgrOpen;
+      renderMain(); break;
+    }
+    case 'inv-qty-step': {
+      const it=(S.inventory||[]).find(x=>x.id===el.dataset.id);
+      if(it){
+        const d=toInt(el.dataset.d,0);
+        const nextVal=stepInvQtyValue(it.qty,d);
+        it.qty=nextVal;
+        if(it.linkedEq?.kind==='ammo'&&it.linkedEq.id){
+          const src=(S.ammos||[]).find(a=>a.id===it.linkedEq.id);
+          if(src){
+            src.qty=Math.max(0,toInt(nextVal,0));
+            syncLinkedAmmoDOM(src.id);
+          }
+        }else{
+          document.querySelectorAll(`input[data-inv="${it.id}:qty"]`).forEach(inp=>{inp.value=nextVal;});
+          document.querySelectorAll(`[data-inv-qty-val="${it.id}"]`).forEach(sp=>{sp.textContent=nextVal;});
+          document.querySelectorAll(`[data-inv-collapsed-qty="${it.id}"]`).forEach(sp=>{sp.textContent=`× ${nextVal}`;});
+        }
+        save();
+      }
+      break;
+    }
+    case 'toggle-eq-card-edit': {
+      const k=el.dataset.kind||'', id=el.dataset.id||'';
+      if(k&&id){
+        if(!(UI.eqCardEdit instanceof Set)) UI.eqCardEdit=new Set();
+        const key=`${k}:${id}`;
+        if(UI.eqCardEdit.has(key)) UI.eqCardEdit.delete(key);
+        else UI.eqCardEdit.add(key);
+        renderMain();
+      }
+      break;
     }
     case 'add-inv-section': {
       if(!Array.isArray(S.invSections)) S.invSections=[];
@@ -8228,9 +8302,9 @@ document.addEventListener('input',e=>{
         const mp=$('eqMentalArmorPill');
         if(mp){
           const mRs=getMentalArmorSummary();
-          mp.textContent=`🧠 mRP ${mRs.total} (Geist)`;
+          mp.innerHTML=`${icon('brain','w-3 h-3')}<span>mRP ${mRs.total}</span>`;
           mp.dataset.tip=mRs.tip;
-          mp.className=mRs.total?'ml-1.5 px-2 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-300 text-[11px] font-black cursor-help tabular':'hidden';
+          mp.className=mRs.total?'ml-1.5 st-eq-badge is-mlp cursor-help':'hidden';
         }
       }
       if(f==='blockMod'){
@@ -8321,10 +8395,21 @@ document.addEventListener('input',e=>{
     return;
   }
   if(el.dataset.bioimgCap){const im=S.bioImages.find(x=>x.id===el.dataset.bioimgCap);if(im){im.caption=el.value;saveSoon();}return;}
+  if(el.dataset.invSearch){UI.invSearch=el.value||'';refreshInventoryExplorerDOM();return;}
   if(el.dataset.inv){
     const [id,f]=el.dataset.inv.split(':'),it=S.inventory.find(x=>x.id===id);
     if(it){
       it[f]=el.value;
+      if(f==='name'){
+        const dispName=String(el.value||'').trim()||'Gegenstand';
+        document.querySelectorAll(`[data-inv-name-lbl="${id}"]`).forEach(sp=>{sp.textContent=dispName;});
+        document.querySelectorAll(`input[data-inv="${id}:name"]`).forEach(inp=>{if(inp!==el)inp.value=el.value;});
+      }else if(f==='qty'){
+        const qTxt=String(el.value??'').trim()||'0';
+        document.querySelectorAll(`[data-inv-qty-val="${id}"]`).forEach(sp=>{sp.textContent=qTxt;});
+        document.querySelectorAll(`[data-inv-collapsed-qty="${id}"]`).forEach(sp=>{sp.textContent=`× ${qTxt}`;});
+        document.querySelectorAll(`input[data-inv="${id}:qty"]`).forEach(inp=>{if(inp!==el)inp.value=el.value;});
+      }
       if(it.linkedEq?.kind&&it.linkedEq.id){
         const {kind,id:srcId}=it.linkedEq;
         const src=findEqItem(kind,srcId);
@@ -11431,6 +11516,7 @@ document.addEventListener('keydown',e=>{
     else if(UI.mobileNavOpen){closeMobileNav();}
     else if(UI.campDrawerOpen){UI.campDrawerOpen=false;CLOUD.campAction='';syncBodyScrollLock();renderMain();}
     else if(UI.layoutEditMode){setLayoutEditMode(false);}
+    else if(UI.invInspectId){UI.invInspectId='';renderMain();}
     else if(window.innerWidth<1280&&DOCK.open&&!UI.mapOpen){closeStudioDock();}
     else{
       const mk=['dice','livedice','ini','cnotes','fbadmin'].find(k=>{const s=getWinState(k);return Boolean(s?.open&&s?.maximized);});
