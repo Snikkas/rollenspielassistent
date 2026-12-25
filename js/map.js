@@ -3,7 +3,7 @@ import { $, esc, toInt, uid, safeStorageSet, warnCatch, setPageFavicon } from '.
 import { isCharLobbyVisible } from './account.js';
  import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, getLiveCharPatch, handleIncomingDicePayload, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers, isOpenSheetMatching, getLiveStatusOverride, recordLiveStatusOverride } from './cloud.js';
  import { compressImg } from './modals.js';
-import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml, railMenuMarkup, drawFlyoutMarkup, MAP_PALETTE_GRID, resolveTextFontStack, snapMeasurePoint } from './map-face.js';
+import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml, railMenuMarkup, drawFlyoutMarkup, MAP_PALETTE_GRID, resolveTextFontStack, snapMeasurePoint, hexToHsv, hsvToHex, stdColorPickerMarkup } from './map-face.js';
  import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine, setDiceChatListener } from './map-chat.js';
  import { initWatch, loadWatchState, watchSideHtml, handleWatchSideAction, handleWatchSideInput, handleWatchLiveEvent, handleWatchRtcSeek, getWatchTabBadge } from './map-watch.js';
 import { initMapRtc, syncMapRtcRoom, handleMapRtcSignal, sendRtcPacket, getRtcStats, destroyMapRtc } from './map-rtc.js';
@@ -68,6 +68,9 @@ const M = {
   })(),
   railMenuOpen: false,
   drawFlyoutOpen: false,
+  colorPickerOpen: false,
+  colorDraft: '',
+  colorHsv: null,
   pillPop: '',
   clearDrawArm: false,
   lastDrawTool: 'paint',
@@ -1353,6 +1356,9 @@ function shellHtml() {
             <button type="button" class="map-rbtn" data-map="open-dice" aria-label="Würfelassistent" title="Würfelassistent öffnen">${stIcon('dice', 'w-4 h-4')}</button>
             <button type="button" class="map-rbtn" data-map="ini" aria-label="Initiative" title="Initiative öffnen">${stIcon('initiative', 'w-4 h-4')}</button>
             ${canControl() ? railToolBtn('fow', 'fowMask', 'Fog of War', 'Fog of War – Sichtbereich aufdecken/verdecken & Wände (Nur SL)') : ''}
+            <button type="button" id="mapStdColorBtn" class="map-rbtn map-color-rail-btn ${M.colorPickerOpen ? 'on' : ''}" data-map="std-color-toggle" aria-expanded="${M.colorPickerOpen ? 'true' : 'false'}" aria-label="Standardfarbe wählen" title="Standardfarbe (Zeichnen, Messen &amp; Ping)">
+              <span class="map-rail-swatch" style="background:${esc(accentColor())}"></span>
+            </button>
           </div>
           ${layersHtml()}
         </div>
@@ -3379,6 +3385,48 @@ function applyStyleToSelected(kinds, mutator, { commitNow = true, rechrome = tru
   return true;
 }
 
+function updateStdColorDom(hex, hsv, opts = {}) {
+  const cleanHex = hexOk(hex) ? String(hex).toLowerCase() : '#f43f5e';
+  const curHsv = hsv && Number.isFinite(hsv.h) ? hsv : hexToHsv(cleanHex);
+  const pureHue = hsvToHex(curHsv.h, 1, 1);
+  const pop = $('mapStdColorPop');
+  if (pop) {
+    const sv = pop.querySelector('.map-cp-sv');
+    if (sv) {
+      sv.style.setProperty('--cp-hue', pureHue);
+      const knob = sv.querySelector('.map-cp-sv-knob');
+      if (knob) {
+        knob.style.left = `${(Math.max(0, Math.min(1, curHsv.s)) * 100).toFixed(2)}%`;
+        knob.style.top = `${((1 - Math.max(0, Math.min(1, curHsv.v))) * 100).toFixed(2)}%`;
+      }
+    }
+    const hueKnob = pop.querySelector('.map-cp-hue-knob');
+    if (hueKnob) hueKnob.style.top = `${((Math.max(0, Math.min(360, curHsv.h)) / 360) * 100).toFixed(2)}%`;
+    const prev = pop.querySelector('.map-cp-preview');
+    if (prev) prev.style.background = cleanHex;
+    const hexInp = pop.querySelector('#mapStdColorHex');
+    if (hexInp && !opts.keepHexInput) hexInp.value = cleanHex.toUpperCase();
+    pop.querySelectorAll('.map-cp-preset').forEach((btn) => {
+      btn.classList.toggle('on', String(btn.dataset.color || '').toLowerCase() === cleanHex);
+    });
+  }
+  const railSwatch = mount?.querySelector('#mapStdColorBtn .map-rail-swatch');
+  if (railSwatch && opts.previewRail !== false) railSwatch.style.background = cleanHex;
+}
+
+function commitStdColor(hex, opts = {}) {
+  const clean = hexOk(hex) ? String(hex).toLowerCase() : '#f43f5e';
+  M.color = clean;
+  M.colorDraft = clean;
+  M.colorHsv = hexToHsv(clean);
+  rememberColor(clean);
+  writeMapUi('accent', clean);
+  const accInp = $('mapAccent');
+  if (accInp) accInp.value = clean;
+  if (opts.close) M.colorPickerOpen = false;
+  syncChrome();
+}
+
 function syncChrome() {
   if (mount) {
     mount.dataset.layer = M.layer;
@@ -3405,6 +3453,12 @@ function syncChrome() {
     el.setAttribute('aria-pressed', active ? 'true' : 'false');
     el.setAttribute('aria-expanded', M.drawFlyoutOpen ? 'true' : 'false');
     el.innerHTML = stIcon(currentDrawRailIcon(), 'w-4 h-4');
+  });
+  mount?.querySelectorAll('[data-map="std-color-toggle"]').forEach((el) => {
+    el.classList.toggle('on', Boolean(M.colorPickerOpen));
+    el.setAttribute('aria-expanded', M.colorPickerOpen ? 'true' : 'false');
+    const sw = el.querySelector('.map-rail-swatch');
+    if (sw) sw.style.background = M.colorPickerOpen && hexOk(M.colorDraft) ? M.colorDraft : accentColor();
   });
   mount?.querySelectorAll('[data-map="tool"]').forEach((el) => {
     const on = el.dataset.tool === M.tool;
@@ -3490,7 +3544,10 @@ function syncChrome() {
   });
   const chrome = $('mapToolChrome');
   if (chrome) {
-    if (M.railMenuOpen) {
+    if (M.colorPickerOpen) {
+      const draftHex = hexOk(M.colorDraft) ? M.colorDraft : accentColor();
+      chrome.innerHTML = stdColorPickerMarkup({ esc, hex: draftHex, hsv: M.colorHsv || hexToHsv(draftHex) });
+    } else if (M.railMenuOpen) {
       chrome.innerHTML = railMenuMarkup({ esc, gm: canControl(), offline: M.offline, deckOpen: M.deckOpen, gridOn: Boolean(M.scene?.settings?.gridOn) });
     } else if (M.drawFlyoutOpen) {
       chrome.innerHTML = drawFlyoutMarkup({ esc, tool: M.tool, shapeKind: M.shapeKind, clearDrawArm: M.clearDrawArm });
@@ -6540,10 +6597,44 @@ function anchorMeasureWaypoint(world, altKey = false) {
   }
   return false;
 }
+function applyStdColorPointer(type, rect, clientX, clientY) {
+  if (!rect || rect.width <= 0 || rect.height <= 0) return;
+  const cur = M.colorHsv && Number.isFinite(M.colorHsv.h) ? M.colorHsv : hexToHsv(M.colorDraft || accentColor());
+  const nextHsv = { ...cur };
+  if (type === 'cp-sv') {
+    nextHsv.s = clamp((clientX - rect.left) / rect.width, 0, 1);
+    nextHsv.v = clamp(1 - (clientY - rect.top) / rect.height, 0, 1);
+  } else {
+    nextHsv.h = clamp((clientY - rect.top) / rect.height, 0, 0.9999) * 360;
+  }
+  const nextHex = hsvToHex(nextHsv.h, nextHsv.s, nextHsv.v);
+  M.colorHsv = nextHsv;
+  M.colorDraft = nextHex;
+  updateStdColorDom(nextHex, nextHsv);
+}
 function onPointerDown(e) {
   if (M.gearDismissedAt && Date.now() - M.gearDismissedAt < 80 && e.target.closest('#mapStage')) {
     M.gearDismissedAt = 0;
     return;
+  }
+  const cpSv = e.target.closest('[data-cp-sv="1"]');
+  const cpHue = !cpSv ? e.target.closest('[data-cp-hue="1"]') : null;
+  if ((cpSv || cpHue) && (e.button === 0 || e.pointerType !== 'mouse')) {
+    e.preventDefault();
+    const el = cpSv || cpHue;
+    const type = cpSv ? 'cp-sv' : 'cp-hue';
+    const rect = el.getBoundingClientRect();
+    applyStdColorPointer(type, rect, e.clientX, e.clientY);
+    gesture = { type, pointerId: e.pointerId, el, rect };
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    return;
+  }
+  if (M.colorPickerOpen && !e.target.closest('#mapStdColorPop, #mapStdColorBtn')) {
+    M.colorPickerOpen = false;
+    M.colorDraft = '';
+    M.colorHsv = null;
+    syncChrome();
+    if (!e.target.closest('#mapStage')) return;
   }
   if (e.target.closest('#mapOpt, #mapToolChrome') && M.editText) {
     M.optTextKeepUntil = Date.now() + 600;
@@ -6622,6 +6713,10 @@ function onPointerDown(e) {
   startSingle(e);
 }
 function onPointerMove(e) {
+  if ((gesture?.type === 'cp-sv' || gesture?.type === 'cp-hue') && gesture.pointerId === e.pointerId) {
+    applyStdColorPointer(gesture.type, gesture.rect, e.clientX, e.clientY);
+    return;
+  }
   if (M.poly && !gesture && e.target.closest('#mapStage')) {
     const world = eventToWorld(e);
     M.pointer = world;
@@ -7032,6 +7127,11 @@ function placeText(at) {
 function finishPointer(e) {
   pointers.delete(e.pointerId);
   clearHold();
+  if ((gesture?.type === 'cp-sv' || gesture?.type === 'cp-hue') && gesture.pointerId === e.pointerId) {
+    try { gesture.el?.releasePointerCapture?.(e.pointerId); } catch (err) {}
+    gesture = null;
+    return;
+  }
   if (gesture?.type === 'deck-resize' && gesture.pointerId === e.pointerId) {
     const g = gesture;
     gesture = null;
@@ -7425,6 +7525,7 @@ function onClick(e) {
   if (act === 'rail-menu') {
     M.railMenuOpen = !M.railMenuOpen;
     M.drawFlyoutOpen = false;
+    M.colorPickerOpen = false;
     M.pillPop = '';
     M.clearDrawArm = false;
     syncChrome();
@@ -7446,9 +7547,53 @@ function onClick(e) {
       M.drawFlyoutOpen = !M.drawFlyoutOpen;
     }
     M.railMenuOpen = false;
+    M.colorPickerOpen = false;
     M.pillPop = '';
     M.clearDrawArm = false;
     syncChrome();
+    return;
+  }
+  if (act === 'std-color-toggle') {
+    M.colorPickerOpen = !M.colorPickerOpen;
+    if (M.colorPickerOpen) {
+      const cur = accentColor();
+      M.colorDraft = cur;
+      M.colorHsv = hexToHsv(cur);
+    } else {
+      M.colorDraft = '';
+      M.colorHsv = null;
+    }
+    M.railMenuOpen = false;
+    M.drawFlyoutOpen = false;
+    M.pillPop = '';
+    M.clearDrawArm = false;
+    syncChrome();
+    return;
+  }
+  if (act === 'std-color-preset') {
+    const col = String(b.dataset.color || '').toLowerCase();
+    if (!hexOk(col)) return;
+    M.colorDraft = col;
+    M.colorHsv = hexToHsv(col);
+    updateStdColorDom(col, M.colorHsv);
+    return;
+  }
+  if (act === 'std-color-clear') {
+    commitStdColor('#f43f5e', { close: false });
+    return;
+  }
+  if (act === 'std-color-cancel') {
+    M.colorPickerOpen = false;
+    M.colorDraft = '';
+    M.colorHsv = null;
+    syncChrome();
+    return;
+  }
+  if (act === 'std-color-ok') {
+    const inpHex = String($('mapStdColorHex')?.value || '').trim().toLowerCase();
+    const normInp = /^#[0-9a-f]{6}$/.test(inpHex) ? inpHex : (/^[0-9a-f]{6}$/.test(inpHex) ? '#' + inpHex : '');
+    const chosen = normInp || (hexOk(M.colorDraft) ? M.colorDraft : accentColor());
+    commitStdColor(chosen, { close: true });
     return;
   }
   if (act === 'open-dice') {
@@ -7459,6 +7604,7 @@ function onClick(e) {
     if (bd) bd.classList.add('hidden');
     M.railMenuOpen = false;
     M.drawFlyoutOpen = false;
+    M.colorPickerOpen = false;
     syncChrome();
     return;
   }
@@ -7467,6 +7613,7 @@ function onClick(e) {
     M.pillPop = M.pillPop === pop ? '' : pop;
     M.railMenuOpen = false;
     M.drawFlyoutOpen = false;
+    M.colorPickerOpen = false;
     syncChrome();
     return;
   }
@@ -8451,7 +8598,7 @@ function onClick(e) {
 }
 function onChange(e) {
    if (handleWatchSideInput(e.target)) return;
-   if (e.target.id === 'mapAccent') { M.color = e.target.value; writeMapUi('accent', e.target.value); return; }
+   if (e.target.id === 'mapAccent') { M.color = e.target.value; writeMapUi('accent', e.target.value); syncChrome(); return; }
    if (e.target.dataset.map === 'dice-feed') { writeMapUi('dice', e.target.checked ? '1' : '0'); $('mapSide').dataset.sig = ''; fillSide(); return; }
    if (e.target.id === 'mapChatWho') { M.speaker = e.target.value; writeMapUi('speaker', M.speaker); $('mapSide').dataset.sig = ''; fillSide(); return; }
    if (e.target.id === 'mapCamp') {
@@ -9091,6 +9238,9 @@ function onKey(e) {
     M.gear = false;
     M.railMenuOpen = false;
     M.drawFlyoutOpen = false;
+    M.colorPickerOpen = false;
+    M.colorDraft = '';
+    M.colorHsv = null;
     M.pillPop = '';
     M.clearDrawArm = false;
     hideFloats();
@@ -9686,6 +9836,24 @@ function bind() {
      if (input) { input.value = ''; input.style.height = '72px'; }
    });
    mount.addEventListener('keydown', (e) => {
+     if (e.target.id === 'mapStdColorHex') {
+       if (e.key === 'Enter') {
+         e.preventDefault();
+         const raw = String(e.target.value || '').trim().toLowerCase();
+         const norm = /^#[0-9a-f]{6}$/.test(raw) ? raw : (/^[0-9a-f]{6}$/.test(raw) ? '#' + raw : '');
+         commitStdColor(norm || (hexOk(M.colorDraft) ? M.colorDraft : accentColor()), { close: true });
+         return;
+       }
+       if (e.key === 'Escape') {
+         e.preventDefault();
+         M.colorPickerOpen = false;
+         M.colorDraft = '';
+         M.colorHsv = null;
+         syncChrome();
+         return;
+       }
+       return;
+     }
      if (e.target.id !== 'mapChatText') return;
      if (e.key !== 'Enter') return;
      if (e.shiftKey || e.ctrlKey) {
@@ -9715,6 +9883,16 @@ function bind() {
      }
    }, true);
    mount.addEventListener('input', (e) => {
+     if (e.target?.dataset?.map === 'std-color-hex') {
+       const raw = String(e.target.value || '').trim().toLowerCase();
+       const norm = /^#[0-9a-f]{6}$/.test(raw) ? raw : (/^[0-9a-f]{6}$/.test(raw) ? '#' + raw : '');
+       if (norm) {
+         M.colorDraft = norm;
+         M.colorHsv = hexToHsv(norm);
+         updateStdColorDom(norm, M.colorHsv, { keepHexInput: true });
+       }
+       return;
+     }
      if (e.target?.dataset?.map === 'watch-vol') {
        handleWatchSideInput(e.target);
        return;

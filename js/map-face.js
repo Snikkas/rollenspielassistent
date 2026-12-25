@@ -1074,3 +1074,89 @@ export function deckMarkup(c) {
     </div>
     <div class="map-deck-resizer" data-map="deck-resize" role="separator" aria-orientation="horizontal" aria-label="Kartenfenster in der Höhe verstellen" title="Nach oben oder unten ziehen, um die Höhe anzupassen (Doppelklick = Standardhöhe)"><span class="map-deck-grip" aria-hidden="true"></span></div>`;
 }
+
+const STD_COLOR_DEFAULT = '#f43f5e';
+const STD_COLOR_PRESETS = ['#f43f5e', '#f59e0b', '#eab308', '#22c55e', '#14b8a6', '#38bdf8', '#6366f1', '#a855f7', '#ffffff', '#0f172a'];
+
+function normStdHex(raw, fallback = STD_COLOR_DEFAULT) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(s)) return s;
+  if (/^#[0-9a-f]{3}$/.test(s)) return '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+  return fallback;
+}
+
+export function hexToHsv(hex) {
+  const clean = normStdHex(hex);
+  const r = parseInt(clean.slice(1, 3), 16) / 255;
+  const g = parseInt(clean.slice(3, 5), 16) / 255;
+  const b = parseInt(clean.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d > 0) {
+    if (max === r) h = 60 * (((g - b) / d) % 6);
+    else if (max === g) h = 60 * ((b - r) / d + 2);
+    else h = 60 * ((r - g) / d + 4);
+  }
+  if (h < 0) h += 360;
+  const s = max === 0 ? 0 : d / max;
+  const v = max;
+  return { h: h >= 360 ? 0 : h, s, v };
+}
+
+export function hsvToHex(h, s, v) {
+  const hh = ((Number(h) || 0) % 360 + 360) % 360;
+  const ss = Math.max(0, Math.min(1, Number(s) || 0));
+  const vv = Math.max(0, Math.min(1, Number(v) || 0));
+  const c = vv * ss;
+  const x = c * (1 - Math.abs(((hh / 60) % 2) - 1));
+  const m = vv - c;
+  let r1 = 0, g1 = 0, b1 = 0;
+  if (hh < 60) { r1 = c; g1 = x; }
+  else if (hh < 120) { r1 = x; g1 = c; }
+  else if (hh < 180) { g1 = c; b1 = x; }
+  else if (hh < 240) { g1 = x; b1 = c; }
+  else if (hh < 300) { r1 = x; b1 = c; }
+  else { r1 = c; b1 = x; }
+  const to2 = (n) => Math.max(0, Math.min(255, Math.round((n + m) * 255))).toString(16).padStart(2, '0');
+  return `#${to2(r1)}${to2(g1)}${to2(b1)}`;
+}
+
+export function stdColorPickerMarkup(c) {
+  const esc = c.esc || ((v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])));
+  const hex = normStdHex(c.hex);
+  const hsv = c.hsv && Number.isFinite(c.hsv.h) ? c.hsv : hexToHsv(hex);
+  const h = ((hsv.h % 360) + 360) % 360;
+  const s = Math.max(0, Math.min(1, Number(hsv.s) || 0));
+  const v = Math.max(0, Math.min(1, Number(hsv.v) || 0));
+  const pureHueHex = hsvToHex(h, 1, 1);
+  const presets = STD_COLOR_PRESETS.map((p) => {
+    const on = p === hex;
+    return `<button type="button" class="map-cp-preset ${on ? 'on' : ''}" data-map="std-color-preset" data-color="${p}" style="background:${p}" aria-label="Farbe ${p.toUpperCase()}" title="${p.toUpperCase()}"></button>`;
+  }).join('');
+  return `<div id="mapStdColorPop" class="map-rpop map-stdcolor-pop" role="dialog" aria-label="Standardfarbe wählen">
+    <div class="map-rpop-head">
+      <strong>Standardfarbe</strong>
+      <button type="button" class="map-rpop-close" data-map="std-color-cancel" aria-label="Schließen" title="Abbrechen (Esc)">${icon('close', 'w-3.5 h-3.5')}</button>
+    </div>
+    <div class="map-rpop-body map-cp-body">
+      <div class="map-cp-main">
+        <div class="map-cp-sv" data-cp-sv="1" style="--cp-hue:${pureHueHex}" role="slider" aria-label="Sättigung und Helligkeit" tabindex="0">
+          <span class="map-cp-sv-knob" style="left:${(s * 100).toFixed(2)}%;top:${((1 - v) * 100).toFixed(2)}%"></span>
+        </div>
+        <div class="map-cp-hue" data-cp-hue="1" role="slider" aria-label="Farbton" tabindex="0">
+          <span class="map-cp-hue-knob" style="top:${((h / 360) * 100).toFixed(2)}%"></span>
+        </div>
+      </div>
+      <div class="map-cp-presets" role="group" aria-label="Schnellauswahl">${presets}</div>
+      <div class="map-cp-foot">
+        <span class="map-cp-preview" style="background:${hex}" aria-hidden="true"></span>
+        <input id="mapStdColorHex" class="inp map-cp-hex" type="text" maxlength="7" value="${hex.toUpperCase()}" data-map="std-color-hex" aria-label="Hex-Farbcode" spellcheck="false" autocomplete="off">
+        <button type="button" class="btn map-cp-clear" data-map="std-color-clear" title="Auf Standardfarbe (#F43F5E) zurücksetzen">Zurücksetzen</button>
+        <button type="button" class="btn btn-pri map-cp-ok" data-map="std-color-ok" title="Standardfarbe übernehmen (Enter)">OK</button>
+      </div>
+    </div>
+  </div>`;
+}
+

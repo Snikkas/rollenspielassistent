@@ -1117,6 +1117,37 @@ html[data-theme="light"] .map-app:not([data-map-theme="dark"]) .map-fly-item.is-
 .map-tok-sec .map-note,.map-gear-sec .map-note,.map-options .map-note,.map-side .map-note{color:var(--map-mut)}
 .map-sec-tools .btn{min-height:28px;padding:3px 6px;display:inline-flex;align-items:center;justify-content:center;gap:3px}
 .map-rpop-mode-hint{margin:0;font-size:11.5px;color:var(--map-mut);line-height:1.4}
+
+/* Roll20-inspirierte Standardfarbe-Swatch in der linken Werkzeugleiste & Farbwähler-Popover */
+.map-color-rail-btn{margin-top:2px;border:1px solid var(--map-bdr-strong);background:var(--map-pop-surf);padding:4px}
+.map-color-rail-btn:hover{border-color:var(--acc)}
+.map-color-rail-btn.on{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 35%,transparent)}
+.map-rail-swatch{display:block;width:24px;height:24px;border-radius:6px;border:2px solid var(--map-rail-bg);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28),0 0 0 1px color-mix(in srgb,var(--map-txt) 22%,transparent);transition:background-color .1s ease}
+.map-stdcolor-pop{width:min(284px,calc(100% - 28px));top:auto;bottom:14px;left:14px;z-index:24;overflow:visible}
+.map-cp-body{padding:10px 12px 12px;gap:10px}
+.map-cp-main{display:flex;align-items:stretch;gap:10px}
+.map-cp-sv{position:relative;flex:1 1 auto;min-width:0;height:172px;border-radius:8px;border:1px solid var(--map-bdr-strong);background-color:var(--cp-hue,#f43f5e);background-image:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,transparent);cursor:crosshair;touch-action:none;user-select:none;overflow:hidden}
+.map-cp-sv-knob{position:absolute;width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.45);transform:translate(-50%,-50%);pointer-events:none}
+.map-cp-hue{position:relative;flex:none;width:20px;height:172px;border-radius:8px;border:1px solid var(--map-bdr-strong);background:linear-gradient(to bottom,#ff0000 0%,#ffff00 17%,#00ff00 33%,#00ffff 50%,#0000ff 67%,#ff00ff 83%,#ff0000 100%);cursor:ns-resize;touch-action:none;user-select:none}
+.map-cp-hue-knob{position:absolute;left:-3px;right:-3px;height:6px;border-radius:4px;border:1.5px solid #fff;background:rgba(15,23,42,.35);box-shadow:0 0 0 1px rgba(0,0,0,.65);transform:translateY(-50%);pointer-events:none}
+.map-cp-presets{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}
+.map-cp-preset{width:100%;aspect-ratio:1/1;min-height:18px;padding:0;border-radius:5px;border:1px solid color-mix(in srgb,var(--map-txt) 28%,transparent);cursor:pointer;transition:transform .1s ease,box-shadow .1s ease}
+.map-cp-preset:hover{transform:scale(1.1)}
+.map-cp-preset.on{box-shadow:0 0 0 2px var(--map-pop-bg),0 0 0 3.5px var(--acc)}
+.map-cp-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.map-cp-preview{width:28px;height:28px;flex:none;border-radius:6px;border:1px solid var(--map-bdr-strong);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.map-cp-hex{flex:1 1 82px;min-width:74px;padding:4px 7px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;font-weight:700;text-transform:uppercase;min-height:30px}
+.map-cp-clear{padding:4px 8px;font-size:11px;font-weight:700;min-height:30px;background:transparent!important;border-color:transparent!important;color:var(--map-mut)!important}
+.map-cp-clear:hover{color:var(--map-txt)!important;background:var(--map-hover)!important}
+.map-cp-ok{padding:4px 11px;font-size:11.5px;font-weight:800;min-height:30px}
+@media (max-width:760px){
+  .map-stdcolor-pop{left:50%;right:auto;top:auto;bottom:10px;transform:translateX(-50%);width:min(296px,calc(100% - 16px));max-width:calc(100vw - 16px);max-height:calc(100% - 20px);overflow-y:auto}
+  .map-rail.shut + .map-stage-wrap .map-stdcolor-pop{left:50%;transform:translateX(-50%)}
+  .map-cp-hex{font-size:16px!important;min-height:38px}
+  .map-cp-clear,.map-cp-ok{min-height:38px;font-size:12.5px}
+  .map-cp-preset{min-height:22px}
+}
+
 .map-fow-hint{margin:0;font-size:11px;color:var(--map-mut);line-height:1.35}
 .map-measure-mode-tag{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--map-mut)}
 .map-app[data-layer="gm"] .map-hit[data-layer="gm"]{outline:1px dashed var(--map-layer-gm)}
