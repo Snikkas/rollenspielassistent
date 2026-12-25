@@ -72,6 +72,20 @@ html[data-theme="light"] .map-app:not([data-map-theme="dark"]) .btn.btn-reset,
 .map-top-back{display:inline-flex;align-items:center;gap:4px;background:transparent!important;border-color:transparent!important;color:var(--map-mut)!important;padding:4px 7px!important}
 .map-top-back:hover{background:var(--map-hover)!important;color:var(--map-txt)!important}
 .map-top-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:6px;background:var(--map-subtle);border:1px solid var(--map-bdr);font-size:11px;font-weight:700;color:var(--map-mut);white-space:nowrap;flex:none}
+.map-role-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;line-height:1.25;white-space:nowrap;flex:none;border:1px solid var(--map-bdr)}
+.map-role-badge.is-admin{background:color-mix(in srgb,#f59e0b 18%,transparent);border-color:color-mix(in srgb,#f59e0b 52%,transparent);color:#fbbf24}
+.map-role-badge.is-gm{background:color-mix(in srgb,#a855f7 18%,transparent);border-color:color-mix(in srgb,#a855f7 50%,transparent);color:#d8b4fe}
+html[data-theme="light"] .map-app:not([data-map-theme="dark"]) .map-role-badge.is-admin,
+.map-app[data-map-theme="light"] .map-role-badge.is-admin{color:#92400e;background:color-mix(in srgb,#f59e0b 16%,#fff);border-color:color-mix(in srgb,#d97706 45%,transparent)}
+html[data-theme="light"] .map-app:not([data-map-theme="dark"]) .map-role-badge.is-gm,
+.map-app[data-map-theme="light"] .map-role-badge.is-gm{color:#6b21a8;background:color-mix(in srgb,#a855f7 14%,#fff);border-color:color-mix(in srgb,#7e22ce 40%,transparent)}
+.map-gm-tag{display:inline-flex;align-items:center;gap:3px;padding:1px 5px;border-radius:999px;font-size:9px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;line-height:1.25;white-space:nowrap;flex:none;background:color-mix(in srgb,#a855f7 18%,transparent);border:1px solid color-mix(in srgb,#a855f7 48%,transparent);color:#d8b4fe}
+html[data-theme="light"] .map-app:not([data-map-theme="dark"]) .map-gm-tag,
+.map-app[data-map-theme="light"] .map-gm-tag{color:#6b21a8;background:color-mix(in srgb,#a855f7 14%,#fff);border-color:color-mix(in srgb,#7e22ce 38%,transparent)}
+.map-gm-box{padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,#a855f7 42%,var(--map-bdr));border-left:3px solid #a855f7;background:color-mix(in srgb,#a855f7 10%,transparent);display:flex;flex-direction:column;gap:6px}
+.map-gm-box-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;font-weight:800;color:#d8b4fe}
+html[data-theme="light"] .map-app:not([data-map-theme="dark"]) .map-gm-box-head,
+.map-app[data-map-theme="light"] .map-gm-box-head{color:#6b21a8}
 .map-top-sep{width:1px;height:18px;background:var(--map-bdr);flex:none}
 .map-top-zoom{font-variant-numeric:tabular-nums;min-width:52px;background:transparent!important;border-color:var(--map-bdr)!important;color:var(--map-mut)!important;font-weight:700!important}
 .map-top-zoom:hover{color:var(--map-txt)!important;background:var(--map-hover)!important}

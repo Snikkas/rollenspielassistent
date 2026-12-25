@@ -1184,10 +1184,15 @@ function renderCampaignDrawerHtml(activeCamp, campCharList, campGmUsers, availCa
   <aside class="st-drawer" role="dialog" aria-modal="true" aria-label="Kampagne verwalten">
     <div class="st-drawer-hdr">
       <div class="min-w-0 flex-1">
-        <div class="text-[10px] font-bold uppercase tracking-wider t-mut">Kampagne verwalten</div>
+        <div class="text-[10px] font-bold uppercase tracking-wider t-mut flex flex-wrap items-center gap-1.5">
+          <span>Kampagne verwalten</span>
+          ${CLOUD.isAdmin
+            ? `<span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Voller Admin-Zugriff auf Name, Farben, SL, Spieler &amp; Archiv">${icon('crown','w-2.5 h-2.5')}<span>Admin</span></span>`
+            : `<span class="st-badge-gm !py-0 !px-1.5 !text-[9px]" data-tip="Spielleiter-Zugriff auf Bild und freigeschaltete Spieler">${icon('shield','w-2.5 h-2.5')}<span>SL</span></span>`}
+        </div>
         <div class="text-sm font-bold truncate">${esc(activeCamp.name||'Ohne Kampagne / Allgemein')}</div>
       </div>
-      <button type="button" data-action="close-camp-drawer" class="sb-icon-btn" aria-label="Verwaltung schließen">${icon('close','w-4 h-4')}</button>
+      <button type="button" data-action="close-camp-drawer" class="sb-icon-btn" aria-label="Verwaltung schließen" data-tip="Verwaltung schließen">${icon('close','w-4 h-4')}</button>
     </div>
     <div class="st-drawer-body">
       <div class="st-drawer-sec">
@@ -1225,12 +1230,15 @@ function renderCampaignDrawerHtml(activeCamp, campCharList, campGmUsers, availCa
               ?campGmUsers.map(u=>`<span class="st-chip is-npc max-w-full min-w-0"><span class="truncate">${esc(u)}</span>${CLOUD.isAdmin?`<button type="button" data-action="camp-rm-gm" data-user="${esc(u)}" aria-label="Spielleiter ${esc(u)} entfernen" class="ml-0.5 cursor-pointer hover:text-[var(--st-danger)]">${icon('close','w-3 h-3')}</button>`:''}</span>`).join('')
               :'<span class="text-xs t-mut">Kein Haupt-Spielleiter zugewiesen.</span>'}
           </div>
-          ${CLOUD.isAdmin?`<div class="flex items-center gap-1.5 pt-1">
-            <select id="selCampAddGM" class="inp flex-1 min-w-0 py-1.5 px-2 text-xs">
-              <option value="">Spielleiter wählen...</option>
-              ${availCampGMs.map(u=>`<option value="${esc(u)}">${esc(u)}</option>`).join('')}
-            </select>
-            <button type="button" data-action="camp-add-gm-btn" class="btn py-1.5 px-2.5 text-xs shrink-0">${icon('plus','w-3.5 h-3.5')}<span>Zuweisen</span></button>
+          ${CLOUD.isAdmin?`<div class="st-admin-callout p-2 space-y-1.5" data-tip="Nur Admin darf globale Spielleiter einer Kampagne zuweisen">
+            <div class="flex items-center justify-between gap-2"><span class="text-[10px] font-bold st-txt-warn">Spielleiter zuweisen</span><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]">Nur Admin</span></div>
+            <div class="flex items-center gap-1.5">
+              <select id="selCampAddGM" class="inp flex-1 min-w-0 py-1.5 px-2 text-xs">
+                <option value="">Spielleiter wählen...</option>
+                ${availCampGMs.map(u=>`<option value="${esc(u)}">${esc(u)}</option>`).join('')}
+              </select>
+              <button type="button" data-action="camp-add-gm-btn" class="btn py-1.5 px-2.5 text-xs shrink-0">${icon('plus','w-3.5 h-3.5')}<span>Zuweisen</span></button>
+            </div>
           </div>`:''}
         </div>
 
@@ -1260,11 +1268,11 @@ function renderCampaignDrawerHtml(activeCamp, campCharList, campGmUsers, availCa
       </div>`}
 
       ${CLOUD.isAdmin?`
-        <div class="st-drawer-sec">
-          <div class="st-drawer-sec-title">Kampagnen &amp; Archiv</div>
+        <div class="st-drawer-sec st-admin-callout p-2.5" data-tip="Nur für Admin sichtbar">
+          <div class="flex items-center justify-between gap-2"><span class="st-drawer-sec-title">Kampagnen &amp; Archiv</span><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]">Nur Admin</span></div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" data-action="camp-new-open" class="btn btn-ok py-1.5 px-2.5 text-xs">${icon('plus','w-3.5 h-3.5')}<span>Neue Kampagne</span></button>
-            ${archCnt>0?`<a href="?lobby=1&amp;modal=admin" data-action="open-admin-panel" class="btn py-1.5 px-2.5 text-xs tabular">${icon('archive','w-3.5 h-3.5')}<span>Archiv (${archCnt})</span></a>`:''}
+            <button type="button" data-action="camp-new-open" data-tip="Neue Kampagne anlegen (Nur Admin)" class="btn btn-ok py-1.5 px-2.5 text-xs">${icon('plus','w-3.5 h-3.5')}<span>Neue Kampagne</span></button>
+            ${archCnt>0?`<a href="?lobby=1&amp;modal=admin" data-action="open-admin-panel" data-tip="Archivierte Kampagnen in der Admin-Verwaltung öffnen" class="btn py-1.5 px-2.5 text-xs tabular">${icon('archive','w-3.5 h-3.5')}<span>Archiv (${archCnt})</span></a>`:''}
           </div>
           ${CLOUD.campAction==='new'?`<div class="flex flex-wrap items-center gap-1.5 pt-1">
             <input id="inpCampaignName" type="text" placeholder="Name der neuen Kampagne…" class="inp flex-1 min-w-[140px] py-1.5 px-2.5 text-xs font-semibold"/>
@@ -1512,7 +1520,9 @@ export function tplLobbyScreen(){
               <span class="text-xs font-bold truncate">${esc(activePubPage.charName)}</span>
               ${activePubPage.owner?renderUserNamePill(activePubPage.owner,{cls:`st-chip ${activePubPage.isMyChar?'is-ok':''}`}):'<span class="st-chip">Frei</span>'}
               <span class="st-chip is-acc">${esc(activePubPage.pageTitle)}</span>
-              <a href="?char=${encodeURIComponent(activePubPage.charId)}" data-action="cloud-load-char" data-id="${esc(activePubPage.charId)}" class="btn btn-ghost py-0.5 px-2 text-[11px]">${icon('externalLink','w-3 h-3')}<span>Bogen</span></a>
+              ${canManageChar(activePubPage.charId)
+                ? `<a href="?char=${encodeURIComponent(activePubPage.charId)}" data-action="cloud-load-char" data-id="${esc(activePubPage.charId)}" data-tip="Charakterbogen zum Bearbeiten öffnen" class="btn btn-ghost py-0.5 px-2 text-[11px]">${icon('externalLink','w-3 h-3')}<span>Bogen</span></a>`
+                : `<a href="?char=${encodeURIComponent(activePubPage.charId)}&amp;view=1" data-action="cloud-view-char" data-id="${esc(activePubPage.charId)}" data-tip="Fremden Charakterbogen schreibgeschützt ansehen" class="btn btn-ghost py-0.5 px-2 text-[11px]">${icon('eye','w-3 h-3')}<span>Ansicht</span></a>`}
             </div>
             <span class="text-[11px] t-mut tabular shrink-0" data-lobby-notets="1">${esc(activePubPage.updatedAt)}</span>
           `}
@@ -1549,7 +1559,7 @@ export function tplLobbyScreen(){
             <div class="flex flex-wrap items-center gap-1.5 pt-1">
               <a href="?sheet=1" data-action="open-local-sheet" class="btn py-1.5 px-2.5 text-xs">${icon('wrench','w-3.5 h-3.5')}<span>Lokaler Bogen</span></a>
               <a href="${esc(lobbyUrl)}" data-action="copy-share-link" data-url="${esc(lobbyUrl)}" class="btn btn-ghost py-1.5 px-2.5 text-xs">${icon('link','w-3.5 h-3.5')}<span>Lobby-Link</span></a>
-              <a href="?lobby=1&amp;modal=admin" data-action="open-admin-panel" class="btn btn-ghost py-1.5 px-2.5 text-xs">${icon('admin','w-3.5 h-3.5')}<span>${CLOUD.isAdmin?'Admin aktiv':'Admin'}</span></a>
+              <a href="?lobby=1&amp;modal=admin" data-action="open-admin-panel" data-tip="${CLOUD.isAdmin?'Admin-Modus aktiv – Verwaltung öffnen':'Admin-PIN eingeben &amp; Verwaltung öffnen'}" class="${CLOUD.isAdmin?'st-badge-admin !py-1.5 !px-2.5 !text-xs':'btn btn-ghost py-1.5 px-2.5 text-xs'}">${icon('admin','w-3.5 h-3.5')}<span>${CLOUD.isAdmin?'Admin aktiv':'Admin'}</span></a>
             </div>
           </div>
           <div class="lg:col-span-7 relative z-30 min-w-0">
@@ -1600,7 +1610,7 @@ export function tplLobbyScreen(){
           <span class="st-camp-pill-cnt">${cCnt}</span>
         </a>`;
       }).join('')}
-      ${CLOUD.isAdmin?`<button type="button" data-action="camp-new-open" class="st-camp-pill !border-dashed" data-tip="Neue Kampagne erstellen">${icon('plus','w-3.5 h-3.5')}<span>Kampagne</span></button>`:''}
+      ${CLOUD.isAdmin?`<button type="button" data-action="camp-new-open" class="st-camp-pill !border-dashed" data-tip="Neue Kampagne erstellen (Nur Admin)">${icon('plus','w-3.5 h-3.5')}<span>Kampagne</span></button>`:''}
     </div>
 
     <!-- Aktiver Kampagnen-Workspace -->

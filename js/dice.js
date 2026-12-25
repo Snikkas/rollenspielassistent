@@ -1681,25 +1681,26 @@ export function renderDice(){
     const sr=(CLOUD.secretRolls||[]).find(x=>x&&x.id===UI.lastSecretRollId);
     if(sr){
       secretBannerHtml=!sr.revealed
-        ?`<div class="subcard p-2 border flex flex-wrap items-center justify-between gap-2" style="border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)">
-          <span class="text-xs font-bold inline-flex items-center gap-1.5">${icon('eyeOff','w-3.5 h-3.5')}<span>Geheimwurf (${esc(sr.originalTs||sr.ts||'')})</span></span>
-          <button type="button" data-action="reveal-secret-roll" data-id="${esc(sr.id)}" class="btn py-1 px-2.5 text-xs font-bold" style="border-color:var(--st-warn-b);background:var(--st-warn);color:#0f172a">${icon('eye','w-3.5 h-3.5')}<span>Im Live-Feed enthüllen</span></button>
+        ?`<div class="subcard st-admin-callout p-2 flex flex-wrap items-center justify-between gap-2" data-tip="Nur für den Admin sichtbar – wird nicht im Live-Feed geteilt">
+          <span class="text-xs font-bold inline-flex flex-wrap items-center gap-1.5" style="color:var(--st-warn)"><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]">${icon('crown','w-2.5 h-2.5')}<span>Admin</span></span>${icon('eyeOff','w-3.5 h-3.5')}<span>Geheimwurf (${esc(sr.originalTs||sr.ts||'')})</span></span>
+          <button type="button" data-action="reveal-secret-roll" data-id="${esc(sr.id)}" data-tip="Diesen Geheimwurf jetzt für alle im Live-Feed sichtbar machen" class="btn py-1 px-2.5 text-xs font-bold" style="border-color:var(--st-warn-b);background:var(--st-warn);color:#0f172a">${icon('eye','w-3.5 h-3.5')}<span>Im Live-Feed enthüllen</span></button>
         </div>`
         :`<div class="subcard py-1.5 px-2.5 border text-xs font-bold flex items-center gap-1.5" style="border-color:var(--st-ok-b);background:var(--st-ok-s);color:var(--st-ok)">${icon('check','w-3.5 h-3.5')}<span>Geheimwurf enthüllt (${esc(sr.revealedAt||'')})</span></div>`;
     }
   }
   const secretListArr=CLOUD.isAdmin?(CLOUD.secretRolls||[]):[];
-  const secretListHtml=secretListArr.length?`<div class="subcard py-2 px-2.5 space-y-2" style="border-color:var(--st-warn-b)">
+  const secretListHtml=secretListArr.length?`<div class="subcard st-admin-callout py-2 px-2.5 space-y-2" data-tip="Nur für den Admin sichtbar – wird nicht im Live-Feed geteilt">
     <div class="flex items-center justify-between gap-2">
-      <button type="button" data-action="toggle-secret-list" class="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer">
+      <button type="button" data-action="toggle-secret-list" class="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer" data-tip="Geheimwurf-Protokoll ein- oder ausklappen (Nur Admin)">
         ${icon(UI.secretRollsCollapsed?'chevronRight':'chevronDown','w-3.5 h-3.5')}
+        <span class="st-badge-admin !py-0 !px-1.5 !text-[9px] shrink-0">${icon('crown','w-2.5 h-2.5')}<span>Admin</span></span>
         <span class="text-xs font-bold truncate inline-flex items-center gap-1.5" style="color:var(--st-warn)">${icon('eyeOff','w-3.5 h-3.5')}<span>Geheimwürfe (${secretListArr.length})</span></span>
       </button>
-      <button type="button" data-action="clear-secret-rolls" class="text-[10px] font-semibold t-mut hover:text-[var(--st-danger)] cursor-pointer shrink-0">Leeren</button>
+      <button type="button" data-action="clear-secret-rolls" data-tip="Alle gespeicherten Geheimwürfe löschen" class="text-[10px] font-semibold t-mut hover:text-[var(--st-danger)] cursor-pointer shrink-0">Leeren</button>
     </div>
     ${!UI.secretRollsCollapsed?`<div data-scroll-key="diceSecretLog" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">${secretListArr.map(r=>`<div class="p-1.5 px-2 rounded-md space-y-0.5 border min-w-0" style="${r.revealed?'border-color:var(--st-ok-b);background:var(--st-ok-s)':'border-color:var(--st-warn-b);background:var(--st-subtle)'}">
       <div class="flex items-center justify-between gap-2 min-w-0"><span class="text-[11px] font-bold truncate text-acc">${esc(r.label||'Freie Probe')}</span><span class="text-[10px] t-mut tabular shrink-0">${esc(r.originalTs||r.ts||'')}</span></div>
-      <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0"><span class="text-[11px] font-semibold tabular break-words min-w-0">${esc(formatSecretRollSummary(r))}</span>${!r.revealed?`<button type="button" data-action="reveal-secret-roll" data-id="${esc(r.id)}" class="btn py-0.5 px-2 text-[10px] font-bold shrink-0" style="border-color:var(--st-warn-b);background:var(--st-warn);color:#0f172a">${icon('eye','w-3 h-3')}<span>Enthüllen</span></button>`:`<span class="st-chip is-ok !py-0 !px-1.5 !text-[10px] shrink-0">${icon('check','w-2.5 h-2.5')}<span>Enthüllt</span></span>`}</div>
+      <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0"><span class="text-[11px] font-semibold tabular break-words min-w-0">${esc(formatSecretRollSummary(r))}</span>${!r.revealed?`<button type="button" data-action="reveal-secret-roll" data-id="${esc(r.id)}" data-tip="Im Live-Feed für alle Spieler enthüllen" class="btn py-0.5 px-2 text-[10px] font-bold shrink-0" style="border-color:var(--st-warn-b);background:var(--st-warn);color:#0f172a">${icon('eye','w-3 h-3')}<span>Enthüllen</span></button>`:`<span class="st-chip is-ok !py-0 !px-1.5 !text-[10px] shrink-0">${icon('check','w-2.5 h-2.5')}<span>Enthüllt</span></span>`}</div>
     </div>`).join('')}</div>`:''}
   </div>`:'';
 
@@ -2635,7 +2636,7 @@ export function renderDice(){
     ?(secAct?`${icon('eyeOff','w-4 h-4')}<span>Gegen ${multiCnt} ${multiCnt===1?'Ziel':'Ziele'}!</span>`:`${icon('dice','w-4 h-4')}<span>Gegen ${multiCnt} ${multiCnt===1?'Ziel':'Ziele'}!</span>`)
     :`${icon(secAct?'eyeOff':'dice','w-4 h-4')}<span>${D.cnt===1?(secAct?'Geheim würfeln':'Würfeln'):D.cnt+(secAct?'× Geheim':'× Würfeln')}</span>`;
   const adminSecretHdrBtn=CLOUD.isAdmin
-    ?`<button type="button" data-action="toggle-dice-secret" aria-label="${secAct?'Geheimwurf deaktivieren':'Geheimwurf aktivieren'}" data-tip="${secAct?'Geheimwurf aktiv – geht nicht in den Live-Feed (klicken für Öffentlich)':'Öffentlicher Live-Feed (klicken für geheimen Admin-Wurf)'}" class="st-win-btn${secAct?' is-active':''}" style="${secAct?'color:var(--st-warn);background:var(--st-warn-s);border-color:var(--st-warn-b)':''}">${icon(secAct?'eyeOff':'eye','w-3.5 h-3.5')}</button>`
+    ?`<button type="button" data-action="toggle-dice-secret" aria-label="${secAct?'Geheimwurf deaktivieren':'Geheimwurf aktivieren'}" data-tip="${secAct?'Geheimwurf aktiv (Nur Admin) – geht nicht in den Live-Feed (klicken für Öffentlich)':'Öffentlicher Live-Feed (Nur Admin – klicken für Geheimwurf)'}" class="st-win-btn${secAct?' is-active':''}" style="${secAct?'color:var(--st-warn);background:var(--st-warn-s);border-color:var(--st-warn-b)':''}">${icon(secAct?'eyeOff':'eye','w-3.5 h-3.5')}</button>`
     :'';
   const cCnt=Math.max(1,Math.min(100,toInt(D.customCnt,1))), cSides=Math.max(1,Math.min(1000,toInt(D.customSides,20))), cForm=`${cCnt}W${cSides}`;
 

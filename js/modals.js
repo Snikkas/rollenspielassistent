@@ -1574,7 +1574,7 @@ export function renderAdminPanelModalHtml(){
   const secAct=isSecretRollActive();
   const secRollCnt=Array.isArray(CLOUD.secretRolls)?CLOUD.secretRolls.length:0;
 
-  const titleHtml=isAdm?'Admin-Verwaltung':'Admin-Anmeldung';
+  const titleHtml=`${isAdm?'Admin-Verwaltung':'Admin-Anmeldung'} <span class="st-badge-admin ml-1.5 align-middle" data-tip="Nur mit Admin-Master-PIN zugänglich">${icon('crown','w-3 h-3')}<span>${isAdm?'Nur Admin':'Admin-Zugang'}</span></span>`;
   const subHtml=isAdm
     ?'Zentrale Steuerung für Kampagnen-Archiv, Accounts, Spielleiter, Papierkorb, Icons, Feedback &amp; Sicherheit'
     :(hasHash?'Master-PIN eingeben, um die Admin-Verwaltung freizuschalten':'Ersteinrichtung: Neue Admin-Master-PIN für das Backend festlegen');
@@ -1605,11 +1605,12 @@ export function renderAdminPanelModalHtml(){
     </div>`;
     footHtml=`<button type="button" data-action="close-modal" class="btn px-5">Schließen</button>`;
   }else{
-    const campMgmtSectionHtml=`<div class="subcard p-3.5 space-y-3 border ${archivedCamps.length?'border-amber-400/50 bg-amber-500/5':''}">
+    const campMgmtSectionHtml=`<div class="subcard st-admin-callout p-3.5 space-y-3 border ${archivedCamps.length?'border-amber-400/50 bg-amber-500/5':''}">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
         <div class="min-w-0">
           <div class="text-xs sm:text-sm font-black st-txt-warn flex flex-wrap items-center gap-1.5">
             <span>🗺️ Kampagnen-Verwaltung (Aktiv &amp; Archiv)</span>
+            <span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Nur für Admin sichtbar">Nur Admin</span>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-black tabular bg-acc-soft text-acc border bdr-acc">${activeCustomCamps.length} aktiv</span>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-black tabular ${archivedCamps.length?'bg-amber-500/25 st-txt-warn border border-amber-400/50':'bg-[var(--st-subtle)] t-mut border bdr-line'}">📦 ${archivedCamps.length} archiviert</span>
           </div>
@@ -1671,11 +1672,12 @@ export function renderAdminPanelModalHtml(){
       </div>
     </div>`;
 
-    const trashSectionHtml=`<div class="subcard p-3.5 space-y-3 border ${trashedList.length?'border-rose-400/45 bg-rose-500/5':''}">
+    const trashSectionHtml=`<div class="subcard st-admin-callout p-3.5 space-y-3 border ${trashedList.length?'border-rose-400/45 bg-rose-500/5':''}">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
         <div class="min-w-0">
-          <div class="text-xs sm:text-sm font-black st-txt-danger flex items-center gap-1.5">
+          <div class="text-xs sm:text-sm font-black st-txt-danger flex flex-wrap items-center gap-1.5">
             <span>🗑️ Papierkorb (Gelöschte Charakterbögen)</span>
+            <span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Nur für Admin einsehbar">Nur Admin</span>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-black tabular ${trashedList.length?'bg-rose-500/25 st-txt-danger border border-rose-400/50':'bg-[var(--st-subtle)] t-mut border bdr-line'}">${trashedList.length}</span>
           </div>
           <div class="text-[11px] t-mut">Gelöschte Helden, NPCs &amp; Vorlagen landen zuerst hier und können wiederhergestellt oder endgültig entfernt werden.</div>
@@ -1684,7 +1686,7 @@ export function renderAdminPanelModalHtml(){
           <button type="button" data-action="admin-refresh-trash" ${CLOUD.trashedLoading?'disabled':''} data-tip="Papierkorb vom Server neu laden" class="btn py-1 px-2 text-xs font-extrabold ${CLOUD.trashedLoading?'animate-spin':''}">🔄</button>
           ${trashedList.length?(CLOUD.confirmEmptyTrash
             ?`<span class="inline-flex items-center gap-1"><button type="button" data-action="admin-confirm-empty-trash" class="btn bg-rose-600 text-white border-rose-500 py-1 px-2.5 text-[11px] font-black">Alle ${trashedList.length} endgültig löschen? (2/2)</button><button type="button" data-action="admin-cancel-empty-trash" class="btn py-1 px-2 text-xs">✕</button></span>`
-            :`<button type="button" data-action="admin-ask-empty-trash" class="btn btn-err py-1 px-2.5 text-[11px] font-extrabold">🔥 Papierkorb leeren</button>`):''}
+            :`<button type="button" data-action="admin-ask-empty-trash" data-tip="Alle Einträge im Papierkorb unwiderruflich löschen" class="btn btn-err py-1 px-2.5 text-[11px] font-extrabold">🔥 Papierkorb leeren</button>`):''}
         </div>
       </div>
       ${CLOUD.trashedError?`<div class="text-[11px] st-txt-danger font-bold bg-rose-500/10 rounded-lg p-2 border border-rose-500/35">⚠️ ${esc(CLOUD.trashedError)}</div>`:''}
@@ -1725,13 +1727,13 @@ export function renderAdminPanelModalHtml(){
 
     bodyHtml=`<div class="space-y-4">
       <!-- 1. Status & Sitzung -->
-      <div class="subcard p-3.5 border-2 border-amber-400/50 bg-amber-500/10 space-y-2.5">
+      <div class="subcard st-admin-callout p-3.5 border-2 border-amber-400/50 bg-amber-500/10 space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <span class="px-2.5 py-0.5 rounded-lg text-xs font-black bg-amber-500/25 st-txt-warn border border-amber-400/60">👑 ADMIN-MODUS AKTIV</span>
+            <span class="st-badge-admin" data-tip="Erweiterte Verwaltungs- und Zugriffsrechte aktiv">${icon('crown','w-3 h-3')}<span>ADMIN-MODUS AKTIV</span></span>
             <span class="text-[11px] t-mut">${hasHash?'Master-PIN im Backend hinterlegt':'Keine Master-PIN gesetzt'}</span>
           </div>
-          <button type="button" data-action="admin-logout" class="btn btn-err py-1 px-3 text-xs font-extrabold">🔒 Admin sperren</button>
+          <button type="button" data-action="admin-logout" data-tip="Admin-Sitzung sofort sperren und zur Spieler-Ansicht zurückkehren" class="btn btn-err py-1 px-3 text-xs font-extrabold">🔒 Admin sperren</button>
         </div>
         <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
           <span class="pill cursor-default py-0.5 px-2 tabular">👥 ${regUsers.length} ${regUsers.length===1?'Account':'Accounts'}</span>
@@ -1804,15 +1806,15 @@ export function renderAdminPanelModalHtml(){
             </div>
             <p class="text-[11px] t-mut leading-snug">Admin-Würfe privat speichern statt im Live-Feed zu posten (${secRollCnt} gespeicherte ${secRollCnt===1?'Geheimwurf':'Geheimwürfe'}).</p>
           </div>
-          <button type="button" data-action="toggle-dice-secret" class="btn w-full py-1.5 px-3 text-xs font-black ${secAct?'bg-amber-500 text-slate-950 border-amber-300':'bdr-acc bg-acc-soft text-acc'}">${secAct?'🕵️ Geheimwurf: AN (auf Öffentlich schalten)':'👁️ Öffentlich (auf Geheimwurf schalten)'}</button>
+          <button type="button" data-action="toggle-dice-secret" data-tip="Nur Admin: Aktiviert oder deaktiviert geheime Würfe außerhalb des Live-Feeds" class="btn w-full py-1.5 px-3 text-xs font-black ${secAct?'bg-amber-500 text-slate-950 border-amber-300':'bdr-acc bg-acc-soft text-acc'}">${secAct?'🕵️ Geheimwurf: AN (auf Öffentlich schalten)':'👁️ Öffentlich (auf Geheimwurf schalten)'}</button>
         </div>
       </div>
 
       <!-- 3. Benutzerverwaltung & Globale Spielleiter -->
-      <div class="subcard p-3.5 space-y-3">
+      <div class="subcard st-admin-callout p-3.5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
           <div>
-            <div class="text-xs sm:text-sm font-black st-txt-warn">👥 Benutzerverwaltung &amp; Globale Spielleiter</div>
+            <div class="text-xs sm:text-sm font-black st-txt-warn flex flex-wrap items-center gap-1.5"><span>👥 Benutzerverwaltung &amp; Globale Spielleiter</span><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Nur für Admin einsehbar und bearbeitbar">Nur Admin</span></div>
             <div class="text-[11px] t-mut">Profile einsehen, Spielleiter-Status vergeben, Passwörter auf <code class="font-mono">1234</code> zurücksetzen oder Accounts entfernen.</div>
           </div>
           <span class="pill cursor-default text-[11px] py-0.5 px-2.5 tabular">${regUsers.length} Accounts</span>
@@ -1841,15 +1843,15 @@ export function renderAdminPanelModalHtml(){
       </div>
 
       <!-- 4. Admin-Master-PIN ändern -->
-      <div class="subcard p-3.5 space-y-2.5">
-        <div class="text-xs sm:text-sm font-extrabold st-txt-warn">🔑 Admin-Master-PIN ändern</div>
+      <div class="subcard st-admin-callout p-3.5 space-y-2.5">
+        <div class="text-xs sm:text-sm font-extrabold st-txt-warn flex flex-wrap items-center gap-1.5"><span>🔑 Admin-Master-PIN ändern</span><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Ändert den globalen Admin-Zugang">Nur Admin</span></div>
         <form id="formAdminChangePin" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
           <input id="inpNewAdminPin" type="password" autocomplete="new-password" placeholder="Neue Master-PIN eingeben..." class="inp flex-1 min-w-0 py-2 px-3 text-xs sm:text-sm font-bold"/>
-          <button type="submit" class="btn py-2 px-4 text-xs font-extrabold border-amber-400/60 bg-amber-500/15 st-txt-warn shrink-0">Master-PIN ändern</button>
+          <button type="submit" data-tip="Neue Master-PIN verschlüsselt im Backend speichern" class="btn py-2 px-4 text-xs font-extrabold border-amber-400/60 bg-amber-500/15 st-txt-warn shrink-0">Master-PIN ändern</button>
         </form>
       </div>
     </div>`;
-    footHtml=`<button type="button" data-action="admin-logout" class="btn btn-err mr-auto">🔒 Admin sperren</button><button type="button" data-action="close-modal" class="btn btn-pri px-5">Schließen</button>`;
+    footHtml=`<button type="button" data-action="admin-logout" data-tip="Admin-Sitzung sofort sperren" class="btn btn-err mr-auto">🔒 Admin sperren</button><button type="button" data-action="close-modal" class="btn btn-pri px-5">Schließen</button>`;
   }
 
   const swipeStripHtml=mob?'<div class="admin-swipe-strip" aria-hidden="true"><div class="ctx-sheet-handle" style="margin:0 auto"></div></div>':'';
@@ -2221,11 +2223,11 @@ export function renderModalBody(m,fromRenderAll=false){
           <div class="sm:col-span-5"><input id="inpProfileNewPass2" type="password" autocomplete="new-password" placeholder="Passwort wiederholen..." class="inp w-full text-xs font-bold py-2"/></div>
           <div class="sm:col-span-2"><button type="button" data-action="profile-save-pw" class="btn btn-ok w-full py-2 text-xs font-extrabold">💾 Speichern</button></div>
         </div>
-      </div>`:(CLOUD.isAdmin===true?`<div class="subcard p-3.5 space-y-2.5 border border-amber-400/45 bg-amber-500/10">
-        <div class="text-xs sm:text-sm font-extrabold st-txt-warn">👑 Admin-Aktionen für „${esc(targetKey)}“</div>
+      </div>`:(CLOUD.isAdmin===true?`<div class="subcard st-admin-callout p-3.5 space-y-2.5">
+        <div class="text-xs sm:text-sm font-extrabold st-txt-warn flex flex-wrap items-center gap-1.5"><span>Admin-Aktionen für „${esc(targetKey)}“</span><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Nur für Admin sichtbar">Nur Admin</span></div>
         <div class="flex flex-wrap items-center gap-2">
-          <button type="button" data-action="admin-toggle-gm" data-user="${esc(targetKey)}" class="btn py-1.5 px-3 text-xs font-extrabold ${isGm?'border-purple-400/70 bg-purple-500/25 st-txt-mlp':'bdr-line'}">${isGm?'🎲 Spielleiter entfernen':'🎲 Zum Spielleiter ernennen'}</button>
-          <button type="button" data-action="admin-reset-user-pw" data-user="${esc(targetKey)}" class="btn py-1.5 px-3 text-xs font-extrabold border-amber-400/60 bg-amber-500/15 st-txt-warn">🔑 Passwort auf 1234 zurücksetzen</button>
+          <button type="button" data-action="admin-toggle-gm" data-user="${esc(targetKey)}" data-tip="Globalen Spielleiter-Status für diesen Account umschalten (Nur Admin)" class="btn py-1.5 px-3 text-xs font-extrabold ${isGm?'border-purple-400/70 bg-purple-500/25 st-txt-mlp':'bdr-line'}">${isGm?'Spielleiter entfernen':'Zum Spielleiter ernennen'}</button>
+          <button type="button" data-action="admin-reset-user-pw" data-user="${esc(targetKey)}" data-tip="Passwort dieses Accounts auf 1234 zurücksetzen (Nur Admin)" class="btn py-1.5 px-3 text-xs font-extrabold border-amber-400/60 bg-amber-500/15 st-txt-warn">Passwort auf 1234 zurücksetzen</button>
         </div>
       </div>`:'');
     m.innerHTML=modalShell(`Benutzerprofil: ${esc(targetKey)}`,isSelf?'Dein persönlicher Account – Name, Passwort &amp; User-ID':'Admin-Profilansicht &amp; Account-Verwaltung',
@@ -2240,8 +2242,8 @@ export function renderModalBody(m,fromRenderAll=false){
           <div class="min-w-0 flex-1 space-y-2">
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-lg sm:text-xl font-black tracking-tight break-all">${esc(targetKey)}</span>
-              ${isGm?`<span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-purple-500/25 st-txt-mlp border border-purple-400/50">🎲 Spielleiter</span>`:''}
-              ${isTargetAdmin?`<span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-amber-500/25 st-txt-warn border border-amber-400/50">👑 Admin</span>`:(!isSelf&&CLOUD.isAdmin===true?`<span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-amber-500/20 st-txt-warn border border-amber-400/45">👑 Admin-Ansicht</span>`:'')}
+              ${isGm?`<span class="st-badge-gm" data-tip="Globaler Spielleiter">${icon('shield','w-3 h-3')}<span>Spielleiter</span></span>`:''}
+              ${isTargetAdmin?`<span class="st-badge-admin" data-tip="Nur für Admin sichtbar">${icon('crown','w-3 h-3')}<span>Admin</span></span>`:(!isSelf&&CLOUD.isAdmin===true?`<span class="st-badge-admin" data-tip="Nur für Admin sichtbar">${icon('crown','w-3 h-3')}<span>Admin-Ansicht</span></span>`:'')}
             </div>
             <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span class="pill cursor-default py-0.5 px-2.5 tabular" data-tip="${esc(ownCharTip)}">${ownCharCnt} eigene ${ownCharCnt===1?'Charakter':'Charaktere'}</span>
@@ -2738,8 +2740,8 @@ export function renderModalBody(m,fromRenderAll=false){
       <button type="button" data-action="settings-toggle-form-own-theme" data-id="${esc(actFormObj.id)}" data-on="${isFormOwnTheme?'0':'1'}" class="btn py-1 px-2.5 text-xs font-bold shrink-0 ${isFormOwnTheme?'':'bdr-acc bg-acc-soft text-acc'}">${isFormOwnTheme?'↺ Grundform-Design erben':'🎨 Eigenes Design aktivieren'}</button>
     </div>`:'';
     m.innerHTML=modalShell('Optionen, Datei &amp; Design','Kompletter Export &amp; Import inkl. eigenen Farbpaletten, Listen, Box-Größen &amp; Bildern.',
-      `${canManageIconsOrMarkers()?`<div class="subcard p-2.5 border-amber-400/50 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2">
-      <div class="text-xs font-extrabold st-txt-warn">${CLOUD.isAdmin?'👑 Admin- &amp; Spielleiter-Verwaltung (Server)':'🎲 Spielleiter-Verwaltung (Server)'}</div>
+      `${canManageIconsOrMarkers()?`<div class="subcard ${CLOUD.isAdmin?'st-admin-callout':'st-gm-callout'} p-2.5 flex flex-wrap items-center justify-between gap-2" data-tip="Serverweite Änderungen an Status-Icons und Karten-Markierungen gelten für alle Nutzer">
+      <div class="text-xs font-extrabold ${CLOUD.isAdmin?'st-txt-warn':'st-txt-mlp'} flex flex-wrap items-center gap-1.5">${CLOUD.isAdmin?`<span class="st-badge-admin !py-0 !px-1.5 !text-[9px]">${icon('crown','w-2.5 h-2.5')}<span>Nur Admin</span></span><span>Admin- &amp; Spielleiter-Verwaltung (Server)</span>`:`<span class="st-badge-gm !py-0 !px-1.5 !text-[9px]">${icon('shield','w-2.5 h-2.5')}<span>Nur SL</span></span><span>Spielleiter-Verwaltung (Server)</span>`}</div>
       <div class="flex flex-wrap items-center gap-1.5">
         <button type="button" data-action="open-admin-icons" data-tip="Globale Icons für Standard- &amp; erweiterte Statuseffekte (Unruhe, Nass, Schock) zentral verwalten" class="btn py-1 px-3 text-xs font-extrabold border-amber-400/60 bg-amber-500/20 st-txt-warn">🎨 Status-Icons</button>
         <button type="button" data-action="open-token-markers" data-tip="Markierungs-Symbole für Spieler-Tokens auf der Kampagnenkarte importieren, per Drag &amp; Drop sortieren und löschen" class="btn py-1 px-3 text-xs font-extrabold border-sky-400/60 bg-sky-500/20 st-txt-info">🏷️ Karten-Markierungen (${(TOKEN_MARKERS?.items||[]).length})</button>
@@ -2824,7 +2826,7 @@ export function renderModalBody(m,fromRenderAll=false){
         <button type="button" data-action="pwlib-tab" data-tab="packs" class="st-modal-tab ${curTab==='packs'?'is-active':''}">${icon('package','w-3.5 h-3.5')}<span>Kräfte &amp; Pakete</span> <span class="opacity-75 tabular">${otherCnt}</span></button>
         <button type="button" data-action="pwlib-tab" data-tab="generic" class="st-modal-tab ${curTab==='generic'?'is-active':''}">${icon('puzzle','w-3.5 h-3.5')}<span>Generisch</span> <span class="opacity-75 tabular">${genCnt}</span></button>
         <button type="button" data-action="pwlib-tab" data-tab="local" class="st-modal-tab ${curTab==='local'?'is-active':''}">${icon('folder','w-3.5 h-3.5')}<span>Lokal</span></button>
-        ${CLOUD.isAdmin?`<button type="button" data-action="pwlib-tab" data-tab="admin" class="st-modal-tab is-admin ${curTab==='admin'?'is-active':''}">${icon('crown','w-3.5 h-3.5')}<span>Admin</span></button>`:''}
+        ${CLOUD.isAdmin?`<button type="button" data-action="pwlib-tab" data-tab="admin" data-tip="Nur für Admin sichtbar – Globale Kräfte-Bibliothek bearbeiten" class="st-modal-tab is-admin ${curTab==='admin'?'is-active':''}">${icon('crown','w-3.5 h-3.5')}<span>Admin</span></button>`:''}
       </div>
       <button type="button" data-action="pwlib-reload" ${PWLIB.loading?'disabled':''} aria-label="Bibliothek neu laden" data-tip="${PWLIB.lastLoadedTs?`Stand: ${esc(PWLIB.lastLoadedTs)}`:'Bibliothek neu laden'}" class="btn py-1 px-2.5 text-xs shrink-0 inline-flex items-center justify-center">${icon('refresh','w-3.5 h-3.5')}</button>
     </div>`;
@@ -2980,14 +2982,18 @@ export function renderModalBody(m,fromRenderAll=false){
       const filteredAdminItems=admQ?packItemsList.filter(({it})=>`${it.name||''} ${it.genericGroup||''} ${stripHtml(it.effects||'')}`.toLowerCase().includes(admQ)):packItemsList;
 
       tabBody=`<div class="space-y-3.5 min-w-0">
-        <div class="subcard p-3 space-y-3 border bdr-acc/60">
+        <div class="st-admin-callout p-2.5 flex flex-wrap items-center gap-2 text-xs" data-tip="Nur für Admin sichtbar">
+          <span class="st-badge-admin !py-0 !px-1.5 !text-[9px]">${icon('crown','w-2.5 h-2.5')}<span>Admin-Bereich</span></span>
+          <span class="t-mut">Änderungen an Paketen, Kräften und Augmenten gelten serverweit für alle Nutzer.</span>
+        </div>
+        <div class="subcard st-admin-callout p-3 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm font-extrabold st-txt-warn">👑 Bibliotheks-Editor (Nur Admin)</h3>
+              <h3 class="text-sm font-extrabold st-txt-warn flex flex-wrap items-center gap-1.5"><span>Bibliotheks-Editor</span><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]">Nur Admin</span></h3>
               <p class="text-[11px] t-mut">Erstelle, bearbeite oder entferne Kräfte, Augmente, Generische Augmente &amp; Pakete direkt in der Cloud-Bibliothek.</p>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
-              <button type="button" data-action="pwlib-admin-toggle-newpack" class="btn py-1 px-2.5 text-xs font-bold ${PWLIB.adminNewPackOpen?'btn-pri':''}">+ Neues Paket</button>
+              <button type="button" data-action="pwlib-admin-toggle-newpack" data-tip="Neues Kräfte-Paket in der globalen Bibliothek anlegen (Nur Admin)" class="btn py-1 px-2.5 text-xs font-bold ${PWLIB.adminNewPackOpen?'btn-pri':''}">+ Neues Paket</button>
               <button type="button" data-action="pwlib-download-full-repo-json" data-tip="Exportiert alle aktuellen Repo- &amp; Cloud-Pakete als fertige data/powers-library.json für GitHub" class="btn btn-ok py-1 px-2.5 text-xs font-bold">📥 powers-library.json</button>
             </div>
           </div>

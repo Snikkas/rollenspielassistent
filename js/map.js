@@ -1278,17 +1278,27 @@ function headerHtml() {
       ${deckBtn}
     </div>`;
   }
+  const roleBadge = CLOUD.isAdmin
+    ? `<span class="map-role-badge is-admin" title="Admin-Modus aktiv – voller Zugriff auf alle Karten, GM-Ebene, Fog of War und SL-Notizen">${stIcon('crown', 'w-3 h-3')}<span>Admin</span></span>`
+    : `<span class="map-role-badge is-gm" title="Spielleiter-Modus – Zugriff auf GM-Ebene, Fog of War, Galerie und SL-Notizen">${stIcon('shield', 'w-3 h-3')}<span>SL</span></span>`;
   return `<div class="map-top-left">
     <a class="btn map-top-back" href="?lobby=1">${stIcon('chevronLeft', 'w-3.5 h-3.5')}<span>Lobby</span></a>
     <span class="map-top-sep" aria-hidden="true"></span>
     <select id="mapCamp" class="inp" aria-label="Kampagne">${campOpts}</select>
+    ${roleBadge}
     <strong class="map-now">${esc(name)}</strong>
   </div>
   <div class="map-top-right">${zoomBtn}${deckBtn}</div>`;
 }
 function layersHtml() {
   if (!canControl()) return '';
-  const lBtn = (id, label, icoName) => `<button type="button" class="map-layer-btn ${M.layer === id ? 'on' : ''}" data-map="layer" data-layer="${id}" aria-pressed="${M.layer === id ? 'true' : 'false'}" title="Ebene: ${label}">${stIcon(icoName, 'w-4 h-4')}<span>${label}</span></button>`;
+  const layerTips = {
+    play: 'Tokens-Ebene (Für Spieler sichtbar)',
+    gm: 'GM-Ebene (Nur für Spielleitung & Admin sichtbar)',
+    map: 'Karten-Ebene (Hintergrund & Deko, nur SL bearbeitbar)',
+    walls: 'Wände-Ebene (Sichtlinien für dynamischen Fog of War – nur SL)'
+  };
+  const lBtn = (id, label, icoName) => `<button type="button" class="map-layer-btn ${M.layer === id ? 'on' : ''}" data-map="layer" data-layer="${id}" aria-pressed="${M.layer === id ? 'true' : 'false'}" title="${esc(layerTips[id] || ('Ebene: ' + label))}">${stIcon(icoName, 'w-4 h-4')}<span>${label}</span></button>`;
   const wallsBtn = fowModeNow() === 'dynamic' ? lBtn('walls', 'Wände', 'walls') : '';
   return `<div class="map-layers" role="group" aria-label="Ebenen"><span class="map-rail-lbl">LAYERS</span>${lBtn('play', 'Tokens', 'users')}${lBtn('gm', 'GM', 'crown')}${lBtn('map', 'Map', 'map')}${wallsBtn}</div>`;
 }
@@ -1342,7 +1352,7 @@ function shellHtml() {
             ${canControl() ? railToolBtn('image', 'image', 'Bild', 'Bild importieren') : ''}
             <button type="button" class="map-rbtn" data-map="open-dice" aria-label="Würfelassistent" title="Würfelassistent öffnen">${stIcon('dice', 'w-4 h-4')}</button>
             <button type="button" class="map-rbtn" data-map="ini" aria-label="Initiative" title="Initiative öffnen">${stIcon('initiative', 'w-4 h-4')}</button>
-            ${canControl() ? railToolBtn('fow', 'fowMask', 'Fog of War', 'Fog of War (Maske aufdecken/verdecken & Wände)') : ''}
+            ${canControl() ? railToolBtn('fow', 'fowMask', 'Fog of War', 'Fog of War – Sichtbereich aufdecken/verdecken & Wände (Nur SL)') : ''}
           </div>
           ${layersHtml()}
         </div>

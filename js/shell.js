@@ -108,16 +108,17 @@ export function renderSidebar() {
       <div class="sb-sec">
         <div class="sb-sec-hdr">
           <span>Kampagnen</span>
-          ${CLOUD.isAdmin ? `<button type="button" data-action="sidebar-new-campaign" class="sb-icon-btn !w-5 !h-5 !min-w-[20px]" aria-label="Neue Kampagne erstellen" data-tip="Neue Kampagne erstellen">${icon('plus', 'w-3.5 h-3.5')}</button>` : ''}
+          ${CLOUD.isAdmin ? `<button type="button" data-action="sidebar-new-campaign" class="sb-icon-btn !w-5 !h-5 !min-w-[20px]" aria-label="Neue Kampagne erstellen" data-tip="Neue Kampagne erstellen (Nur Admin)">${icon('plus', 'w-3.5 h-3.5')}</button>` : ''}
         </div>
         ${campRowsHtml || `<div class="sb-item-lbl px-2 py-1 text-xs t-mut">Keine Kampagnen</div>`}
       </div>
 
       <div class="sb-sec">
         <div class="sb-sec-hdr"><span>Werkzeuge</span></div>
-        ${isGmOrAdmin ? `<button type="button" data-action="sidebar-open-npc-lib" class="sb-item"${tip('NSC-Bibliothek (Nur SL)')}>
+        ${isGmOrAdmin ? `<button type="button" data-action="sidebar-open-npc-lib" class="sb-item"${tip('NSC-Bibliothek (Nur Spielleitung & Admin)')} title="NSC-Bibliothek (Nur Spielleitung & Admin)">
           ${icon('npc', 'w-4 h-4')}
           <span class="sb-item-lbl">NSC-Bibliothek</span>
+          <span class="sb-item-meta st-badge-gm !py-0 !px-1.5 !text-[9px]" data-tip="Nur für Spielleitung &amp; Admin sichtbar">SL</span>
         </button>` : ''}
         <a href="${esc(mapHref)}" class="sb-item"${tip('Kampagnenkarte öffnen')}>
           ${icon('map', 'w-4 h-4')}
@@ -143,7 +144,11 @@ export function renderSidebar() {
         <span class="sb-user-av">${userAv ? `<img src="${esc(userAv)}" alt=""/>` : icon('user', 'w-4 h-4')}</span>
         <span class="sb-user-meta">
           <span class="sb-user-name">${esc(user)}</span>
-          <span class="sb-user-role">${esc(userRole)}</span>
+          <span class="sb-user-role">${CLOUD.isAdmin
+            ? `<span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Admin-Modus aktiv – erweiterte Verwaltungs- und Zugriffsrechte">${icon('crown', 'w-2.5 h-2.5')}<span>Admin</span></span>`
+            : (isGlobalGM(user)
+              ? `<span class="st-badge-gm !py-0 !px-1.5 !text-[9px]" data-tip="Spielleitung – Zugriff auf Spielleiter-Funktionen und NSC-Bibliothek">${icon('shield', 'w-2.5 h-2.5')}<span>Spielleitung</span></span>`
+              : esc(userRole))}</span>
         </span>
       </button>` : `<button type="button" data-action="open-home" class="sb-item"${tip('Anmelden / Registrieren')}>
         ${icon('login', 'w-4 h-4')}
@@ -156,7 +161,7 @@ export function renderSidebar() {
         <button type="button" data-action="open-settings" class="sb-icon-btn" aria-label="Optionen &amp; Design" data-tip="Optionen &amp; Design">
           ${icon('settings', 'w-4 h-4')}
         </button>
-        <button type="button" data-action="open-admin-panel" class="sb-icon-btn${CLOUD.isAdmin ? ' is-active' : ''}" aria-label="Admin-Verwaltung" data-tip="${CLOUD.isAdmin ? 'Admin aktiv – Verwaltung öffnen' : 'Admin-PIN &amp; Verwaltung'}">
+        <button type="button" data-action="open-admin-panel" class="sb-icon-btn${CLOUD.isAdmin ? ' is-active is-admin-on' : ''}" aria-label="Admin-Verwaltung" data-tip="${CLOUD.isAdmin ? 'Admin-Modus aktiv – Verwaltung &amp; Einstellungen öffnen' : 'Admin-PIN eingeben &amp; Verwaltung öffnen'}">
           ${icon('admin', 'w-4 h-4')}
         </button>
         ${user ? `<button type="button" data-action="user-logout" class="sb-icon-btn" aria-label="Abmelden" data-tip="Abmelden">
