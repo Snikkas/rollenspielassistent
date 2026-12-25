@@ -129,7 +129,7 @@ function getLiveEntryAvatar(entry){
 function buildEntryFromCharMeta(ch, sheetOpt = null, { nameOverride = '', isEnemyForce = null, hidden = false } = {}){
   const cid = String(ch?.id || sheetOpt?.charId || '').trim();
   const isEn = isEnemyForce !== null ? Boolean(isEnemyForce) : Boolean(ch ? isEnemySheet(ch.id) : isEnemySheet(sheetOpt));
-  const rawName = String(nameOverride || sheetOpt?.profile?.name || ch?.name || '').trim() || (isEn ? 'Gegner' : 'Held');
+  const rawName = String(nameOverride || sheetOpt?.profile?.name || ch?.name || '').trim() || (isEn ? 'NSC' : 'Held');
   let baseIni = toInt(ch?.ini, 0);
   let statusIni = 0;
   let statusNote = '';
@@ -317,7 +317,7 @@ export async function addCharacterOrEnemyToInitiative(campId, charId, { isEnemy 
   if(!sheet){
     sheet = await fetchForeignCharacterSheet(targetId, { force: false, silent: true });
   }
-  const baseName = String(sheet?.profile?.name || ch?.name || '').trim() || (isEnemy ? 'Gegner' : 'Held');
+  const baseName = String(sheet?.profile?.name || ch?.name || '').trim() || (isEnemy ? 'NSC' : 'Held');
   if(!allowDuplicate){
     const ex = cur.entries.find(e => e.charId === targetId);
     if(ex){
@@ -345,7 +345,7 @@ export async function addCharacterOrEnemyToInitiative(campId, charId, { isEnemy 
     if(sorted.length) cur.activeEntryId = sorted[0].id;
   }
   commitInitiativeChange(cid, cur);
-  toast(`${isEnemy ? '👹' : '👤'} ${finalName} zur Initiative hinzugefügt.`);
+  toast(`${finalName} zur Initiative hinzugefügt.`);
 }
 
 export function addCustomInitiativeEntry(campId = getActiveInitiativeCampaignId()){
@@ -379,7 +379,7 @@ export function addCustomInitiativeEntry(campId = getActiveInitiativeCampaignId(
   INI.customIni = '0';
   INI.addCustomOpen = false;
   commitInitiativeChange(cid, cur);
-  toast(`${entry.isEnemy ? '👹' : '👤'} ${entry.name} (${fmtSign(entry.baseIni)} Ini) hinzugefügt.`);
+  toast(`${entry.name} (${fmtSign(entry.baseIni)} Ini) hinzugefügt.`);
 }
 
 export function getEnemyInitiativeCount(campId, charId){
@@ -1549,7 +1549,7 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2 text-[11px]">
-        <button type="button" data-action="ini-custom-toggle-enemy" class="btn py-0.5 px-2 text-[11px] font-bold ${INI.customIsEnemy ? 'border-rose-400/60 bg-rose-500/20 text-rose-200' : 'bdr-acc bg-acc-soft text-acc'}">${INI.customIsEnemy ? '👹 Gegner (INI für Spieler verborgen)' : '👤 Verbündeter / NSC (INI sichtbar)'}</button>
+        <button type="button" data-action="ini-custom-toggle-enemy" class="btn py-0.5 px-2 text-[11px] font-bold ${INI.customIsEnemy ? '' : 'bdr-acc bg-acc-soft text-acc'}" style="${INI.customIsEnemy ? 'border-color:var(--st-npc-b);background:var(--st-npc-s);color:var(--st-npc)' : ''}">${INI.customIsEnemy ? 'Verborgener NSC (INI für Spieler verdeckt)' : 'Sichtbarer NSC / Verbündeter (INI sichtbar)'}</button>
         <button type="button" data-action="ini-custom-toggle-hidden" class="btn py-0.5 px-2 text-[11px] font-bold ${INI.customHidden ? 'border-amber-400/60 bg-amber-500/20 text-amber-200' : 'opacity-80'}">${INI.customHidden ? '🙈 Komplett verborgen (Hinterhalt)' : '👁️ In Reihenfolge sichtbar'}</button>
       </div>
     </div>` : ''}
@@ -1721,7 +1721,7 @@ export function renderInitiativeCompactOverlayHtml(campId = getActiveInitiativeC
               ${isGm
                 ? `<button type="button" data-action="ini-set-active" data-camp="${esc(cid)}" data-id="${esc(e.id)}" data-tip="Als aktiven Zug setzen" class="w-6 h-6 rounded-md font-black text-[11px] shrink-0 flex items-center justify-center cursor-pointer ${isCur ? 'bg-amber-500 text-slate-950 shadow' : 'bg-black/35 border bdr-line t-mut hover:text-white'}">${isCur ? '▶' : (idx + 1)}</button>`
                 : `<span class="w-6 h-6 rounded-md font-black text-[11px] shrink-0 flex items-center justify-center ${isCur ? 'bg-amber-500 text-slate-950' : 'bg-black/35 border bdr-line t-mut'}">${isCur ? '▶' : (idx + 1)}</span>`}
-              <span class="font-extrabold text-xs truncate min-w-0 ${isCur ? 'text-amber-200' : ''}" data-tip="${esc(`${e.name} • ${tipParts.join(' • ')}${fxTip}`)}">${e.isEnemy ? '👹 ' : ''}${esc(e.name)}</span>
+              <span class="font-extrabold text-xs truncate min-w-0 ${isCur ? 'text-amber-200' : ''}" data-tip="${esc(`${e.name} • ${tipParts.join(' • ')}${fxTip}`)}">${esc(e.name)}${e.isEnemy ? ' <span class="st-badge-npc ml-1">NSC</span>' : ''}</span>
               ${isOwn ? `<span class="px-1 rounded text-[9px] font-black bg-sky-500/25 text-sky-200 shrink-0">Du</span>` : ''}
               ${fxCount ? `<span class="px-1 rounded text-[9px] font-black bg-sky-500/20 border border-sky-400/45 text-sky-200 shrink-0" data-tip="${esc(fxTip.trim())}">⏱ ${fxCount}</span>` : ''}
               ${e.hidden && isGm ? `<span class="text-[10px] shrink-0" data-tip="Vor Spielern verborgen">🙈</span>` : ''}

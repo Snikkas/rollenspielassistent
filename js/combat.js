@@ -2005,7 +2005,7 @@ function buildHiddenEnemyDmgFormula(calc){
   if(calc.mehrfachschussBonus) parts.push(`+ ${calc.mehrfachschussBonus} Mehrfachschuss (${calc.mehrfachschussX})`);
   if(calc.dmgMod) parts.push(`${calc.dmgMod > 0 ? '+' : '−'} ${Math.abs(calc.dmgMod)} Mod`);
   if(calc.blockRed) parts.push(`− ${calc.blockRed} Block`);
-  return `${parts.join(' ')} → ${calc.finalDmg} ${calc.poolLbl} (nach Gegner-Rüstung)`;
+  return `${parts.join(' ')} → ${calc.finalDmg} ${calc.poolLbl} (nach Ziel-Rüstung)`;
 }
 
 export function publishCombatDamageToFeed(hitIdx = 0){
@@ -2443,7 +2443,7 @@ export async function acceptCombatDamageOffer(offerId){
   const resKey = pMeta.resKey;
   const useOverflow = Boolean(pMeta.isStamina && offer.apOverflowToLp !== false);
   const targetIsEnemy = isEnemySheet(offer.targetCharId);
-  let logText = `💥 Schaden erhalten (${offer.attackerName || 'Gegner'}, ${offer.weaponName || 'Angriff'}, ${offer.zoneName || 'Zone'}): −${amt} ${poolLbl}${offer.thresholdLabel ? ` [${offer.thresholdLabel}]` : ''}`;
+  let logText = `💥 Schaden erhalten (${offer.attackerName || 'Angreifer'}, ${offer.weaponName || 'Angriff'}, ${offer.zoneName || 'Zone'}): −${amt} ${poolLbl}${offer.thresholdLabel ? ` [${offer.thresholdLabel}]` : ''}`;
   const isOwnOpen = isEditableOpenSheet(offer.targetCharId);
   let prevVal = null, newVal = null;
   let overflow = { apExcess: 0, lpLoss: 0, mapExcess: 0, mlpLoss: 0 };
@@ -2567,7 +2567,7 @@ export async function acceptCombatDamageOffer(offerId){
         srcName: offer.weaponName || offer.attackerName || 'Treffer',
         casterCharId: offer.attackerCharId || '',
         targetName: offer.targetName || 'Ziel',
-        actorName: offer.attackerName || 'Gegner',
+        actorName: offer.attackerName || 'Angreifer',
         campaignId: offer.campaignId || getActiveDiceCampaignId()
       });
       if(stRes?.ok){
@@ -3336,7 +3336,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
   const thresholdSectionHtml = isStaminaPool
     ? ovBoxHtml
     : (hideTarget
-      ? `<div class="inline-flex flex-wrap items-center justify-center gap-1 px-2.5 py-1 rounded-lg border bdr-line bg-black/20 t-mut text-[10px] font-bold max-w-full">🔒 Verwundungsschwellen des Gegners verborgen (SL sieht Details im Schadensangebot)</div>`
+      ? `<div class="inline-flex flex-wrap items-center justify-center gap-1 px-2.5 py-1 rounded-lg border bdr-line bg-black/20 t-mut text-[10px] font-bold max-w-full">🔒 Verwundungsschwellen des Ziels verborgen (SL sieht Details im Schadensangebot)</div>`
       : `<div class="inline-flex flex-wrap items-center justify-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-extrabold max-w-full ${thCls}">
           ${th.label ? `<span>${esc(th.label)}</span>` : `<span>✓ Keine ${th.kindWord}sschwelle erreicht</span>`}
           <span class="opacity-75 text-[10px]">(Schwelle: ≥ ${th.light} / ≥ ${th.medium} / ≥ ${th.heavy})</span>
@@ -3432,7 +3432,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
         </div>`;
       }).join('')}</div>` : '<div class="text-[10px] t-mut">Optional: Statuseffekte anhängen, die direkt am Ziel synchronisiert werden.</div>'}
       ${hitEntry.statusAppliedNote ? `<div class="text-[11px] font-extrabold px-2 py-1 rounded-lg border border-emerald-400/55 bg-emerald-500/15 text-emerald-200 break-words">${esc(hitEntry.statusAppliedNote)}</div>` : ''}
-      ${(COMBAT.targetCharId && allCheckedSt.length) ? `<button type="button" data-action="combat-apply-status-direct" ${hiAttr} ${hitEntry.statusApplying ? 'disabled' : ''} class="btn w-full py-1 px-2.5 text-xs font-black border-sky-400/60 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30">${hitEntry.statusApplying ? '⏳ Synchronisiere Statuseffekte…' : (pendingCheckedSt.length ? `✨ Statuseffekte direkt auf „${esc(calc.targetName || 'Ziel')}“ anwenden` : `↻ Statuseffekte erneut auf „${esc(calc.targetName || 'Ziel')}“ synchronisieren`)}</button>` : (!COMBAT.targetCharId && allCheckedSt.length ? '<div class="text-[10px] text-amber-300 font-bold">ℹ️ Wähle oben unter „Gegner / Ziel“ einen Charakter, um die Statuseffekte direkt synchron anzuwenden.</div>' : '')}
+      ${(COMBAT.targetCharId && allCheckedSt.length) ? `<button type="button" data-action="combat-apply-status-direct" ${hiAttr} ${hitEntry.statusApplying ? 'disabled' : ''} class="btn w-full py-1 px-2.5 text-xs font-black border-sky-400/60 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30">${hitEntry.statusApplying ? '⏳ Synchronisiere Statuseffekte…' : (pendingCheckedSt.length ? `✨ Statuseffekte direkt auf „${esc(calc.targetName || 'Ziel')}“ anwenden` : `↻ Statuseffekte erneut auf „${esc(calc.targetName || 'Ziel')}“ synchronisieren`)}</button>` : (!COMBAT.targetCharId && allCheckedSt.length ? '<div class="text-[10px] text-amber-300 font-bold">ℹ️ Wähle oben unter „Ziel“ einen Charakter, um die Statuseffekte direkt synchron anzuwenden.</div>' : '')}
     </div>`;
 
   if(hitEntry.statusOnly){
@@ -3594,7 +3594,7 @@ export function renderCombatDamageBox(){
     <button type="button" data-action="combat-toggle-collapse" class="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer">
       <span class="text-xs font-black text-rose-400 w-3.5 shrink-0">${COMBAT.collapsed ? '▸' : '▾'}</span>
       <span class="text-xs font-black text-rose-300 truncate">💥 Schadens- &amp; Rüstungsrechner${isMulti ? ` (${effHits.length} Treffer)` : ''}</span>
-      ${c0.targetName ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-extrabold bg-indigo-500/20 text-indigo-200 border border-indigo-400/40 truncate max-w-[140px]">→ ${targetIsEnemy ? '👹 ' : ''}${esc(c0.targetName)}</span>` : ''}
+      ${c0.targetName ? `<span class="st-chip ${targetIsEnemy ? 'is-npc' : 'is-acc'} truncate max-w-[160px]">→ ${esc(c0.targetName)}${targetIsEnemy ? ' (NSC)' : ''}</span>` : ''}
     </button>
     <div class="flex items-center gap-1.5 shrink-0">
       <span class="px-2 py-0.5 rounded-md bg-rose-600/85 text-white text-[11px] font-black tabular">${isMulti ? `Σ ${totalBadgeTxt}` : `${c0.finalDmg} ${c0.poolLbl}`}</span>

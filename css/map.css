@@ -506,7 +506,7 @@ body.map-mode > button[data-action="open-info"]{display:none!important}
 .map-tok-dot.vis-none{background:#475569;opacity:.65}
 .map-tok-dot.ctrl-on{background:#22c55e;box-shadow:0 0 6px rgba(34,197,94,.6)}
 .map-tok-dot.ctrl-own{background:#a3e635;opacity:.8}
-.map-tok-type-tag{display:inline-block;margin-right:4px;font-size:11px;line-height:1;vertical-align:middle}
+.map-tok-type-tag{display:inline-flex;align-items:center;margin-right:5px;padding:1px 5px;border-radius:4px;font-size:9px;font-weight:700;letter-spacing:.02em;line-height:1.35;vertical-align:middle;border:1px solid var(--st-npc-b,rgba(165,180,252,.3));background:var(--st-npc-s,rgba(165,180,252,.12));color:var(--st-npc,#a5b4fc)}
 .map-row.no-drag{cursor:default}
 .map-sec.drop-into{outline:2px dashed var(--acc,#38bdf8);outline-offset:-2px;background:color-mix(in srgb,var(--acc,#38bdf8) 12%,transparent);border-radius:10px}
 .map-perm-box{display:flex;flex-direction:column;gap:6px;padding:6px 8px;margin-top:4px;border-radius:8px;border:1px solid var(--bdr);background:rgba(15,23,42,.28)}

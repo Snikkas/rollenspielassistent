@@ -2255,7 +2255,7 @@ export async function kickCharFromCampaign(charId){
 }
 export async function duplicateCharacterSheet(charId){
   if(!CLOUD.currentUser&&!CLOUD.isAdmin){toast('🔒 Bitte zuerst anmelden.');return;}
-  if(isEnemySheet(charId)&&!canViewEnemySheet(charId)){toast('🔒 Keine Berechtigung zum Kopieren dieses Gegnerbogens.');return;}
+  if(isEnemySheet(charId)&&!canViewEnemySheet(charId)){toast('Keine Berechtigung zum Kopieren dieses NSC-Bogens.');return;}
   try{
     let srcData=null;
     if(UI.sheetLoaded&&S.charId===charId&&!CLOUD.viewingRemote){srcData=clone(S);}
@@ -2799,7 +2799,7 @@ export function buildCloudPushSnapshot(opts={}){
   const payload={...S,_liveRev:effLiveRev,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):undefined,cloudAutoSync:true,campaignId:S.campaignId,_AdminOverride:CLOUD.isAdmin,_summary:{owner:S.owner||'',campaignId:S.campaignId,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):null,lpMax,mlpMax,lpRegen,mlpRegen,apMax,mapMax,activeStatuses,ini:getIniTot(M),publicNote:pubNoteContent,publicPages:pubPages,liveRev:effLiveRev,updatedAt:nowTs}};
   const bodyJson=JSON.stringify(payload);
   const byteSize=(typeof Blob!=='undefined')?new Blob([bodyJson]).size:(bodyJson.length*2);
-  return {blocked:false,charId:S.charId,charName:S.profile.name||(isEnemy?'Gegner':'Charakter'),metaSig,needRegistryPush,bodyJson,byteSize};
+  return {blocked:false,charId:S.charId,charName:S.profile.name||(isEnemy?'NSC':'Charakter'),metaSig,needRegistryPush,bodyJson,byteSize};
 }
 let _quickStatusPushTimer=null;
 export function broadcastSheetStatuses(sheet=S){
@@ -3103,7 +3103,7 @@ export async function fetchForeignCharacterSheet(charId,{force=false,silent=true
   };
   if(isEnemySheet(id)){
     if(!canFetchEnemyForContext(id)){
-      foreignSheetErrors.set(id,'Dieser Gegner ist aktuell nicht für den Würfelassistenten freigeschaltet.');
+      foreignSheetErrors.set(id,'Dieser NSC ist aktuell nicht für den Würfelassistenten freigeschaltet.');
       if(D.open) hooks.renderDice?.();
       return null;
     }
@@ -3123,7 +3123,7 @@ export async function fetchForeignCharacterSheet(charId,{force=false,silent=true
       const res=await fetch(url,{headers:{'Accept':'application/json'}});
       const data=await res.json().catch(()=>({}));
       if(!res.ok||!data||data.error){
-        const msg=data?.error||'Gegner-Charakterbogen konnte nicht geladen werden.';
+        const msg=data?.error||'NSC-Bogen konnte nicht geladen werden.';
         foreignSheetErrors.set(id,msg);
         if(!silent) toast(`⚠️ ${msg}`);
         return hit?.sheet||null;
@@ -3132,7 +3132,7 @@ export async function fetchForeignCharacterSheet(charId,{force=false,silent=true
       if(norm.sheetType==='enemy'){
         if(!canFetchEnemyForContext(id,norm)){
           foreignSheetCache.delete(id);
-          foreignSheetErrors.set(id,'Dieser Gegner ist aktuell nicht freigeschaltet.');
+          foreignSheetErrors.set(id,'Dieser NSC ist aktuell nicht freigeschaltet.');
           return null;
         }
       }
@@ -3142,7 +3142,7 @@ export async function fetchForeignCharacterSheet(charId,{force=false,silent=true
       if(!silent) toast(`🔄 „${norm.profile?.name||'Charakter'}“ aktualisiert!`);
       return norm;
     }catch(err){
-      const msg='Cloud-Endpunkt nicht erreichbar (Gegner-Bogen konnte nicht geladen werden).';
+      const msg='Cloud-Endpunkt nicht erreichbar (NSC-Bogen konnte nicht geladen werden).';
       foreignSheetErrors.set(id,msg);
       if(!silent) toast(`⚠️ ${msg}`);
       return hit?.sheet||null;

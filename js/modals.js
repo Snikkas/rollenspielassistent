@@ -9,7 +9,7 @@ import {
 } from './ui-hooks.js';
 import { renderAccountStatsBody, isCharLobbyVisible } from './account.js';
 import {
-  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwMainArts, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, getBaseForm, getActiveForm, isAlternateFormActive, syncActiveFormSnapshot, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot
+  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwMainArts, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, getBaseForm, getActiveForm, isAlternateFormActive, syncActiveFormSnapshot, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, getEditStyleSlot, NPC_STANCES, getNpcStanceMeta
 } from './state.js';
 import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem, ensureRestActions, getRestActionItems
@@ -772,23 +772,26 @@ export function renderHeader(){
     const quickCampName=quickCampId?(campMap.get(quickCampId)||'Kampagne'):'';
     const hasMobileEnemyActs=Boolean(canToggle||canManage||quickCampId);
     const enemyMenuOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-enemy-banner-menu');
-    const barCls=em.isEnemy?'bg-rose-500/15 border-b border-rose-400/45':'bg-purple-500/15 border-b border-purple-400/45';
-    return `<div class="${barCls} px-2.5 sm:px-5 lg:px-8 py-1.5 text-xs"><div class="max-w-[1600px] mx-auto flex items-center justify-between gap-2 min-w-0">
+    const stMeta=getNpcStanceMeta(em);
+    const barStyle=em.isEnemy
+      ?'border-bottom:1px solid var(--npc-b);background:var(--npc-s)'
+      :'border-bottom:1px solid var(--st-npc-b);background:var(--st-npc-s)';
+    return `<div class="${stMeta.cls} px-2.5 sm:px-5 lg:px-8 py-1.5 text-xs" style="${barStyle}"><div class="max-w-[1600px] mx-auto flex items-center justify-between gap-2 min-w-0">
       <div class="flex items-center flex-wrap gap-1.5 min-w-0 flex-1">
-        <span class="px-2 py-0.5 rounded-md text-[11px] font-black shrink-0 ${em.isEnemy?'bg-rose-500/25 text-rose-200 border border-rose-400/55':'bg-purple-500/25 text-purple-200 border border-purple-400/55'}">${em.isEnemy?'🎭 NPC':'📋 VORLAGE'}<span class="hidden sm:inline">${em.isEnemy?'-BOGEN':''}</span></span>
+        <span class="st-badge-npc shrink-0">${em.isEnemy?'<span class="st-stance-dot"></span>':icon('notes','w-3 h-3')}<span>${em.isEnemy?`${esc(stMeta.shortLabel)}`:'Vorlage'}<span class="hidden sm:inline">${em.isEnemy?'-Bogen':''}</span></span></span>
         ${canManage
-          ?`<button type="button" data-action="edit-enemy-category" data-id="${esc(S.charId)}" data-tip="Kategorie nachträglich ändern oder entfernen" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/30 hover:bg-amber-500/20 text-amber-200 border border-amber-400/40 truncate max-w-[160px] cursor-pointer transition-colors">${em.category?`🏷️ ${esc(em.category)} ✏️`:'+ 🏷️ Kategorie'}</button>`
-          :(em.category?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/30 text-amber-200 border border-amber-400/35 truncate max-w-[120px] sm:max-w-[140px]">${esc(em.category)}</span>`:'')}
-        ${em.archived?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-slate-500/30 text-slate-200 border border-slate-400/45 shrink-0">📦<span class="hidden sm:inline"> Wegsortiert</span></span>`:''}
-        ${assigned.length?`<span class="hidden md:inline-flex flex-wrap items-center gap-1 min-w-0">${assigned.map(c=>`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold border max-w-[160px] truncate ${c.vis?'bg-emerald-500/20 text-emerald-200 border-emerald-400/50':'bg-black/30 t-mut bdr-line'}">${c.vis?'👁️':'📁'} ${esc(c.name)}</span>`).join('')}</span>`:`<span class="text-[11px] t-mut hidden md:inline">Noch keiner Kampagne zugeordnet</span>`}
+          ?`<button type="button" data-action="edit-enemy-category" data-id="${esc(S.charId)}" data-tip="Haltung &amp; Kategorie ändern" class="st-chip max-w-[160px] cursor-pointer hover:brightness-110">${icon('tag','w-3 h-3')}<span class="truncate">${em.category?esc(em.category):'Kategorie'}</span></button>`
+          :(em.category?`<span class="st-chip max-w-[140px]">${icon('tag','w-3 h-3')}<span class="truncate">${esc(em.category)}</span></span>`:'')}
+        ${em.archived?`<span class="st-chip shrink-0">${icon('archive','w-3 h-3')}<span class="hidden sm:inline">Archiv</span></span>`:''}
+        ${assigned.length?`<span class="hidden md:inline-flex flex-wrap items-center gap-1 min-w-0">${assigned.map(c=>`<span class="st-chip ${c.vis?'is-ok':''} max-w-[160px]">${icon(c.vis?'eye':'folder','w-3 h-3')}<span class="truncate">${esc(c.name)}</span></span>`).join('')}</span>`:`<span class="text-[11px] t-mut hidden md:inline">Noch keiner Kampagne zugeordnet</span>`}
       </div>
-      ${hasMobileEnemyActs?`<button type="button" data-action="open-enemy-banner-menu" aria-haspopup="menu" aria-expanded="${enemyMenuOpen?'true':'false'}" class="md:hidden btn py-1 px-2 text-[11px] font-extrabold shrink-0 ${enemyMenuOpen?'btn-pri':''}">⚙️ Optionen ▾</button>`:''}
+      ${hasMobileEnemyActs?`<button type="button" data-action="open-enemy-banner-menu" aria-haspopup="menu" aria-expanded="${enemyMenuOpen?'true':'false'}" class="md:hidden btn py-1 px-2 text-[11px] font-semibold shrink-0 ${enemyMenuOpen?'btn-pri':''}">${icon('settings','w-3.5 h-3.5')}<span>Optionen</span></button>`:''}
       <div class="hidden md:flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">
-        ${canToggle?`<button type="button" role="switch" aria-checked="${em.isEnemy?'true':'false'}" data-action="toggle-enemy-active" data-id="${esc(S.charId)}" data-tip="Vorlage als NPC aktivieren oder deaktivieren" class="btn py-1 px-2 text-[11px] font-black ${em.isEnemy?'!border-rose-400 !bg-rose-500/25 text-rose-200':''}">${em.isEnemy?'🎭 NPC: AN':'📋 Vorlage'}</button>
-        <button type="button" data-action="open-enemy-camp-picker" data-id="${esc(S.charId)}" aria-haspopup="menu" data-tip="Kampagnen per Mehrfachauswahl (Checkboxen) zuordnen" class="btn py-1 px-2 text-[11px] font-extrabold">🗺️ Kampagnen (${assigned.length})</button>`:''}
-        ${quickCampId?`<button type="button" role="switch" aria-checked="${quickVis?'true':'false'}" data-action="toggle-enemy-dice-vis" data-id="${esc(S.charId)}" data-camp="${esc(quickCampId)}" data-tip="Sichtbarkeit im Würfelassistenten für „${esc(quickCampName)}“ umschalten" class="btn py-1 px-2 text-[11px] font-black ${quickVis?'!border-emerald-400 !bg-emerald-500/25 text-emerald-200':''}">${quickVis?'👁️ Würfel: AN':'🙈 Würfel: AUS'}</button>`:''}
-        ${canManage?`<button type="button" data-action="toggle-enemy-archive" data-id="${esc(S.charId)}" data-tip="${em.archived?'Aus Archiv wiederherstellen':'Wegsortieren (Archivieren)'}" class="btn py-1 px-2 text-[11px] font-bold">${em.archived?'↩️ Aktivieren':'📦 Wegsortieren'}</button>`:''}
-        ${!CLOUD.viewingRemote?`<a href="?lobby=1" data-action="open-lobby" class="btn py-1 px-2 text-[11px] font-extrabold">${icon('campaigns','w-3.5 h-3.5')} Lobby</a>`:''}
+        ${canToggle?`<button type="button" role="switch" aria-checked="${em.isEnemy?'true':'false'}" data-action="toggle-enemy-active" data-id="${esc(S.charId)}" data-tip="Vorlage als NSC aktivieren oder deaktivieren" class="st-switch-btn${em.isEnemy?' is-on-npc':''}">${icon(em.isEnemy?'npc':'notes','w-3.5 h-3.5')}<span>${em.isEnemy?'NSC: AN':'Vorlage'}</span></button>
+        <button type="button" data-action="open-enemy-camp-picker" data-id="${esc(S.charId)}" aria-haspopup="menu" data-tip="Kampagnen auswählen" class="btn py-1 px-2 text-[11px] tabular">${icon('campaigns','w-3.5 h-3.5')}<span>Kampagnen (${assigned.length})</span></button>`:''}
+        ${quickCampId?`<button type="button" role="switch" aria-checked="${quickVis?'true':'false'}" data-action="toggle-enemy-dice-vis" data-id="${esc(S.charId)}" data-camp="${esc(quickCampId)}" data-tip="Sichtbarkeit im Würfelassistenten für „${esc(quickCampName)}“ umschalten" class="st-switch-btn${quickVis?' is-on':''}">${icon(quickVis?'eye':'eyeOff','w-3.5 h-3.5')}<span>${quickVis?'Würfel: AN':'Würfel: AUS'}</span></button>`:''}
+        ${canManage?`<button type="button" data-action="toggle-enemy-archive" data-id="${esc(S.charId)}" data-tip="${em.archived?'Aus Archiv wiederherstellen':'Wegsortieren (Archivieren)'}" class="btn btn-ghost py-1 px-2 text-[11px]">${icon(em.archived?'rotateCcw':'archive','w-3.5 h-3.5')}<span>${em.archived?'Aktivieren':'Archivieren'}</span></button>`:''}
+        ${!CLOUD.viewingRemote?`<a href="?lobby=1" data-action="open-lobby" class="btn py-1 px-2 text-[11px]">${icon('campaigns','w-3.5 h-3.5')}<span>Lobby</span></a>`:''}
       </div>
     </div></div>`;
   })():'';
@@ -1658,7 +1661,7 @@ export function renderAdminPanelModalHtml(){
         :(trashedList.length
           ?`<div class="space-y-2 max-h-72 overflow-y-auto pr-0.5" data-scroll-key="adminTrashList">${trashedList.map(ch=>{
             const isEn=ch.sheetType==='enemy';
-            const typeBadge=isEn?(ch.enemyMeta?.isEnemy?'🎭 NPC':'📋 Vorlage'):'👤 Held';
+            const typeBadge=isEn?(ch.enemyMeta?.isEnemy?'NSC':'Vorlage'):'Held';
             const campNm=campNameMap.get(ch.campaignId||'default')||'Allgemein';
             const isConfirm=CLOUD.confirmPermDelTrashId===ch.id;
             return `<div class="p-2.5 rounded-xl bg-black/25 border bdr-line flex flex-wrap items-center justify-between gap-2.5 text-xs min-w-0">
@@ -2317,24 +2320,34 @@ export function renderModalBody(m,fromRenderAll=false){
   if(UI.modal==='editEnemyCategory'&&UI.editEnemyCatId){
     const cid=String(UI.editEnemyCatId);
     const ch=(CLOUD.list||[]).find(x=>x&&x.id===cid);
-    const nm=ch?.name||(S?.charId===cid?S.profile?.name:'')||'NPC / Vorlage';
+    const nm=ch?.name||(S?.charId===cid?S.profile?.name:'')||'NSC / Vorlage';
     const curCat=getEnemyMeta(cid).category||'';
+    const curStance=['ally','neutral','hostile'].includes(UI.editEnemyStance)?UI.editEnemyStance:'';
     const existingCats=[...new Set([
       ...Object.values(CLOUD.registry?.enemyMeta||{}).map(m=>String(m?.category||'').trim()),
       ...(CLOUD.list||[]).map(x=>String(x?.enemyMeta?.category||'').trim())
     ].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de'));
-    m.innerHTML=modalShell('🏷️ Kategorie ändern',`Für „${nm}“`,
-      `<form id="formEditEnemyCategory" class="space-y-3">
-        <div>
-          <label for="inpEditEnemyCat" class="block text-xs font-extrabold text-amber-300 mb-1">Kategorie (z. B. Untote, Bestie, Boss, Kultist…)</label>
-          <input id="inpEditEnemyCat" type="text" value="${esc(curCat)}" placeholder="Leer lassen zum Entfernen…" class="inp w-full py-2 px-3 text-sm font-bold"/>
+    m.innerHTML=modalShell('Haltung &amp; Kategorie',`Für „${nm}“`,
+      `<form id="formEditEnemyCategory" class="space-y-4">
+        <div class="space-y-1.5">
+          <div class="text-xs font-semibold t-mut">Haltung / Farbcodierung</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            ${NPC_STANCES.map(s=>{
+              const active=curStance===s.key;
+              return `<button type="button" data-action="pick-enemy-stance" data-stance="${esc(s.key)}" aria-pressed="${active?'true':'false'}" class="st-stance-btn ${s.cls}${active?' is-active':''}"><span class="st-stance-dot"></span><span>${esc(s.label)}</span></button>`;
+            }).join('')}
+          </div>
         </div>
-        ${existingCats.length?`<div class="space-y-1">
-          <div class="text-[10px] font-bold t-mut uppercase">Vorhandene Kategorien (anklicken zum Übernehmen):</div>
-          <div class="flex flex-wrap gap-1.5">${existingCats.map(c=>`<button type="button" data-action="pick-enemy-cat-preset" data-val="${esc(c)}" class="px-2 py-0.5 rounded-md border text-xs font-bold cursor-pointer ${curCat===c?'border-amber-400 bg-amber-500/25 text-amber-100':'bdr-line bg-black/25 t-mut hover:text-[var(--txt)]'}">🏷️ ${esc(c)}</button>`).join('')}</div>
+        <div>
+          <label for="inpEditEnemyCat" class="block text-xs font-semibold t-mut mb-1">Kategorie (optional, z. B. Händler, Stadtwache, Boss…)</label>
+          <input id="inpEditEnemyCat" type="text" value="${esc(curCat)}" placeholder="Leer lassen zum Entfernen…" class="inp w-full py-2 px-3 text-sm font-semibold"/>
+        </div>
+        ${existingCats.length?`<div class="space-y-1.5">
+          <div class="text-[10px] font-bold t-mut uppercase tracking-wider">Vorhandene Kategorien</div>
+          <div class="flex flex-wrap gap-1.5">${existingCats.map(c=>`<button type="button" data-action="pick-enemy-cat-preset" data-val="${esc(c)}" class="st-chip cursor-pointer hover:brightness-110 ${curCat===c?'is-acc':''}">${icon('tag','w-3 h-3')}<span>${esc(c)}</span></button>`).join('')}</div>
         </div>`:''}
       </form>`,
-      `<button type="button" data-action="close-modal" class="btn">Abbrechen</button><button type="button" data-action="save-enemy-category" class="btn btn-ok px-5 font-black">💾 Speichern</button>`,'max-w-md');
+      `<button type="button" data-action="close-modal" class="btn">Abbrechen</button><button type="button" data-action="save-enemy-category" class="btn btn-pri px-5 font-bold">${icon('save','w-3.5 h-3.5')}<span>Speichern</span></button>`,'max-w-md');
     setTimeout(()=>{const el=$('inpEditEnemyCat');if(el){el.focus();el.select();}},20);
     return;
   }
@@ -2653,18 +2666,18 @@ export function renderModalBody(m,fromRenderAll=false){
   if(UI.modal==='settings'){
     const inLobbyView=Boolean(UI.inLobby||UI.inHome);
     const isLobbyScope=inLobbyView||S.appearance.editScope==='lobby', isPer=!isLobbyScope&&S.appearance.mode==='perTab', tgt=getEditStyleSlot();
-    const sheetIsEnemy=isEnemySheet(S), sheetDispName=String(S.profile?.name||'').trim()||(sheetIsEnemy?'Unbenannter Gegner':'Unbenannter Held');
+    const sheetIsEnemy=isEnemySheet(S), sheetDispName=String(S.profile?.name||'').trim()||(sheetIsEnemy?'Unbenannter NSC':'Unbenannter Held');
     const actFormObj=(!isLobbyScope&&S.forms?.enabled)?getActiveForm(S):null;
     const isAltForm=Boolean(actFormObj&&!actFormObj.isBase);
     const isFormOwnTheme=Boolean(isAltForm&&actFormObj.useOwnTheme);
     const curScopeDark=isLobbyScope?(S.appearance.lobbyDark!==undefined?Boolean(S.appearance.lobbyDark):Boolean(S.appearance.dark)):Boolean(S.appearance.dark);
     const scopeBaseName=isFormOwnTheme?`${sheetDispName} (${actFormObj.icon||'🦋'} ${actFormObj.name})`:sheetDispName;
-    const scopeLbl=isLobbyScope?'🏠 Lobby & Startseite':(isPer?`${scopeBaseName} • ${TABS.find(t=>t.id===S.appearance.editScope)?.l||''}`:`${scopeBaseName} • Alle Reiter`);
+    const scopeLbl=isLobbyScope?'Lobby & Startseite':(isPer?`${scopeBaseName} • ${TABS.find(t=>t.id===S.appearance.editScope)?.l||''}`:`${scopeBaseName} • Alle Reiter`);
     const scopePill=isLobbyScope
-      ?`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border bdr-acc bg-acc-soft text-acc" data-tip="Gilt nur für Lobby &amp; Startseite – Charakter- und Gegnerbögen behalten jeweils ihr eigenes Farbschema.">🏠 Nur Lobby${CLOUD.currentUser?` (${esc(CLOUD.currentUser)})`:''}</span>`
+      ?`<span class="st-chip is-acc" data-tip="Gilt nur für Lobby &amp; Startseite – Charakter- und NSC-Bögen behalten jeweils ihr eigenes Farbschema.">Nur Lobby${CLOUD.currentUser?` (${esc(CLOUD.currentUser)})`:''}</span>`
       :(isFormOwnTheme
-        ?`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border border-amber-400/60 bg-amber-500/15 text-amber-200" data-tip="Du bearbeitest das eigene Farblayout dieser Form. Das Grundform-Design bleibt unberührt.">${esc(actFormObj.icon||'🦋')} Form-Design: ${esc(actFormObj.name)}</span>`
-        :`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${sheetIsEnemy?'border-rose-400/50 bg-rose-500/15 text-rose-200':'bdr-acc bg-acc-soft text-acc'}" data-tip="Farbschemata gelten immer spezifisch pro Charakter-/Gegnerbogen. Andere Bögen bleiben davon unberührt.">${sheetIsEnemy?'👹':'🎭'} Nur dieser Bogen: ${esc(sheetDispName)}</span>`);
+        ?`<span class="st-chip is-warn" data-tip="Du bearbeitest das eigene Farblayout dieser Form. Das Grundform-Design bleibt unberührt.">${esc(actFormObj.icon||'🦋')} Form-Design: ${esc(actFormObj.name)}</span>`
+        :`<span class="${sheetIsEnemy?'st-badge-npc':'st-chip is-acc'}" data-tip="Farbschemata gelten immer spezifisch pro Charakter-/NSC-Bogen. Andere Bögen bleiben davon unberührt.">${icon(sheetIsEnemy?'npc':'user','w-3 h-3')}<span>Nur dieser Bogen: ${esc(sheetDispName)}</span></span>`);
     const d=UI.palDraft||{}, activeCp=(S.customPalettes||[]).find(p=>p.id===tgt.palette);
     const colFields=[
       ['bg','Hintergrund',d.bg||'#020617'],
@@ -2699,7 +2712,7 @@ export function renderModalBody(m,fromRenderAll=false){
     ${formsSettingsCard}
     <div class="subcard space-y-2.5"><h3 class="text-xs font-extrabold text-acc">1. EXPORT, IMPORT &amp; RESET</h3><div class="flex flex-wrap items-center gap-2"><button type="button" data-action="export-json" class="btn btn-pri">⬇ Charakter exportieren (.json)</button><button type="button" data-action="import-json" class="btn">⬆ Charakter importieren (.json)</button>${UI.confirmNew?`<div class="flex gap-1.5 ml-auto"><button type="button" data-action="new-sheet-yes" class="btn bg-rose-600 text-white">Alles leeren!</button><button type="button" data-action="new-sheet-no" class="btn">Abbrechen</button></div>`:`<button type="button" data-action="new-sheet-ask" class="btn btn-err ml-auto">Neuer Charakterbogen</button>`}</div></div><div class="subcard space-y-2"><h3 class="text-xs font-extrabold text-acc">Karten-Editor</h3><p class="text-[11px] t-mut">Eigene Seite zum Bauen von Karten. Nicht die Kampagnenkarte. Export und Import liegen nur dort.</p><a class="btn btn-pri" href="?editor=1">Karten-Editor öffnen</a></div>
       <div class="subcard space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex flex-wrap items-center gap-2"><h3 class="text-xs font-extrabold text-acc">2. MODUS &amp; REITER-DESIGN</h3>${scopePill}</div><button type="button" data-action="toggle-dark" class="btn">🌓 ${curScopeDark?'Dunkles Design':'Helles Design'}</button></div>${altFormDesignBanner}${isLobbyScope
-      ?`<div class="pt-2 border-t bdr-line flex flex-wrap items-center justify-between gap-2 text-xs"><span class="text-acc font-extrabold">🏠 Eigenes Farbschema für deine Lobby &amp; Startseite${CLOUD.currentUser?` (${esc(CLOUD.currentUser)})`:''} – unabhängig von deinen Charakter- &amp; Gegnerbögen.</span>${!inLobbyView?`<button type="button" data-action="edit-scope" data-scope="${esc(S.activeTab||'attributes')}" class="btn py-1 px-2.5 text-[11px]">← Bogen-Design bearbeiten</button>`:''}</div>`
+      ?`<div class="pt-2 border-t bdr-line flex flex-wrap items-center justify-between gap-2 text-xs"><span class="text-acc font-bold">Eigenes Farbschema für deine Lobby &amp; Startseite${CLOUD.currentUser?` (${esc(CLOUD.currentUser)})`:''} – unabhängig von deinen Charakter- &amp; NSC-Bögen.</span>${!inLobbyView?`<button type="button" data-action="edit-scope" data-scope="${esc(S.activeTab||'attributes')}" class="btn py-1 px-2.5 text-[11px]">← Bogen-Design bearbeiten</button>`:''}</div>`
       :`<div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t bdr-line"><span class="text-xs font-bold">Bogen-Design:</span><div class="inline-flex flex-wrap rounded-xl p-1 bg-black/20 border bdr-line"><button type="button" data-action="app-mode" data-mode="global" class="px-3 py-1 rounded-lg text-xs font-extrabold ${!isPer?'bg-acc-soft text-acc':''}">Ganzer Bogen</button><button type="button" data-action="app-mode" data-mode="perTab" class="px-3 py-1 rounded-lg text-xs font-extrabold ${isPer?'bg-acc-soft text-acc':''}">Pro Reiter</button><button type="button" data-action="edit-scope" data-scope="lobby" class="px-3 py-1 rounded-lg text-xs font-extrabold hover:text-acc">🏠 Lobby-Design</button></div></div>${isPer?`<div class="flex flex-wrap gap-1.5">${TABS.map(t=>`<button type="button" data-action="edit-scope" data-scope="${t.id}" class="btn text-xs ${S.appearance.editScope===t.id?'btn-pri':''}">${t.l}</button>`).join('')}</div>`:''}`}</div>
       <div class="subcard space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">

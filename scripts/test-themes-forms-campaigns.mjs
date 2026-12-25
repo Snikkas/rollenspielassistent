@@ -46,7 +46,8 @@ const {
   UI, CLOUD, defaultState, setS, mergeLoaded, normalizeForeignSheet,
   normalizeThemePrefs, createDefaultThemePrefs, mergeThemePrefs,
   applySessionTheme, persistCurrentThemeChange, resolvePaletteColors, applyTheme,
-  getBaseForm, getActiveForm, makeLegacyCustomPaletteEntry, getCharCampaignId
+  getBaseForm, getActiveForm, makeLegacyCustomPaletteEntry, getCharCampaignId,
+  normalizeEnemyMeta, getNpcStanceMeta
 } = stateMod;
 const {
   toggleFormsEnabled, createCharacterForm, switchCharacterForm,
@@ -484,5 +485,28 @@ test('Startseite renders 2-step delete button for both private and lobby charact
   passed++;
   console.log('✓ End-to-end createNewUserCharacter: campaign char directly assigned & visible, Startseite char private');
 }
+
+// 6. NSC stance backwards compatibility
+test('NSC stance normalization: legacy meta defaults to neutral standard, valid stances preserved, invalid cleared', () => {
+  const legacy = normalizeEnemyMeta({ isEnemy: true, campaignIds: ['camp_sturm'], category: 'Wache' });
+  assert.equal(legacy.stance, '');
+  assert.equal(getNpcStanceMeta(legacy).cls, 'st-npc-default');
+  assert.equal(getNpcStanceMeta(legacy).dotVar, 'var(--st-npc)');
+
+  for (const [st, cls, dotVar] of [
+    ['ally', 'st-npc-ally', 'var(--st-ok)'],
+    ['neutral', 'st-npc-neutral', 'var(--st-warn)'],
+    ['hostile', 'st-npc-hostile', 'var(--st-danger)']
+  ]) {
+    const m = normalizeEnemyMeta({ isEnemy: true, stance: st.toUpperCase() });
+    assert.equal(m.stance, st);
+    assert.equal(getNpcStanceMeta(m).cls, cls);
+    assert.equal(getNpcStanceMeta(m).dotVar, dotVar);
+  }
+
+  const invalid = normalizeEnemyMeta({ isEnemy: true, stance: 'unknown_value' });
+  assert.equal(invalid.stance, '');
+  assert.equal(getNpcStanceMeta(invalid).cls, 'st-npc-default');
+});
 
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);

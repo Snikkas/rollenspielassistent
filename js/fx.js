@@ -1966,17 +1966,20 @@ export function renderFxPromptHtml(){
       <div class="flex flex-wrap items-center justify-between gap-1">
         <span class="text-[11px] font-bold">🌐 Ziele wählen (${selSet.size} gewählt):</span>
         <div class="flex flex-wrap gap-1">
-          ${hasEnemyTargets ? `<button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="enemies" class="px-1.5 py-0.5 rounded border border-rose-400/45 bg-rose-500/12 text-rose-200 text-[10px] font-bold">👹 Alle NPCs</button>` : ''}
-          <button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="allies" class="px-1.5 py-0.5 rounded border border-emerald-400/45 bg-emerald-500/12 text-emerald-200 text-[10px] font-bold">🎭 Alle Verbündeten</button>
-          <button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="clear" class="px-1.5 py-0.5 rounded border bdr-line bg-black/25 t-mut text-[10px] font-bold">✕ Leeren</button>
+          ${hasEnemyTargets ? `<button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="enemies" class="st-badge-npc cursor-pointer hover:brightness-110">Alle NSCs</button>` : ''}
+          <button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="allies" class="st-chip is-ok cursor-pointer hover:brightness-110">Alle Verbündeten</button>
+          <button type="button" data-action="${toggleAction}-preset" ${extraAttrs} data-preset="clear" class="st-chip cursor-pointer hover:brightness-110">Leeren</button>
         </div>
       </div>
       <div class="flex flex-wrap gap-1.5">${allOpts.map(t => {
         const on = selSet.has(t.id);
         const cls = on
-          ? (t.enemy ? 'border-rose-400 bg-rose-500/25 text-rose-100' : 'border-sky-400 bg-sky-500/25 text-sky-100')
-          : 'bdr-line bg-black/25 t-mut hover:text-[var(--txt)]';
-        return `<button type="button" data-action="${toggleAction}" ${extraAttrs} data-tid="${esc(t.id)}" class="btn py-1 px-2 text-xs font-bold border ${cls}">${on ? '☑ ' : '☐ '}${t.isSelf ? '🙋 ' : (t.enemy ? '👹 ' : '🎭 ')}${esc(t.name)}</button>`;
+          ? (t.enemy ? 'is-npc st-npc-default' : '')
+          : '';
+        const styleAttr = on
+          ? (t.enemy ? 'border-color:var(--st-npc-b);background:var(--st-npc-s);color:var(--st-npc)' : 'border-color:var(--accB);background:var(--accS);color:var(--accT)')
+          : 'border-color:var(--bdr);background:var(--st-subtle);color:var(--mut)';
+        return `<button type="button" data-action="${toggleAction}" ${extraAttrs} data-tid="${esc(t.id)}" class="btn py-1 px-2 text-xs font-bold border ${cls}" style="${styleAttr}">${on ? '☑ ' : '☐ '}${t.isSelf ? 'Selbst: ' : (t.enemy ? '[NSC] ' : '')}${esc(t.name)}</button>`;
       }).join('')}</div>
     </div>`;
   };
@@ -2069,7 +2072,7 @@ export function renderFxPromptHtml(){
           : `<label class="block text-xs font-bold">Ziel
               <select data-fx-sp-target="${sIdx}" class="inp w-full mt-1 text-xs font-bold">
                 <option value="${esc(S.charId || '')}" ${pk.targetId === (S.charId || '') ? 'selected' : ''}>🙋 Selbst (${esc(selfName)})</option>
-                ${targets.map(t => `<option value="${esc(t.id)}" ${pk.targetId === t.id ? 'selected' : ''}>${t.enemy ? '👹 ' : '🎭 '}${esc(t.name)}${t.enemy ? ' (NPC)' : ''}</option>`).join('')}
+                ${targets.map(t => `<option value="${esc(t.id)}" ${pk.targetId === t.id ? 'selected' : ''}>${esc(t.name)}${t.enemy ? ' (NSC)' : ''}</option>`).join('')}
               </select>
             </label>`) : ''}
       ` : ''}
@@ -2146,7 +2149,7 @@ export function renderFxPromptHtml(){
                 <select data-fx-target="1" class="inp w-full mt-1 text-xs font-bold">
                   <option value="">— Ziel wählen —</option>
                   <option value="${esc(S.charId || '')}" ${p.targetId === (S.charId || '') ? 'selected' : ''}>🙋 Selbst (${esc(selfName)})</option>
-                  ${targets.map(t => `<option value="${esc(t.id)}" ${p.targetId === t.id ? 'selected' : ''}>${t.enemy ? '👹 ' : '🎭 '}${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}
+                  ${targets.map(t => `<option value="${esc(t.id)}" ${p.targetId === t.id ? 'selected' : ''}>${esc(t.name)}${t.enemy ? ' (NSC)' : ''}</option>`).join('')}
                 </select>
               </label>`}
         </div>`;
@@ -2158,7 +2161,7 @@ export function renderFxPromptHtml(){
           : `<label class="block text-xs font-bold">Ziel wählen
               <select data-fx-heal-target="1" class="inp w-full mt-1 text-xs font-bold">
                 <option value="${esc(S.charId || '')}" ${curHealTarget === (S.charId || '') ? 'selected' : ''}>🙋 Selbst (${esc(selfName)})</option>
-                ${targets.map(t => `<option value="${esc(t.id)}" ${curHealTarget === t.id ? 'selected' : ''}>${t.enemy ? '👹 ' : '🎭 '}${esc(t.name)}${t.enemy ? ' (Gegner)' : ''}</option>`).join('')}
+                ${targets.map(t => `<option value="${esc(t.id)}" ${curHealTarget === t.id ? 'selected' : ''}>${esc(t.name)}${t.enemy ? ' (NSC)' : ''}</option>`).join('')}
                 <option value="" ${curHealTarget === '' ? 'selected' : ''}>— Kein Ziel (nicht heilen) —</option>
               </select>
             </label>`}
