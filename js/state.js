@@ -1765,12 +1765,12 @@ export function openCtxMenu(opts={}){
   const bodyHtml=typeof opts.html==='string'?opts.html:renderCtxMenuItemsHtml(opts.items||[]);
   const titleTxt=String(opts.title||'').trim();
   if(sheet){
-    mount.innerHTML=`<div class="ctx-backdrop fixed inset-0 z-[79]" data-ctx-backdrop="1"></div><div id="ctxMenuPanel" class="ctx-menu ctx-sheet fixed inset-x-0 bottom-0 z-[80]" role="menu" data-ctx-id="${id}" data-ctx-mode="sheet"><div class="ctx-sheet-handle" aria-hidden="true"></div><div class="ctx-hdr"><span class="ctx-hdr-title">${esc(titleTxt||'Aktionen')}</span><button type="button" data-ctx-close="1" aria-label="Menü schließen" class="btn py-1 px-2.5 text-xs font-black shrink-0">✕</button></div><div class="ctx-body max-h-[75dvh] overflow-y-auto">${bodyHtml}</div></div>`;
+    mount.innerHTML=`<div class="ctx-backdrop fixed inset-0 z-[79]" data-ctx-backdrop="1"></div><div id="ctxMenuPanel" class="ctx-menu ctx-sheet fixed inset-x-0 bottom-0 z-[80]" role="menu" data-ctx-id="${id}" data-ctx-mode="sheet"><div class="ctx-sheet-handle" aria-hidden="true"></div><div class="ctx-hdr"><span class="ctx-hdr-title">${esc(titleTxt||'Aktionen')}</span><button type="button" data-ctx-close="1" aria-label="Menü schließen" class="btn btn-ghost w-8 h-8 p-0 shrink-0">${icon('close','w-3.5 h-3.5')}</button></div><div class="ctx-body max-h-[75dvh] overflow-y-auto">${bodyHtml}</div></div>`;
     const panel=$('ctxMenuPanel');
     if(panel) CTX_MENU.cleanupSwipe=bindSwipeDownClose(panel,'.ctx-sheet-handle, .ctx-hdr',()=>closeCtxMenu());
   }else{
     const minWStyle=opts.minWidth?` style="min-width:${Math.max(140,toInt(opts.minWidth,210))}px"`:'';
-    const hdrHtml=titleTxt?`<div class="ctx-hdr"><span class="ctx-hdr-title">${esc(titleTxt)}</span>${opts.showClose?'<button type="button" data-ctx-close="1" aria-label="Menü schließen" class="btn py-0.5 px-1.5 text-[10px] font-black shrink-0">✕</button>':''}</div>`:'';
+    const hdrHtml=titleTxt?`<div class="ctx-hdr"><span class="ctx-hdr-title">${esc(titleTxt)}</span>${opts.showClose?`<button type="button" data-ctx-close="1" aria-label="Menü schließen" class="btn btn-ghost w-6 h-6 p-0 shrink-0">${icon('close','w-3.5 h-3.5')}</button>`:''}</div>`:'';
     mount.innerHTML=`<div id="ctxMenuPanel" class="ctx-menu ctx-popover fixed z-[80]" role="menu" data-ctx-id="${id}" data-ctx-mode="popover"${minWStyle}>${hdrHtml}<div class="ctx-body">${bodyHtml}</div></div>`;
     const panel=$('ctxMenuPanel');
     if(panel) positionFloatingMenu(panel,opts.anchorEl||null,opts);
