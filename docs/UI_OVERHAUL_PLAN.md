@@ -42,6 +42,24 @@
   - **RECHTS:** Bestehendes Seitenpanel (`Chat | Charaktere | Stream | Galerie | Optionen`) bleibt an genau dieser Position im selben dunklen Studio-Look veredelt & einklappbar.
   - Maximale Karten-Skalierbarkeit & Abschluss-Verifikation über alle Geräte.
 
+### Hinterlegte Roll20-Referenz-Screenshots (Etappe 6)
+Alle relevanten Screenshots liegen dauerhaft im Branch unter `docs/ui-overhaul-refs/` (künftige Chats müssen diese selbst per `view_file` öffnen; kein erneutes Hochladen nötig):
+
+| Datei | Inhalt & Zuordnung |
+| :--- | :--- |
+| `docs/ui-overhaul-refs/01_rail_overview_draw_flyout.png` | Gesamtansicht linke Tool-Rail + `TOOLS`/`LAYERS` + Zeichen-Flyout (*Freehand, Polyline, Rectangle, Ellipse, Clear All*) + Top-Kontextpille. **Ignorieren:** untere violette Makro-Buttons (`Roll-100`, `GM-Roll`, `Fate-Check`), `Place Pin`, Fackel/Licht-Icon, `FX`-Bereich sowie die Layer `FORE`/`LIGHT`. |
+| `docs/ui-overhaul-refs/02_draw_stroke_width.png` | Strichstärken-Dropdown in der Zeichen-Kontextpille (*Thin, Small, Regular, Large, XLarge*). |
+| `docs/ui-overhaul-refs/03_draw_color_picker.png` | Farbwähler-Popover (Farbraster, Transparent-Feld + Hex-Eingabe). |
+| `docs/ui-overhaul-refs/04_text_toolbar.png` | Schwebende Text-Kontextpille (Text-/Hintergrundfarbe, Schriftart, Schriftgröße, Fett `B`, Kursiv `I`). |
+| `docs/ui-overhaul-refs/05_measure_popover.png` | Messen-Popover (*Shape, Grid Snapping, Fade Delay: Instant/Linger*, Toggles für Token-Bewegung & Teilen, Fußzeile `1 Feld = X m`). |
+| `docs/ui-overhaul-refs/06_measure_shapes.png` | Dropdown der Mess-Formen (*Line, Square, Circle, Cone, Beam*). |
+| `docs/ui-overhaul-refs/07_measure_snapping.png` | Dropdown für Raster-Einrasten (*Snap to Center, Snap to Corner, No Snapping*). |
+| `docs/ui-overhaul-refs/08_icon_dice.png` | `Dice`-Icon → soll den **Würfelassistenten** öffnen. |
+| `docs/ui-overhaul-refs/09_icon_turnorder.png` | `Turn Order`-Icon → soll die **Initiative** öffnen. |
+| `docs/ui-overhaul-refs/10_fow_mask_popover.png` | `Hide/Reveal Mask`-Popover → **Fog of War (FoW)** (SL-Deckkraft-Slider + `%`, Aufdecken/Verdecken-Segment, Rechteck/Polygon, Ganze Karte verdecken/aufdecken). |
+
+> **Aufräum-Hinweis vor dem finalen Merge auf `main`:** Nach Abschluss von Etappe 6 dem Nutzer anbieten, `docs/ui-overhaul-refs/` und `docs/UI_OVERHAUL_PLAN.md` (sowie den temporären Skill `scherbensturm-ui-overhaul`) per eigenem Commit sauber zu entfernen, damit keine Planungs-/Referenzdateien auf `main` oder im Netlify-Hosting landen.
+
 ## Fortschritt & Umsetzungs-Log
 
 ### Etappe 1 (abgeschlossen)
