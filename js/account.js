@@ -3,11 +3,13 @@
 // charLobby[id] === false → privat. Fehlend oder true → in der Lobby sichtbar.
 // Bestehende user-Records werden nicht gelöscht und nicht neu gehasht.
 
-import { $, esc, toInt } from './utils.js';
+import { $, esc, toInt, isHex } from './utils.js';
 import { hooks } from './ui-hooks.js';
+import { icon } from './icons.js';
 import {
   CLOUD, UI, S, saveRegistryLocal, getCharOwner, getCharCampaignId, isEnemySheet,
-  findUserKeyByName, getUserAvatar, toast, getCampaigns
+  findUserKeyByName, getUserAvatar, toast, getCampaigns, getAccessibleCampaigns,
+  canManageCampaign, isGlobalGM
 } from './state.js';
 
 const PLAY_CAP_MS = 90000;
@@ -256,38 +258,50 @@ function campName(id) {
 }
 
 function authFormHtml() {
-  return `<form id="formLobbyAuth" class="subcard p-4 sm:p-5 space-y-3 border-indigo-500/40 bg-indigo-500/10">
-    <div class="text-xs font-extrabold text-indigo-300 uppercase tracking-wider">Spieler-Login</div>
-    <p class="text-xs t-mut leading-relaxed">Dein Spielername bleibt dein bestehendes Profil. Schließen des Browsers beendet die Spielzeit, nicht die Anmeldung. E-Mail-Anmeldung und 2FA sind noch nicht angebunden — dafür fehlt ein Mail-Dienst, und bestehende Profile werden dafür nicht angefasst.</p>
+  return `<form id="formLobbyAuth" class="subcard p-4 sm:p-5 space-y-3.5 min-w-0">
+    <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider t-mut">
+      ${icon('lock', 'w-3.5 h-3.5 text-acc')}
+      <span>Spieler-Login &amp; Registrierung</span>
+    </div>
+    <p class="text-xs t-mut leading-relaxed">Dein Spielername bleibt dein bestehendes Profil. Schließen des Browsers beendet die Spielzeit, nicht die Anmeldung.</p>
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-      <div>
+      <div class="min-w-0">
         <label for="inpLobbyUser" class="block text-[10px] font-bold t-mut mb-1">SPIELERNAME</label>
-        <input id="inpLobbyUser" type="text" autocomplete="username" enterkeyhint="next" placeholder="Dein Spielername..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-bold"/>
+        <input id="inpLobbyUser" type="text" autocomplete="username" enterkeyhint="next" placeholder="Dein Spielername..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
       </div>
-      <div>
+      <div class="min-w-0">
         <label for="inpLobbyPass" class="block text-[10px] font-bold t-mut mb-1">PASSWORT</label>
-        <input id="inpLobbyPass" type="password" autocomplete="current-password" enterkeyhint="go" placeholder="Passwort..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-bold"/>
+        <input id="inpLobbyPass" type="password" autocomplete="current-password" enterkeyhint="go" placeholder="Passwort..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
       </div>
-      <div>
+      <div class="min-w-0">
         <label for="inpLobbyPass2" class="block text-[10px] font-bold t-mut mb-1">WIEDERHOLEN</label>
-        <input id="inpLobbyPass2" type="password" autocomplete="new-password" enterkeyhint="done" placeholder="Nur bei Registrierung..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-bold"/>
+        <input id="inpLobbyPass2" type="password" autocomplete="new-password" enterkeyhint="done" placeholder="Nur bei Registrierung..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
       </div>
     </div>
-    <div class="flex flex-wrap items-center justify-end gap-2">
-      <button type="submit" class="btn btn-pri py-2 px-4 text-xs sm:text-sm font-black">Anmelden</button>
-      <button type="button" data-action="user-register" class="btn btn-ok py-2 px-4 text-xs sm:text-sm font-black">Registrieren</button>
-      <a href="?lobby=1" data-action="open-lobby" class="btn py-2 px-4 text-xs">Zur Lobby</a>
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <a href="?lobby=1" data-action="open-lobby" class="btn btn-ghost py-1.5 px-2.5 text-xs">${icon('campaigns', 'w-3.5 h-3.5')}<span>Zur Lobby</span></a>
+        <a href="?sheet=1" data-action="open-local-sheet" class="btn btn-ghost py-1.5 px-2.5 text-xs">${icon('wrench', 'w-3.5 h-3.5')}<span>Lokaler Bogen</span></a>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-action="user-register" class="btn btn-ok py-2 px-3.5 text-xs sm:text-sm font-bold">Registrieren</button>
+        <button type="submit" class="btn btn-pri py-2 px-4 text-xs sm:text-sm font-bold">${icon('login', 'w-3.5 h-3.5')}<span>Anmelden</span></button>
+      </div>
     </div>
   </form>
-  <div id="lobbyAuthErr" role="alert" class="${UI.lobbyAuthError ? '' : 'hidden '}mt-2 rounded-xl border-2 border-rose-500/80 bg-rose-950/95 text-rose-100 px-3.5 py-2.5 text-xs font-bold"><span id="lobbyAuthErrMsg">${esc(UI.lobbyAuthError || '')}</span></div>`;
+  <div id="lobbyAuthErr" role="alert" data-action="dismiss-lobby-auth-err" class="${UI.lobbyAuthError ? '' : 'hidden '}st-alert-err mt-2 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"><span id="lobbyAuthErrMsg" class="break-words">${esc(UI.lobbyAuthError || '')}</span><button type="button" data-action="dismiss-lobby-auth-err" aria-label="Fehlermeldung schließen" class="btn btn-ghost !p-1 shrink-0">${icon('close', 'w-3.5 h-3.5')}</button></div>`;
 }
 
 export function renderHomeHtml() {
   if (!CLOUD.currentUser) {
-    return `<section class="card p-4 sm:p-6 space-y-4">
-      <div>
-        <h1 class="text-xl sm:text-2xl font-black">Startseite</h1>
-        <p class="text-sm t-mut mt-1">Melde dich an, um deine eigenen Charaktere zu sehen. Die Lobby bleibt der gemeinsame Hub — über einen Lobby-Link landest du nach dem Login dort.</p>
+    return `<section class="card max-w-3xl mx-auto p-4 sm:p-6 space-y-4 min-w-0">
+      <div class="space-y-1.5">
+        <div class="inline-flex items-center gap-2 text-xs font-semibold text-acc">
+          ${icon('logo', 'w-4 h-4')}
+          <span>Scherbensturm</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">Startseite</h1>
+        <p class="text-xs sm:text-sm t-mut leading-relaxed">Melde dich an, um deine eigenen Charaktere, Spielzeit und Kampagnen auf einen Blick zu sehen.</p>
       </div>
       ${authFormHtml()}
     </section>`;
@@ -295,60 +309,189 @@ export function renderHomeHtml() {
   const rec = userRec();
   const chars = ownCharacters();
   const av = getUserAvatar(CLOUD.currentUser);
+  const sharedCnt = chars.filter(ch => isCharLobbyVisible(ch.id)).length;
+  const privCnt = chars.length - sharedCnt;
+  const roleLabel = CLOUD.isAdmin ? 'Admin' : (isGlobalGM(CLOUD.currentUser) ? 'Spielleitung' : 'Spieler');
+  const accessibleCamps = getAccessibleCampaigns(CLOUD.currentUser);
+  const specificCamps = accessibleCamps.filter(c => c && c.id !== 'default');
+  const sortedCamps = [...specificCamps, ...accessibleCamps.filter(c => c && c.id === 'default')];
+  const gmCampCnt = specificCamps.filter(c => canManageCampaign(c)).length;
+  const heroListAll = (CLOUD.list || []).filter(ch => ch && !isEnemySheet(ch.id));
+
   const rows = chars.map((ch, i) => {
     const shared = isCharLobbyVisible(ch.id);
     const st = statOf(ch.id, false);
     const on = Boolean(st?.on);
     const isDelAsk = CLOUD.confirmDelCloudId === ch.id;
-    return `<article class="subcard p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 min-w-0">
-      <div class="min-w-0 flex-1">
-        <div class="font-black truncate">${esc(ch.name || 'Unbenannter Held')}</div>
-        <div class="text-[11px] t-mut truncate">${esc(campName(getCharCampaignId(ch.id)))} · ${shared ? 'In der Lobby' : 'Privat'}${on ? ' · Stats an' : ''}</div>
+    const cid = getCharCampaignId(ch.id);
+    const cName = campName(cid);
+    const initials = String(ch.name || 'H').trim().slice(0, 2).toUpperCase();
+    const metaSub = [`St. ${ch.level || 1}`, ch.ancestry, ch.concept].filter(Boolean).join(' · ');
+    const iniVal = ch.ini ?? 0;
+    return `<article class="st-char-row">
+      <div class="flex items-center gap-2.5 min-w-0 flex-1">
+        <a href="?char=${encodeURIComponent(ch.id)}" class="st-entity-av !w-9 !h-9 shrink-0" aria-label="${esc(ch.name || 'Unbenannter Held')} öffnen">
+          ${ch.avatar ? `<img src="${esc(ch.avatar)}" alt=""/>` : esc(initials)}
+        </a>
+        <div class="min-w-0 flex-1 space-y-0.5">
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+            <a href="?char=${encodeURIComponent(ch.id)}" class="text-sm font-bold truncate hover:underline text-[var(--txt)]">${esc(ch.name || 'Unbenannter Held')}</a>
+            <span class="st-chip ${shared ? 'is-ok' : ''}">${shared ? 'Lobby' : 'Privat'}</span>
+            ${on ? '<span class="st-chip is-info">Stats</span>' : ''}
+          </div>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] t-mut min-w-0">
+            <span class="truncate">${esc(metaSub)}</span>
+            <a href="?lobby=1&amp;camp=${encodeURIComponent(cid)}" data-action="sidebar-open-campaign" data-id="${esc(cid)}" class="inline-flex items-center gap-1 text-[11px] font-medium text-acc hover:underline truncate max-w-[180px]">${icon(cid === 'default' ? 'globe' : 'folder', 'w-3 h-3')}<span class="truncate">${esc(cName)}</span></a>
+          </div>
+        </div>
       </div>
-      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-        <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="-1" class="btn min-h-[34px] sm:min-h-0 py-1 px-2 text-xs" ${i === 0 ? 'disabled' : ''}>↑</button>
-        <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="1" class="btn min-h-[34px] sm:min-h-0 py-1 px-2 text-xs" ${i === chars.length - 1 ? 'disabled' : ''}>↓</button>
-        <button type="button" data-action="toggle-char-lobby" data-id="${esc(ch.id)}" class="btn min-h-[34px] sm:min-h-0 py-1 px-2 text-xs ${shared ? 'btn-pri' : ''}">${shared ? 'Lobby an' : 'Für Lobby freigeben'}</button>
-        <a href="?char=${encodeURIComponent(ch.id)}" class="btn min-h-[34px] sm:min-h-0 py-1 px-2.5 text-xs btn-ok">Bogen</a>
+      <div class="hidden md:flex items-center gap-1.5 shrink-0 tabular">
+        <span class="st-vital-chip v-lp"><span>LP</span><strong>${ch.lpCurrent ?? 8}/${ch.lpMax ?? 8}</strong></span>
+        <span class="st-vital-chip v-mlp"><span>mLP</span><strong>${ch.mlpCurrent ?? 8}/${ch.mlpMax ?? 8}</strong></span>
+        <span class="st-vital-chip v-ini"><span>Ini</span><strong>${iniVal >= 0 ? `+${iniVal}` : iniVal}</strong></span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1 shrink-0 w-full sm:w-auto justify-end">
+        <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="-1" class="btn btn-ghost min-h-[34px] sm:min-h-[30px] !w-[30px] !p-0" aria-label="Nach oben verschieben" data-tip="Nach oben verschieben" ${i === 0 ? 'disabled' : ''}>${icon('arrowUp', 'w-3.5 h-3.5')}</button>
+        <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="1" class="btn btn-ghost min-h-[34px] sm:min-h-[30px] !w-[30px] !p-0" aria-label="Nach unten verschieben" data-tip="Nach unten verschieben" ${i === chars.length - 1 ? 'disabled' : ''}>${icon('arrowDown', 'w-3.5 h-3.5')}</button>
+        <button type="button" data-action="toggle-char-lobby" data-id="${esc(ch.id)}" class="st-switch-btn min-h-[34px] sm:min-h-[30px] ${shared ? 'is-on' : ''}">${icon(shared ? 'eye' : 'eyeOff', 'w-3.5 h-3.5')}<span>${shared ? 'Lobby an' : 'Freigeben'}</span></button>
+        <a href="?char=${encodeURIComponent(ch.id)}" class="btn btn-pri min-h-[34px] sm:min-h-[30px] py-1 px-2.5 text-xs">Öffnen</a>
         ${isDelAsk
-          ? `<button type="button" data-action="cloud-del-yes" data-id="${esc(ch.id)}" class="btn bg-rose-600 text-white border-rose-500 min-h-[34px] sm:min-h-0 py-1 px-2.5 text-xs font-black">Wirklich löschen?</button><button type="button" data-action="home-char-del-cancel" class="btn min-h-[34px] sm:min-h-0 py-1 px-2 text-xs">Abbrechen</button>`
-          : `<button type="button" data-action="home-char-del-ask" data-id="${esc(ch.id)}" aria-label="${esc(`Charakter ${ch.name || 'Unbenannter Held'} löschen`)}" data-tip="Charakter in den Admin-Papierkorb verschieben" class="btn btn-err min-h-[34px] sm:min-h-0 py-1 px-2 text-xs">🗑️</button>`}
+          ? `<button type="button" data-action="cloud-del-yes" data-id="${esc(ch.id)}" class="btn btn-err min-h-[34px] sm:min-h-[30px] py-1 px-2.5 text-xs font-bold">Löschen?</button><button type="button" data-action="home-char-del-cancel" class="btn min-h-[34px] sm:min-h-[30px] py-1 px-2 text-xs">Abbrechen</button>`
+          : `<button type="button" data-action="home-char-del-ask" data-id="${esc(ch.id)}" aria-label="${esc(`Charakter ${ch.name || 'Unbenannter Held'} löschen`)}" data-tip="Charakter in den Admin-Papierkorb verschieben" class="btn btn-ghost min-h-[34px] sm:min-h-[30px] !w-[30px] !p-0 hover:text-[var(--st-danger)]">${icon('trash', 'w-3.5 h-3.5')}</button>`}
       </div>
     </article>`;
   }).join('');
-  return `<section class="card p-3.5 sm:p-6 space-y-4 min-w-0">
-    <div class="flex flex-wrap items-start justify-between gap-3 min-w-0">
-      <div class="flex items-center gap-3 min-w-0 flex-1">
-        <div class="w-12 h-12 rounded-2xl border-2 border-emerald-500/60 bg-emerald-500/15 overflow-hidden flex items-center justify-center font-black shrink-0">${av ? `<img src="${av}" alt="" class="w-full h-full object-cover"/>` : '👤'}</div>
-        <div class="min-w-0 flex-1">
-          <h1 class="text-lg sm:text-xl font-black truncate">${esc(CLOUD.currentUser)}</h1>
-          <p class="text-xs sm:text-sm t-mut break-words">Spielzeit ${esc(formatPlay(rec?.playMs || 0))} · nur offener eigener Bogen oder Kampagnenkarte, nur solange der Tab sichtbar ist</p>
+
+  const campJumpRows = sortedCamps.map(c => {
+    const isDef = c.id === 'default';
+    const label = isDef ? (c.name || 'Ohne Kampagne / Allgemein') : (c.name || 'Kampagne');
+    const cnt = heroListAll.filter(ch => getCharCampaignId(ch.id) === c.id && isCharLobbyVisible(ch.id)).length;
+    const isGm = !isDef && canManageCampaign(c);
+    const rawCol = isHex(c.bgColor) ? c.bgColor : (isHex(c.color) ? c.color : '');
+    const dotStyle = rawCol ? `style="--camp-c:${esc(rawCol)}"` : '';
+    return `<div class="st-camp-jump-row">
+      <a href="?lobby=1&amp;camp=${encodeURIComponent(c.id)}" data-action="sidebar-open-campaign" data-id="${esc(c.id)}" class="flex items-center gap-2.5 min-w-0 flex-1 no-underline text-[var(--txt)]">
+        <span class="w-7 h-7 rounded-md border bdr-line bg-[var(--st-subtle)] overflow-hidden flex items-center justify-center shrink-0">
+          ${c.img ? `<img src="${esc(c.img)}" alt="" class="w-full h-full object-cover"/>` : (isDef ? icon('globe', 'w-3.5 h-3.5 t-mut') : `<span class="sb-camp-dot" ${dotStyle} aria-hidden="true"></span>`)}
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="block text-xs font-semibold truncate">${esc(label)}</span>
+          <span class="block text-[10px] t-mut tabular">${cnt} ${cnt === 1 ? 'Charakter' : 'Charaktere'}</span>
+        </span>
+        ${isGm ? '<span class="st-chip is-npc">SL</span>' : ''}
+      </a>
+      ${!isDef ? `<a href="?karte=1&amp;camp=${encodeURIComponent(c.id)}" class="sb-icon-btn" data-tip="Karte öffnen: ${esc(label)}" aria-label="Karte öffnen: ${esc(label)}">${icon('map', 'w-3.5 h-3.5')}</a>` : ''}
+    </div>`;
+  }).join('');
+
+  return `<div class="space-y-4 min-w-0">
+    <!-- Account-Kopf & KPIs -->
+    <section class="card p-4 sm:p-5 space-y-4 min-w-0">
+      <div class="flex flex-wrap items-center justify-between gap-3 min-w-0">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <button type="button" data-action="open-user-avatar" data-user="${esc(CLOUD.currentUser)}" data-return="" data-tip="Profilbild ändern, vergrößern oder entfernen" class="w-11 h-11 rounded-xl border border-[var(--st-bdr-strong)] bg-[var(--surf2)] overflow-hidden flex items-center justify-center shrink-0 cursor-pointer hover:border-[var(--accB)] transition-colors">
+            ${av ? `<img src="${esc(av)}" alt="" class="w-full h-full object-cover"/>` : icon('user', 'w-5 h-5 t-mut')}
+          </button>
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <h1 class="text-lg sm:text-xl font-extrabold tracking-tight truncate">${esc(CLOUD.currentUser)}</h1>
+              <span class="st-chip ${CLOUD.isAdmin ? 'is-warn' : (isGlobalGM(CLOUD.currentUser) ? 'is-npc' : '')}">${esc(roleLabel)}</span>
+            </div>
+            <p class="text-xs t-mut truncate">Persönliche Übersicht · private &amp; aktive Charaktere</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <button type="button" data-action="lobby-new-sheet" class="btn btn-ok py-1.5 px-3 text-xs">${icon('plus', 'w-3.5 h-3.5')}<span>Neuer Charakter</span></button>
+          <button type="button" data-action="open-account-stats" class="btn py-1.5 px-2.5 text-xs">${icon('barChart', 'w-3.5 h-3.5')}<span class="hidden sm:inline">Statistiken</span></button>
+          <button type="button" data-action="open-user-profile" data-user="${esc(CLOUD.currentUser)}" class="btn py-1.5 px-2.5 text-xs">${icon('user', 'w-3.5 h-3.5')}<span class="hidden sm:inline">Profil</span></button>
+          <button type="button" data-action="export-own-account" data-tip="Lädt deine eigenen Profildaten und Charakter-Stats als JSON herunter. Ohne Passwort, ohne fremde Profile." class="btn py-1.5 px-2.5 text-xs">${icon('download', 'w-3.5 h-3.5')}<span class="hidden md:inline">Export</span></button>
+          <button type="button" data-action="user-logout" class="btn btn-ghost py-1.5 px-2.5 text-xs hover:text-[var(--st-danger)]">${icon('logout', 'w-3.5 h-3.5')}<span class="hidden sm:inline">Abmelden</span></button>
         </div>
       </div>
-      <div class="flex flex-wrap gap-1.5 min-w-0">
-        <button type="button" data-action="open-account-stats" class="btn btn-pri py-1.5 px-3 text-xs font-black">Statistiken</button>
-        <button type="button" data-action="open-user-profile" data-user="${esc(CLOUD.currentUser)}" class="btn py-1.5 px-3 text-xs">Profil</button>
-        <button type="button" data-action="open-settings" class="btn py-1.5 px-3 text-xs">Optionen</button>
-        <a href="?editor=1" class="btn py-1.5 px-3 text-xs">Karten-Editor</a>
-        <button type="button" data-action="export-own-account" data-tip="Lädt deine eigenen Profildaten und Charakter-Stats als JSON herunter. Ohne Passwort, ohne fremde Profile." class="btn py-1.5 px-3 text-xs">Profil exportieren</button>
-        <button type="button" data-action="user-logout" class="btn btn-err py-1.5 px-3 text-xs font-extrabold">Abmelden</button>
+
+      <div class="st-kpi-grid">
+        <div class="st-kpi-card">
+          <div class="min-w-0">
+            <div class="st-kpi-label">Spielzeit</div>
+            <div class="st-kpi-val" data-play-readout="1">${esc(formatPlay(rec?.playMs || 0))}</div>
+            <div class="st-kpi-sub">Aktiver Bogen &amp; Karte</div>
+          </div>
+          <span class="st-kpi-ico">${icon('clock', 'w-4 h-4')}</span>
+        </div>
+        <div class="st-kpi-card">
+          <div class="min-w-0">
+            <div class="st-kpi-label">Eigene Charaktere</div>
+            <div class="st-kpi-val">${chars.length}</div>
+            <div class="st-kpi-sub">${sharedCnt} Lobby · ${privCnt} privat</div>
+          </div>
+          <span class="st-kpi-ico">${icon('users', 'w-4 h-4')}</span>
+        </div>
+        <div class="st-kpi-card">
+          <div class="min-w-0">
+            <div class="st-kpi-label">Kampagnen</div>
+            <div class="st-kpi-val">${specificCamps.length}</div>
+            <div class="st-kpi-sub">${gmCampCnt > 0 ? `Spielleitung in ${gmCampCnt}` : 'Freigeschaltete Welten'}</div>
+          </div>
+          <span class="st-kpi-ico">${icon('campaigns', 'w-4 h-4')}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2-Spalten-Dashboard -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 min-w-0">
+      <section class="card xl:col-span-8 p-4 sm:p-5 space-y-3 min-w-0">
+        <div class="st-section-hdr">
+          <h2 class="st-section-title">${icon('users', 'w-4 h-4 t-mut')}<span>Eigene Charaktere</span><span class="st-count-pill">${chars.length}</span></h2>
+          ${CLOUD.newCharOpen ? '' : `<button type="button" data-action="lobby-new-sheet" class="btn btn-ghost py-1 px-2 text-xs">${icon('plus', 'w-3.5 h-3.5')}<span>Privat anlegen</span></button>`}
+        </div>
+        <p class="text-xs t-mut leading-relaxed">Hier angelegte Charaktere bleiben privat, bis du sie für die Lobby freigibst. In Kampagnen erstellte Charaktere sind dort sofort sichtbar und erscheinen auch hier.</p>
+        ${CLOUD.newCharOpen ? `<form class="subcard p-3 space-y-2.5 min-w-0" style="border-color:var(--st-ok-b);background:var(--st-ok-s)" onsubmit="return false">
+          <div class="text-xs font-bold" style="color:var(--st-ok)">Neuer privater Charakter</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="inpHomeCharName" type="text" placeholder="Name" class="inp w-full min-w-0 py-2 px-3 text-sm font-semibold"/>
+            <input id="inpHomeCharAnc" type="text" placeholder="Volk (optional)" class="inp w-full min-w-0 py-2 px-3 text-sm"/>
+            <input id="inpHomeCharCon" type="text" placeholder="Konzept (optional)" class="inp w-full min-w-0 py-2 px-3 text-sm"/>
+          </div>
+          <div class="flex flex-wrap justify-end gap-2">
+            <button type="button" data-action="create-user-char-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
+            <button type="button" data-action="create-home-char" class="btn btn-ok py-1.5 px-3 text-xs font-bold">Anlegen &amp; öffnen</button>
+          </div>
+        </form>` : ''}
+        <div class="space-y-2">${rows || '<div class="subcard p-5 text-center text-xs t-mut">Noch keine eigenen Charaktere angelegt.</div>'}</div>
+      </section>
+
+      <div class="xl:col-span-4 space-y-4 min-w-0">
+        <section class="card p-4 sm:p-5 space-y-3 min-w-0">
+          <div class="st-section-hdr">
+            <h2 class="st-section-title">${icon('campaigns', 'w-4 h-4 t-mut')}<span>Kampagnen</span><span class="st-count-pill">${sortedCamps.length}</span></h2>
+            <a href="?lobby=1" data-action="open-lobby" class="text-[11px] font-semibold text-acc hover:underline">Zur Lobby</a>
+          </div>
+          <div class="space-y-1.5">${campJumpRows || '<div class="text-xs t-mut">Keine Kampagnen verfügbar.</div>'}</div>
+        </section>
+
+        <section class="card p-4 sm:p-5 space-y-2.5 min-w-0">
+          <h2 class="st-section-title">${icon('wrench', 'w-4 h-4 t-mut')}<span>Schnellzugriff</span></h2>
+          <div class="grid grid-cols-1 gap-1.5">
+            <a href="?lobby=1" data-action="open-lobby" class="st-camp-jump-row no-underline text-[var(--txt)]">
+              ${icon('campaigns', 'w-4 h-4 t-mut')}
+              <span class="text-xs font-semibold flex-1">Lobby &amp; Kampagnen</span>
+              ${icon('chevronRight', 'w-3.5 h-3.5 t-mut')}
+            </a>
+            <a href="?sheet=1" data-action="open-local-sheet" class="st-camp-jump-row no-underline text-[var(--txt)]">
+              ${icon('scroll', 'w-4 h-4 t-mut')}
+              <span class="text-xs font-semibold flex-1">Lokalen Bogen öffnen</span>
+              ${icon('chevronRight', 'w-3.5 h-3.5 t-mut')}
+            </a>
+            <a href="?editor=1" class="st-camp-jump-row no-underline text-[var(--txt)]">
+              ${icon('mapEdit', 'w-4 h-4 t-mut')}
+              <span class="text-xs font-semibold flex-1">Karten-Editor</span>
+              ${icon('chevronRight', 'w-3.5 h-3.5 t-mut')}
+            </a>
+          </div>
+        </section>
       </div>
     </div>
-    <p class="text-xs t-mut leading-relaxed break-words">Charaktere, die du hier auf der Startseite anlegst, bleiben privat, bis du sie für die Lobby freigibst. Charaktere, die du direkt in einer Kampagne erstellst, erscheinen dort sofort zugewiesen und sind ebenfalls hier sichtbar. Profile werden nicht gelöscht.</p>
-    ${CLOUD.newCharOpen ? `<form class="subcard p-3 space-y-2 border-emerald-500/40 min-w-0" onsubmit="return false">
-      <div class="text-xs font-extrabold text-emerald-300">Neuer privater Charakter</div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <input id="inpHomeCharName" type="text" placeholder="Name" class="inp w-full min-w-0 py-2 px-3 text-sm font-bold"/>
-        <input id="inpHomeCharAnc" type="text" placeholder="Volk (optional)" class="inp w-full min-w-0 py-2 px-3 text-sm"/>
-        <input id="inpHomeCharCon" type="text" placeholder="Konzept (optional)" class="inp w-full min-w-0 py-2 px-3 text-sm"/>
-      </div>
-      <div class="flex flex-wrap justify-end gap-2">
-        <button type="button" data-action="create-user-char-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
-        <button type="button" data-action="create-home-char" class="btn btn-ok py-1.5 px-3 text-xs font-black">Anlegen und Bogen öffnen</button>
-      </div>
-    </form>` : `<button type="button" data-action="lobby-new-sheet" class="btn btn-ok py-2 px-4 text-sm font-black">Neuen Charakter anlegen</button>`}
-    <div class="space-y-2">${rows || '<div class="subcard p-4 text-sm t-mut">Noch keine eigenen Charaktere.</div>'}</div>
-  </section>`;
+  </div>`;
 }
 
 function statLine(label, value, resetAction, resetId, resetKey) {
