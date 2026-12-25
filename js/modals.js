@@ -272,15 +272,16 @@ export function renderFbAdminWin(){
   applyWinFrame('fbadmin',mount,bd,WIN_DEFAULTS.fbadmin.dockClass);
   if(!FBW.open){mount.innerHTML='';return;}
   const mob=isMobileLayout();
-  mount.innerHTML=`<div class="card p-0 relative shadow-2xl ${mob?'rounded-none border-0':'rounded-2xl border-2 bdr-acc'} flex-1 h-full flex flex-col min-h-0 overflow-hidden">
-    <div data-win-drag="fbadmin" class="win-drag-hdr shrink-0 z-10 flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b bdr-line" style="background:var(--surf2)">
+  mount.innerHTML=`<div class="st-float-card p-0 relative ${mob?'rounded-none border-0':''} flex-1 h-full flex flex-col min-h-0 overflow-hidden">
+    <div data-win-drag="fbadmin" class="st-win-hdr win-drag-hdr">
       <div class="flex items-center gap-2 min-w-0 flex-1">
-        <span class="text-sm sm:text-base font-black text-acc truncate">💬 Feedback-Ablage (Admin)</span>
+        <span class="text-acc shrink-0">${icon('feedback','w-4 h-4')}</span>
+        <span class="text-xs sm:text-sm font-bold truncate">Feedback-Ablage (Admin)</span>
       </div>
-      <div class="flex items-center gap-1.5 shrink-0">
+      <div class="flex items-center gap-0.5 shrink-0">
         ${renderWinCtrlBtns('fbadmin')}
-        <button type="button" data-action="fb-refresh" ${FEEDBACK.loading?'disabled':''} aria-label="Aktualisieren" data-tip="Feedback vom Server aktualisieren" class="btn py-1 px-2 text-xs">🔄</button>
-        <button type="button" data-action="close-fbadmin" aria-label="Extrafenster schließen" data-tip="Extrafenster schließen" class="btn btn-err ${mob?'w-9 h-9 p-0 text-sm':'py-1 px-2.5 text-xs'} font-black shrink-0">✕</button>
+        <button type="button" data-action="fb-refresh" ${FEEDBACK.loading?'disabled':''} aria-label="Aktualisieren" data-tip="Feedback vom Server aktualisieren" class="st-win-btn">${icon('refresh','w-3.5 h-3.5')}</button>
+        <button type="button" data-action="close-fbadmin" aria-label="Extrafenster schließen" data-tip="Extrafenster schließen" class="st-win-btn is-danger">${icon('close','w-4 h-4')}</button>
       </div>
     </div>
     <div data-scroll-key="fbAdminBody" class="p-3 sm:p-4 space-y-3 min-w-0 flex-1 min-h-0 overflow-y-auto overscroll-contain${mob?' safe-pb':''}">
@@ -596,9 +597,9 @@ export function openSheetCtxMenu(anchorEl){
     {type:'label',label:'Rast & Werkzeuge'},
     {icon:'🔥',label:'Pause',sub:`AP (${apCap.effMax}) & mAP (${mapCap.effMax}) • keine Ruheaktion`,action:'open-rest-assist',dataset:{kind:'pause'},badge:'🏕️ 0',tip:simpleRestTip},
     {icon:'🌙',label:'Erholsame Rast',sub:unruheOn?`+${lpReg} LP, Unruhe ${unruheSt}× (−2 mLP, −1 Stapel), AP/mAP • 1 Ruheaktion`:`+${lpReg} LP, +${mlpReg} mLP, AP/mAP • 1 Ruheaktion`,action:'open-rest-assist',dataset:{kind:'rest'},badge:'🏕️ 1',tip:fullRestTip},
-    ...(isCompact?[{icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Live-Würfel-Fenster öffnen/schließen'}]:[]),
-    {icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Runde ${iniSt.round}`:(iniIsGm?'Kampftracker & Runden-Aktionen öffnen':'Kampftracker & Runden-Aktionen ansehen'),action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`R${iniSt.round}`:(INI.open?'Offen':''),tip:'Initiative-Reihenfolge & Runden-Aktionsbudget öffnen/schließen'},
-    {icon:'📝',label:'Kampagnennotizen',sub:'Geteilte & private Notizen',action:'toggle-cnotes',active:Boolean(CN.open),badge:CN.open?'Offen':'',tip:'Kampagnennotizen öffnen/schließen (frei andockbar wie der Würfelassistent)'},
+    ...(isCompact?[{iconHtml:true,icon:icon('liveDice','w-4 h-4'),label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Studio-Dock',action:'toggle-livedice',active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Live-Würfel öffnen/schließen'}]:[]),
+    {iconHtml:true,icon:icon('initiative','w-4 h-4'),label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Runde ${iniSt.round}`:(iniIsGm?'Kampftracker & Runden-Aktionen öffnen':'Kampftracker & Runden-Aktionen ansehen'),action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`R${iniSt.round}`:(INI.open?'Offen':''),tip:'Initiative-Reihenfolge & Runden-Aktionsbudget öffnen/schließen'},
+    {iconHtml:true,icon:icon('notes','w-4 h-4'),label:'Kampagnennotizen',sub:'Geteilte & private Notizen',action:'toggle-cnotes',active:Boolean(CN.open),badge:CN.open?'Offen':'',tip:'Kampagnennotizen öffnen/schließen (im Studio-Dock oder abgedockt)'},
     ...(!CLOUD.viewingRemote?[{
       icon:'🦋',
       label:'Formen & Extrabilder',
@@ -679,9 +680,9 @@ export function openLobbyCtxMenu(anchorEl){
     {icon:'🏠',label:'Lobby',sub:'Kampagnenzentrale & Charakterauswahl',action:'open-lobby',href:`?lobby=1${campQ}`,active:Boolean(UI.inLobby&&!UI.sheetLoaded),tip:'Zur Kampagnen-Lobby wechseln'},
     {icon:'📊',label:'Statistiken',sub:'Spielzeit und Bogen-Stats',action:'open-account-stats',href:'?home=1&modal=stats',tip:'Spielzeit und optionale Charakter-Statistiken'},
     {icon:'🛠️',label:'Lokalen Bogen öffnen',sub:'Lokal gespeicherten Bogen direkt öffnen / testen',action:'open-local-sheet',href:'?sheet=1',tip:'Öffnet den lokal gespeicherten Charakterbogen (oder einen Test-Bogen) direkt ohne Cloud-Zwang (Mittelklick = neuer Tab)'},
-    ...(isUnderXl?[{icon:'📡',label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Extrafenster',action:'toggle-livedice',href:`?lobby=1${campQ}&win=livedice`,active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Eigenständiges Live-Würfel-Fenster öffnen/schließen (Mittelklick = neuer Tab)'}]:[]),
+    ...(isUnderXl?[{iconHtml:true,icon:icon('liveDice','w-4 h-4'),label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Studio-Dock',action:'toggle-livedice',href:`?lobby=1${campQ}&win=livedice`,active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Live-Würfel öffnen/schließen (Mittelklick = neuer Tab)'}]:[]),
     {icon:'🗺️',label:'Kampagnenkarte',sub:'Tokens, Paint und Maß',href:mapPageHref(),tip:'Öffnet die Kampagnenkarte als eigene Seite. Mittelklick öffnet einen neuen Tab.'},
-    {icon:'⚡',label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Runde ${iniSt.round}`:(iniIsGm?'Kampftracker & Runden-Aktionen öffnen':'Kampftracker & Runden-Aktionen ansehen'),action:'toggle-ini',href:`?lobby=1${campQ}&win=ini`,active:Boolean(INI.open),badge:iniSt.active?`R${iniSt.round}`:(INI.open?'Offen':''),tip:'Eigenständiges Initiative-Fenster öffnen/schließen (Mittelklick = neuer Tab)'},
+    {iconHtml:true,icon:icon('initiative','w-4 h-4'),label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Runde ${iniSt.round}`:(iniIsGm?'Kampftracker & Runden-Aktionen öffnen':'Kampftracker & Runden-Aktionen ansehen'),action:'toggle-ini',href:`?lobby=1${campQ}&win=ini`,active:Boolean(INI.open),badge:iniSt.active?`R${iniSt.round}`:(INI.open?'Offen':''),tip:'Initiative-Tracker öffnen/schließen (Mittelklick = neuer Tab)'},
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},
     ...(isCompact&&canSeeNotifs?[{icon:'🔔',label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',href:`?lobby=1${campQ}&modal=notifs`,active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen (Mittelklick = neuer Tab)'}]:[]),
@@ -714,8 +715,8 @@ export function renderHeader(){
   const campQ=CLOUD.activeCampaignId?`&amp;camp=${encodeURIComponent(CLOUD.activeCampaignId)}`:'';
   const isDarkNow=document.documentElement.classList.contains('dark');
   const iniHdrBtn=(isLobby=false,extraCls='')=>showIniBtn?(isLobby
-    ?`<a href="?lobby=1${campQ}&amp;win=ini" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Runde ${iniSt.round}) – Mittelklick / Rechtsklick = neuer Tab`:'Initiative-Reihenfolge öffnen – Mittelklick / Rechtsklick = neuer Tab'}" class="${extraCls} st-topbar-btn ${INI.open?'is-active':iniSt.active?'is-warn':''} tabular">${icon('initiative','w-4 h-4')}${iniSt.active?`<span class="st-count-pill">R${iniSt.round}</span>`:'<span class="hidden xl:inline">Initiative</span>'}</a>`
-    :`<button type="button" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Runde ${iniSt.round}) – klicken zum Öffnen/Schließen`:'Initiative-Reihenfolge &amp; Runden-Aktionsbudget öffnen'}" class="${extraCls} btn ${INI.open?'btn-pri':iniSt.active?'border-amber-400/70 bg-amber-500/20 text-amber-700 dark:text-amber-200':''} h-8 sm:h-9 px-1.5 sm:px-2 text-xs font-bold shrink-0 tabular">${icon('initiative','w-4 h-4')}${iniSt.active?`<span class="px-1 rounded-full text-[9px] bg-amber-500 text-slate-950 font-black">R${iniSt.round}</span>`:''}</button>`):'';
+    ?`<a href="?lobby=1${campQ}&amp;win=ini" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Runde ${iniSt.round}) – Mittelklick / Rechtsklick = neuer Tab`:'Initiative-Reihenfolge öffnen – Mittelklick / Rechtsklick = neuer Tab'}" class="${extraCls} st-topbar-btn ${INI.open?'is-active':iniSt.active?'is-warn':''} tabular">${icon('initiative','w-4 h-4')}${iniSt.active?`<span class="st-count-pill">R${iniSt.round}</span>`:'<span class="hidden 2xl:inline">Initiative</span>'}</a>`
+    :`<button type="button" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Runde ${iniSt.round}) – klicken zum Öffnen/Schließen`:'Initiative-Reihenfolge &amp; Runden-Aktionsbudget öffnen'}" class="${extraCls} st-topbar-btn ${INI.open?'is-active':iniSt.active?'is-warn':''} ${iniSt.active?'':'is-icon'} shrink-0 tabular">${icon('initiative','w-4 h-4')}${iniSt.active?`<span class="st-count-pill">R${iniSt.round}</span>`:''}</button>`):'';
   if((UI.inLobby||UI.inHome)&&!UI.sheetLoaded){
     const lobbyMenuOpen=Boolean(CTX_MENU.open&&CTX_MENU.key==='hdr-lobby-menu');
     const lobbyDotCls=notifCnt>0
@@ -737,15 +738,16 @@ export function renderHeader(){
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         ${iniHdrBtn(true,'hidden md:inline-flex')}
-        <a href="?lobby=1${campQ}&amp;win=livedice" data-action="toggle-livedice" aria-label="Live-Würfel öffnen oder schließen" data-tip="Live-Würfel-Fenster öffnen/schließen (Mittelklick / Rechtsklick = neuer Tab)" class="hidden xl:inline-flex st-topbar-btn ${LD.open?'is-active':''}">${icon('liveDice','w-4 h-4')}<span>Live-Würfel</span><span data-live-dice-cnt="1" class="st-count-pill">${liveDiceCnt}</span></a>
+        <a href="?lobby=1${campQ}&amp;win=livedice" data-action="toggle-livedice" aria-label="Live-Würfel öffnen oder schließen" data-tip="Live-Würfel öffnen/schließen (Mittelklick / Rechtsklick = neuer Tab)" class="hidden xl:inline-flex st-topbar-btn ${LD.open?'is-active':''}">${icon('liveDice','w-4 h-4')}<span class="hidden 2xl:inline">Live-Würfel</span><span data-live-dice-cnt="1" class="st-count-pill">${liveDiceCnt}</span></a>
         <span class="hidden md:inline-flex">${renderNotifBellBtnHtml(true)}</span>
-        <a href="?lobby=1${campQ}&amp;win=dice" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen (Mittelklick / Rechtsklick = neuer Tab)" class="st-topbar-btn ${D.open?'is-active':''} xl:px-3 px-0 w-[34px] xl:w-auto">${icon('dice','w-4 h-4')}<span class="hidden xl:inline">Würfeln</span></a>
+        <a href="?lobby=1${campQ}&amp;win=dice" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen (Mittelklick / Rechtsklick = neuer Tab)" class="st-topbar-btn ${D.open?'is-active':''} 2xl:px-3 px-0 w-[34px] 2xl:w-auto">${icon('dice','w-4 h-4')}<span class="hidden 2xl:inline">Würfeln</span></a>
         <button type="button" data-action="toggle-dark" class="st-topbar-btn is-icon lg:hidden" aria-label="${isDarkNow?'Zu Light Mode wechseln':'Zu Dark Mode wechseln'}" data-tip="${isDarkNow?'Light Mode aktivieren':'Dark Mode aktivieren'}">${icon(isDarkNow?'sun':'moon','w-4 h-4')}</button>
         <button type="button" data-action="open-lobby-ctx-menu" aria-label="Weitere Aktionen öffnen" aria-haspopup="menu" aria-expanded="${lobbyMenuOpen?'true':'false'}" data-tip="Profil, Werkzeuge &amp; Optionen" class="st-topbar-btn is-icon relative ${lobbyMenuOpen?'is-active':''}">${icon('moreVertical','w-4 h-4')}<span data-hdr-menu-dot="lobby" data-ini-act="${iniSt.active?'1':'0'}" data-is-admin="${CLOUD.isAdmin?'1':'0'}" aria-hidden="true" class="${lobbyDotResp}absolute top-1 right-1 w-2 h-2 rounded-full ${lobbyDotCls}"></span></button>
       </div>
     </div></header>`;
     if(lobbyMenuOpen){const nb=document.querySelector('[data-action="open-lobby-ctx-menu"]');if(nb)CTX_MENU.anchorEl=nb;}
     renderSidebar();
+    hooks.renderStudioDock?.();
     syncSheetPresenceLifecycle();
     return;
   }
@@ -806,7 +808,7 @@ export function renderHeader(){
               <span id="hdrCompactName" class="font-bold text-xs sm:text-sm truncate">${esc(charDispName)}</span>
               ${(()=>{const af=isAlternateFormActive(S)?getActiveForm(S):null;return af?`<span class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-md border bdr-acc bg-acc-soft text-acc text-[10px] font-bold shrink-0 max-w-[90px] truncate">${esc(af.icon||'🦋')} ${esc(af.name)}</span>`:'';})()}
               <span id="hdrCompactLvl" class="hidden sm:inline-flex px-1.5 py-0.2 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-bold tabular shrink-0">St. ${P.lvl}</span>
-              <span id="hdrCompactSp" class="hidden md:inline-flex px-1.5 py-0.2 rounded-md border bdr-line bg-black/20 text-[10px] font-semibold tabular shrink-0 ${P.spRem<0?'!border-rose-500 text-rose-400':'t-mut'}">SP ${P.spSpent}/${P.totSp}</span>
+              <span id="hdrCompactSp" class="hidden md:inline-flex px-1.5 py-0.2 rounded-md border bdr-line text-[10px] font-semibold tabular shrink-0 ${P.spRem<0?'!border-rose-500 text-rose-400':'t-mut'}" style="background:var(--st-subtle)">SP ${P.spSpent}/${P.totSp}</span>
             </span>
             <span id="hdrCompactMeta" class="${metaSub?'hidden sm:block':'hidden'} text-[10px] t-mut truncate leading-tight">${esc(metaSub)}</span>
           </span>
@@ -817,6 +819,7 @@ export function renderHeader(){
           ${iniHdrBtn(false,'hidden md:inline-flex')}
           <button type="button" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen" class="st-topbar-btn is-icon ${D.open?'is-active':''}">${icon('dice','w-4 h-4')}</button>
           <button type="button" data-action="toggle-livedice" aria-label="Live-Würfel öffnen oder schließen" data-tip="Live-Würfel-Fenster öffnen/schließen" class="hidden md:inline-flex st-topbar-btn ${LD.open?'is-active':''}">${icon('liveDice','w-4 h-4')}<span data-live-dice-cnt="1" class="st-count-pill">${liveDiceCnt}</span></button>
+          <button type="button" data-action="toggle-cnotes" aria-label="Kampagnennotizen öffnen oder schließen" data-tip="Kampagnennotizen öffnen/schließen" class="hidden md:inline-flex st-topbar-btn is-icon ${CN.open?'is-active':''}">${icon('notes','w-4 h-4')}</button>
           <span class="hidden md:inline-flex">${renderNotifBellBtnHtml(true)}</span>
           <button type="button" data-action="open-sheet-ctx-menu" aria-label="Weitere Aktionen und Menü öffnen" aria-haspopup="menu" aria-expanded="${sheetMenuOpen?'true':'false'}" data-tip="Menü: Rast, Formen, Werkzeuge, Lobby, Profil, Regeln, Feedback &amp; Optionen" class="st-topbar-btn is-icon relative ${sheetMenuOpen?'is-active':''}">${icon('moreVertical','w-4 h-4')}<span data-hdr-menu-dot="sheet" data-ini-act="${iniSt.active?'1':'0'}" aria-hidden="true" class="md:hidden absolute top-1 right-1 w-2 h-2 rounded-full ${sheetDotCls}"></span></button>
         </div>
@@ -852,6 +855,7 @@ export function renderHeader(){
   </div></header>`;
   if(sheetMenuOpen){const nb=document.querySelector('[data-action="open-sheet-ctx-menu"]');if(nb)CTX_MENU.anchorEl=nb;}
   renderSidebar();
+  hooks.renderStudioDock?.();
   syncSheetPresenceLifecycle();
 }
 

@@ -7,8 +7,9 @@ import {
 import {
   hooks
 } from './ui-hooks.js';
+import { icon } from './icons.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, logChron, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, isPowerAvailableInActiveForm, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, canUserViewCampaignTarget, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, isToolDockedInStudio, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, logChron, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, isPowerAvailableInActiveForm, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, canUserViewCampaignTarget, shouldHideOpponentDetails
 } from './state.js';
 import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getDualWieldPair, resolveDualWieldPenalty, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal, evalDynamicFormula
@@ -1640,39 +1641,35 @@ function renderDiceActionBudgetBarHtml(effPw){
   const bch = ctx.baseCheck || ch;
   const ovr = ctx.ovr;
   if(ctx.overflow && ovr !== 'override'){
-    return `<div class="rounded-xl border-2 border-amber-400/75 bg-amber-500/12 px-2.5 py-2 space-y-1.5 text-[11px] tabular">
-      <div class="flex flex-wrap items-center justify-between gap-1.5">
-        <span class="font-black text-amber-200">⚠️ Aktionsbudget voll (R${ch.round} · ${ch.usage.remaining.toFixed(1)} frei, braucht ${esc(ch.effArt)} ${ch.cost.toFixed(1)})</span>
+    return `<div class="st-dice-ab is-overflow flex-col !items-stretch gap-1.5 py-2 px-2.5">
+      <div class="flex flex-wrap items-center gap-1.5 font-bold">
+        ${icon('alertTriangle', 'w-3.5 h-3.5')}
+        <span>Aktionsbudget voll (R${ch.round} · ${ch.usage.remaining.toFixed(1)} frei, braucht ${esc(ch.effArt)} ${ch.cost.toFixed(1)})</span>
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
-        ${bch.canAccelerate ? `<button type="button" data-action="dice-set-action-ovr" data-val="accel" class="btn py-0.5 px-2 text-[10px] font-black ${bch.accelFits ? 'btn-ok' : 'border-sky-400/60 bg-sky-500/15 text-sky-200'}">⚡ Beschleunigt (${esc(bch.baseArt)} → ${esc(bch.accelArt)})</button>` : ''}
-        <button type="button" data-action="dice-set-action-ovr" data-val="none" class="btn py-0.5 px-2 text-[10px] font-bold">Ohne Abzug</button>
-        <button type="button" data-action="dice-roll-override-action" class="btn py-0.5 px-2 text-[10px] font-black border-amber-400 bg-amber-500 text-slate-950 hover:bg-amber-400 ml-auto">⚡ Trotzdem würfeln (Override)</button>
+        ${bch.canAccelerate ? `<button type="button" data-action="dice-set-action-ovr" data-val="accel" class="btn py-0.5 px-2 text-[10px] ${bch.accelFits ? 'btn-ok' : ''}" style="${bch.accelFits ? '' : 'border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)'}">${icon('bolt', 'w-3 h-3')}<span>Beschleunigt (${esc(bch.baseArt)} → ${esc(bch.accelArt)})</span></button>` : ''}
+        <button type="button" data-action="dice-set-action-ovr" data-val="none" class="btn py-0.5 px-2 text-[10px]">Ohne Abzug</button>
+        <button type="button" data-action="dice-roll-override-action" class="btn py-0.5 px-2 text-[10px] font-bold ml-auto" style="border-color:var(--st-warn-b);background:var(--st-warn);color:#0f172a">${icon('bolt', 'w-3 h-3')}<span>Override würfeln</span></button>
       </div>
     </div>`;
   }
-  const barCls = ctx.skip
-    ? 'bdr-line bg-black/20 t-mut'
-    : ovr === 'override'
-      ? 'border-amber-400/60 bg-amber-500/12 text-amber-200'
-      : ctx.accelerated
-        ? 'border-sky-400/55 bg-sky-500/12 text-sky-200'
-        : 'border-emerald-400/40 bg-emerald-500/8 text-emerald-200';
+  const barCls = ctx.skip ? 'is-skip' : (ovr === 'override' ? 'is-overflow' : (ctx.accelerated ? 'is-accel' : 'is-ok'));
+  const icoName = ctx.skip ? 'clock' : (ctx.accelerated ? 'bolt' : 'clock');
   const statusTxt = ctx.skip
-    ? `⏱ Ohne Aktionsabzug (Rest ${ch.usage.remaining.toFixed(1)}/1.0)`
-    : `${ctx.accelerated ? '⚡ Beschleunigt: ' : '⏱ '}${esc(ch.effArt)} (${ch.cost.toFixed(1)}) · Rest ${Math.max(0, ch.usage.remaining - ch.cost).toFixed(1)}/1.0`;
-  return `<div class="rounded-lg border px-2 py-1 flex flex-wrap items-center justify-between gap-1.5 text-[10px] tabular ${barCls}">
-    <span class="font-extrabold min-w-0 truncate" data-tip="Wird beim Würfeln automatisch vom Runden-Aktionsbudget in der Initiative abgezogen">${statusTxt}</span>
-    <div class="inline-flex rounded-md p-0.5 bg-black/30 border bdr-line text-[10px] shrink-0">
-      <button type="button" data-action="dice-set-action-ovr" data-val="auto" class="px-1.5 py-0.5 rounded font-black ${ovr==='auto'?'bg-acc-soft text-acc':'t-mut'}">Auto</button>
-      ${bch.canAccelerate ? `<button type="button" data-action="dice-set-action-ovr" data-val="accel" data-tip="Beschleunigt einsetzen (${esc(bch.baseArt)} → ${esc(bch.accelArt)})" class="px-1.5 py-0.5 rounded font-black ${ovr==='accel'?'bg-sky-500 text-slate-950':'t-mut'}">⚡ Beschl.</button>` : ''}
-      <button type="button" data-action="dice-set-action-ovr" data-val="none" data-tip="Diesen Wurf ohne Abzug im Rundentracker ausführen" class="px-1.5 py-0.5 rounded font-black ${ovr==='none'?'bg-slate-600 text-white':'t-mut'}">Aus</button>
+    ? `Ohne Aktionsabzug (Rest ${ch.usage.remaining.toFixed(1)}/1.0)`
+    : `${ctx.accelerated ? 'Beschleunigt: ' : ''}${esc(ch.effArt)} (${ch.cost.toFixed(1)}) · Rest ${Math.max(0, ch.usage.remaining - ch.cost).toFixed(1)}/1.0`;
+  return `<div class="st-dice-ab ${barCls}">
+    <span class="font-bold min-w-0 truncate inline-flex items-center gap-1" data-tip="Wird beim Würfeln automatisch vom Runden-Aktionsbudget in der Initiative abgezogen">${icon(icoName, 'w-3 h-3')}<span class="truncate">${statusTxt}</span></span>
+    <div class="st-seg-mini">
+      <button type="button" data-action="dice-set-action-ovr" data-val="auto" class="st-seg-mini-btn${ovr==='auto'?' is-active':''}">Auto</button>
+      ${bch.canAccelerate ? `<button type="button" data-action="dice-set-action-ovr" data-val="accel" data-tip="Beschleunigt einsetzen (${esc(bch.baseArt)} → ${esc(bch.accelArt)})" class="st-seg-mini-btn is-accel${ovr==='accel'?' is-active':''}">${icon('bolt', 'w-2.5 h-2.5')}<span>Beschl.</span></button>` : ''}
+      <button type="button" data-action="dice-set-action-ovr" data-val="none" data-tip="Diesen Wurf ohne Abzug im Rundentracker ausführen" class="st-seg-mini-btn is-off${ovr==='none'?' is-active':''}">Aus</button>
     </div>
   </div>`;
 }
 
 export function renderDice(){
-  const mount=$('diceMount'), p=mount, bd=$('diceBackdrop'), xl=window.innerWidth>=1280;
+  const mount=$('diceMount'), p=mount, bd=$('diceBackdrop');
   if(!mount||!bd) return;
   const snap = mount.childElementCount>0 ? captureScrollState(mount) : null;
   applyWinFrame('dice', mount, bd, WIN_DEFAULTS.dice.dockClass); if(!D.open){mount.innerHTML='';return;}
@@ -1684,25 +1681,25 @@ export function renderDice(){
     const sr=(CLOUD.secretRolls||[]).find(x=>x&&x.id===UI.lastSecretRollId);
     if(sr){
       secretBannerHtml=!sr.revealed
-        ?`<div class="subcard p-2 border-2 border-amber-400 bg-gradient-to-r from-amber-500/20 via-purple-500/20 to-amber-500/20 flex flex-wrap items-center justify-between gap-2 shadow">
-          <span class="text-xs font-black text-amber-200">🕵️ Geheimwurf (${esc(sr.originalTs||sr.ts||'')})</span>
-          <button type="button" data-action="reveal-secret-roll" data-id="${esc(sr.id)}" class="btn py-1 px-2.5 text-xs font-black bg-amber-500 text-slate-950 border-amber-300 hover:brightness-110">👁️ Im Live-Feed enthüllen</button>
+        ?`<div class="subcard p-2 border flex flex-wrap items-center justify-between gap-2" style="border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)">
+          <span class="text-xs font-bold inline-flex items-center gap-1.5">${icon('eyeOff','w-3.5 h-3.5')}<span>Geheimwurf (${esc(sr.originalTs||sr.ts||'')})</span></span>
+          <button type="button" data-action="reveal-secret-roll" data-id="${esc(sr.id)}" class="btn py-1 px-2.5 text-xs font-bold" style="border-color:var(--st-warn-b);background:var(--st-warn);color:#0f172a">${icon('eye','w-3.5 h-3.5')}<span>Im Live-Feed enthüllen</span></button>
         </div>`
-        :`<div class="subcard py-1.5 px-2.5 border border-emerald-500/60 bg-emerald-500/15 text-emerald-300 text-xs font-extrabold">✓ Geheimwurf enthüllt (${esc(sr.revealedAt||'')})</div>`;
+        :`<div class="subcard py-1.5 px-2.5 border text-xs font-bold flex items-center gap-1.5" style="border-color:var(--st-ok-b);background:var(--st-ok-s);color:var(--st-ok)">${icon('check','w-3.5 h-3.5')}<span>Geheimwurf enthüllt (${esc(sr.revealedAt||'')})</span></div>`;
     }
   }
   const secretListArr=CLOUD.isAdmin?(CLOUD.secretRolls||[]):[];
-  const secretListHtml=secretListArr.length?`<div class="subcard py-2 px-2.5 border border-purple-400/40 bg-purple-500/5 space-y-2">
+  const secretListHtml=secretListArr.length?`<div class="subcard py-2 px-2.5 space-y-2" style="border-color:var(--st-warn-b)">
     <div class="flex items-center justify-between gap-2">
       <button type="button" data-action="toggle-secret-list" class="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer">
-        <span class="text-xs font-black text-amber-300 w-3.5 shrink-0">${UI.secretRollsCollapsed?'▸':'▾'}</span>
-        <span class="text-xs font-extrabold text-amber-200 truncate">🕵️ Geheimwürfe (${secretListArr.length})</span>
+        ${icon(UI.secretRollsCollapsed?'chevronRight':'chevronDown','w-3.5 h-3.5')}
+        <span class="text-xs font-bold truncate inline-flex items-center gap-1.5" style="color:var(--st-warn)">${icon('eyeOff','w-3.5 h-3.5')}<span>Geheimwürfe (${secretListArr.length})</span></span>
       </button>
-      <button type="button" data-action="clear-secret-rolls" class="text-[10px] font-bold t-mut hover:text-rose-400 cursor-pointer shrink-0">Leeren</button>
+      <button type="button" data-action="clear-secret-rolls" class="text-[10px] font-semibold t-mut hover:text-[var(--st-danger)] cursor-pointer shrink-0">Leeren</button>
     </div>
-    ${!UI.secretRollsCollapsed?`<div data-scroll-key="diceSecretLog" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">${secretListArr.map(r=>`<div class="p-1.5 px-2 rounded-lg space-y-0.5 border ${r.revealed?'border-emerald-500/40 bg-emerald-500/10':'border-amber-400/40 bg-black/25'} min-w-0">
-      <div class="flex items-center justify-between gap-2 min-w-0"><span class="text-[11px] font-extrabold truncate text-acc">${esc(r.label||'Freie Probe')}</span><span class="text-[10px] t-mut tabular shrink-0">${esc(r.originalTs||r.ts||'')}</span></div>
-      <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0"><span class="text-[11px] font-bold tabular break-words min-w-0">${esc(formatSecretRollSummary(r))}</span>${!r.revealed?`<button type="button" data-action="reveal-secret-roll" data-id="${esc(r.id)}" class="btn py-0.5 px-2 text-[10px] font-black bg-amber-500 text-slate-950 border-amber-300 shrink-0">👁️ Enthüllen</button>`:`<span class="text-[10px] font-extrabold text-emerald-300 tabular shrink-0">✓ Enthüllt</span>`}</div>
+    ${!UI.secretRollsCollapsed?`<div data-scroll-key="diceSecretLog" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">${secretListArr.map(r=>`<div class="p-1.5 px-2 rounded-md space-y-0.5 border min-w-0" style="${r.revealed?'border-color:var(--st-ok-b);background:var(--st-ok-s)':'border-color:var(--st-warn-b);background:var(--st-subtle)'}">
+      <div class="flex items-center justify-between gap-2 min-w-0"><span class="text-[11px] font-bold truncate text-acc">${esc(r.label||'Freie Probe')}</span><span class="text-[10px] t-mut tabular shrink-0">${esc(r.originalTs||r.ts||'')}</span></div>
+      <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0"><span class="text-[11px] font-semibold tabular break-words min-w-0">${esc(formatSecretRollSummary(r))}</span>${!r.revealed?`<button type="button" data-action="reveal-secret-roll" data-id="${esc(r.id)}" class="btn py-0.5 px-2 text-[10px] font-bold shrink-0" style="border-color:var(--st-warn-b);background:var(--st-warn);color:#0f172a">${icon('eye','w-3 h-3')}<span>Enthüllen</span></button>`:`<span class="st-chip is-ok !py-0 !px-1.5 !text-[10px] shrink-0">${icon('check','w-2.5 h-2.5')}<span>Enthüllt</span></span>`}</div>
     </div>`).join('')}</div>`:''}
   </div>`:'';
 
@@ -2601,22 +2598,22 @@ export function renderDice(){
       </div>`;
     }
 
-    const attrStripHtml=`<div class="grid grid-cols-4 sm:grid-cols-8 gap-1 pt-1.5 border-t border-white/10">${ATTRS.map(a=>isNeutral
+    const attrStripHtml=`<div class="grid grid-cols-4 sm:grid-cols-8 gap-1 pt-1.5 border-t bdr-line">${ATTRS.map(a=>isNeutral
       ?`<button type="button" data-action="dice-pick-lobby-attr" data-attr="${a.k}" class="btn py-1 px-0.5 flex-col gap-0 ${D.label===`Freie Probe: ${a.k} (50)`?'btn-pri':''}"><span class="text-[9px] leading-none">${a.k}</span><span class="text-xs font-black tabular leading-tight">50</span></button>`
       :`<button type="button" data-action="dice-pick-attr" data-attr="${a.k}" class="btn py-1 px-0.5 flex-col gap-0 ${D.attrKey===a.k?'btn-pri':''}"><span class="text-[9px] leading-none">${a.k}</span><span class="text-xs font-black tabular leading-tight">${getAttrTot(a.k)}</span></button>`).join('')}</div>`;
 
     return `<div class="subcard p-2.5 space-y-2 min-w-0">
       ${isNeutral
-        ?`<div class="flex items-center justify-between gap-2 text-[11px] font-extrabold text-acc"><span>🏰 Lobby-Modus (Neutral)</span><span class="t-mut font-semibold">${esc(CLOUD.currentUser||'Gast')}</span></div>`
+        ?`<div class="flex items-center justify-between gap-2 text-[11px] font-bold text-acc"><span class="inline-flex items-center gap-1.5">${icon('campaigns','w-3.5 h-3.5')}<span>Lobby-Modus (Neutral)</span></span><span class="t-mut font-medium">${esc(CLOUD.currentUser||'Gast')}</span></div>`
         :`<div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
-          <div class="flex flex-wrap items-center gap-1 min-w-0">${modeBtns.map(m=>`<button type="button" data-action="set-dice-wcat" data-wcat="${m.c}" class="btn py-0.5 px-2 text-[11px] font-extrabold ${curCat===m.c?'btn-pri':'opacity-85 hover:opacity-100'}">${m.l}</button>`).join('')}</div>
-          ${isDmgCapable?`<div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/30 border bdr-line text-[10px] shrink-0" data-tip="Ziel-Pool für Trefferwurf &amp; Effekt-Schaden: LP, mLP, AP oder mAP (manuell überschreibbar)">
-            <button type="button" data-action="set-dice-atkpool" data-pool="lp" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='lp'?'bg-rose-500/35 text-rose-200':'t-mut hover:text-white'}">❤️ LP</button>
-            <button type="button" data-action="set-dice-atkpool" data-pool="mlp" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='mlp'?'bg-indigo-500/40 text-indigo-200':'t-mut hover:text-white'}">🧠 mLP</button>
-            <button type="button" data-action="set-dice-atkpool" data-pool="both" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='both'?'bg-purple-500/40 text-purple-100':'t-mut hover:text-white'}">❤️+🧠</button>
-            <button type="button" data-action="set-dice-atkpool" data-pool="ap" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='ap'?'bg-amber-500/40 text-amber-200':'t-mut hover:text-white'}">⚡ AP</button>
-            <button type="button" data-action="set-dice-atkpool" data-pool="map" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='map'?'bg-sky-500/40 text-sky-200':'t-mut hover:text-white'}">🔷 mAP</button>
-            <button type="button" data-action="set-dice-atkpool" data-pool="ap_map" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='ap_map'?'bg-cyan-500/40 text-cyan-100':'t-mut hover:text-white'}">⚡+🔷</button>
+          <div class="flex flex-wrap items-center gap-1 min-w-0">${modeBtns.map(m=>`<button type="button" data-action="set-dice-wcat" data-wcat="${m.c}" class="btn py-0.5 px-2 text-[11px] ${curCat===m.c?'btn-pri':''}">${m.l}</button>`).join('')}</div>
+          ${isDmgCapable?`<div class="st-pool-seg" data-tip="Ziel-Pool für Trefferwurf &amp; Effekt-Schaden: LP, mLP, AP oder mAP (manuell überschreibbar)">
+            <button type="button" data-action="set-dice-atkpool" data-pool="lp" class="st-pool-btn is-lp${atkPool==='lp'?' is-active':''}">${icon('heart','w-3 h-3')}<span>LP</span></button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="mlp" class="st-pool-btn is-mlp${atkPool==='mlp'?' is-active':''}">${icon('brain','w-3 h-3')}<span>mLP</span></button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="both" class="st-pool-btn is-both${atkPool==='both'?' is-active':''}">LP+mLP</button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="ap" class="st-pool-btn is-ap${atkPool==='ap'?' is-active':''}">${icon('bolt','w-3 h-3')}<span>AP</span></button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="map" class="st-pool-btn is-map${atkPool==='map'?' is-active':''}">${icon('diamond','w-3 h-3')}<span>mAP</span></button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="ap_map" class="st-pool-btn is-ap_map${atkPool==='ap_map'?' is-active':''}">AP+mAP</button>
           </div>`:''}
         </div>`}
       ${powerRowHtml}
@@ -2627,43 +2624,25 @@ export function renderDice(){
   };
 
   const mob=isMobileLayout();
+  const isDocked=isToolDockedInStudio('dice');
   const activePwForBar=isNeutral?null:getEffectiveDicePower();
   const multiActive=Boolean(D.dMode==='character'&&D.oppMultiMode);
   const multiCnt=multiActive?getSelectedMultiOppIds().length:0;
   const hdrOppSub=multiActive
-    ?` 🌐 Fläche (${multiCnt} ${multiCnt===1?'Ziel':'Ziele'})`
-    :(T.opp?.ready?(T.opp.hideDetails?` ⚔️ vs. ${esc(T.opp.oppName)}`:` ⚔️ vs. ${esc(T.opp.oppName)} (${esc(T.opp.oppShortLabel)})`):'');
+    ?` · Fläche (${multiCnt} ${multiCnt===1?'Ziel':'Ziele'})`
+    :(T.opp?.ready?(T.opp.hideDetails?` · vs. ${esc(T.opp.oppName)}`:` · vs. ${esc(T.opp.oppName)} (${esc(T.opp.oppShortLabel)})`):'');
   const rollBtnLabel=multiActive
-    ?(secAct?`🕵️ Gegen ${multiCnt} ${multiCnt===1?'Ziel':'Ziele'}!`:`🎲 Gegen ${multiCnt} ${multiCnt===1?'Ziel':'Ziele'} würfeln!`)
-    :`${secAct?'🕵️ ':'🎲 '}${D.cnt===1?(secAct?'Geheim würfeln!':'Würfeln!'):D.cnt+(secAct?'× Geheim!':'× Würfeln!')}`;
+    ?(secAct?`${icon('eyeOff','w-4 h-4')}<span>Gegen ${multiCnt} ${multiCnt===1?'Ziel':'Ziele'}!</span>`:`${icon('dice','w-4 h-4')}<span>Gegen ${multiCnt} ${multiCnt===1?'Ziel':'Ziele'}!</span>`)
+    :`${icon(secAct?'eyeOff':'dice','w-4 h-4')}<span>${D.cnt===1?(secAct?'Geheim würfeln':'Würfeln'):D.cnt+(secAct?'× Geheim':'× Würfeln')}</span>`;
   const adminSecretHdrBtn=CLOUD.isAdmin
-    ?`<button type="button" data-action="toggle-dice-secret" data-tip="${secAct?'Geheimwurf aktiv – geht nicht in den Live-Feed (klicken für Öffentlich)':'Öffentlicher Live-Feed (klicken für geheimen Admin-Wurf)'}" class="btn py-1 px-2 text-xs font-black shrink-0 ${secAct?'bg-amber-500 text-slate-950 border-amber-300 shadow':'opacity-80'}">${secAct?'🕵️ Geheim':'👁️'}</button>`
+    ?`<button type="button" data-action="toggle-dice-secret" aria-label="${secAct?'Geheimwurf deaktivieren':'Geheimwurf aktivieren'}" data-tip="${secAct?'Geheimwurf aktiv – geht nicht in den Live-Feed (klicken für Öffentlich)':'Öffentlicher Live-Feed (klicken für geheimen Admin-Wurf)'}" class="st-win-btn${secAct?' is-active':''}" style="${secAct?'color:var(--st-warn);background:var(--st-warn-s);border-color:var(--st-warn-b)':''}">${icon(secAct?'eyeOff':'eye','w-3.5 h-3.5')}</button>`
     :'';
   const cCnt=Math.max(1,Math.min(100,toInt(D.customCnt,1))), cSides=Math.max(1,Math.min(1000,toInt(D.customSides,20))), cForm=`${cCnt}W${cSides}`;
 
-  p.innerHTML=`<div class="card p-0 ${mob?'rounded-none border-0':'rounded-2xl'} ${secAct?'ring-2 ring-amber-400/70':''} flex-1 h-full flex flex-col min-h-0 overflow-hidden shadow-2xl relative">
-    <div data-win-drag="dice" class="shrink-0 z-10 flex flex-wrap items-center justify-between gap-1.5 px-3 sm:px-3.5 py-2 border-b bdr-line win-drag-hdr" style="background:var(--surf2)">
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-1.5 min-w-0">
-          <h2 class="text-sm font-black truncate">🎲 Würfelassistent</h2>
-          ${secAct?'<span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-amber-500/25 text-amber-300 border border-amber-400/50 shrink-0">PRIVAT</span>':''}
-        </div>
-        <p class="text-[11px] text-acc font-bold truncate">${esc(D.label)}${hdrOppSub}</p>
-      </div>
-      <div class="flex items-center gap-1 shrink-0">
-        ${adminSecretHdrBtn}
-        <button type="button" data-action="toggle-livedice" aria-label="Live-Würfel umschalten" data-tip="Live-Würfel-Fenster daneben ein-/ausblenden" class="btn py-1 px-2 text-xs ${LD.open?'btn-pri':''}">📡</button>
-        ${renderWinCtrlBtns('dice')}
-        ${xl&&!UI.inLobby?`<button type="button" data-action="toggle-dock" data-tip="${D.docked?'Als Overlay lösen':'Rechts andocken'}" class="hidden xl:inline-flex btn py-1 px-2 text-xs">${D.docked?'🗗':'📌'}</button>`:''}
-        <button type="button" data-action="reset-dice" data-tip="Würfelassistent zurücksetzen" class="btn btn-err py-1 px-2 text-xs">↺</button>
-        <button type="button" data-action="close-dice" aria-label="Schließen" class="btn btn-err ${mob?'w-9 h-9 p-0 text-sm':'py-1 px-2 text-xs'} font-black shrink-0">✕</button>
-      </div>
-    </div>
-
-    <div data-dice-scroll-body="1" class="p-3 space-y-2.5 min-w-0 flex-1 min-h-0 overflow-y-auto overscroll-contain${mob?' safe-pb':''}">
-      ${(!isNeutral&&T.matchedPrep)?`<div class="subcard py-1.5 px-2.5 border border-cyan-400/75 bg-cyan-500/15 flex flex-wrap items-center justify-between gap-2 min-w-0"><span class="text-xs font-black text-cyan-200 min-w-0 break-words">🎯 Vorbereitung aktiv (+${Math.max(0,toInt(T.matchedPrep.prep?.n,2))}V • ${esc(T.matchedPrep.label)})</span><div class="flex items-center gap-1 shrink-0"><button type="button" data-action="dice-toggle-prep-pause" data-tip="Vorbereitung nur für diesen Wurf pausieren (z. B. bei anderer Handlung)" class="btn py-0.5 px-2 text-[10px] border-cyan-400/50 text-cyan-200">⏸️ Pausieren</button><button type="button" data-action="dice-consume-prep" data-id="${esc(T.matchedPrep.prep.id)}" data-tip="Diese Vorbereitung vom Charakterbogen verbrauchen / entfernen" class="btn btn-ok py-0.5 px-2 text-[10px] font-black">✓ Verbrauchen</button></div></div>`:''}
-      ${(!isNeutral&&!T.matchedPrep&&T.pausedPrep)?`<div class="subcard py-1.5 px-2.5 border bdr-line bg-black/25 flex flex-wrap items-center justify-between gap-2 min-w-0"><span class="text-xs font-bold t-mut min-w-0 break-words">🎯 Vorbereitung pausiert (${esc(T.pausedPrep.label)})</span><button type="button" data-action="dice-toggle-prep-pause" class="btn py-0.5 px-2 text-[10px] border-cyan-400/60 bg-cyan-500/15 text-cyan-200 font-extrabold shrink-0">▶ Aktivieren (+${Math.max(0,toInt(T.pausedPrep.prep?.n,2))}V)</button></div>`:''}
-      ${(!isNeutral&&S.inspirationActive)?`<div class="subcard py-1.5 px-2.5 border border-amber-400 bg-amber-500/15 flex items-center justify-between gap-2"><span class="text-xs font-black text-amber-300">✨ Inspiration aktiv (+1 Vorteil für diesen Wurf)</span><button type="button" data-action="cancel-inspiration" class="btn py-0.5 px-2 text-[10px] border-amber-400/60 text-amber-200 shrink-0">↺ Zurück</button></div>`:''}
+  const bodyHtml=`<div data-dice-scroll-body="1" class="p-3 space-y-2.5 min-w-0 flex-1 min-h-0 overflow-y-auto overscroll-contain${mob?' safe-pb':''}">
+      ${(!isNeutral&&T.matchedPrep)?`<div class="subcard py-1.5 px-2.5 border flex flex-wrap items-center justify-between gap-2 min-w-0" style="border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)"><span class="text-xs font-bold min-w-0 break-words inline-flex items-center gap-1.5">${icon('target','w-3.5 h-3.5')}<span>Vorbereitung aktiv (+${Math.max(0,toInt(T.matchedPrep.prep?.n,2))}V • ${esc(T.matchedPrep.label)})</span></span><div class="flex items-center gap-1 shrink-0"><button type="button" data-action="dice-toggle-prep-pause" data-tip="Vorbereitung nur für diesen Wurf pausieren (z. B. bei anderer Handlung)" class="btn py-0.5 px-2 text-[10px]">${icon('pause','w-3 h-3')}<span>Pausieren</span></button><button type="button" data-action="dice-consume-prep" data-id="${esc(T.matchedPrep.prep.id)}" data-tip="Diese Vorbereitung vom Charakterbogen verbrauchen / entfernen" class="btn btn-ok py-0.5 px-2 text-[10px]">${icon('check','w-3 h-3')}<span>Verbrauchen</span></button></div></div>`:''}
+      ${(!isNeutral&&!T.matchedPrep&&T.pausedPrep)?`<div class="subcard py-1.5 px-2.5 st-subtle-box flex flex-wrap items-center justify-between gap-2 min-w-0"><span class="text-xs font-semibold t-mut min-w-0 break-words inline-flex items-center gap-1.5">${icon('target','w-3.5 h-3.5')}<span>Vorbereitung pausiert (${esc(T.pausedPrep.label)})</span></span><button type="button" data-action="dice-toggle-prep-pause" class="btn py-0.5 px-2 text-[10px] shrink-0" style="border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)">${icon('play','w-3 h-3')}<span>Aktivieren (+${Math.max(0,toInt(T.pausedPrep.prep?.n,2))}V)</span></button></div>`:''}
+      ${(!isNeutral&&S.inspirationActive)?`<div class="subcard py-1.5 px-2.5 border flex items-center justify-between gap-2" style="border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)"><span class="text-xs font-bold inline-flex items-center gap-1.5">${icon('sparkles','w-3.5 h-3.5')}<span>Inspiration aktiv (+1 Vorteil für diesen Wurf)</span></span><button type="button" data-action="cancel-inspiration" class="btn py-0.5 px-2 text-[10px] shrink-0">${icon('rotateCcw','w-3 h-3')}<span>Zurück</span></button></div>`:''}
 
       ${renderContextCard()}
 
@@ -2676,30 +2655,30 @@ export function renderDice(){
 
       <div id="diceAdvDisBox" class="subcard p-2.5 space-y-1.5">${buildAdvDisInnerHtml(T)}</div>
 
-      <div class="subcard p-3 border-2 ${secAct?'border-amber-400/70 bg-amber-500/5':'bdr-acc bg-acc-soft/15'} space-y-2.5">
+      <div class="subcard p-3 border space-y-2.5" style="${secAct?'border-color:var(--st-warn-b);background:var(--st-warn-s)':'border-color:var(--accB);background:color-mix(in srgb,var(--accS) 45%,var(--surf2))'}">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0">
           <div id="diceThBox" class="min-w-0 flex-1">${buildThresholdInnerHtml(T)}</div>
-          <button type="button" data-action="roll-d100" ${multiActive&&!multiCnt?'disabled':''} class="btn ${secAct?'bg-gradient-to-r from-amber-500 to-purple-600 text-white border-amber-300 ring-2 ring-amber-400/50 shadow-lg':'btn-pri'} w-full sm:w-auto sm:min-w-[152px] h-[44px] text-sm font-black px-5 shrink-0">${T.dualWield?.active?(secAct?(D.cnt===1?'🕵️ 2× Beidh. geheim!':`🕵️ ${D.cnt*2}× Beidh. geheim!`):(D.cnt===1?'⚔️ Beidhändig würfeln! (2×)':`⚔️ ${D.cnt*2}× Beidhändig!`)):rollBtnLabel}</button>
+          <button type="button" data-action="roll-d100" ${multiActive&&!multiCnt?'disabled':''} class="btn ${secAct?'':'btn-pri'} w-full sm:w-auto sm:min-w-[144px] h-[42px] text-sm font-bold px-4 shrink-0" style="${secAct?'background:var(--st-warn);color:#0f172a;border-color:transparent':''}">${T.dualWield?.active?`${icon(secAct?'eyeOff':'sword','w-4 h-4')}<span>${secAct?(D.cnt===1?'2× Beidh. geheim':`${D.cnt*2}× Beidh. geheim`):(D.cnt===1?'Beidhändig (2×)':`${D.cnt*2}× Beidhändig`)}</span>`:rollBtnLabel}</button>
         </div>
         ${renderDiceActionBudgetBarHtml(activePwForBar)}
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 tabular">
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t bdr-line tabular">
           <div class="inline-flex items-center gap-1">
-            <span class="text-[10px] font-extrabold t-mut uppercase mr-0.5">Würfe</span>
+            <span class="text-[10px] font-bold t-mut uppercase mr-0.5">Würfe</span>
             <button type="button" data-action="cnt-step" data-d="-1" ${D.cnt<=1?'disabled':''} class="btn w-6 h-6 p-0">−</button>
-            <select data-dice-sel="cnt" aria-label="Anzahl Würfe" class="inp py-0.5 px-1 text-xs font-extrabold tabular">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}" ${D.cnt===n?'selected':''}>${n}</option>`).join('')}</select>
+            <select data-dice-sel="cnt" aria-label="Anzahl Würfe" class="inp py-0.5 px-1 text-xs font-bold tabular">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}" ${D.cnt===n?'selected':''}>${n}</option>`).join('')}</select>
             <button type="button" data-action="cnt-step" data-d="1" ${D.cnt>=10?'disabled':''} class="btn w-6 h-6 p-0">+</button>
           </div>
           <div class="inline-flex flex-wrap items-center gap-1.5">
             <div ${T.critSrc?.length?`data-tip="${esc('Automatischer Krit-Bonus:\n'+T.critSrc.map(c=>`• ${c.srcName}: +${c.val}`).join('\n'))}"`:''} class="inline-flex items-center gap-1 ${T.autoCrit?'cursor-help':''}">
-              <span class="text-[10px] font-extrabold text-amber-400 uppercase">Krit${T.autoCrit?` (+${T.autoCrit})`:''}</span>
+              <span class="text-[10px] font-bold uppercase" style="color:var(--st-warn)">Krit${T.autoCrit?` (+${T.autoCrit})`:''}</span>
               <button type="button" data-action="crit-step" data-d="-1" ${ci<=0?'disabled':''} class="btn w-6 h-6 p-0">−</button>
-              <select data-dice-sel="crit" aria-label="Kritische Endziffer" class="inp py-0.5 px-1 text-xs font-extrabold tabular text-amber-400">${CRIT_SEQ.map(c=>`<option value="${c}" ${D.crit===c?'selected':''}>${c}</option>`).join('')}</select>
+              <select data-dice-sel="crit" aria-label="Kritische Endziffer" class="inp py-0.5 px-1 text-xs font-bold tabular" style="color:var(--st-warn)">${CRIT_SEQ.map(c=>`<option value="${c}" ${D.crit===c?'selected':''}>${c}</option>`).join('')}</select>
               <button type="button" data-action="crit-step" data-d="1" ${ci>=CRIT_SEQ.length-1?'disabled':''} class="btn w-6 h-6 p-0">+</button>
             </div>
-            ${D.crit!=='1'?`<button type="button" data-action="crit-mode" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 cursor-pointer">${D.critMode==='range'?`1–${D.crit} ↻`:`nur ${D.crit} ↻`}</button>`:''}
+            ${D.crit!=='1'?`<button type="button" data-action="crit-mode" class="text-[10px] font-bold px-1.5 py-0.5 rounded cursor-pointer border" style="background:var(--st-warn-s);border-color:var(--st-warn-b);color:var(--st-warn)">${D.critMode==='range'?`1–${D.crit} ↻`:`nur ${D.crit} ↻`}</button>`:''}
           </div>
         </div>
-        ${(D.wRollCat==='Trefferwurf'||Boolean(activePwForBar?.meta?.dealsEgDmg))?`<button type="button" data-action="combat-open-blocked-3eg" data-tip="Öffnet direkt den Schadensrechner für einen erfolgreich geblockten Treffer (statisch 3 EG, kein kritischer Treffer; Verteidiger bestimmt die Trefferzone)." class="btn w-full py-1 px-2.5 text-[11px] font-extrabold border-amber-400/50 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20">🛡️ Geblockter Treffer (statisch 3 EG, kein Krit)</button>`:''}
+        ${(D.wRollCat==='Trefferwurf'||Boolean(activePwForBar?.meta?.dealsEgDmg))?`<button type="button" data-action="combat-open-blocked-3eg" data-tip="Öffnet direkt den Schadensrechner für einen erfolgreich geblockten Treffer (statisch 3 EG, kein kritischer Treffer; Verteidiger bestimmt die Trefferzone)." class="btn w-full py-1 px-2.5 text-[11px]" style="border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)">${icon('shield','w-3.5 h-3.5')}<span>Geblockter Treffer (statisch 3 EG, kein Krit)</span></button>`:''}
       </div>
 
       ${secretBannerHtml}
@@ -2707,22 +2686,22 @@ export function renderDice(){
       ${renderLeidenschaftFollowUpBox()}
       ${hooks.renderCombatDamageBox?.()||''}
 
-      <div class="space-y-1.5 pt-1 border-t border-white/10">
-        <div class="subcard py-2 px-2.5 space-y-2 border border-sky-400/30 bg-sky-500/5">
+      <div class="space-y-1.5 pt-1 border-t bdr-line">
+        <div class="subcard py-2 px-2.5 space-y-2" style="border-color:var(--st-info-b)">
           <div class="flex items-center justify-between gap-2">
             <button type="button" data-action="toggle-dice-custom" class="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer">
-              <span class="text-xs font-black text-sky-400 w-3.5 shrink-0">${D.customOpen?'▾':'▸'}</span>
-              <span class="text-xs font-extrabold text-sky-300 truncate">🎲 Freie Würfel</span>
+              ${icon(D.customOpen?'chevronDown':'chevronRight','w-3.5 h-3.5')}
+              <span class="text-xs font-bold truncate inline-flex items-center gap-1.5" style="color:var(--st-info)">${icon('dice','w-3.5 h-3.5')}<span>Freie Würfel</span></span>
             </button>
-            <span id="lblCustomFormulaPill" class="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/35 text-sky-300 text-[11px] font-black tabular shrink-0">${esc(cForm)}</span>
+            <span id="lblCustomFormulaPill" class="st-chip is-info tabular shrink-0">${esc(cForm)}</span>
           </div>
           ${D.customOpen?`<div class="space-y-2 pt-1.5 border-t bdr-line">
-            <div class="grid grid-cols-7 gap-1">${[4,6,8,10,12,20,100].map(sd=>`<button type="button" data-action="dice-custom-preset" data-sides="${sd}" class="btn py-1 px-0 text-[11px] tabular ${cSides===sd?'btn-pri font-black':'opacity-85 hover:opacity-100'}">W${sd}</button>`).join('')}</div>
+            <div class="grid grid-cols-7 gap-1">${[4,6,8,10,12,20,100].map(sd=>`<button type="button" data-action="dice-custom-preset" data-sides="${sd}" class="btn py-1 px-0 text-[11px] tabular ${cSides===sd?'btn-pri font-bold':''}">W${sd}</button>`).join('')}</div>
             <div class="grid grid-cols-12 gap-2 items-end tabular">
-              <div class="col-span-5"><label class="block text-[10px] font-bold t-mut mb-0.5">Anzahl</label><input data-dice-custom="cnt" type="text" inputmode="numeric" value="${esc(D.customCnt)}" placeholder="1" class="inp w-full text-center font-black py-1 px-1"/></div>
-              <div class="col-span-7"><label class="block text-[10px] font-bold t-mut mb-0.5">Seitenzahl</label><div class="flex items-center gap-1.5"><span class="text-sm font-black text-sky-400 shrink-0">W</span><input data-dice-custom="sides" type="text" inputmode="numeric" value="${esc(D.customSides)}" placeholder="20" class="inp w-full text-center font-black py-1 px-1"/></div></div>
+              <div class="col-span-5"><label class="block text-[10px] font-semibold t-mut mb-0.5">Anzahl</label><input data-dice-custom="cnt" type="text" inputmode="numeric" value="${esc(D.customCnt)}" placeholder="1" class="inp w-full text-center font-bold py-1 px-1"/></div>
+              <div class="col-span-7"><label class="block text-[10px] font-semibold t-mut mb-0.5">Seitenzahl</label><div class="flex items-center gap-1.5"><span class="text-sm font-bold shrink-0" style="color:var(--st-info)">W</span><input data-dice-custom="sides" type="text" inputmode="numeric" value="${esc(D.customSides)}" placeholder="20" class="inp w-full text-center font-bold py-1 px-1"/></div></div>
             </div>
-            <button type="button" id="btnRollCustomDice" data-action="roll-custom-dice" class="btn w-full py-1.5 px-3 text-xs font-black ${secAct?'border-amber-400 bg-amber-500/20 text-amber-200':'border-sky-400/60 bg-sky-500/20 text-sky-200'}">${secAct?'🕵️ 🎲 ':'🎲 '}${esc(cForm)}${secAct?' geheim würfeln':' würfeln'}</button>
+            <button type="button" id="btnRollCustomDice" data-action="roll-custom-dice" class="btn w-full py-1.5 px-3 text-xs font-bold" style="${secAct?'border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)':'border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)'}">${icon(secAct?'eyeOff':'dice','w-3.5 h-3.5')}<span>${esc(cForm)}${secAct?' geheim würfeln':' würfeln'}</span></button>
           </div>`:''}
         </div>
 
@@ -2731,21 +2710,60 @@ export function renderDice(){
         <div class="subcard py-2 px-2.5 space-y-1.5">
           <div class="flex items-center justify-between gap-2">
             <button type="button" data-action="toggle-dice-log" class="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer">
-              <span class="text-xs font-black t-mut w-3.5 shrink-0">${D.logOpen?'▾':'▸'}</span>
-              <span class="text-xs font-extrabold t-mut truncate">📜 Würfel-Log (${diceLogs.length})</span>
+              ${icon(D.logOpen?'chevronDown':'chevronRight','w-3.5 h-3.5')}
+              <span class="text-xs font-bold t-mut truncate inline-flex items-center gap-1.5">${icon('clock','w-3.5 h-3.5')}<span>Würfel-Log (${diceLogs.length})</span></span>
             </button>
-            ${diceLogs.length?`<button type="button" data-action="clear-dice-log" class="text-[10px] font-bold t-mut hover:text-rose-400 cursor-pointer shrink-0">Leeren</button>`:''}
+            ${diceLogs.length?`<button type="button" data-action="clear-dice-log" class="text-[10px] font-semibold t-mut hover:text-[var(--st-danger)] cursor-pointer shrink-0">Leeren</button>`:''}
           </div>
-          ${D.logOpen?(diceLogs.length?`<div data-scroll-key="diceLog" class="space-y-1 max-h-40 overflow-y-auto text-xs pt-1 border-t border-white/10">${diceLogs.map(l=>`<div class="p-1.5 px-2 rounded-lg bg-black/25 border bdr-line space-y-0.5 min-w-0"><div class="flex justify-between gap-2 min-w-0"><span class="truncate"><strong>${esc(l.lbl)}</strong>${l.isCustomDice?`: ${esc(l.sum)}`:` [≤${l.th}]: ${l.sum}`}</span><span class="text-[10px] t-mut tabular shrink-0">${l.t}</span></div>${l.advSrc?`<div class="text-[10px] t-mut break-words">↳ ${esc(l.advSrc)}</div>`:''}</div>`).join('')}</div>`:`<div class="text-[11px] t-mut pt-1 border-t border-white/10">Noch keine Würfe im Verlauf.</div>`):''}
+          ${D.logOpen?(diceLogs.length?`<div data-scroll-key="diceLog" class="space-y-1 max-h-40 overflow-y-auto text-xs pt-1 border-t bdr-line">${diceLogs.map(l=>`<div class="p-1.5 px-2 rounded-md st-subtle-box space-y-0.5 min-w-0"><div class="flex justify-between gap-2 min-w-0"><span class="truncate"><strong>${esc(l.lbl)}</strong>${l.isCustomDice?`: ${esc(l.sum)}`:` [≤${l.th}]: ${l.sum}`}</span><span class="text-[10px] t-mut tabular shrink-0">${l.t}</span></div>${l.advSrc?`<div class="text-[10px] t-mut break-words">↳ ${esc(l.advSrc)}</div>`:''}</div>`).join('')}</div>`:`<div class="text-[11px] t-mut pt-1 border-t bdr-line">Noch keine Würfe im Verlauf.</div>`):''}
         </div>
       </div>
-    </div>${renderWinResizeHandles('dice')}</div>`;
+    </div>`;
+
+  if(isDocked){
+    p.innerHTML=`<div class="flex-1 h-full min-h-0 flex flex-col overflow-hidden">
+      <div data-win-drag="dice" class="st-dock-subhdr win-drag-hdr">
+        <div class="flex items-center gap-1.5 min-w-0 flex-1">
+          <span class="text-xs font-bold text-acc truncate">${esc(D.label)}${hdrOppSub}</span>
+          ${secAct?'<span class="st-chip is-warn !py-0 !px-1.5 !text-[9px] shrink-0">PRIVAT</span>':''}
+        </div>
+        <div class="flex items-center gap-0.5 shrink-0">
+          ${adminSecretHdrBtn}
+          <button type="button" data-action="reset-dice" aria-label="Würfelassistent zurücksetzen" data-tip="Würfelassistent zurücksetzen" class="st-win-btn is-danger">${icon('rotateCcw','w-3.5 h-3.5')}</button>
+        </div>
+      </div>
+      ${bodyHtml}
+    </div>`;
+  }else{
+    p.innerHTML=`<div class="st-float-card ${mob?'rounded-none border-0':''} flex-1 h-full flex flex-col min-h-0 overflow-hidden relative" style="${secAct?'border-color:var(--st-warn-b)':''}">
+      <div data-win-drag="dice" class="st-win-hdr win-drag-hdr">
+        <div class="flex items-center gap-1.5 min-w-0 flex-1">
+          ${icon('dice','w-4 h-4 text-acc')}
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <h2 class="text-xs sm:text-sm font-bold truncate">Würfelassistent</h2>
+              ${secAct?'<span class="st-chip is-warn !py-0 !px-1.5 !text-[9px] shrink-0">PRIVAT</span>':''}
+            </div>
+            <p class="text-[10px] t-mut truncate">${esc(D.label)}${hdrOppSub}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-0.5 shrink-0">
+          ${adminSecretHdrBtn}
+          <button type="button" data-action="reset-dice" aria-label="Würfelassistent zurücksetzen" data-tip="Würfelassistent zurücksetzen" class="st-win-btn is-danger">${icon('rotateCcw','w-3.5 h-3.5')}</button>
+          ${renderWinCtrlBtns('dice')}
+          <button type="button" data-action="close-dice" aria-label="Schließen" class="st-win-btn is-danger">${icon('close','w-4 h-4')}</button>
+        </div>
+      </div>
+      ${bodyHtml}
+      ${renderWinResizeHandles('dice')}
+    </div>`;
+  }
   if(snap) restoreScrollState(mount, snap);
   if(LD.open) renderLiveDice();
 }
 
 export function renderLiveDice(){
-  const mount=$('liveDiceMount'), p=mount, bd=$('liveDiceBackdrop'), xl=window.innerWidth>=1280;
+  const mount=$('liveDiceMount'), p=mount, bd=$('liveDiceBackdrop');
   if(!mount||!bd) return;
   const hadContent=mount.childElementCount>0;
   const snap=hadContent?captureScrollState(mount):null;
@@ -2756,27 +2774,39 @@ export function renderLiveDice(){
   const sameCamp=hadContent&&mount.dataset.lastCampId===activeCampId;
   const activeCampObj=allCamps.find(c=>c.id===activeCampId)||allCamps[0];
   const mob=isMobileLayout();
-  p.innerHTML=`<div class="card p-0 ${mob?'rounded-none border-0':'rounded-2xl'} flex-1 h-full flex flex-col min-h-0 overflow-hidden shadow-2xl relative"><div data-win-drag="livedice" class="shrink-0 z-10 flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b bdr-line win-drag-hdr" style="background:var(--surf2)">
-    <div class="min-w-0 flex-1">
-      <h2 class="text-sm font-extrabold truncate">📡 Live-Würfel der Gruppe</h2>
-      <p class="text-[11px] text-acc font-bold truncate">📁 ${esc(activeCampObj?.name||'Hauptkampagne')}</p>
-    </div>
-    <div class="flex items-center gap-1.5 shrink-0">
-      ${renderWinCtrlBtns('livedice')}${xl&&!UI.inLobby?`<button type="button" data-action="toggle-dock-livedice" class="hidden xl:inline-flex btn py-1 px-2 text-xs">${LD.docked?'🗗 Overlay':'📌 Andocken'}</button>`:''}
-      <button type="button" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen" class="btn ${D.open?'btn-pri':''} py-1 px-2 text-xs font-extrabold whitespace-nowrap">🎲 <span class="hidden sm:inline">Würfelassistent</span><span class="sm:hidden">Würfel</span></button>
-      <button type="button" data-action="close-livedice" aria-label="Schließen" class="btn btn-err ${mob?'w-9 h-9 p-0 text-sm':'py-1 px-2 text-xs'} font-black shrink-0">✕</button>
-    </div>
-  </div>
-  <div data-scroll-key="livediceBody" class="p-3 sm:p-3.5 flex-1 min-h-0 flex flex-col gap-3 ${mob?'overflow-y-auto overscroll-contain safe-pb':'overflow-hidden'}">
-    <div data-scroll-key="livediceCamps" class="flex items-center gap-1.5 overflow-x-auto pb-1 shrink-0">
-      ${visCamps.map(c=>{
-        const isAct=c.id===activeCampId;
-        const cCnt=getCampaignFilteredDiceFeed(c.id).length;
-        return `<button type="button" data-action="select-campaign-tab" data-id="${esc(c.id)}" class="btn shrink-0 py-1 px-2.5 text-xs font-extrabold ${isAct?'btn-pri':'opacity-80 hover:opacity-100'}"><span>📁 ${esc(c.name||'Kampagne')}</span><span class="px-1.5 py-0.2 rounded-full text-[10px] bg-black/25 tabular">${cCnt}</span></button>`;
-      }).join('')}
-    </div>
+  const isDocked=isToolDockedInStudio('livedice');
+  const campStrip=`<div data-scroll-key="livediceCamps" class="st-camp-strip shrink-0">
+    ${visCamps.map(c=>{
+      const isAct=c.id===activeCampId;
+      const cCnt=getCampaignFilteredDiceFeed(c.id).length;
+      return `<button type="button" data-action="select-campaign-tab" data-id="${esc(c.id)}" class="st-camp-pill${isAct?' is-active':''}">${icon('folder','w-3 h-3')}<span class="truncate">${esc(c.name||'Kampagne')}</span><span class="st-camp-pill-cnt">${cCnt}</span></button>`;
+    }).join('')}
+  </div>`;
+  const innerBody=`<div data-scroll-key="livediceBody" class="p-3 flex-1 min-h-0 flex flex-col gap-2.5 ${mob?'overflow-y-auto overscroll-contain safe-pb':'overflow-hidden'}">
+    ${campStrip}
     ${renderLobbyLiveDiceHtml(true)}
-  </div>${renderWinResizeHandles('livedice')}</div>`;
+  </div>`;
+  if(isDocked){
+    p.innerHTML=`<div class="flex-1 h-full min-h-0 flex flex-col overflow-hidden">${innerBody}</div>`;
+  }else{
+    p.innerHTML=`<div class="st-float-card ${mob?'rounded-none border-0':''} flex-1 h-full flex flex-col min-h-0 overflow-hidden relative">
+      <div data-win-drag="livedice" class="st-win-hdr win-drag-hdr">
+        <div class="flex items-center gap-1.5 min-w-0 flex-1">
+          ${icon('liveDice','w-4 h-4 text-acc')}
+          <div class="min-w-0 flex-1">
+            <h2 class="text-xs sm:text-sm font-bold truncate">Live-Würfellog</h2>
+            <p class="text-[10px] t-mut truncate">${esc(activeCampObj?.name||'Hauptkampagne')}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-0.5 shrink-0">
+          ${renderWinCtrlBtns('livedice')}
+          <button type="button" data-action="close-livedice" aria-label="Schließen" class="st-win-btn is-danger">${icon('close','w-4 h-4')}</button>
+        </div>
+      </div>
+      ${innerBody}
+      ${renderWinResizeHandles('livedice')}
+    </div>`;
+  }
   mount.dataset.lastCampId=activeCampId;
   if(snap) restoreScrollState(mount,snap,{preserveY:sameCamp});
 }

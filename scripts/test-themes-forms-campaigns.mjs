@@ -40,14 +40,14 @@ globalThis.window = {
   addEventListener: () => {}
 };
 
-const { DEFAULT_PALETTE_ID, PALETTES, LEGACY_PALETTES, TABS } = await import('../js/constants.js');
+const { DEFAULT_PALETTE_ID, PALETTES, LEGACY_PALETTES, TABS, DOCK_TOOLS, STUDIO_DOCK_DEFAULT_W, STUDIO_DOCK_MIN_W, STUDIO_DOCK_MAX_W } = await import('../js/constants.js');
 const stateMod = await import('../js/state.js');
 const {
   UI, CLOUD, defaultState, setS, mergeLoaded, normalizeForeignSheet,
   normalizeThemePrefs, createDefaultThemePrefs, mergeThemePrefs,
   applySessionTheme, persistCurrentThemeChange, resolvePaletteColors, applyTheme,
   getBaseForm, getActiveForm, makeLegacyCustomPaletteEntry, getCharCampaignId,
-  normalizeEnemyMeta, getNpcStanceMeta
+  normalizeEnemyMeta, getNpcStanceMeta, clampDockWidth, normalizeDockPrefs
 } = stateMod;
 const {
   toggleFormsEnabled, createCharacterForm, switchCharacterForm,
@@ -507,6 +507,23 @@ test('NSC stance normalization: legacy meta defaults to neutral standard, valid 
   const invalid = normalizeEnemyMeta({ isEnemy: true, stance: 'unknown_value' });
   assert.equal(invalid.stance, '');
   assert.equal(getNpcStanceMeta(invalid).cls, 'st-npc-default');
+});
+
+// 7. Studio Dock prefs & width clamping (Etappe 3)
+test('Studio Dock: DOCK_TOOLS order, width clamping and tab fallback', () => {
+  assert.deepEqual(DOCK_TOOLS, ['dice', 'livedice', 'ini', 'cnotes']);
+  assert.equal(clampDockWidth(0), STUDIO_DOCK_DEFAULT_W);
+  assert.equal(clampDockWidth(-50), STUDIO_DOCK_DEFAULT_W);
+  assert.equal(clampDockWidth(100), STUDIO_DOCK_MIN_W);
+  assert.equal(clampDockWidth(9999), STUDIO_DOCK_MAX_W);
+  assert.equal(clampDockWidth(520, 480), 480);
+  assert.equal(clampDockWidth(460), 460);
+
+  assert.deepEqual(normalizeDockPrefs(null), { activeTab: 'dice', width: STUDIO_DOCK_DEFAULT_W });
+  assert.deepEqual(normalizeDockPrefs({ activeTab: 'unknown', width: 200 }), { activeTab: 'dice', width: STUDIO_DOCK_MIN_W });
+  for (const t of DOCK_TOOLS) {
+    assert.deepEqual(normalizeDockPrefs({ activeTab: t, width: 500 }), { activeTab: t, width: 500 });
+  }
 });
 
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);

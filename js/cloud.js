@@ -539,31 +539,46 @@ export function renderLobbyLiveDiceHtml(inFloatingWin=false){
     const av=chMatch?.avatar||(entry.charId&&entry.charId===S.charId?S.profile.avatar:'')||'';
     const res=Array.isArray(entry.res)?entry.res:[];
     const anyCrit=res.some(x=>x.crit), anyOk=res.some(x=>x.ok);
-    const bdrCls=entry.isDamage?(toInt(entry.finalDmg,0)>0?'border-rose-500/65 bg-rose-500/10':'border-amber-400/60 bg-amber-500/10'):entry.isHz?'border-amber-400/60 bg-amber-500/10':entry.isCustomDice?'border-sky-400/60 bg-sky-500/10':anyCrit?(isFirst?'crit-glow border-amber-400 bg-amber-500/15':'border-amber-400/70 bg-amber-500/10'):anyOk?'border-emerald-500/50 bg-emerald-500/10':'border-rose-500/50 bg-rose-500/10';
+    const tone=entry.isDamage?(toInt(entry.finalDmg,0)>0?'danger':'warn'):entry.isHz?'warn':entry.isCustomDice?'info':anyCrit?'warn':anyOk?'ok':'danger';
+    const cardStyle=`border-color:var(--st-${tone}-b);background:var(--st-${tone}-s)`;
     let resHtml='';
     if(entry.isDamage){
       const fd=toInt(entry.finalDmg,0);
       const poolLbl=entry.pool==='mlp'?'mLP':'LP';
       const thLvl=entry.thresholdLevel||'none';
-      const thCls=thLvl==='heavy'?'bg-rose-600 text-white border-rose-400':thLvl==='medium'?'bg-orange-500 text-slate-950 border-orange-300':thLvl==='light'?'bg-amber-400 text-slate-950 border-amber-200':'bg-black/30 t-mut border-white/10';
-      resHtml=`<div class="space-y-1.5 pt-1.5 border-t border-white/10 tabular">
+      const thStyle=thLvl==='heavy'
+        ?'background:var(--st-danger);color:#fff;border-color:var(--st-danger-b)'
+        :thLvl==='medium'||thLvl==='light'
+          ?'background:var(--st-warn);color:#0f172a;border-color:var(--st-warn-b)'
+          :'background:var(--st-subtle);color:var(--mut);border-color:var(--bdr)';
+      const dmgTone=fd>0?'danger':'warn';
+      resHtml=`<div class="space-y-1.5 pt-1.5 border-t bdr-line tabular">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <span class="px-2.5 py-1 rounded-xl bg-black/35 border ${fd>0?'border-rose-400/50 text-rose-300':'border-amber-400/40 text-amber-300'} text-lg sm:text-2xl font-black">💥 ${fd} ${poolLbl}</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-lg sm:text-2xl font-black" style="background:var(--st-subtle);border-color:var(--st-${dmgTone}-b);color:var(--st-${dmgTone})">${icon('flame','w-4 h-4 sm:w-5 sm:h-5')}<span>${fd} ${poolLbl}</span></span>
             <div class="min-w-0">
-              <div class="text-xs font-extrabold break-words">${entry.hzZone?`🎯 ${esc(entry.hzZone)} • `:''}${esc(entry.dmgTypeLabel||'Schaden')}${entry.isCrit?' • ★ Krit (+2)':''}${entry.isBlocked?' • 🛡️ Geblockt':''}${entry.durchschlagApplied?' • ⚡ Durchschlag':''}</div>
+              <div class="flex flex-wrap items-center gap-1.5 text-xs font-extrabold break-words">
+                ${entry.hzZone?`<span class="inline-flex items-center gap-1">${icon('target','w-3.5 h-3.5')}<span>${esc(entry.hzZone)}</span></span><span class="opacity-45">•</span>`:''}
+                <span>${esc(entry.dmgTypeLabel||'Schaden')}</span>
+                ${entry.isCrit?`<span class="st-chip is-warn">${icon('sparkles','w-3 h-3')}<span>Krit (+2)</span></span>`:''}
+                ${entry.isBlocked?`<span class="st-chip is-info">${icon('shield','w-3 h-3')}<span>Geblockt</span></span>`:''}
+                ${entry.durchschlagApplied?`<span class="st-chip is-danger">${icon('bolt','w-3 h-3')}<span>Durchschlag</span></span>`:''}
+              </div>
               ${entry.formula?`<div class="text-[11px] t-mut break-words">${esc(entry.formula)}</div>`:''}
             </div>
           </div>
-          ${entry.thresholdLabel?`<span class="px-2.5 py-1 rounded-lg border font-black text-[11px] sm:text-xs shadow shrink-0 ${thCls}">${esc(entry.thresholdLabel)}</span>`:''}
+          ${entry.thresholdLabel?`<span class="px-2.5 py-1 rounded-lg border font-black text-[11px] sm:text-xs shrink-0" style="${thStyle}">${esc(entry.thresholdLabel)}</span>`:''}
         </div>
-        ${entry.armorDetail?`<div class="text-[10px] t-mut bg-black/20 rounded-lg px-2 py-1 border bdr-line break-words">🛡️ Rüstung: ${esc(entry.armorDetail)}</div>`:''}
+        ${entry.armorDetail?`<div class="st-subtle-box flex items-start gap-1.5 text-[10px] t-mut rounded-lg px-2 py-1 break-words">${icon('shield','w-3 h-3 shrink-0 mt-0.5')}<span>Rüstung: ${esc(entry.armorDetail)}</span></div>`:''}
       </div>`;
     }else if(entry.isHz){
       const r0=res[0]?.r??'-';
-      resHtml=`<div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/10">
-        <div class="flex flex-wrap items-center gap-2 min-w-0"><span class="text-xl sm:text-2xl font-black tabular text-amber-400">🎲 ${r0}</span><span class="text-xs font-extrabold text-amber-300 break-words">🎯 Trefferzone: ${esc(entry.hzZone||'Unbekannt')}</span></div>
-        <span class="px-2.5 py-0.5 rounded-lg bg-amber-500 text-slate-950 font-black text-xs tabular shrink-0">W100 = ${r0}</span>
+      resHtml=`<div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t bdr-line">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <span class="inline-flex items-center gap-1.5 text-xl sm:text-2xl font-black tabular" style="color:var(--st-warn)">${icon('dice','w-5 h-5')}<span>${r0}</span></span>
+          <span class="inline-flex items-center gap-1 text-xs font-extrabold break-words" style="color:var(--st-warn)">${icon('target','w-3.5 h-3.5 shrink-0')}<span>Trefferzone: ${esc(entry.hzZone||'Unbekannt')}</span></span>
+        </div>
+        <span class="st-chip is-warn font-bold tabular shrink-0">W100 = ${r0}</span>
       </div>`;
     }else if(entry.isCustomDice){
       const cRolls=Array.isArray(entry.customRolls)?entry.customRolls:res.map(x=>x.r);
@@ -571,76 +586,80 @@ export function renderLobbyLiveDiceHtml(inFloatingWin=false){
       const cSum=entry.customSum!==undefined?entry.customSum:cRolls.reduce((a,b)=>a+b,0);
       const cTot=entry.customTotal!==undefined?entry.customTotal:(cSum+cMod);
       const cForm=entry.customFormula||`${cRolls.length}W${entry.customSides||'?'}${cMod?fmtSign(cMod):''}`;
-      resHtml=`<div class="space-y-1.5 pt-1.5 border-t border-white/10 tabular">
+      resHtml=`<div class="space-y-1.5 pt-1.5 border-t bdr-line tabular">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <span class="px-2.5 py-1 rounded-xl bg-black/35 border border-sky-400/40 text-lg sm:text-2xl font-black text-sky-300">🎲 = ${cTot}</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-lg sm:text-2xl font-black" style="background:var(--st-subtle);border-color:var(--st-info-b);color:var(--st-info)">${icon('dice','w-4 h-4 sm:w-5 sm:h-5')}<span>= ${cTot}</span></span>
             <div class="min-w-0">
-              <div class="text-xs sm:text-sm font-black text-sky-300">${esc(cForm)}</div>
+              <div class="text-xs sm:text-sm font-black" style="color:var(--st-info)">${esc(cForm)}</div>
               <div class="text-[11px] t-mut">${cRolls.length}× W${entry.customSides||'?'}${cMod?` • Summe ${cSum} ${fmtSign(cMod)}`:''}</div>
             </div>
           </div>
-          <span class="px-2.5 py-1 rounded-lg bg-sky-600 text-white font-black text-xs sm:text-sm shadow shrink-0">${esc(cForm)} = ${cTot}</span>
+          <span class="px-2.5 py-1 rounded-lg font-black text-xs sm:text-sm shrink-0" style="background:var(--st-info);color:#fff">${esc(cForm)} = ${cTot}</span>
         </div>
-        ${(cRolls.length>1||cMod!==0)?`<div class="flex flex-wrap items-center gap-1">${cRolls.map((rv,i)=>`<span class="px-2 py-0.5 rounded-md border border-sky-400/35 bg-sky-500/15 text-sky-200 text-[11px] font-extrabold">${cRolls.length>1?`<span class="opacity-65 mr-0.5">#${i+1}:</span>`:''}${rv}</span>`).join('')}${cMod?`<span class="px-2 py-0.5 rounded-md border border-indigo-400/40 bg-indigo-500/20 text-indigo-200 text-[11px] font-black">Mod ${fmtSign(cMod)}</span>`:''}</div>`:''}
+        ${(cRolls.length>1||cMod!==0)?`<div class="flex flex-wrap items-center gap-1">${cRolls.map((rv,i)=>`<span class="st-chip is-info font-bold">${cRolls.length>1?`<span class="opacity-65">#${i+1}:</span>`:''}${rv}</span>`).join('')}${cMod?`<span class="st-chip is-acc font-bold">Mod ${fmtSign(cMod)}</span>`:''}</div>`:''}
       </div>`;
     }else if(res.length===1){
       const x=res[0];
-      const stTxt=x.crit?'★ KRITISCHER ERFOLG! ★':x.ok?'✓ ERFOLG':(x.r===100?'💀 PATZER (100)':'✕ MISSERFOLG');
-      const stCol=x.crit?'text-amber-400':x.ok?'text-emerald-400':'text-rose-400';
-      resHtml=`<div class="space-y-1.5 pt-1.5 border-t border-white/10 tabular">
+      const xTone=x.crit?'warn':x.ok?'ok':'danger';
+      const stIcon=x.crit?'sparkles':x.ok?'check':(x.r===100?'alertTriangle':'close');
+      const stTxt=x.crit?'KRITISCHER ERFOLG!':x.ok?'ERFOLG':(x.r===100?'PATZER (100)':'MISSERFOLG');
+      resHtml=`<div class="space-y-1.5 pt-1.5 border-t bdr-line tabular">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <span class="px-2.5 py-1 rounded-xl bg-black/35 border bdr-line text-lg sm:text-2xl font-black ${stCol}">🎲 ${x.r}${x.rollMod&&x.rawR!==undefined?`<span class="text-xs font-bold text-cyan-300 ml-1">(Wurf ${x.rawR}${fmtSign(x.rollMod)})</span>`:''}</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border bdr-line text-lg sm:text-2xl font-black" style="background:var(--st-subtle);color:var(--st-${xTone})">${icon('dice','w-4 h-4 sm:w-5 sm:h-5')}<span>${x.r}</span>${x.rollMod&&x.rawR!==undefined?`<span class="text-xs font-bold" style="color:var(--st-info)">(Wurf ${x.rawR}${fmtSign(x.rollMod)})</span>`:''}</span>
             <div class="min-w-0">
-              <div class="text-xs sm:text-sm font-black uppercase ${stCol}">${stTxt}</div>
+              <div class="inline-flex items-center gap-1 text-xs sm:text-sm font-black uppercase" style="color:var(--st-${xTone})">${icon(stIcon,'w-3.5 h-3.5 shrink-0')}<span>${stTxt}</span></div>
               <div class="text-[11px] t-mut">Schwelle ≤ <strong>${entry.th}</strong> (${entry.chance??Math.max(1,Math.min(99,entry.th))}%)</div>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            ${x.crit?`<span class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-black text-xs sm:text-sm shadow">★ KRIT</span>`:''}
-            <span class="px-3 py-1 rounded-lg text-white font-black text-xs sm:text-sm shadow ${x.ok?'bg-emerald-600':'bg-rose-600'}">${x.ok?('EG: '+x.eg):'MEG: '+x.meg}</span>
+            ${x.crit?`<span class="px-2 py-1 rounded-lg font-black text-xs sm:text-sm inline-flex items-center gap-1" style="background:var(--st-warn);color:#0f172a">${icon('sparkles','w-3.5 h-3.5')}<span>KRIT</span></span>`:''}
+            <span class="px-3 py-1 rounded-lg text-white font-black text-xs sm:text-sm" style="background:var(--st-${x.ok?'ok':'danger'})">${x.ok?('EG: '+x.eg):'MEG: '+x.meg}</span>
           </div>
         </div>
-        ${entry.hzSummary?`<div class="text-[11px] font-extrabold text-amber-300 bg-amber-500/10 border border-amber-400/35 rounded-lg px-2 py-1 break-words">${esc(entry.hzSummary)}</div>`:''}
+        ${entry.hzSummary?`<div class="text-[11px] font-bold rounded-lg px-2 py-1 border break-words" style="color:var(--st-warn);background:var(--st-warn-s);border-color:var(--st-warn-b)">${esc(entry.hzSummary)}</div>`:''}
       </div>`;
     }else if(res.length>1){
       const w=res.filter(x=>x.ok).length, c=res.filter(x=>x.crit).length;
-      resHtml=`<div class="space-y-1.5 pt-1.5 border-t border-white/10 tabular">
+      resHtml=`<div class="space-y-1.5 pt-1.5 border-t bdr-line tabular">
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
           <span class="t-mut">${res.length}× W100 gegen Schwelle ≤ <strong>${entry.th}</strong> (${entry.chance??Math.max(1,Math.min(99,entry.th))}%)</span>
-          <span class="${w>0?'text-emerald-400':'text-rose-400'}">${w}/${res.length} Erfolge${c?` • <strong class="text-amber-400">★ ${c} Krit</strong>`:''}</span>
+          <span class="inline-flex items-center gap-1.5" style="color:var(--st-${w>0?'ok':'danger'})">${w}/${res.length} Erfolge${c?`<span class="st-chip is-warn">${icon('sparkles','w-3 h-3')}<span>${c} Krit</span></span>`:''}</span>
         </div>
-        ${entry.hzSummary?`<div class="text-[11px] font-extrabold text-amber-300 bg-amber-500/10 border border-amber-400/35 rounded-lg px-2 py-1 break-words">${esc(entry.hzSummary)}</div>`:''}
-        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5">${res.map((x,i)=>`<div class="px-2 py-1 rounded-lg border flex items-center justify-between gap-1 text-xs min-w-0 ${x.crit?'border-amber-400 bg-amber-500/20 text-amber-200':x.ok?'border-emerald-500/40 bg-emerald-500/15 text-emerald-200':'border-rose-500/40 bg-rose-500/15 text-rose-200'}"><span class="font-black truncate">#${i+1}: ${x.r}${x.rollMod&&x.rawR!==undefined?` (${x.rawR}${fmtSign(x.rollMod)})`:""}</span><span class="font-extrabold text-[11px] shrink-0">${x.crit?'★ ':''}${x.ok?('EG '+x.eg):'MEG '+x.meg}</span></div>`).join('')}</div>
+        ${entry.hzSummary?`<div class="text-[11px] font-bold rounded-lg px-2 py-1 border break-words" style="color:var(--st-warn);background:var(--st-warn-s);border-color:var(--st-warn-b)">${esc(entry.hzSummary)}</div>`:''}
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5">${res.map((x,i)=>{
+          const xt=x.crit?'warn':x.ok?'ok':'danger';
+          return `<div class="px-2 py-1 rounded-lg border flex items-center justify-between gap-1 text-xs min-w-0" style="border-color:var(--st-${xt}-b);background:var(--st-${xt}-s);color:var(--st-${xt})"><span class="font-black truncate">#${i+1}: ${x.r}${x.rollMod&&x.rawR!==undefined?` (${x.rawR}${fmtSign(x.rollMod)})`:""}</span><span class="font-extrabold text-[11px] shrink-0">${x.crit?'★ ':''}${x.ok?('EG '+x.eg):'MEG '+x.meg}</span></div>`;
+        }).join('')}</div>
       </div>`;
     }
-    return `<div class="subcard p-2.5 sm:p-3 space-y-2 border-2 ${bdrCls} ${isFirst?' ring-1 ring-sky-400/30':''} min-w-0">
+    return `<div class="subcard p-2.5 sm:p-3 space-y-2 border ${anyCrit&&isFirst&&!entry.isDamage&&!entry.isHz&&!entry.isCustomDice?'crit-glow ':''}${isFirst?'ring-1 ring-sky-400/35':''} min-w-0" style="${cardStyle}">
       <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
         <div class="flex items-center gap-2 min-w-0 flex-1">
-          <div class="w-8 h-8 rounded-lg overflow-hidden border bdr-acc bg-black/30 shrink-0 flex items-center justify-center">${av?`<img src="${av}" class="w-full h-full object-cover"/>`:`<span class="text-xs font-black text-acc">${entry.isDamage?'💥':'🎲'}</span>`}</div>
+          <div class="w-8 h-8 rounded-lg overflow-hidden border bdr-acc shrink-0 flex items-center justify-center" style="background:var(--st-subtle)">${av?`<img src="${av}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-acc">${icon(entry.isDamage?'flame':'dice','w-4 h-4')}</span>`}</div>
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
               <span class="font-black text-xs sm:text-sm truncate max-w-full">${esc(entry.charName||'Unbenannter Held')}</span>
-              ${entry.vsCharName?`<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-indigo-500/20 text-indigo-200 border border-indigo-400/45 max-w-full truncate">⚔️ vs. ${esc(entry.vsCharName)}</span>`:''}
-              ${entry.playerName?renderUserNamePill(entry.playerName,{cls:'px-1.5 py-0.2 rounded text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/40'}):''}
-              ${isFirst?`<span class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-acc-soft text-acc border bdr-acc">Aktuellster Wurf</span>`:''}
+              ${entry.vsCharName?`<span class="st-chip is-info max-w-full truncate">${icon('sword','w-3 h-3 shrink-0')}<span class="truncate">vs. ${esc(entry.vsCharName)}</span></span>`:''}
+              ${entry.playerName?renderUserNamePill(entry.playerName,{cls:'st-chip is-info'}):''}
+              ${isFirst?`<span class="st-chip is-acc font-bold uppercase text-[9px]">Aktuell</span>`:''}
             </div>
             <div class="text-xs font-extrabold text-acc ${entry.vsCharName||entry.isDamage?'break-words':'truncate'}">${esc(entry.label||'Freie Probe')}</div>
           </div>
         </div>
         <span class="text-[11px] font-bold t-mut tabular shrink-0">${esc(entry.ts||'')}</span>
       </div>
-      ${entry.wasSecret?`<div class="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded-md border border-amber-400/60 bg-gradient-to-r from-amber-500/20 to-purple-500/20 text-amber-200 text-[10px] font-extrabold tabular">🕵️ Enthüllter Geheimwurf (gewürfelt: ${esc(entry.originalTs || entry.ts)}${entry.revealedAt ? ` • enthüllt: ${esc(entry.revealedAt)}` : ''})</div>`:''}
-      ${!entry.isHz && !entry.isCustomDice && !entry.isDamage?`<div class="flex flex-wrap items-center gap-1.5 text-[11px] tabular bg-black/25 rounded-lg px-2.5 py-1.5 border bdr-line break-words">
+      ${entry.wasSecret?`<div class="st-chip is-warn font-bold tabular">${icon('eyeOff','w-3 h-3 shrink-0')}<span>Enthüllter Geheimwurf (gewürfelt: ${esc(entry.originalTs || entry.ts)}${entry.revealedAt ? ` • enthüllt: ${esc(entry.revealedAt)}` : ''})</span></div>`:''}
+      ${!entry.isHz && !entry.isCustomDice && !entry.isDamage?`<div class="st-subtle-box flex flex-wrap items-center gap-1.5 text-[11px] tabular rounded-lg px-2.5 py-1.5 break-words">
         <span class="font-extrabold text-acc">Aufschlüsselung:</span>
         <span>Wert: <strong>${esc(entry.cBreak??entry.cv)}</strong></span>
         <span class="opacity-50">•</span>
         <span>Schw.: <strong>${esc(entry.dBreak??entry.dv)}</strong></span>
         <span class="opacity-50">•</span>
         <span>Vor./Nacht.: <strong>${esc(entry.advBreak||'±0')}</strong></span>
-        ${entry.critLbl?`<span class="opacity-50">•</span><span class="text-amber-400 font-bold">Krit: ${esc(entry.critLbl)}</span>`:''}
-        ${entry.formula?`<span class="w-full text-[10px] t-mut pt-0.5 border-t border-white/5 break-words">Formel: ${esc(entry.formula)}</span>`:''}
+        ${entry.critLbl?`<span class="opacity-50">•</span><span class="font-bold" style="color:var(--st-warn)">Krit: ${esc(entry.critLbl)}</span>`:''}
+        ${entry.formula?`<span class="w-full text-[10px] t-mut pt-0.5 border-t bdr-line break-words">Formel: ${esc(entry.formula)}</span>`:''}
       </div>`:''}
       ${resHtml}
     </div>`;

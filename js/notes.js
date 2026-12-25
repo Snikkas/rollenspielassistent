@@ -8,13 +8,16 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, saveRegistryLocal, captureScrollState, restoreScrollState, toast, save, S, CN, isMobileLayout, savedEffRanges, savedPwRanges, lastPwFieldById, UI, CLOUD, PATCHNOTES, getCharCampaignId, canManageChar
+  icon
+} from './icons.js';
+import {
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, getActiveLiveCampaignId, saveRegistryLocal, captureScrollState, restoreScrollState, toast, save, S, CN, isMobileLayout, isToolDockedInStudio, savedEffRanges, savedPwRanges, lastPwFieldById, UI, CLOUD, PATCHNOTES, getCharCampaignId, canManageChar
 } from './state.js';
 import {
   withPoolSync, findPwItem
 } from './calc.js';
 import {
-  publishLiveCampNote, extractPublicPages, upsertPublicNoteEntry
+  publishLiveCampNote, extractPublicPages, upsertPublicNoteEntry, getCampaignSharedPages
 } from './cloud.js';
 
 export const RTF_STATE = { lastActiveRtfEl: null, lastActiveRtfRange: null, rtfBlurTimer: null, rtfToolbarTouchUntil: 0, lastRtfTouchCmdAt: 0, rtfTouchTap: null };
@@ -190,8 +193,68 @@ export function renderCampNotes(){
     mount.innerHTML='';
     return;
   }
-  ensureCampNotesStructure();
   applyWinFrame('cnotes',mount,bd,WIN_DEFAULTS.cnotes.dockClass);
+  const mob=isMobileLayout();
+  const isDocked=isToolDockedInStudio('cnotes');
+
+  if(!UI.sheetLoaded){
+    const campId=getActiveLiveCampaignId();
+    const campObj=getCampaigns().find(c=>c.id===campId);
+    const campName=campObj?.name||'Ohne Kampagne / Allgemein';
+    const shared=getCampaignSharedPages(campId);
+    const openTabBtn=UI.inLobby
+      ?`<button type="button" data-action="set-lobby-tab" data-tab="notes" class="btn btn-pri py-1.5 px-3 text-xs w-full justify-center">${icon('bookOpen','w-3.5 h-3.5')}<span>Im Kampagnen-Tab öffnen</span></button>`
+      :`<a href="?lobby=1&amp;pubnotes=1" data-action="open-lobby" class="btn btn-pri py-1.5 px-3 text-xs w-full justify-center">${icon('bookOpen','w-3.5 h-3.5')}<span>Im Kampagnen-Tab öffnen</span></a>`;
+    const pagesHtml=shared.length
+      ?shared.map(pg=>{
+          const cleanTitle=String(pg.title||'Gemeinsame Notizen').replace(/^(?:📖|🌐|🔒)\s*/,'');
+          const contentHtml=toRtfHtml(pg.content||'');
+          return `<article class="rounded-lg border bdr-line p-3 space-y-2" style="background:var(--surf2)">
+            <div class="flex items-center justify-between gap-2 min-w-0">
+              <span class="font-bold text-xs inline-flex items-center gap-1.5 min-w-0">${icon('globe','w-3.5 h-3.5 text-[var(--st-ok)]')}<span class="truncate">${esc(cleanTitle)}</span></span>
+              ${pg.updatedAt?`<span class="text-[10px] t-mut tabular shrink-0">${esc(pg.updatedAt)}</span>`:''}
+            </div>
+            ${contentHtml?`<div class="rtf-box text-xs leading-relaxed">${contentHtml}</div>`:`<p class="text-xs t-mut italic">Noch kein Inhalt auf dieser Seite.</p>`}
+          </article>`;
+        }).join('')
+      :`<div class="subcard border-dashed py-6 px-4 text-center text-xs t-mut">Noch keine geteilten Kampagnennotizen vorhanden.</div>`;
+    const quickBody=`<div data-scroll-key="cnotesQuick" class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-2.5 ${mob?'safe-pb':''}">
+        ${pagesHtml}
+        <div class="rounded-lg p-3 st-subtle-box space-y-2 text-xs">
+          <p class="t-mut leading-relaxed">Persönliche und geteilte Charakter-Notizen bearbeitest du direkt im geöffneten Charakterbogen.</p>
+          ${openTabBtn}
+        </div>
+      </div>`;
+    if(isDocked){
+      mount.innerHTML=`<div class="flex-1 h-full min-h-0 flex flex-col overflow-hidden">
+        <div data-win-drag="cnotes" class="st-dock-subhdr win-drag-hdr">
+          <span class="st-chip max-w-[200px]">${icon('folder','w-3 h-3')}<span class="truncate">${esc(campName)}</span></span>
+          <span class="st-chip is-ok">${icon('globe','w-3 h-3')}<span>${shared.length} ${shared.length===1?'Seite':'Seiten'}</span></span>
+        </div>
+        ${quickBody}
+      </div>`;
+    }else{
+      mount.innerHTML=`<div class="st-float-card ${mob?'rounded-none border-0':''} flex-1 h-full flex flex-col min-h-0 overflow-hidden relative">
+        <div data-win-drag="cnotes" class="st-win-hdr win-drag-hdr">
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">
+            ${icon('notes','w-4 h-4 text-acc')}
+            <h2 class="text-xs sm:text-sm font-bold truncate">Kampagnennotizen</h2>
+            <span class="st-chip truncate max-w-[140px] hidden sm:inline-flex">${esc(campName)}</span>
+          </div>
+          <div class="flex items-center gap-0.5 shrink-0">
+            ${renderWinCtrlBtns('cnotes')}
+            <button type="button" data-action="close-cnotes" aria-label="Notizen schließen" class="st-win-btn is-danger">${icon('close','w-4 h-4')}</button>
+          </div>
+        </div>
+        ${quickBody}
+        ${renderWinResizeHandles('cnotes')}
+      </div>`;
+    }
+    if(snap) restoreScrollState(mount,snap);
+    return;
+  }
+
+  ensureCampNotesStructure();
   const campId=getCharCampaignId(S.charId);
   const campObj=getCampaigns().find(c=>c.id===campId);
   const hasCamp=Boolean(campId&&campId!=='default');
@@ -210,17 +273,15 @@ export function renderCampNotes(){
   const activeFolder=S.campNoteFolders.find(f=>f.id===activePage?.folderId)||S.campNoteFolders[0];
   const pubCount=S.campaignNotes.filter(n=>n.isPublic).length;
   const privCount=S.campaignNotes.length-pubCount;
-  const xl=window.innerWidth>=1280;
-  const mob=isMobileLayout();
 
   const renderFolderGroup=(groupFolders,isPubGroup)=>{
     const grpCount=isPubGroup?pubCount:privCount;
-    const secLabel=isPubGroup?'🌐 Öffentlich (Lobby)':'🔒 Privat';
-    const secCls=isPubGroup?'text-emerald-400':'t-mut';
+    const secLabel=isPubGroup?'Öffentlich (Lobby)':'Privat';
+    const secIcon=isPubGroup?'globe':'lock';
     return `<div class="space-y-1.5 min-w-0">
       <div class="flex items-center justify-between px-1.5">
-        <span class="text-[10px] font-black uppercase tracking-wider ${secCls}">${secLabel}</span>
-        <span class="text-[10px] font-bold tabular ${isPubGroup?'text-emerald-400/80':'t-mut'}">${grpCount}</span>
+        <span class="text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1" style="color:${isPubGroup?'var(--st-ok)':'var(--mut)'}">${icon(secIcon,'w-3 h-3')}<span>${secLabel}</span></span>
+        <span class="text-[10px] font-bold tabular" style="color:${isPubGroup?'var(--st-ok)':'var(--mut)'}">${grpCount}</span>
       </div>
       ${groupFolders.map((folder,gIdx)=>{
         const fPages=S.campaignNotes.filter(n=>n.folderId===folder.id);
@@ -229,40 +290,43 @@ export function renderCampNotes(){
         const showMgmtBar=canEdit&&(!folder.isSystem||groupFolders.length>1);
         const isConfirmDel=CN.confirmDelFolderId===folder.id;
         const cleanSysName=folder.isSystem?String(folder.name||'').replace(/^(?:🔒|🌐)\s*/,''):folder.name;
-        return `<div data-drop-cnfolder="${esc(folder.id)}" class="rounded-xl transition-colors min-w-0 ${isPubFolder?'bg-emerald-500/[0.04]':'bg-white/[0.02]'} border ${hasActiveInside?(isPubFolder?'border-emerald-500/35':'bdr-acc/50'):'border-white/[0.06]'} p-1.5 space-y-1">
+        const boxStyle=isPubFolder
+          ?`background:color-mix(in srgb,var(--st-ok-s) 45%,transparent);border-color:${hasActiveInside?'var(--st-ok-b)':'var(--bdr)'}`
+          :`background:var(--st-subtle);border-color:${hasActiveInside?'var(--accB)':'var(--bdr)'}`;
+        return `<div data-drop-cnfolder="${esc(folder.id)}" class="rounded-lg border p-1.5 space-y-1 transition-colors min-w-0" style="${boxStyle}">
           <div class="cn-row ${hasActiveInside?'cn-row-active':''} flex items-center gap-1 min-w-0">
-            <button type="button" data-action="toggle-cnfolder-collapse" data-fid="${esc(folder.id)}" aria-label="${folder.collapsed?'Ordner aufklappen':'Ordner einklappen'}" class="w-5 h-5 inline-flex items-center justify-center rounded hover:bg-white/10 text-[10px] font-black t-mut shrink-0 cursor-pointer">${folder.collapsed?'▸':'▾'}</button>
-            ${canEdit&&!mob?`<span draggable="true" data-drag-cnfolder="${esc(folder.id)}" title="Ordner ziehen zum Umsortieren" class="text-[11px] t-mut hover:text-acc cursor-grab select-none shrink-0 px-0.5 leading-none">⠿</span>`:''}
+            <button type="button" data-action="toggle-cnfolder-collapse" data-fid="${esc(folder.id)}" aria-label="${folder.collapsed?'Ordner aufklappen':'Ordner einklappen'}" class="w-5 h-5 inline-flex items-center justify-center rounded t-mut hover:text-[var(--txt)] shrink-0 cursor-pointer">${icon(folder.collapsed?'chevronRight':'chevronDown','w-3 h-3')}</button>
+            ${canEdit&&!mob?`<span draggable="true" data-drag-cnfolder="${esc(folder.id)}" title="Ordner ziehen zum Umsortieren" class="t-mut hover:text-acc cursor-grab select-none shrink-0 leading-none inline-flex">${icon('grip','w-3 h-3')}</span>`:''}
             ${!folder.isSystem&&canEdit
-              ?`<input data-cnfolder-name="${esc(folder.id)}" type="text" value="${esc(folder.name)}" class="inp-sec-name text-xs font-extrabold flex-1 min-w-0 py-0 px-0.5"/>`
-              :`<span class="text-xs font-extrabold truncate flex-1 min-w-0 ${isPubFolder?'text-emerald-300':'text-[var(--txt)]/90'}">${esc(cleanSysName)}</span>`}
+              ?`<input data-cnfolder-name="${esc(folder.id)}" type="text" value="${esc(folder.name)}" class="inp-sec-name text-xs font-bold flex-1 min-w-0 py-0 px-0.5"/>`
+              :`<span class="text-xs font-bold truncate flex-1 min-w-0" style="${isPubFolder?'color:var(--st-ok)':''}">${esc(cleanSysName)}</span>`}
             <span class="text-[10px] t-mut tabular shrink-0 px-0.5">${fPages.length}</span>
-            ${canEdit?`<button type="button" data-action="add-cn-page" data-pub="${isPubFolder?'1':'0'}" data-folder="${esc(folder.id)}" data-tip="Neue Seite in diesem Ordner erstellen" aria-label="Neue Seite in diesem Ordner erstellen" class="w-5 h-5 inline-flex items-center justify-center rounded-md border border-transparent hover:border-[var(--acc)] hover:bg-acc-soft text-xs font-black text-acc shrink-0 cursor-pointer">+</button>`:''}
+            ${canEdit?`<button type="button" data-action="add-cn-page" data-pub="${isPubFolder?'1':'0'}" data-folder="${esc(folder.id)}" data-tip="Neue Seite in diesem Ordner erstellen" aria-label="Neue Seite in diesem Ordner erstellen" class="w-5 h-5 inline-flex items-center justify-center rounded border border-transparent hover:border-[var(--acc)] hover:bg-acc-soft text-acc shrink-0 cursor-pointer">${icon('plus','w-3 h-3')}</button>`:''}
           </div>
-          ${showMgmtBar?`<div class="flex flex-wrap items-center justify-between gap-1 pl-5 pr-0.5 pt-0.5 border-t border-white/[0.05]">
+          ${showMgmtBar?`<div class="flex flex-wrap items-center justify-between gap-1 pl-5 pr-0.5 pt-1 border-t bdr-line">
             <div class="flex items-center gap-1">
-              ${!folder.isSystem?`<button type="button" data-action="toggle-cnfolder-pub" data-fid="${esc(folder.id)}" data-tip="Ordner samt enthaltenen Seiten zwischen Öffentlich &amp; Privat umschalten" class="btn py-0 px-1.5 text-[10px] font-bold">${isPubFolder?'→ 🔒':'→ 🌐'}</button>`:''}
-              ${groupFolders.length>1?`<button type="button" data-action="move-cnfolder" data-fid="${esc(folder.id)}" data-dir="-1" ${gIdx===0?'disabled':''} title="Ordner nach oben" class="btn py-0 px-1 text-[10px]">▲</button><button type="button" data-action="move-cnfolder" data-fid="${esc(folder.id)}" data-dir="1" ${gIdx===groupFolders.length-1?'disabled':''} title="Ordner nach unten" class="btn py-0 px-1 text-[10px]">▼</button>`:''}
+              ${!folder.isSystem?`<button type="button" data-action="toggle-cnfolder-pub" data-fid="${esc(folder.id)}" data-tip="Ordner samt enthaltenen Seiten zwischen Öffentlich &amp; Privat umschalten" class="btn btn-ghost !py-0 !px-1.5 text-[10px]">${icon(isPubFolder?'lock':'globe','w-3 h-3')}</button>`:''}
+              ${groupFolders.length>1?`<button type="button" data-action="move-cnfolder" data-fid="${esc(folder.id)}" data-dir="-1" ${gIdx===0?'disabled':''} aria-label="Ordner nach oben" title="Ordner nach oben" class="btn btn-ghost !py-0 !px-1">${icon('chevronUp','w-3 h-3')}</button><button type="button" data-action="move-cnfolder" data-fid="${esc(folder.id)}" data-dir="1" ${gIdx===groupFolders.length-1?'disabled':''} aria-label="Ordner nach unten" title="Ordner nach unten" class="btn btn-ghost !py-0 !px-1">${icon('chevronDown','w-3 h-3')}</button>`:''}
             </div>
             ${!folder.isSystem?(isConfirmDel
-              ?`<span class="inline-flex items-center gap-1"><button type="button" data-action="confirm-del-cnfolder" data-fid="${esc(folder.id)}" class="btn bg-rose-600 text-white border-rose-600 py-0 px-1.5 text-[10px] font-black">Löschen? (2/2)</button><button type="button" data-action="cancel-del-cnfolder" class="btn py-0 px-1 text-[10px]">✕</button></span>`
-              :`<button type="button" data-action="ask-del-cnfolder" data-fid="${esc(folder.id)}" data-tip="Ordner entfernen (Seiten wandern in den Standard-Ordner)" class="btn btn-err py-0 px-1.5 text-[10px]">🗑️</button>`):''}
+              ?`<span class="inline-flex items-center gap-1"><button type="button" data-action="confirm-del-cnfolder" data-fid="${esc(folder.id)}" class="btn btn-err py-0 px-1.5 text-[10px] font-bold">Löschen? (2/2)</button><button type="button" data-action="cancel-del-cnfolder" aria-label="Abbrechen" class="btn btn-ghost !py-0 !px-1">${icon('close','w-3 h-3')}</button></span>`
+              :`<button type="button" data-action="ask-del-cnfolder" data-fid="${esc(folder.id)}" aria-label="Ordner entfernen" data-tip="Ordner entfernen (Seiten wandern in den Standard-Ordner)" class="btn btn-ghost !py-0 !px-1 hover:text-[var(--st-danger)]">${icon('trash','w-3 h-3')}</button>`):''}
           </div>`:''}
-          ${!folder.collapsed?`<div class="space-y-0.5 pl-2 ml-2 border-l ${isPubFolder?'border-emerald-500/25':'border-white/10'} min-w-0">
+          ${!folder.collapsed?`<div class="space-y-0.5 pl-2 ml-2 border-l min-w-0" style="border-color:${isPubFolder?'var(--st-ok-b)':'var(--bdr)'}">
             ${fPages.length?fPages.map((pg,pIdx)=>{
               const isAct=pg.id===activePage?.id;
-              const actCls=isAct
-                ?(pg.isPublic?'border-emerald-400/55 bg-emerald-500/18 text-emerald-200 font-extrabold shadow-sm':'bdr-acc bg-acc-soft text-acc font-extrabold shadow-sm')
-                :'border-transparent hover:bg-white/[0.06] hover:border-white/10 text-[var(--txt)]/85';
-              return `<div data-drop-cnpage="${esc(pg.id)}" data-drop-cnfolder="${esc(folder.id)}" class="cn-row ${isAct?'cn-row-active':''} flex items-center gap-1 px-1.5 py-1.5 rounded-lg border text-xs transition-all min-w-0 ${actCls}">
-                ${canEdit&&!mob?`<span draggable="true" data-drag-cnpage="${esc(pg.id)}" title="Seite ziehen zum Sortieren oder in anderen Ordner legen" class="text-[10px] opacity-45 hover:opacity-100 cursor-grab select-none shrink-0 leading-none">⠿</span>`:''}
+              const rowStyle=isAct
+                ?(pg.isPublic?'border-color:var(--st-ok-b);background:var(--st-ok-s);color:var(--st-ok)':'border-color:var(--accB);background:var(--accS);color:var(--accT)')
+                :'border-color:transparent';
+              return `<div data-drop-cnpage="${esc(pg.id)}" data-drop-cnfolder="${esc(folder.id)}" class="cn-row ${isAct?'cn-row-active font-bold':''} flex items-center gap-1 px-1.5 py-1.5 rounded-md border text-xs transition-all min-w-0" style="${rowStyle}">
+                ${canEdit&&!mob?`<span draggable="true" data-drag-cnpage="${esc(pg.id)}" title="Seite ziehen zum Sortieren oder in anderen Ordner legen" class="opacity-50 hover:opacity-100 cursor-grab select-none shrink-0 leading-none inline-flex">${icon('grip','w-3 h-3')}</span>`:''}
                 <button type="button" data-action="sel-cn-page" data-id="${esc(pg.id)}" class="text-left truncate flex-1 min-w-0 flex items-center gap-1.5 cursor-pointer">
-                  <span class="w-1.5 h-1.5 rounded-full shrink-0 ${isAct?(pg.isPublic?'bg-emerald-400':'bg-[var(--acc)]'):'bg-transparent'}"></span>
+                  <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${isAct?(pg.isPublic?'var(--st-ok)':'var(--acc)'):'transparent'}"></span>
                   <span class="truncate">${esc(pg.title||'Unbenannte Seite')}</span>
                 </button>
-                ${canEdit&&fPages.length>1?`<div class="cn-item-acts flex items-center gap-0.5 shrink-0 tabular"><button type="button" data-action="move-cnpage" data-id="${esc(pg.id)}" data-dir="-1" ${pIdx===0?'disabled':''} title="Nach oben" class="btn py-0 px-1 text-[9px]">▲</button><button type="button" data-action="move-cnpage" data-id="${esc(pg.id)}" data-dir="1" ${pIdx===fPages.length-1?'disabled':''} title="Nach unten" class="btn py-0 px-1 text-[9px]">▼</button></div>`:''}
+                ${canEdit&&fPages.length>1?`<div class="cn-item-acts flex items-center gap-0.5 shrink-0 tabular"><button type="button" data-action="move-cnpage" data-id="${esc(pg.id)}" data-dir="-1" ${pIdx===0?'disabled':''} aria-label="Nach oben" title="Nach oben" class="btn btn-ghost !py-0 !px-0.5">${icon('chevronUp','w-3 h-3')}</button><button type="button" data-action="move-cnpage" data-id="${esc(pg.id)}" data-dir="1" ${pIdx===fPages.length-1?'disabled':''} aria-label="Nach unten" title="Nach unten" class="btn btn-ghost !py-0 !px-0.5">${icon('chevronDown','w-3 h-3')}</button></div>`:''}
               </div>`;
-            }).join(''):`<div data-drop-cnfolder="${esc(folder.id)}" class="py-1.5 px-2 text-[11px] t-mut italic border border-dashed border-white/10 rounded-lg text-center">Noch keine Seiten</div>`}
+            }).join(''):`<div data-drop-cnfolder="${esc(folder.id)}" class="py-1.5 px-2 text-[11px] t-mut italic border border-dashed bdr-line rounded-md text-center">Noch keine Seiten</div>`}
           </div>`:''}
         </div>`;
       }).join('')}
@@ -272,16 +336,16 @@ export function renderCampNotes(){
   const sidebarHtml=CN.tocOpen?`<aside class="cn-sidebar min-w-0">
     ${canEdit?`<div class="shrink-0 p-2.5 border-b bdr-line space-y-1.5">
       <div class="grid grid-cols-2 gap-1.5">
-        <button type="button" data-action="add-cn-page" data-pub="0" data-folder="${activeFolder&&!activeFolder.isPublic?esc(activeFolder.id):'cf_private'}" data-tip="Neue private Notizseite anlegen" class="btn py-1.5 px-2 text-[11px] font-extrabold">+ 🔒 Seite</button>
-        <button type="button" data-action="add-cn-page" data-pub="1" data-folder="${activeFolder&&activeFolder.isPublic?esc(activeFolder.id):'cf_public'}" data-tip="Neue öffentliche Notizseite anlegen (wird mit der Kampagne in der Lobby geteilt)" class="btn py-1.5 px-2 text-[11px] font-extrabold !border-emerald-500/45 !bg-emerald-500/15 text-emerald-300 hover:!bg-emerald-500/25">+ 🌐 Seite</button>
+        <button type="button" data-action="add-cn-page" data-pub="0" data-folder="${activeFolder&&!activeFolder.isPublic?esc(activeFolder.id):'cf_private'}" data-tip="Neue private Notizseite anlegen" class="btn py-1.5 px-2 text-[11px]">${icon('lock','w-3 h-3')}<span>Privat</span></button>
+        <button type="button" data-action="add-cn-page" data-pub="1" data-folder="${activeFolder&&activeFolder.isPublic?esc(activeFolder.id):'cf_public'}" data-tip="Neue öffentliche Notizseite anlegen (wird mit der Kampagne in der Lobby geteilt)" class="btn btn-ok py-1.5 px-2 text-[11px]">${icon('globe','w-3 h-3')}<span>Öffentlich</span></button>
       </div>
-      <button type="button" data-action="toggle-cn-newfolder" data-tip="Neuen Ordner / neues Kapitel anlegen" class="btn w-full py-1 px-2 text-[11px] font-bold ${CN.newFolderOpen?'bdr-acc bg-acc-soft text-acc':'opacity-90 hover:opacity-100'}">${CN.newFolderOpen?'✕ Ordner-Formular schließen':'+ 📁 Ordner'}</button>
+      <button type="button" data-action="toggle-cn-newfolder" data-tip="Neuen Ordner / neues Kapitel anlegen" class="btn w-full py-1 px-2 text-[11px] ${CN.newFolderOpen?'bdr-acc bg-acc-soft text-acc':''}">${icon(CN.newFolderOpen?'close':'folderPlus','w-3.5 h-3.5')}<span>${CN.newFolderOpen?'Formular schließen':'Neuer Ordner'}</span></button>
     </div>`:''}
     ${CN.newFolderOpen&&canEdit?`<div class="shrink-0 p-2.5 border-b bdr-line bg-acc-soft/15 space-y-2 text-xs">
-      <input id="inpNewCnFolderName" type="text" value="${esc(CN.newFolderName||'')}" placeholder="Ordner- / Kapitelname..." class="inp w-full py-1.5 px-2 text-xs font-bold"/>
+      <input id="inpNewCnFolderName" type="text" value="${esc(CN.newFolderName||'')}" placeholder="Ordner- / Kapitelname..." class="inp w-full py-1.5 px-2 text-xs font-semibold"/>
       <div class="flex items-center justify-between gap-1.5">
-        <button type="button" data-action="toggle-cn-newfolder-pub" class="btn flex-1 py-1 px-2 text-[11px] font-extrabold ${CN.newFolderPublic?'!border-emerald-500/55 !bg-emerald-500/20 text-emerald-300':'bdr-line'}">${CN.newFolderPublic?'🌐 Öffentlich':'🔒 Privat'}</button>
-        <button type="button" data-action="create-cn-folder" class="btn btn-ok py-1 px-2.5 text-[11px] font-black shrink-0">✓ Anlegen</button>
+        <button type="button" data-action="toggle-cn-newfolder-pub" class="btn flex-1 py-1 px-2 text-[11px] ${CN.newFolderPublic?'btn-ok':''}">${icon(CN.newFolderPublic?'globe':'lock','w-3 h-3')}<span>${CN.newFolderPublic?'Öffentlich':'Privat'}</span></button>
+        <button type="button" data-action="create-cn-folder" class="btn btn-ok py-1 px-2.5 text-[11px] shrink-0">${icon('check','w-3 h-3')}<span>Anlegen</span></button>
       </div>
     </div>`:''}
     <div data-scroll-key="cnotesToc" class="cn-sidebar-list p-2.5 space-y-3 min-w-0">
@@ -292,57 +356,82 @@ export function renderCampNotes(){
   </aside>`:'';
 
   const editorHtml=activePage?`<section class="cn-editor-pane rtf-wrap min-w-0">
-    <div class="shrink-0 px-4 sm:px-6 pt-3.5 sm:pt-4 pb-3 border-b bdr-line space-y-2.5" style="background:color-mix(in srgb,var(--surf2) 38%,transparent)">
+    <div class="shrink-0 px-3.5 sm:px-5 pt-3 pb-2.5 border-b bdr-line space-y-2" style="background:color-mix(in srgb,var(--surf2) 38%,transparent)">
       <div class="flex items-center gap-2 min-w-0">
-        <span class="text-lg leading-none shrink-0" aria-hidden="true">${activePage.isPublic?'🌐':'🔒'}</span>
-        <input id="inpCnTitle" data-cn-title="${esc(activePage.id)}" type="text" value="${esc(activePage.title)}" ${!canEdit?'disabled':''} placeholder="Seitentitel..." class="inp-sec-name flex-1 min-w-0 text-lg sm:text-xl font-black tracking-tight py-0.5"/>
+        <span class="shrink-0 inline-flex" style="color:${activePage.isPublic?'var(--st-ok)':'var(--mut)'}" aria-hidden="true">${icon(activePage.isPublic?'globe':'lock','w-4 h-4')}</span>
+        <input id="inpCnTitle" data-cn-title="${esc(activePage.id)}" type="text" value="${esc(activePage.title)}" ${!canEdit?'disabled':''} placeholder="Seitentitel..." class="inp-sec-name flex-1 min-w-0 text-base sm:text-lg font-extrabold tracking-tight py-0.5"/>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-          ${canEdit?`<button type="button" data-action="toggle-cn-public" data-id="${esc(activePage.id)}" data-tip="Wechselt die Seite zwischen dem Öffentlichen Ordner (in der Lobby geteilt) und dem Privaten Ordner" class="btn py-1 px-2.5 text-[11px] font-extrabold rounded-full ${activePage.isPublic?'!border-emerald-500/55 !bg-emerald-500/20 text-emerald-300':'bdr-line opacity-90'}">${activePage.isPublic?'🌐 Öffentlich (Lobby)':'🔒 Privat'}</button>
-          <select data-cn-folder-sel="${esc(activePage.id)}" data-tip="Seite in einen anderen Ordner / ein anderes Kapitel verschieben" class="inp py-1 px-2 text-[11px] font-bold max-w-[190px] min-w-0">
-            ${orderedFolders.map(f=>`<option value="${esc(f.id)}" ${activePage.folderId===f.id?'selected':''}>${f.isPublic?'🌐':'🔒'} ${esc(f.name)}</option>`).join('')}
-          </select>`:`<span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${activePage.isPublic?'border-emerald-500/50 bg-emerald-500/15 text-emerald-300':'bdr-line bg-black/20 t-mut'}">${activePage.isPublic?'🌐 Öffentlich':'🔒 Privat'} • Ansichtsmodus</span>`}
+          ${canEdit?`<button type="button" data-action="toggle-cn-public" data-id="${esc(activePage.id)}" data-tip="Wechselt die Seite zwischen dem Öffentlichen Ordner (in der Lobby geteilt) und dem Privaten Ordner" class="btn py-0.5 px-2.5 text-[11px] rounded-full ${activePage.isPublic?'btn-ok':''}">${icon(activePage.isPublic?'globe':'lock','w-3 h-3')}<span>${activePage.isPublic?'Öffentlich (Lobby)':'Privat'}</span></button>
+          <select data-cn-folder-sel="${esc(activePage.id)}" data-tip="Seite in einen anderen Ordner / ein anderes Kapitel verschieben" class="inp py-0.5 px-2 text-[11px] font-semibold max-w-[180px] min-w-0">
+            ${orderedFolders.map(f=>`<option value="${esc(f.id)}" ${activePage.folderId===f.id?'selected':''}>${f.isPublic?'[Ö] ':'[P] '}${esc(String(f.name||'').replace(/^(?:🔒|🌐)\s*/,''))}</option>`).join('')}
+          </select>`:`<span class="st-chip ${activePage.isPublic?'is-ok':''}">${icon(activePage.isPublic?'globe':'lock','w-3 h-3')}<span>${activePage.isPublic?'Öffentlich':'Privat'} • Ansicht</span></span>`}
         </div>
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <span data-cn-ts="${esc(activePage.id)}" class="text-[11px] t-mut tabular">${activePage.updatedAt?`Zuletzt geändert: ${esc(activePage.updatedAt)}`:'Noch nicht geändert'}</span>
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <span data-cn-ts="${esc(activePage.id)}" class="text-[10px] t-mut tabular">${activePage.updatedAt?`Geändert: ${esc(activePage.updatedAt)}`:'Noch nicht geändert'}</span>
           ${canEdit&&S.campaignNotes.length>1?(CN.confirmDelId===activePage.id
-            ?`<span class="inline-flex items-center gap-1"><button type="button" data-action="confirm-del-cnpage" data-id="${esc(activePage.id)}" class="btn bg-rose-600 text-white border-rose-600 py-1 px-2 text-[11px] font-black">Löschen? (2/2)</button><button type="button" data-action="cancel-del-cnpage" class="btn py-1 px-1.5 text-[11px]">✕</button></span>`
-            :`<button type="button" data-action="ask-del-cnpage" data-id="${esc(activePage.id)}" data-tip="Diese Notizseite löschen" class="btn btn-err py-1 px-2 text-[11px]">🗑️</button>`):''}
+            ?`<span class="inline-flex items-center gap-1"><button type="button" data-action="confirm-del-cnpage" data-id="${esc(activePage.id)}" class="btn btn-err py-0.5 px-2 text-[10px] font-bold">Löschen? (2/2)</button><button type="button" data-action="cancel-del-cnpage" aria-label="Abbrechen" class="btn btn-ghost !py-0.5 !px-1">${icon('close','w-3 h-3')}</button></span>`
+            :`<button type="button" data-action="ask-del-cnpage" data-id="${esc(activePage.id)}" aria-label="Diese Notizseite löschen" data-tip="Diese Notizseite löschen" class="btn btn-ghost !w-7 !h-7 !p-0 hover:text-[var(--st-danger)]">${icon('trash','w-3.5 h-3.5')}</button>`):''}
         </div>
       </div>
-      ${activePage.isPublic&&!hasCamp?`<div class="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-lg px-2.5 py-1.5">ℹ️ Diese Seite liegt im Ordner <strong>🌐 Öffentliche Notizen</strong>. Sobald dein Charakter in der Lobby einer Kampagne zugeordnet ist, erscheint sie dort automatisch im gemeinsamen Kampagnenbuch.</div>`:''}
+      ${activePage.isPublic&&!hasCamp?`<div class="text-[11px] rounded-md px-2.5 py-1.5 border flex items-start gap-1.5" style="border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)">${icon('info','w-3.5 h-3.5 mt-0.5')}<span>Diese Seite liegt im Ordner <strong>Öffentliche Notizen</strong>. Sobald dein Charakter einer Kampagne zugeordnet ist, erscheint sie dort im gemeinsamen Kampagnenbuch.</span></div>`:''}
     </div>
-    ${canEdit?`<div class="cn-rtf-bar shrink-0 px-4 sm:px-6 py-1.5 border-b bdr-line flex flex-wrap items-center justify-between gap-2" style="background:color-mix(in srgb,var(--surf2) 55%,transparent)">
+    ${canEdit?`<div class="cn-rtf-bar shrink-0 px-3.5 sm:px-5 py-1.5 border-b bdr-line flex flex-wrap items-center justify-between gap-2" style="background:color-mix(in srgb,var(--surf2) 55%,transparent)">
       ${renderRtfToolbarHtml(true)}
     </div>`:''}
-    <div contenteditable="${canEdit?'true':'false'}" id="cnEditorBox" data-scroll-key="cnotesEditor" data-cn-content="${esc(activePage.id)}" data-ph="Schreibe hier deine Notizen für „${esc(activePage.title||'diese Seite')}“..." class="cn-editor-box rtf-box px-4 sm:px-6 py-4 text-sm">${toRtfHtml(activePage.content)}</div>
+    <div contenteditable="${canEdit?'true':'false'}" id="cnEditorBox" data-scroll-key="cnotesEditor" data-cn-content="${esc(activePage.id)}" data-ph="Schreibe hier deine Notizen für „${esc(activePage.title||'diese Seite')}“..." class="cn-editor-box rtf-box px-3.5 sm:px-5 py-3.5 text-sm">${toRtfHtml(activePage.content)}</div>
   </section>`:'';
 
-  mount.innerHTML=`<div class="card p-0 ${mob?'rounded-none border-0':'rounded-2xl'} flex-1 h-full flex flex-col min-h-0 overflow-hidden shadow-2xl relative">
-    <div data-win-drag="cnotes" class="shrink-0 z-10 flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-b bdr-line win-drag-hdr" style="background:var(--surf2)">
+  const stepperHtml=`<div class="inline-flex items-center gap-0.5 tabular shrink-0">
+    <button type="button" data-action="prev-cn-page" ${curIdx<=0?'disabled':''} aria-label="Vorherige Seite" data-tip="Vorherige Seite" class="st-win-btn">${icon('chevronLeft','w-3.5 h-3.5')}</button>
+    <span class="px-1 text-[11px] font-semibold t-mut">${curIdx+1}/${orderedPages.length}</span>
+    <button type="button" data-action="next-cn-page" ${curIdx>=orderedPages.length-1?'disabled':''} aria-label="Nächste Seite" data-tip="Nächste Seite" class="st-win-btn">${icon('chevronRight','w-3.5 h-3.5')}</button>
+  </div>`;
+
+  if(isDocked){
+    mount.innerHTML=`<div class="flex-1 h-full min-h-0 flex flex-col overflow-hidden">
+      <div data-win-drag="cnotes" class="st-dock-subhdr win-drag-hdr">
+        <div class="flex items-center gap-1.5 min-w-0 flex-1">
+          <button type="button" data-action="toggle-cn-toc" aria-label="${CN.tocOpen?'Ordner einklappen':'Ordner ausklappen'}" data-tip="Ordner &amp; Seiten (${S.campNoteFolders.length} Ordner • ${orderedPages.length} Seiten) ein-/ausblenden" class="btn py-0.5 px-2 text-[11px] shrink-0 ${CN.tocOpen?'btn-pri':''}">${icon('bookOpen','w-3.5 h-3.5')}<span>Seiten</span></button>
+          <span class="st-chip is-ok !py-0 !px-1.5 tabular shrink-0">${icon('globe','w-2.5 h-2.5')}${pubCount}</span>
+          <span class="st-chip !py-0 !px-1.5 tabular shrink-0">${icon('lock','w-2.5 h-2.5')}${privCount}</span>
+        </div>
+        ${stepperHtml}
+      </div>
+      <div class="cn-body-wrap">
+        <div data-scroll-key="cnotesBody" class="cn-shell${mob?' cn-is-mobile safe-pb':''}">
+          ${sidebarHtml}
+          ${editorHtml}
+        </div>
+      </div>
+    </div>`;
+    if(snap) restoreScrollState(mount,snap);
+    return;
+  }
+
+  mount.innerHTML=`<div class="st-float-card ${mob?'rounded-none border-0':''} flex-1 h-full flex flex-col min-h-0 overflow-hidden relative">
+    <div data-win-drag="cnotes" class="st-win-hdr win-drag-hdr">
       <div class="flex items-center gap-2 min-w-0 flex-1">
-        <button type="button" data-action="toggle-cn-toc" aria-label="${CN.tocOpen?'Seitenleiste einklappen':'Seitenleiste ausklappen'}" data-tip="Ordner &amp; Seiten (${S.campNoteFolders.length} Ordner • ${orderedPages.length} Seiten) ein-/ausblenden" class="btn ${mob?'w-9 h-9 p-0':'py-1 px-2'} text-xs font-extrabold shrink-0 ${CN.tocOpen?'btn-pri':'bdr-acc bg-acc-soft text-acc'}">📑<span class="hidden sm:inline"> Seiten</span></button>
+        <button type="button" data-action="toggle-cn-toc" aria-label="${CN.tocOpen?'Seitenleiste einklappen':'Seitenleiste ausklappen'}" data-tip="Ordner &amp; Seiten (${S.campNoteFolders.length} Ordner • ${orderedPages.length} Seiten) ein-/ausblenden" class="btn ${mob?'!w-8 !h-8 !p-0':'py-1 px-2'} text-xs shrink-0 ${CN.tocOpen?'btn-pri':''}">${icon('bookOpen','w-3.5 h-3.5')}<span class="hidden sm:inline">Seiten</span></button>
         <div class="min-w-0 flex-1">
-          <h2 class="text-sm font-extrabold truncate">📝 Kampagnennotizen</h2>
-          <div class="text-[11px] t-mut flex items-center gap-1.5 min-w-0">
-            <span class="text-acc font-bold truncate">${esc(campObj?.name||'Ohne Kampagne / Allgemein')}</span>
+          <div class="flex items-center gap-1.5 min-w-0">
+            ${icon('notes','w-3.5 h-3.5 text-acc')}
+            <h2 class="text-xs sm:text-sm font-bold truncate">Kampagnennotizen</h2>
+          </div>
+          <div class="text-[10px] t-mut flex items-center gap-1.5 min-w-0">
+            <span class="truncate">${esc(campObj?.name||'Ohne Kampagne / Allgemein')}</span>
             <span class="shrink-0 opacity-50">•</span>
-            <span class="text-emerald-400 font-bold shrink-0 tabular">🌐 ${pubCount}</span>
+            <span class="inline-flex items-center gap-0.5 shrink-0 tabular" style="color:var(--st-ok)">${icon('globe','w-2.5 h-2.5')}${pubCount}</span>
             <span class="shrink-0 opacity-50">•</span>
-            <span class="shrink-0 tabular">🔒 ${privCount}</span>
+            <span class="inline-flex items-center gap-0.5 shrink-0 tabular">${icon('lock','w-2.5 h-2.5')}${privCount}</span>
           </div>
         </div>
       </div>
-      <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-        <div class="inline-flex items-center gap-0.5 tabular shrink-0">
-          <button type="button" data-action="prev-cn-page" ${curIdx<=0?'disabled':''} data-tip="Vorherige Seite" class="btn py-1 px-1.5 text-[11px] font-black">◀</button>
-          <span class="px-1 text-[11px] font-bold t-mut">${curIdx+1}/${orderedPages.length}</span>
-          <button type="button" data-action="next-cn-page" ${curIdx>=orderedPages.length-1?'disabled':''} data-tip="Nächste Seite" class="btn py-1 px-1.5 text-[11px] font-black">▶</button>
-        </div>
+      <div class="flex items-center gap-0.5 sm:gap-1 shrink-0">
+        ${stepperHtml}
         ${renderWinCtrlBtns('cnotes')}
-        ${xl&&!UI.inLobby?`<button type="button" data-action="dock-cnotes" data-tip="Zwischen angedockter Seitenleiste und Overlay umschalten" class="hidden xl:inline-flex btn py-1 px-2 text-xs ${CN.docked?'btn-pri':''}">${CN.docked?'🗗 Overlay':'📌 Andocken'}</button>`:''}
-        <button type="button" data-action="close-cnotes" aria-label="Schließen" class="btn btn-err ${mob?'w-9 h-9 p-0 text-sm':'py-1 px-2 text-xs'} font-black shrink-0">✕</button>
+        <button type="button" data-action="close-cnotes" aria-label="Notizen schließen" class="st-win-btn is-danger">${icon('close','w-4 h-4')}</button>
       </div>
     </div>
 
