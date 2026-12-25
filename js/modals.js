@@ -3709,9 +3709,9 @@ export function renderCustomStatusEditorModalHtml(){
         <div class="sm:col-span-6 space-y-1">
           <span class="text-[11px] font-bold t-mut">Polarität</span>
           <div class="grid grid-cols-3 gap-1">
-            <button type="button" data-action="cst-set" data-field="polarity" data-val="pos" class="btn py-1.5 px-2 text-xs font-black inline-flex items-center justify-center gap-1.5 ${dr.polarity==='pos'?'btn-ok':'opacity-80'}"><span class="w-2 h-2 rounded-full shrink-0 ${dr.polarity==='pos'?'bg-current':'bg-[var(--st-ok)]'}"></span><span>Positiv</span></button>
-            <button type="button" data-action="cst-set" data-field="polarity" data-val="neg" class="btn py-1.5 px-2 text-xs font-black inline-flex items-center justify-center gap-1.5 ${dr.polarity==='neg'?'bg-[var(--st-danger)] text-white border-[var(--st-danger)]':'opacity-80'}"><span class="w-2 h-2 rounded-full shrink-0 ${dr.polarity==='neg'?'bg-white':'bg-[var(--st-danger)]'}"></span><span>Negativ</span></button>
-            <button type="button" data-action="cst-set" data-field="polarity" data-val="neutral" class="btn py-1.5 px-2 text-xs font-black inline-flex items-center justify-center gap-1.5 ${dr.polarity==='neutral'?'bg-[var(--st-info)] text-[#0b0d12] border-[var(--st-info)]':'opacity-80'}"><span class="w-2 h-2 rounded-full shrink-0 ${dr.polarity==='neutral'?'bg-[#0b0d12]':'bg-[var(--st-info)]'}"></span><span>Neutral</span></button>
+            <button type="button" data-action="cst-set" data-field="polarity" data-val="pos" class="btn py-1.5 px-2 text-xs font-black inline-flex items-center justify-center gap-1.5 ${dr.polarity==='pos'?'st-tone-ok':'opacity-80'}"><span class="w-2 h-2 rounded-full shrink-0" style="background:var(--st-ok)"></span><span>Positiv</span></button>
+            <button type="button" data-action="cst-set" data-field="polarity" data-val="neg" class="btn py-1.5 px-2 text-xs font-black inline-flex items-center justify-center gap-1.5 ${dr.polarity==='neg'?'st-tone-danger':'opacity-80'}"><span class="w-2 h-2 rounded-full shrink-0" style="background:var(--st-danger)"></span><span>Negativ</span></button>
+            <button type="button" data-action="cst-set" data-field="polarity" data-val="neutral" class="btn py-1.5 px-2 text-xs font-black inline-flex items-center justify-center gap-1.5 ${dr.polarity==='neutral'?'st-tone-info':'opacity-80'}"><span class="w-2 h-2 rounded-full shrink-0" style="background:var(--st-info)"></span><span>Neutral</span></button>
           </div>
         </div>
       </div>
