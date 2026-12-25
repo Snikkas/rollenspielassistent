@@ -1,4 +1,8 @@
 body.map-mode{overflow:hidden;height:100%;height:100dvh}
+body.map-mode #appShell,
+body.map-mode #sidebarMount,
+body.map-mode #sidebarBackdrop,
+body.map-mode #appMainCol,
 body.map-mode #hdrMount,
 body.map-mode #layoutWrap,
 body.map-mode #bgLayer,

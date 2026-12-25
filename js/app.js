@@ -74,6 +74,7 @@ import {
   ensureSheetFormsReady, switchCharacterForm, toggleFormsEnabled, setFormSecTransferMode, createCharacterForm, duplicateCharacterForm, deleteCharacterForm, moveCharacterForm, setFormSeparateField, setFormUseOwnTheme, setFormPalette, setFormDarkMode, setFormUseOwnAvatar, openPowerFormsMenu
 } from './forms.js';
 import { syncSheetRoom, stopSheetRoom, onSheetRoomEvent, onSheetEdited, sheetRoomIsActive } from './sheet-room.js';
+import { renderSidebar, toggleSidebarCollapsed, openMobileNav, closeMobileNav } from './shell.js';
 
 function resolveStatusSpecHost(owner, id){
   if(owner==='power'||owner==='augment'){
@@ -5259,7 +5260,74 @@ document.addEventListener('click',async e=>{
     }
     case 'img-menu-zoom-close': UI.imgZoomOpen=false; renderModal(); break;
     case 'img-menu-remove': removeImgForCurrentTarget(); break;
+    case 'toggle-sidebar':
+      toggleSidebarCollapsed();
+      break;
+    case 'toggle-mobile-nav':
+      if(UI.mobileNavOpen) closeMobileNav();
+      else openMobileNav();
+      break;
+    case 'close-mobile-nav':
+      closeMobileNav();
+      break;
+    case 'sidebar-open-campaign': {
+      const cid=el.dataset.id||'default';
+      closeMobileNav();
+      setActiveCampaign(cid);
+      CLOUD.campAction='';
+      if(UI.inLobby&&!UI.sheetLoaded){
+        try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1${cid!=='default'?`&camp=${encodeURIComponent(cid)}`:''}`);}catch(e){}
+        renderHeader(); renderMain();
+        if(LD.open) renderLiveDice();
+        if(INI.open) renderInitiativeWindow();
+      }else{
+        await flushBeforeCharacterSwitch();
+        UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+        CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false;
+        D.open=false; CN.open=false; resetDiceToLobbyNeutral();
+        applySessionTheme({allowSheetFallback:false});
+        try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1${cid!=='default'?`&camp=${encodeURIComponent(cid)}`:''}`);}catch(e){}
+        initLiveDiceChannel(); renderAll(false); fetchLobbyList(true);
+      }
+      break;
+    }
+    case 'sidebar-new-campaign': {
+      if(!CLOUD.isAdmin) break;
+      closeMobileNav();
+      if(!UI.inLobby||UI.sheetLoaded){
+        await flushBeforeCharacterSwitch();
+        UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+        CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false;
+        D.open=false; CN.open=false; resetDiceToLobbyNeutral();
+        applySessionTheme({allowSheetFallback:false});
+        try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1`);}catch(e){}
+        initLiveDiceChannel(); renderAll(false); fetchLobbyList(true);
+      }
+      CLOUD.campAction='new';
+      CLOUD.galleryCollapsed=false;
+      renderMain();
+      setTimeout(()=>{const inp=$('inpCampaignName');if(inp)inp.focus();},40);
+      break;
+    }
+    case 'sidebar-open-npc-lib': {
+      closeMobileNav();
+      CLOUD.templatesOpen=true;
+      if(!UI.inLobby||UI.sheetLoaded){
+        await flushBeforeCharacterSwitch();
+        UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+        CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false;
+        D.open=false; CN.open=false; resetDiceToLobbyNeutral();
+        applySessionTheme({allowSheetFallback:false});
+        try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1&templates=1`);}catch(e){}
+        initLiveDiceChannel(); renderAll(false); fetchLobbyList(true);
+      }else{
+        renderMain();
+      }
+      setTimeout(()=>{const g=document.querySelector('[data-templates-grid="1"]');if(g)g.scrollIntoView({behavior:'smooth',block:'start'});},80);
+      break;
+    }
     case 'open-lobby':
+      closeMobileNav();
       await flushBeforeCharacterSwitch();
       UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
       CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false; CLOUD.campAction='';
@@ -5267,7 +5335,7 @@ document.addEventListener('click',async e=>{
       applySessionTheme({allowSheetFallback:false});
       try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1`);}catch(e){}
       initLiveDiceChannel(); renderAll(false); fetchLobbyList(true);
-      toast('🏠 Charakterbogen geschlossen – du bist in der Lobby.');
+      toast('Charakterbogen geschlossen – du bist in der Lobby.');
       break;
     case 'open-local-sheet': {
       await flushBeforeCharacterSwitch();
@@ -5631,6 +5699,7 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'open-home':
+      closeMobileNav();
       await flushBeforeCharacterSwitch();
       UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.confirmDelCloudId=null;
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
@@ -5639,7 +5708,7 @@ document.addEventListener('click',async e=>{
       renderAll(false); fetchLobbyList(true);
       break;
     case 'open-account-stats':
-    case 'open-settings': S.appearance.editScope=(UI.inLobby||UI.inHome)?'lobby':S.activeTab; UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
+    case 'open-settings': closeMobileNav(); S.appearance.editScope=(UI.inLobby||UI.inHome)?'lobby':S.activeTab; UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
     case 'create-home-char': {
       const nm=($('inpHomeCharName')?.value||'').trim();
       const anc=($('inpHomeCharAnc')?.value||'').trim();
@@ -5667,6 +5736,7 @@ document.addEventListener('click',async e=>{
     case 'user-register': performUserRegister(); break;
     case 'dismiss-lobby-auth-err': clearLobbyAuthError(); break;
     case 'user-logout': {
+      closeMobileNav();
       flushThemePrefsSync();
       CLOUD.currentUser=''; CLOUD.filterMine=false; CLOUD.newTemplateOpen=false; CLOUD.newTemplateAsEnemyCampId='';
       if(!UI.inLobby&&isEnemySheet(S)&&!canViewEnemySheet(S.charId)){
@@ -5684,6 +5754,7 @@ document.addEventListener('click',async e=>{
     }
     case 'open-admin-panel':
     case 'admin-return-panel': {
+      closeMobileNav();
       UI.adminReturnModal='';
       UI.profileUser='';
       UI.confirmResetAllIcons=false;
@@ -5882,7 +5953,7 @@ document.addEventListener('click',async e=>{
       toast('🔙 Ansichtsmodus beendet – du bist in der Lobby.');
       break;
     }
-    case 'open-info': UI.modal='info'; if(UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id))); renderModal(); if(UI.infoTab==='patchnotes'&&!PATCHNOTES.loaded&&!PATCHNOTES.loading) fetchPatchnotes(false).then(()=>{if(UI.modal==='info'&&UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id)));}); break;
+    case 'open-info': closeMobileNav(); UI.modal='info'; if(UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id))); renderModal(); if(UI.infoTab==='patchnotes'&&!PATCHNOTES.loaded&&!PATCHNOTES.loading) fetchPatchnotes(false).then(()=>{if(UI.modal==='info'&&UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id)));}); break;
     case 'open-notifs': if(!(CLOUD.currentUser||CLOUD.isAdmin)) return; UI.modal='notifs'; renderModal(); refreshUserNotificationsBg(true); break;
     case 'notif-refresh': refreshUserNotificationsBg(true).then(()=>{ if(UI.modal==='notifs') renderModal(); }); break;
     case 'notif-mark-all': markAllNotifsRead(); toast('✓ Alle Benachrichtigungen als gelesen markiert.'); renderModal(); break;
@@ -6594,7 +6665,7 @@ document.addEventListener('click',async e=>{
       }else{
         S.appearance.dark=!S.appearance.dark;
       }
-      syncPalDraftFromSlot(); applyTheme(); persistCurrentThemeChange({scope:'dark'}); renderModal(); if(!isLobbyScope&&!inLobView) save(); break;
+      syncPalDraftFromSlot(); applyTheme(); persistCurrentThemeChange({scope:'dark'}); renderHeader(); renderModal(); if(!isLobbyScope&&!inLobView) save(); break;
     }
     case 'app-mode': S.appearance.mode=el.dataset.mode; S.appearance.editScope=S.activeTab; syncPalDraftFromSlot(); applyTheme(); persistCurrentThemeChange({scope:'sheet'}); renderModal(); if(!UI.inLobby&&!UI.inHome) save(); break;
     case 'edit-scope': S.appearance.editScope=el.dataset.scope; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
@@ -11305,7 +11376,7 @@ document.addEventListener('keydown',e=>{
     updateCalcDOM();
     return;
   }
-  if(e.key==='Escape'){if(CTX_MENU.open){closeCtxMenu();}else if(UI.openPwMenu){closePwDropdown();}else if(UI.modal){closeActiveModal();}else if(D.open&&!D.docked){D.open=false;renderHeader();renderDice();}else if(INI.open&&!INI.docked&&!INI.floating){INI.open=false;renderHeader();renderInitiativeWindow();}else if(CN.open&&!CN.docked){CN.open=false;renderHeader();renderCampNotes();}}
+  if(e.key==='Escape'){if(CTX_MENU.open){closeCtxMenu();}else if(UI.openPwMenu){closePwDropdown();}else if(UI.modal){closeActiveModal();}else if(UI.mobileNavOpen){closeMobileNav();}else if(D.open&&!D.docked){D.open=false;renderHeader();renderDice();}else if(INI.open&&!INI.docked&&!INI.floating){INI.open=false;renderHeader();renderInitiativeWindow();}else if(CN.open&&!CN.docked){CN.open=false;renderHeader();renderCampNotes();}}
 });
 document.addEventListener('focusout',e=>{
   const inp=e.target;

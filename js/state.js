@@ -1473,7 +1473,8 @@ export const CTX_MENU={open:false,id:0,key:'',anchorEl:null,opts:null,callbacks:
 export const DUEL={damageOffers:[],statusOffers:[]};
 export const COMBAT={active:false,collapsed:false,hitOk:false,blockPrompt:false,blockPromptReason:'',isCrit:false,eg:0,egMult:1,baseEg:0,isBlocked:false,blockItemRed:false,blockShieldId:'',blockShieldName:'',weaponId:null,shieldId:null,ammoId:null,powerKind:null,powerId:null,attrKey:'',attackerName:'',targetCharId:'',targetName:'',dmgType:'cut',dmgTypeReason:'',pool:'lp',zoneName:'',subZoneName:'',lastHzRoll:null,lastSubHzRoll:null,dmgMod:0,armorMod:0,posted:false,offerId:'',offerStatus:'',offerNote:'',directApplying:false,directAppliedNote:'',ammoSpent:false,hits:[],combinedPosted:false,combinedOfferId:'',combinedOfferStatus:'',combinedOfferNote:'',combinedDirectApplying:false,combinedDirectAppliedNote:''};
 export function syncBodyScrollLock(){
-  document.body.style.overflow=(isMobileLayout()&&Boolean(D.open||CN.open||LD.open||INI.open||FBW.open||UI.modal||CTX_MENU.open))?'hidden':'';
+  const isNavLock=window.innerWidth<1024&&Boolean(UI.mobileNavOpen);
+  document.body.style.overflow=(isNavLock||(isMobileLayout()&&Boolean(D.open||CN.open||LD.open||INI.open||FBW.open||UI.modal||CTX_MENU.open)))?'hidden':'';
 }
 export function positionFloatingMenu(menuEl,anchorEl,opts={}){
   if(!menuEl) return;
@@ -2059,7 +2060,7 @@ export function applyPwReadWidthCss(key=UI?.pwReadWidth||'normal'){
   try{document.documentElement.style.setProperty('--pw-view-max-w',p.css);}catch(_){}
 }
 export const pwQuickKey=(kind,id)=>`${kind==='augment'?'augment':'power'}:${id}`;
-export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,restAssist:null,woundDraft:{open:false,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''},woundEditId:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,infoTab:'crashcourse',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastRollPassion:null,lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
+export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,restAssist:null,woundDraft:{open:false,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''},woundEditId:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,sidebarCollapsed:(()=>{try{return localStorage.getItem('scherbensturm_sidebar_collapsed')==='1';}catch{return false;}})(),mobileNavOpen:false,infoTab:'crashcourse',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastRollPassion:null,lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
 applyPwReadWidthCss(UI.pwReadWidth);
 export function setPwReadWidth(key){
   const p=PW_READ_WIDTH_PRESETS.find(x=>x.k===key)||PW_READ_WIDTH_PRESETS[1];
@@ -4139,16 +4140,72 @@ export function syncPalDraftFromSlot(sc=getEditStyleSlot()){
 export function applyTheme(){
   const isLobbyDisplay=Boolean(isEditingLobbyStyle()||UI.inLobby||UI.inHome);
   const sc=getDisplayStyleSlot(), [isLt,bg,acc,acc2,txt,mut,btnTxt]=resolvePaletteColors(sc,isLobbyDisplay);
+  const isCustomBg=Boolean((sc?.customColors&&isHex(sc.customColors.bg))||(S.customPalettes||[]).some(p=>p.id===sc?.palette));
   document.documentElement.classList.toggle('dark',!isLt);
+  if(document.documentElement.dataset) document.documentElement.dataset.theme=isLt?'light':'dark';
   const st=document.documentElement.style;
-  st.setProperty('--bg',bg); st.setProperty('--txt',txt); st.setProperty('--mut',mut); st.setProperty('--acc',acc); st.setProperty('--acc2',acc2); st.setProperty('--btnTxt',btnTxt);
-  st.setProperty('--surf',isLt?`color-mix(in srgb,color-mix(in srgb,#fff 88%,${bg}) 94%,transparent)`:`color-mix(in srgb,color-mix(in srgb,${bg} 88%,${txt}) 92%,transparent)`);
-  st.setProperty('--surf-solid',isLt?`color-mix(in srgb,#fff 88%,${bg})`:`color-mix(in srgb,${bg} 88%,${txt})`);
-  st.setProperty('--surf2',isLt?`color-mix(in srgb,color-mix(in srgb,#fff 68%,${bg}) 97%,transparent)`:`color-mix(in srgb,color-mix(in srgb,${bg} 94%,${txt}) 96%,transparent)`);
-  st.setProperty('--bdr',isLt?`color-mix(in srgb,${txt} 18%,${bg})`:`color-mix(in srgb,${acc} 22%,color-mix(in srgb,${bg} 82%,${txt}))`);
+  if(isCustomBg){
+    st.setProperty('--bg',bg);
+    st.setProperty('--txt',txt);
+    st.setProperty('--mut',mut);
+    st.setProperty('--surf',isLt?`color-mix(in srgb,color-mix(in srgb,#fff 88%,${bg}) 94%,transparent)`:`color-mix(in srgb,color-mix(in srgb,${bg} 88%,${txt}) 92%,transparent)`);
+    st.setProperty('--surf-solid',isLt?`color-mix(in srgb,#fff 88%,${bg})`:`color-mix(in srgb,${bg} 88%,${txt})`);
+    st.setProperty('--surf2',isLt?`color-mix(in srgb,color-mix(in srgb,#fff 68%,${bg}) 97%,transparent)`:`color-mix(in srgb,color-mix(in srgb,${bg} 94%,${txt}) 96%,transparent)`);
+    st.setProperty('--st-elev',isLt?'#ffffff':`color-mix(in srgb,${bg} 80%,${txt})`);
+    st.setProperty('--bdr',isLt?`color-mix(in srgb,${txt} 14%,${bg})`:`color-mix(in srgb,${acc} 16%,color-mix(in srgb,${bg} 84%,${txt}))`);
+    st.setProperty('--st-bdr-strong',isLt?`color-mix(in srgb,${txt} 22%,${bg})`:`color-mix(in srgb,${txt} 20%,${bg})`);
+    st.setProperty('--st-hover',isLt?'rgba(15,23,42,.05)':'rgba(255,255,255,.06)');
+    st.setProperty('--st-subtle',isLt?'rgba(15,23,42,.03)':'rgba(255,255,255,.035)');
+  }else if(isLt){
+    st.setProperty('--bg',`color-mix(in srgb,#f5f5f3 88%,${bg})`);
+    st.setProperty('--txt','#14171f');
+    st.setProperty('--mut','#525a6a');
+    st.setProperty('--surf',`color-mix(in srgb,#ffffff 96%,${bg})`);
+    st.setProperty('--surf-solid','#ffffff');
+    st.setProperty('--surf2',`color-mix(in srgb,#eff0ee 90%,${bg})`);
+    st.setProperty('--st-elev','#ffffff');
+    st.setProperty('--bdr','rgba(15,23,42,.10)');
+    st.setProperty('--st-bdr-strong','rgba(15,23,42,.18)');
+    st.setProperty('--st-hover','rgba(15,23,42,.045)');
+    st.setProperty('--st-subtle','rgba(15,23,42,.028)');
+  }else{
+    st.setProperty('--bg',`color-mix(in srgb,#0b0d12 84%,${bg})`);
+    st.setProperty('--txt','#edf0f5');
+    st.setProperty('--mut','#939bad');
+    st.setProperty('--surf',`color-mix(in srgb,color-mix(in srgb,#12151e 86%,${bg}) 94%,transparent)`);
+    st.setProperty('--surf-solid',`color-mix(in srgb,#12151e 86%,${bg})`);
+    st.setProperty('--surf2',`color-mix(in srgb,#181c27 88%,${bg})`);
+    st.setProperty('--st-elev',`color-mix(in srgb,#1e2331 88%,${bg})`);
+    st.setProperty('--bdr','rgba(255,255,255,.09)');
+    st.setProperty('--st-bdr-strong','rgba(255,255,255,.16)');
+    st.setProperty('--st-hover','rgba(255,255,255,.055)');
+    st.setProperty('--st-subtle','rgba(255,255,255,.035)');
+  }
+  st.setProperty('--acc',acc);
+  st.setProperty('--acc2',acc2);
+  st.setProperty('--btnTxt',btnTxt);
   st.setProperty('--accT',isLt?`color-mix(in srgb,${acc} 84%,#000)`:`color-mix(in srgb,${acc} 78%,#fff)`);
-  st.setProperty('--accS',`color-mix(in srgb,${acc} 16%,transparent)`); st.setProperty('--accB',`color-mix(in srgb,${acc} 48%,transparent)`);
-  st.setProperty('--t1',`color-mix(in srgb,${acc} 18%,transparent)`); st.setProperty('--t2',`color-mix(in srgb,${acc2} 14%,transparent)`);
+  st.setProperty('--accS',`color-mix(in srgb,${acc} ${isLt?'12%':'15%'},transparent)`);
+  st.setProperty('--accB',`color-mix(in srgb,${acc} ${isLt?'36%':'44%'},transparent)`);
+  st.setProperty('--t1',`color-mix(in srgb,${acc} ${isLt?'7%':'8%'},transparent)`);
+  st.setProperty('--t2',`color-mix(in srgb,${acc2} ${isLt?'5%':'6%'},transparent)`);
+  // Semantische Status- & NSC-Tokens (abgestimmt für Dark & Light Mode)
+  st.setProperty('--st-ok',isLt?'#047857':'#34d399');
+  st.setProperty('--st-ok-s',isLt?'rgba(4,120,87,.10)':'rgba(52,211,153,.13)');
+  st.setProperty('--st-ok-b',isLt?'rgba(4,120,87,.30)':'rgba(52,211,153,.32)');
+  st.setProperty('--st-warn',isLt?'#b45309':'#fbbf24');
+  st.setProperty('--st-warn-s',isLt?'rgba(180,83,9,.10)':'rgba(251,191,36,.12)');
+  st.setProperty('--st-warn-b',isLt?'rgba(180,83,9,.28)':'rgba(251,191,36,.32)');
+  st.setProperty('--st-danger',isLt?'#be123c':'#fb7185');
+  st.setProperty('--st-danger-s',isLt?'rgba(190,18,60,.09)':'rgba(251,113,133,.12)');
+  st.setProperty('--st-danger-b',isLt?'rgba(190,18,60,.28)':'rgba(251,113,133,.32)');
+  st.setProperty('--st-info',isLt?'#0369a1':'#38bdf8');
+  st.setProperty('--st-info-s',isLt?'rgba(3,105,161,.10)':'rgba(56,189,248,.13)');
+  st.setProperty('--st-info-b',isLt?'rgba(3,105,161,.28)':'rgba(56,189,248,.32)');
+  st.setProperty('--st-npc',isLt?'#4338ca':'#a5b4fc');
+  st.setProperty('--st-npc-s',isLt?'rgba(67,56,202,.09)':'rgba(165,180,252,.12)');
+  st.setProperty('--st-npc-b',isLt?'rgba(67,56,202,.28)':'rgba(165,180,252,.30)');
+  st.setProperty('--st-shadow',isLt?'0 1px 2px rgba(15,23,42,.05), 0 6px 18px rgba(15,23,42,.04)':'0 1px 2px rgba(0,0,0,.22), 0 8px 24px rgba(0,0,0,.14)');
   const bgL=$('bgLayer'), bgS=$('bgScrim');
   if(sc.bg){
     const bl=Math.max(0,Math.min(20,toInt(sc.blur,0)));
@@ -4157,7 +4214,7 @@ export function applyTheme(){
     bgL.style.filter=bl>0?`blur(${bl}px)`:'none'; bgL.style.transform=bl>0?'scale(1.04)':'none';
     bgS.style.opacity=String(Math.max(0,Math.min(95,toInt(sc.overlay,75)))/100);
   }else{
-    bgL.style.backgroundImage='radial-gradient(circle at 12% 8%,var(--t1),transparent 42%),radial-gradient(circle at 88% 12%,var(--t2),transparent 42%)';
+    bgL.style.backgroundImage='radial-gradient(circle at 14% 6%,var(--t1),transparent 42%),radial-gradient(circle at 86% 10%,var(--t2),transparent 42%)';
     bgL.style.backgroundSize='cover'; bgL.style.backgroundPosition='center center'; bgL.style.filter='none'; bgL.style.transform='none'; bgS.style.opacity='0';
   }
 }
