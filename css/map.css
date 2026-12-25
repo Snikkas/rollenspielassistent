@@ -7,6 +7,8 @@ body.map-mode #hdrMount,
 body.map-mode #layoutWrap,
 body.map-mode #bgLayer,
 body.map-mode #bgScrim,
+body.map-mode #studioDock,
+body.map-mode #dockBackdrop,
 body.map-mode > button[data-action="open-info"]{display:none!important}
 .map-app{position:fixed;inset:0;z-index:auto;display:flex;flex-direction:column;background:var(--bg);color:var(--txt);padding:env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);overscroll-behavior:none;user-select:none}
 .map-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--bdr);background:var(--surf);min-height:48px}

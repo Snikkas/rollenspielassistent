@@ -1,6 +1,7 @@
 // Linke Studio-Seitenleiste (Workspace-Navigation & mobiler Slide-in-Drawer)
 import { $, esc, isHex } from './utils.js';
 import { icon } from './icons.js';
+import { hooks } from './ui-hooks.js';
 import {
   S, UI, CLOUD,
   getAccessibleCampaigns, getCharCampaignId, isEnemySheet,
@@ -177,6 +178,7 @@ export function toggleSidebarCollapsed() {
     localStorage.setItem('scherbensturm_sidebar_collapsed', UI.sidebarCollapsed ? '1' : '0');
   } catch (_) {}
   renderSidebar();
+  hooks.renderStudioDock?.();
 }
 
 export function openMobileNav() {

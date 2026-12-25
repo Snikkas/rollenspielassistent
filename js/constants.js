@@ -382,6 +382,11 @@ export const WIN_DEFAULTS={
   cnotes:{w:840,dockClass:'xl:w-[480px] 2xl:w-[520px]'},
   fbadmin:{w:740,dockClass:'xl:w-[480px] 2xl:w-[520px]'}
 };
+export const STUDIO_DOCK_KEY='scherbensturm_studio_dock_v1';
+export const DOCK_TOOLS=['dice','livedice','ini','cnotes'];
+export const STUDIO_DOCK_DEFAULT_W=420;
+export const STUDIO_DOCK_MIN_W=320;
+export const STUDIO_DOCK_MAX_W=680;
 export const PW_MODE_KEY='scherbensturm_pw_mode';
 export const PW_READ_WIDTH_KEY='scherbensturm_pw_read_width';
 export const PW_READ_WIDTH_PRESETS=[

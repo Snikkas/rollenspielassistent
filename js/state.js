@@ -1,9 +1,12 @@
 import {
-  STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, DEFAULT_PALETTE_ID, PALETTES, LEGACY_PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, PW_MODE_KEY, PW_READ_WIDTH_KEY, PW_READ_WIDTH_PRESETS, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
+  STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, DEFAULT_PALETTE_ID, PALETTES, LEGACY_PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, STUDIO_DOCK_KEY, DOCK_TOOLS, STUDIO_DOCK_DEFAULT_W, STUDIO_DOCK_MIN_W, STUDIO_DOCK_MAX_W, PW_MODE_KEY, PW_READ_WIDTH_KEY, PW_READ_WIDTH_PRESETS, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, toFlt, isHex, sortAlpha, simpleHash, sortTagDefs, sanitizeSecHierarchy, safeStorageSet, setStorageToast, warnCatch
 } from './utils.js';
+import {
+  icon
+} from './icons.js';
 import {
   hooks
 } from './ui-hooks.js';
@@ -1479,6 +1482,40 @@ export const CN={...CNOTES_DEF};
 export const LD={...LIVEDICE_DEF};
 export const INI={...INI_DEF};
 export const FBW={...FBW_DEF};
+export function clampDockWidth(w, maxW = STUDIO_DOCK_MAX_W){
+  const hi=Math.max(STUDIO_DOCK_MIN_W,Math.round(Number(maxW)||STUDIO_DOCK_MAX_W));
+  const num=Number(w);
+  if(!Number.isFinite(num)||num<=0) return Math.max(STUDIO_DOCK_MIN_W,Math.min(hi,STUDIO_DOCK_DEFAULT_W));
+  return Math.max(STUDIO_DOCK_MIN_W,Math.min(hi,Math.round(num)));
+}
+export function normalizeDockPrefs(raw){
+  const src=raw&&typeof raw==='object'?raw:{};
+  const activeTab=DOCK_TOOLS.includes(src.activeTab)?src.activeTab:'dice';
+  return {activeTab,width:clampDockWidth(src.width)};
+}
+function loadDockPrefs(){
+  try{
+    if(typeof localStorage==='undefined') return normalizeDockPrefs({});
+    const raw=localStorage.getItem(STUDIO_DOCK_KEY);
+    return normalizeDockPrefs(raw?JSON.parse(raw):{});
+  }catch(_){
+    return normalizeDockPrefs({});
+  }
+}
+export const DOCK={open:false,...loadDockPrefs()};
+export function saveDockPrefs(){
+  try{
+    if(typeof localStorage==='undefined') return;
+    safeStorageSet(STUDIO_DOCK_KEY,JSON.stringify({activeTab:DOCK.activeTab,width:clampDockWidth(DOCK.width)}));
+  }catch(e){warnCatch('Dock-Einstellungen',e);}
+}
+export const isDockTool=k=>DOCK_TOOLS.includes(k);
+export function isToolDockedInStudio(k){
+  if(UI.mapOpen||!isDockTool(k)) return false;
+  const st=getWinState(k);
+  if(!st||!st.open) return false;
+  return Boolean(isMobileLayout()||!st.floating);
+}
 export const diceLogs=[];
 export function clearDiceLogs(){ diceLogs.length=0; }
 let toastTimer=null;
@@ -1487,8 +1524,10 @@ export const CTX_MENU={open:false,id:0,key:'',anchorEl:null,opts:null,callbacks:
 export const DUEL={damageOffers:[],statusOffers:[]};
 export const COMBAT={active:false,collapsed:false,hitOk:false,blockPrompt:false,blockPromptReason:'',isCrit:false,eg:0,egMult:1,baseEg:0,isBlocked:false,blockItemRed:false,blockShieldId:'',blockShieldName:'',weaponId:null,shieldId:null,ammoId:null,powerKind:null,powerId:null,attrKey:'',attackerName:'',targetCharId:'',targetName:'',dmgType:'cut',dmgTypeReason:'',pool:'lp',zoneName:'',subZoneName:'',lastHzRoll:null,lastSubHzRoll:null,dmgMod:0,armorMod:0,posted:false,offerId:'',offerStatus:'',offerNote:'',directApplying:false,directAppliedNote:'',ammoSpent:false,hits:[],combinedPosted:false,combinedOfferId:'',combinedOfferStatus:'',combinedOfferNote:'',combinedDirectApplying:false,combinedDirectAppliedNote:''};
 export function syncBodyScrollLock(){
-  const isNavLock=window.innerWidth<1024&&Boolean(UI.mobileNavOpen||UI.campDrawerOpen);
-  document.body.style.overflow=(isNavLock||(isMobileLayout()&&Boolean(D.open||CN.open||LD.open||INI.open||FBW.open||UI.modal||CTX_MENU.open)))?'hidden':'';
+  const vw=typeof window!=='undefined'?window.innerWidth:1280;
+  const isNavLock=vw<1024&&Boolean(UI.mobileNavOpen||UI.campDrawerOpen);
+  const isDockOverlayLock=vw<1280&&Boolean(DOCK.open&&!UI.mapOpen);
+  document.body.style.overflow=(isNavLock||isDockOverlayLock||(isMobileLayout()&&Boolean(D.open||CN.open||LD.open||INI.open||FBW.open||DOCK.open||UI.modal||CTX_MENU.open)))?'hidden':'';
 }
 export function positionFloatingMenu(menuEl,anchorEl,opts={}){
   if(!menuEl) return;
@@ -1954,9 +1993,9 @@ export function animateWinTransition(k,mount,fromRect,opts={}){
 export function isWinOccluded(k){
   const st=getWinState(k);
   if(!st||!st.open) return false;
+  if(isToolDockedInStudio(k)) return false;
   const mob=isMobileLayout();
-  const canDock=!mob&&window.innerWidth>=1280;
-  const isOverlay=w=>Boolean(w&&w.open&&(mob||w.floating||w.maximized||UI.inLobby||!canDock||!w.docked));
+  const isOverlay=w=>Boolean(w&&w.open&&(mob||UI.mapOpen||w.floating||w.maximized||w===FBW));
   if(!isOverlay(st)) return false;
   const myZ=toInt(st.z,50);
   return WIN_KEYS.some(otherKey=>{
@@ -1966,17 +2005,43 @@ export function isWinOccluded(k){
     return toInt(o.z,50)>=myZ;
   });
 }
+function ensureMountOutOfDock(mount,bd){
+  if(!mount||mount.parentElement?.id!=='studioDockBody') return;
+  const host=UI.mapOpen?document.body:($('floatWinHost')||document.body);
+  if(bd&&bd.parentElement!==host) host.appendChild(bd);
+  host.appendChild(mount);
+}
 export function applyWinFrame(k,mount,bd,defWClass){
   if(!mount) return;
   cancelWinAnim(k);
   const st=getWinState(k);
-  if(!st.open){WIN_WAS_OPEN[k]=false;mount.className='hidden';mount.style.cssText='';if(bd)bd.classList.add('hidden');syncBodyScrollLock();return;}
+  if(!st.open){
+    WIN_WAS_OPEN[k]=false;
+    mount.className='hidden';
+    mount.style.cssText='';
+    if(bd) bd.classList.add('hidden');
+    ensureMountOutOfDock(mount,bd);
+    if(isDockTool(k)) hooks.syncDockOnToolClose?.(k);
+    syncBodyScrollLock();
+    return;
+  }
   if(!WIN_WAS_OPEN[k]){WIN_WAS_OPEN[k]=true;bringWinToFront(k);}
   const clampedZ=Math.max(50,Math.min(58,toInt(st.z,50)));
+  // Fall A: Docked im rechten Studio-Dock
+  if(!UI.mapOpen&&isDockTool(k)&&(isMobileLayout()||!st.floating)){
+    st.maximized=false;
+    st.docked=false;
+    hooks.syncDockOnToolOpen?.(k,mount,bd);
+    syncBodyScrollLock();
+    return;
+  }
+  // Fall B: Schwebendes Studio-Fenster / Mobile-Frame
+  ensureMountOutOfDock(mount,bd);
   if(isMobileLayout()){
     if(bd) bd.classList.add('hidden');
     mount.className='win-mobile-frame';
     mount.style.cssText=`z-index:${clampedZ}`;
+    hooks.renderStudioDock?.();
     syncBodyScrollLock();
     return;
   }
@@ -1986,82 +2051,58 @@ export function applyWinFrame(k,mount,bd,defWClass){
     const pad=12;
     const maxW=Math.max(240,vw-pad*2);
     const maxH=Math.max(120,vh-pad*2);
-    if(bd) bd.classList.toggle('hidden', Boolean(st.floating));
-    mount.className=`fixed z-50 overflow-hidden flex flex-col shadow-2xl rounded-2xl win-maximized${k==='ini'?' ini-floating-overlay':''}`;
+    if(bd) bd.classList.add('hidden');
+    mount.className=`fixed z-50 overflow-hidden flex flex-col rounded-xl win-maximized st-float-win${k==='ini'?' ini-floating-overlay':''}`;
     mount.style.cssText=`position:fixed!important;left:${pad}px;top:${pad}px;width:${maxW}px;max-width:${maxW}px;height:${maxH}px;max-height:${maxH}px;z-index:${clampedZ};margin:0;right:auto;bottom:auto`;
+    hooks.renderStudioDock?.();
     syncBodyScrollLock();
     return;
   }
-  const canDock=vw>=1280;
-  const isDock=Boolean(st.docked&&canDock&&!UI.inLobby&&!st.floating);
-  if(bd) bd.classList.toggle('hidden', isDock || Boolean(st.floating));
-  if(isDock){
-    const dockCls=defWClass||defCfg.dockClass;
-    mount.className='w-full '+dockCls+' shrink-0 xl:sticky xl:top-24 z-30 win-dock-h overflow-hidden flex flex-col relative rounded-2xl';
-    const layoutW=Math.min(vw,1600)-84;
-    const maxDockW=Math.max(360,Math.min(Math.round(layoutW*0.48),layoutW-560));
-    const dockStyles=[];
-    if(st.w>280){
-      dockStyles.push(`width:${Math.max(320,Math.min(maxDockW,st.w))}px`,'max-width:92vw','position:sticky');
-    }
-    if(st.h>0){
-      const maxDockH=Math.max(280,vh-112);
-      const effDockH=Math.max(Math.min(280,maxDockH),Math.min(maxDockH,st.h));
-      dockStyles.push(`height:${effDockH}px`,`max-height:${maxDockH}px`);
-    }
-    mount.style.cssText=dockStyles.join(';');
-  }else if(st.floating){
-    const pad=12;
-    const maxW=Math.max(240,vw-pad*2);
-    const maxH=Math.max(120,vh-pad*2);
-    const isIniCompact=Boolean(k==='ini'&&st.compact);
-    const isIniCollapsed=Boolean(k==='ini'&&st.collapsed);
-    const minW=Math.min(isIniCompact?260:320,maxW);
-    const minH=Math.min(isIniCollapsed?56:(isIniCompact?200:280),maxH);
-    const defFloatW=Math.min(isIniCompact?340:defCfg.w,Math.max(minW,vw-48));
-    const customW=(st.w>=(isIniCompact?240:280))?st.w:0;
-    const w=Math.max(minW,Math.min(maxW,isIniCompact&&!customW?defFloatW:(customW||defFloatW)));
-    const defFloatH=isIniCompact?Math.min(460,Math.max(minH,vh-120)):Math.min(720,Math.max(minH,vh-80));
-    const h=Math.max(minH,Math.min(maxH,st.h>0?st.h:defFloatH));
-    const maxX=Math.max(pad,vw-w-pad);
-    const maxY=Math.max(pad,vh-(isIniCollapsed?64:h)-pad);
-    const defX=k==='ini'?Math.max(pad,vw-w-16):Math.max(pad,Math.round((vw-w)/2));
-    const x=st.x!==null?Math.max(pad,Math.min(maxX,st.x)):defX;
-    const y=st.y!==null?Math.max(pad,Math.min(maxY,st.y)):Math.max(pad,Math.min(maxY,74));
-    const availH=Math.max(minH,Math.min(maxH,vh-y-pad));
-    const effH=Math.min(h,availH);
-    mount.className=`fixed z-50 overflow-hidden flex flex-col shadow-2xl rounded-2xl${k==='ini'?' ini-floating-overlay':''}`;
-    if(isIniCollapsed){
-      mount.style.cssText=`position:fixed!important;left:${x}px;top:${y}px;width:${w}px;max-width:${maxW}px;height:auto;max-height:${availH}px;z-index:${clampedZ};margin:0;right:auto;bottom:auto`;
-    }else{
-      mount.style.cssText=`position:fixed!important;left:${x}px;top:${y}px;width:${w}px;max-width:${maxW}px;height:${effH}px;max-height:${availH}px;z-index:${clampedZ};margin:0;right:auto;bottom:auto`;
-    }
+  if(bd) bd.classList.add('hidden');
+  const pad=12;
+  const maxW=Math.max(240,vw-pad*2);
+  const maxH=Math.max(120,vh-pad*2);
+  const isIniCompact=Boolean(k==='ini'&&st.compact);
+  const isIniCollapsed=Boolean(k==='ini'&&st.collapsed);
+  const minW=Math.min(isIniCompact?260:320,maxW);
+  const minH=Math.min(isIniCollapsed?56:(isIniCompact?200:280),maxH);
+  const defFloatW=Math.min(isIniCompact?340:defCfg.w,Math.max(minW,vw-48));
+  const customW=(st.w>=(isIniCompact?240:280))?st.w:0;
+  const w=Math.max(minW,Math.min(maxW,isIniCompact&&!customW?defFloatW:(customW||defFloatW)));
+  const defFloatH=isIniCompact?Math.min(460,Math.max(minH,vh-120)):Math.min(720,Math.max(minH,vh-80));
+  const h=Math.max(minH,Math.min(maxH,st.h>0?st.h:defFloatH));
+  const maxX=Math.max(pad,vw-w-pad);
+  const maxY=Math.max(pad,vh-(isIniCollapsed?64:h)-pad);
+  const defX=k==='fbadmin'?Math.max(pad,Math.round((vw-w)/2)):Math.max(pad,vw-w-64);
+  const x=st.x!==null?Math.max(pad,Math.min(maxX,st.x)):defX;
+  const y=st.y!==null?Math.max(pad,Math.min(maxY,st.y)):Math.max(pad,Math.min(maxY,68));
+  const availH=Math.max(minH,Math.min(maxH,vh-y-pad));
+  const effH=Math.min(h,availH);
+  mount.className=`fixed z-50 overflow-hidden flex flex-col rounded-xl st-float-win${k==='ini'?' ini-floating-overlay':''}`;
+  if(isIniCollapsed){
+    mount.style.cssText=`position:fixed!important;left:${x}px;top:${y}px;width:${w}px;max-width:${maxW}px;height:auto;max-height:${availH}px;z-index:${clampedZ};margin:0;right:auto;bottom:auto`;
   }else{
-    const maxDw=Math.max(240,vw-32);
-    const minDw=Math.min(320,maxDw);
-    const defDrawerW=Math.min(defCfg.w,Math.max(minDw,vw-48));
-    const dw=Math.max(minDw,Math.min(maxDw,st.w>280?st.w:defDrawerW));
-    const topOff=vh<640?12:80, botOff=vh<640?12:24;
-    const maxDh=Math.max(240,vh-topOff-botOff);
-    const minDh=Math.min(280,maxDh);
-    const hasCustomH=st.h>0;
-    const hCss=hasCustomH
-      ?`bottom:auto;height:${Math.max(minDh,Math.min(maxDh,st.h))}px;max-height:${maxDh}px;`
-      :`bottom:${botOff}px;height:calc(100vh - ${topOff+botOff}px);height:calc(100dvh - ${topOff+botOff}px);max-height:calc(100vh - ${topOff+botOff}px);max-height:calc(100dvh - ${topOff+botOff}px);`;
-    mount.className='fixed z-50 overflow-hidden flex flex-col shadow-2xl rounded-2xl';
-    mount.style.cssText=`position:fixed!important;left:0;right:0;top:${topOff}px;${hCss}margin-left:auto;margin-right:auto;width:${dw}px;max-width:calc(100vw - 2rem);z-index:${clampedZ}`;
+    mount.style.cssText=`position:fixed!important;left:${x}px;top:${y}px;width:${w}px;max-width:${maxW}px;height:${effH}px;max-height:${availH}px;z-index:${clampedZ};margin:0;right:auto;bottom:auto`;
   }
+  hooks.renderStudioDock?.();
   syncBodyScrollLock();
 }
 export function renderWinCtrlBtns(k){
-  if(isMobileLayout()) return '';
-  const st=getWinState(k), hasCustom=Boolean(st.w||st.h||st.x!==null||st.y!==null||st.floating||st.maximized||hasSavedWinPref(k));
-  return '<button type="button" data-action="win-float" data-win="'+k+'" data-tip="Freies Fenster (ohne dunklen Hintergrund, frei verschiebbar & parallel nutzbar)" class="hidden md:inline-flex btn py-1 px-2 text-xs '+(st.floating?'btn-pri':'')+'">🪟 Frei</button>'+(hasCustom?'<button type="button" data-action="win-reset" data-win="'+k+'" data-tip="Fenstergröße & Position zurücksetzen" class="hidden md:inline-flex btn py-1 px-1.5 text-xs">↺</button>':'');
+  if(isMobileLayout()||isToolDockedInStudio(k)) return '';
+  const st=getWinState(k), hasCustom=Boolean(st.w||st.h||st.x!==null||st.y!==null||st.maximized||hasSavedWinPref(k));
+  const redockBtn=(isDockTool(k)&&!UI.mapOpen)
+    ?`<button type="button" data-action="dock-redock" data-win="${k}" aria-label="Im Studio-Dock andocken" data-tip="Im rechten Studio-Dock andocken" class="st-win-btn">${icon('dockRight','w-3.5 h-3.5')}</button>`
+    :'';
+  const maxBtn=`<button type="button" data-action="win-maximize" data-win="${k}" aria-label="${st.maximized?'Fenster wiederherstellen':'Fenster maximieren'}" data-tip="${st.maximized?'Wiederherstellen':'Maximieren'}" class="st-win-btn">${icon(st.maximized?'minimize':'maximize','w-3.5 h-3.5')}</button>`;
+  const resetBtn=hasCustom
+    ?`<button type="button" data-action="win-reset" data-win="${k}" aria-label="Fenstergröße und Position zurücksetzen" data-tip="Größe &amp; Position zurücksetzen" class="st-win-btn">${icon('rotateCcw','w-3.5 h-3.5')}</button>`
+    :'';
+  return redockBtn+maxBtn+resetBtn;
 }
 export function renderWinResizeHandles(k){
   const st=getWinState(k);
-  if(st?.maximized) return '';
-  return '<div data-win-resize-w="'+k+'" title="Breite ziehen" class="win-resize-w"></div><div data-win-resize="'+k+'" title="Größe ziehen" class="win-resize-h">◢</div>';
+  if(st?.maximized||isMobileLayout()||isToolDockedInStudio(k)) return '';
+  return `<div data-win-resize-w="${k}" title="Breite ziehen" class="win-resize-w"></div><div data-win-resize="${k}" title="Größe ziehen" class="win-resize-h" aria-hidden="true"></div>`;
 }
 export const savedEffRanges={}, savedPwRanges={}, lastPwFieldById={};
 let modalSwipeCleanup=null;

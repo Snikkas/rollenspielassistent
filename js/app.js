@@ -1,5 +1,5 @@
 import {
-  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, DEFAULT_PALETTE_ID, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
+  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, DEFAULT_PALETTE_ID, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, STUDIO_DOCK_DEFAULT_W, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch, setPageFavicon
@@ -8,7 +8,7 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, ensureRestActions, resetRestActionsFor, consumeRestAction, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
@@ -34,7 +34,7 @@ import {
   ensureWeaponMagCfg, purgeDeletedAmmoFromMagazines, toggleWeaponMagazines, toggleWeaponMagAutoSync, setWeaponMagDefaultCap, setWeaponMagCount, addWeaponMagazine, deleteWeaponMagazine, selectWeaponActiveMag, reloadWeaponMagazine, fireWeaponMagazineShot, stepMagazineCount, fillMagazine, fillAllWeaponMagazines, emptyMagazine, syncWeaponAmmoExactFromMags, clearMagSlotOverrides, openMagDefaultAmmoPicker, openMagSlotAmmoPicker, syncAmmoTotalsFromMagazines
 } from './magazines.js';
 import {
-  getActiveInitiativeCampaignId, toggleCampaignInitiativeActive, loadCampaignHeroesIntoInitiative, addCharacterOrEnemyToInitiative, addAllCampaignEnemiesToInitiative, openInitiativePopout, addCustomInitiativeEntry, openInitiativeAddEnemyPicker, refreshAllInitiativeEntries, stepInitiativeTurn, setInitiativeActiveEntry, resetInitiativeRound, toggleInitiativeEntryHidden, removeInitiativeEntry, clearInitiativeEntries, syncOwnCharToInitiative, handleInitiativeLiveEvent, renderInitiativeWindow, updateInitiativeUI
+  getActiveInitiativeCampaignId, getCampaignInitiative, toggleCampaignInitiativeActive, loadCampaignHeroesIntoInitiative, addCharacterOrEnemyToInitiative, addAllCampaignEnemiesToInitiative, openInitiativePopout, addCustomInitiativeEntry, openInitiativeAddEnemyPicker, refreshAllInitiativeEntries, stepInitiativeTurn, setInitiativeActiveEntry, resetInitiativeRound, toggleInitiativeEntryHidden, removeInitiativeEntry, clearInitiativeEntries, syncOwnCharToInitiative, handleInitiativeLiveEvent, renderInitiativeWindow, updateInitiativeUI
 } from './initiative.js';
 import { listFxRequests, toggleIniExpand, focusPhaseEnd, toggleInitiativeEntryActionSlot } from './initiative.js';
 import {
@@ -75,6 +75,9 @@ import {
 } from './forms.js';
 import { syncSheetRoom, stopSheetRoom, onSheetRoomEvent, onSheetEdited, sheetRoomIsActive } from './sheet-room.js';
 import { renderSidebar, toggleSidebarCollapsed, openMobileNav, closeMobileNav } from './shell.js';
+import {
+  renderStudioDock, openDockTool, toggleDockTool, closeStudioDock, toggleStudioDock, undockTool, redockTool, syncDockOnToolOpen, syncDockOnToolClose, getMaxStudioDockWidth
+} from './dock.js';
 
 function resolveStatusSpecHost(owner, id){
   if(owner==='power'||owner==='augment'){
@@ -170,7 +173,7 @@ function renderAll(userSave=true){
   const sameView=Boolean(mainEl&&mainEl.childElementCount>0&&mainEl.dataset.lastViewKey===viewKey);
   const prevWinX=window.scrollX, prevWinY=window.scrollY;
   if(!UI.inHome&&!UI.inLobby) syncActiveFormSnapshot(S);
-  applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);
+  applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderStudioDock();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);
   if(sameView&&(window.scrollY!==prevWinY||window.scrollX!==prevWinX)){
     window.scrollTo(prevWinX,prevWinY);
     requestAnimationFrame(()=>{if(window.scrollY!==prevWinY||window.scrollX!==prevWinX)window.scrollTo(prevWinX,prevWinY);});
@@ -442,8 +445,14 @@ document.addEventListener('click',async e=>{
   }
   const btn=el, act=el.dataset.action; if(act==='close-modal-bg'&&e.target!==el) return;
   if(act==='fb-set-backlog-user'){if(!CLOUD.isAdmin)return;FEEDBACK.backlogUser=btn.dataset.user||'all';renderModal();return;}
-  if(act==='win-float'){ const k=btn.dataset.win, st=getWinState(k); st.maximized=false; st.floating=!st.floating; if(st.floating){st.docked=false; bringWinToFront(k);} saveWinPref(k); renderCampNotes(); renderLiveDice(); renderInitiativeWindow(); renderFbAdminWin(); renderDice(); return; }
-  if(act==='win-reset'){ const k=btn.dataset.win, st=getWinState(k); st.maximized=false; st.w=0; st.h=0; st.x=null; st.y=null; st.floating=false; if(k==='ini'){st.compact=false;st.collapsed=false;} clearWinPref(k); renderCampNotes(); renderLiveDice(); renderInitiativeWindow(); renderFbAdminWin(); renderDice(); return; }
+  if(act==='dock-select-tab'){ openDockTool(btn.dataset.tab||'dice'); return; }
+  if(act==='toggle-studio-dock'){ toggleStudioDock(); return; }
+  if(act==='close-studio-dock'){ closeStudioDock(); return; }
+  if(act==='dock-undock'){ undockTool(btn.dataset.win||DOCK.activeTab); return; }
+  if(act==='dock-redock'){ redockTool(btn.dataset.win||''); return; }
+  if(act==='win-maximize'){ toggleWinMaximize(btn.dataset.win||''); return; }
+  if(act==='win-float'){ const k=btn.dataset.win, st=getWinState(k); if(isDockTool(k)){ if(!st.floating) undockTool(k); else redockTool(k); }else{ st.maximized=false; st.floating=!st.floating; if(st.floating){st.docked=false; bringWinToFront(k);} saveWinPref(k); renderFbAdminWin(); } return; }
+  if(act==='win-reset'){ const k=btn.dataset.win, st=getWinState(k); st.maximized=false; st.w=0; st.h=0; st.x=null; st.y=null; if(k==='ini'){st.compact=false;st.collapsed=false;} clearWinPref(k); if(k==='dice') renderDice(); else if(k==='livedice') renderLiveDice(); else if(k==='ini') renderInitiativeWindow(); else if(k==='cnotes') renderCampNotes(); else if(k==='fbadmin') renderFbAdminWin(); renderStudioDock(); return; }
   if(act==='open-fbadmin-win'){ if(CLOUD.isAdmin){ UI.modal=null; FBW.open=true; if(!hasSavedWinPref('fbadmin')) FBW.floating=true; bringWinToFront('fbadmin'); renderModal(); renderFbAdminWin(); fetchFeedback(false); } return; }
   if(act==='close-fbadmin'){ FBW.open=false; renderFbAdminWin(); return; }
   switch(act){
@@ -4230,44 +4239,19 @@ document.addEventListener('click',async e=>{
     case 'open-lobby-ctx-menu': openLobbyCtxMenu(el); break;
     case 'open-sheet-ctx-menu': openSheetCtxMenu(el); break;
     case 'open-enemy-banner-menu': openEnemyBannerMenu(el); break;
-    case 'toggle-dice': {
-      if(D.open&&isWinOccluded('dice')){bringWinToFront('dice');}
-      else D.open=!D.open;
-      if(D.open){
-        bringWinToFront('dice');
-        ensureLobbyNeutralDiceOnOpen();
-        if(!isLobbyNeutralDice()){
-          invalidateModsCache();
-          syncDiceFromSheet();
-        }
-      }
-      renderHeader(); renderDice(); renderLiveDice();
-      break;
-    }
-    case 'close-dice': D.open=false; renderHeader(); renderDice(); renderLiveDice(); break;
-    case 'toggle-dock': D.maximized=false; D.docked=!D.docked; if(D.docked&&D.floating){D.floating=false;saveWinPref('dice');} renderDice(); renderLiveDice(); break;
-    case 'toggle-livedice': {
-      if(LD.open&&isWinOccluded('livedice')){bringWinToFront('livedice');}
-      else LD.open=!LD.open;
-      if(LD.open){bringWinToFront('livedice');syncCloudRegistry(false);}
-      renderHeader(); renderDice(); renderLiveDice();
-      break;
-    }
-    case 'close-livedice': LD.open=false; renderHeader(); renderDice(); renderLiveDice(); break;
-    case 'toggle-dock-livedice': LD.maximized=false; LD.docked=!LD.docked; if(LD.docked&&LD.floating){LD.floating=false;saveWinPref('livedice');} renderDice(); renderLiveDice(); break;
-    case 'toggle-ini': {
-      if(INI.open&&isWinOccluded('ini')){bringWinToFront('ini');INI.collapsed=false;}
-      else INI.open=!INI.open;
-      if(INI.open){INI.collapsed=false;bringWinToFront('ini');syncCloudRegistry(false);}
-      renderHeader(); renderInitiativeWindow();
-      break;
-    }
-    case 'close-ini': INI.open=false; renderHeader(); renderInitiativeWindow(); break;
+    case 'toggle-dice': toggleDockTool('dice'); break;
+    case 'close-dice': D.open=false; renderHeader(); renderDice(); renderLiveDice(); renderStudioDock(); break;
+    case 'toggle-dock': if(D.floating) redockTool('dice'); else undockTool('dice'); break;
+    case 'toggle-livedice': toggleDockTool('livedice'); break;
+    case 'close-livedice': LD.open=false; renderHeader(); renderDice(); renderLiveDice(); renderStudioDock(); break;
+    case 'toggle-dock-livedice': if(LD.floating) redockTool('livedice'); else undockTool('livedice'); break;
+    case 'toggle-ini': toggleDockTool('ini'); break;
+    case 'close-ini': INI.open=false; renderHeader(); renderInitiativeWindow(); renderStudioDock(); break;
     case 'ini-popout': {
       const fromWin=Boolean(el.closest&&el.closest('#iniMount'));
       if(!fromWin&&INI.open&&INI.floating){
         INI.open=false;
-        renderHeader(); renderInitiativeWindow();
+        renderHeader(); renderInitiativeWindow(); renderStudioDock();
         if(UI.inLobby) updateInitiativeUI();
       }else{
         openInitiativePopout();
@@ -4276,7 +4260,7 @@ document.addEventListener('click',async e=>{
     }
     case 'ini-toggle-compact': INI.maximized=false; INI.compact=!INI.compact; INI.collapsed=false; if(INI.compact){INI.w=0;INI.h=0;} saveWinPref('ini'); renderInitiativeWindow(); break;
     case 'ini-toggle-collapsed': INI.maximized=false; INI.collapsed=!INI.collapsed; renderInitiativeWindow(); break;
-    case 'toggle-ini-dock': INI.maximized=false; INI.docked=!INI.docked; if(INI.docked&&INI.floating){INI.floating=false;saveWinPref('ini');} renderInitiativeWindow(); break;
+    case 'toggle-ini-dock': if(INI.floating) redockTool('ini'); else undockTool('ini'); break;
     case 'ini-toggle-active': await toggleCampaignInitiativeActive(el.dataset.camp||getActiveInitiativeCampaignId()); break;
     case 'ini-load-heroes': await loadCampaignHeroesIntoInitiative(el.dataset.camp||getActiveInitiativeCampaignId()); break;
     case 'ini-add-enemy': await addCharacterOrEnemyToInitiative(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||'',{isEnemy:true,allowDuplicate:true,hidden:false}); break;
@@ -4301,24 +4285,16 @@ document.addEventListener('click',async e=>{
     case 'ini-target-dice': {
       const tid=String(el.dataset.id||'').trim();
       if(!tid) break;
-      if(UI.inLobby) ensureLobbyNeutralDiceOnOpen();
-      D.open=true;
-      bringWinToFront('dice');
+      openDockTool('dice');
       D.dMode='character';
       selectDiceOpponent(tid,{force:false,silent:true});
-      renderHeader();
+      renderHeader(); renderStudioDock();
       break;
     }
     case 'spend-leidenschaft-roll': spendLeidenschaftOnRoll(toInt(el.dataset.idx, 0)); break;
     case 'reset-dice': resetCombatState(); setD({...DICE_DEF,sitActive:{},oppSitActive:{},oppCharIds:[],oppMultiConfigs:{},oppMultiExpanded:{},open:true,docked:D.docked,floating:D.floating,maximized:D.maximized,x:D.x,y:D.y,w:D.w,h:D.h,z:D.z}); if(isLobbyNeutralDice()) resetDiceToLobbyNeutral(); UI.lastRollHtml=''; UI.lastRollPassion=null; UI.lastBlockBaseHtml=''; UI.lastBlockFollowRes=null; UI.lastSecretRollId=''; renderDice(); updateLobbyLiveDiceDOM(); break;
-    case 'toggle-cnotes': {
-      if(CN.open&&isWinOccluded('cnotes')){bringWinToFront('cnotes');}
-      else CN.open=!CN.open;
-      if(CN.open) bringWinToFront('cnotes');
-      CN.confirmDelId=null; renderHeader(); renderCampNotes();
-      break;
-    }
-    case 'close-cnotes': CN.open=false; CN.confirmDelId=null; renderHeader(); renderCampNotes(); break;
+    case 'toggle-cnotes': toggleDockTool('cnotes'); break;
+    case 'close-cnotes': CN.open=false; CN.confirmDelId=null; renderHeader(); renderCampNotes(); renderStudioDock(); break;
     case 'dock-cnotes':
     case 'toggle-cn-toc':
     case 'toggle-cn-newfolder':
@@ -4339,6 +4315,7 @@ document.addEventListener('click',async e=>{
     case 'ask-del-cnpage':
     case 'cancel-del-cnpage':
     case 'confirm-del-cnpage':
+  if(act==='dock-cnotes'){if(CN.floating) redockTool('cnotes'); else undockTool('cnotes'); return;}
   if(act==='toggle-cn-toc'){CN.tocOpen=!CN.tocOpen;renderCampNotes();return;}
   if(act==='toggle-cn-newfolder'){CN.newFolderOpen=!CN.newFolderOpen;if(CN.newFolderOpen)CN.tocOpen=true;CN.newFolderName='';renderCampNotes();setTimeout(()=>{const el=$('inpNewCnFolderName');if(el){try{el.focus({preventScroll:true});}catch(_){el.focus();}}},20);return;}
   if(act==='toggle-cn-newfolder-pub'){CN.newFolderPublic=!CN.newFolderPublic;renderCampNotes();return;}
@@ -5727,7 +5704,7 @@ document.addEventListener('click',async e=>{
       if(UI.inLobby){refreshGmEnemiesGridDOM();refreshTemplatesGridDOM();}
       break;
     }
-    case 'lobby-open-dice': D.open=true; bringWinToFront('dice'); ensureLobbyNeutralDiceOnOpen(); if(!isLobbyNeutralDice()){invalidateModsCache();syncDiceFromSheet();} renderHeader(); renderDice(); break;
+    case 'lobby-open-dice': openDockTool('dice'); break;
     case 'lobby-quick-roll': ensureLobbyNeutralDiceOnOpen(); syncDiceFromSheet(); executeDiceRoll(); break;
     case 'toggle-dice-toast': CLOUD.diceToast=!CLOUD.diceToast; safeStorageSet('scherbensturm_dice_toast',CLOUD.diceToast?'1':'0'); updateLobbyLiveDiceDOM(); toast(CLOUD.diceToast?'🔔 Live-Wurf-Popups aktiviert':'🔕 Live-Wurf-Popups stummgeschaltet'); break;
     case 'lobby-sync-dice': initLiveDiceChannel(); syncCloudRegistry(false); toast('🔄 Live-Würfelfenster synchronisiert'); break;
@@ -11443,7 +11420,19 @@ document.addEventListener('keydown',e=>{
     updateCalcDOM();
     return;
   }
-  if(e.key==='Escape'){if(CTX_MENU.open){closeCtxMenu();}else if(UI.openPwMenu){closePwDropdown();}else if(UI.modal){closeActiveModal();}else if(UI.mobileNavOpen){closeMobileNav();}else if(UI.campDrawerOpen){UI.campDrawerOpen=false;CLOUD.campAction='';syncBodyScrollLock();renderMain();}else if(D.open&&!D.docked){D.open=false;renderHeader();renderDice();}else if(INI.open&&!INI.docked&&!INI.floating){INI.open=false;renderHeader();renderInitiativeWindow();}else if(CN.open&&!CN.docked){CN.open=false;renderHeader();renderCampNotes();}}
+  if(e.key==='Escape'){
+    if(CTX_MENU.open){closeCtxMenu();}
+    else if(UI.openPwMenu){closePwDropdown();}
+    else if(UI.modal){closeActiveModal();}
+    else if(UI.mobileNavOpen){closeMobileNav();}
+    else if(UI.campDrawerOpen){UI.campDrawerOpen=false;CLOUD.campAction='';syncBodyScrollLock();renderMain();}
+    else if(window.innerWidth<1280&&DOCK.open&&!UI.mapOpen){closeStudioDock();}
+    else{
+      const mk=['dice','livedice','ini','cnotes','fbadmin'].find(k=>{const s=getWinState(k);return Boolean(s?.open&&s?.maximized);});
+      if(mk){toggleWinMaximize(mk);}
+      else if(FBW.open){FBW.open=false;renderFbAdminWin();}
+    }
+  }
 });
 document.addEventListener('focusout',e=>{
   const inp=e.target;
@@ -11511,27 +11500,29 @@ function reapplyAllWinFrames(){
   if(INI.open&&$('iniMount')) applyWinFrame('ini',$('iniMount'),$('iniBackdrop'),WIN_DEFAULTS.ini.dockClass);
   if(FBW.open&&$('fbAdminMount')) applyWinFrame('fbadmin',$('fbAdminMount'),$('fbAdminBackdrop'),WIN_DEFAULTS.fbadmin.dockClass);
 }
-let lastMobileLayout=isMobileLayout(), lastTab1Phone=isTab1PhoneDefault(), lastMdLayout=window.innerWidth>=768, lastXlLayout=window.innerWidth>=1280, resizeTimer=null;
+let lastMobileLayout=isMobileLayout(), lastTab1Phone=isTab1PhoneDefault(), lastMdLayout=window.innerWidth>=768, lastLgLayout=window.innerWidth>=1024, lastXlLayout=window.innerWidth>=1280, resizeTimer=null;
 function handleViewportChange(){
   if(CTX_MENU.open) closeCtxMenu();
   clearTimeout(resizeTimer);
   resizeTimer=setTimeout(()=>{
-    const nowMob=isMobileLayout(), nowTab1Phone=isTab1PhoneDefault(), nowMd=window.innerWidth>=768, nowXl=window.innerWidth>=1280;
+    const nowMob=isMobileLayout(), nowTab1Phone=isTab1PhoneDefault(), nowMd=window.innerWidth>=768, nowLg=window.innerWidth>=1024, nowXl=window.innerWidth>=1280;
     const mobChanged=(nowMob!==lastMobileLayout);
-    const bpChanged=mobChanged||(nowTab1Phone!==lastTab1Phone)||(nowMd!==lastMdLayout)||(nowXl!==lastXlLayout);
+    const bpChanged=mobChanged||(nowTab1Phone!==lastTab1Phone)||(nowMd!==lastMdLayout)||(nowLg!==lastLgLayout)||(nowXl!==lastXlLayout);
     if(bpChanged){
-      lastMobileLayout=nowMob; lastTab1Phone=nowTab1Phone; lastMdLayout=nowMd; lastXlLayout=nowXl;
+      lastMobileLayout=nowMob; lastTab1Phone=nowTab1Phone; lastMdLayout=nowMd; lastLgLayout=nowLg; lastXlLayout=nowXl;
       renderHeader();
       if(D.open) renderDice();
       if(CN.open) renderCampNotes();
       if(LD.open) renderLiveDice();
       if(INI.open) renderInitiativeWindow();
       if(FBW.open) renderFbAdminWin();
+      renderStudioDock();
       if(UI.modal==='adminPanel') renderModal();
       if(UI.inLobby) updateInitiativeUI();
       if(!UI.inLobby&&(S.activeTab==='attributes'||(mobChanged&&S.activeTab==='skills'))) renderMain();
     }else{
       reapplyAllWinFrames();
+      renderStudioDock();
     }
     if(UI.openPwMenu) repositionOpenPwMenus();
     syncBodyScrollLock();
@@ -11716,7 +11707,14 @@ registerHooks({
   onSheetRoomEvent,
   onSheetEdited,
   sheetRoomIsActive,
-  isWgDragging
+  isWgDragging,
+  renderStudioDock,
+  syncDockOnToolOpen,
+  syncDockOnToolClose,
+  getActiveInitiativeCampaignId,
+  getCampaignInitiative,
+  ensureLobbyNeutralDiceOnOpen,
+  isLobbyNeutralDice
 });
 startAccountPresence();
 hydrateWinPrefs();
@@ -11753,15 +11751,11 @@ function applyPostBootUrlIntents(){
     setActiveCampaign(reqCamp);
   }
   if(reqWin==='dice'){
-    D.open=true; bringWinToFront('dice');
-    if(UI.inLobby) ensureLobbyNeutralDiceOnOpen();
-    renderHeader(); renderDice();
+    openDockTool('dice');
   }else if(reqWin==='livedice'){
-    LD.open=true; bringWinToFront('livedice');
-    renderHeader(); renderLiveDice();
+    openDockTool('livedice');
   }else if(reqWin==='ini'){
-    INI.open=true; bringWinToFront('ini');
-    renderHeader(); renderInitiativeWindow();
+    openDockTool('ini');
   }
   if(reqModal==='admin'){
     openAdminPanel();
@@ -11802,8 +11796,7 @@ if(forceMap&&!CLOUD.currentUser){
       const pubPg=(S.campaignNotes||[]).find(n=>n&&n.isPublic);
       if(pubPg) S.activeCampNoteId=pubPg.id;
       else if(S.campaignNotes?.[0]) S.activeCampNoteId=S.campaignNotes[0].id;
-      CN.open=true;
-      renderHeader(); renderCampNotes();
+      openDockTool('cnotes');
     }
   });
   fetchLobbyList(true);
@@ -11855,7 +11848,7 @@ const WIN_CFG={
   dice:{m:'diceMount',b:'diceBackdrop',c:WIN_DEFAULTS.dice.dockClass,r:()=>renderDice()},
   fbadmin:{m:'fbAdminMount',b:'fbAdminBackdrop',c:WIN_DEFAULTS.fbadmin.dockClass,r:()=>renderFbAdminWin()}
 };
-let winAct=null, lobbyDiceResize=null, lastWinMaxToggleTs=0, lastTouchHdrTap=null;
+let winAct=null, lobbyDiceResize=null, dockResize=null, lastWinMaxToggleTs=0, lastTouchHdrTap=null;
 function toggleWinMaximize(k){
   if(isMobileLayout()) return;
   const cfg=WIN_CFG[k], mount=$(cfg?.m), st=getWinState(k);
@@ -11874,10 +11867,17 @@ function toggleWinMaximize(k){
 }
 document.addEventListener('dblclick',e=>{
   if(isMobileLayout()) return;
+  if(e.target.closest('[data-dock-resize]')){
+    e.preventDefault();
+    DOCK.width=STUDIO_DOCK_DEFAULT_W;
+    saveDockPrefs();
+    renderStudioDock();
+    return;
+  }
   const dEl=e.target.closest('[data-win-drag]');
   if(!dEl||e.target.closest('button,input,select,textarea,a,[contenteditable="true"],[data-action]')) return;
   const k=dEl.dataset.winDrag;
-  if(!WIN_CFG[k]) return;
+  if(!WIN_CFG[k]||isToolDockedInStudio(k)) return;
   e.preventDefault();
   lastTouchHdrTap=null;
   toggleWinMaximize(k);
@@ -11897,6 +11897,17 @@ document.addEventListener('pointerdown',e=>{
     return;
   }
   if(isMobileLayout()) return;
+  const drEl=e.target.closest('[data-dock-resize]');
+  if(drEl&&DOCK.open&&!UI.mapOpen){
+    const dockEl=$('studioDock');
+    if(!dockEl) return;
+    e.preventDefault();
+    const startW=Math.round(dockEl.getBoundingClientRect().width)||DOCK.width;
+    dockResize={startX:e.clientX,startW,curW:startW};
+    document.body.classList.add('st-dock-resizing');
+    try{drEl.setPointerCapture?.(e.pointerId);}catch(err){}
+    return;
+  }
   const rEl=e.target.closest('[data-win-resize],[data-win-resize-w]');
   if(rEl){
     try{if(e.pointerId!==undefined)rEl.setPointerCapture(e.pointerId);}catch(err){}
@@ -11920,7 +11931,8 @@ document.addEventListener('pointerdown',e=>{
   e.preventDefault();
   const st=getWinState(k), rect=mount.getBoundingClientRect();
   bringWinToFront(k);
-  winAct={mode:'drag',k,cfg,mount,st,dirty:false,detached:Boolean(st.floating&&!st.maximized),wasMaximized:Boolean(st.maximized),pointerType:e.pointerType||'mouse',startClientX:e.clientX,startClientY:e.clientY,startX:rect.left,startY:rect.top,startW:rect.width,startH:rect.height,ox:e.clientX-rect.left,oy:e.clientY-rect.top};
+  const fromDocked=isToolDockedInStudio(k);
+  winAct={mode:'drag',k,cfg,mount,st,dirty:false,fromDocked,detached:Boolean(st.floating&&!st.maximized&&!fromDocked),wasMaximized:Boolean(st.maximized),pointerType:e.pointerType||'mouse',startClientX:e.clientX,startClientY:e.clientY,startX:rect.left,startY:rect.top,startW:rect.width,startH:rect.height,ox:e.clientX-rect.left,oy:e.clientY-rect.top};
 });
 document.addEventListener('pointermove',e=>{
   if(lobbyDiceResize){
@@ -11931,12 +11943,19 @@ document.addEventListener('pointermove',e=>{
     if(lobbyDiceResize.lbl) lobbyDiceResize.lbl.textContent=nextH+' px';
     return;
   }
+  if(dockResize){
+    const dockEl=$('studioDock');
+    const nextW=clampDockWidth(Math.round(dockResize.startW-(e.clientX-dockResize.startX)),getMaxStudioDockWidth());
+    dockResize.curW=nextW;
+    if(dockEl) dockEl.style.setProperty('--dock-w',nextW+'px');
+    return;
+  }
   if(!winAct) return;
   const {mode,k,cfg,mount,st}=winAct;
   const vw=window.innerWidth, vh=window.innerHeight;
   if(mode==='drag'){
     const movedDist=Math.hypot(e.clientX-winAct.startClientX,e.clientY-winAct.startClientY);
-    if(!winAct.dirty&&movedDist<4) return;
+    if(!winAct.dirty&&movedDist<(winAct.fromDocked?8:4)) return;
     cancelWinAnim(k);
     if(winAct.wasMaximized){
       const defCfg=WIN_DEFAULTS[k]||WIN_DEFAULTS.dice;
@@ -11961,13 +11980,17 @@ document.addEventListener('pointermove',e=>{
       winAct.detached=true;
       applyWinFrame(k,mount,$(cfg.b),cfg.c);
     }else if(!winAct.detached){
-      st.w=Math.round(winAct.startW);
-      st.h=Math.round(winAct.startH);
-      st.x=Math.max(8,Math.min(vw-120,Math.round(winAct.startX)));
-      st.y=Math.max(8,Math.min(vh-60,Math.round(winAct.startY)));
-      st.floating=true; st.docked=false;
+      const defCfg=WIN_DEFAULTS[k]||WIN_DEFAULTS.dice;
+      const w=winAct.fromDocked?Math.max(320,Math.min(vw-24,defCfg.w||Math.round(winAct.startW))):Math.round(winAct.startW);
+      const h=winAct.fromDocked?Math.max(280,Math.min(vh-80,Math.round(winAct.startH))):Math.round(winAct.startH);
+      const nextX=Math.max(8,Math.min(vw-120,Math.round(winAct.fromDocked?(e.clientX-Math.min(w-40,Math.max(40,winAct.ox))):winAct.startX)));
+      const nextY=Math.max(8,Math.min(vh-60,Math.round(winAct.fromDocked?(e.clientY-Math.min(28,Math.max(10,winAct.oy))):winAct.startY)));
+      if(winAct.fromDocked){ DOCK.open=false; winAct.ox=e.clientX-nextX; winAct.oy=e.clientY-nextY; winAct.fromDocked=false; }
+      st.w=w; st.h=h; st.x=nextX; st.y=nextY;
+      st.floating=true; st.docked=false; st.maximized=false;
       winAct.detached=true;
       applyWinFrame(k,mount,$(cfg.b),cfg.c);
+      renderStudioDock();
     }
     st.x=Math.max(8,Math.min(vw-120,Math.round(e.clientX-winAct.ox)));
     st.y=Math.max(8,Math.min(vh-60,Math.round(e.clientY-winAct.oy)));
@@ -12037,6 +12060,13 @@ document.addEventListener('pointermove',e=>{
   }
 });
 const finishPointerOps=(isCancel=false)=>{
+  if(dockResize){
+    DOCK.width=clampDockWidth(dockResize.curW,getMaxStudioDockWidth());
+    dockResize=null;
+    document.body.classList.remove('st-dock-resizing');
+    saveDockPrefs();
+    renderStudioDock();
+  }
   if(lobbyDiceResize){
     const finalH=Math.max(180,Math.min(1200,Math.round(lobbyDiceResize.curH)));
     lobbyDiceResize=null;
