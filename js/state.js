@@ -3883,7 +3883,7 @@ export function getKnownSessionCustomPalettes(){
 export const getLobbyStyleSlot=()=>(S.appearance.lobby||(S.appearance.lobby=makeStyleSlot()));
 export const isEditingLobbyStyle=()=>Boolean(UI.modal==='settings'&&(UI.inLobby||UI.inHome||S.appearance.editScope==='lobby'));
 export const getEditStyleSlot=()=>(UI.inLobby||UI.inHome||S.appearance.editScope==='lobby')?getLobbyStyleSlot():(S.appearance.mode==='perTab'?(S.appearance.tabs[S.appearance.editScope]||(S.appearance.tabs[S.appearance.editScope]=makeStyleSlot())):S.appearance.global);
-export const getDisplayStyleSlot=()=>{if(isEditingLobbyStyle()||UI.inLobby||UI.inHome)return getLobbyStyleSlot();return S.appearance.mode==='perTab'?(S.appearance.tabs[UI.modal==='settings'?S.appearance.editScope:S.activeTab]||S.appearance.global):S.appearance.global;};
+export const getDisplayStyleSlot=()=>{if(isEditingLobbyStyle()||UI.inLobby||UI.inHome||UI.mapOpen)return getLobbyStyleSlot();return S.appearance.mode==='perTab'?(S.appearance.tabs[UI.modal==='settings'?S.appearance.editScope:S.activeTab]||S.appearance.global):S.appearance.global;};
 
 export function loadGuestThemePrefs(){
   try{
@@ -4193,7 +4193,7 @@ export function syncPalDraftFromSlot(sc=getEditStyleSlot()){
 }
 
 export function applyTheme(){
-  const isLobbyDisplay=Boolean(isEditingLobbyStyle()||UI.inLobby||UI.inHome);
+  const isLobbyDisplay=Boolean(isEditingLobbyStyle()||UI.inLobby||UI.inHome||UI.mapOpen);
   const sc=getDisplayStyleSlot(), [isLt,bg,acc,acc2,txt,mut,btnTxt]=resolvePaletteColors(sc,isLobbyDisplay);
   const isCustomBg=Boolean((sc?.customColors&&isHex(sc.customColors.bg))||(S.customPalettes||[]).some(p=>p.id===sc?.palette));
   document.documentElement.classList.toggle('dark',!isLt);

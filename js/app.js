@@ -11877,7 +11877,8 @@ if(forceMap&&!CLOUD.currentUser){
   UI.mapOpen=true; UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null;
   document.body.classList.add('map-mode');
   setPageFavicon('map');
-  applySessionTheme({allowSheetFallback:false});
+  applySessionTheme({allowSheetFallback:false,forSheet:false});
+  applyTheme();
 
   import('./map.js').then((m)=>m.bootMap(params)).catch(()=>toast(forceEditor?'Editor konnte nicht geladen werden.':'Karte konnte nicht geladen werden.'));
 }else if(reqCharId){

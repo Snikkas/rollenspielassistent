@@ -2422,7 +2422,7 @@ async function duplicateMap(mapId) {
 }
 function mapCompactLayout() {
   try {
-    return window.matchMedia('(max-width: 800px), ((max-height: 540px) and (pointer: coarse))').matches;
+    return window.matchMedia('(max-width: 800px), ((max-height: 540px) and (max-width: 1023px)), ((max-height: 540px) and (pointer: coarse))').matches;
   } catch (e) {
     return window.innerWidth <= 800;
   }
