@@ -3,7 +3,7 @@ import { $, esc, toInt, uid, safeStorageSet, warnCatch, setPageFavicon } from '.
 import { isCharLobbyVisible } from './account.js';
  import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, getLiveCharPatch, handleIncomingDicePayload, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers, isOpenSheetMatching, getLiveStatusOverride, recordLiveStatusOverride } from './cloud.js';
  import { compressImg } from './modals.js';
-import { sideMarkup, charListMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml, railMenuMarkup, drawFlyoutMarkup, MAP_PALETTE_GRID, resolveTextFontStack, snapMeasurePoint, hexToHsv, hsvToHex, stdColorPickerMarkup } from './map-face.js';
+import { sideMarkup, charListMarkup, journalTreeMarkup, handoutModalMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml, railMenuMarkup, drawFlyoutMarkup, MAP_PALETTE_GRID, resolveTextFontStack, snapMeasurePoint, hexToHsv, hsvToHex, stdColorPickerMarkup } from './map-face.js';
  import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine, setDiceChatListener } from './map-chat.js';
  import { initWatch, loadWatchState, watchSideHtml, handleWatchSideAction, handleWatchSideInput, handleWatchLiveEvent, handleWatchRtcSeek, getWatchTabBadge } from './map-watch.js';
 import { initMapRtc, syncMapRtcRoom, handleMapRtcSignal, sendRtcPacket, getRtcStats, destroyMapRtc } from './map-rtc.js';
@@ -76,6 +76,8 @@ const M = {
   lastDrawTool: 'paint',
   rulers: new Map(),
   seenPingIds: new Set(),
+  seenShowIds: new Set(),
+  openedAt: Date.now(),
   stickyMeasure: null,
   folderOpen: true,
   live: false,
@@ -94,6 +96,10 @@ const M = {
   deckGear: '',
   deckArm: '',
   secEdit: '',
+  jrnQuery: '',
+  secOpenLocal: new Map(),
+  handoutModal: null,
+  hoImgUpload: false,
   thumbFor: '',
   uploadName: '',
   objOpen: false,
@@ -248,14 +254,14 @@ function idbDel(key) {
 }
 function emptyBags() { return { tokens: [], strokes: [], images: [], shapes: [], texts: [] }; }
 function emptyPack(name) {
-  return { name: name || 'Karte', rev: 1, settings: { gridOn: true, metersPerCell: 1, cols: 40, rows: 28, bgColor: '#d4d4d8', outerBgColor: '#d4d4d8', gridColor: '#64748b', bgImageId: '', bgW: 0, bgH: 0, fowMode: 'off', fowDimOpacity: 0.62 }, fow: normalizeFowDoc(null), play: emptyBags(), map: emptyBags(), gm: { rev: 1, ...emptyBags() }, images: {}, gallery: [], galleryFolders: [], actors: [], sections: [], resColors: {}, tokenDefaults: {}, charImages: {} };
+  return { name: name || 'Karte', rev: 1, settings: { gridOn: true, metersPerCell: 1, cols: 40, rows: 28, bgColor: '#d4d4d8', outerBgColor: '#d4d4d8', gridColor: '#64748b', bgImageId: '', bgW: 0, bgH: 0, fowMode: 'off', fowDimOpacity: 0.62 }, fow: normalizeFowDoc(null), play: emptyBags(), map: emptyBags(), gm: { rev: 1, ...emptyBags() }, images: {}, gallery: [], galleryFolders: [], actors: [], handouts: [], sections: [], resColors: {}, tokenDefaults: {}, charImages: {} };
 }
 async function offlinePayload(mapId) {
   const indexRec = (await idbGet('index')) || { maps: [], mapFolders: [], activeMapId: '' };
   const id = mapId || indexRec.activeMapId || indexRec.maps[0]?.id || '';
   const pack = id ? await idbGet(id) : null;
   if (pack?.images) Object.entries(pack.images).forEach(([imgId, url]) => { if (url) M.images.set(imgId, url); });
-  return { ok: true, role: 'gm', mapId: id, index: { rev: 1, activeMapId: indexRec.activeMapId || id, maps: indexRec.maps || [], mapFolders: indexRec.mapFolders || [], playerMaps: {}, gallery: pack?.gallery || [], galleryFolders: pack?.galleryFolders || [], actors: pack?.actors || [], sections: pack?.sections || [], charAccess: pack?.charAccess || {}, charImages: pack?.charImages || {}, resColors: pack?.resColors || {}, tokenDefaults: pack?.tokenDefaults || {} }, scene: pack ? { rev: pack.rev || 1, settings: pack.settings, fow: normalizeFowDoc(pack.fow), play: pack.play, map: pack.map } : null, gm: pack?.gm || blankGm() };
+  return { ok: true, role: 'gm', mapId: id, index: { rev: 1, activeMapId: indexRec.activeMapId || id, maps: indexRec.maps || [], mapFolders: indexRec.mapFolders || [], playerMaps: {}, gallery: pack?.gallery || [], galleryFolders: pack?.galleryFolders || [], actors: pack?.actors || [], handouts: pack?.handouts || [], sections: pack?.sections || [], charAccess: pack?.charAccess || {}, charImages: pack?.charImages || {}, resColors: pack?.resColors || {}, tokenDefaults: pack?.tokenDefaults || {} }, scene: pack ? { rev: pack.rev || 1, settings: pack.settings, fow: normalizeFowDoc(pack.fow), play: pack.play, map: pack.map } : null, gm: pack?.gm || blankGm() };
 }
 async function saveOffline(op) {
   if (!M.mapId) return;
@@ -278,10 +284,12 @@ async function saveOffline(op) {
   if (op?.kind === 'putActor') {
     pack.actors = pack.actors || [];
     const i = pack.actors.findIndex((a) => a.id === op.id);
-    const prev = i >= 0 ? pack.actors[i] : { id: op.id, name: 'Token', imgId: '', show: false, visMode: 'none', visUsers: [], ctrlMode: 'default', ctrlUsers: [] };
+    const prev = i >= 0 ? pack.actors[i] : { id: op.id, name: 'Token', imgId: '', bio: '', gmNotes: '', show: false, visMode: 'none', visUsers: [], ctrlMode: 'default', ctrlUsers: [] };
     const next = { ...prev, id: op.id };
     if (op.name !== undefined) next.name = op.name || 'Token';
     if (op.imgId !== undefined) next.imgId = op.imgId || '';
+    if (op.bio !== undefined) next.bio = String(op.bio || '');
+    if (op.gmNotes !== undefined) next.gmNotes = String(op.gmNotes || '');
     if (op.show !== undefined) next.show = Boolean(op.show);
     if (op.visMode !== undefined) { next.visMode = op.visMode; next.show = op.visMode !== 'none'; }
     if (Array.isArray(op.visUsers)) next.visUsers = op.visUsers;
@@ -289,7 +297,30 @@ async function saveOffline(op) {
     if (Array.isArray(op.ctrlUsers)) next.ctrlUsers = op.ctrlUsers;
     if (i >= 0) pack.actors[i] = next; else pack.actors.push(next);
   }
-  if (op?.kind === 'delActor') pack.actors = (pack.actors || []).filter((a) => a.id !== op.id);
+  if (op?.kind === 'delActor') {
+    pack.actors = (pack.actors || []).filter((a) => a.id !== op.id);
+    const key = 'actor:' + op.id;
+    pack.sections = (pack.sections || []).map((s) => ({ ...s, members: (s.members || []).filter((m) => m !== key) }));
+  }
+  if (op?.kind === 'putHandout') {
+    pack.handouts = pack.handouts || [];
+    const i = pack.handouts.findIndex((h) => h.id === op.id);
+    const prev = i >= 0 ? pack.handouts[i] : { id: op.id, title: 'Handout', imgId: '', bio: '', gmNotes: '', show: false, visMode: 'none', visUsers: [] };
+    const next = { ...prev, id: op.id, updatedAtMs: Date.now() };
+    if (op.title !== undefined) next.title = op.title || 'Handout';
+    if (op.imgId !== undefined) next.imgId = op.imgId || '';
+    if (op.bio !== undefined) next.bio = String(op.bio || '');
+    if (op.gmNotes !== undefined) next.gmNotes = String(op.gmNotes || '');
+    if (op.show !== undefined) next.show = Boolean(op.show);
+    if (op.visMode !== undefined) { next.visMode = op.visMode; next.show = op.visMode !== 'none'; }
+    if (Array.isArray(op.visUsers)) next.visUsers = op.visUsers;
+    if (i >= 0) pack.handouts[i] = next; else pack.handouts.push(next);
+  }
+  if (op?.kind === 'delHandout') {
+    pack.handouts = (pack.handouts || []).filter((h) => h.id !== op.id);
+    const key = 'handout:' + op.id;
+    pack.sections = (pack.sections || []).map((s) => ({ ...s, members: (s.members || []).filter((m) => m !== key) }));
+  }
   if (op?.kind === 'setResColors') pack.resColors = { ...(pack.resColors || {}), lp: op.lp, mlp: op.mlp, ap: op.ap, map: op.map };
   if (op?.kind === 'setTokenDefault') {
     pack.tokenDefaults = pack.tokenDefaults || {};
@@ -1054,6 +1085,7 @@ function collectImgIds() {
   }
   if (canControl()) take(M.gm);
   (M.index?.actors || []).forEach((a) => { if (a?.imgId) ids.add(a.imgId); });
+  (M.index?.handouts || []).forEach((h) => { if (h?.imgId) ids.add(h.imgId); });
   (M.index?.gallery || []).forEach((g) => { if (g?.id) ids.add(g.id); });
   Object.values(M.index?.charImages || {}).forEach((id) => { if (id) ids.add(id); });
   (M.index?.maps || []).forEach((m) => { if (m?.thumbId) ids.add(m.thumbId); });
@@ -1383,6 +1415,7 @@ function shellHtml() {
     <div id="mapMarkerDlg" class="map-marker-dlg" role="dialog" aria-modal="true" aria-label="Token-Markierungen" hidden></div>
     <div id="mapTokOptDlg" class="map-tok-dlg" role="dialog" aria-modal="true" aria-label="Token-Optionen" hidden></div>
     <div id="mapGalDlg" class="map-gal-dlg" role="dialog" aria-modal="true" aria-label="Galeriebild" hidden></div>
+    <div id="mapHandoutDlg" class="map-tok-dlg map-ho-dlg" role="dialog" aria-modal="true" aria-label="Handout und Info" hidden></div>
     <input id="mapFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden><input id="mapImport" type="file" accept="application/json,.json" hidden>`;
 }
 
@@ -2069,6 +2102,46 @@ function syncChatScroll(forceBottom = false) {
     log.scrollTop = Math.max(0, Math.min(log.scrollHeight, toInt(M.chatScrollTop, 0)));
   }
 }
+function journalFaceCtx() {
+  return {
+    gm: canControl(),
+    esc,
+    chars: campChars(),
+    actors: M.index?.actors || [],
+    handouts: M.index?.handouts || [],
+    sections: sectionsState(),
+    players: campUsers(),
+    query: M.jrnQuery || '',
+    portrait,
+    image: (id) => M.images.get(id) || '',
+    charImage: (id) => M.index?.charImages?.[id] || '',
+    own: (id) => low(getCharOwner(id)) === low(CLOUD.currentUser),
+    ownerOf: (id) => getCharOwner(id) || '',
+    isEnemy: (id) => isEnemySheet(id),
+    getPerm: (kind, id) => getTokenPerm(kind, id),
+    canCtrlChar: (id) => canUserControlChar(id),
+    canCtrlActor: (id) => canUserControlActor(id),
+    canEditChar: (id) => canControl() || canManageChar(id),
+    secEdit: canControl() ? M.secEdit : '',
+    activeTokOpt: M.tokOpt ? `${M.tokOpt.kind}:${M.tokOpt.id}` : ''
+  };
+}
+function updateJournalTreeOnly() {
+  const tree = $('mapJrnTree');
+  if (!tree) return;
+  tree.innerHTML = journalTreeMarkup(journalFaceCtx());
+  const searchWrap = tree.closest('.map-jrn')?.querySelector('.map-jrn-search');
+  if (searchWrap) {
+    let clr = searchWrap.querySelector('.map-jrn-search-clr');
+    if (M.jrnQuery) {
+      if (!clr) {
+        searchWrap.insertAdjacentHTML('beforeend', `<button type="button" class="map-jrn-search-clr" data-map="jrn-search-clear" aria-label="Suche leeren" title="Suche leeren">${stIcon('close', 'w-3 h-3')}</button>`);
+      }
+    } else if (clr) {
+      clr.remove();
+    }
+  }
+}
 function fillSide() {
   const side = $('mapSide');
   if (!side) return;
@@ -2109,25 +2182,7 @@ function fillSide() {
     sideTab: M.sideTab,
     open: M.charsOpen,
     esc,
-    chars: charListMarkup({
-      gm: canControl(),
-      esc,
-      chars: campChars(),
-      actors: M.index?.actors || [],
-      sections: sectionsState(),
-      players: campUsers(),
-      portrait,
-      image: (id) => M.images.get(id) || '',
-      charImage: (id) => M.index?.charImages?.[id] || '',
-      own: (id) => low(getCharOwner(id)) === low(CLOUD.currentUser),
-      ownerOf: (id) => getCharOwner(id) || '',
-      isEnemy: (id) => isEnemySheet(id),
-      getPerm: (kind, id) => getTokenPerm(kind, id),
-      canCtrlChar: (id) => canUserControlChar(id),
-      canCtrlActor: (id) => canUserControlActor(id),
-      secEdit: canControl() ? M.secEdit : '',
-      activeTokOpt: M.tokOpt ? `${M.tokOpt.kind}:${M.tokOpt.id}` : ''
-    }),
+    chars: charListMarkup(journalFaceCtx()),
     gallery: buildGallerySidebarHtml(),
     maps: mapSettingsMarkup({
       esc,
@@ -2444,7 +2499,7 @@ function mapCompactLayout() {
   }
 }
 function watchMapDialogs() {
-  ['mapGearDlg', 'mapMarkerDlg', 'mapTokOptDlg', 'mapGalDlg'].forEach((id) => {
+  ['mapGearDlg', 'mapMarkerDlg', 'mapTokOptDlg', 'mapGalDlg', 'mapHandoutDlg'].forEach((id) => {
     const dlg = document.getElementById(id);
     if (!dlg || dlg.dataset.focusWatch) return;
     dlg.dataset.focusWatch = '1';
@@ -2773,6 +2828,7 @@ function fillTokOptDlg({ force = false } = {}) {
     const mine = canControl() || (ch && low(getCharOwner(ch.id)) === low(CLOUD.currentUser));
     if (!ch || !mine) { M.tokOpt = null; fillTokOptDlg(); return; }
     const isEnemy = isEnemySheet(ch.id);
+    const editable = canControl() || canManageChar(ch.id);
     const imgId = M.index?.charImages?.[ch.id] || '';
     data = {
       esc,
@@ -2783,7 +2839,8 @@ function fillTokOptDlg({ force = false } = {}) {
       img: imgId ? (M.images.get(imgId) || '') : portrait(ch.id),
       isEnemy,
       ownerName: getCharOwner(ch.id) || '',
-      href: (!isEnemy || canControl()) ? `?char=${encodeURIComponent(ch.id)}` : '',
+      editable,
+      href: (!isEnemy || canControl()) ? `?char=${encodeURIComponent(ch.id)}${editable ? '' : '&view=1'}` : '',
       sections: sectionsState(),
       players: campUsers(),
       perm: getTokenPerm('char', ch.id),
@@ -2820,6 +2877,122 @@ function fillTokOptDlg({ force = false } = {}) {
   if (nextBody) {
     nextBody.scrollTop = savedScroll;
     M.tokOptScroll = savedScroll;
+  }
+}
+function findBioItem(kind, id) {
+  if (kind === 'actor') return (M.index?.actors || []).find((a) => a && a.id === id) || null;
+  return (M.index?.handouts || []).find((h) => h && h.id === id) || null;
+}
+function openBioModal(kind, id, edit = false) {
+  const k = kind === 'actor' ? 'actor' : 'handout';
+  const item = findBioItem(k, id);
+  if (!item) return;
+  const canEdit = Boolean(canControl() && edit);
+  const sections = sectionsState();
+  const key = `${k}:${id}`;
+  const curSecId = sections.find((s) => (s.members || []).includes(key))?.id || (sections.find((s) => s.id === 'sec_std')?.id || sections[0]?.id || 'sec_std');
+  M.handoutModal = {
+    kind: k,
+    id,
+    editMode: canEdit,
+    zoomed: false,
+    delArmed: false,
+    curSecId,
+    draft: canEdit ? {
+      title: k === 'actor' ? (item.name || '') : (item.title || ''),
+      bio: item.bio || '',
+      gmNotes: item.gmNotes || '',
+      imgId: item.imgId || '',
+      visMode: ['none', 'all', 'users'].includes(item.visMode) ? item.visMode : (item.show ? 'all' : 'none'),
+      visUsers: Array.isArray(item.visUsers) ? item.visUsers.slice() : [],
+      secId: curSecId
+    } : null
+  };
+  if (item.imgId && !M.images.has(item.imgId) && !M.offline) {
+    post({ action: 'image', imgId: item.imgId }).then((res) => {
+      if (res?.ok && res.dataUrl) {
+        M.images.set(item.imgId, res.dataUrl);
+        fillHandoutDlg({ force: true });
+      }
+    }).catch(() => {});
+  }
+  fillHandoutDlg({ force: true });
+}
+function syncHandoutDraftFromDom() {
+  const hm = M.handoutModal;
+  if (!hm || !hm.editMode || !hm.draft) return;
+  const t = $('mapHoTitle');
+  const b = $('mapHoBio');
+  const g = $('mapHoGmNotes');
+  const f = $('mapHoFolder');
+  const vm = $('mapHoVisMode');
+  if (t) hm.draft.title = t.value;
+  if (b) hm.draft.bio = b.value;
+  if (g) hm.draft.gmNotes = g.value;
+  if (f) hm.draft.secId = f.value;
+  if (vm) hm.draft.visMode = vm.value;
+  const checks = [...document.querySelectorAll('#mapHandoutDlg .map-ho-vis-user')];
+  if (checks.length) {
+    hm.draft.visUsers = checks.filter((el) => el.checked).map((el) => String(el.value || '').toLowerCase()).filter(Boolean);
+  }
+}
+function fillHandoutDlg({ force = false } = {}) {
+  const dlg = $('mapHandoutDlg');
+  if (!dlg) return;
+  const hm = M.handoutModal;
+  if (!hm || !hm.id) {
+    dlg.hidden = true;
+    dlg.innerHTML = '';
+    dlg.dataset.sig = '';
+    return;
+  }
+  const item = findBioItem(hm.kind, hm.id);
+  if (!item) {
+    M.handoutModal = null;
+    dlg.hidden = true;
+    dlg.innerHTML = '';
+    dlg.dataset.sig = '';
+    return;
+  }
+  const imgId = hm.editMode && hm.draft ? hm.draft.imgId : (item.imgId || '');
+  const html = handoutModalMarkup({
+    esc,
+    gm: canControl(),
+    kind: hm.kind,
+    item,
+    draft: hm.draft || {},
+    img: imgId ? (M.images.get(imgId) || '') : '',
+    editMode: Boolean(canControl() && hm.editMode),
+    zoomed: Boolean(hm.zoomed),
+    delArmed: Boolean(hm.delArmed),
+    sections: sectionsState(),
+    curSecId: (hm.editMode && hm.draft?.secId) ? hm.draft.secId : hm.curSecId,
+    players: campUsers()
+  });
+  if (!force && dlg.dataset.sig === html && !dlg.hidden) return;
+  dlg.dataset.sig = html;
+  dlg.hidden = false;
+  dlg.innerHTML = html;
+}
+async function applyIncomingShow(sh) {
+  if (!sh || !sh.id || !sh.targetId) return;
+  if (M.seenShowIds.has(sh.id)) return;
+  if (sh.at && sh.at < M.openedAt - 2000) {
+    M.seenShowIds.add(sh.id);
+    return;
+  }
+  M.seenShowIds.add(sh.id);
+  if (M.seenShowIds.size > 40) {
+    const first = M.seenShowIds.values().next().value;
+    M.seenShowIds.delete(first);
+  }
+  const kind = sh.kind === 'actor' ? 'actor' : 'handout';
+  if (!findBioItem(kind, sh.targetId) && !M.offline) {
+    try { await reload({ fitCam: false, force: true }); } catch (e) {}
+  }
+  if (findBioItem(kind, sh.targetId)) {
+    openBioModal(kind, sh.targetId, false);
+    if (sh.by) toast(`${sh.by} teilt „${kind === 'actor' ? (findBioItem(kind, sh.targetId).name || 'NPC') : (findBioItem(kind, sh.targetId).title || 'Handout')}“.`);
   }
 }
 function patchTokOptPermBox(kind, id, perm) {
@@ -4588,8 +4761,8 @@ async function uploadImage(dataUrl) {
   const thumbFor = M.thumbFor;
   const galOnly = Boolean(M.galUploadOnly);
   M.galUploadOnly = false;
-  const targetGalFolder = (!thumbFor && !M.charImgId && !M.actorImgId && M.galFolder && M.galFolder !== '__all__') ? M.galFolder : '';
-  const uploadName = M.uploadName || (thumbFor ? 'Thumbnail' : 'Bild');
+  const targetGalFolder = (!thumbFor && !M.charImgId && !M.actorImgId && !M.hoImgUpload && M.galFolder && M.galFolder !== '__all__') ? M.galFolder : '';
+  const uploadName = M.uploadName || (thumbFor ? 'Thumbnail' : (M.hoImgUpload ? 'Handout-Bild' : 'Bild'));
   M.uploadName = '';
   const data = await post({
     action: 'upload',
@@ -4600,9 +4773,18 @@ async function uploadImage(dataUrl) {
     folderId: targetGalFolder,
     name: thumbFor ? 'Thumbnail' : uploadName
   });
-  if (!data?.ok) { toast(data?.error || 'Upload fehlgeschlagen.'); return; }
+  if (!data?.ok) { M.hoImgUpload = false; toast(data?.error || 'Upload fehlgeschlagen.'); return; }
   M.images.set(data.imgId, dataUrl);
   if (data.index) M.index = data.index;
+  if (M.hoImgUpload) {
+    M.hoImgUpload = false;
+    if (M.handoutModal?.draft) {
+      syncHandoutDraftFromDom();
+      M.handoutModal.draft.imgId = data.imgId;
+      fillHandoutDlg({ force: true });
+    }
+    return;
+  }
   if (thumbFor) {
     M.thumbFor = '';
     await commitIndex({ kind: 'setMapThumb', mapId: thumbFor, imgId: data.imgId });
@@ -5569,6 +5751,7 @@ async function pollMapEphemeral() {
     applyIncomingMoveOp(m);
   });
   (data.pings || []).forEach((p) => applyIncomingPing(p));
+  (data.shows || []).forEach((sh) => applyIncomingShow(sh));
 }
 function worldToScreen(x, y) {
   return { x: M.cam.x + x * M.cam.s, y: M.cam.y + y * M.cam.s };
@@ -7435,9 +7618,16 @@ function onWheel(e) {
   else { M.cam.y -= e.deltaY || 0; M.cam.x -= e.deltaX || 0; applyCam(); }
 }
 function sectionsState() {
-  const list = M.index?.sections || [];
-  if (list.some((s) => s.id === 'sec_std')) return list;
-  return [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }, ...list];
+  const raw = Array.isArray(M.index?.sections) ? M.index.sections : [];
+  const norm = raw.map((s) => ({
+    ...s,
+    parentId: s?.parentId ? String(s.parentId) : '',
+    open: (!canControl() && M.secOpenLocal.has(s.id)) ? M.secOpenLocal.get(s.id) : (s?.open !== false),
+    members: Array.isArray(s?.members) ? s.members : []
+  }));
+  if (norm.some((s) => s.id === 'sec_std')) return norm;
+  if (!canControl()) return norm;
+  return [{ id: 'sec_std', name: 'Standardordner', parentId: '', open: true, members: [] }, ...norm];
 }
 function askName(title, done) {
   const old = $('mapAsk');
@@ -7982,31 +8172,235 @@ function onClick(e) {
     syncPop();
     return;
   }
-  if (act === 'actor-add') { askName('Token', (name) => commitIndex({ kind: 'putActor', name, id: newId('act_') }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); })); return; }
-  if (act === 'sec-add') { askName('Abschnitt', (name) => { const sections = sectionsState().concat([{ id: newId('sec_'), name, open: true, members: [] }]); commitIndex({ kind: 'setSections', sections }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); }); }); return; }
+  if (act === 'jrn-search-clear') {
+    M.jrnQuery = '';
+    const inp = mount?.querySelector('[data-map="jrn-search"]');
+    if (inp) { inp.value = ''; inp.focus(); }
+    updateJournalTreeOnly();
+    return;
+  }
+  if (act === 'open-cnotes') {
+    if (!M.offline && M.campId) CLOUD.activeCampaignId = M.campId;
+    liftFloats();
+    toggleDockTool('cnotes');
+    const bd = document.getElementById('notesBackdrop');
+    if (bd) bd.classList.add('hidden');
+    return;
+  }
+  if (act === 'open-bio') {
+    const kind = b.dataset.bioKind === 'actor' ? 'actor' : 'handout';
+    const id = String(b.dataset.id || '');
+    if (!id) return;
+    if (M.tokOpt && kind === 'actor' && M.tokOpt.id === id) {
+      M.tokOpt = null;
+      fillTokOptDlg();
+    }
+    openBioModal(kind, id, false);
+    return;
+  }
+  if (act === 'ho-close') {
+    M.handoutModal = null;
+    fillHandoutDlg();
+    return;
+  }
+  if (act === 'ho-zoom') {
+    if (!M.handoutModal) return;
+    M.handoutModal.zoomed = !M.handoutModal.zoomed;
+    fillHandoutDlg({ force: true });
+    return;
+  }
+  if (act === 'ho-edit') {
+    if (!canControl() || !M.handoutModal) return;
+    openBioModal(M.handoutModal.kind, M.handoutModal.id, true);
+    return;
+  }
+  if (act === 'ho-edit-cancel') {
+    if (!M.handoutModal) return;
+    openBioModal(M.handoutModal.kind, M.handoutModal.id, false);
+    return;
+  }
+  if (act === 'ho-img-upload') {
+    if (!canControl() || !M.handoutModal?.draft) return;
+    syncHandoutDraftFromDom();
+    M.hoImgUpload = true;
+    M.thumbFor = '';
+    M.charImgId = '';
+    M.actorImgId = '';
+    M.galUploadOnly = false;
+    $('mapFile')?.click();
+    return;
+  }
+  if (act === 'ho-img-clear') {
+    if (!canControl() || !M.handoutModal?.draft) return;
+    syncHandoutDraftFromDom();
+    M.handoutModal.draft.imgId = '';
+    fillHandoutDlg({ force: true });
+    return;
+  }
+  if (act === 'ho-save') {
+    if (!canControl() || !M.handoutModal?.draft) return;
+    syncHandoutDraftFromDom();
+    const hm = M.handoutModal;
+    const d = hm.draft;
+    const cleanTitle = String(d.title || '').trim() || (hm.kind === 'actor' ? 'NPC-Token' : 'Handout');
+    const visMode = ['none', 'all', 'users'].includes(d.visMode) ? d.visMode : 'none';
+    const visUsers = visMode === 'users' ? (Array.isArray(d.visUsers) ? d.visUsers : []) : [];
+    const targetSecId = String(d.secId || '');
+    const saveOp = hm.kind === 'actor'
+      ? { kind: 'putActor', id: hm.id, name: cleanTitle, imgId: d.imgId || '', bio: d.bio || '', gmNotes: d.gmNotes || '', visMode, visUsers }
+      : { kind: 'putHandout', id: hm.id, title: cleanTitle, imgId: d.imgId || '', bio: d.bio || '', gmNotes: d.gmNotes || '', visMode, visUsers };
+    commitIndex(saveOp).then(() => {
+      if (targetSecId) moveTokenToSection(`${hm.kind}:${hm.id}`, targetSecId);
+      const side = $('mapSide');
+      if (side) side.dataset.sig = '';
+      fillSide();
+      openBioModal(hm.kind, hm.id, false);
+      toast('Gespeichert.');
+    });
+    return;
+  }
+  if (act === 'ho-del') {
+    if (!canControl() || !M.handoutModal || M.handoutModal.kind !== 'handout') return;
+    if (!M.handoutModal.delArmed) {
+      syncHandoutDraftFromDom();
+      M.handoutModal.delArmed = true;
+      fillHandoutDlg({ force: true });
+      return;
+    }
+    const delId = M.handoutModal.id;
+    M.handoutModal = null;
+    fillHandoutDlg();
+    commitIndex({ kind: 'delHandout', id: delId }).then(() => {
+      const side = $('mapSide');
+      if (side) side.dataset.sig = '';
+      fillSide();
+      toast('Handout gelöscht.');
+    });
+    return;
+  }
+  if (act === 'ho-show') {
+    if (!canControl() || !M.handoutModal) return;
+    const hm = M.handoutModal;
+    const item = findBioItem(hm.kind, hm.id);
+    if (!item) return;
+    const curVis = ['none', 'all', 'users'].includes(item.visMode) ? item.visMode : (item.show ? 'all' : 'none');
+    const proceed = () => {
+      const sid = newId('sh_');
+      M.seenShowIds.add(sid);
+      const payload = { id: sid, kind: hm.kind, targetId: hm.id, user: CLOUD.currentUser || 'SL', at: Date.now() };
+      if (!M.offline && M.mapId) {
+        post({ action: 'ephemeral', op: 'showHandout', mapId: M.mapId, ...payload }).catch(() => {});
+        broadcast({ kind: 'showHandout', show: payload }, { ephemeral: true, skipRtc: true });
+      }
+      toast(curVis === 'none' ? 'Für alle Spieler freigegeben und eingeblendet.' : 'Bei den berechtigten Spielern eingeblendet.');
+      fillHandoutDlg({ force: true });
+      const side = $('mapSide');
+      if (side) side.dataset.sig = '';
+      fillSide();
+    };
+    if (curVis === 'none') {
+      const upOp = hm.kind === 'actor'
+        ? { kind: 'putActor', id: hm.id, visMode: 'all', visUsers: [] }
+        : { kind: 'putHandout', id: hm.id, visMode: 'all', visUsers: [] };
+      commitIndex(upOp).then(proceed);
+    } else {
+      proceed();
+    }
+    return;
+  }
+  if (act === 'actor-add') {
+    if (!canControl()) return;
+    askName('NPC-Token', (name) => commitIndex({ kind: 'putActor', name, id: newId('act_') }).then(() => { const side = $('mapSide'); if (side) side.dataset.sig = ''; fillSide(); }));
+    return;
+  }
+  if (act === 'handout-add') {
+    if (!canControl()) return;
+    askName('Neues Handout', (title) => {
+      const id = newId('ho_');
+      commitIndex({ kind: 'putHandout', id, title, visMode: 'none', bio: '', gmNotes: '' }).then(() => {
+        const side = $('mapSide');
+        if (side) side.dataset.sig = '';
+        fillSide();
+        openBioModal('handout', id, true);
+      });
+    });
+    return;
+  }
+  if (act === 'sec-add') {
+    if (!canControl()) return;
+    askName('Neuer Ordner', (name) => {
+      const sections = sectionsState().concat([{ id: newId('sec_'), name, parentId: '', open: true, members: [] }]);
+      commitIndex({ kind: 'setSections', sections }).then(() => { const side = $('mapSide'); if (side) side.dataset.sig = ''; fillSide(); });
+    });
+    return;
+  }
+  if (act === 'sec-add-sub') {
+    if (!canControl()) return;
+    const parentId = String(b.dataset.id || '');
+    askName('Unterordner', (name) => {
+      const sections = sectionsState()
+        .map((s) => s.id === parentId ? { ...s, open: true } : s)
+        .concat([{ id: newId('sec_'), name, parentId, open: true, members: [] }]);
+      commitIndex({ kind: 'setSections', sections }).then(() => { const side = $('mapSide'); if (side) side.dataset.sig = ''; fillSide(); });
+    });
+    return;
+  }
   if (act === 'sec-toggle') {
-    const sections = sectionsState().map((s) => s.id === b.dataset.id ? { ...s, open: s.open === false } : s);
+    const sid = String(b.dataset.id || '');
+    if (!canControl()) {
+      const cur = sectionsState().find((s) => s.id === sid);
+      M.secOpenLocal.set(sid, cur ? cur.open === false : true);
+      updateJournalTreeOnly();
+      return;
+    }
+    const sections = sectionsState().map((s) => s.id === sid ? { ...s, open: s.open === false } : s);
     if (M.index) M.index.sections = sections;
-    $('mapSide').dataset.sig = '';
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
     fillSide();
     commitIndex({ kind: 'setSections', sections });
     return;
   }
   if (act === 'sec-order') {
+    if (!canControl()) return;
     const list = sectionsState();
-    const i = list.findIndex((s) => s.id === b.dataset.id);
-    const j = i + toInt(b.dataset.dir, 0);
-    if (i < 0 || j < 0 || j >= list.length) return;
+    const targetId = String(b.dataset.id || '');
+    const dir = toInt(b.dataset.dir, 0);
+    const target = list.find((s) => s.id === targetId);
+    if (!target || !dir) return;
+    const pid = target.parentId || '';
+    const siblingIndices = [];
+    list.forEach((s, idx) => { if ((s.parentId || '') === pid) siblingIndices.push(idx); });
+    const pos = siblingIndices.findIndex((idx) => list[idx].id === targetId);
+    const swapPos = pos + dir;
+    if (pos < 0 || swapPos < 0 || swapPos >= siblingIndices.length) return;
     const next = list.slice();
-    const [row] = next.splice(i, 1);
-    next.splice(j, 0, row);
-    commitIndex({ kind: 'setSections', sections: next }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); });
+    const aIdx = siblingIndices[pos];
+    const bIdx = siblingIndices[swapPos];
+    const tmp = next[aIdx];
+    next[aIdx] = next[bIdx];
+    next[bIdx] = tmp;
+    commitIndex({ kind: 'setSections', sections: next }).then(() => { const side = $('mapSide'); if (side) side.dataset.sig = ''; fillSide(); });
     return;
   }
   if (act === 'sec-del') {
-    if (M.resetArm !== 'sec:' + b.dataset.id) { M.resetArm = 'sec:' + b.dataset.id; b.textContent = 'Wirklich löschen?'; return; }
-    const sections = sectionsState().filter((s) => s.id !== b.dataset.id);
-    commitIndex({ kind: 'setSections', sections: sections.length ? sections : [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }] }).then(() => { $('mapSide').dataset.sig = ''; fillSide(); });
+    if (!canControl()) return;
+    const delId = String(b.dataset.id || '');
+    if (M.resetArm !== 'sec:' + delId) { M.resetArm = 'sec:' + delId; b.textContent = '✓?'; b.title = 'Nochmal klicken zum Löschen'; return; }
+    M.resetArm = '';
+    const prev = sectionsState();
+    const victim = prev.find((s) => s.id === delId);
+    if (!victim) return;
+    const fallbackParent = victim.parentId || '';
+    const kept = prev.filter((s) => s.id !== delId).map((s) => (s.parentId === delId ? { ...s, parentId: fallbackParent } : { ...s, members: (s.members || []).slice() }));
+    if (!kept.length) {
+      kept.push({ id: 'sec_std', name: 'Standardordner', parentId: '', open: true, members: (victim.members || []).slice() });
+    } else if ((victim.members || []).length) {
+      const target = kept.find((s) => s.id === fallbackParent) || kept.find((s) => s.id === 'sec_std') || kept[0];
+      const existing = new Set(target.members);
+      for (const m of victim.members) if (!existing.has(m)) { target.members.push(m); existing.add(m); }
+    }
+    commitIndex({ kind: 'setSections', sections: kept }).then(() => { const side = $('mapSide'); if (side) side.dataset.sig = ''; fillSide(); });
     return;
   }
   if (act === 'obj-folder') {
@@ -8898,6 +9292,13 @@ function onChange(e) {
       syncChrome();
     }
   }
+  if (e.target.dataset.map === 'ho-vis-mode') {
+    if (!canControl() || !M.handoutModal?.draft) return;
+    syncHandoutDraftFromDom();
+    M.handoutModal.draft.visMode = e.target.value;
+    fillHandoutDlg({ force: true });
+    return;
+  }
   if (e.target.dataset.map === 'sec-move') {
     moveTokenToSection(e.target.dataset.key, e.target.value);
   }
@@ -8955,6 +9356,32 @@ function moveTokenToSection(key, targetSecId) {
     ...s,
     members: (s.members || []).filter((m) => m !== key).concat(s.id === targetSecId ? [key] : [])
   }));
+  if (M.index) M.index.sections = sections;
+  const side = $('mapSide');
+  if (side) side.dataset.sig = '';
+  fillSide();
+  commitIndex({ kind: 'setSections', sections }).then(() => {
+    const s2 = $('mapSide');
+    if (s2) s2.dataset.sig = '';
+    fillSide();
+  });
+}
+function nestSectionFolder(dragId, targetSecId) {
+  if (!dragId || !canControl() || dragId === targetSecId) return;
+  const base = sectionsState();
+  const byId = new Map(base.map((s) => [s.id, s]));
+  if (!byId.has(dragId)) return;
+  const nextParent = (targetSecId && byId.has(targetSecId)) ? targetSecId : '';
+  let cur = nextParent;
+  while (cur) {
+    if (cur === dragId) return;
+    cur = byId.get(cur)?.parentId || '';
+  }
+  const sections = base.map((s) => {
+    if (s.id === dragId) return { ...s, parentId: nextParent };
+    if (s.id === nextParent) return { ...s, open: true };
+    return s;
+  });
   if (M.index) M.index.sections = sections;
   const side = $('mapSide');
   if (side) side.dataset.sig = '';
@@ -9229,6 +9656,15 @@ function onKey(e) {
       if (side) side.dataset.sig = '';
       fillSide();
     }
+    if (M.handoutModal?.zoomed) {
+      M.handoutModal.zoomed = false;
+      fillHandoutDlg({ force: true });
+      return;
+    }
+    if (M.handoutModal) {
+      M.handoutModal = null;
+      fillHandoutDlg();
+    }
     if (M.chatMenuId) {
       M.chatMenuId = '';
       const side = $('mapSide');
@@ -9258,7 +9694,7 @@ function onKey(e) {
    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && String(e.key).toLowerCase() === 'z') { if (e.target.closest('input,textarea,select,[contenteditable="true"]')) return; e.preventDefault(); flushArrowNav(); flushStyleDraft(); undoLast(); return; }
    if (!mount || !document.body.classList.contains('map-mode') || e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
   if (ARROW_KEYS.has(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    if (M.deckGear || M.markerDlg || M.tokOpt || M.galDlg) return;
+    if (M.deckGear || M.markerDlg || M.tokOpt || M.galDlg || M.handoutModal) return;
     const hits = movableSelectedHits();
     if (!hits.length) return;
     e.preventDefault();
@@ -9635,6 +10071,10 @@ function handleLiveMapOp(msg) {
     applyIncomingMoveOp(msg.op);
     return;
   }
+  if (msg.ephemeral && msg.op?.kind === 'showHandout' && msg.op.show) {
+    applyIncomingShow(msg.op.show);
+    return;
+  }
   if (msg.ephemeral && msg.op?.kind === 'fowStamp') {
     if (canControl() && fowModeNow() === 'dynamic' && msg.op.stamp && Array.isArray(msg.op.stamp.poly) && msg.op.stamp.poly.length >= 3) {
       const curReset = ensureSceneFow().resetSeq;
@@ -9883,6 +10323,11 @@ function bind() {
      }
    }, true);
    mount.addEventListener('input', (e) => {
+     if (e.target?.dataset?.map === 'jrn-search') {
+       M.jrnQuery = String(e.target.value || '');
+       updateJournalTreeOnly();
+       return;
+     }
      if (e.target?.dataset?.map === 'std-color-hex') {
        const raw = String(e.target.value || '').trim().toLowerCase();
        const norm = /^#[0-9a-f]{6}$/.test(raw) ? raw : (/^[0-9a-f]{6}$/.test(raw) ? '#' + raw : '');
@@ -10021,9 +10466,9 @@ function bind() {
       clearDeckMarks();
       return;
     }
-    if ((dk?.kind === 'token' || dk?.kind === 'actor') && canControl()) {
+    if ((dk?.kind === 'token' || dk?.kind === 'actor' || dk?.kind === 'handout' || dk?.kind === 'sec-folder') && canControl()) {
       const sec = e.target.closest('.map-sec[data-sec-drop]');
-      if (sec) {
+      if (sec && (dk.kind !== 'sec-folder' || sec.dataset.secDrop !== dk.id)) {
         e.preventDefault();
         if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
         if (!sec.classList.contains('drop-into')) { clearDeckMarks(); sec.classList.add('drop-into'); }
@@ -10053,15 +10498,15 @@ function bind() {
     box.innerHTML = '<p>Bild ablegen</p><button type="button" data-map="drop-keep">Auflösung behalten</button><button type="button" data-map="drop-grid">Aufs Raster strecken</button><button type="button" data-map="drop-cancel">Abbrechen</button>';
   });
   mount.addEventListener('dragstart', (e) => {
-    if (e.target.closest('input,textarea,select,.map-tok-gear,.map-fld-act,.map-fld-exp,.map-sheet')) { e.preventDefault(); return; }
+    if (e.target.closest('input,textarea,select,.map-tok-gear,.map-fld-act,.map-fld-exp,.map-sheet,.map-jrn-act-btn,.map-jrn-ico-btn,.map-jrn-toggle,.map-jrn-name-btn')) { e.preventDefault(); return; }
     const row = e.target.closest('[data-drag-kind]');
     if (!row || row.getAttribute('draggable') === 'false') { e.preventDefault(); return; }
-    const payload = { id: row.dataset.id, label: row.dataset.label || '', kind: row.dataset.dragKind, imgId: row.dataset.img || '', secKey: row.dataset.secKey || '' };
-    M.deckDrag = ['map-card', 'map-folder', 'gal-folder', 'player', 'players-all', 'token', 'actor', 'gallery'].includes(payload.kind) ? { kind: payload.kind, id: payload.id, secKey: payload.secKey } : null;
+    const payload = { id: row.dataset.id || row.dataset.dragId || '', label: row.dataset.label || '', kind: row.dataset.dragKind, imgId: row.dataset.img || '', secKey: row.dataset.secKey || '' };
+    M.deckDrag = ['map-card', 'map-folder', 'gal-folder', 'player', 'players-all', 'token', 'actor', 'handout', 'sec-folder', 'gallery'].includes(payload.kind) ? { kind: payload.kind, id: payload.id, secKey: payload.secKey } : null;
     e.dataTransfer.setData('application/x-map-token', JSON.stringify(payload));
     try { e.dataTransfer.setData('text/plain', payload.id || payload.label || 'map'); } catch (err) {}
-    e.dataTransfer.effectAllowed = ['map-card', 'map-folder', 'gal-folder'].includes(payload.kind) ? 'move' : 'copyMove';
-    if (['map-card', 'map-folder', 'gal-folder', 'token', 'actor', 'gallery'].includes(payload.kind)) row.classList.add('dragging');
+    e.dataTransfer.effectAllowed = ['map-card', 'map-folder', 'gal-folder', 'handout', 'sec-folder'].includes(payload.kind) ? 'move' : 'copyMove';
+    if (['map-card', 'map-folder', 'gal-folder', 'token', 'actor', 'handout', 'sec-folder', 'gallery'].includes(payload.kind)) row.classList.add('dragging');
   });
   mount.addEventListener('dragend', () => {
     M.deckDrag = null;
@@ -10103,13 +10548,21 @@ function bind() {
     if (secDrop && raw && canControl()) {
       let dropped = null;
       try { dropped = JSON.parse(raw); } catch (err) { dropped = null; }
-      if (dropped && (dropped.kind === 'token' || dropped.kind === 'actor')) {
-        const key = dropped.secKey || `${dropped.kind === 'actor' ? 'actor' : 'char'}:${dropped.id}`;
+      if (dropped && (dropped.kind === 'token' || dropped.kind === 'actor' || dropped.kind === 'handout')) {
+        const key = dropped.secKey || `${dropped.kind === 'actor' ? 'actor' : (dropped.kind === 'handout' ? 'handout' : 'char')}:${dropped.id}`;
         e.preventDefault();
         e.stopPropagation();
         clearDeckMarks();
         M.deckDrag = null;
         moveTokenToSection(key, secDrop.dataset.secDrop);
+        return;
+      }
+      if (dropped && dropped.kind === 'sec-folder' && dropped.id) {
+        e.preventDefault();
+        e.stopPropagation();
+        clearDeckMarks();
+        M.deckDrag = null;
+        nestSectionFolder(dropped.id, secDrop.dataset.secDrop);
         return;
       }
     }
@@ -10183,6 +10636,7 @@ function bind() {
       placeImage(at);
       return;
     }
+    if (data.kind !== 'token' && data.kind !== 'actor') return;
     if (!canControl()) {
       const ok = data.kind === 'actor' ? canUserControlActor(data.id) : canUserControlChar(data.id);
       if (!ok) { toast('Keine Kontrolle über dieses Token.'); return; }
@@ -10230,7 +10684,7 @@ function bind() {
     if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
     const grip = e.target.closest('[data-touch-drag]');
     if (!grip) return;
-    const row = grip.closest('.map-row[data-drag-kind]');
+    const row = grip.closest('.map-row[data-drag-kind], .map-jrn-row[data-drag-kind]');
     if (!row || row.getAttribute('draggable') === 'false') return;
     const kind = row.dataset.dragKind;
     if (kind !== 'token' && kind !== 'actor') return;

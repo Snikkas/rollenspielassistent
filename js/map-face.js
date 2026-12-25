@@ -134,104 +134,276 @@ export function sideMarkup(c) {
     <div class="map-side-main" ${c.open ? '' : 'hidden'}>${tabs}<div id="mapSideBody" class="map-side-body">${body}</div></div>`;
 }
 
-function person(c, item) {
+function escFallback(v) {
+  return String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function normalizeJournalFolders(rawSections) {
+  const src = Array.isArray(rawSections) && rawSections.length
+    ? rawSections
+    : [{ id: 'sec_std', name: 'Standardordner', parentId: '', open: true, members: [] }];
+  const seen = new Set();
+  const out = [];
+  for (const s of src) {
+    const id = String(s?.id || '').trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name: String(s?.name || 'Ordner').trim() || 'Ordner',
+      parentId: String(s?.parentId || '').trim(),
+      open: s?.open !== false,
+      members: Array.isArray(s?.members) ? s.members.map((m) => String(m || '').trim()).filter(Boolean) : []
+    });
+  }
+  const byId = new Map(out.map((s) => [s.id, s]));
+  out.forEach((s) => {
+    if (!s.parentId || !byId.has(s.parentId) || s.parentId === s.id) { s.parentId = ''; return; }
+    const trail = new Set([s.id]);
+    let cur = s.parentId;
+    while (cur && byId.has(cur)) {
+      if (trail.has(cur)) { s.parentId = ''; break; }
+      trail.add(cur);
+      cur = byId.get(cur).parentId;
+    }
+  });
+  return out;
+}
+
+function journalFolderPathOptions(sections, curSecId, esc) {
+  const norm = normalizeJournalFolders(sections);
+  const byId = new Map(norm.map((s) => [s.id, s]));
+  const kids = new Map();
+  norm.forEach((s) => {
+    const p = s.parentId && byId.has(s.parentId) ? s.parentId : '';
+    if (!kids.has(p)) kids.set(p, []);
+    kids.get(p).push(s);
+  });
+  const opts = [];
+  const walk = (parentId, depth, trail) => {
+    for (const f of (kids.get(parentId) || [])) {
+      const prefix = depth > 0 ? '\u00a0'.repeat(Math.min(depth, 5) * 3) + '└ ' : '';
+      const label = trail ? `${trail} / ${f.name}` : f.name;
+      opts.push(`<option value="${esc(f.id)}" ${curSecId === f.id ? 'selected' : ''} title="${esc(label)}">${esc(prefix + f.name)}</option>`);
+      walk(f.id, depth + 1, label);
+    }
+  };
+  walk('', 0, '');
+  return opts.join('');
+}
+
+function journalPersonRow(c, item, depth) {
+  const esc = c.esc || escFallback;
+  const isHandout = item.tokKind === 'handout';
+  const isActor = item.tokKind === 'actor';
+  const fallbackIco = isHandout ? 'fileText' : (item.isEnemy || isActor ? 'npc' : 'user');
   const thumb = item.img
-    ? `<img class="map-avatar" draggable="false" src="${c.esc(item.img)}" alt="">`
-    : `<span class="map-avatar" draggable="false"></span>`;
-  const link = item.href ? `<a class="btn map-sheet" href="${c.esc(item.href)}">Bogen</a>` : '';
-  const gear = item.canOpts
-    ? `<button type="button" class="btn map-tok-gear ${c.activeTokOpt === item.secKey ? 'on' : ''}" data-map="tok-opts" data-tok-kind="${item.tokKind}" data-id="${c.esc(item.id)}" title="${c.gm ? 'Token-Optionen' : 'Tokenbild'}" aria-label="Token-Optionen">${icon('settings', 'w-3.5 h-3.5')}</button>`
-    : '';
-  const canDrag = Boolean(c.gm || item.canControl);
+    ? `<img class="map-jrn-ava" draggable="false" src="${esc(item.img)}" alt="">`
+    : `<span class="map-jrn-ava is-empty" draggable="false" aria-hidden="true">${icon(fallbackIco, 'w-4 h-4')}</span>`;
+  const canDragToMap = !isHandout && Boolean(c.gm || item.canControl);
+  const canDragInTree = Boolean(c.gm || canDragToMap);
+  const dragKind = isHandout ? 'handout' : item.drag;
   const dragKey = item.secKey || '';
-  const dots = c.gm && item.dotsHtml ? `<span class="map-tok-dots">${item.dotsHtml}</span>` : '';
-  const typeTag = c.gm && item.isEnemy ? `<span class="map-tok-type-tag enemy" title="NSC-Bogen">NSC</span>` : (c.gm && item.isActor ? `<span class="map-tok-type-tag npc" title="Freies NSC-Token (ohne Charakterbogen)">Token</span>` : '');
-  return `<article class="map-person" data-sec-item="${c.esc(dragKey)}">
-    <div class="map-row ${canDrag ? '' : 'no-drag'}" draggable="${canDrag ? 'true' : 'false'}" data-drag-kind="${item.drag}" data-id="${c.esc(item.id)}" data-sec-key="${c.esc(dragKey)}" data-label="${c.esc(item.name)}" data-img="${c.esc(item.imgId || '')}" data-can-ctrl="${item.canControl ? '1' : '0'}">
-      ${canDrag ? `<span class="map-drag" data-touch-drag="1" aria-hidden="true" title="Ziehen auf Karte oder in anderen Abschnitt">${icon('grip', 'w-3.5 h-3.5')}</span>` : ''}
+  const dots = c.gm && item.dotsHtml
+    ? `<span class="map-tok-dots">${item.dotsHtml}</span>`
+    : (!c.gm ? `<i class="map-tok-dot vis-all map-jrn-player-dot" title="Für dich freigegeben"></i>` : '');
+  const typeTag = c.gm && item.isEnemy
+    ? `<span class="map-tok-type-tag enemy" title="NSC-Bogen (nur SL sofern nicht freigegeben)">NSC</span>`
+    : (c.gm && isActor
+      ? `<span class="map-tok-type-tag npc" title="Freies NPC-Token ohne Charakterbogen">Token</span>`
+      : (c.gm && isHandout ? `<span class="map-tok-type-tag ho" title="Handout / Notiz">Handout</span>` : ''));
+  const nameHtml = (isHandout || isActor)
+    ? `<button type="button" class="map-jrn-name-btn" data-map="open-bio" data-bio-kind="${esc(item.tokKind)}" data-id="${esc(item.id)}" title="${isHandout ? 'Handout öffnen' : 'NPC-Bio &amp; SL-Notizen öffnen'}">${typeTag}<span class="truncate">${esc(item.name)}</span></button>`
+    : `<span class="map-jrn-name" title="${esc(item.name)}">${typeTag}<span class="truncate">${esc(item.name)}</span></span>`;
+  const link = item.href
+    ? `<a class="btn map-jrn-act-btn ${item.editable ? '' : 'is-view'}" href="${esc(item.href)}" title="${item.editable ? 'Charakterbogen öffnen' : 'Fremden Charakterbogen schreibgeschützt ansehen'}" aria-label="${item.editable ? 'Charakterbogen öffnen' : 'Ansicht (schreibgeschützt)'}">${item.editable ? 'Bogen' : 'Ansicht'}</a>`
+    : '';
+  const gear = item.canOpts
+    ? `<button type="button" class="btn map-tok-gear map-jrn-gear ${c.activeTokOpt === dragKey ? 'on' : ''}" data-map="tok-opts" data-tok-kind="${esc(item.tokKind)}" data-id="${esc(item.id)}" title="${c.gm ? 'Token-Optionen &amp; Sichtbarkeit' : 'Tokenbild'}" aria-label="Token-Optionen">${icon('settings', 'w-3.5 h-3.5')}</button>`
+    : '';
+  return `<article class="map-person map-jrn-item" data-sec-item="${esc(dragKey)}" style="--jrn-depth:${depth}">
+    <div class="map-jrn-row ${canDragToMap ? '' : (canDragInTree ? 'tree-drag-only' : 'no-drag')}" draggable="${canDragInTree ? 'true' : 'false'}" data-drag-kind="${esc(dragKind)}" data-id="${esc(item.id)}" data-sec-key="${esc(dragKey)}" data-label="${esc(item.name)}" data-img="${esc(item.imgId || '')}" data-can-ctrl="${item.canControl ? '1' : '0'}">
+      ${canDragToMap ? `<span class="map-drag map-jrn-grip" data-touch-drag="1" aria-hidden="true" title="Ziehen auf die Karte oder in einen Ordner">${icon('grip', 'w-3 h-3')}</span>` : ''}
       ${thumb}
-      <span class="map-name">${typeTag}${c.esc(item.name)}</span>
-      ${dots}
-      ${gear}
-      ${link}
+      ${nameHtml}
+      <div class="map-jrn-row-right">
+        ${dots}
+        ${gear}
+        ${link}
+      </div>
     </div>
   </article>`;
 }
 
-export function charListMarkup(c) {
-  const sections = c.sections.length ? c.sections : [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }];
+export function buildJournalTree(c) {
+  const sections = normalizeJournalFolders(c?.sections);
+  const byId = new Map(sections.map((s) => [s.id, s]));
   const placed = new Set(sections.flatMap((s) => s.members || []));
   const loose = [];
-  c.chars.forEach((ch) => { if (!placed.has('char:' + ch.id)) loose.push('char:' + ch.id); });
-  const actors = c.actors || [];
-  actors.forEach((a) => { if (!placed.has('actor:' + a.id)) loose.push('actor:' + a.id); });
-  const std = sections.find((s) => s.id === 'sec_std') || sections[0];
-  const blocks = sections
-    .map((s, i) => sectionBlock(c, s, i, sections.length, s.id === std.id ? [...(s.members || []), ...loose.filter((k) => !(s.members || []).includes(k))] : s.members))
+  (c?.chars || []).forEach((ch) => { if (ch?.id && !placed.has('char:' + ch.id)) loose.push('char:' + ch.id); });
+  (c?.actors || []).forEach((a) => { if (a?.id && !placed.has('actor:' + a.id)) loose.push('actor:' + a.id); });
+  (c?.handouts || []).forEach((h) => { if (h?.id && !placed.has('handout:' + h.id)) loose.push('handout:' + h.id); });
+  const std = sections.find((s) => s.id === 'sec_std') || sections.find((s) => !s.parentId) || sections[0];
+  const rawMembersMap = new Map();
+  sections.forEach((s) => {
+    const base = s.members || [];
+    rawMembersMap.set(s.id, s.id === std.id ? [...base, ...loose.filter((k) => !base.includes(k))] : base.slice());
+  });
+  const childrenByParent = new Map();
+  sections.forEach((s) => {
+    const pid = s.parentId && byId.has(s.parentId) ? s.parentId : '';
+    if (!childrenByParent.has(pid)) childrenByParent.set(pid, []);
+    childrenByParent.get(pid).push(s);
+  });
+  const q = String(c?.query || '').trim().toLowerCase();
+  const isItemPlayerVisible = (item) => {
+    if (!item) return false;
+    if (c?.gm) {
+      if (item.perm?.visMode) return item.perm.visMode !== 'none';
+      return false;
+    }
+    return true;
+  };
+  const buildNode = (sec, depth, ancestorMatched) => {
+    const selfMatch = !q || ancestorMatched || sec.name.toLowerCase().includes(q);
+    const allItems = (rawMembersMap.get(sec.id) || []).map((key) => lookup(c, key)).filter(Boolean);
+    const matchedItems = q
+      ? allItems.filter((it) => selfMatch || String(it.name || '').toLowerCase().includes(q))
+      : allItems;
+    const childNodes = (childrenByParent.get(sec.id) || [])
+      .map((child) => buildNode(child, depth + 1, selfMatch))
+      .filter(Boolean);
+    const totalAllItems = allItems.length + childNodes.reduce((acc, ch) => acc + ch.totalAllItems, 0);
+    const totalVisibleItems = matchedItems.length + childNodes.reduce((acc, ch) => acc + ch.totalVisibleItems, 0);
+    const playerVisibleCount = allItems.filter(isItemPlayerVisible).length + childNodes.reduce((acc, ch) => acc + ch.playerVisibleCount, 0);
+    // STRIKTE Ordner-Sichtbarkeitsregel: Spieler sehen Ordner NUR wenn direkt oder in einem Unterordner >=1 sichtbarer Eintrag liegt
+    if (!c?.gm && totalVisibleItems === 0) return null;
+    if (q && totalVisibleItems === 0 && !sec.name.toLowerCase().includes(q)) return null;
+    const forceOpen = Boolean(q && childNodes.some((ch) => ch.totalVisibleItems > 0 || ch.selfMatch));
+    return {
+      ...sec,
+      depth,
+      selfMatch: Boolean(q && sec.name.toLowerCase().includes(q)),
+      open: forceOpen ? true : sec.open,
+      items: matchedItems,
+      children: childNodes,
+      totalAllItems,
+      totalVisibleItems,
+      playerVisibleCount
+    };
+  };
+  const roots = (childrenByParent.get('') || [])
+    .map((sec) => buildNode(sec, 0, false))
     .filter(Boolean);
+  const flat = [];
+  const collectFlat = (nodes) => {
+    for (const n of nodes) {
+      flat.push(n);
+      collectFlat(n.children);
+    }
+  };
+  collectFlat(roots);
+  return {
+    roots,
+    flat,
+    totalItems: roots.reduce((acc, r) => acc + r.totalVisibleItems, 0),
+    hasLoose: loose.length > 0
+  };
+}
+
+function renderJournalNode(c, node, siblingsCount, siblingIndex) {
+  const esc = c.esc || escFallback;
+  const editing = Boolean(c.gm && c.secEdit === node.id);
+  const open = node.open !== false;
+  const titleHtml = editing
+    ? `<input class="inp map-jrn-rename-inp" data-map="sec-name" data-id="${esc(node.id)}" value="${esc(node.name)}" maxlength="40" aria-label="Ordnername"><button type="button" class="btn map-sec-pen" data-map="sec-save" data-id="${esc(node.id)}" aria-label="Namen speichern" title="Speichern">${checkIcon()}</button>`
+    : `<strong class="map-jrn-fld-name" title="${esc(node.name)}">${esc(node.name)}</strong><span class="map-jrn-cnt" title="Einträge in diesem Ordner">${node.totalVisibleItems}</span>${c.gm && node.playerVisibleCount === 0 ? `<span class="map-gm-tag" title="Für Spieler unsichtbar – enthält keine freigegebenen Einträge">Nur SL</span>` : ''}`;
+  const tools = c.gm && !editing ? `<div class="map-jrn-fld-tools">
+      <button type="button" class="btn map-jrn-ico-btn" data-map="sec-add-sub" data-id="${esc(node.id)}" title="Unterordner in „${esc(node.name)}“ erstellen" aria-label="Unterordner erstellen">${icon('folderPlus', 'w-3 h-3')}</button>
+      <button type="button" class="btn map-jrn-ico-btn" data-map="sec-edit" data-id="${esc(node.id)}" title="Ordner umbenennen" aria-label="Ordner umbenennen">${penIcon()}</button>
+      <button type="button" class="btn map-jrn-ico-btn" data-map="sec-order" data-id="${esc(node.id)}" data-dir="-1" ${siblingIndex ? '' : 'disabled'} title="Nach oben" aria-label="Nach oben">${icon('arrowUp', 'w-3 h-3')}</button>
+      <button type="button" class="btn map-jrn-ico-btn" data-map="sec-order" data-id="${esc(node.id)}" data-dir="1" ${siblingIndex < siblingsCount - 1 ? '' : 'disabled'} title="Nach unten" aria-label="Nach unten">${icon('arrowDown', 'w-3 h-3')}</button>
+      <button type="button" class="btn map-jrn-ico-btn is-danger" data-map="sec-del" data-id="${esc(node.id)}" title="Ordner löschen (Inhalte bleiben erhalten)" aria-label="Ordner löschen">${icon('trash', 'w-3 h-3')}</button>
+    </div>` : '';
+  const bodyItems = node.items.map((it) => journalPersonRow(c, it, node.depth + 1)).join('');
+  const bodyKids = node.children.map((ch, idx) => renderJournalNode(c, ch, node.children.length, idx)).join('');
+  const emptyHint = (!bodyItems && !bodyKids && c.gm) ? `<p class="map-note map-jrn-empty" style="--jrn-depth:${node.depth + 1}">Leer – Einträge oder Ordner hierher ziehen.</p>` : '';
+  return `<section class="map-sec map-jrn-fld" data-sec-drop="${esc(node.id)}" style="--jrn-depth:${node.depth}">
+    <div class="map-jrn-fld-row" ${c.gm && !editing ? `draggable="true" data-drag-kind="sec-folder" data-drag-id="${esc(node.id)}" data-id="${esc(node.id)}"` : ''}>
+      <button type="button" class="map-jrn-toggle" data-map="sec-toggle" data-id="${esc(node.id)}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${open ? 'Ordner zuklappen' : 'Ordner aufklappen'}" title="${open ? 'Zuklappen' : 'Aufklappen'}">${icon(open ? 'minus' : 'plus', 'w-3 h-3')}</button>
+      ${titleHtml}
+      ${tools}
+    </div>
+    <div class="map-jrn-children" ${open ? '' : 'hidden'}>${bodyItems}${bodyKids}${emptyHint}</div>
+  </section>`;
+}
+
+export function journalTreeMarkup(c) {
+  const tree = buildJournalTree(c);
+  if (!tree.roots.length) {
+    if (String(c?.query || '').trim()) {
+      return `<p class="map-note map-jrn-no-res">Keine Treffer für „${(c.esc || escFallback)(c.query)}“.</p>`;
+    }
+    return c?.gm
+      ? `<p class="map-note map-jrn-no-res">Noch keine Ordner oder Einträge vorhanden.</p>`
+      : `<p class="map-note map-jrn-no-res">Derzeit sind keine Charaktere, Tokens oder Handouts für dich freigegeben.</p>`;
+  }
+  return tree.roots.map((n, i) => renderJournalNode(c, n, tree.roots.length, i)).join('');
+}
+
+export function charListMarkup(c) {
+  const esc = c.esc || escFallback;
+  const q = String(c.query || '');
   const legend = c.gm
-    ? `<div class="map-tok-legend" title="Legende der farbigen Punkte neben jedem Token">
+    ? `<div class="map-tok-legend" title="Legende der farbigen Punkte neben jedem Eintrag">
         <span><i class="map-tok-dot vis-all"></i>Alle Spieler</span>
         <span><i class="map-tok-dot vis-some"></i>Ausgewählte</span>
         <span><i class="map-tok-dot ctrl-on"></i>Kontrolle</span>
         <span><i class="map-tok-dot vis-none"></i>Nur SL</span>
       </div>`
     : '';
-  const add = c.gm ? `<button type="button" class="btn" data-map="sec-add">${icon('folderPlus', 'w-3.5 h-3.5')}Abschnitt erstellen</button><button type="button" class="btn" data-map="actor-add">${icon('plus', 'w-3.5 h-3.5')}Token erstellen (NPC)</button>` : '';
-  const emptyPlayer = (!c.gm && !blocks.length) ? `<p class="map-note">Derzeit sind keine freigegebenen Tokens in den Abschnitten vorhanden.</p>` : '';
-  return `${legend}${blocks.join('')}${emptyPlayer}${add}`;
+  const search = `<div class="map-jrn-search">
+    <span class="map-jrn-search-ico" aria-hidden="true">${icon('search', 'w-3.5 h-3.5')}</span>
+    <input type="search" class="inp map-jrn-search-inp" data-map="jrn-search" value="${esc(q)}" placeholder="Nach Name oder Ordner suchen..." aria-label="Journal durchsuchen">
+    ${q ? `<button type="button" class="map-jrn-search-clr" data-map="jrn-search-clear" aria-label="Suche leeren" title="Suche leeren">${icon('close', 'w-3 h-3')}</button>` : ''}
+  </div>`;
+  const acts = `<div class="map-jrn-acts">
+    <button type="button" class="btn map-jrn-cnotes-btn" data-map="open-cnotes" title="Kampagnennotizen als Fenster öffnen">${icon('bookOpen', 'w-3.5 h-3.5')}<span>Kampagnennotizen</span></button>
+    ${c.gm ? `<button type="button" class="btn btn-pri" data-map="actor-add" title="Freies NPC-Token ohne Charakterbogen anlegen">${icon('plus', 'w-3.5 h-3.5')}<span>Token</span></button>
+    <button type="button" class="btn" data-map="handout-add" title="Neues Handout mit Text, Bild &amp; SL-Notizen erstellen">${icon('fileText', 'w-3.5 h-3.5')}<span>Handout</span></button>
+    <button type="button" class="btn" data-map="sec-add" title="Neuen Ordner auf oberster Ebene anlegen">${icon('folderPlus', 'w-3.5 h-3.5')}<span>Ordner</span></button>` : ''}
+  </div>`;
+  return `<div class="map-jrn">${search}${acts}${legend}<div id="mapJrnTree" class="map-jrn-tree">${journalTreeMarkup(c)}</div></div>`;
 }
 
 function penIcon() {
-  return icon('edit', 'w-3.5 h-3.5');
+  return icon('edit', 'w-3 h-3');
 }
 function checkIcon() {
-  return icon('check', 'w-3.5 h-3.5');
+  return icon('check', 'w-3 h-3');
 }
 function mapIcon() {
   return `<span class="map-map-icon" aria-hidden="true">${icon('map', 'w-7 h-7')}</span>`;
 }
-function sectionBlock(c, s, i, n, members) {
-  const items = (members || []).map((key) => lookup(c, key)).filter(Boolean);
-  // Spieler sehen keine Abschnitte ohne mindestens ein für sie freigegebenes Token
-  if (!c.gm && !items.length) return '';
-  const body = items.map((item) => person(c, item)).join('');
-  const editing = Boolean(c.gm && c.secEdit === s.id);
-  const title = editing
-    ? `<input class="inp" data-map="sec-name" data-id="${c.esc(s.id)}" value="${c.esc(s.name || 'Standardordner')}" maxlength="40" aria-label="Abschnittsname"><button type="button" class="btn map-sec-pen" data-map="sec-save" data-id="${c.esc(s.id)}" aria-label="Namen speichern">${checkIcon()}</button>`
-    : `<strong>${c.esc(s.name || 'Standardordner')}</strong>${c.gm ? `<button type="button" class="btn map-sec-pen" data-map="sec-edit" data-id="${c.esc(s.id)}" aria-label="Abschnitt umbenennen">${penIcon()}</button>` : ''}`;
-  const tools = c.gm ? `<div class="map-sec-tools">
-      <button type="button" class="btn" data-map="sec-order" data-id="${c.esc(s.id)}" data-dir="-1" ${i ? '' : 'disabled'} aria-label="Nach oben">${icon('arrowUp', 'w-3.5 h-3.5')}</button>
-      <button type="button" class="btn" data-map="sec-order" data-id="${c.esc(s.id)}" data-dir="1" ${i < n - 1 ? '' : 'disabled'} aria-label="Nach unten">${icon('arrowDown', 'w-3.5 h-3.5')}</button>
-      <button type="button" class="btn" data-map="sec-del" data-id="${c.esc(s.id)}">${icon('trash', 'w-3.5 h-3.5')}Löschen</button>
-    </div>` : '';
-  return `<section class="map-sec" data-sec-drop="${c.esc(s.id)}">
-    <div class="map-sec-title">
-      <button type="button" class="btn" data-map="sec-toggle" data-id="${c.esc(s.id)}" aria-label="${s.open === false ? 'Aufklappen' : 'Zuklappen'}">${icon(s.open === false ? 'chevronRight' : 'chevronDown', 'w-3.5 h-3.5')}</button>
-      ${title}
-    </div>
-    ${tools}
-    <div ${s.open === false ? 'hidden' : ''}>${body || '<p class="map-note">Leer.</p>'}</div>
-  </section>`;
-}
 
 function buildPermDots(c, perm, ownerName) {
+  const esc = c.esc || escFallback;
   const dots = [];
   if (perm.visMode === 'all') {
-    dots.push(`<i class="map-tok-dot vis-all" title="Sichtbar in Abschnitten: Alle Spieler"></i>`);
-  } else if (perm.visMode === 'users' && perm.visUsers.length) {
+    dots.push(`<i class="map-tok-dot vis-all" title="Sichtbar im Journal: Alle Spieler"></i>`);
+  } else if (perm.visMode === 'users' && (perm.visUsers || []).length) {
     const names = perm.visUsers.map((u) => (c.players || []).find((p) => p.toLowerCase() === u) || u).join(', ');
-    dots.push(`<i class="map-tok-dot vis-some" title="Sichtbar in Abschnitten für: ${c.esc(names)}"></i>`);
+    dots.push(`<i class="map-tok-dot vis-some" title="Sichtbar im Journal für: ${esc(names)}"></i>`);
   } else {
-    dots.push(`<i class="map-tok-dot vis-none" title="In Abschnitten nur für Spielleitung sichtbar (auf der Karte dennoch sichtbar, sobald platziert)"></i>`);
+    dots.push(`<i class="map-tok-dot vis-none" title="Im Journal nur für Spielleitung sichtbar"></i>`);
   }
   if (perm.ctrlMode === 'all') {
     dots.push(`<i class="map-tok-dot ctrl-on" title="Kontrolle auf Spielbereich: Alle Spieler"></i>`);
-  } else if (perm.ctrlMode === 'users' && perm.ctrlUsers.length) {
+  } else if (perm.ctrlMode === 'users' && (perm.ctrlUsers || []).length) {
     const names = perm.ctrlUsers.map((u) => (c.players || []).find((p) => p.toLowerCase() === u) || u).join(', ');
-    dots.push(`<i class="map-tok-dot ctrl-on" title="Kontrolle auf Spielbereich für: ${c.esc(names)}"></i>`);
+    dots.push(`<i class="map-tok-dot ctrl-on" title="Kontrolle auf Spielbereich für: ${esc(names)}"></i>`);
   } else if (perm.ctrlMode === 'default' && ownerName) {
-    dots.push(`<i class="map-tok-dot ctrl-own" title="Kontrolle auf Spielbereich: ${c.esc(ownerName)} (Besitzer)"></i>`);
+    dots.push(`<i class="map-tok-dot ctrl-own" title="Kontrolle auf Spielbereich: ${esc(ownerName)} (Besitzer)"></i>`);
   }
   return dots.join('');
 }
@@ -248,7 +420,7 @@ export function buildPermEditorHtml(c, kind, id, perm, ownerName) {
     : '';
   const defCtrlLbl = ownerName ? `Standard (${ownerName})` : 'Standard (nur SL)';
   return `<div class="map-perm-box" data-perm-box="${kind}:${c.esc(id)}">
-    <label class="map-note"><span class="inline-flex items-center gap-1">${icon('eye', 'w-3.5 h-3.5')}Sichtbar (Abschnitte)</span>
+    <label class="map-note"><span class="inline-flex items-center gap-1">${icon('eye', 'w-3.5 h-3.5')}Sichtbar (Journal &amp; Ordner)</span>
       <select class="inp" data-map="tok-vis-mode" data-tok-kind="${kind}" data-id="${c.esc(id)}">
         <option value="none" ${perm.visMode === 'none' ? 'selected' : ''}>Nur Spielleitung</option>
         <option value="all" ${perm.visMode === 'all' ? 'selected' : ''}>Alle Spieler</option>
@@ -270,10 +442,10 @@ export function buildPermEditorHtml(c, kind, id, perm, ownerName) {
 
 export function tokenOptionsMarkup(c) {
   const esc = c.esc;
-  const sections = c.sections?.length ? c.sections : [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }];
+  const sections = normalizeJournalFolders(c.sections);
   const secKey = `${c.kind}:${c.id}`;
   const curSec = memberOf({ sections }, secKey);
-  const secOpts = sections.map((s) => `<option value="${esc(s.id)}" ${curSec === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  const secOpts = journalFolderPathOptions(sections, curSec, esc);
   const face = c.img
     ? `<img class="map-tok-dlg-ava" src="${esc(c.img)}" alt="">`
     : `<span class="map-tok-dlg-ava empty">${esc(String(c.name || '?').slice(0, 2).toUpperCase())}</span>`;
@@ -286,10 +458,11 @@ export function tokenOptionsMarkup(c) {
         <label class="map-note">Tokenname
           <input class="inp" data-map="actor-name" data-id="${esc(c.id)}" value="${esc(c.name || '')}" maxlength="40" placeholder="Tokenname...">
         </label>
+        <button type="button" class="btn" data-map="open-bio" data-bio-kind="actor" data-id="${esc(c.id)}">${icon('fileText', 'w-3.5 h-3.5')}Bio &amp; SL-Notizen öffnen</button>
       </section>`
     : (c.href ? `<section class="map-tok-sec">
         <h3>Charakter</h3>
-        <a class="btn" href="${esc(c.href)}">${icon('externalLink', 'w-3.5 h-3.5')}Charakterbogen öffnen</a>
+        <a class="btn" href="${esc(c.href)}">${icon(c.editable === false ? 'eye' : 'externalLink', 'w-3.5 h-3.5')}${c.editable === false ? 'Charakterbogen ansehen (schreibgeschützt)' : 'Charakterbogen öffnen'}</a>
       </section>` : '');
   const imgSec = c.kind === 'actor'
     ? `<section class="map-tok-sec">
@@ -314,7 +487,7 @@ export function tokenOptionsMarkup(c) {
   const gmSecs = c.gm
     ? `<section class="map-tok-sec">
         <h3>Organisation</h3>
-        <label class="map-note">Abschnitt
+        <label class="map-note">Ordner
           <select class="inp" data-map="sec-move" data-key="${esc(secKey)}">${secOpts}</select>
         </label>
         ${c.kind === 'char' ? `<label class="map-check"><input type="checkbox" data-map="tok-default-unlinked" data-id="${esc(c.id)}" ${c.defaultUnlinked ? 'checked' : ''}>Neue Tokens unverknüpft platzieren (eigenständige LP/mLP/AP/mAP je Kopie)</label>` : ''}
@@ -351,36 +524,187 @@ export function tokenOptionsMarkup(c) {
     </div>`;
 }
 
+function escapeNl2br(text, esc) {
+  const clean = String(text || '').trim();
+  if (!clean) return '';
+  return esc(clean).replace(/\r?\n/g, '<br>');
+}
+
+export function handoutModalMarkup(c) {
+  const esc = c.esc || escFallback;
+  const gm = Boolean(c.gm);
+  const isActor = c.kind === 'actor';
+  const item = c.item || {};
+  const draft = c.draft || {};
+  const editMode = Boolean(gm && c.editMode);
+  const title = editMode ? (draft.title ?? (isActor ? item.name : item.title) ?? '') : ((isActor ? item.name : item.title) || (isActor ? 'NPC-Token' : 'Handout'));
+  const img = c.img || '';
+  const zoomed = Boolean(c.zoomed && img);
+  const bio = String((editMode ? draft.bio : item.bio) || '');
+  const gmNotes = gm ? String((editMode ? draft.gmNotes : item.gmNotes) || '') : '';
+  const visMode = ['none', 'all', 'users'].includes(draft.visMode) ? draft.visMode : (['none', 'all', 'users'].includes(item.visMode) ? item.visMode : 'none');
+  const visUsers = new Set((Array.isArray(draft.visUsers) ? draft.visUsers : (Array.isArray(item.visUsers) ? item.visUsers : [])).map((u) => String(u).toLowerCase()));
+  const players = Array.isArray(c.players) ? c.players : [];
+  const sections = normalizeJournalFolders(c.sections);
+  const curSecId = c.curSecId || memberOf({ sections }, `${isActor ? 'actor' : 'handout'}:${item.id || ''}`);
+  const headIco = isActor ? 'npc' : 'fileText';
+
+  const headActions = gm && !editMode
+    ? `<button type="button" class="btn btn-pri map-ho-head-btn" data-map="ho-show" title="Dieses Fenster jetzt bei allen berechtigten Spielern einblenden (setzt Sichtbarkeit ggf. auf Alle)">${icon('eye', 'w-3.5 h-3.5')}<span>Spielern zeigen</span></button>
+       <button type="button" class="btn map-ho-head-btn" data-map="ho-edit" title="Titel, Bild, Bio, Sichtbarkeit &amp; SL-Notizen bearbeiten">${icon('edit', 'w-3.5 h-3.5')}<span>Bearbeiten</span></button>`
+    : '';
+
+  let bodyHtml = '';
+  let footHtml = '';
+
+  if (editMode) {
+    const secOpts = journalFolderPathOptions(sections, curSecId, esc);
+    const visChecks = visMode === 'users'
+      ? `<div class="map-perm-users">${players.length ? players.map((u) => `<label class="map-check"><input type="checkbox" class="map-ho-vis-user" value="${esc(u.toLowerCase())}" ${visUsers.has(u.toLowerCase()) ? 'checked' : ''}>${esc(u)}</label>`).join('') : '<span class="map-note">Keine Spieler in der Kampagne.</span>'}</div>`
+      : '';
+    bodyHtml = `<div class="map-ho-edit-grid">
+      <label class="map-note">Titel
+        <input id="mapHoTitle" class="inp" type="text" maxlength="64" value="${esc(title)}" placeholder="${isActor ? 'Tokenname...' : 'Handout-Titel...'}">
+      </label>
+      <label class="map-note">Ordner
+        <select id="mapHoFolder" class="inp">${secOpts}</select>
+      </label>
+      <label class="map-note">Sichtbar für Spieler
+        <select id="mapHoVisMode" class="inp" data-map="ho-vis-mode">
+          <option value="none" ${visMode === 'none' ? 'selected' : ''}>Nur Spielleitung</option>
+          <option value="all" ${visMode === 'all' ? 'selected' : ''}>Alle Spieler</option>
+          <option value="users" ${visMode === 'users' ? 'selected' : ''}>Ausgewählte Spieler</option>
+        </select>
+      </label>
+      ${visChecks}
+      <div class="map-ho-img-editor">
+        ${img ? `<img class="map-ho-thumb" src="${esc(img)}" alt="">` : `<span class="map-ho-thumb is-empty" aria-hidden="true">${icon('image', 'w-6 h-6')}</span>`}
+        <div class="map-ho-img-acts">
+          <button type="button" class="btn" data-map="ho-img-upload">${icon('upload', 'w-3.5 h-3.5')}<span>Bild wählen</span></button>
+          ${img ? `<button type="button" class="btn btn-reset" data-map="ho-img-clear">${icon('trash', 'w-3.5 h-3.5')}<span>Entfernen</span></button>` : ''}
+        </div>
+      </div>
+      <label class="map-note">Bio &amp; Info (sichtbar für berechtigte Spieler)
+        <textarea id="mapHoBio" class="inp map-ho-ta" rows="5" maxlength="${isActor ? 4000 : 8000}" placeholder="Beschreibung, Hintergrund oder Notiz zum Teilen...">${esc(bio)}</textarea>
+      </label>
+      <div class="map-gm-box" title="Nur für Spielleitung &amp; Admin sichtbar – wird niemals an Spieler übertragen">
+        <div class="map-gm-box-head">
+          <span>SL-Notizen</span>
+          <span class="map-gm-tag">Nur SL</span>
+        </div>
+        <textarea id="mapHoGmNotes" class="inp map-ho-ta" rows="4" maxlength="${isActor ? 4000 : 8000}" placeholder="Geheime Spielleiter-Notizen (nur für SL &amp; Admin)...">${esc(gmNotes)}</textarea>
+      </div>
+    </div>`;
+    footHtml = `${!isActor ? `<button type="button" class="btn btn-reset map-ho-del-btn" data-map="ho-del">${icon('trash', 'w-3.5 h-3.5')}<span>${c.delArmed ? 'Wirklich löschen?' : 'Löschen'}</span></button>` : ''}
+      <span class="map-ho-foot-spacer"></span>
+      <button type="button" class="btn" data-map="ho-edit-cancel">Abbrechen</button>
+      <button type="button" class="btn btn-pri" data-map="ho-save">${icon('save', 'w-3.5 h-3.5')}<span>Speichern</span></button>`;
+  } else {
+    const picBlock = img
+      ? `<div class="map-ho-pic-wrap">
+          <img class="map-ho-pic" src="${esc(img)}" alt="${esc(title)}">
+          <button type="button" class="btn map-ho-zoom-btn" data-map="ho-zoom" aria-label="${zoomed ? 'Verkleinern' : 'Vergrößern'}" title="${zoomed ? 'Großansicht schließen' : 'Bild vergrößern'}">${icon(zoomed ? 'minimize' : 'maximize', 'w-3.5 h-3.5')}</button>
+        </div>`
+      : '';
+    const gmBlock = gm
+      ? `<hr class="map-ho-sep">
+         <div class="map-gm-box" title="Nur für Spielleitung &amp; Admin sichtbar – wird nicht an Spieler gesendet">
+           <div class="map-gm-box-head">
+             <span>SL-Notizen (nur für Spielleitung)</span>
+             <span class="map-gm-tag">Nur SL</span>
+           </div>
+           <div class="map-ho-text">${gmNotes.trim() ? escapeNl2br(gmNotes, esc) : '<span class="map-note">Noch keine SL-Notizen hinterlegt.</span>'}</div>
+         </div>`
+      : '';
+    const lightbox = zoomed
+      ? `<div class="map-ho-lightbox" data-map="ho-zoom" role="button" tabindex="0" aria-label="Großansicht schließen">
+          <img src="${esc(img)}" alt="${esc(title)}">
+          <button type="button" class="btn map-ho-lb-close" data-map="ho-zoom" aria-label="Schließen">${icon('close', 'w-4 h-4')}</button>
+        </div>`
+      : '';
+    bodyHtml = `<div class="map-ho-tabs" role="tablist">
+        <span class="map-ho-tab on" role="tab" aria-selected="true">Bio &amp; Info</span>
+        ${gm && isActor ? `<button type="button" class="btn map-ho-tab-btn" data-map="tok-opts" data-tok-kind="actor" data-id="${esc(item.id)}" title="Tokenbild, Ordner &amp; Sichtbarkeit">${icon('settings', 'w-3.5 h-3.5')}<span>Token-Optionen</span></button>` : ''}
+      </div>
+      <div class="map-ho-view">
+        ${picBlock}
+        <div class="map-ho-text">${bio.trim() ? escapeNl2br(bio, esc) : '<span class="map-note">Noch keine Beschreibung eingetragen.</span>'}</div>
+        ${gmBlock}
+      </div>${lightbox}`;
+    footHtml = `<button type="button" class="btn btn-pri" data-map="ho-close">Schließen</button>`;
+  }
+
+  return `<div class="map-tok-dlg-head map-ho-head">
+      <div class="map-tok-dlg-title">
+        <span class="map-ho-head-ico" aria-hidden="true">${icon(headIco, 'w-4 h-4')}</span>
+        <div class="min-w-0">
+          <h2 id="mapHoDlgTitle">${esc(title || (isActor ? 'NPC-Token' : 'Handout'))}</h2>
+          <p class="map-note">${isActor ? 'Freies NPC-Token' : 'Handout / Notiz'}${gm && item.visMode === 'none' ? ' · Nur SL' : ''}</p>
+        </div>
+      </div>
+      <div class="map-ho-head-acts">
+        ${headActions}
+        <button type="button" class="btn map-marker-x" data-map="ho-close" aria-label="Schließen" title="Schließen (Esc)">${icon('close', 'w-4 h-4')}</button>
+      </div>
+    </div>
+    <div class="map-tok-dlg-body map-ho-body">${bodyHtml}</div>
+    <div class="map-tok-dlg-foot map-ho-foot">${footHtml}</div>`;
+}
+
 function lookup(c, key) {
   const [kind, id] = String(key).split(':');
   if (kind === 'char') {
-    const ch = c.chars.find((x) => x.id === id);
+    const ch = (c.chars || []).find((x) => x.id === id);
     if (!ch) return null;
     const isEnemy = Boolean(c.isEnemy && c.isEnemy(ch.id));
-    const mine = c.gm || c.own(ch.id);
-    const canCtrl = c.gm || Boolean(c.canCtrlChar && c.canCtrlChar(ch.id));
+    const mine = Boolean(c.gm || (c.own && c.own(ch.id)));
+    const editable = Boolean(c.gm || (c.canEditChar && c.canEditChar(ch.id)));
+    const canCtrl = Boolean(c.gm || (c.canCtrlChar && c.canCtrlChar(ch.id)));
     const perm = c.gm && c.getPerm ? c.getPerm('char', ch.id) : { visMode: 'all', visUsers: [], ctrlMode: 'default', ctrlUsers: [] };
     const ownerName = c.ownerOf ? c.ownerOf(ch.id) : '';
-    const imgId = c.charImage(ch.id);
+    const imgId = c.charImage ? c.charImage(ch.id) : '';
     const showHref = !isEnemy || c.gm;
     return {
       id: ch.id,
       tokKind: 'char',
       secKey: 'char:' + ch.id,
       name: ch.name || 'Charakter',
-      img: imgId ? c.image(imgId) : c.portrait(ch.id),
+      img: imgId && c.image ? c.image(imgId) : (c.portrait ? c.portrait(ch.id) : ''),
       imgId,
       drag: 'token',
-      href: showHref ? `?char=${encodeURIComponent(ch.id)}` : '',
+      href: showHref ? `?char=${encodeURIComponent(ch.id)}${editable ? '' : '&view=1'}` : '',
+      editable,
       canControl: canCtrl,
       canOpts: Boolean(mine),
       isEnemy,
+      perm,
       dotsHtml: c.gm ? buildPermDots(c, perm, isEnemy ? '' : ownerName) : ''
+    };
+  }
+  if (kind === 'handout') {
+    const h = (c.handouts || []).find((x) => x.id === id);
+    if (!h) return null;
+    const perm = c.gm
+      ? { visMode: ['none', 'all', 'users'].includes(h.visMode) ? h.visMode : (h.show ? 'all' : 'none'), visUsers: Array.isArray(h.visUsers) ? h.visUsers : [], ctrlMode: 'none', ctrlUsers: [] }
+      : { visMode: 'all', visUsers: [], ctrlMode: 'none', ctrlUsers: [] };
+    return {
+      id: h.id,
+      tokKind: 'handout',
+      secKey: 'handout:' + h.id,
+      name: h.title || 'Handout',
+      img: h.imgId && c.image ? c.image(h.imgId) : '',
+      imgId: h.imgId || '',
+      drag: 'handout',
+      canControl: false,
+      canOpts: false,
+      isHandout: true,
+      perm,
+      dotsHtml: c.gm ? buildPermDots(c, perm, '') : ''
     };
   }
   const a = (c.actors || []).find((x) => x.id === id);
   if (!a) return null;
-  const canCtrl = c.gm || Boolean(a.canControl || (c.canCtrlActor && c.canCtrlActor(a.id)));
+  const canCtrl = Boolean(c.gm || a.canControl || (c.canCtrlActor && c.canCtrlActor(a.id)));
   const perm = c.gm && c.getPerm ? c.getPerm('actor', a.id) : { visMode: a.show ? 'all' : 'none', visUsers: [], ctrlMode: 'default', ctrlUsers: [] };
   return {
     id: a.id,
@@ -393,6 +717,7 @@ function lookup(c, key) {
     canControl: canCtrl,
     canOpts: Boolean(c.gm),
     isActor: true,
+    perm,
     dotsHtml: c.gm ? buildPermDots(c, perm, '') : ''
   };
 }

@@ -206,7 +206,7 @@ export function renderCampNotes(){
     const shared=getCampaignSharedPages(campId);
     const openTabBtn=UI.inLobby
       ?`<button type="button" data-action="set-lobby-tab" data-tab="notes" class="btn btn-pri py-1.5 px-3 text-xs w-full justify-center">${icon('bookOpen','w-3.5 h-3.5')}<span>Im Kampagnen-Tab öffnen</span></button>`
-      :`<a href="?lobby=1&amp;pubnotes=1" data-action="open-lobby" class="btn btn-pri py-1.5 px-3 text-xs w-full justify-center">${icon('bookOpen','w-3.5 h-3.5')}<span>Im Kampagnen-Tab öffnen</span></a>`;
+      :`<a href="?lobby=1&amp;pubnotes=1${campId&&campId!=='default'?`&amp;camp=${encodeURIComponent(campId)}`:''}" data-action="open-lobby" class="btn btn-pri py-1.5 px-3 text-xs w-full justify-center">${icon('bookOpen','w-3.5 h-3.5')}<span>Im Kampagnen-Tab öffnen</span></a>`;
     const pagesHtml=shared.length
       ?shared.map(pg=>{
           const cleanTitle=String(pg.title||'Gemeinsame Notizen').replace(/^(?:📖|🌐|🔒)\s*/,'');
