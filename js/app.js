@@ -6776,7 +6776,7 @@ document.addEventListener('click',async e=>{
     }
     case 'toggle-dark': {
       const inLobView=Boolean(UI.inLobby||UI.inHome);
-      const isLobbyScope=inLobView||S.appearance.editScope==='lobby';
+      const isLobbyScope=inLobView||(UI.modal==='settings'&&S.appearance.editScope==='lobby');
       if(isLobbyScope){
         S.appearance.lobbyDark=!(S.appearance.lobbyDark!==undefined?S.appearance.lobbyDark:S.appearance.dark);
         if(inLobView) S.appearance.dark=S.appearance.lobbyDark;

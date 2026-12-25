@@ -822,9 +822,9 @@ export function renderHeader(){
         <div class="st-sh-id-fields">
           <input data-bind="profile.name" type="text" value="${esc(S.profile.name)}" placeholder="Charaktername" aria-label="Charaktername" class="st-sh-name-inp"/>
           <div class="st-sh-sub-row">
-            <input data-bind="profile.ancestry" type="text" value="${esc(S.profile.ancestry)}" placeholder="Volk / Abstammung" aria-label="Volk oder Abstammung" class="st-sh-sub-inp"/>
+            <input data-bind="profile.ancestry" type="text" value="${esc(S.profile.ancestry)}" placeholder="Abstammung" aria-label="Volk oder Abstammung" class="st-sh-sub-inp"/>
             <span class="st-sh-sub-sep" aria-hidden="true">·</span>
-            <input data-bind="profile.concept" type="text" value="${esc(S.profile.concept)}" placeholder="Konzept / Rolle" aria-label="Konzept oder Rolle" class="st-sh-sub-inp"/>
+            <input data-bind="profile.concept" type="text" value="${esc(S.profile.concept)}" placeholder="Konzept" aria-label="Konzept oder Rolle" class="st-sh-sub-inp"/>
           </div>
           <div data-mob-hdr-pills="1" class="flex md:hidden flex-wrap items-center gap-1.5 pt-1.5 mt-1 border-t bdr-line w-full">${buildHdrPillsHtml(P)}</div>
         </div>
