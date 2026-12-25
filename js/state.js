@@ -893,8 +893,19 @@ export function normStatusEffects(raw,customDefs=[]){
   });
   return def;
 }
+export const NPC_STANCES = [
+  { key: '', label: 'Standard (NSC)', shortLabel: 'NSC', cls: 'st-npc-default', dotVar: 'var(--st-npc)' },
+  { key: 'ally', label: 'Verbündet', shortLabel: 'Verbündet', cls: 'st-npc-ally', dotVar: 'var(--st-ok)' },
+  { key: 'neutral', label: 'Neutral / Händler', shortLabel: 'Neutral', cls: 'st-npc-neutral', dotVar: 'var(--st-warn)' },
+  { key: 'hostile', label: 'Gegner / Gefahr', shortLabel: 'Gegner', cls: 'st-npc-hostile', dotVar: 'var(--st-danger)' }
+];
+export function getNpcStanceMeta(metaOrStance){
+  const raw=typeof metaOrStance==='string'?metaOrStance:String(metaOrStance?.stance||'');
+  const k=['ally','neutral','hostile'].includes(raw)?raw:'';
+  return NPC_STANCES.find(s=>s.key===k)||NPC_STANCES[0];
+}
 export function makeDefaultEnemyMeta(){
-  return {isEnemy:false,campaignIds:[],diceVisibleByCamp:{},folderByCamp:{},archived:false,category:'',updatedAtMs:0};
+  return {isEnemy:false,campaignIds:[],diceVisibleByCamp:{},folderByCamp:{},archived:false,category:'',stance:'',updatedAtMs:0};
 }
 export function normalizeEnemyMeta(raw,validCampIds=null){
   const src=(raw&&typeof raw==='object')?raw:{};
@@ -918,6 +929,8 @@ export function normalizeEnemyMeta(raw,validCampIds=null){
   if(archived||!isEnemy){
     Object.keys(diceVisibleByCamp).forEach(k=>{delete diceVisibleByCamp[k];});
   }
+  const rawStance=String(src.stance||'').trim().toLowerCase();
+  const stance=['ally','neutral','hostile'].includes(rawStance)?rawStance:'';
   return {
     isEnemy,
     campaignIds,
@@ -925,6 +938,7 @@ export function normalizeEnemyMeta(raw,validCampIds=null){
     folderByCamp,
     archived,
     category:String(src.category||'').trim(),
+    stance,
     updatedAtMs:Math.max(0,toInt(src.updatedAtMs,0))
   };
 }
@@ -1473,7 +1487,7 @@ export const CTX_MENU={open:false,id:0,key:'',anchorEl:null,opts:null,callbacks:
 export const DUEL={damageOffers:[],statusOffers:[]};
 export const COMBAT={active:false,collapsed:false,hitOk:false,blockPrompt:false,blockPromptReason:'',isCrit:false,eg:0,egMult:1,baseEg:0,isBlocked:false,blockItemRed:false,blockShieldId:'',blockShieldName:'',weaponId:null,shieldId:null,ammoId:null,powerKind:null,powerId:null,attrKey:'',attackerName:'',targetCharId:'',targetName:'',dmgType:'cut',dmgTypeReason:'',pool:'lp',zoneName:'',subZoneName:'',lastHzRoll:null,lastSubHzRoll:null,dmgMod:0,armorMod:0,posted:false,offerId:'',offerStatus:'',offerNote:'',directApplying:false,directAppliedNote:'',ammoSpent:false,hits:[],combinedPosted:false,combinedOfferId:'',combinedOfferStatus:'',combinedOfferNote:'',combinedDirectApplying:false,combinedDirectAppliedNote:''};
 export function syncBodyScrollLock(){
-  const isNavLock=window.innerWidth<1024&&Boolean(UI.mobileNavOpen);
+  const isNavLock=window.innerWidth<1024&&Boolean(UI.mobileNavOpen||UI.campDrawerOpen);
   document.body.style.overflow=(isNavLock||(isMobileLayout()&&Boolean(D.open||CN.open||LD.open||INI.open||FBW.open||UI.modal||CTX_MENU.open)))?'hidden':'';
 }
 export function positionFloatingMenu(menuEl,anchorEl,opts={}){
@@ -2060,7 +2074,7 @@ export function applyPwReadWidthCss(key=UI?.pwReadWidth||'normal'){
   try{document.documentElement.style.setProperty('--pw-view-max-w',p.css);}catch(_){}
 }
 export const pwQuickKey=(kind,id)=>`${kind==='augment'?'augment':'power'}:${id}`;
-export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,restAssist:null,woundDraft:{open:false,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''},woundEditId:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,sidebarCollapsed:(()=>{try{return localStorage.getItem('scherbensturm_sidebar_collapsed')==='1';}catch{return false;}})(),mobileNavOpen:false,infoTab:'crashcourse',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastRollPassion:null,lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
+export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,restAssist:null,woundDraft:{open:false,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''},woundEditId:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,sidebarCollapsed:(()=>{try{return localStorage.getItem('scherbensturm_sidebar_collapsed')==='1';}catch{return false;}})(),mobileNavOpen:false,lobbyTab:'chars',lobbyViewMode:(()=>{try{return localStorage.getItem('scherbensturm_lobby_view_mode')==='table'?'table':'cards';}catch{return 'cards';}})(),campDrawerOpen:false,npcSubScope:'camp',editEnemyStance:'',infoTab:'crashcourse',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastRollPassion:null,lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
 applyPwReadWidthCss(UI.pwReadWidth);
 export function setPwReadWidth(key){
   const p=PW_READ_WIDTH_PRESETS.find(x=>x.k===key)||PW_READ_WIDTH_PRESETS[1];
@@ -2482,7 +2496,7 @@ export function normalizeInitiativeState(raw){
     requests:Array.isArray(src.requests)?src.requests.filter(r=>r&&r.id&&r.toCharId).map(r=>({id:String(r.id),fromCharId:String(r.fromCharId||''),fromName:String(r.fromName||''),toCharId:String(r.toCharId),toName:String(r.toName||''),kind:r.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(r.n,1)),scope:['all','hit','attr','skill','vsHit'].includes(r.scope)?r.scope:'all',attrKey:String(r.attrKey||''),skillId:String(r.skillId||''),skillName:String(r.skillName||''),situativ:Boolean(r.situativ),sitLabel:String(r.sitLabel||''),mode:VALID_FX_MODES.includes(r.mode)?r.mode:'phases',left:Math.max(1,toInt(r.left,1)),powerName:String(r.powerName||''),powerId:String(r.powerId||'')})) :[]
   };
 }
-export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,currentUser:'',isAdmin:false,showAdminBar:false,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:{users:{},claims:{},charCampaigns:{},enemyMeta:{},initiatives:{},publicNotes:{},campaignSharedNotes:{},deletedCharIds:[],campaigns:[{id:'default',name:'Ohne Kampagne / Allgemein',allowedUsers:[],gmUsers:[],img:'',archived:false,archivedAt:'',archivedAtMs:0}],gmUsers:[],lobbyLogo:'',adminHash:'',diceFeed:[],diceClearedAt:0,diceClearedByCamp:{}}};
+export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,lobbyCharSearch:'',currentUser:'',isAdmin:false,showAdminBar:false,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',gmEnemyStanceFilter:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateStance:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:{users:{},claims:{},charCampaigns:{},enemyMeta:{},initiatives:{},publicNotes:{},campaignSharedNotes:{},deletedCharIds:[],campaigns:[{id:'default',name:'Ohne Kampagne / Allgemein',allowedUsers:[],gmUsers:[],img:'',archived:false,archivedAt:'',archivedAtMs:0}],gmUsers:[],lobbyLogo:'',adminHash:'',diceFeed:[],diceClearedAt:0,diceClearedByCamp:{}}};
 export const CLOUD_SYNC={inFlight:false,inFlightPromise:null,dirty:false,seq:0,syncedSeq:0,status:'saved',debounceTimer:null,retryTimer:null,retryStep:0,lastMetaSig:'',lastMetaCharId:'',pendingSilent:true,pendingForceRegistry:false,lastError:''};
 export const PWLIB={loaded:false,loading:false,saving:false,error:'',repoPacks:[],cloudPacks:[],tab:'basis',search:'',filterCat:'',filterTier:'',selectedPackId:'',previewId:'',optsOpen:false,openCats:{},openPacks:{},openAugFolders:{},selSecIds:{},selPwIds:{},selAugIds:{},targetSecId:'',dedupeMode:'skipExisting',lastLoadedTs:'',adminSrc:'all',adminName:'',adminCat:'Allgemein',adminDesc:'',adminIsBasis:false,confirmDelPackId:'',adminPackId:'generische_augmente',adminEdit:null,adminNewPackOpen:false,adminNewPackName:'',adminNewPackCat:'Allgemein',adminNewPackDesc:'',adminPublishOpen:false};
 export function getCampaigns(){

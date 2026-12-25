@@ -2271,7 +2271,7 @@ export async function duplicateCharacterSheet(charId){
     if(!srcData.profile) srcData.profile={};
     srcData.profile.name=`${String(srcData.profile.name||(isEnemy?'Vorlage':'Charakter')).trim()} (Kopie)`;
     if(isEnemy){
-      const newMeta=normalizeEnemyMeta({isEnemy:false,campaignIds:[],diceVisibleByCamp:{},archived:false,category:srcData.enemyMeta?.category||'',updatedAtMs:Date.now()});
+      const newMeta=normalizeEnemyMeta({isEnemy:false,campaignIds:[],diceVisibleByCamp:{},archived:false,category:srcData.enemyMeta?.category||'',stance:srcData.enemyMeta?.stance||'',updatedAtMs:Date.now()});
       srcData.sheetType='enemy';
       srcData.enemyMeta=newMeta;
       if(!CLOUD.registry.enemyMeta||typeof CLOUD.registry.enemyMeta!=='object') CLOUD.registry.enemyMeta={};
@@ -3868,6 +3868,7 @@ export async function createNewEnemyOrTemplate(opts={}){
     diceVisibleByCamp:{},
     archived:false,
     category:String(opts.category||'').trim(),
+    stance:String(opts.stance||'').trim(),
     updatedAtMs:Date.now()
   },new Set(getCampaigns().map(c=>c.id)));
   S.enemyMeta=initMeta;
@@ -3876,7 +3877,7 @@ export async function createNewEnemyOrTemplate(opts={}){
   CLOUD.registry.charCampaigns[S.charId]=effCampId;
   if(!CLOUD.registry.enemyMeta||typeof CLOUD.registry.enemyMeta!=='object') CLOUD.registry.enemyMeta={};
   CLOUD.registry.enemyMeta[S.charId]=clone(initMeta);
-  CLOUD.newTemplateOpen=false; CLOUD.newTemplateName=''; CLOUD.newTemplateAncestry=''; CLOUD.newTemplateConcept=''; CLOUD.newTemplateCategory=''; CLOUD.newTemplateAsEnemyCampId='';
+  CLOUD.newTemplateOpen=false; CLOUD.newTemplateName=''; CLOUD.newTemplateAncestry=''; CLOUD.newTemplateConcept=''; CLOUD.newTemplateCategory=''; CLOUD.newTemplateStance=''; CLOUD.newTemplateAsEnemyCampId='';
   resetCloudSyncState({clearMeta:true,status:'pending',lastSyncTs:''});
   UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; hooks.exitLobbyNeutralDice?.();
   hooks.renderAll?.(false);
@@ -3993,17 +3994,26 @@ export async function toggleEnemyArchived(charId){
   },nowArch?`📦 „${nm}“ wegsortiert (im Archiv & im Würfelassistenten verborgen)`:`↩️ „${nm}“ aus dem Archiv wiederhergestellt`);
   return nowArch;
 }
-export async function updateEnemyCategory(charId, newCategory=''){
+export async function updateEnemyCategory(charId, newCategory='', newStance=undefined){
   if(!canManageEnemySheet(charId)){
-    toast('🔒 Keine Berechtigung zum Ändern der Kategorie.');
+    toast('Keine Berechtigung zum Ändern von Haltung/Kategorie.');
     return false;
   }
   const clean=String(newCategory||'').trim().slice(0,60);
   const ch=(CLOUD.list||[]).find(x=>x&&x.id===charId);
-  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'NPC';
+  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'NSC';
+  const hasStance=newStance!==undefined;
+  const cleanStance=hasStance?(['ally','neutral','hostile'].includes(String(newStance||'').trim().toLowerCase())?String(newStance||'').trim().toLowerCase():''):'';
+  const msgParts=[];
+  if(clean) msgParts.push(`Kategorie: ${clean}`);
+  if(hasStance){
+    const lbl={ally:'Verbündet',neutral:'Neutral / Händler',hostile:'Gegner / Gefahr'}[cleanStance]||'Standard (NSC)';
+    msgParts.push(`Haltung: ${lbl}`);
+  }
   await updateEnemyMetaCloud(charId,m=>{
     m.category=clean;
-  },clean?`🏷️ Kategorie von „${nm}“ geändert: ${clean}`:`🏷️ Kategorie von „${nm}“ entfernt`);
+    if(hasStance) m.stance=cleanStance;
+  },msgParts.length?`„${nm}“ aktualisiert (${msgParts.join(' · ')})`:`Kategorie von „${nm}“ entfernt`);
   return true;
 }
 export function getEnemyFoldersForScope(scopeCampId='__templates__'){
@@ -4126,6 +4136,7 @@ export async function cloneEnemyToCampaign(srcCharId,campId=''){
       diceVisibleByCamp:{},
       archived:false,
       category:srcData.enemyMeta?.category||'',
+      stance:srcData.enemyMeta?.stance||'',
       updatedAtMs:Date.now()
     },new Set(getCampaigns().map(c=>c.id)));
     srcData.charId=newId;
