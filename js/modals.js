@@ -118,7 +118,7 @@ export function renderFbMiniChatHtml(item, asAdmin=false){
   if(!Array.isArray(item.messages)) item.messages=[];
   if(!FEEDBACK.replyDrafts||typeof FEEDBACK.replyDrafts!=='object') FEEDBACK.replyDrafts={};
   const canReply=Boolean((asAdmin&&CLOUD.isAdmin)||(!asAdmin&&CLOUD.currentUser&&String(item.author||'').toLowerCase()===CLOUD.currentUser.toLowerCase()));
-  return `<div data-fb-minichat="${esc(item.id)}" class="subcard border bdr-acc/50 bg-black/20 space-y-2 p-2.5 sm:p-3">
+  return `<div data-fb-minichat="${esc(item.id)}" class="subcard border bdr-acc/50 bg-[var(--st-subtle)] space-y-2 p-2.5 sm:p-3">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-1.5">
       <span class="text-xs font-extrabold text-acc">💬 Miniatur-Chat (${item.messages.length} ${item.messages.length===1?'Nachricht':'Nachrichten'})</span>
       <span class="text-[10px] font-semibold t-mut">Wird nach Erledigen/Löschen geschlossen</span>
@@ -127,7 +127,7 @@ export function renderFbMiniChatHtml(item, asAdmin=false){
       ${item.messages.length?item.messages.map(m=>{
         const isAdm=Boolean(m&&m.isAdmin);
         const bCls=isAdm?'border-amber-400/50 bg-amber-500/15':'bdr-acc bg-acc-soft/30';
-        const authorHtml=isAdm?`<span class="font-black text-amber-300">👑 Admin</span>`:renderUserNamePill(m.author,{cls:'font-extrabold text-acc'});
+        const authorHtml=isAdm?`<span class="font-black st-txt-warn">👑 Admin</span>`:renderUserNamePill(m.author,{cls:'font-extrabold text-acc'});
         return `<div class="p-2 rounded-lg border ${bCls} space-y-1">
           <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             ${authorHtml}
@@ -139,7 +139,7 @@ export function renderFbMiniChatHtml(item, asAdmin=false){
     </div>
     ${canReply?`<div class="rtf-wrap space-y-1.5 pt-1.5 border-t bdr-line">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
-        <span class="text-[11px] font-bold ${asAdmin?'text-amber-300':'text-acc'}">${asAdmin?'👑 Antwort als Admin':'💬 Antwort an den Admin'}</span>
+        <span class="text-[11px] font-bold ${asAdmin?'st-txt-warn':'text-acc'}">${asAdmin?'👑 Antwort als Admin':'💬 Antwort an den Admin'}</span>
         ${renderRtfToolbarHtml(true)}
       </div>
       <div contenteditable="true" data-fb-reply="${esc(item.id)}" data-ph="${asAdmin?'Antwort als Admin schreiben...':'Antwort an den Admin schreiben...'}" class="inp w-full autogrow rtf-box min-h-[60px] text-xs">${toRtfHtml(FEEDBACK.replyDrafts[item.id]||'')}</div>
@@ -170,10 +170,10 @@ export function renderFbAdminPanelHtml(inExtraWin=false){
   const selCount=selSet.size;
   const visibleIds=sorted.map(it=>it.id);
   const allVisibleSel=visibleIds.length>0&&visibleIds.every(id=>selSet.has(id));
-  const hdrHtml=`<div class="subcard p-2.5 sm:p-3 space-y-2 bg-black/20">
+  const hdrHtml=`<div class="subcard p-2.5 sm:p-3 space-y-2 bg-[var(--st-subtle)]">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
-        <span class="text-xs font-extrabold text-amber-300">📥 Admin-Posteingang (${filtered.length}/${allItems.length})</span>
+        <span class="text-xs font-extrabold st-txt-warn">📥 Admin-Posteingang (${filtered.length}/${allItems.length})</span>
         <label class="inline-flex items-center gap-1.5 text-xs font-bold t-mut">
           <span>Sortierung:</span>
           <select data-fb-sort="1" class="inp py-1 px-2 text-xs font-bold">
@@ -195,11 +195,11 @@ export function renderFbAdminPanelHtml(inExtraWin=false){
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
         <button type="button" data-action="fb-export-txt-selected" ${selCount?'':'disabled'} data-tip="${selCount===1?'Ausgewähltes Feedback (Titel & Text) als .txt herunterladen':(selCount>1?`${selCount} ausgewählte offene Feedbacks zusammen in EINER .txt-Datei herunterladen`:'Zuerst ein oder mehrere offene Feedbacks per Checkbox auswählen')}" class="btn ${selCount?'btn-pri':'opacity-50'} py-1 px-2.5 text-[11px] font-extrabold">💾 Auswahl als .txt (${selCount})</button>
-        <button type="button" data-action="fb-export-txt-all" data-tip="Alle ${allItems.length} noch offenen Feedbacks (Titel &amp; Text) in EINER .txt-Datei herunterladen" class="btn border-cyan-400/50 bg-cyan-500/15 text-cyan-200 py-1 px-2.5 text-[11px] font-extrabold">📥 Alle offenen (.txt)</button>
+        <button type="button" data-action="fb-export-txt-all" data-tip="Alle ${allItems.length} noch offenen Feedbacks (Titel &amp; Text) in EINER .txt-Datei herunterladen" class="btn border-cyan-400/50 bg-cyan-500/15 st-txt-info py-1 px-2.5 text-[11px] font-extrabold">📥 Alle offenen (.txt)</button>
       </div>
     </div>`:''}
   </div>`;
-  const foldersHtml=`<div class="subcard p-2.5 space-y-2 bg-black/15">
+  const foldersHtml=`<div class="subcard p-2.5 space-y-2 bg-[var(--st-subtle)]">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-1.5">
         <button type="button" data-action="fb-select-folder" data-fid="all" class="btn py-1 px-2.5 text-xs font-extrabold ${activeFid==='all'?'btn-pri':''}">📁 Alle (${allItems.length})</button>
@@ -233,17 +233,17 @@ export function renderFbAdminPanelHtml(inExtraWin=false){
       return `<div class="subcard p-3.5 space-y-2.5 border ${isExpSel?'border-cyan-400/70 bg-cyan-500/8':'bdr-line'}">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div class="min-w-0 flex-1 flex items-start gap-2">
-            <button type="button" data-action="fb-toggle-export-select" data-id="${esc(it.id)}" aria-pressed="${isExpSel?'true':'false'}" data-tip="${isExpSel?'Für .txt-Export abwählen':'Für .txt-Export auswählen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0 mt-0.5 ${isExpSel?'border-cyan-400 bg-cyan-500/25 text-cyan-200':'opacity-75 hover:opacity-100'}">${isExpSel?'☑':'☐'}</button>
+            <button type="button" data-action="fb-toggle-export-select" data-id="${esc(it.id)}" aria-pressed="${isExpSel?'true':'false'}" data-tip="${isExpSel?'Für .txt-Export abwählen':'Für .txt-Export auswählen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0 mt-0.5 ${isExpSel?'border-cyan-400 bg-cyan-500/25 st-txt-info':'opacity-75 hover:opacity-100'}">${isExpSel?'☑':'☐'}</button>
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="font-black text-sm text-acc break-words">${esc(titleTxt)}</span>
-                ${renderUserNamePill(it.author||'Gast',{cls:'px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-indigo-500/20 text-indigo-300 border border-indigo-400/40'})}
+                ${renderUserNamePill(it.author||'Gast',{cls:'px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-indigo-500/20 st-txt-mlp border border-indigo-400/40'})}
                 <span class="text-[11px] t-mut tabular">🕒 ${esc(it.ts||'')}</span>
               </div>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full shrink-0">
-            <button type="button" data-action="fb-export-txt-one" data-id="${esc(it.id)}" data-tip="Dieses Feedback (Titel &amp; Text) direkt als .txt herunterladen" class="btn py-1 px-2 text-[11px] font-extrabold border-cyan-400/45 bg-cyan-500/10 text-cyan-200">💾 .txt</button>
+            <button type="button" data-action="fb-export-txt-one" data-id="${esc(it.id)}" data-tip="Dieses Feedback (Titel &amp; Text) direkt als .txt herunterladen" class="btn py-1 px-2 text-[11px] font-extrabold border-cyan-400/45 bg-cyan-500/10 st-txt-info">💾 .txt</button>
             <select data-fb-move-folder="${esc(it.id)}" data-tip="In Ordner verschieben" class="inp py-0.5 px-2 text-[11px] font-bold max-w-full min-w-0">
               ${folders.map(f=>`<option value="${esc(f.id)}" ${curFid===f.id?'selected':''}>${esc(f.name)}</option>`).join('')}
             </select>
@@ -257,7 +257,7 @@ export function renderFbAdminPanelHtml(inExtraWin=false){
               :`<button type="button" data-action="fb-ask-del-item" data-id="${esc(it.id)}" ${FEEDBACK.saving?'disabled':''} data-tip="Eintrag löschen (wird im Benutzer-Backlog als Gelöscht vermerkt)" class="btn btn-err py-1 px-2.5 text-xs font-extrabold">🗑️ Löschen</button>`}
           </div>
         </div>
-        <div class="rtf-box text-xs sm:text-sm p-2.5 rounded-lg bg-black/25 border bdr-line leading-relaxed">${toRtfHtml(it.html||'')}</div>
+        <div class="rtf-box text-xs sm:text-sm p-2.5 rounded-lg bg-[var(--st-subtle)] border bdr-line leading-relaxed">${toRtfHtml(it.html||'')}</div>
         ${renderFbMiniChatHtml(it, true)}
       </div>`;
     }).join('')}</div>`;
@@ -296,10 +296,10 @@ export function renderFbStatusBadge(b, activeItem=null){
   const rawSt=String(b?.status||'open').trim().toLowerCase();
   const effSt=(rawSt==='open'&&hasAdminReply)?'answered':rawSt;
   const closedSuffix=b?.closedAt?` (${esc(b.closedAt)})`:'';
-  if(effSt==='deleted') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-500/20 text-rose-300 border border-rose-500/40">🗑️ Gelöscht${closedSuffix}</span>`;
-  if(effSt==='resolved'||effSt==='done') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">✅ Erledigt${closedSuffix}</span>`;
-  if(effSt==='answered') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-sky-500/20 text-sky-300 border border-sky-400/50">💬 Beantwortet</span>`;
-  return `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-400/50">🟡 Offen</span>`;
+  if(effSt==='deleted') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-500/20 st-txt-danger border border-rose-500/40">🗑️ Gelöscht${closedSuffix}</span>`;
+  if(effSt==='resolved'||effSt==='done') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-500/20 st-txt-ok border border-emerald-500/40">✅ Erledigt${closedSuffix}</span>`;
+  if(effSt==='answered') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-sky-500/20 st-txt-info border border-sky-400/50">💬 Beantwortet</span>`;
+  return `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500/20 st-txt-warn border border-amber-400/50">🟡 Offen</span>`;
 }
 export function renderFbBacklogPanelHtml(){
   if(!CLOUD.isAdmin) return '';
@@ -311,10 +311,10 @@ export function renderFbBacklogPanelHtml(){
   const filtered=(FEEDBACK.backlog||[])
     .filter(b=>b&&(curSel==='all'||String(b.author||'').toLowerCase()===curSel.toLowerCase()))
     .sort((a,b)=>toInt(b.tsMs,0)-toInt(a.tsMs,0));
-  const filterRowHtml=`<div class="subcard p-2.5 sm:p-3 space-y-2 bg-black/20">
+  const filterRowHtml=`<div class="subcard p-2.5 sm:p-3 space-y-2 bg-[var(--st-subtle)]">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
-        <span class="text-xs font-extrabold text-amber-300">📚 Benutzer-Backlogs (${filtered.length}/${FEEDBACK.backlog.length})</span>
+        <span class="text-xs font-extrabold st-txt-warn">📚 Benutzer-Backlogs (${filtered.length}/${FEEDBACK.backlog.length})</span>
         <select data-fb-backlog-user="1" class="inp py-1 px-2.5 text-xs font-bold">
           <option value="all" ${curSel==='all'?'selected':''}>👥 Alle Benutzer (${FEEDBACK.backlog.length})</option>
           ${allUsers.map(u=>{
@@ -342,13 +342,13 @@ export function renderFbBacklogPanelHtml(){
       return `<div class="subcard p-3 space-y-2 border bdr-line">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-            ${renderUserNamePill(b.author,{cls:'px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-indigo-500/20 text-indigo-300 border border-indigo-400/40'})}
+            ${renderUserNamePill(b.author,{cls:'px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-indigo-500/20 st-txt-mlp border border-indigo-400/40'})}
             <span class="font-black text-xs sm:text-sm text-acc break-words">${esc(b.title||'Feedback')}</span>
             <span class="text-[11px] t-mut tabular">🕒 ${esc(b.ts)}</span>
           </div>
           <div class="shrink-0">${stBadge}</div>
         </div>
-        <div class="rtf-box text-xs p-2 rounded bg-black/20 border bdr-line">${toRtfHtml(b.html)}</div>
+        <div class="rtf-box text-xs p-2 rounded bg-[var(--st-subtle)] border bdr-line">${toRtfHtml(b.html)}</div>
       </div>`;
     }).join('')}</div>`;
   return `<div class="space-y-3">${filterRowHtml}${cardsHtml}</div>`;
@@ -368,34 +368,34 @@ export function renderFeedbackModalHtml(){
   const totalBacklogCnt=Array.isArray(FEEDBACK.backlog)?FEEDBACK.backlog.length:0;
 
   const tabsHtml=`<div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2.5">
-    <div class="flex flex-wrap items-center gap-1.5">
-      <button type="button" data-action="fb-tab" data-tab="write" class="btn py-1.5 px-3 text-xs font-extrabold ${tab==='write'?'btn-pri':''}">✍️ Feedback schreiben</button>
-      <button type="button" data-action="fb-tab" data-tab="mylog" class="btn py-1.5 px-3 text-xs font-extrabold ${tab==='mylog'?'btn-pri':''}">📜 Mein Feedback-Log${curUser?` <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-black/25 tabular">${myBacklog.length}</span>`:''}</button>
+    <div class="st-modal-tabs">
+      <button type="button" data-action="fb-tab" data-tab="write" class="st-modal-tab ${tab==='write'?'is-active':''}">${icon('edit','w-3.5 h-3.5')}<span>Feedback schreiben</span></button>
+      <button type="button" data-action="fb-tab" data-tab="mylog" class="st-modal-tab ${tab==='mylog'?'is-active':''}">${icon('scroll','w-3.5 h-3.5')}<span>Mein Feedback-Log</span>${curUser?` <span class="opacity-80 tabular text-[10px]">(${myBacklog.length})</span>`:''}</button>
       ${CLOUD.isAdmin===true?`
-        <button type="button" data-action="fb-tab" data-tab="admin" class="btn py-1.5 px-3 text-xs font-extrabold ${tab==='admin'?'btn-pri':'!border-amber-400/50 text-amber-300'}">📥 Admin-Posteingang <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-black/25 tabular">${activeItemsCnt}</span></button>
-        <button type="button" data-action="fb-tab" data-tab="backlog" class="btn py-1.5 px-3 text-xs font-extrabold ${tab==='backlog'?'btn-pri':'!border-amber-400/50 text-amber-300'}">📚 Benutzer-Backlogs <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-black/25 tabular">${totalBacklogCnt}</span></button>
+        <button type="button" data-action="fb-tab" data-tab="admin" class="st-modal-tab is-admin ${tab==='admin'?'is-active':''}">${icon('download','w-3.5 h-3.5')}<span>Admin-Posteingang</span> <span class="opacity-80 tabular text-[10px]">(${activeItemsCnt})</span></button>
+        <button type="button" data-action="fb-tab" data-tab="backlog" class="st-modal-tab is-admin ${tab==='backlog'?'is-active':''}">${icon('bookOpen','w-3.5 h-3.5')}<span>Benutzer-Backlogs</span> <span class="opacity-80 tabular text-[10px]">(${totalBacklogCnt})</span></button>
       `:''}
     </div>
     <div class="flex items-center gap-1.5">
       ${FEEDBACK.lastLoadedTs?`<span class="text-[10px] t-mut tabular hidden sm:inline">Stand: ${esc(FEEDBACK.lastLoadedTs)}</span>`:''}
-      ${CLOUD.isAdmin===true?`<button type="button" data-action="fb-refresh" ${FEEDBACK.loading?'disabled':''} class="btn py-1 px-2.5 text-xs font-bold">🔄 Aktualisieren</button>`:`<button type="button" data-action="fb-refresh" ${FEEDBACK.loading?'disabled':''} class="btn py-1 px-2 text-[11px]" data-tip="Feedback-Status aktualisieren">🔄</button>`}
+      ${CLOUD.isAdmin===true?`<button type="button" data-action="fb-refresh" ${FEEDBACK.loading?'disabled':''} class="btn py-1 px-2.5 text-xs font-bold inline-flex items-center gap-1">${icon('refresh','w-3.5 h-3.5')}<span>Aktualisieren</span></button>`:`<button type="button" data-action="fb-refresh" ${FEEDBACK.loading?'disabled':''} class="btn py-1 px-2 text-[11px] inline-flex items-center justify-center" aria-label="Aktualisieren" data-tip="Feedback-Status aktualisieren">${icon('refresh','w-3.5 h-3.5')}</button>`}
     </div>
   </div>`;
 
-  const statusBanner=FEEDBACK.error?`<div class="p-2.5 rounded-xl border border-amber-400/50 bg-amber-500/10 text-amber-200 text-xs font-semibold flex items-center justify-between gap-2"><span>⚠️ ${esc(FEEDBACK.error)}</span></div>`:'';
+  const statusBanner=FEEDBACK.error?`<div class="p-2.5 rounded-xl border border-amber-400/50 bg-amber-500/10 st-txt-warn text-xs font-semibold flex items-center justify-between gap-2"><span>⚠️ ${esc(FEEDBACK.error)}</span></div>`:'';
 
   let bodyHtml='';
   if(tab==='write'){
     if(!curUser){
       bodyHtml=`<div class="subcard p-6 border-2 border-amber-500/40 bg-amber-500/10 text-center space-y-2">
         <div class="text-2xl">🔒</div>
-        <div class="text-sm font-black text-amber-300">🔒 Nur für eingeloggte Benutzer – Bitte melde dich zuerst in der Lobby mit deinem Benutzernamen an, damit dein Feedback mit Benutzername und Zeitstempel übermittelt werden kann.</div>
+        <div class="text-sm font-black st-txt-warn">🔒 Nur für eingeloggte Benutzer – Bitte melde dich zuerst in der Lobby mit deinem Benutzernamen an, damit dein Feedback mit Benutzername und Zeitstempel übermittelt werden kann.</div>
       </div>`;
     }else{
       bodyHtml=`<div class="space-y-3">
         <div class="subcard p-3 flex flex-wrap items-center justify-between gap-2 bg-acc-soft/20 bdr-acc">
           <div class="flex items-center gap-2 text-xs font-bold">
-            ${renderUserNamePill(curUser,{cls:'px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-black'})}
+            ${renderUserNamePill(curUser,{cls:'px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 st-txt-ok font-black'})}
             <span class="t-mut">Dein Feedback wird mit Benutzername und Zeitstempel versehen und ist <strong>ausschließlich für den Admin</strong> sichtbar.</span>
           </div>
         </div>
@@ -419,7 +419,7 @@ export function renderFeedbackModalHtml(){
     if(!curUser){
       bodyHtml=`<div class="subcard p-6 border-2 border-amber-500/40 bg-amber-500/10 text-center space-y-2">
         <div class="text-2xl">🔒</div>
-        <div class="text-sm font-black text-amber-300">🔒 Nur für eingeloggte Benutzer – Bitte melde dich zuerst in der Lobby mit deinem Benutzernamen an, um dein persönliches Feedback-Log einzusehen.</div>
+        <div class="text-sm font-black st-txt-warn">🔒 Nur für eingeloggte Benutzer – Bitte melde dich zuerst in der Lobby mit deinem Benutzernamen an, um dein persönliches Feedback-Log einzusehen.</div>
       </div>`;
     }else if(!myBacklog.length){
       bodyHtml=`<div class="subcard border-dashed p-6 text-center text-xs t-mut space-y-2">
@@ -439,14 +439,14 @@ export function renderFeedbackModalHtml(){
             </div>
             <div class="flex flex-wrap items-center gap-1.5 shrink-0">${stBadge}</div>
           </div>
-          <div class="rtf-box text-xs sm:text-sm p-2.5 rounded-lg bg-black/25 border bdr-line leading-relaxed">${toRtfHtml(b.html||'')}</div>
+          <div class="rtf-box text-xs sm:text-sm p-2.5 rounded-lg bg-[var(--st-subtle)] border bdr-line leading-relaxed">${toRtfHtml(b.html||'')}</div>
           ${activeItem ? renderFbMiniChatHtml(activeItem, false) : ''}
         </div>`;
       }).join('')}</div>`;
     }
   }else if(tab==='admin'||tab==='backlog'){
     if(!CLOUD.isAdmin){
-      bodyHtml=`<div class="subcard p-6 border-2 border-rose-500/40 bg-rose-500/10 text-center text-xs font-black text-rose-300">🔒 Zugriff verweigert – Dieser Bereich ist strikt dem Admin vorbehalten.</div>`;
+      bodyHtml=`<div class="subcard p-6 border-2 border-rose-500/40 bg-rose-500/10 text-center text-xs font-black st-txt-danger">🔒 Zugriff verweigert – Dieser Bereich ist strikt dem Admin vorbehalten.</div>`;
     }else if(tab==='admin'){
       bodyHtml=renderFbAdminPanelHtml(false);
     }else{
@@ -510,7 +510,8 @@ export function openEnemyBannerMenu(anchorEl){
   const items=[];
   if(canToggle){
     items.push({
-      icon:em.isEnemy?'🎭':'📋',
+      iconHtml:true,
+      icon:icon(em.isEnemy?'npc':'fileText','w-3.5 h-3.5'),
       label:em.isEnemy?'NPC-Status: Aktiv':'Vorlage (nicht als NPC aktiv)',
       sub:'Zwischen aktivem NPC-Bogen und Vorlage umschalten',
       action:'toggle-enemy-active',
@@ -519,7 +520,8 @@ export function openEnemyBannerMenu(anchorEl){
       badge:em.isEnemy?'AN':'AUS'
     });
     items.push({
-      icon:'🗺️',
+      iconHtml:true,
+      icon:icon('map','w-3.5 h-3.5'),
       label:'Kampagnen zuordnen',
       sub:assigned.length?assigned.map(c=>c.name).join(', '):'Noch keiner Kampagne zugeordnet',
       action:'open-enemy-camp-picker',
@@ -529,7 +531,8 @@ export function openEnemyBannerMenu(anchorEl){
   }
   if(quickCampId){
     items.push({
-      icon:quickVis?'👁️':'🙈',
+      iconHtml:true,
+      icon:icon(quickVis?'eye':'eyeOff','w-3.5 h-3.5'),
       label:quickVis?'Im Würfelassistenten sichtbar':'Im Würfelassistenten verborgen',
       sub:`Für „${quickCampName}“ umschalten`,
       action:'toggle-enemy-dice-vis',
@@ -541,14 +544,16 @@ export function openEnemyBannerMenu(anchorEl){
   if(canManage){
     if(items.length) items.push({type:'sep'});
     items.push({
-      icon:'🏷️',
+      iconHtml:true,
+      icon:icon('tag','w-3.5 h-3.5'),
       label:'Kategorie ändern',
       sub:em.category?`Aktuell: ${em.category}`:'Noch keine Kategorie gesetzt',
       action:'edit-enemy-category',
       dataset:{id:S.charId}
     });
     items.push({
-      icon:em.archived?'↩️':'📦',
+      iconHtml:true,
+      icon:icon(em.archived?'undo':'archive','w-3.5 h-3.5'),
       label:em.archived?'Aus Archiv aktivieren':'Wegsortieren (Archivieren)',
       sub:em.archived?'NPC-Bogen wieder aktiv anzeigen':'In das NPC-Archiv verschieben',
       action:'toggle-enemy-archive',
@@ -876,7 +881,7 @@ export function renderHeader(){
 
 export const getColTargetObj=()=>UI.colTarget==='pw'?findPwItem(UI.colPwKind,UI.colPwId):UI.colTarget==='sec-folder'?S.powerSections.find(s=>s.id===UI.colPwId):UI.colTarget==='sksec-folder'?S.skillSections.find(s=>s.id===UI.colPwId):UI.colTarget==='invsec-folder'?(S.invSections||[]).find(s=>s.id===UI.colPwId):UI.colTarget==='sk-item'?S.skills.find(s=>s.id===UI.colPwId):UI.colTarget==='eq'?findEqItem(UI.colPwKind,UI.colPwId):UI.colTarget==='chrsec'?S.chrSecMeta?.[UI.colPwId]:UI.colTarget==='camp'?getCampaigns().find(c=>c.id===UI.colPwId):UI.colTarget==='eqsec'?S.equipSecMeta?.[UI.colPwId]:null;
 export const openDualColorModal=(target,id,cmode,kind='')=>{UI.colTarget=target;UI.colPwKind=kind;UI.colPwId=id;UI.colMode=cmode==='bg'?'bg':(cmode==='badge'?'badge':'text');const it=getColTargetObj();if(!it)return;const cur=UI.colMode==='bg'?it.bgColor:(UI.colMode==='badge'?it.badgeColor:it.color);UI.colDraft=isHex(cur)?cur:(UI.colMode==='bg'?'#1e293b':(UI.colMode==='badge'?'#f59e0b':'#38bdf8'));UI.colBadgeNoColor=Boolean(UI.colMode==='badge'&&!isHex(it.badgeColor)&&String(it.badgeIcon||'').trim());UI.colBadgeIconDraft=String(it.badgeIcon||'');UI.modal='color';renderModal();};
-export const modalShell=(title,sub,body,foot,maxW='max-w-2xl',extra='')=>`<div data-action="close-modal-bg" class="modal-backdrop"><div class="card modal-panel ${maxW} p-0 shadow-2xl"><div class="modal-hdr z-10 flex items-start sm:items-center justify-between gap-2 px-3.5 sm:px-5 pb-3 sm:pb-3.5 border-b bdr-line shrink-0" style="background:var(--surf2)">${(String(title||'').trim()||String(sub||'').trim())?`<div class="min-w-0 flex-1"><h2 class="text-base sm:text-lg font-extrabold break-words">${title}</h2>${sub?`<p class="text-xs t-mut break-words">${sub}</p>`:''}</div><div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0">${extra}<button type="button" data-action="close-modal" aria-label="Schließen" class="btn min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 py-1 px-2.5 font-black shrink-0">✕</button></div>`:`${extra?`<div class="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">${extra}</div>`:'<div class="flex-1 min-w-0"></div>'}<button type="button" data-action="close-modal" aria-label="Schließen" class="btn min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 py-1 px-2.5 font-black shrink-0">✕</button>`}</div><div class="modal-body p-3.5 sm:p-5 space-y-4 text-xs sm:text-sm min-w-0${String(foot||'').trim()?'':' safe-pb'}">${body}</div>${String(foot||'').trim()?`<div class="modal-foot z-10 px-3.5 sm:px-5 pt-3 border-t bdr-line flex flex-wrap items-center justify-end gap-2 shrink-0" style="background:var(--surf2)">${foot}</div>`:''}</div></div>`;
+export const modalShell=(title,sub,body,foot,maxW='max-w-2xl',extra='')=>`<div data-action="close-modal-bg" class="modal-backdrop"><div class="card modal-panel ${maxW} p-0 shadow-2xl"><div class="modal-hdr z-10 flex items-start sm:items-center justify-between gap-2 px-3.5 sm:px-5 pb-3 sm:pb-3.5 border-b bdr-line shrink-0" style="background:var(--surf2)">${(String(title||'').trim()||String(sub||'').trim())?`<div class="min-w-0 flex-1"><h2 class="text-base sm:text-lg font-extrabold break-words">${title}</h2>${sub?`<p class="text-xs t-mut break-words">${sub}</p>`:''}</div><div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0">${extra}<button type="button" data-action="close-modal" aria-label="Schließen" class="st-modal-close">${icon('close','w-4 h-4')}</button></div>`:`${extra?`<div class="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">${extra}</div>`:'<div class="flex-1 min-w-0"></div>'}<button type="button" data-action="close-modal" aria-label="Schließen" class="st-modal-close">${icon('close','w-4 h-4')}</button>`}</div><div class="modal-body p-3.5 sm:p-5 space-y-4 text-xs sm:text-sm min-w-0${String(foot||'').trim()?'':' safe-pb'}">${body}</div>${String(foot||'').trim()?`<div class="modal-foot z-10 px-3.5 sm:px-5 pt-3 border-t bdr-line flex flex-wrap items-center justify-end gap-2 shrink-0" style="background:var(--surf2)">${foot}</div>`:''}</div></div>`;
 
 export function formatPwLibImportToast(res,label=''){
   if(!res) return '⚠️ Import fehlgeschlagen.';
@@ -989,7 +994,7 @@ export function renderPwLibPackListHtml(){
       ${isGeneric&&condTxt?`<div class="text-[11px] font-bold text-acc">🔗 Gilt für: <span class="font-normal">${esc(condTxt)}</span></div>`:''}
       ${reqTxt&&reqTxt!=='-'?`<div class="text-[11px]"><span class="font-extrabold t-mut uppercase text-[10px]">Voraussetzungen:</span> ${esc(reqTxt)}</div>`:''}
       ${descHtml?`<div class="t-mut italic">${descHtml}</div>`:''}
-      ${effHtml?`<div class="p-2 rounded-lg border bdr-line bg-black/15"><div class="text-[10px] font-extrabold t-mut uppercase tracking-wider mb-0.5">Effekte</div><div>${effHtml}</div></div>`:''}
+      ${effHtml?`<div class="p-2 rounded-lg border bdr-line bg-[var(--st-subtle)]"><div class="text-[10px] font-extrabold t-mut uppercase tracking-wider mb-0.5">Effekte</div><div>${effHtml}</div></div>`:''}
       ${notesHtml?`<div class="text-[11px] t-mut"><span class="font-extrabold uppercase text-[10px]">Zusatzinfos:</span> ${notesHtml}</div>`:''}
     </div>`;
   };
@@ -1011,13 +1016,13 @@ export function renderPwLibPackListHtml(){
     return `<div class="rounded-xl border transition-colors p-2.5 min-w-0 ${checked?'bdr-acc bg-acc-soft/20':'bdr-line bg-[var(--surf2)]/65 hover:border-sky-400/45'} ${indent?'border-l-2 border-l-amber-400/60':''} ${isQueryHit?'ring-1 ring-amber-400/45':''}">
       <div class="flex flex-wrap items-start justify-between gap-2 min-w-0">
         <button type="button" data-action="pwlib-toggle-sel" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" class="flex items-start gap-2.5 min-w-0 flex-1 text-left cursor-pointer">
-          <span class="w-5 h-5 rounded-md border flex items-center justify-center text-xs font-black shrink-0 mt-0.5 transition-colors ${checked?'bg-[var(--acc)] text-slate-950 border-transparent':'bdr-line bg-black/20 t-mut'}">${checked?'✓':''}</span>
+          <span class="w-5 h-5 rounded-md border flex items-center justify-center text-xs font-black shrink-0 mt-0.5 transition-colors ${checked?'bg-[var(--acc)] text-slate-950 border-transparent':'bdr-line bg-[var(--st-subtle)] t-mut'}">${checked?'✓':''}</span>
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
               <span class="font-extrabold text-xs sm:text-[13px] break-words">${esc(it.name||(isAug?'Unbenanntes Augment':'Unbenannte Kraft'))}</span>
-              ${mArts.map(a=>`<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-black/20 border bdr-line t-mut shrink-0">${esc(a)}</span>`).join('')}
-              ${itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="px-1.5 py-0.2 rounded text-[10px] font-bold border border-indigo-400/50 bg-indigo-500/12 text-indigo-300 shrink-0 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('')}
-              ${isGeneric&&it.allowDuplicate?`<span data-tip="Dieses Augment kann mehrfach für dieselbe Kraft erworben werden" class="px-1.5 py-0.2 rounded text-[10px] font-extrabold border border-cyan-400/50 bg-cyan-500/12 text-cyan-300 shrink-0">∞ Mehrfach</span>`:''}
+              ${mArts.map(a=>`<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-[var(--st-subtle)] border bdr-line t-mut shrink-0">${esc(a)}</span>`).join('')}
+              ${itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="px-1.5 py-0.2 rounded text-[10px] font-bold border border-indigo-400/50 bg-indigo-500/12 st-txt-mlp shrink-0 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('')}
+              ${isGeneric&&it.allowDuplicate?`<span data-tip="Dieses Augment kann mehrfach für dieselbe Kraft erworben werden" class="px-1.5 py-0.2 rounded text-[10px] font-extrabold border border-cyan-400/50 bg-cyan-500/12 st-txt-info shrink-0">∞ Mehrfach</span>`:''}
             </div>
             ${!isPrevOpen&&prevTxt?`<div class="text-[11px] t-mut line-clamp-1 mt-0.5">${esc(prevTxt.slice(0,130))}${prevTxt.length>130?'…':''}</div>`:''}
           </div>
@@ -1118,7 +1123,7 @@ export function renderPwLibPackListHtml(){
         <div class="flex flex-wrap items-center justify-between gap-2 px-1">
           <div class="flex flex-wrap items-center gap-1.5 min-w-0">
             <h4 class="text-xs font-black uppercase tracking-wider text-acc">${esc(grp)}</h4>
-            <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-black/20 border bdr-line t-mut tabular">${items.length}</span>
+            <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-[var(--st-subtle)] border bdr-line t-mut tabular">${items.length}</span>
             ${conds.length===1?`<span class="text-[11px] t-mut">(${esc(conds[0])})</span>`:''}
           </div>
         </div>
@@ -1147,7 +1152,7 @@ export function renderPwLibPackListHtml(){
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="font-black text-xs sm:text-sm break-words">${esc(pk.name)}</span>
-              <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-black/20 border bdr-line t-mut">${esc(pk.category||'Allgemein')}</span>
+              <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-[var(--st-subtle)] border bdr-line t-mut">${esc(pk.category||'Allgemein')}</span>
               <span class="text-[10px] t-mut tabular">${pws.length} ${pws.length===1?'Kraft':'Kräfte'}${augs.length?` · ${augs.length} Augm.`:''}</span>
             </div>
             ${pk.description?`<div class="text-[11px] t-mut truncate">${esc(pk.description)}</div>`:''}
@@ -1398,7 +1403,7 @@ export function renderPatchnotesTabHtml(){
   const dItems=Array.isArray(d.items)&&d.items.length?d.items:[{id:uid(),heading:'',text:''}];
   const editorHtml=(isAdm&&edId)?`<div class="subcard p-3.5 space-y-3 border-2 border-amber-400/70 bg-amber-500/10">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
-      <div class="text-xs sm:text-sm font-black text-amber-300 flex items-center gap-1.5">
+      <div class="text-xs sm:text-sm font-black st-txt-warn flex items-center gap-1.5">
         <span>👑 ${edId==='__new__'?'Neuen Patchnotes-Eintrag erstellen':'Patchnotes-Eintrag bearbeiten'}</span>
       </div>
       <span class="text-[11px] t-mut">Fokus-stabiler Live-Entwurf</span>
@@ -1433,7 +1438,7 @@ export function renderPatchnotesTabHtml(){
         <button type="button" data-action="pn-item-add" class="btn bg-acc-soft bdr-acc text-acc py-1 px-2.5 text-xs font-extrabold">+ Oberbegriff hinzufügen</button>
       </div>
       <div class="space-y-2">
-        ${dItems.map((it,idx)=>`<div class="subcard p-2.5 space-y-2 bg-black/25 border bdr-line">
+        ${dItems.map((it,idx)=>`<div class="subcard p-2.5 space-y-2 bg-[var(--st-subtle)] border bdr-line">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5 flex-1 min-w-0">
               <span class="px-1.5 py-0.5 rounded bg-acc-soft border bdr-acc text-acc font-black text-[10px] tabular shrink-0">#${idx+1}</span>
@@ -1481,7 +1486,7 @@ export function renderPatchnotesTabHtml(){
             <div class="flex flex-wrap items-center gap-2">
               ${e.version?`<span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc font-black text-xs tabular">${esc(e.version)}</span>`:''}
               <h4 class="text-sm sm:text-base font-black tracking-tight break-words group-hover:text-acc transition-colors">${esc(e.title||'Patchnotes')}</h4>
-              ${items.length?`<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-black/25 border bdr-line t-mut tabular shrink-0">${items.length} ${items.length===1?'Punkt':'Punkte'}</span>`:''}
+              ${items.length?`<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[var(--st-subtle)] border bdr-line t-mut tabular shrink-0">${items.length} ${items.length===1?'Punkt':'Punkte'}</span>`:''}
             </div>
             <div class="flex flex-wrap items-center gap-2 text-[11px] t-mut tabular">
               <span>🕒 ${esc(e.ts||'')}</span>
@@ -1497,7 +1502,7 @@ export function renderPatchnotesTabHtml(){
         </div>`:''}
       </div>
       ${!isCollapsed?`${stripHtml(e.intro||'').trim()?`<div class="text-xs t-mut leading-relaxed rtf-box cursor-auto">${toRtfHtml(e.intro)}</div>`:''}
-      ${items.length?`<div class="space-y-2 pt-0.5">${items.map(it=>`<div class="p-2.5 rounded-lg bg-black/20 border bdr-line space-y-1">
+      ${items.length?`<div class="space-y-2 pt-0.5">${items.map(it=>`<div class="p-2.5 rounded-lg bg-[var(--st-subtle)] border bdr-line space-y-1">
         ${String(it.heading||'').trim()?`<div class="font-extrabold text-xs sm:text-sm text-acc break-words">${esc(it.heading)}</div>`:''}
         ${stripHtml(it.text||'').trim()?`<div class="text-xs leading-relaxed rtf-box cursor-auto">${toRtfHtml(it.text)}</div>`:''}
       </div>`).join('')}</div>`:''}`:''}
@@ -1518,7 +1523,7 @@ export function renderPatchnotesTabHtml(){
         ${isAdm?`<button type="button" data-action="pn-new" class="btn btn-pri py-1 px-2.5 text-xs font-extrabold">+ Neuer Eintrag</button>`:''}
       </div>
     </div>
-    ${PATCHNOTES.error?`<div class="p-2.5 rounded-xl border border-amber-400/50 bg-amber-500/15 text-amber-200 text-xs font-semibold">${esc(PATCHNOTES.error)}</div>`:''}
+    ${PATCHNOTES.error?`<div class="p-2.5 rounded-xl border border-amber-400/50 bg-amber-500/15 st-txt-warn text-xs font-semibold">${esc(PATCHNOTES.error)}</div>`:''}
     ${editorHtml}
     ${cardsHtml}
   </div>`;
@@ -1561,7 +1566,7 @@ export function renderAdminPanelModalHtml(){
   const secAct=isSecretRollActive();
   const secRollCnt=Array.isArray(CLOUD.secretRolls)?CLOUD.secretRolls.length:0;
 
-  const titleHtml=isAdm?'👑 Admin-Verwaltung':'👑 Admin-Anmeldung';
+  const titleHtml=isAdm?'Admin-Verwaltung':'Admin-Anmeldung';
   const subHtml=isAdm
     ?'Zentrale Steuerung für Kampagnen-Archiv, Accounts, Spielleiter, Papierkorb, Icons, Feedback &amp; Sicherheit'
     :(hasHash?'Master-PIN eingeben, um die Admin-Verwaltung freizuschalten':'Ersteinrichtung: Neue Admin-Master-PIN für das Backend festlegen');
@@ -1575,30 +1580,30 @@ export function renderAdminPanelModalHtml(){
         <div class="flex items-start gap-3">
           <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-xl shrink-0">👑</div>
           <div class="min-w-0 flex-1">
-            <div class="font-black text-sm text-amber-300">${hasHash?'Admin-Master-PIN erforderlich':'Ersteinrichtung der Admin-Master-PIN'}</div>
+            <div class="font-black text-sm st-txt-warn">${hasHash?'Admin-Master-PIN erforderlich':'Ersteinrichtung der Admin-Master-PIN'}</div>
             <p class="text-xs t-mut mt-0.5 leading-relaxed">${hasHash?'Gib die im Backend hinterlegte Master-PIN ein. Nach erfolgreichem Login wechselt dieses Fenster direkt zur Admin-Verwaltung.':'Es ist noch keine Master-PIN im Backend gespeichert. Lege jetzt eine Master-PIN fest, um den Admin-Modus zu aktivieren.'}</p>
           </div>
         </div>
         <form id="formAdminUnlock" class="space-y-3">
           <div class="space-y-1">
-            <label for="inpAdminMasterPin" class="block text-[11px] font-extrabold text-amber-300 uppercase tracking-wider">${hasHash?'Admin-Master-PIN':'Neue Admin-Master-PIN'}</label>
+            <label for="inpAdminMasterPin" class="block text-[11px] font-extrabold st-txt-warn uppercase tracking-wider">${hasHash?'Admin-Master-PIN':'Neue Admin-Master-PIN'}</label>
             <input id="inpAdminMasterPin" type="password" autocomplete="${hasHash?'current-password':'new-password'}" placeholder="${hasHash?'Admin-Master-PIN eingeben...':'Neue Admin-Master-PIN festlegen...'}" class="inp w-full py-2.5 px-3 text-sm font-bold border-amber-400/50"/>
           </div>
-          ${UI.adminPinError?`<div role="alert" class="p-2.5 rounded-lg border border-rose-500/60 bg-rose-500/15 text-rose-200 text-xs font-bold flex items-center gap-2"><span>🔒</span><span>${esc(UI.adminPinError)}</span></div>`:''}
+          ${UI.adminPinError?`<div role="alert" class="p-2.5 rounded-lg border border-rose-500/60 bg-rose-500/15 st-txt-danger text-xs font-bold flex items-center gap-2"><span>🔒</span><span>${esc(UI.adminPinError)}</span></div>`:''}
           <button type="submit" class="btn w-full bg-amber-500 text-slate-950 border-amber-400 font-black py-2.5 px-4 text-xs sm:text-sm shadow-lg">${hasHash?'🔓 Admin freischalten':'👑 Master-PIN speichern &amp; aktivieren'}</button>
         </form>
       </div>
-      <div class="text-[11px] t-mut text-center leading-relaxed">Tipp: Mit <kbd class="px-1.5 py-0.5 rounded bg-black/30 border bdr-line font-mono text-[10px]">Enter</kbd> bestätigen${mob?' oder oben nach unten wischen zum Schließen.':'.'}</div>
+      <div class="text-[11px] t-mut text-center leading-relaxed">Tipp: Mit <kbd class="st-kbd">Enter</kbd> bestätigen${mob?' oder oben nach unten wischen zum Schließen.':'.'}</div>
     </div>`;
     footHtml=`<button type="button" data-action="close-modal" class="btn px-5">Schließen</button>`;
   }else{
     const campMgmtSectionHtml=`<div class="subcard p-3.5 space-y-3 border ${archivedCamps.length?'border-amber-400/50 bg-amber-500/5':''}">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
         <div class="min-w-0">
-          <div class="text-xs sm:text-sm font-black text-amber-300 flex flex-wrap items-center gap-1.5">
+          <div class="text-xs sm:text-sm font-black st-txt-warn flex flex-wrap items-center gap-1.5">
             <span>🗺️ Kampagnen-Verwaltung (Aktiv &amp; Archiv)</span>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-black tabular bg-acc-soft text-acc border bdr-acc">${activeCustomCamps.length} aktiv</span>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-black tabular ${archivedCamps.length?'bg-amber-500/25 text-amber-200 border border-amber-400/50':'bg-black/25 t-mut border bdr-line'}">📦 ${archivedCamps.length} archiviert</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-black tabular ${archivedCamps.length?'bg-amber-500/25 st-txt-warn border border-amber-400/50':'bg-[var(--st-subtle)] t-mut border bdr-line'}">📦 ${archivedCamps.length} archiviert</span>
           </div>
           <div class="text-[11px] t-mut">Archivierte Kampagnen verschwinden aus der Lobby und können hier jederzeit wiederhergestellt oder dauerhaft gelöscht werden. Zugeordnete Charaktere landen standardmäßig in „Ohne Kampagne / Allgemein“.</div>
         </div>
@@ -1611,9 +1616,9 @@ export function renderAdminPanelModalHtml(){
             const cUsers=(c.allowedUsers||[]).length, cGms=(c.gmUsers||[]).length;
             const isArchAsk=CLOUD.confirmArchCampId===c.id;
             const isDelAsk=CLOUD.confirmDelCampId===c.id;
-            return `<div class="p-2.5 rounded-xl bg-black/25 border bdr-line flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
+            return `<div class="p-2.5 rounded-xl bg-[var(--st-subtle)] border bdr-line flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
               <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                ${c.img?`<img src="${c.img}" class="w-8 h-8 rounded-lg object-cover border bdr-acc shrink-0" alt=""/>`:`<div class="w-8 h-8 rounded-lg border bdr-line bg-black/35 flex items-center justify-center text-sm shrink-0">📁</div>`}
+                ${c.img?`<img src="${c.img}" class="w-8 h-8 rounded-lg object-cover border bdr-acc shrink-0" alt=""/>`:`<div class="w-8 h-8 rounded-lg border bdr-line bg-[var(--st-subtle)] flex items-center justify-center text-sm shrink-0">📁</div>`}
                 <div class="min-w-0 flex-1">
                   <div class="font-black text-xs sm:text-sm truncate" ${isHex(c.color)?`style="color:${esc(c.color)}"`:''}>${esc(c.name||'Kampagne')}</div>
                   <div class="text-[11px] t-mut tabular">👤 ${cChars} ${cChars===1?'Charakter':'Charaktere'} • 👥 ${cUsers} Spieler • 🎲 ${cGms} SL</div>
@@ -1624,24 +1629,24 @@ export function renderAdminPanelModalHtml(){
                   ?`<button type="button" data-action="admin-camp-archive-confirm" data-id="${esc(c.id)}" class="btn bg-amber-500 text-slate-950 border-amber-400 py-1 px-2.5 text-[11px] font-black">Archivieren? (${cChars} → Allgemein)</button><button type="button" data-action="admin-camp-action-cancel" class="btn py-1 px-2 text-[11px]">✕</button>`
                   :(isDelAsk
                     ?`<button type="button" data-action="admin-camp-delete-confirm" data-id="${esc(c.id)}" class="btn bg-rose-600 text-white border-rose-500 py-1 px-2.5 text-[11px] font-black">Endgültig löschen? (${cChars} → Allgemein)</button><button type="button" data-action="admin-camp-action-cancel" class="btn py-1 px-2 text-[11px]">✕</button>`
-                    :`<button type="button" data-action="admin-camp-archive-ask" data-id="${esc(c.id)}" data-tip="Kampagne archivieren (aus Lobby entfernen, später wiederherstellbar; Charaktere → Allgemein)" class="btn py-1 px-2.5 text-[11px] font-black border-amber-400/55 bg-amber-500/15 text-amber-200">📦 Archivieren</button><button type="button" data-action="admin-camp-delete-ask" data-id="${esc(c.id)}" data-tip="Kampagne endgültig löschen (Charaktere → Allgemein)" class="btn btn-err py-1 px-2.5 text-[11px] font-black">🗑️ Löschen</button>`)}
+                    :`<button type="button" data-action="admin-camp-archive-ask" data-id="${esc(c.id)}" data-tip="Kampagne archivieren (aus Lobby entfernen, später wiederherstellbar; Charaktere → Allgemein)" class="btn py-1 px-2.5 text-[11px] font-black border-amber-400/55 bg-amber-500/15 st-txt-warn">📦 Archivieren</button><button type="button" data-action="admin-camp-delete-ask" data-id="${esc(c.id)}" data-tip="Kampagne endgültig löschen (Charaktere → Allgemein)" class="btn btn-err py-1 px-2.5 text-[11px] font-black">🗑️ Löschen</button>`)}
               </div>
             </div>`;
           }).join('')}</div>`:`<div class="text-xs t-mut italic py-1">Keine zusätzlichen aktiven Kampagnen vorhanden (nur der öffentliche Bereich „Ohne Kampagne / Allgemein“).</div>`}
         </div>
 
-        <div class="space-y-1.5 pt-2 border-t border-white/10">
-          <div class="text-[11px] font-extrabold text-amber-300 uppercase tracking-wider">📦 Archivierte Kampagnen (${archivedCamps.length})</div>
+        <div class="space-y-1.5 pt-2 border-t bdr-line">
+          <div class="text-[11px] font-extrabold st-txt-warn uppercase tracking-wider">📦 Archivierte Kampagnen (${archivedCamps.length})</div>
           ${archivedCamps.length?`<div class="space-y-1.5 max-h-56 overflow-y-auto pr-0.5" data-scroll-key="adminArchivedCamps">${archivedCamps.map(c=>{
             const cUsers=(c.allowedUsers||[]).length, cGms=(c.gmUsers||[]).length;
             const isDelAsk=CLOUD.confirmDelCampId===c.id;
             return `<div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/35 flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
               <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                ${c.img?`<img src="${c.img}" class="w-8 h-8 rounded-lg object-cover border border-amber-400/50 opacity-85 shrink-0" alt=""/>`:`<div class="w-8 h-8 rounded-lg border border-amber-400/40 bg-black/35 flex items-center justify-center text-sm shrink-0">📦</div>`}
+                ${c.img?`<img src="${c.img}" class="w-8 h-8 rounded-lg object-cover border border-amber-400/50 opacity-85 shrink-0" alt=""/>`:`<div class="w-8 h-8 rounded-lg border border-amber-400/40 bg-[var(--st-subtle)] flex items-center justify-center text-sm shrink-0">📦</div>`}
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-1.5 min-w-0">
                     <span class="font-black text-xs sm:text-sm truncate">${esc(c.name||'Kampagne')}</span>
-                    <span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500/25 text-amber-200 border border-amber-400/40 shrink-0">Archiviert</span>
+                    <span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500/25 st-txt-warn border border-amber-400/40 shrink-0">Archiviert</span>
                   </div>
                   <div class="text-[11px] t-mut tabular">👥 ${cUsers} Spieler • 🎲 ${cGms} SL${c.archivedAt?` • 📦 ${esc(c.archivedAt)}`:''}</div>
                 </div>
@@ -1661,9 +1666,9 @@ export function renderAdminPanelModalHtml(){
     const trashSectionHtml=`<div class="subcard p-3.5 space-y-3 border ${trashedList.length?'border-rose-400/45 bg-rose-500/5':''}">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
         <div class="min-w-0">
-          <div class="text-xs sm:text-sm font-black text-rose-300 flex items-center gap-1.5">
+          <div class="text-xs sm:text-sm font-black st-txt-danger flex items-center gap-1.5">
             <span>🗑️ Papierkorb (Gelöschte Charakterbögen)</span>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-black tabular ${trashedList.length?'bg-rose-500/25 text-rose-200 border border-rose-400/50':'bg-black/25 t-mut border bdr-line'}">${trashedList.length}</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-black tabular ${trashedList.length?'bg-rose-500/25 st-txt-danger border border-rose-400/50':'bg-[var(--st-subtle)] t-mut border bdr-line'}">${trashedList.length}</span>
           </div>
           <div class="text-[11px] t-mut">Gelöschte Helden, NPCs &amp; Vorlagen landen zuerst hier und können wiederhergestellt oder endgültig entfernt werden.</div>
         </div>
@@ -1674,7 +1679,7 @@ export function renderAdminPanelModalHtml(){
             :`<button type="button" data-action="admin-ask-empty-trash" class="btn btn-err py-1 px-2.5 text-[11px] font-extrabold">🔥 Papierkorb leeren</button>`):''}
         </div>
       </div>
-      ${CLOUD.trashedError?`<div class="text-[11px] text-rose-300 font-bold bg-rose-500/10 rounded-lg p-2 border border-rose-500/35">⚠️ ${esc(CLOUD.trashedError)}</div>`:''}
+      ${CLOUD.trashedError?`<div class="text-[11px] st-txt-danger font-bold bg-rose-500/10 rounded-lg p-2 border border-rose-500/35">⚠️ ${esc(CLOUD.trashedError)}</div>`:''}
       ${CLOUD.trashedLoading && !trashedList.length
         ?`<div class="text-xs t-mut text-center py-4">⏳ Lade Papierkorb vom Server...</div>`
         :(trashedList.length
@@ -1683,16 +1688,16 @@ export function renderAdminPanelModalHtml(){
             const typeBadge=isEn?(ch.enemyMeta?.isEnemy?'NSC':'Vorlage'):'Held';
             const campNm=campNameMap.get(ch.campaignId||'default')||'Allgemein';
             const isConfirm=CLOUD.confirmPermDelTrashId===ch.id;
-            return `<div class="p-2.5 rounded-xl bg-black/25 border bdr-line flex flex-wrap items-center justify-between gap-2.5 text-xs min-w-0">
+            return `<div class="p-2.5 rounded-xl bg-[var(--st-subtle)] border bdr-line flex flex-wrap items-center justify-between gap-2.5 text-xs min-w-0">
               <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                <div class="w-9 h-9 rounded-lg overflow-hidden border bdr-line bg-black/35 shrink-0 flex items-center justify-center">
+                <div class="w-9 h-9 rounded-lg overflow-hidden border bdr-line bg-[var(--st-subtle)] shrink-0 flex items-center justify-center">
                   ${ch.avatar?`<img src="${esc(ch.avatar)}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-sm leading-none">${isEn?'🎭':'👤'}</span>`}
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-1.5 min-w-0">
                     <span class="font-black text-xs sm:text-sm truncate">${esc(ch.name||'Unbenannter Charakter')}</span>
-                    <span class="px-1.5 py-0.2 rounded text-[10px] font-extrabold ${isEn?'bg-rose-500/20 text-rose-200 border border-rose-400/40':'bg-acc-soft text-acc border bdr-acc'} shrink-0">${typeBadge}</span>
-                    <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-black/30 t-mut tabular shrink-0">St. ${ch.level||1}</span>
+                    <span class="px-1.5 py-0.2 rounded text-[10px] font-extrabold ${isEn?'bg-rose-500/20 st-txt-danger border border-rose-400/40':'bg-acc-soft text-acc border bdr-acc'} shrink-0">${typeBadge}</span>
+                    <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-[var(--st-subtle)] t-mut tabular shrink-0">St. ${ch.level||1}</span>
                   </div>
                   <div class="text-[11px] t-mut truncate">
                     ${ch.owner?`👤 ${esc(ch.owner)} • `:''}📁 ${esc(campNm)}${ch.trashedAt?` • 🗑️ ${esc(ch.trashedAt)}`:''}${ch.trashedBy?` (von ${esc(ch.trashedBy)})`:''}
@@ -1715,7 +1720,7 @@ export function renderAdminPanelModalHtml(){
       <div class="subcard p-3.5 border-2 border-amber-400/50 bg-amber-500/10 space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <span class="px-2.5 py-0.5 rounded-lg text-xs font-black bg-amber-500/25 text-amber-200 border border-amber-400/60">👑 ADMIN-MODUS AKTIV</span>
+            <span class="px-2.5 py-0.5 rounded-lg text-xs font-black bg-amber-500/25 st-txt-warn border border-amber-400/60">👑 ADMIN-MODUS AKTIV</span>
             <span class="text-[11px] t-mut">${hasHash?'Master-PIN im Backend hinterlegt':'Keine Master-PIN gesetzt'}</span>
           </div>
           <button type="button" data-action="admin-logout" class="btn btn-err py-1 px-3 text-xs font-extrabold">🔒 Admin sperren</button>
@@ -1724,12 +1729,12 @@ export function renderAdminPanelModalHtml(){
           <span class="pill cursor-default py-0.5 px-2 tabular">👥 ${regUsers.length} ${regUsers.length===1?'Account':'Accounts'}</span>
           <span class="pill cursor-default py-0.5 px-2 tabular">🎲 ${globalGms.length} Spielleiter</span>
           <span class="pill cursor-default py-0.5 px-2 tabular">🗺️ ${activeCustomCamps.length+1} aktiv</span>
-          <span class="pill cursor-default py-0.5 px-2 tabular ${archivedCamps.length?'border-amber-400/60 bg-amber-500/15 text-amber-200':''}">📦 ${archivedCamps.length} archiviert</span>
-          <span class="pill cursor-default py-0.5 px-2 tabular ${trashedList.length?'border-rose-400/60 bg-rose-500/15 text-rose-200':''}">🗑️ ${trashedList.length} im Papierkorb</span>
+          <span class="pill cursor-default py-0.5 px-2 tabular ${archivedCamps.length?'border-amber-400/60 bg-amber-500/15 st-txt-warn':''}">📦 ${archivedCamps.length} archiviert</span>
+          <span class="pill cursor-default py-0.5 px-2 tabular ${trashedList.length?'border-rose-400/60 bg-rose-500/15 st-txt-danger':''}">🗑️ ${trashedList.length} im Papierkorb</span>
           <span class="pill cursor-default py-0.5 px-2 tabular">🎨 ${customIconCnt}/${SYSTEM_ICON_DEFS.length} Icons</span>
           <span class="pill cursor-default py-0.5 px-2 tabular">💬 ${fbItems.length} offenes Feedback</span>
         </div>
-        <p class="text-[11px] text-amber-200/90 leading-relaxed">Du kannst Kampagnen archivieren, wiederherstellen oder löschen, Spieler zuordnen, gelöschte Bögen aus dem Papierkorb wiederherstellen sowie Charakter-Besitzer und Kampagnen-Zugehörigkeiten jederzeit ändern.</p>
+        <p class="text-[11px] st-txt-warn leading-relaxed">Du kannst Kampagnen archivieren, wiederherstellen oder löschen, Spieler zuordnen, gelöschte Bögen aus dem Papierkorb wiederherstellen sowie Charakter-Besitzer und Kampagnen-Zugehörigkeiten jederzeit ändern.</p>
       </div>
 
       <!-- 2. Kampagnen-Verwaltung (Aktiv & Archiv) -->
@@ -1786,8 +1791,8 @@ export function renderAdminPanelModalHtml(){
         <div class="subcard p-3.5 space-y-2.5 flex flex-col justify-between ${secAct?'border-amber-400/70 bg-amber-500/10':''}">
           <div class="space-y-1">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs sm:text-sm font-black ${secAct?'text-amber-300':'text-acc'}">🕵️ Geheimwurf-Modus</span>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-black border ${secAct?'border-amber-400 bg-amber-500/25 text-amber-200':'bdr-line bg-black/25 t-mut'}">${secAct?'AKTIV (Privat)':'Öffentlich'}</span>
+              <span class="text-xs sm:text-sm font-black ${secAct?'st-txt-warn':'text-acc'}">🕵️ Geheimwurf-Modus</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-black border ${secAct?'border-amber-400 bg-amber-500/25 st-txt-warn':'bdr-line bg-[var(--st-subtle)] t-mut'}">${secAct?'AKTIV (Privat)':'Öffentlich'}</span>
             </div>
             <p class="text-[11px] t-mut leading-snug">Admin-Würfe privat speichern statt im Live-Feed zu posten (${secRollCnt} gespeicherte ${secRollCnt===1?'Geheimwurf':'Geheimwürfe'}).</p>
           </div>
@@ -1799,28 +1804,28 @@ export function renderAdminPanelModalHtml(){
       <div class="subcard p-3.5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
           <div>
-            <div class="text-xs sm:text-sm font-black text-amber-300">👥 Benutzerverwaltung &amp; Globale Spielleiter</div>
+            <div class="text-xs sm:text-sm font-black st-txt-warn">👥 Benutzerverwaltung &amp; Globale Spielleiter</div>
             <div class="text-[11px] t-mut">Profile einsehen, Spielleiter-Status vergeben, Passwörter auf <code class="font-mono">1234</code> zurücksetzen oder Accounts entfernen.</div>
           </div>
           <span class="pill cursor-default text-[11px] py-0.5 px-2.5 tabular">${regUsers.length} Accounts</span>
         </div>
 
         <div class="p-2.5 rounded-lg bg-purple-500/10 border border-purple-400/35 space-y-1.5">
-          <div class="text-[11px] font-extrabold text-purple-200">🎲 Globale Spielleiter (${globalGms.length}):</div>
-          ${globalGms.length?`<div class="flex flex-wrap gap-1.5">${globalGms.map(g=>`<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-purple-500/25 border border-purple-400/50 text-purple-100 text-xs font-bold"><span>🎲 ${esc(g)}</span><button type="button" data-action="admin-toggle-gm" data-user="${esc(g)}" data-tip="Spielleiter-Status von „${esc(g)}“ entfernen" class="text-rose-300 hover:text-rose-200 font-black">✕</button></span>`).join('')}</div>`:`<div class="text-[11px] t-mut">Derzeit keine globalen Spielleiter ernannt. Vergib den Status unten bei einem Account.</div>`}
+          <div class="text-[11px] font-extrabold st-txt-mlp">🎲 Globale Spielleiter (${globalGms.length}):</div>
+          ${globalGms.length?`<div class="flex flex-wrap gap-1.5">${globalGms.map(g=>`<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-purple-500/25 border border-purple-400/50 st-txt-mlp text-xs font-bold"><span>🎲 ${esc(g)}</span><button type="button" data-action="admin-toggle-gm" data-user="${esc(g)}" data-tip="Spielleiter-Status von „${esc(g)}“ entfernen" class="st-txt-danger hover:text-[var(--st-danger)] font-black">✕</button></span>`).join('')}</div>`:`<div class="text-[11px] t-mut">Derzeit keine globalen Spielleiter ernannt. Vergib den Status unten bei einem Account.</div>`}
         </div>
 
         ${regUsers.length?`<div class="space-y-1.5 max-h-72 overflow-y-auto pr-0.5" data-scroll-key="adminUsersList">${regUsers.map(u=>{
           const av=getUserAvatar(u);
           const gm=isGlobalGM(u);
-          return `<div class="p-2 rounded-xl bg-black/25 border bdr-line flex flex-wrap items-center justify-between gap-2 text-xs">
-            <button type="button" data-action="open-user-profile" data-user="${esc(u)}" data-tip="Benutzerprofil, User-ID &amp; Namenshistorie von „${esc(u)}“ öffnen" class="font-extrabold text-amber-200 hover:text-acc hover:underline cursor-pointer inline-flex items-center gap-1.5 min-w-0">
+          return `<div class="p-2 rounded-xl bg-[var(--st-subtle)] border bdr-line flex flex-wrap items-center justify-between gap-2 text-xs">
+            <button type="button" data-action="open-user-profile" data-user="${esc(u)}" data-tip="Benutzerprofil, User-ID &amp; Namenshistorie von „${esc(u)}“ öffnen" class="font-extrabold st-txt-warn hover:text-acc hover:underline cursor-pointer inline-flex items-center gap-1.5 min-w-0">
               ${av?`<img src="${av}" class="w-6 h-6 rounded-full object-cover shrink-0 border border-amber-400/40" alt=""/>`:`<span class="w-6 h-6 rounded-full bg-amber-500/20 border border-amber-400/35 inline-flex items-center justify-center text-xs shrink-0">👤</span>`}
               <span class="truncate">${esc(u)}</span>
             </button>
             <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-              <button type="button" data-action="admin-toggle-gm" data-user="${esc(u)}" data-tip="Spielleiter-Status für „${esc(u)}“ umschalten (nur durch Admin)" class="btn py-0.5 px-2 text-[11px] font-black ${gm?'border-purple-400/70 bg-purple-500/30 text-purple-200':'opacity-85 hover:text-purple-300'}">${gm?'🎲 Spielleiter ✓':'+ Spielleiter'}</button>
-              <button type="button" data-action="admin-reset-user-pw" data-user="${esc(u)}" data-tip="Passwort für „${esc(u)}“ auf 1234 zurücksetzen" class="btn py-0.5 px-2 text-[11px] border-amber-400/40 text-amber-300">PW→1234</button>
+              <button type="button" data-action="admin-toggle-gm" data-user="${esc(u)}" data-tip="Spielleiter-Status für „${esc(u)}“ umschalten (nur durch Admin)" class="btn py-0.5 px-2 text-[11px] font-black ${gm?'border-purple-400/70 bg-purple-500/30 st-txt-mlp':'opacity-85 hover:text-[var(--st-mlp)]'}">${gm?'🎲 Spielleiter ✓':'+ Spielleiter'}</button>
+              <button type="button" data-action="admin-reset-user-pw" data-user="${esc(u)}" data-tip="Passwort für „${esc(u)}“ auf 1234 zurücksetzen" class="btn py-0.5 px-2 text-[11px] border-amber-400/40 st-txt-warn">PW→1234</button>
               <button type="button" data-action="admin-del-user" data-user="${esc(u)}" data-tip="Account „${esc(u)}“ dauerhaft löschen" class="btn btn-err py-0.5 px-2 text-[11px] font-black">✕</button>
             </div>
           </div>`;
@@ -1829,10 +1834,10 @@ export function renderAdminPanelModalHtml(){
 
       <!-- 4. Admin-Master-PIN ändern -->
       <div class="subcard p-3.5 space-y-2.5">
-        <div class="text-xs sm:text-sm font-extrabold text-amber-300">🔑 Admin-Master-PIN ändern</div>
+        <div class="text-xs sm:text-sm font-extrabold st-txt-warn">🔑 Admin-Master-PIN ändern</div>
         <form id="formAdminChangePin" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
           <input id="inpNewAdminPin" type="password" autocomplete="new-password" placeholder="Neue Master-PIN eingeben..." class="inp flex-1 min-w-0 py-2 px-3 text-xs sm:text-sm font-bold"/>
-          <button type="submit" class="btn py-2 px-4 text-xs font-extrabold border-amber-400/60 bg-amber-500/15 text-amber-200 shrink-0">Master-PIN ändern</button>
+          <button type="submit" class="btn py-2 px-4 text-xs font-extrabold border-amber-400/60 bg-amber-500/15 st-txt-warn shrink-0">Master-PIN ändern</button>
         </form>
       </div>
     </div>`;
@@ -1916,10 +1921,10 @@ export function renderAdminIconsModalHtml(){
   if(!canManageIconsOrMarkers()){
     const lockBody=`<div class="subcard p-6 border-2 border-rose-500/40 bg-rose-500/10 text-center space-y-2">
       <div class="text-2xl">🔒</div>
-      <div class="text-sm font-black text-rose-300">Zugriff verweigert – Die Verwaltung globaler Icons ist Spielleitern und dem Admin vorbehalten.</div>
+      <div class="text-sm font-black st-txt-danger">Zugriff verweigert – Die Verwaltung globaler Icons ist Spielleitern und dem Admin vorbehalten.</div>
     </div>`;
     const lockFoot=`<button type="button" data-action="close-modal" class="btn btn-pri">Schließen</button>`;
-    return modalShell('🎨 Statuseffekt-Icons verwalten','Globale Icons für Standard- &amp; erweiterte Statuseffekte zentral auf dem Server hinterlegen.',lockBody,lockFoot,'max-w-4xl');
+    return modalShell('Statuseffekt-Icons verwalten','Globale Icons für Standard- &amp; erweiterte Statuseffekte zentral auf dem Server hinterlegen.',lockBody,lockFoot,'max-w-4xl');
   }
   const iconsMap=CUSTOM_ICONS?.icons||{};
   const totalSlots=SYSTEM_ICON_DEFS.length;
@@ -1932,23 +1937,23 @@ export function renderAdminIconsModalHtml(){
     const hasCustom=Boolean(iconsMap[def.key]);
     const stDef=def.statusKey?STATUS_DEFS.find(x=>x.k===def.statusKey):null;
     const grpCol=stDef?(stDef.accent||S.attrColors?.[stDef.group]||'#38bdf8'):'#38bdf8';
-    const pillCls=stDef?.isPos?'bg-emerald-500/20 text-emerald-200 border-emerald-500/45 font-bold':'bg-rose-500/20 text-rose-200 border-rose-500/45 font-bold';
+    const pillCls=stDef?.isPos?'bg-emerald-500/20 st-txt-ok border-emerald-500/45 font-bold':'bg-rose-500/20 st-txt-danger border-rose-500/45 font-bold';
     const statusBadge=hasCustom
-      ?`<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">✨ Custom aktiv</span>`
+      ?`<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 st-txt-ok border border-emerald-400/50">✨ Custom aktiv</span>`
       :`<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/5 t-mut border bdr-line">Standard</span>`;
     const posNegBadge=stDef
       ?(stDef.extended
-        ?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-indigo-500/20 text-indigo-200 border border-indigo-400/40">Erweitert</span>`
+        ?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-indigo-500/20 st-txt-mlp border border-indigo-400/40">Erweitert</span>`
         :(stDef.isPos
-          ?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">Positiv</span>`
-          :`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-rose-500/15 text-rose-300 border border-rose-500/35">Negativ</span>`))
+          ?`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-emerald-500/15 st-txt-ok border border-emerald-500/35">Positiv</span>`
+          :`<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-rose-500/15 st-txt-danger border border-rose-500/35">Negativ</span>`))
       :'';
     const attrTags=stDef
       ?(stDef.attrs||[]).map(ak=>`<span class="px-1.5 py-0.5 rounded text-[9px] font-black border" style="color:${esc(grpCol)};border-color:color-mix(in srgb,${esc(grpCol)} 45%,transparent);background:color-mix(in srgb,${esc(grpCol)} 14%,transparent)">${ak}</span>`).join('')
       :'';
     return `<div data-admin-icon-drop="${esc(def.key)}" class="subcard p-3 flex items-start gap-3 border transition-all ${hasCustom?'border-amber-400/50 bg-amber-500/5':'bdr-line'}" style="border-left:4px solid ${esc(grpCol)}">
       <div class="flex flex-col items-center gap-1.5 shrink-0">
-        <div class="w-14 h-14 rounded-xl border bdr-line bg-black/35 flex items-center justify-center shadow-inner overflow-hidden" style="background-image:linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%),linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%);background-size:12px 12px;background-position:0 0,6px 6px">
+        <div class="w-14 h-14 rounded-xl border bdr-line bg-[var(--st-subtle)] flex items-center justify-center shadow-inner overflow-hidden" style="background-image:linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%),linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%);background-size:12px 12px;background-position:0 0,6px 6px">
           ${renderSystemIconHtml(def.key,'w-10 h-10')}
         </div>
         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] leading-none max-w-[116px] truncate ${pillCls}" data-tip="Vorschau in Originalgröße (16×16 px)">
@@ -1974,12 +1979,12 @@ export function renderAdminIconsModalHtml(){
     </div>`;
   };
   const body=`<div class="space-y-4">
-    <div class="subcard p-3 space-y-2.5 border bdr-acc/50 bg-black/20">
+    <div class="subcard p-3 space-y-2.5 border bdr-acc/50 bg-[var(--st-subtle)]">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="pill cursor-default text-xs py-1 px-2.5 border-amber-400/60 bg-amber-500/15 text-amber-200 font-black tabular">🎨 ${customCount} / ${totalSlots} Custom-Icons aktiv</span>
+          <span class="pill cursor-default text-xs py-1 px-2.5 border-amber-400/60 bg-amber-500/15 st-txt-warn font-black tabular">🎨 ${customCount} / ${totalSlots} Custom-Icons aktiv</span>
           ${CUSTOM_ICONS.lastLoadedTs?`<span class="text-[11px] t-mut tabular">Stand: ${esc(CUSTOM_ICONS.lastLoadedTs)}</span>`:''}
-          ${CUSTOM_ICONS.saving?`<span class="text-xs font-extrabold text-amber-300 animate-pulse">⏳ Speichert auf Server...</span>`:CUSTOM_ICONS.loading?`<span class="text-xs font-extrabold text-sky-300 animate-pulse">⏳ Lädt vom Server...</span>`:''}
+          ${CUSTOM_ICONS.saving?`<span class="text-xs font-extrabold st-txt-warn animate-pulse">⏳ Speichert auf Server...</span>`:CUSTOM_ICONS.loading?`<span class="text-xs font-extrabold st-txt-info animate-pulse">⏳ Lädt vom Server...</span>`:''}
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
           <button type="button" data-action="admin-icons-refresh" ${busy?'disabled':''} class="btn py-1 px-2.5 text-xs font-bold">🔄 Vom Server laden</button>
@@ -1990,7 +1995,7 @@ export function renderAdminIconsModalHtml(){
         </div>
       </div>
       <p class="text-[11px] t-mut leading-relaxed">Empfohlen: Quadratische PNG-, WebP- oder SVG-Icons mit transparentem Hintergrund (werden kompakt auf 128×128 px skaliert und auf dem Server gespeichert). Alle Statuseffekt-Icons (Standard &amp; Erweitert) erscheinen bei Aktivierung automatisch als Miniatur-Badges an den Charakter-Tokens auf der Kampagnenkarte!</p>
-      ${CUSTOM_ICONS.error?`<div class="p-2 rounded-lg border border-amber-400/50 bg-amber-500/10 text-amber-200 text-xs font-semibold">⚠️ ${esc(CUSTOM_ICONS.error)}</div>`:''}
+      ${CUSTOM_ICONS.error?`<div class="p-2 rounded-lg border border-amber-400/50 bg-amber-500/10 st-txt-warn text-xs font-semibold">⚠️ ${esc(CUSTOM_ICONS.error)}</div>`:''}
     </div>
     <section class="space-y-2.5">
       <div class="flex items-center justify-between gap-2 border-b bdr-line pb-1.5">
@@ -2001,7 +2006,7 @@ export function renderAdminIconsModalHtml(){
     </section>
     <section class="space-y-2.5">
       <div class="flex items-center justify-between gap-2 border-b bdr-line pb-1.5">
-        <h4 class="text-xs sm:text-sm font-black text-indigo-300 uppercase tracking-wider">🧩 Erweiterte Statuseffekte (${extStatusDefs.length})</h4>
+        <h4 class="text-xs sm:text-sm font-black st-txt-mlp uppercase tracking-wider">🧩 Erweiterte Statuseffekte (${extStatusDefs.length})</h4>
         <span class="text-[11px] t-mut">Erweitert-Fenster &amp; Karten-Tokens</span>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${extStatusDefs.map(renderTile).join('')}</div>
@@ -2011,16 +2016,16 @@ export function renderAdminIconsModalHtml(){
     ?`<button type="button" data-action="admin-return-panel" class="btn mr-auto">← Zurück zum Admin-Fenster</button>`
     :(UI.adminReturnModal==='settings'?`<button type="button" data-action="open-settings" class="btn mr-auto">← Zurück zu Optionen</button>`:'');
   const foot=`${backBtn}<button type="button" data-action="close-modal" class="btn btn-pri">Schließen</button>`;
-  return modalShell('🎨 Statuseffekt-Icons verwalten','Globale Icons für Standard- &amp; erweiterte Statuseffekte zentral auf dem Server verwalten.',body,foot,'max-w-4xl');
+  return modalShell('Statuseffekt-Icons verwalten','Globale Icons für Standard- &amp; erweiterte Statuseffekte zentral auf dem Server verwalten.',body,foot,'max-w-4xl');
 }
 
 function renderTokenMarkersModalHtml(){
   if(!canManageIconsOrMarkers()){
     const lockBody=`<div class="subcard p-6 border-2 border-rose-500/40 bg-rose-500/10 text-center space-y-2">
       <div class="text-2xl">🔒</div>
-      <div class="text-sm font-black text-rose-300">Zugriff verweigert – Karten-Markierungen können nur von Spielleitern oder dem Admin verwaltet werden.</div>
+      <div class="text-sm font-black st-txt-danger">Zugriff verweigert – Karten-Markierungen können nur von Spielleitern oder dem Admin verwaltet werden.</div>
     </div>`;
-    return modalShell('🏷️ Karten-Markierungen (Token-Badges)','Markierungs-Symbole für Spieler-Tokens auf der Kampagnenkarte importieren und sortieren.',lockBody,`<button type="button" data-action="close-modal" class="btn btn-pri">Schließen</button>`,'max-w-4xl');
+    return modalShell('Karten-Markierungen (Token-Badges)','Markierungs-Symbole für Spieler-Tokens auf der Kampagnenkarte importieren und sortieren.',lockBody,`<button type="button" data-action="close-modal" class="btn btn-pri">Schließen</button>`,'max-w-4xl');
   }
   const allItems=Array.isArray(TOKEN_MARKERS?.items)?TOKEN_MARKERS.items:[];
   const curLow=String(CLOUD.currentUser||'').trim().toLowerCase();
@@ -2042,24 +2047,24 @@ function renderTokenMarkersModalHtml(){
         const ownerTxt=isSpecialX?'✖ Spezial · Vollbild-X':(m.isDefault?'⭐ Standard-Badge':(m.scope==='global'||!m.owner?'👑 Global (Admin)':`🎲 ${m.owner}`));
         return `<div draggable="true" data-drag-tmarker="${esc(m.id)}" data-drop-tmarker="${esc(m.id)}" class="subcard p-2.5 flex flex-col gap-2 border ${isSpecialX?'border-rose-500/60 bg-rose-500/5':'bdr-line'} hover:border-sky-400/60 transition-all cursor-grab active:cursor-grabbing select-none">
           <div class="flex items-center gap-2.5 min-w-0">
-            <span class="px-1.5 py-1 rounded bg-black/25 border bdr-line t-mut text-xs font-black shrink-0" data-tip="Ziehen zum Ändern der Auswahlreihenfolge">⠿</span>
-            <div class="relative w-12 h-12 rounded-xl border ${isSpecialX?'border-rose-500/60':'bdr-line'} bg-black/35 flex items-center justify-center shrink-0 overflow-hidden" style="background-image:linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%),linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%);background-size:10px 10px;background-position:0 0,5px 5px">
+            <span class="px-1.5 py-1 rounded bg-[var(--st-subtle)] border bdr-line t-mut text-xs font-black shrink-0" data-tip="Ziehen zum Ändern der Auswahlreihenfolge">⠿</span>
+            <div class="relative w-12 h-12 rounded-xl border ${isSpecialX?'border-rose-500/60':'bdr-line'} bg-[var(--st-subtle)] flex items-center justify-center shrink-0 overflow-hidden" style="background-image:linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%),linear-gradient(45deg,rgba(255,255,255,.05) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.05) 75%);background-size:10px 10px;background-position:0 0,5px 5px">
               <img src="${esc(m.url)}" alt="" class="w-9 h-9 object-contain pointer-events-none"/>
             </div>
             <div class="min-w-0 flex-1 space-y-1">
               <input data-tmarker-name="${esc(m.id)}" type="text" value="${esc(m.name||'')}" placeholder="Bezeichnung (Tooltip)..." class="inp w-full py-1 px-2 text-xs font-bold"/>
-              <div class="flex items-center justify-between gap-1 text-[10px] ${isSpecialX?'text-rose-300 font-extrabold':'t-mut'}">
+              <div class="flex items-center justify-between gap-1 text-[10px] ${isSpecialX?'st-txt-danger font-extrabold':'t-mut'}">
                 <span class="truncate">${esc(ownerTxt)}</span>
                 ${isSpecialX
-                  ?`<span class="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 text-rose-200 text-[9px] font-black shrink-0" data-tip="Legt ein großes rotes X quer über den gesamten Token (exklusiv für diesen Badge)">Über Token</span>`
+                  ?`<span class="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 st-txt-danger text-[9px] font-black shrink-0" data-tip="Legt ein großes rotes X quer über den gesamten Token (exklusiv für diesen Badge)">Über Token</span>`
                   :`<span class="inline-flex items-center gap-1 shrink-0" data-tip="Miniatur-Vorschau am Token (14×14 px)">
                   <span>Badge:</span>
-                  <span class="w-4 h-4 rounded-full bg-slate-950/90 border border-white/40 inline-flex items-center justify-center overflow-hidden"><img src="${esc(m.url)}" alt="" class="w-3 h-3 object-contain pointer-events-none"/></span>
+                  <span class="w-4 h-4 rounded-full bg-[var(--surf2)] border border-[var(--st-bdr-strong)] inline-flex items-center justify-center overflow-hidden"><img src="${esc(m.url)}" alt="" class="w-3 h-3 object-contain pointer-events-none"/></span>
                 </span>`}
               </div>
             </div>
           </div>
-          <div class="flex items-center justify-between gap-1.5 pt-1.5 border-t border-white/10">
+          <div class="flex items-center justify-between gap-1.5 pt-1.5 border-t bdr-line">
             <div class="flex items-center gap-1">
               <span class="text-[10px] font-black t-mut tabular mr-1">#${idx+1}</span>
               <button type="button" data-action="token-marker-move" data-id="${esc(m.id)}" data-dir="-1" ${idx<=0||busy?'disabled':''} data-tip="In der Reihenfolge nach vorne" class="btn w-7 h-7 p-0 text-xs font-black">▲</button>
@@ -2076,21 +2081,21 @@ function renderTokenMarkersModalHtml(){
       <div>Klicke oben auf <strong>„📁 Bilder importieren“</strong>, stelle die <strong>Standard-Badges</strong> wieder her oder ziehe PNG-/WebP-/SVG-Icons direkt in dieses Fenster.</div>
     </div>`;
   const body=`<div id="tokenMarkerDropZone" class="space-y-4">
-    <div class="subcard p-3 space-y-2.5 border bdr-acc/50 bg-black/20">
+    <div class="subcard p-3 space-y-2.5 border bdr-acc/50 bg-[var(--st-subtle)]">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="pill cursor-default text-xs py-1 px-2.5 border-sky-400/60 bg-sky-500/15 text-sky-200 font-black tabular">🏷️ ${visibleItems.length} ${visibleItems.length===1?'Symbol':'Symbole'}</span>
+          <span class="pill cursor-default text-xs py-1 px-2.5 border-sky-400/60 bg-sky-500/15 st-txt-info font-black tabular">🏷️ ${visibleItems.length} ${visibleItems.length===1?'Symbol':'Symbole'}</span>
           ${TOKEN_MARKERS.lastLoadedTs?`<span class="text-[11px] t-mut tabular">Stand: ${esc(TOKEN_MARKERS.lastLoadedTs)}</span>`:''}
-          ${TOKEN_MARKERS.saving?`<span class="text-xs font-extrabold text-amber-300 animate-pulse">⏳ Speichert auf Server...</span>`:TOKEN_MARKERS.loading?`<span class="text-xs font-extrabold text-sky-300 animate-pulse">⏳ Lädt vom Server...</span>`:''}
+          ${TOKEN_MARKERS.saving?`<span class="text-xs font-extrabold st-txt-warn animate-pulse">⏳ Speichert auf Server...</span>`:TOKEN_MARKERS.loading?`<span class="text-xs font-extrabold st-txt-info animate-pulse">⏳ Lädt vom Server...</span>`:''}
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
           <button type="button" data-action="token-marker-pick" ${busy?'disabled':''} class="btn btn-pri py-1.5 px-3 text-xs font-black">📁 Bilder importieren</button>
-          ${missingDefaults.length?`<button type="button" data-action="token-markers-restore-defaults" ${busy?'disabled':''} data-tip="Fehlende Standard-Badges wieder hinzufügen (eigene Badges bleiben erhalten)" class="btn py-1.5 px-2.5 text-xs font-bold border-sky-400/50 bg-sky-500/15 text-sky-200">↺ Standard-Badges (+${missingDefaults.length})</button>`:''}
+          ${missingDefaults.length?`<button type="button" data-action="token-markers-restore-defaults" ${busy?'disabled':''} data-tip="Fehlende Standard-Badges wieder hinzufügen (eigene Badges bleiben erhalten)" class="btn py-1.5 px-2.5 text-xs font-bold border-sky-400/50 bg-sky-500/15 st-txt-info">↺ Standard-Badges (+${missingDefaults.length})</button>`:''}
           <button type="button" data-action="token-markers-refresh" ${busy?'disabled':''} class="btn py-1.5 px-2.5 text-xs font-bold">🔄 Aktualisieren</button>
         </div>
       </div>
       <p class="text-[11px] t-mut leading-relaxed">${scopeInfo} Ziehe Kacheln per <strong>Drag &amp; Drop</strong>, um die Auswahlreihenfolge für Spieler festzulegen, oder ziehe neue Bilddateien direkt hier hinein.</p>
-      ${TOKEN_MARKERS.error?`<div class="p-2 rounded-lg border border-amber-400/50 bg-amber-500/10 text-amber-200 text-xs font-semibold">⚠️ ${esc(TOKEN_MARKERS.error)}</div>`:''}
+      ${TOKEN_MARKERS.error?`<div class="p-2 rounded-lg border border-amber-400/50 bg-amber-500/10 st-txt-warn text-xs font-semibold">⚠️ ${esc(TOKEN_MARKERS.error)}</div>`:''}
     </div>
     ${tilesHtml}
   </div>`;
@@ -2098,7 +2103,7 @@ function renderTokenMarkersModalHtml(){
     ?`<button type="button" data-action="admin-return-panel" class="btn mr-auto">← Zurück zum Admin-Fenster</button>`
     :(UI.adminReturnModal==='settings'?`<button type="button" data-action="open-settings" class="btn mr-auto">← Zurück zu Optionen</button>`:'');
   const foot=`${backBtn}<button type="button" data-action="close-modal" class="btn btn-pri">Schließen</button>`;
-  return modalShell('🏷️ Karten-Markierungen (Token-Badges)','Symbole importieren, per Drag &amp; Drop sortieren und für Spieler-Tokens auf der Kampagnenkarte bereitstellen.',body,foot,'max-w-4xl');
+  return modalShell('Karten-Markierungen (Token-Badges)','Symbole importieren, per Drag &amp; Drop sortieren und für Spieler-Tokens auf der Kampagnenkarte bereitstellen.',body,foot,'max-w-4xl');
 }
 
 export function renderModalBody(m,fromRenderAll=false){
@@ -2184,14 +2189,14 @@ export function renderModalBody(m,fromRenderAll=false){
       const hist=[...rawHist].reverse().sort((a,b)=>toInt(b.atMs,0)-toInt(a.atMs,0));
       adminHistoryHtml=`<div class="subcard p-3.5 space-y-2.5 border border-amber-400/50 bg-amber-500/10">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="text-xs sm:text-sm font-black text-amber-300 flex items-center gap-1.5"><span>📜 Namenshistorie</span><span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-500/20 border border-amber-400/40">👑 Nur Admin</span></div>
+          <div class="text-xs sm:text-sm font-black st-txt-warn flex items-center gap-1.5"><span>📜 Namenshistorie</span><span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-500/20 border border-amber-400/40">👑 Nur Admin</span></div>
           <span class="text-[11px] t-mut tabular">${hist.length} ${hist.length===1?'Wechsel':'Wechsel'}</span>
         </div>
-        ${hist.length?`<div class="space-y-1.5 max-h-52 overflow-y-auto pr-1">${hist.map(h=>`<div class="p-2 rounded-lg bg-black/25 border bdr-line flex flex-wrap items-center justify-between gap-2 text-xs">
+        ${hist.length?`<div class="space-y-1.5 max-h-52 overflow-y-auto pr-1">${hist.map(h=>`<div class="p-2 rounded-lg bg-[var(--st-subtle)] border bdr-line flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="flex flex-wrap items-center gap-1.5 font-bold min-w-0">
             <span class="t-mut line-through break-all">${esc(h.from||'—')}</span>
             <span class="text-amber-400 font-black">→</span>
-            <span class="text-emerald-300 font-black break-all">${esc(h.to||'—')}</span>
+            <span class="st-txt-ok font-black break-all">${esc(h.to||'—')}</span>
           </div>
           <span class="text-[11px] t-mut tabular shrink-0">🕒 ${esc(h.at||'—')}</span>
         </div>`).join('')}</div>`:`<div class="text-xs t-mut italic py-1">Noch keine Namensänderungen protokolliert.</div>`}
@@ -2205,17 +2210,17 @@ export function renderModalBody(m,fromRenderAll=false){
           <div class="sm:col-span-2"><button type="button" data-action="profile-save-pw" class="btn btn-ok w-full py-2 text-xs font-extrabold">💾 Speichern</button></div>
         </div>
       </div>`:(CLOUD.isAdmin===true?`<div class="subcard p-3.5 space-y-2.5 border border-amber-400/45 bg-amber-500/10">
-        <div class="text-xs sm:text-sm font-extrabold text-amber-300">👑 Admin-Aktionen für „${esc(targetKey)}“</div>
+        <div class="text-xs sm:text-sm font-extrabold st-txt-warn">👑 Admin-Aktionen für „${esc(targetKey)}“</div>
         <div class="flex flex-wrap items-center gap-2">
-          <button type="button" data-action="admin-toggle-gm" data-user="${esc(targetKey)}" class="btn py-1.5 px-3 text-xs font-extrabold ${isGm?'border-purple-400/70 bg-purple-500/25 text-purple-200':'bdr-line'}">${isGm?'🎲 Spielleiter entfernen':'🎲 Zum Spielleiter ernennen'}</button>
-          <button type="button" data-action="admin-reset-user-pw" data-user="${esc(targetKey)}" class="btn py-1.5 px-3 text-xs font-extrabold border-amber-400/60 bg-amber-500/15 text-amber-200">🔑 Passwort auf 1234 zurücksetzen</button>
+          <button type="button" data-action="admin-toggle-gm" data-user="${esc(targetKey)}" class="btn py-1.5 px-3 text-xs font-extrabold ${isGm?'border-purple-400/70 bg-purple-500/25 st-txt-mlp':'bdr-line'}">${isGm?'🎲 Spielleiter entfernen':'🎲 Zum Spielleiter ernennen'}</button>
+          <button type="button" data-action="admin-reset-user-pw" data-user="${esc(targetKey)}" class="btn py-1.5 px-3 text-xs font-extrabold border-amber-400/60 bg-amber-500/15 st-txt-warn">🔑 Passwort auf 1234 zurücksetzen</button>
         </div>
       </div>`:'');
-    m.innerHTML=modalShell(`👤 Benutzerprofil: ${esc(targetKey)}`,isSelf?'Dein persönlicher Account – Name, Passwort &amp; User-ID':'👑 Admin-Profilansicht &amp; Account-Verwaltung',
+    m.innerHTML=modalShell(`Benutzerprofil: ${esc(targetKey)}`,isSelf?'Dein persönlicher Account – Name, Passwort &amp; User-ID':'Admin-Profilansicht &amp; Account-Verwaltung',
       `<div class="space-y-4">
         <div class="subcard p-4 border-2 bdr-acc bg-acc-soft/20 flex flex-col sm:flex-row items-start sm:items-center gap-4">
           <div class="flex flex-col items-center gap-1.5 shrink-0">
-            <div role="button" tabindex="0" data-action="open-user-avatar" data-user="${esc(targetKey)}" data-tip="Profilbild ansehen, herunterladen oder ändern (Rechtsklick auf Bild zum Speichern)" class="w-20 h-20 rounded-2xl overflow-hidden border-2 bdr-acc bg-black/30 flex flex-col items-center justify-center shrink-0 shadow-lg cursor-pointer hover:brightness-110 transition-all">
+            <div role="button" tabindex="0" data-action="open-user-avatar" data-user="${esc(targetKey)}" data-tip="Profilbild ansehen, herunterladen oder ändern (Rechtsklick auf Bild zum Speichern)" class="w-20 h-20 rounded-2xl overflow-hidden border-2 bdr-acc bg-[var(--st-subtle)] flex flex-col items-center justify-center shrink-0 shadow-lg cursor-pointer hover:brightness-110 transition-all">
               ${avatarUrl?`<img src="${esc(avatarUrl)}" class="w-full h-full object-cover" alt="${esc(targetKey)}"/>`:`<span class="text-2xl leading-none">👤</span><span class="text-[10px] font-extrabold text-acc mt-1">Profilbild</span>`}
             </div>
             ${canViewUserProfile(targetKey)?`<button type="button" data-action="open-user-avatar" data-user="${esc(targetKey)}" class="btn py-0.5 px-2 text-[11px] font-bold whitespace-nowrap">🖼️ Profilbild ändern</button>`:``}
@@ -2223,8 +2228,8 @@ export function renderModalBody(m,fromRenderAll=false){
           <div class="min-w-0 flex-1 space-y-2">
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-lg sm:text-xl font-black tracking-tight break-all">${esc(targetKey)}</span>
-              ${isGm?`<span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-purple-500/25 text-purple-200 border border-purple-400/50">🎲 Spielleiter</span>`:''}
-              ${isTargetAdmin?`<span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-amber-500/25 text-amber-300 border border-amber-400/50">👑 Admin</span>`:(!isSelf&&CLOUD.isAdmin===true?`<span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/45">👑 Admin-Ansicht</span>`:'')}
+              ${isGm?`<span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-purple-500/25 st-txt-mlp border border-purple-400/50">🎲 Spielleiter</span>`:''}
+              ${isTargetAdmin?`<span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-amber-500/25 st-txt-warn border border-amber-400/50">👑 Admin</span>`:(!isSelf&&CLOUD.isAdmin===true?`<span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-amber-500/20 st-txt-warn border border-amber-400/45">👑 Admin-Ansicht</span>`:'')}
             </div>
             <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span class="pill cursor-default py-0.5 px-2.5 tabular" data-tip="${esc(ownCharTip)}">${ownCharCnt} eigene ${ownCharCnt===1?'Charakter':'Charaktere'}</span>
@@ -2234,7 +2239,7 @@ export function renderModalBody(m,fromRenderAll=false){
             ${isSelf ? '<p class="text-[11px] t-mut">E-Mail und 2FA gibt es hier noch nicht. Dafür fehlt ein Mail-Dienst; das Profil bleibt der Spielername.</p>' : ''}
             <div class="pt-1 flex flex-wrap items-center gap-2 text-xs">
               <span class="text-[11px] font-extrabold t-mut uppercase tracking-wider">User-ID:</span>
-              <code class="px-2 py-0.5 rounded-md bg-black/35 border bdr-line font-mono text-[11px] sm:text-xs text-acc select-all break-all">${esc(userIdVal||'—')}</code>
+              <code class="px-2 py-0.5 rounded-md bg-[var(--st-subtle)] border bdr-line font-mono text-[11px] sm:text-xs text-acc select-all break-all">${esc(userIdVal||'—')}</code>
               <button type="button" data-action="copy-user-id" data-uid="${esc(userIdVal)}" class="btn py-0.5 px-2.5 text-[11px] font-extrabold">📋 Kopieren</button>
             </div>
           </div>
@@ -2287,7 +2292,7 @@ export function renderModalBody(m,fromRenderAll=false){
     const dlFilename=`${dlSlug}.${dlExt}`;
     if(UI.imgZoomOpen&&hasImg){
       m.innerHTML=modalShell(ctx.title,ctx.caption?esc(ctx.caption):'Großansicht (Rechtsklick auf das Bild → „Bild speichern unter…“)',
-        `<div class="flex flex-col items-center justify-center gap-2"><img src="${ctx.url}" alt="${esc(ctx.caption||ctx.title||'Bild')}" style="max-height:68vh;max-height:68dvh" class="w-auto max-w-full rounded-xl object-contain border bdr-line bg-black/30 shadow-2xl"/></div>`,
+        `<div class="flex flex-col items-center justify-center gap-2"><img src="${ctx.url}" alt="${esc(ctx.caption||ctx.title||'Bild')}" style="max-height:68vh;max-height:68dvh" class="w-auto max-w-full rounded-xl object-contain border bdr-line bg-[var(--st-subtle)] shadow-2xl"/></div>`,
         `${ctx.canEdit?`<button type="button" data-action="img-menu-zoom-close" class="btn mr-auto">← Zurück zum Menü</button>`:''}<a href="${esc(ctx.url)}" download="${esc(dlFilename)}" class="btn btn-ok px-4 font-extrabold">⬇️ Herunterladen</a><button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`,'max-w-3xl');
       return;
     }
@@ -2306,7 +2311,7 @@ export function renderModalBody(m,fromRenderAll=false){
             ${fItems.map(f=>{
               const isAct=f.id===actId;
               const av=getFormEffectiveAvatar(f,S);
-              return `<button type="button" data-action="form-switch" data-id="${esc(f.id)}" data-tip="${esc(`Zu Form „${f.name}“ wechseln`)}" class="btn py-1 px-2 text-xs gap-1.5 ${isAct?'btn-pri':'opacity-85 hover:opacity-100'}">${av?`<span class="w-5 h-5 rounded-full overflow-hidden border border-white/30 shrink-0"><img src="${av}" alt="" class="w-full h-full object-cover"/></span>`:`<span>${esc(f.icon||(f.isBase?'🧑':'🐺'))}</span>`}<span class="font-extrabold">${esc(f.name)}</span></button>`;
+              return `<button type="button" data-action="form-switch" data-id="${esc(f.id)}" data-tip="${esc(`Zu Form „${f.name}“ wechseln`)}" class="btn py-1 px-2 text-xs gap-1.5 ${isAct?'btn-pri':'opacity-85 hover:opacity-100'}">${av?`<span class="w-5 h-5 rounded-full overflow-hidden border border-[var(--st-bdr-strong)] shrink-0"><img src="${av}" alt="" class="w-full h-full object-cover"/></span>`:`<span>${esc(f.icon||(f.isBase?'🧑':'🐺'))}</span>`}<span class="font-extrabold">${esc(f.name)}</span></button>`;
             }).join('')}
           </div>
         </div>`;
@@ -2319,14 +2324,14 @@ export function renderModalBody(m,fromRenderAll=false){
     m.innerHTML=modalShell(ctx.title,ctx.subtitle,
       `<div class="space-y-3">
         ${ctx.canEdit?`<div id="imgDropZone" data-action="img-menu-upload" class="subcard border-2 border-dashed bdr-acc bg-acc-soft/40 hover:bg-acc-soft transition-colors cursor-pointer p-5 flex flex-col items-center justify-center gap-3 text-center">
-          <div class="${prevCls} rounded-2xl overflow-hidden border-2 bdr-acc bg-black/25 flex items-center justify-center shadow-lg">
+          <div class="${prevCls} rounded-2xl overflow-hidden border-2 bdr-acc bg-[var(--st-subtle)] flex items-center justify-center shadow-lg">
             ${hasImg?`<img src="${ctx.url}" alt="${esc(ctx.caption||ctx.title||'Bild')}" class="w-full h-full object-cover"/>`:`<span class="text-xs font-black text-acc px-2">KEIN BILD<br/>GESETZT</span>`}
           </div>
           <div class="space-y-1">
             <div class="text-sm font-extrabold text-acc">Bilddatei hierher ziehen (Drag &amp; Drop)</div>
             <div class="text-xs t-mut">oder klicken, um eine Bilddatei auszuwählen (JPG, PNG, GIF, WebP)${hasImg?' · Rechtsklick auf Bild zum Speichern':''}</div>
           </div>
-        </div>`:`<div class="subcard p-5 flex flex-col items-center justify-center gap-3"><div class="${prevCls} rounded-2xl overflow-hidden border-2 bdr-acc bg-black/25 flex items-center justify-center shadow-lg"><img src="${ctx.url}" alt="${esc(ctx.caption||ctx.title||'Bild')}" class="w-full h-full object-cover"/></div><div class="text-[11px] t-mut">💡 Rechtsklick auf das Bild → „Bild speichern unter…“</div></div>`}
+        </div>`:`<div class="subcard p-5 flex flex-col items-center justify-center gap-3"><div class="${prevCls} rounded-2xl overflow-hidden border-2 bdr-acc bg-[var(--st-subtle)] flex items-center justify-center shadow-lg"><img src="${ctx.url}" alt="${esc(ctx.caption||ctx.title||'Bild')}" class="w-full h-full object-cover"/></div><div class="text-[11px] t-mut">💡 Rechtsklick auf das Bild → „Bild speichern unter…“</div></div>`}
         <div class="flex flex-wrap items-center justify-center gap-2">
           ${ctx.canEdit?`<button type="button" data-action="img-menu-upload" class="btn btn-pri py-1.5 px-4 text-xs">${hasImg?'📁 Bild ändern':'📁 Bild hochladen'}</button>`:''}
           ${hasImg?`<button type="button" data-action="img-menu-zoom" class="btn bdr-acc bg-acc-soft text-acc py-1.5 px-4 text-xs">🔍 Großansicht</button><a href="${esc(ctx.url)}" download="${esc(dlFilename)}" class="btn btn-ok py-1.5 px-4 text-xs font-extrabold">⬇️ Herunterladen</a>`:''}
@@ -2372,9 +2377,9 @@ export function renderModalBody(m,fromRenderAll=false){
   }
   if(UI.modal==='dupPwName'&&UI.dupPwWarn){
     const w=UI.dupPwWarn;
-    m.innerHTML=modalShell('⚠️ Name bereits vergeben','Globale Namens-Eindeutigkeit für Kräfte & Augmente',
+    m.innerHTML=modalShell('Name bereits vergeben','Globale Namens-Eindeutigkeit für Kräfte & Augmente',
       `<div class="subcard space-y-2.5 border-2 border-rose-500/60 bg-rose-500/15">
-        <p class="font-extrabold text-rose-300 text-sm">⚠️ Der Name „${esc(w.name)}“ existiert bereits (als ${esc(w.dupKind)}). Bitte wähle einen eindeutigen Namen!</p>
+        <p class="font-extrabold st-txt-danger text-sm">⚠️ Der Name „${esc(w.name)}“ existiert bereits (als ${esc(w.dupKind)}). Bitte wähle einen eindeutigen Namen!</p>
         <p class="text-xs t-mut">Weder zwei Kräfte noch zwei Augmente noch eine Kraft und ein Augment dürfen denselben Namen tragen. Der Name wurde auf <strong>${w.revertedTo?`„${esc(w.revertedTo)}“`:'leer'}</strong> zurückgesetzt.</p>
       </div>`,
       `<button id="btnDupPwOk" type="button" data-action="close-modal" class="btn btn-pri px-5 font-black">Verstanden – Namen anpassen</button>`,'max-w-md');
@@ -2383,7 +2388,7 @@ export function renderModalBody(m,fromRenderAll=false){
   }
   if(UI.modal==='resetHz'){
     const s2=UI.confirmHzStep===2;
-    m.innerHTML=modalShell('⚠️ Trefferzonen auf Standard zurücksetzen','Doppelte Sicherheitsabfrage',
+    m.innerHTML=modalShell('Trefferzonen auf Standard zurücksetzen','Doppelte Sicherheitsabfrage',
       `<div class="subcard space-y-2 border-amber-500/40 bg-amber-500/10">
         <p class="font-extrabold text-amber-400">${s2?'Schritt 2/2: Bist du dir absolut sicher?':'Schritt 1/2: Standard-Trefferzonen wiederherstellen?'}</p>
         <p class="text-xs t-mut">Dadurch werden alle eigenen Zonen sowie eingetragene Rüstungswerte und Notizen in der Trefferzonen-Tabelle durch die 6 Standard-Trefferzonen (Kopf, Rumpf, Arme, Beine) überschrieben.</p>
@@ -2393,7 +2398,7 @@ export function renderModalBody(m,fromRenderAll=false){
   }
   if(UI.modal==='ammoList'){
     const w=UI.ammoModalWeaponId?S.weapons.find(x=>x.id===UI.ammoModalWeaponId):null;
-    m.innerHTML=modalShell('🎯 Munitions-Liste verwalten',w?`Für Fernkampfwaffe: ${w.name||'Unbenannte Fernkampfwaffe'}`:'Alle Munitionsarten des Charakters (live synchron mit dem Ausrüstungs-Reiter)',
+    m.innerHTML=modalShell('Munitions-Liste verwalten',w?`Für Fernkampfwaffe: ${w.name||'Unbenannte Fernkampfwaffe'}`:'Alle Munitionsarten des Charakters (live synchron mit dem Ausrüstungs-Reiter)',
       `<form id="formAddAmmoModal" class="subcard space-y-2 border-amber-500/40">
         <div class="text-xs font-extrabold text-amber-400">Neue Munition zur Liste hinzufügen</div>
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
@@ -2415,10 +2420,10 @@ export function renderModalBody(m,fromRenderAll=false){
             <div class="flex flex-wrap items-center gap-2 tabular">
               <span class="text-[11px] t-mut">Anzahl:</span>
               <button type="button" data-action="ammo-step" data-id="${am.id}" data-delta="-1" class="btn w-6 h-6 p-0">−</button>
-              <input data-amf="${am.id}:qty" type="text" inputmode="numeric" value="${esc(am.qty)}" class="inp w-14 text-center font-black py-0.5 px-1 text-xs text-amber-300"/>
+              <input data-amf="${am.id}:qty" type="text" inputmode="numeric" value="${esc(am.qty)}" class="inp w-14 text-center font-black py-0.5 px-1 text-xs st-txt-warn"/>
               <button type="button" data-action="ammo-step" data-id="${am.id}" data-delta="1" class="btn w-6 h-6 p-0">+</button>
-              <span data-ammo-modal-dmg="${am.id}" class="px-2 py-0.5 rounded bg-black/20 border bdr-line text-[11px]">Schnitt ${esc(am.dmgCut)} • Durchstoß ${esc(am.dmgPierce)} • Einschlag ${esc(am.dmgImpact)}${fmtCustomValSummarySuffix(am.customDmg)}</span>
-              ${w?`<button type="button" data-action="select-ammo-for-wp" data-wid="${w.id}" data-aid="${am.id}" class="btn py-0.5 px-2.5 text-[11px] ${isSel?'btn-ok':'border-amber-400/50 text-amber-300'}">${isSel?'✓ Ausgewählt':'Auswählen'}</button>`:''}
+              <span data-ammo-modal-dmg="${am.id}" class="px-2 py-0.5 rounded bg-[var(--st-subtle)] border bdr-line text-[11px]">Schnitt ${esc(am.dmgCut)} • Durchstoß ${esc(am.dmgPierce)} • Einschlag ${esc(am.dmgImpact)}${fmtCustomValSummarySuffix(am.customDmg)}</span>
+              ${w?`<button type="button" data-action="select-ammo-for-wp" data-wid="${w.id}" data-aid="${am.id}" class="btn py-0.5 px-2.5 text-[11px] ${isSel?'btn-ok':'border-amber-400/50 st-txt-warn'}">${isSel?'✓ Ausgewählt':'Auswählen'}</button>`:''}
               <button type="button" data-action="del-ammo" data-id="${am.id}" class="text-rose-400 font-black px-1">✕</button>
             </div>
           </div>`;
@@ -2483,14 +2488,14 @@ export function renderModalBody(m,fromRenderAll=false){
       const fmtCur=UI.colTarget==='ini'?fmtSign(curMax):String(curMax);
       secResetPanelHtml=`<div class="subcard p-3 space-y-2 border ${hasValDiff?'border-amber-400/55 bg-amber-500/10':'border-emerald-500/35 bg-emerald-500/5'}">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-xs font-extrabold ${hasValDiff?'text-amber-300':'text-emerald-300'}">📐 Berechnung &amp; Standardwert</span>
-          <span class="px-2 py-0.5 rounded-md text-[11px] font-black tabular ${hasValDiff?'bg-amber-500/20 text-amber-200 border border-amber-400/45':'bg-emerald-500/20 text-emerald-200 border border-emerald-400/45'}">Errechnet: ${esc(fmtStd)}</span>
+          <span class="text-xs font-extrabold ${hasValDiff?'st-txt-warn':'st-txt-ok'}">📐 Berechnung &amp; Standardwert</span>
+          <span class="px-2 py-0.5 rounded-md text-[11px] font-black tabular ${hasValDiff?'bg-amber-500/20 st-txt-warn border border-amber-400/45':'bg-emerald-500/20 st-txt-ok border border-emerald-400/45'}">Errechnet: ${esc(fmtStd)}</span>
         </div>
         <div class="text-[11px] t-mut leading-snug">${formulaDesc}</div>
-        ${srcLines?`<div class="text-[10px] t-mut whitespace-pre-line pl-2 border-l-2 border-white/15">${esc(srcLines)}</div>`:''}
+        ${srcLines?`<div class="text-[10px] t-mut whitespace-pre-line pl-2 border-l-2 bdr-line">${esc(srcLines)}</div>`:''}
         ${hasValDiff
-          ?`<div class="text-[11px] font-bold text-amber-200">${manOffset!==0?`⚠️ Manuelle Abweichung: <strong>${fmtSign(manOffset)}</strong> (Aktuell angezeigt: ${esc(fmtCur)} statt ${esc(fmtStd)})`:''}${manOffset!==0&&regenInfo?'<br/>':''}${regenInfo?`⚠️ ${esc(regenInfo)}`:''}</div>`
-          :`<div class="text-[11px] text-emerald-300/90 font-semibold">✓ Der Wert entspricht bereits genau der automatischen Berechnung (inkl. Training, Kräften &amp; Effekten).</div>`}
+          ?`<div class="text-[11px] font-bold st-txt-warn">${manOffset!==0?`⚠️ Manuelle Abweichung: <strong>${fmtSign(manOffset)}</strong> (Aktuell angezeigt: ${esc(fmtCur)} statt ${esc(fmtStd)})`:''}${manOffset!==0&&regenInfo?'<br/>':''}${regenInfo?`⚠️ ${esc(regenInfo)}`:''}</div>`
+          :`<div class="text-[11px] st-txt-ok font-semibold">✓ Der Wert entspricht bereits genau der automatischen Berechnung (inkl. Training, Kräften &amp; Effekten).</div>`}
         <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
           <button type="button" data-action="reset-sec-val" data-target="${esc(UI.colTarget)}" class="btn ${hasValDiff?'btn-ok':'opacity-80'} py-1.5 px-3 text-xs font-extrabold w-full sm:w-auto">↺ Standardwert neu berechnen (${esc(fmtStd)})</button>
           <span class="text-[10px] t-mut">Setzt nur manuelle Überschreibungen zurück – Farbe bleibt unverändert.</span>
@@ -2506,7 +2511,7 @@ export function renderModalBody(m,fromRenderAll=false){
       <div class="grid grid-cols-8 gap-1">${ITEM_BADGE_ICONS.map(ic=>`<button type="button" data-action="col-badge-icon" data-icon="${esc(ic)}" class="btn h-8 p-0 text-sm ${badgeDraftIco===ic?'btn-pri':''}">${ic?esc(ic):'<span class="text-[10px] font-bold">Kein</span>'}</button>`).join('')}</div>
       <div class="flex items-center gap-2"><span class="text-[11px] t-mut shrink-0">Eigenes Symbol:</span><input id="colBadgeIconInp" type="text" maxlength="4" value="${esc(badgeDraftIco)}" placeholder="z.B. 🗡️ oder A" class="inp flex-1 py-1 px-2 text-xs font-bold"/></div>
     </div>`:'';
-    m.innerHTML=modalShell(isSecStat?`⚙️ ${baseName} – Einstellungen`:(isBadge?'🏷️ Farb-Badge & Symbol':'🎨 Farbe anpassen'),isSecStat?'Standardwert neu berechnen oder Farbe individuell anpassen':lbl,
+    m.innerHTML=modalShell(isSecStat?`${baseName} – Einstellungen`:(isBadge?'Farb-Badge & Symbol':'Farbe anpassen'),isSecStat?'Standardwert neu berechnen oder Farbe individuell anpassen':lbl,
       `${secResetPanelHtml}
       ${isAttr?`<div class="grid grid-cols-2 gap-1.5">${ATTR_GROUPS.map(g=>`<button type="button" data-action="sel-attr-grp" data-grp="${g.k}" class="btn text-xs ${UI.attrGroupSel===g.k?'btn-pri':''}"><span class="w-3 h-3 rounded-full" style="background:${S.attrColors[g.k]}"></span>${g.l}</button>`).join('')}</div>`:''}
       ${hasDual?`<div class="grid grid-cols-3 gap-1.5"><button type="button" data-action="switch-col-mode" data-cmode="badge" class="btn text-xs px-1.5 ${isBadge?'btn-pri':''}">🏷️ Badge</button><button type="button" data-action="switch-col-mode" data-cmode="text" class="btn text-xs px-1.5 ${!isBg&&!isBadge?'btn-pri':''}">🎨 Text</button><button type="button" data-action="switch-col-mode" data-cmode="bg" class="btn text-xs px-1.5 ${isBg?'btn-pri':''}">🪟 Fenster</button></div>`:''}
@@ -2555,20 +2560,20 @@ export function renderModalBody(m,fromRenderAll=false){
               <input data-atag-field="desc" type="text" value="${esc(draft.desc||'')}" placeholder="Kurze Regelerklärung für den Tooltip…" class="inp w-full text-xs sm:text-sm"/>
             </div>
           </div>
-          <div class="space-y-2 pt-1 border-t border-white/10">
+          <div class="space-y-2 pt-1 border-t bdr-line">
             <div class="flex flex-wrap items-center justify-between gap-1.5">
-              <span class="text-[11px] font-extrabold text-amber-300">🧱 Automatische Regel-Bausteine (${mods.length})</span>
+              <span class="text-[11px] font-extrabold st-txt-warn">🧱 Automatische Regel-Bausteine (${mods.length})</span>
               <div class="flex flex-wrap gap-1.5">
-                <button type="button" data-action="atag-add-mod" data-mtype="prot_mod" class="btn py-1 px-2 text-[11px] font-bold border-sky-400/50 bg-sky-500/15 text-sky-200">+ 🛡️ Schutz-Mod</button>
-                <button type="button" data-action="atag-add-mod" data-mtype="stat" class="btn py-1 px-2 text-[11px] font-bold border-emerald-400/50 bg-emerald-500/15 text-emerald-200">+ 📊 Werte-Mod</button>
-                <button type="button" data-action="atag-add-mod" data-mtype="roll_mod" class="btn py-1 px-2 text-[11px] font-bold border-purple-400/50 bg-purple-500/15 text-purple-200">+ 🎲 Proben / Situativ</button>
+                <button type="button" data-action="atag-add-mod" data-mtype="prot_mod" class="btn py-1 px-2 text-[11px] font-bold border-sky-400/50 bg-sky-500/15 st-txt-info">+ 🛡️ Schutz-Mod</button>
+                <button type="button" data-action="atag-add-mod" data-mtype="stat" class="btn py-1 px-2 text-[11px] font-bold border-emerald-400/50 bg-emerald-500/15 st-txt-ok">+ 📊 Werte-Mod</button>
+                <button type="button" data-action="atag-add-mod" data-mtype="roll_mod" class="btn py-1 px-2 text-[11px] font-bold border-purple-400/50 bg-purple-500/15 st-txt-mlp">+ 🎲 Proben / Situativ</button>
               </div>
             </div>
             ${mods.length?`<div class="space-y-1.5">${mods.map((mod,idx)=>{
-              const perXChk=`<label class="inline-flex items-center gap-1 text-[11px] font-bold cursor-pointer px-1.5 py-0.5 rounded border ${mod.perX?'border-amber-400/60 bg-amber-500/20 text-amber-200':'bdr-line bg-black/20 t-mut'}" data-tip="${hasX?'Multipliziert den Wert automatisch mit dem (X)-Wert auf der Rüstung':'Füge (X) im Tag-Namen hinzu, damit dieser Wert pro X skaliert'}"><input type="checkbox" data-atag-mod="${idx}:perX" ${mod.perX?'checked':''}/><span>× X</span></label>`;
+              const perXChk=`<label class="inline-flex items-center gap-1 text-[11px] font-bold cursor-pointer px-1.5 py-0.5 rounded border ${mod.perX?'border-amber-400/60 bg-amber-500/20 st-txt-warn':'bdr-line bg-[var(--st-subtle)] t-mut'}" data-tip="${hasX?'Multipliziert den Wert automatisch mit dem (X)-Wert auf der Rüstung':'Füge (X) im Tag-Namen hinzu, damit dieser Wert pro X skaliert'}"><input type="checkbox" data-atag-mod="${idx}:perX" ${mod.perX?'checked':''}/><span>× X</span></label>`;
               if(mod.type==='prot_mod'){
-                return `<div class="p-2 rounded-lg border border-sky-400/35 bg-black/25 flex flex-wrap items-center gap-1.5 text-xs">
-                  <span class="font-extrabold text-sky-300 shrink-0">🛡️ Schutz</span>
+                return `<div class="p-2 rounded-lg border border-sky-400/35 bg-[var(--st-subtle)] flex flex-wrap items-center gap-1.5 text-xs">
+                  <span class="font-extrabold st-txt-info shrink-0">🛡️ Schutz</span>
                   <input type="number" data-atag-mod="${idx}:val" value="${esc(mod.val??1)}" class="inp w-16 py-1 px-1.5 text-center font-black tabular"/>
                   ${perXChk}
                   <select data-atag-mod="${idx}:target" class="inp py-1 px-2 text-xs font-bold flex-1 min-w-[140px]">${protOpts.map(([k,l])=>`<option value="${k}" ${mod.target===k?'selected':''}>${esc(l)}</option>`).join('')}</select>
@@ -2577,17 +2582,17 @@ export function renderModalBody(m,fromRenderAll=false){
                 </div>`;
               }
               if(mod.type==='stat'){
-                return `<div class="p-2 rounded-lg border border-emerald-400/35 bg-black/25 flex flex-wrap items-center gap-1.5 text-xs">
-                  <span class="font-extrabold text-emerald-300 shrink-0">📊 Wert</span>
+                return `<div class="p-2 rounded-lg border border-emerald-400/35 bg-[var(--st-subtle)] flex flex-wrap items-center gap-1.5 text-xs">
+                  <span class="font-extrabold st-txt-ok shrink-0">📊 Wert</span>
                   <input type="number" step="${mod.target==='moveBase'?'0.5':'1'}" data-atag-mod="${idx}:val" value="${esc(mod.val??-5)}" class="inp w-16 py-1 px-1.5 text-center font-black tabular"/>
                   ${perXChk}
                   <select data-atag-mod="${idx}:target" class="inp py-1 px-2 text-xs font-bold flex-1 min-w-[140px]">${statOpts.map(([k,l])=>`<option value="${k}" ${mod.target===k?'selected':''}>${esc(l)}</option>`).join('')}</select>
                   <button type="button" data-action="atag-del-mod" data-idx="${idx}" aria-label="Baustein entfernen" class="text-rose-400 font-black px-1.5 ml-auto cursor-pointer">✕</button>
                 </div>`;
               }
-              return `<div class="p-2 rounded-lg border border-purple-400/35 bg-black/25 space-y-1.5 text-xs">
+              return `<div class="p-2 rounded-lg border border-purple-400/35 bg-[var(--st-subtle)] space-y-1.5 text-xs">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="font-extrabold text-purple-300 shrink-0">🎲 Probe</span>
+                  <span class="font-extrabold st-txt-mlp shrink-0">🎲 Probe</span>
                   <select data-atag-mod="${idx}:kind" class="inp py-1 px-2 text-xs font-bold">
                     <option value="adv" ${mod.kind==='adv'?'selected':''}>Vorteil</option>
                     <option value="dis" ${mod.kind==='dis'?'selected':''}>Nachteil</option>
@@ -2609,7 +2614,7 @@ export function renderModalBody(m,fromRenderAll=false){
             }).join('')}</div>`:`<div class="text-[11px] t-mut italic">Noch keine automatischen Bausteine – nutze die Buttons oben, um Schutz-, Werte- oder Proben-Effekte hinzuzufügen (optional).</div>`}
             <datalist id="dlArmorTagDmgTypes">${dmgTypes.map(d=>`<option value="${esc(d)}"></option>`).join('')}</datalist>
           </div>
-          ${previewChips.length?`<div class="px-2.5 py-1.5 rounded-lg bg-black/30 border bdr-line text-[11px] flex flex-wrap items-center gap-1.5"><span class="font-extrabold text-acc">💬 Wirkung:</span>${previewChips.map(c=>`<span class="px-1.5 py-0.5 rounded bg-acc-soft border bdr-acc text-[10px] font-bold">${esc(c)}</span>`).join('')}</div>`:''}
+          ${previewChips.length?`<div class="px-2.5 py-1.5 rounded-lg bg-[var(--st-subtle)] border bdr-line text-[11px] flex flex-wrap items-center gap-1.5"><span class="font-extrabold text-acc">💬 Wirkung:</span>${previewChips.map(c=>`<span class="px-1.5 py-0.5 rounded bg-acc-soft border bdr-acc text-[10px] font-bold">${esc(c)}</span>`).join('')}</div>`:''}
           <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
             <button type="button" data-action="cancel-edit-armor-tag" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
             <button type="button" data-action="save-armor-tag" class="btn btn-ok py-1.5 px-4 text-xs font-black">💾 Rüstungs-Tag speichern</button>
@@ -2619,7 +2624,7 @@ export function renderModalBody(m,fromRenderAll=false){
         <span class="text-xs t-mut">Klicke bei einem beliebigen Tag auf <strong>✏️</strong>, um Name, Beschreibung &amp; automatische Regel-Bausteine zu bearbeiten.</span>
         <button type="button" data-action="new-armor-tag" class="btn btn-ok py-1.5 px-3.5 text-xs font-black shrink-0">+ ✨ Neuer Rüstungs-Tag (Baukasten)</button>
       </div>`;
-      m.innerHTML=modalShell('⚙️ Rüstungs-Tags (Baukasten &amp; Verwaltung)','Editierbare Rüstungs-Tags mit optionalen Schutz-, Werte- &amp; Proben-Bausteinen. Nutze (X) im Namen für variable Zahlenwerte.',
+      m.innerHTML=modalShell('Rüstungs-Tags (Baukasten &amp; Verwaltung)','Editierbare Rüstungs-Tags mit optionalen Schutz-, Werte- &amp; Proben-Bausteinen. Nutze (X) im Namen für variable Zahlenwerte.',
         `<div class="space-y-3">
           ${editorHtml}
           <div class="space-y-1.5 max-h-80 overflow-y-auto pr-1">${S.armorTagList.length?S.armorTagList.map(t=>{
@@ -2629,7 +2634,7 @@ export function renderModalBody(m,fromRenderAll=false){
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="font-extrabold text-acc">${esc(t.name)}</span>
-                  ${chips.map(c=>`<span class="px-1.5 py-0.5 rounded bg-black/30 border bdr-line text-[10px] font-bold">${esc(c)}</span>`).join('')}
+                  ${chips.map(c=>`<span class="px-1.5 py-0.5 rounded bg-[var(--st-subtle)] border bdr-line text-[10px] font-bold">${esc(c)}</span>`).join('')}
                 </div>
                 ${t.desc?`<p class="text-[11px] t-mut">${esc(t.desc)}</p>`:''}
               </div>
@@ -2648,7 +2653,7 @@ export function renderModalBody(m,fromRenderAll=false){
         weaponTags:['Waffeneigenschaften (Tags)',S.weaponTagList,'Neue Eigenschaft, z.B. Scharfkantig (X)...'],
         ammoTags:['Munitions-Tags',S.ammoTagList,'Neuer Munitions-Tag, z.B. Widerhaken (X)...']
       }[lt];
-      m.innerHTML=modalShell(`⚙️ ${tagMeta[0]}`,'Alphabetisch sortiert. Nutze (X) im Namen für einen variablen Zahlenwert auf dem Gegenstand.',
+      m.innerHTML=modalShell(`${tagMeta[0]}`,'Alphabetisch sortiert. Nutze (X) im Namen für einen variablen Zahlenwert auf dem Gegenstand.',
         `<form id="formAddListItem" class="subcard space-y-2">
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
             <input id="inpListItem" type="text" placeholder="${tagMeta[2]}" class="inp sm:col-span-5 font-bold"/>
@@ -2676,7 +2681,7 @@ export function renderModalBody(m,fromRenderAll=false){
         :(normLt==='mlpDmgTypes'
           ?`Standardtypen für mLP (${DEF_MLP_DMG_TYPES.join(', ')}) sowie eigene Erweiterungen für mentale Schadensverrechnung.`
           :'Änderungen werden im Charakterbogen gespeichert und mit exportiert.'));
-    m.innerHTML=modalShell(`⚙️ ${meta[0]}`,subNote,
+    m.innerHTML=modalShell(`${meta[0]}`,subNote,
       `${quickPools}<form id="formAddListItem" class="flex gap-2"><input id="inpListItem" type="text" placeholder="${meta[2]}" class="inp flex-1"/><button type="submit" class="btn btn-ok">+ Hinzufügen</button></form>
       <div class="flex flex-wrap gap-1.5">${meta[1].length?meta[1].map(item=>{const iTip=normLt==='pwTag'?getPwTermTip(item):'';return `<span ${iTip?`data-tip="${esc(iTip)}"`:''} class="subcard py-1.5 px-2.5 inline-flex items-center gap-2 text-xs font-bold ${iTip?'cursor-help':''}"><span>${esc(normLt==='useRes'?getResLabel(item):item)}</span><button type="button" data-action="del-list-item" data-val="${esc(item)}" class="text-rose-400 font-black">✕</button></span>`;}).join(''):`<span class="text-xs t-mut">Liste ist leer.</span>`}</div>`,
       `${normLt!=='customStats'?`<button type="button" data-action="reset-list" class="btn mr-auto">↺ Standardliste</button>`:''}<button type="button" data-action="close-modal" class="btn btn-pri px-5">Fertig</button>`,'max-w-lg');
@@ -2708,31 +2713,31 @@ export function renderModalBody(m,fromRenderAll=false){
     ];
     const formsSettingsCard=(!inLobbyView&&!CLOUD.viewingRemote)?`<div class="subcard p-2.5 flex flex-wrap items-center justify-between gap-2 border ${S.forms?.enabled?'bdr-acc bg-acc-soft/15':'bdr-line'}">
       <div class="space-y-0.5 min-w-0">
-        <div class="text-xs font-extrabold text-acc flex items-center gap-1.5"><span>🦋 CHARAKTER-FORMEN &amp; EXTRABILDER</span><span class="px-1.5 py-0.2 rounded text-[10px] font-black ${S.forms?.enabled?'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50':'bg-black/25 t-mut border bdr-line'}">${S.forms?.enabled?`${(S.forms.items||[]).length} Formen`:'Aus'}</span></div>
+        <div class="text-xs font-extrabold text-acc flex items-center gap-1.5"><span>🦋 CHARAKTER-FORMEN &amp; EXTRABILDER</span><span class="px-1.5 py-0.2 rounded text-[10px] font-black ${S.forms?.enabled?'bg-emerald-500/20 st-txt-ok border border-emerald-400/50':'bg-[var(--st-subtle)] t-mut border bdr-line'}">${S.forms?.enabled?`${(S.forms.items||[]).length} Formen`:'Aus'}</span></div>
         <p class="text-[11px] t-mut">Alternative Formen (z. B. Tiergestalten) mit eigenen Attributen, Größe, Schwellen, Bewegung, Trefferzonen, Bildern &amp; Farblayouts.</p>
       </div>
       <button type="button" data-action="open-forms-modal" class="btn py-1.5 px-3 text-xs font-black bdr-acc bg-acc-soft text-acc shrink-0">🦋 Formen verwalten</button>
     </div>`:'';
-    const altFormDesignBanner=(isAltForm&&!CLOUD.viewingRemote)?`<div class="p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs ${isFormOwnTheme?'border-amber-400/55 bg-amber-500/12':'bdr-line bg-black/20'}">
+    const altFormDesignBanner=(isAltForm&&!CLOUD.viewingRemote)?`<div class="p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs ${isFormOwnTheme?'border-amber-400/55 bg-amber-500/12':'bdr-line bg-[var(--st-subtle)]'}">
       <div class="min-w-0 flex-1 space-y-0.5">
-        <div class="font-extrabold ${isFormOwnTheme?'text-amber-200':'text-acc'}">${esc(actFormObj.icon||'🦋')} ${isFormOwnTheme?`Eigenes Design aktiv für „${esc(actFormObj.name)}“`:`Aktive Form „${esc(actFormObj.name)}“ erbt Grundform-Design`}</div>
+        <div class="font-extrabold ${isFormOwnTheme?'st-txt-warn':'text-acc'}">${esc(actFormObj.icon||'🦋')} ${isFormOwnTheme?`Eigenes Design aktiv für „${esc(actFormObj.name)}“`:`Aktive Form „${esc(actFormObj.name)}“ erbt Grundform-Design`}</div>
         <div class="text-[11px] t-mut">${isFormOwnTheme?'Änderungen an Farbschema, Hell/Dunkel, Reitern oder Hintergrund gelten nur für diese Form. Die Grundform bleibt unverändert.':'Sobald du hier das Design änderst, erhält diese Form automatisch ihr eigenes Design (die Grundform bleibt unverändert).'}</div>
       </div>
       <button type="button" data-action="settings-toggle-form-own-theme" data-id="${esc(actFormObj.id)}" data-on="${isFormOwnTheme?'0':'1'}" class="btn py-1 px-2.5 text-xs font-bold shrink-0 ${isFormOwnTheme?'':'bdr-acc bg-acc-soft text-acc'}">${isFormOwnTheme?'↺ Grundform-Design erben':'🎨 Eigenes Design aktivieren'}</button>
     </div>`:'';
-    m.innerHTML=modalShell('⚙️ Optionen, Datei &amp; Design','Kompletter Export &amp; Import inkl. eigenen Farbpaletten, Listen, Box-Größen &amp; Bildern.',
+    m.innerHTML=modalShell('Optionen, Datei &amp; Design','Kompletter Export &amp; Import inkl. eigenen Farbpaletten, Listen, Box-Größen &amp; Bildern.',
       `${canManageIconsOrMarkers()?`<div class="subcard p-2.5 border-amber-400/50 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2">
-      <div class="text-xs font-extrabold text-amber-200">${CLOUD.isAdmin?'👑 Admin- &amp; Spielleiter-Verwaltung (Server)':'🎲 Spielleiter-Verwaltung (Server)'}</div>
+      <div class="text-xs font-extrabold st-txt-warn">${CLOUD.isAdmin?'👑 Admin- &amp; Spielleiter-Verwaltung (Server)':'🎲 Spielleiter-Verwaltung (Server)'}</div>
       <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" data-action="open-admin-icons" data-tip="Globale Icons für Standard- &amp; erweiterte Statuseffekte (Unruhe, Nass, Schock) zentral verwalten" class="btn py-1 px-3 text-xs font-extrabold border-amber-400/60 bg-amber-500/20 text-amber-200">🎨 Status-Icons</button>
-        <button type="button" data-action="open-token-markers" data-tip="Markierungs-Symbole für Spieler-Tokens auf der Kampagnenkarte importieren, per Drag &amp; Drop sortieren und löschen" class="btn py-1 px-3 text-xs font-extrabold border-sky-400/60 bg-sky-500/20 text-sky-200">🏷️ Karten-Markierungen (${(TOKEN_MARKERS?.items||[]).length})</button>
+        <button type="button" data-action="open-admin-icons" data-tip="Globale Icons für Standard- &amp; erweiterte Statuseffekte (Unruhe, Nass, Schock) zentral verwalten" class="btn py-1 px-3 text-xs font-extrabold border-amber-400/60 bg-amber-500/20 st-txt-warn">🎨 Status-Icons</button>
+        <button type="button" data-action="open-token-markers" data-tip="Markierungs-Symbole für Spieler-Tokens auf der Kampagnenkarte importieren, per Drag &amp; Drop sortieren und löschen" class="btn py-1 px-3 text-xs font-extrabold border-sky-400/60 bg-sky-500/20 st-txt-info">🏷️ Karten-Markierungen (${(TOKEN_MARKERS?.items||[]).length})</button>
       </div>
     </div>`:''}
     ${formsSettingsCard}
     <div class="subcard space-y-2.5"><h3 class="text-xs font-extrabold text-acc">1. EXPORT, IMPORT &amp; RESET</h3><div class="flex flex-wrap items-center gap-2"><button type="button" data-action="export-json" class="btn btn-pri">⬇ Charakter exportieren (.json)</button><button type="button" data-action="import-json" class="btn">⬆ Charakter importieren (.json)</button>${UI.confirmNew?`<div class="flex gap-1.5 ml-auto"><button type="button" data-action="new-sheet-yes" class="btn bg-rose-600 text-white">Alles leeren!</button><button type="button" data-action="new-sheet-no" class="btn">Abbrechen</button></div>`:`<button type="button" data-action="new-sheet-ask" class="btn btn-err ml-auto">Neuer Charakterbogen</button>`}</div></div><div class="subcard space-y-2"><h3 class="text-xs font-extrabold text-acc">Karten-Editor</h3><p class="text-[11px] t-mut">Eigene Seite zum Bauen von Karten. Nicht die Kampagnenkarte. Export und Import liegen nur dort.</p><a class="btn btn-pri" href="?editor=1">Karten-Editor öffnen</a></div>
       <div class="subcard space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex flex-wrap items-center gap-2"><h3 class="text-xs font-extrabold text-acc">2. MODUS &amp; REITER-DESIGN</h3>${scopePill}</div><button type="button" data-action="toggle-dark" class="btn">🌓 ${curScopeDark?'Dunkles Design':'Helles Design'}</button></div>${altFormDesignBanner}${isLobbyScope
       ?`<div class="pt-2 border-t bdr-line flex flex-wrap items-center justify-between gap-2 text-xs"><span class="text-acc font-bold">Eigenes Farbschema für deine Lobby &amp; Startseite${CLOUD.currentUser?` (${esc(CLOUD.currentUser)})`:''} – unabhängig von deinen Charakter- &amp; NSC-Bögen.</span>${!inLobbyView?`<button type="button" data-action="edit-scope" data-scope="${esc(S.activeTab||'attributes')}" class="btn py-1 px-2.5 text-[11px]">← Bogen-Design bearbeiten</button>`:''}</div>`
-      :`<div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t bdr-line"><span class="text-xs font-bold">Bogen-Design:</span><div class="inline-flex flex-wrap rounded-xl p-1 bg-black/20 border bdr-line"><button type="button" data-action="app-mode" data-mode="global" class="px-3 py-1 rounded-lg text-xs font-extrabold ${!isPer?'bg-acc-soft text-acc':''}">Ganzer Bogen</button><button type="button" data-action="app-mode" data-mode="perTab" class="px-3 py-1 rounded-lg text-xs font-extrabold ${isPer?'bg-acc-soft text-acc':''}">Pro Reiter</button><button type="button" data-action="edit-scope" data-scope="lobby" class="px-3 py-1 rounded-lg text-xs font-extrabold hover:text-acc">🏠 Lobby-Design</button></div></div>${isPer?`<div class="flex flex-wrap gap-1.5">${TABS.map(t=>`<button type="button" data-action="edit-scope" data-scope="${t.id}" class="btn text-xs ${S.appearance.editScope===t.id?'btn-pri':''}">${t.l}</button>`).join('')}</div>`:''}`}</div>
+      :`<div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t bdr-line"><span class="text-xs font-bold">Bogen-Design:</span><div class="inline-flex flex-wrap rounded-xl p-1 bg-[var(--st-subtle)] border bdr-line"><button type="button" data-action="app-mode" data-mode="global" class="px-3 py-1 rounded-lg text-xs font-extrabold ${!isPer?'bg-acc-soft text-acc':''}">Ganzer Bogen</button><button type="button" data-action="app-mode" data-mode="perTab" class="px-3 py-1 rounded-lg text-xs font-extrabold ${isPer?'bg-acc-soft text-acc':''}">Pro Reiter</button><button type="button" data-action="edit-scope" data-scope="lobby" class="px-3 py-1 rounded-lg text-xs font-extrabold hover:text-acc">🏠 Lobby-Design</button></div></div>${isPer?`<div class="flex flex-wrap gap-1.5">${TABS.map(t=>`<button type="button" data-action="edit-scope" data-scope="${t.id}" class="btn text-xs ${S.appearance.editScope===t.id?'btn-pri':''}">${t.l}</button>`).join('')}</div>`:''}`}</div>
       <div class="subcard space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -2742,21 +2747,21 @@ export function renderModalBody(m,fromRenderAll=false){
           <button type="button" data-action="toggle-pal-builder" class="btn ${UI.palBuilderOpen?'btn-pri':'bdr-acc bg-acc-soft text-acc'} py-1 px-2.5 text-xs">🎨 ${UI.palBuilderOpen?'Farb-Konfigurator schließen':'Eigenes Farbschema konfigurieren'}</button>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-          ${Object.entries(PALETTES).map(([k,p])=>`<button type="button" data-action="pick-pal" data-pal="${k}" class="subcard p-2.5 flex items-center gap-2.5 text-left ${tgt.palette===k&&!tgt.customColors?'bdr-acc ring-2 ring-sky-400/30':''}"><span class="flex -space-x-1.5 shrink-0">${p[2].map(c=>`<span class="w-4 h-4 rounded-full border border-white/30" style="background:${c}"></span>`).join('')}</span><span class="min-w-0"><span class="block text-xs font-extrabold truncate">${esc(p[0])}</span><span class="block text-[10px] t-mut truncate">${esc(p[1])}</span></span></button>`).join('')}
+          ${Object.entries(PALETTES).map(([k,p])=>`<button type="button" data-action="pick-pal" data-pal="${k}" class="subcard p-2.5 flex items-center gap-2.5 text-left ${tgt.palette===k&&!tgt.customColors?'bdr-acc ring-2 ring-sky-400/30':''}"><span class="flex -space-x-1.5 shrink-0">${p[2].map(c=>`<span class="w-4 h-4 rounded-full border border-[var(--st-bdr-strong)]" style="background:${c}"></span>`).join('')}</span><span class="min-w-0"><span class="block text-xs font-extrabold truncate">${esc(p[0])}</span><span class="block text-[10px] t-mut truncate">${esc(p[1])}</span></span></button>`).join('')}
         </div>
         ${(S.customPalettes||[]).length?`<div class="pt-2 border-t bdr-line space-y-2">
           <div class="text-[11px] font-extrabold text-acc uppercase tracking-wider">Gespeicherte eigene Farbpaletten (${S.customPalettes.length})</div>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             ${S.customPalettes.map(cp=>`<div class="subcard p-2 flex items-center justify-between gap-2 ${tgt.palette===cp.id&&!tgt.customColors?'bdr-acc ring-2 ring-sky-400/30':''}">
               <button type="button" data-action="pick-pal" data-pal="${esc(cp.id)}" class="flex items-center gap-2 text-left min-w-0 flex-1">
-                <span class="flex -space-x-1.5 shrink-0">${[cp.bg,cp.acc,cp.acc2].map(c=>`<span class="w-4 h-4 rounded-full border border-white/30" style="background:${esc(c)}"></span>`).join('')}</span>
+                <span class="flex -space-x-1.5 shrink-0">${[cp.bg,cp.acc,cp.acc2].map(c=>`<span class="w-4 h-4 rounded-full border border-[var(--st-bdr-strong)]" style="background:${esc(c)}"></span>`).join('')}</span>
                 <span class="min-w-0"><span class="block text-xs font-extrabold truncate">${esc(cp.name)}</span><span class="block text-[10px] t-mut truncate">${cp.isLt?'Helle Basis':'Dunkle Basis'} • Eigene</span></span>
               </button>
               <button type="button" data-action="del-custom-pal" data-id="${esc(cp.id)}" data-tip="Eigene Palette löschen" class="btn btn-err py-0.5 px-1.5 text-[10px] shrink-0">✕</button>
             </div>`).join('')}
           </div>
         </div>`:''}
-        ${UI.palBuilderOpen?`<div class="p-3.5 rounded-xl border-2 bdr-acc bg-black/20 space-y-3 mt-2">
+        ${UI.palBuilderOpen?`<div class="p-3.5 rounded-xl border-2 bdr-acc bg-[var(--st-subtle)] space-y-3 mt-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div class="text-xs font-extrabold text-acc">🎨 Eigenes Farbschema live konfigurieren &amp; speichern</div>
@@ -2802,14 +2807,14 @@ export function renderModalBody(m,fromRenderAll=false){
     const selTot=countPwLibSelectedTotal();
 
     const modalTabs=`<div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b bdr-line">
-      <div class="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl border bdr-line bg-[var(--surf2)]">
-        <button type="button" data-action="pwlib-tab" data-tab="basis" class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${curTab==='basis'?'bg-[var(--acc)] text-slate-950 shadow-sm':'t-mut hover:text-[var(--txt)]'}">⭐ Basisaktionen <span class="opacity-75 tabular ml-0.5">${basisCnt}</span></button>
-        <button type="button" data-action="pwlib-tab" data-tab="packs" class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${curTab==='packs'?'bg-[var(--acc)] text-slate-950 shadow-sm':'t-mut hover:text-[var(--txt)]'}">📦 Kräfte &amp; Pakete <span class="opacity-75 tabular ml-0.5">${otherCnt}</span></button>
-        <button type="button" data-action="pwlib-tab" data-tab="generic" class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${curTab==='generic'?'bg-[var(--acc)] text-slate-950 shadow-sm':'t-mut hover:text-[var(--txt)]'}">🧩 Generisch <span class="opacity-75 tabular ml-0.5">${genCnt}</span></button>
-        <button type="button" data-action="pwlib-tab" data-tab="local" class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${curTab==='local'?'bg-[var(--acc)] text-slate-950 shadow-sm':'t-mut hover:text-[var(--txt)]'}">📁 Lokal</button>
-        ${CLOUD.isAdmin?`<button type="button" data-action="pwlib-tab" data-tab="admin" class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${curTab==='admin'?'bg-amber-500 text-slate-950 shadow-sm':'text-amber-300 hover:bg-amber-500/15'}">👑 Admin</button>`:''}
+      <div class="st-modal-tabs">
+        <button type="button" data-action="pwlib-tab" data-tab="basis" class="st-modal-tab ${curTab==='basis'?'is-active':''}">${icon('star','w-3.5 h-3.5')}<span>Basisaktionen</span> <span class="opacity-75 tabular">${basisCnt}</span></button>
+        <button type="button" data-action="pwlib-tab" data-tab="packs" class="st-modal-tab ${curTab==='packs'?'is-active':''}">${icon('package','w-3.5 h-3.5')}<span>Kräfte &amp; Pakete</span> <span class="opacity-75 tabular">${otherCnt}</span></button>
+        <button type="button" data-action="pwlib-tab" data-tab="generic" class="st-modal-tab ${curTab==='generic'?'is-active':''}">${icon('puzzle','w-3.5 h-3.5')}<span>Generisch</span> <span class="opacity-75 tabular">${genCnt}</span></button>
+        <button type="button" data-action="pwlib-tab" data-tab="local" class="st-modal-tab ${curTab==='local'?'is-active':''}">${icon('folder','w-3.5 h-3.5')}<span>Lokal</span></button>
+        ${CLOUD.isAdmin?`<button type="button" data-action="pwlib-tab" data-tab="admin" class="st-modal-tab is-admin ${curTab==='admin'?'is-active':''}">${icon('crown','w-3.5 h-3.5')}<span>Admin</span></button>`:''}
       </div>
-      <button type="button" data-action="pwlib-reload" ${PWLIB.loading?'disabled':''} data-tip="${PWLIB.lastLoadedTs?`Stand: ${esc(PWLIB.lastLoadedTs)}`:'Bibliothek neu laden'}" class="btn py-1 px-2.5 text-xs shrink-0">${PWLIB.loading?'⏳':'🔄'}</button>
+      <button type="button" data-action="pwlib-reload" ${PWLIB.loading?'disabled':''} aria-label="Bibliothek neu laden" data-tip="${PWLIB.lastLoadedTs?`Stand: ${esc(PWLIB.lastLoadedTs)}`:'Bibliothek neu laden'}" class="btn py-1 px-2.5 text-xs shrink-0 inline-flex items-center justify-center">${icon('refresh','w-3.5 h-3.5')}</button>
     </div>`;
 
     let tabBody='';
@@ -2825,11 +2830,11 @@ export function renderModalBody(m,fromRenderAll=false){
             <button type="button" data-action="pwlib-toggle-opts" class="btn py-1.5 px-2.5 text-xs font-bold shrink-0 ${PWLIB.optsOpen?'btn-pri':''}" data-tip="Ziel-Sektion &amp; Duplikat-Verhalten für Import einstellen">⚙️ Optionen${PWLIB.targetSecId?' •':''}</button>
           </div>
           <div class="flex flex-wrap items-center gap-1">
-            ${tierPills.map(tp=>`<button type="button" data-action="pwlib-set-tier" data-tier="${esc(tp.k)}" class="px-2 py-0.5 rounded-full border text-[11px] font-bold transition-colors cursor-pointer ${PWLIB.filterTier===tp.k?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-black/15 t-mut hover:text-[var(--txt)]'}">${esc(tp.l)}</button>`).join('')}
+            ${tierPills.map(tp=>`<button type="button" data-action="pwlib-set-tier" data-tier="${esc(tp.k)}" class="px-2 py-0.5 rounded-full border text-[11px] font-bold transition-colors cursor-pointer ${PWLIB.filterTier===tp.k?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-[var(--st-subtle)] t-mut hover:text-[var(--txt)]'}">${esc(tp.l)}</button>`).join('')}
           </div>
           ${PWLIB.optsOpen?renderPwLibImportOptsHtml():''}
         </div>
-        ${PWLIB.error?`<div class="p-2.5 rounded-xl border border-amber-500/50 bg-amber-500/10 text-amber-300 text-xs font-semibold">ℹ️ ${esc(PWLIB.error)}</div>`:''}
+        ${PWLIB.error?`<div class="p-2.5 rounded-xl border border-amber-500/50 bg-amber-500/10 st-txt-warn text-xs font-semibold">ℹ️ ${esc(PWLIB.error)}</div>`:''}
         <div id="pwlibPackList" class="space-y-2.5 min-w-0">${renderPwLibPackListHtml()}</div>
       </div>`;
     }else if(curTab==='local'){
@@ -2921,11 +2926,11 @@ export function renderModalBody(m,fromRenderAll=false){
               <div class="sm:col-span-12 space-y-1.5">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="text-[10px] font-extrabold t-mut uppercase mr-1">Aktionsart:</span>
-                  ${DEF_MAIN_ARTS.map(a=>`<button type="button" data-action="pwlib-admin-ed-art" data-val="${esc(a)}" class="px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer ${drArts.includes(a)?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-black/20 t-mut'}">${esc(a)}</button>`).join('')}
+                  ${DEF_MAIN_ARTS.map(a=>`<button type="button" data-action="pwlib-admin-ed-art" data-val="${esc(a)}" class="px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer ${drArts.includes(a)?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-[var(--st-subtle)] t-mut'}">${esc(a)}</button>`).join('')}
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="text-[10px] font-extrabold t-mut uppercase mr-1">Unterart:</span>
-                  ${DEF_ACTION_SUBS.map(a=>`<button type="button" data-action="pwlib-admin-ed-sub" data-val="${esc(a)}" class="px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer ${drSubs.includes(a)?'border-indigo-400 bg-indigo-500/20 text-indigo-200':'bdr-line bg-black/20 t-mut'}">${esc(a)}</button>`).join('')}
+                  ${DEF_ACTION_SUBS.map(a=>`<button type="button" data-action="pwlib-admin-ed-sub" data-val="${esc(a)}" class="px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer ${drSubs.includes(a)?'border-indigo-400 bg-indigo-500/20 st-txt-mlp':'bdr-line bg-[var(--st-subtle)] t-mut'}">${esc(a)}</button>`).join('')}
                 </div>
               </div>
             `)}
@@ -2966,7 +2971,7 @@ export function renderModalBody(m,fromRenderAll=false){
         <div class="subcard p-3 space-y-3 border bdr-acc/60">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm font-extrabold text-amber-300">👑 Bibliotheks-Editor (Nur Admin)</h3>
+              <h3 class="text-sm font-extrabold st-txt-warn">👑 Bibliotheks-Editor (Nur Admin)</h3>
               <p class="text-[11px] t-mut">Erstelle, bearbeite oder entferne Kräfte, Augmente, Generische Augmente &amp; Pakete direkt in der Cloud-Bibliothek.</p>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
@@ -2989,14 +2994,14 @@ export function renderModalBody(m,fromRenderAll=false){
           </div>`:''}
 
           <div class="flex flex-wrap items-center gap-1.5">
-            ${allPacks.map(pk=>`<button type="button" data-action="pwlib-admin-pick-pack" data-id="${esc(pk.id)}" class="px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${selPack?.id===pk.id?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-black/15 t-mut hover:text-[var(--txt)]'}">${pk.isBasisPack?'⭐ ':pk.isGenericPack?'🧩 ':'📦 '}${esc(pk.name)} <span class="opacity-70 text-[10px] tabular">(${(pk.powers||[]).length+(pk.augments||[]).length})</span></button>`).join('')}
+            ${allPacks.map(pk=>`<button type="button" data-action="pwlib-admin-pick-pack" data-id="${esc(pk.id)}" class="px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${selPack?.id===pk.id?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-[var(--st-subtle)] t-mut hover:text-[var(--txt)]'}">${pk.isBasisPack?'⭐ ':pk.isGenericPack?'🧩 ':'📦 '}${esc(pk.name)} <span class="opacity-70 text-[10px] tabular">(${(pk.powers||[]).length+(pk.augments||[]).length})</span></button>`).join('')}
           </div>
 
           ${selPack?`<div class="space-y-2.5 pt-2 border-t bdr-line">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="font-black">${esc(selPack.name)}</span>
-                <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border ${selPack._origin==='cloud'?'border-indigo-400/50 bg-indigo-500/15 text-indigo-300':'border-emerald-400/40 bg-emerald-500/12 text-emerald-300'}">${selPack._origin==='cloud'?'☁️ Cloud':'📁 Repo'}</span>
+                <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border ${selPack._origin==='cloud'?'border-indigo-400/50 bg-indigo-500/15 st-txt-mlp':'border-emerald-400/40 bg-emerald-500/12 st-txt-ok'}">${selPack._origin==='cloud'?'☁️ Cloud':'📁 Repo'}</span>
                 ${selPack.updatedAt?`<span class="text-[10px] t-mut tabular">${esc(selPack.updatedAt)}</span>`:''}
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
@@ -3020,7 +3025,7 @@ export function renderModalBody(m,fromRenderAll=false){
                 return `<div class="p-2 rounded-lg border bdr-line bg-[var(--surf2)]/50 flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border bdr-line bg-black/20 t-mut">${kind==='power'?'✨ Kraft':(kind==='generic'?'🧩 Generisch':'↳ Augment')}</span>
+                      <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border bdr-line bg-[var(--st-subtle)] t-mut">${kind==='power'?'✨ Kraft':(kind==='generic'?'🧩 Generisch':'↳ Augment')}</span>
                       <span class="font-extrabold break-words">${esc(it.name||'Unbenannt')}</span>
                       ${it.genericGroup?`<span class="text-[10px] text-acc font-bold">· ${esc(it.genericGroup)}</span>`:''}
                       ${par?`<span class="text-[10px] t-mut">→ ${esc(par.name)}</span>`:''}
@@ -3091,7 +3096,7 @@ export function renderModalBody(m,fromRenderAll=false){
         </div>`
       :`<button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`;
 
-    m.innerHTML=modalShell('📚 Kräfte-Bibliothek','Basisaktionen, Kräfte-Pakete &amp; Generische Augmente durchsuchen und importieren.',`${modalTabs}${tabBody}`,footHtml,'max-w-4xl');
+    m.innerHTML=modalShell('Kräfte-Bibliothek','Basisaktionen, Kräfte-Pakete &amp; Generische Augmente durchsuchen und importieren.',`${modalTabs}${tabBody}`,footHtml,'max-w-4xl');
     return;
   }
   if(UI.modal==='powerTextExport'){
@@ -3145,7 +3150,7 @@ export function renderModalBody(m,fromRenderAll=false){
           <span><strong>${res.powerCount}</strong> ${res.powerCount===1?'Kraft':'Kräfte'} • <strong>${res.augCount}</strong> ${res.augCount===1?'Augment':'Augmente'}</span>
           <span>${lineCnt} Zeilen • ${res.text.length} Zeichen</span>
         </div>
-        <textarea id="pwTextExportArea" readonly rows="14" class="inp w-full font-mono text-xs leading-relaxed p-3 resize-y min-h-[240px] max-h-[55vh] bg-black/25 select-all">${esc(res.text)}</textarea>
+        <textarea id="pwTextExportArea" readonly rows="14" class="inp w-full font-mono text-xs leading-relaxed p-3 resize-y min-h-[240px] max-h-[55vh] bg-[var(--st-subtle)] select-all">${esc(res.text)}</textarea>
       </div>
     </div>`;
     const footer=`<div class="flex flex-wrap items-center justify-between gap-2 w-full">
@@ -3155,16 +3160,16 @@ export function renderModalBody(m,fromRenderAll=false){
       </div>
       <button type="button" data-action="close-modal" class="btn px-5">Schließen</button>
     </div>`;
-    m.innerHTML=modalShell('📄 Kräfte als Text exportieren','Gut lesbare Textübersicht zum Kopieren oder Weitergeben (z. B. an die Spielleitung).',body,footer,'max-w-3xl');
+    m.innerHTML=modalShell('Kräfte als Text exportieren','Gut lesbare Textübersicht zum Kopieren oder Weitergeben (z. B. an die Spielleitung).',body,footer,'max-w-3xl');
     return;
   }
   if(UI.modal==='feedback'){
     const fbBackBtn=UI.adminReturnModal==='adminPanel'?`<button type="button" data-action="admin-return-panel" class="btn mr-auto">← Zurück zum Admin-Fenster</button>`:'';
-    m.innerHTML=modalShell('💬 Feedback &amp; Wünsche','Direkter Kanal an den Admin, Antworten &amp; persönliches Feedback-Log',renderFeedbackModalHtml(),`${fbBackBtn}<button type="button" data-action="close-modal" class="btn btn-pri px-5">${UI.adminReturnModal==='adminPanel'?'Zurück':'Schließen'}</button>`,'max-w-4xl');
+    m.innerHTML=modalShell('Feedback &amp; Wünsche','Direkter Kanal an den Admin, Antworten &amp; persönliches Feedback-Log',renderFeedbackModalHtml(),`${fbBackBtn}<button type="button" data-action="close-modal" class="btn btn-pri px-5">${UI.adminReturnModal==='adminPanel'?'Zurück':'Schließen'}</button>`,'max-w-4xl');
     return;
   }
   if(UI.modal==='notifs'){
-    m.innerHTML=modalShell('🔔 Benachrichtigungen','',renderNotifsModalHtml(),`<button type="button" data-action="close-modal" class="btn btn-pri px-5">Schließen</button>`,'max-w-xl');
+    m.innerHTML=modalShell('Benachrichtigungen','',renderNotifsModalHtml(),`<button type="button" data-action="close-modal" class="btn btn-pri px-5">Schließen</button>`,'max-w-xl');
     return;
   }
   if(UI.modal==='customStatusEditor'){
@@ -3203,7 +3208,7 @@ export function renderModalBody(m,fromRenderAll=false){
     return;
   }
   if(UI.modal==='info'){
-    const tabs=[['crashcourse','1. Crashcourse'],['dice','2. Würfelsystem'],['prog','3. Steigerung'],['gloss','4. Glossar'],['patchnotes','📋 Patchnotes']].map(([k,l])=>`<button type="button" data-action="info-tab" data-itab="${k}" class="btn py-1 px-2.5 text-xs ${UI.infoTab===k?'btn-pri':''}">${l}</button>`).join('');
+    const tabs=`<div class="st-modal-tabs">${[['crashcourse','1. Crashcourse'],['dice','2. Würfelsystem'],['prog','3. Steigerung'],['gloss','4. Glossar'],['patchnotes','Patchnotes']].map(([k,l])=>`<button type="button" data-action="info-tab" data-itab="${k}" class="st-modal-tab ${UI.infoTab===k?'is-active':''}">${k==='patchnotes'?icon('fileText','w-3.5 h-3.5'):''}<span>${l}</span></button>`).join('')}</div>`;
     const body=UI.infoTab==='crashcourse'?renderInfoCrashcourseWikiHtml()
     :UI.infoTab==='dice'?renderInfoDiceWikiHtml()
     :UI.infoTab==='prog'?renderInfoProgWikiHtml()
@@ -3232,28 +3237,28 @@ export function renderRestAssistModalHtml(){
 
   const healSummaryHtml=isFull
     ?`<div class="flex flex-wrap gap-1.5 text-[11px] font-extrabold tabular">
-        <span class="px-2 py-0.5 rounded-md border border-rose-400/45 bg-rose-500/12 text-rose-200">+${lpReg} LP (max. ${lpCap.effMax})</span>
+        <span class="px-2 py-0.5 rounded-md border border-rose-400/45 bg-rose-500/12 st-txt-danger">+${lpReg} LP (max. ${lpCap.effMax})</span>
         ${unruheOn
-          ?`<span class="px-2 py-0.5 rounded-md border border-purple-400/55 bg-purple-500/18 text-purple-200">🌙 Unruhe ${unruheSt}×: −2 mLP, −1 Stapel (keine mLP-Reg.)</span>`
-          :`<span class="px-2 py-0.5 rounded-md border border-indigo-400/45 bg-indigo-500/12 text-indigo-200">+${mlpReg} mLP (max. ${mlpCap.effMax})</span>`}
-        <span class="px-2 py-0.5 rounded-md border border-amber-400/45 bg-amber-500/12 text-amber-200">AP → ${apCap.effMax}</span>
-        <span class="px-2 py-0.5 rounded-md border border-sky-400/45 bg-sky-500/12 text-sky-200">mAP → ${mapCap.effMax}</span>
-        ${burnedList.length?`<span class="px-2 py-0.5 rounded-md border border-emerald-400/50 bg-emerald-500/12 text-emerald-200">🔥 Ausgebranntes entfernt (${burnedList.map(([r,n])=>`${n} ${getResLabel(r)}`).join(', ')})</span>`:''}
+          ?`<span class="px-2 py-0.5 rounded-md border border-purple-400/55 bg-purple-500/18 st-txt-mlp">🌙 Unruhe ${unruheSt}×: −2 mLP, −1 Stapel (keine mLP-Reg.)</span>`
+          :`<span class="px-2 py-0.5 rounded-md border border-indigo-400/45 bg-indigo-500/12 st-txt-mlp">+${mlpReg} mLP (max. ${mlpCap.effMax})</span>`}
+        <span class="px-2 py-0.5 rounded-md border border-amber-400/45 bg-amber-500/12 st-txt-warn">AP → ${apCap.effMax}</span>
+        <span class="px-2 py-0.5 rounded-md border border-sky-400/45 bg-sky-500/12 st-txt-info">mAP → ${mapCap.effMax}</span>
+        ${burnedList.length?`<span class="px-2 py-0.5 rounded-md border border-emerald-400/50 bg-emerald-500/12 st-txt-ok">🔥 Ausgebranntes entfernt (${burnedList.map(([r,n])=>`${n} ${getResLabel(r)}`).join(', ')})</span>`:''}
       </div>`
     :`<div class="flex flex-wrap gap-1.5 text-[11px] font-extrabold tabular">
-        <span class="px-2 py-0.5 rounded-md border border-amber-400/45 bg-amber-500/12 text-amber-200">AP → ${apCap.effMax}</span>
-        <span class="px-2 py-0.5 rounded-md border border-sky-400/45 bg-sky-500/12 text-sky-200">mAP → ${mapCap.effMax}</span>
-        ${burnedList.length?`<span class="px-2 py-0.5 rounded-md border bdr-line bg-black/25 t-mut">🔥 Ausgebrannt bleibt bis zur Erholsamen Rast</span>`:''}
+        <span class="px-2 py-0.5 rounded-md border border-amber-400/45 bg-amber-500/12 st-txt-warn">AP → ${apCap.effMax}</span>
+        <span class="px-2 py-0.5 rounded-md border border-sky-400/45 bg-sky-500/12 st-txt-info">mAP → ${mapCap.effMax}</span>
+        ${burnedList.length?`<span class="px-2 py-0.5 rounded-md border bdr-line bg-[var(--st-subtle)] t-mut">🔥 Ausgebrannt bleibt bis zur Erholsamen Rast</span>`:''}
       </div>`;
 
   const timingHtml=(fxPreview.before.length||fxPreview.after.length)?`<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
     ${fxPreview.before.length?`<div class="p-2 rounded-lg border border-sky-400/45 bg-sky-500/10 space-y-1">
-      <div class="font-black text-sky-200">⏱ Endet VOR der ${isFull?'Rast':'Pause'} (wirkt nicht auf Erholung)</div>
-      <div class="flex flex-wrap gap-1">${fxPreview.before.map(n=>`<span class="px-1.5 py-0.5 rounded bg-black/30 border border-sky-400/35 text-sky-100 font-bold">${esc(n)}</span>`).join('')}</div>
+      <div class="font-black st-txt-info">⏱ Endet VOR der ${isFull?'Rast':'Pause'} (wirkt nicht auf Erholung)</div>
+      <div class="flex flex-wrap gap-1">${fxPreview.before.map(n=>`<span class="px-1.5 py-0.5 rounded bg-[var(--st-subtle)] border border-sky-400/35 st-txt-info font-bold">${esc(n)}</span>`).join('')}</div>
     </div>`:''}
     ${fxPreview.after.length?`<div class="p-2 rounded-lg border border-indigo-400/45 bg-indigo-500/10 space-y-1">
-      <div class="font-black text-indigo-200">⏱ Endet NACH der ${isFull?'Rast':'Pause'}</div>
-      <div class="flex flex-wrap gap-1">${fxPreview.after.map(n=>`<span class="px-1.5 py-0.5 rounded bg-black/30 border border-indigo-400/35 text-indigo-100 font-bold">${esc(n)}</span>`).join('')}</div>
+      <div class="font-black st-txt-mlp">⏱ Endet NACH der ${isFull?'Rast':'Pause'}</div>
+      <div class="flex flex-wrap gap-1">${fxPreview.after.map(n=>`<span class="px-1.5 py-0.5 rounded bg-[var(--st-subtle)] border border-indigo-400/35 st-txt-mlp font-bold">${esc(n)}</span>`).join('')}</div>
     </div>`:''}
   </div>`:'';
 
@@ -3268,25 +3273,25 @@ export function renderRestAssistModalHtml(){
           <div class="min-w-0 flex-1 space-y-0.5">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
               <span class="font-extrabold text-xs sm:text-sm truncate">${kind==='augment'?'✨':'🏕️'} ${esc(item.name||(kind==='augment'?'Unbenanntes Augment':'Unbenannte Kraft'))}</span>
-              <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border ${kind==='augment'?'border-amber-400/50 bg-amber-500/15 text-amber-300':'border-teal-400/50 bg-teal-500/15 text-teal-200'}">${kind==='augment'?'Augment':'Kraft'}</span>
-              ${costTxt?`<span class="px-1.5 py-0.2 rounded text-[10px] font-black border border-amber-400/50 bg-amber-500/15 text-amber-200 tabular">⚡ ${esc(costTxt)}</span>`:''}
+              <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border ${kind==='augment'?'border-amber-400/50 bg-amber-500/15 st-txt-warn':'border-teal-400/50 bg-teal-500/15 st-txt-teal'}">${kind==='augment'?'Augment':'Kraft'}</span>
+              ${costTxt?`<span class="px-1.5 py-0.2 rounded text-[10px] font-black border border-amber-400/50 bg-amber-500/15 st-txt-warn tabular">⚡ ${esc(costTxt)}</span>`:''}
             </div>
             ${brief?`<div class="text-[11px] t-mut leading-snug line-clamp-2">${esc(brief)}</div>`:''}
           </div>
           <div class="inline-flex items-center gap-1 tabular shrink-0">
             <button type="button" data-action="rest-assist-pick-step" data-pkey="${esc(pKey)}" data-d="-1" ${cnt<=0?'disabled':''} class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black">−</button>
-            <span class="min-w-[2rem] text-center font-black text-sm ${on?'text-teal-300':'t-mut'}">${cnt}×</span>
+            <span class="min-w-[2rem] text-center font-black text-sm ${on?'st-txt-teal':'t-mut'}">${cnt}×</span>
             <button type="button" data-action="rest-assist-pick-step" data-pkey="${esc(pKey)}" data-d="1" class="btn ${on?'btn-ok':'btn-pri'} w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black">+</button>
           </div>
         </div>`;
       }).join('')}</div>`
-    :`<div class="subcard p-3 text-xs t-mut leading-relaxed text-center">Dieser Charakter hat aktuell keine Kräfte oder Augmente mit Hauptaktionsart <strong class="text-teal-300">„Ruheaktion“</strong>. Das Budget (<strong>${limit}</strong>) wird trotzdem gesetzt und kann jederzeit genutzt oder manuell angepasst werden.</div>`;
+    :`<div class="subcard p-3 text-xs t-mut leading-relaxed text-center">Dieser Charakter hat aktuell keine Kräfte oder Augmente mit Hauptaktionsart <strong class="st-txt-teal">„Ruheaktion“</strong>. Das Budget (<strong>${limit}</strong>) wird trotzdem gesetzt und kann jederzeit genutzt oder manuell angepasst werden.</div>`;
 
   return `<div class="space-y-3">
     <div class="subcard p-2.5 space-y-2 border ${isFull?'border-indigo-400/45 bg-indigo-500/8':'border-amber-400/45 bg-amber-500/8'}">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <span class="text-xs font-black ${isFull?'text-indigo-200':'text-amber-200'}">${isFull?'🌙 Erholsame Rast – Übersicht':'🔥 Pause – Übersicht'}</span>
-        <div class="inline-flex rounded-lg p-0.5 bg-black/30 border bdr-line text-[11px]">
+        <span class="text-xs font-black ${isFull?'st-txt-mlp':'st-txt-warn'}">${isFull?'🌙 Erholsame Rast – Übersicht':'🔥 Pause – Übersicht'}</span>
+        <div class="inline-flex rounded-lg p-0.5 bg-[var(--st-subtle)] border bdr-line text-[11px]">
           <button type="button" data-action="open-rest-assist" data-kind="pause" class="px-2 py-0.5 rounded font-extrabold cursor-pointer ${!isFull?'btn-pri':'t-mut'}">🔥 Pause (1)</button>
           <button type="button" data-action="open-rest-assist" data-kind="rest" class="px-2 py-0.5 rounded font-extrabold cursor-pointer ${isFull?'btn-pri':'t-mut'}">🌙 Rast (3)</button>
         </div>
@@ -3298,7 +3303,7 @@ export function renderRestAssistModalHtml(){
     <div class="subcard p-2.5 space-y-2.5 border border-teal-400/45">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="space-y-0.5">
-          <div class="text-xs font-black text-teal-200">🏕️ Ruheaktionen (${pickedTotal} / ${limit} gewählt)</div>
+          <div class="text-xs font-black st-txt-teal">🏕️ Ruheaktionen (${pickedTotal} / ${limit} gewählt)</div>
           <div class="text-[11px] t-mut">Regel: keine Ruheaktion in einer Pause, genau 1 pro erholsamer Rast. Das Budget danach ist manuell überschreibbar.</div>
         </div>
         <div class="inline-flex items-center gap-1 text-xs tabular shrink-0" data-tip="Budget-Limit für diese ${isFull?'Erholsame Rast':'Pause'} manuell anpassen / überschreiben">
@@ -3308,11 +3313,11 @@ export function renderRestAssistModalHtml(){
           <button type="button" data-action="rest-assist-step-limit" data-d="1" class="btn w-7 h-7 p-0 text-xs font-black">+</button>
         </div>
       </div>
-      ${overLimit?`<div class="px-2.5 py-1.5 rounded-lg border border-amber-400/65 bg-amber-500/15 text-[11px] font-extrabold text-amber-200">⚠️ ${pickedTotal} von ${limit} Ruheaktionen gewählt (Überschreitung aktiv – wird beim Abschließen trotzdem als Override ausgeführt).</div>`:''}
+      ${overLimit?`<div class="px-2.5 py-1.5 rounded-lg border border-amber-400/65 bg-amber-500/15 text-[11px] font-extrabold st-txt-warn">⚠️ ${pickedTotal} von ${limit} Ruheaktionen gewählt (Überschreitung aktiv – wird beim Abschließen trotzdem als Override ausgeführt).</div>`:''}
       ${itemsHtml}
-      <label class="flex items-center gap-2 text-[11px] font-bold cursor-pointer pt-1 border-t border-white/10">
+      <label class="flex items-center gap-2 text-[11px] font-bold cursor-pointer pt-1 border-t bdr-line">
         <input type="checkbox" data-action="rest-assist-toggle-keep" ${keepUnused?'checked':''}/>
-        <span>Nicht sofort gewählte Ruheaktionen im Budget-Tracker behalten (<strong class="text-teal-300 tabular">${keepUnused?remainingAfter:0}</strong> danach noch frei anklickbar)</span>
+        <span>Nicht sofort gewählte Ruheaktionen im Budget-Tracker behalten (<strong class="st-txt-teal tabular">${keepUnused?remainingAfter:0}</strong> danach noch frei anklickbar)</span>
       </label>
     </div>
   </div>`;
@@ -3441,7 +3446,7 @@ export function renderCustomStatusEditorModalHtml(){
       shake_off:{ic:'🔓',lbl:'Abschüttel-Test (mit Fehlversuch-Bonus)',cls:'border-purple-400/45 bg-purple-500/8'},
       rest_rule:{ic:'🌙',lbl:'Rast- & Regenerationsregel',cls:'border-indigo-400/45 bg-indigo-500/8'},
       alias:{ic:'🔗',lbl:'Zählt-als / Status-Verbund',cls:'border-cyan-400/45 bg-cyan-500/8'}
-    }[mod.type]||{ic:'🧩',lbl:mod.type,cls:'bdr-line bg-black/20'};
+    }[mod.type]||{ic:'🧩',lbl:mod.type,cls:'bdr-line bg-[var(--st-subtle)]'};
     let body='';
     if(mod.type==='stat'){
       const curTarget=mod.target==='LP-Max'?'LP (akt. & max.)':(mod.target==='mLP-Max'?'mLP (akt. & max.)':mod.target);
@@ -3460,7 +3465,7 @@ export function renderCustomStatusEditorModalHtml(){
             <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="perStack" ${mod.perStack?'checked':''}/> Pro Stapel (×X)
           </label>
         </div>
-        <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-amber-200" data-tip="Wie bei Konzentriert / Abgelenkt: beim Aktivieren kann zwischen +Wert und −Wert gewählt werden.">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-bold st-txt-warn" data-tip="Wie bei Konzentriert / Abgelenkt: beim Aktivieren kann zwischen +Wert und −Wert gewählt werden.">
           <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="signChoice" ${mod.signChoice?'checked':''}/> ± Vorzeichen beim Aktivieren frei wählbar (z. B. +10 oder −10 Initiative)
         </label>
       </div>`;
@@ -3493,7 +3498,7 @@ export function renderCustomStatusEditorModalHtml(){
             <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="perStack" ${mod.perStack?'checked':''}/> Pro Stapel (×X)
           </label>
         </div>
-        ${mod.scope==='attr'?`<div class="p-2 rounded-lg bg-black/20 border bdr-line space-y-1.5">
+        ${mod.scope==='attr'?`<div class="p-2 rounded-lg bg-[var(--st-subtle)] border bdr-line space-y-1.5">
           <div class="flex flex-wrap items-center justify-between gap-1.5">
             <span class="text-[10px] font-bold t-mut">Betroffene Attribute anklicken (Mehrfachauswahl möglich):</span>
             <div class="flex flex-wrap gap-1">
@@ -3510,8 +3515,8 @@ export function renderCustomStatusEditorModalHtml(){
         ${mod.scope==='skill'?`<label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Fertigkeitsname (z. B. Wahrnehmung, Magie (Kosmos))</span>
           <input data-cst-mod-inp="${mIdx}:skillName" type="text" value="${esc(mod.skillName||'')}" placeholder="Name der Fertigkeit…" class="inp w-full py-1.5 px-2 text-xs font-bold"/>
         </label>`:''}
-        ${(mod.kind==='adv'||mod.kind==='dis'||mod.kind==='ignore_dis')?`<div class="flex flex-wrap items-center gap-2 pt-1 border-t border-white/10">
-          <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-amber-200">
+        ${(mod.kind==='adv'||mod.kind==='dis'||mod.kind==='ignore_dis')?`<div class="flex flex-wrap items-center gap-2 pt-1 border-t bdr-line">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold st-txt-warn">
             <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="situational" ${mod.situational?'checked':''}/> Situativ (Checkbox im Würfelassistenten)
           </label>
           ${mod.situational?`<input data-cst-mod-inp="${mIdx}:sitLabel" type="text" value="${esc(mod.sitLabel||'')}" placeholder="z. B. Sichtbasierter Test, Gegen Magie (Kosmos)…" class="inp flex-1 min-w-[200px] py-1 px-2 text-xs font-bold"/>`:''}
@@ -3603,15 +3608,15 @@ export function renderCustomStatusEditorModalHtml(){
               ${(mod.action==='heal'?healResOpts:resOpts).map(r=>`<option value="${esc(r.k)}" ${mod.res===r.k?'selected':''}>${esc(r.l)}</option>`).join('')}
             </select>
           </label>
-          ${showExpr?`<label class="sm:col-span-7 space-y-1"><span class="text-[10px] font-bold t-mut">Menge (Zahl oder Formel: <code class="text-cyan-300">X</code>, <code class="text-cyan-300">LP-Regen</code>, <code class="text-cyan-300">mLP-Regen</code>, <code class="text-cyan-300">floor(KO/10)</code>)</span>
+          ${showExpr?`<label class="sm:col-span-7 space-y-1"><span class="text-[10px] font-bold t-mut">Menge (Zahl oder Formel: <code class="st-txt-info">X</code>, <code class="st-txt-info">LP-Regen</code>, <code class="st-txt-info">mLP-Regen</code>, <code class="st-txt-info">floor(KO/10)</code>)</span>
             <div class="flex items-center gap-1.5">
               <input data-cst-mod-inp="${mIdx}:expr" type="text" value="${esc(mod.expr??String(mod.delta??''))}" placeholder="z. B. X, LP-Regen, floor(KO/10), 3…" class="inp flex-1 py-1.5 px-2 text-xs font-black tabular"/>
-              <span class="px-2 py-1 rounded-lg border text-[11px] font-black tabular shrink-0 ${evPrev.ok?'border-cyan-400/50 bg-cyan-500/15 text-cyan-200':'border-rose-400/55 bg-rose-500/15 text-rose-200'}" data-tip="${esc(evPrev.breakdown)}">${evPrev.ok?`= ${evPrev.val}`:'⚠ ?'}</span>
+              <span class="px-2 py-1 rounded-lg border text-[11px] font-black tabular shrink-0 ${evPrev.ok?'border-cyan-400/50 bg-cyan-500/15 st-txt-info':'border-rose-400/55 bg-rose-500/15 st-txt-danger'}" data-tip="${esc(evPrev.breakdown)}">${evPrev.ok?`= ${evPrev.val}`:'⚠ ?'}</span>
             </div>
           </label>`:''}
         </div>`:''}
-        ${isBothRegen?`<div class="p-2 rounded-lg border border-emerald-400/40 bg-emerald-500/10 text-[11px] font-bold text-emerald-200">💚 Heilt automatisch <strong>+${lpRegNow} LP</strong> (LP-Regen) und <strong>+${mlpRegNow} mLP</strong> (mLP-Regen) — skaliert immer mit der aktuellen Regeneration des Charakters!</div>`:''}
-        ${mod.action==='mod_stacks'?`<label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Stapel-Änderung (Zahl oder Formel, z. B. <code class="text-cyan-300">-1</code>, <code class="text-cyan-300">+1</code>)</span>
+        ${isBothRegen?`<div class="p-2 rounded-lg border border-emerald-400/40 bg-emerald-500/10 text-[11px] font-bold st-txt-ok">💚 Heilt automatisch <strong>+${lpRegNow} LP</strong> (LP-Regen) und <strong>+${mlpRegNow} mLP</strong> (mLP-Regen) — skaliert immer mit der aktuellen Regeneration des Charakters!</div>`:''}
+        ${mod.action==='mod_stacks'?`<label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Stapel-Änderung (Zahl oder Formel, z. B. <code class="st-txt-info">-1</code>, <code class="st-txt-info">+1</code>)</span>
           <div class="flex items-center gap-1.5">
             <input data-cst-mod-inp="${mIdx}:expr" type="text" value="${esc(mod.expr??String(mod.delta??-1))}" class="inp w-32 py-1.5 px-2 text-xs font-black text-center tabular"/>
             <span class="text-[11px] t-mut">Bei ≤ 0 wird der Status automatisch entfernt.</span>
@@ -3619,9 +3624,9 @@ export function renderCustomStatusEditorModalHtml(){
         </label>`:''}
         ${showExpr?`<div class="flex flex-wrap items-center gap-1">
           <span class="text-[10px] font-bold t-mut mr-0.5">Schnellformel:</span>
-          ${quickExprs.map(([ex,lbl])=>`<button type="button" data-action="cst-mod-expr-preset" data-midx="${mIdx}" data-expr="${esc(ex)}" class="btn py-0 px-1.5 text-[10px] font-bold border-cyan-400/40 bg-cyan-500/10 text-cyan-200">${esc(lbl)}</button>`).join('')}
+          ${quickExprs.map(([ex,lbl])=>`<button type="button" data-action="cst-mod-expr-preset" data-midx="${mIdx}" data-expr="${esc(ex)}" class="btn py-0 px-1.5 text-[10px] font-bold border-cyan-400/40 bg-cyan-500/10 st-txt-info">${esc(lbl)}</button>`).join('')}
         </div>`:''}
-        ${mod.action==='heal'?`<label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-emerald-200">
+        ${mod.action==='heal'?`<label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-bold st-txt-ok">
           <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="overMax" ${mod.overMax?'checked':''}/> Heilung über das normale Maximum hinaus erlauben
         </label>`:''}
         ${mod.action==='damage'?`<div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
@@ -3658,10 +3663,10 @@ export function renderCustomStatusEditorModalHtml(){
       </div>`;
     }else if(mod.type==='rest_rule'){
       body=`<div class="flex flex-wrap items-center gap-4 text-xs">
-        <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-rose-200">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold st-txt-danger">
           <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="blockLpRegen" ${mod.blockLpRegen?'checked':''}/> 🚫 Keine LP-Regeneration bei erholsamer Rast
         </label>
-        <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-indigo-200">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold st-txt-mlp">
           <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="blockMlpRegen" ${mod.blockMlpRegen?'checked':''}/> 🚫 Keine mLP-Regeneration bei erholsamer Rast (wie Unruhe)
         </label>
       </div>`;
@@ -3671,7 +3676,7 @@ export function renderCustomStatusEditorModalHtml(){
         <div class="flex flex-wrap gap-1">
           ${selKeys.length?selKeys.map(ak=>{
             const refD=allOtherStatuses.find(x=>x.k===ak);
-            return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 font-bold">${esc(refD?.name||ak)}<button type="button" data-action="cst-alias-rm" data-midx="${mIdx}" data-key="${esc(ak)}" class="hover:text-rose-300 font-black">✕</button></span>`;
+            return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-cyan-400/50 bg-cyan-500/15 st-txt-info font-bold">${esc(refD?.name||ak)}<button type="button" data-action="cst-alias-rm" data-midx="${mIdx}" data-key="${esc(ak)}" class="hover:text-[var(--st-danger)] font-black">✕</button></span>`;
           }).join(''):'<span class="text-[11px] t-mut italic">Noch kein Ziel-Status gewählt.</span>'}
         </div>
         <select data-cst-alias-add="${mIdx}" class="inp w-full sm:w-64 py-1.5 px-2 text-xs font-bold">
@@ -3738,16 +3743,16 @@ export function renderCustomStatusEditorModalHtml(){
         <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold">
           <input type="checkbox" data-action="cst-toggle" data-field="stackable" ${dr.stackable!==false?'checked':''}/> Stapelbar (1×, 2×, X×)
         </label>
-        <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-cyan-200">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold st-txt-info">
           <input type="checkbox" data-action="cst-toggle" data-field="isResource" ${dr.isResource?'checked':''}/> 🌀 Als Kraft-Ressource nutzbar (z. B. Aufgedreht)
         </label>
       </div>
       ${dr.stackable!==false?`<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
         <label class="space-y-1">
-          <span class="text-[11px] font-bold t-mut">Max. Stapel (Zahl oder Formel, z. B. <code class="text-cyan-300">floor(GW/10)</code>)</span>
+          <span class="text-[11px] font-bold t-mut">Max. Stapel (Zahl oder Formel, z. B. <code class="st-txt-info">floor(GW/10)</code>)</span>
           <div class="flex items-center gap-2">
             <input data-cst-inp="maxStacksExpr" type="text" value="${esc(dr.maxStacksExpr||'')}" placeholder="leer = unbegrenzt" class="inp flex-1 py-1.5 px-2 text-xs font-bold tabular"/>
-            ${dr.maxStacksExpr?`<span class="px-2 py-1 rounded-lg border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 text-[11px] font-black tabular shrink-0">= ${maxStPreview!==null?maxStPreview:'?'}</span>`:''}
+            ${dr.maxStacksExpr?`<span class="px-2 py-1 rounded-lg border border-cyan-400/50 bg-cyan-500/15 st-txt-info text-[11px] font-black tabular shrink-0">= ${maxStPreview!==null?maxStPreview:'?'}</span>`:''}
           </div>
         </label>
         <label class="space-y-1">
@@ -3759,7 +3764,7 @@ export function renderCustomStatusEditorModalHtml(){
           </select>
         </label>
       </div>`:''}
-      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end pt-1.5 border-t border-white/10 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end pt-1.5 border-t bdr-line text-xs">
         <label class="sm:col-span-7 space-y-1">
           <span class="text-[11px] font-bold t-mut">Standard-Laufzeit dieses Effekts (optional – wird bei Kräften automatisch genutzt)</span>
           <select data-cst-sel="defaultDurType" class="inp w-full py-1.5 px-2 text-xs font-bold">
@@ -3781,24 +3786,24 @@ export function renderCustomStatusEditorModalHtml(){
 
     <div class="subcard p-3 space-y-3 border border-amber-400/35">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="text-[11px] font-black uppercase tracking-wider text-amber-300">3. Systemische Bausteine (${mods.length}) — frei kombinierbar</div>
+        <div class="text-[11px] font-black uppercase tracking-wider st-txt-warn">3. Systemische Bausteine (${mods.length}) — frei kombinierbar</div>
         <span class="text-[10px] t-mut">Reihenfolge per ↑/↓ anpassbar (z. B. erst Schaden, dann −1 Stapel)</span>
       </div>
       <div class="flex flex-wrap gap-1.5">
-        <button type="button" data-action="cst-mod-add" data-mtype="stat" class="btn py-1 px-2 text-[11px] font-extrabold border-emerald-400/50 bg-emerald-500/12 text-emerald-200">+ 📊 Werte-Mod</button>
-        <button type="button" data-action="cst-mod-add" data-mtype="roll_mod" class="btn py-1 px-2 text-[11px] font-extrabold border-sky-400/50 bg-sky-500/12 text-sky-200">+ 🎲 Proben / Situativ</button>
-        <button type="button" data-action="cst-mod-add" data-mtype="roll_twice" class="btn py-1 px-2 text-[11px] font-extrabold border-indigo-400/50 bg-indigo-500/12 text-indigo-200">+ ⚖️ 2× W100</button>
-        <button type="button" data-action="cst-mod-add" data-mtype="damage_mod" class="btn py-1 px-2 text-[11px] font-extrabold border-rose-400/50 bg-rose-500/12 text-rose-200">+ 💥 Schaden / Schutz</button>
-        <button type="button" data-action="cst-mod-add" data-mtype="trigger" class="btn py-1 px-2 text-[11px] font-extrabold border-amber-400/50 bg-amber-500/12 text-amber-200">+ ⏱ Zeit-Trigger (Heilen/Schaden/Stapel)</button>
-        <button type="button" data-action="cst-mod-add" data-mtype="shake_off" class="btn py-1 px-2 text-[11px] font-extrabold border-purple-400/50 bg-purple-500/12 text-purple-200">+ 🔓 Abschüttel-Test</button>
-        <button type="button" data-action="cst-mod-add" data-mtype="rest_rule" class="btn py-1 px-2 text-[11px] font-extrabold border-indigo-400/50 bg-indigo-500/12 text-indigo-200">+ 🌙 Rast-Regel</button>
-        <button type="button" data-action="cst-mod-add" data-mtype="alias" class="btn py-1 px-2 text-[11px] font-extrabold border-cyan-400/50 bg-cyan-500/12 text-cyan-200">+ 🔗 Zählt-als</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="stat" class="btn py-1 px-2 text-[11px] font-extrabold border-emerald-400/50 bg-emerald-500/12 st-txt-ok">+ 📊 Werte-Mod</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="roll_mod" class="btn py-1 px-2 text-[11px] font-extrabold border-sky-400/50 bg-sky-500/12 st-txt-info">+ 🎲 Proben / Situativ</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="roll_twice" class="btn py-1 px-2 text-[11px] font-extrabold border-indigo-400/50 bg-indigo-500/12 st-txt-mlp">+ ⚖️ 2× W100</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="damage_mod" class="btn py-1 px-2 text-[11px] font-extrabold border-rose-400/50 bg-rose-500/12 st-txt-danger">+ 💥 Schaden / Schutz</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="trigger" class="btn py-1 px-2 text-[11px] font-extrabold border-amber-400/50 bg-amber-500/12 st-txt-warn">+ ⏱ Zeit-Trigger (Heilen/Schaden/Stapel)</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="shake_off" class="btn py-1 px-2 text-[11px] font-extrabold border-purple-400/50 bg-purple-500/12 st-txt-mlp">+ 🔓 Abschüttel-Test</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="rest_rule" class="btn py-1 px-2 text-[11px] font-extrabold border-indigo-400/50 bg-indigo-500/12 st-txt-mlp">+ 🌙 Rast-Regel</button>
+        <button type="button" data-action="cst-mod-add" data-mtype="alias" class="btn py-1 px-2 text-[11px] font-extrabold border-cyan-400/50 bg-cyan-500/12 st-txt-info">+ 🔗 Zählt-als</button>
       </div>
       ${mods.length
         ?`<div class="space-y-2">${mods.map((mod,i)=>renderModCard(mod,i)).join('')}</div>`
-        :`<div class="p-3 rounded-lg bg-black/20 border bdr-line text-center text-xs t-mut">Keine Bausteine hinzugefügt — dieser Statuseffekt funktioniert als reine, manuelle Textbeschreibung. Klicke oben auf einen Baustein, um ihn systemisch zu vernetzen.</div>`}
+        :`<div class="p-3 rounded-lg bg-[var(--st-subtle)] border bdr-line text-center text-xs t-mut">Keine Bausteine hinzugefügt — dieser Statuseffekt funktioniert als reine, manuelle Textbeschreibung. Klicke oben auf einen Baustein, um ihn systemisch zu vernetzen.</div>`}
       <div class="p-2.5 rounded-xl border border-sky-400/40 bg-sky-500/10 text-[11px] leading-relaxed">
-        <span class="font-black text-sky-300">💬 In Klartext:</span> <span class="text-sky-100/95">${esc(humanSummary)}</span>
+        <span class="font-black st-txt-info">💬 In Klartext:</span> <span class="st-txt-info">${esc(humanSummary)}</span>
       </div>
     </div>
   </div>`;
@@ -3816,7 +3821,7 @@ export function renderCustomStatusTemplatesModalHtml(){
     const ico=optIconMap[d.k]||'✨';
     const col=optColMap[d.k]||d.accent||'#38bdf8';
     const polTag=d.isPos?'Positiv • System':'System-Vorlage';
-    const polCls=d.isPos?'border-emerald-400/50 text-emerald-300 bg-emerald-500/12':'border-amber-400/50 text-amber-300 bg-amber-500/12';
+    const polCls=d.isPos?'border-emerald-400/50 st-txt-ok bg-emerald-500/12':'border-amber-400/50 st-txt-warn bg-amber-500/12';
     return `<div class="subcard p-3 border bdr-line flex flex-col justify-between gap-2.5" style="border-left:4px solid ${col}">
       <div class="space-y-1.5">
         <div class="flex flex-wrap items-center justify-between gap-1.5">
@@ -3824,9 +3829,9 @@ export function renderCustomStatusTemplatesModalHtml(){
           <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${polCls}">${polTag}</span>
         </div>
         <p class="text-[11px] t-mut leading-relaxed">${esc(d.desc)}</p>
-        ${d.summaryBadge?`<div class="flex flex-wrap gap-1"><span class="px-1.5 py-0.5 rounded bg-black/25 border bdr-line text-[10px] font-bold">${esc(d.summaryBadge)}</span></div>`:''}
+        ${d.summaryBadge?`<div class="flex flex-wrap gap-1"><span class="px-1.5 py-0.5 rounded bg-[var(--st-subtle)] border bdr-line text-[10px] font-bold">${esc(d.summaryBadge)}</span></div>`:''}
       </div>
-      <button type="button" data-action="toggle-opt-status" data-key="${esc(d.k)}" class="btn w-full py-1.5 text-xs font-black ${on?'border-emerald-400/60 bg-emerald-500/15 text-emerald-200 hover:bg-rose-500/20 hover:text-rose-200 hover:border-rose-400/60':'btn-pri'}">${on?'✓ Im Bogen aktiv (klicken zum Entfernen)':'+ Vorlage hinzufügen'}</button>
+      <button type="button" data-action="toggle-opt-status" data-key="${esc(d.k)}" class="btn w-full py-1.5 text-xs font-black ${on?'border-emerald-400/60 bg-emerald-500/15 st-txt-ok hover:bg-rose-500/20 hover:text-[var(--st-danger)] hover:border-rose-400/60':'btn-pri'}">${on?'✓ Im Bogen aktiv (klicken zum Entfernen)':'+ Vorlage hinzufügen'}</button>
     </div>`;
   }).join('');
   return `<div class="space-y-2.5">
@@ -3836,7 +3841,7 @@ export function renderCustomStatusTemplatesModalHtml(){
       ${CUSTOM_STATUS_TEMPLATES.map(tpl=>{
         const exists=existingNames.has(String(tpl.name||'').trim().toLowerCase());
         const polTag=tpl.polarity==='pos'?'Positiv':tpl.polarity==='neutral'?'Neutral / Ressource':'Negativ';
-        const polCls=tpl.polarity==='pos'?'border-emerald-400/50 text-emerald-300 bg-emerald-500/12':tpl.polarity==='neutral'?'border-sky-400/50 text-sky-300 bg-sky-500/12':'border-rose-400/50 text-rose-300 bg-rose-500/12';
+        const polCls=tpl.polarity==='pos'?'border-emerald-400/50 st-txt-ok bg-emerald-500/12':tpl.polarity==='neutral'?'border-sky-400/50 st-txt-info bg-sky-500/12':'border-rose-400/50 st-txt-danger bg-rose-500/12';
         return `<div class="subcard p-3 border bdr-line flex flex-col justify-between gap-2.5" style="border-left:4px solid ${esc(tpl.color||'#38bdf8')}">
           <div class="space-y-1.5">
             <div class="flex flex-wrap items-center justify-between gap-1.5">
@@ -3845,7 +3850,7 @@ export function renderCustomStatusTemplatesModalHtml(){
             </div>
             <p class="text-[11px] t-mut leading-relaxed">${esc(tpl.desc)}</p>
             <div class="flex flex-wrap gap-1">
-              ${tpl.isResource?`<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/45 text-cyan-200 text-[10px] font-bold">🌀 Kraft-Ressource${tpl.maxStacksExpr?` (${esc(tpl.maxStacksExpr)})`:''}</span>`:''}
+              ${tpl.isResource?`<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/45 st-txt-info text-[10px] font-bold">🌀 Kraft-Ressource${tpl.maxStacksExpr?` (${esc(tpl.maxStacksExpr)})`:''}</span>`:''}
               ${(tpl.modules||[]).map(m=>{
                 const lbl=m.type==='roll_mod'
                   ?(m.situational?`🎲 Situativ: ${m.sitLabel}`:`🎲 ${m.kind==='dis'?'Nachteil':'Vorteil'} (${m.scope==='attr'?(m.attrKeys||[m.attrKey]).join('/'):m.scope})`)
@@ -3855,7 +3860,7 @@ export function renderCustomStatusTemplatesModalHtml(){
                   :m.type==='trigger'?`⏱ ${m.note||(m.action==='heal'?'Heilung':m.action==='damage'?`${m.expr} ${m.dmgType||''} Schaden`:m.event)}`
                   :m.type==='rest_rule'?'🌙 Rast-Regel'
                   :m.type;
-                return `<span class="px-1.5 py-0.5 rounded bg-black/25 border bdr-line text-[10px] font-bold">${esc(lbl)}</span>`;
+                return `<span class="px-1.5 py-0.5 rounded bg-[var(--st-subtle)] border bdr-line text-[10px] font-bold">${esc(lbl)}</span>`;
               }).join('')}
             </div>
           </div>
@@ -3900,26 +3905,26 @@ export function renderInfoDiceWikiHtml(){
         </div>
         <span class="text-[11px] font-bold t-mut">W100 • Gleich-oder-Unterbieten</span>
       </div>
-      <div class="rounded-xl p-3.5 sm:p-4 bg-black/30 border bdr-acc/60 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 text-center tabular">
+      <div class="rounded-xl p-3.5 sm:p-4 bg-[var(--st-subtle)] border bdr-acc/60 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 text-center tabular">
         <span class="px-3 py-1.5 rounded-lg bg-acc-soft border-2 bdr-acc text-acc font-black text-xs sm:text-sm shadow-sm">Testschwelle</span>
         <span class="font-black text-base sm:text-lg text-acc px-0.5">=</span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-sky-500/15 border border-sky-400/45 text-sky-200 font-extrabold text-xs sm:text-sm">Charakterwert</span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/45 text-emerald-300 font-black text-xs sm:text-sm">+ 50</span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 border border-rose-400/45 text-rose-300 font-extrabold text-xs sm:text-sm">− Schwierigkeit</span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/45 text-amber-300 font-extrabold text-xs sm:text-sm">+ Vor-/Nachteils-Bonus</span>
+        <span class="px-2.5 py-1.5 rounded-lg bg-sky-500/15 border border-sky-400/45 st-txt-info font-extrabold text-xs sm:text-sm">Charakterwert</span>
+        <span class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/45 st-txt-ok font-black text-xs sm:text-sm">+ 50</span>
+        <span class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 border border-rose-400/45 st-txt-danger font-extrabold text-xs sm:text-sm">− Schwierigkeit</span>
+        <span class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/45 st-txt-warn font-extrabold text-xs sm:text-sm">+ Vor-/Nachteils-Bonus</span>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-        <div class="rounded-xl p-3 bg-black/25 border border-sky-500/35 space-y-1">
-          <div class="text-[11px] font-black uppercase tracking-wider text-sky-300">Charakterwert</div>
-          <p class="text-xs t-mut leading-snug">Attributswert + Fertigkeitsbonus <span class="text-sky-200/90 font-semibold tabular">(z. B. PR 30 + Schwertkampf 15 = 45)</span>.</p>
+        <div class="rounded-xl p-3 bg-[var(--st-subtle)] border border-sky-500/35 space-y-1">
+          <div class="text-[11px] font-black uppercase tracking-wider st-txt-info">Charakterwert</div>
+          <p class="text-xs t-mut leading-snug">Attributswert + Fertigkeitsbonus <span class="st-txt-info font-semibold tabular">(z. B. PR 30 + Schwertkampf 15 = 45)</span>.</p>
         </div>
-        <div class="rounded-xl p-3 bg-black/25 border border-rose-500/35 space-y-1">
-          <div class="text-[11px] font-black uppercase tracking-wider text-rose-300">Schwierigkeit</div>
-          <p class="text-xs t-mut leading-snug">Fester Zielwert <span class="text-rose-200/90 font-semibold tabular">(z. B. 40)</span> oder gegnerischer Vergleichswert im direkten Duell.</p>
+        <div class="rounded-xl p-3 bg-[var(--st-subtle)] border border-rose-500/35 space-y-1">
+          <div class="text-[11px] font-black uppercase tracking-wider st-txt-danger">Schwierigkeit</div>
+          <p class="text-xs t-mut leading-snug">Fester Zielwert <span class="st-txt-danger font-semibold tabular">(z. B. 40)</span> oder gegnerischer Vergleichswert im direkten Duell.</p>
         </div>
-        <div class="rounded-xl p-3 bg-black/25 border border-emerald-500/35 space-y-1">
-          <div class="text-[11px] font-black uppercase tracking-wider text-emerald-300">Basis-Chance</div>
-          <p class="text-xs t-mut leading-snug">Bei Gleichstand <span class="font-semibold text-emerald-200 tabular">(Wert = Schwierigkeit)</span> liegt die Schwelle exakt bei <strong class="text-emerald-300 tabular">50 (50 %)</strong>.</p>
+        <div class="rounded-xl p-3 bg-[var(--st-subtle)] border border-emerald-500/35 space-y-1">
+          <div class="text-[11px] font-black uppercase tracking-wider st-txt-ok">Basis-Chance</div>
+          <p class="text-xs t-mut leading-snug">Bei Gleichstand <span class="font-semibold st-txt-ok tabular">(Wert = Schwierigkeit)</span> liegt die Schwelle exakt bei <strong class="st-txt-ok tabular">50 (50 %)</strong>.</p>
         </div>
       </div>
     </section>
@@ -3938,21 +3943,21 @@ export function renderInfoDiceWikiHtml(){
             <span class="w-6 h-6 rounded-lg bg-acc-soft border bdr-acc text-acc font-black text-xs inline-flex items-center justify-center shrink-0 tabular">1</span>
             <h4 class="font-extrabold text-xs sm:text-sm">Schwelle bestimmen</h4>
           </div>
-          <p class="text-xs t-mut leading-relaxed">Formel anwenden. Die effektive Erfolgschance liegt stets zwischen <strong class="text-emerald-300 tabular">1 %</strong> und <strong class="text-emerald-300 tabular">99 %</strong>, da eine <strong class="tabular">1</strong> immer gelingt und eine <strong class="tabular">100</strong> immer patzt.</p>
+          <p class="text-xs t-mut leading-relaxed">Formel anwenden. Die effektive Erfolgschance liegt stets zwischen <strong class="st-txt-ok tabular">1 %</strong> und <strong class="st-txt-ok tabular">99 %</strong>, da eine <strong class="tabular">1</strong> immer gelingt und eine <strong class="tabular">100</strong> immer patzt.</p>
         </div>
         <div class="subcard rounded-xl p-3.5 space-y-1.5 border bdr-line">
           <div class="flex items-center gap-2">
             <span class="w-6 h-6 rounded-lg bg-acc-soft border bdr-acc text-acc font-black text-xs inline-flex items-center justify-center shrink-0 tabular">2</span>
             <h4 class="font-extrabold text-xs sm:text-sm">W100 würfeln</h4>
           </div>
-          <p class="text-xs t-mut leading-relaxed">Ist das Ergebnis <strong class="text-emerald-300 tabular">≤ Testschwelle</strong> (und keine <strong class="tabular">100</strong>), ist der Test <strong class="text-emerald-300">bestanden</strong>; liegt der Wurf darüber, ist er <strong class="text-rose-300">gescheitert</strong>.</p>
+          <p class="text-xs t-mut leading-relaxed">Ist das Ergebnis <strong class="st-txt-ok tabular">≤ Testschwelle</strong> (und keine <strong class="tabular">100</strong>), ist der Test <strong class="st-txt-ok">bestanden</strong>; liegt der Wurf darüber, ist er <strong class="st-txt-danger">gescheitert</strong>.</p>
         </div>
         <div class="subcard rounded-xl p-3.5 space-y-1.5 border bdr-line">
           <div class="flex items-center gap-2">
             <span class="w-6 h-6 rounded-lg bg-acc-soft border bdr-acc text-acc font-black text-xs inline-flex items-center justify-center shrink-0 tabular">3</span>
             <h4 class="font-extrabold text-xs sm:text-sm">Qualität (EG / MEG) ablesen</h4>
           </div>
-          <p class="text-xs t-mut leading-relaxed">Je <strong>höher</strong> der erfolgreiche Wurf ausfällt (ohne die Schwelle zu überschreiten), desto mehr <strong class="text-emerald-300">Erfolgsgrade (EG)</strong> werden erzielt.</p>
+          <p class="text-xs t-mut leading-relaxed">Je <strong>höher</strong> der erfolgreiche Wurf ausfällt (ohne die Schwelle zu überschreiten), desto mehr <strong class="st-txt-ok">Erfolgsgrade (EG)</strong> werden erzielt.</p>
         </div>
       </div>
     </section>
@@ -3969,10 +3974,10 @@ export function renderInfoDiceWikiHtml(){
         <div class="lg:col-span-5 subcard rounded-xl p-3.5 space-y-2.5 border bdr-line flex flex-col justify-between">
           <div class="space-y-2">
             <div class="text-xs font-extrabold text-acc">Verrechnungsregel</div>
-            <p class="text-xs t-mut leading-relaxed">Vorteile und Nachteile heben sich stets <strong class="text-acc tabular">1:1</strong> auf. Die verbleibende Netto-Differenz wird bei <strong class="text-amber-300 tabular">±5</strong> gedeckelt.</p>
+            <p class="text-xs t-mut leading-relaxed">Vorteile und Nachteile heben sich stets <strong class="text-acc tabular">1:1</strong> auf. Die verbleibende Netto-Differenz wird bei <strong class="st-txt-warn tabular">±5</strong> gedeckelt.</p>
           </div>
           <div class="rounded-xl p-2.5 border border-amber-400/45 bg-amber-500/10 text-xs leading-snug">
-            <span class="font-black text-amber-300">✨ Inspiration:</span> <span class="t-mut">Gewährt beim Einsetzen einmalig <strong class="text-amber-200 tabular">+1 Vorteil</strong> auf genau den nächsten Wurf (max. 1 Stapel pro Test).</span>
+            <span class="font-black st-txt-warn">✨ Inspiration:</span> <span class="t-mut">Gewährt beim Einsetzen einmalig <strong class="st-txt-warn tabular">+1 Vorteil</strong> auf genau den nächsten Wurf (max. 1 Stapel pro Test).</span>
           </div>
         </div>
         <div class="lg:col-span-7 subcard rounded-xl p-3 border bdr-line overflow-x-auto max-w-full min-w-0">
@@ -3986,7 +3991,7 @@ export function renderInfoDiceWikiHtml(){
             </thead>
             <tbody>
               ${advRows.map(([net,mod,note],idx)=>`<tr class="${idx===4?'bg-amber-500/10':''}">
-                <td class="font-black ${idx===4?'text-amber-300':'text-acc'}">${net}</td>
+                <td class="font-black ${idx===4?'st-txt-warn':'text-acc'}">${net}</td>
                 <td class="text-center"><span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc font-black text-acc">${mod}</span></td>
                 <td class="text-right text-[11px] t-mut">${note}</td>
               </tr>`).join('')}
@@ -4007,26 +4012,26 @@ export function renderInfoDiceWikiHtml(){
         <div class="subcard rounded-xl p-3.5 border border-emerald-500/45 bg-emerald-500/5 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h4 class="font-black text-xs sm:text-sm text-emerald-400">✓ Erfolgsgrade (EG)</h4>
-            <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 font-black text-xs tabular">EG = ⌈Wurf / 10⌉</span>
+            <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 st-txt-ok font-black text-xs tabular">EG = ⌈Wurf / 10⌉</span>
           </div>
           <p class="text-[11px] t-mut leading-snug">Zählt bei bestandenem Test. Ein hoher Wurf knapp unter der Schwelle liefert maximale Qualität.</p>
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 tabular">
-            ${egSteps.map(([rng,val])=>`<div class="px-2 py-1 rounded-lg bg-black/25 border border-emerald-500/25 text-center"><div class="text-[10px] t-mut font-semibold">${rng}</div><div class="text-[11px] font-black text-emerald-300">${val}</div></div>`).join('')}
+            ${egSteps.map(([rng,val])=>`<div class="px-2 py-1 rounded-lg bg-[var(--st-subtle)] border border-emerald-500/25 text-center"><div class="text-[10px] t-mut font-semibold">${rng}</div><div class="text-[11px] font-black st-txt-ok">${val}</div></div>`).join('')}
           </div>
         </div>
         <div class="subcard rounded-xl p-3.5 border border-rose-500/45 bg-rose-500/5 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h4 class="font-black text-xs sm:text-sm text-rose-400">✕ Misserfolgsgrade (MEG)</h4>
-            <span class="px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 text-rose-200 font-black text-xs tabular">MEG = ⌈(101 − Wurf) / 10⌉</span>
+            <span class="px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 st-txt-danger font-black text-xs tabular">MEG = ⌈(101 − Wurf) / 10⌉</span>
           </div>
           <p class="text-[11px] t-mut leading-snug">Zählt bei gescheitertem Test. Je weiter unterhalb der 100 der Fehlversuch liegt, desto höher die MEG.</p>
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 tabular">
-            ${megSteps.map(([rng,val])=>`<div class="px-2 py-1 rounded-lg bg-black/25 border border-rose-500/25 text-center"><div class="text-[10px] t-mut font-semibold">${rng}</div><div class="text-[11px] font-black text-rose-300">${val}</div></div>`).join('')}
+            ${megSteps.map(([rng,val])=>`<div class="px-2 py-1 rounded-lg bg-[var(--st-subtle)] border border-rose-500/25 text-center"><div class="text-[10px] t-mut font-semibold">${rng}</div><div class="text-[11px] font-black st-txt-danger">${val}</div></div>`).join('')}
           </div>
         </div>
       </div>
-      <div class="subcard rounded-xl p-3 border bdr-line bg-black/20 text-xs t-mut leading-relaxed">
-        ℹ️ Eine Testschwelle <strong class="tabular">&gt; 100</strong> bringt keinen zusätzlichen EG-Bonus — es zählen stets die einfachen Erfolgsgrade (<span class="tabular font-bold">1–10 EG</span>), und eine gewürfelte <strong class="text-rose-300 tabular">100</strong> bleibt immer ein Patzer.
+      <div class="subcard rounded-xl p-3 border bdr-line bg-[var(--st-subtle)] text-xs t-mut leading-relaxed">
+        ℹ️ Eine Testschwelle <strong class="tabular">&gt; 100</strong> bringt keinen zusätzlichen EG-Bonus — es zählen stets die einfachen Erfolgsgrade (<span class="tabular font-bold">1–10 EG</span>), und eine gewürfelte <strong class="st-txt-danger tabular">100</strong> bleibt immer ein Patzer.
       </div>
     </section>
 
@@ -4039,19 +4044,19 @@ export function renderInfoDiceWikiHtml(){
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div class="subcard rounded-xl p-3.5 border-2 border-amber-400/55 bg-amber-500/10 space-y-2">
-          <div class="font-black text-xs sm:text-sm text-amber-300">★ Kritischer Erfolg</div>
-          <p class="text-xs t-mut leading-relaxed">Eine gewürfelte <strong class="text-amber-200 tabular">1</strong> ist <strong>immer</strong> ein kritischer Erfolg. Zudem ist jeder bestandene Wurf mit der <strong class="text-amber-200">kritischen Endziffer</strong> (Standard: <strong class="tabular text-amber-200">1</strong> → 1, 11, 21, 31, …) kritisch.</p>
-          <div class="rounded-lg p-2 bg-black/25 border border-amber-400/35 text-[11px] leading-snug">
-            <span class="font-bold text-amber-300">Erweiterung (z. B. <em>Tödlich (X)</em>):</span> <span class="t-mut">Erweitert die kritische Endziffer Schritt für Schritt in der Reihe</span>
-            <div class="mt-1 font-black text-amber-200 tabular tracking-wide">1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 0</div>
+          <div class="font-black text-xs sm:text-sm st-txt-warn">★ Kritischer Erfolg</div>
+          <p class="text-xs t-mut leading-relaxed">Eine gewürfelte <strong class="st-txt-warn tabular">1</strong> ist <strong>immer</strong> ein kritischer Erfolg. Zudem ist jeder bestandene Wurf mit der <strong class="st-txt-warn">kritischen Endziffer</strong> (Standard: <strong class="tabular st-txt-warn">1</strong> → 1, 11, 21, 31, …) kritisch.</p>
+          <div class="rounded-lg p-2 bg-[var(--st-subtle)] border border-amber-400/35 text-[11px] leading-snug">
+            <span class="font-bold st-txt-warn">Erweiterung (z. B. <em>Tödlich (X)</em>):</span> <span class="t-mut">Erweitert die kritische Endziffer Schritt für Schritt in der Reihe</span>
+            <div class="mt-1 font-black st-txt-warn tabular tracking-wide">1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 0</div>
           </div>
         </div>
         <div class="subcard rounded-xl p-3.5 border-2 border-rose-500/55 bg-rose-500/10 space-y-2 flex flex-col justify-between">
           <div class="space-y-2">
             <div class="font-black text-xs sm:text-sm text-rose-400">💀 Patzer</div>
-            <p class="text-xs t-mut leading-relaxed">Eine gewürfelte <strong class="text-rose-300 tabular">100</strong> ist <strong>immer</strong> ein automatischer Misserfolg (Patzer) — völlig unabhängig davon, wie hoch die berechnete Testschwelle liegt.</p>
+            <p class="text-xs t-mut leading-relaxed">Eine gewürfelte <strong class="st-txt-danger tabular">100</strong> ist <strong>immer</strong> ein automatischer Misserfolg (Patzer) — völlig unabhängig davon, wie hoch die berechnete Testschwelle liegt.</p>
           </div>
-          <div class="rounded-lg p-2 bg-black/25 border border-rose-500/35 text-[11px] text-rose-200/90 font-semibold tabular">
+          <div class="rounded-lg p-2 bg-[var(--st-subtle)] border border-rose-500/35 text-[11px] st-txt-danger font-semibold tabular">
             Wurf 100 ⇒ Misserfolg (1 MEG) • selbst bei Schwelle &gt; 100
           </div>
         </div>
@@ -4067,10 +4072,10 @@ export function renderInfoDiceWikiHtml(){
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div class="subcard rounded-xl p-3.5 border border-sky-500/40 bg-sky-500/5 space-y-2">
-          <div class="font-black text-xs sm:text-sm text-sky-300">🛡️ Blocken (1-Wurf-System)</div>
-          <p class="text-xs t-mut leading-relaxed">Es gibt nur noch <strong class="text-sky-200">einen Trefferwurf</strong> gegen den Blocker: Trifft der Angreifer erfolgreich durch den Block, zählen normale EG (+ ggf. Krit). Blockt der Verteidiger erfolgreich (Misserfolg des Angreifers), zählt der Treffer statisch als <strong class="text-amber-300">3 EG (kein kritischer Treffer)</strong> — der Verteidiger bestimmt die geblockte Trefferzone (z. B. Schild oder blockfähige Waffe + dahinterliegende Rüstung).</p>
-          <div class="rounded-lg p-2.5 bg-black/25 border border-sky-400/35 text-xs font-extrabold text-sky-200 text-center tabular">
-            Erfolgreicher Block = <span class="text-amber-300">3 EG (kein Krit)</span> • Verteidiger wählt Zone &amp; Schild/Waffe
+          <div class="font-black text-xs sm:text-sm st-txt-info">🛡️ Blocken (1-Wurf-System)</div>
+          <p class="text-xs t-mut leading-relaxed">Es gibt nur noch <strong class="st-txt-info">einen Trefferwurf</strong> gegen den Blocker: Trifft der Angreifer erfolgreich durch den Block, zählen normale EG (+ ggf. Krit). Blockt der Verteidiger erfolgreich (Misserfolg des Angreifers), zählt der Treffer statisch als <strong class="st-txt-warn">3 EG (kein kritischer Treffer)</strong> — der Verteidiger bestimmt die geblockte Trefferzone (z. B. Schild oder blockfähige Waffe + dahinterliegende Rüstung).</p>
+          <div class="rounded-lg p-2.5 bg-[var(--st-subtle)] border border-sky-400/35 text-xs font-extrabold st-txt-info text-center tabular">
+            Erfolgreicher Block = <span class="st-txt-warn">3 EG (kein Krit)</span> • Verteidiger wählt Zone &amp; Schild/Waffe
           </div>
         </div>
         <div class="subcard rounded-xl p-3.5 border bdr-line space-y-2 overflow-x-auto max-w-full min-w-0">
@@ -4091,8 +4096,8 @@ export function renderInfoDiceWikiHtml(){
               </tr>`).join('')}
             </tbody>
           </table>
-          <div class="text-[11px] t-mut leading-relaxed pt-1 border-t border-white/10">
-            <strong class="text-cyan-300">Zielen:</strong> Bei einem Trefferwurf kann gezielt auf eine Zone gewürfelt werden — <strong class="text-emerald-300">Groß (+1 Vorteil)</strong>, <strong>Normal (±0)</strong>, <strong class="text-rose-300">Klein (+1 Nachteil)</strong>. Zonengrößen sind im Charakterbogen anpassbar.
+          <div class="text-[11px] t-mut leading-relaxed pt-1 border-t bdr-line">
+            <strong class="st-txt-info">Zielen:</strong> Bei einem Trefferwurf kann gezielt auf eine Zone gewürfelt werden — <strong class="st-txt-ok">Groß (+1 Vorteil)</strong>, <strong>Normal (±0)</strong>, <strong class="st-txt-danger">Klein (+1 Nachteil)</strong>. Zonengrößen sind im Charakterbogen anpassbar.
           </div>
         </div>
       </div>
@@ -4100,21 +4105,21 @@ export function renderInfoDiceWikiHtml(){
 
     <section class="subcard rounded-xl p-4 border-2 border-emerald-500/45 bg-emerald-500/10 space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <span class="font-black text-xs sm:text-sm text-emerald-300">📘 Praxisbeispiel (Durchgerechnet)</span>
+        <span class="font-black text-xs sm:text-sm st-txt-ok">📘 Praxisbeispiel (Durchgerechnet)</span>
         <span class="px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 font-black text-[11px] tabular">★ Kritisch • 6 EG</span>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs tabular">
-        <div class="rounded-lg p-2.5 bg-black/25 border bdr-line">
+        <div class="rounded-lg p-2.5 bg-[var(--st-subtle)] border bdr-line">
           <div class="text-[10px] font-bold uppercase t-mut">1. Ausgangslage</div>
-          <div class="mt-0.5 font-semibold">Wert <strong class="text-sky-300">45</strong> vs. Schwierigkeit <strong class="text-rose-300">40</strong><br/>mit <strong class="text-amber-300">1 Vorteil (+10)</strong></div>
+          <div class="mt-0.5 font-semibold">Wert <strong class="st-txt-info">45</strong> vs. Schwierigkeit <strong class="st-txt-danger">40</strong><br/>mit <strong class="st-txt-warn">1 Vorteil (+10)</strong></div>
         </div>
-        <div class="rounded-lg p-2.5 bg-black/25 border bdr-line">
+        <div class="rounded-lg p-2.5 bg-[var(--st-subtle)] border bdr-line">
           <div class="text-[10px] font-bold uppercase t-mut">2. Testschwelle</div>
           <div class="mt-0.5 font-semibold">45 + 50 − 40 + 10 = <strong class="text-acc text-sm">65</strong><br/><span class="text-[11px] t-mut">(65 % Erfolgschance)</span></div>
         </div>
-        <div class="rounded-lg p-2.5 bg-black/25 border border-emerald-500/40">
+        <div class="rounded-lg p-2.5 bg-[var(--st-subtle)] border border-emerald-500/40">
           <div class="text-[10px] font-bold uppercase t-mut">3. W100-Ergebnis: 51</div>
-          <div class="mt-0.5 font-semibold"><strong class="text-emerald-300">51 ≤ 65 (Bestanden)</strong><br/>Endziffer <strong class="text-amber-300">1 = ★ Kritisch</strong> • ⌈51/10⌉ = <strong class="text-emerald-300">6 EG</strong></div>
+          <div class="mt-0.5 font-semibold"><strong class="st-txt-ok">51 ≤ 65 (Bestanden)</strong><br/>Endziffer <strong class="st-txt-warn">1 = ★ Kritisch</strong> • ⌈51/10⌉ = <strong class="st-txt-ok">6 EG</strong></div>
         </div>
       </div>
     </section>
@@ -4127,35 +4132,35 @@ export function renderInfoCrashcourseWikiHtml(){
       name:'Hauptaktion',
       weight:'0.6',
       desc:'Deine hauptsächliche Handlung für diese Runde.',
-      badgeCls:'border-emerald-500/60 bg-emerald-500/18 text-emerald-800 dark:text-emerald-200',
+      badgeCls:'st-tone-ok',
       borderCls:'border-emerald-500/40 bg-emerald-500/5'
     },
     {
       name:'Schnellaktion',
       weight:'0.4',
       desc:'Eine schnelle Aktion, die zusätzlich zu deiner Hauptaktion ausgeführt werden kann.',
-      badgeCls:'border-sky-500/60 bg-sky-500/18 text-sky-800 dark:text-sky-200',
+      badgeCls:'st-tone-info',
       borderCls:'border-sky-500/40 bg-sky-500/5'
     },
     {
       name:'Vollaktion',
       weight:'1',
       desc:'Eine langwierige Aktion, die deinen gesamten Zug verbraucht.',
-      badgeCls:'border-indigo-500/60 bg-indigo-500/18 text-indigo-800 dark:text-indigo-200',
+      badgeCls:'st-tone-mlp',
       borderCls:'border-indigo-500/40 bg-indigo-500/5'
     },
     {
       name:'Freiaktion',
       weight:'0',
       desc:'Eine blitzschnelle Aktion, die kaum Zeit verbraucht.',
-      badgeCls:'border-amber-500/60 bg-amber-500/18 text-amber-800 dark:text-amber-200',
+      badgeCls:'st-tone-warn',
       borderCls:'border-amber-500/40 bg-amber-500/5'
     },
     {
       name:'Übergreifende Aktion',
       weight:'>1',
       desc:'Diese Aktion braucht so viel Zeit, dass sie über mehrere Runden hinweg in einzelnen Teilaktionen ausgeführt werden muss.',
-      badgeCls:'border-fuchsia-500/60 bg-fuchsia-500/18 text-fuchsia-800 dark:text-fuchsia-200',
+      badgeCls:'st-tier-exzeptionell',
       borderCls:'border-fuchsia-500/40 bg-fuchsia-500/5'
     }
   ];
@@ -4165,7 +4170,7 @@ export function renderInfoCrashcourseWikiHtml(){
       name:'Ruheaktion',
       desc:'Du kannst in jeder Rast bis zu eine Ruheaktion einsetzen, ohne die Rast zu unterbrechen.',
       cls:'border-teal-500/45 bg-teal-500/8',
-      titleCls:'text-teal-700 dark:text-teal-300'
+      titleCls:'st-txt-teal'
     },
     {
       icon:'⏳',
@@ -4202,8 +4207,8 @@ export function renderInfoCrashcourseWikiHtml(){
               <div class="text-xs sm:text-sm font-black">1 Hauptaktion + 1 Schnellaktion</div>
             </div>
             <div class="grid gap-1" style="grid-template-columns:6fr 4fr">
-              <div class="h-7 px-2 rounded-lg border border-emerald-500/65 bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 text-[10px] font-black flex items-center justify-center truncate">Haupt · 0.6</div>
-              <div class="h-7 px-1.5 rounded-lg border border-sky-500/65 bg-sky-500/20 text-sky-800 dark:text-sky-200 text-[10px] font-black flex items-center justify-center truncate">Schnell · 0.4</div>
+              <div class="h-7 px-2 rounded-lg border st-tone-ok text-[10px] font-black flex items-center justify-center truncate">Haupt · 0.6</div>
+              <div class="h-7 px-1.5 rounded-lg border st-tone-info text-[10px] font-black flex items-center justify-center truncate">Schnell · 0.4</div>
             </div>
           </div>
           <div class="subcard rounded-xl p-3.5 border bdr-line bg-[var(--surf2)]/75 space-y-2.5 flex flex-col justify-between">
@@ -4212,8 +4217,8 @@ export function renderInfoCrashcourseWikiHtml(){
               <div class="text-xs sm:text-sm font-black">2 Schnellaktionen</div>
             </div>
             <div class="grid grid-cols-2 gap-1">
-              <div class="h-7 px-1.5 rounded-lg border border-sky-500/65 bg-sky-500/20 text-sky-800 dark:text-sky-200 text-[10px] font-black flex items-center justify-center truncate">Schnell · 0.4</div>
-              <div class="h-7 px-1.5 rounded-lg border border-sky-500/65 bg-sky-500/20 text-sky-800 dark:text-sky-200 text-[10px] font-black flex items-center justify-center truncate">Schnell (als Haupt)</div>
+              <div class="h-7 px-1.5 rounded-lg border st-tone-info text-[10px] font-black flex items-center justify-center truncate">Schnell · 0.4</div>
+              <div class="h-7 px-1.5 rounded-lg border st-tone-info text-[10px] font-black flex items-center justify-center truncate">Schnell (als Haupt)</div>
             </div>
           </div>
           <div class="subcard rounded-xl p-3.5 border bdr-line bg-[var(--surf2)]/75 space-y-2.5 flex flex-col justify-between">
@@ -4221,13 +4226,13 @@ export function renderInfoCrashcourseWikiHtml(){
               <div class="text-[10px] font-black uppercase tracking-wider t-mut">Option C · Voller Einsatz</div>
               <div class="text-xs sm:text-sm font-black">1 Vollaktion</div>
             </div>
-            <div class="h-7 px-2 rounded-lg border border-indigo-500/65 bg-indigo-500/20 text-indigo-800 dark:text-indigo-200 text-[10px] font-black flex items-center justify-center">Vollaktion · 1.0</div>
+            <div class="h-7 px-2 rounded-lg border st-tone-mlp text-[10px] font-black flex items-center justify-center">Vollaktion · 1.0</div>
           </div>
         </div>
       </div>
       <div class="subcard rounded-xl p-3 border border-amber-500/45 bg-amber-500/10 flex items-center gap-2.5 text-xs leading-relaxed">
-        <span class="px-2 py-0.5 rounded-md border border-amber-500/60 bg-amber-500/20 text-amber-800 dark:text-amber-200 font-black tabular shrink-0">0</span>
-        <span>Zusätzlich kannst du während deines Zuges <strong class="text-amber-800 dark:text-amber-200">beliebig viele Freiaktionen</strong> einsetzen.</span>
+        <span class="px-2 py-0.5 rounded-md border st-tone-warn font-black tabular shrink-0">0</span>
+        <span>Zusätzlich kannst du während deines Zuges <strong class="st-txt-warn">beliebig viele Freiaktionen</strong> einsetzen.</span>
       </div>
     </section>
 
@@ -4274,7 +4279,7 @@ export function renderInfoCrashcourseWikiHtml(){
     <section class="subcard rounded-xl p-3.5 border border-sky-500/40 bg-sky-500/10 flex items-start gap-2.5">
       <span class="text-base leading-none shrink-0 mt-0.5">⚡</span>
       <div class="space-y-0.5 text-xs leading-relaxed">
-        <div class="font-black text-sky-700 dark:text-sky-300">Runden-Tracker in der Initiative</div>
+        <div class="font-black st-txt-info">Runden-Tracker in der Initiative</div>
         <p class="t-mut">Bei aktiver Initiative wird dein Runden-Aktionsbudget (<strong class="tabular">0.6 / 0.4 / 1.0</strong>) automatisch live für alle mitgeführt: Waffen-Trefferwürfe ziehen eine <strong>Hauptaktion (0.6)</strong> ab, Kräfte &amp; Augmente ihre hinterlegte Aktionsart. Ist das Budget voll, greift eine weiche Warnung mit 1-Klick-Option für <strong>⚡ Beschleunigt</strong> oder <strong>Override</strong>; zu jeder neuen Runde wird automatisch zurückgesetzt.</p>
       </div>
     </section>
@@ -4319,19 +4324,19 @@ export function renderInfoProgWikiHtml(){
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3 tabular">
         <div class="subcard rounded-xl p-3.5 border border-sky-500/45 bg-sky-500/10 space-y-1.5">
-          <div class="text-[11px] font-black uppercase tracking-wider text-sky-300">Erfahrung (EP)</div>
-          <div class="text-lg sm:text-xl font-black text-sky-200">100 EP = +1 Stufe</div>
+          <div class="text-[11px] font-black uppercase tracking-wider st-txt-info">Erfahrung (EP)</div>
+          <div class="text-lg sm:text-xl font-black st-txt-info">100 EP = +1 Stufe</div>
           <p class="text-xs t-mut leading-snug">Überschüssige EP werden beim Stufenaufstieg automatisch in die nächste Stufe übertragen.</p>
         </div>
         <div class="subcard rounded-xl p-3.5 border border-emerald-500/45 bg-emerald-500/10 space-y-1.5">
-          <div class="text-[11px] font-black uppercase tracking-wider text-emerald-300">Steigerungspunkte (SP)</div>
-          <div class="text-lg sm:text-xl font-black text-emerald-200">+5 SP / Stufe</div>
-          <p class="text-xs t-mut leading-snug">Jede Charakterstufe gewährt 5 SP — inklusive <strong class="text-emerald-200">Stufe 1 = 5 SP</strong>.</p>
+          <div class="text-[11px] font-black uppercase tracking-wider st-txt-ok">Steigerungspunkte (SP)</div>
+          <div class="text-lg sm:text-xl font-black st-txt-ok">+5 SP / Stufe</div>
+          <p class="text-xs t-mut leading-snug">Jede Charakterstufe gewährt 5 SP — inklusive <strong class="st-txt-ok">Stufe 1 = 5 SP</strong>.</p>
         </div>
         <div class="subcard rounded-xl p-3.5 border border-amber-400/50 bg-amber-500/10 space-y-1.5">
-          <div class="text-[11px] font-black uppercase tracking-wider text-amber-300">Meisterschaftspunkte (MsP)</div>
-          <div class="text-lg sm:text-xl font-black text-amber-200">+1 MsP alle 10 Stufen</div>
-          <p class="text-xs t-mut leading-snug">Wird auf jeder 10. Charakterstufe vergeben (<strong class="text-amber-200">Stufe 10, 20, 30, …</strong>).</p>
+          <div class="text-[11px] font-black uppercase tracking-wider st-txt-warn">Meisterschaftspunkte (MsP)</div>
+          <div class="text-lg sm:text-xl font-black st-txt-warn">+1 MsP alle 10 Stufen</div>
+          <p class="text-xs t-mut leading-snug">Wird auf jeder 10. Charakterstufe vergeben (<strong class="st-txt-warn">Stufe 10, 20, 30, …</strong>).</p>
         </div>
       </div>
     </section>
@@ -4359,14 +4364,14 @@ export function renderInfoProgWikiHtml(){
           </thead>
           <tbody>
             ${trRows.map(([lbl,bon,sp,msp,isMaster])=>`<tr class="${isMaster?'bg-amber-500/15':''}">
-              <td class="font-extrabold ${isMaster?'text-amber-300':''}">${lbl}</td>
-              <td class="text-center font-black ${isMaster?'text-amber-300':'text-emerald-400'}">${bon}</td>
+              <td class="font-extrabold ${isMaster?'st-txt-warn':''}">${lbl}</td>
+              <td class="text-center font-black ${isMaster?'st-txt-warn':'text-emerald-400'}">${bon}</td>
               <td class="text-center font-bold">${sp}</td>
-              <td class="text-right font-black ${isMaster?'text-amber-300':'t-mut'}">${msp}</td>
+              <td class="text-right font-black ${isMaster?'st-txt-warn':'t-mut'}">${msp}</td>
             </tr>`).join('')}
             <tr class="bg-acc-soft/25 border-t-2 bdr-acc">
               <td class="font-black text-acc">Gesamt (alle 6 Blöcke)</td>
-              <td class="text-center font-black text-emerald-300">+30</td>
+              <td class="text-center font-black st-txt-ok">+30</td>
               <td class="text-center font-black text-acc">18 SP</td>
               <td class="text-right font-black t-mut">—</td>
             </tr>
@@ -4383,7 +4388,7 @@ export function renderInfoProgWikiHtml(){
         </div>
       </div>
       <div class="subcard rounded-xl p-3 border bdr-line flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 tabular">
-        ${skRanks.map(([rn,rb],i)=>`<span class="px-2.5 py-1 rounded-lg border ${i===4?'border-amber-400/60 bg-amber-500/15 text-amber-200':i===0?'bdr-line bg-black/20 t-mut':'bdr-acc bg-acc-soft/40 text-acc'} text-xs font-extrabold">${rn} <strong class="${i===4?'text-amber-300':i===0?'':'text-emerald-300'}">${rb}</strong></span>${i<skRanks.length-1?'<span class="t-mut font-black text-xs">→</span>':''}`).join('')}
+        ${skRanks.map(([rn,rb],i)=>`<span class="px-2.5 py-1 rounded-lg border ${i===4?'border-amber-400/60 bg-amber-500/15 st-txt-warn':i===0?'bdr-line bg-[var(--st-subtle)] t-mut':'bdr-acc bg-acc-soft/40 text-acc'} text-xs font-extrabold">${rn} <strong class="${i===4?'st-txt-warn':i===0?'':'st-txt-ok'}">${rb}</strong></span>${i<skRanks.length-1?'<span class="t-mut font-black text-xs">→</span>':''}`).join('')}
       </div>
       <div class="subcard rounded-xl p-3 border bdr-line overflow-x-auto max-w-full min-w-0">
         <table class="tbl tabular text-xs min-w-[540px]">
@@ -4393,7 +4398,7 @@ export function renderInfoProgWikiHtml(){
               <th class="text-center">Novize (+10)</th>
               <th class="text-center">Geselle (+15)</th>
               <th class="text-center">Experte (+20)</th>
-              <th class="text-center text-amber-300">Meister (+30)</th>
+              <th class="text-center st-txt-warn">Meister (+30)</th>
               <th class="text-right text-acc">Gesamt bis Meister</th>
             </tr>
           </thead>
@@ -4403,8 +4408,8 @@ export function renderInfoProgWikiHtml(){
               <td class="text-center font-semibold">${r1}</td>
               <td class="text-center font-semibold">${r2}</td>
               <td class="text-center font-semibold">${r3}</td>
-              <td class="text-center font-bold text-amber-300">${r4}</td>
-              <td class="text-right font-black text-emerald-300">${tot}</td>
+              <td class="text-center font-bold st-txt-warn">${r4}</td>
+              <td class="text-right font-black st-txt-ok">${tot}</td>
             </tr>`).join('')}
           </tbody>
         </table>
@@ -4429,10 +4434,10 @@ export function renderInfoProgWikiHtml(){
             </tr>
           </thead>
           <tbody>
-            ${pwRows.map(([tier,sp,msp,useTxt,tKey])=>{const isGrand=tKey==='grandios', isExz=tKey==='exzeptionell', rowCls=isGrand?'bg-amber-500/15':isExz?'bg-fuchsia-500/10':'', nameCls=isGrand?'text-amber-600 dark:text-amber-300':isExz?'text-fuchsia-600 dark:text-fuchsia-300':tKey==='marginal'?'text-emerald-600 dark:text-emerald-300':tKey==='fundamental'?'text-sky-600 dark:text-sky-300':'text-acc';return `<tr class="${rowCls}">
+            ${pwRows.map(([tier,sp,msp,useTxt,tKey])=>{const isGrand=tKey==='grandios', isExz=tKey==='exzeptionell', rowCls=isGrand?'bg-amber-500/15':isExz?'bg-fuchsia-500/10':'', nameCls=isGrand?'st-txt-warn':isExz?'st-txt-mlp':tKey==='marginal'?'st-txt-ok':tKey==='fundamental'?'st-txt-info':'text-acc';return `<tr class="${rowCls}">
               <td class="font-black ${nameCls}">${tier}</td>
               <td class="text-center font-bold">${sp}</td>
-              <td class="text-center font-black ${isGrand?'text-amber-600 dark:text-amber-300':'t-mut'}">${msp}</td>
+              <td class="text-center font-black ${isGrand?'st-txt-warn':'t-mut'}">${msp}</td>
               <td class="t-mut">${useTxt}</td>
             </tr>`;}).join('')}
           </tbody>
@@ -4440,12 +4445,12 @@ export function renderInfoProgWikiHtml(){
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div class="subcard rounded-xl p-3.5 border border-sky-500/45 bg-sky-500/10 space-y-1">
-          <div class="font-black text-xs text-sky-300">🧩 Augment-Slots pro Kraft</div>
-          <p class="text-xs t-mut leading-relaxed">Pro Kraft können bis zu <strong class="text-sky-200 tabular">3 Augmente</strong> direkt verknüpft werden.</p>
+          <div class="font-black text-xs st-txt-info">🧩 Augment-Slots pro Kraft</div>
+          <p class="text-xs t-mut leading-relaxed">Pro Kraft können bis zu <strong class="st-txt-info tabular">3 Augmente</strong> direkt verknüpft werden.</p>
         </div>
         <div class="subcard rounded-xl p-3.5 border border-amber-400/55 bg-amber-500/10 space-y-1">
-          <div class="font-black text-xs text-amber-300">👑 MsP-Limit pro Kraft-Gruppe</div>
-          <p class="text-xs t-mut leading-relaxed">Eine Kraft und ihre verknüpften Augmente dürfen zusammen <strong class="text-amber-200">maximal 1 MsP</strong> kosten (also höchstens einen Eintrag des Rangs <strong>Grandios (Game Changer)</strong> in der gesamten Gruppe).</p>
+          <div class="font-black text-xs st-txt-warn">👑 MsP-Limit pro Kraft-Gruppe</div>
+          <p class="text-xs t-mut leading-relaxed">Eine Kraft und ihre verknüpften Augmente dürfen zusammen <strong class="st-txt-warn">maximal 1 MsP</strong> kosten (also höchstens einen Eintrag des Rangs <strong>Grandios (Game Changer)</strong> in der gesamten Gruppe).</p>
         </div>
       </div>
     </section>
@@ -4453,7 +4458,7 @@ export function renderInfoProgWikiHtml(){
     <section class="subcard rounded-xl p-3.5 border border-sky-500/40 bg-sky-500/10 flex items-start gap-2.5">
       <span class="text-base leading-none shrink-0 mt-0.5">ℹ️</span>
       <div class="space-y-0.5 text-xs leading-relaxed">
-        <div class="font-black text-sky-300">Hinweis zur Steigerungschronik</div>
+        <div class="font-black st-txt-info">Hinweis zur Steigerungschronik</div>
         <p class="t-mut">Im Tab <strong class="text-acc">„4. Steigerungschronik &amp; Log“</strong> werden alle SP- und MsP-Ausgaben automatisch summiert. Einzelkosten (z. B. für geschenkte Trainings oder Spielleiter-Boni) können dort bei Bedarf jederzeit manuell überschrieben werden.</p>
       </div>
     </section>
@@ -4486,7 +4491,7 @@ export function buildInfoGlossaryGridState(rawQuery=UI.glossSearch){
 export function renderInfoGlossaryHtml(){
   const st=buildInfoGlossaryGridState(UI.glossSearch);
   return `<div class="space-y-3">
-    <div class="subcard p-2.5 flex flex-wrap items-center gap-2 bg-black/20">
+    <div class="subcard p-2.5 flex flex-wrap items-center gap-2 bg-[var(--st-subtle)]">
       <div class="relative flex-1 min-w-0 w-full sm:w-auto sm:min-w-[200px] max-w-full">
         <input type="search" data-gloss-search="1" value="${esc(UI.glossSearch||'')}" placeholder="Glossar durchsuchen (Kürzel, Begriff, Beschreibung, Kategorie)..." class="inp w-full text-xs py-1.5 px-2.5"/>
       </div>

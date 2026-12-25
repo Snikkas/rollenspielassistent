@@ -347,7 +347,9 @@ function syncLiveCalculations(deferSave=false){
   }else if(S.activeTab==='chronicle'){
     if($('chrSpRem'))$('chrSpRem').textContent=P.spRem; if($('chrSpSpent'))$('chrSpSpent').textContent=P.spSpent; if($('chrSpTot'))$('chrSpTot').textContent=P.totSp;
     if($('chrMspRem'))$('chrMspRem').textContent=P.mspRem; if($('chrMspSpent'))$('chrMspSpent').textContent=P.mspSpent; if($('chrMspTot'))$('chrMspTot').textContent=P.totMsp;
-    if($('chrSpBreak'))$('chrSpBreak').innerHTML=`Tr: ${P.trSp} • Fert.: ${P.skSp} • Kräfte: ${P.pwSp}${P.spMod?` • <span class="text-emerald-400 font-bold" data-tip="${esc('SP-Mod durch Kraft-Effekte:\n'+P.spModSrc)}">SP-Mod: ${fmtSign(P.spMod)}</span>`:''}`;
+    $('chrSpBox')?.classList.toggle('is-over', P.spRem<0);
+    $('chrMspBox')?.classList.toggle('is-over', P.mspRem<0);
+    if($('chrSpBreak'))$('chrSpBreak').innerHTML=`Tr: ${P.trSp} • Fert.: ${P.skSp} • Kräfte: ${P.pwSp}${P.spMod?` • <span class="st-txt-ok font-bold" data-tip="${esc('SP-Mod durch Kraft-Effekte:\n'+P.spModSrc)}">SP-Mod: ${fmtSign(P.spMod)}</span>`:''}`;
     if($('chrMspBreak'))$('chrMspBreak').textContent=`Tr: ${P.trMsp} • Fert.: ${P.skMsp} • Kräfte: ${P.pwMsp}`;
     if($('chrTrBadge'))$('chrTrBadge').textContent=`${P.trSp} SP | ${P.trMsp||'-'} MsP`;
     if($('chrSkBadge'))$('chrSkBadge').textContent=`${P.skSp} SP | ${P.skMsp||'-'} MsP`;
@@ -369,7 +371,7 @@ function syncLiveCalculations(deferSave=false){
     if(rb||mrb){
       const bm=buildSkRollBtnMeta(sk,M);
       if(rb){rb.innerHTML=bm.innerHtml;rb.dataset.tip=bm.tip;}
-      if(mrb){mrb.innerHTML=`<span>🎲 ${bm.pool}</span>${bm.skBadge}`;mrb.dataset.tip=bm.tip;}
+      if(mrb){mrb.innerHTML=`${icon('dice','w-3.5 h-3.5')}<span>${bm.pool}</span>${bm.wpBadge||''}${bm.skBadge}`;mrb.dataset.tip=bm.tip;}
     }
     const mrank=$(`skMobRankBtn_${sk.id}`);
     if(mrank){

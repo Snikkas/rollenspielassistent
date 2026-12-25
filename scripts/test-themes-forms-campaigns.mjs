@@ -40,7 +40,8 @@ globalThis.window = {
   addEventListener: () => {}
 };
 
-const { DEFAULT_PALETTE_ID, PALETTES, LEGACY_PALETTES, TABS, DOCK_TOOLS, STUDIO_DOCK_DEFAULT_W, STUDIO_DOCK_MIN_W, STUDIO_DOCK_MAX_W } = await import('../js/constants.js');
+const { DEFAULT_PALETTE_ID, PALETTES, LEGACY_PALETTES, TABS, DOCK_TOOLS, STUDIO_DOCK_DEFAULT_W, STUDIO_DOCK_MIN_W, STUDIO_DOCK_MAX_W, PW_TIER_BADGE_CLS } = await import('../js/constants.js');
+const { ICONS, icon } = await import('../js/icons.js');
 const stateMod = await import('../js/state.js');
 const {
   UI, CLOUD, defaultState, setS, mergeLoaded, normalizeForeignSheet,
@@ -578,6 +579,32 @@ test('Inventar-Explorer-Filter: Beutel-Hierarchie, Ohne Beutel, Typ-Chips und Li
   assert.deepEqual(ids({ query: 'kupfer' }), ['i_orphan']);
   assert.deepEqual(ids({ query: 'phiole-etui' }), ['i_vial']);
   assert.deepEqual(ids({ bagFilter: 'bag_root', typeFilter: 'consumable', query: 'LP' }), ['i_salve']);
+});
+
+// 10. Etappe 5: semantic power tier classes & SVG icon inventory
+test('Etappe 5: Semantische PW_TIER_BADGE_CLS und 14 neue Line-SVG-Icons vorhanden', () => {
+  const expectedTiers = [
+    ['basisaktion', 'st-tier-basis'],
+    ['marginal', 'st-tier-marginal'],
+    ['fundamental', 'st-tier-fundamental'],
+    ['exzeptionell', 'st-tier-exzeptionell'],
+    ['grandios', 'st-tier-grandios']
+  ];
+  for (const [k, cls] of expectedTiers) {
+    assert.ok(Object.hasOwn(PW_TIER_BADGE_CLS, k), `Stufe fehlt: ${k}`);
+    const val = PW_TIER_BADGE_CLS[k];
+    assert.ok(val.includes(cls), `${k} sollte ${cls} enthalten, bekam: ${val}`);
+    assert.ok(!/bg-black|border-white|text-[a-z]+-(100|200|300)\b/.test(val), `${k} enthält Dark-only-Klasse: ${val}`);
+  }
+  const expectedIcons = [
+    'gift', 'puzzle', 'tent', 'pin', 'upload', 'fileText', 'globe',
+    'heartPulse', 'footprints', 'crown', 'star', 'arrowUpDown', 'undo', 'eraser'
+  ];
+  for (const name of expectedIcons) {
+    assert.ok(Object.hasOwn(ICONS, name), `Icon fehlt in ICONS: ${name}`);
+    const svg = icon(name, 'w-4 h-4');
+    assert.ok(svg.includes('<svg') && svg.includes('w-4 h-4'), `icon('${name}') liefert kein gültiges SVG`);
+  }
 });
 
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);

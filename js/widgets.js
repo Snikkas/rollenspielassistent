@@ -1494,7 +1494,7 @@ export function openDashboardPinPicker(anchorEl, forceOpen = false, targetGroupW
       sub: 'Legt eine neue Gruppe an (oder ziehe 2 Mini-Widgets per Drag & Drop übereinander)',
       onClick: () => {
         const g = createDashboardGroup([], 'Neue Gruppe');
-        toast('📂 Neue Dashboard-Gruppe erstellt – wähle jetzt Einträge aus!');
+        toast('Neue Dashboard-Gruppe erstellt – wähle jetzt Einträge aus!');
         setTimeout(() => reopen(g.id), 30);
       }
     });
@@ -1505,10 +1505,11 @@ export function openDashboardPinPicker(anchorEl, forceOpen = false, targetGroupW
     if (targetGrp) {
       const on = inTargetGrp(kind, obj.id);
       return {
-        icon: on ? '✓' : iconIdle,
+        iconHtml: true,
+        icon: icon(on ? 'check' : iconIdle, 'w-3.5 h-3.5'),
         label: nm,
         sub: subText,
-        badge: on ? '✓ In Gruppe' : '+ Hinzufügen',
+        badge: on ? 'In Gruppe' : '+ Hinzufügen',
         active: on,
         keepOpen: true,
         onClick: () => { toggleEntryInDashboardGroup(targetGrp.id, kind, obj.id); reopen(targetGrp.id); }
@@ -1516,9 +1517,10 @@ export function openDashboardPinPicker(anchorEl, forceOpen = false, targetGroupW
     }
     const loc = findDashboardPinLocation(kind, obj.id, S);
     const on = Boolean(loc);
-    const badge = !loc ? '+ Anpinnen' : (loc.type === 'group' ? `📂 ${String(loc.item?.title || 'Gruppe').slice(0, 14)}` : '✓ Im Dashboard');
+    const badge = !loc ? '+ Anpinnen' : (loc.type === 'group' ? String(loc.item?.title || 'Gruppe').slice(0, 14) : 'Im Dashboard');
     return {
-      icon: on ? '📌' : iconIdle,
+      iconHtml: true,
+      icon: icon(on ? 'pin' : iconIdle, 'w-3.5 h-3.5'),
       label: nm,
       sub: subText,
       badge,
@@ -1528,27 +1530,27 @@ export function openDashboardPinPicker(anchorEl, forceOpen = false, targetGroupW
     };
   };
   if (powers.length) {
-    items.push({ type: 'label', label: `✨ Kräfte (${powers.length})` });
+    items.push({ type: 'label', label: `Kräfte (${powers.length})` });
     powers.forEach(p => {
       const subBits = [getPwMainArts(p).join(' / '), ...(Array.isArray(p.actionSubs) ? p.actionSubs : []), ...(Array.isArray(p.tags) ? p.tags.slice(0, 3) : [])].filter(Boolean);
-      items.push(makeEntryItem('power', p, 'Unbenannte Kraft', '✨', subBits.join(' • ')));
+      items.push(makeEntryItem('power', p, 'Unbenannte Kraft', 'sparkles', subBits.join(' • ')));
     });
   }
   if (augments.length) {
     if (items.length) items.push({ sep: true });
-    items.push({ type: 'label', label: `🔸 Augmente (${augments.length})` });
+    items.push({ type: 'label', label: `Augmente (${augments.length})` });
     augments.forEach(a => {
       const par = a.parentPowerId ? powers.find(p => p.id === a.parentPowerId) : null;
       const subBits = [par ? `↳ ${par.name || 'Kraft'}` : '', getPwMainArts(a).join(' / '), ...(Array.isArray(a.actionSubs) ? a.actionSubs : [])].filter(Boolean);
-      items.push(makeEntryItem('augment', a, 'Unbenanntes Augment', '🔸', subBits.join(' • ')));
+      items.push(makeEntryItem('augment', a, 'Unbenanntes Augment', 'puzzle', subBits.join(' • ')));
     });
   }
   if (skills.length) {
     if (items.length) items.push({ sep: true });
-    items.push({ type: 'label', label: `🎯 Fertigkeiten (${skills.length})` });
+    items.push({ type: 'label', label: `Fertigkeiten (${skills.length})` });
     skills.forEach(sk => {
       const subBits = [sk.linkedAttr || 'PR', sk.category].filter(Boolean);
-      items.push(makeEntryItem('skill', sk, 'Unbenannte Fertigkeit', '🎯', subBits.join(' • ')));
+      items.push(makeEntryItem('skill', sk, 'Unbenannte Fertigkeit', 'target', subBits.join(' • ')));
     });
   }
   if (!powers.length && !augments.length && !skills.length) {
@@ -1556,7 +1558,7 @@ export function openDashboardPinPicker(anchorEl, forceOpen = false, targetGroupW
   }
   openCtxMenu({
     key: targetGrp ? `dash-pin-picker:${targetGrp.id}` : 'dash-pin-picker',
-    title: targetGrp ? `📂 Einträge für „${targetGrp.title || 'Gruppe'}“` : '📌 Kraft / Fertigkeit ans Dashboard anpinnen',
+    title: targetGrp ? `Einträge für „${targetGrp.title || 'Gruppe'}“` : 'Kraft / Fertigkeit ans Dashboard anpinnen',
     anchorEl,
     align: 'right',
     minWidth: 300,
@@ -1576,17 +1578,19 @@ export function openDashboardGroupRowMenu(anchorEl, groupWid, kind, id) {
   const nm = String(obj?.name || '').trim() || (kind === 'augment' ? 'Augment' : (kind === 'skill' ? 'Fertigkeit' : 'Kraft'));
   const items = [
     { type: 'label', label: 'Reihenfolge in der Gruppe' },
-    { icon: '▲', label: 'Nach oben', disabled: idx <= 0, onClick: () => moveDashboardGroupEntry(groupWid, kind, id, -1) },
-    { icon: '▼', label: 'Nach unten', disabled: idx < 0 || idx >= entries.length - 1, onClick: () => moveDashboardGroupEntry(groupWid, kind, id, 1) },
+    { iconHtml: true, icon: icon('arrowUp', 'w-3.5 h-3.5'), label: 'Nach oben', disabled: idx <= 0, onClick: () => moveDashboardGroupEntry(groupWid, kind, id, -1) },
+    { iconHtml: true, icon: icon('arrowDown', 'w-3.5 h-3.5'), label: 'Nach unten', disabled: idx < 0 || idx >= entries.length - 1, onClick: () => moveDashboardGroupEntry(groupWid, kind, id, 1) },
     { sep: true },
     {
-      icon: '🔓',
+      iconHtml: true,
+      icon: icon('unlock', 'w-3.5 h-3.5'),
       label: 'Als eigenes Mini-Widget herauslösen',
       sub: 'Löst diesen Eintrag als frei verschiebbares Einzel-Widget heraus',
       onClick: () => extractDashboardGroupEntry(groupWid, kind, id)
     },
     {
-      icon: '✕',
+      iconHtml: true,
+      icon: icon('close', 'w-3.5 h-3.5'),
       label: 'Aus Gruppe entfernen',
       sub: 'Original bleibt im jeweiligen Tab erhalten',
       danger: true,
@@ -1666,21 +1670,22 @@ export function openWidgetSlotSwapMenu(anchorEl, tabId, widgetId) {
       const st = byId.get(def.id);
       const isVis = st ? st.visible : def.defaultVisible !== false;
       return {
-        icon: def.icon || '🧩',
+        iconHtml: true,
+        icon: icon(def.isGroup ? 'folder' : (def.isPin ? 'pin' : 'layoutGrid'), 'w-4 h-4'),
         label: def.title,
         sub: def.tooltip,
         tip: def.tooltip,
         badge: isVis ? '⇄ Tauschen' : '+ Einsetzen',
         onClick: () => {
           swapOrReplaceWidgetSlot(tabId, widgetId, def.id);
-          toast(isVis ? `⇄ „${curDef?.title || ''}“ mit „${def.title}“ getauscht` : `🧩 „${def.title}“ in diesen Slot eingesetzt`);
+          toast(isVis ? `„${curDef?.title || ''}“ mit „${def.title}“ getauscht` : `„${def.title}“ in diesen Slot eingesetzt`);
         }
       };
     })
   ];
   openCtxMenu({
     key: `wg-swap:${tabId}:${widgetId}`,
-    title: '🔄 Widget für diesen Slot wählen',
+    title: 'Widget für diesen Slot wählen',
     anchorEl,
     align: 'right',
     minWidth: 280,
