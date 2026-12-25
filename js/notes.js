@@ -241,7 +241,7 @@ export function renderCampNotes(){
           <div class="flex items-center gap-1.5 min-w-0 flex-1">
             ${icon('notes','w-4 h-4 text-acc')}
             <h2 class="text-xs sm:text-sm font-bold truncate">Kampagnennotizen</h2>
-            <span class="st-chip truncate max-w-[140px] hidden sm:inline-flex">${esc(campName)}</span>
+            <span class="st-chip truncate max-w-[200px] hidden sm:inline-flex" title="${esc(campName)}">${esc(campName)}</span>
           </div>
           <div class="flex items-center gap-0.5 shrink-0">
             ${renderWinCtrlBtns('cnotes')}

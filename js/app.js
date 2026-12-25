@@ -62,7 +62,7 @@ import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshLobbyCharsGridDOM, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
+  beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, restoreBurned, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
@@ -5519,7 +5519,7 @@ document.addEventListener('click',async e=>{
       if(CLOUD.currentUser&&!S.owner) S.owner=CLOUD.currentUser;
       if(!S.campaignId) S.campaignId=CLOUD.activeCampaignId||'default';
       resetCloudSyncState({clearMeta:true,status:'saved'});
-      UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; UI.campDrawerOpen=false; syncBodyScrollLock(); exitLobbyNeutralDice();
+      UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; UI.campDrawerOpen=false; syncBodyScrollLock(); exitLobbyNeutralDice();
       try{window.history.replaceState({},'',S.charId?`${window.location.pathname}?char=${encodeURIComponent(S.charId)}`:window.location.pathname);}catch(e){}
       renderAll(false);
       toast(`Lokaler Charakterbogen „${S.profile.name||'Charakter'}“ geöffnet.`);
@@ -11987,7 +11987,7 @@ if(forceMap&&!CLOUD.currentUser){
 
   import('./map.js').then((m)=>m.bootMap(params)).catch(()=>toast(forceEditor?'Editor konnte nicht geladen werden.':'Karte konnte nicht geladen werden.'));
 }else if(reqCharId){
-  UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null;
+  UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
   exitLobbyNeutralDice();
   renderAll(false);
   loadCloudCharacter(reqCharId,reqViewOnly,!reqViewOnly).then(()=>{
@@ -12000,7 +12000,7 @@ if(forceMap&&!CLOUD.currentUser){
   });
   fetchLobbyList(true);
 }else if(forceSheet&&!forceLobby){
-  UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null;
+  UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
   exitLobbyNeutralDice();
   renderAll(false);
   fetchLobbyList(true);
