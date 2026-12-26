@@ -3,6 +3,7 @@
 
 import * as Y from "yjs";
 import { openStore, json, loadRegistry, int } from "./shared.mjs";
+import { resolveSession } from "./session.mjs";
 import { projectSheet } from "../../js/sheet-proj.js";
 import { writeTree } from "../../js/sheet-bind.js";
 
@@ -41,10 +42,14 @@ function validCharId(charId) {
 
 export function actorMayWrite(reg, sheet, charId, body) {
   const actor = String(body?.actorUser || "").trim().toLowerCase();
-  const reqHash = String(body?.adminHash || "").trim();
-  const regHash = String(reg?.adminHash || "").trim();
-  if (regHash && reqHash && reqHash === regHash) return true;
-  if (!regHash && body?.isAdmin === true) return true;
+  if (body?.sessionVerified === true) {
+    if (body.isAdmin === true) return true;
+  } else {
+    const reqHash = String(body?.adminHash || "").trim();
+    const regHash = String(reg?.adminHash || "").trim();
+    if (regHash && reqHash && reqHash === regHash) return true;
+    if (!regHash && body?.isAdmin === true) return true;
+  }
   if (!actor) return false;
   const isEnemy = Boolean(sheet?.sheetType === "enemy" || sheet?._summary?.sheetType === "enemy" || reg?.enemyMeta?.[charId]);
   const owner = String(reg?.claims?.[charId] || sheet?.owner || sheet?._summary?.owner || "").trim().toLowerCase();
@@ -175,6 +180,10 @@ export async function handleSheetRoom(chars, body, req = null) {
   const charId = String(body?.charId || "").trim();
   if (!validCharId(charId)) return respond({ error: "Ungültige Charakter-ID." }, 400);
   const action = String(body?.action || "");
+  const session = req ? await resolveSession(req) : null;
+  const effBody = session?.authenticated
+    ? { ...body, actorUser: session.user, isAdmin: session.isAdmin, adminHash: "", sessionVerified: true }
+    : body;
   const room = roomStore();
   if (action === "sheetRoomPull") {
     const [reg, sheet, existingSnap, initialOps] = await Promise.all([
@@ -183,7 +192,7 @@ export async function handleSheetRoom(chars, body, req = null) {
       room.get(snapKey(charId), { type: "json" }).catch(() => null),
       listOps(room, charId)
     ]);
-    if (sheet && !actorMayReadSheet(reg, sheet, charId, body)) {
+    if (sheet && !actorMayReadSheet(reg, sheet, charId, effBody)) {
       return respond({ error: "Dieser NSC-Bogen ist nur für Spielleitung und Admin einsehbar." }, 403);
     }
     let snap = (existingSnap?.stateB64 && existingSnap.gen)
@@ -214,7 +223,7 @@ export async function handleSheetRoom(chars, body, req = null) {
       loadRegistry(chars, REGISTRY_ID).catch(() => ({})),
       chars.get(charId, { type: "json" }).catch(() => null)
     ]);
-    if (sheet && !actorMayWrite(reg, sheet, charId, body)) return respond({ error: "Keine Schreibrechte für diesen Bogen." }, 403);
+    if (sheet && !actorMayWrite(reg, sheet, charId, effBody)) return respond({ error: "Keine Schreibrechte für diesen Bogen." }, 403);
     try {
       const probe = new Y.Doc();
       applySafe(probe, updateB64);
@@ -227,7 +236,7 @@ export async function handleSheetRoom(chars, body, req = null) {
       id,
       at,
       updateB64,
-      actor: String(body?.actorUser || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 48),
+      actor: String(effBody?.actorUser || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 48),
       tabId: String(body?.tabId || "").replace(/[^\w-]/g, "").slice(0, 64)
     };
     await room.setJSON(opKey(charId, id), rec);

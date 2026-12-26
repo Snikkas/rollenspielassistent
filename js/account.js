@@ -258,38 +258,57 @@ function campName(id) {
 }
 
 function authFormHtml() {
-  return `<form id="formLobbyAuth" class="subcard p-4 sm:p-5 space-y-3.5 min-w-0">
-    <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider t-mut">
-      ${icon('lock', 'w-3.5 h-3.5 text-acc')}
-      <span>Spieler-Login &amp; Registrierung</span>
-    </div>
-    <p class="text-xs t-mut leading-relaxed">Dein Spielername bleibt dein bestehendes Profil. Schließen des Browsers beendet die Spielzeit, nicht die Anmeldung.</p>
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-      <div class="min-w-0">
-        <label for="inpLobbyUser" class="block text-[10px] font-bold t-mut mb-1">SPIELERNAME</label>
-        <input id="inpLobbyUser" type="text" autocomplete="username" enterkeyhint="next" placeholder="Dein Spielername..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+  const isReg = UI.authMode === 'register';
+  const needInvite = Boolean(isReg && CLOUD.inviteRequired !== false && CLOUD.hasAnyUsers !== false);
+  const notCfg = CLOUD.authConfigured === false;
+  return `<div class="space-y-2.5 min-w-0">
+    ${notCfg ? `<div role="alert" class="p-3 rounded-lg border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] text-[var(--st-warn)] text-xs font-semibold flex items-start gap-2">
+      ${icon('alertTriangle', 'w-4 h-4 mt-0.5 shrink-0')}
+      <span>Server-Konfiguration unvollständig: <code class="font-mono">AUTH_SECRET</code> ist in Netlify noch nicht hinterlegt. Anmeldung ist bis dahin gesperrt.</span>
+    </div>` : ''}
+    <form id="formLobbyAuth" class="subcard p-4 sm:p-5 space-y-3.5 min-w-0">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex items-center gap-1 p-1 rounded-lg border bdr-line bg-[var(--st-subtle)]" role="tablist" aria-label="Anmeldung oder Registrierung">
+          <button type="button" role="tab" aria-selected="${!isReg}" data-action="auth-mode-login" class="btn ${!isReg ? 'btn-pri' : 'btn-ghost'} py-1.5 px-3 text-xs font-bold">${icon('login', 'w-3.5 h-3.5')}<span>Anmelden</span></button>
+          <button type="button" role="tab" aria-selected="${isReg}" data-action="auth-mode-register" class="btn ${isReg ? 'btn-ok' : 'btn-ghost'} py-1.5 px-3 text-xs font-bold">${icon('userPlus', 'w-3.5 h-3.5')}<span>Registrieren</span></button>
+        </div>
+        ${!isReg ? `<button type="button" data-action="open-emergency-recovery" class="btn btn-ghost py-1 px-2 text-[11px] font-semibold t-mut hover:text-[var(--txt)]">${icon('key', 'w-3.5 h-3.5')}<span>Inhaber-Notfall-Zugang</span></button>` : ''}
       </div>
-      <div class="min-w-0">
-        <label for="inpLobbyPass" class="block text-[10px] font-bold t-mut mb-1">PASSWORT</label>
-        <input id="inpLobbyPass" type="password" autocomplete="current-password" enterkeyhint="go" placeholder="Passwort..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+      <p class="text-xs t-mut leading-relaxed">${isReg
+        ? (needInvite ? 'Erstelle deinen Account mit einem gültigen Gruppen-Einladungscode (mindestens 8 Zeichen Passwort).' : 'Erstelle dein Spieler-Profil (mindestens 8 Zeichen Passwort).')
+        : 'Dein Spielername bleibt dein bestehendes Profil. Bestehende Passwörter werden beim Anmelden automatisch sicher aktualisiert.'}</p>
+      <div class="grid grid-cols-1 ${isReg ? 'sm:grid-cols-2' : 'sm:grid-cols-2'} gap-2.5">
+        <div class="min-w-0">
+          <label for="inpLobbyUser" class="block text-[10px] font-bold t-mut mb-1">SPIELERNAME</label>
+          <input id="inpLobbyUser" type="text" autocomplete="username" enterkeyhint="next" placeholder="Dein Spielername..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+        </div>
+        <div class="min-w-0">
+          <label for="inpLobbyPass" class="block text-[10px] font-bold t-mut mb-1">${isReg ? 'PASSWORT (MIND. 8 ZEICHEN)' : 'PASSWORT'}</label>
+          <input id="inpLobbyPass" type="password" autocomplete="${isReg ? 'new-password' : 'current-password'}" enterkeyhint="${isReg ? 'next' : 'go'}" placeholder="${isReg ? 'Mindestens 8 Zeichen...' : 'Passwort...'}" class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+        </div>
+        ${isReg ? `<div class="min-w-0">
+          <label for="inpLobbyPass2" class="block text-[10px] font-bold t-mut mb-1">PASSWORT WIEDERHOLEN</label>
+          <input id="inpLobbyPass2" type="password" autocomplete="new-password" enterkeyhint="${needInvite ? 'next' : 'done'}" placeholder="Passwort wiederholen..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+        </div>` : ''}
+        ${needInvite ? `<div class="min-w-0">
+          <label for="inpLobbyInvite" class="block text-[10px] font-bold t-mut mb-1">EINLADUNGSCODE</label>
+          <input id="inpLobbyInvite" type="text" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="z. B. STURM-XXXX-XXXX" class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold font-mono"/>
+        </div>` : ''}
       </div>
-      <div class="min-w-0">
-        <label for="inpLobbyPass2" class="block text-[10px] font-bold t-mut mb-1">WIEDERHOLEN</label>
-        <input id="inpLobbyPass2" type="password" autocomplete="new-password" enterkeyhint="done" placeholder="Nur bei Registrierung..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <a href="?lobby=1" data-action="open-lobby" class="btn btn-ghost py-1.5 px-2.5 text-xs">${icon('campaigns', 'w-3.5 h-3.5')}<span>Zur Lobby</span></a>
+          <a href="?sheet=1" data-action="open-local-sheet" class="btn btn-ghost py-1.5 px-2.5 text-xs">${icon('wrench', 'w-3.5 h-3.5')}<span>Lokaler Bogen</span></a>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          ${isReg
+            ? `<button type="submit" class="btn btn-ok py-2 px-4 text-xs sm:text-sm font-bold">${icon('userPlus', 'w-3.5 h-3.5')}<span>Registrieren</span></button>`
+            : `<button type="submit" class="btn btn-pri py-2 px-4 text-xs sm:text-sm font-bold">${icon('login', 'w-3.5 h-3.5')}<span>Anmelden</span></button>`}
+        </div>
       </div>
-    </div>
-    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-      <div class="flex flex-wrap items-center gap-1.5">
-        <a href="?lobby=1" data-action="open-lobby" class="btn btn-ghost py-1.5 px-2.5 text-xs">${icon('campaigns', 'w-3.5 h-3.5')}<span>Zur Lobby</span></a>
-        <a href="?sheet=1" data-action="open-local-sheet" class="btn btn-ghost py-1.5 px-2.5 text-xs">${icon('wrench', 'w-3.5 h-3.5')}<span>Lokaler Bogen</span></a>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <button type="button" data-action="user-register" class="btn btn-ok py-2 px-3.5 text-xs sm:text-sm font-bold">Registrieren</button>
-        <button type="submit" class="btn btn-pri py-2 px-4 text-xs sm:text-sm font-bold">${icon('login', 'w-3.5 h-3.5')}<span>Anmelden</span></button>
-      </div>
-    </div>
-  </form>
-  <div id="lobbyAuthErr" role="alert" data-action="dismiss-lobby-auth-err" class="${UI.lobbyAuthError ? '' : 'hidden '}st-alert-err mt-2 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"><span id="lobbyAuthErrMsg" class="break-words">${esc(UI.lobbyAuthError || '')}</span><button type="button" data-action="dismiss-lobby-auth-err" aria-label="Fehlermeldung schließen" class="btn btn-ghost !p-1 shrink-0">${icon('close', 'w-3.5 h-3.5')}</button></div>`;
+    </form>
+    <div id="lobbyAuthErr" role="alert" data-action="dismiss-lobby-auth-err" class="${UI.lobbyAuthError ? '' : 'hidden '}st-alert-err flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"><span id="lobbyAuthErrMsg" class="break-words">${esc(UI.lobbyAuthError || '')}</span><button type="button" data-action="dismiss-lobby-auth-err" aria-label="Fehlermeldung schließen" class="btn btn-ghost !p-1 shrink-0">${icon('close', 'w-3.5 h-3.5')}</button></div>
+  </div>`;
 }
 
 export function renderHomeHtml() {

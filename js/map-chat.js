@@ -206,6 +206,7 @@ export async function publishDiceChat(raw) {
   try {
     const res = await fetch(getCloudEndpoint().replace(/\/sheets$/, '/maps'), {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({
         action: 'chat', op: 'send', campId, id, text, kind: 'dice', charId,

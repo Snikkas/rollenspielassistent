@@ -1,4 +1,5 @@
 import { preflightResponse, applyCors, json as sharedJson, openStore, int, loadRegistry } from "../lib/shared.mjs";
+import { resolveSession } from "../lib/session.mjs";
 
 const MAP_METHODS = "POST, OPTIONS";
 const REGISTRY_ID = "_lobby_meta_registry_";
@@ -46,11 +47,13 @@ async function loadJson(st, key) {
   } catch (err) { console.warn("Karten-Blob lesen fehlgeschlagen:", key, err); return null; }
 }
 
-function authFor(reg, body, campId) {
-  const actor = low(body?.actorUser);
+function authFor(reg, body, campId, session = null) {
+  const actor = session?.authenticated ? low(session.user) : low(body?.actorUser);
   const reqHash = String(body?.adminHash || "").trim();
   const regHash = String(reg.adminHash || "").trim();
-  const isAdmin = Boolean((regHash && reqHash && reqHash === regHash) || (!regHash && body?.isAdmin === true));
+  const isAdmin = session?.authenticated
+    ? Boolean(session.isAdmin)
+    : Boolean((regHash && reqHash && reqHash === regHash) || (!regHash && body?.isAdmin === true));
   const camps = Array.isArray(reg.campaigns) ? reg.campaigns : [];
   const camp = camps.find((c) => c && c.id === campId) || null;
   const globalGms = Array.isArray(reg.gmUsers) ? reg.gmUsers.map(low).filter(Boolean) : [];
@@ -2903,8 +2906,8 @@ async function handleMapsRequest(req) {
     const campId = String(body?.campId || "").trim();
     const chars = openStore("scherbensturm-chars");
     const maps = openStore("scherbensturm-maps");
-    const reg = await loadReg(chars);
-    const auth = authFor(reg, body, campId);
+    const [reg, session] = await Promise.all([loadReg(chars), resolveSession(req)]);
+    const auth = authFor(reg, body, campId, session);
     auth.reg = reg;
     const action = String(body?.action || "");
     if (action === "load") return await handleLoad(chars, maps, body, auth);

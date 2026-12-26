@@ -84,6 +84,7 @@ async function postRoom(payload) {
   if (!url) throw new Error('Kein Server');
   const res = await fetch(url, {
     method: 'POST',
+    credentials: 'include',
     cache: 'no-store',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(payload)

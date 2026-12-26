@@ -216,6 +216,7 @@ async function post(body, opts = {}) {
   try {
     const res = await fetch(endpoint(), {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ ...body, ...authBody(), campId: M.campId }),
       ...(ctrl ? { signal: ctrl.signal } : {})
