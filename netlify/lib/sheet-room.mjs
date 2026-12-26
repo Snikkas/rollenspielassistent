@@ -13,7 +13,6 @@ const COMPACT_AT = 40;
 const OP_GRACE_MS = 120000;
 const METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
 
-const ok = (data, status = 200) => json(data, status, METHODS);
 const roomStore = () => openStore(ROOM_STORE);
 
 function snapKey(charId) { return `snap:${charId}`; }
@@ -171,9 +170,10 @@ async function compact(room, charId, snap, ops) {
   return next;
 }
 
-export async function handleSheetRoom(chars, body) {
+export async function handleSheetRoom(chars, body, req = null) {
+  const respond = (data, status = 200) => json(data, status, METHODS, req);
   const charId = String(body?.charId || "").trim();
-  if (!validCharId(charId)) return ok({ error: "Ungültige Charakter-ID." }, 400);
+  if (!validCharId(charId)) return respond({ error: "Ungültige Charakter-ID." }, 400);
   const action = String(body?.action || "");
   const room = roomStore();
   if (action === "sheetRoomPull") {
@@ -184,7 +184,7 @@ export async function handleSheetRoom(chars, body) {
       listOps(room, charId)
     ]);
     if (sheet && !actorMayReadSheet(reg, sheet, charId, body)) {
-      return ok({ error: "Dieser NSC-Bogen ist nur für Spielleitung und Admin einsehbar." }, 403);
+      return respond({ error: "Dieser NSC-Bogen ist nur für Spielleitung und Admin einsehbar." }, 403);
     }
     let snap = (existingSnap?.stateB64 && existingSnap.gen)
       ? existingSnap
@@ -199,27 +199,27 @@ export async function handleSheetRoom(chars, body) {
       const knownSet = new Set(Array.isArray(body?.knownOpIds) ? body.knownOpIds.map(String) : []);
       const newOps = ops.filter((op) => !knownSet.has(String(op.id || "")));
       if (!newOps.length) {
-        return ok({ ok: true, charId, unchanged: true, snap: { gen: snap.gen }, ops: [] });
+        return respond({ ok: true, charId, unchanged: true, snap: { gen: snap.gen }, ops: [] });
       }
-      return ok({ ok: true, charId, delta: true, snap: { gen: snap.gen }, ops: newOps });
+      return respond({ ok: true, charId, delta: true, snap: { gen: snap.gen }, ops: newOps });
     }
-    return ok({ ok: true, charId, snap, ops });
+    return respond({ ok: true, charId, snap, ops });
   }
   if (action === "sheetRoomPush") {
     const updateB64 = String(body?.updateB64 || "");
     if (!updateB64 || updateB64.length > MAX_B64 || !/^[A-Za-z0-9+/=]+$/.test(updateB64)) {
-      return ok({ error: "Ungültiges Update." }, 400);
+      return respond({ error: "Ungültiges Update." }, 400);
     }
     const [reg, sheet] = await Promise.all([
       loadRegistry(chars, REGISTRY_ID).catch(() => ({})),
       chars.get(charId, { type: "json" }).catch(() => null)
     ]);
-    if (sheet && !actorMayWrite(reg, sheet, charId, body)) return ok({ error: "Keine Schreibrechte für diesen Bogen." }, 403);
+    if (sheet && !actorMayWrite(reg, sheet, charId, body)) return respond({ error: "Keine Schreibrechte für diesen Bogen." }, 403);
     try {
       const probe = new Y.Doc();
       applySafe(probe, updateB64);
     } catch (e) {
-      return ok({ error: "Update konnte nicht gelesen werden." }, 400);
+      return respond({ error: "Update konnte nicht gelesen werden." }, 400);
     }
     const at = Date.now();
     const id = makeId(at);
@@ -239,7 +239,7 @@ export async function handleSheetRoom(chars, body) {
       ]);
       if (ops.length >= COMPACT_AT && snap) await compact(room, charId, snap, ops);
     }
-    return ok({ ok: true, id, at });
+    return respond({ ok: true, id, at });
   }
-  return ok({ error: "Unbekannte Raum-Aktion." }, 400);
+  return respond({ error: "Unbekannte Raum-Aktion." }, 400);
 }

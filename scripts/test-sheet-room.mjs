@@ -224,4 +224,23 @@ assert.equal(dPullDone.ok, true);
 assert.equal(dPullDone.unchanged, true);
 assert.deepEqual(dPullDone.ops, []);
 
+// 6. CORS-Origin-Whitelist in handleSheetRoom mit durchgereichtem Request
+const rCorsOk = await handleSheetRoom(
+  charsStore,
+  { action: 'sheetRoomPull', charId: 'c_c1', actorUser: 'Alice', knownGen: dPull1.snap.gen, knownOpIds: [dPush.id] },
+  new Request('https://test.local/.netlify/functions/sheets', { method: 'POST', headers: { Origin: 'https://rollenspielassistent.de' } })
+);
+assert.equal(rCorsOk.headers.get('Access-Control-Allow-Origin'), 'https://rollenspielassistent.de');
+assert.equal(rCorsOk.headers.get('Access-Control-Allow-Credentials'), 'true');
+assert.equal(rCorsOk.headers.get('Vary'), 'Origin');
+
+const rCorsBad = await handleSheetRoom(
+  charsStore,
+  { action: 'sheetRoomPull', charId: 'c_c1', actorUser: 'Alice', knownGen: dPull1.snap.gen, knownOpIds: [dPush.id] },
+  new Request('https://test.local/.netlify/functions/sheets', { method: 'POST', headers: { Origin: 'https://evil.example' } })
+);
+assert.equal(rCorsBad.headers.get('Access-Control-Allow-Origin'), null);
+assert.equal(rCorsBad.headers.get('Access-Control-Allow-Credentials'), null);
+assert.equal(rCorsBad.headers.get('Vary'), 'Origin');
+
 console.log('sheet-room ok');
