@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import {
   openCtxMenu, closeCtxMenu, getCampaigns, getActiveCampaigns, getArchivedCampaigns, setActiveCampaign, isUserInCampaign, isGlobalGM, isCampaignMainGM, canManageCampaign, getGmManageableCampaigns, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, isEnemyDiceVisibleInCampaign, getAccessibleCampaigns, getCreatableCampaigns, getUserAvatar, renderUserNamePill, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, save, load, S, UI, CLOUD, getCharOwner, getCharCampaignId, canManageChar, NPC_STANCES, getNpcStanceMeta
 } from './state.js';
-import { isCharLobbyVisible } from './account.js';
+import { isCharLobbyVisible, renderMfaLoginStepHtml } from './account.js';
 import {
   renderLobbyLiveDiceHtml, getCampaignSharedPages, extractPublicPages, updateCloudCharacterMeta, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, toggleEnemyArchived, cloneEnemyToCampaign, getEnemyFoldersForScope, moveEnemyToFolder
 } from './cloud.js';
@@ -1564,7 +1564,7 @@ export function tplLobbyScreen(){
           </div>
           <div class="lg:col-span-7 relative z-30 min-w-0 space-y-2">
             ${CLOUD.authConfigured===false?`<div role="alert" class="p-3 rounded-lg border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] text-[var(--st-warn)] text-xs font-semibold flex items-start gap-2">${icon('alertTriangle','w-4 h-4 mt-0.5 shrink-0')}<span>Server-Konfiguration unvollständig: <code class="font-mono">AUTH_SECRET</code> ist in Netlify noch nicht hinterlegt.</span></div>`:''}
-            <form id="formLobbyAuth" class="subcard p-3.5 sm:p-4 space-y-3 min-w-0">
+            ${UI.mfaPendingUser?renderMfaLoginStepHtml({compact:true}):`<form id="formLobbyAuth" class="subcard p-3.5 sm:p-4 space-y-3 min-w-0">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="inline-flex items-center gap-1 p-1 rounded-lg border bdr-line bg-[var(--st-subtle)]" role="tablist" aria-label="Anmeldung oder Registrierung">
                   <button type="button" role="tab" aria-selected="${UI.authMode!=='register'}" data-action="auth-mode-login" class="btn ${UI.authMode!=='register'?'btn-pri':'btn-ghost'} py-1 px-2.5 text-xs font-bold">${icon('login','w-3.5 h-3.5')}<span>Anmelden</span></button>
@@ -1595,7 +1595,7 @@ export function tplLobbyScreen(){
                   ?`<button type="submit" class="btn btn-ok py-1.5 px-4 text-xs font-bold">${icon('userPlus','w-3.5 h-3.5')}<span>Registrieren</span></button>`
                   :`<button type="submit" class="btn btn-pri py-1.5 px-4 text-xs font-bold">${icon('login','w-3.5 h-3.5')}<span>Anmelden</span></button>`}
               </div>
-            </form>
+            </form>`}
             <div id="lobbyAuthErr" role="alert" aria-live="assertive" data-action="dismiss-lobby-auth-err" class="${UI.lobbyAuthError?'':'hidden '}st-alert-err flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer">
               <span id="lobbyAuthErrMsg" class="break-words">${esc(UI.lobbyAuthError||'')}</span>
               <button type="button" data-action="dismiss-lobby-auth-err" aria-label="Fehlermeldung schließen" class="btn btn-ghost !p-1 shrink-0">${icon('close','w-3.5 h-3.5')}</button>

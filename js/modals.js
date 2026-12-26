@@ -37,6 +37,171 @@ import {
 } from './forms.js';
 import { icon } from './icons.js';
 import { renderSidebar } from './shell.js';
+import { renderQrSvg } from './vendor/qrcode-mini.js';
+
+export function resetTotpUi(){
+  UI.totpUi={step:'idle',busy:false,error:'',secret:'',otpauthUri:'',backupCodes:[],backupSavedAck:false,backupDownloaded:false,fromRegen:false};
+}
+function formatTotpSecretGrouped(secret){
+  return String(secret||'').replace(/\s+/g,'').replace(/(.{4})/g,'$1 ').trim();
+}
+function renderAdminReset2faControlsHtml(targetUser,compact=false){
+  const u=String(targetUser||'').trim();
+  const uLow=u.toLowerCase();
+  const isAsk=Boolean(UI.confirmReset2faUser&&UI.confirmReset2faUser===uLow);
+  const pad=compact?'py-0.5 px-2 text-[11px]':'py-1.5 px-3 text-xs';
+  if(isAsk){
+    return `<span class="inline-flex items-center gap-1"><button type="button" data-action="admin-reset-2fa-confirm" data-user="${esc(u)}" class="btn btn-err ${pad} font-bold">${icon('shieldOff','w-3 h-3')}<span>2FA wirklich zurücksetzen?</span></button><button type="button" data-action="admin-reset-2fa-cancel" aria-label="Abbrechen" class="btn ${pad}">${icon('close','w-3 h-3')}</button></span>`;
+  }
+  return `<button type="button" data-action="admin-reset-2fa-ask" data-user="${esc(u)}" data-tip="2FA und Backup-Codes von „${esc(u)}“ zurücksetzen (Nur Admin)" class="btn ${pad} font-semibold border-[var(--st-warn-b)] text-[var(--st-warn)]">${icon('shieldOff','w-3 h-3')}<span>2FA zurücksetzen</span></button>`;
+}
+function renderUser2faSectionHtml(){
+  const t=UI.totpUi||{step:'idle',busy:false,error:'',secret:'',otpauthUri:'',backupCodes:[],backupSavedAck:false,backupDownloaded:false,fromRegen:false};
+  const has2fa=Boolean(CLOUD.has2fa);
+  const rem=Math.max(0,toInt(CLOUD.backupCodesRemaining,0));
+  const enabledDate=CLOUD.totpEnabledAtMs>0?(()=>{try{return new Date(CLOUD.totpEnabledAtMs).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});}catch{return '';}})():'';
+  const errHtml=t.error?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-2">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(t.error)}</span></div>`:'';
+  let contentHtml='';
+
+  if(t.step==='setup'){
+    let qrSvg='';
+    try{
+      qrSvg=renderQrSvg(t.otpauthUri,{margin:4,dark:'#0f172a',light:'#ffffff',size:196,label:'2FA QR-Code für Scherbensturm'});
+    }catch{
+      qrSvg='';
+    }
+    const grouped=formatTotpSecretGrouped(t.secret);
+    contentHtml=`<div class="space-y-3">
+      <p class="text-xs t-mut leading-relaxed">Scanne den QR-Code mit deiner Authenticator-App (z. B. Google Authenticator, Authy, Bitwarden, 1Password, Apple Passwörter oder FreeOTP) oder gib den Schlüssel manuell ein.</p>
+      <div class="flex flex-col sm:flex-row items-center sm:items-start gap-4">
+        <div class="flex flex-col items-center gap-1.5 shrink-0">
+          ${qrSvg?`<div class="st-qr-box">${qrSvg}</div>`:`<div class="subcard p-3 text-xs t-mut">QR-Code konnte nicht erzeugt werden. Bitte nutze den manuellen Schlüssel.</div>`}
+          <span class="text-[10px] t-mut text-center max-w-[210px] leading-snug">Lokal im Browser erzeugt — der Schlüssel verlässt niemals dein Gerät.</span>
+        </div>
+        <div class="min-w-0 flex-1 w-full space-y-3">
+          <div class="p-2.5 rounded-lg bg-[var(--st-subtle)] border bdr-line space-y-1.5">
+            <div class="text-[10px] font-bold uppercase tracking-wider t-mut">Manueller Einrichtungsschlüssel</div>
+            <div class="flex flex-wrap items-center gap-2">
+              <code class="text-xs sm:text-sm font-mono font-bold text-acc select-all break-all flex-1 min-w-0">${esc(grouped)}</code>
+              <button type="button" data-action="totp-copy-secret" class="btn py-1 px-2 text-[11px] font-semibold shrink-0">${icon('copy','w-3.5 h-3.5')}<span>Kopieren</span></button>
+            </div>
+          </div>
+          <form id="formTotpSetupConfirm" class="space-y-2.5">
+            <div>
+              <label for="inpTotpConfirmCode" class="block text-[10px] font-bold t-mut mb-1">6-STELLIGER BESTÄTIGUNGSCODE</label>
+              <input id="inpTotpConfirmCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="000 000" class="inp st-otp-inp w-full py-2 px-3 font-bold text-center"/>
+            </div>
+            ${errHtml}
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="submit" ${t.busy?'disabled':''} class="btn btn-ok flex-1 py-2 px-3 text-xs font-bold">${icon('check','w-3.5 h-3.5')}<span>Code bestätigen &amp; 2FA aktivieren</span></button>
+              <button type="button" data-action="totp-setup-cancel" ${t.busy?'disabled':''} class="btn py-2 px-3 text-xs font-semibold">Abbrechen</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>`;
+  }else if(t.step==='backupCodes'){
+    const codes=Array.isArray(t.backupCodes)?t.backupCodes:[];
+    contentHtml=`<div class="space-y-3">
+      <div class="p-3 rounded-lg border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] text-[var(--st-warn)] text-xs font-semibold flex items-start gap-2">
+        ${icon('alertTriangle','w-4 h-4 shrink-0 mt-0.5')}
+        <span>${t.fromRegen?'Deine alten Backup-Codes sind jetzt ungültig.':'2FA ist jetzt aktiv!'} Speichere diese 8 Einmal-Backup-Codes sicher ab — sie werden <strong>nur jetzt</strong> angezeigt. Jeder Code funktioniert genau einmal.</span>
+      </div>
+      <div class="st-backup-grid">
+        ${codes.map(c=>`<code class="st-backup-code">${esc(c)}</code>`).join('')}
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-action="totp-download-backups" class="btn btn-pri py-1.5 px-3 text-xs font-bold">${icon('download','w-3.5 h-3.5')}<span>Als TXT herunterladen</span></button>
+        <button type="button" data-action="totp-copy-backups" class="btn py-1.5 px-3 text-xs font-semibold">${icon('copy','w-3.5 h-3.5')}<span>Alle kopieren</span></button>
+        ${t.backupDownloaded?`<span class="st-chip is-ok">${icon('check','w-3 h-3')}<span>Heruntergeladen</span></span>`:''}
+      </div>
+      <label class="flex items-start gap-2 text-xs text-[var(--txt)] cursor-pointer select-none p-2.5 rounded-lg bg-[var(--st-subtle)] border bdr-line">
+        <input id="chkTotpBackupAck" type="checkbox" class="mt-0.5 rounded shrink-0" ${t.backupSavedAck?'checked':''}/>
+        <span>Ich habe meine 8 Backup-Codes sicher gespeichert und weiß, dass sie nicht erneut angezeigt werden.</span>
+      </label>
+      <div class="flex justify-end">
+        <button type="button" data-action="totp-backup-done" ${t.backupSavedAck?'':'disabled'} class="btn btn-ok py-2 px-4 text-xs font-bold">${icon('check','w-3.5 h-3.5')}<span>Fertig</span></button>
+      </div>
+    </div>`;
+  }else if(t.step==='regen'){
+    contentHtml=`<form id="formTotpRegen" class="space-y-3">
+      <div class="p-2.5 rounded-lg border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] text-xs text-[var(--st-warn)] flex items-start gap-2">
+        ${icon('info','w-4 h-4 shrink-0 mt-0.5')}
+        <span>Beim Erzeugen neuer Backup-Codes werden alle bisherigen Codes sofort ungültig. Aus Sicherheitsgründen ist hier ein aktueller 6-stelliger App-Code erforderlich (kein Backup-Code).</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div>
+          <label for="inpTotpRegenPass" class="block text-[10px] font-bold t-mut mb-1">PASSWORT</label>
+          <input id="inpTotpRegenPass" type="password" autocomplete="current-password" placeholder="Dein Passwort..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+        </div>
+        <div>
+          <label for="inpTotpRegenCode" class="block text-[10px] font-bold t-mut mb-1">6-STELLIGER APP-CODE</label>
+          <input id="inpTotpRegenCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="000 000" class="inp st-otp-inp w-full py-2 px-3 font-bold text-center"/>
+        </div>
+      </div>
+      ${errHtml}
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <button type="button" data-action="totp-flow-cancel" ${t.busy?'disabled':''} class="btn py-1.5 px-3 text-xs font-semibold">Abbrechen</button>
+        <button type="submit" ${t.busy?'disabled':''} class="btn btn-pri py-1.5 px-3.5 text-xs font-bold">${icon('refresh','w-3.5 h-3.5')}<span>8 neue Codes erzeugen</span></button>
+      </div>
+    </form>`;
+  }else if(t.step==='disable'){
+    contentHtml=`<form id="formTotpDisable" class="space-y-3">
+      <div class="p-2.5 rounded-lg border border-[var(--st-danger-b)] bg-[var(--st-danger-s)] text-xs text-[var(--st-danger)] flex items-start gap-2">
+        ${icon('shieldOff','w-4 h-4 shrink-0 mt-0.5')}
+        <span>Wenn du 2FA deaktivierst, werden alle Backup-Codes gelöscht und bestehende andere Sitzungen beendet. Du kannst 2FA jederzeit wieder einrichten.</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div>
+          <label for="inpTotpDisablePass" class="block text-[10px] font-bold t-mut mb-1">PASSWORT</label>
+          <input id="inpTotpDisablePass" type="password" autocomplete="current-password" placeholder="Dein Passwort..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+        </div>
+        <div>
+          <label for="inpTotpDisableCode" class="block text-[10px] font-bold t-mut mb-1">APP- ODER BACKUP-CODE</label>
+          <input id="inpTotpDisableCode" type="text" autocomplete="off" spellcheck="false" maxlength="16" placeholder="000 000 oder XXXX-XXXX" class="inp st-otp-inp w-full py-2 px-3 font-bold text-center"/>
+        </div>
+      </div>
+      ${errHtml}
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <button type="button" data-action="totp-flow-cancel" ${t.busy?'disabled':''} class="btn py-1.5 px-3 text-xs font-semibold">Abbrechen</button>
+        <button type="submit" ${t.busy?'disabled':''} class="btn btn-err py-1.5 px-3.5 text-xs font-bold">${icon('shieldOff','w-3.5 h-3.5')}<span>2FA deaktivieren</span></button>
+      </div>
+    </form>`;
+  }else if(has2fa){
+    contentHtml=`<div class="space-y-3">
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="st-chip ${rem<=2?'is-warn':'is-ok'}">${icon('key','w-3 h-3')}<span>${rem} von 8 Backup-Codes übrig</span></span>
+        ${enabledDate?`<span class="t-mut">Aktiv seit ${esc(enabledDate)}</span>`:''}
+      </div>
+      <p class="text-xs t-mut leading-relaxed">Dein Account ist mit einem zweiten Faktor geschützt. Bei jeder neuen Anmeldung wird nach deinem Passwort ein 6-stelliger Code aus deiner Authenticator-App (oder ein Einmal-Backup-Code) abgefragt.</p>
+      ${errHtml}
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-action="totp-open-regen" class="btn py-1.5 px-3 text-xs font-semibold">${icon('refresh','w-3.5 h-3.5')}<span>Backup-Codes neu erzeugen</span></button>
+        <button type="button" data-action="totp-open-disable" class="btn btn-err py-1.5 px-3 text-xs font-semibold">${icon('shieldOff','w-3.5 h-3.5')}<span>2FA deaktivieren</span></button>
+      </div>
+    </div>`;
+  }else{
+    contentHtml=`<div class="space-y-3">
+      <p class="text-xs t-mut leading-relaxed">Schütze deinen Account zusätzlich mit einer Authenticator-App (kein E-Mail-Konto nötig). Die Einrichtung wird erst aktiv, nachdem du einen gültigen 6-stelligen Code bestätigt hast — du kannst dich also nicht versehentlich aussperren.</p>
+      ${CLOUD.mustChangePassword?`<p class="text-xs text-[var(--st-warn)] font-semibold">Bitte ändere zuerst dein Einmal-Passwort, bevor du 2FA einrichtest.</p>`:''}
+      ${errHtml}
+      <div class="flex justify-end">
+        <button type="button" data-action="totp-setup-start" ${t.busy||CLOUD.mustChangePassword?'disabled':''} class="btn btn-pri py-2 px-4 text-xs font-bold">${icon('qrCode','w-3.5 h-3.5')}<span>2FA einrichten</span></button>
+      </div>
+    </div>`;
+  }
+
+  return `<div id="user2faSection" class="subcard p-3.5 space-y-3 border ${has2fa?'border-[var(--st-ok-b)]':'border-[var(--st-bdr-strong)]'}">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex items-center gap-1.5">
+        ${icon('smartphone','w-4 h-4 text-acc')}
+        <span>Zwei-Faktor-Authentifizierung (2FA)</span>
+      </div>
+      <span class="st-chip ${has2fa?'is-ok':''}">${icon(has2fa?'shield':'shieldOff','w-3 h-3')}<span>${has2fa?'Aktiv':'Nicht aktiv'}</span></span>
+    </div>
+    ${contentHtml}
+  </div>`;
+}
 
 export function openUserProfile(targetUser){
   if(ensureAllRegistryUsers()) saveRegistryLocal();
@@ -59,6 +224,10 @@ export function openUserProfile(targetUser){
     toast(`⚠️ Benutzerprofil „${key}“ nicht gefunden.`);
     return false;
   }
+  if(UI.modal!=='userProfile'||UI.profileUser!==key){
+    resetTotpUi();
+    UI.confirmReset2faUser='';
+  }
   UI.profileUser=key;
   UI.modal='userProfile';
   renderModal();
@@ -71,11 +240,16 @@ export function ensureProfileModalAccess(){
     if(!key||!canViewUserProfile(key)||!CLOUD.registry?.users?.[key]||CLOUD.registry.users[key]._deleted){
       UI.modal=null;
       UI.profileUser='';
+      resetTotpUi();
     }
   }
 }
-export function closeActiveModal(){
+export function closeActiveModal(force=false){
   if(UI.modal==='forcePasswordChange'&&CLOUD.mustChangePassword) return;
+  if(!force&&UI.modal==='userProfile'&&UI.totpUi?.step==='backupCodes'&&!UI.totpUi.backupSavedAck){
+    toast('Bitte bestätige zuerst per Häkchen, dass du deine 8 Backup-Codes gespeichert hast.');
+    return;
+  }
   if(UI.modal==='imgMenu'&&UI.imgReturnModal){
     const ret=UI.imgReturnModal;
     UI.imgReturnModal='';
@@ -90,7 +264,9 @@ export function closeActiveModal(){
     UI.adminReturnModal='';
     UI.profileUser='';
     UI.confirmResetAllIcons=false;
+    UI.confirmReset2faUser='';
     UI.adminResetPwResult=null;
+    resetTotpUi();
     UI.modal=ret;
     applyTheme();
     renderModal(false,true);
@@ -103,6 +279,8 @@ export function closeActiveModal(){
   UI.adminPinError='';
   UI.adminResetPwResult=null;
   UI.adminSecurityError='';
+  UI.confirmReset2faUser='';
+  resetTotpUi();
   UI.forcePwError='';
   UI.recoveryError='';
   UI.recoveryWarning='';
@@ -1569,6 +1747,7 @@ export function renderAdminPanelModalHtml(){
   const superKey=String(CLOUD.superAdminKey||'snikkas').trim().toLowerCase();
   const isSuperAcc=u=>String(u||'').trim().toLowerCase()===superKey;
   const coAdminSet=new Set((Array.isArray(CLOUD.coAdmins)?CLOUD.coAdmins:[]).map(x=>String(x||'').trim().toLowerCase()).filter(Boolean));
+  const usersWith2faSet=new Set((Array.isArray(CLOUD.usersWith2fa)?CLOUD.usersWith2fa:[]).map(x=>String(x||'').trim().toLowerCase()).filter(Boolean));
   const isCoAdminAcc=u=>!isSuperAcc(u)&&coAdminSet.has(String(u||'').trim().toLowerCase());
   const regUsers=Object.keys(CLOUD.registry?.users||{}).filter(k=>CLOUD.registry.users[k]&&!CLOUD.registry.users[k]._deleted).sort((a,b)=>a.localeCompare(b,'de'));
   const superDisplay=regUsers.find(u=>isSuperAcc(u))||(superKey?superKey.charAt(0).toUpperCase()+superKey.slice(1):'Snikkas');
@@ -1806,12 +1985,20 @@ export function renderAdminPanelModalHtml(){
           <div class="flex flex-wrap items-center gap-2 min-w-0">
             <span class="st-badge-admin" data-tip="Konto-gebundene Verwaltungsrechte aktiv">${icon('crown','w-3 h-3')}<span>${isSuper?'SUPER-ADMIN · INHABER':'CO-ADMIN'}</span></span>
             <span class="text-xs font-semibold text-[var(--txt)] truncate">${esc(CLOUD.currentUser||'')}</span>
+            ${isSuper&&CLOUD.has2fa?`<span class="st-chip is-ok">${icon('smartphone','w-3 h-3')}<span>2FA aktiv</span></span>`:''}
           </div>
           <div class="flex flex-wrap items-center gap-1.5 shrink-0">
             <button type="button" data-action="user-logout-all" data-tip="Alle aktiven Sitzungen auf allen Geräten beenden" class="btn py-1 px-2.5 text-xs font-semibold">${icon('shield','w-3.5 h-3.5')}<span>Überall abmelden</span></button>
             <button type="button" data-action="user-logout" data-tip="Sitzung auf diesem Gerät beenden" class="btn btn-err py-1 px-2.5 text-xs font-semibold">${icon('logout','w-3.5 h-3.5')}<span>Abmelden</span></button>
           </div>
         </div>
+        ${isSuper&&!CLOUD.has2fa?`<div class="p-2.5 rounded-lg bg-[var(--surf)] border border-[var(--st-bdr-strong)] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            ${icon('smartphone','w-4 h-4 text-acc shrink-0')}
+            <span class="text-[var(--txt)]">Empfehlung für deinen Inhaber-Account: Aktiviere die Zwei-Faktor-Authentifizierung (2FA) für zusätzlichen Schutz.</span>
+          </div>
+          <button type="button" data-action="admin-open-own-2fa" class="btn btn-pri py-1 px-3 text-xs font-bold shrink-0">${icon('qrCode','w-3.5 h-3.5')}<span>2FA einrichten</span></button>
+        </div>`:''}
         <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
           <span class="pill cursor-default py-0.5 px-2 tabular">${icon('users','w-3 h-3')} ${regUsers.length} ${regUsers.length===1?'Account':'Accounts'}</span>
           <span class="pill cursor-default py-0.5 px-2 tabular">${icon('shield','w-3 h-3')} ${globalGms.length} Spielleiter</span>
@@ -1911,6 +2098,7 @@ export function renderAdminPanelModalHtml(){
           const gm=isGlobalGM(u);
           const targetIsSuper=isSuperAcc(u);
           const targetIsCo=isCoAdminAcc(u);
+          const targetHas2fa=usersWith2faSet.has(u.toLowerCase());
           const canManageTargetAuth=!targetIsSuper&&(!targetIsCo||isSuper);
           return `<div class="p-2 rounded-xl bg-[var(--st-subtle)] border bdr-line flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -1919,10 +2107,12 @@ export function renderAdminPanelModalHtml(){
                 <span class="truncate">${esc(u)}</span>
               </button>
               ${targetIsSuper?`<span class="st-badge-admin !py-0 !px-1.5 !text-[9px]">${icon('crown','w-2.5 h-2.5')}<span>Inhaber</span></span>`:(targetIsCo?`<span class="st-chip is-acc">Co-Admin</span>`:'')}
+              ${targetHas2fa?`<span class="st-chip is-ok">${icon('smartphone','w-2.5 h-2.5')}<span>2FA</span></span>`:''}
             </div>
             <div class="flex flex-wrap items-center gap-1.5 shrink-0">
               <button type="button" data-action="admin-toggle-gm" data-user="${esc(u)}" data-tip="Spielleiter-Status für „${esc(u)}“ umschalten (nur durch Admin)" class="btn py-0.5 px-2 text-[11px] font-semibold ${gm?'border-purple-400/70 bg-purple-500/30 st-txt-mlp':'opacity-85 hover:text-[var(--st-mlp)]'}">${gm?'Spielleiter aktiv':'+ Spielleiter'}</button>
               ${canManageTargetAuth?`<button type="button" data-action="admin-reset-user-pw" data-user="${esc(u)}" data-tip="Zufälliges 12-stelliges Einmal-Passwort für „${esc(u)}“ erzeugen" class="btn py-0.5 px-2 text-[11px] font-semibold border-[var(--st-warn-b)] text-[var(--st-warn)]">${icon('key','w-3 h-3')}<span>Einmal-PW</span></button>
+              ${targetHas2fa?renderAdminReset2faControlsHtml(u,true):''}
               <button type="button" data-action="admin-del-user" data-user="${esc(u)}" aria-label="Account ${esc(u)} löschen" data-tip="Account „${esc(u)}“ dauerhaft löschen" class="btn btn-err py-0.5 px-2 text-[11px] font-semibold">${icon('trash','w-3 h-3')}</button>`:`<span class="text-[10px] t-mut px-1">Geschützt</span>`}
             </div>
           </div>`;
@@ -2373,6 +2563,8 @@ export function renderModalBody(m,fromRenderAll=false){
     const superKeyProf=String(CLOUD.superAdminKey||'snikkas').trim().toLowerCase();
     const targetIsSuperProf=targetKey.toLowerCase()===superKeyProf;
     const coAdminSetProf=new Set((Array.isArray(CLOUD.coAdmins)?CLOUD.coAdmins:[]).map(x=>String(x||'').trim().toLowerCase()).filter(Boolean));
+    const usersWith2faSetProf=new Set((Array.isArray(CLOUD.usersWith2fa)?CLOUD.usersWith2fa:[]).map(x=>String(x||'').trim().toLowerCase()).filter(Boolean));
+    const targetHas2faProf=isSelf?Boolean(CLOUD.has2fa):usersWith2faSetProf.has(targetKey.toLowerCase());
     const targetIsCoProf=!targetIsSuperProf&&coAdminSetProf.has(targetKey.toLowerCase());
     const canAdminResetTarget=!targetIsSuperProf&&(!targetIsCoProf||CLOUD.isSuperAdmin===true);
     const canRenameTarget=!(targetIsSuperProf&&CLOUD.isSuperAdmin!==true)&&!(targetIsCoProf&&!isSelf&&CLOUD.isSuperAdmin!==true);
@@ -2389,14 +2581,14 @@ export function renderModalBody(m,fromRenderAll=false){
         <div class="flex justify-end">
           <button type="button" data-action="profile-save-pw" class="btn btn-ok py-2 px-4 text-xs font-bold">${icon('save','w-3.5 h-3.5')}<span>Passwort speichern</span></button>
         </div>
-      </div>`:(CLOUD.isAdmin===true?`<div class="subcard st-admin-callout p-3.5 space-y-2.5">
-        <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex flex-wrap items-center gap-1.5">${icon('shield','w-4 h-4 text-[var(--st-warn)]')}<span>Admin-Aktionen für „${esc(targetKey)}“</span><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Nur für Admin sichtbar">Nur Admin</span></div>
+      </div>${renderUser2faSectionHtml()}`:(CLOUD.isAdmin===true?`<div class="subcard st-admin-callout p-3.5 space-y-2.5">
+        <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex flex-wrap items-center gap-1.5">${icon('shield','w-4 h-4 text-[var(--st-warn)]')}<span>Admin-Aktionen für „${esc(targetKey)}“</span><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Nur für Admin sichtbar">Nur Admin</span><span class="st-chip ${targetHas2faProf?'is-ok':''}">${icon(targetHas2faProf?'smartphone':'shieldOff','w-3 h-3')}<span>${targetHas2faProf?'2FA aktiv':'2FA aus'}</span></span></div>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" data-action="admin-toggle-gm" data-user="${esc(targetKey)}" data-tip="Globalen Spielleiter-Status für diesen Account umschalten (Nur Admin)" class="btn py-1.5 px-3 text-xs font-semibold ${isGm?'border-purple-400/70 bg-purple-500/25 st-txt-mlp':'bdr-line'}">${isGm?'Spielleiter entfernen':'Zum Spielleiter ernennen'}</button>
-          ${canAdminResetTarget?`<button type="button" data-action="admin-reset-user-pw" data-user="${esc(targetKey)}" data-tip="Zufälliges 12-stelliges Einmal-Passwort für diesen Account erzeugen (Nur Admin)" class="btn py-1.5 px-3 text-xs font-semibold border-[var(--st-warn-b)] bg-[var(--st-warn-s)] text-[var(--st-warn)]">${icon('key','w-3.5 h-3.5')}<span>Einmal-Passwort erzeugen</span></button>`:`<span class="text-[11px] t-mut">${targetIsSuperProf?'Inhaber-Account ist gegen Zurücksetzen geschützt.':'Nur der Inhaber kann Co-Admins zurücksetzen.'}</span>`}
+          ${canAdminResetTarget?`<button type="button" data-action="admin-reset-user-pw" data-user="${esc(targetKey)}" data-tip="Zufälliges 12-stelliges Einmal-Passwort für diesen Account erzeugen (Nur Admin)" class="btn py-1.5 px-3 text-xs font-semibold border-[var(--st-warn-b)] bg-[var(--st-warn-s)] text-[var(--st-warn)]">${icon('key','w-3.5 h-3.5')}<span>Einmal-Passwort erzeugen</span></button>${targetHas2faProf?renderAdminReset2faControlsHtml(targetKey,false):''}`:`<span class="text-[11px] t-mut">${targetIsSuperProf?'Inhaber-Account ist gegen Zurücksetzen geschützt.':'Nur der Inhaber kann Co-Admins zurücksetzen.'}</span>`}
         </div>
       </div>`:'');
-    m.innerHTML=modalShell(`Benutzerprofil: ${esc(targetKey)}`,isSelf?'Dein persönlicher Account – Name, Passwort &amp; User-ID':'Admin-Profilansicht &amp; Account-Verwaltung',
+    m.innerHTML=modalShell(`Benutzerprofil: ${esc(targetKey)}`,isSelf?'Dein persönlicher Account – Name, Passwort, 2FA &amp; User-ID':'Admin-Profilansicht &amp; Account-Verwaltung',
       `<div class="space-y-4">
         <div class="subcard p-4 border-2 bdr-acc bg-acc-soft/20 flex flex-col sm:flex-row items-start sm:items-center gap-4">
           <div class="flex flex-col items-center gap-1.5 shrink-0">
@@ -2416,7 +2608,7 @@ export function renderModalBody(m,fromRenderAll=false){
               <span class="pill cursor-default py-0.5 px-2.5 tabular">${createdAt?`Registriert seit ${esc(createdAt)}`:'Registrierter Account'}</span>
             </div>
             <div class="text-[11px] t-mut leading-snug">${openable.length ? openable.map(r => `${esc(r.name)} <span class="opacity-75">(${esc(r.where)})</span>`).join(' · ') : 'Keine geladenen eigenen Bögen.'}${missing.length ? ` <span class="opacity-75">· ${missing.length} Zuordnung${missing.length === 1 ? '' : 'en'} ohne Bogen</span>` : ''}</div>
-            ${isSelf ? '<p class="text-[11px] t-mut">Keine E-Mail-Adresse nötig: Deine Anmeldung wird serverseitig sicher gespeichert. Zwei-Faktor-Authentifizierung (2FA) folgt im nächsten Schritt.</p>' : ''}
+            ${isSelf ? '<p class="text-[11px] t-mut">Keine E-Mail-Adresse nötig: Anmeldung, Zwei-Faktor-Authentifizierung (2FA) und Einmal-Backup-Codes funktionieren komplett ohne E-Mail-Adresse.</p>' : ''}
             <div class="pt-1 flex flex-wrap items-center gap-2 text-xs">
               <span class="text-[11px] font-extrabold t-mut uppercase tracking-wider">User-ID:</span>
               <code class="px-2 py-0.5 rounded-md bg-[var(--st-subtle)] border bdr-line font-mono text-[11px] sm:text-xs text-acc select-all break-all">${esc(userIdVal||'—')}</code>

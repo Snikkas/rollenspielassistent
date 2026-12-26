@@ -257,7 +257,44 @@ function campName(id) {
   return c.name || 'Kampagne';
 }
 
+export function renderMfaLoginStepHtml({ compact = false } = {}) {
+  const useBackup = Boolean(UI.mfaUseBackup);
+  const padCls = compact ? 'p-3.5 sm:p-4 space-y-3' : 'p-4 sm:p-5 space-y-3.5';
+  return `<form id="formLobbyAuth" data-mfa-step="1" class="subcard ${padCls} min-w-0">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="w-8 h-8 rounded-lg border border-[var(--accB)] bg-[var(--accS)] text-[var(--accT)] inline-flex items-center justify-center shrink-0">${icon('smartphone', 'w-4 h-4')}</span>
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-bold text-[var(--txt)] leading-tight">Zwei-Faktor-Bestätigung</div>
+          <div class="text-[11px] t-mut truncate">${esc(UI.mfaPendingUser || '')}</div>
+        </div>
+      </div>
+      <span class="st-chip is-acc">${icon('shield', 'w-3 h-3')}<span>${useBackup ? 'Backup-Code' : 'Authenticator'}</span></span>
+    </div>
+    <p class="text-xs t-mut leading-relaxed">${useBackup
+      ? 'Gib einen deiner ungenutzten 8-stelligen Einmal-Backup-Codes ein (z. B. XXXX-XXXX). Jeder Code funktioniert genau einmal.'
+      : 'Öffne deine Authenticator-App und gib den aktuellen 6-stelligen Sicherheitscode für Scherbensturm ein.'}</p>
+    <div class="space-y-1.5 min-w-0">
+      <label for="inpLobbyMfaCode" class="block text-[10px] font-bold t-mut">${useBackup ? 'EINMAL-BACKUP-CODE' : '6-STELLIGER CODE'}</label>
+      <input id="inpLobbyMfaCode" type="text" inputmode="${useBackup ? 'text' : 'numeric'}" autocomplete="${useBackup ? 'off' : 'one-time-code'}" spellcheck="false" enterkeyhint="go" maxlength="${useBackup ? '16' : '10'}" placeholder="${useBackup ? 'XXXX-XXXX' : '000 000'}" class="inp st-otp-inp w-full py-2.5 px-3 font-bold text-center"/>
+      <div class="flex justify-end">
+        <button type="button" data-action="auth-mfa-toggle-backup" class="btn btn-ghost py-1 px-2 text-[11px] font-semibold text-acc">${icon('key', 'w-3.5 h-3.5')}<span>${useBackup ? '6-stelligen App-Code verwenden' : 'Backup-Code verwenden'}</span></button>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+      <button type="button" data-action="auth-mfa-back" class="btn py-1.5 px-3 text-xs font-semibold">${icon('chevronLeft', 'w-3.5 h-3.5')}<span>Zurück</span></button>
+      <button type="submit" class="btn btn-pri py-2 px-4 text-xs sm:text-sm font-bold">${icon('login', 'w-3.5 h-3.5')}<span>Bestätigen &amp; anmelden</span></button>
+    </div>
+  </form>`;
+}
+
 function authFormHtml() {
+  if (UI.mfaPendingUser) {
+    return `<div class="space-y-2.5 min-w-0">
+      ${renderMfaLoginStepHtml({ compact: false })}
+      <div id="lobbyAuthErr" role="alert" data-action="dismiss-lobby-auth-err" class="${UI.lobbyAuthError ? '' : 'hidden '}st-alert-err flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer"><span id="lobbyAuthErrMsg" class="break-words">${esc(UI.lobbyAuthError || '')}</span><button type="button" data-action="dismiss-lobby-auth-err" aria-label="Fehlermeldung schließen" class="btn btn-ghost !p-1 shrink-0">${icon('close', 'w-3.5 h-3.5')}</button></div>
+    </div>`;
+  }
   const isReg = UI.authMode === 'register';
   const needInvite = Boolean(isReg && CLOUD.inviteRequired !== false && CLOUD.hasAnyUsers !== false);
   const notCfg = CLOUD.authConfigured === false;

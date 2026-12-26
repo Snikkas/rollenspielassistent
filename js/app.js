@@ -14,7 +14,7 @@ import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, ensureRestActions, resetRestActionsFor, consumeRestAction, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, fetchAuthSession, authLogin, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authEmergencyRecovery, authAdminDeleteUser
+  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, fetchAuthSession, authLogin, authVerify2fa, authTotpSetupStart, authTotpSetupConfirm, authTotpDisable, authRegenerateBackupCodes, authAdminReset2fa, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authEmergencyRecovery, authAdminDeleteUser
 } from './cloud.js';
 import {
   renderHomeHtml, startAccountPresence, flushAccountPresence, moveOwnChar, toggleCharLobby, toggleCharStats,
@@ -65,7 +65,7 @@ import {
   beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, restoreBurned, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
-  openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, getColTargetObj, openDualColorModal
+  openUserProfile, ensureProfileModalAccess, closeActiveModal, resetTotpUi, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, getColTargetObj, openDualColorModal
 } from './modals.js';
 import {
   OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled, syncActiveFormSnapshot
@@ -134,7 +134,7 @@ const READONLY_SHEET_ACTIONS = new Set([
   'switch-tab', 'toggle-mobile-nav', 'close-mobile-nav', 'toggle-mobile-hdr', 'toggle-sidebar',
   'open-home', 'open-lobby', 'sidebar-open-campaign', 'sidebar-open-npc-lib', 'sidebar-new-campaign',
   'open-account-stats', 'open-info', 'open-settings', 'toggle-dark', 'open-admin-panel',
-  'open-user-profile', 'user-logout', 'user-logout-all', 'auth-mode-login', 'auth-mode-register', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'copy-temp-pw', 'open-sheet-ctx-menu', 'open-notifs', 'open-feedback',
+  'open-user-profile', 'user-logout', 'user-logout-all', 'auth-mode-login', 'auth-mode-register', 'auth-mfa-back', 'auth-mfa-toggle-backup', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'copy-temp-pw', 'totp-setup-start', 'totp-setup-cancel', 'totp-copy-secret', 'totp-copy-backups', 'totp-download-backups', 'totp-backup-done', 'totp-open-regen', 'totp-open-disable', 'totp-flow-cancel', 'admin-open-own-2fa', 'admin-reset-2fa-ask', 'admin-reset-2fa-confirm', 'admin-reset-2fa-cancel', 'open-sheet-ctx-menu', 'open-notifs', 'open-feedback',
   'toggle-sheet-presence', 'open-lobby-ctx-menu', 'open-enemy-banner-menu',
   // View-Banner & Teilen
   'cloud-reload-view', 'cloud-adopt-copy', 'cloud-exit-view', 'cloud-edit-char', 'cloud-view-char', 'copy-char-link',
@@ -5937,6 +5937,7 @@ document.addEventListener('click',async e=>{
     case 'user-register': performUserRegister(); break;
     case 'auth-mode-login': {
       UI.authMode='login';
+      UI.mfaPendingUser=''; UI.mfaUseBackup=false;
       clearLobbyAuthError();
       renderMain();
       setTimeout(()=>$('inpLobbyUser')?.focus(),20);
@@ -5944,7 +5945,24 @@ document.addEventListener('click',async e=>{
     }
     case 'auth-mode-register': {
       UI.authMode='register';
+      UI.mfaPendingUser=''; UI.mfaUseBackup=false;
       clearLobbyAuthError();
+      renderMain();
+      setTimeout(()=>$('inpLobbyUser')?.focus(),20);
+      break;
+    }
+    case 'auth-mfa-toggle-backup': {
+      UI.mfaUseBackup=!UI.mfaUseBackup;
+      clearLobbyAuthError();
+      renderMain();
+      setTimeout(()=>$('inpLobbyMfaCode')?.focus(),20);
+      break;
+    }
+    case 'auth-mfa-back': {
+      UI.mfaPendingUser='';
+      UI.mfaUseBackup=false;
+      clearLobbyAuthError();
+      await authLogout(false);
       renderMain();
       setTimeout(()=>$('inpLobbyUser')?.focus(),20);
       break;
@@ -5966,11 +5984,12 @@ document.addEventListener('click',async e=>{
       cancelPendingSheetLoad();
       flushThemePrefsSync();
       await authLogout(allDev);
-      CLOUD.currentUser=''; CLOUD.isAdmin=false; CLOUD.isSuperAdmin=false; CLOUD.has2fa=false; CLOUD.mustChangePassword=false;
+      CLOUD.currentUser=''; CLOUD.isAdmin=false; CLOUD.isSuperAdmin=false; CLOUD.has2fa=false; CLOUD.backupCodesRemaining=0; CLOUD.totpEnabledAtMs=0; CLOUD.usersWith2fa=[]; CLOUD.mustChangePassword=false;
       CLOUD.coAdmins=[]; CLOUD.hasInviteCode=false; CLOUD.inviteCode='';
       CLOUD.showAdminBar=false; CLOUD.userMgmtOpen=false; CLOUD.trashedList=[]; CLOUD.confirmPermDelTrashId=null; CLOUD.confirmEmptyTrash=false;
       CLOUD.filterMine=false; CLOUD.newTemplateOpen=false; CLOUD.newTemplateAsEnemyCampId='';
       D.secretMode=false; UI.lastSecretRollId=''; UI.adminReturnModal=''; UI.adminPinError=''; UI.forcePwError=''; UI.adminResetPwResult=null;
+      UI.mfaPendingUser=''; UI.mfaUseBackup=false; UI.confirmReset2faUser=''; resetTotpUi();
       if(['adminPanel','forcePasswordChange','adminTempPw'].includes(UI.modal)) UI.modal=null;
       if(!UI.inLobby&&isEnemySheet(S)&&!canViewEnemySheet(S.charId)){
         CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
@@ -5988,16 +6007,158 @@ document.addEventListener('click',async e=>{
     }
     case 'open-admin-panel':
     case 'admin-return-panel': {
+      if(act==='admin-return-panel'&&UI.modal==='userProfile'&&UI.totpUi?.step==='backupCodes'&&!UI.totpUi.backupSavedAck){
+        toast('Bitte bestätige zuerst per Häkchen, dass du deine 8 Backup-Codes gespeichert hast.');
+        break;
+      }
       closeMobileNav();
       UI.adminReturnModal='';
       UI.profileUser='';
       UI.adminResetPwResult=null;
       UI.adminSecurityError='';
       UI.confirmResetAllIcons=false;
+      UI.confirmReset2faUser='';
+      resetTotpUi();
       UI.modal='adminPanel';
       applyTheme();
       renderModal(false,true);
       if(CLOUD.isAdmin) fetchTrashedCharacters(true);
+      break;
+    }
+    case 'totp-setup-start': {
+      if(!CLOUD.currentUser||UI.totpUi?.busy) break;
+      UI.totpUi={...UI.totpUi,busy:true,error:''};
+      renderModal();
+      try{
+        const res=await authTotpSetupStart();
+        if(!res.ok){
+          UI.totpUi={...UI.totpUi,busy:false,error:res.data?.error||'2FA-Einrichtung konnte nicht gestartet werden.'};
+          toast(UI.totpUi.error);
+        }else{
+          UI.totpUi={
+            step:'setup',
+            busy:false,
+            error:'',
+            secret:String(res.data?.secret||''),
+            otpauthUri:String(res.data?.otpauthUri||''),
+            backupCodes:[],
+            backupSavedAck:false,
+            backupDownloaded:false,
+            fromRegen:false
+          };
+        }
+      }finally{
+        if(UI.modal==='userProfile'){
+          renderModal();
+          setTimeout(()=>$('inpTotpConfirmCode')?.focus(),30);
+        }
+      }
+      break;
+    }
+    case 'totp-setup-cancel':
+    case 'totp-flow-cancel': {
+      resetTotpUi();
+      renderModal();
+      break;
+    }
+    case 'totp-copy-secret': {
+      const secret=String(UI.totpUi?.secret||'').trim();
+      if(secret) copyTextValue(secret,'Einrichtungsschlüssel kopiert!');
+      break;
+    }
+    case 'totp-copy-backups': {
+      const codes=Array.isArray(UI.totpUi?.backupCodes)?UI.totpUi.backupCodes:[];
+      if(codes.length){
+        copyTextValue(codes.join('\n'),'Alle 8 Backup-Codes kopiert!');
+      }
+      break;
+    }
+    case 'totp-download-backups': {
+      const codes=Array.isArray(UI.totpUi?.backupCodes)?UI.totpUi.backupCodes:[];
+      if(!codes.length) break;
+      const userSafe=String(CLOUD.currentUser||'user').replace(/[^\w\-]+/g,'_');
+      const nowStr=new Date().toLocaleString('de-DE');
+      const txt=`Scherbensturm – 2FA Einmal-Backup-Codes\nAccount: ${CLOUD.currentUser||''}\nErstellt: ${nowStr}\n\nJeder Code kann genau EINMAL zur Anmeldung verwendet werden.\nBewahre diese Datei sicher auf (z. B. im Passwortmanager).\n\n${codes.map((c,i)=>`${i+1}. ${c}`).join('\n')}\n`;
+      const blob=new Blob([txt],{type:'text/plain;charset=utf-8'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;
+      a.download=`scherbensturm-2fa-backup-${userSafe}.txt`;
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      UI.totpUi={...UI.totpUi,backupDownloaded:true};
+      renderModal();
+      toast('Backup-Codes als TXT-Datei heruntergeladen.');
+      break;
+    }
+    case 'totp-backup-done': {
+      if(!UI.totpUi?.backupSavedAck){
+        toast('Bitte bestätige zuerst per Häkchen, dass du deine 8 Backup-Codes gespeichert hast.');
+        break;
+      }
+      resetTotpUi();
+      renderModal();
+      toast('2FA-Backup-Codes abgeschlossen.');
+      break;
+    }
+    case 'totp-open-regen': {
+      if(!CLOUD.has2fa) break;
+      UI.totpUi={...UI.totpUi,step:'regen',busy:false,error:''};
+      renderModal();
+      setTimeout(()=>$('inpTotpRegenPass')?.focus(),30);
+      break;
+    }
+    case 'totp-open-disable': {
+      if(!CLOUD.has2fa) break;
+      UI.totpUi={...UI.totpUi,step:'disable',busy:false,error:''};
+      renderModal();
+      setTimeout(()=>$('inpTotpDisablePass')?.focus(),30);
+      break;
+    }
+    case 'admin-open-own-2fa': {
+      if(!CLOUD.currentUser) break;
+      const fromAdmin=UI.modal==='adminPanel';
+      if(openUserProfile(CLOUD.currentUser)){
+        UI.adminReturnModal=fromAdmin?'adminPanel':'';
+        renderModal();
+        setTimeout(()=>{
+          const sec=$('user2faSection');
+          if(sec&&typeof sec.scrollIntoView==='function'){
+            sec.scrollIntoView({behavior:'smooth',block:'center'});
+          }
+        },40);
+      }
+      break;
+    }
+    case 'admin-reset-2fa-ask': {
+      if(!CLOUD.isAdmin) break;
+      const target=String(el.dataset.user||'').trim().toLowerCase();
+      if(!target) break;
+      UI.confirmReset2faUser=target;
+      renderModal();
+      break;
+    }
+    case 'admin-reset-2fa-cancel': {
+      UI.confirmReset2faUser='';
+      renderModal();
+      break;
+    }
+    case 'admin-reset-2fa-confirm': {
+      if(!CLOUD.isAdmin) break;
+      const target=String(el.dataset.user||'').trim();
+      if(!target) break;
+      el.disabled=true;
+      try{
+        const res=await authAdminReset2fa(target);
+        UI.confirmReset2faUser='';
+        if(!res.ok){
+          toast(res.data?.error||'2FA konnte nicht zurückgesetzt werden.');
+        }else{
+          toast(`2FA für „${res.data?.targetUser||target}“ wurde zurückgesetzt.`);
+        }
+      }finally{
+        renderModal();
+      }
       break;
     }
     case 'admin-add-coadmin': {
@@ -8828,6 +8989,11 @@ document.addEventListener('change',e=>{
     e.stopImmediatePropagation();
     return;
   }
+  if(e.target?.id==='chkTotpBackupAck'){
+    UI.totpUi={...UI.totpUi,backupSavedAck:Boolean(e.target.checked)};
+    renderModal();
+    return;
+  }
   if(e.target?.dataset?.restAssistLimit&&UI.restAssist){
     UI.restAssist.limit=Math.max(0,Math.min(50,toInt(e.target.value,0)));
     renderModal();
@@ -10088,8 +10254,11 @@ async function performUserLogin(){
       return;
     }
     if(res.data?.needs2fa){
-      showLobbyAuthError('Zwei-Faktor-Authentifizierung ist aktiv. Die 2FA-Eingabe folgt in Etappe 3.');
-      toast('2FA erforderlich (Etappe 3).');
+      UI.mfaPendingUser=String(res.data.user||u).trim();
+      UI.mfaUseBackup=false;
+      clearLobbyAuthError();
+      renderMain();
+      setTimeout(()=>$('inpLobbyMfaCode')?.focus(),20);
       return;
     }
     clearLobbyAuthError();
@@ -10114,12 +10283,150 @@ async function performUserLogin(){
     authActionInFlight=false;
   }
 }
+async function performMfaVerify(){
+  if(authActionInFlight) return;
+  const code=String($('inpLobbyMfaCode')?.value||'').trim();
+  if(!code){
+    showLobbyAuthError(UI.mfaUseBackup?'Bitte gib einen Einmal-Backup-Code ein.':'Bitte gib den 6-stelligen Code aus deiner Authenticator-App ein.');
+    $('inpLobbyMfaCode')?.focus();
+    return;
+  }
+  authActionInFlight=true;
+  try{
+    const res=await authVerify2fa(code);
+    if(!res.ok){
+      const msg=res.data?.error||'Ungültiger 2FA- oder Backup-Code.';
+      if(res.data?.mfaExpired){
+        UI.mfaPendingUser='';
+        UI.mfaUseBackup=false;
+        renderMain();
+        showLobbyAuthError(msg);
+        setTimeout(()=>$('inpLobbyUser')?.focus(),20);
+      }else{
+        showLobbyAuthError(msg);
+        $('inpLobbyMfaCode')?.focus();
+        $('inpLobbyMfaCode')?.select?.();
+      }
+      toast(msg);
+      return;
+    }
+    const usedBackup=Boolean(res.data?.usedBackupCode);
+    const rem=Math.max(0,toInt(CLOUD.backupCodesRemaining,0));
+    UI.mfaPendingUser='';
+    UI.mfaUseBackup=false;
+    clearLobbyAuthError();
+    cancelThemePrefsSync();
+    applySessionTheme({allowSheetFallback:false});
+    applyTheme();
+    if(CLOUD.mustChangePassword){
+      UI.forcePwError='';
+      UI.modal='forcePasswordChange';
+      renderHeader(); renderMain(); renderModal(false,true);
+      toast('Bitte lege jetzt ein neues Passwort fest.');
+      return;
+    }
+    await syncCloudRegistry(false,{force:true});
+    fetchLobbyList(true);
+    refreshUserNotificationsBg(false);
+    renderHeader(); renderMain(); renderModal(true);
+    if(D.open) renderDice();
+    updateLobbyLiveDiceDOM();
+    toast(usedBackup
+      ?`Angemeldet mit Backup-Code (${rem} von 8 übrig).`
+      :`Willkommen zurück, ${CLOUD.currentUser}!`);
+  }finally{
+    authActionInFlight=false;
+  }
+}
 
 document.addEventListener('submit',async e=>{
   e.preventDefault(); const id=e.target.id;
   if(id==='formLobbyAuth'){
-    if(UI.authMode==='register') await performUserRegister();
+    if(UI.mfaPendingUser) await performMfaVerify();
+    else if(UI.authMode==='register') await performUserRegister();
     else await performUserLogin();
+    return;
+  }
+  if(id==='formTotpSetupConfirm'){
+    if(!CLOUD.currentUser||UI.totpUi?.busy) return;
+    const code=String($('inpTotpConfirmCode')?.value||'').trim();
+    if(!code){UI.totpUi={...UI.totpUi,error:'Bitte den 6-stelligen Code aus deiner Authenticator-App eingeben.'};renderModal();return;}
+    UI.totpUi={...UI.totpUi,busy:true,error:''};
+    renderModal();
+    try{
+      const res=await authTotpSetupConfirm(code);
+      if(!res.ok){
+        UI.totpUi={...UI.totpUi,busy:false,error:res.data?.error||'Der Code konnte nicht bestätigt werden.'};
+        toast(UI.totpUi.error);
+      }else{
+        UI.totpUi={
+          step:'backupCodes',
+          busy:false,
+          error:'',
+          secret:'',
+          otpauthUri:'',
+          backupCodes:Array.isArray(res.data?.backupCodes)?res.data.backupCodes:[],
+          backupSavedAck:false,
+          backupDownloaded:false,
+          fromRegen:false
+        };
+        toast('2FA aktiviert! Bitte sichere jetzt deine 8 Backup-Codes.');
+      }
+    }finally{
+      if(UI.modal==='userProfile') renderModal();
+    }
+    return;
+  }
+  if(id==='formTotpRegen'){
+    if(!CLOUD.currentUser||!CLOUD.has2fa||UI.totpUi?.busy) return;
+    const pw=String($('inpTotpRegenPass')?.value??'');
+    const code=String($('inpTotpRegenCode')?.value||'').trim();
+    if(!pw||!code){UI.totpUi={...UI.totpUi,error:'Bitte Passwort und den 6-stelligen App-Code eingeben.'};renderModal();return;}
+    UI.totpUi={...UI.totpUi,busy:true,error:''};
+    renderModal();
+    try{
+      const res=await authRegenerateBackupCodes(pw,code);
+      if(!res.ok){
+        UI.totpUi={...UI.totpUi,busy:false,error:res.data?.error||'Neue Backup-Codes konnten nicht erzeugt werden.'};
+        toast(UI.totpUi.error);
+      }else{
+        UI.totpUi={
+          step:'backupCodes',
+          busy:false,
+          error:'',
+          secret:'',
+          otpauthUri:'',
+          backupCodes:Array.isArray(res.data?.backupCodes)?res.data.backupCodes:[],
+          backupSavedAck:false,
+          backupDownloaded:false,
+          fromRegen:true
+        };
+        toast('8 neue Backup-Codes erzeugt. Die alten Codes sind ungültig.');
+      }
+    }finally{
+      if(UI.modal==='userProfile') renderModal();
+    }
+    return;
+  }
+  if(id==='formTotpDisable'){
+    if(!CLOUD.currentUser||!CLOUD.has2fa||UI.totpUi?.busy) return;
+    const pw=String($('inpTotpDisablePass')?.value??'');
+    const code=String($('inpTotpDisableCode')?.value||'').trim();
+    if(!pw||!code){UI.totpUi={...UI.totpUi,error:'Bitte Passwort und einen App- oder Backup-Code eingeben.'};renderModal();return;}
+    UI.totpUi={...UI.totpUi,busy:true,error:''};
+    renderModal();
+    try{
+      const res=await authTotpDisable(pw,code);
+      if(!res.ok){
+        UI.totpUi={...UI.totpUi,busy:false,error:res.data?.error||'2FA konnte nicht deaktiviert werden.'};
+        toast(UI.totpUi.error);
+      }else{
+        resetTotpUi();
+        toast('Zwei-Faktor-Authentifizierung wurde deaktiviert.');
+      }
+    }finally{
+      if(UI.modal==='userProfile') renderModal();
+    }
     return;
   }
   if(id==='formAdminInviteCode'){

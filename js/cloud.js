@@ -1535,6 +1535,9 @@ export function applyAuthSessionState(data){
     CLOUD.isAdmin=false;
     CLOUD.isSuperAdmin=false;
     CLOUD.has2fa=false;
+    CLOUD.backupCodesRemaining=0;
+    CLOUD.totpEnabledAtMs=0;
+    CLOUD.usersWith2fa=[];
     CLOUD.mustChangePassword=false;
     CLOUD.coAdmins=[];
     CLOUD.hasInviteCode=false;
@@ -1551,6 +1554,9 @@ export function applyAuthSessionState(data){
     CLOUD.isAdmin=Boolean(data.isAdmin);
     CLOUD.isSuperAdmin=Boolean(data.isSuperAdmin);
     CLOUD.has2fa=Boolean(data.has2fa);
+    CLOUD.backupCodesRemaining=Number(data.backupCodesRemaining||0);
+    CLOUD.totpEnabledAtMs=Number(data.totpEnabledAtMs||0);
+    CLOUD.usersWith2fa=Array.isArray(data.usersWith2fa)?data.usersWith2fa.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean):[];
     CLOUD.mustChangePassword=Boolean(data.mustChangePassword);
     CLOUD.coAdmins=Array.isArray(data.coAdmins)?data.coAdmins.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean):[];
     if(data.hasInviteCode!==undefined) CLOUD.hasInviteCode=Boolean(data.hasInviteCode);
@@ -1562,6 +1568,9 @@ export function applyAuthSessionState(data){
     CLOUD.isAdmin=false;
     CLOUD.isSuperAdmin=false;
     CLOUD.has2fa=false;
+    CLOUD.backupCodesRemaining=0;
+    CLOUD.totpEnabledAtMs=0;
+    CLOUD.usersWith2fa=[];
     CLOUD.mustChangePassword=false;
     CLOUD.coAdmins=[];
     CLOUD.hasInviteCode=false;
@@ -1586,6 +1595,58 @@ export async function fetchAuthSession(){
 export async function authLogin(username,password){
   const res=await callAuthApi('login',{username,password});
   if(res.ok&&res.data&&!res.data.needs2fa) applyAuthSessionState(res.data);
+  return res;
+}
+
+export async function authVerify2fa(code){
+  const res=await callAuthApi('verify2fa',{code});
+  if(res.ok&&res.data) applyAuthSessionState(res.data);
+  return res;
+}
+
+export async function authTotpSetupStart(){
+  return await callAuthApi('totpSetupStart');
+}
+
+export async function authTotpSetupConfirm(code){
+  const res=await callAuthApi('totpSetupConfirm',{code});
+  if(res.ok&&res.data){
+    CLOUD.has2fa=true;
+    CLOUD.backupCodesRemaining=Number(res.data.backupCodesRemaining??8);
+    CLOUD.totpEnabledAtMs=Number(res.data.totpEnabledAtMs||Date.now());
+    if(Array.isArray(res.data.usersWith2fa)){
+      CLOUD.usersWith2fa=res.data.usersWith2fa.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
+    }
+  }
+  return res;
+}
+
+export async function authTotpDisable(password,code){
+  const res=await callAuthApi('totpDisable',{password,code});
+  if(res.ok){
+    CLOUD.has2fa=false;
+    CLOUD.backupCodesRemaining=0;
+    CLOUD.totpEnabledAtMs=0;
+    if(Array.isArray(res.data?.usersWith2fa)){
+      CLOUD.usersWith2fa=res.data.usersWith2fa.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
+    }
+  }
+  return res;
+}
+
+export async function authRegenerateBackupCodes(password,code){
+  const res=await callAuthApi('regenerateBackupCodes',{password,code});
+  if(res.ok&&res.data){
+    CLOUD.backupCodesRemaining=Number(res.data.backupCodesRemaining??8);
+  }
+  return res;
+}
+
+export async function authAdminReset2fa(targetUser){
+  const res=await callAuthApi('adminReset2fa',{targetUser});
+  if(res.ok&&Array.isArray(res.data?.usersWith2fa)){
+    CLOUD.usersWith2fa=res.data.usersWith2fa.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
+  }
   return res;
 }
 
@@ -1645,6 +1706,9 @@ export async function authAdminDeleteUser(targetUser){
   const res=await callAuthApi('adminDeleteUser',{targetUser});
   if(res.ok&&Array.isArray(res.data?.coAdmins)){
     CLOUD.coAdmins=res.data.coAdmins.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
+  }
+  if(res.ok&&Array.isArray(res.data?.usersWith2fa)){
+    CLOUD.usersWith2fa=res.data.usersWith2fa.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
   }
   return res;
 }
