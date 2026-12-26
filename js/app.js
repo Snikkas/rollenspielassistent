@@ -10054,7 +10054,7 @@ async function performUserRegister(){
     cancelThemePrefsSync();
     applySessionTheme({allowSheetFallback:false});
     applyTheme();
-    await syncCloudRegistry(false);
+    await syncCloudRegistry(false,{force:true});
     fetchLobbyList(true);
     refreshUserNotificationsBg(false);
     renderHeader(); renderMain(); renderModal(true);
@@ -10103,7 +10103,7 @@ async function performUserLogin(){
       toast('Bitte lege jetzt ein neues Passwort fest.');
       return;
     }
-    await syncCloudRegistry(false);
+    await syncCloudRegistry(false,{force:true});
     fetchLobbyList(true);
     refreshUserNotificationsBg(false);
     renderHeader(); renderMain(); renderModal(true);
@@ -10156,7 +10156,7 @@ document.addEventListener('submit',async e=>{
     CLOUD.mustChangePassword=false;
     UI.forcePwError='';
     UI.modal=null;
-    await syncCloudRegistry(false);
+    await syncCloudRegistry(false,{force:true});
     fetchLobbyList(true);
     refreshUserNotificationsBg(false);
     renderHeader(); renderMain(); renderModal(true);
@@ -10185,7 +10185,7 @@ document.addEventListener('submit',async e=>{
     if($('inpRecoveryCode')) $('inpRecoveryCode').value='';
     if($('inpRecoveryNewPass')) $('inpRecoveryNewPass').value='';
     if($('inpRecoveryNewPass2')) $('inpRecoveryNewPass2').value='';
-    await syncCloudRegistry(false);
+    await syncCloudRegistry(false,{force:true});
     fetchLobbyList(true);
     refreshUserNotificationsBg(false);
     renderHeader(); renderMain(); renderModal();
