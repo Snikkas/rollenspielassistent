@@ -161,9 +161,9 @@ export function renderSidebar() {
         <button type="button" data-action="open-settings" class="sb-icon-btn" aria-label="Optionen &amp; Design" data-tip="Optionen &amp; Design">
           ${icon('settings', 'w-4 h-4')}
         </button>
-        <button type="button" data-action="open-admin-panel" class="sb-icon-btn${CLOUD.isAdmin ? ' is-active is-admin-on' : ''}" aria-label="Admin-Verwaltung" data-tip="${CLOUD.isAdmin ? 'Admin-Modus aktiv – Verwaltung &amp; Einstellungen öffnen' : 'Admin-PIN eingeben &amp; Verwaltung öffnen'}">
+        ${CLOUD.isAdmin ? `<button type="button" data-action="open-admin-panel" class="sb-icon-btn${CLOUD.isAdmin ? ' is-active is-admin-on' : ''}" aria-label="Admin-Verwaltung" data-tip="Admin-Modus aktiv – Verwaltung &amp; Einstellungen öffnen">
           ${icon('admin', 'w-4 h-4')}
-        </button>
+        </button>` : ''}
         ${user ? `<button type="button" data-action="user-logout" class="sb-icon-btn" aria-label="Abmelden" data-tip="Abmelden">
           ${icon('logout', 'w-4 h-4')}
         </button>` : ''}

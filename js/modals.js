@@ -75,6 +75,7 @@ export function ensureProfileModalAccess(){
   }
 }
 export function closeActiveModal(){
+  if(UI.modal==='forcePasswordChange'&&CLOUD.mustChangePassword) return;
   if(UI.modal==='imgMenu'&&UI.imgReturnModal){
     const ret=UI.imgReturnModal;
     UI.imgReturnModal='';
@@ -84,11 +85,12 @@ export function closeActiveModal(){
     renderModal();
     return;
   }
-  if(UI.adminReturnModal&&UI.modal!==UI.adminReturnModal&&['adminIcons','tokenMarkers','userProfile','feedback'].includes(UI.modal)){
+  if(UI.adminReturnModal&&UI.modal!==UI.adminReturnModal&&['adminIcons','tokenMarkers','userProfile','feedback','adminTempPw'].includes(UI.modal)){
     const ret=UI.adminReturnModal;
     UI.adminReturnModal='';
     UI.profileUser='';
     UI.confirmResetAllIcons=false;
+    UI.adminResetPwResult=null;
     UI.modal=ret;
     applyTheme();
     renderModal(false,true);
@@ -99,6 +101,11 @@ export function closeActiveModal(){
   UI.profileUser='';
   UI.adminReturnModal='';
   UI.adminPinError='';
+  UI.adminResetPwResult=null;
+  UI.adminSecurityError='';
+  UI.forcePwError='';
+  UI.recoveryError='';
+  UI.recoveryWarning='';
   UI.ammoModalWeaponId='';
   UI.imgZoomOpen=false;
   UI.imgReturnModal='';
@@ -688,7 +695,7 @@ export function openLobbyCtxMenu(anchorEl){
     {iconHtml:true,icon:icon('feedback','w-4 h-4'),label:'Feedback',sub:'An Admin senden & Antworten lesen',action:'open-feedback',href:`?lobby=1${campQ}&modal=feedback`,tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen (Mittelklick = neuer Tab)'},
     {iconHtml:true,icon:icon('settings','w-4 h-4'),label:'Optionen',sub:'Design, Farbschema & Hintergrund',action:'open-settings',href:`?lobby=1${campQ}&modal=settings`,tip:'Optionen & Design öffnen (Mittelklick = neuer Tab)'},
     {iconHtml:true,icon:icon('mapEdit','w-4 h-4'),label:'Karten-Editor',sub:'Eigene Seite, nicht die Kampagnenkarte',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Dort Karten bauen, exportieren und importieren.'},
-    {iconHtml:true,icon:icon('admin','w-4 h-4'),label:'Admin',sub:CLOUD.isAdmin?'Admin-Fenster & Verwaltung öffnen':'Admin-PIN & Verwaltung öffnen',action:'open-admin-panel',href:`?lobby=1${campQ}&modal=admin`,active:Boolean(CLOUD.isAdmin||UI.modal==='adminPanel'),badge:CLOUD.isAdmin?'Aktiv':'',tip:'Eigenständiges Admin-Fenster öffnen (Mittelklick = neuer Tab)'}
+    ...(CLOUD.isAdmin?[{iconHtml:true,icon:icon('admin','w-4 h-4'),label:'Admin',sub:'Admin-Fenster & Verwaltung öffnen',action:'open-admin-panel',href:`?lobby=1${campQ}&modal=admin`,active:Boolean(CLOUD.isAdmin||UI.modal==='adminPanel'),badge:'Aktiv',tip:'Eigenständiges Admin-Fenster öffnen (Mittelklick = neuer Tab)'}]:[])
   ];
   openCtxMenu({
     key:'hdr-lobby-menu',
@@ -1548,19 +1555,25 @@ export function openAdminPanel(){
   CLOUD.confirmEmptyTrash=false;
   UI.adminReturnModal='';
   UI.adminPinError='';
+  UI.adminSecurityError='';
   UI.modal='adminPanel';
   renderModal(false,true);
   if(CLOUD.isAdmin){
     fetchTrashedCharacters(true);
-  }else{
-    setTimeout(()=>{const p=$('inpAdminMasterPin');if(p){p.focus();}},40);
   }
 }
 export function renderAdminPanelModalHtml(){
   const mob=isMobileLayout();
-  const hasHash=Boolean(CLOUD.registry?.adminHash);
   const isAdm=Boolean(CLOUD.isAdmin);
+  const isSuper=Boolean(CLOUD.isSuperAdmin);
+  const superKey=String(CLOUD.superAdminKey||'snikkas').trim().toLowerCase();
+  const isSuperAcc=u=>String(u||'').trim().toLowerCase()===superKey;
+  const coAdminSet=new Set((Array.isArray(CLOUD.coAdmins)?CLOUD.coAdmins:[]).map(x=>String(x||'').trim().toLowerCase()).filter(Boolean));
+  const isCoAdminAcc=u=>!isSuperAcc(u)&&coAdminSet.has(String(u||'').trim().toLowerCase());
   const regUsers=Object.keys(CLOUD.registry?.users||{}).filter(k=>CLOUD.registry.users[k]&&!CLOUD.registry.users[k]._deleted).sort((a,b)=>a.localeCompare(b,'de'));
+  const superDisplay=regUsers.find(u=>isSuperAcc(u))||(superKey?superKey.charAt(0).toUpperCase()+superKey.slice(1):'Snikkas');
+  const coAdminDisplayList=[...coAdminSet].map(ck=>regUsers.find(u=>u.toLowerCase()===ck)||ck).sort((a,b)=>a.localeCompare(b,'de'));
+  const coAdminCandidates=regUsers.filter(u=>!isSuperAcc(u)&&!isCoAdminAcc(u));
   const globalGms=Array.isArray(CLOUD.registry?.gmUsers)?[...new Set(CLOUD.registry.gmUsers.map(u=>String(u||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de')):[];
   const allCamps=getCampaigns();
   const activeCustomCamps=getActiveCampaigns().filter(c=>c&&c.id!=='default');
@@ -1575,36 +1588,31 @@ export function renderAdminPanelModalHtml(){
   const secAct=isSecretRollActive();
   const secRollCnt=Array.isArray(CLOUD.secretRolls)?CLOUD.secretRolls.length:0;
 
-  const titleHtml=`${isAdm?'Admin-Verwaltung':'Admin-Anmeldung'} <span class="st-badge-admin ml-1.5 align-middle" data-tip="Nur mit Admin-Master-PIN zugänglich">${icon('crown','w-3 h-3')}<span>${isAdm?'Nur Admin':'Admin-Zugang'}</span></span>`;
+  const titleHtml=`${isAdm?'Admin-Verwaltung':'Admin-Zugang'} <span class="st-badge-admin ml-1.5 align-middle" data-tip="Konto-gebundene Verwaltung">${icon('crown','w-3 h-3')}<span>${isAdm?(isSuper?'Super-Admin':'Co-Admin'):'Geschützt'}</span></span>`;
   const subHtml=isAdm
-    ?'Zentrale Steuerung für Kampagnen-Archiv, Accounts, Spielleiter, Papierkorb, Icons, Feedback &amp; Sicherheit'
-    :(hasHash?'Master-PIN eingeben, um die Admin-Verwaltung freizuschalten':'Ersteinrichtung: Neue Admin-Master-PIN für das Backend festlegen');
+    ?'Zentrale Steuerung für Administratoren, Einladungscode, Kampagnen, Accounts, Spielleiter, Papierkorb &amp; Icons'
+    :'Admin-Rechte sind fest an den Inhaber-Account und ernannte Co-Admins gebunden.';
 
   let bodyHtml='';
   let footHtml='';
 
   if(!isAdm){
     bodyHtml=`<div class="max-w-md mx-auto py-2 sm:py-4 space-y-4">
-      <div class="subcard p-4 sm:p-5 border-2 border-amber-400/50 bg-amber-500/10 space-y-3.5">
+      <div class="subcard p-4 sm:p-5 border border-[var(--st-bdr-strong)] space-y-3.5">
         <div class="flex items-start gap-3">
-          <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-xl shrink-0">👑</div>
-          <div class="min-w-0 flex-1">
-            <div class="font-black text-sm st-txt-warn">${hasHash?'Admin-Master-PIN erforderlich':'Ersteinrichtung der Admin-Master-PIN'}</div>
-            <p class="text-xs t-mut mt-0.5 leading-relaxed">${hasHash?'Gib die im Backend hinterlegte Master-PIN ein. Nach erfolgreichem Login wechselt dieses Fenster direkt zur Admin-Verwaltung.':'Es ist noch keine Master-PIN im Backend gespeichert. Lege jetzt eine Master-PIN fest, um den Admin-Modus zu aktivieren.'}</p>
+          <div class="w-10 h-10 rounded-xl bg-[var(--st-warn-s)] border border-[var(--st-warn-b)] text-[var(--st-warn)] flex items-center justify-center shrink-0">${icon('shield','w-5 h-5')}</div>
+          <div class="min-w-0 flex-1 space-y-1">
+            <div class="font-bold text-sm text-[var(--txt)]">Konto-gebundener Admin-Zugang</div>
+            <p class="text-xs t-mut leading-relaxed">Es gibt keine globale Admin-Master-PIN mehr. Admin-Rechte gelten ausschließlich für den Inhaber-Account (<strong class="text-[var(--txt)]">${esc(superDisplay)}</strong>) und von ihm ernannte Co-Admins nach normaler Anmeldung.</p>
           </div>
         </div>
-        <form id="formAdminUnlock" class="space-y-3">
-          <div class="space-y-1">
-            <label for="inpAdminMasterPin" class="block text-[11px] font-extrabold st-txt-warn uppercase tracking-wider">${hasHash?'Admin-Master-PIN':'Neue Admin-Master-PIN'}</label>
-            <input id="inpAdminMasterPin" type="password" autocomplete="${hasHash?'current-password':'new-password'}" placeholder="${hasHash?'Admin-Master-PIN eingeben...':'Neue Admin-Master-PIN festlegen...'}" class="inp w-full py-2.5 px-3 text-sm font-bold border-amber-400/50"/>
-          </div>
-          ${UI.adminPinError?`<div role="alert" class="p-2.5 rounded-lg border border-rose-500/60 bg-rose-500/15 st-txt-danger text-xs font-bold flex items-center gap-2"><span>🔒</span><span>${esc(UI.adminPinError)}</span></div>`:''}
-          <button type="submit" class="btn w-full bg-amber-500 text-slate-950 border-amber-400 font-black py-2.5 px-4 text-xs sm:text-sm shadow-lg">${hasHash?'🔓 Admin freischalten':'👑 Master-PIN speichern &amp; aktivieren'}</button>
-        </form>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          ${!CLOUD.currentUser?`<button type="button" data-action="open-home" class="btn btn-pri flex-1 py-2 px-3 text-xs font-bold">${icon('login','w-3.5 h-3.5')}<span>Zur Anmeldung</span></button>`:''}
+          <button type="button" data-action="open-emergency-recovery" class="btn py-2 px-3 text-xs font-semibold ${!CLOUD.currentUser?'':'flex-1'}">${icon('key','w-3.5 h-3.5')}<span>Inhaber-Notfall-Wiederherstellung</span></button>
+        </div>
       </div>
-      <div class="text-[11px] t-mut text-center leading-relaxed">Tipp: Mit <kbd class="st-kbd">Enter</kbd> bestätigen${mob?' oder oben nach unten wischen zum Schließen.':'.'}</div>
     </div>`;
-    footHtml=`<button type="button" data-action="close-modal" class="btn px-5">Schließen</button>`;
+    footHtml=`<button type="button" data-action="close-modal" class="btn btn-pri px-5">Schließen</button>`;
   }else{
     const campMgmtSectionHtml=`<div class="subcard st-admin-callout p-3.5 space-y-3 border ${archivedCamps.length?'border-amber-400/50 bg-amber-500/5':''}">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
@@ -1726,32 +1734,104 @@ export function renderAdminPanelModalHtml(){
           :`<div class="text-xs t-mut text-center py-3">Der Papierkorb ist leer.</div>`)}
     </div>`;
 
+    const adminsSectionHtml=`<div class="subcard p-3.5 space-y-3 border border-[var(--st-bdr-strong)]">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex flex-wrap items-center gap-1.5">
+            ${icon('shield','w-4 h-4 text-[var(--st-warn)]')}
+            <span>Administratoren</span>
+            <span class="st-chip is-warn">${1+coAdminDisplayList.length} aktiv</span>
+          </div>
+          <div class="text-[11px] t-mut mt-0.5">${isSuper?'Nur du als Inhaber kannst weitere Co-Admins ernennen oder entfernen.':'Nur der Inhaber ('+esc(superDisplay)+') kann Co-Admins verwalten.'}</div>
+        </div>
+      </div>
+      <div class="space-y-2">
+        <div class="p-2.5 rounded-lg bg-[var(--st-warn-s)] border border-[var(--st-warn-b)] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 min-w-0">
+            ${icon('crown','w-4 h-4 text-[var(--st-warn)]')}
+            <span class="font-bold text-[var(--txt)] truncate">${esc(superDisplay)}</span>
+          </div>
+          <span class="st-badge-admin"><span>Super-Admin · Inhaber</span></span>
+        </div>
+        ${coAdminDisplayList.length?`<div class="space-y-1.5">${coAdminDisplayList.map(ca=>`<div class="p-2 rounded-lg bg-[var(--st-subtle)] border bdr-line flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 min-w-0">
+            ${icon('admin','w-3.5 h-3.5 text-acc')}
+            <span class="font-semibold text-[var(--txt)] truncate">${esc(ca)}</span>
+            <span class="st-chip is-acc">Co-Admin</span>
+          </div>
+          ${isSuper?`<button type="button" data-action="admin-remove-coadmin" data-user="${esc(ca)}" ${UI.adminSecurityBusy?'disabled':''} class="btn btn-err py-1 px-2.5 text-[11px] font-semibold">${icon('close','w-3 h-3')}<span>Entfernen</span></button>`:''}
+        </div>`).join('')}</div>`:`<div class="text-[11px] t-mut">Derzeit sind keine Co-Admins ernannt.</div>`}
+        ${isSuper?`<div class="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <select id="selNewCoAdmin" class="inp flex-1 min-w-0 py-2 px-2.5 text-xs sm:text-sm font-semibold" aria-label="Account als Co-Admin auswählen">
+            <option value="">Account auswählen...</option>
+            ${coAdminCandidates.map(u=>`<option value="${esc(u)}">${esc(u)}</option>`).join('')}
+          </select>
+          <button type="button" data-action="admin-add-coadmin" ${!coAdminCandidates.length||UI.adminSecurityBusy?'disabled':''} class="btn btn-pri py-2 px-3.5 text-xs font-bold shrink-0">${icon('userPlus','w-3.5 h-3.5')}<span>Als Co-Admin ernennen</span></button>
+        </div>`:''}
+        ${UI.adminSecurityError?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-2">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminSecurityError)}</span></div>`:''}
+      </div>
+    </div>`;
+
+    const inviteSectionHtml=`<div class="subcard p-3.5 space-y-3 border border-[var(--st-bdr-strong)]">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex flex-wrap items-center gap-1.5">
+            ${icon('key','w-4 h-4 text-acc')}
+            <span>Gruppen-Einladungscode</span>
+            <span class="st-chip ${CLOUD.hasInviteCode?'is-ok':'is-warn'}">${CLOUD.hasInviteCode?'Aktiv':'Noch nicht festgelegt'}</span>
+          </div>
+          <div class="text-[11px] t-mut mt-0.5">Neue Spieler benötigen diesen Code bei der Registrierung. Du kannst ihn jederzeit neu vergeben.</div>
+        </div>
+      </div>
+      ${CLOUD.hasInviteCode&&CLOUD.inviteCode?`<div class="p-2.5 rounded-lg bg-[var(--st-subtle)] border bdr-line flex flex-wrap items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="text-[10px] font-bold uppercase tracking-wider t-mut">Aktueller Einladungscode</div>
+          <code class="text-sm font-mono font-bold text-acc select-all break-all">${esc(CLOUD.inviteCode)}</code>
+        </div>
+        <button type="button" data-action="admin-copy-invite-code" class="btn py-1.5 px-2.5 text-xs font-semibold shrink-0">${icon('copy','w-3.5 h-3.5')}<span>Kopieren</span></button>
+      </div>`:`<div class="text-xs t-mut">Aktuell ist noch kein Einladungscode hinterlegt. Ohne Code können sich keine neuen Spieler registrieren.</div>`}
+      <form id="formAdminInviteCode" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+        <input id="inpAdminInviteCode" type="text" autocomplete="off" spellcheck="false" placeholder="Eigenen Code eingeben (mind. 6 Zeichen)..." class="inp flex-1 min-w-0 py-2 px-3 text-xs sm:text-sm font-mono font-semibold"/>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button type="submit" ${UI.adminSecurityBusy?'disabled':''} class="btn py-2 px-3 text-xs font-bold">${icon('save','w-3.5 h-3.5')}<span>Code speichern</span></button>
+          <button type="button" data-action="admin-gen-invite-code" ${UI.adminSecurityBusy?'disabled':''} class="btn btn-pri py-2 px-3 text-xs font-bold">${icon('refresh','w-3.5 h-3.5')}<span>Zufälligen Code erzeugen</span></button>
+        </div>
+      </form>
+    </div>`;
+
     bodyHtml=`<div class="space-y-4">
       <!-- 1. Status & Sitzung -->
-      <div class="subcard st-admin-callout p-3.5 border-2 border-amber-400/50 bg-amber-500/10 space-y-2.5">
+      <div class="subcard st-admin-callout p-3.5 border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <span class="st-badge-admin" data-tip="Erweiterte Verwaltungs- und Zugriffsrechte aktiv">${icon('crown','w-3 h-3')}<span>ADMIN-MODUS AKTIV</span></span>
-            <span class="text-[11px] t-mut">${hasHash?'Master-PIN im Backend hinterlegt':'Keine Master-PIN gesetzt'}</span>
+            <span class="st-badge-admin" data-tip="Konto-gebundene Verwaltungsrechte aktiv">${icon('crown','w-3 h-3')}<span>${isSuper?'SUPER-ADMIN · INHABER':'CO-ADMIN'}</span></span>
+            <span class="text-xs font-semibold text-[var(--txt)] truncate">${esc(CLOUD.currentUser||'')}</span>
           </div>
-          <button type="button" data-action="admin-logout" data-tip="Admin-Sitzung sofort sperren und zur Spieler-Ansicht zurückkehren" class="btn btn-err py-1 px-3 text-xs font-extrabold">🔒 Admin sperren</button>
+          <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+            <button type="button" data-action="user-logout-all" data-tip="Alle aktiven Sitzungen auf allen Geräten beenden" class="btn py-1 px-2.5 text-xs font-semibold">${icon('shield','w-3.5 h-3.5')}<span>Überall abmelden</span></button>
+            <button type="button" data-action="user-logout" data-tip="Sitzung auf diesem Gerät beenden" class="btn btn-err py-1 px-2.5 text-xs font-semibold">${icon('logout','w-3.5 h-3.5')}<span>Abmelden</span></button>
+          </div>
         </div>
         <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span class="pill cursor-default py-0.5 px-2 tabular">👥 ${regUsers.length} ${regUsers.length===1?'Account':'Accounts'}</span>
-          <span class="pill cursor-default py-0.5 px-2 tabular">🎲 ${globalGms.length} Spielleiter</span>
-          <span class="pill cursor-default py-0.5 px-2 tabular">🗺️ ${activeCustomCamps.length+1} aktiv</span>
-          <span class="pill cursor-default py-0.5 px-2 tabular ${archivedCamps.length?'border-amber-400/60 bg-amber-500/15 st-txt-warn':''}">📦 ${archivedCamps.length} archiviert</span>
-          <span class="pill cursor-default py-0.5 px-2 tabular ${trashedList.length?'border-rose-400/60 bg-rose-500/15 st-txt-danger':''}">🗑️ ${trashedList.length} im Papierkorb</span>
-          <span class="pill cursor-default py-0.5 px-2 tabular">🎨 ${customIconCnt}/${SYSTEM_ICON_DEFS.length} Icons</span>
-          <span class="pill cursor-default py-0.5 px-2 tabular">💬 ${fbItems.length} offenes Feedback</span>
+          <span class="pill cursor-default py-0.5 px-2 tabular">${icon('users','w-3 h-3')} ${regUsers.length} ${regUsers.length===1?'Account':'Accounts'}</span>
+          <span class="pill cursor-default py-0.5 px-2 tabular">${icon('shield','w-3 h-3')} ${globalGms.length} Spielleiter</span>
+          <span class="pill cursor-default py-0.5 px-2 tabular">${icon('campaigns','w-3 h-3')} ${activeCustomCamps.length+1} aktiv</span>
+          <span class="pill cursor-default py-0.5 px-2 tabular ${archivedCamps.length?'border-amber-400/60 bg-amber-500/15 st-txt-warn':''}">${icon('archive','w-3 h-3')} ${archivedCamps.length} archiviert</span>
+          <span class="pill cursor-default py-0.5 px-2 tabular ${trashedList.length?'border-rose-400/60 bg-rose-500/15 st-txt-danger':''}">${icon('trash','w-3 h-3')} ${trashedList.length} im Papierkorb</span>
+          <span class="pill cursor-default py-0.5 px-2 tabular">${icon('palette','w-3 h-3')} ${customIconCnt}/${SYSTEM_ICON_DEFS.length} Icons</span>
+          <span class="pill cursor-default py-0.5 px-2 tabular">${icon('feedback','w-3 h-3')} ${fbItems.length} offenes Feedback</span>
         </div>
-        <p class="text-[11px] st-txt-warn leading-relaxed">Du kannst Kampagnen archivieren, wiederherstellen oder löschen, Spieler zuordnen, gelöschte Bögen aus dem Papierkorb wiederherstellen sowie Charakter-Besitzer und Kampagnen-Zugehörigkeiten jederzeit ändern.</p>
+        <p class="text-[11px] t-mut leading-relaxed">Du kannst Kampagnen archivieren, wiederherstellen oder löschen, Spieler zuordnen, Einmal-Passwörter ausgeben sowie gelöschte Bögen aus dem Papierkorb wiederherstellen.</p>
       </div>
 
-      <!-- 2. Kampagnen-Verwaltung (Aktiv & Archiv) -->
+      <!-- 2. Administratoren & Gruppen-Einladungscode -->
+      ${adminsSectionHtml}
+      ${inviteSectionHtml}
+
+      <!-- 3. Kampagnen-Verwaltung (Aktiv & Archiv) -->
       ${campMgmtSectionHtml}
 
-      <!-- 3. Papierkorb -->
+      <!-- 4. Papierkorb -->
       ${trashSectionHtml}
 
       <!-- 3. Zentrale Admin-Werkzeuge -->
@@ -1811,48 +1891,45 @@ export function renderAdminPanelModalHtml(){
         </div>
       </div>
 
-      <!-- 3. Benutzerverwaltung & Globale Spielleiter -->
+      <!-- 5. Benutzerverwaltung & Globale Spielleiter -->
       <div class="subcard st-admin-callout p-3.5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
           <div>
-            <div class="text-xs sm:text-sm font-black st-txt-warn flex flex-wrap items-center gap-1.5"><span>👥 Benutzerverwaltung &amp; Globale Spielleiter</span><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Nur für Admin einsehbar und bearbeitbar">Nur Admin</span></div>
-            <div class="text-[11px] t-mut">Profile einsehen, Spielleiter-Status vergeben, Passwörter auf <code class="font-mono">1234</code> zurücksetzen oder Accounts entfernen.</div>
+            <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex flex-wrap items-center gap-1.5">${icon('users','w-4 h-4 text-[var(--st-warn)]')}<span>Benutzerverwaltung &amp; Globale Spielleiter</span><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Nur für Admin einsehbar und bearbeitbar">Nur Admin</span></div>
+            <div class="text-[11px] t-mut">Profile einsehen, Spielleiter-Status vergeben, zufällige 12-stellige Einmal-Passwörter erzeugen oder Accounts entfernen.</div>
           </div>
           <span class="pill cursor-default text-[11px] py-0.5 px-2.5 tabular">${regUsers.length} Accounts</span>
         </div>
 
         <div class="p-2.5 rounded-lg bg-purple-500/10 border border-purple-400/35 space-y-1.5">
-          <div class="text-[11px] font-extrabold st-txt-mlp">🎲 Globale Spielleiter (${globalGms.length}):</div>
-          ${globalGms.length?`<div class="flex flex-wrap gap-1.5">${globalGms.map(g=>`<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-purple-500/25 border border-purple-400/50 st-txt-mlp text-xs font-bold"><span>🎲 ${esc(g)}</span><button type="button" data-action="admin-toggle-gm" data-user="${esc(g)}" data-tip="Spielleiter-Status von „${esc(g)}“ entfernen" class="st-txt-danger hover:text-[var(--st-danger)] font-black">✕</button></span>`).join('')}</div>`:`<div class="text-[11px] t-mut">Derzeit keine globalen Spielleiter ernannt. Vergib den Status unten bei einem Account.</div>`}
+          <div class="text-[11px] font-bold st-txt-mlp flex items-center gap-1.5">${icon('shield','w-3.5 h-3.5')}<span>Globale Spielleiter (${globalGms.length}):</span></div>
+          ${globalGms.length?`<div class="flex flex-wrap gap-1.5">${globalGms.map(g=>`<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-purple-500/25 border border-purple-400/50 st-txt-mlp text-xs font-bold"><span>${esc(g)}</span><button type="button" data-action="admin-toggle-gm" data-user="${esc(g)}" data-tip="Spielleiter-Status von „${esc(g)}“ entfernen" class="st-txt-danger hover:text-[var(--st-danger)] font-bold">${icon('close','w-3 h-3')}</button></span>`).join('')}</div>`:`<div class="text-[11px] t-mut">Derzeit keine globalen Spielleiter ernannt. Vergib den Status unten bei einem Account.</div>`}
         </div>
 
         ${regUsers.length?`<div class="space-y-1.5 max-h-72 overflow-y-auto pr-0.5" data-scroll-key="adminUsersList">${regUsers.map(u=>{
           const av=getUserAvatar(u);
           const gm=isGlobalGM(u);
+          const targetIsSuper=isSuperAcc(u);
+          const targetIsCo=isCoAdminAcc(u);
+          const canManageTargetAuth=!targetIsSuper&&(!targetIsCo||isSuper);
           return `<div class="p-2 rounded-xl bg-[var(--st-subtle)] border bdr-line flex flex-wrap items-center justify-between gap-2 text-xs">
-            <button type="button" data-action="open-user-profile" data-user="${esc(u)}" data-tip="Benutzerprofil, User-ID &amp; Namenshistorie von „${esc(u)}“ öffnen" class="font-extrabold st-txt-warn hover:text-acc hover:underline cursor-pointer inline-flex items-center gap-1.5 min-w-0">
-              ${av?`<img src="${av}" class="w-6 h-6 rounded-full object-cover shrink-0 border border-amber-400/40" alt=""/>`:`<span class="w-6 h-6 rounded-full bg-amber-500/20 border border-amber-400/35 inline-flex items-center justify-center text-xs shrink-0">👤</span>`}
-              <span class="truncate">${esc(u)}</span>
-            </button>
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <button type="button" data-action="open-user-profile" data-user="${esc(u)}" data-tip="Benutzerprofil, User-ID &amp; Namenshistorie von „${esc(u)}“ öffnen" class="font-bold text-[var(--txt)] hover:text-acc hover:underline cursor-pointer inline-flex items-center gap-1.5 min-w-0">
+                ${av?`<img src="${av}" class="w-6 h-6 rounded-full object-cover shrink-0 border border-[var(--st-bdr-strong)]" alt=""/>`:`<span class="w-6 h-6 rounded-full bg-[var(--st-elev)] border bdr-line inline-flex items-center justify-center shrink-0">${icon('user','w-3.5 h-3.5 t-mut')}</span>`}
+                <span class="truncate">${esc(u)}</span>
+              </button>
+              ${targetIsSuper?`<span class="st-badge-admin !py-0 !px-1.5 !text-[9px]">${icon('crown','w-2.5 h-2.5')}<span>Inhaber</span></span>`:(targetIsCo?`<span class="st-chip is-acc">Co-Admin</span>`:'')}
+            </div>
             <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-              <button type="button" data-action="admin-toggle-gm" data-user="${esc(u)}" data-tip="Spielleiter-Status für „${esc(u)}“ umschalten (nur durch Admin)" class="btn py-0.5 px-2 text-[11px] font-black ${gm?'border-purple-400/70 bg-purple-500/30 st-txt-mlp':'opacity-85 hover:text-[var(--st-mlp)]'}">${gm?'🎲 Spielleiter ✓':'+ Spielleiter'}</button>
-              <button type="button" data-action="admin-reset-user-pw" data-user="${esc(u)}" data-tip="Passwort für „${esc(u)}“ auf 1234 zurücksetzen" class="btn py-0.5 px-2 text-[11px] border-amber-400/40 st-txt-warn">PW→1234</button>
-              <button type="button" data-action="admin-del-user" data-user="${esc(u)}" data-tip="Account „${esc(u)}“ dauerhaft löschen" class="btn btn-err py-0.5 px-2 text-[11px] font-black">✕</button>
+              <button type="button" data-action="admin-toggle-gm" data-user="${esc(u)}" data-tip="Spielleiter-Status für „${esc(u)}“ umschalten (nur durch Admin)" class="btn py-0.5 px-2 text-[11px] font-semibold ${gm?'border-purple-400/70 bg-purple-500/30 st-txt-mlp':'opacity-85 hover:text-[var(--st-mlp)]'}">${gm?'Spielleiter aktiv':'+ Spielleiter'}</button>
+              ${canManageTargetAuth?`<button type="button" data-action="admin-reset-user-pw" data-user="${esc(u)}" data-tip="Zufälliges 12-stelliges Einmal-Passwort für „${esc(u)}“ erzeugen" class="btn py-0.5 px-2 text-[11px] font-semibold border-[var(--st-warn-b)] text-[var(--st-warn)]">${icon('key','w-3 h-3')}<span>Einmal-PW</span></button>
+              <button type="button" data-action="admin-del-user" data-user="${esc(u)}" aria-label="Account ${esc(u)} löschen" data-tip="Account „${esc(u)}“ dauerhaft löschen" class="btn btn-err py-0.5 px-2 text-[11px] font-semibold">${icon('trash','w-3 h-3')}</button>`:`<span class="text-[10px] t-mut px-1">Geschützt</span>`}
             </div>
           </div>`;
         }).join('')}</div>`:`<div class="text-xs t-mut text-center py-3">Noch keine Spieler-Accounts registriert.</div>`}
       </div>
-
-      <!-- 4. Admin-Master-PIN ändern -->
-      <div class="subcard st-admin-callout p-3.5 space-y-2.5">
-        <div class="text-xs sm:text-sm font-extrabold st-txt-warn flex flex-wrap items-center gap-1.5"><span>🔑 Admin-Master-PIN ändern</span><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Ändert den globalen Admin-Zugang">Nur Admin</span></div>
-        <form id="formAdminChangePin" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-          <input id="inpNewAdminPin" type="password" autocomplete="new-password" placeholder="Neue Master-PIN eingeben..." class="inp flex-1 min-w-0 py-2 px-3 text-xs sm:text-sm font-bold"/>
-          <button type="submit" data-tip="Neue Master-PIN verschlüsselt im Backend speichern" class="btn py-2 px-4 text-xs font-extrabold border-amber-400/60 bg-amber-500/15 st-txt-warn shrink-0">Master-PIN ändern</button>
-        </form>
-      </div>
     </div>`;
-    footHtml=`<button type="button" data-action="admin-logout" data-tip="Admin-Sitzung sofort sperren" class="btn btn-err mr-auto">🔒 Admin sperren</button><button type="button" data-action="close-modal" class="btn btn-pri px-5">Schließen</button>`;
+    footHtml=`<button type="button" data-action="user-logout" data-tip="Sitzung auf diesem Gerät beenden" class="btn btn-err mr-auto">${icon('logout','w-3.5 h-3.5')}<span>Abmelden</span></button><button type="button" data-action="close-modal" class="btn btn-pri px-5">Schließen</button>`;
   }
 
   const swipeStripHtml=mob?'<div class="admin-swipe-strip" aria-hidden="true"><div class="ctx-sheet-handle" style="margin:0 auto"></div></div>':'';
@@ -2122,6 +2199,82 @@ function renderTokenMarkersModalHtml(){
 }
 
 export function renderModalBody(m,fromRenderAll=false){
+  if(UI.modal==='adminTempPw'&&UI.adminResetPwResult){
+    const info=UI.adminResetPwResult;
+    const body=`<div class="space-y-4">
+      <div class="subcard p-4 border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] space-y-2.5">
+        <div class="flex items-start gap-2.5">
+          ${icon('key','w-5 h-5 text-[var(--st-warn)] shrink-0 mt-0.5')}
+          <div class="min-w-0 space-y-1">
+            <div class="font-bold text-sm text-[var(--txt)]">Einmal-Passwort für „${esc(info.user||'')}“</div>
+            <p class="text-xs t-mut leading-relaxed">Gib dieses zufällige Passwort einmalig weiter. Alle bisherigen Sitzungen dieses Accounts wurden sofort beendet. Beim nächsten Login muss der Spieler zwingend ein eigenes neues Passwort vergeben.</p>
+          </div>
+        </div>
+        <div class="p-3 rounded-lg bg-[var(--surf)] border bdr-line flex flex-wrap items-center justify-between gap-2">
+          <code class="text-base sm:text-lg font-mono font-bold text-acc select-all break-all tracking-wider">${esc(info.tempPassword||'')}</code>
+          <button type="button" data-action="copy-temp-pw" class="btn btn-pri py-1.5 px-3 text-xs font-bold shrink-0">${icon('copy','w-3.5 h-3.5')}<span>Kopieren</span></button>
+        </div>
+      </div>
+    </div>`;
+    const foot=`${UI.adminReturnModal==='adminPanel'?`<button type="button" data-action="admin-return-panel" class="btn mr-auto">${icon('chevronLeft','w-3.5 h-3.5')}<span>Zurück zum Admin-Fenster</span></button>`:''}<button type="button" data-action="close-modal" class="btn btn-pri px-5">Fertig</button>`;
+    m.innerHTML=modalShell('Einmal-Passwort erstellt','Dieses Passwort wird nur jetzt angezeigt',body,foot,'max-w-lg');
+    return;
+  }
+  if(UI.modal==='forcePasswordChange'){
+    const body=`<div class="space-y-4">
+      <div class="subcard p-3.5 border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] flex items-start gap-2.5 text-xs">
+        ${icon('lock','w-4 h-4 text-[var(--st-warn)] shrink-0 mt-0.5')}
+        <p class="t-mut leading-relaxed">Du hast dich mit einem Einmal-Passwort angemeldet. Bitte lege jetzt dein persönliches neues Passwort fest (mindestens 8 Zeichen), um fortzufahren.</p>
+      </div>
+      <form id="formForceChangePw" class="space-y-3">
+        <div>
+          <label for="inpForceNewPass" class="block text-[10px] font-bold t-mut mb-1">NEUES PASSWORT (MIND. 8 ZEICHEN)</label>
+          <input id="inpForceNewPass" type="password" autocomplete="new-password" placeholder="Mindestens 8 Zeichen..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-semibold"/>
+        </div>
+        <div>
+          <label for="inpForceNewPass2" class="block text-[10px] font-bold t-mut mb-1">NEUES PASSWORT WIEDERHOLEN</label>
+          <input id="inpForceNewPass2" type="password" autocomplete="new-password" placeholder="Passwort wiederholen..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-semibold"/>
+        </div>
+        ${UI.forcePwError?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-2">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.forcePwError)}</span></div>`:''}
+        <button type="submit" class="btn btn-ok w-full py-2.5 px-4 text-xs sm:text-sm font-bold">${icon('save','w-3.5 h-3.5')}<span>Neues Passwort speichern</span></button>
+      </form>
+    </div>`;
+    m.innerHTML=`<div class="modal-backdrop"><div class="card modal-panel max-w-md p-0 shadow-2xl"><div class="modal-hdr z-10 flex items-start justify-between gap-2 px-4 sm:px-5 pb-3 border-b bdr-line shrink-0" style="background:var(--surf2)"><div class="min-w-0 flex-1"><h2 class="text-base sm:text-lg font-extrabold break-words">Neues Passwort festlegen</h2><p class="text-xs t-mut break-words">Erforderlich nach Einmal-Passwort-Login</p></div></div><div class="modal-body p-4 sm:p-5 space-y-4 text-xs sm:text-sm min-w-0">${body}</div><div class="modal-foot z-10 px-4 sm:px-5 pt-3 border-t bdr-line flex flex-wrap items-center justify-between gap-2 shrink-0" style="background:var(--surf2)"><button type="button" data-action="user-logout" class="btn btn-ghost text-xs hover:text-[var(--st-danger)]">${icon('logout','w-3.5 h-3.5')}<span>Abmelden</span></button></div></div></div>`;
+    return;
+  }
+  if(UI.modal==='emergencyRecovery'){
+    const superKey=String(CLOUD.superAdminKey||'snikkas').trim().toLowerCase();
+    const superLbl=superKey?superKey.charAt(0).toUpperCase()+superKey.slice(1):'Snikkas';
+    const body=`<div class="space-y-4">
+      <div class="subcard p-3.5 border border-[var(--st-bdr-strong)] flex items-start gap-2.5 text-xs">
+        ${icon('shield','w-4 h-4 text-[var(--st-warn)] shrink-0 mt-0.5')}
+        <p class="t-mut leading-relaxed">Nur für den Inhaber (<strong class="text-[var(--txt)]">${esc(superLbl)}</strong>): Funktioniert ausschließlich, solange in Netlify temporär die Umgebungsvariable <code class="font-mono">ADMIN_RECOVERY_CODE</code> (mind. 20 Zeichen) gesetzt ist.</p>
+      </div>
+      ${UI.recoveryWarning?`<div role="status" class="p-3 rounded-lg border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] text-[var(--st-warn)] text-xs font-semibold flex items-start gap-2">${icon('alertTriangle','w-4 h-4 shrink-0 mt-0.5')}<span>${esc(UI.recoveryWarning)}</span></div>`:''}
+      <form id="formEmergencyRecovery" class="space-y-3">
+        <div>
+          <label for="inpRecoveryCode" class="block text-[10px] font-bold t-mut mb-1">WIEDERHERSTELLUNGSCODE (AUS NETLIFY)</label>
+          <input id="inpRecoveryCode" type="password" autocomplete="off" spellcheck="false" placeholder="ADMIN_RECOVERY_CODE eingeben..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-mono font-semibold"/>
+        </div>
+        <div>
+          <label for="inpRecoveryNewPass" class="block text-[10px] font-bold t-mut mb-1">NEUES PASSWORT (MIND. 8 ZEICHEN)</label>
+          <input id="inpRecoveryNewPass" type="password" autocomplete="new-password" placeholder="Mindestens 8 Zeichen..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-semibold"/>
+        </div>
+        <div>
+          <label for="inpRecoveryNewPass2" class="block text-[10px] font-bold t-mut mb-1">NEUES PASSWORT WIEDERHOLEN</label>
+          <input id="inpRecoveryNewPass2" type="password" autocomplete="new-password" placeholder="Passwort wiederholen..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-semibold"/>
+        </div>
+        <label class="flex items-center gap-2 text-xs t-mut cursor-pointer select-none">
+          <input id="chkRecoveryReset2fa" type="checkbox" class="rounded"/>
+          <span>Aktivierte Zwei-Faktor-Authentifizierung (2FA) ebenfalls zurücksetzen</span>
+        </label>
+        ${UI.recoveryError?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-2">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.recoveryError)}</span></div>`:''}
+        <button type="submit" class="btn btn-pri w-full py-2.5 px-4 text-xs sm:text-sm font-bold">${icon('key','w-3.5 h-3.5')}<span>Inhaber-Zugang wiederherstellen</span></button>
+      </form>
+    </div>`;
+    m.innerHTML=modalShell('Inhaber-Notfall-Wiederherstellung','Temporärer Zugang über Netlify-Umgebungsvariable',body,'<button type="button" data-action="close-modal" class="btn px-5">Schließen</button>','max-w-lg');
+    return;
+  }
   if(UI.modal==='accountStats'){
     m.innerHTML=modalShell('Statistiken','Spielzeit des eigenen Profils und optionale Stats je Charakter. Reset einzeln oder alles. Gelöschte Bögen verschwinden hier.',renderAccountStatsBody(),'<button type="button" data-action="close-modal" class="btn btn-pri px-5">Fertig</button>','max-w-2xl');
     return;
@@ -2217,18 +2370,30 @@ export function renderModalBody(m,fromRenderAll=false){
         </div>`).join('')}</div>`:`<div class="text-xs t-mut italic py-1">Noch keine Namensänderungen protokolliert.</div>`}
       </div>`;
     }
-    const pwOrAdminSecHtml=isSelf?`<div class="subcard p-3.5 space-y-2.5">
-        <div class="text-xs sm:text-sm font-extrabold text-acc">🔑 Passwort ändern</div>
-        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-          <div class="sm:col-span-5"><input id="inpProfileNewPass" type="password" autocomplete="new-password" placeholder="Neues Passwort..." class="inp w-full text-xs font-bold py-2"/></div>
-          <div class="sm:col-span-5"><input id="inpProfileNewPass2" type="password" autocomplete="new-password" placeholder="Passwort wiederholen..." class="inp w-full text-xs font-bold py-2"/></div>
-          <div class="sm:col-span-2"><button type="button" data-action="profile-save-pw" class="btn btn-ok w-full py-2 text-xs font-extrabold">💾 Speichern</button></div>
+    const superKeyProf=String(CLOUD.superAdminKey||'snikkas').trim().toLowerCase();
+    const targetIsSuperProf=targetKey.toLowerCase()===superKeyProf;
+    const coAdminSetProf=new Set((Array.isArray(CLOUD.coAdmins)?CLOUD.coAdmins:[]).map(x=>String(x||'').trim().toLowerCase()).filter(Boolean));
+    const targetIsCoProf=!targetIsSuperProf&&coAdminSetProf.has(targetKey.toLowerCase());
+    const canAdminResetTarget=!targetIsSuperProf&&(!targetIsCoProf||CLOUD.isSuperAdmin===true);
+    const canRenameTarget=!(targetIsSuperProf&&CLOUD.isSuperAdmin!==true)&&!(targetIsCoProf&&!isSelf&&CLOUD.isSuperAdmin!==true);
+    const pwOrAdminSecHtml=isSelf?`<div class="subcard p-3.5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs sm:text-sm font-bold text-acc flex items-center gap-1.5">${icon('key','w-4 h-4')}<span>Passwort ändern</span></div>
+          <button type="button" data-action="user-logout-all" class="btn btn-ghost py-1 px-2 text-[11px] font-semibold hover:text-[var(--st-danger)]">${icon('shield','w-3.5 h-3.5')}<span>Alle Geräte abmelden</span></button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+          <input id="inpProfileCurPass" type="password" autocomplete="current-password" placeholder="Aktuelles Passwort..." class="inp w-full text-xs sm:text-sm font-semibold py-2"/>
+          <input id="inpProfileNewPass" type="password" autocomplete="new-password" placeholder="Neues (mind. 8 Zeichen)..." class="inp w-full text-xs sm:text-sm font-semibold py-2"/>
+          <input id="inpProfileNewPass2" type="password" autocomplete="new-password" placeholder="Wiederholen..." class="inp w-full text-xs sm:text-sm font-semibold py-2"/>
+        </div>
+        <div class="flex justify-end">
+          <button type="button" data-action="profile-save-pw" class="btn btn-ok py-2 px-4 text-xs font-bold">${icon('save','w-3.5 h-3.5')}<span>Passwort speichern</span></button>
         </div>
       </div>`:(CLOUD.isAdmin===true?`<div class="subcard st-admin-callout p-3.5 space-y-2.5">
-        <div class="text-xs sm:text-sm font-extrabold st-txt-warn flex flex-wrap items-center gap-1.5"><span>Admin-Aktionen für „${esc(targetKey)}“</span><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Nur für Admin sichtbar">Nur Admin</span></div>
+        <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex flex-wrap items-center gap-1.5">${icon('shield','w-4 h-4 text-[var(--st-warn)]')}<span>Admin-Aktionen für „${esc(targetKey)}“</span><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Nur für Admin sichtbar">Nur Admin</span></div>
         <div class="flex flex-wrap items-center gap-2">
-          <button type="button" data-action="admin-toggle-gm" data-user="${esc(targetKey)}" data-tip="Globalen Spielleiter-Status für diesen Account umschalten (Nur Admin)" class="btn py-1.5 px-3 text-xs font-extrabold ${isGm?'border-purple-400/70 bg-purple-500/25 st-txt-mlp':'bdr-line'}">${isGm?'Spielleiter entfernen':'Zum Spielleiter ernennen'}</button>
-          <button type="button" data-action="admin-reset-user-pw" data-user="${esc(targetKey)}" data-tip="Passwort dieses Accounts auf 1234 zurücksetzen (Nur Admin)" class="btn py-1.5 px-3 text-xs font-extrabold border-amber-400/60 bg-amber-500/15 st-txt-warn">Passwort auf 1234 zurücksetzen</button>
+          <button type="button" data-action="admin-toggle-gm" data-user="${esc(targetKey)}" data-tip="Globalen Spielleiter-Status für diesen Account umschalten (Nur Admin)" class="btn py-1.5 px-3 text-xs font-semibold ${isGm?'border-purple-400/70 bg-purple-500/25 st-txt-mlp':'bdr-line'}">${isGm?'Spielleiter entfernen':'Zum Spielleiter ernennen'}</button>
+          ${canAdminResetTarget?`<button type="button" data-action="admin-reset-user-pw" data-user="${esc(targetKey)}" data-tip="Zufälliges 12-stelliges Einmal-Passwort für diesen Account erzeugen (Nur Admin)" class="btn py-1.5 px-3 text-xs font-semibold border-[var(--st-warn-b)] bg-[var(--st-warn-s)] text-[var(--st-warn)]">${icon('key','w-3.5 h-3.5')}<span>Einmal-Passwort erzeugen</span></button>`:`<span class="text-[11px] t-mut">${targetIsSuperProf?'Inhaber-Account ist gegen Zurücksetzen geschützt.':'Nur der Inhaber kann Co-Admins zurücksetzen.'}</span>`}
         </div>
       </div>`:'');
     m.innerHTML=modalShell(`Benutzerprofil: ${esc(targetKey)}`,isSelf?'Dein persönlicher Account – Name, Passwort &amp; User-ID':'Admin-Profilansicht &amp; Account-Verwaltung',
@@ -2244,14 +2409,14 @@ export function renderModalBody(m,fromRenderAll=false){
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-lg sm:text-xl font-black tracking-tight break-all">${esc(targetKey)}</span>
               ${isGm?`<span class="st-badge-gm" data-tip="Globaler Spielleiter">${icon('shield','w-3 h-3')}<span>Spielleiter</span></span>`:''}
-              ${isTargetAdmin?`<span class="st-badge-admin" data-tip="Nur für Admin sichtbar">${icon('crown','w-3 h-3')}<span>Admin</span></span>`:(!isSelf&&CLOUD.isAdmin===true?`<span class="st-badge-admin" data-tip="Nur für Admin sichtbar">${icon('crown','w-3 h-3')}<span>Admin-Ansicht</span></span>`:'')}
+              ${targetIsSuperProf?`<span class="st-badge-admin">${icon('crown','w-3 h-3')}<span>Super-Admin</span></span>`:(targetIsCoProf?`<span class="st-chip is-acc">Co-Admin</span>`:(isTargetAdmin?`<span class="st-badge-admin" data-tip="Nur für Admin sichtbar">${icon('crown','w-3 h-3')}<span>Admin</span></span>`:(!isSelf&&CLOUD.isAdmin===true?`<span class="st-badge-admin" data-tip="Nur für Admin sichtbar">${icon('crown','w-3 h-3')}<span>Admin-Ansicht</span></span>`:'')))}
             </div>
             <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span class="pill cursor-default py-0.5 px-2.5 tabular" data-tip="${esc(ownCharTip)}">${ownCharCnt} eigene ${ownCharCnt===1?'Charakter':'Charaktere'}</span>
               <span class="pill cursor-default py-0.5 px-2.5 tabular">${createdAt?`Registriert seit ${esc(createdAt)}`:'Registrierter Account'}</span>
             </div>
             <div class="text-[11px] t-mut leading-snug">${openable.length ? openable.map(r => `${esc(r.name)} <span class="opacity-75">(${esc(r.where)})</span>`).join(' · ') : 'Keine geladenen eigenen Bögen.'}${missing.length ? ` <span class="opacity-75">· ${missing.length} Zuordnung${missing.length === 1 ? '' : 'en'} ohne Bogen</span>` : ''}</div>
-            ${isSelf ? '<p class="text-[11px] t-mut">E-Mail und 2FA gibt es hier noch nicht. Dafür fehlt ein Mail-Dienst; das Profil bleibt der Spielername.</p>' : ''}
+            ${isSelf ? '<p class="text-[11px] t-mut">Keine E-Mail-Adresse nötig: Deine Anmeldung wird serverseitig sicher gespeichert. Zwei-Faktor-Authentifizierung (2FA) folgt im nächsten Schritt.</p>' : ''}
             <div class="pt-1 flex flex-wrap items-center gap-2 text-xs">
               <span class="text-[11px] font-extrabold t-mut uppercase tracking-wider">User-ID:</span>
               <code class="px-2 py-0.5 rounded-md bg-[var(--st-subtle)] border bdr-line font-mono text-[11px] sm:text-xs text-acc select-all break-all">${esc(userIdVal||'—')}</code>
@@ -2260,16 +2425,16 @@ export function renderModalBody(m,fromRenderAll=false){
           </div>
         </div>
 
-        <div class="subcard p-3.5 space-y-2.5">
+        ${canRenameTarget?`<div class="subcard p-3.5 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="text-xs sm:text-sm font-extrabold text-acc">✏️ Benutzernamen ändern</div>
-            <span class="text-[11px] t-mut">Alle Charaktere, Kampagnen &amp; Beiträge werden automatisch mitgenommen.</span>
+            <div class="text-xs sm:text-sm font-bold text-acc flex items-center gap-1.5">${icon('edit','w-4 h-4')}<span>Benutzernamen ändern</span></div>
+            <span class="text-[11px] t-mut">${targetIsSuperProf?'Für den Inhaber-Account kann nur die Schreibweise geändert werden.':'Alle Charaktere, Kampagnen &amp; Beiträge werden automatisch mitgenommen.'}</span>
           </div>
           <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <input id="inpProfileNewName" type="text" maxlength="40" value="${esc(targetKey)}" placeholder="Neuer Benutzername..." class="inp flex-1 min-w-0 text-sm font-bold py-2 px-3"/>
-            <button type="button" data-action="profile-rename-user" class="btn btn-pri py-2 px-4 text-xs font-extrabold shrink-0">✏️ Namen ändern</button>
+            <button type="button" data-action="profile-rename-user" class="btn btn-pri py-2 px-4 text-xs font-bold shrink-0">Namen ändern</button>
           </div>
-        </div>
+        </div>`:`<div class="subcard p-3 text-xs t-mut flex items-center gap-2">${icon('shield','w-4 h-4 text-[var(--st-warn)] shrink-0')}<span>Dieser Account ist geschützt und kann hier nicht umbenannt werden.</span></div>`}
 
         ${pwOrAdminSecHtml}
         ${adminHistoryHtml}
@@ -4648,55 +4813,4 @@ export function handleTokenMarkerFilesUpload(fileList){
       }
     });
   });
-}
-export function performAdminUnlock(){
-  const inp=$('inpAdminMasterPin');
-  const pin=(inp?.value||'').trim();
-  if(!pin){
-    UI.adminPinError='Bitte Admin-Master-PIN eingeben.';
-    if(UI.modal==='adminPanel'){renderModal();setTimeout(()=>$('inpAdminMasterPin')?.focus(),20);}
-    toast('⚠️ Bitte Admin-Master-PIN eingeben.');
-    return;
-  }
-  if(!CLOUD.registry.adminHash){
-    CLOUD.registry.adminHash=simpleHash(pin);
-    CLOUD.isAdmin=true;
-    UI.adminPinError='';
-    safeStorageSet('scherbensturm_cloud_admin','1');
-    refreshUserNotificationsBg(false);
-    fetchTrashedCharacters(true);
-    syncCloudRegistry(true);
-    renderHeader(); hooks.renderMain?.(); renderModal(false,true);
-    if(D.open) renderDice();
-    updateLobbyLiveDiceDOM();
-    toast('👑 Admin-Master-PIN gespeichert & Admin-Modus aktiviert!');
-  }else if(simpleHash(pin)===CLOUD.registry.adminHash){
-    CLOUD.isAdmin=true;
-    UI.adminPinError='';
-    safeStorageSet('scherbensturm_cloud_admin','1');
-    refreshUserNotificationsBg(false);
-    fetchTrashedCharacters(true);
-    renderHeader(); hooks.renderMain?.(); renderModal(false,true);
-    if(D.open) renderDice();
-    updateLobbyLiveDiceDOM();
-    toast('👑 Admin-Modus freigeschaltet!');
-  }else{
-    UI.adminPinError='Falsche Admin-Master-PIN. Bitte erneut versuchen.';
-    if(UI.modal==='adminPanel'){
-      renderModal();
-      setTimeout(()=>{const p=$('inpAdminMasterPin');if(p){p.value='';p.focus();}},20);
-    }
-    toast('🔒 Falsche Admin-Master-PIN.');
-  }
-}
-export function performAdminChangePin(){
-  if(!CLOUD.isAdmin) return;
-  const inp=$('inpNewAdminPin');
-  const np=(inp?.value||'').trim();
-  if(!np){toast('⚠️ Bitte neue Master-PIN eingeben.');inp?.focus();return;}
-  CLOUD.registry.adminHash=simpleHash(np);
-  if(inp) inp.value='';
-  syncCloudRegistry(true);
-  renderModal();
-  toast('👑 Neue Admin-Master-PIN im Backend gespeichert!');
 }
