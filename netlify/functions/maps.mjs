@@ -1,4 +1,4 @@
-import { json as sharedJson, openStore, int, loadRegistry } from "../lib/shared.mjs";
+import { corsHeaders, json as sharedJson, openStore, int, loadRegistry } from "../lib/shared.mjs";
 
 const MAP_METHODS = "POST, OPTIONS";
 const REGISTRY_ID = "_lobby_meta_registry_";
@@ -867,16 +867,33 @@ async function handleLoad(chars, maps, body, auth) {
   const campId = String(body.campId || "");
   const denied = deny(auth, campId);
   if (denied) return denied;
-  const index = await readIndex(maps, campId);
-  const presDoc = await loadJson(maps, presKey(campId));
+  const [index, presDoc] = await Promise.all([
+    readIndex(maps, campId),
+    loadJson(maps, presKey(campId))
+  ]);
   const presence = prunePresence(presDoc, Date.now()).list;
   let mapId = String(body.mapId || "");
   if (!auth.canControl) mapId = playerVisibleMap(index, auth);
   else if (!mapId) mapId = String(index.activeMapId || "");
   const known = (index.maps || []).some((m) => m && m.id === mapId);
   if (!mapId || !known) return json({ ...payloadFor(auth, index, null, null, ""), presence });
-  const scene = (await loadJson(maps, sceneKey(campId, mapId))) || blankScene();
-  const gm = auth.canControl ? ((await loadJson(maps, gmKey(campId, mapId))) || blankGm()) : null;
+  const [sceneRaw, gmRaw] = await Promise.all([
+    loadJson(maps, sceneKey(campId, mapId)),
+    auth.canControl ? loadJson(maps, gmKey(campId, mapId)) : Promise.resolve(null)
+  ]);
+  const scene = sceneRaw || blankScene();
+  const gm = auth.canControl ? (gmRaw || blankGm()) : null;
+  if (
+    body.knownMapId &&
+    String(body.knownMapId) === mapId &&
+    body.knownRev !== undefined &&
+    int(body.knownRev, -1) === int(scene.rev, 0) &&
+    body.knownIndexRev !== undefined &&
+    int(body.knownIndexRev, -1) === int(index.rev, 0) &&
+    (!auth.canControl || (body.knownGmRev !== undefined && int(body.knownGmRev, -1) === int(gm?.rev, 0)))
+  ) {
+    return json({ ok: true, unchanged: true, role: roleOf(auth), mapId, presence });
+  }
   let fowExplored = null;
   if (scene?.settings?.fowMode === "dynamic") {
     const curResetSeq = int(scene?.fow?.resetSeq, 0);
@@ -913,15 +930,8 @@ async function handleLoad(chars, maps, body, auth) {
   return json({ ...payloadFor(auth, index, scene, gm, mapId), presence, ...(fowExplored ? { fowExplored } : {}) });
 }
 
-async function handleImage(maps, body, auth) {
-  const campId = String(body.campId || "");
-  const denied = deny(auth, campId);
-  if (denied) return denied;
-  const imgId = String(body.imgId || "");
-  if (!idOk(imgId)) return json({ error: "Bild nicht gefunden." }, 404);
-  const index = await readIndex(maps, campId);
+function collectAllowedIndexImageIds(index, auth, campId, visMapId) {
   const ids = new Set();
-  const visMapId = auth.canControl ? "" : playerVisibleMap(index, auth);
   if (auth.canControl) {
     (index.maps || []).forEach((m) => { if (idOk(m?.thumbId)) ids.add(m.thumbId); });
     (index.gallery || []).forEach((g) => { if (idOk(g?.id)) ids.add(g.id); });
@@ -947,18 +957,102 @@ async function handleImage(maps, body, auth) {
       if (isCharVisibleForPlayer(cid, campId, rawAccess, reg, actorLow) || ctrl || isOwn) ids.add(cidImg);
     }
   }
+  return ids;
+}
+
+async function scanMapsForMissingImageIds(maps, campId, index, auth, visMapId, preferredMapId, allowedIds, neededIds) {
+  const missing = neededIds.filter((id) => !allowedIds.has(id));
+  if (!missing.length) return;
   const mapsToScan = auth.canControl
-    ? (index.maps || []).map((m) => m.id)
+    ? (index.maps || []).map((m) => m?.id).filter(Boolean)
     : [visMapId].filter(Boolean);
+  const scanOne = async (mapId) => {
+    const [scene, gm] = await Promise.all([
+      loadJson(maps, sceneKey(campId, mapId)),
+      auth.canControl ? loadJson(maps, gmKey(campId, mapId)) : Promise.resolve(null)
+    ]);
+    refsOf(scene, gm).forEach((id) => allowedIds.add(id));
+  };
+  const pref = String(preferredMapId || "").trim();
+  const rest = [];
+  let scanFirst = "";
   for (const mapId of mapsToScan) {
-    const scene = await loadJson(maps, sceneKey(campId, mapId));
-    const gm = auth.canControl ? await loadJson(maps, gmKey(campId, mapId)) : null;
-    refsOf(scene, gm).forEach((id) => ids.add(id));
+    if (pref && mapId === pref) scanFirst = mapId;
+    else rest.push(mapId);
+  }
+  if (scanFirst) {
+    await scanOne(scanFirst);
+    if (neededIds.every((id) => allowedIds.has(id))) return;
+  }
+  const BATCH = 6;
+  for (let i = 0; i < rest.length; i += BATCH) {
+    const chunk = rest.slice(i, i + BATCH);
+    await Promise.all(chunk.map(scanOne));
+    if (neededIds.every((id) => allowedIds.has(id))) return;
+  }
+}
+
+async function handleImage(maps, body, auth) {
+  const campId = String(body.campId || "");
+  const denied = deny(auth, campId);
+  if (denied) return denied;
+  const imgId = String(body.imgId || "");
+  if (!idOk(imgId)) return json({ error: "Bild nicht gefunden." }, 404);
+  const index = await readIndex(maps, campId);
+  const visMapId = auth.canControl ? "" : playerVisibleMap(index, auth);
+  const ids = collectAllowedIndexImageIds(index, auth, campId, visMapId);
+  if (!ids.has(imgId)) {
+    await scanMapsForMissingImageIds(maps, campId, index, auth, visMapId, body.mapId, ids, [imgId]);
   }
   if (!ids.has(imgId)) return json({ error: "Bild nicht gefunden." }, 404);
   const rec = await loadJson(maps, imgKey(imgId));
   if (!rec || typeof rec.dataUrl !== "string") return json({ error: "Bild nicht gefunden." }, 404);
   return json({ ok: true, imgId, dataUrl: rec.dataUrl, name: cleanName(rec.name, "Bild") });
+}
+
+const IMAGE_BATCH_MAX = 16;
+const IMAGE_BATCH_BYTES = 3500000;
+async function handleImages(maps, body, auth) {
+  const campId = String(body.campId || "");
+  const denied = deny(auth, campId);
+  if (denied) return denied;
+  const rawList = Array.isArray(body.imgIds) ? body.imgIds : [];
+  const requested = [...new Set(rawList.map((v) => String(v || "").trim()).filter((v) => idOk(v)))].slice(0, IMAGE_BATCH_MAX);
+  if (!requested.length) return json({ ok: true, images: {}, missing: [], remaining: [] });
+  const index = await readIndex(maps, campId);
+  const visMapId = auth.canControl ? "" : playerVisibleMap(index, auth);
+  const ids = collectAllowedIndexImageIds(index, auth, campId, visMapId);
+  if (requested.some((id) => !ids.has(id))) {
+    await scanMapsForMissingImageIds(maps, campId, index, auth, visMapId, body.mapId, ids, requested);
+  }
+  const allowed = [];
+  const missing = [];
+  for (const id of requested) {
+    if (ids.has(id)) allowed.push(id);
+    else missing.push(id);
+  }
+  const loaded = await Promise.all(
+    allowed.map(async (id) => ({ id, rec: await loadJson(maps, imgKey(id)) }))
+  );
+  const images = {};
+  const remaining = [];
+  let totalBytes = 0;
+  let emittedCount = 0;
+  for (const { id, rec } of loaded) {
+    if (!rec || typeof rec.dataUrl !== "string") {
+      missing.push(id);
+      continue;
+    }
+    const len = rec.dataUrl.length;
+    if (emittedCount > 0 && totalBytes + len > IMAGE_BATCH_BYTES) {
+      remaining.push(id);
+      continue;
+    }
+    images[id] = { dataUrl: rec.dataUrl, name: cleanName(rec.name, "Bild") };
+    totalBytes += len;
+    emittedCount += 1;
+  }
+  return json({ ok: true, images, missing, remaining });
 }
 
 async function handleUpload(maps, body, auth) {
@@ -2802,7 +2896,7 @@ async function handleFowExplored(maps, body, auth) {
 }
 
 export default async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(MAP_METHODS) });
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
   try {
     const body = await req.json();
@@ -2810,11 +2904,12 @@ export default async (req) => {
     const chars = openStore("scherbensturm-chars");
     const maps = openStore("scherbensturm-maps");
     const reg = await loadReg(chars);
-     const auth = authFor(reg, body, campId);
-     auth.reg = reg;
+    const auth = authFor(reg, body, campId);
+    auth.reg = reg;
     const action = String(body?.action || "");
     if (action === "load") return await handleLoad(chars, maps, body, auth);
     if (action === "image") return await handleImage(maps, body, auth);
+    if (action === "images") return await handleImages(maps, body, auth);
     if (action === "upload") return await handleUpload(maps, body, auth);
     if (action === "mutate") return await handleMutate(maps, body, auth);
     if (action === "chat") return await handleChat(maps, chars, body, auth);

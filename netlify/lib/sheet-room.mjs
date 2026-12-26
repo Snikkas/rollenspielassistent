@@ -96,13 +96,20 @@ function actorMayReadSheet(reg, sheet, charId, body) {
 async function listOps(store, charId) {
   const prefix = `op:${charId}:`;
   const { blobs } = await store.list({ prefix });
+  const keys = (blobs || []).map((blob) => blob?.key).filter((k) => k && k.startsWith(prefix));
   const out = [];
-  for (const blob of blobs || []) {
-    if (!blob?.key || !blob.key.startsWith(prefix)) continue;
-    try {
-      const rec = await store.get(blob.key, { type: "json" });
-      if (rec && rec.updateB64 && rec.id) out.push(rec);
-    } catch (e) { /* einzelner beschädigter Eintrag blockiert den Raum nicht */ }
+  const BATCH = 16;
+  for (let i = 0; i < keys.length; i += BATCH) {
+    const chunk = keys.slice(i, i + BATCH);
+    const loaded = await Promise.all(
+      chunk.map(async (key) => {
+        try {
+          const rec = await store.get(key, { type: "json" });
+          return (rec && rec.updateB64 && rec.id) ? rec : null;
+        } catch (e) { /* einzelner beschädigter Eintrag blockiert den Raum nicht */ return null; }
+      })
+    );
+    for (const rec of loaded) if (rec) out.push(rec);
   }
   out.sort((a, b) => (int(a.at, 0) - int(b.at, 0)) || String(a.id).localeCompare(String(b.id)));
   return out;
@@ -112,11 +119,13 @@ function applySafe(doc, b64) {
   Y.applyUpdate(doc, b64ToBytes(b64));
 }
 
-async function ensureSnap(room, chars, charId) {
+async function ensureSnap(room, chars, charId, preloadedSheet = undefined) {
   const existing = await room.get(snapKey(charId), { type: "json" }).catch(() => null);
   if (existing?.stateB64 && existing.gen) return existing;
-  let sheet = null;
-  try { sheet = await chars.get(charId, { type: "json" }); } catch (e) { sheet = null; }
+  let sheet = preloadedSheet;
+  if (sheet === undefined) {
+    try { sheet = await chars.get(charId, { type: "json" }); } catch (e) { sheet = null; }
+  }
   const doc = new Y.Doc();
   writeTree(Y, doc.getMap("tree"), projectSheet(sheet || {}));
   const snap = {
@@ -168,18 +177,31 @@ export async function handleSheetRoom(chars, body) {
   const action = String(body?.action || "");
   const room = roomStore();
   if (action === "sheetRoomPull") {
-    let sheet = null;
-    let reg = {};
-    try { reg = await loadRegistry(chars, REGISTRY_ID); } catch (e) { reg = {}; }
-    try { sheet = await chars.get(charId, { type: "json" }); } catch (e) { sheet = null; }
+    const [reg, sheet, existingSnap, initialOps] = await Promise.all([
+      loadRegistry(chars, REGISTRY_ID).catch(() => ({})),
+      chars.get(charId, { type: "json" }).catch(() => null),
+      room.get(snapKey(charId), { type: "json" }).catch(() => null),
+      listOps(room, charId)
+    ]);
     if (sheet && !actorMayReadSheet(reg, sheet, charId, body)) {
       return ok({ error: "Dieser NSC-Bogen ist nur für Spielleitung und Admin einsehbar." }, 403);
     }
-    let snap = await ensureSnap(room, chars, charId);
-    let ops = await listOps(room, charId);
+    let snap = (existingSnap?.stateB64 && existingSnap.gen)
+      ? existingSnap
+      : await ensureSnap(room, chars, charId, sheet);
+    let ops = initialOps;
     if (ops.length >= COMPACT_AT) {
       snap = await compact(room, charId, snap, ops);
       ops = await listOps(room, charId);
+    }
+    const knownGen = String(body?.knownGen || "").trim();
+    if (knownGen && knownGen === String(snap?.gen || "")) {
+      const knownSet = new Set(Array.isArray(body?.knownOpIds) ? body.knownOpIds.map(String) : []);
+      const newOps = ops.filter((op) => !knownSet.has(String(op.id || "")));
+      if (!newOps.length) {
+        return ok({ ok: true, charId, unchanged: true, snap: { gen: snap.gen }, ops: [] });
+      }
+      return ok({ ok: true, charId, delta: true, snap: { gen: snap.gen }, ops: newOps });
     }
     return ok({ ok: true, charId, snap, ops });
   }
@@ -188,10 +210,10 @@ export async function handleSheetRoom(chars, body) {
     if (!updateB64 || updateB64.length > MAX_B64 || !/^[A-Za-z0-9+/=]+$/.test(updateB64)) {
       return ok({ error: "Ungültiges Update." }, 400);
     }
-    let sheet = null;
-    let reg = {};
-    try { reg = await loadRegistry(chars, REGISTRY_ID); } catch (e) { reg = {}; }
-    try { sheet = await chars.get(charId, { type: "json" }); } catch (e) { sheet = null; }
+    const [reg, sheet] = await Promise.all([
+      loadRegistry(chars, REGISTRY_ID).catch(() => ({})),
+      chars.get(charId, { type: "json" }).catch(() => null)
+    ]);
     if (sheet && !actorMayWrite(reg, sheet, charId, body)) return ok({ error: "Keine Schreibrechte für diesen Bogen." }, 403);
     try {
       const probe = new Y.Doc();
@@ -209,9 +231,14 @@ export async function handleSheetRoom(chars, body) {
       tabId: String(body?.tabId || "").replace(/[^\w-]/g, "").slice(0, 64)
     };
     await room.setJSON(opKey(charId, id), rec);
-    const snap = await room.get(snapKey(charId), { type: "json" }).catch(() => null);
-    const ops = await listOps(room, charId);
-    if (ops.length >= COMPACT_AT && snap) await compact(room, charId, snap, ops);
+    const { blobs } = await room.list({ prefix: `op:${charId}:` });
+    if ((blobs || []).length >= COMPACT_AT) {
+      const [snap, ops] = await Promise.all([
+        room.get(snapKey(charId), { type: "json" }).catch(() => null),
+        listOps(room, charId)
+      ]);
+      if (ops.length >= COMPACT_AT && snap) await compact(room, charId, snap, ops);
+    }
     return ok({ ok: true, id, at });
   }
   return ok({ error: "Unbekannte Raum-Aktion." }, 400);

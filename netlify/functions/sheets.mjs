@@ -1,7 +1,8 @@
-import { json, openStore, int, loadRegistry } from "../lib/shared.mjs";
+import { corsHeaders, json, openStore, int, loadRegistry } from "../lib/shared.mjs";
 import { handleSheetRoom } from "../lib/sheet-room.mjs";
 
 const REGISTRY_ID = "_lobby_meta_registry_";
+const LOBBY_INDEX_ID = "_lobby_sheets_index_";
 const ALLOWED_SYSTEM_STORE_IDS = new Set([
   REGISTRY_ID,
   "_power_library_",
@@ -89,7 +90,10 @@ const CONFLICT = () => jsonResp({ error: "Gleichzeitige Änderung am Charakterbo
 
 export function extractReqAuth(req, body) {
   const ra = body && typeof body._reqAuth === "object" && body._reqAuth ? body._reqAuth : null;
-  const hdrUser = req?.headers?.get?.("x-actor-user") || "";
+  let hdrUser = req?.headers?.get?.("x-actor-user") || "";
+  if (hdrUser && req?.headers?.get?.("x-actor-user-enc") === "1") {
+    try { hdrUser = decodeURIComponent(hdrUser); } catch (e) {}
+  }
   const hdrHash = req?.headers?.get?.("x-admin-hash") || "";
   return {
     actorUser: String(ra?.actorUser ?? body?.actorUser ?? hdrUser ?? "").trim(),
@@ -394,14 +398,13 @@ async function handleDeltaResource(store, body, attempt = 0) {
   if (!charId || charId.startsWith("_")) {
     return jsonResp({ error: "Ungültige oder geschützte Charakter-ID." }, 403);
   }
-  const loaded = await readSheet(store, charId);
+  const [loaded, reg] = await Promise.all([readSheet(store, charId), loadRegistryObj(store)]);
   if (loaded.missing) {
     return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
   }
   const sheet = loaded.sheet;
   const etag = loaded.etag;
 
-  const reg = await loadRegistryObj(store);
   const { actorLow, isAdmin, isOwner, campId, isCampaignGm } = resolveAuthContext(reg, sheet, charId, body);
 
   const rawDeltas = (body?.deltas && typeof body.deltas === "object") ? body.deltas : {};
@@ -684,14 +687,13 @@ async function handleApplyStatus(store, body, attempt = 0) {
   if (!ops.length) {
     return jsonResp({ error: rawOps.length ? "Konflikt: Ein Statuseffekt kann nicht gleichzeitig hinzugefügt und entfernt werden." : "Keine Statuseffekt-Aktionen angegeben." }, 400);
   }
-  const loaded = await readSheet(store, charId);
+  const [loaded, reg] = await Promise.all([readSheet(store, charId), loadRegistryObj(store)]);
   if (loaded.missing) {
     return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
   }
   const sheet = loaded.sheet;
   const etag = loaded.etag;
 
-  const reg = await loadRegistryObj(store);
   const { actorLow, isAdmin, isOwner, campId, isCampaignGm } = resolveAuthContext(reg, sheet, charId, body);
   const inSameCamp = isSameCampMemberServer(reg, campId, actorLow);
   // Also allow if target is an enemy assigned to a campaign where the actor is a member
@@ -1110,8 +1112,8 @@ function keepServerLiveFields(server, body) {
   body._liveRev = server._liveRev;
   if (body._summary && typeof body._summary === "object") body._summary.liveRev = server._liveRev;
 }
-async function saveSheetSnapshot(store, charId, body, attempt = 0) {
-  const loaded = await readSheet(store, charId);
+async function saveSheetSnapshot(store, charId, body, attempt = 0, preloaded = null) {
+  const loaded = (attempt === 0 && preloaded) ? preloaded : await readSheet(store, charId);
   if (!loaded.missing && loaded.sheet) {
     const serverRev = toIntSafe(loaded.sheet._liveRev, 0);
     const clientRev = toIntSafe(body._liveRev, 0);
@@ -1123,9 +1125,93 @@ async function saveSheetSnapshot(store, charId, body, attempt = 0) {
   await writeSheet(store, charId, body);
   return jsonResp({ ok: true, id: charId });
 }
+
+async function listLobbySheetsCached(store) {
+  const [listRes, rawIdx] = await Promise.all([
+    store.list(),
+    store.get(LOBBY_INDEX_ID, { type: "json" }).catch(() => null)
+  ]);
+  const blobs = Array.isArray(listRes?.blobs) ? listRes.blobs : [];
+  const prevItems = (rawIdx && typeof rawIdx === "object" && rawIdx.v === 1 && rawIdx.items && typeof rawIdx.items === "object")
+    ? rawIdx.items
+    : {};
+  const nextItems = {};
+  const toFetch = [];
+  let hasAnyEtag = false;
+  let dirty = false;
+  const activeKeys = new Set();
+
+  for (const b of blobs) {
+    if (!b?.key || b.key.startsWith("_")) continue;
+    activeKeys.add(b.key);
+    const etag = typeof b.etag === "string" ? b.etag : "";
+    if (etag) hasAnyEtag = true;
+    const cached = prevItems[b.key];
+    if (etag && cached && typeof cached === "object" && cached.etag === etag) {
+      nextItems[b.key] = cached;
+    } else {
+      toFetch.push({ key: b.key, etag });
+    }
+  }
+
+  for (const prevKey of Object.keys(prevItems)) {
+    if (!activeKeys.has(prevKey)) dirty = true;
+  }
+
+  const BATCH = 16;
+  const liveItems = [];
+  for (let i = 0; i < toFetch.length; i += BATCH) {
+    const chunk = toFetch.slice(i, i + BATCH);
+    const fetched = await Promise.all(
+      chunk.map(async ({ key, etag }) => {
+        try {
+          const d = await store.get(key, { type: "json" });
+          if (!d || typeof d !== "object") return { key, etag, missing: true };
+          if (d._trashed === true) return { key, etag, trashed: true };
+          return { key, etag, summary: buildSheetSummaryItem(key, d) };
+        } catch (e) {
+          return { key, etag, error: true };
+        }
+      })
+    );
+    for (const res of fetched) {
+      if (res.error) continue;
+      if (res.missing) {
+        if (prevItems[res.key]) dirty = true;
+        continue;
+      }
+      if (res.etag) {
+        nextItems[res.key] = res.trashed
+          ? { etag: res.etag, trashed: true }
+          : { etag: res.etag, trashed: false, summary: res.summary };
+        dirty = true;
+      } else if (!res.trashed && res.summary) {
+        liveItems.push(res.summary);
+      }
+    }
+  }
+
+  if (dirty && hasAnyEtag) {
+    const idxDoc = { v: 1, items: nextItems, updatedAtMs: Date.now() };
+    try {
+      if (JSON.stringify(idxDoc).length <= 4_000_000) {
+        await store.setJSON(LOBBY_INDEX_ID, idxDoc);
+      }
+    } catch (e) {}
+  }
+
+  for (const entry of Object.values(nextItems)) {
+    if (entry && entry.trashed !== true && entry.summary) {
+      liveItems.push(entry.summary);
+    }
+  }
+  liveItems.sort((a, b) => String(a.name).localeCompare(String(b.name), "de"));
+  return liveItems;
+}
+
 export default async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
+    return new Response(null, { status: 204, headers: corsHeaders(SHEET_METHODS) });
   }
 
   try {
@@ -1136,7 +1222,11 @@ export default async (req) => {
 
     // 1. Einzelnen Charakterbogen abrufen
     if (req.method === "GET" && id) {
-      const data = await store.get(id, { type: "json" });
+      const reqAuth = !id.startsWith("_") ? extractReqAuth(req, null) : null;
+      const needAuthReg = Boolean(reqAuth && reqAuth.hasExplicitAuth);
+      const [data, reg] = needAuthReg
+        ? await Promise.all([store.get(id, { type: "json" }), loadRegistryObj(store)])
+        : [await store.get(id, { type: "json" }), null];
       if (!data) return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
       let safeData = { ...data };
       delete safeData.cloudPin;
@@ -1144,17 +1234,13 @@ export default async (req) => {
       delete safeData._pinVerified;
       delete safeData._reqAuth;
       delete safeData._AdminOverride;
-      if (!id.startsWith("_")) {
-        const reqAuth = extractReqAuth(req, null);
-        if (reqAuth.hasExplicitAuth) {
-          const reg = await loadRegistryObj(store);
-          const ctx = resolveAuthContext(reg, safeData, id, reqAuth);
-          if (ctx.isEnemy && !canViewerReadEnemy(reg, safeData, id, ctx)) {
-            return jsonResp({ error: "Dieser NSC-Bogen ist nur für Spielleitung und Admin einsehbar." }, 403);
-          }
-          if (!ctx.isEnemy && !ctx.isAdmin && !ctx.isOwner && !ctx.isCampaignGm) {
-            safeData = filterPrivateNotesForViewer(safeData);
-          }
+      if (needAuthReg) {
+        const ctx = resolveAuthContext(reg, safeData, id, reqAuth);
+        if (ctx.isEnemy && !canViewerReadEnemy(reg, safeData, id, ctx)) {
+          return jsonResp({ error: "Dieser NSC-Bogen ist nur für Spielleitung und Admin einsehbar." }, 403);
+        }
+        if (!ctx.isEnemy && !ctx.isAdmin && !ctx.isOwner && !ctx.isCampaignGm) {
+          safeData = filterPrivateNotesForViewer(safeData);
         }
       }
       return jsonResp(safeData);
@@ -1167,22 +1253,7 @@ export default async (req) => {
 
     // 3. Übersicht aller aktiven Charakterbögen in der Gruppen-Lobby abrufen
     if (req.method === "GET") {
-      const { blobs } = await store.list();
-      const items = await Promise.all(
-        (blobs || []).map(async (b) => {
-          if (!b?.key || b.key.startsWith("_")) return null;
-          try {
-            const d = await store.get(b.key, { type: "json" });
-            if (!d || d._trashed === true) return null;
-            return buildSheetSummaryItem(b.key, d);
-          } catch (e) {
-            return null;
-          }
-        })
-      );
-      const cleanList = items
-        .filter(Boolean)
-        .sort((a, b) => String(a.name).localeCompare(String(b.name), "de"));
+      const cleanList = await listLobbySheetsCached(store);
       return jsonResp(cleanList);
     }
 
@@ -1236,8 +1307,8 @@ export default async (req) => {
       delete body._AdminOverride;
       body.charId = charId;
 
-      const reg = await loadRegistryObj(store);
       if (isAllowedSystemStore) {
+        const reg = await loadRegistryObj(store);
         const ctx = resolveAuthContext(reg, null, charId, reqAuth);
         if (charId === "_power_library_" || charId === "_patchnotes_") {
           if (!ctx.isAdmin) {
@@ -1280,7 +1351,7 @@ export default async (req) => {
         return jsonResp({ ok: true, id: charId });
       }
 
-      const loaded = await readSheet(store, charId);
+      const [reg, loaded] = await Promise.all([loadRegistryObj(store), readSheet(store, charId)]);
       if (!loaded.missing && loaded.sheet) {
         const ctx = resolveAuthContext(reg, loaded.sheet, charId, reqAuth);
         if (!ctx.canEditSheet) {
@@ -1307,7 +1378,7 @@ export default async (req) => {
           return jsonResp({ error: "Ein neuer Bogen darf nur auf den eigenen Account angelegt werden." }, 403);
         }
       }
-      return await saveSheetSnapshot(store, charId, body);
+      return await saveSheetSnapshot(store, charId, body, 0, loaded);
     }
 
     // 6. Charakterbogen in den Papierkorb verschieben (Soft-Delete mit Berechtigungsprüfung)
