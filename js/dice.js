@@ -1,5 +1,5 @@
 import {
-  ATTRS, CRIT_SEQ, WIN_DEFAULTS, DEF_HZ, HZ_SIZE_OPTS
+  ATTRS, CRIT_SEQ, WIN_DEFAULTS, DEF_HZ, HZ_SIZE_OPTS, ACTION_WEIGHTS
 } from './constants.js';
 import {
   $, uid, esc, toInt, fmtSign
@@ -7,8 +7,9 @@ import {
 import {
   hooks
 } from './ui-hooks.js';
+import { icon } from './icons.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, logChron, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, isPowerAvailableInActiveForm, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, canUserViewCampaignTarget, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, isToolDockedInStudio, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, logChron, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, isPowerAvailableInActiveForm, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, canUserViewCampaignTarget, shouldHideOpponentDetails
 } from './state.js';
 import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getDualWieldPair, resolveDualWieldPenalty, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal, evalDynamicFormula
@@ -20,7 +21,7 @@ import {
   renderDiceMagazineStripHtml, getEffectiveWeaponAmmo
 } from './magazines.js';
 import { getCampaignInitiative, getActiveInitiativeCampaignId } from './initiative.js';
-import { mirrorEntryFx, fxLeftLabel, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget, rollTargetSaveTest, applyStatusFromDeployOrOffer, beginDeploy, needsDeployPrompt, detachStatusTimer } from './fx.js';
+import { mirrorEntryFx, fxLeftLabel, applyPowerRollDeployment, getActiveStatusSpecs, buildStatusOfferPayloadEntry, syncStatusOpsToTarget, rollTargetSaveTest, applyStatusFromDeployOrOffer, beginDeploy, needsDeployPrompt, detachStatusTimer, getPrimaryCombatActionArt } from './fx.js';
 export const getCSkVal=()=>D.cSkill==='custom'?toInt(D.cCustom):toInt(D.cSkill);
 export const getDSkVal=()=>D.dSkill==='custom'?toInt(D.dCustom):toInt(D.dSkill);
 export const getEffC=()=>D.cMode==='direct'?toInt(D.cDirect):toInt(D.cAttr)+getCSkVal();
@@ -63,7 +64,7 @@ export function getCampaignOpponents(){
     seen.add(cid);
     list.push({
       id:cid,
-      name:String(name||(isEnemy?'Unbenannter Gegner':'Unbenannter Held')).trim()||(isEnemy?'Unbenannter Gegner':'Unbenannter Held'),
+      name:String(name||(isEnemy?'Unbenannter NSC':'Unbenannter Held')).trim()||(isEnemy?'Unbenannter NSC':'Unbenannter Held'),
       isSelf:Boolean(!UI.inLobby&&S?.charId&&cid===S.charId),
       isEnemy:Boolean(isEnemy),
       diceVisible:Boolean(diceVisible)
@@ -95,7 +96,7 @@ export function getCampaignOpponents(){
     if(!isEnemySheet(S)||canSeeEnemyInDice(S.charId,activeCamp)){
       pushItem(
         S.charId,
-        String(S.profile?.name||'').trim()||(isEnemySheet(S)?'Aktiver Gegner':'Aktiver Charakter'),
+        String(S.profile?.name||'').trim()||(isEnemySheet(S)?'Aktiver NSC':'Aktiver Charakter'),
         isEnemySheet(S),
         isEnemySheet(S)?isEnemyDiceVisibleInCampaign(S.charId,activeCamp):true
       );
@@ -279,17 +280,17 @@ export function resolveOpponentComparison(c1Cat='Normaler Test',targetOvr=null){
   const activeCamp=getActiveDiceCampaignId();
   const isEnemy=isEnemySheet(charId);
   if(isEnemy&&!canSeeEnemyInDice(charId,activeCamp)){
-    return {ready:false,charId,oppName:fallbackName||'Gegner',isEnemy:true,hideDetails:true,loading:false,error:'Dieser Gegner ist aktuell nicht für den Würfelassistenten freigeschaltet.'};
+    return {ready:false,charId,oppName:fallbackName||'NSC',isEnemy:true,hideDetails:true,loading:false,error:'Dieser NSC ist aktuell nicht für den Würfelassistenten freigeschaltet.'};
   }
   const hideDetails=shouldHideOpponentDetails(charId,activeCamp);
   const oppSheet=getCachedForeignSheet(charId);
   const loading=isForeignSheetLoading(charId);
   const error=getForeignSheetError(charId);
   if(!oppSheet){
-    return {ready:false,charId,oppName:fallbackName||'Gegner',isEnemy,hideDetails,loading,error};
+    return {ready:false,charId,oppName:fallbackName||'NSC',isEnemy,hideDetails,loading,error};
   }
   const oppM=calcActiveMods(oppSheet);
-  const oppName=String(oppSheet?.profile?.name||'').trim()||fallbackName||'Unbenannter Gegner';
+  const oppName=String(oppSheet?.profile?.name||'').trim()||fallbackName||'Unbenannter NSC';
   const rawKind=['preset','attr','skill','manual'].includes(src.oppKind)?src.oppKind:'preset';
   const oppKind=(hideDetails&&rawKind==='skill')?'preset':rawKind;
   const oppPreset=['dodge','parry','block','attack'].includes(src.oppPreset)?src.oppPreset:'dodge';
@@ -496,7 +497,7 @@ export function buildAdvSrcShortList(T){
     if(s.fromOpponent){
       const oppDir=s.oppOrigKind==='dis'?'N':'V';
       const effDir=s.kind==='dis'?'N':'V';
-      parts.push(`${fmtSign(s.val)}${effDir} (${s.oppName||'Gegner'} ${fmtSign(s.val)}${oppDir}: ${formatSrcOriginLabel(s)})`);
+      parts.push(`${fmtSign(s.val)}${effDir} (${s.oppName||'Ziel'} ${fmtSign(s.val)}${oppDir}: ${formatSrcOriginLabel(s)})`);
       return;
     }
     const dir=s.kind==='dis'?'N':'V';
@@ -551,7 +552,7 @@ export function getEffectiveDicePower(M=null){
 }
 export function resetDiceToLobbyNeutral(){
   hooks.resetCombatState?.();
-  D.weaponId=null; D.shieldId=null; D.powerKind=null; D.powerId=null; D.powerRollIdx=0; D.skillId=null; D.attrKey=null; D.wRollCat='Normaler Test'; D.atkPool='lp'; D.dualWieldOvr='off'; D.weaponFlutToEbbe=true; D.aimActive=false; D.aimZone=''; D.aimSizeOvr='auto'; D.wpEditOpen=false; D.sitActive={}; D.oppSitActive={}; D.prepPaused=false; D.critOff=0; D.advAdj=0; D.disAdj=0; D.adv=0; D.dis=0;
+  D.weaponId=null; D.shieldId=null; D.powerKind=null; D.powerId=null; D.powerRollIdx=0; D.skillId=null; D.attrKey=null; D.wRollCat='Normaler Test'; D.atkPool='lp'; D.dualWieldOvr='off'; D.actionCostOvr='auto'; D.aimActive=false; D.aimZone=''; D.aimSizeOvr='auto'; D.wpEditOpen=false; D.sitActive={}; D.oppSitActive={}; D.prepPaused=false; D.critOff=0; D.advAdj=0; D.disAdj=0; D.adv=0; D.dis=0;
   D.label='Freie Probe (Lobby)';
   D.cMode='direct'; D.cDirect=50; D.cAttr=50; D.cSkill='0';
   D.dMode='direct'; D.dDirect=40; D.oppCharId=''; D.oppMultiMode=false; D.oppCharIds=[]; D.oppMultiConfigs={}; D.oppMultiExpanded={};
@@ -931,7 +932,7 @@ export function selectDiceWeapon(itemRef, opts={}){
     D.weaponId=null;
     D.shieldId=null;
     D.dualWieldOvr='off';
-    D.weaponFlutToEbbe=true;
+    D.actionCostOvr='auto';
     D.wpEditOpen=false;
     D.sitActive={};
     D.critOff=0;
@@ -953,7 +954,7 @@ export function selectDiceWeapon(itemRef, opts={}){
     D.weaponId=null;
     D.shieldId=sh.id;
     D.dualWieldOvr='off';
-    D.weaponFlutToEbbe=sh.flutToEbbe!==false;
+    D.actionCostOvr='auto';
     D.critOff=0;
     D.sitActive={};
     if(!curPw||!curPw.meta.useWeapon){
@@ -982,7 +983,7 @@ export function selectDiceWeapon(itemRef, opts={}){
   D.weaponId=w.id;
   D.shieldId=null;
   D.dualWieldOvr=keepDw?((prevDw==='main'||prevDw==='offhand')?'auto':prevDw):'off';
-  D.weaponFlutToEbbe=w.flutToEbbe!==false;
+  D.actionCostOvr='auto';
   D.critOff=0;
   D.sitActive={};
   if(!curPw||!curPw.meta.useWeapon){
@@ -1010,7 +1011,7 @@ export function openWeaponRoll(weaponId,wRollCat='Trefferwurf',opts={}){
   const wm=getWeaponRollMeta(w);
   const canStartDw=Boolean(opts&&opts.dualWield&&cat==='Trefferwurf'&&getDualWieldPair(w,S).active);
   D.powerKind=null; D.powerId=null;
-  D.weaponId=w.id; D.shieldId=null; D.wRollCat=cat; D.dualWieldOvr=canStartDw?'auto':'off'; D.weaponFlutToEbbe=w.flutToEbbe!==false; D.prepPaused=false; D.critOff=0; D.sitActive={};
+  D.weaponId=w.id; D.shieldId=null; D.wRollCat=cat; D.dualWieldOvr=canStartDw?'auto':'off'; D.actionCostOvr='auto'; D.prepPaused=false; D.critOff=0; D.sitActive={};
   D.atkPool=normDmgPool(w.dmgPool);
   D.attrKey=wm.attrKey; D.skillId=wm.sk?wm.sk.id:null;
   if(D.dMode==='character'){
@@ -1037,7 +1038,7 @@ export function openShieldRoll(armorId,wRollCat='Blocken'){
   const cat=['Normaler Test','Trefferwurf','Parieren','Blocken','Ausweichen'].includes(normCat)?normCat:'Blocken';
   const sm=getShieldRollMeta(sh);
   D.powerKind=null; D.powerId=null;
-  D.weaponId=null; D.shieldId=sh.id; D.wRollCat=cat; D.dualWieldOvr='off'; D.weaponFlutToEbbe=sh.flutToEbbe!==false; D.prepPaused=false; D.critOff=0; D.sitActive={};
+  D.weaponId=null; D.shieldId=sh.id; D.wRollCat=cat; D.dualWieldOvr='off'; D.actionCostOvr='auto'; D.prepPaused=false; D.critOff=0; D.sitActive={};
   D.atkPool=normDmgPool(sh.dmgPool);
   D.attrKey=sm.attrKey; D.skillId=sm.sk?sm.sk.id:null;
   if(D.dMode==='character'){
@@ -1074,6 +1075,7 @@ export function openPowerRoll(kind,powerId,opts={}){
   if(!(opts.keepCostState&&samePower)){
     D.autoSpendPwCost=!opts.skipAutoSpend;
     D.pwCostAlreadySpent=Boolean(opts.skipAutoSpend);
+    D.actionCostOvr='auto';
   }
   D.wRollCat=pm.rollCat||'Normaler Test';
   D.atkPool=pm.dealsEgDmg?pm.dmgPool:'lp';
@@ -1102,7 +1104,6 @@ export function openPowerRoll(kind,powerId,opts={}){
   }
   const wp=pm.useWeapon&&D.weaponId?(S.weapons||[]).find(x=>x.id===D.weaponId):null;
   const sh=pm.useWeapon&&!wp&&D.shieldId?(S.armors||[]).find(a=>a&&a.id===D.shieldId&&isArmorShield(a)):null;
-  D.weaponFlutToEbbe=wp?wp.flutToEbbe!==false:(sh?sh.flutToEbbe!==false:true);
   const wpMeta=wp?getWeaponRollMeta(wp):(sh?getShieldRollMeta(sh):null);
   const effSk=pm.sk||(pm.useWeapon&&!pm.ar.skillId&&!pm.ar.skillName?wpMeta?.sk||null:null);
   const effAttr=pm.attrKey||(effSk?.linkedAttr)||(pm.useWeapon?wpMeta?.attrKey||'':'');
@@ -1290,7 +1291,7 @@ export function buildAdvDisInnerHtml(T){
       const oppDir=s.oppOrigKind==='dis'?'N':'V';
       const effDir=isDis?'N':'V';
       const badge=`${fmtSign(s.val)}${oppDir}→${fmtSign(s.val)}${effDir}`;
-      const tip=esc(`${s.oppName||'Gegner'} • ${orig}: ${fmtSign(s.val)} ${s.oppOrigKind==='dis'?'Nachteil(e)':'Vorteil(e)'} des Gegners → zählt als ${fmtSign(s.val)} ${unit} für dich${scopeTxt?` [${scopeTxt}]`:''}`);
+      const tip=esc(`${s.oppName||'Ziel'} • ${orig}: ${fmtSign(s.val)} ${s.oppOrigKind==='dis'?'Nachteil(e)':'Vorteil(e)'} des Ziels → zählt als ${fmtSign(s.val)} ${unit} für dich${scopeTxt?` [${scopeTxt}]`:''}`);
       return `<span data-tip="${tip}" class="inline-flex flex-wrap items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] leading-snug max-w-full min-w-0 break-words cursor-help ${cls}"><span class="px-1 rounded font-black tabular shrink-0 ${badgeCls}">${badge}</span><span class="font-bold min-w-0 break-words">${esc(orig)}</span>${scopeTxt?`<span class="opacity-80 min-w-0 break-words">• ${esc(scopeTxt)}</span>`:''}</span>`;
     }
     const badge=`${fmtSign(s.val)}${isDis?'N':'V'}`;
@@ -1348,13 +1349,13 @@ export function buildAdvDisInnerHtml(T){
   ${dwAdvRowHtml}
   ${srcCount>0?`<div class="rounded-lg bg-black/20 border bdr-line px-2 py-1.5 space-y-1.5 min-w-0">
     <button type="button" data-action="toggle-dice-advsrc" aria-expanded="${D.advSrcOpen?'true':'false'}" class="w-full flex items-center justify-between gap-2 text-left cursor-pointer min-w-0">
-      <span class="text-[10px] font-extrabold text-acc truncate">${D.advSrcOpen?'▾':'▸'} ⚡ ${srcCount} aktive ${srcCount===1?'Quelle':'Quellen'}${T.opp?.ready?(hideOpp?` • 👹 ${esc(T.opp.oppName)} (verborgen)`:` • vs. ${esc(T.opp.oppName)}`):''}</span>
+      <span class="text-[10px] font-extrabold text-acc truncate">${D.advSrcOpen?'▾':'▸'} ⚡ ${srcCount} aktive ${srcCount===1?'Quelle':'Quellen'}${T.opp?.ready?(hideOpp?` • [NSC] ${esc(T.opp.oppName)} (verborgen)`:` • vs. ${esc(T.opp.oppName)}`):''}</span>
       <span class="text-[10px] t-mut shrink-0">${D.advSrcOpen?'Ausblenden':'Details'}</span>
     </button>
     ${D.advSrcOpen?`<div class="space-y-1.5 pt-1 border-t border-white/10 min-w-0">
       ${hasC1Auto?`<div class="flex flex-wrap items-center gap-1 min-w-0">${c1Src.map(fmtSrcChip).join('')}${(T.critSrc||[]).map(c=>`<span data-tip="${esc(`${c.srcName} (${c.srcKind}): Kritische Ziffer ${fmtSign(c.val)}`)}" class="inline-flex flex-wrap items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] leading-snug max-w-full min-w-0 break-words font-bold tabular cursor-help bg-amber-500/15 text-amber-300 border-amber-400/45">${fmtSign(c.val)} Krit. (${esc(c.tagLbl||c.srcName)})</span>`).join('')}${(T.rollModSrc||[]).map(rm=>`<span data-tip="${esc(`${rm.srcName} (${rm.srcKind}): ${fmtSign(rm.val)} auf das geworfene W100-Ergebnis`)}" class="inline-flex flex-wrap items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] leading-snug max-w-full min-w-0 break-words font-bold tabular cursor-help bg-cyan-500/15 text-cyan-300 border-cyan-400/45">🎲 ${fmtSign(rm.val)} Wurf (${esc(rm.tagLbl||rm.srcName)})</span>`).join('')}</div>`:''}
       ${hasOppAuto?`<div class="${hasC1Auto?'pt-1 border-t border-white/10 ':''}space-y-1 min-w-0"><div class="text-[10px] font-extrabold text-indigo-300 leading-tight">⚔️ ${esc(T.opp.oppName)} (${esc(T.opp.oppRollCat||'Test')} • invertiert):</div><div class="flex flex-wrap items-center gap-1 min-w-0">${oppSrc.map(fmtSrcChip).join('')}</div></div>`:''}
-      ${hasHiddenOppModNote?`<div class="${hasC1Auto?'pt-1 border-t border-white/10 ':''}text-[10px] font-bold text-indigo-300/90">🔒 Gegner-Modifikatoren von ${esc(T.opp.oppName)} werden im Hintergrund verrechnet.</div>`:''}
+      ${hasHiddenOppModNote?`<div class="${hasC1Auto?'pt-1 border-t border-white/10 ':''}text-[10px] font-bold text-indigo-300/90">🔒 NSC-Modifikatoren von ${esc(T.opp.oppName)} werden im Hintergrund verrechnet.</div>`:''}
       ${hasAdvDisAdj?`<div class="${(hasC1Auto||hasOppAuto||hasHiddenOppModNote)?'pt-1 border-t border-white/10 ':''}flex flex-wrap items-center gap-1 min-w-0">${manChips.join('')}</div>`:''}
     </div>`:''}
   </div>`:''}
@@ -1509,7 +1510,7 @@ export function buildThresholdInnerHtml(T){
     const renderHandBox=h=>{
       const ht=h.T;
       const fLine=hideOpp
-        ?`${ht.cv} (${esc(h.weaponName)}) vs. 👹 ${esc(dLbl)}`
+        ?`${ht.cv} (${esc(h.weaponName)}) vs. ${esc(dLbl)}`
         :`${ht.cv} + 50 − ${ht.dv} ${ht.bonus>=0?'+ '+ht.bonus:'− '+Math.abs(ht.bonus)}${ht.effTh?` (inkl. ${fmtSign(ht.effTh)})`:''}`;
       const isOff=h.role==='off';
       const boxCls=isOff?'border-rose-400/45 bg-rose-500/10':'border-cyan-400/45 bg-cyan-500/10';
@@ -1529,7 +1530,7 @@ export function buildThresholdInnerHtml(T){
     return `<div class="grid grid-cols-2 gap-1.5 min-w-0">${renderHandBox(T.dualWield.main)}${renderHandBox(T.dualWield.off)}</div>`;
   }
   const formulaLine=hideOpp
-    ?`${T.cv} (${esc(c1Lbl)}) vs. 👹 ${esc(dLbl)} (verborgen)`
+    ?`${T.cv} (${esc(c1Lbl)}) vs. ${esc(dLbl)} (verborgen)`
     :`${T.cv} + 50 − ${T.dv} ${T.bonus>=0?'+ '+T.bonus:'− '+Math.abs(T.bonus)}${T.effTh?` (inkl. ${fmtSign(T.effTh)})`:''}`;
   return `<div class="flex items-baseline gap-2 flex-wrap min-w-0">
     <span class="text-3xl sm:text-4xl font-black tabular leading-none">${T.th}</span>
@@ -1562,8 +1563,113 @@ export function refreshMultiOppThresholdBadges(){
   });
 }
 
+function resolveDiceActionContext(effPw){
+  if(isLobbyNeutralDice() || !S?.charId || S.iniAutoMode === 'manual'){
+    return { tracked: false, baseArt: '', label: '', ovr: 'auto', fits: true, overflow: false };
+  }
+  let baseArt = '';
+  let label = '';
+  if(effPw && effPw.item){
+    if(D.pwCostAlreadySpent || D.autoSpendPwCost === false){
+      return { tracked: false, baseArt: '', label: '', ovr: 'auto', fits: true, overflow: false, alreadySpent: Boolean(D.pwCostAlreadySpent) };
+    }
+    baseArt = getPrimaryCombatActionArt(effPw.item);
+    label = String(effPw.item.name || '').trim() || 'Kraft';
+  }else if(D.wRollCat === 'Trefferwurf'){
+    baseArt = 'Hauptaktion';
+    const wpId = getEffectiveDiceWeaponId();
+    const wp = wpId ? (S.weapons || []).find(w => w && w.id === wpId) : null;
+    const sh = (!wp && D.shieldId) ? (S.armors || []).find(a => a && a.id === D.shieldId) : null;
+    label = String(wp?.name || sh?.name || D.label || 'Angriff').trim();
+  }else{
+    return { tracked: false, baseArt: '', label: '', ovr: 'auto', fits: true, overflow: false };
+  }
+  if(!baseArt || (ACTION_WEIGHTS[baseArt] || 0) <= 0){
+    return { tracked: false, baseArt, label, ovr: 'auto', fits: true, overflow: false };
+  }
+  const ovr = ['auto', 'accel', 'none', 'override'].includes(D.actionCostOvr) ? D.actionCostOvr : 'auto';
+  const accelerated = ovr === 'accel';
+  const baseCheck = hooks.checkInitiativeActionBudget?.(S.charId, baseArt, { accelerated: false });
+  if(!baseCheck?.tracked){
+    return { tracked: false, baseArt, label, ovr, fits: true, overflow: false };
+  }
+  const effCheck = accelerated
+    ? hooks.checkInitiativeActionBudget?.(S.charId, baseArt, { accelerated: true })
+    : baseCheck;
+  const skip = ovr === 'none';
+  const fits = skip || Boolean(effCheck?.fits);
+  const overflow = !skip && !fits;
+  return {
+    tracked: true,
+    baseArt,
+    label,
+    ovr,
+    accelerated,
+    skip,
+    baseCheck,
+    check: effCheck,
+    fits,
+    overflow
+  };
+}
+
+function consumeDiceRollAction(effPw, opts = {}){
+  if(opts._actionAlreadyHandled) return { ok: true, skipped: true };
+  const ctx = resolveDiceActionContext(effPw);
+  if(!ctx.tracked || ctx.skip) return { ok: true, skipped: true };
+  const force = Boolean(opts.forceAction || ctx.ovr === 'override');
+  if(ctx.overflow && !force){
+    toast(`⚠️ Runden-Aktionsbudget überschritten (${ctx.check.effArt} ${ctx.check.cost.toFixed(1)}, Rest ${ctx.check.usage.remaining.toFixed(1)}) – wähle „⚡ Beschleunigt“, „Ohne Abzug“ oder „Trotzdem würfeln“.`, 4500);
+    renderDice();
+    return { ok: false, blocked: true, ctx };
+  }
+  const spent = hooks.spendInitiativeAction?.(S.charId, ctx.baseArt, {
+    label: ctx.label,
+    accelerated: ctx.accelerated,
+    force
+  });
+  if(D.actionCostOvr === 'override' || D.actionCostOvr === 'accel'){
+    D.actionCostOvr = 'auto';
+  }
+  return { ok: true, spent, ctx };
+}
+
+function renderDiceActionBudgetBarHtml(effPw){
+  const ctx = resolveDiceActionContext(effPw);
+  if(!ctx.tracked || !ctx.check) return '';
+  const ch = ctx.check;
+  const bch = ctx.baseCheck || ch;
+  const ovr = ctx.ovr;
+  if(ctx.overflow && ovr !== 'override'){
+    return `<div class="st-dice-ab is-overflow flex-col !items-stretch gap-1.5 py-2 px-2.5">
+      <div class="flex flex-wrap items-center gap-1.5 font-bold">
+        ${icon('alertTriangle', 'w-3.5 h-3.5')}
+        <span>Aktionsbudget voll (R${ch.round} · ${ch.usage.remaining.toFixed(1)} frei, braucht ${esc(ch.effArt)} ${ch.cost.toFixed(1)})</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        ${bch.canAccelerate ? `<button type="button" data-action="dice-set-action-ovr" data-val="accel" class="btn py-0.5 px-2 text-[10px] ${bch.accelFits ? 'btn-ok' : ''}" style="${bch.accelFits ? '' : 'border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)'}">${icon('bolt', 'w-3 h-3')}<span>Beschleunigt (${esc(bch.baseArt)} → ${esc(bch.accelArt)})</span></button>` : ''}
+        <button type="button" data-action="dice-set-action-ovr" data-val="none" class="btn py-0.5 px-2 text-[10px]">Ohne Abzug</button>
+        <button type="button" data-action="dice-roll-override-action" class="btn py-0.5 px-2 text-[10px] font-bold ml-auto" style="border-color:var(--st-warn-b);background:var(--st-warn);color:#0f172a">${icon('bolt', 'w-3 h-3')}<span>Override würfeln</span></button>
+      </div>
+    </div>`;
+  }
+  const barCls = ctx.skip ? 'is-skip' : (ovr === 'override' ? 'is-overflow' : (ctx.accelerated ? 'is-accel' : 'is-ok'));
+  const icoName = ctx.skip ? 'clock' : (ctx.accelerated ? 'bolt' : 'clock');
+  const statusTxt = ctx.skip
+    ? `Ohne Aktionsabzug (Rest ${ch.usage.remaining.toFixed(1)}/1.0)`
+    : `${ctx.accelerated ? 'Beschleunigt: ' : ''}${esc(ch.effArt)} (${ch.cost.toFixed(1)}) · Rest ${Math.max(0, ch.usage.remaining - ch.cost).toFixed(1)}/1.0`;
+  return `<div class="st-dice-ab ${barCls}">
+    <span class="font-bold min-w-0 truncate inline-flex items-center gap-1" data-tip="Wird beim Würfeln automatisch vom Runden-Aktionsbudget in der Initiative abgezogen">${icon(icoName, 'w-3 h-3')}<span class="truncate">${statusTxt}</span></span>
+    <div class="st-seg-mini">
+      <button type="button" data-action="dice-set-action-ovr" data-val="auto" class="st-seg-mini-btn${ovr==='auto'?' is-active':''}">Auto</button>
+      ${bch.canAccelerate ? `<button type="button" data-action="dice-set-action-ovr" data-val="accel" data-tip="Beschleunigt einsetzen (${esc(bch.baseArt)} → ${esc(bch.accelArt)})" class="st-seg-mini-btn is-accel${ovr==='accel'?' is-active':''}">${icon('bolt', 'w-2.5 h-2.5')}<span>Beschl.</span></button>` : ''}
+      <button type="button" data-action="dice-set-action-ovr" data-val="none" data-tip="Diesen Wurf ohne Abzug im Rundentracker ausführen" class="st-seg-mini-btn is-off${ovr==='none'?' is-active':''}">Aus</button>
+    </div>
+  </div>`;
+}
+
 export function renderDice(){
-  const mount=$('diceMount'), p=mount, bd=$('diceBackdrop'), xl=window.innerWidth>=1280;
+  const mount=$('diceMount'), p=mount, bd=$('diceBackdrop');
   if(!mount||!bd) return;
   const snap = mount.childElementCount>0 ? captureScrollState(mount) : null;
   applyWinFrame('dice', mount, bd, WIN_DEFAULTS.dice.dockClass); if(!D.open){mount.innerHTML='';return;}
@@ -1575,25 +1681,26 @@ export function renderDice(){
     const sr=(CLOUD.secretRolls||[]).find(x=>x&&x.id===UI.lastSecretRollId);
     if(sr){
       secretBannerHtml=!sr.revealed
-        ?`<div class="subcard p-2 border-2 border-amber-400 bg-gradient-to-r from-amber-500/20 via-purple-500/20 to-amber-500/20 flex flex-wrap items-center justify-between gap-2 shadow">
-          <span class="text-xs font-black text-amber-200">🕵️ Geheimwurf (${esc(sr.originalTs||sr.ts||'')})</span>
-          <button type="button" data-action="reveal-secret-roll" data-id="${esc(sr.id)}" class="btn py-1 px-2.5 text-xs font-black bg-amber-500 text-slate-950 border-amber-300 hover:brightness-110">👁️ Im Live-Feed enthüllen</button>
+        ?`<div class="subcard st-admin-callout p-2 flex flex-wrap items-center justify-between gap-2" data-tip="Nur für den Admin sichtbar – wird nicht im Live-Feed geteilt">
+          <span class="text-xs font-bold inline-flex flex-wrap items-center gap-1.5" style="color:var(--st-warn)"><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]">${icon('crown','w-2.5 h-2.5')}<span>Admin</span></span>${icon('eyeOff','w-3.5 h-3.5')}<span>Geheimwurf (${esc(sr.originalTs||sr.ts||'')})</span></span>
+          <button type="button" data-action="reveal-secret-roll" data-id="${esc(sr.id)}" data-tip="Diesen Geheimwurf jetzt für alle im Live-Feed sichtbar machen" class="btn py-1 px-2.5 text-xs font-bold" style="border-color:var(--st-warn-b);background:var(--st-warn);color:#0f172a">${icon('eye','w-3.5 h-3.5')}<span>Im Live-Feed enthüllen</span></button>
         </div>`
-        :`<div class="subcard py-1.5 px-2.5 border border-emerald-500/60 bg-emerald-500/15 text-emerald-300 text-xs font-extrabold">✓ Geheimwurf enthüllt (${esc(sr.revealedAt||'')})</div>`;
+        :`<div class="subcard py-1.5 px-2.5 border text-xs font-bold flex items-center gap-1.5" style="border-color:var(--st-ok-b);background:var(--st-ok-s);color:var(--st-ok)">${icon('check','w-3.5 h-3.5')}<span>Geheimwurf enthüllt (${esc(sr.revealedAt||'')})</span></div>`;
     }
   }
   const secretListArr=CLOUD.isAdmin?(CLOUD.secretRolls||[]):[];
-  const secretListHtml=secretListArr.length?`<div class="subcard py-2 px-2.5 border border-purple-400/40 bg-purple-500/5 space-y-2">
+  const secretListHtml=secretListArr.length?`<div class="subcard st-admin-callout py-2 px-2.5 space-y-2" data-tip="Nur für den Admin sichtbar – wird nicht im Live-Feed geteilt">
     <div class="flex items-center justify-between gap-2">
-      <button type="button" data-action="toggle-secret-list" class="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer">
-        <span class="text-xs font-black text-amber-300 w-3.5 shrink-0">${UI.secretRollsCollapsed?'▸':'▾'}</span>
-        <span class="text-xs font-extrabold text-amber-200 truncate">🕵️ Geheimwürfe (${secretListArr.length})</span>
+      <button type="button" data-action="toggle-secret-list" class="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer" data-tip="Geheimwurf-Protokoll ein- oder ausklappen (Nur Admin)">
+        ${icon(UI.secretRollsCollapsed?'chevronRight':'chevronDown','w-3.5 h-3.5')}
+        <span class="st-badge-admin !py-0 !px-1.5 !text-[9px] shrink-0">${icon('crown','w-2.5 h-2.5')}<span>Admin</span></span>
+        <span class="text-xs font-bold truncate inline-flex items-center gap-1.5" style="color:var(--st-warn)">${icon('eyeOff','w-3.5 h-3.5')}<span>Geheimwürfe (${secretListArr.length})</span></span>
       </button>
-      <button type="button" data-action="clear-secret-rolls" class="text-[10px] font-bold t-mut hover:text-rose-400 cursor-pointer shrink-0">Leeren</button>
+      <button type="button" data-action="clear-secret-rolls" data-tip="Alle gespeicherten Geheimwürfe löschen" class="text-[10px] font-semibold t-mut hover:text-[var(--st-danger)] cursor-pointer shrink-0">Leeren</button>
     </div>
-    ${!UI.secretRollsCollapsed?`<div data-scroll-key="diceSecretLog" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">${secretListArr.map(r=>`<div class="p-1.5 px-2 rounded-lg space-y-0.5 border ${r.revealed?'border-emerald-500/40 bg-emerald-500/10':'border-amber-400/40 bg-black/25'} min-w-0">
-      <div class="flex items-center justify-between gap-2 min-w-0"><span class="text-[11px] font-extrabold truncate text-acc">${esc(r.label||'Freie Probe')}</span><span class="text-[10px] t-mut tabular shrink-0">${esc(r.originalTs||r.ts||'')}</span></div>
-      <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0"><span class="text-[11px] font-bold tabular break-words min-w-0">${esc(formatSecretRollSummary(r))}</span>${!r.revealed?`<button type="button" data-action="reveal-secret-roll" data-id="${esc(r.id)}" class="btn py-0.5 px-2 text-[10px] font-black bg-amber-500 text-slate-950 border-amber-300 shrink-0">👁️ Enthüllen</button>`:`<span class="text-[10px] font-extrabold text-emerald-300 tabular shrink-0">✓ Enthüllt</span>`}</div>
+    ${!UI.secretRollsCollapsed?`<div data-scroll-key="diceSecretLog" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">${secretListArr.map(r=>`<div class="p-1.5 px-2 rounded-md space-y-0.5 border min-w-0" style="${r.revealed?'border-color:var(--st-ok-b);background:var(--st-ok-s)':'border-color:var(--st-warn-b);background:var(--st-subtle)'}">
+      <div class="flex items-center justify-between gap-2 min-w-0"><span class="text-[11px] font-bold truncate text-acc">${esc(r.label||'Freie Probe')}</span><span class="text-[10px] t-mut tabular shrink-0">${esc(r.originalTs||r.ts||'')}</span></div>
+      <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0"><span class="text-[11px] font-semibold tabular break-words min-w-0">${esc(formatSecretRollSummary(r))}</span>${!r.revealed?`<button type="button" data-action="reveal-secret-roll" data-id="${esc(r.id)}" data-tip="Im Live-Feed für alle Spieler enthüllen" class="btn py-0.5 px-2 text-[10px] font-bold shrink-0" style="border-color:var(--st-warn-b);background:var(--st-warn);color:#0f172a">${icon('eye','w-3 h-3')}<span>Enthüllen</span></button>`:`<span class="st-chip is-ok !py-0 !px-1.5 !text-[10px] shrink-0">${icon('check','w-2.5 h-2.5')}<span>Enthüllt</span></span>`}</div>
     </div>`).join('')}</div>`:''}
   </div>`:'';
 
@@ -1607,7 +1714,7 @@ export function renderDice(){
     const enemyOpps=opps.filter(o=>o.isEnemy);
     const charOpps=opps.filter(o=>!o.isEnemy);
     const fmtOppOpt=o=>{
-      const pfx=o.isEnemy?(isGmHere?(o.diceVisible?'👹 👁️ ':'👹 🙈 '):'👹 '):'';
+      const pfx=o.isEnemy?(isGmHere?(o.diceVisible?'[NSC · sichtbar] ':'[NSC · verborgen] '):'[NSC] '):'';
       const sfx=o.isSelf?' (Aktiv)':(o.isEnemy&&isGmHere&&!o.diceVisible?' (SL)':'');
       return `<option value="${esc(o.id)}" ${D.oppCharId===o.id?'selected':''}>${pfx}${esc(o.name)}${sfx}</option>`;
     };
@@ -1911,7 +2018,7 @@ export function renderDice(){
         <div class="flex items-center gap-2">
           <label class="text-[11px] font-bold text-amber-200 shrink-0">Schwierigkeit (Overwrite):</label>
           <input data-dice="oppManualDiff" data-tip="Mausrad drehen für ±1" type="text" inputmode="numeric" value="${curManDiff}" class="inp w-24 text-center text-base font-black tabular py-1 border-amber-400/60"/>
-          <span class="text-[10px] t-mut leading-snug">Unabhängig von Gegner-Werten – Ziel bleibt für Schaden &amp; Rüstung aktiv.</span>
+          <span class="text-[10px] t-mut leading-snug">Unabhängig von Ziel-Werten – Ziel bleibt für Schaden &amp; Rüstung aktiv.</span>
         </div>
         <div class="grid grid-cols-7 gap-0.5">${DIFF_PRESETS.map(v=>`<button type="button" data-action="dice-set-opp-manual-diff" data-val="${v}" class="btn py-0.5 px-0 text-[10px] tabular ${curManDiff===v?'btn-pri font-black':'opacity-80 hover:opacity-100'}">${v}</button>`).join('')}</div>
       </div>`;
@@ -1922,7 +2029,7 @@ export function renderDice(){
         {k:'parry',l:'🛡️ Par.',tip:'Parieren (PR + Waffe + Fertigkeit)'},
         {k:'block',l:'🧱 Block.',tip:'Blocken (ST + Waffe/Schild + Fertigkeit)'}
       ];
-      if(showAtkPreset) presetBtns.push({k:'attack',l:'⚔️ Angr.',tip:'Waffenangriff des Gegners'});
+      if(showAtkPreset) presetBtns.push({k:'attack',l:'⚔️ Angr.',tip:'Waffenangriff des Ziels'});
       if(hideOpp){
         detailHtml=`<div class="grid ${presetBtns.length===4?'grid-cols-2 sm:grid-cols-4':'grid-cols-3'} gap-1">${presetBtns.map(pb=>`<button type="button" data-action="dice-opp-preset" data-preset="${pb.k}" data-tip="${esc(pb.tip)}" class="btn py-1 px-1 text-[11px] font-extrabold ${opp.oppPreset===pb.k?'btn-pri':''}">${pb.l}</button>`).join('')}</div>`;
       }else{
@@ -1958,8 +2065,8 @@ export function renderDice(){
         }
         detailHtml=`<div class="grid ${presetBtns.length===4?'grid-cols-2 sm:grid-cols-4':'grid-cols-3'} gap-1">${presetBtns.map(pb=>`<button type="button" data-action="dice-opp-preset" data-preset="${pb.k}" data-tip="${esc(pb.tip)}" class="btn py-1 px-1 text-[11px] font-extrabold ${opp.oppPreset===pb.k?'btn-pri':''}">${pb.l}</button>`).join('')}</div>
         <div class="grid grid-cols-1 ${needsWeapon?'sm:grid-cols-2':''} gap-1.5">
-          ${needsWeapon?`<select data-dice-opp="weaponId" aria-label="Waffe oder Schild des Gegners" class="inp w-full text-xs font-bold py-1">${oppItemOptsHtml}</select>`:''}
-          <select data-dice-opp="skillId" aria-label="Fertigkeit des Gegners" class="inp w-full text-xs font-bold py-1"><option value="__none__" ${curSkVal==='__none__'?'selected':''}>${opp.attrKey} ${opp.attrVal} (Ohne Fert.)</option>${oppSkills.map(sk=>{const b=getSkBonus(sk);return `<option value="${esc(sk.id)}" ${curSkVal===sk.id?'selected':''}>🎯 ${esc(sk.name)} (${fmtSign(b)})</option>`;}).join('')}</select>
+          ${needsWeapon?`<select data-dice-opp="weaponId" aria-label="Waffe oder Schild des Ziels" class="inp w-full text-xs font-bold py-1">${oppItemOptsHtml}</select>`:''}
+          <select data-dice-opp="skillId" aria-label="Fertigkeit des Ziels" class="inp w-full text-xs font-bold py-1"><option value="__none__" ${curSkVal==='__none__'?'selected':''}>${opp.attrKey} ${opp.attrVal} (Ohne Fert.)</option>${oppSkills.map(sk=>{const b=getSkBonus(sk);return `<option value="${esc(sk.id)}" ${curSkVal===sk.id?'selected':''}>🎯 ${esc(sk.name)} (${fmtSign(b)})</option>`;}).join('')}</select>
         </div>`;
       }
     }else if(opp.oppKind==='attr'){
@@ -1967,7 +2074,7 @@ export function renderDice(){
     }else{
       if(oppSkills.length){
         const curSkId=opp.sk?.id||oppSkills[0].id;
-        detailHtml=`<select data-dice-opp="skillId" aria-label="Fertigkeit des Gegners" class="inp w-full text-xs font-bold py-1">${oppSkills.map(sk=>{const av=getAttrTot(sk.linkedAttr||'PR',oppM,oppSheet),b=getSkBonus(sk);return `<option value="${esc(sk.id)}" ${curSkId===sk.id?'selected':''}>${esc(sk.name)} • ${sk.linkedAttr||'PR'} ${av} ${fmtSign(b)} = ${av+b}</option>`;}).join('')}</select>`;
+        detailHtml=`<select data-dice-opp="skillId" aria-label="Fertigkeit des Ziels" class="inp w-full text-xs font-bold py-1">${oppSkills.map(sk=>{const av=getAttrTot(sk.linkedAttr||'PR',oppM,oppSheet),b=getSkBonus(sk);return `<option value="${esc(sk.id)}" ${curSkId===sk.id?'selected':''}>${esc(sk.name)} • ${sk.linkedAttr||'PR'} ${av} ${fmtSign(b)} = ${av+b}</option>`;}).join('')}</select>`;
       }else{
         detailHtml=`<div class="text-[11px] t-mut">Dieser Charakter hat keine Fertigkeiten eingetragen.</div>`;
       }
@@ -2000,14 +2107,14 @@ export function renderDice(){
     const diffResetBtn=wKey==='d'?`<button type="button" id="btnResetDiceDiff" data-action="reset-dice-diff" data-tip="Schwierigkeit auf 40 zurücksetzen" class="btn py-0 px-1.5 h-5 text-[10px] font-extrabold tabular ${isDiffChanged?'!border-amber-400 !bg-amber-500/25 text-amber-300':'opacity-65 hover:opacity-100'}">↺40</button>`:'';
     const diffPresetBar=(wKey==='d'&&mode!=='character')?`<div class="grid grid-cols-7 gap-0.5 pt-0.5" data-diff-presets="1">${DIFF_PRESETS.map(v=>{const active=D.dMode==='direct'&&toInt(D.dDirect)===v;return `<button type="button" data-action="dice-set-diff" data-val="${v}" class="btn py-0.5 px-0 text-[10px] tabular ${active?'btn-pri font-black':'opacity-80 hover:opacity-100'}">${v}</button>`;}).join('')}</div>`:'';
     const modeBtns=wKey==='d'
-      ?`<div class="inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px] shrink-0"><button type="button" data-action="${mAct}" data-mode="direct" class="px-1.5 py-0.5 rounded font-bold ${mode==='direct'?'bg-acc-soft text-acc':'t-mut'}">Direkt</button><button type="button" data-action="${mAct}" data-mode="breakdown" class="px-1.5 py-0.5 rounded font-bold ${mode==='breakdown'?'bg-acc-soft text-acc':'t-mut'}">Split</button><button type="button" data-action="${mAct}" data-mode="character" data-tip="Gegen Charakterbogen oder Gegner würfeln" class="px-1.5 py-0.5 rounded font-bold ${mode==='character'?'bg-indigo-500/35 text-indigo-200':'t-mut'}">⚔️ Ziel</button></div>`
+      ?`<div class="inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px] shrink-0"><button type="button" data-action="${mAct}" data-mode="direct" class="px-1.5 py-0.5 rounded font-bold ${mode==='direct'?'bg-acc-soft text-acc':'t-mut'}">Direkt</button><button type="button" data-action="${mAct}" data-mode="breakdown" class="px-1.5 py-0.5 rounded font-bold ${mode==='breakdown'?'bg-acc-soft text-acc':'t-mut'}">Split</button><button type="button" data-action="${mAct}" data-mode="character" data-tip="Gegen Charakterbogen oder NSC würfeln" class="px-1.5 py-0.5 rounded font-bold ${mode==='character'?'bg-indigo-500/35 text-indigo-200':'t-mut'}">⚔️ Ziel</button></div>`
       :`<div class="inline-flex rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px] shrink-0"><button type="button" data-action="${mAct}" data-mode="direct" class="px-1.5 py-0.5 rounded font-bold ${mode==='direct'?'bg-acc-soft text-acc':'t-mut'}">Direkt</button><button type="button" data-action="${mAct}" data-mode="breakdown" class="px-1.5 py-0.5 rounded font-bold ${mode==='breakdown'?'bg-acc-soft text-acc':'t-mut'}">Aufgeschl.</button></div>`;
     const bodyContent=(wKey==='d'&&mode==='character')
       ?renderOppTopCompact()
       :(mode==='direct'
         ?`<input data-dice="${dirF}" data-tip="Mausrad drehen für ±1" type="text" inputmode="numeric" value="${D[dirF]}" class="inp w-full text-lg font-black tabular py-1"/>`
         :`<div class="grid grid-cols-2 gap-1.5"><div><label class="block text-[9px] font-bold t-mut uppercase">${aL}</label><input data-dice="${aF}" data-tip="Mausrad drehen für ±1" type="text" inputmode="numeric" value="${D[aF]}" class="inp w-full font-bold tabular py-1"/></div><div><label class="block text-[9px] font-bold t-mut uppercase">${sL}</label><select data-dice-sel="${sF}" class="inp w-full font-bold py-1">${skOpts(D[sF])}</select></div></div>${D[sF]==='custom'?`<input data-dice="${cF}" type="text" inputmode="numeric" value="${D[cF]}" class="inp w-full text-xs font-bold py-1"/>`:''}<div id="${mId}" class="text-[11px] font-extrabold ${mCol} text-right tabular">${D[aF]} + ${sVal} = ${toInt(D[aF])+sVal}</div>`);
-    return `<div class="subcard p-2.5 space-y-1.5 min-w-0 ${wKey==='d'&&mode==='character'?'border-indigo-400/55 bg-indigo-500/5':''}"><div class="flex items-center justify-between gap-1 min-w-0"><div class="flex items-center gap-1 min-w-0"><span class="text-[11px] font-extrabold uppercase tracking-wider truncate">${ttl}</span>${diffResetBtn}</div>${modeBtns}</div>${bodyContent}${diffPresetBar}</div>`;
+    return `<div class="subcard p-2.5 space-y-1.5 min-w-0 ${wKey==='d'&&mode==='character'?'border-indigo-400/55 bg-indigo-500/5':''}"><div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0"><div class="flex items-center gap-1 min-w-0"><span class="text-[11px] font-extrabold uppercase tracking-wider truncate">${ttl}</span>${diffResetBtn}</div>${modeBtns}</div>${bodyContent}${diffPresetBar}</div>`;
   };
 
   const renderContextCard=()=>{
@@ -2100,11 +2207,7 @@ export function renderDice(){
         }
         const stToks=parseStatusTokens(it.effects);
         const costSum=formatPwUseCosts(it);
-        const isKraftPw=Array.isArray(it.actionSubs)&&it.actionSubs.includes('Kraftaktion');
         const hasFx=Boolean(it.fxDurOn||toInt(it.fxDmg,0)>0);
-        if(isKraftPw){
-          pills.push(`<span class="px-1.5 py-0.5 rounded border border-sky-400/50 bg-sky-500/15 text-sky-200 text-[10px] font-black" data-tip="Kraftaktion: wechselt den Charakter am Phasenende automatisch in die Ebbephase">🌊 Kraftaktion</span>`);
-        }
         const hasAutoWork=Boolean(costSum)||stToks.length>0||hasFx;
         const autoOn=D.autoSpendPwCost!==false;
         const spendToggleBtn=hasAutoWork
@@ -2288,13 +2391,11 @@ export function renderDice(){
         const hasMas=isWeaponMassiv(aw);
         const isRng=aw.wType==='ranged';
         const isEq=aw.equipped!==false;
-        const wFlutOn=aw.flutToEbbe!==false;
         quickEditHtml=`<div class="p-2.5 rounded-lg border bdr-acc bg-black/25 space-y-2 text-xs min-w-0">
           <div class="flex flex-wrap items-center justify-between gap-1.5 border-b border-white/10 pb-1.5">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="text-[10px] font-black text-acc uppercase tracking-wider">⚙️ Waffe anpassen</span>
               <button type="button" data-action="toggle-wp-eq" data-id="${esc(aw.id)}" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${isEq?'btn-ok':'opacity-70'}">${isEq?'✓ Angelegt':'○ Abgelegt'}</button>
-              <button type="button" data-action="toggle-wp-flut-ebbe" data-id="${esc(aw.id)}" aria-pressed="${wFlutOn?'true':'false'}" data-tip="${wFlutOn?'Standardmäßig aktiv: Trefferwurf bringt beim Phasenwechsel von Flut → Ebbe':'Deaktiviert: Trefferwurf löst keinen automatischen Flut → Ebbe Wechsel aus'}" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${wFlutOn?'border-sky-400/55 bg-sky-500/15 text-sky-200':'opacity-65'}">${wFlutOn?'☑':'☐'} 🌊 Flut → Ebbe</button>
             </div>
             <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/30 border bdr-line text-[10px]">
               <button type="button" data-action="dice-wp-set-pool" data-id="${esc(aw.id)}" data-pool="lp" class="px-1.5 py-0.5 rounded font-black ${wPool==='lp'?'bg-rose-500/35 text-rose-200':'t-mut'}">❤️ LP</button>
@@ -2356,14 +2457,12 @@ export function renderDice(){
       }else if(ash&&D.wpEditOpen){
         const shPool=normDmgPool(ash.dmgPool);
         const isEq=ash.equipped!==false;
-        const shFlutOn=ash.flutToEbbe!==false;
         const bm=evalEqStatVal(ash.blockMod,null,S,{clampMin:-10,clampMax:10}).val;
         quickEditHtml=`<div class="p-2.5 rounded-lg border border-cyan-400/50 bg-black/25 space-y-2 text-xs min-w-0">
           <div class="flex flex-wrap items-center justify-between gap-1.5 border-b border-white/10 pb-1.5">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="text-[10px] font-black text-cyan-300 uppercase tracking-wider">⚙️ Schild anpassen</span>
               <button type="button" data-action="toggle-ar-eq" data-id="${esc(ash.id)}" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${isEq?'btn-ok':'opacity-70'}">${isEq?'✓ Angelegt':'○ Abgelegt'}</button>
-              <button type="button" data-action="toggle-ar-flut-ebbe" data-id="${esc(ash.id)}" aria-pressed="${shFlutOn?'true':'false'}" data-tip="${shFlutOn?'Standardmäßig aktiv: Schildangriff (Trefferwurf) bringt beim Phasenwechsel von Flut → Ebbe':'Deaktiviert: Schildangriff löst keinen automatischen Flut → Ebbe Wechsel aus'}" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${shFlutOn?'border-sky-400/55 bg-sky-500/15 text-sky-200':'opacity-65'}">${shFlutOn?'☑':'☐'} 🌊 Flut → Ebbe</button>
             </div>
             <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/30 border bdr-line text-[10px]">
               <button type="button" data-action="set-ar-dmgpool" data-id="${esc(ash.id)}" data-pool="lp" class="px-1.5 py-0.5 rounded font-black ${shPool==='lp'?'bg-rose-500/35 text-rose-200':'t-mut'}">❤️ LP</button>
@@ -2446,15 +2545,6 @@ export function renderDice(){
         }
       }
 
-      const pwAlreadyKraft=Boolean(activePw&&Array.isArray(activePw.item?.actionSubs)&&activePw.item.actionSubs.includes('Kraftaktion'));
-      const wpFlutOn=D.weaponFlutToEbbe!==false;
-      const weaponFlutStripHtml=(isHitMode&&activeItem&&wpApplies&&!pwAlreadyKraft)
-        ?`<div class="px-2 py-1 rounded-lg border ${wpFlutOn?'border-sky-400/45 bg-sky-500/10':'bdr-line bg-black/20'} text-[10px] flex flex-wrap items-center justify-between gap-1.5">
-          <button type="button" data-action="toggle-dice-wp-flut-ebbe" aria-pressed="${wpFlutOn?'true':'false'}" data-tip="${wpFlutOn?'Standardmäßig aktiv: Dieser Waffen-Trefferwurf wechselt den Charakter in der Initiative beim Phasenwechsel automatisch von Flut → Ebbe. Anklicken, um dies für diesen Wurf auszuschalten.':'Für diesen Wurf deaktiviert: Kein automatischer Wechsel von Flut → Ebbe beim Phasenwechsel. Anklicken zum Aktivieren.'}" class="inline-flex items-center gap-1 font-black cursor-pointer hover:brightness-125 ${wpFlutOn?'text-sky-200':'t-mut'}">${wpFlutOn?'☑':'☐'} 🌊 ${wpFlutOn?'Flut → Ebbe am Phasenende':'Kein Flut → Ebbe Wechsel'}</button>
-          <span class="t-mut font-semibold">${wpFlutOn?'Standard bei Waffe':'Für diesen Wurf aus'}</span>
-        </div>`
-        :'';
-
       const handInfo=getHandAllocationInfo(S);
       const handWarnHtml=handInfo.hasConflict?`<div class="px-2 py-1.5 rounded-lg border border-amber-400/55 bg-amber-500/12 text-[10px] space-y-0.5 min-w-0" data-tip="${esc(handInfo.hint)}">
         <div class="font-extrabold text-amber-300">✋ ${esc(handInfo.headline)}</div>
@@ -2470,7 +2560,6 @@ export function renderDice(){
         </div>
         ${blockInfoStripHtml}
         ${dmgTypePreviewHtml}
-        ${weaponFlutStripHtml}
         ${handWarnHtml}
         ${aw?renderDiceMagazineStripHtml(aw):''}
         ${mismatchHtml}
@@ -2510,22 +2599,22 @@ export function renderDice(){
       </div>`;
     }
 
-    const attrStripHtml=`<div class="grid grid-cols-4 sm:grid-cols-8 gap-1 pt-1.5 border-t border-white/10">${ATTRS.map(a=>isNeutral
+    const attrStripHtml=`<div class="grid grid-cols-4 sm:grid-cols-8 gap-1 pt-1.5 border-t bdr-line">${ATTRS.map(a=>isNeutral
       ?`<button type="button" data-action="dice-pick-lobby-attr" data-attr="${a.k}" class="btn py-1 px-0.5 flex-col gap-0 ${D.label===`Freie Probe: ${a.k} (50)`?'btn-pri':''}"><span class="text-[9px] leading-none">${a.k}</span><span class="text-xs font-black tabular leading-tight">50</span></button>`
       :`<button type="button" data-action="dice-pick-attr" data-attr="${a.k}" class="btn py-1 px-0.5 flex-col gap-0 ${D.attrKey===a.k?'btn-pri':''}"><span class="text-[9px] leading-none">${a.k}</span><span class="text-xs font-black tabular leading-tight">${getAttrTot(a.k)}</span></button>`).join('')}</div>`;
 
     return `<div class="subcard p-2.5 space-y-2 min-w-0">
       ${isNeutral
-        ?`<div class="flex items-center justify-between gap-2 text-[11px] font-extrabold text-acc"><span>🏰 Lobby-Modus (Neutral)</span><span class="t-mut font-semibold">${esc(CLOUD.currentUser||'Gast')}</span></div>`
+        ?`<div class="flex items-center justify-between gap-2 text-[11px] font-bold text-acc"><span class="inline-flex items-center gap-1.5">${icon('campaigns','w-3.5 h-3.5')}<span>Lobby-Modus (Neutral)</span></span><span class="t-mut font-medium">${esc(CLOUD.currentUser||'Gast')}</span></div>`
         :`<div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
-          <div class="flex flex-wrap items-center gap-1 min-w-0">${modeBtns.map(m=>`<button type="button" data-action="set-dice-wcat" data-wcat="${m.c}" class="btn py-0.5 px-2 text-[11px] font-extrabold ${curCat===m.c?'btn-pri':'opacity-85 hover:opacity-100'}">${m.l}</button>`).join('')}</div>
-          ${isDmgCapable?`<div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/30 border bdr-line text-[10px] shrink-0" data-tip="Ziel-Pool für Trefferwurf &amp; Effekt-Schaden: LP, mLP, AP oder mAP (manuell überschreibbar)">
-            <button type="button" data-action="set-dice-atkpool" data-pool="lp" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='lp'?'bg-rose-500/35 text-rose-200':'t-mut hover:text-white'}">❤️ LP</button>
-            <button type="button" data-action="set-dice-atkpool" data-pool="mlp" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='mlp'?'bg-indigo-500/40 text-indigo-200':'t-mut hover:text-white'}">🧠 mLP</button>
-            <button type="button" data-action="set-dice-atkpool" data-pool="both" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='both'?'bg-purple-500/40 text-purple-100':'t-mut hover:text-white'}">❤️+🧠</button>
-            <button type="button" data-action="set-dice-atkpool" data-pool="ap" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='ap'?'bg-amber-500/40 text-amber-200':'t-mut hover:text-white'}">⚡ AP</button>
-            <button type="button" data-action="set-dice-atkpool" data-pool="map" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='map'?'bg-sky-500/40 text-sky-200':'t-mut hover:text-white'}">🔷 mAP</button>
-            <button type="button" data-action="set-dice-atkpool" data-pool="ap_map" class="px-1.5 py-0.5 rounded font-black transition-colors ${atkPool==='ap_map'?'bg-cyan-500/40 text-cyan-100':'t-mut hover:text-white'}">⚡+🔷</button>
+          <div class="flex flex-wrap items-center gap-1 min-w-0">${modeBtns.map(m=>`<button type="button" data-action="set-dice-wcat" data-wcat="${m.c}" class="btn py-0.5 px-2 text-[11px] ${curCat===m.c?'btn-pri':''}">${m.l}</button>`).join('')}</div>
+          ${isDmgCapable?`<div class="st-pool-seg" data-tip="Ziel-Pool für Trefferwurf &amp; Effekt-Schaden: LP, mLP, AP oder mAP (manuell überschreibbar)">
+            <button type="button" data-action="set-dice-atkpool" data-pool="lp" class="st-pool-btn is-lp${atkPool==='lp'?' is-active':''}">${icon('heart','w-3 h-3')}<span>LP</span></button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="mlp" class="st-pool-btn is-mlp${atkPool==='mlp'?' is-active':''}">${icon('brain','w-3 h-3')}<span>mLP</span></button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="both" class="st-pool-btn is-both${atkPool==='both'?' is-active':''}">LP+mLP</button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="ap" class="st-pool-btn is-ap${atkPool==='ap'?' is-active':''}">${icon('bolt','w-3 h-3')}<span>AP</span></button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="map" class="st-pool-btn is-map${atkPool==='map'?' is-active':''}">${icon('diamond','w-3 h-3')}<span>mAP</span></button>
+            <button type="button" data-action="set-dice-atkpool" data-pool="ap_map" class="st-pool-btn is-ap_map${atkPool==='ap_map'?' is-active':''}">AP+mAP</button>
           </div>`:''}
         </div>`}
       ${powerRowHtml}
@@ -2536,78 +2625,61 @@ export function renderDice(){
   };
 
   const mob=isMobileLayout();
+  const isDocked=isToolDockedInStudio('dice');
   const activePwForBar=isNeutral?null:getEffectiveDicePower();
   const multiActive=Boolean(D.dMode==='character'&&D.oppMultiMode);
   const multiCnt=multiActive?getSelectedMultiOppIds().length:0;
   const hdrOppSub=multiActive
-    ?` 🌐 Fläche (${multiCnt} ${multiCnt===1?'Ziel':'Ziele'})`
-    :(T.opp?.ready?(T.opp.hideDetails?` ⚔️ vs. 👹 ${esc(T.opp.oppName)}`:` ⚔️ vs. ${esc(T.opp.oppName)} (${esc(T.opp.oppShortLabel)})`):'');
+    ?` · Fläche (${multiCnt} ${multiCnt===1?'Ziel':'Ziele'})`
+    :(T.opp?.ready?(T.opp.hideDetails?` · vs. ${esc(T.opp.oppName)}`:` · vs. ${esc(T.opp.oppName)} (${esc(T.opp.oppShortLabel)})`):'');
   const rollBtnLabel=multiActive
-    ?(secAct?`🕵️ Gegen ${multiCnt} ${multiCnt===1?'Ziel':'Ziele'}!`:`🎲 Gegen ${multiCnt} ${multiCnt===1?'Ziel':'Ziele'} würfeln!`)
-    :`${secAct?'🕵️ ':'🎲 '}${D.cnt===1?(secAct?'Geheim würfeln!':'Würfeln!'):D.cnt+(secAct?'× Geheim!':'× Würfeln!')}`;
+    ?(secAct?`${icon('eyeOff','w-4 h-4')}<span>Gegen ${multiCnt} ${multiCnt===1?'Ziel':'Ziele'}!</span>`:`${icon('dice','w-4 h-4')}<span>Gegen ${multiCnt} ${multiCnt===1?'Ziel':'Ziele'}!</span>`)
+    :`${icon(secAct?'eyeOff':'dice','w-4 h-4')}<span>${D.cnt===1?(secAct?'Geheim würfeln':'Würfeln'):D.cnt+(secAct?'× Geheim':'× Würfeln')}</span>`;
   const adminSecretHdrBtn=CLOUD.isAdmin
-    ?`<button type="button" data-action="toggle-dice-secret" data-tip="${secAct?'Geheimwurf aktiv – geht nicht in den Live-Feed (klicken für Öffentlich)':'Öffentlicher Live-Feed (klicken für geheimen Admin-Wurf)'}" class="btn py-1 px-2 text-xs font-black shrink-0 ${secAct?'bg-amber-500 text-slate-950 border-amber-300 shadow':'opacity-80'}">${secAct?'🕵️ Geheim':'👁️'}</button>`
+    ?`<button type="button" data-action="toggle-dice-secret" aria-label="${secAct?'Geheimwurf deaktivieren':'Geheimwurf aktivieren'}" data-tip="${secAct?'Geheimwurf aktiv (Nur Admin) – geht nicht in den Live-Feed (klicken für Öffentlich)':'Öffentlicher Live-Feed (Nur Admin – klicken für Geheimwurf)'}" class="st-win-btn${secAct?' is-active':''}" style="${secAct?'color:var(--st-warn);background:var(--st-warn-s);border-color:var(--st-warn-b)':''}">${icon(secAct?'eyeOff':'eye','w-3.5 h-3.5')}</button>`
     :'';
   const cCnt=Math.max(1,Math.min(100,toInt(D.customCnt,1))), cSides=Math.max(1,Math.min(1000,toInt(D.customSides,20))), cForm=`${cCnt}W${cSides}`;
 
-  p.innerHTML=`<div class="card p-0 ${mob?'rounded-none border-0':'rounded-2xl'} ${secAct?'ring-2 ring-amber-400/70':''} flex-1 h-full flex flex-col min-h-0 overflow-hidden shadow-2xl relative">
-    <div data-win-drag="dice" class="shrink-0 z-10 flex flex-wrap items-center justify-between gap-1.5 px-3 sm:px-3.5 py-2 border-b bdr-line win-drag-hdr" style="background:var(--surf2)">
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-1.5 min-w-0">
-          <h2 class="text-sm font-black truncate">🎲 Würfelassistent</h2>
-          ${secAct?'<span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-amber-500/25 text-amber-300 border border-amber-400/50 shrink-0">PRIVAT</span>':''}
-        </div>
-        <p class="text-[11px] text-acc font-bold truncate">${esc(D.label)}${hdrOppSub}</p>
-      </div>
-      <div class="flex items-center gap-1 shrink-0">
-        ${adminSecretHdrBtn}
-        <button type="button" data-action="toggle-livedice" aria-label="Live-Würfel umschalten" data-tip="Live-Würfel-Fenster daneben ein-/ausblenden" class="btn py-1 px-2 text-xs ${LD.open?'btn-pri':''}">📡</button>
-        ${renderWinCtrlBtns('dice')}
-        ${xl&&!UI.inLobby?`<button type="button" data-action="toggle-dock" data-tip="${D.docked?'Als Overlay lösen':'Rechts andocken'}" class="hidden xl:inline-flex btn py-1 px-2 text-xs">${D.docked?'🗗':'📌'}</button>`:''}
-        <button type="button" data-action="reset-dice" data-tip="Würfelassistent zurücksetzen" class="btn btn-err py-1 px-2 text-xs">↺</button>
-        <button type="button" data-action="close-dice" aria-label="Schließen" class="btn btn-err ${mob?'w-9 h-9 p-0 text-sm':'py-1 px-2 text-xs'} font-black shrink-0">✕</button>
-      </div>
-    </div>
-
-    <div data-dice-scroll-body="1" class="p-3 space-y-2.5 min-w-0 flex-1 min-h-0 overflow-y-auto overscroll-contain${mob?' safe-pb':''}">
-      ${(!isNeutral&&T.matchedPrep)?`<div class="subcard py-1.5 px-2.5 border border-cyan-400/75 bg-cyan-500/15 flex flex-wrap items-center justify-between gap-2 min-w-0"><span class="text-xs font-black text-cyan-200 min-w-0 break-words">🎯 Vorbereitung aktiv (+${Math.max(0,toInt(T.matchedPrep.prep?.n,2))}V • ${esc(T.matchedPrep.label)})</span><div class="flex items-center gap-1 shrink-0"><button type="button" data-action="dice-toggle-prep-pause" data-tip="Vorbereitung nur für diesen Wurf pausieren (z. B. bei anderer Handlung)" class="btn py-0.5 px-2 text-[10px] border-cyan-400/50 text-cyan-200">⏸️ Pausieren</button><button type="button" data-action="dice-consume-prep" data-id="${esc(T.matchedPrep.prep.id)}" data-tip="Diese Vorbereitung vom Charakterbogen verbrauchen / entfernen" class="btn btn-ok py-0.5 px-2 text-[10px] font-black">✓ Verbrauchen</button></div></div>`:''}
-      ${(!isNeutral&&!T.matchedPrep&&T.pausedPrep)?`<div class="subcard py-1.5 px-2.5 border bdr-line bg-black/25 flex flex-wrap items-center justify-between gap-2 min-w-0"><span class="text-xs font-bold t-mut min-w-0 break-words">🎯 Vorbereitung pausiert (${esc(T.pausedPrep.label)})</span><button type="button" data-action="dice-toggle-prep-pause" class="btn py-0.5 px-2 text-[10px] border-cyan-400/60 bg-cyan-500/15 text-cyan-200 font-extrabold shrink-0">▶ Aktivieren (+${Math.max(0,toInt(T.pausedPrep.prep?.n,2))}V)</button></div>`:''}
-      ${(!isNeutral&&S.inspirationActive)?`<div class="subcard py-1.5 px-2.5 border border-amber-400 bg-amber-500/15 flex items-center justify-between gap-2"><span class="text-xs font-black text-amber-300">✨ Inspiration aktiv (+1 Vorteil für diesen Wurf)</span><button type="button" data-action="cancel-inspiration" class="btn py-0.5 px-2 text-[10px] border-amber-400/60 text-amber-200 shrink-0">↺ Zurück</button></div>`:''}
+  const bodyHtml=`<div data-dice-scroll-body="1" class="p-3 space-y-2.5 min-w-0 flex-1 min-h-0 overflow-y-auto overscroll-contain${mob?' safe-pb':''}">
+      ${(!isNeutral&&T.matchedPrep)?`<div class="subcard py-1.5 px-2.5 border flex flex-wrap items-center justify-between gap-2 min-w-0" style="border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)"><span class="text-xs font-bold min-w-0 break-words inline-flex items-center gap-1.5">${icon('target','w-3.5 h-3.5')}<span>Vorbereitung aktiv (+${Math.max(0,toInt(T.matchedPrep.prep?.n,2))}V • ${esc(T.matchedPrep.label)})</span></span><div class="flex items-center gap-1 shrink-0"><button type="button" data-action="dice-toggle-prep-pause" data-tip="Vorbereitung nur für diesen Wurf pausieren (z. B. bei anderer Handlung)" class="btn py-0.5 px-2 text-[10px]">${icon('pause','w-3 h-3')}<span>Pausieren</span></button><button type="button" data-action="dice-consume-prep" data-id="${esc(T.matchedPrep.prep.id)}" data-tip="Diese Vorbereitung vom Charakterbogen verbrauchen / entfernen" class="btn btn-ok py-0.5 px-2 text-[10px]">${icon('check','w-3 h-3')}<span>Verbrauchen</span></button></div></div>`:''}
+      ${(!isNeutral&&!T.matchedPrep&&T.pausedPrep)?`<div class="subcard py-1.5 px-2.5 st-subtle-box flex flex-wrap items-center justify-between gap-2 min-w-0"><span class="text-xs font-semibold t-mut min-w-0 break-words inline-flex items-center gap-1.5">${icon('target','w-3.5 h-3.5')}<span>Vorbereitung pausiert (${esc(T.pausedPrep.label)})</span></span><button type="button" data-action="dice-toggle-prep-pause" class="btn py-0.5 px-2 text-[10px] shrink-0" style="border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)">${icon('play','w-3 h-3')}<span>Aktivieren (+${Math.max(0,toInt(T.pausedPrep.prep?.n,2))}V)</span></button></div>`:''}
+      ${(!isNeutral&&S.inspirationActive)?`<div class="subcard py-1.5 px-2.5 border flex items-center justify-between gap-2" style="border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)"><span class="text-xs font-bold inline-flex items-center gap-1.5">${icon('sparkles','w-3.5 h-3.5')}<span>Inspiration aktiv (+1 Vorteil für diesen Wurf)</span></span><button type="button" data-action="cancel-inspiration" class="btn py-0.5 px-2 text-[10px] shrink-0">${icon('rotateCcw','w-3 h-3')}<span>Zurück</span></button></div>`:''}
 
       ${renderContextCard()}
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      <div class="st-dice-val-grid grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         ${vbox('Eigener Wert','c-mode',D.cMode,'cDirect','cAttr','cSkill','cCustom','diceCMath','text-acc',cs,'Attribut','Fertigkeit')}
-        ${vbox('Schwierigkeit','d-mode',D.dMode,'dDirect','dAttr','dSkill','dCustom','diceDMath','text-indigo-400',ds,'Gegner-Attr.','Gegner-Fert.')}
+        ${vbox('Schwierigkeit','d-mode',D.dMode,'dDirect','dAttr','dSkill','dCustom','diceDMath','text-indigo-400',ds,'Ziel-Attr.','Ziel-Fert.')}
       </div>
 
       ${renderOppDetailTray()}
 
       <div id="diceAdvDisBox" class="subcard p-2.5 space-y-1.5">${buildAdvDisInnerHtml(T)}</div>
 
-      <div class="subcard p-3 border-2 ${secAct?'border-amber-400/70 bg-amber-500/5':'bdr-acc bg-acc-soft/15'} space-y-2.5">
+      <div class="subcard p-3 border space-y-2.5" style="${secAct?'border-color:var(--st-warn-b);background:var(--st-warn-s)':'border-color:var(--accB);background:color-mix(in srgb,var(--accS) 45%,var(--surf2))'}">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0">
           <div id="diceThBox" class="min-w-0 flex-1">${buildThresholdInnerHtml(T)}</div>
-          <button type="button" data-action="roll-d100" ${multiActive&&!multiCnt?'disabled':''} class="btn ${secAct?'bg-gradient-to-r from-amber-500 to-purple-600 text-white border-amber-300 ring-2 ring-amber-400/50 shadow-lg':'btn-pri'} w-full sm:w-auto sm:min-w-[152px] h-[44px] text-sm font-black px-5 shrink-0">${T.dualWield?.active?(secAct?(D.cnt===1?'🕵️ 2× Beidh. geheim!':`🕵️ ${D.cnt*2}× Beidh. geheim!`):(D.cnt===1?'⚔️ Beidhändig würfeln! (2×)':`⚔️ ${D.cnt*2}× Beidhändig!`)):rollBtnLabel}</button>
+          <button type="button" data-action="roll-d100" ${multiActive&&!multiCnt?'disabled':''} class="btn ${secAct?'':'btn-pri'} w-full sm:w-auto sm:min-w-[144px] h-[42px] text-sm font-bold px-4 shrink-0" style="${secAct?'background:var(--st-warn);color:#0f172a;border-color:transparent':''}">${T.dualWield?.active?`${icon(secAct?'eyeOff':'sword','w-4 h-4')}<span>${secAct?(D.cnt===1?'2× Beidh. geheim':`${D.cnt*2}× Beidh. geheim`):(D.cnt===1?'Beidhändig (2×)':`${D.cnt*2}× Beidhändig`)}</span>`:rollBtnLabel}</button>
         </div>
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 tabular">
+        ${renderDiceActionBudgetBarHtml(activePwForBar)}
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t bdr-line tabular">
           <div class="inline-flex items-center gap-1">
-            <span class="text-[10px] font-extrabold t-mut uppercase mr-0.5">Würfe</span>
+            <span class="text-[10px] font-bold t-mut uppercase mr-0.5">Würfe</span>
             <button type="button" data-action="cnt-step" data-d="-1" ${D.cnt<=1?'disabled':''} class="btn w-6 h-6 p-0">−</button>
-            <select data-dice-sel="cnt" aria-label="Anzahl Würfe" class="inp py-0.5 px-1 text-xs font-extrabold tabular">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}" ${D.cnt===n?'selected':''}>${n}</option>`).join('')}</select>
+            <select data-dice-sel="cnt" aria-label="Anzahl Würfe" class="inp py-0.5 px-1 text-xs font-bold tabular">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}" ${D.cnt===n?'selected':''}>${n}</option>`).join('')}</select>
             <button type="button" data-action="cnt-step" data-d="1" ${D.cnt>=10?'disabled':''} class="btn w-6 h-6 p-0">+</button>
           </div>
           <div class="inline-flex flex-wrap items-center gap-1.5">
             <div ${T.critSrc?.length?`data-tip="${esc('Automatischer Krit-Bonus:\n'+T.critSrc.map(c=>`• ${c.srcName}: +${c.val}`).join('\n'))}"`:''} class="inline-flex items-center gap-1 ${T.autoCrit?'cursor-help':''}">
-              <span class="text-[10px] font-extrabold text-amber-400 uppercase">Krit${T.autoCrit?` (+${T.autoCrit})`:''}</span>
+              <span class="text-[10px] font-bold uppercase" style="color:var(--st-warn)">Krit${T.autoCrit?` (+${T.autoCrit})`:''}</span>
               <button type="button" data-action="crit-step" data-d="-1" ${ci<=0?'disabled':''} class="btn w-6 h-6 p-0">−</button>
-              <select data-dice-sel="crit" aria-label="Kritische Endziffer" class="inp py-0.5 px-1 text-xs font-extrabold tabular text-amber-400">${CRIT_SEQ.map(c=>`<option value="${c}" ${D.crit===c?'selected':''}>${c}</option>`).join('')}</select>
+              <select data-dice-sel="crit" aria-label="Kritische Endziffer" class="inp py-0.5 px-1 text-xs font-bold tabular" style="color:var(--st-warn)">${CRIT_SEQ.map(c=>`<option value="${c}" ${D.crit===c?'selected':''}>${c}</option>`).join('')}</select>
               <button type="button" data-action="crit-step" data-d="1" ${ci>=CRIT_SEQ.length-1?'disabled':''} class="btn w-6 h-6 p-0">+</button>
             </div>
-            ${D.crit!=='1'?`<button type="button" data-action="crit-mode" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 cursor-pointer">${D.critMode==='range'?`1–${D.crit} ↻`:`nur ${D.crit} ↻`}</button>`:''}
+            ${D.crit!=='1'?`<button type="button" data-action="crit-mode" class="text-[10px] font-bold px-1.5 py-0.5 rounded cursor-pointer border" style="background:var(--st-warn-s);border-color:var(--st-warn-b);color:var(--st-warn)">${D.critMode==='range'?`1–${D.crit} ↻`:`nur ${D.crit} ↻`}</button>`:''}
           </div>
         </div>
-        ${(D.wRollCat==='Trefferwurf'||Boolean(activePwForBar?.meta?.dealsEgDmg))?`<button type="button" data-action="combat-open-blocked-3eg" data-tip="Öffnet direkt den Schadensrechner für einen erfolgreich geblockten Treffer (statisch 3 EG, kein kritischer Treffer; Verteidiger bestimmt die Trefferzone)." class="btn w-full py-1 px-2.5 text-[11px] font-extrabold border-amber-400/50 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20">🛡️ Geblockter Treffer (statisch 3 EG, kein Krit)</button>`:''}
+        ${(D.wRollCat==='Trefferwurf'||Boolean(activePwForBar?.meta?.dealsEgDmg))?`<button type="button" data-action="combat-open-blocked-3eg" data-tip="Öffnet direkt den Schadensrechner für einen erfolgreich geblockten Treffer (statisch 3 EG, kein kritischer Treffer; Verteidiger bestimmt die Trefferzone)." class="btn w-full py-1 px-2.5 text-[11px]" style="border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)">${icon('shield','w-3.5 h-3.5')}<span>Geblockter Treffer (statisch 3 EG, kein Krit)</span></button>`:''}
       </div>
 
       ${secretBannerHtml}
@@ -2615,22 +2687,22 @@ export function renderDice(){
       ${renderLeidenschaftFollowUpBox()}
       ${hooks.renderCombatDamageBox?.()||''}
 
-      <div class="space-y-1.5 pt-1 border-t border-white/10">
-        <div class="subcard py-2 px-2.5 space-y-2 border border-sky-400/30 bg-sky-500/5">
+      <div class="space-y-1.5 pt-1 border-t bdr-line">
+        <div class="subcard py-2 px-2.5 space-y-2" style="border-color:var(--st-info-b)">
           <div class="flex items-center justify-between gap-2">
             <button type="button" data-action="toggle-dice-custom" class="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer">
-              <span class="text-xs font-black text-sky-400 w-3.5 shrink-0">${D.customOpen?'▾':'▸'}</span>
-              <span class="text-xs font-extrabold text-sky-300 truncate">🎲 Freie Würfel</span>
+              ${icon(D.customOpen?'chevronDown':'chevronRight','w-3.5 h-3.5')}
+              <span class="text-xs font-bold truncate inline-flex items-center gap-1.5" style="color:var(--st-info)">${icon('dice','w-3.5 h-3.5')}<span>Freie Würfel</span></span>
             </button>
-            <span id="lblCustomFormulaPill" class="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/35 text-sky-300 text-[11px] font-black tabular shrink-0">${esc(cForm)}</span>
+            <span id="lblCustomFormulaPill" class="st-chip is-info tabular shrink-0">${esc(cForm)}</span>
           </div>
           ${D.customOpen?`<div class="space-y-2 pt-1.5 border-t bdr-line">
-            <div class="grid grid-cols-7 gap-1">${[4,6,8,10,12,20,100].map(sd=>`<button type="button" data-action="dice-custom-preset" data-sides="${sd}" class="btn py-1 px-0 text-[11px] tabular ${cSides===sd?'btn-pri font-black':'opacity-85 hover:opacity-100'}">W${sd}</button>`).join('')}</div>
+            <div class="grid grid-cols-7 gap-1">${[4,6,8,10,12,20,100].map(sd=>`<button type="button" data-action="dice-custom-preset" data-sides="${sd}" class="btn py-1 px-0 text-[11px] tabular ${cSides===sd?'btn-pri font-bold':''}">W${sd}</button>`).join('')}</div>
             <div class="grid grid-cols-12 gap-2 items-end tabular">
-              <div class="col-span-5"><label class="block text-[10px] font-bold t-mut mb-0.5">Anzahl</label><input data-dice-custom="cnt" type="text" inputmode="numeric" value="${esc(D.customCnt)}" placeholder="1" class="inp w-full text-center font-black py-1 px-1"/></div>
-              <div class="col-span-7"><label class="block text-[10px] font-bold t-mut mb-0.5">Seitenzahl</label><div class="flex items-center gap-1.5"><span class="text-sm font-black text-sky-400 shrink-0">W</span><input data-dice-custom="sides" type="text" inputmode="numeric" value="${esc(D.customSides)}" placeholder="20" class="inp w-full text-center font-black py-1 px-1"/></div></div>
+              <div class="col-span-5"><label class="block text-[10px] font-semibold t-mut mb-0.5">Anzahl</label><input data-dice-custom="cnt" type="text" inputmode="numeric" value="${esc(D.customCnt)}" placeholder="1" class="inp w-full text-center font-bold py-1 px-1"/></div>
+              <div class="col-span-7"><label class="block text-[10px] font-semibold t-mut mb-0.5">Seitenzahl</label><div class="flex items-center gap-1.5"><span class="text-sm font-bold shrink-0" style="color:var(--st-info)">W</span><input data-dice-custom="sides" type="text" inputmode="numeric" value="${esc(D.customSides)}" placeholder="20" class="inp w-full text-center font-bold py-1 px-1"/></div></div>
             </div>
-            <button type="button" id="btnRollCustomDice" data-action="roll-custom-dice" class="btn w-full py-1.5 px-3 text-xs font-black ${secAct?'border-amber-400 bg-amber-500/20 text-amber-200':'border-sky-400/60 bg-sky-500/20 text-sky-200'}">${secAct?'🕵️ 🎲 ':'🎲 '}${esc(cForm)}${secAct?' geheim würfeln':' würfeln'}</button>
+            <button type="button" id="btnRollCustomDice" data-action="roll-custom-dice" class="btn w-full py-1.5 px-3 text-xs font-bold" style="${secAct?'border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)':'border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)'}">${icon(secAct?'eyeOff':'dice','w-3.5 h-3.5')}<span>${esc(cForm)}${secAct?' geheim würfeln':' würfeln'}</span></button>
           </div>`:''}
         </div>
 
@@ -2639,21 +2711,60 @@ export function renderDice(){
         <div class="subcard py-2 px-2.5 space-y-1.5">
           <div class="flex items-center justify-between gap-2">
             <button type="button" data-action="toggle-dice-log" class="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer">
-              <span class="text-xs font-black t-mut w-3.5 shrink-0">${D.logOpen?'▾':'▸'}</span>
-              <span class="text-xs font-extrabold t-mut truncate">📜 Würfel-Log (${diceLogs.length})</span>
+              ${icon(D.logOpen?'chevronDown':'chevronRight','w-3.5 h-3.5')}
+              <span class="text-xs font-bold t-mut truncate inline-flex items-center gap-1.5">${icon('clock','w-3.5 h-3.5')}<span>Würfel-Log (${diceLogs.length})</span></span>
             </button>
-            ${diceLogs.length?`<button type="button" data-action="clear-dice-log" class="text-[10px] font-bold t-mut hover:text-rose-400 cursor-pointer shrink-0">Leeren</button>`:''}
+            ${diceLogs.length?`<button type="button" data-action="clear-dice-log" class="text-[10px] font-semibold t-mut hover:text-[var(--st-danger)] cursor-pointer shrink-0">Leeren</button>`:''}
           </div>
-          ${D.logOpen?(diceLogs.length?`<div data-scroll-key="diceLog" class="space-y-1 max-h-40 overflow-y-auto text-xs pt-1 border-t border-white/10">${diceLogs.map(l=>`<div class="p-1.5 px-2 rounded-lg bg-black/25 border bdr-line space-y-0.5 min-w-0"><div class="flex justify-between gap-2 min-w-0"><span class="truncate"><strong>${esc(l.lbl)}</strong>${l.isCustomDice?`: ${esc(l.sum)}`:` [≤${l.th}]: ${l.sum}`}</span><span class="text-[10px] t-mut tabular shrink-0">${l.t}</span></div>${l.advSrc?`<div class="text-[10px] t-mut break-words">↳ ${esc(l.advSrc)}</div>`:''}</div>`).join('')}</div>`:`<div class="text-[11px] t-mut pt-1 border-t border-white/10">Noch keine Würfe im Verlauf.</div>`):''}
+          ${D.logOpen?(diceLogs.length?`<div data-scroll-key="diceLog" class="space-y-1 max-h-40 overflow-y-auto text-xs pt-1 border-t bdr-line">${diceLogs.map(l=>`<div class="p-1.5 px-2 rounded-md st-subtle-box space-y-0.5 min-w-0"><div class="flex justify-between gap-2 min-w-0"><span class="truncate"><strong>${esc(l.lbl)}</strong>${l.isCustomDice?`: ${esc(l.sum)}`:` [≤${l.th}]: ${l.sum}`}</span><span class="text-[10px] t-mut tabular shrink-0">${l.t}</span></div>${l.advSrc?`<div class="text-[10px] t-mut break-words">↳ ${esc(l.advSrc)}</div>`:''}</div>`).join('')}</div>`:`<div class="text-[11px] t-mut pt-1 border-t bdr-line">Noch keine Würfe im Verlauf.</div>`):''}
         </div>
       </div>
-    </div>${renderWinResizeHandles('dice')}</div>`;
+    </div>`;
+
+  if(isDocked){
+    p.innerHTML=`<div class="flex-1 h-full min-h-0 flex flex-col overflow-hidden">
+      <div data-win-drag="dice" class="st-dock-subhdr win-drag-hdr">
+        <div class="flex items-center gap-1.5 min-w-0 flex-1">
+          <span class="text-xs font-bold text-acc truncate">${esc(D.label)}${hdrOppSub}</span>
+          ${secAct?'<span class="st-chip is-warn !py-0 !px-1.5 !text-[9px] shrink-0">PRIVAT</span>':''}
+        </div>
+        <div class="flex items-center gap-0.5 shrink-0">
+          ${adminSecretHdrBtn}
+          <button type="button" data-action="reset-dice" aria-label="Würfelassistent zurücksetzen" data-tip="Würfelassistent zurücksetzen" class="st-win-btn is-danger">${icon('rotateCcw','w-3.5 h-3.5')}</button>
+        </div>
+      </div>
+      ${bodyHtml}
+    </div>`;
+  }else{
+    p.innerHTML=`<div class="st-float-card ${mob?'rounded-none border-0':''} flex-1 h-full flex flex-col min-h-0 overflow-hidden relative" style="${secAct?'border-color:var(--st-warn-b)':''}">
+      <div data-win-drag="dice" class="st-win-hdr win-drag-hdr">
+        <div class="flex items-center gap-1.5 min-w-0 flex-1">
+          ${icon('dice','w-4 h-4 text-acc')}
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <h2 class="text-xs sm:text-sm font-bold truncate">Würfelassistent</h2>
+              ${secAct?'<span class="st-chip is-warn !py-0 !px-1.5 !text-[9px] shrink-0">PRIVAT</span>':''}
+            </div>
+            <p class="text-[10px] t-mut truncate">${esc(D.label)}${hdrOppSub}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-0.5 shrink-0">
+          ${adminSecretHdrBtn}
+          <button type="button" data-action="reset-dice" aria-label="Würfelassistent zurücksetzen" data-tip="Würfelassistent zurücksetzen" class="st-win-btn is-danger">${icon('rotateCcw','w-3.5 h-3.5')}</button>
+          ${renderWinCtrlBtns('dice')}
+          <button type="button" data-action="close-dice" aria-label="Schließen" class="st-win-btn is-danger">${icon('close','w-4 h-4')}</button>
+        </div>
+      </div>
+      ${bodyHtml}
+      ${renderWinResizeHandles('dice')}
+    </div>`;
+  }
   if(snap) restoreScrollState(mount, snap);
   if(LD.open) renderLiveDice();
 }
 
 export function renderLiveDice(){
-  const mount=$('liveDiceMount'), p=mount, bd=$('liveDiceBackdrop'), xl=window.innerWidth>=1280;
+  const mount=$('liveDiceMount'), p=mount, bd=$('liveDiceBackdrop');
   if(!mount||!bd) return;
   const hadContent=mount.childElementCount>0;
   const snap=hadContent?captureScrollState(mount):null;
@@ -2664,27 +2775,39 @@ export function renderLiveDice(){
   const sameCamp=hadContent&&mount.dataset.lastCampId===activeCampId;
   const activeCampObj=allCamps.find(c=>c.id===activeCampId)||allCamps[0];
   const mob=isMobileLayout();
-  p.innerHTML=`<div class="card p-0 ${mob?'rounded-none border-0':'rounded-2xl'} flex-1 h-full flex flex-col min-h-0 overflow-hidden shadow-2xl relative"><div data-win-drag="livedice" class="shrink-0 z-10 flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b bdr-line win-drag-hdr" style="background:var(--surf2)">
-    <div class="min-w-0 flex-1">
-      <h2 class="text-sm font-extrabold truncate">📡 Live-Würfel der Gruppe</h2>
-      <p class="text-[11px] text-acc font-bold truncate">📁 ${esc(activeCampObj?.name||'Hauptkampagne')}</p>
-    </div>
-    <div class="flex items-center gap-1.5 shrink-0">
-      ${renderWinCtrlBtns('livedice')}${xl&&!UI.inLobby?`<button type="button" data-action="toggle-dock-livedice" class="hidden xl:inline-flex btn py-1 px-2 text-xs">${LD.docked?'🗗 Overlay':'📌 Andocken'}</button>`:''}
-      <button type="button" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen" class="btn ${D.open?'btn-pri':''} py-1 px-2 text-xs font-extrabold whitespace-nowrap">🎲 <span class="hidden sm:inline">Würfelassistent</span><span class="sm:hidden">Würfel</span></button>
-      <button type="button" data-action="close-livedice" aria-label="Schließen" class="btn btn-err ${mob?'w-9 h-9 p-0 text-sm':'py-1 px-2 text-xs'} font-black shrink-0">✕</button>
-    </div>
-  </div>
-  <div data-scroll-key="livediceBody" class="p-3 sm:p-3.5 flex-1 min-h-0 flex flex-col gap-3 ${mob?'overflow-y-auto overscroll-contain safe-pb':'overflow-hidden'}">
-    <div data-scroll-key="livediceCamps" class="flex items-center gap-1.5 overflow-x-auto pb-1 shrink-0">
-      ${visCamps.map(c=>{
-        const isAct=c.id===activeCampId;
-        const cCnt=getCampaignFilteredDiceFeed(c.id).length;
-        return `<button type="button" data-action="select-campaign-tab" data-id="${esc(c.id)}" class="btn shrink-0 py-1 px-2.5 text-xs font-extrabold ${isAct?'btn-pri':'opacity-80 hover:opacity-100'}"><span>📁 ${esc(c.name||'Kampagne')}</span><span class="px-1.5 py-0.2 rounded-full text-[10px] bg-black/25 tabular">${cCnt}</span></button>`;
-      }).join('')}
-    </div>
+  const isDocked=isToolDockedInStudio('livedice');
+  const campStrip=`<div data-scroll-key="livediceCamps" class="st-camp-strip shrink-0">
+    ${visCamps.map(c=>{
+      const isAct=c.id===activeCampId;
+      const cCnt=getCampaignFilteredDiceFeed(c.id).length;
+      return `<button type="button" data-action="select-campaign-tab" data-id="${esc(c.id)}" class="st-camp-pill${isAct?' is-active':''}">${icon('folder','w-3 h-3')}<span class="truncate">${esc(c.name||'Kampagne')}</span><span class="st-camp-pill-cnt">${cCnt}</span></button>`;
+    }).join('')}
+  </div>`;
+  const innerBody=`<div data-scroll-key="livediceBody" class="p-3 flex-1 min-h-0 flex flex-col gap-2.5 ${mob?'overflow-y-auto overscroll-contain safe-pb':'overflow-hidden'}">
+    ${campStrip}
     ${renderLobbyLiveDiceHtml(true)}
-  </div>${renderWinResizeHandles('livedice')}</div>`;
+  </div>`;
+  if(isDocked){
+    p.innerHTML=`<div class="flex-1 h-full min-h-0 flex flex-col overflow-hidden">${innerBody}</div>`;
+  }else{
+    p.innerHTML=`<div class="st-float-card ${mob?'rounded-none border-0':''} flex-1 h-full flex flex-col min-h-0 overflow-hidden relative">
+      <div data-win-drag="livedice" class="st-win-hdr win-drag-hdr">
+        <div class="flex items-center gap-1.5 min-w-0 flex-1">
+          ${icon('liveDice','w-4 h-4 text-acc')}
+          <div class="min-w-0 flex-1">
+            <h2 class="text-xs sm:text-sm font-bold truncate">Live-Würfellog</h2>
+            <p class="text-[10px] t-mut truncate">${esc(activeCampObj?.name||'Hauptkampagne')}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-0.5 shrink-0">
+          ${renderWinCtrlBtns('livedice')}
+          <button type="button" data-action="close-livedice" aria-label="Schließen" class="st-win-btn is-danger">${icon('close','w-4 h-4')}</button>
+        </div>
+      </div>
+      ${innerBody}
+      ${renderWinResizeHandles('livedice')}
+    </div>`;
+  }
   mount.dataset.lastCampId=activeCampId;
   if(snap) restoreScrollState(mount,snap,{preserveY:sameCamp});
 }
@@ -2875,6 +2998,8 @@ export function executeDualWieldBothRolls(opts = {}){
       beginDeploy(effPw.kind, effPw.item.id, { rollIdx: effPw.rollIdx || 0, autoRollAfter: 'single' });
       return;
     }
+    const actCheck = consumeDiceRollAction(effPw, opts);
+    if(!actCheck.ok) return;
     const dep = applyPowerRollDeployment(effPw.kind, effPw.item.id, { spendResources: D.autoSpendPwCost !== false });
     if(!dep.ok){
       toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);
@@ -2884,13 +3009,14 @@ export function executeDualWieldBothRolls(opts = {}){
       D.pwCostAlreadySpent = true;
       D.autoSpendPwCost = false;
     }
-    if(dep.parts?.length || dep.isKraftaktion){
-      const msgParts = [...(dep.parts || [])];
-      if(dep.isKraftaktion) msgParts.push('Kraftaktion → Ebbe am Phasenende');
-      toast(`⚡ „${dep.name}“: ${msgParts.join(' • ')}`);
+    if(dep.parts?.length){
+      toast(`⚡ „${dep.name}“: ${dep.parts.join(' • ')}`);
       hooks.renderHeader?.();
       hooks.renderMain?.();
     }
+  }else if(!opts._fromExecuteDiceRoll){
+    const actCheck = consumeDiceRollAction(null, opts);
+    if(!actCheck.ok) return;
   }
 
   const baseOpp = D.dMode === 'character' ? resolveOpponentComparison('Trefferwurf') : null;
@@ -2928,7 +3054,7 @@ export function executeDualWieldBothRolls(opts = {}){
   const resMain = rollBatchForHand(handMain);
   const resOff = rollBatchForHand(handOff);
   const rollerIsEnemy = Boolean(isEnemySheet(S));
-  const c1Name = String(S.profile.name || '').trim() || (rollerIsEnemy ? 'Gegner' : 'Unbenannter Held');
+  const c1Name = String(S.profile.name || '').trim() || (rollerIsEnemy ? 'NSC' : 'Unbenannter Held');
 
   const handsSpec = [
     { ...handMain, res: resMain, rollStartIdx: 1 },
@@ -3086,11 +3212,11 @@ export function executeDualWieldBothRolls(opts = {}){
       ? (hideOppInFeed ? `${opp.oppName} (Werte verborgen)` : opp.oppBreak)
       : (D.dMode === 'breakdown' ? `${D.dAttr} ${fmtSign(ds)} = ${ht.dv}` : `${ht.dv}`);
     const advBreak = (rollerIsEnemy || hideOppInFeed)
-      ? (advSrcPartsFeed.length ? `Verrechnet • ${advSrcPartsFeed.join(', ')}` : 'Verrechnet (Gegnerdetails verborgen)')
+      ? (advSrcPartsFeed.length ? `Verrechnet • ${advSrcPartsFeed.join(', ')}` : 'Verrechnet (NSC-Details verborgen)')
       : ((ht.effAdv || ht.effDis || advSrcPartsFeed.length) ? `${ht.effAdv}V/${ht.effDis}N (Netto ${fmtSign(ht.rawNet)} → ${fmtSign(ht.bonus - ht.effTh)})${advSrcPartsFeed.length ? ` • ${advSrcPartsFeed.join(', ')}` : ''}` : '±0');
     const critLbl = (ht.effCrit === '1' ? 'Endziffer 1' : (D.critMode === 'range' ? `Endziffer 1–${ht.effCrit}` : `nur Endziffer ${ht.effCrit}`)) + (ht.autoCrit && !rollerIsEnemy ? ` [inkl. +${ht.autoCrit} Krit-Bonus]` : '');
     const formula = (rollerIsEnemy || hideOppInFeed)
-      ? (isVsOpp ? `${rollerIsEnemy ? c1Name : `${ht.cv} (${h.weaponName})`} vs. ${opp.oppName} (Gegnerwerte verborgen) → Schwelle ${ht.th} (${ht.chance}%)` : `${c1Name} (Gegnerwerte verborgen) → Schwelle ${ht.th} (${ht.chance}%)`)
+      ? (isVsOpp ? `${rollerIsEnemy ? c1Name : `${ht.cv} (${h.weaponName})`} vs. ${opp.oppName} (NSC-Werte verborgen) → Schwelle ${ht.th} (${ht.chance}%)` : `${c1Name} (NSC-Werte verborgen) → Schwelle ${ht.th} (${ht.chance}%)`)
       : (isVsOpp
         ? `${ht.cv} (${h.weaponName}) + 50 − ${ht.dv} (${opp.oppName}) ${ht.bonus >= 0 ? '+ ' + ht.bonus : '− ' + Math.abs(ht.bonus)}${ht.effTh ? ` [inkl. ${fmtSign(ht.effTh)} Effekt]` : ''} = ${ht.th} (${ht.chance}%)`
         : `${ht.cv} (${h.weaponName}) + 50 − ${ht.dv} (Schw.) ${ht.bonus >= 0 ? '+ ' + ht.bonus : '− ' + Math.abs(ht.bonus)}${ht.effTh ? ` [inkl. ${fmtSign(ht.effTh)} Effekt]` : ''} = ${ht.th} (${ht.chance}%)`);
@@ -3117,7 +3243,7 @@ export function executeDualWieldBothRolls(opts = {}){
       net: ht.rawNet,
       bonus: ht.bonus,
       effTh: ht.effTh,
-      cBreak: rollerIsEnemy ? 'Gegnerwert (verborgen)' : h.cBreak,
+      cBreak: rollerIsEnemy ? 'NSC-Wert (verborgen)' : h.cBreak,
       dBreak,
       advBreak,
       critLbl,
@@ -3142,7 +3268,7 @@ export function executeDualWieldBothRolls(opts = {}){
   });
 
   const vsHeaderHtml = isVsOpp
-    ? `<div class="text-[10px] font-bold text-indigo-300 tabular break-words">⚔️ ${esc(c1Name)} vs. ${opp.isEnemy ? '👹 ' : ''}${esc(opp.oppName)}${hideOppLocal ? ' (Gegnerwerte verborgen)' : ` (${esc(opp.oppShortLabel)})`}</div>`
+    ? `<div class="text-[10px] font-bold text-indigo-300 tabular break-words">⚔️ ${esc(c1Name)} vs. ${esc(opp.oppName)}${opp.isEnemy ? ' [NSC]' : ''}${hideOppLocal ? ' (NSC-Werte verborgen)' : ` (${esc(opp.oppShortLabel)})`}</div>`
     : '';
   const summaryPillCls = totalHits > 0 ? 'bg-emerald-600/85 text-white' : (totalBlocked > 0 ? 'bg-amber-600/85 text-white' : 'bg-rose-600/85 text-white');
   const combinedCardHtml = `<div class="subcard p-2.5 border-2 border-amber-400/55 bg-amber-500/5 space-y-2 min-w-0">
@@ -3206,24 +3332,6 @@ export function executeDualWieldBothRolls(opts = {}){
   renderDice();
   if(window.scrollY !== prevWinY) requestAnimationFrame(() => { if(window.scrollY !== prevWinY) window.scrollTo(prevWinX, prevWinY); });
 }
-function maybeMarkWeaponFlutToEbbe({ isLobRoll = false, effPw = null, powerMarkedKraft = false } = {}){
-  if(isLobRoll || !S?.charId || powerMarkedKraft) return false;
-  if(D.wRollCat !== 'Trefferwurf') return false;
-  if(D.weaponFlutToEbbe === false) return false;
-  if(effPw && !effPw.meta?.useWeapon) return false;
-  const effWeaponId = getEffectiveDiceWeaponId();
-  const effShieldId = effWeaponId ? null : getEffectiveDiceShieldId();
-  const wp = effWeaponId ? (S.weapons || []).find(x => x && x.id === effWeaponId) : null;
-  const sh = (!wp && effShieldId) ? (S.armors || []).find(x => x && x.id === effShieldId && isArmorShield(x)) : null;
-  const item = wp || sh;
-  if(!item) return false;
-  const res = hooks.markKraftaktion?.(S.charId);
-  if(res?.inFlut && !res?.alreadyMarked){
-    const itemName = String(item.name || '').trim() || (sh ? 'Schildangriff' : 'Waffen-Trefferwurf');
-    toast(`🌊 ${itemName}: wechselt beim Phasenwechsel von Flut → Ebbe.`);
-  }
-  return Boolean(res?.hit);
-}
 function configureDiceStateForPowerRoll(it, rIdx, { hasTargetChar = false } = {}){
   const pm = getPowerActionRollMeta(it, null, S, rIdx);
   D.powerRollIdx = rIdx;
@@ -3284,6 +3392,8 @@ export function executeAllPowerTests(opts = {}){
     beginDeploy(effPw.kind, effPw.item.id, { rollIdx: effPw.rollIdx || 0, autoRollAfter: 'all' });
     return;
   }
+  const actCheck = consumeDiceRollAction(effPw, opts);
+  if(!actCheck.ok) return;
   const dep = applyPowerRollDeployment(effPw.kind, effPw.item.id, { spendResources: shouldSpend });
   if(!dep.ok){
     toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);
@@ -3293,10 +3403,8 @@ export function executeAllPowerTests(opts = {}){
     D.pwCostAlreadySpent = true;
     D.autoSpendPwCost = false;
   }
-  if(dep.parts?.length || dep.isKraftaktion){
-    const msgParts = [...(dep.parts || [])];
-    if(dep.isKraftaktion) msgParts.push('Kraftaktion → Ebbe am Phasenende');
-    toast(`⚡ „${dep.name}“: ${msgParts.join(' • ')}`);
+  if(dep.parts?.length){
+    toast(`⚡ „${dep.name}“: ${dep.parts.join(' • ')}`);
     hooks.renderHeader?.();
     hooks.renderMain?.();
   }
@@ -3305,7 +3413,7 @@ export function executeAllPowerTests(opts = {}){
   const rollCount = effPw.rollCount;
   const pwName = String(it.name || '').trim() || 'Kraft';
   const rollerIsEnemy = Boolean(!isLobRoll && isEnemySheet(S));
-  const c1Name = String(S.profile?.name || '').trim() || (rollerIsEnemy ? 'Gegner' : 'Unbenannter Held');
+  const c1Name = String(S.profile?.name || '').trim() || (rollerIsEnemy ? 'NSC' : 'Unbenannter Held');
 
   let targetIds = [];
   if(D.dMode === 'character' && D.oppMultiMode && Array.isArray(D.oppCharIds) && D.oppCharIds.length > 0){
@@ -3342,7 +3450,7 @@ export function executeAllPowerTests(opts = {}){
       const hitCnt = tr.tests.filter(t => t.roll.ok).length;
       return `<div class="p-2 rounded-lg border border-white/12 bg-black/20 space-y-1.5">
         <div class="flex items-center justify-between gap-2 text-xs">
-          <span class="font-black truncate">${tr.tid ? (tr.isEnemy ? '👹 ' : '🎭 ') : '🎯 '}${esc(tr.oppName)}</span>
+          <span class="font-black truncate">${tr.tid ? (tr.isEnemy ? '[NSC] ' : '') : '🎯 '}${esc(tr.oppName)}</span>
           <span class="text-[10px] font-black tabular ${hitCnt ? 'text-emerald-300' : 'text-rose-300'}">${hitCnt}/${tr.tests.length} Tests erfolgreich</span>
         </div>
         <div class="space-y-1">${rowsHtml}</div>
@@ -3356,7 +3464,6 @@ export function executeAllPowerTests(opts = {}){
     </div>`;
   };
 
-  let markedWeaponKraft = Boolean(dep.isKraftaktion);
   const wasMultiMode = Boolean(D.dMode === 'character' && D.oppMultiMode);
   const savedMultiConfigs = D.oppMultiConfigs ? { ...D.oppMultiConfigs } : {};
 
@@ -3371,11 +3478,6 @@ export function executeAllPowerTests(opts = {}){
 
     for(let rIdx = 0; rIdx < rollCount; rIdx++){
       const pm = configureDiceStateForPowerRoll(it, rIdx, { hasTargetChar: hasTgt });
-      if(!markedWeaponKraft && pm.useWeapon && pm.rollCat === 'Trefferwurf'){
-        if(maybeMarkWeaponFlutToEbbe({ isLobRoll, effPw: { ...effPw, meta: pm }, powerMarkedKraft: markedWeaponKraft })){
-          markedWeaponKraft = true;
-        }
-      }
       let targetOvr = null;
       if(wasMultiMode && hasTgt){
         const hasCustomDefForIdx = (rIdx === saved.powerRollIdx) || !pm.oppDefMode || pm.oppDefMode === 'none';
@@ -3545,40 +3647,40 @@ export function executeDiceRoll(opts={}){
     return;
   }
   const statusSyncAllowed=Boolean(D.autoSpendPwCost!==false || D.pwCostAlreadySpent);
-  let powerMarkedKraft=false;
   if(effPw){
     if(D.autoSpendPwCost!==false && !D.pwCostAlreadySpent && needsDeployPrompt(effPw.item)){
       beginDeploy(effPw.kind, effPw.item.id, { rollIdx: effPw.rollIdx || 0, autoRollAfter: 'single' });
       return;
     }
+    const actCheck=consumeDiceRollAction(effPw, opts);
+    if(!actCheck.ok) return;
     const dep=applyPowerRollDeployment(effPw.kind,effPw.item.id,{spendResources:D.autoSpendPwCost!==false});
     if(!dep.ok){
       toast(`⚠️ ${dep.msg} (Oder „Auto-Abzug“ im Würfelassistenten ausschalten)`);
       return;
     }
-    if(dep.isKraftaktion) powerMarkedKraft=true;
     if(effPw.rollCount>1 && D.autoSpendPwCost!==false){
       D.pwCostAlreadySpent=true;
       D.autoSpendPwCost=false;
     }
-    if(dep.parts?.length||dep.isKraftaktion){
-      const msgParts=[...(dep.parts||[])];
-      if(dep.isKraftaktion) msgParts.push('Kraftaktion → Ebbe am Phasenende');
-      toast(`⚡ „${dep.name}“: ${msgParts.join(' • ')}`);
+    if(dep.parts?.length){
+      toast(`⚡ „${dep.name}“: ${dep.parts.join(' • ')}`);
       hooks.renderHeader?.();
       hooks.renderMain?.();
     }
+  }else{
+    const actCheck=consumeDiceRollAction(null, opts);
+    if(!actCheck.ok) return;
   }
-  maybeMarkWeaponFlutToEbbe({ isLobRoll, effPw, powerMarkedKraft });
   if(!opts._skipDualWieldDispatch && !isLobRoll && resolveActiveDualWieldContext()){
-    executeDualWieldBothRolls({ ...opts, _fromExecuteDiceRoll: true });
+    executeDualWieldBothRolls({ ...opts, _fromExecuteDiceRoll: true, _actionAlreadyHandled: true });
     return;
   }
   if(isMultiRoll){
     const targetIds=getSelectedMultiOppIds();
     const prevOppId=D.oppCharId;
     const rollerIsEnemy=Boolean(!isLobRoll&&isEnemySheet(S));
-    const c1Name=isLobRoll?(CLOUD.currentUser?CLOUD.currentUser:'Gast'):(String(S.profile.name||'').trim()||(rollerIsEnemy?'Gegner':'Unbenannter Held'));
+    const c1Name=isLobRoll?(CLOUD.currentUser?CLOUD.currentUser:'Gast'):(String(S.profile.name||'').trim()||(rollerIsEnemy?'NSC':'Unbenannter Held'));
     const rollTitle=(D.label||(effPw?String(effPw.item?.name||'Kraft'):'Flächeneffekt')).trim();
     const effWeaponId=(isLobRoll||(effPw&&!effPw.meta.useWeapon))?null:getEffectiveDiceWeaponId();
     const c1WpObj=effWeaponId?(S.weapons||[]).find(x=>x.id===effWeaponId):null;
@@ -3697,7 +3799,7 @@ export function executeDiceRoll(opts={}){
             :'');
         return `<div class="p-2 rounded-lg border ${rowCls} flex flex-wrap items-center justify-between gap-2 text-xs tabular">
           <div class="min-w-0 flex-1">
-            <div class="font-extrabold truncate">${o.isEnemy?'👹 ':'🎭 '}${esc(o.oppName)}${o.defLabel?` <span class="text-[10px] text-indigo-300 font-bold">• ${esc(o.defLabel)}</span>`:''} <span class="text-[10px] t-mut font-bold">(≤${o.T.th})</span></div>
+            <div class="font-extrabold truncate">${esc(o.oppName)}${o.isEnemy?' [NSC]':''}${o.defLabel?` <span class="text-[10px] text-indigo-300 font-bold">• ${esc(o.defLabel)}</span>`:''} <span class="text-[10px] t-mut font-bold">(≤${o.T.th})</span></div>
             <div class="text-[11px] font-black ${resCls}">${resTxt}${o.statusNote?` <span class="text-sky-200 font-bold">• ${esc(o.statusNote)}</span>`:''}</div>
           </div>
           ${focusBtn}
@@ -3770,7 +3872,7 @@ export function executeDiceRoll(opts={}){
   const effWeaponId=(isLobRoll||(effPw&&!effPw.meta.useWeapon))?null:getEffectiveDiceWeaponId();
   const effShieldId=(isLobRoll||(effPw&&!effPw.meta.useWeapon))?null:getEffectiveDiceShieldId();
   const rollerIsEnemy=Boolean(!isLobRoll&&isEnemySheet(S));
-  const c1Name=isLobRoll?(CLOUD.currentUser?CLOUD.currentUser:'Gast'):(String(S.profile.name||'').trim()||(rollerIsEnemy?'Gegner':'Unbenannter Held'));
+  const c1Name=isLobRoll?(CLOUD.currentUser?CLOUD.currentUser:'Gast'):(String(S.profile.name||'').trim()||(rollerIsEnemy?'NSC':'Unbenannter Held'));
   const combatHits=hooks.initCombatFromRoll?.({T,res,attackerName:c1Name})||[];
   const fmtHitZoneSummary=h=>{
     if(!h||!h.zoneName) return '';
@@ -3831,7 +3933,7 @@ export function executeDiceRoll(opts={}){
   }).join('');
   const vsSideRowHtml=isVsOpp
     ?(hideOppLocal
-      ?`<div class="mt-1.5 text-[10px] font-bold text-indigo-300 tabular break-words">⚔️ ${esc(c1Name)} vs. 👹 ${esc(T.opp.oppName)} (Gegnerwerte verborgen)</div>`
+      ?`<div class="mt-1.5 text-[10px] font-bold text-indigo-300 tabular break-words">⚔️ ${esc(c1Name)} vs. ${esc(T.opp.oppName)} [NSC] (NSC-Werte verborgen)</div>`
       :`<div class="mt-1.5 text-[10px] font-bold text-indigo-300 tabular break-words">⚔️ ${esc(c1Name)}: ${T.c1AutoAdv}V/${T.c1AutoDis}N • ${esc(T.opp.oppName)}: ${T.oppAutoAdv}V→N / ${T.oppAutoDis}N→V</div>`)
     :'';
   const advSrcRowHtml=advSrcParts.length?`<div class="mt-2 pt-1.5 border-t border-white/10 flex flex-wrap items-center justify-center gap-1 text-[10px] min-w-0 break-words"><span class="font-extrabold t-mut mr-0.5">Vor./Nacht.:</span>${advSrcChipsHtml}</div>`:'';
@@ -3861,7 +3963,7 @@ export function executeDiceRoll(opts={}){
         return `#${h.rollIdx}: ${h.isBlocked?`🛡️ ${zFull}`:`🎯 ${zFull}${h.lastHzRoll!==null?` (${h.lastHzRoll})`:''}`}`;
       }).join(' • ');
     }
-    const multiSrcBox=(advSrcParts.length||isVsOpp)?`<div class="subcard py-1.5 px-2.5 space-y-1 text-[10px] min-w-0 break-words">${isVsOpp?`<div class="font-bold text-indigo-300 tabular break-words">${hideOppLocal?`⚔️ ${esc(rollTitle)} (Gegnerwerte verborgen)`:`⚔️ ${esc(rollTitle)} • ${esc(c1Name)} (${T.c1AutoAdv}V/${T.c1AutoDis}N) vs. ${esc(T.opp.oppName)} (${T.oppAutoAdv}V→N / ${T.oppAutoDis}N→V)`}</div>`:''}${advSrcParts.length?`<div class="flex flex-wrap items-center gap-1 min-w-0"><span class="font-extrabold t-mut mr-0.5">Vor./Nacht.:</span>${advSrcChipsHtml}</div>`:''}</div>`:'';
+    const multiSrcBox=(advSrcParts.length||isVsOpp)?`<div class="subcard py-1.5 px-2.5 space-y-1 text-[10px] min-w-0 break-words">${isVsOpp?`<div class="font-bold text-indigo-300 tabular break-words">${hideOppLocal?`⚔️ ${esc(rollTitle)} (NSC-Werte verborgen)`:`⚔️ ${esc(rollTitle)} • ${esc(c1Name)} (${T.c1AutoAdv}V/${T.c1AutoDis}N) vs. ${esc(T.opp.oppName)} (${T.oppAutoAdv}V→N / ${T.oppAutoDis}N→V)`}</div>`:''}${advSrcParts.length?`<div class="flex flex-wrap items-center gap-1 min-w-0"><span class="font-extrabold t-mut mr-0.5">Vor./Nacht.:</span>${advSrcChipsHtml}</div>`:''}</div>`:'';
     baseHtml=`<div class="space-y-1.5"><div class="subcard py-1.5 px-3 flex justify-between text-xs font-extrabold"><span>${D.cnt}× W100 (≤${th})${rtPick?` • ${rtPick==='lowest'?'⚖️ Niedr.':'👑 Höher'}`:''}</span><span>${w}/${D.cnt} Erfolge${blkCnt?` • 🛡️ ${blkCnt} geblockt`:''}${c?` • ★ ${c}`:''}</span></div><div class="grid grid-cols-2 gap-1.5">${res.map((x,i)=>{const isBlkM=Boolean(isHitVsBlock&&!x.ok&&x.r!==100);const hi=combatHits.find(h=>h.rollIdx===i+1)||null;const zFull=hi?(hi.subZoneName?`${hi.zoneName} → ${hi.subZoneName}`:hi.zoneName):'';const zPill=hi?`<div class="text-[10px] font-extrabold truncate ${hi.isBlocked?'text-cyan-300':'text-amber-300'}">${hi.isBlocked?'🛡️ ':'🎯 '}${esc(zFull)}${hi.lastHzRoll!==null?` (${hi.lastHzRoll})`:''}</div>`:'';const altTxt=(x.altR!==null&&x.altR!==undefined)?` <span class="text-[10px] line-through opacity-60">${x.altR}</span>`:'';return `<div class="subcard p-2 space-y-0.5 ${x.crit?'border-amber-400 bg-amber-500/15':x.ok?'border-emerald-500/50 bg-emerald-500/10':isBlkM?'border-amber-400/60 bg-amber-500/10':'border-rose-500/50 bg-rose-500/10'}"><div class="flex justify-between items-center gap-1"><span class="font-black tabular">#${i+1}: ${x.r}${altTxt}${x.rollMod&&x.rawR!==undefined?` (${x.rawR}${fmtSign(x.rollMod)})`:""}</span><span class="text-xs font-extrabold">${x.crit?'★ ':''}${x.ok?('EG '+x.eg):(isBlkM?'🛡️ 3 EG':'MEG '+x.meg)}</span></div>${zPill}</div>`;}).join('')}</div>${multiSrcBox}</div>`;
   }
   let shakeOffFollowHtml='';
@@ -3909,16 +4011,16 @@ export function executeDiceRoll(opts={}){
     }))
   } : null;
   const cs=getCSkVal(), ds=getDSkVal();
-  const cBreak=rollerIsEnemy?'Gegnerwert (verborgen)':(D.cMode==='breakdown'?`${D.attrKey||'Attr.'} ${D.cAttr} ${fmtSign(cs)} Fert. = ${T.cv}`:`Direkt ${T.cv}`);
+  const cBreak=rollerIsEnemy?'NSC-Wert (verborgen)':(D.cMode==='breakdown'?`${D.attrKey||'Attr.'} ${D.cAttr} ${fmtSign(cs)} Fert. = ${T.cv}`:`Direkt ${T.cv}`);
   const dBreak=isVsOpp
     ?(hideOppInFeed?`${T.opp.oppName} (Werte verborgen)`:T.opp.oppBreak)
     :(D.dMode==='breakdown'?`${D.dAttr} ${fmtSign(ds)} = ${T.dv}`:`${T.dv}`);
   const advBreak=(rollerIsEnemy||hideOppInFeed)
-    ?(advSrcPartsFeed.length?`Verrechnet • ${advSrcPartsFeed.join(', ')}`:'Verrechnet (Gegnerdetails verborgen)')
+    ?(advSrcPartsFeed.length?`Verrechnet • ${advSrcPartsFeed.join(', ')}`:'Verrechnet (NSC-Details verborgen)')
     :((T.effAdv||T.effDis||advSrcPartsFeed.length)?`${T.effAdv}V/${T.effDis}N (Netto ${fmtSign(T.rawNet)} → ${fmtSign(T.bonus-T.effTh)})${advSrcPartsFeed.length?` • ${advSrcPartsFeed.join(', ')}`:''}`:'±0');
   const critLbl=(D.crit==='1'?'Endziffer 1':(D.critMode==='range'?`Endziffer 1–${D.crit}`:`nur Endziffer ${D.crit}`))+(T.autoCrit&&!rollerIsEnemy?` [inkl. +${T.autoCrit} Krit-Bonus]`:'');
   const formula=(rollerIsEnemy||hideOppInFeed)
-    ?(isVsOpp?`${rollerIsEnemy?c1Name:`${T.cv} (${c1Name})`} vs. ${T.opp.oppName} (Gegnerwerte verborgen) → Schwelle ${T.th} (${T.chance}%)`:`${c1Name} (Gegnerwerte verborgen) → Schwelle ${T.th} (${T.chance}%)`)
+    ?(isVsOpp?`${rollerIsEnemy?c1Name:`${T.cv} (${c1Name})`} vs. ${T.opp.oppName} (NSC-Werte verborgen) → Schwelle ${T.th} (${T.chance}%)`:`${c1Name} (NSC-Werte verborgen) → Schwelle ${T.th} (${T.chance}%)`)
     :(isVsOpp
       ?`${T.cv} (${c1Name}) + 50 − ${T.dv} (${T.opp.oppName}) ${T.bonus>=0?'+ '+T.bonus:'− '+Math.abs(T.bonus)}${T.effTh?` [inkl. ${fmtSign(T.effTh)} Effekt]`:''} = ${T.th} (${T.chance}%)`
       :`${T.cv} (Wert) + 50 − ${T.dv} (Schw.) ${T.bonus>=0?'+ '+T.bonus:'− '+Math.abs(T.bonus)}${T.effTh?` [inkl. ${fmtSign(T.effTh)} Effekt]`:''} = ${T.th} (${T.chance}%)`);

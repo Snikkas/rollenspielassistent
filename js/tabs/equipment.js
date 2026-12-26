@@ -8,7 +8,10 @@ import {
   hooks
 } from '../ui-hooks.js';
 import {
-  openCtxMenu, toast, save, getWeaponSubtype, isArmorShield, fmtCustomValSummarySuffix, renderLinkedAmmoCustomDmgHtml, isWeaponMassiv, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, getMeleeAttrDmgType, getDmgTypeLabel, getSheetMlpDmgTypeList, syncEquipmentToInventory, getStatusSpecKeys, S, D, isMobileLayout, UI
+  icon
+} from '../icons.js';
+import {
+  openCtxMenu, toast, save, getWeaponSubtype, isArmorShield, fmtCustomValSummarySuffix, renderLinkedAmmoCustomDmgHtml, isWeaponMassiv, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, getMeleeAttrDmgType, getDmgTypeLabel, getSheetMlpDmgTypeList, syncEquipmentToInventory, getStatusSpecKeys, stepInvQtyValue, filterInventoryItems, S, D, isMobileLayout, UI
 } from '../state.js';
 import {
   invalidateModsCache, calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getEqModStatOptions, getEqModAdvDisOptions, formatEqModTargetLabel, formatEqModShort, getTagDesc, fmtAdvSrcLines, getAttrTot, getSkBonus, findEqItem, getMentalArmorSummary, getArmorPieceEffectiveGrp, getSheetArmorGrpOverview, getAvailableUseResources, getResLabel, getSecCol, evalEqStatVal, buildEqDynFormulaSpec, fmtEvalCustomValSummarySuffix, getDynVarGroups, getDynPresetSelectVal
@@ -29,6 +32,15 @@ import {
   getTabLayout, isWidgetCompact, renderTabWidgetBar, renderWidgetCtrlGroup, renderWidgetGrid
 } from '../widgets.js';
 
+function eqCardKey(kind, id){ return `${kind}:${id}`; }
+export function isEqCardEditing(kind, id, widgetCompact){
+  if(!widgetCompact) return true;
+  return Boolean(UI.eqCardEdit instanceof Set && UI.eqCardEdit.has(eqCardKey(kind, id)));
+}
+function eqCardEditBtn(kind, id, isLocalEdit){
+  return `<button type="button" data-action="toggle-eq-card-edit" data-kind="${esc(kind)}" data-id="${esc(id)}" aria-label="${isLocalEdit?'Bearbeitung schließen':'Eintrag bearbeiten'}" data-tip="${isLocalEdit?'Zurück zur kompakten Spiel-Ansicht':'Nur diesen Eintrag bearbeiten'}" class="st-wg-btn ${isLocalEdit?'is-active px-2':'is-icon'}">${icon(isLocalEdit?'check':'edit','w-3.5 h-3.5')}${isLocalEdit?'<span>Fertig</span>':''}</button>`;
+}
+
 function renderEqInflictStatusBlock(ownerKind, item){
   const list=Array.isArray(item?.inflictStatuses)?item.inflictStatuses:[];
   const open=Boolean(UI.eqStatusOpen?.[`${ownerKind}:${item.id}`])||list.length>0;
@@ -36,13 +48,15 @@ function renderEqInflictStatusBlock(ownerKind, item){
   const removeCnt=list.filter(sp=>sp&&sp.op==='remove').reduce((sum,sp)=>sum+Math.max(1,getStatusSpecKeys(sp).length),0);
   return `<div class="pt-2 border-t bdr-line space-y-1.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <button type="button" data-action="toggle-eq-stspec-open" data-owner="${ownerKind}" data-id="${esc(item.id)}" class="inline-flex items-center gap-1.5 text-[10px] font-extrabold text-sky-300 uppercase tracking-wider cursor-pointer hover:brightness-125">
-        <span>${open?'▾':'▸'} ✨ Statuseffekte bei Treffer (auslösen / entfernen)</span>
-        ${applyCnt?`<span class="px-1.5 py-0 rounded bg-sky-500/25 text-sky-200 tabular">✨ ${applyCnt}</span>`:''}
-        ${removeCnt?`<span class="px-1.5 py-0 rounded bg-rose-500/25 text-rose-200 tabular">🧹 ${removeCnt}</span>`:''}
+      <button type="button" data-action="toggle-eq-stspec-open" data-owner="${ownerKind}" data-id="${esc(item.id)}" class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider cursor-pointer hover:opacity-100 opacity-90" style="color:var(--st-info)">
+        ${icon(open?'chevronDown':'chevronRight','w-3 h-3')}
+        ${icon('sparkles','w-3 h-3')}
+        <span>Statuseffekte bei Treffer</span>
+        ${applyCnt?`<span class="st-eq-badge is-info">${applyCnt}</span>`:''}
+        ${removeCnt?`<span class="st-eq-badge is-danger">−${removeCnt}</span>`:''}
       </button>
     </div>
-    ${open?`<div class="p-2 rounded-lg border border-sky-400/30 bg-sky-500/8">${renderStatusSpecEditorHtml(list,{ownerKind,ownerId:item.id,allowChoice:false,showTarget:false,showTrigger:true})}</div>`:''}
+    ${open?`<div class="p-2 rounded-lg border" style="border-color:var(--st-info-b);background:var(--st-info-s)">${renderStatusSpecEditorHtml(list,{ownerKind,ownerId:item.id,allowChoice:false,showTarget:false,showTrigger:true})}</div>`:''}
   </div>`;
 }
 
@@ -55,11 +69,15 @@ export function syncLinkedInvDOM(kind,srcId,sourceEl=null){
   if(!hadInv&&!invCard){
     return 'created';
   }
+  const dispName=String(inv.name||'').trim()||'Gegenstand';
   document.querySelectorAll(`input[data-inv="${inv.id}:name"]`).forEach(inp=>{if(inp!==sourceEl)inp.value=inv.name;});
+  document.querySelectorAll(`[data-inv-name-lbl="${inv.id}"]`).forEach(el=>{el.textContent=dispName;});
   document.querySelectorAll(`input[data-inv="${inv.id}:notes"]`).forEach(inp=>{if(inp!==sourceEl)inp.value=inv.notes;});
   if(kind==='ammo'){
-    document.querySelectorAll(`input[data-inv="${inv.id}:qty"]`).forEach(inp=>{if(inp!==sourceEl)inp.value=String(inv.qty??'0');});
-    document.querySelectorAll(`[data-inv-collapsed-qty="${inv.id}"]`).forEach(el=>{el.textContent=`× ${String(inv.qty??'0')}`;});
+    const qtyStr=String(inv.qty??'0');
+    document.querySelectorAll(`input[data-inv="${inv.id}:qty"]`).forEach(inp=>{if(inp!==sourceEl)inp.value=qtyStr;});
+    document.querySelectorAll(`[data-inv-qty-val="${inv.id}"]`).forEach(el=>{el.textContent=qtyStr;});
+    document.querySelectorAll(`[data-inv-collapsed-qty="${inv.id}"]`).forEach(el=>{el.textContent=`× ${qtyStr}`;});
   }
   return true;
 }
@@ -82,16 +100,16 @@ export function syncLinkedAmmoDOM(ammoId,sourceEl=null){
   });
   const customHtml=renderLinkedAmmoCustomDmgHtml(am.customDmg);
   document.querySelectorAll(`[data-linked-ammo-custom="${ammoId}"]`).forEach(box=>{box.innerHTML=customHtml;});
-  const summaryText=`Schnitt ${am.dmgCut} • Durchstoß ${am.dmgPierce} • Einschlag ${am.dmgImpact}${fmtCustomValSummarySuffix(am.customDmg).replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"')}`;
+  const summaryText=`Schnitt ${am.dmgCut} · Durchstoß ${am.dmgPierce} · Einschlag ${am.dmgImpact}${fmtCustomValSummarySuffix(am.customDmg).replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"')}`;
   document.querySelectorAll(`[data-ammo-modal-dmg="${ammoId}"],[data-ammo-collapsed-dmg="${ammoId}"]`).forEach(el=>{el.textContent=summaryText;});
-  const tagsHtml=(am.tags||[]).length?am.tags.map(tg=>`<span data-tip="${esc(getTagDesc(S.ammoTagList,tg.name,tg.x))}" class="tag !border-amber-400/45 !bg-amber-500/15 !text-amber-300 cursor-help">${esc(fmtTagLabel(tg.name,tg.x))}</span>`).join(''):'';
+  const tagsHtml=(am.tags||[]).length?am.tags.map(tg=>`<span data-tip="${esc(getTagDesc(S.ammoTagList,tg.name,tg.x))}" class="st-eq-badge is-warn cursor-help">${esc(fmtTagLabel(tg.name,tg.x))}</span>`).join(''):'';
   document.querySelectorAll(`[data-linked-ammo-tags="${ammoId}"]`).forEach(box=>{
     box.innerHTML=tagsHtml;
     box.classList.toggle('hidden',!tagsHtml);
   });
   const ms=getAmmoMagStats(ammoId,S);
   document.querySelectorAll(`[data-ammo-mag-stat="${ammoId}"]`).forEach(el=>{
-    el.textContent=`📦 ${ms.inMags} in Mag. • ${ms.looseQty} lose`;
+    el.textContent=`${ms.inMags} in Mag. · ${ms.looseQty} lose`;
     el.dataset.tip=`Davon sind ${ms.inMags} Schuss aktuell in Waffen-Magazinen geladen und ${ms.looseQty} Schuss lose im Vorrat`;
   });
   syncLinkedInvDOM('ammo',ammoId,sourceEl);
@@ -100,7 +118,7 @@ export function syncInvSecNameDOM(secId){
   const sec=(S.invSections||[]).find(s=>s.id===secId);
   if(!sec) return;
   const nm=String(sec.name||'').trim()||'Beutel';
-  document.querySelectorAll(`[data-inv-sec-lbl="${secId}"]`).forEach(el=>{el.textContent=`🎒 ${nm}`;});
+  document.querySelectorAll(`[data-inv-sec-lbl="${secId}"]`).forEach(el=>{el.textContent=nm;});
   document.querySelectorAll(`[data-invsec-parent-lbl="${secId}"]`).forEach(el=>{el.textContent=`↳ in: ${nm}`;});
 }
 export function getOrderedInvSecsForPicker(){
@@ -680,10 +698,10 @@ export function renderEqModsSummaryPills(item){
   return list.map(m=>{
     const txt=formatEqModShort(m,S);
     const isNeg=m.kind==='dis'||(m.kind==='stat'&&(m.target==='moveBase'?toFlt(m.val,0):toInt(m.val,0))<0);
-    const cls=m.situational
-      ?(isNeg?'border-fuchsia-400/50 bg-fuchsia-500/15 text-fuchsia-200':'border-cyan-400/50 bg-cyan-500/15 text-cyan-200')
-      :(isNeg?'border-rose-500/45 bg-rose-500/15 text-rose-200':'border-emerald-500/45 bg-emerald-500/15 text-emerald-200');
-    return `<span class="pill cursor-default text-[10px] py-0.5 px-2 font-extrabold tabular ${cls}">${esc(txt)}</span>`;
+    const tone=m.situational
+      ?(isNeg?'is-warn':'is-info')
+      :(isNeg?'is-danger':'is-ok');
+    return `<span class="st-eq-badge ${tone} cursor-default">${esc(txt)}</span>`;
   }).join('');
 }
 
@@ -695,30 +713,28 @@ export function renderEqModsBlock(kind,item){
     if(m.kind==='stat'){
       const numVal=m.target==='moveBase'?toFlt(m.val,0):toInt(m.val,0);
       const isNeg=numVal<0, isPos=numVal>0;
-      const cls=isNeg?'border-rose-500/50 bg-rose-500/12 text-rose-200':isPos?'border-emerald-500/50 bg-emerald-500/12 text-emerald-200':'bdr-line bg-black/25';
-      return `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs tabular ${cls}">
-        <input data-eqmod-val="${kind}:${item.id}:${m.id}" type="text" inputmode="${m.target==='moveBase'?'decimal':'numeric'}" value="${esc(m.val)}" data-tip="Wert-Modifikator für ${esc(lbl)} (negativ für Malus z. B. -2, positiv für Bonus z. B. +2)" class="inp !py-0 !px-1 w-12 text-center text-[11px] font-black"/>
-        <span class="font-bold">${esc(lbl)}</span>
-        <button type="button" data-action="rm-eq-mod" data-kind="${kind}" data-id="${item.id}" data-mid="${m.id}" data-tip="Modifikator entfernen" class="hover:text-rose-400 font-black ml-0.5">✕</button>
+      const cls=isNeg?'is-danger':isPos?'is-ok':'';
+      return `<span class="st-eq-badge ${cls} py-1 px-1.5 gap-1.5">
+        <input data-eqmod-val="${kind}:${item.id}:${m.id}" type="text" inputmode="${m.target==='moveBase'?'decimal':'numeric'}" value="${esc(m.val)}" data-tip="Wert-Modifikator für ${esc(lbl)} (negativ für Malus z. B. -2, positiv für Bonus z. B. +2)" class="inp !py-0 !px-1 w-12 text-center text-[11px] font-bold"/>
+        <span class="font-semibold">${esc(lbl)}</span>
+        <button type="button" data-action="rm-eq-mod" data-kind="${kind}" data-id="${item.id}" data-mid="${m.id}" aria-label="Modifikator entfernen" data-tip="Modifikator entfernen" class="t-mut hover:opacity-100 opacity-75 inline-flex items-center">${icon('close','w-3 h-3')}</button>
       </span>`;
     }
     const isDis=m.kind==='dis', isSit=Boolean(m.situational);
-    const cls=isSit
-      ?(isDis?'border-fuchsia-400/55 bg-fuchsia-500/12 text-fuchsia-200':'border-cyan-400/55 bg-cyan-500/12 text-cyan-200')
-      :(isDis?'border-rose-500/50 bg-rose-500/12 text-rose-200':'border-emerald-500/50 bg-emerald-500/12 text-emerald-200');
-    return `<span class="inline-flex flex-wrap items-center gap-1 px-2 py-1 rounded-lg border text-xs tabular ${cls}">
-      <input data-eqmod-val="${kind}:${item.id}:${m.id}" type="text" inputmode="numeric" value="${esc(m.val)}" data-tip="Anzahl ${isDis?'Nachteile':'Vorteile'}" class="inp !py-0 !px-1 w-9 text-center text-[11px] font-black"/>
-      <button type="button" data-action="toggle-eq-mod-kind" data-kind="${kind}" data-id="${item.id}" data-mid="${m.id}" data-tip="Klicken zum Umschalten zwischen Nachteil und Vorteil" class="px-1.5 py-0.5 rounded font-black text-[10px] cursor-pointer ${isDis?'bg-rose-600/70 text-white':'bg-emerald-600/70 text-white'}">${isDis?'Nachteil':'Vorteil'}</button>
-      <button type="button" data-action="toggle-eq-mod-sit" data-kind="${kind}" data-id="${item.id}" data-mid="${m.id}" data-tip="${isSit?'Situativ aktiv: erscheint als wählbare Checkbox im Würfelassistenten – klicken für dauerhaft aktiv':'Dauerhaft aktiv – klicken, um als situative Checkbox im Würfelassistenten anzubieten'}" class="px-1.5 py-0.5 rounded font-black text-[10px] cursor-pointer border ${isSit?'border-cyan-300/70 bg-cyan-500/30 text-cyan-100':'border-white/15 bg-black/25 opacity-75 hover:opacity-100'}">${isSit?'☑️ Situativ':'☐ Situativ'}</button>
-      ${isSit?`<input data-eqmod-sitlabel="${kind}:${item.id}:${m.id}" type="text" value="${esc(m.sitLabel||'')}" placeholder="Bedingung…" data-tip="Checkbox-Label im Würfelassistenten (z. B. Gegen Untote, Aus Deckung)" class="inp !py-0 !px-1.5 w-28 sm:w-32 text-[11px] font-semibold"/>`:''}
-      <span class="font-bold opacity-85">${esc(lbl)}</span>
-      <button type="button" data-action="rm-eq-mod" data-kind="${kind}" data-id="${item.id}" data-mid="${m.id}" data-tip="Modifikator entfernen" class="hover:text-rose-400 font-black ml-0.5">✕</button>
+    const cls=isSit?(isDis?'is-warn':'is-info'):(isDis?'is-danger':'is-ok');
+    return `<span class="st-eq-badge ${cls} flex-wrap py-1 px-1.5 gap-1.5">
+      <input data-eqmod-val="${kind}:${item.id}:${m.id}" type="text" inputmode="numeric" value="${esc(m.val)}" data-tip="Anzahl ${isDis?'Nachteile':'Vorteile'}" class="inp !py-0 !px-1 w-9 text-center text-[11px] font-bold"/>
+      <button type="button" data-action="toggle-eq-mod-kind" data-kind="${kind}" data-id="${item.id}" data-mid="${m.id}" data-tip="Klicken zum Umschalten zwischen Nachteil und Vorteil" class="px-1.5 py-0.5 rounded font-bold text-[10px] cursor-pointer border" style="${isDis?'border-color:var(--st-danger-b);background:var(--st-danger-s);color:var(--st-danger)':'border-color:var(--st-ok-b);background:var(--st-ok-s);color:var(--st-ok)'}">${isDis?'Nachteil':'Vorteil'}</button>
+      <button type="button" data-action="toggle-eq-mod-sit" data-kind="${kind}" data-id="${item.id}" data-mid="${m.id}" data-tip="${isSit?'Situativ aktiv: erscheint als wählbare Checkbox im Würfelassistenten – klicken für dauerhaft aktiv':'Dauerhaft aktiv – klicken, um als situative Checkbox im Würfelassistenten anzubieten'}" class="px-1.5 py-0.5 rounded font-semibold text-[10px] cursor-pointer border inline-flex items-center gap-1" style="${isSit?'border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)':'border-color:var(--bdr);background:var(--st-subtle);color:var(--mut)'}">${icon(isSit?'check':'plus','w-3 h-3')}<span>Situativ</span></button>
+      ${isSit?`<input data-eqmod-sitlabel="${kind}:${item.id}:${m.id}" type="text" value="${esc(m.sitLabel||'')}" placeholder="Bedingung…" data-tip="Checkbox-Label im Würfelassistenten (z. B. Gegen Untote, Aus Deckung)" class="inp !py-0 !px-1.5 w-28 sm:w-32 text-[11px] font-medium"/>`:''}
+      <span class="font-semibold opacity-90">${esc(lbl)}</span>
+      <button type="button" data-action="rm-eq-mod" data-kind="${kind}" data-id="${item.id}" data-mid="${m.id}" aria-label="Modifikator entfernen" data-tip="Modifikator entfernen" class="t-mut hover:opacity-100 opacity-75 inline-flex items-center">${icon('close','w-3 h-3')}</button>
     </span>`;
   }).join('');
   return `<div class="pt-2 border-t bdr-line space-y-1.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <span class="text-[11px] font-bold t-mut">Attribute / Sekundärwerte / Fertigkeits- &amp; Situativ-Modifikatoren ${!isActive&&list.length?'<span class="text-amber-400 font-semibold">(pausiert – abgelegt)</span>':''}</span>
-      <button type="button" data-action="open-eq-mod-picker" data-kind="${kind}" data-id="${item.id}" aria-haspopup="menu" aria-expanded="false" data-tip="Fügt einen Malus/Bonus oder eine situative Würfel-Checkbox hinzu" class="btn py-0.5 px-2 text-[11px] border-rose-400/50 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20">+ Modifikator / Situativ</button>
+      <span class="text-[11px] font-semibold t-mut">Modifikatoren &amp; Situativ-Optionen ${!isActive&&list.length?'<span style="color:var(--st-warn)">(pausiert – abgelegt)</span>':''}</span>
+      <button type="button" data-action="open-eq-mod-picker" data-kind="${kind}" data-id="${item.id}" aria-haspopup="menu" aria-expanded="false" data-tip="Fügt einen Malus/Bonus oder eine situative Würfel-Checkbox hinzu" class="st-wg-btn px-2">${icon('plus','w-3 h-3')}<span>Modifikator</span></button>
     </div>
     ${list.length?`<div class="flex flex-wrap items-center gap-1.5">${chipsHtml}</div>`:''}
   </div>`;
@@ -826,6 +842,7 @@ export function duplicateEqItem(kind,id){
 }
 export function deleteEqItem(kind,id){
   UI.confirmDelEqKey='';
+  if(UI.eqCardEdit instanceof Set) UI.eqCardEdit.delete(eqCardKey(kind,id));
   if(kind==='weapon'){
     S.weapons=S.weapons.filter(w=>w.id!==id);
     syncEquipmentToInventory(S);
@@ -850,6 +867,7 @@ export function deleteEqItem(kind,id){
   }
   if(kind==='inv'){
     const it=S.inventory.find(i=>i.id===id);
+    if(UI.invInspectId===id) UI.invInspectId='';
     if(it?.linkedEq?.kind&&it.linkedEq.id){
       return deleteEqItem(it.linkedEq.kind,it.linkedEq.id);
     }
@@ -1140,11 +1158,11 @@ export function openInvSecMenu(anchorEl,secId,forceOpen=false){
   });
 }
 export function renderEqItemMenuBtn(kind,id){
-  return `<button type="button" data-action="open-eq-item-menu" data-kind="${kind}" data-id="${id}" aria-haspopup="menu" aria-expanded="false" aria-label="Aktionen" data-tip="Weitere Aktionen (Farben, Bild, Sortieren, Duplizieren, Löschen)" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-sm font-black shrink-0">⋮</button>`;
+  return `<button type="button" data-action="open-eq-item-menu" data-kind="${kind}" data-id="${id}" aria-haspopup="menu" aria-expanded="false" aria-label="Aktionen" data-tip="Weitere Aktionen (Farben, Bild, Sortieren, Duplizieren, Löschen)" class="st-wg-btn is-icon">${icon('moreVertical','w-3.5 h-3.5')}</button>`;
 }
 export function renderEqMiniThumb(kind,id,imgUrl){
   if(!imgUrl) return '';
-  return `<div role="button" tabindex="0" data-action="pick-item-img" data-kind="${kind}" data-id="${id}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht, herunterladen oder entfernen) — Rechtsklick auf Bild zum direkten Speichern" class="w-8 h-8 rounded-lg overflow-hidden border bdr-acc bg-acc-soft shrink-0 cursor-pointer hover:opacity-90 transition-opacity p-0 shadow-sm"><img src="${imgUrl}" alt="Gegenstand" class="w-full h-full object-cover"/></div>`;
+  return `<div role="button" tabindex="0" data-action="pick-item-img" data-kind="${kind}" data-id="${id}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht, herunterladen oder entfernen)" class="w-8 h-8 rounded-lg overflow-hidden border bdr-acc bg-acc-soft shrink-0 cursor-pointer hover:opacity-90 transition-opacity p-0"><img src="${imgUrl}" alt="Gegenstand" class="w-full h-full object-cover"/></div>`;
 }
 
 export function renderEqStatEvalBadge(attrName,attrVal,ev,isBlockMod=false){
@@ -1154,9 +1172,9 @@ export function renderEqStatEvalBadge(attrName,attrVal,ev,isBlockMod=false){
   if(ev.ok){
     const disp=isBlockMod?(ev.val>0?'+'+ev.val:String(ev.val)):ev.formatted;
     const tip=`Formel: ${ev.expr}\nRechnung: ${ev.breakdown}`;
-    return `<div ${attrName}="${esc(attrVal)}" data-tip="${esc(tip).replace(/\n/g,'&#10;')}" class="mt-0.5 text-[10px] font-black text-center text-cyan-300 tabular truncate cursor-help">🧮 = ${esc(disp)}</div>`;
+    return `<div ${attrName}="${esc(attrVal)}" data-tip="${esc(tip).replace(/\n/g,'&#10;')}" class="mt-0.5 text-[10px] font-bold text-center tabular truncate cursor-help" style="color:var(--st-info)">= ${esc(disp)}</div>`;
   }
-  return `<div ${attrName}="${esc(attrVal)}" data-tip="${esc(ev.error||'Ungültige Formel')}" class="mt-0.5 text-[10px] font-black text-center text-rose-400 truncate cursor-help">⚠ Formel</div>`;
+  return `<div ${attrName}="${esc(attrVal)}" data-tip="${esc(ev.error||'Ungültige Formel')}" class="mt-0.5 text-[10px] font-bold text-center truncate cursor-help" style="color:var(--st-danger)">Formel-Fehler</div>`;
 }
 
 export function renderEqCustomValBoxes(kind,itemId,list,delAct,M=null){
@@ -1165,40 +1183,42 @@ export function renderEqCustomValBoxes(kind,itemId,list,delAct,M=null){
   const dynPrefix=kind==='armor'?'customProt':'customDmg';
   return (Array.isArray(list)?list:[]).map(cv=>{
     const ev=allowDyn?evalEqStatVal(cv.val,M,S):null;
-    return `<div class="min-w-0 flex flex-col gap-1 p-1.5 rounded-lg bg-black/20 border ${ev?.isFormula?(ev.ok?'border-cyan-400/50':'border-rose-400/60'):'bdr-line'}">
+    const boxStyle=ev?.isFormula?(ev.ok?'border-color:var(--st-info-b);background:var(--st-info-s)':'border-color:var(--st-danger-b);background:var(--st-danger-s)'):'';
+    return `<div class="st-eq-stat-box flex flex-col gap-1"${boxStyle?` style="${boxStyle}"`:''}>
     <div class="flex items-center gap-1 min-w-0">
-      <input data-eqcv="${kind}:${itemId}:${cv.id}:label" type="text" value="${esc(cv.label)}" placeholder="z.B. Energie" data-tip="Bezeichnung des benutzerdefinierten Werts (z.B. Energie, Feuer)" class="inp-line w-full min-w-0 text-center text-[11px] font-bold !py-0 !px-0.5 leading-tight"/>
-      ${allowDyn?`<button type="button" data-action="open-eq-dyn" data-id="${itemId}" data-field="${dynPrefix}:${cv.id}" data-tip="Dynamische Skalierung für diesen Wert einstellen (z. B. WK/10)" class="text-[11px] leading-none px-1 shrink-0 cursor-pointer ${ev?.isFormula?'text-cyan-300':'t-mut hover:text-cyan-300'}">🧮</button>`:''}
-      <button type="button" data-action="${delAct}" data-id="${itemId}" data-cvid="${cv.id}" data-tip="Zusatzwert entfernen" class="t-mut hover:text-rose-400 text-xs font-black leading-none px-1 shrink-0 cursor-pointer">✕</button>
+      <input data-eqcv="${kind}:${itemId}:${cv.id}:label" type="text" value="${esc(cv.label)}" placeholder="z.B. Energie" data-tip="Bezeichnung des benutzerdefinierten Werts (z.B. Energie, Feuer)" class="inp-line w-full min-w-0 text-center text-[11px] font-semibold !py-0 !px-0.5 leading-tight"/>
+      ${allowDyn?`<button type="button" data-action="open-eq-dyn" data-id="${itemId}" data-field="${dynPrefix}:${cv.id}" aria-label="Dynamische Skalierung" data-tip="Dynamische Skalierung für diesen Wert einstellen (z. B. WK/10)" class="t-mut hover:opacity-100 opacity-80 inline-flex items-center px-0.5 shrink-0 cursor-pointer"${ev?.isFormula?' style="color:var(--st-info)"':''}>${icon('sliders','w-3 h-3')}</button>`:''}
+      <button type="button" data-action="${delAct}" data-id="${itemId}" data-cvid="${cv.id}" aria-label="Zusatzwert entfernen" data-tip="Zusatzwert entfernen" class="t-mut hover:opacity-100 opacity-75 inline-flex items-center px-0.5 shrink-0 cursor-pointer">${icon('close','w-3 h-3')}</button>
     </div>
-    <input data-eqcv="${kind}:${itemId}:${cv.id}:val" type="text" inputmode="text" value="${esc(cv.val)}" placeholder="${phVal}" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs ${ev?.isFormula?(ev.ok?'border-cyan-400/60 text-cyan-200':'border-rose-400/70 text-rose-300'):''}"/>
+    <input data-eqcv="${kind}:${itemId}:${cv.id}:val" type="text" inputmode="text" value="${esc(cv.val)}" placeholder="${phVal}" class="inp w-full min-w-0 text-center font-bold py-1 px-1.5 text-xs"/>
     ${allowDyn?renderEqStatEvalBadge('data-eqcv-eval',`${kind}:${itemId}:${cv.id}`,ev):''}
   </div>`;
   }).join('');
 }
 export function renderAddWeaponDropdown(ddKey,btnCls='btn',alignRight=false){
-  return `<button type="button" data-action="open-add-weapon-menu" data-ddkey="${esc(ddKey)}" data-align="${alignRight?'right':'left'}" aria-haspopup="menu" aria-expanded="false" class="${btnCls}">+ Waffe ▾</button>`;
+  return `<button type="button" data-action="open-add-weapon-menu" data-ddkey="${esc(ddKey)}" data-align="${alignRight?'right':'left'}" aria-haspopup="menu" aria-expanded="false" class="${btnCls}">${icon('plus','w-3.5 h-3.5')}<span>Waffe</span>${icon('chevronDown','w-3 h-3')}</button>`;
 }
-export function renderAddArmorDropdown(ddKey,btnCls='btn',alignRight=false,label='+ Rüstung ▾'){
-  return `<button type="button" data-action="open-add-armor-menu" data-ddkey="${esc(ddKey)}" data-align="${alignRight?'right':'left'}" aria-haspopup="menu" aria-expanded="false" class="${btnCls}">${label}</button>`;
+export function renderAddArmorDropdown(ddKey,btnCls='btn',alignRight=false,label='Rüstung'){
+  const cleanLbl=String(label||'Rüstung').replace(/[🛡️+\s▾]+/g,'').trim()||'Rüstung';
+  return `<button type="button" data-action="open-add-armor-menu" data-ddkey="${esc(ddKey)}" data-align="${alignRight?'right':'left'}" aria-haspopup="menu" aria-expanded="false" class="${btnCls}">${icon('plus','w-3.5 h-3.5')}<span>${esc(cleanLbl)}</span>${icon('chevronDown','w-3 h-3')}</button>`;
 }
 export function renderWeaponRollBtns(w,wm,compact=false){
   const M=calcActiveMods(), wSub=getWeaponSubtype(w.wType), wRaw=String(w.name||'').trim()||wSub.label;
   const dwPair=getDualWieldPair(w,S);
   const poolBreak=`${wm.attrKey} ${wm.attrVal}${wm.sk?` ${fmtSign(wm.skBonus)} (${wm.sk.name})`:' + 0 (ohne Fertigkeit)'} = ${wm.pool}`;
-  const wTip=cat=>{const ad=getAdvDisForContext({weaponId:w.id,wRollCat:cat,skillId:wm.sk?.id||null,attrKey:wm.attrKey},M),al=fmtAdvSrcLines(ad.src),cl=(ad.critSrc||[]).map(c=>`• ${c.srcName}: Kritische Ziffer +${c.val}`).join('\n'),sl=(ad.sitOptions||[]).map(s=>`• [Situativ] ${s.sitLabel}: ${s.reduceDis?'-'+s.reduceDis+'N':s.adv?'+'+s.adv+'V':'+'+s.dis+'N'}${s.counterNote?' ('+s.counterNote+')':''}`).join('\n');return esc(`${cat} mit ${wRaw} starten\nPool: ${poolBreak}${cat==='Blocken'&&wm.hasBlock?'\n✓ Tag Blockfähig aktiv (−2 Schaden beim 2. Wurf)':''}${al?'\n'+al:''}${cl?'\n'+cl:''}${sl?'\n'+sl:''}`);};
+  const wTip=cat=>{const ad=getAdvDisForContext({weaponId:w.id,wRollCat:cat,skillId:wm.sk?.id||null,attrKey:wm.attrKey},M),al=fmtAdvSrcLines(ad.src),cl=(ad.critSrc||[]).map(c=>`• ${c.srcName}: Kritische Ziffer +${c.val}`).join('\n'),sl=(ad.sitOptions||[]).map(s=>`• [Situativ] ${s.sitLabel}: ${s.reduceDis?'-'+s.reduceDis+'N':s.adv?'+'+s.adv+'V':'+'+s.dis+'N'}${s.counterNote?' ('+s.counterNote+')':''}`).join('\n');return esc(`${cat} mit ${wRaw} starten\nPool: ${poolBreak}${cat==='Blocken'&&wm.hasBlock?'\nTag Blockfähig aktiv (−2 Schaden beim 2. Wurf)':''}${al?'\n'+al:''}${cl?'\n'+cl:''}${sl?'\n'+sl:''}`);};
   const dwBtnHtml=dwPair.active?(()=>{
     const mNm=String(dwPair.mainWeapon.name||'').trim()||getWeaponSubtype(dwPair.mainWeapon.wType).label;
     const oNm=String(dwPair.offWeapon.name||'').trim()||getWeaponSubtype(dwPair.offWeapon.wType).label;
-    return `<button type="button" data-action="roll-weapon-dual" data-id="${dwPair.mainWeapon.id}" data-tip="${esc(`Beidhändiger Angriff mit beiden ausgerüsteten Waffen:\n• HH (+1N): ${mNm}\n• NH (+2N): ${oNm}`)}" class="btn ${compact?'py-1 px-2 text-xs':'py-1.5 px-2.5 text-xs'} font-black border-rose-400/60 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30 whitespace-nowrap">⚔️ Beidhändig</button>`;
+    return `<button type="button" data-action="roll-weapon-dual" data-id="${dwPair.mainWeapon.id}" data-tip="${esc(`Beidhändiger Angriff mit beiden ausgerüsteten Waffen:\n• HH (+1N): ${mNm}\n• NH (+2N): ${oNm}`)}" class="btn ${compact?'py-1 px-2 text-xs':'py-1.5 px-2.5 text-xs'} font-bold whitespace-nowrap" style="border-color:var(--st-danger-b);background:var(--st-danger-s);color:var(--st-danger)">${icon('sword','w-3.5 h-3.5')}<span>Beidhändig</span></button>`;
   })():'';
   return `<div class="flex flex-wrap items-center gap-1.5 tabular w-full sm:w-auto sm:inline-flex sm:shrink-0 max-w-full">
-    <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Trefferwurf" data-tip="${wTip('Trefferwurf')}" class="btn btn-pri ${compact?'py-1 px-2.5 text-xs':'py-1.5 px-3 text-xs'} font-black whitespace-nowrap">🎲 Trefferwurf <span class="px-1.5 py-0.5 rounded bg-black/25 text-[11px] font-black">${wm.pool}</span></button>
+    <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Trefferwurf" data-tip="${wTip('Trefferwurf')}" class="btn btn-pri ${compact?'py-1 px-2.5 text-xs':'py-1.5 px-3 text-xs'} font-bold whitespace-nowrap">${icon('dice','w-3.5 h-3.5')}<span>Trefferwurf</span><span class="px-1.5 py-0.5 rounded text-[11px] font-bold" style="background:rgba(0,0,0,.2)">${wm.pool}</span></button>
     ${dwBtnHtml}
     <div class="inline-flex items-center rounded-lg border bdr-acc bg-acc-soft overflow-hidden shrink-0 max-w-full" role="group">
-      <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Parieren" data-tip="${wTip('Parieren')}" class="px-2 ${compact?'py-1':'py-1.5'} text-[11px] font-extrabold text-acc hover:bg-black/20 transition-colors cursor-pointer whitespace-nowrap">🛡️ Parieren</button>
-      <span class="w-px self-stretch bg-white/15"></span>
-      <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Blocken" data-tip="${wTip('Blocken')}" class="px-2 ${compact?'py-1':'py-1.5'} text-[11px] font-extrabold ${wm.hasBlock?'text-emerald-300 bg-emerald-500/15':'text-acc opacity-80'} hover:bg-black/20 transition-colors cursor-pointer whitespace-nowrap">${wm.hasBlock?'🧱 Blocken':'Blocken'}</button>
+      <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Parieren" data-tip="${wTip('Parieren')}" class="px-2 ${compact?'py-1':'py-1.5'} text-[11px] font-semibold text-acc hover:opacity-100 opacity-90 transition-opacity cursor-pointer whitespace-nowrap inline-flex items-center gap-1">${icon('shield','w-3 h-3')}<span>Parieren</span></button>
+      <span class="w-px self-stretch" style="background:var(--accB)"></span>
+      <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Blocken" data-tip="${wTip('Blocken')}" class="px-2 ${compact?'py-1':'py-1.5'} text-[11px] font-semibold cursor-pointer whitespace-nowrap inline-flex items-center gap-1" style="${wm.hasBlock?'color:var(--st-ok);background:var(--st-ok-s)':'color:var(--accT);opacity:.85'}">${icon('shield','w-3 h-3')}<span>Blocken</span></button>
     </div>
   </div>`;
 }
@@ -1247,25 +1267,25 @@ export function renderBlockZoneFieldHtml(kind,item){
       pSeen.add(low);
       presets.push(z);
     });
-    return `<div class="p-2 rounded-xl border border-cyan-400/35 bg-cyan-500/8 space-y-1.5 min-w-0">
+    return `<div class="p-2 rounded-xl border space-y-1.5 min-w-0" style="border-color:var(--st-info-b);background:var(--st-info-s)">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
-        <label class="text-[10px] font-extrabold text-cyan-300 uppercase tracking-wider" data-tip="Mehrere Blockzonen gleichzeitig auswählbar. Wenn Schaden durch den Block kommt, wird bei 2+ Zonen automatisch ausgewürfelt, welche Zone getroffen wird. Leer = Standard „Arm / Hand“. Alternativ kann „Keine primäre Blockzone“ für normalen W100-Trefferwurf auf alle Zonen aktiviert werden.">🛡️ Blockzonen <span class="normal-case font-bold text-cyan-200/80">(aktiv: ${esc(eff)})</span></label>
+        <label class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider" style="color:var(--st-info)" data-tip="Mehrere Blockzonen gleichzeitig auswählbar. Wenn Schaden durch den Block kommt, wird bei 2+ Zonen automatisch ausgewürfelt, welche Zone getroffen wird. Leer = Standard „Arm / Hand“. Alternativ kann „Keine primäre Blockzone“ für normalen W100-Trefferwurf auf alle Zonen aktiviert werden.">${icon('shield','w-3 h-3 shrink-0')}<span>Blockzonen</span> <span class="normal-case font-semibold opacity-85">(aktiv: ${esc(eff)})</span></label>
         <div class="flex items-center gap-1.5">
           <span class="text-[10px] t-mut">Mehrfachauswahl</span>
-          ${(selZones.length||noPrimary)?`<button type="button" data-action="set-block-zone" data-kind="armor" data-id="${esc(item.id)}" data-zone="" data-tip="Blockzonen zurücksetzen auf Standard „Arm / Hand“" class="text-[10px] font-extrabold text-amber-300 hover:underline">↺ Std</button>`:''}
+          ${(selZones.length||noPrimary)?`<button type="button" data-action="set-block-zone" data-kind="armor" data-id="${esc(item.id)}" data-zone="" data-tip="Blockzonen zurücksetzen auf Standard „Arm / Hand“" class="text-[10px] font-bold hover:underline cursor-pointer" style="color:var(--st-warn)">↺ Std</button>`:''}
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" data-action="toggle-shield-no-blockzone" data-id="${esc(item.id)}" aria-pressed="${noPrimary?'true':'false'}" data-tip="Deaktiviert die primäre Blockzone: Bei Durchschlag wird wie im Würfelassistent üblich ein normaler W100-Trefferwurf auf alle Trefferzonen gleichzeitig gewürfelt." class="btn py-1 px-2 text-[11px] font-extrabold ${noPrimary?'btn-pri':'opacity-85 hover:opacity-100'}">${noPrimary?'✓ ':''}🎲 Keine primäre Blockzone (alle Zonen)</button>
+        <button type="button" data-action="toggle-shield-no-blockzone" data-id="${esc(item.id)}" aria-pressed="${noPrimary?'true':'false'}" data-tip="Deaktiviert die primäre Blockzone: Bei Durchschlag wird wie im Würfelassistent üblich ein normaler W100-Trefferwurf auf alle Trefferzonen gleichzeitig gewürfelt." class="btn py-1 px-2 text-[11px] font-bold ${noPrimary?'btn-pri':'opacity-85 hover:opacity-100'}">${noPrimary?icon('check','w-3 h-3'):''}${icon('dice','w-3.5 h-3.5')}<span>Keine primäre Blockzone (alle Zonen)</span></button>
       </div>
-      ${noPrimary?`<div class="text-[10px] font-bold text-amber-200 bg-amber-500/12 border border-amber-400/45 rounded-lg px-2 py-1">🎲 <strong>Keine primäre Blockzone aktiv:</strong> Beim Blocken wird keine feste Blockzone erzwungen – ein normaler W100-Trefferwurf auf alle Zonen gleichzeitig entscheidet bei Durchschlag.</div>`:''}
+      ${noPrimary?`<div class="text-[10px] font-semibold rounded-lg px-2 py-1 border" style="color:var(--st-warn);background:var(--st-warn-s);border-color:var(--st-warn-b)"><strong>Keine primäre Blockzone aktiv:</strong> Beim Blocken wird keine feste Blockzone erzwungen – ein normaler W100-Trefferwurf auf alle Zonen gleichzeitig entscheidet bei Durchschlag.</div>`:''}
       <div class="flex flex-wrap items-center gap-1 ${noPrimary?'opacity-55':''}">
         ${presets.map(z=>{
           const isSel=!noPrimary&&selLow.has(z.toLowerCase());
-          return `<button type="button" data-action="toggle-block-zone" data-kind="armor" data-id="${esc(item.id)}" data-zone="${esc(z)}" class="btn py-0.5 px-2 text-[10px] font-extrabold ${isSel?'btn-pri':'opacity-80 hover:opacity-100'}">${isSel?'☑ ':'☐ '}${esc(z)}</button>`;
+          return `<button type="button" data-action="toggle-block-zone" data-kind="armor" data-id="${esc(item.id)}" data-zone="${esc(z)}" class="btn py-0.5 px-2 text-[10px] font-bold ${isSel?'btn-pri':'opacity-80 hover:opacity-100'}">${isSel?icon('check','w-3 h-3'):''}<span>${esc(z)}</span></button>`;
         }).join('')}
       </div>
-      ${!noPrimary&&selZones.length>1?`<div class="text-[10px] font-bold text-cyan-200/90 bg-cyan-500/15 border border-cyan-400/35 rounded-lg px-2 py-1">🎲 <strong>${selZones.length} Blockzonen gewählt:</strong> Beim Blocken wird ausgewürfelt, welche dieser Zonen getroffen wird, falls Schaden durchkommt.</div>`:''}
+      ${!noPrimary&&selZones.length>1?`<div class="text-[10px] font-semibold rounded-lg px-2 py-1 border" style="color:var(--st-info);background:var(--surf2);border-color:var(--st-info-b)"><strong>${selZones.length} Blockzonen gewählt:</strong> Beim Blocken wird ausgewürfelt, welche dieser Zonen getroffen wird, falls Schaden durchkommt.</div>`:''}
       <input ${inpAttr} type="text" value="${esc(cur)}" placeholder="${noPrimary?'Keine primäre Blockzone aktiv (Eingabe aktiviert feste Zone)...':'Arm / Hand (Standard) oder mehrere per Komma trennen...'}" class="inp w-full text-xs font-bold py-1 px-2 ${noPrimary?'opacity-65':''}"/>
     </div>`;
   }
@@ -1277,21 +1297,22 @@ export function renderBlockZoneFieldHtml(kind,item){
     {val:'Arm rechts: Hand',lbl:'Arm rechts: Hand'},
     {val:'Rumpf',lbl:'Rumpf'}
   ];
-  return `<div class="p-2 rounded-xl border border-cyan-400/35 bg-cyan-500/8 space-y-1.5 min-w-0">
+  return `<div class="p-2 rounded-xl border space-y-1.5 min-w-0" style="border-color:var(--st-info-b);background:var(--st-info-s)">
     <div class="flex flex-wrap items-center justify-between gap-1.5">
-      <label class="text-[10px] font-extrabold text-cyan-300 uppercase tracking-wider" data-tip="Trefferzone, die bei einem Block mit diesem Gegenstand getroffen wird (überschreibt die zufällige Trefferzone). Leer = Standard „Arm / Hand“.">🛡️ Blockzone <span class="normal-case font-bold text-cyan-200/80">(aktiv: ${esc(eff)})</span></label>
+      <label class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider" style="color:var(--st-info)" data-tip="Trefferzone, die bei einem Block mit diesem Gegenstand getroffen wird (überschreibt die zufällige Trefferzone). Leer = Standard „Arm / Hand“.">${icon('shield','w-3 h-3 shrink-0')}<span>Blockzone</span> <span class="normal-case font-semibold opacity-85">(aktiv: ${esc(eff)})</span></label>
       <span class="text-[10px] t-mut">Freitext oder Schnellwahl</span>
     </div>
     <input ${inpAttr} type="text" value="${esc(cur)}" placeholder="Arm / Hand (Standard)" class="inp w-full text-xs font-bold py-1 px-2"/>
     <div class="flex flex-wrap items-center gap-1">
       ${presets.map(p=>{
         const isSel=cur.toLowerCase()===p.val.toLowerCase();
-        return `<button type="button" data-action="set-block-zone" data-kind="${esc(kind)}" data-id="${esc(item.id)}" data-zone="${esc(p.val)}" class="btn py-0.5 px-2 text-[10px] font-extrabold ${isSel?'btn-pri':'opacity-80 hover:opacity-100'}">${esc(p.lbl)}</button>`;
+        return `<button type="button" data-action="set-block-zone" data-kind="${esc(kind)}" data-id="${esc(item.id)}" data-zone="${esc(p.val)}" class="btn py-0.5 px-2 text-[10px] font-bold ${isSel?'btn-pri':'opacity-80 hover:opacity-100'}">${esc(p.lbl)}</button>`;
       }).join('')}
     </div>
   </div>`;
 }
-export function renderWeaponCard(w,idx,len){
+export function renderWeaponCard(w,idx,len,opts={}){
+  const localEdit=Boolean(opts?.localEdit);
   const M=calcActiveMods(), wm=getWeaponRollMeta(w,M), dw=getWeaponDualWieldInfo(w,S);
   const wSub=getWeaponSubtype(w.wType), isRng=w.wType==='ranged', isEq=w.equipped!==false;
   const hasMags=hasActiveMagazines(w);
@@ -1299,96 +1320,96 @@ export function renderWeaponCard(w,idx,len){
   const linkedAmmo=isRng&&w.ammoId?S.ammos.find(a=>a.id===w.ammoId):null;
   const effAmmo=isRng?(magInfo?.ammo||linkedAmmo||null):null;
   const meleeAttrDmg=!isRng?getMeleeAttrDmgType(wm.attrKey):'';
-  const rngEffDmgKey=isRng?(normDmgType(effAmmo?.dmgType)||normDmgType(w.dmgType)):'' ;
+  const rngEffDmgKey=isRng?(normDmgType(effAmmo?.dmgType)||normDmgType(w.dmgType)):'';
   const rngEffDmgLbl=rngEffDmgKey?getDmgTypeLabel(rngEffDmgKey,[...(w.customDmg||[]),...(effAmmo?.customDmg||[])]):'';
   const dmgTypePillHtml=!isRng
-    ?(meleeAttrDmg?`<span class="pill cursor-default text-[11px] py-0.5 px-2 bdr-acc bg-acc-soft text-acc font-extrabold" data-tip="Nahkampfwaffen bestimmen den Schadenstyp über ihr Attribut: ST = Einschlag, PR = Durchstoß, GW = Schnitt">💥 ${wm.attrKey} → ${esc(getDmgTypeLabel(meleeAttrDmg))}</span>`:'')
-    :(rngEffDmgLbl?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-amber-400/50 bg-amber-500/15 text-amber-200 font-extrabold" data-tip="${normDmgType(effAmmo?.dmgType)?'Schadenstyp vorgegeben durch aktive Munition':'Standard-Schadenstyp dieser Fernkampfwaffe'}">💥 ${normDmgType(effAmmo?.dmgType)?'Munition':'Waffe'} → ${esc(rngEffDmgLbl)}</span>`:'');
+    ?(meleeAttrDmg?`<span class="st-eq-badge is-acc" data-tip="Nahkampfwaffen bestimmen den Schadenstyp über ihr Attribut: ST = Einschlag, PR = Durchstoß, GW = Schnitt">${wm.attrKey} → ${esc(getDmgTypeLabel(meleeAttrDmg))}</span>`:'')
+    :(rngEffDmgLbl?`<span class="st-eq-badge is-warn" data-tip="${normDmgType(effAmmo?.dmgType)?'Schadenstyp vorgegeben durch aktive Munition':'Standard-Schadenstyp dieser Fernkampfwaffe'}">${normDmgType(effAmmo?.dmgType)?'Munition':'Waffe'} → ${esc(rngEffDmgLbl)}</span>`:'');
   const colStyle=w.color?`style="color:${esc(w.color)}"`:'', winStyle=cardColorStyle(w);
   const wRaw=String(w.name||'').trim()||wSub.label;
   const hdrDwTip=dw.isDualWield
-    ?`\n⚔️ Beidhändig bereit (${dw.label}): Einzel ${dw.singleDis?`+${dw.singleDis}N`:'0N'} • Beidhändig +${dw.dualDis}N`
-    :(dw.isOffHand?`\n🤚 Nebenhand: +1 Nachteil auf Trefferwürfe`:'');
+    ?`\nBeidhändig bereit (${dw.label}): Einzel ${dw.singleDis?`+${dw.singleDis}N`:'0N'} · Beidhändig +${dw.dualDis}N`
+    :(dw.isOffHand?`\nNebenhand: +1 Nachteil auf Trefferwürfe`:'');
   const hdrRollTip=esc(`Trefferwurf mit ${wRaw} starten (Pool: ${wm.attrKey} ${wm.attrVal}${wm.sk?` ${fmtSign(wm.skBonus)}`:''} = ${wm.pool}${hdrDwTip})`);
   const hdrRow=`<div class="flex items-center gap-1.5 min-w-0">
-    <button type="button" data-action="toggle-eqitem-collapse" data-kind="weapon" data-id="${w.id}" data-tip="${w.collapsed?'Waffe ausklappen':'Waffe einklappen'}" aria-expanded="${!w.collapsed}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${w.collapsed?'▸':'▾'}</button>
-    <span draggable="true" data-drag-eqitem="weapon:${w.id}" data-tip="Ziehen zum Sortieren" class="w-7 h-7 rounded bg-acc-soft border bdr-acc text-acc text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
+    <button type="button" data-action="toggle-eqitem-collapse" data-kind="weapon" data-id="${w.id}" aria-label="${w.collapsed?'Waffe ausklappen':'Waffe einklappen'}" data-tip="${w.collapsed?'Waffe ausklappen':'Waffe einklappen'}" aria-expanded="${!w.collapsed}" class="st-wg-btn is-icon">${icon(w.collapsed?'chevronRight':'chevronDown','w-3.5 h-3.5')}</button>
+    <span draggable="true" data-drag-eqitem="weapon:${w.id}" data-tip="Ziehen zum Sortieren" class="st-inv-drag">${icon('grip','w-3.5 h-3.5')}</span>
     ${renderItemBadgeHtml(w)}
     ${renderEqMiniThumb('weapon',w.id,w.img)}
-    <input data-wpf="${w.id}:name" type="text" value="${esc(w.name)}" ${colStyle} placeholder="Waffenname..." class="inp-line flex-1 min-w-0 text-sm sm:text-base font-extrabold"/>
-    <button type="button" data-action="toggle-wp-eq" data-id="${w.id}" data-tip="Waffe an-/ablegen (steuert Fertigkeits-Gegencheck, Mehrhändigkeit &amp; aktive Ausrüstungs-Modifikatoren)" class="btn h-8 sm:h-7 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓<span class="hidden sm:inline"> Angelegt</span>':'○<span class="hidden sm:inline"> Abgelegt</span>'}</button>
-    <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Trefferwurf" data-tip="${hdrRollTip}" class="btn btn-pri h-8 sm:h-7 px-2 text-xs font-black shrink-0 tabular whitespace-nowrap">🎲 <span class="px-1 py-0.5 rounded bg-black/25 text-[11px] font-black">${wm.pool}</span></button>
+    <input data-wpf="${w.id}:name" type="text" value="${esc(w.name)}" ${colStyle} placeholder="Waffenname..." class="inp-line flex-1 min-w-0 text-sm font-bold"/>
+    <button type="button" data-action="toggle-wp-eq" data-id="${w.id}" data-tip="Waffe an-/ablegen (steuert Fertigkeits-Gegencheck, Mehrhändigkeit &amp; aktive Ausrüstungs-Modifikatoren)" class="st-wg-btn px-2 whitespace-nowrap ${isEq?'is-active':''}">${icon(isEq?'check':'minus','w-3 h-3')}<span class="hidden sm:inline">${isEq?'Angelegt':'Abgelegt'}</span></button>
+    <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Trefferwurf" data-tip="${hdrRollTip}" class="btn btn-pri h-[26px] py-0 px-2 text-xs font-bold shrink-0 tabular whitespace-nowrap">${icon('dice','w-3.5 h-3.5')}<span>${wm.pool}</span></button>
+    ${localEdit?eqCardEditBtn('weapon',w.id,true):''}
     ${renderEqItemMenuBtn('weapon',w.id)}
   </div>`;
   const wPool=normDmgPool(w.dmgPool);
-  const wPoolBadge=wPool==='mlp'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black">🧠 mLP</span>'
-    :wPool==='both'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-purple-400/50 bg-purple-500/15 text-purple-200 font-black">❤️+🧠 LP/mLP</span>'
-    :wPool==='ap'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-amber-400/55 bg-amber-500/15 text-amber-200 font-black">⚡ AP</span>'
-    :wPool==='map'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-sky-400/55 bg-sky-500/15 text-sky-200 font-black">🔷 mAP</span>'
-    :wPool==='ap_map'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-cyan-400/55 bg-cyan-500/15 text-cyan-200 font-black">⚡+🔷 AP/mAP</span>':'';
+  const wPoolBadge=wPool==='mlp'?'<span class="st-eq-badge is-mlp">mLP</span>'
+    :wPool==='both'?'<span class="st-eq-badge is-acc">LP+mLP</span>'
+    :wPool==='ap'?'<span class="st-eq-badge is-warn">AP</span>'
+    :wPool==='map'?'<span class="st-eq-badge is-info">mAP</span>'
+    :wPool==='ap_map'?'<span class="st-eq-badge is-info">AP+mAP</span>':'';
   const handTip=isEq?'':' data-tip="Gespeicherte Hand-Konfiguration (erst wirksam, wenn Waffe angelegt ist)"';
   const handMute=isEq?'':' opacity-60';
   const handBadge=w.hand==='main'
-    ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc font-bold${handMute}"${handTip}>🖐️ Haupthand</span>`
+    ?`<span class="st-eq-badge is-acc${handMute}"${handTip}>Haupthand</span>`
     :w.hand==='off'
-      ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-amber-300 font-bold${handMute}"${handTip}>🤚 Nebenhand</span>`
+      ?`<span class="st-eq-badge is-warn${handMute}"${handTip}>Nebenhand</span>`
       :(w.hand==='both'||w.grip==='2h')
-        ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc font-bold${handMute}"${handTip}>👐 Zweihändig</span>`
+        ?`<span class="st-eq-badge is-acc${handMute}"${handTip}>Zweihändig</span>`
         :w.hand==='none'
-          ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 t-mut font-bold${handMute}"${handTip}>🚫 Keine Hand</span>`
-          :(w.grip==='1h'?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc${handMute}"${handTip}>Einhändig</span>`:'');
+          ?`<span class="st-eq-badge${handMute}"${handTip}>0 Hände</span>`
+          :(w.grip==='1h'?`<span class="st-eq-badge${handMute}"${handTip}>Einhändig</span>`:'');
   const dwBadge=dw.isDualWield
-    ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-amber-400/50 bg-amber-500/15 text-amber-200 font-black" data-tip="2+ einhändige Waffen angelegt → Beidhändiger Kampf im Würfelassistenten wählbar (Einzel: ${dw.singleDis?`+${dw.singleDis}N`:'0N'} • Beidhändig: +${dw.dualDis}N)">⚔️ Beidhändig bereit (${dw.role==='off'?'NH +1N/+2N':'HH 0N/+1N'})</span>`
-    :(dw.isOffHand?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-amber-400/45 bg-amber-500/12 text-amber-200 font-bold" data-tip="Angriffe mit der Nebenhand haben +1 Nachteil (im Würfelassistenten anpassbar)">🤚 +1N Nebenhand</span>`:'');
+    ?`<span class="st-eq-badge is-warn" data-tip="2+ einhändige Waffen angelegt → Beidhändiger Kampf im Würfelassistenten wählbar (Einzel: ${dw.singleDis?`+${dw.singleDis}N`:'0N'} · Beidhändig: +${dw.dualDis}N)">Beidhändig (${dw.role==='off'?'NH +1N/+2N':'HH 0N/+1N'})</span>`
+    :(dw.isOffHand?`<span class="st-eq-badge is-warn" data-tip="Angriffe mit der Nebenhand haben +1 Nachteil">+1N Nebenhand</span>`:'');
   if(w.collapsed){
-    return `<div data-eqitem="weapon:${w.id}" class="subcard py-2 px-2.5 sm:px-3 space-y-1.5 min-w-0 ${isEq?'':'opacity-75'}" ${winStyle}>
+    return `<div data-eqitem="weapon:${w.id}" class="st-eq-card ${isEq?'':'is-off'}" ${winStyle}>
       ${hdrRow}
       <div class="flex flex-wrap items-center gap-1.5 tabular min-w-0">
-        <span class="pill cursor-default text-[11px] py-0.5 px-2">${esc(wSub.icon)} ${esc(wSub.label)}</span>
+        <span class="st-eq-badge">${icon(isRng?'crosshair':'sword','w-3 h-3')}<span>${esc(wSub.label)}</span></span>
         ${wPoolBadge}
         ${dmgTypePillHtml}
-        ${wm.hasBlock?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-cyan-400/45 bg-cyan-500/10 text-cyan-200 font-bold" data-tip="Blockzone bei Block mit dieser Waffe">🛡️ Block: ${esc(getEffectiveBlockZoneLabel(w))}</span>`:''}
+        ${wm.hasBlock?`<span class="st-eq-badge is-info" data-tip="Blockzone bei Block mit dieser Waffe">${icon('shield','w-3 h-3')}<span>Block: ${esc(getEffectiveBlockZoneLabel(w))}</span></span>`:''}
         ${handBadge}
         ${dwBadge}
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">Schnitt ${esc(w.dmgCut)} • Durchstoß ${esc(w.dmgPierce)} • Einschlag ${esc(w.dmgImpact)}${fmtCustomValSummarySuffix(w.customDmg)}</span>
+        <span class="st-eq-badge max-w-full whitespace-normal break-words">Schnitt ${esc(w.dmgCut)} · Durchstoß ${esc(w.dmgPierce)} · Einschlag ${esc(w.dmgImpact)}${fmtCustomValSummarySuffix(w.customDmg)}</span>
         ${magInfo
-          ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 ${magInfo.count===0?'border-rose-500/55 bg-rose-500/15 text-rose-300':'text-amber-300 border-amber-400/45 bg-amber-500/10'}">📦 ${esc(magInfo.mag?.name||'Magazin')}: ${magInfo.count}/${magInfo.cap}${magInfo.ammo?` • ${magInfo.isOverride?'★ ':''}${esc(magInfo.ammo.name||'Munition')}`:''}</span>`
-          :(linkedAmmo?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-amber-400">🎯 <span data-linked-ammo-name="${linkedAmmo.id}">${esc(linkedAmmo.name||'Munition')}</span>: <span data-linked-ammo-qty="${linkedAmmo.id}">${linkedAmmo.qty}</span></span>`:'')}
+          ?`<span class="st-eq-badge ${magInfo.count===0?'is-danger':'is-warn'}">${icon('package','w-3 h-3')}<span>${esc(magInfo.mag?.name||'Mag.')}: ${magInfo.count}/${magInfo.cap}${magInfo.ammo?` · ${magInfo.isOverride?'★ ':''}${esc(magInfo.ammo.name||'Mun.')}`:''}</span></span>`
+          :(linkedAmmo?`<span class="st-eq-badge is-warn">${icon('crosshair','w-3 h-3')}<span data-linked-ammo-name="${linkedAmmo.id}">${esc(linkedAmmo.name||'Munition')}</span>: <span data-linked-ammo-qty="${linkedAmmo.id}">${linkedAmmo.qty}</span></span>`:'')}
         ${renderEqModsSummaryPills(w)}
       </div>
     </div>`;
   }
-  return `<div data-eqitem="weapon:${w.id}" class="subcard p-2.5 sm:p-3 space-y-3 min-w-0 ${isEq?'':'opacity-80'}" ${winStyle}>
+  return `<div data-eqitem="weapon:${w.id}" class="st-eq-card ${isEq?'':'is-off'}" ${winStyle}>
     ${hdrRow}
     <div class="pt-2 border-t bdr-line grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
       <div class="min-w-0">
-        <label class="block text-[10px] font-bold t-mut mb-0.5">WAFFENTYP</label>
-        <button type="button" data-action="open-wp-type-picker" data-id="${w.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-bold flex items-center justify-between gap-2 text-left cursor-pointer hover:border-sky-400/70"><span class="truncate">${esc(wSub.icon)} ${esc(wSub.label)}</span><span class="t-mut text-[10px] shrink-0">▾</span></button>
+        <label class="st-inv-insp-lbl">WAFFENTYP</label>
+        <button type="button" data-action="open-wp-type-picker" data-id="${w.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-semibold flex items-center justify-between gap-2 text-left cursor-pointer"><span class="inline-flex items-center gap-1.5 truncate">${icon(isRng?'crosshair':'sword','w-3.5 h-3.5')}<span class="truncate">${esc(wSub.label)}</span></span><span class="t-mut shrink-0">${icon('chevronDown','w-3 h-3')}</span></button>
       </div>
       <div class="min-w-0">
-        <label class="block text-[10px] font-bold t-mut mb-0.5" data-tip="Wird fest pro Waffe gespeichert und zählt erst, wenn die Waffe angelegt ist. „Keine“ belegt 0 Hände (z. B. montierte, natürliche oder freischwebende Waffe).">HAND / FÜHRUNG${isEq?'':' <span class="text-[9px] opacity-70">(inaktiv)</span>'}</label>
+        <label class="st-inv-insp-lbl" data-tip="Wird fest pro Waffe gespeichert und zählt erst, wenn die Waffe angelegt ist.">HAND / FÜHRUNG${isEq?'':' (inaktiv)'}</label>
         <div class="grid grid-cols-4 gap-1">
-          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="main" data-tip="Haupthand (1H, fest an dieser Waffe gespeichert – zählt erst wenn angelegt)" class="btn py-1.5 px-1 text-[11px] w-full ${w.hand==='main'?'btn-ok':'opacity-75'}"><span class="truncate">🖐️ HH</span></button>
-          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="off" data-tip="Nebenhand (1H, fest an dieser Waffe gespeichert – zählt erst wenn angelegt)" class="btn py-1.5 px-1 text-[11px] w-full ${w.hand==='off'?'btn-ok':'opacity-75'}"><span class="truncate">🤚 NH</span></button>
-          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="both" data-tip="Zweihändig (2H, fest an dieser Waffe gespeichert – zählt erst wenn angelegt)" class="btn py-1.5 px-1 text-[11px] w-full ${(w.hand==='both'||w.grip==='2h')?'btn-ok':'opacity-75'}"><span class="truncate">👐 2H</span></button>
-          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="none" data-tip="Keine Hand (0H – Waffe muss nicht in der Hand geführt werden, belegt 0 Hände)" class="btn py-1.5 px-1 text-[11px] w-full ${w.hand==='none'?'btn-ok':'opacity-75'}"><span class="truncate">🚫 0H</span></button>
+          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="main" data-tip="Haupthand (1H)" class="st-wg-btn w-full ${w.hand==='main'?'is-active':''}">HH</button>
+          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="off" data-tip="Nebenhand (1H)" class="st-wg-btn w-full ${w.hand==='off'?'is-active':''}">NH</button>
+          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="both" data-tip="Zweihändig (2H)" class="st-wg-btn w-full ${(w.hand==='both'||w.grip==='2h')?'is-active':''}">2H</button>
+          <button type="button" data-action="set-wp-hand" data-id="${w.id}" data-hand="none" data-tip="Keine Hand (0H)" class="st-wg-btn w-full ${w.hand==='none'?'is-active':''}">0H</button>
         </div>
       </div>
       <div class="min-w-0">
-        <label class="block text-[10px] font-extrabold text-acc mb-0.5 truncate" data-tip="${isRng?'Pflicht-Attribut für Fernkampf-Würfe (Standard: PR; Schadenstyp wird unten über Waffe/Munition gewählt)':'Pflicht-Attribut für Nahkampf-Würfe – bestimmt den Schadenstyp: ST = Einschlag, PR = Durchstoß, GW = Schnitt'}">ATTRIBUT ${wm.hasMassiv?`<span class="text-amber-400">• Massiv → ST</span>`:(!isRng&&meleeAttrDmg?`<span class="text-emerald-300">→ ${esc(getDmgTypeLabel(meleeAttrDmg))}</span>`:`<span class="t-mut font-semibold">(${isRng?'Std: PR':'ST/PR/GW'})</span>`)}</label>
-        <button type="button" data-action="open-wp-attr-picker" data-id="${w.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-extrabold tabular flex items-center justify-between gap-2 text-left cursor-pointer hover:border-sky-400/70 ${wm.hasMassiv?'!border-amber-400/70 text-amber-300':''}"><span class="truncate">${wm.attrKey} – ${esc(ATTRS.find(a=>a.k===wm.attrKey)?.n||wm.attrKey)} (${wm.attrVal})</span><span class="t-mut text-[10px] shrink-0">▾</span></button>
+        <label class="st-inv-insp-lbl truncate" data-tip="${isRng?'Pflicht-Attribut für Fernkampf-Würfe (Standard: PR)':'Pflicht-Attribut für Nahkampf-Würfe: ST = Einschlag, PR = Durchstoß, GW = Schnitt'}">ATTRIBUT ${wm.hasMassiv?`<span style="color:var(--st-warn)">· Massiv → ST</span>`:(!isRng&&meleeAttrDmg?`<span style="color:var(--st-ok)">→ ${esc(getDmgTypeLabel(meleeAttrDmg))}</span>`:`(${isRng?'PR':'ST/PR/GW'})`)}</label>
+        <button type="button" data-action="open-wp-attr-picker" data-id="${w.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-semibold tabular flex items-center justify-between gap-2 text-left cursor-pointer"><span class="truncate">${wm.attrKey} – ${esc(ATTRS.find(a=>a.k===wm.attrKey)?.n||wm.attrKey)} (${wm.attrVal})</span><span class="t-mut shrink-0">${icon('chevronDown','w-3 h-3')}</span></button>
       </div>
       <div class="min-w-0">
-        <label class="block text-[10px] font-bold t-mut mb-0.5 truncate" data-tip="Optionale Verknüpfung mit einer gelernten Charakter-Fertigkeit aus Reiter 2">FERTIGKEIT (OPTIONAL)</label>
-        <button type="button" data-action="open-wp-skill-picker" data-id="${w.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-bold tabular flex items-center justify-between gap-2 text-left cursor-pointer hover:border-sky-400/70"><span class="truncate">${wm.sk?`${esc(wm.sk.name||'Unbenannt')} (${fmtSign(wm.skBonus)})`:'— Keine (+0) —'}</span><span class="t-mut text-[10px] shrink-0">▾</span></button>
+        <label class="st-inv-insp-lbl truncate" data-tip="Optionale Verknüpfung mit einer gelernten Charakter-Fertigkeit aus Reiter 2">FERTIGKEIT (OPTIONAL)</label>
+        <button type="button" data-action="open-wp-skill-picker" data-id="${w.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-semibold tabular flex items-center justify-between gap-2 text-left cursor-pointer"><span class="truncate">${wm.sk?`${esc(wm.sk.name||'Unbenannt')} (${fmtSign(wm.skBonus)})`:'— Keine (+0) —'}</span><span class="t-mut shrink-0">${icon('chevronDown','w-3 h-3')}</span></button>
       </div>
     </div>
-    ${dw.isDualWield?`<div class="px-2.5 py-1.5 rounded-lg border border-amber-400/45 bg-amber-500/10 text-[11px] font-extrabold text-amber-200 flex flex-wrap items-center justify-between gap-1.5"><span>⚔️ Beidhändig bereit: <strong>${dw.label}</strong> (Einzelangriff ${dw.singleDis?`+${dw.singleDis}N`:'0N'} • Beidhändig +${dw.dualDis}N)</span><span class="text-[10px] opacity-80">im Würfelassistenten umschaltbar</span></div>`:(dw.isOffHand?`<div class="px-2.5 py-1.5 rounded-lg border border-amber-400/40 bg-amber-500/10 text-[11px] font-bold text-amber-200 flex flex-wrap items-center justify-between gap-1.5"><span>🤚 Nebenhand-Waffe: <strong>+1 Nachteil</strong> auf Trefferwürfe</span><span class="text-[10px] opacity-80">im Würfelassistenten auf 0N umstellbar</span></div>`:'')}
-    <div class="p-2.5 rounded-xl border bdr-acc bg-acc-soft/25 flex flex-wrap items-center justify-between gap-2">
-      <div class="flex flex-wrap items-center gap-1.5 text-xs font-bold t-mut tabular min-w-0">
+    ${dw.isDualWield?`<div class="st-eq-stat-strip" style="border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)"><span class="font-bold">Beidhändig bereit: ${esc(dw.label)} (Einzel ${dw.singleDis?`+${dw.singleDis}N`:'0N'} · Beidhändig +${dw.dualDis}N)</span><span class="text-[10px] opacity-85">im Würfelassistenten umschaltbar</span></div>`:(dw.isOffHand?`<div class="st-eq-stat-strip" style="border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)"><span class="font-semibold">Nebenhand-Waffe: +1 Nachteil auf Trefferwürfe</span><span class="text-[10px] opacity-85">im Würfelassistenten anpassbar</span></div>`:'')}
+    <div class="st-eq-stat-strip" style="border-color:var(--accB);background:var(--accS)">
+      <div class="flex flex-wrap items-center gap-1.5 text-xs font-semibold t-mut tabular min-w-0">
         <span>Pool: <strong class="text-acc">${wm.attrKey} ${wm.attrVal}${wm.sk?` ${fmtSign(wm.skBonus)}`:''} = ${wm.pool}</strong></span>
         ${dmgTypePillHtml}
-        <button type="button" data-action="toggle-wp-flut-ebbe" data-id="${w.id}" aria-pressed="${w.flutToEbbe!==false?'true':'false'}" data-tip="${w.flutToEbbe!==false?'Standardmäßig aktiv: Ein Trefferwurf mit dieser Waffe wechselt den Charakter in der Initiative beim Phasenwechsel automatisch von Flut → Ebbe. Klicken zum Deaktivieren.':'Deaktiviert: Trefferwürfe mit dieser Waffe lösen keinen automatischen Wechsel von Flut → Ebbe aus. Klicken zum Aktivieren.'}" class="btn py-0.5 px-2 text-[10px] font-black shrink-0 ${w.flutToEbbe!==false?'border-sky-400/50 bg-sky-500/15 text-sky-200':'opacity-65 hover:opacity-100'}">${w.flutToEbbe!==false?'☑':'☐'} 🌊 Flut → Ebbe</button>
       </div>
       ${renderWeaponRollBtns(w,wm,true)}
     </div>
@@ -1396,24 +1417,24 @@ export function renderWeaponCard(w,idx,len){
     <div class="space-y-1.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">Schadenswerte</span>
-          <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px]" data-tip="Bestimmt, welche Ressource diese Waffe abzieht (LP, mLP, AP, mAP oder Kombination)">
-            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="lp" class="px-1.5 py-0.5 rounded font-black transition-colors ${wPool==='lp'?'bg-rose-500/30 text-rose-200':'t-mut hover:text-white'}">❤️ LP</button>
-            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="mlp" class="px-1.5 py-0.5 rounded font-black transition-colors ${wPool==='mlp'?'bg-indigo-500/35 text-indigo-200':'t-mut hover:text-white'}">🧠 mLP</button>
-            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="both" data-tip="Verursacht LP- und mLP-Schaden parallel" class="px-1.5 py-0.5 rounded font-black transition-colors ${wPool==='both'?'bg-purple-500/35 text-purple-200':'t-mut hover:text-white'}">❤️+🧠</button>
-            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="ap" data-tip="Zieht AP ab (Überlauf unter 0 → ×2 LP)" class="px-1.5 py-0.5 rounded font-black transition-colors ${wPool==='ap'?'bg-amber-500/35 text-amber-200':'t-mut hover:text-white'}">⚡ AP</button>
-            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="map" data-tip="Zieht mAP ab (Überlauf unter 0 → ×2 mLP)" class="px-1.5 py-0.5 rounded font-black transition-colors ${wPool==='map'?'bg-sky-500/35 text-sky-200':'t-mut hover:text-white'}">🔷 mAP</button>
-            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="ap_map" data-tip="Zieht AP und mAP parallel ab" class="px-1.5 py-0.5 rounded font-black transition-colors ${wPool==='ap_map'?'bg-cyan-500/35 text-cyan-200':'t-mut hover:text-white'}">⚡+🔷</button>
+          <span class="text-[10px] font-bold t-mut uppercase tracking-wider">Schadenswerte</span>
+          <div class="st-pool-seg" data-tip="Bestimmt, welche Ressource diese Waffe abzieht (LP, mLP, AP, mAP oder Kombination)">
+            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="lp" class="st-pool-btn is-lp ${wPool==='lp'?'is-active':''}">${icon('heart','w-3 h-3')}<span>LP</span></button>
+            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="mlp" class="st-pool-btn is-mlp ${wPool==='mlp'?'is-active':''}">${icon('brain','w-3 h-3')}<span>mLP</span></button>
+            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="both" data-tip="Verursacht LP- und mLP-Schaden parallel" class="st-pool-btn is-both ${wPool==='both'?'is-active':''}">LP+mLP</button>
+            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="ap" data-tip="Zieht AP ab (Überlauf unter 0 → ×2 LP)" class="st-pool-btn is-ap ${wPool==='ap'?'is-active':''}">${icon('zap','w-3 h-3')}<span>AP</span></button>
+            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="map" data-tip="Zieht mAP ab (Überlauf unter 0 → ×2 mLP)" class="st-pool-btn is-map ${wPool==='map'?'is-active':''}">${icon('diamond','w-3 h-3')}<span>mAP</span></button>
+            <button type="button" data-action="set-wp-dmgpool" data-id="${w.id}" data-pool="ap_map" data-tip="Zieht AP und mAP parallel ab" class="st-pool-btn is-ap_map ${wPool==='ap_map'?'is-active':''}">AP+mAP</button>
           </div>
         </div>
-        <button type="button" data-action="add-weapon-dmg" data-id="${w.id}" data-tip="Benutzerdefinierten Schadenswert hinzufügen (z.B. Energie, Feuer)" class="btn py-0.5 px-2 text-[11px]">+ Wert</button>
+        <button type="button" data-action="add-weapon-dmg" data-id="${w.id}" data-tip="Benutzerdefinierten Schadenswert hinzufügen (z.B. Energie, Feuer)" class="st-wg-btn px-2">${icon('plus','w-3 h-3')}<span>Wert</span></button>
       </div>
-      ${isRng?`<div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><label class="text-[11px] font-bold">Grundschaden <input data-wpf="${w.id}:baseDmg" type="text" value="${esc(w.baseDmg||'0')}" class="inp w-full text-center font-black py-1 text-xs" data-tip="Typloser Grundschaden. Der Schadenstyp kommt von der gewählten Munition."></label><label class="flex items-center gap-2 text-[11px] font-bold"><input type="checkbox" data-action="toggle-wp-ammo-base" data-id="${w.id}" ${w.dmgFromAmmo?'checked':''}> Typ nur durch Munition</label></div>`:''}
+      ${isRng?`<div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><label class="text-[11px] font-semibold">Grundschaden <input data-wpf="${w.id}:baseDmg" type="text" value="${esc(w.baseDmg||'0')}" class="inp w-full text-center font-bold py-1 text-xs mt-0.5" data-tip="Typloser Grundschaden. Der Schadenstyp kommt von der gewählten Munition."></label><label class="flex items-center gap-2 text-[11px] font-semibold cursor-pointer"><input type="checkbox" data-action="toggle-wp-ammo-base" data-id="${w.id}" ${w.dmgFromAmmo?'checked':''}> Typ nur durch Munition</label></div>`:''}
       ${isRng?renderDmgTypePickerBar('weapon',w,w.customDmg):''}
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 tabular">
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5" data-tip="Schnittschaden-Bonus (Ganze Zahl oder - für nicht möglich)">Schnitt</label><input data-wpf="${w.id}:dmgCut" type="text" value="${esc(w.dmgCut)}" placeholder="-" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5" data-tip="Durchstoßschaden-Bonus (Ganze Zahl oder - für nicht möglich)">Durchstoß</label><input data-wpf="${w.id}:dmgPierce" type="text" value="${esc(w.dmgPierce)}" placeholder="-" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5" data-tip="Einschlagschaden-Bonus (Ganze Zahl oder - für nicht möglich)">Einschlag</label><input data-wpf="${w.id}:dmgImpact" type="text" value="${esc(w.dmgImpact)}" placeholder="-" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
+        <div class="st-eq-stat-box"><label class="block text-[10px] font-semibold t-mut text-center mb-0.5" data-tip="Schnittschaden-Bonus (Ganze Zahl oder - für nicht möglich)">Schnitt</label><input data-wpf="${w.id}:dmgCut" type="text" value="${esc(w.dmgCut)}" placeholder="-" class="inp w-full min-w-0 text-center font-bold py-1 px-1.5 text-xs"/></div>
+        <div class="st-eq-stat-box"><label class="block text-[10px] font-semibold t-mut text-center mb-0.5" data-tip="Durchstoßschaden-Bonus (Ganze Zahl oder - für nicht möglich)">Durchstoß</label><input data-wpf="${w.id}:dmgPierce" type="text" value="${esc(w.dmgPierce)}" placeholder="-" class="inp w-full min-w-0 text-center font-bold py-1 px-1.5 text-xs"/></div>
+        <div class="st-eq-stat-box"><label class="block text-[10px] font-semibold t-mut text-center mb-0.5" data-tip="Einschlagschaden-Bonus (Ganze Zahl oder - für nicht möglich)">Einschlag</label><input data-wpf="${w.id}:dmgImpact" type="text" value="${esc(w.dmgImpact)}" placeholder="-" class="inp w-full min-w-0 text-center font-bold py-1 px-1.5 text-xs"/></div>
         ${renderEqCustomValBoxes('weapon',w.id,w.customDmg,'del-weapon-dmg')}
       </div>
       ${(wPool==='mlp'||wPool==='both')?(()=>{
@@ -1422,68 +1443,68 @@ export function renderWeaponCard(w,idx,len){
         const allMlp=[...mlpList];
         selMlp.forEach(t=>{if(t&&!allMlp.some(x=>x.toLowerCase()===t.toLowerCase()))allMlp.push(t);});
         const selLow=new Set(selMlp.map(x=>x.toLowerCase()));
-        return `<div class="p-2 rounded-lg border border-indigo-400/40 bg-indigo-500/10 space-y-1.5 text-xs">
+        return `<div class="p-2 rounded-lg border space-y-1.5 text-xs" style="border-color:color-mix(in srgb,var(--st-mlp) 45%,transparent);background:color-mix(in srgb,var(--st-mlp) 10%,transparent)">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-black text-indigo-200 text-[11px]">🧠 mLP-Schaden${wPool==='both'?' (parallel zu LP)':''}</span>
+            <span class="font-bold inline-flex items-center gap-1 text-[11px]" style="color:var(--st-mlp)">${icon('brain','w-3.5 h-3.5')}<span>mLP-Schaden${wPool==='both'?' (parallel zu LP)':''}</span></span>
             <div class="flex items-center gap-1.5">
               <label class="inline-flex items-center gap-1" data-tip="Zusatzschaden auf den mLP-EG-Grundschaden (z. B. +1)">
-                <span class="text-[11px] t-mut font-bold">EG +</span>
-                <input data-wpf="${w.id}:dmgMlpBonus" type="text" value="${esc(w.dmgMlpBonus||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/>
+                <span class="text-[11px] t-mut font-semibold">EG +</span>
+                <input data-wpf="${w.id}:dmgMlpBonus" type="text" value="${esc(w.dmgMlpBonus||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-bold tabular text-xs"/>
               </label>
-              <button type="button" data-action="open-list" data-ltype="mlpDmgTypes" data-tip="mLP-Schadenstyp-Liste verwalten (Standard: Stress, Angst, Seele)" class="btn py-0.5 px-1.5 text-xs shrink-0">⚙️</button>
+              <button type="button" data-action="open-list" data-ltype="mlpDmgTypes" aria-label="mLP-Schadenstyp-Liste verwalten" data-tip="mLP-Schadenstyp-Liste verwalten" class="st-wg-btn is-icon">${icon('settings','w-3.5 h-3.5')}</button>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-1">
-            <span class="text-[10px] font-bold t-mut mr-0.5">Typ(en):</span>
+            <span class="text-[10px] font-semibold t-mut mr-0.5">Typ(en):</span>
             ${allMlp.map(dt=>{
               const on=selLow.has(dt.toLowerCase());
-              return `<button type="button" data-action="toggle-wp-mlp-dmgtype" data-id="${w.id}" data-dt="${esc(dt)}" class="btn py-0.5 px-2 text-[11px] font-bold ${on?'border-indigo-400 bg-indigo-500/30 text-indigo-100':'opacity-75 hover:opacity-100'}">${on?'✓ ':''}${esc(dt)}</button>`;
+              return `<button type="button" data-action="toggle-wp-mlp-dmgtype" data-id="${w.id}" data-dt="${esc(dt)}" class="st-eq-badge cursor-pointer ${on?'is-mlp':''}">${on?'✓ ':''}${esc(dt)}</button>`;
             }).join('')}
           </div>
         </div>`;
       })():''}
-      ${(wPool==='ap'||wPool==='map'||wPool==='ap_map')?`<div class="p-2 rounded-lg border border-amber-400/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span class="font-black text-amber-200 text-[11px]">${wPool==='ap'?'⚡ AP-Entzug':wPool==='map'?'🔷 mAP-Entzug':'⚡+🔷 AP &amp; mAP-Entzug'} <span class="font-normal t-mut">(Überlauf unter 0 → ×2 LP/mLP)</span></span>
+      ${(wPool==='ap'||wPool==='map'||wPool==='ap_map')?`<div class="st-eq-stat-strip" style="border-color:var(--st-warn-b);background:var(--st-warn-s)">
+        <span class="font-bold text-[11px]" style="color:var(--st-warn)">${wPool==='ap'?'AP-Entzug':wPool==='map'?'mAP-Entzug':'AP &amp; mAP-Entzug'} <span class="font-normal t-mut">(Überlauf unter 0 → ×2 LP/mLP)</span></span>
         <div class="flex flex-wrap items-center gap-2">
-          ${(wPool==='ap'||wPool==='ap_map')?`<label class="inline-flex items-center gap-1" data-tip="Zusatz-Abzug auf AP (Zahl oder Formel)"><span class="text-[11px] t-mut font-bold">AP EG +</span><input data-wpf="${w.id}:dmgApBonus" type="text" value="${esc(w.dmgApBonus||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/></label>`:''}
-          ${(wPool==='map'||wPool==='ap_map')?`<label class="inline-flex items-center gap-1" data-tip="Zusatz-Abzug auf mAP (Zahl oder Formel)"><span class="text-[11px] t-mut font-bold">mAP EG +</span><input data-wpf="${w.id}:dmgMapBonus" type="text" value="${esc(w.dmgMapBonus||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-black tabular text-xs"/></label>`:''}
+          ${(wPool==='ap'||wPool==='ap_map')?`<label class="inline-flex items-center gap-1" data-tip="Zusatz-Abzug auf AP (Zahl oder Formel)"><span class="text-[11px] t-mut font-semibold">AP EG +</span><input data-wpf="${w.id}:dmgApBonus" type="text" value="${esc(w.dmgApBonus||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-bold tabular text-xs"/></label>`:''}
+          ${(wPool==='map'||wPool==='ap_map')?`<label class="inline-flex items-center gap-1" data-tip="Zusatz-Abzug auf mAP (Zahl oder Formel)"><span class="text-[11px] t-mut font-semibold">mAP EG +</span><input data-wpf="${w.id}:dmgMapBonus" type="text" value="${esc(w.dmgMapBonus||'0')}" placeholder="0" class="inp py-0.5 px-1.5 w-16 text-center font-bold tabular text-xs"/></label>`:''}
         </div>
       </div>`:''}
     </div>
-    ${isRng?`<div class="p-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 space-y-2 text-xs">
+    ${isRng?`<div class="p-2.5 rounded-lg border space-y-2 text-xs" style="border-color:var(--st-warn-b);background:var(--st-subtle)">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
         <div class="min-w-0 space-y-1">
-          <span class="block text-[10px] font-extrabold text-amber-400 uppercase tracking-wider">🎯 ${hasMags?'Standard-Munition (Fallback)':'Zugeordnete Munition'}</span>
-          <button type="button" data-action="open-wp-ammo-picker" data-id="${w.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-bold flex items-center justify-between gap-2 text-left cursor-pointer hover:border-amber-400/70"><span class="truncate"${linkedAmmo?` data-wp-ammo-lbl="${linkedAmmo.id}"`:''}>${linkedAmmo?`${esc(linkedAmmo.name||'Unbenannte Munition')} (Vorrat: ${linkedAmmo.qty})`:'— Keine Munition zugeordnet —'}</span><span class="t-mut text-[10px] shrink-0">▾</span></button>
+          <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider" style="color:var(--st-warn)">${icon('crosshair','w-3 h-3')}<span>${hasMags?'Standard-Munition (Fallback)':'Zugeordnete Munition'}</span></span>
+          <button type="button" data-action="open-wp-ammo-picker" data-id="${w.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-semibold flex items-center justify-between gap-2 text-left cursor-pointer"><span class="truncate"${linkedAmmo?` data-wp-ammo-lbl="${linkedAmmo.id}"`:''}>${linkedAmmo?`${esc(linkedAmmo.name||'Unbenannte Munition')} (Vorrat: ${linkedAmmo.qty})`:'— Keine Munition zugeordnet —'}</span><span class="t-mut shrink-0">${icon('chevronDown','w-3 h-3')}</span></button>
         </div>
         <div class="flex flex-wrap items-center gap-1.5 sm:justify-end">
-          <button type="button" data-action="quick-new-ammo" data-wid="${w.id}" data-tip="Neue Munition direkt erstellen &amp; dieser Waffe zuordnen" class="btn py-1 px-2 text-[11px] border-amber-400/50 text-amber-300">+ Neue Munition</button>
-          <button type="button" data-action="open-ammo-modal" data-wid="${w.id}" data-tip="Munitions-Liste bearbeiten (Benennung &amp; Anzahl direkt verwalten)" class="btn py-1 px-2 text-[11px]">⚙️ Liste</button>
+          <button type="button" data-action="quick-new-ammo" data-wid="${w.id}" data-tip="Neue Munition direkt erstellen &amp; dieser Waffe zuordnen" class="st-wg-btn px-2">${icon('plus','w-3 h-3')}<span>Neue Munition</span></button>
+          <button type="button" data-action="open-ammo-modal" data-wid="${w.id}" data-tip="Munitions-Liste bearbeiten" class="st-wg-btn px-2">${icon('settings','w-3 h-3')}<span>Liste</span></button>
         </div>
       </div>
-      ${!hasMags&&linkedAmmo?`<div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-amber-500/25">
+      ${!hasMags&&linkedAmmo?`<div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t bdr-line">
         <div class="flex flex-wrap items-center gap-1.5 tabular">
-          <span class="text-[11px] font-extrabold text-amber-400">Vorrat:</span>
-          <button type="button" data-action="ammo-step" data-id="${linkedAmmo.id}" data-delta="-1" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 font-black">−</button>
-          <input data-amf="${linkedAmmo.id}:qty" type="text" inputmode="numeric" value="${esc(linkedAmmo.qty)}" data-tip="Vorrat manuell überschreiben" class="inp w-16 text-center font-black py-1 px-1 text-xs border-amber-400/50 text-amber-300"/>
-          <button type="button" data-action="ammo-step" data-id="${linkedAmmo.id}" data-delta="1" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 font-black">+</button>
-          <button type="button" data-action="ammo-step" data-id="${linkedAmmo.id}" data-delta="-1" class="btn bg-amber-500 text-slate-950 border-amber-400 py-1 px-2.5 text-[11px] font-black">🏹 −1 Schuss</button>
+          <span class="text-[11px] font-bold" style="color:var(--st-warn)">Vorrat</span>
+          <button type="button" data-action="ammo-step" data-id="${linkedAmmo.id}" data-delta="-1" class="btn w-7 h-7 p-0 font-bold">−</button>
+          <input data-amf="${linkedAmmo.id}:qty" type="text" inputmode="numeric" value="${esc(linkedAmmo.qty)}" data-tip="Vorrat manuell überschreiben" class="inp w-16 text-center font-bold py-1 px-1 text-xs"/>
+          <button type="button" data-action="ammo-step" data-id="${linkedAmmo.id}" data-delta="1" class="btn w-7 h-7 p-0 font-bold">+</button>
+          <button type="button" data-action="ammo-step" data-id="${linkedAmmo.id}" data-delta="-1" class="btn py-1 px-2.5 text-[11px] font-bold" style="background:var(--st-warn-s);border-color:var(--st-warn-b);color:var(--st-warn)">${icon('crosshair','w-3.5 h-3.5')}<span>−1 Schuss</span></button>
         </div>
         <div class="flex flex-wrap items-center gap-1.5 tabular">
-          ${normDmgType(linkedAmmo.dmgType)?`<span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-[11px] font-black text-amber-200">💥 ${esc(getDmgTypeLabel(linkedAmmo.dmgType,linkedAmmo.customDmg))}</span>`:''}
-          <span class="px-2 py-0.5 rounded-md bg-black/25 border bdr-line text-[11px] font-semibold">Schnitt: <strong data-linked-ammo-dmg="${linkedAmmo.id}:dmgCut" class="text-amber-300 font-black">${esc(linkedAmmo.dmgCut)}</strong></span>
-          <span class="px-2 py-0.5 rounded-md bg-black/25 border bdr-line text-[11px] font-semibold">Durchstoß: <strong data-linked-ammo-dmg="${linkedAmmo.id}:dmgPierce" class="text-amber-300 font-black">${esc(linkedAmmo.dmgPierce)}</strong></span>
-          <span class="px-2 py-0.5 rounded-md bg-black/25 border bdr-line text-[11px] font-semibold">Einschlag: <strong data-linked-ammo-dmg="${linkedAmmo.id}:dmgImpact" class="text-amber-300 font-black">${esc(linkedAmmo.dmgImpact)}</strong></span>
+          ${normDmgType(linkedAmmo.dmgType)?`<span class="st-eq-badge is-warn">${esc(getDmgTypeLabel(linkedAmmo.dmgType,linkedAmmo.customDmg))}</span>`:''}
+          <span class="st-eq-badge">Schnitt <strong data-linked-ammo-dmg="${linkedAmmo.id}:dmgCut" style="color:var(--st-warn)">${esc(linkedAmmo.dmgCut)}</strong></span>
+          <span class="st-eq-badge">Durchstoß <strong data-linked-ammo-dmg="${linkedAmmo.id}:dmgPierce" style="color:var(--st-warn)">${esc(linkedAmmo.dmgPierce)}</strong></span>
+          <span class="st-eq-badge">Einschlag <strong data-linked-ammo-dmg="${linkedAmmo.id}:dmgImpact" style="color:var(--st-warn)">${esc(linkedAmmo.dmgImpact)}</strong></span>
           <span data-linked-ammo-custom="${linkedAmmo.id}" class="contents">${renderLinkedAmmoCustomDmgHtml(linkedAmmo.customDmg)}</span>
         </div>
-        <div data-linked-ammo-tags="${linkedAmmo.id}" class="w-full flex flex-wrap items-center gap-1 ${(linkedAmmo.tags||[]).length?'':'hidden'}">${(linkedAmmo.tags||[]).map(tg=>`<span data-tip="${esc(getTagDesc(S.ammoTagList,tg.name,tg.x))}" class="tag !border-amber-400/45 !bg-amber-500/15 !text-amber-300 cursor-help">${esc(fmtTagLabel(tg.name,tg.x))}</span>`).join('')}</div>
+        <div data-linked-ammo-tags="${linkedAmmo.id}" class="w-full flex flex-wrap items-center gap-1 ${(linkedAmmo.tags||[]).length?'':'hidden'}">${(linkedAmmo.tags||[]).map(tg=>`<span data-tip="${esc(getTagDesc(S.ammoTagList,tg.name,tg.x))}" class="st-eq-badge is-warn cursor-help">${esc(fmtTagLabel(tg.name,tg.x))}</span>`).join('')}</div>
       </div>`:''}
       ${renderWeaponMagazineSectionHtml(w)}
     </div>`:''}
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start pt-2 border-t bdr-line">
       <div class="lg:col-span-7 min-w-0">${renderEqTagBar('weapon',w,S.weaponTagList,'weaponTags','Waffeneigenschaften')}</div>
       <div class="lg:col-span-5 min-w-0">
-        <label class="block text-[11px] font-bold t-mut mb-1">Notizen</label>
+        <label class="st-inv-insp-lbl">Notizen</label>
         <input data-wpf="${w.id}:notes" type="text" value="${esc(w.notes)}" placeholder="Notizen" class="inp w-full min-w-0 text-xs"/>
       </div>
     </div>
@@ -1492,56 +1513,58 @@ export function renderWeaponCard(w,idx,len){
   </div>`;
 }
 
-export function renderAmmoCard(am,idx,len){
+export function renderAmmoCard(am,idx,len,opts={}){
+  const localEdit=Boolean(opts?.localEdit);
   const colStyle=am.color?`style="color:${esc(am.color)}"`:'', winStyle=cardColorStyle(am);
   const magStats=getAmmoMagStats(am.id,S);
-  const magBadgeHtml=magStats.inMags>0?`<span data-ammo-mag-stat="${am.id}" class="pill cursor-default text-[10px] py-0.5 px-2 border-amber-400/45 bg-amber-500/12 text-amber-200 tabular" data-tip="Davon sind ${magStats.inMags} Schuss aktuell in Waffen-Magazinen geladen und ${magStats.looseQty} Schuss lose im Vorrat">📦 ${magStats.inMags} in Mag. • ${magStats.looseQty} lose</span>`:'';
+  const magBadgeHtml=magStats.inMags>0?`<span data-ammo-mag-stat="${am.id}" class="st-eq-badge is-warn" data-tip="Davon sind ${magStats.inMags} Schuss aktuell in Waffen-Magazinen geladen und ${magStats.looseQty} Schuss lose im Vorrat">${magStats.inMags} in Mag. · ${magStats.looseQty} lose</span>`:'';
   const hdrRow=`<div class="flex items-center gap-1.5 min-w-0">
-    <button type="button" data-action="toggle-eqitem-collapse" data-kind="ammo" data-id="${am.id}" data-tip="${am.collapsed?'Munition ausklappen':'Munition einklappen'}" aria-expanded="${!am.collapsed}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${am.collapsed?'▸':'▾'}</button>
-    <span draggable="true" data-drag-eqitem="ammo:${am.id}" data-tip="Ziehen zum Sortieren" class="w-7 h-7 rounded bg-amber-500/15 border border-amber-500/40 text-amber-400 text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
+    <button type="button" data-action="toggle-eqitem-collapse" data-kind="ammo" data-id="${am.id}" aria-label="${am.collapsed?'Munition ausklappen':'Munition einklappen'}" data-tip="${am.collapsed?'Munition ausklappen':'Munition einklappen'}" aria-expanded="${!am.collapsed}" class="st-wg-btn is-icon">${icon(am.collapsed?'chevronRight':'chevronDown','w-3.5 h-3.5')}</button>
+    <span draggable="true" data-drag-eqitem="ammo:${am.id}" data-tip="Ziehen zum Sortieren" class="st-inv-drag">${icon('grip','w-3.5 h-3.5')}</span>
     ${renderItemBadgeHtml(am)}
     ${renderEqMiniThumb('ammo',am.id,am.img)}
-    <input data-amf="${am.id}:name" type="text" value="${esc(am.name)}" ${colStyle} placeholder="Munitionsname..." class="inp-line flex-1 min-w-0 text-sm sm:text-base font-extrabold"/>
-    <div class="flex items-center gap-1 shrink-0 tabular">
-      <button type="button" data-action="ammo-step" data-id="${am.id}" data-delta="-1" aria-label="Munition minus 1" class="btn w-7 h-7 p-0 text-xs font-black">−</button>
-      <input data-amf="${am.id}:qty" type="text" inputmode="numeric" value="${esc(am.qty)}" aria-label="Munitionsbestand" class="inp w-12 sm:w-14 text-center font-black py-1 px-1 text-xs border-amber-400/50 text-amber-300"/>
-      <button type="button" data-action="ammo-step" data-id="${am.id}" data-delta="1" aria-label="Munition plus 1" class="btn w-7 h-7 p-0 text-xs font-black">+</button>
+    <input data-amf="${am.id}:name" type="text" value="${esc(am.name)}" ${colStyle} placeholder="Munitionsname..." class="inp-line flex-1 min-w-0 text-sm font-bold"/>
+    <div class="st-qty-stepper">
+      <button type="button" data-action="ammo-step" data-id="${am.id}" data-delta="-1" aria-label="Munition minus 1" class="st-qty-btn">−</button>
+      <input data-amf="${am.id}:qty" type="text" inputmode="numeric" value="${esc(am.qty)}" aria-label="Munitionsbestand" class="w-12 text-center font-bold py-0.5 px-1 text-xs bg-transparent border-0 outline-none tabular" style="color:var(--st-warn)"/>
+      <button type="button" data-action="ammo-step" data-id="${am.id}" data-delta="1" aria-label="Munition plus 1" class="st-qty-btn">+</button>
     </div>
+    ${localEdit?eqCardEditBtn('ammo',am.id,true):''}
     ${renderEqItemMenuBtn('ammo',am.id)}
   </div>`;
   const amDmgTypeKey=normDmgType(am.dmgType);
   const amDmgTypeLbl=amDmgTypeKey?getDmgTypeLabel(amDmgTypeKey,am.customDmg):'';
   if(am.collapsed){
-    return `<div data-eqitem="ammo:${am.id}" class="subcard py-2 px-2.5 sm:px-3 border-amber-500/30 space-y-1.5 min-w-0" ${winStyle}>
+    return `<div data-eqitem="ammo:${am.id}" class="st-eq-card" ${winStyle}>
       ${hdrRow}
       <div class="flex flex-wrap items-center gap-1.5 tabular min-w-0">
-        ${amDmgTypeLbl?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-amber-400/50 bg-amber-500/15 text-amber-200 font-extrabold">💥 ${esc(amDmgTypeLbl)}</span>`:''}
-        <span data-ammo-collapsed-dmg="${am.id}" class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">Schnitt ${esc(am.dmgCut)} • Durchstoß ${esc(am.dmgPierce)} • Einschlag ${esc(am.dmgImpact)}${fmtCustomValSummarySuffix(am.customDmg)}</span>
+        ${amDmgTypeLbl?`<span class="st-eq-badge is-warn">${esc(amDmgTypeLbl)}</span>`:''}
+        <span data-ammo-collapsed-dmg="${am.id}" class="st-eq-badge max-w-full whitespace-normal break-words">Schnitt ${esc(am.dmgCut)} · Durchstoß ${esc(am.dmgPierce)} · Einschlag ${esc(am.dmgImpact)}${fmtCustomValSummarySuffix(am.customDmg)}</span>
         ${magBadgeHtml}
-        ${(am.tags||[]).length?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-amber-300">🏷️ ${am.tags.length}</span>`:''}
+        ${(am.tags||[]).length?`<span class="st-eq-badge is-warn">${icon('tag','w-3 h-3')}<span>${am.tags.length}</span></span>`:''}
       </div>
     </div>`;
   }
-  return `<div data-eqitem="ammo:${am.id}" class="subcard p-2.5 sm:p-3 space-y-3 border-amber-500/30 min-w-0" ${winStyle}>
+  return `<div data-eqitem="ammo:${am.id}" class="st-eq-card" ${winStyle}>
     ${hdrRow}
     ${magBadgeHtml?`<div class="flex flex-wrap items-center gap-1.5">${magBadgeHtml}</div>`:''}
     <div class="pt-2 border-t bdr-line space-y-1.5">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-[10px] font-extrabold text-amber-400 uppercase tracking-wider">Munitions-Schaden</span>
-        <button type="button" data-action="add-ammo-dmg" data-id="${am.id}" data-tip="Benutzerdefinierten Munitions-Schadenswert hinzufügen (z.B. Energie, Feuer)" class="btn py-0.5 px-2 text-[11px]">+ Wert</button>
+        <span class="text-[10px] font-bold uppercase tracking-wider" style="color:var(--st-warn)">Munitions-Schaden</span>
+        <button type="button" data-action="add-ammo-dmg" data-id="${am.id}" data-tip="Benutzerdefinierten Munitions-Schadenswert hinzufügen (z.B. Energie, Feuer)" class="st-wg-btn px-2">${icon('plus','w-3 h-3')}<span>Wert</span></button>
       </div>
       ${renderDmgTypePickerBar('ammo',am,am.customDmg)}
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 tabular">
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5">Schnitt</label><input data-amf="${am.id}:dmgCut" type="text" value="${esc(am.dmgCut)}" placeholder="-" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5">Durchstoß</label><input data-amf="${am.id}:dmgPierce" type="text" value="${esc(am.dmgPierce)}" placeholder="-" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
-        <div class="min-w-0 p-1.5 rounded-lg bg-black/20 border bdr-line"><label class="block text-[10px] font-bold t-mut text-center mb-0.5">Einschlag</label><input data-amf="${am.id}:dmgImpact" type="text" value="${esc(am.dmgImpact)}" placeholder="-" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs"/></div>
+        <div class="st-eq-stat-box"><label class="block text-[10px] font-semibold t-mut text-center mb-0.5">Schnitt</label><input data-amf="${am.id}:dmgCut" type="text" value="${esc(am.dmgCut)}" placeholder="-" class="inp w-full min-w-0 text-center font-bold py-1 px-1.5 text-xs"/></div>
+        <div class="st-eq-stat-box"><label class="block text-[10px] font-semibold t-mut text-center mb-0.5">Durchstoß</label><input data-amf="${am.id}:dmgPierce" type="text" value="${esc(am.dmgPierce)}" placeholder="-" class="inp w-full min-w-0 text-center font-bold py-1 px-1.5 text-xs"/></div>
+        <div class="st-eq-stat-box"><label class="block text-[10px] font-semibold t-mut text-center mb-0.5">Einschlag</label><input data-amf="${am.id}:dmgImpact" type="text" value="${esc(am.dmgImpact)}" placeholder="-" class="inp w-full min-w-0 text-center font-bold py-1 px-1.5 text-xs"/></div>
         ${renderEqCustomValBoxes('ammo',am.id,am.customDmg,'del-ammo-dmg')}
       </div>
     </div>
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start pt-2 border-t bdr-line">
       <div class="lg:col-span-7 min-w-0">${renderEqTagBar('ammo',am,S.ammoTagList,'ammoTags','Munitions-Tags')}</div>
       <div class="lg:col-span-5 min-w-0">
-        <label class="block text-[11px] font-bold t-mut mb-1">Notizen</label>
+        <label class="st-inv-insp-lbl">Notizen</label>
         <input data-amf="${am.id}:notes" type="text" value="${esc(am.notes)}" placeholder="Notizen" class="inp w-full min-w-0 text-xs"/>
       </div>
     </div>
@@ -1633,10 +1656,10 @@ export function renderArmorDynBuilderHtml(ar,M){
   const dispVal=evFinal.ok?(isBm?(evFinal.val>0?'+'+evFinal.val:String(evFinal.val)):evFinal.formatted):'';
   const curRaw=getArmorDynTargetRawVal(ar,validTarget);
   const curEv=evalEqStatVal(curRaw,M,S,isBm?{clampMin:-10,clampMax:10}:{});
-  return `<div data-eq-dyn-box="${ar.id}" class="p-2.5 rounded-xl border border-cyan-400/45 bg-cyan-500/10 space-y-2 min-w-0">
+  return `<div data-eq-dyn-box="${ar.id}" class="p-2.5 rounded-xl border space-y-2 min-w-0" style="border-color:var(--st-info-b);background:var(--st-info-s)">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="text-[11px] font-black text-cyan-200 flex items-center gap-1.5"><span>🧮 Dynamische Stat-Skalierung</span><span class="text-[10px] font-semibold t-mut hidden sm:inline">(z. B. WK/10 abgerundet)</span></div>
-      <button type="button" data-action="close-eq-dyn" data-id="${ar.id}" aria-label="Skalierungs-Baukasten schließen" class="btn py-0.5 px-2 text-[10px] font-black">✕</button>
+      <div class="text-[11px] font-bold flex items-center gap-1.5" style="color:var(--st-info)">${icon('sliders','w-3.5 h-3.5 shrink-0')}<span>Dynamische Stat-Skalierung</span><span class="text-[10px] font-normal t-mut hidden sm:inline">(z. B. WK/10 abgerundet)</span></div>
+      <button type="button" data-action="close-eq-dyn" data-id="${ar.id}" aria-label="Skalierungs-Baukasten schließen" class="st-wg-btn is-icon">${icon('close','w-3.5 h-3.5')}</button>
     </div>
     <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 min-w-0">
       <div class="col-span-2 sm:col-span-1 min-w-0">
@@ -1670,160 +1693,165 @@ export function renderArmorDynBuilderHtml(ar,M){
   </div>`;
 }
 
-function renderArmorStatBox(ar,field,label,tip,M,{wrapCls='bg-black/20 border bdr-line',lblCls='t-mut font-bold',inpCls='',placeholder='0'}={}){
+function renderArmorStatBox(ar,field,label,tip,M,{wrapCls='',wrapStyle='',lblCls='t-mut font-bold',lblStyle='',inpCls='',inpStyle='',placeholder='0'}={}){
   const raw=ar[field]??(placeholder==='-'?'':'0');
   const ev=evalEqStatVal(raw,M,S);
-  const bdrCls=ev.isFormula?(ev.ok?'border-cyan-400/60':'border-rose-400/70'):'';
-  const dynBtnCls=ev.isFormula?'text-cyan-300':'t-mut opacity-70 hover:opacity-100 hover:text-cyan-300';
-  return `<div class="min-w-0 p-1.5 rounded-lg ${wrapCls} ${bdrCls}">
+  const fStyle=ev.isFormula?(ev.ok?'border-color:var(--st-info-b);':'border-color:var(--st-danger-b);'):'';
+  const dynStyle=ev.isFormula?'color:var(--st-info)':'color:var(--mut)';
+  const inpFStyle=ev.isFormula?(ev.ok?'border-color:var(--st-info-b);color:var(--st-info);':'border-color:var(--st-danger-b);color:var(--st-danger);'):'';
+  return `<div class="st-eq-stat-box ${wrapCls}" style="${wrapStyle}${fStyle}">
     <div class="flex items-center justify-between gap-0.5 mb-0.5">
       <span class="w-4 shrink-0"></span>
-      <label class="block text-[10px] ${lblCls} text-center truncate" data-tip="${esc(tip)}">${label}</label>
-      <button type="button" data-action="open-eq-dyn" data-id="${ar.id}" data-field="${field}" data-tip="Dynamische Formel für ${esc(stripHtml(label))} festlegen (z. B. WK/10 abgerundet)" class="w-4 h-4 shrink-0 text-[10px] leading-none inline-flex items-center justify-center cursor-pointer ${dynBtnCls}">🧮</button>
+      <label class="block text-[10px] ${lblCls} text-center truncate" style="${lblStyle}" data-tip="${esc(tip)}">${label}</label>
+      <button type="button" data-action="open-eq-dyn" data-id="${ar.id}" data-field="${field}" data-tip="Dynamische Formel für ${esc(stripHtml(label))} festlegen (z. B. WK/10 abgerundet)" class="w-4 h-4 shrink-0 inline-flex items-center justify-center cursor-pointer opacity-75 hover:opacity-100" style="${dynStyle}">${icon('sliders','w-3 h-3')}</button>
     </div>
-    <input data-arf="${ar.id}:${field}" type="text" value="${esc(raw)}" placeholder="${esc(placeholder)}" class="inp w-full min-w-0 text-center font-black py-1 px-1.5 text-xs ${inpCls} ${ev.isFormula?(ev.ok?'border-cyan-400/60 text-cyan-200':'border-rose-400/70 text-rose-300'):''}"/>
+    <input data-arf="${ar.id}:${field}" type="text" value="${esc(raw)}" placeholder="${esc(placeholder)}" class="inp w-full min-w-0 text-center font-bold py-1 px-1.5 text-xs ${inpCls}" style="${inpStyle}${inpFStyle}"/>
     ${renderEqStatEvalBadge('data-arf-eval',`${ar.id}:${field}`,ev)}
   </div>`;
 }
 
 function fmtArmorPillStat(ev,prefix=''){
-  const base=`${prefix}${ev.isFormula?(ev.ok?`${ev.formatted} 🧮`:'⚠'):ev.formatted}`;
+  const base=`${prefix}${ev.isFormula?(ev.ok?`${ev.formatted} ƒ`:'!'):ev.formatted}`;
   return base;
 }
 
-export function renderShieldCard(ar,idx,len){
+export function renderShieldCard(ar,idx,len,opts={}){
+  const localEdit=Boolean(opts?.localEdit);
   const M=calcActiveMods(), sm=getShieldRollMeta(ar,M);
   const shAttrDmg=getMeleeAttrDmgType(sm.attrKey);
-  const shAttrDmgPill=shAttrDmg?`<span class="pill cursor-default text-[11px] py-0.5 px-2 bdr-acc bg-acc-soft text-acc font-extrabold" data-tip="Schildangriffe bestimmen den Schadenstyp über ihr Attribut: ST = Einschlag, PR = Durchstoß, GW = Schnitt">💥 ${sm.attrKey} → ${esc(getDmgTypeLabel(shAttrDmg))}</span>`:'';
+  const shAttrDmgPill=shAttrDmg?`<span class="st-eq-badge is-acc" data-tip="Schildangriffe bestimmen den Schadenstyp über ihr Attribut: ST = Einschlag, PR = Durchstoß, GW = Schnitt">${sm.attrKey} → ${esc(getDmgTypeLabel(shAttrDmg))}</span>`:'';
   const colStyle=ar.color?`style="color:${esc(ar.color)}"`:'', winStyle=cardColorStyle(ar);
   const isEq=ar.equipped!==false;
   const shRaw=String(ar.name||'').trim()||'Schild';
   const bm=sm.blockMod;
   const bmEv=sm.blockModEv||evalEqStatVal(ar.blockMod,M,S,{clampMin:-10,clampMax:10});
-  const bmCls=bm>0?'border-emerald-400/55 bg-emerald-500/15 text-emerald-300':bm<0?'border-rose-400/55 bg-rose-500/15 text-rose-300':'bdr-line bg-black/25 t-mut';
+  const bmTone=bm>0?'is-ok':bm<0?'is-danger':'';
   const bmShort=formatBlockModShort(bm), bmLong=formatBlockModLong(bm);
   const poolBreak=`${sm.attrKey} ${sm.attrVal}${sm.sk?` ${fmtSign(sm.skBonus)} (${sm.sk.name})`:' + 0 (ohne Fertigkeit)'} = ${sm.pool}`;
   const shTip=cat=>{
     const ad=getAdvDisForContext({shieldId:ar.id,wRollCat:cat,skillId:sm.sk?.id||null,attrKey:sm.attrKey},M);
     const al=fmtAdvSrcLines(ad.src);
-    return esc(`${cat==='Blocken'?'Blocken':'Schildangriff'} mit ${shRaw} starten\nPool: ${poolBreak}${cat==='Blocken'?`\n🛡️ Block-Mod: ${bmLong}`:''}${al?'\n'+al:''}`);
+    return esc(`${cat==='Blocken'?'Blocken':'Schildangriff'} mit ${shRaw} starten\nPool: ${poolBreak}${cat==='Blocken'?`\nBlock-Mod: ${bmLong}`:''}${al?'\n'+al:''}`);
   };
   const hdrRow=`<div class="flex items-center gap-1.5 min-w-0">
-    <button type="button" data-action="toggle-eqitem-collapse" data-kind="armor" data-id="${ar.id}" data-tip="${ar.collapsed?'Schild ausklappen':'Schild einklappen'}" aria-expanded="${!ar.collapsed}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${ar.collapsed?'▸':'▾'}</button>
-    <span draggable="true" data-drag-eqitem="armor:${ar.id}" data-tip="Ziehen zum Sortieren" class="w-7 h-7 rounded bg-cyan-500/15 border border-cyan-400/45 text-cyan-300 text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
+    <button type="button" data-action="toggle-eqitem-collapse" data-kind="armor" data-id="${ar.id}" aria-label="${ar.collapsed?'Schild ausklappen':'Schild einklappen'}" data-tip="${ar.collapsed?'Schild ausklappen':'Schild einklappen'}" aria-expanded="${!ar.collapsed}" class="st-wg-btn is-icon">${icon(ar.collapsed?'chevronRight':'chevronDown','w-3.5 h-3.5')}</button>
+    <span draggable="true" data-drag-eqitem="armor:${ar.id}" data-tip="Ziehen zum Sortieren" class="st-inv-drag">${icon('grip','w-3.5 h-3.5')}</span>
     ${renderItemBadgeHtml(ar)}
     ${renderEqMiniThumb('armor',ar.id,ar.img)}
-    <input data-arf="${ar.id}:name" type="text" value="${esc(ar.name)}" ${colStyle} placeholder="Schildname..." class="inp-line flex-1 min-w-0 text-sm sm:text-base font-extrabold"/>
-    <button type="button" data-action="toggle-ar-eq" data-id="${ar.id}" data-tip="Schild an-/ablegen (steuert aktive Tags, Fertigkeits-Verknüpfung &amp; Modifikatoren)" class="btn h-8 sm:h-7 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓<span class="hidden sm:inline"> Angelegt</span>':'○<span class="hidden sm:inline"> Abgelegt</span>'}</button>
-    <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="${shTip('Blocken')}" class="btn h-8 sm:h-7 px-2 text-xs font-black shrink-0 tabular whitespace-nowrap border-cyan-400/60 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30">🧱 <span class="px-1 py-0.5 rounded bg-black/25 text-[11px] font-black">${sm.pool}</span></button>
+    <input data-arf="${ar.id}:name" type="text" value="${esc(ar.name)}" ${colStyle} placeholder="Schildname..." class="inp-line flex-1 min-w-0 text-sm font-bold"/>
+    <button type="button" data-action="toggle-ar-eq" data-id="${ar.id}" data-tip="Schild an-/ablegen (steuert aktive Tags, Fertigkeits-Verknüpfung &amp; Modifikatoren)" class="st-wg-btn px-2 whitespace-nowrap ${isEq?'is-active':''}">${icon(isEq?'check':'minus','w-3 h-3')}<span class="hidden sm:inline">${isEq?'Angelegt':'Abgelegt'}</span></button>
+    <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="${shTip('Blocken')}" class="btn h-[26px] py-0 px-2 text-xs font-bold shrink-0 tabular whitespace-nowrap" style="border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)">${icon('shield','w-3.5 h-3.5')}<span>${sm.pool}</span></button>
+    ${localEdit?eqCardEditBtn('armor',ar.id,true):''}
     ${renderEqItemMenuBtn('armor',ar.id)}
   </div>`;
   const evGrp=evalEqStatVal(ar.grp,M,S), evMrs=evalEqStatVal(ar.mentalProt,M,S), evCut=evalEqStatVal(ar.protCut,M,S), evPrc=evalEqStatVal(ar.protPierce,M,S), evImp=evalEqStatVal(ar.protImpact,M,S);
   const evDCut=evalEqStatVal(ar.dmgCut,M,S), evDPrc=evalEqStatVal(ar.dmgPierce,M,S), evDImp=evalEqStatVal(ar.dmgImpact,M,S);
   const shPool=normDmgPool(ar.dmgPool);
-  const shPoolBadge=shPool==='mlp'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black">🧠 mLP</span>'
-    :shPool==='both'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-purple-400/50 bg-purple-500/15 text-purple-200 font-black">❤️+🧠 LP/mLP</span>'
-    :shPool==='ap'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-amber-400/50 bg-amber-500/15 text-amber-200 font-black">⚡ AP</span>'
-    :shPool==='map'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-sky-400/50 bg-sky-500/15 text-sky-200 font-black">🔷 mAP</span>'
-    :shPool==='ap_map'?'<span class="pill cursor-default text-[11px] py-0.5 px-2 border-cyan-400/50 bg-cyan-500/15 text-cyan-200 font-black">⚡+🔷 AP/mAP</span>':'';
+  const shPoolBadge=shPool==='mlp'?'<span class="st-eq-badge is-mlp">mLP</span>'
+    :shPool==='both'?'<span class="st-eq-badge is-acc">LP+mLP</span>'
+    :shPool==='ap'?'<span class="st-eq-badge is-warn">AP</span>'
+    :shPool==='map'?'<span class="st-eq-badge is-info">mAP</span>'
+    :shPool==='ap_map'?'<span class="st-eq-badge is-info">AP+mAP</span>':'';
   const customDmgSuffix=fmtEvalCustomValSummarySuffix(ar.customDmg,M,S);
   const hasAnyDmg=Boolean(evDCut.val||evDCut.isFormula||evDPrc.val||evDPrc.isFormula||evDImp.val||evDImp.isFormula||customDmgSuffix||String(ar.dmgApBonus||'').trim()||String(ar.dmgMapBonus||'').trim());
   const shHandTip=isEq?'':' data-tip="Gespeicherte Hand-Konfiguration (erst wirksam, wenn Schild angelegt ist)"';
   const shHandMute=isEq?'':' opacity-60';
   const shHandBadge=ar.hand==='main'
-    ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc font-bold${shHandMute}"${shHandTip}>🖐️ Haupthand</span>`
+    ?`<span class="st-eq-badge is-acc${shHandMute}"${shHandTip}>Haupthand</span>`
     :ar.hand==='off'
-      ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-amber-300 font-bold${shHandMute}"${shHandTip}>🤚 Nebenhand</span>`
+      ?`<span class="st-eq-badge is-warn${shHandMute}"${shHandTip}>Nebenhand</span>`
       :ar.hand==='both'
-        ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc font-bold${shHandMute}"${shHandTip}>👐 Zweihändig</span>`
+        ?`<span class="st-eq-badge is-acc${shHandMute}"${shHandTip}>Zweihändig</span>`
         :ar.hand==='none'
-          ?`<span class="pill cursor-default text-[11px] py-0.5 px-2 t-mut font-bold${shHandMute}"${shHandTip}>🚫 Keine Hand</span>`
+          ?`<span class="st-eq-badge${shHandMute}"${shHandTip}>0 Hände</span>`
           :'';
   if(ar.collapsed){
-    return `<div data-eqitem="armor:${ar.id}" class="subcard py-2 px-2.5 sm:px-3 border-cyan-400/40 space-y-1.5 min-w-0 ${isEq?'':'opacity-75'}" ${winStyle}>
+    return `<div data-eqitem="armor:${ar.id}" class="st-eq-card ${isEq?'':'is-off'}" style="border-color:var(--st-info-b)${winStyle?`;${winStyle.replace(/^style="|"$/g,'')}`:''}">
       ${hdrRow}
       <div class="flex flex-wrap items-center gap-1.5 tabular min-w-0">
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 border-cyan-400/50 bg-cyan-500/15 text-cyan-300 font-black">🛡️ Schild</span>
+        <span class="st-eq-badge is-info">${icon('shield','w-3 h-3')}<span>Schild</span></span>
         ${shHandBadge}
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 font-black ${bmCls}" data-tip="${esc(bmEv.isFormula?`Block-Mod: ${bmLong}\nFormel: ${bmEv.expr} → ${bmEv.breakdown}`:`Block-Mod: ${bmLong} auf Blocken-Tests`).replace(/\n/g,'&#10;')}">🧱 Block ${esc(bmShort)}${bmEv.isFormula?' 🧮':''}</span>
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 border-cyan-400/40 bg-cyan-500/10 text-cyan-200 font-bold" data-tip="Blockzone beim Blocken mit diesem Schild">🎯 ${esc(getEffectiveBlockZoneLabel(ar))}</span>
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 text-emerald-400 font-black" ${evGrp.isFormula?`data-tip="${esc(`Formel: ${evGrp.expr}\nRechnung: ${evGrp.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evGrp,'gRP '))}</span>
-        ${(evMrs.val||evMrs.isFormula)?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black" ${evMrs.isFormula?`data-tip="${esc(`Formel: ${evMrs.expr}\nRechnung: ${evMrs.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evMrs,'🧠 mRP '))}</span>`:''}
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">Schutz: Schnitt ${esc(fmtArmorPillStat(evCut))} • Durchstoß ${esc(fmtArmorPillStat(evPrc))} • Einschlag ${esc(fmtArmorPillStat(evImp))}${fmtEvalCustomValSummarySuffix(ar.customProt,M,S)}</span>
-        ${hasAnyDmg?`<span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words border-amber-400/40 bg-amber-500/10 text-amber-200">⚔️ Schnitt ${esc(fmtArmorPillStat(evDCut))} • Durchstoß ${esc(fmtArmorPillStat(evDPrc))} • Einschlag ${esc(fmtArmorPillStat(evDImp))}${customDmgSuffix}</span>`:''}
+        <span class="st-eq-badge ${bmTone}" data-tip="${esc(bmEv.isFormula?`Block-Mod: ${bmLong}\nFormel: ${bmEv.expr} → ${bmEv.breakdown}`:`Block-Mod: ${bmLong} auf Blocken-Tests`).replace(/\n/g,'&#10;')}">Block ${esc(bmShort)}</span>
+        <span class="st-eq-badge is-info" data-tip="Blockzone beim Blocken mit diesem Schild">${icon('target','w-3 h-3')}<span>${esc(getEffectiveBlockZoneLabel(ar))}</span></span>
+        <span class="st-eq-badge is-ok" ${evGrp.isFormula?`data-tip="${esc(`Formel: ${evGrp.expr}\nRechnung: ${evGrp.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evGrp,'gRP '))}</span>
+        ${(evMrs.val||evMrs.isFormula)?`<span class="st-eq-badge is-mlp" ${evMrs.isFormula?`data-tip="${esc(`Formel: ${evMrs.expr}\nRechnung: ${evMrs.breakdown}`).replace(/\n/g,'&#10;')}"`:''}>${esc(fmtArmorPillStat(evMrs,'mRP '))}</span>`:''}
+        <span class="st-eq-badge max-w-full whitespace-normal break-words">Schnitt ${esc(fmtArmorPillStat(evCut))} · Durchstoß ${esc(fmtArmorPillStat(evPrc))} · Einschlag ${esc(fmtArmorPillStat(evImp))}${fmtEvalCustomValSummarySuffix(ar.customProt,M,S)}</span>
+        ${hasAnyDmg?`<span class="st-eq-badge is-warn max-w-full whitespace-normal break-words">${icon('sword','w-3 h-3')}<span>S ${esc(fmtArmorPillStat(evDCut))} · D ${esc(fmtArmorPillStat(evDPrc))} · E ${esc(fmtArmorPillStat(evDImp))}${customDmgSuffix}</span></span>`:''}
         ${shAttrDmgPill}
         ${shPoolBadge}
-        ${sm.sk?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc font-bold">🎯 ${esc(sm.sk.name||'Fertigkeit')} (${fmtSign(sm.skBonus)})</span>`:''}
+        ${sm.sk?`<span class="st-eq-badge is-acc">${esc(sm.sk.name||'Fertigkeit')} (${fmtSign(sm.skBonus)})</span>`:''}
         ${renderEqModsSummaryPills(ar)}
       </div>
     </div>`;
   }
   const bmInputVal=bmEv.isFormula?String(ar.blockMod??''):(bm>0?'+'+bm:String(bm));
   const dynOpen=Boolean(UI.eqDynOpen?.[ar.id]);
-  return `<div data-eqitem="armor:${ar.id}" class="subcard p-2.5 sm:p-3 space-y-3 border-cyan-400/40 min-w-0 ${isEq?'':'opacity-80'}" ${winStyle}>
+  const bmInpStyle=bmEv.isFormula
+    ?(bmEv.ok?'border-color:var(--st-info-b);color:var(--st-info)':'border-color:var(--st-danger-b);color:var(--st-danger)')
+    :bm>0?'border-color:var(--st-ok-b);color:var(--st-ok)':bm<0?'border-color:var(--st-danger-b);color:var(--st-danger)':'';
+  return `<div data-eqitem="armor:${ar.id}" class="st-eq-card ${isEq?'':'is-off'}" ${winStyle}>
     ${hdrRow}
     <div class="pt-2 border-t bdr-line grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
       <div class="min-w-0">
         <div class="flex items-center justify-between gap-1 mb-0.5">
-          <label class="block text-[10px] font-extrabold text-cyan-300 truncate" data-tip="Größe &amp; Handlichkeit beim Blocken: +X = Vorteile, −X = Nachteile auf Blocken-Tests (z. B. −1 kleiner Buckler, +1 großer Turmschild). Auch Formeln wie floor(WK/20) möglich!">BLOCK-MOD (VOR-/NACHT.)</label>
+          <label class="block text-[10px] font-bold truncate" style="color:var(--st-info)" data-tip="Größe &amp; Handlichkeit beim Blocken: +X = Vorteile, −X = Nachteile auf Blocken-Tests (z. B. −1 kleiner Buckler, +1 großer Turmschild). Auch Formeln wie floor(WK/20) möglich!">BLOCK-MOD (VOR-/NACHT.)</label>
           <div class="flex items-center gap-1 shrink-0">
-            <button type="button" data-action="open-eq-dyn" data-id="${ar.id}" data-field="blockMod" data-tip="Dynamische Skalierung für Block-Mod festlegen" class="text-[10px] leading-none px-1 cursor-pointer ${bmEv.isFormula?'text-cyan-300':'t-mut hover:text-cyan-300'}">🧮</button>
-            <span class="px-1.5 py-0.2 rounded border text-[10px] font-black tabular shrink-0 ${bmCls}">${esc(bmLong)}</span>
+            <button type="button" data-action="open-eq-dyn" data-id="${ar.id}" data-field="blockMod" data-tip="Dynamische Skalierung für Block-Mod festlegen" class="w-4 h-4 inline-flex items-center justify-center cursor-pointer" style="color:${bmEv.isFormula?'var(--st-info)':'var(--mut)'}">${icon('sliders','w-3 h-3')}</button>
+            <span class="st-eq-badge ${bmTone}">${esc(bmLong)}</span>
           </div>
         </div>
-        <div class="flex items-center gap-1 tabular">
-          <button type="button" data-action="shield-blockmod-step" data-id="${ar.id}" data-d="-1" aria-label="Block-Mod minus 1" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">−</button>
-          <input data-arf="${ar.id}:blockMod" type="text" inputmode="text" value="${esc(bmInputVal)}" data-tip="Block-Mod direkt eingeben (Zahl oder Formel wie floor(WK/20); positiv = Vorteile, negativ = Nachteile)" class="inp flex-1 min-w-0 text-center font-black py-1 px-1.5 text-xs ${bmEv.isFormula?(bmEv.ok?'border-cyan-400/60 text-cyan-200':'border-rose-400/70 text-rose-300'):bm>0?'border-emerald-400/60 text-emerald-300':bm<0?'border-rose-400/60 text-rose-300':''}"/>
-          <button type="button" data-action="shield-blockmod-step" data-id="${ar.id}" data-d="1" aria-label="Block-Mod plus 1" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">+</button>
+        <div class="st-qty-stepper w-full tabular">
+          <button type="button" data-action="shield-blockmod-step" data-id="${ar.id}" data-d="-1" aria-label="Block-Mod minus 1" class="st-qty-btn">−</button>
+          <input data-arf="${ar.id}:blockMod" type="text" inputmode="text" value="${esc(bmInputVal)}" data-tip="Block-Mod direkt eingeben (Zahl oder Formel wie floor(WK/20); positiv = Vorteile, negativ = Nachteile)" class="inp flex-1 min-w-0 text-center font-bold py-1 px-1.5 text-xs !border-0 !bg-transparent" style="${bmInpStyle}"/>
+          <button type="button" data-action="shield-blockmod-step" data-id="${ar.id}" data-d="1" aria-label="Block-Mod plus 1" class="st-qty-btn">+</button>
         </div>
         ${renderEqStatEvalBadge('data-arf-eval',`${ar.id}:blockMod`,bmEv,true)}
       </div>
       <div class="min-w-0">
-        <label class="block text-[10px] font-bold t-mut mb-0.5 truncate" data-tip="Standardmäßig belegt ein Schild 1 Hand. „🚫 0H“ erlaubt Schilde, die nicht in der Hand gehalten werden müssen (z. B. Energieschild, Armschiene, schwebender Schild).">HAND / FÜHRUNG${!ar.hand?' <span class="text-[9px] opacity-70">(Std: 1H)</span>':''}</label>
+        <label class="block text-[10px] font-bold t-mut mb-0.5 truncate" data-tip="Standardmäßig belegt ein Schild 1 Hand. „0H“ erlaubt Schilde, die nicht in der Hand gehalten werden müssen (z. B. Energieschild, Armschiene, schwebender Schild).">HAND / FÜHRUNG${!ar.hand?' <span class="text-[9px] opacity-70">(Std: 1H)</span>':''}</label>
         <div class="grid grid-cols-4 gap-1">
-          <button type="button" data-action="set-sh-hand" data-id="${ar.id}" data-hand="main" data-tip="Haupthand (1H)" class="btn py-1.5 px-1 text-[11px] w-full ${ar.hand==='main'?'btn-ok':'opacity-75'}"><span class="truncate">🖐️ HH</span></button>
-          <button type="button" data-action="set-sh-hand" data-id="${ar.id}" data-hand="off" data-tip="Nebenhand (1H)" class="btn py-1.5 px-1 text-[11px] w-full ${ar.hand==='off'?'btn-ok':'opacity-75'}"><span class="truncate">🤚 NH</span></button>
-          <button type="button" data-action="set-sh-hand" data-id="${ar.id}" data-hand="both" data-tip="Zweihändig (2H)" class="btn py-1.5 px-1 text-[11px] w-full ${ar.hand==='both'?'btn-ok':'opacity-75'}"><span class="truncate">👐 2H</span></button>
-          <button type="button" data-action="set-sh-hand" data-id="${ar.id}" data-hand="none" data-tip="Keine Hand (0H – Schild muss nicht in der Hand gehalten werden, belegt 0 Hände)" class="btn py-1.5 px-1 text-[11px] w-full ${ar.hand==='none'?'btn-ok':'opacity-75'}"><span class="truncate">🚫 0H</span></button>
+          <button type="button" data-action="set-sh-hand" data-id="${ar.id}" data-hand="main" data-tip="Haupthand (1H)" class="st-wg-btn w-full ${ar.hand==='main'?'is-active':''}"><span class="truncate">HH</span></button>
+          <button type="button" data-action="set-sh-hand" data-id="${ar.id}" data-hand="off" data-tip="Nebenhand (1H)" class="st-wg-btn w-full ${ar.hand==='off'?'is-active':''}"><span class="truncate">NH</span></button>
+          <button type="button" data-action="set-sh-hand" data-id="${ar.id}" data-hand="both" data-tip="Zweihändig (2H)" class="st-wg-btn w-full ${ar.hand==='both'?'is-active':''}"><span class="truncate">2H</span></button>
+          <button type="button" data-action="set-sh-hand" data-id="${ar.id}" data-hand="none" data-tip="Keine Hand (0H – Schild muss nicht in der Hand gehalten werden, belegt 0 Hände)" class="st-wg-btn w-full ${ar.hand==='none'?'is-active':''}"><span class="truncate">0H</span></button>
         </div>
       </div>
       <div class="min-w-0">
-        <label class="block text-[10px] font-extrabold text-acc mb-0.5 truncate" data-tip="Attribut für Blocken- und Schildangriffs-Proben (bestimmt beim Schildangriff den Schadenstyp: ST = Einschlag, PR = Durchstoß, GW = Schnitt)">ATTRIBUT ${shAttrDmg?`<span class="text-emerald-300">→ ${esc(getDmgTypeLabel(shAttrDmg))}</span>`:`<span class="t-mut font-semibold">(Std: ST)</span>`}</label>
-        <button type="button" data-action="open-shield-attr-picker" data-id="${ar.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-extrabold tabular flex items-center justify-between gap-2 text-left cursor-pointer hover:border-cyan-400/70"><span class="truncate">${sm.attrKey} – ${esc(ATTRS.find(a=>a.k===sm.attrKey)?.n||sm.attrKey)} (${sm.attrVal})</span><span class="t-mut text-[10px] shrink-0">▾</span></button>
+        <label class="block text-[10px] font-bold text-acc mb-0.5 truncate" data-tip="Attribut für Blocken- und Schildangriffs-Proben (bestimmt beim Schildangriff den Schadenstyp: ST = Einschlag, PR = Durchstoß, GW = Schnitt)">ATTRIBUT ${shAttrDmg?`<span style="color:var(--st-ok)">→ ${esc(getDmgTypeLabel(shAttrDmg))}</span>`:`<span class="t-mut font-semibold">(Std: ST)</span>`}</label>
+        <button type="button" data-action="open-shield-attr-picker" data-id="${ar.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-bold tabular flex items-center justify-between gap-2 text-left cursor-pointer"><span class="truncate">${sm.attrKey} – ${esc(ATTRS.find(a=>a.k===sm.attrKey)?.n||sm.attrKey)} (${sm.attrVal})</span>${icon('chevronDown','w-3.5 h-3.5 t-mut shrink-0')}</button>
       </div>
       <div class="min-w-0">
         <label class="block text-[10px] font-bold t-mut mb-0.5 truncate" data-tip="Optionale Verknüpfung mit einer gelernten Charakter-Fertigkeit (z. B. Blocken oder Schildkampf)">FERTIGKEIT (OPTIONAL)</label>
-        <button type="button" data-action="open-shield-skill-picker" data-id="${ar.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-bold tabular flex items-center justify-between gap-2 text-left cursor-pointer hover:border-cyan-400/70"><span class="truncate">${sm.sk?`${esc(sm.sk.name||'Unbenannt')} (${fmtSign(sm.skBonus)})`:'— Keine (+0) —'}</span><span class="t-mut text-[10px] shrink-0">▾</span></button>
+        <button type="button" data-action="open-shield-skill-picker" data-id="${ar.id}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1.5 px-2 text-xs font-semibold tabular flex items-center justify-between gap-2 text-left cursor-pointer"><span class="truncate">${sm.sk?`${esc(sm.sk.name||'Unbenannt')} (${fmtSign(sm.skBonus)})`:'— Keine (+0) —'}</span>${icon('chevronDown','w-3.5 h-3.5 t-mut shrink-0')}</button>
       </div>
     </div>
-    <div class="p-2.5 rounded-xl border border-cyan-400/35 bg-cyan-500/10 flex flex-wrap items-center justify-between gap-2">
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold t-mut tabular min-w-0">
-        <span>Pool: <strong class="text-cyan-300">${sm.attrKey} ${sm.attrVal}${sm.sk?` ${fmtSign(sm.skBonus)}`:''} = ${sm.pool}</strong></span>
-        <span class="px-1.5 py-0.5 rounded border text-[10px] font-black ${bmCls}">Block-Mod ${esc(bmShort)}</span>
+    <div class="st-eq-stat-strip" style="border-color:var(--st-info-b);background:var(--st-info-s)">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold t-mut tabular min-w-0">
+        <span>Pool: <strong style="color:var(--st-info)">${sm.attrKey} ${sm.attrVal}${sm.sk?` ${fmtSign(sm.skBonus)}`:''} = ${sm.pool}</strong></span>
+        <span class="st-eq-badge ${bmTone}">Block-Mod ${esc(bmShort)}</span>
         ${shAttrDmgPill}
-        <button type="button" data-action="toggle-ar-flut-ebbe" data-id="${ar.id}" aria-pressed="${ar.flutToEbbe!==false?'true':'false'}" data-tip="${ar.flutToEbbe!==false?'Standardmäßig aktiv: Ein Schildangriff (Trefferwurf) wechselt den Charakter in der Initiative beim Phasenwechsel automatisch von Flut → Ebbe. Klicken zum Deaktivieren.':'Deaktiviert: Schildangriffe lösen keinen automatischen Wechsel von Flut → Ebbe aus. Klicken zum Aktivieren.'}" class="btn py-0.5 px-2 text-[10px] font-black shrink-0 ${ar.flutToEbbe!==false?'border-sky-400/50 bg-sky-500/15 text-sky-200':'opacity-65 hover:opacity-100'}">${ar.flutToEbbe!==false?'☑':'☐'} 🌊 Flut → Ebbe</button>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 tabular w-full sm:w-auto sm:inline-flex sm:shrink-0 max-w-full">
-        <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="${shTip('Blocken')}" class="btn btn-pri py-1 px-2.5 text-xs font-black whitespace-nowrap">🧱 Blocken <span class="px-1.5 py-0.5 rounded bg-black/25 text-[11px] font-black">${sm.pool}</span></button>
-        <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Trefferwurf" data-tip="${shTip('Trefferwurf')}" class="btn py-1 px-2.5 text-xs font-extrabold bdr-acc bg-acc-soft text-acc hover:bg-black/20 whitespace-nowrap">⚔️ Schildangriff</button>
+        <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="${shTip('Blocken')}" class="btn btn-pri py-1 px-2.5 text-xs font-bold whitespace-nowrap">${icon('shield','w-3.5 h-3.5')}<span>Blocken</span><span class="st-eq-badge shrink-0" style="background:color-mix(in srgb,var(--btnTxt) 14%,transparent);border-color:color-mix(in srgb,var(--btnTxt) 24%,transparent);color:var(--btnTxt)">${sm.pool}</span></button>
+        <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Trefferwurf" data-tip="${shTip('Trefferwurf')}" class="btn py-1 px-2.5 text-xs font-bold bdr-acc bg-acc-soft text-acc whitespace-nowrap">${icon('sword','w-3.5 h-3.5')}<span>Schildangriff</span></button>
       </div>
     </div>
     ${renderBlockZoneFieldHtml('armor',ar)}
     <div class="pt-2 border-t bdr-line space-y-1.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-          <span class="text-[10px] font-extrabold text-emerald-400 uppercase tracking-wider">🛡️ Schild-Rüstungswerte</span>
-          <span class="text-[10px] t-mut font-semibold">(addiert sich beim Blocken zur Zonenrüstung • Formeln wie WK/10 möglich)</span>
+          <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider" style="color:var(--st-ok)">${icon('shield','w-3 h-3')}<span>Schild-Rüstungswerte</span></span>
+          <span class="text-[10px] t-mut">(addiert sich beim Blocken zur Zonenrüstung · Formeln möglich)</span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" data-action="open-eq-dyn" data-id="${ar.id}" data-field="grp" data-tip="Dynamische Skalierung für beliebige Schild-Werte einstellen (z. B. WK/10 abgerundet)" class="btn py-0.5 px-2 text-[11px] shrink-0 ${dynOpen?'btn-pri':'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'}">🧮 Dyn. Skalierung</button>
-          <button type="button" data-action="add-armor-prot" data-id="${ar.id}" data-tip="Benutzerdefinierten Schutzwert hinzufügen (z.B. Energie, Feuer)" class="btn py-0.5 px-2 text-[11px] shrink-0">+ Wert</button>
+          <button type="button" data-action="open-eq-dyn" data-id="${ar.id}" data-field="grp" data-tip="Dynamische Skalierung für beliebige Schild-Werte einstellen (z. B. WK/10 abgerundet)" class="st-wg-btn px-2 ${dynOpen?'is-active':''}">${icon('sliders','w-3 h-3')}<span>Skalierung</span></button>
+          <button type="button" data-action="add-armor-prot" data-id="${ar.id}" data-tip="Benutzerdefinierten Schutzwert hinzufügen (z.B. Energie, Feuer)" class="st-wg-btn px-2">+ Wert</button>
         </div>
       </div>
       ${renderArmorDynBuilderHtml(ar,M)}
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 tabular">
-        ${renderArmorStatBox(ar,'grp','gRP','Generelle Rüstungspunkte (gRP) des Schildes beim Blocken – Zahl oder Formel wie floor(WK/10)',M,{wrapCls:'bg-emerald-500/10 border border-emerald-500/40',lblCls:'font-extrabold text-emerald-400',inpCls:'border-emerald-500/50'})}
-        ${renderArmorStatBox(ar,'mentalProt','🧠 mRP','Mentale Rüstungspunkte (mRP) des Schildes – Zahl oder Formel wie floor(WK/10)',M,{wrapCls:'bg-indigo-500/10 border border-indigo-400/45',lblCls:'font-extrabold text-indigo-300',inpCls:'border-indigo-400/50 text-indigo-200'})}
+        ${renderArmorStatBox(ar,'grp','gRP','Generelle Rüstungspunkte (gRP) des Schildes beim Blocken – Zahl oder Formel wie floor(WK/10)',M,{wrapStyle:'background:var(--st-ok-s);border-color:var(--st-ok-b);',lblCls:'font-bold',lblStyle:'color:var(--st-ok)'})}
+        ${renderArmorStatBox(ar,'mentalProt','mRP','Mentale Rüstungspunkte (mRP) des Schildes – Zahl oder Formel wie floor(WK/10)',M,{wrapStyle:'background:color-mix(in srgb,var(--st-mlp) 12%,transparent);border-color:color-mix(in srgb,var(--st-mlp) 45%,transparent);',lblCls:'font-bold',lblStyle:'color:var(--st-mlp)'})}
         ${renderArmorStatBox(ar,'protCut','Schnitt','Schild-Rüstung gegen Schnitt – Zahl oder Formel',M)}
         ${renderArmorStatBox(ar,'protPierce','Durchstoß','Schild-Rüstung gegen Durchstoß – Zahl oder Formel',M)}
         ${renderArmorStatBox(ar,'protImpact','Einschlag','Schild-Rüstung gegen Einschlag – Zahl oder Formel',M)}
@@ -1833,24 +1861,24 @@ export function renderShieldCard(ar,idx,len){
     <div class="pt-2 border-t bdr-line space-y-1.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="text-[10px] font-extrabold text-amber-300 uppercase tracking-wider">⚔️ Schild-Schadenswerte</span>
-          <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px]" data-tip="Schadenspool für Angriffe mit dem Schild (auch AP/mAP-Abzug möglich)">
-            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="lp" class="px-2 py-0.5 rounded font-black transition-colors ${shPool==='lp'?'bg-rose-500/30 text-rose-200':'t-mut hover:text-white'}">❤️ LP</button>
-            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="mlp" class="px-2 py-0.5 rounded font-black transition-colors ${shPool==='mlp'?'bg-indigo-500/35 text-indigo-200':'t-mut hover:text-white'}">🧠 mLP</button>
-            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="both" class="px-2 py-0.5 rounded font-black transition-colors ${shPool==='both'?'bg-purple-500/35 text-purple-200':'t-mut hover:text-white'}">LP+mLP</button>
-            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="ap" class="px-2 py-0.5 rounded font-black transition-colors ${shPool==='ap'?'bg-amber-500/35 text-amber-200':'t-mut hover:text-white'}">⚡ AP</button>
-            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="map" class="px-2 py-0.5 rounded font-black transition-colors ${shPool==='map'?'bg-sky-500/35 text-sky-200':'t-mut hover:text-white'}">🔷 mAP</button>
-            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="ap_map" class="px-2 py-0.5 rounded font-black transition-colors ${shPool==='ap_map'?'bg-cyan-500/35 text-cyan-200':'t-mut hover:text-white'}">AP+mAP</button>
+          <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider" style="color:var(--st-warn)">${icon('sword','w-3 h-3')}<span>Schild-Schadenswerte</span></span>
+          <div class="st-pool-seg inline-flex flex-wrap gap-0.5 p-0.5 rounded-lg border bdr-line" style="background:var(--st-subtle)" data-tip="Schadenspool für Angriffe mit dem Schild (auch AP/mAP-Abzug möglich)">
+            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="lp" class="st-wg-btn h-[22px] text-[10px] px-2 !border-0 ${shPool==='lp'?'is-active':''}">LP</button>
+            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="mlp" class="st-wg-btn h-[22px] text-[10px] px-2 !border-0 ${shPool==='mlp'?'is-active':''}">mLP</button>
+            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="both" class="st-wg-btn h-[22px] text-[10px] px-2 !border-0 ${shPool==='both'?'is-active':''}">LP+mLP</button>
+            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="ap" class="st-wg-btn h-[22px] text-[10px] px-2 !border-0 ${shPool==='ap'?'is-active':''}">AP</button>
+            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="map" class="st-wg-btn h-[22px] text-[10px] px-2 !border-0 ${shPool==='map'?'is-active':''}">mAP</button>
+            <button type="button" data-action="set-ar-dmgpool" data-id="${ar.id}" data-pool="ap_map" class="st-wg-btn h-[22px] text-[10px] px-2 !border-0 ${shPool==='ap_map'?'is-active':''}">AP+mAP</button>
           </div>
         </div>
-        <button type="button" data-action="add-armor-dmg" data-id="${ar.id}" data-tip="Benutzerdefinierten Schadenswert für Schildangriffe hinzufügen (z.B. Schock, Feuer)" class="btn py-0.5 px-2 text-[11px] shrink-0">+ Wert</button>
+        <button type="button" data-action="add-armor-dmg" data-id="${ar.id}" data-tip="Benutzerdefinierten Schadenswert für Schildangriffe hinzufügen (z.B. Schock, Feuer)" class="st-wg-btn px-2 shrink-0">+ Wert</button>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 tabular">
         ${renderArmorStatBox(ar,'dmgCut','Schnitt','Schnittschaden-Bonus bei Schildangriff – Zahl oder Formel',M,{placeholder:'-'})}
         ${renderArmorStatBox(ar,'dmgPierce','Durchstoß','Durchstoßschaden-Bonus bei Schildangriff – Zahl oder Formel',M,{placeholder:'-'})}
         ${renderArmorStatBox(ar,'dmgImpact','Einschlag','Einschlagschaden-Bonus bei Schildangriff – Zahl oder Formel',M,{placeholder:'-'})}
-        ${(shPool==='ap'||shPool==='ap_map'||String(ar.dmgApBonus||'').trim())?renderArmorStatBox(ar,'dmgApBonus','⚡ AP-Abzug','Zusätzlicher AP-Abzug bei Schildangriff – Zahl oder Formel',M,{wrapCls:'bg-amber-500/10 border border-amber-400/40',lblCls:'font-extrabold text-amber-300',inpCls:'border-amber-400/50 text-amber-200',placeholder:'0'}):''}
-        ${(shPool==='map'||shPool==='ap_map'||String(ar.dmgMapBonus||'').trim())?renderArmorStatBox(ar,'dmgMapBonus','🔷 mAP-Abzug','Zusätzlicher mAP-Abzug bei Schildangriff – Zahl oder Formel',M,{wrapCls:'bg-sky-500/10 border border-sky-400/40',lblCls:'font-extrabold text-sky-300',inpCls:'border-sky-400/50 text-sky-200',placeholder:'0'}):''}
+        ${(shPool==='ap'||shPool==='ap_map'||String(ar.dmgApBonus||'').trim())?renderArmorStatBox(ar,'dmgApBonus','AP-Abzug','Zusätzlicher AP-Abzug bei Schildangriff – Zahl oder Formel',M,{wrapStyle:'background:var(--st-warn-s);border-color:var(--st-warn-b);',lblCls:'font-bold',lblStyle:'color:var(--st-warn)',placeholder:'0'}):''}
+        ${(shPool==='map'||shPool==='ap_map'||String(ar.dmgMapBonus||'').trim())?renderArmorStatBox(ar,'dmgMapBonus','mAP-Abzug','Zusätzlicher mAP-Abzug bei Schildangriff – Zahl oder Formel',M,{wrapStyle:'background:var(--st-info-s);border-color:var(--st-info-b);',lblCls:'font-bold',lblStyle:'color:var(--st-info)',placeholder:'0'}):''}
         ${renderEqCustomValBoxes('armorDmg',ar.id,ar.customDmg,'del-armor-dmg',M)}
       </div>
     </div>
@@ -1866,18 +1894,20 @@ export function renderShieldCard(ar,idx,len){
   </div>`;
 }
 
-export function renderArmorCard(ar,idx,len,hzNames){
-  if(isArmorShield(ar)) return renderShieldCard(ar,idx,len);
+export function renderArmorCard(ar,idx,len,hzNames,opts={}){
+  if(isArmorShield(ar)) return renderShieldCard(ar,idx,len,opts);
+  const localEdit=Boolean(opts?.localEdit);
   const M=calcActiveMods();
   const colStyle=ar.color?`style="color:${esc(ar.color)}"`:'', winStyle=cardColorStyle(ar);
   const isEq=ar.equipped!==false;
   const hdrRow=`<div class="flex items-center gap-1.5 min-w-0">
-    <button type="button" data-action="toggle-eqitem-collapse" data-kind="armor" data-id="${ar.id}" data-tip="${ar.collapsed?'Rüstung ausklappen':'Rüstung einklappen'}" aria-expanded="${!ar.collapsed}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${ar.collapsed?'▸':'▾'}</button>
-    <span draggable="true" data-drag-eqitem="armor:${ar.id}" data-tip="Ziehen zum Sortieren" class="w-7 h-7 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
+    <button type="button" data-action="toggle-eqitem-collapse" data-kind="armor" data-id="${ar.id}" aria-label="${ar.collapsed?'Rüstung ausklappen':'Rüstung einklappen'}" data-tip="${ar.collapsed?'Rüstung ausklappen':'Rüstung einklappen'}" aria-expanded="${!ar.collapsed}" class="st-wg-btn is-icon">${icon(ar.collapsed?'chevronRight':'chevronDown','w-3.5 h-3.5')}</button>
+    <span draggable="true" data-drag-eqitem="armor:${ar.id}" data-tip="Ziehen zum Sortieren" class="st-inv-drag">${icon('grip','w-3.5 h-3.5')}</span>
     ${renderItemBadgeHtml(ar)}
     ${renderEqMiniThumb('armor',ar.id,ar.img)}
-    <input data-arf="${ar.id}:name" type="text" value="${esc(ar.name)}" ${colStyle} placeholder="Rüstungsname..." class="inp-line flex-1 min-w-0 text-sm sm:text-base font-extrabold"/>
-    <button type="button" data-action="toggle-ar-eq" data-id="${ar.id}" data-tip="Rüstung an-/ablegen (steuert aktive Rüstungs-Tags bei Proben)" class="btn h-8 sm:h-7 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓<span class="hidden sm:inline"> Angelegt</span>':'○<span class="hidden sm:inline"> Abgelegt</span>'}</button>
+    <input data-arf="${ar.id}:name" type="text" value="${esc(ar.name)}" ${colStyle} placeholder="Rüstungsname..." class="inp-line flex-1 min-w-0 text-sm font-bold"/>
+    <button type="button" data-action="toggle-ar-eq" data-id="${ar.id}" data-tip="Rüstung an-/ablegen (steuert aktive Rüstungs-Tags bei Proben)" class="st-wg-btn px-2 whitespace-nowrap ${isEq?'is-active':''}">${icon(isEq?'check':'minus','w-3 h-3')}<span class="hidden sm:inline">${isEq?'Angelegt':'Abgelegt'}</span></button>
+    ${localEdit?eqCardEditBtn('armor',ar.id,true):''}
     ${renderEqItemMenuBtn('armor',ar.id)}
   </div>`;
   const evGrp=evalEqStatVal(ar.grp,M,S), evMrs=evalEqStatVal(ar.mentalProt,M,S), evCut=evalEqStatVal(ar.protCut,M,S), evPrc=evalEqStatVal(ar.protPierce,M,S), evImp=evalEqStatVal(ar.protImpact,M,S);
@@ -1888,44 +1918,44 @@ export function renderArmorCard(ar,idx,len,hzNames){
   const zonesList=Array.isArray(ar.zones)?ar.zones.filter(Boolean):[];
   const missingZonesWarn=isEq&&hasGrpVal&&!zonesList.length;
   if(ar.collapsed){
-    return `<div data-eqitem="armor:${ar.id}" class="subcard py-2 px-2.5 sm:px-3 border-emerald-500/30 space-y-1.5 min-w-0" ${winStyle}>
+    return `<div data-eqitem="armor:${ar.id}" class="st-eq-card ${isEq?'':'is-off'}" ${winStyle}>
       ${hdrRow}
       <div class="flex flex-wrap items-center gap-1.5 tabular min-w-0">
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 text-emerald-400 font-black" data-tip="${esc(evGrp.isFormula?`gRP (physisch, gilt an markierten Zonen)\nFormel: ${evGrp.expr}\nRechnung: ${evGrp.breakdown}`:`Generelle Rüstungspunkte (gRP): gilt an den markierten Trefferzonen${zonesList.length?` (${zonesList.join(', ')})`:' (noch keine Zone markiert)'}`).replace(/\n/g,'&#10;')}">🛡️ ${esc(grpDispTxt)}${zonesList.length&&hasGrpVal?` → ${esc(zonesList.join(', '))}`:''}</span>
-        ${missingZonesWarn?`<span class="pill cursor-default text-[10px] py-0.5 px-1.5 border-amber-400/60 bg-amber-500/15 text-amber-300 font-extrabold" data-tip="Diese Rüstung gibt gRP, hat aber noch keine Trefferzone markiert – bitte ausklappen und Zonen wählen">⚠️ Keine Zone</span>`:''}
-        ${hasMrsVal?`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-indigo-400/50 bg-indigo-500/15 text-indigo-300 font-black" data-tip="${esc(evMrs.isFormula?`mRP (Geist/Seele • immer global ohne Trefferzonen)\nFormel: ${evMrs.expr}\nRechnung: ${evMrs.breakdown}`:'Mentale Rüstungspunkte (mRP): wirkt immer global für Geist/Seele – unabhängig von Trefferzonen').replace(/\n/g,'&#10;')}">${esc(fmtArmorPillStat(evMrs,'🧠 mRP '))} <span class="opacity-80 font-bold">(Geist)</span></span>`:''}
-        <span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">Schnitt ${esc(fmtArmorPillStat(evCut))} • Durchstoß ${esc(fmtArmorPillStat(evPrc))} • Einschlag ${esc(fmtArmorPillStat(evImp))}${fmtEvalCustomValSummarySuffix(ar.customProt,M,S)}</span>
-        ${zonesList.length&&!hasGrpVal?`<span class="pill cursor-default text-[11px] py-0.5 px-2 max-w-full whitespace-normal break-words">🎯 ${esc(zonesList.join(', '))}</span>`:''}
+        <span class="st-eq-badge is-ok" data-tip="${esc(evGrp.isFormula?`gRP (physisch, gilt an markierten Zonen)\nFormel: ${evGrp.expr}\nRechnung: ${evGrp.breakdown}`:`Generelle Rüstungspunkte (gRP): gilt an den markierten Trefferzonen${zonesList.length?` (${zonesList.join(', ')})`:' (noch keine Zone markiert)'}`).replace(/\n/g,'&#10;')}">${icon('shield','w-3 h-3')}<span>${esc(grpDispTxt)}${zonesList.length&&hasGrpVal?` → ${esc(zonesList.join(', '))}`:''}</span></span>
+        ${missingZonesWarn?`<span class="st-eq-badge is-warn" data-tip="Diese Rüstung gibt gRP, hat aber noch keine Trefferzone markiert – bitte ausklappen und Zonen wählen">${icon('alertTriangle','w-3 h-3')}<span>Keine Zone</span></span>`:''}
+        ${hasMrsVal?`<span class="st-eq-badge is-mlp" data-tip="${esc(evMrs.isFormula?`mRP (Geist/Seele · immer global ohne Trefferzonen)\nFormel: ${evMrs.expr}\nRechnung: ${evMrs.breakdown}`:'Mentale Rüstungspunkte (mRP): wirkt immer global für Geist/Seele – unabhängig von Trefferzonen').replace(/\n/g,'&#10;')}">${icon('brain','w-3 h-3')}<span>${esc(fmtArmorPillStat(evMrs,'mRP '))} (Geist)</span></span>`:''}
+        <span class="st-eq-badge max-w-full whitespace-normal break-words">Schnitt ${esc(fmtArmorPillStat(evCut))} · Durchstoß ${esc(fmtArmorPillStat(evPrc))} · Einschlag ${esc(fmtArmorPillStat(evImp))}${fmtEvalCustomValSummarySuffix(ar.customProt,M,S)}</span>
+        ${zonesList.length&&!hasGrpVal?`<span class="st-eq-badge max-w-full whitespace-normal break-words">${icon('target','w-3 h-3')}<span>${esc(zonesList.join(', '))}</span></span>`:''}
         ${renderEqModsSummaryPills(ar)}
       </div>
     </div>`;
   }
   const dynOpen=Boolean(UI.eqDynOpen?.[ar.id]);
-  return `<div data-eqitem="armor:${ar.id}" class="subcard p-2.5 sm:p-3 space-y-3 border-emerald-500/30 min-w-0" ${winStyle}>
+  return `<div data-eqitem="armor:${ar.id}" class="st-eq-card ${isEq?'':'is-off'}" ${winStyle}>
     ${hdrRow}
     <div class="pt-2 border-t bdr-line space-y-1.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-          <span class="text-[10px] font-extrabold text-emerald-400 uppercase tracking-wider">Schutzwerte</span>
-          <span class="text-[10px] t-mut font-semibold">(Zahl oder dynamische Formel wie floor(WK/10))</span>
+          <span class="text-[10px] font-bold uppercase tracking-wider" style="color:var(--st-ok)">Schutzwerte</span>
+          <span class="text-[10px] t-mut">(Zahl oder dynamische Formel wie floor(WK/10))</span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" data-action="open-eq-dyn" data-id="${ar.id}" data-field="grp" data-tip="Dynamische Skalierung für beliebige Rüstungs-Werte einstellen (z. B. WK/10 abgerundet)" class="btn py-0.5 px-2 text-[11px] shrink-0 ${dynOpen?'btn-pri':'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'}">🧮 Dyn. Skalierung</button>
-          <button type="button" data-action="add-armor-prot" data-id="${ar.id}" data-tip="Benutzerdefinierten Schutzwert hinzufügen (z.B. Energie, Feuer)" class="btn py-0.5 px-2 text-[11px]">+ Wert</button>
+          <button type="button" data-action="open-eq-dyn" data-id="${ar.id}" data-field="grp" data-tip="Dynamische Skalierung für beliebige Rüstungs-Werte einstellen (z. B. WK/10 abgerundet)" class="st-wg-btn px-2 shrink-0 ${dynOpen?'is-active':''}">${icon('sliders','w-3 h-3')}<span>Skalierung</span></button>
+          <button type="button" data-action="add-armor-prot" data-id="${ar.id}" data-tip="Benutzerdefinierten Schutzwert hinzufügen (z.B. Energie, Feuer)" class="st-wg-btn px-2">+ Wert</button>
         </div>
       </div>
       ${renderArmorDynBuilderHtml(ar,M)}
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 tabular">
-        ${renderArmorStatBox(ar,'grp','gRP','Generelle Rüstungspunkte (gRP) gegen physischen Schaden – gilt an allen unten markierten Trefferzonen. Zahl oder Formel wie floor(WK/10)',M,{wrapCls:'bg-emerald-500/10 border border-emerald-500/40',lblCls:'font-extrabold text-emerald-400',inpCls:'border-emerald-500/50'})}
-        ${renderArmorStatBox(ar,'mentalProt','🧠 mRP','Mentale Rüstungspunkte (mRP) gegen mLP-Schaden – wirkt bei angelegter Rüstung immer global für Geist/Seele (nie an Trefferzonen gebunden)',M,{wrapCls:'bg-indigo-500/10 border border-indigo-400/45',lblCls:'font-extrabold text-indigo-300',inpCls:'border-indigo-400/50 text-indigo-200'})}
+        ${renderArmorStatBox(ar,'grp','gRP','Generelle Rüstungspunkte (gRP) gegen physischen Schaden – gilt an allen unten markierten Trefferzonen. Zahl oder Formel wie floor(WK/10)',M,{wrapStyle:'background:var(--st-ok-s);border-color:var(--st-ok-b);',lblCls:'font-bold',lblStyle:'color:var(--st-ok)'})}
+        ${renderArmorStatBox(ar,'mentalProt','mRP','Mentale Rüstungspunkte (mRP) gegen mLP-Schaden – wirkt bei angelegter Rüstung immer global für Geist/Seele (nie an Trefferzonen gebunden)',M,{wrapStyle:'background:color-mix(in srgb,var(--st-mlp) 12%,transparent);border-color:color-mix(in srgb,var(--st-mlp) 45%,transparent);',lblCls:'font-bold',lblStyle:'color:var(--st-mlp)'})}
         ${renderArmorStatBox(ar,'protCut','Schnitt','Rüstung gegen Schnitt – Zahl oder Formel',M)}
         ${renderArmorStatBox(ar,'protPierce','Durchstoß','Rüstung gegen Durchstoß – Zahl oder Formel',M)}
         ${renderArmorStatBox(ar,'protImpact','Einschlag','Rüstung gegen Einschlag – Zahl oder Formel',M)}
         ${renderEqCustomValBoxes('armor',ar.id,ar.customProt,'del-armor-prot',M)}
       </div>
-      ${(hasGrpVal&&hasMrsVal)?`<div class="flex flex-wrap items-center gap-1.5 text-[11px] pt-0.5">
-        <span class="px-2 py-0.5 rounded-md border border-emerald-500/45 bg-emerald-500/12 text-emerald-300 font-bold">🛡️ gRP (${effGrpInfo.total}): ${zonesList.length?esc(zonesList.join(', ')):'noch keine Trefferzone gewählt'}</span>
-        <span class="px-2 py-0.5 rounded-md border border-indigo-400/45 bg-indigo-500/12 text-indigo-200 font-bold">🧠 mRP (${evMrs.val}): Geist/Seele (immer global, ohne Trefferzonen)</span>
+      ${(hasGrpVal&&hasMrsVal)?`<div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+        <span class="st-eq-badge is-ok">${icon('shield','w-3 h-3')}<span>gRP (${effGrpInfo.total}): ${zonesList.length?esc(zonesList.join(', ')):'noch keine Trefferzone gewählt'}</span></span>
+        <span class="st-eq-badge is-mlp">${icon('brain','w-3 h-3')}<span>mRP (${evMrs.val}): Geist/Seele (immer global)</span></span>
       </div>`:''}
     </div>
     <div class="pt-2 border-t bdr-line space-y-2 text-xs">
@@ -1937,33 +1967,33 @@ export function renderArmorCard(ar,idx,len,hzNames){
         const customOnly=[...new Set([...(ar.extraZones||[]),...(ar.zones||[])])].filter(zn=>zn&&!hzNames.some(h=>h.toLowerCase()===zn.toLowerCase())&&!allSubKeys.has(zn.toLowerCase()));
         return `<div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-            <label class="block text-[11px] font-bold t-mut">Abgedeckte Trefferzonen <span class="font-normal opacity-80">(für physische gRP &amp; RS – mRP gilt immer global)</span></label>
-            ${missingZonesWarn?`<span class="px-1.5 py-0.5 rounded border border-amber-400/60 bg-amber-500/15 text-amber-300 text-[10px] font-extrabold">⚠️ Bitte Zonen für gRP markieren</span>`:''}
+            <label class="block text-[11px] font-bold t-mut">Abgedeckte Trefferzonen <span class="font-normal opacity-80">(physische gRP &amp; RS – mRP gilt immer global)</span></label>
+            ${missingZonesWarn?`<span class="st-eq-badge is-warn">${icon('alertTriangle','w-3 h-3')}<span>Bitte Zonen für gRP markieren</span></span>`:''}
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            ${subGroups.length?`<button type="button" data-action="toggle-ar-subzones" data-id="${ar.id}" data-tip="Spezifische Teilzonen wie „Kopf: Gesicht“ oder „Arm links: Hand“ auswählen (für Teilrüstungen)" class="btn py-0.5 px-2 text-[11px] ${subOpen?'btn-pri':activeSubZones.length?'border-cyan-400/60 bg-cyan-500/15 text-cyan-200':'opacity-85'}">🔍 Teilzonen${activeSubZones.length?` (${activeSubZones.length})`:''} ${subOpen?'▾':'▸'}</button>`:''}
-            <button type="button" data-action="open-ar-zone-picker" data-id="${ar.id}" aria-haspopup="menu" aria-expanded="false" data-tip="Trefferzonen &amp; Teilzonen bequem per Popover/Bottom-Sheet mehrfach an- &amp; abwählen" class="btn py-0.5 px-2 text-[11px] bdr-acc bg-acc-soft text-acc">🎯 Zonen (${(ar.zones||[]).length}) ▾</button>
+            ${subGroups.length?`<button type="button" data-action="toggle-ar-subzones" data-id="${ar.id}" data-tip="Spezifische Teilzonen wie „Kopf: Gesicht“ oder „Arm links: Hand“ auswählen (für Teilrüstungen)" class="st-wg-btn px-2 ${subOpen||activeSubZones.length?'is-active':''}">${icon('search','w-3 h-3')}<span>Teilzonen${activeSubZones.length?` (${activeSubZones.length})`:''}</span>${icon(subOpen?'chevronDown':'chevronRight','w-3 h-3')}</button>`:''}
+            <button type="button" data-action="open-ar-zone-picker" data-id="${ar.id}" aria-haspopup="menu" aria-expanded="false" data-tip="Trefferzonen &amp; Teilzonen bequem per Popover/Bottom-Sheet mehrfach an- &amp; abwählen" class="st-wg-btn px-2 is-active">${icon('target','w-3 h-3')}<span>Zonen (${(ar.zones||[]).length})</span>${icon('chevronDown','w-3 h-3')}</button>
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
           ${hzNames.map(zn=>{
             const on=(ar.zones||[]).some(z=>z.toLowerCase()===zn.toLowerCase());
-            return `<button type="button" data-action="toggle-ar-zone" data-id="${ar.id}" data-zone="${esc(zn)}" data-tip="Vollzone „${esc(zn)}“ (deckt automatisch alle Detailzonen von ${esc(zn)} ab)" class="btn py-1 px-2 text-[11px] ${on?'btn-ok':'opacity-75'}">${on?'✓ ':''}${esc(zn)}</button>`;
+            return `<button type="button" data-action="toggle-ar-zone" data-id="${ar.id}" data-zone="${esc(zn)}" data-tip="Vollzone „${esc(zn)}“ (deckt automatisch alle Detailzonen von ${esc(zn)} ab)" class="st-wg-btn px-2 ${on?'is-active':''}">${on?icon('check','w-3 h-3'):''}<span>${esc(zn)}</span></button>`;
           }).join('')}
-          ${!subOpen?activeSubZones.map(zn=>`<button type="button" data-action="toggle-ar-zone" data-id="${ar.id}" data-zone="${esc(zn)}" data-tip="Teilzone aktiv – klicken zum Entfernen" class="btn py-1 px-2 text-[11px] border-cyan-400/60 bg-cyan-500/20 text-cyan-200 font-bold">✓ 🔍 ${esc(zn)}</button>`).join(''):''}
+          ${!subOpen?activeSubZones.map(zn=>`<button type="button" data-action="toggle-ar-zone" data-id="${ar.id}" data-zone="${esc(zn)}" data-tip="Teilzone aktiv – klicken zum Entfernen" class="st-wg-btn px-2 is-active">${icon('check','w-3 h-3')}<span>${esc(zn)}</span></button>`).join(''):''}
           ${customOnly.map(zn=>{
             const on=(ar.zones||[]).some(z=>z.toLowerCase()===zn.toLowerCase());
-            return `<span class="inline-flex items-center"><button type="button" data-action="toggle-ar-zone" data-id="${ar.id}" data-zone="${esc(zn)}" class="btn py-1 px-2 text-[11px] rounded-r-none ${on?'btn-ok':'opacity-75'}">${on?'✓ ':''}${esc(zn)}</button><button type="button" data-action="del-ar-zone" data-id="${ar.id}" data-zone="${esc(zn)}" data-tip="Eigene Zone „${esc(zn)}“ löschen" class="btn py-1 px-1.5 text-[10px] rounded-l-none border-l-0 hover:text-rose-400 opacity-75">✕</button></span>`;
+            return `<span class="inline-flex items-center"><button type="button" data-action="toggle-ar-zone" data-id="${ar.id}" data-zone="${esc(zn)}" class="st-wg-btn px-2 rounded-r-none ${on?'is-active':''}">${on?icon('check','w-3 h-3'):''}<span>${esc(zn)}</span></button><button type="button" data-action="del-ar-zone" data-id="${ar.id}" data-zone="${esc(zn)}" aria-label="Eigene Zone löschen" data-tip="Eigene Zone „${esc(zn)}“ löschen" class="st-wg-btn is-icon rounded-l-none border-l-0">${icon('close','w-3 h-3')}</button></span>`;
           }).join('')}
         </div>
-        ${subOpen&&subGroups.length?`<div class="p-2 rounded-lg bg-black/20 border border-cyan-400/35 space-y-2">
-          <div class="text-[10px] font-bold text-cyan-200/90">🔍 Spezifische Teilzonen (schützen nur den gewählten Teilbereich; Vollzonen decken immer alle Teilzonen ab):</div>
+        ${subOpen&&subGroups.length?`<div class="p-2 rounded-lg border space-y-2" style="background:var(--st-subtle);border-color:var(--st-info-b)">
+          <div class="text-[10px] font-bold" style="color:var(--st-info)">Spezifische Teilzonen (schützen nur den gewählten Teilbereich; Vollzonen decken immer alle Teilzonen ab):</div>
           <div class="space-y-1.5">${subGroups.map(g=>{
             const fullOn=(ar.zones||[]).some(z=>z.toLowerCase()===g.main.toLowerCase());
-            return `<div class="flex flex-wrap items-center gap-1"><span class="text-[10px] font-extrabold t-mut min-w-[74px]">${esc(g.main)}:</span>${g.subs.map(sn=>{
+            return `<div class="flex flex-wrap items-center gap-1"><span class="text-[10px] font-bold t-mut min-w-[74px]">${esc(g.main)}:</span>${g.subs.map(sn=>{
               const key=`${g.main}: ${sn}`;
               const on=(ar.zones||[]).some(z=>z.toLowerCase()===key.toLowerCase());
-              return `<button type="button" data-action="toggle-ar-zone" data-id="${ar.id}" data-zone="${esc(key)}" class="btn py-0.5 px-2 text-[10px] ${on?'border-cyan-400 bg-cyan-500/25 text-cyan-100 font-extrabold':fullOn?'opacity-50':'opacity-80'}">${on?'✓ ':''}${esc(sn)}</button>`;
+              return `<button type="button" data-action="toggle-ar-zone" data-id="${ar.id}" data-zone="${esc(key)}" class="st-wg-btn h-[22px] text-[10px] px-2 ${on?'is-active':fullOn?'opacity-50':''}">${on?icon('check','w-3 h-3'):''}<span>${esc(sn)}</span></button>`;
             }).join('')}</div>`;
           }).join('')}</div>
         </div>`:''}`;
@@ -1999,24 +2029,26 @@ function renderInvConsumableBlock(it){
   const canUse=isCons&&(activeEffs.length>0||stList.length>0)&&(unlimited||charges>0);
   const availRes=getAvailableUseResources();
   const activeFxForItem=isCons?listActiveFx().filter(f=>String(f.powerId||'').startsWith(`consumable:${it.id}:`)):[];
-  return `<div class="p-2.5 rounded-xl border ${isCons?'border-emerald-400/45 bg-emerald-500/8':'bdr-line bg-black/15'} space-y-2 min-w-0">
+  return `<div class="p-2.5 rounded-xl border space-y-2 min-w-0" style="${isCons?'border-color:var(--st-ok-b);background:var(--st-ok-s)':'border-color:var(--bdr);background:var(--st-subtle)'}">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <label class="flex items-center gap-2 text-xs font-extrabold ${isCons?'text-emerald-300':'t-mut'} cursor-pointer">
+      <label class="inline-flex items-center gap-2 text-xs font-bold cursor-pointer" style="color:${isCons?'var(--st-ok)':'var(--mut)'}">
         <input type="checkbox" data-action="toggle-inv-consumable" data-id="${esc(it.id)}" ${isCons?'checked':''}/>
-        <span>🧪 Verbrauchbar / Trank / Buff (Werte &amp; Statuseffekte)</span>
+        <span class="inline-flex items-center gap-1">${icon('flask','w-3.5 h-3.5')}<span>Verbrauchbar / Trank / Buff</span></span>
       </label>
-      ${isCons?`<button type="button" data-action="use-inv-item" data-id="${esc(it.id)}" ${canUse?'':'disabled'} class="btn btn-ok py-1 px-2.5 text-xs font-black shrink-0 ${canUse?'':'opacity-50'}">🧪 Verwenden ${unlimited?'(∞)':`(${charges}/${maxCharges})`}</button>`:''}
+      ${isCons?`<button type="button" data-action="use-inv-item" data-id="${esc(it.id)}" ${canUse?'':'disabled'} class="btn btn-ok py-1 px-2.5 text-xs font-bold shrink-0 ${canUse?'':'opacity-50'}">${icon('flask','w-3.5 h-3.5')}<span>Verwenden ${unlimited?'(∞)':`(${charges}/${maxCharges})`}</span></button>`:''}
     </div>
-    ${activeFxForItem.length?`<div class="flex flex-wrap items-center gap-1.5">${activeFxForItem.map(f=>`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/15 text-sky-200 text-[11px] font-black tabular">✨ aktiv · ${esc(f.name)} · ${esc(fxLeftLabel(f))}<button type="button" data-action="fx-end" data-kind="${esc(f.kind)}" data-id="${esc(f.powerId)}" data-tip="Effekt vorzeitig beenden" class="text-[10px] font-black hover:text-rose-300 ml-0.5">✕</button></span>`).join('')}</div>`:''}
-    ${isCons?`<div class="space-y-2 pt-1.5 border-t border-white/10">
+    ${activeFxForItem.length?`<div class="flex flex-wrap items-center gap-1.5">${activeFxForItem.map(f=>`<span class="st-eq-badge is-info tabular">${icon('sparkles','w-3 h-3')}<span>aktiv · ${esc(f.name)} · ${esc(fxLeftLabel(f))}</span><button type="button" data-action="fx-end" data-kind="${esc(f.kind)}" data-id="${esc(f.powerId)}" aria-label="Effekt beenden" data-tip="Effekt vorzeitig beenden" class="ml-0.5 inline-flex items-center hover:opacity-100 opacity-75 cursor-pointer">${icon('close','w-3 h-3')}</button></span>`).join('')}</div>`:''}
+    ${isCons?`<div class="space-y-2 pt-1.5 border-t bdr-line">
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs tabular">
         <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">Aufladungen:</span>
-          ${!unlimited?`<button type="button" data-action="step-inv-charges" data-id="${esc(it.id)}" data-d="-1" ${charges<=0?'disabled':''} class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs font-black">−</button>
-          <input data-inv-charge="${esc(it.id)}:charges" type="text" inputmode="numeric" value="${charges}" class="inp w-12 text-center font-black py-0.5 px-1 text-xs"/>
-          <span class="t-mut font-bold">/</span>
-          <input data-inv-charge="${esc(it.id)}:maxCharges" type="text" inputmode="numeric" value="${maxCharges}" data-tip="Maximale Aufladungen" class="inp w-12 text-center font-bold py-0.5 px-1 text-xs t-mut"/>
-          <button type="button" data-action="step-inv-charges" data-id="${esc(it.id)}" data-d="1" class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs font-black">+</button>`:`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-emerald-400/50 bg-emerald-500/15 text-emerald-200 font-black">∞ Unbegrenzt</span>`}
+          <span class="text-[10px] font-bold t-mut uppercase tracking-wider">Aufladungen:</span>
+          ${!unlimited?`<div class="st-qty-stepper">
+            <button type="button" data-action="step-inv-charges" data-id="${esc(it.id)}" data-d="-1" ${charges<=0?'disabled':''} aria-label="Aufladung minus 1" class="st-qty-btn">−</button>
+            <input data-inv-charge="${esc(it.id)}:charges" type="text" inputmode="numeric" value="${charges}" class="inp w-10 text-center font-bold py-0.5 px-1 text-xs !border-0 !bg-transparent"/>
+            <span class="t-mut font-bold text-[11px]">/</span>
+            <input data-inv-charge="${esc(it.id)}:maxCharges" type="text" inputmode="numeric" value="${maxCharges}" data-tip="Maximale Aufladungen" class="inp w-10 text-center font-semibold py-0.5 px-1 text-xs t-mut !border-0 !bg-transparent"/>
+            <button type="button" data-action="step-inv-charges" data-id="${esc(it.id)}" data-d="1" aria-label="Aufladung plus 1" class="st-qty-btn">+</button>
+          </div>`:`<span class="st-eq-badge is-ok">∞ Unbegrenzt</span>`}
         </div>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-action="toggle-inv-unlimited" data-id="${esc(it.id)}" ${unlimited?'checked':''}/> Unbegrenzt</label>
@@ -2025,27 +2057,27 @@ function renderInvConsumableBlock(it){
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
         ${effList.map((ef,eIdx)=>{
-          const rCol=getSecCol(ef.res)||'#34d399';
-          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border bg-black/25 tabular" style="border-color:color-mix(in srgb,${esc(rCol)} 55%,var(--bdr))">
-            <span class="text-xs font-black text-emerald-300">+</span>
-            <input data-inv-eff-amt="${esc(it.id)}:${eIdx}" type="text" inputmode="numeric" value="${esc(ef.amt)}" class="inp !py-0 !px-1 w-11 h-6 text-center font-black text-xs tabular"/>
-            <span class="text-xs font-extrabold px-0.5" style="color:${esc(rCol)}">${esc(getResLabel(ef.res))}</span>
-            <button type="button" data-action="rm-inv-eff" data-id="${esc(it.id)}" data-eidx="${eIdx}" data-tip="Effekt entfernen" class="t-mut hover:text-rose-400 font-black text-xs px-0.5">✕</button>
+          const rCol=getSecCol(ef.res)||'var(--st-ok)';
+          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border tabular" style="background:var(--surf2);border-color:color-mix(in srgb,${esc(rCol)} 55%,var(--bdr))">
+            <span class="text-xs font-bold" style="color:var(--st-ok)">+</span>
+            <input data-inv-eff-amt="${esc(it.id)}:${eIdx}" type="text" inputmode="numeric" value="${esc(ef.amt)}" class="inp !py-0 !px-1 w-11 h-6 text-center font-bold text-xs tabular"/>
+            <span class="text-xs font-bold px-0.5" style="color:${esc(rCol)}">${esc(getResLabel(ef.res))}</span>
+            <button type="button" data-action="rm-inv-eff" data-id="${esc(it.id)}" data-eidx="${eIdx}" aria-label="Effekt entfernen" data-tip="Effekt entfernen" class="t-mut hover:text-rose-400 inline-flex items-center px-0.5 cursor-pointer">${icon('close','w-3 h-3')}</button>
           </span>`;
         }).join('')}
-        <select data-add-inv-eff="${esc(it.id)}" class="inp py-1 px-2 text-xs font-bold ${effList.length?'w-auto max-w-full':'flex-1 min-w-[160px] max-w-full'}">
+        <select data-add-inv-eff="${esc(it.id)}" class="inp py-1 px-2 text-xs font-semibold ${effList.length?'w-auto max-w-full':'flex-1 min-w-[160px] max-w-full'}">
           <option value="">+ Sekundärattribut gutschreiben...</option>
           ${availRes.map(r=>`<option value="${esc(r.res)}">${esc(r.label)}</option>`).join('')}
         </select>
       </div>
-      <div class="pt-1.5 border-t border-white/10 space-y-1.5">
+      <div class="pt-1.5 border-t bdr-line space-y-1.5">
         <div class="flex flex-wrap items-center justify-between gap-1">
-          <span class="text-[11px] font-extrabold text-sky-300">✨ Statuseffekte an sich selbst (mit Laufzeit in Phasen)</span>
-          <span class="text-[10px] t-mut">Wird bei „Verwenden“ aktiviert &amp; per Initiative getrackt</span>
+          <span class="inline-flex items-center gap-1 text-[11px] font-bold" style="color:var(--st-info)">${icon('sparkles','w-3 h-3')}<span>Statuseffekte an sich selbst (Runden-Laufzeit)</span></span>
+          <span class="text-[10px] t-mut">Bei „Verwenden“ aktiv</span>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
           ${renderTimedStatusChipRowHtml(stList,{prefix:'inv',itemKey:it.id,rmAction:'rm-inv-status',rmDataAttrs:`data-id="${esc(it.id)}"`})}
-          <select data-add-inv-status="${esc(it.id)}" class="inp py-1 px-2 text-xs font-bold ${stList.length?'w-auto max-w-full':'flex-1 min-w-[170px] max-w-full'}">
+          <select data-add-inv-status="${esc(it.id)}" class="inp py-1 px-2 text-xs font-semibold ${stList.length?'w-auto max-w-full':'flex-1 min-w-[170px] max-w-full'}">
             <option value="">+ Statuseffekt (Buff/Debuff) hinzufügen...</option>
             ${renderTimedStatusOptionsHtml()}
           </select>
@@ -2068,13 +2100,13 @@ export function renderInvItemCard(it,idx,len,invSecs){
   const lnkBadgeHtml=lnk?(()=>{
     const isLnkShield=lnk.kind==='armor'&&isArmorShield(lnkSrc);
     const cfg=lnk.kind==='weapon'
-      ?{ico:lnkSrc?.wType==='ranged'?'🏹':'⚔️',lbl:lnkSrc?.equipped===false?'Waffe (Abgel.)':'Waffe',cls:'border-sky-400/50 bg-sky-500/15 text-sky-300'}
+      ?{svg:lnkSrc?.wType==='ranged'?'crosshair':'sword',lbl:lnkSrc?.equipped===false?'Waffe (Abgel.)':'Waffe',tone:'is-info'}
       :isLnkShield
-        ?{ico:'🛡️',lbl:lnkSrc?.equipped===false?'Schild (Abgel.)':'Schild',cls:'border-cyan-400/55 bg-cyan-500/15 text-cyan-300'}
+        ?{svg:'shield',lbl:lnkSrc?.equipped===false?'Schild (Abgel.)':'Schild',tone:'is-info'}
         :lnk.kind==='armor'
-          ?{ico:'🛡️',lbl:lnkSrc?.equipped===false?'Rüstung (Abgel.)':'Rüstung',cls:'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'}
-          :{ico:'🎯',lbl:'Munition',cls:'border-amber-400/50 bg-amber-500/15 text-amber-300'};
-    return `<button type="button" data-action="jump-eq-item" data-kind="${esc(lnk.kind)}" data-id="${esc(lnk.id)}" data-tip="Automatisch mit ${cfg.lbl} verknüpft – klicken zum Springen" class="px-1.5 py-0.5 rounded-md border text-[10px] font-black shrink-0 inline-flex items-center gap-1 cursor-pointer hover:brightness-110 ${cfg.cls}"><span>${cfg.ico}</span><span class="hidden sm:inline">${cfg.lbl}</span><span class="opacity-75">↗</span></button>`;
+          ?{svg:'shield',lbl:lnkSrc?.equipped===false?'Rüstung (Abgel.)':'Rüstung',tone:'is-ok'}
+          :{svg:'target',lbl:'Munition',tone:'is-warn'};
+    return `<button type="button" data-action="jump-eq-item" data-kind="${esc(lnk.kind)}" data-id="${esc(lnk.id)}" data-tip="Automatisch mit ${cfg.lbl} verknüpft – klicken zum Springen" class="st-eq-badge ${cfg.tone} cursor-pointer hover:brightness-110">${icon(cfg.svg,'w-3 h-3')}<span class="hidden sm:inline">${cfg.lbl}</span>${icon('arrowUpRight','w-3 h-3 opacity-75')}</button>`;
   })():'';
   const invEqOn=Boolean(!lnk&&it.equipped===true);
   const isCons=!lnk&&Boolean(it.consumable);
@@ -2084,46 +2116,46 @@ export function renderInvItemCard(it,idx,len,invSecs){
   const consMax=Math.max(1,toInt(it.maxCharges,Math.max(1,consCharges)));
   const consUnlimited=Boolean(it.unlimitedCharges);
   const canUseCons=isCons&&(consEffs.length>0||consSts.length>0)&&(consUnlimited||consCharges>0);
-  const fmtConsDur=s=>s.durType&&s.durType!=='phases'?(s.durType==='manual'?'':durLabel(s.durType,s.phases)):(toInt(s.phases,0)>0?`${toInt(s.phases,0)} Ph.`:'');
+  const fmtConsDur=s=>s.durType&&s.durType!=='phases'?(s.durType==='manual'?'':durLabel(s.durType,s.phases)):(toInt(s.phases,0)>0?`${toInt(s.phases,0)} R.`:'');
   const consTipParts=[
     ...consEffs.map(e=>`+${e.amt} ${getResLabel(e.res)}`),
     ...consSts.map(s=>{const d=STATUS_DEFS.find(x=>x.k===s.k);if(!d)return '';const st=d.stackable!==false&&toInt(s.stacks,1)>1?` ×${toInt(s.stacks,1)}`:'';const dl=fmtConsDur(s);const ph=dl?` (${dl})`:'';return `${d.name}${st}${ph}`;}).filter(Boolean)
   ];
   const consTip=consTipParts.length?`Verwenden: ${consTipParts.join(', ')}${consUnlimited?' (unbegrenzt)':` (Aufladungen: ${consCharges}/${consMax})`}`:'Erst Effekt oder Statuseffekt konfigurieren';
-  const useBtnHtml=isCons?`<button type="button" data-action="use-inv-item" data-id="${esc(it.id)}" ${canUseCons?'':'disabled'} data-tip="${esc(consTip)}" class="btn h-8 sm:h-7 px-2 text-[11px] font-black shrink-0 whitespace-nowrap tabular ${canUseCons?'btn-ok':'opacity-50'}">🧪 <span class="hidden sm:inline">Verwenden </span><span class="px-1 py-0.2 rounded bg-black/25 text-[10px]">${consUnlimited?'∞':`${consCharges}/${consMax}`}</span></button>`:'';
-  const invEqBtnHtml=!lnk?`<button type="button" data-action="toggle-inv-eq" data-id="${it.id}" data-tip="Gegenstand an-/ablegen (aktiviert dessen Modifikatoren/Nachteile)" class="btn h-8 sm:h-7 px-2 text-[11px] font-extrabold shrink-0 whitespace-nowrap ${invEqOn?'btn-ok':'opacity-65'}">${invEqOn?'✓<span class="hidden sm:inline"> Angelegt</span>':'○<span class="hidden sm:inline"> Abgelegt</span>'}</button>`:'';
+  const useBtnHtml=isCons?`<button type="button" data-action="use-inv-item" data-id="${esc(it.id)}" ${canUseCons?'':'disabled'} data-tip="${esc(consTip)}" class="st-wg-btn px-2 whitespace-nowrap tabular ${canUseCons?'is-active':'opacity-50'}">${icon('flask','w-3 h-3')}<span class="hidden sm:inline">Nutzen</span><span>${consUnlimited?'∞':`${consCharges}/${consMax}`}</span></button>`:'';
+  const invEqBtnHtml=!lnk?`<button type="button" data-action="toggle-inv-eq" data-id="${it.id}" data-tip="Gegenstand an-/ablegen (aktiviert dessen Modifikatoren/Nachteile)" class="st-wg-btn px-2 whitespace-nowrap ${invEqOn?'is-active':''}">${icon(invEqOn?'check':'minus','w-3 h-3')}<span class="hidden sm:inline">${invEqOn?'Angelegt':'Abgelegt'}</span></button>`:'';
   const namePh=lnk?(lnk.kind==='weapon'?'Waffenname...':lnk.kind==='armor'?(isArmorShield(lnkSrc)?'Schildname...':'Rüstungsname...'):'Munitionsname...'):'Gegenstand...';
   const hdrRow=`<div class="flex items-center gap-1.5 min-w-0">
-    <button type="button" data-action="toggle-eqitem-collapse" data-kind="inv" data-id="${it.id}" data-tip="${it.collapsed?'Gegenstand ausklappen':'Gegenstand einklappen'}" aria-expanded="${!it.collapsed}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${it.collapsed?'▸':'▾'}</button>
-    <span draggable="true" data-drag-invitem="${it.id}" data-tip="Ziehen zum Sortieren oder Verschieben in einen Beutel" class="w-7 h-7 rounded bg-black/25 border bdr-line t-mut text-xs font-black cursor-grab select-none shrink-0 inline-flex items-center justify-center">⠿</span>
+    <button type="button" data-action="toggle-eqitem-collapse" data-kind="inv" data-id="${it.id}" aria-label="${it.collapsed?'Gegenstand ausklappen':'Gegenstand einklappen'}" data-tip="${it.collapsed?'Gegenstand ausklappen':'Gegenstand einklappen'}" aria-expanded="${!it.collapsed}" class="st-wg-btn is-icon">${icon(it.collapsed?'chevronRight':'chevronDown','w-3.5 h-3.5')}</button>
+    <span draggable="true" data-drag-invitem="${it.id}" data-tip="Ziehen zum Sortieren oder Verschieben in einen Beutel" class="st-inv-drag">${icon('grip','w-3.5 h-3.5')}</span>
     ${renderItemBadgeHtml(it)}
     ${renderEqMiniThumb('inv',it.id,it.img)}
-    <input data-inv="${it.id}:name" type="text" value="${esc(it.name)}" ${colStyle} placeholder="${namePh}" class="inp-line flex-1 min-w-0 text-sm sm:text-base font-extrabold"/>
+    <input data-inv="${it.id}:name" type="text" value="${esc(it.name)}" ${colStyle} placeholder="${namePh}" class="inp-line flex-1 min-w-0 text-sm font-bold"/>
     ${lnkBadgeHtml}
     ${useBtnHtml}
     ${invEqBtnHtml}
-    ${it.collapsed&&qtyTxt?`<span data-inv-collapsed-qty="${it.id}" class="pill cursor-default text-[11px] py-0.5 px-2 tabular text-acc shrink-0">× ${esc(qtyTxt)}</span>`:''}
+    ${it.collapsed&&qtyTxt?`<span data-inv-collapsed-qty="${it.id}" class="st-eq-badge is-acc shrink-0">× ${esc(qtyTxt)}</span>`:''}
     ${renderEqItemMenuBtn('inv',it.id)}
   </div>`;
   const invModsPills=!lnk?renderEqModsSummaryPills(it):'';
   const consPillsHtml=[
-    ...consEffs.map(e=>`<span class="pill cursor-default text-[11px] py-0.5 px-2 border-emerald-400/50 bg-emerald-500/15 font-black tabular" style="color:${esc(getSecCol(e.res)||'#34d399')}">🧪 +${e.amt} ${esc(getResLabel(e.res))}</span>`),
-    ...consSts.map(s=>{const d=STATUS_DEFS.find(x=>x.k===s.k);if(!d)return '';const st=d.stackable!==false&&toInt(s.stacks,1)>1?` ×${toInt(s.stacks,1)}`:'';const dl=fmtConsDur(s);const ph=dl?` · ⏱ ${dl}`:'';const cls=d.extended?'border-amber-400/55 bg-amber-500/15 text-amber-200':(d.isPos?'border-emerald-400/55 bg-emerald-500/15 text-emerald-200':'border-rose-400/55 bg-rose-500/15 text-rose-200');return `<span class="pill cursor-default text-[11px] py-0.5 px-2 font-black tabular ${cls}">✨ ${esc(d.name)}${st}${ph}</span>`;})
+    ...consEffs.map(e=>`<span class="st-eq-badge is-ok tabular" style="color:${esc(getSecCol(e.res)||'var(--st-ok)')}">${icon('flask','w-3 h-3')}<span>+${e.amt} ${esc(getResLabel(e.res))}</span></span>`),
+    ...consSts.map(s=>{const d=STATUS_DEFS.find(x=>x.k===s.k);if(!d)return '';const st=d.stackable!==false&&toInt(s.stacks,1)>1?` ×${toInt(s.stacks,1)}`:'';const dl=fmtConsDur(s);const ph=dl?` · ${dl}`:'';const tone=d.extended?'is-warn':(d.isPos?'is-ok':'is-danger');return `<span class="st-eq-badge ${tone} tabular">${icon('sparkles','w-3 h-3')}<span>${esc(d.name)}${st}${ph}</span></span>`;})
   ].join('');
   if(it.collapsed){
     const hasBadges=Boolean((catTxt&&catTxt!=='Inventar'&&!lnk)||curSecObj||noteTxt||invModsPills||consPillsHtml);
-    return `<div data-inv-item="${it.id}" class="subcard py-2 px-2.5 sm:px-3 space-y-1.5 min-w-0" ${winStyle}>
+    return `<div data-inv-item="${it.id}" class="st-eq-card" ${winStyle}>
       ${hdrRow}
       ${hasBadges?`<div class="flex flex-wrap items-center gap-1.5 min-w-0">
-        ${catTxt&&catTxt!=='Inventar'&&!lnk?`<span class="pill cursor-default text-[11px] py-0.5 px-2">${esc(catTxt)}</span>`:''}
-        ${curSecObj?`<span class="pill cursor-default text-[11px] py-0.5 px-2 text-acc" data-inv-sec-lbl="${curSecObj.id}">🎒 ${esc(curSecObj.name||'Beutel')}</span>`:''}
+        ${catTxt&&catTxt!=='Inventar'&&!lnk?`<span class="st-eq-badge">${esc(catTxt)}</span>`:''}
+        ${curSecObj?`<span class="st-eq-badge is-acc" data-inv-sec-lbl="${curSecObj.id}">${icon('backpack','w-3 h-3')}<span>${esc(curSecObj.name||'Beutel')}</span></span>`:''}
         ${consPillsHtml}
         ${invModsPills}
-        ${noteTxt?`<span class="text-[11px] t-mut truncate max-w-full">📝 ${esc(noteTxt)}</span>`:''}
+        ${noteTxt?`<span class="text-[11px] t-mut truncate max-w-full inline-flex items-center gap-1">${icon('notes','w-3 h-3')}<span>${esc(noteTxt)}</span></span>`:''}
       </div>`:''}
     </div>`;
   }
-  return `<div data-inv-item="${it.id}" class="subcard p-2.5 sm:p-3 space-y-2.5 min-w-0" ${winStyle}>
+  return `<div data-inv-item="${it.id}" class="st-eq-card" ${winStyle}>
     ${hdrRow}
     <div class="pt-2 border-t bdr-line grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
       <div class="min-w-0">
@@ -2136,7 +2168,7 @@ export function renderInvItemCard(it,idx,len,invSecs){
       </div>
       ${hasInvSec?`<div class="min-w-0">
         <label class="block text-[10px] font-bold t-mut mb-0.5">BEUTEL / SEKTION</label>
-        <button type="button" data-action="open-inv-sec-picker" data-id="${it.id}" aria-haspopup="menu" aria-expanded="false" data-tip="Beutel / Sektion zuordnen" class="inp w-full py-1.5 px-2 text-xs font-semibold flex items-center justify-between gap-1.5 text-left cursor-pointer hover:border-sky-400/70"><span class="truncate"${curSecObj?` data-inv-sec-lbl="${curSecObj.id}"`:''}>${curSecObj?`🎒 ${esc(curSecObj.name||'Beutel')}`:'🎒 Ohne Beutel'}</span><span class="t-mut text-[10px] shrink-0">▾</span></button>
+        <button type="button" data-action="open-inv-sec-picker" data-id="${it.id}" aria-haspopup="menu" aria-expanded="false" data-tip="Beutel / Sektion zuordnen" class="inp w-full py-1.5 px-2 text-xs font-semibold flex items-center justify-between gap-1.5 text-left cursor-pointer"><span class="inline-flex items-center gap-1.5 truncate"${curSecObj?` data-inv-sec-lbl="${curSecObj.id}"`:''}>${icon('backpack','w-3 h-3 t-mut shrink-0')}<span>${curSecObj?esc(curSecObj.name||'Beutel'):'Ohne Beutel'}</span></span>${icon('chevronDown','w-3.5 h-3.5 t-mut shrink-0')}</button>
       </div>`:''}
       <div class="min-w-0 ${hasInvSec?'':'sm:col-span-2'}">
         <label class="block text-[10px] font-bold t-mut mb-0.5">NOTIZEN</label>
@@ -2154,28 +2186,32 @@ function renderWeaponCompactTile(w, M){
   const col=Boolean(w.collapsed);
   const hasMags=hasActiveMagazines(w);
   const magInfo=hasMags?getWeaponNextShotInfo(w,S):null;
+  const nextReload=magInfo?.nextReloadMag||null;
   const linkedAmmo=isRng&&w.ammoId?S.ammos.find(a=>a.id===w.ammoId):null;
   const effAmmo=isRng?(magInfo?.ammo||linkedAmmo||null):null;
   const colStyle=w.color?`style="color:${esc(w.color)}"`:'', winStyle=cardColorStyle(w);
   const wName=String(w.name||'').trim()||wSub.label;
   const rollLabel=`${wm.attrKey}${wm.sk?` + ${wm.sk.name}`:''}`;
   const dwRollTip=dw.isDualWield
-    ?`\n⚔️ Beidhändig bereit (${dw.label}): Einzel ${dw.singleDis?`+${dw.singleDis}N`:'0N'} • Beidhändig +${dw.dualDis}N`
-    :(dw.isOffHand?`\n🤚 Nebenhand: +1N auf Trefferwürfe`:'');
+    ?`\nBeidhändig bereit (${dw.label}): Einzel ${dw.singleDis?`+${dw.singleDis}N`:'0N'} · Beidhändig +${dw.dualDis}N`
+    :(dw.isOffHand?`\nNebenhand: +1N auf Trefferwürfe`:'');
   const rollTip=esc(`Trefferwurf mit ${wName}\nPool: ${wm.attrKey} ${wm.attrVal}${wm.sk?` ${fmtSign(wm.skBonus)} (${wm.sk.name})`:''} = ${wm.pool}${dwRollTip}`);
-  const colBtn=`<button type="button" data-action="toggle-eqitem-collapse" data-kind="weapon" data-id="${w.id}" data-tip="${col?'Waffe ausklappen':'Waffe einklappen'}" aria-expanded="${!col}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0">${col?'▸':'▾'}</button>`;
-  const eqBtn=`<button type="button" data-action="toggle-wp-eq" data-id="${w.id}" data-tip="${isEq?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0 ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓':'○'}</button>`;
+  const wIco=isRng?'crosshair':'sword';
+  const colBtn=`<button type="button" data-action="toggle-eqitem-collapse" data-kind="weapon" data-id="${w.id}" aria-label="${col?'Waffe ausklappen':'Waffe einklappen'}" data-tip="${col?'Waffe ausklappen':'Waffe einklappen'}" aria-expanded="${!col}" class="st-wg-btn is-icon">${icon(col?'chevronRight':'chevronDown','w-3.5 h-3.5')}</button>`;
+  const eqBtn=`<button type="button" data-action="toggle-wp-eq" data-id="${w.id}" aria-label="${isEq?'Ablegen':'Anlegen'}" data-tip="${isEq?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="st-wg-btn is-icon ${isEq?'is-active':''}">${icon(isEq?'check':'minus','w-3.5 h-3.5')}</button>`;
+  const editBtn=eqCardEditBtn('weapon',w.id,false);
   if(col){
-    return `<article data-eqitem="weapon:${w.id}" class="subcard px-2 py-1.5 flex items-center justify-between gap-1.5 min-w-0 ${isEq?'':'opacity-65'}" ${winStyle}>
+    return `<article data-eqitem="weapon:${w.id}" class="st-eq-card !flex-row items-center justify-between !py-1.5 !px-2.5 gap-1.5 ${isEq?'':'is-off'}" ${winStyle}>
       <div class="flex items-center gap-1.5 min-w-0 flex-1">
         ${colBtn}
         ${renderItemBadgeHtml(w,{compact:true})}
-        <span class="text-sm shrink-0">${esc(wSub.icon)}</span>
-        <h4 class="text-xs sm:text-sm font-black leading-tight truncate min-w-0 flex-1" ${colStyle} data-tip="${esc(wName)}">${esc(wName)}</h4>
+        <span class="t-mut shrink-0 inline-flex">${icon(wIco,'w-3.5 h-3.5')}</span>
+        <h4 class="text-xs sm:text-sm font-bold leading-tight truncate min-w-0 flex-1" ${colStyle} data-tip="${esc(wName)}">${esc(wName)}</h4>
       </div>
       <div class="flex items-center gap-1 shrink-0 tabular">
-        <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Trefferwurf" data-tip="${rollTip}" class="btn btn-pri py-0.5 px-1.5 text-[11px] font-black shrink-0">🎲 ${wm.pool}</button>
+        <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Trefferwurf" data-tip="${rollTip}" class="btn btn-pri h-[26px] py-0 px-2 text-[11px] font-bold shrink-0">${icon('dice','w-3.5 h-3.5')}<span>${wm.pool}</span></button>
         ${eqBtn}
+        ${editBtn}
       </div>
     </article>`;
   }
@@ -2189,49 +2225,52 @@ function renderWeaponCompactTile(w, M){
   const rngEffDmgKey=isRng?(normDmgType(effAmmo?.dmgType)||normDmgType(w.dmgType)):'';
   const dmgTypeTxt=!isRng?(meleeAttrDmg?getDmgTypeLabel(meleeAttrDmg):''):(rngEffDmgKey?getDmgTypeLabel(rngEffDmgKey,[...(w.customDmg||[]),...(effAmmo?.customDmg||[])]):'');
   const wPool=normDmgPool(w.dmgPool);
-  const poolBadge=wPool!=='lp'?`<span class="px-1.5 py-0.2 rounded border border-indigo-400/50 bg-indigo-500/15 text-indigo-200 text-[10px] font-black uppercase">${esc(wPool)}</span>`:'';
-  const handTxt=w.hand==='main'?'🖐️ Haupt':w.hand==='off'?'🤚 Neben':(w.hand==='both'||w.grip==='2h')?'👐 2H':w.hand==='none'?'🚫 Keine Hand':(w.grip==='1h'?'1H':'');
+  const poolBadge=wPool!=='lp'?`<span class="st-eq-badge ${wPool==='mlp'?'is-mlp':wPool==='ap'?'is-warn':'is-info'} uppercase">${esc(wPool)}</span>`:'';
+  const handTxt=w.hand==='main'?'Haupt':w.hand==='off'?'Neben':(w.hand==='both'||w.grip==='2h')?'2H':w.hand==='none'?'0H':(w.grip==='1h'?'1H':'');
   const thumbHtml=w.img
-    ?`<button type="button" data-action="pick-item-img" data-kind="weapon" data-id="${w.id}" data-tip="Bild ansehen / ändern" class="w-11 h-11 rounded-lg overflow-hidden border bdr-line bg-black/25 shrink-0 p-0 cursor-pointer"><img src="${w.img}" alt="${esc(wName)}" class="w-full h-full object-cover"/></button>`
-    :`<div class="w-10 h-10 rounded-lg border bdr-line bg-black/25 flex items-center justify-center text-lg shrink-0">${esc(wSub.icon)}</div>`;
+    ?`<button type="button" data-action="pick-item-img" data-kind="weapon" data-id="${w.id}" data-tip="Bild ansehen / ändern" class="st-eq-thumb cursor-pointer"><img src="${w.img}" alt="${esc(wName)}" class="w-full h-full object-cover"/></button>`
+    :`<div class="st-eq-thumb">${icon(wIco,'w-4 h-4')}</div>`;
 
-  return `<article data-eqitem="weapon:${w.id}" class="subcard p-2.5 flex flex-col justify-between gap-2 min-w-0 ${isEq?'':'opacity-65'}" ${winStyle}>
+  return `<article data-eqitem="weapon:${w.id}" class="st-eq-card justify-between ${isEq?'':'is-off'}" ${winStyle}>
     <div class="flex items-start gap-2 min-w-0">
       ${colBtn}
       ${thumbHtml}
       <div class="min-w-0 flex-1">
-        <div class="flex items-start justify-between gap-1 min-w-0">
-          <div class="flex items-center gap-1.5 min-w-0 flex-1">${renderItemBadgeHtml(w,{compact:true})}<h4 class="text-sm font-black leading-tight truncate" ${colStyle} data-tip="${esc(wName)}">${esc(wName)}</h4></div>
-          ${eqBtn}
+        <div class="flex items-center justify-between gap-1 min-w-0">
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">${renderItemBadgeHtml(w,{compact:true})}<h4 class="text-sm font-bold leading-tight truncate" ${colStyle} data-tip="${esc(wName)}">${esc(wName)}</h4></div>
+          <div class="flex items-center gap-1 shrink-0">${eqBtn}${editBtn}</div>
         </div>
-        <div class="flex flex-wrap items-center gap-1 mt-0.5 text-[10px] t-mut">
+        <div class="flex flex-wrap items-center gap-1 mt-1 text-[10px] t-mut">
           <span>${esc(wSub.label)}</span>
-          ${handTxt?`<span>• ${handTxt}</span>`:''}
+          ${handTxt?`<span>· ${handTxt}</span>`:''}
           ${poolBadge}
-          ${dw.isDualWield?`<span class="text-amber-300 font-black" data-tip="Beidhändiger Kampf bereit: Einzel ${dw.singleDis?`+${dw.singleDis}N`:'0N'} • Beidhändig +${dw.dualDis}N">• ⚔️ ${dw.role==='off'?'+1N/+2N':'0N/+1N'}</span>`:(dw.isOffHand?`<span class="text-amber-300 font-black" data-tip="Nebenhand: +1 Nachteil auf Trefferwürfe">• +1N</span>`:'')}
+          ${dw.isDualWield?`<span class="st-eq-badge is-warn" data-tip="Beidhändiger Kampf bereit: Einzel ${dw.singleDis?`+${dw.singleDis}N`:'0N'} · Beidhändig +${dw.dualDis}N">${dw.role==='off'?'NH +1N/+2N':'HH 0N/+1N'}</span>`:(dw.isOffHand?`<span class="st-eq-badge is-warn" data-tip="Nebenhand: +1 Nachteil auf Trefferwürfe">+1N</span>`:'')}
         </div>
       </div>
     </div>
-    <div class="space-y-1 text-xs tabular">
-      <div class="px-2 py-1 rounded-lg bg-black/25 border bdr-line flex flex-wrap items-center justify-between gap-1">
-        <span class="font-bold text-[11px] break-words">${dmgParts.length?esc(dmgParts.join(' • ')):'<span class="t-mut">Kein Basisschaden</span>'}</span>
-        ${dmgTypeTxt?`<span class="text-[10px] font-extrabold text-acc shrink-0">💥 ${esc(dmgTypeTxt)}</span>`:''}
+    <div class="space-y-1.5 text-xs tabular">
+      <div class="st-eq-stat-strip">
+        <span class="font-semibold text-[11px] break-words">${dmgParts.length?esc(dmgParts.join(' · ')):'<span class="t-mut">Kein Basisschaden</span>'}</span>
+        ${dmgTypeTxt?`<span class="st-eq-badge is-acc shrink-0">${esc(dmgTypeTxt)}</span>`:''}
       </div>
       ${magInfo
-        ?`<div class="flex items-center justify-between gap-1 text-[11px] px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-400/35">
-            <span class="truncate font-bold ${magInfo.count===0?'text-rose-300':'text-amber-200'}">📦 ${magInfo.count}/${magInfo.cap}${magInfo.ammo?` · ${esc(magInfo.ammo.name||'Mun.')}`:''}</span>
-            <button type="button" data-action="mag-fire" data-wid="${w.id}" ${magInfo.count<=0?'disabled':''} class="btn py-0 px-1.5 text-[10px] bg-amber-500 text-slate-950 border-amber-400 font-black shrink-0">−1</button>
+        ?`<div class="st-eq-stat-strip" style="background:${magInfo.count===0?'var(--st-danger-s)':'var(--st-warn-s)'};border-color:${magInfo.count===0?'var(--st-danger-b)':'var(--st-warn-b)'}">
+            <span class="truncate inline-flex items-center gap-1 font-bold" style="color:${magInfo.count===0?'var(--st-danger)':'var(--st-warn)'}">${icon('package','w-3.5 h-3.5 shrink-0')}<span>${magInfo.count}/${magInfo.cap}${magInfo.ammo?` · ${esc(magInfo.ammo.name||'Mun.')}`:''}</span></span>
+            <div class="flex items-center gap-1 shrink-0">
+              ${(magInfo.count===0||nextReload)?`<button type="button" data-action="wp-mag-reload" data-wid="${esc(w.id)}" ${!nextReload?'disabled':''} data-tip="${nextReload?`Nachladen: ${esc(nextReload.name)} (${nextReload.count}/${nextReload.cap})`:'Kein geladenes Ersatzmagazin verfügbar'}" class="st-wg-btn h-[22px] px-1.5 text-[10px] ${magInfo.count===0&&nextReload?'is-active':''}">${icon('refresh','w-3 h-3')}<span>Nachladen</span></button>`:''}
+              <button type="button" data-action="wp-mag-shoot" data-wid="${esc(w.id)}" ${magInfo.count<=0?'disabled':''} data-tip="1 Schuss aus aktivem Magazin abfeuern" class="btn py-0 px-2 h-[22px] text-[10px] font-bold shrink-0" style="background:var(--surf-solid);border-color:var(--st-warn-b);color:var(--st-warn)">${icon('crosshair','w-3 h-3')}<span>−1</span></button>
+            </div>
           </div>`
-        :(linkedAmmo?`<div class="flex items-center justify-between gap-1 text-[11px] px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-400/35">
-            <span class="truncate font-bold text-amber-200">🎯 ${esc(linkedAmmo.name||'Munition')}: <strong data-linked-ammo-qty="${linkedAmmo.id}">${linkedAmmo.qty}</strong></span>
-            <button type="button" data-action="ammo-step" data-id="${linkedAmmo.id}" data-delta="-1" class="btn py-0 px-1.5 text-[10px] bg-amber-500 text-slate-950 border-amber-400 font-black shrink-0">−1</button>
+        :(linkedAmmo?`<div class="st-eq-stat-strip" style="background:var(--st-warn-s);border-color:var(--st-warn-b)">
+            <span class="truncate inline-flex items-center gap-1 font-bold" style="color:var(--st-warn)">${icon('target','w-3.5 h-3.5 shrink-0')}<span>${esc(linkedAmmo.name||'Munition')}: <strong data-linked-ammo-qty="${linkedAmmo.id}">${linkedAmmo.qty}</strong></span></span>
+            <button type="button" data-action="ammo-step" data-id="${linkedAmmo.id}" data-delta="-1" class="btn py-0 px-2 h-[22px] text-[10px] font-bold shrink-0" style="background:var(--surf-solid);border-color:var(--st-warn-b);color:var(--st-warn)">−1</button>
           </div>`:'')}
-      ${(w.tags||[]).length?`<div class="flex flex-wrap gap-1">${w.tags.map(tg=>`<span data-tip="${esc(getTagDesc(S.weaponTagList,tg.name,tg.x))}" class="tag text-[10px] py-0 px-1.5 cursor-help">${esc(fmtTagLabel(tg.name,tg.x))}</span>`).join('')}</div>`:''}
-      ${String(w.notes||'').trim()?`<div class="text-[11px] t-mut truncate" data-tip="${esc(w.notes)}">📝 ${esc(w.notes)}</div>`:''}
+      ${(w.tags||[]).length?`<div class="flex flex-wrap gap-1">${w.tags.map(tg=>`<span data-tip="${esc(getTagDesc(S.weaponTagList,tg.name,tg.x))}" class="st-eq-badge cursor-help">${esc(fmtTagLabel(tg.name,tg.x))}</span>`).join('')}</div>`:''}
+      ${String(w.notes||'').trim()?`<div class="text-[11px] t-mut truncate inline-flex items-center gap-1 max-w-full" data-tip="${esc(w.notes)}">${icon('notes','w-3 h-3 shrink-0')}<span class="truncate">${esc(w.notes)}</span></div>`:''}
     </div>
-    <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Trefferwurf" data-tip="${rollTip}" class="btn btn-pri w-full py-1.5 px-2.5 text-xs font-black justify-between tabular">
-      <span class="truncate">🎲 ${esc(rollLabel)}</span>
-      <span class="px-1.5 py-0.2 rounded bg-black/30 text-xs font-black shrink-0">${wm.pool}</span>
+    <button type="button" data-action="roll-weapon" data-id="${w.id}" data-wcat="Trefferwurf" data-tip="${rollTip}" class="btn btn-pri w-full py-1.5 px-2.5 text-xs font-bold justify-between tabular">
+      <span class="inline-flex items-center gap-1.5 truncate">${icon('dice','w-3.5 h-3.5 shrink-0')}<span class="truncate">${esc(rollLabel)}</span></span>
+      <span class="st-eq-badge shrink-0" style="background:color-mix(in srgb,var(--btnTxt) 14%,transparent);border-color:color-mix(in srgb,var(--btnTxt) 24%,transparent);color:var(--btnTxt)">${wm.pool}</span>
     </button>
   </article>`;
 }
@@ -2244,24 +2283,27 @@ function renderAmmoCompactTile(am){
   addDmg('Schnitt',am.dmgCut); addDmg('Durchstoß',am.dmgPierce); addDmg('Einschlag',am.dmgImpact);
   (Array.isArray(am.customDmg)?am.customDmg:[]).forEach(c=>{const l=String(c?.label||'').trim(),v=String(c?.val??'').trim();if(l&&v&&v!=='0'&&v!=='-')dmgParts.push(`${l} ${v}`);});
   const magStats=getAmmoMagStats(am.id,S);
-  return `<article data-eqitem="ammo:${am.id}" class="subcard p-2.5 flex flex-col gap-1.5 border-amber-500/30 min-w-0" ${winStyle}>
+  return `<article data-eqitem="ammo:${am.id}" class="st-eq-card" ${winStyle}>
     <div class="flex items-center justify-between gap-2 min-w-0">
       <div class="flex items-center gap-2 min-w-0 flex-1">
         ${renderItemBadgeHtml(am,{compact:true})}
-        ${am.img?`<img src="${am.img}" alt="" class="w-8 h-8 rounded-md object-cover border bdr-line shrink-0"/>`:`<span class="text-base shrink-0">🎯</span>`}
-        <span class="text-sm font-black truncate" ${colStyle}>${esc(amName)}</span>
+        ${am.img?`<img src="${am.img}" alt="" class="w-8 h-8 rounded-md object-cover border bdr-line shrink-0"/>`:`<span class="w-8 h-8 rounded-md border bdr-line inline-flex items-center justify-center shrink-0" style="background:var(--st-warn-s);color:var(--st-warn)">${icon('crosshair','w-4 h-4')}</span>`}
+        <span class="text-sm font-bold truncate" ${colStyle}>${esc(amName)}</span>
       </div>
-      <div class="inline-flex items-center gap-1 shrink-0 tabular">
-        <button type="button" data-action="ammo-step" data-id="${am.id}" data-delta="-1" class="btn w-7 h-7 p-0 text-xs font-black">−</button>
-        <span class="px-2 py-0.5 rounded-md bg-black/25 border border-amber-400/50 text-amber-300 text-xs font-black">${esc(am.qty)}</span>
-        <button type="button" data-action="ammo-step" data-id="${am.id}" data-delta="1" class="btn w-7 h-7 p-0 text-xs font-black">+</button>
+      <div class="flex items-center gap-1.5 shrink-0 tabular">
+        <div class="st-qty-stepper">
+          <button type="button" data-action="ammo-step" data-id="${am.id}" data-delta="-1" aria-label="Munition minus 1" class="st-qty-btn">−</button>
+          <span data-linked-ammo-qty="${am.id}" class="st-qty-val" style="color:var(--st-warn)">${esc(am.qty)}</span>
+          <button type="button" data-action="ammo-step" data-id="${am.id}" data-delta="1" aria-label="Munition plus 1" class="st-qty-btn">+</button>
+        </div>
+        ${eqCardEditBtn('ammo',am.id,false)}
       </div>
     </div>
-    <div class="flex flex-wrap items-center gap-1.5 text-[11px] tabular">
-      ${dmgParts.length?`<span class="t-mut font-bold">${esc(dmgParts.join(' • '))}</span>`:''}
-      ${magStats.inMags>0?`<span class="text-[10px] text-amber-300 font-bold">📦 ${magStats.inMags} in Mag.</span>`:''}
-      ${(am.tags||[]).map(tg=>`<span data-tip="${esc(getTagDesc(S.ammoTagList,tg.name,tg.x))}" class="tag !border-amber-400/45 !bg-amber-500/15 !text-amber-300 text-[10px] py-0 px-1.5 cursor-help">${esc(fmtTagLabel(tg.name,tg.x))}</span>`).join('')}
-    </div>
+    ${(dmgParts.length||magStats.inMags>0||(am.tags||[]).length)?`<div class="flex flex-wrap items-center gap-1.5 text-[11px] tabular">
+      ${dmgParts.length?`<span class="t-mut font-semibold">${esc(dmgParts.join(' · '))}</span>`:''}
+      ${magStats.inMags>0?`<span class="st-eq-badge is-warn">${icon('package','w-3 h-3')}<span>${magStats.inMags} in Mag.</span></span>`:''}
+      ${(am.tags||[]).map(tg=>`<span data-tip="${esc(getTagDesc(S.ammoTagList,tg.name,tg.x))}" class="st-eq-badge is-warn cursor-help">${esc(fmtTagLabel(tg.name,tg.x))}</span>`).join('')}
+    </div>`:''}
   </article>`;
 }
 
@@ -2278,63 +2320,65 @@ function renderArmorCompactTile(ar, M){
   const zonesList=Array.isArray(ar.zones)?ar.zones.filter(Boolean):[];
   const missingZonesWarn=!isSh&&isEq&&hasGrpVal&&!zonesList.length;
   const sm=isSh?getShieldRollMeta(ar,M):null;
-  const colBtn=`<button type="button" data-action="toggle-eqitem-collapse" data-kind="armor" data-id="${ar.id}" data-tip="${col?(isSh?'Schild ausklappen':'Rüstung ausklappen'):(isSh?'Schild einklappen':'Rüstung einklappen')}" aria-expanded="${!col}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0">${col?'▸':'▾'}</button>`;
-  const eqBtn=`<button type="button" data-action="toggle-ar-eq" data-id="${ar.id}" data-tip="${isEq?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="btn w-6 h-6 p-0 text-[11px] font-black shrink-0 ${isEq?'btn-ok':'opacity-65'}">${isEq?'✓':'○'}</button>`;
+  const colBtn=`<button type="button" data-action="toggle-eqitem-collapse" data-kind="armor" data-id="${ar.id}" aria-label="${col?(isSh?'Schild ausklappen':'Rüstung ausklappen'):(isSh?'Schild einklappen':'Rüstung einklappen')}" data-tip="${col?(isSh?'Schild ausklappen':'Rüstung ausklappen'):(isSh?'Schild einklappen':'Rüstung einklappen')}" aria-expanded="${!col}" class="st-wg-btn is-icon">${icon(col?'chevronRight':'chevronDown','w-3.5 h-3.5')}</button>`;
+  const eqBtn=`<button type="button" data-action="toggle-ar-eq" data-id="${ar.id}" aria-label="${isEq?'Ablegen':'Anlegen'}" data-tip="${isEq?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="st-wg-btn is-icon ${isEq?'is-active':''}">${icon(isEq?'check':'minus','w-3.5 h-3.5')}</button>`;
+  const editBtn=eqCardEditBtn('armor',ar.id,false);
   if(col){
-    return `<article data-eqitem="armor:${ar.id}" class="subcard px-2 py-1.5 flex items-center justify-between gap-1.5 min-w-0 ${isSh?'border-cyan-400/40':'border-emerald-500/30'} ${isEq?'':'opacity-65'}" ${winStyle}>
+    return `<article data-eqitem="armor:${ar.id}" class="st-eq-card !flex-row items-center justify-between !py-1.5 !px-2.5 gap-1.5 ${isEq?'':'is-off'}" ${winStyle}>
       <div class="flex items-center gap-1.5 min-w-0 flex-1">
         ${colBtn}
         ${renderItemBadgeHtml(ar,{compact:true})}
-        <span class="text-sm shrink-0">🛡️</span>
-        <h4 class="text-xs sm:text-sm font-black leading-tight truncate min-w-0 flex-1" ${colStyle} data-tip="${esc(name)}">${esc(name)}</h4>
+        <span class="shrink-0 inline-flex" style="color:${isSh?'var(--st-info)':'var(--st-ok)'}">${icon('shield','w-3.5 h-3.5')}</span>
+        <h4 class="text-xs sm:text-sm font-bold leading-tight truncate min-w-0 flex-1" ${colStyle} data-tip="${esc(name)}">${esc(name)}</h4>
       </div>
       <div class="flex items-center gap-1 shrink-0 tabular">
-        <span class="px-1.5 py-0.2 rounded border border-emerald-400/45 bg-emerald-500/15 text-emerald-300 text-[10px] font-black" data-tip="${esc(isSh?'gRP beim Blocken':(zonesList.length?`gRP an: ${zonesList.join(', ')}`:'gRP (keine Trefferzone markiert)'))}">${esc(grpDispTxt)}</span>
-        ${hasMrsVal?`<span class="px-1.5 py-0.2 rounded border border-indigo-400/45 bg-indigo-500/15 text-indigo-300 text-[10px] font-black" data-tip="mRP (Geist/Seele • immer global ohne Trefferzonen)">🧠 ${esc(fmtArmorPillStat(evMrs,'mRP '))}</span>`:''}
-        ${isSh&&sm?`<button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="Blocken mit ${esc(name)} (${sm.pool})" class="btn py-0.5 px-1.5 text-[11px] font-black border-cyan-400/60 bg-cyan-500/20 text-cyan-200 shrink-0">🧱 ${sm.pool}</button>`:''}
+        <span class="st-eq-badge is-ok" data-tip="${esc(isSh?'gRP beim Blocken':(zonesList.length?`gRP an: ${zonesList.join(', ')}`:'gRP (keine Trefferzone markiert)'))}">${esc(grpDispTxt)}</span>
+        ${hasMrsVal?`<span class="st-eq-badge is-mlp" data-tip="mRP (Geist/Seele · immer global ohne Trefferzonen)">${esc(fmtArmorPillStat(evMrs,'mRP '))}</span>`:''}
+        ${isSh&&sm?`<button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="Blocken mit ${esc(name)} (${sm.pool})" class="btn h-[26px] py-0 px-2 text-[11px] font-bold shrink-0" style="border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)">${icon('shield','w-3 h-3')}<span>${sm.pool}</span></button>`:''}
         ${eqBtn}
+        ${editBtn}
       </div>
     </article>`;
   }
-  const shHandTxt=isSh?(ar.hand==='main'?'🖐️ Haupt':ar.hand==='off'?'🤚 Neben':ar.hand==='both'?'👐 2H':ar.hand==='none'?'🚫 Keine Hand':''):'';
+  const shHandTxt=isSh?(ar.hand==='main'?'Haupt':ar.hand==='off'?'Neben':ar.hand==='both'?'2H':ar.hand==='none'?'0H':''):'';
   const thumbHtml=ar.img
-    ?`<button type="button" data-action="pick-item-img" data-kind="armor" data-id="${ar.id}" data-tip="Bild ansehen / ändern" class="w-10 h-10 rounded-lg overflow-hidden border bdr-line bg-black/25 shrink-0 p-0 cursor-pointer"><img src="${ar.img}" alt="${esc(name)}" class="w-full h-full object-cover"/></button>`
-    :`<div class="w-9 h-9 rounded-lg border bdr-line bg-black/25 flex items-center justify-center text-base shrink-0">🛡️</div>`;
+    ?`<button type="button" data-action="pick-item-img" data-kind="armor" data-id="${ar.id}" data-tip="Bild ansehen / ändern" class="st-eq-thumb cursor-pointer"><img src="${ar.img}" alt="${esc(name)}" class="w-full h-full object-cover"/></button>`
+    :`<div class="st-eq-thumb" style="color:${isSh?'var(--st-info)':'var(--st-ok)'}">${icon('shield','w-4 h-4')}</div>`;
   const protParts=[];
   if(evCut.val||evCut.isFormula) protParts.push(`S ${fmtArmorPillStat(evCut)}`);
   if(evPrc.val||evPrc.isFormula) protParts.push(`D ${fmtArmorPillStat(evPrc)}`);
   if(evImp.val||evImp.isFormula) protParts.push(`E ${fmtArmorPillStat(evImp)}`);
   const customProt=fmtEvalCustomValSummarySuffix(ar.customProt,M,S);
 
-  return `<article data-eqitem="armor:${ar.id}" class="subcard p-2.5 flex flex-col justify-between gap-2 min-w-0 ${isSh?'border-cyan-400/40':'border-emerald-500/30'} ${isEq?'':'opacity-65'}" ${winStyle}>
+  return `<article data-eqitem="armor:${ar.id}" class="st-eq-card justify-between ${isEq?'':'is-off'}" ${winStyle}>
     <div class="flex items-start gap-2 min-w-0">
       ${colBtn}
       ${thumbHtml}
       <div class="min-w-0 flex-1">
-        <div class="flex items-start justify-between gap-1">
-          <div class="flex items-center gap-1.5 min-w-0 flex-1">${renderItemBadgeHtml(ar,{compact:true})}<h4 class="text-sm font-black leading-tight truncate" ${colStyle}>${esc(name)}</h4></div>
-          ${eqBtn}
+        <div class="flex items-center justify-between gap-1">
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">${renderItemBadgeHtml(ar,{compact:true})}<h4 class="text-sm font-bold leading-tight truncate" ${colStyle}>${esc(name)}</h4></div>
+          <div class="flex items-center gap-1 shrink-0">${eqBtn}${editBtn}</div>
         </div>
         <div class="flex flex-wrap items-center gap-1 mt-1 tabular">
-          <span class="px-1.5 py-0.2 rounded border border-emerald-400/45 bg-emerald-500/15 text-emerald-300 text-[10px] font-black" data-tip="${esc(isSh?'gRP beim Blocken':(zonesList.length?`gRP an: ${zonesList.join(', ')}`:'gRP (keine Trefferzone markiert)'))}">🛡️ ${esc(grpDispTxt)}</span>
-          ${hasMrsVal?`<span class="px-1.5 py-0.2 rounded border border-indigo-400/45 bg-indigo-500/15 text-indigo-300 text-[10px] font-black" data-tip="mRP gilt immer global für Geist/Seele (nie für Trefferzonen)">🧠 ${esc(fmtArmorPillStat(evMrs,'mRP '))} (Geist)</span>`:''}
-          ${isSh&&sm?`<span class="px-1.5 py-0.2 rounded border border-cyan-400/45 bg-cyan-500/15 text-cyan-200 text-[10px] font-black">🧱 ${esc(formatBlockModShort(sm.blockMod))}</span>`:''}
-          ${shHandTxt?`<span class="px-1.5 py-0.2 rounded border bdr-line bg-black/25 text-[10px] font-bold">${shHandTxt}</span>`:''}
+          <span class="st-eq-badge is-ok" data-tip="${esc(isSh?'gRP beim Blocken':(zonesList.length?`gRP an: ${zonesList.join(', ')}`:'gRP (keine Trefferzone markiert)'))}">${icon('shield','w-3 h-3')}<span>${esc(grpDispTxt)}</span></span>
+          ${hasMrsVal?`<span class="st-eq-badge is-mlp" data-tip="mRP gilt immer global für Geist/Seele (nie für Trefferzonen)">${icon('brain','w-3 h-3')}<span>${esc(fmtArmorPillStat(evMrs,'mRP '))}</span></span>`:''}
+          ${isSh&&sm?`<span class="st-eq-badge is-info">Block ${esc(formatBlockModShort(sm.blockMod))}</span>`:''}
+          ${shHandTxt?`<span class="st-eq-badge">${shHandTxt}</span>`:''}
         </div>
       </div>
     </div>
     <div class="space-y-1 text-[11px] tabular">
-      ${protParts.length||customProt?`<div class="px-2 py-1 rounded-lg bg-black/25 border bdr-line font-bold">${esc(protParts.join(' • '))}${customProt}</div>`:''}
+      ${protParts.length||customProt?`<div class="st-eq-stat-strip font-semibold">${esc(protParts.join(' · '))}${customProt}</div>`:''}
       ${isSh
-        ?`<div class="text-[10px] text-cyan-200 font-bold">🎯 Blockzone: ${esc(getEffectiveBlockZoneLabel(ar))}</div>`
+        ?`<div class="text-[10px] font-bold inline-flex items-center gap-1" style="color:var(--st-info)">${icon('target','w-3 h-3')}<span>Blockzone: ${esc(getEffectiveBlockZoneLabel(ar))}</span></div>`
         :(zonesList.length
-          ?`<div class="text-[10px] t-mut break-words">${hasGrpVal?'🛡️ gRP-Zonen':'Zonen'}: <strong class="text-emerald-300">${esc(zonesList.join(', '))}</strong></div>`
-          :(missingZonesWarn?`<div class="text-[10px] text-amber-300 font-bold">⚠️ gRP aktiv, aber keine Trefferzone markiert</div>`:''))}
-      ${(ar.tags||[]).length?`<div class="flex flex-wrap gap-1">${ar.tags.map(tg=>`<span data-tip="${esc(getTagDesc(S.armorTagList,tg.name,tg.x))}" class="tag text-[10px] py-0 px-1.5 cursor-help">${esc(fmtTagLabel(tg.name,tg.x))}</span>`).join('')}</div>`:''}
+          ?`<div class="text-[10px] t-mut break-words">Zonen: <strong style="color:var(--st-ok)">${esc(zonesList.join(', '))}</strong></div>`
+          :(missingZonesWarn?`<div class="text-[10px] font-bold inline-flex items-center gap-1" style="color:var(--st-warn)">${icon('alertTriangle','w-3 h-3')}<span>gRP aktiv, aber keine Trefferzone markiert</span></div>`:''))}
+      ${(ar.tags||[]).length?`<div class="flex flex-wrap gap-1">${ar.tags.map(tg=>`<span data-tip="${esc(getTagDesc(S.armorTagList,tg.name,tg.x))}" class="st-eq-badge cursor-help">${esc(fmtTagLabel(tg.name,tg.x))}</span>`).join('')}</div>`:''}
     </div>
     ${isSh&&sm?`<div class="grid grid-cols-2 gap-1.5">
-      <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="Blocken mit ${esc(name)} (${sm.pool})" class="btn py-1 px-2 text-xs font-black border-cyan-400/60 bg-cyan-500/20 text-cyan-200 tabular">🧱 Block ${sm.pool}</button>
-      <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Trefferwurf" data-tip="Schildangriff mit ${esc(name)} (${sm.pool})" class="btn btn-pri py-1 px-2 text-xs font-black tabular">⚔️ Stoß ${sm.pool}</button>
+      <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Blocken" data-tip="Blocken mit ${esc(name)} (${sm.pool})" class="btn py-1 px-2 text-xs font-bold tabular" style="border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)">${icon('shield','w-3.5 h-3.5')}<span>Block ${sm.pool}</span></button>
+      <button type="button" data-action="roll-shield" data-id="${ar.id}" data-wcat="Trefferwurf" data-tip="Schildangriff mit ${esc(name)} (${sm.pool})" class="btn btn-pri py-1 px-2 text-xs font-bold tabular">${icon('sword','w-3.5 h-3.5')}<span>Stoß ${sm.pool}</span></button>
     </div>`:''}
   </article>`;
 }
@@ -2345,13 +2389,13 @@ function renderInvItemActionBits(it){
   const lnkBadgeHtml=lnk?(()=>{
     const isLnkShield=lnk.kind==='armor'&&isArmorShield(lnkSrc);
     const cfg=lnk.kind==='weapon'
-      ?{ico:lnkSrc?.wType==='ranged'?'🏹':'⚔️',lbl:'Waffe',cls:'border-sky-400/50 bg-sky-500/15 text-sky-300'}
+      ?{svg:lnkSrc?.wType==='ranged'?'crosshair':'sword',lbl:'Waffe',tone:'is-info'}
       :isLnkShield
-        ?{ico:'🛡️',lbl:'Schild',cls:'border-cyan-400/55 bg-cyan-500/15 text-cyan-300'}
+        ?{svg:'shield',lbl:'Schild',tone:'is-info'}
         :lnk.kind==='armor'
-          ?{ico:'🛡️',lbl:'Rüstung',cls:'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'}
-          :{ico:'🎯',lbl:'Munition',cls:'border-amber-400/50 bg-amber-500/15 text-amber-300'};
-    return `<button type="button" data-action="jump-eq-item" data-kind="${esc(lnk.kind)}" data-id="${esc(lnk.id)}" data-tip="Verknüpft mit ${cfg.lbl} – klicken zum Springen" class="px-1.5 py-0.5 rounded-md border text-[10px] font-black shrink-0 inline-flex items-center gap-0.5 cursor-pointer ${cfg.cls}">${cfg.ico}↗</button>`;
+          ?{svg:'shield',lbl:'Rüstung',tone:'is-ok'}
+          :{svg:'target',lbl:'Munition',tone:'is-warn'};
+    return `<button type="button" data-action="jump-eq-item" data-kind="${esc(lnk.kind)}" data-id="${esc(lnk.id)}" data-tip="Verknüpft mit ${cfg.lbl} – klicken zum Springen" class="st-eq-badge ${cfg.tone} cursor-pointer shrink-0 hover:brightness-110">${icon(cfg.svg,'w-3 h-3')}${icon('arrowUpRight','w-2.5 h-2.5 opacity-75')}</button>`;
   })():'';
   const invEqOn=Boolean(!lnk&&it.equipped===true);
   const isCons=!lnk&&Boolean(it.consumable);
@@ -2361,8 +2405,8 @@ function renderInvItemActionBits(it){
   const consMax=Math.max(1,toInt(it.maxCharges,Math.max(1,consCharges)));
   const consUnlimited=Boolean(it.unlimitedCharges);
   const canUseCons=isCons&&(consEffs.length>0||consSts.length>0)&&(consUnlimited||consCharges>0);
-  const useBtnHtml=isCons?`<button type="button" data-action="use-inv-item" data-id="${esc(it.id)}" ${canUseCons?'':'disabled'} data-tip="Verbrauchsgut verwenden" class="btn py-0.5 px-2 text-[11px] font-black shrink-0 whitespace-nowrap tabular ${canUseCons?'btn-ok':'opacity-50'}">🧪 ${consUnlimited?'∞':`${consCharges}/${consMax}`}</button>`:'';
-  const invEqBtnHtml=!lnk?`<button type="button" data-action="toggle-inv-eq" data-id="${it.id}" data-tip="${invEqOn?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="btn py-0.5 px-1.5 text-[10px] font-extrabold shrink-0 ${invEqOn?'btn-ok':'opacity-60'}">${invEqOn?'✓':'○'}</button>`:'';
+  const useBtnHtml=isCons?`<button type="button" data-action="use-inv-item" data-id="${esc(it.id)}" ${canUseCons?'':'disabled'} data-tip="Verbrauchsgut verwenden" class="st-wg-btn px-2 whitespace-nowrap tabular ${canUseCons?'is-active':'opacity-50'}">${icon('flask','w-3 h-3')}<span>${consUnlimited?'∞':`${consCharges}/${consMax}`}</span></button>`:'';
+  const invEqBtnHtml=!lnk?`<button type="button" data-action="toggle-inv-eq" data-id="${it.id}" aria-label="${invEqOn?'Ablegen':'Anlegen'}" data-tip="${invEqOn?'Angelegt – klicken zum Ablegen':'Abgelegt – klicken zum Anlegen'}" class="st-wg-btn is-icon ${invEqOn?'is-active':''}">${icon(invEqOn?'check':'minus','w-3 h-3')}</button>`:'';
   return {lnk,lnkSrc,lnkBadgeHtml,useBtnHtml,invEqBtnHtml,isCons};
 }
 
@@ -2502,6 +2546,251 @@ export function renderInvSection(sec,sIdx,sibLen=1,depth=0,compact=false){
   </section>`;
 }
 
+function isInvItemLinkedEquipped(it){
+  const lnk=it?.linkedEq&&typeof it.linkedEq==='object'?it.linkedEq:null;
+  if(!lnk) return Boolean(it?.equipped);
+  if(lnk.kind==='ammo') return false;
+  const src=findEqItem(lnk.kind,lnk.id);
+  return Boolean(src&&src.equipped!==false);
+}
+
+function resolveActiveInvBagFilter(invSecs){
+  const raw=String(UI.invBagFilter||'all');
+  if(raw==='all'||raw==='__none__') return raw;
+  return invSecs.some(s=>s.id===raw)?raw:'all';
+}
+
+function renderInvExplorerBagsHtml(invSecs, allItems){
+  const activeBag=resolveActiveInvBagFilter(invSecs);
+  const ordered=getOrderedInvSecsForPicker();
+  const ungroupedCnt=allItems.filter(it=>!it.sectionId||!invSecs.some(s=>s.id===it.sectionId)).length;
+  if(!ordered.length&&!ungroupedCnt) return '';
+  return `<div class="st-inv-bags" role="tablist" aria-label="Inventar-Beutel">
+    <div class="st-inv-bag-wrap">
+      <button type="button" role="tab" aria-selected="${activeBag==='all'}" data-action="inv-set-bag" data-bag="all" class="st-inv-bag ${activeBag==='all'?'is-active':''}">
+        ${icon('package','w-3.5 h-3.5')}
+        <span>Alle</span>
+        <span class="st-inv-bag-cnt">${allItems.length}</span>
+      </button>
+    </div>
+    ${ordered.map(({sec,depth})=>{
+      const cnt=filterInventoryItems(allItems,invSecs,{bagFilter:sec.id,isLinkedEquippedFn:isInvItemLinkedEquipped}).length;
+      const isAct=activeBag===sec.id;
+      const dotCol=isHex(sec.badgeColor)?sec.badgeColor:(isHex(sec.color)?sec.color:'');
+      return `<div class="st-inv-bag-wrap" data-inv-sec="${esc(sec.id)}">
+        <button type="button" role="tab" aria-selected="${isAct}" data-action="inv-set-bag" data-bag="${esc(sec.id)}" class="st-inv-bag ${isAct?'is-active':''}" title="${esc(sec.name||'Beutel')}">
+          ${depth>0?`<span class="opacity-60 text-[10px]" aria-hidden="true">↳</span>`:''}
+          ${dotCol?`<span class="st-inv-bag-dot" style="background:${esc(dotCol)}"></span>`:''}
+          <span data-inv-sec-lbl="${esc(sec.id)}">${esc(sec.name||'Beutel')}</span>
+          <span class="st-inv-bag-cnt">${cnt}</span>
+        </button>
+        ${isAct?`<button type="button" data-action="open-invsec-menu" data-id="${esc(sec.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Beutel-Aktionen" data-tip="Beutel-Aktionen" class="st-inv-bag-menu">${icon('moreVertical','w-3.5 h-3.5')}</button>`:''}
+      </div>`;
+    }).join('')}
+    ${(ungroupedCnt>0||activeBag==='__none__')?`<div class="st-inv-bag-wrap" data-inv-sec="">
+      <button type="button" role="tab" aria-selected="${activeBag==='__none__'}" data-action="inv-set-bag" data-bag="__none__" class="st-inv-bag ${activeBag==='__none__'?'is-active':''}">
+        <span>Ohne Beutel</span>
+        <span class="st-inv-bag-cnt">${ungroupedCnt}</span>
+      </button>
+    </div>`:''}
+  </div>`;
+}
+
+function renderInvBagManagerNodeHtml(sec, invSecs, allItems, depth=0){
+  const childSecs=invSecs.filter(s=>(s.parentSectionId||'')===sec.id);
+  const directCnt=allItems.filter(it=>it.sectionId===sec.id).length;
+  const colStyle=sec.color?`style="color:${esc(sec.color)}"`:'';
+  const dotCol=isHex(sec.badgeColor)?sec.badgeColor:(isHex(sec.color)?sec.color:'');
+  return `<div data-inv-sec="${esc(sec.id)}" class="space-y-1 min-w-0">
+    <div class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border bdr-line" style="background:var(--surf2)">
+      <span draggable="true" data-drag-invsec="${esc(sec.id)}" data-tip="Ziehen zum Sortieren oder in einen anderen Beutel legen" class="st-inv-drag">${icon('grip','w-3.5 h-3.5')}</span>
+      ${depth>0?`<span class="text-[11px] font-bold text-acc shrink-0" aria-hidden="true">↳</span>`:''}
+      ${dotCol?`<span class="st-inv-bag-dot" style="background:${esc(dotCol)}"></span>`:''}
+      <input data-invsecf="${esc(sec.id)}:name" type="text" value="${esc(sec.name)}" ${colStyle} placeholder="Beutelname..." class="inp-line flex-1 min-w-0 text-xs font-bold"/>
+      <span class="st-eq-badge shrink-0">${directCnt}</span>
+      <button type="button" data-action="add-inv-section" data-parent="${esc(sec.id)}" aria-label="Unterbeutel anlegen" data-tip="Unterbeutel in „${esc(sec.name||'Beutel')}“ anlegen" class="st-wg-btn px-2 text-[10px]">${icon('folderPlus','w-3 h-3')}<span class="hidden sm:inline">Unterbeutel</span></button>
+      <button type="button" data-action="open-invsec-menu" data-id="${esc(sec.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Beutel-Aktionen" data-tip="Beutel-Aktionen" class="st-wg-btn is-icon">${icon('moreVertical','w-3.5 h-3.5')}</button>
+    </div>
+    ${childSecs.length?`<div class="pl-3 sm:pl-4 border-l bdr-line space-y-1">${childSecs.map(cs=>renderInvSecSlot(sec.id,cs.id)+renderInvBagManagerNodeHtml(cs,invSecs,allItems,depth+1)).join('')}${renderInvSecSlot(sec.id,'')}</div>`:''}
+  </div>`;
+}
+
+function renderInvBagManagerHtml(invSecs, allItems){
+  const rootSecs=invSecs.filter(s=>!s.parentSectionId||!invSecs.some(p=>p.id===s.parentSectionId));
+  return `<div class="p-2.5 rounded-xl border bdr-line space-y-2 min-w-0" style="background:var(--st-subtle)">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <span class="inline-flex items-center gap-1.5 text-xs font-bold t-mut">${icon('folder','w-3.5 h-3.5')}<span>Beutel-Verwaltung &amp; Sortierung</span></span>
+      <button type="button" data-action="add-inv-section" class="btn bg-acc-soft bdr-acc text-acc py-1 px-2 text-[11px] font-bold">${icon('folderPlus','w-3.5 h-3.5')}<span>+ Beutel</span></button>
+    </div>
+    ${rootSecs.length
+      ?`<div class="pw-sec-list space-y-1">${rootSecs.map(sec=>renderInvSecSlot('',sec.id)+renderInvBagManagerNodeHtml(sec,invSecs,allItems,0)).join('')}${renderInvSecSlot('','')}</div>`
+      :`<div class="py-2 text-center text-xs t-mut">Noch keine Beutel angelegt. Nutze „+ Beutel“, um das Inventar zu gliedern.</div>`}
+  </div>`;
+}
+
+function renderInvExplorerToolbarHtml(invSecs, allItems, filteredCnt, compact){
+  const curFilter=String(UI.invTypeFilter||'all');
+  const q=String(UI.invSearch||'');
+  const filters=[
+    {k:'all',l:'Alle',ico:''},
+    {k:'consumable',l:'Verbrauchbar',ico:'flask'},
+    {k:'equipped',l:'Angelegt',ico:'check'},
+    {k:'linked',l:'Verknüpft',ico:'link'},
+    {k:'mods',l:'Effekte',ico:'sparkles'}
+  ];
+  return `<div class="st-inv-toolbar">
+    <div class="st-inv-search-wrap">
+      <span class="st-inv-search-ico">${icon('search','w-3.5 h-3.5')}</span>
+      <input type="search" data-inv-search="1" value="${esc(q)}" placeholder="Inventar durchsuchen…" aria-label="Inventar durchsuchen" class="st-inv-search"/>
+      <button type="button" data-action="inv-search-clear" aria-label="Suche leeren" data-tip="Suche leeren" class="st-inv-search-clear ${q.trim()?'':'hidden'}">${icon('close','w-3.5 h-3.5')}</button>
+    </div>
+    <div class="st-inv-filters" role="group" aria-label="Inventar-Filter">
+      ${filters.map(f=>`<button type="button" data-action="inv-set-filter" data-filter="${f.k}" aria-pressed="${curFilter===f.k}" class="st-inv-filter-chip ${curFilter===f.k?'is-active':''}">${f.ico?icon(f.ico,'w-3 h-3'):''}<span>${f.l}</span></button>`).join('')}
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0 ml-auto">
+      <span id="invExplorerMeta" class="text-[11px] t-mut tabular whitespace-nowrap">${filteredCnt===allItems.length?`${allItems.length} ${allItems.length===1?'Eintrag':'Einträge'}`:`${filteredCnt} / ${allItems.length}`}</span>
+      ${!compact?`<button type="button" data-action="toggle-inv-bag-mgr" aria-expanded="${Boolean(UI.invBagMgrOpen)}" data-tip="Beutel anlegen, umbenennen und per Ziehen sortieren" class="st-wg-btn px-2 ${UI.invBagMgrOpen?'is-active':''}">${icon('folder','w-3.5 h-3.5')}<span>Beutel</span></button>`:''}
+    </div>
+  </div>`;
+}
+
+function renderInvExplorerRowHtml(it, invSecs, secById, inspId){
+  const {lnk,lnkSrc,lnkBadgeHtml,useBtnHtml,invEqBtnHtml,isCons}=renderInvItemActionBits(it);
+  const colStyle=it.color?`style="color:${esc(it.color)}"`:'';
+  const dispName=String(it.name||'').trim()||(lnk?(lnk.kind==='weapon'?'Waffe':lnk.kind==='armor'?(isArmorShield(lnkSrc)?'Schild':'Rüstung'):'Munition'):'Gegenstand');
+  const qtyTxt=String(it.qty??'').trim()||'0';
+  const catTxt=String(it.category||'').trim();
+  const noteTxt=String(it.notes||'').trim();
+  const sid=(it.sectionId&&secById.has(it.sectionId))?it.sectionId:'';
+  const secObj=sid?secById.get(sid):null;
+  const activeBag=resolveActiveInvBagFilter(invSecs);
+  const showBagChip=Boolean(secObj&&(activeBag==='all'||activeBag!==sid));
+  const hasMods=Boolean(!lnk&&Array.isArray(it.eqMods)&&it.eqMods.length);
+  const rowParts=[];
+  if(isHex(it.bgColor)) rowParts.push(`background:color-mix(in srgb,${esc(it.bgColor)} 14%,transparent)`);
+  if(isHex(it.badgeColor)) rowParts.push(`box-shadow:inset 3px 0 0 ${esc(it.badgeColor)}`);
+  return `<div data-inv-item="${esc(it.id)}" class="st-inv-row ${inspId===it.id?'is-selected':''}" ${rowParts.length?`style="${rowParts.join(';')}"`:''}>
+    <span draggable="true" data-drag-invitem="${esc(it.id)}" data-tip="Ziehen zum Sortieren oder auf einen Beutel-Tab ziehen" class="st-inv-drag hidden sm:inline-flex">${icon('grip','w-3.5 h-3.5')}</span>
+    <button type="button" data-action="inv-inspect" data-id="${esc(it.id)}" aria-expanded="${inspId===it.id}" class="st-inv-row-main">
+      ${renderItemBadgeHtml(it,{compact:true})}
+      ${it.img?`<img src="${it.img}" alt="" class="w-6 h-6 rounded object-cover border bdr-line shrink-0"/>`:''}
+      <span data-inv-name-lbl="${esc(it.id)}" class="st-inv-row-name" ${colStyle}>${esc(dispName)}</span>
+      <span class="st-inv-row-meta hidden sm:flex">
+        ${showBagChip?`<span class="st-eq-badge shrink-0" data-inv-sec-lbl="${esc(secObj.id)}">${esc(secObj.name||'Beutel')}</span>`:''}
+        ${catTxt&&catTxt!=='Inventar'&&!lnk?`<span class="truncate max-w-[110px]">${esc(catTxt)}</span>`:''}
+        ${isCons?`<span class="t-mut inline-flex" title="Verbrauchbar">${icon('flask','w-3 h-3')}</span>`:''}
+        ${hasMods?`<span class="inline-flex" style="color:var(--st-info)" title="Modifikatoren aktiv">${icon('sparkles','w-3 h-3')}</span>`:''}
+        ${noteTxt&&!showBagChip?`<span class="truncate max-w-[140px] opacity-80">${esc(noteTxt)}</span>`:''}
+      </span>
+    </button>
+    <div class="st-inv-row-acts">
+      ${useBtnHtml}
+      ${lnkBadgeHtml}
+      ${invEqBtnHtml}
+      <div class="st-qty-stepper" data-tip="Menge anpassen${lnk?.kind==='ammo'?' (synchron mit Munition)':''}">
+        <button type="button" data-action="inv-qty-step" data-id="${esc(it.id)}" data-d="-1" aria-label="Menge minus 1" class="st-qty-btn">−</button>
+        <span data-inv-qty-val="${esc(it.id)}" class="st-qty-val">${esc(qtyTxt)}</span>
+        <button type="button" data-action="inv-qty-step" data-id="${esc(it.id)}" data-d="1" aria-label="Menge plus 1" class="st-qty-btn">+</button>
+      </div>
+      ${renderEqItemMenuBtn('inv',it.id)}
+    </div>
+  </div>`;
+}
+
+function renderInvExplorerListInnerHtml(filteredItems, invSecs){
+  const list=Array.isArray(filteredItems)?filteredItems:[];
+  const allCnt=Array.isArray(S.inventory)?S.inventory.length:0;
+  if(!list.length){
+    const hasFilter=Boolean(String(UI.invSearch||'').trim()||(UI.invTypeFilter&&UI.invTypeFilter!=='all')||resolveActiveInvBagFilter(invSecs)!=='all');
+    return `<div class="py-7 px-4 text-center space-y-2">
+      <div class="inline-flex items-center justify-center w-9 h-9 rounded-xl border bdr-line t-mut" style="background:var(--st-subtle)">${icon('package','w-4 h-4')}</div>
+      <div class="text-xs t-mut">${allCnt&&hasFilter?'Keine Gegenstände passen zum aktuellen Filter.':'Noch keine Gegenstände im Inventar.'}</div>
+      ${allCnt&&hasFilter
+        ?`<button type="button" data-action="inv-reset-filters" class="btn py-1 px-2.5 text-xs font-semibold">${icon('rotateCcw','w-3.5 h-3.5')}<span>Filter zurücksetzen</span></button>`
+        :`<button type="button" data-action="add-inv" class="btn btn-pri py-1 px-2.5 text-xs font-semibold">${icon('plus','w-3.5 h-3.5')}<span>Gegenstand hinzufügen</span></button>`}
+    </div>`;
+  }
+  const secById=new Map();
+  invSecs.forEach(s=>{if(s?.id)secById.set(s.id,s);});
+  const inspId=String(UI.invInspectId||'');
+  return list.map(it=>renderInvExplorerRowHtml(it,invSecs,secById,inspId)).join('');
+}
+
+function renderInvDetailInspectorHtml(it, invSecs){
+  if(!it) return '';
+  const hasInvSec=invSecs.length>0;
+  const curSecId=(it.sectionId&&invSecs.some(s=>s.id===it.sectionId))?it.sectionId:'';
+  const curSecObj=curSecId?invSecs.find(s=>s.id===curSecId):null;
+  const colStyle=it.color?`style="color:${esc(it.color)}"`:'';
+  const lnk=it.linkedEq&&typeof it.linkedEq==='object'?it.linkedEq:null;
+  const lnkSrc=lnk?findEqItem(lnk.kind,lnk.id):null;
+  const invEqOn=Boolean(!lnk&&it.equipped===true);
+  const namePh=lnk?(lnk.kind==='weapon'?'Waffenname...':lnk.kind==='armor'?(isArmorShield(lnkSrc)?'Schildname...':'Rüstungsname...'):'Munitionsname...'):'Gegenstandsname...';
+  const lnkLabel=lnk?(lnk.kind==='weapon'?'Waffe':lnk.kind==='armor'?(isArmorShield(lnkSrc)?'Schild':'Rüstung'):'Munition'):'';
+  return `<aside class="st-inv-inspector" aria-label="Gegenstands-Details">
+    <div class="st-inv-insp-hdr">
+      <button type="button" data-action="pick-item-img" data-kind="inv" data-id="${esc(it.id)}" data-tip="Bild ansehen / ändern" class="st-eq-thumb cursor-pointer">
+        ${it.img?`<img src="${it.img}" alt="" class="w-full h-full object-cover"/>`:icon('package','w-4 h-4')}
+      </button>
+      <input data-inv="${esc(it.id)}:name" type="text" value="${esc(it.name)}" ${colStyle} placeholder="${namePh}" class="inp-line flex-1 min-w-0 text-sm font-bold"/>
+      ${renderEqItemMenuBtn('inv',it.id)}
+      <button type="button" data-action="inv-inspect-close" aria-label="Details schließen" data-tip="Details schließen (Esc)" class="st-wg-btn is-icon">${icon('close','w-3.5 h-3.5')}</button>
+    </div>
+    <div class="st-inv-insp-grid">
+      <div class="min-w-0">
+        <label class="st-inv-insp-lbl">Menge${lnk?.kind==='ammo'?' (synchron)':''}</label>
+        <div class="st-qty-stepper w-full">
+          <button type="button" data-action="inv-qty-step" data-id="${esc(it.id)}" data-d="-1" aria-label="Menge minus 1" class="st-qty-btn">−</button>
+          <input data-inv="${esc(it.id)}:qty" type="text" value="${esc(it.qty)}" placeholder="1" class="inp flex-1 min-w-0 text-center font-bold py-1 px-1 text-xs !border-0 !bg-transparent"/>
+          <button type="button" data-action="inv-qty-step" data-id="${esc(it.id)}" data-d="1" aria-label="Menge plus 1" class="st-qty-btn">+</button>
+        </div>
+      </div>
+      <div class="min-w-0">
+        <label class="st-inv-insp-lbl">Kategorie</label>
+        <input data-inv="${esc(it.id)}:category" type="text" value="${esc(it.category)}" placeholder="Inventar" class="inp w-full min-w-0 py-1 px-2 text-xs"/>
+      </div>
+      ${hasInvSec?`<div class="min-w-0">
+        <label class="st-inv-insp-lbl">Beutel</label>
+        <button type="button" data-action="open-inv-sec-picker" data-id="${esc(it.id)}" aria-haspopup="menu" aria-expanded="false" class="inp w-full py-1 px-2 text-xs font-semibold flex items-center justify-between gap-1 text-left cursor-pointer"><span class="truncate"${curSecObj?` data-inv-sec-lbl="${esc(curSecObj.id)}"`:''}>${curSecObj?esc(curSecObj.name||'Beutel'):'Ohne Beutel'}</span>${icon('chevronDown','w-3.5 h-3.5 t-mut shrink-0')}</button>
+      </div>`:''}
+      <div class="min-w-0 ${hasInvSec?'':'col-span-2'}">
+        <label class="st-inv-insp-lbl">${lnk?'Verknüpfung':'Status'}</label>
+        ${lnk
+          ?`<button type="button" data-action="jump-eq-item" data-kind="${esc(lnk.kind)}" data-id="${esc(lnk.id)}" class="btn w-full py-1 px-2 text-xs font-semibold justify-between">${icon('link','w-3.5 h-3.5')}<span>Zu ${esc(lnkLabel)}</span>${icon('arrowUpRight','w-3.5 h-3.5 opacity-75')}</button>`
+          :`<button type="button" data-action="toggle-inv-eq" data-id="${esc(it.id)}" class="btn w-full py-1 px-2 text-xs font-semibold ${invEqOn?'btn-ok':''}">${icon(invEqOn?'check':'minus','w-3.5 h-3.5')}<span>${invEqOn?'Angelegt':'Abgelegt'}</span></button>`}
+      </div>
+    </div>
+    <div class="min-w-0">
+      <label class="st-inv-insp-lbl">Notizen</label>
+      <input data-inv="${esc(it.id)}:notes" type="text" value="${esc(it.notes)}" placeholder="Beschreibung oder Notiz…" class="inp w-full min-w-0 py-1 px-2 text-xs"/>
+    </div>
+    ${!lnk?renderInvConsumableBlock(it):`<div class="text-[11px] t-mut px-2.5 py-2 rounded-lg border bdr-line" style="background:var(--st-subtle)">Verknüpfter Eintrag aus ${esc(lnkLabel)}. Werte werden zentral an der Quelle bearbeitet.</div>`}
+    ${!lnk?renderEqModsBlock('inv',it):''}
+  </aside>`;
+}
+
+export function refreshInventoryExplorerDOM(){
+  const listEl=$('invExplorerList');
+  if(!listEl) return;
+  const invSecs=Array.isArray(S.invSections)?S.invSections:[];
+  const allItems=Array.isArray(S.inventory)?S.inventory:[];
+  const filtered=filterInventoryItems(allItems,invSecs,{
+    bagFilter:resolveActiveInvBagFilter(invSecs),
+    typeFilter:UI.invTypeFilter||'all',
+    query:UI.invSearch||'',
+    isLinkedEquippedFn:isInvItemLinkedEquipped
+  });
+  listEl.innerHTML=renderInvExplorerListInnerHtml(filtered,invSecs);
+  const metaEl=$('invExplorerMeta');
+  if(metaEl){
+    metaEl.textContent=filtered.length===allItems.length
+      ?`${allItems.length} ${allItems.length===1?'Eintrag':'Einträge'}`
+      :`${filtered.length} / ${allItems.length}`;
+  }
+  const clearBtn=document.querySelector('[data-action="inv-search-clear"]');
+  if(clearBtn) clearBtn.classList.toggle('hidden',!String(UI.invSearch||'').trim());
+}
+
 function ammoPanelOn(){
   if(S.ammoPanel===false) return false;
   if(S.ammoPanel===true) return true;
@@ -2515,42 +2804,42 @@ export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH,compa
   const meta=S.equipSecMeta?.[secKey]||{collapsed:false,color:'',bgColor:''};
   const colStyle=meta.color?`style="color:${esc(meta.color)}"`:'', winStyle=cardColorStyle(meta);
   const M=calcActiveMods();
-  const hdrCommon=(titleHtml,rightAddHtml)=>`<div class="flex flex-wrap items-center justify-between gap-2 ${meta.collapsed?'':'border-b bdr-line pb-2'}">
+  const hdrCommon=(titleHtml,rightAddHtml,alwaysShowRight=false)=>`<div class="flex flex-wrap items-center justify-between gap-2 ${meta.collapsed?'':'border-b bdr-line pb-2'}">
     <div class="flex items-center gap-1.5 min-w-0 flex-1">
-      <button type="button" data-action="toggle-eqsec-collapse" data-sec="${secKey}" data-tip="${meta.collapsed?'Kategorie ausklappen':'Kategorie einklappen'}" aria-expanded="${!meta.collapsed}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${meta.collapsed?'▸':'▾'}</button>
+      <button type="button" data-action="toggle-eqsec-collapse" data-sec="${secKey}" aria-label="${meta.collapsed?'Kategorie ausklappen':'Kategorie einklappen'}" data-tip="${meta.collapsed?'Kategorie ausklappen':'Kategorie einklappen'}" aria-expanded="${!meta.collapsed}" class="st-wg-btn is-icon">${icon(meta.collapsed?'chevronRight':'chevronDown','w-3.5 h-3.5')}</button>
       ${renderItemBadgeHtml(meta)}
-      <h3 class="text-sm sm:text-base font-extrabold truncate" ${colStyle}>${titleHtml}</h3>
+      <h3 class="text-sm font-bold truncate inline-flex items-center gap-1.5 min-w-0" ${colStyle}>${titleHtml}</h3>
     </div>
     <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-      ${!compact?rightAddHtml:''}
-      ${!compact?`<button type="button" data-action="open-eq-sec-menu" data-sec="${secKey}" aria-haspopup="menu" aria-expanded="false" aria-label="Kategorie-Aktionen" data-tip="Kategorie-Aktionen (Farben, Tag-Listen)" class="btn w-7 h-7 p-0 text-sm font-black shrink-0">⋮</button>`:''}
+      ${(!compact||alwaysShowRight)?rightAddHtml:''}
+      ${!compact?`<button type="button" data-action="open-eq-sec-menu" data-sec="${secKey}" aria-haspopup="menu" aria-expanded="false" aria-label="Kategorie-Aktionen" data-tip="Kategorie-Aktionen (Farben, Tag-Listen)" class="st-wg-btn is-icon">${icon('moreVertical','w-3.5 h-3.5')}</button>`:''}
       ${renderWidgetCtrlGroup('equipment',wid,{compactLabel:true})}
     </div>
   </div>`;
 
   const handInfo=getHandAllocationInfo(S);
-  const renderHandWarnBanner=(isSmall=false)=>handInfo.hasConflict?`<div class="p-2 rounded-lg border border-amber-400/60 bg-amber-500/12 text-xs space-y-1 min-w-0" role="status">
+  const renderHandWarnBanner=(isSmall=false)=>handInfo.hasConflict?`<div class="p-2 rounded-lg border text-xs space-y-1 min-w-0" style="border-color:var(--st-warn-b);background:var(--st-warn-s)" role="status">
     <div class="flex flex-wrap items-center justify-between gap-1.5">
-      <span class="font-extrabold text-amber-300">✋ ${esc(handInfo.headline)}</span>
-      <span class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-black tabular shrink-0">${handInfo.totalHands} / 2 Hände</span>
+      <span class="font-bold inline-flex items-center gap-1.5" style="color:var(--st-warn)">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(handInfo.headline)}</span></span>
+      <span class="st-eq-badge is-warn shrink-0">${handInfo.totalHands} / 2 Hände</span>
     </div>
-    <div class="text-[11px] font-semibold text-amber-100/90 break-words">${esc(handInfo.itemsSummary)}</div>
+    <div class="text-[11px] font-medium break-words" style="color:var(--txt)">${esc(handInfo.itemsSummary)}</div>
     ${isSmall?'':`<div class="text-[11px] t-mut leading-snug">${esc(handInfo.hint)}</div>`}
   </div>`:'';
 
   if(secKey==='weapons'){
     return `<section data-eqsec="weapons" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
-      ${hdrCommon(`⚔️ Waffen (${S.weapons.length})${handInfo.hasConflict?`<span class="ml-1.5 px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-300 text-[10px] font-black tabular" data-tip="${esc(handInfo.itemsSummary+'\n'+handInfo.hint)}">✋ ${handInfo.totalHands}H</span>`:''}`,renderAddWeaponDropdown('eq-add-weapon:sec','btn py-1 px-2 text-xs',true))}
+      ${hdrCommon(`${icon('sword','w-4 h-4 t-mut shrink-0')}<span class="truncate">Waffen (${S.weapons.length})</span>${handInfo.hasConflict?`<span class="ml-1 st-eq-badge is-warn shrink-0" data-tip="${esc(handInfo.itemsSummary+'\n'+handInfo.hint)}">${handInfo.totalHands}H</span>`:''}`,renderAddWeaponDropdown('eq-add-weapon:sec','btn py-1 px-2 text-xs',true))}
       ${meta.collapsed?'':(compact
-        ?`${renderHandWarnBanner(true)}${!S.weapons.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Waffen eingetragen.</div>`:`<div class="wg-compact-wp-grid">${S.weapons.map(w=>renderWeaponCompactTile(w,M)).join('')}</div>`}`
+        ?`${renderHandWarnBanner(true)}${!S.weapons.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Waffen eingetragen.</div>`:`<div class="wg-compact-wp-grid">${S.weapons.map((w,i)=>isEqCardEditing('weapon',w.id,true)?`<div style="grid-column:1 / -1">${renderWeaponCard(w,i,S.weapons.length,{localEdit:true})}</div>`:renderWeaponCompactTile(w,M)).join('')}</div>`}`
         :`${renderHandWarnBanner(false)}${!S.weapons.length?`<div class="py-4 text-center text-xs t-mut">Noch keine Waffen eingetragen.</div>`:`<div class="space-y-2.5">${S.weapons.map((w,i)=>renderWeaponCard(w,i,S.weapons.length)).join('')}</div>`}`)}
     </section>`;
   }
   if(secKey==='ammos'){
     return `<section data-eqsec="ammos" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
-      ${hdrCommon(`<span class="${meta.color?'':'text-amber-400'}">🎯 Munition (${S.ammos.length})</span>`,`<button type="button" data-action="add-ammo" class="btn border-amber-400/60 text-amber-400 py-1 px-2 text-xs">+ Munition</button>`)}
+      ${hdrCommon(`${icon('crosshair','w-4 h-4 shrink-0')}<span>Munition (${S.ammos.length})</span>`,`<button type="button" data-action="add-ammo" class="btn py-1 px-2 text-xs" style="border-color:var(--st-warn-b);color:var(--st-warn)">+ Munition</button>`)}
       ${meta.collapsed?'':(compact
-        ?(!S.ammos.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Munition eingetragen.</div>`:`<div class="wg-compact-wp-grid">${S.ammos.map(am=>renderAmmoCompactTile(am)).join('')}</div>`)
+        ?(!S.ammos.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Munition eingetragen.</div>`:`<div class="wg-compact-wp-grid">${S.ammos.map((am,i)=>isEqCardEditing('ammo',am.id,true)?`<div style="grid-column:1 / -1">${renderAmmoCard(am,i,S.ammos.length,{localEdit:true})}</div>`:renderAmmoCompactTile(am)).join('')}</div>`)
         :(!S.ammos.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Munition. „+ Munition“ legt einen Eintrag an.</div>`:`<div class="space-y-2.5">${S.ammos.map((am,i)=>renderAmmoCard(am,i,S.ammos.length)).join('')}</div>`))}
     </section>`;
   }
@@ -2558,55 +2847,68 @@ export function renderEquipCategorySec(secKey,secIdx,totalSecs,hzNames,eqH,compa
     const mRs=getMentalArmorSummary(M,S);
     const grpOv=getSheetArmorGrpOverview(M,S);
     const shieldCnt=(S.armors||[]).filter(a=>isArmorShield(a)).length;
-    const shieldPill=shieldCnt?`<span class="ml-1.5 px-2 py-0.5 rounded-md border border-cyan-400/50 bg-cyan-500/15 text-cyan-300 text-[11px] font-black tabular">${shieldCnt} ${shieldCnt===1?'Schild':'Schilde'}</span>`:'';
-    const mRsBadge=mRs.total?`<span id="eqMentalArmorPill" data-tip="${esc(mRs.tip)}" class="ml-1.5 px-2 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-300 text-[11px] font-black cursor-help tabular">🧠 mRP ${mRs.total} (Geist)</span>`:`<span id="eqMentalArmorPill" class="hidden"></span>`;
-    const grpSummaryHtml=(grpOv.hasAnyActiveGrp||mRs.total)?`<div class="subcard p-2 sm:p-2.5 flex flex-wrap items-center gap-1.5 text-[11px] tabular border-emerald-500/25">
-      <span class="text-[10px] font-extrabold text-emerald-400 uppercase tracking-wider mr-0.5">🛡️ gRP je Zone:</span>
+    const shieldPill=shieldCnt?`<span class="ml-1 st-eq-badge is-info shrink-0">${shieldCnt} ${shieldCnt===1?'Schild':'Schilde'}</span>`:'';
+    const mRsBadge=mRs.total?`<span id="eqMentalArmorPill" data-tip="${esc(mRs.tip)}" class="ml-1.5 st-eq-badge is-mlp cursor-help">${icon('brain','w-3 h-3')}<span>mRP ${mRs.total}</span></span>`:`<span id="eqMentalArmorPill" class="hidden"></span>`;
+    const grpSummaryHtml=(grpOv.hasAnyActiveGrp||mRs.total)?`<div class="st-eq-stat-strip" style="justify-content:flex-start;border-color:var(--st-ok-b)">
+      <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider mr-0.5" style="color:var(--st-ok)">${icon('shield','w-3 h-3')}<span>gRP je Zone:</span></span>
       ${grpOv.zones.map(z=>{
         const tot=z.info.total, hasSub=z.info.subOnlyEntries.length>0;
-        const cls=tot>0?'border-emerald-500/45 bg-emerald-500/15 text-emerald-200 font-black':tot<0?'border-rose-500/45 bg-rose-500/15 text-rose-200 font-black':hasSub?'border-cyan-400/45 bg-cyan-500/12 text-cyan-200 font-bold':'bdr-line bg-black/20 t-mut';
+        const tone=tot>0?'is-ok':tot<0?'is-danger':hasSub?'is-info':'';
         const tipTxt=hasSub&&!tot?z.info.subOnlyTip:(hasSub?`${z.info.tip}\n\n${z.info.subOnlyTip}`:z.info.tip);
-        return `<span data-tip="${esc(tipTxt)}" class="px-1.5 py-0.5 rounded-md border cursor-help ${cls}">${esc(z.zone)}: ${tot}${hasSub?' +Detail':''}</span>`;
+        return `<span data-tip="${esc(tipTxt)}" class="st-eq-badge ${tone} cursor-help">${esc(z.zone)}: ${tot}${hasSub?' +Detail':''}</span>`;
       }).join('')}
       ${grpOv.extraZones.map(ez=>{
         const ezTip=`Weitere markierte Zone „${ez.zone}“: ${ez.total} gRP\n`+ez.pieces.map(p=>`• Rüstung: ${p.name} (${fmtSign(p.val)} gRP)`).join('\n');
-        return `<span data-tip="${esc(ezTip)}" class="px-1.5 py-0.5 rounded-md border border-emerald-500/45 bg-emerald-500/12 text-emerald-200 font-black cursor-help">${esc(ez.zone)}: ${ez.total}</span>`;
+        return `<span data-tip="${esc(ezTip)}" class="st-eq-badge is-ok cursor-help">${esc(ez.zone)}: ${ez.total}</span>`;
       }).join('')}
-      ${grpOv.unassignedArmors.map(ua=>`<span data-tip="${esc(`Angelegte Rüstung „${ua.name}“ gibt ${ua.val} gRP, hat aber keine Trefferzone markiert – bitte unten Zonen auswählen`)}" class="px-1.5 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 text-amber-300 font-extrabold cursor-help">⚠️ ${esc(ua.name)}: ${ua.val} gRP (ohne Zone)</span>`).join('')}
-      ${mRs.total?`<span data-tip="${esc(mRs.tip)}" class="px-1.5 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-200 font-black cursor-help ml-auto">🧠 mRP ${mRs.total} (Geist • immer global)</span>`:''}
+      ${grpOv.unassignedArmors.map(ua=>`<span data-tip="${esc(`Angelegte Rüstung „${ua.name}“ gibt ${ua.val} gRP, hat aber keine Trefferzone markiert – bitte unten Zonen auswählen`)}" class="st-eq-badge is-warn cursor-help">${icon('alertTriangle','w-3 h-3')}<span>${esc(ua.name)}: ${ua.val} gRP (ohne Zone)</span></span>`).join('')}
+      ${mRs.total?`<span data-tip="${esc(mRs.tip)}" class="st-eq-badge is-mlp cursor-help ml-auto">${icon('brain','w-3 h-3')}<span>mRP ${mRs.total} (Geist)</span></span>`:''}
     </div>`:'';
     return `<section data-eqsec="armors" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
-      ${hdrCommon(`<span class="${meta.color?'':'text-emerald-400'}">🛡️ Rüstungen &amp; Schilde (${S.armors.length})</span>${shieldPill}${mRsBadge}`,renderAddArmorDropdown('eq-add-armor:sec','btn border-emerald-400/60 text-emerald-400 py-1 px-2 text-xs',true,'+ Rüstung ▾'))}
+      ${hdrCommon(`${icon('shield','w-4 h-4 shrink-0')}<span class="truncate">Rüstungen &amp; Schilde (${S.armors.length})</span>${shieldPill}${mRsBadge}`,renderAddArmorDropdown('eq-add-armor:sec','btn py-1 px-2 text-xs',true,'+ Rüstung ▾'))}
       ${meta.collapsed?'':(compact
-        ?`${handInfo.hasShield?renderHandWarnBanner(true):''}${grpSummaryHtml}${!S.armors.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Rüstungen oder Schilde eingetragen.</div>`:`<div class="wg-compact-ar-grid">${S.armors.map(ar=>renderArmorCompactTile(ar,M)).join('')}</div>`}`
+        ?`${handInfo.hasShield?renderHandWarnBanner(true):''}${grpSummaryHtml}${!S.armors.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Rüstungen oder Schilde eingetragen.</div>`:`<div class="wg-compact-ar-grid">${S.armors.map((ar,i)=>isEqCardEditing('armor',ar.id,true)?`<div style="grid-column:1 / -1">${renderArmorCard(ar,i,S.armors.length,hzNames,{localEdit:true})}</div>`:renderArmorCompactTile(ar,M)).join('')}</div>`}`
         :`${handInfo.hasShield?renderHandWarnBanner(false):''}${grpSummaryHtml}${!S.armors.length?`<div class="py-3 text-center text-xs t-mut">Noch keine Rüstungen oder Schilde eingetragen.</div>`:`<div class="space-y-2.5">${S.armors.map((ar,i)=>renderArmorCard(ar,i,S.armors.length,hzNames)).join('')}</div>`}`)}
     </section>`;
   }
   const invSecs=Array.isArray(S.invSections)?S.invSections:[];
-  const hasInvSec=invSecs.length>0;
-  const rootInvSecs=invSecs.filter(s=>!s.parentSectionId||!invSecs.some(p=>p.id===s.parentSectionId));
-  const unsecInvItems=S.inventory.filter(it=>!it.sectionId||!invSecs.some(s=>s.id===it.sectionId));
-  const invRightBtns=`<button type="button" data-action="add-inv-section" data-tip="Neuen Beutel / Sektion erstellen" class="btn bg-acc-soft bdr-acc text-acc py-1 px-2 text-xs whitespace-nowrap">+ Beutel</button><button type="button" data-action="add-inv" class="btn btn-pri py-1 px-2 text-xs whitespace-nowrap">+ Item</button>`;
+  const allInv=Array.isArray(S.inventory)?S.inventory:[];
+  const activeBag=resolveActiveInvBagFilter(invSecs);
+  const filteredInv=filterInventoryItems(allInv,invSecs,{
+    bagFilter:activeBag,
+    typeFilter:UI.invTypeFilter||'all',
+    query:UI.invSearch||'',
+    isLinkedEquippedFn:isInvItemLinkedEquipped
+  });
+  const inspItem=UI.invInspectId?(allInv.find(x=>x.id===UI.invInspectId)||null):null;
+  const invRightBtns=`${!compact?`<button type="button" data-action="add-inv-section" data-tip="Neuen Beutel / Sektion erstellen" class="btn bg-acc-soft bdr-acc text-acc py-1 px-2 text-xs whitespace-nowrap">+ Beutel</button>`:''}<button type="button" data-action="add-inv" class="btn btn-pri py-1 px-2 text-xs whitespace-nowrap">${icon('plus','w-3.5 h-3.5')}<span>Item</span></button>`;
   const eqNotesCol=isTab5EquipNotesCollapsed();
   const eqNotesPlain=stripHtml(S.equipNotes||'').replace(/\s+/g,' ').trim();
   return `<section data-eqsec="inventory" class="card p-3 sm:p-4 space-y-3 min-w-0" ${winStyle}>
-    ${hdrCommon(`🎒 Inventar (${S.inventory.length})`,invRightBtns)}
-    ${meta.collapsed?'':(compact
-      ?`${!hasInvSec?renderInvTable(S.inventory,true):`<div class="space-y-2.5">${rootInvSecs.map((sec,sIdx)=>renderInvSection(sec,sIdx,rootInvSecs.length,0,true)).join('')}</div>${unsecInvItems.length?`<div class="subcard p-2.5 space-y-1.5"><div class="text-xs font-extrabold t-mut">Ohne Beutel (${unsecInvItems.length})</div>${renderInvTable(unsecInvItems,true)}</div>`:''}`}
-        ${eqNotesPlain?`<div class="subcard p-2.5 space-y-1"><div class="text-[11px] font-extrabold t-mut">📝 Notizen</div><div class="text-xs rtf-box">${toRtfHtml(S.equipNotes)}</div></div>`:''}`
-      :`${!hasInvSec?renderInvTable(S.inventory,false):`<div class="pw-sec-list space-y-2">${rootInvSecs.map((sec,sIdx)=>renderInvSecSlot('',sec.id)+renderInvSection(sec,sIdx,rootInvSecs.length,0,false)).join('')}${renderInvSecSlot('','')}</div>${unsecInvItems.length?`<div data-inv-sec="" class="subcard p-2.5 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2 px-1"><h4 class="text-xs font-extrabold t-mut">Gegenstände ohne Beutel (${unsecInvItems.length})</h4><span class="hidden md:inline text-[11px] t-mut">Hierher ziehen zum Herauslösen</span></div>${renderInvTable(unsecInvItems,false)}</div>`:`<div data-inv-sec="" class="subcard border-dashed text-center py-3 text-xs t-mut">Ohne Beutel – Gegenstände hierher ziehen oder im ⋮-Menü „Ohne Beutel“ wählen</div>`}`}
-      <div class="subcard p-2.5 sm:p-3 space-y-2 rtf-wrap min-w-0">
+    ${hdrCommon(`${icon('backpack','w-4 h-4 t-mut shrink-0')}<span>Inventar (${allInv.length})</span>`,invRightBtns,true)}
+    ${meta.collapsed?'':`<div class="st-inv-explorer">
+      ${renderInvExplorerBagsHtml(invSecs,allInv)}
+      ${renderInvExplorerToolbarHtml(invSecs,allInv,filteredInv.length,compact)}
+      ${!compact&&UI.invBagMgrOpen?renderInvBagManagerHtml(invSecs,allInv):''}
+      <div class="st-inv-layout${inspItem?' has-inspector':''}">
+        <div id="invExplorerList" class="st-inv-list">${renderInvExplorerListInnerHtml(filteredInv,invSecs)}</div>
+        ${renderInvDetailInspectorHtml(inspItem,invSecs)}
+      </div>
+    </div>
+    ${compact
+      ?(eqNotesPlain?`<div class="p-2.5 rounded-xl border bdr-line space-y-1" style="background:var(--st-subtle)"><div class="inline-flex items-center gap-1.5 text-[11px] font-bold t-mut">${icon('notes','w-3.5 h-3.5')}<span>Notizen</span></div><div class="text-xs rtf-box">${toRtfHtml(S.equipNotes)}</div></div>`:'')
+      :`<div class="p-2.5 sm:p-3 rounded-xl border bdr-line space-y-2 rtf-wrap min-w-0" style="background:var(--st-subtle)">
         <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
           <button type="button" data-action="toggle-t5-sec" data-sec="equipNotes" aria-expanded="${!eqNotesCol}" class="t1-hdr-title flex-1 min-w-0">
-            <span class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${eqNotesCol?'▸':'▾'}</span>
-            <span class="text-xs sm:text-sm font-extrabold truncate">📝 Waffen, Rüstung &amp; Handwerk (Freitext)</span>
+            <span class="st-wg-btn is-icon">${icon(eqNotesCol?'chevronRight':'chevronDown','w-3.5 h-3.5')}</span>
+            <span class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold truncate">${icon('notes','w-3.5 h-3.5 t-mut shrink-0')}<span class="truncate">Waffen, Rüstung &amp; Handwerk (Freitext)</span></span>
             ${eqNotesCol&&eqNotesPlain?`<span class="text-[11px] t-mut truncate min-w-0 flex-1 hidden sm:inline">${esc(eqNotesPlain.slice(0,90))}</span>`:''}
           </button>
           ${!eqNotesCol?renderRtfToolbarHtml(true):''}
         </div>
         ${eqNotesCol&&eqNotesPlain?`<div class="text-[11px] t-mut truncate sm:hidden">${esc(eqNotesPlain.slice(0,80))}</div>`:''}
         ${!eqNotesCol?`<div contenteditable="true" data-bind-rtf="equipNotes" data-boxh="bio:equipNotes" ${eqH} data-ph="Notizen" class="inp w-full autogrow rtf-box">${toRtfHtml(S.equipNotes)}</div>`:''}
-      </div>`)}
+      </div>`}`}
   </section>`;
 }
 
@@ -2617,32 +2919,32 @@ function renderBioWidget(compact){
   return `<section class="card p-3 sm:p-4 space-y-3 min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-2 ${bioSecCol?'':'border-b bdr-line pb-2'}">
       <div class="flex items-center gap-1.5 min-w-0 flex-1">
-        <button type="button" data-action="toggle-t5-sec" data-sec="bioSec" aria-expanded="${!bioSecCol}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${bioSecCol?'▸':'▾'}</button>
-        <h2 class="text-sm sm:text-base font-extrabold truncate">📖 Bio &amp; Beschreibung</h2>
+        <button type="button" data-action="toggle-t5-sec" data-sec="bioSec" aria-label="${bioSecCol?'Bio ausklappen':'Bio einklappen'}" aria-expanded="${!bioSecCol}" class="st-wg-btn is-icon">${icon(bioSecCol?'chevronRight':'chevronDown','w-3.5 h-3.5')}</button>
+        <h2 class="text-sm font-bold truncate inline-flex items-center gap-1.5">${icon('bookOpen','w-4 h-4 t-mut shrink-0')}<span>Bio &amp; Beschreibung</span></h2>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-        ${!compact&&!bioSecCol?`<button type="button" data-action="collapse-all-bio" data-val="1" class="btn py-1 px-2 text-xs">▸ Alle zu</button><button type="button" data-action="collapse-all-bio" data-val="0" class="btn py-1 px-2 text-xs">▾ Alle auf</button><div class="hidden md:inline-flex">${renderRtfToolbarHtml(false)}</div>`:''}
+        ${!compact&&!bioSecCol?`<button type="button" data-action="collapse-all-bio" data-val="1" class="st-wg-btn px-2">${icon('chevronRight','w-3 h-3')}<span>Alle zu</span></button><button type="button" data-action="collapse-all-bio" data-val="0" class="st-wg-btn px-2">${icon('chevronDown','w-3 h-3')}<span>Alle auf</span></button><div class="hidden md:inline-flex">${renderRtfToolbarHtml(false)}</div>`:''}
         ${renderWidgetCtrlGroup('equipment','eq_bio',{compactLabel:true})}
       </div>
     </div>
     ${bioSecCol?'':(compact
       ?`<div class="space-y-2.5">
-          ${S.bioImages.length?`<div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">${S.bioImages.map(im=>`<div role="button" tabindex="0" data-action="pick-bio-img" data-id="${im.id}" data-tip="${esc(im.caption||'Bio-Bild ansehen')}" class="rounded-lg overflow-hidden border bdr-line bg-black/25 cursor-pointer hover:opacity-90" style="aspect-ratio:1/1"><img src="${im.url}" alt="${esc(im.caption||'Bio-Bild')}" class="w-full h-full object-cover"/></div>`).join('')}</div>`:''}
+          ${S.bioImages.length?`<div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">${S.bioImages.map(im=>`<div role="button" tabindex="0" data-action="pick-bio-img" data-id="${im.id}" data-tip="${esc(im.caption||'Bio-Bild ansehen')}" class="rounded-lg overflow-hidden border bdr-line cursor-pointer hover:opacity-90" style="aspect-ratio:1/1;background:var(--st-subtle)"><img src="${im.url}" alt="${esc(im.caption||'Bio-Bild')}" class="w-full h-full object-cover"/></div>`).join('')}</div>`:''}
           ${filledBio.length
-            ?`<div class="space-y-2">${filledBio.map(b=>`<div class="subcard p-2.5 space-y-1"><div class="text-[11px] font-extrabold text-acc">${b.l}</div><div class="text-xs rtf-box">${toRtfHtml(S.bio[b.k])}</div></div>`).join('')}</div>`
-            :(!S.bioImages.length?`<div class="text-xs t-mut italic py-2">Noch keine Bio-Einträge vorhanden. Zum Schreiben auf ✏️ wechseln.</div>`:'')}
+            ?`<div class="space-y-2">${filledBio.map(b=>`<div class="p-2.5 rounded-xl border bdr-line space-y-1" style="background:var(--st-subtle)"><div class="text-[11px] font-bold text-acc">${b.l}</div><div class="text-xs rtf-box">${toRtfHtml(S.bio[b.k])}</div></div>`).join('')}</div>`
+            :(!S.bioImages.length?`<div class="text-xs t-mut italic py-2">Noch keine Bio-Einträge vorhanden. Zum Schreiben auf Bearbeiten wechseln.</div>`:'')}
         </div>`
       :`<div class="space-y-3">
-        <div class="subcard p-2.5 sm:p-3 space-y-2.5 min-w-0">
+        <div class="p-2.5 sm:p-3 rounded-xl border bdr-line space-y-2.5 min-w-0" style="background:var(--st-subtle)">
           <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
             <button type="button" data-action="toggle-t5-sec" data-sec="bioGallery" aria-expanded="${!bioGalCol}" class="t1-hdr-title flex-1 min-w-0">
-              <span class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${bioGalCol?'▸':'▾'}</span>
-              <span class="text-xs sm:text-sm font-extrabold truncate">🖼️ Bio-Bildergalerie (${S.bioImages.length})</span>
+              <span class="st-wg-btn is-icon">${icon(bioGalCol?'chevronRight':'chevronDown','w-3.5 h-3.5')}</span>
+              <span class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold truncate">${icon('image','w-3.5 h-3.5 t-mut shrink-0')}<span>Bio-Bildergalerie (${S.bioImages.length})</span></span>
             </button>
-            <button type="button" data-action="pick-bio-img" data-tip="Bild zum Aussehen importieren (1:1 Quadrat-Ansicht, wird im JSON-Export mitgesichert)" class="btn py-1 px-2.5 text-xs bdr-acc bg-acc-soft text-acc shrink-0">+ Bild</button>
+            <button type="button" data-action="pick-bio-img" data-tip="Bild zum Aussehen importieren (1:1 Quadrat-Ansicht, wird im JSON-Export mitgesichert)" class="btn py-1 px-2.5 text-xs bdr-acc bg-acc-soft text-acc shrink-0">${icon('plus','w-3.5 h-3.5')}<span>Bild</span></button>
           </div>
           ${!bioGalCol?(S.bioImages.length
-            ?`<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pt-1">${S.bioImages.map(im=>`<div class="subcard p-2 relative flex flex-col gap-1.5 min-w-0"><div role="button" tabindex="0" data-action="pick-bio-img" data-id="${im.id}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht, herunterladen oder entfernen)" class="w-full overflow-hidden rounded-lg border bdr-line bg-black/25 cursor-pointer hover:opacity-90 transition-opacity p-0 block" style="aspect-ratio:1/1"><img src="${im.url}" alt="${esc(im.caption||'Bio-Bild')}" class="w-full h-full object-cover" style="aspect-ratio:1/1"/></div><input data-bioimg-cap="${im.id}" type="text" value="${esc(im.caption||'')}" placeholder="Bildnotiz..." class="inp-line text-[11px] w-full min-w-0"/></div>`).join('')}</div>`
+            ?`<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pt-1">${S.bioImages.map(im=>`<div class="p-2 rounded-xl border bdr-line relative flex flex-col gap-1.5 min-w-0" style="background:var(--surf2)"><div role="button" tabindex="0" data-action="pick-bio-img" data-id="${im.id}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht, herunterladen oder entfernen)" class="w-full overflow-hidden rounded-lg border bdr-line cursor-pointer hover:opacity-90 transition-opacity p-0 block" style="aspect-ratio:1/1;background:var(--st-subtle)"><img src="${im.url}" alt="${esc(im.caption||'Bio-Bild')}" class="w-full h-full object-cover" style="aspect-ratio:1/1"/></div><input data-bioimg-cap="${im.id}" type="text" value="${esc(im.caption||'')}" placeholder="Bildnotiz..." class="inp-line text-[11px] w-full min-w-0"/></div>`).join('')}</div>`
             :`<div class="text-xs t-mut text-center py-3 border border-dashed bdr-line rounded-lg">Noch keine Bilder importiert – tippe auf „+ Bild“, um Charakter- oder Aussehensbilder hinzuzufügen.</div>`
           ):''}
         </div>
@@ -2650,11 +2952,11 @@ function renderBioWidget(compact){
           const bh=S.bioBoxH?.[b.k]>0?`style="height:${S.bioBoxH[b.k]}px"`:'';
           const fCol=isTab5BioFieldCollapsed(b.k);
           const plain=stripHtml(S.bio?.[b.k]||'').replace(/\s+/g,' ').trim();
-          return `<div class="subcard p-2.5 sm:p-3 space-y-2 rtf-wrap min-w-0">
+          return `<div class="p-2.5 sm:p-3 rounded-xl border bdr-line space-y-2 rtf-wrap min-w-0" style="background:var(--st-subtle)">
             <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
               <button type="button" data-action="toggle-t5-bio" data-biok="${b.k}" aria-expanded="${!fCol}" class="t1-hdr-title flex-1 min-w-0">
-                <span class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${fCol?'▸':'▾'}</span>
-                <span class="text-xs sm:text-sm font-extrabold truncate">${b.l}</span>
+                <span class="st-wg-btn is-icon">${icon(fCol?'chevronRight':'chevronDown','w-3.5 h-3.5')}</span>
+                <span class="text-xs sm:text-sm font-bold truncate">${b.l}</span>
                 ${fCol&&plain?`<span class="text-[11px] t-mut truncate min-w-0 flex-1 hidden sm:inline">${esc(plain.slice(0,90))}</span>`:''}
               </button>
               ${!fCol?renderRtfToolbarHtml(true):''}
@@ -2676,9 +2978,9 @@ export function tplEquipment(){
 
   const quickAddBtns=!allCompact?`<div class="flex flex-wrap items-center gap-1.5">
     ${renderAddWeaponDropdown('eq-add-weapon:top','btn py-1 px-2 text-xs',true)}
-    <button type="button" data-action="${ammoPanelOn()?'add-ammo':'show-ammo-panel'}" data-tip="${ammoPanelOn()?'Neuen Munitionseintrag anlegen':'Munitions-Widget einblenden'}" class="btn border-amber-400/60 text-amber-400 py-1 px-2 text-xs">+ Munition</button>
-    ${renderAddArmorDropdown('eq-add-armor:top','btn border-emerald-400/60 text-emerald-400 py-1 px-2 text-xs',true,'🛡️ + Rüst. ▾')}
-    <button type="button" data-action="add-inv" class="btn py-1 px-2 text-xs">🎒 + Inv.</button>
+    <button type="button" data-action="${ammoPanelOn()?'add-ammo':'show-ammo-panel'}" data-tip="${ammoPanelOn()?'Neuen Munitionseintrag anlegen':'Munitions-Widget einblenden'}" class="btn py-1 px-2 text-xs" style="border-color:var(--st-warn-b);color:var(--st-warn)">${icon('crosshair','w-3.5 h-3.5')}<span>+ Munition</span></button>
+    ${renderAddArmorDropdown('eq-add-armor:top','btn py-1 px-2 text-xs',true,'+ Rüstung ▾')}
+    <button type="button" data-action="add-inv" class="btn py-1 px-2 text-xs">${icon('backpack','w-3.5 h-3.5')}<span>+ Inv.</span></button>
   </div>`:'';
 
   const renderEqWidget=(item)=>{

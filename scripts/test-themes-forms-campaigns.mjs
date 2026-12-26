@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 // Lightweight DOM & browser-globals mock for headless ES module testing
 const storageMap = new Map();
@@ -40,13 +41,29 @@ globalThis.window = {
   addEventListener: () => {}
 };
 
-const { DEFAULT_PALETTE_ID, PALETTES, LEGACY_PALETTES, TABS } = await import('../js/constants.js');
+const { DEFAULT_PALETTE_ID, PALETTES, LEGACY_PALETTES, TABS, DOCK_TOOLS, STUDIO_DOCK_DEFAULT_W, STUDIO_DOCK_MIN_W, STUDIO_DOCK_MAX_W, PW_TIER_BADGE_CLS } = await import('../js/constants.js');
+const { ICONS, icon } = await import('../js/icons.js');
+const {
+  MAP_PALETTE_GRID,
+  MAP_STROKE_WIDTHS,
+  strokeWidthPreset,
+  MAP_TEXT_FONTS,
+  resolveTextFontStack,
+  MAP_MEASURE_SHAPES,
+  MAP_MEASURE_SNAPS,
+  snapMeasurePoint,
+  railMenuMarkup,
+  drawFlyoutMarkup,
+  optMarkup
+} = await import('../js/map-face.js');
 const stateMod = await import('../js/state.js');
 const {
   UI, CLOUD, defaultState, setS, mergeLoaded, normalizeForeignSheet,
   normalizeThemePrefs, createDefaultThemePrefs, mergeThemePrefs,
   applySessionTheme, persistCurrentThemeChange, resolvePaletteColors, applyTheme,
-  getBaseForm, getActiveForm, makeLegacyCustomPaletteEntry, getCharCampaignId
+  getBaseForm, getActiveForm, makeLegacyCustomPaletteEntry, getCharCampaignId,
+  normalizeEnemyMeta, getNpcStanceMeta, clampDockWidth, normalizeDockPrefs,
+  stepInvQtyValue, filterInventoryItems
 } = stateMod;
 const {
   toggleFormsEnabled, createCharacterForm, switchCharacterForm,
@@ -485,4 +502,801 @@ test('Startseite renders 2-step delete button for both private and lobby charact
   console.log('✓ End-to-end createNewUserCharacter: campaign char directly assigned & visible, Startseite char private');
 }
 
+// 6. NSC stance backwards compatibility
+test('NSC stance normalization: legacy meta defaults to neutral standard, valid stances preserved, invalid cleared', () => {
+  const legacy = normalizeEnemyMeta({ isEnemy: true, campaignIds: ['camp_sturm'], category: 'Wache' });
+  assert.equal(legacy.stance, '');
+  assert.equal(getNpcStanceMeta(legacy).cls, 'st-npc-default');
+  assert.equal(getNpcStanceMeta(legacy).dotVar, 'var(--st-npc)');
+
+  for (const [st, cls, dotVar] of [
+    ['ally', 'st-npc-ally', 'var(--st-ok)'],
+    ['neutral', 'st-npc-neutral', 'var(--st-warn)'],
+    ['hostile', 'st-npc-hostile', 'var(--st-danger)']
+  ]) {
+    const m = normalizeEnemyMeta({ isEnemy: true, stance: st.toUpperCase() });
+    assert.equal(m.stance, st);
+    assert.equal(getNpcStanceMeta(m).cls, cls);
+    assert.equal(getNpcStanceMeta(m).dotVar, dotVar);
+  }
+
+  const invalid = normalizeEnemyMeta({ isEnemy: true, stance: 'unknown_value' });
+  assert.equal(invalid.stance, '');
+  assert.equal(getNpcStanceMeta(invalid).cls, 'st-npc-default');
+});
+
+// 7. Studio Dock prefs & width clamping (Etappe 3)
+test('Studio Dock: DOCK_TOOLS order, width clamping and tab fallback', () => {
+  assert.deepEqual(DOCK_TOOLS, ['dice', 'livedice', 'ini', 'cnotes']);
+  assert.equal(clampDockWidth(0), STUDIO_DOCK_DEFAULT_W);
+  assert.equal(clampDockWidth(-50), STUDIO_DOCK_DEFAULT_W);
+  assert.equal(clampDockWidth(100), STUDIO_DOCK_MIN_W);
+  assert.equal(clampDockWidth(9999), STUDIO_DOCK_MAX_W);
+  assert.equal(clampDockWidth(520, 480), 480);
+  assert.equal(clampDockWidth(460), 460);
+
+  assert.deepEqual(normalizeDockPrefs(null), { activeTab: 'dice', width: STUDIO_DOCK_DEFAULT_W });
+  assert.deepEqual(normalizeDockPrefs({ activeTab: 'unknown', width: 200 }), { activeTab: 'dice', width: STUDIO_DOCK_MIN_W });
+  for (const t of DOCK_TOOLS) {
+    assert.deepEqual(normalizeDockPrefs({ activeTab: t, width: 500 }), { activeTab: t, width: 500 });
+  }
+});
+
+// 8. Inventory quantity stepper (Etappe 4)
+test('Inventar-Mengenstepper: Ganzzahlen, Untergrenze 0, Leerstring, Suffix-Erhalt und Freitext', () => {
+  assert.equal(stepInvQtyValue('5', 1), '6');
+  assert.equal(stepInvQtyValue('5', -1), '4');
+  assert.equal(stepInvQtyValue('0', -1), '0');
+  assert.equal(stepInvQtyValue('', 1), '2');
+  assert.equal(stepInvQtyValue('', -1), '0');
+  assert.equal(stepInvQtyValue('3x', 1), '4x');
+  assert.equal(stepInvQtyValue('2 Pakete', -1), '1 Pakete');
+  assert.equal(stepInvQtyValue('0 Stk', -1), '0 Stk');
+  assert.equal(stepInvQtyValue('viel', 1), '2');
+  assert.equal(stepInvQtyValue('viel', -1), '0');
+});
+
+// 9. Inventory explorer filtering (Etappe 4)
+test('Inventar-Explorer-Filter: Beutel-Hierarchie, Ohne Beutel, Typ-Chips und Live-Suche', () => {
+  const secs = [
+    { id: 'bag_root', name: 'Rucksack', parentSectionId: '' },
+    { id: 'bag_sub', name: 'Seitenfach', parentSectionId: 'bag_root' },
+    { id: 'bag_deep', name: 'Phiole-Etui', parentSectionId: 'bag_sub' },
+    { id: 'bag_belt', name: 'Gürtel', parentSectionId: '' }
+  ];
+  const items = [
+    { id: 'i_rope', name: 'Hanfseil', category: 'Werkzeug', notes: '15 Meter', sectionId: 'bag_root', equipped: false },
+    { id: 'i_salve', name: 'Heilsalbe', category: 'Trank', notes: 'stellt LP her', sectionId: 'bag_sub', consumable: true, equipped: false },
+    { id: 'i_vial', name: 'Manaphiole', category: 'Alchemie', notes: 'kühl lagern', sectionId: 'bag_deep', consumable: true, eqMods: [{ id: 'm1', kind: 'stat', target: 'apMax', val: '2' }] },
+    { id: 'i_ring', name: 'Schutzring', category: 'Schmuck', notes: 'leuchtet blau', sectionId: 'bag_belt', equipped: true, eqMods: [{ id: 'm2', kind: 'adv', target: 'will', val: '1' }] },
+    { id: 'i_sword', name: 'Eisenschwert', category: 'Waffe', notes: 'scharf', sectionId: 'bag_belt', linkedEq: { kind: 'weapon', id: 'w1' } },
+    { id: 'i_ammo', name: 'Pfeile', category: 'Munition', notes: 'Esche', sectionId: 'bag_belt', linkedEq: { kind: 'ammo', id: 'a1' } },
+    { id: 'i_loose', name: 'Proviant', category: 'Nahrung', notes: 'Trockenfleisch', sectionId: '' },
+    { id: 'i_orphan', name: 'Münzbeutel', category: 'Wert', notes: '42 Kupfer', sectionId: 'deleted_bag' }
+  ];
+  const isLinkedEquippedFn = (it) => it?.linkedEq?.id === 'w1';
+  const ids = (opts) => filterInventoryItems(items, secs, { ...opts, isLinkedEquippedFn }).map((x) => x.id);
+
+  assert.deepEqual(ids({ bagFilter: 'all' }), items.map((x) => x.id));
+  assert.deepEqual(ids({ bagFilter: '__none__' }), ['i_loose', 'i_orphan']);
+  assert.deepEqual(ids({ bagFilter: 'bag_root' }), ['i_rope', 'i_salve', 'i_vial']);
+  assert.deepEqual(ids({ bagFilter: 'bag_sub' }), ['i_salve', 'i_vial']);
+  assert.deepEqual(ids({ bagFilter: 'bag_belt' }), ['i_ring', 'i_sword', 'i_ammo']);
+
+  assert.deepEqual(ids({ typeFilter: 'consumable' }), ['i_salve', 'i_vial']);
+  assert.deepEqual(ids({ typeFilter: 'equipped' }), ['i_ring', 'i_sword']);
+  assert.deepEqual(ids({ typeFilter: 'linked' }), ['i_sword', 'i_ammo']);
+  assert.deepEqual(ids({ typeFilter: 'mods' }), ['i_vial', 'i_ring']);
+
+  assert.deepEqual(ids({ query: 'HANF' }), ['i_rope']);
+  assert.deepEqual(ids({ query: 'alchemie' }), ['i_vial']);
+  assert.deepEqual(ids({ query: 'kupfer' }), ['i_orphan']);
+  assert.deepEqual(ids({ query: 'phiole-etui' }), ['i_vial']);
+  assert.deepEqual(ids({ bagFilter: 'bag_root', typeFilter: 'consumable', query: 'LP' }), ['i_salve']);
+});
+
+// 10. Etappe 5: semantic power tier classes & SVG icon inventory
+test('Etappe 5: Semantische PW_TIER_BADGE_CLS und 14 neue Line-SVG-Icons vorhanden', () => {
+  const expectedTiers = [
+    ['basisaktion', 'st-tier-basis'],
+    ['marginal', 'st-tier-marginal'],
+    ['fundamental', 'st-tier-fundamental'],
+    ['exzeptionell', 'st-tier-exzeptionell'],
+    ['grandios', 'st-tier-grandios']
+  ];
+  for (const [k, cls] of expectedTiers) {
+    assert.ok(Object.hasOwn(PW_TIER_BADGE_CLS, k), `Stufe fehlt: ${k}`);
+    const val = PW_TIER_BADGE_CLS[k];
+    assert.ok(val.includes(cls), `${k} sollte ${cls} enthalten, bekam: ${val}`);
+    assert.ok(!/bg-black|border-white|text-[a-z]+-(100|200|300)\b/.test(val), `${k} enthält Dark-only-Klasse: ${val}`);
+  }
+  const expectedIcons = [
+    'gift', 'puzzle', 'tent', 'pin', 'upload', 'fileText', 'globe',
+    'heartPulse', 'footprints', 'crown', 'star', 'arrowUpDown', 'undo', 'eraser'
+  ];
+  for (const name of expectedIcons) {
+    assert.ok(Object.hasOwn(ICONS, name), `Icon fehlt in ICONS: ${name}`);
+    const svg = icon(name, 'w-4 h-4');
+    assert.ok(svg.includes('<svg') && svg.includes('w-4 h-4'), `icon('${name}') liefert kein gültiges SVG`);
+  }
+});
+
+// 11. Etappe 6: Kampagnenkarte & Roll20-Werkzeugleiste
+test('Etappe 6: 20 Karten-Icons, Paletten/Strich/Schrift/Mess-Helfer und Roll20-Popovers ohne Emojis', () => {
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const mapIcons = [
+    'freehand', 'polyline', 'rect', 'ellipse', 'measureLine', 'measureCone', 'measureBeam',
+    'snapCenter', 'snapCorner', 'snapNone', 'fowMask', 'walls', 'bold', 'italic', 'underline',
+    'volumeOn', 'volumeLow', 'volumeMute', 'tv', 'headphones'
+  ];
+  for (const name of mapIcons) {
+    assert.ok(Object.hasOwn(ICONS, name), `Etappe-6-Icon fehlt in ICONS: ${name}`);
+    const svg = icon(name, 'w-4 h-4');
+    assert.ok(svg.includes('<svg') && svg.includes('w-4 h-4'), `icon('${name}') liefert kein gültiges SVG`);
+  }
+
+  assert.equal(MAP_PALETTE_GRID.length, 64);
+  assert.equal(MAP_STROKE_WIDTHS.length, 5);
+  assert.equal(strokeWidthPreset(2).id, 'thin');
+  assert.equal(strokeWidthPreset(3).id, 'small');
+  assert.equal(strokeWidthPreset(4).id, 'regular');
+  assert.equal(strokeWidthPreset(8).id, 'large');
+  assert.equal(strokeWidthPreset(14).id, 'xlarge');
+
+  assert.ok(MAP_TEXT_FONTS.length >= 5);
+  assert.ok(resolveTextFontStack('serif').includes('Georgia'));
+  assert.ok(resolveTextFontStack('unknown').includes('Inter'));
+
+  assert.deepEqual(MAP_MEASURE_SHAPES.map((s) => s.id), ['line', 'square', 'radius', 'angle', 'beam']);
+  assert.deepEqual(MAP_MEASURE_SNAPS.map((s) => s.id), ['center', 'corner', 'none']);
+  assert.deepEqual(snapMeasurePoint({ x: 70, y: 120 }, 'center', 64, true), { x: 96, y: 96 });
+  assert.deepEqual(snapMeasurePoint({ x: 70, y: 120 }, 'corner', 64, true), { x: 64, y: 128 });
+  assert.deepEqual(snapMeasurePoint({ x: 70, y: 120 }, 'none', 64, true), { x: 70, y: 120 });
+  assert.deepEqual(snapMeasurePoint({ x: 70, y: 120 }, 'center', 64, false), { x: 70, y: 120 });
+
+  const baseCtx = {
+    esc,
+    canControl: true,
+    colors: ['#000000', '#ffffff'],
+    custom: [],
+    color: '#f43f5e',
+    widths: [2, 4, 8, 14],
+    width: 4,
+    opacity: 0.85,
+    shapeKind: 'rect',
+    fill: '#38bdf8',
+    strokeClear: false,
+    textBg: '#ffffff',
+    fontFamily: 'serif',
+    measureMode: 'square',
+    measureSnap: 'center',
+    measureFade: 'linger',
+    measureTokenMove: true,
+    measureBroadcast: true,
+    measureAngle: 45,
+    measureWidth: 4,
+    measureTransparency: 45,
+    metersPerCell: 1.5,
+    font: 22,
+    bold: true,
+    italic: false,
+    underline: true,
+    fowAction: 'reveal',
+    fowShape: 'rect',
+    fowGmAlpha: 0.55,
+    fowDimOpacity: 0.62,
+    wallCount: 2,
+    wallClearArm: false
+  };
+
+  const outputs = [
+    railMenuMarkup({ esc, gm: true, offline: false, deckOpen: false, gridOn: true }),
+    drawFlyoutMarkup({ esc, tool: 'paint', shapeKind: 'rect', clearDrawArm: false }),
+    optMarkup({ ...baseCtx, tool: 'paint', pillPop: 'stroke-color' }),
+    optMarkup({ ...baseCtx, tool: 'shape', pillPop: 'stroke-width' }),
+    optMarkup({ ...baseCtx, tool: 'text', pillPop: 'text-bg' }),
+    optMarkup({ ...baseCtx, tool: 'measure', pillPop: 'measure-shape' }),
+    optMarkup({ ...baseCtx, tool: 'fow', fowMode: 'static' }),
+    optMarkup({ ...baseCtx, tool: 'fow', fowMode: 'dynamic', fowShape: 'wall' })
+  ];
+
+  assert.ok(outputs[1].includes('Freihand') && outputs[1].includes('Linie / Polygon') && outputs[1].includes('Radieren') && outputs[1].includes('Alle löschen'));
+  assert.ok(outputs[2].includes('map-color-grid') && outputs[2].includes('map-ctx-pill'));
+  assert.ok(outputs[3].includes('Dünn') && outputs[3].includes('Sehr groß') && outputs[3].includes('data-pop="fill-color"'));
+  assert.ok(outputs[4].includes('data-map="text-font"') && outputs[4].includes('data-map="font-flag-btn"') && outputs[4].includes('data-map="text-bg-transp-btn"'));
+  assert.ok(outputs[5].includes('Quadrat') && outputs[5].includes('Strahl') && outputs[5].includes('data-map="measure-token-move"') && outputs[5].includes('1 Feld = 1,5 m'));
+  assert.ok(outputs[6].includes('Ganze Karte verdecken') && outputs[6].includes('Ganze Karte aufdecken') && outputs[6].includes('data-map="fow-gm-alpha-num"'));
+  assert.ok(outputs[7].includes('Ausgrauen (erkundet)') && outputs[7].includes('data-map="fow-dim-num"') && outputs[7].includes('Alle Wände löschen (2)'));
+
+  const forbiddenEmojiRe = /[👑🎨✏️📐🗺️📁🏠🔒⚠️⬛☀️🧱📺🎧🔇🔉🔊]/u;
+  const forbiddenRoll20Re = /\b(?:Place Pin|Roll-100|GM-Roll|Fate-Check|FORE|LIGHT)\b/;
+  for (const html of outputs) {
+    assert.ok(!forbiddenEmojiRe.test(html), `Verbotenes Emoji im Markup gefunden: ${html.slice(0, 120)}`);
+    assert.ok(!forbiddenRoll20Re.test(html), `Ausgeschlossenes Roll20-Feature im Markup gefunden: ${html.slice(0, 120)}`);
+  }
+});
+
+// Test #18: Roll20 Standardfarbe-Picker (HSV roundtrip + Markup + 0 Emojis)
+await (async () => {
+  const { hexToHsv, hsvToHex, stdColorPickerMarkup } = await import('../js/map-face.js');
+  const samples = ['#f43f5e', '#38bdf8', '#22c55e', '#f59e0b', '#a855f7', '#ffffff', '#000000', '#808080'];
+  for (const hex of samples) {
+    const hsv = hexToHsv(hex);
+    assert.ok(hsv.h >= 0 && hsv.h < 360, `Hue out of range for ${hex}`);
+    assert.ok(hsv.s >= 0 && hsv.s <= 1 && hsv.v >= 0 && hsv.v <= 1, `SV out of range for ${hex}`);
+    const back = hsvToHex(hsv.h, hsv.s, hsv.v);
+    assert.equal(back, hex, `HSV roundtrip mismatch for ${hex}: got ${back}`);
+  }
+  const html = stdColorPickerMarkup({ esc: (v) => String(v ?? ''), hex: '#38bdf8', hsv: hexToHsv('#38bdf8') });
+  assert.ok(html.includes('id="mapStdColorPop"'));
+  assert.ok(html.includes('data-cp-sv="1"'));
+  assert.ok(html.includes('data-cp-hue="1"'));
+  assert.ok(html.includes('id="mapStdColorHex"'));
+  assert.ok(html.includes('data-map="std-color-clear"') && html.includes('Zurücksetzen'));
+  assert.ok(html.includes('data-map="std-color-ok"') && html.includes('>OK<'));
+  assert.ok(!/\p{Extended_Pictographic}/u.test(html), 'Keine Emojis im Standardfarbe-Picker');
+  passed++;
+  console.log('✓ Test #18: Standardfarbe-Picker HSV-Roundtrip, Markup und Emoji-Freiheit');
+})();
+
+// Node 22 ESM mock hook for @netlify/blobs & yjs
+const { register } = await import('node:module');
+const { pathToFileURL } = await import('node:url');
+const yjsUrl = pathToFileURL(new URL('../js/vendor/yjs.js', import.meta.url).pathname).href;
+const mockLoaderCode = `
+export async function resolve(specifier, context, nextResolve) {
+  if (specifier === '@netlify/blobs') {
+    return {
+      shortCircuit: true,
+      url: 'data:text/javascript,' + encodeURIComponent(\`
+        export function getStore(name) {
+          const storeKey = typeof name === 'string' ? name : String(name?.name || '');
+          globalThis.__MOCK_STORES__ = globalThis.__MOCK_STORES__ || new Map();
+          globalThis.__MOCK_ETAG_SEQ__ = globalThis.__MOCK_ETAG_SEQ__ || 0;
+          if (!globalThis.__MOCK_STORES__.has(storeKey)) globalThis.__MOCK_STORES__.set(storeKey, new Map());
+          const map = globalThis.__MOCK_STORES__.get(storeKey);
+          return {
+            async get(k, opts) {
+              if (Array.isArray(globalThis.__MOCK_STORE_GET_LOG__)) globalThis.__MOCK_STORE_GET_LOG__.push({ store: storeKey, key: k });
+              const v = map.get(k);
+              if (v === undefined) return null;
+              return opts?.type === 'json' ? JSON.parse(JSON.stringify(v)) : v;
+            },
+            async setJSON(k, v) {
+              map.set(k, JSON.parse(JSON.stringify(v)));
+              const em = globalThis.__MOCK_STORE_ETAGS__?.get(storeKey);
+              if (em) em.set(k, 'e_' + Date.now() + '_' + (++globalThis.__MOCK_ETAG_SEQ__));
+            },
+            async set(k, v) {
+              map.set(k, v);
+              const em = globalThis.__MOCK_STORE_ETAGS__?.get(storeKey);
+              if (em) em.set(k, 'e_' + Date.now() + '_' + (++globalThis.__MOCK_ETAG_SEQ__));
+            },
+            async delete(k) {
+              map.delete(k);
+              const em = globalThis.__MOCK_STORE_ETAGS__?.get(storeKey);
+              if (em) em.delete(k);
+            },
+            async list(opts) {
+              const p = opts?.prefix || '';
+              const em = globalThis.__MOCK_STORE_ETAGS__?.get(storeKey);
+              return { blobs: [...map.keys()].filter(k => k.startsWith(p)).map(key => { const et = em?.get(key); return et ? { key, etag: et } : { key }; }) };
+            }
+          };
+        }
+      \`)
+    };
+  }
+  if (specifier === 'yjs') return { shortCircuit: true, url: ${JSON.stringify(yjsUrl)} };
+  return nextResolve(specifier, context);
+}`;
+register('data:text/javascript,' + encodeURIComponent(mockLoaderCode));
+
+const makeReq = (method, url, body = null, headers = {}) => new Request(url, {
+  method,
+  headers: { 'Content-Type': 'application/json', ...headers },
+  ...(body !== null ? { body: JSON.stringify(body) } : {})
+});
+
+// Test #19: Roll20-Journal, Handouts & STRIKTE Ordner-Sichtbarkeit (Server + Client)
+await (async () => {
+  const mapsMod = await import('../netlify/functions/maps.mjs');
+  const { buildJournalTree, charListMarkup, handoutModalMarkup } = await import('../js/map-face.js');
+
+  globalThis.__MOCK_STORES__ = new Map();
+  const chars = new Map();
+  const mapsStore = new Map();
+  globalThis.__MOCK_STORES__.set('scherbensturm-chars', chars);
+  globalThis.__MOCK_STORES__.set('scherbensturm-maps', mapsStore);
+
+  const reg = {
+    adminHash: 'adm_hash_123',
+    gmUsers: ['sl_user'],
+    campaigns: [{ id: 'camp1', name: 'Nordland', gmUsers: ['sl_user'], allowedUsers: ['Mona', 'Aileen', 'Gast'] }],
+    charCampaigns: { char_mona: 'camp1', char_aileen: 'camp1', char_hidden_hero: 'camp1' },
+    claims: { char_mona: 'Mona', char_aileen: 'Aileen', char_hidden_hero: 'Aileen' },
+    enemyMeta: { npc_secret: { campaignIds: ['camp1'], isEnemy: true } }
+  };
+  chars.set('_lobby_meta_registry_', { charId: '_lobby_meta_registry_', profile: { name: '__REGISTRY__' }, registry: reg });
+  mapsStore.set('_mapidx_camp1', {
+    rev: 1,
+    activeMapId: 'map_1',
+    maps: [{ id: 'map_1', name: 'Hafen', updatedAtMs: 1 }],
+    charAccess: {
+      char_mona: { visMode: 'users', visUsers: ['mona'], show: true, link: true },
+      char_aileen: { visMode: 'users', visUsers: ['aileen'], show: true, link: true },
+      char_hidden_hero: { visMode: 'none', show: false, link: false },
+      npc_secret: { visMode: 'none', show: false, link: false }
+    },
+    actors: [
+      { id: 'act_mona', name: 'Mona Begleiter', bio: 'Öffentliche Info', gmNotes: 'GEHEIM_ACTOR', visMode: 'users', visUsers: ['mona'], show: true },
+      { id: 'act_secret', name: 'Geheimer Boss', bio: 'Geheim', gmNotes: 'NUR_SL', visMode: 'none', show: false }
+    ],
+    handouts: [
+      { id: 'ho_mona', title: 'Brief an Mona', bio: 'Geheimtext für Mona', gmNotes: 'GEHEIM_HO', visMode: 'users', visUsers: ['mona'], show: true },
+      { id: 'ho_secret', title: 'SL Plot', bio: 'Nur SL', gmNotes: 'TOP_SECRET', visMode: 'none', show: false }
+    ],
+    sections: [
+      { id: 'sec_camp', name: 'Kampagne', parentId: '', open: true, members: [] },
+      { id: 'sec_mona', name: 'Mona', parentId: 'sec_camp', open: true, members: ['char:char_mona', 'actor:act_mona', 'handout:ho_mona'] },
+      { id: 'sec_aileen', name: 'Aileen', parentId: 'sec_camp', open: true, members: ['char:char_aileen', 'char:char_hidden_hero'] },
+      { id: 'sec_gm', name: 'Geheime NSCs', parentId: 'sec_camp', open: true, members: ['char:npc_secret', 'actor:act_secret', 'handout:ho_secret'] }
+    ],
+    resColors: {},
+    charImages: { npc_secret: 'im_secret', char_mona: 'im_mona' },
+    gallery: [],
+    playerMaps: {}
+  });
+  mapsStore.set('_mapscene_camp1_map_1', { rev: 1, settings: { gridOn: true, cols: 20, rows: 15 }, fow: { baseCovered: true, resetSeq: 0, ops: [], walls: [] }, play: { tokens: [], strokes: [], images: [], shapes: [], texts: [] }, map: { tokens: [], strokes: [], images: [], shapes: [], texts: [] } });
+
+  // Direkte Unit-Checks der exportierten Server-Helfer
+  assert.equal(mapsMod.isCharVisibleForPlayer('npc_secret', 'camp1', { npc_secret: { visMode: 'none', show: false } }, reg, 'mona'), false);
+  assert.equal(mapsMod.isCharVisibleForPlayer('char_mona', 'camp1', { char_mona: { visMode: 'users', visUsers: ['mona'], show: true } }, reg, 'mona'), true);
+  assert.equal(mapsMod.isCharVisibleForPlayer('char_mona', 'camp1', { char_mona: { visMode: 'users', visUsers: ['mona'], show: true } }, reg, 'aileen'), false);
+  const pruned = mapsMod.filterSectionsForPlayer(mapsStore.get('_mapidx_camp1').sections, new Set(['char:char_mona']), false);
+  assert.deepEqual(pruned.map((s) => s.id).sort(), ['sec_camp', 'sec_mona']);
+
+  // End-to-End Server-Load pro Spieler
+  const loadAs = async (actorUser) => {
+    const res = await mapsMod.default(makeReq('POST', 'https://test.local/.netlify/functions/maps', { action: 'load', campId: 'camp1', actorUser }));
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const monaData = await loadAs('Mona');
+  assert.deepEqual(monaData.index.sections.map((s) => s.id).sort(), ['sec_camp', 'sec_mona']);
+  assert.equal(monaData.index.handouts.length, 1);
+  assert.equal(monaData.index.handouts[0].gmNotes, undefined, 'gmNotes darf nicht an Spieler gehen');
+  assert.equal(monaData.index.handouts[0].visUsers, undefined, 'visUsers darf nicht an Spieler gehen');
+  assert.equal(monaData.index.actors.length, 1);
+  assert.equal(monaData.index.actors[0].gmNotes, undefined, 'Actor-gmNotes darf nicht an Spieler gehen');
+  assert.equal(monaData.index.charPerms.npc_secret, undefined, 'Versteckter NSC darf nicht in charPerms leaken');
+  assert.equal(monaData.index.charImages.im_secret, undefined);
+  assert.equal(monaData.index.charImages.npc_secret, undefined, 'Verstecktes NSC-Bild darf nicht leaken');
+
+  const aileenData = await loadAs('Aileen');
+  assert.deepEqual(aileenData.index.sections.map((s) => s.id).sort(), ['sec_aileen', 'sec_camp']);
+  assert.equal(aileenData.index.handouts.length, 0);
+  assert.equal(aileenData.index.actors.length, 0);
+
+  const gastData = await loadAs('Gast');
+  assert.deepEqual(gastData.index.sections, [], 'Spieler ohne sichtbare Einträge sieht 0 Ordner');
+
+  // Schreibschutz auf Handouts & showHandout für Spieler
+  const mutRes = await mapsMod.default(makeReq('POST', 'https://test.local/.netlify/functions/maps', { action: 'mutate', campId: 'camp1', actorUser: 'Mona', op: { kind: 'putHandout', id: 'ho_hack', title: 'Hack' } }));
+  assert.equal(mutRes.status, 403);
+  const showRes = await mapsMod.default(makeReq('POST', 'https://test.local/.netlify/functions/maps', { action: 'ephemeral', campId: 'camp1', mapId: 'map_1', actorUser: 'Mona', op: 'showHandout', kind: 'handout', targetId: 'ho_secret' }));
+  assert.equal(showRes.status, 403);
+
+  // Client-Spiegel buildJournalTree + Suche + Handout-Modal + 0 Emojis
+  const treeMona = buildJournalTree({
+    gm: false,
+    sections: mapsStore.get('_mapidx_camp1').sections,
+    chars: [{ id: 'char_mona', name: 'Sadbh' }],
+    actors: [{ id: 'act_mona', name: 'Mona Begleiter', visMode: 'users', show: true }],
+    handouts: [{ id: 'ho_mona', title: 'Brief an Mona', visMode: 'users', show: true }],
+    query: 'Brief'
+  });
+  assert.deepEqual(treeMona.flat.map((s) => s.id), ['sec_camp', 'sec_mona']);
+  assert.equal(treeMona.roots[0].open, true, 'Suche klappt Elternordner automatisch auf');
+
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const jrnHtmlGm = charListMarkup({ gm: true, esc, sections: mapsStore.get('_mapidx_camp1').sections, chars: [{ id: 'char_mona', name: 'Sadbh' }], actors: [{ id: 'act_secret', name: 'Geheim', visMode: 'none', show: false }], handouts: [{ id: 'ho_secret', title: 'SL Plot', visMode: 'none', show: false }], own: () => false, canEditChar: () => false, getPerm: () => ({ visMode: 'none', visUsers: [], ctrlMode: 'none', ctrlUsers: [] }) });
+  assert.ok(jrnHtmlGm.includes('Kampagnennotizen') && jrnHtmlGm.includes('Nur SL') && jrnHtmlGm.includes('data-map="handout-add"') && jrnHtmlGm.includes('data-map="jrn-search"'));
+  const jrnHtmlPlayer = charListMarkup({ gm: false, esc, sections: mapsStore.get('_mapidx_camp1').sections, chars: [{ id: 'char_mona', name: 'Sadbh' }], actors: [], handouts: [], own: () => false, canEditChar: () => false });
+  assert.ok((jrnHtmlPlayer.includes('&amp;view=1') || jrnHtmlPlayer.includes('view=1')) && jrnHtmlPlayer.includes('>Ansicht<'), 'Fremder Bogen-Link enthält view=1 für Spieler');
+  const hoPlayer = handoutModalMarkup({ esc, gm: false, kind: 'handout', item: { id: 'ho_1', title: 'Notiz', bio: 'Hallo\nWelt', gmNotes: 'GEHEIM_DARF_NICHT_ERSCHEINEN' }, editMode: false, sections: [] });
+  assert.ok(hoPlayer.includes('Hallo<br>Welt') && !hoPlayer.includes('GEHEIM_DARF_NICHT_ERSCHEINEN') && !hoPlayer.includes('SL-Notizen') && !hoPlayer.includes('Spielern zeigen') && !hoPlayer.includes('Bearbeiten'));
+  const hoGm = handoutModalMarkup({ esc, gm: true, kind: 'handout', item: { id: 'ho_1', title: 'Notiz', bio: 'Hallo', gmNotes: 'GEHEIM_SL' }, editMode: false, sections: [] });
+  assert.ok(hoGm.includes('map-gm-box') && hoGm.includes('map-gm-tag') && hoGm.includes('GEHEIM_SL') && hoGm.includes('Spielern zeigen') && hoGm.includes('Bearbeiten'));
+  assert.ok(!/\p{Extended_Pictographic}/u.test(jrnHtmlGm) && !/\p{Extended_Pictographic}/u.test(hoPlayer) && !/\p{Extended_Pictographic}/u.test(hoGm), 'Keine Emojis im Journal oder Handout-Modal');
+  passed++;
+  console.log('✓ Test #19: Roll20-Journal, Handouts & strikte Ordner-Sichtbarkeit (Server + Client)');
+})();
+
+// Test #20: Backend-Sicherheit sheets.mjs (Auth, Ansicht-Schutz, GM-Grenzen, Notiz-Filter)
+await (async () => {
+  const sheetsMod = await import('../netlify/functions/sheets.mjs');
+  const chars = new Map();
+  globalThis.__MOCK_STORES__.set('scherbensturm-chars', chars);
+
+  const reg = {
+    adminHash: 'real_admin_hash',
+    gmUsers: ['gm_tom'],
+    campaigns: [{ id: 'camp_nord', name: 'Nord', gmUsers: ['gm_tom'], allowedUsers: ['alice', 'bob'] }],
+    charCampaigns: { ch_def_alice: 'default', ch_camp_alice: 'camp_nord' },
+    claims: { ch_def_alice: 'Alice', ch_camp_alice: 'Alice' },
+    enemyMeta: { npc_boss: { campaignIds: ['camp_nord'], isEnemy: true } }
+  };
+  chars.set('_lobby_meta_registry_', { charId: '_lobby_meta_registry_', profile: { name: '__REGISTRY__' }, registry: reg });
+  const baseAliceDef = {
+    charId: 'ch_def_alice',
+    owner: 'Alice',
+    campaignId: 'default',
+    sheetType: 'character',
+    profile: { name: 'Alice Default' },
+    secondary: { lpCurrent: 10 },
+    wounds: [],
+    campNoteFolders: [{ id: 'f_priv', name: 'Privat', isPublic: false }, { id: 'f_pub', name: 'Öffentlich', isPublic: true }],
+    campaignNotes: [{ id: 'n_priv', folderId: 'f_priv', isPublic: false, title: 'Geheim' }, { id: 'n_pub', folderId: 'f_pub', isPublic: true, title: 'Offen' }]
+  };
+  const baseAliceCamp = { ...baseAliceDef, charId: 'ch_camp_alice', campaignId: 'camp_nord' };
+  const secretNpc = { charId: 'npc_boss', sheetType: 'enemy', profile: { name: 'Boss' }, enemyMeta: { campaignIds: ['camp_nord'], isEnemy: true } };
+  chars.set('ch_def_alice', baseAliceDef);
+  chars.set('ch_camp_alice', baseAliceCamp);
+  chars.set('npc_boss', secretNpc);
+
+  // resolveAuthContext
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'Bob' }).canEditSheet, false);
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'gm_tom' }).canEditSheet, false, 'Globaler GM darf fremden default-Bogen nicht bearbeiten');
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceCamp, 'ch_camp_alice', { actorUser: 'gm_tom' }).canEditSheet, true, 'Zugewiesener Kampagnen-GM darf Kampagnenbogen bearbeiten');
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'Alice' }).canEditSheet, true);
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'Bob', isAdmin: true, adminHash: 'wrong' }).isAdmin, false, 'Spoofed isAdmin ohne passenden adminHash wird blockiert');
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { adminHash: 'real_admin_hash' }).canEditSheet, true);
+
+  // filterPrivateNotesForViewer
+  const filtered = sheetsMod.filterPrivateNotesForViewer(baseAliceDef);
+  assert.deepEqual(filtered.campaignNotes.map((n) => n.id), ['n_pub']);
+  assert.deepEqual(filtered.campNoteFolders.map((f) => f.id), ['f_pub']);
+
+  // End-to-End HTTP-Handler Checks
+  const url = 'https://test.local/.netlify/functions/sheets';
+  const bobPost = await sheetsMod.default(makeReq('POST', url, { ...baseAliceDef, _reqAuth: { actorUser: 'Bob', isAdmin: true, adminHash: 'fake' } }));
+  assert.equal(bobPost.status, 403, 'Fremder Spieler + gefälschtes Admin-Flag → 403');
+  const bobDel = await sheetsMod.default(makeReq('DELETE', `${url}?id=ch_def_alice`, null, { 'X-Actor-User': 'Bob' }));
+  assert.equal(bobDel.status, 403, 'Fremder Spieler darf nicht löschen');
+  const gmDefPost = await sheetsMod.default(makeReq('POST', url, { ...baseAliceDef, _reqAuth: { actorUser: 'gm_tom' } }));
+  assert.equal(gmDefPost.status, 403, 'Globaler GM darf fremden default-Bogen per POST nicht speichern');
+  const gmCampPost = await sheetsMod.default(makeReq('POST', url, { ...baseAliceCamp, _reqAuth: { actorUser: 'gm_tom' } }));
+  assert.equal(gmCampPost.status, 200, 'Kampagnen-GM darf Kampagnenbogen speichern');
+  const bobWound = await sheetsMod.default(makeReq('POST', url, { action: 'deltaResource', charId: 'ch_def_alice', actorUser: 'Bob', appendWounds: [{ id: 'w1', note: 'Hack' }] }));
+  assert.equal(bobWound.status, 403, 'Fremder Spieler darf keine Wunden anhängen');
+  const trashedDenied = await sheetsMod.default(makeReq('GET', `${url}?trashed=1`, null, { 'X-Actor-User': 'Bob' }));
+  assert.equal(trashedDenied.status, 403, 'Papierkorb nur für Admin');
+  const bobGet = await sheetsMod.default(makeReq('GET', `${url}?id=ch_def_alice`, null, { 'X-Actor-User': 'Bob' }));
+  assert.equal(bobGet.status, 200);
+  const bobGetData = await bobGet.json();
+  assert.deepEqual(bobGetData.campaignNotes.map((n) => n.id), ['n_pub'], 'Private Notizen beim fremden GET herausgefiltert');
+  const bobGetNpc = await sheetsMod.default(makeReq('GET', `${url}?id=npc_boss`, null, { 'X-Actor-User': 'Bob' }));
+  assert.equal(bobGetNpc.status, 403, 'Versteckter NSC-Bogen für Spieler gesperrt');
+  passed++;
+  console.log('✓ Test #20: Backend-Sicherheit sheets.mjs (Auth, Ansicht-Schutz, GM-Grenzen, Notiz-Filter)');
+})();
+
+// Test #21: Spielerfarbe pro Kampagnenkarte (Server), Lineal-Checkpoints & Objekt-Startfarbe Schwarz
+await (async () => {
+  const mapsMod = await import('../netlify/functions/maps.mjs');
+  const { computeRulerWaypoints } = await import('../js/map-face.js');
+  const chars = new Map();
+  const mapsStore = new Map();
+  globalThis.__MOCK_STORES__.set('scherbensturm-chars', chars);
+  globalThis.__MOCK_STORES__.set('scherbensturm-maps', mapsStore);
+
+  const reg = {
+    adminHash: 'adm_hash_21',
+    gmUsers: ['gm_lukas'],
+    campaigns: [
+      { id: 'camp_a', name: 'A', gmUsers: ['gm_lukas'], allowedUsers: ['alice', 'bob'] },
+      { id: 'camp_b', name: 'B', gmUsers: ['gm_lukas'], allowedUsers: ['alice'] }
+    ],
+    charCampaigns: {},
+    claims: {},
+    enemyMeta: {}
+  };
+  chars.set('_lobby_meta_registry_', { charId: '_lobby_meta_registry_', profile: { name: '__REGISTRY__' }, registry: reg });
+
+  const url = 'https://test.local/.netlify/functions/maps';
+  const call = (body) => mapsMod.default(makeReq('POST', url, body));
+
+  // Alice und Bob setzen ihre eigene Spielerfarbe auf camp_a
+  const rAlice = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Alice', op: { kind: 'setPlayerColor', color: '#38BDF8', user: 'bob' } });
+  assert.equal(rAlice.status, 200, 'Spieler darf eigene Farbe speichern');
+  const dAlice = await rAlice.json();
+  assert.equal(dAlice.index.playerColors.alice, '#38bdf8');
+  assert.equal(dAlice.index.playerColors.bob, undefined, 'Spoofing von op.user wird ignoriert');
+
+  const rBob = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Bob', baseRev: 0, op: { kind: 'setPlayerColor', color: '#22c55e' } });
+  assert.equal(rBob.status, 200, 'Veraltete baseRev blockiert setPlayerColor nicht');
+  const dBob = await rBob.json();
+  assert.deepEqual(dBob.index.playerColors, { alice: '#38bdf8', bob: '#22c55e' });
+
+  // GM sieht alle Spielerfarben in camp_a; camp_b bleibt unabhängig leer
+  const rGm = await call({ action: 'load', campId: 'camp_a', actorUser: 'gm_lukas' });
+  assert.deepEqual((await rGm.json()).index.playerColors, { alice: '#38bdf8', bob: '#22c55e' });
+  const rCampB = await call({ action: 'load', campId: 'camp_b', actorUser: 'Alice' });
+  assert.deepEqual((await rCampB.json()).index.playerColors, {}, 'Farbe gilt pro Kampagnenkarte');
+
+  // Sicherheit & Validierung
+  const rEve = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Eve', op: { kind: 'setPlayerColor', color: '#112233' } });
+  assert.equal(rEve.status, 403, 'Nicht-Mitglied darf Farbe nicht setzen');
+  const rBad = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Alice', op: { kind: 'setPlayerColor', color: 'rot' } });
+  assert.equal(rBad.status, 400, 'Ungültiger Farbwert wird abgelehnt');
+
+  // Reset entfernt nur die eigene Farbe
+  const rReset = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Alice', op: { kind: 'setPlayerColor', reset: true } });
+  assert.equal(rReset.status, 200);
+  assert.deepEqual((await rReset.json()).index.playerColors, { bob: '#22c55e' });
+
+  // Lineal-Checkpoints (kumulative Distanzen, Deduplizierung & Formatierung)
+  const wpMulti = computeRulerWaypoints([{ x: 0, y: 0 }, { x: 64, y: 0 }, { x: 64, y: 128 }, { x: 128, y: 128 }], 64, 1);
+  assert.equal(wpMulti.nodes.length, 3);
+  assert.deepEqual(wpMulti.nodes.map((n) => n.label), ['1', '3', '4 m']);
+  assert.equal(wpMulti.nodes[2].isEnd, true);
+  assert.equal(wpMulti.nodes[0].isEnd, false);
+
+  const wpFrac = computeRulerWaypoints([{ x: 0, y: 0 }, { x: 108.8, y: 0 }], 64, 1);
+  assert.equal(wpFrac.nodes[0].label, '1,7 m');
+
+  const wpDedup = computeRulerWaypoints([{ x: 0, y: 0 }, { x: 64, y: 0 }, { x: 64.5, y: 0 }], 64, 1);
+  assert.equal(wpDedup.pts.length, 2, 'Doppelter Endpunkt am Checkpoint wird eingeklappt');
+  assert.deepEqual(wpDedup.nodes.map((n) => n.label), ['1 m']);
+
+  const wpInt = computeRulerWaypoints([{ x: 0, y: 0 }, { x: 512, y: 0 }], 64, 1);
+  assert.equal(wpInt.nodes[0].label, '8 m');
+
+  // Statische Prüfung auf Trennung in js/map.js
+  const mapSrc = readFileSync(new URL('../js/map.js', import.meta.url), 'utf8');
+  assert.ok(mapSrc.includes("color: '#000000'") && mapSrc.includes("lastObjColor: '#000000'") && mapSrc.includes("playerColor: '#f43f5e'"), 'Objekt-Startfarbe Schwarz und Trennung von playerColor vorhanden');
+  assert.ok(!mapSrc.includes("writeMapUi('accent'"), 'Objektfarben überschreiben nicht mehr mapUi.accent');
+
+  passed++;
+  console.log('✓ Test #21: Spielerfarbe pro Kampagnenkarte, Lineal-Checkpoints & Startfarbe Schwarz');
+})();
+
+// Test #22: Performance-, CORS-, Cache-, Bild-Batch- & Stale-Load-Abbruchtests
+await (async () => {
+  const sheetsMod = await import('../netlify/functions/sheets.mjs');
+  const mapsMod = await import('../netlify/functions/maps.mjs');
+  const cloudMod = await import('../js/cloud.js');
+
+  const sheetsUrl = 'https://test.local/.netlify/functions/sheets';
+  const mapsUrl = 'https://test.local/.netlify/functions/maps';
+
+  // 1. CORS OPTIONS Preflight ohne ReferenceError inkl. X-Actor-User-Enc
+  for (const [label, res] of [
+    ['sheets', await sheetsMod.default(makeReq('OPTIONS', sheetsUrl))],
+    ['maps', await mapsMod.default(makeReq('OPTIONS', mapsUrl))]
+  ]) {
+    assert.equal(res.status, 204, `${label} OPTIONS liefert 204`);
+    assert.equal(res.headers.get('Access-Control-Allow-Origin'), '*', `${label} Allow-Origin *`);
+    const hdrs = String(res.headers.get('Access-Control-Allow-Headers') || '');
+    for (const reqHdr of ['X-Actor-User', 'X-Actor-User-Enc', 'X-Admin-Hash']) {
+      assert.ok(hdrs.includes(reqHdr), `${label} Allow-Headers enthält ${reqHdr}`);
+    }
+  }
+
+  // 2. sheets.mjs ETag-Summary-Cache (_lobby_sheets_index_)
+  const chars = new Map();
+  const mapsStore = new Map();
+  const charEtags = new Map();
+  globalThis.__MOCK_STORES__.set('scherbensturm-chars', chars);
+  globalThis.__MOCK_STORES__.set('scherbensturm-maps', mapsStore);
+  globalThis.__MOCK_STORE_ETAGS__ = new Map([['scherbensturm-chars', charEtags]]);
+
+  const reg = {
+    adminHash: 'adm_hash_22',
+    gmUsers: ['gm_perf'],
+    campaigns: [{ id: 'camp_perf', name: 'Perf', gmUsers: ['gm_perf'], allowedUsers: ['alice', 'bob', 'jörg'] }],
+    charCampaigns: { ch_1: 'default', ch_2: 'default', ch_3: 'default', ch_joerg: 'default' },
+    claims: { ch_1: 'Alice', ch_2: 'Bob', ch_3: 'Alice', ch_joerg: 'Jörg' },
+    enemyMeta: {}
+  };
+  const ch1 = { charId: 'ch_1', owner: 'Alice', campaignId: 'default', profile: { name: 'Alpha' } };
+  const ch2 = { charId: 'ch_2', owner: 'Bob', campaignId: 'default', profile: { name: 'Beta' } };
+  const ch3 = { charId: 'ch_3', owner: 'Alice', campaignId: 'default', profile: { name: 'Gamma' } };
+  const chJoerg = {
+    charId: 'ch_joerg',
+    owner: 'Jörg',
+    campaignId: 'default',
+    profile: { name: 'Jörgs Held' },
+    campNoteFolders: [{ id: 'f_priv', name: 'Privat', isPublic: false }, { id: 'f_pub', name: 'Offen', isPublic: true }],
+    campaignNotes: [{ id: 'n_priv', folderId: 'f_priv', isPublic: false, title: 'Geheim' }, { id: 'n_pub', folderId: 'f_pub', isPublic: true, title: 'Sichtbar' }]
+  };
+  chars.set('_lobby_meta_registry_', { charId: '_lobby_meta_registry_', profile: { name: '__REGISTRY__' }, registry: reg });
+  chars.set('ch_1', ch1); charEtags.set('ch_1', 'et_1_a');
+  chars.set('ch_2', ch2); charEtags.set('ch_2', 'et_2_a');
+  chars.set('ch_3', ch3); charEtags.set('ch_3', 'et_3_a');
+  chars.set('ch_joerg', chJoerg); charEtags.set('ch_joerg', 'et_j_a');
+
+  const list1 = await (await sheetsMod.default(makeReq('GET', sheetsUrl))).json();
+  assert.equal(list1.length, 4, 'Erste Lobby-Liste liefert alle 4 Bögen');
+  assert.ok(chars.has('_lobby_sheets_index_'), 'ETag-Summary-Index wird angelegt');
+
+  const getLog = [];
+  globalThis.__MOCK_STORE_GET_LOG__ = getLog;
+  const list2 = await (await sheetsMod.default(makeReq('GET', sheetsUrl))).json();
+  assert.equal(list2.length, 4);
+  const charGets2 = getLog.filter((e) => e.store === 'scherbensturm-chars' && ['ch_1', 'ch_2', 'ch_3', 'ch_joerg'].includes(e.key));
+  assert.equal(charGets2.length, 0, 'Zweite GET-Liste macht 0 Char-Blob-Reads bei unveränderten ETags');
+
+  chars.set('ch_2', { ...ch2, profile: { name: 'Beta Neu' } });
+  charEtags.set('ch_2', 'et_2_b');
+  getLog.length = 0;
+  const list3 = await (await sheetsMod.default(makeReq('GET', sheetsUrl))).json();
+  const charGets3 = getLog.filter((e) => e.store === 'scherbensturm-chars' && ['ch_1', 'ch_2', 'ch_3', 'ch_joerg'].includes(e.key));
+  assert.deepEqual(charGets3.map((e) => e.key), ['ch_2'], 'Bei ETag-Änderung wird nur ch_2 neu geladen');
+  assert.equal(list3.find((x) => x.id === 'ch_2')?.name, 'Beta Neu');
+
+  // 3. X-Actor-User-Enc: 1 Encoding (Client) & Decoding (Server)
+  const prevUser = CLOUD.currentUser;
+  const prevAdmin = CLOUD.isAdmin;
+  CLOUD.currentUser = 'Jörg';
+  CLOUD.isAdmin = false;
+  const encHdrs = cloudMod.getSheetAuthHeaders();
+  assert.equal(encHdrs['X-Actor-User'], encodeURIComponent('Jörg'));
+  assert.equal(encHdrs['X-Actor-User-Enc'], '1');
+  CLOUD.currentUser = prevUser;
+  CLOUD.isAdmin = prevAdmin;
+
+  const joergOwn = await (await sheetsMod.default(makeReq('GET', `${sheetsUrl}?id=ch_joerg`, null, encHdrs))).json();
+  assert.deepEqual(joergOwn.campaignNotes.map((n) => n.id), ['n_priv', 'n_pub'], 'Owner mit Umlaut behält private Notizen');
+  const joergOther = await (await sheetsMod.default(makeReq('GET', `${sheetsUrl}?id=ch_joerg`, null, { 'X-Actor-User': 'Bob' }))).json();
+  assert.deepEqual(joergOther.campaignNotes.map((n) => n.id), ['n_pub'], 'Fremder Spieler bekommt nur öffentliche Notizen');
+
+  // 4. POST Save liest bestehenden Bogen nur einmal (kein doppeltes readSheet)
+  getLog.length = 0;
+  const saveRes = await sheetsMod.default(makeReq('POST', sheetsUrl, { ...ch1, profile: { name: 'Alpha 2' }, _reqAuth: { actorUser: 'Alice' } }));
+  assert.equal(saveRes.status, 200);
+  const ch1Gets = getLog.filter((e) => e.store === 'scherbensturm-chars' && e.key === 'ch_1');
+  assert.equal(ch1Gets.length, 1, 'POST liest Zielbogen nur genau einmal');
+
+  // 5. maps.mjs handleImage Fast-Path (0 Szenen-Reads bei Index-Treffer, nur preferredMapId bei Szenenbild)
+  const mapEntries = Array.from({ length: 8 }, (_, idx) => ({ id: `map_${idx + 1}`, name: `Szene ${idx + 1}`, updatedAtMs: 1 }));
+  mapsStore.set('_mapidx_camp_perf', {
+    rev: 2,
+    activeMapId: 'map_5',
+    maps: mapEntries,
+    gallery: [{ id: 'img_gal_1', name: 'Galeriebild' }],
+    actors: [
+      { id: 'act_vis', name: 'Sichtbar', imgId: 'img_act_vis', show: true, visMode: 'all', visUsers: [] },
+      { id: 'act_sec', name: 'Geheim', imgId: 'img_act_sec', show: false, visMode: 'none', visUsers: [] }
+    ],
+    handouts: [
+      { id: 'ho_sec', title: 'SL-Notiz', imgId: 'img_ho_sec', show: false, visMode: 'none', visUsers: [] }
+    ],
+    sections: [],
+    charAccess: {},
+    charImages: {},
+    playerColors: {}
+  });
+  for (let i = 1; i <= 8; i++) {
+    mapsStore.set(`_mapscene_camp_perf_map_${i}`, {
+      rev: i === 5 ? 3 : 1,
+      settings: { gridOn: true, fowMode: i === 5 ? 'dynamic' : 'off', bgImageId: i === 5 ? 'img_bg_5' : '' },
+      fow: { resetSeq: 1, walls: [], reveal: [], hide: [] },
+      play: { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+      map: { tokens: [], strokes: [], images: [], shapes: [], texts: [] }
+    });
+    mapsStore.set(`_mapgm_camp_perf_map_${i}`, { rev: i === 5 ? 4 : 1, tokens: [], strokes: [], images: [], shapes: [], texts: [] });
+  }
+  const tinyPng = 'data:image/png;base64,iVBORw0KGgo=';
+  mapsStore.set('_mapimg_img_gal_1', { dataUrl: tinyPng, name: 'Gal' });
+  mapsStore.set('_mapimg_img_bg_5', { dataUrl: tinyPng, name: 'BG5' });
+  mapsStore.set('_mapimg_img_act_vis', { dataUrl: tinyPng, name: 'Vis' });
+  mapsStore.set('_mapimg_img_act_sec', { dataUrl: tinyPng, name: 'Sec' });
+  mapsStore.set('_mapimg_img_ho_sec', { dataUrl: tinyPng, name: 'HoSec' });
+  const bigPng = 'data:image/png;base64,' + 'A'.repeat(2100000);
+  mapsStore.set('_mapimg_img_big_1', { dataUrl: bigPng, name: 'Big1' });
+  mapsStore.set('_mapimg_img_big_2', { dataUrl: bigPng, name: 'Big2' });
+  const idxPerf = mapsStore.get('_mapidx_camp_perf');
+  idxPerf.gallery.push({ id: 'img_big_1', name: 'Big1' }, { id: 'img_big_2', name: 'Big2' });
+  mapsStore.set('_mapidx_camp_perf', idxPerf);
+
+  getLog.length = 0;
+  const rGal = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'image', campId: 'camp_perf', actorUser: 'gm_perf', imgId: 'img_gal_1' }));
+  assert.equal(rGal.status, 200);
+  const sceneReadsGal = getLog.filter((e) => e.store === 'scherbensturm-maps' && (e.key.startsWith('_mapscene_') || e.key.startsWith('_mapgm_')));
+  assert.equal(sceneReadsGal.length, 0, 'Index-Treffer in handleImage liest 0 Szenen-/GM-Blobs');
+
+  getLog.length = 0;
+  const rBg5 = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'image', campId: 'camp_perf', actorUser: 'gm_perf', mapId: 'map_5', imgId: 'img_bg_5' }));
+  assert.equal(rBg5.status, 200);
+  const otherSceneReads = getLog.filter((e) => e.store === 'scherbensturm-maps' && (e.key.startsWith('_mapscene_') || e.key.startsWith('_mapgm_')) && !e.key.endsWith('_map_5'));
+  assert.equal(otherSceneReads.length, 0, 'Szenenbild-Scan liest bei mapId-Hinweis nur map_5');
+
+  // 6. maps.mjs handleImages Batching, Payload-Budget & strikte Spielersichtbarkeit
+  const rBig = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'images', campId: 'camp_perf', actorUser: 'gm_perf', imgIds: ['img_big_1', 'img_big_2'] }));
+  assert.equal(rBig.status, 200);
+  const dBig = await rBig.json();
+  assert.equal(Object.keys(dBig.images).length, 1, '3,5-MB-Budget begrenzt große Batch-Antwort');
+  assert.equal(dBig.remaining.length, 1, 'Überschüssiges Bild wird in remaining gemeldet');
+
+  const rVis = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'images', campId: 'camp_perf', actorUser: 'Alice', imgIds: ['img_act_vis', 'img_act_sec', 'img_ho_sec'] }));
+  assert.equal(rVis.status, 200);
+  const dVis = await rVis.json();
+  assert.deepEqual(Object.keys(dVis.images), ['img_act_vis'], 'Spieler erhält nur sichtbare Actor-Bilder');
+  assert.ok(dVis.missing.includes('img_act_sec') && dVis.missing.includes('img_ho_sec'), 'Geheime Bilder landen in missing');
+
+  // 7. maps.mjs handleLoad unchanged-Fast-Path überspringt _mapfow_-Reads
+  getLog.length = 0;
+  const rLoadUnch = await mapsMod.default(makeReq('POST', mapsUrl, {
+    action: 'load',
+    campId: 'camp_perf',
+    actorUser: 'gm_perf',
+    mapId: 'map_5',
+    knownMapId: 'map_5',
+    knownRev: 3,
+    knownIndexRev: 2,
+    knownGmRev: 4
+  }));
+  assert.equal(rLoadUnch.status, 200);
+  const dLoadUnch = await rLoadUnch.json();
+  assert.equal(dLoadUnch.unchanged, true);
+  assert.equal(getLog.filter((e) => e.key.startsWith('_mapfow_')).length, 0, 'unchanged-Fast-Path liest kein _mapfow_-Blob');
+
+  // 8. Client loadCloudCharacter + cancelPendingSheetLoad Race-Schutz
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (url, opts = {}) => new Promise((resolve, reject) => {
+    const isSlow = String(url).includes('char_slow');
+    const delay = isSlow ? 120 : 10;
+    const t = setTimeout(() => {
+      resolve(new Response(JSON.stringify({
+        charId: isSlow ? 'char_slow' : 'char_fast',
+        owner: 'Alice',
+        campaignId: 'default',
+        profile: { name: isSlow ? 'Slow' : 'Fast' }
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }, delay);
+    if (opts?.signal) {
+      const onAbort = () => {
+        clearTimeout(t);
+        reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+      };
+      if (opts.signal.aborted) onAbort();
+      else opts.signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+  try {
+    CLOUD.currentUser = 'Alice';
+    CLOUD.isAdmin = false;
+    UI.inHome = true;
+    UI.inLobby = false;
+    UI.sheetLoaded = false;
+    const pSlow = cloudMod.loadCloudCharacter('char_slow', true);
+    const pFast = cloudMod.loadCloudCharacter('char_fast', true);
+    const [rSlow, rFast] = await Promise.all([pSlow, pFast]);
+    assert.equal(rSlow, false, 'Veralteter langsamer Load wird verworfen');
+    assert.equal(rFast, true, 'Aktueller schneller Load gewinnt');
+    assert.equal(stateMod.S.charId, 'char_fast');
+    assert.equal(UI.inHome, false, 'UI.inHome wird auch im View-Branch zurückgesetzt');
+    assert.equal(CLOUD.loadingCharId, '');
+
+    UI.inLobby = true;
+    const pSlow2 = cloudMod.loadCloudCharacter('char_slow', true);
+    cloudMod.cancelPendingSheetLoad();
+    const rSlow2 = await pSlow2;
+    assert.equal(rSlow2, false, 'Abgebrochener Load liefert false');
+    assert.equal(UI.inLobby, true, 'Lobby bleibt nach Abbruch aktiv');
+    assert.equal(stateMod.S.charId, 'char_fast', 'Späte Antwort überschreibt aktiven Bogen nicht');
+    assert.equal(CLOUD.loadingCharId, '');
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__MOCK_STORE_ETAGS__ = null;
+    globalThis.__MOCK_STORE_GET_LOG__ = null;
+  }
+
+  passed++;
+  console.log('✓ Test #22: CORS-OPTIONS, ETag-Cache, X-Actor-User-Enc, Bild-Fast-Path, Batch-Budget & Stale-Load-Abbruch');
+})();
+
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);
+

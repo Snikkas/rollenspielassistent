@@ -2521,7 +2521,9 @@ export const normPackMatchName=s=>String(s||'').trim().toLowerCase().replace(/\s
 export function findDuplicatePwEntry(name,excludeId=''){
   const key=normPackMatchName(name);
   if(!key) return null;
-  return [...(S.powers||[]),...(S.augments||[])].find(x=>x&&x.id!==excludeId&&normPackMatchName(x.name)===key)||null;
+  const selfItem=excludeId?[...(S.powers||[]),...(S.augments||[])].find(x=>x&&x.id===excludeId):null;
+  if(selfItem?.allowDuplicate) return null;
+  return [...(S.powers||[]),...(S.augments||[])].find(x=>x&&x.id!==excludeId&&!x.allowDuplicate&&normPackMatchName(x.name)===key)||null;
 }
 export function makeUniquePwName(baseName,excludeId=''){
   const clean=String(baseName||'').trim();
@@ -2753,6 +2755,7 @@ export function downloadPowerPackJson(pack,filenameBase){
 }
 export function resolveLibraryAugmentParentName(rawAug,currentPack,allPacks){
   if(!rawAug||typeof rawAug!=='object') return '';
+  if(rawAug.isGeneric||currentPack?.isGenericPack) return '';
   const ppid=String(rawAug.parentPowerId||'').trim();
   if(ppid){
     const findInPack=pk=>{
@@ -2786,6 +2789,7 @@ export function getSuggestedAugmentsForPower(power,currentPack,allPacks){
   const out=[], seen=new Set();
   const addAug=(a,srcPk)=>{
     if(!a||typeof a!=='object') return;
+    if(a.isGeneric||srcPk?.isGenericPack) return;
     const aid=String(a.id||'').trim();
     const key=aid||(`${srcPk?.id||''}::${normPackMatchName(a.name)}`);
     if(!key||seen.has(key)) return;
@@ -2793,6 +2797,7 @@ export function getSuggestedAugmentsForPower(power,currentPack,allPacks){
     out.push({aug:a,sourcePack:srcPk,sourcePackId:String(srcPk?.id||''),isCrossPack:String(srcPk?.id||'')!==String(currentPack?.id||'')});
   };
   const matchesPower=(a,srcPk)=>{
+    if(a?.isGeneric||srcPk?.isGenericPack) return false;
     const ppid=String(a?.parentPowerId||'').trim();
     if(ppid&&((pid&&ppid===pid)||(ptid&&ppid===ptid))) return true;
     if(pNameNorm){
@@ -2805,7 +2810,7 @@ export function getSuggestedAugmentsForPower(power,currentPack,allPacks){
     if(matchesPower(a,currentPack)) addAug(a,currentPack);
   });
   (Array.isArray(allPacks)?allPacks:[]).forEach(otherPk=>{
-    if(!otherPk||otherPk.id===currentPack?.id) return;
+    if(!otherPk||otherPk.id===currentPack?.id||otherPk.isGenericPack) return;
     (Array.isArray(otherPk.augments)?otherPk.augments:[]).forEach(a=>{
       if(matchesPower(a,otherPk)) addAug(a,otherPk);
     });
@@ -2813,7 +2818,7 @@ export function getSuggestedAugmentsForPower(power,currentPack,allPacks){
   return out;
 }
 export function importPowerPackIntoSheet(rawPack,opts={}){
-  const summary={addedSec:0,addedPw:0,addedAug:0,autoLinkedAugs:0,updatedPw:0,skipped:0,duplicateNames:[],fullSlotNotices:[]};
+  const summary={addedSec:0,addedPw:0,addedAug:0,addedGenericAug:0,autoLinkedAugs:0,updatedPw:0,skipped:0,duplicateNames:[],fullSlotNotices:[]};
   const recordDupName=nm=>{const clean=String(nm||'').trim();if(clean&&!summary.duplicateNames.includes(clean))summary.duplicateNames.push(clean);};
   const recordFullSlot=(augName,powerName)=>{
     const aClean=String(augName||'').trim()||'Augment', pClean=String(powerName||'').trim();
@@ -2833,6 +2838,7 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
       sourcePacks.push({
         id:String(p.id||''),
         name:String(p.name||src.name||'Kräfte-Paket').trim()||'Kräfte-Paket',
+        isGenericPack:Boolean(p.isGenericPack||String(p.id||'').toLowerCase()==='generische_augmente'),
         sections:Array.isArray(p.sections)?p.sections:(Array.isArray(p.powerSections)?p.powerSections:[]),
         powers:Array.isArray(p.powers)?p.powers:[],
         augments:Array.isArray(p.augments)?p.augments:[]
@@ -2842,6 +2848,7 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
     sourcePacks.push({
       id:String(src.id||''),
       name:String(src.name||src.profile?.name||'Kräfte-Paket').trim()||'Kräfte-Paket',
+      isGenericPack:Boolean(src.isGenericPack||String(src.id||'').toLowerCase()==='generische_augmente'),
       sections:Array.isArray(src.sections)?src.sections:(Array.isArray(src.powerSections)?src.powerSections:[]),
       powers:Array.isArray(src.powers)?src.powers:[],
       augments:Array.isArray(src.augments)?src.augments:[]
@@ -3014,11 +3021,13 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
     });
 
     incAugs.forEach(rawAug=>{
-      const oldParentId=String(rawAug.parentPowerId||'');
-      let mappedParentId=(oldParentId&&pwIdMap.has(oldParentId))?pwIdMap.get(oldParentId):'';
+      const isGeneric=Boolean(rawAug.isGeneric||pk.isGenericPack);
+      const allowDup=Boolean(rawAug.allowDuplicate);
+      const oldParentId=isGeneric?'':String(rawAug.parentPowerId||'');
+      let mappedParentId=(!isGeneric&&oldParentId&&pwIdMap.has(oldParentId))?pwIdMap.get(oldParentId):'';
       let autoLinkedByName=false;
       let fullSlotParentName='';
-      if(!mappedParentId){
+      if(!isGeneric&&!mappedParentId){
         const parentNameCand=resolveLibraryAugmentParentName(rawAug,pk,allRefPacks);
         const normParentName=normPackMatchName(parentNameCand);
         if(normParentName){
@@ -3032,12 +3041,12 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
             }
           }
         }
-      }else if(getLinkedAugs(mappedParentId).length>=3){
+      }else if(mappedParentId&&getLinkedAugs(mappedParentId).length>=3){
         const fullPw=S.powers.find(p=>p&&p.id===mappedParentId);
         fullSlotParentName=String(fullPw?.name||'').trim();
         mappedParentId='';
       }
-      if(dedupeMode==='skipExisting'||dedupeMode==='updateExisting'){
+      if(!allowDup&&(dedupeMode==='skipExisting'||dedupeMode==='updateExisting')){
         const existing=findExistingAugment(rawAug,mappedParentId);
         if(existing){
           if(dedupeMode==='skipExisting'){
@@ -3050,14 +3059,14 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
             return;
           }
           const hadParent=Boolean(existing.parentPowerId);
-          const finalParentId=existing.parentPowerId||((mappedParentId&&getLinkedAugs(mappedParentId).length<3)?mappedParentId:'');
+          const finalParentId=isGeneric?(existing.parentPowerId||''):(existing.parentPowerId||((mappedParentId&&getLinkedAugs(mappedParentId).length<3)?mappedParentId:''));
           if(!hadParent&&!finalParentId&&fullSlotParentName) recordFullSlot(rawAug.name,fullSlotParentName);
           if(!hadParent&&finalParentId&&autoLinkedByName) summary.autoLinkedAugs++;
           const oldAugSecId=String(rawAug.sectionId||'');
           const mappedAugSecId=(oldAugSecId&&secIdMap.has(oldAugSecId))?secIdMap.get(oldAugSecId):targetSectionId;
           const existingFreeSec=(!hadParent&&existing.sectionId&&S.powerSections.some(s=>s.id===existing.sectionId))?existing.sectionId:'';
           const finalAugSecId=finalParentId?'':(mappedAugSecId||existingFreeSec||'');
-          const norm=normPwEntry({...clone(rawAug),id:existing.id,parentPowerId:finalParentId,sectionId:finalAugSecId,showManual:false},true);
+          const norm=normPwEntry({...clone(rawAug),id:existing.id,parentPowerId:finalParentId,sectionId:finalAugSecId,isGeneric,allowDuplicate:allowDup,showManual:false},true);
           norm.templateId=norm.templateId||existing.templateId||'';
           norm.collapsed=existing.collapsed;
           Object.assign(existing,norm);
@@ -3066,7 +3075,7 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
           return;
         }
       }
-      if(findDuplicatePwEntry(rawAug.name)){
+      if(!allowDup&&findDuplicatePwEntry(rawAug.name)){
         summary.skipped++;
         recordDupName(rawAug.name);
         return;
@@ -3079,12 +3088,13 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
       if(!mappedParentId&&fullSlotParentName) recordFullSlot(rawAug.name,fullSlotParentName);
       if(mappedParentId&&autoLinkedByName) summary.autoLinkedAugs++;
       const oldAugSecId=String(rawAug.sectionId||'');
-      const finalAugSecId=mappedParentId?'':((oldAugSecId&&secIdMap.has(oldAugSecId))?secIdMap.get(oldAugSecId):targetSectionId);
+      const finalAugSecId=mappedParentId?'':((!isGeneric&&oldAugSecId&&secIdMap.has(oldAugSecId))?secIdMap.get(oldAugSecId):targetSectionId);
       const newId=uid();
-      const norm=normPwEntry({...clone(rawAug),id:newId,parentPowerId:mappedParentId,sectionId:finalAugSecId,showManual:false},true);
+      const norm=normPwEntry({...clone(rawAug),id:newId,parentPowerId:mappedParentId,sectionId:finalAugSecId,isGeneric,allowDuplicate:allowDup,showManual:false},true);
       S.augments.push(norm);
       trackMeta(norm);
       summary.addedAug++;
+      if(isGeneric) summary.addedGenericAug++;
     });
   });
 

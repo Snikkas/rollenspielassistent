@@ -1,9 +1,12 @@
 import {
-  STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, DEFAULT_PALETTE_ID, PALETTES, LEGACY_PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, PW_MODE_KEY, PW_READ_WIDTH_KEY, PW_READ_WIDTH_PRESETS, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
+  STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, DEFAULT_PALETTE_ID, PALETTES, LEGACY_PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, STUDIO_DOCK_KEY, DOCK_TOOLS, STUDIO_DOCK_DEFAULT_W, STUDIO_DOCK_MIN_W, STUDIO_DOCK_MAX_W, PW_MODE_KEY, PW_READ_WIDTH_KEY, PW_READ_WIDTH_PRESETS, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, toFlt, isHex, sortAlpha, simpleHash, sortTagDefs, sanitizeSecHierarchy, safeStorageSet, setStorageToast, warnCatch
 } from './utils.js';
+import {
+  icon
+} from './icons.js';
 import {
   hooks
 } from './ui-hooks.js';
@@ -53,7 +56,11 @@ export function renderSystemIconHtml(iconKey, sizeCls = 'w-4 h-4'){
   if(fn) return fn(sizeCls);
   return `<span aria-hidden="true" class="${sizeCls} inline-flex items-center justify-center shrink-0 pointer-events-none">✦</span>`;
 }
-export const findMainArt=name=>{const low=String(name||'').trim().toLowerCase();return DEF_MAIN_ARTS.find(a=>a.toLowerCase()===low)||'';};
+export const findMainArt=name=>{
+  const low=String(name||'').trim().toLowerCase();
+  if(low==='grundaktion') return 'Hauptaktion';
+  return DEF_MAIN_ARTS.find(a=>a.toLowerCase()===low)||'';
+};
 export const getPwMainArts=it=>{
   if(!it||typeof it!=='object') return [];
   if(Array.isArray(it.arts)){
@@ -62,7 +69,8 @@ export const getPwMainArts=it=>{
     const out=DEF_MAIN_ARTS.filter(a=>set.has(a));
     if(out.length) return out;
     const rawArt=String(it.art||'').trim();
-    return (rawArt&&!findMainArt(rawArt))?[rawArt]:[];
+    const mapped=findMainArt(rawArt);
+    return mapped?[mapped]:(rawArt?[rawArt]:[]);
   }
   const rawArt=String(it.art||'').trim();
   if(!rawArt) return [];
@@ -71,7 +79,7 @@ export const getPwMainArts=it=>{
 };
 export const findActionSub=name=>{const low=String(name||'').trim().toLowerCase();return DEF_ACTION_SUBS.find(a=>a.toLowerCase()===low)||'';};
 export const getPwTermTip=term=>{const low=String(term||'').trim().toLowerCase();if(!low)return '';const hit=Object.entries(PW_ACTION_TIPS).find(([k])=>k.toLowerCase()===low);return hit?`${hit[0]}\n${hit[1]}`:'';};
-export const isReservedPwTerm=name=>{const low=String(name||'').trim().toLowerCase();return Boolean(low&&(DEF_MAIN_ARTS.some(a=>a.toLowerCase()===low)||DEF_ACTION_SUBS.some(a=>a.toLowerCase()===low)));};
+export const isReservedPwTerm=name=>{const low=String(name||'').trim().toLowerCase();return Boolean(low&&(low==='grundaktion'||low==='kraftaktion'||DEF_MAIN_ARTS.some(a=>a.toLowerCase()===low)||DEF_ACTION_SUBS.some(a=>a.toLowerCase()===low)));};
 export const getPwTierKey=(it,isAug=false)=>{const isLeg=!isAug&&!it?.parentPowerId&&it?.tier==='marginal'&&it?.manualCost&&toInt(it?.sp,0)===0&&toInt(it?.msp,0)===0;return isLeg?'basisaktion':(PW_TIERS[it?.tier]?it.tier:'marginal');};
 
 export const makeStyleSlot=()=>({palette:DEFAULT_PALETTE_ID,bg:'',overlay:75,blur:0,fit:'cover',pos:'center'});
@@ -338,9 +346,9 @@ export const getEffectiveBlockZoneLabel=item=>{
   if(zones.length===1) return zones[0];
   return `${zones.join(', ')} (🎲 ${zones.length} Zonen)`;
 };
-export const makeWeapon=(wType='melee')=>({id:uid(),name:'',color:'',bgColor:'',collapsed:false,equipped:true,hand:'',img:'',wType:normWeaponType(wType),wAttr:'PR',skillId:'',grip:'',ammoId:'',dmgPool:'lp',dmgType:'',dmgMlpBonus:'0',dmgApBonus:'0',dmgMapBonus:'0',dmgTypesMlp:[],blockZone:'',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],eqMods:[],inflictStatuses:[],flutToEbbe:true,notes:''});
+export const makeWeapon=(wType='melee')=>({id:uid(),name:'',color:'',bgColor:'',collapsed:false,equipped:true,hand:'',img:'',wType:normWeaponType(wType),wAttr:'PR',skillId:'',grip:'',ammoId:'',dmgPool:'lp',dmgType:'',dmgMlpBonus:'0',dmgApBonus:'0',dmgMapBonus:'0',dmgTypesMlp:[],blockZone:'',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],eqMods:[],inflictStatuses:[],notes:''});
 export const makeAmmo=(name='',qty=20)=>({id:uid(),name,color:'',bgColor:'',collapsed:false,img:'',qty:toInt(qty,20),dmgType:'',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],inflictStatuses:[],notes:''});
-export const makeArmor=(arType='armor')=>({id:uid(),arType:normArmorType(arType),name:'',color:'',bgColor:'',collapsed:false,equipped:true,hand:'',noPrimaryBlockZone:false,img:'',grp:'0',protCut:'0',protPierce:'0',protImpact:'0',mentalProt:'0',customProt:[],zones:[],extraZones:[],blockMod:'0',blockZone:'',blockZones:[],wAttr:'ST',skillId:'',dmgPool:'lp',dmgMlpBonus:'0',dmgApBonus:'0',dmgMapBonus:'0',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],eqMods:[],inflictStatuses:[],flutToEbbe:true,notes:''});
+export const makeArmor=(arType='armor')=>({id:uid(),arType:normArmorType(arType),name:'',color:'',bgColor:'',collapsed:false,equipped:true,hand:'',noPrimaryBlockZone:false,img:'',grp:'0',protCut:'0',protPierce:'0',protImpact:'0',mentalProt:'0',customProt:[],zones:[],extraZones:[],blockMod:'0',blockZone:'',blockZones:[],wAttr:'ST',skillId:'',dmgPool:'lp',dmgMlpBonus:'0',dmgApBonus:'0',dmgMapBonus:'0',dmgCut:'0',dmgPierce:'0',dmgImpact:'0',customDmg:[],tags:[],eqMods:[],inflictStatuses:[],notes:''});
 export const normTimedStatusList=arr=>Array.isArray(arr)?arr.filter(x=>x&&typeof x==='object'&&STATUS_DEFS.some(d=>d.k===x.k)).map(x=>{
   const def=STATUS_DEFS.find(d=>d.k===x.k);
   const stacks=def?.stackable===false?1:Math.max(1,Math.min(20,toInt(x.stacks,1)));
@@ -394,7 +402,7 @@ export function normFxAdv(raw){
     sitEnabled:raw.sitEnabled!==false
   };
 }
-export const makePower=(secId='')=>({id:uid(),templateId:'',name:'',color:'',bgColor:'',sectionId:secId,collapsed:false,req:'',tier:'marginal',manualCost:false,sp:1,msp:0,showManual:false,art:'Grundaktion',arts:['Grundaktion'],artManual:false,actionSubs:[],tags:[],formIds:[],useCosts:[],useAmt:0,useRes:'',reserved:false,reservedCosts:[],desc:'',effects:'',rules:'',applyMods:true,bldAmt:'+1',bldStat:'LP-Max',bldMode:'stat',bldSkCnt:'1',bldSkKind:'adv',bldSkId:'',bldSitCnt:'1',bldSitKind:'adv',bldSitLabel:'',bldSitScope:'all',bldArmorKind:'grp',bldArmorAmt:'+1',bldArmorAll:true,bldArmorZones:[],bldDynVar:'WA',bldDynFactor:'/2',bldDynRound:'',bldDynTarget:'desc',actionRoll:makeDefaultActionRoll(),extraRolls:[],boxH:{desc:0,effects:0,rules:0},fxDurOn:false,fxDurMode:'phases',fxDurN:1,fxDmg:'0',fxAskDmg:false,fxAskRes:false,fxAoE:false,fxXferOn:false,fxXferKind:'adv',fxXferN:1,fxXferList:[],fxHealOn:false,fxHealEffects:[],fxHealAskAmt:false,fxHealOverMax:false,fxSelfStatuses:[],fxStatusSpecs:[]});
+export const makePower=(secId='')=>({id:uid(),templateId:'',name:'',color:'',bgColor:'',sectionId:secId,collapsed:false,req:'',tier:'marginal',manualCost:false,sp:1,msp:0,showManual:false,art:'Hauptaktion',arts:['Hauptaktion'],artManual:false,actionSubs:[],tags:[],formIds:[],useCosts:[],useAmt:0,useRes:'',reserved:false,reservedCosts:[],desc:'',effects:'',rules:'',applyMods:true,bldAmt:'+1',bldStat:'LP-Max',bldMode:'stat',bldSkCnt:'1',bldSkKind:'adv',bldSkId:'',bldSitCnt:'1',bldSitKind:'adv',bldSitLabel:'',bldSitScope:'all',bldArmorKind:'grp',bldArmorAmt:'+1',bldArmorAll:true,bldArmorZones:[],bldDynVar:'WA',bldDynFactor:'/2',bldDynRound:'',bldDynTarget:'desc',actionRoll:makeDefaultActionRoll(),extraRolls:[],boxH:{desc:0,effects:0,rules:0},fxDurOn:false,fxDurMode:'phases',fxDurN:1,fxDmg:'0',fxAskDmg:false,fxAskRes:false,fxAoE:false,fxXferOn:false,fxXferKind:'adv',fxXferN:1,fxXferList:[],fxHealOn:false,fxHealEffects:[],fxHealAskAmt:false,fxHealOverMax:false,fxSelfStatuses:[],fxStatusSpecs:[],isGeneric:false,genericGroup:'',genericCond:'',allowDuplicate:false,hideSpendBtn:false});
 export const makeAugment=(pid='',secId='')=>({...makePower(pid?'':String(secId||'')),id:uid(),parentPowerId:String(pid||''),art:'',arts:[],actionSubs:[],tags:['Eigenschaft'],useCosts:[],useAmt:0,useRes:'',actionRoll:makeDefaultActionRoll(),extraRolls:[]});
 export function getPowerRollCount(it){
   if(!it||!it.actionRoll?.enabled) return 0;
@@ -579,6 +587,21 @@ export function findStatusDef(k,sheet=S){
   const key=String(k||'').trim();
   if(!key) return null;
   return STATUS_DEFS.find(d=>d.k===key)||(Array.isArray(sheet?.customStatusDefs)?sheet.customStatusDefs.find(d=>d&&d.k===key):null)||null;
+}
+export function getOrderedCompactStatusDefs(baseList, visibleExtList, customList, sheet=S){
+  const defList=[...(baseList||[]),...(visibleExtList||[]),...(customList||[])];
+  const ord=Array.isArray(sheet?.statusOrder)?sheet.statusOrder:[];
+  if(!ord.length) return defList;
+  const byKey=new Map(defList.map(d=>[d.k,d]));
+  const out=[], seen=new Set();
+  ord.forEach(k=>{
+    const item=byKey.get(k);
+    if(item&&!seen.has(k)){ out.push(item); seen.add(k); }
+  });
+  defList.forEach(d=>{
+    if(!seen.has(d.k)){ out.push(d); seen.add(d.k); }
+  });
+  return out;
 }
 
 export function normArmorTagMod(raw){
@@ -873,8 +896,19 @@ export function normStatusEffects(raw,customDefs=[]){
   });
   return def;
 }
+export const NPC_STANCES = [
+  { key: '', label: 'Standard (NSC)', shortLabel: 'NSC', cls: 'st-npc-default', dotVar: 'var(--st-npc)' },
+  { key: 'ally', label: 'Verbündet', shortLabel: 'Verbündet', cls: 'st-npc-ally', dotVar: 'var(--st-ok)' },
+  { key: 'neutral', label: 'Neutral / Händler', shortLabel: 'Neutral', cls: 'st-npc-neutral', dotVar: 'var(--st-warn)' },
+  { key: 'hostile', label: 'Gegner / Gefahr', shortLabel: 'Gegner', cls: 'st-npc-hostile', dotVar: 'var(--st-danger)' }
+];
+export function getNpcStanceMeta(metaOrStance){
+  const raw=typeof metaOrStance==='string'?metaOrStance:String(metaOrStance?.stance||'');
+  const k=['ally','neutral','hostile'].includes(raw)?raw:'';
+  return NPC_STANCES.find(s=>s.key===k)||NPC_STANCES[0];
+}
 export function makeDefaultEnemyMeta(){
-  return {isEnemy:false,campaignIds:[],diceVisibleByCamp:{},folderByCamp:{},archived:false,category:'',updatedAtMs:0};
+  return {isEnemy:false,campaignIds:[],diceVisibleByCamp:{},folderByCamp:{},archived:false,category:'',stance:'',updatedAtMs:0};
 }
 export function normalizeEnemyMeta(raw,validCampIds=null){
   const src=(raw&&typeof raw==='object')?raw:{};
@@ -898,6 +932,8 @@ export function normalizeEnemyMeta(raw,validCampIds=null){
   if(archived||!isEnemy){
     Object.keys(diceVisibleByCamp).forEach(k=>{delete diceVisibleByCamp[k];});
   }
+  const rawStance=String(src.stance||'').trim().toLowerCase();
+  const stance=['ally','neutral','hostile'].includes(rawStance)?rawStance:'';
   return {
     isEnemy,
     campaignIds,
@@ -905,6 +941,7 @@ export function normalizeEnemyMeta(raw,validCampIds=null){
     folderByCamp,
     archived,
     category:String(src.category||'').trim(),
+    stance,
     updatedAtMs:Math.max(0,toInt(src.updatedAtMs,0))
   };
 }
@@ -1394,7 +1431,7 @@ export function defaultState(){
   ATTRS.forEach(a=>{attributes[a.k]={vw:20,pot:0,mod:0,tr:TR_DEFS.map(()=>false),trNotes:TR_DEFS.map(()=>''),trSp:TR_DEFS.map(()=>null),trMsp:TR_DEFS.map(()=>null)};});
   TABS.forEach(t=>{tabStyles[t.id]=makeStyleSlot();});
   return {
-    version:11,charId:uid(),owner:'',campaignId:'default',sheetType:'character',enemyMeta:makeDefaultEnemyMeta(),cloudAutoSync:true,activeTab:'attributes',quickTab:'bestehen',phase:'ebbe',iniAutoMode:'deploy_only',
+    version:11,charId:uid(),owner:'',campaignId:'default',sheetType:'character',enemyMeta:makeDefaultEnemyMeta(),cloudAutoSync:true,activeTab:'attributes',quickTab:'bestehen',iniAutoMode:'deploy_only',
     profile:{name:'',ancestry:'',concept:'',avatar:''},
     appearance:{dark:true,lobbyDark:true,mode:'global',editScope:'attributes',global:makeStyleSlot(),lobby:makeStyleSlot(),tabs:tabStyles},
     attrColors:{...DEF_ATTR_COLS},secColors:{...DEF_SEC_COLS},
@@ -1402,7 +1439,7 @@ export function defaultState(){
     weaponTagList:clone(DEF_WEAPON_TAGS),armorTagList:clone(DEF_ARMOR_TAGS),ammoTagList:[],
     attributes,secondary:{lpCurrent:8,lpMod:0,lpRegenOvr:'',iniMod:0,mlpCurrent:8,mlpMod:0,mlpRegenOvr:'',apCurrent:3,apMax:3,mapCurrent:3,mapMax:3},
     customRes:{name:'Benutzerdefiniert',current:3,max:3,color:'#c084fc'},extraSecList:[],
-    statusCollapsed:false,statusEffects:makeDefaultStatusEffects(),enabledOptionalStatuses:[],customStatusDefs:[],preparations:[],inspiration:0,inspirationActive:false,
+    statusCollapsed:false,statusEffects:makeDefaultStatusEffects(),enabledOptionalStatuses:[],customStatusDefs:[],statusOrder:[],preparations:[],inspiration:0,inspirationActive:false,
     restActions:makeDefaultRestActions(),
     thresholds:{woundLight:4,woundMedium:7,woundHeavy:10,traumaLight:4,traumaMedium:7,traumaHeavy:10},thresholdsV2:true,
     wounds:[],
@@ -1445,6 +1482,40 @@ export const CN={...CNOTES_DEF};
 export const LD={...LIVEDICE_DEF};
 export const INI={...INI_DEF};
 export const FBW={...FBW_DEF};
+export function clampDockWidth(w, maxW = STUDIO_DOCK_MAX_W){
+  const hi=Math.max(STUDIO_DOCK_MIN_W,Math.round(Number(maxW)||STUDIO_DOCK_MAX_W));
+  const num=Number(w);
+  if(!Number.isFinite(num)||num<=0) return Math.max(STUDIO_DOCK_MIN_W,Math.min(hi,STUDIO_DOCK_DEFAULT_W));
+  return Math.max(STUDIO_DOCK_MIN_W,Math.min(hi,Math.round(num)));
+}
+export function normalizeDockPrefs(raw){
+  const src=raw&&typeof raw==='object'?raw:{};
+  const activeTab=DOCK_TOOLS.includes(src.activeTab)?src.activeTab:'dice';
+  return {activeTab,width:clampDockWidth(src.width)};
+}
+function loadDockPrefs(){
+  try{
+    if(typeof localStorage==='undefined') return normalizeDockPrefs({});
+    const raw=localStorage.getItem(STUDIO_DOCK_KEY);
+    return normalizeDockPrefs(raw?JSON.parse(raw):{});
+  }catch(_){
+    return normalizeDockPrefs({});
+  }
+}
+export const DOCK={open:false,...loadDockPrefs()};
+export function saveDockPrefs(){
+  try{
+    if(typeof localStorage==='undefined') return;
+    safeStorageSet(STUDIO_DOCK_KEY,JSON.stringify({activeTab:DOCK.activeTab,width:clampDockWidth(DOCK.width)}));
+  }catch(e){warnCatch('Dock-Einstellungen',e);}
+}
+export const isDockTool=k=>DOCK_TOOLS.includes(k);
+export function isToolDockedInStudio(k){
+  if(UI.mapOpen||!isDockTool(k)) return false;
+  const st=getWinState(k);
+  if(!st||!st.open) return false;
+  return Boolean(isMobileLayout()||!st.floating);
+}
 export const diceLogs=[];
 export function clearDiceLogs(){ diceLogs.length=0; }
 let toastTimer=null;
@@ -1453,7 +1524,10 @@ export const CTX_MENU={open:false,id:0,key:'',anchorEl:null,opts:null,callbacks:
 export const DUEL={damageOffers:[],statusOffers:[]};
 export const COMBAT={active:false,collapsed:false,hitOk:false,blockPrompt:false,blockPromptReason:'',isCrit:false,eg:0,egMult:1,baseEg:0,isBlocked:false,blockItemRed:false,blockShieldId:'',blockShieldName:'',weaponId:null,shieldId:null,ammoId:null,powerKind:null,powerId:null,attrKey:'',attackerName:'',targetCharId:'',targetName:'',dmgType:'cut',dmgTypeReason:'',pool:'lp',zoneName:'',subZoneName:'',lastHzRoll:null,lastSubHzRoll:null,dmgMod:0,armorMod:0,posted:false,offerId:'',offerStatus:'',offerNote:'',directApplying:false,directAppliedNote:'',ammoSpent:false,hits:[],combinedPosted:false,combinedOfferId:'',combinedOfferStatus:'',combinedOfferNote:'',combinedDirectApplying:false,combinedDirectAppliedNote:''};
 export function syncBodyScrollLock(){
-  document.body.style.overflow=(isMobileLayout()&&Boolean(D.open||CN.open||LD.open||INI.open||FBW.open||UI.modal||CTX_MENU.open))?'hidden':'';
+  const vw=typeof window!=='undefined'?window.innerWidth:1280;
+  const isNavLock=vw<1024&&Boolean(UI.mobileNavOpen||UI.campDrawerOpen);
+  const isDockOverlayLock=vw<1280&&Boolean(DOCK.open&&!UI.mapOpen);
+  document.body.style.overflow=(isNavLock||isDockOverlayLock||(isMobileLayout()&&Boolean(D.open||CN.open||LD.open||INI.open||FBW.open||DOCK.open||UI.modal||CTX_MENU.open)))?'hidden':'';
 }
 export function positionFloatingMenu(menuEl,anchorEl,opts={}){
   if(!menuEl) return;
@@ -1691,12 +1765,12 @@ export function openCtxMenu(opts={}){
   const bodyHtml=typeof opts.html==='string'?opts.html:renderCtxMenuItemsHtml(opts.items||[]);
   const titleTxt=String(opts.title||'').trim();
   if(sheet){
-    mount.innerHTML=`<div class="ctx-backdrop fixed inset-0 z-[79]" data-ctx-backdrop="1"></div><div id="ctxMenuPanel" class="ctx-menu ctx-sheet fixed inset-x-0 bottom-0 z-[80]" role="menu" data-ctx-id="${id}" data-ctx-mode="sheet"><div class="ctx-sheet-handle" aria-hidden="true"></div><div class="ctx-hdr"><span class="ctx-hdr-title">${esc(titleTxt||'Aktionen')}</span><button type="button" data-ctx-close="1" aria-label="Menü schließen" class="btn py-1 px-2.5 text-xs font-black shrink-0">✕</button></div><div class="ctx-body max-h-[75dvh] overflow-y-auto">${bodyHtml}</div></div>`;
+    mount.innerHTML=`<div class="ctx-backdrop fixed inset-0 z-[79]" data-ctx-backdrop="1"></div><div id="ctxMenuPanel" class="ctx-menu ctx-sheet fixed inset-x-0 bottom-0 z-[80]" role="menu" data-ctx-id="${id}" data-ctx-mode="sheet"><div class="ctx-sheet-handle" aria-hidden="true"></div><div class="ctx-hdr"><span class="ctx-hdr-title">${esc(titleTxt||'Aktionen')}</span><button type="button" data-ctx-close="1" aria-label="Menü schließen" class="btn btn-ghost w-8 h-8 p-0 shrink-0">${icon('close','w-3.5 h-3.5')}</button></div><div class="ctx-body max-h-[75dvh] overflow-y-auto">${bodyHtml}</div></div>`;
     const panel=$('ctxMenuPanel');
     if(panel) CTX_MENU.cleanupSwipe=bindSwipeDownClose(panel,'.ctx-sheet-handle, .ctx-hdr',()=>closeCtxMenu());
   }else{
     const minWStyle=opts.minWidth?` style="min-width:${Math.max(140,toInt(opts.minWidth,210))}px"`:'';
-    const hdrHtml=titleTxt?`<div class="ctx-hdr"><span class="ctx-hdr-title">${esc(titleTxt)}</span>${opts.showClose?'<button type="button" data-ctx-close="1" aria-label="Menü schließen" class="btn py-0.5 px-1.5 text-[10px] font-black shrink-0">✕</button>':''}</div>`:'';
+    const hdrHtml=titleTxt?`<div class="ctx-hdr"><span class="ctx-hdr-title">${esc(titleTxt)}</span>${opts.showClose?`<button type="button" data-ctx-close="1" aria-label="Menü schließen" class="btn btn-ghost w-6 h-6 p-0 shrink-0">${icon('close','w-3.5 h-3.5')}</button>`:''}</div>`:'';
     mount.innerHTML=`<div id="ctxMenuPanel" class="ctx-menu ctx-popover fixed z-[80]" role="menu" data-ctx-id="${id}" data-ctx-mode="popover"${minWStyle}>${hdrHtml}<div class="ctx-body">${bodyHtml}</div></div>`;
     const panel=$('ctxMenuPanel');
     if(panel) positionFloatingMenu(panel,opts.anchorEl||null,opts);
@@ -1919,9 +1993,9 @@ export function animateWinTransition(k,mount,fromRect,opts={}){
 export function isWinOccluded(k){
   const st=getWinState(k);
   if(!st||!st.open) return false;
+  if(isToolDockedInStudio(k)) return false;
   const mob=isMobileLayout();
-  const canDock=!mob&&window.innerWidth>=1280;
-  const isOverlay=w=>Boolean(w&&w.open&&(mob||w.floating||w.maximized||UI.inLobby||!canDock||!w.docked));
+  const isOverlay=w=>Boolean(w&&w.open&&(mob||UI.mapOpen||w.floating||w.maximized||w===FBW));
   if(!isOverlay(st)) return false;
   const myZ=toInt(st.z,50);
   return WIN_KEYS.some(otherKey=>{
@@ -1931,17 +2005,43 @@ export function isWinOccluded(k){
     return toInt(o.z,50)>=myZ;
   });
 }
+function ensureMountOutOfDock(mount,bd){
+  if(!mount||mount.parentElement?.id!=='studioDockBody') return;
+  const host=UI.mapOpen?document.body:($('floatWinHost')||document.body);
+  if(bd&&bd.parentElement!==host) host.appendChild(bd);
+  host.appendChild(mount);
+}
 export function applyWinFrame(k,mount,bd,defWClass){
   if(!mount) return;
   cancelWinAnim(k);
   const st=getWinState(k);
-  if(!st.open){WIN_WAS_OPEN[k]=false;mount.className='hidden';mount.style.cssText='';if(bd)bd.classList.add('hidden');syncBodyScrollLock();return;}
+  if(!st.open){
+    WIN_WAS_OPEN[k]=false;
+    mount.className='hidden';
+    mount.style.cssText='';
+    if(bd) bd.classList.add('hidden');
+    ensureMountOutOfDock(mount,bd);
+    if(isDockTool(k)) hooks.syncDockOnToolClose?.(k);
+    syncBodyScrollLock();
+    return;
+  }
   if(!WIN_WAS_OPEN[k]){WIN_WAS_OPEN[k]=true;bringWinToFront(k);}
   const clampedZ=Math.max(50,Math.min(58,toInt(st.z,50)));
+  // Fall A: Docked im rechten Studio-Dock
+  if(!UI.mapOpen&&isDockTool(k)&&(isMobileLayout()||!st.floating)){
+    st.maximized=false;
+    st.docked=false;
+    hooks.syncDockOnToolOpen?.(k,mount,bd);
+    syncBodyScrollLock();
+    return;
+  }
+  // Fall B: Schwebendes Studio-Fenster / Mobile-Frame
+  ensureMountOutOfDock(mount,bd);
   if(isMobileLayout()){
     if(bd) bd.classList.add('hidden');
     mount.className='win-mobile-frame';
     mount.style.cssText=`z-index:${clampedZ}`;
+    hooks.renderStudioDock?.();
     syncBodyScrollLock();
     return;
   }
@@ -1951,82 +2051,58 @@ export function applyWinFrame(k,mount,bd,defWClass){
     const pad=12;
     const maxW=Math.max(240,vw-pad*2);
     const maxH=Math.max(120,vh-pad*2);
-    if(bd) bd.classList.toggle('hidden', Boolean(st.floating));
-    mount.className=`fixed z-50 overflow-hidden flex flex-col shadow-2xl rounded-2xl win-maximized${k==='ini'?' ini-floating-overlay':''}`;
+    if(bd) bd.classList.add('hidden');
+    mount.className=`fixed z-50 overflow-hidden flex flex-col rounded-xl win-maximized st-float-win${k==='ini'?' ini-floating-overlay':''}`;
     mount.style.cssText=`position:fixed!important;left:${pad}px;top:${pad}px;width:${maxW}px;max-width:${maxW}px;height:${maxH}px;max-height:${maxH}px;z-index:${clampedZ};margin:0;right:auto;bottom:auto`;
+    hooks.renderStudioDock?.();
     syncBodyScrollLock();
     return;
   }
-  const canDock=vw>=1280;
-  const isDock=Boolean(st.docked&&canDock&&!UI.inLobby&&!st.floating);
-  if(bd) bd.classList.toggle('hidden', isDock || Boolean(st.floating));
-  if(isDock){
-    const dockCls=defWClass||defCfg.dockClass;
-    mount.className='w-full '+dockCls+' shrink-0 xl:sticky xl:top-24 z-30 win-dock-h overflow-hidden flex flex-col relative rounded-2xl';
-    const layoutW=Math.min(vw,1600)-84;
-    const maxDockW=Math.max(360,Math.min(Math.round(layoutW*0.48),layoutW-560));
-    const dockStyles=[];
-    if(st.w>280){
-      dockStyles.push(`width:${Math.max(320,Math.min(maxDockW,st.w))}px`,'max-width:92vw','position:sticky');
-    }
-    if(st.h>0){
-      const maxDockH=Math.max(280,vh-112);
-      const effDockH=Math.max(Math.min(280,maxDockH),Math.min(maxDockH,st.h));
-      dockStyles.push(`height:${effDockH}px`,`max-height:${maxDockH}px`);
-    }
-    mount.style.cssText=dockStyles.join(';');
-  }else if(st.floating){
-    const pad=12;
-    const maxW=Math.max(240,vw-pad*2);
-    const maxH=Math.max(120,vh-pad*2);
-    const isIniCompact=Boolean(k==='ini'&&st.compact);
-    const isIniCollapsed=Boolean(k==='ini'&&st.collapsed);
-    const minW=Math.min(isIniCompact?260:320,maxW);
-    const minH=Math.min(isIniCollapsed?56:(isIniCompact?200:280),maxH);
-    const defFloatW=Math.min(isIniCompact?340:defCfg.w,Math.max(minW,vw-48));
-    const customW=(st.w>=(isIniCompact?240:280))?st.w:0;
-    const w=Math.max(minW,Math.min(maxW,isIniCompact&&!customW?defFloatW:(customW||defFloatW)));
-    const defFloatH=isIniCompact?Math.min(460,Math.max(minH,vh-120)):Math.min(720,Math.max(minH,vh-80));
-    const h=Math.max(minH,Math.min(maxH,st.h>0?st.h:defFloatH));
-    const maxX=Math.max(pad,vw-w-pad);
-    const maxY=Math.max(pad,vh-(isIniCollapsed?64:h)-pad);
-    const defX=k==='ini'?Math.max(pad,vw-w-16):Math.max(pad,Math.round((vw-w)/2));
-    const x=st.x!==null?Math.max(pad,Math.min(maxX,st.x)):defX;
-    const y=st.y!==null?Math.max(pad,Math.min(maxY,st.y)):Math.max(pad,Math.min(maxY,74));
-    const availH=Math.max(minH,Math.min(maxH,vh-y-pad));
-    const effH=Math.min(h,availH);
-    mount.className=`fixed z-50 overflow-hidden flex flex-col shadow-2xl rounded-2xl${k==='ini'?' ini-floating-overlay':''}`;
-    if(isIniCollapsed){
-      mount.style.cssText=`position:fixed!important;left:${x}px;top:${y}px;width:${w}px;max-width:${maxW}px;height:auto;max-height:${availH}px;z-index:${clampedZ};margin:0;right:auto;bottom:auto`;
-    }else{
-      mount.style.cssText=`position:fixed!important;left:${x}px;top:${y}px;width:${w}px;max-width:${maxW}px;height:${effH}px;max-height:${availH}px;z-index:${clampedZ};margin:0;right:auto;bottom:auto`;
-    }
+  if(bd) bd.classList.add('hidden');
+  const pad=12;
+  const maxW=Math.max(240,vw-pad*2);
+  const maxH=Math.max(120,vh-pad*2);
+  const isIniCompact=Boolean(k==='ini'&&st.compact);
+  const isIniCollapsed=Boolean(k==='ini'&&st.collapsed);
+  const minW=Math.min(isIniCompact?260:320,maxW);
+  const minH=Math.min(isIniCollapsed?56:(isIniCompact?200:280),maxH);
+  const defFloatW=Math.min(isIniCompact?340:defCfg.w,Math.max(minW,vw-48));
+  const customW=(st.w>=(isIniCompact?240:280))?st.w:0;
+  const w=Math.max(minW,Math.min(maxW,isIniCompact&&!customW?defFloatW:(customW||defFloatW)));
+  const defFloatH=isIniCompact?Math.min(460,Math.max(minH,vh-120)):Math.min(720,Math.max(minH,vh-80));
+  const h=Math.max(minH,Math.min(maxH,st.h>0?st.h:defFloatH));
+  const maxX=Math.max(pad,vw-w-pad);
+  const maxY=Math.max(pad,vh-(isIniCollapsed?64:h)-pad);
+  const defX=k==='fbadmin'?Math.max(pad,Math.round((vw-w)/2)):Math.max(pad,vw-w-64);
+  const x=st.x!==null?Math.max(pad,Math.min(maxX,st.x)):defX;
+  const y=st.y!==null?Math.max(pad,Math.min(maxY,st.y)):Math.max(pad,Math.min(maxY,68));
+  const availH=Math.max(minH,Math.min(maxH,vh-y-pad));
+  const effH=Math.min(h,availH);
+  mount.className=`fixed z-50 overflow-hidden flex flex-col rounded-xl st-float-win${k==='ini'?' ini-floating-overlay':''}`;
+  if(isIniCollapsed){
+    mount.style.cssText=`position:fixed!important;left:${x}px;top:${y}px;width:${w}px;max-width:${maxW}px;height:auto;max-height:${availH}px;z-index:${clampedZ};margin:0;right:auto;bottom:auto`;
   }else{
-    const maxDw=Math.max(240,vw-32);
-    const minDw=Math.min(320,maxDw);
-    const defDrawerW=Math.min(defCfg.w,Math.max(minDw,vw-48));
-    const dw=Math.max(minDw,Math.min(maxDw,st.w>280?st.w:defDrawerW));
-    const topOff=vh<640?12:80, botOff=vh<640?12:24;
-    const maxDh=Math.max(240,vh-topOff-botOff);
-    const minDh=Math.min(280,maxDh);
-    const hasCustomH=st.h>0;
-    const hCss=hasCustomH
-      ?`bottom:auto;height:${Math.max(minDh,Math.min(maxDh,st.h))}px;max-height:${maxDh}px;`
-      :`bottom:${botOff}px;height:calc(100vh - ${topOff+botOff}px);height:calc(100dvh - ${topOff+botOff}px);max-height:calc(100vh - ${topOff+botOff}px);max-height:calc(100dvh - ${topOff+botOff}px);`;
-    mount.className='fixed z-50 overflow-hidden flex flex-col shadow-2xl rounded-2xl';
-    mount.style.cssText=`position:fixed!important;left:0;right:0;top:${topOff}px;${hCss}margin-left:auto;margin-right:auto;width:${dw}px;max-width:calc(100vw - 2rem);z-index:${clampedZ}`;
+    mount.style.cssText=`position:fixed!important;left:${x}px;top:${y}px;width:${w}px;max-width:${maxW}px;height:${effH}px;max-height:${availH}px;z-index:${clampedZ};margin:0;right:auto;bottom:auto`;
   }
+  hooks.renderStudioDock?.();
   syncBodyScrollLock();
 }
 export function renderWinCtrlBtns(k){
-  if(isMobileLayout()) return '';
-  const st=getWinState(k), hasCustom=Boolean(st.w||st.h||st.x!==null||st.y!==null||st.floating||st.maximized||hasSavedWinPref(k));
-  return '<button type="button" data-action="win-float" data-win="'+k+'" data-tip="Freies Fenster (ohne dunklen Hintergrund, frei verschiebbar & parallel nutzbar)" class="hidden md:inline-flex btn py-1 px-2 text-xs '+(st.floating?'btn-pri':'')+'">🪟 Frei</button>'+(hasCustom?'<button type="button" data-action="win-reset" data-win="'+k+'" data-tip="Fenstergröße & Position zurücksetzen" class="hidden md:inline-flex btn py-1 px-1.5 text-xs">↺</button>':'');
+  if(isMobileLayout()||isToolDockedInStudio(k)) return '';
+  const st=getWinState(k), hasCustom=Boolean(st.w||st.h||st.x!==null||st.y!==null||st.maximized||hasSavedWinPref(k));
+  const redockBtn=(isDockTool(k)&&!UI.mapOpen)
+    ?`<button type="button" data-action="dock-redock" data-win="${k}" aria-label="Im Studio-Dock andocken" data-tip="Im rechten Studio-Dock andocken" class="st-win-btn">${icon('dockRight','w-3.5 h-3.5')}</button>`
+    :'';
+  const maxBtn=`<button type="button" data-action="win-maximize" data-win="${k}" aria-label="${st.maximized?'Fenster wiederherstellen':'Fenster maximieren'}" data-tip="${st.maximized?'Wiederherstellen':'Maximieren'}" class="st-win-btn">${icon(st.maximized?'minimize':'maximize','w-3.5 h-3.5')}</button>`;
+  const resetBtn=hasCustom
+    ?`<button type="button" data-action="win-reset" data-win="${k}" aria-label="Fenstergröße und Position zurücksetzen" data-tip="Größe &amp; Position zurücksetzen" class="st-win-btn">${icon('rotateCcw','w-3.5 h-3.5')}</button>`
+    :'';
+  return redockBtn+maxBtn+resetBtn;
 }
 export function renderWinResizeHandles(k){
   const st=getWinState(k);
-  if(st?.maximized) return '';
-  return '<div data-win-resize-w="'+k+'" title="Breite ziehen" class="win-resize-w"></div><div data-win-resize="'+k+'" title="Größe ziehen" class="win-resize-h">◢</div>';
+  if(st?.maximized||isMobileLayout()||isToolDockedInStudio(k)) return '';
+  return `<div data-win-resize-w="${k}" title="Breite ziehen" class="win-resize-w"></div><div data-win-resize="${k}" title="Größe ziehen" class="win-resize-h" aria-hidden="true"></div>`;
 }
 export const savedEffRanges={}, savedPwRanges={}, lastPwFieldById={};
 let modalSwipeCleanup=null;
@@ -2039,7 +2115,7 @@ export function applyPwReadWidthCss(key=UI?.pwReadWidth||'normal'){
   try{document.documentElement.style.setProperty('--pw-view-max-w',p.css);}catch(_){}
 }
 export const pwQuickKey=(kind,id)=>`${kind==='augment'?'augment':'power'}:${id}`;
-export let UI={inLobby:true,sheetLoaded:false,mapOpen:false,modal:null,restAssist:null,woundDraft:{open:false,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''},woundEditId:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,infoTab:'dice',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastRollPassion:null,lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
+export let UI={inLobby:true,inHome:false,sheetLoaded:false,mapOpen:false,modal:null,restAssist:null,woundDraft:{open:false,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''},woundEditId:null,profileUser:'',adminReturnModal:'',adminPinError:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,sidebarCollapsed:(()=>{try{return localStorage.getItem('scherbensturm_sidebar_collapsed')==='1';}catch{return false;}})(),mobileNavOpen:false,layoutEditMode:false,lobbyTab:'chars',lobbyViewMode:(()=>{try{return localStorage.getItem('scherbensturm_lobby_view_mode')==='table'?'table':'cards';}catch{return 'cards';}})(),campDrawerOpen:false,npcSubScope:'camp',editEnemyStance:'',infoTab:'crashcourse',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},invBagFilter:'all',invTypeFilter:'all',invSearch:'',invInspectId:'',invBagMgrOpen:false,eqCardEdit:new Set(),imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastRollPassion:null,lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
 applyPwReadWidthCss(UI.pwReadWidth);
 export function setPwReadWidth(key){
   const p=PW_READ_WIDTH_PRESETS.find(x=>x.k===key)||PW_READ_WIDTH_PRESETS[1];
@@ -2402,6 +2478,27 @@ export function compressBgDataUrlForProfile(dataUrl,maxChars,cb){
   im.src=dataUrl;
 }
 
+export function makeDefaultEntryActions(){
+  return { mainUsed:false, quickUsed:false, fullUsed:false, quickAsMain:false, overdrawn:0, updatedAt:0, history:[] };
+}
+export function normalizeEntryActions(raw){
+  if(!raw||typeof raw!=='object') return makeDefaultEntryActions();
+  const fullUsed=Boolean(raw.fullUsed);
+  const mainUsed=fullUsed||Boolean(raw.mainUsed);
+  const quickUsed=fullUsed||Boolean(raw.quickUsed);
+  const quickAsMain=!fullUsed&&mainUsed&&Boolean(raw.quickAsMain);
+  const overdrawn=Math.max(0,Math.min(20,toInt(raw.overdrawn,0)));
+  const updatedAt=Math.max(0,toInt(raw.updatedAt,0));
+  const history=Array.isArray(raw.history)?raw.history.filter(h=>h&&typeof h==='object').slice(-12).map(h=>({
+    art:String(h.art||'').trim(),
+    label:String(h.label||'').trim().slice(0,48),
+    weight:Number(h.weight)||0,
+    ...(h.accelerated?{accelerated:true}:{}),
+    ...((h.overdrawn||h.override)?{overdrawn:true}:{}),
+    ...(toInt(h.ts,0)?{ts:toInt(h.ts,0)}:{})
+  })):[];
+  return { mainUsed, quickUsed, fullUsed, quickAsMain, overdrawn, updatedAt, history };
+}
 export function normalizeInitiativeEntry(raw){
   if(!raw||typeof raw!=='object') return null;
   const id=String(raw.id||'').trim()||('ini_'+uid());
@@ -2419,9 +2516,7 @@ export function normalizeInitiativeEntry(raw){
     manualMod:toInt(raw.manualMod,0),
     avatar:String(raw.avatar||''),
     note:String(raw.note||'').trim(),
-    tide:raw.tide==='flut'?'flut':'ebbe',
-    tideManual:Boolean(raw.tideManual),
-    usedKraft:Boolean(raw.usedKraft),
+    actions:normalizeEntryActions(raw.actions),
     fx:Array.isArray(raw.fx)?raw.fx.filter(f=>f&&f.powerId).map(f=>({id:String(f.id||uid()),powerId:String(f.powerId),kind:String(f.kind||'power'),name:String(f.name||'Effekt'),mode:VALID_FX_MODES.includes(f.mode)?f.mode:'phases',left:Math.max(0,toInt(f.left,0)),durOwner:f.durOwner==='caster'?'caster':'target',casterCharId:String(f.casterCharId||''),dmg:toInt(f.dmg,0),xfer:Boolean(f.xfer),adv:normFxAdv(f.adv),...(Array.isArray(f.statusEffects)&&f.statusEffects.length?{statusEffects:f.statusEffects.filter(s=>s&&String(s.k||'').trim()).map(s=>({k:String(s.k),stacks:Math.max(1,toInt(s.stacks,1)),...(s.addedStacks!==undefined?{addedStacks:Math.max(1,toInt(s.addedStacks,1))}:{}),...(s.stackMode?{stackMode:String(s.stackMode)}:{}),iniDir:toInt(s.iniDir,1)<0?-1:1}))}:{}) })):[],
     vitals:(raw.vitals&&typeof raw.vitals==='object')?{lp:toInt(raw.vitals.lp,0),mlp:toInt(raw.vitals.mlp,0),ap:toInt(raw.vitals.ap,0),map:toInt(raw.vitals.map,0),status:Array.isArray(raw.vitals.status)?raw.vitals.status.map(s=>String(s||'').trim()).filter(Boolean).slice(0,12):[]}:null
   };
@@ -2442,9 +2537,9 @@ export function normalizeInitiativeState(raw){
     requests:Array.isArray(src.requests)?src.requests.filter(r=>r&&r.id&&r.toCharId).map(r=>({id:String(r.id),fromCharId:String(r.fromCharId||''),fromName:String(r.fromName||''),toCharId:String(r.toCharId),toName:String(r.toName||''),kind:r.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(r.n,1)),scope:['all','hit','attr','skill','vsHit'].includes(r.scope)?r.scope:'all',attrKey:String(r.attrKey||''),skillId:String(r.skillId||''),skillName:String(r.skillName||''),situativ:Boolean(r.situativ),sitLabel:String(r.sitLabel||''),mode:VALID_FX_MODES.includes(r.mode)?r.mode:'phases',left:Math.max(1,toInt(r.left,1)),powerName:String(r.powerName||''),powerId:String(r.powerId||'')})) :[]
   };
 }
-export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,currentUser:'',isAdmin:false,showAdminBar:false,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:{users:{},claims:{},charCampaigns:{},enemyMeta:{},initiatives:{},publicNotes:{},campaignSharedNotes:{},deletedCharIds:[],campaigns:[{id:'default',name:'Ohne Kampagne / Allgemein',allowedUsers:[],gmUsers:[],img:'',archived:false,archivedAt:'',archivedAtMs:0}],gmUsers:[],lobbyLogo:'',adminHash:'',diceFeed:[],diceClearedAt:0,diceClearedByCamp:{}}};
+export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,loadingCharId:'',syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,lobbyCharSearch:'',currentUser:'',isAdmin:false,showAdminBar:false,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',gmEnemyStanceFilter:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateStance:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:{users:{},claims:{},charCampaigns:{},enemyMeta:{},initiatives:{},publicNotes:{},campaignSharedNotes:{},deletedCharIds:[],campaigns:[{id:'default',name:'Ohne Kampagne / Allgemein',allowedUsers:[],gmUsers:[],img:'',archived:false,archivedAt:'',archivedAtMs:0}],gmUsers:[],lobbyLogo:'',adminHash:'',diceFeed:[],diceClearedAt:0,diceClearedByCamp:{}}};
 export const CLOUD_SYNC={inFlight:false,inFlightPromise:null,dirty:false,seq:0,syncedSeq:0,status:'saved',debounceTimer:null,retryTimer:null,retryStep:0,lastMetaSig:'',lastMetaCharId:'',pendingSilent:true,pendingForceRegistry:false,lastError:''};
-export const PWLIB={loaded:false,loading:false,saving:false,error:'',repoPacks:[],cloudPacks:[],tab:'server',search:'',filterCat:'',filterTier:'',selectedPackId:'',openCats:{},openPacks:{},openAugFolders:{},selSecIds:{},selPwIds:{},selAugIds:{},targetSecId:'',dedupeMode:'skipExisting',lastLoadedTs:'',adminSrc:'all',adminName:'',adminCat:'Allgemein',adminDesc:'',adminIsBasis:false,confirmDelPackId:''};
+export const PWLIB={loaded:false,loading:false,saving:false,error:'',repoPacks:[],cloudPacks:[],tab:'basis',search:'',filterCat:'',filterTier:'',selectedPackId:'',previewId:'',optsOpen:false,openCats:{},openPacks:{},openAugFolders:{},selSecIds:{},selPwIds:{},selAugIds:{},targetSecId:'',dedupeMode:'skipExisting',lastLoadedTs:'',adminSrc:'all',adminName:'',adminCat:'Allgemein',adminDesc:'',adminIsBasis:false,confirmDelPackId:'',adminPackId:'generische_augmente',adminEdit:null,adminNewPackOpen:false,adminNewPackName:'',adminNewPackCat:'Allgemein',adminNewPackDesc:'',adminPublishOpen:false};
 export function getCampaigns(){
   CLOUD.registry.campaigns=normalizeCampaigns(CLOUD.registry?.campaigns);
   return CLOUD.registry.campaigns;
@@ -2969,16 +3064,20 @@ export function normPwEntry(raw,isAug){
       legacyCustomArt=rawArt;
     }
   }
-  let legacyRuheaktion=false;
+  let legacyRuheaktion=false, legacyKraftaktion=false;
   if(hasNewArrays){
     if(Array.isArray(raw?.actionSubs)) raw.actionSubs.forEach(v=>{
-      if(String(v||'').trim().toLowerCase()==='ruheaktion'){ legacyRuheaktion=true; return; }
+      const low=String(v||'').trim().toLowerCase();
+      if(low==='ruheaktion'){ legacyRuheaktion=true; return; }
+      if(low==='kraftaktion'){ legacyKraftaktion=true; return; }
       pushActionSub(v);
     });
     if(Array.isArray(raw?.tags)) raw.tags.forEach(pushTag);
   }else if(Array.isArray(raw?.subcats)){
     raw.subcats.forEach(sc=>{
-      if(String(sc||'').trim().toLowerCase()==='ruheaktion'){ legacyRuheaktion=true; return; }
+      const low=String(sc||'').trim().toLowerCase();
+      if(low==='ruheaktion'){ legacyRuheaktion=true; return; }
+      if(low==='kraftaktion'){ legacyKraftaktion=true; return; }
       const subM=findActionSub(sc);
       if(subM) actionSubSet.add(subM);
       else pushTag(sc);
@@ -2987,6 +3086,7 @@ export function normPwEntry(raw,isAug){
     base.tags.forEach(pushTag);
   }
   if(legacyRuheaktion) mainArtSet.add('Ruheaktion');
+  if(legacyKraftaktion&&!mainArtSet.has('Vollaktion')) mainArtSet.add('Hauptaktion');
   const arts=DEF_MAIN_ARTS.filter(a=>mainArtSet.has(a));
   const art=arts.length?arts[0]:legacyCustomArt;
   const actionSubs=DEF_ACTION_SUBS.filter(s=>actionSubSet.has(s));
@@ -3007,7 +3107,12 @@ export function normPwEntry(raw,isAug){
     ? normXferList(raw.fxXferList)
     : (raw?.fxXferOn ? [normXferEntry({id:'legacy_xfer',kind:raw.fxXferKind==='dis'?'dis':'adv',scope:raw.fxXferScope||'all',attrKey:raw.fxXferAttr||'',skillId:raw.fxXferSkillId||'',n:Math.max(1,toInt(raw.fxXferN,1)),situativ:Boolean(raw.fxXferSituativ),sitLabel:String(raw.fxXferSitLabel||''),durMode:'',durN:1})].filter(Boolean) : []);
   const formIds=Array.isArray(raw?.formIds)?[...new Set(raw.formIds.map(x=>String(x||'').trim()).filter(Boolean))]:[];
-  return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,badgeColor:badgeCol,badgeIcon:badgeIco,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,arts,artManual:Boolean(raw?.artManual),actionSubs,tags,formIds,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,bldSkCnt,bldSkKind,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldArmorKind,bldArmorAmt,bldArmorAll,bldArmorZones,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,extraRolls,boxH:bh,fxAoE,fxHealOn,fxHealEffects,fxHealAskAmt,fxHealOverMax,fxSelfStatuses,fxStatusSpecs,fxXferList};
+  const isGeneric=Boolean(raw?.isGeneric);
+  const genericGroup=String(raw?.genericGroup||'').trim();
+  const genericCond=String(raw?.genericCond||'').trim();
+  const allowDuplicate=Boolean(raw?.allowDuplicate);
+  const hideSpendBtn=Boolean(raw?.hideSpendBtn);
+  return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,badgeColor:badgeCol,badgeIcon:badgeIco,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,arts,artManual:Boolean(raw?.artManual),actionSubs,tags,formIds,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,bldSkCnt,bldSkKind,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldArmorKind,bldArmorAmt,bldArmorAll,bldArmorZones,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,extraRolls,boxH:bh,fxAoE,fxHealOn,fxHealEffects,fxHealAskAmt,fxHealOverMax,fxSelfStatuses,fxStatusSpecs,fxXferList,isGeneric,genericGroup,genericCond,allowDuplicate,hideSpendBtn};
 }
 
 function normalizeSheetObject(raw, { isForeign = false } = {}){
@@ -3030,7 +3135,8 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   }):{...def.thresholds};
   const customStatusDefs=normCustomStatusDefs(raw.customStatusDefs);
   const iniAutoMode=raw.iniAutoMode==='manual'?'manual':'deploy_only';
-  const sheet={...def,...raw,version:11,charId:cid,activeTab:restoredTab,phase:raw.phase==='flut'?'flut':'ebbe',iniAutoMode,owner:String(raw.owner||''),campaignId:rawCampId,sheetType:rawSheetType,enemyMeta:normalizeEnemyMeta(chosenEnemyMeta),cloudAutoSync:Boolean(raw.cloudAutoSync),profile:{...def.profile,...(raw.profile||{})},secondary:{...def.secondary,...(raw.secondary||{})},customRes:{...def.customRes,...(raw.customRes||{})},statusCollapsed:Boolean(raw.statusCollapsed),customStatusDefs,statusEffects:normStatusEffects(raw.statusEffects,customStatusDefs),inspiration:Math.max(0,toInt(raw.inspiration,0)),inspirationActive:Boolean(raw.inspirationActive),restActions:normRestActions(raw.restActions),thresholds:normTh,thresholdsV2:true,wounds:normWoundsList(raw.wounds),combatNotes:{...def.combatNotes,...(raw.combatNotes||{})},progression:{...def.progression,...(raw.progression||{})},bio:{...def.bio,...(raw.bio||{})},equipNotes:raw.equipNotes??raw.equipFreeNotes??''};
+  const { phase: _legacyPhase, ...rawWithoutPhase } = raw;
+  const sheet={...def,...rawWithoutPhase,version:11,charId:cid,activeTab:restoredTab,iniAutoMode,owner:String(raw.owner||''),campaignId:rawCampId,sheetType:rawSheetType,enemyMeta:normalizeEnemyMeta(chosenEnemyMeta),cloudAutoSync:Boolean(raw.cloudAutoSync),profile:{...def.profile,...(raw.profile||{})},secondary:{...def.secondary,...(raw.secondary||{})},customRes:{...def.customRes,...(raw.customRes||{})},statusCollapsed:Boolean(raw.statusCollapsed),customStatusDefs,statusEffects:normStatusEffects(raw.statusEffects,customStatusDefs),inspiration:Math.max(0,toInt(raw.inspiration,0)),inspirationActive:Boolean(raw.inspirationActive),restActions:normRestActions(raw.restActions),thresholds:normTh,thresholdsV2:true,wounds:normWoundsList(raw.wounds),combatNotes:{...def.combatNotes,...(raw.combatNotes||{})},progression:{...def.progression,...(raw.progression||{})},bio:{...def.bio,...(raw.bio||{})},equipNotes:raw.equipNotes??raw.equipFreeNotes??''};
   sheet.preparations=Array.isArray(raw.preparations)
     ?raw.preparations.filter(p=>p&&typeof p==='object').map(p=>{
         const kind=['attr','skill','action'].includes(p.kind)?p.kind:'action';
@@ -3196,12 +3302,12 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   sheet.equipSecMeta={};
   DEF_EQ_SEC_ORDER.forEach(k=>{const im=raw.equipSecMeta?.[k]||{};sheet.equipSecMeta[k]={collapsed:Boolean(im.collapsed),color:isHex(im.color)?im.color:'',bgColor:isHex(im.bgColor)?im.bgColor:'',badgeColor:isHex(im.badgeColor)?im.badgeColor:'',badgeIcon:String(im.badgeIcon||'').trim().slice(0,4)};});
   const normTags=arr=>Array.isArray(arr)?arr.filter(t=>t&&(t.name||typeof t==='string')).map(t=>typeof t==='string'?{name:t,x:'1'}:{name:String(t.name),x:String(t.x??'1')}):[];
-  sheet.weapons=Array.isArray(raw.weapons)?raw.weapons.map(w=>{const wTags=normTags(w?.tags),hasMas=isWeaponMassiv({tags:wTags}),wType=normWeaponType(w?.wType),wAttr=hasMas?'ST':(ATTRS.some(a=>a.k===w?.wAttr)?w.wAttr:'PR'),skillId=(w?.skillId&&sheet.skills.some(s=>s.id===w.skillId))?String(w.skillId):'',dmgPool=normDmgPool(w?.dmgPool),dmgType=normDmgType(w?.dmgType),dmgMlpBonus=w?.dmgMlpBonus!==undefined&&w?.dmgMlpBonus!==null?String(w.dmgMlpBonus):'0',dmgApBonus=w?.dmgApBonus!==undefined&&w?.dmgApBonus!==null?String(w.dmgApBonus):'0',dmgMapBonus=w?.dmgMapBonus!==undefined&&w?.dmgMapBonus!==null?String(w.dmgMapBonus):'0',dmgTypesMlp=normDmgTypeNameList(w?.dmgTypesMlp),blockZone=String(w?.blockZone||'').trim(),hand=['main','off','both','none'].includes(w?.hand)?w.hand:(w?.grip==='2h'?'both':''),grip=hand==='none'?'':(w?.grip==='1h'||w?.grip==='2h'?w.grip:''),equipped=w?.equipped!==undefined?Boolean(w.equipped):true,flutToEbbe=w?.flutToEbbe!==false;return {...makeWeapon(wType),...(w||{}),id:w?.id||uid(),color:isHex(w?.color)?w.color:'',bgColor:isHex(w?.bgColor)?w.bgColor:'',collapsed:Boolean(w?.collapsed),equipped,hand,img:String(w?.img||''),wType,wAttr,skillId,grip,ammoId:String(w?.ammoId||''),dmgPool,dmgType,dmgMlpBonus,dmgApBonus,dmgMapBonus,dmgTypesMlp,blockZone,dmgCut:String(w?.dmgCut??'0'),dmgPierce:String(w?.dmgPierce??'0'),dmgImpact:String(w?.dmgImpact??'0'),customDmg:normEqCustomVals(w?.customDmg),tags:wTags,eqMods:normEqMods(w?.eqMods),inflictStatuses:normStatusSpecList(w?.inflictStatuses),flutToEbbe,notes:String(w?.notes||'')};}):def.weapons;
+  sheet.weapons=Array.isArray(raw.weapons)?raw.weapons.map(w=>{const {flutToEbbe:_legacyFlut,...wRest}=(w&&typeof w==='object'?w:{});const wTags=normTags(w?.tags),hasMas=isWeaponMassiv({tags:wTags}),wType=normWeaponType(w?.wType),wAttr=hasMas?'ST':(ATTRS.some(a=>a.k===w?.wAttr)?w.wAttr:'PR'),skillId=(w?.skillId&&sheet.skills.some(s=>s.id===w.skillId))?String(w.skillId):'',dmgPool=normDmgPool(w?.dmgPool),dmgType=normDmgType(w?.dmgType),dmgMlpBonus=w?.dmgMlpBonus!==undefined&&w?.dmgMlpBonus!==null?String(w.dmgMlpBonus):'0',dmgApBonus=w?.dmgApBonus!==undefined&&w?.dmgApBonus!==null?String(w.dmgApBonus):'0',dmgMapBonus=w?.dmgMapBonus!==undefined&&w?.dmgMapBonus!==null?String(w.dmgMapBonus):'0',dmgTypesMlp=normDmgTypeNameList(w?.dmgTypesMlp),blockZone=String(w?.blockZone||'').trim(),hand=['main','off','both','none'].includes(w?.hand)?w.hand:(w?.grip==='2h'?'both':''),grip=hand==='none'?'':(w?.grip==='1h'||w?.grip==='2h'?w.grip:''),equipped=w?.equipped!==undefined?Boolean(w.equipped):true;return {...makeWeapon(wType),...wRest,id:w?.id||uid(),color:isHex(w?.color)?w.color:'',bgColor:isHex(w?.bgColor)?w.bgColor:'',collapsed:Boolean(w?.collapsed),equipped,hand,img:String(w?.img||''),wType,wAttr,skillId,grip,ammoId:String(w?.ammoId||''),dmgPool,dmgType,dmgMlpBonus,dmgApBonus,dmgMapBonus,dmgTypesMlp,blockZone,dmgCut:String(w?.dmgCut??'0'),dmgPierce:String(w?.dmgPierce??'0'),dmgImpact:String(w?.dmgImpact??'0'),customDmg:normEqCustomVals(w?.customDmg),tags:wTags,eqMods:normEqMods(w?.eqMods),inflictStatuses:normStatusSpecList(w?.inflictStatuses),notes:String(w?.notes||'')};}):def.weapons;
   const hzCanon=sheet.hitZones.map(z=>String(z?.zone||'').trim()).filter(Boolean);
   const hzSubCanon=sheet.hitZones.flatMap(z=>(Array.isArray(z?.subZones)?z.subZones:[]).map(sz=>{const zn=String(z?.zone||'').trim(), sn=String(sz?.zone||'').trim();return (zn&&sn)?`${zn}: ${sn}`:'';}).filter(Boolean));
   const canonZone=z=>{const cl=String(z||'').trim();if(!cl)return '';const hit=hzCanon.find(h=>h.toLowerCase()===cl.toLowerCase())||hzSubCanon.find(h=>h.toLowerCase()===cl.toLowerCase());return hit||cl;};
   const isStdOrSubZone=c=>hzCanon.some(h=>h.toLowerCase()===c.toLowerCase())||hzSubCanon.some(h=>h.toLowerCase()===c.toLowerCase());
-  sheet.armors=Array.isArray(raw.armors)?raw.armors.map(ar=>{const {customZones:_legacyCz,...arRest}=(ar&&typeof ar==='object'?ar:{});const zns=[],exZ=[];const addU=(arr,val)=>{const c=canonZone(val);if(c&&!arr.some(x=>x.toLowerCase()===c.toLowerCase()))arr.push(c);return c;};(Array.isArray(ar?.zones)?ar.zones:[]).forEach(z=>addU(zns,z));(Array.isArray(ar?.extraZones)?ar.extraZones:[]).forEach(z=>{const c=canonZone(z);if(c&&!isStdOrSubZone(c))addU(exZ,c);});String(_legacyCz||'').split(/[,;]+/).map(s=>s.trim()).filter(Boolean).forEach(cz=>{const c=addU(zns,cz);if(c&&!isStdOrSubZone(c))addU(exZ,c);});const arType=normArmorType(ar?.arType),hand=['main','off','both','none'].includes(ar?.hand)?ar.hand:'',noPrimaryBlockZone=Boolean(ar?.noPrimaryBlockZone),wAttr=ATTRS.some(a=>a.k===ar?.wAttr)?ar.wAttr:'ST',skillId=(ar?.skillId&&sheet.skills.some(s=>s.id===ar.skillId))?String(ar.skillId):'',dmgPool=normDmgPool(ar?.dmgPool),dmgMlpBonus=ar?.dmgMlpBonus!==undefined&&ar?.dmgMlpBonus!==null?String(ar.dmgMlpBonus):'0',dmgApBonus=ar?.dmgApBonus!==undefined&&ar?.dmgApBonus!==null?String(ar.dmgApBonus):'0',dmgMapBonus=ar?.dmgMapBonus!==undefined&&ar?.dmgMapBonus!==null?String(ar.dmgMapBonus):'0',rawBm=ar?.blockMod!==undefined&&ar?.blockMod!==null?String(ar.blockMod).trim():'',blockMod=!rawBm?'0':(/^[+-]?\d+$/.test(rawBm)?String(Math.max(-10,Math.min(10,parseInt(rawBm,10)))):rawBm),blockZones=parseBlockZonesList(Array.isArray(ar?.blockZones)&&ar.blockZones.length?ar.blockZones:ar?.blockZone),blockZone=blockZones.join(', '),flutToEbbe=ar?.flutToEbbe!==false;return {...makeArmor(arType),...arRest,id:ar?.id||uid(),arType,hand,noPrimaryBlockZone,color:isHex(ar?.color)?ar.color:'',bgColor:isHex(ar?.bgColor)?ar.bgColor:'',collapsed:Boolean(ar?.collapsed),equipped:ar?.equipped!==undefined?Boolean(ar.equipped):true,img:String(ar?.img||''),grp:String(ar?.grp??'0'),protCut:String(ar?.protCut??'0'),protPierce:String(ar?.protPierce??'0'),protImpact:String(ar?.protImpact??'0'),mentalProt:String(ar?.mentalProt??'0'),customProt:normEqCustomVals(ar?.customProt),zones:zns,extraZones:exZ,blockMod,blockZone,blockZones,wAttr,skillId,dmgPool,dmgMlpBonus,dmgApBonus,dmgMapBonus,dmgCut:String(ar?.dmgCut??'0'),dmgPierce:String(ar?.dmgPierce??'0'),dmgImpact:String(ar?.dmgImpact??'0'),customDmg:normEqCustomVals(ar?.customDmg),tags:normTags(ar?.tags),eqMods:normEqMods(ar?.eqMods),inflictStatuses:normStatusSpecList(ar?.inflictStatuses),flutToEbbe,notes:String(ar?.notes||'')};}):def.armors;
+  sheet.armors=Array.isArray(raw.armors)?raw.armors.map(ar=>{const {customZones:_legacyCz,flutToEbbe:_legacyArFlut,...arRest}=(ar&&typeof ar==='object'?ar:{});const zns=[],exZ=[];const addU=(arr,val)=>{const c=canonZone(val);if(c&&!arr.some(x=>x.toLowerCase()===c.toLowerCase()))arr.push(c);return c;};(Array.isArray(ar?.zones)?ar.zones:[]).forEach(z=>addU(zns,z));(Array.isArray(ar?.extraZones)?ar.extraZones:[]).forEach(z=>{const c=canonZone(z);if(c&&!isStdOrSubZone(c))addU(exZ,c);});String(_legacyCz||'').split(/[,;]+/).map(s=>s.trim()).filter(Boolean).forEach(cz=>{const c=addU(zns,cz);if(c&&!isStdOrSubZone(c))addU(exZ,c);});const arType=normArmorType(ar?.arType),hand=['main','off','both','none'].includes(ar?.hand)?ar.hand:'',noPrimaryBlockZone=Boolean(ar?.noPrimaryBlockZone),wAttr=ATTRS.some(a=>a.k===ar?.wAttr)?ar.wAttr:'ST',skillId=(ar?.skillId&&sheet.skills.some(s=>s.id===ar.skillId))?String(ar.skillId):'',dmgPool=normDmgPool(ar?.dmgPool),dmgMlpBonus=ar?.dmgMlpBonus!==undefined&&ar?.dmgMlpBonus!==null?String(ar.dmgMlpBonus):'0',dmgApBonus=ar?.dmgApBonus!==undefined&&ar?.dmgApBonus!==null?String(ar.dmgApBonus):'0',dmgMapBonus=ar?.dmgMapBonus!==undefined&&ar?.dmgMapBonus!==null?String(ar.dmgMapBonus):'0',rawBm=ar?.blockMod!==undefined&&ar?.blockMod!==null?String(ar.blockMod).trim():'',blockMod=!rawBm?'0':(/^[+-]?\d+$/.test(rawBm)?String(Math.max(-10,Math.min(10,parseInt(rawBm,10)))):rawBm),blockZones=parseBlockZonesList(Array.isArray(ar?.blockZones)&&ar.blockZones.length?ar.blockZones:ar?.blockZone),blockZone=blockZones.join(', ');return {...makeArmor(arType),...arRest,id:ar?.id||uid(),arType,hand,noPrimaryBlockZone,color:isHex(ar?.color)?ar.color:'',bgColor:isHex(ar?.bgColor)?ar.bgColor:'',collapsed:Boolean(ar?.collapsed),equipped:ar?.equipped!==undefined?Boolean(ar.equipped):true,img:String(ar?.img||''),grp:String(ar?.grp??'0'),protCut:String(ar?.protCut??'0'),protPierce:String(ar?.protPierce??'0'),protImpact:String(ar?.protImpact??'0'),mentalProt:String(ar?.mentalProt??'0'),customProt:normEqCustomVals(ar?.customProt),zones:zns,extraZones:exZ,blockMod,blockZone,blockZones,wAttr,skillId,dmgPool,dmgMlpBonus,dmgApBonus,dmgMapBonus,dmgCut:String(ar?.dmgCut??'0'),dmgPierce:String(ar?.dmgPierce??'0'),dmgImpact:String(ar?.dmgImpact??'0'),customDmg:normEqCustomVals(ar?.customDmg),tags:normTags(ar?.tags),eqMods:normEqMods(ar?.eqMods),inflictStatuses:normStatusSpecList(ar?.inflictStatuses),notes:String(ar?.notes||'')};}):def.armors;
   sheet.ammos=Array.isArray(raw.ammos)?raw.ammos.map(am=>({...makeAmmo(),...(am||{}),id:am?.id||uid(),color:isHex(am?.color)?am.color:'',bgColor:isHex(am?.bgColor)?am.bgColor:'',collapsed:Boolean(am?.collapsed),img:String(am?.img||''),qty:Math.max(0,toInt(am?.qty,20)),dmgType:normDmgType(am?.dmgType),dmgCut:String(am?.dmgCut??'0'),dmgPierce:String(am?.dmgPierce??'0'),dmgImpact:String(am?.dmgImpact??'0'),customDmg:normEqCustomVals(am?.customDmg),tags:normTags(am?.tags),inflictStatuses:normStatusSpecList(am?.inflictStatuses),notes:String(am?.notes||'')})):[];
   sheet.ammoPanel=raw.ammoPanel===true?true:raw.ammoPanel===false?false:sheet.ammos.length>0;
   const validAmmoIds=new Set(sheet.ammos.map(a=>a.id));
@@ -3310,6 +3416,7 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   }else{
     sheet.enabledOptionalStatuses=OPTIONAL_STATUS_KEYS.filter(k=>Boolean(sheet.statusEffects?.[k]?.active));
   }
+  sheet.statusOrder=Array.isArray(raw.statusOrder)?[...new Set(raw.statusOrder.map(k=>String(k||'').trim()).filter(Boolean))]:[];
   if(raw.sheetLayout&&typeof raw.sheetLayout==='object'&&raw.sheetLayout.tabs&&typeof raw.sheetLayout.tabs==='object'){
     const rawVer=toInt(raw.sheetLayout.version,1);
     const isV1=rawVer<2;
@@ -3670,9 +3777,8 @@ export function shouldHideOpponentDetails(charOrId,campId=''){
 export const canManageChar=id=>{
   if(isEnemySheet(id)) return canManageEnemySheet(id);
   if(CLOUD.isAdmin) return true;
-  if(!CLOUD.viewingRemote&&id===S.charId) return true;
   const own=getCharOwner(id);
-  if(!own) return true;
+  if(!own) return !CLOUD.viewingRemote;
   if(CLOUD.currentUser&&own.toLowerCase()===CLOUD.currentUser.toLowerCase()) return true;
   const charCampId=getCharCampaignId(id);
   return Boolean(charCampId&&charCampId!=='default'&&canManageCampaign(charCampId,CLOUD.currentUser));
@@ -3776,7 +3882,7 @@ export function getKnownSessionCustomPalettes(){
 export const getLobbyStyleSlot=()=>(S.appearance.lobby||(S.appearance.lobby=makeStyleSlot()));
 export const isEditingLobbyStyle=()=>Boolean(UI.modal==='settings'&&(UI.inLobby||UI.inHome||S.appearance.editScope==='lobby'));
 export const getEditStyleSlot=()=>(UI.inLobby||UI.inHome||S.appearance.editScope==='lobby')?getLobbyStyleSlot():(S.appearance.mode==='perTab'?(S.appearance.tabs[S.appearance.editScope]||(S.appearance.tabs[S.appearance.editScope]=makeStyleSlot())):S.appearance.global);
-export const getDisplayStyleSlot=()=>{if(isEditingLobbyStyle()||UI.inLobby||UI.inHome)return getLobbyStyleSlot();return S.appearance.mode==='perTab'?(S.appearance.tabs[UI.modal==='settings'?S.appearance.editScope:S.activeTab]||S.appearance.global):S.appearance.global;};
+export const getDisplayStyleSlot=()=>{if(isEditingLobbyStyle()||UI.inLobby||UI.inHome||UI.mapOpen)return getLobbyStyleSlot();return S.appearance.mode==='perTab'?(S.appearance.tabs[UI.modal==='settings'?S.appearance.editScope:S.activeTab]||S.appearance.global):S.appearance.global;};
 
 export function loadGuestThemePrefs(){
   try{
@@ -4086,18 +4192,74 @@ export function syncPalDraftFromSlot(sc=getEditStyleSlot()){
 }
 
 export function applyTheme(){
-  const isLobbyDisplay=Boolean(isEditingLobbyStyle()||UI.inLobby||UI.inHome);
+  const isLobbyDisplay=Boolean(isEditingLobbyStyle()||UI.inLobby||UI.inHome||UI.mapOpen);
   const sc=getDisplayStyleSlot(), [isLt,bg,acc,acc2,txt,mut,btnTxt]=resolvePaletteColors(sc,isLobbyDisplay);
+  const isCustomBg=Boolean((sc?.customColors&&isHex(sc.customColors.bg))||(S.customPalettes||[]).some(p=>p.id===sc?.palette));
   document.documentElement.classList.toggle('dark',!isLt);
+  if(document.documentElement.dataset) document.documentElement.dataset.theme=isLt?'light':'dark';
   const st=document.documentElement.style;
-  st.setProperty('--bg',bg); st.setProperty('--txt',txt); st.setProperty('--mut',mut); st.setProperty('--acc',acc); st.setProperty('--acc2',acc2); st.setProperty('--btnTxt',btnTxt);
-  st.setProperty('--surf',isLt?`color-mix(in srgb,color-mix(in srgb,#fff 88%,${bg}) 94%,transparent)`:`color-mix(in srgb,color-mix(in srgb,${bg} 88%,${txt}) 92%,transparent)`);
-  st.setProperty('--surf-solid',isLt?`color-mix(in srgb,#fff 88%,${bg})`:`color-mix(in srgb,${bg} 88%,${txt})`);
-  st.setProperty('--surf2',isLt?`color-mix(in srgb,color-mix(in srgb,#fff 68%,${bg}) 97%,transparent)`:`color-mix(in srgb,color-mix(in srgb,${bg} 94%,${txt}) 96%,transparent)`);
-  st.setProperty('--bdr',isLt?`color-mix(in srgb,${txt} 18%,${bg})`:`color-mix(in srgb,${acc} 22%,color-mix(in srgb,${bg} 82%,${txt}))`);
+  if(isCustomBg){
+    st.setProperty('--bg',bg);
+    st.setProperty('--txt',txt);
+    st.setProperty('--mut',mut);
+    st.setProperty('--surf',isLt?`color-mix(in srgb,color-mix(in srgb,#fff 88%,${bg}) 94%,transparent)`:`color-mix(in srgb,color-mix(in srgb,${bg} 88%,${txt}) 92%,transparent)`);
+    st.setProperty('--surf-solid',isLt?`color-mix(in srgb,#fff 88%,${bg})`:`color-mix(in srgb,${bg} 88%,${txt})`);
+    st.setProperty('--surf2',isLt?`color-mix(in srgb,color-mix(in srgb,#fff 68%,${bg}) 97%,transparent)`:`color-mix(in srgb,color-mix(in srgb,${bg} 94%,${txt}) 96%,transparent)`);
+    st.setProperty('--st-elev',isLt?'#ffffff':`color-mix(in srgb,${bg} 80%,${txt})`);
+    st.setProperty('--bdr',isLt?`color-mix(in srgb,${txt} 14%,${bg})`:`color-mix(in srgb,${acc} 16%,color-mix(in srgb,${bg} 84%,${txt}))`);
+    st.setProperty('--st-bdr-strong',isLt?`color-mix(in srgb,${txt} 22%,${bg})`:`color-mix(in srgb,${txt} 20%,${bg})`);
+    st.setProperty('--st-hover',isLt?'rgba(15,23,42,.05)':'rgba(255,255,255,.06)');
+    st.setProperty('--st-subtle',isLt?'rgba(15,23,42,.03)':'rgba(255,255,255,.035)');
+  }else if(isLt){
+    st.setProperty('--bg',`color-mix(in srgb,#f5f5f3 88%,${bg})`);
+    st.setProperty('--txt','#14171f');
+    st.setProperty('--mut','#525a6a');
+    st.setProperty('--surf',`color-mix(in srgb,#ffffff 96%,${bg})`);
+    st.setProperty('--surf-solid','#ffffff');
+    st.setProperty('--surf2',`color-mix(in srgb,#eff0ee 90%,${bg})`);
+    st.setProperty('--st-elev','#ffffff');
+    st.setProperty('--bdr','rgba(15,23,42,.10)');
+    st.setProperty('--st-bdr-strong','rgba(15,23,42,.18)');
+    st.setProperty('--st-hover','rgba(15,23,42,.045)');
+    st.setProperty('--st-subtle','rgba(15,23,42,.028)');
+  }else{
+    st.setProperty('--bg',`color-mix(in srgb,#0b0d12 84%,${bg})`);
+    st.setProperty('--txt','#edf0f5');
+    st.setProperty('--mut','#939bad');
+    st.setProperty('--surf',`color-mix(in srgb,color-mix(in srgb,#12151e 86%,${bg}) 94%,transparent)`);
+    st.setProperty('--surf-solid',`color-mix(in srgb,#12151e 86%,${bg})`);
+    st.setProperty('--surf2',`color-mix(in srgb,#181c27 88%,${bg})`);
+    st.setProperty('--st-elev',`color-mix(in srgb,#1e2331 88%,${bg})`);
+    st.setProperty('--bdr','rgba(255,255,255,.09)');
+    st.setProperty('--st-bdr-strong','rgba(255,255,255,.16)');
+    st.setProperty('--st-hover','rgba(255,255,255,.055)');
+    st.setProperty('--st-subtle','rgba(255,255,255,.035)');
+  }
+  st.setProperty('--acc',acc);
+  st.setProperty('--acc2',acc2);
+  st.setProperty('--btnTxt',btnTxt);
   st.setProperty('--accT',isLt?`color-mix(in srgb,${acc} 84%,#000)`:`color-mix(in srgb,${acc} 78%,#fff)`);
-  st.setProperty('--accS',`color-mix(in srgb,${acc} 16%,transparent)`); st.setProperty('--accB',`color-mix(in srgb,${acc} 48%,transparent)`);
-  st.setProperty('--t1',`color-mix(in srgb,${acc} 18%,transparent)`); st.setProperty('--t2',`color-mix(in srgb,${acc2} 14%,transparent)`);
+  st.setProperty('--accS',`color-mix(in srgb,${acc} ${isLt?'12%':'15%'},transparent)`);
+  st.setProperty('--accB',`color-mix(in srgb,${acc} ${isLt?'36%':'44%'},transparent)`);
+  st.setProperty('--t1',`color-mix(in srgb,${acc} ${isLt?'7%':'8%'},transparent)`);
+  st.setProperty('--t2',`color-mix(in srgb,${acc2} ${isLt?'5%':'6%'},transparent)`);
+  // Semantische Status- & NSC-Tokens (abgestimmt für Dark & Light Mode)
+  st.setProperty('--st-ok',isLt?'#047857':'#34d399');
+  st.setProperty('--st-ok-s',isLt?'rgba(4,120,87,.10)':'rgba(52,211,153,.13)');
+  st.setProperty('--st-ok-b',isLt?'rgba(4,120,87,.30)':'rgba(52,211,153,.32)');
+  st.setProperty('--st-warn',isLt?'#b45309':'#fbbf24');
+  st.setProperty('--st-warn-s',isLt?'rgba(180,83,9,.10)':'rgba(251,191,36,.12)');
+  st.setProperty('--st-warn-b',isLt?'rgba(180,83,9,.28)':'rgba(251,191,36,.32)');
+  st.setProperty('--st-danger',isLt?'#be123c':'#fb7185');
+  st.setProperty('--st-danger-s',isLt?'rgba(190,18,60,.09)':'rgba(251,113,133,.12)');
+  st.setProperty('--st-danger-b',isLt?'rgba(190,18,60,.28)':'rgba(251,113,133,.32)');
+  st.setProperty('--st-info',isLt?'#0369a1':'#38bdf8');
+  st.setProperty('--st-info-s',isLt?'rgba(3,105,161,.10)':'rgba(56,189,248,.13)');
+  st.setProperty('--st-info-b',isLt?'rgba(3,105,161,.28)':'rgba(56,189,248,.32)');
+  st.setProperty('--st-npc',isLt?'#4338ca':'#a5b4fc');
+  st.setProperty('--st-npc-s',isLt?'rgba(67,56,202,.09)':'rgba(165,180,252,.12)');
+  st.setProperty('--st-npc-b',isLt?'rgba(67,56,202,.28)':'rgba(165,180,252,.30)');
+  st.setProperty('--st-shadow',isLt?'0 1px 2px rgba(15,23,42,.05), 0 6px 18px rgba(15,23,42,.04)':'0 1px 2px rgba(0,0,0,.22), 0 8px 24px rgba(0,0,0,.14)');
   const bgL=$('bgLayer'), bgS=$('bgScrim');
   if(sc.bg){
     const bl=Math.max(0,Math.min(20,toInt(sc.blur,0)));
@@ -4106,7 +4268,7 @@ export function applyTheme(){
     bgL.style.filter=bl>0?`blur(${bl}px)`:'none'; bgL.style.transform=bl>0?'scale(1.04)':'none';
     bgS.style.opacity=String(Math.max(0,Math.min(95,toInt(sc.overlay,75)))/100);
   }else{
-    bgL.style.backgroundImage='radial-gradient(circle at 12% 8%,var(--t1),transparent 42%),radial-gradient(circle at 88% 12%,var(--t2),transparent 42%)';
+    bgL.style.backgroundImage='radial-gradient(circle at 14% 6%,var(--t1),transparent 42%),radial-gradient(circle at 86% 10%,var(--t2),transparent 42%)';
     bgL.style.backgroundSize='cover'; bgL.style.backgroundPosition='center center'; bgL.style.filter='none'; bgL.style.transform='none'; bgS.style.opacity='0';
   }
 }
@@ -4162,3 +4324,77 @@ try{
   const locSecret=localStorage.getItem('scherbensturm_admin_secret_rolls');
   if(locSecret){const parsedSec=JSON.parse(locSecret);if(Array.isArray(parsedSec)) CLOUD.secretRolls=parsedSec.slice(0,30);}
 }catch(e){warnCatch('Lokalen Startstand lesen',e);}
+
+export function stepInvQtyValue(rawQty, delta = 0) {
+  const d = toInt(delta, 0);
+  const str = String(rawQty ?? '').trim();
+  if (!str) return String(Math.max(0, 1 + d));
+  if (/^\d+$/.test(str)) {
+    return String(Math.max(0, toInt(str, 0) + d));
+  }
+  const m = str.match(/^(\d+)([\s\S]*)$/);
+  if (m) {
+    const next = Math.max(0, toInt(m[1], 0) + d);
+    return `${next}${m[2]}`;
+  }
+  return String(Math.max(0, 1 + d));
+}
+
+export function filterInventoryItems(items, invSections = [], opts = {}) {
+  const list = Array.isArray(items) ? items : [];
+  const secs = Array.isArray(invSections) ? invSections : [];
+  const bagFilter = String(opts.bagFilter || 'all');
+  const typeFilter = String(opts.typeFilter || 'all');
+  const q = String(opts.query || '').trim().toLowerCase();
+  const isLinkedEquippedFn = typeof opts.isLinkedEquippedFn === 'function'
+    ? opts.isLinkedEquippedFn
+    : (it) => Boolean(it?.equipped);
+
+  const secById = new Map();
+  secs.forEach((s) => { if (s && s.id) secById.set(s.id, s); });
+
+  let allowedSecIds = null;
+  if (bagFilter && bagFilter !== 'all' && bagFilter !== '__none__' && secById.has(bagFilter)) {
+    allowedSecIds = new Set([bagFilter]);
+    const queue = [bagFilter];
+    while (queue.length) {
+      const curId = queue.shift();
+      for (const s of secs) {
+        if (s && s.id && s.parentSectionId === curId && !allowedSecIds.has(s.id)) {
+          allowedSecIds.add(s.id);
+          queue.push(s.id);
+        }
+      }
+    }
+  }
+
+  return list.filter((it) => {
+    if (!it) return false;
+    const sid = (it.sectionId && secById.has(it.sectionId)) ? it.sectionId : '';
+    if (bagFilter === '__none__') {
+      if (sid) return false;
+    } else if (allowedSecIds) {
+      if (!allowedSecIds.has(sid)) return false;
+    }
+
+    const lnk = it.linkedEq && typeof it.linkedEq === 'object' ? it.linkedEq : null;
+    if (typeFilter === 'consumable') {
+      if (lnk || !it.consumable) return false;
+    } else if (typeFilter === 'equipped') {
+      const eqOn = lnk ? Boolean(isLinkedEquippedFn(it)) : (it.equipped === true);
+      if (!eqOn) return false;
+    } else if (typeFilter === 'linked') {
+      if (!lnk) return false;
+    } else if (typeFilter === 'mods') {
+      if (!Array.isArray(it.eqMods) || !it.eqMods.length) return false;
+    }
+
+    if (q) {
+      const secName = sid ? String(secById.get(sid)?.name || '') : '';
+      const hay = `${it.name || ''}\n${it.category || ''}\n${it.notes || ''}\n${secName}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+

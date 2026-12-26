@@ -8,6 +8,9 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
+  icon
+} from './icons.js';
+import {
   S, D, UI, CLOUD, openCtxMenu, closeCtxMenu, toast, save, applyTheme,
   makeDefaultFormsState, normFormEntry, getBaseForm, getActiveForm, isAlternateFormActive,
   syncActiveFormSnapshot, extractFormAppearance, applyFormAppearanceToSheet,
@@ -605,7 +608,7 @@ export function openPowerFormsMenu(anchorEl,kind,itemId,forceOpen=false){
   const items=[
     {type:'label',label:`Verfügbarkeit für „${nm}“`},
     {
-      icon:isAll?'☑️':'⬜',
+      icon:icon(isAll?'check':'minus','w-3.5 h-3.5'),iconHtml:true,
       label:'In allen Formen verfügbar',
       sub:'Standard (auch in künftigen Formen sichtbar)',
       active:isAll,
@@ -622,7 +625,7 @@ export function openPowerFormsMenu(anchorEl,kind,itemId,forceOpen=false){
       const on=curSet.has(f.id);
       const isLast=on&&curSet.size===1;
       return {
-        icon:on?'☑️':'⬜',
+        icon:on?icon('check','w-3.5 h-3.5'):icon('minus','w-3.5 h-3.5'),iconHtml:true,
         label:`${f.icon||(f.isBase?'🧑':'🐺')} ${f.name}`,
         sub:isLast?'Mindestens 1 Form erforderlich (nicht abwählbar)':(f.isBase?'Grundform':'Alternativform'),
         active:on,
@@ -635,17 +638,17 @@ export function openPowerFormsMenu(anchorEl,kind,itemId,forceOpen=false){
             openPowerFormsMenu(fresh,kind,itemId,true);
           }else{
             closeCtxMenu({silent:true});
-            toast(`🦋 „${nm}“ ist in dieser Form ausgeblendet (über „Alle Formen“ in Tab 3 erreichbar).`);
+            toast(`„${nm}“ ist in dieser Form ausgeblendet (über „Alle Formen“ in Tab 3 erreichbar).`);
           }
         }
       };
     }),
     {sep:true},
-    {icon:'✓',label:'Fertig',onClick:()=>closeCtxMenu()}
+    {icon:icon('check','w-3.5 h-3.5'),iconHtml:true,label:'Fertig',onClick:()=>closeCtxMenu()}
   ];
   openCtxMenu({
     key:`pw-forms-menu:${kind}:${itemId}`,
-    title:'🦋 Formen für diese Kraft',
+    title:'Formen für diese Kraft',
     anchorEl,
     align:'right',
     minWidth:255,
@@ -663,18 +666,18 @@ export function renderPowerFormsBadgeHtml(it,kind='power',{compact=false}={}){
   const eff=getEffectivePowerFormIds(it,S);
   const isAll=!eff;
   const matched=isAll?allForms:allForms.filter(f=>eff.includes(f.id));
-  const label=isAll
-    ?(compact?'🦋 Alle':'🦋 Formen: Alle')
+  const labelHtml=isAll
+    ?`${icon('layers','w-3 h-3 shrink-0')}<span class="truncate">${compact?'Alle':'Formen: Alle'}</span>`
     :(matched.length===1
-      ?`${matched[0].icon||'🦋'} ${matched[0].name}`
-      :`🦋 ${matched.length}/${allForms.length} Formen`);
+      ?`<span class="shrink-0" aria-hidden="true">${esc(matched[0].icon||'◆')}</span><span class="truncate">${esc(matched[0].name)}</span>`
+      :`${icon('layers','w-3 h-3 shrink-0')}<span class="truncate">${matched.length}/${allForms.length} Formen</span>`);
   const tip=isAll
     ?'In allen Charakter-Formen verfügbar – klicken, um auf bestimmte Formen einzuschränken'
-    :`Verfügbar in: ${matched.map(f=>`${f.icon||'🦋'} ${f.name}`).join(', ')}\nKlicken zum Anpassen (mind. 1 Form Pflicht)`;
+    :`Verfügbar in: ${matched.map(f=>`${f.icon||'◆'} ${f.name}`).join(', ')}\nKlicken zum Anpassen (mind. 1 Form Pflicht)`;
   const cls=isAll
-    ?'bdr-line bg-black/20 t-mut hover:text-[var(--txt)]'
-    :'border-sky-400/60 bg-sky-500/15 text-sky-200';
-  return `<button type="button" data-action="open-pw-forms-menu" data-kind="${kind}" data-id="${esc(it.id)}" aria-haspopup="menu" data-tip="${esc(tip)}" class="btn ${compact?'py-0.5 px-1.5 text-[10px]':'py-1 px-2 text-[11px]'} font-extrabold shrink-0 max-w-[150px] ${cls}"><span class="truncate">${esc(label)}</span></button>`;
+    ?'st-subtle-box t-mut hover:text-[var(--txt)]'
+    :'st-tone-info';
+  return `<button type="button" data-action="open-pw-forms-menu" data-kind="${kind}" data-id="${esc(it.id)}" aria-haspopup="menu" data-tip="${esc(tip)}" class="btn ${compact?'py-0.5 px-1.5 text-[10px]':'py-1 px-2 text-[11px]'} font-extrabold shrink-0 max-w-[150px] inline-flex items-center gap-1 ${cls}">${labelHtml}</button>`;
 }
 
 export function openFormSwitcherMenu(anchorEl){
@@ -688,7 +691,7 @@ export function openFormSwitcherMenu(anchorEl){
       const isAct=f.id===activeId;
       const lpBase=Math.floor((toInt(f.attributes?.KO?.vw,20)+toInt(f.attributes?.KO?.pot,0)+toInt(f.attributes?.KO?.mod,0)+toInt(f.attributes?.ST?.vw,20)+toInt(f.attributes?.ST?.pot,0)+toInt(f.attributes?.ST?.mod,0))/5)+toInt(f.secondary?.lpMod,0);
       const subBits=[f.ancestry||'',`Basis-LP ~${Math.max(0,lpBase)}`].filter(Boolean);
-      if(!f.isBase&&f.useOwnTheme) subBits.push('🎨 eigenes Theme');
+      if(!f.isBase&&f.useOwnTheme) subBits.push('eigenes Theme');
       return {
         icon:f.icon||(f.isBase?'🧑':'🐺'),
         label:f.name||(f.isBase?'Grundform':'Form'),
@@ -699,11 +702,11 @@ export function openFormSwitcherMenu(anchorEl){
       };
     }),
     {sep:true},
-    {icon:'⚙️',label:'Formen & Extrabilder verwalten…',sub:'Formen anlegen, Bilder, Farblayouts & Übertragung',action:'open-forms-modal'}
+    {icon:icon('settings','w-3.5 h-3.5'),iconHtml:true,label:'Formen & Extrabilder verwalten…',sub:'Formen anlegen, Bilder, Farblayouts & Übertragung',action:'open-forms-modal'}
   ];
   openCtxMenu({
     key:'hdr-form-switcher',
-    title:'🦋 Charakter-Formen',
+    title:'Charakter-Formen',
     anchorEl,
     align:'left',
     minWidth:250,
@@ -719,19 +722,19 @@ export function renderHeaderFormBarHtml(sheet=S){
   const active=getActiveForm(t)||items[0];
   const canEdit=!CLOUD.viewingRemote;
   return `<div class="pt-1 border-t bdr-line flex items-center gap-1.5 min-w-0">
-    <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider shrink-0 hidden sm:inline" data-tip="Aktive Charakter-Form (SP bleiben immer bei der Grundform)">🦋 Form:</span>
+    <span class="inline-flex items-center gap-1 text-[10px] font-bold t-mut uppercase tracking-wider shrink-0 hidden sm:inline-flex" data-tip="Aktive Charakter-Form (SP bleiben immer bei der Grundform)">${icon('layers','w-3.5 h-3.5')} Form</span>
     <div class="flex items-center gap-1 overflow-x-auto min-w-0 flex-1 py-0.5 no-scrollbar">
       ${items.map(f=>{
         const isAct=f.id===active.id;
         const av=getFormEffectiveAvatar(f,t);
         const colBdr=isHex(f.color)?(isAct?`border-color:${esc(f.color)};background:color-mix(in srgb,${esc(f.color)} 24%,var(--surf2));color:var(--txt)`:`border-color:color-mix(in srgb,${esc(f.color)} 45%,var(--bdr))`):'';
         const thumb=av
-          ?`<span class="w-4 h-4 rounded-full overflow-hidden border border-white/25 shrink-0 inline-block"><img src="${av}" alt="" class="w-full h-full object-cover"/></span>`
-          :`<span class="text-xs leading-none shrink-0">${esc(f.icon||(f.isBase?'🧑':'🐺'))}</span>`;
-        return `<button type="button" data-action="form-switch" data-id="${esc(f.id)}" aria-pressed="${isAct?'true':'false'}" data-tip="${esc(`${f.name}${f.isBase?' (Grundform)':''}${f.ancestry?` • ${f.ancestry}`:''}${!f.isBase&&f.useOwnTheme?' • eigenes Farblayout':''}\nKlicken zum Wechseln`)}" class="btn py-0.5 px-2 text-[11px] font-extrabold whitespace-nowrap shrink-0 gap-1.5 ${isAct&&!isHex(f.color)?'btn-pri':(!isAct?'opacity-80 hover:opacity-100':'')}" ${colBdr?`style="${colBdr}"`:''}>${thumb}<span>${esc(f.name)}</span>${isAct?`<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>`:''}</button>`;
+          ?`<span class="w-4 h-4 rounded-full overflow-hidden border bdr-line shrink-0 inline-block"><img src="${av}" alt="" class="w-full h-full object-cover"/></span>`
+          :`<span class="text-xs leading-none shrink-0" aria-hidden="true">${esc(f.icon||(f.isBase?'•':'◆'))}</span>`;
+        return `<button type="button" data-action="form-switch" data-id="${esc(f.id)}" aria-pressed="${isAct?'true':'false'}" data-tip="${esc(`${f.name}${f.isBase?' (Grundform)':''}${f.ancestry?` • ${f.ancestry}`:''}${!f.isBase&&f.useOwnTheme?' • eigenes Farblayout':''}\nKlicken zum Wechseln`)}" class="btn py-0.5 px-2 text-[11px] font-semibold whitespace-nowrap shrink-0 gap-1.5 ${isAct&&!isHex(f.color)?'btn-pri':(!isAct?'opacity-80 hover:opacity-100':'')}" ${colBdr?`style="${colBdr}"`:''}>${thumb}<span>${esc(f.name)}</span>${isAct?`<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:var(--st-ok)"></span>`:''}</button>`;
       }).join('')}
     </div>
-    ${canEdit?`<button type="button" data-action="open-forms-modal" data-tip="Formen, Extrabilder, Farblayouts &amp; Sekundärwert-Übertragung verwalten" class="btn py-0.5 px-2 text-[11px] font-bold shrink-0">⚙️<span class="hidden sm:inline"> Formen</span></button>`:''}
+    ${canEdit?`<button type="button" data-action="open-forms-modal" data-tip="Formen, Extrabilder, Farblayouts &amp; Sekundärwert-Übertragung verwalten" class="st-wg-btn px-2 shrink-0">${icon('settings','w-3.5 h-3.5')}<span class="hidden sm:inline">Formen</span></button>`:''}
   </div>`;
 }
 
@@ -770,17 +773,17 @@ export function renderFormsModalHtml(){
     const isPerTabTheme=f.theme?.mode==='perTab';
     const isDelConfirm=UI.confirmDelFormId===f.id;
 
-    return `<div class="subcard p-3 space-y-2.5 border ${isAct?'border-2 bdr-acc ring-1 ring-sky-400/25':'bdr-line'}" ${isHex(f.color)?`style="border-left:4px solid ${esc(f.color)}"`:''}>
+    return `<div class="subcard p-3 space-y-2.5 border ${isAct?'bdr-acc bg-acc-soft/15':'bdr-line'}" ${isHex(f.color)?`style="border-left:4px solid ${esc(f.color)}"`:''}>
       <div class="flex flex-col sm:flex-row sm:items-start gap-3 min-w-0">
         <div class="flex items-start gap-2.5 shrink-0">
-          <button type="button" data-action="pick-form-avatar" data-id="${esc(f.id)}" data-tip="${esc(`Bild für „${f.name}“ hochladen, ansehen oder entfernen`)}" class="w-16 h-16 rounded-xl overflow-hidden border-2 ${hasOwnAv?'bdr-acc':'border-dashed bdr-line'} bg-black/25 flex items-center justify-center shrink-0 cursor-pointer hover:opacity-90 relative group">
+          <button type="button" data-action="pick-form-avatar" data-id="${esc(f.id)}" data-tip="${esc(`Bild für „${f.name}“ hochladen, ansehen oder entfernen`)}" class="w-16 h-16 rounded-xl overflow-hidden border ${hasOwnAv?'bdr-acc':'border-dashed bdr-line'} st-subtle-box flex items-center justify-center shrink-0 cursor-pointer hover:opacity-90 relative group">
             ${effAv?`<img src="${effAv}" alt="${esc(f.name)}" class="w-full h-full object-cover ${!isBase&&!f.useOwnAvatar?'opacity-60':''}"/>`:`<span class="text-2xl">${esc(f.icon||(isBase?'🧑':'🐺'))}</span>`}
-            <span class="absolute inset-x-0 bottom-0 bg-black/70 text-[9px] font-black text-white py-0.5 text-center">${hasOwnAv?'Bild ✎':'+ Bild'}</span>
+            <span class="absolute inset-x-0 bottom-0 text-[9px] font-black text-white py-0.5 text-center inline-flex items-center justify-center gap-0.5" style="background:rgba(10,12,16,.72)">${hasOwnAv?`Bild ${icon('edit','w-2.5 h-2.5')}`:`${icon('plus','w-2.5 h-2.5')}Bild`}</span>
           </button>
           <div class="sm:hidden flex-1 min-w-0 space-y-1">
             <div class="flex items-center gap-1.5 flex-wrap">
-              ${isBase?`<span class="px-1.5 py-0.5 rounded bg-acc-soft border bdr-acc text-acc text-[10px] font-black">Grundform</span>`:`<span class="px-1.5 py-0.5 rounded bg-black/25 border bdr-line t-mut text-[10px] font-bold">Alternativform</span>`}
-              ${isAct?`<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 text-[10px] font-black">✓ Aktiv</span>`:''}
+              ${isBase?`<span class="px-1.5 py-0.5 rounded bg-acc-soft border bdr-acc text-acc text-[10px] font-black">Grundform</span>`:`<span class="px-1.5 py-0.5 rounded st-subtle-box t-mut text-[10px] font-bold">Alternativform</span>`}
+              ${isAct?`<span class="px-1.5 py-0.5 rounded border st-tone-ok text-[10px] font-black inline-flex items-center gap-0.5">${icon('check','w-2.5 h-2.5')}Aktiv</span>`:''}
             </div>
             <div class="text-[11px] t-mut tabular">LP ~${lpBase} • mLP ~${mlpBase} • ${esc(szLabel)}</div>
           </div>
@@ -791,56 +794,56 @@ export function renderFormsModalHtml(){
             <input data-form-field="${esc(f.id)}:name" type="text" value="${esc(f.name)}" placeholder="Formname (z. B. Wolf, Bär, Schattengestalt)..." class="inp flex-1 min-w-[130px] font-extrabold text-sm py-1 px-2"/>
             ${isBase?`<span class="hidden sm:inline-flex px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black shrink-0">Grundform (SP-Basis)</span>`:''}
             ${isAct
-              ?`<span class="px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 text-[11px] font-black shrink-0">✓ Aktiv</span>`
-              :`<button type="button" data-action="form-switch" data-id="${esc(f.id)}" class="btn btn-pri py-1 px-2.5 text-xs font-black shrink-0">▶ Aktivieren</button>`}
+              ?`<span class="px-2 py-1 rounded-lg border st-tone-ok text-[11px] font-black shrink-0 inline-flex items-center gap-1">${icon('check','w-3 h-3')}<span>Aktiv</span></span>`
+              :`<button type="button" data-action="form-switch" data-id="${esc(f.id)}" class="btn btn-pri py-1 px-2.5 text-xs font-black shrink-0 inline-flex items-center gap-1">${icon('play','w-3 h-3')}<span>Aktivieren</span></button>`}
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-[11px] t-mut tabular">
-            <span class="px-1.5 py-0.5 rounded bg-black/20 border bdr-line">❤️ Basis-LP ~<strong class="text-inherit">${lpBase}</strong></span>
-            <span class="px-1.5 py-0.5 rounded bg-black/20 border bdr-line">🧠 Basis-mLP ~<strong class="text-inherit">${mlpBase}</strong></span>
-            <span class="px-1.5 py-0.5 rounded bg-black/20 border bdr-line">📏 ${esc(szLabel)}</span>
-            <span class="px-1.5 py-0.5 rounded bg-black/20 border bdr-line">🏃 ${esc(mv0)}</span>
-            ${f.ancestry?`<span class="px-1.5 py-0.5 rounded bg-black/20 border bdr-line">🧬 ${esc(f.ancestry)}</span>`:''}
+            <span class="px-1.5 py-0.5 rounded st-subtle-box inline-flex items-center gap-1">${icon('heart','w-3 h-3 st-txt-danger')}Basis-LP ~<strong class="text-inherit">${lpBase}</strong></span>
+            <span class="px-1.5 py-0.5 rounded st-subtle-box inline-flex items-center gap-1">${icon('brain','w-3 h-3 st-txt-mlp')}Basis-mLP ~<strong class="text-inherit">${mlpBase}</strong></span>
+            <span class="px-1.5 py-0.5 rounded st-subtle-box inline-flex items-center gap-1">${icon('ruler','w-3 h-3')}${esc(szLabel)}</span>
+            <span class="px-1.5 py-0.5 rounded st-subtle-box inline-flex items-center gap-1">${icon('footprints','w-3 h-3')}${esc(mv0)}</span>
+            ${f.ancestry?`<span class="px-1.5 py-0.5 rounded st-subtle-box inline-flex items-center gap-1">${icon('user','w-3 h-3')}${esc(f.ancestry)}</span>`:''}
           </div>
           <div class="flex flex-wrap items-center gap-2 pt-1 text-xs">
             <div class="flex items-center gap-1 flex-wrap" data-tip="Schnellauswahl Symbol">
-              ${FORM_ICON_PRESETS.slice(0,10).map(ic=>`<button type="button" data-action="form-set-icon" data-id="${esc(f.id)}" data-val="${esc(ic)}" class="w-6 h-6 rounded border text-xs inline-flex items-center justify-center cursor-pointer ${f.icon===ic?'bdr-acc bg-acc-soft':'bdr-line bg-black/20 opacity-75 hover:opacity-100'}">${ic}</button>`).join('')}
+              ${FORM_ICON_PRESETS.slice(0,10).map(ic=>`<button type="button" data-action="form-set-icon" data-id="${esc(f.id)}" data-val="${esc(ic)}" class="w-6 h-6 rounded border text-xs inline-flex items-center justify-center cursor-pointer ${f.icon===ic?'bdr-acc bg-acc-soft':'st-subtle-box opacity-75 hover:opacity-100'}">${ic}</button>`).join('')}
             </div>
             <div class="flex items-center gap-1 ml-auto" data-tip="Akzentfarbe für den Form-Button im Header">
               <span class="text-[10px] t-mut font-bold">Farbe:</span>
               <input data-form-field="${esc(f.id)}:color" type="color" value="${isHex(f.color)?esc(f.color):'#0ea5e9'}" class="w-7 h-7 rounded cursor-pointer border bdr-line bg-transparent p-0.5"/>
-              ${isHex(f.color)?`<button type="button" data-action="form-clear-color" data-id="${esc(f.id)}" data-tip="Farbe zurücksetzen" class="btn py-0.5 px-1.5 text-[10px]">✕</button>`:''}
+              ${isHex(f.color)?`<button type="button" data-action="form-clear-color" data-id="${esc(f.id)}" aria-label="Farbe zurücksetzen" data-tip="Farbe zurücksetzen" class="btn py-0.5 px-1.5 inline-flex items-center justify-center">${icon('close','w-3 h-3')}</button>`:''}
             </div>
           </div>
           ${!isBase?`<div class="pt-2 border-t bdr-line space-y-2 text-xs">
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold">
                 <input type="checkbox" data-action="form-toggle-own-avatar" data-id="${esc(f.id)}" ${f.useOwnAvatar?'checked':''}/>
-                <span>🖼️ Eigenes Bild nutzen</span>
+                ${icon('image','w-3.5 h-3.5 t-mut')}<span>Eigenes Bild nutzen</span>
                 <span class="text-[10px] t-mut font-normal">${f.useOwnAvatar?'(dieses Formbild)':'(erbt Grundform-Bild)'}</span>
               </label>
               <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold">
                 <input type="checkbox" data-action="form-toggle-own-theme" data-id="${esc(f.id)}" ${f.useOwnTheme?'checked':''}/>
-                <span>🎨 Eigenes Farblayout</span>
+                ${icon('palette','w-3.5 h-3.5 t-mut')}<span>Eigenes Farblayout</span>
               </label>
             </div>
-            ${f.useOwnTheme?`<div class="p-2 rounded-lg bg-black/20 border bdr-line flex flex-wrap items-center gap-2">
+            ${f.useOwnTheme?`<div class="p-2 rounded-lg st-subtle-box flex flex-wrap items-center gap-2">
               <select data-form-palette="${esc(f.id)}" aria-label="Farbpalette für ${esc(f.name)}" class="inp py-1 px-2 text-xs font-bold flex-1 min-w-[150px]">
-                ${hasCustomCols?`<option value="__custom__" selected>🎨 Benutzerdefinierte Farben</option>`:''}
+                ${hasCustomCols?`<option value="__custom__" selected>Benutzerdefinierte Farben</option>`:''}
                 ${palsList.map(p=>`<option value="${esc(p.id)}" ${curPalId===p.id?'selected':''}>${esc(p.name)} (${esc(p.sub)})</option>`).join('')}
               </select>
               ${isPerTabTheme?`<span class="px-1.5 py-0.5 rounded bg-acc-soft border bdr-acc text-acc text-[10px] font-bold shrink-0">Pro Reiter</span>`:''}
-              <button type="button" data-action="form-toggle-dark" data-id="${esc(f.id)}" data-tip="Zwischen Dunkel- und Hellmodus für diese Form wechseln" class="btn py-1 px-2 text-xs font-bold shrink-0">${curDark?'🌙 Dunkel':'☀️ Hell'}</button>
-              <button type="button" data-action="form-open-theme-settings" data-id="${esc(f.id)}" data-tip="Aktiviert diese Form und öffnet Optionen &amp; Design (z. B. für eigenes Hintergrundbild oder Tab-Farben)" class="btn py-1 px-2 text-xs bdr-acc bg-acc-soft text-acc font-bold shrink-0">⚙️ Design &amp; Hintergrund…</button>
+              <button type="button" data-action="form-toggle-dark" data-id="${esc(f.id)}" data-tip="Zwischen Dunkel- und Hellmodus für diese Form wechseln" class="btn py-1 px-2 text-xs font-bold shrink-0 inline-flex items-center gap-1">${icon(curDark?'moon':'sun','w-3.5 h-3.5')}<span>${curDark?'Dunkel':'Hell'}</span></button>
+              <button type="button" data-action="form-open-theme-settings" data-id="${esc(f.id)}" data-tip="Aktiviert diese Form und öffnet Optionen &amp; Design (z. B. für eigenes Hintergrundbild oder Tab-Farben)" class="btn py-1 px-2 text-xs bdr-acc bg-acc-soft text-acc font-bold shrink-0 inline-flex items-center gap-1">${icon('settings','w-3.5 h-3.5')}<span>Design &amp; Hintergrund…</span></button>
             </div>`:''}
-            <div class="p-2 rounded-lg bg-black/20 border bdr-line space-y-1.5">
+            <div class="p-2 rounded-lg st-subtle-box space-y-1.5">
               <div class="flex flex-wrap items-center justify-between gap-1">
-                <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">🔓 Getrennt von Grundform (Overwrite)</span>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider st-txt-warn inline-flex items-center gap-1">${icon('unlock','w-3 h-3')}<span>Getrennt von Grundform (Overwrite)</span></span>
                 <span class="text-[10px] t-mut">Ohne Haken = live synchronisiert</span>
               </div>
               <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5">
                 ${FORM_SEPARATE_OPTS.map(opt=>{
                   const on=Boolean(f[opt.k]);
-                  return `<label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-[11px] ${on?'text-amber-200':''}" data-tip="${esc(opt.tip)}">
+                  return `<label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-[11px] ${on?'st-txt-warn':''}" data-tip="${esc(opt.tip)}">
                     <input type="checkbox" data-action="form-toggle-sep" data-id="${esc(f.id)}" data-field="${opt.k}" ${on?'checked':''}/>
                     <span>${esc(opt.label)}</span>
                   </label>`;
@@ -851,12 +854,12 @@ export function renderFormsModalHtml(){
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t bdr-line">
             <span class="text-[10px] t-mut">${isAct?'Änderungen in Tab 1 (Volkswert, Mod, Größe, Schwellen, Bewegung, Trefferzonen) &amp; Header speichern in dieser Form. Potenzial &amp; Training synchronisieren sich live, sofern oben nicht getrennt.':'Aktiviere diese Form, um ihre Werte direkt im Bogen zu bearbeiten.'}</span>
             <div class="flex items-center gap-1 shrink-0">
-              ${!isBase&&idx>1?`<button type="button" data-action="form-move" data-id="${esc(f.id)}" data-dir="-1" data-tip="Nach oben" class="btn py-0.5 px-1.5 text-[11px]">▲</button>`:''}
-              ${!isBase&&idx<fs.items.length-1?`<button type="button" data-action="form-move" data-id="${esc(f.id)}" data-dir="1" data-tip="Nach unten" class="btn py-0.5 px-1.5 text-[11px]">▼</button>`:''}
-              <button type="button" data-action="form-dup" data-id="${esc(f.id)}" data-tip="Form duplizieren (übernimmt alle Werte als Vorlage)" class="btn py-0.5 px-2 text-[11px]">📋 Kopieren</button>
+              ${!isBase&&idx>1?`<button type="button" data-action="form-move" data-id="${esc(f.id)}" data-dir="-1" aria-label="Nach oben" data-tip="Nach oben" class="btn py-0.5 px-1.5 inline-flex items-center justify-center">${icon('arrowUp','w-3 h-3')}</button>`:''}
+              ${!isBase&&idx<fs.items.length-1?`<button type="button" data-action="form-move" data-id="${esc(f.id)}" data-dir="1" aria-label="Nach unten" data-tip="Nach unten" class="btn py-0.5 px-1.5 inline-flex items-center justify-center">${icon('arrowDown','w-3 h-3')}</button>`:''}
+              <button type="button" data-action="form-dup" data-id="${esc(f.id)}" data-tip="Form duplizieren (übernimmt alle Werte als Vorlage)" class="btn py-0.5 px-2 text-[11px] inline-flex items-center gap-1">${icon('copy','w-3 h-3')}<span>Kopieren</span></button>
               ${!isBase?(isDelConfirm
-                ?`<button type="button" data-action="form-del-confirm" data-id="${esc(f.id)}" class="btn btn-err py-0.5 px-2 text-[11px] font-black">⚠️ Wirklich löschen?</button><button type="button" data-action="form-del-cancel" class="btn py-0.5 px-2 text-[11px]">Abbrechen</button>`
-                :`<button type="button" data-action="form-del-ask" data-id="${esc(f.id)}" data-tip="Diese Form löschen" class="btn py-0.5 px-2 text-[11px] hover:text-rose-400">🗑️</button>`):''}
+                ?`<button type="button" data-action="form-del-confirm" data-id="${esc(f.id)}" class="btn btn-err py-0.5 px-2 text-[11px] font-black inline-flex items-center gap-1">${icon('alertTriangle','w-3 h-3')}<span>Wirklich löschen?</span></button><button type="button" data-action="form-del-cancel" class="btn py-0.5 px-2 text-[11px]">Abbrechen</button>`
+                :`<button type="button" data-action="form-del-ask" data-id="${esc(f.id)}" aria-label="Diese Form löschen" data-tip="Diese Form löschen" class="btn py-0.5 px-2 hover:st-txt-danger inline-flex items-center justify-center">${icon('trash','w-3.5 h-3.5')}</button>`):''}
             </div>
           </div>
         </div>
@@ -868,20 +871,20 @@ export function renderFormsModalHtml(){
       <div class="space-y-0.5 min-w-0">
         <div class="font-extrabold text-sm flex items-center gap-2">
           <span>Form-Umschalter für diesen Charakter</span>
-          <span class="px-1.5 py-0.5 rounded text-[10px] font-black ${enabled?'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300':'bg-black/25 border bdr-line t-mut'}">${enabled?'AKTIV':'AUS'}</span>
+          <span class="px-1.5 py-0.5 rounded border text-[10px] font-black ${enabled?'st-tone-ok':'st-subtle-box t-mut'}">${enabled?'AKTIV':'AUS'}</span>
         </div>
         <p class="text-[11px] t-mut leading-snug">Wenn aktiviert, erscheint im Header ein Schnell-Umschalter. <strong>Potenzial, Training, Fertigkeiten &amp; Kräfte synchronisieren sich standardmäßig live über alle Formen</strong> (SP &amp; Chronik bleiben immer an der Grundform). Einzelne Bereiche lassen sich pro Form per Overwrite-Checkbox trennen.</p>
       </div>
-      <button type="button" role="switch" aria-checked="${enabled?'true':'false'}" data-action="form-toggle-enabled" class="btn py-1.5 px-3 text-xs font-black shrink-0 ${enabled?'btn-ok':'btn-pri'}">${enabled?'✓ Formen aktiv (Ausschalten)':'🦋 Formen aktivieren'}</button>
+      <button type="button" role="switch" aria-checked="${enabled?'true':'false'}" data-action="form-toggle-enabled" class="btn py-1.5 px-3 text-xs font-black shrink-0 inline-flex items-center gap-1 ${enabled?'btn-ok':'btn-pri'}">${enabled?`${icon('check','w-3.5 h-3.5')}<span>Formen aktiv (Ausschalten)</span>`:`${icon('layers','w-3.5 h-3.5')}<span>Formen aktivieren</span>`}</button>
     </div>
 
     ${enabled?`<div class="subcard p-3 space-y-2">
-      <div class="text-xs font-extrabold text-acc">🔄 Übertragung aktueller Sekundärwerte (LP, mLP, AP, mAP) beim Formwechsel</div>
+      <div class="text-xs font-extrabold text-acc inline-flex items-center gap-1.5">${icon('refresh','w-3.5 h-3.5')}<span>Übertragung aktueller Sekundärwerte (LP, mLP, AP, mAP) beim Formwechsel</span></div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
         ${FORM_TRANSFER_MODES.map(m=>{
           const on=curMode===m.k;
-          return `<button type="button" data-action="form-set-transfer" data-val="${m.k}" aria-pressed="${on?'true':'false'}" class="text-left p-2.5 rounded-xl border transition-all cursor-pointer space-y-1 ${on?'bdr-acc bg-acc-soft/30 ring-1 ring-sky-400/30':'bdr-line bg-black/15 hover:border-sky-400/50'}">
-            <div class="text-xs font-black flex items-center justify-between gap-1"><span>${m.icon} ${esc(m.label)}</span>${on?'<span class="text-acc">✓</span>':''}</div>
+          return `<button type="button" data-action="form-set-transfer" data-val="${m.k}" aria-pressed="${on?'true':'false'}" class="text-left p-2.5 rounded-xl border transition-all cursor-pointer space-y-1 ${on?'bdr-acc bg-acc-soft/25':'st-subtle-box hover:bdr-acc'}">
+            <div class="text-xs font-black flex items-center justify-between gap-1"><span>${m.icon} ${esc(m.label)}</span>${on?`<span class="text-acc inline-flex">${icon('check','w-3.5 h-3.5')}</span>`:''}</div>
             <p class="text-[11px] t-mut leading-snug">${esc(m.desc)}</p>
           </button>`;
         }).join('')}
@@ -892,15 +895,15 @@ export function renderFormsModalHtml(){
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h4 class="text-xs font-extrabold uppercase tracking-wider t-mut">Angelegte Formen (${fs.items.length})</h4>
         <div class="flex flex-wrap items-center gap-1.5">
-          <button type="button" data-action="form-add" data-switch="0" class="btn btn-pri py-1 px-2.5 text-xs font-black">+ Neue Form</button>
-          <button type="button" data-action="form-add" data-switch="1" data-tip="Legt eine neue Form als Kopie der Grundform an und wechselt direkt hinein" class="btn py-1 px-2.5 text-xs bdr-acc bg-acc-soft text-acc font-bold">+ Neue Form &amp; aktivieren</button>
+          <button type="button" data-action="form-add" data-switch="0" class="btn btn-pri py-1 px-2.5 text-xs font-black inline-flex items-center gap-1">${icon('plus','w-3.5 h-3.5')}<span>Neue Form</span></button>
+          <button type="button" data-action="form-add" data-switch="1" data-tip="Legt eine neue Form als Kopie der Grundform an und wechselt direkt hinein" class="btn py-1 px-2.5 text-xs bdr-acc bg-acc-soft text-acc font-bold inline-flex items-center gap-1">${icon('plus','w-3.5 h-3.5')}<span>Neue Form &amp; aktivieren</span></button>
         </div>
       </div>
       ${formCardsHtml}
     </div>
 
-    <div class="text-[11px] t-mut leading-relaxed px-1">
-      💡 <strong>Tipp für Extrabilder:</strong> Du kannst auch einfach eine Form mit denselben Werten anlegen und nur ein anderes <strong>Bild</strong> (und optional ein eigenes <strong>Farblayout</strong>) hinterlegen – schon kannst du per 1 Klick im Header oder im Portrait-Menü dazwischen wechseln!
+    <div class="text-[11px] t-mut leading-relaxed px-1 flex items-start gap-1.5">
+      ${icon('sparkles','w-3.5 h-3.5 text-acc shrink-0 mt-0.5')}<span><strong>Tipp für Extrabilder:</strong> Du kannst auch einfach eine Form mit denselben Werten anlegen und nur ein anderes <strong>Bild</strong> (und optional ein eigenes <strong>Farblayout</strong>) hinterlegen – schon kannst du per 1 Klick im Header oder im Portrait-Menü dazwischen wechseln!</span>
     </div>`:`<div class="subcard p-4 text-center space-y-2 border-dashed">
       <div class="text-sm font-extrabold">Formen sind für diesen Charakter derzeit ausgeschaltet.</div>
       <p class="text-xs t-mut max-w-md mx-auto">Aktiviere oben den Umschalter, um z. B. Tiergestalten, Kampfhaltungen, Verwandlungen oder zusätzliche Charakterbilder &amp; Farblayouts anzulegen.</p>

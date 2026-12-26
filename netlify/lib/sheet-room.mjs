@@ -40,43 +40,76 @@ function validCharId(charId) {
   return Boolean(charId && !charId.startsWith("_") && /^[A-Za-z0-9_-]{1,80}$/.test(charId));
 }
 
-function actorMayWrite(reg, sheet, charId, body) {
+export function actorMayWrite(reg, sheet, charId, body) {
   const actor = String(body?.actorUser || "").trim().toLowerCase();
-  if (!actor) return false;
   const reqHash = String(body?.adminHash || "").trim();
   const regHash = String(reg?.adminHash || "").trim();
   if (regHash && reqHash && reqHash === regHash) return true;
   if (!regHash && body?.isAdmin === true) return true;
+  if (!actor) return false;
+  const isEnemy = Boolean(sheet?.sheetType === "enemy" || sheet?._summary?.sheetType === "enemy" || reg?.enemyMeta?.[charId]);
   const owner = String(reg?.claims?.[charId] || sheet?.owner || sheet?._summary?.owner || "").trim().toLowerCase();
-  if (!owner || actor === owner) return true;
   const gmUsers = Array.isArray(reg?.gmUsers) ? reg.gmUsers.map((u) => String(u || "").trim().toLowerCase()).filter(Boolean) : [];
-  if (!gmUsers.includes(actor)) return false;
+  const isGlobalGm = gmUsers.includes(actor);
   const campId = String(reg?.charCampaigns?.[charId] || sheet?.campaignId || sheet?._summary?.campaignId || "default").trim() || "default";
   const camps = Array.isArray(reg?.campaigns) ? reg.campaigns : [];
-  const check = (cid) => {
-    if (!cid || cid === "default") return campId === "default";
+  const checkCampGm = (cid) => {
+    if (!cid || cid === "default") return false;
     const cObj = camps.find((c) => c && c.id === cid);
     const cGms = Array.isArray(cObj?.gmUsers) ? cObj.gmUsers.map((u) => String(u || "").trim().toLowerCase()) : [];
-    return cGms.includes(actor);
+    return Boolean(isGlobalGm && cGms.includes(actor));
   };
-  if (check(campId)) return true;
-  const enemyCamps = [
-    ...(Array.isArray(reg?.enemyMeta?.[charId]?.campaignIds) ? reg.enemyMeta[charId].campaignIds : []),
-    ...(Array.isArray(sheet?.enemyMeta?.campaignIds) ? sheet.enemyMeta.campaignIds : [])
-  ];
-  return enemyCamps.some((cid) => check(String(cid || "").trim()));
+  if (isEnemy) {
+    const enemyCamps = [
+      ...(Array.isArray(reg?.enemyMeta?.[charId]?.campaignIds) ? reg.enemyMeta[charId].campaignIds : []),
+      ...(Array.isArray(sheet?.enemyMeta?.campaignIds) ? sheet.enemyMeta.campaignIds : []),
+      ...(Array.isArray(sheet?._summary?.enemyMeta?.campaignIds) ? sheet._summary.enemyMeta.campaignIds : [])
+    ].map((c) => String(c || "").trim()).filter(Boolean);
+    if (enemyCamps.some((cid) => checkCampGm(cid))) return true;
+    if (isGlobalGm && enemyCamps.length === 0) return true;
+    return Boolean(isGlobalGm && owner && actor === owner);
+  }
+  if (!owner || actor === owner) return true;
+  return Boolean(campId !== "default" && checkCampGm(campId));
+}
+
+function actorMayReadSheet(reg, sheet, charId, body) {
+  const isEnemy = Boolean(sheet?.sheetType === "enemy" || sheet?._summary?.sheetType === "enemy" || reg?.enemyMeta?.[charId]);
+  if (!isEnemy) return true;
+  if (actorMayWrite(reg, sheet, charId, body)) return true;
+  const actor = String(body?.actorUser || "").trim().toLowerCase();
+  if (!actor) return false;
+  const em = reg?.enemyMeta?.[charId] || sheet?.enemyMeta || sheet?._summary?.enemyMeta || {};
+  const visByCamp = em?.diceVisibleByCamp && typeof em.diceVisibleByCamp === "object" ? em.diceVisibleByCamp : {};
+  const camps = Array.isArray(reg?.campaigns) ? reg.campaigns : [];
+  for (const [cid, vis] of Object.entries(visByCamp)) {
+    if (vis !== true) continue;
+    const cObj = camps.find((c) => c && c.id === cid);
+    if (!cObj) continue;
+    const allowed = Array.isArray(cObj.allowedUsers) ? cObj.allowedUsers.map((u) => String(u || "").trim().toLowerCase()) : [];
+    const gms = Array.isArray(cObj.gmUsers) ? cObj.gmUsers.map((u) => String(u || "").trim().toLowerCase()) : [];
+    if (allowed.includes(actor) || gms.includes(actor)) return true;
+  }
+  return false;
 }
 
 async function listOps(store, charId) {
   const prefix = `op:${charId}:`;
   const { blobs } = await store.list({ prefix });
+  const keys = (blobs || []).map((blob) => blob?.key).filter((k) => k && k.startsWith(prefix));
   const out = [];
-  for (const blob of blobs || []) {
-    if (!blob?.key || !blob.key.startsWith(prefix)) continue;
-    try {
-      const rec = await store.get(blob.key, { type: "json" });
-      if (rec && rec.updateB64 && rec.id) out.push(rec);
-    } catch (e) { /* einzelner beschädigter Eintrag blockiert den Raum nicht */ }
+  const BATCH = 16;
+  for (let i = 0; i < keys.length; i += BATCH) {
+    const chunk = keys.slice(i, i + BATCH);
+    const loaded = await Promise.all(
+      chunk.map(async (key) => {
+        try {
+          const rec = await store.get(key, { type: "json" });
+          return (rec && rec.updateB64 && rec.id) ? rec : null;
+        } catch (e) { /* einzelner beschädigter Eintrag blockiert den Raum nicht */ return null; }
+      })
+    );
+    for (const rec of loaded) if (rec) out.push(rec);
   }
   out.sort((a, b) => (int(a.at, 0) - int(b.at, 0)) || String(a.id).localeCompare(String(b.id)));
   return out;
@@ -86,11 +119,13 @@ function applySafe(doc, b64) {
   Y.applyUpdate(doc, b64ToBytes(b64));
 }
 
-async function ensureSnap(room, chars, charId) {
+async function ensureSnap(room, chars, charId, preloadedSheet = undefined) {
   const existing = await room.get(snapKey(charId), { type: "json" }).catch(() => null);
   if (existing?.stateB64 && existing.gen) return existing;
-  let sheet = null;
-  try { sheet = await chars.get(charId, { type: "json" }); } catch (e) { sheet = null; }
+  let sheet = preloadedSheet;
+  if (sheet === undefined) {
+    try { sheet = await chars.get(charId, { type: "json" }); } catch (e) { sheet = null; }
+  }
   const doc = new Y.Doc();
   writeTree(Y, doc.getMap("tree"), projectSheet(sheet || {}));
   const snap = {
@@ -142,11 +177,31 @@ export async function handleSheetRoom(chars, body) {
   const action = String(body?.action || "");
   const room = roomStore();
   if (action === "sheetRoomPull") {
-    let snap = await ensureSnap(room, chars, charId);
-    let ops = await listOps(room, charId);
+    const [reg, sheet, existingSnap, initialOps] = await Promise.all([
+      loadRegistry(chars, REGISTRY_ID).catch(() => ({})),
+      chars.get(charId, { type: "json" }).catch(() => null),
+      room.get(snapKey(charId), { type: "json" }).catch(() => null),
+      listOps(room, charId)
+    ]);
+    if (sheet && !actorMayReadSheet(reg, sheet, charId, body)) {
+      return ok({ error: "Dieser NSC-Bogen ist nur für Spielleitung und Admin einsehbar." }, 403);
+    }
+    let snap = (existingSnap?.stateB64 && existingSnap.gen)
+      ? existingSnap
+      : await ensureSnap(room, chars, charId, sheet);
+    let ops = initialOps;
     if (ops.length >= COMPACT_AT) {
       snap = await compact(room, charId, snap, ops);
       ops = await listOps(room, charId);
+    }
+    const knownGen = String(body?.knownGen || "").trim();
+    if (knownGen && knownGen === String(snap?.gen || "")) {
+      const knownSet = new Set(Array.isArray(body?.knownOpIds) ? body.knownOpIds.map(String) : []);
+      const newOps = ops.filter((op) => !knownSet.has(String(op.id || "")));
+      if (!newOps.length) {
+        return ok({ ok: true, charId, unchanged: true, snap: { gen: snap.gen }, ops: [] });
+      }
+      return ok({ ok: true, charId, delta: true, snap: { gen: snap.gen }, ops: newOps });
     }
     return ok({ ok: true, charId, snap, ops });
   }
@@ -155,10 +210,10 @@ export async function handleSheetRoom(chars, body) {
     if (!updateB64 || updateB64.length > MAX_B64 || !/^[A-Za-z0-9+/=]+$/.test(updateB64)) {
       return ok({ error: "Ungültiges Update." }, 400);
     }
-    let sheet = null;
-    let reg = {};
-    try { reg = await loadRegistry(chars, REGISTRY_ID); } catch (e) { reg = {}; }
-    try { sheet = await chars.get(charId, { type: "json" }); } catch (e) { sheet = null; }
+    const [reg, sheet] = await Promise.all([
+      loadRegistry(chars, REGISTRY_ID).catch(() => ({})),
+      chars.get(charId, { type: "json" }).catch(() => null)
+    ]);
     if (sheet && !actorMayWrite(reg, sheet, charId, body)) return ok({ error: "Keine Schreibrechte für diesen Bogen." }, 403);
     try {
       const probe = new Y.Doc();
@@ -176,9 +231,14 @@ export async function handleSheetRoom(chars, body) {
       tabId: String(body?.tabId || "").replace(/[^\w-]/g, "").slice(0, 64)
     };
     await room.setJSON(opKey(charId, id), rec);
-    const snap = await room.get(snapKey(charId), { type: "json" }).catch(() => null);
-    const ops = await listOps(room, charId);
-    if (ops.length >= COMPACT_AT && snap) await compact(room, charId, snap, ops);
+    const { blobs } = await room.list({ prefix: `op:${charId}:` });
+    if ((blobs || []).length >= COMPACT_AT) {
+      const [snap, ops] = await Promise.all([
+        room.get(snapKey(charId), { type: "json" }).catch(() => null),
+        listOps(room, charId)
+      ]);
+      if (ops.length >= COMPACT_AT && snap) await compact(room, charId, snap, ops);
+    }
     return ok({ ok: true, id, at });
   }
   return ok({ error: "Unbekannte Raum-Aktion." }, 400);

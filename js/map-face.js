@@ -1,7 +1,128 @@
+import { icon } from './icons.js';
+
+export const MAP_PALETTE_GRID = [
+  '#000000', '#3f3f46', '#6b7280', '#9ca3af', '#d4d4d8', '#ffffff', '#991b1b', '#ff0000',
+  '#f97316', '#facc15', '#22c55e', '#06b6d4', '#60a5fa', '#2563eb', '#9333ea', '#ec4899',
+  '#e6b8a2', '#f3c6cc', '#fce2c4', '#fef3c7', '#d8edd3', '#cfe0e3', '#cfe0f5', '#d5e8fa',
+  '#ddd6fe', '#eed6e5', '#d97f66', '#e68c94', '#f2c191', '#f7e097', '#b2d4a5', '#96bec7',
+  '#9ec5f8', '#99c4e6', '#b8a6dc', '#d2a8c2', '#c83e2b', '#e06363', '#f2ad6e', '#fde06c',
+  '#8bc377', '#7aa9b3', '#6da1f2', '#6ea8dc', '#9a7ec8', '#c17da3', '#a62a0d', '#cc0000',
+  '#dd852d', '#ecc32e', '#5ea14a', '#44828f', '#3d74db', '#4688be', '#6e51a6', '#9b4a76',
+  '#5c1a06', '#660000', '#7c4308', '#806400', '#2d571e', '#103c44', '#1f4488', '#0c3b6e'
+];
+
+export const MAP_STROKE_WIDTHS = [
+  { id: 'thin', label: 'Dünn', width: 2, barH: 1.5 },
+  { id: 'small', label: 'Schmal', width: 3, barH: 3 },
+  { id: 'regular', label: 'Normal', width: 4, barH: 5 },
+  { id: 'large', label: 'Groß', width: 8, barH: 8 },
+  { id: 'xlarge', label: 'Sehr groß', width: 14, barH: 12, dot: true }
+];
+
+export function strokeWidthPreset(w) {
+  const num = Number(w) || 4;
+  let best = MAP_STROKE_WIDTHS[2];
+  let bestDiff = Infinity;
+  for (const p of MAP_STROKE_WIDTHS) {
+    const d = Math.abs(p.width - num);
+    if (d < bestDiff) { best = p; bestDiff = d; }
+  }
+  return best;
+}
+
+export const MAP_TEXT_FONTS = [
+  { id: 'sans', label: 'Inter', stack: "'Inter', system-ui, sans-serif" },
+  { id: 'arial', label: 'Arial', stack: 'Arial, Helvetica, sans-serif' },
+  { id: 'serif', label: 'Georgia', stack: "Georgia, 'Times New Roman', serif" },
+  { id: 'mono', label: 'Mono', stack: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
+  { id: 'cursive', label: 'Handschrift', stack: "'Segoe Print', 'Bradley Hand', cursive" }
+];
+
+export const MAP_TEXT_SIZES = [12, 14, 16, 18, 22, 26, 32, 42, 56, 72];
+
+export function resolveTextFontStack(id) {
+  const hit = MAP_TEXT_FONTS.find((f) => f.id === id);
+  return hit ? hit.stack : MAP_TEXT_FONTS[0].stack;
+}
+
+export const MAP_MEASURE_SHAPES = [
+  { id: 'line', label: 'Linie', icon: 'measureLine' },
+  { id: 'square', label: 'Quadrat', icon: 'rect' },
+  { id: 'radius', label: 'Kreis', icon: 'ellipse' },
+  { id: 'angle', label: 'Kegel', icon: 'measureCone' },
+  { id: 'beam', label: 'Strahl', icon: 'measureBeam' }
+];
+
+export const MAP_MEASURE_SNAPS = [
+  { id: 'center', label: 'Zentrum', icon: 'snapCenter' },
+  { id: 'corner', label: 'Ecke', icon: 'snapCorner' },
+  { id: 'none', label: 'Kein', icon: 'snapNone' }
+];
+
+export function snapMeasurePoint(pt, snapMode = 'center', cellSize = 64, gridOn = true) {
+  const x = Number(pt?.x) || 0;
+  const y = Number(pt?.y) || 0;
+  if (!gridOn || snapMode === 'none') return { x, y };
+  const c = Number(cellSize) > 0 ? Number(cellSize) : 64;
+  if (snapMode === 'corner') {
+    return { x: Math.round(x / c) * c, y: Math.round(y / c) * c };
+  }
+  return {
+    x: Math.floor(x / c) * c + c / 2,
+    y: Math.floor(y / c) * c + c / 2
+  };
+}
+
+function isLightHex(hex) {
+  const m = String(hex || '').match(/^#([0-9a-fA-F]{6})$/);
+  if (!m) return false;
+  const r = parseInt(m[1].slice(0, 2), 16);
+  const g = parseInt(m[1].slice(2, 4), 16);
+  const b = parseInt(m[1].slice(4, 6), 16);
+  return (r * 0.299 + g * 0.587 + b * 0.114) > 165;
+}
+
+export function railMenuMarkup(c) {
+  const e = c.esc;
+  const gm = Boolean(c.gm);
+  const gridOn = Boolean(c.gridOn);
+  const exportRows = (gm || c.offline)
+    ? `<div class="map-fly-sep"></div>
+       <button type="button" class="map-fly-item" data-map="export-map">${icon('download', 'w-4 h-4')}<span>Karte exportieren</span></button>
+       <button type="button" class="map-fly-item" data-map="import-map">${icon('upload', 'w-4 h-4')}<span>Karte importieren</span></button>`
+    : '';
+  return `<div class="map-flyout" id="mapRailMenu" role="menu" aria-label="Kartenmenü">
+    <a class="map-fly-item" href="?lobby=1">${icon('chevronLeft', 'w-4 h-4')}<span>Zur Lobby</span></a>
+    ${gm ? `<button type="button" class="map-fly-item ${c.deckOpen ? 'on' : ''}" data-map="deck-toggle">${icon('layers', 'w-4 h-4')}<span>Kartenverwaltung</span></button>` : ''}
+    <div class="map-fly-sep"></div>
+    <button type="button" class="map-fly-item" data-map="fit">${icon('maximize', 'w-4 h-4')}<span>Ansicht einpassen</span></button>
+    ${gm ? `<button type="button" class="map-fly-item ${gridOn ? 'on' : ''}" data-map="grid">${icon('grid', 'w-4 h-4')}<span>Raster ${gridOn ? 'ausblenden' : 'einblenden'}</span></button>` : ''}
+    <button type="button" class="map-fly-item" data-map="map-opts">${icon('settings', 'w-4 h-4')}<span>Darstellung &amp; Optionen</span></button>
+    ${exportRows}
+  </div>`;
+}
+
+export function drawFlyoutMarkup(c) {
+  const activePaint = c.tool === 'paint';
+  const activePoly = c.tool === 'shape' && c.shapeKind === 'polygon';
+  const activeRect = c.tool === 'shape' && c.shapeKind === 'rect';
+  const activeCircle = c.tool === 'shape' && c.shapeKind === 'circle';
+  const activeErase = c.tool === 'erase';
+  return `<div class="map-flyout is-draw" id="mapDrawFlyout" role="menu" aria-label="Zeichenwerkzeuge">
+    <button type="button" class="map-fly-item ${activePaint ? 'on' : ''}" data-map="draw-mode" data-mode="paint">${icon('freehand', 'w-4 h-4')}<span>Freihand</span><kbd class="map-fly-kbd">Strg+F</kbd></button>
+    <button type="button" class="map-fly-item ${activePoly ? 'on' : ''}" data-map="draw-mode" data-mode="polygon">${icon('polyline', 'w-4 h-4')}<span>Linie / Polygon</span></button>
+    <button type="button" class="map-fly-item ${activeRect ? 'on' : ''}" data-map="draw-mode" data-mode="rect">${icon('rect', 'w-4 h-4')}<span>Rechteck</span><kbd class="map-fly-kbd">Strg+D</kbd></button>
+    <button type="button" class="map-fly-item ${activeCircle ? 'on' : ''}" data-map="draw-mode" data-mode="circle">${icon('ellipse', 'w-4 h-4')}<span>Ellipse / Kreis</span></button>
+    <button type="button" class="map-fly-item ${activeErase ? 'on' : ''}" data-map="draw-mode" data-mode="erase">${icon('eraser', 'w-4 h-4')}<span>Radieren</span></button>
+    <div class="map-fly-sep"></div>
+    <button type="button" class="map-fly-item is-danger ${c.clearDrawArm ? 'armed' : ''}" data-map="draw-clear-all">${icon('trash', 'w-4 h-4')}<span>${c.clearDrawArm ? 'Wirklich alles löschen?' : 'Alle löschen'}</span></button>
+  </div>`;
+}
+
 export function sideMarkup(c) {
   const tab = (id, label) => `<button type="button" class="map-tab ${!c.opts && c.sideTab === id ? 'on' : ''}" data-map="side-tab" data-tab="${id}">${label}</button>`;
   const watchDot = c.watchBadge?.active ? `<span class="map-tab-dot ${c.watchBadge.joined ? 'joined' : ''}" aria-hidden="true"></span>` : '';
-  const tabs = `<div class="map-side-tabs">${c.chat ? tab('chat', 'Chat') : ''}${tab('chars', 'Charaktere')}${c.watch ? tab('watch', `Stream${watchDot}`) : ''}${c.gm ? tab('gallery', 'Galerie') : ''}<button type="button" class="map-tab map-gear-tab ${c.opts ? 'on' : ''}" data-map="map-opts" aria-label="Darstellung" data-tip="Farbschema, Standardfarbe, Würfelfeed">⚙</button></div>`;
+  const tabs = `<div class="map-side-tabs">${c.chat ? tab('chat', 'Chat') : ''}${tab('chars', 'Charaktere')}${c.watch ? tab('watch', `Stream${watchDot}`) : ''}${c.gm ? tab('gallery', 'Galerie') : ''}<button type="button" class="map-tab map-gear-tab ${c.opts ? 'on' : ''}" data-map="map-opts" aria-label="Darstellung" data-tip="Farbschema, Standardfarbe, Würfelfeed">${icon('settings', 'w-3.5 h-3.5')}</button></div>`;
   const body = c.opts
     ? c.options
     : (c.sideTab === 'chat' && c.chat
@@ -9,108 +130,280 @@ export function sideMarkup(c) {
       : (c.sideTab === 'watch' && c.watch
         ? c.watchBody
         : (c.sideTab === 'gallery' && c.gm ? c.gallery : c.chars)));
-  return `<button type="button" class="map-side-arrow" data-map="toggle-chars" aria-expanded="${c.open ? 'true' : 'false'}" aria-label="${c.open ? 'Seitenleiste zuklappen' : 'Seitenleiste aufklappen'}">${c.open ? '›' : '‹'}</button>
+  return `<button type="button" class="map-side-arrow" data-map="toggle-chars" aria-expanded="${c.open ? 'true' : 'false'}" aria-label="${c.open ? 'Seitenleiste zuklappen' : 'Seitenleiste aufklappen'}">${icon(c.open ? 'chevronRight' : 'chevronLeft', 'w-4 h-4')}</button>
     <div class="map-side-main" ${c.open ? '' : 'hidden'}>${tabs}<div id="mapSideBody" class="map-side-body">${body}</div></div>`;
 }
 
-function person(c, item) {
+function escFallback(v) {
+  return String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function normalizeJournalFolders(rawSections) {
+  const src = Array.isArray(rawSections) && rawSections.length
+    ? rawSections
+    : [{ id: 'sec_std', name: 'Standardordner', parentId: '', open: true, members: [] }];
+  const seen = new Set();
+  const out = [];
+  for (const s of src) {
+    const id = String(s?.id || '').trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name: String(s?.name || 'Ordner').trim() || 'Ordner',
+      parentId: String(s?.parentId || '').trim(),
+      open: s?.open !== false,
+      members: Array.isArray(s?.members) ? s.members.map((m) => String(m || '').trim()).filter(Boolean) : []
+    });
+  }
+  const byId = new Map(out.map((s) => [s.id, s]));
+  out.forEach((s) => {
+    if (!s.parentId || !byId.has(s.parentId) || s.parentId === s.id) { s.parentId = ''; return; }
+    const trail = new Set([s.id]);
+    let cur = s.parentId;
+    while (cur && byId.has(cur)) {
+      if (trail.has(cur)) { s.parentId = ''; break; }
+      trail.add(cur);
+      cur = byId.get(cur).parentId;
+    }
+  });
+  return out;
+}
+
+function journalFolderPathOptions(sections, curSecId, esc) {
+  const norm = normalizeJournalFolders(sections);
+  const byId = new Map(norm.map((s) => [s.id, s]));
+  const kids = new Map();
+  norm.forEach((s) => {
+    const p = s.parentId && byId.has(s.parentId) ? s.parentId : '';
+    if (!kids.has(p)) kids.set(p, []);
+    kids.get(p).push(s);
+  });
+  const opts = [];
+  const walk = (parentId, depth, trail) => {
+    for (const f of (kids.get(parentId) || [])) {
+      const prefix = depth > 0 ? '\u00a0'.repeat(Math.min(depth, 5) * 3) + '└ ' : '';
+      const label = trail ? `${trail} / ${f.name}` : f.name;
+      opts.push(`<option value="${esc(f.id)}" ${curSecId === f.id ? 'selected' : ''} title="${esc(label)}">${esc(prefix + f.name)}</option>`);
+      walk(f.id, depth + 1, label);
+    }
+  };
+  walk('', 0, '');
+  return opts.join('');
+}
+
+function journalPersonRow(c, item, depth) {
+  const esc = c.esc || escFallback;
+  const isHandout = item.tokKind === 'handout';
+  const isActor = item.tokKind === 'actor';
+  const fallbackIco = isHandout ? 'fileText' : (item.isEnemy || isActor ? 'npc' : 'user');
   const thumb = item.img
-    ? `<img class="map-avatar" draggable="false" src="${c.esc(item.img)}" alt="">`
-    : `<span class="map-avatar" draggable="false"></span>`;
-  const link = item.href ? `<a class="btn map-sheet" href="${c.esc(item.href)}">Bogen</a>` : '';
-  const gear = item.canOpts
-    ? `<button type="button" class="btn map-tok-gear ${c.activeTokOpt === item.secKey ? 'on' : ''}" data-map="tok-opts" data-tok-kind="${item.tokKind}" data-id="${c.esc(item.id)}" title="${c.gm ? 'Token-Optionen' : 'Tokenbild'}" aria-label="Token-Optionen">⚙</button>`
-    : '';
-  const canDrag = Boolean(c.gm || item.canControl);
+    ? `<img class="map-jrn-ava" draggable="false" src="${esc(item.img)}" alt="">`
+    : `<span class="map-jrn-ava is-empty" draggable="false" aria-hidden="true">${icon(fallbackIco, 'w-4 h-4')}</span>`;
+  const canDragToMap = !isHandout && Boolean(c.gm || item.canControl);
+  const canDragInTree = Boolean(c.gm || canDragToMap);
+  const dragKind = isHandout ? 'handout' : item.drag;
   const dragKey = item.secKey || '';
-  const dots = c.gm && item.dotsHtml ? `<span class="map-tok-dots">${item.dotsHtml}</span>` : '';
-  const typeTag = c.gm && item.isEnemy ? `<span class="map-tok-type-tag enemy" title="Gegner">👹</span>` : (c.gm && item.isActor ? `<span class="map-tok-type-tag npc" title="Freies NPC-Token (ohne Charakterbogen)">🎭</span>` : '');
-  return `<article class="map-person" data-sec-item="${c.esc(dragKey)}">
-    <div class="map-row ${canDrag ? '' : 'no-drag'}" draggable="${canDrag ? 'true' : 'false'}" data-drag-kind="${item.drag}" data-id="${c.esc(item.id)}" data-sec-key="${c.esc(dragKey)}" data-label="${c.esc(item.name)}" data-img="${c.esc(item.imgId || '')}" data-can-ctrl="${item.canControl ? '1' : '0'}">
-      ${canDrag ? `<span class="map-drag" data-touch-drag="1" aria-hidden="true" title="Ziehen auf Karte oder in anderen Abschnitt">⠿</span>` : ''}
+  const dots = c.gm && item.dotsHtml
+    ? `<span class="map-tok-dots">${item.dotsHtml}</span>`
+    : (!c.gm ? `<i class="map-tok-dot vis-all map-jrn-player-dot" title="Für dich freigegeben"></i>` : '');
+  const typeTag = c.gm && item.isEnemy
+    ? `<span class="map-tok-type-tag enemy" title="NSC-Bogen (nur SL sofern nicht freigegeben)">NSC</span>`
+    : (c.gm && isActor
+      ? `<span class="map-tok-type-tag npc" title="Freies NPC-Token ohne Charakterbogen">Token</span>`
+      : (c.gm && isHandout ? `<span class="map-tok-type-tag ho" title="Handout / Notiz">Handout</span>` : ''));
+  const nameHtml = (isHandout || isActor)
+    ? `<button type="button" class="map-jrn-name-btn" data-map="open-bio" data-bio-kind="${esc(item.tokKind)}" data-id="${esc(item.id)}" title="${isHandout ? 'Handout öffnen' : 'NPC-Bio &amp; SL-Notizen öffnen'}">${typeTag}<span class="truncate">${esc(item.name)}</span></button>`
+    : `<span class="map-jrn-name" title="${esc(item.name)}">${typeTag}<span class="truncate">${esc(item.name)}</span></span>`;
+  const link = item.href
+    ? `<a class="btn map-jrn-act-btn ${item.editable ? '' : 'is-view'}" href="${esc(item.href)}" title="${item.editable ? 'Charakterbogen öffnen' : 'Fremden Charakterbogen schreibgeschützt ansehen'}" aria-label="${item.editable ? 'Charakterbogen öffnen' : 'Ansicht (schreibgeschützt)'}">${item.editable ? 'Bogen' : 'Ansicht'}</a>`
+    : '';
+  const gear = item.canOpts
+    ? `<button type="button" class="btn map-tok-gear map-jrn-gear ${c.activeTokOpt === dragKey ? 'on' : ''}" data-map="tok-opts" data-tok-kind="${esc(item.tokKind)}" data-id="${esc(item.id)}" title="${c.gm ? 'Token-Optionen &amp; Sichtbarkeit' : 'Tokenbild'}" aria-label="Token-Optionen">${icon('settings', 'w-3.5 h-3.5')}</button>`
+    : '';
+  return `<article class="map-person map-jrn-item" data-sec-item="${esc(dragKey)}" style="--jrn-depth:${depth}">
+    <div class="map-jrn-row ${canDragToMap ? '' : (canDragInTree ? 'tree-drag-only' : 'no-drag')}" draggable="${canDragInTree ? 'true' : 'false'}" data-drag-kind="${esc(dragKind)}" data-id="${esc(item.id)}" data-sec-key="${esc(dragKey)}" data-label="${esc(item.name)}" data-img="${esc(item.imgId || '')}" data-can-ctrl="${item.canControl ? '1' : '0'}">
+      ${canDragToMap ? `<span class="map-drag map-jrn-grip" data-touch-drag="1" aria-hidden="true" title="Ziehen auf die Karte oder in einen Ordner">${icon('grip', 'w-3 h-3')}</span>` : ''}
       ${thumb}
-      <span class="map-name">${typeTag}${c.esc(item.name)}</span>
-      ${dots}
-      ${gear}
-      ${link}
+      ${nameHtml}
+      <div class="map-jrn-row-right">
+        ${dots}
+        ${gear}
+        ${link}
+      </div>
     </div>
   </article>`;
 }
 
-export function charListMarkup(c) {
-  const sections = c.sections.length ? c.sections : [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }];
+export function buildJournalTree(c) {
+  const sections = normalizeJournalFolders(c?.sections);
+  const byId = new Map(sections.map((s) => [s.id, s]));
   const placed = new Set(sections.flatMap((s) => s.members || []));
   const loose = [];
-  c.chars.forEach((ch) => { if (!placed.has('char:' + ch.id)) loose.push('char:' + ch.id); });
-  const actors = c.actors || [];
-  actors.forEach((a) => { if (!placed.has('actor:' + a.id)) loose.push('actor:' + a.id); });
-  const std = sections.find((s) => s.id === 'sec_std') || sections[0];
-  const blocks = sections
-    .map((s, i) => sectionBlock(c, s, i, sections.length, s.id === std.id ? [...(s.members || []), ...loose.filter((k) => !(s.members || []).includes(k))] : s.members))
+  (c?.chars || []).forEach((ch) => { if (ch?.id && !placed.has('char:' + ch.id)) loose.push('char:' + ch.id); });
+  (c?.actors || []).forEach((a) => { if (a?.id && !placed.has('actor:' + a.id)) loose.push('actor:' + a.id); });
+  (c?.handouts || []).forEach((h) => { if (h?.id && !placed.has('handout:' + h.id)) loose.push('handout:' + h.id); });
+  const std = sections.find((s) => s.id === 'sec_std') || sections.find((s) => !s.parentId) || sections[0];
+  const rawMembersMap = new Map();
+  sections.forEach((s) => {
+    const base = s.members || [];
+    rawMembersMap.set(s.id, s.id === std.id ? [...base, ...loose.filter((k) => !base.includes(k))] : base.slice());
+  });
+  const childrenByParent = new Map();
+  sections.forEach((s) => {
+    const pid = s.parentId && byId.has(s.parentId) ? s.parentId : '';
+    if (!childrenByParent.has(pid)) childrenByParent.set(pid, []);
+    childrenByParent.get(pid).push(s);
+  });
+  const q = String(c?.query || '').trim().toLowerCase();
+  const isItemPlayerVisible = (item) => {
+    if (!item) return false;
+    if (c?.gm) {
+      if (item.perm?.visMode) return item.perm.visMode !== 'none';
+      return false;
+    }
+    return true;
+  };
+  const buildNode = (sec, depth, ancestorMatched) => {
+    const selfMatch = !q || ancestorMatched || sec.name.toLowerCase().includes(q);
+    const allItems = (rawMembersMap.get(sec.id) || []).map((key) => lookup(c, key)).filter(Boolean);
+    const matchedItems = q
+      ? allItems.filter((it) => selfMatch || String(it.name || '').toLowerCase().includes(q))
+      : allItems;
+    const childNodes = (childrenByParent.get(sec.id) || [])
+      .map((child) => buildNode(child, depth + 1, selfMatch))
+      .filter(Boolean);
+    const totalAllItems = allItems.length + childNodes.reduce((acc, ch) => acc + ch.totalAllItems, 0);
+    const totalVisibleItems = matchedItems.length + childNodes.reduce((acc, ch) => acc + ch.totalVisibleItems, 0);
+    const playerVisibleCount = allItems.filter(isItemPlayerVisible).length + childNodes.reduce((acc, ch) => acc + ch.playerVisibleCount, 0);
+    // STRIKTE Ordner-Sichtbarkeitsregel: Spieler sehen Ordner NUR wenn direkt oder in einem Unterordner >=1 sichtbarer Eintrag liegt
+    if (!c?.gm && totalVisibleItems === 0) return null;
+    if (q && totalVisibleItems === 0 && !sec.name.toLowerCase().includes(q)) return null;
+    const forceOpen = Boolean(q && childNodes.some((ch) => ch.totalVisibleItems > 0 || ch.selfMatch));
+    return {
+      ...sec,
+      depth,
+      selfMatch: Boolean(q && sec.name.toLowerCase().includes(q)),
+      open: forceOpen ? true : sec.open,
+      items: matchedItems,
+      children: childNodes,
+      totalAllItems,
+      totalVisibleItems,
+      playerVisibleCount
+    };
+  };
+  const roots = (childrenByParent.get('') || [])
+    .map((sec) => buildNode(sec, 0, false))
     .filter(Boolean);
+  const flat = [];
+  const collectFlat = (nodes) => {
+    for (const n of nodes) {
+      flat.push(n);
+      collectFlat(n.children);
+    }
+  };
+  collectFlat(roots);
+  return {
+    roots,
+    flat,
+    totalItems: roots.reduce((acc, r) => acc + r.totalVisibleItems, 0),
+    hasLoose: loose.length > 0
+  };
+}
+
+function renderJournalNode(c, node, siblingsCount, siblingIndex) {
+  const esc = c.esc || escFallback;
+  const editing = Boolean(c.gm && c.secEdit === node.id);
+  const open = node.open !== false;
+  const titleHtml = editing
+    ? `<input class="inp map-jrn-rename-inp" data-map="sec-name" data-id="${esc(node.id)}" value="${esc(node.name)}" maxlength="40" aria-label="Ordnername"><button type="button" class="btn map-sec-pen" data-map="sec-save" data-id="${esc(node.id)}" aria-label="Namen speichern" title="Speichern">${checkIcon()}</button>`
+    : `<strong class="map-jrn-fld-name" title="${esc(node.name)}">${esc(node.name)}</strong><span class="map-jrn-cnt" title="Einträge in diesem Ordner">${node.totalVisibleItems}</span>${c.gm && node.playerVisibleCount === 0 ? `<span class="map-gm-tag" title="Für Spieler unsichtbar – enthält keine freigegebenen Einträge">Nur SL</span>` : ''}`;
+  const tools = c.gm && !editing ? `<div class="map-jrn-fld-tools">
+      <button type="button" class="btn map-jrn-ico-btn" data-map="sec-add-sub" data-id="${esc(node.id)}" title="Unterordner in „${esc(node.name)}“ erstellen" aria-label="Unterordner erstellen">${icon('folderPlus', 'w-3 h-3')}</button>
+      <button type="button" class="btn map-jrn-ico-btn" data-map="sec-edit" data-id="${esc(node.id)}" title="Ordner umbenennen" aria-label="Ordner umbenennen">${penIcon()}</button>
+      <button type="button" class="btn map-jrn-ico-btn" data-map="sec-order" data-id="${esc(node.id)}" data-dir="-1" ${siblingIndex ? '' : 'disabled'} title="Nach oben" aria-label="Nach oben">${icon('arrowUp', 'w-3 h-3')}</button>
+      <button type="button" class="btn map-jrn-ico-btn" data-map="sec-order" data-id="${esc(node.id)}" data-dir="1" ${siblingIndex < siblingsCount - 1 ? '' : 'disabled'} title="Nach unten" aria-label="Nach unten">${icon('arrowDown', 'w-3 h-3')}</button>
+      <button type="button" class="btn map-jrn-ico-btn is-danger" data-map="sec-del" data-id="${esc(node.id)}" title="Ordner löschen (Inhalte bleiben erhalten)" aria-label="Ordner löschen">${icon('trash', 'w-3 h-3')}</button>
+    </div>` : '';
+  const bodyItems = node.items.map((it) => journalPersonRow(c, it, node.depth + 1)).join('');
+  const bodyKids = node.children.map((ch, idx) => renderJournalNode(c, ch, node.children.length, idx)).join('');
+  const emptyHint = (!bodyItems && !bodyKids && c.gm) ? `<p class="map-note map-jrn-empty" style="--jrn-depth:${node.depth + 1}">Leer – Einträge oder Ordner hierher ziehen.</p>` : '';
+  return `<section class="map-sec map-jrn-fld" data-sec-drop="${esc(node.id)}" style="--jrn-depth:${node.depth}">
+    <div class="map-jrn-fld-row" ${c.gm && !editing ? `draggable="true" data-drag-kind="sec-folder" data-drag-id="${esc(node.id)}" data-id="${esc(node.id)}"` : ''}>
+      <button type="button" class="map-jrn-toggle" data-map="sec-toggle" data-id="${esc(node.id)}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${open ? 'Ordner zuklappen' : 'Ordner aufklappen'}" title="${open ? 'Zuklappen' : 'Aufklappen'}">${icon(open ? 'minus' : 'plus', 'w-3 h-3')}</button>
+      ${titleHtml}
+      ${tools}
+    </div>
+    <div class="map-jrn-children" ${open ? '' : 'hidden'}>${bodyItems}${bodyKids}${emptyHint}</div>
+  </section>`;
+}
+
+export function journalTreeMarkup(c) {
+  const tree = buildJournalTree(c);
+  if (!tree.roots.length) {
+    if (String(c?.query || '').trim()) {
+      return `<p class="map-note map-jrn-no-res">Keine Treffer für „${(c.esc || escFallback)(c.query)}“.</p>`;
+    }
+    return c?.gm
+      ? `<p class="map-note map-jrn-no-res">Noch keine Ordner oder Einträge vorhanden.</p>`
+      : `<p class="map-note map-jrn-no-res">Derzeit sind keine Charaktere, Tokens oder Handouts für dich freigegeben.</p>`;
+  }
+  return tree.roots.map((n, i) => renderJournalNode(c, n, tree.roots.length, i)).join('');
+}
+
+export function charListMarkup(c) {
+  const esc = c.esc || escFallback;
+  const q = String(c.query || '');
   const legend = c.gm
-    ? `<div class="map-tok-legend" title="Legende der farbigen Punkte neben jedem Token">
+    ? `<div class="map-tok-legend" title="Legende der farbigen Punkte neben jedem Eintrag">
         <span><i class="map-tok-dot vis-all"></i>Alle Spieler</span>
         <span><i class="map-tok-dot vis-some"></i>Ausgewählte</span>
         <span><i class="map-tok-dot ctrl-on"></i>Kontrolle</span>
         <span><i class="map-tok-dot vis-none"></i>Nur SL</span>
       </div>`
     : '';
-  const add = c.gm ? `<button type="button" class="btn" data-map="sec-add">Abschnitt erstellen</button><button type="button" class="btn" data-map="actor-add">Token erstellen (NPC)</button>` : '';
-  const emptyPlayer = (!c.gm && !blocks.length) ? `<p class="map-note">Derzeit sind keine freigegebenen Tokens in den Abschnitten vorhanden.</p>` : '';
-  return `${legend}${blocks.join('')}${emptyPlayer}${add}`;
+  const search = `<div class="map-jrn-search">
+    <span class="map-jrn-search-ico" aria-hidden="true">${icon('search', 'w-3.5 h-3.5')}</span>
+    <input type="search" class="inp map-jrn-search-inp" data-map="jrn-search" value="${esc(q)}" placeholder="Nach Name oder Ordner suchen..." aria-label="Journal durchsuchen">
+    ${q ? `<button type="button" class="map-jrn-search-clr" data-map="jrn-search-clear" aria-label="Suche leeren" title="Suche leeren">${icon('close', 'w-3 h-3')}</button>` : ''}
+  </div>`;
+  const acts = `<div class="map-jrn-acts">
+    <button type="button" class="btn map-jrn-cnotes-btn" data-map="open-cnotes" title="Kampagnennotizen als Fenster öffnen">${icon('bookOpen', 'w-3.5 h-3.5')}<span>Kampagnennotizen</span></button>
+    ${c.gm ? `<button type="button" class="btn btn-pri" data-map="actor-add" title="Freies NPC-Token ohne Charakterbogen anlegen">${icon('plus', 'w-3.5 h-3.5')}<span>Token</span></button>
+    <button type="button" class="btn" data-map="handout-add" title="Neues Handout mit Text, Bild &amp; SL-Notizen erstellen">${icon('fileText', 'w-3.5 h-3.5')}<span>Handout</span></button>
+    <button type="button" class="btn" data-map="sec-add" title="Neuen Ordner auf oberster Ebene anlegen">${icon('folderPlus', 'w-3.5 h-3.5')}<span>Ordner</span></button>` : ''}
+  </div>`;
+  return `<div class="map-jrn">${search}${acts}${legend}<div id="mapJrnTree" class="map-jrn-tree">${journalTreeMarkup(c)}</div></div>`;
 }
 
 function penIcon() {
-  return `<svg class="map-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18 10l-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="m13 6 4 4" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+  return icon('edit', 'w-3 h-3');
 }
 function checkIcon() {
-  return `<svg class="map-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return icon('check', 'w-3 h-3');
 }
 function mapIcon() {
-  return `<svg class="map-deck-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5 3.5 6.2v13.3L9 17.8l6 1.7 5.5-1.7V4.5L15 6.2 9 4.5z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 4.5v13.3M15 6.2v13.3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`;
-}
-function sectionBlock(c, s, i, n, members) {
-  const items = (members || []).map((key) => lookup(c, key)).filter(Boolean);
-  // Spieler sehen keine Abschnitte ohne mindestens ein für sie freigegebenes Token
-  if (!c.gm && !items.length) return '';
-  const body = items.map((item) => person(c, item)).join('');
-  const editing = Boolean(c.gm && c.secEdit === s.id);
-  const title = editing
-    ? `<input class="inp" data-map="sec-name" data-id="${c.esc(s.id)}" value="${c.esc(s.name || 'Standardordner')}" maxlength="40" aria-label="Abschnittsname"><button type="button" class="btn map-sec-pen" data-map="sec-save" data-id="${c.esc(s.id)}" aria-label="Namen speichern">${checkIcon()}</button>`
-    : `<strong>${c.esc(s.name || 'Standardordner')}</strong>${c.gm ? `<button type="button" class="btn map-sec-pen" data-map="sec-edit" data-id="${c.esc(s.id)}" aria-label="Abschnitt umbenennen">${penIcon()}</button>` : ''}`;
-  const tools = c.gm ? `<div class="map-sec-tools">
-      <button type="button" class="btn" data-map="sec-order" data-id="${c.esc(s.id)}" data-dir="-1" ${i ? '' : 'disabled'} aria-label="Nach oben">↑</button>
-      <button type="button" class="btn" data-map="sec-order" data-id="${c.esc(s.id)}" data-dir="1" ${i < n - 1 ? '' : 'disabled'} aria-label="Nach unten">↓</button>
-      <button type="button" class="btn" data-map="sec-del" data-id="${c.esc(s.id)}">Löschen</button>
-    </div>` : '';
-  return `<section class="map-sec" data-sec-drop="${c.esc(s.id)}">
-    <div class="map-sec-title">
-      <button type="button" class="btn" data-map="sec-toggle" data-id="${c.esc(s.id)}" aria-label="${s.open === false ? 'Aufklappen' : 'Zuklappen'}">${s.open === false ? '▸' : '▾'}</button>
-      ${title}
-    </div>
-    ${tools}
-    <div ${s.open === false ? 'hidden' : ''}>${body || '<p class="map-note">Leer.</p>'}</div>
-  </section>`;
+  return `<span class="map-map-icon" aria-hidden="true">${icon('map', 'w-7 h-7')}</span>`;
 }
 
 function buildPermDots(c, perm, ownerName) {
+  const esc = c.esc || escFallback;
   const dots = [];
   if (perm.visMode === 'all') {
-    dots.push(`<i class="map-tok-dot vis-all" title="Sichtbar in Abschnitten: Alle Spieler"></i>`);
-  } else if (perm.visMode === 'users' && perm.visUsers.length) {
+    dots.push(`<i class="map-tok-dot vis-all" title="Sichtbar im Journal: Alle Spieler"></i>`);
+  } else if (perm.visMode === 'users' && (perm.visUsers || []).length) {
     const names = perm.visUsers.map((u) => (c.players || []).find((p) => p.toLowerCase() === u) || u).join(', ');
-    dots.push(`<i class="map-tok-dot vis-some" title="Sichtbar in Abschnitten für: ${c.esc(names)}"></i>`);
+    dots.push(`<i class="map-tok-dot vis-some" title="Sichtbar im Journal für: ${esc(names)}"></i>`);
   } else {
-    dots.push(`<i class="map-tok-dot vis-none" title="In Abschnitten nur für Spielleitung sichtbar (auf der Karte dennoch sichtbar, sobald platziert)"></i>`);
+    dots.push(`<i class="map-tok-dot vis-none" title="Im Journal nur für Spielleitung sichtbar"></i>`);
   }
   if (perm.ctrlMode === 'all') {
     dots.push(`<i class="map-tok-dot ctrl-on" title="Kontrolle auf Spielbereich: Alle Spieler"></i>`);
-  } else if (perm.ctrlMode === 'users' && perm.ctrlUsers.length) {
+  } else if (perm.ctrlMode === 'users' && (perm.ctrlUsers || []).length) {
     const names = perm.ctrlUsers.map((u) => (c.players || []).find((p) => p.toLowerCase() === u) || u).join(', ');
-    dots.push(`<i class="map-tok-dot ctrl-on" title="Kontrolle auf Spielbereich für: ${c.esc(names)}"></i>`);
+    dots.push(`<i class="map-tok-dot ctrl-on" title="Kontrolle auf Spielbereich für: ${esc(names)}"></i>`);
   } else if (perm.ctrlMode === 'default' && ownerName) {
-    dots.push(`<i class="map-tok-dot ctrl-own" title="Kontrolle auf Spielbereich: ${c.esc(ownerName)} (Besitzer)"></i>`);
+    dots.push(`<i class="map-tok-dot ctrl-own" title="Kontrolle auf Spielbereich: ${esc(ownerName)} (Besitzer)"></i>`);
   }
   return dots.join('');
 }
@@ -127,7 +420,7 @@ export function buildPermEditorHtml(c, kind, id, perm, ownerName) {
     : '';
   const defCtrlLbl = ownerName ? `Standard (${ownerName})` : 'Standard (nur SL)';
   return `<div class="map-perm-box" data-perm-box="${kind}:${c.esc(id)}">
-    <label class="map-note">👁️ Sichtbar (Abschnitte)
+    <label class="map-note"><span class="inline-flex items-center gap-1">${icon('eye', 'w-3.5 h-3.5')}Sichtbar (Journal &amp; Ordner)</span>
       <select class="inp" data-map="tok-vis-mode" data-tok-kind="${kind}" data-id="${c.esc(id)}">
         <option value="none" ${perm.visMode === 'none' ? 'selected' : ''}>Nur Spielleitung</option>
         <option value="all" ${perm.visMode === 'all' ? 'selected' : ''}>Alle Spieler</option>
@@ -135,7 +428,7 @@ export function buildPermEditorHtml(c, kind, id, perm, ownerName) {
       </select>
     </label>
     ${visUserChecks}
-    <label class="map-note">🎮 Kontrolle (Spielbereich)
+    <label class="map-note"><span class="inline-flex items-center gap-1">${icon('sliders', 'w-3.5 h-3.5')}Kontrolle (Spielbereich)</span>
       <select class="inp" data-map="tok-ctrl-mode" data-tok-kind="${kind}" data-id="${c.esc(id)}">
         <option value="default" ${perm.ctrlMode === 'default' ? 'selected' : ''}>${c.esc(defCtrlLbl)}</option>
         <option value="none" ${perm.ctrlMode === 'none' ? 'selected' : ''}>Nur Spielleitung</option>
@@ -149,26 +442,27 @@ export function buildPermEditorHtml(c, kind, id, perm, ownerName) {
 
 export function tokenOptionsMarkup(c) {
   const esc = c.esc;
-  const sections = c.sections?.length ? c.sections : [{ id: 'sec_std', name: 'Standardordner', open: true, members: [] }];
+  const sections = normalizeJournalFolders(c.sections);
   const secKey = `${c.kind}:${c.id}`;
   const curSec = memberOf({ sections }, secKey);
-  const secOpts = sections.map((s) => `<option value="${esc(s.id)}" ${curSec === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  const secOpts = journalFolderPathOptions(sections, curSec, esc);
   const face = c.img
     ? `<img class="map-tok-dlg-ava" src="${esc(c.img)}" alt="">`
     : `<span class="map-tok-dlg-ava empty">${esc(String(c.name || '?').slice(0, 2).toUpperCase())}</span>`;
   const subtitle = c.kind === 'actor'
     ? 'Freies NPC-Token'
-    : (c.isEnemy ? 'Gegner-Charakter' : (c.ownerName ? `Besitzer: ${c.ownerName}` : 'Charakter'));
+    : (c.isEnemy ? 'NSC-Bogen' : (c.ownerName ? `Besitzer: ${c.ownerName}` : 'Charakter'));
   const generalSec = c.kind === 'actor'
     ? `<section class="map-tok-sec">
         <h3>Allgemein</h3>
         <label class="map-note">Tokenname
           <input class="inp" data-map="actor-name" data-id="${esc(c.id)}" value="${esc(c.name || '')}" maxlength="40" placeholder="Tokenname...">
         </label>
+        <button type="button" class="btn" data-map="open-bio" data-bio-kind="actor" data-id="${esc(c.id)}">${icon('fileText', 'w-3.5 h-3.5')}Bio &amp; SL-Notizen öffnen</button>
       </section>`
     : (c.href ? `<section class="map-tok-sec">
         <h3>Charakter</h3>
-        <a class="btn" href="${esc(c.href)}">Charakterbogen öffnen</a>
+        <a class="btn" href="${esc(c.href)}">${icon(c.editable === false ? 'eye' : 'externalLink', 'w-3.5 h-3.5')}${c.editable === false ? 'Charakterbogen ansehen (schreibgeschützt)' : 'Charakterbogen öffnen'}</a>
       </section>` : '');
   const imgSec = c.kind === 'actor'
     ? `<section class="map-tok-sec">
@@ -193,7 +487,7 @@ export function tokenOptionsMarkup(c) {
   const gmSecs = c.gm
     ? `<section class="map-tok-sec">
         <h3>Organisation</h3>
-        <label class="map-note">Abschnitt
+        <label class="map-note">Ordner
           <select class="inp" data-map="sec-move" data-key="${esc(secKey)}">${secOpts}</select>
         </label>
         ${c.kind === 'char' ? `<label class="map-check"><input type="checkbox" data-map="tok-default-unlinked" data-id="${esc(c.id)}" ${c.defaultUnlinked ? 'checked' : ''}>Neue Tokens unverknüpft platzieren (eigenständige LP/mLP/AP/mAP je Kopie)</label>` : ''}
@@ -206,7 +500,7 @@ export function tokenOptionsMarkup(c) {
   const dangerSec = (c.gm && c.kind === 'actor')
     ? `<section class="map-tok-sec danger">
         <h3>Aktionen</h3>
-        <button type="button" class="btn btn-reset" data-map="actor-del" data-id="${esc(c.id)}">${c.delArmed ? 'Wirklich löschen?' : 'NPC-Token löschen'}</button>
+        <button type="button" class="btn btn-reset" data-map="actor-del" data-id="${esc(c.id)}">${icon('trash', 'w-3.5 h-3.5')}${c.delArmed ? 'Wirklich löschen?' : 'NPC-Token löschen'}</button>
       </section>`
     : '';
   return `<div class="map-tok-dlg-head">
@@ -217,7 +511,7 @@ export function tokenOptionsMarkup(c) {
           <p class="map-note">${esc(subtitle)}</p>
         </div>
       </div>
-      <button type="button" class="btn map-marker-x" data-map="tok-opts-close" aria-label="Schließen">✕</button>
+      <button type="button" class="btn map-marker-x" data-map="tok-opts-close" aria-label="Schließen">${icon('close', 'w-4 h-4')}</button>
     </div>
     <div class="map-tok-dlg-body">
       ${generalSec}
@@ -230,36 +524,187 @@ export function tokenOptionsMarkup(c) {
     </div>`;
 }
 
+function escapeNl2br(text, esc) {
+  const clean = String(text || '').trim();
+  if (!clean) return '';
+  return esc(clean).replace(/\r?\n/g, '<br>');
+}
+
+export function handoutModalMarkup(c) {
+  const esc = c.esc || escFallback;
+  const gm = Boolean(c.gm);
+  const isActor = c.kind === 'actor';
+  const item = c.item || {};
+  const draft = c.draft || {};
+  const editMode = Boolean(gm && c.editMode);
+  const title = editMode ? (draft.title ?? (isActor ? item.name : item.title) ?? '') : ((isActor ? item.name : item.title) || (isActor ? 'NPC-Token' : 'Handout'));
+  const img = c.img || '';
+  const zoomed = Boolean(c.zoomed && img);
+  const bio = String((editMode ? draft.bio : item.bio) || '');
+  const gmNotes = gm ? String((editMode ? draft.gmNotes : item.gmNotes) || '') : '';
+  const visMode = ['none', 'all', 'users'].includes(draft.visMode) ? draft.visMode : (['none', 'all', 'users'].includes(item.visMode) ? item.visMode : 'none');
+  const visUsers = new Set((Array.isArray(draft.visUsers) ? draft.visUsers : (Array.isArray(item.visUsers) ? item.visUsers : [])).map((u) => String(u).toLowerCase()));
+  const players = Array.isArray(c.players) ? c.players : [];
+  const sections = normalizeJournalFolders(c.sections);
+  const curSecId = c.curSecId || memberOf({ sections }, `${isActor ? 'actor' : 'handout'}:${item.id || ''}`);
+  const headIco = isActor ? 'npc' : 'fileText';
+
+  const headActions = gm && !editMode
+    ? `<button type="button" class="btn btn-pri map-ho-head-btn" data-map="ho-show" title="Dieses Fenster jetzt bei allen berechtigten Spielern einblenden (setzt Sichtbarkeit ggf. auf Alle)">${icon('eye', 'w-3.5 h-3.5')}<span>Spielern zeigen</span></button>
+       <button type="button" class="btn map-ho-head-btn" data-map="ho-edit" title="Titel, Bild, Bio, Sichtbarkeit &amp; SL-Notizen bearbeiten">${icon('edit', 'w-3.5 h-3.5')}<span>Bearbeiten</span></button>`
+    : '';
+
+  let bodyHtml = '';
+  let footHtml = '';
+
+  if (editMode) {
+    const secOpts = journalFolderPathOptions(sections, curSecId, esc);
+    const visChecks = visMode === 'users'
+      ? `<div class="map-perm-users">${players.length ? players.map((u) => `<label class="map-check"><input type="checkbox" class="map-ho-vis-user" value="${esc(u.toLowerCase())}" ${visUsers.has(u.toLowerCase()) ? 'checked' : ''}>${esc(u)}</label>`).join('') : '<span class="map-note">Keine Spieler in der Kampagne.</span>'}</div>`
+      : '';
+    bodyHtml = `<div class="map-ho-edit-grid">
+      <label class="map-note">Titel
+        <input id="mapHoTitle" class="inp" type="text" maxlength="64" value="${esc(title)}" placeholder="${isActor ? 'Tokenname...' : 'Handout-Titel...'}">
+      </label>
+      <label class="map-note">Ordner
+        <select id="mapHoFolder" class="inp">${secOpts}</select>
+      </label>
+      <label class="map-note">Sichtbar für Spieler
+        <select id="mapHoVisMode" class="inp" data-map="ho-vis-mode">
+          <option value="none" ${visMode === 'none' ? 'selected' : ''}>Nur Spielleitung</option>
+          <option value="all" ${visMode === 'all' ? 'selected' : ''}>Alle Spieler</option>
+          <option value="users" ${visMode === 'users' ? 'selected' : ''}>Ausgewählte Spieler</option>
+        </select>
+      </label>
+      ${visChecks}
+      <div class="map-ho-img-editor">
+        ${img ? `<img class="map-ho-thumb" src="${esc(img)}" alt="">` : `<span class="map-ho-thumb is-empty" aria-hidden="true">${icon('image', 'w-6 h-6')}</span>`}
+        <div class="map-ho-img-acts">
+          <button type="button" class="btn" data-map="ho-img-upload">${icon('upload', 'w-3.5 h-3.5')}<span>Bild wählen</span></button>
+          ${img ? `<button type="button" class="btn btn-reset" data-map="ho-img-clear">${icon('trash', 'w-3.5 h-3.5')}<span>Entfernen</span></button>` : ''}
+        </div>
+      </div>
+      <label class="map-note">Bio &amp; Info (sichtbar für berechtigte Spieler)
+        <textarea id="mapHoBio" class="inp map-ho-ta" rows="5" maxlength="${isActor ? 4000 : 8000}" placeholder="Beschreibung, Hintergrund oder Notiz zum Teilen...">${esc(bio)}</textarea>
+      </label>
+      <div class="map-gm-box" title="Nur für Spielleitung &amp; Admin sichtbar – wird niemals an Spieler übertragen">
+        <div class="map-gm-box-head">
+          <span>SL-Notizen</span>
+          <span class="map-gm-tag">Nur SL</span>
+        </div>
+        <textarea id="mapHoGmNotes" class="inp map-ho-ta" rows="4" maxlength="${isActor ? 4000 : 8000}" placeholder="Geheime Spielleiter-Notizen (nur für SL &amp; Admin)...">${esc(gmNotes)}</textarea>
+      </div>
+    </div>`;
+    footHtml = `${!isActor ? `<button type="button" class="btn btn-reset map-ho-del-btn" data-map="ho-del">${icon('trash', 'w-3.5 h-3.5')}<span>${c.delArmed ? 'Wirklich löschen?' : 'Löschen'}</span></button>` : ''}
+      <span class="map-ho-foot-spacer"></span>
+      <button type="button" class="btn" data-map="ho-edit-cancel">Abbrechen</button>
+      <button type="button" class="btn btn-pri" data-map="ho-save">${icon('save', 'w-3.5 h-3.5')}<span>Speichern</span></button>`;
+  } else {
+    const picBlock = img
+      ? `<div class="map-ho-pic-wrap">
+          <img class="map-ho-pic" src="${esc(img)}" alt="${esc(title)}">
+          <button type="button" class="btn map-ho-zoom-btn" data-map="ho-zoom" aria-label="${zoomed ? 'Verkleinern' : 'Vergrößern'}" title="${zoomed ? 'Großansicht schließen' : 'Bild vergrößern'}">${icon(zoomed ? 'minimize' : 'maximize', 'w-3.5 h-3.5')}</button>
+        </div>`
+      : '';
+    const gmBlock = gm
+      ? `<hr class="map-ho-sep">
+         <div class="map-gm-box" title="Nur für Spielleitung &amp; Admin sichtbar – wird nicht an Spieler gesendet">
+           <div class="map-gm-box-head">
+             <span>SL-Notizen (nur für Spielleitung)</span>
+             <span class="map-gm-tag">Nur SL</span>
+           </div>
+           <div class="map-ho-text">${gmNotes.trim() ? escapeNl2br(gmNotes, esc) : '<span class="map-note">Noch keine SL-Notizen hinterlegt.</span>'}</div>
+         </div>`
+      : '';
+    const lightbox = zoomed
+      ? `<div class="map-ho-lightbox" data-map="ho-zoom" role="button" tabindex="0" aria-label="Großansicht schließen">
+          <img src="${esc(img)}" alt="${esc(title)}">
+          <button type="button" class="btn map-ho-lb-close" data-map="ho-zoom" aria-label="Schließen">${icon('close', 'w-4 h-4')}</button>
+        </div>`
+      : '';
+    bodyHtml = `<div class="map-ho-tabs" role="tablist">
+        <span class="map-ho-tab on" role="tab" aria-selected="true">Bio &amp; Info</span>
+        ${gm && isActor ? `<button type="button" class="btn map-ho-tab-btn" data-map="tok-opts" data-tok-kind="actor" data-id="${esc(item.id)}" title="Tokenbild, Ordner &amp; Sichtbarkeit">${icon('settings', 'w-3.5 h-3.5')}<span>Token-Optionen</span></button>` : ''}
+      </div>
+      <div class="map-ho-view">
+        ${picBlock}
+        <div class="map-ho-text">${bio.trim() ? escapeNl2br(bio, esc) : '<span class="map-note">Noch keine Beschreibung eingetragen.</span>'}</div>
+        ${gmBlock}
+      </div>${lightbox}`;
+    footHtml = `<button type="button" class="btn btn-pri" data-map="ho-close">Schließen</button>`;
+  }
+
+  return `<div class="map-tok-dlg-head map-ho-head">
+      <div class="map-tok-dlg-title">
+        <span class="map-ho-head-ico" aria-hidden="true">${icon(headIco, 'w-4 h-4')}</span>
+        <div class="min-w-0">
+          <h2 id="mapHoDlgTitle">${esc(title || (isActor ? 'NPC-Token' : 'Handout'))}</h2>
+          <p class="map-note">${isActor ? 'Freies NPC-Token' : 'Handout / Notiz'}${gm && item.visMode === 'none' ? ' · Nur SL' : ''}</p>
+        </div>
+      </div>
+      <div class="map-ho-head-acts">
+        ${headActions}
+        <button type="button" class="btn map-marker-x" data-map="ho-close" aria-label="Schließen" title="Schließen (Esc)">${icon('close', 'w-4 h-4')}</button>
+      </div>
+    </div>
+    <div class="map-tok-dlg-body map-ho-body">${bodyHtml}</div>
+    <div class="map-tok-dlg-foot map-ho-foot">${footHtml}</div>`;
+}
+
 function lookup(c, key) {
   const [kind, id] = String(key).split(':');
   if (kind === 'char') {
-    const ch = c.chars.find((x) => x.id === id);
+    const ch = (c.chars || []).find((x) => x.id === id);
     if (!ch) return null;
     const isEnemy = Boolean(c.isEnemy && c.isEnemy(ch.id));
-    const mine = c.gm || c.own(ch.id);
-    const canCtrl = c.gm || Boolean(c.canCtrlChar && c.canCtrlChar(ch.id));
+    const mine = Boolean(c.gm || (c.own && c.own(ch.id)));
+    const editable = Boolean(c.gm || (c.canEditChar && c.canEditChar(ch.id)));
+    const canCtrl = Boolean(c.gm || (c.canCtrlChar && c.canCtrlChar(ch.id)));
     const perm = c.gm && c.getPerm ? c.getPerm('char', ch.id) : { visMode: 'all', visUsers: [], ctrlMode: 'default', ctrlUsers: [] };
     const ownerName = c.ownerOf ? c.ownerOf(ch.id) : '';
-    const imgId = c.charImage(ch.id);
+    const imgId = c.charImage ? c.charImage(ch.id) : '';
     const showHref = !isEnemy || c.gm;
     return {
       id: ch.id,
       tokKind: 'char',
       secKey: 'char:' + ch.id,
       name: ch.name || 'Charakter',
-      img: imgId ? c.image(imgId) : c.portrait(ch.id),
+      img: imgId && c.image ? c.image(imgId) : (c.portrait ? c.portrait(ch.id) : ''),
       imgId,
       drag: 'token',
-      href: showHref ? `?char=${encodeURIComponent(ch.id)}` : '',
+      href: showHref ? `?char=${encodeURIComponent(ch.id)}${editable ? '' : '&view=1'}` : '',
+      editable,
       canControl: canCtrl,
       canOpts: Boolean(mine),
       isEnemy,
+      perm,
       dotsHtml: c.gm ? buildPermDots(c, perm, isEnemy ? '' : ownerName) : ''
+    };
+  }
+  if (kind === 'handout') {
+    const h = (c.handouts || []).find((x) => x.id === id);
+    if (!h) return null;
+    const perm = c.gm
+      ? { visMode: ['none', 'all', 'users'].includes(h.visMode) ? h.visMode : (h.show ? 'all' : 'none'), visUsers: Array.isArray(h.visUsers) ? h.visUsers : [], ctrlMode: 'none', ctrlUsers: [] }
+      : { visMode: 'all', visUsers: [], ctrlMode: 'none', ctrlUsers: [] };
+    return {
+      id: h.id,
+      tokKind: 'handout',
+      secKey: 'handout:' + h.id,
+      name: h.title || 'Handout',
+      img: h.imgId && c.image ? c.image(h.imgId) : '',
+      imgId: h.imgId || '',
+      drag: 'handout',
+      canControl: false,
+      canOpts: false,
+      isHandout: true,
+      perm,
+      dotsHtml: c.gm ? buildPermDots(c, perm, '') : ''
     };
   }
   const a = (c.actors || []).find((x) => x.id === id);
   if (!a) return null;
-  const canCtrl = c.gm || Boolean(a.canControl || (c.canCtrlActor && c.canCtrlActor(a.id)));
+  const canCtrl = Boolean(c.gm || a.canControl || (c.canCtrlActor && c.canCtrlActor(a.id)));
   const perm = c.gm && c.getPerm ? c.getPerm('actor', a.id) : { visMode: a.show ? 'all' : 'none', visUsers: [], ctrlMode: 'default', ctrlUsers: [] };
   return {
     id: a.id,
@@ -272,6 +717,7 @@ function lookup(c, key) {
     canControl: canCtrl,
     canOpts: Boolean(c.gm),
     isActor: true,
+    perm,
     dotsHtml: c.gm ? buildPermDots(c, perm, '') : ''
   };
 }
@@ -281,7 +727,7 @@ function memberOf(c, key) {
 }
 
 function imgIcon() {
-  return `<svg class="map-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="10" r="1.6" fill="currentColor"/><path d="M4 16.5 9 12l3 2.5 3-2 5 4" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+  return icon('image', 'w-4 h-4');
 }
 
 export function galleryMarkup(c) {
@@ -296,15 +742,15 @@ export function galleryMarkup(c) {
     const editing = c.editingFolderId === f.id;
     const armed = c.delArmFolderId === f.id;
     const toggleBtn = f.hasKids
-      ? `<button type="button" class="map-fld-exp" data-map="gfld-toggle" data-id="${esc(f.id)}" aria-label="${f.open ? 'Zuklappen' : 'Aufklappen'}">${f.open ? '▾' : '▸'}</button>`
+      ? `<button type="button" class="map-fld-exp" data-map="gfld-toggle" data-id="${esc(f.id)}" aria-label="${f.open ? 'Zuklappen' : 'Aufklappen'}">${icon(f.open ? 'chevronDown' : 'chevronRight', 'w-3 h-3')}</button>`
       : `<span class="map-fld-exp empty" aria-hidden="true"></span>`;
     const inner = editing
       ? `<input class="inp map-fld-inp" data-map="gfld-name" data-id="${esc(f.id)}" value="${esc(f.name)}" maxlength="40" aria-label="Ordnername"><button type="button" class="btn map-fld-act" data-map="gfld-save" data-id="${esc(f.id)}" aria-label="Speichern">${checkIcon()}</button>`
-      : `<button type="button" class="map-fld-btn" data-map="gfld-select" data-id="${esc(f.id)}"><span class="map-fld-ico" aria-hidden="true">📁</span><span class="map-fld-label">${esc(f.name)}</span><span class="map-fld-cnt">${f.totalCount ?? 0}</span></button>
+      : `<button type="button" class="map-fld-btn" data-map="gfld-select" data-id="${esc(f.id)}"><span class="map-fld-ico" aria-hidden="true">${icon('folder', 'w-3.5 h-3.5')}</span><span class="map-fld-label">${esc(f.name)}</span><span class="map-fld-cnt">${f.totalCount ?? 0}</span></button>
          <span class="map-fld-tools">
-           <button type="button" class="map-fld-act" data-map="gfld-add-sub" data-id="${esc(f.id)}" title="Unterordner in „${esc(f.name)}“ erstellen" aria-label="Unterordner erstellen">+</button>
+           <button type="button" class="map-fld-act" data-map="gfld-add-sub" data-id="${esc(f.id)}" title="Unterordner in „${esc(f.name)}“ erstellen" aria-label="Unterordner erstellen">${icon('plus', 'w-3 h-3')}</button>
            <button type="button" class="map-fld-act" data-map="gfld-edit" data-id="${esc(f.id)}" title="Ordner umbenennen" aria-label="Ordner umbenennen">${penIcon()}</button>
-           <button type="button" class="map-fld-act del ${armed ? 'armed' : ''}" data-map="gfld-del" data-id="${esc(f.id)}" title="${armed ? 'Klick bestätigen: Inhalte wandern eine Ebene höher!' : 'Ordner löschen (Bilder & Unterordner bleiben erhalten)'}" aria-label="Ordner löschen">${armed ? '✓' : '✕'}</button>
+           <button type="button" class="map-fld-act del ${armed ? 'armed' : ''}" data-map="gfld-del" data-id="${esc(f.id)}" title="${armed ? 'Klick bestätigen: Inhalte wandern eine Ebene höher!' : 'Ordner löschen (Bilder & Unterordner bleiben erhalten)'}" aria-label="Ordner löschen">${icon(armed ? 'check' : 'close', 'w-3 h-3')}</button>
          </span>`;
     return `<div class="map-gal-fld ${selFolder === f.id ? 'on' : ''}" style="--depth:${f.depth || 0}" draggable="${editing ? 'false' : 'true'}" data-drag-kind="gal-folder" data-id="${esc(f.id)}" data-label="${esc(f.name)}" data-gal-folder-drop="${esc(f.id)}">${toggleBtn}${inner}</div>`;
   }).join('');
@@ -314,12 +760,12 @@ export function galleryMarkup(c) {
     : '';
   const items = (c.items || []).map((g) => {
     const fTag = selFolder === '__all__' && g.folderId && folderPathById.has(g.folderId)
-      ? `<small class="map-gal-ftag">📁 ${esc(folderPathById.get(g.folderId))}</small>`
+      ? `<small class="map-gal-ftag">${icon('folder', 'w-3 h-3')}${esc(folderPathById.get(g.folderId))}</small>`
       : '';
     return `<div class="map-row map-gal-row" draggable="true" data-drag-kind="gallery" data-id="${esc(g.id)}" data-label="${esc(g.name || 'Bild')}">
       ${c.image(g.id) ? `<img class="map-avatar" draggable="false" src="${esc(c.image(g.id))}" alt="">` : `<span class="map-avatar"></span>`}
       <span class="map-gal-info"><span class="map-name">${esc(g.name || 'Bild')}</span>${fTag}</span>
-      <button type="button" class="btn map-tok-gear ${c.activeGalId === g.id ? 'on' : ''}" data-map="gal-opts" data-id="${esc(g.id)}" title="Bildoptionen & Originalgröße" aria-label="Bildoptionen">⚙</button>
+      <button type="button" class="btn map-tok-gear ${c.activeGalId === g.id ? 'on' : ''}" data-map="gal-opts" data-id="${esc(g.id)}" title="Bildoptionen & Originalgröße" aria-label="Bildoptionen">${icon('settings', 'w-3.5 h-3.5')}</button>
     </div>`;
   }).join('');
   const addFolderTitle = c.selectedFolderName
@@ -330,8 +776,8 @@ export function galleryMarkup(c) {
     : '<p class="map-note">Keine Bilder in diesem Ordner.</p>';
   return `<div class="map-gal-head">
       <div class="map-gal-actions">
-        <button type="button" class="btn btn-pri" data-map="gallery-add">+ Bild laden</button>
-        <button type="button" class="btn" data-map="gfld-add" title="${esc(addFolderTitle)}">+ Ordner</button>
+        <button type="button" class="btn btn-pri" data-map="gallery-add">${icon('plus', 'w-3.5 h-3.5')}Bild laden</button>
+        <button type="button" class="btn" data-map="gfld-add" title="${esc(addFolderTitle)}">${icon('folderPlus', 'w-3.5 h-3.5')}Ordner</button>
       </div>
       <label class="map-note map-gal-sort">Sortierung
         <select class="inp" data-map="gal-sort" aria-label="Galerie sortieren">
@@ -345,11 +791,11 @@ export function galleryMarkup(c) {
     <div class="map-gal-folders" aria-label="Galerie-Ordner">
       <div class="map-gal-fld ${selFolder === '__all__' ? 'on' : ''}" style="--depth:0">
         <span class="map-fld-exp empty" aria-hidden="true"></span>
-        <button type="button" class="map-fld-btn" data-map="gfld-select" data-id="__all__"><span class="map-fld-ico" aria-hidden="true">🖼️</span><span class="map-fld-label">Alle Bilder</span><span class="map-fld-cnt">${c.totalCount || 0}</span></button>
+        <button type="button" class="map-fld-btn" data-map="gfld-select" data-id="__all__"><span class="map-fld-ico" aria-hidden="true">${icon('image', 'w-3.5 h-3.5')}</span><span class="map-fld-label">Alle Bilder</span><span class="map-fld-cnt">${c.totalCount || 0}</span></button>
       </div>
       <div class="map-gal-fld ${selFolder === '' ? 'on' : ''}" style="--depth:0" data-gal-folder-drop="">
         <span class="map-fld-exp empty" aria-hidden="true"></span>
-        <button type="button" class="map-fld-btn" data-map="gfld-select" data-id=""><span class="map-fld-ico" aria-hidden="true">🏠</span><span class="map-fld-label">Hauptebene</span><span class="map-fld-cnt">${c.rootCount || 0}</span></button>
+        <button type="button" class="map-fld-btn" data-map="gfld-select" data-id=""><span class="map-fld-ico" aria-hidden="true">${icon('home', 'w-3.5 h-3.5')}</span><span class="map-fld-label">Hauptebene</span><span class="map-fld-cnt">${c.rootCount || 0}</span></button>
       </div>
       ${folderRows}
     </div>
@@ -364,9 +810,9 @@ export function galleryModalMarkup(c) {
   const curFid = String(g.folderId || '');
   const optionsList = Array.isArray(c.folderOptions)
     ? c.folderOptions
-    : (Array.isArray(c.folders) ? c.folders.map((f) => ({ id: f.id, label: `📁 ${f.name}` })) : []);
+    : (Array.isArray(c.folders) ? c.folders.map((f) => ({ id: f.id, label: f.name })) : []);
   const folderOpts = `<option value="" ${curFid === '' ? 'selected' : ''}>Hauptebene (Kein Ordner)</option>`
-    + optionsList.map((f) => `<option value="${esc(f.id)}" ${curFid === f.id ? 'selected' : ''}>${esc(f.label)}</option>`).join('');
+    + optionsList.map((f) => `<option value="${esc(f.id)}" ${curFid === f.id ? 'selected' : ''}>${esc(String(f.label || '').replace(/📁\s*/g, ''))}</option>`).join('');
   const metaParts = [];
   if (c.natW && c.natH) metaParts.push(`${c.natW} × ${c.natH} px`);
   if (c.formatLabel) metaParts.push(c.formatLabel);
@@ -385,7 +831,7 @@ export function galleryModalMarkup(c) {
       </div>
       <div class="map-gal-head-acts">
         <button type="button" class="btn" data-map="gal-fit-toggle" title="Zwischen Originalgröße und Einpassen wechseln">${c.fitMode ? '100% Original' : 'Einpassen'}</button>
-        <button type="button" class="btn map-marker-x" data-map="gal-close" aria-label="Schließen">✕</button>
+        <button type="button" class="btn map-marker-x" data-map="gal-close" aria-label="Schließen">${icon('close', 'w-4 h-4')}</button>
       </div>
     </div>
     <div class="map-gal-stage ${fitCls}">
@@ -404,8 +850,8 @@ export function galleryModalMarkup(c) {
         </label>
       </div>
       <div class="map-gal-foot-acts">
-        <button type="button" class="btn btn-pri" data-map="gal-download" data-id="${esc(g.id)}">⬇ Herunterladen${c.formatLabel ? ` (${esc(c.formatLabel)})` : ''}</button>
-        <button type="button" class="btn btn-reset" data-map="gal-del" data-id="${esc(g.id)}">🗑 Löschen</button>
+        <button type="button" class="btn btn-pri" data-map="gal-download" data-id="${esc(g.id)}">${icon('download', 'w-3.5 h-3.5')}Herunterladen${c.formatLabel ? ` (${esc(c.formatLabel)})` : ''}</button>
+        <button type="button" class="btn btn-reset" data-map="gal-del" data-id="${esc(g.id)}">${icon('trash', 'w-3.5 h-3.5')}Löschen</button>
       </div>
     </div>`;
 }
@@ -420,21 +866,21 @@ export function mapSettingsMarkup(c) {
   const objList = Array.isArray(c.objects) ? c.objects : [];
   const objs = c.objOpen
     ? objList.map((o) => `<div class="map-row ${c.selectedId === o.id ? 'on' : ''}">
-        <button type="button" data-map="z-step" data-dir="1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach vorne" title="Nach vorne">↑</button>
-        <button type="button" data-map="z-step" data-dir="-1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach hinten" title="Nach hinten">↓</button>
+        <button type="button" data-map="z-step" data-dir="1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach vorne" title="Nach vorne">${icon('arrowUp', 'w-3.5 h-3.5')}</button>
+        <button type="button" data-map="z-step" data-dir="-1" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Nach hinten" title="Nach hinten">${icon('arrowDown', 'w-3.5 h-3.5')}</button>
         <button type="button" data-map="select-obj" data-id="${c.esc(o.id)}" data-layer="${o.layer}"><span>${c.esc(o.label)}</span></button>
         <span class="map-note">${layerLabel[o.layer] || o.layer}</span>
-        <button type="button" class="btn" data-map="del" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Löschen">✕</button>
+        <button type="button" class="btn" data-map="del" data-id="${c.esc(o.id)}" data-layer="${o.layer}" aria-label="Löschen">${icon('close', 'w-3.5 h-3.5')}</button>
       </div>`).join('')
     : '';
   const face = c.thumb ? `<img src="${c.esc(c.thumb)}" alt="">` : mapIcon();
   const curFid = String(c.currentFolderId || '');
   const folderOpts = `<option value="" ${curFid === '' ? 'selected' : ''}>Hauptebene (Kein Ordner)</option>`
-    + (c.folderOptions || []).map((f) => `<option value="${c.esc(f.id)}" ${curFid === f.id ? 'selected' : ''}>${c.esc(f.label)}</option>`).join('');
+    + (c.folderOptions || []).map((f) => `<option value="${c.esc(f.id)}" ${curFid === f.id ? 'selected' : ''}>${c.esc(String(f.label || '').replace(/📁\s*/g, ''))}</option>`).join('');
   const fowMode = s.fowMode === 'static' ? 'static' : (s.fowMode === 'dynamic' ? 'dynamic' : 'off');
   const fowDimPct = Math.max(10, Math.min(95, Math.round((Number(s.fowDimOpacity) || 0.62) * 100)));
   const fowSec = `<section class="map-gear-sec">
-      <h3 class="map-gear-sec-title">☁️ Fog of War</h3>
+      <h3 class="map-gear-sec-title"><span class="inline-flex items-center gap-1.5">${icon('fowMask', 'w-3.5 h-3.5')}Fog of War</span></h3>
       <label class="map-gear-field">
         <span class="map-note">Modus</span>
         <select id="mapFowMode" class="inp" data-map="fow-mode-sel">
@@ -444,7 +890,7 @@ export function mapSettingsMarkup(c) {
         </select>
       </label>
       ${fowMode === 'dynamic' ? `<label class="map-note map-ruler-thick">Ausgrauen (erkundeter Bereich) <strong id="mapFowDimSetVal">${fowDimPct}%</strong><input type="range" min="10" max="95" step="5" data-map="fow-dim" value="${fowDimPct}" aria-label="Stärke des Ausgrauens für erkundete Bereiche"></label>` : ''}
-      ${fowMode !== 'off' ? `<div class="map-fow-btn-row"><button type="button" class="btn" data-map="fow-cover-all">⬛ Alles verdecken</button><button type="button" class="btn" data-map="fow-reveal-all">☀️ Alles aufdecken</button></div>` : ''}
+      ${fowMode !== 'off' ? `<div class="map-fow-btn-row"><button type="button" class="btn" data-map="fow-cover-all">${icon('eyeOff', 'w-3.5 h-3.5')}Alles verdecken</button><button type="button" class="btn" data-map="fow-reveal-all">${icon('eye', 'w-3.5 h-3.5')}Alles aufdecken</button></div>` : ''}
     </section>`;
   return `<section class="map-gear-sec">
       <h3 class="map-gear-sec-title">Allgemein</h3>
@@ -466,7 +912,7 @@ export function mapSettingsMarkup(c) {
     <section class="map-gear-sec">
       <h3 class="map-gear-sec-title">Raster &amp; Spielfläche</h3>
       <div class="map-gear-grid-top">
-        <button type="button" class="btn map-gear-grid-btn ${s.gridOn ? 'on' : ''}" data-map="grid">${s.gridOn ? '✓ Raster an' : 'Raster aus'}</button>
+        <button type="button" class="btn map-gear-grid-btn ${s.gridOn ? 'on' : ''}" data-map="grid">${s.gridOn ? `${icon('check', 'w-3.5 h-3.5')}Raster an` : 'Raster aus'}</button>
         <div class="map-gear-grid-3 map-gear-colors-inline">
           <label class="map-gear-color-chip" title="Hintergrundfarbe innerhalb des Rasters"><span>Spielfläche</span><input id="mapBgColor" type="color" value="${s.bg}"></label>
           <label class="map-gear-color-chip" title="Hintergrundfarbe außerhalb des Rasters (gesamte Kartenfläche)"><span>Außenfläche</span><input id="mapOuterBgColor" type="color" value="${s.outerBg || s.bg}"></label>
@@ -487,78 +933,257 @@ export function mapSettingsMarkup(c) {
     </section>
     <section class="map-gear-sec map-gear-obj-sec">
       <button type="button" class="btn map-obj-toggle ${c.objOpen ? 'open' : ''}" data-map="obj-folder" aria-expanded="${c.objOpen ? 'true' : 'false'}">
-        <span class="map-obj-chev" aria-hidden="true">${c.objOpen ? '▾' : '▸'}</span>
+        <span class="map-obj-chev" aria-hidden="true">${icon(c.objOpen ? 'chevronDown' : 'chevronRight', 'w-3.5 h-3.5')}</span>
         <span class="map-obj-lbl">Objekte</span>
         <span class="map-fld-cnt">${objList.length}</span>
       </button>
       ${c.objOpen ? `<div class="map-list map-gear-obj-list">${objs || '<p class="map-note">Nichts auf der Karte.</p>'}</div>` : ''}
     </section>
     <div class="map-gear-actions">
-      <button type="button" class="btn" data-map="dup-map">📋 Karte duplizieren</button>
-      <button type="button" class="btn btn-reset" data-map="del-map">Karte löschen</button>
+      <button type="button" class="btn" data-map="dup-map">${icon('copy', 'w-3.5 h-3.5')}Karte duplizieren</button>
+      <button type="button" class="btn btn-reset" data-map="del-map">${icon('trash', 'w-3.5 h-3.5')}Karte löschen</button>
     </div>`;
 }
 
-export function optMarkup(c) {
-  const tool = c.optTool || c.tool;
-  if (!tool || tool === 'select' || tool === 'nav' || tool === 'image' || tool === 'erase') {
-    if (tool === 'erase') return optShell(`<p class="map-note">Radierer</p><div class="map-widths">${widths(c)}</div>`);
-    return '';
-  }
-  const colors = colorRow(c);
-  const fillColors = colorRow(c, {
-    value: c.fill || '',
-    swatchAct: 'fill-color',
-    pickAct: 'fill',
-    hexAct: 'fill-hex',
-    fallbackPick: '#38bdf8'
-  });
-  const opHtml = opacityRow(c);
-  const editTag = c.editing ? ' bearbeiten' : '';
-  const editAttr = c.editing && c.editIds ? ` data-edit-ids="${c.esc(c.editIds)}"` : '';
-  const drawModesHtml = !c.editing
-    ? `<div class="map-draw-modes" role="group" aria-label="Zeichenwerkzeug">
-        <button type="button" class="btn ${c.tool === 'paint' ? 'on' : ''}" data-map="draw-mode" data-mode="paint">Malen</button>
-        <button type="button" class="btn ${c.tool === 'shape' && c.shapeKind === 'rect' ? 'on' : ''}" data-map="draw-mode" data-mode="rect">Quadrat</button>
-        <button type="button" class="btn ${c.tool === 'shape' && c.shapeKind === 'circle' ? 'on' : ''}" data-map="draw-mode" data-mode="circle">Kreis</button>
-        <button type="button" class="btn ${c.tool === 'shape' && c.shapeKind === 'polygon' ? 'on' : ''}" data-map="draw-mode" data-mode="polygon">Polygon</button>
-      </div>`
+function renderColorPopover(c, { popId, value, swatchAct, pickAct, hexAct, allowTransparent = false, transpAct = '', fallbackHex = '#ffffff' }) {
+  const esc = c.esc;
+  const val = String(value || '').trim();
+  const valLow = val.toLowerCase();
+  const isTransp = !val || valLow === 'transparent';
+  const hexValid = /^#[0-9a-fA-F]{6}$/.test(val);
+  const custom = Array.isArray(c.custom) ? c.custom : [];
+  const paletteCells = MAP_PALETTE_GRID.map((col) => {
+    const on = !isTransp && valLow === col.toLowerCase();
+    return `<button type="button" class="map-cgrid-sw ${on ? 'on' : ''} ${isLightHex(col) ? 'is-light' : ''}" style="background:${col}" data-map="${swatchAct}" data-color="${col}" aria-label="Farbe ${col}" title="${col}"></button>`;
+  }).join('');
+  const transpCell = allowTransparent
+    ? `<button type="button" class="map-cgrid-sw is-transp ${isTransp ? 'on is-light' : ''}" data-map="${transpAct}" title="Transparent" aria-label="Transparent"></button>`
     : '';
+  const customRow = custom.length
+    ? `<div class="map-cgrid-custom-row">${custom.map((col) => `<span class="map-cgrid-custom-item"><button type="button" class="map-cgrid-sw ${!isTransp && valLow === col.toLowerCase() ? 'on' : ''} ${isLightHex(col) ? 'is-light' : ''}" style="width:22px;height:22px;background:${esc(col)}" data-map="${swatchAct}" data-color="${esc(col)}" aria-label="Farbe ${esc(col)}"></button><button type="button" class="map-cgrid-del" data-map="color-del" data-color="${esc(col)}" aria-label="Farbe entfernen">${icon('close', 'w-2.5 h-2.5')}</button></span>`).join('')}</div>`
+    : '';
+  return `<div class="map-sub-pop map-color-pop" data-pop-id="${esc(popId)}" role="dialog" aria-label="Farbwähler">
+    <div class="map-color-grid">${paletteCells}${transpCell}</div>
+    ${customRow}
+    <div class="map-color-hex-row">
+      <input type="color" class="map-color-native" data-map="${pickAct}" value="${hexValid ? val : fallbackHex}" aria-label="Farbe wählen">
+      <input type="text" class="map-color-hex-inp" data-map="${hexAct}" value="${hexValid ? val : ''}" maxlength="7" placeholder="${isTransp ? 'transparent' : fallbackHex}" aria-label="Hex-Farbcode">
+    </div>
+  </div>`;
+}
+
+function renderWidthDropdown(c) {
+  const cur = strokeWidthPreset(c.width);
+  const rows = MAP_STROKE_WIDTHS.map((p) => {
+    const bar = p.dot
+      ? `<span class="map-width-bar is-dot" aria-hidden="true"></span>`
+      : `<span class="map-width-bar" style="height:${p.barH}px" aria-hidden="true"></span>`;
+    return `<button type="button" class="map-width-opt ${cur.id === p.id ? 'on' : ''}" data-map="width" data-width="${p.width}">${bar}<span>${p.label}</span></button>`;
+  }).join('');
+  return `<div class="map-sub-pop map-width-pop" role="menu" aria-label="Strichstärke">${rows}</div>`;
+}
+
+function renderOpacityPopover(c) {
+  const pct = Math.max(5, Math.min(100, Math.round((Number.isFinite(Number(c.opacity)) ? Number(c.opacity) : 1) * 100)));
+  return `<div class="map-sub-pop map-color-pop" role="dialog" aria-label="Deckkraft">
+    <label class="map-rpop-lbl"><span>Deckkraft</span><strong id="mapOpacityVal">${pct}%</strong></label>
+    <input type="range" min="5" max="100" step="5" data-map="opacity" value="${pct}" aria-label="Deckkraft / Transparenz">
+  </div>`;
+}
+
+function renderSwatchBtn(popName, curColor, activePop, label, isTransp = false) {
+  const style = isTransp ? '' : `background:${curColor}`;
+  return `<button type="button" class="map-swatch-btn ${isTransp ? 'is-transp' : ''} ${activePop === popName ? 'on' : ''}" style="${style}" data-map="pill-pop" data-pop="${popName}" title="${label}" aria-label="${label}" aria-expanded="${activePop === popName ? 'true' : 'false'}"></button>`;
+}
+
+export function optMarkup(c) {
+  const esc = c.esc;
+  const tool = c.optTool || c.tool;
+  if (!tool || tool === 'select' || tool === 'nav' || tool === 'image') return '';
+  const editAttr = c.editing && c.editIds ? ` data-edit-ids="${esc(c.editIds)}"` : '';
+  const pillPop = String(c.pillPop || '');
+  const opPct = Math.max(5, Math.min(100, Math.round((Number.isFinite(Number(c.opacity)) ? Number(c.opacity) : 1) * 100)));
+
+  if (tool === 'erase') {
+    const preset = strokeWidthPreset(c.width);
+    const bar = preset.dot
+      ? `<span class="map-width-bar is-dot" aria-hidden="true"></span>`
+      : `<span class="map-width-bar" style="height:${preset.barH}px" aria-hidden="true"></span>`;
+    const subPop = pillPop === 'stroke-width' ? renderWidthDropdown(c) : '';
+    return `<div class="map-opt-anchor" id="mapOpt"${editAttr}>
+      <div class="map-ctx-pill" role="toolbar" aria-label="Radierer">
+        <span class="map-pill-lbl inline-flex items-center gap-1.5">${icon('eraser', 'w-3.5 h-3.5')}Radierer</span>
+        <span class="map-pill-div" aria-hidden="true"></span>
+        <button type="button" class="map-pill-btn ${pillPop === 'stroke-width' ? 'on' : ''}" data-map="pill-pop" data-pop="stroke-width" aria-expanded="${pillPop === 'stroke-width' ? 'true' : 'false'}">${bar}<span>${preset.label}</span>${icon('chevronDown', 'w-3.5 h-3.5')}</button>
+        <span class="map-pill-div" aria-hidden="true"></span>
+        <button type="button" class="map-pill-ico-btn" data-map="opt-toggle" aria-label="Leiste einklappen" title="Einklappen">${icon('close', 'w-3.5 h-3.5')}</button>
+      </div>
+      ${subPop}
+    </div>`;
+  }
+
+  if (tool === 'paint' || tool === 'stroke' || tool === 'shape') {
+    const isShape = tool === 'shape';
+    const strokeTransp = Boolean(c.strokeClear) || !c.color || String(c.color).toLowerCase() === 'transparent';
+    const fillTransp = !c.fill || String(c.fill).toLowerCase() === 'transparent';
+    const preset = strokeWidthPreset(c.width);
+    const bar = preset.dot
+      ? `<span class="map-width-bar is-dot" aria-hidden="true"></span>`
+      : `<span class="map-width-bar" style="height:${preset.barH}px" aria-hidden="true"></span>`;
+    const editTag = c.editing
+      ? `<span class="map-pill-tag">${c.shapeKind === 'polygon' ? 'Polygon' : (isShape ? 'Form' : 'Strich')}</span>`
+      : '';
+    const shapeSwitch = (c.editing && isShape && c.shapeKind !== 'polygon')
+      ? `<span class="map-pill-div" aria-hidden="true"></span>
+         <button type="button" class="map-pill-ico-btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect" title="Rechteck" aria-label="Rechteck">${icon('rect', 'w-3.5 h-3.5')}</button>
+         <button type="button" class="map-pill-ico-btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle" title="Kreis / Ellipse" aria-label="Kreis">${icon('ellipse', 'w-3.5 h-3.5')}</button>`
+      : '';
+    const subPop = pillPop === 'stroke-color'
+      ? renderColorPopover(c, { popId: 'stroke-color', value: strokeTransp ? '' : c.color, swatchAct: 'color', pickAct: 'color-pick', hexAct: 'color-hex', allowTransparent: isShape, transpAct: 'stroke-transp-btn', fallbackHex: '#f43f5e' })
+      : pillPop === 'fill-color' && isShape
+        ? renderColorPopover(c, { popId: 'fill-color', value: fillTransp ? '' : c.fill, swatchAct: 'fill-color', pickAct: 'fill', hexAct: 'fill-hex', allowTransparent: true, transpAct: 'fill-transp-btn', fallbackHex: '#38bdf8' })
+        : pillPop === 'stroke-width'
+          ? renderWidthDropdown(c)
+          : pillPop === 'opacity'
+            ? renderOpacityPopover(c)
+            : '';
+    return `<div class="map-opt-anchor" id="mapOpt"${editAttr}>
+      <div class="map-ctx-pill" role="toolbar" aria-label="Zeichen-Optionen">
+        ${editTag}
+        ${renderSwatchBtn('stroke-color', strokeTransp ? '' : c.color, pillPop, isShape ? 'Linienfarbe' : 'Zeichenfarbe', strokeTransp)}
+        ${isShape ? renderSwatchBtn('fill-color', fillTransp ? '' : c.fill, pillPop, 'Füllfarbe', fillTransp) : ''}
+        <span class="map-pill-div" aria-hidden="true"></span>
+        <button type="button" class="map-pill-btn ${pillPop === 'stroke-width' ? 'on' : ''}" data-map="pill-pop" data-pop="stroke-width" aria-expanded="${pillPop === 'stroke-width' ? 'true' : 'false'}" title="Strichstärke">${bar}<span>${preset.label}</span>${icon(pillPop === 'stroke-width' ? 'chevronUp' : 'chevronDown', 'w-3.5 h-3.5')}</button>
+        <span class="map-pill-div" aria-hidden="true"></span>
+        <button type="button" class="map-pill-btn tabular ${pillPop === 'opacity' ? 'on' : ''}" data-map="pill-pop" data-pop="opacity" aria-expanded="${pillPop === 'opacity' ? 'true' : 'false'}" title="Deckkraft">${opPct}%</button>
+        ${shapeSwitch}
+        <button type="button" class="map-pill-ico-btn" data-map="opt-toggle" aria-label="Leiste einklappen" title="Einklappen">${icon('close', 'w-3.5 h-3.5')}</button>
+      </div>
+      ${subPop}
+    </div>`;
+  }
+
+  if (tool === 'text') {
+    const fgHex = /^#[0-9a-fA-F]{6}$/.test(String(c.color || '')) ? c.color : '#0f172a';
+    const bgRaw = String(c.textBg || '').trim();
+    const bgTransp = !bgRaw || bgRaw.toLowerCase() === 'transparent';
+    const curFont = MAP_TEXT_FONTS.some((f) => f.id === c.fontFamily) ? c.fontFamily : 'sans';
+    const fontOpts = MAP_TEXT_FONTS.map((f) => `<option value="${f.id}" ${curFont === f.id ? 'selected' : ''}>${f.label}</option>`).join('');
+    const sizeOpts = MAP_TEXT_SIZES.map((sz) => `<button type="button" class="map-width-opt ${Number(c.font) === sz ? 'on' : ''}" data-map="text-size" data-size="${sz}"><span>${sz} px</span></button>`).join('');
+    const subPop = pillPop === 'text-color'
+      ? renderColorPopover(c, { popId: 'text-color', value: fgHex, swatchAct: 'color', pickAct: 'color-pick', hexAct: 'color-hex', allowTransparent: false, fallbackHex: '#0f172a' })
+      : pillPop === 'text-bg'
+        ? renderColorPopover(c, { popId: 'text-bg', value: bgTransp ? '' : bgRaw, swatchAct: 'text-bg-color', pickAct: 'text-bg-pick', hexAct: 'text-bg-hex', allowTransparent: true, transpAct: 'text-bg-transp-btn', fallbackHex: '#ffffff' })
+        : pillPop === 'text-size'
+          ? `<div class="map-sub-pop map-width-pop" role="menu" aria-label="Schriftgröße">${sizeOpts}</div>`
+          : pillPop === 'opacity'
+            ? renderOpacityPopover(c)
+            : '';
+    return `<div class="map-opt-anchor" id="mapOpt"${editAttr}>
+      <div class="map-ctx-pill" role="toolbar" aria-label="Text-Formatierung">
+        ${renderSwatchBtn('text-color', fgHex, pillPop, 'Textfarbe', false)}
+        ${renderSwatchBtn('text-bg', bgTransp ? '' : bgRaw, pillPop, 'Hintergrundfarbe', bgTransp)}
+        <span class="map-pill-div" aria-hidden="true"></span>
+        <select class="map-pill-select" data-map="text-font" aria-label="Schriftart">${fontOpts}</select>
+        <span class="map-pill-div" aria-hidden="true"></span>
+        <span class="map-pill-size-wrap">
+          <input id="mapFont" class="map-pill-size" inputmode="numeric" value="${Number(c.font) || 18}" aria-label="Schriftgröße">
+          <button type="button" class="map-pill-ico-btn ${pillPop === 'text-size' ? 'on' : ''}" data-map="pill-pop" data-pop="text-size" aria-label="Schriftgröße wählen" title="Vorgaben">${icon('chevronDown', 'w-3 h-3')}</button>
+        </span>
+        <span class="map-pill-div" aria-hidden="true"></span>
+        <button type="button" class="map-pill-ico-btn ${c.bold ? 'on' : ''}" data-map="font-flag-btn" data-flag="bold" aria-pressed="${c.bold ? 'true' : 'false'}" aria-label="Fett" title="Fett">${icon('bold', 'w-3.5 h-3.5')}</button>
+        <button type="button" class="map-pill-ico-btn ${c.italic ? 'on' : ''}" data-map="font-flag-btn" data-flag="italic" aria-pressed="${c.italic ? 'true' : 'false'}" aria-label="Kursiv" title="Kursiv">${icon('italic', 'w-3.5 h-3.5')}</button>
+        <button type="button" class="map-pill-ico-btn ${c.underline ? 'on' : ''}" data-map="font-flag-btn" data-flag="underline" aria-pressed="${c.underline ? 'true' : 'false'}" aria-label="Unterstrichen" title="Unterstrichen">${icon('underline', 'w-3.5 h-3.5')}</button>
+        <span class="map-pill-div" aria-hidden="true"></span>
+        <button type="button" class="map-pill-btn tabular ${pillPop === 'opacity' ? 'on' : ''}" data-map="pill-pop" data-pop="opacity" title="Deckkraft">${opPct}%</button>
+        <button type="button" class="map-pill-ico-btn" data-map="opt-toggle" aria-label="Leiste einklappen" title="Einklappen">${icon('close', 'w-3.5 h-3.5')}</button>
+      </div>
+      ${subPop}
+    </div>`;
+  }
+
   if (tool === 'measure') {
-    const modes = [['line', 'Linie'], ['angle', 'Winkel'], ['radius', 'Kreis']].map(([id, label]) => `<button type="button" class="btn ${c.measureMode === id ? 'on' : ''}" data-map="measure-mode" data-mode="${id}">${label}</button>`).join('');
-    const angles = [30, 45, 60, 90].map((n) => `<button type="button" class="btn ${c.measureAngle === n ? 'on' : ''}" data-map="measure-angle" data-angle="${n}">${n}°</button>`).join('');
+    const mMode = MAP_MEASURE_SHAPES.some((s) => s.id === c.measureMode) ? c.measureMode : 'line';
+    const curShape = MAP_MEASURE_SHAPES.find((s) => s.id === mMode) || MAP_MEASURE_SHAPES[0];
+    const mSnap = MAP_MEASURE_SNAPS.some((s) => s.id === c.measureSnap) ? c.measureSnap : 'center';
+    const curSnap = MAP_MEASURE_SNAPS.find((s) => s.id === mSnap) || MAP_MEASURE_SNAPS[0];
+    const mFade = c.measureFade === 'linger' ? 'linger' : 'instant';
+    const mTokMove = Boolean(c.measureTokenMove);
+    const mBroadcast = c.measureBroadcast !== false;
+    const mpc = String(Number(c.metersPerCell) || 1).replace('.', ',');
     const mw = Number.isFinite(Number(c.measureWidth)) ? Number(c.measureWidth) : 4;
     const mt = Number.isFinite(Number(c.measureTransparency)) ? Math.max(0, Math.min(90, Math.round(Number(c.measureTransparency)))) : 45;
-    return optShell(`<p class="map-note">Lineal</p>${colors}<div class="map-widths">${modes}</div>${c.measureMode === 'angle' ? `<div class="map-widths">${angles}</div><label class="map-note">Eigener Winkel <input id="mapAngle" class="inp" inputmode="decimal" value="${c.measureAngle}" maxlength="3">°</label>` : ''}<label class="map-note map-ruler-thick">Strich- &amp; Pfeildicke <strong id="mapMeasureWVal">${String(mw).replace('.', ',')}</strong><input type="range" min="1" max="12" step="0.5" data-map="measure-width" value="${mw}" aria-label="Strich- und Pfeildicke des Lineals"></label><label class="map-note map-ruler-thick">Transparenz <strong id="mapMeasureTranspVal">${mt}%</strong><input type="range" min="0" max="90" step="5" data-map="measure-transparency" value="${mt}" aria-label="Transparenz des Lineals"></label><p class="map-note">Linksklick ziehen misst live für alle · Rechtsklick beim Ziehen setzt eine Achse (Wegpunkt) · Shift beim Loslassen hält das Lineal.</p>`, editAttr);
-  }
-  if (tool === 'shape') {
-    const kindBtns = c.editing
-      ? (c.shapeKind === 'polygon'
-        ? ''
-        : `<div class="map-widths"><button type="button" class="btn ${c.shapeKind === 'rect' ? 'on' : ''}" data-map="shape-kind" data-kind="rect">Quadrat</button><button type="button" class="btn ${c.shapeKind === 'circle' ? 'on' : ''}" data-map="shape-kind" data-kind="circle">Kreis</button></div>`)
-      : drawModesHtml;
-    const shapeHint = !c.editing
-      ? (c.shapeKind === 'polygon'
-        ? '<p class="map-note">Linksklick setzt Punkte · Shift = Raster · Shift+Alt (oder Raster aus) = frei gerade · Startpunkt schließt · Enter/Esc beendet.</p>'
-        : '<p class="map-note">Ziehen passt Breite &amp; Höhe dynamisch an · Shift = perfektes Quadrat / perfekter Kreis.</p>')
+    const shapeOpen = pillPop === 'measure-shape';
+    const snapOpen = pillPop === 'measure-snap';
+    const shapeMenu = shapeOpen
+      ? `<div class="map-dd-menu" role="menu">${MAP_MEASURE_SHAPES.map((s) => `<button type="button" class="map-dd-opt ${s.id === mMode ? 'on' : ''}" data-map="measure-mode" data-mode="${s.id}">${icon(s.icon, 'w-4 h-4')}<span>${s.label}</span></button>`).join('')}</div>`
       : '';
-    return optShell(`<p class="map-note">${c.editing ? (c.shapeKind === 'polygon' ? '✏️ Polygon bearbeiten' : '✏️ Form bearbeiten') : 'Formen &amp; Malen'}</p>
-      ${kindBtns}${shapeHint}
-      <p class="map-note">Rand</p>${colors}
-      <label class="map-check"><input type="checkbox" data-map="stroke-clear" ${c.strokeClear ? 'checked' : ''}>Rand transparent</label>
-      <p class="map-note">Füllung</p>${fillColors}
-      <label class="map-check"><input type="checkbox" data-map="fill-clear" ${c.fill ? '' : 'checked'}>Füllung transparent</label>
-      ${opHtml}
-      <p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>`, editAttr);
+    const snapMenu = snapOpen
+      ? `<div class="map-dd-menu" role="menu">${MAP_MEASURE_SNAPS.map((s) => `<button type="button" class="map-dd-opt ${s.id === mSnap ? 'on' : ''}" data-map="measure-snap" data-snap="${s.id}">${icon(s.icon, 'w-4 h-4')}<span>${s.label}</span></button>`).join('')}</div>`
+      : '';
+    const angleSec = mMode === 'angle'
+      ? `<div class="map-rpop-sec">
+          <span class="map-rpop-lbl">Kegelwinkel</span>
+          <div class="map-seg4">${[30, 45, 60, 90].map((n) => `<button type="button" class="map-seg-btn ${Number(c.measureAngle) === n ? 'on' : ''}" data-map="measure-angle" data-angle="${n}">${n}°</button>`).join('')}</div>
+          <label class="map-note">Eigener Winkel <input id="mapAngle" class="inp" inputmode="decimal" value="${Number(c.measureAngle) || 45}" maxlength="3" style="width:68px;margin-left:4px"> °</label>
+        </div>`
+      : '';
+    const swatchStrip = colorRow(c);
+    return `<div class="map-rpop map-measure-pop" id="mapOpt"${editAttr} role="dialog" aria-label="Messen">
+      <div class="map-rpop-head">
+        <strong>Messen</strong>
+        <button type="button" class="map-rpop-close" data-map="opt-toggle" aria-label="Popover einklappen" title="Einklappen">${icon('chevronsLeft', 'w-4 h-4')}</button>
+      </div>
+      <div class="map-rpop-body">
+        <div class="map-rpop-grid2">
+          <div class="map-rpop-sec">
+            <span class="map-rpop-lbl">Form</span>
+            <div class="map-dd-wrap">
+              <button type="button" class="map-dd-btn ${shapeOpen ? 'open' : ''}" data-map="pill-pop" data-pop="measure-shape" aria-expanded="${shapeOpen ? 'true' : 'false'}">${icon(curShape.icon, 'w-4 h-4')}<span>${curShape.label}</span>${icon(shapeOpen ? 'chevronUp' : 'chevronDown', 'w-3.5 h-3.5')}</button>
+              ${shapeMenu}
+            </div>
+          </div>
+          <div class="map-rpop-sec">
+            <span class="map-rpop-lbl">Raster-Einrasten</span>
+            <div class="map-dd-wrap">
+              <button type="button" class="map-dd-btn ${snapOpen ? 'open' : ''}" data-map="pill-pop" data-pop="measure-snap" aria-expanded="${snapOpen ? 'true' : 'false'}">${icon(curSnap.icon, 'w-4 h-4')}<span>${curSnap.label}</span>${icon(snapOpen ? 'chevronUp' : 'chevronDown', 'w-3.5 h-3.5')}</button>
+              ${snapMenu}
+            </div>
+          </div>
+        </div>
+        ${angleSec}
+        <div class="map-rpop-div"></div>
+        <div class="map-rpop-sec">
+          <span class="map-rpop-lbl">Ausblenden</span>
+          <div class="map-seg2" role="group" aria-label="Ausblenden">
+            <button type="button" class="map-seg-btn ${mFade === 'instant' ? 'on' : ''}" data-map="measure-fade" data-val="instant">Sofort</button>
+            <button type="button" class="map-seg-btn ${mFade === 'linger' ? 'on' : ''}" data-map="measure-fade" data-val="linger">Bleibt</button>
+          </div>
+        </div>
+        <label class="map-switch-row">
+          <span>Token-Bewegung immer messen</span>
+          <span class="map-switch"><input type="checkbox" data-map="measure-token-move" ${mTokMove ? 'checked' : ''}><span class="map-switch-track"></span></span>
+        </label>
+        <div class="map-rpop-div"></div>
+        <label class="map-switch-row">
+          <span>Für andere anzeigen</span>
+          <span class="map-switch"><input type="checkbox" data-map="measure-broadcast" ${mBroadcast ? 'checked' : ''}><span class="map-switch-track"></span></span>
+        </label>
+        <details class="map-rpop-fold">
+          <summary>Darstellung (Farbe &amp; Dicke)</summary>
+          ${swatchStrip}
+          <label class="map-note map-ruler-thick">Strich- &amp; Pfeildicke <strong id="mapMeasureWVal">${String(mw).replace('.', ',')}</strong><input type="range" min="1" max="12" step="0.5" data-map="measure-width" value="${mw}" aria-label="Strich- und Pfeildicke des Lineals"></label>
+          <label class="map-note map-ruler-thick">Transparenz <strong id="mapMeasureTranspVal">${mt}%</strong><input type="range" min="0" max="90" step="5" data-map="measure-transparency" value="${mt}" aria-label="Transparenz des Lineals"></label>
+        </details>
+        ${mMode === 'line' ? `<p class="map-ruler-hint">Rechtsklick beim Ziehen: Checkpoint setzen · Shift / „Bleibt“: Lineal liegen lassen · Backspace: Punkt entfernen</p>` : ''}
+      </div>
+      <div class="map-rpop-foot">
+        <span>Euklidisch</span>
+        <span>1 Feld = ${esc(mpc)} m</span>
+      </div>
+    </div>`;
   }
-  if (tool === 'text') {
-    return optShell(`<p class="map-note">${c.editing ? '✏️ Text bearbeiten' : 'Text'}</p>${colors}
-      ${opHtml}
-      <label class="map-note">Größe <input id="mapFont" class="inp" inputmode="numeric" value="${c.font}"></label>
-      <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="bold" ${c.bold ? 'checked' : ''}>Fett</label>
-      <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="italic" ${c.italic ? 'checked' : ''}>Kursiv</label>
-      <label class="map-check"><input type="checkbox" data-map="font-flag" data-flag="underline" ${c.underline ? 'checked' : ''}>Unterstrichen</label>`, editAttr);
-  }
+
   if (tool === 'fow') {
     if (!c.canControl) return '';
     const fMode = c.fowMode === 'static' ? 'static' : (c.fowMode === 'dynamic' ? 'dynamic' : 'off');
@@ -566,64 +1191,82 @@ export function optMarkup(c) {
     const fShape = ['rect', 'circle', 'polygon', 'wall'].includes(c.fowShape) ? c.fowShape : 'rect';
     const gmPct = Math.max(10, Math.min(100, Math.round((Number(c.fowGmAlpha) || 0.55) * 100)));
     const dimPct = Math.max(10, Math.min(95, Math.round((Number(c.fowDimOpacity) || 0.62) * 100)));
-    const modeBtns = `<div class="map-fow-mode-row" role="group" aria-label="Fog of War Modus">
-      <button type="button" class="btn ${fMode === 'off' ? 'on' : ''}" aria-pressed="${fMode === 'off' ? 'true' : 'false'}" data-map="fow-mode" data-mode="off">Aus</button>
-      <button type="button" class="btn ${fMode === 'static' ? 'on' : ''}" aria-pressed="${fMode === 'static' ? 'true' : 'false'}" data-map="fow-mode" data-mode="static">Statisch</button>
-      <button type="button" class="btn ${fMode === 'dynamic' ? 'on' : ''}" aria-pressed="${fMode === 'dynamic' ? 'true' : 'false'}" data-map="fow-mode" data-mode="dynamic">Dynamisch</button>
+    const modeBtns = `<div class="map-seg3" role="group" aria-label="Fog of War Modus">
+      <button type="button" class="map-seg-btn ${fMode === 'off' ? 'on' : ''}" aria-pressed="${fMode === 'off' ? 'true' : 'false'}" data-map="fow-mode" data-mode="off">Aus</button>
+      <button type="button" class="map-seg-btn ${fMode === 'static' ? 'on' : ''}" aria-pressed="${fMode === 'static' ? 'true' : 'false'}" data-map="fow-mode" data-mode="static">Statisch</button>
+      <button type="button" class="map-seg-btn ${fMode === 'dynamic' ? 'on' : ''}" aria-pressed="${fMode === 'dynamic' ? 'true' : 'false'}" data-map="fow-mode" data-mode="dynamic">Dynamisch</button>
     </div>`;
     if (fMode === 'off') {
-      return optShell(`<p class="map-note">☁️ Fog of War (Spielleitung)</p>${modeBtns}<p class="map-note">Wähle „Statisch“ (manuell aufdecken/verdecken) oder „Dynamisch“ (Token-Sicht, Ausgrauen &amp; Wände).</p>`, editAttr);
+      return `<div class="map-rpop map-fow-pop" id="mapOpt"${editAttr} role="dialog" aria-label="Fog of War">
+        <div class="map-rpop-head">
+          <strong>Fog of War</strong>
+          <button type="button" class="map-rpop-close" data-map="opt-toggle" aria-label="Popover einklappen">${icon('chevronsLeft', 'w-4 h-4')}</button>
+        </div>
+        <div class="map-rpop-body">
+          ${modeBtns}
+          <p class="map-rpop-mode-hint">Wähle „Statisch“ (manuell aufdecken/verdecken) oder „Dynamisch“ (Token-Sicht, Ausgrauen &amp; Wände).</p>
+        </div>
+      </div>`;
     }
-    const shapeBtns = `<div class="${fMode === 'dynamic' ? 'map-draw-modes' : 'map-fow-mode-row'}" role="group" aria-label="Fog of War Werkzeug">
-      <button type="button" class="btn ${fShape === 'rect' ? 'on' : ''}" aria-pressed="${fShape === 'rect' ? 'true' : 'false'}" data-map="fow-shape" data-kind="rect">Quadrat</button>
-      <button type="button" class="btn ${fShape === 'circle' ? 'on' : ''}" aria-pressed="${fShape === 'circle' ? 'true' : 'false'}" data-map="fow-shape" data-kind="circle">Kreis</button>
-      <button type="button" class="btn ${fShape === 'polygon' ? 'on' : ''}" aria-pressed="${fShape === 'polygon' ? 'true' : 'false'}" data-map="fow-shape" data-kind="polygon">Polygon</button>
-      ${fMode === 'dynamic' ? `<button type="button" class="btn ${fShape === 'wall' ? 'on' : ''}" aria-pressed="${fShape === 'wall' ? 'true' : 'false'}" data-map="fow-shape" data-kind="wall">🧱 Wand</button>` : ''}
-    </div>`;
     const actionBtns = fShape !== 'wall'
-      ? `<div class="map-fow-btn-row" role="group" aria-label="Aufdecken oder Verdecken">
-          <button type="button" class="btn ${fAct === 'reveal' ? 'on' : ''}" aria-pressed="${fAct === 'reveal' ? 'true' : 'false'}" data-map="fow-action" data-val="reveal">☀️ Aufdecken</button>
-          <button type="button" class="btn ${fAct === 'hide' ? 'on' : ''}" aria-pressed="${fAct === 'hide' ? 'true' : 'false'}" data-map="fow-action" data-val="hide">⬛ Verdecken</button>
+      ? `<div class="map-fow-mask-seg" role="group" aria-label="Aufdecken oder Verdecken">
+          <button type="button" class="map-seg-btn ${fAct === 'reveal' ? 'on' : ''}" aria-pressed="${fAct === 'reveal' ? 'true' : 'false'}" data-map="fow-action" data-val="reveal">${icon('eye', 'w-3.5 h-3.5')}Aufdecken</button>
+          <button type="button" class="map-seg-btn ${fAct === 'hide' ? 'on' : ''}" aria-pressed="${fAct === 'hide' ? 'true' : 'false'}" data-map="fow-action" data-val="hide">${icon('eyeOff', 'w-3.5 h-3.5')}Verdecken</button>
         </div>`
       : '';
+    const shapeBtns = `<div class="${fMode === 'dynamic' ? 'map-seg4' : 'map-seg3'}" role="group" aria-label="Maskenform">
+      <button type="button" class="map-seg-btn ${fShape === 'rect' ? 'on' : ''}" aria-pressed="${fShape === 'rect' ? 'true' : 'false'}" data-map="fow-shape" data-kind="rect">Rechteck</button>
+      <button type="button" class="map-seg-btn ${fShape === 'polygon' ? 'on' : ''}" aria-pressed="${fShape === 'polygon' ? 'true' : 'false'}" data-map="fow-shape" data-kind="polygon">Polygon</button>
+      <button type="button" class="map-seg-btn ${fShape === 'circle' ? 'on' : ''}" aria-pressed="${fShape === 'circle' ? 'true' : 'false'}" data-map="fow-shape" data-kind="circle">Kreis</button>
+      ${fMode === 'dynamic' ? `<button type="button" class="map-seg-btn ${fShape === 'wall' ? 'on' : ''}" aria-pressed="${fShape === 'wall' ? 'true' : 'false'}" data-map="fow-shape" data-kind="wall">Wand</button>` : ''}
+    </div>`;
     const hint = fShape === 'wall'
-      ? '<p class="map-note">Linksklick setzt Wandpunkte · Shift = Raster · Startpunkt schließt · Enter/Esc beendet. Du kannst auch direkt auf die Ebene „Wände“ wechseln und dort mit Polygon, Form oder Malen farbige Wände zeichnen.</p>'
+      ? 'Linksklick setzt Wandpunkte · Shift = Raster · Startpunkt schließt · Enter/Esc beendet.'
       : (fShape === 'polygon'
-        ? '<p class="map-note">Linksklick setzt Punkte · Startpunkt (oder Enter) schließt das Polygon und wendet die Fläche an · Esc bricht ab.</p>'
-        : '<p class="map-note">Ziehen wendet die Fläche an (Shift = Quadrat/Kreis).</p>');
+        ? 'Linksklick setzt Punkte · Startpunkt oder Enter schließt das Polygon · Esc bricht ab.'
+        : 'Auf der Karte ziehen, um die Maske anzuwenden (Shift = Quadrat/Kreis).');
     const wallClear = fMode === 'dynamic' && Number(c.wallCount || 0) > 0
-      ? `<button type="button" class="btn btn-reset" data-map="fow-clear-walls">${c.wallClearArm ? `Wirklich alle ${c.wallCount} Wände löschen?` : `🧱 Alle Wände löschen (${c.wallCount})`}</button>`
+      ? `<button type="button" class="btn btn-reset" data-map="fow-clear-walls">${icon('walls', 'w-3.5 h-3.5')}${c.wallClearArm ? `Wirklich alle ${c.wallCount} Wände löschen?` : `Alle Wände löschen (${c.wallCount})`}</button>`
       : '';
-    return optShell(`<p class="map-note">☁️ Fog of War (${fMode === 'dynamic' ? 'Dynamisch' : 'Statisch'})</p>
-      ${modeBtns}
-      <div class="map-fow-btn-row">
-        <button type="button" class="btn" data-map="fow-cover-all">⬛ Alles verdecken</button>
-        <button type="button" class="btn" data-map="fow-reveal-all">☀️ Alles aufdecken</button>
+    return `<div class="map-rpop map-fow-pop" id="mapOpt"${editAttr} role="dialog" aria-label="Fog of War">
+      <div class="map-rpop-head">
+        <strong>Fog of War</strong>
+        <button type="button" class="map-rpop-close" data-map="opt-toggle" aria-label="Popover einklappen">${icon('chevronsLeft', 'w-4 h-4')}</button>
       </div>
-      ${actionBtns}
-      ${shapeBtns}
-      ${hint}
-      <label class="map-note map-ruler-thick">SL-Deckkraft (Unentdecktes) <strong id="mapFowGmVal">${gmPct}%</strong><input type="range" min="10" max="100" step="5" data-map="fow-gm-alpha" value="${gmPct}" aria-label="Deckkraft des unentdeckten Fog of War für die Spielleitung"></label>
-      ${fMode === 'dynamic' ? `<label class="map-note map-ruler-thick">Ausgrauen (erkundet) <strong id="mapFowDimVal">${dimPct}%</strong><input type="range" min="10" max="95" step="5" data-map="fow-dim" value="${dimPct}" aria-label="Stärke des Ausgrauens für erkundete Bereiche"></label>` : ''}
-      ${wallClear}`, editAttr);
-  }
-  if (tool === 'paint' || tool === 'stroke') {
-    return optShell(`<p class="map-note">${c.editing ? '✏️ Pinselstrich bearbeiten' : 'Formen &amp; Malen'}</p>${drawModesHtml}${colors}${opHtml}<p class="map-note">Strichdicke</p><div class="map-widths">${widths(c)}</div>${c.editing ? '' : '<p class="map-note">Shift = gerade am Raster · Shift+Alt (oder Raster aus) = frei gerade.</p>'}`, editAttr);
+      <div class="map-rpop-body">
+        ${modeBtns}
+        <div class="map-rpop-sec">
+          <span class="map-rpop-lbl">SL-Deckkraft</span>
+          <div class="map-slider-pct">
+            <input type="range" min="10" max="100" step="5" data-map="fow-gm-alpha" value="${gmPct}" aria-label="SL-Deckkraft des unentdeckten Fog of War">
+            <span class="map-pct-box"><input id="mapFowGmVal" type="number" min="10" max="100" step="5" data-map="fow-gm-alpha-num" value="${gmPct}" aria-label="SL-Deckkraft Prozent">%</span>
+          </div>
+        </div>
+        ${fMode === 'dynamic' ? `<div class="map-rpop-sec">
+          <span class="map-rpop-lbl">Ausgrauen (erkundet)</span>
+          <div class="map-slider-pct">
+            <input type="range" min="10" max="95" step="5" data-map="fow-dim" value="${dimPct}" aria-label="Stärke des Ausgrauens für erkundete Bereiche">
+            <span class="map-pct-box"><input id="mapFowDimVal" type="number" min="10" max="95" step="5" data-map="fow-dim-num" value="${dimPct}" aria-label="Ausgrauen Prozent">%</span>
+          </div>
+        </div>` : ''}
+        <div class="map-rpop-div"></div>
+        <div class="map-rpop-sec">
+          <span class="map-rpop-lbl">Maske zeichnen</span>
+          ${actionBtns}
+          ${shapeBtns}
+          <p class="map-fow-hint">${hint}</p>
+        </div>
+        <div class="map-rpop-div"></div>
+        <div class="map-rpop-sec">
+          <span class="map-rpop-lbl">Ganze Karte</span>
+          <button type="button" class="map-fow-full-btn" data-map="fow-cover-all">${icon('eyeOff', 'w-4 h-4')}Ganze Karte verdecken</button>
+          <button type="button" class="map-fow-reveal-link" data-map="fow-reveal-all">${icon('eye', 'w-3.5 h-3.5')}Ganze Karte aufdecken</button>
+        </div>
+        ${wallClear}
+      </div>
+    </div>`;
   }
   return '';
-}
-
-function optShell(inner, extraAttr = '') {
-  return `<div class="map-opt" id="mapOpt"${extraAttr}><button type="button" class="map-opt-x" data-map="opt-toggle" aria-label="Einklappen">‹</button>${inner}</div>`;
-}
-
-function opacityRow(c) {
-  const pct = Math.max(5, Math.min(100, Math.round((Number.isFinite(Number(c.opacity)) ? Number(c.opacity) : 1) * 100)));
-  return `<label class="map-note">Deckkraft <strong id="mapOpacityVal">${pct}%</strong><input type="range" min="5" max="100" step="5" data-map="opacity" value="${pct}" aria-label="Deckkraft / Transparenz"></label>`;
-}
-
-function widths(c) {
-  return c.widths.map((w) => `<button type="button" class="btn ${c.width === w ? 'on' : ''}" data-map="width" data-width="${w}">${w}</button>`).join('');
 }
 
 function colorRow(c, opts = {}) {
@@ -632,13 +1275,15 @@ function colorRow(c, opts = {}) {
   const swatchAct = opts.swatchAct || 'color';
   const pickAct = opts.pickAct || 'color-pick';
   const hexAct = opts.hexAct || 'color-hex';
-  const fbPick = opts.fallbackPick || '#000000';
+  const fbPick = opts.fallbackPick || '#38bdf8';
   const custom = Array.isArray(c.custom) ? c.custom : [];
   const hexValid = /^#[0-9a-fA-F]{6}$/.test(val);
-  const swatches = c.colors.map((col) => `<button type="button" class="map-swatch ${valLow && col.toLowerCase() === valLow ? 'on' : ''}" style="background:${col}" data-map="${swatchAct}" data-color="${col}" aria-label="Farbe ${col}"></button>${custom.includes(col) ? `<button type="button" class="btn" data-map="color-del" data-color="${col}" aria-label="Farbe entfernen">×</button>` : ''}`).join('');
+  const swatches = (c.colors || []).slice(0, 16).map((col) => `<button type="button" class="map-swatch ${valLow && col.toLowerCase() === valLow ? 'on' : ''}" style="background:${col}" data-map="${swatchAct}" data-color="${col}" aria-label="Farbe ${col}"></button>${custom.includes(col) ? `<button type="button" class="map-cgrid-del" data-map="color-del" data-color="${col}" aria-label="Farbe entfernen">${icon('close', 'w-2.5 h-2.5')}</button>` : ''}`).join('');
   return `<div class="map-swatches">${swatches}</div>
-    <label class="map-note">Farbe <input type="color" data-map="${pickAct}" value="${hexValid ? val : fbPick}"></label>
-    <label class="map-note">Hex <input class="inp" data-map="${hexAct}" value="${hexValid ? val : ''}" maxlength="7" placeholder="${fbPick}"></label>`;
+    <div class="map-color-hex-row">
+      <input type="color" class="map-color-native" data-map="${pickAct}" value="${hexValid ? val : fbPick}" aria-label="Farbe wählen">
+      <input type="text" class="map-color-hex-inp" data-map="${hexAct}" value="${hexValid ? val : ''}" maxlength="7" placeholder="${fbPick}" aria-label="Hex-Farbcode">
+    </div>`;
 }
 
 function faceHtml(c, item, cls) {
@@ -661,14 +1306,14 @@ export function deckMarkup(c) {
     const isEditing = c.editingFolderId === f.id;
     const isArmedDel = c.delArmFolderId === f.id;
     const toggleBtn = f.hasKids
-      ? `<button type="button" class="map-fld-exp" data-map="mfld-toggle" data-id="${c.esc(f.id)}" aria-label="${f.open ? 'Zuklappen' : 'Aufklappen'}">${f.open ? '▾' : '▸'}</button>`
+      ? `<button type="button" class="map-fld-exp" data-map="mfld-toggle" data-id="${c.esc(f.id)}" aria-label="${f.open ? 'Zuklappen' : 'Aufklappen'}">${icon(f.open ? 'chevronDown' : 'chevronRight', 'w-3 h-3')}</button>`
       : `<span class="map-fld-exp empty" aria-hidden="true"></span>`;
     const main = isEditing
       ? `<input class="inp map-fld-inp" data-map="mfld-name" data-id="${c.esc(f.id)}" value="${c.esc(f.name)}" maxlength="40" aria-label="Ordnername"><button type="button" class="btn map-fld-act" data-map="mfld-save" data-id="${c.esc(f.id)}" aria-label="Speichern">${checkIcon()}</button>`
-      : `<button type="button" class="map-fld-btn" data-map="mfld-select" data-id="${c.esc(f.id)}"><span class="map-fld-ico" aria-hidden="true">📁</span><span class="map-fld-label">${c.esc(f.name)}</span><span class="map-fld-cnt">${f.totalCount}</span></button>
+      : `<button type="button" class="map-fld-btn" data-map="mfld-select" data-id="${c.esc(f.id)}"><span class="map-fld-ico" aria-hidden="true">${icon('folder', 'w-3.5 h-3.5')}</span><span class="map-fld-label">${c.esc(f.name)}</span><span class="map-fld-cnt">${f.totalCount}</span></button>
          <span class="map-fld-tools">
            <button type="button" class="map-fld-act" data-map="mfld-edit" data-id="${c.esc(f.id)}" title="Ordner umbenennen" aria-label="Ordner umbenennen">${penIcon()}</button>
-           <button type="button" class="map-fld-act del ${isArmedDel ? 'armed' : ''}" data-map="mfld-del" data-id="${c.esc(f.id)}" title="${isArmedDel ? 'Klick bestätigen: Karten bleiben erhalten!' : 'Ordner löschen (Karten wandern eine Ebene höher)'}" aria-label="Ordner löschen">${isArmedDel ? '✓' : '✕'}</button>
+           <button type="button" class="map-fld-act del ${isArmedDel ? 'armed' : ''}" data-map="mfld-del" data-id="${c.esc(f.id)}" title="${isArmedDel ? 'Klick bestätigen: Karten bleiben erhalten!' : 'Ordner löschen (Karten wandern eine Ebene höher)'}" aria-label="Ordner löschen">${icon(isArmedDel ? 'check' : 'close', 'w-3 h-3')}</button>
          </span>`;
     return `<div class="map-fld-row ${selectedFolder === f.id ? 'on' : ''}" style="--depth:${f.depth}" draggable="${isEditing ? 'false' : 'true'}" data-drag-kind="map-folder" data-id="${c.esc(f.id)}" data-label="${c.esc(f.name)}" data-folder-drop="${c.esc(f.id)}">${toggleBtn}${main}</div>`;
   }).join('');
@@ -684,11 +1329,11 @@ export function deckMarkup(c) {
     const all = c.allOn === m.id ? `<span class="map-deck-all">Alle</span>` : '';
     const active = m.id === c.activeMapId ? `<span class="map-deck-flag">Aktiv</span>` : '';
     const fldTag = selectedFolder === '__all__' && m.folderId && folderNameById.has(m.folderId)
-      ? `<small class="map-deck-card-fld">📁 ${c.esc(folderNameById.get(m.folderId))}</small>`
+      ? `<small class="map-deck-card-fld">${icon('folder', 'w-3 h-3')}${c.esc(folderNameById.get(m.folderId))}</small>`
       : '';
     return `<article class="map-deck-card ${m.id === c.mapId ? 'on' : ''} ${m.id === c.activeMapId ? 'live' : ''} ${arm ? 'arm-target' : ''}" draggable="true" data-drag-kind="map-card" data-id="${c.esc(m.id)}" data-label="${c.esc(m.name || 'Karte')}">
       <button type="button" class="map-deck-face" data-map="deck-open" data-id="${c.esc(m.id)}" aria-label="${c.esc(m.name || 'Karte')} öffnen">${face}${active}<span class="map-deck-badges">${all}${badges}${more}</span></button>
-      <button type="button" class="map-deck-gear ${c.gearId === m.id ? 'on' : ''}" data-map="deck-gear" data-id="${c.esc(m.id)}" aria-label="Einstellungen ${c.esc(m.name || 'Karte')}">⚙</button>
+      <button type="button" class="map-deck-gear ${c.gearId === m.id ? 'on' : ''}" data-map="deck-gear" data-id="${c.esc(m.id)}" aria-label="Einstellungen ${c.esc(m.name || 'Karte')}">${icon('settings', 'w-3.5 h-3.5')}</button>
       <strong>${c.esc(m.name || 'Karte')}</strong>${fldTag}
     </article>`;
   }).join('');
@@ -703,24 +1348,24 @@ export function deckMarkup(c) {
         ${arm ? `<span class="map-deck-arm-banner">${c.esc(hint)}</span>` : ''}
       </div>
       <div class="map-deck-head-acts">
-        <button type="button" class="btn map-deck-players-toggle ${playersOpen || arm ? 'on' : ''}" data-map="deck-players-toggle" aria-expanded="${playersOpen || arm ? 'true' : 'false'}" title="Spieler-Zuweisung ein- oder ausklappen">👥 Spieler${playerCnt ? ` (${playerCnt})` : ''} ${playersOpen || arm ? '▴' : '▾'}</button>
-        <button type="button" class="btn map-deck-close" data-map="deck-toggle" aria-label="Kartenverwaltung schließen">✕</button>
+        <button type="button" class="btn map-deck-players-toggle ${playersOpen || arm ? 'on' : ''}" data-map="deck-players-toggle" aria-expanded="${playersOpen || arm ? 'true' : 'false'}" title="Spieler-Zuweisung ein- oder ausklappen">${icon('users', 'w-3.5 h-3.5')}Spieler${playerCnt ? ` (${playerCnt})` : ''} ${icon(playersOpen || arm ? 'chevronUp' : 'chevronDown', 'w-3.5 h-3.5')}</button>
+        <button type="button" class="btn map-deck-close" data-map="deck-toggle" aria-label="Kartenverwaltung schließen">${icon('close', 'w-4 h-4')}</button>
       </div>
     </div>
     <div class="map-deck-split">
       <aside class="map-deck-folders" aria-label="Kartenordner">
         <div class="map-deck-folders-head">
           <span>Ordner</span>
-          <button type="button" class="btn map-fld-add" data-map="mfld-add" title="Neuen Ordner erstellen">+ Ordner</button>
+          <button type="button" class="btn map-fld-add" data-map="mfld-add" title="Neuen Ordner erstellen">${icon('folderPlus', 'w-3.5 h-3.5')}Ordner</button>
         </div>
         <div class="map-deck-tree">
           <div class="map-fld-row root ${selectedFolder === '' ? 'on' : ''}" style="--depth:0" data-folder-drop="">
             <span class="map-fld-exp empty" aria-hidden="true"></span>
-            <button type="button" class="map-fld-btn" data-map="mfld-select" data-id=""><span class="map-fld-ico" aria-hidden="true">🏠</span><span class="map-fld-label">Hauptebene</span><span class="map-fld-cnt">${c.rootCount ?? 0}</span></button>
+            <button type="button" class="map-fld-btn" data-map="mfld-select" data-id=""><span class="map-fld-ico" aria-hidden="true">${icon('home', 'w-3.5 h-3.5')}</span><span class="map-fld-label">Hauptebene</span><span class="map-fld-cnt">${c.rootCount ?? 0}</span></button>
           </div>
           ${hasFolders ? `<div class="map-fld-row all ${selectedFolder === '__all__' ? 'on' : ''}" style="--depth:0">
             <span class="map-fld-exp empty" aria-hidden="true"></span>
-            <button type="button" class="map-fld-btn" data-map="mfld-select" data-id="__all__"><span class="map-fld-ico" aria-hidden="true">🗺️</span><span class="map-fld-label">Alle Karten</span><span class="map-fld-cnt">${c.totalCount ?? 0}</span></button>
+            <button type="button" class="map-fld-btn" data-map="mfld-select" data-id="__all__"><span class="map-fld-ico" aria-hidden="true">${icon('map', 'w-3.5 h-3.5')}</span><span class="map-fld-label">Alle Karten</span><span class="map-fld-cnt">${c.totalCount ?? 0}</span></button>
           </div>` : ''}
           ${folderRows}
           ${!hasFolders ? '<p class="map-note map-fld-empty">Noch keine Ordner. Erstelle Ordner und ziehe Karten hinein.</p>' : ''}
@@ -733,12 +1378,12 @@ export function deckMarkup(c) {
             <span class="map-note map-deck-cnt">${(c.maps || []).length} ${(c.maps || []).length === 1 ? 'Karte' : 'Karten'}</span>
           </div>
           <label class="map-deck-scale" title="Thumbnail-Größe anpassen (wie im Datei-Explorer)">
-            <span class="map-deck-scale-ico sm" aria-hidden="true">▫</span>
+            <span class="map-deck-scale-ico sm" aria-hidden="true">${icon('minus', 'w-3 h-3')}</span>
             <input type="range" min="100" max="260" step="10" data-map="deck-thumb-size" value="${thumbSize}" aria-label="Thumbnail-Größe">
-            <span class="map-deck-scale-ico lg" aria-hidden="true">▣</span>
+            <span class="map-deck-scale-ico lg" aria-hidden="true">${icon('plus', 'w-3 h-3')}</span>
           </label>
         </div>
-        <div class="map-deck-grid ${compactCards ? 'compact-cards' : ''}" style="--deck-card-w:${thumbSize}px">${cards}<button type="button" class="map-deck-card add" data-map="deck-create" aria-label="Neue Karte"><span>+</span><strong>Karte</strong></button></div>
+        <div class="map-deck-grid ${compactCards ? 'compact-cards' : ''}" style="--deck-card-w:${thumbSize}px">${cards}<button type="button" class="map-deck-card add" data-map="deck-create" aria-label="Neue Karte">${icon('plus', 'w-5 h-5')}<strong>Karte</strong></button></div>
       </div>
       <aside class="map-deck-players-pane ${playersOpen || arm ? 'mob-open' : ''}" aria-label="Spieler zuweisen">
         <div class="map-deck-players-head">
@@ -754,4 +1399,130 @@ export function deckMarkup(c) {
     </div>
     </div>
     <div class="map-deck-resizer" data-map="deck-resize" role="separator" aria-orientation="horizontal" aria-label="Kartenfenster in der Höhe verstellen" title="Nach oben oder unten ziehen, um die Höhe anzupassen (Doppelklick = Standardhöhe)"><span class="map-deck-grip" aria-hidden="true"></span></div>`;
+}
+
+const STD_COLOR_DEFAULT = '#f43f5e';
+const STD_COLOR_PRESETS = ['#f43f5e', '#f59e0b', '#eab308', '#22c55e', '#14b8a6', '#38bdf8', '#6366f1', '#a855f7', '#ffffff', '#0f172a'];
+
+function normStdHex(raw, fallback = STD_COLOR_DEFAULT) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(s)) return s;
+  if (/^#[0-9a-f]{3}$/.test(s)) return '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+  return fallback;
+}
+
+export function hexToHsv(hex) {
+  const clean = normStdHex(hex);
+  const r = parseInt(clean.slice(1, 3), 16) / 255;
+  const g = parseInt(clean.slice(3, 5), 16) / 255;
+  const b = parseInt(clean.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d > 0) {
+    if (max === r) h = 60 * (((g - b) / d) % 6);
+    else if (max === g) h = 60 * ((b - r) / d + 2);
+    else h = 60 * ((r - g) / d + 4);
+  }
+  if (h < 0) h += 360;
+  const s = max === 0 ? 0 : d / max;
+  const v = max;
+  return { h: h >= 360 ? 0 : h, s, v };
+}
+
+export function hsvToHex(h, s, v) {
+  const hh = ((Number(h) || 0) % 360 + 360) % 360;
+  const ss = Math.max(0, Math.min(1, Number(s) || 0));
+  const vv = Math.max(0, Math.min(1, Number(v) || 0));
+  const c = vv * ss;
+  const x = c * (1 - Math.abs(((hh / 60) % 2) - 1));
+  const m = vv - c;
+  let r1 = 0, g1 = 0, b1 = 0;
+  if (hh < 60) { r1 = c; g1 = x; }
+  else if (hh < 120) { r1 = x; g1 = c; }
+  else if (hh < 180) { g1 = c; b1 = x; }
+  else if (hh < 240) { g1 = x; b1 = c; }
+  else if (hh < 300) { r1 = x; b1 = c; }
+  else { r1 = c; b1 = x; }
+  const to2 = (n) => Math.max(0, Math.min(255, Math.round((n + m) * 255))).toString(16).padStart(2, '0');
+  return `#${to2(r1)}${to2(g1)}${to2(b1)}`;
+}
+
+export function stdColorPickerMarkup(c) {
+  const esc = c.esc || ((v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])));
+  const hex = normStdHex(c.hex);
+  const hsv = c.hsv && Number.isFinite(c.hsv.h) ? c.hsv : hexToHsv(hex);
+  const h = ((hsv.h % 360) + 360) % 360;
+  const s = Math.max(0, Math.min(1, Number(hsv.s) || 0));
+  const v = Math.max(0, Math.min(1, Number(hsv.v) || 0));
+  const pureHueHex = hsvToHex(h, 1, 1);
+  const presets = STD_COLOR_PRESETS.map((p) => {
+    const on = p === hex;
+    return `<button type="button" class="map-cp-preset ${on ? 'on' : ''}" data-map="std-color-preset" data-color="${p}" style="background:${p}" aria-label="Farbe ${p.toUpperCase()}" title="${p.toUpperCase()}"></button>`;
+  }).join('');
+  return `<div id="mapStdColorPop" class="map-rpop map-stdcolor-pop" role="dialog" aria-label="Standardfarbe wählen">
+    <div class="map-rpop-head">
+      <strong>Standardfarbe</strong>
+      <button type="button" class="map-rpop-close" data-map="std-color-cancel" aria-label="Schließen" title="Abbrechen (Esc)">${icon('close', 'w-3.5 h-3.5')}</button>
+    </div>
+    <div class="map-rpop-body map-cp-body">
+      <div class="map-cp-main">
+        <div class="map-cp-sv" data-cp-sv="1" style="--cp-hue:${pureHueHex}" role="slider" aria-label="Sättigung und Helligkeit" tabindex="0">
+          <span class="map-cp-sv-knob" style="left:${(s * 100).toFixed(2)}%;top:${((1 - v) * 100).toFixed(2)}%"></span>
+        </div>
+        <div class="map-cp-hue" data-cp-hue="1" role="slider" aria-label="Farbton" tabindex="0">
+          <span class="map-cp-hue-knob" style="top:${((h / 360) * 100).toFixed(2)}%"></span>
+        </div>
+      </div>
+      <div class="map-cp-presets" role="group" aria-label="Schnellauswahl">${presets}</div>
+      <div class="map-cp-foot">
+        <span class="map-cp-preview" style="background:${hex}" aria-hidden="true"></span>
+        <input id="mapStdColorHex" class="inp map-cp-hex" type="text" maxlength="7" value="${hex.toUpperCase()}" data-map="std-color-hex" aria-label="Hex-Farbcode" spellcheck="false" autocomplete="off">
+        <button type="button" class="btn map-cp-clear" data-map="std-color-clear" title="Auf Standardfarbe (#F43F5E) zurücksetzen">Zurücksetzen</button>
+        <button type="button" class="btn btn-pri map-cp-ok" data-map="std-color-ok" title="Standardfarbe übernehmen (Enter)">OK</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function fmtRulerMeters(val) {
+  const rounded = Math.round((Number(val) || 0) * 10) / 10;
+  if (Math.abs(rounded - Math.round(rounded)) < 1e-6) return String(Math.round(rounded));
+  return rounded.toFixed(1).replace('.', ',');
+}
+
+export function computeRulerWaypoints(points, cellPx = 64, metersPerCell = 1) {
+  const raw = (Array.isArray(points) ? points : []).map((p) => {
+    const x = Array.isArray(p) ? Number(p[0]) : Number(p?.x);
+    const y = Array.isArray(p) ? Number(p[1]) : Number(p?.y);
+    return (Number.isFinite(x) && Number.isFinite(y)) ? { x, y } : null;
+  }).filter(Boolean).slice(0, 32);
+  const pts = raw.slice();
+  if (pts.length >= 3) {
+    const last = pts[pts.length - 1];
+    const prev = pts[pts.length - 2];
+    if (Math.hypot(last.x - prev.x, last.y - prev.y) < 2) pts.pop();
+  }
+  const safeCell = Number(cellPx) > 0 ? Number(cellPx) : 64;
+  const safeMpc = Number(metersPerCell) > 0 ? Number(metersPerCell) : 1;
+  let cumDist = 0;
+  const nodes = [];
+  for (let i = 1; i < pts.length; i++) {
+    const seg = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    cumDist += seg;
+    const cumMeters = (cumDist / safeCell) * safeMpc;
+    const isEnd = i === pts.length - 1;
+    const numStr = fmtRulerMeters(cumMeters);
+    nodes.push({
+      x: pts[i].x,
+      y: pts[i].y,
+      cumDist,
+      cumMeters,
+      label: isEnd ? `${numStr} m` : numStr,
+      isEnd
+    });
+  }
+  const totalMeters = (cumDist / safeCell) * safeMpc;
+  return { pts, totalDist: cumDist, totalMeters, nodes };
 }

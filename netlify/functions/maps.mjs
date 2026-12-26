@@ -1,4 +1,4 @@
-import { json as sharedJson, openStore, int, loadRegistry } from "../lib/shared.mjs";
+import { corsHeaders, json as sharedJson, openStore, int, loadRegistry } from "../lib/shared.mjs";
 
 const MAP_METHODS = "POST, OPTIONS";
 const REGISTRY_ID = "_lobby_meta_registry_";
@@ -11,7 +11,8 @@ const MAX_IMAGES = 40;
 const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
-const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMap", "setMapLayout", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "galleryDelete", "setGalleryLayout", "putActor", "delActor", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
+const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMap", "setMapLayout", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "galleryDelete", "setGalleryLayout", "putActor", "delActor", "putHandout", "delHandout", "setResColors", "setPlayerColor", "setTokenDefault", "setSections", "setMapThumb"]);
+const HANDOUT_SHOW_TTL_MS = 12000;
 const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "setTokenMarkers", "setTokenAura", "setTokenVision", "move", "resize", "moveBatch", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene", "fowOp", "fowReset", "putWall", "delWall", "clearWalls"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
 
@@ -75,7 +76,7 @@ const blankScene = () => ({
   map: blankBag()
 });
 const blankGm = () => ({ rev: 0, updatedAtMs: 0, ...blankBag() });
-const blankIndex = () => ({ rev: 0, activeMapId: "", maps: [], playerMaps: {}, charAccess: {}, charImages: {}, gallery: [], actors: [], resColors: {} });
+const blankIndex = () => ({ rev: 0, activeMapId: "", maps: [], playerMaps: {}, charAccess: {}, charImages: {}, gallery: [], actors: [], handouts: [], resColors: {}, playerColors: {} });
 const idxKey = (campId) => `_mapidx_${campId}`;
 const sceneKey = (campId, mapId) => `_mapscene_${campId}_${mapId}`;
 const gmKey = (campId, mapId) => `_mapgm_${campId}_${mapId}`;
@@ -103,6 +104,15 @@ function colorMap(raw) {
   for (const k of ["lp", "mlp", "ap", "map", "cres"]) if (hexOk(raw[k])) out[k] = raw[k];
   return out;
 
+}
+function publicPlayerColors(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [k, v] of Object.entries(raw)) {
+    const key = low(k).slice(0, 64);
+    if (key && hexOk(v)) out[key] = String(v).toLowerCase();
+  }
+  return out;
 }
 function imageMap(raw) {
   const out = {};
@@ -255,6 +265,9 @@ function publicText(t) {
     rot: clamp(Math.round(num(t?.rot, 0)), -360, 360),
     seq: int(t?.seq, 0)
   };
+  if (hexOk(t?.bgColor)) out.bgColor = t.bgColor;
+  const fam = String(t?.fontFamily || '').trim();
+  if (['sans', 'arial', 'serif', 'mono', 'cursive'].includes(fam) && fam !== 'sans') out.fontFamily = fam;
   if (idOk(t?.groupId)) out.groupId = t.groupId;
   return out;
 }
@@ -432,6 +445,51 @@ function actorControlledByUser(perm, actor) {
   if (perm.ctrlMode === "users") return perm.ctrlUsers.includes(actor);
   return false;
 }
+function cleanLongText(raw, maxLen = 8000) {
+  return String(raw || "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trimEnd().slice(0, maxLen);
+}
+function normHandoutPerm(h) {
+  const visMode = normVisMode(h?.visMode, h?.show ? "all" : "none");
+  const visUsers = visMode === "users" ? cleanUserList(h?.visUsers) : [];
+  return { visMode, visUsers, show: visMode !== "none" };
+}
+function handoutVisibleToUser(perm, actor) {
+  const a = low(actor);
+  if (!a) return false;
+  if (perm.visMode === "all") return true;
+  if (perm.visMode === "users") return perm.visUsers.includes(a);
+  return false;
+}
+function publicHandouts(index, auth) {
+  const gm = Boolean(auth?.canControl);
+  const actor = low(auth?.actor);
+  return (Array.isArray(index?.handouts) ? index.handouts : []).filter((h) => h && idOk(h.id)).map((h) => {
+    const p = normHandoutPerm(h);
+    if (gm) {
+      return {
+        id: h.id,
+        title: cleanName(h.title, "Handout"),
+        imgId: idOk(h.imgId) ? h.imgId : "",
+        bio: cleanLongText(h.bio || "", 8000),
+        gmNotes: cleanLongText(h.gmNotes || "", 8000),
+        visMode: p.visMode,
+        visUsers: p.visUsers,
+        show: p.show,
+        updatedAtMs: int(h.updatedAtMs, 0)
+      };
+    }
+    if (!handoutVisibleToUser(p, actor)) return null;
+    return {
+      id: h.id,
+      title: cleanName(h.title, "Handout"),
+      imgId: idOk(h.imgId) ? h.imgId : "",
+      bio: cleanLongText(h.bio || "", 8000),
+      visMode: p.visMode,
+      show: true,
+      updatedAtMs: int(h.updatedAtMs, 0)
+    };
+  }).filter(Boolean);
+}
 function publicActors(index, auth) {
   const gm = Boolean(auth?.canControl);
   const actor = low(auth?.actor);
@@ -442,6 +500,8 @@ function publicActors(index, auth) {
         id: a.id,
         name: cleanName(a.name, "Figur"),
         imgId: idOk(a.imgId) ? a.imgId : "",
+        bio: cleanLongText(a.bio || "", 4000),
+        gmNotes: cleanLongText(a.gmNotes || "", 4000),
         show: p.show,
         visMode: p.visMode,
         visUsers: p.visUsers,
@@ -455,6 +515,7 @@ function publicActors(index, auth) {
       id: a.id,
       name: cleanName(a.name, "Figur"),
       imgId: idOk(a.imgId) ? a.imgId : "",
+      bio: cleanLongText(a.bio || "", 4000),
       show: true,
       visMode: p.visMode,
       canControl: actorControlledByUser(p, actor),
@@ -464,12 +525,100 @@ function publicActors(index, auth) {
 }
 function publicSections(index) {
   const raw = Array.isArray(index?.sections) ? index.sections : [];
-  return raw.slice(0, 40).map((s) => ({
-    id: idOk(s?.id) ? s.id : "",
-    name: cleanName(s?.name, "Abschnitt"),
-    open: s?.open !== false,
-    members: Array.isArray(s?.members) ? s.members.map((m) => String(m || "")).filter(Boolean).slice(0, 80) : []
-  })).filter((s) => s.id);
+  const seen = new Set();
+  const out = [];
+  for (const s of raw.slice(0, 80)) {
+    const id = idOk(s?.id) ? String(s.id) : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const members = [];
+    const seenMem = new Set();
+    for (const m of (Array.isArray(s?.members) ? s.members : [])) {
+      const key = String(m || "").trim();
+      if (!/^(?:char|actor|handout):[A-Za-z0-9_-]{1,80}$/.test(key) || seenMem.has(key)) continue;
+      seenMem.add(key);
+      members.push(key);
+      if (members.length >= 120) break;
+    }
+    out.push({
+      id,
+      name: cleanName(s?.name, "Ordner"),
+      parentId: idOk(s?.parentId) ? String(s.parentId) : "",
+      open: s?.open !== false,
+      members
+    });
+  }
+  const byId = new Map(out.map((s) => [s.id, s]));
+  out.forEach((s) => {
+    if (!s.parentId || !byId.has(s.parentId) || s.parentId === s.id) { s.parentId = ""; return; }
+    const trail = new Set([s.id]);
+    let cur = s.parentId;
+    while (cur && byId.has(cur)) {
+      if (trail.has(cur)) { s.parentId = ""; break; }
+      trail.add(cur);
+      cur = byId.get(cur).parentId;
+    }
+  });
+  return out;
+}
+export function isCharVisibleForPlayer(cid, campId, rawAccess, reg, actor) {
+  const actorLow = low(actor);
+  if (!cid) return false;
+  const isEnemy = Boolean(reg?.enemyMeta?.[cid]);
+  const rec = normCharAccessRec(rawAccess?.[cid]);
+  if (isEnemy) {
+    const eCamps = Array.isArray(reg?.enemyMeta?.[cid]?.campaignIds) ? reg.enemyMeta[cid].campaignIds : [];
+    if (!eCamps.includes(campId)) return false;
+    if (!rec) return false;
+    if (rec.visMode === "all") return true;
+    if (rec.visMode === "users") return Boolean(actorLow && (rec.visUsers || []).includes(actorLow));
+    if (rec.visMode === "none") return false;
+    return Boolean(rec.show);
+  }
+  if (String(reg?.charCampaigns?.[cid] || "default") !== campId) return false;
+  if (reg?.charLobby?.[cid] === false && low(reg?.claims?.[cid]) !== actorLow) return false;
+  if (!rec) return true;
+  if (rec.visMode === "all") return true;
+  if (rec.visMode === "users") return Boolean(actorLow && (rec.visUsers || []).includes(actorLow));
+  if (rec.visMode === "none") return false;
+  return Boolean(rec.show);
+}
+export function filterSectionsForPlayer(sections, visibleKeySet, hasLooseVisible = false) {
+  const norm = publicSections({ sections });
+  const visible = visibleKeySet instanceof Set ? visibleKeySet : new Set(Array.isArray(visibleKeySet) ? visibleKeySet : []);
+  const byId = new Map(norm.map((s) => [s.id, s]));
+  const directById = new Map();
+  const childrenById = new Map();
+  norm.forEach((s) => {
+    directById.set(s.id, (s.members || []).filter((k) => visible.has(k)));
+    if (!childrenById.has(s.id)) childrenById.set(s.id, []);
+    if (s.parentId && byId.has(s.parentId)) {
+      if (!childrenById.has(s.parentId)) childrenById.set(s.parentId, []);
+      childrenById.get(s.parentId).push(s.id);
+    }
+  });
+  const keepMemo = new Map();
+  const keep = (id, visiting = new Set()) => {
+    if (keepMemo.has(id)) return keepMemo.get(id);
+    if (visiting.has(id)) return false;
+    visiting.add(id);
+    const hasDirect = (directById.get(id) || []).length > 0;
+    const isStdLoose = Boolean(hasLooseVisible && id === "sec_std");
+    const hasChild = (childrenById.get(id) || []).some((childId) => keep(childId, visiting));
+    const res = hasDirect || isStdLoose || hasChild;
+    keepMemo.set(id, res);
+    return res;
+  };
+  const keptSet = new Set(norm.filter((s) => keep(s.id)).map((s) => s.id));
+  return norm
+    .filter((s) => keptSet.has(s.id))
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      parentId: s.parentId && keptSet.has(s.parentId) ? s.parentId : "",
+      open: s.open,
+      members: directById.get(s.id) || []
+    }));
 }
 function publicDefaults(index) {
   const raw = index?.tokenDefaults && typeof index.tokenDefaults === "object" ? index.tokenDefaults : {};
@@ -584,28 +733,38 @@ function publicIndex(index, auth, visibleMapId) {
         at: int(g?.at, 0)
       })).filter((g) => idOk(g.id)) : [],
       actors: publicActors(index, auth),
+      handouts: publicHandouts(index, auth),
       sections: publicSections(index),
       tokenDefaults: publicDefaults(index),
       resColors: colorMap(index?.resColors),
+      playerColors: publicPlayerColors(index?.playerColors),
       charImages: imageMap(index?.charImages),
       players: auth.allowed || []
     };
   }
   const actor = low(auth.actor);
+  const campId = String(auth?.camp?.id || "");
+  const reg = auth?.reg || {};
   const one = maps.find((m) => m && m.id === visibleMapId);
   const shown = [];
   const charPerms = {};
   for (const [cid, val] of Object.entries(rawAccess)) {
     const rec = normCharAccessRec(val);
     if (!rec) continue;
+    const isEnemy = Boolean(reg?.enemyMeta?.[cid]);
+    const inCamp = isEnemy
+      ? Boolean(Array.isArray(reg?.enemyMeta?.[cid]?.campaignIds) && reg.enemyMeta[cid].campaignIds.includes(campId))
+      : String(reg?.charCampaigns?.[cid] || "default") === campId;
     const vis = rec.visMode === "all"
       ? true
       : (rec.visMode === "users" ? (rec.visUsers || []).includes(actor) : (rec.visMode === "none" ? false : Boolean(rec.show)));
     const ctrl = rec.ctrlMode === "all"
       ? true
       : (rec.ctrlMode === "users" ? (rec.ctrlUsers || []).includes(actor) : (rec.ctrlMode === "none" ? false : null));
-    if (vis) shown.push({ id: cid, link: Boolean(rec.link) });
-    // Für Spieler nur auswerten, ob sichtbar/kontrollierbar (ohne fremde Spielernamen offenzulegen)
+    if (vis && inCamp) shown.push({ id: cid, link: Boolean(rec.link) });
+    // Versteckte NSCs und fremde Kampagnen-Charaktere niemals im Index leaken
+    if (isEnemy && !vis && !ctrl) continue;
+    if (!isEnemy && !inCamp && !vis && !ctrl) continue;
     charPerms[cid] = {
       ...(rec.visMode ? { visible: vis } : {}),
       ...(ctrl !== null ? { control: ctrl } : {}),
@@ -617,6 +776,33 @@ function publicIndex(index, auth, visibleMapId) {
     if (!a || !idOk(a.id)) return;
     if (actorControlledByUser(normActorPerm(a), actor)) actorControl[a.id] = true;
   });
+  const visActors = publicActors(index, auth);
+  const visHandouts = publicHandouts(index, auth);
+  const allSections = publicSections(index);
+  const visibleKeySet = new Set();
+  visActors.forEach((a) => visibleKeySet.add("actor:" + a.id));
+  visHandouts.forEach((h) => visibleKeySet.add("handout:" + h.id));
+  const candidateChars = new Set([
+    ...Object.keys(rawAccess),
+    ...Object.keys(reg?.charCampaigns || {}),
+    ...Object.keys(reg?.enemyMeta || {}),
+    ...allSections.flatMap((s) => s.members || []).filter((k) => k.startsWith("char:")).map((k) => k.slice(5))
+  ]);
+  for (const cid of candidateChars) {
+    if (isCharVisibleForPlayer(cid, campId, rawAccess, reg, actor)) {
+      visibleKeySet.add("char:" + cid);
+    }
+  }
+  const placedSet = new Set(allSections.flatMap((s) => s.members || []));
+  const hasLooseVisible = [...visibleKeySet].some((k) => !placedSet.has(k));
+  const filteredSections = filterSectionsForPlayer(allSections, visibleKeySet, hasLooseVisible);
+  const rawCharImages = imageMap(index?.charImages);
+  const safeCharImages = {};
+  for (const [cid, imgId] of Object.entries(rawCharImages)) {
+    if (visibleKeySet.has("char:" + cid) || charPerms[cid]?.control === true || (actor && low(reg?.claims?.[cid]) === actor)) {
+      safeCharImages[cid] = imgId;
+    }
+  }
   return {
     rev: int(index?.rev, 0),
     activeMapId: visibleMapId || "",
@@ -624,11 +810,13 @@ function publicIndex(index, auth, visibleMapId) {
     access: shown,
     charPerms,
     actorControl,
-    actors: publicActors(index, auth),
-    sections: publicSections(index),
+    actors: visActors,
+    handouts: visHandouts,
+    sections: filteredSections,
     tokenDefaults: publicDefaults(index),
     resColors: colorMap(index?.resColors),
-    charImages: imageMap(index?.charImages)
+    playerColors: publicPlayerColors(index?.playerColors),
+    charImages: safeCharImages
   };
 }
 
@@ -679,16 +867,33 @@ async function handleLoad(chars, maps, body, auth) {
   const campId = String(body.campId || "");
   const denied = deny(auth, campId);
   if (denied) return denied;
-  const index = await readIndex(maps, campId);
-  const presDoc = await loadJson(maps, presKey(campId));
+  const [index, presDoc] = await Promise.all([
+    readIndex(maps, campId),
+    loadJson(maps, presKey(campId))
+  ]);
   const presence = prunePresence(presDoc, Date.now()).list;
   let mapId = String(body.mapId || "");
   if (!auth.canControl) mapId = playerVisibleMap(index, auth);
   else if (!mapId) mapId = String(index.activeMapId || "");
   const known = (index.maps || []).some((m) => m && m.id === mapId);
   if (!mapId || !known) return json({ ...payloadFor(auth, index, null, null, ""), presence });
-  const scene = (await loadJson(maps, sceneKey(campId, mapId))) || blankScene();
-  const gm = auth.canControl ? ((await loadJson(maps, gmKey(campId, mapId))) || blankGm()) : null;
+  const [sceneRaw, gmRaw] = await Promise.all([
+    loadJson(maps, sceneKey(campId, mapId)),
+    auth.canControl ? loadJson(maps, gmKey(campId, mapId)) : Promise.resolve(null)
+  ]);
+  const scene = sceneRaw || blankScene();
+  const gm = auth.canControl ? (gmRaw || blankGm()) : null;
+  if (
+    body.knownMapId &&
+    String(body.knownMapId) === mapId &&
+    body.knownRev !== undefined &&
+    int(body.knownRev, -1) === int(scene.rev, 0) &&
+    body.knownIndexRev !== undefined &&
+    int(body.knownIndexRev, -1) === int(index.rev, 0) &&
+    (!auth.canControl || (body.knownGmRev !== undefined && int(body.knownGmRev, -1) === int(gm?.rev, 0)))
+  ) {
+    return json({ ok: true, unchanged: true, role: roleOf(auth), mapId, presence });
+  }
   let fowExplored = null;
   if (scene?.settings?.fowMode === "dynamic") {
     const curResetSeq = int(scene?.fow?.resetSeq, 0);
@@ -725,6 +930,68 @@ async function handleLoad(chars, maps, body, auth) {
   return json({ ...payloadFor(auth, index, scene, gm, mapId), presence, ...(fowExplored ? { fowExplored } : {}) });
 }
 
+function collectAllowedIndexImageIds(index, auth, campId, visMapId) {
+  const ids = new Set();
+  if (auth.canControl) {
+    (index.maps || []).forEach((m) => { if (idOk(m?.thumbId)) ids.add(m.thumbId); });
+    (index.gallery || []).forEach((g) => { if (idOk(g?.id)) ids.add(g.id); });
+    (index.actors || []).forEach((a) => { if (idOk(a?.imgId)) ids.add(a.imgId); });
+    (index.handouts || []).forEach((h) => { if (idOk(h?.imgId)) ids.add(h.imgId); });
+    Object.values(imageMap(index?.charImages)).forEach((id) => ids.add(id));
+  } else {
+    const actorLow = low(auth.actor);
+    const visMap = (index.maps || []).find((m) => m && m.id === visMapId);
+    if (idOk(visMap?.thumbId)) ids.add(visMap.thumbId);
+    (index.actors || []).forEach((a) => {
+      if (idOk(a?.imgId) && actorVisibleToUser(normActorPerm(a), actorLow)) ids.add(a.imgId);
+    });
+    (index.handouts || []).forEach((h) => {
+      if (idOk(h?.imgId) && handoutVisibleToUser(normHandoutPerm(h), actorLow)) ids.add(h.imgId);
+    });
+    const rawAccess = index?.charAccess && typeof index.charAccess === "object" ? index.charAccess : {};
+    const reg = auth?.reg || {};
+    for (const [cid, cidImg] of Object.entries(imageMap(index?.charImages))) {
+      const rec = normCharAccessRec(rawAccess[cid]);
+      const ctrl = rec && (rec.ctrlMode === "all" || (rec.ctrlMode === "users" && (rec.ctrlUsers || []).includes(actorLow)));
+      const isOwn = actorLow && low(reg?.claims?.[cid]) === actorLow;
+      if (isCharVisibleForPlayer(cid, campId, rawAccess, reg, actorLow) || ctrl || isOwn) ids.add(cidImg);
+    }
+  }
+  return ids;
+}
+
+async function scanMapsForMissingImageIds(maps, campId, index, auth, visMapId, preferredMapId, allowedIds, neededIds) {
+  const missing = neededIds.filter((id) => !allowedIds.has(id));
+  if (!missing.length) return;
+  const mapsToScan = auth.canControl
+    ? (index.maps || []).map((m) => m?.id).filter(Boolean)
+    : [visMapId].filter(Boolean);
+  const scanOne = async (mapId) => {
+    const [scene, gm] = await Promise.all([
+      loadJson(maps, sceneKey(campId, mapId)),
+      auth.canControl ? loadJson(maps, gmKey(campId, mapId)) : Promise.resolve(null)
+    ]);
+    refsOf(scene, gm).forEach((id) => allowedIds.add(id));
+  };
+  const pref = String(preferredMapId || "").trim();
+  const rest = [];
+  let scanFirst = "";
+  for (const mapId of mapsToScan) {
+    if (pref && mapId === pref) scanFirst = mapId;
+    else rest.push(mapId);
+  }
+  if (scanFirst) {
+    await scanOne(scanFirst);
+    if (neededIds.every((id) => allowedIds.has(id))) return;
+  }
+  const BATCH = 6;
+  for (let i = 0; i < rest.length; i += BATCH) {
+    const chunk = rest.slice(i, i + BATCH);
+    await Promise.all(chunk.map(scanOne));
+    if (neededIds.every((id) => allowedIds.has(id))) return;
+  }
+}
+
 async function handleImage(maps, body, auth) {
   const campId = String(body.campId || "");
   const denied = deny(auth, campId);
@@ -732,23 +999,60 @@ async function handleImage(maps, body, auth) {
   const imgId = String(body.imgId || "");
   if (!idOk(imgId)) return json({ error: "Bild nicht gefunden." }, 404);
   const index = await readIndex(maps, campId);
-  const ids = new Set();
-  (index.maps || []).forEach((m) => { if (idOk(m?.thumbId)) ids.add(m.thumbId); });
-  if (auth.canControl) (index.gallery || []).forEach((g) => { if (idOk(g?.id)) ids.add(g.id); });
-  (index.actors || []).forEach((a) => { if (idOk(a?.imgId) && (auth.canControl || a.show)) ids.add(a.imgId); });
-  Object.values(imageMap(index?.charImages)).forEach((id) => ids.add(id));
-  const mapsToScan = auth.canControl
-    ? (index.maps || []).map((m) => m.id)
-    : [playerVisibleMap(index, auth)].filter(Boolean);
-  for (const mapId of mapsToScan) {
-    const scene = await loadJson(maps, sceneKey(campId, mapId));
-    const gm = auth.canControl ? await loadJson(maps, gmKey(campId, mapId)) : null;
-    refsOf(scene, gm).forEach((id) => ids.add(id));
+  const visMapId = auth.canControl ? "" : playerVisibleMap(index, auth);
+  const ids = collectAllowedIndexImageIds(index, auth, campId, visMapId);
+  if (!ids.has(imgId)) {
+    await scanMapsForMissingImageIds(maps, campId, index, auth, visMapId, body.mapId, ids, [imgId]);
   }
   if (!ids.has(imgId)) return json({ error: "Bild nicht gefunden." }, 404);
   const rec = await loadJson(maps, imgKey(imgId));
   if (!rec || typeof rec.dataUrl !== "string") return json({ error: "Bild nicht gefunden." }, 404);
   return json({ ok: true, imgId, dataUrl: rec.dataUrl, name: cleanName(rec.name, "Bild") });
+}
+
+const IMAGE_BATCH_MAX = 16;
+const IMAGE_BATCH_BYTES = 3500000;
+async function handleImages(maps, body, auth) {
+  const campId = String(body.campId || "");
+  const denied = deny(auth, campId);
+  if (denied) return denied;
+  const rawList = Array.isArray(body.imgIds) ? body.imgIds : [];
+  const requested = [...new Set(rawList.map((v) => String(v || "").trim()).filter((v) => idOk(v)))].slice(0, IMAGE_BATCH_MAX);
+  if (!requested.length) return json({ ok: true, images: {}, missing: [], remaining: [] });
+  const index = await readIndex(maps, campId);
+  const visMapId = auth.canControl ? "" : playerVisibleMap(index, auth);
+  const ids = collectAllowedIndexImageIds(index, auth, campId, visMapId);
+  if (requested.some((id) => !ids.has(id))) {
+    await scanMapsForMissingImageIds(maps, campId, index, auth, visMapId, body.mapId, ids, requested);
+  }
+  const allowed = [];
+  const missing = [];
+  for (const id of requested) {
+    if (ids.has(id)) allowed.push(id);
+    else missing.push(id);
+  }
+  const loaded = await Promise.all(
+    allowed.map(async (id) => ({ id, rec: await loadJson(maps, imgKey(id)) }))
+  );
+  const images = {};
+  const remaining = [];
+  let totalBytes = 0;
+  let emittedCount = 0;
+  for (const { id, rec } of loaded) {
+    if (!rec || typeof rec.dataUrl !== "string") {
+      missing.push(id);
+      continue;
+    }
+    const len = rec.dataUrl.length;
+    if (emittedCount > 0 && totalBytes + len > IMAGE_BATCH_BYTES) {
+      remaining.push(id);
+      continue;
+    }
+    images[id] = { dataUrl: rec.dataUrl, name: cleanName(rec.name, "Bild") };
+    totalBytes += len;
+    emittedCount += 1;
+  }
+  return json({ ok: true, images, missing, remaining });
 }
 
 async function handleUpload(maps, body, auth) {
@@ -845,7 +1149,7 @@ async function handleMutate(maps, body, auth) {
   if (!INDEX_KINDS.has(kind) && !SCENE_KINDS.has(kind)) return json({ error: "Unbekannte Aktion." }, 400);
   const GM_ONLY_SCENE = new Set(["settings", "setBg", "clearBg", "importScene", "fowOp", "fowReset", "putWall", "delWall", "clearWalls", "setTokenVision"]);
   const SCENE_WIDE_NO_LAYER = new Set(["settings", "setBg", "clearBg", "importScene", "fowOp", "fowReset", "putWall", "delWall", "clearWalls"]);
-  if (!auth.canControl && kind !== "setCharImage" && (INDEX_KINDS.has(kind) || GM_ONLY_SCENE.has(kind))) {
+  if (!auth.canControl && kind !== "setCharImage" && kind !== "setPlayerColor" && (INDEX_KINDS.has(kind) || GM_ONLY_SCENE.has(kind))) {
     return json({ error: "Nur Spielleitung." }, 403);
   }
   const layer = String(op.layer || "");
@@ -955,7 +1259,7 @@ function conflict(auth, index, scene, gm, mapId) {
 }
 
 async function mutateIndex(maps, campId, auth, index, op, kind, baseRev, reqMapId = "") {
-  if (baseRev !== null && int(index.rev, 0) !== baseRev) return conflict(auth, index, null, null, "");
+  if (kind !== "setPlayerColor" && baseRev !== null && int(index.rev, 0) !== baseRev) return conflict(auth, index, null, null, "");
   if (!Array.isArray(index.maps)) index.maps = [];
   if (!index.playerMaps || typeof index.playerMaps !== "object") index.playerMaps = {};
   if (!index.charAccess || typeof index.charAccess !== "object") index.charAccess = {};
@@ -1136,10 +1440,15 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev, reqMapI
     const ctrlUsers = ctrlMode === "users"
       ? (op.ctrlUsers !== undefined ? cleanUserList(op.ctrlUsers) : prevP.ctrlUsers)
       : [];
+    const imgId = op.imgId !== undefined
+      ? (idOk(op.imgId) ? op.imgId : "")
+      : (hit?.imgId || "");
     const rec = {
       id,
       name: cleanName(op.name, hit?.name || "Figur"),
-      imgId: idOk(op.imgId) ? op.imgId : (hit?.imgId || ""),
+      imgId,
+      bio: op.bio !== undefined ? cleanLongText(op.bio, 4000) : cleanLongText(hit?.bio || "", 4000),
+      gmNotes: op.gmNotes !== undefined ? cleanLongText(op.gmNotes, 4000) : cleanLongText(hit?.gmNotes || "", 4000),
       show: visMode !== "none",
       visMode,
       visUsers,
@@ -1153,9 +1462,66 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev, reqMapI
       index.actors.push(rec);
     }
   } else if (kind === "delActor") {
-    index.actors = (index.actors || []).filter((a) => a && a.id !== String(op.id || ""));
+    const delId = String(op.id || "");
+    index.actors = (index.actors || []).filter((a) => a && a.id !== delId);
+    if (delId && Array.isArray(index.sections)) {
+      const key = "actor:" + delId;
+      index.sections.forEach((s) => {
+        if (s && Array.isArray(s.members)) s.members = s.members.filter((m) => m !== key);
+      });
+    }
+  } else if (kind === "putHandout") {
+    if (!Array.isArray(index.handouts)) index.handouts = [];
+    const id = idOk(op.id) ? op.id : ("ho_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+    const hit = index.handouts.find((h) => h && h.id === id);
+    const prevP = hit ? normHandoutPerm(hit) : { visMode: "none", visUsers: [] };
+    const visMode = op.visMode !== undefined
+      ? normVisMode(op.visMode, "none")
+      : (op.show !== undefined ? (op.show ? "all" : "none") : prevP.visMode);
+    const visUsers = visMode === "users"
+      ? (op.visUsers !== undefined ? cleanUserList(op.visUsers) : prevP.visUsers)
+      : [];
+    const imgId = op.imgId !== undefined
+      ? (idOk(op.imgId) ? op.imgId : "")
+      : (hit?.imgId || "");
+    const rec = {
+      id,
+      title: cleanName(op.title, hit?.title || "Handout"),
+      imgId,
+      bio: op.bio !== undefined ? cleanLongText(op.bio, 8000) : cleanLongText(hit?.bio || "", 8000),
+      gmNotes: op.gmNotes !== undefined ? cleanLongText(op.gmNotes, 8000) : cleanLongText(hit?.gmNotes || "", 8000),
+      visMode,
+      visUsers,
+      show: visMode !== "none",
+      updatedAtMs: Date.now()
+    };
+    if (hit) Object.assign(hit, rec);
+    else {
+      if (index.handouts.length >= 100) return json({ error: "Zu viele Handouts." }, 400);
+      index.handouts.push(rec);
+    }
+  } else if (kind === "delHandout") {
+    const delId = String(op.id || "");
+    index.handouts = (index.handouts || []).filter((h) => h && h.id !== delId);
+    if (delId && Array.isArray(index.sections)) {
+      const key = "handout:" + delId;
+      index.sections.forEach((s) => {
+        if (s && Array.isArray(s.members)) s.members = s.members.filter((m) => m !== key);
+      });
+    }
   } else if (kind === "setResColors") {
     index.resColors = { ...colorMap(index.resColors), ...colorMap(op) };
+  } else if (kind === "setPlayerColor") {
+    const actorKey = auth.actor || (auth.isAdmin ? "__admin__" : "");
+    if (!actorKey) return json({ error: "Nicht angemeldet." }, 403);
+    index.playerColors = publicPlayerColors(index.playerColors);
+    if (op.reset) {
+      delete index.playerColors[actorKey];
+    } else if (hexOk(op.color)) {
+      index.playerColors[actorKey] = String(op.color).toLowerCase();
+    } else {
+      return json({ error: "Ungültige Farbe." }, 400);
+    }
   } else if (kind === "setTokenDefault") {
     if (!index.tokenDefaults || typeof index.tokenDefaults !== "object") index.tokenDefaults = {};
     const id = String(op.id || "");
@@ -1627,14 +1993,14 @@ function cleanLiveStrokePts(raw) {
   }
   return out;
 }
-function cleanLiveMoveItems(raw) {
+function cleanLiveMoveItems(raw, canControl = false) {
   const arr = Array.isArray(raw) ? raw.slice(0, 200) : [];
   const out = [];
   for (const it of arr) {
     if (!it || typeof it !== "object") continue;
     const id = String(it.id || "").trim();
     const layer = String(it.layer || "play");
-    if (!idOk(id) || (layer !== "play" && layer !== "map")) continue;
+    if (!idOk(id) || (layer !== "play" && (!canControl || layer !== "map"))) continue;
     const x = num(it.x, NaN);
     const y = num(it.y, NaN);
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
@@ -1680,7 +2046,9 @@ function pruneLiveDoc(doc, now) {
   }
   const srcSig = Array.isArray(doc?.signals) ? doc.signals : [];
   const signals = srcSig.filter((s) => s && s.id && s.from && now - int(s.at, 0) <= RTC_SIG_TTL_MS).slice(-48);
-  return { rulers, pings, strokes, moves, signals };
+  const srcShows = Array.isArray(doc?.shows) ? doc.shows : [];
+  const shows = srcShows.filter((s) => s && s.id && idOk(s.targetId) && now - int(s.at, 0) <= HANDOUT_SHOW_TTL_MS).slice(-8);
+  return { rulers, pings, strokes, moves, signals, shows };
 }
 async function handleEphemeral(maps, body, auth) {
   const campId = String(body.campId || "").trim();
@@ -1702,7 +2070,7 @@ async function handleEphemeral(maps, body, auth) {
     } else {
       const pts = cleanLivePts(body.points, 32);
       if (pts.length >= 2) {
-        const mode = ["line", "angle", "radius"].includes(body.mode) ? body.mode : "line";
+        const mode = ["line", "square", "radius", "angle", "beam"].includes(body.mode) ? body.mode : "line";
         state.rulers[ownerKey] = {
           key: ownerKey,
           user: cleanName(body.user || body.actorUser || auth.actor, "").slice(0, 40),
@@ -1741,7 +2109,7 @@ async function handleEphemeral(maps, body, auth) {
       if (state.strokes[ownerKey]) { delete state.strokes[ownerKey]; dirty = true; }
     } else {
       const layer = String(body.layer || "play");
-      if (layer === "play" || layer === "map") {
+      if (layer === "play" || (auth.canControl && layer === "map")) {
         const pts = cleanLiveStrokePts(body.points);
         if (pts.length >= 2) {
           state.strokes[ownerKey] = {
@@ -1763,7 +2131,7 @@ async function handleEphemeral(maps, body, auth) {
       if (state.moves[ownerKey]) { delete state.moves[ownerKey]; dirty = true; }
     } else {
       const rawItems = Array.isArray(body.items) ? body.items : (body.id ? [body] : []);
-      const items = cleanLiveMoveItems(rawItems);
+      const items = cleanLiveMoveItems(rawItems, Boolean(auth.canControl));
       if (items.length) {
         state.moves[ownerKey] = {
           key: ownerKey,
@@ -1773,6 +2141,22 @@ async function handleEphemeral(maps, body, auth) {
         };
         dirty = true;
       }
+    }
+  } else if (op === "showHandout") {
+    if (!auth.canControl) return json({ error: "Nur Spielleitung darf Handouts zeigen." }, 403);
+    const kind = body.kind === "actor" ? "actor" : "handout";
+    const targetId = String(body.targetId || "").trim();
+    const sid = String(body.id || ("sh_" + now.toString(36) + Math.random().toString(36).slice(2, 6))).replace(/[^\w-]/g, "").slice(0, 48);
+    if (idOk(targetId) && sid && !state.shows.some((s) => s.id === sid)) {
+      state.shows.push({
+        id: sid,
+        kind,
+        targetId,
+        by: cleanName(body.user || auth.actor, "SL").slice(0, 40),
+        at: now
+      });
+      if (state.shows.length > 8) state.shows = state.shows.slice(-8);
+      dirty = true;
     }
   } else if (op === "rtc" && tabId) {
     const kind = String(body.kind || "");
@@ -1807,6 +2191,9 @@ async function handleEphemeral(maps, body, auth) {
     const sigIds = new Set(state.signals.map((s) => s && s.id).filter(Boolean));
     for (const s of latest.signals) if (s && s.id && !sigIds.has(s.id)) state.signals.push(s);
     state.signals = state.signals.slice(-48);
+    const showIds = new Set(state.shows.map((s) => s && s.id).filter(Boolean));
+    for (const s of latest.shows) if (s && s.id && !showIds.has(s.id)) state.shows.push(s);
+    state.shows = state.shows.slice(-8);
     await maps.setJSON(key, state);
   }
   const signals = tabId
@@ -1818,7 +2205,8 @@ async function handleEphemeral(maps, body, auth) {
     pings: state.pings,
     strokes: Object.values(state.strokes),
     moves: Object.values(state.moves),
-    signals
+    signals,
+    shows: state.shows
   });
 }
 
@@ -2508,7 +2896,7 @@ async function handleFowExplored(maps, body, auth) {
 }
 
 export default async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(MAP_METHODS) });
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
   try {
     const body = await req.json();
@@ -2516,11 +2904,12 @@ export default async (req) => {
     const chars = openStore("scherbensturm-chars");
     const maps = openStore("scherbensturm-maps");
     const reg = await loadReg(chars);
-     const auth = authFor(reg, body, campId);
-     auth.reg = reg;
+    const auth = authFor(reg, body, campId);
+    auth.reg = reg;
     const action = String(body?.action || "");
     if (action === "load") return await handleLoad(chars, maps, body, auth);
     if (action === "image") return await handleImage(maps, body, auth);
+    if (action === "images") return await handleImages(maps, body, auth);
     if (action === "upload") return await handleUpload(maps, body, auth);
     if (action === "mutate") return await handleMutate(maps, body, auth);
     if (action === "chat") return await handleChat(maps, chars, body, auth);
