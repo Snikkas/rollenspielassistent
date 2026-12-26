@@ -207,12 +207,12 @@ function buildSessionResponseData(session, authConfig, hasAnyUsers) {
   return base;
 }
 
-function makeSessionCookie(req, userDoc) {
+function makeSessionCookie(req, userDoc, { mfaPassed = false } = {}) {
   const token = signSessionToken({
     user: userDoc.username,
     userKey: userDoc.userKey,
     sv: Number(userDoc.sessionVersion || 1),
-    mfaPassed: true,
+    mfaPassed: Boolean(mfaPassed),
     purpose: "session-hmac"
   });
   return buildSessionCookie(req, token);
@@ -350,7 +350,7 @@ async function handleLogin(req, body, authStore, charsStore) {
       userKey: userDoc.userKey,
       sv: Number(userDoc.sessionVersion || 1),
       mfaPassed: false,
-      purpose: "mfa-pending",
+      purpose: "mfa-hmac",
       ttlSec: 300,
       nowMs
     });
