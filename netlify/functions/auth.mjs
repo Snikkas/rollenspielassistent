@@ -16,11 +16,19 @@ import {
   encryptJson,
   decryptJson,
   signSessionToken,
+  verifySessionToken,
   buildSessionCookie,
   buildClearSessionCookie,
   buildMfaCookie,
   buildClearMfaCookie,
+  readMfaCookie,
   withCookies,
+  generateTotpSecret,
+  verifyTotp,
+  buildOtpAuthUri,
+  generateBackupCodes,
+  hashBackupCode,
+  verifyBackupCode,
   generateTempPassword,
   generateInviteCode,
   hashInviteCode,
@@ -37,6 +45,7 @@ import {
   getSuperAdminKey,
   isSuperAdmin,
   normalizeCoAdmins,
+  normalizeUsersWith2fa,
   isEffectiveAdmin,
   loadAuthConfig,
   saveAuthConfig,
@@ -49,6 +58,7 @@ import {
 const REGISTRY_ID = "_lobby_meta_registry_";
 const CHARS_STORE_NAME = "scherbensturm-chars";
 const AUTH_METHODS = "GET, POST, OPTIONS";
+const TOTP_PENDING_TTL_MS = 15 * 60 * 1000;
 const RESERVED_USERNAMES = new Set(["__admin__", "admin", "gast", "guest", "system", "root"]);
 
 const jsonResp = (data, status = 200, req = null) => json(data, status, AUTH_METHODS, req);
@@ -184,6 +194,19 @@ function decryptInviteCodeSafe(authConfig) {
   }
 }
 
+async function syncUser2faIndex(authStore, userKey, enabled, preloadedConfig = null) {
+  const key = normalizeUserKey(userKey);
+  const authConfig = preloadedConfig || (await loadAuthConfig(authStore));
+  if (!key) return authConfig;
+  const current = normalizeUsersWith2fa(authConfig?.usersWith2fa);
+  const nextSet = new Set(current);
+  const had = nextSet.has(key);
+  if (enabled && !had) nextSet.add(key);
+  else if (!enabled && had) nextSet.delete(key);
+  else return authConfig;
+  return await saveAuthConfig(authStore, { ...authConfig, usersWith2fa: [...nextSet] });
+}
+
 function buildSessionResponseData(session, authConfig, hasAnyUsers) {
   const base = {
     ok: true,
@@ -194,6 +217,8 @@ function buildSessionResponseData(session, authConfig, hasAnyUsers) {
     isSuperAdmin: Boolean(session?.authenticated && session.isSuperAdmin),
     isAdmin: Boolean(session?.authenticated && session.isAdmin),
     has2fa: Boolean(session?.authenticated && session.has2fa),
+    backupCodesRemaining: session?.authenticated ? Number(session.backupCodesRemaining || 0) : 0,
+    totpEnabledAtMs: session?.authenticated ? Number(session.totpEnabledAtMs || 0) : 0,
     mustChangePassword: Boolean(session?.authenticated && session.mustChangePassword),
     superAdminKey: getSuperAdminKey(),
     inviteRequired: authConfig?.inviteRequired !== false,
@@ -201,6 +226,7 @@ function buildSessionResponseData(session, authConfig, hasAnyUsers) {
   };
   if (session?.authenticated && session.isAdmin) {
     base.coAdmins = normalizeCoAdmins(authConfig?.coAdmins);
+    base.usersWith2fa = normalizeUsersWith2fa(authConfig?.usersWith2fa);
     base.hasInviteCode = Boolean(authConfig?.inviteCodeHash);
     base.inviteCode = decryptInviteCodeSafe(authConfig);
   }
@@ -510,7 +536,7 @@ async function handleChangePassword(req, body, authStore) {
     user: nextDoc.username,
     mustChangePassword: false
   }, 200, req);
-  return withCookies(res, [makeSessionCookie(req, nextDoc)]);
+  return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: Boolean(session.mfaPassed) })]);
 }
 
 async function handleAdminResetPassword(req, body, authStore, charsStore) {
@@ -701,7 +727,14 @@ async function handleEmergencyRecovery(req, body, authStore, charsStore) {
 
   await saveAuthUser(authStore, nextDoc);
   await ensureRegistryUserEntry(charsStore, displayName, { stripLegacyPassHash: true });
-  const nextCfg = await saveAuthConfig(authStore, { ...authConfig, legacyAdminMigrated: true });
+  const nextUsersWith2fa = reset2fa
+    ? normalizeUsersWith2fa(authConfig.usersWith2fa).filter((k) => k !== superKey)
+    : normalizeUsersWith2fa(authConfig.usersWith2fa);
+  const nextCfg = await saveAuthConfig(authStore, {
+    ...authConfig,
+    legacyAdminMigrated: true,
+    usersWith2fa: nextUsersWith2fa
+  });
 
   const session = {
     authenticated: true,
@@ -711,6 +744,8 @@ async function handleEmergencyRecovery(req, body, authStore, charsStore) {
     isAdmin: true,
     mfaPassed: true,
     has2fa: Boolean(nextDoc.totp?.enabled),
+    backupCodesRemaining: Array.isArray(nextDoc.backupCodes) ? nextDoc.backupCodes.filter(Boolean).length : 0,
+    totpEnabledAtMs: Number(nextDoc.totp?.enabledAtMs || 0),
     mustChangePassword: false,
     sessionVersion: Number(nextDoc.sessionVersion || 1)
   };
@@ -719,7 +754,7 @@ async function handleEmergencyRecovery(req, body, authStore, charsStore) {
     warning: "WICHTIG: Entferne jetzt sofort ADMIN_RECOVERY_CODE in Netlify und löse ein kurzes Redeploy aus!"
   };
   const res = jsonResp(data, 200, req);
-  return withCookies(res, [makeSessionCookie(req, nextDoc), buildClearMfaCookie(req)]);
+  return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: true }), buildClearMfaCookie(req)]);
 }
 
 async function handleRenameUser(req, body, authStore) {
@@ -773,15 +808,22 @@ async function handleRenameUser(req, body, authStore) {
   await saveAuthUser(authStore, nextDoc);
   if (nameCheck.userKey !== oldKey) {
     await authStore.delete(authUserBlobKey(oldKey));
-    if (authConfig.coAdmins.includes(oldKey)) {
-      const nextCo = authConfig.coAdmins.map((k) => (k === oldKey ? nameCheck.userKey : k));
-      await saveAuthConfig(authStore, { ...authConfig, coAdmins: nextCo });
+    const hasCo = authConfig.coAdmins.includes(oldKey);
+    const has2faIdx = normalizeUsersWith2fa(authConfig.usersWith2fa).includes(oldKey);
+    if (hasCo || has2faIdx) {
+      const nextCo = hasCo
+        ? authConfig.coAdmins.map((k) => (k === oldKey ? nameCheck.userKey : k))
+        : authConfig.coAdmins;
+      const next2fa = has2faIdx
+        ? normalizeUsersWith2fa(authConfig.usersWith2fa).map((k) => (k === oldKey ? nameCheck.userKey : k))
+        : authConfig.usersWith2fa;
+      await saveAuthConfig(authStore, { ...authConfig, coAdmins: nextCo, usersWith2fa: next2fa });
     }
   }
 
   const res = jsonResp({ ok: true, oldName: oldDoc.username, newName: nextDoc.username }, 200, req);
   if (isSelf) {
-    return withCookies(res, [makeSessionCookie(req, nextDoc)]);
+    return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: Boolean(session.mfaPassed) })]);
   }
   return res;
 }
@@ -806,19 +848,497 @@ async function handleAdminDeleteUser(req, body, authStore) {
 
   await deleteAuthUser(authStore, targetKey);
   let nextCo = authConfig.coAdmins;
-  if (authConfig.coAdmins.includes(targetKey)) {
+  const cur2fa = normalizeUsersWith2fa(authConfig.usersWith2fa);
+  const hadCo = authConfig.coAdmins.includes(targetKey);
+  const had2fa = cur2fa.includes(targetKey);
+  let next2fa = cur2fa;
+  if (hadCo || had2fa) {
     const saved = await saveAuthConfig(authStore, {
       ...authConfig,
-      coAdmins: authConfig.coAdmins.filter((k) => k !== targetKey)
+      coAdmins: hadCo ? authConfig.coAdmins.filter((k) => k !== targetKey) : authConfig.coAdmins,
+      usersWith2fa: had2fa ? cur2fa.filter((k) => k !== targetKey) : cur2fa
     });
     nextCo = saved.coAdmins;
+    next2fa = saved.usersWith2fa;
   }
 
-  const res = jsonResp({ ok: true, deleted: targetKey, coAdmins: nextCo }, 200, req);
+  const res = jsonResp({ ok: true, deleted: targetKey, coAdmins: nextCo, usersWith2fa: next2fa }, 200, req);
   if (session.userKey === targetKey) {
     return withCookies(res, [buildClearSessionCookie(req), buildClearMfaCookie(req)]);
   }
   return res;
+}
+
+async function handleTotpSetupStart(req, authStore) {
+  const session = await resolveSession(req, authStore);
+  if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+
+  const userDoc = await loadAuthUser(authStore, session.userKey);
+  if (!userDoc) return jsonResp({ ok: false, error: "Account nicht gefunden." }, 404, req);
+  if (userDoc.mustChangePassword) {
+    return jsonResp({ ok: false, error: "Bitte ändere zuerst dein Einmal-Passwort." }, 403, req);
+  }
+  if (userDoc.totp?.enabled === true) {
+    return jsonResp({ ok: false, error: "2FA ist für diesen Account bereits aktiviert." }, 409, req);
+  }
+
+  const secret = generateTotpSecret(20);
+  const nowMs = Date.now();
+  const pendingSecretEnc = encryptJson({ secret, createdAtMs: nowMs }, "totp-pending-enc");
+
+  await saveAuthUser(authStore, {
+    ...userDoc,
+    totp: {
+      enabled: false,
+      secretEnc: "",
+      pendingSecretEnc,
+      pendingCreatedAtMs: nowMs,
+      lastTotpStep: -1,
+      enabledAtMs: 0
+    },
+    updatedAtMs: nowMs
+  });
+
+  const otpauthUri = buildOtpAuthUri(userDoc.username, secret, "Scherbensturm");
+  return jsonResp({
+    ok: true,
+    secret,
+    otpauthUri,
+    issuer: "Scherbensturm",
+    account: userDoc.username,
+    expiresInSec: Math.floor(TOTP_PENDING_TTL_MS / 1000)
+  }, 200, req);
+}
+
+async function handleTotpSetupConfirm(req, body, authStore) {
+  const session = await resolveSession(req, authStore);
+  if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+
+  const ipHash = hashClientIp(req);
+  const ipCheck = await checkIpRateLimit(authStore, "totp_setup", ipHash, { max: 10, windowMs: 15 * 60 * 1000 });
+  if (!ipCheck.allowed) {
+    return jsonResp({
+      ok: false,
+      error: `Zu viele Versuche. Bitte warte ${ipCheck.retryAfterSec} Sekunden.`,
+      retryAfterSec: ipCheck.retryAfterSec
+    }, 429, req);
+  }
+
+  const userDoc = await loadAuthUser(authStore, session.userKey);
+  if (!userDoc) return jsonResp({ ok: false, error: "Account nicht gefunden." }, 404, req);
+  if (userDoc.totp?.enabled === true) {
+    return jsonResp({ ok: false, error: "2FA ist für diesen Account bereits aktiviert." }, 409, req);
+  }
+  if (!userDoc.totp?.pendingSecretEnc) {
+    return jsonResp({ ok: false, error: "Keine laufende 2FA-Einrichtung gefunden. Bitte starte sie erneut." }, 400, req);
+  }
+
+  const nowMs = Date.now();
+  const createdAtMs = Number(userDoc.totp.pendingCreatedAtMs || 0);
+  if (!createdAtMs || nowMs - createdAtMs > TOTP_PENDING_TTL_MS) {
+    return jsonResp({ ok: false, error: "Die 2FA-Einrichtung ist abgelaufen. Bitte starte sie erneut." }, 400, req);
+  }
+
+  let pending;
+  try {
+    pending = decryptJson(userDoc.totp.pendingSecretEnc, "totp-pending-enc");
+  } catch {
+    return jsonResp({ ok: false, error: "Die 2FA-Einrichtung ist ungültig. Bitte starte sie erneut." }, 400, req);
+  }
+  if (!pending?.secret) {
+    return jsonResp({ ok: false, error: "Die 2FA-Einrichtung ist unvollständig. Bitte starte sie erneut." }, 400, req);
+  }
+
+  const cleanCode = String(body?.code || "").replace(/[\s-]+/g, "");
+  const v = verifyTotp(pending.secret, cleanCode, { nowMs, window: 1, lastUsedStep: -1 });
+  if (!v.ok) {
+    await recordIpRateLimitFailure(authStore, "totp_setup", ipHash, { windowMs: 15 * 60 * 1000, nowMs });
+    return jsonResp({
+      ok: false,
+      error: "Der 6-stellige Code ist ungültig. Prüfe die Uhrzeit deines Geräts und versuche es erneut."
+    }, 400, req);
+  }
+
+  const backupCodes = generateBackupCodes(8);
+  const backupHashes = backupCodes.map((c) => hashBackupCode(c));
+  const secretEnc = encryptJson({ secret: pending.secret }, "totp-enc");
+  const nextSessionVersion = (Number(userDoc.sessionVersion) || 1) + 1;
+
+  const nextDoc = await saveAuthUser(authStore, {
+    ...userDoc,
+    totp: {
+      enabled: true,
+      secretEnc,
+      pendingSecretEnc: "",
+      pendingCreatedAtMs: 0,
+      lastTotpStep: v.step,
+      enabledAtMs: nowMs
+    },
+    backupCodes: backupHashes,
+    sessionVersion: nextSessionVersion,
+    updatedAtMs: nowMs
+  });
+
+  const nextCfg = await syncUser2faIndex(authStore, nextDoc.userKey, true);
+  const payload = {
+    ok: true,
+    has2fa: true,
+    backupCodes,
+    backupCodesRemaining: backupHashes.length,
+    totpEnabledAtMs: nowMs,
+    ...(session.isAdmin ? { usersWith2fa: nextCfg.usersWith2fa } : {})
+  };
+  const res = jsonResp(payload, 200, req);
+  return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: true }), buildClearMfaCookie(req)]);
+}
+
+async function handleVerify2fa(req, body, authStore) {
+  const ipHash = hashClientIp(req);
+  const nowMs = Date.now();
+  const ipCheck = await checkIpRateLimit(authStore, "mfa", ipHash, { max: 10, windowMs: 15 * 60 * 1000, nowMs });
+  if (!ipCheck.allowed) {
+    return jsonResp({
+      ok: false,
+      error: `Zu viele 2FA-Versuche. Bitte warte ${ipCheck.retryAfterSec} Sekunden.`,
+      retryAfterSec: ipCheck.retryAfterSec
+    }, 429, req);
+  }
+
+  const mfaToken = readMfaCookie(req);
+  if (!mfaToken) {
+    return jsonResp({
+      ok: false,
+      mfaExpired: true,
+      error: "Keine offene 2FA-Anmeldung vorhanden oder abgelaufen. Bitte melde dich erneut an."
+    }, 401, req);
+  }
+
+  const payload = verifySessionToken(mfaToken, { purpose: "mfa-hmac", nowMs });
+  if (!payload) {
+    const res = jsonResp({
+      ok: false,
+      mfaExpired: true,
+      error: "Die 2FA-Anmeldung ist abgelaufen. Bitte melde dich erneut an."
+    }, 401, req);
+    return withCookies(res, [buildClearMfaCookie(req)]);
+  }
+
+  const [userDoc, authConfig] = await Promise.all([
+    loadAuthUser(authStore, payload.userKey),
+    loadAuthConfig(authStore)
+  ]);
+
+  if (!userDoc || Number(userDoc.sessionVersion || 1) !== Number(payload.sv || 0)) {
+    const res = jsonResp({
+      ok: false,
+      mfaExpired: true,
+      error: "Die 2FA-Anmeldung ist nicht mehr gültig. Bitte melde dich erneut an."
+    }, 401, req);
+    return withCookies(res, [buildClearMfaCookie(req)]);
+  }
+
+  if (Number(userDoc.lockedUntil || 0) > nowMs) {
+    const retryAfterSec = Math.max(1, Math.ceil((Number(userDoc.lockedUntil) - nowMs) / 1000));
+    const res = jsonResp({
+      ok: false,
+      mfaExpired: true,
+      error: `Account vorübergehend gesperrt. Bitte warte ${retryAfterSec} Sekunden.`,
+      retryAfterSec
+    }, 429, req);
+    return withCookies(res, [buildClearMfaCookie(req)]);
+  }
+
+  if (userDoc.totp?.enabled !== true || !userDoc.totp?.secretEnc) {
+    const res = jsonResp({
+      ok: false,
+      mfaExpired: true,
+      error: "2FA ist für diesen Account nicht mehr aktiv. Bitte melde dich erneut an."
+    }, 400, req);
+    return withCookies(res, [buildClearMfaCookie(req)]);
+  }
+
+  const rawCode = String(body?.code || "").trim();
+  if (!rawCode) {
+    return jsonResp({
+      ok: false,
+      error: "Bitte gib den 6-stelligen Authenticator-Code oder einen Backup-Code ein."
+    }, 400, req);
+  }
+
+  const digitsOnly = rawCode.replace(/[\s-]+/g, "");
+  let totpRes = { ok: false };
+  if (/^\d{6}$/.test(digitsOnly)) {
+    try {
+      const dec = decryptJson(userDoc.totp.secretEnc, "totp-enc");
+      if (dec?.secret) {
+        totpRes = verifyTotp(dec.secret, digitsOnly, {
+          nowMs,
+          window: 1,
+          lastUsedStep: Number(userDoc.totp.lastTotpStep ?? -1)
+        });
+      }
+    } catch {
+      totpRes = { ok: false };
+    }
+  }
+
+  let backupIdx = -1;
+  if (!totpRes.ok) {
+    backupIdx = verifyBackupCode(rawCode, userDoc.backupCodes);
+  }
+
+  if (!totpRes.ok && backupIdx < 0) {
+    const failedLogins = (Number(userDoc.failedLogins) || 0) + 1;
+    const lockMs = computeAccountLockMs(failedLogins);
+    await Promise.all([
+      saveAuthUser(authStore, {
+        ...userDoc,
+        failedLogins,
+        lockedUntil: lockMs > 0 ? nowMs + lockMs : 0,
+        updatedAtMs: nowMs
+      }),
+      recordIpRateLimitFailure(authStore, "mfa", ipHash, { windowMs: 15 * 60 * 1000, nowMs })
+    ]);
+    if (lockMs > 0) {
+      const retryAfterSec = Math.ceil(lockMs / 1000);
+      const res = jsonResp({
+        ok: false,
+        mfaExpired: true,
+        error: `Zu viele Fehlversuche. Account für ${retryAfterSec} Sekunden gesperrt.`,
+        retryAfterSec
+      }, 429, req);
+      return withCookies(res, [buildClearMfaCookie(req)]);
+    }
+    return jsonResp({
+      ok: false,
+      error: "Ungültiger 2FA- oder Backup-Code. Ein Code kann nur einmal verwendet werden."
+    }, 401, req);
+  }
+
+  let nextTotp = userDoc.totp;
+  let nextBackups = Array.isArray(userDoc.backupCodes) ? userDoc.backupCodes.filter(Boolean) : [];
+  let usedBackupCode = false;
+  if (totpRes.ok) {
+    nextTotp = { ...userDoc.totp, lastTotpStep: totpRes.step };
+  } else {
+    nextBackups = [...userDoc.backupCodes];
+    nextBackups.splice(backupIdx, 1);
+    nextBackups = nextBackups.filter(Boolean);
+    usedBackupCode = true;
+  }
+
+  const nextDoc = await saveAuthUser(authStore, {
+    ...userDoc,
+    totp: nextTotp,
+    backupCodes: nextBackups,
+    failedLogins: 0,
+    lockedUntil: 0,
+    updatedAtMs: nowMs
+  });
+
+  const session = {
+    authenticated: true,
+    user: nextDoc.username,
+    userKey: nextDoc.userKey,
+    isSuperAdmin: isSuperAdmin(nextDoc.userKey),
+    isAdmin: isEffectiveAdmin(nextDoc.userKey, authConfig),
+    mfaPassed: true,
+    has2fa: true,
+    backupCodesRemaining: nextBackups.length,
+    totpEnabledAtMs: Number(nextTotp.enabledAtMs || 0),
+    mustChangePassword: Boolean(nextDoc.mustChangePassword),
+    sessionVersion: Number(nextDoc.sessionVersion || 1)
+  };
+  const res = jsonResp({ ...buildSessionResponseData(session, authConfig, true), usedBackupCode }, 200, req);
+  return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: true }), buildClearMfaCookie(req)]);
+}
+
+async function handleTotpDisable(req, body, authStore) {
+  const session = await resolveSession(req, authStore);
+  if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+
+  const ipHash = hashClientIp(req);
+  const nowMs = Date.now();
+  const ipCheck = await checkIpRateLimit(authStore, "mfa_manage", ipHash, { max: 10, windowMs: 15 * 60 * 1000, nowMs });
+  if (!ipCheck.allowed) {
+    return jsonResp({
+      ok: false,
+      error: `Zu viele Versuche. Bitte warte ${ipCheck.retryAfterSec} Sekunden.`,
+      retryAfterSec: ipCheck.retryAfterSec
+    }, 429, req);
+  }
+
+  const userDoc = await loadAuthUser(authStore, session.userKey);
+  if (!userDoc) return jsonResp({ ok: false, error: "Account nicht gefunden." }, 404, req);
+  if (userDoc.totp?.enabled !== true) {
+    return jsonResp({ ok: false, error: "2FA ist für diesen Account nicht aktiviert." }, 400, req);
+  }
+
+  const password = String(body?.password ?? "");
+  const rawCode = String(body?.code || "").trim();
+  if (!password || !rawCode) {
+    return jsonResp({ ok: false, error: "Bitte Passwort und einen gültigen 2FA- oder Backup-Code eingeben." }, 400, req);
+  }
+
+  const pwOk = await verifyPassword(password, userDoc.passwordHash);
+  if (!pwOk) {
+    await recordIpRateLimitFailure(authStore, "mfa_manage", ipHash, { windowMs: 15 * 60 * 1000, nowMs });
+    return jsonResp({ ok: false, error: "Das Passwort ist falsch." }, 401, req);
+  }
+
+  const digitsOnly = rawCode.replace(/[\s-]+/g, "");
+  let totpRes = { ok: false };
+  if (/^\d{6}$/.test(digitsOnly) && userDoc.totp.secretEnc) {
+    try {
+      const dec = decryptJson(userDoc.totp.secretEnc, "totp-enc");
+      if (dec?.secret) {
+        totpRes = verifyTotp(dec.secret, digitsOnly, {
+          nowMs,
+          window: 1,
+          lastUsedStep: Number(userDoc.totp.lastTotpStep ?? -1)
+        });
+      }
+    } catch {
+      totpRes = { ok: false };
+    }
+  }
+  const backupIdx = totpRes.ok ? -1 : verifyBackupCode(rawCode, userDoc.backupCodes);
+  if (!totpRes.ok && backupIdx < 0) {
+    await recordIpRateLimitFailure(authStore, "mfa_manage", ipHash, { windowMs: 15 * 60 * 1000, nowMs });
+    return jsonResp({ ok: false, error: "Ungültiger 2FA- oder Backup-Code." }, 401, req);
+  }
+
+  const nextDoc = await saveAuthUser(authStore, {
+    ...userDoc,
+    totp: null,
+    backupCodes: [],
+    sessionVersion: (Number(userDoc.sessionVersion) || 1) + 1,
+    updatedAtMs: nowMs
+  });
+  const nextCfg = await syncUser2faIndex(authStore, nextDoc.userKey, false);
+
+  const res = jsonResp({
+    ok: true,
+    has2fa: false,
+    backupCodesRemaining: 0,
+    totpEnabledAtMs: 0,
+    ...(session.isAdmin ? { usersWith2fa: nextCfg.usersWith2fa } : {})
+  }, 200, req);
+  return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: false }), buildClearMfaCookie(req)]);
+}
+
+async function handleRegenerateBackupCodes(req, body, authStore) {
+  const session = await resolveSession(req, authStore);
+  if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+
+  const ipHash = hashClientIp(req);
+  const nowMs = Date.now();
+  const ipCheck = await checkIpRateLimit(authStore, "mfa_manage", ipHash, { max: 10, windowMs: 15 * 60 * 1000, nowMs });
+  if (!ipCheck.allowed) {
+    return jsonResp({
+      ok: false,
+      error: `Zu viele Versuche. Bitte warte ${ipCheck.retryAfterSec} Sekunden.`,
+      retryAfterSec: ipCheck.retryAfterSec
+    }, 429, req);
+  }
+
+  const userDoc = await loadAuthUser(authStore, session.userKey);
+  if (!userDoc) return jsonResp({ ok: false, error: "Account nicht gefunden." }, 404, req);
+  if (userDoc.totp?.enabled !== true || !userDoc.totp?.secretEnc) {
+    return jsonResp({ ok: false, error: "2FA ist für diesen Account nicht aktiviert." }, 400, req);
+  }
+
+  const password = String(body?.password ?? "");
+  const digitsOnly = String(body?.code || "").replace(/[\s-]+/g, "");
+  if (!password || !digitsOnly) {
+    return jsonResp({ ok: false, error: "Bitte Passwort und den 6-stelligen Authenticator-Code eingeben." }, 400, req);
+  }
+
+  const pwOk = await verifyPassword(password, userDoc.passwordHash);
+  if (!pwOk) {
+    await recordIpRateLimitFailure(authStore, "mfa_manage", ipHash, { windowMs: 15 * 60 * 1000, nowMs });
+    return jsonResp({ ok: false, error: "Das Passwort ist falsch." }, 401, req);
+  }
+
+  let totpRes = { ok: false };
+  if (/^\d{6}$/.test(digitsOnly)) {
+    try {
+      const dec = decryptJson(userDoc.totp.secretEnc, "totp-enc");
+      if (dec?.secret) {
+        totpRes = verifyTotp(dec.secret, digitsOnly, {
+          nowMs,
+          window: 1,
+          lastUsedStep: Number(userDoc.totp.lastTotpStep ?? -1)
+        });
+      }
+    } catch {
+      totpRes = { ok: false };
+    }
+  }
+  if (!totpRes.ok) {
+    await recordIpRateLimitFailure(authStore, "mfa_manage", ipHash, { windowMs: 15 * 60 * 1000, nowMs });
+    return jsonResp({ ok: false, error: "Ungültiger 6-stelliger Authenticator-Code." }, 401, req);
+  }
+
+  const backupCodes = generateBackupCodes(8);
+  const backupHashes = backupCodes.map((c) => hashBackupCode(c));
+  await saveAuthUser(authStore, {
+    ...userDoc,
+    totp: { ...userDoc.totp, lastTotpStep: totpRes.step },
+    backupCodes: backupHashes,
+    updatedAtMs: nowMs
+  });
+
+  return jsonResp({
+    ok: true,
+    backupCodes,
+    backupCodesRemaining: backupHashes.length
+  }, 200, req);
+}
+
+async function handleAdminReset2fa(req, body, authStore) {
+  const session = await resolveSession(req, authStore);
+  if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+  if (!session.isAdmin) return jsonResp({ ok: false, error: "Nur Admins dürfen 2FA zurücksetzen." }, 403, req);
+
+  const targetRaw = String(body?.targetUser || "").trim();
+  const targetKey = normalizeUserKey(targetRaw);
+  if (!targetKey) return jsonResp({ ok: false, error: "Kein Ziel-Account angegeben." }, 400, req);
+
+  if (isSuperAdmin(targetKey)) {
+    return jsonResp({ ok: false, error: "Die 2FA des Inhabers kann nicht über die Benutzerverwaltung zurückgesetzt werden." }, 403, req);
+  }
+
+  const [authConfig, existingDoc] = await Promise.all([
+    loadAuthConfig(authStore),
+    loadAuthUser(authStore, targetKey)
+  ]);
+
+  if (authConfig.coAdmins.includes(targetKey) && !session.isSuperAdmin) {
+    return jsonResp({ ok: false, error: "Nur der Inhaber darf die 2FA eines Co-Admins zurücksetzen." }, 403, req);
+  }
+  if (!existingDoc) {
+    return jsonResp({ ok: false, error: `Account „${targetRaw}“ nicht gefunden.` }, 404, req);
+  }
+  if (existingDoc.totp?.enabled !== true) {
+    return jsonResp({ ok: false, error: `Für „${existingDoc.username}“ ist derzeit keine 2FA aktiviert.` }, 400, req);
+  }
+
+  await saveAuthUser(authStore, {
+    ...existingDoc,
+    totp: null,
+    backupCodes: [],
+    sessionVersion: (Number(existingDoc.sessionVersion) || 1) + 1,
+    updatedAtMs: Date.now()
+  });
+  const nextCfg = await syncUser2faIndex(authStore, targetKey, false, authConfig);
+
+  return jsonResp({
+    ok: true,
+    targetUser: existingDoc.username,
+    has2fa: false,
+    usersWith2fa: nextCfg.usersWith2fa
+  }, 200, req);
 }
 
 async function handleAuthRequest(req) {
@@ -873,6 +1393,12 @@ async function handleAuthRequest(req) {
     if (action === "emergencyRecovery") return await handleEmergencyRecovery(req, body, authStore, charsStore);
     if (action === "renameUser") return await handleRenameUser(req, body, authStore);
     if (action === "adminDeleteUser") return await handleAdminDeleteUser(req, body, authStore);
+    if (action === "totpSetupStart") return await handleTotpSetupStart(req, authStore);
+    if (action === "totpSetupConfirm") return await handleTotpSetupConfirm(req, body, authStore);
+    if (action === "verify2fa") return await handleVerify2fa(req, body, authStore);
+    if (action === "totpDisable") return await handleTotpDisable(req, body, authStore);
+    if (action === "regenerateBackupCodes") return await handleRegenerateBackupCodes(req, body, authStore);
+    if (action === "adminReset2fa") return await handleAdminReset2fa(req, body, authStore);
 
     return jsonResp({ ok: false, error: "Unbekannte Auth-Aktion." }, 400, req);
   } catch (err) {

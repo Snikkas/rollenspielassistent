@@ -39,6 +39,19 @@ export function normalizeCoAdmins(list) {
   return out;
 }
 
+export function normalizeUsersWith2fa(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of list) {
+    const k = normalizeUserKey(raw);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(k);
+  }
+  return out;
+}
+
 export function isEffectiveAdmin(username, authConfig) {
   const key = normalizeUserKey(username);
   if (!key) return false;
@@ -51,6 +64,7 @@ export function defaultAuthConfig() {
   return {
     v: 1,
     coAdmins: [],
+    usersWith2fa: [],
     inviteCodeHash: "",
     inviteCodeEnc: "",
     inviteRequired: true,
@@ -69,6 +83,7 @@ export async function loadAuthConfig(authStore) {
         ...defaultAuthConfig(),
         ...raw,
         coAdmins: normalizeCoAdmins(raw.coAdmins),
+        usersWith2fa: normalizeUsersWith2fa(raw.usersWith2fa),
         inviteRequired: raw.inviteRequired !== false
       };
     }
@@ -84,6 +99,7 @@ export async function saveAuthConfig(authStore, cfg) {
     ...defaultAuthConfig(),
     ...(cfg && typeof cfg === "object" ? cfg : {}),
     coAdmins: normalizeCoAdmins(cfg?.coAdmins),
+    usersWith2fa: normalizeUsersWith2fa(cfg?.usersWith2fa),
     inviteRequired: cfg?.inviteRequired !== false,
     updatedAtMs: Date.now()
   };
@@ -152,6 +168,8 @@ export async function resolveSession(req, authStore = null) {
     isAdmin: isEffectiveAdmin(userKey, authConfig),
     mfaPassed: Boolean(payload.mfaPassed),
     has2fa: Boolean(userDoc.totp?.enabled),
+    backupCodesRemaining: Array.isArray(userDoc.backupCodes) ? userDoc.backupCodes.filter(Boolean).length : 0,
+    totpEnabledAtMs: Number(userDoc.totp?.enabledAtMs || 0),
     mustChangePassword: Boolean(userDoc.mustChangePassword),
     sessionVersion: Number(userDoc.sessionVersion || 1)
   };
