@@ -16,7 +16,7 @@ import {
 } from './calc.js';
 import { applyUserAccountFields, mergeAccountRegistry, markCharPrivate, markCharLobbyVisible, dropCharAccountMeta } from './account.js';
 
-let cloudSyncTimer=null, liveDiceES=null, liveDiceBC=null, liveDiceTopicCur='', liveDicePollTimer=null, liveFocusListenersBound=false, registryPushInFlight=0, registryPushQueued=false, lastRegistryPushMs=0;
+let cloudSyncTimer=null, liveDiceES=null, liveDiceBC=null, liveDiceTopicCur='', liveDicePollTimer=null, liveFocusListenersBound=false, registryPushInFlight=0, registryPushQueued=false, lastRegistryPushMs=0, registryPullFlight=null, lastRegistryPullMs=0;
 let pwLibFetchPromise=null;
 const LIVE_EVENT_TYPES=new Set([
   'campnote_live','clear_dice','duel_challenge','duel_response','duel_cancel',
@@ -108,7 +108,14 @@ export function getSheetAuthPayload(){
 export function getSheetAuthHeaders(extra={}){
   const { actorUser, isAdmin, adminHash }=getSheetAuthPayload();
   const h={ Accept:'application/json', ...extra };
-  if(actorUser) h['X-Actor-User']=actorUser;
+  if(actorUser){
+    if(/[^\x20-\x7E]/.test(actorUser)){
+      h['X-Actor-User']=encodeURIComponent(actorUser);
+      h['X-Actor-User-Enc']='1';
+    }else{
+      h['X-Actor-User']=actorUser;
+    }
+  }
   if(isAdmin&&adminHash) h['X-Admin-Hash']=adminHash;
   return h;
 }
@@ -1496,7 +1503,18 @@ export function clearLiveDiceFeed(){
 }
 
 export const getCloudEndpoint=()=>{const base=String(CLOUD.serverUrl||'').trim().replace(/\/+$/,'');return `${base}/.netlify/functions/sheets`;};
-export async function syncCloudRegistry(push=false){
+export async function syncCloudRegistry(push=false,opts={}){
+  if(!push){
+    if(registryPushInFlight>0||(Date.now()-lastRegistryPushMs<2500)) return;
+    if(registryPullFlight) return registryPullFlight;
+    if(!opts?.force&&CLOUD.registryLoaded&&(Date.now()-lastRegistryPullMs<1500)) return;
+    const job=syncCloudRegistryImpl(false);
+    registryPullFlight=job.finally(()=>{ if(registryPullFlight===job) registryPullFlight=null; });
+    return registryPullFlight;
+  }
+  return syncCloudRegistryImpl(true);
+}
+async function syncCloudRegistryImpl(push=false){
   if(!push&&(registryPushInFlight>0||(Date.now()-lastRegistryPushMs<2500))) return;
   if(push){
     if(registryPushInFlight>0){
@@ -1782,6 +1800,8 @@ export async function syncCloudRegistry(push=false){
       await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       lastRegistryPushMs=Date.now();
       saveRegistryLocal();
+    }else{
+      lastRegistryPullMs=Date.now();
     }
   }catch(e){saveRegistryLocal();}
   finally{
@@ -2382,8 +2402,10 @@ async function fetchLobbyListJob(silent=false){
   if(showLoader){CLOUD.loading=true; CLOUD.error=''; if(UI.inLobby){hooks.renderHeader?.();hooks.renderMain?.();}}
   else CLOUD.error='';
   try{
-    await syncCloudRegistry(false);
-    const res=await fetchJsonNoStore(getCloudEndpoint());
+    const [,res]=await Promise.all([
+      syncCloudRegistry(false),
+      fetchJsonNoStore(getCloudEndpoint())
+    ]);
     if(!res.ok) throw new Error(`HTTP ${res.status}`);
     const data=await res.json();
     const validCampIds=new Set(getCampaigns().map(c=>c.id));
@@ -3022,62 +3044,144 @@ export async function flushCloudSyncNow(opts={}){
   else await runP;
   return CLOUD_SYNC.status==='saved';
 }
-export async function flushBeforeCharacterSwitch(){
+const pendingSaveByCharId=new Map();
+let sheetLoadSeq=0;
+let sheetLoadAbort=null;
+
+export function updateSheetLoadingDOM(){
+  if(typeof document==='undefined') return;
+  const activeId=String(CLOUD.loadingCharId||'').trim();
+  const sel='[data-action="cloud-edit-char"][data-id],[data-action="cloud-view-char"][data-id],[data-action="cloud-load-char"][data-id]';
+  document.querySelectorAll(sel).forEach(el=>{
+    const cid=String(el.dataset?.id||'').trim();
+    const isThis=Boolean(activeId&&cid===activeId);
+    if(isThis){
+      if(!el.dataset.origText){
+        el.dataset.origText=el.textContent||'';
+      }
+      el.classList.add('is-loading');
+      el.setAttribute('aria-busy','true');
+      el.style.opacity='0.75';
+    }else{
+      el.classList.remove('is-loading');
+      el.removeAttribute('aria-busy');
+      el.style.opacity='';
+      if(el.dataset.origText!==undefined) delete el.dataset.origText;
+    }
+  });
+}
+
+export function cancelPendingSheetLoad(){
+  sheetLoadSeq++;
+  if(sheetLoadAbort){
+    try{ sheetLoadAbort.abort(); }catch(e){}
+    sheetLoadAbort=null;
+  }
+  if(CLOUD.loadingCharId){
+    CLOUD.loadingCharId='';
+    updateSheetLoadingDOM();
+  }
+}
+
+export async function flushBeforeCharacterSwitch(nextCharId=''){
   flushPendingSave(false);
-  if(!CLOUD.viewingRemote&&UI.sheetLoaded&&!UI.inLobby&&canWriteCurrentSheetToCloud()){
+  if(!CLOUD.viewingRemote&&UI.sheetLoaded&&!UI.inLobby&&!UI.inHome&&canWriteCurrentSheetToCloud()){
     if(CLOUD_SYNC.dirty||CLOUD_SYNC.debounceTimer!==null||CLOUD_SYNC.inFlight||CLOUD_SYNC.status==='error'){
-      await flushCloudSyncNow({silent:true,maxWaitMs:3500});
+      const outId=String(S.charId||'').trim();
+      const nextId=String(nextCharId||'').trim();
+      const sameChar=Boolean(nextId&&outId&&nextId===outId);
+      if(!sameChar&&CLOUD_SYNC.inFlight&&CLOUD_SYNC.dirty){
+        sendKeepaliveSnapshot();
+      }
+      const p=flushCloudSyncNow({silent:true,maxWaitMs:3500});
+      if(outId){
+        pendingSaveByCharId.set(outId,p);
+        p.finally(()=>{
+          if(pendingSaveByCharId.get(outId)===p) pendingSaveByCharId.delete(outId);
+        });
+      }
+      if(sameChar){
+        await p;
+      }
     }
   }
 }
+
 export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=false){
+  const targetId=String(id||'').trim();
+  if(!targetId) return false;
+  const mySeq=++sheetLoadSeq;
+  if(sheetLoadAbort){
+    try{ sheetLoadAbort.abort(); }catch(e){}
+  }
+  const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+  sheetLoadAbort=ctrl;
+  let timedOut=false;
+  const timer=ctrl?setTimeout(()=>{
+    timedOut=true;
+    try{ ctrl.abort(); }catch(e){}
+  },20000):null;
+  CLOUD.loadingCharId=targetId;
+  updateSheetLoadingDOM();
   try{
-    if(UI.sheetLoaded&&!UI.inLobby&&!CLOUD.viewingRemote&&(id!==S.charId||asViewOnly)){
-      await flushBeforeCharacterSwitch();
+    if(UI.sheetLoaded&&!UI.inLobby&&!UI.inHome&&!CLOUD.viewingRemote&&(targetId!==S.charId||asViewOnly)){
+      await flushBeforeCharacterSwitch(targetId);
+      if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
     }
-    const url=`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`;
-    const res=await fetch(url,{headers:getSheetAuthHeaders()});
+    const inflightForTarget=pendingSaveByCharId.get(targetId);
+    if(inflightForTarget){
+      await Promise.race([inflightForTarget,new Promise(r=>setTimeout(r,3500))]);
+      if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
+    }
+    const url=`${getCloudEndpoint()}?id=${encodeURIComponent(targetId)}`;
+    const res=await fetch(url,{
+      headers:getSheetAuthHeaders(),
+      cache:'no-store',
+      ...(ctrl?{signal:ctrl.signal}:{})
+    });
+    if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
     const data=await res.json();
-    if(!res.ok||data.error){if(!autoFallbackView)toast(`⚠️ ${data.error||'Charakter konnte nicht geladen werden.'}`);return;}
-    const isEnemy=Boolean(data.sheetType==='enemy'||data._summary?.sheetType==='enemy'||isEnemySheet(id));
+    if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
+    if(!res.ok||data.error){if(!autoFallbackView)toast(`⚠️ ${data.error||'Charakter konnte nicht geladen werden.'}`);return false;}
+    const isEnemy=Boolean(data.sheetType==='enemy'||data._summary?.sheetType==='enemy'||isEnemySheet(targetId));
     if(isEnemy){
       const validIds=new Set(getCampaigns().map(c=>c.id));
-      const regEm=CLOUD.registry?.enemyMeta?.[id];
+      const regEm=CLOUD.registry?.enemyMeta?.[targetId];
       const blobEm=(data.enemyMeta&&typeof data.enemyMeta==='object')?data.enemyMeta:(data._summary?.enemyMeta||null);
       const chosenEm=(regEm&&(!blobEm||toInt(regEm.updatedAtMs,0)>=toInt(blobEm.updatedAtMs,0)))?regEm:(blobEm||regEm);
       const normEm=normalizeEnemyMeta(chosenEm,validIds);
       if(!CLOUD.registry.enemyMeta||typeof CLOUD.registry.enemyMeta!=='object') CLOUD.registry.enemyMeta={};
-      CLOUD.registry.enemyMeta[id]=normEm;
+      CLOUD.registry.enemyMeta[targetId]=normEm;
       data.sheetType='enemy';
       data.enemyMeta=clone(normEm);
-      if(!canViewEnemySheet({...data,id,charId:id})){
+      if(!canViewEnemySheet({...data,id:targetId,charId:targetId})){
         toast('🔒 Dieser NPC-Bogen ist nur für die Spielleitung einsehbar.');
-        return;
+        return false;
       }
     }
-    const owner=getCharOwner(id)||String(data.owner||data._summary?.owner||'').trim();
-    const charCampId=getCharCampaignId(id);
+    const owner=getCharOwner(targetId)||String(data.owner||data._summary?.owner||'').trim();
+    const charCampId=getCharCampaignId(targetId);
     const isCampGM=charCampId&&charCampId!=='default'&&canManageCampaign(charCampId,CLOUD.currentUser);
     const isOwner=Boolean(owner&&CLOUD.currentUser&&owner.toLowerCase()===CLOUD.currentUser.toLowerCase());
-    const allowedToEdit=isEnemy?canManageEnemySheet({...data,id,charId:id}):Boolean(CLOUD.isAdmin||isOwner||isCampGM||(!owner&&CLOUD.currentUser));
+    const allowedToEdit=isEnemy?canManageEnemySheet({...data,id:targetId,charId:targetId}):Boolean(CLOUD.isAdmin||isOwner||isCampGM||(!owner&&CLOUD.currentUser));
     if(!asViewOnly&&!allowedToEdit){
       asViewOnly=true;
     }
     if(asViewOnly){
-      CLOUD.viewingRemote=true; CLOUD.remoteCharId=id; UI.layoutEditMode=false;
+      CLOUD.viewingRemote=true; CLOUD.remoteCharId=targetId; UI.layoutEditMode=false;
       mergeLoaded(data);
       const loadedRev=Math.max(toInt(data._liveRev,0),toInt(data._summary?.liveRev,0));
       S._liveRev=loadedRev;
       resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:data._summary?.updatedAt||''});
-      try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(id)}&view=1`);}catch(e){}
-      UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null;
+      try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(targetId)}&view=1`);}catch(e){}
+      UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
       noteOpenSheetLiveRev(S.charId,loadedRev);
       hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
       toast(`👁️ 👄 👁️ Ansichtsmodus: „${S.profile.name||'Charakter'}“ geladen`);
     }else{
       if(owner&&!allowedToEdit){
         toast(`🔒 Dieser Charakter gehört „${owner}“. Bitte als „${owner}“ anmelden.`);
-        return;
+        return false;
       }
       CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
       mergeLoaded(data);
@@ -3087,14 +3191,28 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
       saveLastActiveTab(S.charId,S.activeTab);
       if(owner&&!S.owner) S.owner=owner;
       resetCloudSyncState({status:'saved',metaCharId:S.charId,metaSig:computeCharMetaSignature(S),lastSyncTs:data._summary?.updatedAt||stamp()});
-      try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(id)}`);}catch(e){}
-      UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null;
+      try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(targetId)}`);}catch(e){}
+      UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
       noteOpenSheetLiveRev(S.charId,loadedRev);
       hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
       toast(`✏️ „${S.profile.name||(isEnemy?'NPC':'Charakter')}“ zum Bearbeiten geladen!`);
     }
+    return true;
   }catch(err){
+    if(timedOut&&mySeq===sheetLoadSeq){
+      toast('⚠️ Zeitüberschreitung beim Laden des Charakterbogens. Bitte erneut versuchen.');
+      return false;
+    }
+    if(err?.name==='AbortError'||mySeq!==sheetLoadSeq) return false;
     toast('⚠️ Verbindung zur Cloud-Lobby fehlgeschlagen.');
+    return false;
+  }finally{
+    if(timer!==null) clearTimeout(timer);
+    if(mySeq===sheetLoadSeq){
+      sheetLoadAbort=null;
+      CLOUD.loadingCharId='';
+      updateSheetLoadingDOM();
+    }
   }
 }
 const FOREIGN_SHEET_TTL_MS=60000;
@@ -3455,6 +3573,7 @@ export async function createNewUserCharacter(opts={}){
     toast('🔒 Charaktererstellung ist nur für angemeldete Spieler-Accounts möglich. Bitte melde dich zuerst an!');
     return;
   }
+  cancelPendingSheetLoad();
   await flushBeforeCharacterSwitch();
   const allowedCamps=getCreatableCampaigns(CLOUD.currentUser);
   const reqCamp=String(opts.campaignId??CLOUD.newCharCampId??CLOUD.activeCampaignId??'default').trim()||'default';
@@ -3898,6 +4017,7 @@ export async function createNewEnemyOrTemplate(opts={}){
   const asEnemyCampId=String(opts.asEnemyCampId||'').trim();
   const canMakeEnemy=Boolean(asEnemyCampId&&canManageCampaign(asEnemyCampId));
   const effCampId=canMakeEnemy?asEnemyCampId:'default';
+  cancelPendingSheetLoad();
   await flushBeforeCharacterSwitch();
   CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
   setS(defaultState());
@@ -3926,7 +4046,7 @@ export async function createNewEnemyOrTemplate(opts={}){
   CLOUD.registry.enemyMeta[S.charId]=clone(initMeta);
   CLOUD.newTemplateOpen=false; CLOUD.newTemplateName=''; CLOUD.newTemplateAncestry=''; CLOUD.newTemplateConcept=''; CLOUD.newTemplateCategory=''; CLOUD.newTemplateStance=''; CLOUD.newTemplateAsEnemyCampId='';
   resetCloudSyncState({clearMeta:true,status:'pending',lastSyncTs:''});
-  UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; hooks.exitLobbyNeutralDice?.();
+  UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; hooks.exitLobbyNeutralDice?.();
   hooks.renderAll?.(false);
   await pushToCloud(false,{forceRegistry:true});
   publishLiveEnemyMeta(S.charId,initMeta,{name:S.profile.name});

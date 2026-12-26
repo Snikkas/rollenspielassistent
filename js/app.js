@@ -14,7 +14,7 @@ import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, ensureRestActions, resetRestActionsFor, consumeRestAction, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast
+  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast
 } from './cloud.js';
 import {
   renderHomeHtml, startAccountPresence, flushAccountPresence, moveOwnChar, toggleCharLobby, toggleCharStats,
@@ -4845,18 +4845,14 @@ document.addEventListener('click',async e=>{
         CN.open=true;
       };
       if(UI.sheetLoaded&&S.charId===cid&&!CLOUD.viewingRemote){
-        UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; exitLobbyNeutralDice();
+        UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; exitLobbyNeutralDice();
         focusFirstPublic();
         renderAll(false);
       }else{
-        loadCloudCharacter(cid,false,true).then(()=>{
-          if(!UI.inLobby&&S.charId===cid){
+        loadCloudCharacter(cid,false,true).then((ok)=>{
+          if(ok&&!UI.inLobby&&!UI.inHome&&UI.sheetLoaded&&S.charId===cid){
             focusFirstPublic();
             renderHeader(); renderCampNotes();
-          }else if(S.charId===cid){
-            UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; exitLobbyNeutralDice();
-            focusFirstPublic();
-            renderAll(false);
           }
         });
       }
@@ -5408,6 +5404,7 @@ document.addEventListener('click',async e=>{
     case 'sidebar-open-campaign': {
       const cid=el.dataset.id||'default';
       closeMobileNav();
+      cancelPendingSheetLoad();
       setActiveCampaign(cid);
       CLOUD.campAction='';
       if(cid==='default'&&UI.lobbyTab==='notes') UI.lobbyTab='chars';
@@ -5430,6 +5427,7 @@ document.addEventListener('click',async e=>{
     case 'sidebar-new-campaign': {
       if(!CLOUD.isAdmin) break;
       closeMobileNav();
+      cancelPendingSheetLoad();
       if(!UI.inLobby||UI.sheetLoaded){
         await flushBeforeCharacterSwitch();
         UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
@@ -5447,6 +5445,7 @@ document.addEventListener('click',async e=>{
     }
     case 'sidebar-open-npc-lib': {
       closeMobileNav();
+      cancelPendingSheetLoad();
       CLOUD.templatesOpen=true;
       UI.lobbyTab='npcs';
       UI.npcSubScope='library';
@@ -5503,6 +5502,7 @@ document.addEventListener('click',async e=>{
     }
     case 'open-lobby':
       closeMobileNav();
+      cancelPendingSheetLoad();
       await flushBeforeCharacterSwitch();
       UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; UI.campDrawerOpen=false; UI.layoutEditMode=false; syncBodyScrollLock(); CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
       CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false; CLOUD.campAction='';
@@ -5513,6 +5513,7 @@ document.addEventListener('click',async e=>{
       toast('Charakterbogen geschlossen – du bist in der Lobby.');
       break;
     case 'open-local-sheet': {
+      cancelPendingSheetLoad();
       await flushBeforeCharacterSwitch();
       CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
       load();
@@ -5898,6 +5899,7 @@ document.addEventListener('click',async e=>{
     }
     case 'open-home':
       closeMobileNav();
+      cancelPendingSheetLoad();
       await flushBeforeCharacterSwitch();
       UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null; UI.campDrawerOpen=false; UI.layoutEditMode=false; syncBodyScrollLock(); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.confirmDelCloudId=null;
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
@@ -5935,6 +5937,7 @@ document.addEventListener('click',async e=>{
     case 'dismiss-lobby-auth-err': clearLobbyAuthError(); break;
     case 'user-logout': {
       closeMobileNav();
+      cancelPendingSheetLoad();
       flushThemePrefsSync();
       CLOUD.currentUser=''; CLOUD.filterMine=false; CLOUD.newTemplateOpen=false; CLOUD.newTemplateAsEnemyCampId='';
       if(!UI.inLobby&&isEnemySheet(S)&&!canViewEnemySheet(S.charId)){
@@ -5962,6 +5965,7 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'admin-logout': {
+      cancelPendingSheetLoad();
       CLOUD.isAdmin=false; CLOUD.showAdminBar=false; CLOUD.userMgmtOpen=false; CLOUD.trashedList=[]; CLOUD.confirmPermDelTrashId=null; CLOUD.confirmEmptyTrash=false; D.secretMode=false; UI.lastSecretRollId=''; UI.adminReturnModal=''; UI.adminPinError='';
       if(!UI.inLobby&&isEnemySheet(S)&&!canViewEnemySheet(S.charId)){
         CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
@@ -6131,7 +6135,8 @@ document.addEventListener('click',async e=>{
     case 'cloud-reload-view': if(CLOUD.remoteCharId) loadCloudCharacter(CLOUD.remoteCharId,true); break;
     case 'cloud-adopt-copy': {
       if(isEnemySheet(S)&&!canManageEnemySheet(S)){ toast('🔒 Dieser NSC-Bogen darf nicht kopiert werden.'); break; }
-      CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; exitLobbyNeutralDice();
+      cancelPendingSheetLoad();
+      CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; exitLobbyNeutralDice();
       S.charId=uid(); S.owner=CLOUD.currentUser||''; S.cloudAutoSync=true;
       if(isEnemySheet(S)){
         S.campaignId='default';
@@ -6143,6 +6148,7 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'cloud-exit-view': {
+      cancelPendingSheetLoad();
       resetCloudSyncState({clearMeta:true,status:'saved'});
       UI.inLobby=true; UI.sheetLoaded=false; UI.modal=null; UI.layoutEditMode=false; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
@@ -11919,7 +11925,6 @@ hydrateWinPrefs();
 load();
  initLiveDiceChannel();
  import('./map-chat.js').then((m) => { if (!hooks.onDiceRoll) hooks.onDiceRoll = (raw) => m.publishDiceChat(raw); });
-refreshUserNotificationsBg(false);
 document.addEventListener('scherbensturm:rerender-lobby',()=>{ if(UI.inLobby) renderMain(); });
 const params=new URLSearchParams(window.location.search);
 const reqCharId=(params.get('char')||'').trim();
@@ -11930,6 +11935,7 @@ const forceLobby=params.get('lobby')==='1';
 const forceMap=params.get('karte')==='1';
 const forceEditor=params.get('editor')==='1';
 if(!(forceMap||forceEditor)){
+  refreshUserNotificationsBg(false);
   fetchCustomIcons(false);
   fetchTokenMarkers(false);
 }
@@ -11972,7 +11978,7 @@ function applyPostBootUrlIntents(){
     if(CLOUD.currentUser||CLOUD.isAdmin){ UI.modal='notifs'; renderModal(); refreshUserNotificationsBg(true); }
   }
 }
-if(forceMap&&!CLOUD.currentUser){
+if(forceMap&&!CLOUD.currentUser&&!CLOUD.isAdmin){
   UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.mapOpen=false; UI.modal=null;
   try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
   applySessionTheme({allowSheetFallback:false});
@@ -11985,13 +11991,26 @@ if(forceMap&&!CLOUD.currentUser){
   applySessionTheme({allowSheetFallback:false,forSheet:false});
   applyTheme();
 
-  import('./map.js').then((m)=>m.bootMap(params)).catch(()=>toast(forceEditor?'Editor konnte nicht geladen werden.':'Karte konnte nicht geladen werden.'));
+  import('./map.js').then((m)=>m.bootMap(params)).catch((err)=>{
+    console.error('[map] Laden fehlgeschlagen:',err);
+    toast(forceEditor?'Editor konnte nicht geladen werden.':'Karte konnte nicht geladen werden.');
+    const ma=$('mapApp');
+    if(!ma){
+      const div=document.createElement('div');
+      div.id='mapApp';
+      div.className=forceEditor?'map-app map-editor':'map-app';
+      document.body.appendChild(div);
+      div.innerHTML=`<div class="map-empty"><h2>${forceEditor?'Editor':'Karte'} konnte nicht geladen werden</h2><p class="map-note">Bitte prüfe deine Verbindung oder lade die Seite neu.</p><div class="map-list"><button type="button" class="btn btn-pri" onclick="location.reload()">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
+    }else if(!$('mapStage')&&/Lade (?:Karte|Editor)/i.test(ma.textContent||'')){
+      ma.innerHTML=`<div class="map-empty"><h2>${forceEditor?'Editor':'Karte'} konnte nicht geladen werden</h2><p class="map-note">Bitte prüfe deine Verbindung oder lade die Seite neu.</p><div class="map-list"><button type="button" class="btn btn-pri" onclick="location.reload()">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
+    }
+  });
 }else if(reqCharId){
   UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
   exitLobbyNeutralDice();
   renderAll(false);
-  loadCloudCharacter(reqCharId,reqViewOnly,!reqViewOnly).then(()=>{
-    if(reqNotes&&!UI.inLobby&&S.charId===reqCharId){
+  loadCloudCharacter(reqCharId,reqViewOnly,!reqViewOnly).then((ok)=>{
+    if(ok&&reqNotes&&!UI.inLobby&&!UI.inHome&&UI.sheetLoaded&&S.charId===reqCharId){
       const pubPg=(S.campaignNotes||[]).find(n=>n&&n.isPublic);
       if(pubPg) S.activeCampNoteId=pubPg.id;
       else if(S.campaignNotes?.[0]) S.activeCampNoteId=S.campaignNotes[0].id;

@@ -330,12 +330,12 @@ export function renderHomeHtml() {
     const iniVal = ch.ini ?? 0;
     return `<article class="st-char-row">
       <div class="flex items-start gap-2.5 min-w-0">
-        <a href="?char=${encodeURIComponent(ch.id)}" class="st-entity-av !w-10 !h-10 shrink-0" aria-label="${esc(ch.name || 'Unbenannter Held')} öffnen">
+        <a href="?char=${encodeURIComponent(ch.id)}" data-action="cloud-edit-char" data-id="${esc(ch.id)}" class="st-entity-av !w-10 !h-10 shrink-0" aria-label="${esc(ch.name || 'Unbenannter Held')} öffnen">
           ${ch.avatar ? `<img src="${esc(ch.avatar)}" alt=""/>` : esc(initials)}
         </a>
         <div class="min-w-0 flex-1 space-y-0.5">
           <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-            <a href="?char=${encodeURIComponent(ch.id)}" class="text-sm font-bold hover:underline text-[var(--txt)] break-words">${esc(ch.name || 'Unbenannter Held')}</a>
+            <a href="?char=${encodeURIComponent(ch.id)}" data-action="cloud-edit-char" data-id="${esc(ch.id)}" class="text-sm font-bold hover:underline text-[var(--txt)] break-words">${esc(ch.name || 'Unbenannter Held')}</a>
             <span class="st-chip ${shared ? 'is-ok' : ''}">${shared ? 'Lobby' : 'Privat'}</span>
             ${on ? '<span class="st-chip is-info">Stats</span>' : ''}
           </div>
@@ -355,7 +355,7 @@ export function renderHomeHtml() {
           <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="-1" class="btn btn-ghost min-h-[34px] sm:min-h-[30px] !w-[30px] !p-0" aria-label="Nach oben verschieben" data-tip="Nach oben verschieben" ${i === 0 ? 'disabled' : ''}>${icon('arrowUp', 'w-3.5 h-3.5')}</button>
           <button type="button" data-action="home-char-move" data-id="${esc(ch.id)}" data-dir="1" class="btn btn-ghost min-h-[34px] sm:min-h-[30px] !w-[30px] !p-0" aria-label="Nach unten verschieben" data-tip="Nach unten verschieben" ${i === chars.length - 1 ? 'disabled' : ''}>${icon('arrowDown', 'w-3.5 h-3.5')}</button>
           <button type="button" data-action="toggle-char-lobby" data-id="${esc(ch.id)}" class="st-switch-btn min-h-[34px] sm:min-h-[30px] ${shared ? 'is-on' : ''}">${icon(shared ? 'eye' : 'eyeOff', 'w-3.5 h-3.5')}<span>${shared ? 'Lobby an' : 'Freigeben'}</span></button>
-          <a href="?char=${encodeURIComponent(ch.id)}" class="btn btn-pri min-h-[34px] sm:min-h-[30px] py-1 px-2.5 text-xs">Öffnen</a>
+          <a href="?char=${encodeURIComponent(ch.id)}" data-action="cloud-edit-char" data-id="${esc(ch.id)}" class="btn btn-pri min-h-[34px] sm:min-h-[30px] py-1 px-2.5 text-xs">Öffnen</a>
           ${isDelAsk
             ? `<button type="button" data-action="cloud-del-yes" data-id="${esc(ch.id)}" class="btn btn-err min-h-[34px] sm:min-h-[30px] py-1 px-2.5 text-xs font-bold">Löschen?</button><button type="button" data-action="home-char-del-cancel" class="btn min-h-[34px] sm:min-h-[30px] py-1 px-2 text-xs">Abbrechen</button>`
             : `<button type="button" data-action="home-char-del-ask" data-id="${esc(ch.id)}" aria-label="${esc(`Charakter ${ch.name || 'Unbenannter Held'} löschen`)}" data-tip="Charakter in den Admin-Papierkorb verschieben" class="btn btn-ghost min-h-[34px] sm:min-h-[30px] !w-[30px] !p-0 hover:text-[var(--st-danger)]">${icon('trash', 'w-3.5 h-3.5')}</button>`}
