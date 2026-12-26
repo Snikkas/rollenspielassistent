@@ -11,7 +11,7 @@ const MAX_IMAGES = 40;
 const MAX_SHAPES = 80;
 const MAX_TEXTS = 80;
 const MAX_POINTS = 240;
-const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMap", "setMapLayout", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "galleryDelete", "setGalleryLayout", "putActor", "delActor", "putHandout", "delHandout", "setResColors", "setTokenDefault", "setSections", "setMapThumb"]);
+const INDEX_KINDS = new Set(["createMap", "renameMap", "deleteMap", "duplicateMap", "setMapLayout", "setActive", "setPlayerMap", "assignAll", "setCharAccess", "setCharImage", "galleryRename", "galleryOrder", "galleryDelete", "setGalleryLayout", "putActor", "delActor", "putHandout", "delHandout", "setResColors", "setPlayerColor", "setTokenDefault", "setSections", "setMapThumb"]);
 const HANDOUT_SHOW_TTL_MS = 12000;
 const SCENE_KINDS = new Set(["settings", "setBg", "clearBg", "putToken", "setTokenMarkers", "setTokenAura", "setTokenVision", "move", "resize", "moveBatch", "del", "erase", "putStroke", "putImage", "putShape", "putText", "setLayer", "setGroup", "importScene", "fowOp", "fowReset", "putWall", "delWall", "clearWalls"]);
 const BAG_KEYS = ["tokens", "strokes", "images", "shapes", "texts"];
@@ -76,7 +76,7 @@ const blankScene = () => ({
   map: blankBag()
 });
 const blankGm = () => ({ rev: 0, updatedAtMs: 0, ...blankBag() });
-const blankIndex = () => ({ rev: 0, activeMapId: "", maps: [], playerMaps: {}, charAccess: {}, charImages: {}, gallery: [], actors: [], handouts: [], resColors: {} });
+const blankIndex = () => ({ rev: 0, activeMapId: "", maps: [], playerMaps: {}, charAccess: {}, charImages: {}, gallery: [], actors: [], handouts: [], resColors: {}, playerColors: {} });
 const idxKey = (campId) => `_mapidx_${campId}`;
 const sceneKey = (campId, mapId) => `_mapscene_${campId}_${mapId}`;
 const gmKey = (campId, mapId) => `_mapgm_${campId}_${mapId}`;
@@ -104,6 +104,15 @@ function colorMap(raw) {
   for (const k of ["lp", "mlp", "ap", "map", "cres"]) if (hexOk(raw[k])) out[k] = raw[k];
   return out;
 
+}
+function publicPlayerColors(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [k, v] of Object.entries(raw)) {
+    const key = low(k).slice(0, 64);
+    if (key && hexOk(v)) out[key] = String(v).toLowerCase();
+  }
+  return out;
 }
 function imageMap(raw) {
   const out = {};
@@ -728,6 +737,7 @@ function publicIndex(index, auth, visibleMapId) {
       sections: publicSections(index),
       tokenDefaults: publicDefaults(index),
       resColors: colorMap(index?.resColors),
+      playerColors: publicPlayerColors(index?.playerColors),
       charImages: imageMap(index?.charImages),
       players: auth.allowed || []
     };
@@ -805,6 +815,7 @@ function publicIndex(index, auth, visibleMapId) {
     sections: filteredSections,
     tokenDefaults: publicDefaults(index),
     resColors: colorMap(index?.resColors),
+    playerColors: publicPlayerColors(index?.playerColors),
     charImages: safeCharImages
   };
 }
@@ -1044,7 +1055,7 @@ async function handleMutate(maps, body, auth) {
   if (!INDEX_KINDS.has(kind) && !SCENE_KINDS.has(kind)) return json({ error: "Unbekannte Aktion." }, 400);
   const GM_ONLY_SCENE = new Set(["settings", "setBg", "clearBg", "importScene", "fowOp", "fowReset", "putWall", "delWall", "clearWalls", "setTokenVision"]);
   const SCENE_WIDE_NO_LAYER = new Set(["settings", "setBg", "clearBg", "importScene", "fowOp", "fowReset", "putWall", "delWall", "clearWalls"]);
-  if (!auth.canControl && kind !== "setCharImage" && (INDEX_KINDS.has(kind) || GM_ONLY_SCENE.has(kind))) {
+  if (!auth.canControl && kind !== "setCharImage" && kind !== "setPlayerColor" && (INDEX_KINDS.has(kind) || GM_ONLY_SCENE.has(kind))) {
     return json({ error: "Nur Spielleitung." }, 403);
   }
   const layer = String(op.layer || "");
@@ -1154,7 +1165,7 @@ function conflict(auth, index, scene, gm, mapId) {
 }
 
 async function mutateIndex(maps, campId, auth, index, op, kind, baseRev, reqMapId = "") {
-  if (baseRev !== null && int(index.rev, 0) !== baseRev) return conflict(auth, index, null, null, "");
+  if (kind !== "setPlayerColor" && baseRev !== null && int(index.rev, 0) !== baseRev) return conflict(auth, index, null, null, "");
   if (!Array.isArray(index.maps)) index.maps = [];
   if (!index.playerMaps || typeof index.playerMaps !== "object") index.playerMaps = {};
   if (!index.charAccess || typeof index.charAccess !== "object") index.charAccess = {};
@@ -1406,6 +1417,17 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev, reqMapI
     }
   } else if (kind === "setResColors") {
     index.resColors = { ...colorMap(index.resColors), ...colorMap(op) };
+  } else if (kind === "setPlayerColor") {
+    const actorKey = auth.actor || (auth.isAdmin ? "__admin__" : "");
+    if (!actorKey) return json({ error: "Nicht angemeldet." }, 403);
+    index.playerColors = publicPlayerColors(index.playerColors);
+    if (op.reset) {
+      delete index.playerColors[actorKey];
+    } else if (hexOk(op.color)) {
+      index.playerColors[actorKey] = String(op.color).toLowerCase();
+    } else {
+      return json({ error: "Ungültige Farbe." }, 400);
+    }
   } else if (kind === "setTokenDefault") {
     if (!index.tokenDefaults || typeof index.tokenDefaults !== "object") index.tokenDefaults = {};
     const id = String(op.id || "");

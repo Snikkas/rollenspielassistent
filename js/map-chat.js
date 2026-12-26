@@ -121,6 +121,10 @@ export function chatLineHtml(m, c) {
   const isHidden = Boolean(m.hidden);
   const canHide = !isHidden && (Boolean(c.canControl) || mine);
   const menuOpen = canHide && Boolean(c.menuId) && c.menuId === m.id;
+  const userLow = String(m.user || '').trim().toLowerCase();
+  const rawPcol = c.playerColors && typeof c.playerColors === 'object' ? (c.playerColors[userLow] || '') : '';
+  const pCol = /^#[0-9a-fA-F]{6}$/.test(String(rawPcol || '')) ? String(rawPcol).toLowerCase() : '';
+  const pDot = pCol ? `<span class="map-chat-pdot" style="background:${esc(pCol)}" title="Spielerfarbe" aria-hidden="true"></span>` : '';
   const face = (c.speakers || []).find((s) => s.id && s.id === m.charId);
   const ava = face?.img
     ? `<img class="map-chat-ava" src="${esc(face.img)}" alt="">`
@@ -138,7 +142,8 @@ export function chatLineHtml(m, c) {
     : isDice
       ? `<p class="map-chat-dice-body">${diceMeta.html}</p>`
       : `<p>${esc(m.text || '')}</p>`;
-  return `<article class="map-chat-line ${isDice ? 'dice' : ''} ${diceMeta.cls} ${mine ? 'mine' : ''} ${isGmMsg ? 'gm' : ''} ${isHidden ? 'hidden-msg' : ''}" data-msg-id="${esc(m.id || '')}"><div class="map-chat-head"><span class="map-chat-name">${ava}<strong>${esc(who)}</strong></span>${actHtml}</div>${body}</article>`;
+  const pStyle = (!isDice && !isGmMsg && pCol) ? ` style="--pc:${esc(pCol)}"` : '';
+  return `<article class="map-chat-line ${isDice ? 'dice' : ''} ${diceMeta.cls} ${mine ? 'mine' : ''} ${isGmMsg ? 'gm' : ''} ${isHidden ? 'hidden-msg' : ''} ${(!isDice && !isGmMsg && pCol) ? 'has-pc' : ''}" data-msg-id="${esc(m.id || '')}"${pStyle}><div class="map-chat-head"><span class="map-chat-name">${ava}${pDot}<strong>${esc(who)}</strong></span>${actHtml}</div>${body}</article>`;
 }
 
 export function chatHtml(c) {
@@ -174,7 +179,7 @@ export function optionsHtml(c) {
        <div class="map-schemes">${pals}</div>
      </details>
     <h3>Standardfarbe</h3>
-    <p class="map-note">Ping und Lineal starten damit. Eine Farbe im Malwerkzeug überschreibt sie.</p>
+    <p class="map-note">Deine Spielerfarbe für diese Kampagnenkarte (Lineal, Ping &amp; Spieleridentität). Objektfarben starten pro Sitzung mit Schwarz und merken sich deine letzte Wahl.</p>
     <label class="map-note">Farbe <input id="mapAccent" type="color" value="${esc(c.accent)}"></label>
     <h3>Chat</h3>
     ${dice}

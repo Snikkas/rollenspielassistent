@@ -1175,6 +1175,7 @@ export function optMarkup(c) {
           <label class="map-note map-ruler-thick">Strich- &amp; Pfeildicke <strong id="mapMeasureWVal">${String(mw).replace('.', ',')}</strong><input type="range" min="1" max="12" step="0.5" data-map="measure-width" value="${mw}" aria-label="Strich- und Pfeildicke des Lineals"></label>
           <label class="map-note map-ruler-thick">Transparenz <strong id="mapMeasureTranspVal">${mt}%</strong><input type="range" min="0" max="90" step="5" data-map="measure-transparency" value="${mt}" aria-label="Transparenz des Lineals"></label>
         </details>
+        ${mMode === 'line' ? `<p class="map-ruler-hint">Rechtsklick beim Ziehen: Checkpoint setzen · Shift / „Bleibt“: Lineal liegen lassen · Backspace: Punkt entfernen</p>` : ''}
       </div>
       <div class="map-rpop-foot">
         <span>Euklidisch</span>
@@ -1485,3 +1486,43 @@ export function stdColorPickerMarkup(c) {
   </div>`;
 }
 
+function fmtRulerMeters(val) {
+  const rounded = Math.round((Number(val) || 0) * 10) / 10;
+  if (Math.abs(rounded - Math.round(rounded)) < 1e-6) return String(Math.round(rounded));
+  return rounded.toFixed(1).replace('.', ',');
+}
+
+export function computeRulerWaypoints(points, cellPx = 64, metersPerCell = 1) {
+  const raw = (Array.isArray(points) ? points : []).map((p) => {
+    const x = Array.isArray(p) ? Number(p[0]) : Number(p?.x);
+    const y = Array.isArray(p) ? Number(p[1]) : Number(p?.y);
+    return (Number.isFinite(x) && Number.isFinite(y)) ? { x, y } : null;
+  }).filter(Boolean).slice(0, 32);
+  const pts = raw.slice();
+  if (pts.length >= 3) {
+    const last = pts[pts.length - 1];
+    const prev = pts[pts.length - 2];
+    if (Math.hypot(last.x - prev.x, last.y - prev.y) < 2) pts.pop();
+  }
+  const safeCell = Number(cellPx) > 0 ? Number(cellPx) : 64;
+  const safeMpc = Number(metersPerCell) > 0 ? Number(metersPerCell) : 1;
+  let cumDist = 0;
+  const nodes = [];
+  for (let i = 1; i < pts.length; i++) {
+    const seg = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    cumDist += seg;
+    const cumMeters = (cumDist / safeCell) * safeMpc;
+    const isEnd = i === pts.length - 1;
+    const numStr = fmtRulerMeters(cumMeters);
+    nodes.push({
+      x: pts[i].x,
+      y: pts[i].y,
+      cumDist,
+      cumMeters,
+      label: isEnd ? `${numStr} m` : numStr,
+      isEnd
+    });
+  }
+  const totalMeters = (cumDist / safeCell) * safeMpc;
+  return { pts, totalDist: cumDist, totalMeters, nodes };
+}

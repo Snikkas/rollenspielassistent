@@ -3,7 +3,7 @@ import { $, esc, toInt, uid, safeStorageSet, warnCatch, setPageFavicon } from '.
 import { isCharLobbyVisible } from './account.js';
  import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, getLiveCharPatch, handleIncomingDicePayload, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers, isOpenSheetMatching, getLiveStatusOverride, recordLiveStatusOverride } from './cloud.js';
  import { compressImg } from './modals.js';
-import { sideMarkup, charListMarkup, journalTreeMarkup, handoutModalMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml, railMenuMarkup, drawFlyoutMarkup, MAP_PALETTE_GRID, resolveTextFontStack, snapMeasurePoint, hexToHsv, hsvToHex, stdColorPickerMarkup } from './map-face.js';
+import { sideMarkup, charListMarkup, journalTreeMarkup, handoutModalMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml, railMenuMarkup, drawFlyoutMarkup, MAP_PALETTE_GRID, resolveTextFontStack, snapMeasurePoint, hexToHsv, hsvToHex, stdColorPickerMarkup, computeRulerWaypoints } from './map-face.js';
  import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine, setDiceChatListener } from './map-chat.js';
  import { initWatch, loadWatchState, watchSideHtml, handleWatchSideAction, handleWatchSideInput, handleWatchLiveEvent, handleWatchRtcSeek, getWatchTabBadge } from './map-watch.js';
 import { initMapRtc, syncMapRtcRoom, handleMapRtcSignal, sendRtcPacket, getRtcStats, destroyMapRtc } from './map-rtc.js';
@@ -35,7 +35,11 @@ const M = {
   images: new Map(),
   layer: 'play',
   tool: 'select',
-  color: '#f43f5e',
+  color: '#000000',
+  lastObjColor: '#000000',
+  playerColor: '#f43f5e',
+  measureColor: '',
+  playerColorDirty: false,
   width: 4,
   selectedId: '',
   place: null,
@@ -1214,9 +1218,22 @@ function adopt(data) {
     adoptFowExplored(M.mapId, M.scene.fow?.resetSeq || 0, data.fowExplored || null);
   }
   loadedMapId = M.scene ? (M.mapId || '') : '';
+  if (data.index?.playerColors && !M.playerColorDirty) {
+    const srv = data.index.playerColors[myActorKey()];
+    if (hexOk(srv)) {
+      const clean = String(srv).toLowerCase();
+      M.playerColor = clean;
+      writeLocalPlayerColor(clean, M.campId);
+      const railSw = mount?.querySelector('#mapStdColorBtn .map-rail-swatch');
+      if (railSw && !M.colorPickerOpen) railSw.style.background = clean;
+      const accInp = $('mapAccent');
+      if (accInp && document.activeElement !== accInp) accInp.value = clean;
+    }
+  }
   stripGone(M.scene);
   stripGone(M.gm);
   if (M.mapId && prevMapId !== M.mapId) syncMapRtcRoom();
+  fillPresence();
 }
 function shellKey() {
   const maps = (M.index?.maps || []).map((m) => m.id).join(',');
@@ -1388,7 +1405,7 @@ function shellHtml() {
             <button type="button" class="map-rbtn" data-map="open-dice" aria-label="Würfelassistent" title="Würfelassistent öffnen">${stIcon('dice', 'w-4 h-4')}</button>
             <button type="button" class="map-rbtn" data-map="ini" aria-label="Initiative" title="Initiative öffnen">${stIcon('initiative', 'w-4 h-4')}</button>
             ${canControl() ? railToolBtn('fow', 'fowMask', 'Fog of War', 'Fog of War – Sichtbereich aufdecken/verdecken & Wände (Nur SL)') : ''}
-            <button type="button" id="mapStdColorBtn" class="map-rbtn map-color-rail-btn ${M.colorPickerOpen ? 'on' : ''}" data-map="std-color-toggle" aria-expanded="${M.colorPickerOpen ? 'true' : 'false'}" aria-label="Standardfarbe wählen" title="Standardfarbe (Zeichnen, Messen &amp; Ping)">
+            <button type="button" id="mapStdColorBtn" class="map-rbtn map-color-rail-btn ${M.colorPickerOpen ? 'on' : ''}" data-map="std-color-toggle" aria-expanded="${M.colorPickerOpen ? 'true' : 'false'}" aria-label="Standardfarbe wählen" title="Standardfarbe (Spieleridentität, Lineal &amp; Ping – pro Kampagnenkarte gespeichert)">
               <span class="map-rail-swatch" style="background:${esc(accentColor())}"></span>
             </button>
           </div>
@@ -2176,7 +2193,7 @@ function fillSide() {
      watch: !M.offline && Boolean(CLOUD.currentUser || CLOUD.isAdmin),
      watchBody: watchSideHtml(),
      watchBadge: getWatchTabBadge(),
-     chatBody: chatHtml({ esc, speakers: chatSpeakers(), speaker: M.speaker || '', diceOn: diceFeedOn(), msgs: M.chat || [], me: CLOUD.currentUser, canControl: canControl(), menuId: M.chatMenuId || '' }),
+     chatBody: chatHtml({ esc, speakers: chatSpeakers(), speaker: M.speaker || '', diceOn: diceFeedOn(), msgs: M.chat || [], me: CLOUD.currentUser, canControl: canControl(), menuId: M.chatMenuId || '', playerColors: allPlayerColorsMap() }),
      options: optionsHtml({ esc, palettes: schemeList(), scheme: M.scheme || '', accent: accentColor(), diceOn: diceFeedOn(), live: !M.offline, canExport: Boolean(M.offline || canControl()) }),
      opts: Boolean(M.optsOpen),
     sideTab: M.sideTab,
@@ -2697,7 +2714,8 @@ function activePresenceList() {
     const at = Math.max(latest, rec.at || 0);
     if (!at || now - at > MAP_PRESENCE_TTL_MS) { presenceMap.delete(k); continue; }
     const face = playerFace(rec.user || k);
-    out.push({ key: k, user: rec.user || face.name || k, img: face.img, letter: face.letter, isMe: Boolean(meKey && k === meKey), at });
+    const isMe = Boolean(meKey && k === meKey);
+    out.push({ key: k, user: rec.user || face.name || k, img: face.img, letter: face.letter, color: playerColorFor(rec.user || k, isMe), isMe, at });
   }
   out.sort((a, b) => (a.isMe === b.isMe ? String(a.user).localeCompare(String(b.user), 'de') : (a.isMe ? 1 : -1)));
   return out;
@@ -2711,12 +2729,14 @@ function fillPresence() {
   const avaHtml = (p) => p.img
     ? `<img class="map-pres-ava" src="${esc(p.img)}" alt="" draggable="false">`
     : `<span class="map-pres-ava map-pres-init" aria-hidden="true">${esc(p.letter)}</span>`;
-  const chipHtml = (p) => `<span class="map-pres-chip ${p.isMe ? 'me' : ''}" title="${esc(p.user)}${p.isMe ? ' (Du)' : ''} hat die Kampagnenkarte geöffnet">${avaHtml(p)}<span class="map-pres-name">${esc(p.user)}${p.isMe ? ' <small>(Du)</small>' : ''}</span></span>`;
+  const dotHtml = (p) => p.color ? `<span class="map-pres-col-dot" style="background:${esc(p.color)}" aria-hidden="true"></span>` : '';
+  const pcStyle = (p) => p.color ? ` style="--pc:${esc(p.color)}"` : '';
+  const chipHtml = (p) => `<span class="map-pres-chip ${p.isMe ? 'me' : ''}"${pcStyle(p)} title="${esc(p.user)}${p.isMe ? ' (Du)' : ''} hat die Kampagnenkarte geöffnet">${avaHtml(p)}${dotHtml(p)}<span class="map-pres-name">${esc(p.user)}${p.isMe ? ' <small>(Du)</small>' : ''}</span></span>`;
   const maxInline = 4;
   const shown = list.slice(0, maxInline).map(chipHtml).join('');
   const extraCnt = Math.max(0, list.length - maxInline);
   const allRows = list.length
-    ? list.map((p) => `<div class="map-pres-row ${p.isMe ? 'me' : ''}">${avaHtml(p)}<span class="map-pres-rname">${esc(p.user)}${p.isMe ? ' <small>(Du)</small>' : ''}</span></div>`).join('')
+    ? list.map((p) => `<div class="map-pres-row ${p.isMe ? 'me' : ''}"${pcStyle(p)}>${avaHtml(p)}${dotHtml(p)}<span class="map-pres-rname">${esc(p.user)}${p.isMe ? ' <small>(Du)</small>' : ''}</span></div>`).join('')
     : '<p class="map-note">Niemand sonst aktiv.</p>';
   const popHtml = M.presenceOpen
     ? `<div class="map-pres-pop" role="dialog" aria-label="Aktive Spieler auf der Kampagnenkarte"><div class="map-pres-pop-head"><span>Auf der Kampagnenkarte (${list.length})</span><button type="button" class="map-pres-pop-x" data-map="presence-toggle" aria-label="Schließen">${stIcon('close', 'w-3.5 h-3.5')}</button></div><div class="map-pres-pop-list">${allRows}</div></div>`
@@ -3432,11 +3452,7 @@ function palette() {
 }
 function rememberColor(color) {
   M.color = color;
-  let bag = {};
-  try { bag = JSON.parse(localStorage.getItem('mapToolColor') || '{}') || {}; } catch (err) { bag = {}; }
-  if (!bag || typeof bag !== 'object' || Array.isArray(bag)) bag = {};
-  bag[M.tool] = color;
-  safeStorageSet('mapToolColor', JSON.stringify(bag));
+  if (hexOk(color)) M.lastObjColor = String(color).toLowerCase();
 }
 
 function selectedStyleHits(kinds = ['shape', 'text', 'stroke'], explicitIds = null) {
@@ -3506,7 +3522,7 @@ function syncEditedTextAfterStyle(h) {
   syncTextElLive(h.obj);
   if (M.editText === h.obj.id) {
     M.font = clamp(toInt(h.obj.size, M.font), 10, 96);
-    if (hexOk(h.obj.color)) M.color = h.obj.color;
+    if (hexOk(h.obj.color)) { M.color = h.obj.color; M.lastObjColor = String(h.obj.color).toLowerCase(); }
     M.textBg = hexOk(h.obj.bgColor) ? h.obj.bgColor : '';
     M.fontFamily = h.obj.fontFamily || 'sans';
     M.bold = Boolean(h.obj.bold);
@@ -3589,15 +3605,50 @@ function updateStdColorDom(hex, hsv, opts = {}) {
 
 function commitStdColor(hex, opts = {}) {
   const clean = hexOk(hex) ? String(hex).toLowerCase() : '#f43f5e';
-  M.color = clean;
+  const isReset = Boolean(opts.reset);
+  M.playerColor = clean;
+  M.measureColor = '';
   M.colorDraft = clean;
   M.colorHsv = hexToHsv(clean);
-  rememberColor(clean);
-  writeMapUi('accent', clean);
+  writeLocalPlayerColor(isReset ? '' : clean, M.campId);
+  if (M.index) {
+    M.index.playerColors = M.index.playerColors && typeof M.index.playerColors === 'object' ? M.index.playerColors : {};
+    const meKey = myActorKey();
+    if (isReset) delete M.index.playerColors[meKey];
+    else M.index.playerColors[meKey] = clean;
+  }
+  const ownRuler = M.rulers.get(LIVE_TAB_ID);
+  if (ownRuler) {
+    ownRuler.color = clean;
+    renderAllRulers();
+    emitOwnRulerLive(ownRuler, { immediate: true });
+  }
   const accInp = $('mapAccent');
   if (accInp) accInp.value = clean;
   if (opts.close) M.colorPickerOpen = false;
   syncChrome();
+  fillPresence();
+  if (M.sideTab === 'chat' && !M.optsOpen) {
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    fillSide();
+  }
+  if (!M.offline && M.campId) {
+    const actorKey = myActorKey();
+    const liveOp = { kind: 'playerColor', user: actorKey, color: isReset ? '' : clean };
+    liveRtcPacket(liveOp, { reliable: true });
+    broadcast(liveOp, { ephemeral: true, skipRtc: true });
+    M.playerColorDirty = true;
+    const reqOp = isReset ? { kind: 'setPlayerColor', reset: true } : { kind: 'setPlayerColor', color: clean };
+    post({ action: 'mutate', mapId: M.mapId, op: reqOp })
+      .then((data) => {
+        if (data?.ok && data.index?.playerColors && M.index) {
+          M.index.playerColors = data.index.playerColors;
+        }
+      })
+      .catch(() => {})
+      .finally(() => { M.playerColorDirty = false; });
+  }
 }
 
 function syncChrome() {
@@ -3663,8 +3714,8 @@ function syncChrome() {
   const editIds = editHits.map((h) => h.obj.id).join(',');
   const optTool = editing ? hit.kind : M.tool;
   const o = hit?.obj || null;
-  const curColor = editing ? (o.color ?? '') : M.color;
-  const curStrokeClear = editing ? (hit.kind === 'shape' && !hexOk(o.color)) : !hexOk(M.color);
+  const curColor = editing ? (o.color ?? '') : (M.tool === 'measure' ? rulerColor() : (M.tool === 'shape' ? M.color : objColor()));
+  const curStrokeClear = editing ? (hit.kind === 'shape' && !hexOk(o.color)) : (M.tool === 'shape' && !hexOk(M.color));
   const curFill = editing && hit.kind === 'shape' ? (hexOk(o.fill) ? o.fill : '') : M.fill;
   const curWidth = editing && (hit.kind === 'shape' || hit.kind === 'stroke') ? toInt(o.width, M.width) : M.width;
   const curOpacity = editing ? objOpacity(o) : objOpacity({ opacity: M.opacity });
@@ -4044,7 +4095,44 @@ function commit(op) {
    fillWorld();
    fillSide();
  }
- function accentColor() { return hexOk(M.color) ? M.color : '#f43f5e'; }
+ function myActorKey() {
+   return low(CLOUD.currentUser) || (CLOUD.isAdmin ? '__admin__' : 'gast');
+ }
+ function playerColorStorageKey(campId = M.campId) {
+   return 'scherbensturm_map_pcol_' + myActorKey() + '_' + (String(campId || '').trim() || 'offline');
+ }
+ function readLocalPlayerColor(campId = M.campId) {
+   try {
+     const raw = String(localStorage.getItem(playerColorStorageKey(campId)) || '').trim().toLowerCase();
+     return hexOk(raw) ? raw : '';
+   } catch (e) { return ''; }
+ }
+ function writeLocalPlayerColor(hex, campId = M.campId) {
+   try {
+     const key = playerColorStorageKey(campId);
+     if (hexOk(hex)) safeStorageSet(key, String(hex).toLowerCase());
+     else localStorage.removeItem(key);
+   } catch (e) { warnCatch('Spielerfarbe speichern', e); }
+ }
+ function accentColor() { return hexOk(M.playerColor) ? String(M.playerColor).toLowerCase() : '#f43f5e'; }
+ function rulerColor() { return hexOk(M.measureColor) ? String(M.measureColor).toLowerCase() : accentColor(); }
+ function objColor() { return hexOk(M.color) ? String(M.color).toLowerCase() : (hexOk(M.lastObjColor) ? String(M.lastObjColor).toLowerCase() : '#000000'); }
+ function playerColorFor(user, isMe = false) {
+   if (isMe) return accentColor();
+   const k = low(user);
+   const srv = k && M.index?.playerColors && typeof M.index.playerColors === 'object' ? M.index.playerColors[k] : '';
+   return hexOk(srv) ? String(srv).toLowerCase() : '';
+ }
+ function allPlayerColorsMap() {
+   const out = {};
+   const src = M.index?.playerColors && typeof M.index.playerColors === 'object' ? M.index.playerColors : {};
+   Object.entries(src).forEach(([k, v]) => {
+     if (hexOk(v)) out[low(k)] = String(v).toLowerCase();
+   });
+   const meKey = myActorKey();
+   if (meKey && hexOk(accentColor())) out[meKey] = accentColor();
+   return out;
+ }
  function writeMapUi(name, value) {
    mapPref(name, value);
    const uk = findUserKeyByName?.(CLOUD.currentUser);
@@ -4056,11 +4144,11 @@ function commit(op) {
    scheduleCloudSync();
  }
  function readMapUi(name, fb) {
+   const local = mapPref(name);
+   if (local != null && local !== '') return local;
    const uk = findUserKeyByName?.(CLOUD.currentUser);
    const saved = uk && CLOUD.registry?.users?.[uk]?.mapUi?.[name];
-   if (saved != null && saved !== '') return saved;
-   const local = mapPref(name);
-   return local == null || local === '' ? fb : local;
+   return saved == null || saved === '' ? fb : saved;
  }
  function diceFeedOn() { return readMapUi('dice', '1') !== '0'; }
  function schemeList() {
@@ -4118,7 +4206,7 @@ function commit(op) {
      if (log && (diceFeedOn() || msg.kind !== 'dice')) {
        const empty = log.querySelector('.map-note');
        if (empty) empty.remove();
-       log.insertAdjacentHTML('beforeend', chatLineHtml(msg, { speakers: chatSpeakers(), me: CLOUD.currentUser, canControl: canControl(), menuId: '' }));
+       log.insertAdjacentHTML('beforeend', chatLineHtml(msg, { speakers: chatSpeakers(), me: CLOUD.currentUser, canControl: canControl(), menuId: '', playerColors: allPlayerColorsMap() }));
        syncChatScroll(false);
      }
      return;
@@ -4139,7 +4227,7 @@ function commit(op) {
    if (typing) {
      const art = $('mapChatLog')?.querySelector(`article[data-msg-id="${CSS.escape(id)}"]`);
      if (art && hit) {
-       art.outerHTML = chatLineHtml(hit, { speakers: chatSpeakers(), me: CLOUD.currentUser, canControl: canControl(), menuId: '' });
+       art.outerHTML = chatLineHtml(hit, { speakers: chatSpeakers(), me: CLOUD.currentUser, canControl: canControl(), menuId: '', playerColors: allPlayerColorsMap() });
      }
      return;
    }
@@ -4948,7 +5036,7 @@ function previewLine(points, color, width) {
     const y = Array.isArray(p) ? p[1] : p.y;
     return `${Math.round(x)},${Math.round(y)}`;
   }).join(' ');
-  g.innerHTML = `<polyline points="${pts}" fill="none" stroke="${hexOk(color) ? color : '#f43f5e'}" stroke-opacity="${objOpacity({ opacity: M.opacity })}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"></polyline>`;
+  g.innerHTML = `<polyline points="${pts}" fill="none" stroke="${hexOk(color) ? color : objColor()}" stroke-opacity="${objOpacity({ opacity: M.opacity })}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"></polyline>`;
 }
 function measureStrokeMetrics(distWorld, userPx = M.measureWidth) {
   const s = Math.max(0.05, Number(M.cam.s) || 1);
@@ -5093,22 +5181,35 @@ function renderSingleRuler(r, isOwn) {
     }
     inner += `<circle cx="${a.x}" cy="${a.y}" r="${(strokeW * 0.95).toFixed(2)}" fill="${color}"/>`;
   } else {
-    const hasArrow = lastLen > arrowLen * 0.6;
-    let drawPts = pts;
+    const wp = computeRulerWaypoints(pts, CELL, mPerCell);
+    const linePts = wp.pts;
+    if (linePts.length < 2) return { svg: '', label: '' };
+    if (wp.totalDist < 2) {
+      const p0 = linePts[0];
+      const svg = `<g data-ruler-key="${esc(r.key || '')}" opacity="${alpha.toFixed(2)}"><circle cx="${p0.x}" cy="${p0.y}" r="${(strokeW * 0.95).toFixed(2)}" fill="${color}" stroke="#0f172a" stroke-width="${(strokeW * 0.35).toFixed(2)}"/></g>`;
+      return { svg, label: '' };
+    }
+    const lpLast = linePts[linePts.length - 1];
+    const lpPrev = linePts[linePts.length - 2];
+    const wdx = lpLast.x - lpPrev.x;
+    const wdy = lpLast.y - lpPrev.y;
+    const wLastLen = Math.hypot(wdx, wdy);
+    const hasArrow = wLastLen > arrowLen * 0.6;
+    let drawPts = linePts;
     let arrowPoly = '';
     if (hasArrow) {
-      const ux = ldx / lastLen;
-      const uy = ldy / lastLen;
+      const ux = wdx / wLastLen;
+      const uy = wdy / wLastLen;
       const nx = -uy;
       const ny = ux;
-      const bx = last.x - ux * (arrowLen * 0.85);
-      const by = last.y - uy * (arrowLen * 0.85);
-      const lx = last.x - ux * arrowLen + nx * (arrowH / 2);
-      const ly = last.y - uy * arrowLen + ny * (arrowH / 2);
-      const rx = last.x - ux * arrowLen - nx * (arrowH / 2);
-      const ry = last.y - uy * arrowLen - ny * (arrowH / 2);
-      drawPts = [...pts.slice(0, -1), { x: bx, y: by }];
-      arrowPoly = `<polygon points="${last.x},${last.y} ${lx},${ly} ${rx},${ry}" fill="${color}"/>`;
+      const bx = lpLast.x - ux * (arrowLen * 0.85);
+      const by = lpLast.y - uy * (arrowLen * 0.85);
+      const lx = lpLast.x - ux * arrowLen + nx * (arrowH / 2);
+      const ly = lpLast.y - uy * arrowLen + ny * (arrowH / 2);
+      const rx = lpLast.x - ux * arrowLen - nx * (arrowH / 2);
+      const ry = lpLast.y - uy * arrowLen - ny * (arrowH / 2);
+      drawPts = [...linePts.slice(0, -1), { x: bx, y: by }];
+      arrowPoly = `<polygon points="${lpLast.x},${lpLast.y} ${lx},${ly} ${rx},${ry}" fill="${color}"/>`;
     }
     const polyStr = drawPts.map((p) => `${p.x},${p.y}`).join(' ');
     inner += `<polyline points="${polyStr}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="butt" stroke-linejoin="round"/>`;
@@ -5116,14 +5217,21 @@ function renderSingleRuler(r, isOwn) {
     // Startpunkt + alle Wegpunkt-Achsen klar markieren
     const dotR = (strokeW * 1.15).toFixed(2);
     const ringW = (strokeW * 0.35).toFixed(2);
-    pts.slice(0, -1).forEach((p, idx) => {
+    linePts.slice(0, -1).forEach((p, idx) => {
       inner += `<circle cx="${p.x}" cy="${p.y}" r="${idx === 0 ? (strokeW * 0.95).toFixed(2) : dotR}" fill="${color}" stroke="#0f172a" stroke-width="${ringW}"/>`;
     });
+    const svg = `<g data-ruler-key="${esc(r.key || '')}" opacity="${alpha.toFixed(2)}">${inner}</g>`;
+    const labels = wp.nodes.map((n) => {
+      const scr = worldToScreen(n.x, n.y);
+      const whoBadge = (n.isEnd && !isOwn && r.user) ? `<span class="map-measure-node-who" style="--rc:${esc(color)}">${esc(r.user)}</span>` : '';
+      return `<div class="map-measure-node ${n.isEnd ? 'is-end' : 'is-cp'} ${isOwn ? 'own' : 'remote'}" style="left:${Math.round(scr.x)}px;top:${Math.round(scr.y - 6)}px;border-color:${esc(color)}">${whoBadge}<span>${esc(n.label)}</span></div>`;
+    }).join('');
+    return { svg, label: labels };
   }
 
   const svg = `<g data-ruler-key="${esc(r.key || '')}" opacity="${alpha.toFixed(2)}">${inner}</g>`;
   const meters = totalDist / CELL * mPerCell;
-  const anchorA = mode === 'line' ? prev : pts[0];
+  const anchorA = pts[0];
   const anchorB = last;
   const mid = worldToScreen((anchorA.x + anchorB.x) / 2, (anchorA.y + anchorB.y) / 2);
   const sDx = (anchorB.x - anchorA.x) * (M.cam.s || 1);
@@ -5133,10 +5241,8 @@ function renderSingleRuler(r, isOwn) {
   let offY = (sDx / sLen) * 16;
   if (offY > 4) { offX = -offX; offY = -offY; }
   const whoTag = (!isOwn && r.user) ? `<span class="map-measure-who" style="--rc:${esc(color)}">${esc(r.user)}</span>` : '';
-  const segCount = pts.length - 1;
-  const segTag = (mode === 'line' && segCount > 1) ? `<span class="map-measure-seg">(${segCount} Abschn.)</span>` : '';
   const textLbl = customLabel || `${meters.toFixed(1).replace('.', ',')} m`;
-  const label = `<div class="map-measure ${isOwn ? 'own' : 'remote'}" style="left:${Math.round(mid.x + offX)}px;top:${Math.round(mid.y + offY - 6)}px;border-color:${esc(color)}">${whoTag}<span>${textLbl}</span>${segTag}</div>`;
+  const label = `<div class="map-measure ${isOwn ? 'own' : 'remote'}" style="left:${Math.round(mid.x + offX)}px;top:${Math.round(mid.y + offY - 6)}px;border-color:${esc(color)}">${whoTag}<span>${textLbl}</span></div>`;
   return { svg, label };
 }
 function pruneExpiredRulers() {
@@ -5173,7 +5279,7 @@ function setOwnRuler(points, { sticky = false, immediate = false, forceMode = ''
     user: rulerUserLabel(),
     mode: forceMode || M.measureMode,
     angle: M.measureAngle,
-    color: hexOk(M.color) ? M.color : '#38bdf8',
+    color: rulerColor(),
     width: M.measureWidth,
     transparency: M.measureTransparency,
     points: pts,
@@ -5581,7 +5687,7 @@ function emitOwnStrokeLive(points, layer, { clear = false, immediate = false } =
     ownerKey: LIVE_TAB_ID,
     user: rulerUserLabel(),
     layer: layer === 'map' ? 'map' : 'play',
-    color: hexOk(M.color) ? M.color : '#f43f5e',
+    color: objColor(),
     width: M.width,
     opacity: objOpacity({ opacity: M.opacity }),
     points: compactStrokePts(points, 140)
@@ -5895,7 +6001,7 @@ function previewPolygon(shiftKey = M.shiftDown) {
   const pts = poly.points;
   const cur = poly.cursor;
   const snapStart = Boolean(poly.snapStart);
-  const stroke = hexOk(M.color) ? M.color : '#38bdf8';
+  const stroke = objColor();
   const fill = hexOk(M.fill) ? M.fill : 'none';
   const op = objOpacity({ opacity: M.opacity });
   const inv = 1 / (M.cam.s || 1);
@@ -5934,7 +6040,7 @@ function cancelPolygon() {
   M.poly = null;
   previewLine(null);
 }
-function addWallFromPoints(points, closed = false, { color = M.color, width = M.width } = {}) {
+function addWallFromPoints(points, closed = false, { color = objColor(), width = M.width } = {}) {
   if (!canControl() || !M.scene) return null;
   const pts = copyPts(points);
   if (pts.length < 2) return null;
@@ -5942,7 +6048,7 @@ function addWallFromPoints(points, closed = false, { color = M.color, width = M.
     id: newId('wll_'),
     points: pts,
     closed: Boolean(closed && pts.length >= 3),
-    color: hexOk(color) ? color : '#f97316',
+    color: hexOk(color) ? color : '#000000',
     width: clamp(toInt(width, 4), 1, 24),
     seq: 1
   };
@@ -5964,7 +6070,7 @@ function finishPolygon(closed) {
   if (pts.length < 2) return;
   const layer = poly.layer || M.layer;
   if (layer === 'walls') {
-    addWallFromPoints(pts, Boolean(closed && pts.length >= 3), { color: M.color, width: M.width });
+    addWallFromPoints(pts, Boolean(closed && pts.length >= 3), { color: objColor(), width: M.width });
     return;
   }
   const shape = {
@@ -6015,7 +6121,7 @@ function previewFowPoly(shiftKey = M.shiftDown) {
   const snapStart = Boolean(fp.snapStart);
   const isWall = fp.kind === 'wall';
   const reveal = M.fowAction !== 'hide';
-  const stroke = isWall ? (hexOk(M.color) ? M.color : '#f97316') : (reveal ? '#22c55e' : '#f43f5e');
+  const stroke = isWall ? objColor() : (reveal ? '#22c55e' : '#f43f5e');
   const fill = isWall ? 'none' : (reveal ? 'rgba(34, 197, 94, 0.2)' : 'rgba(15, 23, 42, 0.5)');
   const inv = 1 / Math.max(0.15, M.cam.s || 1);
   const sw = Math.max(2.2, (isWall ? 3.2 : 2.5) * inv);
@@ -6057,7 +6163,7 @@ function flushFowPoly({ close = false, cancel = false } = {}) {
   if (cancel || !canControl() || !M.scene) return;
   const pts = copyPts(fp.points);
   if (fp.kind === 'wall') {
-    addWallFromPoints(pts, Boolean(close && pts.length >= 3), { color: M.color, width: M.width });
+    addWallFromPoints(pts, Boolean(close && pts.length >= 3), { color: objColor(), width: M.width });
     return;
   }
   if (pts.length < 3) return;
@@ -6730,7 +6836,7 @@ function startSingle(e) {
   }
   if (M.tool === 'measure') {
     const pt = measureSnapPt(world, e.altKey);
-    gesture = { type: 'measure', pointerId: e.pointerId, start: pt, points: [pt], cursor: pt, moved: false };
+    gesture = { type: 'measure', pointerId: e.pointerId, start: pt, points: [pt], cursor: pt, moved: false, rightDown: false, lastAnchorAt: 0 };
     setOwnRuler([pt, pt], { sticky: false, immediate: true });
   }
 }
@@ -6758,24 +6864,29 @@ function beginPan(e) {
   $('mapStage')?.classList.add('panning');
 }
 function anchorMeasureWaypoint(world, altKey = false) {
+  if (M.measureMode !== 'line') return false;
   if (gesture?.type === 'measure') {
     const pt = measureSnapPt(world, altKey);
     const last = gesture.points[gesture.points.length - 1];
-    if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 2) {
+    if (gesture.points.length < 31 && (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 2)) {
       gesture.points.push(pt);
     }
     gesture.cursor = pt;
     gesture.moved = true;
-    M.suppressCtxUntil = Date.now() + 450;
+    gesture.lastAnchorAt = Date.now();
+    M.suppressCtxUntil = Date.now() + 500;
     setOwnRuler([...gesture.points, pt], { sticky: false, immediate: true });
     return true;
   }
   const own = M.rulers.get(LIVE_TAB_ID);
-  if (own && own.sticky && M.tool === 'measure') {
+  if (own && own.sticky && own.mode === 'line' && M.tool === 'measure') {
     const pt = measureSnapPt(world, altKey);
-    const pts = [...normalizeRulerPoints(own.points), pt];
-    M.suppressCtxUntil = Date.now() + 450;
-    setOwnRuler(pts, { sticky: true, immediate: true });
+    const curPts = normalizeRulerPoints(own.points);
+    const last = curPts[curPts.length - 1];
+    if (curPts.length < 32 && (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 2)) {
+      M.suppressCtxUntil = Date.now() + 500;
+      setOwnRuler([...curPts, pt], { sticky: true, immediate: true, forceMode: 'line' });
+    }
     return true;
   }
   return false;
@@ -6854,6 +6965,14 @@ function onPointerDown(e) {
   flushStyleDraft();
   M.stageFocused = true;
   if (e.button === 2 && M.tool === 'measure') {
+    if (gesture?.type === 'measure') {
+      if (!gesture.rightDown && M.measureMode === 'line') {
+        gesture.rightDown = true;
+        anchorMeasureWaypoint(eventToWorld(e), e.altKey);
+      }
+      e.preventDefault();
+      return;
+    }
     const world = eventToWorld(e);
     if (anchorMeasureWaypoint(world, e.altKey)) {
       e.preventDefault();
@@ -7057,7 +7176,7 @@ function onPointerMove(e) {
       gesture.startPt = [anchor.x, anchor.y];
       gesture.points = [gesture.startPt, [ep.x, ep.y]];
       gesture.moved = Math.hypot(ep.x - anchor.x, ep.y - anchor.y) >= 2;
-      previewLine(gesture.points, M.color, M.width);
+      previewLine(gesture.points, objColor(), M.width);
       if (gesture.moved) emitOwnStrokeLive(gesture.points, gesture.layer || M.layer);
       return;
     }
@@ -7066,7 +7185,7 @@ function onPointerMove(e) {
     if (Math.hypot(world.x - last[0], world.y - last[1]) >= 2) {
       gesture.points.push([world.x, world.y]);
       gesture.moved = true;
-      previewLine(gesture.points, M.color, M.width);
+      previewLine(gesture.points, objColor(), M.width);
       emitOwnStrokeLive(gesture.points, gesture.layer || M.layer);
     }
     return;
@@ -7095,6 +7214,13 @@ function onPointerMove(e) {
     return;
   }
   if (gesture.type === 'measure') {
+    const rNow = Boolean(e.buttons & 2);
+    if (rNow && !gesture.rightDown && M.measureMode === 'line') {
+      gesture.rightDown = true;
+      anchorMeasureWaypoint(world, e.altKey);
+      return;
+    }
+    if (!rNow) gesture.rightDown = false;
     const pt = measureSnapPt(world, e.altKey);
     gesture.moved = true;
     gesture.cursor = pt;
@@ -7150,7 +7276,7 @@ function commitPaint(points, layer) {
       }
     }
     simp.push(points[points.length - 1]);
-    addWallFromPoints(simp, false, { color: M.color, width: M.width });
+    addWallFromPoints(simp, false, { color: objColor(), width: M.width });
     return;
   }
   const strokes = [];
@@ -7161,7 +7287,7 @@ function commitPaint(points, layer) {
     const end = Math.min(rounded.length, i + 110);
     const slice = rounded.slice(i, end);
     if (slice.length >= 2) {
-      const stroke = { id: newId('stk_'), color: M.color, width: M.width, opacity: op, points: slice, owner: low(CLOUD.currentUser), seq: 1, z: topZ++, rot: 0 };
+      const stroke = { id: newId('stk_'), color: objColor(), width: M.width, opacity: op, points: slice, owner: low(CLOUD.currentUser), seq: 1, z: topZ++, rot: 0 };
       addLocal(layer, 'strokes', stroke);
       strokes.push(stroke);
     }
@@ -7268,7 +7394,7 @@ function placeShape(a, b, alt, shift = false) {
         [box.x, box.y + box.h]
       ];
     }
-    addWallFromPoints(pts, true, { color: M.color, width: M.width });
+    addWallFromPoints(pts, true, { color: objColor(), width: M.width });
     return;
   }
   const shape = { id: newId('shp_'), kind: M.shapeKind === 'circle' ? 'circle' : 'rect', x: box.x, y: box.y, w: box.w, h: box.h, color: M.color, fill: M.fill, width: M.width, opacity: objOpacity({ opacity: M.opacity }), owner: low(CLOUD.currentUser), seq: 1, z: nextTopZ(M.layer), rot: 0 };
@@ -7300,7 +7426,7 @@ function placeText(at) {
   const bgColor = hexOk(M.textBg) ? M.textBg : '';
   const fontFamily = ['sans', 'arial', 'serif', 'mono', 'cursive'].includes(M.fontFamily) ? M.fontFamily : 'sans';
   const startDim = measureTextBox({ size, bold: Boolean(M.bold), italic: Boolean(M.italic), underline: Boolean(M.underline), bgColor, fontFamily }, '');
-  const text = { id: newId('txt_'), x: Math.round(at.x), y: Math.round(at.y), w: Math.max(140, startDim.w), h: startDim.h, text: '', size, bold: Boolean(M.bold), italic: Boolean(M.italic), underline: Boolean(M.underline), color: hexOk(M.color) ? M.color : '#0f172a', ...(bgColor ? { bgColor } : {}), ...(fontFamily !== 'sans' ? { fontFamily } : {}), opacity: objOpacity({ opacity: M.opacity }), owner: low(CLOUD.currentUser), seq: 1, z: nextTopZ(M.layer) };
+  const text = { id: newId('txt_'), x: Math.round(at.x), y: Math.round(at.y), w: Math.max(140, startDim.w), h: startDim.h, text: '', size, bold: Boolean(M.bold), italic: Boolean(M.italic), underline: Boolean(M.underline), color: objColor(), ...(bgColor ? { bgColor } : {}), ...(fontFamily !== 'sans' ? { fontFamily } : {}), opacity: objOpacity({ opacity: M.opacity }), owner: low(CLOUD.currentUser), seq: 1, z: nextTopZ(M.layer) };
   addLocal(M.layer, 'texts', text);
   commit({ kind: 'putText', layer: M.layer, text });
   rememberNew(M.layer, text.id, 'text');
@@ -7308,6 +7434,10 @@ function placeText(at) {
 }
 
 function finishPointer(e) {
+  if (gesture?.type === 'measure' && gesture.pointerId === e.pointerId && e.type === 'pointerup' && (e.button === 2 || Boolean(e.buttons & 1))) {
+    if (e.button === 2 || !(e.buttons & 2)) gesture.rightDown = false;
+    return;
+  }
   pointers.delete(e.pointerId);
   clearHold();
   if ((gesture?.type === 'cp-sv' || gesture?.type === 'cp-hue') && gesture.pointerId === e.pointerId) {
@@ -7587,8 +7717,13 @@ function finishPointer(e) {
     }
   } else if (g.type === 'measure') {
     const pt = measureSnapPt(world, e.altKey);
-    const pts = [...(g.points || [g.start]), pt];
-    if (!g.moved || (M.measureFade !== 'linger' && !e.shiftKey)) {
+    const basePts = Array.isArray(g.points) && g.points.length ? g.points : [g.start];
+    const lastBase = basePts[basePts.length - 1];
+    const pts = (basePts.length >= 2 && lastBase && Math.hypot(pt.x - lastBase.x, pt.y - lastBase.y) < 2)
+      ? [...basePts]
+      : [...basePts, pt];
+    const hasSpan = pts.some((p, i) => i > 0 && Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) >= 2);
+    if (!hasSpan || (M.measureFade !== 'linger' && !e.shiftKey)) {
       clearOwnRuler({ immediate: true });
     } else {
       setOwnRuler(pts, { sticky: true, immediate: true });
@@ -7769,7 +7904,7 @@ function onClick(e) {
     return;
   }
   if (act === 'std-color-clear') {
-    commitStdColor('#f43f5e', { close: false });
+    commitStdColor('#f43f5e', { close: false, reset: true });
     return;
   }
   if (act === 'std-color-cancel') {
@@ -7904,11 +8039,10 @@ function onClick(e) {
   if (act === 'text-bg-color') {
     const col = String(b.dataset.color || '').trim();
     if (!hexOk(col)) return;
+    M.textBg = col;
     const editIds = optEditIds(b);
     if (editIds) {
       applyStyleToSelected(['text'], (h) => { h.obj.bgColor = col; }, { explicitIds: editIds });
-    } else {
-      M.textBg = col;
     }
     M.pillPop = '';
     syncChrome();
@@ -8738,24 +8872,37 @@ function onClick(e) {
     M.pillPop = '';
     const editIds = optEditIds(b);
     if (editIds) {
+      rememberColor(col);
       applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.color = col; }, { explicitIds: editIds });
       return;
     }
+    if (M.tool === 'measure') {
+      if (hexOk(col)) {
+        M.measureColor = String(col).toLowerCase();
+        const own = M.rulers.get(LIVE_TAB_ID);
+        if (own) {
+          own.color = M.measureColor;
+          renderAllRulers();
+          emitOwnRulerLive(own, { immediate: true });
+        }
+      }
+      syncChrome();
+      return;
+    }
     rememberColor(col);
-    writeMapUi('accent', col);
     syncChrome();
     return;
   }
   if (act === 'fill-color') {
     const col = b.dataset.color;
     if (!hexOk(col)) return;
+    M.fill = col;
     M.pillPop = '';
     const editIds = optEditIds(b);
     if (editIds) {
       applyStyleToSelected(['shape'], (h) => { h.obj.fill = col; }, { explicitIds: editIds });
       return;
     }
-    M.fill = col;
     syncChrome();
     return;
   }
@@ -8992,7 +9139,7 @@ function onClick(e) {
 }
 function onChange(e) {
    if (handleWatchSideInput(e.target)) return;
-   if (e.target.id === 'mapAccent') { M.color = e.target.value; writeMapUi('accent', e.target.value); syncChrome(); return; }
+   if (e.target.id === 'mapAccent') { commitStdColor(e.target.value, { close: false }); return; }
    if (e.target.dataset.map === 'dice-feed') { writeMapUi('dice', e.target.checked ? '1' : '0'); $('mapSide').dataset.sig = ''; fillSide(); return; }
    if (e.target.id === 'mapChatWho') { M.speaker = e.target.value; writeMapUi('speaker', M.speaker); $('mapSide').dataset.sig = ''; fillSide(); return; }
    if (e.target.id === 'mapCamp') {
@@ -9216,7 +9363,7 @@ function onChange(e) {
   }
   if (e.target.dataset.map === 'stroke-clear') {
     const editIds = optEditIds(e.target);
-    const fallbackStroke = hexOk(M.color) ? M.color : '#38bdf8';
+    const fallbackStroke = hexOk(M.lastObjColor) ? M.lastObjColor : '#000000';
     const nextColor = e.target.checked ? 'transparent' : fallbackStroke;
     if (editIds) {
       applyStyleToSelected(['shape'], (h) => { h.obj.color = nextColor; }, { explicitIds: editIds });
@@ -9286,7 +9433,17 @@ function onChange(e) {
     safeStorageSet('mapCustomColors', JSON.stringify(next));
     const editIds = optEditIds(e.target);
     if (editIds) {
+      rememberColor(value);
       applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.color = value; }, { explicitIds: editIds });
+    } else if (M.tool === 'measure') {
+      M.measureColor = value.toLowerCase();
+      const own = M.rulers.get(LIVE_TAB_ID);
+      if (own) {
+        own.color = M.measureColor;
+        renderAllRulers();
+        emitOwnRulerLive(own, { immediate: true });
+      }
+      syncChrome();
     } else {
       rememberColor(value);
       syncChrome();
@@ -9566,7 +9723,7 @@ function syncShiftPreview(shiftOn, altOn = M.altDown) {
       gesture.startPt = [anchor.x, anchor.y];
       gesture.points = [gesture.startPt, [ep.x, ep.y]];
       gesture.moved = Math.hypot(ep.x - anchor.x, ep.y - anchor.y) >= 2;
-      previewLine(gesture.points, M.color, M.width);
+      previewLine(gesture.points, objColor(), M.width);
     } else if (gesture.straight) {
       gesture.straight = false;
     }
@@ -10054,6 +10211,22 @@ function handleLiveMapOp(msg) {
   if (msg.ephemeral && msg.op?.kind === 'chat') { noteChat(msg.op.msg); return; }
   if (msg.ephemeral && msg.op?.kind === 'chat-hide') { applyChatHiddenLocal(msg.op.id); return; }
   if (msg.ephemeral && msg.op?.kind === 'chat-drop') { dropChatLocal(msg.op.id); return; }
+  if (msg.ephemeral && msg.op?.kind === 'playerColor') {
+    const uk = low(msg.op.user);
+    if (uk && M.index) {
+      M.index.playerColors = M.index.playerColors && typeof M.index.playerColors === 'object' ? M.index.playerColors : {};
+      const col = String(msg.op.color || '').trim().toLowerCase();
+      if (hexOk(col)) M.index.playerColors[uk] = col;
+      else delete M.index.playerColors[uk];
+      fillPresence();
+      if (M.sideTab === 'chat' && !M.optsOpen) {
+        const side = $('mapSide');
+        if (side) side.dataset.sig = '';
+        fillSide();
+      }
+    }
+    return;
+  }
   if (msg.mapId !== M.mapId) return;
   if (msg.ephemeral && msg.op?.kind === 'ping') {
     applyIncomingPing(msg.op);
@@ -10258,7 +10431,22 @@ function bind() {
   if (booted) return;
   booted = true;
   mount.addEventListener('pointerdown', onPointerDown);
-  mount.addEventListener('mousedown', (e) => { if (e.button === 1 && e.target.closest('#mapStage')) e.preventDefault(); });
+  mount.addEventListener('mousedown', (e) => {
+    if (e.button === 1 && e.target.closest('#mapStage')) e.preventDefault();
+    if (e.button === 2 && gesture?.type === 'measure' && M.measureMode === 'line') {
+      e.preventDefault();
+      if (!gesture.rightDown) {
+        gesture.rightDown = true;
+        anchorMeasureWaypoint(eventToWorld(e), e.altKey);
+      }
+    }
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 2 && gesture?.type === 'measure') gesture.rightDown = false;
+  });
+  window.addEventListener('contextmenu', (e) => {
+    if (gesture?.type === 'measure' || Date.now() < (M.suppressCtxUntil || 0)) e.preventDefault();
+  });
   mount.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', finishPointer);
   window.addEventListener('pointercancel', finishPointer);
@@ -10735,8 +10923,15 @@ function bind() {
   mount.addEventListener('pointercancel', (e) => { if (touchDrag && e.pointerId === touchDrag.pointerId) finishTouchDrag(e, true); });
   mount.addEventListener('contextmenu', (e) => {
     if (Date.now() < (M.suppressCtxUntil || 0)) { e.preventDefault(); return; }
+    if (gesture?.type === 'measure') {
+      e.preventDefault();
+      if (M.measureMode === 'line' && !gesture.rightDown && Date.now() - (gesture.lastAnchorAt || 0) > 150) {
+        anchorMeasureWaypoint(eventToWorld(e), e.altKey);
+      }
+      return;
+    }
     if ((M.poly || M.fowPoly) && e.target.closest('#mapStage')) { e.preventDefault(); return; }
-    if (M.tool === 'measure' && e.target.closest('#mapStage')) {
+    if (M.tool === 'measure' && M.measureMode === 'line' && e.target.closest('#mapStage')) {
       e.preventDefault();
       anchorMeasureWaypoint(eventToWorld(e), e.altKey);
       return;
@@ -10921,14 +11116,24 @@ function bind() {
       if (clearChk) clearChk.checked = false;
       const editIds = optEditIds(e.target);
       if (editIds) {
+        rememberColor(val);
         applyStyleToSelected(['shape', 'text', 'stroke'], (h) => { h.obj.color = val; }, { commitNow: false, rechrome: false, explicitIds: editIds });
+      } else if (M.tool === 'measure') {
+        M.measureColor = val.toLowerCase();
+        const own = M.rulers.get(LIVE_TAB_ID);
+        if (own) {
+          own.color = M.measureColor;
+          renderAllRulers();
+          emitOwnRulerLive(own, { immediate: false });
+        }
       } else {
-        M.color = val;
+        rememberColor(val);
       }
       return;
     }
     if (e.target.dataset?.map === 'fill' && hexOk(e.target.value)) {
       const val = e.target.value;
+      M.fill = val;
       const opt = e.target.closest('#mapOpt');
       const hexInp = opt?.querySelector('[data-map="fill-hex"]');
       if (hexInp) hexInp.value = val;
@@ -10937,21 +11142,18 @@ function bind() {
       const editIds = optEditIds(e.target);
       if (editIds) {
         applyStyleToSelected(['shape'], (h) => { h.obj.fill = val; }, { commitNow: false, rechrome: false, explicitIds: editIds });
-      } else {
-        M.fill = val;
       }
       return;
     }
     if (e.target.dataset?.map === 'text-bg-pick' && hexOk(e.target.value)) {
       const val = e.target.value;
+      M.textBg = val;
       const opt = e.target.closest('#mapOpt');
       const hexInp = opt?.querySelector('[data-map="text-bg-hex"]');
       if (hexInp) hexInp.value = val;
       const editIds = optEditIds(e.target);
       if (editIds) {
         applyStyleToSelected(['text'], (h) => { h.obj.bgColor = val; }, { commitNow: false, rechrome: false, explicitIds: editIds });
-      } else {
-        M.textBg = val;
       }
       return;
     }
@@ -11081,8 +11283,10 @@ function ensureCss() {
 }
 
  function loadMapPrefs() {
-   const accent = readMapUi('accent', '');
-   if (hexOk(accent)) M.color = accent;
+   M.color = '#000000';
+   M.lastObjColor = '#000000';
+   const savedPcol = readLocalPlayerColor(M.campId);
+   M.playerColor = hexOk(savedPcol) ? savedPcol : '#f43f5e';
    const scheme = readMapUi('scheme', '');
    if (scheme) applyScheme(scheme);
    const savedMw = readMapUi('measureWidth', '');
@@ -11140,7 +11344,6 @@ function ensureCss() {
      fetchCustomIcons(false),
      fetchTokenMarkers(false)
    ]);
-   loadMapPrefs();
   if (!CLOUD.currentUser && !CLOUD.isAdmin) {
     mount.innerHTML = deniedHtml('Melde dich in der Lobby an, dann öffne die Karte erneut.');
     return;
@@ -11157,6 +11360,7 @@ function ensureCss() {
   }
   M.campId = asked || camps[0].id;
   CLOUD.activeCampaignId = M.campId;
+  loadMapPrefs();
   bind();
   await reload({ fitCam: true });
   initMapRtc({
