@@ -1559,32 +1559,44 @@ export function tplLobbyScreen(){
             <div class="flex flex-wrap items-center gap-1.5 pt-1">
               <a href="?sheet=1" data-action="open-local-sheet" class="btn py-1.5 px-2.5 text-xs">${icon('wrench','w-3.5 h-3.5')}<span>Lokaler Bogen</span></a>
               <a href="${esc(lobbyUrl)}" data-action="copy-share-link" data-url="${esc(lobbyUrl)}" class="btn btn-ghost py-1.5 px-2.5 text-xs">${icon('link','w-3.5 h-3.5')}<span>Lobby-Link</span></a>
-              <a href="?lobby=1&amp;modal=admin" data-action="open-admin-panel" data-tip="${CLOUD.isAdmin?'Admin-Modus aktiv – Verwaltung öffnen':'Admin-PIN eingeben &amp; Verwaltung öffnen'}" class="${CLOUD.isAdmin?'st-badge-admin !py-1.5 !px-2.5 !text-xs':'btn btn-ghost py-1.5 px-2.5 text-xs'}">${icon('admin','w-3.5 h-3.5')}<span>${CLOUD.isAdmin?'Admin aktiv':'Admin'}</span></a>
+              ${CLOUD.isAdmin?`<a href="?lobby=1&amp;modal=admin" data-action="open-admin-panel" data-tip="Admin-Modus aktiv – Verwaltung öffnen" class="st-badge-admin !py-1.5 !px-2.5 !text-xs">${icon('admin','w-3.5 h-3.5')}<span>Admin aktiv</span></a>`:''}
             </div>
           </div>
-          <div class="lg:col-span-7 relative z-30 min-w-0">
+          <div class="lg:col-span-7 relative z-30 min-w-0 space-y-2">
+            ${CLOUD.authConfigured===false?`<div role="alert" class="p-3 rounded-lg border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] text-[var(--st-warn)] text-xs font-semibold flex items-start gap-2">${icon('alertTriangle','w-4 h-4 mt-0.5 shrink-0')}<span>Server-Konfiguration unvollständig: <code class="font-mono">AUTH_SECRET</code> ist in Netlify noch nicht hinterlegt.</span></div>`:''}
             <form id="formLobbyAuth" class="subcard p-3.5 sm:p-4 space-y-3 min-w-0">
-              <div class="text-[11px] font-bold uppercase tracking-wider t-mut">Spieler-Login &amp; Registrierung</div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="inline-flex items-center gap-1 p-1 rounded-lg border bdr-line bg-[var(--st-subtle)]" role="tablist" aria-label="Anmeldung oder Registrierung">
+                  <button type="button" role="tab" aria-selected="${UI.authMode!=='register'}" data-action="auth-mode-login" class="btn ${UI.authMode!=='register'?'btn-pri':'btn-ghost'} py-1 px-2.5 text-xs font-bold">${icon('login','w-3.5 h-3.5')}<span>Anmelden</span></button>
+                  <button type="button" role="tab" aria-selected="${UI.authMode==='register'}" data-action="auth-mode-register" class="btn ${UI.authMode==='register'?'btn-ok':'btn-ghost'} py-1 px-2.5 text-xs font-bold">${icon('userPlus','w-3.5 h-3.5')}<span>Registrieren</span></button>
+                </div>
+                ${UI.authMode!=='register'?`<button type="button" data-action="open-emergency-recovery" class="btn btn-ghost py-1 px-2 text-[11px] font-semibold t-mut hover:text-[var(--txt)]">${icon('key','w-3.5 h-3.5')}<span>Inhaber-Notfall</span></button>`:''}
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div class="min-w-0">
                   <label for="inpLobbyUser" class="block text-[10px] font-bold t-mut mb-1">SPIELERNAME</label>
                   <input id="inpLobbyUser" type="text" autocomplete="username" enterkeyhint="next" placeholder="Name..." class="inp w-full py-2 px-2.5 text-xs sm:text-sm font-semibold"/>
                 </div>
                 <div class="min-w-0">
-                  <label for="inpLobbyPass" class="block text-[10px] font-bold t-mut mb-1">PASSWORT</label>
-                  <input id="inpLobbyPass" type="password" autocomplete="current-password" enterkeyhint="go" placeholder="Passwort..." class="inp w-full py-2 px-2.5 text-xs sm:text-sm font-semibold"/>
+                  <label for="inpLobbyPass" class="block text-[10px] font-bold t-mut mb-1">${UI.authMode==='register'?'PASSWORT (MIND. 8 ZEICHEN)':'PASSWORT'}</label>
+                  <input id="inpLobbyPass" type="password" autocomplete="${UI.authMode==='register'?'new-password':'current-password'}" enterkeyhint="${UI.authMode==='register'?'next':'go'}" placeholder="${UI.authMode==='register'?'Mind. 8 Zeichen...':'Passwort...'}" class="inp w-full py-2 px-2.5 text-xs sm:text-sm font-semibold"/>
                 </div>
-                <div class="min-w-0">
+                ${UI.authMode==='register'?`<div class="min-w-0">
                   <label for="inpLobbyPass2" class="block text-[10px] font-bold t-mut mb-1">WIEDERHOLEN</label>
-                  <input id="inpLobbyPass2" type="password" autocomplete="new-password" enterkeyhint="done" placeholder="Nur Registrierung..." class="inp w-full py-2 px-2.5 text-xs sm:text-sm font-semibold"/>
-                </div>
+                  <input id="inpLobbyPass2" type="password" autocomplete="new-password" enterkeyhint="${CLOUD.inviteRequired!==false&&CLOUD.hasAnyUsers!==false?'next':'done'}" placeholder="Passwort wiederholen..." class="inp w-full py-2 px-2.5 text-xs sm:text-sm font-semibold"/>
+                </div>`:''}
+                ${UI.authMode==='register'&&CLOUD.inviteRequired!==false&&CLOUD.hasAnyUsers!==false?`<div class="min-w-0">
+                  <label for="inpLobbyInvite" class="block text-[10px] font-bold t-mut mb-1">EINLADUNGSCODE</label>
+                  <input id="inpLobbyInvite" type="text" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="z. B. STURM-XXXX-XXXX" class="inp w-full py-2 px-2.5 text-xs sm:text-sm font-semibold font-mono"/>
+                </div>`:''}
               </div>
               <div class="flex flex-wrap items-center justify-end gap-2">
-                <button type="button" data-action="user-register" class="btn btn-ok py-1.5 px-3 text-xs font-bold">Registrieren</button>
-                <button type="submit" class="btn btn-pri py-1.5 px-4 text-xs font-bold">${icon('login','w-3.5 h-3.5')}<span>Anmelden</span></button>
+                ${UI.authMode==='register'
+                  ?`<button type="submit" class="btn btn-ok py-1.5 px-4 text-xs font-bold">${icon('userPlus','w-3.5 h-3.5')}<span>Registrieren</span></button>`
+                  :`<button type="submit" class="btn btn-pri py-1.5 px-4 text-xs font-bold">${icon('login','w-3.5 h-3.5')}<span>Anmelden</span></button>`}
               </div>
             </form>
-            <div id="lobbyAuthErr" role="alert" aria-live="assertive" data-action="dismiss-lobby-auth-err" class="${UI.lobbyAuthError?'':'hidden '}st-alert-err mt-2 flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer">
+            <div id="lobbyAuthErr" role="alert" aria-live="assertive" data-action="dismiss-lobby-auth-err" class="${UI.lobbyAuthError?'':'hidden '}st-alert-err flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer">
               <span id="lobbyAuthErrMsg" class="break-words">${esc(UI.lobbyAuthError||'')}</span>
               <button type="button" data-action="dismiss-lobby-auth-err" aria-label="Fehlermeldung schließen" class="btn btn-ghost !p-1 shrink-0">${icon('close','w-3.5 h-3.5')}</button>
             </div>

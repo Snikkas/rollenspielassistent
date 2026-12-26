@@ -348,7 +348,7 @@ async function sendSheetPresence(charId,op='ping',{ keepalive=false }={}){
   const payload=JSON.stringify({ action:'sheetPresence', charId:cid, op, actorUser, isAdmin:Boolean(CLOUD.isAdmin), tabId:LIVE_TAB_ID });
   try{
     if(keepalive){
-      fetch(getCloudEndpoint(),{ method:'POST', headers:{'Content-Type':'application/json'}, body:payload, keepalive:true }).catch(()=>{});
+      cloudFetch(getCloudEndpoint(),{ method:'POST', headers:{'Content-Type':'application/json'}, body:payload, keepalive:true }).catch(()=>{});
       return;
     }
     const res=await fetchJsonNoStore(getCloudEndpoint(),{ method:'POST', headers:{'Content-Type':'application/json'}, body:payload });
@@ -409,7 +409,8 @@ export function syncSheetPresenceLifecycle(){
 }
 const TRASH_OVERRIDE_TTL_MS=25000;
 const recentTrashOverrides=new Map();
-const fetchJsonNoStore=(url,opts={})=>fetch(url,{cache:'no-store',...opts,headers:{'Accept':'application/json',...(opts.headers||{})}});
+const cloudFetch=(url,opts={})=>fetch(url,{credentials:'include',...opts});
+const fetchJsonNoStore=(url,opts={})=>cloudFetch(url,{cache:'no-store',...opts,headers:{'Accept':'application/json',...(opts.headers||{})}});
 function pruneTrashOverrides(){
   const now=Date.now();
   for(const [k,v] of recentTrashOverrides.entries()){
@@ -1503,6 +1504,150 @@ export function clearLiveDiceFeed(){
 }
 
 export const getCloudEndpoint=()=>{const base=String(CLOUD.serverUrl||'').trim().replace(/\/+$/,'');return `${base}/.netlify/functions/sheets`;};
+export const getAuthEndpoint=()=>{const base=String(CLOUD.serverUrl||'').trim().replace(/\/+$/,'');return `${base}/.netlify/functions/auth`;};
+
+export async function callAuthApi(action, payload={}){
+  try{
+    const res=await cloudFetch(getAuthEndpoint(),{
+      method:'POST',
+      cache:'no-store',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({action,...payload})
+    });
+    const data=await res.json().catch(()=>null);
+    if(res.status===404){
+      CLOUD.authServerAvailable=false;
+      return {ok:false,status:404,offline:true,data:data||{error:'Auth-Server nicht erreichbar.'}};
+    }
+    if(data&&typeof data==='object') CLOUD.authServerAvailable=true;
+    return {ok:res.ok,status:res.status,offline:false,data:data||{error:`HTTP ${res.status}`}};
+  }catch(e){
+    return {ok:false,status:0,offline:true,data:{error:'Auth-Server nicht erreichbar.'}};
+  }
+}
+
+export function applyAuthSessionState(data){
+  if(!data||typeof data!=='object') return;
+  CLOUD.authChecked=true;
+  if(data.configured===false){
+    CLOUD.authConfigured=false;
+    CLOUD.currentUser='';
+    CLOUD.isAdmin=false;
+    CLOUD.isSuperAdmin=false;
+    CLOUD.has2fa=false;
+    CLOUD.mustChangePassword=false;
+    CLOUD.coAdmins=[];
+    CLOUD.hasInviteCode=false;
+    CLOUD.inviteCode='';
+    try{localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){}
+    return;
+  }
+  CLOUD.authConfigured=true;
+  if(data.superAdminKey) CLOUD.superAdminKey=String(data.superAdminKey).trim().toLowerCase()||'snikkas';
+  if(data.inviteRequired!==undefined) CLOUD.inviteRequired=data.inviteRequired!==false;
+  if(data.hasAnyUsers!==undefined) CLOUD.hasAnyUsers=Boolean(data.hasAnyUsers);
+  if(data.authenticated===true){
+    CLOUD.currentUser=String(data.user||'').trim();
+    CLOUD.isAdmin=Boolean(data.isAdmin);
+    CLOUD.isSuperAdmin=Boolean(data.isSuperAdmin);
+    CLOUD.has2fa=Boolean(data.has2fa);
+    CLOUD.mustChangePassword=Boolean(data.mustChangePassword);
+    CLOUD.coAdmins=Array.isArray(data.coAdmins)?data.coAdmins.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean):[];
+    if(data.hasInviteCode!==undefined) CLOUD.hasInviteCode=Boolean(data.hasInviteCode);
+    if(data.inviteCode!==undefined) CLOUD.inviteCode=String(data.inviteCode||'');
+    safeStorageSet('scherbensturm_cloud_user',CLOUD.currentUser);
+    try{localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){}
+  }else if(data.authenticated===false){
+    CLOUD.currentUser='';
+    CLOUD.isAdmin=false;
+    CLOUD.isSuperAdmin=false;
+    CLOUD.has2fa=false;
+    CLOUD.mustChangePassword=false;
+    CLOUD.coAdmins=[];
+    CLOUD.hasInviteCode=false;
+    CLOUD.inviteCode='';
+    try{localStorage.removeItem('scherbensturm_cloud_user');localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){}
+  }
+}
+
+export async function fetchAuthSession(){
+  const res=await callAuthApi('me');
+  if(res.offline){
+    CLOUD.authServerAvailable=false;
+    CLOUD.authChecked=true;
+    return res;
+  }
+  if(res.data&&typeof res.data==='object'){
+    applyAuthSessionState(res.data);
+  }
+  return res;
+}
+
+export async function authLogin(username,password){
+  const res=await callAuthApi('login',{username,password});
+  if(res.ok&&res.data&&!res.data.needs2fa) applyAuthSessionState(res.data);
+  return res;
+}
+
+export async function authRegister(username,password,inviteCode=''){
+  const res=await callAuthApi('register',{username,password,inviteCode});
+  if(res.ok&&res.data) applyAuthSessionState(res.data);
+  return res;
+}
+
+export async function authLogout(allDevices=false){
+  const res=await callAuthApi(allDevices?'logoutAll':'logout');
+  applyAuthSessionState({configured:CLOUD.authConfigured,authenticated:false,superAdminKey:CLOUD.superAdminKey,inviteRequired:CLOUD.inviteRequired,hasAnyUsers:CLOUD.hasAnyUsers});
+  return res;
+}
+
+export async function authChangePassword(currentPassword,newPassword){
+  const res=await callAuthApi('changePassword',{currentPassword,newPassword});
+  if(res.ok&&res.data){
+    CLOUD.mustChangePassword=Boolean(res.data.mustChangePassword);
+  }
+  return res;
+}
+
+export async function authAdminResetPassword(targetUser){
+  return await callAuthApi('adminResetPassword',{targetUser});
+}
+
+export async function authSetCoAdmin(targetUser,enabled){
+  const res=await callAuthApi('setCoAdmin',{targetUser,enabled:Boolean(enabled)});
+  if(res.ok&&Array.isArray(res.data?.coAdmins)){
+    CLOUD.coAdmins=res.data.coAdmins.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
+  }
+  return res;
+}
+
+export async function authSetInviteCode({inviteCode='',generate=false}={}){
+  const res=await callAuthApi('setInviteCode',{inviteCode,generate:Boolean(generate)});
+  if(res.ok&&res.data){
+    CLOUD.hasInviteCode=Boolean(res.data.hasInviteCode);
+    CLOUD.inviteCode=String(res.data.inviteCode||'');
+    CLOUD.inviteRequired=res.data.inviteRequired!==false;
+  }
+  return res;
+}
+
+export async function authEmergencyRecovery(recoveryCode,newPassword,reset2fa=false){
+  const res=await callAuthApi('emergencyRecovery',{recoveryCode,newPassword,reset2fa:Boolean(reset2fa)});
+  if(res.ok&&res.data) applyAuthSessionState(res.data);
+  return res;
+}
+
+export async function authRenameUser(oldName,newName){
+  return await callAuthApi('renameUser',{oldName,newName});
+}
+
+export async function authAdminDeleteUser(targetUser){
+  const res=await callAuthApi('adminDeleteUser',{targetUser});
+  if(res.ok&&Array.isArray(res.data?.coAdmins)){
+    CLOUD.coAdmins=res.data.coAdmins.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
+  }
+  return res;
+}
 export async function syncCloudRegistry(push=false,opts={}){
   if(!push){
     if(registryPushInFlight>0||(Date.now()-lastRegistryPushMs<2500)) return;
@@ -1537,7 +1682,7 @@ async function syncCloudRegistryImpl(push=false){
     campaigns:normalizeCampaigns(CLOUD.registry.campaigns),
     gmUsers:Array.isArray(CLOUD.registry.gmUsers)?[...new Set(CLOUD.registry.gmUsers.map(u=>String(u||'').trim()).filter(Boolean))]:[],
     lobbyLogo:String(CLOUD.registry.lobbyLogo??''),
-    adminHash:CLOUD.registry.adminHash??'',
+    adminHash:'',
     diceClearedAt:toInt(CLOUD.registry.diceClearedAt,0),
     diceClearedByCamp:clone(CLOUD.registry.diceClearedByCamp||{}),
     charLobby:(CLOUD.registry.charLobby&&typeof CLOUD.registry.charLobby==='object')?clone(CLOUD.registry.charLobby):{},
@@ -1797,7 +1942,7 @@ async function syncCloudRegistryImpl(push=false){
       ensureAllRegistryUsers();
       CLOUD.registry.campaigns=normalizeCampaigns(localSnap?localSnap.campaigns:CLOUD.registry.campaigns);
       const payload={charId:REGISTRY_ID,profile:{name:'__REGISTRY__'},registry:CLOUD.registry,_summary:{updatedAt:stamp()},_reqAuth:getSheetAuthPayload()};
-      await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       lastRegistryPushMs=Date.now();
       saveRegistryLocal();
     }else{
@@ -1854,6 +1999,13 @@ export async function renameUserAccount(oldName,newName){
   if(conflictKey&&conflictKey.toLowerCase()!==oldKey.toLowerCase()){
     toast(`⚠️ Der Benutzername „${conflictKey}“ ist bereits vergeben.`);
     return false;
+  }
+  if(CLOUD.authServerAvailable){
+    const authRes=await authRenameUser(oldKey,cleanNew);
+    if(!authRes.ok&&!authRes.offline){
+      toast(`🔒 ${authRes.data?.error||'Umbenennung vom Server abgelehnt.'}`);
+      return false;
+    }
   }
   const oldLow=oldKey.toLowerCase();
   const isOldUser=v=>String(v||'').trim().toLowerCase()===oldLow;
@@ -1977,7 +2129,7 @@ export async function renameUserAccount(oldName,newName){
   for(const cid of ownedCharIds){
     if(!cid||cid===REGISTRY_ID||cid===LIBRARY_ID||cid===PATCHNOTES_ID||cid===FEEDBACK_ID||cid===ICON_STORE_ID) continue;
     try{
-      const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(cid)}`,{headers:getSheetAuthHeaders()});
+      const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(cid)}`,{headers:getSheetAuthHeaders()});
       if(!res.ok) continue;
       const data=await res.json();
       if(!data||data.error) continue;
@@ -1987,7 +2139,7 @@ export async function renameUserAccount(oldName,newName){
         data._summary.owner=cleanNew;
         if(CLOUD.isAdmin) data._AdminOverride=true;
         data._reqAuth=getSheetAuthPayload();
-        await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+        await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       }
     }catch(e){warnCatch('Charakter umbenennen',e);}
   }
@@ -2313,7 +2465,7 @@ export async function duplicateCharacterSheet(charId){
     let srcData=null;
     if(UI.sheetLoaded&&S.charId===charId&&!CLOUD.viewingRemote){srcData=clone(S);}
     else{
-      const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(charId)}`,{headers:getSheetAuthHeaders()});
+      const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(charId)}`,{headers:getSheetAuthHeaders()});
       if(res.ok) srcData=await res.json();
     }
     if(!srcData||srcData.error){toast('⚠️ Charakterdaten für Kopie konnten nicht geladen werden.');return;}
@@ -2342,7 +2494,7 @@ export async function duplicateCharacterSheet(charId){
     if(!isEnemy) markCharPrivate(newId);
     await syncCloudRegistry(true);
     srcData._reqAuth=getSheetAuthPayload();
-    await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(srcData)});
+    await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(srcData)});
     await fetchLobbyList(true);
     toast(isEnemy?`📋 Vorlagen-Kopie „${srcData.profile.name}“ angelegt!`:`📋 Kopie „${srcData.profile.name}“ unter „Ohne Kampagne / Allgemein“ angelegt!`);
   }catch(e){toast('⚠️ Kopieren fehlgeschlagen.');}
@@ -2894,7 +3046,7 @@ export function sendKeepaliveSnapshot(){
   const useKeepalive=snap.byteSize<CLOUD_SYNC_KEEPALIVE_LIMIT;
   CLOUD_SYNC.dirty=false;
   try{
-    fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:snap.bodyJson,keepalive:useKeepalive}).catch(()=>{});
+    cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:snap.bodyJson,keepalive:useKeepalive}).catch(()=>{});
     return true;
   }catch(e){return false;}
 }
@@ -2932,7 +3084,7 @@ export async function pushToCloud(silent=false,opts={}){
     let ok=false, registrySynced=!snap.needRegistryPush;
     try{
       if(opts.keepalive){
-        const res=await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:snap.bodyJson,keepalive:useKeepalive});
+        const res=await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:snap.bodyJson,keepalive:useKeepalive});
         const data=await res.json().catch(()=>({}));
         if(!res.ok||data.error) throw new Error(data.error||`HTTP ${res.status}`);
         if(snap.needRegistryPush){
@@ -2943,7 +3095,7 @@ export async function pushToCloud(silent=false,opts={}){
           await syncCloudRegistry(true);
           registrySynced=true;
         }
-        const res=await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:snap.bodyJson});
+        const res=await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:snap.bodyJson});
         const data=await res.json().catch(()=>({}));
         if(!res.ok||data.error) throw new Error(data.error||`HTTP ${res.status}`);
       }
@@ -3136,7 +3288,7 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
       if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
     }
     const url=`${getCloudEndpoint()}?id=${encodeURIComponent(targetId)}`;
-    const res=await fetch(url,{
+    const res=await cloudFetch(url,{
       headers:getSheetAuthHeaders(),
       cache:'no-store',
       ...(ctrl?{signal:ctrl.signal}:{})
@@ -3280,7 +3432,7 @@ export async function fetchForeignCharacterSheet(charId,{force=false,silent=true
   const req=(async()=>{
     try{
       const url=`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`;
-      const res=await fetch(url,{headers:getSheetAuthHeaders()});
+      const res=await cloudFetch(url,{headers:getSheetAuthHeaders()});
       const data=await res.json().catch(()=>({}));
       if(!res.ok||!data||data.error){
         const msg=data?.error||'NSC-Bogen konnte nicht geladen werden.';
@@ -3333,7 +3485,7 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
     adminHash:CLOUD.isAdmin?String(CLOUD.registry?.adminHash||''):''
   };
   try{
-    const res=await fetch(getCloudEndpoint(),{
+    const res=await cloudFetch(getCloudEndpoint(),{
       method:'PATCH',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
       body:JSON.stringify(payload)
@@ -3445,7 +3597,7 @@ export async function applyCloudStatusOps(charId,ops=[],meta={}){
     adminHash:CLOUD.isAdmin?String(CLOUD.registry?.adminHash||''):''
   };
   try{
-    const res=await fetch(getCloudEndpoint(),{
+    const res=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
       body:JSON.stringify(payload)
@@ -3634,7 +3786,7 @@ export async function updateCloudCharacterMeta(id,mutatorFn,successMsg){
   if(UI.inLobby){hooks.renderHeader?.();hooks.renderMain?.();}
   try{
     const url=`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`;
-    const res=await fetch(url,{headers:getSheetAuthHeaders()});
+    const res=await cloudFetch(url,{headers:getSheetAuthHeaders()});
     if(res.ok){
       const data=await res.json();
       if(data&&!data.error){
@@ -3664,7 +3816,7 @@ export async function updateCloudCharacterMeta(id,mutatorFn,successMsg){
         });
         if(CLOUD.isAdmin) data._AdminOverride=true;
         data._reqAuth=getSheetAuthPayload();
-        await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+        await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       }
     }
     await syncCloudRegistry(true);
@@ -3725,7 +3877,7 @@ export async function deleteCloudCharacter(id){
       return;
     }
     const actorUser=String(CLOUD.currentUser||(CLOUD.isAdmin?'Admin':'')).trim();
-    const res=await fetch(getCloudEndpoint(),{
+    const res=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
       cache:'no-store',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
@@ -3783,7 +3935,7 @@ export async function restoreTrashedCharacter(id){
   const cid=String(id||'').trim();
   if(!cid) return false;
   try{
-    const res=await fetch(getCloudEndpoint(),{
+    const res=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
       cache:'no-store',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
@@ -3848,7 +4000,7 @@ export async function permanentDeleteTrashedCharacter(id){
   if(!cid) return false;
   try{
     const prevItem=(CLOUD.trashedList||[]).find(t=>t&&t.id===cid);
-    const res=await fetch(getCloudEndpoint(),{
+    const res=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
       cache:'no-store',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
@@ -3894,7 +4046,7 @@ export async function emptyTrashedCharacters(){
     return false;
   }
   try{
-    const res=await fetch(getCloudEndpoint(),{
+    const res=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
       cache:'no-store',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
@@ -3990,7 +4142,7 @@ export async function updateEnemyMetaCloud(charId,mutatorFn,successMsg=''){
   if(successMsg) toast(successMsg);
   try{
     await syncCloudRegistry(true);
-    const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`,{headers:getSheetAuthHeaders()});
+    const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`,{headers:getSheetAuthHeaders()});
     if(res.ok){
       const data=await res.json().catch(()=>null);
       if(data&&!data.error){
@@ -4003,7 +4155,7 @@ export async function updateEnemyMetaCloud(charId,mutatorFn,successMsg=''){
         data._summary.enemyMeta=clone(norm);
         if(CLOUD.isAdmin) data._AdminOverride=true;
         data._reqAuth=getSheetAuthPayload();
-        await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+        await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       }
     }
     return true;
@@ -4285,7 +4437,7 @@ export async function cloneEnemyToCampaign(srcCharId,campId=''){
     let srcData=null;
     if(UI.sheetLoaded&&S.charId===srcCharId&&!CLOUD.viewingRemote){srcData=clone(S);}
     else{
-      const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(srcCharId)}`,{headers:getSheetAuthHeaders()});
+      const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(srcCharId)}`,{headers:getSheetAuthHeaders()});
       if(res.ok) srcData=await res.json();
     }
     if(!srcData||srcData.error){toast('⚠️ Vorlage konnte nicht geladen werden.');return null;}
@@ -4328,7 +4480,7 @@ export async function cloneEnemyToCampaign(srcCharId,campId=''){
     CLOUD.registry.enemyMeta[newId]=clone(newMeta);
     await syncCloudRegistry(true);
     srcData._reqAuth=getSheetAuthPayload();
-    await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(srcData)});
+    await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(srcData)});
     publishLiveEnemyMeta(newId,newMeta,{name:nextName});
     await fetchLobbyList(true);
     toast(asEnemy?`⚡ NPC-Instanz „${nextName}“ erstellt (noch verborgen im Würfelassistenten)`:`📋 Vorlagen-Kopie „${nextName}“ erstellt!`);
@@ -4459,7 +4611,7 @@ export async function fetchPowerLibrary(force=false){
         const data=await res.json();
         return extractLibraryPacks(data,'repo');
       });
-      const cloudReq=fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(LIBRARY_ID)}`,{headers:{'Accept':'application/json'}}).then(async res=>{
+      const cloudReq=cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(LIBRARY_ID)}`,{headers:{'Accept':'application/json'}}).then(async res=>{
         if(res.status===404) return [];
         if(!res.ok) throw new Error(`Cloud HTTP ${res.status}`);
         const data=await res.json();
@@ -4519,7 +4671,7 @@ export async function publishPackToCloudLibrary(pack){
   if(UI.modal==='powerLibrary') hooks.renderModal?.();
   try{
     let currentPacks=[];
-    const getRes=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(LIBRARY_ID)}`,{headers:{'Accept':'application/json'}});
+    const getRes=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(LIBRARY_ID)}`,{headers:{'Accept':'application/json'}});
     if(getRes.ok){
       const rem=await getRes.json().catch(()=>null);
       if(rem&&!rem.error) currentPacks=extractLibraryPacks(rem,'cloud').map(stripLibraryPackMeta);
@@ -4542,7 +4694,7 @@ export async function publishPackToCloudLibrary(pack){
       _summary:{updatedAt:stamp()},
       _reqAuth:getSheetAuthPayload()
     };
-    const postRes=await fetch(getCloudEndpoint(),{
+    const postRes=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)
@@ -4577,7 +4729,7 @@ export async function deletePackFromCloudLibrary(packId){
   if(UI.modal==='powerLibrary') hooks.renderModal?.();
   try{
     let currentPacks=[];
-    const getRes=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(LIBRARY_ID)}`,{headers:{'Accept':'application/json'}});
+    const getRes=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(LIBRARY_ID)}`,{headers:{'Accept':'application/json'}});
     if(getRes.ok){
       const rem=await getRes.json().catch(()=>null);
       if(rem&&!rem.error) currentPacks=extractLibraryPacks(rem,'cloud').map(stripLibraryPackMeta);
@@ -4593,7 +4745,7 @@ export async function deletePackFromCloudLibrary(packId){
       _summary:{updatedAt:stamp()},
       _reqAuth:getSheetAuthPayload()
     };
-    const postRes=await fetch(getCloudEndpoint(),{
+    const postRes=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)
@@ -4699,7 +4851,7 @@ export async function fetchPatchnotes(force=false){
   PATCHNOTES.error='';
   if(UI.modal==='info'&&UI.infoTab==='patchnotes') hooks.renderModal?.();
   try{
-    const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(PATCHNOTES_ID)}`,{headers:{'Accept':'application/json'}});
+    const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(PATCHNOTES_ID)}`,{headers:{'Accept':'application/json'}});
     if(res.status===404){
       PATCHNOTES.entries=[];
       PATCHNOTES.loaded=true;
@@ -4761,7 +4913,7 @@ export async function savePatchnotesToServer(nextEntries,successMsg){
       entries:cleaned,
       _summary:{updatedAt:stamp()}
     };
-    const res=await fetch(getCloudEndpoint(),{
+    const res=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)
@@ -4889,7 +5041,7 @@ export async function fetchFeedback(force=false){
   if (UI.modal==='feedback') hooks.renderModal?.();
   if (typeof hooks.renderFbAdminWin==='function' && FBW?.open) hooks.renderFbAdminWin?.();
   try{
-    const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(FEEDBACK_ID)}`,{headers:{'Accept':'application/json'}});
+    const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(FEEDBACK_ID)}`,{headers:{'Accept':'application/json'}});
     if(res.status===404){
       const empty=normalizeFeedbackStore({});
       FEEDBACK.folders=empty.folders;
@@ -4956,7 +5108,7 @@ export async function saveFeedbackStore(mutatorFn, successMsg=''){
   if (typeof hooks.renderFbAdminWin==='function' && FBW?.open) hooks.renderFbAdminWin?.();
   let store=normalizeFeedbackStore(FEEDBACK);
   try{
-    const getRes=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(FEEDBACK_ID)}`,{headers:{'Accept':'application/json'}});
+    const getRes=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(FEEDBACK_ID)}`,{headers:{'Accept':'application/json'}});
     if(getRes.ok){
       const rem=await getRes.json().catch(()=>null);
       if(rem&&!(rem.error&&/not\s*found|nicht\s*gefunden/i.test(String(rem.error)))){
@@ -4974,7 +5126,7 @@ export async function saveFeedbackStore(mutatorFn, successMsg=''){
   store=normalizeFeedbackStore(store);
   try{
     const payload={ charId: FEEDBACK_ID, profile:{ name:'__FEEDBACK__' }, _AdminOverride: true, _reqAuth: getSheetAuthPayload(), feedback: store, _summary:{ updatedAt: stamp() } };
-    const postRes=await fetch(getCloudEndpoint(),{
+    const postRes=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)
@@ -5046,7 +5198,7 @@ export async function fetchCustomIcons(force=false){
   CUSTOM_ICONS.error='';
   if(UI.modal==='adminIcons') hooks.renderModal?.();
   try{
-    const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(ICON_STORE_ID)}`,{headers:{'Accept':'application/json'}});
+    const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(ICON_STORE_ID)}`,{headers:{'Accept':'application/json'}});
     if(res.status===404){
       CUSTOM_ICONS.icons={};
       CUSTOM_ICONS.loaded=true;
@@ -5109,7 +5261,7 @@ export async function saveCustomIconsToServer(nextIcons, successMsg = ''){
       icons: cleaned,
       _summary: { updatedAt: stamp() }
     };
-    const res=await fetch(getCloudEndpoint(),{
+    const res=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)
@@ -5214,7 +5366,7 @@ export async function fetchTokenMarkers(force=false){
   TOKEN_MARKERS.error='';
   if(UI.modal==='tokenMarkers') hooks.renderModal?.();
   try{
-    const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(TOKEN_MARKERS_STORE_ID)}`,{headers:{'Accept':'application/json'}});
+    const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(TOKEN_MARKERS_STORE_ID)}`,{headers:{'Accept':'application/json'}});
     if(res.status===404){
       TOKEN_MARKERS.items=seedDefaultTokenMarkers([],false);
       TOKEN_MARKERS.defaultsSeeded=false;
@@ -5283,7 +5435,7 @@ export async function saveTokenMarkersToServer(nextItems, successMsg = ''){
       items: cleaned,
       _summary: { updatedAt: stamp() }
     };
-    const res=await fetch(getCloudEndpoint(),{
+    const res=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)
