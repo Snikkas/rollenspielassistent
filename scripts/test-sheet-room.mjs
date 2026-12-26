@@ -117,12 +117,34 @@ const { pathToFileURL } = await import('node:url');
 const yjsUrl = pathToFileURL(new URL('../js/vendor/yjs.js', import.meta.url).pathname).href;
 register('data:text/javascript,' + encodeURIComponent(`
   export async function resolve(s, ctx, next) {
-    if (s === '@netlify/blobs') return { shortCircuit: true, url: 'data:text/javascript,export function getStore(){ return { async get(){return null}, async setJSON(){}, async delete(){}, async list(){return {blobs:[]}} }; }' };
+    if (s === '@netlify/blobs') return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(\`
+      export function getStore(name) {
+        const key = typeof name === 'string' ? name : String(name?.name || '');
+        globalThis.__ROOM_TEST_STORES__ = globalThis.__ROOM_TEST_STORES__ || new Map();
+        if (!globalThis.__ROOM_TEST_STORES__.has(key)) globalThis.__ROOM_TEST_STORES__.set(key, new Map());
+        const map = globalThis.__ROOM_TEST_STORES__.get(key);
+        return {
+          async get(k, opts) {
+            if (Array.isArray(globalThis.__ROOM_GET_LOG__)) globalThis.__ROOM_GET_LOG__.push({ store: key, key: k });
+            const v = map.get(k);
+            if (v === undefined) return null;
+            return opts?.type === 'json' ? JSON.parse(JSON.stringify(v)) : v;
+          },
+          async setJSON(k, v) { map.set(k, JSON.parse(JSON.stringify(v))); },
+          async set(k, v) { map.set(k, v); },
+          async delete(k) { map.delete(k); },
+          async list(opts) {
+            const p = opts?.prefix || '';
+            return { blobs: [...map.keys()].filter(x => x.startsWith(p)).map(x => ({ key: x })) };
+          }
+        };
+      }
+    \`) };
     if (s === 'yjs') return { shortCircuit: true, url: ${JSON.stringify(yjsUrl)} };
     return next(s, ctx);
   }
 `));
-const { actorMayWrite } = await import('../netlify/lib/sheet-room.mjs');
+const { actorMayWrite, handleSheetRoom } = await import('../netlify/lib/sheet-room.mjs');
 const reg = {
   adminHash: 'adm_real',
   gmUsers: ['gm_tom'],
@@ -136,5 +158,70 @@ assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'default' }, 'c_de
 assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'camp1' }, 'c_c1', { actorUser: 'gm_tom' }), true, 'Zugewiesener Kampagnen-GM darf Kampagnenbogen beschreiben');
 assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'default' }, 'c_def', { actorUser: 'bob', isAdmin: true, adminHash: 'fake' }), false, 'Spoofed isAdmin wird abgelehnt');
 assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'default' }, 'c_def', { adminHash: 'adm_real' }), true, 'Verifizierter Admin darf schreiben');
+
+// Delta-/Unchanged-Sync & Push ohne op-Blob-Reads unter COMPACT_AT
+globalThis.__ROOM_TEST_STORES__ = new Map();
+const charsMap = new Map();
+charsMap.set('_lobby_meta_registry_', { charId: '_lobby_meta_registry_', profile: { name: '__REGISTRY__' }, registry: reg });
+charsMap.set('c_c1', { charId: 'c_c1', owner: 'Alice', campaignId: 'camp1', profile: { name: 'Kael' } });
+globalThis.__ROOM_TEST_STORES__.set('scherbensturm-chars', charsMap);
+const charsStore = {
+  async get(k, opts) {
+    const v = charsMap.get(k);
+    if (v === undefined) return null;
+    return opts?.type === 'json' ? JSON.parse(JSON.stringify(v)) : v;
+  },
+  async setJSON(k, v) { charsMap.set(k, JSON.parse(JSON.stringify(v))); },
+  async delete(k) { charsMap.delete(k); },
+  async list(opts) {
+    const p = opts?.prefix || '';
+    return { blobs: [...charsMap.keys()].filter((x) => x.startsWith(p)).map((x) => ({ key: x })) };
+  }
+};
+
+// 1. Initialer Pull liefert vollständigen Snapshot
+const rPull1 = await handleSheetRoom(charsStore, { action: 'sheetRoomPull', charId: 'c_c1', actorUser: 'Alice' });
+assert.equal(rPull1.status, 200);
+const dPull1 = await rPull1.json();
+assert.equal(dPull1.ok, true);
+assert.ok(dPull1.snap?.gen && dPull1.snap?.stateB64, 'Initialer Pull liefert gen + stateB64');
+assert.deepEqual(dPull1.ops, []);
+
+// 2. Zweiter Pull mit bekannter gen liefert unchanged ohne stateB64
+const rPullUnch = await handleSheetRoom(charsStore, { action: 'sheetRoomPull', charId: 'c_c1', actorUser: 'Alice', knownGen: dPull1.snap.gen, knownOpIds: [] });
+const dPullUnch = await rPullUnch.json();
+assert.equal(dPullUnch.ok, true);
+assert.equal(dPullUnch.unchanged, true);
+assert.equal(dPullUnch.snap?.stateB64, undefined, 'unchanged sendet kein stateB64');
+assert.deepEqual(dPullUnch.ops, []);
+
+// 3. Push unter COMPACT_AT (40) liest 0 op-Blobs einzeln
+const uDoc = new Y.Doc();
+uDoc.getMap('tree').set('note', 'Hallo');
+const updateB64 = Buffer.from(Y.encodeStateAsUpdate(uDoc)).toString('base64');
+globalThis.__ROOM_GET_LOG__ = [];
+const rPush = await handleSheetRoom(charsStore, { action: 'sheetRoomPush', charId: 'c_c1', actorUser: 'Alice', updateB64 });
+assert.equal(rPush.status, 200);
+const dPush = await rPush.json();
+assert.equal(dPush.ok, true);
+assert.ok(dPush.id);
+const opReadsDuringPush = globalThis.__ROOM_GET_LOG__.filter((e) => e.key.startsWith('op:'));
+assert.equal(opReadsDuringPush.length, 0, 'Push unter COMPACT_AT liest 0 op-Blobs einzeln');
+globalThis.__ROOM_GET_LOG__ = null;
+
+// 4. Pull mit bekannter gen + leerer knownOpIds liefert delta mit genau dem neuen Op
+const rPullDelta = await handleSheetRoom(charsStore, { action: 'sheetRoomPull', charId: 'c_c1', actorUser: 'Alice', knownGen: dPull1.snap.gen, knownOpIds: [] });
+const dPullDelta = await rPullDelta.json();
+assert.equal(dPullDelta.ok, true);
+assert.equal(dPullDelta.delta, true);
+assert.equal(dPullDelta.snap?.stateB64, undefined, 'delta sendet kein stateB64');
+assert.deepEqual(dPullDelta.ops.map((o) => o.id), [dPush.id]);
+
+// 5. Pull mit bekanntem Op liefert wieder unchanged
+const rPullDone = await handleSheetRoom(charsStore, { action: 'sheetRoomPull', charId: 'c_c1', actorUser: 'Alice', knownGen: dPull1.snap.gen, knownOpIds: [dPush.id] });
+const dPullDone = await rPullDone.json();
+assert.equal(dPullDone.ok, true);
+assert.equal(dPullDone.unchanged, true);
+assert.deepEqual(dPullDone.ops, []);
 
 console.log('sheet-room ok');

@@ -752,20 +752,35 @@ export async function resolve(specifier, context, nextResolve) {
         export function getStore(name) {
           const storeKey = typeof name === 'string' ? name : String(name?.name || '');
           globalThis.__MOCK_STORES__ = globalThis.__MOCK_STORES__ || new Map();
+          globalThis.__MOCK_ETAG_SEQ__ = globalThis.__MOCK_ETAG_SEQ__ || 0;
           if (!globalThis.__MOCK_STORES__.has(storeKey)) globalThis.__MOCK_STORES__.set(storeKey, new Map());
           const map = globalThis.__MOCK_STORES__.get(storeKey);
           return {
             async get(k, opts) {
+              if (Array.isArray(globalThis.__MOCK_STORE_GET_LOG__)) globalThis.__MOCK_STORE_GET_LOG__.push({ store: storeKey, key: k });
               const v = map.get(k);
               if (v === undefined) return null;
               return opts?.type === 'json' ? JSON.parse(JSON.stringify(v)) : v;
             },
-            async setJSON(k, v) { map.set(k, JSON.parse(JSON.stringify(v))); },
-            async set(k, v) { map.set(k, v); },
-            async delete(k) { map.delete(k); },
+            async setJSON(k, v) {
+              map.set(k, JSON.parse(JSON.stringify(v)));
+              const em = globalThis.__MOCK_STORE_ETAGS__?.get(storeKey);
+              if (em) em.set(k, 'e_' + Date.now() + '_' + (++globalThis.__MOCK_ETAG_SEQ__));
+            },
+            async set(k, v) {
+              map.set(k, v);
+              const em = globalThis.__MOCK_STORE_ETAGS__?.get(storeKey);
+              if (em) em.set(k, 'e_' + Date.now() + '_' + (++globalThis.__MOCK_ETAG_SEQ__));
+            },
+            async delete(k) {
+              map.delete(k);
+              const em = globalThis.__MOCK_STORE_ETAGS__?.get(storeKey);
+              if (em) em.delete(k);
+            },
             async list(opts) {
               const p = opts?.prefix || '';
-              return { blobs: [...map.keys()].filter(k => k.startsWith(p)).map(key => ({ key })) };
+              const em = globalThis.__MOCK_STORE_ETAGS__?.get(storeKey);
+              return { blobs: [...map.keys()].filter(k => k.startsWith(p)).map(key => { const et = em?.get(key); return et ? { key, etag: et } : { key }; }) };
             }
           };
         }
@@ -1045,6 +1060,242 @@ await (async () => {
 
   passed++;
   console.log('✓ Test #21: Spielerfarbe pro Kampagnenkarte, Lineal-Checkpoints & Startfarbe Schwarz');
+})();
+
+// Test #22: Performance-, CORS-, Cache-, Bild-Batch- & Stale-Load-Abbruchtests
+await (async () => {
+  const sheetsMod = await import('../netlify/functions/sheets.mjs');
+  const mapsMod = await import('../netlify/functions/maps.mjs');
+  const cloudMod = await import('../js/cloud.js');
+
+  const sheetsUrl = 'https://test.local/.netlify/functions/sheets';
+  const mapsUrl = 'https://test.local/.netlify/functions/maps';
+
+  // 1. CORS OPTIONS Preflight ohne ReferenceError inkl. X-Actor-User-Enc
+  for (const [label, res] of [
+    ['sheets', await sheetsMod.default(makeReq('OPTIONS', sheetsUrl))],
+    ['maps', await mapsMod.default(makeReq('OPTIONS', mapsUrl))]
+  ]) {
+    assert.equal(res.status, 204, `${label} OPTIONS liefert 204`);
+    assert.equal(res.headers.get('Access-Control-Allow-Origin'), '*', `${label} Allow-Origin *`);
+    const hdrs = String(res.headers.get('Access-Control-Allow-Headers') || '');
+    for (const reqHdr of ['X-Actor-User', 'X-Actor-User-Enc', 'X-Admin-Hash']) {
+      assert.ok(hdrs.includes(reqHdr), `${label} Allow-Headers enthält ${reqHdr}`);
+    }
+  }
+
+  // 2. sheets.mjs ETag-Summary-Cache (_lobby_sheets_index_)
+  const chars = new Map();
+  const mapsStore = new Map();
+  const charEtags = new Map();
+  globalThis.__MOCK_STORES__.set('scherbensturm-chars', chars);
+  globalThis.__MOCK_STORES__.set('scherbensturm-maps', mapsStore);
+  globalThis.__MOCK_STORE_ETAGS__ = new Map([['scherbensturm-chars', charEtags]]);
+
+  const reg = {
+    adminHash: 'adm_hash_22',
+    gmUsers: ['gm_perf'],
+    campaigns: [{ id: 'camp_perf', name: 'Perf', gmUsers: ['gm_perf'], allowedUsers: ['alice', 'bob', 'jörg'] }],
+    charCampaigns: { ch_1: 'default', ch_2: 'default', ch_3: 'default', ch_joerg: 'default' },
+    claims: { ch_1: 'Alice', ch_2: 'Bob', ch_3: 'Alice', ch_joerg: 'Jörg' },
+    enemyMeta: {}
+  };
+  const ch1 = { charId: 'ch_1', owner: 'Alice', campaignId: 'default', profile: { name: 'Alpha' } };
+  const ch2 = { charId: 'ch_2', owner: 'Bob', campaignId: 'default', profile: { name: 'Beta' } };
+  const ch3 = { charId: 'ch_3', owner: 'Alice', campaignId: 'default', profile: { name: 'Gamma' } };
+  const chJoerg = {
+    charId: 'ch_joerg',
+    owner: 'Jörg',
+    campaignId: 'default',
+    profile: { name: 'Jörgs Held' },
+    campNoteFolders: [{ id: 'f_priv', name: 'Privat', isPublic: false }, { id: 'f_pub', name: 'Offen', isPublic: true }],
+    campaignNotes: [{ id: 'n_priv', folderId: 'f_priv', isPublic: false, title: 'Geheim' }, { id: 'n_pub', folderId: 'f_pub', isPublic: true, title: 'Sichtbar' }]
+  };
+  chars.set('_lobby_meta_registry_', { charId: '_lobby_meta_registry_', profile: { name: '__REGISTRY__' }, registry: reg });
+  chars.set('ch_1', ch1); charEtags.set('ch_1', 'et_1_a');
+  chars.set('ch_2', ch2); charEtags.set('ch_2', 'et_2_a');
+  chars.set('ch_3', ch3); charEtags.set('ch_3', 'et_3_a');
+  chars.set('ch_joerg', chJoerg); charEtags.set('ch_joerg', 'et_j_a');
+
+  const list1 = await (await sheetsMod.default(makeReq('GET', sheetsUrl))).json();
+  assert.equal(list1.length, 4, 'Erste Lobby-Liste liefert alle 4 Bögen');
+  assert.ok(chars.has('_lobby_sheets_index_'), 'ETag-Summary-Index wird angelegt');
+
+  const getLog = [];
+  globalThis.__MOCK_STORE_GET_LOG__ = getLog;
+  const list2 = await (await sheetsMod.default(makeReq('GET', sheetsUrl))).json();
+  assert.equal(list2.length, 4);
+  const charGets2 = getLog.filter((e) => e.store === 'scherbensturm-chars' && ['ch_1', 'ch_2', 'ch_3', 'ch_joerg'].includes(e.key));
+  assert.equal(charGets2.length, 0, 'Zweite GET-Liste macht 0 Char-Blob-Reads bei unveränderten ETags');
+
+  chars.set('ch_2', { ...ch2, profile: { name: 'Beta Neu' } });
+  charEtags.set('ch_2', 'et_2_b');
+  getLog.length = 0;
+  const list3 = await (await sheetsMod.default(makeReq('GET', sheetsUrl))).json();
+  const charGets3 = getLog.filter((e) => e.store === 'scherbensturm-chars' && ['ch_1', 'ch_2', 'ch_3', 'ch_joerg'].includes(e.key));
+  assert.deepEqual(charGets3.map((e) => e.key), ['ch_2'], 'Bei ETag-Änderung wird nur ch_2 neu geladen');
+  assert.equal(list3.find((x) => x.id === 'ch_2')?.name, 'Beta Neu');
+
+  // 3. X-Actor-User-Enc: 1 Encoding (Client) & Decoding (Server)
+  const prevUser = CLOUD.currentUser;
+  const prevAdmin = CLOUD.isAdmin;
+  CLOUD.currentUser = 'Jörg';
+  CLOUD.isAdmin = false;
+  const encHdrs = cloudMod.getSheetAuthHeaders();
+  assert.equal(encHdrs['X-Actor-User'], encodeURIComponent('Jörg'));
+  assert.equal(encHdrs['X-Actor-User-Enc'], '1');
+  CLOUD.currentUser = prevUser;
+  CLOUD.isAdmin = prevAdmin;
+
+  const joergOwn = await (await sheetsMod.default(makeReq('GET', `${sheetsUrl}?id=ch_joerg`, null, encHdrs))).json();
+  assert.deepEqual(joergOwn.campaignNotes.map((n) => n.id), ['n_priv', 'n_pub'], 'Owner mit Umlaut behält private Notizen');
+  const joergOther = await (await sheetsMod.default(makeReq('GET', `${sheetsUrl}?id=ch_joerg`, null, { 'X-Actor-User': 'Bob' }))).json();
+  assert.deepEqual(joergOther.campaignNotes.map((n) => n.id), ['n_pub'], 'Fremder Spieler bekommt nur öffentliche Notizen');
+
+  // 4. POST Save liest bestehenden Bogen nur einmal (kein doppeltes readSheet)
+  getLog.length = 0;
+  const saveRes = await sheetsMod.default(makeReq('POST', sheetsUrl, { ...ch1, profile: { name: 'Alpha 2' }, _reqAuth: { actorUser: 'Alice' } }));
+  assert.equal(saveRes.status, 200);
+  const ch1Gets = getLog.filter((e) => e.store === 'scherbensturm-chars' && e.key === 'ch_1');
+  assert.equal(ch1Gets.length, 1, 'POST liest Zielbogen nur genau einmal');
+
+  // 5. maps.mjs handleImage Fast-Path (0 Szenen-Reads bei Index-Treffer, nur preferredMapId bei Szenenbild)
+  const mapEntries = Array.from({ length: 8 }, (_, idx) => ({ id: `map_${idx + 1}`, name: `Szene ${idx + 1}`, updatedAtMs: 1 }));
+  mapsStore.set('_mapidx_camp_perf', {
+    rev: 2,
+    activeMapId: 'map_5',
+    maps: mapEntries,
+    gallery: [{ id: 'img_gal_1', name: 'Galeriebild' }],
+    actors: [
+      { id: 'act_vis', name: 'Sichtbar', imgId: 'img_act_vis', show: true, visMode: 'all', visUsers: [] },
+      { id: 'act_sec', name: 'Geheim', imgId: 'img_act_sec', show: false, visMode: 'none', visUsers: [] }
+    ],
+    handouts: [
+      { id: 'ho_sec', title: 'SL-Notiz', imgId: 'img_ho_sec', show: false, visMode: 'none', visUsers: [] }
+    ],
+    sections: [],
+    charAccess: {},
+    charImages: {},
+    playerColors: {}
+  });
+  for (let i = 1; i <= 8; i++) {
+    mapsStore.set(`_mapscene_camp_perf_map_${i}`, {
+      rev: i === 5 ? 3 : 1,
+      settings: { gridOn: true, fowMode: i === 5 ? 'dynamic' : 'off', bgImageId: i === 5 ? 'img_bg_5' : '' },
+      fow: { resetSeq: 1, walls: [], reveal: [], hide: [] },
+      play: { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+      map: { tokens: [], strokes: [], images: [], shapes: [], texts: [] }
+    });
+    mapsStore.set(`_mapgm_camp_perf_map_${i}`, { rev: i === 5 ? 4 : 1, tokens: [], strokes: [], images: [], shapes: [], texts: [] });
+  }
+  const tinyPng = 'data:image/png;base64,iVBORw0KGgo=';
+  mapsStore.set('_mapimg_img_gal_1', { dataUrl: tinyPng, name: 'Gal' });
+  mapsStore.set('_mapimg_img_bg_5', { dataUrl: tinyPng, name: 'BG5' });
+  mapsStore.set('_mapimg_img_act_vis', { dataUrl: tinyPng, name: 'Vis' });
+  mapsStore.set('_mapimg_img_act_sec', { dataUrl: tinyPng, name: 'Sec' });
+  mapsStore.set('_mapimg_img_ho_sec', { dataUrl: tinyPng, name: 'HoSec' });
+  const bigPng = 'data:image/png;base64,' + 'A'.repeat(2100000);
+  mapsStore.set('_mapimg_img_big_1', { dataUrl: bigPng, name: 'Big1' });
+  mapsStore.set('_mapimg_img_big_2', { dataUrl: bigPng, name: 'Big2' });
+  const idxPerf = mapsStore.get('_mapidx_camp_perf');
+  idxPerf.gallery.push({ id: 'img_big_1', name: 'Big1' }, { id: 'img_big_2', name: 'Big2' });
+  mapsStore.set('_mapidx_camp_perf', idxPerf);
+
+  getLog.length = 0;
+  const rGal = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'image', campId: 'camp_perf', actorUser: 'gm_perf', imgId: 'img_gal_1' }));
+  assert.equal(rGal.status, 200);
+  const sceneReadsGal = getLog.filter((e) => e.store === 'scherbensturm-maps' && (e.key.startsWith('_mapscene_') || e.key.startsWith('_mapgm_')));
+  assert.equal(sceneReadsGal.length, 0, 'Index-Treffer in handleImage liest 0 Szenen-/GM-Blobs');
+
+  getLog.length = 0;
+  const rBg5 = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'image', campId: 'camp_perf', actorUser: 'gm_perf', mapId: 'map_5', imgId: 'img_bg_5' }));
+  assert.equal(rBg5.status, 200);
+  const otherSceneReads = getLog.filter((e) => e.store === 'scherbensturm-maps' && (e.key.startsWith('_mapscene_') || e.key.startsWith('_mapgm_')) && !e.key.endsWith('_map_5'));
+  assert.equal(otherSceneReads.length, 0, 'Szenenbild-Scan liest bei mapId-Hinweis nur map_5');
+
+  // 6. maps.mjs handleImages Batching, Payload-Budget & strikte Spielersichtbarkeit
+  const rBig = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'images', campId: 'camp_perf', actorUser: 'gm_perf', imgIds: ['img_big_1', 'img_big_2'] }));
+  assert.equal(rBig.status, 200);
+  const dBig = await rBig.json();
+  assert.equal(Object.keys(dBig.images).length, 1, '3,5-MB-Budget begrenzt große Batch-Antwort');
+  assert.equal(dBig.remaining.length, 1, 'Überschüssiges Bild wird in remaining gemeldet');
+
+  const rVis = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'images', campId: 'camp_perf', actorUser: 'Alice', imgIds: ['img_act_vis', 'img_act_sec', 'img_ho_sec'] }));
+  assert.equal(rVis.status, 200);
+  const dVis = await rVis.json();
+  assert.deepEqual(Object.keys(dVis.images), ['img_act_vis'], 'Spieler erhält nur sichtbare Actor-Bilder');
+  assert.ok(dVis.missing.includes('img_act_sec') && dVis.missing.includes('img_ho_sec'), 'Geheime Bilder landen in missing');
+
+  // 7. maps.mjs handleLoad unchanged-Fast-Path überspringt _mapfow_-Reads
+  getLog.length = 0;
+  const rLoadUnch = await mapsMod.default(makeReq('POST', mapsUrl, {
+    action: 'load',
+    campId: 'camp_perf',
+    actorUser: 'gm_perf',
+    mapId: 'map_5',
+    knownMapId: 'map_5',
+    knownRev: 3,
+    knownIndexRev: 2,
+    knownGmRev: 4
+  }));
+  assert.equal(rLoadUnch.status, 200);
+  const dLoadUnch = await rLoadUnch.json();
+  assert.equal(dLoadUnch.unchanged, true);
+  assert.equal(getLog.filter((e) => e.key.startsWith('_mapfow_')).length, 0, 'unchanged-Fast-Path liest kein _mapfow_-Blob');
+
+  // 8. Client loadCloudCharacter + cancelPendingSheetLoad Race-Schutz
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (url, opts = {}) => new Promise((resolve, reject) => {
+    const isSlow = String(url).includes('char_slow');
+    const delay = isSlow ? 120 : 10;
+    const t = setTimeout(() => {
+      resolve(new Response(JSON.stringify({
+        charId: isSlow ? 'char_slow' : 'char_fast',
+        owner: 'Alice',
+        campaignId: 'default',
+        profile: { name: isSlow ? 'Slow' : 'Fast' }
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }, delay);
+    if (opts?.signal) {
+      const onAbort = () => {
+        clearTimeout(t);
+        reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+      };
+      if (opts.signal.aborted) onAbort();
+      else opts.signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+  try {
+    CLOUD.currentUser = 'Alice';
+    CLOUD.isAdmin = false;
+    UI.inHome = true;
+    UI.inLobby = false;
+    UI.sheetLoaded = false;
+    const pSlow = cloudMod.loadCloudCharacter('char_slow', true);
+    const pFast = cloudMod.loadCloudCharacter('char_fast', true);
+    const [rSlow, rFast] = await Promise.all([pSlow, pFast]);
+    assert.equal(rSlow, false, 'Veralteter langsamer Load wird verworfen');
+    assert.equal(rFast, true, 'Aktueller schneller Load gewinnt');
+    assert.equal(stateMod.S.charId, 'char_fast');
+    assert.equal(UI.inHome, false, 'UI.inHome wird auch im View-Branch zurückgesetzt');
+    assert.equal(CLOUD.loadingCharId, '');
+
+    UI.inLobby = true;
+    const pSlow2 = cloudMod.loadCloudCharacter('char_slow', true);
+    cloudMod.cancelPendingSheetLoad();
+    const rSlow2 = await pSlow2;
+    assert.equal(rSlow2, false, 'Abgebrochener Load liefert false');
+    assert.equal(UI.inLobby, true, 'Lobby bleibt nach Abbruch aktiv');
+    assert.equal(stateMod.S.charId, 'char_fast', 'Späte Antwort überschreibt aktiven Bogen nicht');
+    assert.equal(CLOUD.loadingCharId, '');
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__MOCK_STORE_ETAGS__ = null;
+    globalThis.__MOCK_STORE_GET_LOG__ = null;
+  }
+
+  passed++;
+  console.log('✓ Test #22: CORS-OPTIONS, ETag-Cache, X-Actor-User-Enc, Bild-Fast-Path, Batch-Budget & Stale-Load-Abbruch');
 })();
 
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);
