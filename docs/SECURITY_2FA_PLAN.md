@@ -70,7 +70,7 @@ Verbindliches Architektur- und Arbeitsdokument für die schrittweise Absicherung
 
 ## 3. Etappen-Checkliste
 
-- [ ] **Etappe 1** – DSGVO-Sofortbereinigung, Security-Header, CSP & CORS-Whitelist (`security/etappe-1-headers-cors-dsgvo`)
+- [x] **Etappe 1** – DSGVO-Sofortbereinigung, Security-Header, CSP & CORS-Whitelist (`security/etappe-1-headers-cors-dsgvo`)
 - [ ] **Etappe 2** – Serverseitige Auth, `scrypt`, `Snikkas` Super-Admin & Co-Admin-Verwaltung (`security/etappe-2-server-auth-snikkas`)
 - [ ] **Etappe 3** – TOTP-2FA (RFC 6238), Backup-Codes & lokaler QR-Code (`security/etappe-3-totp-2fa-ui`)
 - [ ] **Etappe 4** – Zero-Trust-ACLs & Login-Pflicht auf allen Backends + Admin-Backup (`security/etappe-4-zero-trust-acl`)
@@ -262,3 +262,10 @@ Vor jedem Commit und PR:
   - Baseline erfolgreich verifiziert: `npm run check` (`OK 39 Dateien`), `npm test` (`Alle 22 Tests erfolgreich bestanden!`), `node scripts/test-sheet-room.mjs` (`sheet-room ok`).
   - Festgestellt, dass PR #73 den `OPTIONS`-Preflight-Bug (`corsHeaders(...)`) bereits behoben und erste Auth-Helfer eingeführt hat; alle verbleibenden Sicherheits-, DSGVO- und 2FA-Aufgaben inkl. `Snikkas` als permanentem Super-Admin & exklusivem Co-Admin-Verwalter sind sauber in 5 Etappen gegliedert.
   - Wiederverwendbarer Skill `scherbensturm-security-2fa` angelegt.
+- **2026-12-26 – Etappe 1 (`security/etappe-1-headers-cors-dsgvo`):**
+  - **Lokale Schriften (`assets/fonts/inter-*.woff2`, `css/styles.css`, `index.html`):** 4 variable Inter-v21-`.woff2`-Dateien (`latin` & `latin-ext`, normal 400–900 / kursiv 400–700) lokal eingebunden (`@font-face` mit `font-display: swap`); Google-Fonts-`<link>` entfernt.
+  - **Statisches Tailwind CSS (`scripts/build-tailwind.mjs`, `css/tailwind.css`, `index.html`):** Tailwind Play CDN durch statisch vorkompilierte `css/tailwind.css` (Tailwind v3.4.17, 54,0 KB) ohne Runtime-Build-Step ersetzt. In `index.html` bewusst **nach** `css/styles.css` eingebunden, um die exakte Kaskadenreihenfolge des früheren `cdn.tailwindcss.com`-`<style>`-Tags zu erhalten.
+  - **CSP & Inline-Handler (`netlify.toml`, `js/notes.js`, `js/lobby.js`, `js/account.js`, `js/map.js`, `js/app.js`):** Alle 12 verbliebenen HTML-Inline-Event-Attribute (`onmousedown`, `onsubmit`, `onclick`) entfernt bzw. durch Event-Delegation ersetzt (`rtf-cmd` in `mousedown`, `reload-page` in `click` & `READONLY_SHEET_ACTIONS`). HTTP-Security-Header (HSTS, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `X-Robots-Tag`, enge CSP ohne `'unsafe-inline'`/`'unsafe-eval'` in `script-src`) sowie Immutable-Cache für `/assets/fonts/*` in `netlify.toml` gesetzt.
+  - **CORS-Origin-Whitelist & Fehler-Schutz (`netlify/lib/shared.mjs`, `netlify/lib/sheet-room.mjs`, `netlify/functions/sheets.mjs`, `netlify/functions/maps.mjs`, `scripts/check-syntax.mjs`):** Wildcard `*` durch strikte Whitelist (`isAllowedOrigin`, `extractOrigin`, `preflightResponse`, `applyCors`, `Vary: Origin`, `Access-Control-Allow-Credentials: true`, `X-Content-Type-Options: nosniff`) ersetzt; `req` an `handleSheetRoom` durchgereicht; rohe `err.message`-Leaks auf HTTP 500 durch `console.error(...)` + `"Interner Serverfehler."` ersetzt; `netlify/lib` in `scripts/check-syntax.mjs` aufgenommen.
+  - **Verifikation:** `npm run check` (`OK 41 Dateien`), `npm test` (`Alle 22 Tests erfolgreich bestanden!`, Test #22 um Whitelist-/Negativ-/Fehler-Leak-Tests erweitert), `node scripts/test-sheet-room.mjs` (`sheet-room ok` inkl. CORS-Prüfung). Live-Browser-Test unter echten CSP-Headern (`1280×800`, `390×844`, `844×390`, Dark & Light Mode, Info-/Einstellungs-Modals, Charakterbogen + Tabs + RTF-Toolbar): 0 CSP-Fehler, 0 JS-Fehler, 0 Drittanbieter-Requests beim Erstaufruf (`/`), keine doppelten Scrollbars, kein horizontales Überlaufen. (Hinweis: `ntfy.sh` bleibt wie geplant bis Etappe 5 in der CSP erlaubt.)
+

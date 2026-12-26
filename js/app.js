@@ -155,7 +155,7 @@ const READONLY_SHEET_ACTIONS = new Set([
   'pw-filter-tag', 'pw-filter-reset', 'pw-filter-toggle', 'sk-filter-attr', 'sk-filter-reset',
   'chron-filter', 'pick-avatar', 'pick-bio-img', 'pick-item-img',
   'open-pw-text-export', 'export-json', 'copy-pw-text-export', 'download-pw-text-export',
-  'close-modal', 'close-modal-bg'
+  'close-modal', 'close-modal-bg', 'reload-page'
 ]);
 function isSheetReadOnlyNow(){
   return Boolean(CLOUD.viewingRemote && UI.sheetLoaded && !UI.inLobby && !UI.inHome && !UI.mapOpen);
@@ -527,6 +527,7 @@ document.addEventListener('click',async e=>{
       return;
     }
   }
+  if(act==='reload-page'){ window.location.reload(); return; }
   if(act==='fb-set-backlog-user'){if(!CLOUD.isAdmin)return;FEEDBACK.backlogUser=btn.dataset.user||'all';renderModal();return;}
   if(act==='dock-select-tab'){ openDockTool(btn.dataset.tab||'dice'); return; }
   if(act==='toggle-studio-dock'){ toggleStudioDock(); return; }
@@ -10080,6 +10081,8 @@ document.addEventListener('mousedown',e=>{
   if(e.target.closest?.('[data-action="ins-token"]')){
     saveEffRangeIfActive();
     e.preventDefault();
+  }else if(e.target.closest?.('[data-action="rtf-cmd"]')){
+    e.preventDefault();
   }
 });
 window.addEventListener('wheel',e=>{
@@ -12000,9 +12003,9 @@ if(forceMap&&!CLOUD.currentUser&&!CLOUD.isAdmin){
       div.id='mapApp';
       div.className=forceEditor?'map-app map-editor':'map-app';
       document.body.appendChild(div);
-      div.innerHTML=`<div class="map-empty"><h2>${forceEditor?'Editor':'Karte'} konnte nicht geladen werden</h2><p class="map-note">Bitte prüfe deine Verbindung oder lade die Seite neu.</p><div class="map-list"><button type="button" class="btn btn-pri" onclick="location.reload()">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
+      div.innerHTML=`<div class="map-empty"><h2>${forceEditor?'Editor':'Karte'} konnte nicht geladen werden</h2><p class="map-note">Bitte prüfe deine Verbindung oder lade die Seite neu.</p><div class="map-list"><button type="button" class="btn btn-pri" data-action="reload-page">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
     }else if(!$('mapStage')&&/Lade (?:Karte|Editor)/i.test(ma.textContent||'')){
-      ma.innerHTML=`<div class="map-empty"><h2>${forceEditor?'Editor':'Karte'} konnte nicht geladen werden</h2><p class="map-note">Bitte prüfe deine Verbindung oder lade die Seite neu.</p><div class="map-list"><button type="button" class="btn btn-pri" onclick="location.reload()">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
+      ma.innerHTML=`<div class="map-empty"><h2>${forceEditor?'Editor':'Karte'} konnte nicht geladen werden</h2><p class="map-note">Bitte prüfe deine Verbindung oder lade die Seite neu.</p><div class="map-list"><button type="button" class="btn btn-pri" data-action="reload-page">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
     }
   });
 }else if(reqCharId){

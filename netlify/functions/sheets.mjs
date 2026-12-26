@@ -1,4 +1,4 @@
-import { corsHeaders, json, openStore, int, loadRegistry } from "../lib/shared.mjs";
+import { preflightResponse, applyCors, json, openStore, int, loadRegistry } from "../lib/shared.mjs";
 import { handleSheetRoom } from "../lib/sheet-room.mjs";
 
 const REGISTRY_ID = "_lobby_meta_registry_";
@@ -1209,9 +1209,9 @@ async function listLobbySheetsCached(store) {
   return liveItems;
 }
 
-export default async (req) => {
+async function handleSheetsRequest(req) {
   if (req.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: corsHeaders(SHEET_METHODS) });
+    return preflightResponse(SHEET_METHODS, req);
   }
 
   try {
@@ -1291,7 +1291,7 @@ export default async (req) => {
         return await handleSheetPresence(store, body);
       }
       if (body && (body.action === "sheetRoomPull" || body.action === "sheetRoomPush")) {
-        return await handleSheetRoom(store, body);
+        return await handleSheetRoom(store, body, req);
       }
       const charId = String(body.charId || "").trim() || "char_" + Date.now();
       const isAllowedSystemStore = ALLOWED_SYSTEM_STORE_IDS.has(charId);
@@ -1395,6 +1395,15 @@ export default async (req) => {
 
     return jsonResp({ error: "Ungültige Anfrage." }, 400);
   } catch (err) {
-    return jsonResp({ error: "Serverfehler: " + (err.message || String(err)) }, 500);
+    console.error("[sheets] Unerwarteter Fehler:", err);
+    return jsonResp({ error: "Interner Serverfehler." }, 500);
   }
+}
+
+export default async (req) => {
+  if (req.method === "OPTIONS") {
+    return preflightResponse(SHEET_METHODS, req);
+  }
+  const res = await handleSheetsRequest(req);
+  return applyCors(res, SHEET_METHODS, req);
 };

@@ -1,4 +1,4 @@
-import { corsHeaders, json as sharedJson, openStore, int, loadRegistry } from "../lib/shared.mjs";
+import { preflightResponse, applyCors, json as sharedJson, openStore, int, loadRegistry } from "../lib/shared.mjs";
 
 const MAP_METHODS = "POST, OPTIONS";
 const REGISTRY_ID = "_lobby_meta_registry_";
@@ -2895,8 +2895,8 @@ async function handleFowExplored(maps, body, auth) {
   return json({ ok: true });
 }
 
-export default async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(MAP_METHODS) });
+async function handleMapsRequest(req) {
+  if (req.method === "OPTIONS") return preflightResponse(MAP_METHODS, req);
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
   try {
     const body = await req.json();
@@ -2919,6 +2919,13 @@ export default async (req) => {
     if (action === "fowExplored") return await handleFowExplored(maps, body, auth);
     return json({ error: "Ungültige Anfrage." }, 400);
   } catch (err) {
-    return json({ error: "Serverfehler: " + (err?.message || String(err)) }, 500);
+    console.error("[maps] Unerwarteter Fehler:", err);
+    return json({ error: "Interner Serverfehler." }, 500);
   }
+}
+
+export default async (req) => {
+  if (req.method === "OPTIONS") return preflightResponse(MAP_METHODS, req);
+  const res = await handleMapsRequest(req);
+  return applyCors(res, MAP_METHODS, req);
 };

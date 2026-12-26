@@ -1071,17 +1071,115 @@ await (async () => {
   const sheetsUrl = 'https://test.local/.netlify/functions/sheets';
   const mapsUrl = 'https://test.local/.netlify/functions/maps';
 
-  // 1. CORS OPTIONS Preflight ohne ReferenceError inkl. X-Actor-User-Enc
-  for (const [label, res] of [
-    ['sheets', await sheetsMod.default(makeReq('OPTIONS', sheetsUrl))],
-    ['maps', await mapsMod.default(makeReq('OPTIONS', mapsUrl))]
+  // 1. CORS-Origin-Whitelist (OPTIONS + reguläre Requests + Negativtests) inkl. X-Actor-User-Enc
+  const allowedOrigins = [
+    'https://rollenspielassistent.de',
+    'https://www.rollenspielassistent.de',
+    'https://rollenspielassistent.netlify.app',
+    'https://deploy-preview-75--rollenspielassistent.netlify.app',
+    'https://security-etappe-1-headers-cors-dsgvo--rollenspielassistent.netlify.app',
+    'http://localhost:8888',
+    'http://127.0.0.1:4173'
+  ];
+  const deniedOrigins = [
+    'https://evil.example',
+    'https://evil.com--rollenspielassistent.netlify.app',
+    'https://rollenspielassistent.de.evil.example',
+    'http://rollenspielassistent.de'
+  ];
+
+  for (const [label, fn, url] of [
+    ['sheets', sheetsMod.default, sheetsUrl],
+    ['maps', mapsMod.default, mapsUrl]
   ]) {
-    assert.equal(res.status, 204, `${label} OPTIONS liefert 204`);
-    assert.equal(res.headers.get('Access-Control-Allow-Origin'), '*', `${label} Allow-Origin *`);
-    const hdrs = String(res.headers.get('Access-Control-Allow-Headers') || '');
+    // Ohne Origin-Header (Same-Origin/Server): 204, kein Wildcard '*'
+    const noOriginRes = await fn(makeReq('OPTIONS', url));
+    assert.equal(noOriginRes.status, 204, `${label} OPTIONS ohne Origin liefert 204`);
+    assert.equal(noOriginRes.headers.get('Access-Control-Allow-Origin'), null, `${label} ohne Origin setzt keinen Wildcard-Header`);
+    assert.equal(noOriginRes.headers.get('Vary'), 'Origin', `${label} setzt Vary: Origin`);
+    const noOrigHdrs = String(noOriginRes.headers.get('Access-Control-Allow-Headers') || '');
     for (const reqHdr of ['X-Actor-User', 'X-Actor-User-Enc', 'X-Admin-Hash']) {
-      assert.ok(hdrs.includes(reqHdr), `${label} Allow-Headers enthält ${reqHdr}`);
+      assert.ok(noOrigHdrs.includes(reqHdr), `${label} Allow-Headers enthält ${reqHdr}`);
     }
+
+    // Erlaubte Origins werden exakt gespiegelt
+    for (const origin of allowedOrigins) {
+      const res = await fn(makeReq('OPTIONS', url, null, { Origin: origin }));
+      assert.equal(res.status, 204, `${label} OPTIONS erlaubt ${origin}`);
+      assert.equal(res.headers.get('Access-Control-Allow-Origin'), origin, `${label} spiegelt ${origin}`);
+      assert.equal(res.headers.get('Access-Control-Allow-Credentials'), 'true', `${label} Credentials true für ${origin}`);
+      assert.equal(res.headers.get('Vary'), 'Origin', `${label} Vary: Origin für ${origin}`);
+      const hdrs = String(res.headers.get('Access-Control-Allow-Headers') || '');
+      for (const reqHdr of ['X-Actor-User', 'X-Actor-User-Enc', 'X-Admin-Hash']) {
+        assert.ok(hdrs.includes(reqHdr), `${label} Allow-Headers enthält ${reqHdr}`);
+      }
+    }
+
+    // Fremde/täuschende Origins werden abgewiesen
+    for (const origin of deniedOrigins) {
+      const res = await fn(makeReq('OPTIONS', url, null, { Origin: origin }));
+      assert.equal(res.status, 403, `${label} OPTIONS blockt ${origin}`);
+      assert.equal(res.headers.get('Access-Control-Allow-Origin'), null, `${label} kein Allow-Origin für ${origin}`);
+      assert.equal(res.headers.get('Access-Control-Allow-Credentials'), null, `${label} keine Credentials für ${origin}`);
+      assert.equal(res.headers.get('Vary'), 'Origin', `${label} Vary: Origin bei Ablehnung von ${origin}`);
+    }
+  }
+
+  // Reguläre Requests: erlaubte Origin vs. fremde Origin
+  const okSheetGet = await sheetsMod.default(makeReq('GET', sheetsUrl, null, { Origin: 'https://rollenspielassistent.de' }));
+  assert.equal(okSheetGet.headers.get('Access-Control-Allow-Origin'), 'https://rollenspielassistent.de');
+  assert.equal(okSheetGet.headers.get('Access-Control-Allow-Credentials'), 'true');
+  assert.equal(okSheetGet.headers.get('Vary'), 'Origin');
+  assert.equal(okSheetGet.headers.get('X-Content-Type-Options'), 'nosniff');
+
+  const badSheetGet = await sheetsMod.default(makeReq('GET', sheetsUrl, null, { Origin: 'https://evil.example' }));
+  assert.equal(badSheetGet.headers.get('Access-Control-Allow-Origin'), null);
+  assert.equal(badSheetGet.headers.get('Access-Control-Allow-Credentials'), null);
+  assert.equal(badSheetGet.headers.get('Vary'), 'Origin');
+
+  const okMapPost = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'unknown' }, { Origin: 'https://rollenspielassistent.de' }));
+  assert.equal(okMapPost.headers.get('Access-Control-Allow-Origin'), 'https://rollenspielassistent.de');
+  assert.equal(okMapPost.headers.get('Access-Control-Allow-Credentials'), 'true');
+  assert.equal(okMapPost.headers.get('Vary'), 'Origin');
+  assert.equal(okMapPost.headers.get('X-Content-Type-Options'), 'nosniff');
+
+  const badMapPost = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'unknown' }, { Origin: 'https://evil.example' }));
+  assert.equal(badMapPost.headers.get('Access-Control-Allow-Origin'), null);
+  assert.equal(badMapPost.headers.get('Access-Control-Allow-Credentials'), null);
+  assert.equal(badMapPost.headers.get('Vary'), 'Origin');
+
+  // Fehler-Leak-Test (HTTP 500 gibt keine internen Details zurück)
+  const origConsoleErr = console.error;
+  console.error = () => {};
+  try {
+    const makeBoomReq = (url, origin) => ({
+      method: 'POST',
+      url,
+      headers: new Headers({ Origin: origin }),
+      async json() { throw new Error('SECRET_INTERNAL_DETAIL_XYZ'); }
+    });
+    for (const [label, fn, url] of [
+      ['sheets', sheetsMod.default, sheetsUrl],
+      ['maps', mapsMod.default, mapsUrl]
+    ]) {
+      const rOk = await fn(makeBoomReq(url, 'https://rollenspielassistent.de'));
+      assert.equal(rOk.status, 500, `${label} liefert 500 bei unerwartetem Fehler`);
+      const dOk = await rOk.json();
+      assert.equal(dOk.error, 'Interner Serverfehler.', `${label} liefert generische 500-Meldung`);
+      assert.ok(!JSON.stringify(dOk).includes('SECRET_INTERNAL_DETAIL_XYZ'), `${label} leakt keine Fehlerdetails`);
+      assert.equal(rOk.headers.get('Access-Control-Allow-Origin'), 'https://rollenspielassistent.de');
+      assert.equal(rOk.headers.get('Vary'), 'Origin');
+
+      const rBad = await fn(makeBoomReq(url, 'https://evil.example'));
+      assert.equal(rBad.status, 500, `${label} liefert 500 auch für fremde Origin`);
+      const dBad = await rBad.json();
+      assert.equal(dBad.error, 'Interner Serverfehler.');
+      assert.ok(!JSON.stringify(dBad).includes('SECRET_INTERNAL_DETAIL_XYZ'));
+      assert.equal(rBad.headers.get('Access-Control-Allow-Origin'), null);
+      assert.equal(rBad.headers.get('Vary'), 'Origin');
+    }
+  } finally {
+    console.error = origConsoleErr;
   }
 
   // 2. sheets.mjs ETag-Summary-Cache (_lobby_sheets_index_)
