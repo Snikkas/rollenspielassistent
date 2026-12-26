@@ -90,16 +90,12 @@ export function preserveLegacyHashesOnWrite(prevReg, nextReg, { protectSuperAdmi
   }
 
   if (protectSuperAdmin && prevSuperKey && prevSuperEntry) {
-    let hasActiveSuper = false;
-    for (const [nk, nv] of Object.entries(nextUsers)) {
-      if (String(nk || "").trim().toLowerCase() === superKey && nv && typeof nv === "object" && !nv._deleted) {
-        hasActiveSuper = true;
-        break;
+    for (const nk of Object.keys(nextUsers)) {
+      if (String(nk || "").trim().toLowerCase() === superKey && nk !== prevSuperKey) {
+        delete nextUsers[nk];
       }
     }
-    if (!hasActiveSuper) {
-      nextUsers[prevSuperKey] = { ...prevSuperEntry };
-    }
+    nextUsers[prevSuperKey] = { ...prevSuperEntry };
   }
 
   next.users = nextUsers;
@@ -158,46 +154,24 @@ async function commitBestEffort(store, charId, mutate, attempt = 0) {
 
 const CONFLICT = () => jsonResp({ error: "Gleichzeitige Änderung am Charakterbogen. Bitte erneut versuchen." }, 409);
 
-export function extractReqAuth(req, body) {
-  const ra = body && typeof body._reqAuth === "object" && body._reqAuth ? body._reqAuth : null;
-  let hdrUser = req?.headers?.get?.("x-actor-user") || "";
-  if (hdrUser && req?.headers?.get?.("x-actor-user-enc") === "1") {
-    try { hdrUser = decodeURIComponent(hdrUser); } catch (e) {}
-  }
-  const hdrHash = req?.headers?.get?.("x-admin-hash") || "";
+async function resolveSessionAuth(req) {
+  const session = await resolveSession(req);
+  if (!session?.authenticated) return null;
   return {
-    actorUser: String(ra?.actorUser ?? body?.actorUser ?? hdrUser ?? "").trim(),
-    adminHash: String(ra?.adminHash ?? body?.adminHash ?? hdrHash ?? "").trim(),
-    isAdmin: Boolean(ra?.isAdmin ?? body?.isAdmin ?? false),
-    hasExplicitAuth: Boolean(ra || hdrUser || hdrHash || body?.actorUser !== undefined || body?.adminHash !== undefined)
+    actorUser: session.user,
+    userKey: session.userKey,
+    isAdmin: Boolean(session.isAdmin),
+    isSuperAdmin: Boolean(session.isSuperAdmin),
+    mustChangePassword: Boolean(session.mustChangePassword),
+    sessionVerified: true
   };
 }
 
-async function resolveRequestAuth(req, body) {
-  const session = await resolveSession(req);
-  if (session?.authenticated) {
-    return {
-      actorUser: session.user,
-      adminHash: "",
-      isAdmin: Boolean(session.isAdmin),
-      isSuperAdmin: Boolean(session.isSuperAdmin),
-      sessionVerified: true,
-      hasExplicitAuth: true
-    };
-  }
-  return extractReqAuth(req, body);
-}
-
-export function resolveAuthContext(reg, sheet, charId, body) {
-  const actorLow = String(body?.actorUser || "").trim().toLowerCase();
-  const reqAdminHash = String(body?.adminHash || "").trim();
-  const regAdminHash = String(reg?.adminHash || "").trim();
-  const isAdmin = body?.sessionVerified === true
-    ? Boolean(body.isAdmin)
-    : Boolean(
-        (regAdminHash && reqAdminHash && reqAdminHash === regAdminHash) ||
-        (!regAdminHash && body?.isAdmin === true)
-      );
+export function resolveAuthContext(reg, sheet, charId, sessionAuth) {
+  const verified = sessionAuth?.sessionVerified === true;
+  const actorLow = verified ? String(sessionAuth?.userKey || sessionAuth?.actorUser || "").trim().toLowerCase() : "";
+  const isAdmin = verified ? Boolean(sessionAuth?.isAdmin) : false;
+  const isSuperAdmin = verified ? Boolean(sessionAuth?.isSuperAdmin) : false;
   const isEnemy = Boolean(
     sheet?.sheetType === "enemy" ||
     sheet?._summary?.sheetType === "enemy" ||
@@ -237,7 +211,7 @@ export function resolveAuthContext(reg, sheet, charId, body) {
   const canEditSheet = isEnemy
     ? Boolean(isAdmin || isCampaignGm || (isOwner && isAnyGm))
     : Boolean(isAdmin || isOwner || isCampaignGm || (!sheetOwner && Boolean(actorLow)));
-  return { actorLow, isAdmin, isEnemy, sheetOwner, isOwner, campId, isGlobalGm, isAnyGm, isCampaignGm, canEditSheet };
+  return { actorLow, isAdmin, isSuperAdmin, isEnemy, sheetOwner, isOwner, campId, isGlobalGm, isAnyGm, isCampaignGm, canEditSheet };
 }
 
 function canViewerReadEnemy(reg, sheet, charId, ctx) {
@@ -281,19 +255,41 @@ export function filterPrivateNotesForViewer(data) {
 function sanitizeRegistryForNonAdmin(prevReg, nextReg, ctx) {
   const prev = prevReg && typeof prevReg === "object" ? prevReg : {};
   const next = nextReg && typeof nextReg === "object" ? { ...nextReg } : {};
-  // Privilegierte Admin-/GM-Felder für Nicht-Admins immer vom Server bewahren
+  // Privilegierte Admin-/GM-/System-Felder für Nicht-Admins immer vom Server bewahren
+  delete next.coAdmins;
   if (prev.adminHash) next.adminHash = prev.adminHash;
-  if (Array.isArray(prev.gmUsers)) next.gmUsers = prev.gmUsers;
+  else delete next.adminHash;
+  next.gmUsers = Array.isArray(prev.gmUsers) ? prev.gmUsers : [];
+  next.lobbyLogo = prev.lobbyLogo !== undefined ? prev.lobbyLogo : "";
+  next.deletedCharIds = Array.isArray(prev.deletedCharIds) ? prev.deletedCharIds : [];
 
-  // Benutzerkonten: eigene Änderungen & neue Registrierungen erlaubt, fremde Konten bleiben unverändert
+  // Benutzerkonten: nur eigener bestehender Eintrag änderbar (keine Neuanlagen, keine fremden Änderungen/Löschungen)
   const prevUsers = prev.users && typeof prev.users === "object" ? prev.users : {};
-  const nextUsers = next.users && typeof next.users === "object" ? { ...next.users } : {};
-  for (const [k, v] of Object.entries(prevUsers)) {
-    if (!ctx.actorLow || k.toLowerCase() !== ctx.actorLow) {
-      nextUsers[k] = v;
+  const incomingUsers = next.users && typeof next.users === "object" ? next.users : {};
+  const outUsers = { ...prevUsers };
+  if (ctx.actorLow) {
+    let ownPrevKey = "";
+    for (const [k, v] of Object.entries(prevUsers)) {
+      if (k.toLowerCase() === ctx.actorLow && v && typeof v === "object" && !v._deleted) {
+        ownPrevKey = k;
+        break;
+      }
+    }
+    if (ownPrevKey) {
+      for (const [nk, nv] of Object.entries(incomingUsers)) {
+        if (nk.toLowerCase() === ctx.actorLow && nv && typeof nv === "object" && !nv._deleted) {
+          outUsers[ownPrevKey] = {
+            ...nv,
+            ...(prevUsers[ownPrevKey].userId ? { userId: prevUsers[ownPrevKey].userId } : {}),
+            ...(prevUsers[ownPrevKey].createdAt ? { createdAt: prevUsers[ownPrevKey].createdAt } : {}),
+            ...(Array.isArray(prevUsers[ownPrevKey].nameHistory) ? { nameHistory: prevUsers[ownPrevKey].nameHistory } : {})
+          };
+          break;
+        }
+      }
     }
   }
-  next.users = nextUsers;
+  next.users = outUsers;
 
   // Kampagnen: Nicht-Admins können keine Kampagnen anlegen/löschen/archivieren oder GM-Listen ändern
   const prevCamps = Array.isArray(prev.campaigns) ? prev.campaigns : [];
@@ -319,66 +315,115 @@ function sanitizeRegistryForNonAdmin(prevReg, nextReg, ctx) {
 
   // NSC-Metadaten & -Ordner nur für GMs/Admins änderbar
   if (!ctx.isAnyGm) {
-    if (prev.enemyMeta && typeof prev.enemyMeta === "object") next.enemyMeta = prev.enemyMeta;
-    if (Array.isArray(prev.enemyFolders)) next.enemyFolders = prev.enemyFolders;
+    next.enemyMeta = (prev.enemyMeta && typeof prev.enemyMeta === "object") ? prev.enemyMeta : {};
+    next.enemyFolders = Array.isArray(prev.enemyFolders) ? prev.enemyFolders : [];
   }
 
-  // Claims & Kampagnen-Zuordnungen fremder Charaktere schützen
+  // Claims & Kampagnen-Zuordnungen fremder Charaktere (inkl. neuer Claims auf fremde Namen) schützen
   const prevClaims = prev.claims && typeof prev.claims === "object" ? prev.claims : {};
-  const nextClaims = next.claims && typeof next.claims === "object" ? { ...next.claims } : {};
+  const incomingClaims = next.claims && typeof next.claims === "object" ? next.claims : {};
   const prevCharCamps = prev.charCampaigns && typeof prev.charCampaigns === "object" ? prev.charCampaigns : {};
-  const nextCharCamps = next.charCampaigns && typeof next.charCampaigns === "object" ? { ...next.charCampaigns } : {};
+  const incomingCharCamps = next.charCampaigns && typeof next.charCampaigns === "object" ? next.charCampaigns : {};
   const campGmSet = new Set(
     prevCamps
       .filter((c) => c && c.id && c.id !== "default" && ctx.isGlobalGm && ctx.actorLow && Array.isArray(c.gmUsers) && c.gmUsers.some((u) => String(u || "").trim().toLowerCase() === ctx.actorLow))
       .map((c) => c.id)
   );
-  for (const [cid, prevOwnerRaw] of Object.entries(prevClaims)) {
+  const outClaims = { ...prevClaims };
+  const outCharCamps = { ...prevCharCamps };
+  for (const [cid, val] of Object.entries(incomingClaims)) {
+    const prevOwnerRaw = prevClaims[cid];
     const prevOwnLow = String(prevOwnerRaw || "").trim().toLowerCase();
     const prevCamp = String(prevCharCamps[cid] || "default");
-    if (prevOwnLow && prevOwnLow !== ctx.actorLow && !campGmSet.has(prevCamp)) {
-      nextClaims[cid] = prevOwnerRaw;
-      if (prevCharCamps[cid] !== undefined) nextCharCamps[cid] = prevCharCamps[cid];
+    const nextOwnLow = String(val || "").trim().toLowerCase();
+    const nextCamp = String(incomingCharCamps[cid] || prevCamp || "default");
+    if (prevOwnLow) {
+      if (prevOwnLow === ctx.actorLow || campGmSet.has(prevCamp)) {
+        outClaims[cid] = val;
+      }
+    } else if (ctx.actorLow && (nextOwnLow === ctx.actorLow || campGmSet.has(nextCamp))) {
+      outClaims[cid] = val;
     }
   }
-  next.claims = nextClaims;
-  next.charCampaigns = nextCharCamps;
+  for (const [cid, val] of Object.entries(incomingCharCamps)) {
+    const prevOwnLow = String(prevClaims[cid] || "").trim().toLowerCase();
+    const prevCamp = String(prevCharCamps[cid] || "default");
+    const nextCamp = String(val || "default");
+    if (prevOwnLow) {
+      if (prevOwnLow === ctx.actorLow || campGmSet.has(prevCamp)) {
+        outCharCamps[cid] = val;
+      }
+    } else if (ctx.actorLow && (String(outClaims[cid] || "").trim().toLowerCase() === ctx.actorLow || campGmSet.has(nextCamp))) {
+      outCharCamps[cid] = val;
+    }
+  }
+  next.claims = outClaims;
+  next.charCampaigns = outCharCamps;
   return next;
 }
 
-function mergeFeedbackForNonAdmin(prevDoc, nextDoc, actorLow) {
+export function filterFeedbackForNonAdmin(doc, actorLow) {
+  const lowKey = String(actorLow || "").trim().toLowerCase();
+  const base = doc && typeof doc === "object" ? doc : {};
+  const fb = base.feedback && typeof base.feedback === "object" ? base.feedback : base;
+  const items = Array.isArray(fb.items)
+    ? fb.items.filter((it) => it && lowKey && String(it.author || it.user || "").trim().toLowerCase() === lowKey)
+    : [];
+  const backlog = Array.isArray(fb.backlog)
+    ? fb.backlog.filter((b) => b && lowKey && String(b.author || b.user || "").trim().toLowerCase() === lowKey)
+    : [];
+  const filteredFb = {
+    folders: [{ id: "fb_inbox", name: "📥 Posteingang", isSystem: true }],
+    items,
+    backlog
+  };
+  return base.feedback && typeof base.feedback === "object"
+    ? { ...base, feedback: filteredFb }
+    : { charId: "_feedback_store_", feedback: filteredFb };
+}
+
+function mergeFeedbackForNonAdmin(prevDoc, nextDoc, actorLow, actorName = "") {
+  const cleanActorName = String(actorName || actorLow || "").trim();
   const prevFb = prevDoc?.feedback && typeof prevDoc.feedback === "object" ? prevDoc.feedback : (prevDoc || {});
   const nextFb = nextDoc?.feedback && typeof nextDoc.feedback === "object" ? nextDoc.feedback : (nextDoc || {});
   const prevItems = Array.isArray(prevFb.items) ? prevFb.items : [];
   const nextItems = Array.isArray(nextFb.items) ? nextFb.items : [];
   const byId = new Map(prevItems.filter((it) => it && it.id).map((it) => [String(it.id), it]));
-  for (const it of nextItems) {
-    if (!it || !it.id) continue;
-    const id = String(it.id);
-    const prev = byId.get(id);
-    if (!prev) {
-      const msgs = Array.isArray(it.messages)
-        ? it.messages.map((m) => (m && typeof m === "object" ? { ...m, isAdmin: false } : m))
-        : [];
-      byId.set(id, { ...it, messages: msgs });
-    } else {
-      const prevMsgs = Array.isArray(prev.messages) ? prev.messages : [];
-      const prevMsgIds = new Set(prevMsgs.map((m) => String(m?.id || "")));
-      const added = Array.isArray(it.messages)
-        ? it.messages
-            .filter((m) => m && m.id && !prevMsgIds.has(String(m.id)))
-            .map((m) => ({ ...m, isAdmin: false }))
-        : [];
-      const prevAuthorLow = String(prev.author || prev.user || "").trim().toLowerCase();
-      const canAppend = Boolean(actorLow && (!prevAuthorLow || prevAuthorLow === actorLow));
-      byId.set(id, canAppend ? { ...prev, messages: [...prevMsgs, ...added] } : prev);
+  if (actorLow) {
+    for (const it of nextItems) {
+      if (!it || !it.id) continue;
+      const id = String(it.id);
+      const prev = byId.get(id);
+      if (!prev) {
+        const msgs = Array.isArray(it.messages)
+          ? it.messages.map((m) => (m && typeof m === "object" ? { ...m, author: cleanActorName, isAdmin: false } : m))
+          : [];
+        byId.set(id, {
+          ...it,
+          author: cleanActorName,
+          folderId: "fb_inbox",
+          lastAdminReplyMs: 0,
+          messages: msgs
+        });
+      } else {
+        const prevAuthorLow = String(prev.author || prev.user || "").trim().toLowerCase();
+        if (!prevAuthorLow || prevAuthorLow !== actorLow) continue;
+        const prevMsgs = Array.isArray(prev.messages) ? prev.messages : [];
+        const prevMsgIds = new Set(prevMsgs.map((m) => String(m?.id || "")));
+        const added = Array.isArray(it.messages)
+          ? it.messages
+              .filter((m) => m && m.id && !prevMsgIds.has(String(m.id)))
+              .map((m) => ({ ...m, author: cleanActorName, isAdmin: false }))
+          : [];
+        byId.set(id, { ...prev, messages: [...prevMsgs, ...added] });
+      }
     }
   }
   const mergedFb = {
     ...prevFb,
     items: [...byId.values()],
-    folders: Array.isArray(prevFb.folders) ? prevFb.folders : (Array.isArray(nextFb.folders) ? nextFb.folders : []),
-    backlog: prevFb.backlog !== undefined ? prevFb.backlog : nextFb.backlog
+    folders: Array.isArray(prevFb.folders) ? prevFb.folders : [],
+    backlog: Array.isArray(prevFb.backlog) ? prevFb.backlog : []
   };
   return { ...nextDoc, feedback: mergedFb };
 }
@@ -1003,8 +1048,14 @@ async function handleTrashSheet(store, body) {
   }
   const reg = await loadRegistryObj(store);
   const result = await commitBestEffort(store, charId, (sheet) => {
-    const { isAdmin, canEditSheet } = resolveAuthContext(reg, sheet, charId, body);
-    if (!canEditSheet) {
+    const ctx = resolveAuthContext(reg, sheet, charId, body);
+    if (sheet?._trashed === true && !ctx.isAdmin) {
+      return { stop: true, response: jsonResp({ error: "Charakterbogen nicht gefunden." }, 404) };
+    }
+    const canDelete = ctx.isEnemy
+      ? Boolean(ctx.isAdmin || ctx.isCampaignGm || (ctx.isOwner && ctx.isAnyGm))
+      : Boolean(ctx.isAdmin || ctx.isOwner || ctx.isCampaignGm);
+    if (!canDelete) {
       return { stop: true, response: jsonResp({ error: "Keine Berechtigung zum Löschen dieses Charakterbogens." }, 403) };
     }
     const isEnemy = sheet.sheetType === "enemy" || sheet._summary?.sheetType === "enemy" || Boolean(reg.enemyMeta?.[charId]);
@@ -1019,7 +1070,7 @@ async function handleTrashSheet(store, body) {
     sheet._trashed = true;
     sheet._trashedAt = makeDeStamp();
     sheet._trashedAtMs = Date.now();
-    sheet._trashedBy = String(body?.actorUser || (isAdmin ? "Admin" : "")).trim();
+    sheet._trashedBy = String(body?.actorUser || (ctx.isAdmin ? "Admin" : "")).trim();
   });
   if (result.missing) return jsonResp({ ok: true, id: charId, missing: true });
   if (result.response) return result.response;
@@ -1142,8 +1193,21 @@ async function handleSheetPresence(store, body) {
   if (!charId || charId.startsWith("_") || !/^[A-Za-z0-9_-]{1,80}$/.test(charId)) {
     return jsonResp({ error: "Ungültige Charakter-ID." }, 400);
   }
+  const [reg, sheet] = await Promise.all([
+    loadRegistryObj(store),
+    store.get(charId, { type: "json" }).catch(() => null)
+  ]);
+  if (sheet?._trashed === true && !body?.isAdmin) {
+    return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
+  }
+  if (sheet) {
+    const ctx = resolveAuthContext(reg, sheet, charId, body);
+    if (ctx.isEnemy && !canViewerReadEnemy(reg, sheet, charId, ctx)) {
+      return jsonResp({ error: "Dieser NSC-Bogen ist nur für Spielleitung und Admin einsehbar." }, 403);
+    }
+  }
   const now = Date.now();
-  const actorName = String(body?.actorUser || (body?.isAdmin ? "Admin" : "")).replace(/[\u0000-\u001f]/g, "").trim().slice(0, 48);
+  const actorName = String(body?.actorUser || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 48);
   const actorKey = actorName.toLowerCase();
   const tabId = String(body?.tabId || "").replace(/[^\w-]/g, "").slice(0, 64) || "tab";
   const op = String(body?.op || "ping");
@@ -1296,36 +1360,142 @@ async function listLobbySheetsCached(store) {
   return liveItems;
 }
 
+function stripTransientFields(doc) {
+  if (!doc || typeof doc !== "object") return doc;
+  const out = { ...doc };
+  delete out.cloudPin;
+  delete out._pinProtected;
+  delete out._pinVerified;
+  delete out._reqAuth;
+  delete out._AdminOverride;
+  delete out.adminHash;
+  return out;
+}
+
+async function handleExportBackup(store, reqAuth) {
+  if (!reqAuth?.isAdmin) {
+    return jsonResp({ error: "Nur Admins können ein vollständiges Cloud-Backup erstellen." }, 403);
+  }
+  const listRes = await store.list();
+  const blobs = Array.isArray(listRes?.blobs) ? listRes.blobs : [];
+  const skippedKeys = [];
+  const keysToLoad = [];
+  for (const b of blobs) {
+    const key = String(b?.key || "").trim();
+    if (!key) continue;
+    if (key === LOBBY_INDEX_ID || key.startsWith("_sheetpres_")) {
+      skippedKeys.push(key);
+      continue;
+    }
+    if (key.startsWith("_") && !ALLOWED_SYSTEM_STORE_IDS.has(key)) {
+      skippedKeys.push(key);
+      continue;
+    }
+    keysToLoad.push(key);
+  }
+
+  let registry = {};
+  const sheets = {};
+  const trashedSheets = {};
+  const systemStores = {};
+
+  const BATCH = 16;
+  for (let i = 0; i < keysToLoad.length; i += BATCH) {
+    const chunk = keysToLoad.slice(i, i + BATCH);
+    const loaded = await Promise.all(
+      chunk.map(async (key) => {
+        try {
+          const doc = await store.get(key, { type: "json" });
+          return { key, doc };
+        } catch (err) {
+          console.warn("[sheets] Backup-Eintrag konnte nicht gelesen werden:", key, err);
+          return { key, doc: null, failed: true };
+        }
+      })
+    );
+    for (const item of loaded) {
+      if (item.failed) {
+        skippedKeys.push(item.key);
+        continue;
+      }
+      if (!item.doc || typeof item.doc !== "object") continue;
+      const cleanDoc = stripTransientFields(item.doc);
+      if (item.key === REGISTRY_ID) {
+        registry = stripRegistrySecrets(cleanDoc.registry || {});
+      } else if (ALLOWED_SYSTEM_STORE_IDS.has(item.key)) {
+        systemStores[item.key] = cleanDoc;
+      } else if (cleanDoc._trashed === true) {
+        trashedSheets[item.key] = cleanDoc;
+      } else {
+        sheets[item.key] = cleanDoc;
+      }
+    }
+  }
+
+  const counts = {
+    sheets: Object.keys(sheets).length,
+    trashedSheets: Object.keys(trashedSheets).length,
+    users: Object.values(registry?.users || {}).filter((u) => u && typeof u === "object" && !u._deleted).length,
+    campaigns: Array.isArray(registry?.campaigns) ? registry.campaigns.length : 0
+  };
+
+  return jsonResp({
+    ok: true,
+    backup: {
+      schema: "scherbensturm-cloud-backup-v1",
+      exportedAt: new Date().toISOString(),
+      exportedAtDe: makeDeStamp(),
+      exportedBy: String(reqAuth.actorUser || "").trim(),
+      counts,
+      registry,
+      sheets,
+      trashedSheets,
+      systemStores,
+      skippedKeys
+    }
+  });
+}
+
 async function handleSheetsRequest(req) {
   if (req.method === "OPTIONS") {
     return preflightResponse(SHEET_METHODS, req);
   }
 
   try {
+    const reqAuth = await resolveSessionAuth(req);
+    if (!reqAuth) {
+      return jsonResp({ error: "Anmeldung erforderlich." }, 401);
+    }
+    if (reqAuth.mustChangePassword) {
+      return jsonResp({ error: "Bitte zuerst das Einmal-Passwort ändern.", mustChangePassword: true }, 403);
+    }
+
     const store = getCharStore();
     const url = new URL(req.url);
     const id = url.searchParams.get("id");
     const wantTrashed = url.searchParams.get("trashed") === "1";
 
-    // 1. Einzelnen Charakterbogen abrufen
+    // 1. Einzelnen Charakterbogen oder erlaubten System-Store abrufen
     if (req.method === "GET" && id) {
-      const reqAuth = !id.startsWith("_") ? await resolveRequestAuth(req, null) : null;
-      const needAuthReg = Boolean(reqAuth && reqAuth.hasExplicitAuth);
-      const [data, reg] = needAuthReg
+      const isSystemId = id.startsWith("_");
+      if (isSystemId && !ALLOWED_SYSTEM_STORE_IDS.has(id)) {
+        return jsonResp({ error: "Geschützte System-ID." }, 403);
+      }
+      const [data, reg] = !isSystemId
         ? await Promise.all([store.get(id, { type: "json" }), loadRegistryObj(store)])
         : [await store.get(id, { type: "json" }), null];
       if (!data) return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
-      let safeData = { ...data };
-      delete safeData.cloudPin;
-      delete safeData._pinProtected;
-      delete safeData._pinVerified;
-      delete safeData._reqAuth;
-      delete safeData._AdminOverride;
-      delete safeData.adminHash;
+      if (!isSystemId && data._trashed === true && !reqAuth.isAdmin) {
+        return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
+      }
+      let safeData = stripTransientFields(data);
       if (id === REGISTRY_ID && safeData.registry && typeof safeData.registry === "object") {
         safeData.registry = stripRegistrySecrets(safeData.registry);
       }
-      if (needAuthReg) {
+      if (id === "_feedback_store_" && !reqAuth.isAdmin) {
+        safeData = filterFeedbackForNonAdmin(safeData, reqAuth.userKey);
+      }
+      if (!isSystemId) {
         const ctx = resolveAuthContext(reg, safeData, id, reqAuth);
         if (ctx.isEnemy && !canViewerReadEnemy(reg, safeData, id, ctx)) {
           return jsonResp({ error: "Dieser NSC-Bogen ist nur für Spielleitung und Admin einsehbar." }, 403);
@@ -1339,25 +1509,34 @@ async function handleSheetsRequest(req) {
 
     // 2. Papierkorb-Liste für den Admin abrufen
     if (req.method === "GET" && wantTrashed) {
-      return await handleListTrash(store, await resolveRequestAuth(req, null));
+      return await handleListTrash(store, reqAuth);
     }
 
     // 3. Übersicht aller aktiven Charakterbögen in der Gruppen-Lobby abrufen
     if (req.method === "GET") {
-      const cleanList = await listLobbySheetsCached(store);
+      let cleanList = await listLobbySheetsCached(store);
+      if (!reqAuth.isAdmin && cleanList.some((x) => x?.sheetType === "enemy")) {
+        const reg = await loadRegistryObj(store);
+        cleanList = cleanList.filter((item) => {
+          if (item?.sheetType !== "enemy") return true;
+          const ctx = resolveAuthContext(reg, item, item.id, reqAuth);
+          return canViewerReadEnemy(reg, item, item.id, ctx);
+        });
+      }
       return jsonResp(cleanList);
     }
 
     // 4. Atomarer Ressourcen-Delta-Endpunkt (PATCH oder POST mit action: 'deltaResource')
     if (req.method === "PATCH") {
       const body = await req.json();
-      const reqAuth = await resolveRequestAuth(req, body);
       const authBody = {
         ...body,
         actorUser: reqAuth.actorUser,
+        userKey: reqAuth.userKey,
         isAdmin: reqAuth.isAdmin,
-        adminHash: reqAuth.adminHash,
-        sessionVerified: reqAuth.sessionVerified
+        isSuperAdmin: reqAuth.isSuperAdmin,
+        adminHash: "",
+        sessionVerified: true
       };
       return await handleDeltaResource(store, authBody);
     }
@@ -1366,15 +1545,19 @@ async function handleSheetsRequest(req) {
     if (req.method === "POST") {
       const body = await req.json();
       if (body && (body.action === "sheetRoomPull" || body.action === "sheetRoomPush")) {
-        return await handleSheetRoom(store, body, req);
+        return await handleSheetRoom(store, body, req, reqAuth);
       }
-      const reqAuth = await resolveRequestAuth(req, body);
+      if (body && body.action === "exportBackup") {
+        return await handleExportBackup(store, reqAuth);
+      }
       const authBody = {
         ...body,
         actorUser: reqAuth.actorUser,
+        userKey: reqAuth.userKey,
         isAdmin: reqAuth.isAdmin,
-        adminHash: reqAuth.adminHash,
-        sessionVerified: reqAuth.sessionVerified
+        isSuperAdmin: reqAuth.isSuperAdmin,
+        adminHash: "",
+        sessionVerified: true
       };
       if (body && body.action === "deltaResource") {
         return await handleDeltaResource(store, authBody);
@@ -1431,12 +1614,9 @@ async function handleSheetsRequest(req) {
           return jsonResp({ ok: true, id: charId });
         }
         if (charId === "_feedback_store_") {
-          if (!ctx.isAdmin && !ctx.actorLow) {
-            return jsonResp({ error: "Bitte zuerst anmelden, um Feedback zu senden." }, 403);
-          }
           if (!ctx.isAdmin) {
             const prevDoc = await store.get(charId, { type: "json" }).catch(() => null);
-            const merged = mergeFeedbackForNonAdmin(prevDoc, body, ctx.actorLow);
+            const merged = mergeFeedbackForNonAdmin(prevDoc, body, ctx.actorLow, reqAuth.actorUser);
             await store.setJSON(charId, merged);
             return jsonResp({ ok: true, id: charId });
           }
@@ -1445,14 +1625,24 @@ async function handleSheetsRequest(req) {
         }
         if (charId === REGISTRY_ID) {
           const prevBlob = await store.get(REGISTRY_ID, { type: "json" }).catch(() => null);
-          if (!ctx.isAdmin && prevBlob && typeof prevBlob === "object" && prevBlob.registry) {
-            const sanitized = sanitizeRegistryForNonAdmin(prevBlob.registry, body.registry || {}, ctx);
-            const nextReg = preserveLegacyHashesOnWrite(prevBlob.registry, sanitized, { protectSuperAdmin: true });
+          const prevReg = (prevBlob && typeof prevBlob === "object" && prevBlob.registry) ? prevBlob.registry : {};
+          if (!ctx.isAdmin) {
+            const sanitized = sanitizeRegistryForNonAdmin(prevReg, body.registry || {}, ctx);
+            const nextReg = preserveLegacyHashesOnWrite(prevReg, sanitized, { protectSuperAdmin: true });
             await store.setJSON(REGISTRY_ID, { ...body, registry: nextReg });
             return jsonResp({ ok: true, id: charId });
           }
-          const nextReg = preserveLegacyHashesOnWrite(prevBlob?.registry, body.registry || {}, {
-            protectSuperAdmin: Boolean(reqAuth.sessionVerified && !reqAuth.isSuperAdmin)
+          if (!reqAuth.isSuperAdmin) {
+            const superKey = getSuperAdminKey();
+            const incomingUsers = body.registry?.users && typeof body.registry.users === "object" ? body.registry.users : {};
+            for (const [nk, nv] of Object.entries(incomingUsers)) {
+              if (String(nk || "").trim().toLowerCase() === superKey && nv && typeof nv === "object" && nv._deleted === true) {
+                return jsonResp({ error: "Der Inhaber-Account kann nicht gelöscht oder umbenannt werden." }, 403);
+              }
+            }
+          }
+          const nextReg = preserveLegacyHashesOnWrite(prevReg, body.registry || {}, {
+            protectSuperAdmin: !reqAuth.isSuperAdmin
           });
           await store.setJSON(REGISTRY_ID, { ...body, registry: nextReg });
           return jsonResp({ ok: true, id: charId });
@@ -1461,8 +1651,16 @@ async function handleSheetsRequest(req) {
         return jsonResp({ ok: true, id: charId });
       }
 
+      delete body._trashed;
+      delete body._trashedAt;
+      delete body._trashedAtMs;
+      delete body._trashedBy;
+
       const [reg, loaded] = await Promise.all([loadRegistryObj(store), readSheet(store, charId)]);
       if (!loaded.missing && loaded.sheet) {
+        if (loaded.sheet._trashed === true && !reqAuth.isAdmin) {
+          return jsonResp({ error: "Gelöschter Charakterbogen kann nur vom Admin wiederhergestellt werden." }, 403);
+        }
         const ctx = resolveAuthContext(reg, loaded.sheet, charId, reqAuth);
         if (!ctx.canEditSheet) {
           return jsonResp({ error: "Keine Schreibberechtigung für diesen Charakterbogen (nur Besitzer, Kampagnen-Spielleiter oder Admin)." }, 403);
@@ -1480,12 +1678,13 @@ async function handleSheetsRequest(req) {
         if (body.sheetType === "enemy" && !ctx.isAdmin && !ctx.isAnyGm) {
           return jsonResp({ error: "Nur Spielleitung und Admin dürfen NSC-Bögen anlegen." }, 403);
         }
-        if (!ctx.isAdmin && !ctx.actorLow) {
-          return jsonResp({ error: "Bitte zuerst anmelden, um einen Charakterbogen anzulegen." }, 403);
-        }
         const wantedOwnerLow = String(body.owner || "").trim().toLowerCase();
         if (!ctx.isAdmin && wantedOwnerLow && wantedOwnerLow !== ctx.actorLow) {
           return jsonResp({ error: "Ein neuer Bogen darf nur auf den eigenen Account angelegt werden." }, 403);
+        }
+        if (!ctx.isAdmin && !wantedOwnerLow) {
+          body.owner = reqAuth.actorUser;
+          if (body._summary && typeof body._summary === "object") body._summary.owner = reqAuth.actorUser;
         }
       }
       return await saveSheetSnapshot(store, charId, body, 0, loaded);
@@ -1495,10 +1694,6 @@ async function handleSheetsRequest(req) {
     if (req.method === "DELETE" && id) {
       if (id.startsWith("_")) {
         return jsonResp({ error: "Geschützte System-ID kann nicht gelöscht werden." }, 403);
-      }
-      const reqAuth = await resolveRequestAuth(req, null);
-      if (!reqAuth.sessionVerified && !reqAuth.actorUser && url.searchParams.get("actor")) {
-        reqAuth.actorUser = String(url.searchParams.get("actor") || "").trim();
       }
       return await handleTrashSheet(store, { charId: id, ...reqAuth });
     }

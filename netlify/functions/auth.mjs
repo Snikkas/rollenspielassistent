@@ -757,7 +757,220 @@ async function handleEmergencyRecovery(req, body, authStore, charsStore) {
   return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: true }), buildClearMfaCookie(req)]);
 }
 
-async function handleRenameUser(req, body, authStore) {
+async function renameUserInRegistryAndFeedback(charsStore, oldKey, oldDisplayName, newName) {
+  if (!charsStore) return;
+  const oldLow = normalizeUserKey(oldKey);
+  const newLow = normalizeUserKey(newName);
+  if (!oldLow || !newLow) return;
+  const isOldUser = (v) => normalizeUserKey(v) === oldLow;
+  const replaceArr = (arr) => {
+    if (!Array.isArray(arr)) return arr;
+    const out = [];
+    const seen = new Set();
+    let changed = false;
+    for (const item of arr) {
+      const s = String(item || "").trim();
+      if (!s) continue;
+      const next = isOldUser(s) ? newName : s;
+      if (next !== s) changed = true;
+      const k = normalizeUserKey(next);
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(next);
+      }
+    }
+    return changed ? out : arr;
+  };
+
+  try {
+    const regBlob = await readRegistryBlob(charsStore);
+    if (regBlob && typeof regBlob.registry === "object" && regBlob.registry) {
+      const reg = { ...regBlob.registry };
+      let dirty = false;
+      const users = reg.users && typeof reg.users === "object" ? { ...reg.users } : {};
+      const oldRegKey = findRegUserKey(reg, oldLow);
+      if (oldRegKey && users[oldRegKey] && typeof users[oldRegKey] === "object" && !users[oldRegKey]._deleted) {
+        const prevRec = users[oldRegKey];
+        const nextHistory = Array.isArray(prevRec.nameHistory) ? [...prevRec.nameHistory] : [];
+        if (oldRegKey !== newName) {
+          nextHistory.push({ from: oldRegKey || oldDisplayName, to: newName, at: makeDeStamp(), atMs: Date.now() });
+          const nextRec = { ...prevRec, nameHistory: nextHistory };
+          if (oldLow === newLow) {
+            delete users[oldRegKey];
+          } else {
+            users[oldRegKey] = { _deleted: true };
+          }
+          users[newName] = nextRec;
+          reg.users = users;
+          dirty = true;
+        }
+      }
+      if (reg.claims && typeof reg.claims === "object") {
+        const nextClaims = { ...reg.claims };
+        let cDirty = false;
+        for (const [cid, owner] of Object.entries(nextClaims)) {
+          if (isOldUser(owner) && owner !== newName) {
+            nextClaims[cid] = newName;
+            cDirty = true;
+          }
+        }
+        if (cDirty) {
+          reg.claims = nextClaims;
+          dirty = true;
+        }
+      }
+      if (Array.isArray(reg.gmUsers)) {
+        const nextGms = replaceArr(reg.gmUsers);
+        if (nextGms !== reg.gmUsers) {
+          reg.gmUsers = nextGms;
+          dirty = true;
+        }
+      }
+      if (Array.isArray(reg.campaigns)) {
+        let campDirty = false;
+        const nextCamps = reg.campaigns.map((c) => {
+          if (!c || typeof c !== "object") return c;
+          const nextAllowed = replaceArr(c.allowedUsers);
+          const nextCampGms = replaceArr(c.gmUsers);
+          if (nextAllowed !== c.allowedUsers || nextCampGms !== c.gmUsers) {
+            campDirty = true;
+            return {
+              ...c,
+              ...(Array.isArray(c.allowedUsers) ? { allowedUsers: nextAllowed } : {}),
+              ...(Array.isArray(c.gmUsers) ? { gmUsers: nextCampGms } : {})
+            };
+          }
+          return c;
+        });
+        if (campDirty) {
+          reg.campaigns = nextCamps;
+          dirty = true;
+        }
+      }
+      if (reg.publicNotes && typeof reg.publicNotes === "object") {
+        const nextPn = { ...reg.publicNotes };
+        let pnDirty = false;
+        for (const [cid, pn] of Object.entries(nextPn)) {
+          if (pn && typeof pn === "object" && isOldUser(pn.owner) && pn.owner !== newName) {
+            nextPn[cid] = { ...pn, owner: newName };
+            pnDirty = true;
+          }
+        }
+        if (pnDirty) {
+          reg.publicNotes = nextPn;
+          dirty = true;
+        }
+      }
+      if (reg.campaignSharedNotes && typeof reg.campaignSharedNotes === "object") {
+        const nextCsn = { ...reg.campaignSharedNotes };
+        let csnDirty = false;
+        for (const [campId, pages] of Object.entries(nextCsn)) {
+          if (!Array.isArray(pages)) continue;
+          let pDirty = false;
+          const nextPages = pages.map((pg) => {
+            if (!pg || typeof pg !== "object") return pg;
+            const chLast = isOldUser(pg.lastEditor) && pg.lastEditor !== newName;
+            const chOrig = isOldUser(pg.originOwner) && pg.originOwner !== newName;
+            if (!chLast && !chOrig) return pg;
+            pDirty = true;
+            return {
+              ...pg,
+              ...(chLast ? { lastEditor: newName } : {}),
+              ...(chOrig ? { originOwner: newName } : {})
+            };
+          });
+          if (pDirty) {
+            nextCsn[campId] = nextPages;
+            csnDirty = true;
+          }
+        }
+        if (csnDirty) {
+          reg.campaignSharedNotes = nextCsn;
+          dirty = true;
+        }
+      }
+      if (Array.isArray(reg.diceFeed)) {
+        let dfDirty = false;
+        const nextFeed = reg.diceFeed.map((r) => {
+          if (r && typeof r === "object" && isOldUser(r.playerName) && r.playerName !== newName) {
+            dfDirty = true;
+            return { ...r, playerName: newName };
+          }
+          return r;
+        });
+        if (dfDirty) {
+          reg.diceFeed = nextFeed;
+          dirty = true;
+        }
+      }
+      if (dirty) {
+        await charsStore.setJSON(REGISTRY_ID, {
+          ...regBlob,
+          charId: REGISTRY_ID,
+          profile: regBlob.profile || { name: "__REGISTRY__" },
+          registry: reg
+        });
+      }
+    }
+  } catch (err) {
+    console.warn("[auth] Registry-Rename fehlgeschlagen:", err);
+  }
+
+  try {
+    const fbDoc = await charsStore.get("_feedback_store_", { type: "json" }).catch(() => null);
+    if (fbDoc && typeof fbDoc === "object") {
+      const fb = fbDoc.feedback && typeof fbDoc.feedback === "object" ? fbDoc.feedback : fbDoc;
+      let fbDirty = false;
+      const nextItems = Array.isArray(fb.items)
+        ? fb.items.map((it) => {
+            if (!it || typeof it !== "object") return it;
+            let itDirty = false;
+            const nextIt = { ...it };
+            if (isOldUser(it.author) && it.author !== newName) {
+              nextIt.author = newName;
+              itDirty = true;
+            }
+            if (Array.isArray(it.messages)) {
+              let msgDirty = false;
+              const nextMsgs = it.messages.map((m) => {
+                if (m && typeof m === "object" && !m.isAdmin && isOldUser(m.author) && m.author !== newName) {
+                  msgDirty = true;
+                  return { ...m, author: newName };
+                }
+                return m;
+              });
+              if (msgDirty) {
+                nextIt.messages = nextMsgs;
+                itDirty = true;
+              }
+            }
+            if (itDirty) {
+              fbDirty = true;
+              return nextIt;
+            }
+            return it;
+          })
+        : fb.items;
+      const nextBacklog = Array.isArray(fb.backlog)
+        ? fb.backlog.map((b) => {
+            if (b && typeof b === "object" && isOldUser(b.author) && b.author !== newName) {
+              fbDirty = true;
+              return { ...b, author: newName };
+            }
+            return b;
+          })
+        : fb.backlog;
+      if (fbDirty) {
+        const nextFb = { ...fb, items: nextItems, backlog: nextBacklog };
+        await charsStore.setJSON("_feedback_store_", fbDoc.feedback ? { ...fbDoc, feedback: nextFb } : nextFb);
+      }
+    }
+  } catch (err) {
+    console.warn("[auth] Feedback-Rename fehlgeschlagen:", err);
+  }
+}
+
+async function handleRenameUser(req, body, authStore, charsStore = null) {
   const session = await resolveSession(req, authStore);
   if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
 
@@ -820,6 +1033,7 @@ async function handleRenameUser(req, body, authStore) {
       await saveAuthConfig(authStore, { ...authConfig, coAdmins: nextCo, usersWith2fa: next2fa });
     }
   }
+  await renameUserInRegistryAndFeedback(charsStore, oldKey, oldDoc.username, nameCheck.name);
 
   const res = jsonResp({ ok: true, oldName: oldDoc.username, newName: nextDoc.username }, 200, req);
   if (isSelf) {
@@ -1391,7 +1605,7 @@ async function handleAuthRequest(req) {
     if (action === "setCoAdmin") return await handleSetCoAdmin(req, body, authStore, charsStore);
     if (action === "setInviteCode") return await handleSetInviteCode(req, body, authStore);
     if (action === "emergencyRecovery") return await handleEmergencyRecovery(req, body, authStore, charsStore);
-    if (action === "renameUser") return await handleRenameUser(req, body, authStore);
+    if (action === "renameUser") return await handleRenameUser(req, body, authStore, charsStore);
     if (action === "adminDeleteUser") return await handleAdminDeleteUser(req, body, authStore);
     if (action === "totpSetupStart") return await handleTotpSetupStart(req, authStore);
     if (action === "totpSetupConfirm") return await handleTotpSetupConfirm(req, body, authStore);
