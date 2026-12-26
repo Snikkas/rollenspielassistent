@@ -2975,24 +2975,25 @@ export async function pushToCloud(silent=false,opts={}){
       }
       if(!silent) toast(`⚠️ Cloud-Fehler: ${msg}`);
     }finally{
-      CLOUD_SYNC.inFlight=false;
-      CLOUD.syncing=false;
-      CLOUD_SYNC.inFlightPromise=null;
+      if(CLOUD_SYNC.inFlightPromise===run){
+        CLOUD_SYNC.inFlight=false;
+        CLOUD.syncing=false;
+        CLOUD_SYNC.inFlightPromise=null;
+      }
       updateCloudSyncStatusDOM();
-      if(S.charId===myCharId){
-        if(!ok){
-          scheduleCloudSyncRetry();
-        }else if(CLOUD_SYNC.dirty&&!CLOUD.viewingRemote&&canWriteCurrentSheetToCloud()&&(typeof navigator==='undefined'||navigator.onLine!==false)){
-          const nextSilent=CLOUD_SYNC.pendingSilent;
-          const nextForceReg=CLOUD_SYNC.pendingForceRegistry;
-          CLOUD_SYNC.pendingSilent=true;
-          CLOUD_SYNC.pendingForceRegistry=false;
-          setTimeout(()=>{
-            if(CLOUD_SYNC.dirty&&!CLOUD_SYNC.inFlight&&S.charId===myCharId&&!CLOUD.viewingRemote&&canWriteCurrentSheetToCloud()){
-              pushToCloud(nextSilent,{forceRegistry:nextForceReg,fromFollowUp:true});
-            }
-          },0);
-        }
+      if(S.charId===myCharId&&!ok){
+        scheduleCloudSyncRetry();
+      }else if(CLOUD_SYNC.dirty&&!CLOUD_SYNC.inFlight&&!CLOUD.viewingRemote&&canWriteCurrentSheetToCloud()&&(typeof navigator==='undefined'||navigator.onLine!==false)){
+        const followCharId=String(S.charId||'').trim();
+        const nextSilent=CLOUD_SYNC.pendingSilent;
+        const nextForceReg=CLOUD_SYNC.pendingForceRegistry;
+        CLOUD_SYNC.pendingSilent=true;
+        CLOUD_SYNC.pendingForceRegistry=false;
+        setTimeout(()=>{
+          if(CLOUD_SYNC.dirty&&!CLOUD_SYNC.inFlight&&String(S.charId||'').trim()===followCharId&&!CLOUD.viewingRemote&&canWriteCurrentSheetToCloud()){
+            pushToCloud(nextSilent,{forceRegistry:nextForceReg,fromFollowUp:true});
+          }
+        },0);
       }
     }
     return ok;
@@ -3004,6 +3005,7 @@ export async function flushCloudSyncNow(opts={}){
   flushPendingSave(false);
   if(CLOUD.viewingRemote) return false;
   if(!canWriteCurrentSheetToCloud()) return false;
+  const startCharId=String(S.charId||'').trim();
   const silent=opts.silent!==false;
   const force=Boolean(opts.force);
   const keepalive=Boolean(opts.keepalive);
@@ -3029,7 +3031,7 @@ export async function flushCloudSyncNow(opts={}){
       if(opts.maxWaitMs>0) await Promise.race([waitCur,new Promise(r=>setTimeout(r,opts.maxWaitMs))]);
       else await waitCur;
     }
-    if(CLOUD_SYNC.dirty&&!CLOUD_SYNC.inFlight&&!keepalive&&canWriteCurrentSheetToCloud()){
+    if(String(S.charId||'').trim()===startCharId&&CLOUD_SYNC.dirty&&!CLOUD_SYNC.inFlight&&!keepalive&&canWriteCurrentSheetToCloud()){
       const followP=pushToCloud(silent,{forceRegistry,fromFlush:true});
       if(opts.maxWaitMs>0) await Promise.race([followP,new Promise(r=>setTimeout(r,opts.maxWaitMs))]);
       else await followP;
