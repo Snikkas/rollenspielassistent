@@ -24,14 +24,14 @@ export const RTF_STATE = { lastActiveRtfEl: null, lastActiveRtfRange: null, rtfB
 export const renderRtfToolbarHtml=(compact=true)=>{
   const pCls=compact?'py-0.5 px-1.5 text-[10px]':'py-0.5 px-2 text-xs';
   return `<div class="inline-flex flex-wrap items-center gap-1 max-w-full" data-rtf-toolbar="1">
-    <button type="button" onmousedown="event.preventDefault()" data-action="rtf-cmd" data-cmd="H1" data-tip="Überschrift 1 (Alt+1)" class="btn ${pCls} font-black text-acc touch-manipulation">H1</button>
-    <button type="button" onmousedown="event.preventDefault()" data-action="rtf-cmd" data-cmd="H2" data-tip="Überschrift 2 (Alt+2)" class="btn ${pCls} font-extrabold touch-manipulation">H2</button>
-    <button type="button" onmousedown="event.preventDefault()" data-action="rtf-cmd" data-cmd="H3" data-tip="Überschrift 3 (Alt+3)" class="btn ${pCls} font-bold t-mut touch-manipulation">H3</button>
-    <button type="button" onmousedown="event.preventDefault()" data-action="rtf-cmd" data-cmd="DIV" data-tip="Normaltext (Alt+0)" class="btn ${pCls} font-bold touch-manipulation">¶</button>
-    <button type="button" onmousedown="event.preventDefault()" data-action="rtf-cmd" data-cmd="bold" data-tip="Fett (Strg+B)" class="btn ${pCls} font-black touch-manipulation">B</button>
-    <button type="button" onmousedown="event.preventDefault()" data-action="rtf-cmd" data-cmd="italic" data-tip="Kursiv (Strg+I)" class="btn ${pCls} italic font-serif touch-manipulation">I</button>
-    <button type="button" onmousedown="event.preventDefault()" data-action="rtf-cmd" data-cmd="underline" data-tip="Unterstrichen (Strg+U)" class="btn ${pCls} underline touch-manipulation">U</button>
-    <button type="button" onmousedown="event.preventDefault()" data-action="rtf-cmd" data-cmd="insertUnorderedList" data-tip="Aufzählungsliste (* + Leertaste)" class="btn ${pCls} font-bold touch-manipulation">• Liste</button>
+    <button type="button" data-action="rtf-cmd" data-cmd="H1" data-tip="Überschrift 1 (Alt+1)" class="btn ${pCls} font-black text-acc touch-manipulation">H1</button>
+    <button type="button" data-action="rtf-cmd" data-cmd="H2" data-tip="Überschrift 2 (Alt+2)" class="btn ${pCls} font-extrabold touch-manipulation">H2</button>
+    <button type="button" data-action="rtf-cmd" data-cmd="H3" data-tip="Überschrift 3 (Alt+3)" class="btn ${pCls} font-bold t-mut touch-manipulation">H3</button>
+    <button type="button" data-action="rtf-cmd" data-cmd="DIV" data-tip="Normaltext (Alt+0)" class="btn ${pCls} font-bold touch-manipulation">¶</button>
+    <button type="button" data-action="rtf-cmd" data-cmd="bold" data-tip="Fett (Strg+B)" class="btn ${pCls} font-black touch-manipulation">B</button>
+    <button type="button" data-action="rtf-cmd" data-cmd="italic" data-tip="Kursiv (Strg+I)" class="btn ${pCls} italic font-serif touch-manipulation">I</button>
+    <button type="button" data-action="rtf-cmd" data-cmd="underline" data-tip="Unterstrichen (Strg+U)" class="btn ${pCls} underline touch-manipulation">U</button>
+    <button type="button" data-action="rtf-cmd" data-cmd="insertUnorderedList" data-tip="Aufzählungsliste (* + Leertaste)" class="btn ${pCls} font-bold touch-manipulation">• Liste</button>
   </div>`;
 };
 export function applyRtfCommand(cmd,val='',triggerEl=null){

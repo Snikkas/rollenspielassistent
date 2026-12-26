@@ -1533,7 +1533,7 @@ export function tplLobbyScreen(){
             <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
               <div class="flex flex-wrap items-center gap-1 min-w-0 max-w-full">
                 ${renderRtfToolbarHtml(false)}
-                <button type="button" onmousedown="event.preventDefault()" data-action="rtf-cmd" data-cmd="insertOrderedList" data-tip="Nummerierte Liste" class="btn py-0.5 px-2 text-xs font-semibold touch-manipulation">1. Liste</button>
+                <button type="button" data-action="rtf-cmd" data-cmd="insertOrderedList" data-tip="Nummerierte Liste" class="btn py-0.5 px-2 text-xs font-semibold touch-manipulation">1. Liste</button>
               </div>
               <button type="button" data-action="save-lobby-pubnote" data-id="${esc(activePubPage.charId)}" data-pageid="${esc(activePubPage.pageId)}" class="btn btn-ok py-1 px-3 text-xs shrink-0">${icon('save','w-3.5 h-3.5')}<span>Speichern</span></button>
             </div>

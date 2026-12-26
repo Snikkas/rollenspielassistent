@@ -447,7 +447,7 @@ export function renderHomeHtml() {
           ${CLOUD.newCharOpen ? '' : `<button type="button" data-action="lobby-new-sheet" class="btn btn-ghost py-1 px-2 text-xs">${icon('plus', 'w-3.5 h-3.5')}<span>Privat anlegen</span></button>`}
         </div>
         <p class="text-xs t-mut leading-relaxed">Hier angelegte Charaktere bleiben privat, bis du sie für die Lobby freigibst. In Kampagnen erstellte Charaktere sind dort sofort sichtbar und erscheinen auch hier.</p>
-        ${CLOUD.newCharOpen ? `<form class="subcard p-3 space-y-2.5 min-w-0" style="border-color:var(--st-ok-b);background:var(--st-ok-s)" onsubmit="return false">
+        ${CLOUD.newCharOpen ? `<form class="subcard p-3 space-y-2.5 min-w-0" style="border-color:var(--st-ok-b);background:var(--st-ok-s)">
           <div class="text-xs font-bold" style="color:var(--st-ok)">Neuer privater Charakter</div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input id="inpHomeCharName" type="text" placeholder="Name" class="inp w-full min-w-0 py-2 px-3 text-sm font-semibold"/>

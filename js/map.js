@@ -1361,7 +1361,7 @@ function deniedHtml(text) {
   return `<div class="map-empty"><p>${esc(text)}</p><a class="btn btn-pri" href="?lobby=1">Zur Lobby</a></div>`;
 }
 function mapErrorHtml(text) {
-  return `<div class="map-empty"><h2>Karte konnte nicht geladen werden</h2><p class="map-note">${esc(text || 'Bitte prüfe deine Verbindung oder versuche es erneut.')}</p><div class="map-list"><button type="button" class="btn btn-pri" data-map="boot-retry" onclick="location.reload()">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
+  return `<div class="map-empty"><h2>Karte konnte nicht geladen werden</h2><p class="map-note">${esc(text || 'Bitte prüfe deine Verbindung oder versuche es erneut.')}</p><div class="map-list"><button type="button" class="btn btn-pri" data-map="boot-retry" data-action="reload-page">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
 }
 function pickerHtml(camps) {
   const buttons = camps.map((c) => `<a class="btn" href="?karte=1&amp;camp=${esc(c.id)}">${esc(c.name || 'Kampagne')}</a>`).join('');
