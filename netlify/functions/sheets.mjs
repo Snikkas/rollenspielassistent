@@ -1,5 +1,6 @@
 import { preflightResponse, applyCors, json, openStore, int, loadRegistry } from "../lib/shared.mjs";
 import { handleSheetRoom } from "../lib/sheet-room.mjs";
+import { resolveSession, getSuperAdminKey } from "../lib/session.mjs";
 
 const REGISTRY_ID = "_lobby_meta_registry_";
 const LOBBY_INDEX_ID = "_lobby_sheets_index_";
@@ -34,6 +35,75 @@ const makeDeStamp = () => {
 
 async function loadRegistryObj(store) {
   return loadRegistry(store, REGISTRY_ID);
+}
+
+export function stripRegistrySecrets(reg) {
+  if (!reg || typeof reg !== "object") return reg;
+  const out = { ...reg };
+  delete out.adminHash;
+  if (out.users && typeof out.users === "object") {
+    const cleanUsers = {};
+    for (const [k, v] of Object.entries(out.users)) {
+      if (v && typeof v === "object") {
+        const u = { ...v };
+        delete u.passHash;
+        cleanUsers[k] = u;
+      } else {
+        cleanUsers[k] = v;
+      }
+    }
+    out.users = cleanUsers;
+  }
+  return out;
+}
+
+export function preserveLegacyHashesOnWrite(prevReg, nextReg, { protectSuperAdmin = false } = {}) {
+  const prev = prevReg && typeof prevReg === "object" ? prevReg : {};
+  const next = nextReg && typeof nextReg === "object" ? { ...nextReg } : {};
+  if (prev.adminHash) next.adminHash = prev.adminHash;
+
+  const prevUsers = prev.users && typeof prev.users === "object" ? prev.users : {};
+  const nextUsers = next.users && typeof next.users === "object" ? { ...next.users } : {};
+  const prevPassByLow = new Map();
+  let prevSuperKey = "";
+  let prevSuperEntry = null;
+  const superKey = getSuperAdminKey();
+
+  for (const [pk, pv] of Object.entries(prevUsers)) {
+    const pkLow = String(pk || "").trim().toLowerCase();
+    if (!pkLow || !pv || typeof pv !== "object") continue;
+    if (!pv._deleted && pv.passHash) {
+      prevPassByLow.set(pkLow, String(pv.passHash));
+    }
+    if (!pv._deleted && pkLow === superKey) {
+      prevSuperKey = pk;
+      prevSuperEntry = pv;
+    }
+  }
+
+  for (const [nk, nv] of Object.entries(nextUsers)) {
+    if (!nv || typeof nv !== "object" || nv._deleted) continue;
+    const nkLow = String(nk || "").trim().toLowerCase();
+    if (!nv.passHash && prevPassByLow.has(nkLow)) {
+      nextUsers[nk] = { ...nv, passHash: prevPassByLow.get(nkLow) };
+    }
+  }
+
+  if (protectSuperAdmin && prevSuperKey && prevSuperEntry) {
+    let hasActiveSuper = false;
+    for (const [nk, nv] of Object.entries(nextUsers)) {
+      if (String(nk || "").trim().toLowerCase() === superKey && nv && typeof nv === "object" && !nv._deleted) {
+        hasActiveSuper = true;
+        break;
+      }
+    }
+    if (!hasActiveSuper) {
+      nextUsers[prevSuperKey] = { ...prevSuperEntry };
+    }
+  }
+
+  next.users = nextUsers;
+  return next;
 }
 
 async function readSheet(store, charId) {
@@ -103,14 +173,31 @@ export function extractReqAuth(req, body) {
   };
 }
 
+async function resolveRequestAuth(req, body) {
+  const session = await resolveSession(req);
+  if (session?.authenticated) {
+    return {
+      actorUser: session.user,
+      adminHash: "",
+      isAdmin: Boolean(session.isAdmin),
+      isSuperAdmin: Boolean(session.isSuperAdmin),
+      sessionVerified: true,
+      hasExplicitAuth: true
+    };
+  }
+  return extractReqAuth(req, body);
+}
+
 export function resolveAuthContext(reg, sheet, charId, body) {
   const actorLow = String(body?.actorUser || "").trim().toLowerCase();
   const reqAdminHash = String(body?.adminHash || "").trim();
   const regAdminHash = String(reg?.adminHash || "").trim();
-  const isAdmin = Boolean(
-    (regAdminHash && reqAdminHash && reqAdminHash === regAdminHash) ||
-    (!regAdminHash && body?.isAdmin === true)
-  );
+  const isAdmin = body?.sessionVerified === true
+    ? Boolean(body.isAdmin)
+    : Boolean(
+        (regAdminHash && reqAdminHash && reqAdminHash === regAdminHash) ||
+        (!regAdminHash && body?.isAdmin === true)
+      );
   const isEnemy = Boolean(
     sheet?.sheetType === "enemy" ||
     sheet?._summary?.sheetType === "enemy" ||
@@ -1222,7 +1309,7 @@ async function handleSheetsRequest(req) {
 
     // 1. Einzelnen Charakterbogen abrufen
     if (req.method === "GET" && id) {
-      const reqAuth = !id.startsWith("_") ? extractReqAuth(req, null) : null;
+      const reqAuth = !id.startsWith("_") ? await resolveRequestAuth(req, null) : null;
       const needAuthReg = Boolean(reqAuth && reqAuth.hasExplicitAuth);
       const [data, reg] = needAuthReg
         ? await Promise.all([store.get(id, { type: "json" }), loadRegistryObj(store)])
@@ -1234,6 +1321,10 @@ async function handleSheetsRequest(req) {
       delete safeData._pinVerified;
       delete safeData._reqAuth;
       delete safeData._AdminOverride;
+      delete safeData.adminHash;
+      if (id === REGISTRY_ID && safeData.registry && typeof safeData.registry === "object") {
+        safeData.registry = stripRegistrySecrets(safeData.registry);
+      }
       if (needAuthReg) {
         const ctx = resolveAuthContext(reg, safeData, id, reqAuth);
         if (ctx.isEnemy && !canViewerReadEnemy(reg, safeData, id, ctx)) {
@@ -1248,7 +1339,7 @@ async function handleSheetsRequest(req) {
 
     // 2. Papierkorb-Liste für den Admin abrufen
     if (req.method === "GET" && wantTrashed) {
-      return await handleListTrash(store, extractReqAuth(req, null));
+      return await handleListTrash(store, await resolveRequestAuth(req, null));
     }
 
     // 3. Übersicht aller aktiven Charakterbögen in der Gruppen-Lobby abrufen
@@ -1260,45 +1351,60 @@ async function handleSheetsRequest(req) {
     // 4. Atomarer Ressourcen-Delta-Endpunkt (PATCH oder POST mit action: 'deltaResource')
     if (req.method === "PATCH") {
       const body = await req.json();
-      return await handleDeltaResource(store, body);
+      const reqAuth = await resolveRequestAuth(req, body);
+      const authBody = {
+        ...body,
+        actorUser: reqAuth.actorUser,
+        isAdmin: reqAuth.isAdmin,
+        adminHash: reqAuth.adminHash,
+        sessionVerified: reqAuth.sessionVerified
+      };
+      return await handleDeltaResource(store, authBody);
     }
 
     // 5. Charakterbogen speichern, aktualisieren oder Spezial-Aktionen ausführen
     if (req.method === "POST") {
       const body = await req.json();
-      if (body && body.action === "deltaResource") {
-        return await handleDeltaResource(store, body);
-      }
-      if (body && body.action === "applyStatus") {
-        return await handleApplyStatus(store, body);
-      }
-      if (body && body.action === "listTrash") {
-        return await handleListTrash(store, body);
-      }
-      if (body && body.action === "trashSheet") {
-        return await handleTrashSheet(store, body);
-      }
-      if (body && body.action === "restoreSheet") {
-        return await handleRestoreSheet(store, body);
-      }
-      if (body && body.action === "permanentDeleteSheet") {
-        return await handlePermanentDeleteSheet(store, body);
-      }
-      if (body && body.action === "emptyTrash") {
-        return await handleEmptyTrash(store, body);
-      }
-      if (body && body.action === "sheetPresence") {
-        return await handleSheetPresence(store, body);
-      }
       if (body && (body.action === "sheetRoomPull" || body.action === "sheetRoomPush")) {
         return await handleSheetRoom(store, body, req);
+      }
+      const reqAuth = await resolveRequestAuth(req, body);
+      const authBody = {
+        ...body,
+        actorUser: reqAuth.actorUser,
+        isAdmin: reqAuth.isAdmin,
+        adminHash: reqAuth.adminHash,
+        sessionVerified: reqAuth.sessionVerified
+      };
+      if (body && body.action === "deltaResource") {
+        return await handleDeltaResource(store, authBody);
+      }
+      if (body && body.action === "applyStatus") {
+        return await handleApplyStatus(store, authBody);
+      }
+      if (body && body.action === "listTrash") {
+        return await handleListTrash(store, authBody);
+      }
+      if (body && body.action === "trashSheet") {
+        return await handleTrashSheet(store, authBody);
+      }
+      if (body && body.action === "restoreSheet") {
+        return await handleRestoreSheet(store, authBody);
+      }
+      if (body && body.action === "permanentDeleteSheet") {
+        return await handlePermanentDeleteSheet(store, authBody);
+      }
+      if (body && body.action === "emptyTrash") {
+        return await handleEmptyTrash(store, authBody);
+      }
+      if (body && body.action === "sheetPresence") {
+        return await handleSheetPresence(store, authBody);
       }
       const charId = String(body.charId || "").trim() || "char_" + Date.now();
       const isAllowedSystemStore = ALLOWED_SYSTEM_STORE_IDS.has(charId);
       if (charId.startsWith("_") && !isAllowedSystemStore) {
         return jsonResp({ error: "Geschützte System-ID." }, 403);
       }
-      const reqAuth = extractReqAuth(req, body);
       delete body.cloudPin;
       delete body._pinProtected;
       delete body._pinVerified;
@@ -1340,11 +1446,15 @@ async function handleSheetsRequest(req) {
         if (charId === REGISTRY_ID) {
           const prevBlob = await store.get(REGISTRY_ID, { type: "json" }).catch(() => null);
           if (!ctx.isAdmin && prevBlob && typeof prevBlob === "object" && prevBlob.registry) {
-            const nextReg = sanitizeRegistryForNonAdmin(prevBlob.registry, body.registry || {}, ctx);
+            const sanitized = sanitizeRegistryForNonAdmin(prevBlob.registry, body.registry || {}, ctx);
+            const nextReg = preserveLegacyHashesOnWrite(prevBlob.registry, sanitized, { protectSuperAdmin: true });
             await store.setJSON(REGISTRY_ID, { ...body, registry: nextReg });
             return jsonResp({ ok: true, id: charId });
           }
-          await store.setJSON(REGISTRY_ID, body);
+          const nextReg = preserveLegacyHashesOnWrite(prevBlob?.registry, body.registry || {}, {
+            protectSuperAdmin: Boolean(reqAuth.sessionVerified && !reqAuth.isSuperAdmin)
+          });
+          await store.setJSON(REGISTRY_ID, { ...body, registry: nextReg });
           return jsonResp({ ok: true, id: charId });
         }
         await store.setJSON(charId, body);
@@ -1386,8 +1496,8 @@ async function handleSheetsRequest(req) {
       if (id.startsWith("_")) {
         return jsonResp({ error: "Geschützte System-ID kann nicht gelöscht werden." }, 403);
       }
-      const reqAuth = extractReqAuth(req, null);
-      if (!reqAuth.actorUser && url.searchParams.get("actor")) {
+      const reqAuth = await resolveRequestAuth(req, null);
+      if (!reqAuth.sessionVerified && !reqAuth.actorUser && url.searchParams.get("actor")) {
         reqAuth.actorUser = String(url.searchParams.get("actor") || "").trim();
       }
       return await handleTrashSheet(store, { charId: id, ...reqAuth });
