@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 // Lightweight DOM & browser-globals mock for headless ES module testing
 const storageMap = new Map();
@@ -964,6 +965,86 @@ await (async () => {
   assert.equal(bobGetNpc.status, 403, 'Versteckter NSC-Bogen für Spieler gesperrt');
   passed++;
   console.log('✓ Test #20: Backend-Sicherheit sheets.mjs (Auth, Ansicht-Schutz, GM-Grenzen, Notiz-Filter)');
+})();
+
+// Test #21: Spielerfarbe pro Kampagnenkarte (Server), Lineal-Checkpoints & Objekt-Startfarbe Schwarz
+await (async () => {
+  const mapsMod = await import('../netlify/functions/maps.mjs');
+  const { computeRulerWaypoints } = await import('../js/map-face.js');
+  const chars = new Map();
+  const mapsStore = new Map();
+  globalThis.__MOCK_STORES__.set('scherbensturm-chars', chars);
+  globalThis.__MOCK_STORES__.set('scherbensturm-maps', mapsStore);
+
+  const reg = {
+    adminHash: 'adm_hash_21',
+    gmUsers: ['gm_lukas'],
+    campaigns: [
+      { id: 'camp_a', name: 'A', gmUsers: ['gm_lukas'], allowedUsers: ['alice', 'bob'] },
+      { id: 'camp_b', name: 'B', gmUsers: ['gm_lukas'], allowedUsers: ['alice'] }
+    ],
+    charCampaigns: {},
+    claims: {},
+    enemyMeta: {}
+  };
+  chars.set('_lobby_meta_registry_', { charId: '_lobby_meta_registry_', profile: { name: '__REGISTRY__' }, registry: reg });
+
+  const url = 'https://test.local/.netlify/functions/maps';
+  const call = (body) => mapsMod.default(makeReq('POST', url, body));
+
+  // Alice und Bob setzen ihre eigene Spielerfarbe auf camp_a
+  const rAlice = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Alice', op: { kind: 'setPlayerColor', color: '#38BDF8', user: 'bob' } });
+  assert.equal(rAlice.status, 200, 'Spieler darf eigene Farbe speichern');
+  const dAlice = await rAlice.json();
+  assert.equal(dAlice.index.playerColors.alice, '#38bdf8');
+  assert.equal(dAlice.index.playerColors.bob, undefined, 'Spoofing von op.user wird ignoriert');
+
+  const rBob = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Bob', baseRev: 0, op: { kind: 'setPlayerColor', color: '#22c55e' } });
+  assert.equal(rBob.status, 200, 'Veraltete baseRev blockiert setPlayerColor nicht');
+  const dBob = await rBob.json();
+  assert.deepEqual(dBob.index.playerColors, { alice: '#38bdf8', bob: '#22c55e' });
+
+  // GM sieht alle Spielerfarben in camp_a; camp_b bleibt unabhängig leer
+  const rGm = await call({ action: 'load', campId: 'camp_a', actorUser: 'gm_lukas' });
+  assert.deepEqual((await rGm.json()).index.playerColors, { alice: '#38bdf8', bob: '#22c55e' });
+  const rCampB = await call({ action: 'load', campId: 'camp_b', actorUser: 'Alice' });
+  assert.deepEqual((await rCampB.json()).index.playerColors, {}, 'Farbe gilt pro Kampagnenkarte');
+
+  // Sicherheit & Validierung
+  const rEve = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Eve', op: { kind: 'setPlayerColor', color: '#112233' } });
+  assert.equal(rEve.status, 403, 'Nicht-Mitglied darf Farbe nicht setzen');
+  const rBad = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Alice', op: { kind: 'setPlayerColor', color: 'rot' } });
+  assert.equal(rBad.status, 400, 'Ungültiger Farbwert wird abgelehnt');
+
+  // Reset entfernt nur die eigene Farbe
+  const rReset = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Alice', op: { kind: 'setPlayerColor', reset: true } });
+  assert.equal(rReset.status, 200);
+  assert.deepEqual((await rReset.json()).index.playerColors, { bob: '#22c55e' });
+
+  // Lineal-Checkpoints (kumulative Distanzen, Deduplizierung & Formatierung)
+  const wpMulti = computeRulerWaypoints([{ x: 0, y: 0 }, { x: 64, y: 0 }, { x: 64, y: 128 }, { x: 128, y: 128 }], 64, 1);
+  assert.equal(wpMulti.nodes.length, 3);
+  assert.deepEqual(wpMulti.nodes.map((n) => n.label), ['1', '3', '4 m']);
+  assert.equal(wpMulti.nodes[2].isEnd, true);
+  assert.equal(wpMulti.nodes[0].isEnd, false);
+
+  const wpFrac = computeRulerWaypoints([{ x: 0, y: 0 }, { x: 108.8, y: 0 }], 64, 1);
+  assert.equal(wpFrac.nodes[0].label, '1,7 m');
+
+  const wpDedup = computeRulerWaypoints([{ x: 0, y: 0 }, { x: 64, y: 0 }, { x: 64.5, y: 0 }], 64, 1);
+  assert.equal(wpDedup.pts.length, 2, 'Doppelter Endpunkt am Checkpoint wird eingeklappt');
+  assert.deepEqual(wpDedup.nodes.map((n) => n.label), ['1 m']);
+
+  const wpInt = computeRulerWaypoints([{ x: 0, y: 0 }, { x: 512, y: 0 }], 64, 1);
+  assert.equal(wpInt.nodes[0].label, '8 m');
+
+  // Statische Prüfung auf Trennung in js/map.js
+  const mapSrc = readFileSync(new URL('../js/map.js', import.meta.url), 'utf8');
+  assert.ok(mapSrc.includes("color: '#000000'") && mapSrc.includes("lastObjColor: '#000000'") && mapSrc.includes("playerColor: '#f43f5e'"), 'Objekt-Startfarbe Schwarz und Trennung von playerColor vorhanden');
+  assert.ok(!mapSrc.includes("writeMapUi('accent'"), 'Objektfarben überschreiben nicht mehr mapUi.accent');
+
+  passed++;
+  console.log('✓ Test #21: Spielerfarbe pro Kampagnenkarte, Lineal-Checkpoints & Startfarbe Schwarz');
 })();
 
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);
