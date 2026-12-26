@@ -1206,3 +1206,9 @@ html:not(.dark) [style*="color: #fde047" i]{color:var(--st-ap)!important}
 .st-sheet-readonly .rtf-box[contenteditable="false"]{cursor:default}
 .st-sheet-readonly [data-rtf-toolbar]{display:none!important}
 .st-sheet-readonly .st-ro-hide{display:none!important}
+/* Etappe 3 (Security): 2FA-OTP, QR-Code & Backup-Codes */
+.st-otp-inp{font-size:16px!important;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;letter-spacing:.22em;font-variant-numeric:tabular-nums}
+.st-qr-box{background:#ffffff;padding:.75rem;border-radius:.85rem;border:1px solid var(--st-bdr-strong);display:inline-flex;align-items:center;justify-content:center;max-width:100%}
+.st-qr-box svg{display:block;width:100%;height:auto;max-width:204px}
+.st-backup-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+.st-backup-code{padding:.45rem .6rem;border-radius:.5rem;border:1px solid var(--bdr);background:var(--surf);font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:.85rem;font-weight:700;letter-spacing:.08em;text-align:center;user-select:all}
