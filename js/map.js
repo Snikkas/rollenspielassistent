@@ -1,7 +1,7 @@
 import { $, esc, toInt, uid, safeStorageSet, warnCatch, setPageFavicon } from './utils.js';
  import { CLOUD, S, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
 import { isCharLobbyVisible } from './account.js';
- import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, getLiveCharPatch, handleIncomingDicePayload, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers, isOpenSheetMatching, getLiveStatusOverride, recordLiveStatusOverride } from './cloud.js';
+ import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, syncCloudRegistry, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, getLiveCharPatch, handleIncomingDicePayload, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers, isOpenSheetMatching, getLiveStatusOverride, recordLiveStatusOverride } from './cloud.js';
  import { compressImg } from './modals.js';
 import { sideMarkup, charListMarkup, journalTreeMarkup, handoutModalMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml, railMenuMarkup, drawFlyoutMarkup, MAP_PALETTE_GRID, resolveTextFontStack, snapMeasurePoint, hexToHsv, hsvToHex, stdColorPickerMarkup, computeRulerWaypoints } from './map-face.js';
  import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine, setDiceChatListener } from './map-chat.js';
@@ -191,6 +191,7 @@ let ownStrokeEphemeralSent = false;
 let rulerRtcSendAt = 0;
 let rulerBroadcastSendAt = 0;
 let ephemeralPollTick = 0;
+let ephemeralInFlight = false;
 const gone = new Set();
 let booted = false;
 
@@ -207,20 +208,29 @@ function authBody() {
     adminHash: CLOUD.isAdmin ? String(CLOUD.registry?.adminHash || '') : ''
   };
 }
-async function post(body) {
+async function post(body, opts = {}) {
   if (M.offline) return offlinePost(body);
+  const timeoutMs = opts.timeoutMs ?? (body?.action === 'upload' ? 25000 : 15000);
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = (ctrl && timeoutMs > 0) ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs) : null;
   try {
     const res = await fetch(endpoint(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ ...body, ...authBody(), campId: M.campId })
+      body: JSON.stringify({ ...body, ...authBody(), campId: M.campId }),
+      ...(ctrl ? { signal: ctrl.signal } : {})
     });
     const data = await res.json().catch(() => null);
     if (!data) return { ok: false, error: 'Karten-Server nicht erreichbar. Nach dem Deploy erneut öffnen.', status: res.status };
     data.status = res.status;
     return data;
   } catch (e) {
+    if (e?.name === 'AbortError') {
+      return { ok: false, error: 'Zeitüberschreitung beim Karten-Server. Bitte erneut versuchen.', timeout: true };
+    }
     return { ok: false, error: 'Karten-Server nicht erreichbar.' };
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
 }
 let offlineDbPromise = null;
@@ -1076,11 +1086,21 @@ function campChars() {
     return isCharVisibleInSections(ch.id);
   });
 }
-function collectImgIds() {
+const IMG_RETRY_COOLDOWN_MS = 30000;
+const IMG_BATCH_CHUNK = 8;
+const imgInFlight = new Set();
+const imgFailedAt = new Map();
+let batchImagesSupported = true;
+
+function collectPriorityImgIds() {
   const ids = new Set();
   const take = (bag) => {
     (bag?.images || []).forEach((im) => { if (im?.imgId) ids.add(im.imgId); });
-    (bag?.tokens || []).forEach((t) => { if (t?.imgId) ids.add(t.imgId); });
+    (bag?.tokens || []).forEach((t) => {
+      if (t?.imgId) ids.add(t.imgId);
+      const charImg = t?.charId && M.index?.charImages?.[t.charId];
+      if (charImg) ids.add(charImg);
+    });
   };
   if (M.scene) {
     if (M.scene.settings?.bgImageId) ids.add(M.scene.settings.bgImageId);
@@ -1088,19 +1108,116 @@ function collectImgIds() {
     take(M.scene.map);
   }
   if (canControl()) take(M.gm);
-  (M.index?.actors || []).forEach((a) => { if (a?.imgId) ids.add(a.imgId); });
-  (M.index?.handouts || []).forEach((h) => { if (h?.imgId) ids.add(h.imgId); });
-  (M.index?.gallery || []).forEach((g) => { if (g?.id) ids.add(g.id); });
-  Object.values(M.index?.charImages || {}).forEach((id) => { if (id) ids.add(id); });
-  (M.index?.maps || []).forEach((m) => { if (m?.thumbId) ids.add(m.thumbId); });
   return [...ids];
 }
+function collectSecondaryImgIds() {
+  const ids = new Set();
+  (M.index?.actors || []).forEach((a) => { if (a?.imgId) ids.add(a.imgId); });
+  (M.index?.handouts || []).forEach((h) => { if (h?.imgId) ids.add(h.imgId); });
+  (M.index?.maps || []).forEach((m) => { if (m?.thumbId) ids.add(m.thumbId); });
+  Object.values(M.index?.charImages || {}).forEach((id) => { if (id) ids.add(id); });
+  (M.index?.gallery || []).forEach((g) => { if (g?.id) ids.add(g.id); });
+  return [...ids];
+}
+function collectImgIds() {
+  return [...new Set([...collectPriorityImgIds(), ...collectSecondaryImgIds()])];
+}
+function filterNeededImgIds(list) {
+  const now = Date.now();
+  return [...new Set(list)].filter((id) => {
+    if (!id || M.images.has(id) || imgInFlight.has(id)) return false;
+    const failedAt = imgFailedAt.get(id);
+    if (failedAt && now - failedAt < IMG_RETRY_COOLDOWN_MS) return false;
+    return true;
+  });
+}
+async function fetchSingleImagesLimited(ids, concurrency = 4) {
+  let loadedCount = 0;
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < ids.length) {
+      const imgId = ids[cursor++];
+      const data = await post({ action: 'image', mapId: M.mapId, imgId });
+      if (data?.ok && data.dataUrl) {
+        M.images.set(imgId, data.dataUrl);
+        imgFailedAt.delete(imgId);
+        loadedCount += 1;
+      } else {
+        imgFailedAt.set(imgId, Date.now());
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, ids.length) }, worker));
+  return loadedCount;
+}
+async function fetchImageBatch(ids) {
+  if (!ids.length) return 0;
+  ids.forEach((id) => imgInFlight.add(id));
+  try {
+    if (M.offline || !batchImagesSupported) {
+      return await fetchSingleImagesLimited(ids, 4);
+    }
+    let loadedCount = 0;
+    const queue = [...ids];
+    const now = Date.now();
+    let safety = 0;
+    while (queue.length && safety < 24) {
+      safety += 1;
+      const chunk = queue.splice(0, IMG_BATCH_CHUNK);
+      const data = await post({ action: 'images', mapId: M.mapId, imgIds: chunk });
+      if (!data?.ok) {
+        if (data?.status === 400 && /ungültige anfrage/i.test(String(data?.error || ''))) {
+          batchImagesSupported = false;
+          loadedCount += await fetchSingleImagesLimited([...chunk, ...queue], 4);
+          return loadedCount;
+        }
+        chunk.forEach((id) => imgFailedAt.set(id, now));
+        continue;
+      }
+      const imgs = data.images && typeof data.images === 'object' ? data.images : {};
+      for (const [imgId, rec] of Object.entries(imgs)) {
+        if (rec && typeof rec.dataUrl === 'string') {
+          M.images.set(imgId, rec.dataUrl);
+          imgFailedAt.delete(imgId);
+          loadedCount += 1;
+        }
+      }
+      (Array.isArray(data.missing) ? data.missing : []).forEach((id) => {
+        if (id && !M.images.has(id)) imgFailedAt.set(id, now);
+      });
+      const rem = Array.isArray(data.remaining) ? data.remaining.filter((id) => id && !M.images.has(id)) : [];
+      if (rem.length) queue.unshift(...rem);
+    }
+    return loadedCount;
+  } finally {
+    ids.forEach((id) => imgInFlight.delete(id));
+  }
+}
 async function ensureImages() {
-  const missing = collectImgIds().filter((id) => id && !M.images.has(id));
-  await Promise.all(missing.map(async (imgId) => {
-    const data = await post({ action: 'image', imgId });
-    if (data?.ok && data.dataUrl) M.images.set(imgId, data.dataUrl);
-  }));
+  const tier1 = filterNeededImgIds(collectPriorityImgIds());
+  if (tier1.length) {
+    let tier1Loaded = 0;
+    for (let i = 0; i < tier1.length; i += IMG_BATCH_CHUNK) {
+      tier1Loaded += await fetchImageBatch(tier1.slice(i, i + IMG_BATCH_CHUNK));
+    }
+    if (tier1Loaded > 0 && M.scene) {
+      fillWorld();
+      fillSide();
+      fillPresence();
+    }
+  }
+  const tier2 = filterNeededImgIds(collectSecondaryImgIds());
+  if (tier2.length) {
+    for (let i = 0; i < tier2.length; i += IMG_BATCH_CHUNK) {
+      const added = await fetchImageBatch(tier2.slice(i, i + IMG_BATCH_CHUNK));
+      if (added > 0 && M.scene) {
+        fillSide();
+        fillDeck();
+        fillGalDlg();
+        fillHandoutDlg();
+      }
+    }
+  }
 }
 
 function fowModeNow() {
@@ -1242,6 +1359,9 @@ function shellKey() {
 
 function deniedHtml(text) {
   return `<div class="map-empty"><p>${esc(text)}</p><a class="btn btn-pri" href="?lobby=1">Zur Lobby</a></div>`;
+}
+function mapErrorHtml(text) {
+  return `<div class="map-empty"><h2>Karte konnte nicht geladen werden</h2><p class="map-note">${esc(text || 'Bitte prüfe deine Verbindung oder versuche es erneut.')}</p><div class="map-list"><button type="button" class="btn btn-pri" data-map="boot-retry" onclick="location.reload()">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
 }
 function pickerHtml(camps) {
   const buttons = camps.map((c) => `<a class="btn" href="?karte=1&amp;camp=${esc(c.id)}">${esc(c.name || 'Kampagne')}</a>`).join('');
@@ -4350,17 +4470,29 @@ async function reload({ quiet = false, fitCam = false, force = false } = {}) {
   const sceneRev = M.scene?.rev || 0;
   const gmRev = M.gm?.rev || 0;
   const reqMapId = canControl() ? (M.mapId || '') : '';
+  const loadPayload = { action: 'load', mapId: reqMapId };
+  if (quiet && !force && loadedMapId && M.scene && !M.offline) {
+    loadPayload.knownMapId = loadedMapId;
+    loadPayload.knownRev = M.scene.rev || 0;
+    loadPayload.knownIndexRev = M.index?.rev || 0;
+    loadPayload.knownGmRev = canControl() ? (M.gm?.rev || 0) : 0;
+  }
   try {
-    const data = await post({ action: 'load', mapId: reqMapId });
+    const data = await post(loadPayload);
     if (mySeq !== loadSeq) return;
     if (!force && (holdLoads || gesture || pendingCommits > 0 || styleDraft)) { loadAgain = true; return; }
     if (!data?.ok) {
-      if (!quiet) mount.innerHTML = deniedHtml(data?.error || 'Karte nicht geladen.');
+      if (!quiet) mount.innerHTML = mapErrorHtml(data?.error || 'Karte konnte nicht geladen werden.');
       return;
     }
     if (Array.isArray(data.presence)) {
       applyServerPresence(data.presence);
       fillPresence();
+    }
+    if (data.unchanged) {
+      if (data.role) M.role = data.role;
+      M.live = true;
+      return;
     }
     const sameMap = Boolean(prevLoadedMapId && data.mapId && data.mapId === prevLoadedMapId);
     if (quiet && !force && sameMap) {
@@ -4390,7 +4522,6 @@ async function reload({ quiet = false, fitCam = false, force = false } = {}) {
     }
     if (sameMap && M.gm && data.gm) keepNewerSeq(M.gm, data.gm);
     adopt(data);
-    await ensureImages();
     if (mySeq !== loadSeq) return;
     M.live = true;
     const full = switchedMap || shellKey() !== prev || !$('mapStage');
@@ -4405,6 +4536,7 @@ async function reload({ quiet = false, fitCam = false, force = false } = {}) {
         fillDeck();
       }));
     }
+    ensureImages();
   } finally {
     if (mySeq === loadSeq) {
       loading = false;
@@ -5807,9 +5939,15 @@ function rememberPingId(id) {
   return true;
 }
 async function pollMapEphemeral() {
-  if (M.offline || !M.campId || !M.mapId || document.hidden) return;
+  if (M.offline || !M.campId || !M.mapId || document.hidden || ephemeralInFlight) return;
   const mapAtReq = M.mapId;
-  const data = await post({ action: 'ephemeral', op: 'poll', mapId: mapAtReq, tabId: LIVE_TAB_ID }).catch(() => null);
+  ephemeralInFlight = true;
+  let data = null;
+  try {
+    data = await post({ action: 'ephemeral', op: 'poll', mapId: mapAtReq, tabId: LIVE_TAB_ID }).catch(() => null);
+  } finally {
+    ephemeralInFlight = false;
+  }
   if (!data?.ok || M.mapId !== mapAtReq) return;
   (data.signals || []).forEach((sig) => {
     if (sig && sig.from && sig.from !== LIVE_TAB_ID) {
@@ -7800,6 +7938,7 @@ function onClick(e) {
   const b = e.target.closest('[data-map]');
   if (!b || !mount.contains(b)) return;
   const act = b.dataset.map;
+  if (act === 'boot-retry') { window.location.reload(); return; }
   if (act === 'chat-more') {
     const id = String(b.dataset.id || '');
     M.chatMenuId = M.chatMenuId === id ? '' : id;
@@ -11239,14 +11378,16 @@ function armMapTimers() {
   presenceCleanTimer = 0;
   ephemeralTimer = 0;
   if (M.offline) return;
-  pollTimer = setInterval(() => { if (!document.hidden && !gesture) reload({ quiet: true }); }, 5000);
-  listTimer = setInterval(() => { if (!document.hidden) fetchLobbyList(true).then(refreshBars); }, 4000);
+  pollTimer = setInterval(() => { if (!document.hidden && !gesture) reload({ quiet: true }); }, 6000);
+  listTimer = setInterval(() => { if (!document.hidden) fetchLobbyList(true).then(refreshBars); }, 25000);
   chatTimer = setInterval(() => { if (M.sideTab === 'chat' && document.visibilityState === 'visible') loadChat(); }, 3000);
   ephemeralPollTick = 0;
   ephemeralTimer = setInterval(() => {
     if (document.hidden) return;
     ephemeralPollTick += 1;
     const rtc = getRtcStats();
+    const hasActivity = countRemotePresenceTabs() > 0 || M.rulers.size > 0 || remoteStrokes.size > 0;
+    if (!hasActivity && ephemeralPollTick % 4 !== 0) return;
     if (rtc.allCovered && ephemeralPollTick % 3 !== 0) return;
     pollMapEphemeral();
   }, 1500);
@@ -11330,118 +11471,145 @@ function ensureCss() {
   mount.className = editor ? 'map-app map-editor' : 'map-app';
   document.body.appendChild(mount);
   mount.innerHTML = `<div class="map-empty"><p>${editor ? 'Lade Editor…' : 'Lade Karte…'}</p></div>`;
-  if (editor) {
-    M.offline = true;
-    M.role = 'gm';
-    M.campId = 'offline';
-     bind();
-     loadMapPrefs();
-     await reload({ fitCam: true });
-     return;
-  }
-   await Promise.all([
-     fetchLobbyList(true),
-     fetchCustomIcons(false),
-     fetchTokenMarkers(false)
-   ]);
-  if (!CLOUD.currentUser && !CLOUD.isAdmin) {
-    mount.innerHTML = deniedHtml('Melde dich in der Lobby an, dann öffne die Karte erneut.');
-    return;
-  }
-  const camps = accessibleCamps();
-  const asked = String(params.get('camp') || '').trim();
-  if (asked && !camps.some((c) => c.id === asked)) {
-    mount.innerHTML = deniedHtml('Kein Zugriff auf diese Kampagne.');
-    return;
-  }
-  if (!asked && camps.length !== 1) {
-    mount.innerHTML = pickerHtml(camps);
-    return;
-  }
-  M.campId = asked || camps[0].id;
-  CLOUD.activeCampaignId = M.campId;
-  loadMapPrefs();
-  bind();
-  await reload({ fitCam: true });
-  initMapRtc({
-    tabId: LIVE_TAB_ID,
-    getCampId: () => M.campId,
-    getMapId: () => M.mapId,
-    getExpectedPeerCount: () => countRemotePresenceTabs(),
-    sendSignal: (sig) => {
-      if (M.offline || !sig?.campId || !sig?.mapId) return;
-      sendLiveBroadcast({
-        type: 'map_rtc',
-        campaignId: sig.campId,
-        mapId: sig.mapId,
-        senderTabId: LIVE_TAB_ID,
-        ...sig
-      });
-      if (sig.kind === 'hello' || sig.kind === 'offer' || sig.kind === 'answer') {
-        post({
-          action: 'ephemeral',
-          op: 'rtc',
-          mapId: sig.mapId,
-          tabId: LIVE_TAB_ID,
-          id: sig.id,
-          to: sig.to,
-          kind: sig.kind,
-          sdp: sig.sdp
-        }).catch(() => {});
-      }
-    },
-    onPacket: (pkt) => {
-      if (!pkt || typeof pkt !== 'object') return;
-      if (pkt.type === 'map_op') handleLiveMapOp(pkt);
-      else if (pkt.type === 'map_watch_seek') handleWatchRtcSeek(pkt);
-      else if (pkt.type === 'status_live' || pkt.type === 'resource_live') onLive({ ...pkt, _fromRtc: true });
-      else if (pkt.type === 'live_relay' && pkt.payload) handleIncomingDicePayload(pkt.payload, true);
+  try {
+    if (editor) {
+      M.offline = true;
+      M.role = 'gm';
+      M.campId = 'offline';
+      bind();
+      loadMapPrefs();
+      await reload({ fitCam: true });
+      return;
     }
-  });
-  hooks.sendRtcLive = (payload) => {
-    if (!payload || M.offline || !M.campId) return;
-    sendRtcPacket({ type: 'live_relay', payload }, { reliable: true });
-  };
-  if (typeof window !== 'undefined') {
-    window.__mapSyncStats = () => ({
-      rtc: getRtcStats(),
-      remoteStrokes: remoteStrokes.size,
-      remoteMoves: remoteMoveTargets.size,
-      remoteRulers: remoteRulerTargets.size,
-      rulers: M.rulers.size
+    if (!CLOUD.currentUser && !CLOUD.isAdmin) {
+      mount.innerHTML = deniedHtml('Melde dich in der Lobby an, dann öffne die Karte erneut.');
+      return;
+    }
+    const refreshIconsBg = () => {
+      Promise.allSettled([fetchCustomIcons(false), fetchTokenMarkers(false)]).then(() => {
+        if (M.scene) refreshBars();
+      });
+    };
+    const refreshLobbyBg = () => {
+      fetchLobbyList(true).then(() => {
+        if (M.live) {
+          fillWorld();
+          fillSide();
+          fillDeck();
+          fillPresence();
+          refreshBars();
+        }
+      }).catch(() => {});
+    };
+    const asked = String(params.get('camp') || '').trim();
+    let camps = accessibleCamps();
+    if (!asked || !camps.some((c) => c.id === asked)) {
+      await syncCloudRegistry(false);
+      camps = accessibleCamps();
+    }
+    if (asked && !camps.some((c) => c.id === asked)) {
+      mount.innerHTML = deniedHtml('Kein Zugriff auf diese Kampagne.');
+      return;
+    }
+    if (!asked && camps.length !== 1) {
+      mount.innerHTML = pickerHtml(camps);
+      refreshIconsBg();
+      refreshLobbyBg();
+      return;
+    }
+    M.campId = asked || camps[0].id;
+    CLOUD.activeCampaignId = M.campId;
+    loadMapPrefs();
+    bind();
+    refreshIconsBg();
+    refreshLobbyBg();
+    await reload({ fitCam: true });
+    if (!M.live) return;
+    initMapRtc({
+      tabId: LIVE_TAB_ID,
+      getCampId: () => M.campId,
+      getMapId: () => M.mapId,
+      getExpectedPeerCount: () => countRemotePresenceTabs(),
+      sendSignal: (sig) => {
+        if (M.offline || !sig?.campId || !sig?.mapId) return;
+        sendLiveBroadcast({
+          type: 'map_rtc',
+          campaignId: sig.campId,
+          mapId: sig.mapId,
+          senderTabId: LIVE_TAB_ID,
+          ...sig
+        });
+        if (sig.kind === 'hello' || sig.kind === 'offer' || sig.kind === 'answer') {
+          post({
+            action: 'ephemeral',
+            op: 'rtc',
+            mapId: sig.mapId,
+            tabId: LIVE_TAB_ID,
+            id: sig.id,
+            to: sig.to,
+            kind: sig.kind,
+            sdp: sig.sdp
+          }).catch(() => {});
+        }
+      },
+      onPacket: (pkt) => {
+        if (!pkt || typeof pkt !== 'object') return;
+        if (pkt.type === 'map_op') handleLiveMapOp(pkt);
+        else if (pkt.type === 'map_watch_seek') handleWatchRtcSeek(pkt);
+        else if (pkt.type === 'status_live' || pkt.type === 'resource_live') onLive({ ...pkt, _fromRtc: true });
+        else if (pkt.type === 'live_relay' && pkt.payload) handleIncomingDicePayload(pkt.payload, true);
+      }
     });
-  }
-  initWatch({
-    getCampId: () => M.campId,
-    post,
-    canControl,
-    getPlayers: () => campUsers(),
-    getCurrentUser: () => CLOUD.currentUser || (CLOUD.isAdmin ? 'Admin' : ''),
-    sendLive: sendLiveBroadcast,
-    sendRtc: (pkt) => sendRtcPacket(pkt, { reliable: true }),
-    sendRtcLive: (payload) => {
+    hooks.sendRtcLive = (payload) => {
       if (!payload || M.offline || !M.campId) return;
       sendRtcPacket({ type: 'live_relay', payload }, { reliable: true });
-    },
-    leaveKeepalive: () => {
-      try {
-        fetch(endpoint(), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'watch', op: 'leave', tabId: LIVE_TAB_ID, ...authBody(), campId: M.campId }),
-          keepalive: true
-        }).catch(() => {});
-      } catch {}
-    },
-    onSideDirty: () => {
-      const side = $('mapSide');
-      if (side) side.dataset.sig = '';
-      fillSide();
+    };
+    if (typeof window !== 'undefined') {
+      window.__mapSyncStats = () => ({
+        rtc: getRtcStats(),
+        remoteStrokes: remoteStrokes.size,
+        remoteMoves: remoteMoveTargets.size,
+        remoteRulers: remoteRulerTargets.size,
+        rulers: M.rulers.size
+      });
     }
-  });
-  setDiceChatListener((msg) => {
-    if (!M.campId || !msg?.id) return;
-    noteChat(msg);
-    publishChatLive(msg);
-  });
+    initWatch({
+      getCampId: () => M.campId,
+      post,
+      canControl,
+      getPlayers: () => campUsers(),
+      getCurrentUser: () => CLOUD.currentUser || (CLOUD.isAdmin ? 'Admin' : ''),
+      sendLive: sendLiveBroadcast,
+      sendRtc: (pkt) => sendRtcPacket(pkt, { reliable: true }),
+      sendRtcLive: (payload) => {
+        if (!payload || M.offline || !M.campId) return;
+        sendRtcPacket({ type: 'live_relay', payload }, { reliable: true });
+      },
+      leaveKeepalive: () => {
+        try {
+          fetch(endpoint(), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'watch', op: 'leave', tabId: LIVE_TAB_ID, ...authBody(), campId: M.campId }),
+            keepalive: true
+          }).catch(() => {});
+        } catch {}
+      },
+      onSideDirty: () => {
+        const side = $('mapSide');
+        if (side) side.dataset.sig = '';
+        fillSide();
+      }
+    });
+    setDiceChatListener((msg) => {
+      if (!M.campId || !msg?.id) return;
+      noteChat(msg);
+      publishChatLive(msg);
+    });
+  } catch (err) {
+    console.error('[map] bootMap:', err);
+    if (mount) {
+      mount.innerHTML = mapErrorHtml('Die Karte konnte aufgrund eines Fehlers nicht gestartet werden.');
+    }
+  }
 }
