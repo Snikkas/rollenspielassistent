@@ -3,7 +3,7 @@ import { $, esc, toInt, uid, safeStorageSet, warnCatch, setPageFavicon, syncBeta
 import { isCharLobbyVisible } from './account.js';
  import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, syncCloudRegistry, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, getLiveCharPatch, handleIncomingDicePayload, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers, isOpenSheetMatching, getLiveStatusOverride, recordLiveStatusOverride } from './cloud.js';
  import { compressImg } from './modals.js';
-import { sideMarkup, charListMarkup, journalTreeMarkup, handoutModalMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml, railMenuMarkup, drawFlyoutMarkup, MAP_PALETTE_GRID, resolveTextFontStack, snapMeasurePoint, hexToHsv, hsvToHex, stdColorPickerMarkup, computeRulerWaypoints } from './map-face.js';
+import { sideMarkup, charListMarkup, journalTreeMarkup, handoutModalMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml, railMenuMarkup, drawFlyoutMarkup, MAP_PALETTE_GRID, resolveTextFontStack, snapMeasurePoint, hexToHsv, hsvToHex, stdColorPickerMarkup, computeRulerWaypoints, collectMapOwnImgIds, buildMapBundlePayload, parseMapImportPayload, planImportFolders, mapImportModalMarkup } from './map-face.js';
  import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine, setDiceChatListener } from './map-chat.js';
  import { initWatch, loadWatchState, watchSideHtml, handleWatchSideAction, handleWatchSideInput, handleWatchLiveEvent, handleWatchRtcSeek, getWatchTabBadge } from './map-watch.js';
 import { initMapRtc, syncMapRtcRoom, handleMapRtcSignal, sendRtcPacket, getRtcStats, destroyMapRtc, setMapRtcEnabled } from './map-rtc.js';
@@ -137,7 +137,18 @@ const M = {
   shiftDown: false,
   altDown: false,
   suppressCtxUntil: 0,
-  presenceOpen: false
+  presenceOpen: false,
+  deckSelectMode: false,
+  deckSelectedIds: new Set(),
+  deckBulkBusy: false,
+  deckBulkStatus: '',
+  mapImportOpen: false,
+  mapImportItems: [],
+  mapImportFolders: [],
+  mapImportError: '',
+  mapImportTargetFolder: '',
+  mapImportBusy: false,
+  mapImportStatus: ''
 };
 
 let mount = null;
@@ -383,7 +394,7 @@ async function offlinePost(body) {
   if (body.action === 'load') return offlinePayload(body.mapId || M.mapId);
   if (body.action === 'fowExplored') return { ok: true };
   if (body.action === 'image') {
-    const pack = await idbGet(M.mapId);
+    const pack = await idbGet(body.mapId || M.mapId);
     const url = pack?.images?.[body.imgId] || M.images.get(body.imgId) || '';
     return url ? { ok: true, imgId: body.imgId, dataUrl: url } : { ok: false, error: 'Bild nicht gefunden.' };
   }
@@ -406,6 +417,7 @@ async function offlinePost(body) {
   if (kind === 'createMap') {
     const entry = { id: body.op.id, name: body.op.name || 'Karte' };
     if (body.op.folderId) entry.folderId = body.op.folderId;
+    if (body.op.thumbId) entry.thumbId = body.op.thumbId;
     if (!indexRec.maps.some((m) => m.id === body.op.id)) indexRec.maps.push(entry);
     if (!indexRec.activeMapId) indexRec.activeMapId = body.op.id;
     await idbPut('index', indexRec);
@@ -1553,7 +1565,8 @@ function shellHtml() {
     <div id="mapTokOptDlg" class="map-tok-dlg" role="dialog" aria-modal="true" aria-label="Token-Optionen" hidden></div>
     <div id="mapGalDlg" class="map-gal-dlg" role="dialog" aria-modal="true" aria-label="Galeriebild" hidden></div>
     <div id="mapHandoutDlg" class="map-tok-dlg map-ho-dlg" role="dialog" aria-modal="true" aria-label="Handout und Info" hidden></div>
-    <input id="mapFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden><input id="mapImport" type="file" accept="application/json,.json" hidden>`;
+    <div id="mapImportDlg" class="map-tok-dlg map-imp-dlg" role="dialog" aria-modal="true" aria-label="Karten importieren" hidden></div>
+    <input id="mapFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden><input id="mapImport" type="file" accept="application/json,.json" multiple hidden>`;
 }
 
 const MARKER_BTN_SVG = `<svg class="map-marker-btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.4" stroke-dasharray="2.4 1.9"/><circle cx="12" cy="12" r="6"/><path d="M12 2.6v3M12 18.4v3M2.6 12h3M18.4 12h3"/><path d="M12 7.1l1.45 3.45L16.9 12l-3.45 1.45L12 16.9l-1.45-3.45L7.1 12l3.45-1.45Z" fill="currentColor" fill-opacity="0.28"/><circle cx="12" cy="12" r="1.45" fill="currentColor" stroke="none"/></svg>`;
@@ -2719,6 +2732,12 @@ function fillDeck() {
     (badges[id] = badges[id] || []).push(p);
   });
   const allMap = players.length ? maps.find((m) => (badges[m.id] || []).length === players.length) : null;
+  const validMapIds = new Set(maps.map((m) => m && m.id).filter(Boolean));
+  if (M.deckSelectedIds instanceof Set && M.deckSelectedIds.size) {
+    for (const sid of [...M.deckSelectedIds]) {
+      if (!validMapIds.has(sid)) M.deckSelectedIds.delete(sid);
+    }
+  }
   const gearOn = Boolean(M.deckGear && M.deckGear === M.mapId);
   const html = deckMarkup({
     gm: true,
@@ -2741,12 +2760,45 @@ function fillDeck() {
     arm: M.deckArm || '',
     gearId: gearOn ? M.deckGear : '',
     thumbSize: M.deckThumbSize || 168,
-    playersOpen: Boolean(M.deckPlayersOpen)
+    playersOpen: Boolean(M.deckPlayersOpen),
+    selectMode: Boolean(M.deckSelectMode),
+    selectedIds: M.deckSelectedIds,
+    bulkBusy: Boolean(M.deckBulkBusy),
+    bulkStatus: M.deckBulkStatus || ''
   });
   if (deck.dataset.sig === html) return;
   deck.dataset.sig = html;
   deck.innerHTML = html;
   applyDeckHeight();
+}
+function fillMapImportDlg() {
+  const dlg = $('mapImportDlg');
+  if (!dlg) return;
+  if (!M.mapImportOpen || (!canControl() && !M.offline)) {
+    dlg.hidden = true;
+    dlg.innerHTML = '';
+    dlg.dataset.sig = '';
+    return;
+  }
+  const active = document.activeElement;
+  if (active && dlg.contains(active) && active.matches('input[data-map-imp-name]')) return;
+  const folders = mapFoldersList();
+  const meta = buildFolderMeta(folders, M.index?.maps || []);
+  const hasExportFolders = Array.isArray(M.mapImportFolders) && M.mapImportFolders.length > 0;
+  const html = mapImportModalMarkup({
+    esc,
+    items: M.mapImportItems || [],
+    busy: Boolean(M.mapImportBusy),
+    status: M.mapImportStatus || '',
+    error: M.mapImportError || '',
+    hasExportFolders,
+    targetFolder: M.mapImportTargetFolder,
+    folderOptions: meta.folderOptions || []
+  });
+  dlg.hidden = false;
+  if (dlg.dataset.sig === html) return;
+  dlg.dataset.sig = html;
+  dlg.innerHTML = html;
 }
 function mapPresenceActor() {
   return String(CLOUD.currentUser || (CLOUD.isAdmin ? 'Admin' : '')).trim().slice(0, 48);
@@ -4657,21 +4709,158 @@ async function deleteMap() {
   M.fitted = false;
   await reload({ fitCam: true, force: true });
 }
-function downloadPack(pack) {
-  const blob = new Blob([JSON.stringify(pack)], { type: 'application/json' });
+function downloadJsonFile(payload, filename) {
+  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = String(pack.name || 'karte').replace(/[^\w\-]+/g, '_') + '.karte.json';
+  a.download = filename;
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function safeExportSlug(raw, fallback = 'karte') {
+  return String(raw || fallback).replace(/[^\wäöüÄÖÜß\-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64) || fallback;
+}
+async function fetchImagesForExportMap(mapId, imgIds, outMap) {
+  const needed = [...new Set((imgIds || []).filter((id) => id && !outMap.has(id)))];
+  if (!needed.length) return;
+  if (M.offline) {
+    const pack = await idbGet(mapId);
+    for (const id of needed) {
+      const url = pack?.images?.[id] || M.images.get(id) || '';
+      if (url) outMap.set(id, url);
+    }
+    return;
+  }
+  const missing = [];
+  for (const id of needed) {
+    const cached = M.images.get(id);
+    if (cached) outMap.set(id, cached);
+    else missing.push(id);
+  }
+  if (!missing.length) return;
+  const queue = [...missing];
+  let safety = 0;
+  while (queue.length && safety < 40) {
+    safety += 1;
+    const chunk = queue.splice(0, IMG_BATCH_CHUNK);
+    const data = await post({ action: 'images', mapId, imgIds: chunk });
+    if (data?.ok && data.images && typeof data.images === 'object') {
+      for (const [id, rec] of Object.entries(data.images)) {
+        if (rec && typeof rec.dataUrl === 'string' && rec.dataUrl) {
+          outMap.set(id, rec.dataUrl);
+          M.images.set(id, rec.dataUrl);
+        }
+      }
+      const rem = Array.isArray(data.remaining) ? data.remaining.filter((id) => id && !outMap.has(id)) : [];
+      if (rem.length) queue.unshift(...rem);
+    } else {
+      for (const id of chunk) {
+        const one = await post({ action: 'image', mapId, imgId: id });
+        if (one?.ok && one.dataUrl) {
+          outMap.set(id, one.dataUrl);
+          M.images.set(id, one.dataUrl);
+        }
+      }
+    }
+  }
 }
 async function exportMap() {
   if (!M.scene) { toast('Keine Karte offen.'); return; }
-  await ensureImages();
+  const curMeta = (M.index?.maps || []).find((m) => m.id === M.mapId) || null;
+  const ownIds = collectMapOwnImgIds(M.scene, canControl() ? M.gm : null, curMeta);
+  const imgMap = new Map();
+  await fetchImagesForExportMap(M.mapId, ownIds, imgMap);
   const images = {};
-  collectImgIds().forEach((id) => { const url = M.images.get(id); if (url) images[id] = url; });
-  const name = (M.index?.maps || []).find((m) => m.id === M.mapId)?.name || 'Karte';
-  downloadPack({ v: 1, name, settings: M.scene.settings, fow: canControl() ? ensureSceneFow() : null, play: M.scene.play, map: M.scene.map, gm: canControl() ? M.gm : null, images });
+  ownIds.forEach((id) => { const url = imgMap.get(id) || M.images.get(id); if (url) images[id] = url; });
+  const name = curMeta?.name || 'Karte';
+  const pack = {
+    v: 1,
+    name,
+    thumbId: curMeta?.thumbId || '',
+    settings: M.scene.settings,
+    fow: canControl() ? ensureSceneFow() : null,
+    play: M.scene.play,
+    map: M.scene.map,
+    gm: canControl() ? M.gm : null,
+    images
+  };
+  downloadJsonFile(pack, `${safeExportSlug(name, 'karte')}.karte.json`);
+  toast(`⬇ „${name}“ vollständig exportiert.`);
+}
+async function exportSelectedMaps(selectedIds) {
+  if (!canControl() && !M.offline) { toast('Nur Spielleitung kann Kampagnenkarten exportieren.'); return; }
+  if (M.deckBulkBusy) return;
+  const allMaps = M.index?.maps || [];
+  const selSet = new Set(Array.isArray(selectedIds) ? selectedIds : [...(selectedIds || [])]);
+  const targets = allMaps.filter((m) => m && selSet.has(m.id));
+  if (!targets.length) { toast('Bitte zuerst mindestens eine Karte auswählen.'); return; }
+  M.deckBulkBusy = true;
+  M.deckBulkStatus = `Lade 0/${targets.length} Karten…`;
+  fillDeck();
+  try {
+    const exportedMaps = [];
+    const imagesById = new Map();
+    for (let i = 0; i < targets.length; i++) {
+      const meta = targets[i];
+      M.deckBulkStatus = `Exportiere ${i + 1}/${targets.length}: ${meta.name || 'Karte'}…`;
+      fillDeck();
+      let scene = null;
+      let gm = null;
+      if (meta.id === M.mapId && M.scene) {
+        scene = M.scene;
+        gm = M.gm || null;
+      } else if (M.offline) {
+        const pack = await idbGet(meta.id);
+        scene = pack ? { settings: pack.settings || {}, fow: normalizeFowDoc(pack.fow), play: pack.play || emptyBags(), map: pack.map || emptyBags() } : null;
+        gm = pack?.gm || null;
+      } else {
+        const data = await post({ action: 'load', mapId: meta.id });
+        if (data?.ok && data.scene) {
+          scene = data.scene;
+          gm = data.gm || null;
+        }
+      }
+      if (!scene) continue;
+      const neededIds = collectMapOwnImgIds(scene, gm, meta);
+      await fetchImagesForExportMap(meta.id, neededIds, imagesById);
+      exportedMaps.push({
+        id: meta.id,
+        name: meta.name || 'Karte',
+        folderId: meta.folderId || '',
+        thumbId: meta.thumbId || '',
+        settings: scene.settings || {},
+        fow: scene.fow ? normalizeFowDoc(scene.fow) : null,
+        play: scene.play || emptyBags(),
+        map: scene.map || emptyBags(),
+        gm: gm || null
+      });
+    }
+    if (!exportedMaps.length) {
+      toast('⚠️ Keine Karten konnten geladen werden.');
+      return;
+    }
+    const campObj = (CLOUD.registry?.campaigns || []).find((c) => c && c.id === M.campId);
+    const campName = campObj?.name || (M.offline ? 'Offline-Editor' : 'Kampagne');
+    const bundle = buildMapBundlePayload({
+      maps: exportedMaps,
+      allFolders: mapFoldersList(),
+      imagesById,
+      campaignName: campName
+    });
+    const imgCount = Object.keys(bundle.images || {}).length;
+    const filename = exportedMaps.length === 1
+      ? `${safeExportSlug(exportedMaps[0].name, 'karte')}.karten-paket.json`
+      : `${safeExportSlug(campName, 'kampagne')}_${exportedMaps.length}_Karten.karten-paket.json`;
+    downloadJsonFile(bundle, filename);
+    toast(`📦 ${exportedMaps.length} ${exportedMaps.length === 1 ? 'Karte' : 'Karten'} inkl. ${imgCount} ${imgCount === 1 ? 'Bild' : 'Bildern'} vollständig exportiert!`);
+  } catch (err) {
+    warnCatch('Karten-Bulk-Export', err);
+    toast('⚠️ Export fehlgeschlagen.');
+  } finally {
+    M.deckBulkBusy = false;
+    M.deckBulkStatus = '';
+    fillDeck();
+  }
 }
 function rewriteBag(bag, ids) {
   const next = JSON.parse(JSON.stringify(bag || emptyBags()));
@@ -4679,40 +4868,286 @@ function rewriteBag(bag, ids) {
   (next.images || []).forEach((im) => { if (ids[im.imgId]) im.imgId = ids[im.imgId]; });
   return next;
 }
-async function importPack(pack) {
-  if (!pack || pack.v !== 1) { toast('Keine gültige Kartendatei.'); return; }
-  if (M.offline) {
-    const id = newId('map_');
-    const indexRec = (await idbGet('index')) || { maps: [], activeMapId: '' };
-    indexRec.maps.push({ id, name: pack.name || 'Import' });
-    indexRec.activeMapId = id;
-    await idbPut('index', indexRec);
-    await idbPut(id, { ...emptyPack(pack.name), settings: pack.settings, fow: normalizeFowDoc(pack.fow), play: pack.play || emptyBags(), map: pack.map || emptyBags(), gm: pack.gm || blankGm(), images: pack.images || {} });
-    M.mapId = id;
-    await reload({ fitCam: true });
+function openMapImportModal() {
+  if (!canControl() && !M.offline) {
+    toast('In eine Kampagne importiert nur die Spielleitung. Im Offline-Editor kann jeder importieren.');
     return;
   }
-  if (!canControl()) { toast('In eine Kampagne importiert nur die Spielleitung. Im Offline-Editor kann jeder importieren.'); return; }
-  const id = newId('map_');
-  if (!await commitIndex({ kind: 'createMap', id, name: pack.name || 'Import' })) return;
-  M.mapId = id;
-  await reload();
-  const ids = {};
-  for (const [oldId, url] of Object.entries(pack.images || {})) {
-    if (!url) continue;
-    const imgId = newId('im_');
-    const data = await post({ action: 'upload', imgId, dataUrl: url });
-    if (data?.ok) { ids[oldId] = data.imgId; M.images.set(data.imgId, url); }
+  M.mapImportOpen = true;
+  M.mapImportError = '';
+  M.mapImportStatus = '';
+  if (!M.mapImportItems.length) {
+    M.mapImportTargetFolder = (M.deckFolder && M.deckFolder !== '__all__') ? M.deckFolder : '';
   }
-  const settings = { ...(pack.settings || {}) };
-  if (ids[settings.bgImageId]) settings.bgImageId = ids[settings.bgImageId];
-  await commit({ kind: 'importScene', layer: 'play', settings, fow: pack.fow ? normalizeFowDoc(pack.fow) : null, play: rewriteBag(pack.play, ids), map: rewriteBag(pack.map, ids), gm: pack.gm ? rewriteBag(pack.gm, ids) : null });
-  M.fitted = false;
-  await reload({ fitCam: true });
+  fillMapImportDlg();
 }
-async function importMapFile(file) {
-  if (!file) return;
-  try { await importPack(JSON.parse(await file.text())); } catch (e) { toast('Datei nicht lesbar.'); }
+function closeMapImportModal() {
+  if (M.mapImportBusy) return;
+  M.mapImportOpen = false;
+  M.mapImportItems = [];
+  M.mapImportFolders = [];
+  M.mapImportError = '';
+  M.mapImportStatus = '';
+  fillMapImportDlg();
+}
+async function loadMapImportFiles(fileList, { append = false } = {}) {
+  const files = Array.from(fileList || []).filter(Boolean);
+  if (!files.length) return;
+  if (!canControl() && !M.offline) {
+    toast('In eine Kampagne importiert nur die Spielleitung. Im Offline-Editor kann jeder importieren.');
+    return;
+  }
+  const nextItems = append ? [...(M.mapImportItems || [])] : [];
+  const nextFolders = append ? [...(M.mapImportFolders || [])] : [];
+  const errors = [];
+  let addedMaps = 0;
+
+  for (let fi = 0; fi < files.length; fi++) {
+    const file = files[fi];
+    const fname = String(file.name || 'karte.json');
+    try {
+      const txt = await file.text();
+      const parsed = JSON.parse(txt);
+      const res = parseMapImportPayload(parsed, fname);
+      if (!res.ok) {
+        errors.push(files.length === 1 ? res.error : `${fname}: ${res.error}`);
+        continue;
+      }
+      const ns = `impf_${Date.now().toString(36)}_${fi}_${Math.random().toString(36).slice(2, 5)}_`;
+      const fMap = new Map();
+      (res.folders || []).forEach((f) => {
+        const nsId = ns + f.id;
+        fMap.set(f.id, nsId);
+      });
+      (res.folders || []).forEach((f) => {
+        nextFolders.push({
+          id: fMap.get(f.id),
+          name: f.name,
+          parentId: f.parentId && fMap.has(f.parentId) ? fMap.get(f.parentId) : '',
+          open: f.open !== false
+        });
+      });
+      (res.items || []).forEach((it) => {
+        const mappedFid = it.folderId && fMap.has(it.folderId) ? fMap.get(it.folderId) : '';
+        nextItems.push({
+          ...it,
+          localId: newId('mi_'),
+          folderId: mappedFid
+        });
+        addedMaps += 1;
+      });
+    } catch (e) {
+      errors.push(files.length === 1 ? 'Datei nicht lesbar (ungültiges JSON).' : `${fname}: Ungültiges JSON.`);
+    }
+  }
+  M.mapImportOpen = true;
+  if (addedMaps > 0) {
+    M.mapImportItems = nextItems;
+    M.mapImportFolders = nextFolders;
+    if (nextFolders.length > 0 && (!append || !M.mapImportTargetFolder)) {
+      M.mapImportTargetFolder = '__keep__';
+    } else if (!nextFolders.length && M.mapImportTargetFolder === '__keep__') {
+      M.mapImportTargetFolder = (M.deckFolder && M.deckFolder !== '__all__') ? M.deckFolder : '';
+    }
+  } else if (!append) {
+    M.mapImportItems = [];
+    M.mapImportFolders = [];
+  }
+  M.mapImportError = errors.length ? errors.slice(0, 3).join(' · ') + (errors.length > 3 ? ` (+${errors.length - 3} weitere)` : '') : '';
+  fillMapImportDlg();
+  if (addedMaps > 0 && !errors.length) {
+    toast(`📄 ${addedMaps} ${addedMaps === 1 ? 'Karte' : 'Karten'} bereit zum Importieren.`);
+  } else if (addedMaps > 0 && errors.length) {
+    toast(`⚠️ ${addedMaps} bereit, ${errors.length} Datei(en) übersprungen.`);
+  } else if (errors.length) {
+    toast(`⚠️ ${errors[0]}`);
+  }
+}
+async function runMapImport({ openAfter = false } = {}) {
+  if (!canControl() && !M.offline) {
+    toast('In eine Kampagne importiert nur die Spielleitung.');
+    return;
+  }
+  const items = Array.isArray(M.mapImportItems) ? M.mapImportItems.filter(Boolean) : [];
+  if (!items.length || M.mapImportBusy) return;
+  M.mapImportBusy = true;
+  M.mapImportError = '';
+  M.mapImportStatus = 'Bereite Import vor…';
+  fillMapImportDlg();
+
+  const hadNoMaps = !(M.index?.maps || []).length;
+  const importedIds = [];
+  const failedNames = [];
+  try {
+    // 1. Zielordner planen / anlegen
+    const useKeepFolders = M.mapImportTargetFolder === '__keep__' && (M.mapImportFolders || []).length > 0;
+    let folderIdMap = new Map();
+    if (useKeepFolders) {
+      const plan = planImportFolders(mapFoldersList(), M.mapImportFolders, () => newId('mfld_'));
+      folderIdMap = plan.folderIdMap;
+      if (plan.createdCount > 0) {
+        M.mapImportStatus = `Erstelle ${plan.createdCount} ${plan.createdCount === 1 ? 'Ordner' : 'Ordner'}…`;
+        fillMapImportDlg();
+        if (M.offline) {
+          const indexRec = (await idbGet('index')) || { maps: [], mapFolders: [], activeMapId: '' };
+          indexRec.mapFolders = plan.nextFolders;
+          await idbPut('index', indexRec);
+        } else {
+          await commitMapLayout({ mapFolders: plan.nextFolders });
+        }
+      }
+    }
+    const resolveTargetFolderId = (item) => {
+      if (useKeepFolders) return item.folderId ? (folderIdMap.get(item.folderId) || '') : '';
+      return (M.mapImportTargetFolder && M.mapImportTargetFolder !== '__keep__') ? M.mapImportTargetFolder : '';
+    };
+
+    if (M.offline) {
+      const indexRec = (await idbGet('index')) || { maps: [], mapFolders: [], activeMapId: '' };
+      if (!Array.isArray(indexRec.maps)) indexRec.maps = [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        M.mapImportStatus = `Importiere Karte ${i + 1}/${items.length}: ${item.name || 'Karte'}…`;
+        fillMapImportDlg();
+        const id = newId('map_');
+        const folderId = resolveTargetFolderId(item);
+        const entry = { id, name: String(item.name || 'Import').trim() || 'Import' };
+        if (folderId) entry.folderId = folderId;
+        if (item.thumbId && item.images?.[item.thumbId]) entry.thumbId = item.thumbId;
+        indexRec.maps.push(entry);
+        if (!indexRec.activeMapId) indexRec.activeMapId = id;
+        const pack = {
+          ...emptyPack(entry.name),
+          settings: item.settings || {},
+          fow: normalizeFowDoc(item.fow),
+          play: item.play || emptyBags(),
+          map: item.map || emptyBags(),
+          gm: item.gm || blankGm(),
+          images: item.images || {}
+        };
+        Object.entries(item.images || {}).forEach(([k, u]) => { if (u) M.images.set(k, u); });
+        await idbPut(id, pack);
+        importedIds.push(id);
+      }
+      await idbPut('index', indexRec);
+    } else {
+      // 2. Alle Bilder über alle Karten dedupliziert hochladen (nach identischem DataURL!)
+      const dataUrlToNewId = new Map();
+      const uniqueUploads = [];
+      for (const item of items) {
+        for (const url of Object.values(item.images || {})) {
+          if (typeof url !== 'string' || !url || dataUrlToNewId.has(url)) continue;
+          const nid = newId('im_');
+          dataUrlToNewId.set(url, nid);
+          uniqueUploads.push({ imgId: nid, dataUrl: url });
+        }
+      }
+      if (uniqueUploads.length) {
+        let uploadedCount = 0;
+        let cursor = 0;
+        const worker = async () => {
+          while (cursor < uniqueUploads.length) {
+            const job = uniqueUploads[cursor++];
+            const res = await post({ action: 'upload', imgId: job.imgId, dataUrl: job.dataUrl, skipGallery: true });
+            if (res?.ok && res.imgId) {
+              dataUrlToNewId.set(job.dataUrl, res.imgId);
+              M.images.set(res.imgId, job.dataUrl);
+            } else {
+              dataUrlToNewId.delete(job.dataUrl);
+            }
+            uploadedCount += 1;
+            M.mapImportStatus = `Lade Bilder hoch (${uploadedCount}/${uniqueUploads.length})…`;
+            fillMapImportDlg();
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(3, uniqueUploads.length) }, worker));
+      }
+
+      // 3. Karten nacheinander sauber anlegen & Szene inkl. FoW/Wände/GM-Ebene speichern
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const mapName = String(item.name || 'Import').trim() || 'Import';
+        M.mapImportStatus = `Importiere Karte ${i + 1}/${items.length}: ${mapName}…`;
+        fillMapImportDlg();
+        const idMap = {};
+        for (const [oldId, url] of Object.entries(item.images || {})) {
+          const mapped = dataUrlToNewId.get(url);
+          if (mapped) idMap[oldId] = mapped;
+        }
+        const mapId = newId('map_');
+        const folderId = resolveTargetFolderId(item);
+        const newThumbId = (item.thumbId && idMap[item.thumbId]) ? idMap[item.thumbId] : '';
+        const created = await commitIndex({ kind: 'createMap', id: mapId, name: mapName, folderId, thumbId: newThumbId });
+        if (!created) {
+          failedNames.push(mapName);
+          continue;
+        }
+        const settings = { ...(item.settings || {}) };
+        if (settings.bgImageId && idMap[settings.bgImageId]) settings.bgImageId = idMap[settings.bgImageId];
+        else if (settings.bgImageId && !idMap[settings.bgImageId]) settings.bgImageId = '';
+        const sceneRes = await post({
+          action: 'mutate',
+          mapId,
+          op: {
+            kind: 'importScene',
+            layer: 'play',
+            settings,
+            fow: item.fow ? normalizeFowDoc(item.fow) : null,
+            play: rewriteBag(item.play, idMap),
+            map: rewriteBag(item.map, idMap),
+            gm: item.gm ? rewriteBag(item.gm, idMap) : null
+          }
+        });
+        if (!sceneRes?.ok) {
+          failedNames.push(mapName);
+          continue;
+        }
+        importedIds.push(mapId);
+      }
+    }
+
+    M.mapImportBusy = false;
+    M.mapImportStatus = '';
+    if (importedIds.length) {
+      M.mapImportOpen = false;
+      M.mapImportItems = [];
+      M.mapImportFolders = [];
+      M.mapImportError = '';
+      fillMapImportDlg();
+      if (openAfter || hadNoMaps || !M.mapId) {
+        M.mapId = importedIds[0];
+        M.fitted = false;
+        await reload({ fitCam: true, force: true });
+      } else {
+        M.deckOpen = true;
+        await reload({ quiet: false, force: true });
+        fillDeck();
+      }
+      if (failedNames.length) {
+        toast(`⚠️ ${importedIds.length} importiert, ${failedNames.length} fehlgeschlagen.`);
+      } else {
+        toast(openAfter
+          ? `📥 ${importedIds.length} ${importedIds.length === 1 ? 'Karte' : 'Karten'} importiert & geöffnet!`
+          : `📥 ${importedIds.length} ${importedIds.length === 1 ? 'Karte' : 'Karten'} vollständig importiert!`);
+      }
+    } else {
+      M.mapImportError = failedNames.length
+        ? `Import fehlgeschlagen (${failedNames.slice(0, 3).join(', ')}).`
+        : 'Keine Karte konnte importiert werden.';
+      fillMapImportDlg();
+      toast('⚠️ Karten-Import fehlgeschlagen.');
+    }
+  } catch (err) {
+    warnCatch('Karten-Import', err);
+    M.mapImportBusy = false;
+    M.mapImportStatus = '';
+    M.mapImportError = 'Unerwarteter Fehler beim Importieren.';
+    fillMapImportDlg();
+    toast('⚠️ Karten-Import fehlgeschlagen.');
+  }
+}
+async function importMapFiles(fileList) {
+  await loadMapImportFiles(fileList, { append: M.mapImportOpen && (M.mapImportItems || []).length > 0 });
 }
 async function saveText() {
   const hit = selected();
@@ -7902,7 +8337,7 @@ function sectionsState() {
   if (!canControl()) return norm;
   return [{ id: 'sec_std', name: 'Standardordner', parentId: '', open: true, members: [] }, ...norm];
 }
-function askName(title, done) {
+function askName(title, done, opts = {}) {
   const old = $('mapAsk');
   if (old) old.remove();
   const box = document.createElement('form');
@@ -7912,18 +8347,25 @@ function askName(title, done) {
   box.setAttribute('aria-modal', 'true');
   box.setAttribute('aria-label', title);
   const back = document.activeElement;
-  box.innerHTML = `<p>${esc(title)}</p><input name="nm" class="inp" maxlength="40"><p class="map-note" hidden>Name fehlt.</p><button type="submit" class="btn btn-pri">Bestätigen</button><button type="button" class="btn" data-cancel>Abbrechen</button>`;
+  const dual = Boolean(opts.dualOpen);
+  box.innerHTML = dual
+    ? `<p>${esc(title)}</p><input name="nm" class="inp" maxlength="40" placeholder="Kartenname…"><p class="map-note" hidden>Name fehlt.</p><div class="map-ask-acts"><button type="button" class="btn" data-stay>Erstellen</button><button type="submit" class="btn btn-pri">Erstellen &amp; öffnen</button><button type="button" class="btn" data-cancel>Abbrechen</button></div>`
+    : `<p>${esc(title)}</p><input name="nm" class="inp" maxlength="40"><p class="map-note" hidden>Name fehlt.</p><button type="submit" class="btn btn-pri">Bestätigen</button><button type="button" class="btn" data-cancel>Abbrechen</button>`;
   mount.appendChild(box);
   const restore = () => { if (back && back.isConnected && back !== document.body && typeof back.focus === 'function') { try { back.focus({ preventScroll: true }); } catch (err) {} } };
   box.nm.focus();
-  box.addEventListener('submit', (ev) => {
-    ev.preventDefault();
+  const submitWith = (openAfter) => {
     const name = box.nm.value.trim();
     if (!name) { box.querySelector('.map-note').hidden = false; return; }
     box.remove();
     restore();
-    done(name);
+    done(name, openAfter);
+  };
+  box.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    submitWith(true);
   });
+  box.querySelector('[data-stay]')?.addEventListener('click', () => submitWith(false));
   box.querySelector('[data-cancel]').addEventListener('click', () => { box.remove(); restore(); });
 }
 
@@ -8896,6 +9338,90 @@ function onClick(e) {
     fillDeck();
     return;
   }
+  if (act === 'deck-select-toggle') {
+    if (!canControl() && !M.offline) return;
+    if (M.deckBulkBusy) return;
+    M.deckSelectMode = !M.deckSelectMode;
+    M.deckArm = '';
+    if (!M.deckSelectMode) M.deckSelectedIds.clear();
+    fillDeck();
+    return;
+  }
+  if (act === 'deck-toggle-sel') {
+    if ((!canControl() && !M.offline) || M.deckBulkBusy) return;
+    const id = String(b.dataset.id || '');
+    if (!id) return;
+    if (M.deckSelectedIds.has(id)) M.deckSelectedIds.delete(id);
+    else M.deckSelectedIds.add(id);
+    fillDeck();
+    return;
+  }
+  if (act === 'deck-select-all') {
+    if ((!canControl() && !M.offline) || M.deckBulkBusy) return;
+    (M.index?.maps || []).forEach((m) => { if (m?.id) M.deckSelectedIds.add(m.id); });
+    fillDeck();
+    return;
+  }
+  if (act === 'deck-select-folder') {
+    if ((!canControl() && !M.offline) || M.deckBulkBusy) return;
+    const maps = M.index?.maps || [];
+    const meta = buildFolderMeta(mapFoldersList(), maps);
+    const vis = M.deckFolder === '__all__'
+      ? maps
+      : maps.filter((m) => ((m?.folderId && meta.byId.has(m.folderId)) ? m.folderId : '') === (M.deckFolder || ''));
+    vis.forEach((m) => { if (m?.id) M.deckSelectedIds.add(m.id); });
+    fillDeck();
+    return;
+  }
+  if (act === 'deck-select-none') {
+    if ((!canControl() && !M.offline) || M.deckBulkBusy) return;
+    M.deckSelectedIds.clear();
+    fillDeck();
+    return;
+  }
+  if (act === 'deck-export-selected') {
+    exportSelectedMaps(M.deckSelectedIds);
+    return;
+  }
+  if (act === 'deck-import-open') {
+    openMapImportModal();
+    return;
+  }
+  if (act === 'map-import-close') {
+    closeMapImportModal();
+    return;
+  }
+  if (act === 'map-import-pick') {
+    const inp = $('mapImport');
+    if (inp) { inp.dataset.append = '0'; inp.click(); }
+    return;
+  }
+  if (act === 'map-import-add') {
+    const inp = $('mapImport');
+    if (inp) { inp.dataset.append = '1'; inp.click(); }
+    return;
+  }
+  if (act === 'map-import-clear') {
+    if (M.mapImportBusy) return;
+    M.mapImportItems = [];
+    M.mapImportFolders = [];
+    M.mapImportError = '';
+    fillMapImportDlg();
+    return;
+  }
+  if (act === 'map-import-remove') {
+    if (M.mapImportBusy) return;
+    const rid = String(b.dataset.id || '');
+    M.mapImportItems = (M.mapImportItems || []).filter((it) => it && it.localId !== rid);
+    if (!M.mapImportItems.length) M.mapImportFolders = [];
+    M.mapImportError = '';
+    fillMapImportDlg();
+    return;
+  }
+  if (act === 'map-import-run') {
+    runMapImport({ openAfter: b.dataset.open === '1' });
+    return;
+  }
   if (act === 'deck-open') {
     if (!canControl() || M.deckDropped) return;
     const id = b.dataset.id;
@@ -8919,16 +9445,21 @@ function onClick(e) {
   if (act === 'deck-create') {
     if (!canControl()) return;
     const folderId = (M.deckFolder && M.deckFolder !== '__all__') ? M.deckFolder : '';
-    askName('Neue Karte', (name) => {
+    askName('Neue Karte', (name, openAfter = true) => {
       const id = newId('map_');
       commitIndex({ kind: 'createMap', id, name, folderId }).then((data) => {
         if (!data) return;
-        M.mapId = id;
-        M.fitted = false;
         M.deckOpen = true;
-        reload({ fitCam: true, force: true });
+        if (openAfter || !M.mapId) {
+          M.mapId = id;
+          M.fitted = false;
+          reload({ fitCam: true, force: true });
+        } else {
+          fillDeck();
+          toast(`✅ Karte „${name}“ erstellt.`);
+        }
       });
-    });
+    }, { dualOpen: true });
     return;
   }
   if (act === 'dup-map') { duplicateMap(M.mapId); return; }
@@ -9071,7 +9602,7 @@ function onClick(e) {
   if (act === 'activate') { activate(); return; }
   if (act === 'del-map') { deleteMap(); return; }
   if (act === 'export-map') { M.railMenuOpen = false; M.drawFlyoutOpen = false; M.clearDrawArm = false; syncChrome(); exportMap(); return; }
-  if (act === 'import-map') { M.railMenuOpen = false; M.drawFlyoutOpen = false; M.clearDrawArm = false; syncChrome(); $('mapImport')?.click(); return; }
+  if (act === 'import-map') { M.railMenuOpen = false; M.drawFlyoutOpen = false; M.clearDrawArm = false; syncChrome(); openMapImportModal(); return; }
   if (act === 'bar-place' || act === 'name-place') {
     const hit = selected();
     if (!hit || hit.kind !== 'token') return;
@@ -9975,6 +10506,9 @@ function onKey(e) {
     if (M.handoutModal) {
       M.handoutModal = null;
       fillHandoutDlg();
+    }
+    if (M.mapImportOpen && !M.mapImportBusy) {
+      closeMapImportModal();
     }
     if (M.chatMenuId) {
       M.chatMenuId = '';
@@ -11157,8 +11691,47 @@ function bind() {
     finishTextEdit();
   });
   mount.addEventListener('change', onChange);
-  mount.addEventListener('change', (e) => { if (e.target.id === 'mapFile') { onFile(e.target.files?.[0]); e.target.value = ''; } if (e.target.id === 'mapImport') { importMapFile(e.target.files?.[0]); e.target.value = ''; } });
+  mount.addEventListener('change', (e) => {
+    if (e.target.id === 'mapFile') { onFile(e.target.files?.[0]); e.target.value = ''; return; }
+    if (e.target.id === 'mapImport') {
+      const files = Array.from(e.target.files || []);
+      const append = e.target.dataset.append === '1';
+      e.target.dataset.append = '0';
+      if (files.length) loadMapImportFiles(files, { append });
+      e.target.value = '';
+      return;
+    }
+    if (e.target.dataset?.map === 'map-import-folder') {
+      M.mapImportTargetFolder = String(e.target.value || '');
+      return;
+    }
+  });
+  mount.addEventListener('dragover', (e) => {
+    const dz = e.target?.closest?.('[data-map-import-dropzone]');
+    if (!dz) return;
+    e.preventDefault();
+    dz.classList.add('is-over');
+  });
+  mount.addEventListener('dragleave', (e) => {
+    const dz = e.target?.closest?.('[data-map-import-dropzone]');
+    if (!dz) return;
+    if (!dz.contains(e.relatedTarget)) dz.classList.remove('is-over');
+  });
+  mount.addEventListener('drop', (e) => {
+    const dz = e.target?.closest?.('[data-map-import-dropzone]');
+    if (!dz) return;
+    e.preventDefault();
+    dz.classList.remove('is-over');
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (files.length) importMapFiles(files);
+  });
   mount.addEventListener('input', (e) => {
+    if (e.target.dataset?.mapImpName) {
+      const lid = e.target.dataset.mapImpName;
+      const hit = (M.mapImportItems || []).find((it) => it && it.localId === lid);
+      if (hit) hit.name = e.target.value;
+      return;
+    }
     if (e.target.classList?.contains('map-text-edit')) {
       const hit = findObj(e.target.dataset.layer, e.target.dataset.id);
       if (!hit || hit.kind !== 'text') return;

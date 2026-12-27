@@ -5,7 +5,7 @@ const MAP_METHODS = "POST, OPTIONS";
 const REGISTRY_ID = "_lobby_meta_registry_";
 const MAX_IMAGE = 5400000;
 const MAX_OBJ_DIM = 32768;
-const MAX_MAPS = 24;
+const MAX_MAPS = 100;
 const MAX_TOKENS = 80;
 const MAX_STROKES = 180;
 const MAX_IMAGES = 40;
@@ -1076,6 +1076,9 @@ async function handleUpload(maps, body, auth) {
   const name = cleanName(body.name, "Bild");
   const at = Date.now();
   await maps.setJSON(imgKey(imgId), { dataUrl, owner: auth.actor, at, name });
+  if (body.skipGallery && !tokenFor) {
+    return json({ ok: true, imgId, name });
+  }
   const index = await readIndex(maps, campId);
   if (!Array.isArray(index.gallery)) index.gallery = [];
   if (!body.skipGallery && !index.gallery.some((g) => g && g.id === imgId)) {
@@ -1274,6 +1277,7 @@ async function mutateIndex(maps, campId, auth, index, op, kind, baseRev, reqMapI
       const fid = (idOk(op.folderId) && folders.some((f) => f.id === op.folderId)) ? op.folderId : "";
       const entry = { id, name: cleanName(op.name, "Karte"), updatedAtMs: Date.now() };
       if (fid) entry.folderId = fid;
+      if (idOk(op.thumbId)) entry.thumbId = op.thumbId;
       index.maps.push(entry);
       if (!index.activeMapId) index.activeMapId = id;
     }

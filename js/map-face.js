@@ -1293,6 +1293,11 @@ function faceHtml(c, item, cls) {
 export function deckMarkup(c) {
   if (!c.gm) return '';
   const arm = c.arm || '';
+  const selectMode = Boolean(c.selectMode);
+  const selSet = c.selectedIds instanceof Set ? c.selectedIds : new Set(Array.isArray(c.selectedIds) ? c.selectedIds : []);
+  const selectedCount = selSet.size;
+  const bulkBusy = Boolean(c.bulkBusy);
+  const bulkStatus = String(c.bulkStatus || '');
   const thumbSize = Math.max(100, Math.min(260, Number(c.thumbSize) || 168));
   const compactCards = thumbSize <= 125;
   const playersOpen = Boolean(c.playersOpen);
@@ -1328,12 +1333,16 @@ export function deckMarkup(c) {
     const more = list.length > maxB ? `<i class="map-deck-badge more">+${list.length - maxB}</i>` : '';
     const all = c.allOn === m.id ? `<span class="map-deck-all">Alle</span>` : '';
     const active = m.id === c.activeMapId ? `<span class="map-deck-flag">Aktiv</span>` : '';
+    const isSel = selectMode && selSet.has(m.id);
+    const chkBadge = selectMode
+      ? `<span class="map-deck-chk ${isSel ? 'on' : ''}" aria-hidden="true">${isSel ? icon('check', 'w-3 h-3') : ''}</span>`
+      : '';
     const fldTag = selectedFolder === '__all__' && m.folderId && folderNameById.has(m.folderId)
       ? `<small class="map-deck-card-fld">${icon('folder', 'w-3 h-3')}${c.esc(folderNameById.get(m.folderId))}</small>`
       : '';
-    return `<article class="map-deck-card ${m.id === c.mapId ? 'on' : ''} ${m.id === c.activeMapId ? 'live' : ''} ${arm ? 'arm-target' : ''}" draggable="true" data-drag-kind="map-card" data-id="${c.esc(m.id)}" data-label="${c.esc(m.name || 'Karte')}">
-      <button type="button" class="map-deck-face" data-map="deck-open" data-id="${c.esc(m.id)}" aria-label="${c.esc(m.name || 'Karte')} öffnen">${face}${active}<span class="map-deck-badges">${all}${badges}${more}</span></button>
-      <button type="button" class="map-deck-gear ${c.gearId === m.id ? 'on' : ''}" data-map="deck-gear" data-id="${c.esc(m.id)}" aria-label="Einstellungen ${c.esc(m.name || 'Karte')}">${icon('settings', 'w-3.5 h-3.5')}</button>
+    return `<article class="map-deck-card ${m.id === c.mapId ? 'on' : ''} ${m.id === c.activeMapId ? 'live' : ''} ${arm && !selectMode ? 'arm-target' : ''} ${selectMode ? 'sel-mode' : ''} ${isSel ? 'is-selected' : ''}" draggable="${selectMode ? 'false' : 'true'}" data-drag-kind="map-card" data-id="${c.esc(m.id)}" data-label="${c.esc(m.name || 'Karte')}">
+      <button type="button" class="map-deck-face" data-map="${selectMode ? 'deck-toggle-sel' : 'deck-open'}" data-id="${c.esc(m.id)}" aria-pressed="${selectMode ? (isSel ? 'true' : 'false') : ''}" aria-label="${c.esc(m.name || 'Karte')} ${selectMode ? (isSel ? 'abwählen' : 'auswählen') : 'öffnen'}">${face}${chkBadge}${active}<span class="map-deck-badges">${all}${badges}${more}</span></button>
+      ${selectMode ? '' : `<button type="button" class="map-deck-gear ${c.gearId === m.id ? 'on' : ''}" data-map="deck-gear" data-id="${c.esc(m.id)}" aria-label="Einstellungen ${c.esc(m.name || 'Karte')}">${icon('settings', 'w-3.5 h-3.5')}</button>`}
       <strong>${c.esc(m.name || 'Karte')}</strong>${fldTag}
     </article>`;
   }).join('');
@@ -1341,13 +1350,32 @@ export function deckMarkup(c) {
   const crumbs = (c.breadcrumbs || []).map((b, i, arr) => `<button type="button" class="map-deck-crumb ${i === arr.length - 1 ? 'cur' : ''}" data-map="mfld-select" data-id="${c.esc(b.id)}">${c.esc(b.label)}</button>`).join('<span class="map-deck-sep" aria-hidden="true">›</span>');
   const hasFolders = (c.allFolders || []).length > 0;
   const playerCnt = (c.players || []).length;
+  const totalCount = Number(c.totalCount ?? (c.maps || []).length) || 0;
+  const visCount = (c.maps || []).length;
+  const bulkBar = selectMode
+    ? `<div class="map-deck-bulk-bar" role="region" aria-label="Mehrfachauswahl">
+        <div class="map-deck-bulk-left">
+          <span class="map-deck-bulk-cnt">${selectedCount} / ${totalCount} ausgewählt</span>
+          <button type="button" class="btn map-deck-bulk-btn" data-map="deck-select-all" ${bulkBusy || totalCount === 0 ? 'disabled' : ''} title="Alle ${totalCount} Kampagnenkarten auswählen">Alle (${totalCount})</button>
+          ${visCount > 0 && visCount < totalCount ? `<button type="button" class="btn map-deck-bulk-btn" data-map="deck-select-folder" ${bulkBusy ? 'disabled' : ''} title="Alle sichtbaren Karten in diesem Ordner auswählen">Ordner (${visCount})</button>` : ''}
+          ${selectedCount > 0 ? `<button type="button" class="btn map-deck-bulk-btn" data-map="deck-select-none" ${bulkBusy ? 'disabled' : ''}>Keine</button>` : ''}
+        </div>
+        <div class="map-deck-bulk-right">
+          ${bulkStatus ? `<span class="map-note map-deck-bulk-status">${c.esc(bulkStatus)}</span>` : ''}
+          <button type="button" class="btn btn-pri map-deck-bulk-btn" data-map="deck-export-selected" ${bulkBusy || selectedCount === 0 ? 'disabled' : ''} title="Ausgewählte Karten vollständig inkl. Bildern, Ordnern, Objekten &amp; Fog of War exportieren">${icon('download', 'w-3.5 h-3.5')}${bulkBusy ? 'Exportiere…' : `Exportieren (${selectedCount})`}</button>
+          <button type="button" class="btn map-deck-bulk-btn" data-map="deck-select-toggle" ${bulkBusy ? 'disabled' : ''}>Fertig</button>
+        </div>
+      </div>`
+    : '';
   return `<div class="map-deck-body">
     <div class="map-deck-head">
       <div class="map-deck-head-left">
         <strong>Kartenverwaltung</strong>
-        ${arm ? `<span class="map-deck-arm-banner">${c.esc(hint)}</span>` : ''}
+        ${arm && !selectMode ? `<span class="map-deck-arm-banner">${c.esc(hint)}</span>` : ''}
       </div>
       <div class="map-deck-head-acts">
+        <button type="button" class="btn map-deck-act-btn ${selectMode ? 'on' : ''}" data-map="deck-select-toggle" aria-pressed="${selectMode ? 'true' : 'false'}" ${bulkBusy ? 'disabled' : ''} title="Mehrere oder alle Kampagnenkarten auswählen &amp; gebündelt exportieren">${icon('check', 'w-3.5 h-3.5')}<span>${selectMode ? 'Auswahl aktiv' : 'Auswählen'}</span></button>
+        <button type="button" class="btn map-deck-act-btn" data-map="deck-import-open" ${bulkBusy ? 'disabled' : ''} title="Einzelne oder mehrere Karten (.json) bzw. Karten-Pakete importieren">${icon('upload', 'w-3.5 h-3.5')}<span>Importieren</span></button>
         <button type="button" class="btn map-deck-players-toggle ${playersOpen || arm ? 'on' : ''}" data-map="deck-players-toggle" aria-expanded="${playersOpen || arm ? 'true' : 'false'}" title="Spieler-Zuweisung ein- oder ausklappen">${icon('users', 'w-3.5 h-3.5')}Spieler${playerCnt ? ` (${playerCnt})` : ''} ${icon(playersOpen || arm ? 'chevronUp' : 'chevronDown', 'w-3.5 h-3.5')}</button>
         <button type="button" class="btn map-deck-close" data-map="deck-toggle" aria-label="Kartenverwaltung schließen">${icon('close', 'w-4 h-4')}</button>
       </div>
@@ -1375,7 +1403,7 @@ export function deckMarkup(c) {
         <div class="map-deck-pane-head">
           <div class="map-deck-pane-left">
             <nav class="map-deck-crumbs" aria-label="Ordnerpfad">${crumbs}</nav>
-            <span class="map-note map-deck-cnt">${(c.maps || []).length} ${(c.maps || []).length === 1 ? 'Karte' : 'Karten'}</span>
+            <span class="map-note map-deck-cnt">${visCount} ${visCount === 1 ? 'Karte' : 'Karten'}</span>
           </div>
           <label class="map-deck-scale" title="Thumbnail-Größe anpassen (wie im Datei-Explorer)">
             <span class="map-deck-scale-ico sm" aria-hidden="true">${icon('minus', 'w-3 h-3')}</span>
@@ -1383,7 +1411,8 @@ export function deckMarkup(c) {
             <span class="map-deck-scale-ico lg" aria-hidden="true">${icon('plus', 'w-3 h-3')}</span>
           </label>
         </div>
-        <div class="map-deck-grid ${compactCards ? 'compact-cards' : ''}" style="--deck-card-w:${thumbSize}px">${cards}<button type="button" class="map-deck-card add" data-map="deck-create" aria-label="Neue Karte">${icon('plus', 'w-5 h-5')}<strong>Karte</strong></button></div>
+        ${bulkBar}
+        <div class="map-deck-grid ${compactCards ? 'compact-cards' : ''}" style="--deck-card-w:${thumbSize}px">${cards}${selectMode ? '' : `<button type="button" class="map-deck-card add" data-map="deck-create" aria-label="Neue Karte">${icon('plus', 'w-5 h-5')}<strong>Karte</strong></button>`}</div>
       </div>
       <aside class="map-deck-players-pane ${playersOpen || arm ? 'mob-open' : ''}" aria-label="Spieler zuweisen">
         <div class="map-deck-players-head">
@@ -1525,4 +1554,339 @@ export function computeRulerWaypoints(points, cellPx = 64, metersPerCell = 1) {
   }
   const totalMeters = (cumDist / safeCell) * safeMpc;
   return { pts, totalDist: cumDist, totalMeters, nodes };
+}
+
+export function collectMapOwnImgIds(scene, gm = null, meta = null) {
+  const ids = new Set();
+  const add = (id) => {
+    const s = String(id || '').trim();
+    if (s) ids.add(s);
+  };
+  add(meta?.thumbId);
+  add(scene?.settings?.bgImageId);
+  const take = (bag) => {
+    if (!bag || typeof bag !== 'object') return;
+    (Array.isArray(bag.images) ? bag.images : []).forEach((im) => add(im?.imgId));
+    (Array.isArray(bag.tokens) ? bag.tokens : []).forEach((t) => add(t?.imgId));
+  };
+  take(scene?.play);
+  take(scene?.map);
+  take(gm);
+  return [...ids];
+}
+
+function collectUsedFolderTree(allFolders, mapList) {
+  const byId = new Map();
+  (Array.isArray(allFolders) ? allFolders : []).forEach((f) => {
+    if (f && f.id) byId.set(String(f.id), f);
+  });
+  const keep = new Set();
+  (Array.isArray(mapList) ? mapList : []).forEach((m) => {
+    let cur = String(m?.folderId || '').trim();
+    let guard = 0;
+    while (cur && byId.has(cur) && !keep.has(cur) && guard < 16) {
+      keep.add(cur);
+      cur = String(byId.get(cur)?.parentId || '').trim();
+      guard += 1;
+    }
+  });
+  return (Array.isArray(allFolders) ? allFolders : [])
+    .filter((f) => f && keep.has(String(f.id)))
+    .map((f) => ({
+      id: String(f.id),
+      name: String(f.name || 'Ordner').trim().slice(0, 40) || 'Ordner',
+      parentId: (f.parentId && keep.has(String(f.parentId))) ? String(f.parentId) : '',
+      open: f.open !== false
+    }));
+}
+
+export function buildMapBundlePayload({ maps = [], allFolders = [], imagesById = null, campaignName = '' } = {}) {
+  const list = Array.isArray(maps) ? maps.filter((m) => m && typeof m === 'object') : [];
+  const usedFolders = collectUsedFolderTree(allFolders, list);
+  const validFolderIds = new Set(usedFolders.map((f) => f.id));
+  const images = {};
+  const readImg = (id) => {
+    if (!id) return '';
+    if (imagesById instanceof Map) return imagesById.get(id) || '';
+    if (imagesById && typeof imagesById === 'object') return imagesById[id] || '';
+    return '';
+  };
+  const outMaps = list.map((m) => {
+    const entry = {
+      id: String(m.id || ''),
+      name: String(m.name || 'Karte').trim() || 'Karte',
+      folderId: (m.folderId && validFolderIds.has(String(m.folderId))) ? String(m.folderId) : '',
+      thumbId: String(m.thumbId || ''),
+      settings: m.settings ? JSON.parse(JSON.stringify(m.settings)) : {},
+      fow: m.fow ? JSON.parse(JSON.stringify(m.fow)) : null,
+      play: m.play ? JSON.parse(JSON.stringify(m.play)) : { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+      map: m.map ? JSON.parse(JSON.stringify(m.map)) : { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+      gm: m.gm ? JSON.parse(JSON.stringify(m.gm)) : null
+    };
+    const needed = collectMapOwnImgIds(entry, entry.gm, entry);
+    needed.forEach((imgId) => {
+      if (images[imgId]) return;
+      const url = readImg(imgId);
+      if (typeof url === 'string' && url) images[imgId] = url;
+    });
+    return entry;
+  });
+  return {
+    v: 2,
+    kind: 'scherbensturm-map-bundle',
+    exportedAt: new Date().toISOString(),
+    campaignName: String(campaignName || '').trim(),
+    mapFolders: usedFolders,
+    maps: outMaps,
+    images
+  };
+}
+
+function countBagStats(bag) {
+  if (!bag || typeof bag !== 'object') return { tokens: 0, objects: 0 };
+  const tokens = Array.isArray(bag.tokens) ? bag.tokens.length : 0;
+  const strokes = Array.isArray(bag.strokes) ? bag.strokes.length : 0;
+  const images = Array.isArray(bag.images) ? bag.images.length : 0;
+  const shapes = Array.isArray(bag.shapes) ? bag.shapes.length : 0;
+  const texts = Array.isArray(bag.texts) ? bag.texts.length : 0;
+  return { tokens, objects: strokes + images + shapes + texts };
+}
+
+function buildMapEntryStats(entry, ownImgs) {
+  const sPlay = countBagStats(entry.play);
+  const sMap = countBagStats(entry.map);
+  const sGm = countBagStats(entry.gm);
+  const cols = Number(entry.settings?.cols) || 40;
+  const rows = Number(entry.settings?.rows) || 28;
+  const walls = Array.isArray(entry.fow?.walls) ? entry.fow.walls.length : 0;
+  const fowOps = Array.isArray(entry.fow?.ops) ? entry.fow.ops.length : 0;
+  const fowMode = String(entry.settings?.fowMode || 'off');
+  return {
+    cols,
+    rows,
+    tokens: sPlay.tokens + sMap.tokens + sGm.tokens,
+    objects: sPlay.objects + sMap.objects + sGm.objects,
+    walls,
+    fowOps,
+    hasFow: fowMode !== 'off' || walls > 0 || fowOps > 0,
+    imgCount: Object.keys(ownImgs || {}).length
+  };
+}
+
+function buildFolderLabelPath(folderId, foldersById) {
+  if (!folderId || !foldersById.has(folderId)) return '';
+  const parts = [];
+  let cur = folderId;
+  let guard = 0;
+  while (cur && foldersById.has(cur) && guard < 12) {
+    const f = foldersById.get(cur);
+    parts.unshift(String(f.name || 'Ordner'));
+    cur = String(f.parentId || '');
+    guard += 1;
+  }
+  return parts.join(' › ');
+}
+
+export function parseMapImportPayload(raw, fileName = 'karte.json') {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Ungültige Datei: Erwartet wird eine Karten-Datei (.karte.json oder .karten-paket.json).' };
+  }
+  const cleanFileName = String(fileName || 'karte.json');
+  const defaultTitle = cleanFileName.replace(/(?:\.karten-paket|\.karte)?\.json$/i, '').trim() || 'Import';
+  const isBundle = raw.kind === 'scherbensturm-map-bundle' || (raw.v === 2 && Array.isArray(raw.maps));
+  if (isBundle) {
+    const rawMaps = Array.isArray(raw.maps) ? raw.maps.filter((m) => m && typeof m === 'object') : [];
+    if (!rawMaps.length) {
+      return { ok: false, error: 'Das Karten-Paket enthält keine Karten.' };
+    }
+    const rawFolders = Array.isArray(raw.mapFolders)
+      ? raw.mapFolders.filter((f) => f && f.id && typeof f.id === 'string').map((f) => ({
+          id: String(f.id),
+          name: String(f.name || 'Ordner').trim().slice(0, 40) || 'Ordner',
+          parentId: String(f.parentId || ''),
+          open: f.open !== false
+        }))
+      : [];
+    const foldersById = new Map(rawFolders.map((f) => [f.id, f]));
+    const sharedImages = raw.images && typeof raw.images === 'object' && !Array.isArray(raw.images) ? raw.images : {};
+    const items = rawMaps.map((m, idx) => {
+      const mergedImgs = { ...sharedImages, ...(m.images && typeof m.images === 'object' ? m.images : {}) };
+      const neededIds = collectMapOwnImgIds(m, m.gm, m);
+      const ownImgs = {};
+      neededIds.forEach((id) => {
+        if (typeof mergedImgs[id] === 'string' && mergedImgs[id]) ownImgs[id] = mergedImgs[id];
+      });
+      const fid = (m.folderId && foldersById.has(String(m.folderId))) ? String(m.folderId) : '';
+      return {
+        name: String(m.name || `Karte ${idx + 1}`).trim() || `Karte ${idx + 1}`,
+        sourceFile: cleanFileName,
+        folderId: fid,
+        folderPath: buildFolderLabelPath(fid, foldersById),
+        thumbId: String(m.thumbId || ''),
+        settings: m.settings && typeof m.settings === 'object' ? m.settings : {},
+        fow: m.fow && typeof m.fow === 'object' ? m.fow : null,
+        play: m.play && typeof m.play === 'object' ? m.play : { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+        map: m.map && typeof m.map === 'object' ? m.map : { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+        gm: m.gm && typeof m.gm === 'object' ? m.gm : null,
+        images: ownImgs,
+        stats: buildMapEntryStats(m, ownImgs)
+      };
+    });
+    return { ok: true, isBundle: true, folders: rawFolders, items };
+  }
+  if (raw.v === 1 && (raw.settings || raw.play || raw.map || raw.gm)) {
+    const rawImgs = raw.images && typeof raw.images === 'object' && !Array.isArray(raw.images) ? raw.images : {};
+    const neededIds = collectMapOwnImgIds(raw, raw.gm, raw);
+    const ownImgs = {};
+    neededIds.forEach((id) => {
+      if (typeof rawImgs[id] === 'string' && rawImgs[id]) ownImgs[id] = rawImgs[id];
+    });
+    const entry = {
+      name: String(raw.name || defaultTitle).trim() || defaultTitle,
+      sourceFile: cleanFileName,
+      folderId: '',
+      folderPath: String(raw.folderPath || raw.folderName || '').trim(),
+      thumbId: String(raw.thumbId || ''),
+      settings: raw.settings && typeof raw.settings === 'object' ? raw.settings : {},
+      fow: raw.fow && typeof raw.fow === 'object' ? raw.fow : null,
+      play: raw.play && typeof raw.play === 'object' ? raw.play : { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+      map: raw.map && typeof raw.map === 'object' ? raw.map : { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+      gm: raw.gm && typeof raw.gm === 'object' ? raw.gm : null,
+      images: ownImgs,
+      stats: buildMapEntryStats(raw, ownImgs)
+    };
+    return { ok: true, isBundle: false, folders: [], items: [entry] };
+  }
+  if (raw.attributes || raw.profile) {
+    return { ok: false, error: 'Das ist ein Charakterbogen-Export, keine Kampagnenkarte.' };
+  }
+  return { ok: false, error: 'Keine gültige Kampagnenkarten-Datei (.karte.json oder .karten-paket.json).' };
+}
+
+export function planImportFolders(existingFolders = [], importedFolders = [], makeId = () => `mfld_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`) {
+  const nextFolders = (Array.isArray(existingFolders) ? existingFolders : [])
+    .filter((f) => f && f.id)
+    .map((f) => ({ id: String(f.id), name: String(f.name || 'Ordner'), parentId: String(f.parentId || ''), open: f.open !== false }));
+  const srcList = (Array.isArray(importedFolders) ? importedFolders : []).filter((f) => f && f.id);
+  const srcById = new Map(srcList.map((f) => [String(f.id), f]));
+  const folderIdMap = new Map();
+  let createdCount = 0;
+
+  const findExisting = (parentId, name) => {
+    const targetName = String(name || '').trim().toLowerCase();
+    return nextFolders.find((f) => String(f.parentId || '') === String(parentId || '') && String(f.name || '').trim().toLowerCase() === targetName) || null;
+  };
+
+  const resolveFolder = (oldId, depth = 0) => {
+    const key = String(oldId || '').trim();
+    if (!key || !srcById.has(key) || depth > 12) return '';
+    if (folderIdMap.has(key)) return folderIdMap.get(key);
+    const src = srcById.get(key);
+    const resolvedParent = src.parentId && src.parentId !== key ? resolveFolder(src.parentId, depth + 1) : '';
+    const clean = String(src.name || 'Ordner').trim().slice(0, 40) || 'Ordner';
+    const hit = findExisting(resolvedParent, clean);
+    if (hit) {
+      folderIdMap.set(key, hit.id);
+      return hit.id;
+    }
+    const usedIds = new Set(nextFolders.map((f) => f.id));
+    let nid = makeId();
+    while (usedIds.has(nid)) nid = makeId();
+    nextFolders.push({ id: nid, name: clean, parentId: resolvedParent, open: src.open !== false });
+    folderIdMap.set(key, nid);
+    createdCount += 1;
+    return nid;
+  };
+
+  srcList.forEach((f) => resolveFolder(f.id, 0));
+  return { nextFolders, folderIdMap, createdCount };
+}
+
+export function mapImportModalMarkup(c) {
+  const items = Array.isArray(c.items) ? c.items : [];
+  const busy = Boolean(c.busy);
+  const status = String(c.status || '');
+  const err = String(c.error || '');
+  const hasExportFolders = Boolean(c.hasExportFolders);
+  const targetFolder = String(c.targetFolder ?? (hasExportFolders ? '__keep__' : ''));
+  const folderOpts = Array.isArray(c.folderOptions) ? c.folderOptions : [];
+
+  const errBox = err
+    ? `<div class="map-imp-err" role="alert">${icon('alertTriangle', 'w-3.5 h-3.5')}<span>${c.esc(err)}</span></div>`
+    : '';
+
+  const folderSelect = items.length
+    ? `<label class="map-imp-fld-sel">
+        <span>Zielordner</span>
+        <select class="inp" data-map="map-import-folder" ${busy ? 'disabled' : ''}>
+          ${hasExportFolders ? `<option value="__keep__" ${targetFolder === '__keep__' ? 'selected' : ''}>Ordnerstruktur aus Export beibehalten</option>` : ''}
+          <option value="" ${targetFolder === '' ? 'selected' : ''}>Hauptebene</option>
+          ${folderOpts.map((f) => `<option value="${c.esc(f.id)}" ${targetFolder === f.id ? 'selected' : ''}>${c.esc(f.label)}</option>`).join('')}
+        </select>
+      </label>`
+    : '';
+
+  const rowsHtml = items.map((it) => {
+    const thumbSrc = (it.thumbId && it.images?.[it.thumbId]) || (it.settings?.bgImageId && it.images?.[it.settings.bgImageId]) || '';
+    const thumbHtml = thumbSrc
+      ? `<img class="map-imp-thumb" src="${c.esc(thumbSrc)}" alt="">`
+      : `<span class="map-imp-thumb ph" aria-hidden="true">${icon('map', 'w-4 h-4')}</span>`;
+    const st = it.stats || {};
+    const chips = [
+      `${st.cols || 40}×${st.rows || 28}`,
+      st.tokens ? `${st.tokens} Token${st.tokens === 1 ? '' : 's'}` : '',
+      st.objects ? `${st.objects} Obj.` : '',
+      st.walls ? `${st.walls} Wände` : '',
+      st.hasFow ? 'Fog of War' : '',
+      st.imgCount ? `${st.imgCount} Bild${st.imgCount === 1 ? '' : 'er'}` : ''
+    ].filter(Boolean).map((lbl) => `<span class="map-imp-chip">${c.esc(lbl)}</span>`).join('');
+    const fldChip = it.folderPath ? `<span class="map-imp-chip fld">${icon('folder', 'w-3 h-3')}${c.esc(it.folderPath)}</span>` : '';
+    return `<div class="map-imp-row">
+      ${thumbHtml}
+      <div class="map-imp-meta">
+        <input type="text" class="inp map-imp-name" data-map-imp-name="${c.esc(it.localId)}" value="${c.esc(it.name || '')}" maxlength="48" placeholder="Kartenname" aria-label="Kartenname" ${busy ? 'disabled' : ''}>
+        <div class="map-imp-chips">${fldChip}${chips}</div>
+      </div>
+      <button type="button" class="btn map-imp-rm" data-map="map-import-remove" data-id="${c.esc(it.localId)}" ${busy ? 'disabled' : ''} aria-label="Aus Importliste entfernen" title="Entfernen">${icon('close', 'w-3.5 h-3.5')}</button>
+    </div>`;
+  }).join('');
+
+  const body = !items.length
+    ? `<div class="map-imp-drop" data-map-import-dropzone="1">
+        <div class="map-imp-drop-ico">${icon('upload', 'w-5 h-5')}</div>
+        <strong>Karten-Datei(en) (.json) auswählen oder hierher ziehen</strong>
+        <p class="map-note">Unterstützt einzelne Karten (<code>.karte.json</code>), mehrere Dateien gleichzeitig und komplette Karten-Pakete (<code>.karten-paket.json</code>) inkl. Ordner, Vorschaubilder, Hintergründe, Tokens, Zeichnungen, Wände &amp; Fog of War.</p>
+        <button type="button" class="btn btn-pri" data-map="map-import-pick" ${busy ? 'disabled' : ''}>${icon('upload', 'w-3.5 h-3.5')} .json-Datei(en) wählen</button>
+      </div>`
+    : `<div class="map-imp-drop compact" data-map-import-dropzone="1">
+        <div class="map-imp-list-head">
+          <span class="map-imp-cnt">${items.length} ${items.length === 1 ? 'Karte' : 'Karten'} bereit</span>
+          <div class="map-imp-list-acts">
+            <button type="button" class="btn" data-map="map-import-add" ${busy ? 'disabled' : ''}>${icon('plus', 'w-3.5 h-3.5')} Weitere hinzufügen</button>
+            <button type="button" class="btn" data-map="map-import-clear" ${busy ? 'disabled' : ''}>Alle entfernen</button>
+          </div>
+        </div>
+        <div class="map-imp-list">${rowsHtml}</div>
+      </div>
+      ${folderSelect}`;
+
+  const stayLabel = items.length > 1 ? `Alle ${items.length} importieren` : 'Importieren';
+  const openLabel = items.length > 1 ? 'Importieren & 1. öffnen' : 'Importieren & öffnen';
+
+  return `<div class="map-gear-head">
+    <h2>Karten importieren (.json)</h2>
+    <button type="button" class="btn map-marker-x" data-map="map-import-close" ${busy ? 'disabled' : ''} aria-label="Schließen">${icon('close', 'w-4 h-4')}</button>
+  </div>
+  <div class="map-imp-body">
+    ${body}
+    ${errBox}
+    ${status ? `<div class="map-imp-status">${c.esc(status)}</div>` : ''}
+  </div>
+  <div class="map-imp-foot">
+    <button type="button" class="btn" data-map="map-import-close" ${busy ? 'disabled' : ''}>Abbrechen</button>
+    <div class="map-imp-foot-acts">
+      <button type="button" class="btn ${items.length > 1 ? 'btn-pri' : ''}" data-map="map-import-run" data-open="0" ${busy || !items.length ? 'disabled' : ''}>${icon('upload', 'w-3.5 h-3.5')} ${busy ? 'Importiere…' : stayLabel}</button>
+      <button type="button" class="btn ${items.length <= 1 ? 'btn-pri' : ''}" data-map="map-import-run" data-open="1" ${busy || !items.length ? 'disabled' : ''}>${icon('upload', 'w-3.5 h-3.5')} ${busy ? 'Importiere…' : openLabel}</button>
+    </div>
+  </div>`;
 }
