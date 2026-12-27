@@ -2,7 +2,7 @@ import {
   FEEDBACK_CACHE_KEY, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, DEFAULT_PALETTE_ID, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, STUDIO_DOCK_DEFAULT_W, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch, setPageFavicon
+  $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch, setPageFavicon
 } from './utils.js';
 import {
    registerHooks, hooks
@@ -10249,11 +10249,11 @@ function clearClientCloudSession({ clearStorage = true, expired = false } = {}){
   resetCloudRuntimeState();
   CLOUD.currentUser=''; CLOUD.isAdmin=false; CLOUD.isSuperAdmin=false; CLOUD.has2fa=false; CLOUD.backupCodesRemaining=0; CLOUD.totpEnabledAtMs=0; CLOUD.usersWith2fa=[]; CLOUD.mustChangePassword=false;
   CLOUD.coAdmins=[]; CLOUD.hasInviteCode=false; CLOUD.inviteCode='';
-  CLOUD.showAdminBar=false; CLOUD.userMgmtOpen=false; CLOUD.filterMine=false; CLOUD.newTemplateOpen=false; CLOUD.newTemplateAsEnemyCampId='';
+  CLOUD.userMgmtOpen=false; CLOUD.filterMine=false; CLOUD.newTemplateOpen=false; CLOUD.newTemplateAsEnemyCampId='';
   D.open=false; D.secretMode=false; LD.open=false; INI.open=false; CN.open=false; FBW.open=false; DOCK.open=false;
   UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.mapOpen=false; UI.modal=null;
   UI.campDrawerOpen=false; UI.layoutEditMode=false;
-  UI.lastSecretRollId=''; UI.adminReturnModal=''; UI.adminPinError=''; UI.forcePwError=''; UI.adminResetPwResult=null;
+  UI.lastSecretRollId=''; UI.adminReturnModal=''; UI.forcePwError=''; UI.adminResetPwResult=null;
   UI.adminBackupInfo=''; UI.adminBackupError='';
   UI.mfaPendingUser=''; UI.mfaUseBackup=false; UI.confirmReset2faUser='';
   resetTotpUi();
