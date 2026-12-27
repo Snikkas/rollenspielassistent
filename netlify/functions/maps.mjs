@@ -1,4 +1,4 @@
-import { preflightResponse, applyCors, json as sharedJson, openStore, int, loadRegistry } from "../lib/shared.mjs";
+import { preflightResponse, applyCors, json as sharedJson, openStore, int, loadRegistry, extractOrigin, isAllowedOrigin } from "../lib/shared.mjs";
 import { resolveSession } from "../lib/session.mjs";
 
 const MAP_METHODS = "POST, OPTIONS";
@@ -2900,6 +2900,10 @@ async function handleFowExplored(maps, body, auth) {
 async function handleMapsRequest(req) {
   if (req.method === "OPTIONS") return preflightResponse(MAP_METHODS, req);
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
+  const origin = extractOrigin(req);
+  if (origin && !isAllowedOrigin(origin)) {
+    return json({ error: "Origin nicht erlaubt." }, 403);
+  }
   try {
     const session = await resolveSession(req);
     if (!session?.authenticated) {

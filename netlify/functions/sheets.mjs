@@ -1,4 +1,4 @@
-import { preflightResponse, applyCors, json, openStore, int, loadRegistry } from "../lib/shared.mjs";
+import { preflightResponse, applyCors, json, openStore, int, loadRegistry, extractOrigin, isAllowedOrigin } from "../lib/shared.mjs";
 import { handleSheetRoom } from "../lib/sheet-room.mjs";
 import { resolveSession, getSuperAdminKey } from "../lib/session.mjs";
 
@@ -1465,6 +1465,13 @@ async function handleExportBackup(store, reqAuth) {
 async function handleSheetsRequest(req) {
   if (req.method === "OPTIONS") {
     return preflightResponse(SHEET_METHODS, req);
+  }
+
+  if (req.method === "POST" || req.method === "PATCH" || req.method === "DELETE") {
+    const origin = extractOrigin(req);
+    if (origin && !isAllowedOrigin(origin)) {
+      return jsonResp({ error: "Origin nicht erlaubt." }, 403);
+    }
   }
 
   try {
