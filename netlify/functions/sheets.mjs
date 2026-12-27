@@ -1634,6 +1634,41 @@ async function handleSheetsRequest(req) {
           const prevReg = (prevBlob && typeof prevBlob === "object" && prevBlob.registry) ? prevBlob.registry : {};
           if (!ctx.isAdmin) {
             const sanitized = sanitizeRegistryForNonAdmin(prevReg, body.registry || {}, ctx);
+            const prevClaims = prevReg?.claims && typeof prevReg.claims === "object" ? prevReg.claims : {};
+            const prevCharCamps = prevReg?.charCampaigns && typeof prevReg.charCampaigns === "object" ? prevReg.charCampaigns : {};
+            const prevCamps = Array.isArray(prevReg?.campaigns) ? prevReg.campaigns : [];
+            const campGmSet = new Set(
+              prevCamps
+                .filter((c) => c && c.id && c.id !== "default" && ctx.isGlobalGm && ctx.actorLow && Array.isArray(c.gmUsers) && c.gmUsers.some((u) => String(u || "").trim().toLowerCase() === ctx.actorLow))
+                .map((c) => c.id)
+            );
+            const newClaimIds = Object.keys(sanitized.claims || {}).filter((cid) => !String(prevClaims[cid] || "").trim() && String(sanitized.claims[cid] || "").trim());
+            if (newClaimIds.length) {
+              await Promise.all(
+                newClaimIds.map(async (cid) => {
+                  if (!cid || cid.startsWith("_")) {
+                    delete sanitized.claims[cid];
+                    if (!prevCharCamps[cid] && sanitized.charCampaigns) delete sanitized.charCampaigns[cid];
+                    return;
+                  }
+                  const existing = await store.get(cid, { type: "json" }).catch(() => null);
+                  if (!existing || typeof existing !== "object" || existing._trashed === true) {
+                    delete sanitized.claims[cid];
+                    if (!prevCharCamps[cid] && sanitized.charCampaigns) delete sanitized.charCampaigns[cid];
+                    return;
+                  }
+                  const isEnemyBlob = Boolean(existing.sheetType === "enemy" || existing._summary?.sheetType === "enemy" || prevReg?.enemyMeta?.[cid]);
+                  const existingOwnerLow = String(existing.owner || existing._summary?.owner || "").trim().toLowerCase();
+                  const existingCampId = String(prevCharCamps[cid] || existing.campaignId || existing._summary?.campaignId || "default").trim() || "default";
+                  const isCampGmForSheet = Boolean(existingCampId !== "default" && campGmSet.has(existingCampId));
+                  const canClaimOwnOrUnowned = Boolean(!isEnemyBlob && (!existingOwnerLow || existingOwnerLow === ctx.actorLow));
+                  if (!canClaimOwnOrUnowned && !isCampGmForSheet) {
+                    delete sanitized.claims[cid];
+                    if (!prevCharCamps[cid] && sanitized.charCampaigns) delete sanitized.charCampaigns[cid];
+                  }
+                })
+              );
+            }
             const nextReg = preserveLegacyHashesOnWrite(prevReg, sanitized, { protectSuperAdmin: true });
             await store.setJSON(REGISTRY_ID, { ...body, registry: nextReg });
             return jsonResp({ ok: true, id: charId });
