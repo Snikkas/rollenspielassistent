@@ -1981,6 +1981,152 @@ await (async () => {
   console.log("✓ Security #18: Kampagnen-Wipe-Schutz & 1-Klick-Kampagnen-/Karten-Datenrettung");
 })();
 
+// =========================================================================
+// Security #19: Automatische Registry-Snapshots, Ringpuffer & Restore inkl. Bogen-Abgleich
+// =========================================================================
+await (async () => {
+  resetStores();
+  const sReg = await authMod.default(makeReq("POST", AUTH_URL, {
+    action: "register",
+    username: "Snikkas",
+    password: "SuperAdminPass!19"
+  }));
+  assert.equal(sReg.status, 201);
+  const snikkasCookie = cookiePairFromRes(sReg, "__Host-st_session");
+  assert.equal((await authMod.default(makeReq("POST", AUTH_URL, {
+    action: "setInviteCode",
+    inviteCode: "SNAP-2026"
+  }, { Cookie: snikkasCookie }))).status, 200);
+  const hReg = await authMod.default(makeReq("POST", AUTH_URL, {
+    action: "register",
+    username: "Hannah",
+    password: "SpielerPass!19",
+    inviteCode: "SNAP-2026"
+  }));
+  assert.equal(hReg.status, 201);
+  const hannahCookie = cookiePairFromRes(hReg, "__Host-st_session");
+  const charStore = shared.openStore("scherbensturm-chars");
+
+  // Ausgangs-Registry mit 2 benannten Kampagnen (inkl. Farben/Bild), 4 Charakter-Zuordnungen & 1 NSC
+  const initialReg = {
+    adminHash: "legacy_admin_secret",
+    users: {
+      Snikkas: { userId: "u_s", passHash: "hash_s", role: "admin" },
+      Hannah: { userId: "u_h", passHash: "hash_h" }
+    },
+    claims: { ch_1: "Hannah", ch_2: "Hannah", ch_3: "Snikkas", ch_4: "Snikkas" },
+    campaigns: [
+      { id: "default", name: "Ohne Kampagne / Allgemein", allowedUsers: [], gmUsers: [], archived: false },
+      { id: "camp_nord", name: "Nordland-Chronik", color: "#38bdf8", img: "nord.png", allowedUsers: ["Hannah"], gmUsers: ["Snikkas"], archived: false },
+      { id: "camp_sued", name: "Südmeer", color: "#f59e0b", img: "", allowedUsers: ["Hannah"], gmUsers: ["Snikkas"], archived: false }
+    ],
+    charCampaigns: { ch_1: "camp_nord", ch_2: "camp_nord", ch_3: "camp_nord", ch_4: "camp_sued" },
+    enemyMeta: { npc_boss: { isEnemy: true, campaignIds: ["camp_nord"], category: "Boss", stance: "hostile" } },
+    enemyFolders: [{ id: "f1", campId: "camp_nord", name: "Gegner" }],
+    gmUsers: ["Snikkas"],
+    lobbyLogo: "custom-logo.png",
+    campaignSharedNotes: { camp_nord: [{ id: "p1", title: "Prolog" }] },
+    diceFeed: [{ id: "d1", total: 42 }]
+  };
+  await charStore.setJSON("_lobby_meta_registry_", {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    registry: initialReg
+  });
+  await charStore.setJSON("ch_1", { charId: "ch_1", owner: "Hannah", campaignId: "default", _summary: { campaignId: "default" }, profile: { name: "Held 1" } });
+  await charStore.setJSON("ch_2", { charId: "ch_2", owner: "Hannah", campaignId: "default", _summary: { campaignId: "default" }, profile: { name: "Held 2" } });
+  await charStore.setJSON("npc_boss", { charId: "npc_boss", owner: "Snikkas", campaignId: "default", sheetType: "enemy", enemyMeta: { isEnemy: true, campaignIds: [] }, profile: { name: "Eisdrache" } });
+
+  // 1. Direkter Zugriff auf _registry_snapshots_ und Nicht-Admin-Aktionen müssen 403 liefern
+  assert.equal((await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=_registry_snapshots_`, null, { Cookie: snikkasCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "_registry_snapshots_", snapshots: [] }, { Cookie: snikkasCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "listRegistrySnapshots" }, { Cookie: hannahCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "createRegistrySnapshot" }, { Cookie: hannahCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "restoreRegistrySnapshot", snapshotId: "snap_x" }, { Cookie: hannahCookie }))).status, 403);
+
+  // 2. Reines diceFeed-Update darf KEINEN unnötigen Snapshot erzeugen
+  const diceOnlyRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, {
+    charId: "_lobby_meta_registry_",
+    registry: { ...initialReg, diceFeed: [{ id: "d1", total: 42 }, { id: "d2", total: 99 }] }
+  }, { Cookie: snikkasCookie }));
+  assert.equal(diceOnlyRes.status, 200);
+  const listAfterDice = await (await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "listRegistrySnapshots" }, { Cookie: snikkasCookie }))).json();
+  assert.equal(listAfterDice.snapshots.length, 0, "Reines Würfel-Update darf keine Snapshots fluten");
+
+  // 3. Strukturelle Änderung (z. B. Kampagne umbenennen & Zuordnung ändern) legt automatisch Snapshot des Vorstands an
+  const mutatedReg = {
+    ...initialReg,
+    campaigns: [
+      initialReg.campaigns[0],
+      { ...initialReg.campaigns[1], name: "Versehentlich umbenannt", color: "#000000" }
+    ],
+    charCampaigns: { ch_1: "default", ch_2: "default", ch_3: "camp_nord", ch_4: "default" },
+    enemyMeta: {},
+    lobbyLogo: ""
+  };
+  const mutRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, {
+    charId: "_lobby_meta_registry_",
+    _allowCampaignDelete: true,
+    registry: mutatedReg
+  }, { Cookie: snikkasCookie }));
+  assert.equal(mutRes.status, 200);
+
+  const listAfterMut = await (await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "listRegistrySnapshots" }, { Cookie: snikkasCookie }))).json();
+  assert.equal(listAfterMut.ok, true);
+  assert.equal(listAfterMut.snapshots.length, 1);
+  const goodSnap = listAfterMut.snapshots[0];
+  assert.equal(goodSnap.reason, "auto");
+  assert.equal(goodSnap.actor, "Snikkas");
+  assert.equal(goodSnap.summary.campaignCount, 2);
+  assert.deepEqual(goodSnap.summary.campaignNames, ["Nordland-Chronik", "Südmeer"]);
+  assert.equal(goodSnap.summary.charLinkCount, 4);
+  assert.equal(goodSnap.summary.enemyCount, 1);
+
+  // 4. Snapshot-Wiederherstellung stellt alle Kampagnennamen/-farben/-bilder, Zuordnungen & Bögen 1:1 wieder her
+  //    und legt vorher automatisch einen pre-restore-Sicherheits-Snapshot an
+  const restoreRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, {
+    action: "restoreRegistrySnapshot",
+    snapshotId: goodSnap.id,
+    syncSheets: true
+  }, { Cookie: snikkasCookie }));
+  assert.equal(restoreRes.status, 200);
+  const restoreData = await restoreRes.json();
+  assert.equal(restoreData.ok, true);
+  assert.equal(restoreData.syncedSheets, 3, "ch_1, ch_2 und npc_boss müssen auf ihre Kampagne zurücksynchronisiert werden");
+  assert.equal(restoreData.registry.adminHash, undefined, "Restore-Antwort darf keine Secrets leaken");
+  assert.equal(restoreData.snapshots[0].reason, "pre-restore", "Vorheriger Stand muss als pre-restore gesichert werden");
+
+  const restoredReg = (await charStore.get("_lobby_meta_registry_", { type: "json" })).registry;
+  assert.equal(restoredReg.adminHash, "legacy_admin_secret", "Legacy adminHash bleibt beim Snapshot-Restore erhalten");
+  assert.equal(restoredReg.users.Snikkas.passHash, "hash_s", "User-Passwort-Hashes bleiben beim Snapshot-Restore erhalten");
+  assert.equal(restoredReg.campaigns.find((c) => c.id === "camp_nord").name, "Nordland-Chronik");
+  assert.equal(restoredReg.campaigns.find((c) => c.id === "camp_nord").color, "#38bdf8");
+  assert.equal(restoredReg.campaigns.find((c) => c.id === "camp_nord").img, "nord.png");
+  assert.equal(restoredReg.campaigns.find((c) => c.id === "camp_sued").name, "Südmeer");
+  assert.equal(restoredReg.charCampaigns.ch_1, "camp_nord");
+  assert.equal(restoredReg.charCampaigns.ch_2, "camp_nord");
+  assert.equal(restoredReg.charCampaigns.ch_4, "camp_sued");
+  assert.deepEqual(restoredReg.enemyMeta.npc_boss.campaignIds, ["camp_nord"]);
+  assert.equal(restoredReg.lobbyLogo, "custom-logo.png");
+
+  // Auch die einzelnen Charakter-/NSC-Bögen wurden auf ihre ursprüngliche Kampagne zurücksynchronisiert
+  assert.equal((await charStore.get("ch_1", { type: "json" })).campaignId, "camp_nord");
+  assert.equal((await charStore.get("ch_2", { type: "json" })).campaignId, "camp_nord");
+  assert.deepEqual((await charStore.get("npc_boss", { type: "json" })).enemyMeta.campaignIds, ["camp_nord"]);
+
+  // 5. Manueller Snapshot & Ringpuffer-Limit (max. 10 Snapshots)
+  for (let i = 0; i < 12; i++) {
+    const manRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "createRegistrySnapshot" }, { Cookie: snikkasCookie }));
+    assert.equal(manRes.status, 200);
+  }
+  const finalList = await (await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "listRegistrySnapshots" }, { Cookie: snikkasCookie }))).json();
+  assert.equal(finalList.snapshots.length, 10, "Ringpuffer darf maximal 10 Snapshots speichern");
+  assert.equal(finalList.snapshots[0].reason, "manual");
+
+  passed++;
+  console.log("✓ Security #19: Automatische Registry-Snapshots, Ringpuffer, Zugriffsrechte & 1:1-Restore inkl. Bogen-Abgleich");
+})();
+
 console.log(`\nAlle ${passed} Security-Tests erfolgreich bestanden!`);
 
 
