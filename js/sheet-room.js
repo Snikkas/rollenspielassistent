@@ -225,12 +225,21 @@ function projSig(proj) {
   try { return JSON.stringify(proj ?? null); } catch (e) { return ''; }
 }
 
+function isValidSheetProj(proj, sheet = S) {
+  if (!proj || typeof proj !== 'object' || Array.isArray(proj)) return false;
+  if (sheet?.profile && typeof sheet.profile === 'object' && (!proj.profile || typeof proj.profile !== 'object')) return false;
+  if (sheet?.attributes && typeof sheet.attributes === 'object' && (!proj.attributes || typeof proj.attributes !== 'object')) return false;
+  if (sheet?.secondary && typeof sheet.secondary === 'object' && (!proj.secondary || typeof proj.secondary !== 'object')) return false;
+  return Object.keys(proj).length > 0;
+}
+
 function applyDocToSheet() {
   const ymap = tree();
   if (!ymap) return;
+  const proj = readTree(ymap);
+  if (!isValidSheetProj(proj, S)) return;
   applying = true;
   try {
-    const proj = readTree(ymap);
     const sig = projSig(proj);
     applyProjection(S, proj);
     echo = proj;
@@ -245,7 +254,7 @@ function applyDocToSheet() {
 
 function absorb(data) {
   if (!doc || !data) return;
-  if (data.unchanged) {
+  if (data.unchanged || data.pending) {
     roomWarn = '';
     return;
   }
@@ -272,6 +281,10 @@ function absorb(data) {
     if (!op?.updateB64 || (op.id && seen.has(op.id))) continue;
     try { Y.applyUpdate(doc, b64ToBytes(op.updateB64), 'remote'); changed = true; } catch (e) { continue; }
     if (op.id) seen.add(op.id);
+  }
+  if (!isValidSheetProj(readTree(tree()), S)) {
+    roomWarn = '';
+    return;
   }
   if (!isDelta) appliedGen = data.snap.gen || appliedGen;
   if (!changed && ready) return;
@@ -650,10 +663,15 @@ export function sheetRoomIsActive() {
   return Boolean(ready && doc && charId && S?.charId === charId);
 }
 
-export function syncSheetRoom(cid, writable) {
+export function syncSheetRoom(cid, writable, opts = {}) {
   const id = String(cid || '').trim();
   if (!id || id.startsWith('_')) { stopSheetRoom(); return; }
   if (charId === id && doc && canWrite === Boolean(writable)) {
+    if (opts?.forcePull && !ready) {
+      joined = projectSheet(S);
+      pull({ urgent: true }).then(() => { if (charId === id) sendLocus(false); });
+      return;
+    }
     schedulePaint();
     return;
   }
