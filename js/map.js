@@ -212,10 +212,19 @@ const hexOk = (v) => /^#[0-9a-fA-F]{6}$/.test(String(v || ''));
 const canControl = () => M.role === 'admin' || M.role === 'gm';
 const endpoint = () => getCloudEndpoint().replace(/\/sheets$/, '/maps');
 
+let reloadAbortCtrl = null;
 async function post(body, opts = {}) {
   if (M.offline) return offlinePost(body);
   const timeoutMs = opts.timeoutMs ?? (body?.action === 'upload' ? 25000 : 15000);
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const extSignal = opts.signal || null;
+  const onExtAbort = () => { try { ctrl?.abort(); } catch (e) {} };
+  if (extSignal && ctrl) {
+    if (extSignal.aborted) {
+      return { ok: false, error: 'Abgebrochen.', aborted: true };
+    }
+    extSignal.addEventListener('abort', onExtAbort, { once: true });
+  }
   const timer = (ctrl && timeoutMs > 0) ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs) : null;
   try {
     const res = await fetch(endpoint(), {
@@ -237,11 +246,13 @@ async function post(body, opts = {}) {
     return data;
   } catch (e) {
     if (e?.name === 'AbortError') {
+      if (extSignal?.aborted) return { ok: false, error: 'Abgebrochen.', aborted: true };
       return { ok: false, error: 'Zeitüberschreitung beim Karten-Server. Bitte erneut versuchen.', timeout: true };
     }
     return { ok: false, error: 'Karten-Server nicht erreichbar.' };
   } finally {
     if (timer !== null) clearTimeout(timer);
+    if (extSignal) { try { extSignal.removeEventListener('abort', onExtAbort); } catch (e) {} }
   }
 }
 let offlineDbPromise = null;
@@ -1206,23 +1217,27 @@ async function fetchImageBatch(ids) {
   }
 }
 async function ensureImages() {
+  const mapAtStart = M.mapId;
   const tier1 = filterNeededImgIds(collectPriorityImgIds());
   if (tier1.length) {
     let tier1Loaded = 0;
     for (let i = 0; i < tier1.length; i += IMG_BATCH_CHUNK) {
+      if (M.mapId !== mapAtStart) return;
       tier1Loaded += await fetchImageBatch(tier1.slice(i, i + IMG_BATCH_CHUNK));
     }
-    if (tier1Loaded > 0 && M.scene) {
+    if (tier1Loaded > 0 && M.scene && M.mapId === mapAtStart) {
       fillWorld();
       fillSide();
       fillPresence();
     }
   }
+  if (M.mapId !== mapAtStart) return;
   const tier2 = filterNeededImgIds(collectSecondaryImgIds());
   if (tier2.length) {
     for (let i = 0; i < tier2.length; i += IMG_BATCH_CHUNK) {
+      if (M.mapId !== mapAtStart) return;
       const added = await fetchImageBatch(tier2.slice(i, i + IMG_BATCH_CHUNK));
-      if (added > 0 && M.scene) {
+      if (added > 0 && M.scene && M.mapId === mapAtStart) {
         fillSide();
         fillDeck();
         fillGalDlg();
@@ -4515,7 +4530,13 @@ function addLocal(layer, key, obj) {
 async function reload({ quiet = false, fitCam = false, force = false } = {}) {
   if (!M.campId) return;
   if (!force && (loading || holdLoads || gesture || pendingCommits > 0 || styleDraft)) { loadAgain = true; return; }
+  if (force && reloadAbortCtrl) {
+    try { reloadAbortCtrl.abort(); } catch (e) {}
+    reloadAbortCtrl = null;
+  }
   const mySeq = ++loadSeq;
+  const myAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  reloadAbortCtrl = myAbort;
   loading = true;
   const prev = shellKey();
   const prevLoadedMapId = loadedMapId;
@@ -4530,8 +4551,8 @@ async function reload({ quiet = false, fitCam = false, force = false } = {}) {
     loadPayload.knownGmRev = canControl() ? (M.gm?.rev || 0) : 0;
   }
   try {
-    const data = await post(loadPayload);
-    if (mySeq !== loadSeq) return;
+    const data = await post(loadPayload, myAbort ? { signal: myAbort.signal } : {});
+    if (mySeq !== loadSeq || data?.aborted) return;
     if (!force && (holdLoads || gesture || pendingCommits > 0 || styleDraft)) { loadAgain = true; return; }
     if (!data?.ok) {
       if (!quiet) mount.innerHTML = mapErrorHtml(data?.error || 'Karte konnte nicht geladen werden.');
@@ -4590,6 +4611,7 @@ async function reload({ quiet = false, fitCam = false, force = false } = {}) {
     }
     ensureImages();
   } finally {
+    if (reloadAbortCtrl === myAbort) reloadAbortCtrl = null;
     if (mySeq === loadSeq) {
       loading = false;
       if (loadAgain && !holdLoads && !gesture) { loadAgain = false; reload({ quiet: true }); }
@@ -6398,10 +6420,13 @@ async function pollMapEphemeral() {
       applyIncomingRuler(r.key, r);
     }
   });
+  const rtcStats = getRtcStats();
+  const nowPoll = Date.now();
   let removed = false;
   for (const [k, r] of M.rulers.entries()) {
     if (k === LIVE_TAB_ID) continue;
-    if (!liveKeys.has(k) && Date.now() - (r.updatedAt || 0) > 2500) {
+    const staleMs = r?.sticky ? 120000 : (rtcStats.allCovered ? 15000 : 3500);
+    if (!liveKeys.has(k) && nowPoll - (r.updatedAt || 0) > staleMs) {
       M.rulers.delete(k);
       remoteRulerTargets.delete(k);
       removed = true;
@@ -6418,8 +6443,9 @@ async function pollMapEphemeral() {
     }
   });
   let strokeRemoved = false;
+  const strokeStaleMs = rtcStats.allCovered ? 10000 : 3500;
   for (const [k, st] of remoteStrokes.entries()) {
-    if (!liveStrokeKeys.has(k) && Date.now() - (st.updatedAt || 0) > 2500) {
+    if (!liveStrokeKeys.has(k) && nowPoll - (st.updatedAt || 0) > strokeStaleMs) {
       remoteStrokes.delete(k);
       strokeRemoved = true;
     }
@@ -7040,9 +7066,11 @@ function triggerPing(world, shift = false) {
   showPing(world.x, world.y, col, user);
   if (!M.offline && M.campId && M.mapId) {
     const op = { kind: 'ping', id, ownerKey: LIVE_TAB_ID, x: Math.round(world.x * 10) / 10, y: Math.round(world.y * 10) / 10, color: col, user, cam };
-    liveRtcPacket(op, { reliable: true });
+    const rtcLanded = rtcFullyLanded(liveRtcPacket(op, { reliable: true }));
     broadcast(op, { ephemeral: true, skipRtc: true });
-    post({ action: 'ephemeral', op: 'ping', mapId: M.mapId, ...op }).catch(() => {});
+    if (!rtcLanded) {
+      post({ action: 'ephemeral', op: 'ping', mapId: M.mapId, ...op }).catch(() => {});
+    }
   }
 }
 function centerOn(x, y) {
