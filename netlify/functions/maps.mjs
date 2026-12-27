@@ -2471,7 +2471,7 @@ async function handleWatch(maps, body, auth) {
   const campId = String(body.campId || "").trim();
   const denied = deny(auth, campId);
   if (denied) return denied;
-  const rawName = String(body.actorUser || (auth.isAdmin ? "Admin" : "")).trim();
+  const rawName = String(auth.actorName || auth.actor || (auth.isAdmin ? "Admin" : "")).trim();
   const actorName = cleanName(rawName, "");
   const actorKey = low(actorName);
   if (!actorKey) return json({ error: "Nicht angemeldet." }, 403);
