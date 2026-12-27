@@ -103,13 +103,8 @@ function mergeInto(target, proj, path) {
 }
 
 export function applyProjection(sheet, proj) {
-  if (!sheet || typeof sheet !== 'object' || !proj || typeof proj !== 'object' || Array.isArray(proj)) return sheet;
-  if (sheet.profile && typeof sheet.profile === 'object' && (!proj.profile || typeof proj.profile !== 'object')) return sheet;
-  if (sheet.attributes && typeof sheet.attributes === 'object' && (!proj.attributes || typeof proj.attributes !== 'object')) return sheet;
-  if (sheet.secondary && typeof sheet.secondary === 'object' && (!proj.secondary || typeof proj.secondary !== 'object')) return sheet;
-  const prevCharId = sheet.charId;
+  if (!sheet || typeof sheet !== 'object' || !proj || typeof proj !== 'object') return sheet;
   mergeInto(sheet, proj, '');
-  if (prevCharId && !sheet.charId) sheet.charId = prevCharId;
   return sheet;
 }
 
