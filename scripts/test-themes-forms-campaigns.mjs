@@ -1722,6 +1722,377 @@ await (async () => {
   console.log('✓ Test #24: Charakterbogen beim Erstellen aus .json importieren (Validierung, Duplikat-Konfliktschutz & UI)');
 })();
 
+// ============================================================
+// TEST #25: Charakterbogen „Erstellen“ ohne Öffnen & Multi-JSON-Bulk-Import
+// ============================================================
+await (async () => {
+  const {
+    defaultState,
+    CLOUD,
+    UI,
+    resetNewCharDraft,
+    getNewCharImportItems,
+    syncNewCharImportLegacyFields
+  } = stateMod;
+  const { createNewUserCharacter, importMultipleUserCharacters } = await import('../js/cloud.js');
+  const { renderNewCharImportBodyHtml, renderHomeHtml } = await import('../js/account.js');
+  const { tplLobbyScreen } = await import('../js/lobby.js');
+
+  const postedSheets = new Map();
+  globalThis.fetch = async (url, opts) => {
+    try {
+      const body = opts?.body ? JSON.parse(opts.body) : null;
+      if (body?.charId && !String(body.charId).startsWith('_')) postedSheets.set(body.charId, body);
+    } catch {}
+    return { ok: true, json: async () => ({ ok: true }) };
+  };
+
+  CLOUD.currentUser = 'Snikkas';
+  CLOUD.isAdmin = false;
+  CLOUD.viewingRemote = false;
+  CLOUD.list = [];
+  CLOUD.registry = {
+    claims: {},
+    users: { Snikkas: { userId: 'usr_25', themePrefs: createDefaultThemePrefs() } },
+    charCampaigns: {},
+    charLobby: {},
+    charStats: {},
+    publicNotes: {},
+    campaigns: [
+      { id: 'default', name: 'Ohne Kampagne / Allgemein', allowedUsers: [], gmUsers: [], archived: false },
+      { id: 'camp_bulk', name: 'Bulk-Test', allowedUsers: ['Snikkas'], gmUsers: [], archived: false }
+    ]
+  };
+  UI.inLobby = true;
+  UI.inHome = false;
+  UI.sheetLoaded = false;
+  const beforeCharId = stateMod.S.charId;
+
+  // 1. Blanko-Bogen erstellen OHNE zu öffnen (openAfter: false)
+  const stayOk = await createNewUserCharacter({
+    name: 'Bulk-Held 1',
+    ancestry: 'Elf',
+    concept: 'Kundschafter',
+    campaignId: 'camp_bulk',
+    private: false,
+    openAfter: false
+  });
+  assert.equal(stayOk, true, 'Erstellen ohne Öffnen erfolgreich');
+  assert.equal(UI.inLobby, true, 'Bleibt nach Erstellen ohne Öffnen in der Lobby');
+  assert.equal(stateMod.S.charId, beforeCharId, 'Globaler Bogen S bleibt bei openAfter:false unberührt');
+  assert.equal(CLOUD.list.some((c) => c.name === 'Bulk-Held 1' && c.campaignId === 'camp_bulk'), true, 'Neuer Bogen erscheint direkt in CLOUD.list');
+  assert.equal(postedSheets.size, 1, 'Genau 1 Bogen gespeichert');
+
+  // 2. Multi-JSON-Bulk-Import (3 Dateien gleichzeitig, ohne Öffnen)
+  const makeExp = (nm, lvl) => {
+    const s = defaultState();
+    s.charId = 'shared_old_id';
+    s.profile = { name: nm, ancestry: 'Mensch', concept: 'Krieger', avatar: '' };
+    s.progression = { level: lvl, ep: 0, bonusSp: 0, bonusMsp: 0, bonusNote: '' };
+    return s;
+  };
+  const items = [
+    { id: 'i1', fileName: 'a.json', data: makeExp('Alpha', 2), preview: { name: 'Alpha', level: 2, skillsCount: 0, powersCount: 0, itemsCount: 0, formsCount: 0, wasEnemy: false }, name: 'Alpha' },
+    { id: 'i2', fileName: 'b.json', data: makeExp('Beta', 3), preview: { name: 'Beta', level: 3, skillsCount: 0, powersCount: 0, itemsCount: 0, formsCount: 0, wasEnemy: false }, name: 'Beta' },
+    { id: 'i3', fileName: 'c.json', data: makeExp('Gamma', 5), preview: { name: 'Gamma', level: 5, skillsCount: 0, powersCount: 0, itemsCount: 0, formsCount: 0, wasEnemy: false }, name: 'Gamma' }
+  ];
+  const bulkRes = await importMultipleUserCharacters(items, { campaignId: 'camp_bulk', private: false, openAfter: false });
+  assert.equal(bulkRes.ok, true, 'Multi-JSON-Bulk-Import erfolgreich');
+  assert.equal(bulkRes.importedIds.length, 3, 'Alle 3 JSON-Dateien importiert');
+  assert.equal(new Set(bulkRes.importedIds).size, 3, 'Alle 3 importierten Bögen erhalten unterschiedliche IDs');
+  assert.equal(bulkRes.importedIds.includes('shared_old_id'), false, 'Keine Kollision mit alter Export-ID');
+  assert.equal(UI.inLobby, true, 'Bleibt nach Multi-Import mit openAfter:false in der Lobby');
+  assert.equal(stateMod.S.charId, beforeCharId, 'Globaler Bogen S bleibt beim Bulk-Import unberührt');
+
+  // 3. UI-Checks: Beide Optionen („Erstellen“ & „Erstellen & öffnen“) + Multi-Liste + multiple auf index.html
+  CLOUD.newCharOpen = true;
+  CLOUD.newCharMode = 'blank';
+  const lobbyBlankHtml = tplLobbyScreen();
+  assert.ok(lobbyBlankHtml.includes('data-action="create-user-char-confirm" data-open="0"'), 'Lobby bietet „Erstellen“ ohne Öffnen');
+  assert.ok(lobbyBlankHtml.includes('data-action="create-user-char-confirm" data-open="1"'), 'Lobby bietet „Erstellen & öffnen“');
+  const homeBlankHtml = renderHomeHtml();
+  assert.ok(homeBlankHtml.includes('data-action="create-home-char" data-open="0"'), 'Startseite bietet „Erstellen“ ohne Öffnen');
+  assert.ok(homeBlankHtml.includes('data-action="create-home-char" data-open="1"'), 'Startseite bietet „Erstellen & öffnen“');
+
+  CLOUD.newCharMode = 'import';
+  CLOUD.newCharImportItems = items;
+  syncNewCharImportLegacyFields();
+  assert.equal(getNewCharImportItems().length, 3);
+  const multiHtml = renderNewCharImportBodyHtml({ nameInputId: 'inpNewCharName', confirmAction: 'create-user-char-confirm', hintText: 'Bulk' });
+  assert.ok(multiHtml.includes('3 Dateien bereit') && multiHtml.includes('Alle 3 erstellen') && multiHtml.includes('Erstellen &amp; 1. öffnen'), 'Multi-JSON-Vorschau zeigt Anzahl & beide Aktionsbuttons');
+
+  const idxHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(/id="fileNewCharImport"[^>]*\bmultiple\b/.test(idxHtml), 'index.html erlaubt Mehrfachauswahl auf #fileNewCharImport');
+
+  resetNewCharDraft();
+  CLOUD.newCharOpen = false;
+  passed++;
+  console.log('✓ Test #25: Charakterbogen „Erstellen“ ohne Öffnen & Multi-JSON-Bulk-Import');
+})();
+
+// ============================================================
+// TEST #26: Kampagnenkarten Multiselect, Bulk-Export & Bulk-Import (mit allem drum und dran)
+// ============================================================
+await (async () => {
+  const {
+    collectMapOwnImgIds,
+    buildMapBundlePayload,
+    parseMapImportPayload,
+    planImportFolders,
+    deckMarkup,
+    mapImportModalMarkup
+  } = await import('../js/map-face.js');
+  const mapsMod = await import('../netlify/functions/maps.mjs');
+
+  const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const tinyGif = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+  // 1. Bundle-Erstellung mit deduplizierten Bildern, verschachtelten Ordnern, FoW+Wänden & GM-Ebene
+  const allFolders = [
+    { id: 'fld_root', name: 'Akt 1', parentId: '', open: true },
+    { id: 'fld_sub', name: 'Dungeons', parentId: 'fld_root', open: true },
+    { id: 'fld_unused', name: 'Unbenutzt', parentId: '', open: true }
+  ];
+  const srcMaps = [
+    {
+      id: 'map_a',
+      name: 'Taverne',
+      folderId: 'fld_root',
+      thumbId: 'im_thumb1',
+      settings: { gridOn: true, cols: 30, rows: 20, bgImageId: 'im_bg1', fowMode: 'dynamic', fowDimOpacity: 0.65 },
+      fow: { baseCovered: true, resetSeq: 2, ops: [{ id: 'f1', op: 'reveal', kind: 'rect', x: 10, y: 10, w: 200, h: 200, at: 1 }], walls: [{ id: 'w1', points: [[0, 0], [320, 0]], closed: false, color: '#f97316' }] },
+      play: { tokens: [{ id: 't1', x: 64, y: 64, label: 'Wirt', imgId: 'im_shared_tok', auraOn: true, auraRadius: 3, auraColor: '#38bdf8' }], strokes: [], images: [], shapes: [], texts: [] },
+      map: { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+      gm: { tokens: [{ id: 'tgm1', x: 128, y: 128, label: 'Geheimtür', imgId: 'im_shared_tok' }], strokes: [], images: [], shapes: [], texts: [] }
+    },
+    {
+      id: 'map_b',
+      name: 'Krypta',
+      folderId: 'fld_sub',
+      thumbId: 'im_shared_tok',
+      settings: { gridOn: true, cols: 40, rows: 32, bgImageId: '', fowMode: 'static', fowDimOpacity: 0.7 },
+      fow: { baseCovered: true, resetSeq: 0, ops: [], walls: [] },
+      play: { tokens: [{ id: 't2', x: 100, y: 100, label: 'Skelett', imgId: 'im_shared_tok' }], strokes: [], images: [], shapes: [], texts: [] },
+      map: { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+      gm: { tokens: [], strokes: [], images: [], shapes: [], texts: [] }
+    }
+  ];
+  const imagesById = new Map([
+    ['im_thumb1', tinyPng],
+    ['im_bg1', tinyGif],
+    ['im_shared_tok', tinyPng],
+    ['im_unrelated_gallery', tinyGif]
+  ]);
+  assert.deepEqual(collectMapOwnImgIds(srcMaps[0], srcMaps[0].gm, srcMaps[0]).sort(), ['im_bg1', 'im_shared_tok', 'im_thumb1']);
+
+  const bundle = buildMapBundlePayload({ maps: srcMaps, allFolders, imagesById, campaignName: 'Scherbensturm' });
+  assert.equal(bundle.v, 2);
+  assert.equal(bundle.kind, 'scherbensturm-map-bundle');
+  assert.equal(bundle.maps.length, 2);
+  assert.equal(bundle.mapFolders.length, 2, 'Nur referenzierte Ordner inkl. Elternordner exportiert');
+  assert.equal(bundle.images.im_unrelated_gallery, undefined, 'Unbenutzte Galeriebilder werden nicht mitgeschleppt');
+  assert.ok(bundle.images.im_thumb1 && bundle.images.im_bg1 && bundle.images.im_shared_tok, 'Alle Kartenbilder inkl. Thumbnails im Bundle');
+
+  // 2. Parsing von Bundle, Einzelkarte & Ablehnung fremder JSONs
+  const parsedBundle = parseMapImportPayload(bundle, 'Scherbensturm_2_Karten.karten-paket.json');
+  assert.equal(parsedBundle.ok, true);
+  assert.equal(parsedBundle.isBundle, true);
+  assert.equal(parsedBundle.items.length, 2);
+  assert.equal(parsedBundle.items[1].folderPath, 'Akt 1 › Dungeons');
+  assert.equal(parsedBundle.items[0].stats.walls, 1);
+  assert.equal(parsedBundle.items[0].stats.tokens, 2);
+
+  const parsedSingle = parseMapImportPayload({ v: 1, name: 'Einzelkarte', thumbId: 'im_thumb1', settings: srcMaps[0].settings, fow: srcMaps[0].fow, play: srcMaps[0].play, map: srcMaps[0].map, gm: srcMaps[0].gm, images: { im_thumb1: tinyPng, im_bg1: tinyGif, im_shared_tok: tinyPng } }, 'einzel.karte.json');
+  assert.equal(parsedSingle.ok, true);
+  assert.equal(parsedSingle.items.length, 1);
+  assert.equal(parsedSingle.items[0].thumbId, 'im_thumb1');
+  assert.equal(parseMapImportPayload({ profile: { name: 'Held' }, attributes: {} }).ok, false, 'Charakterbogen wird im Karten-Import abgewiesen');
+
+  // 3. Ordner-Merge beim Re-Import ohne Duplikate
+  let fSeq = 1;
+  const plan1 = planImportFolders([{ id: 'ex_1', name: 'Akt 1', parentId: '', open: true }], parsedBundle.folders, () => `mfld_new_${fSeq++}`);
+  assert.equal(plan1.folderIdMap.get('fld_root'), 'ex_1', 'Bestehender Ordner „Akt 1“ wird wiederverwendet');
+  assert.equal(plan1.createdCount, 1, 'Nur fehlender Unterordner „Dungeons“ wird angelegt');
+  const newSubId = plan1.folderIdMap.get('fld_sub');
+  assert.equal(plan1.nextFolders.find((f) => f.id === newSubId)?.parentId, 'ex_1', 'Unterordner hängt korrekt unter bestehendem Elternordner');
+
+  // 4. UI-Renderer: Multiselect im Deck & Import-Modal mit „Importieren“ + „Importieren & öffnen“
+  const deckHtml = deckMarkup({
+    gm: true,
+    esc: (s) => String(s ?? ''),
+    maps: srcMaps,
+    allFolders,
+    folderTree: [],
+    rootCount: 0,
+    totalCount: 2,
+    selectedFolder: '__all__',
+    breadcrumbs: [{ id: '__all__', label: 'Alle Karten' }],
+    mapId: 'map_a',
+    activeMapId: 'map_a',
+    image: () => '',
+    players: [],
+    badges: {},
+    selectMode: true,
+    selectedIds: new Set(['map_a', 'map_b'])
+  });
+  assert.ok(deckHtml.includes('data-map="deck-select-all"') && deckHtml.includes('data-map="deck-export-selected"') && deckHtml.includes('2 / 2 ausgewählt'), 'Deck rendert Multiselect-Leiste & Export-Button');
+  assert.ok(deckHtml.includes('data-map="deck-toggle-sel"') && deckHtml.includes('map-deck-chk on'), 'Karten zeigen Checkboxen im Multiselect-Modus');
+
+  const impModalHtml = mapImportModalMarkup({
+    esc: (s) => String(s ?? ''),
+    items: parsedBundle.items.map((it, i) => ({ ...it, localId: `mi_${i}` })),
+    hasExportFolders: true,
+    targetFolder: '__keep__',
+    folderOptions: []
+  });
+  assert.ok(impModalHtml.includes('data-map="map-import-run" data-open="0"') && impModalHtml.includes('data-map="map-import-run" data-open="1"'), 'Karten-Import-Modal bietet Importieren und Importieren & öffnen');
+  assert.ok(impModalHtml.includes('Ordnerstruktur aus Export beibehalten'), 'Ordnerstruktur-Option sichtbar');
+
+  // 5. Echter Backend-Roundtrip gegen maps.mjs (skipGallery upload + createMap mit thumbId + importScene mit FoW/Wänden/GM)
+  globalThis.__MOCK_STORES__ = new Map();
+  const cookieFor26 = seedAuthAndCookies(['gm_bulk', 'player1']);
+  const charsStore = new Map();
+  const mapsStore = new Map();
+  globalThis.__MOCK_STORES__.set('scherbensturm-chars', charsStore);
+  globalThis.__MOCK_STORES__.set('scherbensturm-maps', mapsStore);
+  charsStore.set('_lobby_meta_registry_', {
+    charId: '_lobby_meta_registry_',
+    profile: { name: '__REGISTRY__' },
+    registry: {
+      adminHash: 'adm_26',
+      gmUsers: ['gm_bulk'],
+      campaigns: [{ id: 'camp_m26', name: 'Map26', gmUsers: ['gm_bulk'], allowedUsers: ['player1'] }],
+      charCampaigns: {},
+      claims: {},
+      enemyMeta: {}
+    }
+  });
+  const gmCookie = cookieFor26('gm_bulk');
+  const callMaps = async (body) => {
+    const res = await mapsMod.default({
+      method: 'POST',
+      url: 'https://beta.rollenspielassistent.de/.netlify/functions/maps',
+      headers: new Headers({ Origin: 'https://beta.rollenspielassistent.de', Cookie: gmCookie, 'Content-Type': 'application/json' }),
+      async json() { return { campId: 'camp_m26', ...body }; }
+    });
+    return { status: res.status, data: await res.json() };
+  };
+
+  const up1 = await callMaps({ action: 'upload', imgId: 'im_reimp1', dataUrl: tinyPng, skipGallery: true });
+  assert.equal(up1.status, 200);
+  assert.equal(up1.data.ok, true);
+  assert.equal(up1.data.imgId, 'im_reimp1');
+  const cr1 = await callMaps({ action: 'mutate', op: { kind: 'createMap', id: 'map_reimp1', name: 'Taverne Reimport', thumbId: 'im_reimp1' } });
+  assert.equal(cr1.status, 200);
+  assert.equal(cr1.data.index.maps[0].thumbId, 'im_reimp1', 'createMap übernimmt thumbId atomar');
+  const imp1 = await callMaps({ action: 'mutate', mapId: 'map_reimp1', op: { kind: 'importScene', layer: 'play', settings: { ...srcMaps[0].settings, bgImageId: 'im_reimp1' }, fow: srcMaps[0].fow, play: srcMaps[0].play, map: srcMaps[0].map, gm: srcMaps[0].gm } });
+  assert.equal(imp1.status, 200);
+  assert.equal(imp1.data.scene.settings.bgImageId, 'im_reimp1');
+  assert.equal(imp1.data.scene.fow.walls.length, 1, 'FoW-Wände nach Re-Import vorhanden');
+  assert.equal(imp1.data.gm.tokens.length, 1, 'GM-Ebene nach Re-Import vollständig vorhanden');
+
+  passed++;
+  console.log('✓ Test #26: Kampagnenkarten Multiselect, Bulk-Export & Bulk-Import inkl. Ordner, Bilder, FoW & GM-Ebene');
+})();
+
+// ============================================================
+// TEST #27: Watch-Stream Crash- & Rejoin-Stabilität (Server + Client)
+// ============================================================
+await (async () => {
+  const mapsMod = await import('../netlify/functions/maps.mjs');
+  globalThis.__MOCK_STORES__ = new Map();
+  const cookieOf = seedAuthAndCookies(['sl_user', 'spieler1']);
+  const charsStore = new Map();
+  const mapsStore = new Map();
+  globalThis.__MOCK_STORES__.set('scherbensturm-chars', charsStore);
+  globalThis.__MOCK_STORES__.set('scherbensturm-maps', mapsStore);
+  charsStore.set('_lobby_meta_registry_', {
+    charId: '_lobby_meta_registry_',
+    profile: { name: '__REGISTRY__' },
+    registry: {
+      adminHash: 'adm_27',
+      gmUsers: ['sl_user'],
+      campaigns: [{ id: 'camp_w27', name: 'Watch27', gmUsers: ['sl_user'], allowedUsers: ['spieler1'] }],
+      charCampaigns: {},
+      claims: {},
+      enemyMeta: {}
+    }
+  });
+  const callWatch = async (user, body) => {
+    const res = await mapsMod.default({
+      method: 'POST',
+      url: 'https://beta.rollenspielassistent.de/.netlify/functions/maps',
+      headers: new Headers({ Origin: 'https://beta.rollenspielassistent.de', Cookie: cookieOf(user), 'Content-Type': 'application/json' }),
+      async json() { return { action: 'watch', campId: 'camp_w27', ...body }; }
+    });
+    return { status: res.status, data: await res.json() };
+  };
+
+  // 1. SL startet Video & Spieler tritt bei
+  await callWatch('sl_user', { op: 'join', tabId: 'tab_sl_1', winOpen: true });
+  await callWatch('spieler1', { op: 'join', tabId: 'tab_p1_1', winOpen: true });
+  const started = await callWatch('sl_user', { op: 'playUrl', tabId: 'tab_sl_1', videoId: 'dQw4w9WgXcQ', title: 'Tavernenmusik', joined: true });
+  assert.equal(started.status, 200);
+  assert.equal(started.data.watch.playing, true);
+  const startAnchor = started.data.watch.anchorServerMs;
+  const startBase = started.data.watch.baseTimeSec;
+
+  // 2. SL crasht (unload leave) während Spieler noch da ist -> Stream läuft weiter!
+  const slUnload = await callWatch('sl_user', { op: 'leave', reason: 'unload', tabId: 'tab_sl_1' });
+  assert.equal(slUnload.data.watch.playing, true, 'Stream läuft weiter wenn SL crasht und Spieler noch zuhört');
+  assert.equal(slUnload.data.watch.listeners.length, 1);
+
+  // 3. SL joined mit neuem Tab wieder -> Stream wird NICHT gestoppt/pausiert/zurückgesetzt!
+  const slRejoin = await callWatch('sl_user', { op: 'join', tabId: 'tab_sl_2', winOpen: true });
+  assert.equal(slRejoin.data.watch.playing, true, 'SL-Rejoin hält Stream am Laufen');
+  assert.equal(slRejoin.data.watch.anchorServerMs, startAnchor, 'SL-Rejoin setzt Video-Zeitanker nicht zurück');
+  assert.equal(slRejoin.data.watch.baseTimeSec, startBase, 'SL-Rejoin setzt Video-Startposition nicht zurück');
+
+  // 4. Beide crashen (unload) -> Stream läuft in 5-Min.-Karenzzeit weiter!
+  await callWatch('spieler1', { op: 'leave', reason: 'unload', tabId: 'tab_p1_1' });
+  const emptyJustNow = await callWatch('sl_user', { op: 'leave', reason: 'unload', tabId: 'tab_sl_2' });
+  assert.equal(emptyJustNow.data.watch.playing, true, 'Sofort nach Crash des letzten Teilnehmers bleibt Stream in Karenzzeit aktiv');
+  assert.ok(emptyJustNow.data.watch.emptySinceMs > 0, 'emptySinceMs wird für Karenzzeit gespeichert');
+
+  // 5. SL lädt Seite neu (op: load) + joint 2 Min. später -> Stream läuft immer noch nahtlos weiter!
+  const rawDoc = mapsStore.get('_mapwatch_camp_w27');
+  rawDoc.emptySinceMs = Date.now() - (2 * 60 * 1000);
+  mapsStore.set('_mapwatch_camp_w27', rawDoc);
+  const after2mLoad = await callWatch('sl_user', { op: 'load', tabId: 'tab_sl_3' });
+  assert.equal(after2mLoad.data.watch.playing, true, 'Nach 2 Min. Crash-Neustart läuft Stream bei op:load noch weiter');
+  const after2mJoin = await callWatch('sl_user', { op: 'join', tabId: 'tab_sl_3', winOpen: true });
+  assert.equal(after2mJoin.data.watch.playing, true, 'Nach Rejoin läuft Stream weiter');
+  assert.equal(after2mJoin.data.watch.emptySinceMs, 0, 'emptySinceMs wird nach Rejoin zurückgesetzt');
+
+  // 6. Hintergrund-Tab-Throttling (90s ohne Ping) -> Listener bleibt innerhalb 180s TTL aktiv!
+  const docBg = mapsStore.get('_mapwatch_camp_w27');
+  docBg.listeners.sl_user.at = Date.now() - 90000;
+  docBg.listeners.sl_user.tabs.tab_sl_3.at = Date.now() - 90000;
+  mapsStore.set('_mapwatch_camp_w27', docBg);
+  const bgCheck = await callWatch('spieler1', { op: 'load', tabId: 'tab_p1_2' });
+  assert.equal(bgCheck.data.watch.listeners.length, 1, 'Listener überlebt 90s Hintergrund-Tab-Throttling');
+  assert.equal(bgCheck.data.watch.playing, true);
+
+  // 7. Dauerhaft leer (> 5 Min.) -> automatische Abschaltfunktion greift weiterhin zuverlässig!
+  await callWatch('sl_user', { op: 'leave', reason: 'explicit', tabId: 'tab_sl_3' });
+  const docEmptyLong = mapsStore.get('_mapwatch_camp_w27');
+  docEmptyLong.emptySinceMs = Date.now() - (6 * 60 * 1000);
+  mapsStore.set('_mapwatch_camp_w27', docEmptyLong);
+  const autoPaused = await callWatch('sl_user', { op: 'load', tabId: 'tab_sl_4' });
+  assert.equal(autoPaused.data.watch.playing, false, 'Nach >5 Min. ohne Teilnehmer greift Auto-Pause');
+  assert.equal(autoPaused.data.watch.autoPausedReason, 'empty');
+
+  // 8. Client-Source-Guard: handleYtStateChange darf niemals automatisch cmd:'pause' an den Server senden
+  const watchSrc = readFileSync(new URL('../js/map-watch.js', import.meta.url), 'utf8');
+  const stateFnMatch = watchSrc.match(/function handleYtStateChange\([\s\S]*?\n\}/);
+  assert.ok(stateFnMatch, 'handleYtStateChange existiert in map-watch.js');
+  assert.equal(stateFnMatch[0].includes("cmd: 'pause'"), false, 'handleYtStateChange darf bei iFrame-PAUSED niemals Server-Pause auslösen');
+  assert.equal(stateFnMatch[0].includes("cmd: 'play'"), false, 'handleYtStateChange darf bei iFrame-PLAYING niemals Server-Play auslösen');
+
+  passed++;
+  console.log('✓ Test #27: Watch-Stream Crash- & Rejoin-Stabilität (Grace-Period, Background-TTL & Client-Pause-Schutz)');
+})();
+
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);
 
 
