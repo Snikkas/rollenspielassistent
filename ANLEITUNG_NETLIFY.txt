@@ -1,68 +1,60 @@
 ====================================================================
-SCHERBENSTURM – NETLIFY EINRICHTUNG & BETRIEB
+SCHERBENSTURM – NETLIFY EINRICHTUNG
 ====================================================================
 
-Das Projekt ist eine statische Webanwendung (natives ES-Modul-JavaScript,
-lokal gebündeltes CSS/Fonts) plus Netlify Functions.
+Das Projekt ist eine statische Seite plus Netlify Functions.
 Es gibt keinen Build-Schritt (kein Vite, Webpack oder React).
 
 Wichtige Dateien und Ordner:
 - index.html
-- assets/fonts/               (lokale Inter-Webfonts, kein Google-Fonts-CDN)
-- css/                        (tailwind.css, styles.css, map.css)
-- js/                         (App, Studio-UI, Karte, Lobby, Auth, 2FA, Würfel)
-- data/                       (powers-library.json)
-- netlify.toml                (publish = ".", functions = "netlify/functions",
-                               Security-Header/CSP & 404-Schutz interner Dateien)
-- package.json                (@netlify/blobs, yjs, Prüf- und Test-Skripte)
-- netlify/functions/auth.mjs  (Session-Auth, scrypt, TOTP-2FA, Rollen/Co-Admins)
-- netlify/functions/sheets.mjs (Charakterbögen, Registry, Feedback, Backups, Yjs)
-- netlify/functions/maps.mjs  (Kampagnenkarten, Bilder, Chat, FoW, Stream)
+- css/                 (styles.css, map.css)
+- js/                  (App, Karte, Lobby, Würfel, Kampf)
+- data/                (powers-library.json)
+- netlify.toml         (publish = ".", functions = "netlify/functions")
+- package.json         (Abhängigkeit @netlify/blobs, Script "check")
+- netlify/functions/sheets.mjs
+- netlify/functions/maps.mjs
 
-Lokal prüfen und testen:
-  npm run check               (Syntax-Prüfung aller JS-/MJS-Dateien & index.html)
-  npm run test:all            (Syntax + Unit-, Sheet-Room- und Security-Tests)
+Lokal die Syntax prüfen:
+  npm run check
 
 --------------------------------------------------------------------
-SCHRITT 1: Repository & Workflow
+SCHRITT 1: Repository mit GitHub verbinden
 --------------------------------------------------------------------
-1. Das Repository Snikkas/rollenspielassistent liegt auf GitHub.
-2. Änderungen erfolgen stets über Feature-Branches und Pull Requests
-   gegen "main" (Netlify baut automatisch Deploy Previews pro PR).
-3. Keine Build-Command eintragen; Publish-Verzeichnis bleibt "."
-   (bereits in netlify.toml konfiguriert).
+1. Das Repository Snikkas/rollenspielassistent liegt bereits auf GitHub.
+2. Neue Änderungen kommen über einen Feature-Branch und einen Pull Request,
+   nicht durch direktes Hochladen eines ZIP-Archivs.
+3. Netlify soll das GitHub-Repository verbinden, nicht einzelne Dateien.
 
 --------------------------------------------------------------------
-SCHRITT 2: Erforderliche Netlify-Umgebungsvariablen
+SCHRITT 2: Mit Netlify verbinden
 --------------------------------------------------------------------
-Unter Site configuration -> Environment variables setzen:
+1. Auf https://app.netlify.com einloggen.
+2. "Add new site" -> "Import an existing project".
+3. GitHub wählen und das Repository rollenspielassistent auswählen.
+4. Keine Build-Command eintragen. Publish directory bleibt "."
+   (steht bereits in netlify.toml).
+5. Deploy starten.
 
-- AUTH_SECRET (PFLICHT)
-  Zufälliger geheimer Schlüssel mit mindestens 32 Zeichen
-  (z. B. `openssl rand -hex 32`). Signiert HttpOnly-Sessions und
-  verschlüsselt TOTP-Secrets sowie den Einladungscode (AES-256-GCM).
-
-- SUPER_ADMIN_USER (OPTIONAL, Standard: "snikkas")
-  Benutzername des alleinigen Inhabers / Super-Admins. Nur dieser
-  Account besitzt dauerhafte Admin-Rechte und darf Co-Admins ernennen
-  oder entfernen.
-
-- ADMIN_RECOVERY_CODE (NUR IM NOTFALL, temporär!)
-  Mindestens 20 Zeichen langer Einmal-Code zur Notfall-Wiederherstellung
-  des Inhaber-Accounts (Passwort & optional 2FA). Nach erfolgreicher
-  Wiederherstellung SOFORT wieder in Netlify löschen und neu deployen.
+Nach dem Deploy ist die Seite unter der Netlify-URL erreichbar.
+Den Site-Namen kannst du unter "Site configuration" -> "Change site name"
+ändern.
 
 --------------------------------------------------------------------
-WAS DIE FUNKTIONEN & STORES TUN
+WAS DIE FUNKTIONEN TUN
 --------------------------------------------------------------------
-- auth.mjs ("scherbensturm-auth"):
-  Serverseitige Accounts, scrypt-Passwort-Hashes, HttpOnly-Sessions
-  (__Host-st_session), TOTP-2FA + Backup-Codes, Einladungscode,
-  Brute-Force-Schutz, Live-Relay-Topic (256 Bit) & Inhaber-/Co-Admin-Rollen.
-- sheets.mjs ("scherbensturm-chars"):
-  Charakterbögen, Lobby-Registry, NSCs, Feedback (isoliert pro Nutzer),
-  Patchnotes, Custom-Icons/Markierungen, Papierkorb, 1-Klick-JSON-Backup
-  (Admin) und Yjs-Echtzeit-Sync ("scherbensturm-sheet-room").
-- maps.mjs ("scherbensturm-maps"):
-  Kampagnenkarten, Galerie-Bilder, Karten-Chat, Fog of War und Stream.
-  Alle Funktionen erfordern eine gültige serverseitige Session (401/403).
+- sheets.mjs speichert Charakterbögen, Lobby-Registry, Feedback,
+  Patchnotes, Icons und Markierungen in Netlify Blobs
+  (Store "scherbensturm-chars").
+- maps.mjs speichert Kampagnenkarten, Bilder und Karten-Chat
+  (Store "scherbensturm-maps") und liest die Lobby-Registry mit.
+
+--------------------------------------------------------------------
+SO NUTZT EURE RUNDE DIE GRUPPEN-LOBBY
+--------------------------------------------------------------------
+- Jeder Spieler öffnet die Netlify-URL.
+- In der Lobby meldet man sich an, legt Charaktere an und synchronisiert
+  den Bogen.
+- Spielleitung und Admin sehen Gegner, Kampagnen und die Karte.
+- "Einsehen" öffnet einen fremden Bogen im Ansichtsmodus, ohne den
+  eigenen Bogen zu überschreiben.

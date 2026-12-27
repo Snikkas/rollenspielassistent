@@ -2,12 +2,11 @@ import {
   SYSTEM_ICON_DEFS, REGISTRY_ID, LIBRARY_ID, REPO_LIBRARY_URL, PWLIB_CACHE_KEY, PATCHNOTES_ID, PATCHNOTES_CACHE_KEY, FEEDBACK_ID, FEEDBACK_CACHE_KEY, DEF_FB_FOLDERS, ICON_STORE_ID, CUSTOM_ICONS_CACHE_KEY, TOKEN_MARKERS_STORE_ID, TOKEN_MARKERS_CACHE_KEY, CLOUD_SYNC_DEBOUNCE_MS, CLOUD_SYNC_RETRY_DELAYS, CLOUD_SYNC_KEEPALIVE_LIMIT, POWER_PACK_SCHEMA, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, fmtSign, sortAlpha, stripHtml, toRtfHtml, simpleHash, fastHash2, safeStorageSet, warnCatch, safeImgUrl
+  $, uid, stamp, esc, clone, toInt, fmtSign, sortAlpha, stripHtml, toRtfHtml, simpleHash, fastHash2, safeStorageSet, warnCatch
 } from './utils.js';
 import {
   hooks
 } from './ui-hooks.js';
-import { icon } from './icons.js';
 import {
   defaultState, setS, normalizeCampaigns, normalizeEnemyMeta, normalizeEnemyFolders, normalizeInitiativeState, mergeThemePrefs, migrateUserLocalBgMap, sanitizeThemePrefsForRegistry, getCampaigns, getActiveCampaigns, setActiveCampaign, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canToggleEnemyStatus, canClearLiveDice, getCreatableCampaigns, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, renderUserNamePill, saveRegistryLocal, saveDiceFeedLocal, saveSecretRollsLocal, getActiveLiveCampaignId, getRollVisibleCampaignIds, getInitiativeCampaignsForChar, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, hasNiceRoll, triggerNiceEasterEgg, normalizeForeignSheet, normCustomStatusDefs, normWoundsList, mergeLoaded, saveLastActiveTab, getSavedTabForChar, save, flushPendingSave, applySessionTheme, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getSheetActiveStatuses, getBaseForm, getActiveForm, isAlternateFormActive, S, D, CN, LD, INI, FBW, isMobileLayout, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, canSeeEnemyInDice
 } from './state.js';
@@ -16,7 +15,7 @@ import {
 } from './calc.js';
 import { applyUserAccountFields, mergeAccountRegistry, markCharPrivate, markCharLobbyVisible, dropCharAccountMeta } from './account.js';
 
-let cloudSyncTimer=null, liveDiceES=null, liveDiceBC=null, liveDiceTopicCur='', liveDicePollTimer=null, liveFocusListenersBound=false, registryPushInFlight=0, registryPushQueued=false, lastRegistryPushMs=0, registryPullFlight=null, lastRegistryPullMs=0;
+let cloudSyncTimer=null, liveDiceES=null, liveDiceBC=null, liveDiceTopicCur='', liveDicePollTimer=null, liveFocusListenersBound=false, registryPushInFlight=0, registryPushQueued=false, lastRegistryPushMs=0;
 let pwLibFetchPromise=null;
 const LIVE_EVENT_TYPES=new Set([
   'campnote_live','clear_dice','duel_challenge','duel_response','duel_cancel',
@@ -99,18 +98,14 @@ function prependChronicleLogIfNew(sheet, text, ts){
   if(sheet.chronicleLog.length>300) sheet.chronicleLog.length=300;
   return true;
 }
-export function getSheetAuthHeaders(extra={}){
-  return { Accept:'application/json', ...extra };
-}
 export async function refreshOpenSheetLiveState(force=false){
-  if(!CLOUD.currentUser) return false;
   if(openSheetLiveRefreshInFlight) return false;
   if(!isOpenSheetMatching(S?.charId)) return false;
   if(!force&&(CLOUD_SYNC.dirty||CLOUD_SYNC.inFlight||CLOUD_SYNC.debounceTimer!==null)) return false;
   const cid=String(S.charId||'').trim();
   openSheetLiveRefreshInFlight=true;
   try{
-    const res=await fetchJsonNoStore(`${getCloudEndpoint()}?id=${encodeURIComponent(cid)}`,{headers:getSheetAuthHeaders()});
+    const res=await fetchJsonNoStore(`${getCloudEndpoint()}?id=${encodeURIComponent(cid)}`);
     if(!res.ok) return false;
     const data=await res.json().catch(()=>null);
     if(!data||typeof data!=='object'||data.error) return false;
@@ -213,7 +208,7 @@ function sheetPresActorName(){
 function sheetPresAvatar(name){
   const uk=findUserKeyByName?.(name);
   const src=uk&&CLOUD.registry?.users?.[uk]?.avatar?String(CLOUD.registry.users[uk].avatar):'';
-  return safeImgUrl(src);
+  return /^(?:data:image\/|https?:\/\/|\/|\.\/)/i.test(src)?src:'';
 }
 function pruneSheetPresMap(charId){
   const map=sheetPresByChar.get(charId);
@@ -329,10 +324,10 @@ async function sendSheetPresence(charId,op='ping',{ keepalive=false }={}){
   if(actorUser&&(op==='ping'||op==='leave')){
     sendLiveBroadcast({ type:'sheet_presence', charId:cid, user:actorUser, tabId:LIVE_TAB_ID, op, tsMs:Date.now(), senderTabId:LIVE_TAB_ID });
   }
-  const payload=JSON.stringify({ action:'sheetPresence', charId:cid, op, tabId:LIVE_TAB_ID });
+  const payload=JSON.stringify({ action:'sheetPresence', charId:cid, op, actorUser, isAdmin:Boolean(CLOUD.isAdmin), tabId:LIVE_TAB_ID });
   try{
     if(keepalive){
-      cloudFetch(getCloudEndpoint(),{ method:'POST', headers:{'Content-Type':'application/json'}, body:payload, keepalive:true }).catch(()=>{});
+      fetch(getCloudEndpoint(),{ method:'POST', headers:{'Content-Type':'application/json'}, body:payload, keepalive:true }).catch(()=>{});
       return;
     }
     const res=await fetchJsonNoStore(getCloudEndpoint(),{ method:'POST', headers:{'Content-Type':'application/json'}, body:payload });
@@ -388,24 +383,12 @@ export function syncSheetPresenceLifecycle(){
       if(activeSheetPresCharId) updateSheetPresenceDOM();
     },10000);
   }
-  hooks.syncSheetRoom?.(cid, !CLOUD.viewingRemote && canWriteCurrentSheetToCloud());
+  hooks.syncSheetRoom?.(cid, !CLOUD.viewingRemote);
   updateSheetPresenceDOM();
 }
 const TRASH_OVERRIDE_TTL_MS=25000;
 const recentTrashOverrides=new Map();
-let lastSessionExpiredNotifyMs=0;
-const cloudFetch=async (url,opts={})=>{
-  const res=await fetch(url,{credentials:'include',...opts});
-  if(res&&res.status===401&&CLOUD.currentUser&&!String(url||'').includes('/.netlify/functions/auth')){
-    const now=Date.now();
-    if(now-lastSessionExpiredNotifyMs>3000){
-      lastSessionExpiredNotifyMs=now;
-      hooks.onSessionExpired?.();
-    }
-  }
-  return res;
-};
-const fetchJsonNoStore=(url,opts={})=>cloudFetch(url,{cache:'no-store',...opts,headers:{'Accept':'application/json',...(opts.headers||{})}});
+const fetchJsonNoStore=(url,opts={})=>fetch(url,{cache:'no-store',...opts,headers:{'Accept':'application/json',...(opts.headers||{})}});
 function pruneTrashOverrides(){
   const now=Date.now();
   for(const [k,v] of recentTrashOverrides.entries()){
@@ -511,9 +494,9 @@ function refreshUIAfterSheetListChange(){
 }
 export const isSecretRollActive = () => Boolean(CLOUD.isAdmin && D.secretMode);
 export const getLiveDiceTopic=()=>{
-  if(!CLOUD.currentUser||CLOUD.liveRelayEnabled===false) return '';
-  const t=String(CLOUD.liveDiceTopic||'').trim();
-  return /^st_live_[A-Za-z0-9_-]{43}$/.test(t)?t:'';
+  const base=String(CLOUD.serverUrl||window.location.origin||'scherbensturm_global').trim().replace(/\/+$/,'').toLowerCase();
+  const key=(!base||base==='null'||base.startsWith('file:'))?'scherbensturm_global_net':base;
+  return `scherbensturm_live_${simpleHash(key)}`;
 };
 export function mergeDiceFeeds(incArr,clearedAt=0,clearedByCamp=null,saveLocal=true){
   const clr=Math.max(toInt(CLOUD.registry?.diceClearedAt,0),toInt(clearedAt,0));
@@ -547,54 +530,39 @@ export function renderLobbyLiveDiceHtml(inFloatingWin=false){
   const activeCampObj=getCampaigns().find(c=>c.id===activeCampId);
   const feed=getCampaignFilteredDiceFeed(activeCampId);
   const statusBadge=CLOUD.diceConnected
-    ?`<span class="st-chip is-ok"><span class="w-1.5 h-1.5 rounded-full animate-pulse" style="background:var(--st-ok)"></span><span>Live</span></span>`
-    :`<span class="st-chip is-info">${icon('cloud','w-3 h-3')}<span>Cloud bereit</span></span>`;
+    ?`<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Echtzeit-Kanal live</span>`
+    :`<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-400/40 inline-flex items-center gap-1">☁️ Cloud-Kanal bereit</span>`;
   const renderRollCard=(entry,idx)=>{
     const isFirst=idx===0;
     const chMatch=entry.charId?(CLOUD.list||[]).find(c=>c.id===entry.charId):null;
     const av=chMatch?.avatar||(entry.charId&&entry.charId===S.charId?S.profile.avatar:'')||'';
     const res=Array.isArray(entry.res)?entry.res:[];
     const anyCrit=res.some(x=>x.crit), anyOk=res.some(x=>x.ok);
-    const tone=entry.isDamage?(toInt(entry.finalDmg,0)>0?'danger':'warn'):entry.isHz?'warn':entry.isCustomDice?'info':anyCrit?'warn':anyOk?'ok':'danger';
-    const cardStyle=`border-color:var(--st-${tone}-b);background:var(--st-${tone}-s)`;
+    const bdrCls=entry.isDamage?(toInt(entry.finalDmg,0)>0?'border-rose-500/65 bg-rose-500/10':'border-amber-400/60 bg-amber-500/10'):entry.isHz?'border-amber-400/60 bg-amber-500/10':entry.isCustomDice?'border-sky-400/60 bg-sky-500/10':anyCrit?(isFirst?'crit-glow border-amber-400 bg-amber-500/15':'border-amber-400/70 bg-amber-500/10'):anyOk?'border-emerald-500/50 bg-emerald-500/10':'border-rose-500/50 bg-rose-500/10';
     let resHtml='';
     if(entry.isDamage){
       const fd=toInt(entry.finalDmg,0);
       const poolLbl=entry.pool==='mlp'?'mLP':'LP';
       const thLvl=entry.thresholdLevel||'none';
-      const thStyle=thLvl==='heavy'
-        ?'background:var(--st-danger);color:#fff;border-color:var(--st-danger-b)'
-        :thLvl==='medium'||thLvl==='light'
-          ?'background:var(--st-warn);color:#0f172a;border-color:var(--st-warn-b)'
-          :'background:var(--st-subtle);color:var(--mut);border-color:var(--bdr)';
-      const dmgTone=fd>0?'danger':'warn';
-      resHtml=`<div class="space-y-1.5 pt-1.5 border-t bdr-line tabular">
+      const thCls=thLvl==='heavy'?'bg-rose-600 text-white border-rose-400':thLvl==='medium'?'bg-orange-500 text-slate-950 border-orange-300':thLvl==='light'?'bg-amber-400 text-slate-950 border-amber-200':'bg-black/30 t-mut border-white/10';
+      resHtml=`<div class="space-y-1.5 pt-1.5 border-t border-white/10 tabular">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-lg sm:text-2xl font-black" style="background:var(--st-subtle);border-color:var(--st-${dmgTone}-b);color:var(--st-${dmgTone})">${icon('flame','w-4 h-4 sm:w-5 sm:h-5')}<span>${fd} ${poolLbl}</span></span>
+            <span class="px-2.5 py-1 rounded-xl bg-black/35 border ${fd>0?'border-rose-400/50 text-rose-300':'border-amber-400/40 text-amber-300'} text-lg sm:text-2xl font-black">💥 ${fd} ${poolLbl}</span>
             <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-1.5 text-xs font-extrabold break-words">
-                ${entry.hzZone?`<span class="inline-flex items-center gap-1">${icon('target','w-3.5 h-3.5')}<span>${esc(entry.hzZone)}</span></span><span class="opacity-45">•</span>`:''}
-                <span>${esc(entry.dmgTypeLabel||'Schaden')}</span>
-                ${entry.isCrit?`<span class="st-chip is-warn">${icon('sparkles','w-3 h-3')}<span>Krit (+2)</span></span>`:''}
-                ${entry.isBlocked?`<span class="st-chip is-info">${icon('shield','w-3 h-3')}<span>Geblockt</span></span>`:''}
-                ${entry.durchschlagApplied?`<span class="st-chip is-danger">${icon('bolt','w-3 h-3')}<span>Durchschlag</span></span>`:''}
-              </div>
+              <div class="text-xs font-extrabold break-words">${entry.hzZone?`🎯 ${esc(entry.hzZone)} • `:''}${esc(entry.dmgTypeLabel||'Schaden')}${entry.isCrit?' • ★ Krit (+2)':''}${entry.isBlocked?' • 🛡️ Geblockt':''}${entry.durchschlagApplied?' • ⚡ Durchschlag':''}</div>
               ${entry.formula?`<div class="text-[11px] t-mut break-words">${esc(entry.formula)}</div>`:''}
             </div>
           </div>
-          ${entry.thresholdLabel?`<span class="px-2.5 py-1 rounded-lg border font-black text-[11px] sm:text-xs shrink-0" style="${thStyle}">${esc(entry.thresholdLabel)}</span>`:''}
+          ${entry.thresholdLabel?`<span class="px-2.5 py-1 rounded-lg border font-black text-[11px] sm:text-xs shadow shrink-0 ${thCls}">${esc(entry.thresholdLabel)}</span>`:''}
         </div>
-        ${entry.armorDetail?`<div class="st-subtle-box flex items-start gap-1.5 text-[10px] t-mut rounded-lg px-2 py-1 break-words">${icon('shield','w-3 h-3 shrink-0 mt-0.5')}<span>Rüstung: ${esc(entry.armorDetail)}</span></div>`:''}
+        ${entry.armorDetail?`<div class="text-[10px] t-mut bg-black/20 rounded-lg px-2 py-1 border bdr-line break-words">🛡️ Rüstung: ${esc(entry.armorDetail)}</div>`:''}
       </div>`;
     }else if(entry.isHz){
       const r0=res[0]?.r??'-';
-      resHtml=`<div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t bdr-line">
-        <div class="flex flex-wrap items-center gap-2 min-w-0">
-          <span class="inline-flex items-center gap-1.5 text-xl sm:text-2xl font-black tabular" style="color:var(--st-warn)">${icon('dice','w-5 h-5')}<span>${r0}</span></span>
-          <span class="inline-flex items-center gap-1 text-xs font-extrabold break-words" style="color:var(--st-warn)">${icon('target','w-3.5 h-3.5 shrink-0')}<span>Trefferzone: ${esc(entry.hzZone||'Unbekannt')}</span></span>
-        </div>
-        <span class="st-chip is-warn font-bold tabular shrink-0">W100 = ${r0}</span>
+      resHtml=`<div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/10">
+        <div class="flex flex-wrap items-center gap-2 min-w-0"><span class="text-xl sm:text-2xl font-black tabular text-amber-400">🎲 ${r0}</span><span class="text-xs font-extrabold text-amber-300 break-words">🎯 Trefferzone: ${esc(entry.hzZone||'Unbekannt')}</span></div>
+        <span class="px-2.5 py-0.5 rounded-lg bg-amber-500 text-slate-950 font-black text-xs tabular shrink-0">W100 = ${r0}</span>
       </div>`;
     }else if(entry.isCustomDice){
       const cRolls=Array.isArray(entry.customRolls)?entry.customRolls:res.map(x=>x.r);
@@ -602,85 +570,81 @@ export function renderLobbyLiveDiceHtml(inFloatingWin=false){
       const cSum=entry.customSum!==undefined?entry.customSum:cRolls.reduce((a,b)=>a+b,0);
       const cTot=entry.customTotal!==undefined?entry.customTotal:(cSum+cMod);
       const cForm=entry.customFormula||`${cRolls.length}W${entry.customSides||'?'}${cMod?fmtSign(cMod):''}`;
-      resHtml=`<div class="space-y-1.5 pt-1.5 border-t bdr-line tabular">
+      resHtml=`<div class="space-y-1.5 pt-1.5 border-t border-white/10 tabular">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-lg sm:text-2xl font-black" style="background:var(--st-subtle);border-color:var(--st-info-b);color:var(--st-info)">${icon('dice','w-4 h-4 sm:w-5 sm:h-5')}<span>= ${cTot}</span></span>
+            <span class="px-2.5 py-1 rounded-xl bg-black/35 border border-sky-400/40 text-lg sm:text-2xl font-black text-sky-300">🎲 = ${cTot}</span>
             <div class="min-w-0">
-              <div class="text-xs sm:text-sm font-black" style="color:var(--st-info)">${esc(cForm)}</div>
+              <div class="text-xs sm:text-sm font-black text-sky-300">${esc(cForm)}</div>
               <div class="text-[11px] t-mut">${cRolls.length}× W${entry.customSides||'?'}${cMod?` • Summe ${cSum} ${fmtSign(cMod)}`:''}</div>
             </div>
           </div>
-          <span class="px-2.5 py-1 rounded-lg font-black text-xs sm:text-sm shrink-0" style="background:var(--st-info);color:#fff">${esc(cForm)} = ${cTot}</span>
+          <span class="px-2.5 py-1 rounded-lg bg-sky-600 text-white font-black text-xs sm:text-sm shadow shrink-0">${esc(cForm)} = ${cTot}</span>
         </div>
-        ${(cRolls.length>1||cMod!==0)?`<div class="flex flex-wrap items-center gap-1">${cRolls.map((rv,i)=>`<span class="st-chip is-info font-bold">${cRolls.length>1?`<span class="opacity-65">#${i+1}:</span>`:''}${rv}</span>`).join('')}${cMod?`<span class="st-chip is-acc font-bold">Mod ${fmtSign(cMod)}</span>`:''}</div>`:''}
+        ${(cRolls.length>1||cMod!==0)?`<div class="flex flex-wrap items-center gap-1">${cRolls.map((rv,i)=>`<span class="px-2 py-0.5 rounded-md border border-sky-400/35 bg-sky-500/15 text-sky-200 text-[11px] font-extrabold">${cRolls.length>1?`<span class="opacity-65 mr-0.5">#${i+1}:</span>`:''}${rv}</span>`).join('')}${cMod?`<span class="px-2 py-0.5 rounded-md border border-indigo-400/40 bg-indigo-500/20 text-indigo-200 text-[11px] font-black">Mod ${fmtSign(cMod)}</span>`:''}</div>`:''}
       </div>`;
     }else if(res.length===1){
       const x=res[0];
-      const xTone=x.crit?'warn':x.ok?'ok':'danger';
-      const stIcon=x.crit?'sparkles':x.ok?'check':(x.r===100?'alertTriangle':'close');
-      const stTxt=x.crit?'KRITISCHER ERFOLG!':x.ok?'ERFOLG':(x.r===100?'PATZER (100)':'MISSERFOLG');
-      resHtml=`<div class="space-y-1.5 pt-1.5 border-t bdr-line tabular">
+      const stTxt=x.crit?'★ KRITISCHER ERFOLG! ★':x.ok?'✓ ERFOLG':(x.r===100?'💀 PATZER (100)':'✕ MISSERFOLG');
+      const stCol=x.crit?'text-amber-400':x.ok?'text-emerald-400':'text-rose-400';
+      resHtml=`<div class="space-y-1.5 pt-1.5 border-t border-white/10 tabular">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border bdr-line text-lg sm:text-2xl font-black" style="background:var(--st-subtle);color:var(--st-${xTone})">${icon('dice','w-4 h-4 sm:w-5 sm:h-5')}<span>${x.r}</span>${x.rollMod&&x.rawR!==undefined?`<span class="text-xs font-bold" style="color:var(--st-info)">(Wurf ${x.rawR}${fmtSign(x.rollMod)})</span>`:''}</span>
+            <span class="px-2.5 py-1 rounded-xl bg-black/35 border bdr-line text-lg sm:text-2xl font-black ${stCol}">🎲 ${x.r}${x.rollMod&&x.rawR!==undefined?`<span class="text-xs font-bold text-cyan-300 ml-1">(Wurf ${x.rawR}${fmtSign(x.rollMod)})</span>`:''}</span>
             <div class="min-w-0">
-              <div class="inline-flex items-center gap-1 text-xs sm:text-sm font-black uppercase" style="color:var(--st-${xTone})">${icon(stIcon,'w-3.5 h-3.5 shrink-0')}<span>${stTxt}</span></div>
+              <div class="text-xs sm:text-sm font-black uppercase ${stCol}">${stTxt}</div>
               <div class="text-[11px] t-mut">Schwelle ≤ <strong>${entry.th}</strong> (${entry.chance??Math.max(1,Math.min(99,entry.th))}%)</div>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            ${x.crit?`<span class="px-2 py-1 rounded-lg font-black text-xs sm:text-sm inline-flex items-center gap-1" style="background:var(--st-warn);color:#0f172a">${icon('sparkles','w-3.5 h-3.5')}<span>KRIT</span></span>`:''}
-            <span class="px-3 py-1 rounded-lg text-white font-black text-xs sm:text-sm" style="background:var(--st-${x.ok?'ok':'danger'})">${x.ok?('EG: '+x.eg):'MEG: '+x.meg}</span>
+            ${x.crit?`<span class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-black text-xs sm:text-sm shadow">★ KRIT</span>`:''}
+            <span class="px-3 py-1 rounded-lg text-white font-black text-xs sm:text-sm shadow ${x.ok?'bg-emerald-600':'bg-rose-600'}">${x.ok?('EG: '+x.eg):'MEG: '+x.meg}</span>
           </div>
         </div>
-        ${entry.hzSummary?`<div class="text-[11px] font-bold rounded-lg px-2 py-1 border break-words" style="color:var(--st-warn);background:var(--st-warn-s);border-color:var(--st-warn-b)">${esc(entry.hzSummary)}</div>`:''}
+        ${entry.hzSummary?`<div class="text-[11px] font-extrabold text-amber-300 bg-amber-500/10 border border-amber-400/35 rounded-lg px-2 py-1 break-words">${esc(entry.hzSummary)}</div>`:''}
       </div>`;
     }else if(res.length>1){
       const w=res.filter(x=>x.ok).length, c=res.filter(x=>x.crit).length;
-      resHtml=`<div class="space-y-1.5 pt-1.5 border-t bdr-line tabular">
+      resHtml=`<div class="space-y-1.5 pt-1.5 border-t border-white/10 tabular">
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
           <span class="t-mut">${res.length}× W100 gegen Schwelle ≤ <strong>${entry.th}</strong> (${entry.chance??Math.max(1,Math.min(99,entry.th))}%)</span>
-          <span class="inline-flex items-center gap-1.5" style="color:var(--st-${w>0?'ok':'danger'})">${w}/${res.length} Erfolge${c?`<span class="st-chip is-warn">${icon('sparkles','w-3 h-3')}<span>${c} Krit</span></span>`:''}</span>
+          <span class="${w>0?'text-emerald-400':'text-rose-400'}">${w}/${res.length} Erfolge${c?` • <strong class="text-amber-400">★ ${c} Krit</strong>`:''}</span>
         </div>
-        ${entry.hzSummary?`<div class="text-[11px] font-bold rounded-lg px-2 py-1 border break-words" style="color:var(--st-warn);background:var(--st-warn-s);border-color:var(--st-warn-b)">${esc(entry.hzSummary)}</div>`:''}
-        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5">${res.map((x,i)=>{
-          const xt=x.crit?'warn':x.ok?'ok':'danger';
-          return `<div class="px-2 py-1 rounded-lg border flex items-center justify-between gap-1 text-xs min-w-0" style="border-color:var(--st-${xt}-b);background:var(--st-${xt}-s);color:var(--st-${xt})"><span class="font-black truncate">#${i+1}: ${x.r}${x.rollMod&&x.rawR!==undefined?` (${x.rawR}${fmtSign(x.rollMod)})`:""}</span><span class="font-extrabold text-[11px] shrink-0">${x.crit?'★ ':''}${x.ok?('EG '+x.eg):'MEG '+x.meg}</span></div>`;
-        }).join('')}</div>
+        ${entry.hzSummary?`<div class="text-[11px] font-extrabold text-amber-300 bg-amber-500/10 border border-amber-400/35 rounded-lg px-2 py-1 break-words">${esc(entry.hzSummary)}</div>`:''}
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5">${res.map((x,i)=>`<div class="px-2 py-1 rounded-lg border flex items-center justify-between gap-1 text-xs min-w-0 ${x.crit?'border-amber-400 bg-amber-500/20 text-amber-200':x.ok?'border-emerald-500/40 bg-emerald-500/15 text-emerald-200':'border-rose-500/40 bg-rose-500/15 text-rose-200'}"><span class="font-black truncate">#${i+1}: ${x.r}${x.rollMod&&x.rawR!==undefined?` (${x.rawR}${fmtSign(x.rollMod)})`:""}</span><span class="font-extrabold text-[11px] shrink-0">${x.crit?'★ ':''}${x.ok?('EG '+x.eg):'MEG '+x.meg}</span></div>`).join('')}</div>
       </div>`;
     }
-    return `<div class="subcard p-2.5 sm:p-3 space-y-2 border ${anyCrit&&isFirst&&!entry.isDamage&&!entry.isHz&&!entry.isCustomDice?'crit-glow ':''}${isFirst?'ring-1 ring-sky-400/35':''} min-w-0" style="${cardStyle}">
+    return `<div class="subcard p-2.5 sm:p-3 space-y-2 border-2 ${bdrCls} ${isFirst?' ring-1 ring-sky-400/30':''} min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
         <div class="flex items-center gap-2 min-w-0 flex-1">
-          <div class="w-8 h-8 rounded-lg overflow-hidden border bdr-acc shrink-0 flex items-center justify-center" style="background:var(--st-subtle)">${safeImgUrl(av)?`<img src="${esc(safeImgUrl(av))}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-acc">${icon(entry.isDamage?'flame':'dice','w-4 h-4')}</span>`}</div>
+          <div class="w-8 h-8 rounded-lg overflow-hidden border bdr-acc bg-black/30 shrink-0 flex items-center justify-center">${av?`<img src="${av}" class="w-full h-full object-cover"/>`:`<span class="text-xs font-black text-acc">${entry.isDamage?'💥':'🎲'}</span>`}</div>
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
               <span class="font-black text-xs sm:text-sm truncate max-w-full">${esc(entry.charName||'Unbenannter Held')}</span>
-              ${entry.vsCharName?`<span class="st-chip is-info max-w-full truncate">${icon('sword','w-3 h-3 shrink-0')}<span class="truncate">vs. ${esc(entry.vsCharName)}</span></span>`:''}
-              ${entry.playerName?renderUserNamePill(entry.playerName,{cls:'st-chip is-info'}):''}
-              ${isFirst?`<span class="st-chip is-acc font-bold uppercase text-[9px]">Aktuell</span>`:''}
+              ${entry.vsCharName?`<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-indigo-500/20 text-indigo-200 border border-indigo-400/45 max-w-full truncate">⚔️ vs. ${esc(entry.vsCharName)}</span>`:''}
+              ${entry.playerName?renderUserNamePill(entry.playerName,{cls:'px-1.5 py-0.2 rounded text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/40'}):''}
+              ${isFirst?`<span class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-acc-soft text-acc border bdr-acc">Aktuellster Wurf</span>`:''}
             </div>
             <div class="text-xs font-extrabold text-acc ${entry.vsCharName||entry.isDamage?'break-words':'truncate'}">${esc(entry.label||'Freie Probe')}</div>
           </div>
         </div>
         <span class="text-[11px] font-bold t-mut tabular shrink-0">${esc(entry.ts||'')}</span>
       </div>
-      ${entry.wasSecret?`<div class="st-chip is-warn font-bold tabular">${icon('eyeOff','w-3 h-3 shrink-0')}<span>Enthüllter Geheimwurf (gewürfelt: ${esc(entry.originalTs || entry.ts)}${entry.revealedAt ? ` • enthüllt: ${esc(entry.revealedAt)}` : ''})</span></div>`:''}
-      ${!entry.isHz && !entry.isCustomDice && !entry.isDamage?`<div class="st-subtle-box flex flex-wrap items-center gap-1.5 text-[11px] tabular rounded-lg px-2.5 py-1.5 break-words">
+      ${entry.wasSecret?`<div class="inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded-md border border-amber-400/60 bg-gradient-to-r from-amber-500/20 to-purple-500/20 text-amber-200 text-[10px] font-extrabold tabular">🕵️ Enthüllter Geheimwurf (gewürfelt: ${esc(entry.originalTs || entry.ts)}${entry.revealedAt ? ` • enthüllt: ${esc(entry.revealedAt)}` : ''})</div>`:''}
+      ${!entry.isHz && !entry.isCustomDice && !entry.isDamage?`<div class="flex flex-wrap items-center gap-1.5 text-[11px] tabular bg-black/25 rounded-lg px-2.5 py-1.5 border bdr-line break-words">
         <span class="font-extrabold text-acc">Aufschlüsselung:</span>
         <span>Wert: <strong>${esc(entry.cBreak??entry.cv)}</strong></span>
         <span class="opacity-50">•</span>
         <span>Schw.: <strong>${esc(entry.dBreak??entry.dv)}</strong></span>
         <span class="opacity-50">•</span>
         <span>Vor./Nacht.: <strong>${esc(entry.advBreak||'±0')}</strong></span>
-        ${entry.critLbl?`<span class="opacity-50">•</span><span class="font-bold" style="color:var(--st-warn)">Krit: ${esc(entry.critLbl)}</span>`:''}
-        ${entry.formula?`<span class="w-full text-[10px] t-mut pt-0.5 border-t bdr-line break-words">Formel: ${esc(entry.formula)}</span>`:''}
+        ${entry.critLbl?`<span class="opacity-50">•</span><span class="text-amber-400 font-bold">Krit: ${esc(entry.critLbl)}</span>`:''}
+        ${entry.formula?`<span class="w-full text-[10px] t-mut pt-0.5 border-t border-white/5 break-words">Formel: ${esc(entry.formula)}</span>`:''}
       </div>`:''}
       ${resHtml}
     </div>`;
   };
-  const emptyText=`Noch keine Würfe in der Kampagne „${esc(activeCampObj?.name || 'Hauptkampagne')}“ im Live-Kanal. Klicke oben auf <strong>„Schnellwurf“</strong> oder öffne den <strong>„Würfelassistent“</strong> – jeder Wurf erscheint in Echtzeit bei allen Spielern.`;
+  const emptyText=`Noch keine Würfe in der Kampagne „${esc(activeCampObj?.name || 'Hauptkampagne')}“ im Live-Kanal. Klicke oben auf <strong>„⚡ Schnellwurf“</strong> oder öffne den <strong>„🎲 Würfelassistent“</strong> – jeder Wurf erscheint sofort in Echtzeit mit Krits, EG/MEG und kompletter Aufschlüsselung bei allen Spielern in der Lobby!`;
   const mobWinFlow=Boolean(inFloatingWin&&isMobileLayout());
   const bodyHtml=CLOUD.diceCollapsed?'':(inFloatingWin
     ?(feed.length
@@ -689,29 +653,29 @@ export function renderLobbyLiveDiceHtml(inFloatingWin=false){
     :`${feed.length
       ?`<div data-lobby-dice-body="1" class="space-y-2.5 overflow-y-auto pr-1" style="height:${lobbyH}px">${feed.map((e,i)=>renderRollCard(e,i)).join('')}</div>`
       :`<div data-lobby-dice-body="1" class="subcard border-dashed py-6 px-4 text-center text-xs t-mut overflow-y-auto flex items-center justify-center" style="height:${lobbyH}px"><div>${emptyText}</div></div>`}
-    <div data-lobby-dice-resize="1" title="Ziehen zum vertikalen Vergrößern oder Verkleinern (${lobbyH} px)" class="relative -mx-2.5 sm:-mx-3 -mb-2.5 sm:-mb-3 mt-1 px-3 py-1.5 border-t bdr-line rounded-b-xl grid grid-cols-3 items-center cursor-ns-resize select-none transition-colors" style="touch-action:none;background:var(--st-subtle)">
-      <div class="flex items-center gap-1.5 text-[10px] font-semibold t-mut tabular justify-self-start">
+    <div data-lobby-dice-resize="1" title="Ziehen zum vertikalen Vergrößern oder Verkleinern (${lobbyH} px)" class="relative -mx-2.5 sm:-mx-3 -mb-2.5 sm:-mb-3 mt-1 px-3 py-1.5 border-t bdr-line bg-black/20 hover:bg-acc-soft/30 rounded-b-xl grid grid-cols-3 items-center cursor-ns-resize select-none transition-colors" style="touch-action:none">
+      <div class="flex items-center gap-1.5 text-[10px] font-bold t-mut tabular justify-self-start">
         <span data-lobby-dice-h-lbl="1">${lobbyH} px</span>
-        ${lobbyH!==340?`<button type="button" data-action="reset-lobby-dice-h" data-tip="Höhe des Live-Würfelfensters auf Standard (340 px) zurücksetzen" class="btn btn-ghost !py-0 !px-1 text-[10px] cursor-pointer">${icon('rotateCcw','w-3 h-3')}</button>`:''}
+        ${lobbyH!==340?`<button type="button" data-action="reset-lobby-dice-h" data-tip="Höhe des Live-Würfelfensters auf Standard (340 px) zurücksetzen" class="btn py-0 px-1.5 text-[10px] font-black cursor-pointer">↺</button>`:''}
       </div>
-      <span class="text-sm leading-none font-bold t-mut tracking-widest pointer-events-none justify-self-center">⋯</span>
-      <span class="text-[11px] leading-none font-bold t-mut pointer-events-none justify-self-end">◢</span>
+      <span class="text-sm leading-none font-black text-acc/80 tracking-widest pointer-events-none justify-self-center">⋯</span>
+      <span class="text-[11px] leading-none font-black text-acc/80 pointer-events-none justify-self-end">◢</span>
     </div>`);
-  return `<div class="subcard p-2.5 sm:p-3 min-w-0 max-w-full ${inFloatingWin&&!mobWinFlow?'flex-1 min-h-0 flex flex-col gap-3':'space-y-3'}">
+  return `<div class="subcard p-2.5 sm:p-3 border-2 bdr-acc bg-acc-soft/20 min-w-0 max-w-full ${inFloatingWin&&!mobWinFlow?'flex-1 min-h-0 flex flex-col gap-3':'space-y-3'}">
     <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 min-w-0 max-w-full ${CLOUD.diceCollapsed?'':'border-b bdr-line pb-2'}">
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 max-w-full">
-        <button type="button" data-action="toggle-lobby-dice-collapse" aria-label="${CLOUD.diceCollapsed?'Live-Würfelfenster ausklappen':'Live-Würfelfenster einklappen'}" data-tip="${CLOUD.diceCollapsed?'Live-Würfelfenster ausklappen':'Live-Würfelfenster einklappen'}" class="btn btn-ghost !w-7 !h-7 !p-0 shrink-0">${icon(CLOUD.diceCollapsed?'chevronRight':'chevronDown','w-3.5 h-3.5')}</button>
-        <span class="text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 min-w-0">${icon('liveDice','w-4 h-4 text-acc')}<span>Live-Würfel</span></span>
-        <span class="st-chip max-w-full min-w-0">${icon('folder','w-3 h-3')}<span class="truncate">${esc(activeCampObj?.name || 'Hauptkampagne')}</span></span>
+        <button type="button" data-action="toggle-lobby-dice-collapse" aria-label="${CLOUD.diceCollapsed?'Live-Würfelfenster ausklappen':'Live-Würfelfenster einklappen'}" data-tip="${CLOUD.diceCollapsed?'Live-Würfelfenster ausklappen':'Live-Würfelfenster einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${CLOUD.diceCollapsed?'▸':'▾'}</button>
+        <span class="text-xs sm:text-sm font-black text-acc uppercase tracking-wider break-words min-w-0">🎲 Live-Würfel<span class="hidden sm:inline">fenster der Gruppe</span></span>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-acc-soft text-acc border bdr-acc inline-flex items-center gap-1 max-w-full min-w-0"><span class="shrink-0">📁</span><span class="truncate">${esc(activeCampObj?.name || 'Hauptkampagne')}</span></span>
         ${statusBadge}
-        <span class="st-count-pill">${feed.length}</span>
+        <span class="pill cursor-default text-[10px] py-0.5 px-2 tabular shrink-0">${feed.length} ${feed.length===1?'Wurf':'Würfe'}</span>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
-        <button type="button" data-action="lobby-quick-roll" aria-label="${isSecretRollActive()?'Geheimer ':''}Schnellwurf (${D.cnt}× W100)" data-tip="Wirft sofort mit den aktuellen Einstellungen im Würfelassistenten (${esc(D.label)} · Schwelle ${hooks.calcThreshold().th})" class="btn ${isSecretRollActive()?'':'btn-ok'} py-1 px-2 sm:px-2.5 text-xs shrink-0" style="${isSecretRollActive()?'border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)':''}">${icon(isSecretRollActive()?'eyeOff':'bolt','w-3.5 h-3.5')}<span class="hidden sm:inline">${isSecretRollActive()?'Geheimer ':''}Schnellwurf </span><span class="tabular">(${D.cnt}×)</span></button>
-        <a href="?lobby=1&amp;win=dice" data-action="lobby-open-dice" aria-label="Würfelassistent öffnen" data-tip="Öffnet den Würfelassistenten direkt über der Lobby (Mittelklick = neuer Tab)" class="btn btn-pri py-1 px-2 sm:px-2.5 text-xs shrink-0">${icon('dice','w-3.5 h-3.5')}<span class="hidden sm:inline">Würfelassistent</span><span class="sm:hidden">Würfel</span></a>
-        <button type="button" data-action="toggle-dice-toast" aria-label="${CLOUD.diceToast?'Live-Wurf-Popups deaktivieren':'Live-Wurf-Popups aktivieren'}" data-tip="Toast-Einblendung bei eingehenden Live-Würfen ein-/ausschalten" class="btn btn-ghost !h-[30px] !w-[30px] !p-0 shrink-0 ${CLOUD.diceToast?'text-acc':'opacity-60'}">${icon(CLOUD.diceToast?'bell':'bellOff','w-3.5 h-3.5')}</button>
-        <button type="button" data-action="lobby-sync-dice" aria-label="Live-Würfelfenster synchronisieren" data-tip="Würfel-Feed jetzt mit dem Server abgleichen" class="btn btn-ghost !h-[30px] !w-[30px] !p-0 shrink-0">${icon('refresh','w-3.5 h-3.5')}</button>
-        ${(feed.length&&canClearLiveDice(activeCampId))?(CLOUD.confirmClearDice?`<span class="inline-flex items-center gap-1 max-w-full"><button type="button" data-action="confirm-clear-lobby-dice" class="btn btn-err py-0.5 px-2 text-[10px] font-bold">Löschen? (2/2)</button><button type="button" data-action="cancel-clear-lobby-dice" aria-label="Löschen abbrechen" class="btn btn-ghost py-0.5 px-1.5 text-[10px]">${icon('close','w-3 h-3')}</button></span>`:`<button type="button" data-action="ask-clear-lobby-dice" aria-label="Live-Würfellog leeren" data-tip="Live-Würfellog für die Lobby leeren" class="btn btn-ghost !h-[30px] !w-[30px] !p-0 shrink-0 hover:text-[var(--st-danger)]">${icon('trash','w-3.5 h-3.5')}</button>`):''}
+        <button type="button" data-action="lobby-quick-roll" aria-label="${isSecretRollActive()?'Geheimer ':''}Schnellwurf (${D.cnt}× W100)" data-tip="Wirft sofort mit den aktuellen Einstellungen im Würfelassistenten (${esc(D.label)} • Schwelle ${hooks.calcThreshold().th})" class="btn ${isSecretRollActive()?'bg-amber-500 text-slate-950 border-amber-300':'btn-ok'} py-1 px-2 sm:px-2.5 text-xs font-black shrink-0">${isSecretRollActive()?'🕵️':'⚡'} <span class="hidden sm:inline">${isSecretRollActive()?'Geheimer ':''}Schnellwurf </span>(${D.cnt}×<span class="hidden sm:inline"> W100</span>)</button>
+        <a href="?lobby=1&amp;win=dice" data-action="lobby-open-dice" aria-label="Würfelassistent öffnen" data-tip="Öffnet den Würfelassistenten direkt über der Lobby (Mittelklick / Rechtsklick = neuer Tab)" class="btn btn-pri py-1 px-2 sm:px-2.5 text-xs font-extrabold shrink-0">🎲 <span class="hidden sm:inline">Würfelassistent</span><span class="sm:hidden">Würfel</span></a>
+        <button type="button" data-action="toggle-dice-toast" aria-label="${CLOUD.diceToast?'Live-Wurf-Popups deaktivieren':'Live-Wurf-Popups aktivieren'}" data-tip="Toast-Einblendung bei eingehenden Live-Würfen anderer Spieler ein-/ausschalten" class="btn py-1 px-2 text-[11px] shrink-0 ${CLOUD.diceToast?'bdr-acc text-acc':'opacity-70'}">${CLOUD.diceToast?'🔔':'🔕'}<span class="hidden sm:inline"> ${CLOUD.diceToast?'Live-Popup An':'Popup Aus'}</span></button>
+        <button type="button" data-action="lobby-sync-dice" aria-label="Live-Würfelfenster synchronisieren" data-tip="Würfel-Feed jetzt mit dem Server abgleichen" class="btn py-1 px-2 text-[11px] shrink-0">🔄</button>
+        ${(feed.length&&canClearLiveDice(activeCampId))?(CLOUD.confirmClearDice?`<span class="inline-flex items-center gap-1 max-w-full"><button type="button" data-action="confirm-clear-lobby-dice" class="btn bg-rose-600 text-white border-rose-600 py-0.5 px-2 text-[10px] font-black">Löschen? (2/2)</button><button type="button" data-action="cancel-clear-lobby-dice" aria-label="Löschen abbrechen" class="btn py-0.5 px-1.5 text-[10px]">✕</button></span>`:`<button type="button" data-action="ask-clear-lobby-dice" aria-label="Live-Würfellog leeren" data-tip="Live-Würfellog für die Lobby leeren" class="btn btn-err py-1 px-2 text-[11px] shrink-0">🗑️</button>`):''}
       </div>
     </div>
     ${bodyHtml}
@@ -1264,34 +1228,16 @@ function hasAnyRelevantActiveInitiative(){
   const activeLive=getActiveLiveCampaignId();
   return Boolean(map[activeLive]?.active);
 }
-export function resetRegistrySyncCooldown(){
-  lastRegistryPushMs=0;
-  lastRegistryPullMs=0;
-}
-export function stopLiveDiceChannel(){
-  if(liveDiceES){try{liveDiceES.close();}catch(e){} liveDiceES=null;}
-  if(liveDicePollTimer){clearInterval(liveDicePollTimer);liveDicePollTimer=null;}
-  liveDiceTopicCur='';
-  CLOUD.diceConnected=false;
-}
 export function initLiveDiceChannel(){
-  if(!CLOUD.currentUser) return;
   try{
     if(!liveDiceBC&&typeof BroadcastChannel!=='undefined'){
       liveDiceBC=new BroadcastChannel('scherbensturm_live_dice_bc');
-      liveDiceBC.onmessage=ev=>{if(ev?.data&&CLOUD.currentUser) handleIncomingDicePayload(ev.data,true);};
+      liveDiceBC.onmessage=ev=>{if(ev?.data) handleIncomingDicePayload(ev.data,true);};
     }
   }catch(e){}
   const connectSSE=(force=false)=>{
-    if(!CLOUD.currentUser) return;
     try{
       const topic=getLiveDiceTopic();
-      if(!topic||CLOUD.liveRelayEnabled===false){
-        if(liveDiceES){try{liveDiceES.close();}catch(e){} liveDiceES=null;}
-        liveDiceTopicCur='';
-        if(CLOUD.diceConnected){CLOUD.diceConnected=false;updateLobbyLiveDiceDOM();}
-        return;
-      }
       const closed=liveDiceES&&liveDiceES.readyState===2;
       if(!force&&liveDiceES&&!closed&&liveDiceTopicCur===topic) return;
       if(liveDiceES){try{liveDiceES.close();}catch(e){} liveDiceES=null;}
@@ -1301,14 +1247,14 @@ export function initLiveDiceChannel(){
         liveDiceES.onopen=()=>{CLOUD.diceConnected=true;updateLobbyLiveDiceDOM();};
         liveDiceES.onerror=()=>{CLOUD.diceConnected=false;updateLobbyLiveDiceDOM();};
         liveDiceES.onmessage=ev=>{
-          if(!ev?.data||!CLOUD.currentUser||CLOUD.liveRelayEnabled===false) return;
+          if(!ev?.data) return;
           try{
             const outer=JSON.parse(ev.data);
             if(outer&&outer.event==='message'){
               const rawMsg=typeof outer.message==='string'?outer.message.trim():'';
               if(rawMsg.startsWith('{')||rawMsg.startsWith('[')){
                 handleIncomingDicePayload(JSON.parse(rawMsg),true);
-              }else if(outer.attachment&&typeof outer.attachment.url==='string'&&/^https:\/\/ntfy\.sh\//i.test(outer.attachment.url)){
+              }else if(outer.attachment&&typeof outer.attachment.url==='string'&&/^https:\/\//i.test(outer.attachment.url)){
                 fetch(outer.attachment.url).then(r=>r.ok?r.text():'').then(txt=>{
                   const t=String(txt||'').trim();
                   if(t.startsWith('{')||t.startsWith('[')) handleIncomingDicePayload(JSON.parse(t),true);
@@ -1326,7 +1272,6 @@ export function initLiveDiceChannel(){
   if(!liveFocusListenersBound&&typeof document!=='undefined'){
     liveFocusListenersBound=true;
     document.addEventListener('visibilitychange',()=>{
-      if(!CLOUD.currentUser) return;
       if(document.hidden){
         if(CLOUD_SYNC.dirty&&!CLOUD.viewingRemote&&UI.sheetLoaded&&!UI.inLobby&&canWriteCurrentSheetToCloud()){
           sendKeepaliveSnapshot();
@@ -1338,7 +1283,6 @@ export function initLiveDiceChannel(){
       syncCloudRegistry(false);
     });
     window.addEventListener('online',()=>{
-      if(!CLOUD.currentUser) return;
       connectSSE(true);
       syncCloudRegistry(false);
       refreshOpenSheetLiveState(false);
@@ -1348,15 +1292,8 @@ export function initLiveDiceChannel(){
     let lastLivePollMs=0;
     let lastSheetPollMs=0;
     liveDicePollTimer=setInterval(()=>{
-      if(!CLOUD.currentUser||document.hidden) return;
-      if(CLOUD.liveRelayEnabled===false&&liveDiceES){
-        try{liveDiceES.close();}catch(e){}
-        liveDiceES=null;
-        liveDiceTopicCur='';
-        CLOUD.diceConnected=false;
-      }else if(liveDiceES&&liveDiceES.readyState===2){
-        connectSSE(true);
-      }
+      if(document.hidden) return;
+      if(liveDiceES&&liveDiceES.readyState===2) connectSSE(true);
       const now=Date.now();
       if(isOpenSheetMatching(S?.charId)){
         const sheetGap=CLOUD.diceConnected?12000:6000;
@@ -1378,12 +1315,10 @@ export function initLiveDiceChannel(){
   }
 }
 export function sendLiveBroadcast(payload){
-  if(!CLOUD.currentUser) return;
   try{if(liveDiceBC) liveDiceBC.postMessage(payload);}catch(e){}
   try{hooks.sendRtcLive?.(payload);}catch(e){}
   try{
     const topic=getLiveDiceTopic();
-    if(!topic||CLOUD.liveRelayEnabled===false) return;
     fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`,{method:'POST',body:JSON.stringify(payload)}).catch(()=>{});
   }catch(e){warnCatch('Live-Broadcast',e);}
 }
@@ -1528,247 +1463,7 @@ export function clearLiveDiceFeed(){
 }
 
 export const getCloudEndpoint=()=>{const base=String(CLOUD.serverUrl||'').trim().replace(/\/+$/,'');return `${base}/.netlify/functions/sheets`;};
-export const getAuthEndpoint=()=>{const base=String(CLOUD.serverUrl||'').trim().replace(/\/+$/,'');return `${base}/.netlify/functions/auth`;};
-
-export async function callAuthApi(action, payload={}){
-  try{
-    const res=await cloudFetch(getAuthEndpoint(),{
-      method:'POST',
-      cache:'no-store',
-      headers:{'Content-Type':'application/json','Accept':'application/json'},
-      body:JSON.stringify({action,...payload})
-    });
-    const data=await res.json().catch(()=>null);
-    if(res.status===404){
-      CLOUD.authServerAvailable=false;
-      return {ok:false,status:404,offline:true,data:data||{error:'Auth-Server nicht erreichbar.'}};
-    }
-    if(data&&typeof data==='object') CLOUD.authServerAvailable=true;
-    return {ok:res.ok,status:res.status,offline:false,data:data||{error:`HTTP ${res.status}`}};
-  }catch(e){
-    return {ok:false,status:0,offline:true,data:{error:'Auth-Server nicht erreichbar.'}};
-  }
-}
-
-export function applyAuthSessionState(data){
-  if(!data||typeof data!=='object') return;
-  CLOUD.authChecked=true;
-  if(data.configured===false){
-    CLOUD.authConfigured=false;
-    CLOUD.currentUser='';
-    CLOUD.isAdmin=false;
-    CLOUD.isSuperAdmin=false;
-    CLOUD.has2fa=false;
-    CLOUD.backupCodesRemaining=0;
-    CLOUD.totpEnabledAtMs=0;
-    CLOUD.usersWith2fa=[];
-    CLOUD.mustChangePassword=false;
-    CLOUD.coAdmins=[];
-    CLOUD.hasInviteCode=false;
-    CLOUD.inviteCode='';
-    CLOUD.liveDiceTopic='';
-    try{localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){}
-    return;
-  }
-  CLOUD.authConfigured=true;
-  if(data.superAdminKey) CLOUD.superAdminKey=String(data.superAdminKey).trim().toLowerCase()||'snikkas';
-  if(data.inviteRequired!==undefined) CLOUD.inviteRequired=data.inviteRequired!==false;
-  if(data.hasAnyUsers!==undefined) CLOUD.hasAnyUsers=Boolean(data.hasAnyUsers);
-  if(data.authenticated===true){
-    CLOUD.currentUser=String(data.user||'').trim();
-    CLOUD.isAdmin=Boolean(data.isAdmin);
-    CLOUD.isSuperAdmin=Boolean(data.isSuperAdmin);
-    CLOUD.has2fa=Boolean(data.has2fa);
-    CLOUD.backupCodesRemaining=Number(data.backupCodesRemaining||0);
-    CLOUD.totpEnabledAtMs=Number(data.totpEnabledAtMs||0);
-    CLOUD.usersWith2fa=Array.isArray(data.usersWith2fa)?data.usersWith2fa.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean):[];
-    CLOUD.mustChangePassword=Boolean(data.mustChangePassword);
-    CLOUD.coAdmins=Array.isArray(data.coAdmins)?data.coAdmins.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean):[];
-    if(data.hasInviteCode!==undefined) CLOUD.hasInviteCode=Boolean(data.hasInviteCode);
-    if(data.inviteCode!==undefined) CLOUD.inviteCode=String(data.inviteCode||'');
-    if(data.liveRelayEnabled!==undefined) CLOUD.liveRelayEnabled=data.liveRelayEnabled!==false;
-    if(data.liveDiceTopic!==undefined) CLOUD.liveDiceTopic=String(data.liveDiceTopic||'').trim();
-    safeStorageSet('scherbensturm_cloud_user',CLOUD.currentUser);
-    try{localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){}
-  }else if(data.authenticated===false){
-    CLOUD.currentUser='';
-    CLOUD.isAdmin=false;
-    CLOUD.isSuperAdmin=false;
-    CLOUD.has2fa=false;
-    CLOUD.backupCodesRemaining=0;
-    CLOUD.totpEnabledAtMs=0;
-    CLOUD.usersWith2fa=[];
-    CLOUD.mustChangePassword=false;
-    CLOUD.coAdmins=[];
-    CLOUD.hasInviteCode=false;
-    CLOUD.inviteCode='';
-    CLOUD.liveDiceTopic='';
-    try{localStorage.removeItem('scherbensturm_cloud_user');localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){}
-  }
-}
-
-export async function fetchAuthSession(){
-  const res=await callAuthApi('me');
-  if(res.offline){
-    CLOUD.authServerAvailable=false;
-    CLOUD.authChecked=true;
-    return res;
-  }
-  if(res.data&&typeof res.data==='object'){
-    applyAuthSessionState(res.data);
-  }
-  return res;
-}
-
-export async function authLogin(username,password){
-  const res=await callAuthApi('login',{username,password});
-  if(res.ok&&res.data&&!res.data.needs2fa) applyAuthSessionState(res.data);
-  return res;
-}
-
-export async function authVerify2fa(code){
-  const res=await callAuthApi('verify2fa',{code});
-  if(res.ok&&res.data) applyAuthSessionState(res.data);
-  return res;
-}
-
-export async function authTotpSetupStart(){
-  return await callAuthApi('totpSetupStart');
-}
-
-export async function authTotpSetupConfirm(code){
-  const res=await callAuthApi('totpSetupConfirm',{code});
-  if(res.ok&&res.data){
-    CLOUD.has2fa=true;
-    CLOUD.backupCodesRemaining=Number(res.data.backupCodesRemaining??8);
-    CLOUD.totpEnabledAtMs=Number(res.data.totpEnabledAtMs||Date.now());
-    if(Array.isArray(res.data.usersWith2fa)){
-      CLOUD.usersWith2fa=res.data.usersWith2fa.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
-    }
-  }
-  return res;
-}
-
-export async function authTotpDisable(password,code){
-  const res=await callAuthApi('totpDisable',{password,code});
-  if(res.ok){
-    CLOUD.has2fa=false;
-    CLOUD.backupCodesRemaining=0;
-    CLOUD.totpEnabledAtMs=0;
-    if(Array.isArray(res.data?.usersWith2fa)){
-      CLOUD.usersWith2fa=res.data.usersWith2fa.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
-    }
-  }
-  return res;
-}
-
-export async function authRegenerateBackupCodes(password,code){
-  const res=await callAuthApi('regenerateBackupCodes',{password,code});
-  if(res.ok&&res.data){
-    CLOUD.backupCodesRemaining=Number(res.data.backupCodesRemaining??8);
-  }
-  return res;
-}
-
-export async function authAdminReset2fa(targetUser){
-  const res=await callAuthApi('adminReset2fa',{targetUser});
-  if(res.ok&&Array.isArray(res.data?.usersWith2fa)){
-    CLOUD.usersWith2fa=res.data.usersWith2fa.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
-  }
-  return res;
-}
-
-export async function authRegister(username,password,inviteCode=''){
-  const res=await callAuthApi('register',{username,password,inviteCode});
-  if(res.ok&&res.data) applyAuthSessionState(res.data);
-  return res;
-}
-
-export async function authLogout(allDevices=false){
-  const res=await callAuthApi(allDevices?'logoutAll':'logout');
-  applyAuthSessionState({configured:CLOUD.authConfigured,authenticated:false,superAdminKey:CLOUD.superAdminKey,inviteRequired:CLOUD.inviteRequired,hasAnyUsers:CLOUD.hasAnyUsers});
-  return res;
-}
-
-export async function authChangePassword(currentPassword,newPassword){
-  const res=await callAuthApi('changePassword',{currentPassword,newPassword});
-  if(res.ok&&res.data){
-    CLOUD.mustChangePassword=Boolean(res.data.mustChangePassword);
-    if(res.data.liveRelayEnabled!==undefined) CLOUD.liveRelayEnabled=res.data.liveRelayEnabled!==false;
-    if(res.data.liveDiceTopic!==undefined) CLOUD.liveDiceTopic=String(res.data.liveDiceTopic||'').trim();
-    if(CLOUD.currentUser&&!CLOUD.mustChangePassword) initLiveDiceChannel();
-  }
-  return res;
-}
-
-export async function authAdminResetPassword(targetUser){
-  return await callAuthApi('adminResetPassword',{targetUser});
-}
-
-export async function authSetCoAdmin(targetUser,enabled){
-  const res=await callAuthApi('setCoAdmin',{targetUser,enabled:Boolean(enabled)});
-  if(res.ok&&Array.isArray(res.data?.coAdmins)){
-    CLOUD.coAdmins=res.data.coAdmins.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
-  }
-  return res;
-}
-
-export async function authSetInviteCode({inviteCode='',generate=false}={}){
-  const res=await callAuthApi('setInviteCode',{inviteCode,generate:Boolean(generate)});
-  if(res.ok&&res.data){
-    CLOUD.hasInviteCode=Boolean(res.data.hasInviteCode);
-    CLOUD.inviteCode=String(res.data.inviteCode||'');
-    CLOUD.inviteRequired=res.data.inviteRequired!==false;
-  }
-  return res;
-}
-
-export async function authSetLiveRelay({enabled,rotate=false}={}){
-  const payload={};
-  if(typeof enabled==='boolean') payload.enabled=enabled;
-  if(rotate) payload.rotate=true;
-  const res=await callAuthApi('setLiveRelay',payload);
-  if(res.ok&&res.data){
-    CLOUD.liveRelayEnabled=res.data.liveRelayEnabled!==false;
-    CLOUD.liveDiceTopic=CLOUD.liveRelayEnabled?String(res.data.liveDiceTopic||'').trim():'';
-    if(CLOUD.currentUser) initLiveDiceChannel();
-  }
-  return res;
-}
-
-export async function authEmergencyRecovery(recoveryCode,newPassword,reset2fa=false){
-  const res=await callAuthApi('emergencyRecovery',{recoveryCode,newPassword,reset2fa:Boolean(reset2fa)});
-  if(res.ok&&res.data) applyAuthSessionState(res.data);
-  return res;
-}
-
-export async function authRenameUser(oldName,newName){
-  return await callAuthApi('renameUser',{oldName,newName});
-}
-
-export async function authAdminDeleteUser(targetUser){
-  const res=await callAuthApi('adminDeleteUser',{targetUser});
-  if(res.ok&&Array.isArray(res.data?.coAdmins)){
-    CLOUD.coAdmins=res.data.coAdmins.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
-  }
-  if(res.ok&&Array.isArray(res.data?.usersWith2fa)){
-    CLOUD.usersWith2fa=res.data.usersWith2fa.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
-  }
-  return res;
-}
-export async function syncCloudRegistry(push=false,opts={}){
-  if(!push){
-    if(registryPushInFlight>0||(Date.now()-lastRegistryPushMs<2500)) return;
-    if(registryPullFlight) return registryPullFlight;
-    if(!opts?.force&&CLOUD.registryLoaded&&(Date.now()-lastRegistryPullMs<1500)) return;
-    const job=syncCloudRegistryImpl(false);
-    registryPullFlight=job.finally(()=>{ if(registryPullFlight===job) registryPullFlight=null; });
-    return registryPullFlight;
-  }
-  return syncCloudRegistryImpl(true);
-}
-async function syncCloudRegistryImpl(push=false){
-  if(!CLOUD.currentUser) return;
+export async function syncCloudRegistry(push=false){
   if(!push&&(registryPushInFlight>0||(Date.now()-lastRegistryPushMs<2500))) return;
   if(push){
     if(registryPushInFlight>0){
@@ -1791,6 +1486,7 @@ async function syncCloudRegistryImpl(push=false){
     campaigns:normalizeCampaigns(CLOUD.registry.campaigns),
     gmUsers:Array.isArray(CLOUD.registry.gmUsers)?[...new Set(CLOUD.registry.gmUsers.map(u=>String(u||'').trim()).filter(Boolean))]:[],
     lobbyLogo:String(CLOUD.registry.lobbyLogo??''),
+    adminHash:CLOUD.registry.adminHash??'',
     diceClearedAt:toInt(CLOUD.registry.diceClearedAt,0),
     diceClearedByCamp:clone(CLOUD.registry.diceClearedByCamp||{}),
     charLobby:(CLOUD.registry.charLobby&&typeof CLOUD.registry.charLobby==='object')?clone(CLOUD.registry.charLobby):{},
@@ -1928,25 +1624,13 @@ async function syncCloudRegistryImpl(push=false){
             const rTs=toInt(rIn.updatedAtMs,0), lTs=toInt(lIn.updatedAtMs,0);
             const pickLoc=(lRev!==rRev)?(lRev>rRev):((lTs>rTs)||(lTs===rTs&&push));
             let chosen=pickLoc?lIn:rIn;
-            const other=pickLoc?rIn:lIn;
             const lWipe=toInt(lIn.wipedAt,0), rWipe=toInt(rIn.wipedAt,0);
             if(lWipe && lWipe>=toInt(rIn.updatedAtMs,0) && lWipe>=rWipe) chosen=lIn;
             else if(rWipe && rWipe>=toInt(lIn.updatedAtMs,0) && rWipe>lWipe) chosen=rIn;
             const live=CLOUD.registry?.initiatives?.[cid];
             if(live && (toInt(live.rev,0)>toInt(chosen.rev,0) || (toInt(live.wipedAt,0) && toInt(live.wipedAt,0)>=toInt(chosen.updatedAtMs,0) && !(chosen.entries||[]).length===false && toInt(live.wipedAt,0)>=toInt(chosen.wipedAt,0)))) chosen=live;
-            const normChosen=normalizeInitiativeState(chosen);
-            const normOther=normalizeInitiativeState(other);
-            if(normChosen.active&&normOther.active&&normChosen.round===normOther.round&&toInt(normChosen.wipedAt,0)===toInt(normOther.wipedAt,0)){
-              const otherById=new Map(normOther.entries.map(e=>[e.id,e]));
-              const otherByChar=new Map(normOther.entries.filter(e=>e.charId).map(e=>[e.charId,e]));
-              normChosen.entries.forEach(e=>{
-                const oe=otherById.get(e.id)||(e.charId?otherByChar.get(e.charId):null);
-                if(oe&&toInt(oe.actions?.updatedAt,0)>toInt(e.actions?.updatedAt,0)){
-                  e.actions=oe.actions;
-                }
-              });
-            }
-            mergedInitiatives[cid]=normChosen;
+            mergedInitiatives[cid]=normalizeInitiativeState(chosen);
+
           }
         });
         const accountMeta=mergeAccountRegistry(rem.registry, localSnap||CLOUD.registry, push, delSet);
@@ -1963,7 +1647,7 @@ async function syncCloudRegistryImpl(push=false){
           campaigns:mergedCampaigns,
           gmUsers: push ? (localSnap.gmUsers||[]) : (Array.isArray(rem.registry.gmUsers)?rem.registry.gmUsers:(CLOUD.registry.gmUsers||[])),
           lobbyLogo: push ? (localSnap.lobbyLogo??'') : (rem.registry.lobbyLogo!==undefined?String(rem.registry.lobbyLogo):(CLOUD.registry.lobbyLogo||'')),
-          adminHash:'',
+          adminHash:push?(localSnap.adminHash!==''?localSnap.adminHash:(rem.registry.adminHash||'')):(rem.registry.adminHash||CLOUD.registry.adminHash||''),
           diceClearedAt:clrAt,
           diceClearedByCamp:mergedDiceClearedByCamp,
           diceFeed:CLOUD.diceFeed||[],
@@ -2050,11 +1734,9 @@ async function syncCloudRegistryImpl(push=false){
       ensureAllRegistryUsers();
       CLOUD.registry.campaigns=normalizeCampaigns(localSnap?localSnap.campaigns:CLOUD.registry.campaigns);
       const payload={charId:REGISTRY_ID,profile:{name:'__REGISTRY__'},registry:CLOUD.registry,_summary:{updatedAt:stamp()}};
-      await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       lastRegistryPushMs=Date.now();
       saveRegistryLocal();
-    }else{
-      lastRegistryPullMs=Date.now();
     }
   }catch(e){saveRegistryLocal();}
   finally{
@@ -2107,13 +1789,6 @@ export async function renameUserAccount(oldName,newName){
   if(conflictKey&&conflictKey.toLowerCase()!==oldKey.toLowerCase()){
     toast(`⚠️ Der Benutzername „${conflictKey}“ ist bereits vergeben.`);
     return false;
-  }
-  if(CLOUD.authServerAvailable){
-    const authRes=await authRenameUser(oldKey,cleanNew);
-    if(!authRes.ok&&!authRes.offline){
-      toast(`🔒 ${authRes.data?.error||'Umbenennung vom Server abgelehnt.'}`);
-      return false;
-    }
   }
   const oldLow=oldKey.toLowerCase();
   const isOldUser=v=>String(v||'').trim().toLowerCase()===oldLow;
@@ -2237,7 +1912,7 @@ export async function renameUserAccount(oldName,newName){
   for(const cid of ownedCharIds){
     if(!cid||cid===REGISTRY_ID||cid===LIBRARY_ID||cid===PATCHNOTES_ID||cid===FEEDBACK_ID||cid===ICON_STORE_ID) continue;
     try{
-      const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(cid)}`,{headers:getSheetAuthHeaders()});
+      const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(cid)}`,{headers:{'Accept':'application/json'}});
       if(!res.ok) continue;
       const data=await res.json();
       if(!data||data.error) continue;
@@ -2245,7 +1920,8 @@ export async function renameUserAccount(oldName,newName){
         data.owner=cleanNew;
         if(!data._summary||typeof data._summary!=='object') data._summary={};
         data._summary.owner=cleanNew;
-        await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+        if(CLOUD.isAdmin) data._AdminOverride=true;
+        await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       }
     }catch(e){warnCatch('Charakter umbenennen',e);}
   }
@@ -2566,12 +2242,12 @@ export async function kickCharFromCampaign(charId){
 }
 export async function duplicateCharacterSheet(charId){
   if(!CLOUD.currentUser&&!CLOUD.isAdmin){toast('🔒 Bitte zuerst anmelden.');return;}
-  if(isEnemySheet(charId)&&!canViewEnemySheet(charId)){toast('Keine Berechtigung zum Kopieren dieses NSC-Bogens.');return;}
+  if(isEnemySheet(charId)&&!canViewEnemySheet(charId)){toast('🔒 Keine Berechtigung zum Kopieren dieses Gegnerbogens.');return;}
   try{
     let srcData=null;
     if(UI.sheetLoaded&&S.charId===charId&&!CLOUD.viewingRemote){srcData=clone(S);}
     else{
-      const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(charId)}`,{headers:getSheetAuthHeaders()});
+      const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(charId)}`,{headers:{'Accept':'application/json'}});
       if(res.ok) srcData=await res.json();
     }
     if(!srcData||srcData.error){toast('⚠️ Charakterdaten für Kopie konnten nicht geladen werden.');return;}
@@ -2583,7 +2259,7 @@ export async function duplicateCharacterSheet(charId){
     if(!srcData.profile) srcData.profile={};
     srcData.profile.name=`${String(srcData.profile.name||(isEnemy?'Vorlage':'Charakter')).trim()} (Kopie)`;
     if(isEnemy){
-      const newMeta=normalizeEnemyMeta({isEnemy:false,campaignIds:[],diceVisibleByCamp:{},archived:false,category:srcData.enemyMeta?.category||'',stance:srcData.enemyMeta?.stance||'',updatedAtMs:Date.now()});
+      const newMeta=normalizeEnemyMeta({isEnemy:false,campaignIds:[],diceVisibleByCamp:{},archived:false,category:srcData.enemyMeta?.category||'',updatedAtMs:Date.now()});
       srcData.sheetType='enemy';
       srcData.enemyMeta=newMeta;
       if(!CLOUD.registry.enemyMeta||typeof CLOUD.registry.enemyMeta!=='object') CLOUD.registry.enemyMeta={};
@@ -2599,7 +2275,7 @@ export async function duplicateCharacterSheet(charId){
     CLOUD.registry.charCampaigns[newId]='default';
     if(!isEnemy) markCharPrivate(newId);
     await syncCloudRegistry(true);
-    await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(srcData)});
+    await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(srcData)});
     await fetchLobbyList(true);
     toast(isEnemy?`📋 Vorlagen-Kopie „${srcData.profile.name}“ angelegt!`:`📋 Kopie „${srcData.profile.name}“ unter „Ohne Kampagne / Allgemein“ angelegt!`);
   }catch(e){toast('⚠️ Kopieren fehlgeschlagen.');}
@@ -2655,16 +2331,12 @@ export async function fetchLobbyList(silent=false){
   return lobbyListFlight;
 }
 async function fetchLobbyListJob(silent=false){
-  if(!CLOUD.currentUser) return;
   const showLoader=!silent||!CLOUD.list.length;
   if(showLoader){CLOUD.loading=true; CLOUD.error=''; if(UI.inLobby){hooks.renderHeader?.();hooks.renderMain?.();}}
   else CLOUD.error='';
   try{
-    const [,res]=await Promise.all([
-      syncCloudRegistry(false),
-      fetchJsonNoStore(getCloudEndpoint())
-    ]);
-    if(res.status===401) return;
+    await syncCloudRegistry(false);
+    const res=await fetchJsonNoStore(getCloudEndpoint());
     if(!res.ok) throw new Error(`HTTP ${res.status}`);
     const data=await res.json();
     const validCampIds=new Set(getCampaigns().map(c=>c.id));
@@ -2745,10 +2417,6 @@ async function fetchLobbyListJob(silent=false){
   }finally{
     CLOUD.loading=false;
     if(UI.inLobby){hooks.renderHeader?.();hooks.renderMain?.();}
-    else if(UI.inHome){
-      hooks.renderHeader?.();
-      if(!document.activeElement?.closest?.('#formLobbyAuth')) hooks.renderMain?.();
-    }
   }
 }
 export function canWriteCurrentSheetToCloud(){
@@ -2985,7 +2653,6 @@ function buildSheetExtraBarsLive(sheet, M){
   return out;
 }
 export function broadcastSheetResources(sheet=S, { force=false, appendedWounds=null }={}){
-  if(sheet===S&&CLOUD.viewingRemote) return;
   const cid=String(sheet?.charId||'').trim();
   if(!cid||!sheet?.secondary) return;
   const M=calcActiveMods(sheet);
@@ -3116,14 +2783,13 @@ export function buildCloudPushSnapshot(opts={}){
     liSelf.activeStatuses=activeStatuses;
   }
   const effLiveRev=Math.max(toInt(S._liveRev,0),lastOpenSheetLiveCharId===S.charId?lastOpenSheetLiveRev:0);
-  const payload={...S,_liveRev:effLiveRev,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):undefined,cloudAutoSync:true,campaignId:S.campaignId,_summary:{owner:S.owner||'',campaignId:S.campaignId,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):null,lpMax,mlpMax,lpRegen,mlpRegen,apMax,mapMax,activeStatuses,ini:getIniTot(M),publicNote:pubNoteContent,publicPages:pubPages,liveRev:effLiveRev,updatedAt:nowTs}};
+  const payload={...S,_liveRev:effLiveRev,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):undefined,cloudAutoSync:true,campaignId:S.campaignId,_AdminOverride:CLOUD.isAdmin,_summary:{owner:S.owner||'',campaignId:S.campaignId,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):null,lpMax,mlpMax,lpRegen,mlpRegen,apMax,mapMax,activeStatuses,ini:getIniTot(M),publicNote:pubNoteContent,publicPages:pubPages,liveRev:effLiveRev,updatedAt:nowTs}};
   const bodyJson=JSON.stringify(payload);
   const byteSize=(typeof Blob!=='undefined')?new Blob([bodyJson]).size:(bodyJson.length*2);
-  return {blocked:false,charId:S.charId,charName:S.profile.name||(isEnemy?'NSC':'Charakter'),metaSig,needRegistryPush,bodyJson,byteSize};
+  return {blocked:false,charId:S.charId,charName:S.profile.name||(isEnemy?'Gegner':'Charakter'),metaSig,needRegistryPush,bodyJson,byteSize};
 }
 let _quickStatusPushTimer=null;
 export function broadcastSheetStatuses(sheet=S){
-  if(sheet===S&&CLOUD.viewingRemote) return;
   const cid=String(sheet?.charId||'').trim();
   if(!cid) return;
   const activeStatuses=getSheetActiveStatuses(sheet);
@@ -3153,7 +2819,7 @@ export function sendKeepaliveSnapshot(){
   const useKeepalive=snap.byteSize<CLOUD_SYNC_KEEPALIVE_LIMIT;
   CLOUD_SYNC.dirty=false;
   try{
-    cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:snap.bodyJson,keepalive:useKeepalive}).catch(()=>{});
+    fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:snap.bodyJson,keepalive:useKeepalive}).catch(()=>{});
     return true;
   }catch(e){return false;}
 }
@@ -3191,7 +2857,7 @@ export async function pushToCloud(silent=false,opts={}){
     let ok=false, registrySynced=!snap.needRegistryPush;
     try{
       if(opts.keepalive){
-        const res=await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:snap.bodyJson,keepalive:useKeepalive});
+        const res=await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:snap.bodyJson,keepalive:useKeepalive});
         const data=await res.json().catch(()=>({}));
         if(!res.ok||data.error) throw new Error(data.error||`HTTP ${res.status}`);
         if(snap.needRegistryPush){
@@ -3202,7 +2868,7 @@ export async function pushToCloud(silent=false,opts={}){
           await syncCloudRegistry(true);
           registrySynced=true;
         }
-        const res=await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:snap.bodyJson});
+        const res=await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:snap.bodyJson});
         const data=await res.json().catch(()=>({}));
         if(!res.ok||data.error) throw new Error(data.error||`HTTP ${res.status}`);
       }
@@ -3234,25 +2900,24 @@ export async function pushToCloud(silent=false,opts={}){
       }
       if(!silent) toast(`⚠️ Cloud-Fehler: ${msg}`);
     }finally{
-      if(CLOUD_SYNC.inFlightPromise===run){
-        CLOUD_SYNC.inFlight=false;
-        CLOUD.syncing=false;
-        CLOUD_SYNC.inFlightPromise=null;
-      }
+      CLOUD_SYNC.inFlight=false;
+      CLOUD.syncing=false;
+      CLOUD_SYNC.inFlightPromise=null;
       updateCloudSyncStatusDOM();
-      if(S.charId===myCharId&&!ok){
-        scheduleCloudSyncRetry();
-      }else if(CLOUD_SYNC.dirty&&!CLOUD_SYNC.inFlight&&!CLOUD.viewingRemote&&canWriteCurrentSheetToCloud()&&(typeof navigator==='undefined'||navigator.onLine!==false)){
-        const followCharId=String(S.charId||'').trim();
-        const nextSilent=CLOUD_SYNC.pendingSilent;
-        const nextForceReg=CLOUD_SYNC.pendingForceRegistry;
-        CLOUD_SYNC.pendingSilent=true;
-        CLOUD_SYNC.pendingForceRegistry=false;
-        setTimeout(()=>{
-          if(CLOUD_SYNC.dirty&&!CLOUD_SYNC.inFlight&&String(S.charId||'').trim()===followCharId&&!CLOUD.viewingRemote&&canWriteCurrentSheetToCloud()){
-            pushToCloud(nextSilent,{forceRegistry:nextForceReg,fromFollowUp:true});
-          }
-        },0);
+      if(S.charId===myCharId){
+        if(!ok){
+          scheduleCloudSyncRetry();
+        }else if(CLOUD_SYNC.dirty&&!CLOUD.viewingRemote&&canWriteCurrentSheetToCloud()&&(typeof navigator==='undefined'||navigator.onLine!==false)){
+          const nextSilent=CLOUD_SYNC.pendingSilent;
+          const nextForceReg=CLOUD_SYNC.pendingForceRegistry;
+          CLOUD_SYNC.pendingSilent=true;
+          CLOUD_SYNC.pendingForceRegistry=false;
+          setTimeout(()=>{
+            if(CLOUD_SYNC.dirty&&!CLOUD_SYNC.inFlight&&S.charId===myCharId&&!CLOUD.viewingRemote&&canWriteCurrentSheetToCloud()){
+              pushToCloud(nextSilent,{forceRegistry:nextForceReg,fromFollowUp:true});
+            }
+          },0);
+        }
       }
     }
     return ok;
@@ -3264,7 +2929,6 @@ export async function flushCloudSyncNow(opts={}){
   flushPendingSave(false);
   if(CLOUD.viewingRemote) return false;
   if(!canWriteCurrentSheetToCloud()) return false;
-  const startCharId=String(S.charId||'').trim();
   const silent=opts.silent!==false;
   const force=Boolean(opts.force);
   const keepalive=Boolean(opts.keepalive);
@@ -3290,7 +2954,7 @@ export async function flushCloudSyncNow(opts={}){
       if(opts.maxWaitMs>0) await Promise.race([waitCur,new Promise(r=>setTimeout(r,opts.maxWaitMs))]);
       else await waitCur;
     }
-    if(String(S.charId||'').trim()===startCharId&&CLOUD_SYNC.dirty&&!CLOUD_SYNC.inFlight&&!keepalive&&canWriteCurrentSheetToCloud()){
+    if(CLOUD_SYNC.dirty&&!CLOUD_SYNC.inFlight&&!keepalive&&canWriteCurrentSheetToCloud()){
       const followP=pushToCloud(silent,{forceRegistry,fromFlush:true});
       if(opts.maxWaitMs>0) await Promise.race([followP,new Promise(r=>setTimeout(r,opts.maxWaitMs))]);
       else await followP;
@@ -3305,144 +2969,62 @@ export async function flushCloudSyncNow(opts={}){
   else await runP;
   return CLOUD_SYNC.status==='saved';
 }
-const pendingSaveByCharId=new Map();
-let sheetLoadSeq=0;
-let sheetLoadAbort=null;
-
-export function updateSheetLoadingDOM(){
-  if(typeof document==='undefined') return;
-  const activeId=String(CLOUD.loadingCharId||'').trim();
-  const sel='[data-action="cloud-edit-char"][data-id],[data-action="cloud-view-char"][data-id],[data-action="cloud-load-char"][data-id]';
-  document.querySelectorAll(sel).forEach(el=>{
-    const cid=String(el.dataset?.id||'').trim();
-    const isThis=Boolean(activeId&&cid===activeId);
-    if(isThis){
-      if(!el.dataset.origText){
-        el.dataset.origText=el.textContent||'';
-      }
-      el.classList.add('is-loading');
-      el.setAttribute('aria-busy','true');
-      el.style.opacity='0.75';
-    }else{
-      el.classList.remove('is-loading');
-      el.removeAttribute('aria-busy');
-      el.style.opacity='';
-      if(el.dataset.origText!==undefined) delete el.dataset.origText;
-    }
-  });
-}
-
-export function cancelPendingSheetLoad(){
-  sheetLoadSeq++;
-  if(sheetLoadAbort){
-    try{ sheetLoadAbort.abort(); }catch(e){}
-    sheetLoadAbort=null;
-  }
-  if(CLOUD.loadingCharId){
-    CLOUD.loadingCharId='';
-    updateSheetLoadingDOM();
-  }
-}
-
-export async function flushBeforeCharacterSwitch(nextCharId=''){
+export async function flushBeforeCharacterSwitch(){
   flushPendingSave(false);
-  if(!CLOUD.viewingRemote&&UI.sheetLoaded&&!UI.inLobby&&!UI.inHome&&canWriteCurrentSheetToCloud()){
+  if(!CLOUD.viewingRemote&&UI.sheetLoaded&&!UI.inLobby&&canWriteCurrentSheetToCloud()){
     if(CLOUD_SYNC.dirty||CLOUD_SYNC.debounceTimer!==null||CLOUD_SYNC.inFlight||CLOUD_SYNC.status==='error'){
-      const outId=String(S.charId||'').trim();
-      const nextId=String(nextCharId||'').trim();
-      const sameChar=Boolean(nextId&&outId&&nextId===outId);
-      if(!sameChar&&CLOUD_SYNC.inFlight&&CLOUD_SYNC.dirty){
-        sendKeepaliveSnapshot();
-      }
-      const p=flushCloudSyncNow({silent:true,maxWaitMs:3500});
-      if(outId){
-        pendingSaveByCharId.set(outId,p);
-        p.finally(()=>{
-          if(pendingSaveByCharId.get(outId)===p) pendingSaveByCharId.delete(outId);
-        });
-      }
-      if(sameChar){
-        await p;
-      }
+      await flushCloudSyncNow({silent:true,maxWaitMs:3500});
     }
   }
 }
-
 export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=false){
-  const targetId=String(id||'').trim();
-  if(!targetId) return false;
-  const mySeq=++sheetLoadSeq;
-  if(sheetLoadAbort){
-    try{ sheetLoadAbort.abort(); }catch(e){}
-  }
-  const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
-  sheetLoadAbort=ctrl;
-  let timedOut=false;
-  const timer=ctrl?setTimeout(()=>{
-    timedOut=true;
-    try{ ctrl.abort(); }catch(e){}
-  },20000):null;
-  CLOUD.loadingCharId=targetId;
-  updateSheetLoadingDOM();
   try{
-    if(UI.sheetLoaded&&!UI.inLobby&&!UI.inHome&&!CLOUD.viewingRemote&&(targetId!==S.charId||asViewOnly)){
-      await flushBeforeCharacterSwitch(targetId);
-      if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
+    if(UI.sheetLoaded&&!UI.inLobby&&!CLOUD.viewingRemote&&(id!==S.charId||asViewOnly)){
+      await flushBeforeCharacterSwitch();
     }
-    const inflightForTarget=pendingSaveByCharId.get(targetId);
-    if(inflightForTarget){
-      await Promise.race([inflightForTarget,new Promise(r=>setTimeout(r,3500))]);
-      if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
-    }
-    const url=`${getCloudEndpoint()}?id=${encodeURIComponent(targetId)}`;
-    const res=await cloudFetch(url,{
-      headers:getSheetAuthHeaders(),
-      cache:'no-store',
-      ...(ctrl?{signal:ctrl.signal}:{})
-    });
-    if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
+    const url=`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`;
+    const res=await fetch(url,{headers:{'Accept':'application/json'}});
     const data=await res.json();
-    if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
-    if(!res.ok||data.error){if(!autoFallbackView)toast(`⚠️ ${data.error||'Charakter konnte nicht geladen werden.'}`);return false;}
-    const isEnemy=Boolean(data.sheetType==='enemy'||data._summary?.sheetType==='enemy'||isEnemySheet(targetId));
+    if(!res.ok||data.error){if(!autoFallbackView)toast(`⚠️ ${data.error||'Charakter konnte nicht geladen werden.'}`);return;}
+    const isEnemy=Boolean(data.sheetType==='enemy'||data._summary?.sheetType==='enemy'||isEnemySheet(id));
     if(isEnemy){
       const validIds=new Set(getCampaigns().map(c=>c.id));
-      const regEm=CLOUD.registry?.enemyMeta?.[targetId];
+      const regEm=CLOUD.registry?.enemyMeta?.[id];
       const blobEm=(data.enemyMeta&&typeof data.enemyMeta==='object')?data.enemyMeta:(data._summary?.enemyMeta||null);
       const chosenEm=(regEm&&(!blobEm||toInt(regEm.updatedAtMs,0)>=toInt(blobEm.updatedAtMs,0)))?regEm:(blobEm||regEm);
       const normEm=normalizeEnemyMeta(chosenEm,validIds);
       if(!CLOUD.registry.enemyMeta||typeof CLOUD.registry.enemyMeta!=='object') CLOUD.registry.enemyMeta={};
-      CLOUD.registry.enemyMeta[targetId]=normEm;
+      CLOUD.registry.enemyMeta[id]=normEm;
       data.sheetType='enemy';
       data.enemyMeta=clone(normEm);
-      if(!canViewEnemySheet({...data,id:targetId,charId:targetId})){
+      if(!canViewEnemySheet({...data,id,charId:id})){
         toast('🔒 Dieser NPC-Bogen ist nur für die Spielleitung einsehbar.');
-        return false;
+        return;
       }
     }
-    const owner=getCharOwner(targetId)||String(data.owner||data._summary?.owner||'').trim();
-    const charCampId=getCharCampaignId(targetId);
+    const owner=getCharOwner(id)||String(data.owner||data._summary?.owner||'').trim();
+    const charCampId=getCharCampaignId(id);
     const isCampGM=charCampId&&charCampId!=='default'&&canManageCampaign(charCampId,CLOUD.currentUser);
     const isOwner=Boolean(owner&&CLOUD.currentUser&&owner.toLowerCase()===CLOUD.currentUser.toLowerCase());
-    const allowedToEdit=isEnemy?canManageEnemySheet({...data,id:targetId,charId:targetId}):Boolean(CLOUD.isAdmin||isOwner||isCampGM||(!owner&&CLOUD.currentUser));
-    if(!asViewOnly&&!allowedToEdit){
+    const allowedToEdit=isEnemy?canManageEnemySheet({...data,id,charId:id}):Boolean(CLOUD.isAdmin||isOwner||isCampGM||!owner);
+    if(!asViewOnly&&autoFallbackView&&!allowedToEdit){
       asViewOnly=true;
     }
     if(asViewOnly){
-      CLOUD.viewingRemote=true; CLOUD.remoteCharId=targetId; UI.layoutEditMode=false;
+      CLOUD.viewingRemote=true; CLOUD.remoteCharId=id;
       mergeLoaded(data);
       const loadedRev=Math.max(toInt(data._liveRev,0),toInt(data._summary?.liveRev,0));
       S._liveRev=loadedRev;
       resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:data._summary?.updatedAt||''});
-      try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(targetId)}&view=1`);}catch(e){}
-      UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
+      try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(id)}&view=1`);}catch(e){}
+      UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null;
       noteOpenSheetLiveRev(S.charId,loadedRev);
       hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
       toast(`👁️ 👄 👁️ Ansichtsmodus: „${S.profile.name||'Charakter'}“ geladen`);
     }else{
       if(owner&&!allowedToEdit){
         toast(`🔒 Dieser Charakter gehört „${owner}“. Bitte als „${owner}“ anmelden.`);
-        return false;
+        return;
       }
       CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
       mergeLoaded(data);
@@ -3452,28 +3034,14 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
       saveLastActiveTab(S.charId,S.activeTab);
       if(owner&&!S.owner) S.owner=owner;
       resetCloudSyncState({status:'saved',metaCharId:S.charId,metaSig:computeCharMetaSignature(S),lastSyncTs:data._summary?.updatedAt||stamp()});
-      try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(targetId)}`);}catch(e){}
-      UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
+      try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(id)}`);}catch(e){}
+      UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null;
       noteOpenSheetLiveRev(S.charId,loadedRev);
       hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
       toast(`✏️ „${S.profile.name||(isEnemy?'NPC':'Charakter')}“ zum Bearbeiten geladen!`);
     }
-    return true;
   }catch(err){
-    if(timedOut&&mySeq===sheetLoadSeq){
-      toast('⚠️ Zeitüberschreitung beim Laden des Charakterbogens. Bitte erneut versuchen.');
-      return false;
-    }
-    if(err?.name==='AbortError'||mySeq!==sheetLoadSeq) return false;
     toast('⚠️ Verbindung zur Cloud-Lobby fehlgeschlagen.');
-    return false;
-  }finally{
-    if(timer!==null) clearTimeout(timer);
-    if(mySeq===sheetLoadSeq){
-      sheetLoadAbort=null;
-      CLOUD.loadingCharId='';
-      updateSheetLoadingDOM();
-    }
   }
 }
 const FOREIGN_SHEET_TTL_MS=60000;
@@ -3522,7 +3090,7 @@ export async function fetchForeignCharacterSheet(charId,{force=false,silent=true
   };
   if(isEnemySheet(id)){
     if(!canFetchEnemyForContext(id)){
-      foreignSheetErrors.set(id,'Dieser NSC ist aktuell nicht für den Würfelassistenten freigeschaltet.');
+      foreignSheetErrors.set(id,'Dieser Gegner ist aktuell nicht für den Würfelassistenten freigeschaltet.');
       if(D.open) hooks.renderDice?.();
       return null;
     }
@@ -3539,10 +3107,10 @@ export async function fetchForeignCharacterSheet(charId,{force=false,silent=true
   const req=(async()=>{
     try{
       const url=`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`;
-      const res=await cloudFetch(url,{headers:getSheetAuthHeaders()});
+      const res=await fetch(url,{headers:{'Accept':'application/json'}});
       const data=await res.json().catch(()=>({}));
       if(!res.ok||!data||data.error){
-        const msg=data?.error||'NSC-Bogen konnte nicht geladen werden.';
+        const msg=data?.error||'Gegner-Charakterbogen konnte nicht geladen werden.';
         foreignSheetErrors.set(id,msg);
         if(!silent) toast(`⚠️ ${msg}`);
         return hit?.sheet||null;
@@ -3551,7 +3119,7 @@ export async function fetchForeignCharacterSheet(charId,{force=false,silent=true
       if(norm.sheetType==='enemy'){
         if(!canFetchEnemyForContext(id,norm)){
           foreignSheetCache.delete(id);
-          foreignSheetErrors.set(id,'Dieser NSC ist aktuell nicht freigeschaltet.');
+          foreignSheetErrors.set(id,'Dieser Gegner ist aktuell nicht freigeschaltet.');
           return null;
         }
       }
@@ -3561,7 +3129,7 @@ export async function fetchForeignCharacterSheet(charId,{force=false,silent=true
       if(!silent) toast(`🔄 „${norm.profile?.name||'Charakter'}“ aktualisiert!`);
       return norm;
     }catch(err){
-      const msg='Cloud-Endpunkt nicht erreichbar (NSC-Bogen konnte nicht geladen werden).';
+      const msg='Cloud-Endpunkt nicht erreichbar (Gegner-Bogen konnte nicht geladen werden).';
       foreignSheetErrors.set(id,msg);
       if(!silent) toast(`⚠️ ${msg}`);
       return hit?.sheet||null;
@@ -3586,10 +3154,13 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
     apOverflowToLp:Boolean(opts?.apOverflowToLp),
     ...(appendWounds.length?{appendWounds}:{}),
     logText:String(logText||'').trim(),
-    ts:stamp()
+    ts:stamp(),
+    actorUser:String(CLOUD.currentUser||'').trim(),
+    isAdmin:Boolean(CLOUD.isAdmin),
+    adminHash:CLOUD.isAdmin?String(CLOUD.registry?.adminHash||''):''
   };
   try{
-    const res=await cloudFetch(getCloudEndpoint(),{
+    const res=await fetch(getCloudEndpoint(),{
       method:'PATCH',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
       body:JSON.stringify(payload)
@@ -3695,10 +3266,13 @@ export async function applyCloudStatusOps(charId,ops=[],meta={}){
     srcName:String(meta?.srcName||'Effekt'),
     casterCharId:String(meta?.casterCharId||S?.charId||''),
     logText:String(meta?.logText||'').trim(),
-    ts:stamp()
+    ts:stamp(),
+    actorUser:String(CLOUD.currentUser||'').trim(),
+    isAdmin:Boolean(CLOUD.isAdmin),
+    adminHash:CLOUD.isAdmin?String(CLOUD.registry?.adminHash||''):''
   };
   try{
-    const res=await cloudFetch(getCloudEndpoint(),{
+    const res=await fetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
       body:JSON.stringify(payload)
@@ -3828,7 +3402,6 @@ export async function createNewUserCharacter(opts={}){
     toast('🔒 Charaktererstellung ist nur für angemeldete Spieler-Accounts möglich. Bitte melde dich zuerst an!');
     return;
   }
-  cancelPendingSheetLoad();
   await flushBeforeCharacterSwitch();
   const allowedCamps=getCreatableCampaigns(CLOUD.currentUser);
   const reqCamp=String(opts.campaignId??CLOUD.newCharCampId??CLOUD.activeCampaignId??'default').trim()||'default';
@@ -3887,7 +3460,7 @@ export async function updateCloudCharacterMeta(id,mutatorFn,successMsg){
   if(UI.inLobby){hooks.renderHeader?.();hooks.renderMain?.();}
   try{
     const url=`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`;
-    const res=await cloudFetch(url,{headers:getSheetAuthHeaders()});
+    const res=await fetch(url,{headers:{'Accept':'application/json'}});
     if(res.ok){
       const data=await res.json();
       if(data&&!data.error){
@@ -3915,7 +3488,8 @@ export async function updateCloudCharacterMeta(id,mutatorFn,successMsg){
           updatedAt:pUpdatedAt,
           pages:pPages
         });
-        await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+        if(CLOUD.isAdmin) data._AdminOverride=true;
+        await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       }
     }
     await syncCloudRegistry(true);
@@ -3938,11 +3512,7 @@ export async function fetchTrashedCharacters(silent=false){
   CLOUD.trashedError='';
   if(!silent && UI.modal==='adminPanel') hooks.renderModal?.();
   try{
-    const res=await fetchJsonNoStore(getCloudEndpoint(),{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({ action:'listTrash' })
-    });
+    const res=await fetchJsonNoStore(`${getCloudEndpoint()}?trashed=1`);
     if(!res.ok) throw new Error(`HTTP ${res.status}`);
     const data=await res.json();
     pruneTrashOverrides();
@@ -3975,13 +3545,17 @@ export async function deleteCloudCharacter(id){
       toast(isEnemy?'🔒 Keine Berechtigung zum Löschen dieses NPCs/dieser Vorlage.':`🔒 Nur „${owner}“, der Kampagnen-Spielleiter oder der Admin kann diesen Charakter löschen.`);
       return;
     }
-    const res=await cloudFetch(getCloudEndpoint(),{
+    const actorUser=String(CLOUD.currentUser||(CLOUD.isAdmin?'Admin':'')).trim();
+    const res=await fetch(getCloudEndpoint(),{
       method:'POST',
       cache:'no-store',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
       body:JSON.stringify({
         action:'trashSheet',
-        charId:cid
+        charId:cid,
+        actorUser,
+        adminHash:String(CLOUD.registry?.adminHash||''),
+        isAdmin:Boolean(CLOUD.isAdmin)
       })
     });
     const out=await res.json().catch(()=>({}));
@@ -4030,13 +3604,15 @@ export async function restoreTrashedCharacter(id){
   const cid=String(id||'').trim();
   if(!cid) return false;
   try{
-    const res=await cloudFetch(getCloudEndpoint(),{
+    const res=await fetch(getCloudEndpoint(),{
       method:'POST',
       cache:'no-store',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
       body:JSON.stringify({
         action:'restoreSheet',
-        charId:cid
+        charId:cid,
+        adminHash:String(CLOUD.registry?.adminHash||''),
+        isAdmin:true
       })
     });
     const out=await res.json().catch(()=>({}));
@@ -4093,13 +3669,15 @@ export async function permanentDeleteTrashedCharacter(id){
   if(!cid) return false;
   try{
     const prevItem=(CLOUD.trashedList||[]).find(t=>t&&t.id===cid);
-    const res=await cloudFetch(getCloudEndpoint(),{
+    const res=await fetch(getCloudEndpoint(),{
       method:'POST',
       cache:'no-store',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
       body:JSON.stringify({
         action:'permanentDeleteSheet',
-        charId:cid
+        charId:cid,
+        adminHash:String(CLOUD.registry?.adminHash||''),
+        isAdmin:true
       })
     });
     const out=await res.json().catch(()=>({}));
@@ -4137,12 +3715,14 @@ export async function emptyTrashedCharacters(){
     return false;
   }
   try{
-    const res=await cloudFetch(getCloudEndpoint(),{
+    const res=await fetch(getCloudEndpoint(),{
       method:'POST',
       cache:'no-store',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
       body:JSON.stringify({
-        action:'emptyTrash'
+        action:'emptyTrash',
+        adminHash:String(CLOUD.registry?.adminHash||''),
+        isAdmin:true
       })
     });
     const out=await res.json().catch(()=>({}));
@@ -4231,7 +3811,7 @@ export async function updateEnemyMetaCloud(charId,mutatorFn,successMsg=''){
   if(successMsg) toast(successMsg);
   try{
     await syncCloudRegistry(true);
-    const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`,{headers:getSheetAuthHeaders()});
+    const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`,{headers:{'Accept':'application/json'}});
     if(res.ok){
       const data=await res.json().catch(()=>null);
       if(data&&!data.error){
@@ -4242,7 +3822,8 @@ export async function updateEnemyMetaCloud(charId,mutatorFn,successMsg=''){
         data._summary.sheetType='enemy';
         data._summary.campaignId=effEnemyCamp;
         data._summary.enemyMeta=clone(norm);
-        await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+        if(CLOUD.isAdmin) data._AdminOverride=true;
+        await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       }
     }
     return true;
@@ -4258,7 +3839,6 @@ export async function createNewEnemyOrTemplate(opts={}){
   const asEnemyCampId=String(opts.asEnemyCampId||'').trim();
   const canMakeEnemy=Boolean(asEnemyCampId&&canManageCampaign(asEnemyCampId));
   const effCampId=canMakeEnemy?asEnemyCampId:'default';
-  cancelPendingSheetLoad();
   await flushBeforeCharacterSwitch();
   CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
   setS(defaultState());
@@ -4276,7 +3856,6 @@ export async function createNewEnemyOrTemplate(opts={}){
     diceVisibleByCamp:{},
     archived:false,
     category:String(opts.category||'').trim(),
-    stance:String(opts.stance||'').trim(),
     updatedAtMs:Date.now()
   },new Set(getCampaigns().map(c=>c.id)));
   S.enemyMeta=initMeta;
@@ -4285,9 +3864,9 @@ export async function createNewEnemyOrTemplate(opts={}){
   CLOUD.registry.charCampaigns[S.charId]=effCampId;
   if(!CLOUD.registry.enemyMeta||typeof CLOUD.registry.enemyMeta!=='object') CLOUD.registry.enemyMeta={};
   CLOUD.registry.enemyMeta[S.charId]=clone(initMeta);
-  CLOUD.newTemplateOpen=false; CLOUD.newTemplateName=''; CLOUD.newTemplateAncestry=''; CLOUD.newTemplateConcept=''; CLOUD.newTemplateCategory=''; CLOUD.newTemplateStance=''; CLOUD.newTemplateAsEnemyCampId='';
+  CLOUD.newTemplateOpen=false; CLOUD.newTemplateName=''; CLOUD.newTemplateAncestry=''; CLOUD.newTemplateConcept=''; CLOUD.newTemplateCategory=''; CLOUD.newTemplateAsEnemyCampId='';
   resetCloudSyncState({clearMeta:true,status:'pending',lastSyncTs:''});
-  UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; hooks.exitLobbyNeutralDice?.();
+  UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; hooks.exitLobbyNeutralDice?.();
   hooks.renderAll?.(false);
   await pushToCloud(false,{forceRegistry:true});
   publishLiveEnemyMeta(S.charId,initMeta,{name:S.profile.name});
@@ -4402,26 +3981,17 @@ export async function toggleEnemyArchived(charId){
   },nowArch?`📦 „${nm}“ wegsortiert (im Archiv & im Würfelassistenten verborgen)`:`↩️ „${nm}“ aus dem Archiv wiederhergestellt`);
   return nowArch;
 }
-export async function updateEnemyCategory(charId, newCategory='', newStance=undefined){
+export async function updateEnemyCategory(charId, newCategory=''){
   if(!canManageEnemySheet(charId)){
-    toast('Keine Berechtigung zum Ändern von Haltung/Kategorie.');
+    toast('🔒 Keine Berechtigung zum Ändern der Kategorie.');
     return false;
   }
   const clean=String(newCategory||'').trim().slice(0,60);
   const ch=(CLOUD.list||[]).find(x=>x&&x.id===charId);
-  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'NSC';
-  const hasStance=newStance!==undefined;
-  const cleanStance=hasStance?(['ally','neutral','hostile'].includes(String(newStance||'').trim().toLowerCase())?String(newStance||'').trim().toLowerCase():''):'';
-  const msgParts=[];
-  if(clean) msgParts.push(`Kategorie: ${clean}`);
-  if(hasStance){
-    const lbl={ally:'Verbündet',neutral:'Neutral / Händler',hostile:'Gegner / Gefahr'}[cleanStance]||'Standard (NSC)';
-    msgParts.push(`Haltung: ${lbl}`);
-  }
+  const nm=ch?.name||(S?.charId===charId?S.profile?.name:'')||'NPC';
   await updateEnemyMetaCloud(charId,m=>{
     m.category=clean;
-    if(hasStance) m.stance=cleanStance;
-  },msgParts.length?`„${nm}“ aktualisiert (${msgParts.join(' · ')})`:`Kategorie von „${nm}“ entfernt`);
+  },clean?`🏷️ Kategorie von „${nm}“ geändert: ${clean}`:`🏷️ Kategorie von „${nm}“ entfernt`);
   return true;
 }
 export function getEnemyFoldersForScope(scopeCampId='__templates__'){
@@ -4524,7 +4094,7 @@ export async function cloneEnemyToCampaign(srcCharId,campId=''){
     let srcData=null;
     if(UI.sheetLoaded&&S.charId===srcCharId&&!CLOUD.viewingRemote){srcData=clone(S);}
     else{
-      const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(srcCharId)}`,{headers:getSheetAuthHeaders()});
+      const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(srcCharId)}`,{headers:{'Accept':'application/json'}});
       if(res.ok) srcData=await res.json();
     }
     if(!srcData||srcData.error){toast('⚠️ Vorlage konnte nicht geladen werden.');return null;}
@@ -4544,7 +4114,6 @@ export async function cloneEnemyToCampaign(srcCharId,campId=''){
       diceVisibleByCamp:{},
       archived:false,
       category:srcData.enemyMeta?.category||'',
-      stance:srcData.enemyMeta?.stance||'',
       updatedAtMs:Date.now()
     },new Set(getCampaigns().map(c=>c.id)));
     srcData.charId=newId;
@@ -4566,7 +4135,7 @@ export async function cloneEnemyToCampaign(srcCharId,campId=''){
     if(!CLOUD.registry.enemyMeta||typeof CLOUD.registry.enemyMeta!=='object') CLOUD.registry.enemyMeta={};
     CLOUD.registry.enemyMeta[newId]=clone(newMeta);
     await syncCloudRegistry(true);
-    await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(srcData)});
+    await fetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(srcData)});
     publishLiveEnemyMeta(newId,newMeta,{name:nextName});
     await fetchLobbyList(true);
     toast(asEnemy?`⚡ NPC-Instanz „${nextName}“ erstellt (noch verborgen im Würfelassistenten)`:`📋 Vorlagen-Kopie „${nextName}“ erstellt!`);
@@ -4591,7 +4160,6 @@ export function normalizeLibraryPack(raw,origin='repo'){
     category:String(raw.category||'Allgemein').trim()||'Allgemein',
     description:String(raw.description||''),
     isBasisPack:Boolean(raw.isBasisPack||id.toLowerCase()==='basisaktionen'),
-    isGenericPack:Boolean(raw.isGenericPack||id.toLowerCase()==='generische_augmente'),
     updatedAt:String(raw.updatedAt||''),
     sections,
     powers,
@@ -4646,7 +4214,6 @@ export function getAllLibraryPacks(){
   const merged=new Map();
   const repoKeyByName=new Map();
   let repoBasisKey='';
-  let repoGenericKey='';
   (PWLIB.repoPacks||[]).forEach(p=>{
     const norm=normalizeLibraryPack(p,'repo');
     if(!norm) return;
@@ -4654,16 +4221,12 @@ export function getAllLibraryPacks(){
     const nk=normLibPackName(norm.name);
     if(nk&&!repoKeyByName.has(nk)) repoKeyByName.set(nk,norm.id);
     if(norm.isBasisPack&&!repoBasisKey) repoBasisKey=norm.id;
-    if(norm.isGenericPack&&!repoGenericKey) repoGenericKey=norm.id;
   });
   (PWLIB.cloudPacks||[]).forEach(p=>{
     const norm=normalizeLibraryPack(p,'cloud');
     if(!norm) return;
-    // Ignoriere veraltete einzelne aug_basis_* Cloud-Pakete, da Basis-Augmente konsolidiert in basisaktionen liegen
-    if(/^aug_basis_/i.test(norm.id) && repoBasisKey) return;
     let targetKey=merged.has(norm.id)?norm.id:'';
     if(!targetKey&&norm.isBasisPack&&repoBasisKey) targetKey=repoBasisKey;
-    if(!targetKey&&norm.isGenericPack&&repoGenericKey) targetKey=repoGenericKey;
     if(!targetKey){
       const nk=normLibPackName(norm.name);
       if(nk&&repoKeyByName.has(nk)) targetKey=repoKeyByName.get(nk);
@@ -4681,10 +4244,13 @@ export function getAllLibraryPacks(){
   return [...merged.values()];
 }
 export function canPublishPowerLibrary(){
-  return Boolean(CLOUD.isAdmin);
+  if(CLOUD.isAdmin) return true;
+  const u=String(CLOUD.currentUser||'').trim().toLowerCase();
+  if(!u) return false;
+  if(isGlobalGM(u)) return true;
+  return getCampaigns().some(c=>c&&c.id!=='default'&&Array.isArray(c.gmUsers)&&c.gmUsers.some(x=>String(x||'').trim().toLowerCase()===u));
 }
 export async function fetchPowerLibrary(force=false){
-  if(!CLOUD.currentUser) return getAllLibraryPacks();
   if(PWLIB.loaded&&!force) return getAllLibraryPacks();
   if(pwLibFetchPromise&&!force) return pwLibFetchPromise;
   const run=(async()=>{
@@ -4698,7 +4264,7 @@ export async function fetchPowerLibrary(force=false){
         const data=await res.json();
         return extractLibraryPacks(data,'repo');
       });
-      const cloudReq=cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(LIBRARY_ID)}`,{headers:{'Accept':'application/json'}}).then(async res=>{
+      const cloudReq=fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(LIBRARY_ID)}`,{headers:{'Accept':'application/json'}}).then(async res=>{
         if(res.status===404) return [];
         if(!res.ok) throw new Error(`Cloud HTTP ${res.status}`);
         const data=await res.json();
@@ -4746,7 +4312,7 @@ export async function fetchPowerLibrary(force=false){
 }
 export async function publishPackToCloudLibrary(pack){
   if(!canPublishPowerLibrary()){
-    toast('🔒 Nur der Admin kann Pakete in der Server-Bibliothek bearbeiten oder veröffentlichen.');
+    toast('🔒 Nur Admin oder Spielleiter können Pakete in der Server-Bibliothek veröffentlichen.');
     return false;
   }
   if(!pack||typeof pack!=='object'){
@@ -4758,7 +4324,7 @@ export async function publishPackToCloudLibrary(pack){
   if(UI.modal==='powerLibrary') hooks.renderModal?.();
   try{
     let currentPacks=[];
-    const getRes=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(LIBRARY_ID)}`,{headers:{'Accept':'application/json'}});
+    const getRes=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(LIBRARY_ID)}`,{headers:{'Accept':'application/json'}});
     if(getRes.ok){
       const rem=await getRes.json().catch(()=>null);
       if(rem&&!rem.error) currentPacks=extractLibraryPacks(rem,'cloud').map(stripLibraryPackMeta);
@@ -4780,7 +4346,7 @@ export async function publishPackToCloudLibrary(pack){
       packs:currentPacks,
       _summary:{updatedAt:stamp()}
     };
-    const postRes=await cloudFetch(getCloudEndpoint(),{
+    const postRes=await fetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)
@@ -4815,7 +4381,7 @@ export async function deletePackFromCloudLibrary(packId){
   if(UI.modal==='powerLibrary') hooks.renderModal?.();
   try{
     let currentPacks=[];
-    const getRes=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(LIBRARY_ID)}`,{headers:{'Accept':'application/json'}});
+    const getRes=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(LIBRARY_ID)}`,{headers:{'Accept':'application/json'}});
     if(getRes.ok){
       const rem=await getRes.json().catch(()=>null);
       if(rem&&!rem.error) currentPacks=extractLibraryPacks(rem,'cloud').map(stripLibraryPackMeta);
@@ -4830,7 +4396,7 @@ export async function deletePackFromCloudLibrary(packId){
       packs:nextPacks,
       _summary:{updatedAt:stamp()}
     };
-    const postRes=await cloudFetch(getCloudEndpoint(),{
+    const postRes=await fetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)
@@ -4931,13 +4497,12 @@ export function savePatchnotesCache(){
   }catch(e){warnCatch('Patchnotes-Cache',e);}
 }
 export async function fetchPatchnotes(force=false){
-  if(!CLOUD.currentUser) return PATCHNOTES.entries;
   if((PATCHNOTES.loaded||PATCHNOTES.loading)&&!force) return PATCHNOTES.entries;
   PATCHNOTES.loading=true;
   PATCHNOTES.error='';
   if(UI.modal==='info'&&UI.infoTab==='patchnotes') hooks.renderModal?.();
   try{
-    const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(PATCHNOTES_ID)}`,{headers:{'Accept':'application/json'}});
+    const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(PATCHNOTES_ID)}`,{headers:{'Accept':'application/json'}});
     if(res.status===404){
       PATCHNOTES.entries=[];
       PATCHNOTES.loaded=true;
@@ -4994,10 +4559,11 @@ export async function savePatchnotesToServer(nextEntries,successMsg){
     const payload={
       charId:PATCHNOTES_ID,
       profile:{name:'__PATCHNOTES__'},
+      _AdminOverride:true,
       entries:cleaned,
       _summary:{updatedAt:stamp()}
     };
-    const res=await cloudFetch(getCloudEndpoint(),{
+    const res=await fetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)
@@ -5119,14 +4685,13 @@ export function saveFeedbackCache(){
   }catch(e){warnCatch('Feedback-Cache',e);}
 }
 export async function fetchFeedback(force=false){
-  if(!CLOUD.currentUser) return FEEDBACK;
   if((FEEDBACK.loaded||FEEDBACK.loading)&&!force) return FEEDBACK;
   FEEDBACK.loading=true;
   FEEDBACK.error='';
   if (UI.modal==='feedback') hooks.renderModal?.();
   if (typeof hooks.renderFbAdminWin==='function' && FBW?.open) hooks.renderFbAdminWin?.();
   try{
-    const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(FEEDBACK_ID)}`,{headers:{'Accept':'application/json'}});
+    const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(FEEDBACK_ID)}`,{headers:{'Accept':'application/json'}});
     if(res.status===404){
       const empty=normalizeFeedbackStore({});
       FEEDBACK.folders=empty.folders;
@@ -5193,7 +4758,7 @@ export async function saveFeedbackStore(mutatorFn, successMsg=''){
   if (typeof hooks.renderFbAdminWin==='function' && FBW?.open) hooks.renderFbAdminWin?.();
   let store=normalizeFeedbackStore(FEEDBACK);
   try{
-    const getRes=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(FEEDBACK_ID)}`,{headers:{'Accept':'application/json'}});
+    const getRes=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(FEEDBACK_ID)}`,{headers:{'Accept':'application/json'}});
     if(getRes.ok){
       const rem=await getRes.json().catch(()=>null);
       if(rem&&!(rem.error&&/not\s*found|nicht\s*gefunden/i.test(String(rem.error)))){
@@ -5210,8 +4775,8 @@ export async function saveFeedbackStore(mutatorFn, successMsg=''){
   }
   store=normalizeFeedbackStore(store);
   try{
-    const payload={ charId: FEEDBACK_ID, profile:{ name:'__FEEDBACK__' }, feedback: store, _summary:{ updatedAt: stamp() } };
-    const postRes=await cloudFetch(getCloudEndpoint(),{
+    const payload={ charId: FEEDBACK_ID, profile:{ name:'__FEEDBACK__' }, _AdminOverride: true, feedback: store, _summary:{ updatedAt: stamp() } };
+    const postRes=await fetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)
@@ -5277,14 +4842,13 @@ export function saveCustomIconsCache(){
   }catch(e){warnCatch('Icon-Cache',e);}
 }
 export async function fetchCustomIcons(force=false){
-  if(!CLOUD.currentUser) return CUSTOM_ICONS.icons;
   if((CUSTOM_ICONS.loaded||CUSTOM_ICONS.loading)&&!force) return CUSTOM_ICONS.icons;
   const prevJson=JSON.stringify(CUSTOM_ICONS.icons||{});
   CUSTOM_ICONS.loading=true;
   CUSTOM_ICONS.error='';
   if(UI.modal==='adminIcons') hooks.renderModal?.();
   try{
-    const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(ICON_STORE_ID)}`,{headers:{'Accept':'application/json'}});
+    const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(ICON_STORE_ID)}`,{headers:{'Accept':'application/json'}});
     if(res.status===404){
       CUSTOM_ICONS.icons={};
       CUSTOM_ICONS.loaded=true;
@@ -5342,10 +4906,11 @@ export async function saveCustomIconsToServer(nextIcons, successMsg = ''){
     const payload={
       charId: ICON_STORE_ID,
       profile: { name: '__CUSTOM_ICONS__' },
+      _AdminOverride: true,
       icons: cleaned,
       _summary: { updatedAt: stamp() }
     };
-    const res=await cloudFetch(getCloudEndpoint(),{
+    const res=await fetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)
@@ -5444,14 +5009,13 @@ export function saveTokenMarkersCache(){
   }catch(e){warnCatch('Marker-Cache',e);}
 }
 export async function fetchTokenMarkers(force=false){
-  if(!CLOUD.currentUser) return TOKEN_MARKERS.items;
   if((TOKEN_MARKERS.loaded||TOKEN_MARKERS.loading)&&!force) return TOKEN_MARKERS.items;
   const prevJson=JSON.stringify(TOKEN_MARKERS.items||[]);
   TOKEN_MARKERS.loading=true;
   TOKEN_MARKERS.error='';
   if(UI.modal==='tokenMarkers') hooks.renderModal?.();
   try{
-    const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(TOKEN_MARKERS_STORE_ID)}`,{headers:{'Accept':'application/json'}});
+    const res=await fetch(`${getCloudEndpoint()}?id=${encodeURIComponent(TOKEN_MARKERS_STORE_ID)}`,{headers:{'Accept':'application/json'}});
     if(res.status===404){
       TOKEN_MARKERS.items=seedDefaultTokenMarkers([],false);
       TOKEN_MARKERS.defaultsSeeded=false;
@@ -5514,11 +5078,12 @@ export async function saveTokenMarkersToServer(nextItems, successMsg = ''){
     const payload={
       charId: TOKEN_MARKERS_STORE_ID,
       profile: { name: '__TOKEN_MARKERS__' },
+      _AdminOverride: true,
       defaultsSeeded: true,
       items: cleaned,
       _summary: { updatedAt: stamp() }
     };
-    const res=await cloudFetch(getCloudEndpoint(),{
+    const res=await fetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)
@@ -5835,8 +5400,7 @@ export async function fetchAndSyncBasisPowers(mode='skipExisting',opts={}){
       return null;
     }
     if(silent&&(CLOUD.viewingRemote||S.charId!==targetCharId)) return null;
-    const basisPowersOnly={...basisPack, augments:[]};
-    const res=importPowerPackIntoSheet(basisPowersOnly,{dedupeMode:mode,silent});
+    const res=importPowerPackIntoSheet(basisPack,{dedupeMode:mode,silent});
     let removedObsolete=0, keptObsolete=0;
     if(mode==='updateExisting'&&Array.isArray(S.powers)){
       const activeTids=new Set();
@@ -5898,40 +5462,5 @@ export async function fetchAndSyncBasisPowers(mode='skipExisting',opts={}){
   }catch(e){
     if(!silent) toast('⚠️ Basisaktionen konnten nicht vom Server geladen werden.');
     return null;
-  }
-}
-
-export async function downloadAdminCloudBackup(){
-  if(!CLOUD.isAdmin){
-    return { ok:false, error:'Nur Admins können ein vollständiges Cloud-Backup erstellen.' };
-  }
-  try{
-    const res=await cloudFetch(getCloudEndpoint(),{
-      method:'POST',
-      cache:'no-store',
-      headers:{'Content-Type':'application/json','Accept':'application/json'},
-      body:JSON.stringify({ action:'exportBackup' })
-    });
-    const data=await res.json().catch(()=>null);
-    if(!res.ok||!data?.ok||!data?.backup){
-      return { ok:false, error:data?.error||`Backup fehlgeschlagen (HTTP ${res.status}).` };
-    }
-    const now=new Date();
-    const pad=n=>String(n).padStart(2,'0');
-    const filename=`scherbensturm-backup-${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}.json`;
-    if(typeof Blob!=='undefined'&&typeof document!=='undefined'&&typeof URL!=='undefined'){
-      const blob=new Blob([JSON.stringify(data.backup,null,2)],{ type:'application/json;charset=utf-8' });
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement('a');
-      a.href=url;
-      a.download=filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(()=>{ try{ URL.revokeObjectURL(url); }catch(e){} },1500);
-    }
-    return { ok:true, filename, counts:data.backup.counts||{} };
-  }catch(e){
-    return { ok:false, error:'Backup konnte nicht heruntergeladen werden.' };
   }
 }

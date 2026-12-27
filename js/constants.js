@@ -54,9 +54,13 @@ export const STATUS_DEFS=[
   {k:'schmerz',name:'Schmerz',extended:true,stackable:false,isPos:false,group:'ST_KO',accent:'#f43f5e',attrs:[],allTestsAdv:true,statKey:null,statLbl:'',baseStat:0,baseAdv:1,hasIniChoice:false,summaryBadge:'−1N auf alle Tests',desc:'Du hast auf alle Tests einen Nachteil.'}
 ];
 export const SYSTEM_ICON_DEFS=[
+  {key:'phase_ebbe',group:'phase',groupLabel:'Kampfphasen',label:'Ebbephase'},
+  {key:'phase_flut',group:'phase',groupLabel:'Kampfphasen',label:'Flutphase'},
   ...STATUS_DEFS.map(d=>({key:`status_${d.k}`,group:'status',groupLabel:'Statuseffekte',label:d.name,statusKey:d.k,isPos:Boolean(d.isPos)}))
 ];
 export const DEFAULT_SYSTEM_ICON_SVGS={
+  phase_ebbe:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M16.5 4.2a5 5 0 1 0 3.3 7.6 4 4 0 0 1-3.3-7.6z" fill="currentColor" fill-opacity=".24"/><path d="M2.5 15.5c2 0 2.5-1.4 4.5-1.4s2.5 1.4 4.5 1.4 2.5-1.4 4.5-1.4 2.5 1.4 5.5 1.4"/><path d="M4 19.5c2 0 2.5-1.2 4.5-1.2s2.5 1.2 4.5 1.2 2.5-1.2 4.5-1.2 1.8.8 2.5 1.2" opacity=".7"/></svg>`,
+  phase_flut:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M2.5 16.5c2.2-5 6.4-9.5 12-9.5 2.7 0 4.5 1.3 4.5 3.3 0 1.8-1.4 2.8-2.9 2.8-1.4 0-2.3-.9-2.1-2.2" fill="currentColor" fill-opacity=".2"/><path d="M2.5 16.5c2.3 0 3.2-1.8 5.5-1.8s3.2 1.8 5.5 1.8 3.2-1.8 5.5-1.8c1 0 1.8.4 2.5 1"/><path d="M4.5 20c2.2 0 3-1.4 5-1.4s2.8 1.4 5 1.4 2.8-1.4 5-1.4" opacity=".75"/><path d="M18.5 3.5l.6 1.5 1.4.6-1.4.6-.6 1.5-.6-1.5-1.4-.6 1.4-.6z" fill="currentColor" stroke="none"/></svg>`,
   status_gestaerkt:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M12 3l7 3v5.5c0 4.5-3 7.8-7 9.5-4-1.7-7-5-7-9.5V6l7-3z" fill="#34d399" fill-opacity=".18"/><path d="M9 13l3-3 3 3M12 10v6"/></svg>`,
   status_geschwaecht:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="#fb7185" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M12 3l7 3v5.5c0 4.5-3 7.8-7 9.5-4-1.7-7-5-7-9.5V6l7-3z" fill="#fb7185" fill-opacity=".16"/><path d="M13 6l-2.5 4.5H14L11 16"/></svg>`,
   status_beweglich:(cls)=>`<svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls} shrink-0 pointer-events-none"><path d="M13.5 2.5L5.5 13h6l-1 8.5L18.5 11h-6l1-8.5z" fill="#34d399" fill-opacity=".2"/></svg>`,
@@ -77,9 +81,9 @@ export const STATUS_DUR_TYPES=[
   {k:'manual',l:'Ohne Timer (∞ / manuell)',hasN:false},
   {k:'turnEnd',l:'Bis Ende von X Zügen',hasN:true},
   {k:'turnStart',l:'Bis Anfang von X Zügen',hasN:true},
-  {k:'phaseEnd',l:'Bis Rundenende (diese Runde)',hasN:false},
-  {k:'phases',l:'Bis Ende von X Runden',hasN:true},
-  {k:'phaseStart',l:'Bis Anfang von X Runden',hasN:true},
+  {k:'phaseEnd',l:'Bis Phasenende (diese Phase)',hasN:false},
+  {k:'phases',l:'Bis Ende von X Phasen',hasN:true},
+  {k:'phaseStart',l:'Bis Anfang von X Phasen',hasN:true},
   {k:'nextOwnTurn',l:'Bis Ende des nächsten Zugs',hasN:false},
   {k:'pauseStart',l:'Bis Anfang der nächsten Pause',hasN:false},
   {k:'pauseEnd',l:'Bis Ende der nächsten Pause',hasN:false},
@@ -242,23 +246,20 @@ export const CUSTOM_STATUS_TEMPLATES=[
   }
 ];
 export const SEC_META={lp:'LP • Lebenspunkte',ini:'Ini • Initiative',mlp:'mLP • Mentale LP',ap:'AP • Ausdauerpunkte',map:'mAP • Mentale Ausdauerpunkte',cres:'Benutzerdefinierte Ressource'};
-export const DEF_MAIN_ARTS=['Vollaktion','Hauptaktion','Schnellaktion','Freiaktion','Übergreifende Aktion','Ruheaktion','Einsatz'];
-export const DEF_ACTION_SUBS=['Reaktion','Sofortaktion','Fokusaktion'];
-export const ACTION_WEIGHTS={Vollaktion:1,Hauptaktion:0.6,Schnellaktion:0.4,Freiaktion:0,'Übergreifende Aktion':1,Ruheaktion:0,Einsatz:0};
-export const PW_ACTION_WEIGHT_LABELS={Vollaktion:'1',Hauptaktion:'0.6',Schnellaktion:'0.4',Freiaktion:'0','Übergreifende Aktion':'>1',Ruheaktion:'Rast',Einsatz:'Zeit'};
+export const DEF_MAIN_ARTS=['Freiaktion','Schnellaktion','Grundaktion','Einsatz','Ruheaktion'];
+export const DEF_ACTION_SUBS=['Fokusaktion','Kraftaktion','Reaktion','Sofortaktion'];
 export const DEF_PW_TAGS=['Abwehr','Angriff','Berührungsangriff','Bewegung','Eigenschaft','Unterstützung','Wurfmanipulation','Zauber'];
 export const PW_ACTION_TIPS={
-  'Vollaktion':'Eine langwierige Aktion, die deinen gesamten Zug verbraucht (1). Du kannst keine Hauptaktion und keine Schnellaktion mehr in derselben Runde einsetzen.',
-  'Hauptaktion':'Deine hauptsächliche Handlung für diese Runde (0.6). Pro Zug ist maximal eine Hauptaktion möglich (zusammen mit einer Schnellaktion).',
-  'Schnellaktion':'Eine schnelle Aktion, die zusätzlich zu deiner Hauptaktion ausgeführt werden kann (0.4). Du kannst pro Zug auch 2 Schnellaktionen einsetzen.',
-  'Freiaktion':'Eine blitzschnelle Aktion, die kaum Zeit verbraucht (0). Du kannst während deines Zuges beliebig viele Freiaktionen einsetzen.',
-  'Übergreifende Aktion':'Diese Aktion braucht so viel Zeit (>1), dass sie über mehrere Runden hinweg in einzelnen Teilaktionen ausgeführt werden muss.',
-  'Ruheaktion':'Du kannst in jeder erholsamen Rast bis zu eine Ruheaktion einsetzen, ohne die Rast zu unterbrechen.',
-  'Einsatz':'Diese Aktion benötigt eine bestimmte Menge an Zeit, um ausgeführt zu werden.',
-  'Reaktion':'Du kannst diese Aktion außerhalb deines Zuges einsetzen, wenn bestimmte Umstände eintreten.',
-  'Sofortaktion':'Du kannst diese Aktion jederzeit einsetzen — auch außerhalb deines Zuges und sogar innerhalb laufender Aktionen.',
-  'Fokusaktion':'Diese Aktion benötigt zusätzliche vorangegangene Handlungen, bevor sie einsetzbar ist.',
-  'Eigenschaft':'Dies ist eine passive Befähigung.'
+  'Freiaktion':'Du kannst während deines Zuges beliebig viele Freiaktionen einsetzen.',
+  'Schnellaktion':'Deine erste Schnellaktion pro Phase ist eine Freiaktion, alle weiteren deiner Schnellaktionen sind Grundaktionen.',
+  'Grundaktion':'Du kannst pro Phase nur eine Grundaktion einsetzen.',
+  'Einsatz':'Diese Aktion braucht so viel Zeit, dass sie üblicherweise nur außerhalb des Kampfes eingesetzt werden kann.',
+  'Eigenschaft':'Dies ist eine passive Befähigung.',
+  'Fokusaktion':'Du kannst diese Aktion nur einsetzen, wenn sie in der vorherigen Phase angesagt wurde.',
+  'Kraftaktion':'Nur in der Flutphase. Wurde sie eingesetzt, wechselt der Charakter erst beim Phasenende in die Ebbephase.',
+  'Reaktion':'Diese Aktion kann unter bestimmten Umständen außerhalb deines Zuges eingesetzt werden, um auf eine andere Aktion zu reagieren.',
+  'Ruheaktion':'Hauptaktionsart: In einer Pause ist keine Ruheaktion möglich. Eine erholsame Rast gibt genau 1 Ruheaktion, ohne die Erholung zu unterbrechen.',
+  'Sofortaktion':'Du kannst diese Aktion jederzeit - auch als Reaktion auf eine beliebige Aktion - einsetzen, solange du nicht handlungsunfähig bist.'
 };
 export const DEF_USERES=['ap','map'];
 export const DEF_DMG_TYPES=['Schnitt','Durchstoß','Einschlag','Blitz','Feuer','Energie','Säure','Explosion'];
@@ -267,76 +268,8 @@ export const TR_DEFS=[{i:0,b:5,sp:2,msp:0},{i:1,b:5,sp:2,msp:0},{i:2,b:5,sp:3,ms
 export const SK_CATS={marginal:{l:'Marginal',s:[0,1,1,2,2]},fundamental:{l:'Fundamental',s:[0,2,2,3,3]},grandios:{l:'Grandios',s:[0,3,2,3,4]}};
 export const SK_RANKS=[{r:0,n:'Ungelernt',b:0},{r:1,n:'Novize',b:10},{r:2,n:'Geselle',b:15},{r:3,n:'Experte',b:20},{r:4,n:'Meister',b:30}];
 export const SK_CAT_SHORT={marginal:'Marg.',fundamental:'Fund.',grandios:'Grand.'};
-export const PW_TIERS={
-  basisaktion:{
-    l:'Basisaktion',
-    tierTag:'Basis',
-    full:'Basisaktion: 0 SP',
-    sp:0,
-    msp:0,
-    shortDesc:'Allgemeine Grundmanöver, die jedem Charakter kostenfrei zur Verfügung stehen.',
-    traits:['kostenfrei (0 SP)','grundlegende Spielmechanik'],
-    examples:['Standard-Bewegung, Deckung suchen, einfache Kampfmanöver'],
-    balancing:'Basisaktionen stellen die gemeinsamen Grundmöglichkeiten dar und kosten keine Steigerungspunkte.'
-  },
-  marginal:{
-    l:'Options',
-    tierTag:'Tier 1',
-    full:'Tier 1 · Options: 1 SP',
-    sp:1,
-    msp:0,
-    shortDesc:'Zusätzliche taktische Optionen — entweder abgeschwächte Versionen von Core-Kräften oder an besondere Umstände geknüpft.',
-    traits:['abgeschwächt, aber nützlich','situationell gut'],
-    examples:[
-      'Ein kleiner, schneller Feuerball, der einem nahkampforientierten Charakter eine Fernkampf-Option gibt',
-      'Ein Angriff, der besonders gut gegen fliegende Ziele ist',
-      'Eine Abwehr speziell gegen Feuerschaden'
-    ],
-    balancing:'Nie so gut, dass sie regelmäßig verwendet werden — immer besondere Umstände machen sie zur bevorzugten Wahl. Diese Umstände müssen aber realistisch auftreten, damit die Kraft nicht zu selten nützlich ist.'
-  },
-  fundamental:{
-    l:'Core',
-    tierTag:'Tier 2',
-    full:'Tier 2 · Core: 2 SP',
-    sp:2,
-    msp:0,
-    shortDesc:'Grundlegende Werkzeuge für den regelmäßigen Einsatz — simpel, gut und zuverlässig, oft in nahezu jeder Runde genutzt.',
-    traits:['simpel, erfüllen eine klare Aufgabe','zuverlässig einsetzbar','gut'],
-    examples:[
-      'Ein Schuss mit gutem Schaden',
-      'Eine Eigenschaft, die zusätzliche Lebenspunkte gibt',
-      'Eine Aktion zum Blocken mit Telekinese-Magie'
-    ],
-    balancing:'Stellen das grundlegende Power-Level (Benchmark) dar, an dem sich das Balancing aller anderen Tiers orientiert. Möglichst simpel halten und eine klare Rolle zuverlässig erfüllen.'
-  },
-  exzeptionell:{
-    l:'Ace',
-    tierTag:'Tier 3',
-    full:'Tier 3 · Ace: 3 SP',
-    sp:3,
-    msp:0,
-    shortDesc:'Das Ass im Ärmel eines Charakters — übersteigt die Stärke von Core-Kräften, ist aber stets an spürbare Einschränkungen gebunden.',
-    traits:['starker Effekt mit starken Einschränkungen'],
-    examples:[
-      'Ein großer Feuerball, der den Zauberer erschöpft zurücklässt',
-      'Ein brutaler Angriff, der über mehrere Runden angesammelten Zorn entfesselt',
-      'Eine Eigenschaft, die einmal pro Tag verhindert, dass die LP auf 0 sinken'
-    ],
-    balancing:'Wie Tier 1 keine regelmäßige Anwendung. Die erhöhte Stärke muss immer an Einschränkungen gekoppelt sein: Kosten (z. B. AP, mAP), Voraussetzungen (z. B. Vorarbeit über Ressource/Statuseffekt), Limitierungen (z. B. Cooldowns) oder Nebenwirkungen (z. B. negativer Statuseffekt).'
-  },
-  grandios:{
-    l:'Game Changer',
-    tierTag:'Meister',
-    full:'Game Changer: 3 SP + 1 MsP',
-    sp:3,
-    msp:1,
-    shortDesc:'Mächtige Meister-Kräfte & Schlüssel-Augmente, die den Spielstil eines Charakters tiefgreifend prägen.',
-    traits:['kostet 3 SP + 1 MsP','max. 1 MsP pro Kraft-Gruppe'],
-    examples:['Charakterprägende Schlüsselkräfte oder Meister-Augmente'],
-    balancing:'Eine Kraft und ihre bis zu 3 verknüpften Augmente dürfen zusammen maximal 1 MsP kosten (höchstens ein Game-Changer-Eintrag pro Kraft-Gruppe).'
-  }
-};
-export const PW_TIER_BADGE_CLS={basisaktion:'st-tier-basis',marginal:'st-tier-marginal',fundamental:'st-tier-fundamental',exzeptionell:'st-tier-exzeptionell',grandios:'st-tier-grandios'};
+export const PW_TIERS={basisaktion:{l:'Basisaktion',full:'Basisaktion: 0 SP',sp:0,msp:0},marginal:{l:'Options',full:'Options: 1 SP',sp:1,msp:0},fundamental:{l:'Core',full:'Core: 2 SP',sp:2,msp:0},exzeptionell:{l:'Ace',full:'Ace: 3 SP',sp:3,msp:0},grandios:{l:'Game Changer',full:'Game Changer: 3 SP + 1 MsP',sp:3,msp:1}};
+export const PW_TIER_BADGE_CLS={basisaktion:'border-slate-400/50 bg-slate-500/15 text-slate-600 dark:text-slate-300',marginal:'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',fundamental:'border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300',exzeptionell:'border-fuchsia-500/55 bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300',grandios:'border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300'};
 export const DEF_HZ=[
   {id:'hz1',range:'01 - 10',zone:'Kopf',size:'klein',armor:'',subZones:[{id:'hz1_s1',range:'01 - 40',zone:'Gesicht'},{id:'hz1_s2',range:'41 - 80',zone:'Schädel / Hinterkopf'},{id:'hz1_s3',range:'81 - 100',zone:'Hals / Nacken'}]},
   {id:'hz2',range:'11 - 50',zone:'Rumpf',size:'groß',armor:'',subZones:[{id:'hz2_s1',range:'01 - 35',zone:'Brust'},{id:'hz2_s2',range:'36 - 60',zone:'Bauch'},{id:'hz2_s3',range:'61 - 85',zone:'Rücken'},{id:'hz2_s4',range:'86 - 100',zone:'Schultern / Hüfte'}]},
@@ -345,7 +278,7 @@ export const DEF_HZ=[
   {id:'hz5',range:'75 - 87',zone:'Bein links',size:'normal',armor:'',subZones:[{id:'hz5_s1',range:'01 - 40',zone:'Oberschenkel'},{id:'hz5_s2',range:'41 - 55',zone:'Knie'},{id:'hz5_s3',range:'56 - 85',zone:'Unterschenkel'},{id:'hz5_s4',range:'86 - 100',zone:'Fuß'}]},
   {id:'hz6',range:'88 - 100',zone:'Bein rechts',size:'normal',armor:'',subZones:[{id:'hz6_s1',range:'01 - 40',zone:'Oberschenkel'},{id:'hz6_s2',range:'41 - 55',zone:'Knie'},{id:'hz6_s3',range:'56 - 85',zone:'Unterschenkel'},{id:'hz6_s4',range:'86 - 100',zone:'Fuß'}]}
 ];
-export const TABS=[{id:'attributes',icon:'⚡',svg:'bolt',short:'Dash.',label:'Attribute',l:'1. Attribute & Dashboard'},{id:'skills',icon:'🎯',svg:'target',short:'Fert.',label:'Fertigkeiten',l:'2. Fertigkeiten'},{id:'powers',icon:'✨',svg:'sparkles',short:'Kräfte',label:'Kräfte',l:'3. Kräfte & Augmente'},{id:'equipment',icon:'🎒',svg:'backpack',short:'Ausr.',label:'Ausrüstung',l:'4. Ausrüstung & Bio'},{id:'chronicle',icon:'📜',svg:'scroll',short:'Chronik',label:'Chronik',l:'5. Steigerungschronik & Log'}];
+export const TABS=[{id:'attributes',icon:'⚡',short:'Dash.',l:'1. Attribute & Dashboard'},{id:'skills',icon:'🎯',short:'Fert.',l:'2. Fertigkeiten'},{id:'powers',icon:'✨',short:'Kräfte',l:'3. Kräfte & Augmente'},{id:'equipment',icon:'🎒',short:'Ausr.',l:'4. Ausrüstung & Bio'},{id:'chronicle',icon:'📜',short:'Chronik',l:'5. Steigerungschronik & Log'}];
 export const QTABS=[{k:'bestehen',l:'Testen / Bestehen',ph:'Notizen zu Proben, Vorteilen & Bestehen...'},{k:'schaden',l:'Schaden',ph:'Waffenschaden, Schadenscodes & Effekte...'},{k:'ruestung',l:'Rüstung / Widerstände',ph:'Rüstungsschutz, Resistenzen & Immunitäten...'}];
 export const BIO_FIELDS=[{k:'aussehen',l:'Aussehen'},{k:'persoenlichkeit',l:'Persönlichkeit'},{k:'faehigkeiten',l:'Fähigkeiten & Volksmerkmale'},{k:'persoenlicheDaten',l:'Persönliche Daten'},{k:'geschichte',l:'Geschichte'},{k:'notizen',l:'Allgemeine Notizen'}];
 export const COL_PRESETS=['#ffffff','#000000','#d97777','#f43f5e','#fb923c','#f59e0b','#fde047','#6eb888','#34d399','#22d3ee','#38bdf8','#6aa3d8','#818cf8','#a58ad6','#c084fc','#f472b6','#e2d9c5','#94a3b8'];
@@ -393,32 +326,27 @@ export const GLOSSARY=[
   ["PR / GW","Präzision & Gewandtheit","Zielgenauigkeit, Feinmotorik, Balance, Reflexe & Ausweichen.","Attribute & Sekundärwerte"],
   ["WA / IN","Wahrnehmung & Intelligenz","Sinnesschärfe & Logik; bilden zusammen die Initiative: WA − IN + Mod.","Attribute & Sekundärwerte"],
   ["AU / WK","Ausdruck & Willenskraft","Präsenz, Ausstrahlung & mentaler Fokus; bilden zusammen die maximalen mLP: ⌊(AU + WK) / 5⌋ + Mod.","Attribute & Sekundärwerte"],
-  ["Vw / Pot / Tr","Attributs-Bausteine","Volkswert (Standard 20) + individuelles Potenzial + Training (6 Blöcke je +5: Blöcke 1–2 je 2 SP, 3–4 je 3 SP, 5–6 je 4 SP; gesamt +30 für 18 SP).","Attribute & Sekundärwerte"],
+  ["Vw / Pot / Tr","Attributs-Bausteine","Volkswert (Standard 20) + individuelles Potenzial + Training (6 Blöcke je +5: Blöcke 1–2 je 2 SP, 3–4 je 3 SP, 5–6 je 4 SP).","Attribute & Sekundärwerte"],
   ["LP / mLP","Lebens- & Mentale LP","Physische (⌊(KO+ST)/5⌋) und mentale (⌊(AU+WK)/5⌋) Belastbarkeit. Basis-Regenerationsrate jeweils 5.","Attribute & Sekundärwerte"],
-  ["AP / mAP","Ausdauerpunkte","Physische & mentale Aktionsressourcen für Manöver, Kräfte und Reaktionen (Standard 3/3). Überlauf unter 0 geht ×2 auf LP bzw. mLP.","Attribute & Sekundärwerte"],
+  ["AP / mAP","Ausdauerpunkte","Physische & mentale Aktionsressourcen für Manöver, Kräfte und Reaktionen (Standard 3/3).","Attribute & Sekundärwerte"],
   ["Bew / BSt","Bewegung & Bewegungsstufe","Meter pro Bewegen-Aktion (Basis + aktive BSt). Automatische Basis-BSt = ⌊Basis-Bewegung / 5⌋ (manuell überschreibbar).","Attribute & Sekundärwerte"],
   ["Verw. / Trauma","Verwundungs- & Traumaschwellen","Physische bzw. mentale Schadensstufen (leicht / mittel / schwer, Standard 4 / 7 / 10), die erreicht werden müssen (z. B. Schwelle 7 → ab 7 Schaden), damit eine Verwundung bzw. ein Trauma eintritt. Ein einzelner Treffer verursacht maximal so viel LP-/mLP-Verlust wie die schwere Schwelle (inkl. Eigenschaften/Kräfte).","Attribute & Sekundärwerte"],
   ["EG / MEG","Erfolgs- & Misserfolgsgrade","Qualität eines W100-Wurfs. Bei Erfolg: EG = ⌈Wurf / 10⌉ (je höher, desto besser); bei Misserfolg: MEG = ⌈(101 − Wurf) / 10⌉. Eine Testschwelle über 100 bringt keine doppelten oder dreifachen EG (100 bleibt immer ein Patzer).","Würfel & Kampf"],
   ["Krit / Patzer","Kritische Ziffer & Patzer","Eine gewürfelte 1 ist immer ein kritischer Erfolg, eine 100 immer ein Patzer. Standardmäßig ist Endziffer 1 bei Erfolg kritisch (erweiterbar in Reihe 1→2→…→9→0, z. B. durch „Tödlich (X)“). Kritische Erfolge bei einem Trefferwurf verursachen +2 Extraschaden.","Würfel & Kampf"],
   ["Vor. / Nacht.","Vorteile & Nachteile","Verrechnen sich 1:1 zur Netto-Differenz (gedeckelt bei ±5): ±1 = ±10, ±2 = ±15, ±3 = ±20, ±4 = ±25, ±5+ = ±30 auf die Testschwelle.","Würfel & Kampf"],
   ["Blocken","Blocken (1-Wurf-System)","Es gibt nur noch einen Trefferwurf gegen den Blocker. Schafft der Angreifer den Wurf, trifft er durch den Block (normale EG + ggf. Krit). Scheitert er am Block (außer Patzer 100), gilt der Treffer statisch als 3 EG ohne kritischen Treffer — der Verteidiger bestimmt die geblockte Trefferzone (mit Schild / blockfähiger Waffe + dahinterliegender Rüstung).","Würfel & Kampf"],
-  ["Zonen / GRP","Trefferzonen & Rüstung","W100-Trefferzonentabelle (Kopf 01–10, Rumpf 11–50, Arme 51–74, Beine 75–100) sowie Rüstungsschutz gegen Schnitt, Durchstoß, Einschlag, generelle Rüstungspunkte (gRP) und mentale Rüstungspunkte (mRP).","Würfel & Kampf"],
-  ["Zielen","Gezielter Trefferwurf","Erlaubt das Anvisieren einer Körperzone beim Trefferwurf: Große Zone (Standard: Rumpf) = +1 Vorteil, Normale/Mittlere Zone (Standard: Arme, Beine) = ±0, Kleine Zone (Standard: Kopf) = +1 Nachteil. Pro Trefferzone anpassbar und beim Zielen per Overwrite überschreibbar.","Würfel & Kampf"],
+  ["Zonen / GRP","Trefferzonen & Rüstung","W100-Trefferzonentabelle (Kopf 01–10, Rumpf 11–50, Arme 51–74, Beine 75–100) sowie Rüstungsschutz gegen Schnitt, Stich, Einschlag und Gesamt-Rüstungspunkte (GRP).","Würfel & Kampf"],
+  ["Zielen","🎯 Gezielter Trefferwurf","Erlaubt das Anvisieren einer Körperzone beim Trefferwurf: Große Zone (Standard: Rumpf) = +1 Vorteil, Normale/Mittlere Zone (Standard: Arme, Beine) = ±0, Kleine Zone (Standard: Kopf) = +1 Nachteil. Pro Trefferzone anpassbar und beim Zielen per Overwrite überschreibbar.","Würfel & Kampf"],
   ["Größe","Charaktergröße & Trefferwürfe","Größenkategorien von Sehr klein (−2) über Klein (−1), Normal (0), Groß (+1) bis Sehr Groß (+2) sowie frei erweiterbare Stufen (±3+). Bei Trefferwürfen gilt relativ zum Ziel: Ziel-Stufe − Angreifer-Stufe = Vorteile (+) bzw. Nachteile (−) ausschließlich auf Trefferwürfe.","Würfel & Kampf"],
-  ["Runde & Zug","Kampfrunden, Zug-Budget & Initiative","Eine Kampfsituation wird in Runden ausgeführt. In absteigender Initiative-Reihenfolge bekommt jeder Charakter einen Zug aus: 1 Hauptaktion + 1 Schnellaktion, 2 Schnellaktionen oder 1 Vollaktion — plus beliebig viele Freiaktionen. Das Zug-Budget (1.0) wird zu Beginn jeder neuen Runde automatisch zurückgesetzt.","Aktionen, Zustände & Ressourcen"],
-  ["Aktionsarten","Haupt-, Schnell-, Voll-, Frei-, Übergreifende-, Ruheaktion & Einsatz","Hauptaktion (0.6): hauptsächliche Handlung für die Runde. Schnellaktion (0.4): zusätzlich zur Hauptaktion (oder 2 Schnellaktionen). Vollaktion (1): verbraucht den gesamten Zug. Freiaktion (0): blitzschnell, beliebig viele im Zug. Übergreifende Aktion (>1): über mehrere Runden in einzelnen Teilaktionen. Ruheaktion: bis zu 1 pro Rast ohne Unterbrechung. Einsatz: benötigt bestimmte Zeit.","Aktionen, Zustände & Ressourcen"],
-  ["Unterarten","Reaktion, Sofortaktion & Fokusaktion","Ergänzen Hauptaktionsarten auf Kräften: Reaktion (außerhalb des eigenen Zuges bei bestimmtem Auslöser), Sofortaktion (jederzeit — auch außerhalb des Zuges und innerhalb laufender Aktionen) und Fokusaktion (benötigt vorangegangene Handlungen).","Aktionen, Zustände & Ressourcen"],
-  ["Beschleunigt","Aktionsstufe um 1 verkürzen","Senkt die benötigte Aktionsart im Zug-Budget um eine Stufe: Vollaktion (1) → Hauptaktion (0.6) → Schnellaktion (0.4) → Freiaktion (0). Direkt im Initiative-Tracker, Einsatz-Dialog und Würfelassistenten umschaltbar.","Aktionen, Zustände & Ressourcen"],
-  ["Statuseffekte","Standard-Zustände (Attributpaare)","Stapelbare Effekte je Attributpaar: Gestärkt/Geschwächt (−1/+1 eintr. phys. Schaden, ST/KO), Beweglich/Eingeschränkt (±1 BSt, PR/GW), Konzentriert/Abgelenkt (±10 Ini nach Wahl, WA/IN), Entschlossen/Verunsichert (−1/+1 eintr. ment. Schaden, AU/WK) — jeweils +1 Vorteil bzw. Nachteil pro Stapel.","Aktionen, Zustände & Ressourcen"],
-  ["Erw. Status","Optionale & Eigene Statuseffekte","Pro Charakterbogen zuschaltbare Zustände wie Unruhe (Rast: −2 mLP, −1 Stapel), Nass (+1 Blitzschaden, Nachteil vs. Blitz), Schock (−1N auf ST/PR/GW bis nächstes Zugende), Leidenschaft (nach bestandenem Test −1 Stapel → +1 EG) und Schmerz (−1N auf alle Tests) sowie eigene Vorlagen.","Aktionen, Zustände & Ressourcen"],
-  ["Vorbereiten","Vorbereitung (+2 Vorteile)","Gibt +2 Vorteile auf ein vorbereitetes Attribut, eine vorbereitete Fertigkeit oder eine angesagte Aktion. Beliebig viele Einträge können vorbereitet sein, aber ein Test profitiert maximal einmal (+2 Vorteile) von Vorbereitung.","Aktionen, Zustände & Ressourcen"],
-  ["Inspiration","Inspirations-Stapel (+1 Vorteil)","Vor einem Test kann 1 Stapel verbraucht werden für +1 Vorteil auf genau diesen Wurf (max. 1 Stapel pro Wurf).","Aktionen, Zustände & Ressourcen"],
-  ["Reservierung","Gebundene Ressourcen","Kräfte/Augmente können LP, mLP, AP, mAP oder eigene Ressourcen dauerhaft reservieren; das senkt das freie Maximum bei Pause und Rast bis zur Aufhebung.","Aktionen, Zustände & Ressourcen"],
-  ["Ausbrennen","Ausgebrannte Ressourcen","Als „Ausbrennen“ markierte Einsatzkosten regenerieren bei einer kurzen Pause nicht — sie werden erst durch eine erholsame Rast wiederhergestellt.","Aktionen, Zustände & Ressourcen"],
-  ["Pause / Rast","Erholung, Regeneration & Ruheaktion","Pause stellt AP & mAP wieder her (keine ausgebrannten Ressourcen, 0 Ruheaktionen). Erholsame Rast heilt 1× LP- & mLP-Regenerationsrate, stellt AP, mAP sowie ausgebrannte Ressourcen wieder her und erlaubt genau 1 Ruheaktion ohne Unterbrechung.","Aktionen, Zustände & Ressourcen"],
-  ["EP / SP / MsP","Erfahrung, Steigerung & Meisterschaft","100 EP = +1 Stufe (mit Rest-Übertrag). Pro Stufe +5 SP (inkl. Stufe 1); jede 10. Stufe +1 MsP. Alle Ausgaben werden in Tab 5 (Steigerungschronik & Log) summiert.","Fortschritt & Kräfte"],
-  ["Kräfte-Tiers","Tier 1 Options, Tier 2 Core, Tier 3 Ace & Game Changer","Basisaktion (0 SP): Grundmanöver. Tier 1 · Options (1 SP): abgeschwächte oder situationelle taktische Optionen (kein regelmäßiger Einsatz). Tier 2 · Core (2 SP): simple, zuverlässige Werkzeuge für regelmäßigen Einsatz (Balancing-Benchmark). Tier 3 · Ace (3 SP): starkes Ass im Ärmel mit klaren Einschränkungen (Kosten, Voraussetzungen, Limitierungen, Nebenwirkungen). Game Changer (3 SP + 1 MsP): charakterprägende Meister-Kräfte.","Fortschritt & Kräfte"],
-  ["Augmente","Kraft-Augmente & Gruppen-Limits","Erweitern bestehende Kräfte um neue Effekte, Aktionsarten oder Boni. Pro Kraft sind bis zu 3 Augmente direkt verknüpfbar; Kraft + Augmente dürfen zusammen maximal 1 MsP kosten (höchstens ein Game-Changer-Eintrag pro Kraft-Gruppe).","Fortschritt & Kräfte"]
+  ["Aktionsarten","Frei-, Schnell-, Grundaktion, Einsatz & Ruheaktion","Freiaktionen beliebig oft im Zug; erste Schnellaktion pro Phase frei (weitere = Grundaktion); 1 Grundaktion pro Phase; Einsatz außerhalb des Kampfes; Ruheaktion nur bei einer erholsamen Rast (genau 1×), nicht in einer Pause. Ergänzende Unterarten: Reaktion, Sofortaktion, Kraftaktion & Fokusaktion.","Aktionen, Zustände & Ressourcen"],
+  ["Flut / Ebbe","Phasen & Kraftaktion","Kraftaktionen können nur in einer Flutphase eingesetzt werden; danach ist die nächste eigene Phase automatisch eine Ebbephase.","Aktionen, Zustände & Ressourcen"],
+  ["Statuseffekte","Positive & Negative Zustände","Stapelbare Effekte je Attributpaar: Gestärkt/Geschwächt (−1/+1 eintr. phys. Schaden, ST/KO), Beweglich/Eingeschränkt (±1 BSt, PR/GW), Konzentriert/Abgelenkt (±10 Ini nach Wahl, WA/IN), Entschlossen/Verunsichert (−1/+1 eintr. ment. Schaden, AU/WK) – jeweils +1 Vorteil bzw. Nachteil pro Stapel.","Aktionen, Zustände & Ressourcen"],
+  ["Vorbereiten","🎯 Vorbereitung (+2 Vorteile)","Gibt +2 Vorteile auf ein vorbereitetes Attribut, eine vorbereitete Fertigkeit oder eine angesagte Aktion. Beliebig viele Einträge können vorbereitet sein, aber ein Test profitiert maximal einmal (+2 Vorteile) von Vorbereitung.","Aktionen, Zustände & Ressourcen"],
+  ["Inspiration","✨ Inspirations-Stapel","Vor einem Test kann 1 Stapel verbraucht werden für +1 Vorteil auf genau diesen Wurf (max. 1 Stapel pro Wurf).","Aktionen, Zustände & Ressourcen"],
+  ["Reservierung","🔒 Gebundene Ressourcen","Kräfte/Augmente können LP, mLP, AP, mAP oder eigene Ressourcen dauerhaft reservieren; das senkt das freie Maximum bei Pause und Rast bis zur Aufhebung.","Aktionen, Zustände & Ressourcen"],
+  ["Pause / Rast","Erholung & Regeneration","Pause stellt AP & mAP wieder her (keine ausgebrannten Ressourcen). Erholsame Rast heilt 1× LP- & mLP-Regenerationsrate und stellt AP, mAP sowie ausgebrannte Ressourcen wieder her.","Aktionen, Zustände & Ressourcen"],
+  ["EP / SP / MsP","Erfahrung, Steigerung & Meisterschaft","100 EP = +1 Stufe (mit Rest-Übertrag). Pro Stufe +5 SP; jede 10. Stufe +1 MsP.","Fortschritt & Kräfte"],
+  ["Kräfte / Augm.","Basisaktionen, Kräfte & Augmente","Basisaktionen kosten 0 SP; Kräfte/Augmente kosten Marginal (Options) 1 SP, Fundamental (Core) 2 SP, Exzeptionell (Ace) 3 SP oder Grandios (Game Changer) 3 SP + 1 MsP. Bis zu 3 Augmente pro Kraft, kollektiv max. 1 MsP pro Kraft-Gruppe.","Fortschritt & Kräfte"]
 ];
 export const HZ_SIZE_OPTS=[
   {k:'groß',l:'Groß',short:'Groß (+1V)',mod:1},
@@ -442,7 +370,7 @@ export const ARMOR_SUBTYPES = [
 ];
 export const DEF_EQ_SEC_ORDER=['weapons','ammos','armors','inventory'];
 export const DEF_CHR_SEC_ORDER=['training','skills','powers'];
-export const DICE_DEF={open:false,docked:false,floating:false,maximized:false,x:null,y:null,w:0,h:0,z:50,label:'Freie Probe',skillId:null,attrKey:null,weaponId:null,shieldId:null,powerKind:null,powerId:null,powerRollIdx:0,wRollCat:'Normaler Test',atkPool:'lp',dualWieldOvr:'off',rollTwiceOvr:'auto',shakeOffKey:'',aimActive:false,aimZone:'',aimSizeOvr:'auto',wpEditOpen:false,advSrcOpen:false,logOpen:false,cMode:'direct',cDirect:0,cAttr:0,cSkill:'0',cCustom:25,dMode:'direct',dDirect:40,dAttr:30,dSkill:'10',dCustom:25,oppCharId:'',oppMultiMode:false,oppCharIds:[],oppMultiConfigs:{},oppMultiExpanded:{},oppKind:'preset',oppPreset:'dodge',oppAttrKey:'GW',oppSkillId:'',oppWeaponId:'',oppManualDiff:40,oppSitActive:{},autoSpendPwCost:true,pwCostAlreadySpent:false,actionCostOvr:'auto',adv:0,dis:0,advAdj:0,disAdj:0,cnt:1,crit:'1',critOff:0,critMode:'range',sitActive:{},prepPaused:false,blockFollowAtk:40,customCnt:1,customSides:20,customMod:0,customOpen:false,_lobbyNeutral:false,secretMode:false};
+export const DICE_DEF={open:false,docked:false,floating:false,maximized:false,x:null,y:null,w:0,h:0,z:50,label:'Freie Probe',skillId:null,attrKey:null,weaponId:null,shieldId:null,powerKind:null,powerId:null,powerRollIdx:0,wRollCat:'Normaler Test',atkPool:'lp',dualWieldOvr:'off',rollTwiceOvr:'auto',shakeOffKey:'',aimActive:false,aimZone:'',aimSizeOvr:'auto',wpEditOpen:false,advSrcOpen:false,logOpen:false,cMode:'direct',cDirect:0,cAttr:0,cSkill:'0',cCustom:25,dMode:'direct',dDirect:40,dAttr:30,dSkill:'10',dCustom:25,oppCharId:'',oppMultiMode:false,oppCharIds:[],oppMultiConfigs:{},oppMultiExpanded:{},oppKind:'preset',oppPreset:'dodge',oppAttrKey:'GW',oppSkillId:'',oppWeaponId:'',oppManualDiff:40,oppSitActive:{},autoSpendPwCost:true,pwCostAlreadySpent:false,weaponFlutToEbbe:true,adv:0,dis:0,advAdj:0,disAdj:0,cnt:1,crit:'1',critOff:0,critMode:'range',sitActive:{},prepPaused:false,blockFollowAtk:40,customCnt:1,customSides:20,customMod:0,customOpen:false,_lobbyNeutral:false,secretMode:false};
 export const CNOTES_DEF={open:false,docked:false,floating:false,maximized:false,x:null,y:null,w:0,h:0,z:50,tocOpen:true,confirmDelId:null,confirmDelFolderId:null,newFolderOpen:false,newFolderName:'',newFolderPublic:false};
 export const LIVEDICE_DEF={open:false,docked:false,floating:false,maximized:false,x:null,y:null,w:0,h:0,z:50};
 export const INI_DEF={open:false,docked:false,floating:false,maximized:false,compact:false,collapsed:false,pickerHidden:false,x:null,y:null,w:0,h:0,z:50,addCustomOpen:false,customName:'',customIni:'0',customIsEnemy:true,customHidden:false};
@@ -456,11 +384,6 @@ export const WIN_DEFAULTS={
   cnotes:{w:840,dockClass:'xl:w-[480px] 2xl:w-[520px]'},
   fbadmin:{w:740,dockClass:'xl:w-[480px] 2xl:w-[520px]'}
 };
-export const STUDIO_DOCK_KEY='scherbensturm_studio_dock_v1';
-export const DOCK_TOOLS=['dice','livedice','ini','cnotes'];
-export const STUDIO_DOCK_DEFAULT_W=420;
-export const STUDIO_DOCK_MIN_W=320;
-export const STUDIO_DOCK_MAX_W=680;
 export const PW_MODE_KEY='scherbensturm_pw_mode';
 export const PW_READ_WIDTH_KEY='scherbensturm_pw_read_width';
 export const PW_READ_WIDTH_PRESETS=[
