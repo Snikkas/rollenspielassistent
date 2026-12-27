@@ -1,5 +1,5 @@
 import {
-  ATTRS, STATUS_DEFS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_TIERS, PW_TIER_BADGE_CLS, DYN_FACTOR_PRESETS, DYN_ROUND_OPTS, DYN_TARGET_OPTS, PW_READ_WIDTH_PRESETS
+  ATTRS, STATUS_DEFS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, PW_ACTION_WEIGHT_LABELS, DEF_PW_TAGS, PW_TIERS, PW_TIER_BADGE_CLS, DYN_FACTOR_PRESETS, DYN_ROUND_OPTS, DYN_TARGET_OPTS, PW_READ_WIDTH_PRESETS
 } from '../constants.js';
 import {
   findVisibleBtn, $, esc, toInt, fmtSign, sortAlpha, stripHtml, toRtfHtml, cardColorStyle, renderItemBadgeHtml, canSetSecParent, sanitizeSecHierarchy
@@ -8,7 +8,7 @@ import {
   hooks
 } from '../ui-hooks.js';
 import {
-  openCtxMenu, toast, save, getPwMainArts, getPwTermTip, isReservedPwTerm, getPwTierKey, getSheetDmgTypeList, getSheetMlpDmgTypeList, getPowerRollCount, getPowerRollAt, setPowerRollAt, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, isPowerFormSelectionActive, isPowerAvailableInActiveForm, isActiveFormSeparate, getActiveForm, getEffectivePowerFormIds, S, D, CLOUD, isMobileLayout, pwQuickKey, UI
+  openCtxMenu, toast, save, getPwMainArts, getPwTermTip, getPwTierTip, isReservedPwTerm, getPwTierKey, getSheetDmgTypeList, getSheetMlpDmgTypeList, getPowerRollCount, getPowerRollAt, setPowerRollAt, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, isPowerFormSelectionActive, isPowerAvailableInActiveForm, isActiveFormSeparate, getActiveForm, getEffectivePowerFormIds, S, D, CLOUD, isMobileLayout, pwQuickKey, UI
 } from '../state.js';
 import {
   getStatusEffValues, getAvailableUseResources, getActivePwUseCosts, formatPwUseCosts, getReservablePwCosts, getStatGroups, getDynVarGroups, buildDynFormulaSpec, getDynPresetSelectVal, getPwBuilderToken, SIT_SCOPE_LABELS, evalDynamicFormula, extractDynamicFormulas, renderDynamicRtfHtml, parseStatusTokens, getAllParsedEffectChips, calcActiveMods, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, getGroupMspInfo, calcProg, getPwSecOptionsFlat, getResLabel, getSecCol, getBstBase, getEffBst, findPwItem, getLinkedAugs, getUnlinkedAugs, getValidPwSecId, getUnlinkedAugsInSec, getRootUnlinkedAugs, getPowerActionRollMeta, getAttrTot, getSkBonus, ensureRestActions, isRestActionItem, isPureRestActionItem, getRestActionItems
@@ -909,7 +909,7 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
   const lockBtn=(isReserved||(it.collapsed&&reservableCosts.length>0))?`<button type="button" data-action="toggle-reserve-pw" data-kind="${kind}" data-id="${it.id}" data-tip="${isReserved?`Reserviert: ${esc(resTxt)}. Tippen hebt auf, Kosten kommen nicht zurück.`:esc(resTxt)}" aria-label="${isReserved?'Reservierung aufheben':'Reservieren'}" class="btn h-9 w-9 p-0 shrink-0 inline-flex items-center justify-center ${isReserved?'st-tone-warn':''}">${icon(isReserved?'lock':'unlock','w-3.5 h-3.5')}</button>`:'';
   const itemActionSubs=getOrderedActionSubs(it);
   const tKey=getPwTierKey(it,isAug), tMeta=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
-  const tierBadgeHtml=`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border shrink-0 ${tBadgeCls}" data-tip="${esc(tMeta.full)}">${esc(tMeta.l)}</span>`;
+  const tierBadgeHtml=`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border shrink-0 cursor-help ${tBadgeCls}" data-tip="${esc(getPwTierTip(tKey))}">${esc(tMeta.l)}</span>`;
   const artBadgeHtml=itemMainArts.map(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);return `<span class="tag text-[10px] py-0.5 px-1.5 shrink-0 inline-flex items-center gap-1 ${isRuhe?'st-tone-teal':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?icon('tent','w-3 h-3'):''}${esc(a)}</span>`;}).join('');
   const actionSubsBadgeHtml=renderActionSubBadgesHtml(itemActionSubs,'shrink-0');
   const costPillHtml=`<span class="pill cursor-default text-[11px] py-0.5 px-2 tabular shrink-0">${c.sp} SP${c.msp?` + ${c.msp} MsP`:''}</span>`;
@@ -1014,8 +1014,9 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
     <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs min-w-0">
       <div class="md:col-span-4"><label class="font-bold t-mut block mb-1">Voraussetzungen</label><input data-pwf="${kind}:${it.id}:req" type="text" value="${esc(it.req)}" placeholder="z.B. ST 30..." class="inp w-full"/></div>
       <div class="md:col-span-4">
-        <div class="flex items-center justify-between mb-1"><label class="font-bold t-mut flex items-center gap-1.5"><span>Lernkosten</span>${gi.overLimit?`<span class="text-[10px] font-extrabold st-txt-danger inline-flex items-center gap-0.5" data-tip="Mehr als 1 MsP in dieser Kraft-Gruppe vergeben!">${icon('alertTriangle','w-3 h-3')}&gt;1 MsP</span>`:''}</label><div class="flex items-center gap-1.5"><button type="button" data-action="gift-pw" data-kind="${kind}" data-id="${it.id}" aria-label="Als geschenkt umschalten" data-tip="${it.manualCost&&c.sp===0&&c.msp===0?'Geschenkt aktiv (0 SP) – Klicken für Standardkosten':'Als geschenkt setzen (0 SP / 0 MsP) – Toggle'}" class="btn py-0.5 px-1.5 inline-flex items-center justify-center ${it.manualCost&&c.sp===0&&c.msp===0?'btn-ok':''}">${icon('gift','w-3 h-3')}</button><button type="button" data-action="toggle-pw-man" data-kind="${kind}" data-id="${it.id}" class="text-[10px] font-extrabold inline-flex items-center gap-0.5 ${it.manualCost||it.showManual?'st-txt-warn':'text-acc'} hover:underline">${icon('edit','w-3 h-3')}<span>Manuell${it.manualCost?' *':''}</span></button></div></div>
+        <div class="flex items-center justify-between mb-1"><label class="font-bold t-mut flex items-center gap-1.5 cursor-help" data-tip="${esc(getPwTierTip(tKey))}"><span>Lernkosten</span>${gi.overLimit?`<span class="text-[10px] font-extrabold st-txt-danger inline-flex items-center gap-0.5" data-tip="Mehr als 1 MsP in dieser Kraft-Gruppe vergeben!">${icon('alertTriangle','w-3 h-3')}&gt;1 MsP</span>`:''}</label><div class="flex items-center gap-1.5"><button type="button" data-action="gift-pw" data-kind="${kind}" data-id="${it.id}" aria-label="Als geschenkt umschalten" data-tip="${it.manualCost&&c.sp===0&&c.msp===0?'Geschenkt aktiv (0 SP) – Klicken für Standardkosten':'Als geschenkt setzen (0 SP / 0 MsP) – Toggle'}" class="btn py-0.5 px-1.5 inline-flex items-center justify-center ${it.manualCost&&c.sp===0&&c.msp===0?'btn-ok':''}">${icon('gift','w-3 h-3')}</button><button type="button" data-action="toggle-pw-man" data-kind="${kind}" data-id="${it.id}" class="text-[10px] font-extrabold inline-flex items-center gap-0.5 ${it.manualCost||it.showManual?'st-txt-warn':'text-acc'} hover:underline">${icon('edit','w-3 h-3')}<span>Manuell${it.manualCost?' *':''}</span></button></div></div>
         ${renderPwCostSelect(kind,it)}
+        ${tMeta.shortDesc?`<div class="mt-1 text-[10px] t-mut leading-snug cursor-help" data-tip="${esc(getPwTierTip(tKey))}">${esc(tMeta.shortDesc)}</div>`:''}
         ${it.showManual||it.manualCost?`<div class="mt-1.5 p-2 rounded-lg border bdr-line flex items-center gap-2 tabular" style="background:var(--surf)"><label class="flex items-center gap-1 text-[11px] font-bold flex-1">SP <input data-pwcost="${kind}:${it.id}:sp" type="text" inputmode="numeric" value="${c.sp}" class="inp w-full text-center font-black py-0.5 px-1"/></label><label class="flex items-center gap-1 text-[11px] font-bold st-txt-warn flex-1">MsP <input data-pwcost="${kind}:${it.id}:msp" type="text" inputmode="numeric" value="${c.msp}" class="inp w-full text-center font-black py-0.5 px-1"/></label></div>`:''}
       </div>
       <div class="md:col-span-4">
@@ -1046,14 +1047,14 @@ export function renderPwCard(kind,it,idx,listLen,opts={}){
       <div class="md:col-span-4 space-y-1">
         <label class="font-bold t-mut block">Hauptaktionsarten</label>
         <div class="flex flex-wrap items-center gap-1.5">
-          ${itemMainArts.map(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);return `<span class="tag inline-flex items-center gap-1 ${isRuhe?'st-tone-teal':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?icon('tent','w-3 h-3'):''}<span>${esc(a)}</span><button type="button" data-action="toggle-pw-main-art" data-kind="${kind}" data-id="${it.id}" data-val="${esc(a)}" aria-label="${esc(a)} entfernen" class="hover:st-txt-danger inline-flex items-center ml-0.5">${icon('close','w-2.5 h-2.5')}</button></span>`;}).join('')}
+          ${itemMainArts.map(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);const wLbl=PW_ACTION_WEIGHT_LABELS[a]||'';return `<span class="tag inline-flex items-center gap-1 ${isRuhe?'st-tone-teal':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?icon('tent','w-3 h-3'):''}<span>${esc(a)}</span>${wLbl?`<span class="text-[10px] opacity-70 tabular">(${esc(wLbl)})</span>`:''}<button type="button" data-action="toggle-pw-main-art" data-kind="${kind}" data-id="${it.id}" data-val="${esc(a)}" aria-label="${esc(a)} entfernen" class="hover:st-txt-danger inline-flex items-center ml-0.5">${icon('close','w-2.5 h-2.5')}</button></span>`;}).join('')}
           <div class="pw-dd-wrap ${itemMainArts.length?'':'w-full'}">
             <button type="button" data-action="toggle-pw-dd" data-ddkey="${artDdKey}" aria-expanded="${artOpen}" class="inp py-1 px-2 text-xs font-bold flex items-center justify-between gap-1.5 cursor-pointer ${itemMainArts.length?'':'w-full'} ${artOpen?'bdr-acc':''}">
               <span>+ Hauptaktionsart</span>
               <span class="t-mut shrink-0 inline-flex">${icon(artOpen?'chevronUp':'chevronDown','w-3 h-3')}</span>
             </button>
             ${artOpen?`<div class="pw-dd-menu">
-              ${DEF_MAIN_ARTS.map(a=>{const on=itemMainArts.includes(a);const isRuhe=a.toLowerCase()==='ruheaktion';return `<button type="button" class="pw-dd-item ${on?'on':''}" data-action="toggle-pw-main-art" data-kind="${kind}" data-id="${it.id}" data-val="${esc(a)}" data-tip="${esc(getPwTermTip(a))}"><span class="inline-flex items-center gap-1.5">${on?icon('check','w-3.5 h-3.5 text-acc'):'<span class="w-3.5 h-3.5 inline-block rounded border bdr-line"></span>'}${isRuhe?icon('tent','w-3.5 h-3.5 st-txt-teal'):''}<span>${esc(a)}</span></span></button>`;}).join('')}
+              ${DEF_MAIN_ARTS.map(a=>{const on=itemMainArts.includes(a);const isRuhe=a.toLowerCase()==='ruheaktion';const wLbl=PW_ACTION_WEIGHT_LABELS[a]||'';return `<button type="button" class="pw-dd-item ${on?'on':''}" data-action="toggle-pw-main-art" data-kind="${kind}" data-id="${it.id}" data-val="${esc(a)}" data-tip="${esc(getPwTermTip(a))}"><span class="inline-flex items-center gap-1.5">${on?icon('check','w-3.5 h-3.5 text-acc'):'<span class="w-3.5 h-3.5 inline-block rounded border bdr-line"></span>'}${isRuhe?icon('tent','w-3.5 h-3.5 st-txt-teal'):''}<span>${esc(a)}</span></span>${wLbl?`<span class="text-[10px] font-bold t-mut tabular ml-auto">${esc(wLbl)}</span>`:''}</button>`;}).join('')}
             </div>`:''}
           </div>
         </div>
@@ -1269,7 +1270,7 @@ export function renderPwViewCard(kind,it,idx,listLen,opts={}){
   }
   const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()&&!isReservedPwTerm(t)):[];
   const tKey=getPwTierKey(it,isAug), tMeta=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
-  const metaPills=[`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border ${tBadgeCls}" data-tip="${esc(tMeta.full)}">${esc(tMeta.l)}</span>`];
+  const metaPills=[`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border cursor-help ${tBadgeCls}" data-tip="${esc(getPwTierTip(tKey))}">${esc(tMeta.l)}</span>`];
   getPwMainArts(it).forEach(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);metaPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 inline-flex items-center gap-1 ${isRuhe?'st-tone-teal':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?icon('tent','w-3 h-3'):''}${esc(a)}</span>`);});
   if(actionSubsBadgeHtml) metaPills.push(actionSubsBadgeHtml);
   itemTags.forEach(tg=>{const tip=getPwTermTip(tg);metaPills.push(`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold st-subtle-box t-mut ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(tg)}</span>`);});
@@ -1746,7 +1747,7 @@ export function tplPowers(){
     </div>
     <div class="space-y-1.5 pt-1 border-t bdr-line min-w-0">
       <div class="text-[11px] font-extrabold t-mut uppercase tracking-wider">Lernkosten-Stufe</div>
-      <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 min-w-0">${Object.entries(PW_TIERS).map(([k,t])=>{const on=(UI.pwFilterTiers||[]).includes(k), tCls=PW_TIER_BADGE_CLS[k]||'bdr-acc bg-acc-soft text-acc';return `<button type="button" data-action="toggle-pw-filter-opt" data-fkind="tier" data-fval="${esc(k)}" data-tip="${esc(t.full)}" class="st-pw-filter-opt ${on?`${tCls} font-extrabold`:''}">${filterChkHtml(on)}<span class="min-w-0 truncate">${esc(t.l)}</span></button>`;}).join('')}</div>
+      <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 min-w-0">${Object.entries(PW_TIERS).map(([k,t])=>{const on=(UI.pwFilterTiers||[]).includes(k), tCls=PW_TIER_BADGE_CLS[k]||'bdr-acc bg-acc-soft text-acc';return `<button type="button" data-action="toggle-pw-filter-opt" data-fkind="tier" data-fval="${esc(k)}" data-tip="${esc(getPwTierTip(k))}" class="st-pw-filter-opt ${on?`${tCls} font-extrabold`:''}">${filterChkHtml(on)}<span class="min-w-0 truncate">${esc(t.l)}</span></button>`;}).join('')}</div>
     </div>
     ${allPwTags.length?`<div class="space-y-1.5 pt-1 border-t bdr-line min-w-0">
       <div class="text-[11px] font-extrabold t-mut uppercase tracking-wider">Tags (${allPwTags.length})</div>

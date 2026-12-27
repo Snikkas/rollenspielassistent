@@ -3365,6 +3365,17 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
+    case 'fx-prompt-set-action-art': {
+      const p=UI.fxPrompt; if(!p) break;
+      const nextArt=String(el.dataset.val||'').trim();
+      if(nextArt){
+        p.actionArt=nextArt;
+        p.actionAccel=false;
+        p.actionSkip=false;
+        renderFxPrompt();
+      }
+      break;
+    }
     case 'fx-prompt-toggle-accel': {
       const p=UI.fxPrompt; if(!p) break;
       p.actionAccel=!p.actionAccel;
