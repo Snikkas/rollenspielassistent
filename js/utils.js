@@ -10,7 +10,7 @@ export const sortAlpha=arr=>[...new Set(arr.map(x=>String(x).trim()).filter(Bool
 export const stripHtml=s=>String(s??'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(div|p|li|ul|ol|h1|h2|h3)>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"');
  const RTF_ALLOW=new Set(['b','strong','i','em','u','br','div','span','p','ul','ol','li','h1','h2','h3']);
  const RTF_PILL_CLASS=new Set(['dyn-val-pill','dyn-val-err','tabular','font-extrabold']);
- const RTF_DROP=new Set(['script','style','iframe','object','embed','svg','math','noscript','template','link','meta','base','textarea','title','xmp']);
+ const RTF_DROP=new Set(['script','style','iframe','object','embed','svg','math','noscript','template','link','meta','base']);
  function appendCleanRtf(parent,node){
    if(!node) return;
    if(node.nodeType===3){ parent.appendChild(node.cloneNode()); return; }
@@ -57,121 +57,8 @@ export const stripHtml=s=>String(s??'').replace(/<br\s*\/?>/gi,'\n').replace(/<\
  export function toRtfHtml(s){
    const str=String(s??'');
    if(!str) return '';
-   if(/<(?:b|strong|i|em|u|br|div|span|ul|ol|li|p|font|h1|h2|h3|script|img|iframe|svg|object|embed|style|details|a)\b/i.test(str)) return cleanInlineStyles(str);
+   if(/<(?:b|strong|i|em|u|br|div|span|ul|ol|li|p|font|h1|h2|h3|script|img|iframe|svg|object)\b/i.test(str)) return cleanInlineStyles(str);
    return esc(str).replace(/\n/g,'<br>');
- }
- const SVG_DROP_TAGS=new Set(['script','foreignobject','iframe','object','embed','audio','video','applet','base','link','meta','style','animate','set','animatemotion','animatetransform','handler','listener']);
- const SVG_URL_ATTRS=new Set(['href','xlink:href','src','action','formaction']);
- function isSafeSvgAttrValue(name,val){
-   const lowName=String(name||'').toLowerCase();
-   const raw=String(val??'').trim();
-   if(!lowName||lowName.startsWith('on')) return false;
-   if(/[\u0000-\u001f\u007f]/.test(raw)) return false;
-   if(/(?:javascript|vbscript)\s*:/i.test(raw)) return false;
-   if(SVG_URL_ATTRS.has(lowName)){
-     return /^#[A-Za-z_][A-Za-z0-9_.:-]*$/.test(raw);
-   }
-   if(lowName==='style'){
-     if(/url\s*\(|expression\s*\(|@import|behavior\s*:|javascript\s*:/i.test(raw)) return false;
-   }
-   if(/url\s*\(\s*['"]?\s*(?!#)/i.test(raw)) return false;
-   return true;
- }
- function sanitizeSvgNodeTree(node){
-   if(!node||!node.childNodes) return;
-   const children=[...node.childNodes];
-   for(const ch of children){
-     if(ch.nodeType===8){ ch.parentNode?.removeChild(ch); continue; }
-     if(ch.nodeType!==1) continue;
-     const tag=String(ch.localName||ch.tagName||'').toLowerCase();
-     if(SVG_DROP_TAGS.has(tag)||tag==='parsererror'){
-       ch.parentNode?.removeChild(ch);
-       continue;
-     }
-     if(ch.attributes){
-       for(const attr of [...ch.attributes]){
-         if(!isSafeSvgAttrValue(attr.name,attr.value)){
-           ch.removeAttribute(attr.name);
-         }
-       }
-     }
-     sanitizeSvgNodeTree(ch);
-   }
- }
- export function sanitizeSvgMarkup(rawSvg){
-   const src=String(rawSvg||'').trim();
-   if(!src||src.length>512*1024) return '';
-   if(!/<svg\b/i.test(src)) return '';
-   if(typeof DOMParser==='function'&&typeof XMLSerializer==='function'){
-     try{
-       const doc=new DOMParser().parseFromString(src,'image/svg+xml');
-       const root=doc.documentElement;
-       if(!root||String(root.localName||root.tagName||'').toLowerCase()!=='svg') return '';
-       if(doc.querySelector('parsererror')) return '';
-       for(const attr of [...root.attributes]){
-         if(!isSafeSvgAttrValue(attr.name,attr.value)) root.removeAttribute(attr.name);
-       }
-       if(!root.getAttribute('xmlns')) root.setAttribute('xmlns','http://www.w3.org/2000/svg');
-       sanitizeSvgNodeTree(root);
-       const out=new XMLSerializer().serializeToString(root);
-       if(!out||/<(?:script|foreignobject|iframe|object|embed|style)\b/i.test(out)||/\bon[a-z]+\s*=/i.test(out)||/(?:javascript|vbscript)\s*:/i.test(out)) return '';
-       return out;
-     }catch{
-       return '';
-     }
-   }
-   // Konservativer Fallback ohne Browser-DOM (z. B. Node-Tests)
-   if(/<!(?:ENTITY|DOCTYPE)\b/i.test(src)) return '';
-   if(/<(?:script|foreignobject|iframe|object|embed|style|animate|set|animatemotion|animatetransform|audio|video|applet|base|link|meta)\b/i.test(src)) return '';
-   if(/\bon[a-z]+\s*=/i.test(src)) return '';
-   if(/(?:javascript|vbscript|data\s*:\s*text\/html)\s*:/i.test(src)) return '';
-   if(/\b(?:xlink:)?href\s*=\s*["']\s*(?!#)/i.test(src)) return '';
-   if(/url\s*\(\s*['"]?\s*(?!#)/i.test(src)) return '';
-   return src;
- }
- function decodeBase64Utf8(b64){
-   try{
-     if(typeof atob==='function'){
-       const bin=atob(b64);
-       const bytes=new Uint8Array(bin.length);
-       for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
-       if(typeof TextDecoder==='function') return new TextDecoder('utf-8').decode(bytes);
-       return bin;
-     }
-     if(typeof Buffer!=='undefined') return Buffer.from(b64,'base64').toString('utf8');
-   }catch{}
-   return '';
- }
- export function sanitizeSvgDataUrl(rawUrl){
-   const s=String(rawUrl||'').trim();
-   const m=s.match(/^data:image\/svg\+xml([^,]*),([\s\S]*)$/i);
-   if(!m) return '';
-   const meta=String(m[1]||'').toLowerCase();
-   const body=String(m[2]||'');
-   let svgText='';
-   if(/;base64\b/.test(meta)){
-     svgText=decodeBase64Utf8(body.replace(/\s+/g,''));
-   }else{
-     try{ svgText=decodeURIComponent(body); }catch{ svgText=body; }
-   }
-   const clean=sanitizeSvgMarkup(svgText);
-   if(!clean) return '';
-   return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(clean);
- }
- export function safeImgUrl(raw){
-   const s=String(raw||'').trim();
-   if(!s||/[\u0000-\u001f\u007f]/.test(s)) return '';
-   if(/^data:image\/svg\+xml\b/i.test(s)) return sanitizeSvgDataUrl(s);
-   if(/^data:image\/(?:png|jpeg|jpg|webp|gif|avif);base64,[A-Za-z0-9+/=\s]+$/i.test(s)) return s;
-   if(/^blob:https?:\/\/[^\s"'<>]+$/i.test(s)) return s;
-   if(/^(?:\/(?!\/)|\.\/)[^\s"'<>]+$/.test(s)) return s;
-   if(/^https?:\/\/[^\s"'<>]+$/i.test(s)) return s;
-   return '';
- }
- export function safeCssUrl(raw){
-   const u=safeImgUrl(raw);
-   if(!u||/["'\\\r\n]/.test(u)) return '';
-   return u;
  }
 export const simpleHash=str=>{let h=2166136261;const s=String(str||'');for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36);};
 export const fastHash2=str=>{let h=5381;const s=String(str||'');for(let i=0;i<s.length;i++){h=((h<<5)+h)^s.charCodeAt(i);}return (h>>>0).toString(36);};
