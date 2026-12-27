@@ -513,7 +513,7 @@ export const isSecretRollActive = () => Boolean(CLOUD.isAdmin && D.secretMode);
 export const getLiveDiceTopic=()=>{
   if(!CLOUD.currentUser||CLOUD.liveRelayEnabled===false) return '';
   const t=String(CLOUD.liveDiceTopic||'').trim();
-  return /^st_live_[0-9a-f]{64}$/.test(t)?t:'';
+  return /^st_live_[A-Za-z0-9_-]{43}$/.test(t)?t:'';
 };
 export function mergeDiceFeeds(incArr,clearedAt=0,clearedByCamp=null,saveLocal=true){
   const clr=Math.max(toInt(CLOUD.registry?.diceClearedAt,0),toInt(clearedAt,0));

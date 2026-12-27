@@ -1341,7 +1341,8 @@ await (async () => {
   assert.equal(snkReg.status, 201);
   const snkCookie = cookiePairFromRes(snkReg.res, "__Host-st_session");
   assert.equal(snkReg.data.liveRelayEnabled, true);
-  assert.match(snkReg.data.liveDiceTopic, /^st_live_[0-9a-f]{64}$/, "256-Bit Live-Topic wird automatisch erzeugt");
+  assert.match(snkReg.data.liveDiceTopic, /^st_live_[A-Za-z0-9_-]{43}$/, "256-Bit Live-Topic (Base64url) wird automatisch erzeugt");
+  assert.ok(snkReg.data.liveDiceTopic.length <= 64, "Live-Topic bleibt unter dem 64-Zeichen-Limit von ntfy.sh");
   const topic1 = snkReg.data.liveDiceTopic;
 
   // Normaler Spieler erhält dasselbe Gruppen-Topic, darf aber setLiveRelay nicht aufrufen
@@ -1359,7 +1360,7 @@ await (async () => {
   const rotRes = await callAuth({ action: "setLiveRelay", rotate: true }, { cookie: snkCookie });
   assert.equal(rotRes.status, 200);
   assert.equal(rotRes.data.rotated, true);
-  assert.match(rotRes.data.liveDiceTopic, /^st_live_[0-9a-f]{64}$/);
+  assert.match(rotRes.data.liveDiceTopic, /^st_live_[A-Za-z0-9_-]{43}$/);
   assert.notEqual(rotRes.data.liveDiceTopic, topic1, "Rotiertes Topic unterscheidet sich vom alten Topic");
   const topic2 = rotRes.data.liveDiceTopic;
 

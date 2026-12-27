@@ -4,14 +4,14 @@ import { hasAuthSecret, readSessionCookie, verifySessionToken } from "./auth-cry
 
 export const AUTH_STORE_NAME = "scherbensturm-auth";
 export const AUTH_CONFIG_KEY = "_config_";
-const LIVE_TOPIC_RE = /^st_live_[0-9a-f]{64}$/;
+const LIVE_TOPIC_RE = /^st_live_[A-Za-z0-9_-]{43}$/;
 
 export function isValidLiveDiceTopic(topic) {
   return LIVE_TOPIC_RE.test(String(topic || "").trim());
 }
 
 export function generateLiveDiceTopic() {
-  return `st_live_${crypto.randomBytes(32).toString("hex")}`;
+  return `st_live_${crypto.randomBytes(32).toString("base64url")}`;
 }
 
 export function getAuthStore() {
