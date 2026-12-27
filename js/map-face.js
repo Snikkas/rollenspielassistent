@@ -1716,13 +1716,24 @@ export function parseMapImportPayload(raw, fileName = 'karte.json') {
       neededIds.forEach((id) => {
         if (typeof mergedImgs[id] === 'string' && mergedImgs[id]) ownImgs[id] = mergedImgs[id];
       });
+      let thumbId = String(m.thumbId || '').trim();
+      const inlineThumb = (typeof m.thumbDataUrl === 'string' && m.thumbDataUrl.startsWith('data:image/'))
+        ? m.thumbDataUrl
+        : ((typeof m.thumb === 'string' && m.thumb.startsWith('data:image/')) ? m.thumb : '');
+      if (thumbId && !ownImgs[thumbId] && inlineThumb) {
+        ownImgs[thumbId] = inlineThumb;
+      } else if (!thumbId && inlineThumb) {
+        thumbId = `im_thumb_${idx + 1}`;
+        ownImgs[thumbId] = inlineThumb;
+      }
+      if (thumbId && !ownImgs[thumbId]) thumbId = '';
       const fid = (m.folderId && foldersById.has(String(m.folderId))) ? String(m.folderId) : '';
       return {
         name: String(m.name || `Karte ${idx + 1}`).trim() || `Karte ${idx + 1}`,
         sourceFile: cleanFileName,
         folderId: fid,
         folderPath: buildFolderLabelPath(fid, foldersById),
-        thumbId: String(m.thumbId || ''),
+        thumbId,
         settings: m.settings && typeof m.settings === 'object' ? m.settings : {},
         fow: m.fow && typeof m.fow === 'object' ? m.fow : null,
         play: m.play && typeof m.play === 'object' ? m.play : { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
@@ -1737,16 +1748,38 @@ export function parseMapImportPayload(raw, fileName = 'karte.json') {
   if (raw.v === 1 && (raw.settings || raw.play || raw.map || raw.gm)) {
     const rawImgs = raw.images && typeof raw.images === 'object' && !Array.isArray(raw.images) ? raw.images : {};
     const neededIds = collectMapOwnImgIds(raw, raw.gm, raw);
+    const neededSet = new Set(neededIds);
     const ownImgs = {};
     neededIds.forEach((id) => {
       if (typeof rawImgs[id] === 'string' && rawImgs[id]) ownImgs[id] = rawImgs[id];
     });
+    let thumbId = String(raw.thumbId || '').trim();
+    const inlineThumb = (typeof raw.thumbDataUrl === 'string' && raw.thumbDataUrl.startsWith('data:image/'))
+      ? raw.thumbDataUrl
+      : ((typeof raw.thumb === 'string' && raw.thumb.startsWith('data:image/')) ? raw.thumb : '');
+    if (thumbId && !ownImgs[thumbId] && inlineThumb) {
+      ownImgs[thumbId] = inlineThumb;
+    } else if (!thumbId && inlineThumb) {
+      thumbId = 'im_thumb_1';
+      ownImgs[thumbId] = inlineThumb;
+    } else if (!thumbId && !Object.prototype.hasOwnProperty.call(raw, 'thumbId')) {
+      // Legacy v1-Export (z. B. alte Live-Version ohne thumbId-Feld):
+      // Falls genau ein unreferenziertes Bild im Export liegt, ist es das Karten-Thumbnail.
+      const extraImgIds = Object.entries(rawImgs)
+        .filter(([id, url]) => id && !neededSet.has(id) && typeof url === 'string' && url.startsWith('data:image/'))
+        .map(([id]) => id);
+      if (extraImgIds.length === 1) {
+        thumbId = extraImgIds[0];
+        ownImgs[thumbId] = rawImgs[thumbId];
+      }
+    }
+    if (thumbId && !ownImgs[thumbId]) thumbId = '';
     const entry = {
       name: String(raw.name || defaultTitle).trim() || defaultTitle,
       sourceFile: cleanFileName,
       folderId: '',
       folderPath: String(raw.folderPath || raw.folderName || '').trim(),
-      thumbId: String(raw.thumbId || ''),
+      thumbId,
       settings: raw.settings && typeof raw.settings === 'object' ? raw.settings : {},
       fow: raw.fow && typeof raw.fow === 'object' ? raw.fow : null,
       play: raw.play && typeof raw.play === 'object' ? raw.play : { tokens: [], strokes: [], images: [], shapes: [], texts: [] },

@@ -400,17 +400,44 @@ async function saveOffline(op) {
   }
   await idbPut(M.mapId, pack);
 }
+async function findOfflineImageUrl(imgId, preferredMapId = '') {
+  const id = String(imgId || '').trim();
+  if (!id) return '';
+  const cached = M.images.get(id);
+  if (cached) return cached;
+  const pref = String(preferredMapId || M.mapId || '').trim();
+  if (pref) {
+    const prefPack = await idbGet(pref);
+    const hit = prefPack?.images?.[id];
+    if (typeof hit === 'string' && hit) {
+      M.images.set(id, hit);
+      return hit;
+    }
+  }
+  const indexRec = await idbGet('index');
+  const maps = Array.isArray(indexRec?.maps) ? indexRec.maps : [];
+  for (const m of maps) {
+    if (!m?.id || m.id === pref) continue;
+    const pack = await idbGet(m.id);
+    const hit = pack?.images?.[id];
+    if (typeof hit === 'string' && hit) {
+      M.images.set(id, hit);
+      return hit;
+    }
+  }
+  return '';
+}
 async function offlinePost(body) {
   const kind = body.op?.kind;
   if (body.action === 'load') return offlinePayload(body.mapId || M.mapId);
   if (body.action === 'fowExplored') return { ok: true };
   if (body.action === 'image') {
-    const pack = await idbGet(body.mapId || M.mapId);
-    const url = pack?.images?.[body.imgId] || M.images.get(body.imgId) || '';
+    const url = await findOfflineImageUrl(body.imgId, body.mapId || M.mapId);
     return url ? { ok: true, imgId: body.imgId, dataUrl: url } : { ok: false, error: 'Bild nicht gefunden.' };
   }
   if (body.action === 'upload') {
-    const pack = (await idbGet(M.mapId)) || emptyPack('Karte');
+    const targetMapId = body.mapId || M.mapId;
+    const pack = targetMapId ? ((await idbGet(targetMapId)) || emptyPack('Karte')) : emptyPack('Karte');
     pack.images = pack.images || {};
     pack.images[body.imgId] = body.dataUrl;
     pack.gallery = pack.gallery || [];
@@ -418,7 +445,7 @@ async function offlinePost(body) {
       const entry = { id: body.imgId, name: body.name || 'Bild', at: Date.now(), folderId: body.folderId || '' };
       pack.gallery.push(entry);
     }
-    await idbPut(M.mapId, pack);
+    if (targetMapId) await idbPut(targetMapId, pack);
     M.images.set(body.imgId, body.dataUrl);
     const data = await offlinePayload(M.mapId);
     return { ok: true, imgId: body.imgId, index: data.index };
@@ -1237,11 +1264,13 @@ async function ensureImages() {
     for (let i = 0; i < tier2.length; i += IMG_BATCH_CHUNK) {
       if (M.mapId !== mapAtStart) return;
       const added = await fetchImageBatch(tier2.slice(i, i + IMG_BATCH_CHUNK));
-      if (added > 0 && M.scene && M.mapId === mapAtStart) {
-        fillSide();
+      if (added > 0 && M.mapId === mapAtStart) {
         fillDeck();
-        fillGalDlg();
-        fillHandoutDlg();
+        if (M.scene) {
+          fillSide();
+          fillGalDlg();
+          fillHandoutDlg();
+        }
       }
     }
   }
@@ -1524,9 +1553,9 @@ function railToolBtn(id, icoName, label, tip) {
 function shellHtml() {
   if (!M.scene) {
     const create = canControl()
-      ? `<label class="map-note">Neue Karte <input id="mapNewName" class="inp" maxlength="48" placeholder="Hafen"></label><button type="button" class="btn btn-pri" data-map="create">Anlegen</button>`
+      ? `<label class="map-note">Neue Karte <input id="mapNewName" class="inp" maxlength="48" placeholder="Hafen"></label><div class="flex flex-wrap items-center justify-center gap-2"><button type="button" class="btn btn-pri" data-map="create">Anlegen</button><button type="button" class="btn" data-map="deck-import-open" title="Einzelne oder mehrere Karten (.json) bzw. Karten-Pakete importieren">${stIcon('upload', 'w-3.5 h-3.5')}<span>Karten importieren (.json)</span></button></div>`
       : `<p>Der Spielleiter hat noch keine Karte aktiviert.</p>`;
-    return `<div class="map-top">${headerHtml()}</div>${deckShell()}<div class="map-empty"><h2>Keine Szene</h2>${create}<a class="btn" href="?lobby=1">Zur Lobby</a></div><div id="mapPresence" class="map-presence-dock map-presence-fixed" aria-live="polite"></div>`;
+    return `<div class="map-top">${headerHtml()}</div>${deckShell()}<div class="map-empty"><h2>Keine Szene</h2>${create}<a class="btn" href="?lobby=1">Zur Lobby</a></div><div id="mapPresence" class="map-presence-dock map-presence-fixed" aria-live="polite"></div><div id="mapImportDlg" class="map-tok-dlg map-imp-dlg" role="dialog" aria-modal="true" aria-label="Karten importieren" hidden></div><input id="mapFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden><input id="mapImport" type="file" accept="application/json,.json" multiple hidden>`;
   }
   const inactive = isMapWithoutPlayers();
   const zoom = Math.round(M.cam.s * 100);
@@ -2664,7 +2693,7 @@ function mapCompactLayout() {
   }
 }
 function watchMapDialogs() {
-  ['mapGearDlg', 'mapMarkerDlg', 'mapTokOptDlg', 'mapGalDlg', 'mapHandoutDlg'].forEach((id) => {
+  ['mapGearDlg', 'mapMarkerDlg', 'mapTokOptDlg', 'mapGalDlg', 'mapHandoutDlg', 'mapImportDlg'].forEach((id) => {
     const dlg = document.getElementById(id);
     if (!dlg || dlg.dataset.focusWatch) return;
     dlg.dataset.focusWatch = '1';
@@ -3978,7 +4007,8 @@ function paint(full, fitCam = false) {
   mount.dataset.wallDraw = (canControl() && fowModeNow() === 'dynamic' && M.tool === 'fow' && M.fowShape === 'wall') ? '1' : '';
   const nameEl = $('mapNewName');
   const typing = nameEl && document.activeElement === nameEl;
-  if ((full || !$('mapStage')) && !typing) {
+  const hasShell = Boolean(M.scene ? $('mapStage') : mount.querySelector('.map-empty'));
+  if ((full || !hasShell) && !typing) {
     mount.innerHTML = shellHtml();
     watchMapDialogs();
     if (fitCam || !M.fitted) requestAnimationFrame(() => { fit(); M.fitted = true; });
@@ -3998,6 +4028,7 @@ function paint(full, fitCam = false) {
   fillGear();
   fillTokOptDlg();
   fillGalDlg();
+  fillMapImportDlg();
   fillPresence();
   renderRemoteStrokes();
   renderAllRulers();
@@ -4491,11 +4522,12 @@ async function sendChat(text, extra = {}) {
   }
   if (data.msg) noteChat(data.msg);
 }
-async function commitIndex(op) {
+async function commitIndex(op, { silent = false } = {}) {
   const sentMapId = M.mapId;
   const data = await post({ action: 'mutate', mapId: sentMapId, baseRev: M.index?.rev || 0, op });
   if (!data?.ok) {
-    toast(data?.error || 'Nicht gespeichert.');
+    if (data?.conflict && data.index) M.index = data.index;
+    if (!silent) toast(data?.error || 'Nicht gespeichert.');
     return null;
   }
   const mapChangedMeanwhile = Boolean(canControl() && sentMapId && M.mapId && M.mapId !== sentMapId && op?.kind !== 'assignAll' && op?.kind !== 'setActive');
@@ -4597,7 +4629,8 @@ async function reload({ quiet = false, fitCam = false, force = false } = {}) {
     adopt(data);
     if (mySeq !== loadSeq) return;
     M.live = true;
-    const full = switchedMap || shellKey() !== prev || !$('mapStage');
+    const hasShell = Boolean(M.scene ? $('mapStage') : mount?.querySelector?.('.map-empty'));
+    const full = switchedMap || shellKey() !== prev || !hasShell;
     paint(full, Boolean((fitCam || switchedMap) && full));
     rebindRemoteMoves();
     if (canControl() && !M.deckBooted) {
@@ -4746,9 +4779,8 @@ async function fetchImagesForExportMap(mapId, imgIds, outMap) {
   const needed = [...new Set((imgIds || []).filter((id) => id && !outMap.has(id)))];
   if (!needed.length) return;
   if (M.offline) {
-    const pack = await idbGet(mapId);
     for (const id of needed) {
-      const url = pack?.images?.[id] || M.images.get(id) || '';
+      const url = await findOfflineImageUrl(id, mapId);
       if (url) outMap.set(id, url);
     }
     return;
@@ -4774,7 +4806,17 @@ async function fetchImagesForExportMap(mapId, imgIds, outMap) {
         }
       }
       const rem = Array.isArray(data.remaining) ? data.remaining.filter((id) => id && !outMap.has(id)) : [];
+      const remSet = new Set(rem);
       if (rem.length) queue.unshift(...rem);
+      // Einzel-Fallback für IDs, die weder im Batch noch in remaining zurückkamen (z. B. Thumbnails)
+      for (const id of chunk) {
+        if (outMap.has(id) || remSet.has(id)) continue;
+        const one = await post({ action: 'image', mapId, imgId: id });
+        if (one?.ok && one.dataUrl) {
+          outMap.set(id, one.dataUrl);
+          M.images.set(id, one.dataUrl);
+        }
+      }
     } else {
       for (const id of chunk) {
         const one = await post({ action: 'image', mapId, imgId: id });
@@ -4795,10 +4837,11 @@ async function exportMap() {
   const images = {};
   ownIds.forEach((id) => { const url = imgMap.get(id) || M.images.get(id); if (url) images[id] = url; });
   const name = curMeta?.name || 'Karte';
+  const thumbId = (curMeta?.thumbId && images[curMeta.thumbId]) ? curMeta.thumbId : '';
   const pack = {
     v: 1,
     name,
-    thumbId: curMeta?.thumbId || '',
+    thumbId,
     settings: M.scene.settings,
     fow: canControl() ? ensureSceneFow() : null,
     play: M.scene.play,
@@ -4823,7 +4866,7 @@ async function exportSelectedMaps(selectedIds) {
     const exportedMaps = [];
     const imagesById = new Map();
     for (let i = 0; i < targets.length; i++) {
-      const meta = targets[i];
+      let meta = targets[i];
       M.deckBulkStatus = `Exportiere ${i + 1}/${targets.length}: ${meta.name || 'Karte'}…`;
       fillDeck();
       let scene = null;
@@ -4840,6 +4883,8 @@ async function exportSelectedMaps(selectedIds) {
         if (data?.ok && data.scene) {
           scene = data.scene;
           gm = data.gm || null;
+          const freshMeta = (data.index?.maps || []).find((m) => m && m.id === meta.id);
+          if (freshMeta) meta = { ...meta, ...freshMeta };
         }
       }
       if (!scene) continue;
@@ -4849,7 +4894,7 @@ async function exportSelectedMaps(selectedIds) {
         id: meta.id,
         name: meta.name || 'Karte',
         folderId: meta.folderId || '',
-        thumbId: meta.thumbId || '',
+        thumbId: (meta.thumbId && (imagesById.get(meta.thumbId) || M.images.get(meta.thumbId))) ? meta.thumbId : '',
         settings: scene.settings || {},
         fow: scene.fow ? normalizeFowDoc(scene.fow) : null,
         play: scene.play || emptyBags(),
@@ -5033,21 +5078,32 @@ async function runMapImport({ openAfter = false } = {}) {
         fillMapImportDlg();
         const id = newId('map_');
         const folderId = resolveTargetFolderId(item);
+        const idMap = {};
+        const remappedImages = {};
+        for (const [oldId, url] of Object.entries(item.images || {})) {
+          if (typeof url !== 'string' || !url) continue;
+          const freshImgId = newId('im_');
+          idMap[oldId] = freshImgId;
+          remappedImages[freshImgId] = url;
+          M.images.set(freshImgId, url);
+        }
         const entry = { id, name: String(item.name || 'Import').trim() || 'Import' };
         if (folderId) entry.folderId = folderId;
-        if (item.thumbId && item.images?.[item.thumbId]) entry.thumbId = item.thumbId;
+        if (item.thumbId && idMap[item.thumbId]) entry.thumbId = idMap[item.thumbId];
         indexRec.maps.push(entry);
         if (!indexRec.activeMapId) indexRec.activeMapId = id;
+        const settings = { ...(item.settings || {}) };
+        if (settings.bgImageId && idMap[settings.bgImageId]) settings.bgImageId = idMap[settings.bgImageId];
+        else if (settings.bgImageId && !idMap[settings.bgImageId]) settings.bgImageId = '';
         const pack = {
           ...emptyPack(entry.name),
-          settings: item.settings || {},
+          settings,
           fow: normalizeFowDoc(item.fow),
-          play: item.play || emptyBags(),
-          map: item.map || emptyBags(),
-          gm: item.gm || blankGm(),
-          images: item.images || {}
+          play: rewriteBag(item.play, idMap),
+          map: rewriteBag(item.map, idMap),
+          gm: item.gm ? rewriteBag(item.gm, idMap) : blankGm(),
+          images: remappedImages
         };
-        Object.entries(item.images || {}).forEach(([k, u]) => { if (u) M.images.set(k, u); });
         await idbPut(id, pack);
         importedIds.push(id);
       }
@@ -5070,7 +5126,10 @@ async function runMapImport({ openAfter = false } = {}) {
         const worker = async () => {
           while (cursor < uniqueUploads.length) {
             const job = uniqueUploads[cursor++];
-            const res = await post({ action: 'upload', imgId: job.imgId, dataUrl: job.dataUrl, skipGallery: true });
+            let res = await post({ action: 'upload', imgId: job.imgId, dataUrl: job.dataUrl, skipGallery: true });
+            if (!res?.ok) {
+              res = await post({ action: 'upload', imgId: job.imgId, dataUrl: job.dataUrl, skipGallery: true });
+            }
             if (res?.ok && res.imgId) {
               dataUrlToNewId.set(job.dataUrl, res.imgId);
               M.images.set(res.imgId, job.dataUrl);
@@ -5099,10 +5158,21 @@ async function runMapImport({ openAfter = false } = {}) {
         const mapId = newId('map_');
         const folderId = resolveTargetFolderId(item);
         const newThumbId = (item.thumbId && idMap[item.thumbId]) ? idMap[item.thumbId] : '';
-        const created = await commitIndex({ kind: 'createMap', id: mapId, name: mapName, folderId, thumbId: newThumbId });
+        const createOp = { kind: 'createMap', id: mapId, name: mapName, folderId, thumbId: newThumbId };
+        let created = await commitIndex(createOp, { silent: true });
+        if (!created) {
+          created = await commitIndex(createOp);
+        }
         if (!created) {
           failedNames.push(mapName);
           continue;
+        }
+        if (newThumbId) {
+          const createdEntry = (created.index?.maps || []).find((m) => m && m.id === mapId);
+          if (!createdEntry || createdEntry.thumbId !== newThumbId) {
+            const thumbSet = await commitIndex({ kind: 'setMapThumb', mapId, imgId: newThumbId }, { silent: true });
+            if (!thumbSet) await commitIndex({ kind: 'setMapThumb', mapId, imgId: newThumbId });
+          }
         }
         const settings = { ...(item.settings || {}) };
         if (settings.bgImageId && idMap[settings.bgImageId]) settings.bgImageId = idMap[settings.bgImageId];
@@ -5143,6 +5213,8 @@ async function runMapImport({ openAfter = false } = {}) {
       } else {
         M.deckOpen = true;
         await reload({ quiet: false, force: true });
+        const deck = $('mapDeck');
+        if (deck) deck.dataset.sig = '';
         fillDeck();
       }
       if (failedNames.length) {
