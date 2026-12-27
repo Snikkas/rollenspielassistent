@@ -348,7 +348,7 @@ function authFormHtml() {
 }
 
 export function renderHomeHtml() {
-  if (!CLOUD.authChecked) {
+  if (!CLOUD.currentUser && !CLOUD.authChecked) {
     return `<section class="card max-w-md mx-auto my-8 sm:my-14 p-6 text-center space-y-2.5 min-w-0">
       <div class="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-[var(--accB)] bg-[var(--accS)] text-[var(--accT)] mx-auto">${icon('logo', 'w-5 h-5')}</div>
       <h1 class="text-base font-extrabold tracking-tight">Scherbensturm</h1>
