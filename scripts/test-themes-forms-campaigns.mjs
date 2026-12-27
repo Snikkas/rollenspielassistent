@@ -2290,6 +2290,179 @@ await (async () => {
   console.log('✓ Test #28: Direkt-Export für Charaktere & NSCs im ⋮-Menü (Dateiname, Cloud-Abruf, Rechte & Import-Kompatibilität)');
 })();
 
+// 29. Karten-Import bei leerer Kampagne & Thumbnail-Erhalt bei Export/Import (v1, v2, Legacy-Live & Backend-Roundtrip)
+await (async () => {
+  const { parseMapImportPayload, buildMapBundlePayload } = await import('../js/map-face.js');
+  const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const tinyGif = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+  // 1. Legacy v1-Export ohne thumbId (z. B. alte Live-Version) mit genau einem unreferenzierten Thumbnail-Bild
+  const legacyLive = parseMapImportPayload({
+    v: 1,
+    name: 'Hafenstadt',
+    settings: { gridOn: true, cols: 30, rows: 20, bgImageId: 'im_bg' },
+    play: { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+    map: { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+    gm: null,
+    images: { im_bg: tinyGif, im_old_thumb: tinyPng }
+  }, 'hafenstadt.karte.json');
+  assert.equal(legacyLive.ok, true);
+  assert.equal(legacyLive.items[0].thumbId, 'im_old_thumb', 'Legacy-v1 ohne thumbId erkennt eindeutiges Thumbnail-Bild automatisch');
+  assert.equal(legacyLive.items[0].images.im_old_thumb, tinyPng);
+
+  // 2. Legacy v1-Export mit mehreren unreferenzierten Bildern (z. B. Galerie) darf nicht blind raten
+  const legacyAmbiguous = parseMapImportPayload({
+    v: 1,
+    name: 'Galerie-Karte',
+    settings: { gridOn: true, cols: 20, rows: 20, bgImageId: 'im_bg' },
+    play: { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+    map: { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+    images: { im_bg: tinyGif, im_extra1: tinyPng, im_extra2: tinyPng }
+  }, 'galerie.karte.json');
+  assert.equal(legacyAmbiguous.ok, true);
+  assert.equal(legacyAmbiguous.items[0].thumbId, '', 'Bei mehreren unreferenzierten Bildern wird kein zufälliges Galeriebild als Thumbnail geraten');
+
+  // 3. Explizites leeres thumbId ('') bleibt leer; inline thumbDataUrl funktioniert in v1 & v2
+  const explicitEmpty = parseMapImportPayload({
+    v: 1,
+    name: 'Ohne Thumb',
+    thumbId: '',
+    settings: { gridOn: true, cols: 20, rows: 20, bgImageId: 'im_bg' },
+    play: { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+    map: { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+    images: { im_bg: tinyGif, im_unused: tinyPng }
+  }, 'ohne_thumb.karte.json');
+  assert.equal(explicitEmpty.items[0].thumbId, '', 'Explizit leeres thumbId bleibt leer');
+
+  const withInlineThumb = parseMapImportPayload({
+    v: 2,
+    kind: 'scherbensturm-map-bundle',
+    maps: [{
+      id: 'm1',
+      name: 'Inline Thumb',
+      thumbDataUrl: tinyPng,
+      settings: { cols: 20, rows: 20 },
+      play: { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+      map: { tokens: [], strokes: [], images: [], shapes: [], texts: [] }
+    }],
+    images: {}
+  }, 'inline.karten-paket.json');
+  assert.equal(withInlineThumb.ok, true);
+  assert.ok(withInlineThumb.items[0].thumbId, 'Inline thumbDataUrl wird übernommen');
+  assert.equal(withInlineThumb.items[0].images[withInlineThumb.items[0].thumbId], tinyPng);
+
+  // 4. Vollständiger Backend-Roundtrip: Export mit Thumbnail -> Import in komplett LEERE Kampagne -> Reload + Thumbnail-Abruf
+  const bundle = buildMapBundlePayload({
+    maps: [{
+      id: 'map_src_1',
+      name: 'Burgruine',
+      thumbId: 'im_src_thumb',
+      settings: { gridOn: true, cols: 24, rows: 18, bgImageId: 'im_src_bg' },
+      play: { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+      map: { tokens: [], strokes: [], images: [], shapes: [], texts: [] },
+      gm: { tokens: [], strokes: [], images: [], shapes: [], texts: [] }
+    }],
+    allFolders: [],
+    imagesById: new Map([['im_src_thumb', tinyPng], ['im_src_bg', tinyGif]]),
+    campaignName: 'Quell-Kampagne'
+  });
+  const parsed = parseMapImportPayload(bundle, 'burgruine.karten-paket.json');
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.items[0].thumbId, 'im_src_thumb');
+  assert.equal(parsed.items[0].images.im_src_thumb, tinyPng);
+
+  const mapsMod = await import('../netlify/functions/maps.mjs');
+  globalThis.__MOCK_STORES__ = new Map();
+  const cookieFor29 = seedAuthAndCookies(['sl_empty', 'spieler29']);
+  const charsStore = new Map();
+  const mapsStore = new Map();
+  globalThis.__MOCK_STORES__.set('scherbensturm-chars', charsStore);
+  globalThis.__MOCK_STORES__.set('scherbensturm-maps', mapsStore);
+  charsStore.set('_lobby_meta_registry_', {
+    charId: '_lobby_meta_registry_',
+    profile: { name: '__REGISTRY__' },
+    registry: {
+      adminHash: 'adm_29',
+      gmUsers: ['sl_empty'],
+      campaigns: [{ id: 'camp_empty_29', name: 'Leere Kampagne', gmUsers: ['sl_empty'], allowedUsers: ['spieler29'] }],
+      charCampaigns: {},
+      claims: {},
+      enemyMeta: {}
+    }
+  });
+  const callEmptyCamp = async (body) => {
+    const res = await mapsMod.default({
+      method: 'POST',
+      url: 'https://beta.rollenspielassistent.de/.netlify/functions/maps',
+      headers: new Headers({
+        Origin: 'https://beta.rollenspielassistent.de',
+        Cookie: cookieFor29('sl_empty'),
+        'Content-Type': 'application/json'
+      }),
+      async json() { return { campId: 'camp_empty_29', ...body }; }
+    });
+    return { status: res.status, data: await res.json() };
+  };
+
+  // Ausgangszustand: komplett leere Kampagne (0 Karten)
+  const initialLoad = await callEmptyCamp({ action: 'load', mapId: '' });
+  assert.equal(initialLoad.status, 200);
+  assert.equal(initialLoad.data.scene, null);
+  assert.equal(initialLoad.data.index.maps.length, 0);
+
+  // Import: Thumbnail + BG hochladen, Karte anlegen, Szene importieren
+  const upThumb = await callEmptyCamp({ action: 'upload', imgId: 'im_new_thumb_29', dataUrl: tinyPng, skipGallery: true });
+  const upBg = await callEmptyCamp({ action: 'upload', imgId: 'im_new_bg_29', dataUrl: tinyGif, skipGallery: true });
+  assert.equal(upThumb.data.ok, true);
+  assert.equal(upBg.data.ok, true);
+  const created = await callEmptyCamp({
+    action: 'mutate',
+    mapId: '',
+    baseRev: initialLoad.data.index.rev,
+    op: { kind: 'createMap', id: 'map_imp_29', name: 'Burgruine', folderId: '', thumbId: upThumb.data.imgId }
+  });
+  assert.equal(created.status, 200);
+  assert.equal(created.data.index.maps[0].thumbId, 'im_new_thumb_29', 'Thumbnail-ID nach Import in leere Kampagne gespeichert');
+
+  const importedScene = await callEmptyCamp({
+    action: 'mutate',
+    mapId: 'map_imp_29',
+    op: {
+      kind: 'importScene',
+      layer: 'play',
+      settings: { ...parsed.items[0].settings, bgImageId: upBg.data.imgId },
+      fow: null,
+      play: parsed.items[0].play,
+      map: parsed.items[0].map,
+      gm: parsed.items[0].gm
+    }
+  });
+  assert.equal(importedScene.status, 200);
+  assert.equal(importedScene.data.index.maps[0].thumbId, 'im_new_thumb_29', 'importScene erhält thumbId unverändert');
+
+  // Simulierter Seiten-Reload: load + images-Batch laden das Thumbnail zuverlässig nach
+  const reloaded = await callEmptyCamp({ action: 'load', mapId: 'map_imp_29' });
+  assert.equal(reloaded.data.index.maps[0].thumbId, 'im_new_thumb_29');
+  const thumbFetch = await callEmptyCamp({ action: 'images', mapId: 'map_imp_29', imgIds: ['im_new_thumb_29', 'im_new_bg_29'] });
+  assert.equal(thumbFetch.status, 200);
+  assert.equal(thumbFetch.data.images.im_new_thumb_29?.dataUrl, tinyPng, 'Thumbnail-Bilddaten sind nach Reload über images-Batch abrufbar');
+  assert.equal(thumbFetch.data.images.im_new_bg_29?.dataUrl, tinyGif);
+
+  // 5. Client-Source-Guards: Leere Kampagne rendert Import-Dialog, File-Input & Import-Button; paint() erhält offenes Modal
+  const mapSrc = readFileSync(new URL('../js/map.js', import.meta.url), 'utf8');
+  const emptyBranchMatch = mapSrc.match(/function shellHtml\(\)\s*\{\s*if \(!M\.scene\)\s*\{[\s\S]*?\n  \}/);
+  assert.ok(emptyBranchMatch, 'shellHtml !M.scene Zweig existiert');
+  assert.ok(emptyBranchMatch[0].includes('id="mapImportDlg"'), 'Leere Kampagne rendert #mapImportDlg');
+  assert.ok(emptyBranchMatch[0].includes('id="mapImport"'), 'Leere Kampagne rendert #mapImport File-Input');
+  assert.ok(emptyBranchMatch[0].includes('data-map="deck-import-open"'), 'Leere Kampagne bietet direkten Import-Button');
+  assert.ok(mapSrc.includes("const hasShell = Boolean(M.scene ? $('mapStage') : mount.querySelector('.map-empty'))"), 'paint() zerstört Leerzustand nicht mehr bei jedem Refresh');
+  assert.ok(mapSrc.includes("if (!createdEntry || createdEntry.thumbId !== newThumbId)"), 'runMapImport sichert thumbId per setMapThumb-Fallback ab');
+  assert.ok(mapSrc.includes('async function findOfflineImageUrl('), 'Offline-Editor sucht Thumbnails über alle Kartenpakete hinweg');
+
+  passed++;
+  console.log('✓ Test #29: Karten-Import bei leerer Kampagne & Thumbnail-Erhalt bei Export/Import (Legacy-v1, v2, Offline & Reload)');
+})();
+
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);
 
 
