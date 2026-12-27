@@ -337,7 +337,13 @@ function sendHello(to = '', force = false) {
 function runMaintenance() {
   if (!state.inited || !state.enabled || !state.roomKey) return;
   const now = Date.now();
-  for (const [rid, entry] of state.peers.entries()) {
+  for (const [rid, entry] of [...state.peers.entries()]) {
+    const pcState = entry.pc?.connectionState;
+    const iceState = entry.pc?.iceConnectionState;
+    if (pcState === 'failed' || pcState === 'closed' || iceState === 'failed' || iceState === 'closed') {
+      closePeer(rid);
+      continue;
+    }
     const fastOpen = entry.fast?.readyState === 'open';
     const relOpen = entry.reliable?.readyState === 'open';
     if (!fastOpen && !relOpen && now - entry.createdAt > PEER_STALE_MS) {

@@ -41,6 +41,9 @@ const WATCH_IDLE_WINDOW_MS = 2 * 60 * 60 * 1000;
 const WATCH_MAX_CONTINUOUS_MS = 3 * 60 * 60 * 1000;
 let armRemoveTimer = 0;
 let lastAutoCheckMs = 0;
+let lastDriftSeekAt = 0;
+let lastServerSyncAt = 0;
+let ytDestroying = false;
 
 const W = {
   inited: false,
@@ -297,6 +300,7 @@ function applyLocalQualityAndCaptions() {
 function destroyYtPlayer() {
   clearTimeout(autoplayCheckTimer);
   clearTimeout(endedFallbackTimer);
+  ytDestroying = true;
   ytReady = false;
   loadedVideoId = '';
   W.autoplayBlocked = false;
@@ -307,6 +311,7 @@ function destroyYtPlayer() {
   }
   const host = rootEl?.querySelector('#wtPlayerHost');
   if (host) host.innerHTML = '';
+  ytDestroying = false;
 }
 
 async function ensureYtPlayer() {
@@ -370,7 +375,7 @@ function handleYtError(ev) {
 }
 
 function handleYtStateChange(ev) {
-  if (!W.joined || !ytPlayer || !ytReady) return;
+  if (ytDestroying || !W.joined || !ytPlayer || !ytReady) return;
   const code = Number(ev?.data);
   const YTState = window.YT?.PlayerState || { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 };
   if (code === YTState.PLAYING) {
@@ -386,15 +391,17 @@ function handleYtStateChange(ev) {
     return;
   }
   if (Date.now() < applyingRemoteUntil) return;
-  // Falls der Nutzer direkt im iFrame pausiert/abspielt (z.B. via Media-Key)
+  // WICHTIG (Crash-/Rejoin-Schutz): Passive iFrame-Zustandswechsel (z.B. Browser-Autoplay-Sperre
+  // nach Rejoin, Buffering, Tab-Wechsel oder Audio-Interrupt) dürfen NIEMALS den laufenden Raum-Stream
+  // für andere pausieren oder stoppen. Raum-Steuerung erfolgt ausschließlich über die expliziten Bedienelemente.
   if (W.state.current) {
-    if (code === YTState.PAUSED && W.state.playing && W.canControl) {
-      sendWatchOp({ op: 'control', cmd: 'pause', timeSec: safeCurrentTime() });
-    } else if (code === YTState.PLAYING && !W.state.playing && W.canControl) {
-      sendWatchOp({ op: 'control', cmd: 'play', timeSec: safeCurrentTime() });
-    } else if (!W.canControl && ((code === YTState.PAUSED && W.state.playing) || (code === YTState.PLAYING && !W.state.playing))) {
-      // Zuschauer ohne Steuerrecht bleiben synchron zum Raum
-      setTimeout(() => syncPlayerToState({ forceSeek: false }), 250);
+    if ((code === YTState.PAUSED || code === YTState.CUED) && W.state.playing) {
+      W.autoplayBlocked = true;
+      renderUnlockOverlay();
+      renderMini();
+    } else if (code === YTState.PLAYING && !W.state.playing) {
+      applyingRemoteUntil = Date.now() + 900;
+      try { ytPlayer.pauseVideo?.(); } catch {}
     }
   }
 }
@@ -432,7 +439,10 @@ function reportVideoMetaIfNeeded() {
 
 function handleLocalTrackEnded() {
   const st = W.state;
-  if (!st.current || !st.playing) return;
+  if (ytDestroying || !st.current || !st.playing || Date.now() < applyingRemoteUntil) return;
+  const dur = safeDuration();
+  const cur = safeCurrentTime();
+  if (dur > 6 && cur < dur - 5) return;
   const rev = st.rev;
   clearTimeout(endedFallbackTimer);
   if (st.repeatMode === 'one') {
@@ -533,6 +543,7 @@ function syncPlayerToState({ forceSeek = false, exact = false } = {}) {
 
 function applyWatchPayload(data, { fromBroadcast = false } = {}) {
   if (!data) return;
+  if (!fromBroadcast) lastServerSyncAt = Date.now();
   if (Number.isFinite(Number(data.serverNowMs)) && Number(data.serverNowMs) > 0) {
     const measured = Number(data.serverNowMs) - Date.now();
     W.serverOffsetMs = W.loaded ? Math.round(W.serverOffsetMs * 0.6 + measured * 0.4) : measured;
@@ -619,16 +630,17 @@ function applyWatchPayload(data, { fromBroadcast = false } = {}) {
 }
 
 function autoPauseMessage(reason) {
-  if (reason === 'empty') return '⏸ Stream pausiert – alle Teilnehmer haben den Stream verlassen.';
+  if (reason === 'empty') return '⏸ Stream pausiert – seit über 5 Min. war niemand mehr im Stream.';
   if (reason === 'inactive_2h') return '⏸ Stream nach 2 Std. ohne geöffnetes Fenster automatisch pausiert. Klicke auf ▶ zum Fortsetzen.';
   if (reason === 'limit_3h') return '⏸ Stream nach 3 Std. Dauerbetrieb automatisch pausiert. Klicke auf ▶ zum Fortsetzen.';
   return '';
 }
 
 function broadcastWatchState(watch, serverNowMs) {
-  if (!ctx?.sendLive || !watch) return;
-  const campId = ctx.getCampId?.() || '';
+  if (!watch) return;
+  const campId = ctx?.getCampId?.() || '';
   if (!campId) return;
+  const nowMs = serverNowMs || serverNow();
   const snapshot = {
     full: false,
     rev: watch.rev,
@@ -647,11 +659,20 @@ function broadcastWatchState(watch, serverNowMs) {
     allowAllPlayers: watch.allowAllPlayers,
     listeners: watch.listeners
   };
-  ctx.sendLive({
+  try {
+    ctx?.sendRtc?.({
+      type: 'map_watch_state',
+      campaignId: campId,
+      senderTabId: LIVE_TAB_ID,
+      serverNowMs: nowMs,
+      snapshot
+    });
+  } catch (e) { warnCatch('Watch-State RTC', e); }
+  ctx?.sendLive?.({
     type: 'map_watch',
     campaignId: campId,
     senderTabId: LIVE_TAB_ID,
-    serverNowMs: serverNowMs || serverNow(),
+    serverNowMs: nowMs,
     snapshot
   });
 }
@@ -764,7 +785,7 @@ export async function leaveWatch({ keepalive = false } = {}) {
     ctx.leaveKeepalive();
     return;
   }
-  await sendWatchOp({ op: 'leave' }, { silent: true, broadcast: true });
+  await sendWatchOp({ op: 'leave', reason: 'explicit' }, { silent: true, broadcast: true });
 }
 
 export function openWatchWindow(tab = '') {
@@ -808,14 +829,16 @@ function startWatchTimers() {
   uiTickTimer = setInterval(() => {
     if (!W.joined) return;
     updateProgressUi();
-    // Sanfte Drift-Korrektur falls Tab im Hintergrund leicht gedriftet ist
+    // Sanfte Drift-Korrektur mit Cooldown (verhindert Re-Buffering-Stottern bei kleinem Netz-Jitter)
     if (ytPlayer && ytReady && W.state.current && W.state.playing && !scrubbing && Date.now() > applyingRemoteUntil) {
       const YTState = window.YT?.PlayerState || { PLAYING: 1, BUFFERING: 3 };
       const ps = ytPlayer.getPlayerState?.();
       if (ps === YTState.PLAYING) {
         const diff = Math.abs(safeCurrentTime() - expectedTimeSec());
-        if (diff > 1.05) {
-          applyingRemoteUntil = Date.now() + 900;
+        const nowLocal = Date.now();
+        if (diff > 1.65 && nowLocal - lastDriftSeekAt >= 4500) {
+          lastDriftSeekAt = nowLocal;
+          applyingRemoteUntil = nowLocal + 1100;
           try { ytPlayer.seekTo(expectedTimeSec(), true); } catch {}
         }
         reportVideoMetaIfNeeded();
@@ -836,10 +859,10 @@ function startWatchTimers() {
   }, 500);
   pingTimer = setInterval(() => {
     if (W.joined) sendWatchOp({ op: 'ping', winOpen: Boolean(W.winOpen) }, { silent: true, broadcast: false });
-  }, 16000);
+  }, 20000);
   pollTimer = setInterval(() => {
-    if (W.joined) loadWatchState({ quiet: true });
-  }, 7000);
+    if (W.joined && Date.now() - lastServerSyncAt >= 10000) loadWatchState({ quiet: true });
+  }, 15000);
 }
 
 function stopWatchTimers() {
@@ -852,12 +875,16 @@ function stopWatchTimers() {
 }
 
 export function handleWatchLiveEvent(msg) {
-  if (!msg || msg.type !== 'map_watch') return;
+  if (!msg || (msg.type !== 'map_watch' && msg.type !== 'map_watch_state')) return;
   if (!ctx?.getCampId?.() || msg.campaignId !== ctx.getCampId()) return;
   if (msg.senderTabId && msg.senderTabId === LIVE_TAB_ID) return;
+  const prevRev = Number(W.state.rev || 0);
+  const nextRev = Number(msg.snapshot?.rev || 0);
   applyWatchPayload({ watch: msg.snapshot, serverNowMs: msg.serverNowMs }, { fromBroadcast: true });
-  // Vollständige Merkliste & Historie nachladen
-  loadWatchState({ quiet: true });
+  // Vollständige Merkliste & Historie nur bei tatsächlicher Revisionserhöhung nachladen (kein Request-Sturm bei Join/Leave)
+  if (nextRev > prevRev) {
+    loadWatchState({ quiet: true });
+  }
 }
 
 export function getWatchTabBadge() {
@@ -1953,6 +1980,11 @@ export function initWatch(options) {
     const onUnload = () => { if (W.joined) leaveWatch({ keepalive: true }); };
     window.addEventListener('pagehide', onUnload);
     window.addEventListener('beforeunload', onUnload);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && W.joined) {
+        sendWatchOp({ op: 'ping', winOpen: Boolean(W.winOpen) }, { silent: true, broadcast: false });
+      }
+    });
   }
   loadWatchState({ quiet: true });
 }

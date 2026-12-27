@@ -1695,9 +1695,10 @@ export function tplLobbyScreen(){
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs t-mut">
                 <span>${hasSpecificCamp?'Wird direkt der gewählten Kampagne zugeordnet und erscheint auch auf deiner Startseite.':'Wird deinem Account zugeordnet und erscheint in der Lobby sowie auf deiner Startseite.'}</span>
-                <div class="flex items-center gap-2 shrink-0">
+                <div class="flex flex-wrap items-center gap-2 shrink-0 ml-auto">
                   <button type="button" data-action="create-user-char-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
-                  <button type="button" data-action="create-user-char-confirm" class="btn btn-ok py-1.5 px-3.5 text-xs font-bold">Erstellen &amp; öffnen</button>
+                  <button type="button" data-action="create-user-char-confirm" data-open="0" class="btn py-1.5 px-3 text-xs font-bold">${icon('plus','w-3.5 h-3.5')}<span>Erstellen</span></button>
+                  <button type="button" data-action="create-user-char-confirm" data-open="1" class="btn btn-ok py-1.5 px-3.5 text-xs font-bold">Erstellen &amp; öffnen</button>
                 </div>
               </div>`}
         </div>
