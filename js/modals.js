@@ -5095,9 +5095,9 @@ export function renderInfoGlossaryHtml(){
   return `<div class="space-y-4">
     <div class="st-gloss-toolbar">
       <div class="flex flex-wrap items-center gap-2">
-        <div class="st-gloss-search-wrap">
+        <div class="st-gloss-search-wrap min-w-[180px]">
           <span class="st-gloss-search-ic">${icon('search','w-3.5 h-3.5')}</span>
-          <input type="search" data-gloss-search="1" value="${esc(UI.glossSearch||'')}" placeholder="Glossar durchsuchen (Kürzel, Begriff, Regeltext)…" class="inp st-gloss-search-inp text-xs py-1.5"/>
+          <input type="search" data-gloss-search="1" value="${esc(UI.glossSearch||'')}" placeholder="Glossar durchsuchen…" aria-label="Glossar durchsuchen (Kürzel, Begriff, Regeltext)" class="inp st-gloss-search-inp text-xs py-1.5"/>
           <button id="glossClearBtn" type="button" data-action="gloss-clear" aria-label="Suche & Filter leeren" class="st-gloss-clear ${st.hasFilter?'':'hidden'}">${icon('close','w-3.5 h-3.5')}</button>
         </div>
         <span id="glossCount" class="pill cursor-default text-[11px] py-0.5 px-2.5 tabular shrink-0">${st.count} / ${st.total} Begriffe</span>
