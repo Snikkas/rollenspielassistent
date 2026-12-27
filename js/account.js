@@ -9,7 +9,7 @@ import { icon } from './icons.js';
 import {
   CLOUD, UI, S, saveRegistryLocal, getCharOwner, getCharCampaignId, isEnemySheet,
   findUserKeyByName, getUserAvatar, toast, getCampaigns, getAccessibleCampaigns,
-  canManageCampaign, isGlobalGM, findDuplicateCharacterName
+  canManageCampaign, isGlobalGM, findDuplicateCharacterName, getNewCharImportItems
 } from './state.js';
 
 const PLAY_CAP_MS = 90000;
@@ -617,7 +617,8 @@ export function renderHomeHtml() {
               </div>
               <div class="flex flex-wrap justify-end gap-2">
                 <button type="button" data-action="create-user-char-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
-                <button type="button" data-action="create-home-char" class="btn btn-ok py-1.5 px-3 text-xs font-bold">Anlegen &amp; öffnen</button>
+                <button type="button" data-action="create-home-char" data-open="0" class="btn py-1.5 px-3 text-xs font-bold">${icon('plus', 'w-3.5 h-3.5')}<span>Erstellen</span></button>
+                <button type="button" data-action="create-home-char" data-open="1" class="btn btn-ok py-1.5 px-3 text-xs font-bold">Erstellen &amp; öffnen</button>
               </div>`}
         </div>` : ''}
         <div class="space-y-2">${rows || '<div class="subcard p-5 text-center text-xs t-mut">Noch keine eigenen Charaktere angelegt.</div>'}</div>

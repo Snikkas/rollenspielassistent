@@ -2549,7 +2549,36 @@ export function normalizeInitiativeState(raw){
 export function createEmptyRegistry(){
   return {users:{},claims:{},charCampaigns:{},enemyMeta:{},enemyFolders:[],initiatives:{},publicNotes:{},campaignSharedNotes:{},deletedCharIds:[],campaigns:[{id:'default',name:'Ohne Kampagne / Allgemein',allowedUsers:[],gmUsers:[],img:'',archived:false,archivedAt:'',archivedAtMs:0}],gmUsers:[],lobbyLogo:'',adminHash:'',diceFeed:[],diceClearedAt:0,diceClearedByCamp:{},charLobby:{},charStats:{}};
 }
-export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,loadingCharId:'',syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,lobbyCharSearch:'',currentUser:'',isAdmin:false,isSuperAdmin:false,has2fa:false,backupCodesRemaining:0,totpEnabledAtMs:0,usersWith2fa:[],mustChangePassword:false,superAdminKey:'snikkas',coAdmins:[],hasInviteCode:false,inviteCode:'',inviteRequired:true,hasAnyUsers:true,liveRelayEnabled:true,liveDiceTopic:'',authChecked:false,authConfigured:true,authServerAvailable:true,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharMode:'blank',newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',newCharImportData:null,newCharImportFileName:'',newCharImportPreview:null,newCharImportError:'',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',gmEnemyStanceFilter:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateStance:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:createEmptyRegistry()};
+export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,loadingCharId:'',syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,lobbyCharSearch:'',currentUser:'',isAdmin:false,isSuperAdmin:false,has2fa:false,backupCodesRemaining:0,totpEnabledAtMs:0,usersWith2fa:[],mustChangePassword:false,superAdminKey:'snikkas',coAdmins:[],hasInviteCode:false,inviteCode:'',inviteRequired:true,hasAnyUsers:true,liveRelayEnabled:true,liveDiceTopic:'',authChecked:false,authConfigured:true,authServerAvailable:true,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharMode:'blank',newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',newCharImportData:null,newCharImportFileName:'',newCharImportPreview:null,newCharImportItems:[],newCharImportBusy:false,newCharImportError:'',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',gmEnemyStanceFilter:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateStance:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:createEmptyRegistry()};
+export function syncNewCharImportLegacyFields(){
+  const items=Array.isArray(CLOUD.newCharImportItems)?CLOUD.newCharImportItems.filter(Boolean):[];
+  if(!items.length){
+    CLOUD.newCharImportData=null;
+    CLOUD.newCharImportFileName='';
+    CLOUD.newCharImportPreview=null;
+    return;
+  }
+  const first=items[0];
+  CLOUD.newCharImportData=first.data||null;
+  CLOUD.newCharImportFileName=items.length===1?String(first.fileName||'charakter.json'):`${items.length} Dateien`;
+  CLOUD.newCharImportPreview=first.preview||null;
+  if(items.length===1&&first.name!==undefined) CLOUD.newCharName=String(first.name||'');
+}
+export function getNewCharImportItems(){
+  if(Array.isArray(CLOUD.newCharImportItems)&&CLOUD.newCharImportItems.length){
+    return CLOUD.newCharImportItems.filter(Boolean);
+  }
+  if(CLOUD.newCharImportData&&CLOUD.newCharImportPreview){
+    return [{
+      id:'legacy_single',
+      fileName:String(CLOUD.newCharImportFileName||'charakter.json'),
+      data:CLOUD.newCharImportData,
+      preview:CLOUD.newCharImportPreview,
+      name:String(CLOUD.newCharName||CLOUD.newCharImportPreview.name||'')
+    }];
+  }
+  return [];
+}
 export function resetNewCharDraft(){
   CLOUD.newCharMode='blank';
   CLOUD.newCharName='';
@@ -2558,6 +2587,8 @@ export function resetNewCharDraft(){
   CLOUD.newCharImportData=null;
   CLOUD.newCharImportFileName='';
   CLOUD.newCharImportPreview=null;
+  CLOUD.newCharImportItems=[];
+  CLOUD.newCharImportBusy=false;
   CLOUD.newCharImportError='';
 }
 export function resetCloudRuntimeState(){
@@ -3717,7 +3748,7 @@ export function validateImportedCharacterJson(raw){
   if((raw.account||raw.user)&&Array.isArray(raw.characters)&&!hasAttributes){
     return {ok:false,error:'Das ist ein Account-Export, kein einzelner Charakterbogen.'};
   }
-  if((raw.layers||raw.tokens||raw.fog)&&!hasAttributes&&!hasProfile){
+  if((raw.layers||raw.tokens||raw.fog||raw.kind==='scherbensturm-map-bundle'||Array.isArray(raw.maps))&&!hasAttributes&&!hasProfile){
     return {ok:false,error:'Das ist ein Karten-Export, kein Charakterbogen.'};
   }
   const hasSheetFields=Boolean(

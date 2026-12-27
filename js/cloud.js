@@ -3860,6 +3860,104 @@ export async function applyCloudStatusOps(charId,ops=[],meta={}){
     return {ok:false,error:'Cloud-Endpunkt nicht erreichbar (Statuseffekt-Sync fehlgeschlagen).'};
   }
 }
+async function saveStandaloneCharacterToCloud(sheet,{isPrivate=false,skipRegistrySync=false,skipUiRefresh=false}={}){
+  const charId=String(sheet?.charId||'').trim();
+  if(!charId) return {ok:false,error:'Ungültige Charakter-ID.'};
+  const targetCampId=String(sheet.campaignId||'default').trim()||'default';
+  const owner=String(sheet.owner||CLOUD.currentUser||'').trim();
+  sheet.owner=owner;
+  sheet.campaignId=targetCampId;
+  sheet.sheetType='character';
+  sheet.cloudAutoSync=true;
+  const nowTs=stamp();
+  const M=calcActiveMods(sheet);
+  const lpMax=getLpMax(M,sheet), mlpMax=getMlpMax(M,sheet), apMax=getApMax(M,sheet), mapMax=getMapMax(M,sheet), lpRegen=getLpRegen(M,sheet), mlpRegen=getMlpRegen(M,sheet);
+  const activeStatuses=getSheetActiveStatuses(sheet);
+  const extraBars=buildSheetExtraBarsLive(sheet,M);
+  const pubNote=(sheet.campaignNotes||[]).find(n=>n&&(n.id==='cn_public'||n.isPublic));
+  const pubNoteContent=String(pubNote?.content||'');
+  const pubPages=extractPublicPages(sheet.campaignNotes,'',pubNote?.updatedAt||nowTs);
+  if(owner) CLOUD.registry.claims[charId]=owner;
+  if(!CLOUD.registry.charCampaigns||typeof CLOUD.registry.charCampaigns!=='object') CLOUD.registry.charCampaigns={};
+  CLOUD.registry.charCampaigns[charId]=targetCampId;
+  if(isPrivate) markCharPrivate(charId);
+  else markCharLobbyVisible(charId);
+  upsertPublicNoteEntry(charId,{
+    campaignId:targetCampId,
+    charName:sheet.profile?.name||'Unbenannter Held',
+    avatar:sheet.profile?.avatar||'',
+    owner,
+    content:pubNoteContent,
+    updatedAt:pubNote?.updatedAt||nowTs,
+    pages:pubPages
+  });
+  saveRegistryLocal();
+  const payload={
+    ...sheet,
+    _liveRev:0,
+    sheetType:'character',
+    cloudAutoSync:true,
+    campaignId:targetCampId,
+    _summary:{
+      owner,
+      campaignId:targetCampId,
+      sheetType:'character',
+      enemyMeta:null,
+      lpMax,mlpMax,lpRegen,mlpRegen,apMax,mapMax,
+      activeStatuses,
+      ini:getIniTot(M,sheet),
+      publicNote:pubNoteContent,
+      publicPages:pubPages,
+      liveRev:0,
+      updatedAt:nowTs
+    }
+  };
+  try{
+    if(!skipRegistrySync){
+      await syncCloudRegistry(true);
+    }
+    const res=await cloudFetch(getCloudEndpoint(),{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload)
+    });
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||data.error) throw new Error(data.error||`HTTP ${res.status}`);
+    upsertLobbyListItem({
+      id:charId,
+      name:sheet.profile?.name||'Unbenannter Held',
+      ancestry:sheet.profile?.ancestry||'',
+      concept:sheet.profile?.concept||'',
+      avatar:sheet.profile?.avatar||'',
+      level:sheet.progression?.level||1,
+      owner,
+      campaignId:targetCampId,
+      sheetType:'character',
+      lpCurrent:sheet.secondary?.lpCurrent??8,
+      lpMax,
+      mlpCurrent:sheet.secondary?.mlpCurrent??8,
+      mlpMax,
+      lpRegen,
+      mlpRegen,
+      apCurrent:sheet.secondary?.apCurrent??3,
+      apMax,
+      mapCurrent:sheet.secondary?.mapCurrent??3,
+      mapMax,
+      ini:getIniTot(M,sheet),
+      activeStatuses,
+      extraBars,
+      updatedAt:nowTs
+    });
+    if(!skipUiRefresh){
+      hooks.renderHeader?.();
+      hooks.renderMain?.();
+    }
+    return {ok:true,charId,name:sheet.profile?.name||'Unbenannter Held'};
+  }catch(err){
+    return {ok:false,charId,error:String(err?.message||'Speichern fehlgeschlagen.')};
+  }
+}
+
 export async function createNewUserCharacter(opts={}){
   if(!CLOUD.currentUser){
     toast('🔒 Charaktererstellung ist nur für angemeldete Spieler-Accounts möglich. Bitte melde dich zuerst an!');
@@ -3873,12 +3971,67 @@ export async function createNewUserCharacter(opts={}){
       return false;
     }
   }
-  cancelPendingSheetLoad();
-  await flushBeforeCharacterSwitch();
+  const openAfter=opts.openAfter!==false;
   const allowedCamps=getCreatableCampaigns(CLOUD.currentUser);
   const reqCamp=String(opts.campaignId??CLOUD.newCharCampId??CLOUD.activeCampaignId??'default').trim()||'default';
   const targetCampId=allowedCamps.some(c=>c.id===reqCamp)?reqCamp:'default';
   const isPrivate=opts.private!==undefined?Boolean(opts.private):(targetCampId==='default');
+
+  if(!openAfter){
+    let sheet;
+    if(hasImport){
+      const prepared=prepareImportedCharacterData(opts.importJson,{
+        owner:CLOUD.currentUser,
+        campaignId:targetCampId,
+        name:opts.name,
+        ancestry:opts.ancestry,
+        concept:opts.concept,
+        charId:opts.charId
+      });
+      sheet=normalizeForeignSheet(prepared);
+      sheet.charId=prepared.charId;
+      sheet.owner=CLOUD.currentUser;
+      sheet.campaignId=targetCampId;
+      sheet.sheetType='character';
+      sheet.cloudAutoSync=true;
+    }else{
+      sheet=defaultState();
+      sheet.charId=String(opts.charId||'').trim()||generateUniqueCharId(opts.excludeIds||[]);
+      sheet.profile.name=String(opts.name??CLOUD.newCharName??'').trim();
+      sheet.profile.ancestry=String(opts.ancestry??CLOUD.newCharAncestry??'').trim();
+      sheet.profile.concept=String(opts.concept??CLOUD.newCharConcept??'').trim();
+      sheet.owner=CLOUD.currentUser;
+      sheet.campaignId=targetCampId;
+      sheet.sheetType='character';
+      sheet.cloudAutoSync=true;
+    }
+    const res=await saveStandaloneCharacterToCloud(sheet,{
+      isPrivate,
+      skipRegistrySync:Boolean(opts.skipRegistrySync),
+      skipUiRefresh:Boolean(opts.skipUiRefresh)
+    });
+    if(!opts.bulk){
+      if(res.ok){
+        const keepMode=CLOUD.newCharMode;
+        resetNewCharDraft();
+        CLOUD.newCharMode=keepMode;
+        CLOUD.newCharOpen=true;
+        if(!opts.skipUiRefresh){
+          hooks.renderHeader?.();
+          hooks.renderMain?.();
+        }
+        toast(hasImport
+          ? `📥 „${res.name}“ aus .json importiert & gespeichert!`
+          : `✅ „${res.name}“ erstellt & gespeichert!`);
+      }else{
+        toast(`⚠️ Speichern fehlgeschlagen: ${res.error||'Bitte erneut versuchen.'}`);
+      }
+    }
+    return Boolean(res.ok);
+  }
+
+  cancelPendingSheetLoad();
+  await flushBeforeCharacterSwitch();
   CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
   if(hasImport){
     const prepared=prepareImportedCharacterData(opts.importJson,{
@@ -3954,6 +4107,115 @@ export async function createNewUserCharacter(opts={}){
     else toast(`⚠️ Import angelegt, aber Cloud-Speicherung fehlgeschlagen: ${CLOUD_SYNC.lastError||'Bitte erneut speichern.'}`);
   }
   return pushed;
+}
+
+export async function importMultipleUserCharacters(items,opts={}){
+  if(!CLOUD.currentUser){
+    toast('🔒 Charaktererstellung ist nur für angemeldete Spieler-Accounts möglich. Bitte melde dich zuerst an!');
+    return {ok:false,importedIds:[],failed:[]};
+  }
+  const list=Array.isArray(items)?items.filter(it=>it&&it.data):[];
+  if(!list.length){
+    toast('Bitte zuerst mindestens eine Charakter-Datei (.json) auswählen.');
+    return {ok:false,importedIds:[],failed:[]};
+  }
+  if(CLOUD.newCharImportBusy) return {ok:false,importedIds:[],failed:[]};
+  const openAfter=Boolean(opts.openAfter);
+  const allowedCamps=getCreatableCampaigns(CLOUD.currentUser);
+  const reqCamp=String(opts.campaignId??CLOUD.newCharCampId??CLOUD.activeCampaignId??'default').trim()||'default';
+  const targetCampId=allowedCamps.some(c=>c.id===reqCamp)?reqCamp:'default';
+  const isPrivate=opts.private!==undefined?Boolean(opts.private):(targetCampId==='default');
+  if(list.length===1){
+    const one=list[0];
+    const oldId=String(one.data?.charId||one.data?.id||'').trim();
+    const singleId=openAfter?'':generateUniqueCharId([oldId]);
+    const ok=await createNewUserCharacter({
+      name:String(one.name??one.preview?.name??'').trim(),
+      campaignId:targetCampId,
+      private:isPrivate,
+      importJson:one.data,
+      charId:singleId||undefined,
+      openAfter
+    });
+    const createdId=openAfter?(S?.charId||''):singleId;
+    return {ok:Boolean(ok),importedIds:ok?[createdId].filter(Boolean):[],failed:ok?[]:[one]};
+  }
+  CLOUD.newCharImportBusy=true;
+  hooks.renderMain?.();
+  const usedIds=[];
+  const importedIds=[];
+  const failed=[];
+  try{
+    for(const item of list){
+      const check=validateImportedCharacterJson(item.data);
+      if(!check.ok){
+        failed.push({item,error:check.error});
+        continue;
+      }
+      const oldId=String(item.data?.charId||item.data?.id||'').trim();
+      const freshId=generateUniqueCharId([...usedIds,oldId]);
+      usedIds.push(freshId);
+      const prepared=prepareImportedCharacterData(item.data,{
+        owner:CLOUD.currentUser,
+        campaignId:targetCampId,
+        name:String(item.name??item.preview?.name??'').trim(),
+        charId:freshId
+      });
+      const sheet=normalizeForeignSheet(prepared);
+      sheet.charId=freshId;
+      sheet.owner=CLOUD.currentUser;
+      sheet.campaignId=targetCampId;
+      sheet.sheetType='character';
+      sheet.cloudAutoSync=true;
+      const res=await saveStandaloneCharacterToCloud(sheet,{
+        isPrivate,
+        skipRegistrySync:true,
+        skipUiRefresh:true
+      });
+      if(res.ok){
+        importedIds.push(res.charId);
+      }else{
+        failed.push({item,error:res.error||'Speichern fehlgeschlagen.'});
+      }
+    }
+    if(importedIds.length){
+      try{ await syncCloudRegistry(true); }catch(e){ warnCatch('Bulk-Import Registry-Sync',e); }
+    }
+  }finally{
+    CLOUD.newCharImportBusy=false;
+  }
+  if(failed.length){
+    CLOUD.newCharImportItems=failed.map(f=>f.item);
+    CLOUD.newCharImportError=`${failed.length} ${failed.length===1?'Datei konnte':'Dateien konnten'} nicht importiert werden.`;
+    if(CLOUD.newCharImportItems.length){
+      CLOUD.newCharImportData=CLOUD.newCharImportItems[0].data;
+      CLOUD.newCharImportFileName=CLOUD.newCharImportItems.length===1?CLOUD.newCharImportItems[0].fileName:`${CLOUD.newCharImportItems.length} Dateien`;
+      CLOUD.newCharImportPreview=CLOUD.newCharImportItems[0].preview;
+    }
+  }else{
+    resetNewCharDraft();
+    CLOUD.newCharMode='import';
+  }
+  if(openAfter&&importedIds.length){
+    CLOUD.newCharOpen=false;
+    resetNewCharDraft();
+    setActiveCampaign(targetCampId);
+    await loadCloudCharacter(importedIds[0],false);
+    toast(failed.length
+      ? `📥 ${importedIds.length} Bögen importiert (${failed.length} fehlgeschlagen) – 1. Bogen geöffnet.`
+      : `📥 ${importedIds.length} Charakterbögen importiert – 1. Bogen geöffnet!`);
+  }else{
+    hooks.renderHeader?.();
+    hooks.renderMain?.();
+    if(importedIds.length&&!failed.length){
+      toast(`📥 ${importedIds.length} Charakterbögen importiert & gespeichert!`);
+    }else if(importedIds.length&&failed.length){
+      toast(`⚠️ ${importedIds.length} importiert, ${failed.length} fehlgeschlagen.`);
+    }else{
+      toast(`⚠️ Import fehlgeschlagen.`);
+    }
+  }
+  return {ok:importedIds.length>0&&failed.length===0,importedIds,failed};
 }
 export async function updateCloudCharacterMeta(id,mutatorFn,successMsg){
   if(!CLOUD.registry.publicNotes||typeof CLOUD.registry.publicNotes!=='object') CLOUD.registry.publicNotes={};
