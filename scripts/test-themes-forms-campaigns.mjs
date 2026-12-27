@@ -1438,5 +1438,105 @@ await (async () => {
   console.log('✓ Test #22: CORS-OPTIONS, Zero-Trust-Header, ETag-Cache, Bild-Fast-Path, Batch-Budget & Stale-Load-Abbruch');
 })();
 
+await (async () => {
+  const {
+    PW_TIERS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, ACTION_WEIGHTS,
+    PW_ACTION_WEIGHT_LABELS, PW_ACTION_TIPS, GLOSSARY, GLOSSARY_CATS
+  } = await import('../js/constants.js');
+  const { getPwTierTip, getPwTermTip } = stateMod;
+  const {
+    renderInfoCrashcourseWikiHtml,
+    renderInfoDiceWikiHtml,
+    renderInfoProgWikiHtml,
+    buildInfoGlossaryGridState,
+    renderInfoGlossaryHtml
+  } = await import('../js/modals.js');
+
+  // 1. Kräfte-Tiers (Kräfte-Tiers.docx + Abwärtskompatibilität)
+  const expectedTierKeys = ['basisaktion', 'marginal', 'fundamental', 'exzeptionell', 'grandios'];
+  assert.deepEqual(Object.keys(PW_TIERS), expectedTierKeys, 'PW_TIERS behält exakt alle abwärtskompatiblen Keys');
+  for (const k of expectedTierKeys) {
+    const tip = getPwTierTip(k);
+    assert.ok(tip && tip.length > 15, `getPwTierTip('${k}') liefert gehaltvollen Tooltip`);
+  }
+  for (const [k, tierTag, labelPart] of [['marginal', 'Tier 1', 'Options'], ['fundamental', 'Tier 2', 'Core'], ['exzeptionell', 'Tier 3', 'Ace']]) {
+    const t = PW_TIERS[k];
+    assert.equal(t?.tierTag, tierTag, `${k} trägt tierTag ${tierTag}`);
+    assert.equal(t?.l, labelPart, `${k} trägt Label ${labelPart}`);
+    assert.ok(typeof t.shortDesc === 'string' && t.shortDesc.length > 20, `${k} hat shortDesc`);
+    assert.ok(Array.isArray(t.traits) && t.traits.length >= 1, `${k} hat traits`);
+    assert.ok(Array.isArray(t.examples) && t.examples.length >= 3, `${k} hat Beispiele`);
+    assert.ok(typeof t.balancing === 'string' && t.balancing.length > 20, `${k} hat Balancing-Richtlinie`);
+  }
+
+  // 2. Hauptaktionsarten & Aktionsunterarten (Kräfte_2.0.docx)
+  const expectedMainArts = ['Vollaktion', 'Hauptaktion', 'Schnellaktion', 'Freiaktion', 'Übergreifende Aktion', 'Ruheaktion', 'Einsatz'];
+  for (const a of expectedMainArts) {
+    assert.ok(DEF_MAIN_ARTS.includes(a), `DEF_MAIN_ARTS enthält ${a}`);
+    assert.ok(typeof PW_ACTION_WEIGHT_LABELS[a] === 'string' && PW_ACTION_WEIGHT_LABELS[a].length > 0, `Gewichts-Label für ${a}`);
+    assert.ok(typeof PW_ACTION_TIPS[a] === 'string' && PW_ACTION_TIPS[a].length > 15, `Tooltip für ${a}`);
+    assert.ok(getPwTermTip(a).length > 15, `getPwTermTip('${a}') liefert Beschreibung`);
+  }
+  assert.equal(ACTION_WEIGHTS['Hauptaktion'], 0.6);
+  assert.equal(ACTION_WEIGHTS['Schnellaktion'], 0.4);
+  assert.equal(ACTION_WEIGHTS['Vollaktion'], 1.0);
+  assert.equal(ACTION_WEIGHTS['Freiaktion'], 0);
+  for (const sub of ['Reaktion', 'Sofortaktion', 'Fokusaktion']) {
+    assert.ok(DEF_ACTION_SUBS.includes(sub), `DEF_ACTION_SUBS enthält ${sub}`);
+    assert.ok(getPwTermTip(sub).length > 15, `getPwTermTip('${sub}') liefert Beschreibung`);
+  }
+
+  // 3. Glossar-Vollständigkeit & Hygiene (keine Emojis, keine veralteten Texte)
+  const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+  for (const [abbr, title, desc, cat] of GLOSSARY) {
+    assert.equal(emojiRe.test(abbr), false, `Glossar-Kürzel ohne Emoji: ${abbr}`);
+    assert.equal(emojiRe.test(title), false, `Glossar-Titel ohne Emoji: ${title}`);
+    assert.equal(emojiRe.test(desc), false, `Glossar-Text ohne Emoji: ${title}`);
+    assert.equal(desc.includes('4. Steigerungschronik'), false, `Kein veralteter Tab-Verweis in ${title}`);
+    assert.equal(desc.includes('2. Wurf'), false, `Kein veralteter Block-Text in ${title}`);
+    assert.ok(GLOSSARY_CATS.includes(cat), `Glossar-Kategorie gültig: ${cat}`);
+  }
+  for (const requiredTerm of ['Kräfte-Tiers', 'Unterarten', 'Beschleunigt', 'Ausbrennen', 'Erw. Status', 'Augmente']) {
+    assert.ok(
+      GLOSSARY.some(([abbr, title]) => abbr.includes(requiredTerm) || title.includes(requiredTerm)),
+      `Glossar enthält Eintrag für ${requiredTerm}`
+    );
+  }
+
+  // 4. Studio-Wiki-Renderer & Glossar-Filter
+  const crashHtml = renderInfoCrashcourseWikiHtml();
+  assert.ok(crashHtml.includes('st-wiki-hdr') && crashHtml.includes('st-wiki-card'), 'Crashcourse nutzt Studio-Wiki-Layout');
+  for (const kw of ['Hauptaktion', 'Schnellaktion', 'Vollaktion', 'Freiaktion', 'Übergreifende Aktion', 'Ruheaktion', 'Einsatz']) {
+    assert.ok(crashHtml.includes(kw), `Crashcourse beschreibt ${kw}`);
+  }
+
+  const diceHtml = renderInfoDiceWikiHtml();
+  assert.ok(diceHtml.includes('st-wiki-hdr') && diceHtml.includes('3 EG'), 'Würfelsystem-Wiki nutzt Studio-Layout und 1-Wurf-Blocken (3 EG)');
+
+  const progHtml = renderInfoProgWikiHtml();
+  assert.ok(progHtml.includes('st-wiki-tier-card'), 'Steigerung-Wiki rendert Studio-Tier-Karten');
+  assert.ok(progHtml.includes('Options') && progHtml.includes('Core') && progHtml.includes('Ace'), 'Steigerung-Wiki enthält Tier 1–3 Konzepte');
+  assert.ok(progHtml.includes('5. Steigerungschronik'), 'Steigerung-Wiki verweist korrekt auf Tab 5');
+  assert.equal(progHtml.includes('4. Steigerungschronik'), false, 'Steigerung-Wiki enthält keinen veralteten Tab-4-Verweis');
+
+  // Glossar-State: 1-Arg Abwärtskompatibilität + 2-Arg Kategoriefilter
+  UI.glossSearch = '';
+  UI.glossCat = 'all';
+  const allState = buildInfoGlossaryGridState('');
+  assert.equal(allState.count, GLOSSARY.length, '1-Arg-Aufruf liefert alle Glossar-Einträge');
+  const progCat = 'Fortschritt & Kräfte';
+  const expectedProgCount = GLOSSARY.filter(([, , , cat]) => cat === progCat).length;
+  const catState = buildInfoGlossaryGridState('', progCat);
+  assert.equal(catState.count, expectedProgCount, 'Kategoriefilter filtert exakt auf Fortschritt & Kräfte');
+  const searchState = buildInfoGlossaryGridState('Reaktion', 'all');
+  assert.ok(searchState.count >= 1, 'Glossar-Suche findet Reaktion');
+  const glossFullHtml = renderInfoGlossaryHtml();
+  assert.ok(glossFullHtml.includes('st-gloss-toolbar') && glossFullHtml.includes('st-gloss-card'), 'Glossar nutzt Studio-Toolbar & Karten');
+
+  passed++;
+  console.log('✓ Test #23: Kräfte-Tiers, Aktionsarten-/Unterarten-Tooltips, Studio-Regel-Wiki & Glossar-Kategoriefilter');
+})();
+
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);
+
 

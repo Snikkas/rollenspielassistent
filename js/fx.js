@@ -1,9 +1,9 @@
-import { ATTRS, PW_TIERS, SK_RANKS, STATUS_DEFS, STATUS_DUR_TYPES, ACTION_WEIGHTS } from './constants.js';
+import { ATTRS, PW_TIERS, SK_RANKS, STATUS_DEFS, STATUS_DUR_TYPES, ACTION_WEIGHTS, DEF_ACTION_SUBS, PW_ACTION_WEIGHT_LABELS } from './constants.js';
 import { uid, esc, toInt, clone } from './utils.js';
 import { icon } from './icons.js';
 import { hooks } from './ui-hooks.js';
 import {
-  S, UI, CLOUD, DUEL, LIVE_TAB_ID, getPwMainArts, findStatusDef, getAllStatusDefs, normCustomStatusDef, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, resolveSheetCampaignId, canUserViewCampaignTarget, toast, logChron, save
+  S, UI, CLOUD, DUEL, LIVE_TAB_ID, getPwMainArts, getPwTermTip, findStatusDef, getAllStatusDefs, normCustomStatusDef, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, resolveSheetCampaignId, canUserViewCampaignTarget, toast, logChron, save
 } from './state.js';
 import {
   findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods, ensureRestActions, isRestActionItem, isPureRestActionItem, consumeRestAction
@@ -1403,12 +1403,14 @@ export function beginDeploy(kind, id, deployOpts = {}){
     return { ok:false, blocked:'pause' };
   }
   const restBlocked = Boolean(asRestAct && !deployOpts?.bypassRestCheck && ra.remaining <= 0);
+  const combatArts = asRestAct ? [] : getPwMainArts(it).filter(a => (ACTION_WEIGHTS[a] || 0) > 0);
   const actionArt = asRestAct ? '' : getPrimaryCombatActionArt(it);
   const actCheck = (!deployOpts?.skipActionSpend && actionArt && (ACTION_WEIGHTS[actionArt] || 0) > 0)
     ? hooks.checkInitiativeActionBudget?.(S.charId, actionArt)
     : null;
   const actionBlocked = Boolean(actCheck?.tracked && !actCheck.fits);
-  if(restBlocked || actionBlocked || needsDeployPrompt(it)){
+  const multiActionChoice = Boolean(!deployOpts?.skipActionSpend && actCheck?.tracked && combatArts.length > 1);
+  if(restBlocked || actionBlocked || multiActionChoice || needsDeployPrompt(it)){
     const healEffects = it.fxHealOn ? getActiveHealEffects(it) : [];
     const statusSpecs = getActiveStatusSpecs(it);
     const isAoE = Boolean(it.fxAoE);
@@ -2096,6 +2098,9 @@ export function renderFxPromptHtml(){
     : (isHybridRest
       ? `<label class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border st-tone-teal text-xs font-bold cursor-pointer tabular"><input type="checkbox" data-fx-use-rest="1" ${p.consumeRestAction ? 'checked' : ''}> <span class="inline-flex items-center gap-1">${icon('tent','w-3.5 h-3.5')}Als Ruheaktion einsetzen (${raNow.remaining}/${raNow.max} verfügbar)</span></label>`
       : '');
+  const combatArts = !isRestAct ? getPwMainArts(it).filter(a => (ACTION_WEIGHTS[a] || 0) > 0) : [];
+  const itemActionSubs = DEF_ACTION_SUBS.filter(s => Array.isArray(it.actionSubs) && it.actionSubs.includes(s));
+  const hasOutOfTurnSub = itemActionSubs.includes('Reaktion') || itemActionSubs.includes('Sofortaktion');
   const promptActArt = !isRestAct ? (p.actionArt || getPrimaryCombatActionArt(it)) : '';
   const baseActCheck = (promptActArt && (ACTION_WEIGHTS[promptActArt] || 0) > 0)
     ? hooks.checkInitiativeActionBudget?.(S.charId, promptActArt, { accelerated: false })
@@ -2104,28 +2109,50 @@ export function renderFxPromptHtml(){
     ? hooks.checkInitiativeActionBudget?.(S.charId, promptActArt, { accelerated: Boolean(p.actionAccel) })
     : null;
   const actOverflow = Boolean(effActCheck?.tracked && !p.actionSkip && !effActCheck.fits);
+  const fmtEffActLabel = (art, cost) => art === 'Übergreifende Aktion'
+    ? `Übergreifende Aktion (>1 · Teilaktion ${cost.toFixed(1)})`
+    : `${art} (${cost.toFixed(1)})`;
+  const multiArtSwitchHtml = (effActCheck?.tracked && combatArts.length > 1)
+    ? `<div class="flex flex-wrap items-center gap-1 pt-0.5">
+        <span class="text-[10px] font-bold t-mut">Aktionsart:</span>
+        ${combatArts.map(a => {
+          const wLbl = PW_ACTION_WEIGHT_LABELS[a] ? ` (${PW_ACTION_WEIGHT_LABELS[a]})` : '';
+          const active = a === promptActArt;
+          return `<button type="button" data-action="fx-prompt-set-action-art" data-val="${esc(a)}" data-tip="${esc(getPwTermTip(a))}" class="btn py-0.5 px-1.5 text-[10px] font-bold ${active ? 'btn-pri' : ''}">${esc(a)}${esc(wLbl)}</button>`;
+        }).join('')}
+      </div>`
+    : '';
+  const outOfTurnHintHtml = hasOutOfTurnSub && !p.actionSkip
+    ? `<div class="text-[10px] t-mut leading-snug">Hinweis (${esc(itemActionSubs.filter(s => s === 'Reaktion' || s === 'Sofortaktion').join(' / '))}): Außerhalb des eigenen Zuges kann <strong>Ohne Abzug</strong> gewählt werden.</div>`
+    : '';
   const actionBannerHtml = (effActCheck?.tracked && promptActArt)
     ? (actOverflow
       ? `<div class="p-2.5 rounded-xl border st-tone-warn space-y-2 text-xs">
           <div class="font-black st-txt-warn inline-flex items-center gap-1.5">${icon('alertTriangle','w-3.5 h-3.5')}<span>Runden-Aktionsbudget überschritten</span></div>
-          <p class="text-[11px] t-mut leading-snug">Benötigt <strong>${esc(effActCheck.effArt)} (${effActCheck.cost.toFixed(1)})</strong>, aber in Runde ${effActCheck.round} sind nur noch <strong>${effActCheck.usage.remaining.toFixed(1)} / 1.0</strong> frei.</p>
+          <p class="text-[11px] t-mut leading-snug">Benötigt <strong>${esc(fmtEffActLabel(effActCheck.effArt, effActCheck.cost))}</strong>, aber in Runde ${effActCheck.round} sind nur noch <strong>${effActCheck.usage.remaining.toFixed(1)} / 1.0</strong> frei.</p>
+          ${multiArtSwitchHtml}
+          ${outOfTurnHintHtml}
           <div class="flex flex-wrap gap-1.5">
             ${baseActCheck?.canAccelerate ? `<button type="button" data-action="fx-prompt-toggle-accel" class="btn py-1 px-2 text-[11px] font-black inline-flex items-center gap-1 ${baseActCheck.accelFits ? 'btn-ok' : 'st-tone-info'}">${icon('zap','w-3 h-3')}<span>Beschleunigt (${esc(baseActCheck.baseArt)} → ${esc(baseActCheck.accelArt)})</span></button>` : ''}
             <button type="button" data-action="fx-prompt-toggle-skip-action" class="btn py-1 px-2 text-[11px] font-bold">Ohne Aktionsabzug</button>
           </div>
         </div>`
-      : `<div class="px-2.5 py-1.5 rounded-xl border ${p.actionSkip ? 'st-subtle-box t-mut' : (p.actionAccel ? 'st-tone-info' : 'st-tone-ok')} flex flex-wrap items-center justify-between gap-1.5 text-[11px] tabular">
-          <span class="font-extrabold inline-flex items-center gap-1">${icon(p.actionAccel ? 'zap' : 'clock','w-3 h-3 shrink-0')}<span>${p.actionSkip ? 'Ohne Aktionsabzug in Initiative' : `${p.actionAccel ? 'Beschleunigt: ' : 'Aktion: '}${esc(effActCheck.effArt)} (${effActCheck.cost.toFixed(1)}) · Rest ${Math.max(0, effActCheck.usage.remaining - effActCheck.cost).toFixed(1)}`}</span></span>
-          <div class="inline-flex items-center gap-1">
-            ${baseActCheck?.canAccelerate && !p.actionSkip ? `<button type="button" data-action="fx-prompt-toggle-accel" class="btn py-0.5 px-1.5 text-[10px] font-black inline-flex items-center gap-1 ${p.actionAccel ? 'btn-pri' : ''}">${icon(p.actionAccel ? 'check' : 'zap','w-3 h-3')}<span>Beschl.</span></button>` : ''}
-            <button type="button" data-action="fx-prompt-toggle-skip-action" class="btn py-0.5 px-1.5 text-[10px] font-bold">${p.actionSkip ? 'Abzug AN' : 'Ohne Abzug'}</button>
+      : `<div class="px-2.5 py-1.5 rounded-xl border ${p.actionSkip ? 'st-subtle-box t-mut' : (p.actionAccel ? 'st-tone-info' : 'st-tone-ok')} space-y-1.5 text-[11px] tabular">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <span class="font-extrabold inline-flex items-center gap-1">${icon(p.actionAccel ? 'zap' : 'clock','w-3 h-3 shrink-0')}<span>${p.actionSkip ? 'Ohne Aktionsabzug in Initiative' : `${p.actionAccel ? 'Beschleunigt: ' : 'Aktion: '}${esc(fmtEffActLabel(effActCheck.effArt, effActCheck.cost))} · Rest ${Math.max(0, effActCheck.usage.remaining - effActCheck.cost).toFixed(1)}`}</span></span>
+            <div class="inline-flex items-center gap-1">
+              ${baseActCheck?.canAccelerate && !p.actionSkip ? `<button type="button" data-action="fx-prompt-toggle-accel" class="btn py-0.5 px-1.5 text-[10px] font-black inline-flex items-center gap-1 ${p.actionAccel ? 'btn-pri' : ''}">${icon(p.actionAccel ? 'check' : 'zap','w-3 h-3')}<span>Beschl.</span></button>` : ''}
+              <button type="button" data-action="fx-prompt-toggle-skip-action" class="btn py-0.5 px-1.5 text-[10px] font-bold">${p.actionSkip ? 'Abzug AN' : 'Ohne Abzug'}</button>
+            </div>
           </div>
+          ${multiArtSwitchHtml}
+          ${outOfTurnHintHtml}
         </div>`)
     : '';
   const needOverrideBtn = restEmpty || actOverflow;
   return `<div class="modal-backdrop z-[80]" data-fx-prompt="1">
     <form class="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-2xl border bdr-line bg-[var(--surf)] p-3 space-y-3 shadow-2xl" data-action="noop">
-      <div class="font-black text-sm flex flex-wrap items-center gap-1.5">${icon(isRestAct ? 'tent' : 'zap','w-4 h-4 text-acc shrink-0')}<span>Einsetzen: ${esc(it.name || 'Kraft')}</span>${isAoE ? `<span class="text-[10px] px-1.5 py-0.5 rounded border st-tone-teal inline-flex items-center gap-1">${icon('globe','w-3 h-3')}Fläche</span>` : ''}</div>
+      <div class="font-black text-sm flex flex-wrap items-center gap-1.5">${icon(isRestAct ? 'tent' : 'zap','w-4 h-4 text-acc shrink-0')}<span>Einsetzen: ${esc(it.name || 'Kraft')}</span>${isAoE ? `<span class="text-[10px] px-1.5 py-0.5 rounded border st-tone-teal inline-flex items-center gap-1">${icon('globe','w-3 h-3')}Fläche</span>` : ''}${itemActionSubs.map(sub => `<span class="text-[10px] px-1.5 py-0.5 rounded border st-tone-mlp font-bold cursor-help" data-tip="${esc(getPwTermTip(sub))}">${esc(sub)}</span>`).join('')}</div>
       ${restBannerHtml}
       ${actionBannerHtml}
       ${it.fxAskRes && costs.length ? `<div class="space-y-1">${costs.map(c => `<label class="flex items-center justify-between gap-2 text-xs"><span>${esc(getResLabel(c.res))}</span><input data-fx-res="${esc(c.res)}" type="number" min="0" value="${esc(p.res[c.res] ?? c.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')}</div>` : ''}

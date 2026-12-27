@@ -5,7 +5,7 @@ import {
   $, esc, toInt, toFlt, fmtN, fmtSign, toRtfHtml, stripHtml, cardColorStyle, renderItemBadgeHtml
 } from '../utils.js';
 import {
-  renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getOrderedCompactStatusDefs, getPwTierKey, getPwMainArts, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, isActiveFormSeparate, getActiveForm, getSheetDmgTypeList, getSheetMlpDmgTypeList
+  renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getOrderedCompactStatusDefs, getPwTierKey, getPwTierTip, getPwMainArts, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, isActiveFormSeparate, getActiveForm, getSheetDmgTypeList, getSheetMlpDmgTypeList
 } from '../state.js';
 import {
   getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneArmorModEntries, getZoneGrpSummary, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize, findPwItem, formatPwUseCosts, getPowerActionRollMeta, parseStatusTokens, renderDynamicRtfHtml, getAllParsedEffectChips, getSkBonus, ensureRestActions, getRestActionItems
@@ -1191,7 +1191,7 @@ export function tplAttributes(){
     const tKey=getPwTierKey(it,isAug), tMeta=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
     const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
     const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()&&!isReservedPwTerm(t)):[];
-    const tagPills=[`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border ${tBadgeCls}" data-tip="${esc(tMeta.full)}">${esc(tMeta.l)}</span>`];
+    const tagPills=[`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border cursor-help ${tBadgeCls}" data-tip="${esc(getPwTierTip(tKey))}">${esc(tMeta.l)}</span>`];
     getPwMainArts(it).forEach(a=>{
       const isRuhe=a.toLowerCase()==='ruheaktion';
       const artTip=getPwTermTip(a);
@@ -1424,11 +1424,11 @@ export function tplAttributes(){
       if(exp){
         const itemMainArts=getPwMainArts(it);
         const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()&&!isReservedPwTerm(t)):[];
-        const tagPills=[`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-extrabold border ${tBadgeCls}">${esc(tMeta.l)}</span>`];
-        itemMainArts.forEach(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !st-txt-teal':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?'🏕️ ':''}${esc(a)}</span>`);});
-        itemActionSubs.forEach(a=>{const tip=getPwTermTip(a);tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 !border-indigo-400/55 !bg-indigo-500/15 !text-indigo-700 dark:!st-txt-mlp ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(a)}</span>`);});
+        const tagPills=[`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-extrabold border cursor-help ${tBadgeCls}" data-tip="${esc(getPwTierTip(tKey))}">${esc(tMeta.l)}</span>`];
+        itemMainArts.forEach(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 inline-flex items-center gap-1 ${isRuhe?'st-tone-teal':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?icon('tent','w-3 h-3'):''}${esc(a)}</span>`);});
+        itemActionSubs.forEach(a=>{const tip=getPwTermTip(a);tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 st-tone-mlp ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(a)}</span>`);});
         itemTags.forEach(tg=>tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-[var(--st-subtle)] t-mut">${esc(tg)}</span>`));
-        if(hasUseCost) tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-black border border-amber-400/60 bg-amber-500/15 st-txt-warn tabular">⚡ ${esc(costSummary)}</span>`);
+        if(hasUseCost) tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-black border st-tone-warn tabular inline-flex items-center gap-0.5">${icon('zap','w-2.5 h-2.5')}${esc(costSummary)}</span>`);
         const hasDesc=Boolean(stripHtml(it.desc).trim());
         const hasEffects=Boolean(stripHtml(it.effects).trim());
         const hasRules=Boolean(stripHtml(it.rules).trim());
@@ -1456,6 +1456,7 @@ export function tplAttributes(){
       }
 
       const rowMainArts=getPwMainArts(it);
+      const rowMainArtsTip=rowMainArts.map(a=>getPwTermTip(a)).filter(Boolean).join('\n\n');
       return `<div class="dash-grp-row" data-dash-grp-row="${e.kind}:${esc(it.id)}" data-grpid="${esc(item.id)}" data-kind="${e.kind}" data-id="${esc(it.id)}">
         <div class="dash-grp-row-main">
           <button type="button" data-action="toggle-dash-grp-row" data-grpid="${esc(item.id)}" data-kind="${e.kind}" data-id="${esc(it.id)}" aria-expanded="${exp}" data-tip="${exp?'Details einklappen':'Kurzbeschreibung & Tags aufklappen'}" class="btn w-6 h-6 p-0 text-[10px] font-black shrink-0">${exp?'▾':'▸'}</button>
@@ -1463,10 +1464,10 @@ export function tplAttributes(){
             ${renderItemBadgeHtml(it,{compact:true})}
             <span class="text-xs shrink-0" aria-hidden="true">${icon(isAug?"puzzle":"sparkles","w-3.5 h-3.5 "+(isAug?"st-txt-warn":"text-acc"))}</span>
             <span class="text-xs sm:text-[13px] font-extrabold truncate min-w-0" ${colStyle}>${esc(dispName)}</span>
-            <span class="dash-grp-sub-tag hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-extrabold border shrink-0 ${tBadgeCls}">${esc(tMeta.l)}</span>
-            ${rowMainArts.length?`<span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-line bg-[var(--st-subtle)] t-mut shrink-0">${esc(rowMainArts.join(' / '))}</span>`:''}
-            ${itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border border-indigo-400/55 bg-indigo-500/15 st-txt-mlp shrink-0 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('')}
-            ${hasUseCost?`<span class="dash-grp-sub-tag hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-black border border-amber-400/50 bg-amber-500/15 st-txt-warn tabular shrink-0">⚡ ${esc(costSummary)}</span>`:''}
+            <span class="dash-grp-sub-tag hidden sm:inline-flex items-center rounded px-1 py-0 text-[10px] font-extrabold border shrink-0 cursor-help ${tBadgeCls}" data-tip="${esc(getPwTierTip(tKey))}">${esc(tMeta.l)}</span>
+            ${rowMainArts.length?`<span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border bdr-line bg-[var(--st-subtle)] t-mut shrink-0 ${rowMainArtsTip?'cursor-help':''}" ${rowMainArtsTip?`data-tip="${esc(rowMainArtsTip)}"`:''}>${esc(rowMainArts.join(' / '))}</span>`:''}
+            ${itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="dash-grp-sub-tag hidden md:inline-flex items-center rounded px-1 py-0 text-[10px] font-bold border st-tone-mlp shrink-0 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('')}
+            ${hasUseCost?`<span class="dash-grp-sub-tag hidden sm:inline-flex items-center gap-0.5 rounded px-1 py-0 text-[10px] font-black border st-tone-warn tabular shrink-0">${icon('zap','w-2.5 h-2.5')}${esc(costSummary)}</span>`:''}
           </div>
           <div class="inline-flex items-center gap-1 shrink-0 tabular">
             ${actionBtn}

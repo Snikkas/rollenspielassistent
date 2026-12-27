@@ -1,5 +1,5 @@
 import {
-  ATTRS, CRIT_SEQ, WIN_DEFAULTS, DEF_HZ, HZ_SIZE_OPTS, ACTION_WEIGHTS
+  ATTRS, CRIT_SEQ, WIN_DEFAULTS, DEF_HZ, HZ_SIZE_OPTS, ACTION_WEIGHTS, DEF_ACTION_SUBS
 } from './constants.js';
 import {
   $, uid, esc, toInt, fmtSign
@@ -9,7 +9,7 @@ import {
 } from './ui-hooks.js';
 import { icon } from './icons.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, isToolDockedInStudio, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, logChron, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, isPowerAvailableInActiveForm, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, canUserViewCampaignTarget, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, isToolDockedInStudio, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, logChron, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, isPowerAvailableInActiveForm, getPwTermTip, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, canUserViewCampaignTarget, shouldHideOpponentDetails
 } from './state.js';
 import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getDualWieldPair, resolveDualWieldPenalty, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal, evalDynamicFormula
@@ -1640,11 +1640,21 @@ function renderDiceActionBudgetBarHtml(effPw){
   const ch = ctx.check;
   const bch = ctx.baseCheck || ch;
   const ovr = ctx.ovr;
+  const itemSubs = effPw?.item
+    ? DEF_ACTION_SUBS.filter(s => Array.isArray(effPw.item.actionSubs) && effPw.item.actionSubs.includes(s))
+    : [];
+  const subsHtml = itemSubs.length
+    ? `<span class="inline-flex flex-wrap items-center gap-1">${itemSubs.map(sub => `<span class="px-1.5 py-0 rounded border st-tone-mlp text-[9.5px] font-bold leading-tight cursor-help" data-tip="${esc(getPwTermTip(sub))}">${esc(sub)}</span>`).join('')}</span>`
+    : '';
+  const effArtTxt = ch.effArt === 'Übergreifende Aktion'
+    ? `Übergreifende Aktion (>1 · Teilaktion ${ch.cost.toFixed(1)})`
+    : `${ch.effArt} (${ch.cost.toFixed(1)})`;
   if(ctx.overflow && ovr !== 'override'){
     return `<div class="st-dice-ab is-overflow flex-col !items-stretch gap-1.5 py-2 px-2.5">
       <div class="flex flex-wrap items-center gap-1.5 font-bold">
         ${icon('alertTriangle', 'w-3.5 h-3.5')}
-        <span>Aktionsbudget voll (R${ch.round} · ${ch.usage.remaining.toFixed(1)} frei, braucht ${esc(ch.effArt)} ${ch.cost.toFixed(1)})</span>
+        <span>Aktionsbudget voll (R${ch.round} · ${ch.usage.remaining.toFixed(1)} frei, braucht ${esc(effArtTxt)})</span>
+        ${subsHtml}
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
         ${bch.canAccelerate ? `<button type="button" data-action="dice-set-action-ovr" data-val="accel" class="btn py-0.5 px-2 text-[10px] ${bch.accelFits ? 'btn-ok' : ''}" style="${bch.accelFits ? '' : 'border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)'}">${icon('bolt', 'w-3 h-3')}<span>Beschleunigt (${esc(bch.baseArt)} → ${esc(bch.accelArt)})</span></button>` : ''}
@@ -1657,9 +1667,9 @@ function renderDiceActionBudgetBarHtml(effPw){
   const icoName = ctx.skip ? 'clock' : (ctx.accelerated ? 'bolt' : 'clock');
   const statusTxt = ctx.skip
     ? `Ohne Aktionsabzug (Rest ${ch.usage.remaining.toFixed(1)}/1.0)`
-    : `${ctx.accelerated ? 'Beschleunigt: ' : ''}${esc(ch.effArt)} (${ch.cost.toFixed(1)}) · Rest ${Math.max(0, ch.usage.remaining - ch.cost).toFixed(1)}/1.0`;
-  return `<div class="st-dice-ab ${barCls}">
-    <span class="font-bold min-w-0 truncate inline-flex items-center gap-1" data-tip="Wird beim Würfeln automatisch vom Runden-Aktionsbudget in der Initiative abgezogen">${icon(icoName, 'w-3 h-3')}<span class="truncate">${statusTxt}</span></span>
+    : `${ctx.accelerated ? 'Beschleunigt: ' : ''}${esc(effArtTxt)} · Rest ${Math.max(0, ch.usage.remaining - ch.cost).toFixed(1)}/1.0`;
+  return `<div class="st-dice-ab ${barCls} flex-wrap">
+    <span class="font-bold min-w-0 truncate inline-flex items-center gap-1" data-tip="Wird beim Würfeln automatisch vom Runden-Aktionsbudget in der Initiative abgezogen">${icon(icoName, 'w-3 h-3')}<span class="truncate">${statusTxt}</span>${subsHtml}</span>
     <div class="st-seg-mini">
       <button type="button" data-action="dice-set-action-ovr" data-val="auto" class="st-seg-mini-btn${ovr==='auto'?' is-active':''}">Auto</button>
       ${bch.canAccelerate ? `<button type="button" data-action="dice-set-action-ovr" data-val="accel" data-tip="Beschleunigt einsetzen (${esc(bch.baseArt)} → ${esc(bch.accelArt)})" class="st-seg-mini-btn is-accel${ovr==='accel'?' is-active':''}">${icon('bolt', 'w-2.5 h-2.5')}<span>Beschl.</span></button>` : ''}

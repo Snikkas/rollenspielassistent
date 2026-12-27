@@ -1,5 +1,5 @@
 import {
-  ATTRS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, STATUS_DUR_TYPES, CUSTOM_STATUS_TEMPLATES, SYSTEM_ICON_DEFS, SEC_META, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
+  ATTRS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, STATUS_DUR_TYPES, CUSTOM_STATUS_TEMPLATES, SYSTEM_ICON_DEFS, SEC_META, DEF_MAIN_ARTS, DEF_ACTION_SUBS, PW_ACTION_WEIGHT_LABELS, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, safeStorageSet, renderItemBadgeHtml, ITEM_BADGE_ICONS, safeImgUrl, sanitizeSvgDataUrl
@@ -9,7 +9,7 @@ import {
 } from './ui-hooks.js';
 import { renderAccountStatsBody, isCharLobbyVisible } from './account.js';
 import {
-  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwMainArts, getPwTermTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, getBaseForm, getActiveForm, isAlternateFormActive, syncActiveFormSnapshot, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot, NPC_STANCES, getNpcStanceMeta
+  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwMainArts, getPwTermTip, getPwTierTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, getBaseForm, getActiveForm, isAlternateFormActive, syncActiveFormSnapshot, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot, NPC_STANCES, getNpcStanceMeta
 } from './state.js';
 import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem, ensureRestActions, getRestActionItems
@@ -1238,7 +1238,7 @@ export function renderPwLibPackListHtml(){
           </div>
         </button>
         <div class="flex items-center gap-1 shrink-0 tabular">
-          <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border ${tBadgeCls}" data-tip="${esc(tInfo.l)}">${esc(spLabel)}</span>
+          <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border cursor-help ${tBadgeCls}" data-tip="${esc(getPwTierTip(tKey))}">${esc(spLabel)}</span>
           ${uCostTxt?`<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold text-acc bg-acc-soft/30 border bdr-acc">⚡ ${esc(uCostTxt)}</span>`:''}
           <button type="button" data-action="pwlib-toggle-preview" data-key="${esc(prevKey)}" data-tip="${isPrevOpen?'Details ausblenden':'Vollständige Regeln anzeigen'}" class="btn h-6 w-6 p-0 text-[11px] ${isPrevOpen?'btn-pri':''}">${isPrevOpen?'▾':'ⓘ'}</button>
           <button type="button" data-action="pwlib-quick-import" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" data-tip="Direkt in den Charakterbogen importieren" class="btn h-6 px-2 text-[10px] font-black bg-acc-soft bdr-acc text-acc">+ Import</button>
@@ -3262,7 +3262,7 @@ export function renderModalBody(m,fromRenderAll=false){
             <button type="button" data-action="pwlib-toggle-opts" class="btn py-1.5 px-2.5 text-xs font-bold shrink-0 ${PWLIB.optsOpen?'btn-pri':''}" data-tip="Ziel-Sektion &amp; Duplikat-Verhalten für Import einstellen">⚙️ Optionen${PWLIB.targetSecId?' •':''}</button>
           </div>
           <div class="flex flex-wrap items-center gap-1">
-            ${tierPills.map(tp=>`<button type="button" data-action="pwlib-set-tier" data-tier="${esc(tp.k)}" class="px-2 py-0.5 rounded-full border text-[11px] font-bold transition-colors cursor-pointer ${PWLIB.filterTier===tp.k?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-[var(--st-subtle)] t-mut hover:text-[var(--txt)]'}">${esc(tp.l)}</button>`).join('')}
+            ${tierPills.map(tp=>`<button type="button" data-action="pwlib-set-tier" data-tier="${esc(tp.k)}" ${tp.k?`data-tip="${esc(getPwTierTip(tp.k))}"`:''} class="px-2 py-0.5 rounded-full border text-[11px] font-bold transition-colors cursor-pointer ${PWLIB.filterTier===tp.k?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-[var(--st-subtle)] t-mut hover:text-[var(--txt)]'}">${esc(tp.l)}</button>`).join('')}
           </div>
           ${PWLIB.optsOpen?renderPwLibImportOptsHtml():''}
         </div>
@@ -3354,18 +3354,17 @@ export function renderModalBody(m,fromRenderAll=false){
                   <span>∞ Mehrfach erwerbbar (Duplikat)</span>
                 </label>
               </div>
-            `:`
-              <div class="sm:col-span-12 space-y-1.5">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="text-[10px] font-extrabold t-mut uppercase mr-1">Aktionsart:</span>
-                  ${DEF_MAIN_ARTS.map(a=>`<button type="button" data-action="pwlib-admin-ed-art" data-val="${esc(a)}" class="px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer ${drArts.includes(a)?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-[var(--st-subtle)] t-mut'}">${esc(a)}</button>`).join('')}
-                </div>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="text-[10px] font-extrabold t-mut uppercase mr-1">Unterart:</span>
-                  ${DEF_ACTION_SUBS.map(a=>`<button type="button" data-action="pwlib-admin-ed-sub" data-val="${esc(a)}" class="px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer ${drSubs.includes(a)?'border-indigo-400 bg-indigo-500/20 st-txt-mlp':'bdr-line bg-[var(--st-subtle)] t-mut'}">${esc(a)}</button>`).join('')}
-                </div>
+            `:'')}
+            <div class="sm:col-span-12 space-y-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[10px] font-extrabold t-mut uppercase mr-1">Hauptaktionsart:</span>
+                ${DEF_MAIN_ARTS.map(a=>{const wLbl=PW_ACTION_WEIGHT_LABELS[a]||'';return `<button type="button" data-action="pwlib-admin-ed-art" data-val="${esc(a)}" data-tip="${esc(getPwTermTip(a))}" class="px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 ${drArts.includes(a)?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-[var(--st-subtle)] t-mut'}"><span>${esc(a)}</span>${wLbl?`<span class="text-[10px] opacity-75 tabular">(${esc(wLbl)})</span>`:''}</button>`;}).join('')}
               </div>
-            `)}
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[10px] font-extrabold t-mut uppercase mr-1">Unterart:</span>
+                ${DEF_ACTION_SUBS.map(a=>`<button type="button" data-action="pwlib-admin-ed-sub" data-val="${esc(a)}" data-tip="${esc(getPwTermTip(a))}" class="px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer ${drSubs.includes(a)?'st-tone-mlp':'bdr-line bg-[var(--st-subtle)] t-mut'}">${esc(a)}</button>`).join('')}
+              </div>
+            </div>
             <div class="sm:col-span-12 flex flex-wrap items-center gap-3 pt-0.5">
               <label class="inline-flex items-center gap-1.5 font-bold cursor-pointer select-none">
                 <input data-pwlib-ed-chk="hideSpendBtn" type="checkbox" ${dr.hideSpendBtn?'checked':''} class="w-4 h-4 accent-amber-400"/>
@@ -3644,7 +3643,15 @@ export function renderModalBody(m,fromRenderAll=false){
     return;
   }
   if(UI.modal==='info'){
-    const tabs=`<div class="st-modal-tabs">${[['crashcourse','1. Crashcourse'],['dice','2. Würfelsystem'],['prog','3. Steigerung'],['gloss','4. Glossar'],['patchnotes','Patchnotes'],['privacy','Datenschutz']].map(([k,l])=>`<button type="button" data-action="info-tab" data-itab="${k}" class="st-modal-tab ${UI.infoTab===k?'is-active':''}">${k==='patchnotes'?icon('fileText','w-3.5 h-3.5'):(k==='privacy'?icon('shield','w-3.5 h-3.5'):'')}<span>${l}</span></button>`).join('')}</div>`;
+    const infoTabDefs=[
+      ['crashcourse','1. Crashcourse','zap'],
+      ['dice','2. Würfelsystem','dice'],
+      ['prog','3. Steigerung & Tiers','barChart'],
+      ['gloss','4. Glossar','bookOpen'],
+      ['patchnotes','Patchnotes','fileText'],
+      ['privacy','Datenschutz','shield']
+    ];
+    const tabs=`<div class="st-modal-tabs">${infoTabDefs.map(([k,l,ic])=>`<button type="button" data-action="info-tab" data-itab="${k}" class="st-modal-tab ${UI.infoTab===k?'is-active':''}">${icon(ic,'w-3.5 h-3.5')}<span>${l}</span></button>`).join('')}</div>`;
     const body=UI.infoTab==='crashcourse'?renderInfoCrashcourseWikiHtml()
     :UI.infoTab==='dice'?renderInfoDiceWikiHtml()
     :UI.infoTab==='prog'?renderInfoProgWikiHtml()
@@ -4394,12 +4401,12 @@ export function renderInfoDiceWikiHtml(){
     ['±5+ (Max.)','±30','Deckelung bei ±5']
   ];
   const hzRows=[
-    ['01–10','Kopf','klein'],
-    ['11–50','Rumpf','groß'],
-    ['51–62','Arm links','normal'],
-    ['63–74','Arm rechts','normal'],
-    ['75–87','Bein links','normal'],
-    ['88–100','Bein rechts','normal']
+    ['01–10','Kopf','klein (+1 Nachteil)'],
+    ['11–50','Rumpf','groß (+1 Vorteil)'],
+    ['51–62','Arm links','normal (±0)'],
+    ['63–74','Arm rechts','normal (±0)'],
+    ['75–87','Bein links','normal (±0)'],
+    ['88–100','Bein rechts','normal (±0)']
   ];
   const egSteps=[
     ['1–10','1 EG'],['11–20','2 EG'],['21–30','3 EG'],['31–40','4 EG'],['41–50','5 EG'],
@@ -4410,62 +4417,62 @@ export function renderInfoDiceWikiHtml(){
     ['50–41','6 MEG'],['40–31','7 MEG'],['30–21','8 MEG'],['20–11','9 MEG'],['10–1','10 MEG']
   ];
   return `<div class="space-y-5">
-    <section class="subcard rounded-xl p-4 sm:p-5 border-2 bdr-acc bg-acc-soft/30 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Sektion 1</span>
-          <h3 class="text-sm sm:text-base font-black text-acc tracking-tight">Grundformel des W100-Systems</h3>
+    <section class="st-wiki-card border-2 bdr-acc space-y-4">
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="st-wiki-pill">${icon('dice','w-3 h-3')}<span>Sektion 1</span></span>
+          <h3 class="text-sm sm:text-base font-black tracking-tight">Grundformel des W100-Systems</h3>
         </div>
-        <span class="text-[11px] font-bold t-mut">W100 • Gleich-oder-Unterbieten</span>
+        <span class="text-[11px] font-bold t-mut">W100 · Gleich-oder-Unterbieten</span>
       </div>
-      <div class="rounded-xl p-3.5 sm:p-4 bg-[var(--st-subtle)] border bdr-acc/60 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 text-center tabular">
-        <span class="px-3 py-1.5 rounded-lg bg-acc-soft border-2 bdr-acc text-acc font-black text-xs sm:text-sm shadow-sm">Testschwelle</span>
+      <div class="st-wiki-formula tabular">
+        <span class="px-3 py-1.5 rounded-lg bg-acc-soft border-2 bdr-acc text-acc font-black text-xs sm:text-sm">Testschwelle</span>
         <span class="font-black text-base sm:text-lg text-acc px-0.5">=</span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-sky-500/15 border border-sky-400/45 st-txt-info font-extrabold text-xs sm:text-sm">Charakterwert</span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/45 st-txt-ok font-black text-xs sm:text-sm">+ 50</span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 border border-rose-400/45 st-txt-danger font-extrabold text-xs sm:text-sm">− Schwierigkeit</span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/45 st-txt-warn font-extrabold text-xs sm:text-sm">+ Vor-/Nachteils-Bonus</span>
+        <span class="px-2.5 py-1.5 rounded-lg border st-tone-info font-extrabold text-xs sm:text-sm">Charakterwert</span>
+        <span class="px-2.5 py-1.5 rounded-lg border st-tone-ok font-black text-xs sm:text-sm">+ 50</span>
+        <span class="px-2.5 py-1.5 rounded-lg border st-tone-danger font-extrabold text-xs sm:text-sm">− Schwierigkeit</span>
+        <span class="px-2.5 py-1.5 rounded-lg border st-tone-warn font-extrabold text-xs sm:text-sm">+ Vor-/Nachteils-Bonus</span>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-        <div class="rounded-xl p-3 bg-[var(--st-subtle)] border border-sky-500/35 space-y-1">
+        <div class="st-wiki-callout is-info space-y-1">
           <div class="text-[11px] font-black uppercase tracking-wider st-txt-info">Charakterwert</div>
           <p class="text-xs t-mut leading-snug">Attributswert + Fertigkeitsbonus <span class="st-txt-info font-semibold tabular">(z. B. PR 30 + Schwertkampf 15 = 45)</span>.</p>
         </div>
-        <div class="rounded-xl p-3 bg-[var(--st-subtle)] border border-rose-500/35 space-y-1">
+        <div class="st-wiki-callout is-danger space-y-1">
           <div class="text-[11px] font-black uppercase tracking-wider st-txt-danger">Schwierigkeit</div>
           <p class="text-xs t-mut leading-snug">Fester Zielwert <span class="st-txt-danger font-semibold tabular">(z. B. 40)</span> oder gegnerischer Vergleichswert im direkten Duell.</p>
         </div>
-        <div class="rounded-xl p-3 bg-[var(--st-subtle)] border border-emerald-500/35 space-y-1">
+        <div class="st-wiki-callout is-ok space-y-1">
           <div class="text-[11px] font-black uppercase tracking-wider st-txt-ok">Basis-Chance</div>
           <p class="text-xs t-mut leading-snug">Bei Gleichstand <span class="font-semibold st-txt-ok tabular">(Wert = Schwierigkeit)</span> liegt die Schwelle exakt bei <strong class="st-txt-ok tabular">50 (50 %)</strong>.</p>
         </div>
       </div>
     </section>
 
-    <section class="space-y-2.5">
-      <div class="flex items-center justify-between gap-2 pb-1.5 border-b bdr-line">
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Sektion 2</span>
+    <section class="space-y-3">
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="st-wiki-pill">Sektion 2</span>
           <h3 class="text-sm font-black tracking-tight">Ablauf eines W100-Tests</h3>
         </div>
         <span class="text-[11px] font-bold t-mut">3 Schritte</span>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div class="subcard rounded-xl p-3.5 space-y-1.5 border bdr-line">
+        <div class="st-wiki-card space-y-1.5">
           <div class="flex items-center gap-2">
             <span class="w-6 h-6 rounded-lg bg-acc-soft border bdr-acc text-acc font-black text-xs inline-flex items-center justify-center shrink-0 tabular">1</span>
             <h4 class="font-extrabold text-xs sm:text-sm">Schwelle bestimmen</h4>
           </div>
           <p class="text-xs t-mut leading-relaxed">Formel anwenden. Die effektive Erfolgschance liegt stets zwischen <strong class="st-txt-ok tabular">1 %</strong> und <strong class="st-txt-ok tabular">99 %</strong>, da eine <strong class="tabular">1</strong> immer gelingt und eine <strong class="tabular">100</strong> immer patzt.</p>
         </div>
-        <div class="subcard rounded-xl p-3.5 space-y-1.5 border bdr-line">
+        <div class="st-wiki-card space-y-1.5">
           <div class="flex items-center gap-2">
             <span class="w-6 h-6 rounded-lg bg-acc-soft border bdr-acc text-acc font-black text-xs inline-flex items-center justify-center shrink-0 tabular">2</span>
             <h4 class="font-extrabold text-xs sm:text-sm">W100 würfeln</h4>
           </div>
           <p class="text-xs t-mut leading-relaxed">Ist das Ergebnis <strong class="st-txt-ok tabular">≤ Testschwelle</strong> (und keine <strong class="tabular">100</strong>), ist der Test <strong class="st-txt-ok">bestanden</strong>; liegt der Wurf darüber, ist er <strong class="st-txt-danger">gescheitert</strong>.</p>
         </div>
-        <div class="subcard rounded-xl p-3.5 space-y-1.5 border bdr-line">
+        <div class="st-wiki-card space-y-1.5">
           <div class="flex items-center gap-2">
             <span class="w-6 h-6 rounded-lg bg-acc-soft border bdr-acc text-acc font-black text-xs inline-flex items-center justify-center shrink-0 tabular">3</span>
             <h4 class="font-extrabold text-xs sm:text-sm">Qualität (EG / MEG) ablesen</h4>
@@ -4475,25 +4482,26 @@ export function renderInfoDiceWikiHtml(){
       </div>
     </section>
 
-    <section class="space-y-2.5">
-      <div class="flex items-center justify-between gap-2 pb-1.5 border-b bdr-line">
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Sektion 3</span>
+    <section class="space-y-3">
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="st-wiki-pill">Sektion 3</span>
           <h3 class="text-sm font-black tracking-tight">Vor- &amp; Nachteile</h3>
         </div>
         <span class="text-[11px] font-bold t-mut tabular">Netto gedeckelt bei ±5</span>
       </div>
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-        <div class="lg:col-span-5 subcard rounded-xl p-3.5 space-y-2.5 border bdr-line flex flex-col justify-between">
-          <div class="space-y-2">
+        <div class="lg:col-span-5 st-wiki-card space-y-2.5 flex flex-col justify-between">
+          <div class="space-y-1.5">
             <div class="text-xs font-extrabold text-acc">Verrechnungsregel</div>
             <p class="text-xs t-mut leading-relaxed">Vorteile und Nachteile heben sich stets <strong class="text-acc tabular">1:1</strong> auf. Die verbleibende Netto-Differenz wird bei <strong class="st-txt-warn tabular">±5</strong> gedeckelt.</p>
           </div>
-          <div class="rounded-xl p-2.5 border border-amber-400/45 bg-amber-500/10 text-xs leading-snug">
-            <span class="font-black st-txt-warn">✨ Inspiration:</span> <span class="t-mut">Gewährt beim Einsetzen einmalig <strong class="st-txt-warn tabular">+1 Vorteil</strong> auf genau den nächsten Wurf (max. 1 Stapel pro Test).</span>
+          <div class="st-wiki-callout is-warn text-xs leading-snug space-y-1">
+            <div class="font-black st-txt-warn inline-flex items-center gap-1.5">${icon('sparkles','w-3.5 h-3.5')}<span>Inspiration &amp; Vorbereitung</span></div>
+            <p class="t-mut"><strong class="st-txt-warn">Inspiration:</strong> 1 Stapel für <strong class="tabular">+1 Vorteil</strong> (max. 1×/Test). <strong class="text-acc">Vorbereitung:</strong> <strong class="tabular">+2 Vorteile</strong> auf vorbereitete Probe (max. 1×/Test).</p>
           </div>
         </div>
-        <div class="lg:col-span-7 subcard rounded-xl p-3 border bdr-line overflow-x-auto max-w-full min-w-0">
+        <div class="lg:col-span-7 st-wiki-card overflow-x-auto max-w-full min-w-0">
           <table class="tbl tabular text-xs">
             <thead>
               <tr>
@@ -4503,7 +4511,7 @@ export function renderInfoDiceWikiHtml(){
               </tr>
             </thead>
             <tbody>
-              ${advRows.map(([net,mod,note],idx)=>`<tr class="${idx===4?'bg-amber-500/10':''}">
+              ${advRows.map(([net,mod,note],idx)=>`<tr class="${idx===4?'st-tone-warn':''}">
                 <td class="font-black ${idx===4?'st-txt-warn':'text-acc'}">${net}</td>
                 <td class="text-center"><span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc font-black text-acc">${mod}</span></td>
                 <td class="text-right text-[11px] t-mut">${note}</td>
@@ -4515,90 +4523,93 @@ export function renderInfoDiceWikiHtml(){
     </section>
 
     <section class="space-y-3">
-      <div class="flex items-center justify-between gap-2 pb-1.5 border-b bdr-line">
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Sektion 4</span>
-          <h3 class="text-sm font-black tracking-tight">Erfolgsgrade (EG), Misserfolgsgrade (MEG) &amp; Über-100-Skalierung</h3>
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="st-wiki-pill">Sektion 4</span>
+          <h3 class="text-sm font-black tracking-tight">Erfolgsgrade (EG), Misserfolgsgrade (MEG) &amp; Über-100-Regel</h3>
         </div>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div class="subcard rounded-xl p-3.5 border border-emerald-500/45 bg-emerald-500/5 space-y-2.5">
+        <div class="st-wiki-card space-y-2.5" style="border-top:2px solid var(--st-ok)">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h4 class="font-black text-xs sm:text-sm text-emerald-400">✓ Erfolgsgrade (EG)</h4>
-            <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 st-txt-ok font-black text-xs tabular">EG = ⌈Wurf / 10⌉</span>
+            <h4 class="font-black text-xs sm:text-sm st-txt-ok inline-flex items-center gap-1.5">${icon('check','w-3.5 h-3.5')}<span>Erfolgsgrade (EG)</span></h4>
+            <span class="px-2 py-0.5 rounded-md border st-tone-ok font-black text-xs tabular">EG = ⌈Wurf / 10⌉</span>
           </div>
           <p class="text-[11px] t-mut leading-snug">Zählt bei bestandenem Test. Ein hoher Wurf knapp unter der Schwelle liefert maximale Qualität.</p>
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 tabular">
-            ${egSteps.map(([rng,val])=>`<div class="px-2 py-1 rounded-lg bg-[var(--st-subtle)] border border-emerald-500/25 text-center"><div class="text-[10px] t-mut font-semibold">${rng}</div><div class="text-[11px] font-black st-txt-ok">${val}</div></div>`).join('')}
+            ${egSteps.map(([rng,val])=>`<div class="px-2 py-1 rounded-lg bg-[var(--st-subtle)] border bdr-line text-center"><div class="text-[10px] t-mut font-semibold">${rng}</div><div class="text-[11px] font-black st-txt-ok">${val}</div></div>`).join('')}
           </div>
         </div>
-        <div class="subcard rounded-xl p-3.5 border border-rose-500/45 bg-rose-500/5 space-y-2.5">
+        <div class="st-wiki-card space-y-2.5" style="border-top:2px solid var(--st-danger)">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h4 class="font-black text-xs sm:text-sm text-rose-400">✕ Misserfolgsgrade (MEG)</h4>
-            <span class="px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 st-txt-danger font-black text-xs tabular">MEG = ⌈(101 − Wurf) / 10⌉</span>
+            <h4 class="font-black text-xs sm:text-sm st-txt-danger inline-flex items-center gap-1.5">${icon('close','w-3.5 h-3.5')}<span>Misserfolgsgrade (MEG)</span></h4>
+            <span class="px-2 py-0.5 rounded-md border st-tone-danger font-black text-xs tabular">MEG = ⌈(101 − Wurf) / 10⌉</span>
           </div>
           <p class="text-[11px] t-mut leading-snug">Zählt bei gescheitertem Test. Je weiter unterhalb der 100 der Fehlversuch liegt, desto höher die MEG.</p>
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 tabular">
-            ${megSteps.map(([rng,val])=>`<div class="px-2 py-1 rounded-lg bg-[var(--st-subtle)] border border-rose-500/25 text-center"><div class="text-[10px] t-mut font-semibold">${rng}</div><div class="text-[11px] font-black st-txt-danger">${val}</div></div>`).join('')}
+            ${megSteps.map(([rng,val])=>`<div class="px-2 py-1 rounded-lg bg-[var(--st-subtle)] border bdr-line text-center"><div class="text-[10px] t-mut font-semibold">${rng}</div><div class="text-[11px] font-black st-txt-danger">${val}</div></div>`).join('')}
           </div>
         </div>
       </div>
-      <div class="subcard rounded-xl p-3 border bdr-line bg-[var(--st-subtle)] text-xs t-mut leading-relaxed">
-        ℹ️ Eine Testschwelle <strong class="tabular">&gt; 100</strong> bringt keinen zusätzlichen EG-Bonus — es zählen stets die einfachen Erfolgsgrade (<span class="tabular font-bold">1–10 EG</span>), und eine gewürfelte <strong class="st-txt-danger tabular">100</strong> bleibt immer ein Patzer.
+      <div class="st-wiki-callout flex items-start gap-2.5 text-xs t-mut leading-relaxed">
+        <span class="text-acc shrink-0 mt-0.5">${icon('info','w-4 h-4')}</span>
+        <span>Eine Testschwelle <strong class="tabular text-[var(--txt)]">&gt; 100</strong> bringt keinen zusätzlichen EG-Bonus — es zählen stets die einfachen Erfolgsgrade (<span class="tabular font-bold text-[var(--txt)]">1–10 EG</span>), und eine gewürfelte <strong class="st-txt-danger tabular">100</strong> bleibt immer ein Patzer.</span>
       </div>
     </section>
 
-    <section class="space-y-2.5">
-      <div class="flex items-center justify-between gap-2 pb-1.5 border-b bdr-line">
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Sektion 5</span>
+    <section class="space-y-3">
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="st-wiki-pill">Sektion 5</span>
           <h3 class="text-sm font-black tracking-tight">Kritische Erfolge &amp; Patzer</h3>
         </div>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div class="subcard rounded-xl p-3.5 border-2 border-amber-400/55 bg-amber-500/10 space-y-2">
-          <div class="font-black text-xs sm:text-sm st-txt-warn">★ Kritischer Erfolg</div>
-          <p class="text-xs t-mut leading-relaxed">Eine gewürfelte <strong class="st-txt-warn tabular">1</strong> ist <strong>immer</strong> ein kritischer Erfolg. Zudem ist jeder bestandene Wurf mit der <strong class="st-txt-warn">kritischen Endziffer</strong> (Standard: <strong class="tabular st-txt-warn">1</strong> → 1, 11, 21, 31, …) kritisch.</p>
-          <div class="rounded-lg p-2 bg-[var(--st-subtle)] border border-amber-400/35 text-[11px] leading-snug">
+        <div class="st-wiki-callout is-warn space-y-2">
+          <div class="font-black text-xs sm:text-sm st-txt-warn inline-flex items-center gap-1.5">${icon('star','w-4 h-4')}<span>Kritischer Erfolg</span></div>
+          <p class="text-xs t-mut leading-relaxed">Eine gewürfelte <strong class="st-txt-warn tabular">1</strong> ist <strong>immer</strong> ein kritischer Erfolg. Zudem ist jeder bestandene Wurf mit der <strong class="st-txt-warn">kritischen Endziffer</strong> (Standard: <strong class="tabular st-txt-warn">1</strong> → 1, 11, 21, 31, …) kritisch. Bei einem Trefferwurf gibt ein kritischer Erfolg <strong class="st-txt-warn tabular">+2 Extraschaden</strong>.</p>
+          <div class="rounded-lg p-2 bg-[var(--surf)] border bdr-line text-[11px] leading-snug">
             <span class="font-bold st-txt-warn">Erweiterung (z. B. <em>Tödlich (X)</em>):</span> <span class="t-mut">Erweitert die kritische Endziffer Schritt für Schritt in der Reihe</span>
             <div class="mt-1 font-black st-txt-warn tabular tracking-wide">1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 0</div>
           </div>
         </div>
-        <div class="subcard rounded-xl p-3.5 border-2 border-rose-500/55 bg-rose-500/10 space-y-2 flex flex-col justify-between">
+        <div class="st-wiki-callout is-danger space-y-2 flex flex-col justify-between">
           <div class="space-y-2">
-            <div class="font-black text-xs sm:text-sm text-rose-400">💀 Patzer</div>
+            <div class="font-black text-xs sm:text-sm st-txt-danger inline-flex items-center gap-1.5">${icon('alertTriangle','w-4 h-4')}<span>Patzer</span></div>
             <p class="text-xs t-mut leading-relaxed">Eine gewürfelte <strong class="st-txt-danger tabular">100</strong> ist <strong>immer</strong> ein automatischer Misserfolg (Patzer) — völlig unabhängig davon, wie hoch die berechnete Testschwelle liegt.</p>
           </div>
-          <div class="rounded-lg p-2 bg-[var(--st-subtle)] border border-rose-500/35 text-[11px] st-txt-danger font-semibold tabular">
-            Wurf 100 ⇒ Misserfolg (1 MEG) • selbst bei Schwelle &gt; 100
+          <div class="rounded-lg p-2 bg-[var(--surf)] border bdr-line text-[11px] st-txt-danger font-semibold tabular">
+            Wurf 100 ⇒ Misserfolg (1 MEG) · selbst bei Schwelle &gt; 100
           </div>
         </div>
       </div>
     </section>
 
-    <section class="space-y-2.5">
-      <div class="flex items-center justify-between gap-2 pb-1.5 border-b bdr-line">
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Sektion 6</span>
+    <section class="space-y-3">
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="st-wiki-pill">Sektion 6</span>
           <h3 class="text-sm font-black tracking-tight">Kampf-Sonderregeln</h3>
         </div>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div class="subcard rounded-xl p-3.5 border border-sky-500/40 bg-sky-500/5 space-y-2">
-          <div class="font-black text-xs sm:text-sm st-txt-info">🛡️ Blocken (1-Wurf-System)</div>
-          <p class="text-xs t-mut leading-relaxed">Es gibt nur noch <strong class="st-txt-info">einen Trefferwurf</strong> gegen den Blocker: Trifft der Angreifer erfolgreich durch den Block, zählen normale EG (+ ggf. Krit). Blockt der Verteidiger erfolgreich (Misserfolg des Angreifers), zählt der Treffer statisch als <strong class="st-txt-warn">3 EG (kein kritischer Treffer)</strong> — der Verteidiger bestimmt die geblockte Trefferzone (z. B. Schild oder blockfähige Waffe + dahinterliegende Rüstung).</p>
-          <div class="rounded-lg p-2.5 bg-[var(--st-subtle)] border border-sky-400/35 text-xs font-extrabold st-txt-info text-center tabular">
-            Erfolgreicher Block = <span class="st-txt-warn">3 EG (kein Krit)</span> • Verteidiger wählt Zone &amp; Schild/Waffe
+        <div class="st-wiki-callout is-info space-y-2.5 flex flex-col justify-between">
+          <div class="space-y-2">
+            <div class="font-black text-xs sm:text-sm st-txt-info inline-flex items-center gap-1.5">${icon('shield','w-4 h-4')}<span>Blocken (1-Wurf-System)</span></div>
+            <p class="text-xs t-mut leading-relaxed">Es gibt nur noch <strong class="st-txt-info">einen Trefferwurf</strong> gegen den Blocker: Trifft der Angreifer erfolgreich durch den Block, zählen normale EG (+ ggf. Krit). Blockt der Verteidiger erfolgreich (Misserfolg des Angreifers, außer Patzer 100), zählt der Treffer statisch als <strong class="st-txt-warn">3 EG ohne kritischen Treffer</strong> — der Verteidiger bestimmt die geblockte Trefferzone (Schild oder blockfähige Waffe + dahinterliegende Rüstung).</p>
+          </div>
+          <div class="rounded-lg p-2.5 bg-[var(--surf)] border bdr-line text-xs font-extrabold st-txt-info text-center tabular">
+            Erfolgreicher Block = <span class="st-txt-warn">3 EG (kein Krit)</span> · Verteidiger wählt Zone &amp; Schild/Waffe
           </div>
         </div>
-        <div class="subcard rounded-xl p-3.5 border bdr-line space-y-2 overflow-x-auto max-w-full min-w-0">
-          <div class="font-black text-xs sm:text-sm text-acc">🎯 Trefferzonen (W100)</div>
+        <div class="st-wiki-card space-y-2 overflow-x-auto max-w-full min-w-0">
+          <div class="font-black text-xs sm:text-sm text-acc inline-flex items-center gap-1.5">${icon('target','w-4 h-4')}<span>Trefferzonen (W100) &amp; Zielen</span></div>
           <table class="tbl tabular text-xs">
             <thead>
               <tr>
                 <th class="text-left">W100</th>
                 <th class="text-left">Trefferzone</th>
-                <th class="text-right">Größe</th>
+                <th class="text-right">Größe / Zielen</th>
               </tr>
             </thead>
             <tbody>
@@ -4609,30 +4620,30 @@ export function renderInfoDiceWikiHtml(){
               </tr>`).join('')}
             </tbody>
           </table>
-          <div class="text-[11px] t-mut leading-relaxed pt-1 border-t bdr-line">
-            <strong class="st-txt-info">Zielen:</strong> Bei einem Trefferwurf kann gezielt auf eine Zone gewürfelt werden — <strong class="st-txt-ok">Groß (+1 Vorteil)</strong>, <strong>Normal (±0)</strong>, <strong class="st-txt-danger">Klein (+1 Nachteil)</strong>. Zonengrößen sind im Charakterbogen anpassbar.
+          <div class="text-[11px] t-mut leading-relaxed pt-1.5 border-t bdr-line">
+            <strong class="st-txt-info">Charaktergröße:</strong> Bei Trefferwürfen gilt relativ zum Ziel <span class="tabular font-bold text-[var(--txt)]">Ziel-Stufe − Angreifer-Stufe</span> als Vor- (+) bzw. Nachteil (−).
           </div>
         </div>
       </div>
     </section>
 
-    <section class="subcard rounded-xl p-4 border-2 border-emerald-500/45 bg-emerald-500/10 space-y-2.5">
+    <section class="st-wiki-callout is-ok space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <span class="font-black text-xs sm:text-sm st-txt-ok">📘 Praxisbeispiel (Durchgerechnet)</span>
-        <span class="px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 font-black text-[11px] tabular">★ Kritisch • 6 EG</span>
+        <span class="font-black text-xs sm:text-sm st-txt-ok inline-flex items-center gap-1.5">${icon('bookOpen','w-4 h-4')}<span>Praxisbeispiel (Durchgerechnet)</span></span>
+        <span class="px-2 py-0.5 rounded-md border st-tone-warn font-black text-[11px] tabular inline-flex items-center gap-1">${icon('star','w-3 h-3')}<span>Kritisch · 6 EG</span></span>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs tabular">
-        <div class="rounded-lg p-2.5 bg-[var(--st-subtle)] border bdr-line">
+        <div class="rounded-lg p-2.5 bg-[var(--surf)] border bdr-line">
           <div class="text-[10px] font-bold uppercase t-mut">1. Ausgangslage</div>
           <div class="mt-0.5 font-semibold">Wert <strong class="st-txt-info">45</strong> vs. Schwierigkeit <strong class="st-txt-danger">40</strong><br/>mit <strong class="st-txt-warn">1 Vorteil (+10)</strong></div>
         </div>
-        <div class="rounded-lg p-2.5 bg-[var(--st-subtle)] border bdr-line">
+        <div class="rounded-lg p-2.5 bg-[var(--surf)] border bdr-line">
           <div class="text-[10px] font-bold uppercase t-mut">2. Testschwelle</div>
           <div class="mt-0.5 font-semibold">45 + 50 − 40 + 10 = <strong class="text-acc text-sm">65</strong><br/><span class="text-[11px] t-mut">(65 % Erfolgschance)</span></div>
         </div>
-        <div class="rounded-lg p-2.5 bg-[var(--st-subtle)] border border-emerald-500/40">
+        <div class="rounded-lg p-2.5 bg-[var(--surf)] border bdr-line">
           <div class="text-[10px] font-bold uppercase t-mut">3. W100-Ergebnis: 51</div>
-          <div class="mt-0.5 font-semibold"><strong class="st-txt-ok">51 ≤ 65 (Bestanden)</strong><br/>Endziffer <strong class="st-txt-warn">1 = ★ Kritisch</strong> • ⌈51/10⌉ = <strong class="st-txt-ok">6 EG</strong></div>
+          <div class="mt-0.5 font-semibold"><strong class="st-txt-ok">51 ≤ 65 (Bestanden)</strong><br/>Endziffer <strong class="st-txt-warn">1 = Kritisch</strong> · ⌈51/10⌉ = <strong class="st-txt-ok">6 EG</strong></div>
         </div>
       </div>
     </section>
@@ -4646,75 +4657,77 @@ export function renderInfoCrashcourseWikiHtml(){
       weight:'0.6',
       desc:'Deine hauptsächliche Handlung für diese Runde.',
       badgeCls:'st-tone-ok',
-      borderCls:'border-emerald-500/40 bg-emerald-500/5'
+      accentVar:'var(--st-ok)'
     },
     {
       name:'Schnellaktion',
       weight:'0.4',
       desc:'Eine schnelle Aktion, die zusätzlich zu deiner Hauptaktion ausgeführt werden kann.',
       badgeCls:'st-tone-info',
-      borderCls:'border-sky-500/40 bg-sky-500/5'
+      accentVar:'var(--st-info)'
     },
     {
       name:'Vollaktion',
       weight:'1',
       desc:'Eine langwierige Aktion, die deinen gesamten Zug verbraucht.',
       badgeCls:'st-tone-mlp',
-      borderCls:'border-indigo-500/40 bg-indigo-500/5'
+      accentVar:'var(--st-npc)'
     },
     {
       name:'Freiaktion',
       weight:'0',
       desc:'Eine blitzschnelle Aktion, die kaum Zeit verbraucht.',
       badgeCls:'st-tone-warn',
-      borderCls:'border-amber-500/40 bg-amber-500/5'
+      accentVar:'var(--st-warn)'
     },
     {
       name:'Übergreifende Aktion',
       weight:'>1',
       desc:'Diese Aktion braucht so viel Zeit, dass sie über mehrere Runden hinweg in einzelnen Teilaktionen ausgeführt werden muss.',
       badgeCls:'st-tier-exzeptionell',
-      borderCls:'border-fuchsia-500/40 bg-fuchsia-500/5'
+      accentVar:'var(--st-npc)'
     }
   ];
   const outsideArts=[
     {
-      icon:'🏕️',
+      ic:'tent',
       name:'Ruheaktion',
+      badge:'Rast',
       desc:'Du kannst in jeder Rast bis zu eine Ruheaktion einsetzen, ohne die Rast zu unterbrechen.',
-      cls:'border-teal-500/45 bg-teal-500/8',
+      calloutCls:'is-teal',
       titleCls:'st-txt-teal'
     },
     {
-      icon:'⏳',
+      ic:'clock',
       name:'Einsatz',
+      badge:'Zeit',
       desc:'Diese Aktion benötigt eine bestimmte Menge an Zeit, um ausgeführt zu werden.',
-      cls:'bdr-line bg-[var(--surf2)]',
+      calloutCls:'',
       titleCls:'text-acc'
     }
   ];
   const subArts=[
-    {name:'Reaktion',desc:'Du kannst diese Aktion außerhalb deines Zuges einsetzen, wenn bestimmte Umstände eintreten.'},
-    {name:'Sofortaktion',desc:'Du kannst diese Aktion jederzeit einsetzen — auch außerhalb deines Zuges und sogar innerhalb laufender Aktionen.'},
-    {name:'Fokusaktion',desc:'Diese Aktion benötigt zusätzliche vorangegangene Handlungen, bevor sie einsetzbar ist.'},
-    {name:'Eigenschaft',desc:'Passive Befähigung. Kann im Charakterbogen ohne „Einsetzen“-Knopf geführt werden (zugehörige Augmente bleiben individuell einstellbar).'}
+    {name:'Reaktion',tag:'Außerhalb des Zugs',desc:'Du kannst diese Aktion außerhalb deines Zuges einsetzen, wenn bestimmte Umstände eintreten.'},
+    {name:'Sofortaktion',tag:'Jederzeit',desc:'Du kannst diese Aktion jederzeit einsetzen — auch außerhalb deines Zuges und sogar innerhalb laufender Aktionen.'},
+    {name:'Fokusaktion',tag:'Vorarbeit nötig',desc:'Diese Aktion benötigt zusätzliche vorangegangene Handlungen, bevor sie einsetzbar ist.'},
+    {name:'Eigenschaft',tag:'Tag · Passiv',desc:'Passive Befähigung. Kann im Charakterbogen ohne „Einsetzen“-Knopf geführt werden (zugehörige Augmente bleiben individuell einstellbar).'}
   ];
   return `<div class="space-y-5">
     <section class="space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b bdr-line">
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Crashcourse</span>
-          <h3 class="text-sm font-black tracking-tight">Runden, Initiative &amp; Zug-Aufbau</h3>
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="st-wiki-pill">${icon('zap','w-3 h-3')}<span>Crashcourse</span></span>
+          <h3 class="text-sm sm:text-base font-black tracking-tight">Runden, Initiative &amp; Zug-Aufbau</h3>
         </div>
         <span class="text-[11px] font-bold t-mut tabular">Zug-Budget = 1.0</span>
       </div>
-      <div class="subcard rounded-xl p-3.5 border bdr-acc/50 bg-acc-soft/15 text-xs sm:text-[13px] leading-relaxed">
+      <div class="st-wiki-callout text-xs sm:text-[13px] leading-relaxed">
         Eine Kampfsituation wird in <strong class="text-acc">Runden</strong> ausgeführt. In jeder Runde bekommen alle Charaktere in absteigender Initiative-Reihenfolge einen <strong class="text-acc">Zug</strong>, also die Gelegenheit, Aktionen einzusetzen.
       </div>
       <div class="space-y-2">
         <div class="text-[11px] font-extrabold uppercase tracking-wider t-mut px-0.5">Ein Zug kann bestehen aus:</div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 tabular">
-          <div class="subcard rounded-xl p-3.5 border bdr-line bg-[var(--surf2)]/75 space-y-2.5 flex flex-col justify-between">
+          <div class="st-wiki-card space-y-2.5 flex flex-col justify-between">
             <div class="space-y-1">
               <div class="text-[10px] font-black uppercase tracking-wider t-mut">Option A · Standard</div>
               <div class="text-xs sm:text-sm font-black">1 Hauptaktion + 1 Schnellaktion</div>
@@ -4724,7 +4737,7 @@ export function renderInfoCrashcourseWikiHtml(){
               <div class="h-7 px-1.5 rounded-lg border st-tone-info text-[10px] font-black flex items-center justify-center truncate">Schnell · 0.4</div>
             </div>
           </div>
-          <div class="subcard rounded-xl p-3.5 border bdr-line bg-[var(--surf2)]/75 space-y-2.5 flex flex-col justify-between">
+          <div class="st-wiki-card space-y-2.5 flex flex-col justify-between">
             <div class="space-y-1">
               <div class="text-[10px] font-black uppercase tracking-wider t-mut">Option B · Flink</div>
               <div class="text-xs sm:text-sm font-black">2 Schnellaktionen</div>
@@ -4734,7 +4747,7 @@ export function renderInfoCrashcourseWikiHtml(){
               <div class="h-7 px-1.5 rounded-lg border st-tone-info text-[10px] font-black flex items-center justify-center truncate">Schnell (als Haupt)</div>
             </div>
           </div>
-          <div class="subcard rounded-xl p-3.5 border bdr-line bg-[var(--surf2)]/75 space-y-2.5 flex flex-col justify-between">
+          <div class="st-wiki-card space-y-2.5 flex flex-col justify-between">
             <div class="space-y-1">
               <div class="text-[10px] font-black uppercase tracking-wider t-mut">Option C · Voller Einsatz</div>
               <div class="text-xs sm:text-sm font-black">1 Vollaktion</div>
@@ -4743,22 +4756,22 @@ export function renderInfoCrashcourseWikiHtml(){
           </div>
         </div>
       </div>
-      <div class="subcard rounded-xl p-3 border border-amber-500/45 bg-amber-500/10 flex items-center gap-2.5 text-xs leading-relaxed">
+      <div class="st-wiki-callout is-warn flex items-center gap-2.5 text-xs leading-relaxed">
         <span class="px-2 py-0.5 rounded-md border st-tone-warn font-black tabular shrink-0">0</span>
         <span>Zusätzlich kannst du während deines Zuges <strong class="st-txt-warn">beliebig viele Freiaktionen</strong> einsetzen.</span>
       </div>
     </section>
 
     <section class="space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b bdr-line">
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Aktionsarten</span>
-          <h3 class="text-sm font-black tracking-tight">Übersicht aller Aktionsarten</h3>
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="st-wiki-pill">Aktionsarten</span>
+          <h3 class="text-sm font-black tracking-tight">Übersicht aller Hauptaktionsarten</h3>
         </div>
         <span class="text-[11px] font-bold t-mut">Anteil an einer Runde in Klammern</span>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-        ${combatArts.map((a,i)=>`<div class="subcard rounded-xl p-3 border ${a.borderCls} space-y-1.5 min-w-0 ${i===4?'md:col-span-2':''}">
+        ${combatArts.map((a,i)=>`<div class="st-wiki-card space-y-1.5 ${i===4?'md:col-span-2':''}" style="border-left:3px solid ${a.accentVar}">
           <div class="flex items-center justify-between gap-2">
             <span class="font-black text-xs sm:text-sm">${esc(a.name)}</span>
             <span class="px-2 py-0.5 rounded-md border text-[11px] font-black tabular shrink-0 ${a.badgeCls}">${esc(a.weight)}</span>
@@ -4767,33 +4780,40 @@ export function renderInfoCrashcourseWikiHtml(){
         </div>`).join('')}
       </div>
       <div class="pt-2 border-t bdr-line grid grid-cols-1 md:grid-cols-2 gap-2.5">
-        ${outsideArts.map(a=>`<div class="subcard rounded-xl p-3 border ${a.cls} space-y-1 min-w-0">
-          <div class="font-black text-xs sm:text-sm flex items-center gap-1.5 ${a.titleCls}"><span>${a.icon}</span><span>${esc(a.name)}</span></div>
+        ${outsideArts.map(a=>`<div class="st-wiki-callout ${a.calloutCls} space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="font-black text-xs sm:text-sm inline-flex items-center gap-1.5 ${a.titleCls}">${icon(a.ic,'w-3.5 h-3.5')}<span>${esc(a.name)}</span></div>
+            <span class="px-1.5 py-0.5 rounded border bdr-line bg-[var(--surf)] text-[10px] font-bold t-mut">${esc(a.badge)}</span>
+          </div>
           <p class="text-xs t-mut leading-relaxed">${esc(a.desc)}</p>
         </div>`).join('')}
       </div>
     </section>
 
-    <section class="space-y-2.5">
-      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b bdr-line">
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Unterarten</span>
+    <section class="space-y-3">
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="st-wiki-pill">Unterarten</span>
           <h3 class="text-sm font-black tracking-tight">Aktionsunterarten &amp; Eigenschaften</h3>
         </div>
+        <span class="text-[11px] font-bold t-mut">Frei mit Hauptaktionsarten kombinierbar</span>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-        ${subArts.map(s=>`<div class="subcard rounded-xl p-3 border bdr-line bg-[var(--surf2)]/65 space-y-1 min-w-0">
-          <div class="font-black text-xs text-acc">${esc(s.name)}</div>
+        ${subArts.map(s=>`<div class="st-wiki-card space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-black text-xs sm:text-sm text-acc">${esc(s.name)}</span>
+            <span class="px-1.5 py-0.5 rounded border bdr-line bg-[var(--st-subtle)] text-[10px] font-bold t-mut">${esc(s.tag)}</span>
+          </div>
           <p class="text-xs t-mut leading-relaxed">${esc(s.desc)}</p>
         </div>`).join('')}
       </div>
     </section>
 
-    <section class="subcard rounded-xl p-3.5 border border-sky-500/40 bg-sky-500/10 flex items-start gap-2.5">
-      <span class="text-base leading-none shrink-0 mt-0.5">⚡</span>
+    <section class="st-wiki-callout is-info flex items-start gap-2.5">
+      <span class="st-txt-info shrink-0 mt-0.5">${icon('zap','w-4 h-4')}</span>
       <div class="space-y-0.5 text-xs leading-relaxed">
-        <div class="font-black st-txt-info">Runden-Tracker in der Initiative</div>
-        <p class="t-mut">Bei aktiver Initiative wird dein Runden-Aktionsbudget (<strong class="tabular">0.6 / 0.4 / 1.0</strong>) automatisch live für alle mitgeführt: Waffen-Trefferwürfe ziehen eine <strong>Hauptaktion (0.6)</strong> ab, Kräfte &amp; Augmente ihre hinterlegte Aktionsart. Ist das Budget voll, greift eine weiche Warnung mit 1-Klick-Option für <strong>⚡ Beschleunigt</strong> oder <strong>Override</strong>; zu jeder neuen Runde wird automatisch zurückgesetzt.</p>
+        <div class="font-black st-txt-info">Runden-Tracker &amp; Zusammenspiel mit Kräften</div>
+        <p class="t-mut">Bei aktiver Initiative wird dein Runden-Aktionsbudget (<strong class="tabular text-[var(--txt)]">0.6 / 0.4 / 1.0</strong>) automatisch live mitgeführt: Waffen-Trefferwürfe ziehen eine <strong>Hauptaktion (0.6)</strong> ab, Kräfte &amp; Augmente ihre hinterlegte Hauptaktionsart (bei mehreren wählbar). Ist das Budget voll, greift eine weiche Warnung mit 1-Klick-Option für <strong>Beschleunigt</strong> (senkt die Stufe um 1) oder <strong>Ohne Aktionsabzug</strong> (z. B. für <strong>Reaktionen</strong>/<strong>Sofortaktionen</strong> außerhalb des Zuges); zu jeder neuen Runde wird automatisch zurückgesetzt.</p>
       </div>
     </section>
   </div>`;
@@ -4801,12 +4821,12 @@ export function renderInfoCrashcourseWikiHtml(){
 
 export function renderInfoProgWikiHtml(){
   const trRows=[
-    ['Block 1','+5','2 SP','—',false],
-    ['Block 2','+5','2 SP','—',false],
-    ['Block 3','+5','3 SP','—',false],
-    ['Block 4','+5','3 SP','—',false],
-    ['Block 5','+5','4 SP','—',false],
-    ['Block 6','+5','4 SP','—',false]
+    ['Block 1','+5','2 SP','—'],
+    ['Block 2','+5','2 SP','—'],
+    ['Block 3','+5','3 SP','—'],
+    ['Block 4','+5','3 SP','—'],
+    ['Block 5','+5','4 SP','—'],
+    ['Block 6','+5','4 SP','—']
   ];
   const skRanks=[
     ['Ungelernt','+0'],
@@ -4820,33 +4840,32 @@ export function renderInfoProgWikiHtml(){
     ['Fundamental','2 SP','+2 SP','+3 SP','+3 SP + 1 MsP','10 SP + 1 MsP'],
     ['Grandios','3 SP','+2 SP','+3 SP','+4 SP + 1 MsP','12 SP + 1 MsP']
   ];
-  const pwRows=[
-    ['Basisaktion','0 SP','—','Allgemeine Grundmanöver (kostenfrei)','basisaktion'],
-    ['Options','1 SP','—','Kleine Effekte, Tricks oder Spezialisierungen','marginal'],
-    ['Core','2 SP','—','Zentrale Kampfkünste, Zauber &amp; Manöver','fundamental'],
-    ['Ace','3 SP','—','Herausragende Signatur-Kräfte &amp; starke Augmente','exzeptionell'],
-    ['Game Changer','3 SP','1 MsP','Mächtige Meister-Kräfte &amp; Schlüssel-Augmente','grandios']
-  ];
+  const tierOrder=['basisaktion','marginal','fundamental','exzeptionell','grandios'];
+  const tierCardMeta={
+    marginal:{ cls:'is-tier-1', badgeCls:'st-tier-marginal', title:'Tier 1 · „Options“-Tier', cost:'1 SP' },
+    fundamental:{ cls:'is-tier-2', badgeCls:'st-tier-fundamental', title:'Tier 2 · „Core“-Tier', cost:'2 SP' },
+    exzeptionell:{ cls:'is-tier-3', badgeCls:'st-tier-exzeptionell', title:'Tier 3 · „Ace“-Tier', cost:'3 SP' }
+  };
   return `<div class="space-y-5">
-    <section class="space-y-2.5">
-      <div class="flex items-center justify-between gap-2 pb-1.5 border-b bdr-line">
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Sektion 1</span>
-          <h3 class="text-sm font-black tracking-tight">Stufenaufstieg &amp; Punkte-Ökonomie</h3>
+    <section class="space-y-3">
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="st-wiki-pill">Sektion 1</span>
+          <h3 class="text-sm sm:text-base font-black tracking-tight">Stufenaufstieg &amp; Punkte-Ökonomie</h3>
         </div>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3 tabular">
-        <div class="subcard rounded-xl p-3.5 border border-sky-500/45 bg-sky-500/10 space-y-1.5">
+        <div class="st-wiki-callout is-info space-y-1.5">
           <div class="text-[11px] font-black uppercase tracking-wider st-txt-info">Erfahrung (EP)</div>
           <div class="text-lg sm:text-xl font-black st-txt-info">100 EP = +1 Stufe</div>
           <p class="text-xs t-mut leading-snug">Überschüssige EP werden beim Stufenaufstieg automatisch in die nächste Stufe übertragen.</p>
         </div>
-        <div class="subcard rounded-xl p-3.5 border border-emerald-500/45 bg-emerald-500/10 space-y-1.5">
+        <div class="st-wiki-callout is-ok space-y-1.5">
           <div class="text-[11px] font-black uppercase tracking-wider st-txt-ok">Steigerungspunkte (SP)</div>
           <div class="text-lg sm:text-xl font-black st-txt-ok">+5 SP / Stufe</div>
           <p class="text-xs t-mut leading-snug">Jede Charakterstufe gewährt 5 SP — inklusive <strong class="st-txt-ok">Stufe 1 = 5 SP</strong>.</p>
         </div>
-        <div class="subcard rounded-xl p-3.5 border border-amber-400/50 bg-amber-500/10 space-y-1.5">
+        <div class="st-wiki-callout is-warn space-y-1.5">
           <div class="text-[11px] font-black uppercase tracking-wider st-txt-warn">Meisterschaftspunkte (MsP)</div>
           <div class="text-lg sm:text-xl font-black st-txt-warn">+1 MsP alle 10 Stufen</div>
           <p class="text-xs t-mut leading-snug">Wird auf jeder 10. Charakterstufe vergeben (<strong class="st-txt-warn">Stufe 10, 20, 30, …</strong>).</p>
@@ -4854,18 +4873,18 @@ export function renderInfoProgWikiHtml(){
       </div>
     </section>
 
-    <section class="space-y-2.5">
-      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b bdr-line">
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Sektion 2</span>
+    <section class="space-y-3">
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="st-wiki-pill">Sektion 2</span>
           <h3 class="text-sm font-black tracking-tight">Attributs-Training</h3>
         </div>
         <span class="text-[11px] font-bold t-mut">6 aufeinanderfolgende Trainingsblöcke</span>
       </div>
-      <div class="subcard rounded-xl p-3 bg-acc-soft/20 border bdr-acc/50 text-xs leading-relaxed">
+      <div class="st-wiki-callout text-xs leading-relaxed">
         <span class="font-extrabold text-acc">Attributs-Formel:</span> Jedes Attribut setzt sich aus <strong>Volkswert (Standard 20) + Potenzial + Training + Modifikatoren</strong> zusammen.
       </div>
-      <div class="subcard rounded-xl p-3 border bdr-line overflow-x-auto">
+      <div class="st-wiki-card overflow-x-auto">
         <table class="tbl tabular text-xs">
           <thead>
             <tr>
@@ -4876,11 +4895,11 @@ export function renderInfoProgWikiHtml(){
             </tr>
           </thead>
           <tbody>
-            ${trRows.map(([lbl,bon,sp,msp,isMaster])=>`<tr class="${isMaster?'bg-amber-500/15':''}">
-              <td class="font-extrabold ${isMaster?'st-txt-warn':''}">${lbl}</td>
-              <td class="text-center font-black ${isMaster?'st-txt-warn':'text-emerald-400'}">${bon}</td>
+            ${trRows.map(([lbl,bon,sp,msp])=>`<tr>
+              <td class="font-extrabold">${lbl}</td>
+              <td class="text-center font-black st-txt-ok">${bon}</td>
               <td class="text-center font-bold">${sp}</td>
-              <td class="text-right font-black ${isMaster?'st-txt-warn':'t-mut'}">${msp}</td>
+              <td class="text-right font-black t-mut">${msp}</td>
             </tr>`).join('')}
             <tr class="bg-acc-soft/25 border-t-2 bdr-acc">
               <td class="font-black text-acc">Gesamt (alle 6 Blöcke)</td>
@@ -4893,17 +4912,17 @@ export function renderInfoProgWikiHtml(){
       </div>
     </section>
 
-    <section class="space-y-2.5">
-      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b bdr-line">
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Sektion 3</span>
+    <section class="space-y-3">
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="st-wiki-pill">Sektion 3</span>
           <h3 class="text-sm font-black tracking-tight">Fertigkeiten (Ränge, Boni &amp; SP-Kostenmatrix)</h3>
         </div>
       </div>
-      <div class="subcard rounded-xl p-3 border bdr-line flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 tabular">
-        ${skRanks.map(([rn,rb],i)=>`<span class="px-2.5 py-1 rounded-lg border ${i===4?'border-amber-400/60 bg-amber-500/15 st-txt-warn':i===0?'bdr-line bg-[var(--st-subtle)] t-mut':'bdr-acc bg-acc-soft/40 text-acc'} text-xs font-extrabold">${rn} <strong class="${i===4?'st-txt-warn':i===0?'':'st-txt-ok'}">${rb}</strong></span>${i<skRanks.length-1?'<span class="t-mut font-black text-xs">→</span>':''}`).join('')}
+      <div class="st-wiki-card flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 tabular">
+        ${skRanks.map(([rn,rb],i)=>`<span class="px-2.5 py-1 rounded-lg border ${i===4?'st-tone-warn':i===0?'bdr-line bg-[var(--st-subtle)] t-mut':'bdr-acc bg-acc-soft/40 text-acc'} text-xs font-extrabold">${rn} <strong class="${i===4?'st-txt-warn':i===0?'':'st-txt-ok'}">${rb}</strong></span>${i<skRanks.length-1?'<span class="t-mut font-black text-xs">→</span>':''}`).join('')}
       </div>
-      <div class="subcard rounded-xl p-3 border bdr-line overflow-x-auto max-w-full min-w-0">
+      <div class="st-wiki-card overflow-x-auto max-w-full min-w-0">
         <table class="tbl tabular text-xs min-w-[540px]">
           <thead>
             <tr>
@@ -4929,96 +4948,170 @@ export function renderInfoProgWikiHtml(){
       </div>
     </section>
 
-    <section class="space-y-2.5">
-      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b bdr-line">
-        <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-md bg-acc-soft border bdr-acc text-acc text-[10px] font-black uppercase tracking-wider">Sektion 4</span>
-          <h3 class="text-sm font-black tracking-tight">Kräfte, Basisaktionen &amp; Augmente</h3>
+    <section class="space-y-3">
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="st-wiki-pill">${icon('sparkles','w-3 h-3')}<span>Sektion 4</span></span>
+          <h3 class="text-sm sm:text-base font-black tracking-tight">Kräfte-Tiers, Balancing &amp; Augmente</h3>
         </div>
+        <span class="text-[11px] font-bold t-mut">Bestimmt SP-Kosten &amp; Spielrolle</span>
       </div>
-      <div class="subcard rounded-xl p-3 border bdr-line overflow-x-auto">
+      <div class="st-wiki-callout text-xs leading-relaxed">
+        Jede Kraft gehört zu einem <strong class="text-acc">Tier (Kategorie)</strong>, das die SP-Kosten beim Erwerb bestimmt. Maßgeblich sind vor allem die <strong>Aufgabe der Kraft</strong> für den Charakter sowie ihre Eigenschaften und Einschränkungen — jede Kraft bleibt im Charakterbogen jederzeit frei anpassbar.
+      </div>
+      <div class="st-wiki-card overflow-x-auto">
         <table class="tbl tabular text-xs">
           <thead>
             <tr>
-              <th class="text-left">Stufe / Typ</th>
-              <th class="text-center">SP-Kosten</th>
-              <th class="text-center">MsP-Kosten</th>
-              <th class="text-left">Verwendung</th>
+              <th class="text-left">Tier / Stufe</th>
+              <th class="text-center">SP</th>
+              <th class="text-center">MsP</th>
+              <th class="text-left">Rolle im Spiel</th>
             </tr>
           </thead>
           <tbody>
-            ${pwRows.map(([tier,sp,msp,useTxt,tKey])=>{const isGrand=tKey==='grandios', isExz=tKey==='exzeptionell', rowCls=isGrand?'bg-amber-500/15':isExz?'bg-fuchsia-500/10':'', nameCls=isGrand?'st-txt-warn':isExz?'st-txt-mlp':tKey==='marginal'?'st-txt-ok':tKey==='fundamental'?'st-txt-info':'text-acc';return `<tr class="${rowCls}">
-              <td class="font-black ${nameCls}">${tier}</td>
-              <td class="text-center font-bold">${sp}</td>
-              <td class="text-center font-black ${isGrand?'st-txt-warn':'t-mut'}">${msp}</td>
-              <td class="t-mut">${useTxt}</td>
-            </tr>`;}).join('')}
+            ${tierOrder.map(tKey=>{
+              const t=PW_TIERS[tKey];
+              const badgeCls=PW_TIER_BADGE_CLS[tKey]||'st-tier-basis';
+              return `<tr>
+                <td><span class="inline-flex items-center gap-1.5"><span class="px-2 py-0.5 rounded-md border text-[11px] font-extrabold ${badgeCls}">${esc(t.tierTag==='Basis'||t.tierTag==='Meister'?t.l:`${t.tierTag} · ${t.l}`)}</span></span></td>
+                <td class="text-center font-bold">${t.sp} SP</td>
+                <td class="text-center font-black ${t.msp?'st-txt-warn':'t-mut'}">${t.msp?`${t.msp} MsP`:'—'}</td>
+                <td class="t-mut">${esc(t.shortDesc)}</td>
+              </tr>`;
+            }).join('')}
           </tbody>
         </table>
       </div>
+
+      <div class="space-y-3">
+        ${['marginal','fundamental','exzeptionell'].map(tKey=>{
+          const t=PW_TIERS[tKey], m=tierCardMeta[tKey];
+          return `<article class="st-wiki-tier-card ${m.cls}">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2 min-w-0">
+                <span class="px-2 py-0.5 rounded-md border text-[11px] font-black ${m.badgeCls}">${esc(m.title)}</span>
+                <span class="text-xs font-extrabold tabular t-mut">${esc(m.cost)}</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-1">
+                ${(t.traits||[]).map(tr=>`<span class="px-2 py-0.5 rounded-full border bdr-line bg-[var(--st-subtle)] text-[10px] font-bold t-mut">${esc(tr)}</span>`).join('')}
+              </div>
+            </div>
+            <p class="text-xs leading-relaxed">${esc(t.shortDesc)}</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1 border-t bdr-line">
+              <div class="space-y-1">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider t-mut">Typische Beispiele</div>
+                <ul class="list-disc pl-4 space-y-0.5 text-[11px] t-mut leading-snug">
+                  ${(t.examples||[]).map(ex=>`<li>${esc(ex)}</li>`).join('')}
+                </ul>
+              </div>
+              <div class="space-y-1">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-acc">Balancing-Leitlinie</div>
+                <p class="text-[11px] t-mut leading-relaxed">${esc(t.balancing)}</p>
+              </div>
+            </div>
+          </article>`;
+        }).join('')}
+      </div>
+
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div class="subcard rounded-xl p-3.5 border border-sky-500/45 bg-sky-500/10 space-y-1">
-          <div class="font-black text-xs st-txt-info">🧩 Augment-Slots pro Kraft</div>
+        <div class="st-wiki-callout is-info space-y-1">
+          <div class="font-black text-xs st-txt-info inline-flex items-center gap-1.5">${icon('puzzle','w-3.5 h-3.5')}<span>Augment-Slots pro Kraft</span></div>
           <p class="text-xs t-mut leading-relaxed">Pro Kraft können bis zu <strong class="st-txt-info tabular">3 Augmente</strong> direkt verknüpft werden.</p>
         </div>
-        <div class="subcard rounded-xl p-3.5 border border-amber-400/55 bg-amber-500/10 space-y-1">
-          <div class="font-black text-xs st-txt-warn">👑 MsP-Limit pro Kraft-Gruppe</div>
-          <p class="text-xs t-mut leading-relaxed">Eine Kraft und ihre verknüpften Augmente dürfen zusammen <strong class="st-txt-warn">maximal 1 MsP</strong> kosten (also höchstens einen Eintrag des Rangs <strong>Grandios (Game Changer)</strong> in der gesamten Gruppe).</p>
+        <div class="st-wiki-callout is-warn space-y-1">
+          <div class="font-black text-xs st-txt-warn inline-flex items-center gap-1.5">${icon('crown','w-3.5 h-3.5')}<span>MsP-Limit pro Kraft-Gruppe</span></div>
+          <p class="text-xs t-mut leading-relaxed">Eine Kraft und ihre verknüpften Augmente dürfen zusammen <strong class="st-txt-warn">maximal 1 MsP</strong> kosten (also höchstens einen <strong>Game Changer</strong> in der gesamten Gruppe).</p>
         </div>
       </div>
     </section>
 
-    <section class="subcard rounded-xl p-3.5 border border-sky-500/40 bg-sky-500/10 flex items-start gap-2.5">
-      <span class="text-base leading-none shrink-0 mt-0.5">ℹ️</span>
+    <section class="st-wiki-callout is-info flex items-start gap-2.5">
+      <span class="st-txt-info shrink-0 mt-0.5">${icon('info','w-4 h-4')}</span>
       <div class="space-y-0.5 text-xs leading-relaxed">
         <div class="font-black st-txt-info">Hinweis zur Steigerungschronik</div>
-        <p class="t-mut">Im Tab <strong class="text-acc">„4. Steigerungschronik &amp; Log“</strong> werden alle SP- und MsP-Ausgaben automatisch summiert. Einzelkosten (z. B. für geschenkte Trainings oder Spielleiter-Boni) können dort bei Bedarf jederzeit manuell überschrieben werden.</p>
+        <p class="t-mut">Im Tab <strong class="text-acc">„5. Steigerungschronik &amp; Log“</strong> werden alle SP- und MsP-Ausgaben automatisch summiert. Einzelkosten (z. B. für geschenkte Trainings, umgewandelte Kräfte oder Spielleiter-Boni) können dort jederzeit manuell überschrieben werden.</p>
       </div>
     </section>
   </div>`;
 }
 
-export function buildInfoGlossaryGridState(rawQuery=UI.glossSearch){
+export function buildInfoGlossaryGridState(rawQuery=UI.glossSearch, rawCat=UI.glossCat){
   const raw=String(rawQuery||''), q=raw.trim().toLowerCase();
-  const total=GLOSSARY.length;
-  const filtered=GLOSSARY.map(item=>[item[0]||'',item[1]||'',item[2]||'',item[3]||'Sonstiges']).filter(([a,n,d,c])=>{
+  const activeCat=String(rawCat||'all').trim()||'all';
+  const normalized=GLOSSARY.map(item=>[item[0]||'',item[1]||'',item[2]||'',item[3]||'Sonstiges']);
+  const total=normalized.length;
+  const searchMatched=normalized.filter(([a,n,d,c])=>{
     if(!q) return true;
     return (`${a} ${n} ${d} ${c}`).toLowerCase().includes(q);
   });
-  const extraCats=[...new Set(filtered.map(x=>x[3]).filter(c=>!GLOSSARY_CATS.includes(c)))];
-  const catOrder=[...GLOSSARY_CATS,...extraCats];
+  const extraAllCats=[...new Set(normalized.map(x=>x[3]).filter(c=>!GLOSSARY_CATS.includes(c)))];
+  const allCats=[...GLOSSARY_CATS,...extraAllCats];
+  const catCounts={};
+  allCats.forEach(c=>{ catCounts[c]=0; });
+  searchMatched.forEach(x=>{ catCounts[x[3]]=(catCounts[x[3]]||0)+1; });
+  const catValid=activeCat==='all'||allCats.includes(activeCat)?activeCat:'all';
+  const filtered=catValid==='all'?searchMatched:searchMatched.filter(x=>x[3]===catValid);
+  const catOrder=catValid==='all'?allCats:[catValid];
+  const catIcons={
+    'Attribute & Sekundärwerte':'heartPulse',
+    'Würfel & Kampf':'sword',
+    'Aktionen, Zustände & Ressourcen':'zap',
+    'Fortschritt & Kräfte':'sparkles'
+  };
+  const catsHtml=`<button type="button" data-action="gloss-cat" data-cat="all" class="st-gloss-cat-btn ${catValid==='all'?'is-active':''}"><span>Alle</span><span class="tabular opacity-75">${searchMatched.length}</span></button>`
+    +allCats.map(c=>`<button type="button" data-action="gloss-cat" data-cat="${esc(c)}" class="st-gloss-cat-btn ${catValid===c?'is-active':''}">${icon(catIcons[c]||'tag','w-3 h-3')}<span>${esc(c)}</span><span class="tabular opacity-75">${catCounts[c]||0}</span></button>`).join('');
   const sectionsHtml=catOrder.map(cat=>{
     const items=filtered.filter(x=>x[3]===cat);
     if(!items.length) return '';
-    return `<section class="space-y-2">
-      <div class="flex items-center justify-between gap-2 pb-1 border-b bdr-line">
-        <h3 class="text-[11px] font-extrabold uppercase tracking-wider text-acc">${esc(cat)}</h3>
-        <span class="text-[10px] font-bold t-mut tabular">${items.length}</span>
+    return `<section class="space-y-2.5">
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="text-acc inline-flex shrink-0">${icon(catIcons[cat]||'bookOpen','w-3.5 h-3.5')}</span>
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-acc">${esc(cat)}</h3>
+        </div>
+        <span class="text-[11px] font-bold t-mut tabular">${items.length} ${items.length===1?'Begriff':'Begriffe'}</span>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">${items.map(([a,n,d])=>`<div class="subcard p-2.5 flex gap-2.5 min-w-0"><span class="px-2 py-0.5 rounded bg-acc-soft border bdr-acc text-acc font-black text-xs shrink-0 self-start">${esc(a)}</span><div class="min-w-0"><div class="font-extrabold text-xs">${esc(n)}</div><div class="text-xs t-mut leading-snug">${esc(d)}</div></div></div>`).join('')}</div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">${items.map(([a,n,d])=>`<article class="st-gloss-card">
+        <span class="st-gloss-abbr">${esc(a)}</span>
+        <div class="min-w-0 flex-1 space-y-0.5">
+          <div class="font-extrabold text-xs text-[var(--txt)] leading-snug">${esc(n)}</div>
+          <p class="text-xs t-mut leading-relaxed">${esc(d)}</p>
+        </div>
+      </article>`).join('')}</div>
     </section>`;
   }).filter(Boolean).join('');
-  const gridHtml=sectionsHtml||`<div class="subcard border-dashed p-5 text-center text-xs t-mut">Keine Glossar-Einträge für „${esc(raw.trim())}“ gefunden.</div>`;
-  return {total,count:filtered.length,gridHtml};
+  const gridHtml=sectionsHtml||`<div class="st-wiki-card border-dashed py-6 px-4 text-center space-y-2">
+    <div class="text-xs t-mut">Keine Glossar-Einträge${raw.trim()?` für „${esc(raw.trim())}“`:''}${catValid!=='all'?` in „${esc(catValid)}“`:''} gefunden.</div>
+    <button type="button" data-action="gloss-clear" class="btn py-1 px-3 text-xs font-bold">Filter zurücksetzen</button>
+  </div>`;
+  return {total,count:filtered.length,activeCat:catValid,catsHtml,gridHtml,hasFilter:Boolean(raw.trim()||catValid!=='all')};
 }
 export function renderInfoGlossaryHtml(){
-  const st=buildInfoGlossaryGridState(UI.glossSearch);
-  return `<div class="space-y-3">
-    <div class="subcard p-2.5 flex flex-wrap items-center gap-2 bg-[var(--st-subtle)]">
-      <div class="relative flex-1 min-w-0 w-full sm:w-auto sm:min-w-[200px] max-w-full">
-        <input type="search" data-gloss-search="1" value="${esc(UI.glossSearch||'')}" placeholder="Glossar durchsuchen (Kürzel, Begriff, Beschreibung, Kategorie)..." class="inp w-full text-xs py-1.5 px-2.5"/>
+  const st=buildInfoGlossaryGridState(UI.glossSearch,UI.glossCat);
+  return `<div class="space-y-4">
+    <div class="st-gloss-toolbar">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="st-gloss-search-wrap min-w-[180px]">
+          <span class="st-gloss-search-ic">${icon('search','w-3.5 h-3.5')}</span>
+          <input type="search" data-gloss-search="1" value="${esc(UI.glossSearch||'')}" placeholder="Glossar durchsuchen…" aria-label="Glossar durchsuchen (Kürzel, Begriff, Regeltext)" class="inp st-gloss-search-inp text-xs py-1.5"/>
+          <button id="glossClearBtn" type="button" data-action="gloss-clear" aria-label="Suche & Filter leeren" class="st-gloss-clear ${st.hasFilter?'':'hidden'}">${icon('close','w-3.5 h-3.5')}</button>
+        </div>
+        <span id="glossCount" class="pill cursor-default text-[11px] py-0.5 px-2.5 tabular shrink-0">${st.count} / ${st.total} Begriffe</span>
       </div>
-      <span id="glossCount" class="pill cursor-default text-[11px] py-0.5 px-2.5 tabular shrink-0">${st.count} / ${st.total} Begriffe</span>
+      <div id="glossCatBar" class="st-gloss-cat-row" role="group" aria-label="Glossar-Kategorien">${st.catsHtml}</div>
     </div>
-    <div id="glossGrid" class="space-y-4">${st.gridHtml}</div>
+    <div id="glossGrid" class="space-y-5">${st.gridHtml}</div>
   </div>`;
 }
 export function updateInfoGlossaryGridDOM(){
-  const grid=$('glossGrid'), cnt=$('glossCount');
-  if(!grid&&!cnt) return;
-  const st=buildInfoGlossaryGridState(UI.glossSearch);
+  const grid=$('glossGrid'), cnt=$('glossCount'), catBar=$('glossCatBar'), clr=$('glossClearBtn');
+  if(!grid&&!cnt&&!catBar) return;
+  const st=buildInfoGlossaryGridState(UI.glossSearch,UI.glossCat);
   if(grid) grid.innerHTML=st.gridHtml;
   if(cnt) cnt.textContent=`${st.count} / ${st.total} Begriffe`;
+  if(catBar) catBar.innerHTML=st.catsHtml;
+  if(clr) clr.classList.toggle('hidden',!st.hasFilter);
 }
 
 export function compressImg(file,maxDim,q,cb){
