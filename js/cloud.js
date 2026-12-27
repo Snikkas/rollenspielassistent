@@ -6087,3 +6087,109 @@ export async function recoverOrphanedCampaignsCloud({ names = {}, archivedIds = 
     return { ok:false, error:'Wiederherstellung fehlgeschlagen.' };
   }
 }
+
+export async function listRegistrySnapshotsCloud(){
+  if(!CLOUD.isAdmin){
+    return { ok:false, error:'Nur Admins können Registry-Snapshots einsehen.' };
+  }
+  try{
+    const res=await cloudFetch(getCloudEndpoint(),{
+      method:'POST',
+      cache:'no-store',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({ action:'listRegistrySnapshots' })
+    });
+    const data=await res.json().catch(()=>null);
+    if(!res.ok||!data?.ok){
+      return { ok:false, error:data?.error||`Snapshots konnten nicht geladen werden (HTTP ${res.status}).` };
+    }
+    return {
+      ok:true,
+      maxSnapshots:toInt(data.maxSnapshots,10),
+      snapshots:Array.isArray(data.snapshots)?data.snapshots:[]
+    };
+  }catch(e){
+    return { ok:false, error:'Registry-Snapshots konnten nicht geladen werden.' };
+  }
+}
+
+export async function createRegistrySnapshotCloud(){
+  if(!CLOUD.isAdmin){
+    return { ok:false, error:'Nur Admins können Registry-Snapshots erstellen.' };
+  }
+  try{
+    const res=await cloudFetch(getCloudEndpoint(),{
+      method:'POST',
+      cache:'no-store',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({ action:'createRegistrySnapshot' })
+    });
+    const data=await res.json().catch(()=>null);
+    if(!res.ok||!data?.ok){
+      return { ok:false, error:data?.error||`Snapshot konnte nicht erstellt werden (HTTP ${res.status}).` };
+    }
+    return {
+      ok:true,
+      snapshot:data.snapshot||null,
+      maxSnapshots:toInt(data.maxSnapshots,10),
+      snapshots:Array.isArray(data.snapshots)?data.snapshots:[]
+    };
+  }catch(e){
+    return { ok:false, error:'Registry-Snapshot konnte nicht erstellt werden.' };
+  }
+}
+
+export async function restoreRegistrySnapshotCloud(snapshotId, { syncSheets = true } = {}){
+  if(!CLOUD.isAdmin){
+    return { ok:false, error:'Nur Admins können Registry-Snapshots wiederherstellen.' };
+  }
+  const cleanId=String(snapshotId||'').trim();
+  if(!cleanId){
+    return { ok:false, error:'Keine Snapshot-ID angegeben.' };
+  }
+  try{
+    const res=await cloudFetch(getCloudEndpoint(),{
+      method:'POST',
+      cache:'no-store',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({
+        action:'restoreRegistrySnapshot',
+        snapshotId:cleanId,
+        syncSheets:Boolean(syncSheets)
+      })
+    });
+    const data=await res.json().catch(()=>null);
+    if(!res.ok||!data?.ok){
+      return { ok:false, error:data?.error||`Snapshot-Wiederherstellung fehlgeschlagen (HTTP ${res.status}).` };
+    }
+    if(data.registry&&typeof data.registry==='object'){
+      CLOUD.registry={
+        ...CLOUD.registry,
+        ...data.registry,
+        campaigns:normalizeCampaigns(data.registry.campaigns),
+        gmUsers:Array.isArray(data.registry.gmUsers)?data.registry.gmUsers:[],
+        charCampaigns:(data.registry.charCampaigns&&typeof data.registry.charCampaigns==='object')?data.registry.charCampaigns:{},
+        enemyMeta:(data.registry.enemyMeta&&typeof data.registry.enemyMeta==='object')?data.registry.enemyMeta:{},
+        enemyFolders:normalizeEnemyFolders(data.registry.enemyFolders),
+        campaignSharedNotes:(data.registry.campaignSharedNotes&&typeof data.registry.campaignSharedNotes==='object')?data.registry.campaignSharedNotes:{},
+        lobbyLogo:String(data.registry.lobbyLogo||'')
+      };
+      CLOUD.registryLoaded=true;
+      saveRegistryLocal();
+    }
+    resetRegistrySyncCooldown();
+    await syncCloudRegistry(false,{ force:true });
+    await fetchLobbyList(true);
+    sendLiveBroadcast({type:'campaigns_live',action:'restore',campaigns:CLOUD.registry.campaigns,senderTabId:LIVE_TAB_ID,tsMs:Date.now()});
+    return {
+      ok:true,
+      restoredSnapshotId:String(data.restoredSnapshotId||cleanId),
+      restoredFrom:data.restoredFrom||null,
+      syncedSheets:toInt(data.syncedSheets,0),
+      maxSnapshots:toInt(data.maxSnapshots,10),
+      snapshots:Array.isArray(data.snapshots)?data.snapshots:[]
+    };
+  }catch(e){
+    return { ok:false, error:'Snapshot-Wiederherstellung fehlgeschlagen.' };
+  }
+}
