@@ -1,9 +1,12 @@
+import crypto from "node:crypto";
 import { preflightResponse, applyCors, json, openStore, int, loadRegistry, extractOrigin, isAllowedOrigin } from "../lib/shared.mjs";
 import { handleSheetRoom } from "../lib/sheet-room.mjs";
 import { resolveSession, getSuperAdminKey } from "../lib/session.mjs";
 
 const REGISTRY_ID = "_lobby_meta_registry_";
 const LOBBY_INDEX_ID = "_lobby_sheets_index_";
+const REGISTRY_SNAPSHOTS_ID = "_registry_snapshots_";
+const MAX_REGISTRY_SNAPSHOTS = 10;
 const ALLOWED_SYSTEM_STORE_IDS = new Set([
   REGISTRY_ID,
   "_power_library_",
@@ -1936,6 +1939,11 @@ async function handleRecoverOrphanedCampaigns(store, mapsStore, body, reqAuth) {
     registry: updatedReg,
     _summary: { ...(prevBlob?._summary || {}), updatedAt: makeDeStamp() }
   };
+  await recordRegistrySnapshot(store, prevReg, {
+    actor: reqAuth.actorUser,
+    reason: "pre-recovery",
+    force: true
+  });
   await store.setJSON(REGISTRY_ID, nextBlob);
   try { await store.delete(LOBBY_INDEX_ID); } catch (e) {}
 
@@ -1946,6 +1954,344 @@ async function handleRecoverOrphanedCampaigns(store, mapsStore, body, reqAuth) {
     restoredEnemyLinks,
     restoredGmUser,
     registry: stripRegistrySecrets(updatedReg)
+  });
+}
+
+function deepCloneJsonSafe(val, fallback) {
+  try {
+    if (val === undefined || val === null) return fallback;
+    return JSON.parse(JSON.stringify(val));
+  } catch (e) {
+    return fallback;
+  }
+}
+
+export function extractRegistrySnapshotData(reg) {
+  const src = reg && typeof reg === "object" ? reg : {};
+  return {
+    campaigns: Array.isArray(src.campaigns) ? deepCloneJsonSafe(src.campaigns, []) : [],
+    charCampaigns: (src.charCampaigns && typeof src.charCampaigns === "object") ? deepCloneJsonSafe(src.charCampaigns, {}) : {},
+    enemyMeta: (src.enemyMeta && typeof src.enemyMeta === "object") ? deepCloneJsonSafe(src.enemyMeta, {}) : {},
+    enemyFolders: Array.isArray(src.enemyFolders) ? deepCloneJsonSafe(src.enemyFolders, []) : [],
+    gmUsers: Array.isArray(src.gmUsers) ? deepCloneJsonSafe(src.gmUsers, []) : [],
+    lobbyLogo: String(src.lobbyLogo || ""),
+    claims: (src.claims && typeof src.claims === "object") ? deepCloneJsonSafe(src.claims, {}) : {},
+    campaignSharedNotes: (src.campaignSharedNotes && typeof src.campaignSharedNotes === "object") ? deepCloneJsonSafe(src.campaignSharedNotes, {}) : {},
+    initiatives: (src.initiatives && typeof src.initiatives === "object") ? deepCloneJsonSafe(src.initiatives, {}) : {},
+    publicNotes: (src.publicNotes && typeof src.publicNotes === "object") ? deepCloneJsonSafe(src.publicNotes, {}) : {},
+    deletedCharIds: Array.isArray(src.deletedCharIds) ? deepCloneJsonSafe(src.deletedCharIds, []) : [],
+    charLobby: (src.charLobby && typeof src.charLobby === "object") ? deepCloneJsonSafe(src.charLobby, {}) : {}
+  };
+}
+
+function canonicalizeForSig(val) {
+  if (val === null || val === undefined) return null;
+  if (Array.isArray(val)) return val.map(canonicalizeForSig);
+  if (typeof val === "object") {
+    const out = {};
+    for (const k of Object.keys(val).sort()) {
+      if (k === "updatedAtMs") continue;
+      out[k] = canonicalizeForSig(val[k]);
+    }
+    return out;
+  }
+  return val;
+}
+
+export function buildRegistrySnapshotSig(reg) {
+  const data = extractRegistrySnapshotData(reg);
+  // Nur strukturell relevante Daten hashen (keine flüchtigen Initiatives/Dice-Ticks)
+  const core = {
+    campaigns: data.campaigns,
+    charCampaigns: data.charCampaigns,
+    enemyMeta: data.enemyMeta,
+    enemyFolders: data.enemyFolders,
+    gmUsers: data.gmUsers,
+    lobbyLogo: data.lobbyLogo,
+    claims: data.claims,
+    campaignSharedNotes: data.campaignSharedNotes,
+    deletedCharIds: data.deletedCharIds,
+    charLobby: data.charLobby
+  };
+  return crypto.createHash("sha256").update(JSON.stringify(canonicalizeForSig(core))).digest("hex");
+}
+
+function hasMeaningfulRegistryData(snapData) {
+  if (!snapData || typeof snapData !== "object") return false;
+  const nonDefaultCamps = Array.isArray(snapData.campaigns)
+    ? snapData.campaigns.filter((c) => c && typeof c === "object" && String(c.id || "").trim() && String(c.id).trim() !== "default")
+    : [];
+  if (nonDefaultCamps.length > 0) return true;
+  if (Object.keys(snapData.charCampaigns || {}).length > 0) return true;
+  if (Object.keys(snapData.enemyMeta || {}).length > 0) return true;
+  if (Array.isArray(snapData.gmUsers) && snapData.gmUsers.length > 0) return true;
+  if (Object.keys(snapData.claims || {}).length > 0) return true;
+  if (String(snapData.lobbyLogo || "").trim()) return true;
+  return false;
+}
+
+export function summarizeRegistrySnapshot(snapData) {
+  const d = snapData && typeof snapData === "object" ? snapData : {};
+  const nonDefaultCamps = Array.isArray(d.campaigns)
+    ? d.campaigns.filter((c) => c && typeof c === "object" && String(c.id || "").trim() && String(c.id).trim() !== "default")
+    : [];
+  const campaignNames = nonDefaultCamps
+    .map((c) => String(c.name || c.id || "Kampagne").trim().slice(0, 48))
+    .filter(Boolean);
+  const archivedCount = nonDefaultCamps.filter((c) => c.archived === true).length;
+  const charLinkCount = Object.values(d.charCampaigns || {}).filter((cid) => {
+    const clean = String(cid || "").trim();
+    return Boolean(clean && clean !== "default");
+  }).length;
+  const enemyCount = Object.keys(d.enemyMeta || {}).length;
+  const gmCount = Array.isArray(d.gmUsers) ? d.gmUsers.filter(Boolean).length : 0;
+  const sharedNoteCampCount = Object.keys(d.campaignSharedNotes || {}).filter((k) => Array.isArray(d.campaignSharedNotes[k]) && d.campaignSharedNotes[k].length > 0).length;
+  return {
+    campaignCount: nonDefaultCamps.length,
+    archivedCount,
+    campaignNames: campaignNames.slice(0, 8),
+    charLinkCount,
+    enemyCount,
+    gmCount,
+    sharedNoteCampCount,
+    hasLobbyLogo: Boolean(String(d.lobbyLogo || "").trim())
+  };
+}
+
+function toPublicSnapshotMeta(snap) {
+  if (!snap || typeof snap !== "object") return null;
+  return {
+    id: String(snap.id || ""),
+    createdAt: String(snap.createdAt || ""),
+    createdAtMs: toIntSafe(snap.createdAtMs, 0),
+    actor: String(snap.actor || ""),
+    reason: String(snap.reason || "auto"),
+    summary: snap.summary && typeof snap.summary === "object" ? snap.summary : summarizeRegistrySnapshot(snap.registry)
+  };
+}
+
+async function readRegistrySnapshotsDoc(store) {
+  try {
+    const doc = await store.get(REGISTRY_SNAPSHOTS_ID, { type: "json" });
+    if (doc && typeof doc === "object" && Array.isArray(doc.snapshots)) {
+      return doc.snapshots.filter((s) => s && typeof s === "object" && String(s.id || "").trim() && s.registry && typeof s.registry === "object");
+    }
+  } catch (e) {}
+  return [];
+}
+
+async function recordRegistrySnapshot(store, regToSave, { actor = "", reason = "auto", force = false, compareWithNextReg = null } = {}) {
+  try {
+    const snapData = extractRegistrySnapshotData(regToSave);
+    if (!force && !hasMeaningfulRegistryData(snapData)) {
+      return { saved: false, skipped: "empty" };
+    }
+    const sig = buildRegistrySnapshotSig(snapData);
+    if (!force && compareWithNextReg && buildRegistrySnapshotSig(compareWithNextReg) === sig) {
+      return { saved: false, skipped: "unchanged" };
+    }
+    const existing = await readRegistrySnapshotsDoc(store);
+    if (!force && existing.length > 0 && existing[0]?.sig === sig) {
+      return { saved: false, skipped: "duplicate" };
+    }
+    const nowMs = Date.now();
+    const id = `snap_${nowMs.toString(36)}_${crypto.randomBytes(3).toString("hex")}`;
+    const snap = {
+      id,
+      createdAt: makeDeStamp(),
+      createdAtMs: nowMs,
+      actor: String(actor || "").trim().slice(0, 48),
+      reason: ["auto", "manual", "pre-restore", "pre-recovery"].includes(String(reason)) ? String(reason) : "auto",
+      sig,
+      summary: summarizeRegistrySnapshot(snapData),
+      registry: snapData
+    };
+    const nextList = [snap, ...existing].slice(0, MAX_REGISTRY_SNAPSHOTS);
+    await store.setJSON(REGISTRY_SNAPSHOTS_ID, {
+      version: 1,
+      updatedAt: snap.createdAt,
+      updatedAtMs: nowMs,
+      snapshots: nextList
+    });
+    return { saved: true, snapshot: toPublicSnapshotMeta(snap), count: nextList.length };
+  } catch (err) {
+    console.warn("[sheets] Registry-Snapshot speichern fehlgeschlagen:", err);
+    return { saved: false, error: err?.message || String(err) };
+  }
+}
+
+async function handleListRegistrySnapshots(store, reqAuth) {
+  if (!reqAuth?.isAdmin) {
+    return jsonResp({ error: "Nur Admins können Registry-Snapshots einsehen." }, 403);
+  }
+  const snapshots = await readRegistrySnapshotsDoc(store);
+  return jsonResp({
+    ok: true,
+    maxSnapshots: MAX_REGISTRY_SNAPSHOTS,
+    snapshots: snapshots.map(toPublicSnapshotMeta).filter(Boolean)
+  });
+}
+
+async function handleCreateRegistrySnapshot(store, reqAuth) {
+  if (!reqAuth?.isAdmin) {
+    return jsonResp({ error: "Nur Admins können Registry-Snapshots erstellen." }, 403);
+  }
+  const reg = await loadRegistryObj(store);
+  const res = await recordRegistrySnapshot(store, reg, {
+    actor: reqAuth.actorUser,
+    reason: "manual",
+    force: true
+  });
+  if (!res.saved) {
+    return jsonResp({ error: "Registry-Snapshot konnte nicht erstellt werden." }, 500);
+  }
+  const snapshots = await readRegistrySnapshotsDoc(store);
+  return jsonResp({
+    ok: true,
+    snapshot: res.snapshot,
+    maxSnapshots: MAX_REGISTRY_SNAPSHOTS,
+    snapshots: snapshots.map(toPublicSnapshotMeta).filter(Boolean)
+  });
+}
+
+async function syncSheetsAfterRegistryRestore(store, snapReg) {
+  const validCampIds = new Set(
+    (Array.isArray(snapReg.campaigns) ? snapReg.campaigns : [])
+      .filter((c) => c && typeof c === "object" && String(c.id || "").trim())
+      .map((c) => String(c.id).trim())
+  );
+  const charCamps = snapReg.charCampaigns && typeof snapReg.charCampaigns === "object" ? snapReg.charCampaigns : {};
+  const enemyMeta = snapReg.enemyMeta && typeof snapReg.enemyMeta === "object" ? snapReg.enemyMeta : {};
+  const targetIds = [...new Set([...Object.keys(charCamps), ...Object.keys(enemyMeta)])]
+    .map((id) => String(id || "").trim())
+    .filter((id) => id && !id.startsWith("_"));
+
+  let syncedCount = 0;
+  const BATCH = 12;
+  for (let i = 0; i < targetIds.length; i += BATCH) {
+    const chunk = targetIds.slice(i, i + BATCH);
+    const results = await Promise.all(
+      chunk.map(async (cid) => {
+        try {
+          const doc = await store.get(cid, { type: "json" });
+          if (!doc || typeof doc !== "object" || doc._trashed === true) return 0;
+          let dirty = false;
+          const targetCamp = String(charCamps[cid] || "").trim();
+          if (targetCamp && targetCamp !== "default" && validCampIds.has(targetCamp)) {
+            if (String(doc.campaignId || "default").trim() !== targetCamp) {
+              doc.campaignId = targetCamp;
+              dirty = true;
+            }
+            if (doc._summary && typeof doc._summary === "object" && String(doc._summary.campaignId || "default").trim() !== targetCamp) {
+              doc._summary.campaignId = targetCamp;
+              dirty = true;
+            }
+          }
+          const targetEm = enemyMeta[cid];
+          if (targetEm && typeof targetEm === "object") {
+            const targetEmCamps = Array.isArray(targetEm.campaignIds)
+              ? targetEm.campaignIds.map((x) => String(x || "").trim()).filter((x) => validCampIds.has(x))
+              : [];
+            const curEmCamps = Array.isArray(doc.enemyMeta?.campaignIds)
+              ? doc.enemyMeta.campaignIds.map((x) => String(x || "").trim()).filter(Boolean)
+              : [];
+            const missingInSheet = targetEmCamps.some((x) => !curEmCamps.includes(x));
+            if (missingInSheet || !doc.enemyMeta || doc.sheetType !== "enemy") {
+              doc.sheetType = "enemy";
+              doc.enemyMeta = {
+                ...(doc.enemyMeta && typeof doc.enemyMeta === "object" ? doc.enemyMeta : {}),
+                ...deepCloneJsonSafe(targetEm, {}),
+                campaignIds: [...new Set([...curEmCamps.filter((x) => validCampIds.has(x)), ...targetEmCamps])]
+              };
+              if (doc._summary && typeof doc._summary === "object") {
+                doc._summary.sheetType = "enemy";
+                doc._summary.enemyMeta = deepCloneJsonSafe(doc.enemyMeta, {});
+              }
+              dirty = true;
+            }
+          }
+          if (!dirty) return 0;
+          await store.setJSON(cid, doc);
+          return 1;
+        } catch (e) {
+          return 0;
+        }
+      })
+    );
+    syncedCount += results.reduce((sum, n) => sum + n, 0);
+  }
+  return syncedCount;
+}
+
+async function handleRestoreRegistrySnapshot(store, body, reqAuth) {
+  if (!reqAuth?.isAdmin) {
+    return jsonResp({ error: "Nur Admins können Registry-Snapshots wiederherstellen." }, 403);
+  }
+  const snapshotId = String(body?.snapshotId || "").trim();
+  if (!snapshotId) {
+    return jsonResp({ error: "Keine Snapshot-ID angegeben." }, 400);
+  }
+  const snapshots = await readRegistrySnapshotsDoc(store);
+  const targetSnap = snapshots.find((s) => String(s.id || "") === snapshotId);
+  if (!targetSnap || !targetSnap.registry || typeof targetSnap.registry !== "object") {
+    return jsonResp({ error: "Gewählter Registry-Snapshot wurde nicht gefunden." }, 404);
+  }
+
+  const prevBlob = await store.get(REGISTRY_ID, { type: "json" }).catch(() => null);
+  const prevReg = (prevBlob && typeof prevBlob === "object" && prevBlob.registry && typeof prevBlob.registry === "object")
+    ? prevBlob.registry
+    : {};
+
+  // Vor dem Zurücksetzen den aktuellen Stand als Sicherheits-Snapshot bewahren
+  await recordRegistrySnapshot(store, prevReg, {
+    actor: reqAuth.actorUser,
+    reason: "pre-restore",
+    force: true
+  });
+
+  const snapReg = extractRegistrySnapshotData(targetSnap.registry);
+  const mergedReg = {
+    ...prevReg,
+    campaigns: snapReg.campaigns,
+    charCampaigns: snapReg.charCampaigns,
+    enemyMeta: snapReg.enemyMeta,
+    enemyFolders: snapReg.enemyFolders,
+    gmUsers: snapReg.gmUsers,
+    lobbyLogo: snapReg.lobbyLogo,
+    claims: snapReg.claims,
+    campaignSharedNotes: snapReg.campaignSharedNotes,
+    initiatives: snapReg.initiatives,
+    publicNotes: snapReg.publicNotes,
+    deletedCharIds: snapReg.deletedCharIds,
+    charLobby: snapReg.charLobby
+  };
+  const updatedReg = preserveLegacyHashesOnWrite(prevReg, mergedReg, {
+    protectSuperAdmin: !reqAuth.isSuperAdmin
+  });
+
+  const nextBlob = {
+    ...(prevBlob && typeof prevBlob === "object" ? prevBlob : {}),
+    charId: REGISTRY_ID,
+    profile: { name: "__REGISTRY__" },
+    registry: updatedReg,
+    _summary: { ...(prevBlob?._summary || {}), updatedAt: makeDeStamp() }
+  };
+  await store.setJSON(REGISTRY_ID, nextBlob);
+
+  const syncedSheets = body?.syncSheets === false
+    ? 0
+    : await syncSheetsAfterRegistryRestore(store, snapReg);
+  try { await store.delete(LOBBY_INDEX_ID); } catch (e) {}
+
+  const updatedSnapshots = await readRegistrySnapshotsDoc(store);
+  return jsonResp({
+    ok: true,
+    restoredSnapshotId: snapshotId,
+    restoredFrom: toPublicSnapshotMeta(targetSnap),
+    syncedSheets,
+    registry: stripRegistrySecrets(updatedReg),
+    maxSnapshots: MAX_REGISTRY_SNAPSHOTS,
+    snapshots: updatedSnapshots.map(toPublicSnapshotMeta).filter(Boolean)
   });
 }
 
@@ -2055,6 +2401,15 @@ async function handleSheetsRequest(req) {
       }
       if (body && body.action === "recoverOrphanedCampaigns") {
         return await handleRecoverOrphanedCampaigns(store, getMapStore(), body, reqAuth);
+      }
+      if (body && body.action === "listRegistrySnapshots") {
+        return await handleListRegistrySnapshots(store, reqAuth);
+      }
+      if (body && body.action === "createRegistrySnapshot") {
+        return await handleCreateRegistrySnapshot(store, reqAuth);
+      }
+      if (body && body.action === "restoreRegistrySnapshot") {
+        return await handleRestoreRegistrySnapshot(store, body, reqAuth);
       }
       const authBody = {
         ...body,
@@ -2212,6 +2567,11 @@ async function handleSheetsRequest(req) {
             }
             delete body._allowCampaignDelete;
             const nextReg = preserveLegacyHashesOnWrite(prevReg, sanitized, { protectSuperAdmin: true });
+            await recordRegistrySnapshot(store, prevReg, {
+              actor: reqAuth.actorUser,
+              reason: "auto",
+              compareWithNextReg: nextReg
+            });
             await store.setJSON(REGISTRY_ID, { ...body, registry: nextReg });
             return jsonResp({ ok: true, id: charId });
           }
@@ -2229,6 +2589,11 @@ async function handleSheetsRequest(req) {
           const guardedReg = preserveCampaignsOnAdminWrite(prevReg, body.registry || {}, { allowCampaignDelete });
           const nextReg = preserveLegacyHashesOnWrite(prevReg, guardedReg, {
             protectSuperAdmin: !reqAuth.isSuperAdmin
+          });
+          await recordRegistrySnapshot(store, prevReg, {
+            actor: reqAuth.actorUser,
+            reason: "auto",
+            compareWithNextReg: nextReg
           });
           await store.setJSON(REGISTRY_ID, { ...body, registry: nextReg });
           return jsonResp({ ok: true, id: charId });

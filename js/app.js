@@ -14,7 +14,7 @@ import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, ensureRestActions, resetRestActionsFor, consumeRestAction, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, initLiveDiceChannel, stopLiveDiceChannel, stopSheetPresence, resetRegistrySyncCooldown, downloadAdminCloudBackup, scanOrphanedCampaignsCloud, recoverOrphanedCampaignsCloud, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, fetchAuthSession, authLogin, authVerify2fa, authTotpSetupStart, authTotpSetupConfirm, authTotpDisable, authRegenerateBackupCodes, authAdminReset2fa, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authSetLiveRelay, authEmergencyRecovery, authAdminDeleteUser
+  updateLobbyLiveDiceDOM, initLiveDiceChannel, stopLiveDiceChannel, stopSheetPresence, resetRegistrySyncCooldown, downloadAdminCloudBackup, scanOrphanedCampaignsCloud, recoverOrphanedCampaignsCloud, listRegistrySnapshotsCloud, createRegistrySnapshotCloud, restoreRegistrySnapshotCloud, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, fetchAuthSession, authLogin, authVerify2fa, authTotpSetupStart, authTotpSetupConfirm, authTotpDisable, authRegenerateBackupCodes, authAdminReset2fa, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authSetLiveRelay, authEmergencyRecovery, authAdminDeleteUser
 } from './cloud.js';
 import {
   renderHomeHtml, startAccountPresence, flushAccountPresence, moveOwnChar, toggleCharLobby, toggleCharStats,
@@ -134,7 +134,7 @@ const READONLY_SHEET_ACTIONS = new Set([
   'switch-tab', 'toggle-mobile-nav', 'close-mobile-nav', 'toggle-mobile-hdr', 'toggle-sidebar',
   'open-home', 'open-lobby', 'sidebar-open-campaign', 'sidebar-open-npc-lib', 'sidebar-new-campaign',
   'open-account-stats', 'open-info', 'open-privacy', 'open-settings', 'toggle-dark', 'open-admin-panel',
-  'open-user-profile', 'user-logout', 'user-logout-all', 'auth-mode-login', 'auth-mode-register', 'auth-mfa-back', 'auth-mfa-toggle-backup', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'admin-download-backup', 'admin-scan-orphans', 'admin-recover-orphans', 'admin-rotate-live-topic', 'admin-toggle-live-relay', 'copy-temp-pw', 'totp-setup-start', 'totp-setup-cancel', 'totp-copy-secret', 'totp-copy-backups', 'totp-download-backups', 'totp-backup-done', 'totp-open-regen', 'totp-open-disable', 'totp-flow-cancel', 'admin-open-own-2fa', 'admin-reset-2fa-ask', 'admin-reset-2fa-confirm', 'admin-reset-2fa-cancel', 'open-sheet-ctx-menu', 'open-notifs', 'open-feedback',
+  'open-user-profile', 'user-logout', 'user-logout-all', 'auth-mode-login', 'auth-mode-register', 'auth-mfa-back', 'auth-mfa-toggle-backup', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'admin-download-backup', 'admin-scan-orphans', 'admin-recover-orphans', 'admin-refresh-snapshots', 'admin-create-snapshot', 'admin-restore-snapshot-ask', 'admin-restore-snapshot-cancel', 'admin-restore-snapshot-confirm', 'admin-rotate-live-topic', 'admin-toggle-live-relay', 'copy-temp-pw', 'totp-setup-start', 'totp-setup-cancel', 'totp-copy-secret', 'totp-copy-backups', 'totp-download-backups', 'totp-backup-done', 'totp-open-regen', 'totp-open-disable', 'totp-flow-cancel', 'admin-open-own-2fa', 'admin-reset-2fa-ask', 'admin-reset-2fa-confirm', 'admin-reset-2fa-cancel', 'open-sheet-ctx-menu', 'open-notifs', 'open-feedback',
   'toggle-sheet-presence', 'open-lobby-ctx-menu', 'open-enemy-banner-menu',
   // View-Banner & Teilen
   'cloud-reload-view', 'cloud-adopt-copy', 'cloud-exit-view', 'cloud-edit-char', 'cloud-view-char', 'copy-char-link',
@@ -6063,6 +6063,9 @@ document.addEventListener('click',async e=>{
       UI.adminBackupInfo='';
       UI.adminRecoveryError='';
       UI.adminRecoveryInfo='';
+      UI.adminSnapshotsError='';
+      UI.adminSnapshotsInfo='';
+      UI.adminConfirmRestoreSnapId='';
       UI.confirmResetAllIcons=false;
       UI.confirmReset2faUser='';
       UI.adminRelayInfo='';
@@ -6090,6 +6093,21 @@ document.addEventListener('click',async e=>{
             }
           }finally{
             UI.adminRecoveryBusy=false;
+            if(UI.modal==='adminPanel') renderModal();
+          }
+        })();
+        (async()=>{
+          if(UI.adminSnapshotsBusy) return;
+          UI.adminSnapshotsBusy=true;
+          try{
+            const res=await listRegistrySnapshotsCloud();
+            if(res?.ok){
+              UI.adminSnapshotsLoaded=true;
+              UI.adminSnapshots=res.snapshots||[];
+              UI.adminSnapshotsMax=res.maxSnapshots||10;
+            }
+          }finally{
+            UI.adminSnapshotsBusy=false;
             if(UI.modal==='adminPanel') renderModal();
           }
         })();
@@ -6155,9 +6173,110 @@ document.addEventListener('click',async e=>{
           renderHeader();
           renderMain();
           toast(`✅ ${UI.adminRecoveryInfo}`);
+          listRegistrySnapshotsCloud().then(sr=>{
+            if(sr?.ok){
+              UI.adminSnapshotsLoaded=true;
+              UI.adminSnapshots=sr.snapshots||[];
+              UI.adminSnapshotsMax=sr.maxSnapshots||10;
+              if(UI.modal==='adminPanel') renderModal();
+            }
+          });
         }
       }finally{
         UI.adminRecoveryBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
+      }
+      break;
+    }
+    case 'admin-refresh-snapshots': {
+      if(!CLOUD.isAdmin||UI.adminSnapshotsBusy) break;
+      UI.adminSnapshotsBusy=true;
+      UI.adminSnapshotsError='';
+      UI.adminSnapshotsInfo='';
+      UI.adminConfirmRestoreSnapId='';
+      renderModal();
+      try{
+        const res=await listRegistrySnapshotsCloud();
+        if(!res?.ok){
+          UI.adminSnapshotsError=res?.error||'Snapshots konnten nicht geladen werden.';
+          toast(UI.adminSnapshotsError);
+        }else{
+          UI.adminSnapshotsLoaded=true;
+          UI.adminSnapshots=res.snapshots||[];
+          UI.adminSnapshotsMax=res.maxSnapshots||10;
+        }
+      }finally{
+        UI.adminSnapshotsBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
+      }
+      break;
+    }
+    case 'admin-create-snapshot': {
+      if(!CLOUD.isAdmin||UI.adminSnapshotsBusy) break;
+      UI.adminSnapshotsBusy=true;
+      UI.adminSnapshotsError='';
+      UI.adminSnapshotsInfo='';
+      UI.adminConfirmRestoreSnapId='';
+      renderModal();
+      try{
+        const res=await createRegistrySnapshotCloud();
+        if(!res?.ok){
+          UI.adminSnapshotsError=res?.error||'Snapshot konnte nicht erstellt werden.';
+          toast(UI.adminSnapshotsError);
+        }else{
+          UI.adminSnapshotsLoaded=true;
+          UI.adminSnapshots=res.snapshots||[];
+          UI.adminSnapshotsMax=res.maxSnapshots||10;
+          UI.adminSnapshotsInfo=`Snapshot gespeichert (${res.snapshot?.createdAt||'jetzt'}).`;
+          toast(`✅ ${UI.adminSnapshotsInfo}`);
+        }
+      }finally{
+        UI.adminSnapshotsBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
+      }
+      break;
+    }
+    case 'admin-restore-snapshot-ask': {
+      if(!CLOUD.isAdmin||UI.adminSnapshotsBusy) break;
+      UI.adminConfirmRestoreSnapId=String(el.dataset.id||'').trim();
+      UI.adminSnapshotsError='';
+      UI.adminSnapshotsInfo='';
+      renderModal();
+      break;
+    }
+    case 'admin-restore-snapshot-cancel': {
+      if(!CLOUD.isAdmin) break;
+      UI.adminConfirmRestoreSnapId='';
+      renderModal();
+      break;
+    }
+    case 'admin-restore-snapshot-confirm': {
+      if(!CLOUD.isAdmin||UI.adminSnapshotsBusy) break;
+      const snapId=String(el.dataset.id||UI.adminConfirmRestoreSnapId||'').trim();
+      if(!snapId) break;
+      UI.adminSnapshotsBusy=true;
+      UI.adminSnapshotsError='';
+      UI.adminSnapshotsInfo='';
+      UI.adminConfirmRestoreSnapId='';
+      renderModal();
+      try{
+        const res=await restoreRegistrySnapshotCloud(snapId,{ syncSheets:true });
+        if(!res?.ok){
+          UI.adminSnapshotsError=res?.error||'Snapshot-Wiederherstellung fehlgeschlagen.';
+          toast(UI.adminSnapshotsError);
+        }else{
+          UI.adminSnapshotsLoaded=true;
+          UI.adminSnapshots=res.snapshots||[];
+          UI.adminSnapshotsMax=res.maxSnapshots||10;
+          const tsLbl=res.restoredFrom?.createdAt||'gewählter Stand';
+          const syncTxt=res.syncedSheets?` · ${res.syncedSheets} ${res.syncedSheets===1?'Bogen':'Bögen'} abgeglichen`:'';
+          UI.adminSnapshotsInfo=`Registry auf Snapshot vom ${tsLbl} zurückgesetzt${syncTxt} (vorheriger Stand wurde automatisch gesichert).`;
+          renderHeader();
+          renderMain();
+          toast(`✅ ${UI.adminSnapshotsInfo}`);
+        }
+      }finally{
+        UI.adminSnapshotsBusy=false;
         if(UI.modal==='adminPanel') renderModal();
       }
       break;
@@ -10491,6 +10610,7 @@ function clearClientCloudSession({ clearStorage = true, expired = false } = {}){
   UI.lastSecretRollId=''; UI.adminReturnModal=''; UI.forcePwError=''; UI.adminResetPwResult=null;
   UI.adminBackupInfo=''; UI.adminBackupError='';
   UI.adminRecoveryBusy=false; UI.adminRecoveryScanned=false; UI.adminRecoveryOrphans=[]; UI.adminRecoveryNames={}; UI.adminRecoveryMismatchedChars=0; UI.adminRecoveryMismatchedEnemies=0; UI.adminRecoveryEmptyGm=false; UI.adminRecoveryInfo=''; UI.adminRecoveryError='';
+  UI.adminSnapshotsBusy=false; UI.adminSnapshotsLoaded=false; UI.adminSnapshots=[]; UI.adminConfirmRestoreSnapId=''; UI.adminSnapshotsInfo=''; UI.adminSnapshotsError='';
   UI.mfaPendingUser=''; UI.mfaUseBackup=false; UI.confirmReset2faUser='';
   resetTotpUi();
   if(typeof document!=='undefined') document.body.classList.remove('map-mode');

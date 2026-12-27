@@ -2016,6 +2016,58 @@ export function renderAdminPanelModalHtml(){
       ${UI.adminBackupError?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-1.5">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminBackupError)}</span></div>`:''}
     </div>`;
 
+    const snapshotsList=Array.isArray(UI.adminSnapshots)?UI.adminSnapshots:[];
+    const snapMax=toInt(UI.adminSnapshotsMax,10)||10;
+    const snapReasonLabel=(r)=>r==='manual'?'Manuell':(r==='pre-restore'?'Vor Restore':(r==='pre-recovery'?'Vor Rettung':'Auto'));
+    const snapshotsSectionHtml=`<div class="subcard p-3.5 space-y-3 border border-[var(--st-bdr-strong)]">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex flex-wrap items-center gap-1.5">
+            ${icon('archive','w-4 h-4 text-acc')}
+            <span>Automatische Registry-Snapshots</span>
+            <span class="st-chip ${snapshotsList.length?'is-ok':''}">${snapshotsList.length}/${snapMax} gespeichert</span>
+          </div>
+          <div class="text-[11px] t-mut mt-0.5">Sichert vor strukturellen Änderungen an Kampagnen, Zuordnungen, NSCs oder Spielleitern automatisch bis zu ${snapMax} Stände auf dem Server (inkl. Namen, Farben, Bildern &amp; Bogen-Zuordnungen). Vor jeder Wiederherstellung wird der aktuelle Stand ebenfalls automatisch gesichert.</div>
+        </div>
+      </div>
+      ${snapshotsList.length?`<div class="space-y-2 max-h-64 overflow-y-auto pr-0.5" data-scroll-key="adminRegistrySnapshots">
+        ${snapshotsList.map(sn=>{
+          const sid=String(sn.id||'');
+          const sum=sn.summary||{};
+          const campNames=Array.isArray(sum.campaignNames)?sum.campaignNames:[];
+          const isConfirm=UI.adminConfirmRestoreSnapId===sid;
+          const rLbl=snapReasonLabel(sn.reason);
+          return `<div class="p-2.5 rounded-lg border bdr-line bg-[var(--surf)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs min-w-0">
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                <span class="font-bold text-[var(--txt)] tabular">${esc(sn.createdAt||'Unbekannt')}</span>
+                <span class="st-chip ${sn.reason==='manual'?'is-acc':(sn.reason==='pre-restore'||sn.reason==='pre-recovery'?'is-warn':'')}">${esc(rLbl)}</span>
+                ${sn.actor?`<span class="text-[11px] t-mut truncate">von ${esc(sn.actor)}</span>`:''}
+              </div>
+              <div class="text-[11px] t-mut tabular flex flex-wrap gap-x-2 gap-y-0.5">
+                <span>${sum.campaignCount||0} ${(sum.campaignCount||0)===1?'Kampagne':'Kampagnen'}${sum.archivedCount?` (${sum.archivedCount} arch.)`:''}</span>
+                <span>· ${sum.charLinkCount||0} Charaktere</span>
+                <span>· ${sum.enemyCount||0} NSCs</span>
+                <span>· ${sum.gmCount||0} SL</span>
+              </div>
+              ${campNames.length?`<div class="text-[11px] t-mut truncate" title="${esc(campNames.join(', '))}"><strong class="text-[var(--txt)]">Kampagnen:</strong> ${esc(campNames.join(', '))}${(sum.campaignCount||0)>campNames.length?` (+${(sum.campaignCount||0)-campNames.length})`:''}</div>`:''}
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              ${isConfirm
+                ?`<button type="button" data-action="admin-restore-snapshot-confirm" data-id="${esc(sid)}" ${UI.adminSnapshotsBusy?'disabled':''} class="btn btn-ok py-1.5 px-2.5 text-[11px] font-bold">${icon('check','w-3.5 h-3.5')}<span>Wirklich wiederherstellen? (2/2)</span></button><button type="button" data-action="admin-restore-snapshot-cancel" ${UI.adminSnapshotsBusy?'disabled':''} class="btn py-1.5 px-2 text-[11px]">${icon('close','w-3.5 h-3.5')}</button>`
+                :`<button type="button" data-action="admin-restore-snapshot-ask" data-id="${esc(sid)}" ${UI.adminSnapshotsBusy?'disabled':''} class="btn py-1.5 px-2.5 text-[11px] font-semibold">${icon('refresh','w-3.5 h-3.5')}<span>Wiederherstellen</span></button>`}
+            </div>
+          </div>`;
+        }).join('')}
+      </div>`:`<div class="text-xs t-mut italic py-1">${UI.adminSnapshotsBusy?'Lade Snapshots vom Server…':'Noch keine Server-Snapshots vorhanden. Bei der nächsten Kampagnen-Änderung oder über „Jetzt Snapshot sichern“ wird automatisch der erste Stand angelegt.'}</div>`}
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-action="admin-create-snapshot" ${UI.adminSnapshotsBusy?'disabled':''} class="btn btn-pri py-2 px-3.5 text-xs font-bold">${icon('plus','w-3.5 h-3.5')}<span>${UI.adminSnapshotsBusy?'Bitte warten…':'Jetzt Snapshot sichern'}</span></button>
+        <button type="button" data-action="admin-refresh-snapshots" ${UI.adminSnapshotsBusy?'disabled':''} class="btn py-2 px-3 text-xs font-bold">${icon('refresh','w-3.5 h-3.5')}<span>Liste aktualisieren</span></button>
+      </div>
+      ${UI.adminSnapshotsInfo?`<div class="text-xs font-semibold text-[var(--st-ok)] flex items-center gap-1.5">${icon('check','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminSnapshotsInfo)}</span></div>`:''}
+      ${UI.adminSnapshotsError?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-1.5">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminSnapshotsError)}</span></div>`:''}
+    </div>`;
+
     const orphans=Array.isArray(UI.adminRecoveryOrphans)?UI.adminRecoveryOrphans:[];
     const hasRecoveryWork=Boolean(orphans.length||UI.adminRecoveryMismatchedChars>0||UI.adminRecoveryMismatchedEnemies>0);
     const recoverySectionHtml=`<div class="subcard p-3.5 space-y-3 border ${hasRecoveryWork?'border-[var(--st-warn-b)] bg-[var(--st-warn-s)]':'border-[var(--st-bdr-strong)]'}">
@@ -2123,10 +2175,11 @@ export function renderAdminPanelModalHtml(){
         <p class="text-[11px] t-mut leading-relaxed">Du kannst Kampagnen archivieren, wiederherstellen oder löschen, Spieler zuordnen, Einmal-Passwörter ausgeben sowie gelöschte Bögen aus dem Papierkorb wiederherstellen.</p>
       </div>
 
-      <!-- 2. Administratoren, Einladungscode, Cloud-Backup, Datenrettung & Echtzeit-Relay -->
+      <!-- 2. Administratoren, Einladungscode, Cloud-Backup, Snapshots, Datenrettung & Echtzeit-Relay -->
       ${adminsSectionHtml}
       ${inviteSectionHtml}
       ${backupSectionHtml}
+      ${snapshotsSectionHtml}
       ${recoverySectionHtml}
       ${liveRelaySectionHtml}
 
