@@ -511,9 +511,9 @@ function refreshUIAfterSheetListChange(){
 }
 export const isSecretRollActive = () => Boolean(CLOUD.isAdmin && D.secretMode);
 export const getLiveDiceTopic=()=>{
-  const base=String(CLOUD.serverUrl||window.location.origin||'scherbensturm_global').trim().replace(/\/+$/,'').toLowerCase();
-  const key=(!base||base==='null'||base.startsWith('file:'))?'scherbensturm_global_net':base;
-  return `scherbensturm_live_${simpleHash(key)}`;
+  if(!CLOUD.currentUser||CLOUD.liveRelayEnabled===false) return '';
+  const t=String(CLOUD.liveDiceTopic||'').trim();
+  return /^st_live_[0-9a-f]{64}$/.test(t)?t:'';
 };
 export function mergeDiceFeeds(incArr,clearedAt=0,clearedByCamp=null,saveLocal=true){
   const clr=Math.max(toInt(CLOUD.registry?.diceClearedAt,0),toInt(clearedAt,0));
@@ -1286,6 +1286,12 @@ export function initLiveDiceChannel(){
     if(!CLOUD.currentUser) return;
     try{
       const topic=getLiveDiceTopic();
+      if(!topic||CLOUD.liveRelayEnabled===false){
+        if(liveDiceES){try{liveDiceES.close();}catch(e){} liveDiceES=null;}
+        liveDiceTopicCur='';
+        if(CLOUD.diceConnected){CLOUD.diceConnected=false;updateLobbyLiveDiceDOM();}
+        return;
+      }
       const closed=liveDiceES&&liveDiceES.readyState===2;
       if(!force&&liveDiceES&&!closed&&liveDiceTopicCur===topic) return;
       if(liveDiceES){try{liveDiceES.close();}catch(e){} liveDiceES=null;}
@@ -1295,14 +1301,14 @@ export function initLiveDiceChannel(){
         liveDiceES.onopen=()=>{CLOUD.diceConnected=true;updateLobbyLiveDiceDOM();};
         liveDiceES.onerror=()=>{CLOUD.diceConnected=false;updateLobbyLiveDiceDOM();};
         liveDiceES.onmessage=ev=>{
-          if(!ev?.data||!CLOUD.currentUser) return;
+          if(!ev?.data||!CLOUD.currentUser||CLOUD.liveRelayEnabled===false) return;
           try{
             const outer=JSON.parse(ev.data);
             if(outer&&outer.event==='message'){
               const rawMsg=typeof outer.message==='string'?outer.message.trim():'';
               if(rawMsg.startsWith('{')||rawMsg.startsWith('[')){
                 handleIncomingDicePayload(JSON.parse(rawMsg),true);
-              }else if(outer.attachment&&typeof outer.attachment.url==='string'&&/^https:\/\//i.test(outer.attachment.url)){
+              }else if(outer.attachment&&typeof outer.attachment.url==='string'&&/^https:\/\/ntfy\.sh\//i.test(outer.attachment.url)){
                 fetch(outer.attachment.url).then(r=>r.ok?r.text():'').then(txt=>{
                   const t=String(txt||'').trim();
                   if(t.startsWith('{')||t.startsWith('[')) handleIncomingDicePayload(JSON.parse(t),true);
@@ -1343,7 +1349,14 @@ export function initLiveDiceChannel(){
     let lastSheetPollMs=0;
     liveDicePollTimer=setInterval(()=>{
       if(!CLOUD.currentUser||document.hidden) return;
-      if(liveDiceES&&liveDiceES.readyState===2) connectSSE(true);
+      if(CLOUD.liveRelayEnabled===false&&liveDiceES){
+        try{liveDiceES.close();}catch(e){}
+        liveDiceES=null;
+        liveDiceTopicCur='';
+        CLOUD.diceConnected=false;
+      }else if(liveDiceES&&liveDiceES.readyState===2){
+        connectSSE(true);
+      }
       const now=Date.now();
       if(isOpenSheetMatching(S?.charId)){
         const sheetGap=CLOUD.diceConnected?12000:6000;
@@ -1370,6 +1383,7 @@ export function sendLiveBroadcast(payload){
   try{hooks.sendRtcLive?.(payload);}catch(e){}
   try{
     const topic=getLiveDiceTopic();
+    if(!topic||CLOUD.liveRelayEnabled===false) return;
     fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`,{method:'POST',body:JSON.stringify(payload)}).catch(()=>{});
   }catch(e){warnCatch('Live-Broadcast',e);}
 }
@@ -1552,6 +1566,7 @@ export function applyAuthSessionState(data){
     CLOUD.coAdmins=[];
     CLOUD.hasInviteCode=false;
     CLOUD.inviteCode='';
+    CLOUD.liveDiceTopic='';
     try{localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){}
     return;
   }
@@ -1571,6 +1586,8 @@ export function applyAuthSessionState(data){
     CLOUD.coAdmins=Array.isArray(data.coAdmins)?data.coAdmins.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean):[];
     if(data.hasInviteCode!==undefined) CLOUD.hasInviteCode=Boolean(data.hasInviteCode);
     if(data.inviteCode!==undefined) CLOUD.inviteCode=String(data.inviteCode||'');
+    if(data.liveRelayEnabled!==undefined) CLOUD.liveRelayEnabled=data.liveRelayEnabled!==false;
+    if(data.liveDiceTopic!==undefined) CLOUD.liveDiceTopic=String(data.liveDiceTopic||'').trim();
     safeStorageSet('scherbensturm_cloud_user',CLOUD.currentUser);
     try{localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){}
   }else if(data.authenticated===false){
@@ -1585,6 +1602,7 @@ export function applyAuthSessionState(data){
     CLOUD.coAdmins=[];
     CLOUD.hasInviteCode=false;
     CLOUD.inviteCode='';
+    CLOUD.liveDiceTopic='';
     try{localStorage.removeItem('scherbensturm_cloud_user');localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){}
   }
 }
@@ -1676,6 +1694,9 @@ export async function authChangePassword(currentPassword,newPassword){
   const res=await callAuthApi('changePassword',{currentPassword,newPassword});
   if(res.ok&&res.data){
     CLOUD.mustChangePassword=Boolean(res.data.mustChangePassword);
+    if(res.data.liveRelayEnabled!==undefined) CLOUD.liveRelayEnabled=res.data.liveRelayEnabled!==false;
+    if(res.data.liveDiceTopic!==undefined) CLOUD.liveDiceTopic=String(res.data.liveDiceTopic||'').trim();
+    if(CLOUD.currentUser&&!CLOUD.mustChangePassword) initLiveDiceChannel();
   }
   return res;
 }
@@ -1698,6 +1719,19 @@ export async function authSetInviteCode({inviteCode='',generate=false}={}){
     CLOUD.hasInviteCode=Boolean(res.data.hasInviteCode);
     CLOUD.inviteCode=String(res.data.inviteCode||'');
     CLOUD.inviteRequired=res.data.inviteRequired!==false;
+  }
+  return res;
+}
+
+export async function authSetLiveRelay({enabled,rotate=false}={}){
+  const payload={};
+  if(typeof enabled==='boolean') payload.enabled=enabled;
+  if(rotate) payload.rotate=true;
+  const res=await callAuthApi('setLiveRelay',payload);
+  if(res.ok&&res.data){
+    CLOUD.liveRelayEnabled=res.data.liveRelayEnabled!==false;
+    CLOUD.liveDiceTopic=CLOUD.liveRelayEnabled?String(res.data.liveDiceTopic||'').trim():'';
+    if(CLOUD.currentUser) initLiveDiceChannel();
   }
   return res;
 }

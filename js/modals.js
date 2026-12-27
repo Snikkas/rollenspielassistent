@@ -2013,6 +2013,27 @@ export function renderAdminPanelModalHtml(){
       ${UI.adminBackupError?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-1.5">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminBackupError)}</span></div>`:''}
     </div>`;
 
+    const relayOn=CLOUD.liveRelayEnabled!==false;
+    const topicHint=relayOn&&CLOUD.liveDiceTopic?`…${String(CLOUD.liveDiceTopic).slice(-8)}`:'';
+    const liveRelaySectionHtml=`<div class="subcard p-3.5 space-y-3 border border-[var(--st-bdr-strong)]">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex flex-wrap items-center gap-1.5">
+            ${icon(relayOn?'liveDice':'cloudOff','w-4 h-4 text-acc')}
+            <span>Echtzeit-Relay (ntfy.sh)</span>
+            <span class="st-chip ${relayOn?'is-ok':'is-warn'}">${relayOn?'Aktiv (256-Bit-Topic)':'Deaktiviert (nur Netlify-Polling)'}</span>
+          </div>
+          <div class="text-[11px] t-mut mt-0.5">Sofort-Signale für Live-Würfel und Karten nutzen ein zufälliges, nicht erratbares 256-Bit-Gruppen-Topic${topicHint?` (<code class="font-mono">${esc(topicHint)}</code>)`:''}, das nur angemeldete Accounts erhalten. Bei Deaktivierung erfolgen alle Updates zu 100 % über den eigenen Netlify-Server ohne Drittanbieter.</div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-action="admin-rotate-live-topic" ${UI.adminRelayBusy||!relayOn?'disabled':''} class="btn py-2 px-3 text-xs font-bold">${icon('refresh','w-3.5 h-3.5')}<span>Topic rotieren</span></button>
+        <button type="button" data-action="admin-toggle-live-relay" ${UI.adminRelayBusy?'disabled':''} class="btn ${relayOn?'btn-err':'btn-pri'} py-2 px-3 text-xs font-bold">${icon(relayOn?'cloudOff':'liveDice','w-3.5 h-3.5')}<span>${relayOn?'Externes Live-Relay (ntfy.sh) deaktivieren':'Externes Live-Relay (ntfy.sh) aktivieren'}</span></button>
+      </div>
+      ${UI.adminRelayInfo?`<div class="text-xs font-semibold text-[var(--st-ok)] flex items-center gap-1.5">${icon('check','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminRelayInfo)}</span></div>`:''}
+      ${UI.adminRelayError?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-1.5">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminRelayError)}</span></div>`:''}
+    </div>`;
+
     bodyHtml=`<div class="space-y-4">
       <!-- 1. Status & Sitzung -->
       <div class="subcard st-admin-callout p-3.5 border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] space-y-2.5">
@@ -2046,10 +2067,11 @@ export function renderAdminPanelModalHtml(){
         <p class="text-[11px] t-mut leading-relaxed">Du kannst Kampagnen archivieren, wiederherstellen oder löschen, Spieler zuordnen, Einmal-Passwörter ausgeben sowie gelöschte Bögen aus dem Papierkorb wiederherstellen.</p>
       </div>
 
-      <!-- 2. Administratoren, Einladungscode & Cloud-Backup -->
+      <!-- 2. Administratoren, Einladungscode, Cloud-Backup & Echtzeit-Relay -->
       ${adminsSectionHtml}
       ${inviteSectionHtml}
       ${backupSectionHtml}
+      ${liveRelaySectionHtml}
 
       <!-- 3. Kampagnen-Verwaltung (Aktiv & Archiv) -->
       ${campMgmtSectionHtml}
