@@ -1766,6 +1766,222 @@ await (async () => {
   console.log("✓ Security #17: Beta-Umgebung (CORS, EXTRA_ALLOWED_ORIGINS, 2FA-Issuer, CSP & UI-Helper)");
 })();
 
+// =====================================================================
+// TEST 18: Kampagnen-Wipe-Schutz & 1-Klick-Datenrettung (Karten + Bögen)
+// =====================================================================
+await (async () => {
+  resetStores();
+  const charStore = shared.openStore("scherbensturm-chars");
+  const mapStore = shared.openStore("scherbensturm-maps");
+
+  // 1. Snikkas (Super-Admin) & Hannah (Spielerin) registrieren
+  const sReg = await authMod.default(makeReq("POST", AUTH_URL, {
+    action: "register",
+    username: "Snikkas",
+    password: "SuperAdminPass!2026"
+  }));
+  assert.equal(sReg.status, 201);
+  const snikkasCookie = cookiePairFromRes(sReg, "__Host-st_session");
+
+  const invRes = await authMod.default(makeReq("POST", AUTH_URL, {
+    action: "setInviteCode",
+    inviteCode: "RECOVER-2026"
+  }, { Cookie: snikkasCookie }));
+  assert.equal(invRes.status, 200);
+
+  const hReg = await authMod.default(makeReq("POST", AUTH_URL, {
+    action: "register",
+    username: "Hannah",
+    password: "HannahPass!2026",
+    inviteCode: "RECOVER-2026"
+  }));
+  assert.equal(hReg.status, 201);
+  const hannahCookie = cookiePairFromRes(hReg, "__Host-st_session");
+
+  // 2. Ausgangs-Registry mit 2 echten Kampagnen & GM-Liste anlegen
+  const initialReg = {
+    users: {
+      Snikkas: { userId: "usr_snikkas", passHash: "legacy_snikkas_hash" },
+      Hannah: { userId: "usr_hannah", passHash: "legacy_hannah_hash" }
+    },
+    campaigns: [
+      { id: "default", name: "Ohne Kampagne / Allgemein", allowedUsers: [], gmUsers: [] },
+      { id: "camp_alpha", name: "Nordland", allowedUsers: ["Hannah"], gmUsers: ["Snikkas"] },
+      { id: "camp_beta", name: "Schattenwelt", allowedUsers: ["Hannah"], gmUsers: ["Snikkas"] }
+    ],
+    gmUsers: ["Snikkas"],
+    lobbyLogo: "https://rollenspielassistent.de/logo.png",
+    charCampaigns: { ch_akara: "camp_alpha" },
+    enemyMeta: { npc_wolf: { isEnemy: true, campaignIds: ["camp_alpha"] } },
+    initiatives: { camp_alpha: { active: true, round: 2, entries: [] } },
+    adminHash: "legacy_admin_hash"
+  };
+  await charStore.setJSON("_lobby_meta_registry_", {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    registry: initialReg
+  });
+
+  // 3. Versehentlicher Admin-Push ohne _allowCampaignDelete mit leerem Cache darf KEINE Kampagnen/GMs löschen
+  const stalePushRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    registry: {
+      users: { Snikkas: { userId: "usr_snikkas" }, Hannah: { userId: "usr_hannah" } },
+      campaigns: [{ id: "default", name: "Ohne Kampagne / Allgemein", allowedUsers: [], gmUsers: [] }],
+      gmUsers: [],
+      lobbyLogo: "",
+      charCampaigns: { ch_akara: "default" },
+      enemyMeta: { npc_wolf: { isEnemy: true, campaignIds: [] } },
+      initiatives: {}
+    }
+  }, { Cookie: snikkasCookie }));
+  assert.equal(stalePushRes.status, 200);
+  const afterStale = await charStore.get("_lobby_meta_registry_", { type: "json" });
+  assert.equal(afterStale.registry.campaigns.length, 3, "Versehentlicher Push darf Kampagnen nicht löschen");
+  assert.deepEqual(afterStale.registry.gmUsers, ["Snikkas"], "gmUsers müssen beim leeren Snapshot erhalten bleiben");
+  assert.equal(afterStale.registry.lobbyLogo, "https://rollenspielassistent.de/logo.png");
+  assert.equal(afterStale.registry.charCampaigns.ch_akara, "camp_alpha");
+  assert.deepEqual(afterStale.registry.enemyMeta.npc_wolf.campaignIds, ["camp_alpha"]);
+  assert.equal(afterStale.registry.initiatives.camp_alpha.round, 2);
+
+  // 4. Selbst mit _allowCampaignDelete:true wird ein Massen-Wipe (2 -> 0) blockiert, aber Einzellöschen (2 -> 1) erlaubt
+  const massWipeRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    _allowCampaignDelete: true,
+    registry: {
+      ...afterStale.registry,
+      campaigns: [{ id: "default", name: "Ohne Kampagne / Allgemein", allowedUsers: [], gmUsers: [] }]
+    }
+  }, { Cookie: snikkasCookie }));
+  assert.equal(massWipeRes.status, 200);
+  const afterMassWipe = await charStore.get("_lobby_meta_registry_", { type: "json" });
+  assert.equal(afterMassWipe.registry.campaigns.length, 3, "Massen-Wipe von >= 2 Kampagnen auf 0 muss blockiert werden");
+  assert.equal(afterMassWipe._allowCampaignDelete, undefined, "_allowCampaignDelete darf nicht im Blob gespeichert werden");
+
+  const singleDelRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    _allowCampaignDelete: true,
+    registry: {
+      ...afterMassWipe.registry,
+      campaigns: afterMassWipe.registry.campaigns.filter((c) => c.id !== "camp_beta")
+    }
+  }, { Cookie: snikkasCookie }));
+  assert.equal(singleDelRes.status, 200);
+  const afterSingleDel = await charStore.get("_lobby_meta_registry_", { type: "json" });
+  assert.deepEqual(afterSingleDel.registry.campaigns.map((c) => c.id), ["default", "camp_alpha"]);
+
+  // 5. Katastrophen-Szenario simulieren: Registry hat nur noch "default" & gmUsers=[], aber Bögen + Karten + Notizen existieren noch
+  await charStore.setJSON("_lobby_meta_registry_", {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    registry: {
+      users: initialReg.users,
+      adminHash: "legacy_admin_hash",
+      campaigns: [{ id: "default", name: "Ohne Kampagne / Allgemein", allowedUsers: [], gmUsers: [] }],
+      gmUsers: [],
+      charCampaigns: { ch_akara: "default" },
+      enemyMeta: { npc_wolf: { isEnemy: true, campaignIds: [] } },
+      campaignSharedNotes: {
+        camp_alpha: [{ id: "camp_main", title: "Nordland-Notizen", content: "Text" }],
+        camp_maponly: [{ id: "camp_main", title: "Karten-Notiz", content: "" }]
+      }
+    }
+  });
+  await charStore.setJSON("ch_akara", {
+    charId: "ch_akara",
+    owner: "Hannah",
+    campaignId: "camp_alpha",
+    sheetType: "character",
+    profile: { name: "Akara" }
+  });
+  await charStore.setJSON("npc_wolf", {
+    charId: "npc_wolf",
+    owner: "Snikkas",
+    campaignId: "camp_alpha",
+    sheetType: "enemy",
+    enemyMeta: { isEnemy: true, campaignIds: ["camp_alpha"], stance: "hostile" },
+    profile: { name: "Schattenwolf" }
+  });
+  await mapStore.setJSON("_mapidx_camp_alpha", {
+    rev: 4,
+    activeMapId: "map_1",
+    maps: [{ id: "map_1", name: "Taverne zum Eber" }, { id: "map_2", name: "Eisgipfel" }]
+  });
+  await mapStore.setJSON("_mapidx_camp_maponly", {
+    rev: 2,
+    activeMapId: "map_9",
+    maps: [{ id: "map_9", name: "Verlassene Ruine" }]
+  });
+
+  // Nicht-Admin darf weder scannen noch wiederherstellen (403)
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "scanOrphanedCampaigns" }, { Cookie: hannahCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "recoverOrphanedCampaigns" }, { Cookie: hannahCookie }))).status, 403);
+
+  // Admin-Scan findet beide verwaisten Kampagnen inkl. exakter Kartennamen, Charakter & NSC
+  const scanRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "scanOrphanedCampaigns" }, { Cookie: snikkasCookie }));
+  assert.equal(scanRes.status, 200);
+  const scanData = await scanRes.json();
+  assert.equal(scanData.ok, true);
+  assert.equal(scanData.orphans.length, 2);
+  assert.equal(scanData.mismatchedCharCount, 1);
+  assert.equal(scanData.mismatchedEnemyCount, 1);
+  assert.equal(scanData.emptyGmUsers, true);
+  const alphaOrphan = scanData.orphans.find((o) => o.id === "camp_alpha");
+  const mapOnlyOrphan = scanData.orphans.find((o) => o.id === "camp_maponly");
+  assert.ok(alphaOrphan, "camp_alpha muss gefunden werden");
+  assert.deepEqual(alphaOrphan.maps.map((m) => m.name), ["Taverne zum Eber", "Eisgipfel"]);
+  assert.deepEqual(alphaOrphan.characters.map((c) => c.name), ["Akara"]);
+  assert.deepEqual(alphaOrphan.enemies.map((e) => e.name), ["Schattenwolf"]);
+  assert.deepEqual(alphaOrphan.owners, ["Hannah"]);
+  assert.ok(mapOnlyOrphan, "camp_maponly (nur über Karten-Store & Notizen) muss gefunden werden");
+  assert.deepEqual(mapOnlyOrphan.maps.map((m) => m.name), ["Verlassene Ruine"]);
+
+  // 1-Klick-Wiederherstellung mit Wunschnamen
+  const recRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, {
+    action: "recoverOrphanedCampaigns",
+    names: { camp_alpha: "Nordland", camp_maponly: "Ruinen-Kampagne" },
+    restoreGmUser: true
+  }, { Cookie: snikkasCookie }));
+  assert.equal(recRes.status, 200);
+  const recData = await recRes.json();
+  assert.equal(recData.ok, true);
+  assert.equal(recData.restoredCampaigns.length, 2);
+  assert.equal(recData.restoredCharLinks, 1);
+  assert.equal(recData.restoredEnemyLinks, 1);
+  assert.equal(recData.restoredGmUser, true);
+  assert.equal(recData.registry.adminHash, undefined, "Response darf keine Secrets leaken");
+
+  // Persistierten Zustand im Blob-Store prüfen
+  const savedReg = (await charStore.get("_lobby_meta_registry_", { type: "json" })).registry;
+  assert.equal(savedReg.adminHash, "legacy_admin_hash", "Legacy adminHash muss erhalten bleiben");
+  assert.equal(savedReg.users.Snikkas.passHash, "legacy_snikkas_hash", "Legacy passHash muss erhalten bleiben");
+  assert.deepEqual(savedReg.gmUsers, ["Snikkas"]);
+  const restoredAlpha = savedReg.campaigns.find((c) => c.id === "camp_alpha");
+  const restoredMapOnly = savedReg.campaigns.find((c) => c.id === "camp_maponly");
+  assert.equal(restoredAlpha.name, "Nordland");
+  assert.deepEqual(restoredAlpha.allowedUsers, ["Hannah"]);
+  assert.deepEqual(restoredAlpha.gmUsers, ["Snikkas"]);
+  assert.equal(restoredMapOnly.name, "Ruinen-Kampagne");
+  assert.equal(savedReg.charCampaigns.ch_akara, "camp_alpha");
+  assert.deepEqual(savedReg.enemyMeta.npc_wolf.campaignIds, ["camp_alpha"]);
+  assert.equal(savedReg.enemyMeta.npc_wolf.stance, "hostile");
+
+  // Zweiter Scan zeigt sofort 0 verwaiste Kampagnen & 0 Abweichungen
+  const scan2Res = await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "scanOrphanedCampaigns" }, { Cookie: snikkasCookie }));
+  const scan2Data = await scan2Res.json();
+  assert.equal(scan2Data.orphans.length, 0);
+  assert.equal(scan2Data.mismatchedCharCount, 0);
+  assert.equal(scan2Data.mismatchedEnemyCount, 0);
+  assert.equal(scan2Data.emptyGmUsers, false);
+
+  passed++;
+  console.log("✓ Security #18: Kampagnen-Wipe-Schutz & 1-Klick-Kampagnen-/Karten-Datenrettung");
+})();
+
 console.log(`\nAlle ${passed} Security-Tests erfolgreich bestanden!`);
+
 
 

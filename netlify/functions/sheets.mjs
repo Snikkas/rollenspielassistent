@@ -22,6 +22,10 @@ function getCharStore() {
   return openStore("scherbensturm-chars");
 }
 
+function getMapStore() {
+  return openStore("scherbensturm-maps");
+}
+
 const makeDeStamp = () => {
   try {
     return new Date().toLocaleString("de-DE", {
@@ -101,6 +105,85 @@ export function preserveLegacyHashesOnWrite(prevReg, nextReg, { protectSuperAdmi
   next.users = nextUsers;
   return next;
 }
+
+export function preserveCampaignsOnAdminWrite(prevReg, nextReg, { allowCampaignDelete = false } = {}) {
+  const prev = prevReg && typeof prevReg === "object" ? prevReg : {};
+  const next = nextReg && typeof nextReg === "object" ? { ...nextReg } : {};
+  const prevCamps = Array.isArray(prev.campaigns) ? prev.campaigns.filter((c) => c && typeof c === "object" && String(c.id || "").trim()) : [];
+  const nextCamps = Array.isArray(next.campaigns) ? next.campaigns.filter((c) => c && typeof c === "object" && String(c.id || "").trim()) : [];
+  const prevNonDefault = prevCamps.filter((c) => String(c.id).trim() !== "default");
+  const nextNonDefault = nextCamps.filter((c) => String(c.id).trim() !== "default");
+
+  // Schutz gegen Massen-Verlust (z. B. durch veralteten/leeren Browser-Cache):
+  // - Ohne explizites allowCampaignDelete darf kein Registry-Write bestehende Kampagnen entfernen.
+  // - Selbst mit allowCampaignDelete wird ein Komplett-Wipe von >= 2 Kampagnen auf 0 blockiert (UI löscht stets einzeln).
+  const isSuspiciousMassWipe = prevNonDefault.length >= 2 && nextNonDefault.length === 0;
+  if (prevNonDefault.length > 0 && (!allowCampaignDelete || isSuspiciousMassWipe)) {
+    const nextIds = new Set(nextCamps.map((c) => String(c.id).trim()));
+    const restoredCamps = prevNonDefault.filter((c) => !nextIds.has(String(c.id).trim()));
+    if (restoredCamps.length > 0) {
+      const mergedCamps = [...nextCamps, ...restoredCamps];
+      next.campaigns = mergedCamps;
+      const restoredIds = new Set(restoredCamps.map((c) => String(c.id).trim()));
+
+      // Charakter-Kampagnen-Zuordnungen für bewahrte Kampagnen nicht auf "default" zurücksetzen
+      if (prev.charCampaigns && typeof prev.charCampaigns === "object") {
+        const nextCharCamps = (next.charCampaigns && typeof next.charCampaigns === "object") ? { ...next.charCampaigns } : {};
+        for (const [cid, prevCid] of Object.entries(prev.charCampaigns)) {
+          const pCid = String(prevCid || "").trim();
+          const nCid = String(nextCharCamps[cid] || "").trim();
+          if (restoredIds.has(pCid) && (!nCid || nCid === "default")) {
+            nextCharCamps[cid] = pCid;
+          }
+        }
+        next.charCampaigns = nextCharCamps;
+      }
+
+      // Gegner-Kampagnen-Zuordnungen für bewahrte Kampagnen erhalten
+      if (prev.enemyMeta && typeof prev.enemyMeta === "object") {
+        const nextEnemyMeta = (next.enemyMeta && typeof next.enemyMeta === "object") ? { ...next.enemyMeta } : {};
+        for (const [eid, prevEm] of Object.entries(prev.enemyMeta)) {
+          if (!prevEm || typeof prevEm !== "object") continue;
+          const prevECamps = Array.isArray(prevEm.campaignIds) ? prevEm.campaignIds.map((x) => String(x || "").trim()).filter((x) => restoredIds.has(x)) : [];
+          if (!prevECamps.length) continue;
+          const curEm = nextEnemyMeta[eid];
+          if (!curEm || typeof curEm !== "object") {
+            nextEnemyMeta[eid] = prevEm;
+          } else {
+            const curIds = Array.isArray(curEm.campaignIds) ? curEm.campaignIds.map((x) => String(x || "").trim()).filter(Boolean) : [];
+            const mergedIds = [...new Set([...curIds, ...prevECamps])];
+            nextEnemyMeta[eid] = { ...curEm, campaignIds: mergedIds };
+          }
+        }
+        next.enemyMeta = nextEnemyMeta;
+      }
+
+      // Initiative-Zustände bewahrter Kampagnen erhalten
+      if (prev.initiatives && typeof prev.initiatives === "object") {
+        const nextInis = (next.initiatives && typeof next.initiatives === "object") ? { ...next.initiatives } : {};
+        for (const cid of restoredIds) {
+          if (prev.initiatives[cid] && !nextInis[cid]) {
+            nextInis[cid] = prev.initiatives[cid];
+          }
+        }
+        next.initiatives = nextInis;
+      }
+
+      // Bei offensichtlich leerem Snapshot auch gmUsers/lobbyLogo vom Server erhalten
+      if (nextNonDefault.length === 0) {
+        if (Array.isArray(prev.gmUsers) && prev.gmUsers.length && (!Array.isArray(next.gmUsers) || next.gmUsers.length === 0)) {
+          next.gmUsers = [...prev.gmUsers];
+        }
+        if (prev.lobbyLogo && !next.lobbyLogo) {
+          next.lobbyLogo = prev.lobbyLogo;
+        }
+      }
+    }
+  }
+
+  return next;
+}
+
 
 async function readSheet(store, charId) {
   try {
@@ -1462,6 +1545,410 @@ async function handleExportBackup(store, reqAuth) {
   });
 }
 
+const VALID_CAMP_ID_RE = /^[A-Za-z0-9_-]{2,80}$/;
+
+function isRecoverableCampId(raw) {
+  const cid = String(raw || "").trim();
+  return Boolean(cid && cid !== "default" && cid !== "__templates__" && VALID_CAMP_ID_RE.test(cid));
+}
+
+async function scanOrphanedCampaignsData(store, mapsStore, reg) {
+  const existingCamps = Array.isArray(reg?.campaigns) ? reg.campaigns.filter((c) => c && typeof c === "object" && String(c.id || "").trim()) : [];
+  const existingCampIds = new Set(existingCamps.map((c) => String(c.id).trim()));
+  const foundMap = new Map();
+  const ensureOrphan = (cid) => {
+    if (!isRecoverableCampId(cid) || existingCampIds.has(cid)) return null;
+    if (!foundMap.has(cid)) {
+      foundMap.set(cid, {
+        id: cid,
+        maps: [],
+        characters: [],
+        trashedCharacters: [],
+        enemies: [],
+        owners: new Set(),
+        sharedNoteCount: 0,
+        sharedNoteTitles: [],
+        hasDiceHistory: false,
+        enemyFolderCount: 0
+      });
+    }
+    return foundMap.get(cid);
+  };
+
+  // 1. Karten-Store (scherbensturm-maps) nach _mapidx_<campId> durchsuchen
+  if (mapsStore && typeof mapsStore.list === "function") {
+    try {
+      const mapListRes = await mapsStore.list({ prefix: "_mapidx_" });
+      const mapBlobs = Array.isArray(mapListRes?.blobs) ? mapListRes.blobs : [];
+      const idxKeys = mapBlobs
+        .map((b) => String(b?.key || "").trim())
+        .filter((k) => k.startsWith("_mapidx_"));
+      const BATCH_M = 12;
+      for (let i = 0; i < idxKeys.length; i += BATCH_M) {
+        const chunk = idxKeys.slice(i, i + BATCH_M);
+        const loaded = await Promise.all(
+          chunk.map(async (k) => {
+            const cid = k.slice("_mapidx_".length).trim();
+            if (!isRecoverableCampId(cid) || existingCampIds.has(cid)) return null;
+            try {
+              const doc = await mapsStore.get(k, { type: "json" });
+              return { cid, doc };
+            } catch (e) {
+              return { cid, doc: null };
+            }
+          })
+        );
+        for (const item of loaded) {
+          if (!item) continue;
+          const entry = ensureOrphan(item.cid);
+          if (!entry) continue;
+          const rawMaps = Array.isArray(item.doc?.maps) ? item.doc.maps : [];
+          for (const m of rawMaps) {
+            if (!m || typeof m !== "object") continue;
+            entry.maps.push({
+              id: String(m.id || "").trim(),
+              name: String(m.name || "Unbenannte Karte").trim().slice(0, 64)
+            });
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[sheets] Karten-Store-Scan für Datenrettung fehlgeschlagen:", err);
+    }
+  }
+
+  // 2. Alle Charakter- & NSC-Bögen in scherbensturm-chars nach originaler campaignId / enemyMeta durchsuchen
+  const { blobs } = await store.list();
+  const sheetKeys = (Array.isArray(blobs) ? blobs : [])
+    .map((b) => String(b?.key || "").trim())
+    .filter((k) => k && !k.startsWith("_"));
+
+  const sheetLinks = [];
+  const BATCH_S = 16;
+  for (let i = 0; i < sheetKeys.length; i += BATCH_S) {
+    const chunk = sheetKeys.slice(i, i + BATCH_S);
+    const loaded = await Promise.all(
+      chunk.map(async (key) => {
+        try {
+          const doc = await store.get(key, { type: "json" });
+          return { key, doc };
+        } catch (e) {
+          return { key, doc: null };
+        }
+      })
+    );
+    for (const { key, doc } of loaded) {
+      if (!doc || typeof doc !== "object") continue;
+      const isTrashed = doc._trashed === true;
+      const isEnemy = Boolean(doc.sheetType === "enemy" || doc._summary?.sheetType === "enemy");
+      const name = String(doc.profile?.name || "Unbenannt").trim().slice(0, 64);
+      const owner = String(doc.owner || doc._summary?.owner || reg?.claims?.[key] || "").trim();
+      const rawCamp = String(doc.campaignId || doc._summary?.campaignId || "default").trim() || "default";
+      const enemyMetaRaw = (doc.enemyMeta && typeof doc.enemyMeta === "object")
+        ? doc.enemyMeta
+        : (doc._summary?.enemyMeta && typeof doc._summary.enemyMeta === "object" ? doc._summary.enemyMeta : null);
+      const enemyCampIds = [...new Set([
+        ...(Array.isArray(doc.enemyMeta?.campaignIds) ? doc.enemyMeta.campaignIds : []),
+        ...(Array.isArray(doc._summary?.enemyMeta?.campaignIds) ? doc._summary.enemyMeta.campaignIds : [])
+      ].map((c) => String(c || "").trim()).filter(isRecoverableCampId))];
+
+      if (!isTrashed) {
+        sheetLinks.push({ id: key, name, owner, isEnemy, campId: rawCamp, enemyCampIds, enemyMetaRaw });
+      }
+
+      if (isRecoverableCampId(rawCamp) && !existingCampIds.has(rawCamp)) {
+        const entry = ensureOrphan(rawCamp);
+        if (entry) {
+          if (isTrashed) {
+            entry.trashedCharacters.push({ id: key, name, owner });
+          } else if (isEnemy) {
+            if (!entry.enemies.some((x) => x.id === key)) entry.enemies.push({ id: key, name, owner });
+          } else {
+            if (!entry.characters.some((x) => x.id === key)) entry.characters.push({ id: key, name, owner });
+            if (owner) entry.owners.add(owner);
+          }
+        }
+      }
+
+      for (const ec of enemyCampIds) {
+        if (!existingCampIds.has(ec)) {
+          const entry = ensureOrphan(ec);
+          if (entry && !isTrashed && !entry.enemies.some((x) => x.id === key)) {
+            entry.enemies.push({ id: key, name, owner });
+          }
+        }
+      }
+    }
+  }
+
+  // 3. Gemeinsame Kampagnen-Notizen, Würfel-Verlauf & NSC-Ordner in der Registry prüfen
+  if (reg?.campaignSharedNotes && typeof reg.campaignSharedNotes === "object") {
+    for (const [cid, pages] of Object.entries(reg.campaignSharedNotes)) {
+      const entry = ensureOrphan(cid);
+      if (!entry) continue;
+      const arr = Array.isArray(pages) ? pages : [];
+      entry.sharedNoteCount = arr.length;
+      entry.sharedNoteTitles = arr.map((p) => String(p?.title || "Notiz").trim().slice(0, 48)).filter(Boolean).slice(0, 6);
+    }
+  }
+  if (reg?.diceClearedByCamp && typeof reg.diceClearedByCamp === "object") {
+    for (const cid of Object.keys(reg.diceClearedByCamp)) {
+      const entry = ensureOrphan(cid);
+      if (entry) entry.hasDiceHistory = true;
+    }
+  }
+  if (Array.isArray(reg?.diceFeed)) {
+    for (const d of reg.diceFeed) {
+      const entry = ensureOrphan(d?.campaignId);
+      if (entry) entry.hasDiceHistory = true;
+    }
+  }
+  if (Array.isArray(reg?.enemyFolders)) {
+    for (const f of reg.enemyFolders) {
+      const entry = ensureOrphan(f?.campId);
+      if (entry) entry.enemyFolderCount += 1;
+    }
+  }
+
+  const allPotentialCampIds = new Set([...existingCampIds, ...foundMap.keys()]);
+  let mismatchedCharCount = 0;
+  let mismatchedEnemyCount = 0;
+  const regCharCamps = reg?.charCampaigns && typeof reg.charCampaigns === "object" ? reg.charCampaigns : {};
+  const regEnemyMeta = reg?.enemyMeta && typeof reg.enemyMeta === "object" ? reg.enemyMeta : {};
+  for (const sl of sheetLinks) {
+    if (!sl.isEnemy && isRecoverableCampId(sl.campId) && allPotentialCampIds.has(sl.campId)) {
+      const curRegCamp = String(regCharCamps[sl.id] || "default").trim() || "default";
+      if (curRegCamp !== sl.campId) mismatchedCharCount += 1;
+    }
+    if (sl.isEnemy && sl.enemyCampIds.length) {
+      const curIds = new Set(Array.isArray(regEnemyMeta[sl.id]?.campaignIds) ? regEnemyMeta[sl.id].campaignIds.map((x) => String(x || "").trim()) : []);
+      if (sl.enemyCampIds.some((ec) => allPotentialCampIds.has(ec) && !curIds.has(ec))) {
+        mismatchedEnemyCount += 1;
+      }
+    }
+  }
+
+  const orphans = [...foundMap.values()]
+    .map((o) => {
+      const owners = [...o.owners].sort((a, b) => a.localeCompare(b, "de"));
+      let suggestedName = "";
+      if (o.characters.length) {
+        const sample = o.characters.slice(0, 3).map((c) => c.name).join(", ");
+        suggestedName = `Kampagne (${sample}${o.characters.length > 3 ? " …" : ""})`;
+      } else if (o.maps.length) {
+        suggestedName = `Kampagne (${o.maps[0].name})`;
+      } else if (o.enemies.length) {
+        suggestedName = `Kampagne (${o.enemies[0].name})`;
+      } else {
+        suggestedName = `Wiederhergestellt (${o.id.slice(0, 14)})`;
+      }
+      return {
+        id: o.id,
+        suggestedName: suggestedName.slice(0, 64),
+        maps: o.maps,
+        mapCount: o.maps.length,
+        characters: o.characters,
+        trashedCharacters: o.trashedCharacters,
+        enemies: o.enemies,
+        owners,
+        sharedNoteCount: o.sharedNoteCount,
+        sharedNoteTitles: o.sharedNoteTitles,
+        hasDiceHistory: o.hasDiceHistory,
+        enemyFolderCount: o.enemyFolderCount
+      };
+    })
+    .sort((a, b) => (b.characters.length + b.mapCount) - (a.characters.length + a.mapCount) || a.id.localeCompare(b.id));
+
+  const emptyGmUsers = !(Array.isArray(reg?.gmUsers) && reg.gmUsers.length > 0);
+  return { orphans, sheetLinks, mismatchedCharCount, mismatchedEnemyCount, emptyGmUsers };
+}
+
+async function handleScanOrphanedCampaigns(store, mapsStore, reqAuth) {
+  if (!reqAuth?.isAdmin) {
+    return jsonResp({ error: "Nur Admins können fehlende Kampagnen scannen." }, 403);
+  }
+  const reg = await loadRegistryObj(store);
+  const scan = await scanOrphanedCampaignsData(store, mapsStore, reg);
+  return jsonResp({
+    ok: true,
+    orphans: scan.orphans,
+    mismatchedCharCount: scan.mismatchedCharCount,
+    mismatchedEnemyCount: scan.mismatchedEnemyCount,
+    emptyGmUsers: scan.emptyGmUsers
+  });
+}
+
+async function handleRecoverOrphanedCampaigns(store, mapsStore, body, reqAuth) {
+  if (!reqAuth?.isAdmin) {
+    return jsonResp({ error: "Nur Admins können Kampagnen wiederherstellen." }, 403);
+  }
+  const prevBlob = await store.get(REGISTRY_ID, { type: "json" }).catch(() => null);
+  const prevReg = (prevBlob && typeof prevBlob === "object" && prevBlob.registry && typeof prevBlob.registry === "object")
+    ? prevBlob.registry
+    : {};
+  const scan = await scanOrphanedCampaignsData(store, mapsStore, prevReg);
+
+  const customNames = (body?.names && typeof body.names === "object") ? body.names : {};
+  const archivedSet = new Set(Array.isArray(body?.archivedIds) ? body.archivedIds.map((x) => String(x || "").trim()) : []);
+  const restoreGmUser = body?.restoreGmUser !== false;
+
+  const userKeyByLow = new Map();
+  for (const [uk, uv] of Object.entries(prevReg.users || {})) {
+    if (uk && uv && typeof uv === "object" && !uv._deleted) {
+      userKeyByLow.set(String(uk).trim().toLowerCase(), String(uk).trim());
+    }
+  }
+  const canonicalUser = (raw) => {
+    const clean = String(raw || "").trim();
+    if (!clean) return "";
+    return userKeyByLow.get(clean.toLowerCase()) || clean;
+  };
+
+  const actorCanonical = canonicalUser(reqAuth.actorUser || "");
+  const nextGmUsers = Array.isArray(prevReg.gmUsers)
+    ? [...new Set(prevReg.gmUsers.map(canonicalUser).filter(Boolean))]
+    : [];
+  let restoredGmUser = false;
+  if (restoreGmUser && actorCanonical && !nextGmUsers.some((u) => u.toLowerCase() === actorCanonical.toLowerCase())) {
+    if (nextGmUsers.length === 0) {
+      nextGmUsers.push(actorCanonical);
+      restoredGmUser = true;
+    }
+  }
+
+  const existingCamps = Array.isArray(prevReg.campaigns)
+    ? prevReg.campaigns.filter((c) => c && typeof c === "object" && String(c.id || "").trim())
+    : [];
+  const nextCamps = existingCamps.map((c) => ({ ...c }));
+  if (!nextCamps.some((c) => String(c.id).trim() === "default")) {
+    nextCamps.unshift({
+      id: "default",
+      name: "Ohne Kampagne / Allgemein",
+      allowedUsers: [],
+      gmUsers: [],
+      img: "",
+      color: "",
+      bgColor: "",
+      archived: false,
+      archivedAt: "",
+      archivedAtMs: 0
+    });
+  }
+
+  const restoredCampaigns = [];
+  for (const o of scan.orphans) {
+    const rawCustomName = String(customNames[o.id] || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 64);
+    const campName = rawCustomName || o.suggestedName || `Kampagne (${o.id.slice(0, 12)})`;
+    const allowedUsers = [...new Set(o.owners.map(canonicalUser).filter(Boolean))];
+    const campGms = (restoreGmUser && actorCanonical) ? [actorCanonical] : [];
+    const isArch = archivedSet.has(o.id);
+    const campObj = {
+      id: o.id,
+      name: campName,
+      allowedUsers,
+      gmUsers: campGms,
+      img: "",
+      color: "",
+      bgColor: "",
+      archived: isArch,
+      archivedAt: isArch ? makeDeStamp() : "",
+      archivedAtMs: isArch ? Date.now() : 0
+    };
+    nextCamps.push(campObj);
+    restoredCampaigns.push({ id: o.id, name: campName, mapCount: o.mapCount, charCount: o.characters.length, enemyCount: o.enemies.length });
+  }
+
+  const activeCampIds = new Set(nextCamps.filter((c) => c && (c.id === "default" || !c.archived)).map((c) => String(c.id).trim()));
+  const validCampIds = new Set(nextCamps.map((c) => String(c.id).trim()));
+
+  const nextCharCampaigns = (prevReg.charCampaigns && typeof prevReg.charCampaigns === "object")
+    ? { ...prevReg.charCampaigns }
+    : {};
+  const nextEnemyMeta = (prevReg.enemyMeta && typeof prevReg.enemyMeta === "object")
+    ? { ...prevReg.enemyMeta }
+    : {};
+  const nextPublicNotes = (prevReg.publicNotes && typeof prevReg.publicNotes === "object")
+    ? { ...prevReg.publicNotes }
+    : {};
+
+  let restoredCharLinks = 0;
+  let restoredEnemyLinks = 0;
+  const nowMs = Date.now();
+  for (const sl of scan.sheetLinks) {
+    if (!sl.isEnemy && isRecoverableCampId(sl.campId) && activeCampIds.has(sl.campId)) {
+      const curCamp = String(nextCharCampaigns[sl.id] || "default").trim() || "default";
+      if (curCamp !== sl.campId) {
+        nextCharCampaigns[sl.id] = sl.campId;
+        if (nextPublicNotes[sl.id] && typeof nextPublicNotes[sl.id] === "object") {
+          nextPublicNotes[sl.id] = { ...nextPublicNotes[sl.id], campaignId: sl.campId };
+        }
+        restoredCharLinks += 1;
+      }
+    }
+    if (sl.isEnemy) {
+      const validECamps = sl.enemyCampIds.filter((ec) => validCampIds.has(ec));
+      if (validECamps.length) {
+        const curEm = (nextEnemyMeta[sl.id] && typeof nextEnemyMeta[sl.id] === "object") ? nextEnemyMeta[sl.id] : {};
+        const curIds = Array.isArray(curEm.campaignIds) ? curEm.campaignIds.map((x) => String(x || "").trim()).filter((x) => validCampIds.has(x)) : [];
+        const mergedIds = [...new Set([...curIds, ...validECamps])];
+        if (mergedIds.length > curIds.length || !nextEnemyMeta[sl.id]) {
+          const srcMeta = sl.enemyMetaRaw && typeof sl.enemyMetaRaw === "object" ? sl.enemyMetaRaw : {};
+          nextEnemyMeta[sl.id] = {
+            isEnemy: true,
+            campaignIds: mergedIds,
+            diceVisibleByCamp: (curEm.diceVisibleByCamp && typeof curEm.diceVisibleByCamp === "object" && Object.keys(curEm.diceVisibleByCamp).length)
+              ? curEm.diceVisibleByCamp
+              : (srcMeta.diceVisibleByCamp && typeof srcMeta.diceVisibleByCamp === "object" ? srcMeta.diceVisibleByCamp : {}),
+            folderByCamp: (curEm.folderByCamp && typeof curEm.folderByCamp === "object" && Object.keys(curEm.folderByCamp).length)
+              ? curEm.folderByCamp
+              : (srcMeta.folderByCamp && typeof srcMeta.folderByCamp === "object" ? srcMeta.folderByCamp : {}),
+            archived: Boolean(curEm.archived ?? srcMeta.archived ?? false),
+            category: String(curEm.category ?? srcMeta.category ?? "").trim().slice(0, 60),
+            ...(curEm.stance || srcMeta.stance ? { stance: String(curEm.stance || srcMeta.stance) } : {}),
+            updatedAtMs: Math.max(nowMs, toIntSafe(curEm.updatedAtMs, 0) + 1)
+          };
+          if (isRecoverableCampId(sl.campId) && activeCampIds.has(sl.campId)) {
+            nextCharCampaigns[sl.id] = sl.campId;
+          }
+          restoredEnemyLinks += 1;
+        }
+      }
+    }
+  }
+
+  const updatedReg = preserveLegacyHashesOnWrite(
+    prevReg,
+    {
+      ...prevReg,
+      campaigns: nextCamps,
+      gmUsers: nextGmUsers,
+      charCampaigns: nextCharCampaigns,
+      enemyMeta: nextEnemyMeta,
+      publicNotes: nextPublicNotes
+    },
+    { protectSuperAdmin: !reqAuth.isSuperAdmin }
+  );
+
+  const nextBlob = {
+    ...(prevBlob && typeof prevBlob === "object" ? prevBlob : {}),
+    charId: REGISTRY_ID,
+    profile: { name: "__REGISTRY__" },
+    registry: updatedReg,
+    _summary: { ...(prevBlob?._summary || {}), updatedAt: makeDeStamp() }
+  };
+  await store.setJSON(REGISTRY_ID, nextBlob);
+  try { await store.delete(LOBBY_INDEX_ID); } catch (e) {}
+
+  return jsonResp({
+    ok: true,
+    restoredCampaigns,
+    restoredCharLinks,
+    restoredEnemyLinks,
+    restoredGmUser,
+    registry: stripRegistrySecrets(updatedReg)
+  });
+}
+
 async function handleSheetsRequest(req) {
   if (req.method === "OPTIONS") {
     return preflightResponse(SHEET_METHODS, req);
@@ -1562,6 +2049,12 @@ async function handleSheetsRequest(req) {
       }
       if (body && body.action === "exportBackup") {
         return await handleExportBackup(store, reqAuth);
+      }
+      if (body && body.action === "scanOrphanedCampaigns") {
+        return await handleScanOrphanedCampaigns(store, getMapStore(), reqAuth);
+      }
+      if (body && body.action === "recoverOrphanedCampaigns") {
+        return await handleRecoverOrphanedCampaigns(store, getMapStore(), body, reqAuth);
       }
       const authBody = {
         ...body,
@@ -1717,6 +2210,7 @@ async function handleSheetsRequest(req) {
                 })
               );
             }
+            delete body._allowCampaignDelete;
             const nextReg = preserveLegacyHashesOnWrite(prevReg, sanitized, { protectSuperAdmin: true });
             await store.setJSON(REGISTRY_ID, { ...body, registry: nextReg });
             return jsonResp({ ok: true, id: charId });
@@ -1730,7 +2224,10 @@ async function handleSheetsRequest(req) {
               }
             }
           }
-          const nextReg = preserveLegacyHashesOnWrite(prevReg, body.registry || {}, {
+          const allowCampaignDelete = body._allowCampaignDelete === true;
+          delete body._allowCampaignDelete;
+          const guardedReg = preserveCampaignsOnAdminWrite(prevReg, body.registry || {}, { allowCampaignDelete });
+          const nextReg = preserveLegacyHashesOnWrite(prevReg, guardedReg, {
             protectSuperAdmin: !reqAuth.isSuperAdmin
           });
           await store.setJSON(REGISTRY_ID, { ...body, registry: nextReg });
