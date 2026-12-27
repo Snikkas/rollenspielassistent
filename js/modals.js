@@ -2,7 +2,7 @@ import {
   ATTRS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, STATUS_DUR_TYPES, CUSTOM_STATUS_TEMPLATES, SYSTEM_ICON_DEFS, SEC_META, DEF_MAIN_ARTS, DEF_ACTION_SUBS, PW_ACTION_WEIGHT_LABELS, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, simpleHash, safeStorageSet, renderItemBadgeHtml, ITEM_BADGE_ICONS, safeImgUrl, sanitizeSvgDataUrl
+  $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, safeStorageSet, renderItemBadgeHtml, ITEM_BADGE_ICONS, safeImgUrl, sanitizeSvgDataUrl
 } from './utils.js';
 import {
   hooks
@@ -276,7 +276,6 @@ export function closeActiveModal(force=false){
   UI.modal=null;
   UI.profileUser='';
   UI.adminReturnModal='';
-  UI.adminPinError='';
   UI.adminResetPwResult=null;
   UI.adminSecurityError='';
   UI.confirmReset2faUser='';
@@ -1748,11 +1747,9 @@ export function getActiveModalScrollKey(){
 }
 export function openAdminPanel(){
   closeCtxMenu();
-  CLOUD.showAdminBar=false;
   CLOUD.confirmPermDelTrashId=null;
   CLOUD.confirmEmptyTrash=false;
   UI.adminReturnModal='';
-  UI.adminPinError='';
   UI.adminSecurityError='';
   UI.modal='adminPanel';
   renderModal(false,true);

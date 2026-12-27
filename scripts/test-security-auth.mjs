@@ -1511,4 +1511,172 @@ await (async () => {
   console.log("✓ Security #15: YouTube 2-Klick-Schutz, WebRTC Opt-out & CSP-/Header-Verifikation");
 })();
 
+// 16. Abschluss-Audit: mustChangePassword-Vollsperre, exklusive Snikkas-Admin-Matrix, CSRF-Origin & 404-Schutz
+await (async () => {
+  resetStores();
+
+  // Bootstrap Snikkas + Einladungscode + Accounts (CoAdmin, CampGM, Player)
+  const rSnikkas = await callAuth({ action: "register", username: "Snikkas", password: "SnikkasStrong!2026" });
+  assert.equal(rSnikkas.status, 201);
+  const snikkasCookie = cookiePairFromRes(rSnikkas.res, "__Host-st_session");
+
+  const rInv = await callAuth({ action: "setInviteCode", inviteCode: "AUDIT-CODE-2026" }, { cookie: snikkasCookie });
+  assert.equal(rInv.status, 200);
+
+  const rCo = await callAuth({ action: "register", username: "CoAdmin", password: "CoAdminStrong!2026", inviteCode: "AUDIT-CODE-2026" });
+  assert.equal(rCo.status, 201);
+  const rGm = await callAuth({ action: "register", username: "CampGM", password: "CampGmStrong!2026", inviteCode: "AUDIT-CODE-2026" });
+  assert.equal(rGm.status, 201);
+  const gmCookie = cookiePairFromRes(rGm.res, "__Host-st_session");
+  const rPlayer = await callAuth({ action: "register", username: "Player", password: "PlayerStrong!2026", inviteCode: "AUDIT-CODE-2026" });
+  assert.equal(rPlayer.status, 201);
+  const playerCookie = cookiePairFromRes(rPlayer.res, "__Host-st_session");
+
+  // CampGM als globaler & Kampagnen-GM in der Registry eintragen (aber KEIN Admin!)
+  const charsStore = globalThis.__MOCK_STORES__.get("scherbensturm-chars");
+  const regBlob = charsStore.get("_lobby_meta_registry_") || { charId: "_lobby_meta_registry_", registry: {} };
+  regBlob.registry = {
+    ...(regBlob.registry || {}),
+    gmUsers: ["CampGM"],
+    campaigns: [
+      { id: "default", name: "Allgemein", allowedUsers: [], gmUsers: [] },
+      { id: "camp_1", name: "Testkampagne", allowedUsers: ["Player", "CampGM"], gmUsers: ["CampGM"] }
+    ]
+  };
+  charsStore.set("_lobby_meta_registry_", regBlob);
+
+  // Snikkas ernennt CoAdmin, setzt danach dessen Passwort zurück -> mustChangePassword: true
+  const rPromote = await callAuth({ action: "setCoAdmin", targetUser: "CoAdmin", enabled: true }, { cookie: snikkasCookie });
+  assert.equal(rPromote.status, 200);
+  const rResetCo = await callAuth({ action: "adminResetPassword", targetUser: "CoAdmin" }, { cookie: snikkasCookie });
+  assert.equal(rResetCo.status, 200);
+  const tempPw = rResetCo.data.tempPassword;
+  assert.ok(tempPw && tempPw.length >= 10);
+
+  const rCoTempLogin = await callAuth({ action: "login", username: "CoAdmin", password: tempPw });
+  assert.equal(rCoTempLogin.status, 200);
+  assert.equal(rCoTempLogin.data.mustChangePassword, true);
+  assert.equal(rCoTempLogin.data.inviteCode, undefined, "mustChangePassword-Session darf keinen inviteCode leaken");
+  assert.equal(rCoTempLogin.data.coAdmins, undefined, "mustChangePassword-Session darf keine coAdmins leaken");
+  assert.equal(rCoTempLogin.data.usersWith2fa, undefined, "mustChangePassword-Session darf keine usersWith2fa leaken");
+  assert.equal(rCoTempLogin.data.liveDiceTopic, undefined, "mustChangePassword-Session darf kein liveDiceTopic leaken");
+  const coTempCookie = cookiePairFromRes(rCoTempLogin.res, "__Host-st_session");
+
+  // Alle 11 geschützten Auth-Aktionen müssen bei mustChangePassword=true mit HTTP 403 blockiert werden
+  const blockedActions = [
+    { action: "adminResetPassword", targetUser: "Player" },
+    { action: "setCoAdmin", targetUser: "Player", enabled: true },
+    { action: "setInviteCode", inviteCode: "HACKED-2026" },
+    { action: "setLiveRelay", enabled: false },
+    { action: "renameUser", oldName: "CoAdmin", newName: "CoAdmin2" },
+    { action: "adminDeleteUser", targetUser: "Player" },
+    { action: "totpSetupStart" },
+    { action: "totpSetupConfirm", code: "123456" },
+    { action: "totpDisable", password: tempPw, code: "123456" },
+    { action: "regenerateBackupCodes", password: tempPw, code: "123456" },
+    { action: "adminReset2fa", targetUser: "Player" }
+  ];
+  for (const payload of blockedActions) {
+    const res = await callAuth(payload, { cookie: coTempCookie });
+    assert.equal(res.status, 403, `mustChangePassword muss ${payload.action} mit 403 blockieren (war ${res.status})`);
+    assert.equal(res.data.mustChangePassword, true, `${payload.action} meldet mustChangePassword: true`);
+  }
+
+  // Nach Passwortänderung ist CoAdmin regulär aktiv, darf aber weiterhin weder Co-Admins verwalten noch Snikkas antasten
+  const rCoChangePw = await callAuth(
+    { action: "changePassword", currentPassword: tempPw, newPassword: "CoAdminFresh!2026" },
+    { cookie: coTempCookie }
+  );
+  assert.equal(rCoChangePw.status, 200);
+  const coCookie = cookiePairFromRes(rCoChangePw.res, "__Host-st_session");
+
+  assert.equal((await callAuth({ action: "setCoAdmin", targetUser: "Player", enabled: true }, { cookie: coCookie })).status, 403);
+  assert.equal((await callAuth({ action: "adminResetPassword", targetUser: "Snikkas" }, { cookie: coCookie })).status, 403);
+  assert.equal((await callAuth({ action: "adminDeleteUser", targetUser: "Snikkas" }, { cookie: coCookie })).status, 403);
+  assert.equal((await callAuth({ action: "adminReset2fa", targetUser: "Snikkas" }, { cookie: coCookie })).status, 403);
+  assert.equal((await callAuth({ action: "renameUser", oldName: "Snikkas", newName: "Snikkas" }, { cookie: coCookie })).status, 403);
+
+  // CoAdmin wieder entfernen -> ab jetzt ist ausschließlich Snikkas Admin!
+  const rDemote = await callAuth({ action: "setCoAdmin", targetUser: "CoAdmin", enabled: false }, { cookie: snikkasCookie });
+  assert.equal(rDemote.status, 200);
+  assert.deepEqual(rDemote.data.coAdmins, []);
+
+  // Exklusive Admin-Matrix: Player, CampGM und entzogener Ex-CoAdmin erhalten 403 auf JEDE Admin-Funktion
+  for (const [label, cookie] of [["Player", playerCookie], ["CampGM", gmCookie], ["Ex-CoAdmin", coCookie]]) {
+    const meRes = await callAuth({ action: "me" }, { cookie });
+    assert.equal(meRes.data.isAdmin, false, `${label} darf kein Admin sein`);
+    assert.equal(meRes.data.isSuperAdmin, false, `${label} darf kein Super-Admin sein`);
+    assert.equal(meRes.data.inviteCode, undefined, `${label} darf keinen inviteCode sehen`);
+
+    for (const payload of [
+      { action: "setCoAdmin", targetUser: "Player", enabled: true },
+      { action: "setInviteCode", inviteCode: "NOPE-123456" },
+      { action: "setLiveRelay", enabled: false },
+      { action: "adminResetPassword", targetUser: "Player" },
+      { action: "adminDeleteUser", targetUser: "Player" },
+      { action: "adminReset2fa", targetUser: "Player" }
+    ]) {
+      const aRes = await callAuth(payload, { cookie });
+      assert.equal(aRes.status, 403, `${label} muss bei auth.${payload.action} HTTP 403 erhalten`);
+    }
+
+    for (const sheetBody of [
+      { action: "listTrash" },
+      { action: "restoreSheet", charId: "char_dummy" },
+      { action: "permanentDeleteSheet", charId: "char_dummy" },
+      { action: "emptyTrash" },
+      { action: "exportBackup" },
+      { charId: "_power_library_", powers: [] },
+      { charId: "_patchnotes_", notes: [] }
+    ]) {
+      const sRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, sheetBody, { Cookie: cookie }));
+      assert.equal(sRes.status, 403, `${label} muss bei sheets(${sheetBody.action || sheetBody.charId}) HTTP 403 erhalten`);
+    }
+    const trashGet = await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?trashed=1`, null, { Cookie: cookie }));
+    assert.equal(trashGet.status, 403, `${label} muss bei GET ?trashed=1 HTTP 403 erhalten`);
+  }
+
+  // Cross-Origin CSRF-Guard auf allen drei Backends (selbst mit gültiger Snikkas-Session!)
+  const evilHeaders = { Cookie: snikkasCookie, Origin: "https://evil.example" };
+  assert.equal((await authMod.default(makeReq("POST", AUTH_URL, { action: "setLiveRelay", enabled: false }, evilHeaders))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "listTrash" }, evilHeaders))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("PATCH", SHEETS_URL, { charId: "char_x", key: "lpCurrent", delta: -1 }, evilHeaders))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("DELETE", `${SHEETS_URL}?id=char_x`, null, evilHeaders))).status, 403);
+  assert.equal((await mapsMod.default(makeReq("POST", MAPS_URL, { action: "load", campId: "camp_1" }, evilHeaders))).status, 403);
+
+  // Erlaubte Origin funktioniert weiterhin normal
+  const okOriginRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "listTrash" }, {
+    Cookie: snikkasCookie,
+    Origin: "https://rollenspielassistent.de"
+  }));
+  assert.equal(okOriginRes.status, 200);
+  assert.equal(okOriginRes.headers.get("access-control-allow-origin"), "https://rollenspielassistent.de");
+
+  // netlify.toml 404-Schutz für interne Dateien & Verzeichnisse (bei publish = ".")
+  const fs = await import("node:fs");
+  const toml = fs.readFileSync(new URL("../netlify.toml", import.meta.url), "utf8");
+  for (const shieldedPath of [
+    "/scripts/*",
+    "/docs/*",
+    "/netlify/*",
+    "/node_modules/*",
+    "/.git/*",
+    "/GEMINI.md",
+    "/ANLEITUNG_NETLIFY.txt",
+    "/package.json",
+    "/package-lock.json",
+    "/netlify.toml",
+    "/.gitignore"
+  ]) {
+    const escaped = shieldedPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const blockRe = new RegExp(`\\[\\[redirects\\]\\][\\s\\S]{0,180}from\\s*=\\s*"${escaped}"[\\s\\S]{0,120}status\\s*=\\s*404[\\s\\S]{0,60}force\\s*=\\s*true`);
+    assert.ok(blockRe.test(toml), `netlify.toml muss ${shieldedPath} per status = 404 & force = true schützen`);
+  }
+  assert.ok(!toml.includes('from = "/.netlify/*"'), "netlify.toml darf /.netlify/* (Functions) nicht blockieren");
+
+  passed++;
+  console.log("✓ Security #16: mustChangePassword-Vollsperre, exklusive Snikkas-Admin-Matrix, CSRF-Origin & 404-Schutz");
+})();
+
 console.log(`\nAlle ${passed} Security-Tests erfolgreich bestanden!`);
+

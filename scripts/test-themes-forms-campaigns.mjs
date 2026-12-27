@@ -1186,8 +1186,9 @@ await (async () => {
   assert.equal(okMapPost.headers.get('Vary'), 'Origin');
   assert.equal(okMapPost.headers.get('X-Content-Type-Options'), 'nosniff');
 
+  // Fremde Origin auf mutierendem POST wird direkt am CSRF-Origin-Guard mit 403 abgelehnt
   const badMapPost = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'unknown' }, { Origin: 'https://evil.example' }));
-  assert.equal(badMapPost.status, 401);
+  assert.equal(badMapPost.status, 403);
   assert.equal(badMapPost.headers.get('Access-Control-Allow-Origin'), null);
   assert.equal(badMapPost.headers.get('Access-Control-Allow-Credentials'), null);
   assert.equal(badMapPost.headers.get('Vary'), 'Origin');
@@ -1215,9 +1216,8 @@ await (async () => {
       assert.equal(rOk.headers.get('Vary'), 'Origin');
 
       const rBad = await fn(makeBoomReq(url, 'https://evil.example'));
-      assert.equal(rBad.status, 500, `${label} liefert 500 auch für fremde Origin`);
+      assert.equal(rBad.status, 403, `${label} blockiert fremde Origin auf POST per CSRF-Guard vor req.json()`);
       const dBad = await rBad.json();
-      assert.equal(dBad.error, 'Interner Serverfehler.');
       assert.ok(!JSON.stringify(dBad).includes('SECRET_INTERNAL_DETAIL_XYZ'));
       assert.equal(rBad.headers.get('Access-Control-Allow-Origin'), null);
       assert.equal(rBad.headers.get('Vary'), 'Origin');
