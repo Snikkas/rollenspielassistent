@@ -280,4 +280,82 @@ assert.equal(rCorsBad.headers.get('Access-Control-Allow-Origin'), null);
 assert.equal(rCorsBad.headers.get('Access-Control-Allow-Credentials'), null);
 assert.equal(rCorsBad.headers.get('Vary'), 'Origin');
 
+// 7. Race-Condition-Schutz: Pull auf noch nicht gespeicherten Charakter erzeugt KEINEN leeren Snapshot
+const rPending = await handleSheetRoom(
+  charsStore,
+  { action: 'sheetRoomPull', charId: 'c_brand_new' },
+  makeRoomReq('Alice')
+);
+assert.equal(rPending.status, 200);
+const dPending = await rPending.json();
+assert.equal(dPending.ok, true);
+assert.equal(dPending.pending, true, 'Noch nicht gespeicherter Bogen liefert pending: true');
+assert.equal(dPending.snap, null, 'Noch nicht gespeicherter Bogen liefert keinen Snapshot');
+const roomMap = globalThis.__ROOM_TEST_STORES__.get('scherbensturm-sheet-room');
+assert.equal(roomMap.has('snap:c_brand_new'), false, 'Es darf kein leerer snap:-Blob angelegt werden');
+
+// Sobald der Charakter gespeichert wurde, baut der nächste Pull den echten Snapshot sauber auf
+charsMap.set('c_brand_new', {
+  charId: 'c_brand_new',
+  owner: 'Alice',
+  campaignId: 'default',
+  profile: { name: 'Neuer Held', ancestry: 'Mensch', concept: 'Krieger' },
+  attributes: { ST: { vw: 20, pot: 0, mod: 0, tr: [false, false, false, false, false, false] } },
+  secondary: { lpCurrent: 8, lpMod: 0 }
+});
+const rReadyAfterSave = await handleSheetRoom(
+  charsStore,
+  { action: 'sheetRoomPull', charId: 'c_brand_new' },
+  makeRoomReq('Alice')
+);
+assert.equal(rReadyAfterSave.status, 200);
+const dReadyAfterSave = await rReadyAfterSave.json();
+assert.equal(dReadyAfterSave.ok, true);
+assert.ok(dReadyAfterSave.snap?.gen && dReadyAfterSave.snap?.stateB64, 'Nach Cloud-Save wird ein gültiger Snapshot geliefert');
+const checkNewDoc = new Y.Doc();
+Y.applyUpdate(checkNewDoc, new Uint8Array(Buffer.from(dReadyAfterSave.snap.stateB64, 'base64')));
+assert.equal(readTree(checkNewDoc.getMap('tree')).profile?.name, 'Neuer Held');
+
+// 8. Selbstheilung: Bereits vergifteter leerer Snapshot (z. B. auf Beta) wird automatisch aus charsStore neu aufgebaut
+const poisonedDoc = new Y.Doc();
+poisonedDoc.getMap('tree');
+roomMap.set('snap:c_poisoned', {
+  gen: 'gen_poisoned_empty',
+  stateB64: Buffer.from(Y.encodeStateAsUpdate(poisonedDoc)).toString('base64'),
+  coveredAt: 0,
+  at: Date.now() - 5000
+});
+charsMap.set('c_poisoned', {
+  charId: 'c_poisoned',
+  owner: 'Alice',
+  campaignId: 'default',
+  profile: { name: 'Geheilter Held', ancestry: 'Elf', concept: 'Magier' },
+  attributes: { ST: { vw: 20, pot: 0, mod: 0, tr: [false, false, false, false, false, false] } },
+  secondary: { lpCurrent: 8, lpMod: 0 }
+});
+const rHealed = await handleSheetRoom(
+  charsStore,
+  { action: 'sheetRoomPull', charId: 'c_poisoned' },
+  makeRoomReq('Alice')
+);
+assert.equal(rHealed.status, 200);
+const dHealed = await rHealed.json();
+assert.equal(dHealed.ok, true);
+assert.notEqual(dHealed.snap?.gen, 'gen_poisoned_empty', 'Vergifteter Snapshot erhält eine neue gen');
+const healedDoc = new Y.Doc();
+Y.applyUpdate(healedDoc, new Uint8Array(Buffer.from(dHealed.snap.stateB64, 'base64')));
+assert.equal(readTree(healedDoc.getMap('tree')).profile?.name, 'Geheilter Held');
+
+// 9. Client-Schutzschild: applyProjection darf einen gültigen Bogen niemals mit {} löschen
+const protectedSheet = {
+  charId: 'c_guard',
+  ...sheet(),
+  attributes: { ST: { vw: 20 } }
+};
+applyProjection(protectedSheet, {});
+assert.equal(protectedSheet.charId, 'c_guard', 'charId bleibt bei leerer Projektion erhalten');
+assert.equal(protectedSheet.profile?.name, 'Kael', 'profile bleibt bei leerer Projektion erhalten');
+assert.equal(protectedSheet.attributes?.ST?.vw, 20, 'attributes bleiben bei leerer Projektion erhalten');
+assert.equal(protectedSheet.secondary?.lpCurrent, 8, 'secondary bleibt bei leerer Projektion erhalten');
+
 console.log('sheet-room ok');
