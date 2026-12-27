@@ -1326,4 +1326,188 @@ await (async () => {
   console.log("✓ Security #12: 1-Klick-Admin-JSON-Backup (ACL, Inhalt, Ausschlüsse & 0 Secrets)");
 })();
 
+// 13. ntfy.sh Live-Relay 256-Bit-Topic, Rotation & Deaktivierung
+await (async () => {
+  resetStores();
+
+  // Ungemeldet darf niemals ein Live-Topic geliefert werden
+  const unauthMe = await callAuth({ action: "me" }, { ip: "198.51.100.90" });
+  assert.equal(unauthMe.status, 200);
+  assert.equal(unauthMe.data.authenticated, false);
+  assert.equal(unauthMe.data.liveDiceTopic, undefined, "Ungemeldet erhält kein Live-Topic");
+
+  // Nach Registrierung/Login wird automatisch ein 256-Bit-Topic erzeugt
+  const snkReg = await callAuth({ action: "register", username: "Snikkas", password: "OwnerPassword1" }, { ip: "198.51.100.90" });
+  assert.equal(snkReg.status, 201);
+  const snkCookie = cookiePairFromRes(snkReg.res, "__Host-st_session");
+  assert.equal(snkReg.data.liveRelayEnabled, true);
+  assert.match(snkReg.data.liveDiceTopic, /^st_live_[0-9a-f]{64}$/, "256-Bit Live-Topic wird automatisch erzeugt");
+  const topic1 = snkReg.data.liveDiceTopic;
+
+  // Normaler Spieler erhält dasselbe Gruppen-Topic, darf aber setLiveRelay nicht aufrufen
+  const invCode = (await callAuth({ action: "setInviteCode", generate: true }, { cookie: snkCookie })).data.inviteCode;
+  const bobReg = await callAuth({ action: "register", username: "Bob", password: "BobPassword12", inviteCode: invCode }, { ip: "198.51.100.91" });
+  assert.equal(bobReg.status, 201);
+  assert.equal(bobReg.data.liveDiceTopic, topic1, "Gruppenmitglieder teilen dasselbe 256-Bit-Topic");
+  const bobCookie = cookiePairFromRes(bobReg.res, "__Host-st_session");
+
+  assert.equal((await callAuth({ action: "setLiveRelay", rotate: true }, { cookie: bobCookie })).status, 403, "Spieler darf Topic nicht rotieren");
+  assert.equal((await callAuth({ action: "setLiveRelay", enabled: false }, { cookie: bobCookie })).status, 403, "Spieler darf Live-Relay nicht deaktivieren");
+  assert.equal((await callAuth({ action: "setLiveRelay", rotate: true })).status, 401, "Ungemeldet darf Live-Relay nicht ändern");
+
+  // Admin rotiert Topic -> neues, anderes 256-Bit-Topic
+  const rotRes = await callAuth({ action: "setLiveRelay", rotate: true }, { cookie: snkCookie });
+  assert.equal(rotRes.status, 200);
+  assert.equal(rotRes.data.rotated, true);
+  assert.match(rotRes.data.liveDiceTopic, /^st_live_[0-9a-f]{64}$/);
+  assert.notEqual(rotRes.data.liveDiceTopic, topic1, "Rotiertes Topic unterscheidet sich vom alten Topic");
+  const topic2 = rotRes.data.liveDiceTopic;
+
+  // Admin deaktiviert externes Live-Relay -> me liefert enabled=false & leeres Topic
+  const offRes = await callAuth({ action: "setLiveRelay", enabled: false }, { cookie: snkCookie });
+  assert.equal(offRes.status, 200);
+  assert.equal(offRes.data.liveRelayEnabled, false);
+  assert.equal(offRes.data.liveDiceTopic, "");
+
+  const bobMeOff = await callAuth({ action: "me" }, { cookie: bobCookie });
+  assert.equal(bobMeOff.data.liveRelayEnabled, false);
+  assert.equal(bobMeOff.data.liveDiceTopic, "", "Deaktiviertes Live-Relay liefert kein Topic mehr aus");
+
+  // Wieder aktivieren -> gültiges 256-Bit-Topic zurück
+  const onRes = await callAuth({ action: "setLiveRelay", enabled: true }, { cookie: snkCookie });
+  assert.equal(onRes.status, 200);
+  assert.equal(onRes.data.liveRelayEnabled, true);
+  assert.equal(onRes.data.liveDiceTopic, topic2);
+
+  passed++;
+  console.log("✓ Security #13: 256-Bit Live-Relay-Topic, Rotation, ACL & komplette ntfy.sh-Abschaltung");
+})();
+
+// 14. SVG-Upload-Sanitizer, safeImgUrl/safeCssUrl & Server-Medien-Validierung in sheets.mjs
+await (async () => {
+  resetStores();
+  const utilsMod = await import("../js/utils.js");
+  const { sanitizeSvgMarkup, sanitizeSvgDataUrl, safeImgUrl, safeCssUrl } = utilsMod;
+
+  const cleanSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#38bdf8"/></svg>`;
+  assert.ok(sanitizeSvgMarkup(cleanSvg).includes("<svg"), "Sauberes SVG wird akzeptiert");
+  const cleanB64 = `data:image/svg+xml;base64,${Buffer.from(cleanSvg, "utf8").toString("base64")}`;
+  const cleanedDataUrl = sanitizeSvgDataUrl(cleanB64);
+  assert.ok(cleanedDataUrl.startsWith("data:image/svg+xml;charset=utf-8,"), "Sauberes Base64-SVG wird sicher re-enkodiert");
+
+  const badSvgs = [
+    `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><circle r="5"/></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><body><img src=x onerror=alert(1)></body></foreignObject></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"><rect width="10" height="10"/></a></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/track.png"/></svg>`,
+    `<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg>&xxe;</svg>`
+  ];
+  for (const evil of badSvgs) {
+    assert.equal(sanitizeSvgMarkup(evil), "", `Bösartiges SVG wird blockiert: ${evil.slice(0, 48)}`);
+    const evilB64 = `data:image/svg+xml;base64,${Buffer.from(evil, "utf8").toString("base64")}`;
+    assert.equal(safeImgUrl(evilB64), "", "Bösartige SVG-Data-URL wird durch safeImgUrl blockiert");
+  }
+
+  assert.equal(safeImgUrl("javascript:alert(1)"), "");
+  assert.equal(safeImgUrl("data:text/html;base64,PHNjcmlwdD4="), "");
+  assert.equal(safeImgUrl("data:image/png;base64,iVBORw0KGgo="), "data:image/png;base64,iVBORw0KGgo=");
+  assert.equal(safeCssUrl(`https://example.com/a.png") ; background:red`), "");
+  assert.equal(safeCssUrl("data:image/png;base64,iVBORw0KGgo="), "data:image/png;base64,iVBORw0KGgo=");
+
+  // Serverseitige Prüfung in sheets.mjs für _custom_icons_ und _token_markers_
+  const snkCookie = cookiePairFromRes((await callAuth({ action: "register", username: "Snikkas", password: "OwnerPassword1" }, { ip: "198.51.100.92" })).res, "__Host-st_session");
+  const evilIconUrl = `data:image/svg+xml;base64,${Buffer.from(badSvgs[0], "utf8").toString("base64")}`;
+  assert.equal(
+    (await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "_custom_icons_", icons: { status_nass: evilIconUrl } }, { Cookie: snkCookie }))).status,
+    400,
+    "Server blockt bösartiges SVG in _custom_icons_"
+  );
+  assert.equal(
+    (await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "_token_markers_", items: [{ id: "m1", url: "javascript:alert(1)" }] }, { Cookie: snkCookie }))).status,
+    400,
+    "Server blockt javascript:-URL in _token_markers_"
+  );
+  assert.equal(
+    (await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "_custom_icons_", icons: { status_nass: cleanedDataUrl } }, { Cookie: snkCookie }))).status,
+    200,
+    "Server akzeptiert sauberes SVG in _custom_icons_"
+  );
+  assert.equal(
+    (await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "_token_markers_", items: [{ id: "m1", url: "data:image/png;base64,iVBORw0KGgo=" }] }, { Cookie: snkCookie }))).status,
+    200,
+    "Server akzeptiert sauberes PNG in _token_markers_"
+  );
+
+  passed++;
+  console.log("✓ Security #14: SVG-Sanitizer, safeImgUrl/safeCssUrl & Server-Medien-Validierung (400/200)");
+})();
+
+// 15. YouTube 2-Klick-Schutz, WebRTC Opt-out & CSP-/Datenschutz-Header
+await (async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+
+  // 15a. WebRTC Opt-out: Bei enabled=false darf RTCPeerConnection niemals instanziiert werden
+  const rtcMod = await import("../js/map-rtc.js");
+  let rtcConstructed = 0;
+  const prevWin = globalThis.window;
+  globalThis.window = {
+    RTCPeerConnection: class FakeRtc {
+      constructor() { rtcConstructed++; }
+    }
+  };
+  try {
+    rtcMod.initMapRtc({
+      tabId: "tab_a",
+      enabled: false,
+      getCampId: () => "camp_1",
+      getMapId: () => "map_1",
+      getExpectedPeerCount: () => 2,
+      sendSignal: () => {},
+      onPacket: () => {}
+    });
+    assert.equal(rtcMod.isMapRtcEnabled(), false);
+    assert.equal(rtcMod.getRtcStats().enabled, false);
+    rtcMod.handleMapRtcSignal({ id: "s1", campId: "camp_1", mapId: "map_1", from: "tab_z", kind: "hello" });
+    rtcMod.handleMapRtcSignal({ id: "s2", campId: "camp_1", mapId: "map_1", from: "tab_z", kind: "offer", sdp: "v=0" });
+    assert.equal(rtcConstructed, 0, "Deaktiviertes WebRTC darf keine RTCPeerConnection/STUN-Anfrage öffnen");
+    rtcMod.destroyMapRtc({ sendBye: false });
+  } finally {
+    globalThis.window = prevWin;
+  }
+
+  // 15b. YouTube 2-Klick-Schutz: Vor Freigabe keine i.ytimg.com-Thumbnails
+  if (typeof globalThis.localStorage === "undefined") {
+    globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  }
+  const watchMod = await import("../js/map-watch.js");
+  assert.equal(watchMod.hasYoutubeConsent(), false, "YouTube 2-Klick-Freigabe ist standardmäßig aus");
+  const sideHtml = watchMod.watchSideHtml();
+  assert.ok(!sideHtml.includes("i.ytimg.com"), "Sidebar enthält vor Freigabe keine externen YouTube-Thumbnails");
+  assert.ok(sideHtml.includes("2-Klick-Datenschutz"), "Sidebar weist auf 2-Klick-Datenschutz hin");
+
+  // 15c. netlify.toml Security-Header & CSP-Direktiven prüfen
+  const toml = fs.readFileSync(path.resolve(process.cwd(), "netlify.toml"), "utf8");
+  for (const directive of [
+    "Strict-Transport-Security",
+    "X-Content-Type-Options",
+    "X-Frame-Options",
+    "Referrer-Policy",
+    "Permissions-Policy",
+    "X-Robots-Tag",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "worker-src 'self'",
+    "manifest-src 'self'"
+  ]) {
+    assert.ok(toml.includes(directive), `netlify.toml enthält Sicherheitsdirektive: ${directive}`);
+  }
+
+  passed++;
+  console.log("✓ Security #15: YouTube 2-Klick-Schutz, WebRTC Opt-out & CSP-/Header-Verifikation");
+})();
+
 console.log(`\nAlle ${passed} Security-Tests erfolgreich bestanden!`);
