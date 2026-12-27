@@ -16,7 +16,7 @@ import {
 } from './calc.js';
 import { applyUserAccountFields, mergeAccountRegistry, markCharPrivate, markCharLobbyVisible, dropCharAccountMeta } from './account.js';
 
-let cloudSyncTimer=null, liveDiceES=null, liveDiceBC=null, liveDiceTopicCur='', liveDicePollTimer=null, liveFocusListenersBound=false, registryPushInFlight=0, registryPushQueued=false, lastRegistryPushMs=0, registryPullFlight=null, lastRegistryPullMs=0;
+let cloudSyncTimer=null, liveDiceES=null, liveDiceBC=null, liveDiceTopicCur='', liveDicePollTimer=null, liveFocusListenersBound=false, registryPushInFlight=0, registryPushQueued=false, registryPushQueuedAllowCampDel=false, lastRegistryPushMs=0, registryPullFlight=null, lastRegistryPullMs=0;
 let pwLibFetchPromise=null;
 const LIVE_EVENT_TYPES=new Set([
   'campnote_live','clear_dice','duel_challenge','duel_response','duel_cancel',
@@ -1761,18 +1761,21 @@ export async function syncCloudRegistry(push=false,opts={}){
     if(registryPushInFlight>0||(Date.now()-lastRegistryPushMs<2500)) return;
     if(registryPullFlight) return registryPullFlight;
     if(!opts?.force&&CLOUD.registryLoaded&&(Date.now()-lastRegistryPullMs<1500)) return;
-    const job=syncCloudRegistryImpl(false);
+    const job=syncCloudRegistryImpl(false,opts);
     registryPullFlight=job.finally(()=>{ if(registryPullFlight===job) registryPullFlight=null; });
     return registryPullFlight;
   }
-  return syncCloudRegistryImpl(true);
+  return syncCloudRegistryImpl(true,opts);
 }
-async function syncCloudRegistryImpl(push=false){
+async function syncCloudRegistryImpl(push=false,opts={}){
   if(!CLOUD.currentUser) return;
   if(!push&&(registryPushInFlight>0||(Date.now()-lastRegistryPushMs<2500))) return;
+  const allowCampaignDelete=Boolean(opts?.allowCampaignDelete);
+  const hadLoadedRegistry=Boolean(CLOUD.registryLoaded);
   if(push){
     if(registryPushInFlight>0){
       registryPushQueued=true;
+      if(allowCampaignDelete) registryPushQueuedAllowCampDel=true;
       return;
     }
     registryPushInFlight++;
@@ -1857,9 +1860,24 @@ async function syncCloudRegistryImpl(push=false){
           Object.entries(rem.registry.campaignSharedNotes||{}).forEach(([k,v])=>{if(Array.isArray(v))mergedCampaignSharedNotes[k]=clone(v);});
         }
         const remHasCamps=Array.isArray(rem.registry.campaigns)&&rem.registry.campaigns.length>0;
-        const mergedCampaigns=push
-          ?normalizeCampaigns(localSnap.campaigns)
-          :(remHasCamps?normalizeCampaigns(rem.registry.campaigns):normalizeCampaigns(CLOUD.registry.campaigns));
+        const remCamps=remHasCamps?normalizeCampaigns(rem.registry.campaigns):[];
+        const locCamps=push?normalizeCampaigns(localSnap.campaigns):normalizeCampaigns(CLOUD.registry.campaigns);
+        let mergedCampaigns;
+        if(push){
+          if(!hadLoadedRegistry&&remHasCamps){
+            const remIds=new Set(remCamps.map(c=>c.id));
+            const extraLoc=locCamps.filter(c=>c.id!=='default'&&!remIds.has(c.id));
+            mergedCampaigns=normalizeCampaigns([...remCamps,...extraLoc]);
+          }else if(!allowCampaignDelete&&remHasCamps){
+            const locIds=new Set(locCamps.map(c=>c.id));
+            const missingRem=remCamps.filter(c=>c.id!=='default'&&!locIds.has(c.id));
+            mergedCampaigns=missingRem.length?normalizeCampaigns([...locCamps,...missingRem]):locCamps;
+          }else{
+            mergedCampaigns=locCamps;
+          }
+        }else{
+          mergedCampaigns=remHasCamps?remCamps:locCamps;
+        }
         const validCampIds=new Set(mergedCampaigns.map(c=>c.id));
         const activeCampIds=new Set(mergedCampaigns.filter(c=>c&&(c.id==='default'||!c.archived)).map(c=>c.id));
         Object.keys(mergedCharCampaigns).forEach(cid=>{
@@ -1870,7 +1888,9 @@ async function syncCloudRegistryImpl(push=false){
         const remDelIds=Array.isArray(rem.registry.deletedCharIds)?rem.registry.deletedCharIds:null;
         pruneTrashOverrides();
         const mergedDeletedCharIds=(push
-          ?[...new Set(srcDelIds.map(x=>String(x||'').trim()).filter(Boolean))]
+          ?(!hadLoadedRegistry&&remDelIds!==null
+            ?[...new Set([...remDelIds,...srcDelIds].map(x=>String(x||'').trim()).filter(Boolean))]
+            :[...new Set(srcDelIds.map(x=>String(x||'').trim()).filter(Boolean))])
           :[...new Set((remDelIds!==null?remDelIds:srcDelIds).map(x=>String(x||'').trim()).filter(Boolean))]
         ).filter(did=>recentTrashOverrides.get(did)?.status!=='restored');
         const delSet=new Set(mergedDeletedCharIds);
@@ -1955,14 +1975,26 @@ async function syncCloudRegistryImpl(push=false){
           claims:mergedClaims,
           charCampaigns:mergedCharCampaigns,
           enemyMeta:mergedEnemyMeta,
-          enemyFolders:push?normalizeEnemyFolders(localSnap.enemyFolders):normalizeEnemyFolders(Array.isArray(rem.registry.enemyFolders)?rem.registry.enemyFolders:(CLOUD.registry.enemyFolders||[])),
+          enemyFolders:push
+            ?(!hadLoadedRegistry&&(!localSnap.enemyFolders||!localSnap.enemyFolders.length)&&Array.isArray(rem.registry.enemyFolders)&&rem.registry.enemyFolders.length
+              ?normalizeEnemyFolders(rem.registry.enemyFolders)
+              :normalizeEnemyFolders(localSnap.enemyFolders))
+            :normalizeEnemyFolders(Array.isArray(rem.registry.enemyFolders)?rem.registry.enemyFolders:(CLOUD.registry.enemyFolders||[])),
           initiatives:mergedInitiatives,
           publicNotes:mergedPublicNotes,
           campaignSharedNotes:mergedCampaignSharedNotes,
           deletedCharIds:mergedDeletedCharIds,
           campaigns:mergedCampaigns,
-          gmUsers: push ? (localSnap.gmUsers||[]) : (Array.isArray(rem.registry.gmUsers)?rem.registry.gmUsers:(CLOUD.registry.gmUsers||[])),
-          lobbyLogo: push ? (localSnap.lobbyLogo??'') : (rem.registry.lobbyLogo!==undefined?String(rem.registry.lobbyLogo):(CLOUD.registry.lobbyLogo||'')),
+          gmUsers: push
+            ?(!hadLoadedRegistry&&!(localSnap.gmUsers&&localSnap.gmUsers.length)&&Array.isArray(rem.registry.gmUsers)&&rem.registry.gmUsers.length
+              ?[...rem.registry.gmUsers]
+              :(localSnap.gmUsers||[]))
+            :(Array.isArray(rem.registry.gmUsers)?rem.registry.gmUsers:(CLOUD.registry.gmUsers||[])),
+          lobbyLogo: push
+            ?(!hadLoadedRegistry&&!localSnap.lobbyLogo&&rem.registry.lobbyLogo
+              ?String(rem.registry.lobbyLogo)
+              :(localSnap.lobbyLogo??''))
+            :(rem.registry.lobbyLogo!==undefined?String(rem.registry.lobbyLogo):(CLOUD.registry.lobbyLogo||'')),
           adminHash:'',
           diceClearedAt:clrAt,
           diceClearedByCamp:mergedDiceClearedByCamp,
@@ -2048,8 +2080,8 @@ async function syncCloudRegistryImpl(push=false){
       });
       CLOUD.registry.users=cleanPushUsers;
       ensureAllRegistryUsers();
-      CLOUD.registry.campaigns=normalizeCampaigns(localSnap?localSnap.campaigns:CLOUD.registry.campaigns);
-      const payload={charId:REGISTRY_ID,profile:{name:'__REGISTRY__'},registry:CLOUD.registry,_summary:{updatedAt:stamp()}};
+      CLOUD.registry.campaigns=normalizeCampaigns(CLOUD.registry.campaigns);
+      const payload={charId:REGISTRY_ID,profile:{name:'__REGISTRY__'},registry:CLOUD.registry,_summary:{updatedAt:stamp()},...(allowCampaignDelete?{_allowCampaignDelete:true}:{})};
       await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       lastRegistryPushMs=Date.now();
       saveRegistryLocal();
@@ -2062,8 +2094,10 @@ async function syncCloudRegistryImpl(push=false){
       registryPushInFlight=Math.max(0,registryPushInFlight-1);
       lastRegistryPushMs=Date.now();
       if(registryPushQueued&&registryPushInFlight===0){
+        const queuedAllowDel=registryPushQueuedAllowCampDel;
         registryPushQueued=false;
-        setTimeout(()=>{syncCloudRegistry(true);},60);
+        registryPushQueuedAllowCampDel=false;
+        setTimeout(()=>{syncCloudRegistry(true,queuedAllowDel?{allowCampaignDelete:true}:{});},60);
       }
     }
   }
@@ -2475,7 +2509,7 @@ export function deleteCampaignById(campId){
   CLOUD.confirmArchCampId=null;
   CLOUD.confirmDelCampId=null;
   saveRegistryLocal();
-  syncCloudRegistry(true);
+  syncCloudRegistry(true,{allowCampaignDelete:true});
   sendLiveBroadcast({type:'campaigns_live',action:'delete',campId:delId,campaigns:CLOUD.registry.campaigns,senderTabId:LIVE_TAB_ID,tsMs:Date.now()});
   affectedIds.forEach(cid=>{
     updateCloudCharacterMeta(cid,d=>{d.campaignId='default';if(d._summary)d._summary.campaignId='default';},'');
