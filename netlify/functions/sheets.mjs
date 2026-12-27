@@ -538,6 +538,9 @@ async function handleDeltaResource(store, body, attempt = 0) {
   const etag = loaded.etag;
 
   const { actorLow, isAdmin, isOwner, campId, isCampaignGm } = resolveAuthContext(reg, sheet, charId, body);
+  if (sheet._trashed === true && !isAdmin) {
+    return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
+  }
 
   const rawDeltas = (body?.deltas && typeof body.deltas === "object") ? body.deltas : {};
   const extraIn = rawDeltas.extra && typeof rawDeltas.extra === "object" ? rawDeltas.extra : {};
@@ -827,6 +830,9 @@ async function handleApplyStatus(store, body, attempt = 0) {
   const etag = loaded.etag;
 
   const { actorLow, isAdmin, isOwner, campId, isCampaignGm } = resolveAuthContext(reg, sheet, charId, body);
+  if (sheet._trashed === true && !isAdmin) {
+    return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
+  }
   const inSameCamp = isSameCampMemberServer(reg, campId, actorLow);
   // Also allow if target is an enemy assigned to a campaign where the actor is a member
   let enemyInActorCamp = false;
