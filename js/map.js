@@ -9284,9 +9284,15 @@ function onChange(e) {
      const on = Boolean(e.target.checked);
      writeMapUi('rtc', on ? '1' : '0');
      setMapRtcEnabled(on);
+     const rtcPeers = Number(getRtcStats()?.openPeers || 0);
+     const noteEl = $('mapRtcStatusNote');
+     if (noteEl) {
+       noteEl.innerHTML = on
+         ? `Status: Aktiv (${rtcPeers} direkte ${rtcPeers === 1 ? 'Verbindung' : 'Verbindungen'}). WebRTC beschleunigt Token-Bewegungen &amp; Zeichnen direkt zwischen Spielern. Technisch bedingt werden dabei IP-Adressen über STUN-Server (<code>stun.l.google.com</code>) ausgetauscht.`
+         : 'Status: Deaktiviert. Es werden keine STUN-/WebRTC-Verbindungen aufgebaut – alle Karten-Updates laufen rein über Server-Polling.';
+     }
      toast(on ? 'Peer-to-Peer-Direktverbindung (WebRTC) aktiviert.' : 'WebRTC deaktiviert – Karte läuft über Server-Polling.');
      if ($('mapSide')) $('mapSide').dataset.sig = '';
-     fillSide();
      return;
    }
    if (e.target.id === 'mapChatWho') { M.speaker = e.target.value; writeMapUi('speaker', M.speaker); $('mapSide').dataset.sig = ''; fillSide(); return; }

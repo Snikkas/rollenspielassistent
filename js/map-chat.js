@@ -178,7 +178,7 @@ export function optionsHtml(c) {
   const rtcSec = c.live
     ? `<h3>Datenschutz &amp; Direktverbindung</h3>
       <label class="map-check"><input type="checkbox" data-map="rtc-toggle" ${rtcOn ? 'checked' : ''}>Peer-to-Peer-Direktverbindung (WebRTC) nutzen</label>
-      <p class="map-note">${rtcOn
+      <p id="mapRtcStatusNote" class="map-note">${rtcOn
         ? `Status: Aktiv (${rtcPeers} direkte ${rtcPeers === 1 ? 'Verbindung' : 'Verbindungen'}). WebRTC beschleunigt Token-Bewegungen &amp; Zeichnen direkt zwischen Spielern. Technisch bedingt werden dabei IP-Adressen über STUN-Server (<code>stun.l.google.com</code>) ausgetauscht.`
         : 'Status: Deaktiviert. Es werden keine STUN-/WebRTC-Verbindungen aufgebaut – alle Karten-Updates laufen rein über Server-Polling.'}</p>`
     : '';
