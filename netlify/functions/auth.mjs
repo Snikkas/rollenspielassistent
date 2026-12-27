@@ -234,13 +234,24 @@ function buildSessionResponseData(session, authConfig, hasAnyUsers) {
       ? String(authConfig.liveDiceTopic)
       : "";
   }
-  if (session?.authenticated && session.isAdmin) {
+  if (session?.authenticated && session.isAdmin && !session.mustChangePassword) {
     base.coAdmins = normalizeCoAdmins(authConfig?.coAdmins);
     base.usersWith2fa = normalizeUsersWith2fa(authConfig?.usersWith2fa);
     base.hasInviteCode = Boolean(authConfig?.inviteCodeHash);
     base.inviteCode = decryptInviteCodeSafe(authConfig);
   }
   return base;
+}
+
+function requirePasswordChangedResponse(session, req) {
+  if (session?.mustChangePassword) {
+    return jsonResp({
+      ok: false,
+      error: "Bitte ändere zuerst dein Einmal-Passwort.",
+      mustChangePassword: true
+    }, 403, req);
+  }
+  return null;
 }
 
 function makeSessionCookie(req, userDoc, { mfaPassed = false } = {}) {
@@ -563,6 +574,8 @@ async function handleChangePassword(req, body, authStore) {
 async function handleAdminResetPassword(req, body, authStore, charsStore) {
   const session = await resolveSession(req, authStore);
   if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+  const pwBlocked = requirePasswordChangedResponse(session, req);
+  if (pwBlocked) return pwBlocked;
   if (!session.isAdmin) return jsonResp({ ok: false, error: "Nur Admins dürfen Passwörter zurücksetzen." }, 403, req);
 
   const targetRaw = String(body?.targetUser || "").trim();
@@ -623,6 +636,8 @@ async function handleAdminResetPassword(req, body, authStore, charsStore) {
 async function handleSetCoAdmin(req, body, authStore, charsStore) {
   const session = await resolveSession(req, authStore);
   if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+  const pwBlocked = requirePasswordChangedResponse(session, req);
+  if (pwBlocked) return pwBlocked;
   if (!session.isSuperAdmin) {
     return jsonResp({ ok: false, error: "Nur der Inhaber (Super-Admin) darf Co-Admins verwalten." }, 403, req);
   }
@@ -660,6 +675,8 @@ async function handleSetCoAdmin(req, body, authStore, charsStore) {
 async function handleSetInviteCode(req, body, authStore) {
   const session = await resolveSession(req, authStore);
   if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+  const pwBlocked = requirePasswordChangedResponse(session, req);
+  if (pwBlocked) return pwBlocked;
   if (!session.isAdmin) return jsonResp({ ok: false, error: "Nur Admins dürfen den Einladungscode verwalten." }, 403, req);
 
   const authConfig = await loadAuthConfig(authStore);
@@ -994,6 +1011,8 @@ async function renameUserInRegistryAndFeedback(charsStore, oldKey, oldDisplayNam
 async function handleRenameUser(req, body, authStore, charsStore = null) {
   const session = await resolveSession(req, authStore);
   if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+  const pwBlocked = requirePasswordChangedResponse(session, req);
+  if (pwBlocked) return pwBlocked;
 
   const oldRaw = String(body?.oldName || "").trim();
   const oldKey = normalizeUserKey(oldRaw);
@@ -1066,6 +1085,8 @@ async function handleRenameUser(req, body, authStore, charsStore = null) {
 async function handleAdminDeleteUser(req, body, authStore) {
   const session = await resolveSession(req, authStore);
   if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+  const pwBlocked = requirePasswordChangedResponse(session, req);
+  if (pwBlocked) return pwBlocked;
   if (!session.isAdmin) return jsonResp({ ok: false, error: "Nur Admins dürfen Accounts entfernen." }, 403, req);
 
   const targetRaw = String(body?.targetUser || "").trim();
@@ -1107,6 +1128,8 @@ async function handleAdminDeleteUser(req, body, authStore) {
 async function handleTotpSetupStart(req, authStore) {
   const session = await resolveSession(req, authStore);
   if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+  const pwBlocked = requirePasswordChangedResponse(session, req);
+  if (pwBlocked) return pwBlocked;
 
   const userDoc = await loadAuthUser(authStore, session.userKey);
   if (!userDoc) return jsonResp({ ok: false, error: "Account nicht gefunden." }, 404, req);
@@ -1148,6 +1171,8 @@ async function handleTotpSetupStart(req, authStore) {
 async function handleTotpSetupConfirm(req, body, authStore) {
   const session = await resolveSession(req, authStore);
   if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+  const pwBlocked = requirePasswordChangedResponse(session, req);
+  if (pwBlocked) return pwBlocked;
 
   const ipHash = hashClientIp(req);
   const ipCheck = await checkIpRateLimit(authStore, "totp_setup", ipHash, { max: 10, windowMs: 15 * 60 * 1000 });
@@ -1394,6 +1419,8 @@ async function handleVerify2fa(req, body, authStore) {
 async function handleTotpDisable(req, body, authStore) {
   const session = await resolveSession(req, authStore);
   if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+  const pwBlocked = requirePasswordChangedResponse(session, req);
+  if (pwBlocked) return pwBlocked;
 
   const ipHash = hashClientIp(req);
   const nowMs = Date.now();
@@ -1468,6 +1495,8 @@ async function handleTotpDisable(req, body, authStore) {
 async function handleRegenerateBackupCodes(req, body, authStore) {
   const session = await resolveSession(req, authStore);
   if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+  const pwBlocked = requirePasswordChangedResponse(session, req);
+  if (pwBlocked) return pwBlocked;
 
   const ipHash = hashClientIp(req);
   const nowMs = Date.now();
@@ -1537,6 +1566,8 @@ async function handleRegenerateBackupCodes(req, body, authStore) {
 async function handleAdminReset2fa(req, body, authStore) {
   const session = await resolveSession(req, authStore);
   if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+  const pwBlocked = requirePasswordChangedResponse(session, req);
+  if (pwBlocked) return pwBlocked;
   if (!session.isAdmin) return jsonResp({ ok: false, error: "Nur Admins dürfen 2FA zurücksetzen." }, 403, req);
 
   const targetRaw = String(body?.targetUser || "").trim();
@@ -1582,9 +1613,8 @@ async function handleAdminReset2fa(req, body, authStore) {
 async function handleSetLiveRelay(req, body, authStore) {
   const session = await resolveSession(req, authStore);
   if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
-  if (session.mustChangePassword) {
-    return jsonResp({ ok: false, error: "Bitte zuerst das neue Passwort festlegen." }, 403, req);
-  }
+  const pwBlocked = requirePasswordChangedResponse(session, req);
+  if (pwBlocked) return pwBlocked;
   if (!session.isAdmin) {
     return jsonResp({ ok: false, error: "Nur Admins dürfen das Echtzeit-Relay verwalten." }, 403, req);
   }
