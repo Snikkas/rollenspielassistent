@@ -15,6 +15,7 @@ const MAX_BUFFERED_AMOUNT = 65536;
 
 const state = {
   inited: false,
+  enabled: true,
   roomKey: '',
   campId: '',
   mapId: '',
@@ -31,6 +32,27 @@ const state = {
   maintTimer: 0,
   lastHelloAllAt: 0
 };
+
+export function isMapRtcEnabled() {
+  return Boolean(state.enabled);
+}
+
+export function setMapRtcEnabled(enabled) {
+  const next = Boolean(enabled);
+  if (state.enabled === next) return state.enabled;
+  state.enabled = next;
+  if (!next) {
+    closeAllPeers(Boolean(state.roomKey));
+    state.lastHelloAllAt = 0;
+    emitStatus();
+    return false;
+  }
+  if (state.inited && state.roomKey && rtcSupported()) {
+    sendHello('', true);
+  }
+  emitStatus();
+  return true;
+}
 
 function sigUid() {
   return 'r_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
@@ -160,7 +182,7 @@ function bindChannel(entry, dc, slot) {
 }
 
 function createPeerEntry(remoteTabId, initiator) {
-  if (!rtcSupported()) return null;
+  if (!state.enabled || !rtcSupported()) return null;
   if (state.peers.size >= MAX_PEERS && !state.peers.has(remoteTabId)) return null;
   closePeer(remoteTabId);
   let pc;
@@ -230,7 +252,7 @@ function createPeerEntry(remoteTabId, initiator) {
 }
 
 async function startOfferTo(remoteTabId) {
-  if (!remoteTabId || remoteTabId === state.tabId) return;
+  if (!state.enabled || !remoteTabId || remoteTabId === state.tabId) return;
   const existing = state.peers.get(remoteTabId);
   const now = Date.now();
   if (existing) {
@@ -244,10 +266,10 @@ async function startOfferTo(remoteTabId) {
   const roomSnapshot = state.roomKey;
   try {
     const offer = await entry.pc.createOffer();
-    if (state.roomKey !== roomSnapshot || state.peers.get(remoteTabId) !== entry) return;
+    if (!state.enabled || state.roomKey !== roomSnapshot || state.peers.get(remoteTabId) !== entry) return;
     await entry.pc.setLocalDescription(offer);
     await waitForIceComplete(entry.pc, ICE_GATHER_TIMEOUT_MS);
-    if (state.roomKey !== roomSnapshot || state.peers.get(remoteTabId) !== entry) return;
+    if (!state.enabled || state.roomKey !== roomSnapshot || state.peers.get(remoteTabId) !== entry) return;
     const sdp = entry.pc.localDescription?.sdp || '';
     if (!sdp) {
       closePeer(remoteTabId);
@@ -260,7 +282,7 @@ async function startOfferTo(remoteTabId) {
 }
 
 async function acceptOfferFrom(remoteTabId, sdp) {
-  if (!remoteTabId || remoteTabId === state.tabId || !sdp) return;
+  if (!state.enabled || !remoteTabId || remoteTabId === state.tabId || !sdp) return;
   const existing = state.peers.get(remoteTabId);
   if (existing && (existing.fast?.readyState === 'open' || existing.reliable?.readyState === 'open')) {
     // Bereits offene Verbindung: falls der Initiator neu verbindet, sauber ersetzen
@@ -271,12 +293,12 @@ async function acceptOfferFrom(remoteTabId, sdp) {
   const roomSnapshot = state.roomKey;
   try {
     await entry.pc.setRemoteDescription({ type: 'offer', sdp });
-    if (state.roomKey !== roomSnapshot || state.peers.get(remoteTabId) !== entry) return;
+    if (!state.enabled || state.roomKey !== roomSnapshot || state.peers.get(remoteTabId) !== entry) return;
     const answer = await entry.pc.createAnswer();
-    if (state.roomKey !== roomSnapshot || state.peers.get(remoteTabId) !== entry) return;
+    if (!state.enabled || state.roomKey !== roomSnapshot || state.peers.get(remoteTabId) !== entry) return;
     await entry.pc.setLocalDescription(answer);
     await waitForIceComplete(entry.pc, ICE_GATHER_TIMEOUT_MS);
-    if (state.roomKey !== roomSnapshot || state.peers.get(remoteTabId) !== entry) return;
+    if (!state.enabled || state.roomKey !== roomSnapshot || state.peers.get(remoteTabId) !== entry) return;
     const ansSdp = entry.pc.localDescription?.sdp || '';
     if (!ansSdp) {
       closePeer(remoteTabId);
@@ -289,7 +311,7 @@ async function acceptOfferFrom(remoteTabId, sdp) {
 }
 
 async function acceptAnswerFrom(remoteTabId, sdp) {
-  if (!remoteTabId || !sdp) return;
+  if (!state.enabled || !remoteTabId || !sdp) return;
   const entry = state.peers.get(remoteTabId);
   if (!entry || !entry.pc) return;
   if (entry.pc.signalingState !== 'have-local-offer') return;
@@ -302,7 +324,7 @@ async function acceptAnswerFrom(remoteTabId, sdp) {
 }
 
 function sendHello(to = '', force = false) {
-  if (!rtcSupported() || !state.campId || !state.mapId || !state.tabId) return;
+  if (!state.enabled || !rtcSupported() || !state.campId || !state.mapId || !state.tabId) return;
   const now = Date.now();
   const key = to || '*';
   const prev = state.helloAtByTarget.get(key) || 0;
@@ -313,7 +335,7 @@ function sendHello(to = '', force = false) {
 }
 
 function runMaintenance() {
-  if (!state.inited || !state.roomKey) return;
+  if (!state.inited || !state.enabled || !state.roomKey) return;
   const now = Date.now();
   for (const [rid, entry] of state.peers.entries()) {
     const fastOpen = entry.fast?.readyState === 'open';
@@ -329,7 +351,7 @@ function runMaintenance() {
   }
 }
 
-export function initMapRtc({ tabId, getCampId, getMapId, getExpectedPeerCount, sendSignal, onPacket, onStatusChange }) {
+export function initMapRtc({ tabId, getCampId, getMapId, getExpectedPeerCount, sendSignal, onPacket, onStatusChange, enabled = true }) {
   state.tabId = String(tabId || '');
   state.getCampId = getCampId;
   state.getMapId = getMapId;
@@ -337,6 +359,7 @@ export function initMapRtc({ tabId, getCampId, getMapId, getExpectedPeerCount, s
   state.sendSignal = sendSignal;
   state.onPacket = onPacket;
   state.onStatusChange = onStatusChange;
+  state.enabled = enabled !== false;
   state.inited = true;
   if (state.maintTimer) clearInterval(state.maintTimer);
   state.maintTimer = setInterval(runMaintenance, 6000);
@@ -354,19 +377,19 @@ export function syncMapRtcRoom({ forceHello = false } = {}) {
     state.mapId = mapId;
     state.roomKey = nextKey;
     state.lastHelloAllAt = 0;
-    if (nextKey && rtcSupported()) {
+    if (state.enabled && nextKey && rtcSupported()) {
       sendHello('', true);
     }
     emitStatus();
     return;
   }
-  if (nextKey && rtcSupported() && forceHello) {
+  if (state.enabled && nextKey && rtcSupported() && forceHello) {
     sendHello('', true);
   }
 }
 
 export function handleMapRtcSignal(msg) {
-  if (!state.inited || !rtcSupported() || !msg || typeof msg !== 'object') return;
+  if (!state.inited || !state.enabled || !rtcSupported() || !msg || typeof msg !== 'object') return;
   const campId = String(msg.campId || '').trim();
   const mapId = String(msg.mapId || '').trim();
   if (!campId || !mapId || `${campId}::${mapId}` !== state.roomKey) return;
@@ -415,18 +438,19 @@ export function getRtcStats() {
   const expected = Math.max(0, Number(state.getExpectedPeerCount?.() || 0));
   return {
     supported: rtcSupported(),
+    enabled: Boolean(state.enabled),
     openPeers,
     fastPeers,
     reliablePeers,
     totalPeers: state.peers.size,
     expectedPeers: expected,
-    allCovered: openPeers > 0 && expected > 0 && openPeers >= expected
+    allCovered: Boolean(state.enabled) && openPeers > 0 && expected > 0 && openPeers >= expected
   };
 }
 
 export function sendRtcPacket(packet, { reliable = false } = {}) {
   const expected = Math.max(0, Number(state.getExpectedPeerCount?.() || 0));
-  if (!state.inited || !state.roomKey || !state.peers.size) {
+  if (!state.inited || !state.enabled || !state.roomKey || !state.peers.size) {
     return { sentCount: 0, openPeers: 0, allCovered: false };
   }
   let raw;
