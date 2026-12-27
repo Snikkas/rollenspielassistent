@@ -1,5 +1,5 @@
 ====================================================================
-SCHERBENSTURM – NETLIFY EINRICHTUNG & BETRIEB
+SCHERBENSTURM – NETLIFY EINRICHTUNG & LIVE/BETA-BETRIEB
 ====================================================================
 
 Das Projekt ist eine statische Webanwendung (natives ES-Modul-JavaScript,
@@ -24,20 +24,88 @@ Lokal prüfen und testen:
   npm run test:all            (Syntax + Unit-, Sheet-Room- und Security-Tests)
 
 --------------------------------------------------------------------
-SCHRITT 1: Repository & Workflow
+SCHRITT 1: LIVE- & BETA-ARCHITEKTUR (2 NETLIFY-SITES, 1 REPO)
 --------------------------------------------------------------------
-1. Das Repository Snikkas/rollenspielassistent liegt auf GitHub.
-2. Änderungen erfolgen stets über Feature-Branches und Pull Requests
-   gegen "main" (Netlify baut automatisch Deploy Previews pro PR).
-3. Keine Build-Command eintragen; Publish-Verzeichnis bleibt "."
-   (bereits in netlify.toml konfiguriert).
+Das Repository Snikkas/rollenspielassistent nutzt zwei langlebige Branches
+auf zwei getrennten Netlify-Sites (beide kostenlos im selben Account):
+
+1. LIVE-SITE (bestehend):
+   - GitHub-Branch: main
+   - URL:           https://rollenspielassistent.de (+ www)
+   - Datenbank:     Eigene, geschützte Live-Blobs
+
+2. BETA-SITE (neu anlegen):
+   - GitHub-Branch: beta
+   - URL:           https://beta.rollenspielassistent.de
+                    (Standard-URL: https://rollenspielassistent-beta.netlify.app)
+   - Datenbank:     Komplett isolierte Beta-Blobs (Tests, 2FA-Resets oder
+                    gelöschte Bögen auf Beta verändern niemals Live!)
+   - Erkennung:     Zeigt automatisch ein BETA-Badge in Header/Sidebar/Login,
+                    "[BETA]" im Tab-Titel und nutzt in 2FA-Apps den Namen
+                    "Scherbensturm Beta".
+
+Workflow im Alltag:
+- Neue Features & Fixes: Feature-Branch ab "beta" -> PR gegen "beta".
+  Nach dem Merge aktualisiert Netlify https://beta.rollenspielassistent.de.
+- Freigabe auf Live: Pull Request "beta" -> "main" auf GitHub erstellen
+  und mergen -> Netlify aktualisiert https://rollenspielassistent.de.
+- Notfall-Rollback: In Netlify (Live-Site) unter Deploys einen älteren
+  Deploy auswählen -> "Publish deploy" (sofort aktiv).
+
+WICHTIGER HINWEIS ZUM ERSTEN GROSSEN BETA->LIVE-RELEASE (nach PR-#71-Rollback):
+Falls "main" zuvor per Rollback-PR auf den Stand vor Studio/2FA (PR #71)
+zurückgestellt wurde, beim allerersten späteren Release von "beta" nach "main"
+einen Release-Branch ab "main" erstellen, zuerst den einen Rollback-Commit
+per `git revert <ROLLBACK-COMMIT-HASH>` rückgängig machen und danach `beta`
+hineinmergen. So übernimmt Git alle Studio-, 2FA- und Folgeänderungen
+vollständig und konfliktfrei. Alle danach folgenden `beta -> main`-PRs
+laufen ganz normal direkt auf GitHub.
 
 --------------------------------------------------------------------
-SCHRITT 2: Erforderliche Netlify-Umgebungsvariablen
+SCHRITT 2: BETA-SITE & SUBDOMAIN beta.rollenspielassistent.de EINRICHTEN
 --------------------------------------------------------------------
-Unter Site configuration -> Environment variables setzen:
+1. Zweite Site in Netlify anlegen:
+   - Netlify Dashboard -> "Add new site" -> "Import an existing project"
+   - GitHub wählen -> Repository "Snikkas/rollenspielassistent" auswählen
+   - Branch to deploy: "beta"
+   - Build command: leer lassen | Publish directory: "."
+   - Nach dem Anlegen unter Project configuration -> General -> Site details
+     -> "Change site name" auf "rollenspielassistent-beta" ändern.
+     (Falls der Name belegt ist, beliebigen Namen wählen und dessen URL
+      in der Env-Var EXTRA_ALLOWED_ORIGINS eintragen.)
 
-- AUTH_SECRET (PFLICHT)
+2. Umgebungsvariablen der Beta-Site setzen (siehe Schritt 3).
+
+3. Kostenlose Subdomain beta.rollenspielassistent.de verbinden:
+   - In der BETA-Site: Domain management -> "Add a domain"
+     -> "beta.rollenspielassistent.de" eingeben -> Verify -> Add domain.
+
+   FALL A – Deine Domain nutzt bereits Netlify DNS:
+   - Netlify erkennt die DNS-Zone "rollenspielassistent.de" in deinem Account
+     und legt den DNS-Eintrag für "beta" in der Regel automatisch an (bzw.
+     du legst unter Domains -> rollenspielassistent.de -> DNS records einen
+     CNAME: Name = "beta", Value = "rollenspielassistent-beta.netlify.app" an).
+
+   FALL B – Deine Domain liegt bei einem externen Anbieter (IONOS, Strato,
+            All-Inkl, Hetzner, Namecheap, Cloudflare, Porkbun usw.):
+   - Im Kundenmenü deines Domain-Anbieters die DNS-Einstellungen von
+     "rollenspielassistent.de" öffnen und EINEN Eintrag hinzufügen:
+       Typ:          CNAME
+       Host / Name:  beta
+       Ziel / Wert:  rollenspielassistent-beta.netlify.app
+     (Kein A-Record für "beta" anlegen, und KEINE Nameserver ändern!)
+   - Zurück in Netlify (Beta-Site -> Domain management -> HTTPS):
+     Auf "Verify DNS configuration" / "Provision certificate" klicken.
+   - WICHTIG (HSTS): Warte 2–5 Minuten, bis bei beta.rollenspielassistent.de
+     das grüne Let's-Encrypt-SSL-Zertifikat aktiv ist, bevor du die Seite
+     erstmals im Browser öffnest.
+
+--------------------------------------------------------------------
+SCHRITT 3: ERFORDERLICHE NETLIFY-UMGEBUNGSVARIABLEN
+--------------------------------------------------------------------
+Unter Project/Site configuration -> Environment variables pro Site setzen:
+
+- AUTH_SECRET (PFLICHT – für Live und Beta jeweils EIGENEN Wert nutzen!)
   Zufälliger geheimer Schlüssel mit mindestens 32 Zeichen
   (z. B. `openssl rand -hex 32`). Signiert HttpOnly-Sessions und
   verschlüsselt TOTP-Secrets sowie den Einladungscode (AES-256-GCM).
@@ -46,6 +114,16 @@ Unter Site configuration -> Environment variables setzen:
   Benutzername des alleinigen Inhabers / Super-Admins. Nur dieser
   Account besitzt dauerhafte Admin-Rechte und darf Co-Admins ernennen
   oder entfernen.
+
+- APP_ENV (EMPFOHLEN auf der Beta-Site: "beta")
+  Steuert serverseitig u. a. den 2FA-App-Namen ("Scherbensturm Beta").
+  Wird auf beta.rollenspielassistent.de und *-beta.netlify.app auch
+  automatisch erkannt.
+
+- EXTRA_ALLOWED_ORIGINS (OPTIONAL)
+  Kommagetrennte Liste zusätzlicher erlaubter HTTPS-Origins für CORS/CSRF,
+  falls die Beta-Site unter einem anderen *.netlify.app-Namen läuft
+  (z. B. "https://mein-scherbensturm-beta.netlify.app").
 
 - ADMIN_RECOVERY_CODE (NUR IM NOTFALL, temporär!)
   Mindestens 20 Zeichen langer Einmal-Code zur Notfall-Wiederherstellung
@@ -57,8 +135,9 @@ WAS DIE FUNKTIONEN & STORES TUN
 --------------------------------------------------------------------
 - auth.mjs ("scherbensturm-auth"):
   Serverseitige Accounts, scrypt-Passwort-Hashes, HttpOnly-Sessions
-  (__Host-st_session), TOTP-2FA + Backup-Codes, Einladungscode,
-  Brute-Force-Schutz, Live-Relay-Topic (256 Bit) & Inhaber-/Co-Admin-Rollen.
+  (__Host-st_session, strikt pro Subdomain isoliert), TOTP-2FA + Backup-Codes,
+  Einladungscode, Brute-Force-Schutz, Live-Relay-Topic (256 Bit) &
+  Inhaber-/Co-Admin-Rollen.
 - sheets.mjs ("scherbensturm-chars"):
   Charakterbögen, Lobby-Registry, NSCs, Feedback (isoliert pro Nutzer),
   Patchnotes, Custom-Icons/Markierungen, Papierkorb, 1-Klick-JSON-Backup

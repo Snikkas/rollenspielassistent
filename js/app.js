@@ -2,7 +2,7 @@ import {
   FEEDBACK_CACHE_KEY, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, DEFAULT_PALETTE_ID, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, STUDIO_DOCK_DEFAULT_W, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch, setPageFavicon
+  $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch, setPageFavicon, syncBetaDocumentTitle
 } from './utils.js';
 import {
    registerHooks, hooks
@@ -196,7 +196,8 @@ function renderMain(){
   const mainEl=$('mainMount');
   if(!mainEl) return;
   const viewKey=UI.inHome&&!UI.sheetLoaded?'home':(UI.inLobby&&!UI.sheetLoaded?'lobby':('sheet:'+S.activeTab));
-  const sameView=mainEl.childElementCount>0&&mainEl.dataset.lastViewKey===viewKey;
+  const prevViewKey=String(mainEl.dataset.lastViewKey||'');
+  const sameView=mainEl.childElementCount>0&&prevViewKey===viewKey;
   const snap=sameView?captureScrollState(mainEl):null;
   const prevMinH=sameView?mainEl.style.minHeight:'';
   if(sameView){
@@ -208,6 +209,7 @@ function renderMain(){
     mainEl.dataset.lastViewKey=viewKey;
     applySheetReadOnlyLock();
     if(snap) restoreScrollState(mainEl,snap);
+    else if(prevViewKey&&window.scrollY>0) window.scrollTo(0,0);
     if(sameView) requestAnimationFrame(()=>{mainEl.style.minHeight=prevMinH;});
     return;
   }
@@ -216,6 +218,7 @@ function renderMain(){
     mainEl.dataset.lastViewKey=viewKey;
     applySheetReadOnlyLock();
     if(snap) restoreScrollState(mainEl,snap);
+    else if(prevViewKey&&window.scrollY>0) window.scrollTo(0,0);
     if(sameView) requestAnimationFrame(()=>{mainEl.style.minHeight=prevMinH;});
     return;
   }
@@ -225,6 +228,7 @@ function renderMain(){
   if(S.activeTab==='powers') requestAnimationFrame(()=>syncDynamicTrackRows('powers'));
   applySheetReadOnlyLock();
   if(snap) restoreScrollState(mainEl,snap);
+  else if(prevViewKey&&window.scrollY>0) window.scrollTo(0,0);
   if(sameView){
     requestAnimationFrame(()=>{
       mainEl.style.minHeight=prevMinH;
@@ -7788,7 +7792,7 @@ document.addEventListener('click',async e=>{
     case 'pwlib-pick-file': $('filePwImport')?.click(); break;
     case 'new-sheet-ask': UI.confirmNew=true; renderModal(); break;
     case 'new-sheet-no': UI.confirmNew=false; renderModal(); break;
-    case 'new-sheet-yes': await flushBeforeCharacterSwitch(); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; setS(defaultState()); if(CLOUD.currentUser) S.owner=CLOUD.currentUser; UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; UI.confirmNew=false; applySessionTheme({allowSheetFallback:false,forSheet:true}); resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:''}); exitLobbyNeutralDice(); renderAll(false); toast('Neuer Charakterbogen geladen'); break;
+    case 'new-sheet-yes': await flushBeforeCharacterSwitch(); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; setS(defaultState()); if(CLOUD.currentUser) S.owner=CLOUD.currentUser; UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; UI.confirmNew=false; syncBodyScrollLock(); applySessionTheme({allowSheetFallback:false,forSheet:true}); resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:''}); exitLobbyNeutralDice(); renderAll(false); toast('Neuer Charakterbogen geladen'); break;
   }
 });
 
@@ -10216,7 +10220,7 @@ document.addEventListener('change',e=>{
     el.value='';
     return;
   }
-  if(el.id==='fileImport'&&el.files[0]){const r=new FileReader();r.onload=ev=>{try{mergeLoaded(JSON.parse(ev.target.result)); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:''}); UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; exitLobbyNeutralDice(); renderAll(true);toast('Charakterbogen importiert!');}catch(err){toast('Ungültige JSON-Datei.');}};r.readAsText(el.files[0]);el.value='';}
+  if(el.id==='fileImport'&&el.files[0]){const r=new FileReader();r.onload=ev=>{try{mergeLoaded(JSON.parse(ev.target.result)); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:''}); UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; syncBodyScrollLock(); exitLobbyNeutralDice(); renderAll(true);toast('Charakterbogen importiert!');}catch(err){toast('Ungültige JSON-Datei.');}};r.readAsText(el.files[0]);el.value='';}
 });
 
 function showLobbyAuthError(msg){
@@ -12533,6 +12537,7 @@ registerHooks({
   isLobbyNeutralDice,
   onSessionExpired: () => clearClientCloudSession({ clearStorage: true, expired: true })
 });
+syncBetaDocumentTitle();
 startAccountPresence();
 hydrateWinPrefs();
 load();
