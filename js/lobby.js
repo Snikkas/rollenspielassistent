@@ -108,6 +108,7 @@ export function openLobbyCharMenu(anchorEl,cid,forceOpen=false){
     items.push({icon:ico('eye'),iconHtml:true,label:'Im Ansichtsmodus öffnen',sub:'Schreibgeschützte Vorschau (Mittelklick = neuer Tab)',action:'cloud-view-char',href:`?char=${encodeURIComponent(cid)}&view=1`,dataset:{id:cid}});
   }
   items.push({icon:ico('link'),iconHtml:true,label:'Direktlink kopieren',sub:`?char=${cid}`,action:'copy-char-link',dataset:{id:cid}});
+  items.push({icon:ico('download'),iconHtml:true,label:'Export',sub:'Charakterbogen direkt als .json herunterladen',action:'export-cloud-char',dataset:{id:cid}});
   if(CLOUD.currentUser&&!owner){
     items.push({sep:true});
     items.push({icon:ico('user'),iconHtml:true,label:'Charakter beanspruchen',sub:`Account „${CLOUD.currentUser}“ zuordnen`,action:'claim-char',dataset:{id:cid}});
@@ -382,6 +383,7 @@ export function openLobbyEnemyMenu(anchorEl,cid,contextCampId='',forceOpen=false
   }
   items.push({icon:ico('eye'),iconHtml:true,label:'Im Ansichtsmodus öffnen',sub:'Schreibgeschützte Vorschau (Mittelklick = neuer Tab)',action:'cloud-view-char',href:`?char=${encodeURIComponent(cid)}&view=1`,dataset:{id:cid}});
   items.push({icon:ico('link'),iconHtml:true,label:'Direktlink kopieren',sub:`?char=${cid}`,action:'copy-char-link',dataset:{id:cid}});
+  items.push({icon:ico('download'),iconHtml:true,label:'Export',sub:meta.isEnemy?'NSC-Bogen direkt als .json herunterladen':'Vorlage direkt als .json herunterladen',action:'export-cloud-char',dataset:{id:cid}});
   if(canToggle){
     items.push({sep:true});
     items.push({type:'label',label:'Spielleiter-Steuerung'});

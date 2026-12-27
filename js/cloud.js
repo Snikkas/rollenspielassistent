@@ -2638,6 +2638,86 @@ export async function duplicateCharacterSheet(charId){
     toast(isEnemy?`📋 Vorlagen-Kopie „${srcData.profile.name}“ angelegt!`:`📋 Kopie „${srcData.profile.name}“ unter „Ohne Kampagne / Allgemein“ angelegt!`);
   }catch(e){toast('⚠️ Kopieren fehlgeschlagen.');}
 }
+export function buildCharacterExportFilename(sheetData, fallbackMeta = null){
+  const isEnemy=Boolean(sheetData?.sheetType==='enemy'||sheetData?._summary?.sheetType==='enemy'||fallbackMeta?.sheetType==='enemy');
+  const fallbackBase=isEnemy?'Scherbensturm_NSC':'Scherbensturm_Charakter';
+  const rawName=String(sheetData?.profile?.name||'').trim()||String(fallbackMeta?.name||'').trim();
+  const safeName=(rawName||fallbackBase).replace(/[^a-zA-Z0-9äöüÄÖÜß_-]/g,'_').replace(/^_+|_+$/g,'')||fallbackBase;
+  const lvl=Math.max(1,toInt(sheetData?.progression?.level??fallbackMeta?.level,1));
+  return `${safeName}_Stufe${lvl}.json`;
+}
+const exportingCharIds=new Set();
+export async function exportCloudCharacterJson(charId){
+  const targetId=String(charId||'').trim();
+  if(!targetId) return false;
+  if(isEnemySheet(targetId)&&!canViewEnemySheet(targetId)){
+    toast('🔒 Keine Berechtigung zum Exportieren dieses NSC-Bogens.');
+    return false;
+  }
+  if(exportingCharIds.has(targetId)) return false;
+  exportingCharIds.add(targetId);
+  const listEntry=(CLOUD.list||[]).find(x=>x&&x.id===targetId)||null;
+  let slowTimer=null;
+  try{
+    let srcData=null;
+    if(UI.sheetLoaded&&S.charId===targetId&&!CLOUD.viewingRemote){
+      srcData=clone(S);
+    }else{
+      slowTimer=setTimeout(()=>{
+        const nm=String(listEntry?.name||'').trim();
+        toast(nm?`⏳ Exportiere „${nm}“…`:'⏳ Export wird vorbereitet…');
+      },350);
+      const inflightForTarget=pendingSaveByCharId.get(targetId);
+      if(inflightForTarget){
+        await Promise.race([inflightForTarget,new Promise(r=>setTimeout(r,3500))]);
+      }
+      const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(targetId)}`,{
+        headers:getSheetAuthHeaders(),
+        cache:'no-store'
+      });
+      let data=null;
+      try{ data=await res.json(); }catch(e){}
+      if(!res.ok||!data||data.error){
+        toast(`⚠️ ${data?.error||'Charakterbogen konnte nicht exportiert werden.'}`);
+        return false;
+      }
+      srcData=data;
+    }
+    const isEnemy=Boolean(srcData.sheetType==='enemy'||srcData._summary?.sheetType==='enemy'||isEnemySheet(targetId));
+    if(isEnemy&&!canViewEnemySheet({...srcData,id:targetId,charId:targetId})){
+      toast('🔒 Dieser NSC-Bogen ist nur für die Spielleitung einsehbar.');
+      return false;
+    }
+    const exportObj=clone(srcData);
+    delete exportObj._trashed;
+    delete exportObj._trashedAt;
+    delete exportObj._trashedAtMs;
+    delete exportObj._trashedBy;
+    const filename=buildCharacterExportFilename(exportObj,listEntry);
+    const blob=new Blob([JSON.stringify(exportObj,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;
+    a.download=filename;
+    if(document.body){
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }else{
+      a.click();
+    }
+    setTimeout(()=>{try{URL.revokeObjectURL(url);}catch(e){}},1000);
+    const dispName=String(exportObj.profile?.name||listEntry?.name||(isEnemy?'NSC':'Charakter')).trim();
+    toast(isEnemy?`⬇ NSC „${dispName}“ exportiert (.json)`:`⬇ „${dispName}“ exportiert (.json)`);
+    return true;
+  }catch(e){
+    toast('⚠️ Export fehlgeschlagen.');
+    return false;
+  }finally{
+    if(slowTimer!==null) clearTimeout(slowTimer);
+    exportingCharIds.delete(targetId);
+  }
+}
 export function getCampaignSharedPages(campId){
   if(!CLOUD.registry.campaignSharedNotes||typeof CLOUD.registry.campaignSharedNotes!=='object'){
     CLOUD.registry.campaignSharedNotes={};

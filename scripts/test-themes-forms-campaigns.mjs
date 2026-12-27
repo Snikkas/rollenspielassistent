@@ -2093,6 +2093,203 @@ await (async () => {
   console.log('✓ Test #27: Watch-Stream Crash- & Rejoin-Stabilität (Grace-Period, Background-TTL & Client-Pause-Schutz)');
 })();
 
+// 28. Direkt-Export für Charaktere & NSCs im ⋮-Menü (ohne Bogen öffnen)
+await (async () => {
+  const { buildCharacterExportFilename, exportCloudCharacterJson } = await import('../js/cloud.js');
+  const { openLobbyCharMenu, openLobbyEnemyMenu } = await import('../js/lobby.js');
+
+  // 1. Dateinamen-Bildung
+  assert.equal(
+    buildCharacterExportFilename({ profile: { name: 'Arin der Große' }, progression: { level: 5 } }),
+    'Arin_der_Große_Stufe5.json'
+  );
+  assert.equal(
+    buildCharacterExportFilename({ sheetType: 'enemy', profile: { name: 'Stadtwache #1!' }, progression: { level: 2 } }),
+    'Stadtwache__1_Stufe2.json'
+  );
+  assert.equal(
+    buildCharacterExportFilename({ sheetType: 'enemy', profile: { name: '' }, progression: {} }),
+    'Scherbensturm_NSC_Stufe1.json'
+  );
+  assert.equal(
+    buildCharacterExportFilename({ profile: { name: '   ' } }, { name: 'Fallback Held', level: 3 }),
+    'Fallback_Held_Stufe3.json'
+  );
+
+  // 2. ⋮-Menü für Charaktere & NSCs enthält direkte Export-Option
+  let capturedCtxHtml = '';
+  const origGetById = globalThis.document.getElementById;
+  const origWinScrollX = globalThis.window.scrollX;
+  const origWinScrollY = globalThis.window.scrollY;
+  const origInnerW = globalThis.window.innerWidth;
+  const origMatchMedia = globalThis.window.matchMedia;
+  const origScrollTo = globalThis.window.scrollTo;
+  const origBodyStyle = globalThis.document.body.style;
+  globalThis.window.scrollX = 0;
+  globalThis.window.scrollY = 0;
+  globalThis.window.innerWidth = 1280;
+  globalThis.window.matchMedia = () => ({ matches: false });
+  globalThis.window.scrollTo = () => {};
+  globalThis.document.body.style = { overflow: '' };
+  const ctxMount = {
+    set innerHTML(v) { capturedCtxHtml = String(v || ''); },
+    get innerHTML() { return capturedCtxHtml; }
+  };
+  globalThis.document.getElementById = (id) => (id === 'ctxMenuMount' ? ctxMount : origGetById(id));
+
+  CLOUD.currentUser = 'sl_user';
+  CLOUD.isAdmin = false;
+  CLOUD.viewingRemote = false;
+  CLOUD.registry = {
+    claims: { char_exp_1: 'spieler1', npc_exp_1: 'sl_user' },
+    users: { sl_user: {}, spieler1: {} },
+    gmUsers: ['sl_user'],
+    charCampaigns: { char_exp_1: 'camp_exp' },
+    charLobby: {},
+    charStats: {},
+    enemyMeta: {
+      npc_exp_1: normalizeEnemyMeta({ isEnemy: true, campaignIds: ['camp_exp'], category: 'Wache' })
+    },
+    campaigns: [
+      { id: 'default', name: 'Ohne Kampagne / Allgemein', allowedUsers: [], gmUsers: [], archived: false },
+      { id: 'camp_exp', name: 'Export-Test', allowedUsers: ['spieler1'], gmUsers: ['sl_user'], archived: false }
+    ]
+  };
+  CLOUD.list = [
+    { id: 'char_exp_1', name: 'Lyra', level: 4, owner: 'spieler1', campaignId: 'camp_exp', sheetType: 'character' },
+    { id: 'npc_exp_1', name: 'Torwache', level: 2, owner: 'sl_user', sheetType: 'enemy' }
+  ];
+
+  openLobbyCharMenu(null, 'char_exp_1', true);
+  assert.ok(capturedCtxHtml.includes('data-action="export-cloud-char"'), 'Charakter-⋮-Menü enthält export-cloud-char');
+  assert.ok(capturedCtxHtml.includes('data-id="char_exp_1"'), 'Charakter-⋮-Menü übergibt Charakter-ID');
+  assert.ok(capturedCtxHtml.includes('>Export<'), 'Charakter-⋮-Menü zeigt Label „Export“');
+
+  capturedCtxHtml = '';
+  openLobbyEnemyMenu(null, 'npc_exp_1', 'camp_exp', true);
+  assert.ok(capturedCtxHtml.includes('data-action="export-cloud-char"'), 'NSC-⋮-Menü enthält export-cloud-char');
+  assert.ok(capturedCtxHtml.includes('data-id="npc_exp_1"'), 'NSC-⋮-Menü übergibt NSC-ID');
+  assert.ok(capturedCtxHtml.includes('>Export<'), 'NSC-⋮-Menü zeigt Label „Export“');
+
+  // 3. exportCloudCharacterJson lädt Bogen aus Cloud & löst JSON-Download aus
+  const downloads = [];
+  const origFetch = globalThis.fetch;
+  const origCreateEl = globalThis.document.createElement;
+  const origBodyAppend = globalThis.document.body.appendChild;
+  const origCreateObjUrl = URL.createObjectURL;
+  const origRevokeObjUrl = URL.revokeObjectURL;
+  const blobPayloads = new Map();
+  let blobSeq = 0;
+
+  URL.createObjectURL = (blob) => {
+    const key = `blob:test-${++blobSeq}`;
+    blobPayloads.set(key, blob);
+    return key;
+  };
+  URL.revokeObjectURL = () => {};
+  globalThis.document.body.appendChild = () => {};
+  globalThis.document.createElement = (tag) => {
+    if (tag === 'a') {
+      const a = {
+        href: '',
+        download: '',
+        click() { downloads.push({ href: this.href, download: this.download }); },
+        remove() {}
+      };
+      return a;
+    }
+    return makeEl();
+  };
+
+  const remoteChar = {
+    ...defaultState(),
+    charId: 'char_exp_1',
+    owner: 'spieler1',
+    campaignId: 'camp_exp',
+    sheetType: 'character',
+    profile: { ...defaultState().profile, name: 'Lyra Mondschein' },
+    progression: { ...defaultState().progression, level: 4 },
+    _trashed: false,
+    _trashedBy: 'cleanup'
+  };
+  const remoteNpc = {
+    ...defaultState(),
+    charId: 'npc_exp_1',
+    owner: 'sl_user',
+    sheetType: 'enemy',
+    enemyMeta: normalizeEnemyMeta({ isEnemy: true, campaignIds: ['camp_exp'] }),
+    profile: { ...defaultState().profile, name: 'Torwache Nord' },
+    progression: { ...defaultState().progression, level: 2 }
+  };
+  globalThis.fetch = async (url) => {
+    const u = String(url || '');
+    if (u.includes('id=char_exp_1')) {
+      return { ok: true, status: 200, async json() { return structuredClone(remoteChar); } };
+    }
+    if (u.includes('id=npc_exp_1')) {
+      return { ok: true, status: 200, async json() { return structuredClone(remoteNpc); } };
+    }
+    return { ok: false, status: 404, async json() { return { error: 'Not found' }; } };
+  };
+
+  try {
+    UI.sheetLoaded = false;
+    const okChar = await exportCloudCharacterJson('char_exp_1');
+    assert.equal(okChar, true, 'Charakter-Direktexport aus Lobby erfolgreich');
+    assert.equal(downloads.length, 1);
+    assert.equal(downloads[0].download, 'Lyra_Mondschein_Stufe4.json');
+    const charJson = JSON.parse(await blobPayloads.get(downloads[0].href).text());
+    assert.equal(charJson._trashed, undefined, 'Transientes _trashed-Feld wird nicht exportiert');
+    assert.equal(stateMod.validateImportedCharacterJson(charJson).ok, true, 'Exportierte Charakter-JSON ist gültig für Import');
+
+    const okNpcGm = await exportCloudCharacterJson('npc_exp_1');
+    assert.equal(okNpcGm, true, 'Spielleitung darf NSC direkt exportieren');
+    assert.equal(downloads.length, 2);
+    assert.equal(downloads[1].download, 'Torwache_Nord_Stufe2.json');
+    const npcJson = JSON.parse(await blobPayloads.get(downloads[1].href).text());
+    assert.equal(stateMod.validateImportedCharacterJson(npcJson).preview.wasEnemy, true, 'NSC-Export behält sheetType enemy');
+
+    // Unberechtigter Spieler darf NSC nicht exportieren
+    CLOUD.currentUser = 'spieler1';
+    const deniedNpc = await exportCloudCharacterJson('npc_exp_1');
+    assert.equal(deniedNpc, false, 'Spieler ohne SL-Recht darf NSC nicht exportieren');
+    assert.equal(downloads.length, 2, 'Kein Download bei verweigertem NSC-Export');
+
+    // Offener Bogen nutzt direkt den aktuellen lokalen Zustand S ohne Cloud-Fetch
+    CLOUD.currentUser = 'spieler1';
+    UI.sheetLoaded = true;
+    const liveSheet = { ...defaultState(), charId: 'char_exp_1', profile: { ...defaultState().profile, name: 'Lyra Live' }, progression: { ...defaultState().progression, level: 6 } };
+    setS(liveSheet);
+    let fetchedDuringLive = false;
+    globalThis.fetch = async () => { fetchedDuringLive = true; throw new Error('Should not fetch'); };
+    const okLive = await exportCloudCharacterJson('char_exp_1');
+    assert.equal(okLive, true, 'Geöffneter Bogen wird direkt aus S exportiert');
+    assert.equal(fetchedDuringLive, false, 'Kein unnötiger Cloud-Abruf für bereits geöffneten Bogen');
+    assert.equal(downloads[2].download, 'Lyra_Live_Stufe6.json');
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.document.createElement = origCreateEl;
+    globalThis.document.body.appendChild = origBodyAppend;
+    globalThis.document.getElementById = origGetById;
+    globalThis.window.scrollX = origWinScrollX;
+    globalThis.window.scrollY = origWinScrollY;
+    globalThis.window.innerWidth = origInnerW;
+    globalThis.window.matchMedia = origMatchMedia;
+    globalThis.window.scrollTo = origScrollTo;
+    globalThis.document.body.style = origBodyStyle;
+    URL.createObjectURL = origCreateObjUrl;
+    URL.revokeObjectURL = origRevokeObjUrl;
+  }
+
+  // 4. Verdrahtung in js/app.js prüfen
+  const appSrc = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  assert.ok(appSrc.includes("case 'export-cloud-char': exportCloudCharacterJson(el.dataset.id);"), 'app.js verdrahtet export-cloud-char');
+  assert.ok(appSrc.includes("'export-cloud-char'"), 'app.js erlaubt export-cloud-char auch in READONLY_SHEET_ACTIONS');
+
+  passed++;
+  console.log('✓ Test #28: Direkt-Export für Charaktere & NSCs im ⋮-Menü (Dateiname, Cloud-Abruf, Rechte & Import-Kompatibilität)');
+})();
+
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);
 
 
