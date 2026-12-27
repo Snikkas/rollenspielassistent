@@ -1544,6 +1544,184 @@ await (async () => {
   console.log('✓ Test #23: Kräfte-Tiers, Aktionsarten-/Unterarten-Tooltips, Studio-Regel-Wiki & Glossar-Kategoriefilter');
 })();
 
+// 24. Charakterbogen beim Erstellen aus .json importieren (inkl. Konfliktschutz bei doppeltem Namen)
+await (async () => {
+  const {
+    validateImportedCharacterJson,
+    generateUniqueCharId,
+    prepareImportedCharacterData,
+    findDuplicateCharacterName,
+    resetNewCharDraft
+  } = stateMod;
+  const { createNewUserCharacter } = await import('../js/cloud.js');
+  const { renderNewCharModeTabsHtml, renderNewCharImportBodyHtml } = await import('../js/account.js');
+
+  // 1. Validierung: gültige Exporte akzeptieren, fremde JSON-Typen ablehnen
+  const baseExport = defaultState();
+  baseExport.charId = 'orig_kaelen_1';
+  baseExport.owner = 'FremderAccount';
+  baseExport.campaignId = 'camp_alt';
+  baseExport.profile = { name: 'Kaelen', ancestry: 'Mensch', concept: 'Sturmklinge', avatar: '' };
+  baseExport.progression = { level: 4, ep: 120, bonusSp: 2, bonusMsp: 0, bonusNote: '' };
+  baseExport.attributes.ST.vw = 32;
+  baseExport.skills = [{ id: 'sk_1', name: 'Schwertkampf', linkedAttr: 'ST', category: 'combat', rank: 3 }];
+  baseExport.powers = [{ id: 'pw_1', name: 'Windhieb', mainArt: 'Hauptaktion', tier: 1 }];
+  baseExport._liveRev = 42;
+  baseExport._trashed = true;
+  baseExport._summary = { owner: 'FremderAccount', campaignId: 'camp_alt', updatedAt: '01.01.2026' };
+
+  const okCheck = validateImportedCharacterJson(baseExport);
+  assert.equal(okCheck.ok, true, 'Gültiger Charakterbogen-Export wird akzeptiert');
+  assert.equal(okCheck.preview.name, 'Kaelen');
+  assert.equal(okCheck.preview.level, 4);
+  assert.equal(okCheck.preview.skillsCount, 1);
+  assert.equal(okCheck.preview.powersCount, 1);
+  assert.equal(okCheck.preview.wasEnemy, false);
+
+  const enemyExport = { ...JSON.parse(JSON.stringify(baseExport)), sheetType: 'enemy', enemyMeta: { isEnemy: true, campaignIds: ['camp_alt'] } };
+  const enemyCheck = validateImportedCharacterJson(enemyExport);
+  assert.equal(enemyCheck.ok, true, 'NSC-Export wird ebenfalls als Charakter-Vorlage akzeptiert');
+  assert.equal(enemyCheck.preview.wasEnemy, true);
+
+  for (const bad of [
+    null,
+    [],
+    {},
+    { schema: 'scherbensturm-power-pack-v1', powers: [] },
+    { schema: 'scherbensturm-status-effects-v1', customStatusDefs: [] },
+    { sheets: { a: {} }, registry: {} },
+    { account: { name: 'Snikkas' }, characters: [] },
+    { layers: [], tokens: [] }
+  ]) {
+    assert.equal(validateImportedCharacterJson(bad).ok, false, `Ungültiges JSON muss abgelehnt werden: ${JSON.stringify(bad)}`);
+  }
+
+  // 2. End-to-End: bestehenden Charakter + 2x denselben Export mit exakt demselben Namen importieren
+  const postedSheetIds = [];
+  globalThis.fetch = async (url, opts) => {
+    try {
+      const body = opts?.body ? JSON.parse(opts.body) : null;
+      if (body?.charId && !String(body.charId).startsWith('_')) postedSheetIds.push(body.charId);
+    } catch {}
+    return { ok: true, json: async () => ({ ok: true }) };
+  };
+
+  storageMap.clear();
+  CLOUD.currentUser = 'Snikkas';
+  CLOUD.isAdmin = false;
+  CLOUD.viewingRemote = false;
+  CLOUD.list = [{
+    id: 'orig_kaelen_1',
+    name: 'Kaelen',
+    ancestry: 'Mensch',
+    concept: 'Original',
+    owner: 'Snikkas',
+    campaignId: 'camp_sturm',
+    sheetType: 'character'
+  }];
+  CLOUD.registry = {
+    claims: { orig_kaelen_1: 'Snikkas' },
+    users: { Snikkas: { userId: 'usr_1', themePrefs: createDefaultThemePrefs() } },
+    charCampaigns: { orig_kaelen_1: 'camp_sturm' },
+    charLobby: { orig_kaelen_1: true },
+    charStats: { orig_kaelen_1: { on: true, rolls: 15, rev: 3 } },
+    publicNotes: { orig_kaelen_1: { charId: 'orig_kaelen_1', charName: 'Kaelen', content: 'Original-Notiz' } },
+    campaigns: [
+      { id: 'default', name: 'Ohne Kampagne / Allgemein', allowedUsers: [], gmUsers: [], archived: false },
+      { id: 'camp_sturm', name: 'Scherbensturm', allowedUsers: ['Snikkas'], gmUsers: [], archived: false }
+    ]
+  };
+
+  // prepareImportedCharacterData verändert die Eingabe nicht & vergibt frische ID
+  const preparedCheck = prepareImportedCharacterData(enemyExport, { owner: 'Snikkas', campaignId: 'camp_sturm' });
+  assert.notEqual(preparedCheck.charId, 'orig_kaelen_1', 'Neue ID darf nicht mit Export-ID kollidieren');
+  assert.equal(preparedCheck.sheetType, 'character', 'Importierter NSC-Export wird sauber zu Charakter');
+  assert.equal(preparedCheck._summary, undefined);
+  assert.equal(preparedCheck._liveRev, undefined);
+  assert.equal(preparedCheck._trashed, undefined);
+  assert.equal(enemyExport.charId, 'orig_kaelen_1', 'Quellobjekt bleibt unverändert');
+
+  // 1. Import: gleicher Name „Kaelen“ direkt in Kampagne
+  const ok1 = await createNewUserCharacter({
+    name: 'Kaelen',
+    campaignId: 'camp_sturm',
+    private: false,
+    importJson: baseExport
+  });
+  assert.equal(ok1, true, '1. JSON-Import erfolgreich');
+  const imp1Id = stateMod.S.charId;
+  assert.notEqual(imp1Id, 'orig_kaelen_1', '1. Import hat eigene charId');
+  assert.equal(stateMod.S.profile.name, 'Kaelen');
+  assert.equal(stateMod.S.profile.ancestry, 'Mensch');
+  assert.equal(stateMod.S.profile.concept, 'Sturmklinge');
+  assert.equal(stateMod.S.progression.level, 4);
+  assert.equal(stateMod.S.attributes.ST.vw, 32);
+  assert.equal(stateMod.S.skills.length, 1);
+  assert.equal(stateMod.S.powers.length, 1);
+  assert.equal(stateMod.S.owner, 'Snikkas');
+  assert.equal(stateMod.S.campaignId, 'camp_sturm');
+  assert.equal(isCharLobbyVisible(imp1Id), true);
+
+  // 2. Import: exakt derselbe Export noch einmal privat auf der Startseite
+  const ok2 = await createNewUserCharacter({
+    name: 'Kaelen',
+    campaignId: 'default',
+    private: true,
+    importJson: baseExport
+  });
+  assert.equal(ok2, true, '2. JSON-Import erfolgreich');
+  const imp2Id = stateMod.S.charId;
+  assert.notEqual(imp2Id, 'orig_kaelen_1', '2. Import kollidiert nicht mit Original');
+  assert.notEqual(imp2Id, imp1Id, '2. Import kollidiert nicht mit 1. Import');
+  assert.equal(isCharLobbyVisible(imp2Id), false, 'Startseiten-Import bleibt privat');
+  assert.equal(stateMod.S.campaignId, 'default');
+
+  // Original & beide Importe koexistieren konflikt- und überschreibungsfrei
+  assert.equal(CLOUD.list.filter(c => c.name === 'Kaelen').length, 3, 'Alle 3 gleichnamigen Charaktere existieren parallel in CLOUD.list');
+  assert.equal(ownCharacters().filter(c => c.name === 'Kaelen').length, 3, 'Alle 3 erscheinen auf der Startseite');
+  assert.equal(CLOUD.registry.charCampaigns.orig_kaelen_1, 'camp_sturm', 'Original-Kampagne unverändert');
+  assert.equal(CLOUD.registry.charStats.orig_kaelen_1.rolls, 15, 'Original-Stats unverändert');
+  assert.equal(CLOUD.registry.publicNotes.orig_kaelen_1.content, 'Original-Notiz', 'Original-Notiz unverändert');
+  assert.equal(postedSheetIds.includes('orig_kaelen_1'), false, 'POST überschreibt niemals das Original');
+  assert.ok(postedSheetIds.includes(imp1Id) && postedSheetIds.includes(imp2Id), 'Beide Importe wurden unter eigenen IDs gespeichert');
+
+  // Ungültiges JSON bricht ab ohne aktuellen Bogen zu verändern
+  const badRes = await createNewUserCharacter({ importJson: { schema: 'scherbensturm-power-pack-v1', powers: [] } });
+  assert.equal(badRes, false, 'Ungültiges importJson bricht sicher ab');
+  assert.equal(stateMod.S.charId, imp2Id, 'Aktueller Bogen bleibt bei fehlgeschlagenem Import unberührt');
+
+  // 3. UI-Renderer: Modus-Tabs, Dropzone, Vorschau & Duplikat-Hinweis
+  assert.ok(findDuplicateCharacterName('kaelen'), 'Duplikat-Erkennung arbeitet case-insensitiv');
+  CLOUD.newCharOpen = true;
+  CLOUD.newCharMode = 'import';
+  CLOUD.newCharImportData = null;
+  CLOUD.newCharImportPreview = null;
+  CLOUD.newCharImportError = '';
+  const homeDropHtml = renderHomeHtml();
+  assert.ok(homeDropHtml.includes('data-action="new-char-mode"') && homeDropHtml.includes('Aus .json importieren'), 'Startseite zeigt Modus-Schalter für .json-Import');
+  assert.ok(homeDropHtml.includes('data-new-char-dropzone="1"') && homeDropHtml.includes('data-action="new-char-pick-json"'), 'Startseite rendert Dropzone & Datei-Auswahl');
+
+  CLOUD.newCharImportData = baseExport;
+  CLOUD.newCharImportFileName = 'Kaelen_Stufe4.json';
+  CLOUD.newCharImportPreview = okCheck.preview;
+  CLOUD.newCharName = 'Kaelen';
+  const tabsHtml = renderNewCharModeTabsHtml();
+  assert.ok(tabsHtml.includes('aria-selected="true" data-action="new-char-mode" data-mode="import"'));
+  const impBodyHtml = renderNewCharImportBodyHtml({ nameInputId: 'inpNewCharName', confirmAction: 'create-user-char-confirm', hintText: 'Test' });
+  assert.ok(impBodyHtml.includes('Kaelen_Stufe4.json') && impBodyHtml.includes('Stufe 4'), 'Vorschau zeigt Dateiname & Stufe');
+  assert.ok(impBodyHtml.includes('newCharDupHint') && !impBodyHtml.includes('id="newCharDupHint" class="hidden '), 'Duplikat-Hinweis sichtbar bei Namensgleichheit');
+
+  const uniqTestId = generateUniqueCharId(['orig_kaelen_1', imp1Id, imp2Id]);
+  assert.ok(uniqTestId && !['orig_kaelen_1', imp1Id, imp2Id].includes(uniqTestId), 'generateUniqueCharId schließt bestehende IDs aus');
+  resetNewCharDraft();
+  CLOUD.newCharOpen = false;
+  assert.equal(CLOUD.newCharMode, 'blank');
+  assert.equal(CLOUD.newCharImportData, null);
+
+  passed++;
+  console.log('✓ Test #24: Charakterbogen beim Erstellen aus .json importieren (Validierung, Duplikat-Konfliktschutz & UI)');
+})();
+
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);
 
 

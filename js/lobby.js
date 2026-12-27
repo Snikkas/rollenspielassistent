@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import {
   openCtxMenu, closeCtxMenu, getCampaigns, getActiveCampaigns, getArchivedCampaigns, setActiveCampaign, isUserInCampaign, isGlobalGM, isCampaignMainGM, canManageCampaign, getGmManageableCampaigns, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, isEnemyDiceVisibleInCampaign, getAccessibleCampaigns, getCreatableCampaigns, getUserAvatar, renderUserNamePill, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, save, load, S, UI, CLOUD, getCharOwner, getCharCampaignId, canManageChar, NPC_STANCES, getNpcStanceMeta
 } from './state.js';
-import { isCharLobbyVisible, renderMfaLoginStepHtml, renderHomeHtml } from './account.js';
+import { isCharLobbyVisible, renderMfaLoginStepHtml, renderHomeHtml, renderNewCharModeTabsHtml, renderNewCharImportBodyHtml } from './account.js';
 import {
   renderLobbyLiveDiceHtml, getCampaignSharedPages, extractPublicPages, updateCloudCharacterMeta, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, toggleEnemyArchived, cloneEnemyToCampaign, getEnemyFoldersForScope, moveEnemyToFolder
 } from './cloud.js';
@@ -1659,37 +1659,47 @@ export function tplLobbyScreen(){
 
       ${CLOUD.currentUser&&CLOUD.newCharOpen?`
         <div class="subcard p-3.5 space-y-3 min-w-0" style="border-color:var(--st-ok-b);background:var(--st-ok-s)">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
             <h3 class="text-sm font-bold" style="color:var(--st-ok)">Neuen Charakterbogen für „${esc(CLOUD.currentUser)}“ anlegen</h3>
-            <button type="button" data-action="create-user-char-cancel" aria-label="Abbrechen" class="btn btn-ghost !p-1">${icon('close','w-4 h-4')}</button>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
-            <div class="lg:col-span-4 min-w-0">
-              <label class="block text-[11px] font-semibold t-mut mb-1">Charakter-Name</label>
-              <input id="inpNewCharName" type="text" value="${esc(CLOUD.newCharName||'')}" placeholder="z. B. Kaelen Sturmwind" class="inp w-full py-1.5 px-2.5 text-sm font-semibold"/>
-            </div>
-            <div class="lg:col-span-2 min-w-0">
-              <label class="block text-[11px] font-semibold t-mut mb-1">Volk</label>
-              <input id="inpNewCharAncestry" type="text" value="${esc(CLOUD.newCharAncestry||'')}" placeholder="Optional" class="inp w-full py-1.5 px-2.5 text-sm"/>
-            </div>
-            <div class="lg:col-span-2 min-w-0">
-              <label class="block text-[11px] font-semibold t-mut mb-1">Konzept</label>
-              <input id="inpNewCharConcept" type="text" value="${esc(CLOUD.newCharConcept||'')}" placeholder="Optional" class="inp w-full py-1.5 px-2.5 text-sm"/>
-            </div>
-            <div class="lg:col-span-4 min-w-0">
-              <label class="block text-[11px] font-semibold t-mut mb-1">Kampagne</label>
-              <select id="selNewCharCamp" class="inp w-full py-1.5 px-2.5 text-sm font-medium">
-                ${creatableCamps.map(c=>`<option value="${esc(c.id)}" ${selNewCampId===c.id?'selected':''}>${c.id==='default'?'Ohne Kampagne / Allgemein':esc(c.name)}</option>`).join('')}
-              </select>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${renderNewCharModeTabsHtml()}
+              <button type="button" data-action="create-user-char-cancel" aria-label="Abbrechen" class="btn btn-ghost !p-1">${icon('close','w-4 h-4')}</button>
             </div>
           </div>
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs t-mut">
-            <span>${hasSpecificCamp?'Wird direkt der gewählten Kampagne zugeordnet und erscheint auch auf deiner Startseite.':'Wird deinem Account zugeordnet und erscheint in der Lobby sowie auf deiner Startseite.'}</span>
-            <div class="flex items-center gap-2 shrink-0">
-              <button type="button" data-action="create-user-char-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
-              <button type="button" data-action="create-user-char-confirm" class="btn btn-ok py-1.5 px-3.5 text-xs font-bold">Erstellen &amp; öffnen</button>
-            </div>
-          </div>
+          ${CLOUD.newCharMode==='import'
+            ? renderNewCharImportBodyHtml({
+                nameInputId:'inpNewCharName',
+                campaignSelectHtml:`<label for="selNewCharCamp" class="block text-[11px] font-semibold t-mut mb-1">Kampagne</label><select id="selNewCharCamp" class="inp w-full py-1.5 px-2.5 text-sm font-medium">${creatableCamps.map(c=>`<option value="${esc(c.id)}" ${selNewCampId===c.id?'selected':''}>${c.id==='default'?'Ohne Kampagne / Allgemein':esc(c.name)}</option>`).join('')}</select>`,
+                confirmAction:'create-user-char-confirm',
+                hintText:hasSpecificCamp?'Wird als neuer, eigenständiger Bogen der gewählten Kampagne zugeordnet und erscheint auch auf deiner Startseite.':'Wird als neuer, eigenständiger Bogen deinem Account zugeordnet und erscheint in der Lobby sowie auf deiner Startseite.'
+              })
+            : `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
+                <div class="lg:col-span-4 min-w-0">
+                  <label class="block text-[11px] font-semibold t-mut mb-1">Charakter-Name</label>
+                  <input id="inpNewCharName" type="text" value="${esc(CLOUD.newCharName||'')}" placeholder="z. B. Kaelen Sturmwind" class="inp w-full py-1.5 px-2.5 text-sm font-semibold"/>
+                </div>
+                <div class="lg:col-span-2 min-w-0">
+                  <label class="block text-[11px] font-semibold t-mut mb-1">Volk</label>
+                  <input id="inpNewCharAncestry" type="text" value="${esc(CLOUD.newCharAncestry||'')}" placeholder="Optional" class="inp w-full py-1.5 px-2.5 text-sm"/>
+                </div>
+                <div class="lg:col-span-2 min-w-0">
+                  <label class="block text-[11px] font-semibold t-mut mb-1">Konzept</label>
+                  <input id="inpNewCharConcept" type="text" value="${esc(CLOUD.newCharConcept||'')}" placeholder="Optional" class="inp w-full py-1.5 px-2.5 text-sm"/>
+                </div>
+                <div class="lg:col-span-4 min-w-0">
+                  <label class="block text-[11px] font-semibold t-mut mb-1">Kampagne</label>
+                  <select id="selNewCharCamp" class="inp w-full py-1.5 px-2.5 text-sm font-medium">
+                    ${creatableCamps.map(c=>`<option value="${esc(c.id)}" ${selNewCampId===c.id?'selected':''}>${c.id==='default'?'Ohne Kampagne / Allgemein':esc(c.name)}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs t-mut">
+                <span>${hasSpecificCamp?'Wird direkt der gewählten Kampagne zugeordnet und erscheint auch auf deiner Startseite.':'Wird deinem Account zugeordnet und erscheint in der Lobby sowie auf deiner Startseite.'}</span>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" data-action="create-user-char-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
+                  <button type="button" data-action="create-user-char-confirm" class="btn btn-ok py-1.5 px-3.5 text-xs font-bold">Erstellen &amp; öffnen</button>
+                </div>
+              </div>`}
         </div>
       `:''}
 
