@@ -2016,6 +2016,59 @@ export function renderAdminPanelModalHtml(){
       ${UI.adminBackupError?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-1.5">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminBackupError)}</span></div>`:''}
     </div>`;
 
+    const orphans=Array.isArray(UI.adminRecoveryOrphans)?UI.adminRecoveryOrphans:[];
+    const hasRecoveryWork=Boolean(orphans.length||UI.adminRecoveryMismatchedChars>0||UI.adminRecoveryMismatchedEnemies>0);
+    const recoverySectionHtml=`<div class="subcard p-3.5 space-y-3 border ${hasRecoveryWork?'border-[var(--st-warn-b)] bg-[var(--st-warn-s)]':'border-[var(--st-bdr-strong)]'}">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex flex-wrap items-center gap-1.5">
+            ${icon('campaigns','w-4 h-4 text-acc')}
+            <span>Kampagnen &amp; Karten wiederherstellen</span>
+            ${hasRecoveryWork
+              ?`<span class="st-chip is-warn">${icon('alertTriangle','w-3 h-3')}<span>${orphans.length} ${orphans.length===1?'fehlende Kampagne':'fehlende Kampagnen'} gefunden</span></span>`
+              :(UI.adminRecoveryScanned?`<span class="st-chip is-ok">${icon('check','w-3 h-3')}<span>Alles synchron</span></span>`:'')}
+          </div>
+          <div class="text-[11px] t-mut mt-0.5">Durchsucht den Karten-Store (<code class="font-mono">scherbensturm-maps</code>), alle Charakter-/NSC-Bögen und Kampagnen-Notizen nach Kampagnen-IDs, die in der Registry fehlen, und verknüpft Karten sowie Charaktere per Klick wieder mit ihren originalen IDs.</div>
+        </div>
+      </div>
+      ${orphans.length?`<div class="space-y-2">
+        ${orphans.map(o=>{
+          const cid=String(o.id||'');
+          const curVal=String((UI.adminRecoveryNames&&UI.adminRecoveryNames[cid]!==undefined)?UI.adminRecoveryNames[cid]:(o.suggestedName||''));
+          const mapNames=(o.maps||[]).map(m=>m.name).filter(Boolean);
+          const charLabels=(o.characters||[]).map(c=>c.owner?`${c.name} (${c.owner})`:c.name);
+          const enemyNames=(o.enemies||[]).map(e=>e.name);
+          return `<div class="p-2.5 rounded-lg border bdr-line bg-[var(--surf)] space-y-2 min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                <code class="font-mono text-[11px] font-bold text-acc break-all">${esc(cid)}</code>
+                ${o.mapCount?`<span class="st-chip is-ok">${icon('map','w-3 h-3')}<span>${o.mapCount} ${o.mapCount===1?'Karte':'Karten'}</span></span>`:''}
+                ${(o.characters||[]).length?`<span class="st-chip is-acc">${icon('users','w-3 h-3')}<span>${o.characters.length} ${o.characters.length===1?'Charakter':'Charaktere'}</span></span>`:''}
+                ${(o.enemies||[]).length?`<span class="st-chip">${o.enemies.length} NSC</span>`:''}
+                ${o.sharedNoteCount?`<span class="st-chip">${o.sharedNoteCount} ${o.sharedNoteCount===1?'Notizseite':'Notizseiten'}</span>`:''}
+              </div>
+            </div>
+            <div class="space-y-1 min-w-0">
+              <label class="block text-[10px] font-bold t-mut">KAMPAGNENNAME (KANN SPÄTER UMBENANNT WERDEN)</label>
+              <input type="text" data-recovery-camp-name="${esc(cid)}" maxlength="64" value="${esc(curVal)}" placeholder="Name der Kampagne" class="inp w-full py-1.5 px-2.5 text-base sm:text-xs font-semibold"/>
+            </div>
+            <div class="text-[11px] t-mut space-y-0.5 break-words">
+              ${mapNames.length?`<div><strong class="text-[var(--txt)]">Karten:</strong> ${esc(mapNames.slice(0,8).join(', '))}${mapNames.length>8?` (+${mapNames.length-8} weitere)`:''}</div>`:''}
+              ${charLabels.length?`<div><strong class="text-[var(--txt)]">Charaktere:</strong> ${esc(charLabels.join(', '))}</div>`:''}
+              ${enemyNames.length?`<div><strong class="text-[var(--txt)]">NSCs:</strong> ${esc(enemyNames.slice(0,8).join(', '))}${enemyNames.length>8?` (+${enemyNames.length-8} weitere)`:''}</div>`:''}
+            </div>
+          </div>`;
+        }).join('')}
+      </div>`:''}
+      ${!orphans.length&&(UI.adminRecoveryMismatchedChars>0||UI.adminRecoveryMismatchedEnemies>0)?`<div class="text-xs font-semibold text-[var(--st-warn)]">${UI.adminRecoveryMismatchedChars} Charakter- und ${UI.adminRecoveryMismatchedEnemies} NSC-Zuordnungen weichen von der Registry ab und können wiederhergestellt werden.</div>`:''}
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-action="admin-scan-orphans" ${UI.adminRecoveryBusy?'disabled':''} class="btn py-2 px-3 text-xs font-bold">${icon('refresh','w-3.5 h-3.5')}<span>${UI.adminRecoveryBusy?'Prüfe Server…':'Server erneut scannen'}</span></button>
+        ${hasRecoveryWork?`<button type="button" data-action="admin-recover-orphans" ${UI.adminRecoveryBusy?'disabled':''} class="btn btn-ok py-2 px-3.5 text-xs font-bold">${icon('check','w-3.5 h-3.5')}<span>${orphans.length?`Alle ${orphans.length} Kampagnen &amp; Karten wiederherstellen`:'Zuordnungen jetzt reparieren'}</span></button>`:''}
+      </div>
+      ${UI.adminRecoveryInfo?`<div class="text-xs font-semibold text-[var(--st-ok)] flex items-center gap-1.5">${icon('check','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminRecoveryInfo)}</span></div>`:''}
+      ${UI.adminRecoveryError?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-1.5">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminRecoveryError)}</span></div>`:''}
+    </div>`;
+
     const relayOn=CLOUD.liveRelayEnabled!==false;
     const topicHint=relayOn&&CLOUD.liveDiceTopic?`…${String(CLOUD.liveDiceTopic).slice(-8)}`:'';
     const liveRelaySectionHtml=`<div class="subcard p-3.5 space-y-3 border border-[var(--st-bdr-strong)]">
@@ -2070,10 +2123,11 @@ export function renderAdminPanelModalHtml(){
         <p class="text-[11px] t-mut leading-relaxed">Du kannst Kampagnen archivieren, wiederherstellen oder löschen, Spieler zuordnen, Einmal-Passwörter ausgeben sowie gelöschte Bögen aus dem Papierkorb wiederherstellen.</p>
       </div>
 
-      <!-- 2. Administratoren, Einladungscode, Cloud-Backup & Echtzeit-Relay -->
+      <!-- 2. Administratoren, Einladungscode, Cloud-Backup, Datenrettung & Echtzeit-Relay -->
       ${adminsSectionHtml}
       ${inviteSectionHtml}
       ${backupSectionHtml}
+      ${recoverySectionHtml}
       ${liveRelaySectionHtml}
 
       <!-- 3. Kampagnen-Verwaltung (Aktiv & Archiv) -->
