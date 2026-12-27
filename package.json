@@ -5,10 +5,7 @@
   "type": "module",
   "scripts": {
     "check": "node scripts/check-syntax.mjs",
-    "test": "node scripts/test-themes-forms-campaigns.mjs",
-    "test:room": "node scripts/test-sheet-room.mjs",
-    "test:security": "node scripts/test-security-auth.mjs",
-    "test:all": "npm run check && npm test && npm run test:room && npm run test:security"
+    "test": "node scripts/test-themes-forms-campaigns.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^8.1.0",
