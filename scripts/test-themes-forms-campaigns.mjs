@@ -485,4 +485,153 @@ test('Startseite renders 2-step delete button for both private and lobby charact
   console.log('✓ End-to-end createNewUserCharacter: campaign char directly assigned & visible, Startseite char private');
 }
 
+// 6. Kampagnen-Wipe-Schutz (Server + Client)
+{
+  const { register } = await import('node:module');
+  const { pathToFileURL } = await import('node:url');
+  const yjsUrl = pathToFileURL(new URL('../js/vendor/yjs.js', import.meta.url).pathname).href;
+  const mockLoaderCode = `
+export async function resolve(specifier, context, nextResolve) {
+  if (specifier === '@netlify/blobs') {
+    return {
+      shortCircuit: true,
+      url: 'data:text/javascript,' + encodeURIComponent(\`
+        export function getStore(name) {
+          const storeKey = typeof name === 'string' ? name : String(name?.name || '');
+          globalThis.__MOCK_STORES__ = globalThis.__MOCK_STORES__ || new Map();
+          if (!globalThis.__MOCK_STORES__.has(storeKey)) globalThis.__MOCK_STORES__.set(storeKey, new Map());
+          const map = globalThis.__MOCK_STORES__.get(storeKey);
+          return {
+            async get(k, opts) {
+              const v = map.get(k);
+              if (v === undefined) return null;
+              return opts?.type === 'json' ? JSON.parse(JSON.stringify(v)) : v;
+            },
+            async setJSON(k, v) { map.set(k, JSON.parse(JSON.stringify(v))); },
+            async set(k, v) { map.set(k, v); },
+            async delete(k) { map.delete(k); },
+            async list(opts) {
+              const p = opts?.prefix || '';
+              return { blobs: [...map.keys()].filter(k => k.startsWith(p)).map(key => ({ key })) };
+            }
+          };
+        }
+      \`)
+    };
+  }
+  if (specifier === 'yjs') return { shortCircuit: true, url: ${JSON.stringify(yjsUrl)} };
+  return nextResolve(specifier, context);
+}`;
+  register('data:text/javascript,' + encodeURIComponent(mockLoaderCode));
+
+  const sheetsMod = await import('../netlify/functions/sheets.mjs');
+  const { preserveCampaignsOnAdminWrite } = sheetsMod;
+
+  const prevReg = {
+    campaigns: [
+      { id: 'default', name: 'Ohne Kampagne / Allgemein', allowedUsers: [], gmUsers: [], archived: false },
+      { id: 'camp_a', name: 'Alpha', allowedUsers: ['Snikkas'], gmUsers: [], archived: false },
+      { id: 'camp_b', name: 'Beta', allowedUsers: ['Snikkas'], gmUsers: [], archived: false }
+    ],
+    charCampaigns: { c1: 'camp_a', c2: 'camp_b' },
+    enemyMeta: { e1: { campaignIds: ['camp_a'], diceVisibleByCamp: {} } },
+    initiatives: { camp_a: { rev: 2, entries: [{ id: 'c1', ini: 12 }] } },
+    gmUsers: ['Snikkas'],
+    lobbyLogo: 'logo.png'
+  };
+
+  // 6a. Stale/empty write without allowCampaignDelete must preserve campaigns, assignments, initiatives, gmUsers & lobbyLogo
+  const guardedStale = preserveCampaignsOnAdminWrite(prevReg, {
+    campaigns: [{ id: 'default', name: 'Ohne Kampagne / Allgemein', allowedUsers: [], gmUsers: [], archived: false }],
+    charCampaigns: { c1: 'default', c2: 'default' },
+    enemyMeta: {},
+    initiatives: {},
+    gmUsers: [],
+    lobbyLogo: ''
+  }, { allowCampaignDelete: false });
+  assert.deepEqual(guardedStale.campaigns.map(c => c.id).sort(), ['camp_a', 'camp_b', 'default']);
+  assert.equal(guardedStale.charCampaigns.c1, 'camp_a');
+  assert.equal(guardedStale.charCampaigns.c2, 'camp_b');
+  assert.deepEqual(guardedStale.enemyMeta.e1.campaignIds, ['camp_a']);
+  assert.ok(guardedStale.initiatives.camp_a);
+  assert.deepEqual(guardedStale.gmUsers, ['Snikkas']);
+  assert.equal(guardedStale.lobbyLogo, 'logo.png');
+
+  // 6b. Explicit single delete with allowCampaignDelete=true is allowed
+  const guardedSingleDel = preserveCampaignsOnAdminWrite(prevReg, {
+    campaigns: [
+      { id: 'default', name: 'Ohne Kampagne / Allgemein', allowedUsers: [], gmUsers: [], archived: false },
+      { id: 'camp_a', name: 'Alpha', allowedUsers: ['Snikkas'], gmUsers: [], archived: false }
+    ],
+    charCampaigns: { c1: 'camp_a', c2: 'default' }
+  }, { allowCampaignDelete: true });
+  assert.deepEqual(guardedSingleDel.campaigns.map(c => c.id).sort(), ['camp_a', 'default']);
+
+  // 6c. Suspicious mass wipe (>= 2 non-default campaigns -> 0) is blocked even if allowCampaignDelete=true
+  const guardedMassWipe = preserveCampaignsOnAdminWrite(prevReg, {
+    campaigns: [{ id: 'default', name: 'Ohne Kampagne / Allgemein', allowedUsers: [], gmUsers: [], archived: false }],
+    charCampaigns: { c1: 'default', c2: 'default' }
+  }, { allowCampaignDelete: true });
+  assert.deepEqual(guardedMassWipe.campaigns.map(c => c.id).sort(), ['camp_a', 'camp_b', 'default']);
+  assert.equal(guardedMassWipe.charCampaigns.c1, 'camp_a');
+
+  // 6d. End-to-end POST to sheets handler protects stored registry & strips _allowCampaignDelete
+  globalThis.__MOCK_STORES__ = new Map([['scherbensturm-chars', new Map([
+    ['_lobby_meta_registry_', { charId: '_lobby_meta_registry_', registry: structuredClone(prevReg) }]
+  ])]]);
+  const staleRes = await sheetsMod.default(new Request('https://rollenspielassistent.de/.netlify/functions/sheets', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      charId: '_lobby_meta_registry_',
+      registry: {
+        campaigns: [{ id: 'default', name: 'Ohne Kampagne / Allgemein', allowedUsers: [], gmUsers: [], archived: false }],
+        charCampaigns: { c1: 'default', c2: 'default' }
+      }
+    })
+  }));
+  assert.equal(staleRes.status, 200);
+  const storedAfterStale = globalThis.__MOCK_STORES__.get('scherbensturm-chars').get('_lobby_meta_registry_');
+  assert.deepEqual(storedAfterStale.registry.campaigns.map(c => c.id).sort(), ['camp_a', 'camp_b', 'default']);
+  assert.equal(storedAfterStale.registry.charCampaigns.c1, 'camp_a');
+  assert.equal(storedAfterStale._allowCampaignDelete, undefined);
+
+  // 6e. Client-side syncCloudRegistry(true) without loaded registry must not wipe server campaigns
+  const postedPayloads = [];
+  globalThis.fetch = async (_url, opts) => {
+    if (opts?.method === 'POST') {
+      postedPayloads.push(JSON.parse(opts.body));
+      return { ok: true, json: async () => ({ ok: true }) };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        charId: '_lobby_meta_registry_',
+        registry: structuredClone(prevReg)
+      })
+    };
+  };
+  const { syncCloudRegistry } = await import('../js/cloud.js');
+  CLOUD.registryLoaded = false;
+  CLOUD.registry = {
+    claims: {},
+    users: {},
+    charCampaigns: {},
+    charLobby: {},
+    charStats: {},
+    campaigns: [{ id: 'default', name: 'Ohne Kampagne / Allgemein', allowedUsers: [], gmUsers: [], archived: false }],
+    gmUsers: [],
+    lobbyLogo: ''
+  };
+  await syncCloudRegistry(true);
+  assert.equal(postedPayloads.length, 1);
+  assert.deepEqual(postedPayloads[0].registry.campaigns.map(c => c.id).sort(), ['camp_a', 'camp_b', 'default']);
+  assert.deepEqual(postedPayloads[0].registry.gmUsers, ['Snikkas']);
+  assert.equal(postedPayloads[0].registry.lobbyLogo, 'logo.png');
+  assert.equal(postedPayloads[0]._allowCampaignDelete, undefined);
+
+  passed++;
+  console.log('✓ Kampagnen-Wipe-Schutz: Server & Client schützen Kampagnen, Zuordnungen und GM-Liste vor Überschreiben');
+}
+
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);

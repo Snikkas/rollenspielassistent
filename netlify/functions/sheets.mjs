@@ -35,6 +35,84 @@ async function loadRegistryObj(store) {
   return loadRegistry(store, REGISTRY_ID);
 }
 
+export function preserveCampaignsOnAdminWrite(prevReg, nextReg, { allowCampaignDelete = false } = {}) {
+  const prev = prevReg && typeof prevReg === "object" ? prevReg : {};
+  const next = nextReg && typeof nextReg === "object" ? { ...nextReg } : {};
+  const prevCamps = Array.isArray(prev.campaigns) ? prev.campaigns.filter((c) => c && typeof c === "object" && String(c.id || "").trim()) : [];
+  const nextCamps = Array.isArray(next.campaigns) ? next.campaigns.filter((c) => c && typeof c === "object" && String(c.id || "").trim()) : [];
+  const prevNonDefault = prevCamps.filter((c) => String(c.id).trim() !== "default");
+  const nextNonDefault = nextCamps.filter((c) => String(c.id).trim() !== "default");
+
+  // Schutz gegen Massen-Verlust (z. B. durch veralteten/leeren Browser-Cache):
+  // - Ohne explizites allowCampaignDelete darf kein Registry-Write bestehende Kampagnen entfernen.
+  // - Selbst mit allowCampaignDelete wird ein Komplett-Wipe von >= 2 Kampagnen auf 0 blockiert (UI löscht stets einzeln).
+  const isSuspiciousMassWipe = prevNonDefault.length >= 2 && nextNonDefault.length === 0;
+  if (prevNonDefault.length > 0 && (!allowCampaignDelete || isSuspiciousMassWipe)) {
+    const nextIds = new Set(nextCamps.map((c) => String(c.id).trim()));
+    const restoredCamps = prevNonDefault.filter((c) => !nextIds.has(String(c.id).trim()));
+    if (restoredCamps.length > 0) {
+      const mergedCamps = [...nextCamps, ...restoredCamps];
+      next.campaigns = mergedCamps;
+      const restoredIds = new Set(restoredCamps.map((c) => String(c.id).trim()));
+
+      // Charakter-Kampagnen-Zuordnungen für bewahrte Kampagnen nicht auf "default" zurücksetzen
+      if (prev.charCampaigns && typeof prev.charCampaigns === "object") {
+        const nextCharCamps = (next.charCampaigns && typeof next.charCampaigns === "object") ? { ...next.charCampaigns } : {};
+        for (const [cid, prevCid] of Object.entries(prev.charCampaigns)) {
+          const pCid = String(prevCid || "").trim();
+          const nCid = String(nextCharCamps[cid] || "").trim();
+          if (restoredIds.has(pCid) && (!nCid || nCid === "default")) {
+            nextCharCamps[cid] = pCid;
+          }
+        }
+        next.charCampaigns = nextCharCamps;
+      }
+
+      // Gegner-Kampagnen-Zuordnungen für bewahrte Kampagnen erhalten
+      if (prev.enemyMeta && typeof prev.enemyMeta === "object") {
+        const nextEnemyMeta = (next.enemyMeta && typeof next.enemyMeta === "object") ? { ...next.enemyMeta } : {};
+        for (const [eid, prevEm] of Object.entries(prev.enemyMeta)) {
+          if (!prevEm || typeof prevEm !== "object") continue;
+          const prevECamps = Array.isArray(prevEm.campaignIds) ? prevEm.campaignIds.map((x) => String(x || "").trim()).filter((x) => restoredIds.has(x)) : [];
+          if (!prevECamps.length) continue;
+          const curEm = nextEnemyMeta[eid];
+          if (!curEm || typeof curEm !== "object") {
+            nextEnemyMeta[eid] = prevEm;
+          } else {
+            const curIds = Array.isArray(curEm.campaignIds) ? curEm.campaignIds.map((x) => String(x || "").trim()).filter(Boolean) : [];
+            const mergedIds = [...new Set([...curIds, ...prevECamps])];
+            nextEnemyMeta[eid] = { ...curEm, campaignIds: mergedIds };
+          }
+        }
+        next.enemyMeta = nextEnemyMeta;
+      }
+
+      // Initiative-Zustände bewahrter Kampagnen erhalten
+      if (prev.initiatives && typeof prev.initiatives === "object") {
+        const nextInis = (next.initiatives && typeof next.initiatives === "object") ? { ...next.initiatives } : {};
+        for (const cid of restoredIds) {
+          if (prev.initiatives[cid] && !nextInis[cid]) {
+            nextInis[cid] = prev.initiatives[cid];
+          }
+        }
+        next.initiatives = nextInis;
+      }
+
+      // Bei offensichtlich leerem Snapshot auch gmUsers/lobbyLogo vom Server erhalten
+      if (nextNonDefault.length === 0) {
+        if (Array.isArray(prev.gmUsers) && prev.gmUsers.length && (!Array.isArray(next.gmUsers) || next.gmUsers.length === 0)) {
+          next.gmUsers = [...prev.gmUsers];
+        }
+        if (prev.lobbyLogo && !next.lobbyLogo) {
+          next.lobbyLogo = prev.lobbyLogo;
+        }
+      }
+    }
+  }
+
+  return next;
+}
+
 async function readSheet(store, charId) {
   try {
     if (typeof store.getWithMetadata === "function") {
@@ -1037,6 +1115,15 @@ export default async (req) => {
       delete body._pinVerified;
       body.charId = charId;
       if (isAllowedSystemStore) {
+        if (charId === REGISTRY_ID) {
+          const prevReg = await loadRegistryObj(store);
+          const allowCampaignDelete = body._allowCampaignDelete === true;
+          delete body._allowCampaignDelete;
+          const guardedReg = preserveCampaignsOnAdminWrite(prevReg, body.registry || {}, { allowCampaignDelete });
+          await store.setJSON(REGISTRY_ID, { ...body, registry: guardedReg });
+          return jsonResp({ ok: true, id: charId });
+        }
+        delete body._allowCampaignDelete;
         await store.setJSON(charId, body);
         return jsonResp({ ok: true, id: charId });
       }
