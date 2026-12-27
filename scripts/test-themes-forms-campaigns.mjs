@@ -37,6 +37,7 @@ globalThis.document = {
 globalThis.window = {
   location: { origin: 'https://test.local', pathname: '/', search: '' },
   history: { replaceState: () => {} },
+  matchMedia: () => ({ matches: false }),
   addEventListener: () => {}
 };
 
@@ -632,6 +633,126 @@ export async function resolve(specifier, context, nextResolve) {
 
   passed++;
   console.log('✓ Kampagnen-Wipe-Schutz: Server & Client schützen Kampagnen, Zuordnungen und GM-Liste vor Überschreiben');
+
+  // 7. 1-Klick-Datenrettung für verwaiste Kampagnen, NPCs & Kampagnenkarten
+  {
+    const adminHash = 'hash_admin_123';
+    const wipedReg = {
+      adminHash,
+      users: { Snikkas: { userId: 'usr_1' }, Lena: { userId: 'usr_2' } },
+      claims: { hero_1: 'Lena' },
+      campaigns: [
+        { id: 'default', name: 'Ohne Kampagne / Allgemein', allowedUsers: [], gmUsers: [], archived: false }
+      ],
+      charCampaigns: { hero_1: 'default' },
+      enemyMeta: {},
+      gmUsers: [],
+      campaignSharedNotes: { camp_lost_2: [{ id: 'n1', title: 'Sitzung 1' }] }
+    };
+    const charStore = new Map([
+      ['_lobby_meta_registry_', { charId: '_lobby_meta_registry_', registry: structuredClone(wipedReg) }],
+      ['hero_1', { charId: 'hero_1', owner: 'Lena', campaignId: 'camp_lost_1', profile: { name: 'Ayla' } }],
+      ['npc_1', {
+        charId: 'npc_1',
+        sheetType: 'enemy',
+        campaignId: 'camp_lost_1',
+        profile: { name: 'Wachhauptmann' },
+        enemyMeta: { isEnemy: true, campaignIds: ['camp_lost_1', 'camp_lost_2'], category: 'Wache' }
+      }]
+    ]);
+    const mapStore = new Map([
+      ['_mapidx_camp_lost_1', { rev: 3, maps: [{ id: 'm1', name: 'Hafenstadt' }, { id: 'm2', name: 'Taverne' }] }],
+      ['_mapidx_camp_lost_2', { rev: 1, maps: [{ id: 'm3', name: 'Ruinen' }] }]
+    ]);
+    globalThis.__MOCK_STORES__ = new Map([
+      ['scherbensturm-chars', charStore],
+      ['scherbensturm-maps', mapStore]
+    ]);
+
+    // 7a. Non-admin scan must be rejected with 403
+    const unauthRes = await sheetsMod.default(new Request('https://rollenspielassistent.de/.netlify/functions/sheets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'scanOrphanedCampaigns', adminHash: 'wrong' })
+    }));
+    assert.equal(unauthRes.status, 403);
+
+    // 7b. Admin scan discovers both orphaned campaigns with maps, heroes & NPCs
+    const scanRes = await sheetsMod.default(new Request('https://rollenspielassistent.de/.netlify/functions/sheets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'scanOrphanedCampaigns', adminHash, isAdmin: true, actorUser: 'Snikkas' })
+    }));
+    assert.equal(scanRes.status, 200);
+    const scanData = await scanRes.json();
+    assert.equal(scanData.ok, true);
+    assert.deepEqual(scanData.orphans.map(o => o.id).sort(), ['camp_lost_1', 'camp_lost_2']);
+    const o1 = scanData.orphans.find(o => o.id === 'camp_lost_1');
+    const o2 = scanData.orphans.find(o => o.id === 'camp_lost_2');
+    assert.equal(o1.mapCount, 2);
+    assert.equal(o1.characters.length, 1);
+    assert.equal(o1.enemies.length, 1);
+    assert.equal(o2.mapCount, 1);
+    assert.equal(o2.enemies.length, 1);
+    assert.equal(o2.sharedNoteCount, 1);
+    assert.equal(scanData.mismatchedCharCount, 1);
+    assert.equal(scanData.mismatchedEnemyCount, 1);
+    assert.equal(scanData.emptyGmUsers, true);
+
+    // 7c. Admin 1-click recovery restores campaigns, hero & NPC links, GM user & preserves adminHash
+    const recRes = await sheetsMod.default(new Request('https://rollenspielassistent.de/.netlify/functions/sheets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'recoverOrphanedCampaigns',
+        adminHash,
+        isAdmin: true,
+        actorUser: 'Snikkas',
+        names: { camp_lost_1: 'Hauptkampagne', camp_lost_2: 'Nebenrunde' },
+        restoreGmUser: true
+      })
+    }));
+    assert.equal(recRes.status, 200);
+    const recData = await recRes.json();
+    assert.equal(recData.ok, true);
+    assert.equal(recData.restoredCampaigns.length, 2);
+    assert.equal(recData.restoredCharLinks, 1);
+    assert.equal(recData.restoredEnemyLinks, 1);
+    assert.equal(recData.restoredGmUser, true);
+
+    const savedReg = charStore.get('_lobby_meta_registry_').registry;
+    assert.equal(savedReg.adminHash, adminHash);
+    assert.deepEqual(savedReg.campaigns.map(c => c.id).sort(), ['camp_lost_1', 'camp_lost_2', 'default']);
+    assert.equal(savedReg.campaigns.find(c => c.id === 'camp_lost_1').name, 'Hauptkampagne');
+    assert.equal(savedReg.campaigns.find(c => c.id === 'camp_lost_2').name, 'Nebenrunde');
+    assert.equal(savedReg.charCampaigns.hero_1, 'camp_lost_1');
+    assert.deepEqual(savedReg.enemyMeta.npc_1.campaignIds.sort(), ['camp_lost_1', 'camp_lost_2']);
+    assert.equal(savedReg.enemyMeta.npc_1.isEnemy, true);
+    assert.deepEqual(savedReg.gmUsers, ['Snikkas']);
+
+    // 7d. Follow-up scan reports 0 orphans and 0 mismatches
+    const scanAfter = await (await sheetsMod.default(new Request('https://rollenspielassistent.de/.netlify/functions/sheets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'scanOrphanedCampaigns', adminHash, isAdmin: true, actorUser: 'Snikkas' })
+    }))).json();
+    assert.equal(scanAfter.orphans.length, 0);
+    assert.equal(scanAfter.mismatchedCharCount, 0);
+    assert.equal(scanAfter.mismatchedEnemyCount, 0);
+
+    // 7e. Admin-Panel UI renders recovery section cleanly with old-design markup
+    const { renderAdminPanelModalHtml } = await import('../js/modals.js');
+    CLOUD.isAdmin = true;
+    UI.adminRecoveryOrphans = scanData.orphans;
+    UI.adminRecoveryScanned = true;
+    const modalHtml = renderAdminPanelModalHtml();
+    assert.ok(modalHtml.includes('data-action="admin-recover-orphans"'));
+    assert.ok(modalHtml.includes('data-recovery-camp-name="camp_lost_1"'));
+    assert.ok(modalHtml.includes('Hafenstadt'));
+
+    passed++;
+    console.log('✓ 1-Klick-Datenrettung: Scan & Wiederherstellung von Kampagnen, Charakteren, NPCs & Kampagnenkarten inkl. Admin-Panel');
+  }
 }
 
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);
