@@ -889,6 +889,25 @@ export function openLobbyCtxMenu(anchorEl){
 
 export function renderHeader(){
   if(UI.mapOpen) return;
+  const isDarkNow=document.documentElement.classList.contains('dark');
+  const mobTabbar=$('mobileTabbarMount');
+  if(!CLOUD.currentUser){
+    if(mobTabbar){mobTabbar.hidden=true;mobTabbar.innerHTML='';}
+    document.body.classList.remove('has-mob-tabbar');
+    $('hdrMount').innerHTML=`<div class="h-[2px] w-full accent-bar"></div><header class="hdr-glass"><div class="st-topbar w-full max-w-[1600px] mx-auto min-w-0">
+      <div class="flex items-center gap-2 min-w-0 flex-1">
+        <span class="w-7 h-7 rounded-lg border border-[var(--accB)] bg-[var(--accS)] text-[var(--accT)] inline-flex items-center justify-center shrink-0">${icon('logo','w-4 h-4')}</span>
+        <span class="text-sm sm:text-[15px] font-bold tracking-tight truncate">Scherbensturm</span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" data-action="toggle-dark" class="st-topbar-btn is-icon" aria-label="${isDarkNow?'Zu Light Mode wechseln':'Zu Dark Mode wechseln'}" data-tip="${isDarkNow?'Light Mode aktivieren':'Dark Mode aktivieren'}">${icon(isDarkNow?'sun':'moon','w-4 h-4')}</button>
+      </div>
+    </div></header>`;
+    renderSidebar();
+    hooks.renderStudioDock?.();
+    syncSheetPresenceLifecycle();
+    return;
+  }
   const liveDiceCnt=getCampaignFilteredDiceFeed().length;
   const iniCampId=getActiveInitiativeCampaignId();
   const iniSt=getCampaignInitiative(iniCampId);
@@ -897,8 +916,6 @@ export function renderHeader(){
   const syncState=!CLOUD.viewingRemote&&!UI.inLobby?getCloudSyncBadgeInfo().state:'saved';
   const hasSyncAlert=syncState==='error'||syncState==='offline';
   const campQ=CLOUD.activeCampaignId?`&amp;camp=${encodeURIComponent(CLOUD.activeCampaignId)}`:'';
-  const isDarkNow=document.documentElement.classList.contains('dark');
-  const mobTabbar=$('mobileTabbarMount');
   const iniHdrBtn=(isLobby=false,extraCls='')=>showIniBtn?(isLobby
     ?`<a href="?lobby=1${campQ}&amp;win=ini" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Runde ${iniSt.round}) – Mittelklick / Rechtsklick = neuer Tab`:'Initiative-Reihenfolge öffnen – Mittelklick / Rechtsklick = neuer Tab'}" class="${extraCls} st-topbar-btn ${INI.open?'is-active':iniSt.active?'is-warn':''} tabular">${icon('initiative','w-4 h-4')}${iniSt.active?`<span class="st-count-pill">R${iniSt.round}</span>`:'<span class="hidden 2xl:inline">Initiative</span>'}</a>`
     :`<button type="button" data-action="toggle-ini" aria-label="Initiative-Reihenfolge öffnen oder schließen" data-tip="${iniSt.active?`Initiative-Reihenfolge aktiv (Runde ${iniSt.round}) – klicken zum Öffnen/Schließen`:'Initiative-Reihenfolge &amp; Runden-Aktionsbudget öffnen'}" class="${extraCls} st-topbar-btn ${INI.open?'is-active':iniSt.active?'is-warn':''} ${iniSt.active?'':'is-icon'} shrink-0 tabular">${icon('initiative','w-4 h-4')}${iniSt.active?`<span class="st-count-pill">R${iniSt.round}</span>`:''}</button>`):'';
@@ -1978,6 +1995,24 @@ export function renderAdminPanelModalHtml(){
       </form>
     </div>`;
 
+    const backupSectionHtml=`<div class="subcard p-3.5 space-y-3 border border-[var(--st-bdr-strong)]">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex flex-wrap items-center gap-1.5">
+            ${icon('download','w-4 h-4 text-acc')}
+            <span>Cloud-Backup (JSON)</span>
+            <span class="st-chip is-ok">${icon('shield','w-3 h-3')}<span>Ohne Passwörter/Secrets</span></span>
+          </div>
+          <div class="text-[11px] t-mut mt-0.5">Lädt alle Charakterbögen, Papierkorb-Einträge, Kampagnen, System-Stores und die bereinigte Registry als JSON-Datei herunter. Passwort-Hashes, 2FA-Secrets und Auth-Daten sind bewusst nicht enthalten.</div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" data-action="admin-download-backup" ${UI.adminBackupBusy?'disabled':''} class="btn btn-pri py-2 px-3.5 text-xs font-bold">${icon('download','w-3.5 h-3.5')}<span>${UI.adminBackupBusy?'Backup wird erstellt…':'Backup als JSON herunterladen'}</span></button>
+      </div>
+      ${UI.adminBackupInfo?`<div class="text-xs font-semibold text-[var(--st-ok)] flex items-center gap-1.5">${icon('check','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminBackupInfo)}</span></div>`:''}
+      ${UI.adminBackupError?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-1.5">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminBackupError)}</span></div>`:''}
+    </div>`;
+
     bodyHtml=`<div class="space-y-4">
       <!-- 1. Status & Sitzung -->
       <div class="subcard st-admin-callout p-3.5 border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] space-y-2.5">
@@ -2011,9 +2046,10 @@ export function renderAdminPanelModalHtml(){
         <p class="text-[11px] t-mut leading-relaxed">Du kannst Kampagnen archivieren, wiederherstellen oder löschen, Spieler zuordnen, Einmal-Passwörter ausgeben sowie gelöschte Bögen aus dem Papierkorb wiederherstellen.</p>
       </div>
 
-      <!-- 2. Administratoren & Gruppen-Einladungscode -->
+      <!-- 2. Administratoren, Einladungscode & Cloud-Backup -->
       ${adminsSectionHtml}
       ${inviteSectionHtml}
+      ${backupSectionHtml}
 
       <!-- 3. Kampagnen-Verwaltung (Aktiv & Archiv) -->
       ${campMgmtSectionHtml}

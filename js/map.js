@@ -201,13 +201,6 @@ const hexOk = (v) => /^#[0-9a-fA-F]{6}$/.test(String(v || ''));
 const canControl = () => M.role === 'admin' || M.role === 'gm';
 const endpoint = () => getCloudEndpoint().replace(/\/sheets$/, '/maps');
 
-function authBody() {
-  return {
-    actorUser: String(CLOUD.currentUser || '').trim(),
-    isAdmin: Boolean(CLOUD.isAdmin),
-    adminHash: CLOUD.isAdmin ? String(CLOUD.registry?.adminHash || '') : ''
-  };
-}
 async function post(body, opts = {}) {
   if (M.offline) return offlinePost(body);
   const timeoutMs = opts.timeoutMs ?? (body?.action === 'upload' ? 25000 : 15000);
@@ -218,9 +211,15 @@ async function post(body, opts = {}) {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ ...body, ...authBody(), campId: M.campId }),
+      body: JSON.stringify({ ...body, campId: M.campId }),
       ...(ctrl ? { signal: ctrl.signal } : {})
     });
+    if (res.status === 401) {
+      if (mount) {
+        mount.innerHTML = deniedHtml('Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.');
+      }
+      return { ok: false, error: 'Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.', status: 401 };
+    }
     const data = await res.json().catch(() => null);
     if (!data) return { ok: false, error: 'Karten-Server nicht erreichbar. Nach dem Deploy erneut öffnen.', status: res.status };
     data.status = res.status;
@@ -2891,13 +2890,13 @@ async function sendMapPresence(op = 'ping', { keepalive = false } = {}) {
     }
     sendLiveBroadcast({ type: 'map_presence', campaignId: M.campId, user: actor, tabId: LIVE_TAB_ID, op, tsMs: Date.now(), senderTabId: LIVE_TAB_ID });
   }
-  const payload = JSON.stringify({ action: 'presence', op, tabId: LIVE_TAB_ID, ...authBody(), campId: M.campId });
+  const payload = JSON.stringify({ action: 'presence', op, tabId: LIVE_TAB_ID, campId: M.campId });
   try {
     if (keepalive) {
-      fetch(endpoint(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});
+      fetch(endpoint(), { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});
       return;
     }
-    const res = await fetch(endpoint(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: payload });
+    const res = await fetch(endpoint(), { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: payload });
     const data = await res.json().catch(() => null);
     if (data?.ok && Array.isArray(data.presence)) {
       applyServerPresence(data.presence);
@@ -11590,8 +11589,9 @@ function ensureCss() {
         try {
           fetch(endpoint(), {
             method: 'POST',
+            credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'watch', op: 'leave', tabId: LIVE_TAB_ID, ...authBody(), campId: M.campId }),
+            body: JSON.stringify({ action: 'watch', op: 'leave', tabId: LIVE_TAB_ID, campId: M.campId }),
             keepalive: true
           }).catch(() => {});
         } catch {}

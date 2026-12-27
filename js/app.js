@@ -1,5 +1,5 @@
 import {
-  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, DEFAULT_PALETTE_ID, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, STUDIO_DOCK_DEFAULT_W, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
+  FEEDBACK_CACHE_KEY, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, DEFAULT_PALETTE_ID, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, STUDIO_DOCK_DEFAULT_W, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
 } from './constants.js';
 import {
   $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch, setPageFavicon
@@ -8,13 +8,13 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, stepInvQtyValue, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  resetCloudRuntimeState, syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, stepInvQtyValue, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, ensureRestActions, resetRestActionsFor, consumeRestAction, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, fetchAuthSession, authLogin, authVerify2fa, authTotpSetupStart, authTotpSetupConfirm, authTotpDisable, authRegenerateBackupCodes, authAdminReset2fa, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authEmergencyRecovery, authAdminDeleteUser
+  updateLobbyLiveDiceDOM, initLiveDiceChannel, stopLiveDiceChannel, stopSheetPresence, resetRegistrySyncCooldown, downloadAdminCloudBackup, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, fetchAuthSession, authLogin, authVerify2fa, authTotpSetupStart, authTotpSetupConfirm, authTotpDisable, authRegenerateBackupCodes, authAdminReset2fa, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authEmergencyRecovery, authAdminDeleteUser
 } from './cloud.js';
 import {
   renderHomeHtml, startAccountPresence, flushAccountPresence, moveOwnChar, toggleCharLobby, toggleCharStats,
@@ -134,7 +134,7 @@ const READONLY_SHEET_ACTIONS = new Set([
   'switch-tab', 'toggle-mobile-nav', 'close-mobile-nav', 'toggle-mobile-hdr', 'toggle-sidebar',
   'open-home', 'open-lobby', 'sidebar-open-campaign', 'sidebar-open-npc-lib', 'sidebar-new-campaign',
   'open-account-stats', 'open-info', 'open-settings', 'toggle-dark', 'open-admin-panel',
-  'open-user-profile', 'user-logout', 'user-logout-all', 'auth-mode-login', 'auth-mode-register', 'auth-mfa-back', 'auth-mfa-toggle-backup', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'copy-temp-pw', 'totp-setup-start', 'totp-setup-cancel', 'totp-copy-secret', 'totp-copy-backups', 'totp-download-backups', 'totp-backup-done', 'totp-open-regen', 'totp-open-disable', 'totp-flow-cancel', 'admin-open-own-2fa', 'admin-reset-2fa-ask', 'admin-reset-2fa-confirm', 'admin-reset-2fa-cancel', 'open-sheet-ctx-menu', 'open-notifs', 'open-feedback',
+  'open-user-profile', 'user-logout', 'user-logout-all', 'auth-mode-login', 'auth-mode-register', 'auth-mfa-back', 'auth-mfa-toggle-backup', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'admin-download-backup', 'copy-temp-pw', 'totp-setup-start', 'totp-setup-cancel', 'totp-copy-secret', 'totp-copy-backups', 'totp-download-backups', 'totp-backup-done', 'totp-open-regen', 'totp-open-disable', 'totp-flow-cancel', 'admin-open-own-2fa', 'admin-reset-2fa-ask', 'admin-reset-2fa-confirm', 'admin-reset-2fa-cancel', 'open-sheet-ctx-menu', 'open-notifs', 'open-feedback',
   'toggle-sheet-presence', 'open-lobby-ctx-menu', 'open-enemy-banner-menu',
   // View-Banner & Teilen
   'cloud-reload-view', 'cloud-adopt-copy', 'cloud-exit-view', 'cloud-edit-char', 'cloud-view-char', 'copy-char-link',
@@ -4398,13 +4398,13 @@ document.addEventListener('click',async e=>{
     case 'open-lobby-ctx-menu': openLobbyCtxMenu(el); break;
     case 'open-sheet-ctx-menu': openSheetCtxMenu(el); break;
     case 'open-enemy-banner-menu': openEnemyBannerMenu(el); break;
-    case 'toggle-dice': toggleDockTool('dice'); break;
+    case 'toggle-dice': if(!CLOUD.currentUser) break; toggleDockTool('dice'); break;
     case 'close-dice': D.open=false; renderHeader(); renderDice(); renderLiveDice(); renderStudioDock(); break;
     case 'toggle-dock': if(D.floating) redockTool('dice'); else undockTool('dice'); break;
-    case 'toggle-livedice': toggleDockTool('livedice'); break;
+    case 'toggle-livedice': if(!CLOUD.currentUser) break; toggleDockTool('livedice'); break;
     case 'close-livedice': LD.open=false; renderHeader(); renderDice(); renderLiveDice(); renderStudioDock(); break;
     case 'toggle-dock-livedice': if(LD.floating) redockTool('livedice'); else undockTool('livedice'); break;
-    case 'toggle-ini': toggleDockTool('ini'); break;
+    case 'toggle-ini': if(!CLOUD.currentUser) break; toggleDockTool('ini'); break;
     case 'close-ini': INI.open=false; renderHeader(); renderInitiativeWindow(); renderStudioDock(); break;
     case 'ini-popout': {
       const fromWin=Boolean(el.closest&&el.closest('#iniMount'));
@@ -4452,7 +4452,7 @@ document.addEventListener('click',async e=>{
     }
     case 'spend-leidenschaft-roll': spendLeidenschaftOnRoll(toInt(el.dataset.idx, 0)); break;
     case 'reset-dice': resetCombatState(); setD({...DICE_DEF,sitActive:{},oppSitActive:{},oppCharIds:[],oppMultiConfigs:{},oppMultiExpanded:{},open:true,docked:D.docked,floating:D.floating,maximized:D.maximized,x:D.x,y:D.y,w:D.w,h:D.h,z:D.z}); if(isLobbyNeutralDice()) resetDiceToLobbyNeutral(); UI.lastRollHtml=''; UI.lastRollPassion=null; UI.lastBlockBaseHtml=''; UI.lastBlockFollowRes=null; UI.lastSecretRollId=''; renderDice(); updateLobbyLiveDiceDOM(); break;
-    case 'toggle-cnotes': toggleDockTool('cnotes'); break;
+    case 'toggle-cnotes': if(!CLOUD.currentUser) break; toggleDockTool('cnotes'); break;
     case 'close-cnotes': CN.open=false; CN.confirmDelId=null; renderHeader(); renderCampNotes(); renderStudioDock(); break;
     case 'dock-cnotes':
     case 'toggle-cn-toc':
@@ -5403,6 +5403,7 @@ document.addEventListener('click',async e=>{
       closeMobileNav();
       break;
     case 'sidebar-open-campaign': {
+      if(!CLOUD.currentUser) break;
       const cid=el.dataset.id||'default';
       closeMobileNav();
       cancelPendingSheetLoad();
@@ -5445,6 +5446,7 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'sidebar-open-npc-lib': {
+      if(!CLOUD.currentUser) break;
       closeMobileNav();
       cancelPendingSheetLoad();
       CLOUD.templatesOpen=true;
@@ -5502,6 +5504,7 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'open-lobby':
+      if(!CLOUD.currentUser) break;
       closeMobileNav();
       cancelPendingSheetLoad();
       await flushBeforeCharacterSwitch();
@@ -5514,6 +5517,7 @@ document.addEventListener('click',async e=>{
       toast('Charakterbogen geschlossen – du bist in der Lobby.');
       break;
     case 'open-local-sheet': {
+      if(!CLOUD.currentUser) break;
       cancelPendingSheetLoad();
       await flushBeforeCharacterSwitch();
       CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
@@ -5867,7 +5871,7 @@ document.addEventListener('click',async e=>{
     case 'lobby-open-dice': openDockTool('dice'); break;
     case 'lobby-quick-roll': ensureLobbyNeutralDiceOnOpen(); syncDiceFromSheet(); executeDiceRoll(); break;
     case 'toggle-dice-toast': CLOUD.diceToast=!CLOUD.diceToast; safeStorageSet('scherbensturm_dice_toast',CLOUD.diceToast?'1':'0'); updateLobbyLiveDiceDOM(); toast(CLOUD.diceToast?'🔔 Live-Wurf-Popups aktiviert':'🔕 Live-Wurf-Popups stummgeschaltet'); break;
-    case 'lobby-sync-dice': initLiveDiceChannel(); syncCloudRegistry(false); toast('🔄 Live-Würfelfenster synchronisiert'); break;
+    case 'lobby-sync-dice': if(!CLOUD.currentUser) break; initLiveDiceChannel(); syncCloudRegistry(false); toast('🔄 Live-Würfelfenster synchronisiert'); break;
     case 'ask-clear-lobby-dice': if(!canClearLiveDice()){toast('🔒 Nur der Admin oder ein Spielleiter dieser Kampagne kann den Live-Würfellog leeren.');return;} CLOUD.confirmClearDice=true; updateLobbyLiveDiceDOM(); break;
     case 'cancel-clear-lobby-dice': CLOUD.confirmClearDice=false; updateLobbyLiveDiceDOM(); break;
     case 'confirm-clear-lobby-dice': if(!canClearLiveDice()){CLOUD.confirmClearDice=false;updateLobbyLiveDiceDOM();toast('🔒 Nur der Admin oder ein Spielleiter dieser Kampagne kann den Live-Würfellog leeren.');return;} clearLiveDiceFeed(); break;
@@ -5906,10 +5910,10 @@ document.addEventListener('click',async e=>{
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
       applySessionTheme({allowSheetFallback:false});
       try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
-      renderAll(false); fetchLobbyList(true);
+      renderAll(false); if(CLOUD.currentUser) fetchLobbyList(true);
       break;
     case 'open-account-stats':
-    case 'open-settings': closeMobileNav(); S.appearance.editScope=(UI.inLobby||UI.inHome||CLOUD.viewingRemote)?'lobby':S.activeTab; UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
+    case 'open-settings': if(!CLOUD.currentUser) break; closeMobileNav(); S.appearance.editScope=(UI.inLobby||UI.inHome||CLOUD.viewingRemote)?'lobby':S.activeTab; UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
     case 'create-home-char': {
       const nm=($('inpHomeCharName')?.value||'').trim();
       const anc=($('inpHomeCharAnc')?.value||'').trim();
@@ -5984,29 +5988,13 @@ document.addEventListener('click',async e=>{
       cancelPendingSheetLoad();
       flushThemePrefsSync();
       await authLogout(allDev);
-      CLOUD.currentUser=''; CLOUD.isAdmin=false; CLOUD.isSuperAdmin=false; CLOUD.has2fa=false; CLOUD.backupCodesRemaining=0; CLOUD.totpEnabledAtMs=0; CLOUD.usersWith2fa=[]; CLOUD.mustChangePassword=false;
-      CLOUD.coAdmins=[]; CLOUD.hasInviteCode=false; CLOUD.inviteCode='';
-      CLOUD.showAdminBar=false; CLOUD.userMgmtOpen=false; CLOUD.trashedList=[]; CLOUD.confirmPermDelTrashId=null; CLOUD.confirmEmptyTrash=false;
-      CLOUD.filterMine=false; CLOUD.newTemplateOpen=false; CLOUD.newTemplateAsEnemyCampId='';
-      D.secretMode=false; UI.lastSecretRollId=''; UI.adminReturnModal=''; UI.adminPinError=''; UI.forcePwError=''; UI.adminResetPwResult=null;
-      UI.mfaPendingUser=''; UI.mfaUseBackup=false; UI.confirmReset2faUser=''; resetTotpUi();
-      if(['adminPanel','forcePasswordChange','adminTempPw'].includes(UI.modal)) UI.modal=null;
-      if(!UI.inLobby&&isEnemySheet(S)&&!canViewEnemySheet(S.charId)){
-        CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
-        UI.inLobby=true;
-      }
-      ensureProfileModalAccess();
-      try{localStorage.removeItem('scherbensturm_cloud_user');localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){warnCatch('Logout Nutzer',e);}
-      applySessionTheme({allowSheetFallback:false});
-      applyTheme();
-      renderHeader(); renderMain(); renderModal(true);
-      if(D.open) renderDice();
-      updateLobbyLiveDiceDOM();
+      clearClientCloudSession({ clearStorage: true, expired: false });
       toast(allDev?'Auf allen Geräten abgemeldet':'Abgemeldet');
       break;
     }
     case 'open-admin-panel':
     case 'admin-return-panel': {
+      if(!CLOUD.currentUser) break;
       if(act==='admin-return-panel'&&UI.modal==='userProfile'&&UI.totpUi?.step==='backupCodes'&&!UI.totpUi.backupSavedAck){
         toast('Bitte bestätige zuerst per Häkchen, dass du deine 8 Backup-Codes gespeichert hast.');
         break;
@@ -6016,6 +6004,8 @@ document.addEventListener('click',async e=>{
       UI.profileUser='';
       UI.adminResetPwResult=null;
       UI.adminSecurityError='';
+      UI.adminBackupError='';
+      UI.adminBackupInfo='';
       UI.confirmResetAllIcons=false;
       UI.confirmReset2faUser='';
       resetTotpUi();
@@ -6023,6 +6013,28 @@ document.addEventListener('click',async e=>{
       applyTheme();
       renderModal(false,true);
       if(CLOUD.isAdmin) fetchTrashedCharacters(true);
+      break;
+    }
+    case 'admin-download-backup': {
+      if(!CLOUD.isAdmin||UI.adminBackupBusy) break;
+      UI.adminBackupBusy=true;
+      UI.adminBackupError='';
+      UI.adminBackupInfo='';
+      renderModal();
+      try{
+        const res=await downloadAdminCloudBackup();
+        if(!res?.ok){
+          UI.adminBackupError=res?.error||'Backup konnte nicht erstellt werden.';
+          toast(UI.adminBackupError);
+        }else{
+          const c=res.counts||{};
+          UI.adminBackupInfo=`Backup gespeichert (${c.sheets??0} Bögen, ${c.trashedSheets??0} Papierkorb, ${c.campaigns??0} Kampagnen).`;
+          toast('Cloud-Backup als JSON heruntergeladen.');
+        }
+      }finally{
+        UI.adminBackupBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
+      }
       break;
     }
     case 'totp-setup-start': {
@@ -6572,7 +6584,7 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
-    case 'open-feedback': UI.adminReturnModal=(UI.modal==='adminPanel')?'adminPanel':''; UI.modal='feedback'; FEEDBACK.activeTab=CLOUD.isAdmin?'admin':'write'; renderModal(); fetchFeedback(true); break;
+    case 'open-feedback': if(!CLOUD.currentUser) break; UI.adminReturnModal=(UI.modal==='adminPanel')?'adminPanel':''; UI.modal='feedback'; FEEDBACK.activeTab=CLOUD.isAdmin?'admin':'write'; renderModal(); fetchFeedback(true); break;
     case 'fb-tab': {
       const nextTab=String(btn.dataset.tab||'write').trim();
       if(!CLOUD.isAdmin&&(nextTab==='admin'||nextTab==='backlog')){
@@ -10180,6 +10192,41 @@ function copyTextValue(value,okMsg='Kopiert!'){
     }catch(e){toast(txt);}
   }
 }
+function clearClientCloudSession({ clearStorage = true, expired = false } = {}){
+  cancelPendingSheetLoad();
+  stopLiveDiceChannel();
+  stopSheetPresence();
+  stopSheetRoom();
+  resetRegistrySyncCooldown();
+  resetCloudRuntimeState();
+  CLOUD.currentUser=''; CLOUD.isAdmin=false; CLOUD.isSuperAdmin=false; CLOUD.has2fa=false; CLOUD.backupCodesRemaining=0; CLOUD.totpEnabledAtMs=0; CLOUD.usersWith2fa=[]; CLOUD.mustChangePassword=false;
+  CLOUD.coAdmins=[]; CLOUD.hasInviteCode=false; CLOUD.inviteCode='';
+  CLOUD.showAdminBar=false; CLOUD.userMgmtOpen=false; CLOUD.filterMine=false; CLOUD.newTemplateOpen=false; CLOUD.newTemplateAsEnemyCampId='';
+  D.open=false; D.secretMode=false; LD.open=false; INI.open=false; CN.open=false; FBW.open=false; DOCK.open=false;
+  UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.mapOpen=false; UI.modal=null;
+  UI.campDrawerOpen=false; UI.layoutEditMode=false;
+  UI.lastSecretRollId=''; UI.adminReturnModal=''; UI.adminPinError=''; UI.forcePwError=''; UI.adminResetPwResult=null;
+  UI.adminBackupInfo=''; UI.adminBackupError='';
+  UI.mfaPendingUser=''; UI.mfaUseBackup=false; UI.confirmReset2faUser='';
+  resetTotpUi();
+  if(typeof document!=='undefined') document.body.classList.remove('map-mode');
+  syncBodyScrollLock();
+  if(clearStorage){
+    try{
+      localStorage.removeItem('scherbensturm_cloud_user');
+      localStorage.removeItem('scherbensturm_cloud_admin');
+      localStorage.removeItem('scherbensturm_lobby_registry');
+      localStorage.removeItem('scherbensturm_live_dice_feed');
+      localStorage.removeItem('scherbensturm_admin_secret_rolls');
+      localStorage.removeItem(FEEDBACK_CACHE_KEY);
+    }catch(e){warnCatch('Logout Speicher',e);}
+  }
+  try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
+  applySessionTheme({allowSheetFallback:false});
+  applyTheme();
+  renderAll(false);
+  if(expired) toast('Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.');
+}
 let authActionInFlight=false;
 async function performUserRegister(){
   if(authActionInFlight) return;
@@ -10218,14 +10265,7 @@ async function performUserRegister(){
     clearLobbyAuthError();
     UI.authMode='login';
     cancelThemePrefsSync();
-    applySessionTheme({allowSheetFallback:false});
-    applyTheme();
-    await syncCloudRegistry(false,{force:true});
-    fetchLobbyList(true);
-    refreshUserNotificationsBg(false);
-    renderHeader(); renderMain(); renderModal(true);
-    if(D.open) renderDice();
-    updateLobbyLiveDiceDOM();
+    await startAuthenticatedSession({ usePendingIntent: true });
     toast(`Account „${CLOUD.currentUser||u}“ registriert & angemeldet!`);
   }finally{
     authActionInFlight=false;
@@ -10272,12 +10312,7 @@ async function performUserLogin(){
       toast('Bitte lege jetzt ein neues Passwort fest.');
       return;
     }
-    await syncCloudRegistry(false,{force:true});
-    fetchLobbyList(true);
-    refreshUserNotificationsBg(false);
-    renderHeader(); renderMain(); renderModal(true);
-    if(D.open) renderDice();
-    updateLobbyLiveDiceDOM();
+    await startAuthenticatedSession({ usePendingIntent: true });
     toast(`Willkommen zurück, ${CLOUD.currentUser||u}!`);
   }finally{
     authActionInFlight=false;
@@ -10325,12 +10360,7 @@ async function performMfaVerify(){
       toast('Bitte lege jetzt ein neues Passwort fest.');
       return;
     }
-    await syncCloudRegistry(false,{force:true});
-    fetchLobbyList(true);
-    refreshUserNotificationsBg(false);
-    renderHeader(); renderMain(); renderModal(true);
-    if(D.open) renderDice();
-    updateLobbyLiveDiceDOM();
+    await startAuthenticatedSession({ usePendingIntent: true });
     toast(usedBackup
       ?`Angemeldet mit Backup-Code (${rem} von 8 übrig).`
       :`Willkommen zurück, ${CLOUD.currentUser}!`);
@@ -10463,12 +10493,7 @@ document.addEventListener('submit',async e=>{
     CLOUD.mustChangePassword=false;
     UI.forcePwError='';
     UI.modal=null;
-    await syncCloudRegistry(false,{force:true});
-    fetchLobbyList(true);
-    refreshUserNotificationsBg(false);
-    renderHeader(); renderMain(); renderModal(true);
-    if(D.open) renderDice();
-    updateLobbyLiveDiceDOM();
+    await startAuthenticatedSession({ usePendingIntent: true });
     toast('Neues Passwort gespeichert!');
     return;
   }
@@ -10492,9 +10517,13 @@ document.addEventListener('submit',async e=>{
     if($('inpRecoveryCode')) $('inpRecoveryCode').value='';
     if($('inpRecoveryNewPass')) $('inpRecoveryNewPass').value='';
     if($('inpRecoveryNewPass2')) $('inpRecoveryNewPass2').value='';
+    resetRegistrySyncCooldown();
+    initLiveDiceChannel();
     await syncCloudRegistry(false,{force:true});
     fetchLobbyList(true);
     refreshUserNotificationsBg(false);
+    fetchCustomIcons(false);
+    fetchTokenMarkers(false);
     renderHeader(); renderMain(); renderModal();
     if(D.open) renderDice();
     updateLobbyLiveDiceDOM();
@@ -12440,13 +12469,13 @@ registerHooks({
   getActiveInitiativeCampaignId,
   getCampaignInitiative,
   ensureLobbyNeutralDiceOnOpen,
-  isLobbyNeutralDice
+  isLobbyNeutralDice,
+  onSessionExpired: () => clearClientCloudSession({ clearStorage: true, expired: true })
 });
 startAccountPresence();
 hydrateWinPrefs();
 load();
- initLiveDiceChannel();
- import('./map-chat.js').then((m) => { if (!hooks.onDiceRoll) hooks.onDiceRoll = (raw) => m.publishDiceChat(raw); });
+import('./map-chat.js').then((m) => { if (!hooks.onDiceRoll) hooks.onDiceRoll = (raw) => m.publishDiceChat(raw); });
 document.addEventListener('scherbensturm:rerender-lobby',()=>{ if(UI.inLobby) renderMain(); });
 const params=new URLSearchParams(window.location.search);
 const reqCharId=(params.get('char')||'').trim();
@@ -12459,38 +12488,6 @@ const forceEditor=params.get('editor')==='1';
 const reqCamp=(params.get('camp')||'').trim();
 const reqWin=(params.get('win')||'').trim().toLowerCase();
 const reqModal=(params.get('modal')||'').trim().toLowerCase();
-fetchAuthSession().then((res)=>{
-  if(!res||res.offline) return;
-  if(forceMap&&!CLOUD.currentUser&&!CLOUD.isAdmin){
-    UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.mapOpen=false; UI.modal=null;
-    document.body.classList.remove('map-mode');
-    try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
-    applySessionTheme({allowSheetFallback:false});
-    applyTheme();
-    renderAll(false);
-    toast('Bitte zuerst anmelden. Kampagnenkarten sind nur für angemeldete Spieler.');
-    return;
-  }
-  const onSheet=Boolean(!UI.inLobby&&!UI.inHome&&UI.sheetLoaded);
-  applySessionTheme({allowSheetFallback:onSheet});
-  applyTheme();
-  if(CLOUD.mustChangePassword===true){
-    UI.forcePwError='';
-    UI.modal='forcePasswordChange';
-  }else if(reqModal==='admin'&&CLOUD.isAdmin&&UI.modal==='adminPanel'){
-    fetchTrashedCharacters(true);
-  }
-  if(!UI.mapOpen){
-    renderHeader(); renderMain(); renderModal(false,true);
-    if(D.open) renderDice();
-    updateLobbyLiveDiceDOM();
-  }
-});
-if(!(forceMap||forceEditor)){
-  refreshUserNotificationsBg(false);
-  fetchCustomIcons(false);
-  fetchTokenMarkers(false);
-}
 const reqUser=(params.get('user')||'').trim();
 const reqMine=params.get('mine')==='1';
 const reqNewChar=params.get('newchar')==='1';
@@ -12499,113 +12496,172 @@ const reqTplCamp=(params.get('tplcamp')||'').trim();
 const reqTemplates=params.get('templates')==='1';
 const reqGmEnemies=params.get('gmenemies')==='1';
 const reqPubNotes=params.get('pubnotes')==='1';
-function applyPostBootUrlIntents(){
-  if(reqCamp){
-    setActiveCampaign(reqCamp);
-  }
-  if(reqWin==='dice'){
-    openDockTool('dice');
-  }else if(reqWin==='livedice'){
-    openDockTool('livedice');
-  }else if(reqWin==='ini'){
-    openDockTool('ini');
-  }
-  if(reqModal==='admin'){
-    openAdminPanel();
-  }else if(reqModal==='profile'){
-    const targetUser=reqUser||CLOUD.currentUser||'';
-    if(targetUser) openUserProfile(targetUser);
-  }else if(reqModal==='settings'){
-    S.appearance.editScope=UI.inLobby?'lobby':S.activeTab;
-    UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal();
-  }else if(reqModal==='info'){
-    UI.modal='info'; renderModal();
-    if(UI.infoTab==='patchnotes'&&!PATCHNOTES.loaded&&!PATCHNOTES.loading) fetchPatchnotes(false);
-  }else if(reqModal==='feedback'){
-    UI.modal='feedback'; FEEDBACK.activeTab=CLOUD.isAdmin?'admin':'write'; renderModal(); fetchFeedback(true);
-  }else if(reqModal==='notifs'){
-    if(CLOUD.currentUser||CLOUD.isAdmin){ UI.modal='notifs'; renderModal(); refreshUserNotificationsBg(true); }
-  }
-}
-if(forceMap&&!CLOUD.currentUser&&!CLOUD.isAdmin){
-  UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.mapOpen=false; UI.modal=null;
-  try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
-  applySessionTheme({allowSheetFallback:false});
-  renderAll(false);
-  toast('Bitte zuerst anmelden. Kampagnenkarten sind nur für angemeldete Spieler.');
-}else if(forceMap||forceEditor){
+
+function bootMapModule(isEditor){
   UI.mapOpen=true; UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null;
   document.body.classList.add('map-mode');
   setPageFavicon('map');
   applySessionTheme({allowSheetFallback:false,forSheet:false});
   applyTheme();
-
   import('./map.js').then((m)=>m.bootMap(params)).catch((err)=>{
     console.error('[map] Laden fehlgeschlagen:',err);
-    toast(forceEditor?'Editor konnte nicht geladen werden.':'Karte konnte nicht geladen werden.');
+    toast(isEditor?'Editor konnte nicht geladen werden.':'Karte konnte nicht geladen werden.');
     const ma=$('mapApp');
     if(!ma){
       const div=document.createElement('div');
       div.id='mapApp';
-      div.className=forceEditor?'map-app map-editor':'map-app';
+      div.className=isEditor?'map-app map-editor':'map-app';
       document.body.appendChild(div);
-      div.innerHTML=`<div class="map-empty"><h2>${forceEditor?'Editor':'Karte'} konnte nicht geladen werden</h2><p class="map-note">Bitte prüfe deine Verbindung oder lade die Seite neu.</p><div class="map-list"><button type="button" class="btn btn-pri" data-action="reload-page">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
+      div.innerHTML=`<div class="map-empty"><h2>${isEditor?'Editor':'Karte'} konnte nicht geladen werden</h2><p class="map-note">Bitte prüfe deine Verbindung oder lade die Seite neu.</p><div class="map-list"><button type="button" class="btn btn-pri" data-action="reload-page">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
     }else if(!$('mapStage')&&/Lade (?:Karte|Editor)/i.test(ma.textContent||'')){
-      ma.innerHTML=`<div class="map-empty"><h2>${forceEditor?'Editor':'Karte'} konnte nicht geladen werden</h2><p class="map-note">Bitte prüfe deine Verbindung oder lade die Seite neu.</p><div class="map-list"><button type="button" class="btn btn-pri" data-action="reload-page">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
+      ma.innerHTML=`<div class="map-empty"><h2>${isEditor?'Editor':'Karte'} konnte nicht geladen werden</h2><p class="map-note">Bitte prüfe deine Verbindung oder lade die Seite neu.</p><div class="map-list"><button type="button" class="btn btn-pri" data-action="reload-page">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
     }
   });
-}else if(reqCharId){
-  UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
-  exitLobbyNeutralDice();
-  renderAll(false);
-  loadCloudCharacter(reqCharId,reqViewOnly,!reqViewOnly).then((ok)=>{
-    if(ok&&reqNotes&&!UI.inLobby&&!UI.inHome&&UI.sheetLoaded&&S.charId===reqCharId){
-      const pubPg=(S.campaignNotes||[]).find(n=>n&&n.isPublic);
-      if(pubPg) S.activeCampNoteId=pubPg.id;
-      else if(S.campaignNotes?.[0]) S.activeCampNoteId=S.campaignNotes[0].id;
-      openDockTool('cnotes');
-    }
-  });
-  fetchLobbyList(true);
-}else if(forceSheet&&!forceLobby){
-  UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
-  exitLobbyNeutralDice();
-  renderAll(false);
-  fetchLobbyList(true);
-}else if(forceLobby){
-  UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null;
-  if(reqCamp) setActiveCampaign(reqCamp);
-  if(reqMine&&CLOUD.currentUser) CLOUD.filterMine=true;
-  if(reqNewChar&&CLOUD.currentUser) CLOUD.newCharOpen=true;
-  if(reqTemplates){CLOUD.templatesOpen=true;UI.lobbyTab='npcs';UI.npcSubScope='library';}
-  if(reqGmEnemies){CLOUD.gmEnemiesOpen=true;UI.lobbyTab='npcs';UI.npcSubScope='camp';}
-  if(reqPubNotes){CLOUD.publicNotesOpen=true;UI.lobbyTab='notes';}
-  if(reqNewTpl){
-    CLOUD.newTemplateOpen=true;
-    UI.lobbyTab='npcs';
-    if(reqTplCamp){ CLOUD.newTemplateAsEnemyCampId=reqTplCamp; CLOUD.gmEnemiesOpen=true; UI.npcSubScope='camp'; }
-    else { CLOUD.newTemplateAsEnemyCampId=''; CLOUD.templatesOpen=true; UI.npcSubScope='library'; }
+}
+
+let pendingBootIntent = forceEditor ? null : {
+  forceMap, reqCharId, reqViewOnly, reqNotes, forceSheet, forceLobby,
+  reqCamp, reqWin, reqModal, reqUser, reqMine, reqNewChar, reqNewTpl,
+  reqTplCamp, reqTemplates, reqGmEnemies, reqPubNotes
+};
+
+function applyPostBootUrlIntents(intent){
+  if(!intent) return;
+  if(intent.reqCamp){
+    setActiveCampaign(intent.reqCamp);
   }
-  applySessionTheme({allowSheetFallback:false});
-  resetDiceToLobbyNeutral();
-  renderAll(false);
-  applyPostBootUrlIntents();
-  fetchLobbyList(true).then(()=>{
-    if(reqCamp){
-      setActiveCampaign(reqCamp);
-      if(UI.inLobby) renderMain();
+  if(intent.reqWin==='dice'){
+    openDockTool('dice');
+  }else if(intent.reqWin==='livedice'){
+    openDockTool('livedice');
+  }else if(intent.reqWin==='ini'){
+    openDockTool('ini');
+  }
+  if(intent.reqModal==='admin'){
+    openAdminPanel();
+  }else if(intent.reqModal==='profile'){
+    const targetUser=intent.reqUser||CLOUD.currentUser||'';
+    if(targetUser) openUserProfile(targetUser);
+  }else if(intent.reqModal==='settings'){
+    S.appearance.editScope=UI.inLobby?'lobby':S.activeTab;
+    UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal();
+  }else if(intent.reqModal==='info'){
+    UI.modal='info'; renderModal();
+    if(UI.infoTab==='patchnotes'&&!PATCHNOTES.loaded&&!PATCHNOTES.loading) fetchPatchnotes(false);
+  }else if(intent.reqModal==='feedback'){
+    UI.modal='feedback'; FEEDBACK.activeTab=CLOUD.isAdmin?'admin':'write'; renderModal(); fetchFeedback(true);
+  }else if(intent.reqModal==='notifs'){
+    if(CLOUD.currentUser||CLOUD.isAdmin){ UI.modal='notifs'; renderModal(); refreshUserNotificationsBg(true); }
+  }
+}
+
+async function startAuthenticatedSession({ usePendingIntent = true } = {}){
+  if(!CLOUD.currentUser||CLOUD.mustChangePassword) return;
+  const intent=(usePendingIntent&&pendingBootIntent)?pendingBootIntent:null;
+  if(usePendingIntent) pendingBootIntent=null;
+  resetRegistrySyncCooldown();
+  initLiveDiceChannel();
+  if(intent?.forceMap){
+    bootMapModule(false);
+    return;
+  }
+  refreshUserNotificationsBg(false);
+  fetchCustomIcons(false);
+  fetchTokenMarkers(false);
+  if(intent?.reqCharId){
+    UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
+    exitLobbyNeutralDice();
+    applySessionTheme({allowSheetFallback:true});
+    applyTheme();
+    renderAll(false);
+    loadCloudCharacter(intent.reqCharId,intent.reqViewOnly,!intent.reqViewOnly).then((ok)=>{
+      if(ok&&intent.reqNotes&&!UI.inLobby&&!UI.inHome&&UI.sheetLoaded&&S.charId===intent.reqCharId){
+        const pubPg=(S.campaignNotes||[]).find(n=>n&&n.isPublic);
+        if(pubPg) S.activeCampNoteId=pubPg.id;
+        else if(S.campaignNotes?.[0]) S.activeCampNoteId=S.campaignNotes[0].id;
+        openDockTool('cnotes');
+      }
+    });
+    fetchLobbyList(true);
+  }else if(intent?.forceSheet&&!intent?.forceLobby){
+    UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
+    exitLobbyNeutralDice();
+    applySessionTheme({allowSheetFallback:true});
+    applyTheme();
+    renderAll(false);
+    fetchLobbyList(true);
+  }else if(intent?.forceLobby){
+    UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null;
+    if(intent.reqCamp) setActiveCampaign(intent.reqCamp);
+    if(intent.reqMine&&CLOUD.currentUser) CLOUD.filterMine=true;
+    if(intent.reqNewChar&&CLOUD.currentUser) CLOUD.newCharOpen=true;
+    if(intent.reqTemplates){CLOUD.templatesOpen=true;UI.lobbyTab='npcs';UI.npcSubScope='library';}
+    if(intent.reqGmEnemies){CLOUD.gmEnemiesOpen=true;UI.lobbyTab='npcs';UI.npcSubScope='camp';}
+    if(intent.reqPubNotes){CLOUD.publicNotesOpen=true;UI.lobbyTab='notes';}
+    if(intent.reqNewTpl){
+      CLOUD.newTemplateOpen=true;
+      UI.lobbyTab='npcs';
+      if(intent.reqTplCamp){ CLOUD.newTemplateAsEnemyCampId=intent.reqTplCamp; CLOUD.gmEnemiesOpen=true; UI.npcSubScope='camp'; }
+      else { CLOUD.newTemplateAsEnemyCampId=''; CLOUD.templatesOpen=true; UI.npcSubScope='library'; }
     }
-    if(reqModal==='profile'){
-      const targetUser=reqUser||CLOUD.currentUser||'';
-      if(targetUser&&UI.modal!=='userProfile') openUserProfile(targetUser);
-    }
-  });
+    applySessionTheme({allowSheetFallback:false});
+    applyTheme();
+    resetDiceToLobbyNeutral();
+    renderAll(false);
+    applyPostBootUrlIntents(intent);
+    await syncCloudRegistry(false,{force:true});
+    fetchLobbyList(true).then(()=>{
+      if(intent.reqCamp){
+        setActiveCampaign(intent.reqCamp);
+        if(UI.inLobby) renderMain();
+      }
+      if(intent.reqModal==='profile'){
+        const targetUser=intent.reqUser||CLOUD.currentUser||'';
+        if(targetUser&&UI.modal!=='userProfile') openUserProfile(targetUser);
+      }
+    });
+  }else{
+    UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null;
+    applySessionTheme({allowSheetFallback:false});
+    applyTheme();
+    if((intent?.reqModal==='stats'||intent?.reqModal==='settings')&&CLOUD.currentUser){ S.appearance.editScope='lobby'; UI.modal='settings'; syncPalDraftFromSlot(); }
+    renderAll(false);
+    await syncCloudRegistry(false,{force:true});
+    fetchLobbyList(true).then(()=>{ if(UI.inHome) renderMain(); });
+    if(intent?.reqModal==='admin'&&CLOUD.isAdmin) openAdminPanel();
+  }
+}
+
+if(forceEditor){
+  bootMapModule(true);
 }else{
-  UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null;
+  UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.mapOpen=false; UI.modal=null;
   applySessionTheme({allowSheetFallback:false});
-  if((reqModal==='stats'||reqModal==='settings')&&CLOUD.currentUser){ S.appearance.editScope='lobby'; UI.modal='settings'; syncPalDraftFromSlot(); }
+  applyTheme();
   renderAll(false);
-  fetchLobbyList(true).then(()=>{ if(UI.inHome) renderMain(); });
+  fetchAuthSession().then(async ()=>{
+    if(!CLOUD.currentUser){
+      resetCloudRuntimeState();
+      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.mapOpen=false; UI.modal=null;
+      D.open=false; LD.open=false; INI.open=false; CN.open=false; DOCK.open=false;
+      document.body.classList.remove('map-mode');
+      applySessionTheme({allowSheetFallback:false});
+      applyTheme();
+      renderAll(false);
+      return;
+    }
+    if(CLOUD.mustChangePassword===true){
+      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.mapOpen=false;
+      UI.forcePwError='';
+      UI.modal='forcePasswordChange';
+      applySessionTheme({allowSheetFallback:false});
+      applyTheme();
+      renderAll(false);
+      renderModal(false,true);
+      return;
+    }
+    await startAuthenticatedSession({ usePendingIntent: true });
+  });
 }
 
 const WIN_CFG={

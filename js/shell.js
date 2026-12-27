@@ -23,6 +23,21 @@ export function renderSidebar() {
   const mount = $('sidebarMount');
   const backdrop = $('sidebarBackdrop');
   if (!mount) return;
+  const loggedIn = Boolean(CLOUD.currentUser);
+  try { document.body?.classList?.toggle('st-auth-gate', !loggedIn); } catch (_) {}
+  if (!loggedIn) {
+    mount.innerHTML = '';
+    mount.dataset.sig = '';
+    mount.hidden = true;
+    mount.classList.remove('is-mobile-open');
+    if (backdrop) {
+      backdrop.hidden = true;
+      backdrop.classList.remove('is-open');
+    }
+    syncBodyScrollLock();
+    return;
+  }
+  mount.hidden = false;
   const collapsed = Boolean(UI.sidebarCollapsed);
   const mobileOpen = Boolean(UI.mobileNavOpen);
   mount.classList.toggle('is-collapsed', collapsed);

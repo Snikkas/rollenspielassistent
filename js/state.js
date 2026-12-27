@@ -2115,7 +2115,7 @@ export function applyPwReadWidthCss(key=UI?.pwReadWidth||'normal'){
   try{document.documentElement.style.setProperty('--pw-view-max-w',p.css);}catch(_){}
 }
 export const pwQuickKey=(kind,id)=>`${kind==='augment'?'augment':'power'}:${id}`;
-export let UI={inLobby:true,inHome:false,sheetLoaded:false,mapOpen:false,modal:null,restAssist:null,woundDraft:{open:false,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''},woundEditId:null,profileUser:'',adminReturnModal:'',adminPinError:'',authMode:'login',mfaPendingUser:'',mfaUseBackup:false,confirmReset2faUser:'',totpUi:{step:'idle',busy:false,error:'',secret:'',otpauthUri:'',backupCodes:[],backupSavedAck:false,backupDownloaded:false,fromRegen:false},adminResetPwResult:null,adminSecurityError:'',adminSecurityBusy:false,forcePwError:'',recoveryError:'',recoveryWarning:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,sidebarCollapsed:(()=>{try{return localStorage.getItem('scherbensturm_sidebar_collapsed')==='1';}catch{return false;}})(),mobileNavOpen:false,layoutEditMode:false,lobbyTab:'chars',lobbyViewMode:(()=>{try{return localStorage.getItem('scherbensturm_lobby_view_mode')==='table'?'table':'cards';}catch{return 'cards';}})(),campDrawerOpen:false,npcSubScope:'camp',editEnemyStance:'',infoTab:'crashcourse',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},invBagFilter:'all',invTypeFilter:'all',invSearch:'',invInspectId:'',invBagMgrOpen:false,eqCardEdit:new Set(),imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastRollPassion:null,lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
+export let UI={inLobby:true,inHome:false,sheetLoaded:false,mapOpen:false,modal:null,restAssist:null,woundDraft:{open:false,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''},woundEditId:null,profileUser:'',adminReturnModal:'',adminPinError:'',authMode:'login',mfaPendingUser:'',mfaUseBackup:false,confirmReset2faUser:'',totpUi:{step:'idle',busy:false,error:'',secret:'',otpauthUri:'',backupCodes:[],backupSavedAck:false,backupDownloaded:false,fromRegen:false},adminResetPwResult:null,adminSecurityError:'',adminSecurityBusy:false,adminBackupBusy:false,adminBackupInfo:'',adminBackupError:'',forcePwError:'',recoveryError:'',recoveryWarning:'',adminIconTargetKey:'',confirmResetAllIcons:false,mobileHdrOpen:false,mobileLobbyMenuOpen:false,sidebarCollapsed:(()=>{try{return localStorage.getItem('scherbensturm_sidebar_collapsed')==='1';}catch{return false;}})(),mobileNavOpen:false,layoutEditMode:false,lobbyTab:'chars',lobbyViewMode:(()=>{try{return localStorage.getItem('scherbensturm_lobby_view_mode')==='table'?'table':'cards';}catch{return 'cards';}})(),campDrawerOpen:false,npcSubScope:'camp',editEnemyStance:'',infoTab:'crashcourse',glossSearch:'',listType:'art',ammoModalWeaponId:'',arZoneDrafts:{},arSubZonesOpen:{},hzSubExp:{},skSort:{col:'',asc:true},editSkNameId:null,skMobExp:{},invEditExp:{},invBagFilter:'all',invTypeFilter:'all',invSearch:'',invInspectId:'',invBagMgrOpen:false,eqCardEdit:new Set(),imgTargetKind:'',imgTargetId:'',imgZoomOpen:false,imgReturnModal:'',confirmNew:false,confirmLog:false,confirmDelId:null,confirmDelFormId:null,confirmDelSecId:null,confirmDelSecPowersId:null,confirmSecPullId:null,confirmDelSkId:null,confirmDelSkSecId:null,confirmSkSecPullId:null,confirmDelInvSecId:null,confirmDelExSecId:null,confirmResetTabLayout:'',confirmHzStep:1,openPwMenu:'',dupPwWarn:null,pwMode:loadPwMode(),pwReadWidth:loadPwReadWidth(),pwShowAllForms:false,pwQuickEditIds:new Set(),pwFilterOpen:false,pwFilterMode:'or',pwFilterTypes:[],pwFilterIncludeLinkedAugs:true,pwFilterArts:[],pwFilterActionSubs:[],pwFilterTags:[],pwFilterTiers:[],confirmDelEqKey:'',tab1:{attrs:null,size:true,attrPairs:{},sec:null,status:null,prep:null,insp:null,res:null,thresholds:null,move:null,hz:null,quick:null},prepDraftKind:'attr',prepDraftAttr:'PR',prepDraftSkillId:'',prepDraftAction:'',tab5:{equipNotes:null,bioSec:false,bioGallery:null,bioFields:{}},statusIniPromptKey:'',statusExtOpen:false,lastRollHtml:'',lastRollPassion:null,lastBlockBaseHtml:'',lastBlockFollowRes:null,lastSecretRollId:'',secretRollsCollapsed:false,colTarget:'cres',colMode:'text',colPwKind:'power',colPwId:'',colDraft:'#c084fc',attrGroupSel:'ST_KO',palBuilderOpen:false,palDraft:{name:'',isLt:false,bg:'#020617',acc:'#0ea5e9',acc2:'#6366f1',txt:'#f1f5f9',mut:'#94a3b8',btnTxt:'#ffffff'}};
 applyPwReadWidthCss(UI.pwReadWidth);
 export function setPwReadWidth(key){
   const p=PW_READ_WIDTH_PRESETS.find(x=>x.k===key)||PW_READ_WIDTH_PRESETS[1];
@@ -2537,7 +2537,46 @@ export function normalizeInitiativeState(raw){
     requests:Array.isArray(src.requests)?src.requests.filter(r=>r&&r.id&&r.toCharId).map(r=>({id:String(r.id),fromCharId:String(r.fromCharId||''),fromName:String(r.fromName||''),toCharId:String(r.toCharId),toName:String(r.toName||''),kind:r.kind==='dis'?'dis':'adv',n:Math.max(1,toInt(r.n,1)),scope:['all','hit','attr','skill','vsHit'].includes(r.scope)?r.scope:'all',attrKey:String(r.attrKey||''),skillId:String(r.skillId||''),skillName:String(r.skillName||''),situativ:Boolean(r.situativ),sitLabel:String(r.sitLabel||''),mode:VALID_FX_MODES.includes(r.mode)?r.mode:'phases',left:Math.max(1,toInt(r.left,1)),powerName:String(r.powerName||''),powerId:String(r.powerId||'')})) :[]
   };
 }
-export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,loadingCharId:'',syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,lobbyCharSearch:'',currentUser:'',isAdmin:false,isSuperAdmin:false,has2fa:false,backupCodesRemaining:0,totpEnabledAtMs:0,usersWith2fa:[],mustChangePassword:false,superAdminKey:'snikkas',coAdmins:[],hasInviteCode:false,inviteCode:'',inviteRequired:true,hasAnyUsers:true,authChecked:false,authConfigured:true,authServerAvailable:true,showAdminBar:false,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',gmEnemyStanceFilter:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateStance:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:{users:{},claims:{},charCampaigns:{},enemyMeta:{},initiatives:{},publicNotes:{},campaignSharedNotes:{},deletedCharIds:[],campaigns:[{id:'default',name:'Ohne Kampagne / Allgemein',allowedUsers:[],gmUsers:[],img:'',archived:false,archivedAt:'',archivedAtMs:0}],gmUsers:[],lobbyLogo:'',adminHash:'',diceFeed:[],diceClearedAt:0,diceClearedByCamp:{}}};
+export function createEmptyRegistry(){
+  return {users:{},claims:{},charCampaigns:{},enemyMeta:{},enemyFolders:[],initiatives:{},publicNotes:{},campaignSharedNotes:{},deletedCharIds:[],campaigns:[{id:'default',name:'Ohne Kampagne / Allgemein',allowedUsers:[],gmUsers:[],img:'',archived:false,archivedAt:'',archivedAtMs:0}],gmUsers:[],lobbyLogo:'',adminHash:'',diceFeed:[],diceClearedAt:0,diceClearedByCamp:{},charLobby:{},charStats:{}};
+}
+export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,loadingCharId:'',syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,lobbyCharSearch:'',currentUser:'',isAdmin:false,isSuperAdmin:false,has2fa:false,backupCodesRemaining:0,totpEnabledAtMs:0,usersWith2fa:[],mustChangePassword:false,superAdminKey:'snikkas',coAdmins:[],hasInviteCode:false,inviteCode:'',inviteRequired:true,hasAnyUsers:true,authChecked:false,authConfigured:true,authServerAvailable:true,showAdminBar:false,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',gmEnemyStanceFilter:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateStance:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:createEmptyRegistry()};
+export function resetCloudRuntimeState(){
+  CLOUD.list=[];
+  CLOUD.trashedList=[];
+  CLOUD.trashedLoading=false;
+  CLOUD.trashedError='';
+  CLOUD.confirmPermDelTrashId=null;
+  CLOUD.confirmEmptyTrash=false;
+  CLOUD.confirmArchCampId=null;
+  CLOUD.confirmDelCampId=null;
+  CLOUD.confirmDelCloudId=null;
+  CLOUD.confirmDelCampPageId=null;
+  CLOUD.loading=false;
+  CLOUD.loadingCharId='';
+  CLOUD.syncing=false;
+  CLOUD.error='';
+  CLOUD.lastSyncTs='';
+  CLOUD.viewingRemote=false;
+  CLOUD.remoteCharId='';
+  CLOUD.registryLoaded=false;
+  CLOUD.diceFeed=[];
+  CLOUD.secretRolls=[];
+  CLOUD.diceConnected=false;
+  CLOUD.confirmClearDice=false;
+  CLOUD.registry=createEmptyRegistry();
+  FEEDBACK.loaded=false;
+  FEEDBACK.loading=false;
+  FEEDBACK.saving=false;
+  FEEDBACK.error='';
+  FEEDBACK.folders=clone(DEF_FB_FOLDERS);
+  FEEDBACK.items=[];
+  FEEDBACK.backlog=[];
+  FEEDBACK.selectedId='';
+  FEEDBACK.selectedExportIds=[];
+  FEEDBACK.confirmDelId=null;
+  FEEDBACK.confirmDelFolderId=null;
+}
 export const CLOUD_SYNC={inFlight:false,inFlightPromise:null,dirty:false,seq:0,syncedSeq:0,status:'saved',debounceTimer:null,retryTimer:null,retryStep:0,lastMetaSig:'',lastMetaCharId:'',pendingSilent:true,pendingForceRegistry:false,lastError:''};
 export const PWLIB={loaded:false,loading:false,saving:false,error:'',repoPacks:[],cloudPacks:[],tab:'basis',search:'',filterCat:'',filterTier:'',selectedPackId:'',previewId:'',optsOpen:false,openCats:{},openPacks:{},openAugFolders:{},selSecIds:{},selPwIds:{},selAugIds:{},targetSecId:'',dedupeMode:'skipExisting',lastLoadedTs:'',adminSrc:'all',adminName:'',adminCat:'Allgemein',adminDesc:'',adminIsBasis:false,confirmDelPackId:'',adminPackId:'generische_augmente',adminEdit:null,adminNewPackOpen:false,adminNewPackName:'',adminNewPackCat:'Allgemein',adminNewPackDesc:'',adminPublishOpen:false};
 export function getCampaigns(){
@@ -4276,7 +4315,7 @@ export function applyTheme(){
 
 try{
   CLOUD.serverUrl=localStorage.getItem('scherbensturm_cloud_url')||'';
-  CLOUD.currentUser=localStorage.getItem('scherbensturm_cloud_user')||'';
+  CLOUD.currentUser='';
   CLOUD.isAdmin=false;
   try{localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){}
   CLOUD.diceToast=localStorage.getItem('scherbensturm_dice_toast')!=='0';
@@ -4285,45 +4324,9 @@ try{
   CLOUD.gmEnemiesOpen=localStorage.getItem('scherbensturm_lobby_gm_enemies_open')!=='0';
   CLOUD.templatesOpen=localStorage.getItem('scherbensturm_lobby_templates_open')==='1';
   CLOUD.activeCampaignId=localStorage.getItem('scherbensturm_active_campaign')||'default';
-  const locReg=localStorage.getItem('scherbensturm_lobby_registry');
-  if(locReg){
-    const parsedReg=JSON.parse(locReg)||{};
-    const normCamps=normalizeCampaigns(parsedReg.campaigns);
-    const validCampSet=new Set(normCamps.map(c=>c.id));
-    const normEnemyMeta={};
-    if(parsedReg.enemyMeta&&typeof parsedReg.enemyMeta==='object'){
-      Object.entries(parsedReg.enemyMeta).forEach(([cid,em])=>{
-        if(cid&&em&&typeof em==='object') normEnemyMeta[cid]=normalizeEnemyMeta(em,validCampSet);
-      });
-    }
-    const normInitiatives={};
-    if(parsedReg.initiatives&&typeof parsedReg.initiatives==='object'){
-      Object.entries(parsedReg.initiatives).forEach(([cid,st])=>{
-        if(cid&&validCampSet.has(cid)&&st&&typeof st==='object') normInitiatives[cid]=normalizeInitiativeState(st);
-      });
-    }
-    CLOUD.registry={
-      ...CLOUD.registry,
-      ...parsedReg,
-      charCampaigns:(parsedReg.charCampaigns&&typeof parsedReg.charCampaigns==='object')?parsedReg.charCampaigns:{},
-      enemyMeta:normEnemyMeta,
-      enemyFolders:normalizeEnemyFolders(parsedReg.enemyFolders),
-      initiatives:normInitiatives,
-      publicNotes:(parsedReg.publicNotes&&typeof parsedReg.publicNotes==='object')?parsedReg.publicNotes:{},
-      campaignSharedNotes:(parsedReg.campaignSharedNotes&&typeof parsedReg.campaignSharedNotes==='object')?parsedReg.campaignSharedNotes:{},
-      deletedCharIds:Array.isArray(parsedReg.deletedCharIds)?[...new Set(parsedReg.deletedCharIds.map(x=>String(x||'').trim()).filter(Boolean))]:[],
-      campaigns:normCamps,
-      gmUsers:Array.isArray(parsedReg.gmUsers)?parsedReg.gmUsers:[],
-      lobbyLogo:String(parsedReg.lobbyLogo||''),
-      diceClearedByCamp:(parsedReg.diceClearedByCamp&&typeof parsedReg.diceClearedByCamp==='object')?parsedReg.diceClearedByCamp:{}
-    };
-  }
-  if(ensureAllRegistryUsers()) saveRegistryLocal();
-  const locDice=localStorage.getItem('scherbensturm_live_dice_feed');
-  if(locDice) CLOUD.diceFeed=JSON.parse(locDice)||[];
-  if(Array.isArray(CLOUD.registry.diceFeed)&&CLOUD.registry.diceFeed.length&&!CLOUD.diceFeed.length) CLOUD.diceFeed=CLOUD.registry.diceFeed;
-  const locSecret=localStorage.getItem('scherbensturm_admin_secret_rolls');
-  if(locSecret){const parsedSec=JSON.parse(locSecret);if(Array.isArray(parsedSec)) CLOUD.secretRolls=parsedSec.slice(0,30);}
+  CLOUD.registry=createEmptyRegistry();
+  CLOUD.diceFeed=[];
+  CLOUD.secretRolls=[];
 }catch(e){warnCatch('Lokalen Startstand lesen',e);}
 
 export function stepInvQtyValue(rawQty, delta = 0) {

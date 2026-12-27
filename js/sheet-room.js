@@ -312,10 +312,7 @@ async function pull({ urgent = false } = {}) {
   try {
     const payload = {
       action: 'sheetRoomPull',
-      charId,
-      actorUser: actorName(),
-      isAdmin: Boolean(CLOUD.isAdmin),
-      adminHash: CLOUD.isAdmin ? String(CLOUD.registry?.adminHash || '') : ''
+      charId
     };
     if (appliedGen && ready) {
       payload.knownGen = appliedGen;
@@ -323,6 +320,11 @@ async function pull({ urgent = false } = {}) {
     }
     const { status, data } = await postRoom(payload);
     if (my !== epoch) return;
+    if (status === 401) {
+      stopSheetRoom();
+      hooks.onSessionExpired?.();
+      return;
+    }
     if (status === 200 && data?.ok) absorb(data);
     else roomWarn = 'Raum nicht erreichbar';
   } catch (e) {
@@ -364,12 +366,14 @@ async function flushPush() {
       action: 'sheetRoomPush',
       charId,
       updateB64,
-      actorUser: actorName(),
-      tabId: LIVE_TAB_ID,
-      isAdmin: Boolean(CLOUD.isAdmin),
-      adminHash: CLOUD.isAdmin ? String(CLOUD.registry?.adminHash || '') : ''
+      tabId: LIVE_TAB_ID
     });
     if (my !== epoch) return;
+    if (status === 401) {
+      stopSheetRoom();
+      hooks.onSessionExpired?.();
+      return;
+    }
     if (status === 403) { canWrite = false; roomWarn = 'Nur Ansicht'; return; }
     if (status !== 200 || !data?.ok) { roomWarn = 'Änderung wartet'; setTimeout(() => { if (my === epoch) flushPush(); }, 1600); return; }
     ackSv = svAtEncode;
