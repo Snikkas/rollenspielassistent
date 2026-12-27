@@ -1,6 +1,24 @@
 import { $, uid, esc, toInt } from './utils.js';
-import { S, UI, openCtxMenu, toast, save, isMobileLayout, setPwMode, getPwMainArts } from './state.js';
+import { S, UI, CLOUD, openCtxMenu, closeCtxMenu, toast, save, isMobileLayout, setPwMode, getPwMainArts } from './state.js';
 import { hooks } from './ui-hooks.js';
+import { icon } from './icons.js';
+
+export function isLayoutEditMode() {
+  return Boolean(UI.layoutEditMode && !CLOUD.viewingRemote);
+}
+export function setLayoutEditMode(next) {
+  const val = Boolean(next) && !CLOUD.viewingRemote;
+  if (Boolean(UI.layoutEditMode) === val) return val;
+  UI.layoutEditMode = val;
+  UI.confirmResetTabLayout = '';
+  try { closeCtxMenu({ silent: true }); } catch (_) {}
+  hooks.renderHeader?.();
+  hooks.renderMain?.();
+  return val;
+}
+export function toggleLayoutEditMode() {
+  return setLayoutEditMode(!isLayoutEditMode());
+}
 
 export const WG_COLS = 24;
 export const WG_GRID_LEVELS = [
@@ -1476,7 +1494,7 @@ export function openDashboardPinPicker(anchorEl, forceOpen = false, targetGroupW
       sub: 'Legt eine neue Gruppe an (oder ziehe 2 Mini-Widgets per Drag & Drop übereinander)',
       onClick: () => {
         const g = createDashboardGroup([], 'Neue Gruppe');
-        toast('📂 Neue Dashboard-Gruppe erstellt – wähle jetzt Einträge aus!');
+        toast('Neue Dashboard-Gruppe erstellt – wähle jetzt Einträge aus!');
         setTimeout(() => reopen(g.id), 30);
       }
     });
@@ -1487,10 +1505,11 @@ export function openDashboardPinPicker(anchorEl, forceOpen = false, targetGroupW
     if (targetGrp) {
       const on = inTargetGrp(kind, obj.id);
       return {
-        icon: on ? '✓' : iconIdle,
+        iconHtml: true,
+        icon: icon(on ? 'check' : iconIdle, 'w-3.5 h-3.5'),
         label: nm,
         sub: subText,
-        badge: on ? '✓ In Gruppe' : '+ Hinzufügen',
+        badge: on ? 'In Gruppe' : '+ Hinzufügen',
         active: on,
         keepOpen: true,
         onClick: () => { toggleEntryInDashboardGroup(targetGrp.id, kind, obj.id); reopen(targetGrp.id); }
@@ -1498,9 +1517,10 @@ export function openDashboardPinPicker(anchorEl, forceOpen = false, targetGroupW
     }
     const loc = findDashboardPinLocation(kind, obj.id, S);
     const on = Boolean(loc);
-    const badge = !loc ? '+ Anpinnen' : (loc.type === 'group' ? `📂 ${String(loc.item?.title || 'Gruppe').slice(0, 14)}` : '✓ Im Dashboard');
+    const badge = !loc ? '+ Anpinnen' : (loc.type === 'group' ? String(loc.item?.title || 'Gruppe').slice(0, 14) : 'Im Dashboard');
     return {
-      icon: on ? '📌' : iconIdle,
+      iconHtml: true,
+      icon: icon(on ? 'pin' : iconIdle, 'w-3.5 h-3.5'),
       label: nm,
       sub: subText,
       badge,
@@ -1510,27 +1530,27 @@ export function openDashboardPinPicker(anchorEl, forceOpen = false, targetGroupW
     };
   };
   if (powers.length) {
-    items.push({ type: 'label', label: `✨ Kräfte (${powers.length})` });
+    items.push({ type: 'label', label: `Kräfte (${powers.length})` });
     powers.forEach(p => {
       const subBits = [getPwMainArts(p).join(' / '), ...(Array.isArray(p.actionSubs) ? p.actionSubs : []), ...(Array.isArray(p.tags) ? p.tags.slice(0, 3) : [])].filter(Boolean);
-      items.push(makeEntryItem('power', p, 'Unbenannte Kraft', '✨', subBits.join(' • ')));
+      items.push(makeEntryItem('power', p, 'Unbenannte Kraft', 'sparkles', subBits.join(' • ')));
     });
   }
   if (augments.length) {
     if (items.length) items.push({ sep: true });
-    items.push({ type: 'label', label: `🔸 Augmente (${augments.length})` });
+    items.push({ type: 'label', label: `Augmente (${augments.length})` });
     augments.forEach(a => {
       const par = a.parentPowerId ? powers.find(p => p.id === a.parentPowerId) : null;
       const subBits = [par ? `↳ ${par.name || 'Kraft'}` : '', getPwMainArts(a).join(' / '), ...(Array.isArray(a.actionSubs) ? a.actionSubs : [])].filter(Boolean);
-      items.push(makeEntryItem('augment', a, 'Unbenanntes Augment', '🔸', subBits.join(' • ')));
+      items.push(makeEntryItem('augment', a, 'Unbenanntes Augment', 'puzzle', subBits.join(' • ')));
     });
   }
   if (skills.length) {
     if (items.length) items.push({ sep: true });
-    items.push({ type: 'label', label: `🎯 Fertigkeiten (${skills.length})` });
+    items.push({ type: 'label', label: `Fertigkeiten (${skills.length})` });
     skills.forEach(sk => {
       const subBits = [sk.linkedAttr || 'PR', sk.category].filter(Boolean);
-      items.push(makeEntryItem('skill', sk, 'Unbenannte Fertigkeit', '🎯', subBits.join(' • ')));
+      items.push(makeEntryItem('skill', sk, 'Unbenannte Fertigkeit', 'target', subBits.join(' • ')));
     });
   }
   if (!powers.length && !augments.length && !skills.length) {
@@ -1538,7 +1558,7 @@ export function openDashboardPinPicker(anchorEl, forceOpen = false, targetGroupW
   }
   openCtxMenu({
     key: targetGrp ? `dash-pin-picker:${targetGrp.id}` : 'dash-pin-picker',
-    title: targetGrp ? `📂 Einträge für „${targetGrp.title || 'Gruppe'}“` : '📌 Kraft / Fertigkeit ans Dashboard anpinnen',
+    title: targetGrp ? `Einträge für „${targetGrp.title || 'Gruppe'}“` : 'Kraft / Fertigkeit ans Dashboard anpinnen',
     anchorEl,
     align: 'right',
     minWidth: 300,
@@ -1558,17 +1578,19 @@ export function openDashboardGroupRowMenu(anchorEl, groupWid, kind, id) {
   const nm = String(obj?.name || '').trim() || (kind === 'augment' ? 'Augment' : (kind === 'skill' ? 'Fertigkeit' : 'Kraft'));
   const items = [
     { type: 'label', label: 'Reihenfolge in der Gruppe' },
-    { icon: '▲', label: 'Nach oben', disabled: idx <= 0, onClick: () => moveDashboardGroupEntry(groupWid, kind, id, -1) },
-    { icon: '▼', label: 'Nach unten', disabled: idx < 0 || idx >= entries.length - 1, onClick: () => moveDashboardGroupEntry(groupWid, kind, id, 1) },
+    { iconHtml: true, icon: icon('arrowUp', 'w-3.5 h-3.5'), label: 'Nach oben', disabled: idx <= 0, onClick: () => moveDashboardGroupEntry(groupWid, kind, id, -1) },
+    { iconHtml: true, icon: icon('arrowDown', 'w-3.5 h-3.5'), label: 'Nach unten', disabled: idx < 0 || idx >= entries.length - 1, onClick: () => moveDashboardGroupEntry(groupWid, kind, id, 1) },
     { sep: true },
     {
-      icon: '🔓',
+      iconHtml: true,
+      icon: icon('unlock', 'w-3.5 h-3.5'),
       label: 'Als eigenes Mini-Widget herauslösen',
       sub: 'Löst diesen Eintrag als frei verschiebbares Einzel-Widget heraus',
       onClick: () => extractDashboardGroupEntry(groupWid, kind, id)
     },
     {
-      icon: '✕',
+      iconHtml: true,
+      icon: icon('close', 'w-3.5 h-3.5'),
       label: 'Aus Gruppe entfernen',
       sub: 'Original bleibt im jeweiligen Tab erhalten',
       danger: true,
@@ -1593,7 +1615,8 @@ export function openWidgetCatalogMenu(anchorEl, tabId, forceOpen = false) {
   const items = [];
   if (tabId === 'attributes') {
     items.push({
-      icon: '📌',
+      iconHtml: true,
+      icon: icon('plus', 'w-4 h-4'),
       label: 'Einzelne Kraft / Fertigkeit / Gruppe anpinnen…',
       sub: 'Kräfte, Augmente, Fertigkeiten oder Gruppen im Dashboard konfigurieren',
       onClick: () => openDashboardPinPicker(anchorEl)
@@ -1605,11 +1628,12 @@ export function openWidgetCatalogMenu(anchorEl, tabId, forceOpen = false) {
     const st = byId.get(def.id);
     const on = st ? st.visible : def.defaultVisible !== false;
     items.push({
-      icon: def.icon || '🧩',
+      iconHtml: true,
+      icon: icon(def.isGroup ? 'folder' : (on ? 'check' : 'plus'), 'w-4 h-4'),
       label: def.title,
       sub: def.tooltip,
       tip: def.tooltip,
-      badge: def.isGroup ? '📂 Gruppe' : (def.isPin ? (on ? '✓ Angepinnt' : '+ Anpinnen') : (on ? '✓ Aktiv' : '+ Hinzufügen')),
+      badge: def.isGroup ? 'Gruppe' : (def.isPin ? (on ? 'Angepinnt' : '+ Anpinnen') : (on ? 'Aktiv' : '+ Einblenden')),
       active: on,
       disabled: def.optional === false && on,
       keepOpen: true,
@@ -1624,7 +1648,7 @@ export function openWidgetCatalogMenu(anchorEl, tabId, forceOpen = false) {
   });
   openCtxMenu({
     key: `wg-catalog:${tabId}`,
-    title: '🧩 Widgets konfigurieren',
+    title: 'Widgets konfigurieren',
     anchorEl,
     align: 'right',
     minWidth: 280,
@@ -1646,21 +1670,22 @@ export function openWidgetSlotSwapMenu(anchorEl, tabId, widgetId) {
       const st = byId.get(def.id);
       const isVis = st ? st.visible : def.defaultVisible !== false;
       return {
-        icon: def.icon || '🧩',
+        iconHtml: true,
+        icon: icon(def.isGroup ? 'folder' : (def.isPin ? 'pin' : 'layoutGrid'), 'w-4 h-4'),
         label: def.title,
         sub: def.tooltip,
         tip: def.tooltip,
         badge: isVis ? '⇄ Tauschen' : '+ Einsetzen',
         onClick: () => {
           swapOrReplaceWidgetSlot(tabId, widgetId, def.id);
-          toast(isVis ? `⇄ „${curDef?.title || ''}“ mit „${def.title}“ getauscht` : `🧩 „${def.title}“ in diesen Slot eingesetzt`);
+          toast(isVis ? `„${curDef?.title || ''}“ mit „${def.title}“ getauscht` : `„${def.title}“ in diesen Slot eingesetzt`);
         }
       };
     })
   ];
   openCtxMenu({
     key: `wg-swap:${tabId}:${widgetId}`,
-    title: '🔄 Widget für diesen Slot wählen',
+    title: 'Widget für diesen Slot wählen',
     anchorEl,
     align: 'right',
     minWidth: 280,
@@ -1688,12 +1713,14 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
   const items = [];
   if (isGroup) {
     items.push({
-      icon: item.collapsed ? '▾' : '▸',
+      iconHtml: true,
+      icon: icon(item.collapsed ? 'chevronDown' : 'chevronRight', 'w-4 h-4'),
       label: item.collapsed ? 'Gruppe ausklappen' : 'Gruppe einklappen',
       onClick: () => { toggleWidgetCollapsed(tabId, widgetId); }
     });
     items.push({
-      icon: '✏️',
+      iconHtml: true,
+      icon: icon('edit', 'w-4 h-4'),
       label: 'Gruppennamen bearbeiten',
       onClick: () => {
         UI.dashGrpEditId = widgetId;
@@ -1705,33 +1732,58 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
       }
     });
     items.push({
-      icon: '➕',
+      iconHtml: true,
+      icon: icon('plus', 'w-4 h-4'),
       label: 'Kräfte / Fertigkeiten hinzufügen…',
       onClick: () => { openDashboardPinPicker(anchorEl, false, widgetId); }
     });
     items.push({
-      icon: '▾',
+      iconHtml: true,
+      icon: icon('chevronDown', 'w-4 h-4'),
       label: 'Alle Einträge aufklappen',
       onClick: () => { setAllDashboardGroupEntriesExpanded(widgetId, true); }
     });
     items.push({
-      icon: '▸',
+      iconHtml: true,
+      icon: icon('chevronRight', 'w-4 h-4'),
       label: 'Alle Einträge einklappen',
       onClick: () => { setAllDashboardGroupEntriesExpanded(widgetId, false); }
     });
   } else if (isPin) {
     items.push({
-      icon: item.collapsed ? '▾' : '▸',
+      iconHtml: true,
+      icon: icon(item.collapsed ? 'chevronDown' : 'chevronRight', 'w-4 h-4'),
       label: item.collapsed ? 'Mini-Widget ausklappen' : 'Mini-Widget einklappen',
       onClick: () => { toggleWidgetCollapsed(tabId, widgetId); }
     });
   } else {
     items.push({ type: 'label', label: 'Darstellungsmodus' });
     items.push({
-      icon: isView ? '✏️' : '👁️',
+      iconHtml: true,
+      icon: icon(isView ? 'edit' : 'eye', 'w-4 h-4'),
       label: isView ? 'Bearbeitung / Komplex öffnen' : 'Kompakt / Ansicht aktivieren',
       sub: isView ? 'Zeigt alle Felder, Overwrites und Einstellungen' : 'Reduzierte, aufgeräumte Spielansicht',
       onClick: () => { setWidgetMode(tabId, widgetId, isView ? 'edit' : 'view'); }
+    });
+  }
+
+  if (tabId === 'attributes' && widgetId === 'status') {
+    const hasCustomOrder = Array.isArray(S.statusOrder) && S.statusOrder.length > 0;
+    items.push({ sep: true });
+    items.push({ type: 'label', label: 'Statuseffekte-Reihenfolge (Drag & Drop)' });
+    items.push({
+      iconHtml: true,
+      icon: icon('rotateCcw', 'w-4 h-4'),
+      label: 'Standard-Reihenfolge wiederherstellen',
+      sub: hasCustomOrder ? 'Setzt deine manuelle Kachel-Sortierung auf Standard zurück' : 'Standard-Sortierung (paarweise) aktiv – Kacheln zum Umsortieren ziehen',
+      badge: hasCustomOrder ? 'Angepasst' : 'Standard',
+      disabled: !hasCustomOrder,
+      onClick: () => {
+        S.statusOrder = [];
+        save();
+        hooks.renderMain?.();
+        toast('Statuseffekt-Reihenfolge auf Standard zurückgesetzt.');
+      }
     });
   }
 
@@ -1754,28 +1806,32 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
     items.push({ sep: true });
     items.push({ type: 'label', label: 'Horizontale Ausrichtung (links / mittig / rechts)' });
     items.push({
-      icon: '↺',
+      iconHtml: true,
+      icon: icon('rotateCcw', 'w-4 h-4'),
       label: 'Auto-Fluss (nebeneinander anordnen)',
       active: !curStart,
       keepOpen: true,
       onClick: () => { alignWidgetHorizontally(tabId, widgetId, 'auto'); reopen(); }
     });
     items.push({
-      icon: '⬅️',
+      iconHtml: true,
+      icon: icon('chevronLeft', 'w-4 h-4'),
       label: 'Links ausrichten',
       active: curStart === 1,
       keepOpen: true,
       onClick: () => { alignWidgetHorizontally(tabId, widgetId, 'left'); reopen(); }
     });
     items.push({
-      icon: '↔️',
+      iconHtml: true,
+      icon: icon('sliders', 'w-4 h-4'),
       label: 'Zentrieren (mittig im Raster)',
       active: isCentered,
       keepOpen: true,
       onClick: () => { alignWidgetHorizontally(tabId, widgetId, 'center'); reopen(); }
     });
     items.push({
-      icon: '➡️',
+      iconHtml: true,
+      icon: icon('chevronRight', 'w-4 h-4'),
       label: 'Rechts ausrichten',
       active: curStart > 1 && curStart === (WG_COLS - item.span + 1),
       keepOpen: true,
@@ -1786,7 +1842,8 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
       items.push({ sep: true });
       items.push({ type: 'label', label: `Fensterhöhe (${item.height ? `${item.height} px` : 'Automatisch'})` });
       items.push({
-        icon: item.height ? '↺' : '●',
+        iconHtml: true,
+        icon: icon(item.height ? 'rotateCcw' : 'check', 'w-4 h-4'),
         label: item.height ? `Höhe auf Auto zurücksetzen (aktuell ${item.height} px)` : 'Höhe: Automatisch (am unteren Rand ziehbar)',
         active: !item.height,
         keepOpen: true,
@@ -1798,7 +1855,8 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
   if (defs.length > 1 && !isPowersPinnedBottom) {
     items.push({ sep: true });
     items.push({
-      icon: '🔄',
+      iconHtml: true,
+      icon: icon('refresh', 'w-4 h-4'),
       label: 'Slot-Widget wechseln / tauschen',
       sub: 'Anderes Widget in diesen Platz setzen (mit Tooltips)',
       onClick: () => { openWidgetSlotSwapMenu(anchorEl, tabId, widgetId); }
@@ -1809,13 +1867,15 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
     items.push({ sep: true });
     if (isGroup) {
       items.push({
-        icon: '🔓',
+        iconHtml: true,
+        icon: icon('unlock', 'w-4 h-4'),
         label: 'In einzelne Mini-Widgets auflösen',
         sub: 'Alle Einträge werden wieder einzeln im Dashboard platziert',
         onClick: () => { dissolveDashboardGroup(widgetId); }
       });
       items.push({
-        icon: '📌',
+        iconHtml: true,
+        icon: icon('trash', 'w-4 h-4'),
         label: 'Gruppe vom Dashboard entfernen',
         sub: 'Alle Originale in Kräfte/Fertigkeiten bleiben erhalten',
         danger: true,
@@ -1823,7 +1883,8 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
       });
     } else if (isPin) {
       items.push({
-        icon: '📌',
+        iconHtml: true,
+        icon: icon('close', 'w-4 h-4'),
         label: 'Vom Dashboard lösen',
         sub: 'Original bleibt im jeweiligen Tab vollständig erhalten',
         danger: true,
@@ -1831,13 +1892,14 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
       });
     } else {
       items.push({
-        icon: '🙈',
+        iconHtml: true,
+        icon: icon('eyeOff', 'w-4 h-4'),
         label: 'Widget ausblenden',
-        sub: 'Daten bleiben gespeichert – jederzeit über „+ Widgets“ wieder hinzufügbar',
+        sub: 'Daten bleiben gespeichert – jederzeit über „Widgets“ wieder hinzufügbar',
         danger: true,
         onClick: () => {
           setWidgetVisible(tabId, widgetId, false);
-          toast(`🙈 Widget „${def?.title || widgetId}“ ausgeblendet (über „+ Widgets“ wiederherstellbar).`);
+          toast(`Widget „${def?.title || widgetId}“ ausgeblendet (über „Widgets“ wiederherstellbar).`);
         }
       });
     }
@@ -1845,7 +1907,7 @@ export function openWidgetGearMenu(anchorEl, tabId, widgetId, forceOpen = false)
 
   openCtxMenu({
     key: `wg-menu:${tabId}:${widgetId}`,
-    title: `${def?.icon || '🧩'} ${def?.title || 'Widget'}`,
+    title: def?.title || 'Widget',
     anchorEl,
     align: 'right',
     minWidth: 275,
@@ -1873,12 +1935,13 @@ export function openWidgetSheetMenu(anchorEl, tabId, forceOpen = false) {
   };
   const items = [
     { type: 'label', label: 'Fenster' },
-    { icon: allView ? '●' : '👁️', label: 'Alle auf Ansicht', active: allView, onClick: () => setAllTabWidgetsMode(tabId, 'view') },
-    { icon: allEdit ? '●' : '✏️', label: 'Alle auf Bearbeiten', active: allEdit, onClick: () => setAllTabWidgetsMode(tabId, 'edit') },
+    { iconHtml: true, icon: icon(allView ? 'check' : 'eye', 'w-4 h-4'), label: 'Alle auf Ansicht', active: allView, onClick: () => setAllTabWidgetsMode(tabId, 'view') },
+    { iconHtml: true, icon: icon(allEdit ? 'check' : 'edit', 'w-4 h-4'), label: 'Alle auf Bearbeiten', active: allEdit, onClick: () => setAllTabWidgetsMode(tabId, 'edit') },
     { sep: true },
     { type: 'label', label: 'Weiches Raster' },
     {
-      icon: gridCfg.showGrid ? '●' : '⊞',
+      iconHtml: true,
+      icon: icon(gridCfg.showGrid ? 'check' : 'grid', 'w-4 h-4'),
       label: gridCfg.showGrid ? 'Rasterlinien ausblenden' : 'Rasterlinien einblenden',
       keepOpen: true,
       onClick: () => { toggleGridVisible(); reopen(); }
@@ -1892,7 +1955,8 @@ export function openWidgetSheetMenu(anchorEl, tabId, forceOpen = false) {
     })),
     { sep: true },
     {
-      icon: allowOverlap ? '●' : '⧉',
+      iconHtml: true,
+      icon: icon(allowOverlap ? 'check' : 'layers', 'w-4 h-4'),
       label: allowOverlap ? 'Überlappung wieder sperren' : 'Überlappung erlauben',
       sub: 'Standard: freie Stelle, ohne in die Mitte zu springen',
       keepOpen: true,
@@ -1904,15 +1968,15 @@ export function openWidgetSheetMenu(anchorEl, tabId, forceOpen = false) {
       }
     },
     { sep: true },
-    ...(tabId === 'attributes' ? [{ icon: '📌', label: 'Kraft / Fertigkeit ans Dashboard anpinnen…', onClick: () => openDashboardPinPicker(anchorEl) }] : []),
-    { icon: '🧩', label: 'Widgets ein- oder ausblenden', onClick: () => openWidgetCatalogMenu(anchorEl, tabId) },
+    ...(tabId === 'attributes' ? [{ iconHtml: true, icon: icon('plus', 'w-4 h-4'), label: 'Kraft / Fertigkeit ans Dashboard anpinnen…', onClick: () => openDashboardPinPicker(anchorEl) }] : []),
+    { iconHtml: true, icon: icon('layoutGrid', 'w-4 h-4'), label: 'Widgets ein- oder ausblenden', onClick: () => openWidgetCatalogMenu(anchorEl, tabId) },
     resetAsk
-      ? { icon: '⚠️', label: 'Wirklich zurücksetzen?', danger: true, onClick: () => { UI.confirmResetTabLayout = ''; resetTabLayout(tabId); } }
-      : { icon: '↺', label: 'Layout zurücksetzen', keepOpen: true, onClick: () => { UI.confirmResetTabLayout = tabId; reopen(); } }
+      ? { iconHtml: true, icon: icon('alertTriangle', 'w-4 h-4'), label: 'Wirklich zurücksetzen?', danger: true, onClick: () => { UI.confirmResetTabLayout = ''; resetTabLayout(tabId); } }
+      : { iconHtml: true, icon: icon('rotateCcw', 'w-4 h-4'), label: 'Layout zurücksetzen', keepOpen: true, onClick: () => { UI.confirmResetTabLayout = tabId; reopen(); } }
   ];
   openCtxMenu({
     key: `wg-sheet:${tabId}`,
-    title: 'Bereich',
+    title: 'Bereichsoptionen',
     anchorEl,
     align: 'right',
     minWidth: 280,
@@ -1922,21 +1986,44 @@ export function openWidgetSheetMenu(anchorEl, tabId, forceOpen = false) {
   });
 }
 export function renderTabWidgetBar(tabId, { label = '', extraLeftHtml = '', extraRightHtml = '', showCatalog = true } = {}) {
-  const gear = `<button type="button" class="wg-sheet-gear" data-action="wg-sheet-menu" data-tab="${esc(tabId)}" aria-label="Bereichsoptionen" data-tip="Ansicht, Raster, Widgets, Zurücksetzen">⚙️</button>`;
+  const editOn = isLayoutEditMode();
   const extras = `${extraLeftHtml || ''}${extraRightHtml || ''}`;
-  if (!showCatalog && !extras) return gear;
-  if (!extras) return `<div class="wg-sheet-gear-row">${gear}</div>`;
-  return `<div class="wg-sheet-gear-row has-extras">${extraLeftHtml || ''}<span class="wg-sheet-gear-gap"></span>${extraRightHtml || ''}${gear}</div>`;
+  if (!editOn) {
+    if (!extras) return '';
+    return `<div class="wg-sheet-gear-row has-extras">${extraLeftHtml || ''}<span class="wg-sheet-gear-gap"></span>${extraRightHtml || ''}</div>`;
+  }
+  const gridCfg = getGridConfig(S);
+  const lay = getTabLayout(tabId, S);
+  const vis = lay.items.filter((x) => x.visible);
+  const allView = vis.length > 0 && vis.every((x) => x.mode === 'view');
+  const allEdit = vis.length > 0 && vis.every((x) => x.mode === 'edit');
+  const layoutBar = `<div class="st-layout-bar" role="region" aria-label="Layout-Bearbeitung">
+    <div class="st-layout-bar-left">
+      ${icon('layoutGrid', 'w-3.5 h-3.5')}
+      <span>Layout-Modus</span>
+      <span class="st-layout-bar-hint hidden lg:inline">Titel ziehen · Ränder skalieren</span>
+    </div>
+    <div class="st-layout-bar-acts">
+      <button type="button" data-action="wg-tab-mode" data-tab="${esc(tabId)}" data-mode="view" class="st-wg-btn px-2 ${allView ? 'is-active' : ''}" data-tip="Alle Widgets auf kompakte Spiel-Ansicht">${icon('eye', 'w-3.5 h-3.5')}<span>Ansicht</span></button>
+      <button type="button" data-action="wg-tab-mode" data-tab="${esc(tabId)}" data-mode="edit" class="st-wg-btn px-2 ${allEdit ? 'is-active' : ''}" data-tip="Alle Widgets auf Bearbeiten aufklappen">${icon('edit', 'w-3.5 h-3.5')}<span>Bearb.</span></button>
+      <button type="button" data-action="wg-grid-toggle" data-tab="${esc(tabId)}" class="st-wg-btn px-2 hidden lg:inline-flex ${gridCfg.showGrid ? 'is-active' : ''}" data-tip="Rasterlinien ein- oder ausblenden">${icon('grid', 'w-3.5 h-3.5')}<span>Raster</span></button>
+      ${showCatalog ? `<button type="button" data-action="wg-catalog" data-tab="${esc(tabId)}" class="st-wg-btn px-2" data-tip="Widgets ein- oder ausblenden">${icon('plus', 'w-3.5 h-3.5')}<span>Widgets</span></button>` : ''}
+      <button type="button" data-action="wg-sheet-menu" data-tab="${esc(tabId)}" aria-label="Bereichsoptionen" class="st-wg-btn px-2" data-tip="Rasterfeinheit, Überlappung &amp; Zurücksetzen">${icon('settings', 'w-3.5 h-3.5')}<span class="hidden sm:inline">Optionen</span></button>
+      <button type="button" data-action="toggle-layout-edit" class="btn btn-pri h-[26px] py-0 px-2.5 text-[11px] font-bold">${icon('check', 'w-3.5 h-3.5')}<span>Fertig</span></button>
+    </div>
+  </div>`;
+  if (!extras) return layoutBar;
+  return `${layoutBar}<div class="wg-sheet-gear-row has-extras">${extraLeftHtml || ''}<span class="wg-sheet-gear-gap"></span>${extraRightHtml || ''}</div>`;
 }
 
 export function renderWidgetCtrlGroup(tabId, widgetId, { compactLabel = false } = {}) {
   const mode = getWidgetMode(tabId, widgetId, S);
   const isView = mode === 'view';
-  const it = getWidgetItem(tabId, widgetId, S);
-  const span = it?.span || WG_COLS;
+  const editOn = isLayoutEditMode();
   return `<div class="wg-ctrls inline-flex items-center gap-1 shrink-0">
-    <button type="button" data-action="wg-toggle-mode" data-tab="${esc(tabId)}" data-wid="${esc(widgetId)}" aria-pressed="${isView ? 'true' : 'false'}" data-tip="${isView ? 'Auf Bearbeitung / Komplex aufklappen' : 'Auf Kompakt / Ansicht reduzieren'}" class="btn h-7 px-2 text-[11px] font-extrabold shrink-0 ${isView ? 'bdr-acc bg-acc-soft text-acc' : 'opacity-85 hover:opacity-100'}">${isView ? '✏️' : '👁️'}${compactLabel ? '' : `<span class="hidden md:inline">${isView ? ' Bearb.' : ' Kompakt'}</span>`}</button>
-    <button type="button" data-action="wg-menu" data-tab="${esc(tabId)}" data-wid="${esc(widgetId)}" aria-haspopup="menu" aria-label="Widget-Optionen" data-tip="Breite, Ausrichtung, Höhe, Ausblenden" class="btn w-7 h-7 p-0 text-xs shrink-0 opacity-85 hover:opacity-100">⚙️</button>
+    ${editOn ? `<span class="st-wg-grip hidden lg:inline-flex" aria-hidden="true" data-tip="Titel ziehen zum Verschieben">${icon('grip', 'w-3.5 h-3.5')}</span>` : ''}
+    <button type="button" data-action="wg-toggle-mode" data-tab="${esc(tabId)}" data-wid="${esc(widgetId)}" aria-pressed="${isView ? 'true' : 'false'}" data-tip="${isView ? 'Auf Bearbeitung / Komplex aufklappen' : 'Auf Kompakt / Ansicht reduzieren'}" class="st-wg-btn ${compactLabel ? 'is-icon' : ''} ${isView ? 'is-active' : ''}">${icon(isView ? 'edit' : 'eye', 'w-3.5 h-3.5')}${compactLabel ? '' : `<span class="hidden md:inline">${isView ? 'Bearb.' : 'Kompakt'}</span>`}</button>
+    ${editOn ? `<button type="button" data-action="wg-menu" data-tab="${esc(tabId)}" data-wid="${esc(widgetId)}" aria-haspopup="menu" aria-label="Widget-Optionen" data-tip="Breite, Ausrichtung, Höhe, Ausblenden" class="st-wg-btn is-icon">${icon('settings', 'w-3.5 h-3.5')}</button>` : ''}
   </div>`;
 }
 
@@ -2115,17 +2202,18 @@ function invertCollapsedRowShift(tabId, lay, colStart, span, visualRow, excludeW
 export function renderWidgetGrid(tabId, visibleItems, renderFn) {
   if (!visibleItems.length) {
     return `<div class="card text-center py-8 space-y-2.5 text-xs t-mut">
-      <div class="font-extrabold text-sm text-acc">Alle Widgets in diesem Bereich sind derzeit ausgeblendet.</div>
+      <div class="font-bold text-sm text-acc">Alle Widgets in diesem Bereich sind derzeit ausgeblendet.</div>
       <div class="flex flex-wrap justify-center gap-2">
-        <button type="button" data-action="wg-catalog" data-tab="${esc(tabId)}" class="btn btn-pri py-1.5 px-3 text-xs font-black">🧩 Widgets einblenden</button>
-        <button type="button" data-action="wg-reset-ask" data-tab="${esc(tabId)}" class="btn py-1.5 px-3 text-xs font-bold">↺ Standard-Layout</button>
+        <button type="button" data-action="wg-catalog" data-tab="${esc(tabId)}" class="btn btn-pri py-1.5 px-3 text-xs font-bold">${icon('layoutGrid', 'w-3.5 h-3.5')}<span>Widgets einblenden</span></button>
+        <button type="button" data-action="wg-reset-ask" data-tab="${esc(tabId)}" class="btn py-1.5 px-3 text-xs font-semibold">${icon('rotateCcw', 'w-3.5 h-3.5')}<span>Standard-Layout</span></button>
       </div>
     </div>`;
   }
   const gridCfg = getGridConfig(S);
   const laid = decorateTrackItems(tabId, visibleItems);
+  const editOn = isLayoutEditMode();
   const gridStyle = `--wg-vis-cols:${gridCfg.visCols};--wg-row-px:${gridCfg.rowPx}px`;
-  const gridCls = `wg-grid${laid.useTrack ? ' wg-track' : ''}${gridCfg.showGrid ? ' wg-grid-visible' : ''}`;
+  const gridCls = `wg-grid${laid.useTrack ? ' wg-track' : ''}${gridCfg.showGrid ? ' wg-grid-visible' : ''}${editOn ? ' wg-edit-on' : ''}`;
   return `<div class="${gridCls}" data-wg-grid="${esc(tabId)}" style="${gridStyle}">${laid.items.map(item => {
     const html = renderFn(item);
     return html ? renderWidgetSlotWrap(tabId, item, html, { collapsed: item._collapsed }) : '';
@@ -2334,7 +2422,7 @@ function commitTrackPlacement(tabId, wid, snapCol, snapRow, rowSpan, others, ori
   hooks.renderMain?.();
 }
 function handleDashGroupRowDragPointerDown(e) {
-  if (e.button > 0 || e.pointerType === 'touch' || isMobileLayout()) return false;
+  if (!isLayoutEditMode() || e.button > 0 || e.pointerType === 'touch' || isMobileLayout()) return false;
   if (e.target?.closest?.('button,a,input,select,textarea,label,[data-action],[contenteditable="true"],.wg-resize-x,.wg-resize-b')) return false;
   const handle = e.target?.closest?.('[data-dash-grp-drag="1"]');
   if (!handle) return false;
@@ -2604,6 +2692,7 @@ function handleDashGroupRowDragPointerDown(e) {
 }
 
 export function handleWgDragPointerDown(e) {
+  if (!isLayoutEditMode()) return false;
   if (handleDashGroupRowDragPointerDown(e)) return true;
   if (e.button > 0 || e.pointerType === 'touch' || isMobileLayout()) return false;
   if (e.target?.closest?.('button,a,input,select,textarea,label,[data-action],[contenteditable="true"],.wg-resize-x,.wg-resize-b')) return false;
@@ -2812,6 +2901,7 @@ function formatResizeBadge(span, colStart) {
 }
 
 export function handleWgResizePointerDown(e) {
+  if (!isLayoutEditMode()) return false;
   const gripL = e.target?.closest?.('[data-wg-resize-l]');
   const gripR = e.target?.closest?.('[data-wg-resize-r], [data-wg-resize]');
   const gripB = e.target?.closest?.('[data-wg-resize-b]');

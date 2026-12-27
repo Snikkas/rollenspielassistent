@@ -1,15 +1,15 @@
 {
   "schema": "scherbensturm_power_library_v1",
-  "updatedAt": "02.12.2026, 12:00",
+  "updatedAt": "21.12.2026, 10:00",
   "packs": [
     {
       "schema": "scherbensturm_power_pack_v1",
       "id": "basisaktionen",
       "name": "Basisaktionen (Immer verfügbar)",
       "category": "Grundregeln",
-      "description": "Standard-Basisaktionen für jeden Scherbensturm-Charakter (0 SP).",
+      "description": "Alle immer verfügbaren Basisaktionen sowie die zugehörigen Basisaktions-Augmente.",
       "isBasisPack": true,
-      "updatedAt": "02.12.2026, 12:00",
+      "updatedAt": "21.12.2026, 10:00",
       "sections": [
         {
           "id": "umwf0mc44chn1",
@@ -394,7 +394,7 @@
           "sp": 0,
           "msp": 0,
           "showManual": false,
-          "art": "Grundaktion",
+          "art": "Hauptaktion",
           "artManual": false,
           "useCosts": [],
           "useAmt": 0,
@@ -431,14 +431,14 @@
           "sp": 0,
           "msp": 0,
           "showManual": false,
-          "art": "Grundaktion",
+          "art": "Hauptaktion",
           "artManual": false,
           "useCosts": [],
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Du führst eine gemäßigte Bewegung aus, die eine gute Strecke zurücklegt, ohne dich zu erschöpfen.</i>",
-          "effects": "Du bewegst dich bis zu doppelte Bew in Metern.<br><br><i><b>Verlängerung</b></i>: Du kannst diese Aktion zusätzlich als Kraftaktion einsetzen. Tust du dies, so ist die maximale Bewegungsreichweite um deine doppelte Bew erhöht.",
-          "rules": "<ul><li><i>Zur Erinnerung: Eine Kraftaktion kann nur in einer Flutphase eingesetzt werden. Tust du dies, so ist deine nächste Phase eine Ebbephase.</i></li></ul>",
+          "effects": "Du bewegst dich bis zu doppelte Bew in Metern.",
+          "rules": "",
           "applyMods": true,
           "bldAmt": "+1",
           "bldStat": "LP-Max",
@@ -470,7 +470,7 @@
           "sp": 0,
           "msp": 0,
           "showManual": false,
-          "art": "Grundaktion",
+          "art": "Hauptaktion",
           "artManual": false,
           "useCosts": [],
           "useAmt": 0,
@@ -490,24 +490,13 @@
             "effects": 88,
             "rules": 0
           },
-          "actionSubs": [
-            "Kraftaktion"
-          ],
-          "tags": []
+          "actionSubs": [],
+          "tags": [],
+          "arts": [
+            "Hauptaktion"
+          ]
         }
       ],
-      "augments": []
-    },
-    {
-      "schema": "scherbensturm_power_pack_v1",
-      "id": "aug_basis_schub",
-      "name": "Augmente: Schub",
-      "category": "Basisaktions-Augmente",
-      "description": "Augmente für die Basisaktion Schub.",
-      "isBasisPack": false,
-      "updatedAt": "02.12.2026, 12:00",
-      "sections": [],
-      "powers": [],
       "augments": [
         {
           "id": "aug_schub_inneres_potenzial",
@@ -516,7 +505,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf0mjhyrjyv",
           "collapsed": true,
           "req": "",
           "tier": "marginal",
@@ -547,7 +536,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_schub_launischer_schub",
@@ -556,7 +546,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf0mjhyrjyv",
           "collapsed": true,
           "req": "",
           "tier": "marginal",
@@ -587,7 +577,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_schub_elan_brillanz",
@@ -596,7 +587,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf0mjhyrjyv",
           "collapsed": true,
           "req": "2 Trainingsblöcke in ST und 2 Trainingsblöcke in IN",
           "tier": "marginal",
@@ -634,7 +625,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf0mjhyrjyv",
           "collapsed": true,
           "req": "Insgesamt 3 Trainingsblöcke in KO und WK",
           "tier": "fundamental",
@@ -672,7 +663,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf0mjhyrjyv",
           "collapsed": true,
           "req": "3 Trainingsblöcke in KO oder 3 Trainingsblöcke in WK",
           "tier": "fundamental",
@@ -688,7 +679,7 @@
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Du bist in der Lage, tiefer liegende Energiereserven anzuzapfen, um deine Kraftschübe zu verlängern.</i>",
-          "effects": "Du kannst beim Einsatz dieser Aktion entscheiden, die gezahlten AP- und mAP-Kosten auszubrennen. Tust du dies, so hält dein gewählter Effekt stattdessen für 5 Phasen.",
+          "effects": "Du kannst beim Einsatz dieser Aktion entscheiden, die gezahlten AP- und mAP-Kosten auszubrennen. Tust du dies, so hält dein gewählter Effekt stattdessen für 5 Runden.",
           "rules": "<ul><li><i>Ausgebrannte AP und mAP werden erst nach einer Rast wiederhergestellt.</i></li></ul>",
           "applyMods": false,
           "bldAmt": "+1",
@@ -710,7 +701,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf0mjhyrjyv",
           "collapsed": true,
           "req": "Insgesamt 5 Trainingsblöcke in ST und WK",
           "tier": "fundamental",
@@ -740,20 +731,7 @@
             "effects": 0,
             "rules": 0
           }
-        }
-      ]
-    },
-    {
-      "schema": "scherbensturm_power_pack_v1",
-      "id": "aug_basis_wendung",
-      "name": "Augmente: Wendung",
-      "category": "Basisaktions-Augmente",
-      "description": "Augmente für die Basisaktion Wendung.",
-      "isBasisPack": false,
-      "updatedAt": "02.12.2026, 12:00",
-      "sections": [],
-      "powers": [],
-      "augments": [
+        },
         {
           "id": "aug_wendung_abgesicherte_wendung",
           "templateId": "aug_wendung_abgesicherte_wendung",
@@ -761,7 +739,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf0xashy34p",
           "collapsed": true,
           "req": "2 Trainingsblöcke in IN oder 2 Trainingsblöcke in WA",
           "tier": "marginal",
@@ -799,7 +777,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf0xashy34p",
           "collapsed": true,
           "req": "",
           "tier": "marginal",
@@ -837,7 +815,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf0xashy34p",
           "collapsed": true,
           "req": "",
           "tier": "marginal",
@@ -875,7 +853,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf0xashy34p",
           "collapsed": true,
           "req": "",
           "tier": "marginal",
@@ -913,7 +891,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf0xashy34p",
           "collapsed": true,
           "req": "",
           "tier": "fundamental",
@@ -951,7 +929,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf0xashy34p",
           "collapsed": true,
           "req": "3 Trainingsblöcke in AU",
           "tier": "exzeptionell",
@@ -981,20 +959,7 @@
             "effects": 0,
             "rules": 0
           }
-        }
-      ]
-    },
-    {
-      "schema": "scherbensturm_power_pack_v1",
-      "id": "aug_basis_ausweichen",
-      "name": "Augmente: Ausweichen",
-      "category": "Basisaktions-Augmente",
-      "description": "Augmente für die Basisaktion Ausweichen.",
-      "isBasisPack": false,
-      "updatedAt": "02.12.2026, 12:00",
-      "sections": [],
-      "powers": [],
-      "augments": [
+        },
         {
           "id": "aug_ausweichen_entrinnen",
           "templateId": "aug_ausweichen_entrinnen",
@@ -1002,7 +967,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf10seb41yk",
           "collapsed": true,
           "req": "Gesellengrad in einer Fertigkeit zum Ausweichen",
           "tier": "marginal",
@@ -1033,7 +998,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_ausweichen_letzte_ausflucht",
@@ -1042,7 +1008,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf10seb41yk",
           "collapsed": true,
           "req": "",
           "tier": "marginal",
@@ -1080,7 +1046,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf10seb41yk",
           "collapsed": true,
           "req": "Novizengrad in einer Fertigkeit zum Ausweichen",
           "tier": "marginal",
@@ -1118,7 +1084,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf10seb41yk",
           "collapsed": true,
           "req": "Expertengrad in einer Fertigkeit zum Ausweichen",
           "tier": "marginal",
@@ -1156,7 +1122,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf10seb41yk",
           "collapsed": true,
           "req": "2 Trainingsblöcke in ST oder GW, Gesellengrad in einer Fertigkeit zum Ausweichen",
           "tier": "fundamental",
@@ -1174,7 +1140,7 @@
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Das Ausweichen fällt dir leichter, wenn du gerade kraftvoll und in Schwung bist.</i>",
-          "effects": "Wähle beim Erwerb dieses Augmentes eine der folgenden Eigenschaften:<ul><li>Du hast einen Vorteil auf Tests zum Ausweichen, wenn die aktuelle Phase für dich eine Flutphase ist.</li><li><i><b>Exzess</b></i>: Du hast zwei Vorteile auf Tests zum Ausweichen, wenn die aktuelle Phase für dich eine Flutphase ist. Andernfalls hast du einen Nachteil.</li></ul>",
+          "effects": "Wähle beim Erwerb dieses Augmentes eine der folgenden Eigenschaften:<ul><li>Du hast einen Vorteil auf Tests zum Ausweichen, wenn die aktuelle Runde für dich eine Flutphase ist.</li><li><i><b>Exzess</b></i>: Du hast zwei Vorteile auf Tests zum Ausweichen, wenn die aktuelle Runde für dich eine Flutphase ist. Andernfalls hast du einen Nachteil.</li></ul>",
           "rules": "",
           "applyMods": false,
           "bldAmt": "+1",
@@ -1187,7 +1153,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_ausweichen_ruhefokus",
@@ -1196,7 +1163,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf10seb41yk",
           "collapsed": true,
           "req": "2 Trainingsblöcke in KO oder WA, Gesellengrad in einer Fertigkeit zum Ausweichen",
           "tier": "fundamental",
@@ -1213,8 +1180,8 @@
           "useCosts": [],
           "useAmt": 0,
           "useRes": "",
-          "desc": "<i>Du kannst dich besser aufs Ausweichen konzentrieren, wenn du in einer ruhigen Phase bist.</i>",
-          "effects": "Wähle beim Erwerb dieses Augments eine der folgenden Eigenschaften:<ul><li>Du hast einen Vorteil auf Tests zum Ausweichen, wenn die aktuelle Phase für dich eine Ebbephase ist.</li><li><i><b>Exzess</b></i>: Du hast zwei Vorteile auf Tests zum Ausweichen, wenn die aktuelle Phase für dich eine Ebbephase ist. Andernfalls hast du einen Nachteil.</li></ul>",
+          "desc": "<i>Du kannst dich besser aufs Ausweichen konzentrieren, wenn du in einer ruhigen Runde bist.</i>",
+          "effects": "Wähle beim Erwerb dieses Augments eine der folgenden Eigenschaften:<ul><li>Du hast einen Vorteil auf Tests zum Ausweichen, wenn die aktuelle Runde für dich eine Ebbephase ist.</li><li><i><b>Exzess</b></i>: Du hast zwei Vorteile auf Tests zum Ausweichen, wenn die aktuelle Runde für dich eine Ebbephase ist. Andernfalls hast du einen Nachteil.</li></ul>",
           "rules": "",
           "applyMods": false,
           "bldAmt": "+1",
@@ -1227,21 +1194,9 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
-        }
-      ]
-    },
-    {
-      "schema": "scherbensturm_power_pack_v1",
-      "id": "aug_basis_blocken",
-      "name": "Augmente: Blocken",
-      "category": "Basisaktions-Augmente",
-      "description": "Augmente für die Basisaktion Blocken.",
-      "isBasisPack": false,
-      "updatedAt": "02.12.2026, 12:00",
-      "sections": [],
-      "powers": [],
-      "augments": [
+          },
+          "hideSpendBtn": true
+        },
         {
           "id": "aug_blocken_zonenschutz",
           "templateId": "aug_blocken_zonenschutz",
@@ -1249,7 +1204,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf122m2xa2r",
           "collapsed": true,
           "req": "Gesellengrad in einer Fertigkeit zum Blocken",
           "tier": "marginal",
@@ -1280,7 +1235,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_blocken_gegenkraft",
@@ -1289,7 +1245,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf122m2xa2r",
           "collapsed": true,
           "req": "2 Trainingsblöcke in ST",
           "tier": "fundamental",
@@ -1327,7 +1283,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf122m2xa2r",
           "collapsed": true,
           "req": "2 Trainingsblöcke in ST oder KO, Gesellengrad in einer Fertigkeit zum Blocken",
           "tier": "fundamental",
@@ -1358,7 +1314,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_blocken_beschuetzen",
@@ -1367,7 +1324,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf122m2xa2r",
           "collapsed": true,
           "req": "2 Trainingsblöcke in GW oder WA, Gesellengrad in einer Fertigkeit zum Blocken",
           "tier": "fundamental",
@@ -1398,7 +1355,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_blocken_abfangen",
@@ -1407,7 +1365,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf122m2xa2r",
           "collapsed": true,
           "req": "2 Trainingsblöcke in GW",
           "tier": "fundamental",
@@ -1445,7 +1403,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf122m2xa2r",
           "collapsed": true,
           "req": "Expertengrad in einer Fertigkeit zum Blocken",
           "tier": "fundamental",
@@ -1475,20 +1433,7 @@
             "effects": 0,
             "rules": 0
           }
-        }
-      ]
-    },
-    {
-      "schema": "scherbensturm_power_pack_v1",
-      "id": "aug_basis_parieren",
-      "name": "Augmente: Parieren",
-      "category": "Basisaktions-Augmente",
-      "description": "Augmente für die Basisaktion Parieren.",
-      "isBasisPack": false,
-      "updatedAt": "02.12.2026, 12:00",
-      "sections": [],
-      "powers": [],
-      "augments": [
+        },
         {
           "id": "aug_parieren_rundumabwehr",
           "templateId": "aug_parieren_rundumabwehr",
@@ -1496,7 +1441,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf12rovzeoq",
           "collapsed": true,
           "req": "Gesellengrad in einer Fertigkeit zum Parieren",
           "tier": "marginal",
@@ -1527,7 +1472,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_parieren_geschaerfter_fokus",
@@ -1536,7 +1482,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf12rovzeoq",
           "collapsed": true,
           "req": "2 Trainingsblöcke in PR oder IN, Gesellengrad in einer Fertigkeit zum Parieren",
           "tier": "fundamental",
@@ -1554,7 +1500,7 @@
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Du konzentrierst dich auf die Abwehr der Angriffe deiner Gegner, ehe du selbst zur Tat schreitest.</i>",
-          "effects": "Wähle beim Erwerb dieses Augments eine der folgenden Eigenschaften:<ul><li>Du hast einen Vorteil auf Tests zum Parieren, wenn du in der aktuellen Phase noch nicht am Zug warst.</li><li><i><b>Exzess</b></i>: Du hast zwei Vorteile auf Tests zum Parieren, wenn du in der aktuellen Phase noch nicht am Zug warst. Andernfalls hast du einen Nachteil.</li></ul>",
+          "effects": "Wähle beim Erwerb dieses Augments eine der folgenden Eigenschaften:<ul><li>Du hast einen Vorteil auf Tests zum Parieren, wenn du in der aktuellen Runde noch nicht am Zug warst.</li><li><i><b>Exzess</b></i>: Du hast zwei Vorteile auf Tests zum Parieren, wenn du in der aktuellen Runde noch nicht am Zug warst. Andernfalls hast du einen Nachteil.</li></ul>",
           "rules": "",
           "applyMods": false,
           "bldAmt": "+1",
@@ -1567,7 +1513,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_parieren_kampfreflexe",
@@ -1576,7 +1523,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf12rovzeoq",
           "collapsed": true,
           "req": "2 Trainingsblöcke in GW oder WA, Gesellengrad in einer Fertigkeit zum Parieren",
           "tier": "fundamental",
@@ -1594,7 +1541,7 @@
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Du bist besonders gut im Parieren, wenn du dich durch deine Aktionen bereits in eine gute Lage bewegt und in einen guten Zustand gebracht hast.</i>",
-          "effects": "Wähle beim Erwerb dieses Augments eine der folgenden Eigenschaften:<ul><li>Du hast einen Vorteil auf Tests zum Parieren, wenn du in der aktuellen Phase schon am Zug warst.</li><li><i><b>Exzess</b></i>: Du hast zwei Vorteile auf Tests zum Parieren, wenn du in der aktuellen Phase schon am Zug warst. Andernfalls hast du einen Nachteil.</li></ul>",
+          "effects": "Wähle beim Erwerb dieses Augments eine der folgenden Eigenschaften:<ul><li>Du hast einen Vorteil auf Tests zum Parieren, wenn du in der aktuellen Runde schon am Zug warst.</li><li><i><b>Exzess</b></i>: Du hast zwei Vorteile auf Tests zum Parieren, wenn du in der aktuellen Runde schon am Zug warst. Andernfalls hast du einen Nachteil.</li></ul>",
           "rules": "",
           "applyMods": false,
           "bldAmt": "+1",
@@ -1607,7 +1554,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_parieren_vorteilhaftes_parieren",
@@ -1616,7 +1564,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf12rovzeoq",
           "collapsed": true,
           "req": "Gesellengrad in einer Fertigkeit zum Parieren",
           "tier": "fundamental",
@@ -1654,7 +1602,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf12rovzeoq",
           "collapsed": true,
           "req": "Gesellengrad in einer Fertigkeit zum Parieren",
           "tier": "fundamental",
@@ -1692,7 +1640,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf12rovzeoq",
           "collapsed": true,
           "req": "Expertengrad in einer Fertigkeit zum Parieren",
           "tier": "fundamental",
@@ -1722,20 +1670,7 @@
             "effects": 0,
             "rules": 0
           }
-        }
-      ]
-    },
-    {
-      "schema": "scherbensturm_power_pack_v1",
-      "id": "aug_basis_schnellschritt",
-      "name": "Augmente: Schnellschritt",
-      "category": "Basisaktions-Augmente",
-      "description": "Augmente für die Basisaktion Schnellschritt.",
-      "isBasisPack": false,
-      "updatedAt": "02.12.2026, 12:00",
-      "sections": [],
-      "powers": [],
-      "augments": [
+        },
         {
           "id": "aug_schnellschritt_verbesserter_schnellschritt",
           "templateId": "aug_schnellschritt_verbesserter_schnellschritt",
@@ -1743,7 +1678,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf13j5b9jhc",
           "collapsed": true,
           "req": "2 Trainingsblöcke in GW",
           "tier": "marginal",
@@ -1781,7 +1716,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf13j5b9jhc",
           "collapsed": true,
           "req": "",
           "tier": "marginal",
@@ -1819,7 +1754,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf13j5b9jhc",
           "collapsed": true,
           "req": "",
           "tier": "fundamental",
@@ -1835,7 +1770,7 @@
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Du kannst dich mit etwas Anstrengung ein weiteres Mal bewegen.</i>",
-          "effects": "<i><b>Schub</b></i>: Du kannst einmal pro Phase 1 AP zahlen, um diese Aktion als Freiaktion einzusetzen.",
+          "effects": "<i><b>Schub</b></i>: Du kannst einmal pro Runde 1 AP zahlen, um diese Aktion als Freiaktion einzusetzen.",
           "rules": "",
           "applyMods": false,
           "bldAmt": "+1",
@@ -1857,7 +1792,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf13j5b9jhc",
           "collapsed": true,
           "req": "",
           "tier": "fundamental",
@@ -1895,7 +1830,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf13j5b9jhc",
           "collapsed": true,
           "req": "3 Trainingsblöcke in GW",
           "tier": "fundamental",
@@ -1911,7 +1846,7 @@
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Du hast gelernt, deine Bewegung zu deinem Vorteil spontan zu starten und zu stoppen.</i>",
-          "effects": "<i><b>Aufteilung</b></i>: Du kannst diese Aktion unterbrechen und bis zum Ende der Phase als freie Aktion fortführen, bis die gesamte Bewegungsreichweite aufgebraucht ist.",
+          "effects": "<i><b>Aufteilung</b></i>: Du kannst diese Aktion unterbrechen und bis zum Ende der Runde als freie Aktion fortführen, bis die gesamte Bewegungsreichweite aufgebraucht ist.",
           "rules": "<ul><li><i>Du kannst diese Aktion beliebig oft unterbrechen und später fortsetzen, solange Bewegungsreichweite übrig bleibt.</i></li></ul>",
           "applyMods": false,
           "bldAmt": "+1",
@@ -1925,20 +1860,7 @@
             "effects": 0,
             "rules": 0
           }
-        }
-      ]
-    },
-    {
-      "schema": "scherbensturm_power_pack_v1",
-      "id": "aug_basis_plan_schmieden",
-      "name": "Augmente: Plan schmieden",
-      "category": "Basisaktions-Augmente",
-      "description": "Augmente für die Basisaktion Plan schmieden.",
-      "isBasisPack": false,
-      "updatedAt": "02.12.2026, 12:00",
-      "sections": [],
-      "powers": [],
-      "augments": [
+        },
         {
           "id": "aug_plan_schmieden_langzeitplan",
           "templateId": "aug_plan_schmieden_langzeitplan",
@@ -1946,7 +1868,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf144s7p1fg",
           "collapsed": true,
           "req": "3 Trainingsblöcke in IN",
           "tier": "marginal",
@@ -1962,7 +1884,7 @@
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Du bist fähig, mehrere Schritte in die Zukunft zu planen.</i>",
-          "effects": "Du kannst beim Einsatz dieser Aktion entscheiden, dass ihre Effekte anstatt bis zu deinem nächsten Zug für die Dauer einer von dir bestimmten zukünftigen Phase gelten. Diese Phase kann nicht um mehr als IN / 10 Phasen in der Zukunft liegen.",
+          "effects": "Du kannst beim Einsatz dieser Aktion entscheiden, dass ihre Effekte anstatt bis zu deinem nächsten Zug für die Dauer einer von dir bestimmten zukünftigen Runde gelten. Diese Runde kann nicht um mehr als IN / 10 Runden in der Zukunft liegen.",
           "rules": "",
           "applyMods": false,
           "bldAmt": "+1",
@@ -1984,7 +1906,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf144s7p1fg",
           "collapsed": true,
           "req": "",
           "tier": "fundamental",
@@ -1999,9 +1921,9 @@
           "useCosts": [],
           "useAmt": 0,
           "useRes": "",
-          "desc": "<i>Du kannst sicherstellen, dass du in der nächsten Phase garantiert zuerst am Zug bist.</i>",
+          "desc": "<i>Du kannst sicherstellen, dass du in der nächsten Runde garantiert zuerst am Zug bist.</i>",
           "effects": "Du kannst entscheiden, dass die gewählte Aktion stattdessen bis zum Ende deines nächsten Zuges <b>Auftakt</b> hat.",
-          "rules": "<ul><li><i><b>Auftakt</b>: Du darfst diese Aktion am Anfang einer Phase einsetzen.</i></li><li><i>Die Aktionsart und ihre Kosten bleiben unverändert.</i></li></ul>",
+          "rules": "<ul><li><i><b>Auftakt</b>: Du darfst diese Aktion am Anfang einer Runde einsetzen.</i></li><li><i>Die Aktionsart und ihre Kosten bleiben unverändert.</i></li></ul>",
           "applyMods": false,
           "bldAmt": "+1",
           "bldStat": "LP-Max",
@@ -2022,7 +1944,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf144s7p1fg",
           "collapsed": true,
           "req": "",
           "tier": "fundamental",
@@ -2037,9 +1959,9 @@
           "useCosts": [],
           "useAmt": 0,
           "useRes": "",
-          "desc": "<i>Du kannst sicherstellen, dass du in der nächsten Phase garantiert zuletzt am Zug bist.</i>",
+          "desc": "<i>Du kannst sicherstellen, dass du in der nächsten Runde garantiert zuletzt am Zug bist.</i>",
           "effects": "Du kannst entscheiden, dass die gewählte Aktion stattdessen bis zum Ende deines nächsten Zuges <b>Abschluss</b> hat.",
-          "rules": "<ul><li><i><b>Abschluss</b>: Du darfst diese Aktion am Ende einer Phase einsetzen.</i></li><li><i>Die Aktionsart und ihre Kosten bleiben unverändert.</i></li></ul>",
+          "rules": "<ul><li><i><b>Abschluss</b>: Du darfst diese Aktion am Ende einer Runde einsetzen.</i></li><li><i>Die Aktionsart und ihre Kosten bleiben unverändert.</i></li></ul>",
           "applyMods": false,
           "bldAmt": "+1",
           "bldStat": "LP-Max",
@@ -2060,7 +1982,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf144s7p1fg",
           "collapsed": true,
           "req": "",
           "tier": "fundamental",
@@ -2098,7 +2020,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf144s7p1fg",
           "collapsed": true,
           "req": "2 Trainingsblöcke in IN oder 2 Trainingsblöcke in WA",
           "tier": "fundamental",
@@ -2114,8 +2036,8 @@
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Wenn ein Kampf beginnt, legst du dir blitzschnell eine Strategie zurecht.</i>",
-          "effects": "Diese Aktion hat <b>Auftakt</b> in der ersten Phase eines Kampfes.",
-          "rules": "<ul><li><i><b>Auftakt</b>: Du darfst diese Aktion am Anfang einer Phase einsetzen.</i></li></ul>",
+          "effects": "Diese Aktion hat <b>Auftakt</b> in der ersten Runde eines Kampfes.",
+          "rules": "<ul><li><i><b>Auftakt</b>: Du darfst diese Aktion am Anfang einer Runde einsetzen.</i></li></ul>",
           "applyMods": false,
           "bldAmt": "+1",
           "bldStat": "LP-Max",
@@ -2136,7 +2058,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf144s7p1fg",
           "collapsed": true,
           "req": "",
           "tier": "fundamental",
@@ -2166,20 +2088,7 @@
             "effects": 0,
             "rules": 0
           }
-        }
-      ]
-    },
-    {
-      "schema": "scherbensturm_power_pack_v1",
-      "id": "aug_basis_zielen",
-      "name": "Augmente: Zielen",
-      "category": "Basisaktions-Augmente",
-      "description": "Augmente für die Basisaktion Zielen.",
-      "isBasisPack": false,
-      "updatedAt": "02.12.2026, 12:00",
-      "sections": [],
-      "powers": [],
-      "augments": [
+        },
         {
           "id": "aug_zielen_schwachpunkte_anvisieren",
           "templateId": "aug_zielen_schwachpunkte_anvisieren",
@@ -2187,7 +2096,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf14v9u21j7",
           "collapsed": true,
           "req": "",
           "tier": "marginal",
@@ -2225,7 +2134,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf14v9u21j7",
           "collapsed": true,
           "req": "",
           "tier": "fundamental",
@@ -2263,7 +2172,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf14v9u21j7",
           "collapsed": true,
           "req": "",
           "tier": "fundamental",
@@ -2301,7 +2210,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf14v9u21j7",
           "collapsed": true,
           "req": "",
           "tier": "fundamental",
@@ -2339,7 +2248,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf14v9u21j7",
           "collapsed": true,
           "req": "",
           "tier": "exzeptionell",
@@ -2377,7 +2286,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf14v9u21j7",
           "collapsed": true,
           "req": "",
           "tier": "exzeptionell",
@@ -2407,20 +2316,7 @@
             "effects": 0,
             "rules": 0
           }
-        }
-      ]
-    },
-    {
-      "schema": "scherbensturm_power_pack_v1",
-      "id": "aug_basis_ziehen_wegstecken",
-      "name": "Augmente: Ziehen / Wegstecken",
-      "category": "Basisaktions-Augmente",
-      "description": "6 Augmente für die Basisaktion „Ziehen / Wegstecken“. Werden beim Import automatisch mit Ziehen / Wegstecken verknüpft.",
-      "isBasisPack": false,
-      "updatedAt": "02.12.2026, 12:00",
-      "sections": [],
-      "powers": [],
-      "augments": [
+        },
         {
           "id": "aug_ziehen_offensivvorteil",
           "templateId": "aug_ziehen_offensivvorteil",
@@ -2428,7 +2324,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf15fxv0562",
           "collapsed": true,
           "req": "",
           "tier": "marginal",
@@ -2444,7 +2340,7 @@
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Du nutzt den Schwung beim Ziehen einer Waffe für einen offensiven Moment.</i>",
-          "effects": "Ziehst du eine Waffe zum ersten Mal in einem Kampf, so hast du bis zum Ende der Phase einen Vorteil auf alle Trefferwürfe mit der Waffe.",
+          "effects": "Ziehst du eine Waffe zum ersten Mal in einem Kampf, so hast du bis zum Ende der Runde einen Vorteil auf alle Trefferwürfe mit der Waffe.",
           "rules": "",
           "applyMods": false,
           "bldAmt": "+1",
@@ -2466,7 +2362,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf15fxv0562",
           "collapsed": true,
           "req": "",
           "tier": "marginal",
@@ -2482,7 +2378,7 @@
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Du nutzt den Schwung beim Ziehen einer Waffe für einen defensiven Moment.</i>",
-          "effects": "Ziehst du eine Waffe zum ersten Mal in einem Kampf, so hast du bis zum Ende der Phase einen Vorteil auf alle Abwehrwürfe mit der Waffe.",
+          "effects": "Ziehst du eine Waffe zum ersten Mal in einem Kampf, so hast du bis zum Ende der Runde einen Vorteil auf alle Abwehrwürfe mit der Waffe.",
           "rules": "",
           "applyMods": false,
           "bldAmt": "+1",
@@ -2504,7 +2400,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf15fxv0562",
           "collapsed": true,
           "req": "",
           "tier": "marginal",
@@ -2542,7 +2438,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf15fxv0562",
           "collapsed": true,
           "req": "",
           "tier": "fundamental",
@@ -2557,8 +2453,8 @@
           "useCosts": [],
           "useAmt": 0,
           "useRes": "",
-          "desc": "<i>Du bist besonders schnell am Ziehen – einmal pro Phase.</i>",
-          "effects": "Du kannst diese Aktion einmal pro Phase als Freiaktion einsetzen.",
+          "desc": "<i>Du bist besonders schnell am Ziehen – einmal pro Runde.</i>",
+          "effects": "Du kannst diese Aktion einmal pro Runde als Freiaktion einsetzen.",
           "rules": "",
           "applyMods": false,
           "bldAmt": "+1",
@@ -2580,7 +2476,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf15fxv0562",
           "collapsed": true,
           "req": "",
           "tier": "fundamental",
@@ -2618,7 +2514,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf15fxv0562",
           "collapsed": true,
           "req": "",
           "tier": "fundamental",
@@ -2648,20 +2544,7 @@
             "effects": 0,
             "rules": 0
           }
-        }
-      ]
-    },
-    {
-      "schema": "scherbensturm_power_pack_v1",
-      "id": "aug_basis_vorbereitung",
-      "name": "Augmente: Vorbereitung (Beta)",
-      "category": "Basisaktions-Augmente",
-      "description": "4 Beta-Augmente (Work in Progress) für die Basisaktion „Vorbereitung“. Werden beim Import automatisch mit Vorbereitung verknüpft.",
-      "isBasisPack": false,
-      "updatedAt": "02.12.2026, 12:00",
-      "sections": [],
-      "powers": [],
-      "augments": [
+        },
         {
           "id": "aug_vorbereitung_blitzvorbereitung",
           "templateId": "aug_vorbereitung_blitzvorbereitung",
@@ -2669,7 +2552,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf16wejjxwa",
           "collapsed": true,
           "req": "2 Trainingsblöcke in WA",
           "tier": "fundamental",
@@ -2707,7 +2590,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf16wejjxwa",
           "collapsed": true,
           "req": "3 Trainingsblöcke in IN",
           "tier": "fundamental",
@@ -2745,7 +2628,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf16wejjxwa",
           "collapsed": true,
           "req": "3 Trainingsblöcke in PR",
           "tier": "fundamental",
@@ -2783,7 +2666,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf16wejjxwa",
           "collapsed": true,
           "req": "4 Trainingsblöcke in IN",
           "tier": "grandios",
@@ -2813,20 +2696,7 @@
             "effects": 0,
             "rules": 0
           }
-        }
-      ]
-    },
-    {
-      "schema": "scherbensturm_power_pack_v1",
-      "id": "aug_basis_angriff",
-      "name": "Augmente: Angriff (Beta)",
-      "category": "Basisaktions-Augmente",
-      "description": "4 Beta-Augmente (Work in Progress) für die Basisaktion „Angriff“. Werden beim Import automatisch mit Angriff verknüpft.",
-      "isBasisPack": false,
-      "updatedAt": "02.12.2026, 12:00",
-      "sections": [],
-      "powers": [],
-      "augments": [
+        },
         {
           "id": "aug_angriff_gelegenheitsangriff",
           "templateId": "aug_angriff_gelegenheitsangriff",
@@ -2834,7 +2704,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf1dkamg8t6",
           "collapsed": true,
           "req": "2 Trainingsblöcke in WA",
           "tier": "marginal",
@@ -2872,7 +2742,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf1dkamg8t6",
           "collapsed": true,
           "req": "2 Trainingsblöcke in WA",
           "tier": "marginal",
@@ -2910,7 +2780,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf1dkamg8t6",
           "collapsed": true,
           "req": "2 Trainingsblöcke in PR und WA",
           "tier": "fundamental",
@@ -2948,7 +2818,7 @@
           "color": "",
           "bgColor": "",
           "sectionId": "",
-          "parentPowerId": "",
+          "parentPowerId": "umwf1dkamg8t6",
           "collapsed": true,
           "req": "6 Trainingsblöcke insgesamt in GW, PR und WA",
           "tier": "grandios",
@@ -2988,7 +2858,7 @@
       "category": "Grundkräfte",
       "description": "Grundlegende passive Kräfte (Vitalität, Integrität, Hart im Nehmen, Starke Nerven, Kraftreserve, Geisteskraft) inklusive ihrer Augmente.",
       "isBasisPack": false,
-      "updatedAt": "02.12.2026, 12:00",
+      "updatedAt": "21.12.2026, 10:00",
       "sections": [
         {
           "id": "sec_basics",
@@ -3038,7 +2908,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "pw_basics_integritaet",
@@ -3077,7 +2948,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "pw_basics_hart_im_nehmen",
@@ -3116,7 +2988,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "pw_basics_starke_nerven",
@@ -3155,7 +3028,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "pw_basics_kraftreserve",
@@ -3194,7 +3068,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "pw_basics_geisteskraft",
@@ -3233,7 +3108,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         }
       ],
       "augments": [
@@ -3275,7 +3151,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_lebendige_vitalitaet",
@@ -3315,7 +3192,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_durchatmen",
@@ -3340,7 +3218,7 @@
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Zwischen den unruhigen Momenten schnappst du nach Luft und sammelst dich.</i>",
-          "effects": "Du kannst diese Kraft nun auch als Grundaktion einsetzen, indem du einen AP ausbrennst. Tust du dies, so regenerierst du 3 LP.",
+          "effects": "Du kannst diese Kraft nun auch als Hauptaktion einsetzen, indem du einen AP ausbrennst. Tust du dies, so regenerierst du 3 LP.",
           "rules": "",
           "applyMods": false,
           "bldAmt": "+1",
@@ -3393,7 +3271,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_integre_gefuehle",
@@ -3433,7 +3312,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_integrer_wille",
@@ -3473,7 +3353,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_ausblenden",
@@ -3498,7 +3379,7 @@
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Zwischen den unruhigen Momenten konzentrierst und sammelst du dich, um innere Ruhe wiederherzustellen.</i>",
-          "effects": "Du kannst diese Kraft nun auch als Grundaktion einsetzen, indem du einen mAP ausbrennst. Tust du dies, so regenerierst du 3 mLP.",
+          "effects": "Du kannst diese Kraft nun auch als Hauptaktion einsetzen, indem du einen mAP ausbrennst. Tust du dies, so regenerierst du 3 mLP.",
           "rules": "",
           "applyMods": false,
           "bldAmt": "+1",
@@ -3551,7 +3432,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_staehlern",
@@ -3591,7 +3473,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_mentale_stabilitaet",
@@ -3631,7 +3514,8 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         },
         {
           "id": "aug_basics_verschnaufen",
@@ -3656,7 +3540,7 @@
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Die Atmung macht's! Deine Atemtechnik verhilft dir, deine Ausdauer schneller wiederherzustellen.</i>",
-          "effects": "Du kannst als Grundaktion 1 AP wiederherstellen.",
+          "effects": "Du kannst als Hauptaktion 1 AP wiederherstellen.",
           "rules": "",
           "applyMods": false,
           "bldAmt": "+1",
@@ -3694,7 +3578,7 @@
           "useAmt": 0,
           "useRes": "",
           "desc": "<i>Du findest einen Punkt der Ruhe und kannst dich mental wieder auf anstrengende Dinge fokussieren.</i>",
-          "effects": "Du kannst als Grundaktion 1 mAP wiederherstellen.",
+          "effects": "Du kannst als Hauptaktion 1 mAP wiederherstellen.",
           "rules": "",
           "applyMods": false,
           "bldAmt": "+1",
@@ -3718,7 +3602,7 @@
       "category": "Expertise",
       "description": "Expertise-Kräfte für spezialisierte Fertigkeiten.",
       "isBasisPack": false,
-      "updatedAt": "02.12.2026, 12:00",
+      "updatedAt": "21.12.2026, 10:00",
       "sections": [
         {
           "id": "sec_expertise",
@@ -3769,10 +3653,135 @@
             "desc": 0,
             "effects": 0,
             "rules": 0
-          }
+          },
+          "hideSpendBtn": true
         }
       ],
       "augments": []
+    },
+    {
+      "schema": "scherbensturm_power_pack_v1",
+      "id": "generische_augmente",
+      "name": "Generische Augmente",
+      "category": "Generische Augmente",
+      "description": "Generische Augmente gehören zu keiner spezifischen Kraft. Sie werden als freie Augmente importiert und anschließend manuell einer passenden Kraft zugeordnet.",
+      "isBasisPack": false,
+      "isGenericPack": true,
+      "updatedAt": "21.12.2026, 10:00",
+      "sections": [
+        {
+          "id": "sec_gen_bewegung",
+          "name": "Bewegung",
+          "color": "",
+          "bgColor": "",
+          "collapsed": false,
+          "filterArt": "",
+          "parentSectionId": ""
+        }
+      ],
+      "powers": [],
+      "augments": [
+        {
+          "id": "gen_aug_bewegungsstufe",
+          "templateId": "gen_aug_bewegungsstufe",
+          "name": "Bewegungsstufe",
+          "parentPowerId": "",
+          "sectionId": "sec_gen_bewegung",
+          "isGeneric": true,
+          "genericGroup": "Bewegung",
+          "genericCond": "Kraft, bei der du dich bewegst",
+          "allowDuplicate": true,
+          "tier": "fundamental",
+          "art": "",
+          "arts": [],
+          "actionSubs": [],
+          "tags": [
+            "Bewegung"
+          ],
+          "req": "-",
+          "useCosts": [],
+          "desc": "<i>Deine Bewegung reicht etwas weiter.</i>",
+          "effects": "Bewegungen innerhalb dieser Aktion sind um eine Bewegungsstufe erhöht.<br><br><i><b>Duplikat</b></i>: Du kannst dieses Augment mehrfach für dieselbe Kraft erwerben.",
+          "notes": "Für einen normalen Menschen entspricht jede Bewegungsstufe einer Erhöhung deiner Bew um 1m.",
+          "collapsed": true,
+          "showManual": false
+        },
+        {
+          "id": "gen_aug_sturmangriff",
+          "templateId": "gen_aug_sturmangriff",
+          "name": "Sturmangriff",
+          "parentPowerId": "",
+          "sectionId": "sec_gen_bewegung",
+          "isGeneric": true,
+          "genericGroup": "Bewegung",
+          "genericCond": "Kraft, bei der du dich bewegst",
+          "allowDuplicate": false,
+          "tier": "marginal",
+          "art": "",
+          "arts": [],
+          "actionSubs": [],
+          "tags": [
+            "Bewegung"
+          ],
+          "req": "-",
+          "useCosts": [],
+          "desc": "<i>Du nutzt den Schwung deiner Bewegung, um in einen Angriff überzugehen.</i>",
+          "effects": "<i><b>Kombo</b></i>: Direkt nach dem Einsatz dieser Aktion kannst du die „Angriff“-Aktion beschleunigt einsetzen.",
+          "notes": "<b>Beschleunigt</b>: Eine beschleunigte Hauptaktion kann als Schnellaktion eingesetzt werden. Eine beschleunigte Schnellaktion kann als Freiaktion eingesetzt werden.",
+          "collapsed": true,
+          "showManual": false
+        },
+        {
+          "id": "gen_aug_flink",
+          "templateId": "gen_aug_flink",
+          "name": "Flink",
+          "parentPowerId": "",
+          "sectionId": "sec_gen_bewegung",
+          "isGeneric": true,
+          "genericGroup": "Bewegung",
+          "genericCond": "Kraft, bei der du dich bewegst",
+          "allowDuplicate": false,
+          "tier": "marginal",
+          "art": "",
+          "arts": [],
+          "actionSubs": [],
+          "tags": [
+            "Bewegung"
+          ],
+          "req": "-",
+          "useCosts": [],
+          "desc": "<i>Während dieser Bewegung bist du besonders schwer zu treffen.</i>",
+          "effects": "Während dieser Aktion und allen Reaktionen darauf bist du <b>flink(2)</b>.",
+          "notes": "<b>Flink(X)</b>: Trefferwürfe gegen dich haben X Nachteile.",
+          "collapsed": true,
+          "showManual": false
+        },
+        {
+          "id": "gen_aug_aufteilung",
+          "templateId": "gen_aug_aufteilung",
+          "name": "Aufteilung",
+          "parentPowerId": "",
+          "sectionId": "sec_gen_bewegung",
+          "isGeneric": true,
+          "genericGroup": "Bewegung",
+          "genericCond": "Kraft, bei der du dich bewegst",
+          "allowDuplicate": false,
+          "tier": "fundamental",
+          "art": "",
+          "arts": [],
+          "actionSubs": [],
+          "tags": [
+            "Bewegung"
+          ],
+          "req": "-",
+          "useCosts": [],
+          "desc": "<i>Du hast gelernt, durch fortgeschrittene Bewegungstechnik einen Teil des Schwunges deiner Bewegung zu erhalten und die Bewegung später weiterzuführen.</i>",
+          "effects": "Bewegungen innerhalb dieser Aktion haben <b>Aufteilung</b>.",
+          "notes": "<b>Aufteilung</b>: Hast du nach dem Einsatz dieser Aktion noch Bewegungsreichweite übrig, so kannst du diese bis zum Ende der Runde als Freiaktion fortführen, bis die maximale Bewegungsreichweite ausgeschöpft ist.",
+          "collapsed": true,
+          "showManual": false
+        }
+      ]
     }
   ]
 }
