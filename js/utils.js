@@ -304,3 +304,44 @@ export function setPageFavicon(kind) {
   }
 }
 
+export function isBetaHost(hostname) {
+  const h = String(hostname || '').trim().toLowerCase();
+  if (!h) return false;
+  return (
+    h === 'beta.rollenspielassistent.de' ||
+    h.startsWith('beta.') ||
+    h.startsWith('beta--') ||
+    h.endsWith('-beta.netlify.app')
+  );
+}
+
+export function isBetaMode() {
+  try {
+    return typeof window !== 'undefined' && isBetaHost(window.location?.hostname || '');
+  } catch {
+    return false;
+  }
+}
+
+export function renderBetaBadgeHtml({ compact = false } = {}) {
+  if (!isBetaMode()) return '';
+  return `<span class="st-badge-beta${compact ? ' is-compact' : ''}" data-tip="Beta-Testumgebung – getrennte Datenbank und eigene Anmeldung (unabhängig von Live)" aria-label="Beta-Testumgebung">BETA</span>`;
+}
+
+export function formatBetaTitle(baseTitle, beta = isBetaMode()) {
+  const clean = String(baseTitle || 'Scherbensturm').replace(/^\s*\[BETA\]\s*/i, '').trim();
+  return beta ? `[BETA] ${clean}` : clean;
+}
+
+export function syncBetaDocumentTitle(baseTitle) {
+  try {
+    if (typeof document === 'undefined') return;
+    const raw = baseTitle !== undefined ? baseTitle : document.title;
+    const next = formatBetaTitle(raw);
+    if (next && document.title !== next) document.title = next;
+  } catch (err) {
+    warnCatch('Beta-Titel aktualisieren', err);
+  }
+}
+
+

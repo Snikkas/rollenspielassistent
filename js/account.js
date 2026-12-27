@@ -3,7 +3,7 @@
 // charLobby[id] === false → privat. Fehlend oder true → in der Lobby sichtbar.
 // Bestehende user-Records werden nicht gelöscht und nicht neu gehasht.
 
-import { $, esc, toInt, isHex } from './utils.js';
+import { $, esc, toInt, isHex, renderBetaBadgeHtml } from './utils.js';
 import { hooks } from './ui-hooks.js';
 import { icon } from './icons.js';
 import {
@@ -351,7 +351,7 @@ export function renderHomeHtml() {
   if (!CLOUD.currentUser && !CLOUD.authChecked) {
     return `<section class="card max-w-md mx-auto my-8 sm:my-14 p-6 text-center space-y-2.5 min-w-0">
       <div class="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-[var(--accB)] bg-[var(--accS)] text-[var(--accT)] mx-auto">${icon('logo', 'w-5 h-5')}</div>
-      <h1 class="text-base font-extrabold tracking-tight">Scherbensturm</h1>
+      <h1 class="text-base font-extrabold tracking-tight inline-flex items-center justify-center gap-2"><span>Scherbensturm</span>${renderBetaBadgeHtml()}</h1>
       <p class="text-xs t-mut">Prüfe Sitzung…</p>
     </section>`;
   }
@@ -361,6 +361,7 @@ export function renderHomeHtml() {
         <div class="inline-flex items-center gap-2 text-xs font-semibold text-acc">
           ${icon('logo', 'w-4 h-4')}
           <span>Scherbensturm</span>
+          ${renderBetaBadgeHtml()}
         </div>
         <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">Anmelden</h1>
         <p class="text-xs sm:text-sm t-mut leading-relaxed">Geschützter Gruppenbereich. Melde dich mit deinem Account an, um Charaktere, Kampagnen und Werkzeuge zu öffnen.</p>

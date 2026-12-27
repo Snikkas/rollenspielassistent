@@ -1196,6 +1196,8 @@ html:not(.dark) [style*="color: #fde047" i]{color:var(--st-ap)!important}
 /* Admin- & Spielleiter-Highlights sowie strenger Ansicht-Modus */
 .st-badge-admin{display:inline-flex;align-items:center;gap:.28rem;padding:.14rem .48rem;border-radius:999px;font-size:.66rem;font-weight:800;letter-spacing:.03em;text-transform:uppercase;line-height:1.2;background:var(--st-warn-s);color:var(--st-warn);border:1px solid var(--st-warn-b);white-space:nowrap;flex-shrink:0}
 .st-badge-gm{display:inline-flex;align-items:center;gap:.28rem;padding:.14rem .48rem;border-radius:999px;font-size:.66rem;font-weight:800;letter-spacing:.03em;text-transform:uppercase;line-height:1.2;background:var(--st-npc-s);color:var(--st-npc);border:1px solid var(--st-npc-b);white-space:nowrap;flex-shrink:0}
+.st-badge-beta{display:inline-flex;align-items:center;gap:.24rem;padding:.14rem .46rem;border-radius:999px;font-size:.64rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;line-height:1.15;background:var(--st-mlp-s,rgba(99,102,241,.18));color:var(--st-mlp,#a5b4fc);border:1px solid var(--st-mlp-b,rgba(129,140,248,.48));white-space:nowrap;flex-shrink:0}
+.st-badge-beta.is-compact{padding:.09rem .38rem;font-size:.58rem}
 .st-admin-callout{border:1px solid var(--st-warn-b);border-left:3px solid var(--st-warn);background:color-mix(in srgb,var(--st-warn-s) 65%,transparent);border-radius:.68rem}
 .st-gm-callout{border:1px solid var(--st-npc-b);border-left:3px solid var(--st-npc);background:color-mix(in srgb,var(--st-npc-s) 65%,transparent);border-radius:.68rem}
 .st-priv-banner{border-bottom:1px solid var(--st-warn-b);background:color-mix(in srgb,var(--st-warn-s) 70%,var(--surf));color:var(--txt)}
