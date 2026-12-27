@@ -15,7 +15,7 @@ import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem, ensureRestActions, getRestActionItems
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, isSecretRollActive, fetchTrashedCharacters, syncSheetPresenceLifecycle
+  updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, isSecretRollActive, fetchTrashedCharacters, syncSheetPresenceLifecycle, scanOrphanedCampaignsCloud
 } from './cloud.js';
 import {
   renderDice
@@ -1572,6 +1572,33 @@ export function getActiveModalScrollKey(){
   if(!UI.modal) return '';
   return `${UI.modal}:${UI.modal==='adminPanel'?(CLOUD.isAdmin?'1':'0'):''}:${UI.infoTab||''}:${FEEDBACK.activeTab||''}:${PWLIB.tab||''}:${UI.listType||''}:${UI.profileUser||''}`;
 }
+export function triggerAdminOrphanScan(){
+  if(!CLOUD.isAdmin||UI.adminRecoveryBusy) return;
+  UI.adminRecoveryBusy=true;
+  UI.adminRecoveryError='';
+  UI.adminRecoveryInfo='';
+  if(UI.modal==='adminPanel') renderModal();
+  (async()=>{
+    try{
+      const res=await scanOrphanedCampaignsCloud();
+      if(!res?.ok){
+        UI.adminRecoveryError=res?.error||'Scan fehlgeschlagen.';
+      }else{
+        UI.adminRecoveryScanned=true;
+        UI.adminRecoveryOrphans=res.orphans||[];
+        UI.adminRecoveryMismatchedChars=res.mismatchedCharCount||0;
+        UI.adminRecoveryMismatchedEnemies=res.mismatchedEnemyCount||0;
+        UI.adminRecoveryEmptyGm=Boolean(res.emptyGmUsers);
+        const nextNames={...(UI.adminRecoveryNames||{})};
+        (res.orphans||[]).forEach(o=>{ if(o?.id&&nextNames[o.id]===undefined) nextNames[o.id]=o.suggestedName||''; });
+        UI.adminRecoveryNames=nextNames;
+      }
+    }finally{
+      UI.adminRecoveryBusy=false;
+      if(UI.modal==='adminPanel') renderModal();
+    }
+  })();
+}
 export function openAdminPanel(){
   closeCtxMenu();
   CLOUD.showAdminBar=false;
@@ -1583,6 +1610,7 @@ export function openAdminPanel(){
   renderModal(false,true);
   if(CLOUD.isAdmin){
     fetchTrashedCharacters(true);
+    triggerAdminOrphanScan();
   }else{
     setTimeout(()=>{const p=$('inpAdminMasterPin');if(p){p.focus();}},40);
   }
@@ -1755,6 +1783,56 @@ export function renderAdminPanelModalHtml(){
           :`<div class="text-xs t-mut text-center py-3">Der Papierkorb ist leer.</div>`)}
     </div>`;
 
+    const orphans=Array.isArray(UI.adminRecoveryOrphans)?UI.adminRecoveryOrphans:[];
+    const hasRecoveryWork=Boolean(orphans.length||UI.adminRecoveryMismatchedChars>0||UI.adminRecoveryMismatchedEnemies>0);
+    const recoverySectionHtml=`<div class="subcard p-3.5 space-y-3 border ${hasRecoveryWork?'border-amber-400/70 bg-amber-500/10':'bdr-line'}">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-black ${hasRecoveryWork?'text-amber-300':'text-acc'} flex flex-wrap items-center gap-1.5">
+            <span>🛟 Kampagnen, NSCs &amp; Karten wiederherstellen</span>
+            ${hasRecoveryWork
+              ?`<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/25 text-amber-200 border border-amber-400/50">${orphans.length?`${orphans.length} ${orphans.length===1?'fehlende Kampagne':'fehlende Kampagnen'} gefunden`:'Zuordnungen reparierbar'}</span>`
+              :(UI.adminRecoveryScanned?`<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-200 border border-emerald-400/40">✓ Alles synchron</span>`:'')}
+          </div>
+          <div class="text-[11px] t-mut mt-0.5">Durchsucht den Karten-Store (<code class="font-mono">scherbensturm-maps</code>), alle Charakter-/NSC-Bögen und Kampagnen-Notizen nach Kampagnen-IDs, die in der Registry fehlen, und stellt Kampagnen, NSCs sowie Karten per 1-Klick mit ihren originalen IDs wieder her.</div>
+        </div>
+      </div>
+      ${orphans.length?`<div class="space-y-2">
+        ${orphans.map(o=>{
+          const cid=String(o.id||'');
+          const curVal=String((UI.adminRecoveryNames&&UI.adminRecoveryNames[cid]!==undefined)?UI.adminRecoveryNames[cid]:(o.suggestedName||''));
+          const mapNames=(o.maps||[]).map(m=>m.name).filter(Boolean);
+          const charLabels=(o.characters||[]).map(c=>c.owner?`${c.name} (${c.owner})`:c.name);
+          const enemyNames=(o.enemies||[]).map(e=>e.name);
+          return `<div class="p-2.5 rounded-xl border bdr-line bg-black/25 space-y-2 min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <code class="font-mono text-[11px] font-bold text-acc break-all">${esc(cid)}</code>
+              ${o.mapCount?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-emerald-500/20 text-emerald-200 border border-emerald-400/40">🗺️ ${o.mapCount} ${o.mapCount===1?'Karte':'Karten'}</span>`:''}
+              ${(o.characters||[]).length?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-acc-soft text-acc border bdr-acc">👤 ${o.characters.length} ${o.characters.length===1?'Charakter':'Charaktere'}</span>`:''}
+              ${(o.enemies||[]).length?`<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/40">🎭 ${o.enemies.length} NSC</span>`:''}
+              ${o.sharedNoteCount?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-black/30 t-mut border bdr-line">📝 ${o.sharedNoteCount} ${o.sharedNoteCount===1?'Notizseite':'Notizseiten'}</span>`:''}
+            </div>
+            <div class="space-y-1 min-w-0">
+              <label class="block text-[10px] font-bold t-mut">KAMPAGNENNAME (KANN SPÄTER UMBENANNT WERDEN)</label>
+              <input type="text" data-recovery-camp-name="${esc(cid)}" maxlength="64" value="${esc(curVal)}" placeholder="Name der Kampagne" class="inp w-full py-1.5 px-2.5 text-base sm:text-xs font-semibold"/>
+            </div>
+            <div class="text-[11px] t-mut space-y-0.5 break-words">
+              ${mapNames.length?`<div><strong class="text-[var(--txt)]">Karten:</strong> ${esc(mapNames.slice(0,8).join(', '))}${mapNames.length>8?` (+${mapNames.length-8} weitere)`:''}</div>`:''}
+              ${charLabels.length?`<div><strong class="text-[var(--txt)]">Charaktere:</strong> ${esc(charLabels.join(', '))}</div>`:''}
+              ${enemyNames.length?`<div><strong class="text-[var(--txt)]">NSCs:</strong> ${esc(enemyNames.slice(0,8).join(', '))}${enemyNames.length>8?` (+${enemyNames.length-8} weitere)`:''}</div>`:''}
+            </div>
+          </div>`;
+        }).join('')}
+      </div>`:''}
+      ${!orphans.length&&(UI.adminRecoveryMismatchedChars>0||UI.adminRecoveryMismatchedEnemies>0)?`<div class="text-xs font-semibold text-amber-300">${UI.adminRecoveryMismatchedChars} Charakter- und ${UI.adminRecoveryMismatchedEnemies} NSC-Zuordnungen weichen von der Registry ab und können wiederhergestellt werden.</div>`:''}
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-action="admin-scan-orphans" ${UI.adminRecoveryBusy?'disabled':''} class="btn py-1.5 px-3 text-xs font-extrabold">${UI.adminRecoveryBusy?'⏳ Prüfe Server…':'🔄 Server erneut scannen'}</button>
+        ${hasRecoveryWork?`<button type="button" data-action="admin-recover-orphans" ${UI.adminRecoveryBusy?'disabled':''} class="btn btn-ok py-1.5 px-3.5 text-xs font-black">✅ ${orphans.length?`Alle ${orphans.length} Kampagnen, NSCs &amp; Karten wiederherstellen`:'Zuordnungen jetzt reparieren'}</button>`:''}
+      </div>
+      ${UI.adminRecoveryInfo?`<div class="text-xs font-bold text-emerald-300 bg-emerald-500/10 border border-emerald-400/35 rounded-lg p-2">✅ ${esc(UI.adminRecoveryInfo)}</div>`:''}
+      ${UI.adminRecoveryError?`<div role="alert" class="text-xs font-bold text-rose-300 bg-rose-500/10 border border-rose-500/35 rounded-lg p-2">⚠️ ${esc(UI.adminRecoveryError)}</div>`:''}
+    </div>`;
+
     bodyHtml=`<div class="space-y-4">
       <!-- 1. Status & Sitzung -->
       <div class="subcard p-3.5 border-2 border-amber-400/50 bg-amber-500/10 space-y-2.5">
@@ -1776,6 +1854,9 @@ export function renderAdminPanelModalHtml(){
         </div>
         <p class="text-[11px] text-amber-200/90 leading-relaxed">Du kannst Kampagnen archivieren, wiederherstellen oder löschen, Spieler zuordnen, gelöschte Bögen aus dem Papierkorb wiederherstellen sowie Charakter-Besitzer und Kampagnen-Zugehörigkeiten jederzeit ändern.</p>
       </div>
+
+      <!-- 1b. 1-Klick-Datenrettung für Kampagnen, NSCs & Karten -->
+      ${recoverySectionHtml}
 
       <!-- 2. Kampagnen-Verwaltung (Aktiv & Archiv) -->
       ${campMgmtSectionHtml}
@@ -4363,6 +4444,7 @@ export function performAdminUnlock(){
     fetchTrashedCharacters(true);
     syncCloudRegistry(true);
     renderHeader(); hooks.renderMain?.(); renderModal(false,true);
+    triggerAdminOrphanScan();
     if(D.open) renderDice();
     updateLobbyLiveDiceDOM();
     toast('👑 Admin-Master-PIN gespeichert & Admin-Modus aktiviert!');
@@ -4373,6 +4455,7 @@ export function performAdminUnlock(){
     refreshUserNotificationsBg(false);
     fetchTrashedCharacters(true);
     renderHeader(); hooks.renderMain?.(); renderModal(false,true);
+    triggerAdminOrphanScan();
     if(D.open) renderDice();
     updateLobbyLiveDiceDOM();
     toast('👑 Admin-Modus freigeschaltet!');

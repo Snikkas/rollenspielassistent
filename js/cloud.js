@@ -5498,3 +5498,87 @@ export async function fetchAndSyncBasisPowers(mode='skipExisting',opts={}){
     return null;
   }
 }
+
+export async function scanOrphanedCampaignsCloud(){
+  if(!CLOUD.isAdmin){
+    return { ok:false, error:'Nur Admins können fehlende Kampagnen scannen.' };
+  }
+  try{
+    const res=await fetch(getCloudEndpoint(),{
+      method:'POST',
+      cache:'no-store',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({
+        action:'scanOrphanedCampaigns',
+        adminHash:String(CLOUD.registry?.adminHash||''),
+        isAdmin:true,
+        actorUser:String(CLOUD.currentUser||'')
+      })
+    });
+    const data=await res.json().catch(()=>null);
+    if(!res.ok||!data?.ok){
+      return { ok:false, error:data?.error||`Scan fehlgeschlagen (HTTP ${res.status}).` };
+    }
+    return {
+      ok:true,
+      orphans:Array.isArray(data.orphans)?data.orphans:[],
+      mismatchedCharCount:toInt(data.mismatchedCharCount,0),
+      mismatchedEnemyCount:toInt(data.mismatchedEnemyCount,0),
+      emptyGmUsers:Boolean(data.emptyGmUsers)
+    };
+  }catch(e){
+    return { ok:false, error:'Scan nach fehlenden Kampagnen fehlgeschlagen.' };
+  }
+}
+
+export async function recoverOrphanedCampaignsCloud({ names = {}, archivedIds = [], restoreGmUser = true } = {}){
+  if(!CLOUD.isAdmin){
+    return { ok:false, error:'Nur Admins können Kampagnen wiederherstellen.' };
+  }
+  try{
+    const res=await fetch(getCloudEndpoint(),{
+      method:'POST',
+      cache:'no-store',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({
+        action:'recoverOrphanedCampaigns',
+        names,
+        archivedIds,
+        restoreGmUser:Boolean(restoreGmUser),
+        adminHash:String(CLOUD.registry?.adminHash||''),
+        isAdmin:true,
+        actorUser:String(CLOUD.currentUser||'')
+      })
+    });
+    const data=await res.json().catch(()=>null);
+    if(!res.ok||!data?.ok){
+      return { ok:false, error:data?.error||`Wiederherstellung fehlgeschlagen (HTTP ${res.status}).` };
+    }
+    if(data.registry&&typeof data.registry==='object'){
+      CLOUD.registry={
+        ...CLOUD.registry,
+        ...data.registry,
+        campaigns:normalizeCampaigns(data.registry.campaigns),
+        gmUsers:Array.isArray(data.registry.gmUsers)?data.registry.gmUsers:[],
+        charCampaigns:(data.registry.charCampaigns&&typeof data.registry.charCampaigns==='object')?data.registry.charCampaigns:{},
+        enemyMeta:(data.registry.enemyMeta&&typeof data.registry.enemyMeta==='object')?data.registry.enemyMeta:{},
+        publicNotes:(data.registry.publicNotes&&typeof data.registry.publicNotes==='object')?data.registry.publicNotes:CLOUD.registry.publicNotes
+      };
+      CLOUD.registryLoaded=true;
+      saveRegistryLocal();
+    }
+    lastRegistryPushMs=0;
+    await syncCloudRegistry(false);
+    await fetchLobbyList(true);
+    sendLiveBroadcast({type:'campaigns_live',action:'restore',campaigns:CLOUD.registry.campaigns,senderTabId:LIVE_TAB_ID,tsMs:Date.now()});
+    return {
+      ok:true,
+      restoredCampaigns:Array.isArray(data.restoredCampaigns)?data.restoredCampaigns:[],
+      restoredCharLinks:toInt(data.restoredCharLinks,0),
+      restoredEnemyLinks:toInt(data.restoredEnemyLinks,0),
+      restoredGmUser:Boolean(data.restoredGmUser)
+    };
+  }catch(e){
+    return { ok:false, error:'Wiederherstellung fehlgeschlagen.' };
+  }
+}

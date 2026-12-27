@@ -14,7 +14,7 @@ import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, ensureRestActions, resetRestActionsFor, consumeRestAction, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast
+  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, scanOrphanedCampaignsCloud, recoverOrphanedCampaignsCloud
 } from './cloud.js';
 import {
   renderHomeHtml, startAccountPresence, flushAccountPresence, moveOwnChar, toggleCharLobby, toggleCharStats,
@@ -62,7 +62,7 @@ import {
   beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
-  openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
+  openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, triggerAdminOrphanScan, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
 } from './modals.js';
 import {
   OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled, syncActiveFormSnapshot
@@ -5687,10 +5687,81 @@ document.addEventListener('click',async e=>{
       UI.modal='adminPanel';
       applyTheme();
       renderModal(false,true);
+      if(CLOUD.isAdmin){
+        fetchTrashedCharacters(true);
+        triggerAdminOrphanScan();
+      }
+      break;
+    }
+    case 'admin-scan-orphans': {
+      if(!CLOUD.isAdmin||UI.adminRecoveryBusy) break;
+      UI.adminRecoveryBusy=true;
+      UI.adminRecoveryError='';
+      UI.adminRecoveryInfo='';
+      renderModal();
+      try{
+        const res=await scanOrphanedCampaignsCloud();
+        if(!res?.ok){
+          UI.adminRecoveryError=res?.error||'Scan fehlgeschlagen.';
+          toast(UI.adminRecoveryError);
+        }else{
+          UI.adminRecoveryScanned=true;
+          UI.adminRecoveryOrphans=res.orphans||[];
+          UI.adminRecoveryMismatchedChars=res.mismatchedCharCount||0;
+          UI.adminRecoveryMismatchedEnemies=res.mismatchedEnemyCount||0;
+          UI.adminRecoveryEmptyGm=Boolean(res.emptyGmUsers);
+          const nextNames={...(UI.adminRecoveryNames||{})};
+          (res.orphans||[]).forEach(o=>{ if(o?.id&&!String(nextNames[o.id]||'').trim()) nextNames[o.id]=o.suggestedName||''; });
+          UI.adminRecoveryNames=nextNames;
+          if(!res.orphans.length&&!res.mismatchedCharCount&&!res.mismatchedEnemyCount){
+            UI.adminRecoveryInfo='Keine fehlenden Kampagnen oder Abweichungen gefunden – alles ist synchron.';
+          }
+        }
+      }finally{
+        UI.adminRecoveryBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
+      }
+      break;
+    }
+    case 'admin-recover-orphans': {
+      if(!CLOUD.isAdmin||UI.adminRecoveryBusy) break;
+      UI.adminRecoveryBusy=true;
+      UI.adminRecoveryError='';
+      UI.adminRecoveryInfo='';
+      renderModal();
+      try{
+        const names={...(UI.adminRecoveryNames||{})};
+        document.querySelectorAll('[data-recovery-camp-name]').forEach(inp=>{
+          const cid=String(inp.dataset.recoveryCampName||'').trim();
+          if(cid) names[cid]=String(inp.value||'').trim();
+        });
+        const res=await recoverOrphanedCampaignsCloud({ names, restoreGmUser:true });
+        if(!res?.ok){
+          UI.adminRecoveryError=res?.error||'Wiederherstellung fehlgeschlagen.';
+          toast(UI.adminRecoveryError);
+        }else{
+          const nCamps=(res.restoredCampaigns||[]).length;
+          const nMaps=(res.restoredCampaigns||[]).reduce((sum,c)=>sum+(c.mapCount||0),0);
+          UI.adminRecoveryOrphans=[];
+          UI.adminRecoveryNames={};
+          UI.adminRecoveryMismatchedChars=0;
+          UI.adminRecoveryMismatchedEnemies=0;
+          UI.adminRecoveryEmptyGm=false;
+          UI.adminRecoveryScanned=true;
+          UI.adminRecoveryInfo=`Wiederhergestellt: ${nCamps} ${nCamps===1?'Kampagne':'Kampagnen'}${nMaps?` (${nMaps} ${nMaps===1?'Karte':'Karten'} verknüpft)`:''}, ${res.restoredCharLinks||0} Charakter- und ${res.restoredEnemyLinks||0} NSC-Zuordnungen.`;
+          renderHeader();
+          renderMain();
+          toast(`✅ ${UI.adminRecoveryInfo}`);
+        }
+      }finally{
+        UI.adminRecoveryBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
+      }
       break;
     }
     case 'admin-logout': {
       CLOUD.isAdmin=false; CLOUD.showAdminBar=false; CLOUD.userMgmtOpen=false; CLOUD.trashedList=[]; CLOUD.confirmPermDelTrashId=null; CLOUD.confirmEmptyTrash=false; D.secretMode=false; UI.lastSecretRollId=''; UI.adminReturnModal=''; UI.adminPinError='';
+      UI.adminRecoveryBusy=false; UI.adminRecoveryScanned=false; UI.adminRecoveryOrphans=[]; UI.adminRecoveryNames={}; UI.adminRecoveryMismatchedChars=0; UI.adminRecoveryMismatchedEnemies=0; UI.adminRecoveryEmptyGm=false; UI.adminRecoveryInfo=''; UI.adminRecoveryError='';
       if(!UI.inLobby&&isEnemySheet(S)&&!canViewEnemySheet(S.charId)){
         CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
         UI.inLobby=true;
@@ -6918,6 +6989,14 @@ document.addEventListener('click',async e=>{
 document.addEventListener('focusin',e=>{if(e.target.dataset?.cres==='name') e.target.dataset.prevCres=cresName();if(e.target.dataset?.exsec?.endsWith(':name')){const id=e.target.dataset.exsec.split(':')[0],ex=(S.extraSecList||[]).find(x=>x.id===id);if(ex)e.target.dataset.prevExName=getExtraSecName(ex);}if(e.target.dataset?.sk?.endsWith(':name')){const id=e.target.dataset.sk.split(':')[0],sk=S.skills.find(x=>x.id===id);if(sk)e.target.dataset.prevSkName=String(sk.name||'').trim();}if(e.target.dataset?.pwf?.endsWith(':name')){const [kind,id]=e.target.dataset.pwf.split(':'),it=findPwItem(kind,id);if(it)e.target.dataset.prevName=String(it.name||'');}});
 
 document.addEventListener('input',e=>{
+  if(e.target?.dataset?.recoveryCampName){
+    const cid=String(e.target.dataset.recoveryCampName||'').trim();
+    if(cid){
+      if(!UI.adminRecoveryNames||typeof UI.adminRecoveryNames!=='object') UI.adminRecoveryNames={};
+      UI.adminRecoveryNames[cid]=String(e.target.value||'');
+    }
+    return;
+  }
   if(handleWgGridSliderInput(e.target)) return;
   if(e.target?.dataset?.restAssistLimit&&UI.restAssist){
     UI.restAssist.limit=Math.max(0,Math.min(50,toInt(e.target.value,0)));
