@@ -9,7 +9,7 @@ import {
 } from './ui-hooks.js';
 import { icon } from './icons.js';
 import {
-  defaultState, setS, normalizeCampaigns, normalizeEnemyMeta, normalizeEnemyFolders, normalizeInitiativeState, mergeThemePrefs, migrateUserLocalBgMap, sanitizeThemePrefsForRegistry, getCampaigns, getActiveCampaigns, setActiveCampaign, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canToggleEnemyStatus, canClearLiveDice, getCreatableCampaigns, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, renderUserNamePill, saveRegistryLocal, saveDiceFeedLocal, saveSecretRollsLocal, getActiveLiveCampaignId, getRollVisibleCampaignIds, getInitiativeCampaignsForChar, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, hasNiceRoll, triggerNiceEasterEgg, normalizeForeignSheet, normCustomStatusDefs, normWoundsList, mergeLoaded, saveLastActiveTab, getSavedTabForChar, save, flushPendingSave, applySessionTheme, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getSheetActiveStatuses, getBaseForm, getActiveForm, isAlternateFormActive, S, D, CN, LD, INI, FBW, isMobileLayout, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, canSeeEnemyInDice
+  defaultState, setS, normalizeCampaigns, normalizeEnemyMeta, normalizeEnemyFolders, normalizeInitiativeState, mergeThemePrefs, migrateUserLocalBgMap, sanitizeThemePrefsForRegistry, getCampaigns, getActiveCampaigns, setActiveCampaign, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canToggleEnemyStatus, canClearLiveDice, getCreatableCampaigns, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, renderUserNamePill, saveRegistryLocal, saveDiceFeedLocal, saveSecretRollsLocal, getActiveLiveCampaignId, getRollVisibleCampaignIds, getInitiativeCampaignsForChar, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, hasNiceRoll, triggerNiceEasterEgg, normalizeForeignSheet, normCustomStatusDefs, normWoundsList, mergeLoaded, validateImportedCharacterJson, generateUniqueCharId, prepareImportedCharacterData, resetNewCharDraft, saveLastActiveTab, getSavedTabForChar, save, flushPendingSave, applySessionTheme, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getSheetActiveStatuses, getBaseForm, getActiveForm, isAlternateFormActive, S, D, CN, LD, INI, FBW, isMobileLayout, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, canSeeEnemyInDice
 } from './state.js';
 import {
   invalidateModsCache, withPoolSync, calcActiveMods, importPowerPackIntoSheet, getLpMax, getMlpMax, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax
@@ -3829,7 +3829,15 @@ export async function applyCloudStatusOps(charId,ops=[],meta={}){
 export async function createNewUserCharacter(opts={}){
   if(!CLOUD.currentUser){
     toast('🔒 Charaktererstellung ist nur für angemeldete Spieler-Accounts möglich. Bitte melde dich zuerst an!');
-    return;
+    return false;
+  }
+  const hasImport=opts.importJson!==undefined&&opts.importJson!==null;
+  if(hasImport){
+    const check=validateImportedCharacterJson(opts.importJson);
+    if(!check.ok){
+      toast(`⚠️ ${check.error}`);
+      return false;
+    }
   }
   cancelPendingSheetLoad();
   await flushBeforeCharacterSwitch();
@@ -3838,14 +3846,31 @@ export async function createNewUserCharacter(opts={}){
   const targetCampId=allowedCamps.some(c=>c.id===reqCamp)?reqCamp:'default';
   const isPrivate=opts.private!==undefined?Boolean(opts.private):(targetCampId==='default');
   CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
-  setS(defaultState());
-  applySessionTheme({allowSheetFallback:false,forSheet:true});
-  S.profile.name=String(opts.name??CLOUD.newCharName??'').trim();
-  S.profile.ancestry=String(opts.ancestry??CLOUD.newCharAncestry??'').trim();
-  S.profile.concept=String(opts.concept??CLOUD.newCharConcept??'').trim();
-  S.owner=CLOUD.currentUser;
-  S.campaignId=targetCampId;
-  S.cloudAutoSync=true;
+  if(hasImport){
+    const prepared=prepareImportedCharacterData(opts.importJson,{
+      owner:CLOUD.currentUser,
+      campaignId:targetCampId,
+      name:opts.name,
+      ancestry:opts.ancestry,
+      concept:opts.concept
+    });
+    mergeLoaded(prepared);
+    S.owner=CLOUD.currentUser;
+    S.campaignId=targetCampId;
+    S.sheetType='character';
+    S.cloudAutoSync=true;
+  }else{
+    const fresh=defaultState();
+    fresh.charId=generateUniqueCharId();
+    setS(fresh);
+    applySessionTheme({allowSheetFallback:false,forSheet:true});
+    S.profile.name=String(opts.name??CLOUD.newCharName??'').trim();
+    S.profile.ancestry=String(opts.ancestry??CLOUD.newCharAncestry??'').trim();
+    S.profile.concept=String(opts.concept??CLOUD.newCharConcept??'').trim();
+    S.owner=CLOUD.currentUser;
+    S.campaignId=targetCampId;
+    S.cloudAutoSync=true;
+  }
   CLOUD.registry.claims[S.charId]=CLOUD.currentUser;
   if(!CLOUD.registry.charCampaigns||typeof CLOUD.registry.charCampaigns!=='object') CLOUD.registry.charCampaigns={};
   CLOUD.registry.charCampaigns[S.charId]=targetCampId;
@@ -3867,19 +3892,34 @@ export async function createNewUserCharacter(opts={}){
     lpMax:getLpMax(M,S),
     mlpCurrent:S.secondary?.mlpCurrent??8,
     mlpMax:getMlpMax(M,S),
+    lpRegen:getLpRegen(M,S),
+    mlpRegen:getMlpRegen(M,S),
     apCurrent:S.secondary?.apCurrent??3,
     apMax:getApMax(M,S),
     mapCurrent:S.secondary?.mapCurrent??3,
     mapMax:getMapMax(M,S),
     ini:getIniTot(M,S),
+    activeStatuses:getSheetActiveStatuses(S),
+    extraBars:buildSheetExtraBarsLive(S,M),
     updatedAt:stamp()
   });
-  CLOUD.newCharOpen=false; CLOUD.newCharName=''; CLOUD.newCharAncestry=''; CLOUD.newCharConcept='';
+  CLOUD.newCharOpen=false;
+  resetNewCharDraft();
   setActiveCampaign(targetCampId);
   resetCloudSyncState({clearMeta:true,status:'pending',lastSyncTs:''});
+  try{
+    if(typeof window!=='undefined'&&window.history?.replaceState){
+      window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(S.charId)}`);
+    }
+  }catch(e){}
   UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; hooks.exitLobbyNeutralDice?.();
   hooks.renderAll?.(false);
-  await pushToCloud(false,{forceRegistry:true});
+  const pushed=await pushToCloud(hasImport,{forceRegistry:true});
+  if(hasImport){
+    if(pushed) toast(`📥 „${S.profile.name||'Charakter'}“ aus .json importiert & gespeichert!`);
+    else toast(`⚠️ Import angelegt, aber Cloud-Speicherung fehlgeschlagen: ${CLOUD_SYNC.lastError||'Bitte erneut speichern.'}`);
+  }
+  return pushed;
 }
 export async function updateCloudCharacterMeta(id,mutatorFn,successMsg){
   if(!CLOUD.registry.publicNotes||typeof CLOUD.registry.publicNotes!=='object') CLOUD.registry.publicNotes={};
