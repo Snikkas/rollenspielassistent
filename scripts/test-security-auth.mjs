@@ -1678,5 +1678,94 @@ await (async () => {
   console.log("✓ Security #16: mustChangePassword-Vollsperre, exklusive Snikkas-Admin-Matrix, CSRF-Origin & 404-Schutz");
 })();
 
+// =====================================================================
+// TEST 17: Beta-Umgebung (CORS, EXTRA_ALLOWED_ORIGINS, 2FA-Issuer, CSP & UI-Helper)
+// =====================================================================
+await (async () => {
+  const prevExtra = process.env.EXTRA_ALLOWED_ORIGINS;
+  const prevAppEnv = process.env.APP_ENV;
+  const prevBranch = process.env.BRANCH;
+  try {
+    // 1. Beta-Domains erlaubt, fremde Subdomains/HTTP geblockt
+    assert.equal(shared.isAllowedOrigin("https://beta.rollenspielassistent.de"), true);
+    assert.equal(shared.isAllowedOrigin("https://rollenspielassistent-beta.netlify.app"), true);
+    assert.equal(shared.isAllowedOrigin("https://deploy-preview-12--rollenspielassistent-beta.netlify.app"), true);
+    assert.equal(shared.isAllowedOrigin("https://evil.rollenspielassistent.de"), false);
+    assert.equal(shared.isAllowedOrigin("http://beta.rollenspielassistent.de"), false);
+
+    // 2. EXTRA_ALLOWED_ORIGINS akzeptiert nur valide HTTPS-Origins (nie '*' oder http://)
+    process.env.EXTRA_ALLOWED_ORIGINS = "https://custom-beta.netlify.app/, *, http://insecure.example, invalid";
+    assert.equal(shared.isAllowedOrigin("https://custom-beta.netlify.app"), true);
+    assert.equal(shared.isAllowedOrigin("*"), false);
+    assert.equal(shared.isAllowedOrigin("http://insecure.example"), false);
+    delete process.env.EXTRA_ALLOWED_ORIGINS;
+    assert.equal(shared.isAllowedOrigin("https://custom-beta.netlify.app"), false);
+
+    // 3. Beta-Erkennung und dynamischer 2FA-Issuer
+    delete process.env.APP_ENV;
+    delete process.env.BRANCH;
+    assert.equal(shared.isBetaEnvironment(makeReq("POST", AUTH_URL, null, { Host: "rollenspielassistent.de" })), false);
+    assert.equal(shared.isBetaEnvironment(makeReq("POST", AUTH_URL, null, { Origin: "https://beta.evil.example" })), false);
+    assert.equal(shared.isBetaEnvironment(makeReq("POST", "https://beta.rollenspielassistent.de/.netlify/functions/auth", null, { Host: "beta.rollenspielassistent.de" })), true);
+
+    resetStores();
+    const regRes = await authMod.default(makeReq("POST", AUTH_URL, {
+      action: "register",
+      username: "Snikkas",
+      password: "BetaIssuerPass!2026"
+    }));
+    assert.equal(regRes.status, 201);
+    const cookie = cookiePairFromRes(regRes, "__Host-st_session");
+
+    // Live-Request -> Issuer "Scherbensturm"
+    const liveTotpRes = await authMod.default(makeReq("POST", AUTH_URL, { action: "totpSetupStart" }, {
+      Cookie: cookie,
+      Host: "rollenspielassistent.de",
+      Origin: "https://rollenspielassistent.de"
+    }));
+    assert.equal(liveTotpRes.status, 200);
+    const liveTotpBody = await liveTotpRes.json();
+    assert.equal(liveTotpBody.issuer, "Scherbensturm");
+    assert.ok(String(liveTotpBody.otpauthUri || "").includes("issuer=Scherbensturm"));
+
+    // Beta-Request -> Issuer "Scherbensturm Beta"
+    const betaTotpRes = await authMod.default(makeReq("POST", "https://beta.rollenspielassistent.de/.netlify/functions/auth", { action: "totpSetupStart" }, {
+      Cookie: cookie,
+      Host: "beta.rollenspielassistent.de",
+      Origin: "https://beta.rollenspielassistent.de"
+    }));
+    assert.equal(betaTotpRes.status, 200);
+    const betaTotpBody = await betaTotpRes.json();
+    assert.equal(betaTotpBody.issuer, "Scherbensturm Beta");
+    assert.ok(String(betaTotpBody.otpauthUri || "").includes("issuer=Scherbensturm%20Beta") || String(betaTotpBody.otpauthUri || "").includes("issuer=Scherbensturm+Beta"));
+
+    // 4. Frontend-Beta-Helper (js/utils.js)
+    const utilsMod = await import("../js/utils.js");
+    assert.equal(utilsMod.isBetaHost("rollenspielassistent.de"), false);
+    assert.equal(utilsMod.isBetaHost("www.rollenspielassistent.de"), false);
+    assert.equal(utilsMod.isBetaHost("rollenspielassistent.netlify.app"), false);
+    assert.equal(utilsMod.isBetaHost("beta.rollenspielassistent.de"), true);
+    assert.equal(utilsMod.isBetaHost("rollenspielassistent-beta.netlify.app"), true);
+    assert.equal(utilsMod.isBetaHost("beta--rollenspielassistent.netlify.app"), true);
+    assert.equal(utilsMod.formatBetaTitle("Scherbensturm", false), "Scherbensturm");
+    assert.equal(utilsMod.formatBetaTitle("Scherbensturm", true), "[BETA] Scherbensturm");
+    assert.equal(utilsMod.formatBetaTitle("[BETA] Scherbensturm", true), "[BETA] Scherbensturm");
+
+    // 5. CSP in netlify.toml enthält Beta-Domains
+    const fs = await import("node:fs");
+    const toml = fs.readFileSync(new URL("../netlify.toml", import.meta.url), "utf8");
+    assert.ok(toml.includes("https://beta.rollenspielassistent.de"), "netlify.toml CSP connect-src muss https://beta.rollenspielassistent.de enthalten");
+    assert.ok(toml.includes("https://rollenspielassistent-beta.netlify.app"), "netlify.toml CSP connect-src muss https://rollenspielassistent-beta.netlify.app enthalten");
+  } finally {
+    if (prevExtra === undefined) delete process.env.EXTRA_ALLOWED_ORIGINS; else process.env.EXTRA_ALLOWED_ORIGINS = prevExtra;
+    if (prevAppEnv === undefined) delete process.env.APP_ENV; else process.env.APP_ENV = prevAppEnv;
+    if (prevBranch === undefined) delete process.env.BRANCH; else process.env.BRANCH = prevBranch;
+  }
+
+  passed++;
+  console.log("✓ Security #17: Beta-Umgebung (CORS, EXTRA_ALLOWED_ORIGINS, 2FA-Issuer, CSP & UI-Helper)");
+})();
+
 console.log(`\nAlle ${passed} Security-Tests erfolgreich bestanden!`);
+
 

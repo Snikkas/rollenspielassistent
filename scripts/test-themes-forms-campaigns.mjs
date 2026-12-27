@@ -1109,17 +1109,24 @@ await (async () => {
   const allowedOrigins = [
     'https://rollenspielassistent.de',
     'https://www.rollenspielassistent.de',
+    'https://beta.rollenspielassistent.de',
     'https://rollenspielassistent.netlify.app',
+    'https://rollenspielassistent-beta.netlify.app',
     'https://deploy-preview-75--rollenspielassistent.netlify.app',
+    'https://deploy-preview-99--rollenspielassistent-beta.netlify.app',
     'https://security-etappe-1-headers-cors-dsgvo--rollenspielassistent.netlify.app',
+    'https://feature-x--rollenspielassistent-beta.netlify.app',
     'http://localhost:8888',
     'http://127.0.0.1:4173'
   ];
   const deniedOrigins = [
     'https://evil.example',
+    'https://evil.rollenspielassistent.de',
     'https://evil.com--rollenspielassistent.netlify.app',
     'https://rollenspielassistent.de.evil.example',
-    'http://rollenspielassistent.de'
+    'https://beta.rollenspielassistent.de.evil.example',
+    'http://rollenspielassistent.de',
+    'http://beta.rollenspielassistent.de'
   ];
 
   for (const [label, fn, url] of [
