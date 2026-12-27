@@ -6,7 +6,7 @@ import { isCharLobbyVisible } from './account.js';
 import { sideMarkup, charListMarkup, journalTreeMarkup, handoutModalMarkup, mapSettingsMarkup, galleryMarkup, galleryModalMarkup, optMarkup, deckMarkup, tokenOptionsMarkup, buildPermEditorHtml, railMenuMarkup, drawFlyoutMarkup, MAP_PALETTE_GRID, resolveTextFontStack, snapMeasurePoint, hexToHsv, hsvToHex, stdColorPickerMarkup, computeRulerWaypoints } from './map-face.js';
  import { chatHtml, chatLineHtml, optionsHtml, mapPref, diceLine, setDiceChatListener } from './map-chat.js';
  import { initWatch, loadWatchState, watchSideHtml, handleWatchSideAction, handleWatchSideInput, handleWatchLiveEvent, handleWatchRtcSeek, getWatchTabBadge } from './map-watch.js';
-import { initMapRtc, syncMapRtcRoom, handleMapRtcSignal, sendRtcPacket, getRtcStats, destroyMapRtc } from './map-rtc.js';
+import { initMapRtc, syncMapRtcRoom, handleMapRtcSignal, sendRtcPacket, getRtcStats, destroyMapRtc, setMapRtcEnabled } from './map-rtc.js';
  import { PALETTES, LEGACY_PALETTES, STATUS_DEFS, SPECIAL_NEUTRALIZED_MARKER_ID } from './constants.js';
 import { hooks } from './ui-hooks.js';
 import { openInitiativePopout } from './initiative.js';
@@ -2314,7 +2314,7 @@ function fillSide() {
      watchBody: watchSideHtml(),
      watchBadge: getWatchTabBadge(),
      chatBody: chatHtml({ esc, speakers: chatSpeakers(), speaker: M.speaker || '', diceOn: diceFeedOn(), msgs: M.chat || [], me: CLOUD.currentUser, canControl: canControl(), menuId: M.chatMenuId || '', playerColors: allPlayerColorsMap() }),
-     options: optionsHtml({ esc, palettes: schemeList(), scheme: M.scheme || '', accent: accentColor(), diceOn: diceFeedOn(), live: !M.offline, canExport: Boolean(M.offline || canControl()) }),
+     options: optionsHtml({ esc, palettes: schemeList(), scheme: M.scheme || '', accent: accentColor(), diceOn: diceFeedOn(), rtcEnabled: readMapUi('rtc', '1') !== '0', rtcStats: getRtcStats(), live: !M.offline, canExport: Boolean(M.offline || canControl()) }),
      opts: Boolean(M.optsOpen),
     sideTab: M.sideTab,
     open: M.charsOpen,
@@ -9280,6 +9280,21 @@ function onChange(e) {
    if (handleWatchSideInput(e.target)) return;
    if (e.target.id === 'mapAccent') { commitStdColor(e.target.value, { close: false }); return; }
    if (e.target.dataset.map === 'dice-feed') { writeMapUi('dice', e.target.checked ? '1' : '0'); $('mapSide').dataset.sig = ''; fillSide(); return; }
+   if (e.target.dataset.map === 'rtc-toggle') {
+     const on = Boolean(e.target.checked);
+     writeMapUi('rtc', on ? '1' : '0');
+     setMapRtcEnabled(on);
+     const rtcPeers = Number(getRtcStats()?.openPeers || 0);
+     const noteEl = $('mapRtcStatusNote');
+     if (noteEl) {
+       noteEl.innerHTML = on
+         ? `Status: Aktiv (${rtcPeers} direkte ${rtcPeers === 1 ? 'Verbindung' : 'Verbindungen'}). WebRTC beschleunigt Token-Bewegungen &amp; Zeichnen direkt zwischen Spielern. Technisch bedingt werden dabei IP-Adressen über STUN-Server (<code>stun.l.google.com</code>) ausgetauscht.`
+         : 'Status: Deaktiviert. Es werden keine STUN-/WebRTC-Verbindungen aufgebaut – alle Karten-Updates laufen rein über Server-Polling.';
+     }
+     toast(on ? 'Peer-to-Peer-Direktverbindung (WebRTC) aktiviert.' : 'WebRTC deaktiviert – Karte läuft über Server-Polling.');
+     if ($('mapSide')) $('mapSide').dataset.sig = '';
+     return;
+   }
    if (e.target.id === 'mapChatWho') { M.speaker = e.target.value; writeMapUi('speaker', M.speaker); $('mapSide').dataset.sig = ''; fillSide(); return; }
    if (e.target.id === 'mapCamp') {
     location.href = '?karte=1&camp=' + encodeURIComponent(e.target.value);
@@ -11527,6 +11542,7 @@ function ensureCss() {
     if (!M.live) return;
     initMapRtc({
       tabId: LIVE_TAB_ID,
+      enabled: readMapUi('rtc', '1') !== '0',
       getCampId: () => M.campId,
       getMapId: () => M.mapId,
       getExpectedPeerCount: () => countRemotePresenceTabs(),
@@ -11558,6 +11574,12 @@ function ensureCss() {
         else if (pkt.type === 'map_watch_seek') handleWatchRtcSeek(pkt);
         else if (pkt.type === 'status_live' || pkt.type === 'resource_live') onLive({ ...pkt, _fromRtc: true });
         else if (pkt.type === 'live_relay' && pkt.payload) handleIncomingDicePayload(pkt.payload, true);
+      },
+      onStatusChange: () => {
+        if (M.sideTab === 'opts' && $('mapSide')) {
+          $('mapSide').dataset.sig = '';
+          fillSide();
+        }
       }
     });
     hooks.sendRtcLive = (payload) => {

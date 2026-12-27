@@ -1616,6 +1616,47 @@ async function handleSheetsRequest(req) {
           if (!ctx.isAdmin && !ctx.isAnyGm) {
             return jsonResp({ error: "Nur Spielleitung und Admin dürfen Icons/Markierungen verwalten." }, 403);
           }
+          const isSafeMediaUrl = (raw) => {
+            const s = String(raw || "").trim();
+            if (!s) return true;
+            if (/[\u0000-\u001f\u007f]/.test(s)) return false;
+            if (/^data:image\/(?:png|jpeg|jpg|webp|gif|avif);base64,[A-Za-z0-9+/=\s]+$/i.test(s)) return true;
+            if (/^(?:\/(?!\/)|\.\/)[^\s"'<>]+$/.test(s)) return true;
+            if (/^https?:\/\/[^\s"'<>]+$/i.test(s)) return true;
+            const m = s.match(/^data:image\/svg\+xml([^,]*),([\s\S]*)$/i);
+            if (!m) return false;
+            const meta = String(m[1] || "").toLowerCase();
+            const rawBody = String(m[2] || "");
+            let svgText = "";
+            if (/;base64\b/.test(meta)) {
+              try { svgText = Buffer.from(rawBody.replace(/\s+/g, ""), "base64").toString("utf8"); } catch { return false; }
+            } else {
+              try { svgText = decodeURIComponent(rawBody); } catch { svgText = rawBody; }
+            }
+            if (!svgText || svgText.length > 512 * 1024 || !/<svg\b/i.test(svgText)) return false;
+            if (/<!(?:ENTITY|DOCTYPE)\b/i.test(svgText)) return false;
+            if (/<(?:script|foreignobject|iframe|object|embed|style|animate|set|animatemotion|animatetransform|audio|video|applet|base|link|meta)\b/i.test(svgText)) return false;
+            if (/\bon[a-z]+\s*=/i.test(svgText)) return false;
+            if (/(?:javascript|vbscript|data\s*:\s*text\/html)\s*:/i.test(svgText)) return false;
+            if (/\b(?:xlink:)?href\s*=\s*["']\s*(?!#)/i.test(svgText)) return false;
+            if (/url\s*\(\s*['"]?\s*(?!#)/i.test(svgText)) return false;
+            return true;
+          };
+          if (charId === "_custom_icons_") {
+            const iconsObj = body?.icons && typeof body.icons === "object" ? body.icons : {};
+            for (const val of Object.values(iconsObj)) {
+              if (!isSafeMediaUrl(val)) {
+                return jsonResp({ error: "Ungültige oder unsichere Bild-/SVG-URL in Custom-Icons." }, 400);
+              }
+            }
+          } else if (charId === "_token_markers_") {
+            const items = Array.isArray(body?.items) ? body.items : (Array.isArray(body?.markers) ? body.markers : []);
+            for (const it of items) {
+              if (it && typeof it === "object" && !isSafeMediaUrl(it.url)) {
+                return jsonResp({ error: "Ungültige oder unsichere Bild-/SVG-URL in Karten-Markierungen." }, 400);
+              }
+            }
+          }
           await store.setJSON(charId, body);
           return jsonResp({ ok: true, id: charId });
         }

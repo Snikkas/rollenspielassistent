@@ -46,6 +46,7 @@ const W = {
   inited: false,
   loaded: false,
   joined: false,
+  ytConsent: false,
   winOpen: false,
   winTab: 'player', // 'player' | 'queue' | 'history' | 'perms'
   winMax: false,
@@ -88,6 +89,30 @@ const W = {
   }
 };
 
+export function hasYoutubeConsent() {
+  return Boolean(W.ytConsent);
+}
+
+export async function grantYoutubeConsent() {
+  if (W.ytConsent) return true;
+  W.ytConsent = true;
+  renderWatchChrome();
+  notifySide();
+  if (W.joined) {
+    await ensureYtPlayer();
+    syncPlayerToState({ forceSeek: true });
+    renderWatchChrome();
+  }
+  return true;
+}
+
+export function revokeYoutubeConsent() {
+  W.ytConsent = false;
+  destroyYtPlayer();
+  renderWatchChrome();
+  notifySide();
+}
+
 const low = (v) => String(v || '').trim().toLowerCase();
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 
@@ -125,7 +150,14 @@ export function parseYoutubeInput(raw) {
 }
 
 function ytThumb(videoId) {
+  if (!W.ytConsent) return '';
   return videoId ? `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg` : '';
+}
+
+function renderThumbHtml(videoId, cls = 'wt-thumb') {
+  const src = ytThumb(videoId);
+  if (src) return `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy">`;
+  return `<span class="${cls} wt-thumb-ph" aria-hidden="true" title="Vorschaubild nach YouTube-Freigabe sichtbar">${icon('tv', 'w-4 h-4')}</span>`;
 }
 
 function fmtSec(sec) {
@@ -210,6 +242,7 @@ function notifySide() {
 }
 
 function ensureYouTubeApi() {
+  if (!W.ytConsent) return Promise.reject(new Error('YouTube-Inhalte wurden noch nicht freigegeben.'));
   if (window.YT && typeof window.YT.Player === 'function') return Promise.resolve(window.YT);
   if (ytApiPromise) return ytApiPromise;
   ytApiPromise = new Promise((resolve, reject) => {
@@ -277,7 +310,7 @@ function destroyYtPlayer() {
 }
 
 async function ensureYtPlayer() {
-  if (!W.joined) return null;
+  if (!W.joined || !W.ytConsent) return null;
   if (ytPlayer && ytReady) return ytPlayer;
   ensureRoot();
   const host = rootEl?.querySelector('#wtPlayerHost');
@@ -424,7 +457,7 @@ function handleLocalTrackEnded() {
 }
 
 function syncPlayerToState({ forceSeek = false, exact = false } = {}) {
-  if (!W.joined) return;
+  if (!W.joined || !W.ytConsent) return;
   const st = W.state;
   if (!st.current) {
     loadedVideoId = '';
@@ -696,9 +729,10 @@ export async function loadWatchState({ quiet = true } = {}) {
   return null;
 }
 
-export async function joinWatch({ openWindow = true } = {}) {
+export async function joinWatch({ openWindow = true, grantConsent = false } = {}) {
   if (!ctx?.post) return;
   W.joined = true;
+  if (grantConsent) W.ytConsent = true;
   if (openWindow) W.winOpen = true;
   ensureRoot();
   applyWindowVisibility();
@@ -707,9 +741,9 @@ export async function joinWatch({ openWindow = true } = {}) {
   startWatchTimers();
   const [data] = await Promise.all([
     sendWatchOp({ op: 'join', winOpen: Boolean(W.winOpen) }, { silent: false, broadcast: true }),
-    ensureYtPlayer()
+    W.ytConsent ? ensureYtPlayer() : Promise.resolve(null)
   ]);
-  if (data?.ok) syncPlayerToState({ forceSeek: true });
+  if (data?.ok && W.ytConsent) syncPlayerToState({ forceSeek: true });
 }
 
 export async function leaveWatch({ keepalive = false } = {}) {
@@ -1013,8 +1047,15 @@ function renderPlayerRegion() {
 
   const cur = W.state.current;
   const hostEl = rootEl?.querySelector('#wtPlayerHost');
-  if (hostEl) hostEl.classList.toggle('is-empty', !cur);
-  if (!cur) {
+  if (hostEl) hostEl.classList.toggle('is-empty', !cur || !W.ytConsent);
+  if (!W.ytConsent) {
+    emptyOv.hidden = false;
+    emptyOv.innerHTML = `<div class="wt-empty-inner">
+      <strong>${icon('shield', 'w-4 h-4')} Externer Dienst: YouTube (2-Klick-Schutz)</strong>
+      <p>Erst nach deiner Bestätigung werden YouTube-Player (<code>youtube-nocookie.com</code>), Skripte und Vorschaubilder (<code>i.ytimg.com</code>) geladen. Dabei wird technisch bedingt deine IP-Adresse an YouTube/Google übertragen.</p>
+      <button type="button" class="btn btn-pri" data-wt="yt-consent">${icon('play', 'w-3.5 h-3.5')} YouTube-Inhalte für diese Sitzung laden</button>
+    </div>`;
+  } else if (!cur) {
     emptyOv.hidden = false;
     emptyOv.innerHTML = `<div class="wt-empty-inner"><strong>Noch kein Video aktiv</strong><p>${W.canControl ? 'Füge oben einen YouTube-Link ein und drücke Enter, um ein Video für alle im Stream zu starten.' : 'Warte darauf, dass die Spielleitung oder ein erlaubter Spieler ein Video startet.'}</p></div>`;
   } else {
@@ -1169,6 +1210,7 @@ function renderSettingsPopover() {
     </label>
     <div class="wt-set-acts">
       ${curUrl ? `<a class="btn" href="${esc(curUrl)}" target="_blank" rel="noopener noreferrer">${icon('externalLink', 'w-3.5 h-3.5')} YouTube</a>` : ''}
+      ${W.ytConsent ? `<button type="button" class="btn" data-wt="yt-revoke" title="YouTube-Player entladen und 2-Klick-Schutz wieder aktivieren">${icon('shield', 'w-3.5 h-3.5')} YouTube entladen</button>` : ''}
       ${W.canControl && st.current ? `<button type="button" class="btn btn-reset" data-wt="stop-track">${W.armRemoveTrack ? `${icon('alertTriangle', 'w-3.5 h-3.5')} Wirklich entfernen? (2/2)` : `${icon('trash', 'w-3.5 h-3.5')} Video entfernen`}</button>` : ''}
     </div>`;
   if (pop.dataset.sig !== html) {
@@ -1217,7 +1259,7 @@ function renderQueuePanel() {
         </div>`
       : '';
     return `<article class="wt-item">
-      <img class="wt-thumb" src="${esc(ytThumb(item.videoId))}" alt="" loading="lazy">
+      ${renderThumbHtml(item.videoId, 'wt-thumb')}
       <div class="wt-item-info">
         <strong title="${esc(item.title)}">${esc(item.title)}</strong>
         ${item.note ? `<p class="wt-item-note">${esc(item.note)}</p>` : ''}
@@ -1271,7 +1313,7 @@ function renderHistoryPanel() {
       : '';
     const when = fmtTimeStamp(item.playedAt);
     return `<article class="wt-item">
-      <img class="wt-thumb" src="${esc(ytThumb(item.videoId))}" alt="" loading="lazy">
+      ${renderThumbHtml(item.videoId, 'wt-thumb')}
       <div class="wt-item-info">
         <strong title="${esc(item.title)}">${esc(item.title)}</strong>
         ${item.note ? `<p class="wt-item-note">${esc(item.note)}</p>` : ''}
@@ -1385,12 +1427,14 @@ export function watchSideHtml() {
     ? `<div class="wt-side-card joined">
         <div class="wt-side-status">
           <span class="wt-pill live">● Verbunden</span>
-          <span class="map-note">${W.winOpen ? 'Fenster geöffnet' : 'Ton läuft im Hintergrund'}</span>
+          <span class="map-note">${!W.ytConsent ? '2-Klick-Schutz aktiv (YouTube noch nicht geladen)' : (W.winOpen ? 'Fenster geöffnet' : 'Ton läuft im Hintergrund')}</span>
         </div>
         <div class="wt-side-acts">
-          ${W.winOpen
-            ? `<button type="button" class="btn" data-map="watch-close-win">${icon('chevronDown', 'w-3.5 h-3.5')}Fenster schließen (Ton bleibt)</button>`
-            : `<button type="button" class="btn btn-pri" data-map="watch-open-win">${icon('tv', 'w-3.5 h-3.5')}Video-Fenster öffnen</button>`}
+          ${!W.ytConsent
+            ? `<button type="button" class="btn btn-pri" data-map="watch-consent">${icon('play', 'w-3.5 h-3.5')}YouTube-Inhalte für diese Sitzung laden</button>`
+            : (W.winOpen
+              ? `<button type="button" class="btn" data-map="watch-close-win">${icon('chevronDown', 'w-3.5 h-3.5')}Fenster schließen (Ton bleibt)</button>`
+              : `<button type="button" class="btn btn-pri" data-map="watch-open-win">${icon('tv', 'w-3.5 h-3.5')}Video-Fenster öffnen</button>`)}
           <button type="button" class="btn btn-reset" data-map="watch-leave">${icon('logout', 'w-3.5 h-3.5')}Stream verlassen</button>
         </div>
       </div>`
@@ -1399,18 +1443,18 @@ export function watchSideHtml() {
           <span class="wt-pill ${cur && st.playing ? 'live' : 'idle'}">${cur && st.playing ? '● Stream läuft' : 'Stream'}</span>
           <span class="map-note inline-flex items-center gap-1">${icon('users', 'w-3.5 h-3.5')}${listeners.length} aktiv</span>
         </div>
-        <p class="map-note">Schau &amp; hör synchronisierte YouTube-Videos gemeinsam mit der Gruppe. Nur wer beitritt, hört den Stream – deine Lautstärke bleibt lokal.</p>
-        <button type="button" class="btn btn-pri wt-join-btn" data-map="watch-join">${icon('play', 'w-3.5 h-3.5')}Stream aktivieren &amp; beitreten</button>
+        <p class="map-note">Schau &amp; hör synchronisierte YouTube-Videos gemeinsam mit der Gruppe. <strong>2-Klick-Datenschutz:</strong> YouTube-Player &amp; Vorschaubilder werden erst nach deiner Bestätigung geladen.</p>
+        <button type="button" class="btn btn-pri wt-join-btn" data-map="watch-join">${icon('play', 'w-3.5 h-3.5')}Stream öffnen</button>
       </div>`;
 
   const nowCard = cur
     ? `<div class="wt-side-now">
-        <img class="wt-side-thumb" src="${esc(ytThumb(cur.videoId))}" alt="">
+        ${renderThumbHtml(cur.videoId, 'wt-side-thumb')}
         <div class="wt-side-now-info">
           <strong title="${esc(cur.title)}">${esc(cur.title)}</strong>
           <small class="map-note inline-flex items-center gap-1">${icon(st.playing ? 'play' : 'pause', 'w-3 h-3')}${st.playing ? 'Läuft' : 'Pausiert'} · von ${esc(cur.addedBy || 'Spieler')}</small>
         </div>
-        ${W.joined && W.canControl ? `<button type="button" class="btn wt-mini-btn" data-map="watch-toggle-play" title="${st.playing ? 'Pausieren' : 'Abspielen'}" aria-label="${st.playing ? 'Pausieren' : 'Abspielen'}">${icon(st.playing ? 'pause' : 'play', 'w-3 h-3')}</button>` : ''}
+        ${W.joined && W.ytConsent && W.canControl ? `<button type="button" class="btn wt-mini-btn" data-map="watch-toggle-play" title="${st.playing ? 'Pausieren' : 'Abspielen'}" aria-label="${st.playing ? 'Pausieren' : 'Abspielen'}">${icon(st.playing ? 'pause' : 'play', 'w-3 h-3')}</button>` : ''}
       </div>`
     : `<p class="map-note">Aktuell läuft kein Video im Kampagnen-Stream.</p>`;
 
@@ -1447,6 +1491,7 @@ export function watchSideHtml() {
 
 export function handleWatchSideAction(act, btn) {
   if (act === 'watch-join') { joinWatch({ openWindow: true }); return true; }
+  if (act === 'watch-consent') { grantYoutubeConsent(); return true; }
   if (act === 'watch-leave') { leaveWatch(); return true; }
   if (act === 'watch-open-win') { openWatchWindow('player'); return true; }
   if (act === 'watch-close-win') { closeWatchWindowKeepAudio(); return true; }
@@ -1635,6 +1680,8 @@ function bindRootEvents() {
     if (act === 'win-close') { closeWatchWindowKeepAudio(); return; }
     if (act === 'open-win') { openWatchWindow(); return; }
     if (act === 'leave') { leaveWatch(); return; }
+    if (act === 'yt-consent') { await grantYoutubeConsent(); toast('YouTube-Inhalte für diese Sitzung freigegeben.'); return; }
+    if (act === 'yt-revoke') { W.settingsOpen = false; revokeYoutubeConsent(); toast('YouTube-Player entladen (2-Klick-Schutz wieder aktiv).'); return; }
     if (act === 'win-max') { W.winMax = !W.winMax; applyWindowVisibility(); renderHead(); return; }
     if (act === 'win-tab') {
       W.winTab = el.dataset.tab || 'player';

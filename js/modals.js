@@ -2,7 +2,7 @@ import {
   ATTRS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, STATUS_DUR_TYPES, CUSTOM_STATUS_TEMPLATES, SYSTEM_ICON_DEFS, SEC_META, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, simpleHash, safeStorageSet, renderItemBadgeHtml, ITEM_BADGE_ICONS
+  $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, simpleHash, safeStorageSet, renderItemBadgeHtml, ITEM_BADGE_ICONS, safeImgUrl, sanitizeSvgDataUrl
 } from './utils.js';
 import {
   hooks
@@ -1461,6 +1461,9 @@ export function openImgMenu(kind,id='',returnModal=''){
 }
 export function applyImgUrlForContext(ctx,url,fromDrop=false){
   if(!ctx||!ctx.canEdit||!url) return;
+  const cleanUrl=safeImgUrl(url);
+  if(!cleanUrl){toast('⚠️ Bild-URL ist ungültig oder nicht erlaubt.');return;}
+  url=cleanUrl;
   const dSfx=fromDrop?' per Drag & Drop':'';
   if(ctx.kind==='avatar'){
     S.profile.avatar=url;
@@ -1832,7 +1835,7 @@ export function renderAdminPanelModalHtml(){
             const isDelAsk=CLOUD.confirmDelCampId===c.id;
             return `<div class="p-2.5 rounded-xl bg-[var(--st-subtle)] border bdr-line flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
               <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                ${c.img?`<img src="${c.img}" class="w-8 h-8 rounded-lg object-cover border bdr-acc shrink-0" alt=""/>`:`<div class="w-8 h-8 rounded-lg border bdr-line bg-[var(--st-subtle)] flex items-center justify-center text-sm shrink-0">📁</div>`}
+                ${safeImgUrl(c.img)?`<img src="${esc(safeImgUrl(c.img))}" class="w-8 h-8 rounded-lg object-cover border bdr-acc shrink-0" alt=""/>`:`<div class="w-8 h-8 rounded-lg border bdr-line bg-[var(--st-subtle)] flex items-center justify-center text-sm shrink-0">📁</div>`}
                 <div class="min-w-0 flex-1">
                   <div class="font-black text-xs sm:text-sm truncate" ${isHex(c.color)?`style="color:${esc(c.color)}"`:''}>${esc(c.name||'Kampagne')}</div>
                   <div class="text-[11px] t-mut tabular">👤 ${cChars} ${cChars===1?'Charakter':'Charaktere'} • 👥 ${cUsers} Spieler • 🎲 ${cGms} SL</div>
@@ -1856,7 +1859,7 @@ export function renderAdminPanelModalHtml(){
             const isDelAsk=CLOUD.confirmDelCampId===c.id;
             return `<div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/35 flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
               <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                ${c.img?`<img src="${c.img}" class="w-8 h-8 rounded-lg object-cover border border-amber-400/50 opacity-85 shrink-0" alt=""/>`:`<div class="w-8 h-8 rounded-lg border border-amber-400/40 bg-[var(--st-subtle)] flex items-center justify-center text-sm shrink-0">📦</div>`}
+                ${safeImgUrl(c.img)?`<img src="${esc(safeImgUrl(c.img))}" class="w-8 h-8 rounded-lg object-cover border border-amber-400/50 opacity-85 shrink-0" alt=""/>`:`<div class="w-8 h-8 rounded-lg border border-amber-400/40 bg-[var(--st-subtle)] flex items-center justify-center text-sm shrink-0">📦</div>`}
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-1.5 min-w-0">
                     <span class="font-black text-xs sm:text-sm truncate">${esc(c.name||'Kampagne')}</span>
@@ -2013,6 +2016,27 @@ export function renderAdminPanelModalHtml(){
       ${UI.adminBackupError?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-1.5">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminBackupError)}</span></div>`:''}
     </div>`;
 
+    const relayOn=CLOUD.liveRelayEnabled!==false;
+    const topicHint=relayOn&&CLOUD.liveDiceTopic?`…${String(CLOUD.liveDiceTopic).slice(-8)}`:'';
+    const liveRelaySectionHtml=`<div class="subcard p-3.5 space-y-3 border border-[var(--st-bdr-strong)]">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex flex-wrap items-center gap-1.5">
+            ${icon(relayOn?'liveDice':'cloudOff','w-4 h-4 text-acc')}
+            <span>Echtzeit-Relay (ntfy.sh)</span>
+            <span class="st-chip ${relayOn?'is-ok':'is-warn'}">${relayOn?'Aktiv (256-Bit-Topic)':'Deaktiviert (nur Netlify-Polling)'}</span>
+          </div>
+          <div class="text-[11px] t-mut mt-0.5">Sofort-Signale für Live-Würfel und Karten nutzen ein zufälliges, nicht erratbares 256-Bit-Gruppen-Topic${topicHint?` (<code class="font-mono">${esc(topicHint)}</code>)`:''}, das nur angemeldete Accounts erhalten. Bei Deaktivierung erfolgen alle Updates zu 100 % über den eigenen Netlify-Server ohne Drittanbieter.</div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-action="admin-rotate-live-topic" ${UI.adminRelayBusy||!relayOn?'disabled':''} class="btn py-2 px-3 text-xs font-bold">${icon('refresh','w-3.5 h-3.5')}<span>Topic rotieren</span></button>
+        <button type="button" data-action="admin-toggle-live-relay" ${UI.adminRelayBusy?'disabled':''} class="btn ${relayOn?'btn-err':'btn-pri'} py-2 px-3 text-xs font-bold">${icon(relayOn?'cloudOff':'liveDice','w-3.5 h-3.5')}<span>${relayOn?'Externes Live-Relay (ntfy.sh) deaktivieren':'Externes Live-Relay (ntfy.sh) aktivieren'}</span></button>
+      </div>
+      ${UI.adminRelayInfo?`<div class="text-xs font-semibold text-[var(--st-ok)] flex items-center gap-1.5">${icon('check','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminRelayInfo)}</span></div>`:''}
+      ${UI.adminRelayError?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-1.5">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminRelayError)}</span></div>`:''}
+    </div>`;
+
     bodyHtml=`<div class="space-y-4">
       <!-- 1. Status & Sitzung -->
       <div class="subcard st-admin-callout p-3.5 border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] space-y-2.5">
@@ -2046,10 +2070,11 @@ export function renderAdminPanelModalHtml(){
         <p class="text-[11px] t-mut leading-relaxed">Du kannst Kampagnen archivieren, wiederherstellen oder löschen, Spieler zuordnen, Einmal-Passwörter ausgeben sowie gelöschte Bögen aus dem Papierkorb wiederherstellen.</p>
       </div>
 
-      <!-- 2. Administratoren, Einladungscode & Cloud-Backup -->
+      <!-- 2. Administratoren, Einladungscode, Cloud-Backup & Echtzeit-Relay -->
       ${adminsSectionHtml}
       ${inviteSectionHtml}
       ${backupSectionHtml}
+      ${liveRelaySectionHtml}
 
       <!-- 3. Kampagnen-Verwaltung (Aktiv & Archiv) -->
       ${campMgmtSectionHtml}
@@ -2092,7 +2117,7 @@ export function renderAdminPanelModalHtml(){
         <!-- Lobby-Logo -->
         <div class="subcard p-3.5 space-y-2.5 flex flex-col justify-between">
           <div class="flex items-center gap-3 min-w-0">
-            <div class="w-11 h-11 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-xl shrink-0 shadow">${logoUrl?`<img src="${logoUrl}" class="w-full h-full object-cover" alt=""/>`:'🏰'}</div>
+            <div class="w-11 h-11 rounded-xl overflow-hidden border-2 bdr-acc bg-acc-soft flex items-center justify-center text-xl shrink-0 shadow">${safeImgUrl(logoUrl)?`<img src="${esc(safeImgUrl(logoUrl))}" class="w-full h-full object-cover" alt=""/>`:'🏰'}</div>
             <div class="min-w-0 flex-1">
               <div class="text-xs sm:text-sm font-black text-acc">🏰 Lobby-Logo</div>
               <p class="text-[11px] t-mut leading-snug">${logoUrl?'Benutzerdefiniertes Lobby-Bild aktiv (für alle sichtbar).':'Standard-Symbol aktiv – eigenes Bild hochladen.'}</p>
@@ -2130,7 +2155,7 @@ export function renderAdminPanelModalHtml(){
         </div>
 
         ${regUsers.length?`<div class="space-y-1.5 max-h-72 overflow-y-auto pr-0.5" data-scroll-key="adminUsersList">${regUsers.map(u=>{
-          const av=getUserAvatar(u);
+          const av=safeImgUrl(getUserAvatar(u));
           const gm=isGlobalGM(u);
           const targetIsSuper=isSuperAcc(u);
           const targetIsCo=isCoAdminAcc(u);
@@ -2139,7 +2164,7 @@ export function renderAdminPanelModalHtml(){
           return `<div class="p-2 rounded-xl bg-[var(--st-subtle)] border bdr-line flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
               <button type="button" data-action="open-user-profile" data-user="${esc(u)}" data-tip="Benutzerprofil, User-ID &amp; Namenshistorie von „${esc(u)}“ öffnen" class="font-bold text-[var(--txt)] hover:text-acc hover:underline cursor-pointer inline-flex items-center gap-1.5 min-w-0">
-                ${av?`<img src="${av}" class="w-6 h-6 rounded-full object-cover shrink-0 border border-[var(--st-bdr-strong)]" alt=""/>`:`<span class="w-6 h-6 rounded-full bg-[var(--st-elev)] border bdr-line inline-flex items-center justify-center shrink-0">${icon('user','w-3.5 h-3.5 t-mut')}</span>`}
+                ${av?`<img src="${esc(av)}" class="w-6 h-6 rounded-full object-cover shrink-0 border border-[var(--st-bdr-strong)]" alt=""/>`:`<span class="w-6 h-6 rounded-full bg-[var(--st-elev)] border bdr-line inline-flex items-center justify-center shrink-0">${icon('user','w-3.5 h-3.5 t-mut')}</span>`}
                 <span class="truncate">${esc(u)}</span>
               </button>
               ${targetIsSuper?`<span class="st-badge-admin !py-0 !px-1.5 !text-[9px]">${icon('crown','w-2.5 h-2.5')}<span>Inhaber</span></span>`:(targetIsCo?`<span class="st-chip is-acc">Co-Admin</span>`:'')}
@@ -2698,10 +2723,12 @@ export function renderModalBody(m,fromRenderAll=false){
     })();
     const dlSlug=String(ctx.caption||ctx.title||'bild').replace(/[^\p{L}\p{N}_-]+/gu,'_').replace(/^_+|_+$/g,'').slice(0,48)||'bild';
     const dlFilename=`${dlSlug}.${dlExt}`;
-    if(UI.imgZoomOpen&&hasImg){
+    const safeCtxUrl=safeImgUrl(ctx.url);
+    const hasSafeImg=Boolean(hasImg&&safeCtxUrl);
+    if(UI.imgZoomOpen&&hasSafeImg){
       m.innerHTML=modalShell(ctx.title,ctx.caption?esc(ctx.caption):'Großansicht (Rechtsklick auf das Bild → „Bild speichern unter…“)',
-        `<div class="flex flex-col items-center justify-center gap-2"><img src="${ctx.url}" alt="${esc(ctx.caption||ctx.title||'Bild')}" style="max-height:68vh;max-height:68dvh" class="w-auto max-w-full rounded-xl object-contain border bdr-line bg-[var(--st-subtle)] shadow-2xl"/></div>`,
-        `${ctx.canEdit?`<button type="button" data-action="img-menu-zoom-close" class="btn mr-auto">← Zurück zum Menü</button>`:''}<a href="${esc(ctx.url)}" download="${esc(dlFilename)}" class="btn btn-ok px-4 font-extrabold">⬇️ Herunterladen</a><button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`,'max-w-3xl');
+        `<div class="flex flex-col items-center justify-center gap-2"><img src="${esc(safeCtxUrl)}" alt="${esc(ctx.caption||ctx.title||'Bild')}" style="max-height:68vh;max-height:68dvh" class="w-auto max-w-full rounded-xl object-contain border bdr-line bg-[var(--st-subtle)] shadow-2xl"/></div>`,
+        `${ctx.canEdit?`<button type="button" data-action="img-menu-zoom-close" class="btn mr-auto">← Zurück zum Menü</button>`:''}<a href="${esc(safeCtxUrl)}" download="${esc(dlFilename)}" class="btn btn-ok px-4 font-extrabold">⬇️ Herunterladen</a><button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`,'max-w-3xl');
       return;
     }
     const prevCls=ctx.isWide?'w-full max-w-[280px] h-32':'w-32 h-32';
@@ -2718,8 +2745,8 @@ export function renderModalBody(m,fromRenderAll=false){
           <div class="flex flex-wrap items-center gap-1.5">
             ${fItems.map(f=>{
               const isAct=f.id===actId;
-              const av=getFormEffectiveAvatar(f,S);
-              return `<button type="button" data-action="form-switch" data-id="${esc(f.id)}" data-tip="${esc(`Zu Form „${f.name}“ wechseln`)}" class="btn py-1 px-2 text-xs gap-1.5 ${isAct?'btn-pri':'opacity-85 hover:opacity-100'}">${av?`<span class="w-5 h-5 rounded-full overflow-hidden border border-[var(--st-bdr-strong)] shrink-0"><img src="${av}" alt="" class="w-full h-full object-cover"/></span>`:`<span>${esc(f.icon||(f.isBase?'🧑':'🐺'))}</span>`}<span class="font-extrabold">${esc(f.name)}</span></button>`;
+              const av=safeImgUrl(getFormEffectiveAvatar(f,S));
+              return `<button type="button" data-action="form-switch" data-id="${esc(f.id)}" data-tip="${esc(`Zu Form „${f.name}“ wechseln`)}" class="btn py-1 px-2 text-xs gap-1.5 ${isAct?'btn-pri':'opacity-85 hover:opacity-100'}">${av?`<span class="w-5 h-5 rounded-full overflow-hidden border border-[var(--st-bdr-strong)] shrink-0"><img src="${esc(av)}" alt="" class="w-full h-full object-cover"/></span>`:`<span>${esc(f.icon||(f.isBase?'🧑':'🐺'))}</span>`}<span class="font-extrabold">${esc(f.name)}</span></button>`;
             }).join('')}
           </div>
         </div>`;
@@ -2733,16 +2760,16 @@ export function renderModalBody(m,fromRenderAll=false){
       `<div class="space-y-3">
         ${ctx.canEdit?`<div id="imgDropZone" data-action="img-menu-upload" class="subcard border-2 border-dashed bdr-acc bg-acc-soft/40 hover:bg-acc-soft transition-colors cursor-pointer p-5 flex flex-col items-center justify-center gap-3 text-center">
           <div class="${prevCls} rounded-2xl overflow-hidden border-2 bdr-acc bg-[var(--st-subtle)] flex items-center justify-center shadow-lg">
-            ${hasImg?`<img src="${ctx.url}" alt="${esc(ctx.caption||ctx.title||'Bild')}" class="w-full h-full object-cover"/>`:`<span class="text-xs font-black text-acc px-2">KEIN BILD<br/>GESETZT</span>`}
+            ${hasSafeImg?`<img src="${esc(safeCtxUrl)}" alt="${esc(ctx.caption||ctx.title||'Bild')}" class="w-full h-full object-cover"/>`:`<span class="text-xs font-black text-acc px-2">KEIN BILD<br/>GESETZT</span>`}
           </div>
           <div class="space-y-1">
             <div class="text-sm font-extrabold text-acc">Bilddatei hierher ziehen (Drag &amp; Drop)</div>
-            <div class="text-xs t-mut">oder klicken, um eine Bilddatei auszuwählen (JPG, PNG, GIF, WebP)${hasImg?' · Rechtsklick auf Bild zum Speichern':''}</div>
+            <div class="text-xs t-mut">oder klicken, um eine Bilddatei auszuwählen (JPG, PNG, GIF, WebP)${hasSafeImg?' · Rechtsklick auf Bild zum Speichern':''}</div>
           </div>
-        </div>`:`<div class="subcard p-5 flex flex-col items-center justify-center gap-3"><div class="${prevCls} rounded-2xl overflow-hidden border-2 bdr-acc bg-[var(--st-subtle)] flex items-center justify-center shadow-lg"><img src="${ctx.url}" alt="${esc(ctx.caption||ctx.title||'Bild')}" class="w-full h-full object-cover"/></div><div class="text-[11px] t-mut">💡 Rechtsklick auf das Bild → „Bild speichern unter…“</div></div>`}
+        </div>`:`<div class="subcard p-5 flex flex-col items-center justify-center gap-3"><div class="${prevCls} rounded-2xl overflow-hidden border-2 bdr-acc bg-[var(--st-subtle)] flex items-center justify-center shadow-lg">${hasSafeImg?`<img src="${esc(safeCtxUrl)}" alt="${esc(ctx.caption||ctx.title||'Bild')}" class="w-full h-full object-cover"/>`:`<span class="text-xs font-black text-acc px-2">KEIN BILD</span>`}</div><div class="text-[11px] t-mut">💡 Rechtsklick auf das Bild → „Bild speichern unter…“</div></div>`}
         <div class="flex flex-wrap items-center justify-center gap-2">
-          ${ctx.canEdit?`<button type="button" data-action="img-menu-upload" class="btn btn-pri py-1.5 px-4 text-xs">${hasImg?'📁 Bild ändern':'📁 Bild hochladen'}</button>`:''}
-          ${hasImg?`<button type="button" data-action="img-menu-zoom" class="btn bdr-acc bg-acc-soft text-acc py-1.5 px-4 text-xs">🔍 Großansicht</button><a href="${esc(ctx.url)}" download="${esc(dlFilename)}" class="btn btn-ok py-1.5 px-4 text-xs font-extrabold">⬇️ Herunterladen</a>`:''}
+          ${ctx.canEdit?`<button type="button" data-action="img-menu-upload" class="btn btn-pri py-1.5 px-4 text-xs">${hasSafeImg?'📁 Bild ändern':'📁 Bild hochladen'}</button>`:''}
+          ${hasSafeImg?`<button type="button" data-action="img-menu-zoom" class="btn bdr-acc bg-acc-soft text-acc py-1.5 px-4 text-xs">🔍 Großansicht</button><a href="${esc(safeCtxUrl)}" download="${esc(dlFilename)}" class="btn btn-ok py-1.5 px-4 text-xs font-extrabold">⬇️ Herunterladen</a>`:''}
         </div>
         ${formImgStripHtml}
       </div>`,
@@ -3194,7 +3221,7 @@ export function renderModalBody(m,fromRenderAll=false){
         </div>`:''}
       </div>
       <div class="subcard space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-xs font-extrabold text-acc">4. HINTERGRUNDBILD (${esc(scopeLbl)})</h3><div class="flex flex-wrap gap-2"><button type="button" data-action="pick-bg" class="btn btn-pri">${tgt.bg?'🖼 Bild verwalten':'🖼 Bild wählen'}</button></div></div>
-      ${tgt.bg?`<div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2 border-t bdr-line items-center"><div class="sm:col-span-4"><div role="button" tabindex="0" data-action="pick-bg" data-tip="Hintergrundbild verwalten (ändern, Großansicht, herunterladen oder entfernen) — Rechtsklick zum Speichern" class="w-full block p-0 rounded-lg overflow-hidden border bdr-line cursor-pointer hover:opacity-90 transition-opacity"><img src="${tgt.bg}" alt="Hintergrundbild" class="w-full h-24 object-cover block"/></div></div><div class="sm:col-span-8 space-y-2"><div><div class="flex justify-between text-xs font-bold"><span>Schleier</span><span id="bgOvLbl">${tgt.overlay}%</span></div><input id="rngOverlay" type="range" min="0" max="95" value="${tgt.overlay}" class="w-full"/></div><div><div class="flex justify-between text-xs font-bold"><span>Unschärfe</span><span id="bgBlurLbl">${tgt.blur||0} px</span></div><input id="rngBlur" type="range" min="0" max="20" value="${tgt.blur||0}" class="w-full"/></div></div></div>`:''}</div>`,
+      ${safeImgUrl(tgt.bg)?`<div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2 border-t bdr-line items-center"><div class="sm:col-span-4"><div role="button" tabindex="0" data-action="pick-bg" data-tip="Hintergrundbild verwalten (ändern, Großansicht, herunterladen oder entfernen) — Rechtsklick zum Speichern" class="w-full block p-0 rounded-lg overflow-hidden border bdr-line cursor-pointer hover:opacity-90 transition-opacity"><img src="${esc(safeImgUrl(tgt.bg))}" alt="Hintergrundbild" class="w-full h-24 object-cover block"/></div></div><div class="sm:col-span-8 space-y-2"><div><div class="flex justify-between text-xs font-bold"><span>Schleier</span><span id="bgOvLbl">${tgt.overlay}%</span></div><input id="rngOverlay" type="range" min="0" max="95" value="${tgt.overlay}" class="w-full"/></div><div><div class="flex justify-between text-xs font-bold"><span>Unschärfe</span><span id="bgBlurLbl">${tgt.blur||0} px</span></div><input id="rngBlur" type="range" min="0" max="20" value="${tgt.blur||0}" class="w-full"/></div></div></div>`:''}</div>`,
       `<button type="button" data-action="close-modal" class="btn btn-pri px-6">Fertig</button>`,'max-w-3xl');
     const statsHost=m.querySelector('.modal-body');
     if(statsHost) statsHost.insertAdjacentHTML('afterbegin', `<section class="subcard space-y-2 border-emerald-500/30"><h3 class="text-xs font-extrabold text-acc">Statistiken</h3>${CLOUD.currentUser?renderAccountStatsBody():'<p class="text-xs t-mut">Melde dich an, um Spielzeit und Charakter-Stats zu sehen.</p>'}</section>`);
@@ -3620,14 +3647,91 @@ export function renderModalBody(m,fromRenderAll=false){
     return;
   }
   if(UI.modal==='info'){
-    const tabs=`<div class="st-modal-tabs">${[['crashcourse','1. Crashcourse'],['dice','2. Würfelsystem'],['prog','3. Steigerung'],['gloss','4. Glossar'],['patchnotes','Patchnotes']].map(([k,l])=>`<button type="button" data-action="info-tab" data-itab="${k}" class="st-modal-tab ${UI.infoTab===k?'is-active':''}">${k==='patchnotes'?icon('fileText','w-3.5 h-3.5'):''}<span>${l}</span></button>`).join('')}</div>`;
+    const tabs=`<div class="st-modal-tabs">${[['crashcourse','1. Crashcourse'],['dice','2. Würfelsystem'],['prog','3. Steigerung'],['gloss','4. Glossar'],['patchnotes','Patchnotes'],['privacy','Datenschutz']].map(([k,l])=>`<button type="button" data-action="info-tab" data-itab="${k}" class="st-modal-tab ${UI.infoTab===k?'is-active':''}">${k==='patchnotes'?icon('fileText','w-3.5 h-3.5'):(k==='privacy'?icon('shield','w-3.5 h-3.5'):'')}<span>${l}</span></button>`).join('')}</div>`;
     const body=UI.infoTab==='crashcourse'?renderInfoCrashcourseWikiHtml()
     :UI.infoTab==='dice'?renderInfoDiceWikiHtml()
     :UI.infoTab==='prog'?renderInfoProgWikiHtml()
     :UI.infoTab==='patchnotes'?renderPatchnotesTabHtml()
+    :UI.infoTab==='privacy'?renderInfoPrivacyHtml()
     :renderInfoGlossaryHtml();
     m.innerHTML=modalShell('','',body,`<button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`,'max-w-4xl',tabs);
   }
+}
+
+export function renderInfoPrivacyHtml(){
+  const relayOn=CLOUD.liveRelayEnabled!==false;
+  return `<div class="space-y-4">
+    <div class="subcard p-4 border border-[var(--st-bdr-strong)] space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[var(--txt)]">
+          ${icon('shield','w-4 h-4 text-acc')}
+          <span>Datenschutz &amp; Sicherheit</span>
+        </div>
+        <span class="st-chip is-ok">${icon('check','w-3 h-3')}<span>0 Tracker · keine E-Mails</span></span>
+      </div>
+      <p class="text-xs sm:text-sm t-mut leading-relaxed">Scherbensturm ist nach dem Prinzip der <strong class="text-[var(--txt)]">Datenminimierung</strong> aufgebaut. Alle Schriften, Styles, Skripte und der 2FA-QR-Code-Generator laufen vollständig lokal von diesem Server – beim Aufrufen der Seite werden <strong class="text-[var(--txt)]">keine Drittanbieter-Anfragen</strong> ausgelöst.</p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <section class="subcard p-3.5 space-y-2 border bdr-line">
+        <h3 class="text-xs sm:text-sm font-bold text-[var(--txt)] flex items-center gap-1.5">${icon('lock','w-4 h-4 text-acc')}<span>Welche Daten werden gespeichert?</span></h3>
+        <ul class="space-y-1.5 text-xs t-mut leading-relaxed list-disc pl-4">
+          <li><strong class="text-[var(--txt)]">Account:</strong> Gewählter Benutzername sowie ein serverseitig gesalzenes <code class="font-mono">scrypt</code>-Passwort-Hash. <strong class="text-[var(--txt)]">Keine E-Mail-Adressen</strong>, keine Telefonnummern, keine Klarnamen-Pflicht.</li>
+          <li><strong class="text-[var(--txt)]">Zwei-Faktor-Schutz (optional):</strong> TOTP-Secrets werden serverseitig mit <code class="font-mono">AES-256-GCM</code> verschlüsselt gespeichert; 8 Einmal-Backup-Codes liegen nur als Hash vor.</li>
+          <li><strong class="text-[var(--txt)]">Spieldaten:</strong> Charakterbögen, Kampagnen, Karten, Chat-Nachrichten, Notizen und Feedback in privaten Netlify-Speichern – ausschließlich für angemeldete Gruppenmitglieder nach Rollenrechten zugänglich.</li>
+          <li><strong class="text-[var(--txt)]">Schutz vor Brute-Force:</strong> IP-Adressen werden niemals im Klartext gespeichert, sondern ausschließlich kurzzeitig als gesalzener HMAC-Hash für Login-Ratenlimits verwendet.</li>
+        </ul>
+      </section>
+
+      <section class="subcard p-3.5 space-y-2 border bdr-line">
+        <h3 class="text-xs sm:text-sm font-bold text-[var(--txt)] flex items-center gap-1.5">${icon('key','w-4 h-4 text-acc')}<span>Cookies &amp; lokaler Speicher</span></h3>
+        <ul class="space-y-1.5 text-xs t-mut leading-relaxed list-disc pl-4">
+          <li><strong class="text-[var(--txt)]">Technisch notwendiges Session-Cookie:</strong> <code class="font-mono">__Host-st_session</code> (<code class="font-mono">HttpOnly</code>, <code class="font-mono">Secure</code>, <code class="font-mono">SameSite=Lax</code>) dient ausschließlich der sicheren Anmeldung und Zugriffskontrolle.</li>
+          <li><strong class="text-[var(--txt)]">Kein Tracking:</strong> Es werden keine Analyse-, Werbe- oder Marketing-Cookies gesetzt und keine Nutzerprofile über Websites hinweg erstellt.</li>
+          <li><strong class="text-[var(--txt)]">Lokaler Browser-Speicher (<code class="font-mono">localStorage</code>):</strong> Speichert Design-Einstellungen (Dark/Light Mode, Farbpaletten), Fenster-Positionen sowie einen Offline-Zwischenspeicher direkt auf deinem Gerät.</li>
+          <li><strong class="text-[var(--txt)]">Zero-Trust &amp; SVG-Schutz:</strong> Alle Server-Endpunkte prüfen die signierte Sitzung serverseitig; hochgeladene Bilder/SVGs werden auf unzulässige Skripte bereinigt.</li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="subcard p-3.5 space-y-2.5 border bdr-line">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-xs sm:text-sm font-bold text-[var(--txt)] flex items-center gap-1.5">${icon('globe','w-4 h-4 text-acc')}<span>Optionale externe Dienste (transparent &amp; steuerbar)</span></h3>
+        <span class="st-chip is-info">Alle abschaltbar / 2-Klick-geschützt</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+        <div class="p-3 rounded-lg bg-[var(--st-subtle)] border bdr-line space-y-1">
+          <div class="font-bold text-[var(--txt)] flex items-center justify-between gap-1">
+            <span class="inline-flex items-center gap-1.5">${icon('liveDice','w-3.5 h-3.5 text-acc')}<span>Live-Relay (ntfy.sh)</span></span>
+            <span class="st-chip ${relayOn?'is-ok':'is-warn'} !text-[10px]">${relayOn?'Aktiv':'Aus'}</span>
+          </div>
+          <p class="t-mut leading-relaxed">Optional für sofortige Live-Würfel- &amp; Karten-Signale über ein zufälliges, nicht erratbares 256-Bit-Gruppen-Topic (nur für angemeldete Nutzer). Im Admin-Panel jederzeit rotierbar oder vollständig deaktivierbar (dann 100 % Netlify-Polling).</p>
+        </div>
+        <div class="p-3 rounded-lg bg-[var(--st-subtle)] border bdr-line space-y-1">
+          <div class="font-bold text-[var(--txt)] flex items-center justify-between gap-1">
+            <span class="inline-flex items-center gap-1.5">${icon('tv','w-3.5 h-3.5 text-acc')}<span>YouTube Watch-Party</span></span>
+            <span class="st-chip is-ok !text-[10px]">2-Klick-Schutz</span>
+          </div>
+          <p class="t-mut leading-relaxed">Vorschaubilder (<code class="font-mono">i.ytimg.com</code>) und eingebetteter Player (<code class="font-mono">youtube-nocookie.com</code>) werden erst nach deiner ausdrücklichen Freigabe für die aktuelle Sitzung geladen.</p>
+        </div>
+        <div class="p-3 rounded-lg bg-[var(--st-subtle)] border bdr-line space-y-1">
+          <div class="font-bold text-[var(--txt)] flex items-center justify-between gap-1">
+            <span class="inline-flex items-center gap-1.5">${icon('map','w-3.5 h-3.5 text-acc')}<span>WebRTC / STUN</span></span>
+            <span class="st-chip is-info !text-[10px]">In Karte wählbar</span>
+          </div>
+          <p class="t-mut leading-relaxed">Optionale Peer-to-Peer-Direktverbindung für flüssiges Token-Ziehen &amp; Zeichnen. Tauscht technisch bedingt IP-Adressen über <code class="font-mono">stun.l.google.com</code> aus – in den Karten-Optionen jederzeit deaktivierbar.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="subcard p-3.5 border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] space-y-1.5">
+      <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex items-center gap-1.5">
+        ${icon('info','w-4 h-4 text-[var(--st-warn)]')}
+        <span>Hinweis zu Betrieb, Impressum &amp; DSGVO</span>
+      </div>
+      <p class="text-xs t-mut leading-relaxed">Diese Instanz ist durch Login-Pflicht, Gruppen-Einladungscode und <code class="font-mono">noindex/nofollow</code> als <strong class="text-[var(--txt)]">private, geschlossene Spielgruppe</strong> ausgelegt (persönliche/familiäre Nutzung). Sollte die Anwendung künftig öffentlich ohne geschlossene Gruppenbindung betrieben werden, sind ein Impressum (§ 5 DDG) sowie eine vollständige Datenschutzerklärung mit Kontaktdaten des Verantwortlichen (Art. 13 DSGVO) zu hinterlegen.</p>
+    </section>
+  </div>`;
 }
 
 export function renderRestAssistModalHtml(){
@@ -4932,8 +5036,39 @@ export function compressImg(file,maxDim,q,cb){
     const isJpeg=rawType==='image/jpeg'||rawType==='image/jpg'||/\.jpe?g$/.test(fn);
     const isWebp=rawType==='image/webp'||fn.endsWith('.webp');
     const isSvg=rawType==='image/svg+xml'||fn.endsWith('.svg');
-    if((isGif&&file.size<=2*1024*1024)||(isSvg&&file.size<=512*1024)){
-      cb(rawUrl);
+    if(isSvg){
+      const cleanSvgUrl=sanitizeSvgDataUrl(rawUrl);
+      if(!cleanSvgUrl){
+        toast('⚠️ SVG-Datei ist ungültig oder enthält nicht erlaubte Elemente/Skripte.');
+        cb('');
+        return;
+      }
+      const im=new Image();
+      im.onload=()=>{
+        let w=im.width||maxDim||256, h=im.height||maxDim||256;
+        const lim=Math.max(64,Math.min(maxDim||512,1024));
+        if(w>lim||h>lim){
+          if(w>h){h=Math.max(1,Math.round(h*lim/w));w=lim;}
+          else{w=Math.max(1,Math.round(w*lim/h));h=lim;}
+        }
+        try{
+          const cv=document.createElement('canvas');
+          cv.width=w; cv.height=h;
+          const ctx=cv.getContext('2d');
+          ctx.clearRect(0,0,w,h);
+          ctx.drawImage(im,0,0,w,h);
+          const png=cv.toDataURL('image/png');
+          if(png&&png.startsWith('data:image/png;base64,')){ cb(png); return; }
+        }catch{}
+        cb(cleanSvgUrl);
+      };
+      im.onerror=()=>cb(file.size<=512*1024?cleanSvgUrl:'');
+      im.src=cleanSvgUrl;
+      return;
+    }
+    if(isGif&&file.size<=2*1024*1024){
+      const safeGif=safeImgUrl(rawUrl);
+      cb(safeGif);
       return;
     }
     const im=new Image();
@@ -4941,8 +5076,8 @@ export function compressImg(file,maxDim,q,cb){
       let w=im.width||1,h=im.height||1;
       const needsResize=w>maxDim||h>maxDim;
       if(!needsResize&&(isPng||isJpeg||isWebp)&&file.size<=1200*1024){
-        cb(rawUrl);
-        return;
+        const safeRaw=safeImgUrl(rawUrl);
+        if(safeRaw){ cb(safeRaw); return; }
       }
       if(needsResize){
         if(w>h){h=Math.max(1,Math.round(h*maxDim/w));w=maxDim;}
@@ -4958,7 +5093,10 @@ export function compressImg(file,maxDim,q,cb){
       if(!out.startsWith('data:image/')) out=cv.toDataURL('image/jpeg',q);
       cb(out);
     };
-    im.onerror=()=>cb(rawUrl);
+    im.onerror=()=>{
+      toast('⚠️ Bilddatei konnte nicht sicher verarbeitet werden.');
+      cb('');
+    };
     im.src=rawUrl;
   };
   rd.readAsDataURL(file);
@@ -4968,8 +5106,42 @@ export function compressIconImg(file, maxDim = 128, q = 0.86, cb){
   const rd=new FileReader();
   rd.onload=ev=>{
     const rawUrl=String(ev.target.result||'');
-    if(file.type==='image/svg+xml' && file.size<=32768){
-      cb(rawUrl);
+    const rawType=String(file.type||'').toLowerCase();
+    const fn=String(file.name||'').toLowerCase();
+    const isSvg=rawType==='image/svg+xml'||fn.endsWith('.svg');
+    if(isSvg){
+      const cleanSvgUrl=sanitizeSvgDataUrl(rawUrl);
+      if(!cleanSvgUrl){
+        toast('⚠️ SVG-Datei ist ungültig oder enthält nicht erlaubte Elemente/Skripte.');
+        cb('');
+        return;
+      }
+      if(cleanSvgUrl.length<=48*1024 && file.size<=32768){
+        cb(cleanSvgUrl);
+        return;
+      }
+      const im=new Image();
+      im.onload=()=>{
+        let w=im.width||maxDim, h=im.height||maxDim;
+        if(w>maxDim||h>maxDim){
+          if(w>h){h=Math.max(1,Math.round(h*maxDim/w));w=maxDim;}
+          else{w=Math.max(1,Math.round(w*maxDim/h));h=maxDim;}
+        }
+        try{
+          const cv=document.createElement('canvas');
+          cv.width=w; cv.height=h;
+          const ctx=cv.getContext('2d');
+          ctx.clearRect(0,0,w,h);
+          ctx.drawImage(im,0,0,w,h);
+          let out=cv.toDataURL('image/webp',q);
+          if(!out.startsWith('data:image/webp')) out=cv.toDataURL('image/png');
+          cb(out);
+        }catch{
+          cb(cleanSvgUrl);
+        }
+      };
+      im.onerror=()=>cb('');
+      im.src=cleanSvgUrl;
       return;
     }
     const im=new Image();
@@ -4988,7 +5160,7 @@ export function compressIconImg(file, maxDim = 128, q = 0.86, cb){
       if(!out.startsWith('data:image/webp')) out=cv.toDataURL('image/png');
       cb(out);
     };
-    im.onerror=()=>cb(rawUrl);
+    im.onerror=()=>cb('');
     im.src=rawUrl;
   };
   rd.readAsDataURL(file);

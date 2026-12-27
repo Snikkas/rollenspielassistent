@@ -2,7 +2,7 @@ import {
   STORE_KEY, OLD_KEYS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, STATUS_DEFS, DEFAULT_SYSTEM_ICON_SVGS, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, PW_ACTION_TIPS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_CATS, PW_TIERS, DEF_HZ, TABS, COL_PRESETS, DEFAULT_PALETTE_ID, PALETTES, LEGACY_PALETTES, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, CNOTES_DEF, LIVEDICE_DEF, INI_DEF, FBW_DEF, WIN_PREFS_KEY, WIN_KEYS, WIN_DEFAULTS, STUDIO_DOCK_KEY, DOCK_TOOLS, STUDIO_DOCK_DEFAULT_W, STUDIO_DOCK_MIN_W, STUDIO_DOCK_MAX_W, PW_MODE_KEY, PW_READ_WIDTH_KEY, PW_READ_WIDTH_PRESETS, DEF_FB_FOLDERS, GUEST_THEME_KEY, USER_BG_LOCAL_PREFIX, THEME_BG_SYNC_LIMIT, THEME_SYNC_DEBOUNCE_MS, SCROLL_KEY_SEL, SCROLL_Y_SEL, SCROLL_X_SEL
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, toFlt, isHex, sortAlpha, simpleHash, sortTagDefs, sanitizeSecHierarchy, safeStorageSet, setStorageToast, warnCatch
+  $, uid, stamp, esc, clone, toInt, toFlt, isHex, sortAlpha, simpleHash, sortTagDefs, sanitizeSecHierarchy, safeStorageSet, setStorageToast, warnCatch, safeImgUrl, safeCssUrl
 } from './utils.js';
 import {
   icon
@@ -48,8 +48,8 @@ export function getSheetActiveStatuses(sheet=S){
   return out;
 }
 export function renderSystemIconHtml(iconKey, sizeCls = 'w-4 h-4'){
-  const url=String(CUSTOM_ICONS?.icons?.[iconKey]||'').trim();
-  if(url&&/^(?:data:image\/|https?:\/\/|\/|\.\/)/i.test(url)){
+  const url=safeImgUrl(CUSTOM_ICONS?.icons?.[iconKey]);
+  if(url){
     return `<img src="${esc(url)}" alt="" class="${sizeCls} object-contain shrink-0 rounded-sm pointer-events-none"/>`;
   }
   const fn=DEFAULT_SYSTEM_ICON_SVGS[iconKey];
@@ -2540,7 +2540,7 @@ export function normalizeInitiativeState(raw){
 export function createEmptyRegistry(){
   return {users:{},claims:{},charCampaigns:{},enemyMeta:{},enemyFolders:[],initiatives:{},publicNotes:{},campaignSharedNotes:{},deletedCharIds:[],campaigns:[{id:'default',name:'Ohne Kampagne / Allgemein',allowedUsers:[],gmUsers:[],img:'',archived:false,archivedAt:'',archivedAtMs:0}],gmUsers:[],lobbyLogo:'',adminHash:'',diceFeed:[],diceClearedAt:0,diceClearedByCamp:{},charLobby:{},charStats:{}};
 }
-export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,loadingCharId:'',syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,lobbyCharSearch:'',currentUser:'',isAdmin:false,isSuperAdmin:false,has2fa:false,backupCodesRemaining:0,totpEnabledAtMs:0,usersWith2fa:[],mustChangePassword:false,superAdminKey:'snikkas',coAdmins:[],hasInviteCode:false,inviteCode:'',inviteRequired:true,hasAnyUsers:true,authChecked:false,authConfigured:true,authServerAvailable:true,showAdminBar:false,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',gmEnemyStanceFilter:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateStance:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:createEmptyRegistry()};
+export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,loadingCharId:'',syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,lobbyCharSearch:'',currentUser:'',isAdmin:false,isSuperAdmin:false,has2fa:false,backupCodesRemaining:0,totpEnabledAtMs:0,usersWith2fa:[],mustChangePassword:false,superAdminKey:'snikkas',coAdmins:[],hasInviteCode:false,inviteCode:'',inviteRequired:true,hasAnyUsers:true,liveRelayEnabled:true,liveDiceTopic:'',authChecked:false,authConfigured:true,authServerAvailable:true,showAdminBar:false,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',gmEnemyStanceFilter:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateStance:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:createEmptyRegistry()};
 export function resetCloudRuntimeState(){
   CLOUD.list=[];
   CLOUD.trashedList=[];
@@ -2563,6 +2563,7 @@ export function resetCloudRuntimeState(){
   CLOUD.diceFeed=[];
   CLOUD.secretRolls=[];
   CLOUD.diceConnected=false;
+  CLOUD.liveDiceTopic='';
   CLOUD.confirmClearDice=false;
   CLOUD.registry=createEmptyRegistry();
   FEEDBACK.loaded=false;
@@ -2789,8 +2790,8 @@ export function renderUserNamePill(username, opts={}){
   const raw=String(username||'').trim();
   if(!raw) return '';
   const cls=String(opts.cls||'px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/40');
-  const avUrl=opts.showAvatar?getUserAvatar(raw):'';
-  const icon=avUrl?`<img src="${avUrl}" class="w-5 h-5 rounded-full object-cover shrink-0 border border-white/20" alt=""/>`:(opts.icon!==undefined?opts.icon:'👤 ');
+  const avUrl=opts.showAvatar?safeImgUrl(getUserAvatar(raw)):'';
+  const icon=avUrl?`<img src="${esc(avUrl)}" class="w-5 h-5 rounded-full object-cover shrink-0 border border-white/20" alt=""/>`:(opts.icon!==undefined?opts.icon:'👤 ');
   const key=findUserKeyByName(raw)||findUserKeyById(raw);
   const isSelf=Boolean(CLOUD.currentUser&&CLOUD.currentUser.trim().toLowerCase()===raw.toLowerCase());
   const canOpen=Boolean(canViewUserProfile(raw)&&(key||isSelf));
@@ -4300,9 +4301,10 @@ export function applyTheme(){
   st.setProperty('--st-npc-b',isLt?'rgba(67,56,202,.28)':'rgba(165,180,252,.30)');
   st.setProperty('--st-shadow',isLt?'0 1px 2px rgba(15,23,42,.05), 0 6px 18px rgba(15,23,42,.04)':'0 1px 2px rgba(0,0,0,.22), 0 8px 24px rgba(0,0,0,.14)');
   const bgL=$('bgLayer'), bgS=$('bgScrim');
-  if(sc.bg){
+  const safeBg=safeCssUrl(sc.bg);
+  if(safeBg){
     const bl=Math.max(0,Math.min(20,toInt(sc.blur,0)));
-    bgL.style.backgroundImage=`url("${sc.bg}")`; bgL.style.backgroundSize=sc.fit||'cover';
+    bgL.style.backgroundImage=`url("${safeBg}")`; bgL.style.backgroundSize=sc.fit||'cover';
     bgL.style.backgroundPosition=sc.pos==='top'?'center top':sc.pos==='bottom'?'center bottom':'center center';
     bgL.style.filter=bl>0?`blur(${bl}px)`:'none'; bgL.style.transform=bl>0?'scale(1.04)':'none';
     bgS.style.opacity=String(Math.max(0,Math.min(95,toInt(sc.overlay,75)))/100);

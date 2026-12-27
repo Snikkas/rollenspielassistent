@@ -52,7 +52,10 @@ import {
   loadAuthUser,
   saveAuthUser,
   deleteAuthUser,
-  resolveSession
+  resolveSession,
+  isValidLiveDiceTopic,
+  generateLiveDiceTopic,
+  ensureLiveDiceTopic
 } from "../lib/session.mjs";
 
 const REGISTRY_ID = "_lobby_meta_registry_";
@@ -224,6 +227,13 @@ function buildSessionResponseData(session, authConfig, hasAnyUsers) {
     inviteRequired: authConfig?.inviteRequired !== false,
     hasAnyUsers: Boolean(hasAnyUsers)
   };
+  if (session?.authenticated && !session.mustChangePassword) {
+    const relayOn = authConfig?.liveRelayEnabled !== false;
+    base.liveRelayEnabled = relayOn;
+    base.liveDiceTopic = relayOn && isValidLiveDiceTopic(authConfig?.liveDiceTopic)
+      ? String(authConfig.liveDiceTopic)
+      : "";
+  }
   if (session?.authenticated && session.isAdmin) {
     base.coAdmins = normalizeCoAdmins(authConfig?.coAdmins);
     base.usersWith2fa = normalizeUsersWith2fa(authConfig?.usersWith2fa);
@@ -266,11 +276,14 @@ function defaultAuthUserDoc(username, passwordHash, extra = {}) {
 }
 
 async function handleMe(req, authStore, charsStore) {
-  const [session, authConfig, regBlob] = await Promise.all([
+  let [session, authConfig, regBlob] = await Promise.all([
     resolveSession(req, authStore),
     loadAuthConfig(authStore),
     readRegistryBlob(charsStore)
   ]);
+  if (session?.authenticated && !session.mustChangePassword) {
+    authConfig = await ensureLiveDiceTopic(authStore, authConfig);
+  }
   const anyUsers = await hasAnyAccounts(authStore, charsStore, regBlob);
   return jsonResp(buildSessionResponseData(session, authConfig, anyUsers), 200, req);
 }
@@ -399,6 +412,9 @@ async function handleLogin(req, body, authStore, charsStore) {
     mustChangePassword: Boolean(userDoc.mustChangePassword),
     sessionVersion: Number(userDoc.sessionVersion || 1)
   };
+  if (!session.mustChangePassword) {
+    authConfig = await ensureLiveDiceTopic(authStore, authConfig);
+  }
   const anyUsers = true;
   const res = jsonResp(buildSessionResponseData(session, authConfig, anyUsers), 200, req);
   return withCookies(res, [makeSessionCookie(req, userDoc), buildClearMfaCookie(req)]);
@@ -420,7 +436,7 @@ async function handleRegister(req, body, authStore, charsStore) {
   const pwCheck = validatePasswordLength(body?.password);
   if (!pwCheck.ok) return jsonResp({ ok: false, error: pwCheck.error }, 400, req);
 
-  const [authConfig, regBlob, existingAuthUser] = await Promise.all([
+  let [authConfig, regBlob, existingAuthUser] = await Promise.all([
     loadAuthConfig(authStore),
     readRegistryBlob(charsStore),
     loadAuthUser(authStore, nameCheck.userKey)
@@ -459,6 +475,7 @@ async function handleRegister(req, body, authStore, charsStore) {
   const userDoc = defaultAuthUserDoc(nameCheck.name, passwordHash);
   await saveAuthUser(authStore, userDoc);
   await ensureRegistryUserEntry(charsStore, nameCheck.name, { stripLegacyPassHash: true });
+  authConfig = await ensureLiveDiceTopic(authStore, authConfig);
 
   const session = {
     authenticated: true,
@@ -531,10 +548,14 @@ async function handleChangePassword(req, body, authStore) {
     updatedAtMs: Date.now()
   });
 
+  const authConfig = await ensureLiveDiceTopic(authStore, await loadAuthConfig(authStore));
+  const relayOn = authConfig.liveRelayEnabled !== false;
   const res = jsonResp({
     ok: true,
     user: nextDoc.username,
-    mustChangePassword: false
+    mustChangePassword: false,
+    liveRelayEnabled: relayOn,
+    liveDiceTopic: relayOn && isValidLiveDiceTopic(authConfig.liveDiceTopic) ? authConfig.liveDiceTopic : ""
   }, 200, req);
   return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: Boolean(session.mfaPassed) })]);
 }
@@ -730,11 +751,11 @@ async function handleEmergencyRecovery(req, body, authStore, charsStore) {
   const nextUsersWith2fa = reset2fa
     ? normalizeUsersWith2fa(authConfig.usersWith2fa).filter((k) => k !== superKey)
     : normalizeUsersWith2fa(authConfig.usersWith2fa);
-  const nextCfg = await saveAuthConfig(authStore, {
+  const nextCfg = await ensureLiveDiceTopic(authStore, await saveAuthConfig(authStore, {
     ...authConfig,
     legacyAdminMigrated: true,
     usersWith2fa: nextUsersWith2fa
-  });
+  }));
 
   const session = {
     authenticated: true,
@@ -1363,7 +1384,10 @@ async function handleVerify2fa(req, body, authStore) {
     mustChangePassword: Boolean(nextDoc.mustChangePassword),
     sessionVersion: Number(nextDoc.sessionVersion || 1)
   };
-  const res = jsonResp({ ...buildSessionResponseData(session, authConfig, true), usedBackupCode }, 200, req);
+  const effCfg = !session.mustChangePassword
+    ? await ensureLiveDiceTopic(authStore, authConfig)
+    : authConfig;
+  const res = jsonResp({ ...buildSessionResponseData(session, effCfg, true), usedBackupCode }, 200, req);
   return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: true }), buildClearMfaCookie(req)]);
 }
 
@@ -1555,6 +1579,43 @@ async function handleAdminReset2fa(req, body, authStore) {
   }, 200, req);
 }
 
+async function handleSetLiveRelay(req, body, authStore) {
+  const session = await resolveSession(req, authStore);
+  if (!session) return jsonResp({ ok: false, error: "Nicht angemeldet." }, 401, req);
+  if (session.mustChangePassword) {
+    return jsonResp({ ok: false, error: "Bitte zuerst das neue Passwort festlegen." }, 403, req);
+  }
+  if (!session.isAdmin) {
+    return jsonResp({ ok: false, error: "Nur Admins dürfen das Echtzeit-Relay verwalten." }, 403, req);
+  }
+
+  const authConfig = await loadAuthConfig(authStore);
+  const wantRotate = body?.rotate === true;
+  const hasEnabledFlag = typeof body?.enabled === "boolean";
+  if (!wantRotate && !hasEnabledFlag) {
+    return jsonResp({ ok: false, error: "Keine Änderung für das Echtzeit-Relay angegeben." }, 400, req);
+  }
+
+  const nextEnabled = hasEnabledFlag ? body.enabled : authConfig.liveRelayEnabled !== false;
+  let nextTopic = String(authConfig.liveDiceTopic || "").trim();
+  if (wantRotate || (nextEnabled && !isValidLiveDiceTopic(nextTopic))) {
+    nextTopic = generateLiveDiceTopic();
+  }
+
+  const nextCfg = await saveAuthConfig(authStore, {
+    ...authConfig,
+    liveRelayEnabled: nextEnabled,
+    liveDiceTopic: nextTopic
+  });
+
+  return jsonResp({
+    ok: true,
+    liveRelayEnabled: nextCfg.liveRelayEnabled !== false,
+    liveDiceTopic: nextCfg.liveRelayEnabled !== false ? nextCfg.liveDiceTopic : "",
+    rotated: wantRotate
+  }, 200, req);
+}
+
 async function handleAuthRequest(req) {
   if (req.method === "OPTIONS") {
     return preflightResponse(AUTH_METHODS, req);
@@ -1604,6 +1665,7 @@ async function handleAuthRequest(req) {
     if (action === "adminResetPassword") return await handleAdminResetPassword(req, body, authStore, charsStore);
     if (action === "setCoAdmin") return await handleSetCoAdmin(req, body, authStore, charsStore);
     if (action === "setInviteCode") return await handleSetInviteCode(req, body, authStore);
+    if (action === "setLiveRelay") return await handleSetLiveRelay(req, body, authStore);
     if (action === "emergencyRecovery") return await handleEmergencyRecovery(req, body, authStore, charsStore);
     if (action === "renameUser") return await handleRenameUser(req, body, authStore, charsStore);
     if (action === "adminDeleteUser") return await handleAdminDeleteUser(req, body, authStore);

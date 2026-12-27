@@ -173,6 +173,15 @@ export function optionsHtml(c) {
   const dice = c.live
     ? `<label class="map-check"><input type="checkbox" data-map="dice-feed" ${c.diceOn ? 'checked' : ''}>Würfelergebnisse im Chat zeigen</label>`
     : '<p class="map-note">Der Würfelfeed gilt in der Kampagnenkarte.</p>';
+  const rtcOn = c.rtcEnabled !== false;
+  const rtcPeers = Number(c.rtcStats?.openPeers || 0);
+  const rtcSec = c.live
+    ? `<h3>Datenschutz &amp; Direktverbindung</h3>
+      <label class="map-check"><input type="checkbox" data-map="rtc-toggle" ${rtcOn ? 'checked' : ''}>Peer-to-Peer-Direktverbindung (WebRTC) nutzen</label>
+      <p id="mapRtcStatusNote" class="map-note">${rtcOn
+        ? `Status: Aktiv (${rtcPeers} direkte ${rtcPeers === 1 ? 'Verbindung' : 'Verbindungen'}). WebRTC beschleunigt Token-Bewegungen &amp; Zeichnen direkt zwischen Spielern. Technisch bedingt werden dabei IP-Adressen über STUN-Server (<code>stun.l.google.com</code>) ausgetauscht.`
+        : 'Status: Deaktiviert. Es werden keine STUN-/WebRTC-Verbindungen aufgebaut – alle Karten-Updates laufen rein über Server-Polling.'}</p>`
+    : '';
    return `<div class="map-options">
      <details class="map-fold"><summary>Farbschema</summary>
        <p class="map-note">Dieselben Schemas wie auf dem Charakterbogen, inklusive eigener Paletten des Accounts.</p>
@@ -183,6 +192,7 @@ export function optionsHtml(c) {
     <label class="map-note">Farbe <input id="mapAccent" type="color" value="${esc(c.accent)}"></label>
     <h3>Chat</h3>
     ${dice}
+    ${rtcSec}
     ${file}
   </div>`;
 }

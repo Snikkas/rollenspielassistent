@@ -1,8 +1,18 @@
+import crypto from "node:crypto";
 import { openStore } from "./shared.mjs";
 import { hasAuthSecret, readSessionCookie, verifySessionToken } from "./auth-crypto.mjs";
 
 export const AUTH_STORE_NAME = "scherbensturm-auth";
 export const AUTH_CONFIG_KEY = "_config_";
+const LIVE_TOPIC_RE = /^st_live_[A-Za-z0-9_-]{43}$/;
+
+export function isValidLiveDiceTopic(topic) {
+  return LIVE_TOPIC_RE.test(String(topic || "").trim());
+}
+
+export function generateLiveDiceTopic() {
+  return `st_live_${crypto.randomBytes(32).toString("base64url")}`;
+}
 
 export function getAuthStore() {
   return openStore(AUTH_STORE_NAME);
@@ -69,6 +79,7 @@ export function defaultAuthConfig() {
     inviteCodeEnc: "",
     inviteRequired: true,
     liveDiceTopic: "",
+    liveRelayEnabled: true,
     legacyAdminMigrated: false,
     updatedAtMs: 0
   };
@@ -84,7 +95,9 @@ export async function loadAuthConfig(authStore) {
         ...raw,
         coAdmins: normalizeCoAdmins(raw.coAdmins),
         usersWith2fa: normalizeUsersWith2fa(raw.usersWith2fa),
-        inviteRequired: raw.inviteRequired !== false
+        inviteRequired: raw.inviteRequired !== false,
+        liveDiceTopic: String(raw.liveDiceTopic || "").trim(),
+        liveRelayEnabled: raw.liveRelayEnabled !== false
       };
     }
   } catch (err) {
@@ -101,10 +114,22 @@ export async function saveAuthConfig(authStore, cfg) {
     coAdmins: normalizeCoAdmins(cfg?.coAdmins),
     usersWith2fa: normalizeUsersWith2fa(cfg?.usersWith2fa),
     inviteRequired: cfg?.inviteRequired !== false,
+    liveDiceTopic: String(cfg?.liveDiceTopic || "").trim(),
+    liveRelayEnabled: cfg?.liveRelayEnabled !== false,
     updatedAtMs: Date.now()
   };
   await store.setJSON(AUTH_CONFIG_KEY, next);
   return next;
+}
+
+export async function ensureLiveDiceTopic(authStore, authConfig = null) {
+  const cfg = authConfig || (await loadAuthConfig(authStore));
+  if (cfg.liveRelayEnabled === false) return cfg;
+  if (isValidLiveDiceTopic(cfg.liveDiceTopic)) return cfg;
+  return await saveAuthConfig(authStore, {
+    ...cfg,
+    liveDiceTopic: generateLiveDiceTopic()
+  });
 }
 
 export async function loadAuthUser(authStore, username) {

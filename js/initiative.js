@@ -2,7 +2,7 @@ import {
   STATUS_DEFS, WIN_DEFAULTS, ACTION_WEIGHTS
 } from './constants.js';
 import {
-  $, uid, esc, toInt, fmtSign
+  $, uid, esc, toInt, fmtSign, safeImgUrl
 } from './utils.js';
 import {
   hooks
@@ -1612,7 +1612,7 @@ export function renderInitiativeBodyHtml(campId = getActiveInitiativeCampaignId(
                 ${isGm
                   ? `<button type="button" data-action="ini-set-active" data-camp="${esc(cid)}" data-id="${esc(e.id)}" aria-label="Als aktiven Zug setzen" data-tip="Als aktiven Zug setzen" class="w-6 h-6 rounded-md font-bold text-[11px] shrink-0 flex items-center justify-center cursor-pointer border" style="${isCur ? 'background:var(--st-warn);color:#0f172a;border-color:transparent' : 'background:var(--st-subtle);border-color:var(--bdr);color:var(--mut)'}">${isCur ? icon('play', 'w-3 h-3') : (idx + 1)}</button>`
                   : `<span class="w-6 h-6 rounded-md font-bold text-[11px] shrink-0 flex items-center justify-center border" style="${isCur ? 'background:var(--st-warn);color:#0f172a;border-color:transparent' : 'background:var(--st-subtle);border-color:var(--bdr);color:var(--mut)'}">${isCur ? icon('play', 'w-3 h-3') : (idx + 1)}</span>`}
-                <div class="st-entity-av !w-7 !h-7 ${e.isEnemy ? 'is-npc' : ''}">${av ? `<img src="${av}" alt=""/>` : icon(e.isEnemy ? 'npc' : 'user', 'w-3.5 h-3.5')}</div>
+                <div class="st-entity-av !w-7 !h-7 ${e.isEnemy ? 'is-npc' : ''}">${safeImgUrl(av) ? `<img src="${esc(safeImgUrl(av))}" alt=""/>` : icon(e.isEnemy ? 'npc' : 'user', 'w-3.5 h-3.5')}</div>
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-1 min-w-0">
                     <span class="font-bold text-xs truncate">${esc(e.name)}</span>
