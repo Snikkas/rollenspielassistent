@@ -8,7 +8,7 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  resetCloudRuntimeState, syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, stepInvQtyValue, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  resetCloudRuntimeState, resetNewCharDraft, validateImportedCharacterJson, findDuplicateCharacterName, syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, stepInvQtyValue, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, ensureRestActions, resetRestActionsFor, consumeRestAction, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
@@ -5898,22 +5898,56 @@ document.addEventListener('click',async e=>{
     case 'lobby-new-sheet': {
       if(!CLOUD.currentUser){toast('Charaktererstellung ist nur für angemeldete Spieler-Accounts möglich.');break;}
       CLOUD.newCharOpen=!CLOUD.newCharOpen;
-      const allowed=getCreatableCampaigns(CLOUD.currentUser);
-      CLOUD.newCharCampId=allowed.some(x=>x.id===CLOUD.activeCampaignId)?CLOUD.activeCampaignId:'default';
+      if(!CLOUD.newCharOpen){
+        resetNewCharDraft();
+      }else{
+        const allowed=getCreatableCampaigns(CLOUD.currentUser);
+        CLOUD.newCharCampId=allowed.some(x=>x.id===CLOUD.activeCampaignId)?CLOUD.activeCampaignId:'default';
+      }
       renderMain(); renderModal();
-      if(CLOUD.newCharOpen) setTimeout(()=>($('inpNewCharName')||$('inpHomeCharName'))?.focus(),40);
+      if(CLOUD.newCharOpen&&CLOUD.newCharMode!=='import') setTimeout(()=>($('inpNewCharName')||$('inpHomeCharName'))?.focus(),40);
+      break;
+    }
+    case 'new-char-mode': {
+      const nextMode=el.dataset.mode==='import'?'import':'blank';
+      CLOUD.newCharMode=nextMode;
+      CLOUD.newCharImportError='';
+      renderMain();
+      if(nextMode==='blank') setTimeout(()=>($('inpNewCharName')||$('inpHomeCharName'))?.focus(),40);
+      break;
+    }
+    case 'new-char-pick-json': {
+      if(!CLOUD.currentUser){toast('Charaktererstellung ist nur für angemeldete Spieler-Accounts möglich.');break;}
+      CLOUD.newCharMode='import';
+      $('fileNewCharImport')?.click();
+      break;
+    }
+    case 'new-char-clear-json': {
+      CLOUD.newCharImportData=null;
+      CLOUD.newCharImportFileName='';
+      CLOUD.newCharImportPreview=null;
+      CLOUD.newCharImportError='';
+      CLOUD.newCharName='';
+      renderMain();
       break;
     }
     case 'create-user-char-cancel': {
       CLOUD.newCharOpen=false;
+      resetNewCharDraft();
       renderMain(); renderModal();
       break;
     }
     case 'create-user-char-confirm': {
+      const cmp=$('selNewCharCamp')?.value||CLOUD.newCharCampId||CLOUD.activeCampaignId||'default';
+      if(CLOUD.newCharMode==='import'){
+        if(!CLOUD.newCharImportData){toast('Bitte zuerst eine Charakter-Datei (.json) auswählen.');break;}
+        const nm=($('inpNewCharName')?.value??CLOUD.newCharName??CLOUD.newCharImportPreview?.name??'').trim();
+        createNewUserCharacter({name:nm,campaignId:cmp,private:false,importJson:CLOUD.newCharImportData});
+        break;
+      }
       const nm=($('inpNewCharName')?.value??CLOUD.newCharName??'').trim();
       const anc=($('inpNewCharAncestry')?.value??CLOUD.newCharAncestry??'').trim();
       const con=($('inpNewCharConcept')?.value??CLOUD.newCharConcept??'').trim();
-      const cmp=$('selNewCharCamp')?.value||CLOUD.newCharCampId||CLOUD.activeCampaignId||'default';
       createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:cmp,private:false});
       break;
     }
@@ -5930,9 +5964,15 @@ document.addEventListener('click',async e=>{
     case 'open-account-stats':
     case 'open-settings': if(!CLOUD.currentUser) break; closeMobileNav(); S.appearance.editScope=(UI.inLobby||UI.inHome||CLOUD.viewingRemote)?'lobby':S.activeTab; UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
     case 'create-home-char': {
-      const nm=($('inpHomeCharName')?.value||'').trim();
-      const anc=($('inpHomeCharAnc')?.value||'').trim();
-      const con=($('inpHomeCharCon')?.value||'').trim();
+      if(CLOUD.newCharMode==='import'){
+        if(!CLOUD.newCharImportData){toast('Bitte zuerst eine Charakter-Datei (.json) auswählen.');break;}
+        const nm=($('inpHomeCharName')?.value??CLOUD.newCharName??CLOUD.newCharImportPreview?.name??'').trim();
+        createNewUserCharacter({name:nm,campaignId:'default',private:true,importJson:CLOUD.newCharImportData});
+        break;
+      }
+      const nm=($('inpHomeCharName')?.value??CLOUD.newCharName??'').trim();
+      const anc=($('inpHomeCharAnc')?.value??CLOUD.newCharAncestry??'').trim();
+      const con=($('inpHomeCharCon')?.value??CLOUD.newCharConcept??'').trim();
       if(!nm){toast('Bitte einen Namen eingeben.');break;}
       createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:'default',private:true});
       break;
@@ -7950,9 +7990,9 @@ document.addEventListener('input',e=>{
     }
     return;
   }
-  if(e.target?.id==='inpNewCharName'){CLOUD.newCharName=e.target.value;return;}
-  if(e.target?.id==='inpNewCharAncestry'){CLOUD.newCharAncestry=e.target.value;return;}
-  if(e.target?.id==='inpNewCharConcept'){CLOUD.newCharConcept=e.target.value;return;}
+  if(e.target?.id==='inpNewCharName'||e.target?.id==='inpHomeCharName'){CLOUD.newCharName=e.target.value;if(CLOUD.newCharMode==='import')updateNewCharDupHintDOM();return;}
+  if(e.target?.id==='inpNewCharAncestry'||e.target?.id==='inpHomeCharAnc'){CLOUD.newCharAncestry=e.target.value;return;}
+  if(e.target?.id==='inpNewCharConcept'||e.target?.id==='inpHomeCharCon'){CLOUD.newCharConcept=e.target.value;return;}
   if(e.target?.id==='inpNewTplName'){CLOUD.newTemplateName=e.target.value;return;}
   if(e.target?.id==='inpNewTplAncestry'){CLOUD.newTemplateAncestry=e.target.value;return;}
   if(e.target?.id==='inpNewTplConcept'){CLOUD.newTemplateConcept=e.target.value;return;}
@@ -10220,7 +10260,87 @@ document.addEventListener('change',e=>{
     el.value='';
     return;
   }
+  if(el.id==='fileNewCharImport'&&el.files[0]){
+    loadNewCharImportFile(el.files[0]);
+    el.value='';
+    return;
+  }
   if(el.id==='fileImport'&&el.files[0]){const r=new FileReader();r.onload=ev=>{try{mergeLoaded(JSON.parse(ev.target.result)); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:''}); UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; syncBodyScrollLock(); exitLobbyNeutralDice(); renderAll(true);toast('Charakterbogen importiert!');}catch(err){toast('Ungültige JSON-Datei.');}};r.readAsText(el.files[0]);el.value='';}
+});
+
+function updateNewCharDupHintDOM(){
+  const box=$('newCharDupHint'), txt=$('newCharDupHintText');
+  if(!box||!txt) return;
+  const effName=String(CLOUD.newCharName||CLOUD.newCharImportPreview?.name||'').trim();
+  const dup=findDuplicateCharacterName(effName);
+  if(dup){
+    txt.textContent=`Ein Charakter namens „${dup.name}“ existiert bereits – beim Import wird automatisch eine eigene ID angelegt, sodass keine Konflikte entstehen.`;
+    box.classList.remove('hidden');
+  }else{
+    txt.textContent='';
+    box.classList.add('hidden');
+  }
+}
+
+function loadNewCharImportFile(file){
+  if(!file) return;
+  if(file.size>15*1024*1024){
+    CLOUD.newCharImportError='Die Datei ist zu groß (maximal 15 MB).';
+    renderMain();
+    toast('⚠️ Datei zu groß (max. 15 MB).');
+    return;
+  }
+  const r=new FileReader();
+  r.onload=ev=>{
+    try{
+      const parsed=JSON.parse(ev.target.result);
+      const check=validateImportedCharacterJson(parsed);
+      if(!check.ok){
+        CLOUD.newCharImportError=check.error;
+        renderMain();
+        toast(`⚠️ ${check.error}`);
+        return;
+      }
+      CLOUD.newCharMode='import';
+      CLOUD.newCharImportData=parsed;
+      CLOUD.newCharImportFileName=String(file.name||'charakter.json');
+      CLOUD.newCharImportPreview=check.preview;
+      CLOUD.newCharImportError='';
+      CLOUD.newCharName=check.preview.name||CLOUD.newCharImportFileName.replace(/\.json$/i,'').trim();
+      renderMain();
+      toast(`📄 „${CLOUD.newCharName||CLOUD.newCharImportFileName}“ bereit zum Importieren.`);
+    }catch(err){
+      CLOUD.newCharImportError='Ungültige JSON-Datei (konnte nicht gelesen werden).';
+      renderMain();
+      toast('⚠️ Ungültige JSON-Datei.');
+    }
+  };
+  r.onerror=()=>{
+    CLOUD.newCharImportError='Datei konnte nicht gelesen werden.';
+    renderMain();
+    toast('⚠️ Datei konnte nicht gelesen werden.');
+  };
+  r.readAsText(file);
+}
+
+document.addEventListener('dragover',e=>{
+  const dz=e.target?.closest?.('[data-new-char-dropzone]');
+  if(!dz) return;
+  e.preventDefault();
+  dz.style.borderColor='var(--st-ok)';
+});
+document.addEventListener('dragleave',e=>{
+  const dz=e.target?.closest?.('[data-new-char-dropzone]');
+  if(!dz) return;
+  if(!dz.contains(e.relatedTarget)) dz.style.borderColor='';
+});
+document.addEventListener('drop',e=>{
+  const dz=e.target?.closest?.('[data-new-char-dropzone]');
+  if(!dz) return;
+  e.preventDefault();
+  dz.style.borderColor='';
+  const file=e.dataTransfer?.files?.[0];
+  if(file) loadNewCharImportFile(file);
 });
 
 function showLobbyAuthError(msg){

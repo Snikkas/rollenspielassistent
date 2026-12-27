@@ -9,7 +9,7 @@ import { icon } from './icons.js';
 import {
   CLOUD, UI, S, saveRegistryLocal, getCharOwner, getCharCampaignId, isEnemySheet,
   findUserKeyByName, getUserAvatar, toast, getCampaigns, getAccessibleCampaigns,
-  canManageCampaign, isGlobalGM
+  canManageCampaign, isGlobalGM, findDuplicateCharacterName
 } from './state.js';
 
 const PLAY_CAP_MS = 90000;
@@ -347,6 +347,88 @@ function authFormHtml() {
   </div>`;
 }
 
+export function renderNewCharModeTabsHtml() {
+  const isImp = CLOUD.newCharMode === 'import';
+  return `<div class="inline-flex items-center gap-1 p-0.5 rounded-lg border bdr-line bg-[var(--surf2)]" role="tablist" aria-label="Erstellungsmodus">
+    <button type="button" role="tab" aria-selected="${!isImp ? 'true' : 'false'}" data-action="new-char-mode" data-mode="blank" class="btn !py-1 !px-2 text-[11px] font-semibold ${!isImp ? 'btn-ok' : 'btn-ghost'}">${icon('plus', 'w-3 h-3')}<span>Leerer Bogen</span></button>
+    <button type="button" role="tab" aria-selected="${isImp ? 'true' : 'false'}" data-action="new-char-mode" data-mode="import" class="btn !py-1 !px-2 text-[11px] font-semibold ${isImp ? 'btn-ok' : 'btn-ghost'}">${icon('upload', 'w-3 h-3')}<span>Aus .json importieren</span></button>
+  </div>`;
+}
+
+export function renderNewCharImportBodyHtml({ nameInputId, campaignSelectHtml = '', confirmAction, hintText = '' }) {
+  const hasFile = Boolean(CLOUD.newCharImportData && CLOUD.newCharImportPreview);
+  const pv = CLOUD.newCharImportPreview;
+  const errBox = CLOUD.newCharImportError
+    ? `<div role="alert" class="rounded-lg border px-2.5 py-2 text-xs font-semibold flex items-start gap-2 min-w-0" style="border-color:var(--st-danger-b);background:var(--st-danger-s);color:var(--st-danger)">${icon('alertTriangle', 'w-3.5 h-3.5 shrink-0 mt-0.5')}<span class="min-w-0 break-words">${esc(CLOUD.newCharImportError)}</span></div>`
+    : '';
+  if (!hasFile) {
+    return `<div class="space-y-2.5 min-w-0">
+      <div data-new-char-dropzone="1" class="rounded-xl border border-dashed bdr-line bg-[var(--surf2)] p-4 text-center space-y-2 transition-colors">
+        <div class="inline-flex items-center justify-center w-9 h-9 rounded-xl border mx-auto" style="border-color:var(--st-ok-b);background:var(--st-ok-s);color:var(--st-ok)">${icon('upload', 'w-4 h-4')}</div>
+        <div class="text-xs font-bold">Charakter-Export (.json) auswählen oder hierher ziehen</div>
+        <p class="text-[11px] t-mut max-w-md mx-auto leading-relaxed">Erstellt einen komplett eigenständigen neuen Charakterbogen mit eigener ID – auch wenn derselbe Name bereits existiert.</p>
+        <div class="pt-1">
+          <button type="button" data-action="new-char-pick-json" class="btn btn-ok py-1.5 px-3.5 text-xs font-bold">${icon('upload', 'w-3.5 h-3.5')}<span>.json-Datei wählen</span></button>
+        </div>
+      </div>
+      ${errBox}
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <button type="button" data-action="create-user-char-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
+      </div>
+    </div>`;
+  }
+  const effName = String(CLOUD.newCharName || pv.name || '').trim();
+  const dup = findDuplicateCharacterName(effName);
+  const subParts = [pv.ancestry, pv.concept].filter(Boolean).join(' · ');
+  const avatarHtml = pv.avatar
+    ? `<img src="${esc(pv.avatar)}" alt="" class="w-10 h-10 rounded-lg object-cover border bdr-line shrink-0"/>`
+    : `<div class="w-10 h-10 rounded-lg border bdr-line bg-[var(--surf2)] flex items-center justify-center shrink-0 t-mut">${icon('user', 'w-5 h-5')}</div>`;
+  return `<div class="space-y-2.5 min-w-0">
+    <div data-new-char-dropzone="1" class="rounded-xl border bdr-line bg-[var(--surf2)] p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0">
+      <div class="flex items-center gap-2.5 min-w-0">
+        ${avatarHtml}
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+            <span class="inline-flex items-center gap-1 text-xs font-bold min-w-0 truncate">${icon('fileText', 'w-3.5 h-3.5 t-mut shrink-0')}<span class="truncate">${esc(CLOUD.newCharImportFileName || 'charakter.json')}</span></span>
+            <span class="st-chip is-ok">Stufe ${pv.level}</span>
+            ${pv.wasEnemy ? `<span class="st-chip is-info">NSC-Export → Charakter</span>` : ''}
+          </div>
+          ${subParts ? `<div class="text-[11px] t-mut truncate">${esc(subParts)}</div>` : ''}
+          <div class="flex flex-wrap items-center gap-1">
+            <span class="st-chip">${pv.skillsCount} Fertigkeiten</span>
+            <span class="st-chip">${pv.powersCount} Kräfte/Augmente</span>
+            <span class="st-chip">${pv.itemsCount} Ausrüstung</span>
+            ${pv.formsCount > 1 ? `<span class="st-chip">${pv.formsCount} Formen</span>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" data-action="new-char-pick-json" class="btn py-1 px-2.5 text-[11px]">Andere Datei</button>
+        <button type="button" data-action="new-char-clear-json" class="btn btn-ghost py-1 px-2 text-[11px]">Entfernen</button>
+      </div>
+    </div>
+    ${errBox}
+    <div class="grid grid-cols-1 ${campaignSelectHtml ? 'sm:grid-cols-2 lg:grid-cols-12' : ''} gap-2.5 items-end min-w-0">
+      <div class="${campaignSelectHtml ? 'lg:col-span-7' : ''} min-w-0">
+        <label for="${esc(nameInputId)}" class="block text-[11px] font-semibold t-mut mb-1">Charakter-Name (optional anpassbar)</label>
+        <input id="${esc(nameInputId)}" type="text" value="${esc(CLOUD.newCharName || '')}" placeholder="Name aus Export" class="inp w-full min-w-0 py-1.5 px-2.5 text-sm font-semibold"/>
+      </div>
+      ${campaignSelectHtml ? `<div class="lg:col-span-5 min-w-0">${campaignSelectHtml}</div>` : ''}
+    </div>
+    <div id="newCharDupHint" class="${dup ? '' : 'hidden '}rounded-lg border px-2.5 py-1.5 text-[11px] font-medium flex items-start gap-2 min-w-0" style="border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)">
+      ${icon('info', 'w-3.5 h-3.5 shrink-0 mt-0.5')}
+      <span id="newCharDupHintText" class="min-w-0 break-words">${dup ? `Ein Charakter namens „${esc(dup.name)}“ existiert bereits – beim Import wird automatisch eine eigene ID angelegt, sodass keine Konflikte entstehen.` : ''}</span>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs t-mut">
+      <span class="min-w-0">${esc(hintText)}</span>
+      <div class="flex items-center gap-2 shrink-0 ml-auto">
+        <button type="button" data-action="create-user-char-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
+        <button type="button" data-action="${esc(confirmAction)}" class="btn btn-ok py-1.5 px-3.5 text-xs font-bold">${icon('upload', 'w-3.5 h-3.5')}<span>Importieren &amp; öffnen</span></button>
+      </div>
+    </div>
+  </div>`;
+}
+
 export function renderHomeHtml() {
   if (!CLOUD.currentUser && !CLOUD.authChecked) {
     return `<section class="card max-w-md mx-auto my-8 sm:my-14 p-6 text-center space-y-2.5 min-w-0">
@@ -514,18 +596,30 @@ export function renderHomeHtml() {
           ${CLOUD.newCharOpen ? '' : `<button type="button" data-action="lobby-new-sheet" class="btn btn-ghost py-1 px-2 text-xs">${icon('plus', 'w-3.5 h-3.5')}<span>Privat anlegen</span></button>`}
         </div>
         <p class="text-xs t-mut leading-relaxed">Hier angelegte Charaktere bleiben privat, bis du sie für die Lobby freigibst. In Kampagnen erstellte Charaktere sind dort sofort sichtbar und erscheinen auch hier.</p>
-        ${CLOUD.newCharOpen ? `<form class="subcard p-3 space-y-2.5 min-w-0" style="border-color:var(--st-ok-b);background:var(--st-ok-s)">
-          <div class="text-xs font-bold" style="color:var(--st-ok)">Neuer privater Charakter</div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <input id="inpHomeCharName" type="text" placeholder="Name" class="inp w-full min-w-0 py-2 px-3 text-sm font-semibold"/>
-            <input id="inpHomeCharAnc" type="text" placeholder="Volk (optional)" class="inp w-full min-w-0 py-2 px-3 text-sm"/>
-            <input id="inpHomeCharCon" type="text" placeholder="Konzept (optional)" class="inp w-full min-w-0 py-2 px-3 text-sm"/>
+        ${CLOUD.newCharOpen ? `<div class="subcard p-3 space-y-2.5 min-w-0" style="border-color:var(--st-ok-b);background:var(--st-ok-s)">
+          <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <div class="text-xs font-bold" style="color:var(--st-ok)">Neuer privater Charakter</div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${renderNewCharModeTabsHtml()}
+              <button type="button" data-action="create-user-char-cancel" aria-label="Abbrechen" class="btn btn-ghost !p-1">${icon('close', 'w-4 h-4')}</button>
+            </div>
           </div>
-          <div class="flex flex-wrap justify-end gap-2">
-            <button type="button" data-action="create-user-char-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
-            <button type="button" data-action="create-home-char" class="btn btn-ok py-1.5 px-3 text-xs font-bold">Anlegen &amp; öffnen</button>
-          </div>
-        </form>` : ''}
+          ${CLOUD.newCharMode === 'import'
+            ? renderNewCharImportBodyHtml({
+                nameInputId: 'inpHomeCharName',
+                confirmAction: 'create-home-char',
+                hintText: 'Wird als neuer, eigenständiger privater Charakter mit eigener ID angelegt.'
+              })
+            : `<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input id="inpHomeCharName" type="text" value="${esc(CLOUD.newCharName || '')}" placeholder="Name" class="inp w-full min-w-0 py-2 px-3 text-sm font-semibold"/>
+                <input id="inpHomeCharAnc" type="text" value="${esc(CLOUD.newCharAncestry || '')}" placeholder="Volk (optional)" class="inp w-full min-w-0 py-2 px-3 text-sm"/>
+                <input id="inpHomeCharCon" type="text" value="${esc(CLOUD.newCharConcept || '')}" placeholder="Konzept (optional)" class="inp w-full min-w-0 py-2 px-3 text-sm"/>
+              </div>
+              <div class="flex flex-wrap justify-end gap-2">
+                <button type="button" data-action="create-user-char-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
+                <button type="button" data-action="create-home-char" class="btn btn-ok py-1.5 px-3 text-xs font-bold">Anlegen &amp; öffnen</button>
+              </div>`}
+        </div>` : ''}
         <div class="space-y-2">${rows || '<div class="subcard p-5 text-center text-xs t-mut">Noch keine eigenen Charaktere angelegt.</div>'}</div>
       </section>
 
