@@ -469,6 +469,11 @@ html:not(.dark) .modal-backdrop{background:rgba(15,23,42,.42)}
 /* === Scherbensturm Studio: App-Shell & Linke Workspace-Seitenleiste (Etappe 1) === */
 .st-ico{display:inline-block;vertical-align:middle}
 .app-shell{display:flex;align-items:stretch;min-height:100vh;min-height:100dvh;width:100%;max-width:100%;position:relative}
+body.st-auth-gate #sidebarMount,
+body.st-auth-gate #sidebarBackdrop,
+body.st-auth-gate #studioDock,
+body.st-auth-gate #dockBackdrop,
+body.st-auth-gate #mobileTabbarMount{display:none!important}
 .app-main-col{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;container-type:inline-size;container-name:maincol}
 .app-sidebar-backdrop{position:fixed;inset:0;z-index:61;background:rgba(2,6,23,.58);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .2s ease}
 .app-sidebar-backdrop.is-open{opacity:1;pointer-events:auto}

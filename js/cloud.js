@@ -99,27 +99,11 @@ function prependChronicleLogIfNew(sheet, text, ts){
   if(sheet.chronicleLog.length>300) sheet.chronicleLog.length=300;
   return true;
 }
-export function getSheetAuthPayload(){
-  const actorUser=String(CLOUD.currentUser||(CLOUD.isAdmin?'Admin':'')).trim();
-  const isAdmin=Boolean(CLOUD.isAdmin);
-  const adminHash=isAdmin?String(CLOUD.registry?.adminHash||''):'';
-  return { actorUser, isAdmin, adminHash };
-}
 export function getSheetAuthHeaders(extra={}){
-  const { actorUser, isAdmin, adminHash }=getSheetAuthPayload();
-  const h={ Accept:'application/json', ...extra };
-  if(actorUser){
-    if(/[^\x20-\x7E]/.test(actorUser)){
-      h['X-Actor-User']=encodeURIComponent(actorUser);
-      h['X-Actor-User-Enc']='1';
-    }else{
-      h['X-Actor-User']=actorUser;
-    }
-  }
-  if(isAdmin&&adminHash) h['X-Admin-Hash']=adminHash;
-  return h;
+  return { Accept:'application/json', ...extra };
 }
 export async function refreshOpenSheetLiveState(force=false){
+  if(!CLOUD.currentUser) return false;
   if(openSheetLiveRefreshInFlight) return false;
   if(!isOpenSheetMatching(S?.charId)) return false;
   if(!force&&(CLOUD_SYNC.dirty||CLOUD_SYNC.inFlight||CLOUD_SYNC.debounceTimer!==null)) return false;
@@ -345,7 +329,7 @@ async function sendSheetPresence(charId,op='ping',{ keepalive=false }={}){
   if(actorUser&&(op==='ping'||op==='leave')){
     sendLiveBroadcast({ type:'sheet_presence', charId:cid, user:actorUser, tabId:LIVE_TAB_ID, op, tsMs:Date.now(), senderTabId:LIVE_TAB_ID });
   }
-  const payload=JSON.stringify({ action:'sheetPresence', charId:cid, op, actorUser, isAdmin:Boolean(CLOUD.isAdmin), tabId:LIVE_TAB_ID });
+  const payload=JSON.stringify({ action:'sheetPresence', charId:cid, op, tabId:LIVE_TAB_ID });
   try{
     if(keepalive){
       cloudFetch(getCloudEndpoint(),{ method:'POST', headers:{'Content-Type':'application/json'}, body:payload, keepalive:true }).catch(()=>{});
@@ -409,7 +393,18 @@ export function syncSheetPresenceLifecycle(){
 }
 const TRASH_OVERRIDE_TTL_MS=25000;
 const recentTrashOverrides=new Map();
-const cloudFetch=(url,opts={})=>fetch(url,{credentials:'include',...opts});
+let lastSessionExpiredNotifyMs=0;
+const cloudFetch=async (url,opts={})=>{
+  const res=await fetch(url,{credentials:'include',...opts});
+  if(res&&res.status===401&&CLOUD.currentUser&&!String(url||'').includes('/.netlify/functions/auth')){
+    const now=Date.now();
+    if(now-lastSessionExpiredNotifyMs>3000){
+      lastSessionExpiredNotifyMs=now;
+      hooks.onSessionExpired?.();
+    }
+  }
+  return res;
+};
 const fetchJsonNoStore=(url,opts={})=>cloudFetch(url,{cache:'no-store',...opts,headers:{'Accept':'application/json',...(opts.headers||{})}});
 function pruneTrashOverrides(){
   const now=Date.now();
@@ -1269,14 +1264,26 @@ function hasAnyRelevantActiveInitiative(){
   const activeLive=getActiveLiveCampaignId();
   return Boolean(map[activeLive]?.active);
 }
+export function resetRegistrySyncCooldown(){
+  lastRegistryPushMs=0;
+  lastRegistryPullMs=0;
+}
+export function stopLiveDiceChannel(){
+  if(liveDiceES){try{liveDiceES.close();}catch(e){} liveDiceES=null;}
+  if(liveDicePollTimer){clearInterval(liveDicePollTimer);liveDicePollTimer=null;}
+  liveDiceTopicCur='';
+  CLOUD.diceConnected=false;
+}
 export function initLiveDiceChannel(){
+  if(!CLOUD.currentUser) return;
   try{
     if(!liveDiceBC&&typeof BroadcastChannel!=='undefined'){
       liveDiceBC=new BroadcastChannel('scherbensturm_live_dice_bc');
-      liveDiceBC.onmessage=ev=>{if(ev?.data) handleIncomingDicePayload(ev.data,true);};
+      liveDiceBC.onmessage=ev=>{if(ev?.data&&CLOUD.currentUser) handleIncomingDicePayload(ev.data,true);};
     }
   }catch(e){}
   const connectSSE=(force=false)=>{
+    if(!CLOUD.currentUser) return;
     try{
       const topic=getLiveDiceTopic();
       const closed=liveDiceES&&liveDiceES.readyState===2;
@@ -1288,7 +1295,7 @@ export function initLiveDiceChannel(){
         liveDiceES.onopen=()=>{CLOUD.diceConnected=true;updateLobbyLiveDiceDOM();};
         liveDiceES.onerror=()=>{CLOUD.diceConnected=false;updateLobbyLiveDiceDOM();};
         liveDiceES.onmessage=ev=>{
-          if(!ev?.data) return;
+          if(!ev?.data||!CLOUD.currentUser) return;
           try{
             const outer=JSON.parse(ev.data);
             if(outer&&outer.event==='message'){
@@ -1313,6 +1320,7 @@ export function initLiveDiceChannel(){
   if(!liveFocusListenersBound&&typeof document!=='undefined'){
     liveFocusListenersBound=true;
     document.addEventListener('visibilitychange',()=>{
+      if(!CLOUD.currentUser) return;
       if(document.hidden){
         if(CLOUD_SYNC.dirty&&!CLOUD.viewingRemote&&UI.sheetLoaded&&!UI.inLobby&&canWriteCurrentSheetToCloud()){
           sendKeepaliveSnapshot();
@@ -1324,6 +1332,7 @@ export function initLiveDiceChannel(){
       syncCloudRegistry(false);
     });
     window.addEventListener('online',()=>{
+      if(!CLOUD.currentUser) return;
       connectSSE(true);
       syncCloudRegistry(false);
       refreshOpenSheetLiveState(false);
@@ -1333,7 +1342,7 @@ export function initLiveDiceChannel(){
     let lastLivePollMs=0;
     let lastSheetPollMs=0;
     liveDicePollTimer=setInterval(()=>{
-      if(document.hidden) return;
+      if(!CLOUD.currentUser||document.hidden) return;
       if(liveDiceES&&liveDiceES.readyState===2) connectSSE(true);
       const now=Date.now();
       if(isOpenSheetMatching(S?.charId)){
@@ -1356,6 +1365,7 @@ export function initLiveDiceChannel(){
   }
 }
 export function sendLiveBroadcast(payload){
+  if(!CLOUD.currentUser) return;
   try{if(liveDiceBC) liveDiceBC.postMessage(payload);}catch(e){}
   try{hooks.sendRtcLive?.(payload);}catch(e){}
   try{
@@ -1724,6 +1734,7 @@ export async function syncCloudRegistry(push=false,opts={}){
   return syncCloudRegistryImpl(true);
 }
 async function syncCloudRegistryImpl(push=false){
+  if(!CLOUD.currentUser) return;
   if(!push&&(registryPushInFlight>0||(Date.now()-lastRegistryPushMs<2500))) return;
   if(push){
     if(registryPushInFlight>0){
@@ -1746,7 +1757,6 @@ async function syncCloudRegistryImpl(push=false){
     campaigns:normalizeCampaigns(CLOUD.registry.campaigns),
     gmUsers:Array.isArray(CLOUD.registry.gmUsers)?[...new Set(CLOUD.registry.gmUsers.map(u=>String(u||'').trim()).filter(Boolean))]:[],
     lobbyLogo:String(CLOUD.registry.lobbyLogo??''),
-    adminHash:'',
     diceClearedAt:toInt(CLOUD.registry.diceClearedAt,0),
     diceClearedByCamp:clone(CLOUD.registry.diceClearedByCamp||{}),
     charLobby:(CLOUD.registry.charLobby&&typeof CLOUD.registry.charLobby==='object')?clone(CLOUD.registry.charLobby):{},
@@ -1919,7 +1929,7 @@ async function syncCloudRegistryImpl(push=false){
           campaigns:mergedCampaigns,
           gmUsers: push ? (localSnap.gmUsers||[]) : (Array.isArray(rem.registry.gmUsers)?rem.registry.gmUsers:(CLOUD.registry.gmUsers||[])),
           lobbyLogo: push ? (localSnap.lobbyLogo??'') : (rem.registry.lobbyLogo!==undefined?String(rem.registry.lobbyLogo):(CLOUD.registry.lobbyLogo||'')),
-          adminHash:push?(localSnap.adminHash!==''?localSnap.adminHash:(rem.registry.adminHash||'')):(rem.registry.adminHash||CLOUD.registry.adminHash||''),
+          adminHash:'',
           diceClearedAt:clrAt,
           diceClearedByCamp:mergedDiceClearedByCamp,
           diceFeed:CLOUD.diceFeed||[],
@@ -2005,7 +2015,7 @@ async function syncCloudRegistryImpl(push=false){
       CLOUD.registry.users=cleanPushUsers;
       ensureAllRegistryUsers();
       CLOUD.registry.campaigns=normalizeCampaigns(localSnap?localSnap.campaigns:CLOUD.registry.campaigns);
-      const payload={charId:REGISTRY_ID,profile:{name:'__REGISTRY__'},registry:CLOUD.registry,_summary:{updatedAt:stamp()},_reqAuth:getSheetAuthPayload()};
+      const payload={charId:REGISTRY_ID,profile:{name:'__REGISTRY__'},registry:CLOUD.registry,_summary:{updatedAt:stamp()}};
       await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       lastRegistryPushMs=Date.now();
       saveRegistryLocal();
@@ -2201,8 +2211,6 @@ export async function renameUserAccount(oldName,newName){
         data.owner=cleanNew;
         if(!data._summary||typeof data._summary!=='object') data._summary={};
         data._summary.owner=cleanNew;
-        if(CLOUD.isAdmin) data._AdminOverride=true;
-        data._reqAuth=getSheetAuthPayload();
         await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       }
     }catch(e){warnCatch('Charakter umbenennen',e);}
@@ -2557,7 +2565,6 @@ export async function duplicateCharacterSheet(charId){
     CLOUD.registry.charCampaigns[newId]='default';
     if(!isEnemy) markCharPrivate(newId);
     await syncCloudRegistry(true);
-    srcData._reqAuth=getSheetAuthPayload();
     await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(srcData)});
     await fetchLobbyList(true);
     toast(isEnemy?`📋 Vorlagen-Kopie „${srcData.profile.name}“ angelegt!`:`📋 Kopie „${srcData.profile.name}“ unter „Ohne Kampagne / Allgemein“ angelegt!`);
@@ -2614,6 +2621,7 @@ export async function fetchLobbyList(silent=false){
   return lobbyListFlight;
 }
 async function fetchLobbyListJob(silent=false){
+  if(!CLOUD.currentUser) return;
   const showLoader=!silent||!CLOUD.list.length;
   if(showLoader){CLOUD.loading=true; CLOUD.error=''; if(UI.inLobby){hooks.renderHeader?.();hooks.renderMain?.();}}
   else CLOUD.error='';
@@ -2622,6 +2630,7 @@ async function fetchLobbyListJob(silent=false){
       syncCloudRegistry(false),
       fetchJsonNoStore(getCloudEndpoint())
     ]);
+    if(res.status===401) return;
     if(!res.ok) throw new Error(`HTTP ${res.status}`);
     const data=await res.json();
     const validCampIds=new Set(getCampaigns().map(c=>c.id));
@@ -3073,7 +3082,7 @@ export function buildCloudPushSnapshot(opts={}){
     liSelf.activeStatuses=activeStatuses;
   }
   const effLiveRev=Math.max(toInt(S._liveRev,0),lastOpenSheetLiveCharId===S.charId?lastOpenSheetLiveRev:0);
-  const payload={...S,_liveRev:effLiveRev,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):undefined,cloudAutoSync:true,campaignId:S.campaignId,_AdminOverride:CLOUD.isAdmin,_reqAuth:getSheetAuthPayload(),_summary:{owner:S.owner||'',campaignId:S.campaignId,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):null,lpMax,mlpMax,lpRegen,mlpRegen,apMax,mapMax,activeStatuses,ini:getIniTot(M),publicNote:pubNoteContent,publicPages:pubPages,liveRev:effLiveRev,updatedAt:nowTs}};
+  const payload={...S,_liveRev:effLiveRev,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):undefined,cloudAutoSync:true,campaignId:S.campaignId,_summary:{owner:S.owner||'',campaignId:S.campaignId,sheetType:isEnemy?'enemy':'character',enemyMeta:isEnemy?clone(S.enemyMeta):null,lpMax,mlpMax,lpRegen,mlpRegen,apMax,mapMax,activeStatuses,ini:getIniTot(M),publicNote:pubNoteContent,publicPages:pubPages,liveRev:effLiveRev,updatedAt:nowTs}};
   const bodyJson=JSON.stringify(payload);
   const byteSize=(typeof Blob!=='undefined')?new Blob([bodyJson]).size:(bodyJson.length*2);
   return {blocked:false,charId:S.charId,charName:S.profile.name||(isEnemy?'NSC':'Charakter'),metaSig,needRegistryPush,bodyJson,byteSize};
@@ -3543,10 +3552,7 @@ export async function applyCloudResourceDelta(charId,deltas={},logText='',opts={
     apOverflowToLp:Boolean(opts?.apOverflowToLp),
     ...(appendWounds.length?{appendWounds}:{}),
     logText:String(logText||'').trim(),
-    ts:stamp(),
-    actorUser:String(CLOUD.currentUser||'').trim(),
-    isAdmin:Boolean(CLOUD.isAdmin),
-    adminHash:CLOUD.isAdmin?String(CLOUD.registry?.adminHash||''):''
+    ts:stamp()
   };
   try{
     const res=await cloudFetch(getCloudEndpoint(),{
@@ -3655,10 +3661,7 @@ export async function applyCloudStatusOps(charId,ops=[],meta={}){
     srcName:String(meta?.srcName||'Effekt'),
     casterCharId:String(meta?.casterCharId||S?.charId||''),
     logText:String(meta?.logText||'').trim(),
-    ts:stamp(),
-    actorUser:String(CLOUD.currentUser||'').trim(),
-    isAdmin:Boolean(CLOUD.isAdmin),
-    adminHash:CLOUD.isAdmin?String(CLOUD.registry?.adminHash||''):''
+    ts:stamp()
   };
   try{
     const res=await cloudFetch(getCloudEndpoint(),{
@@ -3878,8 +3881,6 @@ export async function updateCloudCharacterMeta(id,mutatorFn,successMsg){
           updatedAt:pUpdatedAt,
           pages:pPages
         });
-        if(CLOUD.isAdmin) data._AdminOverride=true;
-        data._reqAuth=getSheetAuthPayload();
         await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       }
     }
@@ -3906,7 +3907,7 @@ export async function fetchTrashedCharacters(silent=false){
     const res=await fetchJsonNoStore(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({ action:'listTrash', ...getSheetAuthPayload() })
+      body:JSON.stringify({ action:'listTrash' })
     });
     if(!res.ok) throw new Error(`HTTP ${res.status}`);
     const data=await res.json();
@@ -3940,17 +3941,13 @@ export async function deleteCloudCharacter(id){
       toast(isEnemy?'🔒 Keine Berechtigung zum Löschen dieses NPCs/dieser Vorlage.':`🔒 Nur „${owner}“, der Kampagnen-Spielleiter oder der Admin kann diesen Charakter löschen.`);
       return;
     }
-    const actorUser=String(CLOUD.currentUser||(CLOUD.isAdmin?'Admin':'')).trim();
     const res=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
       cache:'no-store',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
       body:JSON.stringify({
         action:'trashSheet',
-        charId:cid,
-        actorUser,
-        adminHash:String(CLOUD.registry?.adminHash||''),
-        isAdmin:Boolean(CLOUD.isAdmin)
+        charId:cid
       })
     });
     const out=await res.json().catch(()=>({}));
@@ -4005,9 +4002,7 @@ export async function restoreTrashedCharacter(id){
       headers:{'Content-Type':'application/json','Accept':'application/json'},
       body:JSON.stringify({
         action:'restoreSheet',
-        charId:cid,
-        adminHash:String(CLOUD.registry?.adminHash||''),
-        isAdmin:true
+        charId:cid
       })
     });
     const out=await res.json().catch(()=>({}));
@@ -4070,9 +4065,7 @@ export async function permanentDeleteTrashedCharacter(id){
       headers:{'Content-Type':'application/json','Accept':'application/json'},
       body:JSON.stringify({
         action:'permanentDeleteSheet',
-        charId:cid,
-        adminHash:String(CLOUD.registry?.adminHash||''),
-        isAdmin:true
+        charId:cid
       })
     });
     const out=await res.json().catch(()=>({}));
@@ -4115,9 +4108,7 @@ export async function emptyTrashedCharacters(){
       cache:'no-store',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
       body:JSON.stringify({
-        action:'emptyTrash',
-        adminHash:String(CLOUD.registry?.adminHash||''),
-        isAdmin:true
+        action:'emptyTrash'
       })
     });
     const out=await res.json().catch(()=>({}));
@@ -4217,8 +4208,6 @@ export async function updateEnemyMetaCloud(charId,mutatorFn,successMsg=''){
         data._summary.sheetType='enemy';
         data._summary.campaignId=effEnemyCamp;
         data._summary.enemyMeta=clone(norm);
-        if(CLOUD.isAdmin) data._AdminOverride=true;
-        data._reqAuth=getSheetAuthPayload();
         await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       }
     }
@@ -4543,7 +4532,6 @@ export async function cloneEnemyToCampaign(srcCharId,campId=''){
     if(!CLOUD.registry.enemyMeta||typeof CLOUD.registry.enemyMeta!=='object') CLOUD.registry.enemyMeta={};
     CLOUD.registry.enemyMeta[newId]=clone(newMeta);
     await syncCloudRegistry(true);
-    srcData._reqAuth=getSheetAuthPayload();
     await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(srcData)});
     publishLiveEnemyMeta(newId,newMeta,{name:nextName});
     await fetchLobbyList(true);
@@ -4662,6 +4650,7 @@ export function canPublishPowerLibrary(){
   return Boolean(CLOUD.isAdmin);
 }
 export async function fetchPowerLibrary(force=false){
+  if(!CLOUD.currentUser) return getAllLibraryPacks();
   if(PWLIB.loaded&&!force) return getAllLibraryPacks();
   if(pwLibFetchPromise&&!force) return pwLibFetchPromise;
   const run=(async()=>{
@@ -4755,8 +4744,7 @@ export async function publishPackToCloudLibrary(pack){
       charId:LIBRARY_ID,
       profile:{name:'__POWER_LIBRARY__'},
       packs:currentPacks,
-      _summary:{updatedAt:stamp()},
-      _reqAuth:getSheetAuthPayload()
+      _summary:{updatedAt:stamp()}
     };
     const postRes=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
@@ -4806,8 +4794,7 @@ export async function deletePackFromCloudLibrary(packId){
       charId:LIBRARY_ID,
       profile:{name:'__POWER_LIBRARY__'},
       packs:nextPacks,
-      _summary:{updatedAt:stamp()},
-      _reqAuth:getSheetAuthPayload()
+      _summary:{updatedAt:stamp()}
     };
     const postRes=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
@@ -4910,6 +4897,7 @@ export function savePatchnotesCache(){
   }catch(e){warnCatch('Patchnotes-Cache',e);}
 }
 export async function fetchPatchnotes(force=false){
+  if(!CLOUD.currentUser) return PATCHNOTES.entries;
   if((PATCHNOTES.loaded||PATCHNOTES.loading)&&!force) return PATCHNOTES.entries;
   PATCHNOTES.loading=true;
   PATCHNOTES.error='';
@@ -4972,8 +4960,6 @@ export async function savePatchnotesToServer(nextEntries,successMsg){
     const payload={
       charId:PATCHNOTES_ID,
       profile:{name:'__PATCHNOTES__'},
-      _AdminOverride:true,
-      _reqAuth:getSheetAuthPayload(),
       entries:cleaned,
       _summary:{updatedAt:stamp()}
     };
@@ -5099,6 +5085,7 @@ export function saveFeedbackCache(){
   }catch(e){warnCatch('Feedback-Cache',e);}
 }
 export async function fetchFeedback(force=false){
+  if(!CLOUD.currentUser) return FEEDBACK;
   if((FEEDBACK.loaded||FEEDBACK.loading)&&!force) return FEEDBACK;
   FEEDBACK.loading=true;
   FEEDBACK.error='';
@@ -5189,7 +5176,7 @@ export async function saveFeedbackStore(mutatorFn, successMsg=''){
   }
   store=normalizeFeedbackStore(store);
   try{
-    const payload={ charId: FEEDBACK_ID, profile:{ name:'__FEEDBACK__' }, _AdminOverride: true, _reqAuth: getSheetAuthPayload(), feedback: store, _summary:{ updatedAt: stamp() } };
+    const payload={ charId: FEEDBACK_ID, profile:{ name:'__FEEDBACK__' }, feedback: store, _summary:{ updatedAt: stamp() } };
     const postRes=await cloudFetch(getCloudEndpoint(),{
       method:'POST',
       headers:{'Content-Type':'application/json'},
@@ -5256,6 +5243,7 @@ export function saveCustomIconsCache(){
   }catch(e){warnCatch('Icon-Cache',e);}
 }
 export async function fetchCustomIcons(force=false){
+  if(!CLOUD.currentUser) return CUSTOM_ICONS.icons;
   if((CUSTOM_ICONS.loaded||CUSTOM_ICONS.loading)&&!force) return CUSTOM_ICONS.icons;
   const prevJson=JSON.stringify(CUSTOM_ICONS.icons||{});
   CUSTOM_ICONS.loading=true;
@@ -5320,8 +5308,6 @@ export async function saveCustomIconsToServer(nextIcons, successMsg = ''){
     const payload={
       charId: ICON_STORE_ID,
       profile: { name: '__CUSTOM_ICONS__' },
-      _AdminOverride: true,
-      _reqAuth: getSheetAuthPayload(),
       icons: cleaned,
       _summary: { updatedAt: stamp() }
     };
@@ -5424,6 +5410,7 @@ export function saveTokenMarkersCache(){
   }catch(e){warnCatch('Marker-Cache',e);}
 }
 export async function fetchTokenMarkers(force=false){
+  if(!CLOUD.currentUser) return TOKEN_MARKERS.items;
   if((TOKEN_MARKERS.loaded||TOKEN_MARKERS.loading)&&!force) return TOKEN_MARKERS.items;
   const prevJson=JSON.stringify(TOKEN_MARKERS.items||[]);
   TOKEN_MARKERS.loading=true;
@@ -5493,8 +5480,6 @@ export async function saveTokenMarkersToServer(nextItems, successMsg = ''){
     const payload={
       charId: TOKEN_MARKERS_STORE_ID,
       profile: { name: '__TOKEN_MARKERS__' },
-      _AdminOverride: true,
-      _reqAuth: getSheetAuthPayload(),
       defaultsSeeded: true,
       items: cleaned,
       _summary: { updatedAt: stamp() }
@@ -5879,5 +5864,40 @@ export async function fetchAndSyncBasisPowers(mode='skipExisting',opts={}){
   }catch(e){
     if(!silent) toast('⚠️ Basisaktionen konnten nicht vom Server geladen werden.');
     return null;
+  }
+}
+
+export async function downloadAdminCloudBackup(){
+  if(!CLOUD.isAdmin){
+    return { ok:false, error:'Nur Admins können ein vollständiges Cloud-Backup erstellen.' };
+  }
+  try{
+    const res=await cloudFetch(getCloudEndpoint(),{
+      method:'POST',
+      cache:'no-store',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({ action:'exportBackup' })
+    });
+    const data=await res.json().catch(()=>null);
+    if(!res.ok||!data?.ok||!data?.backup){
+      return { ok:false, error:data?.error||`Backup fehlgeschlagen (HTTP ${res.status}).` };
+    }
+    const now=new Date();
+    const pad=n=>String(n).padStart(2,'0');
+    const filename=`scherbensturm-backup-${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}.json`;
+    if(typeof Blob!=='undefined'&&typeof document!=='undefined'&&typeof URL!=='undefined'){
+      const blob=new Blob([JSON.stringify(data.backup,null,2)],{ type:'application/json;charset=utf-8' });
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;
+      a.download=filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(()=>{ try{ URL.revokeObjectURL(url); }catch(e){} },1500);
+    }
+    return { ok:true, filename, counts:data.backup.counts||{} };
+  }catch(e){
+    return { ok:false, error:'Backup konnte nicht heruntergeladen werden.' };
   }
 }

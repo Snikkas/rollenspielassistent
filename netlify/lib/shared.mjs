@@ -9,7 +9,7 @@ const STATIC_ALLOWED_ORIGINS = new Set([
 const DEPLOY_PREVIEW_RE = /^https:\/\/deploy-preview-\d+--rollenspielassistent\.netlify\.app$/;
 const BRANCH_DEPLOY_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?--rollenspielassistent\.netlify\.app$/;
 const LOCAL_DEV_RE = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/;
-const ALLOWED_HEADERS = "Content-Type, Accept, X-Actor-User, X-Actor-User-Enc, X-Admin-Hash";
+const ALLOWED_HEADERS = "Content-Type, Accept";
 
 export function isAllowedOrigin(origin) {
   const val = String(origin || "").trim();

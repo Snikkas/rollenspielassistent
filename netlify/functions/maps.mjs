@@ -47,13 +47,12 @@ async function loadJson(st, key) {
   } catch (err) { console.warn("Karten-Blob lesen fehlgeschlagen:", key, err); return null; }
 }
 
-function authFor(reg, body, campId, session = null) {
-  const actor = session?.authenticated ? low(session.user) : low(body?.actorUser);
-  const reqHash = String(body?.adminHash || "").trim();
-  const regHash = String(reg.adminHash || "").trim();
-  const isAdmin = session?.authenticated
-    ? Boolean(session.isAdmin)
-    : Boolean((regHash && reqHash && reqHash === regHash) || (!regHash && body?.isAdmin === true));
+function authFor(reg, campId, session = null) {
+  const verified = session?.authenticated === true;
+  const actorName = verified ? String(session.user || "").trim() : "";
+  const actor = verified ? low(session.userKey || session.user) : "";
+  const isAdmin = verified ? Boolean(session.isAdmin) : false;
+  const isSuperAdmin = verified ? Boolean(session.isSuperAdmin) : false;
   const camps = Array.isArray(reg.campaigns) ? reg.campaigns : [];
   const camp = camps.find((c) => c && c.id === campId) || null;
   const globalGms = Array.isArray(reg.gmUsers) ? reg.gmUsers.map(low).filter(Boolean) : [];
@@ -65,7 +64,7 @@ function authFor(reg, body, campId, session = null) {
   const canControl = Boolean(isAdmin || isCampGm);
   const canEnter = Boolean(canControl || isMember);
   const archived = Boolean(camp?.archived);
-  return { actor, isAdmin, canControl, canEnter, camp, archived, allowed };
+  return { actor, actorName, isAdmin, isSuperAdmin, canControl, canEnter, camp, archived, allowed };
 }
 
 const blankBag = () => ({ tokens: [], strokes: [], images: [], shapes: [], texts: [] });
@@ -1941,7 +1940,7 @@ async function handlePresence(maps, body, auth) {
   const denied = deny(auth, campId);
   if (denied) return denied;
   const now = Date.now();
-  const rawName = String(body.actorUser || (auth.isAdmin ? "Admin" : "")).trim();
+  const rawName = String(auth.actorName || auth.actor || "").trim();
   const actorName = cleanName(rawName, "");
   const actorKey = low(actorName);
   const tabId = String(body.tabId || "").replace(/[^\w-]/g, "").slice(0, 64) || "tab";
@@ -2076,7 +2075,7 @@ async function handleEphemeral(maps, body, auth) {
         const mode = ["line", "square", "radius", "angle", "beam"].includes(body.mode) ? body.mode : "line";
         state.rulers[ownerKey] = {
           key: ownerKey,
-          user: cleanName(body.user || body.actorUser || auth.actor, "").slice(0, 40),
+          user: cleanName(auth.actorName || auth.actor, "").slice(0, 40),
           mode,
           angle: clamp(int(body.angle, 45), 1, 179),
           color: hexOk(body.color) ? body.color : "#38bdf8",
@@ -2100,7 +2099,7 @@ async function handleEphemeral(maps, body, auth) {
         x: clamp(Math.round(x * 10) / 10, -20000, 20000),
         y: clamp(Math.round(y * 10) / 10, -20000, 20000),
         color: hexOk(body.color) ? body.color : "#f43f5e",
-        user: cleanName(body.user || body.actorUser || auth.actor, "").slice(0, 40),
+        user: cleanName(auth.actorName || auth.actor, "").slice(0, 40),
         cam: Boolean(body.cam && auth.canControl),
         at: now
       });
@@ -2117,7 +2116,7 @@ async function handleEphemeral(maps, body, auth) {
         if (pts.length >= 2) {
           state.strokes[ownerKey] = {
             key: ownerKey,
-            user: cleanName(body.user || body.actorUser || auth.actor, "").slice(0, 40),
+            user: cleanName(auth.actorName || auth.actor, "").slice(0, 40),
             layer,
             color: hexOk(body.color) ? body.color : "#e8d5a8",
             width: clamp(num(body.width, 5), 1, 80),
@@ -2138,7 +2137,7 @@ async function handleEphemeral(maps, body, auth) {
       if (items.length) {
         state.moves[ownerKey] = {
           key: ownerKey,
-          user: cleanName(body.user || body.actorUser || auth.actor, "").slice(0, 40),
+          user: cleanName(auth.actorName || auth.actor, "").slice(0, 40),
           items,
           updatedAt: now
         };
@@ -2155,7 +2154,7 @@ async function handleEphemeral(maps, body, auth) {
         id: sid,
         kind,
         targetId,
-        by: cleanName(body.user || auth.actor, "SL").slice(0, 40),
+        by: cleanName(auth.actorName || auth.actor, "SL").slice(0, 40),
         at: now
       });
       if (state.shows.length > 8) state.shows = state.shows.slice(-8);
@@ -2472,7 +2471,7 @@ async function handleWatch(maps, body, auth) {
   const campId = String(body.campId || "").trim();
   const denied = deny(auth, campId);
   if (denied) return denied;
-  const rawName = String(body.actorUser || (auth.isAdmin ? "Admin" : "")).trim();
+  const rawName = String(auth.actorName || auth.actor || (auth.isAdmin ? "Admin" : "")).trim();
   const actorName = cleanName(rawName, "");
   const actorKey = low(actorName);
   if (!actorKey) return json({ error: "Nicht angemeldet." }, 403);
@@ -2902,12 +2901,19 @@ async function handleMapsRequest(req) {
   if (req.method === "OPTIONS") return preflightResponse(MAP_METHODS, req);
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
   try {
+    const session = await resolveSession(req);
+    if (!session?.authenticated) {
+      return json({ error: "Anmeldung erforderlich." }, 401);
+    }
+    if (session.mustChangePassword) {
+      return json({ error: "Bitte zuerst das Einmal-Passwort ändern.", mustChangePassword: true }, 403);
+    }
     const body = await req.json();
     const campId = String(body?.campId || "").trim();
     const chars = openStore("scherbensturm-chars");
     const maps = openStore("scherbensturm-maps");
-    const [reg, session] = await Promise.all([loadReg(chars), resolveSession(req)]);
-    const auth = authFor(reg, body, campId, session);
+    const reg = await loadReg(chars);
+    const auth = authFor(reg, campId, session);
     auth.reg = reg;
     const action = String(body?.action || "");
     if (action === "load") return await handleLoad(chars, maps, body, auth);

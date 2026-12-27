@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import {
   openCtxMenu, closeCtxMenu, getCampaigns, getActiveCampaigns, getArchivedCampaigns, setActiveCampaign, isUserInCampaign, isGlobalGM, isCampaignMainGM, canManageCampaign, getGmManageableCampaigns, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, isEnemyDiceVisibleInCampaign, getAccessibleCampaigns, getCreatableCampaigns, getUserAvatar, renderUserNamePill, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, save, load, S, UI, CLOUD, getCharOwner, getCharCampaignId, canManageChar, NPC_STANCES, getNpcStanceMeta
 } from './state.js';
-import { isCharLobbyVisible, renderMfaLoginStepHtml } from './account.js';
+import { isCharLobbyVisible, renderMfaLoginStepHtml, renderHomeHtml } from './account.js';
 import {
   renderLobbyLiveDiceHtml, getCampaignSharedPages, extractPublicPages, updateCloudCharacterMeta, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, toggleEnemyArchived, cloneEnemyToCampaign, getEnemyFoldersForScope, moveEnemyToFolder
 } from './cloud.js';
@@ -1293,6 +1293,7 @@ function renderCampaignDrawerHtml(activeCamp, campCharList, campGmUsers, availCa
 }
 
 export function tplLobbyScreen(){
+  if(!CLOUD.currentUser) return renderHomeHtml();
   const baseOrig=window.location.origin&&window.location.origin!=='null'?`${window.location.origin}${window.location.pathname}`:'';
   const lobbyUrl=baseOrig?`${baseOrig}?lobby=1`:'?lobby=1';
   const regUsers=Object.keys(CLOUD.registry.users||{}).sort((a,b)=>a.localeCompare(b,'de'));

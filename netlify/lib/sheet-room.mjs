@@ -40,16 +40,11 @@ function validCharId(charId) {
   return Boolean(charId && !charId.startsWith("_") && /^[A-Za-z0-9_-]{1,80}$/.test(charId));
 }
 
-export function actorMayWrite(reg, sheet, charId, body) {
-  const actor = String(body?.actorUser || "").trim().toLowerCase();
-  if (body?.sessionVerified === true) {
-    if (body.isAdmin === true) return true;
-  } else {
-    const reqHash = String(body?.adminHash || "").trim();
-    const regHash = String(reg?.adminHash || "").trim();
-    if (regHash && reqHash && reqHash === regHash) return true;
-    if (!regHash && body?.isAdmin === true) return true;
-  }
+export function actorMayWrite(reg, sheet, charId, auth) {
+  if (auth?.sessionVerified !== true) return false;
+  if (auth.isAdmin === true) return true;
+  if (sheet?._trashed === true) return false;
+  const actor = String(auth.userKey || auth.actorUser || "").trim().toLowerCase();
   if (!actor) return false;
   const isEnemy = Boolean(sheet?.sheetType === "enemy" || sheet?._summary?.sheetType === "enemy" || reg?.enemyMeta?.[charId]);
   const owner = String(reg?.claims?.[charId] || sheet?.owner || sheet?._summary?.owner || "").trim().toLowerCase();
@@ -77,11 +72,13 @@ export function actorMayWrite(reg, sheet, charId, body) {
   return Boolean(campId !== "default" && checkCampGm(campId));
 }
 
-function actorMayReadSheet(reg, sheet, charId, body) {
+function actorMayReadSheet(reg, sheet, charId, auth) {
+  if (auth?.sessionVerified !== true) return false;
+  if (sheet?._trashed === true && auth.isAdmin !== true) return false;
   const isEnemy = Boolean(sheet?.sheetType === "enemy" || sheet?._summary?.sheetType === "enemy" || reg?.enemyMeta?.[charId]);
   if (!isEnemy) return true;
-  if (actorMayWrite(reg, sheet, charId, body)) return true;
-  const actor = String(body?.actorUser || "").trim().toLowerCase();
+  if (actorMayWrite(reg, sheet, charId, auth)) return true;
+  const actor = String(auth.userKey || auth.actorUser || "").trim().toLowerCase();
   if (!actor) return false;
   const em = reg?.enemyMeta?.[charId] || sheet?.enemyMeta || sheet?._summary?.enemyMeta || {};
   const visByCamp = em?.diceVisibleByCamp && typeof em.diceVisibleByCamp === "object" ? em.diceVisibleByCamp : {};
@@ -175,15 +172,28 @@ async function compact(room, charId, snap, ops) {
   return next;
 }
 
-export async function handleSheetRoom(chars, body, req = null) {
+export async function handleSheetRoom(chars, body, req = null, preResolvedAuth = null) {
   const respond = (data, status = 200) => json(data, status, METHODS, req);
+  let effAuth = preResolvedAuth?.sessionVerified === true ? preResolvedAuth : null;
+  if (!effAuth) {
+    const session = req ? await resolveSession(req) : null;
+    if (!session?.authenticated) {
+      return respond({ error: "Anmeldung erforderlich." }, 401);
+    }
+    if (session.mustChangePassword) {
+      return respond({ error: "Bitte zuerst das Einmal-Passwort ändern.", mustChangePassword: true }, 403);
+    }
+    effAuth = {
+      actorUser: session.user,
+      userKey: session.userKey,
+      isAdmin: Boolean(session.isAdmin),
+      isSuperAdmin: Boolean(session.isSuperAdmin),
+      sessionVerified: true
+    };
+  }
   const charId = String(body?.charId || "").trim();
   if (!validCharId(charId)) return respond({ error: "Ungültige Charakter-ID." }, 400);
   const action = String(body?.action || "");
-  const session = req ? await resolveSession(req) : null;
-  const effBody = session?.authenticated
-    ? { ...body, actorUser: session.user, isAdmin: session.isAdmin, adminHash: "", sessionVerified: true }
-    : body;
   const room = roomStore();
   if (action === "sheetRoomPull") {
     const [reg, sheet, existingSnap, initialOps] = await Promise.all([
@@ -192,7 +202,10 @@ export async function handleSheetRoom(chars, body, req = null) {
       room.get(snapKey(charId), { type: "json" }).catch(() => null),
       listOps(room, charId)
     ]);
-    if (sheet && !actorMayReadSheet(reg, sheet, charId, effBody)) {
+    if (sheet?._trashed === true && !effAuth.isAdmin) {
+      return respond({ error: "Charakterbogen nicht gefunden." }, 404);
+    }
+    if (sheet && !actorMayReadSheet(reg, sheet, charId, effAuth)) {
       return respond({ error: "Dieser NSC-Bogen ist nur für Spielleitung und Admin einsehbar." }, 403);
     }
     let snap = (existingSnap?.stateB64 && existingSnap.gen)
@@ -223,7 +236,10 @@ export async function handleSheetRoom(chars, body, req = null) {
       loadRegistry(chars, REGISTRY_ID).catch(() => ({})),
       chars.get(charId, { type: "json" }).catch(() => null)
     ]);
-    if (sheet && !actorMayWrite(reg, sheet, charId, effBody)) return respond({ error: "Keine Schreibrechte für diesen Bogen." }, 403);
+    if (sheet?._trashed === true && !effAuth.isAdmin) {
+      return respond({ error: "Gelöschter Charakterbogen kann nur vom Admin bearbeitet werden." }, 403);
+    }
+    if (sheet && !actorMayWrite(reg, sheet, charId, effAuth)) return respond({ error: "Keine Schreibrechte für diesen Bogen." }, 403);
     try {
       const probe = new Y.Doc();
       applySafe(probe, updateB64);
@@ -236,7 +252,7 @@ export async function handleSheetRoom(chars, body, req = null) {
       id,
       at,
       updateB64,
-      actor: String(effBody?.actorUser || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 48),
+      actor: String(effAuth.actorUser || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 48),
       tabId: String(body?.tabId || "").replace(/[^\w-]/g, "").slice(0, 64)
     };
     await room.setJSON(opKey(charId, id), rec);

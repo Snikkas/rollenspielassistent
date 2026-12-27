@@ -210,10 +210,7 @@ export async function publishDiceChat(raw) {
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({
         action: 'chat', op: 'send', campId, id, text, kind: 'dice', charId,
-        charName: raw.charName || CLOUD.currentUser,
-        actorUser: String(CLOUD.currentUser || '').trim(),
-        isAdmin: Boolean(CLOUD.isAdmin),
-        adminHash: CLOUD.isAdmin ? String(CLOUD.registry?.adminHash || '') : ''
+        charName: raw.charName || CLOUD.currentUser
       })
     });
     const data = await res.json().catch(() => null);
