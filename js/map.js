@@ -12145,6 +12145,7 @@ function ensureCss() {
         if (!pkt || typeof pkt !== 'object') return;
         if (pkt.type === 'map_op') handleLiveMapOp(pkt);
         else if (pkt.type === 'map_watch_seek') handleWatchRtcSeek(pkt);
+        else if (pkt.type === 'map_watch_state') handleWatchLiveEvent(pkt);
         else if (pkt.type === 'status_live' || pkt.type === 'resource_live') onLive({ ...pkt, _fromRtc: true });
         else if (pkt.type === 'live_relay' && pkt.payload) handleIncomingDicePayload(pkt.payload, true);
       },
@@ -12186,7 +12187,7 @@ function ensureCss() {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'watch', op: 'leave', tabId: LIVE_TAB_ID, campId: M.campId }),
+            body: JSON.stringify({ action: 'watch', op: 'leave', reason: 'unload', tabId: LIVE_TAB_ID, campId: M.campId }),
             keepalive: true
           }).catch(() => {});
         } catch {}
