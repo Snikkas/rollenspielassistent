@@ -144,6 +144,8 @@ register('data:text/javascript,' + encodeURIComponent(`
     return next(s, ctx);
   }
 `));
+process.env.AUTH_SECRET = process.env.AUTH_SECRET || '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+const { signSessionToken } = await import('../netlify/lib/auth-crypto.mjs');
 const { actorMayWrite, handleSheetRoom } = await import('../netlify/lib/sheet-room.mjs');
 const reg = {
   adminHash: 'adm_real',
@@ -153,17 +155,26 @@ const reg = {
   claims: { c_def: 'Alice', c_c1: 'Alice' },
   enemyMeta: { e_ownerless: { campaignIds: ['camp1'], isEnemy: true } }
 };
-assert.equal(actorMayWrite(reg, { sheetType: 'enemy' }, 'e_ownerless', { actorUser: 'bob' }), false, 'Besitzerloser NSC darf nicht von Spielern beschrieben werden');
-assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'default' }, 'c_def', { actorUser: 'gm_tom' }), false, 'Globaler GM darf fremden default-Bogen nicht beschreiben');
-assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'camp1' }, 'c_c1', { actorUser: 'gm_tom' }), true, 'Zugewiesener Kampagnen-GM darf Kampagnenbogen beschreiben');
-assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'default' }, 'c_def', { actorUser: 'bob', isAdmin: true, adminHash: 'fake' }), false, 'Spoofed isAdmin wird abgelehnt');
-assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'default' }, 'c_def', { adminHash: 'adm_real' }), true, 'Verifizierter Admin darf schreiben');
+assert.equal(actorMayWrite(reg, { sheetType: 'enemy' }, 'e_ownerless', { actorUser: 'bob', sessionVerified: true }), false, 'Besitzerloser NSC darf nicht von Spielern beschrieben werden');
+assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'default' }, 'c_def', { actorUser: 'gm_tom', sessionVerified: true }), false, 'Globaler GM darf fremden default-Bogen nicht beschreiben');
+assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'camp1' }, 'c_c1', { actorUser: 'gm_tom', sessionVerified: true }), true, 'Zugewiesener Kampagnen-GM darf Kampagnenbogen beschreiben');
+assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'default' }, 'c_def', { actorUser: 'bob', isAdmin: true, adminHash: 'fake' }), false, 'Spoofed isAdmin ohne verifizierte Session wird abgelehnt');
+assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'default' }, 'c_def', { actorUser: 'Alice' }), false, 'Unverifizierter actorUser ohne sessionVerified wird abgelehnt');
+assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'default' }, 'c_def', { adminHash: 'adm_real', isAdmin: true }), false, 'Unverifizierter adminHash ohne sessionVerified wird abgelehnt');
+assert.equal(actorMayWrite(reg, { owner: 'Alice', campaignId: 'default' }, 'c_def', { actorUser: 'snikkas', isAdmin: true, sessionVerified: true }), true, 'Verifizierter Admin darf schreiben');
 
 // Delta-/Unchanged-Sync & Push ohne op-Blob-Reads unter COMPACT_AT
 globalThis.__ROOM_TEST_STORES__ = new Map();
+const authMap = new Map();
+authMap.set('_config_', { coAdmins: [] });
+for (const u of ['Alice', 'Bob', 'gm_tom', 'Snikkas']) {
+  authMap.set(`user:${u.toLowerCase()}`, { username: u, sessionVersion: 1, mustChangePassword: false });
+}
+globalThis.__ROOM_TEST_STORES__.set('scherbensturm-auth', authMap);
 const charsMap = new Map();
 charsMap.set('_lobby_meta_registry_', { charId: '_lobby_meta_registry_', profile: { name: '__REGISTRY__' }, registry: reg });
 charsMap.set('c_c1', { charId: 'c_c1', owner: 'Alice', campaignId: 'camp1', profile: { name: 'Kael' } });
+charsMap.set('c_trash', { charId: 'c_trash', owner: 'Alice', campaignId: 'camp1', _trashed: true, profile: { name: 'Müll' } });
 globalThis.__ROOM_TEST_STORES__.set('scherbensturm-chars', charsMap);
 const charsStore = {
   async get(k, opts) {
@@ -179,8 +190,34 @@ const charsStore = {
   }
 };
 
+function makeRoomReq(username, origin = '') {
+  const headers = {};
+  if (username) {
+    const tok = signSessionToken({ user: username, userKey: username.toLowerCase(), sv: 1, mfaPassed: true });
+    headers.Cookie = `__Host-st_session=${encodeURIComponent(tok)}`;
+  }
+  if (origin) headers.Origin = origin;
+  return new Request('https://test.local/.netlify/functions/sheets', { method: 'POST', headers });
+}
+
+// 0. Unauthentifizierter Zugriff wird trotz gespoofter Admin-Felder mit 401 geblockt
+const rUnauth = await handleSheetRoom(
+  charsStore,
+  { action: 'sheetRoomPull', charId: 'c_c1', actorUser: 'Snikkas', isAdmin: true, adminHash: 'adm_real' },
+  new Request('https://test.local/.netlify/functions/sheets', { method: 'POST' })
+);
+assert.equal(rUnauth.status, 401, 'sheet-room ohne Cookie liefert 401');
+
+// 0b. Papierkorb-Bogen ist für Nicht-Admins gesperrt (404)
+const rTrashed = await handleSheetRoom(
+  charsStore,
+  { action: 'sheetRoomPull', charId: 'c_trash' },
+  makeRoomReq('Alice')
+);
+assert.equal(rTrashed.status, 404, 'sheet-room auf Papierkorb-Bogen liefert 404 für Nicht-Admin');
+
 // 1. Initialer Pull liefert vollständigen Snapshot
-const rPull1 = await handleSheetRoom(charsStore, { action: 'sheetRoomPull', charId: 'c_c1', actorUser: 'Alice' });
+const rPull1 = await handleSheetRoom(charsStore, { action: 'sheetRoomPull', charId: 'c_c1' }, makeRoomReq('Alice'));
 assert.equal(rPull1.status, 200);
 const dPull1 = await rPull1.json();
 assert.equal(dPull1.ok, true);
@@ -188,7 +225,7 @@ assert.ok(dPull1.snap?.gen && dPull1.snap?.stateB64, 'Initialer Pull liefert gen
 assert.deepEqual(dPull1.ops, []);
 
 // 2. Zweiter Pull mit bekannter gen liefert unchanged ohne stateB64
-const rPullUnch = await handleSheetRoom(charsStore, { action: 'sheetRoomPull', charId: 'c_c1', actorUser: 'Alice', knownGen: dPull1.snap.gen, knownOpIds: [] });
+const rPullUnch = await handleSheetRoom(charsStore, { action: 'sheetRoomPull', charId: 'c_c1', knownGen: dPull1.snap.gen, knownOpIds: [] }, makeRoomReq('Alice'));
 const dPullUnch = await rPullUnch.json();
 assert.equal(dPullUnch.ok, true);
 assert.equal(dPullUnch.unchanged, true);
@@ -200,7 +237,7 @@ const uDoc = new Y.Doc();
 uDoc.getMap('tree').set('note', 'Hallo');
 const updateB64 = Buffer.from(Y.encodeStateAsUpdate(uDoc)).toString('base64');
 globalThis.__ROOM_GET_LOG__ = [];
-const rPush = await handleSheetRoom(charsStore, { action: 'sheetRoomPush', charId: 'c_c1', actorUser: 'Alice', updateB64 });
+const rPush = await handleSheetRoom(charsStore, { action: 'sheetRoomPush', charId: 'c_c1', updateB64 }, makeRoomReq('Alice'));
 assert.equal(rPush.status, 200);
 const dPush = await rPush.json();
 assert.equal(dPush.ok, true);
@@ -210,7 +247,7 @@ assert.equal(opReadsDuringPush.length, 0, 'Push unter COMPACT_AT liest 0 op-Blob
 globalThis.__ROOM_GET_LOG__ = null;
 
 // 4. Pull mit bekannter gen + leerer knownOpIds liefert delta mit genau dem neuen Op
-const rPullDelta = await handleSheetRoom(charsStore, { action: 'sheetRoomPull', charId: 'c_c1', actorUser: 'Alice', knownGen: dPull1.snap.gen, knownOpIds: [] });
+const rPullDelta = await handleSheetRoom(charsStore, { action: 'sheetRoomPull', charId: 'c_c1', knownGen: dPull1.snap.gen, knownOpIds: [] }, makeRoomReq('Alice'));
 const dPullDelta = await rPullDelta.json();
 assert.equal(dPullDelta.ok, true);
 assert.equal(dPullDelta.delta, true);
@@ -218,7 +255,7 @@ assert.equal(dPullDelta.snap?.stateB64, undefined, 'delta sendet kein stateB64')
 assert.deepEqual(dPullDelta.ops.map((o) => o.id), [dPush.id]);
 
 // 5. Pull mit bekanntem Op liefert wieder unchanged
-const rPullDone = await handleSheetRoom(charsStore, { action: 'sheetRoomPull', charId: 'c_c1', actorUser: 'Alice', knownGen: dPull1.snap.gen, knownOpIds: [dPush.id] });
+const rPullDone = await handleSheetRoom(charsStore, { action: 'sheetRoomPull', charId: 'c_c1', knownGen: dPull1.snap.gen, knownOpIds: [dPush.id] }, makeRoomReq('Alice'));
 const dPullDone = await rPullDone.json();
 assert.equal(dPullDone.ok, true);
 assert.equal(dPullDone.unchanged, true);
@@ -227,8 +264,8 @@ assert.deepEqual(dPullDone.ops, []);
 // 6. CORS-Origin-Whitelist in handleSheetRoom mit durchgereichtem Request
 const rCorsOk = await handleSheetRoom(
   charsStore,
-  { action: 'sheetRoomPull', charId: 'c_c1', actorUser: 'Alice', knownGen: dPull1.snap.gen, knownOpIds: [dPush.id] },
-  new Request('https://test.local/.netlify/functions/sheets', { method: 'POST', headers: { Origin: 'https://rollenspielassistent.de' } })
+  { action: 'sheetRoomPull', charId: 'c_c1', knownGen: dPull1.snap.gen, knownOpIds: [dPush.id] },
+  makeRoomReq('Alice', 'https://rollenspielassistent.de')
 );
 assert.equal(rCorsOk.headers.get('Access-Control-Allow-Origin'), 'https://rollenspielassistent.de');
 assert.equal(rCorsOk.headers.get('Access-Control-Allow-Credentials'), 'true');
@@ -236,8 +273,8 @@ assert.equal(rCorsOk.headers.get('Vary'), 'Origin');
 
 const rCorsBad = await handleSheetRoom(
   charsStore,
-  { action: 'sheetRoomPull', charId: 'c_c1', actorUser: 'Alice', knownGen: dPull1.snap.gen, knownOpIds: [dPush.id] },
-  new Request('https://test.local/.netlify/functions/sheets', { method: 'POST', headers: { Origin: 'https://evil.example' } })
+  { action: 'sheetRoomPull', charId: 'c_c1', knownGen: dPull1.snap.gen, knownOpIds: [dPush.id] },
+  makeRoomReq('Alice', 'https://evil.example')
 );
 assert.equal(rCorsBad.headers.get('Access-Control-Allow-Origin'), null);
 assert.equal(rCorsBad.headers.get('Access-Control-Allow-Credentials'), null);

@@ -798,12 +798,33 @@ const makeReq = (method, url, body = null, headers = {}) => new Request(url, {
   ...(body !== null ? { body: JSON.stringify(body) } : {})
 });
 
+process.env.AUTH_SECRET = process.env.AUTH_SECRET || '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+const { signSessionToken } = await import('../netlify/lib/auth-crypto.mjs');
+function seedAuthAndCookies(usernames, coAdmins = []) {
+  globalThis.__MOCK_STORES__ = globalThis.__MOCK_STORES__ || new Map();
+  const authMap = new Map();
+  authMap.set('_config_', { coAdmins: coAdmins.map((u) => String(u).toLowerCase()) });
+  for (const name of usernames) {
+    authMap.set(`user:${String(name).toLowerCase()}`, {
+      username: String(name),
+      sessionVersion: 1,
+      mustChangePassword: false
+    });
+  }
+  globalThis.__MOCK_STORES__.set('scherbensturm-auth', authMap);
+  return (name) => {
+    const tok = signSessionToken({ user: String(name), userKey: String(name).toLowerCase(), sv: 1, mfaPassed: true });
+    return `__Host-st_session=${encodeURIComponent(tok)}`;
+  };
+}
+
 // Test #19: Roll20-Journal, Handouts & STRIKTE Ordner-Sichtbarkeit (Server + Client)
 await (async () => {
   const mapsMod = await import('../netlify/functions/maps.mjs');
   const { buildJournalTree, charListMarkup, handoutModalMarkup } = await import('../js/map-face.js');
 
   globalThis.__MOCK_STORES__ = new Map();
+  const cookieFor = seedAuthAndCookies(['Mona', 'Aileen', 'Gast', 'sl_user', 'Snikkas']);
   const chars = new Map();
   const mapsStore = new Map();
   globalThis.__MOCK_STORES__.set('scherbensturm-chars', chars);
@@ -856,9 +877,13 @@ await (async () => {
   const pruned = mapsMod.filterSectionsForPlayer(mapsStore.get('_mapidx_camp1').sections, new Set(['char:char_mona']), false);
   assert.deepEqual(pruned.map((s) => s.id).sort(), ['sec_camp', 'sec_mona']);
 
+  // Unauthentifizierter Karten-Load wird blockiert (401)
+  const unauthMap = await mapsMod.default(makeReq('POST', 'https://test.local/.netlify/functions/maps', { action: 'load', campId: 'camp1', actorUser: 'Mona' }));
+  assert.equal(unauthMap.status, 401);
+
   // End-to-End Server-Load pro Spieler
   const loadAs = async (actorUser) => {
-    const res = await mapsMod.default(makeReq('POST', 'https://test.local/.netlify/functions/maps', { action: 'load', campId: 'camp1', actorUser }));
+    const res = await mapsMod.default(makeReq('POST', 'https://test.local/.netlify/functions/maps', { action: 'load', campId: 'camp1' }, { Cookie: cookieFor(actorUser) }));
     assert.equal(res.status, 200);
     return res.json();
   };
@@ -882,9 +907,9 @@ await (async () => {
   assert.deepEqual(gastData.index.sections, [], 'Spieler ohne sichtbare Einträge sieht 0 Ordner');
 
   // Schreibschutz auf Handouts & showHandout für Spieler
-  const mutRes = await mapsMod.default(makeReq('POST', 'https://test.local/.netlify/functions/maps', { action: 'mutate', campId: 'camp1', actorUser: 'Mona', op: { kind: 'putHandout', id: 'ho_hack', title: 'Hack' } }));
+  const mutRes = await mapsMod.default(makeReq('POST', 'https://test.local/.netlify/functions/maps', { action: 'mutate', campId: 'camp1', op: { kind: 'putHandout', id: 'ho_hack', title: 'Hack' } }, { Cookie: cookieFor('Mona') }));
   assert.equal(mutRes.status, 403);
-  const showRes = await mapsMod.default(makeReq('POST', 'https://test.local/.netlify/functions/maps', { action: 'ephemeral', campId: 'camp1', mapId: 'map_1', actorUser: 'Mona', op: 'showHandout', kind: 'handout', targetId: 'ho_secret' }));
+  const showRes = await mapsMod.default(makeReq('POST', 'https://test.local/.netlify/functions/maps', { action: 'ephemeral', campId: 'camp1', mapId: 'map_1', op: 'showHandout', kind: 'handout', targetId: 'ho_secret' }, { Cookie: cookieFor('Mona') }));
   assert.equal(showRes.status, 403);
 
   // Client-Spiegel buildJournalTree + Suche + Handout-Modal + 0 Emojis
@@ -916,6 +941,7 @@ await (async () => {
 // Test #20: Backend-Sicherheit sheets.mjs (Auth, Ansicht-Schutz, GM-Grenzen, Notiz-Filter)
 await (async () => {
   const sheetsMod = await import('../netlify/functions/sheets.mjs');
+  const cookieFor = seedAuthAndCookies(['Alice', 'Bob', 'gm_tom', 'Snikkas']);
   const chars = new Map();
   globalThis.__MOCK_STORES__.set('scherbensturm-chars', chars);
 
@@ -945,13 +971,15 @@ await (async () => {
   chars.set('ch_camp_alice', baseAliceCamp);
   chars.set('npc_boss', secretNpc);
 
-  // resolveAuthContext
-  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'Bob' }).canEditSheet, false);
-  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'gm_tom' }).canEditSheet, false, 'Globaler GM darf fremden default-Bogen nicht bearbeiten');
-  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceCamp, 'ch_camp_alice', { actorUser: 'gm_tom' }).canEditSheet, true, 'Zugewiesener Kampagnen-GM darf Kampagnenbogen bearbeiten');
-  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'Alice' }).canEditSheet, true);
-  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'Bob', isAdmin: true, adminHash: 'wrong' }).isAdmin, false, 'Spoofed isAdmin ohne passenden adminHash wird blockiert');
-  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { adminHash: 'real_admin_hash' }).canEditSheet, true);
+  // resolveAuthContext (Zero-Trust: erfordert sessionVerified: true)
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'Bob', sessionVerified: true }).canEditSheet, false);
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'gm_tom', sessionVerified: true }).canEditSheet, false, 'Globaler GM darf fremden default-Bogen nicht bearbeiten');
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceCamp, 'ch_camp_alice', { actorUser: 'gm_tom', sessionVerified: true }).canEditSheet, true, 'Zugewiesener Kampagnen-GM darf Kampagnenbogen bearbeiten');
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'Alice', sessionVerified: true }).canEditSheet, true);
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'Alice' }).canEditSheet, false, 'Unverifizierter actorUser wird abgelehnt');
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { adminHash: 'real_admin_hash', isAdmin: true }).isAdmin, false, 'Unverifizierter adminHash wird abgelehnt');
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'Bob', isAdmin: true, adminHash: 'wrong' }).isAdmin, false, 'Spoofed isAdmin ohne verifizierte Session wird blockiert');
+  assert.equal(sheetsMod.resolveAuthContext(reg, baseAliceDef, 'ch_def_alice', { actorUser: 'Snikkas', isAdmin: true, sessionVerified: true }).canEditSheet, true);
 
   // filterPrivateNotesForViewer
   const filtered = sheetsMod.filterPrivateNotesForViewer(baseAliceDef);
@@ -960,23 +988,27 @@ await (async () => {
 
   // End-to-End HTTP-Handler Checks
   const url = 'https://test.local/.netlify/functions/sheets';
-  const bobPost = await sheetsMod.default(makeReq('POST', url, { ...baseAliceDef, _reqAuth: { actorUser: 'Bob', isAdmin: true, adminHash: 'fake' } }));
+  assert.equal((await sheetsMod.default(makeReq('GET', `${url}?id=ch_def_alice`, null, { 'X-Actor-User': 'Snikkas' }))).status, 401, 'Unauth GET trotz Header → 401');
+  assert.equal((await sheetsMod.default(makeReq('POST', url, { ...baseAliceDef, _reqAuth: { actorUser: 'Snikkas', isAdmin: true } }))).status, 401, 'Unauth POST trotz _reqAuth → 401');
+  assert.equal((await sheetsMod.default(makeReq('DELETE', `${url}?id=ch_def_alice`, null, { 'X-Actor-User': 'Snikkas' }))).status, 401, 'Unauth DELETE trotz Header → 401');
+
+  const bobPost = await sheetsMod.default(makeReq('POST', url, { ...baseAliceDef, _reqAuth: { actorUser: 'Snikkas', isAdmin: true, adminHash: 'fake' } }, { Cookie: cookieFor('Bob') }));
   assert.equal(bobPost.status, 403, 'Fremder Spieler + gefälschtes Admin-Flag → 403');
-  const bobDel = await sheetsMod.default(makeReq('DELETE', `${url}?id=ch_def_alice`, null, { 'X-Actor-User': 'Bob' }));
+  const bobDel = await sheetsMod.default(makeReq('DELETE', `${url}?id=ch_def_alice`, null, { Cookie: cookieFor('Bob'), 'X-Actor-User': 'Snikkas' }));
   assert.equal(bobDel.status, 403, 'Fremder Spieler darf nicht löschen');
-  const gmDefPost = await sheetsMod.default(makeReq('POST', url, { ...baseAliceDef, _reqAuth: { actorUser: 'gm_tom' } }));
+  const gmDefPost = await sheetsMod.default(makeReq('POST', url, baseAliceDef, { Cookie: cookieFor('gm_tom') }));
   assert.equal(gmDefPost.status, 403, 'Globaler GM darf fremden default-Bogen per POST nicht speichern');
-  const gmCampPost = await sheetsMod.default(makeReq('POST', url, { ...baseAliceCamp, _reqAuth: { actorUser: 'gm_tom' } }));
+  const gmCampPost = await sheetsMod.default(makeReq('POST', url, baseAliceCamp, { Cookie: cookieFor('gm_tom') }));
   assert.equal(gmCampPost.status, 200, 'Kampagnen-GM darf Kampagnenbogen speichern');
-  const bobWound = await sheetsMod.default(makeReq('POST', url, { action: 'deltaResource', charId: 'ch_def_alice', actorUser: 'Bob', appendWounds: [{ id: 'w1', note: 'Hack' }] }));
+  const bobWound = await sheetsMod.default(makeReq('POST', url, { action: 'deltaResource', charId: 'ch_def_alice', appendWounds: [{ id: 'w1', note: 'Hack' }] }, { Cookie: cookieFor('Bob') }));
   assert.equal(bobWound.status, 403, 'Fremder Spieler darf keine Wunden anhängen');
-  const trashedDenied = await sheetsMod.default(makeReq('GET', `${url}?trashed=1`, null, { 'X-Actor-User': 'Bob' }));
+  const trashedDenied = await sheetsMod.default(makeReq('GET', `${url}?trashed=1`, null, { Cookie: cookieFor('Bob') }));
   assert.equal(trashedDenied.status, 403, 'Papierkorb nur für Admin');
-  const bobGet = await sheetsMod.default(makeReq('GET', `${url}?id=ch_def_alice`, null, { 'X-Actor-User': 'Bob' }));
+  const bobGet = await sheetsMod.default(makeReq('GET', `${url}?id=ch_def_alice`, null, { Cookie: cookieFor('Bob') }));
   assert.equal(bobGet.status, 200);
   const bobGetData = await bobGet.json();
   assert.deepEqual(bobGetData.campaignNotes.map((n) => n.id), ['n_pub'], 'Private Notizen beim fremden GET herausgefiltert');
-  const bobGetNpc = await sheetsMod.default(makeReq('GET', `${url}?id=npc_boss`, null, { 'X-Actor-User': 'Bob' }));
+  const bobGetNpc = await sheetsMod.default(makeReq('GET', `${url}?id=npc_boss`, null, { Cookie: cookieFor('Bob') }));
   assert.equal(bobGetNpc.status, 403, 'Versteckter NSC-Bogen für Spieler gesperrt');
   passed++;
   console.log('✓ Test #20: Backend-Sicherheit sheets.mjs (Auth, Ansicht-Schutz, GM-Grenzen, Notiz-Filter)');
@@ -986,6 +1018,7 @@ await (async () => {
 await (async () => {
   const mapsMod = await import('../netlify/functions/maps.mjs');
   const { computeRulerWaypoints } = await import('../js/map-face.js');
+  const cookieFor = seedAuthAndCookies(['Alice', 'Bob', 'Eve', 'gm_lukas', 'Snikkas']);
   const chars = new Map();
   const mapsStore = new Map();
   globalThis.__MOCK_STORES__.set('scherbensturm-chars', chars);
@@ -1005,34 +1038,34 @@ await (async () => {
   chars.set('_lobby_meta_registry_', { charId: '_lobby_meta_registry_', profile: { name: '__REGISTRY__' }, registry: reg });
 
   const url = 'https://test.local/.netlify/functions/maps';
-  const call = (body) => mapsMod.default(makeReq('POST', url, body));
+  const call = (body, actor) => mapsMod.default(makeReq('POST', url, body, { Cookie: cookieFor(actor) }));
 
   // Alice und Bob setzen ihre eigene Spielerfarbe auf camp_a
-  const rAlice = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Alice', op: { kind: 'setPlayerColor', color: '#38BDF8', user: 'bob' } });
+  const rAlice = await call({ action: 'mutate', campId: 'camp_a', op: { kind: 'setPlayerColor', color: '#38BDF8', user: 'bob' } }, 'Alice');
   assert.equal(rAlice.status, 200, 'Spieler darf eigene Farbe speichern');
   const dAlice = await rAlice.json();
   assert.equal(dAlice.index.playerColors.alice, '#38bdf8');
   assert.equal(dAlice.index.playerColors.bob, undefined, 'Spoofing von op.user wird ignoriert');
 
-  const rBob = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Bob', baseRev: 0, op: { kind: 'setPlayerColor', color: '#22c55e' } });
+  const rBob = await call({ action: 'mutate', campId: 'camp_a', baseRev: 0, op: { kind: 'setPlayerColor', color: '#22c55e' } }, 'Bob');
   assert.equal(rBob.status, 200, 'Veraltete baseRev blockiert setPlayerColor nicht');
   const dBob = await rBob.json();
   assert.deepEqual(dBob.index.playerColors, { alice: '#38bdf8', bob: '#22c55e' });
 
   // GM sieht alle Spielerfarben in camp_a; camp_b bleibt unabhängig leer
-  const rGm = await call({ action: 'load', campId: 'camp_a', actorUser: 'gm_lukas' });
+  const rGm = await call({ action: 'load', campId: 'camp_a' }, 'gm_lukas');
   assert.deepEqual((await rGm.json()).index.playerColors, { alice: '#38bdf8', bob: '#22c55e' });
-  const rCampB = await call({ action: 'load', campId: 'camp_b', actorUser: 'Alice' });
+  const rCampB = await call({ action: 'load', campId: 'camp_b' }, 'Alice');
   assert.deepEqual((await rCampB.json()).index.playerColors, {}, 'Farbe gilt pro Kampagnenkarte');
 
   // Sicherheit & Validierung
-  const rEve = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Eve', op: { kind: 'setPlayerColor', color: '#112233' } });
+  const rEve = await call({ action: 'mutate', campId: 'camp_a', op: { kind: 'setPlayerColor', color: '#112233' } }, 'Eve');
   assert.equal(rEve.status, 403, 'Nicht-Mitglied darf Farbe nicht setzen');
-  const rBad = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Alice', op: { kind: 'setPlayerColor', color: 'rot' } });
+  const rBad = await call({ action: 'mutate', campId: 'camp_a', op: { kind: 'setPlayerColor', color: 'rot' } }, 'Alice');
   assert.equal(rBad.status, 400, 'Ungültiger Farbwert wird abgelehnt');
 
   // Reset entfernt nur die eigene Farbe
-  const rReset = await call({ action: 'mutate', campId: 'camp_a', actorUser: 'Alice', op: { kind: 'setPlayerColor', reset: true } });
+  const rReset = await call({ action: 'mutate', campId: 'camp_a', op: { kind: 'setPlayerColor', reset: true } }, 'Alice');
   assert.equal(rReset.status, 200);
   assert.deepEqual((await rReset.json()).index.playerColors, { bob: '#22c55e' });
 
@@ -1067,11 +1100,12 @@ await (async () => {
   const sheetsMod = await import('../netlify/functions/sheets.mjs');
   const mapsMod = await import('../netlify/functions/maps.mjs');
   const cloudMod = await import('../js/cloud.js');
+  const cookieFor = seedAuthAndCookies(['Alice', 'Bob', 'Jörg', 'gm_perf', 'Snikkas']);
 
   const sheetsUrl = 'https://test.local/.netlify/functions/sheets';
   const mapsUrl = 'https://test.local/.netlify/functions/maps';
 
-  // 1. CORS-Origin-Whitelist (OPTIONS + reguläre Requests + Negativtests) inkl. X-Actor-User-Enc
+  // 1. CORS-Origin-Whitelist (OPTIONS + reguläre Requests + Negativtests) ohne veraltete Auth-Header
   const allowedOrigins = [
     'https://rollenspielassistent.de',
     'https://www.rollenspielassistent.de',
@@ -1098,8 +1132,11 @@ await (async () => {
     assert.equal(noOriginRes.headers.get('Access-Control-Allow-Origin'), null, `${label} ohne Origin setzt keinen Wildcard-Header`);
     assert.equal(noOriginRes.headers.get('Vary'), 'Origin', `${label} setzt Vary: Origin`);
     const noOrigHdrs = String(noOriginRes.headers.get('Access-Control-Allow-Headers') || '');
-    for (const reqHdr of ['X-Actor-User', 'X-Actor-User-Enc', 'X-Admin-Hash']) {
+    for (const reqHdr of ['Content-Type', 'Accept']) {
       assert.ok(noOrigHdrs.includes(reqHdr), `${label} Allow-Headers enthält ${reqHdr}`);
+    }
+    for (const oldHdr of ['X-Actor-User', 'X-Actor-User-Enc', 'X-Admin-Hash']) {
+      assert.ok(!noOrigHdrs.includes(oldHdr), `${label} Allow-Headers darf veralteten Header ${oldHdr} nicht enthalten`);
     }
 
     // Erlaubte Origins werden exakt gespiegelt
@@ -1110,8 +1147,11 @@ await (async () => {
       assert.equal(res.headers.get('Access-Control-Allow-Credentials'), 'true', `${label} Credentials true für ${origin}`);
       assert.equal(res.headers.get('Vary'), 'Origin', `${label} Vary: Origin für ${origin}`);
       const hdrs = String(res.headers.get('Access-Control-Allow-Headers') || '');
-      for (const reqHdr of ['X-Actor-User', 'X-Actor-User-Enc', 'X-Admin-Hash']) {
+      for (const reqHdr of ['Content-Type', 'Accept']) {
         assert.ok(hdrs.includes(reqHdr), `${label} Allow-Headers enthält ${reqHdr}`);
+      }
+      for (const oldHdr of ['X-Actor-User', 'X-Actor-User-Enc', 'X-Admin-Hash']) {
+        assert.ok(!hdrs.includes(oldHdr), `${label} Allow-Headers darf veralteten Header ${oldHdr} nicht enthalten`);
       }
     }
 
@@ -1125,25 +1165,29 @@ await (async () => {
     }
   }
 
-  // Reguläre Requests: erlaubte Origin vs. fremde Origin
+  // Unauthentifizierte Requests liefern 401, behalten aber korrekte CORS-Whitelist-Header
   const okSheetGet = await sheetsMod.default(makeReq('GET', sheetsUrl, null, { Origin: 'https://rollenspielassistent.de' }));
+  assert.equal(okSheetGet.status, 401);
   assert.equal(okSheetGet.headers.get('Access-Control-Allow-Origin'), 'https://rollenspielassistent.de');
   assert.equal(okSheetGet.headers.get('Access-Control-Allow-Credentials'), 'true');
   assert.equal(okSheetGet.headers.get('Vary'), 'Origin');
   assert.equal(okSheetGet.headers.get('X-Content-Type-Options'), 'nosniff');
 
   const badSheetGet = await sheetsMod.default(makeReq('GET', sheetsUrl, null, { Origin: 'https://evil.example' }));
+  assert.equal(badSheetGet.status, 401);
   assert.equal(badSheetGet.headers.get('Access-Control-Allow-Origin'), null);
   assert.equal(badSheetGet.headers.get('Access-Control-Allow-Credentials'), null);
   assert.equal(badSheetGet.headers.get('Vary'), 'Origin');
 
   const okMapPost = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'unknown' }, { Origin: 'https://rollenspielassistent.de' }));
+  assert.equal(okMapPost.status, 401);
   assert.equal(okMapPost.headers.get('Access-Control-Allow-Origin'), 'https://rollenspielassistent.de');
   assert.equal(okMapPost.headers.get('Access-Control-Allow-Credentials'), 'true');
   assert.equal(okMapPost.headers.get('Vary'), 'Origin');
   assert.equal(okMapPost.headers.get('X-Content-Type-Options'), 'nosniff');
 
   const badMapPost = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'unknown' }, { Origin: 'https://evil.example' }));
+  assert.equal(badMapPost.status, 401);
   assert.equal(badMapPost.headers.get('Access-Control-Allow-Origin'), null);
   assert.equal(badMapPost.headers.get('Access-Control-Allow-Credentials'), null);
   assert.equal(badMapPost.headers.get('Vary'), 'Origin');
@@ -1155,7 +1199,7 @@ await (async () => {
     const makeBoomReq = (url, origin) => ({
       method: 'POST',
       url,
-      headers: new Headers({ Origin: origin }),
+      headers: new Headers({ Origin: origin, Cookie: cookieFor('Alice') }),
       async json() { throw new Error('SECRET_INTERNAL_DETAIL_XYZ'); }
     });
     for (const [label, fn, url] of [
@@ -1215,13 +1259,13 @@ await (async () => {
   chars.set('ch_3', ch3); charEtags.set('ch_3', 'et_3_a');
   chars.set('ch_joerg', chJoerg); charEtags.set('ch_joerg', 'et_j_a');
 
-  const list1 = await (await sheetsMod.default(makeReq('GET', sheetsUrl))).json();
+  const list1 = await (await sheetsMod.default(makeReq('GET', sheetsUrl, null, { Cookie: cookieFor('Alice') }))).json();
   assert.equal(list1.length, 4, 'Erste Lobby-Liste liefert alle 4 Bögen');
   assert.ok(chars.has('_lobby_sheets_index_'), 'ETag-Summary-Index wird angelegt');
 
   const getLog = [];
   globalThis.__MOCK_STORE_GET_LOG__ = getLog;
-  const list2 = await (await sheetsMod.default(makeReq('GET', sheetsUrl))).json();
+  const list2 = await (await sheetsMod.default(makeReq('GET', sheetsUrl, null, { Cookie: cookieFor('Alice') }))).json();
   assert.equal(list2.length, 4);
   const charGets2 = getLog.filter((e) => e.store === 'scherbensturm-chars' && ['ch_1', 'ch_2', 'ch_3', 'ch_joerg'].includes(e.key));
   assert.equal(charGets2.length, 0, 'Zweite GET-Liste macht 0 Char-Blob-Reads bei unveränderten ETags');
@@ -1229,30 +1273,29 @@ await (async () => {
   chars.set('ch_2', { ...ch2, profile: { name: 'Beta Neu' } });
   charEtags.set('ch_2', 'et_2_b');
   getLog.length = 0;
-  const list3 = await (await sheetsMod.default(makeReq('GET', sheetsUrl))).json();
+  const list3 = await (await sheetsMod.default(makeReq('GET', sheetsUrl, null, { Cookie: cookieFor('Alice') }))).json();
   const charGets3 = getLog.filter((e) => e.store === 'scherbensturm-chars' && ['ch_1', 'ch_2', 'ch_3', 'ch_joerg'].includes(e.key));
   assert.deepEqual(charGets3.map((e) => e.key), ['ch_2'], 'Bei ETag-Änderung wird nur ch_2 neu geladen');
   assert.equal(list3.find((x) => x.id === 'ch_2')?.name, 'Beta Neu');
 
-  // 3. X-Actor-User-Enc: 1 Encoding (Client) & Decoding (Server)
+  // 3. Zero-Trust Client-Header & Umlaut-User über signiertes Session-Cookie
   const prevUser = CLOUD.currentUser;
   const prevAdmin = CLOUD.isAdmin;
   CLOUD.currentUser = 'Jörg';
   CLOUD.isAdmin = false;
-  const encHdrs = cloudMod.getSheetAuthHeaders();
-  assert.equal(encHdrs['X-Actor-User'], encodeURIComponent('Jörg'));
-  assert.equal(encHdrs['X-Actor-User-Enc'], '1');
+  const authHdrs = cloudMod.getSheetAuthHeaders();
+  assert.deepEqual(authHdrs, { Accept: 'application/json' }, 'getSheetAuthHeaders sendet keine veralteten Auth-Header');
   CLOUD.currentUser = prevUser;
   CLOUD.isAdmin = prevAdmin;
 
-  const joergOwn = await (await sheetsMod.default(makeReq('GET', `${sheetsUrl}?id=ch_joerg`, null, encHdrs))).json();
-  assert.deepEqual(joergOwn.campaignNotes.map((n) => n.id), ['n_priv', 'n_pub'], 'Owner mit Umlaut behält private Notizen');
-  const joergOther = await (await sheetsMod.default(makeReq('GET', `${sheetsUrl}?id=ch_joerg`, null, { 'X-Actor-User': 'Bob' }))).json();
-  assert.deepEqual(joergOther.campaignNotes.map((n) => n.id), ['n_pub'], 'Fremder Spieler bekommt nur öffentliche Notizen');
+  const joergOwn = await (await sheetsMod.default(makeReq('GET', `${sheetsUrl}?id=ch_joerg`, null, { Cookie: cookieFor('Jörg') }))).json();
+  assert.deepEqual(joergOwn.campaignNotes.map((n) => n.id), ['n_priv', 'n_pub'], 'Owner mit Umlaut behält private Notizen über Session-Cookie');
+  const joergOther = await (await sheetsMod.default(makeReq('GET', `${sheetsUrl}?id=ch_joerg`, null, { Cookie: cookieFor('Bob'), 'X-Actor-User': 'Jörg' }))).json();
+  assert.deepEqual(joergOther.campaignNotes.map((n) => n.id), ['n_pub'], 'Fremder Spieler bekommt trotz gespooftem Header nur öffentliche Notizen');
 
   // 4. POST Save liest bestehenden Bogen nur einmal (kein doppeltes readSheet)
   getLog.length = 0;
-  const saveRes = await sheetsMod.default(makeReq('POST', sheetsUrl, { ...ch1, profile: { name: 'Alpha 2' }, _reqAuth: { actorUser: 'Alice' } }));
+  const saveRes = await sheetsMod.default(makeReq('POST', sheetsUrl, { ...ch1, profile: { name: 'Alpha 2' } }, { Cookie: cookieFor('Alice') }));
   assert.equal(saveRes.status, 200);
   const ch1Gets = getLog.filter((e) => e.store === 'scherbensturm-chars' && e.key === 'ch_1');
   assert.equal(ch1Gets.length, 1, 'POST liest Zielbogen nur genau einmal');
@@ -1300,25 +1343,25 @@ await (async () => {
   mapsStore.set('_mapidx_camp_perf', idxPerf);
 
   getLog.length = 0;
-  const rGal = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'image', campId: 'camp_perf', actorUser: 'gm_perf', imgId: 'img_gal_1' }));
+  const rGal = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'image', campId: 'camp_perf', imgId: 'img_gal_1' }, { Cookie: cookieFor('gm_perf') }));
   assert.equal(rGal.status, 200);
   const sceneReadsGal = getLog.filter((e) => e.store === 'scherbensturm-maps' && (e.key.startsWith('_mapscene_') || e.key.startsWith('_mapgm_')));
   assert.equal(sceneReadsGal.length, 0, 'Index-Treffer in handleImage liest 0 Szenen-/GM-Blobs');
 
   getLog.length = 0;
-  const rBg5 = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'image', campId: 'camp_perf', actorUser: 'gm_perf', mapId: 'map_5', imgId: 'img_bg_5' }));
+  const rBg5 = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'image', campId: 'camp_perf', mapId: 'map_5', imgId: 'img_bg_5' }, { Cookie: cookieFor('gm_perf') }));
   assert.equal(rBg5.status, 200);
   const otherSceneReads = getLog.filter((e) => e.store === 'scherbensturm-maps' && (e.key.startsWith('_mapscene_') || e.key.startsWith('_mapgm_')) && !e.key.endsWith('_map_5'));
   assert.equal(otherSceneReads.length, 0, 'Szenenbild-Scan liest bei mapId-Hinweis nur map_5');
 
   // 6. maps.mjs handleImages Batching, Payload-Budget & strikte Spielersichtbarkeit
-  const rBig = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'images', campId: 'camp_perf', actorUser: 'gm_perf', imgIds: ['img_big_1', 'img_big_2'] }));
+  const rBig = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'images', campId: 'camp_perf', imgIds: ['img_big_1', 'img_big_2'] }, { Cookie: cookieFor('gm_perf') }));
   assert.equal(rBig.status, 200);
   const dBig = await rBig.json();
   assert.equal(Object.keys(dBig.images).length, 1, '3,5-MB-Budget begrenzt große Batch-Antwort');
   assert.equal(dBig.remaining.length, 1, 'Überschüssiges Bild wird in remaining gemeldet');
 
-  const rVis = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'images', campId: 'camp_perf', actorUser: 'Alice', imgIds: ['img_act_vis', 'img_act_sec', 'img_ho_sec'] }));
+  const rVis = await mapsMod.default(makeReq('POST', mapsUrl, { action: 'images', campId: 'camp_perf', imgIds: ['img_act_vis', 'img_act_sec', 'img_ho_sec'] }, { Cookie: cookieFor('Alice') }));
   assert.equal(rVis.status, 200);
   const dVis = await rVis.json();
   assert.deepEqual(Object.keys(dVis.images), ['img_act_vis'], 'Spieler erhält nur sichtbare Actor-Bilder');
@@ -1329,13 +1372,12 @@ await (async () => {
   const rLoadUnch = await mapsMod.default(makeReq('POST', mapsUrl, {
     action: 'load',
     campId: 'camp_perf',
-    actorUser: 'gm_perf',
     mapId: 'map_5',
     knownMapId: 'map_5',
     knownRev: 3,
     knownIndexRev: 2,
     knownGmRev: 4
-  }));
+  }, { Cookie: cookieFor('gm_perf') }));
   assert.equal(rLoadUnch.status, 200);
   const dLoadUnch = await rLoadUnch.json();
   assert.equal(dLoadUnch.unchanged, true);
@@ -1393,7 +1435,7 @@ await (async () => {
   }
 
   passed++;
-  console.log('✓ Test #22: CORS-OPTIONS, ETag-Cache, X-Actor-User-Enc, Bild-Fast-Path, Batch-Budget & Stale-Load-Abbruch');
+  console.log('✓ Test #22: CORS-OPTIONS, Zero-Trust-Header, ETag-Cache, Bild-Fast-Path, Batch-Budget & Stale-Load-Abbruch');
 })();
 
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);

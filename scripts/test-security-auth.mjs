@@ -261,8 +261,10 @@ await (async () => {
   assert.ok(authMap.get("user:alice")?.passwordHash?.startsWith("scrypt$"), "Alice auf scrypt migriert");
   assert.equal(chars.get("_lobby_meta_registry_").registry.users.Alice.passHash, undefined, "Migrierter passHash aus Registry entfernt");
 
-  // GET _lobby_meta_registry_ strippt ALLE Hashes (auch für unmigrierten Charlie!)
-  const regGet = await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=_lobby_meta_registry_`));
+  // GET _lobby_meta_registry_ erfordert Login (401) und strippt ALLE Hashes (auch für unmigrierten Charlie!)
+  const regGetUnauth = await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=_lobby_meta_registry_`));
+  assert.equal(regGetUnauth.status, 401, "Registry-Abruf ohne Login muss 401 liefern");
+  const regGet = await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=_lobby_meta_registry_`, null, { Cookie: aliceCookie }));
   assert.equal(regGet.status, 200);
   const regGetJson = await regGet.json();
   assert.equal(regGetJson.registry.adminHash, undefined, "adminHash darf niemals ausgeliefert werden");
@@ -913,6 +915,415 @@ await (async () => {
 
   passed++;
   console.log("✓ Security #9: Backup-Regen, totpDisable, adminReset2fa (Snikkas-/Co-Admin-Grenzen) & emergencyRecovery mit 2FA");
+})();
+
+// 10. Zero-Trust Session-Gate (401/403) & Anti-Spoofing auf sheets.mjs, maps.mjs & sheet-room.mjs
+await (async () => {
+  resetStores();
+  const authMap = globalThis.__MOCK_STORES__.get("scherbensturm-auth");
+  const chars = globalThis.__MOCK_STORES__.get("scherbensturm-chars");
+
+  const snkReg = await callAuth({ action: "register", username: "Snikkas", password: "OwnerPassword1" }, { ip: "198.51.100.50" });
+  const snkCookie = cookiePairFromRes(snkReg.res, "__Host-st_session");
+  const invCode = (await callAuth({ action: "setInviteCode", generate: true }, { cookie: snkCookie })).data.inviteCode;
+  const bobReg = await callAuth({ action: "register", username: "Bob", password: "BobPassword12", inviteCode: invCode }, { ip: "198.51.100.51" });
+  const bobCookie = cookiePairFromRes(bobReg.res, "__Host-st_session");
+
+  // Bob bekommt temp-Passwort -> mustChangePassword === true
+  const pwReset = await callAuth({ action: "adminResetPassword", targetUser: "Bob" }, { cookie: snkCookie });
+  assert.equal(pwReset.status, 200);
+  const bobTempLogin = await callAuth({ action: "login", username: "Bob", password: pwReset.data.tempPassword }, { ip: "198.51.100.52" });
+  assert.equal(bobTempLogin.status, 200);
+  const bobMustPwCookie = cookiePairFromRes(bobTempLogin.res, "__Host-st_session");
+  assert.equal(bobTempLogin.data.mustChangePassword, true);
+
+  chars.set("_lobby_meta_registry_", {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    registry: {
+      adminHash: "legacy_real_admin_hash",
+      gmUsers: ["gm_tom"],
+      campaigns: [{ id: "camp1", name: "Nord", gmUsers: ["gm_tom"], allowedUsers: ["alice", "bob"] }],
+      charCampaigns: { ch_1: "camp1" },
+      claims: { ch_1: "Snikkas" },
+      enemyMeta: {}
+    }
+  });
+  chars.set("ch_1", { charId: "ch_1", owner: "Snikkas", campaignId: "camp1", profile: { name: "Kael" }, secondary: { lpCurrent: 10 } });
+
+  const spoofHeaders = {
+    "X-Actor-User": "Snikkas",
+    "X-Actor-User-Enc": "1",
+    "X-Admin-Hash": "legacy_real_admin_hash"
+  };
+  const spoofBody = {
+    actorUser: "Snikkas",
+    adminHash: "legacy_real_admin_hash",
+    isAdmin: true,
+    _AdminOverride: true,
+    _reqAuth: { actorUser: "Snikkas", isAdmin: true, adminHash: "legacy_real_admin_hash" }
+  };
+
+  // Unauthentifizierte Zugriffe auf sheets.mjs -> überall 401
+  const sheetChecks = [
+    makeReq("GET", `${SHEETS_URL}?actor=Snikkas`, null, spoofHeaders),
+    makeReq("GET", `${SHEETS_URL}?id=ch_1&actor=Snikkas`, null, spoofHeaders),
+    makeReq("GET", `${SHEETS_URL}?id=_lobby_meta_registry_`, null, spoofHeaders),
+    makeReq("GET", `${SHEETS_URL}?trashed=1`, null, spoofHeaders),
+    makeReq("POST", SHEETS_URL, { charId: "ch_1", profile: { name: "Hack" }, ...spoofBody }, spoofHeaders),
+    makeReq("PATCH", SHEETS_URL, { charId: "ch_1", ...spoofBody }, spoofHeaders),
+    makeReq("DELETE", `${SHEETS_URL}?id=ch_1&actor=Snikkas`, null, spoofHeaders),
+    makeReq("POST", SHEETS_URL, { action: "sheetRoomPull", charId: "ch_1", ...spoofBody }, spoofHeaders),
+    makeReq("POST", SHEETS_URL, { action: "deltaResource", charId: "ch_1", deltas: { lpCurrent: -5 }, ...spoofBody }, spoofHeaders),
+    makeReq("POST", SHEETS_URL, { action: "applyStatus", charId: "ch_1", ops: [{ op: "apply", k: "nass" }], ...spoofBody }, spoofHeaders),
+    makeReq("POST", SHEETS_URL, { action: "exportBackup", ...spoofBody }, spoofHeaders)
+  ];
+  for (const r of sheetChecks) {
+    assert.equal((await sheetsMod.default(r)).status, 401, `Unauth sheets ${r.method} ${r.url} muss 401 liefern`);
+  }
+
+  // Unauthentifizierte Zugriffe auf maps.mjs -> überall 401
+  for (const action of ["load", "mutate", "presence", "ephemeral", "watch", "image", "images"]) {
+    const r = await mapsMod.default(makeReq("POST", MAPS_URL, { action, campId: "camp1", ...spoofBody }, spoofHeaders));
+    assert.equal(r.status, 401, `Unauth maps ${action} muss 401 liefern`);
+  }
+
+  // Unauthentifizierte Zugriffe auf sheet-room.mjs -> 401
+  const charsStore = {
+    async get(k, o) { const v = chars.get(k); return v === undefined ? null : (o?.type === "json" ? JSON.parse(JSON.stringify(v)) : v); },
+    async setJSON(k, v) { chars.set(k, JSON.parse(JSON.stringify(v))); },
+    async delete(k) { chars.delete(k); },
+    async list(o) { const p = o?.prefix || ""; return { blobs: [...chars.keys()].filter((k) => k.startsWith(p)).map((key) => ({ key })) }; }
+  };
+  for (const action of ["sheetRoomPull", "sheetRoomPush"]) {
+    const r = await sheetRoomMod.handleSheetRoom(charsStore, { action, charId: "ch_1", ...spoofBody }, makeReq("POST", SHEETS_URL, null, spoofHeaders));
+    assert.equal(r.status, 401, `Unauth sheet-room ${action} muss 401 liefern`);
+  }
+
+  // mustChangePassword === true -> 403 auf allen 3 Backends
+  assert.equal((await sheetsMod.default(makeReq("GET", SHEETS_URL, null, { Cookie: bobMustPwCookie }))).status, 403);
+  assert.equal((await mapsMod.default(makeReq("POST", MAPS_URL, { action: "load", campId: "camp1" }, { Cookie: bobMustPwCookie }))).status, 403);
+  assert.equal((await sheetRoomMod.handleSheetRoom(charsStore, { action: "sheetRoomPull", charId: "ch_1" }, makeReq("POST", SHEETS_URL, null, { Cookie: bobMustPwCookie }))).status, 403);
+
+  // Regulär eingeloggter Nicht-Admin Bob mit gespoofter Admin-Identität -> ignoriert / 403
+  assert.equal((await callAuth({ action: "changePassword", currentPassword: pwReset.data.tempPassword, newPassword: "BobNewPassword9" }, { cookie: bobMustPwCookie, ip: "198.51.100.53" })).status, 200);
+  const bobCleanCk = cookiePairFromRes((await callAuth({ action: "login", username: "Bob", password: "BobNewPassword9" }, { ip: "198.51.100.54" })).res, "__Host-st_session");
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "exportBackup", ...spoofBody }, { Cookie: bobCleanCk, ...spoofHeaders }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?trashed=1`, null, { Cookie: bobCleanCk, ...spoofHeaders }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "ch_1", profile: { name: "BobSpoof" }, ...spoofBody }, { Cookie: bobCleanCk, ...spoofHeaders }))).status, 403);
+  assert.ok(authMap.has("user:snikkas"));
+  assert.equal(bobCookie.length > 0, true);
+
+  passed++;
+  console.log("✓ Security #10: Zero-Trust 401/403 Session-Gate & Anti-Spoofing auf allen 3 Backends");
+})();
+
+// 11. Verschärfte ACLs, Feedback-Isolation, Registry-Sanitizer, Co-Admin-Schutz, Self-Rename & maps.mjs Session-Bindung
+await (async () => {
+  resetStores();
+  const chars = globalThis.__MOCK_STORES__.get("scherbensturm-chars");
+
+  const snkCookie = cookiePairFromRes((await callAuth({ action: "register", username: "Snikkas", password: "OwnerPassword1" }, { ip: "198.51.100.60" })).res, "__Host-st_session");
+  const invCode = (await callAuth({ action: "setInviteCode", generate: true }, { cookie: snkCookie })).data.inviteCode;
+  const aliceCookie = cookiePairFromRes((await callAuth({ action: "register", username: "Alice", password: "AlicePassword1", inviteCode: invCode }, { ip: "198.51.100.61" })).res, "__Host-st_session");
+  const bobCookie = cookiePairFromRes((await callAuth({ action: "register", username: "Bob", password: "BobPassword12", inviteCode: invCode }, { ip: "198.51.100.62" })).res, "__Host-st_session");
+  const gmCookie = cookiePairFromRes((await callAuth({ action: "register", username: "gm_tom", password: "GmTomPassword1", inviteCode: invCode }, { ip: "198.51.100.63" })).res, "__Host-st_session");
+
+  // 11a. Registry-Sanitizer auch bei leerer DB (prevBlob === null)
+  chars.delete("_lobby_meta_registry_");
+  const bobEmptyReg = await sheetsMod.default(makeReq("POST", SHEETS_URL, {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    registry: {
+      adminHash: "evil_hash",
+      coAdmins: ["bob"],
+      gmUsers: ["bob"],
+      lobbyLogo: "https://evil.example/logo.png",
+      deletedCharIds: ["ch_bob"],
+      users: { Bob: { id: "u_bob" }, Snikkas: { id: "u_evil" } },
+      campaigns: [{ id: "camp_evil", name: "Fake", gmUsers: ["bob"] }],
+      claims: { ch_foreign: "Bob" },
+      enemyMeta: { npc_1: { isEnemy: true } }
+    }
+  }, { Cookie: bobCookie }));
+  assert.equal(bobEmptyReg.status, 200);
+  const seededAfterBob = chars.get("_lobby_meta_registry_").registry;
+  assert.equal(seededAfterBob.adminHash, undefined);
+  assert.equal(seededAfterBob.coAdmins, undefined);
+  assert.deepEqual(seededAfterBob.gmUsers, []);
+  assert.equal(seededAfterBob.lobbyLogo, "");
+  assert.deepEqual(seededAfterBob.deletedCharIds, []);
+  assert.equal(seededAfterBob.users.Snikkas, undefined, "Nicht-Admin darf fremden User auf leerer DB nicht anlegen");
+  assert.equal(seededAfterBob.users.Bob, undefined, "Nicht-Admin darf nicht einmal unexistierende Keys frei injizieren");
+  assert.deepEqual(seededAfterBob.campaigns, []);
+  assert.deepEqual(seededAfterBob.claims, {});
+  assert.deepEqual(seededAfterBob.enemyMeta, {});
+
+  // Alice als Co-Admin ernennen & realistische Daten anlegen (Bob ist normaler Spieler!)
+  assert.equal((await callAuth({ action: "setCoAdmin", targetUser: "Alice", enabled: true }, { cookie: snkCookie })).status, 200);
+  const fullReg = {
+    adminHash: "legacy_secret_hash",
+    gmUsers: ["gm_tom"],
+    lobbyLogo: "data:image/png;base64,abc",
+    deletedCharIds: ["ch_old"],
+    users: {
+      Snikkas: { id: "u_snk", avatar: "snk.png" },
+      Alice: { id: "u_alice" },
+      Bob: { id: "u_bob", nameHistory: [] }
+    },
+    campaigns: [
+      { id: "camp_1", name: "Nord", gmUsers: ["gm_tom"], allowedUsers: ["bob", "alice"] }
+    ],
+    charCampaigns: { ch_bob: "camp_1", ch_unowned: "default", npc_hid: "camp_1", ch_trash: "default" },
+    claims: { ch_bob: "Bob", ch_snk: "Snikkas" },
+    enemyMeta: { npc_hid: { isEnemy: true, campaignIds: ["camp_1"], diceVisible: false } },
+    publicNotes: { ch_bob: { owner: "Bob", content: "Notiz" } },
+    diceFeed: [{ id: "df1", playerName: "Bob", text: "Wurf" }]
+  };
+  chars.set("_lobby_meta_registry_", { charId: "_lobby_meta_registry_", profile: { name: "__REGISTRY__" }, registry: fullReg });
+  chars.set("ch_bob", {
+    charId: "ch_bob", owner: "Bob", campaignId: "camp_1", profile: { name: "Bobs Held" },
+    campNoteFolders: [{ id: "f1", name: "Privat", isPublic: false }, { id: "f2", name: "Offen", isPublic: true }],
+    campaignNotes: [{ id: "n1", folderId: "f1", isPublic: false, title: "Geheim" }, { id: "n2", folderId: "f2", isPublic: true, title: "Offen" }]
+  });
+  chars.set("ch_snk", {
+    charId: "ch_snk", owner: "Snikkas", campaignId: "default", profile: { name: "Snikkas Held" },
+    campNoteFolders: [{ id: "f_priv", name: "Privat", isPublic: false }, { id: "f_pub", name: "Offen", isPublic: true }],
+    campaignNotes: [{ id: "n_priv", folderId: "f_priv", isPublic: false, title: "Geheim" }, { id: "n_pub", folderId: "f_pub", isPublic: true, title: "Offen" }]
+  });
+  chars.set("ch_unowned", { charId: "ch_unowned", owner: "", campaignId: "default", profile: { name: "Herrenlos" } });
+  chars.set("npc_hid", { charId: "npc_hid", sheetType: "enemy", profile: { name: "Geheimer Boss" }, enemyMeta: { isEnemy: true, campaignIds: ["camp_1"], diceVisible: false } });
+  chars.set("ch_trash", { charId: "ch_trash", owner: "Bob", campaignId: "default", _trashed: true, profile: { name: "Gelöschter Held" } });
+  chars.set("_feedback_store_", {
+    charId: "_feedback_store_",
+    feedback: {
+      folders: [{ id: "fb_inbox", name: "Posteingang", isSystem: true }, { id: "fb_priv", name: "Admin-Ordner" }],
+      items: [
+        { id: "fb_bob", author: "Bob", folderId: "fb_inbox", title: "Bobs Wunsch", messages: [] },
+        { id: "fb_snk", author: "Snikkas", folderId: "fb_priv", title: "Geheim-Admin-Feedback", messages: [] }
+      ],
+      backlog: [
+        { id: "bl_bob", author: "Bob", text: "Bob Backlog" },
+        { id: "bl_snk", author: "Snikkas", text: "Admin Backlog" }
+      ]
+    }
+  });
+
+  // 11b. Papierkorb, Power-Library & Patchnotes nur Admin
+  assert.equal((await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?trashed=1`, null, { Cookie: bobCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?trashed=1`, null, { Cookie: gmCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "listTrash" }, { Cookie: gmCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "restoreSheet", charId: "ch_trash" }, { Cookie: gmCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "permanentDeleteSheet", charId: "ch_trash" }, { Cookie: bobCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "emptyTrash" }, { Cookie: gmCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "_power_library_", packs: [] }, { Cookie: gmCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "_patchnotes_", notes: [] }, { Cookie: gmCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?trashed=1`, null, { Cookie: aliceCookie }))).status, 200);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "_power_library_", packs: [] }, { Cookie: snkCookie }))).status, 200);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "_patchnotes_", notes: [] }, { Cookie: aliceCookie }))).status, 200);
+
+  // 11c. Icons & Token-Marker nur Admin oder GM
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "_custom_icons_", icons: {} }, { Cookie: bobCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "_token_markers_", items: [] }, { Cookie: bobCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "_custom_icons_", icons: {} }, { Cookie: gmCookie }))).status, 200);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "_token_markers_", items: [] }, { Cookie: gmCookie }))).status, 200);
+
+  // 11d. Feedback-Isolation (GET & POST)
+  const bobFbGet = await (await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=_feedback_store_`, null, { Cookie: bobCookie }))).json();
+  assert.deepEqual(bobFbGet.feedback.items.map((x) => x.id), ["fb_bob"], "Nicht-Admin liest nur eigenes Feedback");
+  assert.deepEqual(bobFbGet.feedback.backlog.map((x) => x.id), ["bl_bob"], "Nicht-Admin liest nur eigenes Backlog");
+  const bobFbPost = await sheetsMod.default(makeReq("POST", SHEETS_URL, {
+    charId: "_feedback_store_",
+    feedback: {
+      folders: [{ id: "hack", name: "Hack" }],
+      items: [{
+        id: "fb_new_bob",
+        author: "Snikkas",
+        folderId: "fb_priv",
+        title: "Spoof",
+        messages: [{ id: "m1", author: "Snikkas", isAdmin: true, text: "Fake Admin" }]
+      }],
+      backlog: []
+    }
+  }, { Cookie: bobCookie }));
+  assert.equal(bobFbPost.status, 200);
+  const storedFb = chars.get("_feedback_store_").feedback;
+  assert.ok(storedFb.items.some((x) => x.id === "fb_snk"), "Fremdes Feedback bleibt erhalten");
+  const newBobFb = storedFb.items.find((x) => x.id === "fb_new_bob");
+  assert.equal(newBobFb.author, "Bob", "Autor wird serverseitig erzwungen");
+  assert.equal(newBobFb.folderId, "fb_inbox", "Ordner wird auf fb_inbox erzwungen");
+  assert.equal(newBobFb.messages[0].isAdmin, false, "isAdmin auf Nachricht wird auf false erzwungen");
+  assert.equal(storedFb.folders.some((f) => f.id === "fb_priv"), true, "Admin-Ordner bleiben erhalten");
+
+  // 11e. Co-Admin explizites _deleted: true auf Snikkas -> 403
+  const coDelReg = JSON.parse(JSON.stringify(chars.get("_lobby_meta_registry_").registry));
+  coDelReg.users.Snikkas = { _deleted: true };
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    registry: coDelReg
+  }, { Cookie: aliceCookie }))).status, 403, "Co-Admin darf Snikkas nicht explizit löschen");
+
+  // 11e2. Nicht-Admin Bob darf fremden Claim (ch_snk) und NSC (npc_hid) nicht übernehmen, eigenen neuen Bogen aber claimen
+  chars.set("ch_bob_new", { charId: "ch_bob_new", owner: "Bob", campaignId: "default", profile: { name: "Bobs Neuer" } });
+  const claimAttemptReg = JSON.parse(JSON.stringify(chars.get("_lobby_meta_registry_").registry));
+  claimAttemptReg.claims.ch_snk = "Bob";
+  claimAttemptReg.claims.npc_hid = "Bob";
+  claimAttemptReg.claims.ch_bob_new = "Bob";
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    registry: claimAttemptReg
+  }, { Cookie: bobCookie }))).status, 200);
+  const claimsAfterAttempt = chars.get("_lobby_meta_registry_").registry.claims;
+  assert.equal(claimsAfterAttempt.ch_snk, "Snikkas", "Fremder Claim bleibt geschützt");
+  assert.equal(claimsAfterAttempt.npc_hid, undefined, "NSC darf nicht von Spieler geclaimt werden");
+  assert.equal(claimsAfterAttempt.ch_bob_new, "Bob", "Eigener neu gespeicherter Bogen darf geclaimt werden");
+
+  // 11f. Lobby-Liste & GET ?id= Sichtbarkeit, Soft-Delete & Papierkorb-Schutz
+  const bobLobby = await (await sheetsMod.default(makeReq("GET", SHEETS_URL, null, { Cookie: bobCookie }))).json();
+  assert.ok(!bobLobby.some((x) => x.id === "npc_hid"), "Versteckter NSC taucht nicht in Lobby-Liste für Spieler auf");
+  const snkLobby = await (await sheetsMod.default(makeReq("GET", SHEETS_URL, null, { Cookie: snkCookie }))).json();
+  assert.ok(snkLobby.some((x) => x.id === "npc_hid"), "Admin sieht versteckten NSC in Lobby-Liste");
+  const bobGetSnk = await (await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=ch_snk`, null, { Cookie: bobCookie }))).json();
+  assert.deepEqual(bobGetSnk.campaignNotes.map((n) => n.id), ["n_pub"], "Private Notizen für fremden Spieler immer gefiltert");
+  const gmGetSnk = await (await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=ch_snk`, null, { Cookie: gmCookie }))).json();
+  assert.deepEqual(gmGetSnk.campaignNotes.map((n) => n.id), ["n_pub"], "Private Notizen auf default-Bogen auch für globalen GM gefiltert");
+  assert.equal((await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=npc_hid`, null, { Cookie: bobCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=ch_trash`, null, { Cookie: bobCookie }))).status, 404);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: "ch_trash", owner: "Bob", profile: { name: "Revive" } }, { Cookie: bobCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "deltaResource", charId: "ch_trash", deltas: { lpCurrent: 1 } }, { Cookie: bobCookie }))).status, 404);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "applyStatus", charId: "ch_trash", ops: [{ op: "apply", k: "nass" }] }, { Cookie: bobCookie }))).status, 404);
+
+  // Interne Keys gesperrt
+  for (const internalKey of ["_lobby_sheets_index_", "_sheetpres_ch_bob", "_unknown_secret_"]) {
+    assert.equal((await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=${internalKey}`, null, { Cookie: snkCookie }))).status, 403);
+    assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { charId: internalKey, hack: true }, { Cookie: snkCookie }))).status, 403);
+    assert.equal((await sheetsMod.default(makeReq("DELETE", `${SHEETS_URL}?id=${internalKey}`, null, { Cookie: snkCookie }))).status, 403);
+  }
+
+  // Soft-Delete Berechtigungen
+  assert.equal((await sheetsMod.default(makeReq("DELETE", `${SHEETS_URL}?id=ch_snk`, null, { Cookie: bobCookie }))).status, 403, "Fremder Spieler darf keinen fremden Bogen löschen");
+  assert.equal((await sheetsMod.default(makeReq("DELETE", `${SHEETS_URL}?id=ch_unowned`, null, { Cookie: bobCookie }))).status, 403, "Spieler darf herrenlosen Bogen nicht löschen");
+  assert.equal((await sheetsMod.default(makeReq("DELETE", `${SHEETS_URL}?id=ch_bob`, null, { Cookie: gmCookie }))).status, 200, "Kampagnen-GM darf Kampagnenbogen soft-deleten");
+  assert.equal(chars.get("ch_bob")._trashed, true);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "restoreSheet", charId: "ch_bob" }, { Cookie: aliceCookie }))).status, 200);
+
+  // 11g. Self-Rename migriert Registry (inkl. GM-Listen) & Feedback serverseitig und bewahrt Ownership
+  const regPreRen = chars.get("_lobby_meta_registry_").registry;
+  regPreRen.gmUsers.push("Bob");
+  regPreRen.campaigns[0].gmUsers.push("Bob");
+  const renRes = await callAuth({ action: "renameUser", oldName: "Bob", newName: "Bobby" }, { cookie: bobCookie, ip: "198.51.100.64" });
+  assert.equal(renRes.status, 200);
+  const bobbyCookie = cookiePairFromRes(renRes.res, "__Host-st_session");
+  const regAfterRen = chars.get("_lobby_meta_registry_").registry;
+  assert.equal(regAfterRen.users.Bobby?.id, "u_bob");
+  assert.equal(regAfterRen.claims.ch_bob, "Bobby");
+  assert.ok(regAfterRen.gmUsers.includes("Bobby"));
+  assert.ok(regAfterRen.campaigns[0].gmUsers.includes("Bobby"));
+  assert.ok(regAfterRen.campaigns[0].allowedUsers.includes("Bobby"));
+  assert.equal(regAfterRen.publicNotes.ch_bob.owner, "Bobby");
+  assert.equal(regAfterRen.diceFeed[0].playerName, "Bobby");
+  const fbAfterRen = chars.get("_feedback_store_").feedback;
+  assert.equal(fbAfterRen.items.find((x) => x.id === "fb_bob").author, "Bobby");
+  assert.equal(fbAfterRen.backlog.find((x) => x.id === "bl_bob").author, "Bobby");
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { ...chars.get("ch_bob"), owner: "Bobby", profile: { name: "Bobbys Held" } }, { Cookie: bobbyCookie }))).status, 200);
+
+  // 11h. maps.mjs presence / ephemeral / watch nutzen Session-User statt body.actorUser/body.user
+  const presRes = await mapsMod.default(makeReq("POST", MAPS_URL, {
+    action: "presence", campId: "camp_1", mapId: "map_1", actorUser: "Snikkas", user: "Snikkas", cursor: { x: 10, y: 20 }
+  }, { Cookie: bobbyCookie }));
+  assert.equal(presRes.status, 200);
+  const presData = await presRes.json();
+  assert.ok(presData.presence.every((p) => String(p.user || "").toLowerCase() === "bobby"), "maps presence ignoriert gespooften user");
+
+  const ephRes = await mapsMod.default(makeReq("POST", MAPS_URL, {
+    action: "ephemeral", campId: "camp_1", mapId: "map_1", op: "ping", x: 1, y: 2, actorUser: "Snikkas", user: "Snikkas"
+  }, { Cookie: bobbyCookie }));
+  assert.equal(ephRes.status, 200);
+  const ephData = await ephRes.json();
+  const pings = Array.isArray(ephData.pings) ? ephData.pings : [];
+  assert.ok(pings.length === 0 || pings.every((p) => String(p.user || "").toLowerCase() === "bobby"), "maps ephemeral ignoriert gespooften user");
+
+  const watchRes = await mapsMod.default(makeReq("POST", MAPS_URL, {
+    action: "watch", campId: "camp_1", op: "join", actorUser: "Snikkas", user: "Snikkas"
+  }, { Cookie: bobbyCookie }));
+  assert.equal(watchRes.status, 200);
+  const watchData = await watchRes.json();
+  const listeners = Array.isArray(watchData.watch?.listeners) ? watchData.watch.listeners : [];
+  assert.ok(listeners.every((l) => String(l.name || l.user || "").toLowerCase() === "bobby"), "maps watch ignoriert gespooften user");
+
+  passed++;
+  console.log("✓ Security #11: Verschärfte ACLs, Feedback-Isolation, Registry-Sanitizer, Self-Rename & maps.mjs Session-Bindung");
+})();
+
+// 12. 1-Klick-Admin-JSON-Backup (exportBackup) ohne Auth-Secrets
+await (async () => {
+  resetStores();
+  const authMap = globalThis.__MOCK_STORES__.get("scherbensturm-auth");
+  const chars = globalThis.__MOCK_STORES__.get("scherbensturm-chars");
+
+  const snkCookie = cookiePairFromRes((await callAuth({ action: "register", username: "Snikkas", password: "OwnerPassword1" }, { ip: "198.51.100.80" })).res, "__Host-st_session");
+  const invCode = (await callAuth({ action: "setInviteCode", generate: true }, { cookie: snkCookie })).data.inviteCode;
+  const aliceCookie = cookiePairFromRes((await callAuth({ action: "register", username: "Alice", password: "AlicePassword1", inviteCode: invCode }, { ip: "198.51.100.81" })).res, "__Host-st_session");
+  const bobCookie = cookiePairFromRes((await callAuth({ action: "register", username: "Bob", password: "BobPassword12", inviteCode: invCode }, { ip: "198.51.100.82" })).res, "__Host-st_session");
+  const gmCookie = cookiePairFromRes((await callAuth({ action: "register", username: "gm_tom", password: "GmTomPassword1", inviteCode: invCode }, { ip: "198.51.100.83" })).res, "__Host-st_session");
+  assert.equal((await callAuth({ action: "setCoAdmin", targetUser: "Alice", enabled: true }, { cookie: snkCookie })).status, 200);
+
+  // Snikkas aktiviert zusätzlich 2FA -> prüfe, dass keine TOTP-/Backup-Secrets im Backup landen
+  const st = await callAuth({ action: "totpSetupStart" }, { cookie: snkCookie });
+  const cf = await callAuth({ action: "totpSetupConfirm", code: authCrypto.totpAt(st.data.secret, Math.floor(Date.now() / 1000 / 30), 6) }, { cookie: snkCookie });
+  const snk2faCookie = cookiePairFromRes(cf.res, "__Host-st_session");
+  assert.ok(authMap.get("user:snikkas")?.totp?.enabled);
+
+  chars.set("_lobby_meta_registry_", {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    registry: {
+      adminHash: "SECRET_ADMIN_HASH_999",
+      gmUsers: ["gm_tom"],
+      campaigns: [{ id: "camp_bkp", name: "Backup-Welt", gmUsers: ["gm_tom"], allowedUsers: ["bob"] }],
+      users: {
+        Snikkas: { id: "u_snk", passHash: "LEGACY_SNK_HASH" },
+        Bob: { id: "u_bob", passHash: "LEGACY_BOB_HASH" }
+      }
+    }
+  });
+  chars.set("ch_active", { charId: "ch_active", owner: "Bob", profile: { name: "Aktiver Held" } });
+  chars.set("ch_trash", { charId: "ch_trash", owner: "Bob", _trashed: true, profile: { name: "Alter Held" } });
+  chars.set("_power_library_", { charId: "_power_library_", packs: [{ id: "p1" }] });
+  chars.set("_lobby_sheets_index_", { entries: {} });
+  chars.set("_sheetpres_ch_active", { users: [] });
+
+  // ACLs
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "exportBackup" }))).status, 401);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "exportBackup" }, { Cookie: bobCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "exportBackup" }, { Cookie: gmCookie }))).status, 403);
+
+  const coRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "exportBackup" }, { Cookie: aliceCookie }));
+  assert.equal(coRes.status, 200);
+  const snkRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "exportBackup" }, { Cookie: snk2faCookie }));
+  assert.equal(snkRes.status, 200);
+  const data = await snkRes.json();
+  assert.equal(data.ok, true);
+  const bkp = data.backup;
+  assert.equal(bkp.schema, "scherbensturm-cloud-backup-v1");
+  assert.deepEqual(bkp.counts, { sheets: 1, trashedSheets: 1, users: 2, campaigns: 1 });
+  assert.ok(bkp.sheets.ch_active && !bkp.sheets.ch_trash);
+  assert.ok(bkp.trashedSheets.ch_trash);
+  assert.ok(bkp.systemStores._power_library_);
+  assert.equal(bkp.sheets._lobby_sheets_index_, undefined);
+  assert.equal(bkp.systemStores._lobby_sheets_index_, undefined);
+  assert.equal(bkp.sheets._sheetpres_ch_active, undefined);
+  assert.ok(bkp.skippedKeys.includes("_lobby_sheets_index_") && bkp.skippedKeys.includes("_sheetpres_ch_active"));
+
+  const serialized = JSON.stringify(bkp);
+  for (const forbidden of ["adminHash", "passHash", "SECRET_ADMIN_HASH_999", "LEGACY_SNK_HASH", "LEGACY_BOB_HASH", "scrypt$", "passwordHash", "totp", "backupCodes", "inviteCodeHash", st.data.secret]) {
+    assert.ok(!serialized.includes(forbidden), `Backup darf kein Geheimfeld '${forbidden}' enthalten`);
+  }
+
+  passed++;
+  console.log("✓ Security #12: 1-Klick-Admin-JSON-Backup (ACL, Inhalt, Ausschlüsse & 0 Secrets)");
 })();
 
 console.log(`\nAlle ${passed} Security-Tests erfolgreich bestanden!`);
