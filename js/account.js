@@ -356,19 +356,19 @@ export function renderNewCharModeTabsHtml() {
 }
 
 export function renderNewCharImportBodyHtml({ nameInputId, campaignSelectHtml = '', confirmAction, hintText = '' }) {
-  const hasFile = Boolean(CLOUD.newCharImportData && CLOUD.newCharImportPreview);
-  const pv = CLOUD.newCharImportPreview;
+  const items = getNewCharImportItems();
+  const busy = Boolean(CLOUD.newCharImportBusy);
   const errBox = CLOUD.newCharImportError
     ? `<div role="alert" class="rounded-lg border px-2.5 py-2 text-xs font-semibold flex items-start gap-2 min-w-0" style="border-color:var(--st-danger-b);background:var(--st-danger-s);color:var(--st-danger)">${icon('alertTriangle', 'w-3.5 h-3.5 shrink-0 mt-0.5')}<span class="min-w-0 break-words">${esc(CLOUD.newCharImportError)}</span></div>`
     : '';
-  if (!hasFile) {
+  if (!items.length) {
     return `<div class="space-y-2.5 min-w-0">
       <div data-new-char-dropzone="1" class="rounded-xl border border-dashed bdr-line bg-[var(--surf2)] p-4 text-center space-y-2 transition-colors">
         <div class="inline-flex items-center justify-center w-9 h-9 rounded-xl border mx-auto" style="border-color:var(--st-ok-b);background:var(--st-ok-s);color:var(--st-ok)">${icon('upload', 'w-4 h-4')}</div>
-        <div class="text-xs font-bold">Charakter-Export (.json) auswählen oder hierher ziehen</div>
-        <p class="text-[11px] t-mut max-w-md mx-auto leading-relaxed">Erstellt einen komplett eigenständigen neuen Charakterbogen mit eigener ID – auch wenn derselbe Name bereits existiert.</p>
+        <div class="text-xs font-bold">Eine oder mehrere Charakter-Dateien (.json) auswählen oder hierher ziehen</div>
+        <p class="text-[11px] t-mut max-w-md mx-auto leading-relaxed">Erstellt pro Datei einen komplett eigenständigen neuen Charakterbogen mit eigener ID – auch bei gleichem Namen oder im Bulk.</p>
         <div class="pt-1">
-          <button type="button" data-action="new-char-pick-json" class="btn btn-ok py-1.5 px-3.5 text-xs font-bold">${icon('upload', 'w-3.5 h-3.5')}<span>.json-Datei wählen</span></button>
+          <button type="button" data-action="new-char-pick-json" class="btn btn-ok py-1.5 px-3.5 text-xs font-bold">${icon('upload', 'w-3.5 h-3.5')}<span>.json-Datei(en) wählen</span></button>
         </div>
       </div>
       ${errBox}
@@ -377,53 +377,109 @@ export function renderNewCharImportBodyHtml({ nameInputId, campaignSelectHtml = 
       </div>
     </div>`;
   }
-  const effName = String(CLOUD.newCharName || pv.name || '').trim();
-  const dup = findDuplicateCharacterName(effName);
-  const subParts = [pv.ancestry, pv.concept].filter(Boolean).join(' · ');
-  const avatarHtml = pv.avatar
-    ? `<img src="${esc(pv.avatar)}" alt="" class="w-10 h-10 rounded-lg object-cover border bdr-line shrink-0"/>`
-    : `<div class="w-10 h-10 rounded-lg border bdr-line bg-[var(--surf2)] flex items-center justify-center shrink-0 t-mut">${icon('user', 'w-5 h-5')}</div>`;
-  return `<div class="space-y-2.5 min-w-0">
-    <div data-new-char-dropzone="1" class="rounded-xl border bdr-line bg-[var(--surf2)] p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0">
-      <div class="flex items-center gap-2.5 min-w-0">
-        ${avatarHtml}
-        <div class="min-w-0 flex-1 space-y-1">
-          <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-            <span class="inline-flex items-center gap-1 text-xs font-bold min-w-0 truncate">${icon('fileText', 'w-3.5 h-3.5 t-mut shrink-0')}<span class="truncate">${esc(CLOUD.newCharImportFileName || 'charakter.json')}</span></span>
-            <span class="st-chip is-ok">Stufe ${pv.level}</span>
-            ${pv.wasEnemy ? `<span class="st-chip is-info">NSC-Export → Charakter</span>` : ''}
+  if (items.length === 1) {
+    const single = items[0];
+    const pv = single.preview;
+    const effName = String(CLOUD.newCharName || single.name || pv.name || '').trim();
+    const dup = findDuplicateCharacterName(effName);
+    const subParts = [pv.ancestry, pv.concept].filter(Boolean).join(' · ');
+    const avatarHtml = pv.avatar
+      ? `<img src="${esc(pv.avatar)}" alt="" class="w-10 h-10 rounded-lg object-cover border bdr-line shrink-0"/>`
+      : `<div class="w-10 h-10 rounded-lg border bdr-line bg-[var(--surf2)] flex items-center justify-center shrink-0 t-mut">${icon('user', 'w-5 h-5')}</div>`;
+    return `<div class="space-y-2.5 min-w-0">
+      <div data-new-char-dropzone="1" class="rounded-xl border bdr-line bg-[var(--surf2)] p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          ${avatarHtml}
+          <div class="min-w-0 flex-1 space-y-1">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span class="inline-flex items-center gap-1 text-xs font-bold min-w-0 truncate">${icon('fileText', 'w-3.5 h-3.5 t-mut shrink-0')}<span class="truncate">${esc(single.fileName || CLOUD.newCharImportFileName || 'charakter.json')}</span></span>
+              <span class="st-chip is-ok">Stufe ${pv.level}</span>
+              ${pv.wasEnemy ? `<span class="st-chip is-info">NSC-Export → Charakter</span>` : ''}
+            </div>
+            ${subParts ? `<div class="text-[11px] t-mut truncate">${esc(subParts)}</div>` : ''}
+            <div class="flex flex-wrap items-center gap-1">
+              <span class="st-chip">${pv.skillsCount} Fertigkeiten</span>
+              <span class="st-chip">${pv.powersCount} Kräfte/Augmente</span>
+              <span class="st-chip">${pv.itemsCount} Ausrüstung</span>
+              ${pv.formsCount > 1 ? `<span class="st-chip">${pv.formsCount} Formen</span>` : ''}
+            </div>
           </div>
-          ${subParts ? `<div class="text-[11px] t-mut truncate">${esc(subParts)}</div>` : ''}
-          <div class="flex flex-wrap items-center gap-1">
-            <span class="st-chip">${pv.skillsCount} Fertigkeiten</span>
-            <span class="st-chip">${pv.powersCount} Kräfte/Augmente</span>
-            <span class="st-chip">${pv.itemsCount} Ausrüstung</span>
-            ${pv.formsCount > 1 ? `<span class="st-chip">${pv.formsCount} Formen</span>` : ''}
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <button type="button" data-action="new-char-add-json" ${busy ? 'disabled' : ''} class="btn py-1 px-2.5 text-[11px]">${icon('plus', 'w-3 h-3')}<span>Weitere</span></button>
+          <button type="button" data-action="new-char-pick-json" ${busy ? 'disabled' : ''} class="btn py-1 px-2.5 text-[11px]">Andere</button>
+          <button type="button" data-action="new-char-clear-json" ${busy ? 'disabled' : ''} class="btn btn-ghost py-1 px-2 text-[11px]">Entfernen</button>
+        </div>
+      </div>
+      ${errBox}
+      <div class="grid grid-cols-1 ${campaignSelectHtml ? 'sm:grid-cols-2 lg:grid-cols-12' : ''} gap-2.5 items-end min-w-0">
+        <div class="${campaignSelectHtml ? 'lg:col-span-7' : ''} min-w-0">
+          <label for="${esc(nameInputId)}" class="block text-[11px] font-semibold t-mut mb-1">Charakter-Name (optional anpassbar)</label>
+          <input id="${esc(nameInputId)}" type="text" value="${esc(CLOUD.newCharName || single.name || '')}" placeholder="Name aus Export" class="inp w-full min-w-0 py-1.5 px-2.5 text-sm font-semibold"/>
+        </div>
+        ${campaignSelectHtml ? `<div class="lg:col-span-5 min-w-0">${campaignSelectHtml}</div>` : ''}
+      </div>
+      <div id="newCharDupHint" class="${dup ? '' : 'hidden '}rounded-lg border px-2.5 py-1.5 text-[11px] font-medium flex items-start gap-2 min-w-0" style="border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)">
+        ${icon('info', 'w-3.5 h-3.5 shrink-0 mt-0.5')}
+        <span id="newCharDupHintText" class="min-w-0 break-words">${dup ? `Ein Charakter namens „${esc(dup.name)}“ existiert bereits – beim Import wird automatisch eine eigene ID angelegt, sodass keine Konflikte entstehen.` : ''}</span>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs t-mut">
+        <span class="min-w-0">${esc(hintText)}</span>
+        <div class="flex flex-wrap items-center gap-2 shrink-0 ml-auto">
+          <button type="button" data-action="create-user-char-cancel" ${busy ? 'disabled' : ''} class="btn py-1.5 px-3 text-xs">Abbrechen</button>
+          <button type="button" data-action="${esc(confirmAction)}" data-open="0" ${busy ? 'disabled' : ''} class="btn py-1.5 px-3 text-xs font-bold">${icon('upload', 'w-3.5 h-3.5')}<span>${busy ? 'Importiere…' : 'Erstellen'}</span></button>
+          <button type="button" data-action="${esc(confirmAction)}" data-open="1" ${busy ? 'disabled' : ''} class="btn btn-ok py-1.5 px-3.5 text-xs font-bold">${icon('upload', 'w-3.5 h-3.5')}<span>${busy ? 'Importiere…' : 'Erstellen &amp; öffnen'}</span></button>
+        </div>
+      </div>
+    </div>`;
+  }
+  const rowsHtml = items.map((it) => {
+    const pv = it.preview || {};
+    const effNm = String(it.name || pv.name || '').trim();
+    const dup = findDuplicateCharacterName(effNm);
+    const avHtml = pv.avatar
+      ? `<img src="${esc(pv.avatar)}" alt="" class="w-8 h-8 rounded-lg object-cover border bdr-line shrink-0"/>`
+      : `<div class="w-8 h-8 rounded-lg border bdr-line bg-[var(--surf)] flex items-center justify-center shrink-0 t-mut">${icon('user', 'w-4 h-4')}</div>`;
+    return `<div class="rounded-lg border bdr-line bg-[var(--surf)] p-2 flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
+      <div class="flex items-center gap-2 min-w-0 flex-1">
+        ${avHtml}
+        <div class="min-w-0 flex-1 space-y-1">
+          <input type="text" data-new-char-item-name="${esc(it.id)}" value="${esc(it.name || '')}" placeholder="Name aus Export" aria-label="Name für ${esc(it.fileName)}" class="inp w-full min-w-0 py-1 px-2 text-xs font-semibold"/>
+          <div class="flex flex-wrap items-center gap-1 text-[10px] t-mut">
+            <span class="truncate max-w-[180px]" title="${esc(it.fileName)}">${esc(it.fileName)}</span>
+            <span class="st-chip is-ok">St. ${pv.level || 1}</span>
+            <span class="st-chip">${pv.skillsCount || 0} Fert.</span>
+            <span class="st-chip">${pv.powersCount || 0} Kräfte</span>
+            ${pv.wasEnemy ? `<span class="st-chip is-info">NSC → Char</span>` : ''}
+            ${dup ? `<span class="st-chip is-info" title="Existiert bereits – erhält eigene ID">Eigene ID</span>` : ''}
           </div>
         </div>
       </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button type="button" data-action="new-char-pick-json" class="btn py-1 px-2.5 text-[11px]">Andere Datei</button>
-        <button type="button" data-action="new-char-clear-json" class="btn btn-ghost py-1 px-2 text-[11px]">Entfernen</button>
+      <button type="button" data-action="new-char-remove-item" data-id="${esc(it.id)}" ${busy ? 'disabled' : ''} aria-label="${esc(it.fileName)} entfernen" title="Aus Liste entfernen" class="btn btn-ghost !p-1.5 shrink-0 self-end sm:self-center">${icon('close', 'w-3.5 h-3.5')}</button>
+    </div>`;
+  }).join('');
+  return `<div class="space-y-2.5 min-w-0">
+    <div data-new-char-dropzone="1" class="rounded-xl border bdr-line bg-[var(--surf2)] p-2.5 sm:p-3 space-y-2 min-w-0">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="st-chip is-ok">${items.length} Dateien bereit</span>
+          <span class="text-[11px] t-mut">Weitere .json-Dateien einfach hierher ziehen</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <button type="button" data-action="new-char-add-json" ${busy ? 'disabled' : ''} class="btn py-1 px-2.5 text-[11px]">${icon('plus', 'w-3 h-3')}<span>Weitere hinzufügen</span></button>
+          <button type="button" data-action="new-char-clear-json" ${busy ? 'disabled' : ''} class="btn btn-ghost py-1 px-2 text-[11px]">Alle entfernen</button>
+        </div>
       </div>
+      <div class="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">${rowsHtml}</div>
     </div>
     ${errBox}
-    <div class="grid grid-cols-1 ${campaignSelectHtml ? 'sm:grid-cols-2 lg:grid-cols-12' : ''} gap-2.5 items-end min-w-0">
-      <div class="${campaignSelectHtml ? 'lg:col-span-7' : ''} min-w-0">
-        <label for="${esc(nameInputId)}" class="block text-[11px] font-semibold t-mut mb-1">Charakter-Name (optional anpassbar)</label>
-        <input id="${esc(nameInputId)}" type="text" value="${esc(CLOUD.newCharName || '')}" placeholder="Name aus Export" class="inp w-full min-w-0 py-1.5 px-2.5 text-sm font-semibold"/>
-      </div>
-      ${campaignSelectHtml ? `<div class="lg:col-span-5 min-w-0">${campaignSelectHtml}</div>` : ''}
-    </div>
-    <div id="newCharDupHint" class="${dup ? '' : 'hidden '}rounded-lg border px-2.5 py-1.5 text-[11px] font-medium flex items-start gap-2 min-w-0" style="border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)">
-      ${icon('info', 'w-3.5 h-3.5 shrink-0 mt-0.5')}
-      <span id="newCharDupHintText" class="min-w-0 break-words">${dup ? `Ein Charakter namens „${esc(dup.name)}“ existiert bereits – beim Import wird automatisch eine eigene ID angelegt, sodass keine Konflikte entstehen.` : ''}</span>
-    </div>
+    ${campaignSelectHtml ? `<div class="min-w-0 max-w-md">${campaignSelectHtml}</div>` : ''}
     <div class="flex flex-wrap items-center justify-between gap-2 text-xs t-mut">
       <span class="min-w-0">${esc(hintText)}</span>
-      <div class="flex items-center gap-2 shrink-0 ml-auto">
-        <button type="button" data-action="create-user-char-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
-        <button type="button" data-action="${esc(confirmAction)}" class="btn btn-ok py-1.5 px-3.5 text-xs font-bold">${icon('upload', 'w-3.5 h-3.5')}<span>Importieren &amp; öffnen</span></button>
+      <div class="flex flex-wrap items-center gap-2 shrink-0 ml-auto">
+        <button type="button" data-action="create-user-char-cancel" ${busy ? 'disabled' : ''} class="btn py-1.5 px-3 text-xs">Abbrechen</button>
+        <button type="button" data-action="${esc(confirmAction)}" data-open="0" ${busy ? 'disabled' : ''} class="btn btn-ok py-1.5 px-3.5 text-xs font-bold">${icon('upload', 'w-3.5 h-3.5')}<span>${busy ? 'Importiere…' : `Alle ${items.length} erstellen`}</span></button>
+        <button type="button" data-action="${esc(confirmAction)}" data-open="1" ${busy ? 'disabled' : ''} class="btn py-1.5 px-3 text-xs font-bold">${icon('upload', 'w-3.5 h-3.5')}<span>${busy ? 'Importiere…' : 'Erstellen &amp; 1. öffnen'}</span></button>
       </div>
     </div>
   </div>`;
