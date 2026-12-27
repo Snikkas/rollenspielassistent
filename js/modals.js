@@ -2,7 +2,7 @@ import {
   ATTRS, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTR_GROUPS, STATUS_DEFS, STATUS_DUR_TYPES, CUSTOM_STATUS_TEMPLATES, SYSTEM_ICON_DEFS, SEC_META, DEF_MAIN_ARTS, DEF_ACTION_SUBS, PW_ACTION_WEIGHT_LABELS, DEF_PW_TAGS, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, PW_TIERS, PW_TIER_BADGE_CLS, TABS, COL_PRESETS, PALETTES, GLOSSARY_CATS, GLOSSARY, WIN_DEFAULTS, DEF_FB_FOLDERS, THEME_BG_SYNC_LIMIT, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, safeStorageSet, renderItemBadgeHtml, ITEM_BADGE_ICONS, safeImgUrl, sanitizeSvgDataUrl
+  $, uid, stamp, esc, clone, toInt, fmtSign, isHex, sortAlpha, stripHtml, toRtfHtml, safeStorageSet, renderItemBadgeHtml, ITEM_BADGE_ICONS, safeImgUrl, sanitizeSvgDataUrl, renderBetaBadgeHtml
 } from './utils.js';
 import {
   hooks
@@ -897,6 +897,7 @@ export function renderHeader(){
       <div class="flex items-center gap-2 min-w-0 flex-1">
         <span class="w-7 h-7 rounded-lg border border-[var(--accB)] bg-[var(--accS)] text-[var(--accT)] inline-flex items-center justify-center shrink-0">${icon('logo','w-4 h-4')}</span>
         <span class="text-sm sm:text-[15px] font-bold tracking-tight truncate">Scherbensturm</span>
+        ${renderBetaBadgeHtml()}
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         <button type="button" data-action="toggle-dark" class="st-topbar-btn is-icon" aria-label="${isDarkNow?'Zu Light Mode wechseln':'Zu Dark Mode wechseln'}" data-tip="${isDarkNow?'Light Mode aktivieren':'Dark Mode aktivieren'}">${icon(isDarkNow?'sun':'moon','w-4 h-4')}</button>
@@ -938,6 +939,7 @@ export function renderHeader(){
       <div class="flex items-center gap-2.5 min-w-0 flex-1">
         <button type="button" data-action="toggle-mobile-nav" class="st-topbar-btn is-icon lg:hidden" aria-label="Navigation öffnen">${icon('menu','w-4 h-4')}</button>
         ${crumbHtml}
+        ${renderBetaBadgeHtml({compact:true})}
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         ${iniHdrBtn(true,'hidden md:inline-flex')}
@@ -1044,6 +1046,7 @@ export function renderHeader(){
         </div>
       </div>
       <div class="st-sh-acts flex items-center gap-1 sm:gap-1.5 shrink-0">
+        ${renderBetaBadgeHtml({compact:true})}
         ${!CLOUD.viewingRemote?`<span class="hidden md:inline-flex">${renderCloudSyncBadgeHtml()}</span>`:''}
         ${iniHdrBtn(false,'hidden md:inline-flex')}
         <button type="button" data-action="toggle-dice" aria-label="Würfelassistent öffnen oder schließen" data-tip="Würfelassistent öffnen/schließen" class="st-topbar-btn is-icon ${D.open?'is-active':''}">${icon('dice','w-4 h-4')}</button>

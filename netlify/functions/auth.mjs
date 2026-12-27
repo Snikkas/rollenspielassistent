@@ -5,7 +5,8 @@ import {
   json,
   openStore,
   extractOrigin,
-  isAllowedOrigin
+  isAllowedOrigin,
+  isBetaEnvironment
 } from "../lib/shared.mjs";
 import {
   hasAuthSecret,
@@ -1157,12 +1158,13 @@ async function handleTotpSetupStart(req, authStore) {
     updatedAtMs: nowMs
   });
 
-  const otpauthUri = buildOtpAuthUri(userDoc.username, secret, "Scherbensturm");
+  const issuer = isBetaEnvironment(req) ? "Scherbensturm Beta" : "Scherbensturm";
+  const otpauthUri = buildOtpAuthUri(userDoc.username, secret, issuer);
   return jsonResp({
     ok: true,
     secret,
     otpauthUri,
-    issuer: "Scherbensturm",
+    issuer,
     account: userDoc.username,
     expiresInSec: Math.floor(TOTP_PENDING_TTL_MS / 1000)
   }, 200, req);

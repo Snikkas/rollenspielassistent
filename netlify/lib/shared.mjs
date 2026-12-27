@@ -3,13 +3,27 @@ import { getStore } from "@netlify/blobs";
 const STATIC_ALLOWED_ORIGINS = new Set([
   "https://rollenspielassistent.de",
   "https://www.rollenspielassistent.de",
-  "https://rollenspielassistent.netlify.app"
+  "https://beta.rollenspielassistent.de",
+  "https://rollenspielassistent.netlify.app",
+  "https://rollenspielassistent-beta.netlify.app"
 ]);
 
-const DEPLOY_PREVIEW_RE = /^https:\/\/deploy-preview-\d+--rollenspielassistent\.netlify\.app$/;
-const BRANCH_DEPLOY_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?--rollenspielassistent\.netlify\.app$/;
+const DEPLOY_PREVIEW_RE = /^https:\/\/deploy-preview-\d+--rollenspielassistent(?:-beta)?\.netlify\.app$/;
+const BRANCH_DEPLOY_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?--rollenspielassistent(?:-beta)?\.netlify\.app$/;
 const LOCAL_DEV_RE = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/;
+const EXTRA_ORIGIN_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::\d{1,5})?$/i;
 const ALLOWED_HEADERS = "Content-Type, Accept";
+
+function getExtraAllowedOrigins() {
+  const raw = String(process.env.EXTRA_ALLOWED_ORIGINS || "").trim();
+  if (!raw) return null;
+  const out = new Set();
+  for (const part of raw.split(",")) {
+    const clean = part.trim().replace(/\/+$/, "");
+    if (clean && EXTRA_ORIGIN_RE.test(clean)) out.add(clean);
+  }
+  return out.size ? out : null;
+}
 
 export function isAllowedOrigin(origin) {
   const val = String(origin || "").trim();
@@ -18,6 +32,45 @@ export function isAllowedOrigin(origin) {
   if (DEPLOY_PREVIEW_RE.test(val)) return true;
   if (BRANCH_DEPLOY_RE.test(val)) return true;
   if (LOCAL_DEV_RE.test(val)) return true;
+  const extra = getExtraAllowedOrigins();
+  if (extra && extra.has(val)) return true;
+  return false;
+}
+
+function extractHostname(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  try {
+    return new URL(s.includes("://") ? s : `https://${s}`).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+export function isBetaHost(hostname) {
+  const h = String(hostname || "").trim().toLowerCase();
+  if (!h) return false;
+  return (
+    h === "beta.rollenspielassistent.de" ||
+    h.startsWith("beta.") ||
+    h.startsWith("beta--") ||
+    h.endsWith("-beta.netlify.app")
+  );
+}
+
+export function isBetaEnvironment(req = null) {
+  const envVal = String(process.env.APP_ENV || "").trim().toLowerCase();
+  if (envVal === "beta") return true;
+  if (envVal === "live" || envVal === "production") return false;
+  const branch = String(process.env.BRANCH || "").trim().toLowerCase();
+  if (branch === "beta") return true;
+  if (req && typeof req === "object") {
+    const hostHdr = typeof req.headers?.get === "function" ? req.headers.get("host") : "";
+    if (isBetaHost(extractHostname(hostHdr))) return true;
+    if (req.url && isBetaHost(extractHostname(req.url))) return true;
+    const orig = extractOrigin(req);
+    if (orig && isAllowedOrigin(orig) && isBetaHost(extractHostname(orig))) return true;
+  }
   return false;
 }
 

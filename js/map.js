@@ -1,4 +1,4 @@
-import { $, esc, toInt, uid, safeStorageSet, warnCatch, setPageFavicon } from './utils.js';
+import { $, esc, toInt, uid, safeStorageSet, warnCatch, setPageFavicon, syncBetaDocumentTitle } from './utils.js';
  import { CLOUD, S, LIVE_TAB_ID, CUSTOM_ICONS, TOKEN_MARKERS, getCharCampaignId, getAccessibleCampaigns, isEnemySheet, getEnemyMeta, canManageChar, toast, getCharOwner, getRollVisibleCampaignIds, saveRegistryLocal, findUserKeyByName, renderSystemIconHtml, getVisibleTokenMarkersForCampaign, getSheetActiveStatuses } from './state.js';
 import { isCharLobbyVisible } from './account.js';
  import { getCloudEndpoint, sendLiveBroadcast, onLiveMapEvent, syncCloudRegistry, fetchLobbyList, applyCloudResourceDelta, fetchForeignCharacterSheet, getCachedForeignSheet, getLiveCharPatch, handleIncomingDicePayload, scheduleCloudSync, loadCustomIconsCache, fetchCustomIcons, loadTokenMarkersCache, fetchTokenMarkers, isOpenSheetMatching, getLiveStatusOverride, recordLiveStatusOverride } from './cloud.js';
@@ -11480,7 +11480,7 @@ function ensureCss() {
   document.body.classList.add('map-mode');
   setPageFavicon('map');
   const editor = params.get('editor') === '1' || params.get('offline') === '1';
-  document.title = editor ? 'Karten-Editor – Scherbensturm' : 'Karte – Scherbensturm';
+  syncBetaDocumentTitle(editor ? 'Karten-Editor – Scherbensturm' : 'Karte – Scherbensturm');
   mount = document.createElement('div');
   mount.id = 'mapApp';
   mount.className = editor ? 'map-app map-editor' : 'map-app';

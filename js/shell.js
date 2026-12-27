@@ -1,5 +1,5 @@
 // Linke Studio-Seitenleiste (Workspace-Navigation & mobiler Slide-in-Drawer)
-import { $, esc, isHex } from './utils.js';
+import { $, esc, isHex, renderBetaBadgeHtml } from './utils.js';
 import { icon } from './icons.js';
 import { hooks } from './ui-hooks.js';
 import {
@@ -91,7 +91,7 @@ export function renderSidebar() {
     <div class="sb-hdr">
       <a href="${user ? '?home=1' : '?lobby=1'}" data-action="${user ? 'open-home' : 'open-lobby'}" class="sb-brand">
         <span class="sb-brand-mark">${lobbyLogo ? `<img src="${esc(lobbyLogo)}" alt=""/>` : icon('logo', 'w-4 h-4')}</span>
-        <span class="sb-brand-txt">Scherbensturm</span>
+        <span class="sb-brand-txt">Scherbensturm</span>${renderBetaBadgeHtml({ compact: true })}
       </a>
       <button type="button" data-action="toggle-sidebar" class="sb-icon-btn hidden lg:inline-flex" aria-label="${collapsed ? 'Seitenleiste ausklappen' : 'Seitenleiste einklappen'}" data-tip="${collapsed ? 'Seitenleiste ausklappen' : 'Seitenleiste einklappen'}">
         ${icon(collapsed ? 'chevronsRight' : 'chevronsLeft', 'w-4 h-4')}
