@@ -1217,3 +1217,37 @@ html:not(.dark) [style*="color: #fde047" i]{color:var(--st-ap)!important}
 .st-qr-box svg{display:block;width:100%;height:auto;max-width:204px}
 .st-backup-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
 .st-backup-code{padding:.45rem .6rem;border-radius:.5rem;border:1px solid var(--bdr);background:var(--surf);font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:.85rem;font-weight:700;letter-spacing:.08em;text-align:center;user-select:all}
+
+/* Regel-Wiki & Glossar (Scherbensturm Studio) */
+.st-wiki-hdr{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;padding-bottom:.5rem;border-bottom:1px solid var(--bdr)}
+.st-wiki-hdr-main{display:flex;align-items:center;gap:.5rem;min-width:0}
+.st-wiki-pill{display:inline-flex;align-items:center;gap:.25rem;padding:.14rem .46rem;border-radius:.4rem;border:1px solid var(--accB);background:var(--accS);color:var(--acc);font-size:.64rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;flex-shrink:0}
+.st-wiki-card{border:1px solid var(--bdr);border-radius:.72rem;background:var(--surf2);padding:.85rem;min-width:0}
+.st-wiki-callout{border:1px solid var(--bdr);border-left:3px solid var(--acc);border-radius:.68rem;background:var(--st-subtle);padding:.75rem .9rem;min-width:0}
+.st-wiki-callout.is-info{border-color:var(--st-info-b);border-left-color:var(--st-info);background:color-mix(in srgb,var(--st-info-s) 65%,var(--surf2))}
+.st-wiki-callout.is-ok{border-color:var(--st-ok-b);border-left-color:var(--st-ok);background:color-mix(in srgb,var(--st-ok-s) 65%,var(--surf2))}
+.st-wiki-callout.is-warn{border-color:var(--st-warn-b);border-left-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn-s) 65%,var(--surf2))}
+.st-wiki-callout.is-danger{border-color:var(--st-danger-b);border-left-color:var(--st-danger);background:color-mix(in srgb,var(--st-danger-s) 65%,var(--surf2))}
+.st-wiki-callout.is-teal{border-color:var(--st-teal-b);border-left-color:var(--st-teal);background:color-mix(in srgb,var(--st-teal-s) 65%,var(--surf2))}
+.st-wiki-callout.is-mlp{border-color:var(--st-npc-b);border-left-color:var(--st-npc);background:color-mix(in srgb,var(--st-npc-s) 65%,var(--surf2))}
+.st-wiki-tier-card{border:1px solid var(--bdr);border-radius:.75rem;background:var(--surf2);padding:.85rem .95rem;display:flex;flex-direction:column;gap:.6rem;min-width:0}
+.st-wiki-tier-card.is-tier-1{border-top:2px solid var(--st-ok)}
+.st-wiki-tier-card.is-tier-2{border-top:2px solid var(--st-info)}
+.st-wiki-tier-card.is-tier-3{border-top:2px solid var(--st-npc)}
+.st-wiki-tier-card.is-tier-gc{border-top:2px solid var(--st-warn)}
+.st-wiki-tier-card.is-tier-base{border-top:2px solid var(--st-bdr-strong)}
+.st-wiki-formula{border:1px solid var(--accB);border-radius:.72rem;background:var(--st-subtle);padding:.8rem .9rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem;text-align:center}
+.st-gloss-toolbar{border:1px solid var(--bdr);border-radius:.75rem;background:var(--surf2);padding:.7rem;display:flex;flex-direction:column;gap:.6rem}
+.st-gloss-search-wrap{position:relative;display:flex;align-items:center;flex:1;min-width:0}
+.st-gloss-search-ic{position:absolute;left:.65rem;color:var(--mut);pointer-events:none;display:inline-flex}
+.st-gloss-search-inp{width:100%;padding-left:2rem!important;padding-right:2rem!important}
+.st-gloss-clear{position:absolute;right:.4rem;width:24px;height:24px;border-radius:.38rem;border:1px solid transparent;background:transparent;color:var(--mut);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.st-gloss-clear:hover{background:var(--st-hover);color:var(--txt)}
+.st-gloss-cat-row{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem}
+.st-gloss-cat-btn{display:inline-flex;align-items:center;gap:.35rem;padding:.28rem .6rem;border-radius:999px;border:1px solid var(--bdr);background:var(--st-subtle);color:var(--mut);font-size:.7rem;font-weight:700;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
+.st-gloss-cat-btn:hover{background:var(--st-hover);color:var(--txt);border-color:var(--st-bdr-strong)}
+.st-gloss-cat-btn.is-active{background:var(--accS);border-color:var(--accB);color:var(--acc);font-weight:800}
+.st-gloss-card{border:1px solid var(--bdr);border-radius:.72rem;background:var(--surf2);padding:.7rem .8rem;display:flex;align-items:flex-start;gap:.65rem;min-width:0;transition:border-color .12s,background .12s}
+.st-gloss-card:hover{border-color:var(--st-bdr-strong)}
+.st-gloss-abbr{display:inline-flex;align-items:center;justify-content:center;padding:.2rem .48rem;border-radius:.45rem;border:1px solid var(--accB);background:var(--accS);color:var(--acc);font-size:.7rem;font-weight:800;white-space:nowrap;flex-shrink:0;line-height:1.25}
+

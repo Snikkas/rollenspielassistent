@@ -6998,6 +6998,8 @@ document.addEventListener('click',async e=>{
     }
     case 'close-modal': case 'close-modal-bg': closeActiveModal(); break;
     case 'info-tab': UI.infoTab=el.dataset.itab; if(UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id))); renderModal(); if(UI.infoTab==='patchnotes'&&CLOUD.currentUser&&!PATCHNOTES.loaded&&!PATCHNOTES.loading) fetchPatchnotes(false).then(()=>{if(UI.modal==='info'&&UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id)));}); break;
+    case 'gloss-cat': UI.glossCat=String(el.dataset.cat||'all'); updateInfoGlossaryGridDOM(); break;
+    case 'gloss-clear': UI.glossSearch=''; UI.glossCat='all'; updateInfoGlossaryGridDOM(); { const inp=document.querySelector('[data-gloss-search="1"]'); if(inp){ inp.value=''; inp.focus(); } } break;
     case 'pn-refresh': fetchPatchnotes(true); break;
     case 'pn-new': {
       if(!CLOUD.isAdmin) return;
