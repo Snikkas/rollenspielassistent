@@ -2,7 +2,7 @@ import {
   DEFAULT_PALETTE_ID, PALETTES, COL_PRESETS, ATTRS, DEF_SIZE_CATS, TABS
 } from './constants.js';
 import {
-  esc, clone, uid, toInt, isHex, fmtSign
+  esc, clone, uid, toInt, isHex, fmtSign, safeImgUrl
 } from './utils.js';
 import {
   hooks
@@ -726,10 +726,10 @@ export function renderHeaderFormBarHtml(sheet=S){
     <div class="flex items-center gap-1 overflow-x-auto min-w-0 flex-1 py-0.5 no-scrollbar">
       ${items.map(f=>{
         const isAct=f.id===active.id;
-        const av=getFormEffectiveAvatar(f,t);
+        const av=safeImgUrl(getFormEffectiveAvatar(f,t));
         const colBdr=isHex(f.color)?(isAct?`border-color:${esc(f.color)};background:color-mix(in srgb,${esc(f.color)} 24%,var(--surf2));color:var(--txt)`:`border-color:color-mix(in srgb,${esc(f.color)} 45%,var(--bdr))`):'';
         const thumb=av
-          ?`<span class="w-4 h-4 rounded-full overflow-hidden border bdr-line shrink-0 inline-block"><img src="${av}" alt="" class="w-full h-full object-cover"/></span>`
+          ?`<span class="w-4 h-4 rounded-full overflow-hidden border bdr-line shrink-0 inline-block"><img src="${esc(av)}" alt="" class="w-full h-full object-cover"/></span>`
           :`<span class="text-xs leading-none shrink-0" aria-hidden="true">${esc(f.icon||(f.isBase?'•':'◆'))}</span>`;
         return `<button type="button" data-action="form-switch" data-id="${esc(f.id)}" aria-pressed="${isAct?'true':'false'}" data-tip="${esc(`${f.name}${f.isBase?' (Grundform)':''}${f.ancestry?` • ${f.ancestry}`:''}${!f.isBase&&f.useOwnTheme?' • eigenes Farblayout':''}\nKlicken zum Wechseln`)}" class="btn py-0.5 px-2 text-[11px] font-semibold whitespace-nowrap shrink-0 gap-1.5 ${isAct&&!isHex(f.color)?'btn-pri':(!isAct?'opacity-80 hover:opacity-100':'')}" ${colBdr?`style="${colBdr}"`:''}>${thumb}<span>${esc(f.name)}</span>${isAct?`<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:var(--st-ok)"></span>`:''}</button>`;
       }).join('')}
@@ -752,7 +752,7 @@ export function renderFormsModalHtml(){
   const formCardsHtml=fs.items.map((f,idx)=>{
     const isBase=Boolean(f.isBase||f.id==='base');
     const isAct=f.id===activeId;
-    const effAv=getFormEffectiveAvatar(f,S);
+    const effAv=safeImgUrl(getFormEffectiveAvatar(f,S));
     const hasOwnAv=isBase?Boolean(f.avatar):Boolean(f.useOwnAvatar&&f.avatar);
     const szLabel=(()=>{
       const lv=toInt(f.charSize?.level,0);
@@ -777,7 +777,7 @@ export function renderFormsModalHtml(){
       <div class="flex flex-col sm:flex-row sm:items-start gap-3 min-w-0">
         <div class="flex items-start gap-2.5 shrink-0">
           <button type="button" data-action="pick-form-avatar" data-id="${esc(f.id)}" data-tip="${esc(`Bild für „${f.name}“ hochladen, ansehen oder entfernen`)}" class="w-16 h-16 rounded-xl overflow-hidden border ${hasOwnAv?'bdr-acc':'border-dashed bdr-line'} st-subtle-box flex items-center justify-center shrink-0 cursor-pointer hover:opacity-90 relative group">
-            ${effAv?`<img src="${effAv}" alt="${esc(f.name)}" class="w-full h-full object-cover ${!isBase&&!f.useOwnAvatar?'opacity-60':''}"/>`:`<span class="text-2xl">${esc(f.icon||(isBase?'🧑':'🐺'))}</span>`}
+            ${effAv?`<img src="${esc(effAv)}" alt="${esc(f.name)}" class="w-full h-full object-cover ${!isBase&&!f.useOwnAvatar?'opacity-60':''}"/>`:`<span class="text-2xl">${esc(f.icon||(isBase?'🧑':'🐺'))}</span>`}
             <span class="absolute inset-x-0 bottom-0 text-[9px] font-black text-white py-0.5 text-center inline-flex items-center justify-center gap-0.5" style="background:rgba(10,12,16,.72)">${hasOwnAv?`Bild ${icon('edit','w-2.5 h-2.5')}`:`${icon('plus','w-2.5 h-2.5')}Bild`}</span>
           </button>
           <div class="sm:hidden flex-1 min-w-0 space-y-1">

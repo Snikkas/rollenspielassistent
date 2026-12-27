@@ -2,7 +2,7 @@ import {
   SYSTEM_ICON_DEFS, REGISTRY_ID, LIBRARY_ID, REPO_LIBRARY_URL, PWLIB_CACHE_KEY, PATCHNOTES_ID, PATCHNOTES_CACHE_KEY, FEEDBACK_ID, FEEDBACK_CACHE_KEY, DEF_FB_FOLDERS, ICON_STORE_ID, CUSTOM_ICONS_CACHE_KEY, TOKEN_MARKERS_STORE_ID, TOKEN_MARKERS_CACHE_KEY, CLOUD_SYNC_DEBOUNCE_MS, CLOUD_SYNC_RETRY_DELAYS, CLOUD_SYNC_KEEPALIVE_LIMIT, POWER_PACK_SCHEMA, DEFAULT_TOKEN_MARKERS, SPECIAL_NEUTRALIZED_MARKER_ID
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, fmtSign, sortAlpha, stripHtml, toRtfHtml, simpleHash, fastHash2, safeStorageSet, warnCatch
+  $, uid, stamp, esc, clone, toInt, fmtSign, sortAlpha, stripHtml, toRtfHtml, simpleHash, fastHash2, safeStorageSet, warnCatch, safeImgUrl
 } from './utils.js';
 import {
   hooks
@@ -213,7 +213,7 @@ function sheetPresActorName(){
 function sheetPresAvatar(name){
   const uk=findUserKeyByName?.(name);
   const src=uk&&CLOUD.registry?.users?.[uk]?.avatar?String(CLOUD.registry.users[uk].avatar):'';
-  return /^(?:data:image\/|https?:\/\/|\/|\.\/)/i.test(src)?src:'';
+  return safeImgUrl(src);
 }
 function pruneSheetPresMap(charId){
   const map=sheetPresByChar.get(charId);
@@ -653,7 +653,7 @@ export function renderLobbyLiveDiceHtml(inFloatingWin=false){
     return `<div class="subcard p-2.5 sm:p-3 space-y-2 border ${anyCrit&&isFirst&&!entry.isDamage&&!entry.isHz&&!entry.isCustomDice?'crit-glow ':''}${isFirst?'ring-1 ring-sky-400/35':''} min-w-0" style="${cardStyle}">
       <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
         <div class="flex items-center gap-2 min-w-0 flex-1">
-          <div class="w-8 h-8 rounded-lg overflow-hidden border bdr-acc shrink-0 flex items-center justify-center" style="background:var(--st-subtle)">${av?`<img src="${av}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-acc">${icon(entry.isDamage?'flame':'dice','w-4 h-4')}</span>`}</div>
+          <div class="w-8 h-8 rounded-lg overflow-hidden border bdr-acc shrink-0 flex items-center justify-center" style="background:var(--st-subtle)">${safeImgUrl(av)?`<img src="${esc(safeImgUrl(av))}" class="w-full h-full object-cover" alt=""/>`:`<span class="text-acc">${icon(entry.isDamage?'flame':'dice','w-4 h-4')}</span>`}</div>
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
               <span class="font-black text-xs sm:text-sm truncate max-w-full">${esc(entry.charName||'Unbenannter Held')}</span>

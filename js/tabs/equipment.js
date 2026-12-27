@@ -2,7 +2,7 @@ import {
   ATTRS, STATUS_DEFS, SK_RANKS, BIO_FIELDS, WEAPON_SUBTYPES, ARMOR_SUBTYPES, DEF_EQ_SEC_ORDER, DYN_FACTOR_PRESETS, DYN_ROUND_OPTS
 } from '../constants.js';
 import {
-  $, uid, esc, clone, toInt, toFlt, fmtSign, stripHtml, toRtfHtml, isHex, cardColorStyle, renderItemBadgeHtml, hasTagX, fmtTagLabel, canSetSecParent
+  $, uid, esc, clone, toInt, toFlt, fmtSign, stripHtml, toRtfHtml, isHex, cardColorStyle, renderItemBadgeHtml, hasTagX, fmtTagLabel, canSetSecParent, safeImgUrl
 } from '../utils.js';
 import {
   hooks
@@ -1162,7 +1162,9 @@ export function renderEqItemMenuBtn(kind,id){
 }
 export function renderEqMiniThumb(kind,id,imgUrl){
   if(!imgUrl) return '';
-  return `<div role="button" tabindex="0" data-action="pick-item-img" data-kind="${kind}" data-id="${id}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht, herunterladen oder entfernen)" class="w-8 h-8 rounded-lg overflow-hidden border bdr-acc bg-acc-soft shrink-0 cursor-pointer hover:opacity-90 transition-opacity p-0"><img src="${imgUrl}" alt="Gegenstand" class="w-full h-full object-cover"/></div>`;
+  const safeUrl=safeImgUrl(imgUrl);
+  if(!safeUrl) return '';
+  return `<div role="button" tabindex="0" data-action="pick-item-img" data-kind="${esc(kind)}" data-id="${esc(id)}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht, herunterladen oder entfernen)" class="w-8 h-8 rounded-lg overflow-hidden border bdr-acc bg-acc-soft shrink-0 cursor-pointer hover:opacity-90 transition-opacity p-0"><img src="${esc(safeUrl)}" alt="Gegenstand" class="w-full h-full object-cover"/></div>`;
 }
 
 export function renderEqStatEvalBadge(attrName,attrVal,ev,isBlockMod=false){
@@ -2228,7 +2230,7 @@ function renderWeaponCompactTile(w, M){
   const poolBadge=wPool!=='lp'?`<span class="st-eq-badge ${wPool==='mlp'?'is-mlp':wPool==='ap'?'is-warn':'is-info'} uppercase">${esc(wPool)}</span>`:'';
   const handTxt=w.hand==='main'?'Haupt':w.hand==='off'?'Neben':(w.hand==='both'||w.grip==='2h')?'2H':w.hand==='none'?'0H':(w.grip==='1h'?'1H':'');
   const thumbHtml=w.img
-    ?`<button type="button" data-action="pick-item-img" data-kind="weapon" data-id="${w.id}" data-tip="Bild ansehen / ändern" class="st-eq-thumb cursor-pointer"><img src="${w.img}" alt="${esc(wName)}" class="w-full h-full object-cover"/></button>`
+    ?`<button type="button" data-action="pick-item-img" data-kind="weapon" data-id="${esc(w.id)}" data-tip="Bild ansehen / ändern" class="st-eq-thumb cursor-pointer"><img src="${esc(safeImgUrl(w.img))}" alt="${esc(wName)}" class="w-full h-full object-cover"/></button>`
     :`<div class="st-eq-thumb">${icon(wIco,'w-4 h-4')}</div>`;
 
   return `<article data-eqitem="weapon:${w.id}" class="st-eq-card justify-between ${isEq?'':'is-off'}" ${winStyle}>
@@ -2287,7 +2289,7 @@ function renderAmmoCompactTile(am){
     <div class="flex items-center justify-between gap-2 min-w-0">
       <div class="flex items-center gap-2 min-w-0 flex-1">
         ${renderItemBadgeHtml(am,{compact:true})}
-        ${am.img?`<img src="${am.img}" alt="" class="w-8 h-8 rounded-md object-cover border bdr-line shrink-0"/>`:`<span class="w-8 h-8 rounded-md border bdr-line inline-flex items-center justify-center shrink-0" style="background:var(--st-warn-s);color:var(--st-warn)">${icon('crosshair','w-4 h-4')}</span>`}
+        ${safeImgUrl(am.img)?`<img src="${esc(safeImgUrl(am.img))}" alt="" class="w-8 h-8 rounded-md object-cover border bdr-line shrink-0"/>`:`<span class="w-8 h-8 rounded-md border bdr-line inline-flex items-center justify-center shrink-0" style="background:var(--st-warn-s);color:var(--st-warn)">${icon('crosshair','w-4 h-4')}</span>`}
         <span class="text-sm font-bold truncate" ${colStyle}>${esc(amName)}</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0 tabular">
@@ -2342,7 +2344,7 @@ function renderArmorCompactTile(ar, M){
   }
   const shHandTxt=isSh?(ar.hand==='main'?'Haupt':ar.hand==='off'?'Neben':ar.hand==='both'?'2H':ar.hand==='none'?'0H':''):'';
   const thumbHtml=ar.img
-    ?`<button type="button" data-action="pick-item-img" data-kind="armor" data-id="${ar.id}" data-tip="Bild ansehen / ändern" class="st-eq-thumb cursor-pointer"><img src="${ar.img}" alt="${esc(name)}" class="w-full h-full object-cover"/></button>`
+    ?`<button type="button" data-action="pick-item-img" data-kind="armor" data-id="${esc(ar.id)}" data-tip="Bild ansehen / ändern" class="st-eq-thumb cursor-pointer"><img src="${esc(safeImgUrl(ar.img))}" alt="${esc(name)}" class="w-full h-full object-cover"/></button>`
     :`<div class="st-eq-thumb" style="color:${isSh?'var(--st-info)':'var(--st-ok)'}">${icon('shield','w-4 h-4')}</div>`;
   const protParts=[];
   if(evCut.val||evCut.isFormula) protParts.push(`S ${fmtArmorPillStat(evCut)}`);
@@ -2429,7 +2431,7 @@ export function renderInvCompactTable(items, invSecs){
         <div class="flex items-center justify-between gap-2 min-w-0">
           <div class="flex items-center gap-1.5 min-w-0 flex-1">
             ${renderItemBadgeHtml(it,{compact:true})}
-            ${it.img?`<img src="${it.img}" alt="" class="w-6 h-6 rounded object-cover border bdr-line shrink-0"/>`:''}
+            ${safeImgUrl(it.img)?`<img src="${esc(safeImgUrl(it.img))}" alt="" class="w-6 h-6 rounded object-cover border bdr-line shrink-0"/>`:''}
             <span class="text-xs font-extrabold truncate" ${colStyle}>${esc(dispName)}</span>
             ${lnkBadgeHtml}
           </div>
@@ -2460,8 +2462,8 @@ export function renderInvCompactTable(items, invSecs){
       const trParts=[];
       if(isHex(it.bgColor)) trParts.push(`background:color-mix(in srgb,${esc(it.bgColor)} 16%,transparent)`);
       if(isHex(it.badgeColor)) trParts.push(`box-shadow:inset 4px 0 0 ${esc(it.badgeColor)}`);
-      return `<tr data-inv-item="${it.id}" ${trParts.length?`style="${trParts.join(';')}"`:''}>
-        <td class="font-bold"><div class="flex items-center gap-1.5 min-w-0">${renderItemBadgeHtml(it,{compact:true})}${it.img?`<img src="${it.img}" alt="" class="w-6 h-6 rounded object-cover border bdr-line shrink-0"/>`:''}<span class="truncate" ${colStyle}>${esc(dispName)}</span>${lnkBadgeHtml}</div></td>
+      return `<tr data-inv-item="${esc(it.id)}" ${trParts.length?`style="${trParts.join(';')}"`:''}>
+        <td class="font-bold"><div class="flex items-center gap-1.5 min-w-0">${renderItemBadgeHtml(it,{compact:true})}${safeImgUrl(it.img)?`<img src="${esc(safeImgUrl(it.img))}" alt="" class="w-6 h-6 rounded object-cover border bdr-line shrink-0"/>`:''}<span class="truncate" ${colStyle}>${esc(dispName)}</span>${lnkBadgeHtml}</div></td>
         <td class="text-center font-black text-acc">${esc(qtyTxt)}</td>
         <td class="text-xs t-mut truncate max-w-[130px]">${esc(catTxt||'—')}</td>
         <td class="text-center"><div class="inline-flex items-center justify-center gap-1">${useBtnHtml}${invEqBtnHtml||(!useBtnHtml?'<span class="t-mut opacity-40">—</span>':'')}</div></td>
@@ -2673,7 +2675,7 @@ function renderInvExplorerRowHtml(it, invSecs, secById, inspId){
     <span draggable="true" data-drag-invitem="${esc(it.id)}" data-tip="Ziehen zum Sortieren oder auf einen Beutel-Tab ziehen" class="st-inv-drag hidden sm:inline-flex">${icon('grip','w-3.5 h-3.5')}</span>
     <button type="button" data-action="inv-inspect" data-id="${esc(it.id)}" aria-expanded="${inspId===it.id}" class="st-inv-row-main">
       ${renderItemBadgeHtml(it,{compact:true})}
-      ${it.img?`<img src="${it.img}" alt="" class="w-6 h-6 rounded object-cover border bdr-line shrink-0"/>`:''}
+      ${safeImgUrl(it.img)?`<img src="${esc(safeImgUrl(it.img))}" alt="" class="w-6 h-6 rounded object-cover border bdr-line shrink-0"/>`:''}
       <span data-inv-name-lbl="${esc(it.id)}" class="st-inv-row-name" ${colStyle}>${esc(dispName)}</span>
       <span class="st-inv-row-meta hidden sm:flex">
         ${showBagChip?`<span class="st-eq-badge shrink-0" data-inv-sec-lbl="${esc(secObj.id)}">${esc(secObj.name||'Beutel')}</span>`:''}
@@ -2730,7 +2732,7 @@ function renderInvDetailInspectorHtml(it, invSecs){
   return `<aside class="st-inv-inspector" aria-label="Gegenstands-Details">
     <div class="st-inv-insp-hdr">
       <button type="button" data-action="pick-item-img" data-kind="inv" data-id="${esc(it.id)}" data-tip="Bild ansehen / ändern" class="st-eq-thumb cursor-pointer">
-        ${it.img?`<img src="${it.img}" alt="" class="w-full h-full object-cover"/>`:icon('package','w-4 h-4')}
+        ${safeImgUrl(it.img)?`<img src="${esc(safeImgUrl(it.img))}" alt="" class="w-full h-full object-cover"/>`:icon('package','w-4 h-4')}
       </button>
       <input data-inv="${esc(it.id)}:name" type="text" value="${esc(it.name)}" ${colStyle} placeholder="${namePh}" class="inp-line flex-1 min-w-0 text-sm font-bold"/>
       ${renderEqItemMenuBtn('inv',it.id)}
@@ -2929,7 +2931,7 @@ function renderBioWidget(compact){
     </div>
     ${bioSecCol?'':(compact
       ?`<div class="space-y-2.5">
-          ${S.bioImages.length?`<div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">${S.bioImages.map(im=>`<div role="button" tabindex="0" data-action="pick-bio-img" data-id="${im.id}" data-tip="${esc(im.caption||'Bio-Bild ansehen')}" class="rounded-lg overflow-hidden border bdr-line cursor-pointer hover:opacity-90" style="aspect-ratio:1/1;background:var(--st-subtle)"><img src="${im.url}" alt="${esc(im.caption||'Bio-Bild')}" class="w-full h-full object-cover"/></div>`).join('')}</div>`:''}
+          ${S.bioImages.length?`<div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">${S.bioImages.map(im=>{const u=safeImgUrl(im.url);return u?`<div role="button" tabindex="0" data-action="pick-bio-img" data-id="${esc(im.id)}" data-tip="${esc(im.caption||'Bio-Bild ansehen')}" class="rounded-lg overflow-hidden border bdr-line cursor-pointer hover:opacity-90" style="aspect-ratio:1/1;background:var(--st-subtle)"><img src="${esc(u)}" alt="${esc(im.caption||'Bio-Bild')}" class="w-full h-full object-cover"/></div>`:'';}).join('')}</div>`:''}
           ${filledBio.length
             ?`<div class="space-y-2">${filledBio.map(b=>`<div class="p-2.5 rounded-xl border bdr-line space-y-1" style="background:var(--st-subtle)"><div class="text-[11px] font-bold text-acc">${b.l}</div><div class="text-xs rtf-box">${toRtfHtml(S.bio[b.k])}</div></div>`).join('')}</div>`
             :(!S.bioImages.length?`<div class="text-xs t-mut italic py-2">Noch keine Bio-Einträge vorhanden. Zum Schreiben auf Bearbeiten wechseln.</div>`:'')}
@@ -2944,7 +2946,7 @@ function renderBioWidget(compact){
             <button type="button" data-action="pick-bio-img" data-tip="Bild zum Aussehen importieren (1:1 Quadrat-Ansicht, wird im JSON-Export mitgesichert)" class="btn py-1 px-2.5 text-xs bdr-acc bg-acc-soft text-acc shrink-0">${icon('plus','w-3.5 h-3.5')}<span>Bild</span></button>
           </div>
           ${!bioGalCol?(S.bioImages.length
-            ?`<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pt-1">${S.bioImages.map(im=>`<div class="p-2 rounded-xl border bdr-line relative flex flex-col gap-1.5 min-w-0" style="background:var(--surf2)"><div role="button" tabindex="0" data-action="pick-bio-img" data-id="${im.id}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht, herunterladen oder entfernen)" class="w-full overflow-hidden rounded-lg border bdr-line cursor-pointer hover:opacity-90 transition-opacity p-0 block" style="aspect-ratio:1/1;background:var(--st-subtle)"><img src="${im.url}" alt="${esc(im.caption||'Bio-Bild')}" class="w-full h-full object-cover" style="aspect-ratio:1/1"/></div><input data-bioimg-cap="${im.id}" type="text" value="${esc(im.caption||'')}" placeholder="Bildnotiz..." class="inp-line text-[11px] w-full min-w-0"/></div>`).join('')}</div>`
+            ?`<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pt-1">${S.bioImages.map(im=>{const u=safeImgUrl(im.url);return `<div class="p-2 rounded-xl border bdr-line relative flex flex-col gap-1.5 min-w-0" style="background:var(--surf2)"><div role="button" tabindex="0" data-action="pick-bio-img" data-id="${esc(im.id)}" data-tip="Bild-Aktionen öffnen (ändern, Großansicht, herunterladen oder entfernen)" class="w-full overflow-hidden rounded-lg border bdr-line cursor-pointer hover:opacity-90 transition-opacity p-0 block" style="aspect-ratio:1/1;background:var(--st-subtle)">${u?`<img src="${esc(u)}" alt="${esc(im.caption||'Bio-Bild')}" class="w-full h-full object-cover" style="aspect-ratio:1/1"/>`:''}</div><input data-bioimg-cap="${esc(im.id)}" type="text" value="${esc(im.caption||'')}" placeholder="Bildnotiz..." class="inp-line text-[11px] w-full min-w-0"/></div>`;}).join('')}</div>`
             :`<div class="text-xs t-mut text-center py-3 border border-dashed bdr-line rounded-lg">Noch keine Bilder importiert – tippe auf „+ Bild“, um Charakter- oder Aussehensbilder hinzuzufügen.</div>`
           ):''}
         </div>
