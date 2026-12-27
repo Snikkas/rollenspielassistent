@@ -366,9 +366,9 @@ export function renderHomeHtml() {
         <p class="text-xs sm:text-sm t-mut leading-relaxed">Geschützter Gruppenbereich. Melde dich mit deinem Account an, um Charaktere, Kampagnen und Werkzeuge zu öffnen.</p>
       </div>
       ${authFormHtml()}
-      <div class="flex items-center gap-2 text-[11px] t-mut pt-1 border-t bdr-line">
-        ${icon('shield', 'w-3.5 h-3.5 shrink-0')}
-        <span>Keine E-Mail-Adresse nötig · Schutz über sichere Sitzungs-Cookies &amp; optionale 2FA.</span>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] t-mut pt-2 border-t bdr-line">
+        <span class="inline-flex items-center gap-1.5 min-w-0">${icon('shield', 'w-3.5 h-3.5 shrink-0')}<span>Keine E-Mail nötig · sichere Sitzungs-Cookies &amp; 2FA</span></span>
+        <button type="button" data-action="open-privacy" class="btn btn-ghost py-1 px-2 text-[11px] font-semibold text-acc hover:underline shrink-0">${icon('info', 'w-3.5 h-3.5')}<span>Datenschutz &amp; Sicherheit</span></button>
       </div>
     </section>`;
   }

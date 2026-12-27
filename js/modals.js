@@ -3647,14 +3647,91 @@ export function renderModalBody(m,fromRenderAll=false){
     return;
   }
   if(UI.modal==='info'){
-    const tabs=`<div class="st-modal-tabs">${[['crashcourse','1. Crashcourse'],['dice','2. Würfelsystem'],['prog','3. Steigerung'],['gloss','4. Glossar'],['patchnotes','Patchnotes']].map(([k,l])=>`<button type="button" data-action="info-tab" data-itab="${k}" class="st-modal-tab ${UI.infoTab===k?'is-active':''}">${k==='patchnotes'?icon('fileText','w-3.5 h-3.5'):''}<span>${l}</span></button>`).join('')}</div>`;
+    const tabs=`<div class="st-modal-tabs">${[['crashcourse','1. Crashcourse'],['dice','2. Würfelsystem'],['prog','3. Steigerung'],['gloss','4. Glossar'],['patchnotes','Patchnotes'],['privacy','Datenschutz']].map(([k,l])=>`<button type="button" data-action="info-tab" data-itab="${k}" class="st-modal-tab ${UI.infoTab===k?'is-active':''}">${k==='patchnotes'?icon('fileText','w-3.5 h-3.5'):(k==='privacy'?icon('shield','w-3.5 h-3.5'):'')}<span>${l}</span></button>`).join('')}</div>`;
     const body=UI.infoTab==='crashcourse'?renderInfoCrashcourseWikiHtml()
     :UI.infoTab==='dice'?renderInfoDiceWikiHtml()
     :UI.infoTab==='prog'?renderInfoProgWikiHtml()
     :UI.infoTab==='patchnotes'?renderPatchnotesTabHtml()
+    :UI.infoTab==='privacy'?renderInfoPrivacyHtml()
     :renderInfoGlossaryHtml();
     m.innerHTML=modalShell('','',body,`<button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`,'max-w-4xl',tabs);
   }
+}
+
+export function renderInfoPrivacyHtml(){
+  const relayOn=CLOUD.liveRelayEnabled!==false;
+  return `<div class="space-y-4">
+    <div class="subcard p-4 border border-[var(--st-bdr-strong)] space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-sm sm:text-base font-extrabold text-[var(--txt)]">
+          ${icon('shield','w-4 h-4 text-acc')}
+          <span>Datenschutz &amp; Sicherheit</span>
+        </div>
+        <span class="st-chip is-ok">${icon('check','w-3 h-3')}<span>0 Tracker · keine E-Mails</span></span>
+      </div>
+      <p class="text-xs sm:text-sm t-mut leading-relaxed">Scherbensturm ist nach dem Prinzip der <strong class="text-[var(--txt)]">Datenminimierung</strong> aufgebaut. Alle Schriften, Styles, Skripte und der 2FA-QR-Code-Generator laufen vollständig lokal von diesem Server – beim Aufrufen der Seite werden <strong class="text-[var(--txt)]">keine Drittanbieter-Anfragen</strong> ausgelöst.</p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <section class="subcard p-3.5 space-y-2 border bdr-line">
+        <h3 class="text-xs sm:text-sm font-bold text-[var(--txt)] flex items-center gap-1.5">${icon('lock','w-4 h-4 text-acc')}<span>Welche Daten werden gespeichert?</span></h3>
+        <ul class="space-y-1.5 text-xs t-mut leading-relaxed list-disc pl-4">
+          <li><strong class="text-[var(--txt)]">Account:</strong> Gewählter Benutzername sowie ein serverseitig gesalzenes <code class="font-mono">scrypt</code>-Passwort-Hash. <strong class="text-[var(--txt)]">Keine E-Mail-Adressen</strong>, keine Telefonnummern, keine Klarnamen-Pflicht.</li>
+          <li><strong class="text-[var(--txt)]">Zwei-Faktor-Schutz (optional):</strong> TOTP-Secrets werden serverseitig mit <code class="font-mono">AES-256-GCM</code> verschlüsselt gespeichert; 8 Einmal-Backup-Codes liegen nur als Hash vor.</li>
+          <li><strong class="text-[var(--txt)]">Spieldaten:</strong> Charakterbögen, Kampagnen, Karten, Chat-Nachrichten, Notizen und Feedback in privaten Netlify-Speichern – ausschließlich für angemeldete Gruppenmitglieder nach Rollenrechten zugänglich.</li>
+          <li><strong class="text-[var(--txt)]">Schutz vor Brute-Force:</strong> IP-Adressen werden niemals im Klartext gespeichert, sondern ausschließlich kurzzeitig als gesalzener HMAC-Hash für Login-Ratenlimits verwendet.</li>
+        </ul>
+      </section>
+
+      <section class="subcard p-3.5 space-y-2 border bdr-line">
+        <h3 class="text-xs sm:text-sm font-bold text-[var(--txt)] flex items-center gap-1.5">${icon('key','w-4 h-4 text-acc')}<span>Cookies &amp; lokaler Speicher</span></h3>
+        <ul class="space-y-1.5 text-xs t-mut leading-relaxed list-disc pl-4">
+          <li><strong class="text-[var(--txt)]">Technisch notwendiges Session-Cookie:</strong> <code class="font-mono">__Host-st_session</code> (<code class="font-mono">HttpOnly</code>, <code class="font-mono">Secure</code>, <code class="font-mono">SameSite=Lax</code>) dient ausschließlich der sicheren Anmeldung und Zugriffskontrolle.</li>
+          <li><strong class="text-[var(--txt)]">Kein Tracking:</strong> Es werden keine Analyse-, Werbe- oder Marketing-Cookies gesetzt und keine Nutzerprofile über Websites hinweg erstellt.</li>
+          <li><strong class="text-[var(--txt)]">Lokaler Browser-Speicher (<code class="font-mono">localStorage</code>):</strong> Speichert Design-Einstellungen (Dark/Light Mode, Farbpaletten), Fenster-Positionen sowie einen Offline-Zwischenspeicher direkt auf deinem Gerät.</li>
+          <li><strong class="text-[var(--txt)]">Zero-Trust &amp; SVG-Schutz:</strong> Alle Server-Endpunkte prüfen die signierte Sitzung serverseitig; hochgeladene Bilder/SVGs werden auf unzulässige Skripte bereinigt.</li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="subcard p-3.5 space-y-2.5 border bdr-line">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-xs sm:text-sm font-bold text-[var(--txt)] flex items-center gap-1.5">${icon('globe','w-4 h-4 text-acc')}<span>Optionale externe Dienste (transparent &amp; steuerbar)</span></h3>
+        <span class="st-chip is-info">Alle abschaltbar / 2-Klick-geschützt</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+        <div class="p-3 rounded-lg bg-[var(--st-subtle)] border bdr-line space-y-1">
+          <div class="font-bold text-[var(--txt)] flex items-center justify-between gap-1">
+            <span class="inline-flex items-center gap-1.5">${icon('liveDice','w-3.5 h-3.5 text-acc')}<span>Live-Relay (ntfy.sh)</span></span>
+            <span class="st-chip ${relayOn?'is-ok':'is-warn'} !text-[10px]">${relayOn?'Aktiv':'Aus'}</span>
+          </div>
+          <p class="t-mut leading-relaxed">Optional für sofortige Live-Würfel- &amp; Karten-Signale über ein zufälliges, nicht erratbares 256-Bit-Gruppen-Topic (nur für angemeldete Nutzer). Im Admin-Panel jederzeit rotierbar oder vollständig deaktivierbar (dann 100 % Netlify-Polling).</p>
+        </div>
+        <div class="p-3 rounded-lg bg-[var(--st-subtle)] border bdr-line space-y-1">
+          <div class="font-bold text-[var(--txt)] flex items-center justify-between gap-1">
+            <span class="inline-flex items-center gap-1.5">${icon('tv','w-3.5 h-3.5 text-acc')}<span>YouTube Watch-Party</span></span>
+            <span class="st-chip is-ok !text-[10px]">2-Klick-Schutz</span>
+          </div>
+          <p class="t-mut leading-relaxed">Vorschaubilder (<code class="font-mono">i.ytimg.com</code>) und eingebetteter Player (<code class="font-mono">youtube-nocookie.com</code>) werden erst nach deiner ausdrücklichen Freigabe für die aktuelle Sitzung geladen.</p>
+        </div>
+        <div class="p-3 rounded-lg bg-[var(--st-subtle)] border bdr-line space-y-1">
+          <div class="font-bold text-[var(--txt)] flex items-center justify-between gap-1">
+            <span class="inline-flex items-center gap-1.5">${icon('map','w-3.5 h-3.5 text-acc')}<span>WebRTC / STUN</span></span>
+            <span class="st-chip is-info !text-[10px]">In Karte wählbar</span>
+          </div>
+          <p class="t-mut leading-relaxed">Optionale Peer-to-Peer-Direktverbindung für flüssiges Token-Ziehen &amp; Zeichnen. Tauscht technisch bedingt IP-Adressen über <code class="font-mono">stun.l.google.com</code> aus – in den Karten-Optionen jederzeit deaktivierbar.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="subcard p-3.5 border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] space-y-1.5">
+      <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex items-center gap-1.5">
+        ${icon('info','w-4 h-4 text-[var(--st-warn)]')}
+        <span>Hinweis zu Betrieb, Impressum &amp; DSGVO</span>
+      </div>
+      <p class="text-xs t-mut leading-relaxed">Diese Instanz ist durch Login-Pflicht, Gruppen-Einladungscode und <code class="font-mono">noindex/nofollow</code> als <strong class="text-[var(--txt)]">private, geschlossene Spielgruppe</strong> ausgelegt (persönliche/familiäre Nutzung). Sollte die Anwendung künftig öffentlich ohne geschlossene Gruppenbindung betrieben werden, sind ein Impressum (§ 5 DDG) sowie eine vollständige Datenschutzerklärung mit Kontaktdaten des Verantwortlichen (Art. 13 DSGVO) zu hinterlegen.</p>
+    </section>
+  </div>`;
 }
 
 export function renderRestAssistModalHtml(){
