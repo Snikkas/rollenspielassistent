@@ -2127,6 +2127,254 @@ await (async () => {
   console.log("✓ Security #19: Automatische Registry-Snapshots, Ringpuffer, Zugriffsrechte & 1:1-Restore inkl. Bogen-Abgleich");
 })();
 
+// 20. 30-Tage-Session-Cookie (Max-Age + Expires), rememberMe: false & Sliding Renewal
+await (async () => {
+  resetStores();
+  const findSetCookie = (res, name) => (res.headers.getSetCookie?.() || []).find((c) => c.startsWith(`${name}=`)) || "";
+  const parseTokenFromCookiePair = (pair) => decodeURIComponent(String(pair || "").split("=").slice(1).join("="));
+
+  const regRes = await callAuth({ action: "register", username: "Snikkas", password: "OwnerPassword1" }, { ip: "198.51.100.120" });
+  assert.equal(regRes.status, 201);
+  const regHeader = findSetCookie(regRes.res, "__Host-st_session");
+  assert.ok(regHeader.includes("Max-Age=2592000"), "Standard-Session muss Max-Age=2592000 (30 Tage) haben");
+  assert.ok(/;\s*Expires=/.test(regHeader), "Persistentes Session-Cookie muss Expires-Attribut enthalten");
+
+  // Login mit rememberMe (Standard = true)
+  const loginPersist = await callAuth({ action: "login", username: "Snikkas", password: "OwnerPassword1" }, { ip: "198.51.100.120" });
+  assert.equal(loginPersist.status, 200);
+  const persistHdr = findSetCookie(loginPersist.res, "__Host-st_session");
+  assert.ok(persistHdr.includes("Max-Age=2592000"), "Login ohne rememberMe=false muss 30-Tage-Cookie setzen");
+  assert.ok(/;\s*Expires=/.test(persistHdr), "Persistentes Login-Cookie muss Expires enthalten");
+  const persistPair = cookiePairFromRes(loginPersist.res, "__Host-st_session");
+  const persistPayload = authCrypto.verifySessionToken(parseTokenFromCookiePair(persistPair), { purpose: "session-hmac" });
+  assert.equal(persistPayload?.persistent, true);
+
+  // Frisches persistentes Token -> me setzt kein unnötiges neues Set-Cookie
+  const freshMe = await callAuth({ action: "me" }, { cookie: persistPair, ip: "198.51.100.120" });
+  assert.equal(freshMe.status, 200);
+  assert.equal(freshMe.data.authenticated, true);
+  assert.equal(freshMe.data.rememberMe, true);
+  assert.equal(findSetCookie(freshMe.res, "__Host-st_session"), "", "Frisches Token darf bei me nicht unnötig neu gesetzt werden");
+
+  // Sliding Renewal: Persistentes Token mit iat vor 48 h -> me erneuert es automatisch auf 30 Tage
+  const nowMs = Date.now();
+  const oldPersistTok = authCrypto.signSessionToken({
+    user: "Snikkas",
+    userKey: "snikkas",
+    sv: 1,
+    mfaPassed: true,
+    persistent: true,
+    ttlSec: authCrypto.DEFAULT_SESSION_TTL_SEC,
+    nowMs: nowMs - 48 * 60 * 60 * 1000
+  });
+  const renewedMe = await callAuth({ action: "me" }, { cookie: `__Host-st_session=${encodeURIComponent(oldPersistTok)}`, ip: "198.51.100.120" });
+  assert.equal(renewedMe.status, 200);
+  assert.equal(renewedMe.data.authenticated, true);
+  const renewedHdr = findSetCookie(renewedMe.res, "__Host-st_session");
+  assert.ok(renewedHdr.includes("Max-Age=2592000") && /;\s*Expires=/.test(renewedHdr), "Altes persistentes Token muss auf 30 Tage erneuert werden");
+  const renewedPayload = authCrypto.verifySessionToken(parseTokenFromCookiePair(cookiePairFromRes(renewedMe.res, "__Host-st_session")), { purpose: "session-hmac" });
+  const oldPayload = authCrypto.verifySessionToken(oldPersistTok, { purpose: "session-hmac" });
+  assert.ok(renewedPayload.iat > oldPayload.iat && renewedPayload.exp > oldPayload.exp, "Erneuertes Token muss neueres iat/exp haben");
+
+  // Login mit rememberMe: false -> Browser-Session-Cookie ohne Max-Age/Expires, serverseitig <= 24 h
+  const loginShort = await callAuth({ action: "login", username: "Snikkas", password: "OwnerPassword1", rememberMe: false }, { ip: "198.51.100.120" });
+  assert.equal(loginShort.status, 200);
+  const shortHdr = findSetCookie(loginShort.res, "__Host-st_session");
+  assert.ok(!/;\s*Max-Age=/i.test(shortHdr), "rememberMe=false darf kein Max-Age setzen");
+  assert.ok(!/;\s*Expires=/i.test(shortHdr), "rememberMe=false darf kein Expires setzen");
+  const shortPair = cookiePairFromRes(loginShort.res, "__Host-st_session");
+  const shortPayload = authCrypto.verifySessionToken(parseTokenFromCookiePair(shortPair), { purpose: "session-hmac" });
+  assert.equal(shortPayload?.persistent, false);
+  assert.ok(shortPayload.exp - shortPayload.iat <= authCrypto.SHORT_SESSION_TTL_SEC);
+
+  // Nicht-persistentes Token (iat vor 20 h) darf bei me nicht auf persistent hochgestuft werden
+  const oldShortTok = authCrypto.signSessionToken({
+    user: "Snikkas",
+    userKey: "snikkas",
+    sv: 1,
+    mfaPassed: true,
+    persistent: false,
+    ttlSec: authCrypto.SHORT_SESSION_TTL_SEC,
+    nowMs: nowMs - 20 * 60 * 60 * 1000
+  });
+  const shortMe = await callAuth({ action: "me" }, { cookie: `__Host-st_session=${encodeURIComponent(oldShortTok)}`, ip: "198.51.100.120" });
+  assert.equal(shortMe.status, 200);
+  assert.equal(shortMe.data.authenticated, true);
+  assert.equal(shortMe.data.rememberMe, false);
+  assert.equal(findSetCookie(shortMe.res, "__Host-st_session"), "", "Nicht-persistentes Token darf nicht auf 30 Tage hochgestuft werden");
+
+  passed++;
+  console.log("✓ Security #20: 30-Tage-Session (Max-Age + Expires), rememberMe=false & Sliding Renewal");
+})();
+
+// 21. 2FA-Gerätevertrauen (__Host-st_mfa_trust) & transiente Blobs-Fehler -> 503 statt 401
+await (async () => {
+  resetStores();
+  const findSetCookie = (res, name) => (res.headers.getSetCookie?.() || []).find((c) => c.startsWith(`${name}=`)) || "";
+  const parseTokenFromCookiePair = (pair) => decodeURIComponent(String(pair || "").split("=").slice(1).join("="));
+  const authMap = globalThis.__MOCK_STORES__.get("scherbensturm-auth");
+
+  const enable2faFor = async (cookie, userKey) => {
+    const st = await callAuth({ action: "totpSetupStart" }, { cookie, ip: "198.51.100.130" });
+    assert.equal(st.status, 200);
+    const step = Math.floor(Date.now() / 1000 / 30);
+    const code = authCrypto.totpAt(st.data.secret, step, 6);
+    const cf = await callAuth({ action: "totpSetupConfirm", code }, { cookie, ip: "198.51.100.130" });
+    assert.equal(cf.status, 200);
+    // deterministisch nächsten Code ermöglichen
+    authMap.get(`user:${userKey}`).totp.lastTotpStep = step - 1;
+    return {
+      cookie: cookiePairFromRes(cf.res, "__Host-st_session"),
+      secret: st.data.secret,
+      backupCodes: cf.data.backupCodes,
+      step
+    };
+  };
+
+  const snkReg = await callAuth({ action: "register", username: "Snikkas", password: "OwnerPassword1" }, { ip: "198.51.100.130" });
+  const snkBaseCk = cookiePairFromRes(snkReg.res, "__Host-st_session");
+  const inv = await callAuth({ action: "setInviteCode", generate: true }, { cookie: snkBaseCk, ip: "198.51.100.130" });
+  const aliceReg = await callAuth({ action: "register", username: "Alice", password: "AlicePassword1", inviteCode: inv.data.inviteCode }, { ip: "198.51.100.131" });
+  const snk2fa = await enable2faFor(snkBaseCk, "snikkas");
+  const alice2fa = await enable2faFor(cookiePairFromRes(aliceReg.res, "__Host-st_session"), "alice");
+
+  // verify2fa ohne trustDevice setzt kein __Host-st_mfa_trust
+  const l1 = await callAuth({ action: "login", username: "Snikkas", password: "OwnerPassword1" }, { ip: "198.51.100.130" });
+  assert.equal(l1.data.needs2fa, true);
+  const vNoTrust = await callAuth({ action: "verify2fa", code: authCrypto.totpAt(snk2fa.secret, snk2fa.step, 6) }, { cookie: cookiePairFromRes(l1.res, "__Host-st_mfa"), ip: "198.51.100.130" });
+  assert.equal(vNoTrust.status, 200);
+  assert.equal(vNoTrust.data.deviceTrusted, false);
+  assert.equal(findSetCookie(vNoTrust.res, "__Host-st_mfa_trust"), "", "Ohne trustDevice darf kein Trust-Cookie gesetzt werden");
+
+  // Nächster Login verlangt erneut 2FA
+  const l2 = await callAuth({ action: "login", username: "Snikkas", password: "OwnerPassword1" }, { ip: "198.51.100.130" });
+  assert.equal(l2.data.needs2fa, true);
+  authMap.get("user:snikkas").totp.lastTotpStep = snk2fa.step - 1;
+
+  // verify2fa mit trustDevice: true setzt __Host-st_mfa_trust
+  const vTrust = await callAuth({
+    action: "verify2fa",
+    code: authCrypto.totpAt(snk2fa.secret, snk2fa.step, 6),
+    trustDevice: true
+  }, { cookie: cookiePairFromRes(l2.res, "__Host-st_mfa"), ip: "198.51.100.130" });
+  assert.equal(vTrust.status, 200);
+  assert.equal(vTrust.data.deviceTrusted, true);
+  const trustHdr = findSetCookie(vTrust.res, "__Host-st_mfa_trust");
+  assert.ok(trustHdr.startsWith("__Host-st_mfa_trust="));
+  assert.ok(trustHdr.includes("HttpOnly") && trustHdr.includes("Secure") && trustHdr.includes("SameSite=Lax"));
+  assert.ok(trustHdr.includes("Max-Age=2592000") && /;\s*Expires=/.test(trustHdr));
+  const snkTrustCookie = cookiePairFromRes(vTrust.res, "__Host-st_mfa_trust");
+  const snkSessAfterTrust = cookiePairFromRes(vTrust.res, "__Host-st_session");
+
+  // Normales Logout löscht Session, behält aber __Host-st_mfa_trust
+  const loRes = await callAuth({ action: "logout" }, { cookie: `${snkSessAfterTrust}; ${snkTrustCookie}`, ip: "198.51.100.130" });
+  assert.equal(loRes.status, 200);
+  assert.equal(cookiePairFromRes(loRes.res, "__Host-st_session"), "__Host-st_session=");
+  assert.equal(findSetCookie(loRes.res, "__Host-st_mfa_trust"), "", "Normales Logout darf das Trust-Cookie nicht löschen");
+
+  // Re-Login mit richtigem Passwort + gültigem Trust-Cookie umgeht 2FA
+  const reloginOk = await callAuth({ action: "login", username: "Snikkas", password: "OwnerPassword1" }, { cookie: snkTrustCookie, ip: "198.51.100.130" });
+  assert.equal(reloginOk.status, 200);
+  assert.equal(reloginOk.data.needs2fa, undefined);
+  assert.equal(reloginOk.data.authenticated, true);
+  assert.equal(reloginOk.data.trustedDeviceUsed, true);
+  assert.equal(reloginOk.data.deviceTrusted, true);
+  const reloginSess = cookiePairFromRes(reloginOk.res, "__Host-st_session");
+  assert.equal(authCrypto.verifySessionToken(parseTokenFromCookiePair(reloginSess), { purpose: "session-hmac" })?.mfaPassed, true);
+
+  // Falsches Passwort + gültiges Trust-Cookie -> weiterhin 401
+  const wrongPw = await callAuth({ action: "login", username: "Snikkas", password: "WrongPassword!" }, { cookie: snkTrustCookie, ip: "198.51.100.130" });
+  assert.equal(wrongPw.status, 401);
+
+  // Trust-Cookie von Snikkas darf Alices 2FA nicht umgehen
+  const aliceWithSnkTrust = await callAuth({ action: "login", username: "Alice", password: "AlicePassword1" }, { cookie: snkTrustCookie, ip: "198.51.100.131" });
+  assert.equal(aliceWithSnkTrust.status, 200);
+  assert.equal(aliceWithSnkTrust.data.needs2fa, true, "Fremdes Trust-Cookie darf niemals 2FA umgehen");
+
+  // me mit gültigem Trust-Cookie meldet deviceTrusted=true; > 24 h altes Trust-Cookie wird erneuert
+  const meTrusted = await callAuth({ action: "me" }, { cookie: `${reloginSess}; ${snkTrustCookie}`, ip: "198.51.100.130" });
+  assert.equal(meTrusted.status, 200);
+  assert.equal(meTrusted.data.deviceTrusted, true);
+
+  const snkDoc = authMap.get("user:snikkas");
+  const oldTrustTok = authCrypto.signSessionToken({
+    user: snkDoc.username,
+    userKey: "snikkas",
+    sv: snkDoc.sessionVersion,
+    mfaPassed: true,
+    totpAt: snkDoc.totp.enabledAtMs,
+    purpose: "mfa-trust-hmac",
+    ttlSec: authCrypto.DEFAULT_MFA_TRUST_TTL_SEC,
+    nowMs: Date.now() - 48 * 60 * 60 * 1000
+  });
+  const meRenewTrust = await callAuth({ action: "me" }, { cookie: `${reloginSess}; __Host-st_mfa_trust=${encodeURIComponent(oldTrustTok)}`, ip: "198.51.100.130" });
+  assert.equal(meRenewTrust.status, 200);
+  assert.equal(meRenewTrust.data.deviceTrusted, true);
+  assert.ok(findSetCookie(meRenewTrust.res, "__Host-st_mfa_trust").includes("Max-Age=2592000"), "Altes Trust-Cookie muss still erneuert werden");
+
+  // logoutAll löscht Trust-Cookie & erhöht sessionVersion -> altes Trust-Cookie ungültig
+  const loAll = await callAuth({ action: "logoutAll" }, { cookie: `${reloginSess}; ${snkTrustCookie}`, ip: "198.51.100.130" });
+  assert.equal(loAll.status, 200);
+  assert.equal(cookiePairFromRes(loAll.res, "__Host-st_mfa_trust"), "__Host-st_mfa_trust=");
+  const afterLoAll = await callAuth({ action: "login", username: "Snikkas", password: "OwnerPassword1" }, { cookie: snkTrustCookie, ip: "198.51.100.130" });
+  assert.equal(afterLoAll.data.needs2fa, true, "Nach logoutAll muss ein altes Trust-Cookie ungültig sein");
+
+  // changePassword invalidiert Trust-Cookie ebenfalls
+  authMap.get("user:snikkas").totp.lastTotpStep = snk2fa.step - 1;
+  const vTrust2 = await callAuth({
+    action: "verify2fa",
+    code: authCrypto.totpAt(snk2fa.secret, snk2fa.step, 6),
+    trustDevice: true
+  }, { cookie: cookiePairFromRes(afterLoAll.res, "__Host-st_mfa"), ip: "198.51.100.130" });
+  const trustCk2 = cookiePairFromRes(vTrust2.res, "__Host-st_mfa_trust");
+  const sessCk2 = cookiePairFromRes(vTrust2.res, "__Host-st_session");
+  const pwChRes = await callAuth({ action: "changePassword", currentPassword: "OwnerPassword1", newPassword: "OwnerPassword2" }, { cookie: `${sessCk2}; ${trustCk2}`, ip: "198.51.100.130" });
+  assert.equal(pwChRes.status, 200);
+  assert.equal(cookiePairFromRes(pwChRes.res, "__Host-st_mfa_trust"), "__Host-st_mfa_trust=");
+  const afterPwCh = await callAuth({ action: "login", username: "Snikkas", password: "OwnerPassword2" }, { cookie: trustCk2, ip: "198.51.100.130" });
+  assert.equal(afterPwCh.data.needs2fa, true, "Nach Passwortwechsel muss altes Trust-Cookie ungültig sein");
+
+  // totpDisable löscht __Host-st_mfa_trust
+  const sessAfterPw = cookiePairFromRes(pwChRes.res, "__Host-st_session");
+  const disRes = await callAuth({ action: "totpDisable", password: "OwnerPassword2", code: snk2fa.backupCodes[0] }, { cookie: sessAfterPw, ip: "198.51.100.130" });
+  assert.equal(disRes.status, 200);
+  assert.equal(cookiePairFromRes(disRes.res, "__Host-st_mfa_trust"), "__Host-st_mfa_trust=");
+
+  // Transiente Blobs-Fehler -> 503 (niemals 401 oder 200 authenticated:false) in auth, sheets, maps & sheet-room
+  const origGet = Map.prototype.get;
+  let injected = true;
+  Map.prototype.get = function (k) {
+    if (injected && k === "user:alice") {
+      throw new Error("Simulated transient Blobs timeout");
+    }
+    return origGet.call(this, k);
+  };
+  try {
+    const authErr = await callAuth({ action: "me" }, { cookie: alice2fa.cookie, ip: "198.51.100.131" });
+    assert.equal(authErr.status, 503, "auth.mjs muss bei Blobs-Ausfall 503 liefern");
+    assert.equal(authErr.data.transient, true);
+
+    const sheetsErr = await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=_lobby_meta_registry_`, null, { Cookie: alice2fa.cookie }));
+    assert.equal(sheetsErr.status, 503, "sheets.mjs muss bei Blobs-Ausfall 503 liefern");
+
+    const mapsErr = await mapsMod.default(makeReq("POST", MAPS_URL, { action: "load", campId: "default" }, { Cookie: alice2fa.cookie }));
+    assert.equal(mapsErr.status, 503, "maps.mjs muss bei Blobs-Ausfall 503 liefern");
+
+    const roomErr = await sheetRoomMod.handleSheetRoom(
+      { get: async () => null },
+      { action: "sheetRoomPull", charId: "ch_test" },
+      makeReq("POST", SHEETS_URL, { action: "sheetRoomPull", charId: "ch_test" }, { Cookie: alice2fa.cookie })
+    );
+    assert.equal(roomErr.status, 503, "sheet-room.mjs muss bei Blobs-Ausfall 503 liefern");
+  } finally {
+    injected = false;
+    Map.prototype.get = origGet;
+  }
+
+  passed++;
+  console.log("✓ Security #21: 2FA-Gerätevertrauen (__Host-st_mfa_trust), Widerruf & 503-Schutz bei Blobs-Aussetzern");
+})();
+
 console.log(`\nAlle ${passed} Security-Tests erfolgreich bestanden!`);
 
 

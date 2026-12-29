@@ -3,7 +3,7 @@
 
 import * as Y from "yjs";
 import { openStore, json, loadRegistry, int } from "./shared.mjs";
-import { resolveSession } from "./session.mjs";
+import { resolveSession, SessionStoreUnavailableError } from "./session.mjs";
 import { projectSheet } from "../../js/sheet-proj.js";
 import { writeTree, readTree } from "../../js/sheet-bind.js";
 
@@ -204,7 +204,15 @@ export async function handleSheetRoom(chars, body, req = null, preResolvedAuth =
   const respond = (data, status = 200) => json(data, status, METHODS, req);
   let effAuth = preResolvedAuth?.sessionVerified === true ? preResolvedAuth : null;
   if (!effAuth) {
-    const session = req ? await resolveSession(req) : null;
+    let session = null;
+    try {
+      session = req ? await resolveSession(req) : null;
+    } catch (err) {
+      if (err instanceof SessionStoreUnavailableError || err?.status === 503) {
+        return respond({ error: "Server vorübergehend nicht erreichbar.", transient: true }, 503);
+      }
+      throw err;
+    }
     if (!session?.authenticated) {
       return respond({ error: "Anmeldung erforderlich." }, 401);
     }

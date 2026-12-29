@@ -277,8 +277,12 @@ export function renderMfaLoginStepHtml({ compact = false } = {}) {
     <div class="space-y-1.5 min-w-0">
       <label for="inpLobbyMfaCode" class="block text-[10px] font-bold t-mut">${useBackup ? 'EINMAL-BACKUP-CODE' : '6-STELLIGER CODE'}</label>
       <input id="inpLobbyMfaCode" type="text" inputmode="${useBackup ? 'text' : 'numeric'}" autocomplete="${useBackup ? 'off' : 'one-time-code'}" spellcheck="false" enterkeyhint="go" maxlength="${useBackup ? '16' : '10'}" placeholder="${useBackup ? 'XXXX-XXXX' : '000 000'}" class="inp st-otp-inp w-full py-2.5 px-3 font-bold text-center"/>
-      <div class="flex justify-end">
-        <button type="button" data-action="auth-mfa-toggle-backup" class="btn btn-ghost py-1 px-2 text-[11px] font-semibold text-acc">${icon('key', 'w-3.5 h-3.5')}<span>${useBackup ? '6-stelligen App-Code verwenden' : 'Backup-Code verwenden'}</span></button>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+        <label class="inline-flex items-start gap-2 text-[11px] sm:text-xs t-mut cursor-pointer select-none min-w-0" data-tip="Speichert ein signiertes HttpOnly-Cookie für 30 Tage auf diesem Gerät. „Überall abmelden“, Passwort- oder 2FA-Änderung heben das Vertrauen sofort wieder auf.">
+          <input id="chkLobbyTrustDevice" type="checkbox" ${UI.mfaTrustDevice !== false ? 'checked' : ''} class="rounded mt-0.5 shrink-0"/>
+          <span class="leading-snug">Diesem Gerät 30 Tage vertrauen <span class="hidden sm:inline">(kein erneuter 2FA-Code auf diesem Gerät)</span></span>
+        </label>
+        <button type="button" data-action="auth-mfa-toggle-backup" class="btn btn-ghost py-1 px-2 text-[11px] font-semibold text-acc ml-auto shrink-0">${icon('key', 'w-3.5 h-3.5')}<span>${useBackup ? '6-stelligen App-Code verwenden' : 'Backup-Code verwenden'}</span></button>
       </div>
     </div>
     <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -337,7 +341,11 @@ function authFormHtml() {
           <input id="inpLobbyInvite" type="text" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="z. B. STURM-XXXX-XXXX" class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold font-mono"/>
         </div>` : ''}
       </div>
-      <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+      <div class="flex flex-wrap items-center ${isReg ? 'justify-end' : 'justify-between'} gap-2 pt-1">
+        ${!isReg ? `<label class="inline-flex items-center gap-2 text-xs t-mut cursor-pointer select-none" data-tip="Speichert deine Sitzung per sicherem HttpOnly-Cookie für 30 Tage und verlängert sie bei aktiver Nutzung automatisch.">
+          <input id="chkLobbyRemember" type="checkbox" ${UI.authRememberMe !== false ? 'checked' : ''} class="rounded shrink-0"/>
+          <span>Angemeldet bleiben (30 Tage)</span>
+        </label>` : ''}
         ${isReg
           ? `<button type="submit" class="btn btn-ok py-2 px-4 text-xs sm:text-sm font-bold">${icon('userPlus', 'w-3.5 h-3.5')}<span>Registrieren</span></button>`
           : `<button type="submit" class="btn btn-pri py-2 px-4 text-xs sm:text-sm font-bold">${icon('login', 'w-3.5 h-3.5')}<span>Anmelden</span></button>`}

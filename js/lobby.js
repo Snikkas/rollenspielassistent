@@ -1593,7 +1593,11 @@ export function tplLobbyScreen(){
                   <input id="inpLobbyInvite" type="text" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="z. B. STURM-XXXX-XXXX" class="inp w-full py-2 px-2.5 text-xs sm:text-sm font-semibold font-mono"/>
                 </div>`:''}
               </div>
-              <div class="flex flex-wrap items-center justify-end gap-2">
+              <div class="flex flex-wrap items-center ${UI.authMode==='register'?'justify-end':'justify-between'} gap-2">
+                ${UI.authMode!=='register'?`<label class="inline-flex items-center gap-2 text-xs t-mut cursor-pointer select-none" data-tip="Speichert deine Sitzung per sicherem HttpOnly-Cookie für 30 Tage und verlängert sie bei aktiver Nutzung automatisch.">
+                  <input id="chkLobbyRemember" type="checkbox" ${UI.authRememberMe!==false?'checked':''} class="rounded shrink-0"/>
+                  <span>Angemeldet bleiben (30 Tage)</span>
+                </label>`:''}
                 ${UI.authMode==='register'
                   ?`<button type="submit" class="btn btn-ok py-1.5 px-4 text-xs font-bold">${icon('userPlus','w-3.5 h-3.5')}<span>Registrieren</span></button>`
                   :`<button type="submit" class="btn btn-pri py-1.5 px-4 text-xs font-bold">${icon('login','w-3.5 h-3.5')}<span>Anmelden</span></button>`}

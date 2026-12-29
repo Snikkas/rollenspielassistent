@@ -1,5 +1,5 @@
 import { preflightResponse, applyCors, json as sharedJson, openStore, int, loadRegistry, extractOrigin, isAllowedOrigin } from "../lib/shared.mjs";
-import { resolveSession } from "../lib/session.mjs";
+import { resolveSession, SessionStoreUnavailableError } from "../lib/session.mjs";
 
 const MAP_METHODS = "POST, OPTIONS";
 const REGISTRY_ID = "_lobby_meta_registry_";
@@ -2971,6 +2971,10 @@ async function handleMapsRequest(req) {
     if (action === "fowExplored") return await handleFowExplored(maps, body, auth);
     return json({ error: "Ungültige Anfrage." }, 400);
   } catch (err) {
+    if (err instanceof SessionStoreUnavailableError || err?.status === 503) {
+      console.warn("[maps] Sitzungsprüfung vorübergehend nicht erreichbar:", err?.message || err);
+      return json({ error: "Server vorübergehend nicht erreichbar.", transient: true }, 503);
+    }
     console.error("[maps] Unerwarteter Fehler:", err);
     return json({ error: "Interner Serverfehler." }, 500);
   }
