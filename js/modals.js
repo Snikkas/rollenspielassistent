@@ -12,7 +12,7 @@ import {
   renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwMainArts, getPwTermTip, getPwTierTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, getBaseForm, getActiveForm, isAlternateFormActive, syncActiveFormSnapshot, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot, NPC_STANCES, getNpcStanceMeta
 } from './state.js';
 import {
-  formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem, ensureRestActions, getRestActionItems
+  formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem
 } from './calc.js';
 import {
   updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, isSecretRollActive, fetchTrashedCharacters, syncSheetPresenceLifecycle
@@ -774,8 +774,8 @@ export function openSheetCtxMenu(anchorEl){
   const canToggleLayout=!CLOUD.viewingRemote&&S.activeTab!=='chronicle';
   const items=[
     {type:'label',label:'Rast & Werkzeuge'},
-    {iconHtml:true,icon:icon('flame','w-4 h-4'),label:'Pause',sub:`AP (${apCap.effMax}) & mAP (${mapCap.effMax}) • keine Ruheaktion`,action:'open-rest-assist',dataset:{kind:'pause'},badge:'0 RA',tip:simpleRestTip},
-    {iconHtml:true,icon:icon('moon','w-4 h-4'),label:'Erholsame Rast',sub:unruheOn?`+${lpReg} LP, Unruhe ${unruheSt}× (−2 mLP, −1 Stapel), AP/mAP • 1 Ruheaktion`:`+${lpReg} LP, +${mlpReg} mLP, AP/mAP • 1 Ruheaktion`,action:'open-rest-assist',dataset:{kind:'rest'},badge:'1 RA',tip:fullRestTip},
+    {iconHtml:true,icon:icon('flame','w-4 h-4'),label:'Pause',sub:`AP (${apCap.effMax}) & mAP (${mapCap.effMax})`,action:'open-rest-assist',dataset:{kind:'pause'},tip:simpleRestTip},
+    {iconHtml:true,icon:icon('moon','w-4 h-4'),label:'Erholsame Rast',sub:unruheOn?`+${lpReg} LP, Unruhe ${unruheSt}× (−2 mLP, −1 Stapel), AP/mAP`:`+${lpReg} LP, +${mlpReg} mLP, AP/mAP`,action:'open-rest-assist',dataset:{kind:'rest'},tip:fullRestTip},
     ...(canToggleLayout?[{iconHtml:true,icon:icon(UI.layoutEditMode?'check':'layoutGrid','w-4 h-4'),label:UI.layoutEditMode?'Layout-Modus beenden':'Layout bearbeiten',sub:UI.layoutEditMode?'Zurück zum ruhigen Spiel-Modus':'Widgets ziehen, skalieren & ein-/ausblenden',action:'toggle-layout-edit',active:Boolean(UI.layoutEditMode),tip:'Umschalten zwischen Spielen und 24-Spalten-Layout-Bearbeitung'}]:[]),
     ...(isCompact?[{iconHtml:true,icon:icon('liveDice','w-4 h-4'),label:'Live-Würfel',sub:'Echtzeit-Würfelkanal im Studio-Dock',action:'toggle-livedice',active:Boolean(LD.open),badge:String(liveDiceCnt),tip:'Live-Würfel öffnen/schließen'}]:[]),
     {iconHtml:true,icon:icon('initiative','w-4 h-4'),label:'Initiative-Reihenfolge',sub:iniSt.active?`Aktiv • Runde ${iniSt.round}`:(iniIsGm?'Kampftracker & Runden-Aktionen öffnen':'Kampftracker & Runden-Aktionen ansehen'),action:'toggle-ini',active:Boolean(INI.open),badge:iniSt.active?`R${iniSt.round}`:(INI.open?'Offen':''),tip:'Initiative-Reihenfolge & Runden-Aktionsbudget öffnen/schließen'},
@@ -3739,17 +3739,15 @@ export function renderModalBody(m,fromRenderAll=false){
     return;
   }
   if(UI.modal==='restAssist'){
-    const raSt=UI.restAssist||{kind:'pause',limit:1,picks:{},keepUnused:true};
+    const raSt=UI.restAssist||{kind:'pause'};
     const isFull=raSt.kind==='rest';
-    const pickedTotal=Object.values(raSt.picks||{}).reduce((s,n)=>s+Math.max(0,toInt(n,0)),0);
     const title=isFull?'🌙 Erholsame Rast durchführen':'🔥 Pause durchführen';
     const sub=isFull
-      ?`LP/mLP-Regeneration, AP/mAP & Ausgebranntes wiederherstellen • genau 1 Ruheaktion`
-      :`AP & mAP wiederherstellen • keine Ruheaktion`;
+      ?`LP/mLP-Regeneration, AP/mAP & Ausgebranntes wiederherstellen`
+      :`AP & mAP wiederherstellen`;
     const foot=`<button type="button" data-action="close-modal" class="btn px-3 text-xs">Abbrechen</button>
-      <button type="button" data-action="rest-assist-quick" data-tip="Führt sofort nur die ${isFull?'Erholsame Rast':'Pause'} aus und setzt das Ruheaktionen-Budget auf ${raSt.limit}/${raSt.limit}" class="btn px-3 text-xs font-extrabold">⚡ Direkt ohne Auswahl</button>
-      <button type="button" data-action="rest-assist-confirm" class="btn btn-pri px-4 text-xs font-black">${isFull?'🌙 Erholsame Rast abschließen':'🔥 Pause abschließen'}${pickedTotal>0?` (${pickedTotal} Ruheakt.)`:''}</button>`;
-    m.innerHTML=modalShell(title,sub,renderRestAssistModalHtml(),foot,'max-w-2xl');
+      <button type="button" data-action="rest-assist-confirm" class="btn btn-pri px-4 text-xs font-black">${isFull?'🌙 Erholsame Rast abschließen':'🔥 Pause abschließen'}</button>`;
+    m.innerHTML=modalShell(title,sub,renderRestAssistModalHtml(),foot,'max-w-xl');
     return;
   }
   if(UI.modal==='info'){
@@ -3849,21 +3847,14 @@ export function renderInfoPrivacyHtml(){
 }
 
 export function renderRestAssistModalHtml(){
-  const raSt=UI.restAssist||{kind:'pause',limit:1,picks:{},keepUnused:true};
+  const raSt=UI.restAssist||{kind:'pause'};
   const isFull=raSt.kind==='rest';
-  const limit=Math.max(0,toInt(raSt.limit,isFull?3:1));
-  const picks=(raSt.picks&&typeof raSt.picks==='object')?raSt.picks:{};
-  const keepUnused=raSt.keepUnused!==false;
   const M=calcActiveMods();
   const lpReg=getLpRegen(M), mlpReg=getMlpRegen(M);
   const lpCap=getEffectivePoolCap('lp',M), mlpCap=getEffectivePoolCap('mlp',M), apCap=getEffectivePoolCap('ap',M), mapCap=getEffectivePoolCap('map',M);
   const unruheOn=Boolean(S.statusEffects?.unruhe?.active), unruheSt=unruheOn?Math.max(1,toInt(S.statusEffects?.unruhe?.stacks,1)):0;
   const burnedList=Object.entries(S.burned||{}).filter(([,n])=>toInt(n,0)>0);
   const fxPreview=previewRestExpiringEffects(isFull?'rest':'pause',S);
-  const restItems=getRestActionItems(S);
-  const pickedTotal=Object.values(picks).reduce((s,n)=>s+Math.max(0,toInt(n,0)),0);
-  const overLimit=pickedTotal>limit;
-  const remainingAfter=Math.max(0,limit-pickedTotal);
 
   const healSummaryHtml=isFull
     ?`<div class="flex flex-wrap gap-1.5 text-[11px] font-extrabold tabular">
@@ -3892,63 +3883,17 @@ export function renderRestAssistModalHtml(){
     </div>`:''}
   </div>`:'';
 
-  const itemsHtml=restItems.length
-    ?`<div class="space-y-1.5">${restItems.map(({kind,item})=>{
-        const pKey=`${kind}:${item.id}`;
-        const cnt=Math.max(0,toInt(picks[pKey],0));
-        const costTxt=formatPwUseCosts(item);
-        const brief=stripHtml(item.effects||item.desc||'').trim().slice(0,130);
-        const on=cnt>0;
-        return `<div class="subcard p-2.5 border transition-colors ${on?'border-teal-400/75 bg-teal-500/12':'bdr-line'} flex flex-wrap items-center justify-between gap-2">
-          <div class="min-w-0 flex-1 space-y-0.5">
-            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-              <span class="font-extrabold text-xs sm:text-sm truncate">${kind==='augment'?'✨':'🏕️'} ${esc(item.name||(kind==='augment'?'Unbenanntes Augment':'Unbenannte Kraft'))}</span>
-              <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border ${kind==='augment'?'border-amber-400/50 bg-amber-500/15 st-txt-warn':'border-teal-400/50 bg-teal-500/15 st-txt-teal'}">${kind==='augment'?'Augment':'Kraft'}</span>
-              ${costTxt?`<span class="px-1.5 py-0.2 rounded text-[10px] font-black border border-amber-400/50 bg-amber-500/15 st-txt-warn tabular">⚡ ${esc(costTxt)}</span>`:''}
-            </div>
-            ${brief?`<div class="text-[11px] t-mut leading-snug line-clamp-2">${esc(brief)}</div>`:''}
-          </div>
-          <div class="inline-flex items-center gap-1 tabular shrink-0">
-            <button type="button" data-action="rest-assist-pick-step" data-pkey="${esc(pKey)}" data-d="-1" ${cnt<=0?'disabled':''} class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black">−</button>
-            <span class="min-w-[2rem] text-center font-black text-sm ${on?'st-txt-teal':'t-mut'}">${cnt}×</span>
-            <button type="button" data-action="rest-assist-pick-step" data-pkey="${esc(pKey)}" data-d="1" class="btn ${on?'btn-ok':'btn-pri'} w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black">+</button>
-          </div>
-        </div>`;
-      }).join('')}</div>`
-    :`<div class="subcard p-3 text-xs t-mut leading-relaxed text-center">Dieser Charakter hat aktuell keine Kräfte oder Augmente mit Hauptaktionsart <strong class="st-txt-teal">„Ruheaktion“</strong>. Das Budget (<strong>${limit}</strong>) wird trotzdem gesetzt und kann jederzeit genutzt oder manuell angepasst werden.</div>`;
-
   return `<div class="space-y-3">
     <div class="subcard p-2.5 space-y-2 border ${isFull?'border-indigo-400/45 bg-indigo-500/8':'border-amber-400/45 bg-amber-500/8'}">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="text-xs font-black ${isFull?'st-txt-mlp':'st-txt-warn'}">${isFull?'🌙 Erholsame Rast – Übersicht':'🔥 Pause – Übersicht'}</span>
         <div class="inline-flex rounded-lg p-0.5 bg-[var(--st-subtle)] border bdr-line text-[11px]">
-          <button type="button" data-action="open-rest-assist" data-kind="pause" class="px-2 py-0.5 rounded font-extrabold cursor-pointer ${!isFull?'btn-pri':'t-mut'}">🔥 Pause (1)</button>
-          <button type="button" data-action="open-rest-assist" data-kind="rest" class="px-2 py-0.5 rounded font-extrabold cursor-pointer ${isFull?'btn-pri':'t-mut'}">🌙 Rast (3)</button>
+          <button type="button" data-action="open-rest-assist" data-kind="pause" class="px-2 py-0.5 rounded font-extrabold cursor-pointer ${!isFull?'btn-pri':'t-mut'}">🔥 Pause</button>
+          <button type="button" data-action="open-rest-assist" data-kind="rest" class="px-2 py-0.5 rounded font-extrabold cursor-pointer ${isFull?'btn-pri':'t-mut'}">🌙 Rast</button>
         </div>
       </div>
       ${healSummaryHtml}
       ${timingHtml}
-    </div>
-
-    <div class="subcard p-2.5 space-y-2.5 border border-teal-400/45">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="space-y-0.5">
-          <div class="text-xs font-black st-txt-teal">🏕️ Ruheaktionen (${pickedTotal} / ${limit} gewählt)</div>
-          <div class="text-[11px] t-mut">Regel: keine Ruheaktion in einer Pause, genau 1 pro erholsamer Rast. Das Budget danach ist manuell überschreibbar.</div>
-        </div>
-        <div class="inline-flex items-center gap-1 text-xs tabular shrink-0" data-tip="Budget-Limit für diese ${isFull?'Erholsame Rast':'Pause'} manuell anpassen / überschreiben">
-          <span class="text-[11px] font-bold t-mut">Limit:</span>
-          <button type="button" data-action="rest-assist-step-limit" data-d="-1" ${limit<=0?'disabled':''} class="btn w-7 h-7 p-0 text-xs font-black">−</button>
-          <input data-rest-assist-limit="1" type="number" min="0" max="50" value="${limit}" class="inp w-12 text-center font-black py-0.5 px-1 text-xs"/>
-          <button type="button" data-action="rest-assist-step-limit" data-d="1" class="btn w-7 h-7 p-0 text-xs font-black">+</button>
-        </div>
-      </div>
-      ${overLimit?`<div class="px-2.5 py-1.5 rounded-lg border border-amber-400/65 bg-amber-500/15 text-[11px] font-extrabold st-txt-warn">⚠️ ${pickedTotal} von ${limit} Ruheaktionen gewählt (Überschreitung aktiv – wird beim Abschließen trotzdem als Override ausgeführt).</div>`:''}
-      ${itemsHtml}
-      <label class="flex items-center gap-2 text-[11px] font-bold cursor-pointer pt-1 border-t bdr-line">
-        <input type="checkbox" data-action="rest-assist-toggle-keep" ${keepUnused?'checked':''}/>
-        <span>Nicht sofort gewählte Ruheaktionen im Budget-Tracker behalten (<strong class="st-txt-teal tabular">${keepUnused?remainingAfter:0}</strong> danach noch frei anklickbar)</span>
-      </label>
     </div>
   </div>`;
 }
@@ -4800,14 +4745,6 @@ export function renderInfoCrashcourseWikiHtml(){
   ];
   const outsideArts=[
     {
-      ic:'tent',
-      name:'Ruheaktion',
-      badge:'Rast',
-      desc:'Du kannst in jeder Rast bis zu eine Ruheaktion einsetzen, ohne die Rast zu unterbrechen.',
-      calloutCls:'is-teal',
-      titleCls:'st-txt-teal'
-    },
-    {
       ic:'clock',
       name:'Einsatz',
       badge:'Zeit',
@@ -4889,7 +4826,7 @@ export function renderInfoCrashcourseWikiHtml(){
           <p class="text-xs t-mut leading-relaxed">${esc(a.desc)}</p>
         </div>`).join('')}
       </div>
-      <div class="pt-2 border-t bdr-line grid grid-cols-1 md:grid-cols-2 gap-2.5">
+      <div class="pt-2 border-t bdr-line grid grid-cols-1 gap-2.5">
         ${outsideArts.map(a=>`<div class="st-wiki-callout ${a.calloutCls} space-y-1.5">
           <div class="flex items-center justify-between gap-2">
             <div class="font-black text-xs sm:text-sm inline-flex items-center gap-1.5 ${a.titleCls}">${icon(a.ic,'w-3.5 h-3.5')}<span>${esc(a.name)}</span></div>

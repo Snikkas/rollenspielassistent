@@ -8,7 +8,7 @@ import {
   renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getOrderedCompactStatusDefs, getPwTierKey, getPwTierTip, getPwMainArts, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, isActiveFormSeparate, getActiveForm, getSheetDmgTypeList, getSheetMlpDmgTypeList
 } from '../state.js';
 import {
-  getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneArmorModEntries, getZoneGrpSummary, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize, findPwItem, formatPwUseCosts, getPowerActionRollMeta, parseStatusTokens, renderDynamicRtfHtml, getAllParsedEffectChips, getSkBonus, ensureRestActions, getRestActionItems
+  getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneArmorModEntries, getZoneGrpSummary, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize, findPwItem, formatPwUseCosts, getPowerActionRollMeta, parseStatusTokens, renderDynamicRtfHtml, getAllParsedEffectChips, getSkBonus
 } from '../calc.js';
 import {
   renderRtfToolbarHtml
@@ -844,19 +844,11 @@ export function tplAttributes(){
       }).join('')}
     </div>`:'';
 
-    const ra=ensureRestActions(S), raItems=getRestActionItems(S);
-    const showRaPill=raItems.length>0||ra.remaining>0||ra.max>0;
-    const raPillHtml=showRaPill?`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border ${ra.remaining>0?'st-tone-teal':'st-tone-muted'} text-[11px] font-bold tabular" data-tip="Verfügbare Ruheaktionen (Pause: keine, erholsame Rast: 1×) – mit −/+ überschreibbar oder anklicken für den Rast-Assistenten">
-      <button type="button" data-action="open-rest-assist" data-kind="${ra.mode==='rest'?'rest':'pause'}" class="cursor-pointer hover:underline bg-transparent border-none p-0 text-inherit font-bold inline-flex items-center gap-1">${icon('tent','w-3 h-3')}<span>${ra.remaining}/${ra.max}</span></button>
-      <button type="button" data-action="rest-act-step" data-d="-1" ${ra.remaining<=0?'disabled':''} aria-label="Ruheaktionen minus 1" class="px-1 rounded hover:bg-[var(--st-hover)] disabled:opacity-35 cursor-pointer">−</button>
-      <button type="button" data-action="rest-act-step" data-d="1" aria-label="Ruheaktionen plus 1" class="px-1 rounded hover:bg-[var(--st-hover)] cursor-pointer">+</button>
-    </span>`:'';
     return `<section class="card t1-card space-y-3 tabular">
       <div class="flex flex-wrap items-center justify-between gap-2 ${secCol?'':'border-b bdr-line pb-2'}">
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
           ${!compact?`<button type="button" data-action="toggle-t1-sec" data-sec="sec" aria-expanded="${!secCol}" data-tip="${secCol?'Sekundärwerte ausklappen':'Sekundärwerte einklappen'}" class="btn w-8 h-8 sm:w-7 sm:h-7 p-0 text-xs font-black shrink-0">${secCol?'▸':'▾'}</button>`:''}
           <h3 class="text-sm sm:text-base font-extrabold">Sekundärwerte &amp; Ressourcen</h3>
-          ${raPillHtml}
           ${!compact&&secCol?`<div class="flex flex-wrap items-center gap-1 text-[11px] font-bold tabular">
             <span id="t1Prev_lp" class="st-t1-prev-pill" style="color:${esc(getSecCol('lp'))};border-color:color-mix(in srgb,${esc(getSecCol('lp'))} 42%,var(--bdr))">LP ${esc(S.secondary.lpCurrent)}/${lpMax}</span>
             <span id="t1Prev_mlp" class="st-t1-prev-pill" style="color:${esc(getSecCol('mlp'))};border-color:color-mix(in srgb,${esc(getSecCol('mlp'))} 42%,var(--bdr))">mLP ${esc(S.secondary.mlpCurrent)}/${mlpMax}</span>
@@ -1193,9 +1185,8 @@ export function tplAttributes(){
     const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()&&!isReservedPwTerm(t)):[];
     const tagPills=[`<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold border cursor-help ${tBadgeCls}" data-tip="${esc(getPwTierTip(tKey))}">${esc(tMeta.l)}</span>`];
     getPwMainArts(it).forEach(a=>{
-      const isRuhe=a.toLowerCase()==='ruheaktion';
       const artTip=getPwTermTip(a);
-      tagPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 ${isRuhe?'!border-teal-400/60 !bg-teal-500/18 !st-txt-teal':''} ${artTip?'cursor-help':''}" ${artTip?`data-tip="${esc(artTip)}"`:''}>${isRuhe?'🏕️ ':''}${esc(a)}</span>`);
+      tagPills.push(`<span class="tag text-[10px] py-0.5 px-1.5 ${artTip?'cursor-help':''}" ${artTip?`data-tip="${esc(artTip)}"`:''}>${esc(a)}</span>`);
     });
     itemActionSubs.forEach(asub=>{
       const tip=getPwTermTip(asub);
@@ -1425,7 +1416,7 @@ export function tplAttributes(){
         const itemMainArts=getPwMainArts(it);
         const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()&&!isReservedPwTerm(t)):[];
         const tagPills=[`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-extrabold border cursor-help ${tBadgeCls}" data-tip="${esc(getPwTierTip(tKey))}">${esc(tMeta.l)}</span>`];
-        itemMainArts.forEach(a=>{const isRuhe=a.toLowerCase()==='ruheaktion';const tip=getPwTermTip(a);tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 inline-flex items-center gap-1 ${isRuhe?'st-tone-teal':''} ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${isRuhe?icon('tent','w-3 h-3'):''}${esc(a)}</span>`);});
+        itemMainArts.forEach(a=>{const tip=getPwTermTip(a);tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 inline-flex items-center gap-1 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(a)}</span>`);});
         itemActionSubs.forEach(a=>{const tip=getPwTermTip(a);tagPills.push(`<span class="tag text-[10px] py-0 px-1.5 st-tone-mlp ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(a)}</span>`);});
         itemTags.forEach(tg=>tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border bdr-line bg-[var(--st-subtle)] t-mut">${esc(tg)}</span>`));
         if(hasUseCost) tagPills.push(`<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-black border st-tone-warn tabular inline-flex items-center gap-0.5">${icon('zap','w-2.5 h-2.5')}${esc(costSummary)}</span>`);
