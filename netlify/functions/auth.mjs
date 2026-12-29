@@ -18,11 +18,18 @@ import {
   decryptJson,
   signSessionToken,
   verifySessionToken,
+  DEFAULT_SESSION_TTL_SEC,
+  SHORT_SESSION_TTL_SEC,
+  SESSION_RENEW_THRESHOLD_SEC,
+  DEFAULT_MFA_TRUST_TTL_SEC,
   buildSessionCookie,
   buildClearSessionCookie,
   buildMfaCookie,
   buildClearMfaCookie,
   readMfaCookie,
+  buildMfaTrustCookie,
+  buildClearMfaTrustCookie,
+  readMfaTrustCookie,
   withCookies,
   generateTotpSecret,
   verifyTotp,
@@ -48,6 +55,7 @@ import {
   normalizeCoAdmins,
   normalizeUsersWith2fa,
   isEffectiveAdmin,
+  SessionStoreUnavailableError,
   loadAuthConfig,
   saveAuthConfig,
   loadAuthUser,
@@ -211,7 +219,7 @@ async function syncUser2faIndex(authStore, userKey, enabled, preloadedConfig = n
   return await saveAuthConfig(authStore, { ...authConfig, usersWith2fa: [...nextSet] });
 }
 
-function buildSessionResponseData(session, authConfig, hasAnyUsers) {
+function buildSessionResponseData(session, authConfig, hasAnyUsers, extra = {}) {
   const base = {
     ok: true,
     configured: true,
@@ -228,6 +236,11 @@ function buildSessionResponseData(session, authConfig, hasAnyUsers) {
     inviteRequired: authConfig?.inviteRequired !== false,
     hasAnyUsers: Boolean(hasAnyUsers)
   };
+  if (session?.authenticated) {
+    base.rememberMe = Boolean(session.persistent !== false);
+    base.sessionExpiresAtMs = Number(session.tokenExp || 0) * 1000;
+    base.deviceTrusted = Boolean(extra.deviceTrusted);
+  }
   if (session?.authenticated && !session.mustChangePassword) {
     const relayOn = authConfig?.liveRelayEnabled !== false;
     base.liveRelayEnabled = relayOn;
@@ -255,15 +268,49 @@ function requirePasswordChangedResponse(session, req) {
   return null;
 }
 
-function makeSessionCookie(req, userDoc, { mfaPassed = false } = {}) {
+function makeSessionCookie(req, userDoc, { mfaPassed = false, rememberMe = true, nowMs = Date.now() } = {}) {
+  const persistent = rememberMe !== false;
+  const ttlSec = persistent ? DEFAULT_SESSION_TTL_SEC : SHORT_SESSION_TTL_SEC;
   const token = signSessionToken({
     user: userDoc.username,
     userKey: userDoc.userKey,
     sv: Number(userDoc.sessionVersion || 1),
     mfaPassed: Boolean(mfaPassed),
-    purpose: "session-hmac"
+    persistent,
+    purpose: "session-hmac",
+    ttlSec,
+    nowMs
   });
-  return buildSessionCookie(req, token);
+  return buildSessionCookie(req, token, ttlSec, { sessionOnly: !persistent, nowMs });
+}
+
+function makeMfaTrustCookie(req, userDoc, { nowMs = Date.now() } = {}) {
+  const token = signSessionToken({
+    user: userDoc.username,
+    userKey: userDoc.userKey,
+    sv: Number(userDoc.sessionVersion || 1),
+    mfaPassed: true,
+    totpAt: Number(userDoc.totp?.enabledAtMs || 0),
+    purpose: "mfa-trust-hmac",
+    ttlSec: DEFAULT_MFA_TRUST_TTL_SEC,
+    nowMs
+  });
+  return buildMfaTrustCookie(req, token, DEFAULT_MFA_TRUST_TTL_SEC, { nowMs });
+}
+
+function readValidMfaTrust(req, userDoc, nowMs = Date.now()) {
+  if (userDoc?.totp?.enabled !== true) return null;
+  const enabledAtMs = Number(userDoc.totp?.enabledAtMs || 0);
+  if (!enabledAtMs) return null;
+  const token = readMfaTrustCookie(req);
+  if (!token) return null;
+  const payload = verifySessionToken(token, { purpose: "mfa-trust-hmac", nowMs });
+  if (!payload) return null;
+  const userKey = normalizeUserKey(userDoc.userKey || userDoc.username);
+  if (payload.userKey !== userKey) return null;
+  if (Number(payload.sv || 0) !== Number(userDoc.sessionVersion || 1)) return null;
+  if (Number(payload.totpAt || 0) !== enabledAtMs) return null;
+  return payload;
 }
 
 function defaultAuthUserDoc(username, passwordHash, extra = {}) {
@@ -288,6 +335,8 @@ function defaultAuthUserDoc(username, passwordHash, extra = {}) {
 }
 
 async function handleMe(req, authStore, charsStore) {
+  const nowMs = Date.now();
+  const nowSec = Math.floor(nowMs / 1000);
   let [session, authConfig, regBlob] = await Promise.all([
     resolveSession(req, authStore),
     loadAuthConfig(authStore),
@@ -297,7 +346,31 @@ async function handleMe(req, authStore, charsStore) {
     authConfig = await ensureLiveDiceTopic(authStore, authConfig);
   }
   const anyUsers = await hasAnyAccounts(authStore, charsStore, regBlob);
-  return jsonResp(buildSessionResponseData(session, authConfig, anyUsers), 200, req);
+  let trustPayload = null;
+  const cookiesToSet = [];
+  if (session?.authenticated) {
+    if (session.has2fa) {
+      const trustUserDoc = {
+        username: session.user,
+        userKey: session.userKey,
+        sessionVersion: session.sessionVersion,
+        totp: { enabled: true, enabledAtMs: session.totpEnabledAtMs }
+      };
+      trustPayload = readValidMfaTrust(req, trustUserDoc, nowMs);
+      if (trustPayload && (!trustPayload.iat || nowSec - trustPayload.iat >= SESSION_RENEW_THRESHOLD_SEC)) {
+        cookiesToSet.push(makeMfaTrustCookie(req, trustUserDoc, { nowMs }));
+      }
+    }
+    if (session.persistent !== false && (!session.tokenIat || nowSec - session.tokenIat >= SESSION_RENEW_THRESHOLD_SEC)) {
+      cookiesToSet.push(makeSessionCookie(req, {
+        username: session.user,
+        userKey: session.userKey,
+        sessionVersion: session.sessionVersion
+      }, { mfaPassed: Boolean(session.mfaPassed), rememberMe: true, nowMs }));
+    }
+  }
+  const res = jsonResp(buildSessionResponseData(session, authConfig, anyUsers, { deviceTrusted: Boolean(trustPayload) }), 200, req);
+  return cookiesToSet.length ? withCookies(res, cookiesToSet) : res;
 }
 
 async function handleLogin(req, body, authStore, charsStore) {
@@ -395,12 +468,45 @@ async function handleLogin(req, body, authStore, charsStore) {
     }
   }
 
+  const rememberMe = body?.rememberMe !== false;
+
   if (userDoc.totp?.enabled === true) {
+    const validTrust = readValidMfaTrust(req, userDoc, nowMs);
+    if (validTrust) {
+      const session = {
+        authenticated: true,
+        user: userDoc.username,
+        userKey: userDoc.userKey,
+        isSuperAdmin: isSuperAdmin(userDoc.userKey),
+        isAdmin: isEffectiveAdmin(userDoc.userKey, authConfig),
+        mfaPassed: true,
+        has2fa: true,
+        backupCodesRemaining: Array.isArray(userDoc.backupCodes) ? userDoc.backupCodes.filter(Boolean).length : 0,
+        totpEnabledAtMs: Number(userDoc.totp?.enabledAtMs || 0),
+        mustChangePassword: Boolean(userDoc.mustChangePassword),
+        sessionVersion: Number(userDoc.sessionVersion || 1),
+        persistent: rememberMe,
+        tokenExp: Math.floor(nowMs / 1000) + (rememberMe ? DEFAULT_SESSION_TTL_SEC : SHORT_SESSION_TTL_SEC)
+      };
+      if (!session.mustChangePassword) {
+        authConfig = await ensureLiveDiceTopic(authStore, authConfig);
+      }
+      const res = jsonResp({
+        ...buildSessionResponseData(session, authConfig, true, { deviceTrusted: true }),
+        trustedDeviceUsed: true
+      }, 200, req);
+      return withCookies(res, [
+        makeSessionCookie(req, userDoc, { mfaPassed: true, rememberMe, nowMs }),
+        makeMfaTrustCookie(req, userDoc, { nowMs }),
+        buildClearMfaCookie(req)
+      ]);
+    }
     const mfaToken = signSessionToken({
       user: userDoc.username,
       userKey: userDoc.userKey,
       sv: Number(userDoc.sessionVersion || 1),
       mfaPassed: false,
+      persistent: rememberMe,
       purpose: "mfa-hmac",
       ttlSec: 300,
       nowMs
@@ -410,7 +516,7 @@ async function handleLogin(req, body, authStore, charsStore) {
       needs2fa: true,
       user: userDoc.username
     }, 200, req);
-    return withCookies(res, [buildMfaCookie(req, mfaToken, 300), buildClearSessionCookie(req)]);
+    return withCookies(res, [buildMfaCookie(req, mfaToken, 300, { nowMs }), buildClearSessionCookie(req)]);
   }
 
   const session = {
@@ -422,14 +528,16 @@ async function handleLogin(req, body, authStore, charsStore) {
     mfaPassed: true,
     has2fa: Boolean(userDoc.totp?.enabled),
     mustChangePassword: Boolean(userDoc.mustChangePassword),
-    sessionVersion: Number(userDoc.sessionVersion || 1)
+    sessionVersion: Number(userDoc.sessionVersion || 1),
+    persistent: rememberMe,
+    tokenExp: Math.floor(nowMs / 1000) + (rememberMe ? DEFAULT_SESSION_TTL_SEC : SHORT_SESSION_TTL_SEC)
   };
   if (!session.mustChangePassword) {
     authConfig = await ensureLiveDiceTopic(authStore, authConfig);
   }
   const anyUsers = true;
   const res = jsonResp(buildSessionResponseData(session, authConfig, anyUsers), 200, req);
-  return withCookies(res, [makeSessionCookie(req, userDoc), buildClearMfaCookie(req)]);
+  return withCookies(res, [makeSessionCookie(req, userDoc, { rememberMe, nowMs }), buildClearMfaCookie(req)]);
 }
 
 async function handleRegister(req, body, authStore, charsStore) {
@@ -523,7 +631,7 @@ async function handleLogoutAll(req, authStore) {
     });
   }
   const res = jsonResp({ ok: true, authenticated: false }, 200, req);
-  return withCookies(res, [buildClearSessionCookie(req), buildClearMfaCookie(req)]);
+  return withCookies(res, [buildClearSessionCookie(req), buildClearMfaCookie(req), buildClearMfaTrustCookie(req)]);
 }
 
 async function handleChangePassword(req, body, authStore) {
@@ -569,7 +677,10 @@ async function handleChangePassword(req, body, authStore) {
     liveRelayEnabled: relayOn,
     liveDiceTopic: relayOn && isValidLiveDiceTopic(authConfig.liveDiceTopic) ? authConfig.liveDiceTopic : ""
   }, 200, req);
-  return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: Boolean(session.mfaPassed) })]);
+  return withCookies(res, [
+    makeSessionCookie(req, nextDoc, { mfaPassed: Boolean(session.mfaPassed), rememberMe: session.persistent !== false }),
+    buildClearMfaTrustCookie(req)
+  ]);
 }
 
 async function handleAdminResetPassword(req, body, authStore, charsStore) {
@@ -793,7 +904,7 @@ async function handleEmergencyRecovery(req, body, authStore, charsStore) {
     warning: "WICHTIG: Entferne jetzt sofort ADMIN_RECOVERY_CODE in Netlify und löse ein kurzes Redeploy aus!"
   };
   const res = jsonResp(data, 200, req);
-  return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: true }), buildClearMfaCookie(req)]);
+  return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: true }), buildClearMfaCookie(req), buildClearMfaTrustCookie(req)]);
 }
 
 async function renameUserInRegistryAndFeedback(charsStore, oldKey, oldDisplayName, newName) {
@@ -1078,7 +1189,13 @@ async function handleRenameUser(req, body, authStore, charsStore = null) {
 
   const res = jsonResp({ ok: true, oldName: oldDoc.username, newName: nextDoc.username }, 200, req);
   if (isSelf) {
-    return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: Boolean(session.mfaPassed) })]);
+    const cookies = [
+      makeSessionCookie(req, nextDoc, { mfaPassed: Boolean(session.mfaPassed), rememberMe: session.persistent !== false })
+    ];
+    if (readValidMfaTrust(req, oldDoc)) {
+      cookies.push(makeMfaTrustCookie(req, nextDoc));
+    }
+    return withCookies(res, cookies);
   }
   return res;
 }
@@ -1121,7 +1238,7 @@ async function handleAdminDeleteUser(req, body, authStore) {
 
   const res = jsonResp({ ok: true, deleted: targetKey, coAdmins: nextCo, usersWith2fa: next2fa }, 200, req);
   if (session.userKey === targetKey) {
-    return withCookies(res, [buildClearSessionCookie(req), buildClearMfaCookie(req)]);
+    return withCookies(res, [buildClearSessionCookie(req), buildClearMfaCookie(req), buildClearMfaTrustCookie(req)]);
   }
   return res;
 }
@@ -1398,6 +1515,8 @@ async function handleVerify2fa(req, body, authStore) {
     updatedAtMs: nowMs
   });
 
+  const rememberMe = payload.persistent !== false;
+  const trustDevice = body?.trustDevice === true && !nextDoc.mustChangePassword;
   const session = {
     authenticated: true,
     user: nextDoc.username,
@@ -1409,13 +1528,25 @@ async function handleVerify2fa(req, body, authStore) {
     backupCodesRemaining: nextBackups.length,
     totpEnabledAtMs: Number(nextTotp.enabledAtMs || 0),
     mustChangePassword: Boolean(nextDoc.mustChangePassword),
-    sessionVersion: Number(nextDoc.sessionVersion || 1)
+    sessionVersion: Number(nextDoc.sessionVersion || 1),
+    persistent: rememberMe,
+    tokenExp: Math.floor(nowMs / 1000) + (rememberMe ? DEFAULT_SESSION_TTL_SEC : SHORT_SESSION_TTL_SEC)
   };
   const effCfg = !session.mustChangePassword
     ? await ensureLiveDiceTopic(authStore, authConfig)
     : authConfig;
-  const res = jsonResp({ ...buildSessionResponseData(session, effCfg, true), usedBackupCode }, 200, req);
-  return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: true }), buildClearMfaCookie(req)]);
+  const res = jsonResp({
+    ...buildSessionResponseData(session, effCfg, true, { deviceTrusted: trustDevice }),
+    usedBackupCode
+  }, 200, req);
+  const cookies = [
+    makeSessionCookie(req, nextDoc, { mfaPassed: true, rememberMe, nowMs }),
+    buildClearMfaCookie(req)
+  ];
+  if (trustDevice) {
+    cookies.push(makeMfaTrustCookie(req, nextDoc, { nowMs }));
+  }
+  return withCookies(res, cookies);
 }
 
 async function handleTotpDisable(req, body, authStore) {
@@ -1491,7 +1622,11 @@ async function handleTotpDisable(req, body, authStore) {
     totpEnabledAtMs: 0,
     ...(session.isAdmin ? { usersWith2fa: nextCfg.usersWith2fa } : {})
   }, 200, req);
-  return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: false }), buildClearMfaCookie(req)]);
+  return withCookies(res, [
+    makeSessionCookie(req, nextDoc, { mfaPassed: false, rememberMe: session.persistent !== false, nowMs }),
+    buildClearMfaCookie(req),
+    buildClearMfaTrustCookie(req)
+  ]);
 }
 
 async function handleRegenerateBackupCodes(req, body, authStore) {
@@ -1710,6 +1845,14 @@ async function handleAuthRequest(req) {
 
     return jsonResp({ ok: false, error: "Unbekannte Auth-Aktion." }, 400, req);
   } catch (err) {
+    if (err instanceof SessionStoreUnavailableError || err?.status === 503) {
+      console.warn("[auth] Sitzungsprüfung vorübergehend nicht erreichbar:", err?.message || err);
+      return jsonResp({
+        ok: false,
+        transient: true,
+        error: "Sitzungsprüfung vorübergehend nicht erreichbar. Bitte kurz erneut versuchen."
+      }, 503, req);
+    }
     console.error("[auth] Unerwarteter Fehler:", err);
     return jsonResp({ ok: false, error: "Interner Serverfehler." }, 500, req);
   }

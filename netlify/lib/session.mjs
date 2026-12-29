@@ -85,10 +85,39 @@ export function defaultAuthConfig() {
   };
 }
 
-export async function loadAuthConfig(authStore) {
+export class SessionStoreUnavailableError extends Error {
+  constructor(message = "Auth-Speicher vorübergehend nicht erreichbar.", cause = null) {
+    super(message);
+    this.name = "SessionStoreUnavailableError";
+    this.status = 503;
+    this.transient = true;
+    if (cause) this.cause = cause;
+  }
+}
+
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function getJsonWithRetry(store, key, retries = 1) {
+  let lastErr = null;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      return await store.get(key, { type: "json" });
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) {
+        await sleepMs(80);
+      }
+    }
+  }
+  throw lastErr;
+}
+
+export async function loadAuthConfig(authStore, { throwOnError = false } = {}) {
   const store = authStore || getAuthStore();
   try {
-    const raw = await store.get(AUTH_CONFIG_KEY, { type: "json" });
+    const raw = await getJsonWithRetry(store, AUTH_CONFIG_KEY, 1);
     if (raw && typeof raw === "object") {
       return {
         ...defaultAuthConfig(),
@@ -102,6 +131,9 @@ export async function loadAuthConfig(authStore) {
     }
   } catch (err) {
     console.warn("Auth-Konfiguration lesen fehlgeschlagen:", err);
+    if (throwOnError) {
+      throw new SessionStoreUnavailableError("Auth-Konfiguration vorübergehend nicht erreichbar.", err);
+    }
   }
   return defaultAuthConfig();
 }
@@ -132,16 +164,19 @@ export async function ensureLiveDiceTopic(authStore, authConfig = null) {
   });
 }
 
-export async function loadAuthUser(authStore, username) {
+export async function loadAuthUser(authStore, username, { throwOnError = false } = {}) {
   const key = normalizeUserKey(username);
   if (!key) return null;
   const store = authStore || getAuthStore();
   try {
-    const doc = await store.get(authUserBlobKey(key), { type: "json" });
+    const doc = await getJsonWithRetry(store, authUserBlobKey(key), 1);
     if (!doc || typeof doc !== "object") return null;
     return doc;
   } catch (err) {
     console.warn("Auth-User lesen fehlgeschlagen:", key, err);
+    if (throwOnError) {
+      throw new SessionStoreUnavailableError("Auth-Speicher vorübergehend nicht erreichbar.", err);
+    }
     return null;
   }
 }
@@ -178,8 +213,8 @@ export async function resolveSession(req, authStore = null) {
   if (!payload) return null;
   const store = authStore || getAuthStore();
   const [userDoc, authConfig] = await Promise.all([
-    loadAuthUser(store, payload.userKey),
-    loadAuthConfig(store)
+    loadAuthUser(store, payload.userKey, { throwOnError: true }),
+    loadAuthConfig(store, { throwOnError: true })
   ]);
   if (!userDoc) return null;
   if (Number(userDoc.sessionVersion || 1) !== Number(payload.sv || 0)) return null;
@@ -196,6 +231,9 @@ export async function resolveSession(req, authStore = null) {
     backupCodesRemaining: Array.isArray(userDoc.backupCodes) ? userDoc.backupCodes.filter(Boolean).length : 0,
     totpEnabledAtMs: Number(userDoc.totp?.enabledAtMs || 0),
     mustChangePassword: Boolean(userDoc.mustChangePassword),
-    sessionVersion: Number(userDoc.sessionVersion || 1)
+    sessionVersion: Number(userDoc.sessionVersion || 1),
+    persistent: payload.persistent !== false,
+    tokenIat: Number(payload.iat || 0),
+    tokenExp: Number(payload.exp || 0)
   };
 }

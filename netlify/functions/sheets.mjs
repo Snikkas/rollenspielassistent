@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { preflightResponse, applyCors, json, openStore, int, loadRegistry, extractOrigin, isAllowedOrigin } from "../lib/shared.mjs";
 import { handleSheetRoom } from "../lib/sheet-room.mjs";
-import { resolveSession, getSuperAdminKey } from "../lib/session.mjs";
+import { resolveSession, getSuperAdminKey, SessionStoreUnavailableError } from "../lib/session.mjs";
 
 const REGISTRY_ID = "_lobby_meta_registry_";
 const LOBBY_INDEX_ID = "_lobby_sheets_index_";
@@ -2651,6 +2651,10 @@ async function handleSheetsRequest(req) {
 
     return jsonResp({ error: "Ungültige Anfrage." }, 400);
   } catch (err) {
+    if (err instanceof SessionStoreUnavailableError || err?.status === 503) {
+      console.warn("[sheets] Sitzungsprüfung vorübergehend nicht erreichbar:", err?.message || err);
+      return jsonResp({ error: "Server vorübergehend nicht erreichbar.", transient: true }, 503);
+    }
     console.error("[sheets] Unerwarteter Fehler:", err);
     return jsonResp({ error: "Interner Serverfehler." }, 500);
   }

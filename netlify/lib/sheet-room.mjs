@@ -204,7 +204,15 @@ export async function handleSheetRoom(chars, body, req = null, preResolvedAuth =
   const respond = (data, status = 200) => json(data, status, METHODS, req);
   let effAuth = preResolvedAuth?.sessionVerified === true ? preResolvedAuth : null;
   if (!effAuth) {
-    const session = req ? await resolveSession(req) : null;
+    let session = null;
+    try {
+      session = req ? await resolveSession(req) : null;
+    } catch (err) {
+      if (err instanceof SessionStoreUnavailableError || err?.status === 503) {
+        return respond({ error: "Server vorübergehend nicht erreichbar.", transient: true }, 503);
+      }
+      throw err;
+    }
     if (!session?.authenticated) {
       return respond({ error: "Anmeldung erforderlich." }, 401);
     }

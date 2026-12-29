@@ -12,8 +12,11 @@ const TEMP_PW_UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const TEMP_PW_LOWER = "abcdefghijkmnopqrstuvwxyz";
 const TEMP_PW_DIGIT = "23456789";
 const TEMP_PW_ALL = TEMP_PW_UPPER + TEMP_PW_LOWER + TEMP_PW_DIGIT;
-const DEFAULT_SESSION_TTL_SEC = 14 * 24 * 60 * 60;
-const DEFAULT_MFA_TTL_SEC = 300;
+export const DEFAULT_SESSION_TTL_SEC = 30 * 24 * 60 * 60;
+export const SHORT_SESSION_TTL_SEC = 24 * 60 * 60;
+export const SESSION_RENEW_THRESHOLD_SEC = 24 * 60 * 60;
+export const DEFAULT_MFA_TTL_SEC = 300;
+export const DEFAULT_MFA_TRUST_TTL_SEC = 30 * 24 * 60 * 60;
 
 export class AuthConfigError extends Error {
   constructor(message = "AUTH_SECRET fehlt oder ist zu kurz (mind. 32 Zeichen).") {
@@ -160,22 +163,32 @@ export function signSessionToken({
   userKey,
   sv = 1,
   mfaPassed = false,
+  persistent = undefined,
+  totpAt = 0,
   purpose = "session-hmac",
   ttlSec = DEFAULT_SESSION_TTL_SEC,
   nowMs = Date.now()
 }) {
   const iat = Math.floor(nowMs / 1000);
   const exp = iat + Math.max(1, Math.floor(Number(ttlSec) || DEFAULT_SESSION_TTL_SEC));
+  const resolvedPurpose = String(purpose || "session-hmac");
   const payload = {
     v: 1,
     user: String(user || ""),
     userKey: String(userKey || "").trim().toLowerCase(),
     sv: Number(sv) || 1,
     mfaPassed: Boolean(mfaPassed),
-    purpose: String(purpose || "session-hmac"),
+    purpose: resolvedPurpose,
     iat,
     exp
   };
+  if (resolvedPurpose === "session-hmac" || persistent !== undefined) {
+    payload.persistent = persistent !== false;
+  }
+  const cleanTotpAt = Number(totpAt) || 0;
+  if (cleanTotpAt > 0 || resolvedPurpose === "mfa-trust-hmac") {
+    payload.totpAt = cleanTotpAt;
+  }
   const payloadB64 = toB64Url(Buffer.from(JSON.stringify(payload), "utf8"));
   const sig = crypto
     .createHmac("sha256", deriveKey(payload.purpose, 32))
@@ -243,6 +256,10 @@ export function mfaCookieName(req) {
   return isSecureRequest(req) ? "__Host-st_mfa" : "st_mfa";
 }
 
+export function mfaTrustCookieName(req) {
+  return isSecureRequest(req) ? "__Host-st_mfa_trust" : "st_mfa_trust";
+}
+
 export function parseCookies(req) {
   const raw = String(req?.headers?.get?.("cookie") || "");
   const out = {};
@@ -277,17 +294,39 @@ export function readMfaCookie(req) {
   return String(cookies[name] || "").trim();
 }
 
-export function buildSessionCookie(req, token, maxAgeSec = DEFAULT_SESSION_TTL_SEC) {
+export function readMfaTrustCookie(req) {
+  const cookies = parseCookies(req);
+  const name = mfaTrustCookieName(req);
+  return String(cookies[name] || "").trim();
+}
+
+function formatCookieExpires(maxAgeSec, nowMs = Date.now()) {
+  const age = Math.max(0, Math.floor(Number(maxAgeSec) || 0));
+  if (age <= 0) return "Expires=Thu, 01 Jan 1970 00:00:00 GMT";
+  return `Expires=${new Date(nowMs + age * 1000).toUTCString()}`;
+}
+
+export function buildSessionCookie(
+  req,
+  token,
+  maxAgeSec = DEFAULT_SESSION_TTL_SEC,
+  { sessionOnly = false, nowMs = Date.now() } = {}
+) {
   const secure = isSecureRequest(req);
   const name = secure ? "__Host-st_session" : "st_session";
+  const encodedVal = encodeURIComponent(String(token || ""));
   const parts = [
-    `${name}=${encodeURIComponent(String(token || ""))}`,
+    `${name}=${encodedVal}`,
     "Path=/",
     "HttpOnly",
     ...(secure ? ["Secure"] : []),
-    "SameSite=Lax",
-    `Max-Age=${Math.max(0, Math.floor(Number(maxAgeSec) || 0))}`
+    "SameSite=Lax"
   ];
+  if (!(sessionOnly && encodedVal)) {
+    const age = Math.max(0, Math.floor(Number(maxAgeSec) || 0));
+    parts.push(`Max-Age=${age}`);
+    parts.push(formatCookieExpires(age, nowMs));
+  }
   return parts.join("; ");
 }
 
@@ -295,22 +334,44 @@ export function buildClearSessionCookie(req) {
   return buildSessionCookie(req, "", 0);
 }
 
-export function buildMfaCookie(req, token, maxAgeSec = DEFAULT_MFA_TTL_SEC) {
+export function buildMfaCookie(req, token, maxAgeSec = DEFAULT_MFA_TTL_SEC, { nowMs = Date.now() } = {}) {
   const secure = isSecureRequest(req);
   const name = secure ? "__Host-st_mfa" : "st_mfa";
+  const age = Math.max(0, Math.floor(Number(maxAgeSec) || 0));
   const parts = [
     `${name}=${encodeURIComponent(String(token || ""))}`,
     "Path=/",
     "HttpOnly",
     ...(secure ? ["Secure"] : []),
     "SameSite=Lax",
-    `Max-Age=${Math.max(0, Math.floor(Number(maxAgeSec) || 0))}`
+    `Max-Age=${age}`,
+    formatCookieExpires(age, nowMs)
   ];
   return parts.join("; ");
 }
 
 export function buildClearMfaCookie(req) {
   return buildMfaCookie(req, "", 0);
+}
+
+export function buildMfaTrustCookie(req, token, maxAgeSec = DEFAULT_MFA_TRUST_TTL_SEC, { nowMs = Date.now() } = {}) {
+  const secure = isSecureRequest(req);
+  const name = secure ? "__Host-st_mfa_trust" : "st_mfa_trust";
+  const age = Math.max(0, Math.floor(Number(maxAgeSec) || 0));
+  const parts = [
+    `${name}=${encodeURIComponent(String(token || ""))}`,
+    "Path=/",
+    "HttpOnly",
+    ...(secure ? ["Secure"] : []),
+    "SameSite=Lax",
+    `Max-Age=${age}`,
+    formatCookieExpires(age, nowMs)
+  ];
+  return parts.join("; ");
+}
+
+export function buildClearMfaTrustCookie(req) {
+  return buildMfaTrustCookie(req, "", 0);
 }
 
 export function withCookies(res, cookies = []) {
