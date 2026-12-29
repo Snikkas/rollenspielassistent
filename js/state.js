@@ -4369,6 +4369,7 @@ export function applyTheme(){
   document.documentElement.classList.toggle('dark',!isLt);
   if(document.documentElement.dataset) document.documentElement.dataset.theme=isLt?'light':'dark';
   const st=document.documentElement.style;
+  if(st) st.colorScheme=isLt?'light':'dark';
   if(isCustomBg){
     st.setProperty('--bg',bg);
     st.setProperty('--txt',txt);

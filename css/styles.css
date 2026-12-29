@@ -1105,6 +1105,17 @@ html:not(.dark) .st-float-card{box-shadow:var(--st-shadow),0 2px 10px rgba(15,23
 .st-tone-teal{border-color:var(--st-teal-b)!important;background-color:var(--st-teal-s)!important;color:var(--st-teal)!important}
 .st-tone-acc{border-color:var(--accB)!important;background-color:var(--accS)!important;color:var(--accT)!important}
 .st-tone-muted{border-color:var(--bdr)!important;background-color:var(--st-subtle)!important;color:var(--mut)!important}
+select,select.inp{background-color:var(--surf-solid);color:var(--txt)}
+select option,select optgroup{background-color:var(--surf-solid);color:var(--txt)}
+select optgroup{color:var(--mut);font-weight:700}
+select.st-tone-ok{background-color:color-mix(in srgb,var(--st-ok) 15%,var(--surf-solid))!important}
+select.st-tone-warn{background-color:color-mix(in srgb,var(--st-warn) 15%,var(--surf-solid))!important}
+select.st-tone-danger{background-color:color-mix(in srgb,var(--st-danger) 15%,var(--surf-solid))!important}
+select.st-tone-info{background-color:color-mix(in srgb,var(--st-info) 15%,var(--surf-solid))!important}
+select.st-tone-mlp{background-color:color-mix(in srgb,var(--st-mlp) 15%,var(--surf-solid))!important}
+select.st-tone-teal{background-color:color-mix(in srgb,var(--st-teal) 15%,var(--surf-solid))!important}
+select.st-tone-acc{background-color:color-mix(in srgb,var(--acc) 15%,var(--surf-solid))!important}
+select[class*="st-tone-"] option,select[class*="st-tone-"] optgroup{background-color:var(--surf-solid)!important;color:var(--txt)!important}
 .st-txt-ok{color:var(--st-ok)}.st-txt-warn{color:var(--st-warn)}.st-txt-danger{color:var(--st-danger)}.st-txt-info{color:var(--st-info)}.st-txt-mlp{color:var(--st-mlp)}.st-txt-teal{color:var(--st-teal)}
 .st-subtle-box{background:var(--st-subtle);border:1px solid var(--bdr)}
 .st-pri-chip{background:color-mix(in srgb,var(--btnTxt) 16%,transparent);color:var(--btnTxt)}
