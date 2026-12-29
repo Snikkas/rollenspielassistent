@@ -2919,6 +2919,9 @@ export async function pushToCloud(silent=false,opts={}){
         CLOUD.error='';
         if(!CLOUD_SYNC.dirty&&CLOUD_SYNC.seq===mySeq) CLOUD_SYNC.status='saved';
         broadcastSheetResources(S,{force:false});
+        if(UI.sheetLoaded&&!UI.inLobby&&!UI.inHome&&!UI.mapOpen&&!hooks.sheetRoomIsActive?.()){
+          hooks.syncSheetRoom?.(myCharId, !CLOUD.viewingRemote && canWriteCurrentSheetToCloud(), { forcePull: true });
+        }
       }
       if(!silent){
         toast(`☁️ „${snap.charName}“ auf dem Server gespeichert!`);

@@ -224,12 +224,21 @@ function projSig(proj) {
   try { return JSON.stringify(proj ?? null); } catch (e) { return ''; }
 }
 
+function isValidSheetProj(proj, sheet = S) {
+  if (!proj || typeof proj !== 'object' || Array.isArray(proj)) return false;
+  if (sheet?.profile && typeof sheet.profile === 'object' && (!proj.profile || typeof proj.profile !== 'object')) return false;
+  if (sheet?.attributes && typeof sheet.attributes === 'object' && (!proj.attributes || typeof proj.attributes !== 'object')) return false;
+  if (sheet?.secondary && typeof sheet.secondary === 'object' && (!proj.secondary || typeof proj.secondary !== 'object')) return false;
+  return Object.keys(proj).length > 0;
+}
+
 function applyDocToSheet() {
   const ymap = tree();
   if (!ymap) return;
+  const proj = readTree(ymap);
+  if (!isValidSheetProj(proj, S)) return;
   applying = true;
   try {
-    const proj = readTree(ymap);
     const sig = projSig(proj);
     applyProjection(S, proj);
     echo = proj;
@@ -243,7 +252,12 @@ function applyDocToSheet() {
 }
 
 function absorb(data) {
-  if (!doc || !data?.snap?.stateB64) return;
+  if (!doc || !data) return;
+  if (data.unchanged || data.pending) {
+    roomWarn = '';
+    return;
+  }
+  if (!data?.snap?.stateB64) return;
   const during = projectSheet(S);
   const base = ready ? (echo || during) : joined;
   let changed = false;
@@ -253,6 +267,7 @@ function absorb(data) {
     doc = fresh;
     doc.on('update', onUpdate);
     ackSv = null;
+    seen.clear();
     changed = true;
   }
   if (!appliedGen || data.snap.gen !== appliedGen) {
@@ -262,6 +277,10 @@ function absorb(data) {
     if (!op?.updateB64 || (op.id && seen.has(op.id))) continue;
     try { Y.applyUpdate(doc, b64ToBytes(op.updateB64), 'remote'); changed = true; } catch (e) { continue; }
     if (op.id) seen.add(op.id);
+  }
+  if (!isValidSheetProj(readTree(tree()), S)) {
+    roomWarn = '';
+    return;
   }
   appliedGen = data.snap.gen || appliedGen;
   if (!changed && ready) return;
@@ -284,8 +303,10 @@ async function pull() {
   } catch (e) {
     if (my === epoch) roomWarn = 'Raum nicht erreichbar';
   } finally {
-    pulling = false;
-    if (pullAgain && my === epoch) { pullAgain = false; pull(); }
+    if (my === epoch) {
+      pulling = false;
+      if (pullAgain) { pullAgain = false; pull(); }
+    }
   }
 }
 
@@ -558,6 +579,8 @@ function stopInternals() {
   clearTimeout(renderHold);
   clearInterval(pullTimer);
   pullTimer = 0;
+  pulling = false;
+  pullAgain = false;
   renderHold = 0;
   if (doc) { try { doc.destroy(); } catch (e) {} }
   doc = null;
@@ -590,10 +613,15 @@ export function sheetRoomIsActive() {
   return Boolean(ready && doc && charId && S?.charId === charId);
 }
 
-export function syncSheetRoom(cid, writable) {
+export function syncSheetRoom(cid, writable, opts = {}) {
   const id = String(cid || '').trim();
   if (!id || id.startsWith('_')) { stopSheetRoom(); return; }
   if (charId === id && doc && canWrite === Boolean(writable)) {
+    if (opts?.forcePull && !ready) {
+      joined = projectSheet(S);
+      pull().then(() => { if (charId === id) sendLocus(false); });
+      return;
+    }
     schedulePaint();
     return;
   }
