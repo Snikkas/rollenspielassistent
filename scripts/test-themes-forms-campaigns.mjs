@@ -2555,6 +2555,395 @@ await (async () => {
   console.log('✓ Test #30: Vollständige Entfernung von Ruheaktionen & Abwärtskompatibilität alter Charakterbögen');
 })();
 
+await (async () => {
+  const { D, COMBAT } = stateMod;
+  const { DICE_DEF } = await import('../js/constants.js');
+  const { registerHooks } = await import('../js/ui-hooks.js');
+  const cloudMod = await import('../js/cloud.js');
+  const diceMod = await import('../js/dice.js');
+  const combatMod = await import('../js/combat.js');
+  const modalsMod = await import('../js/modals.js');
+  const { canUseSecretRolls, isSecretRollActive, publishLiveRoll, revealSecretRoll, fetchForeignCharacterSheet } = cloudMod;
+  const { getActiveDiceCampaignId, renderDice, calcThreshold, setDualHandOppField } = diceMod;
+  const { initCombatFromDualWieldRoll, calculateCombatDamage, renderCombatDamageBox, resetCombatState } = combatMod;
+  const { renderAdminPanelModalHtml } = modalsMod;
+
+  const makeMockMount = () => ({
+    innerHTML: '',
+    className: '',
+    dataset: {},
+    childElementCount: 0,
+    style: { cssText: '', setProperty: () => {} },
+    classList: { toggle: () => {}, add: () => {}, remove: () => {}, contains: () => false },
+    querySelector: () => null,
+    querySelectorAll: () => []
+  });
+  const diceMountEl = makeMockMount();
+  const diceBackdropEl = makeMockMount();
+  const origGetById = globalThis.document.getElementById;
+  globalThis.document.getElementById = (id) => {
+    if (id === 'diceMount') return diceMountEl;
+    if (id === 'diceBackdrop') return diceBackdropEl;
+    return origGetById(id);
+  };
+  registerHooks({
+    getActiveDiceCampaignId,
+    renderCombatDamageBox,
+    initCombatFromDualWieldRoll,
+    renderDice,
+    renderHeader: () => {},
+    renderMain: () => {}
+  });
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
+  const origMatchMedia = globalThis.window.matchMedia;
+  const origInnerW = globalThis.window.innerWidth;
+  const origInnerH = globalThis.window.innerHeight;
+  const origBodyStyle = globalThis.document.body.style;
+  globalThis.document.body.style = origBodyStyle || {};
+  globalThis.window.matchMedia = () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} });
+  globalThis.window.innerWidth = 1280;
+  globalThis.window.innerHeight = 800;
+
+  const resetDiceState = (patch = {}) => {
+    Object.keys(D).forEach(k => delete D[k]);
+    Object.assign(D, JSON.parse(JSON.stringify(DICE_DEF)), patch);
+  };
+  const baseCampaigns = () => ([
+    { id: 'default', name: 'Ohne Kampagne / Allgemein', allowedUsers: [], gmUsers: [], archived: false },
+    { id: 'campA', name: 'Kampagne A', allowedUsers: ['sl_alice', 'bob'], gmUsers: ['sl_alice'], archived: false },
+    { id: 'campB', name: 'Kampagne B', allowedUsers: ['sl_alice', 'bob'], gmUsers: ['sl_carol'], archived: false }
+  ]);
+
+  try {
+    // ── Test #31: Kampagnen-SL-Geheimwurf & Entfernung aus Admin-Panel ──
+    {
+      setS(defaultState());
+      stateMod.S.charId = 'ch_alice_a';
+      CLOUD.registry = {
+        claims: {}, users: {}, gmUsers: ['sl_alice', 'sl_carol'],
+        charCampaigns: { ch_alice_a: 'campA', ch_alice_b: 'campB', ch_bob_a: 'campA' },
+        charLobby: {}, charStats: {}, enemyMeta: {},
+        campaigns: baseCampaigns()
+      };
+      CLOUD.secretRolls = [];
+      CLOUD.diceFeed = [];
+      UI.inLobby = false;
+      UI.inHome = false;
+      UI.sheetLoaded = true;
+      UI.lastSecretRollId = '';
+      UI.activeCampaignId = 'campA';
+
+      // Admin-Panel enthält keinerlei Geheimwurf-Einstellung mehr
+      CLOUD.isAdmin = true;
+      CLOUD.currentUser = 'admin_root';
+      const adminHtml = renderAdminPanelModalHtml();
+      assert.equal(/Geheimwurf-Modus/i.test(adminHtml), false, 'Admin-Panel enthält keinen Geheimwurf-Modus mehr');
+      assert.equal(adminHtml.includes('toggle-dice-secret'), false, 'Admin-Panel enthält keinen toggle-dice-secret Button mehr');
+      assert.equal(canUseSecretRolls('campB'), true, 'Admin hat überall SL-Geheimwurf-Recht');
+      assert.equal(canUseSecretRolls('default'), true, 'Admin hat auch in default SL-Geheimwurf-Recht');
+
+      // Normaler Spieler: kein Toggle, canUseSecretRolls false
+      CLOUD.isAdmin = false;
+      CLOUD.currentUser = 'bob';
+      stateMod.S.charId = 'ch_bob_a';
+      resetDiceState({ open: true, secretMode: true });
+      assert.equal(canUseSecretRolls('campA'), false, 'Spieler darf keinen Geheimwurf in campA nutzen');
+      assert.equal(isSecretRollActive('campA'), false, 'isSecretRollActive für Spieler false trotz D.secretMode=true');
+      renderDice();
+      assert.equal(diceMountEl.innerHTML.includes('Geheimer SL-Wurf'), false, 'Spieler sieht keinen SL-Geheimwurf-Toggle');
+      assert.equal(diceMountEl.innerHTML.includes('data-action="toggle-dice-secret"'), false, 'Spieler sieht keinen toggle-dice-secret Switch');
+
+      // Kampagnen-SL (sl_alice: SL in campA, Spieler in campB)
+      CLOUD.currentUser = 'sl_alice';
+      stateMod.S.charId = 'ch_alice_a';
+      UI.activeCampaignId = 'campA';
+      resetDiceState({ open: true, secretMode: true });
+      assert.equal(canUseSecretRolls('campA'), true, 'SL darf Geheimwurf in eigener Kampagne campA nutzen');
+      assert.equal(isSecretRollActive('campA'), true, 'isSecretRollActive in campA ist aktiv');
+      renderDice();
+      assert.ok(diceMountEl.innerHTML.includes('Geheimer SL-Wurf'), 'SL sieht Toggle „Geheimer SL-Wurf“ in campA');
+      assert.ok(diceMountEl.innerHTML.includes('role="switch"') && diceMountEl.innerHTML.includes('data-action="toggle-dice-secret"'), 'Switch im Würfelassistenten gerendert');
+
+      const secEntry = { id: 'sr_31_1', tsMs: Date.now(), ts: '12:00:00', campaignId: 'campA', charName: 'NSC', label: 'Geheimtest', th: 50, cnt: 1, res: [{ r: 22, ok: true, crit: false, eg: 3, meg: 0 }] };
+      publishLiveRoll(secEntry);
+      assert.equal(CLOUD.secretRolls.some(r => r && r.id === 'sr_31_1'), true, 'Geheimer SL-Wurf landet in CLOUD.secretRolls');
+      assert.equal(CLOUD.diceFeed.some(r => r && r.id === 'sr_31_1'), false, 'Geheimer SL-Wurf landet NICHT in CLOUD.diceFeed');
+
+      revealSecretRoll('sr_31_1');
+      assert.equal(CLOUD.diceFeed.some(r => r && r.id === 'sr_31_1' && r.revealed === true), true, 'revealSecretRoll veröffentlicht Geheimwurf in CLOUD.diceFeed');
+
+      // Wechsel in campB (wo sl_alice nur Spieler ist)
+      stateMod.S.charId = 'ch_alice_b';
+      UI.activeCampaignId = 'campB';
+      assert.equal(canUseSecretRolls('campB'), false, 'sl_alice ist in campB kein SL');
+      assert.equal(isSecretRollActive('campB'), false, 'isSecretRollActive in campB ist false trotz D.secretMode=true');
+      renderDice();
+      assert.equal(diceMountEl.innerHTML.includes('Geheimer SL-Wurf'), false, 'Kein Geheimwurf-Toggle in fremder Kampagne campB');
+      const pubEntry = { id: 'pub_31_2', tsMs: Date.now(), ts: '12:01:00', campaignId: 'campB', charName: 'Alice', label: 'Öffentlich', th: 50, cnt: 1, res: [{ r: 30, ok: true, crit: false, eg: 3, meg: 0 }] };
+      publishLiveRoll(pubEntry);
+      assert.equal(CLOUD.diceFeed.some(r => r && r.id === 'pub_31_2'), true, 'Wurf in campB landet öffentlich im Live-Feed');
+      assert.equal(CLOUD.secretRolls.some(r => r && r.id === 'pub_31_2'), false, 'Wurf in campB landet NICHT in secretRolls');
+
+      passed++;
+      console.log('✓ Test #31: Kampagnen-SL-Geheimwurf im Würfelassistenten & Entfernung aus Admin-Panel');
+    }
+
+    // ── Test #32: Modus-Namen (Gesamt / Aufgeteilt / Ziel) & Select-Kontrast ──
+    {
+      setS(defaultState());
+      stateMod.S.charId = 'ch_32';
+      stateMod.S.weapons = [
+        { id: 'wp_32_main', name: 'Langschwert', wType: 'melee', wAttr: 'GW', hand: 'main', equipped: true, dmgCut: '2', dmgPool: 'lp' },
+        { id: 'wp_32_off', name: 'Dolch', wType: 'melee', wAttr: 'PR', hand: 'off', equipped: true, dmgPierce: '1', dmgPool: 'lp' }
+      ];
+      resetDiceState({ open: true, wRollCat: 'Trefferwurf', weaponId: 'wp_32_main', dualWieldOvr: 'auto' });
+      renderDice();
+      const html32 = diceMountEl.innerHTML;
+      assert.equal((html32.match(/>Gesamt</g) || []).length, 2, 'Beide Seiten nutzen „Gesamt“');
+      assert.equal((html32.match(/>Aufgeteilt</g) || []).length, 2, 'Beide Seiten nutzen „Aufgeteilt“');
+      assert.ok(html32.includes('Ziel</button>') || html32.includes('>Ziel</span>'), 'Rechte Seite bietet „Ziel“');
+      assert.equal(html32.includes('Aufgeschl.'), false, 'Kein altes „Aufgeschl.“ mehr');
+      assert.equal(/>Split</.test(html32), false, 'Kein altes „Split“ mehr');
+      assert.equal(/>Direkt</.test(html32), false, 'Kein altes „Direkt“ mehr');
+      assert.equal(html32.includes('data-action="dice-roll-dual-wield"'), false, 'Doppelter Beidhändig-Button wurde entfernt');
+
+      const cssSrc = readFileSync(new URL('../css/styles.css', import.meta.url), 'utf8');
+      assert.ok(cssSrc.includes('color-scheme:dark'), 'styles.css setzt color-scheme:dark');
+      assert.ok(cssSrc.includes('html:not(.dark){color-scheme:light}'), 'styles.css setzt color-scheme:light für Light-Mode');
+      assert.ok(/select option,select optgroup\{[^}]*background-color:var\(--surf-solid\)!important/.test(cssSrc), 'styles.css setzt opaken Hintergrund auf select option');
+      assert.ok(cssSrc.includes('select.st-tone-teal'), 'styles.css formatiert select.st-tone-teal explizit opak');
+
+      stateMod.S.appearance.dark = true;
+      applyTheme();
+      assert.equal(globalThis.document.documentElement.style.colorScheme, 'dark', 'applyTheme setzt colorScheme=dark');
+      stateMod.S.appearance.dark = false;
+      applyTheme();
+      assert.equal(globalThis.document.documentElement.style.colorScheme, 'light', 'applyTheme setzt colorScheme=light');
+
+      passed++;
+      console.log('✓ Test #32: Einheitliche Modus-Namen (Gesamt/Aufgeteilt/Ziel) & Dark-/Light-Select-Kontrast');
+    }
+
+    // ── Test #33: Komplexe Kampfkette inkl. Beidhändig mit getrennter Abwehr (HH Block + NH Ausweichen) ──
+    {
+      resetCombatState();
+      const atkSheet = defaultState();
+      atkSheet.charId = 'atk_33';
+      atkSheet.profile.name = 'Valeria';
+      atkSheet.attributes.GW.vw = 40;
+      atkSheet.attributes.PR.vw = 35;
+      atkSheet.attributes.ST.vw = 30;
+      atkSheet.skills = [
+        { id: 'sk_sword', name: 'Schwertkampf', linkedAttr: 'GW', bonusOvr: 10 },
+        { id: 'sk_dagger', name: 'Dolchkampf', linkedAttr: 'PR', bonusOvr: 10 }
+      ];
+      atkSheet.weapons = [
+        { id: 'wp_hh', name: 'Langschwert', wType: 'melee', wAttr: 'GW', skillId: 'sk_sword', hand: 'main', equipped: true, dmgCut: '2', dmgPierce: '0', dmgImpact: '0', dmgPool: 'lp' },
+        { id: 'wp_nh', name: 'Dolch', wType: 'melee', wAttr: 'PR', skillId: 'sk_dagger', hand: 'off', equipped: true, dmgCut: '0', dmgPierce: '1', dmgImpact: '0', dmgPool: 'lp' }
+      ];
+      atkSheet.powers = [
+        {
+          id: 'pw_emb_33',
+          name: 'Flammenschlag',
+          arts: ['Hauptaktion'],
+          actionRoll: {
+            enabled: true,
+            rollCat: 'Trefferwurf',
+            useWeapon: true,
+            dealsEgDmg: true,
+            dmgMode: 'eg',
+            dmgPool: 'lp',
+            dmgBonus: '2',
+            hasSelfMod: true,
+            selfModKind: 'adv',
+            selfModVal: 1
+          }
+        }
+      ];
+      atkSheet.activeFx = [
+        {
+          id: 'fx_buff_33',
+          powerId: 'pw_buff_33',
+          kind: 'buff',
+          name: 'Schlachtsegen',
+          mode: 'rounds',
+          left: 3,
+          dmg: 1,
+          dmgName: 'Schlachtsegen',
+          adv: { kind: 'adv', n: 1, scope: 'hit', situativ: false }
+        }
+      ];
+      setS(atkSheet);
+
+      const defSheet = defaultState();
+      defSheet.charId = 'def_33';
+      defSheet.profile.name = 'Garde-Hauptmann';
+      defSheet.attributes.ST.vw = 28;
+      defSheet.attributes.GW.vw = 32;
+      defSheet.skills = [
+        { id: 'sk_def_block', name: 'Blocken', linkedAttr: 'ST', bonusOvr: 10 },
+        { id: 'sk_def_dodge', name: 'Ausweichen', linkedAttr: 'GW', bonusOvr: 15 }
+      ];
+      defSheet.armors = [
+        { id: 'sh_tower', name: 'Turmschild', arType: 'shield', equipped: true, grp: '3', blockMod: '1', blockZone: 'Arm links', skillId: 'sk_def_block' },
+        { id: 'ar_helm', name: 'Helm', arType: 'armor', equipped: true, grp: '2', zones: ['Kopf'] },
+        { id: 'ar_arm', name: 'Armschiene', arType: 'armor', equipped: true, grp: '1', zones: ['Arm links'] }
+      ];
+
+      CLOUD.registry = {
+        claims: {}, users: {}, gmUsers: ['sl_alice', 'sl_carol'],
+        charCampaigns: { atk_33: 'campA', def_33: 'campA' },
+        charLobby: {}, charStats: {}, enemyMeta: {},
+        campaigns: baseCampaigns()
+      };
+      UI.activeCampaignId = 'campA';
+      CLOUD.currentUser = 'sl_alice';
+      CLOUD.list = [{ id: 'def_33', name: 'Garde-Hauptmann', campaignId: 'campA', isEnemy: false }];
+
+      globalThis.fetch = async () => ({
+        ok: true,
+        status: 200,
+        json: async () => defSheet
+      });
+      await fetchForeignCharacterSheet('def_33', { force: true, silent: true });
+
+      resetDiceState({
+        open: true,
+        wRollCat: 'Trefferwurf',
+        weaponId: 'wp_hh',
+        powerKind: 'power',
+        powerId: 'pw_emb_33',
+        powerRollIdx: 0,
+        atkPool: 'lp',
+        dualWieldOvr: 'auto',
+        aimActive: true,
+        aimZone: 'Kopf',
+        dMode: 'character',
+        oppCharId: 'def_33',
+        oppDualSplit: true
+      });
+      setDualHandOppField('main', { oppKind: 'preset', oppPreset: 'block', oppWeaponId: 'shield:sh_tower', oppSkillId: 'sk_def_block' });
+      setDualHandOppField('off', { oppKind: 'preset', oppPreset: 'dodge', oppWeaponId: '', oppSkillId: 'sk_def_dodge' });
+
+      const T33 = calcThreshold();
+      assert.ok(T33.dualWield?.active, 'Beidhändiger Kontext ist aktiv');
+      const mHand = T33.dualWield.main;
+      const oHand = T33.dualWield.off;
+      assert.equal(mHand.T.opp.oppRollCat, 'Blocken', 'HH trifft auf Blocken');
+      assert.equal(oHand.T.opp.oppRollCat, 'Ausweichen', 'NH trifft auf Ausweichen');
+      assert.notEqual(mHand.T.opp.oppVal, oHand.T.opp.oppVal, 'Unterschiedliche Gegnerwerte für HH vs. NH');
+      assert.notEqual(mHand.T.th, oHand.T.th, 'Unterschiedliche Schwellen für HH vs. NH');
+      // HH: 2V (Kraft +1V, Buff +1V) vs 3N (Beidh. HH +1N, Zielen Kopf klein +1N, Schild blockMod +1 → +1N)
+      assert.equal(mHand.T.effAdv, 2, 'HH hat 2 Vorteile (Kraft +1V, Buff +1V)');
+      assert.equal(mHand.T.effDis, 3, 'HH hat 3 Nachteile (Beidh. +1N, Zielen Kopf +1N, Schild blockMod +1 → +1N)');
+      // NH: 2V vs 3N (Beidh. NH +2N, Zielen Kopf +1N)
+      assert.equal(oHand.T.effAdv, 2, 'NH hat 2 Vorteile (Kraft +1V, Buff +1V)');
+      assert.equal(oHand.T.effDis, 3, 'NH hat 3 Nachteile (Beidh. NH +2N, Zielen Kopf +1N)');
+
+      // Fall A: HH verfehlt gegen Blocken (Wurf 85 -> geblockter Treffer 3 EG) & NH trifft Kopf (Wurf 44 -> 5 EG ohne Kopf-Krit)
+      initCombatFromDualWieldRoll({
+        hands: [
+          {
+            role: 'main', handLabel: 'HH', weapon: mHand.weapon, attrKey: mHand.attrKey, atkPool: 'lp', T: mHand.T,
+            res: [{ r: 85, rawR: 85, ok: false, crit: false, baseEg: 0, eg: 0, meg: 2 }]
+          },
+          {
+            role: 'off', handLabel: 'NH', weapon: oHand.weapon, attrKey: oHand.attrKey, atkPool: 'lp', T: oHand.T,
+            res: [{ r: 44, rawR: 44, ok: true, crit: false, baseEg: 5, eg: 5, meg: 0 }]
+          }
+        ],
+        attackerName: 'Valeria',
+        skipAutoStatusSync: true
+      });
+      assert.equal(COMBAT.powerId, 'pw_emb_33', 'COMBAT.powerId bleibt im beidhändigen Kampf aktiv');
+      assert.equal(COMBAT.hits.length, 2, 'HH (geblockt) + NH (Treffer) erzeugen 2 Schadenseinträge');
+
+      const cMain = calculateCombatDamage(COMBAT.hits[0]);
+      assert.equal(COMBAT.hits[0].oppDefCat, 'Blocken', 'HH-Treffer speichert oppDefCat=Blocken');
+      assert.equal(cMain.hit.isBlocked, true, 'HH-Fehlwurf gegen Blocken wird als geblockt gewertet');
+      assert.equal(cMain.eg, 3, 'Geblockter Treffer zählt statisch 3 EG');
+      assert.equal(cMain.isCrit, false, 'Geblockter Treffer ist kein Krit');
+      assert.equal(cMain.zoneName, 'Arm links', 'Blockzone wird vom Turmschild übernommen');
+      assert.equal(cMain.armor.total, 4, 'Schild gRP 3 + Armschiene gRP 1 = 4 Rüstung');
+      assert.equal(cMain.finalDmg, 4, 'HH Endschaden: 3 EG + 2 Waffe + 2 Kraft + 1 Buff - 4 Rüstung = 4 LP');
+
+      const cOff = calculateCombatDamage(COMBAT.hits[1]);
+      assert.equal(COMBAT.hits[1].oppDefCat, 'Ausweichen', 'NH-Treffer speichert oppDefCat=Ausweichen');
+      assert.equal(cOff.hit.isBlocked, false, 'NH gegen Ausweichen ist nicht geblockt');
+      assert.equal(cOff.isCrit, false, 'Wurf 44 auf Kopf ist kein Kopf-Krit (Endziffer != 1..3)');
+      assert.equal(cOff.eg, 5, 'NH Wurf 44 -> 5 EG');
+      assert.equal(cOff.zoneName, 'Kopf', 'NH trifft gezielte Zone Kopf');
+      assert.equal(cOff.armor.total, 2, 'Helm gRP 2 (ohne Schild)');
+      assert.equal(cOff.finalDmg, 7, 'NH Endschaden: 5 EG + 1 Waffe + 2 Kraft + 1 Buff - 2 Rüstung = 7 LP');
+
+      // Fall A2: NH-Kopftreffer mit Endziffer 2 (Wurf 42) löst automatisch Kopf-Krit (+2) aus
+      initCombatFromDualWieldRoll({
+        hands: [
+          {
+            role: 'off', handLabel: 'NH', weapon: oHand.weapon, attrKey: oHand.attrKey, atkPool: 'lp', T: oHand.T,
+            res: [{ r: 42, rawR: 42, ok: true, crit: false, baseEg: 5, eg: 5, meg: 0 }]
+          }
+        ],
+        attackerName: 'Valeria',
+        skipAutoStatusSync: true
+      });
+      const cOffHeadCrit = calculateCombatDamage(COMBAT.hits[0]);
+      assert.equal(cOffHeadCrit.isCrit, true, 'Kopf-Krit bei Endziffer 2 aktiv');
+      assert.equal(cOffHeadCrit.critBonus, 2, 'Kopf-Krit gibt +2 Extraschaden');
+      assert.equal(cOffHeadCrit.finalDmg, 9, 'NH Kopf-Krit Endschaden: 5 EG + 2 Krit + 1 Waffe + 2 Kraft + 1 Buff - 2 Rüstung = 9 LP');
+
+      // Fall A wiederherstellen für Schadensrechner-UI-Check
+      initCombatFromDualWieldRoll({
+        hands: [
+          {
+            role: 'main', handLabel: 'HH', weapon: mHand.weapon, attrKey: mHand.attrKey, atkPool: 'lp', T: mHand.T,
+            res: [{ r: 85, rawR: 85, ok: false, crit: false, baseEg: 0, eg: 0, meg: 2 }]
+          },
+          {
+            role: 'off', handLabel: 'NH', weapon: oHand.weapon, attrKey: oHand.attrKey, atkPool: 'lp', T: oHand.T,
+            res: [{ r: 44, rawR: 44, ok: true, crit: false, baseEg: 5, eg: 5, meg: 0 }]
+          }
+        ],
+        attackerName: 'Valeria',
+        skipAutoStatusSync: true
+      });
+      const dmgBoxHtml = renderCombatDamageBox();
+      assert.ok(dmgBoxHtml.includes('vs. Blocken'), 'Schadensrechner zeigt vs. Blocken');
+      assert.ok(dmgBoxHtml.includes('vs. Ausweichen'), 'Schadensrechner zeigt vs. Ausweichen');
+
+      // Fall B: NH verfehlt gegen Ausweichen (Wurf 95) -> kein NH-Treffer erzeugt
+      initCombatFromDualWieldRoll({
+        hands: [
+          {
+            role: 'main', handLabel: 'HH', weapon: mHand.weapon, attrKey: mHand.attrKey, atkPool: 'lp', T: mHand.T,
+            res: [{ r: 85, rawR: 85, ok: false, crit: false, baseEg: 0, eg: 0, meg: 2 }]
+          },
+          {
+            role: 'off', handLabel: 'NH', weapon: oHand.weapon, attrKey: oHand.attrKey, atkPool: 'lp', T: oHand.T,
+            res: [{ r: 95, rawR: 95, ok: false, crit: false, baseEg: 0, eg: 0, meg: 1 }]
+          }
+        ],
+        attackerName: 'Valeria',
+        skipAutoStatusSync: true
+      });
+      assert.equal(COMBAT.hits.length, 1, 'Verfehltes Ausweichen der NH erzeugt keinen NH-Treffer');
+      assert.equal(COMBAT.hits[0].handRole, 'main', 'Nur geblockter HH-Treffer vorhanden');
+
+      resetCombatState();
+      passed++;
+      console.log('✓ Test #33: Komplexe Kampfkette (Beidhändig + Kraft + Buff + Zielen + getrennte Abwehr Block/Ausweichen)');
+    }
+  } finally {
+    globalThis.document.getElementById = origGetById;
+    globalThis.fetch = origFetch;
+    globalThis.window.matchMedia = origMatchMedia;
+    globalThis.window.innerWidth = origInnerW;
+    globalThis.window.innerHeight = origInnerH;
+    globalThis.document.body.style = origBodyStyle;
+  }
+})();
+
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);
 
 

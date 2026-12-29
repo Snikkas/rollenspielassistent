@@ -536,7 +536,15 @@ function refreshUIAfterSheetListChange(){
   if(D.open) hooks.renderDice?.();
   if(INI.open||UI.inLobby) hooks.updateInitiativeUI?.();
 }
-export const isSecretRollActive = () => Boolean(CLOUD.isAdmin && D.secretMode);
+export function getSecretRollCampaignId(campId=''){
+  return String(campId||'').trim()||hooks.getActiveDiceCampaignId?.()||getActiveLiveCampaignId();
+}
+export function canUseSecretRolls(campId=''){
+  if(CLOUD.isAdmin) return true;
+  const cid=getSecretRollCampaignId(campId);
+  return Boolean(cid&&cid!=='default'&&canManageCampaign(cid));
+}
+export const isSecretRollActive = (campId='') => Boolean(canUseSecretRolls(campId) && D.secretMode);
 export const getLiveDiceTopic=()=>{
   if(!CLOUD.currentUser||CLOUD.liveRelayEnabled===false) return '';
   const t=String(CLOUD.liveDiceTopic||'').trim();
@@ -734,7 +742,7 @@ export function renderLobbyLiveDiceHtml(inFloatingWin=false){
         <span class="st-count-pill">${feed.length}</span>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
-        <button type="button" data-action="lobby-quick-roll" aria-label="${isSecretRollActive()?'Geheimer ':''}Schnellwurf (${D.cnt}× W100)" data-tip="Wirft sofort mit den aktuellen Einstellungen im Würfelassistenten (${esc(D.label)} · Schwelle ${hooks.calcThreshold().th})" class="btn ${isSecretRollActive()?'':'btn-ok'} py-1 px-2 sm:px-2.5 text-xs shrink-0" style="${isSecretRollActive()?'border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)':''}">${icon(isSecretRollActive()?'eyeOff':'bolt','w-3.5 h-3.5')}<span class="hidden sm:inline">${isSecretRollActive()?'Geheimer ':''}Schnellwurf </span><span class="tabular">(${D.cnt}×)</span></button>
+        <button type="button" data-action="lobby-quick-roll" aria-label="${isSecretRollActive(activeCampId)?'Geheimer SL-':''}Schnellwurf (${D.cnt}× W100)" data-tip="Wirft sofort mit den aktuellen Einstellungen im Würfelassistenten (${esc(D.label)} · Schwelle ${hooks.calcThreshold().th})" class="btn ${isSecretRollActive(activeCampId)?'':'btn-ok'} py-1 px-2 sm:px-2.5 text-xs shrink-0" style="${isSecretRollActive(activeCampId)?'border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)':''}">${icon(isSecretRollActive(activeCampId)?'eyeOff':'bolt','w-3.5 h-3.5')}<span class="hidden sm:inline">${isSecretRollActive(activeCampId)?'Geheimer ':''}Schnellwurf </span><span class="tabular">(${D.cnt}×)</span></button>
         <a href="?lobby=1&amp;win=dice" data-action="lobby-open-dice" aria-label="Würfelassistent öffnen" data-tip="Öffnet den Würfelassistenten direkt über der Lobby (Mittelklick = neuer Tab)" class="btn btn-pri py-1 px-2 sm:px-2.5 text-xs shrink-0">${icon('dice','w-3.5 h-3.5')}<span class="hidden sm:inline">Würfelassistent</span><span class="sm:hidden">Würfel</span></a>
         <button type="button" data-action="toggle-dice-toast" aria-label="${CLOUD.diceToast?'Live-Wurf-Popups deaktivieren':'Live-Wurf-Popups aktivieren'}" data-tip="Toast-Einblendung bei eingehenden Live-Würfen ein-/ausschalten" class="btn btn-ghost !h-[30px] !w-[30px] !p-0 shrink-0 ${CLOUD.diceToast?'text-acc':'opacity-60'}">${icon(CLOUD.diceToast?'bell':'bellOff','w-3.5 h-3.5')}</button>
         <button type="button" data-action="lobby-sync-dice" aria-label="Live-Würfelfenster synchronisieren" data-tip="Würfel-Feed jetzt mit dem Server abgleichen" class="btn btn-ghost !h-[30px] !w-[30px] !p-0 shrink-0">${icon('refresh','w-3.5 h-3.5')}</button>
@@ -1452,7 +1460,7 @@ export function publishLiveRoll(entry, forcePublic = false){
   }
   extraSet.delete(entry.campaignId);
   if(extraSet.size) entry.extraCampaignIds=[...extraSet];
-  if(!forcePublic && isSecretRollActive()){
+  if(!forcePublic && isSecretRollActive(entry.campaignId)){
     entry.isSecret=true;
     entry.wasSecret=true;
     entry.revealed=false;
@@ -1463,7 +1471,7 @@ export function publishLiveRoll(entry, forcePublic = false){
     if(CLOUD.secretRolls.length>30) CLOUD.secretRolls.length=30;
     saveSecretRollsLocal();
     UI.lastSecretRollId=entry.id;
-    toast('🕵️ Geheimer Admin-Wurf gespeichert (nicht im Live-Feed).');
+    toast('🕵️ Geheimer SL-Wurf gespeichert (nicht im Live-Feed).');
     if(D.open) hooks.renderDice?.();
     return;
   }
@@ -1500,9 +1508,9 @@ export function formatSecretRollSummary(r){
   return '';
 }
 export function revealSecretRoll(rollId){
-  if(!CLOUD.isAdmin) return;
   const item=(CLOUD.secretRolls||[]).find(x=>x&&x.id===rollId);
   if(!item){toast('ℹ️ Geheimwurf nicht gefunden.');return;}
+  if(!canUseSecretRolls(item.campaignId)) return;
   if(item.revealed){toast('ℹ️ Dieser Geheimwurf wurde bereits enthüllt.');return;}
   const revealEntry=clone(item);
   revealEntry.wasSecret=true;

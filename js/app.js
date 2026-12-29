@@ -14,7 +14,7 @@ import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, initLiveDiceChannel, stopLiveDiceChannel, stopSheetPresence, resetRegistrySyncCooldown, downloadAdminCloudBackup, scanOrphanedCampaignsCloud, recoverOrphanedCampaignsCloud, listRegistrySnapshotsCloud, createRegistrySnapshotCloud, restoreRegistrySnapshotCloud, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, exportCloudCharacterJson, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, importMultipleUserCharacters, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, verifySessionBeforeExpire, fetchAuthSession, authLogin, authVerify2fa, authTotpSetupStart, authTotpSetupConfirm, authTotpDisable, authRegenerateBackupCodes, authAdminReset2fa, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authSetLiveRelay, authEmergencyRecovery, authAdminDeleteUser
+  updateLobbyLiveDiceDOM, initLiveDiceChannel, stopLiveDiceChannel, stopSheetPresence, resetRegistrySyncCooldown, downloadAdminCloudBackup, scanOrphanedCampaignsCloud, recoverOrphanedCampaignsCloud, listRegistrySnapshotsCloud, createRegistrySnapshotCloud, restoreRegistrySnapshotCloud, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, exportCloudCharacterJson, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, importMultipleUserCharacters, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, canUseSecretRolls, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, verifySessionBeforeExpire, fetchAuthSession, authLogin, authVerify2fa, authTotpSetupStart, authTotpSetupConfirm, authTotpDisable, authRegenerateBackupCodes, authAdminReset2fa, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authSetLiveRelay, authEmergencyRecovery, authAdminDeleteUser
 } from './cloud.js';
 import {
   renderHomeHtml, startAccountPresence, flushAccountPresence, moveOwnChar, toggleCharLobby, toggleCharStats,
@@ -22,7 +22,7 @@ import {
   noteRollStats, noteDamageDealt, noteDamageTaken, noteCharRest
 } from './account.js';
 import {
-  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, focusDualWieldOutcome, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, refreshMultiOppThresholdBadges, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents, getSelectedMultiOppIds, getMultiOppConfig, ensureMultiOppConfig, updateMultiOppConfig, setAllMultiOppConfigs, resetMultiOppConfigs
+  getActiveDiceCampaignId, resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, focusDualWieldOutcome, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, refreshMultiOppThresholdBadges, activateVsCharMode, selectDiceOpponent, createOppConfigSnapshot, getDualHandOppConfig, setDualHandOppField, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents, getSelectedMultiOppIds, getMultiOppConfig, ensureMultiOppConfig, updateMultiOppConfig, setAllMultiOppConfigs, resetMultiOppConfigs
 } from './dice.js';
 import {
   renderDuelBanner
@@ -4761,6 +4761,24 @@ document.addEventListener('click',async e=>{
     }
     case 'dice-opp-kind': {D.oppKind=el.dataset.kind||'preset';D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();break;}
     case 'dice-set-opp-manual-diff': {D.oppKind='manual';D.oppManualDiff=toInt(el.dataset.val,40);applyDiceAutoAdvDis(false);renderDice();break;}
+    case 'dice-opp-dual-split': {
+      const nextOn=el.dataset.val==='1';
+      if(nextOn){
+        if(!D.oppDualMain||typeof D.oppDualMain!=='object') D.oppDualMain=createOppConfigSnapshot(D);
+        if(!D.oppDualOff||typeof D.oppDualOff!=='object') D.oppDualOff=createOppConfigSnapshot(D);
+        D.oppDualSplit=true;
+      }else{
+        D.oppDualSplit=false;
+      }
+      applyDiceAutoAdvDis(false);
+      renderDice();
+      break;
+    }
+    case 'dice-dual-opp-kind': {const role=el.dataset.role==='off'?'off':'main'; setDualHandOppField(role,{oppKind:el.dataset.kind||'preset'},true); applyDiceAutoAdvDis(false); renderDice(); break;}
+    case 'dice-dual-opp-preset': {const role=el.dataset.role==='off'?'off':'main'; setDualHandOppField(role,{oppKind:'preset',oppPreset:el.dataset.preset||'dodge',oppWeaponId:'',oppSkillId:''},true); applyDiceAutoAdvDis(false); renderDice(); break;}
+    case 'dice-dual-opp-attr': {const role=el.dataset.role==='off'?'off':'main'; setDualHandOppField(role,{oppKind:'attr',oppAttrKey:el.dataset.attr||'GW'},true); applyDiceAutoAdvDis(false); renderDice(); break;}
+    case 'dice-dual-opp-manual-diff': {const role=el.dataset.role==='off'?'off':'main'; setDualHandOppField(role,{oppKind:'manual',oppManualDiff:toInt(el.dataset.val,40)},true); applyDiceAutoAdvDis(false); renderDice(); break;}
+    case 'toggle-dice-dual-opp-sit': {const role=el.dataset.role==='off'?'off':'main'; const sk=el.dataset.sit; if(sk){const cur=getDualHandOppConfig(role)||{oppSitActive:{}}; const nextSit={...(cur.oppSitActive||{})}; nextSit[sk]=!nextSit[sk]; setDualHandOppField(role,{oppSitActive:nextSit},false); applyDiceAutoAdvDis(false); renderDice();} break;}
     case 'toggle-dice-pw-autospend': {D.autoSpendPwCost=(D.autoSpendPwCost===false);D.pwCostAlreadySpent=false;renderDice();break;}
     case 'dice-opp-preset': {D.oppPreset=el.dataset.preset||'dodge';D.oppWeaponId='';D.oppSkillId='';D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();break;}
     case 'dice-opp-attr': {D.oppAttrKey=el.dataset.attr||'GW';D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();break;}
@@ -5231,10 +5249,10 @@ document.addEventListener('click',async e=>{
     case 'toggle-dice-custom': D.customOpen=!D.customOpen; renderDice(); break;
     case 'dice-custom-preset': D.customSides=Math.max(1,toInt(el.dataset.sides,20)); D.customOpen=true; renderDice(); break;
     case 'roll-custom-dice': rollCustomDice(); break;
-    case 'toggle-dice-secret': if(!CLOUD.isAdmin) break; D.secretMode=!D.secretMode; if(UI.lastBlockBaseHtml&&UI.lastRollHtml&&UI.lastRollHtml.includes('roll-block-followup')) UI.lastRollHtml=UI.lastBlockBaseHtml+renderBlockFollowUpBox(); renderDice(); updateLobbyLiveDiceDOM(); if(UI.modal==='adminPanel') renderModal(); toast(D.secretMode?'🕵️ Admin-Geheimwurf-Modus AKTIV (Privat)':'👁️ Öffentlicher Live-Feed-Modus aktiv'); break;
+    case 'toggle-dice-secret': if(!canUseSecretRolls()) break; D.secretMode=!D.secretMode; if(UI.lastBlockBaseHtml&&UI.lastRollHtml&&UI.lastRollHtml.includes('roll-block-followup')) UI.lastRollHtml=UI.lastBlockBaseHtml+renderBlockFollowUpBox(); renderDice(); updateLobbyLiveDiceDOM(); toast(D.secretMode?'🕵️ Geheimer SL-Wurf AKTIV (nur für dich sichtbar)':'👁️ Öffentlicher Live-Feed-Modus aktiv'); break;
     case 'reveal-secret-roll': revealSecretRoll(el.dataset.id); break;
     case 'toggle-secret-list': UI.secretRollsCollapsed=!UI.secretRollsCollapsed; renderDice(); break;
-    case 'clear-secret-rolls': if(!CLOUD.isAdmin) break; CLOUD.secretRolls=[]; UI.lastSecretRollId=''; saveSecretRollsLocal(); renderDice(); toast('🗑️ Geheime Admin-Würfe geleert'); break;
+    case 'clear-secret-rolls': if(!canUseSecretRolls()) break; if(CLOUD.isAdmin){CLOUD.secretRolls=[]; UI.lastSecretRollId='';}else{CLOUD.secretRolls=(CLOUD.secretRolls||[]).filter(r=>r&&!canUseSecretRolls(r.campaignId||'')); if(UI.lastSecretRollId&&!(CLOUD.secretRolls||[]).some(r=>r&&r.id===UI.lastSecretRollId)) UI.lastSecretRollId='';} saveSecretRollsLocal(); renderDice(); toast('🗑️ Geheime SL-Würfe geleert'); break;
     case 'clear-dice-log': clearDiceLogs(); renderDice(); break;
     case 'pick-avatar': openImgMenu('avatar'); break;
     case 'pick-lobby-logo': if(CLOUD.isAdmin||CLOUD.registry?.lobbyLogo) openImgMenu('lobbyLogo','',UI.modal==='adminPanel'?'adminPanel':''); break;
@@ -9049,7 +9067,7 @@ document.addEventListener('input',e=>{
     else if(k==='sides') D.customSides=Math.max(1,toInt(el.value,20));
     D.customMod=0;
     const cForm=`${D.customCnt}W${D.customSides}`;
-    const btn=$('btnRollCustomDice'); if(btn) btn.textContent=isSecretRollActive()?`🕵️ 🎲 ${cForm} geheim würfeln`:`🎲 ${cForm} würfeln`;
+    const btn=$('btnRollCustomDice'); if(btn){const lbl=btn.querySelector('[data-custom-roll-lbl]'); const txt=isSecretRollActive()?`${cForm} geheim würfeln`:`${cForm} würfeln`; if(lbl) lbl.textContent=txt; else btn.textContent=isSecretRollActive()?`🕵️ ${cForm} geheim würfeln`:`🎲 ${cForm} würfeln`;}
     const pill=$('lblCustomFormulaPill'); if(pill) pill.textContent=cForm;
     document.querySelectorAll('#diceMount [data-action="dice-custom-preset"]').forEach(b=>{
       const act=D.customSides===toInt(b.dataset.sides,0);
@@ -9074,6 +9092,20 @@ document.addEventListener('input',e=>{
       if($('diceThBox')) $('diceThBox').innerHTML=buildThresholdInnerHtml(dT);
       refreshMultiOppThresholdBadges();
     }
+    return;
+  }
+  if(el.dataset.diceDualManual){
+    const role=el.dataset.diceDualManual==='off'?'off':'main';
+    const val=toInt(el.value,40);
+    setDualHandOppField(role,{oppKind:'manual',oppManualDiff:val},true);
+    document.querySelectorAll(`#diceMount [data-action="dice-dual-opp-manual-diff"][data-role="${role}"]`).forEach(b=>{
+      const act=val===toInt(b.dataset.val,0);
+      b.classList.toggle('btn-pri',act);
+      b.classList.toggle('font-bold',act);
+    });
+    const dT=calcThreshold();
+    if($('diceAdvDisBox')) $('diceAdvDisBox').innerHTML=buildAdvDisInnerHtml(dT);
+    if($('diceThBox')) $('diceThBox').innerHTML=buildThresholdInnerHtml(dT);
     return;
   }
   if(el.dataset.dice){
@@ -10161,6 +10193,13 @@ document.addEventListener('change',e=>{
     }
     return;
   }
+  if(el.dataset.diceDualOpp){
+    const f=el.dataset.diceDualOpp;
+    const role=el.dataset.role==='off'?'off':'main';
+    if(f==='weaponId'){setDualHandOppField(role,{oppWeaponId:el.value},true);applyDiceAutoAdvDis(false);renderDice();return;}
+    if(f==='skillId'){setDualHandOppField(role,{oppSkillId:el.value},true);applyDiceAutoAdvDis(false);renderDice();return;}
+    return;
+  }
   if(el.dataset.diceOpp){
     const f=el.dataset.diceOpp;
     if(f==='charId'){selectDiceOpponent(el.value,{force:false,silent:true});return;}
@@ -10984,6 +11023,25 @@ document.addEventListener('wheel',ev=>{
       if($('diceThBox')) $('diceThBox').innerHTML=buildThresholdInnerHtml(dT);
       refreshMultiOppThresholdBadges();
     }
+    return;
+  }
+  const dualManInp=ev.target.closest?.('input[data-dice-dual-manual]');
+  if(dualManInp&&document.activeElement===dualManInp&&ev.deltaY){
+    const role=dualManInp.dataset.diceDualManual==='off'?'off':'main';
+    ev.preventDefault();
+    const step=ev.deltaY<0?1:-1;
+    const cur=getDualHandOppConfig(role)||{oppManualDiff:40};
+    const nextVal=toInt(cur.oppManualDiff,40)+step;
+    setDualHandOppField(role,{oppKind:'manual',oppManualDiff:nextVal},true);
+    dualManInp.value=nextVal;
+    diceMount.querySelectorAll(`[data-action="dice-dual-opp-manual-diff"][data-role="${role}"]`).forEach(b=>{
+      const act=nextVal===toInt(b.dataset.val,0);
+      b.classList.toggle('btn-pri',act);
+      b.classList.toggle('font-bold',act);
+    });
+    const dT=calcThreshold();
+    if($('diceAdvDisBox')) $('diceAdvDisBox').innerHTML=buildAdvDisInnerHtml(dT);
+    if($('diceThBox')) $('diceThBox').innerHTML=buildThresholdInnerHtml(dT);
     return;
   }
   const inp=ev.target.closest?.('input[data-dice]');
@@ -12726,6 +12784,7 @@ registerHooks({
   renderDice,
   renderModal,
   syncDiceFromSheet,
+  getActiveDiceCampaignId,
   calcThreshold,
   exitLobbyNeutralDice,
   renderAll,

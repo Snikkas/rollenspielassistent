@@ -15,7 +15,7 @@ import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, isSecretRollActive, fetchTrashedCharacters, syncSheetPresenceLifecycle
+  updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, fetchTrashedCharacters, syncSheetPresenceLifecycle
 } from './cloud.js';
 import {
   renderDice
@@ -1785,8 +1785,6 @@ export function renderAdminPanelModalHtml(){
   const fbBacklog=Array.isArray(FEEDBACK?.backlog)?FEEDBACK.backlog:[];
   const trashedList=Array.isArray(CLOUD.trashedList)?CLOUD.trashedList:[];
   const logoUrl=String(CLOUD.registry?.lobbyLogo||'');
-  const secAct=isSecretRollActive();
-  const secRollCnt=Array.isArray(CLOUD.secretRolls)?CLOUD.secretRolls.length:0;
 
   const titleHtml=`${isAdm?'Admin-Verwaltung':'Admin-Zugang'} <span class="st-badge-admin ml-1.5 align-middle" data-tip="Konto-gebundene Verwaltung">${icon('crown','w-3 h-3')}<span>${isAdm?(isSuper?'Super-Admin':'Co-Admin'):'Geschützt'}</span></span>`;
   const subHtml=isAdm
@@ -2193,7 +2191,7 @@ export function renderAdminPanelModalHtml(){
       ${trashSectionHtml}
 
       <!-- 3. Zentrale Admin-Werkzeuge -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <!-- Standard-Icons & Karten-Markierungen -->
         <div class="subcard p-3.5 space-y-2.5 flex flex-col justify-between">
           <div class="space-y-1">
@@ -2234,18 +2232,6 @@ export function renderAdminPanelModalHtml(){
             </div>
           </div>
           <button type="button" data-action="pick-lobby-logo" class="btn bdr-acc bg-acc-soft text-acc w-full py-1.5 px-3 text-xs font-extrabold">🖼️ Lobby-Logo ändern / verwalten</button>
-        </div>
-
-        <!-- Geheimwurf-Modus -->
-        <div class="subcard p-3.5 space-y-2.5 flex flex-col justify-between ${secAct?'border-amber-400/70 bg-amber-500/10':''}">
-          <div class="space-y-1">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs sm:text-sm font-black ${secAct?'st-txt-warn':'text-acc'}">🕵️ Geheimwurf-Modus</span>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-black border ${secAct?'border-amber-400 bg-amber-500/25 st-txt-warn':'bdr-line bg-[var(--st-subtle)] t-mut'}">${secAct?'AKTIV (Privat)':'Öffentlich'}</span>
-            </div>
-            <p class="text-[11px] t-mut leading-snug">Admin-Würfe privat speichern statt im Live-Feed zu posten (${secRollCnt} gespeicherte ${secRollCnt===1?'Geheimwurf':'Geheimwürfe'}).</p>
-          </div>
-          <button type="button" data-action="toggle-dice-secret" data-tip="Nur Admin: Aktiviert oder deaktiviert geheime Würfe außerhalb des Live-Feeds" class="btn w-full py-1.5 px-3 text-xs font-black ${secAct?'bg-amber-500 text-slate-950 border-amber-300':'bdr-acc bg-acc-soft text-acc'}">${secAct?'🕵️ Geheimwurf: AN (auf Öffentlich schalten)':'👁️ Öffentlich (auf Geheimwurf schalten)'}</button>
         </div>
       </div>
 
