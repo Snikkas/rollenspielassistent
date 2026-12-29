@@ -540,7 +540,7 @@ function buildExtraBars(d) {
   return out;
 }
 
-const NON_STACKABLE_STD_STATUSES = new Set(["nass", "schock", "schmerz"]);
+const NON_STACKABLE_STD_STATUSES = new Set(["nass", "schock", "schmerz", "wehrlos"]);
 
 function buildActiveStatuses(d) {
   const se = d && d.statusEffects && typeof d.statusEffects === "object" ? d.statusEffects : null;
@@ -992,7 +992,10 @@ async function handleApplyStatus(store, body, attempt = 0) {
     const cap = (custDef && custDef.maxStacksExpr && /^\d+$/.test(String(custDef.maxStacksExpr).trim()))
       ? Math.max(1, toIntSafe(custDef.maxStacksExpr, 999))
       : 0;
-    const iniDir = toIntSafe(rawOp.iniDir, k === "abgelenkt" ? -1 : 1) < 0 ? -1 : 1;
+    const rawIni = rawOp.iniDir;
+    const defIni = k === "abgelenkt" ? -1 : 1;
+    const parsedIni = (rawIni === undefined || rawIni === null || String(rawIni).trim() === "") ? defIni : toIntSafe(rawIni, defIni);
+    const iniDir = parsedIni < 0 ? -1 : parsedIni === 0 ? 0 : 1;
     if (!sheet.statusEffects[k] || typeof sheet.statusEffects[k] !== "object") {
       sheet.statusEffects[k] = { active: false, stacks: 1, iniDir, statOvr: "", advOvr: "", source: "deploy", failCount: 0, rulesPaused: false };
     }
