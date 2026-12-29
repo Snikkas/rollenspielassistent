@@ -365,7 +365,10 @@ function syncLiveCalculations(deferSave=false){
           const hasAdv=Array.isArray(def.attrs)&&def.attrs.length>0&&toInt(def.baseAdv,0)>0;
           sb.textContent=hasAdv?`+${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`:(def.summaryBadge||'');
         }else{
-          sb.textContent=`${fmtSign(v.effStat)} ${def.statLbl} • +${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`;
+          const advLbl=def.appliesToScaling
+            ?(isPos?(v.effAdv===1?'Test-/Skal.-Vorteil':'Test-/Skal.-Vorteile'):(v.effAdv===1?'Test-/Skal.-Nachteil':'Test-/Skal.-Nachteile'))
+            :(isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile'));
+          sb.textContent=`${fmtSign(v.effStat)} ${def.statLbl} • +${v.effAdv} ${advLbl} (${def.attrs.join('/')})`;
         }
       }
       if(ki&&document.activeElement!==ki) ki.value=v.stacks;

@@ -1377,7 +1377,7 @@ export function renderPwLibPackListHtml(){
         <span class="font-extrabold inline-flex items-center gap-1">${icon('star','w-3.5 h-3.5 text-acc')}<span>Basisaktionen</span></span>
         <span class="t-mut tabular">${visibleEntries.length} / ${(basisPack.powers||[]).length} · 0 SP</span>
       </div>
-      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+      <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
         ${visibleEntries.length?`<button type="button" data-action="pwlib-select-visible" data-items="${esc(visPayload)}" class="btn py-1 px-2 text-[11px] font-bold inline-flex items-center gap-1">${icon(allVisSel?'close':'check','w-3 h-3')}<span>${allVisSel?'Auswahl aufheben':'Alle wählen'}</span></button>`:''}
         <button type="button" data-action="pwlib-sync-basis" data-mode="skipExisting" ${PWLIB.loading?'disabled':''} data-tip="Ergänzt fehlende kostenlose Basisaktionen auf deinem Bogen" class="btn bg-acc-soft bdr-acc text-acc py-1 px-2 text-[11px] font-bold inline-flex items-center gap-1">${icon('plus','w-3 h-3')}<span>Fehlende ergänzen</span></button>
         <button type="button" data-action="pwlib-sync-basis" data-mode="updateExisting" ${PWLIB.loading?'disabled':''} data-tip="Aktualisiert Texte &amp; Aktionsarten bestehender Basisaktionen" class="btn py-1 px-2 text-[11px] font-bold inline-flex items-center gap-1">${icon('refresh','w-3 h-3')}<span>Texte aktualisieren</span></button>

@@ -1369,6 +1369,7 @@ html:not(.dark) [style*="color: #fde047" i]{color:var(--st-ap)!important}
 .st-pwlib-pill:hover{background:var(--st-hover);color:var(--txt);border-color:var(--st-bdr-strong)}
 .st-pwlib-pill.is-active{background:var(--accS);border-color:var(--accB);color:var(--acc);font-weight:800}
 .st-pwlib-subbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.45rem;padding:.48rem .68rem;border-radius:.68rem;border:1px solid var(--bdr);background:var(--st-subtle);font-size:.72rem;min-width:0}
+.st-pwlib-subbar>*{min-width:0;max-width:100%}
 .st-pwlib-split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(290px,.85fr);gap:.75rem;align-items:start;min-width:0}
 .st-pwlib-list{display:flex;flex-direction:column;gap:.42rem;max-height:min(56vh,520px);overflow-y:auto;padding-right:.2rem;overscroll-behavior:contain;min-width:0}
 .st-pwlib-inspector{position:sticky;top:0;max-height:min(56vh,520px);overflow-y:auto;border:1px solid var(--bdr);border-radius:.75rem;background:var(--surf2);padding:.85rem;overscroll-behavior:contain;min-width:0}

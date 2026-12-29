@@ -70,7 +70,10 @@ export function renderStatusEffectCard(def){
   const stCardCls=`st-status-card ${on?(isPos?'is-pos':'is-neg'):''}`;
   const badgeCls=isPos?'st-tone-ok':'st-tone-danger';
   const statSummary=`${fmtSign(v.effStat)} ${def.statLbl}`;
-  const advSummary=`+${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`;
+  const advLbl=def.appliesToScaling
+    ?(isPos?(v.effAdv===1?'Test-/Skal.-Vorteil':'Test-/Skal.-Vorteile'):(v.effAdv===1?'Test-/Skal.-Nachteil':'Test-/Skal.-Nachteile'))
+    :(isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile'));
+  const advSummary=`+${v.effAdv} ${advLbl} (${def.attrs.join('/')})`;
   const showIniPrompt=def.hasIniChoice&&UI.statusIniPromptKey===def.k;
   return `<div id="stCard_${def.k}" class="${stCardCls} space-y-2.5 min-w-0" style="border-left:3px solid ${esc(ac)}">
     <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
@@ -167,9 +170,9 @@ export function renderPreparationSection(){
         :`<div class="text-xs t-mut italic">Keine Vorbereitung aktiv. Zum Setzen auf Bearbeiten wechseln.</div>`)
       :(!isCol?`<div class="space-y-2.5">
         <div class="st-prep-seg" role="group" aria-label="Vorbereitungsart">
-          <button type="button" data-action="prep-set-kind" data-kind="attr" class="st-prep-seg-btn ${kind==='attr'?'is-active':''}">${icon('bolt','w-3 h-3')}<span>Attribut (1V)</span></button>
-          <button type="button" data-action="prep-set-kind" data-kind="skill" class="st-prep-seg-btn ${kind==='skill'?'is-active':''}">${icon('target','w-3 h-3')}<span>Fertigkeit (2V)</span></button>
-          <button type="button" data-action="prep-set-kind" data-kind="action" class="st-prep-seg-btn ${kind==='action'?'is-active':''}">${icon('zap','w-3 h-3')}<span>Aktion</span></button>
+          <button type="button" data-action="prep-set-kind" data-kind="attr" data-tip="Hauptattribut vorbereiten (Standard: +1V · Tests &amp; Skalierung)" class="st-prep-seg-btn ${kind==='attr'?'is-active':''}">${icon('bolt','w-3 h-3')}<span>Attribut</span></button>
+          <button type="button" data-action="prep-set-kind" data-kind="skill" data-tip="Fertigkeit vorbereiten (Standard: +2V · Tests &amp; Skalierung)" class="st-prep-seg-btn ${kind==='skill'?'is-active':''}">${icon('target','w-3 h-3')}<span>Fertigkeit</span></button>
+          <button type="button" data-action="prep-set-kind" data-kind="action" data-tip="Aktion vorbereiten (Basisaktion: +1V · Erlernte Aktion: +2V)" class="st-prep-seg-btn ${kind==='action'?'is-active':''}">${icon('zap','w-3 h-3')}<span>Aktion</span></button>
         </div>
         <div class="st-prep-form">
           ${kind==='attr'
@@ -491,7 +494,7 @@ function renderCompactStatusTile(def, M){
   const maxSt=isCustom&&def.maxStacksExpr?evalCustomStatusMaxStacks(def,M,S):null;
   const tipLines=[def.name];
   if(!isCustom&&!def.extended){
-    tipLines.push(`${fmtSign(v.effStat)} ${def.statLbl} • +${v.effAdv} ${def.isPos?'Vort.':'Nacht.'} (${def.attrs.join('/')})`);
+    tipLines.push(`${fmtSign(v.effStat)} ${def.statLbl} • +${v.effAdv} ${def.appliesToScaling?'Test-/Skal.-':''}${def.isPos?'Vort.':'Nacht.'} (${def.attrs.join('/')})`);
   }
   if(def.desc) tipLines.push(def.desc);
   if(timerFx) tipLines.push(`Laufzeit: ${fxLeftLabel(timerFx)}`);
@@ -563,7 +566,7 @@ export function renderStatusEffectsSection(){
       const tip=`${v.def.name}${stackTxt}: ${v.def.desc}\nKlicken zum Deaktivieren`;
       return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(tip)}" class="tag inline-flex items-center gap-1 ${extChipCls} tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${stackTxt} ✕</span></button>`;
     }
-    return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(v.def.name+' ('+v.stacks+'×): '+fmtSign(v.effStat)+' '+v.def.statLbl+', +'+v.effAdv+' '+(v.def.isPos?'Vort.':'Nacht.')+' auf '+v.def.attrs.join('/')+'\nKlicken zum Deaktivieren')}" class="tag inline-flex items-center gap-1 ${v.def.isPos?'!border-emerald-500/50 !bg-emerald-500/15 !st-txt-ok':'!border-rose-500/50 !bg-rose-500/15 !st-txt-danger'} tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${v.stacks>1?` ${v.stacks}×`:''} ✕</span></button>`;
+    return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(v.def.name+' ('+v.stacks+'×): '+fmtSign(v.effStat)+' '+v.def.statLbl+', +'+v.effAdv+' '+(v.def.appliesToScaling?'Test-/Skal.-':'')+(v.def.isPos?'Vort.':'Nacht.')+' auf '+v.def.attrs.join('/')+'\nKlicken zum Deaktivieren')}" class="tag inline-flex items-center gap-1 ${v.def.isPos?'!border-emerald-500/50 !bg-emerald-500/15 !st-txt-ok':'!border-rose-500/50 !bg-rose-500/15 !st-txt-danger'} tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${v.stacks>1?` ${v.stacks}×`:''} ✕</span></button>`;
   };
 
   const compactAllList=getOrderedCompactStatusDefs(baseList,visibleExtList,customList,S);
