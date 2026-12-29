@@ -394,14 +394,41 @@ export function syncSheetPresenceLifecycle(){
 const TRASH_OVERRIDE_TTL_MS=25000;
 const recentTrashOverrides=new Map();
 let lastSessionExpiredNotifyMs=0;
+let lastAuthRefreshMs=0;
+let sessionVerifyInFlight=null;
+const AUTH_REFRESH_INTERVAL_MS=6*60*60*1000;
+export async function verifySessionBeforeExpire(){
+  if(!CLOUD.currentUser) return false;
+  if(sessionVerifyInFlight) return sessionVerifyInFlight;
+  const now=Date.now();
+  if(now-lastSessionExpiredNotifyMs<3000) return true;
+  sessionVerifyInFlight=(async()=>{
+    try{
+      const res=await callAuthApi('me');
+      if(res.offline||res.status>=500||!res.data||typeof res.data!=='object'){
+        return true;
+      }
+      if(res.ok&&res.data.authenticated===true){
+        applyAuthSessionState(res.data);
+        lastAuthRefreshMs=Date.now();
+        return true;
+      }
+      if(res.ok&&res.data.authenticated===false){
+        lastSessionExpiredNotifyMs=Date.now();
+        hooks.onSessionExpired?.();
+        return false;
+      }
+      return true;
+    }finally{
+      sessionVerifyInFlight=null;
+    }
+  })();
+  return sessionVerifyInFlight;
+}
 const cloudFetch=async (url,opts={})=>{
   const res=await fetch(url,{credentials:'include',...opts});
   if(res&&res.status===401&&CLOUD.currentUser&&!String(url||'').includes('/.netlify/functions/auth')){
-    const now=Date.now();
-    if(now-lastSessionExpiredNotifyMs>3000){
-      lastSessionExpiredNotifyMs=now;
-      hooks.onSessionExpired?.();
-    }
+    verifySessionBeforeExpire();
   }
   return res;
 };
@@ -1336,6 +1363,9 @@ export function initLiveDiceChannel(){
       refreshOpenSheetLiveState(false);
       connectSSE(false);
       syncCloudRegistry(false);
+      if(Date.now()-lastAuthRefreshMs>AUTH_REFRESH_INTERVAL_MS){
+        fetchAuthSession({retries:1}).catch(()=>{});
+      }
     });
     window.addEventListener('online',()=>{
       if(!CLOUD.currentUser) return;
@@ -1559,6 +1589,7 @@ export function applyAuthSessionState(data){
     CLOUD.isAdmin=false;
     CLOUD.isSuperAdmin=false;
     CLOUD.has2fa=false;
+    CLOUD.deviceTrusted=false;
     CLOUD.backupCodesRemaining=0;
     CLOUD.totpEnabledAtMs=0;
     CLOUD.usersWith2fa=[];
@@ -1579,6 +1610,7 @@ export function applyAuthSessionState(data){
     CLOUD.isAdmin=Boolean(data.isAdmin);
     CLOUD.isSuperAdmin=Boolean(data.isSuperAdmin);
     CLOUD.has2fa=Boolean(data.has2fa);
+    CLOUD.deviceTrusted=Boolean(data.deviceTrusted);
     CLOUD.backupCodesRemaining=Number(data.backupCodesRemaining||0);
     CLOUD.totpEnabledAtMs=Number(data.totpEnabledAtMs||0);
     CLOUD.usersWith2fa=Array.isArray(data.usersWith2fa)?data.usersWith2fa.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean):[];
@@ -1588,6 +1620,7 @@ export function applyAuthSessionState(data){
     if(data.inviteCode!==undefined) CLOUD.inviteCode=String(data.inviteCode||'');
     if(data.liveRelayEnabled!==undefined) CLOUD.liveRelayEnabled=data.liveRelayEnabled!==false;
     if(data.liveDiceTopic!==undefined) CLOUD.liveDiceTopic=String(data.liveDiceTopic||'').trim();
+    lastAuthRefreshMs=Date.now();
     safeStorageSet('scherbensturm_cloud_user',CLOUD.currentUser);
     try{localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){}
   }else if(data.authenticated===false){
@@ -1595,6 +1628,7 @@ export function applyAuthSessionState(data){
     CLOUD.isAdmin=false;
     CLOUD.isSuperAdmin=false;
     CLOUD.has2fa=false;
+    CLOUD.deviceTrusted=false;
     CLOUD.backupCodesRemaining=0;
     CLOUD.totpEnabledAtMs=0;
     CLOUD.usersWith2fa=[];
@@ -1607,11 +1641,19 @@ export function applyAuthSessionState(data){
   }
 }
 
-export async function fetchAuthSession(){
-  const res=await callAuthApi('me');
-  if(res.offline){
-    CLOUD.authServerAvailable=false;
-    CLOUD.authChecked=true;
+export async function fetchAuthSession({ retries = 1 } = {}){
+  let res=await callAuthApi('me');
+  let left=Math.max(0,toInt(retries,0));
+  while((res.offline||res.status>=500)&&left>0){
+    left-=1;
+    await new Promise(resolve=>setTimeout(resolve,600));
+    res=await callAuthApi('me');
+  }
+  if(res.offline||res.status>=500){
+    if(!CLOUD.currentUser){
+      if(res.offline) CLOUD.authServerAvailable=false;
+      CLOUD.authChecked=true;
+    }
     return res;
   }
   if(res.data&&typeof res.data==='object'){
@@ -1620,14 +1662,14 @@ export async function fetchAuthSession(){
   return res;
 }
 
-export async function authLogin(username,password){
-  const res=await callAuthApi('login',{username,password});
+export async function authLogin(username,password,{rememberMe=true}={}){
+  const res=await callAuthApi('login',{username,password,rememberMe:rememberMe!==false});
   if(res.ok&&res.data&&!res.data.needs2fa) applyAuthSessionState(res.data);
   return res;
 }
 
-export async function authVerify2fa(code){
-  const res=await callAuthApi('verify2fa',{code});
+export async function authVerify2fa(code,{trustDevice=false}={}){
+  const res=await callAuthApi('verify2fa',{code,trustDevice:Boolean(trustDevice)});
   if(res.ok&&res.data) applyAuthSessionState(res.data);
   return res;
 }

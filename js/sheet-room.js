@@ -334,8 +334,15 @@ async function pull({ urgent = false } = {}) {
     const { status, data } = await postRoom(payload);
     if (my !== epoch) return;
     if (status === 401) {
+      if (hooks.onPossibleSessionExpired) {
+        const alive = await hooks.onPossibleSessionExpired();
+        if (alive) {
+          if (my === epoch) roomWarn = 'Sitzung wird geprüft';
+          return;
+        }
+      }
       stopSheetRoom();
-      hooks.onSessionExpired?.();
+      if (!hooks.onPossibleSessionExpired) hooks.onSessionExpired?.();
       return;
     }
     if (status === 200 && data?.ok) absorb(data);
@@ -383,8 +390,18 @@ async function flushPush() {
     });
     if (my !== epoch) return;
     if (status === 401) {
+      if (hooks.onPossibleSessionExpired) {
+        const alive = await hooks.onPossibleSessionExpired();
+        if (alive) {
+          if (my === epoch) {
+            roomWarn = 'Änderung wartet';
+            setTimeout(() => { if (my === epoch) flushPush(); }, 1600);
+          }
+          return;
+        }
+      }
       stopSheetRoom();
-      hooks.onSessionExpired?.();
+      if (!hooks.onPossibleSessionExpired) hooks.onSessionExpired?.();
       return;
     }
     if (status === 403) { canWrite = false; roomWarn = 'Nur Ansicht'; return; }
