@@ -3,7 +3,7 @@
 
 import * as Y from "yjs";
 import { openStore, json, loadRegistry, int } from "./shared.mjs";
-import { resolveSession } from "./session.mjs";
+import { resolveSession, SessionStoreUnavailableError } from "./session.mjs";
 import { projectSheet } from "../../js/sheet-proj.js";
 import { writeTree, readTree } from "../../js/sheet-bind.js";
 
