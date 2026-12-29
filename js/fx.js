@@ -3,7 +3,7 @@ import { uid, esc, toInt, clone } from './utils.js';
 import { icon } from './icons.js';
 import { hooks } from './ui-hooks.js';
 import {
-  S, UI, CLOUD, DUEL, LIVE_TAB_ID, getPwMainArts, getPwTermTip, findStatusDef, getAllStatusDefs, normCustomStatusDef, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, resolveSheetCampaignId, canUserViewCampaignTarget, toast, logChron, save
+  S, UI, CLOUD, DUEL, LIVE_TAB_ID, normIniDir, fmtIniDirLabel, getPwMainArts, getPwTermTip, findStatusDef, getAllStatusDefs, normCustomStatusDef, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, resolveSheetCampaignId, canUserViewCampaignTarget, toast, logChron, save
 } from './state.js';
 import {
   findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods
@@ -239,7 +239,7 @@ export function setManualStatusTimer(statusKey, durMode, durN = 1, sheet = S){
   const left = startLeft(mode, durN);
   if(left <= 0) return false;
   const stacks = def.stackable === false ? 1 : Math.max(1, toInt(st.stacks, 1));
-  const iniDir = toInt(st.iniDir, def.k === 'abgelenkt' ? -1 : 1) < 0 ? -1 : 1;
+  const iniDir = normIniDir(st.iniDir, def.k === 'abgelenkt' ? -1 : 1);
   st.source = 'deploy';
   upsertActiveFx({
     id: uid(),
@@ -387,7 +387,7 @@ export function applyStatusFromDeployOrOffer(entries, { srcKind = 'power', srcId
       durN = Math.max(1, toInt(defD.durN, 1));
       durOwner = defD.durOwner === 'caster' ? 'caster' : 'target';
     }
-    const iniDir = def.hasIniChoice ? (toInt(se.iniDir, def.k === 'abgelenkt' ? -1 : 1) < 0 ? -1 : 1) : 1;
+    const iniDir = def.hasIniChoice ? normIniDir(se.iniDir, def.k === 'abgelenkt' ? -1 : 1) : 1;
     const stackMode = se.stackMode === 'add' ? 'add' : (se.stackMode === 'set' ? 'set' : (def.isCustom && def.stackable !== false ? 'add' : 'max'));
     valid.push({ op: 'apply', def, reqStacks, maxCap, durMode, durN, durOwner, iniDir, stackMode });
   });
@@ -454,7 +454,7 @@ export function applyStatusFromDeployOrOffer(entries, { srcKind = 'power', srcId
     const { def, reqStacks, stackMode, finalStacks, durMode: rawDurMode, durN, durOwner, iniDir } = item;
     const durMode = normStatusDurType(rawDurMode);
     const stkTxt = finalStacks > 1 ? ` ×${finalStacks}` : '';
-    const iniTxt = def.hasIniChoice ? ` (${iniDir > 0 ? '+10' : '−10'} Ini)` : '';
+    const iniTxt = def.hasIniChoice ? ` (${fmtIniDirLabel(iniDir, finalStacks)})` : '';
     const left = startLeft(durMode, durN);
     if(durMode !== 'manual' && left > 0){
       const fxPid = (def.stackDecayMode === 'independent' || stackMode === 'add') ? `${srcKind}:${srcId}:${def.k}:${uid()}` : `${srcKind}:${srcId}:${def.k}`;
@@ -893,10 +893,19 @@ export function pushFxToIni(sheet = S){
 function spendCosts(it, overrides, skip){
   const costs = getActivePwUseCosts(it);
   const grouped = new Map();
-  costs.forEach(c => {
-    const amt = overrides && overrides[c.res] !== undefined ? Math.max(0, toInt(overrides[c.res], c.amt)) : c.amt;
-    grouped.set(c.res, (grouped.get(c.res) || 0) + amt);
-  });
+  const hasOvr = Boolean(overrides && typeof overrides === 'object' && Object.keys(overrides).length > 0);
+  const costsMatchOvr = hasOvr && costs.some(c => Object.prototype.hasOwnProperty.call(overrides, c.res));
+  if(it.fxAskRes && hasOvr && (!costs.length || !costsMatchOvr)){
+    Object.entries(overrides).forEach(([res, rawAmt]) => {
+      const amt = Math.max(0, toInt(rawAmt, 0));
+      grouped.set(res, (grouped.get(res) || 0) + amt);
+    });
+  }else{
+    costs.forEach(c => {
+      const amt = overrides && overrides[c.res] !== undefined ? Math.max(0, toInt(overrides[c.res], c.amt)) : c.amt;
+      grouped.set(c.res, (grouped.get(c.res) || 0) + amt);
+    });
+  }
   for(const [res, amt] of grouped){
     if(skip && skip.has(res)) continue;
     const cur = poolCurrent(res);
@@ -1214,7 +1223,7 @@ export function buildStatusOfferPayloadEntry(entry, sheet = S){
     durN: Math.max(1, toInt(entry.durN, 1)),
     durOwner: entry.durOwner === 'caster' ? 'caster' : 'target',
     overrideInternal: Boolean(entry.overrideInternal),
-    iniDir: toInt(entry.iniDir, entry.k === 'abgelenkt' ? -1 : 1) < 0 ? -1 : 1,
+    iniDir: normIniDir(entry.iniDir, entry.k === 'abgelenkt' ? -1 : 1),
     checked: entry.checked !== false,
     icon: op === 'remove' ? '🧹' : (def?.icon || (def?.isPos ? '🟢' : '🔴')),
     polarity: def?.polarity || (def?.isPos ? 'pos' : 'neg')
@@ -1439,13 +1448,16 @@ export function beginDeploy(kind, id, deployOpts = {}){
           durN: Math.max(1, toInt(sp.durN, 1)),
           durOwner: sp.durOwner === 'caster' ? 'caster' : 'target',
           overrideInternal: Boolean(sp.overrideInternal),
-          iniDir: toInt(sp.iniDir, (defKey === 'abgelenkt' ? -1 : 1)) < 0 ? -1 : 1,
+          iniDir: normIniDir(sp.iniDir, defKey === 'abgelenkt' ? -1 : 1),
           targetId: sp.target === 'self' ? (S.charId || '') : (S.charId || ''),
           targetIds: isMulti ? [] : []
         };
       })
     };
     getActivePwUseCosts(it).forEach(c => { UI.fxPrompt.res[c.res] = String(c.amt); });
+    if(!Object.keys(UI.fxPrompt.res).length && it.fxAskRes && it.fxAskResKey){
+      UI.fxPrompt.res[it.fxAskResKey] = '1';
+    }
     hooks.renderFxPrompt?.();
     return { ok:true, prompted:true };
   }
@@ -1656,7 +1668,7 @@ export function finishDeploy(kind, id, opts = {}){
         durN: sp.durN || 1,
         durOwner: sp.durOwner || 'target',
         overrideInternal: Boolean(sp.overrideInternal),
-        iniDir: sp.iniDir || 1,
+        iniDir: normIniDir(sp.iniDir, sp.statusKey === 'abgelenkt' ? -1 : 1),
         targetId: sp.target === 'self' ? (S.charId || '') : '',
         targetIds: []
       };
@@ -1695,7 +1707,7 @@ export function finishDeploy(kind, id, opts = {}){
           durN: Math.max(1, toInt(pk.durN ?? sp.durN, 1)),
           durOwner: (pk.durOwner || sp.durOwner) === 'caster' ? 'caster' : 'target',
           overrideInternal: Boolean(pk.overrideInternal ?? sp.overrideInternal),
-          iniDir: toInt(pk.iniDir, stKey === 'abgelenkt' ? -1 : 1) < 0 ? -1 : 1
+          iniDir: normIniDir(pk.iniDir, stKey === 'abgelenkt' ? -1 : 1)
         };
       });
       targetIdList.forEach(tid => {
@@ -1968,7 +1980,7 @@ export function renderFxPromptHtml(){
     const isAny = isRemove && sp.mode === 'any';
     const isMulti = sp.target === 'multi' || (isAoE && sp.target !== 'self');
     const fixedKeys = getStatusSpecKeys(sp);
-    const pk = picks[sIdx] || { enabled:true, op:sp.op||'apply', removeMode:sp.removeMode||'all', statusKey:fixedKeys[0]||sp.statusKey, statusKeys:fixedKeys, stacks:sp.stacks||'1', stacksByKey:clone(sp.stacksByKey||{}), durType:sp.durType||'default', durN:sp.durN||1, durOwner:sp.durOwner||'target', overrideInternal:Boolean(sp.overrideInternal), iniDir:sp.iniDir||1, targetId:sp.target==='self'?(S.charId||''):'', targetIds:[] };
+    const pk = picks[sIdx] || { enabled:true, op:sp.op||'apply', removeMode:sp.removeMode||'all', statusKey:fixedKeys[0]||sp.statusKey, statusKeys:fixedKeys, stacks:sp.stacks||'1', stacksByKey:clone(sp.stacksByKey||{}), durType:sp.durType||'default', durN:sp.durN||1, durOwner:sp.durOwner||'target', overrideInternal:Boolean(sp.overrideInternal), iniDir:normIniDir(sp.iniDir,sp.statusKey==='abgelenkt'?-1:1), targetId:sp.target==='self'?(S.charId||''):'', targetIds:[] };
     const activeKeys = (!isChoice && !isAny) ? (Array.isArray(pk.statusKeys) && pk.statusKeys.length ? pk.statusKeys : fixedKeys) : (pk.statusKey ? [pk.statusKey] : []);
     const activeDefs = activeKeys.map(k => findStatusDef(k, S)).filter(Boolean);
     const anyStackable = isChoice || !activeDefs.length || activeDefs.some(d => d.stackable !== false);
@@ -2033,7 +2045,7 @@ export function renderFxPromptHtml(){
         ${multiKeyStackRows ? `<div class="space-y-1.5">${multiKeyStackRows}</div>` : ''}
         ${((showStacksInput && !multiKeyStackRows) || hasIniChoice) ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
           ${(showStacksInput && !multiKeyStackRows) ? `<label class="flex items-center justify-between gap-2"><span class="t-mut font-bold">Stapel:</span><span class="inline-flex items-center gap-1 tabular"><button type="button" data-action="fx-prompt-st-step" data-sidx="${sIdx}" data-d="-1" class="btn w-7 h-7 p-0 font-black">−</button><input data-fx-sp-stacks="${sIdx}" type="number" min="1" value="${esc(pk.stacks || '1')}" class="inp w-14 text-center font-black py-1 text-xs"/><button type="button" data-action="fx-prompt-st-step" data-sidx="${sIdx}" data-d="1" class="btn w-7 h-7 p-0 font-black">+</button></span></label>` : ''}
-          ${hasIniChoice ? `<label class="flex items-center justify-between gap-2"><span class="t-mut font-bold">Initiative:</span><button type="button" data-action="fx-prompt-st-inidir" data-sidx="${sIdx}" class="btn py-1 px-2 text-xs font-black">${toInt(pk.iniDir, 1) > 0 ? '+10 Ini' : '−10 Ini'}</button></label>` : ''}
+          ${hasIniChoice ? `<div class="flex items-center justify-between gap-2"><span class="t-mut font-bold">Initiative:</span><div class="inline-flex rounded-lg p-0.5 st-subtle-box text-[11px] shrink-0">${(()=>{const curD=normIniDir(pk.iniDir,pk.statusKey==='abgelenkt'?-1:1);return `<button type="button" data-action="fx-prompt-st-inidir" data-sidx="${sIdx}" data-dir="1" class="px-2 py-0.5 rounded font-bold ${curD>0?'st-tone-warn border':'t-mut hover:text-[var(--txt)]'}">+10</button><button type="button" data-action="fx-prompt-st-inidir" data-sidx="${sIdx}" data-dir="0" class="px-2 py-0.5 rounded font-bold ${curD===0?'st-tone-warn border':'t-mut hover:text-[var(--txt)]'}">±0</button><button type="button" data-action="fx-prompt-st-inidir" data-sidx="${sIdx}" data-dir="-1" class="px-2 py-0.5 rounded font-bold ${curD<0?'st-tone-warn border':'t-mut hover:text-[var(--txt)]'}">−10</button>`;})()}</div></div>` : ''}
         </div>` : (!multiKeyStackRows ? `<div class="text-[11px] t-mut">${esc(describeStatusSpecHuman({ ...sp, statusKey: pk.statusKey || sp.statusKey, statusKeys: activeKeys, stacks: pk.stacks, stacksByKey: pk.stacksByKey || sp.stacksByKey, durType: pk.durType, durN: pk.durN }, { hasRoll: false, sheet: S }))}</div>` : '')}
         ${showDurInput ? `<div class="flex flex-wrap items-center gap-1.5 text-xs">
           <span class="t-mut font-bold inline-flex items-center gap-1">${icon('clock','w-3 h-3')}Dauer:</span>
@@ -2109,11 +2121,16 @@ export function renderFxPromptHtml(){
         </div>`)
     : '';
   const needOverrideBtn = actOverflow;
+  const wehrlosBannerHtml = S.statusEffects?.wehrlos?.active
+    ? `<div class="p-2.5 rounded-xl border st-tone-danger flex items-start gap-2 text-xs"><span class="st-txt-danger shrink-0 mt-0.5">${icon('alertTriangle','w-4 h-4')}</span><div class="min-w-0 leading-snug"><strong class="st-txt-danger">Wehrlos aktiv:</strong> Du kannst aktuell keine Aktionen einsetzen (Hinweis – Einsatz bleibt manuell möglich).</div></div>`
+    : '';
+  const promptCostRows = it.fxAskRes ? (Object.keys(p.res || {}).length ? Object.entries(p.res).map(([res, amt]) => ({ res, amt })) : costs) : [];
   return `<div class="modal-backdrop z-[80]" data-fx-prompt="1">
     <form class="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-2xl border bdr-line bg-[var(--surf)] p-3 space-y-3 shadow-2xl" data-action="noop">
       <div class="font-black text-sm flex flex-wrap items-center gap-1.5">${icon('zap','w-4 h-4 text-acc shrink-0')}<span>Einsetzen: ${esc(it.name || 'Kraft')}</span>${isAoE ? `<span class="text-[10px] px-1.5 py-0.5 rounded border st-tone-teal inline-flex items-center gap-1">${icon('globe','w-3 h-3')}Fläche</span>` : ''}${itemActionSubs.map(sub => `<span class="text-[10px] px-1.5 py-0.5 rounded border st-tone-mlp font-bold cursor-help" data-tip="${esc(getPwTermTip(sub))}">${esc(sub)}</span>`).join('')}</div>
+      ${wehrlosBannerHtml}
       ${actionBannerHtml}
-      ${it.fxAskRes && costs.length ? `<div class="space-y-1">${costs.map(c => `<label class="flex items-center justify-between gap-2 text-xs"><span>${esc(getResLabel(c.res))}</span><input data-fx-res="${esc(c.res)}" type="number" min="0" value="${esc(p.res[c.res] ?? c.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')}</div>` : ''}
+      ${promptCostRows.length ? `<div class="space-y-1">${promptCostRows.map(c => `<label class="flex items-center justify-between gap-2 text-xs"><span>${esc(getResLabel(c.res))}</span><input data-fx-res="${esc(c.res)}" type="number" min="0" value="${esc(p.res[c.res] ?? c.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')}</div>` : ''}
       ${it.fxAskDmg ? `<label class="flex items-center justify-between gap-2 text-xs"><span>Schadensbonus</span><input data-fx-dmg="1" type="number" value="${esc(p.dmg || '0')}" class="inp w-20 text-center font-black py-1 text-xs"></label>` : ''}
       ${statusBlocksHtml}
       ${it.fxXferOn ? (() => {
@@ -2235,12 +2252,12 @@ export function renderTimedStatusChipRowHtml(list, { prefix, itemKey, rmAction, 
     const phases = Math.max(0, toInt(se.phases, 1));
     const rawDt = se.durType ? normStatusDurType(se.durType) : (phases === 0 ? 'manual' : 'phases');
     const curDt = dtOpts.some(([k]) => k === rawDt) ? rawDt : 'phases';
-    const iniDir = def.hasIniChoice ? (toInt(se.iniDir, def.k === 'abgelenkt' ? -1 : 1) < 0 ? -1 : 1) : 1;
+    const iniDir = def.hasIniChoice ? normIniDir(se.iniDir, def.k === 'abgelenkt' ? -1 : 1) : 1;
     const statusIconHtml = def.isCustom ? esc(def.icon || '◆') : icon(isExt ? 'zap' : (isPos ? 'sparkles' : 'alertTriangle'), 'w-3 h-3 shrink-0');
     return `<span class="inline-flex flex-wrap items-center gap-1 px-2 py-1 rounded-lg border text-xs tabular ${cls}">
       <span class="font-extrabold inline-flex items-center gap-1">${statusIconHtml}<span>${esc(def.name)}</span></span>
       ${def.stackable !== false ? `<label class="inline-flex items-center gap-0.5" data-tip="Stapel-Stufe"><input data-${prefix}-st-stacks="${esc(itemKey)}:${sIdx}" type="text" inputmode="numeric" value="${stacks}" class="inp !py-0 !px-1 w-9 h-6 text-center font-black text-xs tabular"/><span class="text-[10px] opacity-80">×</span></label>` : ''}
-      ${def.hasIniChoice ? `<button type="button" data-action="${prefix}-st-inidir" ${rmDataAttrs} data-sidx="${sIdx}" data-tip="Initiative-Richtung umschalten (+10 oder −10 pro Stapel)" class="px-1.5 py-0.5 rounded st-subtle-box text-[10px] font-black cursor-pointer hover:brightness-110">${iniDir > 0 ? '+10 Ini' : '−10 Ini'}</button>` : ''}
+      ${def.hasIniChoice ? `<button type="button" data-action="${prefix}-st-inidir" ${rmDataAttrs} data-sidx="${sIdx}" data-tip="Initiative-Wahl umschalten (+10, ±0 oder −10 pro Stapel)" class="px-1.5 py-0.5 rounded st-subtle-box text-[10px] font-black cursor-pointer hover:brightness-110">${fmtIniDirLabel(iniDir, stacks)}</button>` : ''}
       <label class="inline-flex items-center gap-0.5" data-tip="Laufzeit festlegen (Runden, Anfang/Ende Pause, Anfang/Ende Erholsame Rast oder manuell)">
         <span class="inline-flex items-center opacity-80">${icon('clock','w-3 h-3')}</span>
         <select data-${prefix}-st-durtype="${esc(itemKey)}:${sIdx}" class="inp !py-0 !px-1 h-6 text-[10px] font-bold">

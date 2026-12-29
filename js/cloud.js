@@ -5116,10 +5116,13 @@ export function getAllLibraryPacks(){
   const repoKeyByName=new Map();
   let repoBasisKey='';
   let repoGenericKey='';
+  let maxRepoMs=0;
   (PWLIB.repoPacks||[]).forEach(p=>{
     const norm=normalizeLibraryPack(p,'repo');
     if(!norm) return;
     merged.set(norm.id,norm);
+    const ms=parsePatchnoteTsMs(norm.updatedAt,0);
+    if(ms>maxRepoMs) maxRepoMs=ms;
     const nk=normLibPackName(norm.name);
     if(nk&&!repoKeyByName.has(nk)) repoKeyByName.set(nk,norm.id);
     if(norm.isBasisPack&&!repoBasisKey) repoBasisKey=norm.id;
@@ -5128,8 +5131,10 @@ export function getAllLibraryPacks(){
   (PWLIB.cloudPacks||[]).forEach(p=>{
     const norm=normalizeLibraryPack(p,'cloud');
     if(!norm) return;
-    // Ignoriere veraltete einzelne aug_basis_* Cloud-Pakete, da Basis-Augmente konsolidiert in basisaktionen liegen
+    const cloudMs=parsePatchnoteTsMs(norm.updatedAt,0);
+    // Ignoriere veraltete einzelne aug_basis_* Cloud-Pakete sowie entfernte Legacy-Pakete (basics, expertise), sofern nicht neuer als das Repo
     if(/^aug_basis_/i.test(norm.id) && repoBasisKey) return;
+    if(/^(?:basics|expertise)$/i.test(norm.id) && maxRepoMs>0 && cloudMs<=maxRepoMs) return;
     let targetKey=merged.has(norm.id)?norm.id:'';
     if(!targetKey&&norm.isBasisPack&&repoBasisKey) targetKey=repoBasisKey;
     if(!targetKey&&norm.isGenericPack&&repoGenericKey) targetKey=repoGenericKey;

@@ -9,10 +9,10 @@ import {
 } from './ui-hooks.js';
 import { icon } from './icons.js';
 import {
-  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, isToolDockedInStudio, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, logChron, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, isPowerAvailableInActiveForm, getPwTermTip, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, canUserViewCampaignTarget, shouldHideOpponentDetails
+  applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, isToolDockedInStudio, normIniDir, getCampaigns, isUserInCampaign, canManageCampaign, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, getInitiativeCampaignsForChar, isCharInCampaignInitiative, captureScrollState, restoreScrollState, toast, logChron, save, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, hasNoPrimaryBlockZone, getEffectiveBlockZoneLabel, getShieldBlockZones, normDmgType, normDmgPool, expandDmgPools, getPowerRollCount, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getMeleeAttrDmgType, getDmgTypeLabel, isPowerAvailableInActiveForm, getPwTermTip, S, D, COMBAT, LD, diceLogs, isMobileLayout, UI, LIVE_TAB_ID, CLOUD, getCharCampaignId, isEnemySheet, getEnemyMeta, isEnemyDiceVisibleInCampaign, canSeeEnemyInDice, canUserViewCampaignTarget, shouldHideOpponentDetails
 } from './state.js';
 import {
-  calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getDualWieldPair, resolveDualWieldPenalty, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal, evalDynamicFormula
+  calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getDualWieldPair, resolveDualWieldPenalty, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal, evalDynamicFormula, getFlinkHitDisadvantage
 } from './calc.js';
 import {
   renderLobbyLiveDiceHtml, publishLiveRoll, broadcastSheetStatuses, formatSecretRollSummary, canUseSecretRolls, isSecretRollActive, getCachedForeignSheet, getForeignSheetLoadedAt, isForeignSheetLoading, getForeignSheetError, fetchForeignCharacterSheet, fetchLobbyList
@@ -754,6 +754,12 @@ function computeAdvDisForRollContext({
         c1RawAutoDis+=dAbs;
         c1AdvSrc.push({val:dAbs,kind:'dis',scope:'hit',label:`${sz.atkInfo.formatted} vs. ${sz.targetInfo.formatted}`,srcName:`Größe (${sz.atkInfo.lvlStr} vs. ${sz.targetInfo.lvlStr})`,srcKind:'Größe'});
       }
+      const tgtFlink=getFlinkHitDisadvantage(opp.oppSheet);
+      if(tgtFlink.dis>0){
+        c1AutoDis+=tgtFlink.dis;
+        c1RawAutoDis+=tgtFlink.dis;
+        c1AdvSrc.push({val:tgtFlink.dis,kind:'dis',scope:'hit',label:`Ziel hat ${tgtFlink.label}`,srcName:`${opp.oppName}: ${tgtFlink.label}`,srcKind:'Statuseffekt'});
+      }
     }else if(opp.oppRollCat==='Trefferwurf'){
       const oppSz=getRelativeSizeHitMod(opp.oppSheet,selfSheet);
       if(oppSz.diff>0){
@@ -765,6 +771,12 @@ function computeAdvDisForRollContext({
         oppAutoDis+=dAbs;
         oppRawAutoDis+=dAbs;
         oppAdvSrc.push({val:dAbs,kind:'adv',oppOrigKind:'dis',fromOpponent:true,oppName:opp.oppName,scope:'hit',label:`${oppSz.atkInfo.formatted} vs. ${oppSz.targetInfo.formatted}`,srcName:`Größe (${oppSz.atkInfo.lvlStr} vs. ${oppSz.targetInfo.lvlStr})`,srcKind:'Größe'});
+      }
+      const selfFlink=selfSheet?getFlinkHitDisadvantage(selfSheet):{dis:0};
+      if(selfFlink.dis>0){
+        oppAutoDis+=selfFlink.dis;
+        oppRawAutoDis+=selfFlink.dis;
+        oppAdvSrc.push({val:selfFlink.dis,kind:'adv',oppOrigKind:'dis',fromOpponent:true,oppName:opp.oppName,scope:'hit',label:`Eigener Status ${selfFlink.label}`,srcName:`${selfFlink.label} (Erschwernis f. Angreifer)`,srcKind:'Statuseffekt'});
       }
     }
   }
@@ -1375,24 +1387,27 @@ export function buildAdvDisInnerHtml(T){
       <span class="t-mut font-semibold">± gilt für beide</span>
     </div>`;
   })():'';
-  return `<div class="grid grid-cols-[1fr_auto_1fr] gap-1.5 items-center min-w-0 tabular">
+  const wehrlosDiceBanner=(!isLobbyNeutralDice()&&S.statusEffects?.wehrlos?.active)
+    ?`<div class="px-2 py-1.5 rounded-lg border st-tone-danger flex items-center gap-1.5 text-[11px] leading-snug mb-1"><span class="st-txt-danger shrink-0">${icon('alertTriangle','w-3.5 h-3.5')}</span><span><strong class="st-txt-danger">Wehrlos:</strong> Du kannst aktuell keine Aktionen einsetzen (Hinweis – Wurf bleibt möglich).</span></div>`
+    :'';
+  return `${wehrlosDiceBanner}<div class="grid grid-cols-[1fr_auto_1fr] gap-1.5 items-center min-w-0 tabular">
     <div ${aTip} class="st-dice-stat-pill is-adv ${aTip?'cursor-help':''}">
       <div class="min-w-0">
-        <div class="text-[9px] font-bold st-txt-ok uppercase tracking-wider leading-none">Vorteile</div>
+        <div class="text-[9px] font-bold st-txt-ok uppercase tracking-wider leading-none">Test-Vorteile</div>
         <div class="font-black text-sm leading-tight mt-0.5 flex items-baseline gap-1"><span>${D.adv}</span>${(T.autoAdv||T.advAdj)?`<span class="text-[10px] font-semibold st-txt-ok">(${T.autoAdv}${T.advAdj?fmtSign(T.advAdj):''})</span>`:''}</div>
       </div>
-      <div class="flex gap-1 shrink-0"><button type="button" data-action="adv-step" data-d="-1" ${D.adv<=0?'disabled':''} aria-label="Vorteile minus 1" class="btn w-7 h-7 p-0">−</button><button type="button" data-action="adv-step" data-d="1" aria-label="Vorteile plus 1" class="btn btn-ok w-7 h-7 p-0">+</button></div>
+      <div class="flex gap-1 shrink-0"><button type="button" data-action="adv-step" data-d="-1" ${D.adv<=0?'disabled':''} aria-label="Test-Vorteile minus 1" class="btn w-7 h-7 p-0">−</button><button type="button" data-action="adv-step" data-d="1" aria-label="Test-Vorteile plus 1" class="btn btn-ok w-7 h-7 p-0">+</button></div>
     </div>
     <div class="flex flex-col items-center gap-0.5 shrink-0">
-      <span class="st-dice-net-pill ${netCls}" data-tip="${T.net>0?`${Math.abs(T.rawNet)} Netto-Vorteil (${fmtSign(netBonus)})`:T.net<0?`${Math.abs(T.rawNet)} Netto-Nachteil (${netBonus})`:'Ausgeglichen (±0)'}">${netShort}</span>
-      ${hasAdvDisAdj?`<button type="button" data-action="reset-dice-advdis" data-tip="Auf automatisch berechnete Vor-/Nachteile zurücksetzen" class="text-[10px] font-bold st-txt-warn hover:underline leading-none cursor-pointer">↺ Auto</button>`:''}
+      <span class="st-dice-net-pill ${netCls}" data-tip="${T.net>0?`${Math.abs(T.rawNet)} Netto-Test-Vorteil (${fmtSign(netBonus)})`:T.net<0?`${Math.abs(T.rawNet)} Netto-Test-Nachteil (${netBonus})`:'Ausgeglichen (±0)'}">${netShort}</span>
+      ${hasAdvDisAdj?`<button type="button" data-action="reset-dice-advdis" data-tip="Auf automatisch berechnete Test-Vor-/Nachteile zurücksetzen" class="text-[10px] font-bold st-txt-warn hover:underline leading-none cursor-pointer">↺ Auto</button>`:''}
     </div>
     <div ${dTip} class="st-dice-stat-pill is-dis ${dTip?'cursor-help':''}">
       <div class="min-w-0">
-        <div class="text-[9px] font-bold st-txt-danger uppercase tracking-wider leading-none">Nachteile</div>
+        <div class="text-[9px] font-bold st-txt-danger uppercase tracking-wider leading-none">Test-Nachteile</div>
         <div class="font-black text-sm leading-tight mt-0.5 flex items-baseline gap-1"><span>${D.dis}</span>${(T.autoDis||T.disAdj)?`<span class="text-[10px] font-semibold st-txt-danger">(${T.autoDis}${T.disAdj?fmtSign(T.disAdj):''})</span>`:''}</div>
       </div>
-      <div class="flex gap-1 shrink-0"><button type="button" data-action="dis-step" data-d="-1" ${D.dis<=0?'disabled':''} aria-label="Nachteile minus 1" class="btn w-7 h-7 p-0">−</button><button type="button" data-action="dis-step" data-d="1" aria-label="Nachteile plus 1" class="btn btn-err w-7 h-7 p-0 font-bold">+</button></div>
+      <div class="flex gap-1 shrink-0"><button type="button" data-action="dis-step" data-d="-1" ${D.dis<=0?'disabled':''} aria-label="Test-Nachteile minus 1" class="btn w-7 h-7 p-0">−</button><button type="button" data-action="dis-step" data-d="1" aria-label="Test-Nachteile plus 1" class="btn btn-err w-7 h-7 p-0 font-bold">+</button></div>
     </div>
   </div>
   ${dwAdvRowHtml}
@@ -3695,7 +3710,7 @@ export function executeAllPowerTests(opts = {}){
                 op: sp.op === 'remove' ? 'remove' : 'apply',
                 removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
                 k, stacks: stk, durType: sp.durType || 'default', durN: sp.durN || 1, durOwner: sp.durOwner || 'target',
-                overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir || 1, checked: true
+                overrideInternal: Boolean(sp.overrideInternal), iniDir: normIniDir(sp.iniDir, k === 'abgelenkt' ? -1 : 1), checked: true
               }, S);
             }).filter(Boolean);
           });
@@ -3730,7 +3745,7 @@ export function executeAllPowerTests(opts = {}){
           op: sp.op === 'remove' ? 'remove' : 'apply',
           removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
           k, stacks: evStk, durType: sp.durType || 'default', durN: sp.durN || 1, durOwner: sp.durOwner || 'target',
-          overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir || 1
+          overrideInternal: Boolean(sp.overrideInternal), iniDir: normIniDir(sp.iniDir, k === 'abgelenkt' ? -1 : 1)
         });
       });
     });
@@ -3877,7 +3892,7 @@ export function executeDiceRoll(opts={}){
             return buildStatusOfferPayloadEntry({
               op:sp.op==='remove'?'remove':'apply', removeMode:sp.removeMode==='stacks'?'stacks':'all',
               k, stacks:stk, durType:sp.durType||'default', durN:sp.durN||1, durOwner:sp.durOwner||'target',
-              overrideInternal:Boolean(sp.overrideInternal), iniDir:sp.iniDir||1, checked:true
+              overrideInternal:Boolean(sp.overrideInternal), iniDir:normIniDir(sp.iniDir,k==='abgelenkt'?-1:1), checked:true
             },S);
           }).filter(Boolean);
         });

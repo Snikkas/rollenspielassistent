@@ -12,7 +12,7 @@ import {
   renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwMainArts, getPwTermTip, getPwTierTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, getBaseForm, getActiveForm, isAlternateFormActive, syncActiveFormSnapshot, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot, NPC_STANCES, getNpcStanceMeta
 } from './state.js';
 import {
-  formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem
+  formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem, renderDynamicRtfHtml
 } from './calc.js';
 import {
   updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, fetchTrashedCharacters, syncSheetPresenceLifecycle
@@ -1134,9 +1134,21 @@ export function countPwLibSelectedTotal(){
     + Object.values(PWLIB.selPwIds||{}).filter(Boolean).length
     + Object.values(PWLIB.selAugIds||{}).filter(Boolean).length;
 }
+export function isLibItemInSheet(it,isAug=false){
+  if(!it) return false;
+  const list=isAug?(S.augments||[]):(S.powers||[]);
+  const tid=String(it.templateId||it.id||'').trim();
+  const nm=String(it.name||'').trim().toLowerCase();
+  return list.some(x=>{
+    if(!x) return false;
+    if(tid&&String(x.templateId||x.id||'').trim()===tid) return true;
+    if(nm&&String(x.name||'').trim().toLowerCase()===nm) return true;
+    return false;
+  });
+}
 export function renderPwLibImportOptsHtml(){
   const flatSecs=getPwSecOptionsFlat();
-  return `<div class="subcard p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+  return `<div class="subcard p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
     <div class="min-w-0">
       <label class="block text-[10px] font-extrabold t-mut uppercase tracking-wider mb-1">Duplikat-Verhalten</label>
       <select data-pwlib-sel="dedupeMode" class="inp w-full min-w-0 text-xs font-semibold">
@@ -1148,8 +1160,8 @@ export function renderPwLibImportOptsHtml(){
     <div class="min-w-0">
       <label class="block text-[10px] font-extrabold t-mut uppercase tracking-wider mb-1">Ziel-Sektion (optional)</label>
       <select data-pwlib-sel="targetSecId" class="inp w-full min-w-0 text-xs font-semibold">
-        <option value="" ${!PWLIB.targetSecId?'selected':''}>— Original-Struktur / Hauptebene —</option>
-        ${flatSecs.map(s=>`<option value="${esc(s.id)}" ${PWLIB.targetSecId===s.id?'selected':''}>${'↳ '.repeat(Math.min(3,s.depth))}📁 ${esc(s.name)}</option>`).join('')}
+        <option value="" ${!PWLIB.targetSecId?'selected':''}>Original-Struktur / Hauptebene</option>
+        ${flatSecs.map(s=>`<option value="${esc(s.id)}" ${PWLIB.targetSecId===s.id?'selected':''}>${'— '.repeat(Math.min(3,s.depth))}${esc(s.name)}</option>`).join('')}
       </select>
     </div>
   </div>`;
@@ -1170,7 +1182,7 @@ export function refreshPwLibListDOM(){
   if(footCnt){
     const tot=countPwLibSelectedTotal();
     footCnt.disabled=tot===0;
-    footCnt.textContent=tot?`📥 Auswahl importieren (${tot})`:'📥 Auswahl importieren';
+    footCnt.innerHTML=`${icon('download','w-3.5 h-3.5')}<span>Auswahl importieren${tot?` (${tot})`:''}</span>`;
   }
   const clearBtn=$('pwlibSelClearBtn');
   if(clearBtn){
@@ -1183,72 +1195,122 @@ export function renderPwLibPackListHtml(){
   const curTab=PWLIB.tab==='server'?'basis':(PWLIB.tab||'basis');
   const q=String(PWLIB.search||'').trim().toLowerCase();
   const fTier=String(PWLIB.filterTier||'').trim();
+  const fArt=String(PWLIB.filterArt||'').trim();
+  const fGroup=String(PWLIB.filterGroup||'').trim();
   const openPacks=PWLIB.openPacks||(PWLIB.openPacks={});
   const openAugFolders=PWLIB.openAugFolders||(PWLIB.openAugFolders={});
   const isNodeOpen=(map,key,autoOpen)=>Object.prototype.hasOwnProperty.call(map,key)?Boolean(map[key]):Boolean(autoOpen);
+  const M=calcActiveMods(S);
   const itemTierKey=it=>PW_TIERS[it?.tier]?it.tier:'marginal';
   const itemMatchesTier=it=>!fTier||itemTierKey(it)===fTier;
+  const itemMatchesArt=it=>!fArt||getPwMainArts(it).includes(fArt);
+  const itemMatchesGroup=(it,pk)=>{
+    if(!fGroup) return true;
+    const sec=Array.isArray(pk?.sections)?pk.sections.find(s=>s&&s.id===it.sectionId):null;
+    const grp=String(it?.genericGroup||sec?.name||'Allgemein').trim()||'Allgemein';
+    return grp===fGroup;
+  };
   const itemMatchesQuery=it=>{
     if(!q) return true;
-    const hay=[it?.name,it?.genericGroup,it?.genericCond,...getPwMainArts(it),it?.req,...(Array.isArray(it?.actionSubs)?it.actionSubs:[]),...(Array.isArray(it?.tags)?it.tags:[]),stripHtml(it?.desc||''),stripHtml(it?.effects||''),stripHtml(it?.notes||'')].join(' ').toLowerCase();
+    const hay=[it?.name,it?.genericGroup,it?.genericCond,...getPwMainArts(it),it?.req,...(Array.isArray(it?.actionSubs)?it.actionSubs:[]),...(Array.isArray(it?.tags)?it.tags:[]),stripHtml(it?.desc||''),stripHtml(it?.effects||''),stripHtml(it?.rules||it?.notes||'')].join(' ').toLowerCase();
     return hay.includes(q);
   };
 
   if(PWLIB.loading&&!allPacks.length){
-    return `<div class="subcard py-10 text-center text-xs t-mut">⏳ Lade Kräfte-Bibliothek vom Server…</div>`;
+    return `<div class="subcard py-10 text-center text-xs t-mut inline-flex items-center justify-center gap-2 w-full">${icon('refresh','w-4 h-4')}<span>Lade Kräfte-Bibliothek vom Server…</span></div>`;
   }
 
-  const renderItemPreviewHtml=(it,isGeneric)=>{
+  const visibleEntries=[];
+  const registerEntry=(key,it,pk,isAug,isGeneric)=>{
+    visibleEntries.push({key,it,pk,isAug,isGeneric});
+  };
+
+  const renderDetailBodyHtml=(entry,{isInspector=false}={})=>{
+    const {it,pk,isAug,isGeneric}=entry;
+    const id=String(it.id||'');
+    const tKey=itemTierKey(it), tInfo=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
+    const c=calcPwCost(it);
+    const spLabel=tKey==='basisaktion'&&c.sp===0?'Basisaktion (0 SP)':`${tInfo.l} · ${c.sp} SP${c.msp?` + ${c.msp} MsP`:''}`;
+    const mArts=getPwMainArts(it);
+    const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
+    const itemTags=Array.isArray(it.tags)?it.tags.filter(t=>String(t||'').trim()):[];
+    const uCostTxt=formatPwUseCosts(it);
     const reqTxt=String(it?.req||'').trim();
+    const condTxt=String(it?.genericCond||'').trim();
     const descHtml=String(it?.desc||'').trim();
     const effHtml=String(it?.effects||'').trim();
-    const notesHtml=String(it?.notes||'').trim();
-    const condTxt=String(it?.genericCond||'').trim();
-    return `<div class="mt-2 pt-2 border-t bdr-line space-y-1.5 text-xs leading-relaxed">
-      ${isGeneric&&condTxt?`<div class="text-[11px] font-bold text-acc">🔗 Gilt für: <span class="font-normal">${esc(condTxt)}</span></div>`:''}
-      ${reqTxt&&reqTxt!=='-'?`<div class="text-[11px]"><span class="font-extrabold t-mut uppercase text-[10px]">Voraussetzungen:</span> ${esc(reqTxt)}</div>`:''}
-      ${descHtml?`<div class="t-mut italic">${descHtml}</div>`:''}
-      ${effHtml?`<div class="p-2 rounded-lg border bdr-line bg-[var(--st-subtle)]"><div class="text-[10px] font-extrabold t-mut uppercase tracking-wider mb-0.5">Effekte</div><div>${effHtml}</div></div>`:''}
-      ${notesHtml?`<div class="text-[11px] t-mut"><span class="font-extrabold uppercase text-[10px]">Zusatzinfos:</span> ${notesHtml}</div>`:''}
+    const rulesHtml=String(it?.rules||it?.notes||'').trim();
+    const inSheet=isLibItemInSheet(it,isAug);
+    const checked=Boolean(isAug?PWLIB.selAugIds?.[id]:PWLIB.selPwIds?.[id]);
+    const importBtnLabel=inSheet?(it.allowDuplicate?'Erneut importieren':'Aktualisieren / erneut'):'In Bogen importieren';
+    return `<div class="space-y-3 text-xs leading-relaxed min-w-0">
+      ${isInspector?`<div class="space-y-2 pb-2.5 border-b bdr-line">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <h3 class="text-sm font-black tracking-tight break-words">${esc(it.name||(isAug?'Unbenanntes Augment':'Unbenannte Kraft'))}</h3>
+              ${inSheet?`<span class="st-pwlib-in-sheet">${icon('check','w-3 h-3')}<span>Im Bogen</span></span>`:''}
+            </div>
+            <div class="text-[11px] t-mut mt-0.5">${esc(pk.name)}${isGeneric&&it.genericGroup?` · ${esc(it.genericGroup)}`:''}</div>
+          </div>
+          <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold border shrink-0 tabular cursor-help ${tBadgeCls}" data-tip="${esc(getPwTierTip(tKey))}">${esc(spLabel)}</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1">
+          ${mArts.map(a=>{const tip=getPwTermTip(a);return `<span class="st-pwlib-tag ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(a)}</span>`;}).join('')}
+          ${itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="st-pwlib-tag is-sub ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('')}
+          ${itemTags.map(tg=>{const tip=getPwTermTip(tg);return `<span class="st-pwlib-tag ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(tg)}</span>`;}).join('')}
+          ${uCostTxt?`<span class="st-pwlib-tag is-cost tabular">${icon('zap','w-2.5 h-2.5')}<span>${esc(uCostTxt)}</span></span>`:''}
+          ${isGeneric&&it.allowDuplicate?`<span class="st-pwlib-tag is-dup">${icon('copy','w-2.5 h-2.5')}<span>Duplikat erlaubt</span></span>`:''}
+        </div>
+      </div>`:''}
+      ${isGeneric&&condTxt?`<div class="p-2 rounded-lg border bdr-acc bg-acc-soft/15 text-[11px] flex items-start gap-1.5"><span class="text-acc shrink-0 mt-0.5">${icon('link','w-3.5 h-3.5')}</span><div><strong class="text-acc">Gilt für:</strong> ${esc(condTxt)}</div></div>`:''}
+      ${reqTxt&&reqTxt!=='-'?`<div class="text-[11px]"><span class="font-extrabold t-mut uppercase text-[10px] tracking-wider">Voraussetzungen:</span> ${esc(reqTxt)}</div>`:''}
+      ${descHtml?`<div class="t-mut italic rtf-box break-words">${renderDynamicRtfHtml(descHtml,M,S)}</div>`:''}
+      ${effHtml?`<div class="p-2.5 rounded-lg border bdr-line bg-[var(--st-subtle)] space-y-1"><div class="text-[10px] font-extrabold t-mut uppercase tracking-wider">Effekte</div><div class="rtf-box break-words">${renderDynamicRtfHtml(effHtml,M,S)}</div></div>`:''}
+      ${rulesHtml?`<div class="p-2.5 rounded-lg border bdr-line bg-[var(--surf)] space-y-1"><div class="text-[10px] font-extrabold t-mut uppercase tracking-wider">Zusätzliche Regeln &amp; Infos</div><div class="text-[11px] rtf-box break-words">${renderDynamicRtfHtml(rulesHtml,M,S)}</div></div>`:''}
+      <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t bdr-line">
+        <button type="button" data-action="pwlib-quick-import" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" class="btn btn-pri py-1.5 px-3 text-xs font-extrabold inline-flex items-center gap-1.5">${icon('download','w-3.5 h-3.5')}<span>${esc(importBtnLabel)}</span></button>
+        <button type="button" data-action="pwlib-toggle-sel" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" class="btn py-1.5 px-2.5 text-xs font-bold inline-flex items-center gap-1 ${checked?'btn-ok':''}">${icon(checked?'check':'plus','w-3.5 h-3.5')}<span>${checked?'Ausgewählt':'Zur Auswahl'}</span></button>
+      </div>
     </div>`;
   };
 
   const renderItemRow=(it,pk,isAug,{ indent=false, isGeneric=false }={})=>{
     if(fTier&&!itemMatchesTier(it)) return '';
     const id=String(it.id||'');
-    const prevKey=`${pk.id}::${id}`;
-    const isPrevOpen=PWLIB.previewId===prevKey;
+    const itemKey=`${pk.id}::${id}`;
+    const entry={key:itemKey,it,pk,isAug,isGeneric};
+    registerEntry(itemKey,it,pk,isAug,isGeneric);
     const checked=Boolean(isAug?PWLIB.selAugIds?.[id]:PWLIB.selPwIds?.[id]);
-    const tKey=itemTierKey(it), tInfo=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
+    const inSheet=isLibItemInSheet(it,isAug);
+    const isInsp=PWLIB.inspectKey===itemKey;
+    const tKey=itemTierKey(it), tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
     const c=calcPwCost(it);
     const uCostTxt=formatPwUseCosts(it);
     const prevTxt=stripHtml(it.desc||it.effects||'').replace(/\s+/g,' ').trim();
-    const isQueryHit=Boolean(q&&itemMatchesQuery(it));
     const mArts=getPwMainArts(it);
     const itemActionSubs=DEF_ACTION_SUBS.filter(a=>Array.isArray(it.actionSubs)&&it.actionSubs.includes(a));
-    const spLabel=tKey==='basisaktion'&&c.sp===0?'Basis':`${c.sp} SP${c.msp?` + ${c.msp}M`:''}`;
-    return `<div class="rounded-xl border transition-colors p-2.5 min-w-0 ${checked?'bdr-acc bg-acc-soft/20':'bdr-line bg-[var(--surf2)]/65 hover:border-sky-400/45'} ${indent?'border-l-2 border-l-amber-400/60':''} ${isQueryHit?'ring-1 ring-amber-400/45':''}">
-      <div class="flex flex-wrap items-start justify-between gap-2 min-w-0">
-        <button type="button" data-action="pwlib-toggle-sel" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" class="flex items-start gap-2.5 min-w-0 flex-1 text-left cursor-pointer">
-          <span class="w-5 h-5 rounded-md border flex items-center justify-center text-xs font-black shrink-0 mt-0.5 transition-colors ${checked?'bg-[var(--acc)] text-slate-950 border-transparent':'bdr-line bg-[var(--st-subtle)] t-mut'}">${checked?'✓':''}</span>
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-              <span class="font-extrabold text-xs sm:text-[13px] break-words">${esc(it.name||(isAug?'Unbenanntes Augment':'Unbenannte Kraft'))}</span>
-              ${mArts.map(a=>`<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-[var(--st-subtle)] border bdr-line t-mut shrink-0">${esc(a)}</span>`).join('')}
-              ${itemActionSubs.map(asub=>{const tip=getPwTermTip(asub);return `<span class="px-1.5 py-0.2 rounded text-[10px] font-bold border border-indigo-400/50 bg-indigo-500/12 st-txt-mlp shrink-0 ${tip?'cursor-help':''}" ${tip?`data-tip="${esc(tip)}"`:''}>${esc(asub)}</span>`;}).join('')}
-              ${isGeneric&&it.allowDuplicate?`<span data-tip="Dieses Augment kann mehrfach für dieselbe Kraft erworben werden" class="px-1.5 py-0.2 rounded text-[10px] font-extrabold border border-cyan-400/50 bg-cyan-500/12 st-txt-info shrink-0">∞ Mehrfach</span>`:''}
-            </div>
-            ${!isPrevOpen&&prevTxt?`<div class="text-[11px] t-mut line-clamp-1 mt-0.5">${esc(prevTxt.slice(0,130))}${prevTxt.length>130?'…':''}</div>`:''}
+    const spLabel=tKey==='basisaktion'&&c.sp===0?'Basis':`${c.sp} SP${c.msp?`+${c.msp}M`:''}`;
+    return `<div class="st-pwlib-row ${checked?'is-selected':''} ${isInsp?'is-inspected':''} ${indent?'is-indent':''}" data-pwlib-row="${esc(itemKey)}">
+      <div class="st-pwlib-row-main">
+        <button type="button" data-action="pwlib-toggle-sel" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" aria-label="${checked?'Abwählen':'Auswählen'}" class="st-pwlib-check ${checked?'is-checked':''}">${checked?icon('check','w-3 h-3'):''}</button>
+        <button type="button" data-action="pwlib-inspect" data-key="${esc(itemKey)}" class="min-w-0 flex-1 text-left cursor-pointer space-y-1">
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+            <span class="font-extrabold text-xs sm:text-[13px] leading-snug break-words">${esc(it.name||(isAug?'Unbenanntes Augment':'Unbenannte Kraft'))}</span>
+            ${inSheet?`<span class="st-pwlib-in-sheet">${icon('check','w-2.5 h-2.5')}<span>Im Bogen</span></span>`:''}
+            ${isGeneric&&it.allowDuplicate?`<span class="st-pwlib-tag is-dup" data-tip="Mehrfach erwerbbar">${icon('copy','w-2.5 h-2.5')}<span>Duplikat</span></span>`:''}
           </div>
+          <div class="flex flex-wrap items-center gap-1">
+            ${mArts.map(a=>`<span class="st-pwlib-tag">${esc(a)}</span>`).join('')}
+            ${itemActionSubs.map(asub=>`<span class="st-pwlib-tag is-sub">${esc(asub)}</span>`).join('')}
+            ${uCostTxt?`<span class="st-pwlib-tag is-cost tabular">${icon('zap','w-2.5 h-2.5')}<span>${esc(uCostTxt)}</span></span>`:''}
+            ${(curTab==='packs'||curTab==='generic')?`<span class="px-1.5 py-0.2 rounded text-[10px] font-extrabold border tabular ${tBadgeCls}">${esc(spLabel)}</span>`:''}
+          </div>
+          ${!isInsp&&prevTxt?`<div class="text-[11px] t-mut line-clamp-1">${esc(prevTxt.slice(0,120))}${prevTxt.length>120?'…':''}</div>`:''}
         </button>
-        <div class="flex items-center gap-1 shrink-0 tabular">
-          <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border cursor-help ${tBadgeCls}" data-tip="${esc(getPwTierTip(tKey))}">${esc(spLabel)}</span>
-          ${uCostTxt?`<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold text-acc bg-acc-soft/30 border bdr-acc">⚡ ${esc(uCostTxt)}</span>`:''}
-          <button type="button" data-action="pwlib-toggle-preview" data-key="${esc(prevKey)}" data-tip="${isPrevOpen?'Details ausblenden':'Vollständige Regeln anzeigen'}" class="btn h-6 w-6 p-0 text-[11px] ${isPrevOpen?'btn-pri':''}">${isPrevOpen?'▾':'ⓘ'}</button>
-          <button type="button" data-action="pwlib-quick-import" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" data-tip="Direkt in den Charakterbogen importieren" class="btn h-6 px-2 text-[10px] font-black bg-acc-soft bdr-acc text-acc">+ Import</button>
-        </div>
+        <button type="button" data-action="pwlib-quick-import" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" data-tip="Direkt in den Charakterbogen importieren" aria-label="Direkt importieren" class="btn py-1 px-2 text-[10px] font-extrabold bg-acc-soft bdr-acc text-acc shrink-0 inline-flex items-center gap-1">${icon('plus','w-3 h-3')}<span class="hidden sm:inline">Import</span></button>
       </div>
-      ${isPrevOpen?renderItemPreviewHtml(it,isGeneric):''}
+      ${isInsp?`<div class="st-pwlib-mobile-detail">${renderDetailBodyHtml(entry,{isInspector:false})}</div>`:''}
     </div>`;
   };
 
@@ -1257,8 +1319,9 @@ export function renderPwLibPackListHtml(){
     const ownAugs=(pk.augments||[]).filter(a=>a&&!a.isGeneric&&String(a.parentPowerId||'')===pid);
     const tierAugs=ownAugs.filter(itemMatchesTier);
     const qAugs=q?tierAugs.filter(itemMatchesQuery):tierAugs;
+    const pMatchesFilters=(!fTier||itemMatchesTier(p))&&(!fArt||itemMatchesArt(p));
     const pMatchesQ=!q||itemMatchesQuery(p);
-    const showP=(!fTier||itemMatchesTier(p))&&(pMatchesQ||qAugs.length>0);
+    const showP=pMatchesFilters&&(pMatchesQ||qAugs.length>0);
     const showAugs=q&&!pMatchesQ?qAugs:tierAugs;
     if(!showP&&!showAugs.length) return '';
     const fkey=`${pk.id}::${pid}`;
@@ -1267,44 +1330,60 @@ export function renderPwLibPackListHtml(){
     const allAugsSel=augIds.length>0&&selInAugs===augIds.length;
     const isAugOpen=isNodeOpen(openAugFolders,fkey,Boolean(q&&qAugs.length>0));
     const pRow=showP?renderItemRow(p,pk,false):'';
-    const augBlock=showAugs.length?`<div class="ml-3 sm:ml-5 pl-2.5 border-l-2 bdr-line space-y-1.5">
+    const augBlock=showAugs.length?`<div class="ml-3 sm:ml-4 pl-2.5 border-l-2 bdr-line space-y-1.5 mt-1">
       <div class="flex items-center justify-between gap-1.5 py-0.5">
-        <button type="button" data-action="pwlib-toggle-aug-folder" data-fkey="${esc(fkey)}" data-open="${isAugOpen?'1':'0'}" class="inline-flex items-center gap-1.5 text-[11px] font-extrabold t-mut hover:text-[var(--txt)] cursor-pointer">
-          <span class="w-3.5 text-center">${isAugOpen?'▾':'▸'}</span>
-          <span>🧩 ${showAugs.length} ${showAugs.length===1?'Augment':'Augmente'}</span>
-          ${selInAugs?`<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-acc-soft text-acc border bdr-acc tabular">${selInAugs}/${showAugs.length}</span>`:''}
+        <button type="button" data-action="pwlib-toggle-aug-folder" data-fkey="${esc(fkey)}" data-open="${isAugOpen?'1':'0'}" class="inline-flex items-center gap-1.5 text-[11px] font-bold t-mut hover:text-[var(--txt)] cursor-pointer">
+          ${icon(isAugOpen?'chevronDown':'chevronRight','w-3.5 h-3.5')}
+          ${icon('puzzle','w-3 h-3')}
+          <span>${showAugs.length} ${showAugs.length===1?'Augment':'Augmente'}</span>
+          ${selInAugs?`<span class="st-pwlib-tag is-dup tabular">${selInAugs}/${showAugs.length}</span>`:''}
         </button>
         ${isAugOpen?`<button type="button" data-action="pwlib-toggle-aug-folder-all" data-pack="${esc(pk.id)}" data-power="${esc(pid)}" class="text-[10px] font-extrabold text-acc hover:underline cursor-pointer">${allAugsSel?'Alle abwählen':'Alle wählen'}</button>`:''}
       </div>
       ${isAugOpen?`<div class="space-y-1.5">${showAugs.map(a=>renderItemRow(a,pk,true,{indent:true})).filter(Boolean).join('')}</div>`:''}
     </div>`:'';
-    return `<div class="space-y-1.5">${pRow}${augBlock}</div>`;
+    return `<div class="space-y-1">${pRow}${augBlock}</div>`;
+  };
+
+  const renderSplitLayout=(listHtml,subBarHtml='')=>{
+    const activeEntry=visibleEntries.find(e=>e.key===PWLIB.inspectKey)||visibleEntries[0]||null;
+    const visPayload=JSON.stringify(visibleEntries.map(e=>({kind:e.isAug?'augment':'power',id:String(e.it.id||'')})));
+    const allVisSel=visibleEntries.length>0&&visibleEntries.every(e=>Boolean(e.isAug?PWLIB.selAugIds?.[String(e.it.id||'')]:PWLIB.selPwIds?.[String(e.it.id||'')]));
+    const autoSubBar=subBarHtml||`<div class="st-pwlib-subbar">
+      <span class="t-mut font-semibold tabular">${visibleEntries.length} ${visibleEntries.length===1?'Eintrag':'Einträge'} angezeigt</span>
+      ${visibleEntries.length?`<button type="button" data-action="pwlib-select-visible" data-items="${esc(visPayload)}" class="btn py-0.5 px-2 text-[11px] font-bold inline-flex items-center gap-1">${icon(allVisSel?'close':'check','w-3 h-3')}<span>${allVisSel?'Sichtbare abwählen':'Alle sichtbaren wählen'}</span></button>`:''}
+    </div>`;
+    const inspectorHtml=activeEntry
+      ?`<aside class="st-pwlib-inspector" data-pwlib-scroll="inspector">${renderDetailBodyHtml(activeEntry,{isInspector:true})}</aside>`
+      :`<aside class="st-pwlib-inspector flex flex-col items-center justify-center text-center py-10 text-xs t-mut gap-2">${icon('info','w-5 h-5 opacity-60')}<span>Wähle links einen Eintrag aus, um vollständige Regeln &amp; Live-Werte zu sehen.</span></aside>`;
+    return `<div class="space-y-2.5 min-w-0">${autoSubBar}<div class="st-pwlib-split"><div class="st-pwlib-list" data-pwlib-scroll="list">${listHtml}</div>${inspectorHtml}</div></div>`;
   };
 
   if(curTab==='basis'){
     const basisPack=allPacks.find(p=>p.isBasisPack||p.id==='basisaktionen');
     if(!basisPack){
-      return `<div class="subcard border-dashed py-8 text-center text-xs t-mut">Kein Basisaktionen-Paket gefunden. Klicke oben auf „🔄 Neu laden“.</div>`;
+      return `<div class="subcard border-dashed py-8 text-center text-xs t-mut flex flex-col items-center gap-2">${icon('star','w-5 h-5 opacity-60')}<span>Kein Basisaktionen-Paket gefunden. Klicke oben auf „Neu laden“.</span></div>`;
     }
     const blocks=(basisPack.powers||[]).map(p=>renderPowerBlock(p,basisPack)).filter(Boolean);
     const pwIds=new Set((basisPack.powers||[]).map(p=>String(p.id||'')));
     const orphanAugs=(basisPack.augments||[]).filter(a=>a&&(!a.parentPowerId||!pwIds.has(String(a.parentPowerId)))&&itemMatchesTier(a)&&itemMatchesQuery(a));
     if(!blocks.length&&!orphanAugs.length){
-      return `<div class="subcard border-dashed py-8 text-center text-xs t-mut">Keine Basisaktionen oder Augmente für diesen Filter gefunden.</div>`;
+      return `<div class="subcard border-dashed py-8 text-center text-xs t-mut flex flex-col items-center gap-2">${icon('search','w-5 h-5 opacity-60')}<span>Keine Basisaktionen für diesen Filter gefunden.</span></div>`;
     }
-    return `<div class="space-y-2">
-      <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-xl border bdr-line bg-[var(--surf2)]/50 text-xs">
-        <div class="min-w-0">
-          <span class="font-extrabold">⭐ Basisaktionen</span>
-          <span class="t-mut ml-1.5 text-[11px]">Immer verfügbar (0 SP) · zugehörige Augmente direkt darunter aufklappbar</span>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-          <button type="button" data-action="pwlib-sync-basis" data-mode="skipExisting" ${PWLIB.loading?'disabled':''} data-tip="Ergänzt fehlende kostenlose Basisaktionen auf deinem Bogen" class="btn bg-acc-soft bdr-acc text-acc py-1 px-2 text-[11px] font-bold">Fehlende ergänzen</button>
-          <button type="button" data-action="pwlib-sync-basis" data-mode="updateExisting" ${PWLIB.loading?'disabled':''} data-tip="Aktualisiert Texte &amp; Aktionsarten bestehender Basisaktionen" class="btn py-1 px-2 text-[11px] font-bold">Texte aktualisieren</button>
-        </div>
+    const visPayload=JSON.stringify(visibleEntries.map(e=>({kind:e.isAug?'augment':'power',id:String(e.it.id||'')})));
+    const allVisSel=visibleEntries.length>0&&visibleEntries.every(e=>Boolean(e.isAug?PWLIB.selAugIds?.[String(e.it.id||'')]:PWLIB.selPwIds?.[String(e.it.id||'')]));
+    const basisBar=`<div class="st-pwlib-subbar">
+      <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+        <span class="font-extrabold inline-flex items-center gap-1">${icon('star','w-3.5 h-3.5 text-acc')}<span>Basisaktionen</span></span>
+        <span class="t-mut tabular">${visibleEntries.length} / ${(basisPack.powers||[]).length} · 0 SP</span>
       </div>
-      <div class="space-y-2">${blocks.join('')}${orphanAugs.map(a=>renderItemRow(a,basisPack,true)).join('')}</div>
+      <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
+        ${visibleEntries.length?`<button type="button" data-action="pwlib-select-visible" data-items="${esc(visPayload)}" class="btn py-1 px-2 text-[11px] font-bold inline-flex items-center gap-1">${icon(allVisSel?'close':'check','w-3 h-3')}<span>${allVisSel?'Auswahl aufheben':'Alle wählen'}</span></button>`:''}
+        <button type="button" data-action="pwlib-sync-basis" data-mode="skipExisting" ${PWLIB.loading?'disabled':''} data-tip="Ergänzt fehlende kostenlose Basisaktionen auf deinem Bogen" class="btn bg-acc-soft bdr-acc text-acc py-1 px-2 text-[11px] font-bold inline-flex items-center gap-1">${icon('plus','w-3 h-3')}<span>Fehlende ergänzen</span></button>
+        <button type="button" data-action="pwlib-sync-basis" data-mode="updateExisting" ${PWLIB.loading?'disabled':''} data-tip="Aktualisiert Texte &amp; Aktionsarten bestehender Basisaktionen" class="btn py-1 px-2 text-[11px] font-bold inline-flex items-center gap-1">${icon('refresh','w-3 h-3')}<span>Texte aktualisieren</span></button>
+      </div>
     </div>`;
+    return renderSplitLayout(`${blocks.join('')}${orphanAugs.map(a=>renderItemRow(a,basisPack,true)).join('')}`,basisBar);
   }
 
   if(curTab==='generic'){
@@ -1313,75 +1392,82 @@ export function renderPwLibPackListHtml(){
     genPacks.forEach(pk=>{
       (pk.augments||[]).forEach(a=>{
         if(!a) return;
-        if(!itemMatchesTier(a)||!itemMatchesQuery(a)) return;
+        if(!itemMatchesTier(a)||!itemMatchesGroup(a,pk)||!itemMatchesQuery(a)) return;
         const sec=Array.isArray(pk.sections)?pk.sections.find(s=>s&&s.id===a.sectionId):null;
         const grp=String(a.genericGroup||sec?.name||'Allgemein').trim()||'Allgemein';
         allGenEntries.push({ aug:a, pk, grp });
       });
     });
-    const infoBar=`<div class="px-3 py-2 rounded-xl border bdr-acc/45 bg-acc-soft/10 text-[11px] leading-snug flex items-start gap-2">
-      <span class="text-sm shrink-0">🧩</span>
-      <div><strong class="text-acc">Generische Augmente</strong> gehören zu keiner festen Kraft. Nach dem Import landen sie als <strong>Freie Augmente</strong> in deinem Kräfte-Reiter und können dort manuell jeder passenden Kraft zugeordnet werden.</div>
+    const infoBar=`<div class="st-pwlib-subbar">
+      <div class="flex items-start gap-2 min-w-0">
+        <span class="text-acc shrink-0 mt-0.5">${icon('puzzle','w-3.5 h-3.5')}</span>
+        <span class="text-[11px] t-mut leading-snug"><strong class="text-[var(--txt)]">Generische Augmente</strong> brauchen keine spezifische Aktion und landen als freie Augmente im Kräfte-Reiter (nach Spielleiter-Absprache jeder passenden Kraft zuordnen).</span>
+      </div>
     </div>`;
     if(!allGenEntries.length){
-      return `${infoBar}<div class="subcard border-dashed py-8 text-center text-xs t-mut">${genPacks.length?'Keine generischen Augmente für diesen Filter gefunden.':'Noch keine generischen Augmente in der Bibliothek hinterlegt.'}</div>`;
+      return `${infoBar}<div class="subcard border-dashed py-8 mt-2.5 text-center text-xs t-mut flex flex-col items-center gap-2">${icon('search','w-5 h-5 opacity-60')}<span>${genPacks.length?'Keine generischen Augmente für diesen Filter gefunden.':'Noch keine generischen Augmente in der Bibliothek hinterlegt.'}</span></div>`;
     }
     const groups=new Map();
     allGenEntries.forEach(entry=>{
       if(!groups.has(entry.grp)) groups.set(entry.grp,[]);
       groups.get(entry.grp).push(entry);
     });
-    return `${infoBar}<div class="space-y-3">${Array.from(groups.entries()).map(([grp,items])=>{
+    const groupedHtml=Array.from(groups.entries()).map(([grp,items])=>{
       const conds=[...new Set(items.map(x=>String(x.aug.genericCond||'').trim()).filter(Boolean))];
       return `<section class="space-y-1.5">
-        <div class="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-            <h4 class="text-xs font-black uppercase tracking-wider text-acc">${esc(grp)}</h4>
-            <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-[var(--st-subtle)] border bdr-line t-mut tabular">${items.length}</span>
-            ${conds.length===1?`<span class="text-[11px] t-mut">(${esc(conds[0])})</span>`:''}
-          </div>
+        <div class="flex flex-wrap items-center gap-1.5 px-1 pt-1">
+          <h4 class="text-[11px] font-black uppercase tracking-wider text-acc">${esc(grp)}</h4>
+          <span class="st-pwlib-tag tabular">${items.length}</span>
+          ${conds.length===1?`<span class="text-[11px] t-mut truncate">· ${esc(conds[0])}</span>`:''}
         </div>
         <div class="space-y-1.5">${items.map(({aug,pk})=>renderItemRow(aug,pk,true,{isGeneric:true})).join('')}</div>
       </section>`;
-    }).join('')}</div>`;
+    }).join('');
+    return `<div class="space-y-2.5">${infoBar}${renderSplitLayout(groupedHtml)}</div>`;
   }
 
-  // curTab === 'packs' (all other packs: Basics, Expertise, custom packs)
+  // curTab === 'packs'
   const otherPacks=allPacks.filter(p=>!p.isBasisPack&&p.id!=='basisaktionen'&&!p.isGenericPack&&p.id!=='generische_augmente');
+  if(!otherPacks.length){
+    return `<div class="subcard border-dashed py-10 px-4 text-center space-y-2">
+      <div class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[var(--st-subtle)] border bdr-line t-mut">${icon('package','w-4 h-4')}</div>
+      <div class="text-xs font-extrabold">Keine zusätzlichen Kräfte-Pakete vorhanden</div>
+      <p class="text-[11px] t-mut max-w-md mx-auto">Basisaktionen und generische Augmente findest du in den eigenen Tabs. Eigene <code>.json</code>-Pakete kannst du im Tab <strong>Lokal</strong> importieren.</p>
+      <button type="button" data-action="pwlib-tab" data-tab="local" class="btn py-1 px-3 text-xs font-bold inline-flex items-center gap-1.5">${icon('upload','w-3.5 h-3.5')}<span>Zum Tab Lokal</span></button>
+    </div>`;
+  }
   const renderedPacks=otherPacks.map(pk=>{
-    const secs=Array.isArray(pk.sections)?pk.sections:[];
     const pws=Array.isArray(pk.powers)?pk.powers:[];
     const augs=Array.isArray(pk.augments)?pk.augments:[];
     const pwIds=new Set(pws.map(p=>String(p.id||'')));
-    const secIds=new Set(secs.map(s=>String(s.id||'')));
     const blocksHtml=pws.map(p=>renderPowerBlock(p,pk)).filter(Boolean).join('');
     const looseAugs=augs.filter(a=>a&&(!a.parentPowerId||!pwIds.has(String(a.parentPowerId)))&&itemMatchesTier(a)&&itemMatchesQuery(a));
     const looseAugsHtml=looseAugs.map(a=>renderItemRow(a,pk,true)).filter(Boolean).join('');
     if((q||fTier)&&!blocksHtml&&!looseAugsHtml&&!String(pk.name||'').toLowerCase().includes(q)) return '';
     const isPackOpen=isNodeOpen(openPacks,pk.id,otherPacks.length<=4||Boolean(q));
     return `<div class="rounded-xl border bdr-line bg-[var(--surf)] overflow-hidden min-w-0">
-      <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-[var(--surf2)]/60">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[var(--surf2)]/70">
         <button type="button" data-action="pwlib-select-pack" data-id="${esc(pk.id)}" data-open="${isPackOpen?'1':'0'}" class="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer">
-          <span class="text-xs font-black t-mut w-4 shrink-0">${isPackOpen?'▾':'▸'}</span>
+          <span class="t-mut shrink-0">${icon(isPackOpen?'chevronDown':'chevronRight','w-3.5 h-3.5')}</span>
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="font-black text-xs sm:text-sm break-words">${esc(pk.name)}</span>
-              <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-[var(--st-subtle)] border bdr-line t-mut">${esc(pk.category||'Allgemein')}</span>
+              <span class="font-extrabold text-xs sm:text-sm break-words">${esc(pk.name)}</span>
+              <span class="st-pwlib-tag">${esc(pk.category||'Allgemein')}</span>
               <span class="text-[10px] t-mut tabular">${pws.length} ${pws.length===1?'Kraft':'Kräfte'}${augs.length?` · ${augs.length} Augm.`:''}</span>
             </div>
             ${pk.description?`<div class="text-[11px] t-mut truncate">${esc(pk.description)}</div>`:''}
           </div>
         </button>
-        <button type="button" data-action="pwlib-import-pack" data-id="${esc(pk.id)}" class="btn py-1 px-2.5 text-[11px] font-bold bg-acc-soft bdr-acc text-acc shrink-0">📥 Ganzes Paket</button>
+        <button type="button" data-action="pwlib-import-pack" data-id="${esc(pk.id)}" class="btn py-1 px-2.5 text-[11px] font-bold bg-acc-soft bdr-acc text-acc shrink-0 inline-flex items-center gap-1">${icon('download','w-3 h-3')}<span>Ganzes Paket</span></button>
       </div>
       ${isPackOpen?`<div class="p-2.5 space-y-2 border-t bdr-line">${blocksHtml}${looseAugsHtml}${!blocksHtml&&!looseAugsHtml?'<div class="text-xs t-mut text-center py-3">Keine passenden Einträge in diesem Paket.</div>':''}</div>`:''}
     </div>`;
   }).filter(Boolean);
 
   if(!renderedPacks.length){
-    return `<div class="subcard border-dashed py-8 text-center text-xs t-mut">Keine Kräfte-Pakete für diesen Filter gefunden.</div>`;
+    return `<div class="subcard border-dashed py-8 text-center text-xs t-mut flex flex-col items-center gap-2">${icon('search','w-5 h-5 opacity-60')}<span>Keine Kräfte-Pakete für diesen Filter gefunden.</span></div>`;
   }
-  return `<div class="space-y-2.5">${renderedPacks.join('')}</div>`;
+  return renderSplitLayout(`<div class="space-y-2.5">${renderedPacks.join('')}</div>`);
 }
 
 export function buildAdminDraftPack(){
@@ -3340,53 +3426,79 @@ export function renderModalBody(m,fromRenderAll=false){
     const modalTabs=`<div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b bdr-line">
       <div class="st-modal-tabs">
         <button type="button" data-action="pwlib-tab" data-tab="basis" class="st-modal-tab ${curTab==='basis'?'is-active':''}">${icon('star','w-3.5 h-3.5')}<span>Basisaktionen</span> <span class="opacity-75 tabular">${basisCnt}</span></button>
-        <button type="button" data-action="pwlib-tab" data-tab="packs" class="st-modal-tab ${curTab==='packs'?'is-active':''}">${icon('package','w-3.5 h-3.5')}<span>Kräfte &amp; Pakete</span> <span class="opacity-75 tabular">${otherCnt}</span></button>
+        <button type="button" data-action="pwlib-tab" data-tab="packs" class="st-modal-tab ${curTab==='packs'?'is-active':''}">${icon('package','w-3.5 h-3.5')}<span>Pakete</span> <span class="opacity-75 tabular">${otherCnt}</span></button>
         <button type="button" data-action="pwlib-tab" data-tab="generic" class="st-modal-tab ${curTab==='generic'?'is-active':''}">${icon('puzzle','w-3.5 h-3.5')}<span>Generisch</span> <span class="opacity-75 tabular">${genCnt}</span></button>
         <button type="button" data-action="pwlib-tab" data-tab="local" class="st-modal-tab ${curTab==='local'?'is-active':''}">${icon('folder','w-3.5 h-3.5')}<span>Lokal</span></button>
         ${CLOUD.isAdmin?`<button type="button" data-action="pwlib-tab" data-tab="admin" data-tip="Nur für Admin sichtbar – Globale Kräfte-Bibliothek bearbeiten" class="st-modal-tab is-admin ${curTab==='admin'?'is-active':''}">${icon('crown','w-3.5 h-3.5')}<span>Admin</span></button>`:''}
       </div>
-      <button type="button" data-action="pwlib-reload" ${PWLIB.loading?'disabled':''} aria-label="Bibliothek neu laden" data-tip="${PWLIB.lastLoadedTs?`Stand: ${esc(PWLIB.lastLoadedTs)}`:'Bibliothek neu laden'}" class="btn py-1 px-2.5 text-xs shrink-0 inline-flex items-center justify-center">${icon('refresh','w-3.5 h-3.5')}</button>
+      <button type="button" data-action="pwlib-reload" ${PWLIB.loading?'disabled':''} aria-label="Bibliothek neu laden" data-tip="${PWLIB.lastLoadedTs?`Stand: ${esc(PWLIB.lastLoadedTs)}`:'Bibliothek neu laden'}" class="btn py-1 px-2.5 text-xs shrink-0 inline-flex items-center gap-1.5">${icon('refresh','w-3.5 h-3.5')}<span class="hidden sm:inline">Neu laden</span></button>
     </div>`;
 
     let tabBody='';
     if(isCatalogTab){
-      const tierPills=[
-        { k:'', l:'Alle' },
-        ...Object.entries(PW_TIERS).filter(([k])=>curTab==='basis'||k!=='basisaktion').map(([k,t])=>({ k, l:t.l }))
-      ];
+      let filterPillsHtml='';
+      if(curTab==='basis'){
+        const artList=['','Freiaktion','Schnellaktion','Hauptaktion','Vollaktion','Einsatz'];
+        filterPillsHtml=artList.map(a=>`<button type="button" data-action="pwlib-set-art" data-art="${esc(a)}" ${a?`data-tip="${esc(getPwTermTip(a))}"`:''} class="st-pwlib-pill ${(PWLIB.filterArt||'')===a?'is-active':''}">${esc(a||'Alle Aktionsarten')}</button>`).join('');
+      }else if(curTab==='generic'){
+        const grpSet=new Set();
+        genPacks.forEach(pk=>{
+          (pk.augments||[]).forEach(a=>{
+            if(!a) return;
+            const sec=Array.isArray(pk.sections)?pk.sections.find(s=>s&&s.id===a.sectionId):null;
+            grpSet.add(String(a.genericGroup||sec?.name||'Allgemein').trim()||'Allgemein');
+          });
+        });
+        const grps=['',...Array.from(grpSet).sort((a,b)=>a.localeCompare(b,'de'))];
+        filterPillsHtml=grps.map(g=>`<button type="button" data-action="pwlib-set-group" data-group="${esc(g)}" class="st-pwlib-pill ${(PWLIB.filterGroup||'')===g?'is-active':''}">${esc(g||'Alle Gruppen')}</button>`).join('');
+      }else{
+        const tierPills=[
+          { k:'', l:'Alle Stufen' },
+          ...Object.entries(PW_TIERS).filter(([k])=>k!=='basisaktion').map(([k,t])=>({ k, l:t.l }))
+        ];
+        filterPillsHtml=tierPills.map(tp=>`<button type="button" data-action="pwlib-set-tier" data-tier="${esc(tp.k)}" ${tp.k?`data-tip="${esc(getPwTierTip(tp.k))}"`:''} class="st-pwlib-pill ${(PWLIB.filterTier||'')===tp.k?'is-active':''}">${esc(tp.l)}</button>`).join('');
+      }
       tabBody=`<div class="space-y-3 min-w-0">
-        <div class="space-y-2 min-w-0">
-          <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <input id="pwlibSearchInp" data-pwlib-inp="search" type="text" value="${esc(PWLIB.search)}" placeholder="🔍 Nach Name, Aktionsart, Effekt oder Tag filtern…" class="inp flex-1 min-w-[180px] text-xs"/>
-            <button type="button" data-action="pwlib-toggle-opts" class="btn py-1.5 px-2.5 text-xs font-bold shrink-0 ${PWLIB.optsOpen?'btn-pri':''}" data-tip="Ziel-Sektion &amp; Duplikat-Verhalten für Import einstellen">⚙️ Optionen${PWLIB.targetSecId?' •':''}</button>
+        <div class="st-pwlib-toolbar">
+          <div class="st-pwlib-search-row">
+            <div class="st-pwlib-search-wrap">
+              <span class="st-pwlib-search-ic">${icon('search','w-3.5 h-3.5')}</span>
+              <input id="pwlibSearchInp" data-pwlib-inp="search" type="text" value="${esc(PWLIB.search)}" placeholder="Nach Name, Aktionsart, Effekt oder Tag filtern…" class="inp st-pwlib-search-inp text-xs"/>
+              ${PWLIB.search?`<button type="button" data-action="pwlib-clear-search" aria-label="Suche leeren" class="st-pwlib-search-clear">${icon('close','w-3.5 h-3.5')}</button>`:''}
+            </div>
+            <button type="button" data-action="pwlib-toggle-opts" class="btn py-1.5 px-2.5 text-xs font-bold shrink-0 inline-flex items-center gap-1.5 ${PWLIB.optsOpen?'btn-pri':''}" data-tip="Ziel-Sektion &amp; Duplikat-Verhalten für Import einstellen">${icon('sliders','w-3.5 h-3.5')}<span>Optionen</span>${PWLIB.targetSecId?`<span class="w-1.5 h-1.5 rounded-full bg-current"></span>`:''}</button>
           </div>
-          <div class="flex flex-wrap items-center gap-1">
-            ${tierPills.map(tp=>`<button type="button" data-action="pwlib-set-tier" data-tier="${esc(tp.k)}" ${tp.k?`data-tip="${esc(getPwTierTip(tp.k))}"`:''} class="px-2 py-0.5 rounded-full border text-[11px] font-bold transition-colors cursor-pointer ${PWLIB.filterTier===tp.k?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-[var(--st-subtle)] t-mut hover:text-[var(--txt)]'}">${esc(tp.l)}</button>`).join('')}
-          </div>
+          <div class="st-pwlib-filters">${filterPillsHtml}</div>
           ${PWLIB.optsOpen?renderPwLibImportOptsHtml():''}
         </div>
-        ${PWLIB.error?`<div class="p-2.5 rounded-xl border border-amber-500/50 bg-amber-500/10 st-txt-warn text-xs font-semibold">ℹ️ ${esc(PWLIB.error)}</div>`:''}
-        <div id="pwlibPackList" class="space-y-2.5 min-w-0">${renderPwLibPackListHtml()}</div>
+        ${PWLIB.error?`<div class="p-2.5 rounded-xl border st-tone-warn text-xs font-semibold inline-flex items-center gap-2 w-full">${icon('alertTriangle','w-4 h-4 shrink-0')}<span>${esc(PWLIB.error)}</span></div>`:''}
+        <div id="pwlibPackList" class="min-w-0">${renderPwLibPackListHtml()}</div>
       </div>`;
     }else if(curTab==='local'){
       tabBody=`<div class="space-y-3.5 min-w-0">
         ${renderPwLibImportOptsHtml()}
         <div class="subcard p-4 space-y-3 border-2 border-dashed bdr-acc bg-acc-soft/10">
-          <div class="space-y-1">
-            <h3 class="text-sm font-extrabold text-acc">📥 Lokale .json-Datei importieren</h3>
-            <p class="text-xs t-mut">Importiere ein exportiertes Kräfte-Paket (<code>.json</code>), eine <code>powers-library.json</code> oder extrahiere Kräfte, Augmente &amp; Sektionen aus einem anderen Scherbensturm-Charakterbogen.</p>
+          <div class="flex items-start gap-2.5">
+            <span class="text-acc shrink-0 mt-0.5">${icon('upload','w-4 h-4')}</span>
+            <div class="space-y-1 min-w-0">
+              <h3 class="text-sm font-extrabold text-acc">Lokale .json-Datei importieren</h3>
+              <p class="text-xs t-mut">Importiere ein exportiertes Kräfte-Paket (<code>.json</code>), eine <code>powers-library.json</code> oder extrahiere Kräfte, Augmente &amp; Sektionen aus einem anderen Scherbensturm-Charakterbogen.</p>
+            </div>
           </div>
-          <button type="button" data-action="pwlib-pick-file" class="btn btn-pri py-2 px-4 text-xs">📁 .json-Datei auswählen &amp; importieren</button>
+          <button type="button" data-action="pwlib-pick-file" class="btn btn-pri py-2 px-4 text-xs font-bold inline-flex items-center gap-1.5">${icon('folder','w-3.5 h-3.5')}<span>.json-Datei auswählen &amp; importieren</span></button>
         </div>
         <div class="subcard p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="space-y-0.5 min-w-0 flex-1">
-              <h3 class="text-sm font-extrabold">📤 Eigene Kräfte als Paket (.json) exportieren</h3>
-              <p class="text-xs t-mut">Exportiert alle Sektionen, Kräfte &amp; Augmente dieses Bogens.</p>
+            <div class="flex items-start gap-2.5 min-w-0 flex-1">
+              <span class="text-acc shrink-0 mt-0.5">${icon('download','w-4 h-4')}</span>
+              <div class="space-y-0.5 min-w-0">
+                <h3 class="text-sm font-extrabold">Eigene Kräfte als Paket (.json) exportieren</h3>
+                <p class="text-xs t-mut">Exportiert alle Sektionen, Kräfte &amp; Augmente dieses Bogens.</p>
+              </div>
             </div>
             <span class="pill cursor-default text-[11px] tabular shrink-0">${S.powerSections.length} Sekt. · ${S.powers.length} Kräfte · ${S.augments.length} Augm.</span>
           </div>
-          <button type="button" data-action="export-pw-all" class="btn btn-ok py-2 px-4 text-xs">📤 Alle eigenen Kräfte exportieren (.json)</button>
+          <button type="button" data-action="export-pw-all" class="btn btn-ok py-2 px-4 text-xs font-bold inline-flex items-center gap-1.5">${icon('download','w-3.5 h-3.5')}<span>Alle eigenen Kräfte exportieren (.json)</span></button>
         </div>
       </div>`;
     }else if(curTab==='admin'&&CLOUD.isAdmin){
@@ -3406,7 +3518,7 @@ export function renderModalBody(m,fromRenderAll=false){
         const parentOpts=(selPack?.powers||[]).map(p=>`<option value="${esc(p.id)}" ${dr.parentPowerId===p.id?'selected':''}>${esc(p.name||'Unbenannte Kraft')}</option>`).join('');
         return `<div class="rounded-xl border-2 bdr-acc bg-[var(--surf2)] p-3 space-y-3 text-xs">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
-            <div class="font-black text-acc">${ed.mode==='new'?'➕ Neu anlegen':'✎ Bearbeiten'}: ${isGen?'Generisches Augment':(isAug?'Augment':'Kraft')}</div>
+            <div class="font-black text-acc inline-flex items-center gap-1.5">${icon(ed.mode==='new'?'plus':'edit','w-3.5 h-3.5')}<span>${ed.mode==='new'?'Neu anlegen':'Bearbeiten'}: ${isGen?'Generisches Augment':(isAug?'Augment':'Kraft')}</span></div>
             <button type="button" data-action="pwlib-admin-edit-cancel" class="btn py-0.5 px-2 text-[11px]">Abbrechen</button>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
@@ -3427,7 +3539,7 @@ export function renderModalBody(m,fromRenderAll=false){
             ${isGen?`
               <div class="sm:col-span-4 min-w-0">
                 <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Kategorie / Gruppe</label>
-                <input data-pwlib-ed="genericGroup" type="text" value="${esc(dr.genericGroup||'Bewegung')}" placeholder="z.B. Bewegung, Kampf, Magie" class="inp w-full text-xs font-bold"/>
+                <input data-pwlib-ed="genericGroup" type="text" value="${esc(dr.genericGroup||'Bewegung')}" placeholder="z.B. Bewegung, Vorbereitung" class="inp w-full text-xs font-bold"/>
               </div>
               <div class="sm:col-span-5 min-w-0">
                 <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Bedingung / Gilt für</label>
@@ -3436,21 +3548,21 @@ export function renderModalBody(m,fromRenderAll=false){
               <div class="sm:col-span-3 flex items-end pb-1">
                 <label class="inline-flex items-center gap-1.5 font-bold cursor-pointer select-none">
                   <input data-pwlib-ed-chk="allowDuplicate" type="checkbox" ${dr.allowDuplicate?'checked':''} class="w-4 h-4 accent-cyan-400"/>
-                  <span>∞ Duplikat erlaubt</span>
+                  <span>Duplikat erlaubt</span>
                 </label>
               </div>
             `:(isAug?`
               <div class="sm:col-span-6 min-w-0">
                 <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Zugeordnete Kraft (im Paket)</label>
                 <select data-pwlib-ed="parentPowerId" class="inp w-full text-xs font-semibold">
-                  <option value="">— Freies Augment —</option>
+                  <option value="">Freies Augment</option>
                   ${parentOpts}
                 </select>
               </div>
               <div class="sm:col-span-6 flex items-end pb-1">
                 <label class="inline-flex items-center gap-1.5 font-bold cursor-pointer select-none">
                   <input data-pwlib-ed-chk="allowDuplicate" type="checkbox" ${dr.allowDuplicate?'checked':''} class="w-4 h-4 accent-cyan-400"/>
-                  <span>∞ Mehrfach erwerbbar (Duplikat)</span>
+                  <span>Mehrfach erwerbbar (Duplikat)</span>
                 </label>
               </div>
             `:'')}
@@ -3467,7 +3579,7 @@ export function renderModalBody(m,fromRenderAll=false){
             <div class="sm:col-span-12 flex flex-wrap items-center gap-3 pt-0.5">
               <label class="inline-flex items-center gap-1.5 font-bold cursor-pointer select-none">
                 <input data-pwlib-ed-chk="hideSpendBtn" type="checkbox" ${dr.hideSpendBtn?'checked':''} class="w-4 h-4 accent-amber-400"/>
-                <span>🚫 Passiv (Einsetzen-Button ausblenden)</span>
+                <span>Passiv (Einsetzen-Button ausblenden)</span>
               </label>
             </div>
             <div class="sm:col-span-12 min-w-0">
@@ -3475,17 +3587,17 @@ export function renderModalBody(m,fromRenderAll=false){
               <textarea data-pwlib-ed="desc" rows="2" class="inp w-full text-xs">${esc(stripHtml(dr.desc||''))}</textarea>
             </div>
             <div class="sm:col-span-12 min-w-0">
-              <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Effekte / Regeln</label>
+              <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Effekte</label>
               <textarea data-pwlib-ed="effects" rows="3" class="inp w-full text-xs">${esc(stripHtml(dr.effects||''))}</textarea>
             </div>
             <div class="sm:col-span-12 min-w-0">
-              <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Zusatzinfos (optional)</label>
-              <textarea data-pwlib-ed="notes" rows="2" class="inp w-full text-xs">${esc(stripHtml(dr.notes||''))}</textarea>
+              <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Zusätzliche Regeln &amp; Infos</label>
+              <textarea data-pwlib-ed="rules" rows="2" class="inp w-full text-xs">${esc(stripHtml(dr.rules||dr.notes||''))}</textarea>
             </div>
           </div>
           <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
             <button type="button" data-action="pwlib-admin-edit-cancel" class="btn py-1 px-3 text-xs">Abbrechen</button>
-            <button type="button" data-action="pwlib-admin-edit-save" ${PWLIB.saving?'disabled':''} class="btn btn-pri py-1 px-4 text-xs font-black">${PWLIB.saving?'⏳ Speichere…':'💾 In Bibliothek speichern'}</button>
+            <button type="button" data-action="pwlib-admin-edit-save" ${PWLIB.saving?'disabled':''} class="btn btn-pri py-1 px-4 text-xs font-black inline-flex items-center gap-1.5">${icon('save','w-3.5 h-3.5')}<span>${PWLIB.saving?'Speichere…':'In Bibliothek speichern'}</span></button>
           </div>
         </div>`;
       };
@@ -3495,7 +3607,7 @@ export function renderModalBody(m,fromRenderAll=false){
         ...(selPack.augments||[]).map(a=>({ kind:(a.isGeneric||isGenericPack)?'generic':'augment', it:a }))
       ]:[];
       const admQ=String(PWLIB.search||'').trim().toLowerCase();
-      const filteredAdminItems=admQ?packItemsList.filter(({it})=>`${it.name||''} ${it.genericGroup||''} ${stripHtml(it.effects||'')}`.toLowerCase().includes(admQ)):packItemsList;
+      const filteredAdminItems=admQ?packItemsList.filter(({it})=>`${it.name||''} ${it.genericGroup||''} ${stripHtml(it.effects||'')} ${stripHtml(it.rules||it.notes||'')}`.toLowerCase().includes(admQ)):packItemsList;
 
       tabBody=`<div class="space-y-3.5 min-w-0">
         <div class="st-admin-callout p-2.5 flex flex-wrap items-center gap-2 text-xs" data-tip="Nur für Admin sichtbar">
@@ -3506,11 +3618,11 @@ export function renderModalBody(m,fromRenderAll=false){
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-extrabold st-txt-warn flex flex-wrap items-center gap-1.5"><span>Bibliotheks-Editor</span><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]">Nur Admin</span></h3>
-              <p class="text-[11px] t-mut">Erstelle, bearbeite oder entferne Kräfte, Augmente, Generische Augmente &amp; Pakete direkt in der Cloud-Bibliothek.</p>
+              <p class="text-[11px] t-mut">Erstelle, bearbeite oder entferne Kräfte, Augmente, generische Augmente &amp; Pakete direkt in der Cloud-Bibliothek.</p>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
-              <button type="button" data-action="pwlib-admin-toggle-newpack" data-tip="Neues Kräfte-Paket in der globalen Bibliothek anlegen (Nur Admin)" class="btn py-1 px-2.5 text-xs font-bold ${PWLIB.adminNewPackOpen?'btn-pri':''}">+ Neues Paket</button>
-              <button type="button" data-action="pwlib-download-full-repo-json" data-tip="Exportiert alle aktuellen Repo- &amp; Cloud-Pakete als fertige data/powers-library.json für GitHub" class="btn btn-ok py-1 px-2.5 text-xs font-bold">📥 powers-library.json</button>
+              <button type="button" data-action="pwlib-admin-toggle-newpack" data-tip="Neues Kräfte-Paket in der globalen Bibliothek anlegen (Nur Admin)" class="btn py-1 px-2.5 text-xs font-bold inline-flex items-center gap-1 ${PWLIB.adminNewPackOpen?'btn-pri':''}">${icon('plus','w-3.5 h-3.5')}<span>Neues Paket</span></button>
+              <button type="button" data-action="pwlib-download-full-repo-json" data-tip="Exportiert alle aktuellen Repo- &amp; Cloud-Pakete als fertige data/powers-library.json für GitHub" class="btn btn-ok py-1 px-2.5 text-xs font-bold inline-flex items-center gap-1">${icon('download','w-3.5 h-3.5')}<span>powers-library.json</span></button>
             </div>
           </div>
 
@@ -3523,34 +3635,37 @@ export function renderModalBody(m,fromRenderAll=false){
             </div>
             <div class="flex justify-end gap-1.5">
               <button type="button" data-action="pwlib-admin-toggle-newpack" class="btn py-1 px-2.5 text-xs">Abbrechen</button>
-              <button type="button" data-action="pwlib-admin-create-pack" ${PWLIB.saving?'disabled':''} class="btn btn-pri py-1 px-3 text-xs font-black">✓ Paket anlegen</button>
+              <button type="button" data-action="pwlib-admin-create-pack" ${PWLIB.saving?'disabled':''} class="btn btn-pri py-1 px-3 text-xs font-black inline-flex items-center gap-1">${icon('check','w-3.5 h-3.5')}<span>Paket anlegen</span></button>
             </div>
           </div>`:''}
 
           <div class="flex flex-wrap items-center gap-1.5">
-            ${allPacks.map(pk=>`<button type="button" data-action="pwlib-admin-pick-pack" data-id="${esc(pk.id)}" class="px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${selPack?.id===pk.id?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-[var(--st-subtle)] t-mut hover:text-[var(--txt)]'}">${pk.isBasisPack?'⭐ ':pk.isGenericPack?'🧩 ':'📦 '}${esc(pk.name)} <span class="opacity-70 text-[10px] tabular">(${(pk.powers||[]).length+(pk.augments||[]).length})</span></button>`).join('')}
+            ${allPacks.map(pk=>`<button type="button" data-action="pwlib-admin-pick-pack" data-id="${esc(pk.id)}" class="px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${selPack?.id===pk.id?'bdr-acc bg-acc-soft text-acc':'bdr-line bg-[var(--st-subtle)] t-mut hover:text-[var(--txt)]'}">${icon(pk.isBasisPack?'star':(pk.isGenericPack?'puzzle':'package'),'w-3.5 h-3.5')}<span>${esc(pk.name)}</span><span class="opacity-70 text-[10px] tabular">(${(pk.powers||[]).length+(pk.augments||[]).length})</span></button>`).join('')}
           </div>
 
           ${selPack?`<div class="space-y-2.5 pt-2 border-t bdr-line">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="font-black">${esc(selPack.name)}</span>
-                <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border ${selPack._origin==='cloud'?'border-indigo-400/50 bg-indigo-500/15 st-txt-mlp':'border-emerald-400/40 bg-emerald-500/12 st-txt-ok'}">${selPack._origin==='cloud'?'☁️ Cloud':'📁 Repo'}</span>
+                <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border inline-flex items-center gap-1 ${selPack._origin==='cloud'?'st-tone-mlp':'st-tone-ok'}">${icon(selPack._origin==='cloud'?'cloud':'folder','w-2.5 h-2.5')}<span>${selPack._origin==='cloud'?'Cloud':'Repo'}</span></span>
                 ${selPack.updatedAt?`<span class="text-[10px] t-mut tabular">${esc(selPack.updatedAt)}</span>`:''}
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
-                ${!isGenericPack?`<button type="button" data-action="pwlib-admin-new-item" data-pack="${esc(selPack.id)}" data-kind="power" class="btn py-1 px-2.5 text-[11px] font-bold bg-acc-soft bdr-acc text-acc">+ Kraft</button>`:''}
-                ${!isGenericPack?`<button type="button" data-action="pwlib-admin-new-item" data-pack="${esc(selPack.id)}" data-kind="augment" class="btn py-1 px-2.5 text-[11px] font-bold">+ Augment</button>`:''}
-                ${isGenericPack?`<button type="button" data-action="pwlib-admin-new-item" data-pack="${esc(selPack.id)}" data-kind="generic" class="btn btn-pri py-1 px-2.5 text-[11px] font-black">+ Generisches Augment</button>`:''}
+                ${!isGenericPack?`<button type="button" data-action="pwlib-admin-new-item" data-pack="${esc(selPack.id)}" data-kind="power" class="btn py-1 px-2.5 text-[11px] font-bold bg-acc-soft bdr-acc text-acc inline-flex items-center gap-1">${icon('plus','w-3 h-3')}<span>Kraft</span></button>`:''}
+                ${!isGenericPack?`<button type="button" data-action="pwlib-admin-new-item" data-pack="${esc(selPack.id)}" data-kind="augment" class="btn py-1 px-2.5 text-[11px] font-bold inline-flex items-center gap-1">${icon('plus','w-3 h-3')}<span>Augment</span></button>`:''}
+                ${isGenericPack?`<button type="button" data-action="pwlib-admin-new-item" data-pack="${esc(selPack.id)}" data-kind="generic" class="btn btn-pri py-1 px-2.5 text-[11px] font-black inline-flex items-center gap-1">${icon('plus','w-3 h-3')}<span>Generisches Augment</span></button>`:''}
                 ${selPack._origin==='cloud'?((PWLIB.confirmDelPackId===selPack.id)
-                  ?`<button type="button" data-action="pwlib-del-cloud" data-id="${esc(selPack.id)}" ${PWLIB.saving?'disabled':''} class="btn bg-rose-600 text-white border-rose-600 py-1 px-2 text-[11px] font-black">Cloud-Paket löschen? (2/2)</button><button type="button" data-action="pwlib-cancel-del-cloud" class="btn py-1 px-2 text-[11px]">✕</button>`
-                  :`<button type="button" data-action="pwlib-del-cloud" data-id="${esc(selPack.id)}" ${PWLIB.saving?'disabled':''} data-tip="Cloud-Version dieses Pakets entfernen" class="btn btn-err py-1 px-2 text-[11px]">🗑️</button>`):''}
+                  ?`<button type="button" data-action="pwlib-del-cloud" data-id="${esc(selPack.id)}" ${PWLIB.saving?'disabled':''} class="btn bg-rose-600 text-white border-rose-600 py-1 px-2 text-[11px] font-black">Cloud-Paket löschen? (2/2)</button><button type="button" data-action="pwlib-cancel-del-cloud" class="btn py-1 px-2 text-[11px] inline-flex items-center">${icon('close','w-3 h-3')}</button>`
+                  :`<button type="button" data-action="pwlib-del-cloud" data-id="${esc(selPack.id)}" ${PWLIB.saving?'disabled':''} data-tip="Cloud-Version dieses Pakets entfernen" aria-label="Cloud-Paket löschen" class="btn btn-err py-1 px-2 text-[11px] inline-flex items-center">${icon('trash','w-3.5 h-3.5')}</button>`):''}
               </div>
             </div>
 
             ${renderAdminItemEditor()}
 
-            <input data-pwlib-inp="search" type="text" value="${esc(PWLIB.search)}" placeholder="🔍 Einträge in „${esc(selPack.name)}“ filtern…" class="inp w-full text-xs"/>
+            <div class="st-pwlib-search-wrap">
+              <span class="st-pwlib-search-ic">${icon('search','w-3.5 h-3.5')}</span>
+              <input data-pwlib-inp="search" type="text" value="${esc(PWLIB.search)}" placeholder="Einträge in „${esc(selPack.name)}“ filtern…" class="inp st-pwlib-search-inp text-xs"/>
+            </div>
             <div class="space-y-1.5 max-h-[320px] overflow-y-auto pr-0.5">
               ${filteredAdminItems.length?filteredAdminItems.map(({kind,it})=>{
                 const tInfo=PW_TIERS[it.tier]||PW_TIERS.marginal;
@@ -3559,7 +3674,7 @@ export function renderModalBody(m,fromRenderAll=false){
                 return `<div class="p-2 rounded-lg border bdr-line bg-[var(--surf2)]/50 flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="px-1.5 py-0.2 rounded text-[10px] font-bold border bdr-line bg-[var(--st-subtle)] t-mut">${kind==='power'?'✨ Kraft':(kind==='generic'?'🧩 Generisch':'↳ Augment')}</span>
+                      <span class="st-pwlib-tag">${icon(kind==='power'?'sparkles':'puzzle','w-2.5 h-2.5')}<span>${kind==='power'?'Kraft':(kind==='generic'?'Generisch':'Augment')}</span></span>
                       <span class="font-extrabold break-words">${esc(it.name||'Unbenannt')}</span>
                       ${it.genericGroup?`<span class="text-[10px] text-acc font-bold">· ${esc(it.genericGroup)}</span>`:''}
                       ${par?`<span class="text-[10px] t-mut">→ ${esc(par.name)}</span>`:''}
@@ -3567,10 +3682,10 @@ export function renderModalBody(m,fromRenderAll=false){
                     </div>
                   </div>
                   <div class="flex items-center gap-1 shrink-0">
-                    <button type="button" data-action="pwlib-admin-edit-item" data-pack="${esc(selPack.id)}" data-kind="${kind}" data-id="${esc(it.id)}" class="btn py-0.5 px-2 text-[11px] font-bold">✎ Bearbeiten</button>
+                    <button type="button" data-action="pwlib-admin-edit-item" data-pack="${esc(selPack.id)}" data-kind="${kind}" data-id="${esc(it.id)}" class="btn py-0.5 px-2 text-[11px] font-bold inline-flex items-center gap-1">${icon('edit','w-3 h-3')}<span>Bearbeiten</span></button>
                     ${isDelAsk
-                      ?`<button type="button" data-action="pwlib-admin-del-item" data-pack="${esc(selPack.id)}" data-kind="${kind}" data-id="${esc(it.id)}" class="btn bg-rose-600 text-white border-rose-600 py-0.5 px-2 text-[11px] font-black">Löschen?</button><button type="button" data-action="pwlib-cancel-del-cloud" class="btn py-0.5 px-1.5 text-[11px]">✕</button>`
-                      :`<button type="button" data-action="pwlib-admin-del-item" data-pack="${esc(selPack.id)}" data-kind="${kind}" data-id="${esc(it.id)}" class="btn btn-err py-0.5 px-2 text-[11px]">🗑️</button>`}
+                      ?`<button type="button" data-action="pwlib-admin-del-item" data-pack="${esc(selPack.id)}" data-kind="${kind}" data-id="${esc(it.id)}" class="btn bg-rose-600 text-white border-rose-600 py-0.5 px-2 text-[11px] font-black">Löschen?</button><button type="button" data-action="pwlib-cancel-del-cloud" class="btn py-0.5 px-1.5 text-[11px] inline-flex items-center">${icon('close','w-3 h-3')}</button>`
+                      :`<button type="button" data-action="pwlib-admin-del-item" data-pack="${esc(selPack.id)}" data-kind="${kind}" data-id="${esc(it.id)}" aria-label="Löschen" class="btn btn-err py-0.5 px-2 text-[11px] inline-flex items-center">${icon('trash','w-3 h-3')}</button>`}
                   </div>
                 </div>`;
               }).join(''):`<div class="text-xs t-mut text-center py-4">Keine Einträge in diesem Paket.</div>`}
@@ -3580,8 +3695,8 @@ export function renderModalBody(m,fromRenderAll=false){
 
         <div class="subcard p-3 space-y-2.5">
           <button type="button" data-action="pwlib-admin-toggle-publish" class="w-full flex items-center justify-between text-left cursor-pointer">
-            <span class="text-xs font-extrabold">📤 Aus aktuellem Charakterbogen als Paket veröffentlichen</span>
-            <span class="text-xs t-mut font-black">${PWLIB.adminPublishOpen?'▾':'▸'}</span>
+            <span class="text-xs font-extrabold inline-flex items-center gap-1.5">${icon('upload','w-3.5 h-3.5 text-acc')}<span>Aus aktuellem Charakterbogen als Paket veröffentlichen</span></span>
+            <span class="t-mut">${icon(PWLIB.adminPublishOpen?'chevronDown':'chevronRight','w-4 h-4')}</span>
           </button>
           ${PWLIB.adminPublishOpen?`<div class="space-y-2.5 pt-2 border-t bdr-line text-xs">
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
@@ -3589,7 +3704,7 @@ export function renderModalBody(m,fromRenderAll=false){
                 <label class="block text-[10px] font-extrabold t-mut uppercase mb-0.5">Quelle</label>
                 <select data-pwlib-sel="adminSrc" class="inp w-full text-xs font-semibold">
                   <option value="all" ${PWLIB.adminSrc==='all'?'selected':''}>Alle Kräfte &amp; Sektionen (${S.powers.length} Kräfte)</option>
-                  ${flatSecs.map(s=>`<option value="sec:${esc(s.id)}" ${PWLIB.adminSrc==='sec:'+s.id?'selected':''}>${'↳ '.repeat(Math.min(3,s.depth))}📁 ${esc(s.name)}</option>`).join('')}
+                  ${flatSecs.map(s=>`<option value="sec:${esc(s.id)}" ${PWLIB.adminSrc==='sec:'+s.id?'selected':''}>${'— '.repeat(Math.min(3,s.depth))}${esc(s.name)}</option>`).join('')}
                 </select>
               </div>
               <div class="sm:col-span-6 min-w-0">
@@ -3607,11 +3722,11 @@ export function renderModalBody(m,fromRenderAll=false){
             </div>
             <label class="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
               <input data-pwlib-chk="adminIsBasis" type="checkbox" ${PWLIB.adminIsBasis?'checked':''} class="w-4 h-4 accent-amber-400"/>
-              <span>⭐ Als Basisaktionen-Paket markieren</span>
+              <span>Als Basisaktionen-Paket markieren</span>
             </label>
             <div class="flex flex-wrap gap-2">
-              <button type="button" data-action="pwlib-publish-cloud" ${PWLIB.saving?'disabled':''} class="btn btn-pri py-1.5 px-3 text-xs">${PWLIB.saving?'⏳ Speichere…':'☁️ Veröffentlichen'}</button>
-              <button type="button" data-action="pwlib-download-repo-json" class="btn btn-ok py-1.5 px-3 text-xs">📥 Als powers-library.json laden</button>
+              <button type="button" data-action="pwlib-publish-cloud" ${PWLIB.saving?'disabled':''} class="btn btn-pri py-1.5 px-3 text-xs font-bold inline-flex items-center gap-1.5">${icon('cloud','w-3.5 h-3.5')}<span>${PWLIB.saving?'Speichere…':'Veröffentlichen'}</span></button>
+              <button type="button" data-action="pwlib-download-repo-json" class="btn btn-ok py-1.5 px-3 text-xs font-bold inline-flex items-center gap-1.5">${icon('download','w-3.5 h-3.5')}<span>Als powers-library.json laden</span></button>
             </div>
           </div>`:''}
         </div>
@@ -3621,16 +3736,16 @@ export function renderModalBody(m,fromRenderAll=false){
     const footHtml=isCatalogTab
       ?`<div class="w-full flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
-            <button id="pwlibSelClearBtn" type="button" data-action="pwlib-clear-sel" class="btn py-1.5 px-2.5 text-xs ${selTot===0?'hidden':''}">✕ Auswahl leeren</button>
+            <button id="pwlibSelClearBtn" type="button" data-action="pwlib-clear-sel" class="btn py-1.5 px-2.5 text-xs inline-flex items-center gap-1 ${selTot===0?'hidden':''}">${icon('close','w-3.5 h-3.5')}<span>Auswahl leeren</span></button>
           </div>
           <div class="flex items-center gap-2 ml-auto">
-            <button id="pwlibSelFootBtn" type="button" data-action="pwlib-import-selected-all" ${selTot===0?'disabled':''} class="btn btn-ok py-1.5 px-4 text-xs font-black">📥 Auswahl importieren${selTot?` (${selTot})`:''}</button>
+            <button id="pwlibSelFootBtn" type="button" data-action="pwlib-import-selected-all" ${selTot===0?'disabled':''} class="btn btn-ok py-1.5 px-4 text-xs font-black inline-flex items-center gap-1.5">${icon('download','w-3.5 h-3.5')}<span>Auswahl importieren${selTot?` (${selTot})`:''}</span></button>
             <button type="button" data-action="close-modal" class="btn btn-pri py-1.5 px-4 text-xs">Schließen</button>
           </div>
         </div>`
       :`<button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`;
 
-    m.innerHTML=modalShell('Kräfte-Bibliothek','Basisaktionen, Kräfte-Pakete &amp; Generische Augmente durchsuchen und importieren.',`${modalTabs}${tabBody}`,footHtml,'max-w-4xl');
+    m.innerHTML=modalShell('Kräfte-Bibliothek','Basisaktionen, Pakete &amp; generische Augmente durchsuchen, prüfen und importieren.',`${modalTabs}${tabBody}`,footHtml,'max-w-5xl');
     return;
   }
   if(UI.modal==='powerTextExport'){
@@ -3840,7 +3955,13 @@ export function renderRestAssistModalHtml(){
   const raSt=UI.restAssist||{kind:'pause'};
   const isFull=raSt.kind==='rest';
   const M=calcActiveMods();
-  const lpReg=getLpRegen(M), mlpReg=getMlpRegen(M);
+  const baseLpReg=getLpRegen(M), baseMlpReg=getMlpRegen(M);
+  const blockLp=Array.isArray(M.blockRestLp)&&M.blockRestLp.length>0;
+  const blockMlp=Array.isArray(M.blockRestMlp)&&M.blockRestMlp.length>0;
+  const gepflegtOn=Boolean(S.statusEffects?.gepflegt?.active), gepflegtSt=gepflegtOn?Math.max(1,toInt(S.statusEffects?.gepflegt?.stacks,1)):0;
+  const getroestetOn=Boolean(S.statusEffects?.getroestet?.active), getroestetSt=getroestetOn?Math.max(1,toInt(S.statusEffects?.getroestet?.stacks,1)):0;
+  const lpReg=blockLp?0:(baseLpReg*(gepflegtOn?2:1));
+  const mlpReg=blockMlp?0:(baseMlpReg*(getroestetOn?2:1));
   const lpCap=getEffectivePoolCap('lp',M), mlpCap=getEffectivePoolCap('mlp',M), apCap=getEffectivePoolCap('ap',M), mapCap=getEffectivePoolCap('map',M);
   const unruheOn=Boolean(S.statusEffects?.unruhe?.active), unruheSt=unruheOn?Math.max(1,toInt(S.statusEffects?.unruhe?.stacks,1)):0;
   const burnedList=Object.entries(S.burned||{}).filter(([,n])=>toInt(n,0)>0);
@@ -3848,10 +3969,16 @@ export function renderRestAssistModalHtml(){
 
   const healSummaryHtml=isFull
     ?`<div class="flex flex-wrap gap-1.5 text-[11px] font-extrabold tabular">
-        <span class="px-2 py-0.5 rounded-md border border-rose-400/45 bg-rose-500/12 st-txt-danger">+${lpReg} LP (max. ${lpCap.effMax})</span>
+        ${blockLp
+          ?`<span class="px-2 py-0.5 rounded-md border border-rose-400/45 bg-rose-500/12 st-txt-danger">Keine LP-Reg. (${esc(M.blockRestLp.join(', '))})</span>`
+          :`<span class="px-2 py-0.5 rounded-md border border-rose-400/45 bg-rose-500/12 st-txt-danger">+${lpReg} LP (max. ${lpCap.effMax})${gepflegtOn?' · 2× Gepflegt':''}</span>`}
         ${unruheOn
           ?`<span class="px-2 py-0.5 rounded-md border border-purple-400/55 bg-purple-500/18 st-txt-mlp">🌙 Unruhe ${unruheSt}×: −2 mLP, −1 Stapel (keine mLP-Reg.)</span>`
-          :`<span class="px-2 py-0.5 rounded-md border border-indigo-400/45 bg-indigo-500/12 st-txt-mlp">+${mlpReg} mLP (max. ${mlpCap.effMax})</span>`}
+          :(blockMlp
+            ?`<span class="px-2 py-0.5 rounded-md border border-indigo-400/45 bg-indigo-500/12 st-txt-mlp">Keine mLP-Reg. (${esc(M.blockRestMlp.join(', '))})</span>`
+            :`<span class="px-2 py-0.5 rounded-md border border-indigo-400/45 bg-indigo-500/12 st-txt-mlp">+${mlpReg} mLP (max. ${mlpCap.effMax})${getroestetOn?' · 2× Getröstet':''}</span>`)}
+        ${gepflegtOn?`<span class="px-2 py-0.5 rounded-md border border-emerald-400/50 bg-emerald-500/12 st-txt-ok">Gepflegt (${gepflegtSt}×): ${blockLp?'bleibt erhalten (LP-Reg. blockiert)':'2× LP-Reg. & Wundheilung, −1 Stapel'}</span>`:''}
+        ${getroestetOn?`<span class="px-2 py-0.5 rounded-md border border-sky-400/50 bg-sky-500/12 st-txt-info">Getröstet (${getroestetSt}×): ${(unruheOn||blockMlp)?'bleibt erhalten (mLP-Reg. blockiert)':'2× mLP-Reg. & Traumaheilung, −1 Stapel'}</span>`:''}
         <span class="px-2 py-0.5 rounded-md border border-amber-400/45 bg-amber-500/12 st-txt-warn">AP → ${apCap.effMax}</span>
         <span class="px-2 py-0.5 rounded-md border border-sky-400/45 bg-sky-500/12 st-txt-info">mAP → ${mapCap.effMax}</span>
         ${burnedList.length?`<span class="px-2 py-0.5 rounded-md border border-emerald-400/50 bg-emerald-500/12 st-txt-ok">🔥 Ausgebranntes entfernt (${burnedList.map(([r,n])=>`${n} ${getResLabel(r)}`).join(', ')})</span>`:''}
@@ -3919,11 +4046,24 @@ export function describeCustomStatusDraftHuman(dr, M, sheet = S){
       const sTxt = m.signChoice ? '±' + String(m.val || '0').replace(/^[+-]/, '') + ' (Vorzeichen beim Aktivieren wählbar)' : String(m.val || '0');
       sentences.push(`Ändert ${m.target || 'Wert'} um ${sTxt}${pTxt}.`);
     }else if(m.type === 'roll_mod'){
-      const kMap = { adv: 'Vorteil(e)', dis: 'Nachteil(e)', ignore_dis: 'Nachteile ignorieren', th: 'Testschwelle', rollmod: 'W100-Wurf-Mod' };
+      const kMap = {
+        adv: 'Test-Vorteil(e)',
+        dis: 'Test-Nachteil(e)',
+        scale_adv: 'Skalierungs-Vorteil(e)',
+        scale_dis: 'Skalierungs-Nachteil(e)',
+        both_adv: 'Test- & Skalierungs-Vorteil(e)',
+        both_dis: 'Test- & Skalierungs-Nachteil(e)',
+        ignore_dis: 'Test-Nachteile ignorieren',
+        th: 'Testschwelle',
+        rollmod: 'W100-Wurf-Mod'
+      };
+      const isPureScale = m.kind === 'scale_adv' || m.kind === 'scale_dis';
       const aks = Array.isArray(m.attrKeys) && m.attrKeys.length ? m.attrKeys : (m.attrKey ? [m.attrKey] : []);
-      const scTxt = m.scope === 'hit' ? 'auf Trefferwürfe' : m.scope === 'defense' ? 'auf Abwehrproben' : m.scope === 'attr' ? `auf alle ${aks.join('- & ') || '?'}-Tests` : m.scope === 'skill' ? `auf ${m.skillName || 'Fertigkeit'}` : 'auf alle Tests';
+      const scTxt = isPureScale
+        ? (m.scope === 'attr' ? `auf ${aks.join('- & ') || '?'}-Skalierungen` : 'auf alle Attribut-Skalierungen')
+        : (m.scope === 'hit' ? 'auf Trefferwürfe' : m.scope === 'defense' ? 'auf Abwehrproben' : m.scope === 'attr' ? `auf alle ${aks.join('- & ') || '?'}-Tests${m.kind === 'both_adv' || m.kind === 'both_dis' ? ' & -Skalierungen' : ''}` : m.scope === 'skill' ? `auf ${m.skillName || 'Fertigkeit'}` : `auf alle Tests${m.kind === 'both_adv' || m.kind === 'both_dis' ? ' & Skalierungen' : ''}`);
       const pTxt = m.perStack ? ' pro Stapel' : '';
-      const sitTxt = m.situational ? ` (situativ: „${m.sitLabel || 'Bedingung'}“)` : '';
+      const sitTxt = (!isPureScale && m.situational) ? ` (situativ: „${m.sitLabel || 'Bedingung'}“)` : '';
       sentences.push(`Gibt ${m.kind === 'th' || m.kind === 'rollmod' ? fmtSign(toInt(m.val, 0)) : Math.abs(toInt(m.val, 1))} ${kMap[m.kind] || m.kind}${pTxt} ${scTxt}${sitTxt}.`);
     }else if(m.type === 'roll_twice'){
       const scTxt = m.scope === 'hit' ? 'Trefferwürfe' : m.scope === 'defense' ? 'Abwehr' : 'alle Tests';
@@ -4031,7 +4171,7 @@ export function renderCustomStatusEditorModalHtml(){
           </label>
         </div>
         <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-bold st-txt-warn" data-tip="Wie bei Konzentriert / Abgelenkt: beim Aktivieren kann zwischen +Wert und −Wert gewählt werden.">
-          <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="signChoice" ${mod.signChoice?'checked':''}/> ± Vorzeichen beim Aktivieren frei wählbar (z. B. +10 oder −10 Initiative)
+          <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="signChoice" ${mod.signChoice?'checked':''}/> ± Vorzeichen beim Aktivieren frei wählbar (z. B. +10, ±0 oder −10 Initiative)
         </label>
       </div>`;
     }else if(mod.type==='roll_mod'){
@@ -4040,8 +4180,12 @@ export function renderCustomStatusEditorModalHtml(){
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
           <label class="sm:col-span-4 space-y-1"><span class="text-[10px] font-bold t-mut">Art</span>
             <select data-cst-mod-sel="${mIdx}:kind" class="inp w-full py-1.5 px-2 text-xs font-bold">
-              <option value="adv" ${mod.kind==='adv'?'selected':''}>🟢 Vorteil(e)</option>
-              <option value="dis" ${mod.kind==='dis'?'selected':''}>🔴 Nachteil(e)</option>
+              <option value="adv" ${mod.kind==='adv'?'selected':''}>🟢 Test-Vorteil(e)</option>
+              <option value="dis" ${mod.kind==='dis'?'selected':''}>🔴 Test-Nachteil(e)</option>
+              <option value="scale_adv" ${mod.kind==='scale_adv'?'selected':''}>📐 Skalierungs-Vorteil(e)</option>
+              <option value="scale_dis" ${mod.kind==='scale_dis'?'selected':''}>📐 Skalierungs-Nachteil(e)</option>
+              <option value="both_adv" ${mod.kind==='both_adv'?'selected':''}>✨ Test- &amp; Skal.-Vorteil(e)</option>
+              <option value="both_dis" ${mod.kind==='both_dis'?'selected':''}>✨ Test- &amp; Skal.-Nachteil(e)</option>
               <option value="ignore_dis" ${mod.kind==='ignore_dis'?'selected':''}>🛡️ Nachteile ignorieren</option>
               <option value="th" ${mod.kind==='th'?'selected':''}>🎯 Testschwelle (±)</option>
               <option value="rollmod" ${mod.kind==='rollmod'?'selected':''}>🎲 W100-Wurf-Mod (±)</option>
@@ -4052,11 +4196,10 @@ export function renderCustomStatusEditorModalHtml(){
           </label>
           <label class="sm:col-span-3 space-y-1"><span class="text-[10px] font-bold t-mut">Bereich</span>
             <select data-cst-mod-sel="${mIdx}:scope" class="inp w-full py-1.5 px-2 text-xs font-bold">
-              <option value="all" ${mod.scope==='all'?'selected':''}>Alle Tests</option>
-              <option value="hit" ${mod.scope==='hit'?'selected':''}>Trefferwürfe</option>
-              <option value="defense" ${mod.scope==='defense'?'selected':''}>Abwehr (Ausw./Par./Block)</option>
+              <option value="all" ${mod.scope==='all'?'selected':''}>Alle Tests / Attribute</option>
+              ${(mod.kind!=='scale_adv'&&mod.kind!=='scale_dis')?`<option value="hit" ${mod.scope==='hit'?'selected':''}>Trefferwürfe</option><option value="defense" ${mod.scope==='defense'?'selected':''}>Abwehr (Ausw./Par./Block)</option>`:''}
               <option value="attr" ${mod.scope==='attr'?'selected':''}>Bestimmte Attribute (Mehrfachwahl)</option>
-              <option value="skill" ${mod.scope==='skill'?'selected':''}>Bestimmte Fertigkeit</option>
+              ${(mod.kind!=='scale_adv'&&mod.kind!=='scale_dis')?`<option value="skill" ${mod.scope==='skill'?'selected':''}>Bestimmte Fertigkeit</option>`:''}
             </select>
           </label>
           <label class="sm:col-span-3 inline-flex items-center gap-1.5 py-2 cursor-pointer font-bold">
@@ -4077,10 +4220,10 @@ export function renderCustomStatusEditorModalHtml(){
             }).join('')}
           </div>
         </div>`:''}
-        ${mod.scope==='skill'?`<label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Fertigkeitsname (z. B. Wahrnehmung, Magie (Kosmos))</span>
+        ${(mod.scope==='skill'&&mod.kind!=='scale_adv'&&mod.kind!=='scale_dis')?`<label class="block space-y-1"><span class="text-[10px] font-bold t-mut">Fertigkeitsname (z. B. Wahrnehmung, Magie (Kosmos))</span>
           <input data-cst-mod-inp="${mIdx}:skillName" type="text" value="${esc(mod.skillName||'')}" placeholder="Name der Fertigkeit…" class="inp w-full py-1.5 px-2 text-xs font-bold"/>
         </label>`:''}
-        ${(mod.kind==='adv'||mod.kind==='dis'||mod.kind==='ignore_dis')?`<div class="flex flex-wrap items-center gap-2 pt-1 border-t bdr-line">
+        ${(mod.kind==='adv'||mod.kind==='dis'||mod.kind==='both_adv'||mod.kind==='both_dis'||mod.kind==='ignore_dis')?`<div class="flex flex-wrap items-center gap-2 pt-1 border-t bdr-line">
           <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold st-txt-warn">
             <input type="checkbox" data-action="cst-mod-toggle" data-midx="${mIdx}" data-field="situational" ${mod.situational?'checked':''}/> Situativ (Checkbox im Würfelassistenten)
           </label>
@@ -4379,18 +4522,16 @@ export function renderCustomStatusTemplatesModalHtml(){
   const enabledOpt=new Set(getEnabledOptionalStatusKeys(S));
   const optDefs=STATUS_DEFS.filter(d=>d.extended);
   const totalCnt=optDefs.length+CUSTOM_STATUS_TEMPLATES.length;
-  const optIconMap={unruhe:'🌙',nass:'💧',schock:'⚡',leidenschaft:'🔥',schmerz:'🩸'};
-  const optColMap={unruhe:'#a855f7',nass:'#38bdf8',schock:'#f59e0b',leidenschaft:'#f97316',schmerz:'#f43f5e'};
+  const optColMap={unruhe:'#a855f7',nass:'#38bdf8',schock:'#f59e0b',leidenschaft:'#f97316',schmerz:'#f43f5e',gepflegt:'#10b981',getroestet:'#6366f1',wehrlos:'#ef4444',flink:'#06b6d4'};
   const optCardsHtml=optDefs.map(d=>{
     const on=enabledOpt.has(d.k);
-    const ico=optIconMap[d.k]||'✨';
     const col=optColMap[d.k]||d.accent||'#38bdf8';
     const polTag=d.isPos?'Positiv • System':'System-Vorlage';
     const polCls=d.isPos?'border-emerald-400/50 st-txt-ok bg-emerald-500/12':'border-amber-400/50 st-txt-warn bg-amber-500/12';
     return `<div class="subcard p-3 border bdr-line flex flex-col justify-between gap-2.5" style="border-left:4px solid ${col}">
       <div class="space-y-1.5">
         <div class="flex flex-wrap items-center justify-between gap-1.5">
-          <span class="font-black text-sm">${ico} ${esc(d.name)}</span>
+          <span class="font-black text-sm inline-flex items-center gap-1.5">${renderSystemIconHtml('status_'+d.k,'w-4 h-4')}<span>${esc(d.name)}</span></span>
           <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${polCls}">${polTag}</span>
         </div>
         <p class="text-[11px] t-mut leading-relaxed">${esc(d.desc)}</p>
@@ -4400,7 +4541,7 @@ export function renderCustomStatusTemplatesModalHtml(){
     </div>`;
   }).join('');
   return `<div class="space-y-2.5">
-    <p class="text-xs t-mut leading-relaxed">Alle ${totalCnt} Vorlagen (inkl. 🌙 Unruhe, 💧 Nass, ⚡ Schock, 🔥 Leidenschaft, 🩸 Schmerz, 💚 Regeneration &amp; ❄️ Frost) lassen sich pro Charakterbogen einzeln importieren.</p>
+    <p class="text-xs t-mut leading-relaxed">Alle ${totalCnt} Vorlagen (inkl. Unruhe, Nass, Schock, Leidenschaft, Schmerz, Gepflegt, Getröstet, Wehrlos, Flink sowie Custom-Vorlagen) lassen sich pro Charakterbogen einzeln importieren.</p>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
       ${optCardsHtml}
       ${CUSTOM_STATUS_TEMPLATES.map(tpl=>{
@@ -4476,7 +4617,7 @@ export function renderInfoDiceWikiHtml(){
         <span class="px-2.5 py-1.5 rounded-lg border st-tone-info font-extrabold text-xs sm:text-sm">Charakterwert</span>
         <span class="px-2.5 py-1.5 rounded-lg border st-tone-ok font-black text-xs sm:text-sm">+ 50</span>
         <span class="px-2.5 py-1.5 rounded-lg border st-tone-danger font-extrabold text-xs sm:text-sm">− Schwierigkeit</span>
-        <span class="px-2.5 py-1.5 rounded-lg border st-tone-warn font-extrabold text-xs sm:text-sm">+ Vor-/Nachteils-Bonus</span>
+        <span class="px-2.5 py-1.5 rounded-lg border st-tone-warn font-extrabold text-xs sm:text-sm">+ Test-Vor-/Nachteils-Bonus</span>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
         <div class="st-wiki-callout is-info space-y-1">
@@ -4531,19 +4672,23 @@ export function renderInfoDiceWikiHtml(){
       <div class="st-wiki-hdr">
         <div class="st-wiki-hdr-main">
           <span class="st-wiki-pill">Sektion 3</span>
-          <h3 class="text-sm font-black tracking-tight">Vor- &amp; Nachteile</h3>
+          <h3 class="text-sm font-black tracking-tight">Test- &amp; Skalierungs-Vor-/Nachteile</h3>
         </div>
-        <span class="text-[11px] font-bold t-mut tabular">Netto gedeckelt bei ±5</span>
+        <span class="text-[11px] font-bold t-mut tabular">Je Netto ±5 gedeckelt · nicht stapelbar</span>
       </div>
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
         <div class="lg:col-span-5 st-wiki-card space-y-2.5 flex flex-col justify-between">
-          <div class="space-y-1.5">
-            <div class="text-xs font-extrabold text-acc">Verrechnungsregel</div>
-            <p class="text-xs t-mut leading-relaxed">Vorteile und Nachteile heben sich stets <strong class="text-acc tabular">1:1</strong> auf. Die verbleibende Netto-Differenz wird bei <strong class="st-txt-warn tabular">±5</strong> gedeckelt.</p>
+          <div class="space-y-2">
+            <div class="text-xs font-extrabold text-acc">Verrechnung &amp; Trennung</div>
+            <p class="text-xs t-mut leading-relaxed">Vorteile und Nachteile heben sich innerhalb ihrer Art stets <strong class="text-acc tabular">1:1</strong> auf (Netto-Deckelung <strong class="st-txt-warn tabular">±5</strong>). <strong class="text-acc">Test-Vorteile</strong> und <strong class="st-txt-info">Skalierungs-Vorteile</strong> stapeln sich systemisch <strong>nicht</strong> miteinander.</p>
+            <div class="rounded-lg p-2 bg-[var(--st-subtle)] border bdr-line text-[11px] t-mut leading-snug space-y-1">
+              <div><strong class="st-txt-info">Skalierungs-Vorteile:</strong> Wirken auf dynamische Attribut-Formeln (z. B. Kräfte, Augmente, Ausrüstung, Kraft-Schaden <span class="tabular">ST/10</span>, eigene Status; Ergebnis ≥ 0). Basisattribute, LP-Max, mLP-Max &amp; Initiative bleiben unverändert.</div>
+              <div class="tabular"><strong class="text-[var(--txt)]">Beispiel:</strong> WA <strong class="st-txt-info">40</strong> + 1 Skal.-Vorteil (+10) → WA <strong class="st-txt-ok">50</strong> → <span class="font-bold">{{WA/10}} = 5 m</span>.</div>
+            </div>
           </div>
           <div class="st-wiki-callout is-warn text-xs leading-snug space-y-1">
             <div class="font-black st-txt-warn inline-flex items-center gap-1.5">${icon('sparkles','w-3.5 h-3.5')}<span>Inspiration &amp; Vorbereitung</span></div>
-            <p class="t-mut"><strong class="st-txt-warn">Inspiration:</strong> 1 Stapel für <strong class="tabular">+1 Vorteil</strong> (max. 1×/Test). <strong class="text-acc">Vorbereitung:</strong> <strong class="tabular">+2 Vorteile</strong> auf vorbereitete Probe (max. 1×/Test).</p>
+            <p class="t-mut"><strong class="st-txt-warn">Inspiration:</strong> 1 Stapel für <strong class="tabular">+1 Test-Vorteil</strong> (max. 1×/Test). <strong class="text-acc">Vorbereitung:</strong> Hauptattribut / Basisaktion = <strong class="tabular">+1V</strong> · Fertigkeit / erlernte Aktion = <strong class="tabular">+2V</strong> — wirkt auf <strong>Tests &amp; Skalierungen</strong> (max. 1 Instanz gleichzeitig; per <em>Überbrückung</em> für die nächste Runde).</p>
           </div>
         </div>
         <div class="lg:col-span-7 st-wiki-card overflow-x-auto max-w-full min-w-0">
@@ -4551,7 +4696,7 @@ export function renderInfoDiceWikiHtml(){
             <thead>
               <tr>
                 <th class="text-left">Netto-Differenz</th>
-                <th class="text-center">Effekt auf Testschwelle</th>
+                <th class="text-center">Testschwelle / Attribut-Skalierung</th>
                 <th class="text-right">Hinweis</th>
               </tr>
             </thead>
@@ -4680,7 +4825,7 @@ export function renderInfoDiceWikiHtml(){
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs tabular">
         <div class="rounded-lg p-2.5 bg-[var(--surf)] border bdr-line">
           <div class="text-[10px] font-bold uppercase t-mut">1. Ausgangslage</div>
-          <div class="mt-0.5 font-semibold">Wert <strong class="st-txt-info">45</strong> vs. Schwierigkeit <strong class="st-txt-danger">40</strong><br/>mit <strong class="st-txt-warn">1 Vorteil (+10)</strong></div>
+          <div class="mt-0.5 font-semibold">Wert <strong class="st-txt-info">45</strong> vs. Schwierigkeit <strong class="st-txt-danger">40</strong><br/>mit <strong class="st-txt-warn">1 Test-Vorteil (+10)</strong></div>
         </div>
         <div class="rounded-lg p-2.5 bg-[var(--surf)] border bdr-line">
           <div class="text-[10px] font-bold uppercase t-mut">2. Testschwelle</div>
@@ -4738,7 +4883,7 @@ export function renderInfoCrashcourseWikiHtml(){
       ic:'clock',
       name:'Einsatz',
       badge:'Zeit',
-      desc:'Diese Aktion benötigt eine bestimmte Menge an Zeit, um ausgeführt zu werden.',
+      desc:'Diese Aktion benötigt so viel Zeit und Aufwand, dass sie üblicherweise nicht für Kampfsituationen geeignet ist.',
       calloutCls:'',
       titleCls:'text-acc'
     }
@@ -4843,6 +4988,56 @@ export function renderInfoCrashcourseWikiHtml(){
           </div>
           <p class="text-xs t-mut leading-relaxed">${esc(s.desc)}</p>
         </div>`).join('')}
+      </div>
+    </section>
+
+    <section class="space-y-3">
+      <div class="st-wiki-hdr">
+        <div class="st-wiki-hdr-main">
+          <span class="st-wiki-pill">${icon('shield','w-3 h-3')}<span>Evergreen &amp; Basisaktionen</span></span>
+          <h3 class="text-sm font-black tracking-tight">Evergreen-Statuseffekte &amp; zentrale Basisaktionen</h3>
+        </div>
+        <span class="text-[11px] font-bold t-mut">Kurzreferenz</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 tabular">
+        <div class="st-wiki-card space-y-1">
+          <div class="text-[11px] font-black text-acc">ST / KO</div>
+          <div class="text-xs font-extrabold"><span class="st-txt-ok">Gestärkt</span> / <span class="st-txt-danger">Geschwächt</span></div>
+          <p class="text-[11px] t-mut leading-snug">−1 / +1 eintr. phys. Schaden · ±1 Test- &amp; Skal.-Vorteil pro Stapel.</p>
+        </div>
+        <div class="st-wiki-card space-y-1">
+          <div class="text-[11px] font-black text-acc">PR / GW</div>
+          <div class="text-xs font-extrabold"><span class="st-txt-ok">Beweglich</span> / <span class="st-txt-danger">Eingeschränkt</span></div>
+          <p class="text-[11px] t-mut leading-snug">+1 / −1 Bewegungsstufe (BSt) · ±1 Test- &amp; Skal.-Vorteil pro Stapel.</p>
+        </div>
+        <div class="st-wiki-card space-y-1">
+          <div class="text-[11px] font-black text-acc">WA / IN</div>
+          <div class="text-xs font-extrabold"><span class="st-txt-ok">Konzentriert</span> / <span class="st-txt-danger">Abgelenkt</span></div>
+          <p class="text-[11px] t-mut leading-snug">+10 / ±0 / −10 Initiative (Wahl) · ±1 Test- &amp; Skal.-Vorteil pro Stapel.</p>
+        </div>
+        <div class="st-wiki-card space-y-1">
+          <div class="text-[11px] font-black text-acc">AU / WK</div>
+          <div class="text-xs font-extrabold"><span class="st-txt-ok">Entschlossen</span> / <span class="st-txt-danger">Verunsichert</span></div>
+          <p class="text-[11px] t-mut leading-snug">−1 / +1 eintr. ment. Schaden · ±1 Test- &amp; Skal.-Vorteil pro Stapel.</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs leading-snug">
+        <div class="st-wiki-callout is-info space-y-1">
+          <div class="font-black st-txt-info inline-flex items-center gap-1.5">${icon('shield','w-3.5 h-3.5')}<span>Abwehrreaktion (1× / Trefferversuch)</span></div>
+          <p class="t-mut"><strong>Ausweichen</strong> (GW vs. alle Angriffe), <strong>Parieren</strong> (PR im Nahkampf; Krit entwaffnet Angreifer) oder <strong>Blocken</strong> (ST im Nahbereich; lenkt auf dich um, statisch 3 EG ohne Krit, du wählst Zone).</p>
+        </div>
+        <div class="st-wiki-callout space-y-1">
+          <div class="font-black text-acc inline-flex items-center gap-1.5">${icon('target','w-3.5 h-3.5')}<span>Überbrückung &amp; Vorbereitung</span></div>
+          <p class="t-mut">Bei <strong>Vorbereitung</strong> (Basisaktion/Attribut +1V, erlernte Aktion/Fertigkeit +2V — Tests &amp; Skalierung), <strong>Zielen</strong> und <strong>Plan schmieden</strong> kann der Effekt per <em>Überbrückung</em> auf die nächste Runde verschoben werden.</p>
+        </div>
+        <div class="st-wiki-callout is-warn space-y-1">
+          <div class="font-black st-txt-warn inline-flex items-center gap-1.5">${icon('sparkles','w-3.5 h-3.5')}<span>Wendung (1× / Spielrunde) &amp; Risiko / Wehrlos</span></div>
+          <p class="t-mut"><strong>Wendung</strong> (Wurfmanipulation, Freiaktion): Wiederholt einen Wurf vor den Konsequenzen (1×/Spielrunde). <strong>Risiko</strong> (1×/Runde): Schnellaktion beschleunigen, danach bis zum nächsten Zugbeginn <strong>Wehrlos</strong> (keine Aktionen).</p>
+        </div>
+        <div class="st-wiki-callout is-ok space-y-1">
+          <div class="font-black st-txt-ok inline-flex items-center gap-1.5">${icon('clock','w-3.5 h-3.5')}<span>Pflege &amp; Trost (Einsatz)</span></div>
+          <p class="t-mut"><strong>Pflege</strong> verleiht <em>Gepflegt</em> (nächste Rast: −1 Stapel → 2× LP-Regen &amp; Verwundungsheilung). <strong>Trost</strong> verleiht <em>Getröstet</em> (2× mLP-Regen &amp; Traumaheilung; wird bei <em>Unruhe</em> nicht verbraucht).</p>
+        </div>
       </div>
     </section>
 
