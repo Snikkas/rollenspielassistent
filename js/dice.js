@@ -15,7 +15,7 @@ import {
   calcActiveMods, getAdvDisForContext, getWeaponRollMeta, getShieldRollMeta, getPowerActionRollMeta, getRollablePowersList, findPwItem, formatPwUseCosts, parseStatusTokens, getSheetShields, getSheetBlockOptions, resolveCombatItemByRef, formatBlockModShort, formatBlockModLong, getWeaponDualWieldInfo, getDualWieldPair, resolveDualWieldPenalty, getHandAllocationInfo, fmtAdvSrcLines, getAttrTot, getSkBonus, getCharSizeInfo, getRelativeSizeHitMod, normHitZoneSize, getHitZoneSizeMeta, evalEqStatVal, evalDynamicFormula
 } from './calc.js';
 import {
-  renderLobbyLiveDiceHtml, publishLiveRoll, broadcastSheetStatuses, formatSecretRollSummary, isSecretRollActive, getCachedForeignSheet, getForeignSheetLoadedAt, isForeignSheetLoading, getForeignSheetError, fetchForeignCharacterSheet, fetchLobbyList
+  renderLobbyLiveDiceHtml, publishLiveRoll, broadcastSheetStatuses, formatSecretRollSummary, canUseSecretRolls, isSecretRollActive, getCachedForeignSheet, getForeignSheetLoadedAt, isForeignSheetLoading, getForeignSheetError, fetchForeignCharacterSheet, fetchLobbyList
 } from './cloud.js';
 import {
   renderDiceMagazineStripHtml, getEffectiveWeaponAmmo
@@ -1683,30 +1683,31 @@ export function renderDice(){
   if(!mount||!bd) return;
   const snap = mount.childElementCount>0 ? captureScrollState(mount) : null;
   applyWinFrame('dice', mount, bd, WIN_DEFAULTS.dice.dockClass); if(!D.open){mount.innerHTML='';return;}
-  const isNeutral=isLobbyNeutralDice(), secAct=isSecretRollActive();
+  const activeCampId=getActiveDiceCampaignId();
+  const isNeutral=isLobbyNeutralDice(), canSecret=canUseSecretRolls(activeCampId), secAct=Boolean(canSecret&&D.secretMode);
   const T=calcThreshold(), ci=CRIT_SEQ.indexOf(D.crit), cs=getCSkVal(), ds=getDSkVal();
 
   let secretBannerHtml='';
-  if(CLOUD.isAdmin && UI.lastSecretRollId){
-    const sr=(CLOUD.secretRolls||[]).find(x=>x&&x.id===UI.lastSecretRollId);
+  if(canSecret && UI.lastSecretRollId){
+    const sr=(CLOUD.secretRolls||[]).find(x=>x&&x.id===UI.lastSecretRollId&&canUseSecretRolls(x.campaignId||activeCampId));
     if(sr){
       secretBannerHtml=!sr.revealed
-        ?`<div class="subcard st-admin-callout p-2 flex flex-wrap items-center justify-between gap-2" data-tip="Nur für den Admin sichtbar – wird nicht im Live-Feed geteilt">
-          <span class="text-xs font-bold inline-flex flex-wrap items-center gap-1.5" style="color:var(--st-warn)"><span class="st-badge-admin !py-0 !px-1.5 !text-[9px]">${icon('crown','w-2.5 h-2.5')}<span>Admin</span></span>${icon('eyeOff','w-3.5 h-3.5')}<span>Geheimwurf (${esc(sr.originalTs||sr.ts||'')})</span></span>
+        ?`<div class="subcard st-gm-callout p-2 flex flex-wrap items-center justify-between gap-2" data-tip="Nur für dich als Spielleitung sichtbar – wird nicht im Live-Feed geteilt">
+          <span class="text-xs font-bold inline-flex flex-wrap items-center gap-1.5" style="color:var(--st-warn)"><span class="st-badge-gm !py-0 !px-1.5 !text-[9px]">${icon('eyeOff','w-2.5 h-2.5')}<span>SL</span></span><span>Geheimer Wurf (${esc(sr.originalTs||sr.ts||'')})</span></span>
           <button type="button" data-action="reveal-secret-roll" data-id="${esc(sr.id)}" data-tip="Diesen Geheimwurf jetzt für alle im Live-Feed sichtbar machen" class="btn py-1 px-2.5 text-xs font-bold" style="border-color:var(--st-warn-b);background:var(--st-warn);color:#0f172a">${icon('eye','w-3.5 h-3.5')}<span>Im Live-Feed enthüllen</span></button>
         </div>`
         :`<div class="subcard py-1.5 px-2.5 border text-xs font-bold flex items-center gap-1.5" style="border-color:var(--st-ok-b);background:var(--st-ok-s);color:var(--st-ok)">${icon('check','w-3.5 h-3.5')}<span>Geheimwurf enthüllt (${esc(sr.revealedAt||'')})</span></div>`;
     }
   }
-  const secretListArr=CLOUD.isAdmin?(CLOUD.secretRolls||[]):[];
-  const secretListHtml=secretListArr.length?`<div class="subcard st-admin-callout py-2 px-2.5 space-y-2" data-tip="Nur für den Admin sichtbar – wird nicht im Live-Feed geteilt">
+  const secretListArr=canSecret?(CLOUD.secretRolls||[]).filter(r=>r&&canUseSecretRolls(r.campaignId||activeCampId)):[];
+  const secretListHtml=secretListArr.length?`<div class="subcard st-gm-callout py-2 px-2.5 space-y-2" data-tip="Nur für dich als Spielleitung sichtbar – wird nicht im Live-Feed geteilt">
     <div class="flex items-center justify-between gap-2">
-      <button type="button" data-action="toggle-secret-list" class="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer" data-tip="Geheimwurf-Protokoll ein- oder ausklappen (Nur Admin)">
+      <button type="button" data-action="toggle-secret-list" class="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer" data-tip="Geheimwurf-Protokoll ein- oder ausklappen">
         ${icon(UI.secretRollsCollapsed?'chevronRight':'chevronDown','w-3.5 h-3.5')}
-        <span class="st-badge-admin !py-0 !px-1.5 !text-[9px] shrink-0">${icon('crown','w-2.5 h-2.5')}<span>Admin</span></span>
-        <span class="text-xs font-bold truncate inline-flex items-center gap-1.5" style="color:var(--st-warn)">${icon('eyeOff','w-3.5 h-3.5')}<span>Geheimwürfe (${secretListArr.length})</span></span>
+        <span class="st-badge-gm !py-0 !px-1.5 !text-[9px] shrink-0">${icon('eyeOff','w-2.5 h-2.5')}<span>SL</span></span>
+        <span class="text-xs font-bold truncate inline-flex items-center gap-1.5" style="color:var(--st-warn)"><span>Geheimwürfe (${secretListArr.length})</span></span>
       </button>
-      <button type="button" data-action="clear-secret-rolls" data-tip="Alle gespeicherten Geheimwürfe löschen" class="text-[10px] font-semibold t-mut hover:text-[var(--st-danger)] cursor-pointer shrink-0">Leeren</button>
+      <button type="button" data-action="clear-secret-rolls" data-tip="Gespeicherte geheime SL-Würfe löschen" class="text-[10px] font-semibold t-mut hover:text-[var(--st-danger)] cursor-pointer shrink-0">Leeren</button>
     </div>
     ${!UI.secretRollsCollapsed?`<div data-scroll-key="diceSecretLog" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">${secretListArr.map(r=>`<div class="p-1.5 px-2 rounded-md space-y-0.5 border min-w-0" style="${r.revealed?'border-color:var(--st-ok-b);background:var(--st-ok-s)':'border-color:var(--st-warn-b);background:var(--st-subtle)'}">
       <div class="flex items-center justify-between gap-2 min-w-0"><span class="text-[11px] font-bold truncate text-acc">${esc(r.label||'Freie Probe')}</span><span class="text-[10px] t-mut tabular shrink-0">${esc(r.originalTs||r.ts||'')}</span></div>
@@ -2645,8 +2646,11 @@ export function renderDice(){
   const rollBtnLabel=multiActive
     ?(secAct?`${icon('eyeOff','w-4 h-4')}<span>Gegen ${multiCnt} ${multiCnt===1?'Ziel':'Ziele'}!</span>`:`${icon('dice','w-4 h-4')}<span>Gegen ${multiCnt} ${multiCnt===1?'Ziel':'Ziele'}!</span>`)
     :`${icon(secAct?'eyeOff':'dice','w-4 h-4')}<span>${D.cnt===1?(secAct?'Geheim würfeln':'Würfeln'):D.cnt+(secAct?'× Geheim':'× Würfeln')}</span>`;
-  const adminSecretHdrBtn=CLOUD.isAdmin
-    ?`<button type="button" data-action="toggle-dice-secret" aria-label="${secAct?'Geheimwurf deaktivieren':'Geheimwurf aktivieren'}" data-tip="${secAct?'Geheimwurf aktiv (Nur Admin) – geht nicht in den Live-Feed (klicken für Öffentlich)':'Öffentlicher Live-Feed (Nur Admin – klicken für Geheimwurf)'}" class="st-win-btn${secAct?' is-active':''}" style="${secAct?'color:var(--st-warn);background:var(--st-warn-s);border-color:var(--st-warn-b)':''}">${icon(secAct?'eyeOff':'eye','w-3.5 h-3.5')}</button>`
+  const gmSecretToggleHtml=canSecret
+    ?`<button type="button" role="switch" aria-checked="${secAct?'true':'false'}" data-action="toggle-dice-secret" data-tip="${secAct?'Geheimer SL-Wurf aktiv – Würfe bleiben privat und können später im Live-Feed enthüllt werden':'Öffentlicher Wurf – klicken, um Würfe als geheimen SL-Wurf privat zu halten'}" class="st-dice-secret-toggle${secAct?' is-on':''}">
+        <span class="inline-flex items-center gap-1.5 min-w-0">${icon(secAct?'eyeOff':'eye','w-3.5 h-3.5 shrink-0')}<span class="truncate">Geheimer SL-Wurf</span></span>
+        <span class="st-switch-track" aria-hidden="true"><span class="st-switch-thumb"></span></span>
+      </button>`
     :'';
   const cCnt=Math.max(1,Math.min(100,toInt(D.customCnt,1))), cSides=Math.max(1,Math.min(1000,toInt(D.customSides,20))), cForm=`${cCnt}W${cSides}`;
 
@@ -2689,6 +2693,7 @@ export function renderDice(){
             ${D.crit!=='1'?`<button type="button" data-action="crit-mode" class="text-[10px] font-bold px-1.5 py-0.5 rounded cursor-pointer border" style="background:var(--st-warn-s);border-color:var(--st-warn-b);color:var(--st-warn)">${D.critMode==='range'?`1–${D.crit} ↻`:`nur ${D.crit} ↻`}</button>`:''}
           </div>
         </div>
+        ${gmSecretToggleHtml?`<div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t bdr-line">${gmSecretToggleHtml}${secAct?'<span class="text-[10px] font-semibold" style="color:var(--st-warn)">Privat · nicht im Live-Feed</span>':''}</div>`:''}
         ${(D.wRollCat==='Trefferwurf'||Boolean(activePwForBar?.meta?.dealsEgDmg))?`<button type="button" data-action="combat-open-blocked-3eg" data-tip="Öffnet direkt den Schadensrechner für einen erfolgreich geblockten Treffer (statisch 3 EG, kein kritischer Treffer; Verteidiger bestimmt die Trefferzone)." class="btn w-full py-1 px-2.5 text-[11px]" style="border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)">${icon('shield','w-3.5 h-3.5')}<span>Geblockter Treffer (statisch 3 EG, kein Krit)</span></button>`:''}
       </div>
 
@@ -2712,7 +2717,7 @@ export function renderDice(){
               <div class="col-span-5"><label class="block text-[10px] font-semibold t-mut mb-0.5">Anzahl</label><input data-dice-custom="cnt" type="text" inputmode="numeric" value="${esc(D.customCnt)}" placeholder="1" class="inp w-full text-center font-bold py-1 px-1"/></div>
               <div class="col-span-7"><label class="block text-[10px] font-semibold t-mut mb-0.5">Seitenzahl</label><div class="flex items-center gap-1.5"><span class="text-sm font-bold shrink-0" style="color:var(--st-info)">W</span><input data-dice-custom="sides" type="text" inputmode="numeric" value="${esc(D.customSides)}" placeholder="20" class="inp w-full text-center font-bold py-1 px-1"/></div></div>
             </div>
-            <button type="button" id="btnRollCustomDice" data-action="roll-custom-dice" class="btn w-full py-1.5 px-3 text-xs font-bold" style="${secAct?'border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)':'border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)'}">${icon(secAct?'eyeOff':'dice','w-3.5 h-3.5')}<span>${esc(cForm)}${secAct?' geheim würfeln':' würfeln'}</span></button>
+            <button type="button" id="btnRollCustomDice" data-action="roll-custom-dice" class="btn w-full py-1.5 px-3 text-xs font-bold" style="${secAct?'border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)':'border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)'}">${icon(secAct?'eyeOff':'dice','w-3.5 h-3.5')}<span data-custom-roll-lbl="1">${esc(cForm)}${secAct?' geheim würfeln':' würfeln'}</span></button>
           </div>`:''}
         </div>
 
@@ -2736,10 +2741,9 @@ export function renderDice(){
       <div data-win-drag="dice" class="st-dock-subhdr win-drag-hdr">
         <div class="flex items-center gap-1.5 min-w-0 flex-1">
           <span class="text-xs font-bold text-acc truncate">${esc(D.label)}${hdrOppSub}</span>
-          ${secAct?'<span class="st-chip is-warn !py-0 !px-1.5 !text-[9px] shrink-0">PRIVAT</span>':''}
+          ${secAct?'<span class="st-chip is-warn !py-0 !px-1.5 !text-[9px] shrink-0">SL · GEHEIM</span>':''}
         </div>
         <div class="flex items-center gap-0.5 shrink-0">
-          ${adminSecretHdrBtn}
           <button type="button" data-action="reset-dice" aria-label="Würfelassistent zurücksetzen" data-tip="Würfelassistent zurücksetzen" class="st-win-btn is-danger">${icon('rotateCcw','w-3.5 h-3.5')}</button>
         </div>
       </div>
@@ -2753,13 +2757,12 @@ export function renderDice(){
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5 min-w-0">
               <h2 class="text-xs sm:text-sm font-bold truncate">Würfelassistent</h2>
-              ${secAct?'<span class="st-chip is-warn !py-0 !px-1.5 !text-[9px] shrink-0">PRIVAT</span>':''}
+              ${secAct?'<span class="st-chip is-warn !py-0 !px-1.5 !text-[9px] shrink-0">SL · GEHEIM</span>':''}
             </div>
             <p class="text-[10px] t-mut truncate">${esc(D.label)}${hdrOppSub}</p>
           </div>
         </div>
         <div class="flex items-center gap-0.5 shrink-0">
-          ${adminSecretHdrBtn}
           <button type="button" data-action="reset-dice" aria-label="Würfelassistent zurücksetzen" data-tip="Würfelassistent zurücksetzen" class="st-win-btn is-danger">${icon('rotateCcw','w-3.5 h-3.5')}</button>
           ${renderWinCtrlBtns('dice')}
           <button type="button" data-action="close-dice" aria-label="Schließen" class="st-win-btn is-danger">${icon('close','w-4 h-4')}</button>

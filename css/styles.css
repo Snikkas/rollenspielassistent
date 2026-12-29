@@ -1211,6 +1211,13 @@ html:not(.dark) [style*="color: #fde047" i]{color:var(--st-ap)!important}
 .st-badge-beta.is-compact{padding:.09rem .38rem;font-size:.58rem}
 .st-admin-callout{border:1px solid var(--st-warn-b);border-left:3px solid var(--st-warn);background:color-mix(in srgb,var(--st-warn-s) 65%,transparent);border-radius:.68rem}
 .st-gm-callout{border:1px solid var(--st-npc-b);border-left:3px solid var(--st-npc);background:color-mix(in srgb,var(--st-npc-s) 65%,transparent);border-radius:.68rem}
+.st-dice-secret-toggle{display:inline-flex;align-items:center;justify-content:space-between;gap:.55rem;padding:.34rem .55rem;border-radius:.55rem;border:1px solid var(--bdr);background:var(--surf2);color:var(--mut);font-size:.72rem;font-weight:700;cursor:pointer;transition:background .14s,border-color .14s,color .14s;min-height:30px;max-width:100%}
+.st-dice-secret-toggle:hover{border-color:var(--st-bdr-strong);color:var(--txt)}
+.st-dice-secret-toggle.is-on{border-color:var(--st-warn-b);background:color-mix(in srgb,var(--st-warn-s) 88%,var(--surf2));color:var(--st-warn)}
+.st-dice-secret-toggle .st-switch-track{position:relative;display:inline-flex;align-items:center;width:30px;height:16px;border-radius:999px;background:color-mix(in srgb,var(--mut) 32%,transparent);border:1px solid var(--bdr);flex-shrink:0;transition:background .16s,border-color .16s}
+.st-dice-secret-toggle.is-on .st-switch-track{background:var(--st-warn);border-color:var(--st-warn)}
+.st-dice-secret-toggle .st-switch-thumb{width:12px;height:12px;border-radius:999px;background:var(--txt);transform:translateX(1px);transition:transform .16s cubic-bezier(.22,1,.36,1),background .16s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.st-dice-secret-toggle.is-on .st-switch-thumb{background:#0f172a;transform:translateX(15px)}
 .st-priv-banner{border-bottom:1px solid var(--st-warn-b);background:color-mix(in srgb,var(--st-warn-s) 70%,var(--surf));color:var(--txt)}
 .st-priv-banner.is-gm{border-bottom-color:var(--st-npc-b);background:color-mix(in srgb,var(--st-npc-s) 70%,var(--surf))}
 .sb-icon-btn.is-admin-on{color:var(--st-warn);border-color:var(--st-warn-b);background:var(--st-warn-s)}
