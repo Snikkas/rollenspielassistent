@@ -2919,6 +2919,9 @@ export async function pushToCloud(silent=false,opts={}){
         CLOUD.error='';
         if(!CLOUD_SYNC.dirty&&CLOUD_SYNC.seq===mySeq) CLOUD_SYNC.status='saved';
         broadcastSheetResources(S,{force:false});
+        if(UI.sheetLoaded&&!UI.inLobby&&!UI.inHome&&!UI.mapOpen&&!hooks.sheetRoomIsActive?.()){
+          hooks.syncSheetRoom?.(myCharId, !CLOUD.viewingRemote && canWriteCurrentSheetToCloud(), { forcePull: true });
+        }
       }
       if(!silent){
         toast(`☁️ „${snap.charName}“ auf dem Server gespeichert!`);
@@ -3051,7 +3054,7 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
       S._liveRev=loadedRev;
       resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:data._summary?.updatedAt||''});
       try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(id)}&view=1`);}catch(e){}
-      UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null;
+      UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
       noteOpenSheetLiveRev(S.charId,loadedRev);
       hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
       toast(`👁️ 👄 👁️ Ansichtsmodus: „${S.profile.name||'Charakter'}“ geladen`);
@@ -3069,7 +3072,7 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
       if(owner&&!S.owner) S.owner=owner;
       resetCloudSyncState({status:'saved',metaCharId:S.charId,metaSig:computeCharMetaSignature(S),lastSyncTs:data._summary?.updatedAt||stamp()});
       try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(id)}`);}catch(e){}
-      UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null;
+      UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
       noteOpenSheetLiveRev(S.charId,loadedRev);
       hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
       toast(`✏️ „${S.profile.name||(isEnemy?'NPC':'Charakter')}“ zum Bearbeiten geladen!`);
@@ -3900,7 +3903,7 @@ export async function createNewEnemyOrTemplate(opts={}){
   CLOUD.registry.enemyMeta[S.charId]=clone(initMeta);
   CLOUD.newTemplateOpen=false; CLOUD.newTemplateName=''; CLOUD.newTemplateAncestry=''; CLOUD.newTemplateConcept=''; CLOUD.newTemplateCategory=''; CLOUD.newTemplateAsEnemyCampId='';
   resetCloudSyncState({clearMeta:true,status:'pending',lastSyncTs:''});
-  UI.inLobby=false; UI.sheetLoaded=true; UI.modal=null; hooks.exitLobbyNeutralDice?.();
+  UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; hooks.exitLobbyNeutralDice?.();
   hooks.renderAll?.(false);
   await pushToCloud(false,{forceRegistry:true});
   publishLiveEnemyMeta(S.charId,initMeta,{name:S.profile.name});
