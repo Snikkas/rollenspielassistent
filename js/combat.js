@@ -1536,8 +1536,9 @@ export function initCombatFromDualWieldRoll({ hands = [], attackerName = '', ski
     const effAttrKey = String(hand.attrKey || (weapon ? getWeaponRollMeta(weapon).attrKey : '') || '').trim().toUpperCase();
     const tags = getWeaponAllTags(weapon, ammo);
     const nichtParierbar = hasTagMatch(tags, /^nicht\s+parierbar\b/i);
-    const handOpp = hand.T?.opp?.ready ? hand.T.opp : opp;
+    const handOpp = hand.T?.opp ? (hand.T.opp.ready ? hand.T.opp : null) : opp;
     const oppCat = handOpp?.oppRollCat || '';
+    const oppDefLabel = String(handOpp?.oppShortLabel || oppCat || '').trim();
     const isDefBlock = Boolean(handOpp && oppCat === 'Blocken');
     const isDefParryUnparryable = Boolean(handOpp && oppCat === 'Parieren' && nichtParierbar);
     const canResolveBlock = Boolean(isDefBlock || isDefParryUnparryable);
@@ -1727,6 +1728,8 @@ export function initCombatFromDualWieldRoll({ hands = [], attackerName = '', ski
           rollIdx: rh.rollIdx,
           handRole: hand.role === 'off' ? 'off' : 'main',
           handLabel: hand.handLabel || (hand.role === 'off' ? '🤚 NH' : '🖐️ HH'),
+          oppDefCat: oppCat,
+          oppDefLabel,
           weaponId: weapon?.id || null,
           shieldId: null,
           ammoId: ammo?.id || null,
