@@ -1368,7 +1368,10 @@ async function handleTotpSetupConfirm(req, body, authStore) {
     ...(session.isAdmin ? { usersWith2fa: nextCfg.usersWith2fa } : {})
   };
   const res = jsonResp(payload, 200, req);
-  return withCookies(res, [makeSessionCookie(req, nextDoc, { mfaPassed: true }), buildClearMfaCookie(req)]);
+  return withCookies(res, [
+    makeSessionCookie(req, nextDoc, { mfaPassed: true, rememberMe: session.persistent !== false, nowMs }),
+    buildClearMfaCookie(req)
+  ]);
 }
 
 async function handleVerify2fa(req, body, authStore) {
