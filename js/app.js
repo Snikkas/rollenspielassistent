@@ -8,7 +8,7 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  resetCloudRuntimeState, resetNewCharDraft, getNewCharImportItems, syncNewCharImportLegacyFields, validateImportedCharacterJson, findDuplicateCharacterName, syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, stepInvQtyValue, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  resetCloudRuntimeState, resetNewCharDraft, getNewCharImportItems, syncNewCharImportLegacyFields, validateImportedCharacterJson, findDuplicateCharacterName, syncPwUseCostsLegacy, normIniDir, cycleIniDir, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, stepInvQtyValue, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
@@ -983,13 +983,22 @@ document.addEventListener('click',async e=>{
     case 'prep-set-kind':{
       const k=String(el.dataset.kind||'attr');
       UI.prepDraftKind=['attr','skill','action'].includes(k)?k:'attr';
+      if(UI.prepDraftKind==='attr') UI.prepDraftN=1;
+      else if(UI.prepDraftKind==='skill') UI.prepDraftN=2;
+      else {
+        const pid=String(UI.prepDraftActionPowerId||'').trim();
+        const pw=pid?(S.powers||[]).find(x=>x&&x.id===pid):null;
+        const isBasis=pw&&((Array.isArray(pw.tags)&&pw.tags.some(t=>String(t).toLowerCase()==='basisaktion'))||String(pw.templateId||'').startsWith('umwf')||String(pw.templateId||'').startsWith('basis_'));
+        UI.prepDraftN=isBasis?1:2;
+      }
       renderMain();
       break;
     }
     case 'prep-add':{
       if(!Array.isArray(S.preparations)) S.preparations=[];
-      const prepN=()=>Math.max(0,Math.min(10,toInt(($('inpPrepN')||{}).value ?? UI.prepDraftN,2)));
       const kind=['attr','skill','action'].includes(UI.prepDraftKind)?UI.prepDraftKind:'attr';
+      const defaultNForKind=kind==='attr'?1:2;
+      const prepN=()=>Math.max(0,Math.min(10,toInt(($('inpPrepN')||{}).value ?? UI.prepDraftN,defaultNForKind)));
       if(kind==='attr'){
         const sel=$('selPrepAttr');
         const ak=sel?sel.value:UI.prepDraftAttr;
@@ -999,8 +1008,9 @@ document.addEventListener('click',async e=>{
           toast(`ℹ️ Attribut (${ak}) ist bereits vorbereitet.`);
           break;
         }
-        S.preparations.push({id:uid(),kind:'attr',attrKey:ak,skillId:'',skillName:'',actionText:'',n:prepN()});
-        toast(`🎯 Vorbereitung aktiv: Attribut (${ak}) (+${prepN()} Vorteile)`);
+        const nVal=prepN();
+        S.preparations.push({id:uid(),kind:'attr',attrKey:ak,skillId:'',skillName:'',actionText:'',powerId:'',actionTier:'',n:nVal});
+        toast(`🎯 Vorbereitung aktiv: Attribut (${ak}) (+${nVal} Test-/Skal.-Vorteil${nVal===1?'':'e'})`);
       }else if(kind==='skill'){
         const sel=$('selPrepSkill');
         const sid=sel?sel.value:UI.prepDraftSkillId;
@@ -1011,14 +1021,22 @@ document.addEventListener('click',async e=>{
           toast(`ℹ️ Fertigkeit (${sk.name}) ist bereits vorbereitet.`);
           break;
         }
-        S.preparations.push({id:uid(),kind:'skill',attrKey:'',skillId:sk.id,skillName:String(sk.name||'').trim(),actionText:'',n:prepN()});
-        toast(`🎯 Vorbereitung aktiv: Fertigkeit (${sk.name}) (+${prepN()} Vorteile)`);
+        const nVal=prepN();
+        S.preparations.push({id:uid(),kind:'skill',attrKey:'',skillId:sk.id,skillName:String(sk.name||'').trim(),actionText:'',powerId:'',actionTier:'',n:nVal});
+        toast(`🎯 Vorbereitung aktiv: Fertigkeit (${sk.name}) (+${nVal} Test-/Skal.-Vorteil${nVal===1?'':'e'})`);
       }else{
+        const selAct=$('selPrepActionPower');
         const inp=$('inpPrepAction');
-        const txt=String(inp?inp.value:UI.prepDraftAction).trim().slice(0,120);
-        S.preparations.push({id:uid(),kind:'action',attrKey:'',skillId:'',skillName:'',actionText:txt,n:prepN()});
+        const rawPid=String(selAct?selAct.value:(UI.prepDraftActionPowerId||'')).trim();
+        const linkedPw=rawPid?(S.powers||[]).find(x=>x&&x.id===rawPid):null;
+        const isBasis=linkedPw&&((Array.isArray(linkedPw.tags)&&linkedPw.tags.some(t=>String(t).toLowerCase()==='basisaktion'))||String(linkedPw.templateId||'').startsWith('umwf')||String(linkedPw.templateId||'').startsWith('basis_'));
+        const actionTier=linkedPw?(isBasis?'basisaktion':'learned'):'';
+        const txt=linkedPw?String(linkedPw.name||'').trim().slice(0,120):String(inp?inp.value:UI.prepDraftAction).trim().slice(0,120);
+        const nVal=Math.max(0,Math.min(10,toInt(($('inpPrepN')||{}).value ?? UI.prepDraftN,isBasis?1:2)));
+        S.preparations.push({id:uid(),kind:'action',attrKey:'',skillId:'',skillName:'',actionText:txt,powerId:linkedPw?linkedPw.id:'',actionTier,n:nVal});
         UI.prepDraftAction='';
-        toast(`🎯 Vorbereitung aktiv: ${txt?`Aktion (${txt})`:'Aktion'} (+${prepN()} Vorteile)`);
+        UI.prepDraftActionPowerId='';
+        toast(`🎯 Vorbereitung aktiv: ${txt?`Aktion (${txt})`:'Aktion'} (+${nVal} Test-/Skal.-Vorteil${nVal===1?'':'e'})`);
       }
       D.prepPaused=false;
       invalidateModsCache(); syncDiceFromSheet(); renderMain(); renderDice(); save();
@@ -1187,7 +1205,7 @@ document.addEventListener('click',async e=>{
     }
     case 'set-status-inidir':
     case 'confirm-status-inidir': {
-      const k=el.dataset.key, dir=toInt(el.dataset.dir,1)<0?-1:1, def=findStatusDef(k,S); if(!def) break;
+      const k=el.dataset.key, dir=normIniDir(el.dataset.dir,k==='abgelenkt'?-1:1), def=findStatusDef(k,S); if(!def) break;
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
       if(!S.statusEffects[k]) S.statusEffects[k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
       const st=S.statusEffects[k];
@@ -3026,8 +3044,11 @@ document.addEventListener('click',async e=>{
         if(it.bldMode!==mode){
           it.bldMode=mode;
           if(mode==='skill'){
+            if(it.bldSkApplyTo!=='scale') it.bldSkApplyTo='test';
             const named=(S.skills||[]).filter(s=>s&&String(s.name||'').trim()).sort((a,b)=>String(a.name).trim().localeCompare(String(b.name).trim(),'de'));
-            if(!it.bldSkId||!named.some(s=>s.id===it.bldSkId)) it.bldSkId=named[0]?.id||'';
+            if(it.bldSkApplyTo==='scale'){
+              if(!it.bldSkId||(!it.bldSkId.startsWith('attr:')&&it.bldSkId!=='all_attrs')) it.bldSkId='all_attrs';
+            }else if(!it.bldSkId||!named.some(s=>s.id===it.bldSkId)) it.bldSkId=named[0]?.id||'';
             if(!String(it.bldSkCnt||'').replace(/\D/g,'').replace(/^0+/,'')) it.bldSkCnt='1';
             if(it.bldSkKind!=='dis') it.bldSkKind='adv';
           }else if(mode==='sit'){
@@ -3135,6 +3156,15 @@ document.addEventListener('click',async e=>{
       if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]&&k){
         p.statusPicks[sIdx].statusKey=k;
         p.statusPicks[sIdx].iniDir=k==='abgelenkt'?-1:1;
+        // Komfort für Basisaktion Schub: Gestärkt/Beweglich → 1 AP, Konzentriert/Entschlossen → 1 mAP
+        const it=findPwItem(p.kind,p.id);
+        if(it&&it.fxAskRes&&p.res&&typeof p.res==='object'){
+          if(k==='gestaerkt'||k==='beweglich'){
+            p.res={ap:'1'};
+          }else if(k==='konzentriert'||k==='entschlossen'){
+            p.res={map:'1'};
+          }
+        }
         renderFxPrompt();
       }
       break;
@@ -3161,7 +3191,12 @@ document.addEventListener('click',async e=>{
     case 'fx-prompt-st-inidir': {
       const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1);
       if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]){
-        p.statusPicks[sIdx].iniDir=toInt(p.statusPicks[sIdx].iniDir,1)<0?1:-1;
+        const pk=p.statusPicks[sIdx];
+        if(el.dataset.dir!==undefined&&el.dataset.dir!==''){
+          pk.iniDir=normIniDir(el.dataset.dir,1);
+        }else{
+          pk.iniDir=cycleIniDir(pk.iniDir);
+        }
         renderFxPrompt();
       }
       break;
@@ -3474,7 +3509,7 @@ document.addEventListener('click',async e=>{
     case 'pw-st-inidir': {
       const it=findPwItem(el.dataset.kind, el.dataset.id), idx=toInt(el.dataset.sidx,-1);
       if(it&&Array.isArray(it.fxSelfStatuses)&&it.fxSelfStatuses[idx]){
-        it.fxSelfStatuses[idx].iniDir=toInt(it.fxSelfStatuses[idx].iniDir,1)<0?1:-1;
+        it.fxSelfStatuses[idx].iniDir=cycleIniDir(it.fxSelfStatuses[idx].iniDir);
         renderMain(); save();
       }
       break;
@@ -4075,7 +4110,7 @@ document.addEventListener('click',async e=>{
     case 'inv-st-inidir': {
       const it=(S.inventory||[]).find(x=>x.id===el.dataset.id), idx=toInt(el.dataset.sidx,-1);
       if(it&&Array.isArray(it.consumeStatuses)&&it.consumeStatuses[idx]){
-        it.consumeStatuses[idx].iniDir=toInt(it.consumeStatuses[idx].iniDir,1)<0?1:-1;
+        it.consumeStatuses[idx].iniDir=cycleIniDir(it.consumeStatuses[idx].iniDir);
         renderMain(); save();
       }
       break;
@@ -7431,8 +7466,13 @@ document.addEventListener('click',async e=>{
       PWLIB.openCats={};
       PWLIB.openPacks={};
       PWLIB.openAugFolders={};
+      PWLIB.filterArt='';
+      PWLIB.filterGroup='';
+      PWLIB.filterTier='';
+      PWLIB.inspectKey='';
+      PWLIB.previewId='';
       clearPwLibSelection();
-      if(!CLOUD.isAdmin&&PWLIB.tab==='admin') PWLIB.tab='server';
+      if(!CLOUD.isAdmin&&PWLIB.tab==='admin') PWLIB.tab='basis';
       renderModal();
       fetchPowerLibrary(false);
       break;
@@ -7442,12 +7482,17 @@ document.addEventListener('click',async e=>{
       PWLIB.tab=(nextTab==='admin'&&!CLOUD.isAdmin)?'basis':nextTab;
       PWLIB.confirmDelPackId='';
       PWLIB.adminEdit=null;
+      PWLIB.filterArt='';
+      PWLIB.filterGroup='';
+      PWLIB.filterTier='';
+      PWLIB.inspectKey='';
+      PWLIB.previewId='';
       renderModal();
       break;
     }
     case 'pwlib-reload': {
       await fetchPowerLibrary(true);
-      toast(PWLIB.error?`⚠️ ${PWLIB.error}`:`🔄 Bibliothek aktualisiert (${getAllLibraryPacks().length} Pakete)`);
+      toast(PWLIB.error?`⚠️ ${PWLIB.error}`:`Bibliothek aktualisiert (${getAllLibraryPacks().length} Pakete)`);
       break;
     }
     case 'pwlib-sync-basis': {
@@ -7463,12 +7508,63 @@ document.addEventListener('click',async e=>{
     }
     case 'pwlib-set-tier': {
       PWLIB.filterTier=String(el.dataset.tier||'');
+      PWLIB.inspectKey='';
       renderModal();
+      break;
+    }
+    case 'pwlib-set-art': {
+      PWLIB.filterArt=String(el.dataset.art||'');
+      PWLIB.inspectKey='';
+      renderModal();
+      break;
+    }
+    case 'pwlib-set-group': {
+      PWLIB.filterGroup=String(el.dataset.group||'');
+      PWLIB.inspectKey='';
+      renderModal();
+      break;
+    }
+    case 'pwlib-clear-search': {
+      PWLIB.search='';
+      PWLIB.inspectKey='';
+      renderModal();
+      const sInp=$('pwlibSearchInp');
+      if(sInp) sInp.focus();
+      break;
+    }
+    case 'pwlib-inspect': {
+      const key=String(el.dataset.key||'');
+      const isNarrow=(typeof window!=='undefined'&&typeof window.matchMedia==='function')?window.matchMedia('(max-width: 899px)').matches:isMobileLayout();
+      if(isNarrow&&PWLIB.inspectKey===key){
+        PWLIB.inspectKey='';
+      }else{
+        PWLIB.inspectKey=key;
+      }
+      PWLIB.previewId=PWLIB.inspectKey;
+      refreshPwLibListDOM();
+      break;
+    }
+    case 'pwlib-select-visible': {
+      let items=[];
+      try{
+        const raw=String(el.dataset.items||'[]');
+        const parsed=JSON.parse(raw);
+        if(Array.isArray(parsed)) items=parsed;
+      }catch(_e){ items=[]; }
+      if(!items.length) break;
+      const allSel=items.every(x=>Boolean(x.kind==='augment'?PWLIB.selAugIds?.[x.id]:PWLIB.selPwIds?.[x.id]));
+      items.forEach(x=>{
+        const map=x.kind==='augment'?(PWLIB.selAugIds||(PWLIB.selAugIds={})):(PWLIB.selPwIds||(PWLIB.selPwIds={}));
+        if(allSel) delete map[x.id];
+        else map[x.id]=true;
+      });
+      refreshPwLibListDOM();
       break;
     }
     case 'pwlib-toggle-preview': {
       const key=String(el.dataset.key||'');
       PWLIB.previewId=(PWLIB.previewId===key)?'':key;
+      PWLIB.inspectKey=PWLIB.previewId;
       refreshPwLibListDOM();
       break;
     }
@@ -7771,6 +7867,7 @@ document.addEventListener('click',async e=>{
       const toHtml=v=>String(v||'').trim().replace(/\n/g,'<br>');
       dr.desc=toHtml(dr.desc);
       dr.effects=toHtml(dr.effects);
+      dr.rules=toHtml(dr.rules!==undefined?dr.rules:dr.notes);
       dr.notes=toHtml(dr.notes);
       dr.templateId=dr.templateId||dr.id;
       if(isGen){
@@ -9359,10 +9456,23 @@ document.addEventListener('change',e=>{
   }
   if(e.target&&e.target.dataset?.prepDraft){
     const dk=e.target.dataset.prepDraft;
-    if(dk==='attr') UI.prepDraftAttr=String(e.target.value||'PR');
-    else if(dk==='skill') UI.prepDraftSkillId=String(e.target.value||'');
-    else if(dk==='action') UI.prepDraftAction=String(e.target.value||'');
-    else if(dk==='n') UI.prepDraftN=Math.max(0,Math.min(10,toInt(e.target.value,2)));
+    if(dk==='attr'){UI.prepDraftAttr=String(e.target.value||'PR');}
+    else if(dk==='skill'){UI.prepDraftSkillId=String(e.target.value||'');}
+    else if(dk==='action'){UI.prepDraftAction=String(e.target.value||'');}
+    else if(dk==='actionPower'){
+      const pid=String(e.target.value||'').trim();
+      UI.prepDraftActionPowerId=pid;
+      if(pid){
+        const pw=(S.powers||[]).find(x=>x&&x.id===pid);
+        const isBasis=pw&&((Array.isArray(pw.tags)&&pw.tags.some(t=>String(t).toLowerCase()==='basisaktion'))||String(pw.templateId||'').startsWith('umwf')||String(pw.templateId||'').startsWith('basis_'));
+        UI.prepDraftN=isBasis?1:2;
+        renderMain();
+      }
+    }
+    else if(dk==='n'){
+      const defN=UI.prepDraftKind==='attr'?1:2;
+      UI.prepDraftN=Math.max(0,Math.min(10,toInt(e.target.value,defN)));
+    }
     return;
   }
   if(e.target&&e.target.dataset?.prepN){
@@ -9642,6 +9752,18 @@ document.addEventListener('change',e=>{
       }
       if(f==='bldRegenOp'){
         it.bldRegenVal=el.value==='mult'?'2':(el.value==='set'?'0':'+1');
+        renderMain(); save();
+        return;
+      }
+      if(f==='bldSkApplyTo'){
+        const nextMode=el.value==='scale'?'scale':'test';
+        it.bldSkApplyTo=nextMode;
+        if(nextMode==='scale'){
+          if(!it.bldSkId||(!String(it.bldSkId).startsWith('attr:')&&it.bldSkId!=='all_attrs')) it.bldSkId='all_attrs';
+        }else{
+          const named=(S.skills||[]).filter(s=>s&&String(s.name||'').trim()).sort((a,b)=>String(a.name).trim().localeCompare(String(b.name).trim(),'de'));
+          if(!it.bldSkId||it.bldSkId==='all_attrs'||(!String(it.bldSkId).startsWith('attr:')&&!named.some(s=>s.id===it.bldSkId))) it.bldSkId=named[0]?.id||'attr:ST';
+        }
         renderMain(); save();
         return;
       }
