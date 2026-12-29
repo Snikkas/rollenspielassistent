@@ -242,10 +242,10 @@ export const CUSTOM_STATUS_TEMPLATES=[
   }
 ];
 export const SEC_META={lp:'LP • Lebenspunkte',ini:'Ini • Initiative',mlp:'mLP • Mentale LP',ap:'AP • Ausdauerpunkte',map:'mAP • Mentale Ausdauerpunkte',cres:'Benutzerdefinierte Ressource'};
-export const DEF_MAIN_ARTS=['Vollaktion','Hauptaktion','Schnellaktion','Freiaktion','Übergreifende Aktion','Ruheaktion','Einsatz'];
+export const DEF_MAIN_ARTS=['Vollaktion','Hauptaktion','Schnellaktion','Freiaktion','Übergreifende Aktion','Einsatz'];
 export const DEF_ACTION_SUBS=['Reaktion','Sofortaktion','Fokusaktion'];
-export const ACTION_WEIGHTS={Vollaktion:1,Hauptaktion:0.6,Schnellaktion:0.4,Freiaktion:0,'Übergreifende Aktion':1,Ruheaktion:0,Einsatz:0};
-export const PW_ACTION_WEIGHT_LABELS={Vollaktion:'1',Hauptaktion:'0.6',Schnellaktion:'0.4',Freiaktion:'0','Übergreifende Aktion':'>1',Ruheaktion:'Rast',Einsatz:'Zeit'};
+export const ACTION_WEIGHTS={Vollaktion:1,Hauptaktion:0.6,Schnellaktion:0.4,Freiaktion:0,'Übergreifende Aktion':1,Einsatz:0};
+export const PW_ACTION_WEIGHT_LABELS={Vollaktion:'1',Hauptaktion:'0.6',Schnellaktion:'0.4',Freiaktion:'0','Übergreifende Aktion':'>1',Einsatz:'Zeit'};
 export const DEF_PW_TAGS=['Abwehr','Angriff','Berührungsangriff','Bewegung','Eigenschaft','Unterstützung','Wurfmanipulation','Zauber'];
 export const PW_ACTION_TIPS={
   'Vollaktion':'Eine langwierige Aktion, die deinen gesamten Zug verbraucht (1). Du kannst keine Hauptaktion und keine Schnellaktion mehr in derselben Runde einsetzen.',
@@ -253,7 +253,6 @@ export const PW_ACTION_TIPS={
   'Schnellaktion':'Eine schnelle Aktion, die zusätzlich zu deiner Hauptaktion ausgeführt werden kann (0.4). Du kannst pro Zug auch 2 Schnellaktionen einsetzen.',
   'Freiaktion':'Eine blitzschnelle Aktion, die kaum Zeit verbraucht (0). Du kannst während deines Zuges beliebig viele Freiaktionen einsetzen.',
   'Übergreifende Aktion':'Diese Aktion braucht so viel Zeit (>1), dass sie über mehrere Runden hinweg in einzelnen Teilaktionen ausgeführt werden muss.',
-  'Ruheaktion':'Du kannst in jeder erholsamen Rast bis zu eine Ruheaktion einsetzen, ohne die Rast zu unterbrechen.',
   'Einsatz':'Diese Aktion benötigt eine bestimmte Menge an Zeit, um ausgeführt zu werden.',
   'Reaktion':'Du kannst diese Aktion außerhalb deines Zuges einsetzen, wenn bestimmte Umstände eintreten.',
   'Sofortaktion':'Du kannst diese Aktion jederzeit einsetzen — auch außerhalb deines Zuges und sogar innerhalb laufender Aktionen.',
@@ -406,7 +405,7 @@ export const GLOSSARY=[
   ["Zielen","Gezielter Trefferwurf","Erlaubt das Anvisieren einer Körperzone beim Trefferwurf: Große Zone (Standard: Rumpf) = +1 Vorteil, Normale/Mittlere Zone (Standard: Arme, Beine) = ±0, Kleine Zone (Standard: Kopf) = +1 Nachteil. Pro Trefferzone anpassbar und beim Zielen per Overwrite überschreibbar.","Würfel & Kampf"],
   ["Größe","Charaktergröße & Trefferwürfe","Größenkategorien von Sehr klein (−2) über Klein (−1), Normal (0), Groß (+1) bis Sehr Groß (+2) sowie frei erweiterbare Stufen (±3+). Bei Trefferwürfen gilt relativ zum Ziel: Ziel-Stufe − Angreifer-Stufe = Vorteile (+) bzw. Nachteile (−) ausschließlich auf Trefferwürfe.","Würfel & Kampf"],
   ["Runde & Zug","Kampfrunden, Zug-Budget & Initiative","Eine Kampfsituation wird in Runden ausgeführt. In absteigender Initiative-Reihenfolge bekommt jeder Charakter einen Zug aus: 1 Hauptaktion + 1 Schnellaktion, 2 Schnellaktionen oder 1 Vollaktion — plus beliebig viele Freiaktionen. Das Zug-Budget (1.0) wird zu Beginn jeder neuen Runde automatisch zurückgesetzt.","Aktionen, Zustände & Ressourcen"],
-  ["Aktionsarten","Haupt-, Schnell-, Voll-, Frei-, Übergreifende-, Ruheaktion & Einsatz","Hauptaktion (0.6): hauptsächliche Handlung für die Runde. Schnellaktion (0.4): zusätzlich zur Hauptaktion (oder 2 Schnellaktionen). Vollaktion (1): verbraucht den gesamten Zug. Freiaktion (0): blitzschnell, beliebig viele im Zug. Übergreifende Aktion (>1): über mehrere Runden in einzelnen Teilaktionen. Ruheaktion: bis zu 1 pro Rast ohne Unterbrechung. Einsatz: benötigt bestimmte Zeit.","Aktionen, Zustände & Ressourcen"],
+  ["Aktionsarten","Haupt-, Schnell-, Voll-, Frei-, Übergreifende Aktion & Einsatz","Hauptaktion (0.6): hauptsächliche Handlung für die Runde. Schnellaktion (0.4): zusätzlich zur Hauptaktion (oder 2 Schnellaktionen). Vollaktion (1): verbraucht den gesamten Zug. Freiaktion (0): blitzschnell, beliebig viele im Zug. Übergreifende Aktion (>1): über mehrere Runden in einzelnen Teilaktionen. Einsatz: benötigt bestimmte Zeit.","Aktionen, Zustände & Ressourcen"],
   ["Unterarten","Reaktion, Sofortaktion & Fokusaktion","Ergänzen Hauptaktionsarten auf Kräften: Reaktion (außerhalb des eigenen Zuges bei bestimmtem Auslöser), Sofortaktion (jederzeit — auch außerhalb des Zuges und innerhalb laufender Aktionen) und Fokusaktion (benötigt vorangegangene Handlungen).","Aktionen, Zustände & Ressourcen"],
   ["Beschleunigt","Aktionsstufe um 1 verkürzen","Senkt die benötigte Aktionsart im Zug-Budget um eine Stufe: Vollaktion (1) → Hauptaktion (0.6) → Schnellaktion (0.4) → Freiaktion (0). Direkt im Initiative-Tracker, Einsatz-Dialog und Würfelassistenten umschaltbar.","Aktionen, Zustände & Ressourcen"],
   ["Statuseffekte","Standard-Zustände (Attributpaare)","Stapelbare Effekte je Attributpaar: Gestärkt/Geschwächt (−1/+1 eintr. phys. Schaden, ST/KO), Beweglich/Eingeschränkt (±1 BSt, PR/GW), Konzentriert/Abgelenkt (±10 Ini nach Wahl, WA/IN), Entschlossen/Verunsichert (−1/+1 eintr. ment. Schaden, AU/WK) — jeweils +1 Vorteil bzw. Nachteil pro Stapel.","Aktionen, Zustände & Ressourcen"],
@@ -415,7 +414,7 @@ export const GLOSSARY=[
   ["Inspiration","Inspirations-Stapel (+1 Vorteil)","Vor einem Test kann 1 Stapel verbraucht werden für +1 Vorteil auf genau diesen Wurf (max. 1 Stapel pro Wurf).","Aktionen, Zustände & Ressourcen"],
   ["Reservierung","Gebundene Ressourcen","Kräfte/Augmente können LP, mLP, AP, mAP oder eigene Ressourcen dauerhaft reservieren; das senkt das freie Maximum bei Pause und Rast bis zur Aufhebung.","Aktionen, Zustände & Ressourcen"],
   ["Ausbrennen","Ausgebrannte Ressourcen","Als „Ausbrennen“ markierte Einsatzkosten regenerieren bei einer kurzen Pause nicht — sie werden erst durch eine erholsame Rast wiederhergestellt.","Aktionen, Zustände & Ressourcen"],
-  ["Pause / Rast","Erholung, Regeneration & Ruheaktion","Pause stellt AP & mAP wieder her (keine ausgebrannten Ressourcen, 0 Ruheaktionen). Erholsame Rast heilt 1× LP- & mLP-Regenerationsrate, stellt AP, mAP sowie ausgebrannte Ressourcen wieder her und erlaubt genau 1 Ruheaktion ohne Unterbrechung.","Aktionen, Zustände & Ressourcen"],
+  ["Pause / Rast","Erholung & Regeneration","Pause stellt AP & mAP wieder her (keine ausgebrannten Ressourcen). Erholsame Rast heilt 1× LP- & mLP-Regenerationsrate und stellt AP, mAP sowie ausgebrannte Ressourcen wieder her.","Aktionen, Zustände & Ressourcen"],
   ["EP / SP / MsP","Erfahrung, Steigerung & Meisterschaft","100 EP = +1 Stufe (mit Rest-Übertrag). Pro Stufe +5 SP (inkl. Stufe 1); jede 10. Stufe +1 MsP. Alle Ausgaben werden in Tab 5 (Steigerungschronik & Log) summiert.","Fortschritt & Kräfte"],
   ["Kräfte-Tiers","Tier 1 Options, Tier 2 Core, Tier 3 Ace & Game Changer","Basisaktion (0 SP): Grundmanöver. Tier 1 · Options (1 SP): abgeschwächte oder situationelle taktische Optionen (kein regelmäßiger Einsatz). Tier 2 · Core (2 SP): simple, zuverlässige Werkzeuge für regelmäßigen Einsatz (Balancing-Benchmark). Tier 3 · Ace (3 SP): starkes Ass im Ärmel mit klaren Einschränkungen (Kosten, Voraussetzungen, Limitierungen, Nebenwirkungen). Game Changer (3 SP + 1 MsP): charakterprägende Meister-Kräfte.","Fortschritt & Kräfte"],
   ["Augmente","Kraft-Augmente & Gruppen-Limits","Erweitern bestehende Kräfte um neue Effekte, Aktionsarten oder Boni. Pro Kraft sind bis zu 3 Augmente direkt verknüpfbar; Kraft + Augmente dürfen zusammen maximal 1 MsP kosten (höchstens ein Game-Changer-Eintrag pro Kraft-Gruppe).","Fortschritt & Kräfte"]

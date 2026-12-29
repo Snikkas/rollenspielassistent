@@ -11,7 +11,7 @@ import {
   resetCloudRuntimeState, resetNewCharDraft, getNewCharImportItems, syncNewCharImportLegacyFields, validateImportedCharacterJson, findDuplicateCharacterName, syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, stepInvQtyValue, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
-  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, ensureRestActions, resetRestActionsFor, consumeRestAction, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
+  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
   updateLobbyLiveDiceDOM, initLiveDiceChannel, stopLiveDiceChannel, stopSheetPresence, resetRegistrySyncCooldown, downloadAdminCloudBackup, scanOrphanedCampaignsCloud, recoverOrphanedCampaignsCloud, listRegistrySnapshotsCloud, createRegistrySnapshotCloud, restoreRegistrySnapshotCloud, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, exportCloudCharacterJson, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, importMultipleUserCharacters, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, fetchAuthSession, authLogin, authVerify2fa, authTotpSetupStart, authTotpSetupConfirm, authTotpDisable, authRegenerateBackupCodes, authAdminReset2fa, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authSetLiveRelay, authEmergencyRecovery, authAdminDeleteUser
@@ -146,7 +146,7 @@ const READONLY_SHEET_ACTIONS = new Set([
   // Reines Auf-/Zuklappen, Filtern, Springen, Export & Bild-Vorschau
   'toggle-status-sec', 'toggle-status-ext', 'toggle-t1-sec', 'toggle-attr-pair',
   'toggle-inv-edit-exp', 'toggle-inv-inspect', 'wg-toggle-collapse', 'toggle-dash-grp-row',
-  'jump-to-power', 'jump-to-skill', 'toggle-pw-show-all-forms', 'rest-act-filter-toggle',
+  'jump-to-power', 'jump-to-skill', 'toggle-pw-show-all-forms',
   'toggle-pw-collapse', 'toggle-sec-collapse', 'toggle-sksec-collapse', 'toggle-sk-mob-exp',
   'toggle-chrsec-collapse', 'toggle-tr-grp', 'toggle-all-tr-grp', 'toggle-eqsec-collapse',
   'toggle-eqitem-collapse', 'toggle-invsec-collapse', 'toggle-t5-sec', 'toggle-t5-bio',
@@ -850,157 +850,20 @@ document.addEventListener('click',async e=>{
     case 'open-rest-assist': {
       if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus kann keine Pause/Rast ausgelöst werden.'); break; }
       const kind=el.dataset.kind==='rest'?'rest':'pause';
-      const ra=ensureRestActions(S);
-      const prev=(UI.modal==='restAssist'&&UI.restAssist)?UI.restAssist:null;
-      UI.restAssist={
-        kind,
-        limit:kind==='rest'?1:0,
-        picks:prev?.picks?{...prev.picks}:{},
-        keepUnused:prev?prev.keepUnused!==false:true
-      };
+      UI.restAssist={ kind };
       UI.modal='restAssist';
       renderModal();
-      break;
-    }
-    case 'fx-prompt-open-rest': {
-      UI.fxPrompt=null;
-      renderFxPrompt();
-      const kind=el.dataset.kind==='rest'?'rest':'pause';
-      const ra=ensureRestActions(S);
-      UI.restAssist={ kind, limit:kind==='rest'?1:0, picks:{}, keepUnused:true };
-      UI.modal='restAssist';
-      renderModal();
-      break;
-    }
-    case 'rest-assist-step-limit': {
-      if(!UI.restAssist) break;
-      const d=toInt(el.dataset.d,0);
-      UI.restAssist.limit=Math.max(0,Math.min(50,toInt(UI.restAssist.limit,1)+d));
-      renderModal();
-      break;
-    }
-    case 'rest-assist-pick-step': {
-      if(!UI.restAssist) break;
-      const pKey=String(el.dataset.pkey||'');
-      if(!pKey) break;
-      if(!UI.restAssist.picks||typeof UI.restAssist.picks!=='object') UI.restAssist.picks={};
-      const cur=Math.max(0,toInt(UI.restAssist.picks[pKey],0));
-      const next=Math.max(0,Math.min(20,cur+toInt(el.dataset.d,0)));
-      if(next<=0) delete UI.restAssist.picks[pKey];
-      else UI.restAssist.picks[pKey]=next;
-      renderModal();
-      break;
-    }
-    case 'rest-assist-toggle-keep': {
-      if(!UI.restAssist) break;
-      UI.restAssist.keepUnused=Boolean(el.checked);
-      renderModal();
-      break;
-    }
-    case 'rest-assist-quick': {
-      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus nicht verfügbar.'); break; }
-      const raSt=UI.restAssist||{kind:'pause',limit:0};
-      const isFull=raSt.kind==='rest';
-      const limit=isFull?Math.max(0,Math.min(50,toInt(raSt.limit,1))):0;
-      UI.modal=null; UI.restAssist=null; renderModal();
-      if(isFull) performFullRest({ restActionLimit: limit });
-      else performSimpleRest({ restActionLimit: limit });
-      broadcastSheetStatuses(S);
-      broadcastSheetResources(S, { force: true });
       break;
     }
     case 'rest-assist-confirm': {
       if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus nicht verfügbar.'); break; }
-      const raSt=UI.restAssist||{kind:'pause',limit:0,picks:{},keepUnused:true};
+      const raSt=UI.restAssist||{kind:'pause'};
       const isFull=raSt.kind==='rest';
-      const limit=isFull?Math.max(0,Math.min(50,toInt(raSt.limit,1))):0;
-      const picks=raSt.picks&&typeof raSt.picks==='object'?{...raSt.picks}:{};
-      const keepUnused=raSt.keepUnused!==false;
-      const pickedList=[];
-      Object.entries(picks).forEach(([pKey,cntRaw])=>{
-        const cnt=Math.max(0,toInt(cntRaw,0));
-        if(!cnt) return;
-        const sep=pKey.indexOf(':');
-        if(sep<=0) return;
-        const pKind=pKey.slice(0,sep), pId=pKey.slice(sep+1);
-        const it=findPwItem(pKind,pId);
-        if(it) pickedList.push({kind:pKind,id:pId,item:it,count:cnt});
-      });
       UI.modal=null; UI.restAssist=null; renderModal();
-      if(isFull) performFullRest({ restActionLimit: limit, silent: pickedList.length>0 });
-      else {
-        performSimpleRest({ restActionLimit: 0 });
-        broadcastSheetStatuses(S);
-        broadcastSheetResources(S, { force: true });
-        toast('🔥 Pause abgeschlossen. Ruheaktionen sind in einer Pause nicht möglich.');
-        break;
-      }
-      let executed=0, promptedName='', extraPromptSkipped=0;
-      const promptedQueue=[];
-      pickedList.forEach(entry=>{
-        if(needsDeployPrompt(entry.item)){
-          for(let i=0;i<entry.count;i++) promptedQueue.push(entry);
-        }else{
-          for(let i=0;i<entry.count;i++){
-            const res=finishDeploy(entry.kind,entry.id,{ skipRestConsume: false, asRestAction: true });
-            if(res&&res.ok) executed++;
-          }
-        }
-      });
-      if(promptedQueue.length){
-        const first=promptedQueue[0];
-        promptedName=String(first.item.name||'Ruheaktion');
-        extraPromptSkipped=promptedQueue.length-1;
-        beginDeploy(first.kind,first.id,{ bypassRestCheck: true, asRestAction: true });
-      }
-      if(!keepUnused){
-        const raNow=ensureRestActions(S);
-        raNow.remaining=promptedQueue.length?Math.min(raNow.remaining,promptedQueue.length):0;
-      }
-      save(); renderHeader(); renderMain();
+      if(isFull) performFullRest();
+      else performSimpleRest();
       broadcastSheetStatuses(S);
       broadcastSheetResources(S, { force: true });
-      if(pickedList.length>0){
-        const baseLbl=isFull?'🌙 Erholsame Rast':'🔥 Pause';
-        const raNow=ensureRestActions(S);
-        const extraMsg=promptedName
-          ?` • „${promptedName}“ im Dialog bestätigen${extraPromptSkipped>0?` (+${extraPromptSkipped} weitere im Tab einsetzbar)`:''}`
-          :` • ${executed} Ruheaktion${executed===1?'':'en'} ausgeführt (${raNow.remaining}/${raNow.max} übrig)`;
-        toast(`${baseLbl} abgeschlossen${extraMsg}`);
-      }
-      break;
-    }
-    case 'rest-act-step': {
-      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus kann das Budget nicht geändert werden.'); break; }
-      const d=toInt(el.dataset.d,0);
-      const ra=ensureRestActions(S);
-      ra.remaining=Math.max(0,Math.min(50,ra.remaining+d));
-      if(ra.remaining>ra.max) ra.max=ra.remaining;
-      if(!ra.mode) ra.mode='custom';
-      save(); renderMain(); renderHeader();
-      break;
-    }
-    case 'rest-act-set-preset': {
-      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus kann das Budget nicht geändert werden.'); break; }
-      const mode=String(el.dataset.mode||'pause');
-      const ra=ensureRestActions(S);
-      if(mode==='clear'){
-        ra.remaining=0; ra.max=0; ra.mode=''; ra.usedLog=[];
-        save(); renderMain(); renderHeader();
-        toast('🏕️ Ruheaktionen-Budget auf 0 gesetzt.');
-      }else{
-        const lim=mode==='rest'?ra.restLimit:ra.pauseLimit;
-        resetRestActionsFor(mode,lim,S);
-        save(); renderMain(); renderHeader();
-        toast(`🏕️ Ruheaktionen manuell auf ${lim}/${lim} (${mode==='rest'?'Erholsame Rast':'Pause'}) gesetzt.`);
-      }
-      break;
-    }
-    case 'rest-act-filter-toggle': {
-      const onlyRuhe=Array.isArray(UI.pwFilterArts)&&UI.pwFilterArts.length===1&&UI.pwFilterArts[0]==='Ruheaktion'&&!(UI.pwFilterTypes?.length||UI.pwFilterActionSubs?.length||UI.pwFilterTiers?.length||UI.pwFilterTags?.length);
-      UI.pwFilterTypes=[]; UI.pwFilterActionSubs=[]; UI.pwFilterTiers=[]; UI.pwFilterTags=[];
-      UI.pwFilterArts=onlyRuhe?[]:['Ruheaktion'];
-      renderMain();
       break;
     }
     case 'toggle-wound-draft': {
@@ -3317,7 +3180,7 @@ document.addEventListener('click',async e=>{
     case 'fx-prompt-sp-mtoggle-preset': {
       const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1), preset=String(el.dataset.preset||'');
       if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]){
-        const tgts=campaignTargets({ restActionOnly: Boolean(p.isRestAction) });
+        const tgts=campaignTargets();
         if(preset==='enemies') p.statusPicks[sIdx].targetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
         else if(preset==='allies') p.statusPicks[sIdx].targetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
         else p.statusPicks[sIdx].targetIds=[];
@@ -3339,7 +3202,7 @@ document.addEventListener('click',async e=>{
     case 'fx-prompt-heal-mtoggle-preset': {
       const p=UI.fxPrompt, preset=String(el.dataset.preset||'');
       if(p){
-        const tgts=campaignTargets({ restActionOnly: Boolean(p.isRestAction) });
+        const tgts=campaignTargets();
         if(preset==='enemies') p.healTargetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
         else if(preset==='allies') p.healTargetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
         else p.healTargetIds=[];
@@ -3361,7 +3224,7 @@ document.addEventListener('click',async e=>{
     case 'fx-prompt-xfer-mtoggle-preset': {
       const p=UI.fxPrompt, preset=String(el.dataset.preset||'');
       if(p){
-        const tgts=campaignTargets({ restActionOnly: Boolean(p.isRestAction) });
+        const tgts=campaignTargets();
         if(preset==='enemies') p.targetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
         else if(preset==='allies') p.targetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
         else p.targetIds=[];
@@ -3424,11 +3287,9 @@ document.addEventListener('click',async e=>{
       document.querySelectorAll('[data-fx-sp-durn]').forEach(inp=>{const i=toInt(inp.dataset.fxSpDurn,-1);if(statusPicks[i])statusPicks[i].durN=Math.max(1,toInt(inp.value,1));});
       document.querySelectorAll('[data-fx-sp-durowner]').forEach(sel=>{const i=toInt(sel.dataset.fxSpDurowner,-1);if(statusPicks[i])statusPicks[i].durOwner=sel.value==='caster'?'caster':'target';});
       document.querySelectorAll('[data-fx-sp-target]').forEach(sel=>{const i=toInt(sel.dataset.fxSpTarget,-1);if(statusPicks[i])statusPicks[i].targetId=sel.value;});
-      const useRestCb=document.querySelector('[data-fx-use-rest]');
-      const asRestAction=useRestCb?useRestCb.checked:Boolean(p.isRestAction);
       finishDeploy(p.kind, p.id, {
         res, dmg, targetId, targetIds, healTargetId, healTargetIds, healAmts, statusPicks,
-        rollIdx: p.rollIdx, autoRollAfter: p.autoRollAfter, asRestAction,
+        rollIdx: p.rollIdx, autoRollAfter: p.autoRollAfter,
         actionArt: p.actionArt || '', actionAccel: Boolean(p.actionAccel), actionSkip: Boolean(p.actionSkip), forceAction: true
       });
       break;
@@ -8096,20 +7957,6 @@ document.addEventListener('input',e=>{
     return;
   }
   if(handleWgGridSliderInput(e.target)) return;
-  if(e.target?.dataset?.restAssistLimit&&UI.restAssist){
-    UI.restAssist.limit=Math.max(0,Math.min(50,toInt(e.target.value,0)));
-    return;
-  }
-  if(e.target?.dataset?.restActInp){
-    if(CLOUD.viewingRemote) return;
-    const fld=e.target.dataset.restActInp;
-    const ra=ensureRestActions(S);
-    const val=Math.max(0,Math.min(50,toInt(e.target.value,0)));
-    if(fld==='remaining'){ ra.remaining=val; if(!ra.mode) ra.mode='custom'; }
-    else if(fld==='max'){ ra.max=val; if(!ra.mode) ra.mode='custom'; }
-    saveSoon();
-    return;
-  }
   if(e.target?.dataset?.woundDraft){
     if(!UI.woundDraft||typeof UI.woundDraft!=='object') UI.woundDraft={open:true,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''};
     const fld=e.target.dataset.woundDraft;
@@ -9373,27 +9220,6 @@ document.addEventListener('change',e=>{
   if(e.target?.id==='chkTotpBackupAck'){
     UI.totpUi={...UI.totpUi,backupSavedAck:Boolean(e.target.checked)};
     renderModal();
-    return;
-  }
-  if(e.target?.dataset?.restAssistLimit&&UI.restAssist){
-    UI.restAssist.limit=Math.max(0,Math.min(50,toInt(e.target.value,0)));
-    renderModal();
-    return;
-  }
-  if(e.target?.dataset?.restActInp){
-    if(CLOUD.viewingRemote) return;
-    const fld=e.target.dataset.restActInp;
-    const ra=ensureRestActions(S);
-    const val=Math.max(0,Math.min(50,toInt(e.target.value,0)));
-    if(fld==='remaining'){
-      ra.remaining=val;
-      if(ra.remaining>ra.max) ra.max=ra.remaining;
-      if(!ra.mode) ra.mode='custom';
-    }else if(fld==='max'){
-      ra.max=val;
-      if(!ra.mode) ra.mode='custom';
-    }
-    save(); renderMain(); renderHeader();
     return;
   }
   if(e.target?.dataset?.woundNote){

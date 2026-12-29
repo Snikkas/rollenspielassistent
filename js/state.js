@@ -69,17 +69,18 @@ export const getPwMainArts=it=>{
     const out=DEF_MAIN_ARTS.filter(a=>set.has(a));
     if(out.length) return out;
     const rawArt=String(it.art||'').trim();
+    if(!rawArt||rawArt.toLowerCase()==='ruheaktion') return [];
     const mapped=findMainArt(rawArt);
-    return mapped?[mapped]:(rawArt?[rawArt]:[]);
+    return mapped?[mapped]:[rawArt];
   }
   const rawArt=String(it.art||'').trim();
-  if(!rawArt) return [];
+  if(!rawArt||rawArt.toLowerCase()==='ruheaktion') return [];
   const m=findMainArt(rawArt);
   return [m||rawArt];
 };
 export const findActionSub=name=>{const low=String(name||'').trim().toLowerCase();return DEF_ACTION_SUBS.find(a=>a.toLowerCase()===low)||'';};
 export const getPwTermTip=term=>{const low=String(term||'').trim().toLowerCase();if(!low)return '';const hit=Object.entries(PW_ACTION_TIPS).find(([k])=>k.toLowerCase()===low);return hit?`${hit[0]}\n${hit[1]}`:'';};
-export const isReservedPwTerm=name=>{const low=String(name||'').trim().toLowerCase();return Boolean(low&&(low==='grundaktion'||low==='kraftaktion'||DEF_MAIN_ARTS.some(a=>a.toLowerCase()===low)||DEF_ACTION_SUBS.some(a=>a.toLowerCase()===low)));};
+export const isReservedPwTerm=name=>{const low=String(name||'').trim().toLowerCase();return Boolean(low&&(low==='grundaktion'||low==='kraftaktion'||low==='ruheaktion'||DEF_MAIN_ARTS.some(a=>a.toLowerCase()===low)||DEF_ACTION_SUBS.some(a=>a.toLowerCase()===low)));};
 export const getPwTierKey=(it,isAug=false)=>{const isLeg=!isAug&&!it?.parentPowerId&&it?.tier==='marginal'&&it?.manualCost&&toInt(it?.sp,0)===0&&toInt(it?.msp,0)===0;return isLeg?'basisaktion':(PW_TIERS[it?.tier]?it.tier:'marginal');};
 export const getPwTierTip=tierKey=>{
   const t=PW_TIERS[tierKey]||PW_TIERS.marginal;
@@ -1380,29 +1381,6 @@ export function syncActiveFormSnapshot(sheet=S){
   }
 }
 
-export function makeDefaultRestActions(){
-  return { remaining:0, max:0, mode:'', pauseLimit:0, restLimit:1, usedLog:[] };
-}
-export function normRestActions(raw){
-  const r=(raw&&typeof raw==='object')?raw:{};
-  const pauseLimit=0;
-  let restLimit=Math.max(0,Math.min(20,toInt(r.restLimit,1)));
-  if(restLimit===3 && toInt(r.pauseLimit,1)===1) restLimit=1;
-  const max=Math.max(0,Math.min(50,toInt(r.max,0)));
-  const remaining=Math.max(0,Math.min(50,toInt(r.remaining,0)));
-  const mode=['','pause','rest','custom'].includes(String(r.mode||''))?String(r.mode||''):'';
-  const usedLog=Array.isArray(r.usedLog)
-    ?r.usedLog.filter(x=>x&&typeof x==='object'&&String(x.name||'').trim()).slice(0,25).map(x=>({
-      id:String(x.id||''),
-      kind:x.kind==='augment'?'augment':'power',
-      name:String(x.name||'').trim().slice(0,80),
-      ts:String(x.ts||''),
-      override:Boolean(x.override)
-    }))
-    :[];
-  return { remaining, max, mode, pauseLimit, restLimit, usedLog };
-}
-
 export function makeWoundEntry(raw = {}){
   const r = (raw && typeof raw === 'object') ? raw : {};
   const kind = r.kind === 'trauma' ? 'trauma' : 'wound';
@@ -1449,7 +1427,6 @@ export function defaultState(){
     attributes,secondary:{lpCurrent:8,lpMod:0,lpRegenOvr:'',iniMod:0,mlpCurrent:8,mlpMod:0,mlpRegenOvr:'',apCurrent:3,apMax:3,mapCurrent:3,mapMax:3},
     customRes:{name:'Benutzerdefiniert',current:3,max:3,color:'#c084fc'},extraSecList:[],
     statusCollapsed:false,statusEffects:makeDefaultStatusEffects(),enabledOptionalStatuses:[],customStatusDefs:[],statusOrder:[],preparations:[],inspiration:0,inspirationActive:false,
-    restActions:makeDefaultRestActions(),
     thresholds:{woundLight:4,woundMedium:7,woundHeavy:10,traumaLight:4,traumaMedium:7,traumaHeavy:10},thresholdsV2:true,
     wounds:[],
     charSize:{level:0,ovr:'',customLevels:[]},
@@ -3137,6 +3114,7 @@ export function normPwEntry(raw,isAug){
     raw.arts.forEach(pushMainArt);
   }else{
     let rawArt=String(raw?.art??raw?.kind??base.art).trim();
+    if(rawArt.toLowerCase()==='ruheaktion') rawArt='';
     const mainArtMatch=findMainArt(rawArt);
     if(mainArtMatch){
       mainArtSet.add(mainArtMatch);
@@ -3156,11 +3134,11 @@ export function normPwEntry(raw,isAug){
       legacyCustomArt=rawArt;
     }
   }
-  let legacyRuheaktion=false, legacyKraftaktion=false;
+  let legacyKraftaktion=false;
   if(hasNewArrays){
     if(Array.isArray(raw?.actionSubs)) raw.actionSubs.forEach(v=>{
       const low=String(v||'').trim().toLowerCase();
-      if(low==='ruheaktion'){ legacyRuheaktion=true; return; }
+      if(low==='ruheaktion') return;
       if(low==='kraftaktion'){ legacyKraftaktion=true; return; }
       pushActionSub(v);
     });
@@ -3168,7 +3146,7 @@ export function normPwEntry(raw,isAug){
   }else if(Array.isArray(raw?.subcats)){
     raw.subcats.forEach(sc=>{
       const low=String(sc||'').trim().toLowerCase();
-      if(low==='ruheaktion'){ legacyRuheaktion=true; return; }
+      if(low==='ruheaktion') return;
       if(low==='kraftaktion'){ legacyKraftaktion=true; return; }
       const subM=findActionSub(sc);
       if(subM) actionSubSet.add(subM);
@@ -3177,7 +3155,6 @@ export function normPwEntry(raw,isAug){
   }else if(isAug&&!hasArtsArr&&raw?.art===undefined&&raw?.kind===undefined){
     base.tags.forEach(pushTag);
   }
-  if(legacyRuheaktion) mainArtSet.add('Ruheaktion');
   if(legacyKraftaktion&&!mainArtSet.has('Vollaktion')) mainArtSet.add('Hauptaktion');
   const arts=DEF_MAIN_ARTS.filter(a=>mainArtSet.has(a));
   const art=arts.length?arts[0]:legacyCustomArt;
@@ -3227,8 +3204,8 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   }):{...def.thresholds};
   const customStatusDefs=normCustomStatusDefs(raw.customStatusDefs);
   const iniAutoMode=raw.iniAutoMode==='manual'?'manual':'deploy_only';
-  const { phase: _legacyPhase, ...rawWithoutPhase } = raw;
-  const sheet={...def,...rawWithoutPhase,version:11,charId:cid,activeTab:restoredTab,iniAutoMode,owner:String(raw.owner||''),campaignId:rawCampId,sheetType:rawSheetType,enemyMeta:normalizeEnemyMeta(chosenEnemyMeta),cloudAutoSync:Boolean(raw.cloudAutoSync),profile:{...def.profile,...(raw.profile||{})},secondary:{...def.secondary,...(raw.secondary||{})},customRes:{...def.customRes,...(raw.customRes||{})},statusCollapsed:Boolean(raw.statusCollapsed),customStatusDefs,statusEffects:normStatusEffects(raw.statusEffects,customStatusDefs),inspiration:Math.max(0,toInt(raw.inspiration,0)),inspirationActive:Boolean(raw.inspirationActive),restActions:normRestActions(raw.restActions),thresholds:normTh,thresholdsV2:true,wounds:normWoundsList(raw.wounds),combatNotes:{...def.combatNotes,...(raw.combatNotes||{})},progression:{...def.progression,...(raw.progression||{})},bio:{...def.bio,...(raw.bio||{})},equipNotes:raw.equipNotes??raw.equipFreeNotes??''};
+  const { phase: _legacyPhase, restActions: _legacyRestActions, ...rawClean } = raw;
+  const sheet={...def,...rawClean,version:11,charId:cid,activeTab:restoredTab,iniAutoMode,owner:String(raw.owner||''),campaignId:rawCampId,sheetType:rawSheetType,enemyMeta:normalizeEnemyMeta(chosenEnemyMeta),cloudAutoSync:Boolean(raw.cloudAutoSync),profile:{...def.profile,...(raw.profile||{})},secondary:{...def.secondary,...(raw.secondary||{})},customRes:{...def.customRes,...(raw.customRes||{})},statusCollapsed:Boolean(raw.statusCollapsed),customStatusDefs,statusEffects:normStatusEffects(raw.statusEffects,customStatusDefs),inspiration:Math.max(0,toInt(raw.inspiration,0)),inspirationActive:Boolean(raw.inspirationActive),thresholds:normTh,thresholdsV2:true,wounds:normWoundsList(raw.wounds),combatNotes:{...def.combatNotes,...(raw.combatNotes||{})},progression:{...def.progression,...(raw.progression||{})},bio:{...def.bio,...(raw.bio||{})},equipNotes:raw.equipNotes??raw.equipFreeNotes??''};
   sheet.preparations=Array.isArray(raw.preparations)
     ?raw.preparations.filter(p=>p&&typeof p==='object').map(p=>{
         const kind=['attr','skill','action'].includes(p.kind)?p.kind:'action';

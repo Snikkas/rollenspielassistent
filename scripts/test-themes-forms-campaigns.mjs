@@ -1476,14 +1476,18 @@ await (async () => {
     assert.ok(typeof t.balancing === 'string' && t.balancing.length > 20, `${k} hat Balancing-Richtlinie`);
   }
 
-  // 2. Hauptaktionsarten & Aktionsunterarten (Kräfte_2.0.docx)
-  const expectedMainArts = ['Vollaktion', 'Hauptaktion', 'Schnellaktion', 'Freiaktion', 'Übergreifende Aktion', 'Ruheaktion', 'Einsatz'];
+  // 2. Hauptaktionsarten & Aktionsunterarten (ohne entfernte Ruheaktion)
+  const expectedMainArts = ['Vollaktion', 'Hauptaktion', 'Schnellaktion', 'Freiaktion', 'Übergreifende Aktion', 'Einsatz'];
   for (const a of expectedMainArts) {
     assert.ok(DEF_MAIN_ARTS.includes(a), `DEF_MAIN_ARTS enthält ${a}`);
     assert.ok(typeof PW_ACTION_WEIGHT_LABELS[a] === 'string' && PW_ACTION_WEIGHT_LABELS[a].length > 0, `Gewichts-Label für ${a}`);
     assert.ok(typeof PW_ACTION_TIPS[a] === 'string' && PW_ACTION_TIPS[a].length > 15, `Tooltip für ${a}`);
     assert.ok(getPwTermTip(a).length > 15, `getPwTermTip('${a}') liefert Beschreibung`);
   }
+  assert.equal(DEF_MAIN_ARTS.includes('Ruheaktion'), false, 'DEF_MAIN_ARTS enthält keine Ruheaktion mehr');
+  assert.equal(Object.prototype.hasOwnProperty.call(ACTION_WEIGHTS, 'Ruheaktion'), false, 'ACTION_WEIGHTS enthält keine Ruheaktion mehr');
+  assert.equal(Object.prototype.hasOwnProperty.call(PW_ACTION_WEIGHT_LABELS, 'Ruheaktion'), false, 'PW_ACTION_WEIGHT_LABELS enthält keine Ruheaktion mehr');
+  assert.equal(Object.prototype.hasOwnProperty.call(PW_ACTION_TIPS, 'Ruheaktion'), false, 'PW_ACTION_TIPS enthält keine Ruheaktion mehr');
   assert.equal(ACTION_WEIGHTS['Hauptaktion'], 0.6);
   assert.equal(ACTION_WEIGHTS['Schnellaktion'], 0.4);
   assert.equal(ACTION_WEIGHTS['Vollaktion'], 1.0);
@@ -1501,6 +1505,7 @@ await (async () => {
     assert.equal(emojiRe.test(desc), false, `Glossar-Text ohne Emoji: ${title}`);
     assert.equal(desc.includes('4. Steigerungschronik'), false, `Kein veralteter Tab-Verweis in ${title}`);
     assert.equal(desc.includes('2. Wurf'), false, `Kein veralteter Block-Text in ${title}`);
+    assert.equal(/ruheaktion/i.test(`${abbr} ${title} ${desc}`), false, `Kein veralteter Ruheaktion-Hinweis in ${title}`);
     assert.ok(GLOSSARY_CATS.includes(cat), `Glossar-Kategorie gültig: ${cat}`);
   }
   for (const requiredTerm of ['Kräfte-Tiers', 'Unterarten', 'Beschleunigt', 'Ausbrennen', 'Erw. Status', 'Augmente']) {
@@ -1513,9 +1518,10 @@ await (async () => {
   // 4. Studio-Wiki-Renderer & Glossar-Filter
   const crashHtml = renderInfoCrashcourseWikiHtml();
   assert.ok(crashHtml.includes('st-wiki-hdr') && crashHtml.includes('st-wiki-card'), 'Crashcourse nutzt Studio-Wiki-Layout');
-  for (const kw of ['Hauptaktion', 'Schnellaktion', 'Vollaktion', 'Freiaktion', 'Übergreifende Aktion', 'Ruheaktion', 'Einsatz']) {
+  for (const kw of ['Hauptaktion', 'Schnellaktion', 'Vollaktion', 'Freiaktion', 'Übergreifende Aktion', 'Einsatz']) {
     assert.ok(crashHtml.includes(kw), `Crashcourse beschreibt ${kw}`);
   }
+  assert.equal(/ruheaktion/i.test(crashHtml), false, 'Crashcourse erwähnt keine Ruheaktion mehr');
 
   const diceHtml = renderInfoDiceWikiHtml();
   assert.ok(diceHtml.includes('st-wiki-hdr') && diceHtml.includes('3 EG'), 'Würfelsystem-Wiki nutzt Studio-Layout und 1-Wurf-Blocken (3 EG)');
@@ -2461,6 +2467,92 @@ await (async () => {
 
   passed++;
   console.log('✓ Test #29: Karten-Import bei leerer Kampagne & Thumbnail-Erhalt bei Export/Import (Legacy-v1, v2, Offline & Reload)');
+})();
+
+await (async () => {
+  const calcMod = await import('../js/calc.js');
+  const modalsMod = await import('../js/modals.js');
+  const { performSimpleRest, performFullRest } = calcMod;
+  const { renderRestAssistModalHtml } = modalsMod;
+  const { getPwMainArts, isReservedPwTerm } = stateMod;
+
+  // 1. Keine Ruheaktionen-Exporte mehr in calc.js oder state.js
+  for (const removedFn of ['ensureRestActions', 'isRestActionItem', 'isPureRestActionItem', 'getRestActionItems', 'resetRestActionsFor', 'consumeRestAction']) {
+    assert.equal(removedFn in calcMod, false, `calc.js exportiert ${removedFn} nicht mehr`);
+  }
+  for (const removedFn of ['makeDefaultRestActions', 'normRestActions']) {
+    assert.equal(removedFn in stateMod, false, `state.js exportiert ${removedFn} nicht mehr`);
+  }
+  assert.equal('restActions' in defaultState(), false, 'defaultState() enthält kein restActions-Feld mehr');
+  assert.equal(isReservedPwTerm('Ruheaktion'), true, 'Ruheaktion bleibt reserviert, damit es nicht als Custom-Tag migriert wird');
+
+  // 2. Abwärtskompatibilität: Alte Bögen mit restActions & Ruheaktion-Kräften laden fehlerfrei und bereinigen still
+  const legacyRaw = {
+    ...defaultState(),
+    charId: 'ch_legacy_ra_30',
+    profile: { name: 'Altcharakter', ancestry: '', concept: '', avatar: '' },
+    restActions: { remaining: 1, max: 1, mode: 'rest', pauseLimit: 0, restLimit: 1, usedLog: [{ name: 'Lagerfeuer' }] },
+    powers: [
+      { id: 'pw_1', name: 'Nur Ruheaktion', arts: ['Ruheaktion'], actionSubs: ['Ruheaktion'], tags: ['Ruheaktion', 'Zauber'] },
+      { id: 'pw_2', name: 'Hybrid', arts: ['Ruheaktion', 'Hauptaktion'], actionSubs: ['Reaktion', 'Ruheaktion'], tags: ['Unterstützung'] },
+      { id: 'pw_3', name: 'Legacy-Art', art: 'Ruheaktion', subcats: ['Ruheaktion', 'Zauber'] }
+    ],
+    augments: [
+      { id: 'aug_1', name: 'Alt-Augment', art: 'Ruheaktion', actionSubs: ['Ruheaktion'], tags: ['Ruheaktion'] }
+    ]
+  };
+  mergeLoaded(legacyRaw);
+  const loaded = stateMod.S;
+  const loadedForeign = normalizeForeignSheet(legacyRaw);
+  assert.equal('restActions' in loaded, false, 'Altes restActions-Feld wird beim Laden sauber entfernt');
+  assert.equal('restActions' in loadedForeign, false, 'Altes restActions-Feld wird auch bei normalizeForeignSheet sauber entfernt');
+  const pw1 = loaded.powers.find((p) => p.id === 'pw_1');
+  const pw2 = loaded.powers.find((p) => p.id === 'pw_2');
+  const pw3 = loaded.powers.find((p) => p.id === 'pw_3');
+  const aug1 = loaded.augments.find((a) => a.id === 'aug_1');
+  assert.deepEqual(pw1.arts, [], 'Reine Ruheaktion-Kraft hat leeres arts-Array');
+  assert.equal(pw1.art, '', 'Reine Ruheaktion-Kraft hat leeres art-Feld');
+  assert.deepEqual(pw1.actionSubs, [], 'Ruheaktion wird aus actionSubs entfernt');
+  assert.deepEqual(pw1.tags, ['Zauber'], 'Ruheaktion wird nicht als Tag übernommen, reguläre Tags bleiben erhalten');
+  assert.deepEqual(pw2.arts, ['Hauptaktion'], 'Hybrid-Kraft behält Hauptaktion und entfernt Ruheaktion');
+  assert.deepEqual(pw2.actionSubs, ['Reaktion'], 'Hybrid-Kraft behält Reaktion');
+  assert.deepEqual(pw3.arts, [], 'Legacy art: Ruheaktion wird bereinigt');
+  assert.equal(pw3.art, '', 'Legacy art: Ruheaktion bleibt nicht als custom art stehen');
+  assert.deepEqual(pw3.tags, ['Zauber'], 'Legacy subcats behalten reguläre Tags');
+  assert.deepEqual(aug1.arts, [], 'Legacy Augment mit Ruheaktion wird bereinigt');
+  assert.deepEqual(getPwMainArts({ art: 'Ruheaktion' }), [], 'getPwMainArts filtert direkt übergebene Legacy-Ruheaktion');
+
+  // 3. Pause & Erholsame Rast funktionieren sauber ohne Ruheaktionen-Texte oder -State
+  stateMod.S.secondary.apCurrent = 0;
+  stateMod.S.secondary.mapCurrent = 0;
+  stateMod.S.secondary.lpCurrent = 2;
+  stateMod.S.secondary.mlpCurrent = 2;
+  stateMod.S.burned = { ap: 1 };
+
+  performSimpleRest({ silent: true });
+  assert.equal(stateMod.S.secondary.apCurrent > 0, true, 'Pause stellt AP wieder her');
+  assert.equal(stateMod.S.secondary.mapCurrent > 0, true, 'Pause stellt mAP wieder her');
+  assert.equal('restActions' in stateMod.S, false, 'Pause legt kein restActions-Feld an');
+  assert.equal(/ruheaktion/i.test(stateMod.S.chronicleLog[0]?.text || ''), false, 'Pause-Log erwähnt keine Ruheaktion');
+
+  performFullRest({ silent: true });
+  assert.equal(stateMod.S.secondary.lpCurrent > 2, true, 'Erholsame Rast heilt LP');
+  assert.equal(stateMod.S.secondary.mlpCurrent > 2, true, 'Erholsame Rast heilt mLP');
+  assert.deepEqual(stateMod.S.burned, {}, 'Erholsame Rast entfernt ausgebrannte Ressourcen');
+  assert.equal('restActions' in stateMod.S, false, 'Erholsame Rast legt kein restActions-Feld an');
+  assert.equal(/ruheaktion/i.test(stateMod.S.chronicleLog[0]?.text || ''), false, 'Rast-Log erwähnt keine Ruheaktion');
+
+  // 4. Pause-/Rast-Modal enthält keinerlei Ruheaktionen-UI mehr
+  UI.restAssist = { kind: 'pause' };
+  const pauseHtml = renderRestAssistModalHtml();
+  assert.equal(/ruheaktion|rest-assist-step-limit|rest-assist-pick-step|Pause \(1\)|Rast \(3\)/i.test(pauseHtml), false, 'Pause-Modal frei von Ruheaktionen');
+  UI.restAssist = { kind: 'rest' };
+  const restHtml = renderRestAssistModalHtml();
+  assert.equal(/ruheaktion|rest-assist-step-limit|rest-assist-pick-step|Pause \(1\)|Rast \(3\)/i.test(restHtml), false, 'Rast-Modal frei von Ruheaktionen');
+  UI.restAssist = null;
+
+  passed++;
+  console.log('✓ Test #30: Vollständige Entfernung von Ruheaktionen & Abwärtskompatibilität alter Charakterbögen');
 })();
 
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);
