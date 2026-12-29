@@ -171,9 +171,10 @@ function renderUser2faSectionHtml(){
     contentHtml=`<div class="space-y-3">
       <div class="flex flex-wrap items-center gap-2 text-xs">
         <span class="st-chip ${rem<=2?'is-warn':'is-ok'}">${icon('key','w-3 h-3')}<span>${rem} von 8 Backup-Codes übrig</span></span>
+        ${CLOUD.deviceTrusted?`<span class="st-chip is-ok cursor-help" data-tip="Dieses Gerät ist für 30 Tage als vertraut gespeichert – bei erneutem Login hier ist kein 2FA-Code nötig. „Alle Geräte abmelden“ beendet dies sofort.">${icon('shield','w-3 h-3')}<span>Gerät vertraut</span></span>`:''}
         ${enabledDate?`<span class="t-mut">Aktiv seit ${esc(enabledDate)}</span>`:''}
       </div>
-      <p class="text-xs t-mut leading-relaxed">Dein Account ist mit einem zweiten Faktor geschützt. Bei jeder neuen Anmeldung wird nach deinem Passwort ein 6-stelliger Code aus deiner Authenticator-App (oder ein Einmal-Backup-Code) abgefragt.</p>
+      <p class="text-xs t-mut leading-relaxed">Dein Account ist mit einem zweiten Faktor geschützt. Bei jeder neuen Anmeldung wird nach deinem Passwort ein 6-stelliger Code aus deiner Authenticator-App (oder ein Einmal-Backup-Code) abgefragt — es sei denn, du hast diesem Gerät für 30 Tage vertraut.</p>
       ${errHtml}
       <div class="flex flex-wrap items-center gap-2">
         <button type="button" data-action="totp-open-regen" class="btn py-1.5 px-3 text-xs font-semibold">${icon('refresh','w-3.5 h-3.5')}<span>Backup-Codes neu erzeugen</span></button>
@@ -2129,31 +2130,33 @@ export function renderAdminPanelModalHtml(){
           <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex flex-wrap items-center gap-1.5">
             ${icon(relayOn?'liveDice':'cloudOff','w-4 h-4 text-acc')}
             <span>Echtzeit-Relay (ntfy.sh)</span>
-            <span class="st-chip ${relayOn?'is-ok':'is-warn'}">${relayOn?'Aktiv (256-Bit-Topic)':'Deaktiviert (nur Netlify-Polling)'}</span>
+            <span class="st-chip ${relayOn?'is-ok':'is-warn'} cursor-help" data-tip="${relayOn?'Echtzeit-Push ist aktiv: Live-Würfel, Initiative und Karten-Signale werden sofort über ein zufälliges, nicht erratbares 256-Bit-Gruppen-Topic verteilt.':'Echtzeit-Relay ist aus: Alle Live-Updates laufen zu 100 % über regelmäßige Abfragen (Polling) an deinen eigenen Netlify-Server — ohne Drittanbieter.'}">${relayOn?'Aktiv (256-Bit-Topic)':'Deaktiviert (nur Netlify-Polling)'}</span>
           </div>
-          <div class="text-[11px] t-mut mt-0.5">Sofort-Signale für Live-Würfel und Karten nutzen ein zufälliges, nicht erratbares 256-Bit-Gruppen-Topic${topicHint?` (<code class="font-mono">${esc(topicHint)}</code>)`:''}, das nur angemeldete Accounts erhalten. Bei Deaktivierung erfolgen alle Updates zu 100 % über den eigenen Netlify-Server ohne Drittanbieter.</div>
+          <div class="text-[11px] t-mut mt-0.5">Beschleunigt Live-Würfel, Initiative und Karten-Signale auf Sofort-Anzeige über ein zufälliges, nicht erratbares 256-Bit-Gruppen-Topic${topicHint?` (<code class="font-mono">${esc(topicHint)}</code>)`:''}, das nur angemeldete Accounts erhalten. Gespeicherte Charakterbögen und Spieldaten bleiben immer ausschließlich auf Netlify. Bei Deaktivierung erfolgen alle Updates zu 100 % über den eigenen Netlify-Server ohne Drittanbieter.</div>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" data-action="admin-rotate-live-topic" ${UI.adminRelayBusy||!relayOn?'disabled':''} class="btn py-2 px-3 text-xs font-bold">${icon('refresh','w-3.5 h-3.5')}<span>Topic rotieren</span></button>
-        <button type="button" data-action="admin-toggle-live-relay" ${UI.adminRelayBusy?'disabled':''} class="btn ${relayOn?'btn-err':'btn-pri'} py-2 px-3 text-xs font-bold">${icon(relayOn?'cloudOff':'liveDice','w-3.5 h-3.5')}<span>${relayOn?'Externes Live-Relay (ntfy.sh) deaktivieren':'Externes Live-Relay (ntfy.sh) aktivieren'}</span></button>
+        <button type="button" data-action="admin-rotate-live-topic" ${UI.adminRelayBusy||!relayOn?'disabled':''} data-tip="${relayOn?'Erzeugt sofort einen neuen geheimen 256-Bit-Kanalnamen für Live-Signale (z. B. wenn jemand die Gruppe verlässt). Aktive Spieler wechseln automatisch mit.':'Nur verfügbar, solange das externe Live-Relay aktiviert ist.'}" class="btn py-2 px-3 text-xs font-bold">${icon('refresh','w-3.5 h-3.5')}<span>Topic rotieren</span></button>
+        <button type="button" data-action="admin-toggle-live-relay" ${UI.adminRelayBusy?'disabled':''} data-tip="${relayOn?'Schaltet ntfy.sh für alle Accounts ab. Alles funktioniert weiterhin zu 100 % über Netlify-Polling (ca. 1–8 Sek. Verzögerung statt sofort), ohne Drittanbieter.':'Aktiviert den externen Push-Verteiler ntfy.sh mit einem zufälligen 256-Bit-Gruppen-Topic für sofortige Live-Würfel- und Karten-Updates.'}" class="btn ${relayOn?'btn-err':'btn-pri'} py-2 px-3 text-xs font-bold">${icon(relayOn?'cloudOff':'liveDice','w-3.5 h-3.5')}<span>${relayOn?'Externes Live-Relay (ntfy.sh) deaktivieren':'Externes Live-Relay (ntfy.sh) aktivieren'}</span></button>
       </div>
       ${UI.adminRelayInfo?`<div class="text-xs font-semibold text-[var(--st-ok)] flex items-center gap-1.5">${icon('check','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminRelayInfo)}</span></div>`:''}
       ${UI.adminRelayError?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-1.5">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.adminRelayError)}</span></div>`:''}
     </div>`;
 
+    const activeCampTotal=activeCustomCamps.length+1;
+    const campOwnLabel=`${activeCustomCamps.length} eigene aktive ${activeCustomCamps.length===1?'Kampagne':'Kampagnen'}`;
     bodyHtml=`<div class="space-y-4">
       <!-- 1. Status & Sitzung -->
       <div class="subcard st-admin-callout p-3.5 border border-[var(--st-warn-b)] bg-[var(--st-warn-s)] space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <span class="st-badge-admin" data-tip="Konto-gebundene Verwaltungsrechte aktiv">${icon('crown','w-3 h-3')}<span>${isSuper?'SUPER-ADMIN · INHABER':'CO-ADMIN'}</span></span>
+            <span class="st-badge-admin cursor-help" data-tip="${isSuper?'Inhaber-Rolle (Super-Admin): Volle Verwaltungsrechte inklusive Co-Admin-Verwaltung, Backups, Snapshots, Accounts und Echtzeit-Relay.':'Co-Admin-Rolle: Konto-gebundene Verwaltungsrechte für Kampagnen, Spieler, Papierkorb und Icons.'}">${icon('crown','w-3 h-3')}<span>${isSuper?'SUPER-ADMIN · INHABER':'CO-ADMIN'}</span></span>
             <span class="text-xs font-semibold text-[var(--txt)] truncate">${esc(CLOUD.currentUser||'')}</span>
-            ${isSuper&&CLOUD.has2fa?`<span class="st-chip is-ok">${icon('smartphone','w-3 h-3')}<span>2FA aktiv</span></span>`:''}
+            ${CLOUD.has2fa?`<span class="st-chip is-ok cursor-help" data-tip="${CLOUD.deviceTrusted?'Zwei-Faktor-Authentifizierung (TOTP) ist aktiv. Dieses Gerät ist für 30 Tage als vertraut gespeichert (kein erneuter 2FA-Code bei erneutem Login hier).':'Zwei-Faktor-Authentifizierung (TOTP) ist für deinen Account aktiv.'}">${icon('smartphone','w-3 h-3')}<span>2FA aktiv</span></span>`:''}
           </div>
           <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-            <button type="button" data-action="user-logout-all" data-tip="Alle aktiven Sitzungen auf allen Geräten beenden" class="btn py-1 px-2.5 text-xs font-semibold">${icon('shield','w-3.5 h-3.5')}<span>Überall abmelden</span></button>
-            <button type="button" data-action="user-logout" data-tip="Sitzung auf diesem Gerät beenden" class="btn btn-err py-1 px-2.5 text-xs font-semibold">${icon('logout','w-3.5 h-3.5')}<span>Abmelden</span></button>
+            <button type="button" data-action="user-logout-all" data-tip="Alle aktiven Sitzungen und gespeicherten 2FA-Gerätevertrauen auf allen Geräten sofort beenden" class="btn py-1 px-2.5 text-xs font-semibold">${icon('shield','w-3.5 h-3.5')}<span>Überall abmelden</span></button>
+            <button type="button" data-action="user-logout" data-tip="Sitzung nur auf diesem Gerät beenden (ein gespeichertes 2FA-Gerätevertrauen bleibt erhalten)" class="btn btn-err py-1 px-2.5 text-xs font-semibold">${icon('logout','w-3.5 h-3.5')}<span>Abmelden</span></button>
           </div>
         </div>
         ${isSuper&&!CLOUD.has2fa?`<div class="p-2.5 rounded-lg bg-[var(--surf)] border border-[var(--st-bdr-strong)] flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -2161,16 +2164,16 @@ export function renderAdminPanelModalHtml(){
             ${icon('smartphone','w-4 h-4 text-acc shrink-0')}
             <span class="text-[var(--txt)]">Empfehlung für deinen Inhaber-Account: Aktiviere die Zwei-Faktor-Authentifizierung (2FA) für zusätzlichen Schutz.</span>
           </div>
-          <button type="button" data-action="admin-open-own-2fa" class="btn btn-pri py-1 px-3 text-xs font-bold shrink-0">${icon('qrCode','w-3.5 h-3.5')}<span>2FA einrichten</span></button>
+          <button type="button" data-action="admin-open-own-2fa" data-tip="Öffnet dein Profil direkt im Bereich Zwei-Faktor-Authentifizierung (2FA)" class="btn btn-pri py-1 px-3 text-xs font-bold shrink-0">${icon('qrCode','w-3.5 h-3.5')}<span>2FA einrichten</span></button>
         </div>`:''}
         <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span class="pill cursor-default py-0.5 px-2 tabular">${icon('users','w-3 h-3')} ${regUsers.length} ${regUsers.length===1?'Account':'Accounts'}</span>
-          <span class="pill cursor-default py-0.5 px-2 tabular">${icon('shield','w-3 h-3')} ${globalGms.length} Spielleiter</span>
-          <span class="pill cursor-default py-0.5 px-2 tabular">${icon('campaigns','w-3 h-3')} ${activeCustomCamps.length+1} aktiv</span>
-          <span class="pill cursor-default py-0.5 px-2 tabular ${archivedCamps.length?'border-amber-400/60 bg-amber-500/15 st-txt-warn':''}">${icon('archive','w-3 h-3')} ${archivedCamps.length} archiviert</span>
-          <span class="pill cursor-default py-0.5 px-2 tabular ${trashedList.length?'border-rose-400/60 bg-rose-500/15 st-txt-danger':''}">${icon('trash','w-3 h-3')} ${trashedList.length} im Papierkorb</span>
-          <span class="pill cursor-default py-0.5 px-2 tabular">${icon('palette','w-3 h-3')} ${customIconCnt}/${SYSTEM_ICON_DEFS.length} Icons</span>
-          <span class="pill cursor-default py-0.5 px-2 tabular">${icon('feedback','w-3 h-3')} ${fbItems.length} offenes Feedback</span>
+          <span class="pill cursor-help py-0.5 px-2 tabular" data-tip="Status-Anzeige: Registrierte Spieler-Accounts in dieser Instanz (Verwaltung weiter unten unter „Accounts &amp; Spielleiter“).">${icon('users','w-3 h-3')} ${regUsers.length} ${regUsers.length===1?'Account':'Accounts'}</span>
+          <span class="pill cursor-help py-0.5 px-2 tabular" data-tip="Status-Anzeige: Accounts mit globalen Spielleiter-Rechten (NSCs verwalten, Kampagnen leiten, verdeckte Würfe sehen).">${icon('shield','w-3 h-3')} ${globalGms.length} Spielleiter</span>
+          <span class="pill cursor-help py-0.5 px-2 tabular" data-tip="Status-Anzeige: Aktive Kampagnen insgesamt (${campOwnLabel} + 1 fester Standard-Bereich „Ohne Kampagne / Allgemein“).">${icon('campaigns','w-3 h-3')} ${activeCampTotal} Kampagnen aktiv</span>
+          <span class="pill cursor-help py-0.5 px-2 tabular ${archivedCamps.length?'border-amber-400/60 bg-amber-500/15 st-txt-warn':''}" data-tip="Status-Anzeige: Archivierte Kampagnen (aus der Lobby ausgeblendet, weiter unten jederzeit wiederherstellbar).">${icon('archive','w-3 h-3')} ${archivedCamps.length} archiviert</span>
+          <span class="pill cursor-help py-0.5 px-2 tabular ${trashedList.length?'border-rose-400/60 bg-rose-500/15 st-txt-danger':''}" data-tip="Status-Anzeige: Gelöschte Charakterbögen im Admin-Papierkorb (weiter unten wiederherstellbar oder endgültig löschbar).">${icon('trash','w-3 h-3')} ${trashedList.length} im Papierkorb</span>
+          <span class="pill cursor-help py-0.5 px-2 tabular" data-tip="Status-Anzeige: ${customIconCnt} von ${SYSTEM_ICON_DEFS.length} System-Icons durch eigene Grafiken ersetzt (anpassbar unter „Icons &amp; Karten-Markierungen“).">${icon('palette','w-3 h-3')} ${customIconCnt}/${SYSTEM_ICON_DEFS.length} Icons</span>
+          <span class="pill cursor-help py-0.5 px-2 tabular" data-tip="Status-Anzeige: Offene Rückmeldungen und Fehlermeldungen aus dem Spieler-Feedback.">${icon('feedback','w-3 h-3')} ${fbItems.length} offenes Feedback</span>
         </div>
         <p class="text-[11px] t-mut leading-relaxed">Du kannst Kampagnen archivieren, wiederherstellen oder löschen, Spieler zuordnen, Einmal-Passwörter ausgeben sowie gelöschte Bögen aus dem Papierkorb wiederherstellen.</p>
       </div>
@@ -3798,7 +3801,8 @@ export function renderInfoPrivacyHtml(){
       <section class="subcard p-3.5 space-y-2 border bdr-line">
         <h3 class="text-xs sm:text-sm font-bold text-[var(--txt)] flex items-center gap-1.5">${icon('key','w-4 h-4 text-acc')}<span>Cookies &amp; lokaler Speicher</span></h3>
         <ul class="space-y-1.5 text-xs t-mut leading-relaxed list-disc pl-4">
-          <li><strong class="text-[var(--txt)]">Technisch notwendiges Session-Cookie:</strong> <code class="font-mono">__Host-st_session</code> (<code class="font-mono">HttpOnly</code>, <code class="font-mono">Secure</code>, <code class="font-mono">SameSite=Lax</code>) dient ausschließlich der sicheren Anmeldung und Zugriffskontrolle.</li>
+          <li><strong class="text-[var(--txt)]">Technisch notwendiges Session-Cookie:</strong> <code class="font-mono">__Host-st_session</code> (<code class="font-mono">HttpOnly</code>, <code class="font-mono">Secure</code>, <code class="font-mono">SameSite=Lax</code>) dient ausschließlich der sicheren Anmeldung und Zugriffskontrolle. Mit aktiviertem „Angemeldet bleiben“ gilt es 30 Tage und verlängert sich bei aktiver Nutzung automatisch (deaktiviert: nur für die aktuelle Browser-Sitzung, max. 24 Std. serverseitig).</li>
+          <li><strong class="text-[var(--txt)]">Optionales 2FA-Geräte-Cookie:</strong> <code class="font-mono">__Host-st_mfa_trust</code> (<code class="font-mono">HttpOnly</code>, <code class="font-mono">Secure</code>, <code class="font-mono">SameSite=Lax</code>, 30 Tage) wird nur gesetzt, wenn du beim 2FA-Login „Diesem Gerät 30 Tage vertrauen“ aktiviert lässt. Durch „Überall abmelden“, Passwort- oder 2FA-Änderung wird es sofort widerrufen.</li>
           <li><strong class="text-[var(--txt)]">Kein Tracking:</strong> Es werden keine Analyse-, Werbe- oder Marketing-Cookies gesetzt und keine Nutzerprofile über Websites hinweg erstellt.</li>
           <li><strong class="text-[var(--txt)]">Lokaler Browser-Speicher (<code class="font-mono">localStorage</code>):</strong> Speichert Design-Einstellungen (Dark/Light Mode, Farbpaletten), Fenster-Positionen sowie einen Offline-Zwischenspeicher direkt auf deinem Gerät.</li>
           <li><strong class="text-[var(--txt)]">Zero-Trust &amp; SVG-Schutz:</strong> Alle Server-Endpunkte prüfen die signierte Sitzung serverseitig; hochgeladene Bilder/SVGs werden auf unzulässige Skripte bereinigt.</li>
